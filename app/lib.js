@@ -4643,6 +4643,152 @@ function nowSendVerdict(s) {
   } catch { return { act: 'stop', why: 'shape' }; }
 }
 
+// ---- 읽기 화면 Esc 로 멈추기와 멈춘 뒤 보내기 ----
+// 원칙: 앱은 권한 확인 창·선택 창에 사용자 대신 답하지 않는다(그 창에서 Esc 는 거절이다). 확신이 없으면 \x1b 을 쓰지 않는다. 아래 함수는 모두 순수이고 예외를 던지지 않으며, 애매하면 거부한다
+const STOP_KEY_RE = /esc to interrupt/i; const STOP_KEY_ABOVE = 10; const STOP_KEY_BELOW = 6; // 입력 상자 위 10줄·아래 6줄 안의 줄만 본다(대화 글의 같은 낱말을 줄이려는 거름)
+const READ_STOP_WAIT_MS = 2000; const READ_STOP_POLL_MS = 50; const READ_STOP_GAP_MS = 1000; const READ_STOP_SNAP_MS = 60;
+const READ_STOP_ESC = '\x1b'; const READ_STOP_CLEAR = '\x03'; // Esc 한 번 / Ctrl+C 한 번(상자에 글이 있을 때 전부 비운다)
+// 화면 줄(lines)에서 상자 경계선(a: 위, b: 아래 줄 번호) 밖 가까운 줄에 `esc to interrupt` 가 있는가
+function stopKeyShown(lines, a, b) {
+  try {
+    if (!Array.isArray(lines) || lines.length > PB_MAX_LINES || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= a || b >= lines.length) return false;
+    for (let i = Math.max(0, a - STOP_KEY_ABOVE); i <= Math.min(lines.length - 1, b + STOP_KEY_BELOW); i++) {
+      if (i >= a && i <= b) continue;
+      const s = lines[i];
+      if (typeof s === 'string' && s.length <= PB_MAX_LINE && STOP_KEY_RE.test(s)) return true;
+    }
+    return false;
+  } catch { return false; }
+}
+// 화면 줄(lines)의 상자 밖 모든 줄(가까운 줄만이 아니다)에 `esc to interrupt` 가 있는가. 멈춤 확인("사라졌다")이 쓴다
+function stopKeyAnywhere(lines, a, b) {
+  try {
+    if (!Array.isArray(lines) || lines.length > PB_MAX_LINES || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= a || b >= lines.length) return true; // 모르면 있는 것으로 본다
+    for (let i = 0; i < lines.length; i++) {
+      if (i >= a && i <= b) continue;
+      const s = lines[i];
+      if (typeof s !== 'string' || s.length > PB_MAX_LINE || STOP_KEY_RE.test(s)) return true;
+    }
+    return false;
+  } catch { return true; }
+}
+// 화면 사진의 멈추기용 판독 -> { box: 'none'|'empty'|'filled', key, any }. key 는 상자 가까운 줄만 본 값(멈추기 전 "보인다"), any 는 상자 밖 모든 줄을 본 값(멈춤 확인 "사라졌다"). empty 는 promptBoxCheck(snap).ok 와 같다(상자가 비고 커서가 입력줄). filled 는 상자 안에 흐리지 않은 글이 있다. 그 밖(상자를 못 찾음·선택 창 흔적·모양 이상)은 { box:'none', key:false } (any 없음)
+function stopScreenState(snap) {
+  const none = { box: 'none', key: false };
+  try {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines) || !Array.isArray(snap.plain) || snap.plain.length !== snap.lines.length) return none;
+    const { lines, plain, cursorY } = snap;
+    if (lines.length < 1 || lines.length > PB_MAX_LINES || !Number.isInteger(cursorY) || cursorY < 0 || cursorY >= lines.length) return none;
+    for (let i = 0; i < lines.length; i++) if (typeof lines[i] !== 'string' || typeof plain[i] !== 'string' || lines[i].length > PB_MAX_LINE || plain[i].length > PB_MAX_LINE) return none;
+    if (isPromptBorder(lines[cursorY])) return none;
+    let a = -1; let b = -1;
+    for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(lines[i])) { a = i; break; }
+    for (let i = cursorY + 1; i < lines.length; i++) if (isPromptBorder(lines[i])) { b = i; break; }
+    if (a < 0 || b < 0 || b - a - 1 > PB_BOX_MAX || b - a - 1 < 1) return none;
+    const first = lines[a + 1].replace(/^[\s│]+/, '');
+    if (!(first.startsWith('>') || first.startsWith('❯'))) return none;
+    if (pbOutsideTrace(lines, a, b)) return none;
+    const key = stopKeyShown(lines, a, b); const any = stopKeyAnywhere(lines, a, b);
+    if (promptBoxCheck(snap).ok) return { box: 'empty', key, any };
+    const parts = [];
+    for (let i = a + 1; i < b; i++) {
+      let t = plain[i].replace(/^[\s│]+/, '');
+      if (i === a + 1) t = (t.startsWith('>') || t.startsWith('❯')) ? t.slice(1) : '?' + t;
+      parts.push(t.replace(/[\s│]+$/, ''));
+    }
+    return pbNoWs(parts.join('\n')) !== '' ? { box: 'filled', key, any } : none;
+  } catch { return none; }
+}
+// 멈추기를 시작해도 되는가(순수). c = readCtxBusy 와 같은 값(openPreAge·precompact 포함) -> { ok:true } | { ok:false, reason }
+// 이유: nosession·notclaude·waiting·not-busy(표시와 원래 기록이 모두 busy 가 아님·대화 압축 중)·first·busy-noact(활동 기록 못 읽음)·busy-tool(열린 도구 호출이 3초보다 새것)
+function stopVerdict(c) {
+  try {
+    if (!c || typeof c !== 'object') return { ok: false, reason: 'nosession' };
+    const { hasTerm, cc, procName, knownName, hooked, ux, rawState, recAt, startAt, openPreAge, precompact } = c;
+    if (hasTerm !== true || cc !== true) return { ok: false, reason: 'nosession' };
+    if (!procBase(knownName) || !isClaudeFront(procName, knownName)) return { ok: false, reason: 'notclaude' };
+    if (ux === 'waiting' || rawState === 'waiting') return { ok: false, reason: 'waiting' }; // 권한 확인 창에 앱이 답하지 않는다
+    if (hooked !== true) return { ok: false, reason: 'nosession' };
+    if (precompact === true) return { ok: false, reason: 'not-busy' };
+    if (rawState !== 'busy' || ux !== 'busy') return { ok: false, reason: 'not-busy' };
+    if (!Number.isFinite(recAt) || !Number.isFinite(startAt) || recAt < startAt) return { ok: false, reason: 'first' };
+    if (typeof openPreAge !== 'number' || Number.isNaN(openPreAge)) return { ok: false, reason: 'busy-noact' };
+    if (openPreAge < READ_BUSY_TOOL_MS) return { ok: false, reason: 'busy-tool' };
+    return { ok: true };
+  } catch { return { ok: false, reason: 'nosession' }; }
+}
+// 쓴 Esc 가 먹었는지 가리는 판단(순수). s = { elapsedMs, state(stopScreenState), sameWs, sameTerm, ptyInN, writeInN } -> { act:'done', box } | { act:'wait' } | { act:'fail', why }
+// 끝난 조건: `esc to interrupt` 가 상자 밖 모든 줄에서 사라졌고 입력 상자가 보인다(box 가 empty 또는 filled). 앱이 쓴 Esc 뒤에 다른 pty 입력이 있었으면 실패
+function stopConfirmVerdict(s) {
+  try {
+    if (!s || typeof s !== 'object') return { act: 'fail', why: 'shape' };
+    if (s.sameWs !== true) return { act: 'fail', why: 'workspace' };
+    if (s.sameTerm !== true) return { act: 'fail', why: 'pty' };
+    if (!Number.isSafeInteger(s.ptyInN) || !Number.isSafeInteger(s.writeInN) || s.ptyInN !== s.writeInN) return { act: 'fail', why: 'input' };
+    const st = s.state;
+    if (st && typeof st === 'object' && st.key === false && st.any === false && (st.box === 'empty' || st.box === 'filled')) return { act: 'done', box: st.box }; // any: 상자 밖 모든 줄에서 사라졌다
+    if (!Number.isFinite(s.elapsedMs) || s.elapsedMs >= READ_STOP_WAIT_MS) return { act: 'fail', why: 'timeout' };
+    return { act: 'wait' };
+  } catch { return { act: 'fail', why: 'shape' }; }
+}
+// 멈춤이 아직 유효한가(순수). ctx = readCtxOf 의 값, stop = { okAt(멈춤 확인 시각), inN(그때의 pty 입력 횟수), sameTerm }.
+// 아래가 모두 참일 때만: 확인 시각이 있고, 같은 pty 이고, 그 뒤로 새 상태 기록이 없고(recAt <= okAt), 원래 기록이 busy 이고, 앱이 쓴 것 말고 입력이 없었다
+function stopValid(ctx, stop) {
+  try {
+    if (!ctx || typeof ctx !== 'object' || !stop || typeof stop !== 'object') return false;
+    if (!Number.isFinite(stop.okAt) || stop.okAt <= 0 || stop.sameTerm !== true) return false;
+    if (!Number.isFinite(ctx.recAt) || ctx.recAt > stop.okAt) return false;
+    if (ctx.rawState !== 'busy') return false;
+    if (!Number.isSafeInteger(ctx.inN) || !Number.isSafeInteger(stop.inN) || ctx.inN !== stop.inN) return false;
+    return true;
+  } catch { return false; }
+}
+// 멈춤이 유효하면 표시 상태만 idle 로 합성한다(sessCtx 와 같은 방식. rawState 는 그대로). 아니면 같은 객체
+function stoppedCtx(ctx, stop) { return stopValid(ctx, stop) ? { ...ctx, ux: 'idle' } : ctx; }
+// Ctrl+C 로 상자를 비워도 되는가(순수): 상자의 글이 방금 보낸 글과 "같다"(why === 'same')고 확인될 때만. folded(접힘 표시)·prefix(여러 줄의 앞머리만 같음)는 글이 남은 것으로 본다
+function stopClearOk(snap, text) {
+  try { const r = promptBoxCheck(snap, text); return r.ok === true && r.why === 'same'; } catch { return false; }
+}
+// 멈춘 턴의 기록은 busy 라 bgCount 가 늘 0 이다: 하위 작업 폴더의 항목 수(n)를 bg 로 합친 문맥(순수). n 이 정수가 아니면 1 로 본다(거부 쪽)
+function ctxWithSubs(ctx, n) {
+  try {
+    const k = Number.isSafeInteger(n) && n >= 0 ? n : 1;
+    if (!ctx || typeof ctx !== 'object') return ctx;
+    const bg = typeof ctx.bg === 'number' && ctx.bg >= 0 ? ctx.bg : 0;
+    return k > 0 ? { ...ctx, bg: Math.max(bg, k) } : ctx;
+  } catch { return ctx; }
+}
+// 멈춘 뒤 보내기의 진입 판정(순수). readCanSend 가 busy 로 막아도 멈춤이 유효하면 화면을 확인하며 보내는 길로 간다. 화면 확인(`esc to interrupt` 없음·상자 비어 있음)은 호출한 쪽이 따로 한다
+// 이유: stop-invalid(멈춤이 유효하지 않다: 기존 길로)·nosession·notclaude·waiting·busy(백그라운드 작업·압축 중)·settling(출력이 1초 안에 움직임)·draft
+function readCanSendStopped(ctx, stop) {
+  try {
+    if (!stopValid(ctx, stop)) return { ok: false, reason: 'stop-invalid' };
+    const { hasTerm, cc, procName, knownName, claudeUp, hooked, bracketed, ux, rawState, bg, quietMs, dirty, precompact } = ctx;
+    if (hasTerm !== true || cc !== true) return { ok: false, reason: 'nosession' };
+    if (!procBase(knownName) || !isClaudeFront(procName, knownName)) return { ok: false, reason: 'notclaude' };
+    if (ux === 'waiting' || rawState === 'waiting') return { ok: false, reason: 'waiting' };
+    if (claudeUp !== true || hooked !== true || bracketed !== true) return { ok: false, reason: 'nosession' };
+    if (precompact === true) return { ok: false, reason: 'busy' };
+    if (typeof bg !== 'number' || !(bg >= 0)) return { ok: false, reason: 'nosession' };
+    if (bg > 0) return { ok: false, reason: 'busy' };
+    if (!(Number.isFinite(quietMs) && quietMs >= READ_FIRST_QUIET_MS)) return { ok: false, reason: 'settling' };
+    if (dirty !== false) return { ok: false, reason: 'draft' };
+    return { ok: true };
+  } catch { return { ok: false, reason: 'nosession' }; }
+}
+// 대화 기록 꼬리 글에서 마지막 줄이 user 이고 글이 온전할 때만 그 글을 돌려준다(없으면 null)
+function talkLastUserText(text, atStart) {
+  try {
+    if (typeof text !== 'string') return null;
+    const lines = text.split('\n');
+    let i = lines.length - 1;
+    while (i >= 0 && !lines[i].trim()) i--;
+    if (i < 0 || (i === 0 && atStart !== true)) return null;
+    const c = talkLine(lines[i]);
+    return c && c.role === 'user' && !c.cut && !c.lost && c.text.trim() !== '' ? c.text : null;
+  } catch { return null; }
+}
+
 // ---- 읽기 화면 사용 횟수(내용 없이 날짜별 횟수만): { v:1, days: { 'YYYY-MM-DD': { on, sent } } } ----
 const READ_STATS_KEEP_DAYS = 60;
 const READ_STATS_MAX = 1000000; // 한 값의 상한
@@ -5564,7 +5710,7 @@ const api = {
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
-  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, readCanSend, readCanSendFirst, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
   surfaceParse, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
 };

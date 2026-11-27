@@ -4550,7 +4550,7 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   assert.ok(/ipcMain\.handle\('rc:toggle', \(e, id\) => \{\n  const w = wsFrom\(e, id\);/.test(main), '발신자·작업 공간 검사');
   assert.ok(/rc: rcViewOf\(w, rec, now\)/.test(main) && /L\.rcScan\(w\.rcTail, d\)/.test(main) && /L\.draftStep\(w\.draft, data\)/.test(main));
   assert.strictEqual((main.match(/rcReset\(w\)/g) || []).length >= 6, true, 'pty 가 새로 뜨거나 끝나는 모든 자리에서 초기화');
-  assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 6, '프로그램이 입력줄에 채우는 여섯 자리(writePrompt·files:drop·prefillChild·첫 만남·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked)');
+  assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 9, '프로그램이 입력줄에 채우는 아홉 자리(writePrompt·files:drop·prefillChild·첫 만남·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked·멈춘 뒤 보내기 readSendStopped·멈추기에서 글이 남은 경우 read:stop·Ctrl+C 뒤 비워졌다고 확인하지 못한 경우 read:stop)');
   const mi = main.slice(main.indexOf("label: tr('menu.rc')"), main.indexOf("label: tr('menu.rc')") + 260);
   assert.ok(/label: tr\('menu\.rc'\)/.test(main) && !/accelerator/.test(mi.split('click')[0]), '메뉴에 단축키 없음');
   assert.ok(/sendToRenderer\('ui:rc-toggle'\)/.test(mi) && !/rcToggle\(/.test(mi), '메뉴는 렌더러의 같은 처리를 거친다(main 이 직접 부르지 않는다)');
@@ -6535,4 +6535,182 @@ t('main: act:get 은 talk:get 과 같은 폴더·보통 파일·크기 검사를
   assert.ok(main.includes("ipcMain.handle('act:get'") && main.includes('wsFrom(e, arg.id)'));
   assert.ok(main.includes('[talkFileOf(sid), actFileOf(sid), ') && main.includes("name.endsWith('.act.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.subs')"));
   assert.ok(require('fs').readFileSync(require('path').join(__dirname, 'preload.js'), 'utf8').includes("ipcRenderer.invoke('act:get'"));
+});
+t('main·렌더러가 쓰는 lib 함수는 모두 내보낸다(빠지면 그 길이 오류로 끝난다)', () => {
+  const fs = require('fs'); const path = require('path');
+  const miss = (file, re) => [...new Set([...fs.readFileSync(path.join(__dirname, file), 'utf8').matchAll(re)].map((m) => m[1]))].filter((n) => L[n] === undefined);
+  assert.deepStrictEqual(miss('main.js', /\bL\.([A-Za-z_][A-Za-z0-9_]*)/g), []);
+  assert.deepStrictEqual(miss('renderer/renderer.js', /\bLib\.([A-Za-z_][A-Za-z0-9_]*)/g), []);
+});
+t('Esc 로 멈추기: stopKeyShown·stopScreenState 화면 판독', () => {
+  const B = '─'.repeat(40);
+  const mk = (lines, cursorY, extra) => ({ lines, plain: lines.slice(), cursorX: 2, cursorY, rows: lines.length, cols: 80, ...extra });
+  const busy = mk(['앞선 출력', '✻ 작업 중… (12s · esc to interrupt)', '', B, '❯ ', B, '  ? for shortcuts'], 4);
+  assert.deepStrictEqual(L.stopScreenState(busy), { box: 'empty', key: true, any: true });
+  assert.strictEqual(L.stopKeyShown(busy.lines, 3, 5), true);
+  const bottom = mk(['앞선 출력', B, '❯ ', B, '  esc to interrupt'], 2);
+  assert.deepStrictEqual(L.stopScreenState(bottom), { box: 'empty', key: true, any: true });
+  const idle = mk(['앞선 출력', '', B, '❯ ', B, '  ? for shortcuts'], 3);
+  assert.deepStrictEqual(L.stopScreenState(idle), { box: 'empty', key: false, any: false });
+  const far = ['esc to interrupt', ...Array(12).fill('x'), B, '❯ ', B];
+  assert.strictEqual(L.stopKeyShown(far, 13, 15), false); // 상자 밖이어도 너무 멀면(경계선 위 10줄 밖) 가까운 줄만 보는 판독은 보지 않는다
+  assert.strictEqual(L.stopKeyAnywhere(far, 13, 15), true); // 멈춤 확인("사라졌다")은 상자 밖 모든 줄을 본다
+  assert.strictEqual(L.stopKeyAnywhere(['x', B, '❯ esc to interrupt', B], 1, 3), false); // 상자 안의 글은 보지 않는다
+  assert.strictEqual(L.stopKeyAnywhere(['x', B, '❯ ', B, 'y'], 1, 3), false);
+  assert.strictEqual(L.stopKeyAnywhere(['x', B, '❯ ', B], 'a', 3), true); assert.strictEqual(L.stopKeyAnywhere(null, 1, 3), true); // 모르면 있는 것으로
+  const farIdle = mk(['대화: esc to interrupt 가 뜨면', ...Array(12).fill('x'), B, '❯ ', B], 14); // 먼 줄에 낱말이 남아 있다
+  assert.deepStrictEqual(L.stopScreenState(farIdle), { box: 'empty', key: false, any: true });
+  assert.strictEqual(L.stopKeyShown(['x', B, '❯ esc to interrupt', B], 1, 3), false); // 상자 안의 글은 보지 않는다
+  for (const x of [null, undefined, 5, 'x', {}]) { assert.strictEqual(L.stopKeyShown(x, 0, 1), false); assert.deepStrictEqual(L.stopScreenState(x), { box: 'none', key: false }); }
+  assert.strictEqual(L.stopKeyShown(['a', 'b'], 'x', 1), false);
+  // 상자 안에 글이 있으면 filled(여러 줄 포함)
+  const filled = mk(['앞선 출력', '', B, '❯ 되돌아온 글', B, '  ? for shortcuts'], 3, { cursorX: 9 });
+  assert.deepStrictEqual(L.stopScreenState(filled), { box: 'filled', key: false, any: false });
+  const multi = mk(['출력', B, '❯ 첫 줄', '  둘째 줄', B], 3, { cursorX: 6 });
+  assert.deepStrictEqual(L.stopScreenState(multi), { box: 'filled', key: false, any: false });
+  // 흐린 글자(plain 이 비어 있음)는 비어 있는 것으로 본다
+  const ghost = mk(['출력', B, '❯ 추천 글', B], 2); ghost.plain = ['출력', B, '❯ ', B];
+  assert.strictEqual(L.stopScreenState(ghost).box, 'empty');
+  // 선택 창 흔적이 있으면 none
+  const choice = mk(['❯ 1. 예', '  2. 아니오', B, '❯ ', B], 3);
+  assert.strictEqual(L.stopScreenState(choice).box, 'none');
+  assert.strictEqual(L.stopScreenState(mk(['출력', '❯ '], 1)).box, 'none'); // 경계선 없음
+});
+t('Esc 로 멈추기: stopVerdict·stopConfirmVerdict', () => {
+  const base = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', hooked: true, ux: 'busy', rawState: 'busy', recAt: 2000, startAt: 1000, openPreAge: Infinity, precompact: false };
+  assert.deepStrictEqual(L.stopVerdict(base), { ok: true });
+  const no = (p, why) => assert.deepStrictEqual(L.stopVerdict({ ...base, ...p }), { ok: false, reason: why }, JSON.stringify(p));
+  no({ hasTerm: false }, 'nosession'); no({ cc: false }, 'nosession'); no({ hooked: false }, 'nosession');
+  no({ knownName: '' }, 'notclaude'); no({ procName: 'zsh' }, 'notclaude'); no({ procName: 'node' }, 'notclaude');
+  no({ ux: 'waiting' }, 'waiting'); no({ rawState: 'waiting' }, 'waiting'); no({ ux: 'waiting', rawState: 'busy', openPreAge: 99999 }, 'waiting');
+  no({ ux: 'idle' }, 'not-busy'); no({ rawState: 'idle' }, 'not-busy'); no({ precompact: true }, 'not-busy');
+  no({ recAt: 500 }, 'first'); no({ recAt: NaN }, 'first');
+  no({ openPreAge: 2999 }, 'busy-tool'); no({ openPreAge: 0 }, 'busy-tool'); assert.strictEqual(L.stopVerdict({ ...base, openPreAge: 3000 }).ok, true);
+  no({ openPreAge: NaN }, 'busy-noact'); no({ openPreAge: undefined }, 'busy-noact');
+  for (const x of [null, undefined, 5, 'x', []]) assert.strictEqual(L.stopVerdict(x).ok, false);
+  assert.doesNotThrow(() => L.stopVerdict({ get hasTerm() { throw new Error('x'); } }));
+  const s = { elapsedMs: 100, state: { box: 'empty', key: false, any: false }, sameWs: true, sameTerm: true, ptyInN: 5, writeInN: 5 };
+  const v = (p) => L.stopConfirmVerdict({ ...s, ...p });
+  assert.deepStrictEqual(v({}), { act: 'done', box: 'empty' });
+  assert.deepStrictEqual(v({ state: { box: 'filled', key: false, any: false } }), { act: 'done', box: 'filled' });
+  assert.deepStrictEqual(v({ state: { box: 'empty', key: true, any: true } }), { act: 'wait' });
+  assert.deepStrictEqual(v({ state: { box: 'empty', key: false, any: true } }), { act: 'wait' }); // 가까운 줄에는 없어도 먼 줄에 남아 있으면 확인하지 않는다
+  assert.deepStrictEqual(v({ state: { box: 'empty', key: false, any: true }, elapsedMs: 2000 }), { act: 'fail', why: 'timeout' });
+  assert.deepStrictEqual(v({ state: { box: 'empty', key: false } }), { act: 'wait' }); // any 를 모르면 확인하지 않는다
+  assert.deepStrictEqual(v({ state: { box: 'none', key: false } }), { act: 'wait' });
+  assert.deepStrictEqual(v({ state: null }), { act: 'wait' });
+  assert.deepStrictEqual(v({ state: null, elapsedMs: 2000 }), { act: 'fail', why: 'timeout' });
+  assert.deepStrictEqual(v({ sameWs: false }), { act: 'fail', why: 'workspace' });
+  assert.deepStrictEqual(v({ sameTerm: false }), { act: 'fail', why: 'pty' });
+  assert.deepStrictEqual(v({ ptyInN: 6 }), { act: 'fail', why: 'input' });
+  for (const x of [null, undefined, 5, 'x']) assert.strictEqual(L.stopConfirmVerdict(x).act, 'fail');
+});
+t('Esc 로 멈춘 뒤: stopValid·stoppedCtx·readCanSendStopped', () => {
+  const ctx = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: true, hooked: true, bracketed: true, ux: 'busy', rawState: 'busy', bg: 0, recAt: 2000, startAt: 1000, inN: 7, quietMs: 1500, dirty: false, precompact: false };
+  const stop = { okAt: 3000, inN: 7, sameTerm: true };
+  assert.strictEqual(L.stopValid(ctx, stop), true);
+  assert.strictEqual(L.stopValid({ ...ctx, recAt: 3000 }, stop), true); // 같은 시각은 유효
+  assert.strictEqual(L.stopValid({ ...ctx, recAt: 3001 }, stop), false); // 새 상태 기록
+  assert.strictEqual(L.stopValid({ ...ctx, inN: 8 }, stop), false); // 다른 입력
+  assert.strictEqual(L.stopValid(ctx, { ...stop, sameTerm: false }), false); // 다른 pty
+  assert.strictEqual(L.stopValid(ctx, { ...stop, okAt: 0 }), false); assert.strictEqual(L.stopValid(ctx, null), false);
+  assert.strictEqual(L.stopValid({ ...ctx, rawState: 'idle' }, stop), false);
+  assert.strictEqual(L.stopValid({ ...ctx, recAt: NaN }, stop), false);
+  assert.strictEqual(L.stoppedCtx(ctx, stop).ux, 'idle'); assert.strictEqual(L.stoppedCtx(ctx, stop).rawState, 'busy');
+  assert.strictEqual(L.stoppedCtx(ctx, null), ctx); assert.strictEqual(L.stoppedCtx(ctx, { ...stop, inN: 1 }), ctx);
+  assert.strictEqual(L.readCanSend(ctx).ok, false); // 기존 판정은 busy 로 막는다(본문은 그대로)
+  const r = (p, st) => L.readCanSendStopped({ ...ctx, ...p }, st || stop);
+  assert.deepStrictEqual(r({}), { ok: true });
+  assert.deepStrictEqual(r({}, { ...stop, inN: 1 }), { ok: false, reason: 'stop-invalid' });
+  assert.deepStrictEqual(r({ ux: 'waiting' }), { ok: false, reason: 'waiting' }); assert.deepStrictEqual(r({ rawState: 'waiting' }), { ok: false, reason: 'stop-invalid' });
+  assert.deepStrictEqual(r({ bg: 2 }), { ok: false, reason: 'busy' }); assert.deepStrictEqual(r({ precompact: true }), { ok: false, reason: 'busy' });
+  assert.deepStrictEqual(r({ procName: 'zsh' }), { ok: false, reason: 'notclaude' }); assert.deepStrictEqual(r({ knownName: '' }), { ok: false, reason: 'notclaude' });
+  assert.deepStrictEqual(r({ bracketed: false }), { ok: false, reason: 'nosession' }); assert.deepStrictEqual(r({ claudeUp: false }), { ok: false, reason: 'nosession' }); assert.deepStrictEqual(r({ hooked: false }), { ok: false, reason: 'nosession' });
+  assert.deepStrictEqual(r({ hasTerm: false }), { ok: false, reason: 'nosession' });
+  assert.deepStrictEqual(r({ quietMs: 999 }), { ok: false, reason: 'settling' }); assert.deepStrictEqual(r({ quietMs: NaN }), { ok: false, reason: 'settling' });
+  assert.deepStrictEqual(r({ dirty: true }), { ok: false, reason: 'draft' });
+  for (const x of [null, undefined, 5, 'x']) assert.strictEqual(L.readCanSendStopped(x, stop).ok, false);
+  assert.doesNotThrow(() => L.readCanSendStopped({ get hasTerm() { throw new Error('x'); } }, stop));
+  // 멈춘 뒤 붙여넣은 글의 판정(firstSendVerdict)은 합성한 ctx(ux idle)로 통과하고, 새 상태 기록이 오면 busy 로 막힌다
+  const fv = (c, st) => L.firstSendVerdict({ elapsedMs: 100, now: 1000, pasteAt: 400, lastOutputAt: 500, snapAt: 600, boxOk: true, ctx: L.stoppedCtx(c, st), sameWs: true, sameTerm: true, ptyInN: 7, firstPasteInN: 7 });
+  assert.deepStrictEqual(fv(ctx, stop), { act: 'send' });
+  assert.strictEqual(fv({ ...ctx, recAt: 3500 }, stop).act, 'fail');
+});
+t('Esc 로 멈추기: talkLastUserText 와 연결(문자열 검사)', () => {
+  const row = (at, role, text, extra) => JSON.stringify({ v: 1, at, role, text, ...extra });
+  assert.strictEqual(L.talkLastUserText([row(1, 'assistant', '답'), row(2, 'user', '보낸 글')].join('\n') + '\n', true), '보낸 글');
+  assert.strictEqual(L.talkLastUserText([row(1, 'user', '질문'), row(2, 'assistant', '답')].join('\n'), true), null);
+  assert.strictEqual(L.talkLastUserText(row(2, 'user', '글', { cut: true }), true), null);
+  assert.strictEqual(L.talkLastUserText(row(2, 'user', '글', { lost: true }), true), null);
+  assert.strictEqual(L.talkLastUserText(row(2, 'user', '글'), false), null); // 앞이 잘렸을 수 있다
+  for (const x of [null, undefined, 5, '', 'x']) assert.strictEqual(L.talkLastUserText(x, true), null);
+  assert.strictEqual(L.READ_STOP_ESC, '\x1b'); assert.strictEqual(L.READ_STOP_CLEAR, '\x03');
+  const fs = require('fs'); const path = require('path');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer/renderer.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const h0 = main.indexOf("ipcMain.handle('read:stop'"); assert.ok(h0 > 0); const body = main.slice(h0, main.indexOf('\n});\n', h0));
+  assert.ok(body.indexOf('stopVerdict') > 0 && body.indexOf('stopVerdict') < body.indexOf('READ_STOP_ESC'), 'Esc 앞에 판정');
+  assert.ok(body.indexOf('stopScreenState') < body.indexOf('READ_STOP_ESC'), 'Esc 앞에 화면 확인');
+  assert.strictEqual(body.split('READ_STOP_ESC').length - 1, 1, 'Esc 는 한 번만 쓴다'); assert.strictEqual(body.split('READ_STOP_CLEAR').length - 1, 1, 'Ctrl+C 는 한 번만 쓴다');
+  assert.ok(body.indexOf('stopClearOk(snap, txt)') > 0 && body.indexOf('stopClearOk(snap, txt)') < body.indexOf('READ_STOP_CLEAR'), 'Ctrl+C 앞에 글 일치 확인');
+  assert.ok(/if \(!clean \|\| !txt \|\| !L\.stopClearOk\(snap, txt\)\) return leftover\(\)/.test(body), 'Ctrl+C 는 입력창 빈 표지가 참일 때만');
+  assert.ok(body.includes("'stop-queued'") && body.indexOf('queueKeyShown') < body.indexOf('READ_STOP_ESC'), 'Esc 앞에 대기열 확인');
+  assert.ok(body.includes("'stop-unsure'") && !body.slice(body.indexOf('READ_STOP_ESC')).includes("'stop-screen'"), 'Esc 를 쓴 뒤의 실패는 stop-unsure(stop-screen 은 아무것도 쓰지 않은 경우만)');
+  assert.ok(/return cleared\(true\)[\s\S]*return cleared\(false\)/.test(body), 'Ctrl+C 뒤에는 어떻게 끝나도 restored');
+  assert.ok(!/\\x1b'\s*\)|\\x1b"\s*\)/.test(body), '리터럴 Esc 쓰기 없음');
+  assert.ok(pre.includes("'read:stop'") && /readStop: \(id, inputClean\)[^\n]*inputClean === true/.test(pre)); assert.ok(ren.includes('window.maru.readStop(id, clean)'));
+  for (const k of ['stopped', 'stoprestored', 'stop-draft', 'stop-screen', 'stop-unsure', 'stop-tool', 'stop-queued', 'stop-kept', 'stop-send-screen', 'stop-send-unsent']) for (const lang of I.LANGS) assert.ok(typeof I.STR[lang]['read.input.' + k] === 'string' && I.STR[lang]['read.input.' + k].length > 0, lang + ':' + k);
+  assert.strictEqual(I.STR.ko['read.input.stop-queued'], '대기열에 글이 있어 멈추지 않았습니다. 터미널에서 Esc 를 누르면 멈추고 대기열의 글을 보냅니다.');
+  assert.strictEqual(I.STR.ko['read.input.stop-kept'], '요청을 멈췄습니다. 보낸 글은 위 대화에 남아 있습니다.');
+  for (const k of ['stop-unsure', 'stop-tool', 'stop-queued', 'stop-kept', 'stop-send-screen', 'stop-send-unsent']) assert.ok(!/Claude/i.test(I.STR.ko['read.input.' + k] + I.STR.en['read.input.' + k]), '화면 문구에 제품 이름 없음: ' + k);
+  assert.ok(ren.includes("r === 'busy-tool' ? 'stop-tool'") && ren.includes("'stop-kept'") && ren.includes('readDrafts.set(id, back)'));
+  assert.ok(/readSendStopped[\s\S]*?const reasonScreen = slash \? 'slash-screen' : 'stop-send-screen'; const reasonUnsent = slash \? 'slash-unsent' : 'stop-send-unsent'/.test(main), '슬래시가 아닌 글에는 슬래시 문구를 쓰지 않는다');
+  assert.ok(/wsMenu \|\| menuOpen \|\| updOpen \|\| detailOpen \|\| repOpenId \|\| colDrag[^\n]*\n\s*if \(!readDevStop/.test(ren), '다른 것이 Esc 로 닫히는 상태에서는 멈추기를 부르지 않는다');
+  { const mt = main.slice(main.indexOf('function stopCtxOf'), main.indexOf('function subsCountOf')); assert.ok(/talkLastOf\(w\)/.test(mt) && /tl\.at >= w\.ptyStartAt/.test(mt) && /actMissing\(w\)/.test(mt), '활동 기록 파일이 없으면 이 pty 시작 뒤의 대화 기록 줄이 있을 때만 Infinity'); }
+  assert.ok(main.includes('function subsCountOf') && (main.match(/L\.ctxWithSubs\(/g) || []).length >= 2, '멈춘 뒤 보내기 판정에 하위 작업 수를 넘긴다');
+  assert.ok(main.includes("'readstop'") && /FAKE_READ_SEND = [^\n]*'readstop'/.test(main));
+  const cs = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8'); const a = cs.indexOf('function readCanSend(c) {'); assert.ok(a > 0);
+});
+t('Esc 로 멈추기 점검: 기존 판정 본문 고정, Ctrl+C 앞 글 확인, 대기열, 하위 작업 수', () => {
+  const crypto = require('crypto');
+  const sha = (f) => crypto.createHash('sha1').update(Function.prototype.toString.call(f)).digest('hex');
+  // 기존 판정 본문은 고치지 않는다(Function.prototype.toString 기준 sha1)
+  assert.strictEqual(sha(L.readCanSend), '86f208bf4c925060ba24816c7e43753c7660af2f', 'readCanSend 본문이 바뀌었다');
+  assert.strictEqual(sha(L.readCanSendFirst), '634dd4241a34d212af77fe5018f4e76db754ceb1', 'readCanSendFirst 본문이 바뀌었다');
+  assert.strictEqual(sha(L.readCanSendBusy), '17e388ff40d13047ef5f9429d375118fd1748723', 'readCanSendBusy 본문이 바뀌었다');
+  // Ctrl+C 앞 글 확인: same 일 때만
+  const B = '─'.repeat(40);
+  const mk = (lines, cursorY, cursorX) => ({ lines, plain: lines.slice(), cursorX, cursorY, rows: lines.length, cols: 80 });
+  const one = mk(['출력', B, '❯ 보낸 글', B], 2, 7);
+  assert.deepStrictEqual(L.promptBoxCheck(one, '보낸 글'), { ok: true, why: 'same' });
+  assert.strictEqual(L.stopClearOk(one, '보낸 글'), true);
+  assert.strictEqual(L.stopClearOk(one, '다른 글'), false);
+  const multi = mk(['출력', B, '❯ 첫 줄 글이 충분히 길게 이어집니다', '  둘째 줄은 다릅니다', B], 3, 8);
+  assert.strictEqual(L.promptBoxCheck(multi, '첫 줄 글이 충분히 길게 이어집니다\n둘째 줄은 이렇습니다').why, 'prefix'); // 여러 줄은 앞머리만 비교한다
+  assert.strictEqual(L.stopClearOk(multi, '첫 줄 글이 충분히 길게 이어집니다\n둘째 줄은 이렇습니다'), false);
+  const folded = mk(['출력', B, '❯ [Pasted text #1 +12 lines]', B], 2, 8);
+  assert.strictEqual(L.promptBoxCheck(folded, '가\n나\n다').why, 'folded');
+  assert.strictEqual(L.stopClearOk(folded, '가\n나\n다'), false);
+  for (const x of [null, undefined, 5, 'x']) assert.strictEqual(L.stopClearOk(x, '글'), false);
+  assert.strictEqual(L.stopClearOk(one, undefined), false); assert.strictEqual(L.stopClearOk(one, ''), false);
+  // 대기열 안내 줄이 있으면 queueKeyShown
+  const q = ['출력', '  ⎿  Queued: 다음 글 · ctrl+x ctrl+s to send now', B, '❯ ', B, '  esc to interrupt'];
+  assert.strictEqual(L.queueKeyShown(q), true);
+  assert.strictEqual(L.queueKeyShown(q.filter((x, i) => i !== 1)), false);
+  assert.strictEqual(L.queueKeyShown(['대화 글: ctrl+x ctrl+s to send now']), false);
+  // 멈춘 턴의 기록은 busy 라 bgCount 가 0 이다: 하위 작업 수를 bg 로 합쳐 readCanSendStopped 가 거부한다
+  assert.strictEqual(L.bgCount({ bg: 2, atMs: 1000 }, 'busy', 1500, 60000), 0);
+  const ctx = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: true, hooked: true, bracketed: true, ux: 'busy', rawState: 'busy', bg: 0, recAt: 2000, startAt: 1000, inN: 7, quietMs: 1500, dirty: false, precompact: false };
+  const stop = { okAt: 3000, inN: 7, sameTerm: true };
+  assert.deepStrictEqual(L.readCanSendStopped(L.ctxWithSubs(ctx, 0), stop), { ok: true });
+  assert.deepStrictEqual(L.readCanSendStopped(L.ctxWithSubs(ctx, 1), stop), { ok: false, reason: 'busy' });
+  assert.deepStrictEqual(L.readCanSendStopped(L.ctxWithSubs(ctx, 3), stop), { ok: false, reason: 'busy' });
+  assert.deepStrictEqual(L.readCanSendStopped(L.ctxWithSubs(ctx, NaN), stop), { ok: false, reason: 'busy' }); // 읽지 못하면 거부
+  assert.strictEqual(L.ctxWithSubs(ctx, 0), ctx); assert.strictEqual(ctx.bg, 0); // 원본을 바꾸지 않는다
+  assert.strictEqual(L.ctxWithSubs({ ...ctx, bg: 5 }, 2).bg, 5);
+  assert.strictEqual(L.ctxWithSubs(null, 2), null);
+  // 멈춤 확인("사라졌다")은 상자 밖 모든 줄: 먼 줄의 낱말이 남아 있으면 멈추지 않은 것으로 본다
+  const far = ['esc to interrupt', ...Array(12).fill('x'), B, '❯ ', B];
+  const sf = L.stopScreenState(mk(far, 14, 2));
+  assert.deepStrictEqual(sf, { box: 'empty', key: false, any: true });
+  assert.strictEqual(L.stopConfirmVerdict({ elapsedMs: 10, state: sf, sameWs: true, sameTerm: true, ptyInN: 1, writeInN: 1 }).act, 'wait');
 });

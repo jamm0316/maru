@@ -375,6 +375,8 @@
   let readSurfHold = false; // 입력창으로 보내기에 성공한 뒤 다음 기록 갱신(readRender)이 올 때까지 화면 블록 단추를 끈다
   let readLastFill = ''; let readFillAt = 0; let readFillHeld = false; let readEnterDown = false; // 단추로 채운 글·시각·채울 때 Enter 가 눌려 있었나·지금 Enter 가 눌려 있나
   let readDevBusy = false; // 시험 전용(MARU_APP_UI=readbusy): readlive 처럼 작업 중으로 보이고, 입력창이 열려 있다(작업 중 보내기 안내)
+  let readDevStop = false; // 시험 전용(MARU_APP_UI=readstop): readbusy 와 같은 가짜 작업 중 화면. Esc 를 누르면 main 이 가짜 성공과 되돌린 글을 돌려주고 화면은 쉬는 중으로 바뀐다
+  let readStopping = false; // Esc 로 멈추는 요청이 진행 중이다(두 번 요청하지 않는다)
   let readDevLive = false; // 시험 전용(MARU_APP_UI=readlive): 세션이 작업 중으로 보인다(readUx 가 'busy'). 대화·활동은 main 의 가짜 데이터
   let readDevAtt = false; // 시험 전용(MARU_APP_UI=readatt): 입력창에 가짜 첨부 2개가 붙어 있다
   let readDevGhost = false; // 시험 전용(MARU_APP_UI=readghost): 입력창에 가짜 추천 글과 Tab 표지가 보인다(터미널 화면은 읽지 않는다)
@@ -541,7 +543,7 @@
     b.addEventListener('click', () => { if (modalOpen()) return; readSumOpen = !readSumOpen; b.setAttribute('aria-expanded', String(readSumOpen)); fill(); });
     fill(); w.append(b, detail); return w;
   }
-  const readUx = () => { if (readDevWait) return 'waiting'; if (readDevLive || readDevBusy) return 'busy'; const w = wsList.find((x) => x.id === activeId); return w ? (w.ux || w.state) : ''; };
+  const readUx = () => { if (readDevWait) return 'waiting'; if (readDevLive || readDevBusy) return 'busy'; const w = wsList.find((x) => x.id === activeId); if (w && w.st === true) return 'idle'; return w ? (w.ux || w.state) : ''; }; // st: Esc 로 멈춘 턴이 유효하다(main 이 알린다). 상태 기록은 busy 로 남아 있어도 작업 중으로 그리지 않는다(실시간 작업 상자도 숨는다)
   const readSessSrc = () => { const w = wsList.find((x) => x.id === activeId); const s = w && w.sess && typeof w.sess === 'object' ? w.sess.source : ''; return s === 'precompact' || s === 'compact' ? s : ''; }; // main 이 준 세션 시작 표지(살아 있을 때만)
   function renderReadStatus() { // 작업 중·답 기다림 표시(읽기 영역 맨 아래 줄)와 접힌 띠의 점·테두리
     const ux = readCurOn ? readUx() : ''; const wait = ux === 'waiting'; const sessSrc = readCurOn ? readSessSrc() : ''; const comp = sessSrc === 'precompact'; const busy = ux === 'busy' || comp;
@@ -554,7 +556,7 @@
     readStatusEl.hidden = txt === '';
     if (was !== readStatusEl.hidden && near && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; // 맨 아래를 보고 있었으면 새 줄까지 따라간다
     $('read-rail-dot').className = 'read-rail-dot' + (wait ? ' wait' : busy ? ' busy' : '');
-    const stripAlert = readTermFolded && (readNoteKey === 'first-screen' || readNoteKey === 'first-unsent' || readNoteKey === 'img-screen' || readNoteKey === 'img-unsent' || readNoteKey === 'slash-screen' || readNoteKey === 'slash-unsent' || readNoteKey === 'busy-screen' || readNoteKey === 'busy-unsent'); // 첫 메시지·이미지 길이 거부했다: 접힌 터미널 안에 확인 창이 있을 수 있다
+    const stripAlert = readTermFolded && (readNoteKey === 'first-screen' || readNoteKey === 'first-unsent' || readNoteKey === 'img-screen' || readNoteKey === 'img-unsent' || readNoteKey === 'slash-screen' || readNoteKey === 'slash-unsent' || readNoteKey === 'busy-screen' || readNoteKey === 'busy-unsent' || readNoteKey === 'stop-send-screen' || readNoteKey === 'stop-send-unsent'); // 첫 메시지·이미지 길이 거부했다: 접힌 터미널 안에 확인 창이 있을 수 있다
     termWrap.classList.toggle('read-wait', wait || stripAlert); // 접힌 띠의 테두리를 주황으로(펼치지는 않는다)
     readPeekSync();
     renderReadInput();
@@ -657,7 +659,19 @@
     const w = el('div', 'read-code' + (lang ? ' has-lang' : ''));
     if (lang) { const l = el('span', 'read-code-lang', lang); l.setAttribute('aria-hidden', 'true'); w.append(l); }
     const pre = el('pre'); pre.tabIndex = 0; pre.setAttribute('role', 'group'); pre.setAttribute('aria-label', T('read.code.aria') + (lang ? ' ' + lang : ''));
-    pre.append(el('code', '', typeof b.text === 'string' ? b.text : '')); w.append(pre);
+    const text = typeof b.text === 'string' ? b.text : '';
+    pre.append(el('code', '', text)); w.append(pre);
+    if (text.trim() !== '') { // 복사 단추: 블록의 글 그대로를 클립보드에 넣는다(main 이 쓴다). 다른 동작은 없다
+      const cp = el('button', 'read-code-copy', T('read.code.copy')); cp.type = 'button'; cp.setAttribute('aria-label', T('read.code.copy.aria'));
+      let timer = null;
+      cp.addEventListener('click', async () => {
+        let ok = false; try { ok = (await window.maru.readCopy(text)) === true; } catch { ok = false; }
+        cp.textContent = T(ok ? 'read.code.copied' : 'read.code.copyfail'); cp.classList.toggle('done', ok);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => { cp.textContent = T('read.code.copy'); cp.classList.remove('done'); timer = null; }, 1500);
+      });
+      w.classList.add('has-copy'); w.append(cp);
+    }
     return w;
   }
   // ---- 화면 블록(에이전트가 만든 화면): 점선 상자 안에 정해진 부품만 그린다. 글은 모두 textContent, 막대 폭만 계산한 숫자 퍼센트 ----
@@ -876,7 +890,7 @@
     if (readDevWait) return 'wait';
     if (readDevSend || readDevBusy) return '';
     const w = wsList.find((x) => x.id === activeId); if (!w) return 'shell';
-    const ux = w.ux || w.state;
+    const ux = w.st === true ? 'idle' : (w.ux || w.state); // 멈춘 턴이 유효하면 쉬는 중으로 본다(sr 이 main 의 멈춘 뒤 보내기 판정이다)
     if (readSessSrc() === 'precompact') return 'busy'; // 대화를 압축하는 중
     if (ux === 'waiting') return 'wait';
     if (ux === 'busy') return readBusySend() ? '' : 'busy'; // 작업 중이라도 main 이 대기열에 넣기가 된다고 알리면(bs) 잠그지 않는다
@@ -888,10 +902,10 @@
     if (readDevBusy) return true;
     if (readDevWait || readDevLive || readSessSrc() === 'precompact') return false;
     const w = wsList.find((x) => x.id === activeId);
-    return !!w && (w.ux || w.state) === 'busy' && w.bs === true;
+    return !!w && w.st !== true && (w.ux || w.state) === 'busy' && w.bs === true;
   }
   const readIsMac = () => /Mac/i.test((typeof navigator === 'object' && (navigator.platform || navigator.userAgent)) || '');
-  const READ_ALERT_KEYS = ['first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent']; // 터미널 확인을 권하는 거부 이유
+  const READ_ALERT_KEYS = ['first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
   function readFitTa() { // 내용에 따라 1줄에서 8줄까지 늘어난다. 숨어 있으면(크기 0) 건너뛴다
     if (readEl.hidden) return;
     readTa.style.height = 'auto';
@@ -1064,7 +1078,7 @@
     } else if (id === activeId) {
       const r = res && typeof res.reason === 'string' ? res.reason : '';
       if (r === 'img-unsent') { for (const a of sentAtts) a.maybe = true; readAttKey = ''; } // 글과 첨부 표시는 그대로 두고 첨부 조각에 흐린 표시를 붙인다
-      readNoteKey = r === 'busy' ? 'busy' : r === 'waiting' ? 'wait' : r === 'draft' || r === 'settling' || r === 'notclaude' || r === 'first' || r === 'touched' || r === 'first-touched' || r === 'failed' || r === 'first-screen' || r === 'first-unsent' || r === 'slash-term' || r === 'slash-nosession' || r === 'slash-screen' || r === 'slash-unsent' || r === 'img-nosession' || r === 'img-screen' || r === 'img-unsent' || r === 'busy-screen' || r === 'busy-unsent' || r === 'busy-tool' || r === 'busy-short' ? r : r === 'shell' || r === 'nosession' ? 'shell' : r === 'toolong' || r === 'empty' || r === 'rate' ? r : 'invalid'; // 글은 그대로 둔다(first-screen·first-unsent 도: 띠 강조는 renderReadStatus 가 한다)
+      readNoteKey = r === 'busy' ? 'busy' : r === 'waiting' ? 'wait' : r === 'draft' || r === 'settling' || r === 'notclaude' || r === 'first' || r === 'touched' || r === 'first-touched' || r === 'failed' || r === 'first-screen' || r === 'first-unsent' || r === 'slash-term' || r === 'slash-nosession' || r === 'slash-screen' || r === 'slash-unsent' || r === 'img-nosession' || r === 'img-screen' || r === 'img-unsent' || r === 'busy-screen' || r === 'busy-unsent' || r === 'busy-tool' || r === 'busy-short' || r === 'stop-send-screen' || r === 'stop-send-unsent' ? r : r === 'shell' || r === 'nosession' ? 'shell' : r === 'toolong' || r === 'empty' || r === 'rate' ? r : 'invalid'; // 글은 그대로 둔다(first-screen·first-unsent 도: 띠 강조는 renderReadStatus 가 한다)
     }
     renderReadStatus(); // 안에서 renderReadInput 도 부른다
     if (id === activeId && !readEl.hidden) readTa.focus();
@@ -1190,12 +1204,49 @@
     else readLbFix = 'send';
   });
   readSendBtn.addEventListener('click', () => { readSendNow(); });
+  // ---- Esc 로 진행 중인 요청 멈추기: 읽기 화면 안에 포커스가 있고 화면이 작업 중일 때만 main 에 요청한다. 판단과 쓰기는 모두 main(read:stop)이 한다 ----
+  async function readStopNow() {
+    if (readStopping || readSending || !activeId || activeId !== readCurId) return;
+    const id = activeId; readStopping = true;
+    const clean = readTa.value === '' && readAtts.length === 0 && !readSending; // 읽기 입력창이 비어 있고 첨부가 없다: main 은 이 표지가 참일 때만 Ctrl+C 를 쓴다
+    let res = null;
+    try { res = await window.maru.readStop(id, clean); } catch (x) { res = null; }
+    readStopping = false;
+    if (readDevStop && res && res.ok === true) { readDevBusy = false; readDevSend = true; } // 시험 전용: 가짜 성공 뒤에는 쉬는 중으로 보인다
+    const back = res && res.ok === true && typeof res.restored === 'string' ? res.restored.slice(0, Lib.READ_SEND_MAX) : '';
+    if (id !== activeId) { // 요청하는 사이 작업 공간을 바꿨으면 입력창과 안내를 건드리지 않는다. 되돌아온 글은 그 작업 공간에 맡겨 둔 글이 없을 때만 맡긴다
+      if (back !== '' && !readDrafts.has(id)) readDrafts.set(id, back);
+      syncWs(); return;
+    }
+    if (res && res.ok === true) {
+      if (back !== '') {
+        if (id === readCurId && readTa.value === '' && readAtts.length === 0) { // 되돌아온 글은 입력창이 비어 있을 때만 채운다(보내지 않는다)
+          readTa.value = back; readLastFill = ''; readNoteKey = 'stoprestored'; readFitTa();
+          const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
+        } else readNoteKey = 'stop-kept'; // 그 사이 입력창에 글이 생겼다: 채우지 않는다. 보낸 글은 위 대화에 남아 있다
+      } else readNoteKey = res.reason === 'stop-draft' ? 'stop-draft' : 'stopped';
+    } else {
+      const r = res && typeof res.reason === 'string' ? res.reason : '';
+      readNoteKey = r === 'waiting' ? 'wait' : r === 'rate' || r === 'invalid' || r === 'not-busy' ? '' : r === 'busy-tool' ? 'stop-tool' : r === 'stop-unsure' || r === 'stop-queued' ? r : 'stop-screen'; // stop-screen 은 아무것도 쓰지 않은 경우만. 판단하지 못한 이유는 "터미널에서 Esc"로 안내한다
+    }
+    syncWs(); // 멈춤이 유효하다는 표시(st)를 1초 폴링을 기다리지 않고 받는다
+    renderReadStatus();
+  }
+  readEl.addEventListener('keydown', (e) => { // 읽기 화면 안(입력창 포함)에서 Esc. 명령 목록이 열려 있으면 목록의 Esc 처리(캡처 단계)가 먼저 가져간다
+    if (e.key !== 'Escape' || !e.isTrusted || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    if (e.isComposing || e.keyCode === 229 || readComposing || Date.now() - readComposeEnd < 50) return; // 조합 중의 Esc 는 입력기 몫
+    if (modalOpen() || !readCurOn || readEl.hidden || !readCmdEl.hidden || e.defaultPrevented) return;
+    if (wsMenu || menuOpen || updOpen || detailOpen || repOpenId || colDrag || readDrag || wsEdit) return; // 이 Esc 로 닫을 것(메뉴·팝오버·상세·끌기·이름 입력)이 있으면 멈추기를 부르지 않는다
+    if (!readDevStop && readSessSrc() === 'precompact') return; // 대화 압축 중
+    if (readUx() !== 'busy') return; // 화면 상태가 작업 중일 때만
+    readStopNow();
+  });
   function initRead(init) {
     if (colsStore) { try { readStore = Lib.readStoreStart(Lib.readParseStore(localStorage.getItem(Lib.READ_STORE_KEY))); } catch (x) { readStore = {}; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
-    if (m === 'read' || m === 'readrail' || m === 'readwait' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'read' && m !== 'readsurf' && m !== 'readsurftop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
+    if (m === 'read' || m === 'readrail' || m === 'readwait' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'read' && m !== 'readsurf' && m !== 'readsurftop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
-    readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy'; readDevSend = m === 'read' || m === 'readrail' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevTop = m === 'readsurftop';
+    readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevSend = m === 'read' || m === 'readrail' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevTop = m === 'readsurftop';
     applyReadLayout();
   }
 

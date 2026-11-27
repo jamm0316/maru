@@ -692,7 +692,12 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-table .read-al-r{text-align:right}.read-table .read-al-c{text-align:center}
 .read-code{position:relative;background:var(--bg);border:1px solid var(--line);border-radius:8px}
 .read-code pre{margin:0;padding:10px 12px;overflow-x:auto;white-space:pre;tab-size:2;font:12.5px/1.55 ui-monospace,'SF Mono',Menlo,monospace;color:var(--soft);scrollbar-width:thin;scrollbar-color:#3A2A1C transparent}
-.read-code.has-lang pre{padding-top:24px}
+.read-code.has-lang pre,.read-code.has-copy pre{padding-top:28px}
+.read-code-copy{position:absolute;top:4px;right:6px;padding:1px 8px;font-size:11px;line-height:1.5;color:var(--mute);background:transparent;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.read-code-copy:hover{color:var(--soft);border-color:var(--mute)}
+.read-code-copy:focus-visible{outline:2px solid var(--or);outline-offset:1px}
+.read-code-copy.done{color:var(--or);border-color:var(--or)}
+.read-code.has-copy .read-code-lang{right:64px;top:6px}
 .read-code-lang{position:absolute;top:4px;right:10px;font-size:11px;line-height:1.4;color:var(--mute);pointer-events:none}
 /* 화면 블록(에이전트가 만든 화면): 옅은 실선 상자 안에만 그린다. 색은 위 변수만 쓴다. 출처 표지는 상자 맨 아래 오른쪽에 항상 보인다. 단추는 앱 단추(실선·주황 채움)와 모양이 다르다(점선·글자만) */
 .read-surf{margin:0;border:1px solid var(--line);border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:12px;min-width:0;background:transparent}

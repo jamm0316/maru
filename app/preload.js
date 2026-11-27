@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('maru', {
   readSend: (id, text, tokens, now) => ipcRenderer.invoke('read:send', Array.isArray(tokens) && tokens.length > 0
     ? { id: String(id).slice(0, 64), text, tokens: tokens.slice(0, 4).map((t) => String(t).slice(0, 64)) }
     : now === true ? { id: String(id).slice(0, 64), text, now: true } : { id: String(id).slice(0, 64), text }), // 이미지 표(token)는 4개까지·각 64자까지. now: 지금 보내기(작업 중이면 대기열에 넣은 뒤 지금 보낸다). 없으면 예전 모양 그대로
+  readCopy: (text) => ipcRenderer.invoke('read:copy', typeof text === 'string' ? text.slice(0, 200000) : ''), // 코드 블록의 복사 단추: 글을 클립보드에 넣는다
+  readStop: (id, inputClean) => ipcRenderer.invoke('read:stop', String(id).slice(0, 64), inputClean === true), // 읽기 화면에서 Esc: 진행 중인 요청을 멈춘다. 판단과 쓰기는 모두 main 이 한다
   readCommands: (id) => ipcRenderer.invoke('read:commands', String(id).slice(0, 64)), // 입력창의 명령 목록(기본 명령·스킬·사용자 명령). main 이 읽고 거른다
   readPasteImage: (id) => ipcRenderer.invoke('read:paste-image', String(id).slice(0, 64)), // main 이 클립보드의 이미지를 읽어 파일로 쓴다. 돌려받는 것은 표(token)와 크기뿐(경로 없음)
   readPasteBytes: (id, bytes) => (bytes instanceof Uint8Array ? (bytes.length > 10 * 1024 * 1024 ? Promise.resolve({ ok: false, reason: 'toobig' }) : ipcRenderer.invoke('read:paste-bytes', String(id).slice(0, 64), bytes)) : Promise.resolve({ ok: false, reason: 'invalid' })), // paste 이벤트의 이미지 파일 바이트(10MB 이하). main 이 풀어 PNG 로 다시 인코딩해 쓴다
