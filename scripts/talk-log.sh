@@ -72,11 +72,17 @@ if [ "$role" = start ] || [ "$role" = compact ]; then
   #   {"v":1,"at":<초, 소수 3자리>,"sid":"<session_id>","source":"startup"|"resume"|"clear"|"compact"|"precompact"}
   #   start 는 SessionStart 훅(source 가 위 네 값일 때만 쓴다), compact 는 PreCompact 훅(source 는 precompact). 아무것도 지우지 않는다.
   #   임시 파일에 써서 rename 으로 바꾼다(모드 600). 대상이 심볼릭 링크이거나 일반 파일이 아니면 쓰지 않는다.
-  #   SessionStart 훅의 표준출력은 세션 컨텍스트에 들어가므로 어떤 경우에도 아무것도 출력하지 않는다.
+  #   SessionStart 훅의 표준출력은 세션 컨텍스트에 들어간다. 그래서 아래 한 경우 말고는 표준출력에도 표준오류에도 아무것도 쓰지 않는다. 종료 코드는 늘 0 이다.
+  #   화면 블록 지시문: 세션을 이어 열면(--resume) --append-system-prompt 로 붙인 지시문이 모델에 전달되지 않는다(2026-11-27 실측).
+  #   maru-claude.sh 가 지시문을 실제로 붙였을 때만 환경변수 MARU_SURFACE 를 넘긴다(이어 열기 인자가 있으면 resume, 없으면 1).
+  #   start 이고 MARU_SURFACE 가 있을 때 prompts/read-surface.md 를 표준출력에 그대로 쓴다. 값 1 은 source 가 resume 일 때만, 값 resume 은 resume·clear·compact 일 때 쓴다.
+  #   다른 값이거나 source 가 startup 이면 쓰지 않는다. MARU_NO_SURFACE=1 이면 쓰지 않는다.
+  #   prompts 폴더와 파일을 O_NOFOLLOW 로 열고(폴더 안의 상대 이름), 보통 파일이며 1~4096바이트이고 UTF-8 일 때만 쓴다.
+  #   순서: 표지 쓰기를 먼저 하고 지시문을 쓴다. 한쪽이 실패하거나 건너뛰어도 다른 쪽은 한다.
   SESS=""
   read -r -d '' SESS <<'EOF_SESS'
 import json, os, re, stat, sys, time
-kind, dirpath, appid = sys.argv[1], sys.argv[2], sys.argv[3]
+kind, dirpath, appid, pdir = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 raw = sys.stdin.buffer.read(1048577)
 if len(raw) > 1048576:
     sys.exit(0)
@@ -95,36 +101,78 @@ else:
     source = o.get("source")
     if source not in ("startup", "resume", "clear", "compact"):
         sys.exit(0)
-path = os.path.join(dirpath, appid + ".sess")
-try:
-    st = os.lstat(path)
-    if not stat.S_ISREG(st.st_mode):
-        sys.exit(0)
-except FileNotFoundError:
-    pass
-data = ('{"v":1,"at":%.3f,"sid":%s,"source":%s}\n' % (time.time(), json.dumps(sid), json.dumps(source))).encode("utf-8")
-tmp = "%s.tmp.%d" % (path, os.getpid())
-try:
-    os.unlink(tmp)
-except OSError:
-    pass
-fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-try:
+def write_mark():
+    path = os.path.join(dirpath, appid + ".sess")
     try:
-        mv = memoryview(data)
-        while len(mv):
-            mv = mv[os.write(fd, mv):]
-    finally:
-        os.close(fd)
-    os.replace(tmp, path)
-except BaseException:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode):
+            return
+    except FileNotFoundError:
+        pass
+    data = ('{"v":1,"at":%.3f,"sid":%s,"source":%s}\n' % (time.time(), json.dumps(sid), json.dumps(source))).encode("utf-8")
+    tmp = "%s.tmp.%d" % (path, os.getpid())
     try:
         os.unlink(tmp)
     except OSError:
         pass
-    raise
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        try:
+            mv = memoryview(data)
+            while len(mv):
+                mv = mv[os.write(fd, mv):]
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+def want_surface():
+    if kind != "start" or not pdir or os.environ.get("MARU_NO_SURFACE") == "1":
+        return False
+    sv = os.environ.get("MARU_SURFACE")
+    if sv == "1":
+        return source == "resume"
+    if sv == "resume":
+        return source in ("resume", "clear", "compact")
+    return False
+def write_surface():
+    dfd = os.open(pdir, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fd = os.open("read-surface.md", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not 1 <= st.st_size <= 4096:
+            return
+        body = b""
+        while len(body) < st.st_size:
+            part = os.read(fd, st.st_size - len(body))
+            if not part:
+                break
+            body += part
+    finally:
+        os.close(fd)
+    if not body:
+        return
+    body.decode("utf-8")
+    sys.stdout.buffer.write(body)
+    sys.stdout.buffer.flush()
+try:
+    write_mark()
+except BaseException:
+    pass
+try:
+    if want_surface():
+        write_surface()
+except BaseException:
+    pass
 EOF_SESS
-  "$py" -I -S -c "$SESS" "$role" "$dir" "$id" >/dev/null 2>&1
+  "$py" -I -S -c "$SESS" "$role" "$dir" "$id" "${here%/*}/prompts" 2>/dev/null
   exit 0
 fi
 

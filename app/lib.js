@@ -328,6 +328,49 @@ function decideTodoOpen(src, ctx) {
 const OPEN_REASONS = ['no-source', 'bad-source', 'no-folder', 'no-transcript', 'too-old', 'agent-busy', 'timeout', 'busy-ui', 'max', 'stale', 'no-prompt', 'invalid', 'inactive', 'no-term', 'not-ready', 'unsafe-start', 'no-maru', 'shell', 'typed'];
 function openNoticeKey(reason) { return 'todo.open.' + (OPEN_REASONS.includes(reason) ? reason : 'invalid'); }
 
+// ---- 읽기 화면: 세션이 끝난 뒤 다시 시작 ----
+// "세션이 끝났다" 판정(순수). 애매하면 거짓이다. 입력 c:
+//   busyUi: 앱 재시작·작업 공간 닫는 중·폴더 고르는 중 등 / launched: 앱이 이 pty 에서 Claude 실행 줄을 썼다 / sawUp: Claude 가 이 pty 에서 실제로 떴다(claudeSeenStep)
+//   exited: pty 가 스스로 끝났다(앱은 exec 로 Claude 를 띄우므로 Claude 가 끝나면 pty 도 끝난다). 이 경우만 끝남으로 본다 — 셸이 앞에 있는 pty 는 Claude 가 실행 중인지 가를 수 없어 끝남으로 보지 않는다
+//   exitCode: pty 의 종료 코드. 127(명령을 찾지 못함)이면 Claude 가 뜬 적 없는 종료라 끝남으로 보지 않는다
+function readEnded(c) {
+  const { busyUi, launched, sawUp, exited, exitCode } = c && typeof c === 'object' ? c : {};
+  if (busyUi !== false || launched !== true || sawUp !== true || exited !== true) return false;
+  return exitCode !== 127;
+}
+// "Claude 가 이 pty 에서 실제로 떴다" 표지의 한 걸음(순수). claudeProc(이름 기억)와 따로 둔다 — 이어 열기·루트·할 일·하위 세션은 claudeUp 이 먼저 참이 돼 이름을 기억하는 자리가 뒤로 밀리기 때문이다.
+// c = { watchProc, sawUp, claudeUp, claudeProc, sawOn, sawOnSeen, inWindow } -> { sawUp, sawOnSeen, tryName }
+//  - watchProc 가 아니면(앱이 claude 실행 줄을 쓰지 않았다) 늘 거짓
+//  - 참이 되는 때: claudeUp 이 참이다 / Claude 프로세스 이름을 기억했다(claudeProc). 셸의 붙여넣기 모드 켬(sawOn)만으로는 참이 되지 않는다
+//  - tryName: 켬을 본 뒤(inWindow 안에서) 이름을 아직 모르면 호출자가 포그라운드 이름을 읽어 보라는 뜻
+function claudeSeenStep(c) {
+  const { watchProc, sawUp, claudeUp, claudeProc, sawOn, sawOnSeen, inWindow } = c && typeof c === 'object' ? c : {};
+  if (watchProc !== true) return { sawUp: false, sawOnSeen: false, tryName: false };
+  const seenOn = sawOnSeen === true || sawOn === true;
+  const named = typeof claudeProc === 'string' && claudeProc !== '';
+  return { sawUp: sawUp === true || claudeUp === true || named, sawOnSeen: seenOn, tryName: !named && seenOn && inWindow === true };
+}
+// 읽기 화면 다시 시작의 요청 표지 다시 확인(순수). 표지(ticket = { at, gen })가 3초 안이고, 같은 끝난 pty(gen)를 가리키고, 지금도 끝난 상태일 때만 참
+const RESTART_TICKET_MS = 3000;
+function restartTicketOk(ticket, now, gen, ended) {
+  if (!ticket || typeof ticket !== 'object' || ended !== true) return false;
+  if (!Number.isFinite(ticket.at) || !Number.isFinite(now) || now < ticket.at || now - ticket.at > RESTART_TICKET_MS) return false;
+  return ticket.gen !== undefined && ticket.gen !== null && ticket.gen === gen;
+}
+// 이어 열 세션의 기록 파일이 pty 가 끝난 뒤 앱 밖에서 다시 쓰였는가(순수). 기록 수정 시각이 끝난 시각보다 2초 넘게 뒤면 참. 둘 중 하나를 모르면 참(확인을 묻는다)
+const ENDED_RESUME_SLACK_MS = 2000;
+function endedResumeRecent({ lastMs, endedAt } = {}) {
+  if (!Number.isFinite(lastMs) || !Number.isFinite(endedAt) || endedAt <= 0) return true;
+  return lastMs - endedAt > ENDED_RESUME_SLACK_MS;
+}
+// decideTodoOpen 의 결과를 "끝난 세션 이어 열기" 판정으로 바꾼다(순수). { ok:true, mode:'resume', sid } | { ok:true, mode:'switch', wsId } | { ok:false, reason }
+function endedResumeVerdict(dec, sid) {
+  if (!validSessionUuid(sid) || !dec || typeof dec !== 'object') return { ok: false, reason: 'no-session' };
+  if (dec.action === 'switch' && typeof dec.wsId === 'string' && dec.wsId) return { ok: true, mode: 'switch', wsId: dec.wsId };
+  if (dec.action === 'resume' && dec.sid === sid) return Number.isFinite(dec.lastMs) ? { ok: true, mode: 'resume', sid, lastMs: dec.lastMs } : { ok: true, mode: 'resume', sid }; // lastMs: 기록 파일 수정 시각(앱 밖에서 다시 썼는지 보는 데 쓴다)
+  return { ok: false, reason: dec.reason === 'no-transcript' ? 'no-transcript' : 'no-folder' };
+}
+
 // ---- 입력줄 채우기 안전장치(순수 함수; main 이 pty 상태를 모아 넘긴다) ----
 // 포그라운드 프로세스 이름이 셸·login 이면 true. 명시한 이름만 거부한다(비었거나 모르는 이름은 false — 기존 채우기를 막지 않는다). `-zsh`·경로 형태도 같은 이름으로 본다
 const SHELL_NAMES = new Set(['zsh', 'bash', 'sh', 'fish', 'dash', 'ksh', 'tcsh', 'csh', 'login']);
@@ -5690,7 +5733,7 @@ const api = {
   MEMORIES_PER_LEVEL, QUEST_MAX_CHARS, SUGGESTIONS_MAX_BYTES, LOG_TAIL_BYTES, BRIEFING_MAX,
   DROP_MAX, DROP_PATH_MAX, validDropPath, shellQuote, buildDropPaste, dropNoticeKey, isLineNavKey, isBufNavKey, isPromptBorder, promptEdgeRows, bufNavSeq, isStepKey, stepTarget, isFoldKey, foldTarget, arrowInput,
   validModelId, shortModelName, validTranscriptPath, pathInside, parseTranscriptModel, parseAgentFile, buildAgentParty, summarizeSubs, validSubFileName, parseSubType, PARTY_MAX,
-  hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, validSkillName, mergeSkillNames,
+  hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
   parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, rcCanSend, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
   readRegular, cleanName, defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
   HOOK_EVENTS, HOOK_SCRIPTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, sanitizeUpdate, cleanVersion,

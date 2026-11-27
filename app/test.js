@@ -6715,3 +6715,119 @@ t('Esc 로 멈추기 점검: 기존 판정 본문 고정, Ctrl+C 앞 글 확인,
   assert.deepStrictEqual(sf, { box: 'empty', key: false, any: true });
   assert.strictEqual(L.stopConfirmVerdict({ elapsedMs: 10, state: sf, sameWs: true, sameTerm: true, ptyInN: 1, writeInN: 1 }).act, 'wait');
 });
+t('세션이 끝났다 판정(readEnded): 모두 만족할 때만, 애매하면 거짓', () => {
+  // pty 가 끝난 경우만 참이다(앱은 exec 로 Claude 를 띄우므로 Claude 가 끝나면 pty 도 끝난다)
+  const gone = { busyUi: false, launched: true, sawUp: true, exited: true, exitCode: 0 };
+  assert.strictEqual(L.readEnded(gone), true);
+  assert.strictEqual(L.readEnded({ ...gone, exitCode: 1 }), true); assert.strictEqual(L.readEnded({ ...gone, exitCode: null }), true);
+  assert.strictEqual(L.readEnded({ ...gone, exitCode: 127 }), false, '종료 코드 127 은 끝남이 아니다');
+  for (const [k, v] of [['busyUi', true], ['busyUi', undefined], ['launched', false], ['sawUp', false], ['sawUp', undefined], ['exited', false], ['exited', undefined]]) assert.strictEqual(L.readEnded({ ...gone, [k]: v }), false, k + '=' + v);
+  // "셸이 앞에 있음" 갈래는 없다: 예전 입력(pty 가 살아 있고 셸이 앞)은 모두 거짓
+  assert.strictEqual(L.readEnded({ busyUi: false, launched: true, sawUp: true, hasTerm: true, exited: false, shellFront: true, knownName: 'claude', state: 'idle', quietMs: 5000 }), false);
+  for (const x of [null, undefined, 5, 'x', {}]) assert.strictEqual(L.readEnded(x), false);
+  assert.strictEqual(L.READ_ENDED_QUIET_MS, undefined);
+});
+t('claudeSeenStep: sawUp 표지는 claudeProc 와 따로 켜진다(awaitClaude 순서·셸의 붙여넣기 모드만 켜진 순서를 실제 입력으로)', () => {
+  const ON = '\x1b[?2004h'; const OFF = '\x1b[?2004l';
+  // 한 걸음씩 main 의 trackBracketed 와 같이 돌린다: bpStep -> claudeUpAfter -> claudeSeenStep. procName: 그 시점의 포그라운드 이름
+  const run = (st0, chunks, { awaitClaude, procName, watchProc = true }) => {
+    let st = { tail: '', bracketed: false, awaitClaude, sawOff: false, claudeUp: false, ...st0 }; let seen = { sawUp: false, sawOnSeen: false }; let claudeProc = '';
+    for (const [i, c] of chunks.entries()) {
+      const n = L.bpStep(st, c); st = { tail: n.tail, bracketed: n.bracketed, awaitClaude, sawOff: n.sawOff, claudeUp: n.claudeUp };
+      if (!st.claudeUp && awaitClaude && n.sawOn) st.claudeUp = L.claudeUpAfter({ claudeUp: false, awaitClaude: true, sawOn: true, procName: procName[i] });
+      const base = { watchProc, sawUp: seen.sawUp, claudeUp: st.claudeUp, sawOn: n.sawOn, sawOnSeen: seen.sawOnSeen, inWindow: true };
+      let s = L.claudeSeenStep({ ...base, claudeProc });
+      if (s.tryName) { const p = procName[i]; if (p && !L.isShellProcessName(p)) claudeProc = p; s = L.claudeSeenStep({ ...base, claudeProc }); }
+      seen = s;
+    }
+    return { ...seen, claudeUp: st.claudeUp, claudeProc };
+  };
+  // awaitClaude: 줄을 받은 셸이 끄고(l) Claude 가 켠다(h): claudeUp 이 참이 되고 claudeProc 도 같이 채워진다 -> sawUp 참
+  const a = run({}, [OFF, ON], { awaitClaude: true, procName: ['zsh', 'claude'] });
+  assert.strictEqual(a.claudeUp, true); assert.strictEqual(a.sawUp, true); assert.strictEqual(a.claudeProc, 'claude');
+  // claudeUp 이 먼저 채워지고 이름은 셸(래퍼)이라 기억하지 못해도 sawUp 은 참(예전에는 거짓으로 남았다)
+  const b = run({}, [OFF, ON], { awaitClaude: true, procName: ['zsh', 'bash'] });
+  assert.strictEqual(b.claudeUp, true); assert.strictEqual(b.claudeProc, ''); assert.strictEqual(b.sawUp, true);
+  // 셸의 붙여넣기 모드 켬만 켜진 순서(awaitClaude 아님, 이름도 셸): 표지는 거짓
+  const c = run({}, [ON], { awaitClaude: false, procName: ['zsh'] });
+  assert.strictEqual(c.sawUp, false); assert.strictEqual(c.claudeProc, ''); assert.strictEqual(c.sawOnSeen, true);
+  const c2 = run({}, [OFF, ON, 'prompt'], { awaitClaude: false, procName: ['zsh', 'zsh', 'zsh'] });
+  assert.strictEqual(c2.sawUp, false);
+  // awaitClaude 가 아니어도 켬을 본 뒤 Claude 이름을 기억하면 참(다음 출력에 이름을 다시 본다)
+  const d = run({}, [ON, 'x'], { awaitClaude: false, procName: ['bash', 'claude'] });
+  assert.strictEqual(d.claudeProc, 'claude'); assert.strictEqual(d.sawUp, true);
+  // 앱이 claude 실행 줄을 쓰지 않았으면(watchProc 거짓) 늘 거짓
+  const e = run({}, [OFF, ON], { awaitClaude: true, procName: ['zsh', 'claude'], watchProc: false });
+  assert.strictEqual(e.sawUp, false); assert.strictEqual(e.sawOnSeen, false);
+  // 한 번 참이면 유지, 이름 읽기는 시간 창 안에서만
+  assert.strictEqual(L.claudeSeenStep({ watchProc: true, sawUp: true, claudeUp: false, claudeProc: '', sawOn: false, sawOnSeen: false, inWindow: false }).sawUp, true);
+  assert.strictEqual(L.claudeSeenStep({ watchProc: true, sawUp: false, claudeUp: false, claudeProc: '', sawOn: true, sawOnSeen: false, inWindow: false }).tryName, false);
+  assert.strictEqual(L.claudeSeenStep({ watchProc: true, sawUp: false, claudeUp: false, claudeProc: '', sawOn: true, sawOnSeen: false, inWindow: true }).tryName, true);
+  assert.strictEqual(L.claudeSeenStep({ watchProc: true, sawUp: false, claudeUp: false, claudeProc: 'claude', sawOn: true, sawOnSeen: true, inWindow: true }).tryName, false);
+  for (const x of [null, undefined, 5, {}]) assert.strictEqual(L.claudeSeenStep(x).sawUp, false);
+  // 표지 없는 종료(sawUp 거짓)·종료 코드 127 은 끝남이 아니다
+  assert.strictEqual(L.readEnded({ busyUi: false, launched: true, sawUp: c.sawUp, exited: true, exitCode: 0 }), false);
+  assert.strictEqual(L.readEnded({ busyUi: false, launched: true, sawUp: a.sawUp, exited: true, exitCode: 0 }), true);
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.ok(main.includes('function markClaudeSeen(w, sawOn)') && main.includes('L.claudeSeenStep(') && /markClaudeSeen\(w, false\); return true;/.test(main), 'claudeUpNow 도 표지를 켠다');
+  assert.ok(/w\.endSid = w\.watchProc && w\.sawUp \?/.test(main), 'endSid 도 같은 표지');
+});
+t('restartTicketOk: 3초·세대·끝남을 다시 확인한다', () => {
+  const tk = { src: 'read', mode: 'new', at: 10000, gen: 3 };
+  assert.strictEqual(L.restartTicketOk(tk, 10000, 3, true), true);
+  assert.strictEqual(L.restartTicketOk(tk, 13000, 3, true), true);
+  assert.strictEqual(L.restartTicketOk(tk, 13001, 3, true), false, '3초 초과');
+  assert.strictEqual(L.restartTicketOk(tk, 9999, 3, true), false, '시계가 거꾸로');
+  assert.strictEqual(L.restartTicketOk(tk, 11000, 4, true), false, '세대 어긋남');
+  assert.strictEqual(L.restartTicketOk(tk, 11000, undefined, true), false);
+  assert.strictEqual(L.restartTicketOk(tk, 11000, 3, false), false, '끝나지 않음');
+  assert.strictEqual(L.restartTicketOk(tk, 11000, 3, undefined), false);
+  assert.strictEqual(L.restartTicketOk({ ...tk, gen: undefined }, 11000, undefined, true), false);
+  for (const x of [null, undefined, 5, 'x', {}, { at: NaN, gen: 3 }]) assert.strictEqual(L.restartTicketOk(x, 11000, 3, true), false);
+  assert.strictEqual(L.restartTicketOk(tk, NaN, 3, true), false);
+  assert.strictEqual(L.RESTART_TICKET_MS, 3000);
+});
+t('endedResumeRecent: 끝난 뒤 앱 밖에서 다시 쓴 세션이면 확인을 묻는다', () => {
+  assert.strictEqual(L.endedResumeRecent({ lastMs: 100000, endedAt: 100000 }), false);
+  assert.strictEqual(L.endedResumeRecent({ lastMs: 102000, endedAt: 100000 }), false, '2초까지는 앱이 끝나며 쓴 것');
+  assert.strictEqual(L.endedResumeRecent({ lastMs: 102001, endedAt: 100000 }), true);
+  assert.strictEqual(L.endedResumeRecent({ lastMs: 50000, endedAt: 100000 }), false);
+  for (const c of [{}, { lastMs: NaN, endedAt: 1 }, { lastMs: 5, endedAt: 0 }, { lastMs: 5 }, { endedAt: 5 }, undefined]) assert.strictEqual(L.endedResumeRecent(c), true, '모르면 묻는다');
+  assert.strictEqual(L.ENDED_RESUME_SLACK_MS, 2000);
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'resume', sid: '11111111-2222-4333-8444-555555555555', lastMs: 77 }, '11111111-2222-4333-8444-555555555555'), { ok: true, mode: 'resume', sid: '11111111-2222-4333-8444-555555555555', lastMs: 77 });
+});
+t('끝난 세션 이어 열기 판정(endedResumeVerdict)', () => {
+  const sid = '11111111-2222-4333-8444-555555555555';
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'resume', sid, cwd: '/x' }, sid), { ok: true, mode: 'resume', sid });
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'switch', wsId: 'abc' }, sid), { ok: true, mode: 'switch', wsId: 'abc' });
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'new', reason: 'no-transcript' }, sid), { ok: false, reason: 'no-transcript' });
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'new', reason: 'too-old' }, sid), { ok: false, reason: 'no-folder' });
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'resume', sid: '22222222-2222-4333-8444-555555555555' }, sid), { ok: false, reason: 'no-folder' }); // 다른 id 는 받지 않는다
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'resume', sid }, 'bad'), { ok: false, reason: 'no-session' });
+  assert.deepStrictEqual(L.endedResumeVerdict(null, sid), { ok: false, reason: 'no-session' });
+  assert.deepStrictEqual(L.endedResumeVerdict({ action: 'switch', wsId: '' }, sid), { ok: false, reason: 'no-folder' });
+});
+t('읽기 화면 다시 시작: main·렌더러·문구 연결', () => {
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  const h = main.slice(main.indexOf("ipcMain.handle('read:restart'"), main.indexOf('const pendingFills = new Map()'));
+  const pr = main.slice(main.indexOf("ipcMain.handle('pty:restart'"), main.indexOf("ipcMain.on('pty:write'"));
+  assert.ok(/w\.restartTicket = \{ src: 'read'/.test(h) && /dirOk\(w\.cwd\)\) return \{ ok: false, reason: 'no-folder'/.test(h) && /confirmBox\(tr\('dlg\.resumeLive\.title'\)/.test(h) && /reason: 'cancel'/.test(h) && /endedResumeRecent/.test(h), '요청 표지·폴더 확인·확인 창');
+  assert.ok(/L\.restartTicketOk\(tk, Date\.now\(\), w\.ptyGen, readEndedOf\(w, Date\.now\(\)\)\)\) return false/.test(pr) && pr.indexOf('restartTicketOk') < pr.indexOf('killPty(w)') && /src === 'resume-prev'/.test(pr) && /w\.restartTicket = null/.test(pr), 'pty:restart: 표지를 다시 확인한 뒤에만 kill, 한 번 쓰면 지운다');
+  assert.ok(/w\.restartTicket = \{ src: 'resume-prev'/.test(main), 'ws:resume-prev 표지의 출처');
+  assert.ok(/endedResumeCached\(w, now\)/.test(main) && (main.match(/readEndedOf\(w, now\)/g) || []).length >= 1 && !/endedResumeOf\(w\)\.ok\)\), \/\/ 읽기 화면/.test(main), 'wsView 는 캐시를 쓴다');
+  assert.ok(/wsFrom\(e, arg\.id\)/.test(h) && /arg\.mode !== 'new' && arg\.mode !== 'resume'/.test(h) && /reason: 'busy-ui'/.test(h) && /reason: 'rate'/.test(h) && /reason: 'not-ended'/.test(h));
+  assert.ok(/openingTodo/.test(h) && /w\.id !== activeId/.test(h));
+  assert.ok(h.includes("sendToRenderer('pty:restart-request', w.id)") && !/\.term\.write|\.write\(/.test(h), 'pty 에 직접 쓰지 않는다');
+  assert.ok(!/arg\.sid|arg\.session/.test(h), '세션 id 는 렌더러에서 받지 않는다');
+  assert.ok(h.indexOf('readEndedOf(w, t)') < h.indexOf('endedResumeOf(w)'), '이어 열기 검증 전에 끝났는지 다시 판정한다');
+  assert.ok(/const ended = w\.id === activeId && readEndedOf\(w, now\); return \{ ended, endedResume:/.test(main));
+  assert.ok(/TEST_UI === 'readended'\) return true/.test(main) && /TEST_UI === 'readended'\) return \{ ok: true/.test(main));
+  assert.ok(/const TEST_UI = [^\n]*'readended'/.test(main) && /FAKE_TALK = [^\n]*'readended'/.test(main) && /FAKE_READ_SEND = [^\n]*'readended'/.test(main));
+  assert.ok(/readRestart: \(id, mode\)[^\n]*'read:restart'/.test(pre) && !/readRestart:[^\n]*sid/i.test(pre));
+  assert.ok(ren.includes("window.maru.readRestart(id, mode)") && ren.includes("if (readEndedFlag()) return 'ended'") && /readStopping \|\| readSending \|\| !activeId \|\| activeId !== readCurId \|\| readEndedFlag\(\)/.test(ren));
+  assert.ok(ren.includes('readEndedPending') && ren.includes('readCmdHide(); //') && ren.includes("readNoteKey = ''; } // 끝남이 풀렸다") && ren.includes('if (readEndedFlag()) { if (!readEndedNew.disabled) readEndedNew.focus(); return; }') && ren.includes("readEndedFail = 'fail'; } // 요청은"), '렌더러: 작업 공간별 잠금·끝남 때 닫기·포커스·실패 문구');
+  assert.ok(ren.includes('readEndedHeld') && ren.includes('Date.now() - readEndedAt < 500') && ren.includes("m === 'readended'"));
+  for (const k of ['title', 'new', 'resume', 'noresume', 'fail', 'notended', 'nofolder']) for (const lang of I.LANGS) { const s = I.STR[lang]['read.ended.' + k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude/i.test(s), lang + ':' + k); }
+  assert.strictEqual(I.STR.ko['read.ended.title'], '세션이 끝났습니다.'); assert.strictEqual(I.STR.ko['read.ended.noresume'], '이어 열 세션 기록을 찾지 못했습니다.');
+  assert.strictEqual(I.STR.ko['read.ended.fail'], '다시 시작하지 못했습니다. 터미널을 열어 확인하세요.'); assert.strictEqual(I.STR.ko['read.ended.notended'], '세션이 아직 실행 중입니다.');
+});

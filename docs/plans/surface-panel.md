@@ -282,6 +282,8 @@ next: 2부 범위를 다시 보여 줘
 
 2026-11-27에 조건 하나를 고쳤다. 마루 저장소 자체에서 뜬 세션은 기록 훅이 저장소의 `.claude/settings.json`으로 돈다. 그래서 스크립트가 `--settings`로 훅을 붙이지 않고, 그 탓에 지시문도 붙지 않았다. 이제 이 세션에도 지시문을 붙인다. `MARU_NO_TALK_LOG=1`이나 `MARU_NO_STATE_HOOKS=1`이면 붙이지 않는다.
 
+같은 날 전달 경로를 하나 더했다. 세션을 이어 열면(`--resume`) `--append-system-prompt`로 붙인 지시문이 모델에 전달되지 않는다. 화면 없는 실행으로 확인했다: 이어 연 세션의 모델은 "그 형식은 받은 지시문에 정의가 없다"고 답했다. 앱은 기본으로 세션을 이어 열기 때문에 대부분의 세션이 지시문을 받지 못했다. 그래서 세션 시작 훅(`scripts/talk-log.sh start`)이 지시문을 표준출력에 쓴다. 훅의 표준출력은 세션 컨텍스트에 들어간다. 쓰는 조건은 래퍼가 정한다. 래퍼는 `--append-system-prompt`를 실제로 붙였을 때만 환경변수 `MARU_SURFACE`를 넘긴다. 값은 이어 연 실행이면 `resume`, 아니면 `1`이다. 훅은 `MARU_SURFACE=resume`이면 `source`가 `resume`·`clear`·`compact`일 때 쓰고, `MARU_SURFACE=1`이면 `resume`일 때만 쓴다. `startup`은 시스템 프롬프트로 받으므로 쓰지 않는다. `MARU_SURFACE`가 없거나 `MARU_NO_SURFACE=1`이면 쓰지 않는다. 훅은 `.sess` 표지를 먼저 쓰고 지시문을 그다음에 쓴다. 같은 조건의 화면 없는 실행에서 블록이 나오는 것을 확인했다. 앱 안의 대화형 세션에서는 아직 확인하지 못했다.
+
 2026-11-26에 지시문을 고쳤다. 아래 초안은 처음 판이고, 지금 판은 `prompts/read-surface.md`가 기준이다. 바뀐 점은 셋이다.
 
 - 처음 판은 화면 블록을 "써도 된다"고 했다. 지금 판은 숫자·상태·비교·여러 사실·위험·결정이 있는 답변이면 화면 블록을 쓰라고 한다. 사용자가 답변이 평소 글 양식 그대로 나온다고 알려 왔기 때문이다.
@@ -881,3 +883,76 @@ An option or next line is the exact message the user would send to you. Write it
 - 2초 안에 멈춤을 확인하지 못한 경우 Esc 는 이미 쓴 뒤다. 화면 문구(`stop-unsure`)는 멈췄는지 모른다고 안내하고 터미널 확인을 권한다.
 - Ctrl+C 를 쓴 뒤 상자가 비워졌다고 확인하지 못해도 글을 돌려준다. 이때 터미널 입력줄과 입력창에 같은 글이 있을 수 있다. `w.draft` 가 참이라 앱은 보내지 않는다.
 - 실제 Claude Code 화면으로 이 구현을 끝까지 확인하지 못했다.
+
+## 22. 세션이 끝난 뒤 다시 시작
+
+Claude 세션이 끝나면(예: `/exit`) 읽기 화면의 입력창 자리에 상자를 그린다. 사용자는 터미널을 열지 않고 세션을 다시 시작한다.
+
+```
+┌──────────────────────────────────────────────┐
+│  세션이 끝났습니다.                           │
+│  [ 새 세션 시작 ]   [ 이어서 열기 ]           │
+└──────────────────────────────────────────────┘
+```
+
+### 22.1 "세션이 끝났다" 판정
+
+main 이 `L.readEnded` 로 판정한다. 아래를 모두 만족할 때만 참이다. 애매하면 거짓이다.
+
+- 앱이 이 pty 에 claude 실행 줄을 썼다(`w.watchProc`).
+- Claude 가 이 pty 에서 실제로 떴다(`w.sawUp`). 이 표지는 `claudeProc`(프로세스 이름 기억)와 따로 둔다. 판단은 순수 함수 `L.claudeSeenStep` 이 하고, main 의 `markClaudeSeen` 이 `claudeUp` 이 참이 되는 모든 자리(`trackBracketed`·`claudeUpNow`)에서 부른다. 표지가 참이 되는 경우는 둘이다.
+  - `claudeUp` 이 참이다. 이어 열기·루트·할 일·하위 세션처럼 `awaitClaude` 인 작업 공간은 이 길로 켜진다.
+  - Claude 프로세스 이름을 기억했다. 셸의 붙여넣기 모드 켬만으로는 켜지지 않는다.
+- pty 가 스스로 끝났다(`w.exited`, `w.term` 없음). 앱은 `exec` 로 Claude 를 띄우므로 Claude 가 끝나면 pty 도 끝난다. 셸이 앞에 있는 pty 는 Claude 가 실행 중인지 가를 수 없어 끝남으로 보지 않는다.
+- pty 의 종료 코드가 127 이 아니다. 127 은 명령을 찾지 못한 종료라 Claude 가 뜬 적이 없다.
+- 앱 재시작·작업 공간 닫기·폴더 고르기·할 일 열기가 진행 중이 아니다.
+- 시험·스모크 모드에서는 개발용 모드 `readended` 일 때만 참이다.
+
+`ws:get` 의 활성 작업 공간 항목에 `ended` 를 싣는다. 이어 열 수 있으면 `endedResume: true` 도 싣는다. `ws:get` 은 1초마다 불리므로 `endedResume` 판정(기록 파일 검사)은 작업 공간에 캐시한다. pty 가 끝난 뒤 처음 한 번 구하고, 이어서 최대 10초마다 다시 구한다. `readEndedOf` 는 `wsView` 에서 한 번만 부른다.
+
+### 22.2 단추 `read:restart`
+
+인자는 `{ id, mode: 'new' | 'resume' }` 이다. 세션 id 는 렌더러가 보내지 않는다.
+
+| 검사 | 거부 이유 |
+|---|---|
+| 발신 창·작업 공간(`wsFrom`), 모드 값 | `invalid` |
+| 활성 작업 공간이 아니다, `picking·closing·quitAsking·restarting·openingTodo` 중 하나 | `busy-ui` |
+| 1초 안의 반복 | `rate` |
+| 처리 직전에 판정을 다시 했는데 거짓 | `not-ended` |
+| `resume`: 앱이 가진 세션 id 가 없다 | `no-session` |
+| `resume`: 폴더·기록·소유자 검사 실패(`L.decideTodoOpen`) | `no-folder`·`no-transcript` |
+| `resume`: 이어 열기 설정이 꺼졌거나 `claude` 를 찾지 못함 | `not-ready` |
+| `new`: 작업 폴더가 없다(`dirOk`) | `no-folder` |
+| `resume`: 확인 창에서 취소 | `cancel` (렌더러는 문구를 보이지 않는다) |
+| 확인 창 뒤 상태 재검증 실패(작업 공간이 바뀌었거나 pty 세대가 달라졌거나 끝남이 풀림) | `not-ended` |
+
+- 확인 창을 기다리는 동안(`w.readRestartBusy`) 두 번째 요청은 `rate` 로 거부한다.
+- 단추를 누를 때는 `endedResume` 캐시를 쓰지 않고 `endedResumeOf` 로 다시 검증한다.
+- `resume` 의 세션 id 는 pty 가 끝날 때 저장한 `w.endSid`(없으면 `w.claudeSid`)다. 같은 세션이 다른 탭에서 열려 있으면 그 탭으로 전환한다(`mode: 'switched'`).
+- `resume` 의 "최근에 쓴 세션" 확인: main 은 pty 가 끝난 시각(`w.exitedAt`)을 적어 둔다. 이어 열 세션의 기록 파일 수정 시각이 그 시각보다 2초 넘게 뒤면(`L.endedResumeRecent`) 앱 밖에서 그 세션을 다시 쓴 것이다. 이때 `ws:resume-prev` 와 같은 확인 창(`confirmBox`, `dlg.resumeLive.*` 문구)을 띄운다. 어느 한쪽 시각을 모르면 확인 창을 띄운다. 취소하면 `cancel` 을 돌려주고 아무것도 하지 않는다.
+- 판정을 통과하면 요청 표지 `w.restartTicket = { src: 'read', mode, at, gen }` 를 적고 `pty:restart-request` 를 보낸다. `gen` 은 끝난 pty 를 가리키는 세대 값(`w.ptyGen`, pty 를 띄울 때마다 오른다)이다. `resume` 이면 `w.restartResume` 에 세션 id 를 넣는다.
+- `pty:restart` 처리기는 표지를 한 번 읽고 바로 지운다. 출처가 `read` 이면 `L.restartTicketOk` 로 다시 확인한다: 표지가 3초 안이고, `gen` 이 지금 값과 같고, `readEndedOf` 가 여전히 참이다. 하나라도 어긋나면 pty 를 끊지 않고 `restartResume` 을 지운 뒤 `false` 를 돌려준다.
+- `w.restartResume` 은 표지와 함께만 쓴다. 표지 없이 온 `pty:restart`(터미널의 다시 시작 등)는 그 값을 쓰지 않고 지우며, 지금처럼 새 세션을 띄운다. `ws:resume-prev` 는 출처 `resume-prev` 표지를 적고 자기 값을 그대로 쓴다.
+- pty 에 글자를 직접 쓰지 않는다.
+
+### 22.3 렌더러
+
+- `ended` 가 참이면 `.read-input` 과 그 아래 안내 줄을 숨기고 상자를 그린다. 입력창에 쓰던 글과 첨부는 건드리지 않는다. `ended` 가 거짓이 되면 입력창이 돌아온다.
+- "이어서 열기"는 `endedResume` 가 참일 때만 켠다. 아니면 비활성이고 `title` 로 이유를 알린다.
+- 단추를 누르면 둘 다 잠그고 `window.maru.readRestart(id, mode)` 를 부른다. 성공하면 5초 동안 잠근 채 새 pty 를 기다린다. 실패하면 상자 안에 한 줄을 보인다(`not-ended` 는 "세션이 아직 실행 중입니다.", `no-folder` 는 "작업 폴더를 찾지 못했습니다. 폴더가 있는지 확인하세요.", `cancel` 은 문구 없음, 나머지는 "다시 시작하지 못했습니다. 터미널을 열어 확인하세요."). 요청은 받아들여졌는데 5초 뒤에도 끝난 채로 상자가 남아 있으면 마지막 문구를 보인다.
+- 응답을 기다리는 동안 작업 공간을 바꿨다 돌아와도 두 번째 요청을 보내지 않는다. 작업 공간 id 별 잠금 시각(`readEndedPending`, 60초)을 둔다.
+- 포커스: 읽기 화면에 포커스가 있었을 때만 "새 세션 시작"으로 옮긴다. 끝난 상태에서 `focusTerm` 은 숨은 입력창이 아니라 "새 세션 시작" 단추에 포커스를 준다. 상자가 나타난 뒤 500ms 동안, 그리고 눌려 있던 Enter 를 뗄 때까지 단추를 무시한다.
+- 끝난 상태가 되면 슬래시 명령 목록(`readCmdHide`)과 추천 글을 닫는다. 끝남이 참에서 거짓으로 바뀌면 `readNoteKey` 를 비운다.
+- `readLock()` 이 `ended` 를 먼저 돌려주므로 보내기·대기열·슬래시 목록·추천 글이 모두 동작하지 않는다. Esc 멈추기(`readStopNow`)도 동작하지 않는다.
+
+### 22.4 개발용 화면
+
+`MARU_APP_UI=readended` 는 가짜 대화에 `ended: true`, `endedResume: true` 를 준다. 단추를 눌러도 pty 를 건드리지 않고 성공만 돌려준다.
+
+### 22.5 남는 위험
+
+- 앱은 Claude 를 `exec` 로 띄운다. 그래서 `/exit` 뒤에는 셸이 남지 않고 pty 가 끝난다. pty 가 끝난 경우만 "끝났다"로 본다. 셸이 앞에 있는 pty(예: 사용자가 Claude 를 끝내고 셸에서 다른 일을 하는 경우)는 상자를 보이지 않는다.
+- `ended` 판정과 다시 띄우기 사이에는 렌더러 왕복이 있다. 요청 표지(3초·세대·끝남 재확인)가 이 틈을 막는다. 어긋나면 `pty:restart` 는 아무것도 하지 않으므로 살아 있는 세션을 끊지 않는다. 렌더러는 화면을 먼저 지우므로, 거절당하면 `pty:start` 로 살아 있는 pty 를 다시 그리게 한다(끝난 pty 에는 아무 일도 하지 않는다).
+- `/clear` 뒤의 세션 id 는 훅이 알려 준 값을 쓴다. pty 가 끝난 뒤에는 끝나기 직전의 값(`w.endSid`)이다. 훅이 돌지 않던 세션은 앱이 정한 id 가 낡았을 수 있다.
+- 실제 Electron 화면과 실제 Claude Code 로 끝까지 확인하지 못했다.

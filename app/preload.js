@@ -83,6 +83,7 @@ contextBridge.exposeInMainWorld('maru', {
     ? { id: String(id).slice(0, 64), text, tokens: tokens.slice(0, 4).map((t) => String(t).slice(0, 64)) }
     : now === true ? { id: String(id).slice(0, 64), text, now: true } : { id: String(id).slice(0, 64), text }), // 이미지 표(token)는 4개까지·각 64자까지. now: 지금 보내기(작업 중이면 대기열에 넣은 뒤 지금 보낸다). 없으면 예전 모양 그대로
   readCopy: (text) => ipcRenderer.invoke('read:copy', typeof text === 'string' ? text.slice(0, 200000) : ''), // 코드 블록의 복사 단추: 글을 클립보드에 넣는다
+  readRestart: (id, mode) => ipcRenderer.invoke('read:restart', { id: String(id).slice(0, 64), mode: mode === 'resume' ? 'resume' : mode === 'new' ? 'new' : '' }), // 읽기 화면: 세션이 끝난 뒤 다시 시작. 세션 id 는 보내지 않는다(main 이 가진 값만 쓴다)
   readStop: (id, inputClean) => ipcRenderer.invoke('read:stop', String(id).slice(0, 64), inputClean === true), // 읽기 화면에서 Esc: 진행 중인 요청을 멈춘다. 판단과 쓰기는 모두 main 이 한다
   readCommands: (id) => ipcRenderer.invoke('read:commands', String(id).slice(0, 64)), // 입력창의 명령 목록(기본 명령·스킬·사용자 명령). main 이 읽고 거른다
   readPasteImage: (id) => ipcRenderer.invoke('read:paste-image', String(id).slice(0, 64)), // main 이 클립보드의 이미지를 읽어 파일로 쓴다. 돌려받는 것은 표(token)와 크기뿐(경로 없음)

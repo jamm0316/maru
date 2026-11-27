@@ -62,13 +62,13 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurf', 'readsurftop', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'menu', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurf', 'readsurftop', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'menu', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY; // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
-const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
+const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
 const TEST_FX = !app.isPackaged && process.env.MARU_APP_FX === '1'; // 시험 전용: 가짜 작업 공간 3개(claude 대신 echo). 패키징 빌드에서는 무시
 const PERSIST = !SMOKE && !TEST_FX && !FAKE_HIER && !FAKE_PROJ; // 작업 공간 목록을 data/workspaces.json 에 저장·복원할지
 // 파티: 마루(지휘) + 저장소 .claude/agents/*.md 의 frontmatter(name, model). 읽기 실패·비면 기본 3개(lib.js)
@@ -660,16 +660,24 @@ function trackBracketed(w, d) { // 순서·청크 경계 처리는 lib.js 의 bp
   if (!wasUp && w.claudeUp) { w.claudeUpAt = Date.now(); rememberClaudeProc(w); } // 방금 떴다고 판정했다: 이때만 이름을 읽는다. claudeUpAt: 첫 메시지 길(readCanSendFirst)이 뜬 지 2초를 센다
   // 앱이 claude 를 띄운 모든 작업 공간(awaitClaude 가 아니어도): 붙여넣기 모드 켬을 본 뒤 포그라운드가 셸이 아니면 그 이름을 기억한다. 이름을 기억해야 node 로 도는 설치도 읽기 입력창을 쓸 수 있다.
   // 켬을 본 뒤 이름이 아직 셸(래퍼)이면 PROC_WATCH_MS 안에서 다음 출력에 다시 본다. 한 번 기억하면(또는 시간이 지나면) termProc 를 부르지 않는다
-  if (w.watchProc && !w.claudeProc) {
-    if (n.sawOn) w.sawUp = true;
-    if (w.sawUp && Date.now() - (w.startedAt || 0) < PROC_WATCH_MS) rememberClaudeProc(w);
-  }
+  markClaudeSeen(w, n.sawOn === true);
+}
+// "Claude 가 이 pty 에서 실제로 떴다" 표지(sawUp): claudeProc(이름 기억)와 따로 둔다. 판단은 lib.js 의 claudeSeenStep(순수 함수).
+// claudeUp 이 참이 되는 모든 자리(trackBracketed·claudeUpNow)가 부른다. 셸의 붙여넣기 모드 켬만으로는 참이 되지 않는다(이름을 기억하거나 claudeUp 이 참일 때만)
+function markClaudeSeen(w, sawOn) {
+  if (w.watchProc !== true) return;
+  const inWindow = Date.now() - (w.startedAt || 0) < PROC_WATCH_MS;
+  const base = { watchProc: true, sawUp: w.sawUp === true, claudeUp: w.claudeUp === true, sawOn, sawOnSeen: w.sawOnSeen === true, inWindow };
+  let s = L.claudeSeenStep({ ...base, claudeProc: w.claudeProc || '' });
+  w.sawOnSeen = s.sawOnSeen;
+  if (s.tryName) { rememberClaudeProc(w); s = L.claudeSeenStep({ ...base, claudeProc: w.claudeProc || '' }); } // 켬을 본 뒤 이름이 아직 셸(래퍼)이면 PROC_WATCH_MS 안에서 다음 출력에 다시 본다
+  w.sawUp = s.sawUp;
 }
 // 판단하는 자리(fillStep·firstMeetingGate)에서 쓰는 claudeUp: 저장된 값이 거짓이어도 입력 모드가 켜져 있고 포그라운드가 셸이 아니면 뜬 것으로 본다(참이 되면 저장한다)
 function claudeUpNow(w) {
   if (w.claudeUp === true) return true;
   if (!w.awaitClaude || w.bracketed !== true) return false;
-  if (L.claudeUpAfter({ claudeUp: false, awaitClaude: true, sawOn: true, procName: termProc(w) })) { w.claudeUp = true; w.claudeUpAt = Date.now(); rememberClaudeProc(w); return true; }
+  if (L.claudeUpAfter({ claudeUp: false, awaitClaude: true, sawOn: true, procName: termProc(w) })) { w.claudeUp = true; w.claudeUpAt = Date.now(); rememberClaudeProc(w); markClaudeSeen(w, false); return true; }
   return false;
 }
 function sendToRenderer(ch, ...args) { if (win && !win.isDestroyed()) win.webContents.send(ch, ...args); }
@@ -695,7 +703,7 @@ function spawnPty(w, cols, rows) {
   let self;
   try {
     self = pty.spawn(shellBin, ['-l'], { name: 'xterm-256color', cols, rows, cwd: w.cwd, env });
-  } catch { dropPromptFile(w); w.exited = true; wsChanged(false); return false; }
+  } catch { dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now(); wsChanged(false); return false; } // 앞 pty 의 표지를 남기지 않는다(남기면 띄우지도 못한 pty 가 끝남으로 보인다)
   w.spawnPromptFile = ho.env; w.childPromptFile = null; w.reqKey = reqKey; // 래퍼가 읽고 지운다. 아직 남아 있으면 끝날 때 앱이 지운다
   { const b = L.briefAtSpawn(ho, w.childBrief); w.childBrief = null; if (b) { setChildNote(wsOf(w.parentId), { kind: 'paste', title: w.title }); prefillChild(w, b); } }
   removeStateFile(w);
@@ -707,7 +715,8 @@ function spawnPty(w, cols, rows) {
   if (w.startNote) { w.noteKind = w.startNote; w.noteShownAt = null; w.startNote = null; } // 이어 열었거나 새로 시작한 이유(탭 안내용): 처음 보일 때까지 남고, 보인 뒤 몇 초만 // 앱을 다시 켜며 이어 열었거나 새로 시작한 이유(탭 안내용, 몇 초만)
   w.awaitClaude = !!w.expectClaude || !!resume; w.expectClaude = false; w.sawOff = false; w.claudeUp = false; w.claudeProc = ''; w.typedN = 0; rcReset(w);
   w.launchInAt = 0; w.launchInN = 0; w.firstPasteInAt = 0; w.firstPasteInN = 0; w.claudeUpAt = 0; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; sessCache.delete(w.id); // 첫 메시지 길: claude 실행 줄을 쓴 직후의 ptyInAt·ptyInN, 첫 붙여넣기 직후의 같은 값, claudeUp 이 참이 된 시각(새 pty 마다 지운다)
-  w.ptyStartAt = Date.now(); w.ptyInAt = 0; w.ptyInN = 0; w.watchProc = false; w.sawUp = false; // 읽기 입력창의 판정용: pty 를 띄운 시각, 그 pty 에 마지막으로 쓴 시각(markIn), 앱이 claude 를 띄웠는가(이름 기억 대상), 붙여넣기 모드 켬을 봤는가
+  w.endSid = null; w.ptyStartAt = Date.now(); w.ptyInAt = 0; w.ptyInN = 0; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; // 읽기 입력창의 판정용: pty 를 띄운 시각, 그 pty 에 마지막으로 쓴 시각(markIn), 앱이 claude 실행 줄을 썼는가(이름 기억 대상), Claude 가 실제로 떴는가(sawUp: claudeSeenStep), 붙여넣기 모드 켬을 봤는가(sawOnSeen)
+  w.ptyGen = (Number.isSafeInteger(w.ptyGen) ? w.ptyGen : 0) + 1; w.exitCode = null; w.exitedAt = 0; w.endedResumeCache = null; w.restartTicket = null; w.restartResume = null; // ptyGen: 끝난 pty 를 가리키는 세대 값(다시 시작 요청 표지가 쓴다)
   self.onData((d) => {
     if (w.term !== self) return;
     w.lastOutputAt = Date.now();
@@ -733,6 +742,9 @@ function spawnPty(w, cols, rows) {
       return;
     }
     dropPromptFile(w); w.reqKey = null;
+    if (w.watchProc && w.claudeUp === true) w.sawUp = true; // claudeUp 이 참인 채 끝났다
+    w.endSid = w.watchProc && w.sawUp ? wsSessionUuid(w) : null; // 끝난 세션 id(읽기 화면의 "이어서 열기"용): 상태 파일을 지우기 전에, w.term 이 아직 있을 때 구한다. 같은 표지(sawUp)를 쓴다
+    w.exitCode = Number.isFinite(exitCode) ? exitCode : null; w.exitedAt = Date.now(); w.endedResumeCache = null; // 종료 코드 127 은 끝남으로 보지 않는다. exitedAt: 이어 열기의 "최근에 쓴 세션" 판정
     w.term = null; w.bracketed = false; w.exited = true; w.resumeSid = null; w.claudeUp = false; w.claudeProc = ''; rcReset(w); removeStateFile(w); // 실행에 실패한 이어 열기 표시를 남기지 않는다
     sendToRenderer('pty:exit', w.id, exitCode);
     wsChanged(false);
@@ -749,7 +761,7 @@ function spawnPty(w, cols, rows) {
       const cmd = L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin); if (!cmd) return;
       // 기다리는 동안 맨 셸에서 Enter 가 눌렸다면 셸의 붙여넣기 모드 끔→켬이 claudeUp 으로 잘못 셀 수 있다: 줄을 쓰기 직전에 되돌린다(awaitClaude·launchResumed 는 그대로)
       w.claudeUp = false; w.claudeUpAt = 0; w.claudeProc = ''; w.sawOff = false; w.typedN = 0; w.startedAt = Date.now(); // startedAt: 이어 열기 빠른 실패 판정(resumeFailureDecision)을 claude 를 실제로 띄운 때부터 센다
-      w.watchProc = true; w.sawUp = false; markIn(w); w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN; // launchInAt·launchInN: 이 뒤 pty 입력이 없었는지 첫 메시지 길이 본다. 앱이 이 pty 에서 claude 를 띄운다: Claude 화면이 뜬 때 포그라운드 이름을 기억한다(trackBracketed)
+      w.watchProc = true; w.sawUp = false; markIn(w); w.sawOnSeen = false; w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN; // launchInAt·launchInN: 이 뒤 pty 입력이 없었는지 첫 메시지 길이 본다. 앱이 이 pty 에서 claude 를 띄운다: Claude 화면이 뜬 때 포그라운드 이름을 기억한다(trackBracketed)
       try { self.write(cmd); } catch { /* 이미 끝난 pty */ }
     }).catch(() => {});
   }
@@ -948,6 +960,7 @@ const wsView = () => {
       reports: own ? own.count : 0, reportAt, flash: !!w.flashUntil && w.flashUntil > now, auto: !!w.autoStart && !w.term && !w.exited && !w.unavailable,
       cnote: w.childNote && now - w.childNote.at < CNOTE_MS ? { kind: w.childNote.kind, reason: w.childNote.reason || null, title: w.childNote.title || null } : null,
       subs: w.parentId ? L.childSubNames(readSubs(w)) : [], unread: !!w.unread, rc: rcViewOf(w, rec, now),
+      ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } return r.reason; })() : '',
       bs: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readCanSend(cx).reason === 'busy' && L.readCanSendBusy(readCtxBusy(w, now)).ok; })() : false }; // bs: 작업 중에도 대기열에 넣어 보낼 수 있는가(렌더러는 입력창을 잠그지 않는다; 판단은 read:send 가 다시 한다) // sr: 읽기 화면 입력창의 미리 잠금용(활성 작업 공간만; 최종 판단은 read:send 가 다시 한다). rc 는 시간에 따라 바뀐다: 렌더러가 1초마다 ws:get 을 하므로 60초 진행 중 표시가 끝나는 순간도 따로 알릴 필요가 없다
@@ -1585,9 +1598,17 @@ ipcMain.handle('pty:start', (e, id, cols, rows) => {
 ipcMain.handle('pty:restart', (e, id, cols, rows) => {
   const w = wsFrom(e, id);
   if (!w || !int(cols, 2, 1000) || !int(rows, 2, 1000)) return false;
+  // 요청 표지(restartTicket): read:restart 와 ws:resume-prev 가 적는다. 한 번 쓰면 지운다. 표지가 없으면 restartResume 은 쓰지 않고 지운다(터미널의 다시 시작 등은 지금처럼 새 세션)
+  const tk = w.restartTicket; w.restartTicket = null;
+  let back = null;
+  if (tk && tk.src === 'read') { // 읽기 화면의 다시 시작: 3초 안·같은 끝난 pty·여전히 끝난 상태일 때만. 어긋나면 아무것도 하지 않는다(살아 있는 세션을 끊지 않는다)
+    const resumeSid = w.restartResume; w.restartResume = null;
+    if (!L.restartTicketOk(tk, Date.now(), w.ptyGen, readEndedOf(w, Date.now()))) return false;
+    back = tk.mode === 'resume' && L.validSessionUuid(resumeSid) ? resumeSid : null;
+  } else if (tk && tk.src === 'resume-prev') back = L.validSessionUuid(w.restartResume) ? w.restartResume : null; // "원래 세션 열기"(ws:resume-prev)가 정한 값을 그대로 쓴다
+  w.restartResume = null;
   killPty(w);
-  const back = L.validSessionUuid(w.restartResume) ? w.restartResume : null; // "원래 세션 열기"(ws:resume-prev)가 정한 경우만 이어 연다. 보통의 다시 시작은 새 세션이다
-  w.restartResume = null; w.fellBack = false; w.resumeFailed = false; w.fromTodo = false;
+  w.fellBack = false; w.resumeFailed = false; w.fromTodo = false;
   w.claudeSid = null; w.claudeSidAt = null; w.resumeSid = null; w.pendingResume = back; w.prevSid = null; // 새 세션이면 새 uuid 는 spawnPty 가 만든다
   saveWsLater();
   return spawnPty(w, cols, rows);
@@ -1632,7 +1653,7 @@ ipcMain.handle('ws:resume-prev', async (e, id) => {
   if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-transcript' ? 'no-transcript' : 'no-folder' };
   if (dec.recent && !(await confirmBox(tr('dlg.resumeLive.title'), tr('dlg.resumeLive.detail'), tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };
   if (wsOf(id) !== w || !w.term) return { ok: false, reason: 'invalid' };
-  w.restartResume = dec.sid; // 렌더러가 화면을 비우고 pty:restart 를 부르면 spawnPty 가 --resume 을 붙인다
+  w.restartResume = dec.sid; w.restartTicket = { src: 'resume-prev', at: Date.now(), gen: w.ptyGen }; // 렌더러가 화면을 비우고 pty:restart 를 부르면 spawnPty 가 --resume 을 붙인다. 표지의 출처(resume-prev)로 읽기 화면 길과 구분한다
   sendToRenderer('pty:restart-request', w.id);
   return { ok: true, mode: 'resuming' };
 });
@@ -1703,6 +1724,67 @@ function openWorkspacesForDecision() {
   }).filter((x) => x.sid);
 }
 const decisionFs = { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p) };
+// ---- 읽기 화면: 세션이 끝난 뒤 다시 시작(read:restart) ----
+// 끝났다는 판정은 L.readEnded(순수). 애매하면 거짓이다. 시험·스모크 모드는 개발용 모드 readended 일 때만 참이다
+function readEndedOf(w, now) {
+  if (!w) return false;
+  if (TEST_UI === 'readended') return true;
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK || w.fx) return false;
+  return L.readEnded({ busyUi: !!(picking || closing || quitAsking || restarting || openingTodo), launched: w.watchProc === true, sawUp: w.sawUp === true,
+    exited: w.exited === true && !w.term, exitCode: w.exitCode }); // pty 가 끝난 경우만 참이다(셸이 앞에 있는 pty 는 끝남으로 보지 않는다)
+}
+// 끝난 세션을 이어 열 수 있는가의 캐시: wsView 가 1초마다 부르므로 무거운 검사(기록 파일 확인)를 pty 가 끝난 뒤 처음 한 번, 이어서 최대 10초마다만 한다. 단추를 누를 때(read:restart)는 쓰지 않고 다시 검증한다
+const ENDED_RESUME_CACHE_MS = 10000;
+function endedResumeCached(w, now) {
+  const c = w.endedResumeCache;
+  if (c && c.gen === w.ptyGen && now - c.at >= 0 && now - c.at < ENDED_RESUME_CACHE_MS) return c.ok;
+  const ok = endedResumeOf(w).ok === true;
+  w.endedResumeCache = { gen: w.ptyGen, at: now, ok };
+  return ok;
+}
+// 끝난 세션을 이어 열 수 있는가: 세션 id 는 main 이 가진 값만 쓴다(ws:resume-prev 와 같은 검증: 폴더·기록·소유자·다른 탭에서 열림)
+function endedResumeOf(w) {
+  if (!ROOT || !resumeActive() || !claudeFound()) return { ok: false, reason: 'not-ready' };
+  const sid = w.term ? wsSessionUuid(w) : (L.validSessionUuid(w.endSid) ? w.endSid : (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null));
+  if (!sid) return { ok: false, reason: 'no-session' };
+  const dec = L.decideTodoOpen({ sid, cwd: w.cwd }, { projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: decisionFs });
+  return L.endedResumeVerdict(dec, sid);
+}
+ipcMain.handle('read:restart', async (e, arg) => {
+  const w = arg && typeof arg === 'object' && typeof arg.id === 'string' ? wsFrom(e, arg.id) : null;
+  if (!w || (arg.mode !== 'new' && arg.mode !== 'resume')) return { ok: false, reason: 'invalid' };
+  if (w.id !== activeId || picking || closing || quitAsking || restarting || openingTodo) return { ok: false, reason: 'busy-ui' };
+  const t = Date.now();
+  if (w.readRestartBusy === true || t - (w.readRestartAt || 0) < 1000) return { ok: false, reason: 'rate' }; // readRestartBusy: 확인 창을 기다리는 동안 두 번째 요청을 받지 않는다
+  w.readRestartAt = t;
+  if (!readEndedOf(w, t)) return { ok: false, reason: 'not-ended' }; // 처리 직전에 다시 판정한다
+  if (TEST_UI === 'readended') return { ok: true, mode: arg.mode === 'resume' ? 'resuming' : 'starting' }; // 시험 전용: pty 를 건드리지 않는다
+  const gen = w.ptyGen;
+  const stillEnded = () => wsOf(w.id) === w && w.id === activeId && w.ptyGen === gen && !picking && !closing && !quitAsking && !restarting && !openingTodo && readEndedOf(w, Date.now());
+  let resumeSid = null;
+  w.readRestartBusy = true;
+  try {
+    if (arg.mode === 'new') {
+      if (!dirOk(w.cwd)) return { ok: false, reason: 'no-folder' }; // 작업 폴더가 없으면 새 세션을 띄울 수 없다
+    } else {
+      const v = endedResumeOf(w); // 단추를 누를 때는 캐시를 쓰지 않고 다시 검증한다
+      if (!v.ok) return { ok: false, reason: v.reason };
+      if (v.mode === 'switch') { activate(v.wsId); return { ok: true, mode: 'switched' }; } // 이미 다른 탭에서 열려 있다
+      if (L.endedResumeRecent({ lastMs: v.lastMs, endedAt: w.exitedAt })) { // 끝난 뒤 앱 밖에서 이 세션을 다시 썼을 수 있다: ws:resume-prev 와 같은 확인 창
+        if (!(await confirmBox(tr('dlg.resumeLive.title'), tr('dlg.resumeLive.detail'), tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };
+        if (!stillEnded()) return { ok: false, reason: 'not-ended' }; // 확인 창 뒤에는 상태를 다시 검증한다
+        const v2 = endedResumeOf(w);
+        if (!v2.ok || v2.mode !== 'resume' || v2.sid !== v.sid) return { ok: false, reason: v2.ok ? 'not-ended' : v2.reason };
+      }
+      resumeSid = v.sid;
+    }
+    if (!stillEnded()) return { ok: false, reason: 'not-ended' };
+    // 요청 표지: pty:restart 가 3초 안에, 같은 끝난 pty 를 가리키고 여전히 끝난 상태일 때만 받는다. restartResume 은 이 표지와 함께만 쓴다
+    w.restartResume = resumeSid; w.restartTicket = { src: 'read', mode: arg.mode, at: Date.now(), gen };
+    sendToRenderer('pty:restart-request', w.id); // 기존 다시 띄우기 길만 쓴다(pty 에 직접 쓰지 않는다)
+    return { ok: true, mode: arg.mode === 'resume' ? 'resuming' : 'starting' };
+  } finally { w.readRestartBusy = false; }
+});
 const pendingFills = new Map(); // token -> { wsId, gen, text, at }: 시간 안에 못 채웠을 때 "채우기" 로 다시 시도할 문장(main 이 만든 값만). gen = 그 pty 의 앱 세션 id
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const READY_TIMEOUT_MS = 20000; const READY_EXISTING_MS = 3000; const READY_POLL_MS = 250; // 새로 연 작업 공간은 20초, 이미 떠 있던 작업 공간은 3초(입력줄이 아니면 오래 기다릴 이유가 없다)
@@ -2365,7 +2447,7 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 ipcMain.handle('read:send', async (e, arg) => {
   const w = arg && typeof arg === 'object' ? wsFrom(e, arg.id) : null;
   if (!w) return { ok: false, reason: 'invalid' };

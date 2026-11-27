@@ -698,15 +698,60 @@ tl start "$(SIN startup)"; rc=$?; checkall "쓸 수 없는 폴더: 0, 출력 없
 chmod 700 "$APP"
 clean
 
+echo "== 세션 시작 훅이 내보내는 화면 블록 지시문(MARU_SURFACE 가 있을 때만)"
+# maru-claude.sh 가 지시문을 붙였을 때만 MARU_SURFACE 를 넘긴다. 1 은 resume 에서만, resume 은 resume·clear·compact 에서 쓴다(startup 은 안 씀)
+clean; mkdir -p "$R/prompts"; cp "$REPO/prompts/read-surface.md" "$R/prompts/read-surface.md"; cp "$REPO/prompts/read-surface.md" "$T/surf.ref"
+same() { cmp -s "$T/so" "$1" && [ ! -s "$T/se" ]; }
+for sv in none 1 resume yes; do
+  for src in startup resume clear compact; do
+    case "$sv:$src" in 1:resume|resume:resume|resume:clear|resume:compact) exp=yes ;; *) exp=no ;; esac
+    if [ $sv = none ]; then tl start "$(SIN $src)"; else tl start "$(SIN $src)" MARU_SURFACE=$sv; fi
+    if [ $exp = yes ]; then checkall "MARU_SURFACE=$sv + $src: 지시문을 그대로 출력, 표준오류 없음, 표지도 씀" same "$T/surf.ref" '&&' [ -f "$SF" ]
+    else checkall "MARU_SURFACE=$sv + $src: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]; fi
+  done
+done
+tl compact "$(SIN resume)" MARU_SURFACE=resume; check "compact 동작(압축 전 훅): 출력 없음" quiet
+tl start "$(SIN resume)" MARU_SURFACE=resume MARU_NO_SURFACE=1; check "MARU_NO_SURFACE=1: 출력 없음" quiet
+tl start "$(SIN resume)" MARU_SURFACE=resume MARU_NO_TALK_LOG=1; check "MARU_NO_TALK_LOG=1: 출력 없음" quiet
+tl start "$(SIN resume)" MARU_SURFACE=resume AGENT_REFLECTING=1; check "AGENT_REFLECTING=1: 출력 없음" quiet
+tl start "$(SIN resume)" MARU_SURFACE=resume CLAUDE_CODE_ENTRYPOINT=sdk-cli; check "화면 없는 실행(sdk-cli): 출력 없음" quiet
+tl start "$(SIN resume)" MARU_SURFACE=resume MARU_APP_SESSION=; check "MARU_APP_SESSION 없이 start: 출력 없음" quiet
+tl start "$(SIN bogus)" MARU_SURFACE=resume; check "모르는 source: 출력 없음" quiet
+# 표지 자리가 폴더(일반 파일 아님): 표지는 못 쓰지만 지시문은 쓰고, 표준오류는 없다
+clean; mkdir -p "$R/prompts" "$SF"
+tl start "$(SIN resume)" MARU_SURFACE=1; rc=$?; checkall "표지 자리가 폴더: exit 0, 표준출력은 지시문뿐, 표준오류 없음" [ $rc = 0 ] '&&' same "$T/surf.ref" '&&' [ -d "$SF" ]
+clean
+mv "$R/prompts/read-surface.md" "$R/prompts/keep.md"; ln -s keep.md "$R/prompts/read-surface.md"
+tl start "$(SIN resume)" MARU_SURFACE=1; checkall "지시문 파일이 링크: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
+rm "$R/prompts/read-surface.md"; printf '\377\376abc' > "$R/prompts/read-surface.md"
+tl start "$(SIN resume)" MARU_SURFACE=1; checkall "지시문이 UTF-8 아님: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4096)' > "$R/prompts/read-surface.md"; "$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4096)' > "$T/surf4096"
+tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 정확히 4096바이트: 출력함" same "$T/surf4096"
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4097)' > "$R/prompts/read-surface.md"
+tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 4097바이트: 출력 없음" quiet
+: > "$R/prompts/read-surface.md"; tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문이 빈 파일: 출력 없음" quiet
+rm "$R/prompts/read-surface.md" "$R/prompts/keep.md"; mkdir "$R/prompts/read-surface.md"
+tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 경로가 폴더: 출력 없음" quiet
+rmdir "$R/prompts/read-surface.md"; cp "$T/surf.ref" "$R/prompts/read-surface.md"
+mv "$R/prompts" "$R/prompts.real"; ln -s prompts.real "$R/prompts"
+tl start "$(SIN resume)" MARU_SURFACE=1; checkall "prompts 폴더가 링크: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
+rm "$R/prompts"; mv "$R/prompts.real" "$R/prompts"
+tl start "$(SIN resume)" MARU_SURFACE=1; check "prompts 폴더를 되돌리면 다시 출력" same "$T/surf.ref"
+rm -rf "$R/prompts"; clean
+tl start "$(SIN resume)" MARU_SURFACE=1; checkall "prompts 폴더 없음: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
+clean
+check "실제 prompts/read-surface.md 가 4096바이트 이하이고 비어 있지 않음" sh -c '[ -s "$1" ] && [ "$(wc -c < "$1")" -le 4096 ]' _ "$REPO/prompts/read-surface.md"
+
 echo "== maru-claude.sh: --settings 의 훅"
 cat > "$T/stub/claude" <<'EOS'
 #!/bin/bash
 : > "$STUB_OUT"; for a in "$@"; do printf '%s\0' "$a" >> "$STUB_OUT"; done
+if [ "${MARU_SURFACE+set}" = set ]; then printf '%s' "$MARU_SURFACE" > "$STUB_OUT.sv"; else printf '%s' UNSET > "$STUB_OUT.sv"; fi
 exit 0
 EOS
 chmod +x "$T/stub/claude"
 WR=$R/scripts/maru-claude.sh; SO=$T/argv.out
-wrap_in() { local d=$1; shift; rm -f "$SO"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
+wrap_in() { local d=$1; shift; rm -f "$SO" "$SO.sv"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
 # $1 = talk 훅이 있어야 하는지(yes|no). UserPromptSubmit·Stop 에만 있고, 상태 훅은 그대로 첫 항목.
 talk_check() { "$REAL_PY" -I -c '
 import json, shlex, sys
@@ -785,13 +830,35 @@ rm -f "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; checkall "지
 rm -f "$SP"; mkdir "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 경로가 폴더: 안 붙음" sp_none
 rmdir "$SP"; rm -f "$SP.bak"; cp "$REPO/prompts/read-surface.md" "$SP"
 # 사용자가 넘긴 인자: wrap_in 은 "$@" 를 환경 앞부분에 쓰므로 여기서는 직접 실행한다
-wrap_args() { local d=$1; shift; rm -f "$SO"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" MARU_APP_SESSION=outside-12345 bash "$WR" "$@" ) >/dev/null 2>&1; }
+WA_ENV=
+wrap_args() { local d=$1; shift; rm -f "$SO" "$SO.sv"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" MARU_APP_SESSION=outside-12345 $WA_ENV bash "$WR" "$@" ) >/dev/null 2>&1; }
+# claude 가 받은 MARU_SURFACE 값(없으면 UNSET)
+sv_is() { [ "$(cat "$SO.sv" 2>/dev/null)" = "$1" ]; }
 wrap_args "$T/out side" --append-system-prompt "내 지시"; checkall "사용자가 --append-system-prompt 를 줌: 한 번만(사용자 값) 나옴" [ "$(sp_count)" = 1 ] '&&' [ "$(sp_value)" = "내 지시" ]
 wrap_args "$T/out side" --append-system-prompt=내지시; check "--append-system-prompt=값 형태: 안 붙음" sh -c '! tr "\0" "\n" < "$1" | grep -q -x -e "--append-system-prompt"' _ "$SO"
 wrap_args "$T/out side" --system-prompt "전부 바꿈"; check "사용자가 --system-prompt 를 줌: 안 붙음" sp_none
 wrap_args "$T/out side" --resume 11111111-2222-3333-4444-555555555555; checkall "--resume 과 함께: 붙고 --resume 인자도 그대로" [ "$(sp_count)" = 1 ] '&&' sh -c 'tr "\0" "\n" < "$1" | grep -q -x -e "--resume"' _ "$SO"
 wrap_args "$T/out side" --system-prompt-file /x/sys.md; check "사용자가 --system-prompt-file 을 줌: 안 붙음" sp_none
 wrap_args "$T/out side" --append-system-prompt-file /x/app.md; check "사용자가 --append-system-prompt-file 을 줌: 안 붙음(값은 그대로 전달)" sp_none
+# MARU_SURFACE: 지시문을 붙인 실행에서만 claude 가 받는다(이어 열기 인자가 있으면 resume, 없으면 1)
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; checkall "지시문을 붙인 실행: MARU_SURFACE=1" [ "$(sp_count)" = 1 ] '&&' sv_is 1
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_SURFACE=resume; check "밖에서 MARU_SURFACE=resume 을 넣고 붙인 실행: 1 로 다시 정해짐" sv_is 1
+wrap_args "$T/out side" --resume 11111111-2222-3333-4444-555555555555; checkall "--resume <id>: 붙고 MARU_SURFACE=resume" [ "$(sp_count)" = 1 ] '&&' sv_is resume
+wrap_args "$T/out side" --resume=11111111-2222-3333-4444-555555555555; check "--resume=<id>: MARU_SURFACE=resume" sv_is resume
+wrap_args "$T/out side" -r 11111111-2222-3333-4444-555555555555; check "-r <id>: MARU_SURFACE=resume" sv_is resume
+wrap_args "$T/out side" --continue; check "--continue: MARU_SURFACE=resume" sv_is resume
+wrap_args "$T/out side" -c; check "-c: MARU_SURFACE=resume" sv_is resume
+wrap_args "$T/out side" --session-id 11111111-2222-3333-4444-555555555555; check "--session-id(새 세션): MARU_SURFACE=1" sv_is 1
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_SURFACE=1; check "MARU_NO_SURFACE=1: MARU_SURFACE 없음" sv_is UNSET
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_STATE_HOOKS=1; check "MARU_NO_STATE_HOOKS=1: MARU_SURFACE 없음" sv_is UNSET
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_TALK_LOG=1; check "MARU_NO_TALK_LOG=1: MARU_SURFACE 없음" sv_is UNSET
+wrap_args "$T/out side" --append-system-prompt "내 지시"; check "사용자 --append-system-prompt: MARU_SURFACE 없음" sv_is UNSET
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_SURFACE=1 MARU_SURFACE=1; check "밖에서 MARU_SURFACE=1 을 넣어도 붙이지 않은 실행(MARU_NO_SURFACE=1)에는 없음" sv_is UNSET
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_STATE_HOOKS=1 MARU_SURFACE=1; check "밖에서 MARU_SURFACE=1 을 넣어도 붙이지 않은 실행(MARU_NO_STATE_HOOKS=1)에는 없음" sv_is UNSET
+WA_ENV="MARU_SURFACE=1"; wrap_args "$T/out side" --append-system-prompt "내 지시"; check "밖에서 MARU_SURFACE=1 을 넣어도 사용자 --append-system-prompt 실행에는 없음" sv_is UNSET
+wrap_args "$T/out side" --system-prompt "전부"; check "밖에서 MARU_SURFACE=1 을 넣어도 사용자 --system-prompt 실행에는 없음" sv_is UNSET
+WA_ENV=
+wrap_in "$T/out side" MARU_SURFACE=1; check "앱 세션 아님 + 밖에서 MARU_SURFACE=1: 없음" sv_is UNSET
 # python3 를 못 찾음: talk-log 훅이 --settings 에 못 들어가므로 지시문도 붙이지 않는다(회귀: 예전엔 tk_arg 만 보고 붙였다)
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_TOOL_DIRS= PATH="$T/stub:/bin"
 checkall "python3 를 찾지 못함: 지시문 없음, --settings 없음" sp_none '&&' [ -f "$SO" ] '&&' [ ! -s "$SO" ]

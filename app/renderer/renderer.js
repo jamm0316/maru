@@ -48,7 +48,7 @@
   function focusTerm() {
     if (modalOpen() || wsEdit) return; // 이름을 고치는 동안에는 터미널이 포커스를 가져가지 않는다(가져가면 입력칸이 포커스를 잃어 확정돼 버린다)
     if (detailOpen) { (detailMode === 'inbox' ? $('id-title') : detailMode === 'memory' ? $('mv-title') : detailMode === 'day' ? $('dv-title') : $('pd-title')).focus(); return; } // 상세가 터미널 자리를 차지하는 동안은 상세에 포커스를 둔다
-    if (readTermFolded) { readTa.focus(); return; } // 읽기 화면에서 터미널이 띠로 접혀 있으면 xterm 입력칸이 보이지 않는다: 입력창이 키 입력을 받는다
+    if (readTermFolded) { if (readEndedFlag()) { if (!readEndedNew.disabled) readEndedNew.focus(); return; } readTa.focus(); return; } // 끝난 상태에서는 입력창이 숨어 있다: "새 세션 시작" 단추에 포커스를 준다 // 읽기 화면에서 터미널이 띠로 접혀 있으면 xterm 입력칸이 보이지 않는다: 입력창이 키 입력을 받는다
     const e = terms.get(activeId); if (e && e.opened) e.term.focus();
   }
   // Tab 순환(모달 안에서만)
@@ -260,6 +260,7 @@
     e.term.reset(); e.failed = false; e.noted = false;
     try { e.started = !!(await window.maru.ptyRestart(id, e.term.cols, e.term.rows)); } catch (x) { e.started = false; }
     e.failed = !e.started;
+    if (!e.started) { try { await window.maru.ptyStart(id, e.term.cols, e.term.rows); } catch (x) { /* 무시 */ } } // main 이 다시 시작을 거절했다(살아 있는 세션이면 다시 그리게 한다. 끝난 pty 는 아무것도 하지 않는다)
     if (e.started && id === activeId) focusTerm();
   });
   new ResizeObserver(doFit).observe($('terminal'));
@@ -391,6 +392,11 @@
   const termWrap = document.querySelector('.term-wrap');
   const readEl = $('read'); const readBody = $('read-body'); const readList = $('read-list'); const readStatusEl = $('read-status'); const readHandle = $('read-h');
   const readTa = $('read-ta'); const readSendBtn = $('read-send'); const readInputBox = $('read-input'); const readInputNote = $('read-input-note');
+  // 세션이 끝났을 때 입력창 자리에 그리는 상자(main 이 ws:get 의 ended 로 알린다). 글은 textContent 로만 넣는다
+  const readEndedEl = $('read-ended'); const readEndedNew = $('read-ended-new'); const readEndedResume = $('read-ended-resume'); const readEndedNote = $('read-ended-note'); const readFootEl = readInputNote.parentElement;
+  let readEndedKey = ''; let readEndedAt = 0; let readEndedHeld = false; let readEndedBusy = false; let readEndedDoneAt = 0; let readEndedFail = '';
+  const readEndedPending = new Map(); const READ_ENDED_PENDING_MS = 60000; // 작업 공간 id -> 요청을 보낸 시각: 응답을 기다리는 동안 작업 공간을 바꿨다 돌아와도 두 번째 요청을 보내지 않는다(확인 창을 기다릴 수 있어 길게 잡는다)
+  const readEndedFlag = () => { const w = wsList.find((x) => x.id === activeId); return !!w && w.ended === true && !!readCurId && readCurId === activeId; };
   const readSt = (id) => readStore[id] || readDevDefault || Lib.readDefault(); // 저장된 상태가 없는 작업 공간은 읽기 화면을 켜고 터미널은 접힌 띠로 시작한다
   const readSurfSeen = new Set(); // 이미 센 화면 블록 답변(작업 공간 id:답변 시각). 같은 답변을 다시 그려도 한 번만 센다
   const readEffW = (st) => Lib.readTermWidth(st.w, window.innerWidth, colsApplied().left);
@@ -887,6 +893,7 @@
   });
   // ---- 읽기 화면 입력창: 쉬는 중일 때만 보낼 수 있다(main 이 다시 검사한다). 잠겨 있어도 글은 쓸 수 있다 ----
   function readLock() { // '' (보낼 수 있다) | 'busy' | 'wait' | 'draft' | 'settling' | 'notclaude' | 'first' | 'touched' | 'failed' | 'shell'. 미리 보이는 이유일 뿐이고 최종 판단은 main(read:send)이다
+    if (readEndedFlag()) return 'ended'; // 세션이 끝났다: 보내기·멈추기·대기열 등 모든 입력 길을 잠근다
     if (readDevWait) return 'wait';
     if (readDevSend || readDevBusy) return '';
     const w = wsList.find((x) => x.id === activeId); if (!w) return 'shell';
@@ -912,10 +919,52 @@
     const lh = parseFloat(getComputedStyle(readTa).lineHeight) || 21; const max = Math.round(lh * 8 + 10);
     const h = readTa.scrollHeight; if (h > 0) readTa.style.height = Math.min(h, max) + 'px';
   }
+  function renderReadEnded() { // 세션이 끝났으면 입력창과 그 아래 안내 줄을 숨기고 상자를 보인다. 입력창의 글과 첨부는 건드리지 않는다
+    const on = readEndedFlag(); const key = on ? readCurId : '';
+    if (key !== readEndedKey) {
+      const had = readEl.contains(document.activeElement); // 숨기기 전에: 읽기 화면에 포커스가 있었나
+      readEndedKey = key;
+      readInputBox.hidden = on; readFootEl.hidden = on; readEndedEl.hidden = !on;
+      readEndedBusy = false; readEndedDoneAt = 0; readEndedFail = '';
+      if (on) {
+        readEndedAt = Date.now(); readEndedHeld = readEnterDown; // 눌려 있던 Enter 를 뗄 때까지, 그리고 500ms 동안 단추를 무시한다
+        readGhost = ''; readCmdHide(); // 끝난 상태: 슬래시 명령 목록과 추천 글을 닫는다
+        if (had) { try { readEndedNew.focus(); } catch (x) { /* 무시 */ } }
+      } else { readEndedHeld = false; readNoteKey = ''; } // 끝남이 풀렸다: 입력창 아래 안내(보내기 거부 이유 등)를 비운다
+    }
+    if (!on) return;
+    if (readEndedDoneAt > 0 && Date.now() - readEndedDoneAt >= 5000) { readEndedDoneAt = 0; readEndedFail = 'fail'; } // 요청은 받아들여졌는데 5초가 지나도 끝난 채다: 다시 띄우기가 실패했다
+    const pend = readEndedPending.get(activeId); const pendOn = pend !== undefined && Date.now() - pend < READ_ENDED_PENDING_MS;
+    const locked = readEndedBusy || pendOn || (readEndedDoneAt > 0 && Date.now() - readEndedDoneAt < 5000); // 성공한 뒤 5초는 새 pty 가 뜨기를 기다린다(그래도 끝난 채면 다시 누를 수 있다)
+    const w = wsList.find((x) => x.id === activeId); const canResume = !!w && w.endedResume === true;
+    readEndedNew.disabled = locked; readEndedResume.disabled = locked || !canResume;
+    const rt = canResume ? '' : T('read.ended.noresume'); if (readEndedResume.title !== rt) readEndedResume.title = rt;
+    const nt = readEndedFail === 'notended' ? T('read.ended.notended') : readEndedFail === 'nofolder' ? T('read.ended.nofolder') : readEndedFail === 'fail' ? T('read.ended.fail') : '';
+    if (readEndedNote.textContent !== nt) readEndedNote.textContent = nt;
+    readEndedNote.hidden = nt === '';
+  }
+  async function readEndedGo(mode) {
+    if (!readEndedFlag() || readEndedBusy || readEndedHeld || Date.now() - readEndedAt < 500) return;
+    if (readEndedDoneAt > 0 && Date.now() - readEndedDoneAt < 5000) return;
+    const id = readCurId; if (!id || id !== activeId) return;
+    const pend = readEndedPending.get(id); if (pend !== undefined && Date.now() - pend < READ_ENDED_PENDING_MS) return; // 이 작업 공간의 앞 요청이 아직 응답 전이다
+    readEndedPending.set(id, Date.now());
+    readEndedBusy = true; readEndedFail = ''; renderReadEnded(); // 둘 다 잠근다
+    let res = null; try { res = await window.maru.readRestart(id, mode); } catch (x) { res = null; }
+    readEndedPending.delete(id);
+    readEndedBusy = false;
+    if (id !== readCurId) { syncWs(); return; }
+    if (res && res.ok === true) { readEndedDoneAt = Date.now(); readEndedFail = ''; }
+    else { readEndedDoneAt = 0; readEndedFail = res && res.reason === 'cancel' ? '' : res && res.reason === 'not-ended' ? 'notended' : res && res.reason === 'no-folder' ? 'nofolder' : 'fail'; }
+    renderReadEnded(); syncWs();
+  }
+  readEndedNew.addEventListener('click', () => { readEndedGo('new'); });
+  readEndedResume.addEventListener('click', () => { readEndedGo('resume'); });
   function renderReadInput() {
     const lock = readLock(); const wait = lock === 'wait';
     const bsend = lock === '' && readBusySend(); // 작업 중이지만 대기열에 넣을 수 있다
-    const noteKey = READ_ALERT_KEYS.includes(readNoteKey) && lock !== 'wait' ? readNoteKey : lock || readNoteKey || (bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''); // 잠긴 이유가 보내기 거부 이유보다 먼저다. 단 첫 메시지 길의 거부는 더 알려 주므로(터미널 확인) 일반 잠금 문구(first·draft)보다 앞선다
+    renderReadEnded();
+    const noteKey = lock === 'ended' ? '' : READ_ALERT_KEYS.includes(readNoteKey) && lock !== 'wait' ? readNoteKey : lock || readNoteKey || (bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''); // 잠긴 이유가 보내기 거부 이유보다 먼저다. 단 첫 메시지 길의 거부는 더 알려 주므로(터미널 확인) 일반 잠금 문구(first·draft)보다 앞선다
     const txt = noteKey ? T('read.input.' + noteKey) : '';
     readInputBox.classList.toggle('wait', wait); readInputNote.classList.toggle('wait', wait);
     if (readInputNote.textContent !== txt) readInputNote.textContent = txt;
@@ -1159,8 +1208,8 @@
     if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); readCmdEsc = true; readCmdHide(); }
   }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Enter') readEnterDown = true; }, true); // 지금 Enter 가 눌려 있나(단추를 Enter 로 눌러 채웠는지 알기 위해)
-  document.addEventListener('keyup', (e) => { if (e.key === 'Enter') { readEnterDown = false; readFillHeld = false; readEnterDone = false; } }, true);
-  window.addEventListener('blur', () => { readEnterDown = false; readFillHeld = false; readEnterDone = false; }); // 창을 떠나면 keyup 을 못 받을 수 있다
+  document.addEventListener('keyup', (e) => { if (e.key === 'Enter') { readEnterDown = false; readFillHeld = false; readEnterDone = false; readEndedHeld = false; } }, true);
+  window.addEventListener('blur', () => { readEnterDown = false; readFillHeld = false; readEnterDone = false; readEndedHeld = false; }); // 창을 떠나면 keyup 을 못 받을 수 있다
   let readEnter = { at: NaN, plain: false, repeat: false }; // 마지막 Enter keydown 의 시각·보통 Enter 여부·반복 여부(조합 중의 Enter 도 적는다)
   let readEnterDone = false; // beforeinput 길이 이번 Enter 를 이미 처리했다
   let readLbFix = ''; // beforeinput 을 취소할 수 없었을 때: 다음 input 에서 들어간 줄바꿈 한 글자를 지우고 'send' 면 보낸다
@@ -1206,7 +1255,7 @@
   readSendBtn.addEventListener('click', () => { readSendNow(); });
   // ---- Esc 로 진행 중인 요청 멈추기: 읽기 화면 안에 포커스가 있고 화면이 작업 중일 때만 main 에 요청한다. 판단과 쓰기는 모두 main(read:stop)이 한다 ----
   async function readStopNow() {
-    if (readStopping || readSending || !activeId || activeId !== readCurId) return;
+    if (readStopping || readSending || !activeId || activeId !== readCurId || readEndedFlag()) return;
     const id = activeId; readStopping = true;
     const clean = readTa.value === '' && readAtts.length === 0 && !readSending; // 읽기 입력창이 비어 있고 첨부가 없다: main 은 이 표지가 참일 때만 Ctrl+C 를 쓴다
     let res = null;
@@ -1238,13 +1287,14 @@
     if (modalOpen() || !readCurOn || readEl.hidden || !readCmdEl.hidden || e.defaultPrevented) return;
     if (wsMenu || menuOpen || updOpen || detailOpen || repOpenId || colDrag || readDrag || wsEdit) return; // 이 Esc 로 닫을 것(메뉴·팝오버·상세·끌기·이름 입력)이 있으면 멈추기를 부르지 않는다
     if (!readDevStop && readSessSrc() === 'precompact') return; // 대화 압축 중
+    if (readEndedFlag()) return; // 세션이 끝났다: 멈추기는 동작하지 않는다
     if (readUx() !== 'busy') return; // 화면 상태가 작업 중일 때만
     readStopNow();
   });
   function initRead(init) {
     if (colsStore) { try { readStore = Lib.readStoreStart(Lib.readParseStore(localStorage.getItem(Lib.READ_STORE_KEY))); } catch (x) { readStore = {}; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
-    if (m === 'read' || m === 'readrail' || m === 'readwait' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'read' && m !== 'readsurf' && m !== 'readsurftop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
+    if (m === 'read' || m === 'readrail' || m === 'readwait' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop' || m === 'readended') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'read' && m !== 'readsurf' && m !== 'readsurftop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
     readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevSend = m === 'read' || m === 'readrail' || m === 'readsurf' || m === 'readsurftop' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevTop = m === 'readsurftop';
     applyReadLayout();

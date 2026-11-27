@@ -77,9 +77,13 @@ fi
 #     SessionStart·PreCompact 에도 같은 조건으로 talk-log.sh start/compact(timeout 5)를 붙여 세션 시작 표지 data/state/app/<id>.sess 를 남긴다.
 #     화면 블록 지시문: talk-log 훅이 실제로 `--settings` 에 들어갔을 때만(surf_want=1) prompts/read-surface.md 를 `--append-system-prompt` 로 더한다. MARU_NO_SURFACE=1 이거나, prompts 폴더나 파일이 링크이거나·파일이 보통 파일이 아니거나·비었거나·4096바이트 초과이거나,
 #     사용자 인자에 이미 --append-system-prompt/--system-prompt(-file 포함)가 있으면 붙이지 않고 지금과 똑같이 실행한다.
+#     지시문을 실제로 붙였을 때만 환경변수 MARU_SURFACE 를 claude 에 넘긴다. 사용자 인자에 --resume(--resume=…, -r) 또는 --continue(-c)가 있으면 값은 resume, 없으면 1 이다.
+#     talk-log.sh start 훅이 이 값을 읽는다: resume 이면 resume·clear·compact 에서, 1 이면 resume 에서만 지시문을 표준출력에 쓴다(이어 연 세션에는 --append-system-prompt 가 전달되지 않기 때문이다).
+#     시작할 때 밖에서 들어온 MARU_SURFACE 는 먼저 지운다. 붙이지 않은 실행에는 MARU_SURFACE 가 없다.
 #  2) 플랜 사용량(어느 폴더든): statusLine 으로 usage-status.sh 를 붙인다(앱 하단 띠용 data/usage.json; 사용자의 기존 statusLine 은 그 스크립트가 통과시킨다). MARU_NO_USAGE_STATUS=1 이면 붙이지 않는다.
 sset=()
 sysp=()
+unset MARU_SURFACE   # 밖에서 넣은 값이 쓰이지 않게 한다. 지시문을 붙였을 때만 아래에서 다시 정한다
 surf_want=""; tk_arg=""   # 환경변수로 들어온 값이 쓰이지 않게 앱 세션 분기 밖에서 비워 둔다
 if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
   sroot=${SCRIPTS%/*}; shere=$(pwd -P 2>/dev/null) || shere=""
@@ -165,7 +169,15 @@ if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE:-}" != 1 ]; then
     ssz=$(export LC_ALL=C; printf '%s' "${#stext}")
     case "$ssz" in ''|*[!0-9]*) ;; *)
       if [ "$ssz" -ge 1 ] && [ "$ssz" -le 4096 ]; then
-        stext=$(printf '%s' "$stext"); [ -n "$stext" ] && sysp=(--append-system-prompt "$stext")
+        stext=$(printf '%s' "$stext")
+        if [ -n "$stext" ]; then
+          sysp=(--append-system-prompt "$stext")
+          MARU_SURFACE=1
+          for a in "$@"; do
+            case "$a" in --resume|--resume=*|-r|--continue|-c) MARU_SURFACE=resume ;; esac
+          done
+          export MARU_SURFACE
+        fi
       fi ;;
     esac
   fi
