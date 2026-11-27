@@ -5533,8 +5533,8 @@ function sessCtx(ctx, sess, o) {
 }
 // ---- 입력창의 슬래시 명령 ----
 // 알려진 내장 명령(clear·compact 만 뺀다). 이 이름은 목록에서 빼고 입력창에서 보내지 않는다
-const SLASH_BLOCK = new Set(['model', 'config', 'settings', 'resume', 'permissions', 'allowed-tools', 'login', 'logout', 'mcp', 'agents', 'hooks', 'memory', 'plugin', 'status', 'help', 'doctor', 'vim', 'theme', 'terminal-setup', 'ide', 'exit', 'quit', 'export', 'rewind', 'add-dir', 'bashes', 'tasks', 'output-style', 'privacy-settings', 'install-github-app', 'feedback', 'bug', 'upgrade', 'usage', 'sandbox', 'statusline', 'keybindings', 'color', 'rename', 'copy', 'stats', 'mobile', 'desktop', 'release-notes', 'remote-env', 'migrate-installer', 'plan', 'fast', 'effort', 'reset', 'new', 'context', 'cost', 'init', 'review', 'pr-comments', 'security-review', 'todos', 'skills', 'btw', 'loop', 'schedule']);
-const SLASH_BASE = ['clear', 'compact']; // 내장 중에서 입력창이 보내는 것
+const SLASH_BLOCK = new Set(['model', 'config', 'settings', 'resume', 'permissions', 'allowed-tools', 'login', 'logout', 'mcp', 'agents', 'hooks', 'memory', 'plugin', 'status', 'help', 'doctor', 'vim', 'theme', 'terminal-setup', 'ide', 'quit', 'export', 'rewind', 'add-dir', 'bashes', 'tasks', 'output-style', 'privacy-settings', 'install-github-app', 'feedback', 'bug', 'upgrade', 'usage', 'sandbox', 'statusline', 'keybindings', 'color', 'rename', 'copy', 'stats', 'mobile', 'desktop', 'release-notes', 'remote-env', 'migrate-installer', 'plan', 'fast', 'effort', 'reset', 'new', 'context', 'cost', 'init', 'review', 'pr-comments', 'security-review', 'todos', 'skills', 'btw', 'loop', 'schedule']);
+const SLASH_BASE = ['clear', 'compact', 'exit']; // 내장 중에서 입력창이 보내는 것
 const SLASH_NAME_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 // 디스크에서 읽은 스킬·명령의 이름을 목록에 넣어도 되는가: 알려진 내장 명령·clear·compact 와 겹치면 안 된다
 function slashDiskOk(name) { return typeof name === 'string' && SLASH_NAME_RE.test(name) && !SLASH_BLOCK.has(name) && !SLASH_BASE.includes(name); }

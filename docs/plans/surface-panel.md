@@ -280,6 +280,8 @@ next: 2부 범위를 다시 보여 줘
 
 `prompts/read-surface.md`에 두고 `scripts/maru-claude.sh`가 앱 세션에 `--append-system-prompt`로 붙인다. 붙이는 조건은 기록 훅(talk-log)을 붙이는 조건과 같고, `MARU_NO_SURFACE=1`이면 붙이지 않는다. 모델이 정확히 따르도록 영어로 쓴다.
 
+2026-11-27에 조건 하나를 고쳤다. 마루 저장소 자체에서 뜬 세션은 기록 훅이 저장소의 `.claude/settings.json`으로 돈다. 그래서 스크립트가 `--settings`로 훅을 붙이지 않고, 그 탓에 지시문도 붙지 않았다. 이제 이 세션에도 지시문을 붙인다. `MARU_NO_TALK_LOG=1`이나 `MARU_NO_STATE_HOOKS=1`이면 붙이지 않는다.
+
 2026-11-26에 지시문을 고쳤다. 아래 초안은 처음 판이고, 지금 판은 `prompts/read-surface.md`가 기준이다. 바뀐 점은 셋이다.
 
 - 처음 판은 화면 블록을 "써도 된다"고 했다. 지금 판은 숫자·상태·비교·여러 사실·위험·결정이 있는 답변이면 화면 블록을 쓰라고 한다. 사용자가 답변이 평소 글 양식 그대로 나온다고 알려 왔기 때문이다.
@@ -557,7 +559,7 @@ An option or next line is the exact message the user would send to you. Write it
 
 - 입력창의 글이 `/`로 시작하면 앱은 화면을 확인하며 보내는 길을 쓴다(붙여넣기, 입력줄에 그 글이 보이는지 확인, Enter). 답변 직후 길의 한 번에 보내기를 쓰지 않는다.
 - 목록: 입력창에 `/`를 치면 입력창 위에 목록이 뜬다. 위아래 키로 고른다. Esc로 닫는다.
-  - 기본 명령: `/clear`, `/compact`.
+  - 기본 명령: `/clear`, `/compact`, `/exit`(2026-11-27 추가. 세션을 끝낸다. `/quit` 은 그대로 막는다).
   - 스킬과 사용자 명령: 작업 폴더와 사용자 폴더의 `.claude/skills/*/SKILL.md`, `.claude/commands/*.md`에서 읽는다. 폴더마다 200개까지 읽고, 목록은 100개까지다.
   - 스킬 이름은 폴더 이름이다(frontmatter `name`은 폴더 이름과 같을 때만 쓴다). 사용자 명령 이름은 파일 이름이다. 설명은 frontmatter에서 읽는다.
   - 알려진 내장 명령(`/model`, `/config`, `/resume`, `/permissions`, `/mcp`, `/plan`, `/init`, `/review` 등 62개)과 이름이 같은 스킬·사용자 명령은 목록에서 뺀다. `clear`와 `compact`와 같은 이름도 뺀다.

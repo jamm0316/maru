@@ -1102,7 +1102,7 @@
     return Lib.slashEnterAction(raw, c ? c.items : null, !readCmdEl.hidden && readCmdShown.length > 0);
   }
   function readCmdHide() { if (!readCmdEl.hidden) readCmdEl.hidden = true; readCmdShown = []; readCmdSig = ''; readTa.removeAttribute('aria-activedescendant'); readTa.setAttribute('aria-expanded', 'false'); }
-  function readCmdDesc(x) { return x.kind === 'builtin' && x.desc === '' ? (x.name === 'clear' ? T('read.cmd.clear') : x.name === 'compact' ? T('read.cmd.compact') : '') : x.desc; }
+  function readCmdDesc(x) { return x.kind === 'builtin' && x.desc === '' ? (x.name === 'clear' ? T('read.cmd.clear') : x.name === 'compact' ? T('read.cmd.compact') : x.name === 'exit' ? T('read.cmd.exit') : '') : x.desc; }
   function readCmdFetch(id) {
     if (readCmdFetching === id) return;
     readCmdFetching = id;

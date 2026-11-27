@@ -88,6 +88,8 @@ if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
     case "$shere" in ""|"$sroot") ;; *) sh_arg="$SCRIPTS/agent-state.sh" ;; esac
     # 읽기 화면 기록 훅은 상태 훅과 같은 조건에서만 붙인다(MARU_NO_TALK_LOG=1 이면 붙이지 않는다)
     if [ -n "$sh_arg" ] && [ -f "$SCRIPTS/talk-log.sh" ] && [ ! -L "$SCRIPTS/talk-log.sh" ] && [ -x "$SCRIPTS/talk-log.sh" ] && [ "${MARU_NO_TALK_LOG:-}" != 1 ]; then tk_arg="$SCRIPTS/talk-log.sh"; fi
+    # 마루 저장소 자체에서 뜬 세션: 기록 훅이 저장소의 .claude/settings.json 으로 돈다(여기서 --settings 로 붙이지 않는다). 읽기 화면이 그 기록을 그리므로 화면 블록 지시문도 붙인다
+    if [ -n "$shere" ] && [ "$shere" = "$sroot" ] && [ -f "$SCRIPTS/talk-log.sh" ] && [ ! -L "$SCRIPTS/talk-log.sh" ] && [ -x "$SCRIPTS/talk-log.sh" ] && [ "${MARU_NO_TALK_LOG:-}" != 1 ]; then surf_want=1; fi
   fi
   if [ -f "$SCRIPTS/usage-status.sh" ] && [ ! -L "$SCRIPTS/usage-status.sh" ] && [ -x "$SCRIPTS/usage-status.sh" ] && [ -z "${MARU_NO_USAGE_STATUS:-}" ]; then su_arg="$SCRIPTS/usage-status.sh"; fi
   if [ -n "$sh_arg$su_arg" ]; then

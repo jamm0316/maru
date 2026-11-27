@@ -770,7 +770,11 @@ wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_SURFACE=1; checkall
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_SURFACE=0; check "MARU_NO_SURFACE=0: 붙음" [ "$(sp_count)" = 1 ]
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_TALK_LOG=1; check "MARU_NO_TALK_LOG=1: 안 붙음" sp_none
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_STATE_HOOKS=1; check "MARU_NO_STATE_HOOKS=1(훅 없음): 안 붙음" sp_none
-wrap_in "$R" MARU_APP_SESSION=inroot-12345; check "저장소 루트(talk 훅 없음): 안 붙음" sp_none
+wrap_in "$R" MARU_APP_SESSION=inroot-12345; checkall "저장소 루트: 기록 훅이 프로젝트 설정으로 돌므로 지시문이 한 번 붙음" [ "$(sp_count)" = 1 ] '&&' [ "$(sp_value)" = "$want" ]
+wrap_in "$R" MARU_APP_SESSION=inroot-12345 MARU_NO_TALK_LOG=1; check "저장소 루트 + MARU_NO_TALK_LOG=1: 안 붙음" sp_none
+wrap_in "$R" MARU_APP_SESSION=inroot-12345 MARU_NO_SURFACE=1; check "저장소 루트 + MARU_NO_SURFACE=1: 안 붙음" sp_none
+wrap_in "$R" MARU_APP_SESSION=inroot-12345 MARU_NO_STATE_HOOKS=1; check "저장소 루트 + MARU_NO_STATE_HOOKS=1: 안 붙음" sp_none
+wrap_in "$R"; check "저장소 루트 + MARU_APP_SESSION 없음: 안 붙음" sp_none
 wrap_in "$T/out side"; check "앱 세션 아님(MARU_APP_SESSION 없음): 안 붙음" sp_none
 mv "$SP" "$SP.bak"; ln -s "$SP.bak" "$SP"
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일이 심볼릭 링크: 안 붙음" sp_none

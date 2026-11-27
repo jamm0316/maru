@@ -2307,7 +2307,7 @@ function readDirLimited(p, max) { // 폴더 항목을 max 개까지만 읽는다
   return out;
 }
 function commandItemsReal(cwd) {
-  const items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }];
+  const items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'exit', desc: '', kind: 'builtin' }];
   const seen = new Set(items.map((x) => x.name));
   const add = (e, kind) => { if (!e || items.length >= CMD_MAX || seen.has(e.name) || !L.slashDiskOk(e.name)) return; seen.add(e.name); items.push({ name: e.name, desc: e.desc, kind }); };
   const roots = [];
@@ -2342,11 +2342,11 @@ function commandItemsReal(cwd) {
   return items;
 }
 function cmdItemsOf(w) { // 작업 공간의 명령 목록(캐시 사용). read:commands 와 read:send 의 허용 목록이 같은 함수를 쓴다
-  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'review-notes', desc: 'Sample skill: summarize the notes of the day', kind: 'skill' }, { name: 'deploy-check', desc: 'Sample skill: check a release before shipping', kind: 'skill' }, { name: 'daily:standup', desc: 'Sample command: draft the daily stand-up', kind: 'command' }]; // 가짜 목록(디스크를 읽지 않는다)
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'exit', desc: '', kind: 'builtin' }, { name: 'review-notes', desc: 'Sample skill: summarize the notes of the day', kind: 'skill' }, { name: 'deploy-check', desc: 'Sample skill: check a release before shipping', kind: 'skill' }, { name: 'daily:standup', desc: 'Sample command: draft the daily stand-up', kind: 'command' }]; // 가짜 목록(디스크를 읽지 않는다)
   const now = Date.now(); const c = cmdCache.get(w.id);
   if (c && c.cwd === w.cwd && now - c.at < CMD_CACHE_MS) return c.items;
   let items = [];
-  try { items = commandItemsReal(w.cwd); } catch { items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }]; }
+  try { items = commandItemsReal(w.cwd); } catch { items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'exit', desc: '', kind: 'builtin' }]; }
   cmdCache.set(w.id, { at: now, cwd: w.cwd, items });
   return items;
 }
