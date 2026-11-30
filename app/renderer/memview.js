@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 기억 보기 화면(목록과 그래프, 읽기 전용)을 그린다
+// @MX:SPEC docs/specs/memory-loop.md
 // 기억 보기(읽기 전용): 가운데 영역에 목록·그래프 두 가지 보기를 그린다.
 // 기억의 이름·본문은 신뢰할 수 없는 글이므로 모든 글자는 textContent / SVG 글자 노드로만 넣는다(HTML 문자열 조립 없음).
 // 움직임은 requestAnimationFrame 루프 하나로 하고(그래프가 열려 있고 문서가 보일 때만), 계산은 Lib.graphStep 등 순수 함수가 한다.

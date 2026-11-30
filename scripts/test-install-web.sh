@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 웹 한 줄 설치 스크립트(site/install.sh)의 회귀 시험
+# @MX:SPEC docs/specs/cli-install.md
 # site/install.sh(웹 한 줄 설치) 회귀 시험. 0=통과 1=실패.
 # 네트워크·실제 /Applications·실제 HOME 은 쓰지 않는다: 가짜 dmg 를 file:// 로 내려받고, 모든 경로는 mktemp 폴더 아래다.
 set -u

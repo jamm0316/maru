@@ -1,6 +1,10 @@
 'use strict';
+// @MX:NOTE 렌더러가 부를 수 있는 IPC 의 전체 목록을 노출한다
+// @MX:SPEC docs/specs/app-shell.md
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
+// @MX:ANCHOR [shell-preload] 렌더러가 할 수 있는 일의 전체 목록
+// @MX:SPEC docs/specs/app-shell.md
 contextBridge.exposeInMainWorld('maru', {
   // pty·작업 공간: 모든 채널이 작업 공간 id(문자열)를 싣는다. 경로는 받지 않는다(폴더 선택은 main 의 네이티브 창).
   ptyStart: (id, cols, rows) => ipcRenderer.invoke('pty:start', String(id), cols | 0, rows | 0),
@@ -32,6 +36,17 @@ contextBridge.exposeInMainWorld('maru', {
       paths.push(p);
     }
     return ipcRenderer.invoke('files:drop', String(id), paths);
+  },
+  readDropPaths: (id, files) => { // 읽기 입력창에 넣을 경로 글을 main 에서 받는다(터미널에는 쓰지 않는다)
+    const list = Array.prototype.slice.call(files || [], 0, 11);
+    const paths = [];
+    for (const f of list) {
+      let p = '';
+      try { p = webUtils.getPathForFile(f); } catch (x) { p = ''; }
+      if (typeof p !== 'string' || !p) return Promise.resolve({ ok: false, reason: 'missing' });
+      paths.push(p);
+    }
+    return ipcRenderer.invoke('read:drop-paths', String(id).slice(0, 64), paths);
   },
   getPanels: () => ipcRenderer.invoke('panels:get'),
   fillQuest: (id, index, shown) => ipcRenderer.invoke('quest:fill', String(id), index | 0, String(shown)),
@@ -92,6 +107,10 @@ contextBridge.exposeInMainWorld('maru', {
   onReadSnapReq: (cb) => { ipcRenderer.on('read:snap-req', (_e, id, nonce) => cb(String(id), String(nonce))); }, // 첫 메시지 길: main 이 그 작업 공간 터미널의 보이는 화면을 요청한다
   readSnap: (id, nonce, snap) => ipcRenderer.send('read:snap', String(id).slice(0, 64), String(nonce).slice(0, 64), snap),
   readMark: (kind) => ipcRenderer.send('read:mark', kind === 'on' || kind === 'surf' || kind === 'fill' ? kind : ''), // 읽기 화면을 단추로 켰다·화면 블록을 그렸다·단추로 입력창을 채웠다는 표지(횟수만 센다)
+  readOn: (id, on) => ipcRenderer.send('read:on', String(id).slice(0, 64), on === true), // 읽기 화면이 켜졌는지(불리언만). main 이 앱이 만든 글을 터미널 대신 띠로 보낼지 정한다
+  readFillTake: (id, fid) => ipcRenderer.invoke('read:fill-take', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "채우기": id 만 보낸다. main 이 대기열에서 빼면서 자기가 가진 글을 돌려준다
+  readFillDrop: (id, fid) => ipcRenderer.invoke('read:fill-drop', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "버리기"
+  readAskAnswer: (id, payload) => ipcRenderer.invoke('read:ask-answer', String(id).slice(0, 64), payload && typeof payload === 'object' ? { askId: String(payload.askId).slice(0, 160), action: payload.action === 'terminal' ? 'terminal' : 'answer', picks: Array.isArray(payload.picks) ? payload.picks.slice(0, 8).map((p) => ({ q: p && Number.isInteger(p.q) ? p.q : -1, labels: p && Array.isArray(p.labels) ? p.labels.slice(0, 8).map((n) => (Number.isInteger(n) ? n : -1)) : [], other: p && typeof p.other === 'string' ? p.other.slice(0, 4000) : '' })) : [] } : null), // 질문 카드의 답: 번호와 직접 입력 글만 보낸다. 값(label)은 main 이 자기가 읽은 요청에서 만든다
   setWsCollapsed: (id, on) => ipcRenderer.invoke('ws:set-collapsed', String(id), on === true),
   // 동의 창 답: 한 번만 쓰는 토큰과 'open'|'cancel' 만. main 이 토큰·보낸 창을 다시 검증한다
   answerChildConsent: (token, answer, squad) => ipcRenderer.invoke('child:answer', String(token).slice(0, 64), answer === 'open' ? 'open' : 'cancel', typeof squad === 'string' ? squad.slice(0, 40) : null), // squad: 고른 팀 slug 또는 null(팀 없이). main 이 설치된 목록과 다시 대조한다
@@ -102,6 +121,11 @@ contextBridge.exposeInMainWorld('maru', {
   requestSquadCreate: (text) => ipcRenderer.invoke('squads:request-create', typeof text === 'string' ? text.slice(0, 2000) : ''), // 글만 보낸다(작업 공간·경로는 main 이 정한다)
   resumePrevious: (id) => ipcRenderer.invoke('ws:resume-prev', String(id)),
   setResume: (on) => ipcRenderer.invoke('resume:set', on === true),
+  setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
+  childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }
+  removeChildDir: (id) => ipcRenderer.invoke('childdirs:remove', String(id).slice(0, 64)), // main 이 만든 임의 id 로만 뺀다(경로를 보내지 않는다)
+  clearChildDirs: () => ipcRenderer.invoke('childdirs:clear'),
+  forgetChildDir: (id) => ipcRenderer.invoke('child:forget-dir', String(id).slice(0, 64)), // 이 하위 세션의 폴더를 다시 확인하게(폴더는 main 이 그 작업 공간에서 구한다)
   getSettings: (recheckCalendar) => ipcRenderer.invoke('settings:get', recheckCalendar === true),
   openPane: (key) => ipcRenderer.invoke('settings:open-pane', String(key)),
   copyLogin: () => ipcRenderer.invoke('settings:copy-login'),

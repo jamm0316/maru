@@ -1,5 +1,7 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, session, systemPreferences, shell, clipboard, dialog } = require('electron');
+// @MX:NOTE Electron 메인 프로세스: 창, pty, IPC, 파일 읽고 쓰기를 맡는다
+// @MX:SPEC docs/specs/app-shell.md
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, session, systemPreferences, shell, clipboard, dialog, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -62,13 +64,13 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurf', 'readsurftop', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'menu', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'readask', 'readasked', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY; // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
-const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
+const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
 const TEST_FX = !app.isPackaged && process.env.MARU_APP_FX === '1'; // 시험 전용: 가짜 작업 공간 3개(claude 대신 echo). 패키징 빌드에서는 무시
 const PERSIST = !SMOKE && !TEST_FX && !FAKE_HIER && !FAKE_PROJ; // 작업 공간 목록을 data/workspaces.json 에 저장·복원할지
 // 파티: 마루(지휘) + 저장소 .claude/agents/*.md 의 frontmatter(name, model). 읽기 실패·비면 기본 3개(lib.js)
@@ -116,7 +118,7 @@ const STATE_DIR = () => path.join(ROOT, 'data', 'state', 'app');
 const PROMPT_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'prompts');
 const REQUEST_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'requests');
 const stateFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.json') : null);
-function removeStateFile(w) { w.lastTranscript = null; w.lastModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
+function removeStateFile(w) { askCleanFiles(w); w.lastTranscript = null; w.lastModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); askonDrop(w); w.askDone = []; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
 // 대화 기록 파일(<Claude 세션 id>.talk.jsonl; 훅이 훅 입력의 session_id 로 이름을 붙인다). 작업 공간을 닫을 때만 지운다(pty 다시 시작·앱 종료에서는 지우지 않는다: 같은 세션을 이어 열 수 있다). STATE_DIR 바로 아래의 일반 파일만
 // 작업 공간의 현재 Claude 세션 값: 훅이 알려 준 uuid(상태 파일의 transcript; 훅이 파일 이름으로 쓰는 session_id 와 같은 값) 우선, 없으면 앱이 정한 claudeSid. /clear 로 세션이 바뀌면 값도 바뀐다
 // ---- 세션 시작 표지(<앱이 터미널에 준 세션 값>.sess): 훅이 세션 시작·/clear·/compact 때 통째로 바꿔 쓴다. 내용은 믿지 않고 형식을 검사한다(L.sessParse) ----
@@ -198,6 +200,198 @@ function bumpReadStat(key) {
     L.readStatsSave(f, L.readStatsBump(L.readStatsLoad(f), L.readDayKey(new Date()), key, L.READ_STATS_KEEP_DAYS));
   } catch { /* 기능을 막지 않는다 */ }
 }
+// ---- 읽기 화면 질문 카드(AskUserQuestion) ----
+// 훅(scripts/ask-hook.sh)이 <세션 id>.ask.json 에 질문을 쓰고, 앱이 <세션 id>.ask.ans.json 에 사용자가 고른 답을 쓴다. 터미널에는 아무것도 쓰지 않는다.
+// <세션 id>.askon 은 "사용자가 지금 이 세션의 읽기 화면을 볼 수 있다"는 빈 표지다(10초마다 mtime 갱신; 훅은 30초 안일 때만 질문을 넘긴다). 조건은 L.askWantOn: 읽기 화면이 켜져 있고·활성 작업 공간이고·앱 창이 보이고(숨김·최소화 아님)·화면이 잠겨 있지 않고·pty 가 살아 있다. 깨지면 바로 지운다.
+// 약속 v2: 요청 <sid>.ask.json 은 훅이 쓰고(pid 포함), 답 <sid>.ask.ans.json 은 앱이 쓴다(RSA 서명 포함). 서명 개인키는 이 프로세스의 메모리에만 있고, 공개키 n 만 pty 환경 변수 MARU_ASK_PUB 로 나간다.
+// 앱은 답을 스스로 만들지 않는다: 기본 선택·시간 초과 자동 답·이전 답 재사용이 없다. 예외는 action:"terminal"(답이 아니라 "터미널로 물러나라"는 신호)뿐이다. 권한 확인(도구 실행 허락)과 관련된 파일에는 반응하지 않는다.
+const ASKON_MS = 10000; const ASK_DONE_MAX = 8; const ASKED_SHOW_MS = 120000; const ASK_REQ_IDENT_MAX = 1 << 20;
+let screenLocked = false; // powerMonitor 의 lock-screen / unlock-screen 으로 추적한다
+let askKeys = null; // { publicKey, privateKey }: 앱이 시작할 때 만든다. 어디에도 쓰지 않고 내보내지 않는다
+// @MX:ANCHOR [ask-keypair] 메모리 안에만 두는 RSA 키 쌍을 만든다
+// @MX:SPEC docs/specs/ask-hook.md
+// @MX:WARN 개인키를 파일, 환경 변수, 로그로 내보내지 않는다
+// @MX:REASON 개인키가 밖으로 나가면 서명이 의미를 잃는다
+function askKeyPair() { if (!askKeys) askKeys = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicExponent: 65537 }); return askKeys; }
+function askPubHexNow() { try { return L.askPubHex(askKeyPair().publicKey.export({ format: 'jwk' })); } catch { return ''; } }
+function askSign(text) { try { return crypto.sign('sha256', Buffer.from(text, 'utf8'), { key: askKeyPair().privateKey, padding: crypto.constants.RSA_PKCS1_PADDING }).toString('hex'); } catch { return ''; } }
+const askWinVisible = () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized();
+function askPsPpid(pid) { // execFile(셸 없음, 인자 배열, 1초 한도)로 부모 pid 를 읽는다. 실패하면 null
+  return new Promise((resolve) => {
+    try {
+      execFile('/bin/ps', ['-o', 'ppid=', '-p', String(pid)], { timeout: 1000, maxBuffer: 4096, windowsHide: true, env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } }, (err, out) => {
+        if (err) return resolve(null);
+        const t = String(out).trim(); resolve(/^\d{1,10}$/.test(t) ? Number(t) : null);
+      });
+    } catch { resolve(null); }
+  });
+}
+// @MX:WARN 셸 없이 인자 배열로 ps 를 부르는 방식을 지킨다
+// @MX:REASON 이 조상 확인이 가짜 요청을 막는다
+async function askAncestorWalk(pid, target) { // pid 에서 부모를 따라 올라가 target(그 작업 공간의 pty pid)에 닿으면 true. 최대 L.ASK_ANCESTOR_MAX 번
+  if (!Number.isSafeInteger(pid) || pid <= 1 || !Number.isSafeInteger(target) || target <= 1) return false;
+  let cur = pid;
+  for (let i = 0; i < L.ASK_ANCESTOR_MAX; i++) {
+    const p = await askPsPpid(cur); const r = L.askAncestorStep(p, target);
+    if (r === 'ok') return true;
+    if (r === 'fail') return false;
+    cur = p;
+  }
+  return false;
+}
+function askVerifyOf(w, id, pid) { // 요청(id+pid)마다 한 번만 확인해 기억한다: 'ok' | 'bad' | 'pending'. 끝나기 전에는 카드를 그리지 않는다
+  const m = w.askVerify instanceof Map ? w.askVerify : (w.askVerify = new Map());
+  const key = id + ':' + pid; const target = w.term ? w.term.pid : 0;
+  const e = m.get(key);
+  if (e && e.target === target) return e.state;
+  const rec = { target, state: 'pending' }; m.set(key, rec);
+  while (m.size > 16) m.delete(m.keys().next().value);
+  askAncestorWalk(pid, target).then((ok) => { rec.state = ok ? 'ok' : 'bad'; askPoll(); }, () => { rec.state = 'bad'; });
+  return 'pending';
+}
+const ASK_FAKE = () => !!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK || FAKE_HIER); // 시험·스모크·가짜 데이터 모드: 실제 상태 폴더에 쓰지도 읽지도 않는다
+const askFileOf = (sid, ext) => (ROOT && L.isSessionId(sid) ? path.join(STATE_DIR(), sid + ext) : null);
+const askDoneOf = (w) => (Array.isArray(w.askDone) ? w.askDone : (w.askDone = []));
+function askDirReady() { // 상태 폴더가 링크가 아닌 폴더인가(없으면 모드 700 으로 만든다)
+  if (!ROOT) return false;
+  try { fs.mkdirSync(STATE_DIR(), { recursive: true, mode: 0o700 }); const st = fs.lstatSync(STATE_DIR()); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; }
+}
+function askUnlinkFile(f) { if (!f) return; try { if (fs.lstatSync(f).isFile()) fs.unlinkSync(f); } catch { /* 없음 */ } } // 일반 파일만 지운다(링크·폴더는 건드리지 않는다)
+function askonDrop(w, keepRec) { // askon 을 지우고 이 작업 공간의 질문 상태를 비운다(askDone 은 남긴다: 같은 요청이 다시 보여도 두 번 답하지 않는다). keepRec: 답한 기록(askedRec)은 남긴다
+  const f = w.askonFile; w.askonFile = null; w.askonAt = 0; w.ask = null; w.askCache = null; w.askBad = null; if (!keepRec) w.askedRec = null;
+  askUnlinkFile(f);
+}
+function askCleanFiles(w) { // pty 가 끝나거나 새로 뜰 때: 그 세션의 요청·답 파일을 일반 파일일 때만 지운다
+  const sids = new Set();
+  if (L.isSessionId(w.askSid)) sids.add(w.askSid);
+  try { const s = talkSid(w); if (L.isSessionId(s)) sids.add(s); } catch { /* 세션 값을 모른다 */ }
+  for (const s of sids) { askUnlinkFile(askFileOf(s, '.ask.json')); askUnlinkFile(askFileOf(s, '.ask.ans.json')); }
+  w.askSid = null; w.askVerify = null; w.askLeft = null;
+}
+// @MX:ANCHOR [ask-askon] askon 을 만들고 10초마다 갱신한다
+// @MX:SPEC docs/specs/ask-hook.md
+function askonKeep(w, sid, nowMs) { // askon 을 만들고 10초마다 mtime 을 갱신한다. 만들 수 없으면(링크·폴더가 자리에 있다 등) false
+  const f = askFileOf(sid, '.askon'); if (!f) return false;
+  if (w.askonFile && w.askonFile !== f) { askUnlinkFile(w.askonFile); w.askonFile = null; w.ask = null; w.askCache = null; w.askBad = null; w.askedRec = null; } // 세션 id 가 바뀌었다
+  w.askSid = sid;
+  if (w.askonFile === f && nowMs - w.askonAt < ASKON_MS) return true;
+  if (!askDirReady()) return false;
+  try {
+    let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
+    if (!st) fs.writeFileSync(f, '', { mode: 0o600, flag: 'wx' });
+    else if (st.isFile()) { const t = new Date(); fs.utimesSync(f, t, t); } else return false;
+  } catch { return false; }
+  w.askonFile = f; w.askonAt = nowMs; return true;
+}
+// @MX:ANCHOR [ask-read-req] 요청 파일을 읽어 검증하고 캐시한다
+// @MX:SPEC docs/specs/ask-hook.md
+function askReadReq(w, sid, nowSec) { // <sid>.ask.json 을 검증해 읽는다. 살아 있는 요청이 아니면 null. 같은 파일(mtime·크기)은 다시 파싱하지 않는다
+  const f = askFileOf(sid, '.ask.json'); if (!f) return null;
+  let ls = null;
+  w.askBad = null; // 받지 않은 요청의 { id, pid }(있으면 pid 확인 뒤 terminal 답으로 훅을 물러나게 한다)
+  try { const dir = fs.lstatSync(STATE_DIR()); if (dir.isSymbolicLink()) return null; ls = fs.lstatSync(f); } catch { w.askCache = null; return null; }
+  if (!ls.isFile() || ls.size < 2 || ls.size > ASK_REQ_IDENT_MAX || (typeof process.getuid === 'function' && ls.uid !== process.getuid())) { w.askCache = null; return null; }
+  let parsed; let ident = null;
+  const c = w.askCache;
+  if (c && c.sid === sid && c.mtime === ls.mtimeMs && c.size === ls.size) { parsed = c.parsed; ident = c.ident; }
+  else {
+    const big = ls.size > L.ASK_REQ_MAX_BYTES; // 64KB 를 넘으면 받지 않는다. id 만 읽어 둔다(1MB 까지)
+    const rr = readRegular(f, big ? ASK_REQ_IDENT_MAX : L.ASK_REQ_MAX_BYTES, false);
+    parsed = rr && !rr.truncated && !big ? L.askParseRequest(rr.text, 0) : { ok: false, reason: 'invalid' }; // 시간 판정은 아래에서 따로 한다(캐시가 시간에 묶이지 않게)
+    ident = !parsed.ok && rr && !rr.truncated ? L.askRequestIdent(rr.text) : null;
+    w.askCache = { sid, mtime: ls.mtimeMs, size: ls.size, parsed, ident };
+  }
+  if (!parsed.ok) { w.askBad = ident; return null; }
+  if (!(parsed.req.until > nowSec)) return null;
+  return parsed.req;
+}
+function askReqFileExists(sid) { // 요청 파일이 아직 자리에 있는가(내용과 무관)
+  const f = askFileOf(sid, '.ask.json'); if (!f) return false;
+  try { fs.lstatSync(f); return true; } catch { return false; }
+}
+// @MX:ANCHOR [ask-write-ans] 답 파일을 임시 파일과 rename 으로 쓴다
+// @MX:SPEC docs/specs/ask-hook.md
+function askWriteAns(sid, text) { // 임시 파일 + rename, 모드 600. 자리에 링크·폴더가 있으면 쓰지 않는다
+  const f = askFileOf(sid, '.ask.ans.json'); if (!f || !askDirReady()) return false;
+  const tmp = path.join(STATE_DIR(), '.ask.ans.' + crypto.randomBytes(6).toString('hex') + '.tmp');
+  try {
+    let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
+    if (st && !st.isFile()) return false;
+    fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, f);
+    return true;
+  } catch { askUnlinkFile(tmp); return false; }
+}
+function askFakeReq(w) { // 시험 전용(MARU_APP_UI=readask): 지어낸 요청(디스크 없음)
+  const en = curLang() === 'en';
+  if (!w.askFakeUntil) w.askFakeUntil = Date.now() / 1000 + 540;
+  return { id: 'devask1', at: w.askFakeUntil - 600, until: w.askFakeUntil, sid: 'dev', questions: [
+    { question: en ? 'Which sections should I check first?\n(Several changed recently, so I want to set an order.)' : '어느 구역부터 확인할까요?\n(최근에 바뀐 곳이 여럿이라 순서를 정하려고 합니다.)', header: en ? 'Sections' : '구역', multi: true, options: [
+      { label: en ? 'Section A' : '첫째 구역', description: en ? 'Newest changes, most likely to have issues' : '가장 최근에 바뀐 곳이라 문제가 있을 가능성이 큽니다' },
+      { label: en ? 'Section B' : '둘째 구역', description: en ? 'Shared by many other parts' : '다른 곳이 많이 가져다 씁니다' },
+      { label: en ? 'Section C' : '셋째 구역', description: '' },
+      { label: en ? 'Section D' : '넷째 구역', description: en ? 'Untouched for a long time' : '오랫동안 손대지 않았습니다' }] },
+    { question: en ? 'How should I report the result?' : '확인 결과를 어떻게 정리할까요?', header: en ? 'Report' : '정리 방식', multi: false, options: [
+      { label: en ? 'Short summary' : '짧은 요약', description: en ? 'A few lines in this chat' : '이 대화에 몇 줄로 적습니다' },
+      { label: en ? 'Table' : '표로 정리', description: en ? 'One row per item' : '항목마다 한 줄씩 보여 줍니다' },
+      { label: en ? 'Saved document' : '문서로 저장', description: en ? 'Write a file you can share' : '나눠 볼 수 있는 파일로 남깁니다' }] }] };
+}
+function askAckPoll(w, nowMs) { // 답 파일을 쓴 뒤: 요청 파일이 3초 안에 사라지면(훅이 받아 끝냈다) 'ok', 3초가 지나도 남아 있으면 'lost'
+  const r = w.askedRec; if (!r || r.state !== 'wait' || !r.sid) return;
+  let gone = !askReqFileExists(r.sid);
+  if (!gone) { const live = askReadReq(w, r.sid, nowMs / 1000); gone = !!live && live.id !== r.id; } // 다른 요청으로 바뀌었으면 그 요청은 끝난 것이다
+  r.state = L.askAckState(gone, nowMs - r.at);
+}
+// @MX:ANCHOR [ask-poll] 작업 공간마다 askon 유지와 요청 읽기를 되풀이한다
+// @MX:SPEC docs/specs/ask-hook.md
+function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기. 상태가 바뀌었는지(true) 돌려준다
+  const nowSec = nowMs / 1000;
+  const sigOf = () => (w.ask ? w.ask.id : '') + '|' + (w.askedRec ? w.askedRec.id + ':' + w.askedRec.state : '') + '|' + (w.askLeft ? 'L' : '');
+  const before = sigOf();
+  if (w.askedRec && nowMs - w.askedRec.at > ASKED_SHOW_MS && !(TEST_UI === 'readasked')) w.askedRec = null; // 확인용 기록은 잠시만 둔다
+  if (w.askLeft && !(nowSec < w.askLeft.until)) w.askLeft = null;
+  if (ASK_FAKE()) {
+    if (TEST_UI === 'readask' && w.readOn === true && !askDoneOf(w).includes('devask1')) w.ask = askFakeReq(w);
+    else if (TEST_UI === 'readasked' && !w.askedRec && w.readOn === true) {
+      const en = curLang() === 'en';
+      w.askedRec = { id: 'devask1', by: 'read', at: nowMs, state: 'ok', sid: 'dev', answers: [{ head: en ? 'Sections' : '구역', value: en ? 'Section A, Section D' : '첫째 구역, 넷째 구역' }, { head: en ? 'Report' : '정리 방식', value: en ? 'Table' : '표로 정리' }] };
+    }
+  } else {
+    askAckPoll(w, nowMs);
+    // 사용자가 지금 그 읽기 화면을 볼 수 있을 때만 askon 을 둔다(좁은 창에서 터미널이 읽기 영역을 덮은 동안은 readOn 이 거짓)
+    const want = !w.fx && L.askWantOn({ readOn: w.readOn === true, active: w.id === activeId, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term });
+    const sid = want ? talkSid(w) : null;
+    if (!want || !sid || !L.isSessionId(sid)) {
+      if (w.ask && w.term && !w.fx) w.askLeft = { until: w.ask.until }; // 떠 있던 카드가 조건이 깨져 사라졌다: 돌아오면 터미널에서 답하게 된다고 알린다
+      if (w.askonFile || w.ask || w.askBad) askonDrop(w, true);
+    } else if (!askonKeep(w, sid, nowMs)) { if (w.ask) w.ask = null; }
+    else {
+      const req = askReadReq(w, sid, nowSec);
+      if (req && !askDoneOf(w).includes(req.id)) {
+        if (askVerifyOf(w, req.id, req.pid) === 'ok') { if (!w.ask || w.ask.id !== req.id) { w.askedRec = null; w.askLeft = null; } w.ask = { ...req, sid }; } // 새 질문이 오면 지난 답 기록을 지운다
+        else w.ask = null; // 확인이 끝나기 전·실패: 카드를 그리지 않고 답도 쓰지 않는다
+      } else {
+        w.ask = null;
+        const bad = w.askBad; // 훅은 통과시켰지만 앱이 받지 않는 요청: pid 조상 확인이 통과하면 terminal 답을 한 번 써서 훅을 물러나게 한다
+        if (!req && bad && !askDoneOf(w).includes(bad.id) && askVerifyOf(w, bad.id, bad.pid) === 'ok') {
+          const text = L.askSignText({ id: bad.id }, 'terminal', {}); const sig = text ? askSign(text) : ''; const json = sig ? L.askAnswerJson({ id: bad.id }, 'terminal', {}, sig) : null;
+          if (json) askWriteAns(sid, json);
+          const done = askDoneOf(w); done.push(bad.id); while (done.length > ASK_DONE_MAX) done.shift();
+        }
+      }
+    }
+  }
+  return before !== sigOf();
+}
+function askPoll() {
+  if (!ROOT && !ASK_FAKE()) return;
+  const nowMs = Date.now(); let changed = false;
+  for (const w of wsOrder()) { try { if (askPollWs(w, nowMs)) changed = true; } catch { /* 한 작업 공간의 실패가 다른 곳을 막지 않는다 */ } }
+  if (changed) wsChanged(false);
+}
+const askViewOf = (w) => (w.id === activeId && w.ask ? L.askView(w.ask) : null);
+const askLeftOf = (w) => w.id === activeId && !!w.askLeft && Date.now() / 1000 < w.askLeft.until; // 질문이 떠 있다가 그 작업 공간을 떠나거나 창이 숨어 카드가 사라졌다: 터미널에서 답하게 된다
+const askedViewOf = (w) => (w.id === activeId && w.askedRec ? { id: w.askedRec.id, by: w.askedRec.by, state: w.askedRec.state, answers: w.askedRec.answers.map((a) => ({ head: a.head, value: a.value })) } : null);
 const talkCache = new Map(); // 작업 공간 id -> { sid, mtime, size, key, res }
 // 활동 기록 파일(<세션 값>.act.jsonl; 한 턴의 도구 호출). 대화 기록 파일과 같은 폴더·같은 조건
 const actFileOf = (sid) => (ROOT && L.isSessionId(sid) ? path.join(STATE_DIR(), sid + '.act.jsonl') : null);
@@ -277,6 +471,8 @@ function leadModel(w) {
   if (w && id) w.lastModel = id; // 한 번도 못 읽었을 때만 프로젝트 설정값
   return L.shortModelName(id) || L.shortModelName(w && w.lastModel) || L.shortModelName(projectModel()) || '—';
 }
+// @MX:ANCHOR [shell-agent-state] 훅이 쓴 상태 파일을 읽는다
+// @MX:SPEC docs/specs/app-shell.md
 function readAgentState(w) {
   const f = stateFile(w);
   const r = f ? readRegular(f, 8192, false) : null; // 훅 기록(cwd 포함)이 들어가는 크기(lib.js AGENT_STATE_MAX 와 같다)
@@ -326,7 +522,8 @@ function cleanOldStateFiles() {
     if (fs.lstatSync(dir).isSymbolicLink()) return;
     for (const name of fs.readdirSync(dir)) {
       if (name === READ_STATS_FILE) continue; // 사용 횟수 파일은 날짜별 기록이라 나이로 지우지 않는다(60일은 bumpReadStat 이 자른다)
-      if (!(name.startsWith('.') || name.endsWith('.json') || name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.subs') || name.endsWith('.hooked') || name.endsWith('.sess') || name.endsWith('.ctx'))) continue;
+      if (name.endsWith('.askon')) { askUnlinkFile(path.join(dir, name)); continue; } // 앱이 시작할 때 askon 은 전부 지운다(살아 있는 세션 것은 곧 다시 만든다). 일반 파일만
+      if (!(name.startsWith('.') || name.includes('.ask.json.tmp.') || name.includes('.ask.ans.json.tmp') || name.endsWith('.json') || name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.subs') || name.endsWith('.hooked') || name.endsWith('.sess') || name.endsWith('.ctx'))) continue;
       try { // 항목마다 따로 감싸 하나가 실패해도 나머지를 계속한다
         const f = path.join(dir, name);
         const st = fs.lstatSync(f);
@@ -572,6 +769,8 @@ async function refreshSquads() {
   try { squads = await readSquadsNow(); } finally { squadsBusy = false; }
 }
 // 작업 공간에서 claude 대신 실행할 래퍼: 저장소 scripts/maru-claude.sh 가 정규 실행 파일(링크 아님, 소유자·쓰기 권한 검사 통과)일 때만
+// @MX:ANCHOR [shell-claude-wrapper] 실행기가 안전한 정규 파일일 때만 경로를 돌려준다
+// @MX:SPEC docs/specs/app-shell.md
 function claudeWrapper() {
   if (!ROOT) return null;
   try {
@@ -688,6 +887,8 @@ function writeFxState(w) {
 
 // 원격 제어 표시용 상태(작업 공간마다, 메모리에만): rcTail 터미널 마커 검색 꼬리, rcSeenAt 마커를 본 시각, rcAsked/rcAskedAt 사용자가 토글을 요청한 방향·시각, draft 입력줄에 보내지 않은 글이 있을 것 같은가
 function rcReset(w) { w.rcTail = ''; w.rcSeenAt = 0; w.rcAsked = null; w.rcAskedAt = 0; w.draft = false; }
+// @MX:ANCHOR [shell-spawn-pty] pty 를 띄우고 claude 실행 줄을 쓴다(이어 열기가 실패하면 한 번 새 세션으로 돌아간다)
+// @MX:SPEC docs/specs/app-shell.md
 function spawnPty(w, cols, rows) {
   if (w.term) return true;
   if (w.unavailable) { if (dirOk(w.cwd)) { w.unavailable = false; wsChanged(false); } else { dropPromptFile(w); return false; } } // 디스크가 다시 연결됐으면 시작 가능
@@ -697,7 +898,7 @@ function spawnPty(w, cols, rows) {
   // MARU_REQ_KEY(요청 인증 키)는 마루가 될 수 있는 작업 공간(최상위·저장소 루트·하위 세션이었던 적 없음)에만, 시작할 때마다 새로 정한다. 부모의 앱 세션 id 는 어떤 하위 세션에도 넘기지 않는다
   const ho = L.promptHandoff({ file: typeof w.childPromptFile === 'string' ? w.childPromptFile : null, wrapperOk: !!claudeWrapper() });
   const reqKey = !w.fx && L.maruEligible(w) ? crypto.randomBytes(32).toString('hex') : null;
-  const env = L.ptyEnv({ host: process.env, ws: w.fx ? null : w.id, parentWs: w.parentId, project: w.project, promptFile: ho.env, reqKey, squad: w.origin === 'child' ? w.squad : null }); // Claude Code 호스트 환경을 물려주지 않는다(로그인 셸이 프로필의 사용자 설정은 다시 읽는다)
+  const env = L.ptyEnv({ host: process.env, ws: w.fx ? null : w.id, parentWs: w.parentId, project: w.project, promptFile: ho.env, reqKey, squad: w.origin === 'child' ? w.squad : null, askPub: askPubHexNow() }); // Claude Code 호스트 환경을 물려주지 않는다(로그인 셸이 프로필의 사용자 설정은 다시 읽는다)
   if (ho.deleteFile) dropPromptFile(w); // 승인 뒤 래퍼를 못 쓰게 됐다: 전달 파일은 지우고 같은 내용을 입력줄에(Enter 는 사용자가)
   const sid = L.newSessionId(() => crypto.randomUUID()); // 셸 env 에는 넣지 않고 claude 실행 명령에만 붙인다
   let self;
@@ -707,6 +908,7 @@ function spawnPty(w, cols, rows) {
   w.spawnPromptFile = ho.env; w.childPromptFile = null; w.reqKey = reqKey; // 래퍼가 읽고 지운다. 아직 남아 있으면 끝날 때 앱이 지운다
   { const b = L.briefAtSpawn(ho, w.childBrief); w.childBrief = null; if (b) { setChildNote(wsOf(w.parentId), { kind: 'paste', title: w.title }); prefillChild(w, b); } }
   removeStateFile(w);
+  w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다
   w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
   const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
   w.resumeSid = resume; w.pendingResume = null; w.startedAt = Date.now(); w.cols = cols; w.rows = rows; w.launchResumed = !!resume;
@@ -745,6 +947,7 @@ function spawnPty(w, cols, rows) {
     if (w.watchProc && w.claudeUp === true) w.sawUp = true; // claudeUp 이 참인 채 끝났다
     w.endSid = w.watchProc && w.sawUp ? wsSessionUuid(w) : null; // 끝난 세션 id(읽기 화면의 "이어서 열기"용): 상태 파일을 지우기 전에, w.term 이 아직 있을 때 구한다. 같은 표지(sawUp)를 쓴다
     w.exitCode = Number.isFinite(exitCode) ? exitCode : null; w.exitedAt = Date.now(); w.endedResumeCache = null; // 종료 코드 127 은 끝남으로 보지 않는다. exitedAt: 이어 열기의 "최근에 쓴 세션" 판정
+    w.readFills = []; // pty 가 끝났다: 띠를 비운다
     w.term = null; w.bracketed = false; w.exited = true; w.resumeSid = null; w.claudeUp = false; w.claudeProc = ''; rcReset(w); removeStateFile(w); // 실행에 실패한 이어 열기 표시를 남기지 않는다
     sendToRenderer('pty:exit', w.id, exitCode);
     wsChanged(false);
@@ -839,13 +1042,15 @@ setInterval(() => { // 살아 있는 동안만(설정이 꺼져 있으면 아무
   if (syncHookSids()) saveWsLater();
 }, 30000).unref();
 let lastWsJson = null; // 마지막으로 쓴(또는 읽은) 본문: 같으면 다시 쓰지 않는다
+// @MX:ANCHOR [shell-ws-persist] 작업 공간 목록을 workspaces.json 에 쓴다
+// @MX:SPEC docs/specs/app-shell.md
 function saveWsNow(opts) {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   if (!PERSIST || !ROOT) return;
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by })), activeId, on);
+  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, noAsk: w.noAsk === true })), activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
@@ -858,6 +1063,7 @@ const saveWs = saveWsNow;
 // structural: true = 목록이 바뀜(즉시 저장), 'active' = 활성만 바뀜(1초 뒤 저장), false = 상태만 바뀜.
 function wsChanged(structural) {
   if (structural === true) saveWsNow(); else if (structural === 'active') saveWsLater();
+  if (structural) { try { askPoll(); } catch { /* 질문 카드가 목록 갱신을 막지 않는다 */ } } // 작업 공간을 바꾸거나 닫으면 askon 을 바로 반영한다
   sendToRenderer('ws:changed');
   syncMenu();
   refreshTray();
@@ -913,12 +1119,14 @@ function initWorkspaces() {
       const dec = restoreDecisions(r.data);
       const made = r.data.list.map((e, i) => { // 폴더가 없어도 버리지 않는다. 하위 세션 관계·프로젝트 이름표도 되살린다(프롬프트 파일은 다시 만들지 않는다)
         const w = addWorkspace(e.cwd, e.title, null, e.unavailable, { id: e.id, parentId: e.parentId, project: e.project, origin: e.origin, squad: e.squad, by: e.by });
+        if (e.noAsk === true) w.noAsk = true; // 「확인 없이 열림」 표시는 앱을 다시 켜도 남는다(그 작업 공간을 활성화할 때까지)
         const d = dec[i];
         if (d && d.action === 'resume') { w.pendingResume = d.sid; w.claudeSid = d.sid; w.claudeSidAt = e.claudeSidAt; w.startNote = 'resumed'; } // 알림·입력 없이 실행만: spawnPty 가 --resume 을 붙인다
         else if (d && d.prev) { w.prevSid = d.prev; if (d.note) w.startNote = d.note; } // 새로 시작하지만 "원래 세션 열기" 로 되돌릴 수 있게 포인터를 남긴다
         return w;
       });
       activeId = made[r.data.active].id; // 목록 순서가 화면 순서(wsOrder)와 다를 수 있어 만든 배열로 찾는다
+      made[r.data.active].noAsk = false; // 처음 보이는 활성 작업 공간은 사용자가 보고 있다: 표시를 지운다
       if (startupInfo.mode === 'other-instance') { for (const w of wsOrder()) if (w.startNote === 'other' && w.id !== activeId) w.startNote = null; } // 다른 앱 창 안내는 한 번만(활성 탭)
       writeAlive(); saveWsLater(); // 정상 종료 표지를 지우고(내용이 바뀐다) 지금부터 살아 있음을 적는다
       return;
@@ -958,8 +1166,12 @@ const wsView = () => {
       sub: !w.fx && L.maruEligible(w), // 사용자가 이 작업 공간 아래에 하위 세션을 직접 열 수 있다(마루가 요청한 하위 세션의 부모와 같은 자격)
       parentId: o.depth === 1 ? w.parentId : null, depth: o.depth, project: w.project || null, team: L.teamChip(w.squad, FAKE_SQ_UI ? fakeSquads() : squads), loc: L.currentLocation({ recCwd: rec && rec.cwd, cwd: w.cwd, cwdReal: w.cwdReal }),
       reports: own ? own.count : 0, reportAt, flash: !!w.flashUntil && w.flashUntil > now, auto: !!w.autoStart && !w.term && !w.exited && !w.unavailable,
-      cnote: w.childNote && now - w.childNote.at < CNOTE_MS ? { kind: w.childNote.kind, reason: w.childNote.reason || null, title: w.childNote.title || null } : null,
+      cnote: w.childNote && now - w.childNote.at < CNOTE_MS ? { kind: w.childNote.kind, reason: w.childNote.reason || null, title: w.childNote.title || null, dir: w.childNote.dir || null, team: w.childNote.team || null, missing: w.childNote.missing || null, why: w.childNote.why || null, first: w.childNote.first === true } : null,
+      trusted: !!w.parentId && w.origin === 'child' && !w.fx && !w.isRoot && !!w.cwdReal && approved.auto && L.approvedHas(approved.list, w.cwdReal.normalize('NFC')), // 하위 세션 줄의 메뉴 "열 때마다 확인"을 보일지: 이 폴더가 연 적 있는 폴더 목록에 있고 설정이 켜져 있을 때(목록에서 빼면 false)
+      noask: w.noAsk === true, // 확인 없이 열린 작업 공간 알약(사용자가 그 작업 공간을 한 번 선택하면 사라진다)
       subs: w.parentId ? L.childSubNames(readSubs(w)) : [], unread: !!w.unread, rc: rcViewOf(w, rec, now),
+      fills: w.id === activeId ? L.readFillView(w.readFills) : [], // 읽기 화면 "채울 글 띠"(활성 작업 공간만)
+      ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(askon 이 활성 작업 공간에만 있으므로 다른 작업 공간에는 질문이 뜰 수 없다)
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } return r.reason; })() : '',
@@ -981,7 +1193,7 @@ function trackUnread() {
   if (changed) wsChanged(false); // 저장하지 않는다(메모리 상태)
 }
 function clearUnread() { const w = wsOf(activeId); if (w && w.unread && looking(w)) { w.unread = false; wsChanged(false); } }
-function activate(id) { if (!wsOf(id) || id === activeId) return; activeId = id; clearUnread(); wsChanged('active'); }
+function activate(id) { if (!wsOf(id) || id === activeId) return; activeId = id; const w = wsOf(id); if (w && w.noAsk) w.noAsk = false; clearUnread(); wsChanged('active'); } // 확인 없이 열린 작업 공간은 사용자가 한 번 선택하면 알약을 지운다
 function activateOffset(d) {
   const order = wsOrder(); if (order.length < 2) return;
   const i = order.findIndex((w) => w.id === activeId);
@@ -1032,7 +1244,7 @@ async function closeWorkspace(id) {
     const idx = wsOrder().findIndex((x) => x.id === id);
     wss.delete(id); reportSum.delete(id); pasteForgetWs(id);
     for (const k of wss.values()) if (k.parentId === id) k.parentId = null; // 부모를 닫아도 하위 세션은 닫지 않는다: 최상위가 되고 프로젝트 이름표는 남는다
-    if (activeId === id) { const rest = wsOrder(); activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; }
+    if (activeId === id) { const rest = wsOrder(); activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; const nx = wsOf(activeId); if (nx) nx.noAsk = false; } // activate() 를 거치지 않고 활성이 된 작업 공간도 표시를 지운다
     wsChanged(true);
     return { ok: true };
   } finally { closing = false; }
@@ -1101,6 +1313,20 @@ function refreshTray(force) {
   tray.setToolTip(tr('tray.tip'));
 }
 
+// 개발 스모크(MARU_APP_SMOKE=1 MARU_APP_UI=readmermaid, 패키징 빌드 아님)에서만: mermaid 프레임이 메인 프레임과 다른 프로세스에서 도는지 한 줄로 찍는다. 판정만 찍고 동작은 바꾸지 않는다
+function mermaidFramePidLine() {
+  if (app.isPackaged || process.env.MARU_APP_SMOKE !== '1' || TEST_UI !== 'readmermaid') return;
+  try {
+    const mf = win.webContents.mainFrame;
+    const pid = (f) => (Number.isInteger(f.osProcessId) ? f.osProcessId : f.processId);
+    const subs = mf.framesInSubtree.filter((f) => f !== mf && /^maru-mm:/.test(f.url));
+    const same = subs.length > 0 && subs.every((f) => pid(f) === pid(mf));
+    console.log('MERMAID FRAME pid same=' + same + ' count=' + subs.length);
+  } catch (x) { console.log('MERMAID FRAME pid same=false count=0'); }
+}
+
+// @MX:ANCHOR [shell-smoke] 스모크 판정과 화면 캡처
+// @MX:SPEC docs/specs/app-shell.md
 function checkSmoke() {
   if (smokeDone || !rendered || !refreshed || !/^maru-ok 한글 .*\r?$/m.test(smokeOut.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''))) return;
   smokeDone = true;
@@ -1111,7 +1337,7 @@ function checkSmoke() {
   if (!app.isPackaged) console.log(JSON.stringify(p, null, 2)); // 패널 내용은 개발 실행에서만 출력
   const shot = app.isPackaged ? null : process.env.MARU_APP_SHOT; // 선택(개발 전용): 스모크 때 화면 캡처 경로. 패키징 빌드에서는 무시
   if (shot && win) {
-    setTimeout(() => win.webContents.capturePage().then((img) => { fs.writeFileSync(shot, img.toPNG()); app.exit(0); }, () => app.exit(0)), TEST_UI ? 4000 : TEST_FX ? 2000 : 800);
+    setTimeout(() => { mermaidFramePidLine(); win.webContents.capturePage().then((img) => { fs.writeFileSync(shot, img.toPNG()); app.exit(0); }, () => app.exit(0)); }, TEST_UI ? 4000 : TEST_FX ? 2000 : 800);
     return;
   }
   app.exit(0);
@@ -1121,6 +1347,8 @@ function checkSmoke() {
 let profile = null; // 유효한 data/profile.json 이 있을 때만 객체
 const profilePath = () => path.join(ROOT, 'data', 'profile.json');
 const curLang = () => (profile ? profile.lang : L.defaultLang(app.getLocale()));
+// @MX:ANCHOR [ui-main-tr] main 쪽 문구 함수
+// @MX:SPEC docs/specs/ui-theme.md
 const tr = (k, p) => I18N.t(curLang(), k, p);
 // ⌘1~9: 왼쪽 패널 순서(작업 공간들, 이어서 보이는 프로젝트 줄). 렌더러의 번호 힌트와 같은 L.numberTargets 를 쓴다.
 const wsCollapsed = () => (projUi && Array.isArray(projUi.wsCollapsed) ? projUi.wsCollapsed : []); // 접어 둔 부모의 고정 id
@@ -1146,6 +1374,8 @@ function syncMenu() { // 번호 -> 대상 매핑이나 제목이 바뀌었을 �
   const sig = JSON.stringify([curLang(), gotoTargets().map((t, i) => gotoLabel(i + 1, t)), !!subMenuTarget()]);
   if (sig !== menuSig) buildMenu();
 }
+// @MX:ANCHOR [shell-menu] 앱 메뉴와 ⌘숫자 이동을 만든다
+// @MX:SPEC docs/specs/app-shell.md
 function buildMenu() {
   const targets = gotoTargets();
   menuSig = JSON.stringify([curLang(), targets.map((t, i) => gotoLabel(i + 1, t)), !!subMenuTarget()]); menuBuilt = true;
@@ -1317,6 +1547,10 @@ function checkResume() {
   const on = L.resumeSessionsOn(profile);
   return row('resume', on ? 'ok' : 'optional', on ? 'resume.on' : 'resume.off', null, null, { toggle: { on, available: !!profile, kind: 'resume' } });
 }
+function checkAutoChild() {
+  const on = approved.auto;
+  return row('autochild', on ? 'ok' : 'optional', on ? 'autochild.on' : 'autochild.off', null, null, { toggle: { on, available: true, kind: 'autochild' } });
+}
 async function checkCalendar() {
   const on = !!(profile && profile.calendar);
   const toggle = { on, available: !!profile };
@@ -1367,7 +1601,7 @@ async function settingsRows(recheckCalendar) {
   return Promise.all([
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
-    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
+    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
   ]);
 }
 
@@ -1577,6 +1811,10 @@ const errText = (e) => L.cleanBlock(String(e && e.message ? e.message : ''), 300
 
 // ---- IPC (좁은 API만, 입력 검증) ----
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+// @MX:ANCHOR [shell-ipc-origin] IPC 를 보낸 창과 프레임을 확인한다
+// @MX:SPEC docs/specs/app-shell.md
+// @MX:WARN 이 검사를 느슨하게 하지 않는다
+// @MX:REASON 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다
 function fromMain(e) {
   if (!win || win.isDestroyed() || e.sender !== win.webContents) return false;
   const fr = e.senderFrame;
@@ -1637,8 +1875,13 @@ ipcMain.on('pty:resize', (e, id, cols, rows) => {
 });
 ipcMain.handle('ws:get', (e) => {
   if (!fromMain(e)) return null;
-  const list = wsView();
   const cur = wsOf(activeId);
+  if (TEST_UI === 'readfill' && cur && cur.term && !cur.devFillSeeded) { // pty 가 뜬 뒤에만(spawnPty 가 띠를 비운다) // 시험 전용(MARU_APP_UI=readfill): 지어낸 띠 2개. pty·터미널에 쓰지 않는다
+    cur.devFillSeeded = true; const en = curLang() === 'en';
+    cur.readFills = L.readFillPush([], { id: 'devfill1', text: en ? 'Continue the project. Start by listing what is left.' : '프로젝트를 이어서 하자. 남은 일부터 정리해 줘.' }, L.READ_FILL_MAX);
+    cur.readFills = L.readFillPush(cur.readFills, { id: 'devfill2', text: en ? 'I opened a sub-session: docs-review (~/work/docs). Check its report when it arrives, and keep going from there with the next step.' : '하위 세션을 직접 열었어: 문서 점검 (~/work/docs). 보고가 오면 이어서 봐 줘. 그 결과에 따라 다음 단계도 같이 정하자.' }, L.READ_FILL_MAX);
+  }
+  const list = wsView();
   if (cur && cur.noteKind && !cur.noteShownAt) cur.noteShownAt = Date.now(); // 활성 탭에 처음 보여 준 시각(그때부터 몇 초)
   return { list, active: activeId, collapsed: wsCollapsed(), consent: consentView() };
 });
@@ -1692,7 +1935,7 @@ ipcMain.handle('quest:fill', (e, id, index, shown) => {
   const item = L.matchTodo(cache.todos, index, shown);
   if (!item) return { ok: false, reason: 'stale' };
   if (!item.prompt) return { ok: false, reason: 'no-prompt' }; // 사용자가 직접 할 일
-  return writePrompt(w, item.prompt);
+  return deliverPrompt(w, item.prompt);
 });
 // ---- 할 일 클릭 -> 원래 세션으로 이동 + 입력줄에 채우기(Enter 는 보내지 않는다) ----
 // 렌더러는 항목의 정체(index + shown)만 보낸다. 출처(data/todo-src.txt)·세션·폴더·기록 파일은 모두 main 이 파일에서 다시 확인한다.
@@ -1750,6 +1993,8 @@ function endedResumeOf(w) {
   const dec = L.decideTodoOpen({ sid, cwd: w.cwd }, { projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: decisionFs });
   return L.endedResumeVerdict(dec, sid);
 }
+// @MX:ANCHOR [read-restart] 끝난 세션을 새로 또는 이어서 띄운다
+// @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:restart', async (e, arg) => {
   const w = arg && typeof arg === 'object' && typeof arg.id === 'string' ? wsFrom(e, arg.id) : null;
   if (!w || (arg.mode !== 'new' && arg.mode !== 'resume')) return { ok: false, reason: 'invalid' };
@@ -1806,6 +2051,10 @@ async function fillWhenReady(w, text, claudeOnly, timeoutMs = READY_TIMEOUT_MS) 
       claudeUp: claudeUpNow(w), bracketed: w.bracketed === true, quietMs: Date.now() - (w.lastOutputAt || 0), procName: termProc(w), typed: (w.typedN || 0) > typed0,
     });
     if (d.do === 'abort') return { ok: false, reason: d.reason };
+    if (exists && w.term && w.readOn === true && (d.do === 'busy' || d.do === 'stash' || d.do === 'fill')) { // 읽기 화면이 켜져 있다: 터미널이 준비되지 않았거나 일하는 중이어도 띠로 남긴다(터미널에 쓰지 않는다)
+      const r = deliverPrompt(w, text);
+      return r.ok ? { ok: true, filled: true, held: true, ...(activeId !== w.id ? { heldTitle: String(w.title || '').slice(0, 80) } : {}) } : stashFill(w, text, r.reason || 'not-ready'); // 활성이 아닌 작업 공간에 띄웠으면 제목을 알린다
+    }
     if (d.do === 'busy') return { ok: true, filled: false, reason: 'agent-busy' };
     if (d.do === 'cancel') return { ok: true, filled: false, reason: 'typed' }; // 기다리는 사이 사용자가 입력했다: 덧붙이지 않는다
     if (d.do === 'stash') return stashFill(w, text, d.reason);
@@ -1853,7 +2102,7 @@ async function openTodoFlow(item, text, choice) {
     const rr = await fillWhenReady(w, text, true);
     if (!rr.ok && w.resumeFailed && wss.get(w.id) === w) { // 이어 열기 실패("No conversation found" 등): 이 탭은 닫고 "원래 세션을 열 수 없음" 경로로
       const tsid = talkSid(w); killPty(w); removeStateFile(w); removeTalkFile(w, tsid); const idx = wsOrder().findIndex((x) => x.id === w.id); wss.delete(w.id);
-      if (activeId === w.id) { const rest = wsOrder(); activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; }
+      if (activeId === w.id) { const rest = wsOrder(); activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; const nx = wsOf(activeId); if (nx) nx.noAsk = false; } // activate() 를 거치지 않고 활성이 된 작업 공간도 표시를 지운다
       wsChanged(true);
       return fillNewSession(text, 'no-transcript', false);
     }
@@ -1863,6 +2112,10 @@ async function openTodoFlow(item, text, choice) {
   return fillNewSession(text, dec.reason, false);
 }
 let openingTodo = false;
+// @MX:ANCHOR [todo-open-ipc] 할 일 클릭을 받아 세션으로 이동한다
+// @MX:SPEC docs/specs/todos.md
+// @MX:WARN 출처 세션의 폴더와 기록 경로를 main 에서 다시 확인하고 Enter 를 보내지 않는다
+// @MX:REASON 확인을 빼면 렌더러가 임의 폴더로 세션을 열게 된다(R9)
 ipcMain.handle('todos:open', async (e, index, shown, choice) => {
   if (!fromMain(e) || !int(index, 0, Math.max(0, cache.todos.length - 1)) || typeof shown !== 'string' || !(choice === undefined || choice === null || choice === 'new' || choice === 'original')) return { ok: false, reason: 'invalid' };
   if (openingTodo || picking || closing || quitAsking || restarting) return { ok: false, reason: 'busy-ui' };
@@ -1883,12 +2136,15 @@ ipcMain.handle('todos:retry-fill', (e, token) => {
   const chk = L.retryCheck(p, { exists: !!w && wss.get(w.id) === w && !!w.term, gen: w ? (w.sessionId || '') : '' }, Date.now()); // 같은 pty 이고 5분 안일 때만
   if (!chk.ok) { pendingFills.delete(token); return { ok: false, reason: 'stale' }; }
   if (w.id !== activeId) activate(w.id); // 사용자가 직접 누른 것이므로 그 작업 공간으로 옮긴다
-  if (agentBusy(w)) return { ok: true, filled: false, reason: 'agent-busy' };
-  const r = writePrompt(w, p.text); // 셸 앞면·붙여넣기 모드 확인은 writePrompt 가 한다
+  const held = w.readOn === true; // 읽기 화면이 켜져 있으면 일하는 중이어도 띠로 남긴다(deliverPrompt)
+  if (!held && agentBusy(w)) return { ok: true, filled: false, reason: 'agent-busy' };
+  const r = deliverPrompt(w, p.text); // 셸 앞면·붙여넣기 모드 확인은 writePrompt 가 한다
   if (r.ok) pendingFills.delete(token);
-  return r.ok ? { ok: true, filled: true } : { ok: false, reason: r.reason };
+  return r.ok ? { ok: true, filled: true, ...(r.held ? { held: true } : {}) } : { ok: false, reason: r.reason };
 });
 // 할 일 완료/안 함: 렌더러가 본 항목(shown)이 main 의 index 번 항목과 같을 때만. 기록하는 태그·제목은 항상 main 이 가진 항목의 값이다.
+// @MX:ANCHOR [todo-mark-ipc] 완료와 안 함을 기록한다
+// @MX:SPEC docs/specs/todos.md
 ipcMain.handle('todos:mark', (e, index, shown, kind) => {
   if (!fromMain(e) || !int(index, 0, Math.max(0, cache.todos.length - 1)) || (kind !== 'done' && kind !== 'skip') || typeof shown !== 'string') return { ok: false, reason: 'invalid' };
   const item = L.matchTodo(cache.todos, index, shown);
@@ -1922,6 +2178,78 @@ function writePrompt(w, raw) {
   w.typedN = (w.typedN || 0) + 1; w.draft = true;
   return { ok: true };
 }
+// 앱이 만든 글을 입력줄에 넣는 모든 길의 입구. 읽기 화면이 켜진 작업 공간(w.readOn)이면 터미널에 쓰지 않고 읽기 입력창 위의 "채울 글 띠" 대기열에 넣는다(w.draft·터미널 입력 집계를 건드리지 않는다). 아니면 writePrompt(지금 동작).
+// 돌려주는 값: 띠에 넣었으면 { ok: true, held: true }. 켜짐은 렌더러가 알려 준 값이고 모르면 거짓이다. 띠의 글은 writePrompt 와 같은 검사를 한 번 더 거친다(L.readFillClean). 사용자가 띠에서 누른 뒤에도 보내기는 읽기 입력창의 보통 검사(read:send)를 탄다
+// @MX:WARN 읽기 화면이 켜졌는지에 따라 터미널 쓰기와 띠 대기열이 갈리는 분기를 바꾸지 않는다
+// @MX:REASON 잘못 고치면 사용자 몰래 글이 입력줄에 들어간다
+function deliverPrompt(w, raw, opts) {
+  if (w.readOn !== true) return writePrompt(w, raw);
+  if (!w.term) return { ok: false, reason: 'no-term' }; // pty 가 없으면(끝났거나 아직 안 떴다) 띠를 만들지 않는다. 띠는 pty 가 새로 뜰 때 비우므로 뜬 뒤에만 쌓는다
+  const text = L.readFillClean(raw, !!(opts && opts.lines));
+  if (!text) return { ok: false, reason: 'unsafe-start' };
+  w.readFills = L.readFillPush(w.readFills, { id: crypto.randomBytes(6).toString('hex'), text }, L.READ_FILL_MAX);
+  wsChanged(false);
+  return { ok: true, held: true };
+}
+// 읽기 화면 켜짐 알림(렌더러 -> main): 작업 공간마다 불리언만 받는다. 모르면 거짓(터미널에 쓰는 지금 동작)
+ipcMain.on('read:on', (e, id, on) => {
+  const w = wsFrom(e, id);
+  if (!w || typeof on !== 'boolean') return;
+  const changed = w.readOn !== on;
+  w.readOn = on;
+  if (changed) askPoll(); // 읽기 화면을 끄면 askon 을 바로 지운다
+});
+// 질문 카드의 답 보내기 / 터미널에서 답하기. 렌더러는 번호만 보낸다(label 글자는 쓰지 않는다): main 이 자기가 읽은 요청에서 label 을 찾아 값을 만든다.
+// 순서: 보낸 창·작업 공간 -> 활성 -> 네이티브 창 없음 -> 지금 살아 있는 요청과 askId 일치 -> 시간 -> (answer) 번호·직접 입력 검증과 값 만들기 -> 세션 id·요청 파일이 아직 같은지 다시 확인 -> 답 파일 쓰기(임시 + rename, 모드 600) -> askId 닫기. 같은 요청에는 두 번 쓰지 않는다
+// @MX:ANCHOR [ask-answer-ipc] 카드의 답을 받아 검증하고 서명해 쓴다
+// @MX:SPEC docs/specs/ask-hook.md
+// @MX:WARN 앱이 답을 스스로 만들거나 터미널에 쓰는 코드를 넣지 않는다
+// @MX:REASON 넣으면 사용자 대신 답하게 되어 R2·R11 이 깨진다
+ipcMain.handle('read:ask-answer', (e, id, payload) => {
+  const w = wsFrom(e, id);
+  if (!w || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'terminal')) return { ok: false, reason: 'invalid' };
+  if (w.id !== activeId) return { ok: false, reason: 'inactive' };
+  if (picking || closing || quitAsking || restarting || openingTodo) return { ok: false, reason: 'busy-ui' };
+  const ask = w.ask;
+  if (!ask || typeof payload.askId !== 'string' || ask.id !== payload.askId || askDoneOf(w).includes(ask.id) || w.readOn !== true) return { ok: false, reason: 'stale' };
+  const nowMs = Date.now();
+  if (!L.askTimeLeftOk(ask.until, nowMs / 1000)) return { ok: false, reason: 'expired' }; // 3초 미만 남았으면 훅이 받기 전에 끝난다
+  let built = null;
+  if (payload.action === 'answer') { built = L.askBuildAnswer(ask, payload.picks, nowMs / 1000); if (!built.ok) return { ok: false, reason: built.reason }; }
+  if (!ASK_FAKE()) {
+    if (!w.term || talkSid(w) !== ask.sid) return { ok: false, reason: 'stale' };
+    const live = askReadReq(w, ask.sid, nowMs / 1000); // 훅이 이미 끝났으면(요청 파일이 사라졌다) 쓰지 않는다
+    if (!live || live.id !== ask.id || live.pid !== ask.pid) return { ok: false, reason: 'stale' };
+    const signText = L.askSignText(ask, payload.action, built ? built.answers : {}); const sig = signText ? askSign(signText) : '';
+    const json = sig ? L.askAnswerJson(ask, payload.action, built ? built.answers : {}, sig) : null;
+    if (!json || !askWriteAns(ask.sid, json)) return { ok: false, reason: 'save' };
+  }
+  const done = askDoneOf(w); done.push(ask.id); while (done.length > ASK_DONE_MAX) done.shift();
+  w.ask = null;
+  const byRead = payload.action === 'answer';
+  w.askedRec = { id: ask.id, by: byRead ? 'read' : 'terminal', at: nowMs, sid: ask.sid, state: byRead && !ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
+  wsChanged(false);
+  return { ok: true };
+});
+// 띠에서 "채우기"/"버리기": 렌더러는 띠의 id 만 보낸다. main 이 대기열에서 빼면서(없으면 stale) 자기가 가진 글을 돌려준다. 활성 작업 공간만
+ipcMain.handle('read:fill-take', (e, id, fid) => {
+  const w = wsFrom(e, id);
+  if (!w || typeof fid !== 'string' || fid.length > 32) return { ok: false, reason: 'invalid' };
+  if (w.id !== activeId) return { ok: false, reason: 'inactive' };
+  const r = L.readFillTake(w.readFills, fid);
+  if (!r) return { ok: false, reason: 'stale' };
+  w.readFills = r.list; wsChanged(false);
+  return { ok: true, text: r.item.text };
+});
+ipcMain.handle('read:fill-drop', (e, id, fid) => {
+  const w = wsFrom(e, id);
+  if (!w || typeof fid !== 'string' || fid.length > 32) return { ok: false, reason: 'invalid' };
+  if (w.id !== activeId) return { ok: false, reason: 'inactive' };
+  const r = L.readFillTake(w.readFills, fid);
+  if (!r) return { ok: false, reason: 'stale' };
+  w.readFills = r.list; wsChanged(false);
+  return { ok: true };
+});
 // 파일 끌어다 놓기: 렌더러(preload 의 webUtils)가 준 경로 문자열만 받는다. 활성 작업 공간에만, 파일 내용은 읽지 않는다.
 // 모달·상세 화면은 렌더러가 먼저 막고, main 은 자기 네이티브 창이 열려 있을 때 거부한다.
 ipcMain.handle('files:drop', (e, id, paths) => {
@@ -1941,6 +2269,19 @@ ipcMain.handle('files:drop', (e, id, paths) => {
   if (!text) return { ok: false, reason: 'invalid' };
   markIn(w); w.term.write(text); w.draft = true; // Enter 는 보내지 않는다
   return { ok: true };
+});
+
+// 읽기 화면 입력창에 파일 경로를 끼워 넣을 글(L.buildDropMessage: 경로마다 따옴표로 감싼 글)을 돌려준다. 터미널에는 아무것도 쓰지 않는다(markIn·draft 를 건드리지 않는다). 파일 내용은 읽지 않는다. 글만 돌려준다.
+// 판정(순서·빈도 제한)은 L.readDropGate 가 한다: 그 작업 공간의 읽기 화면이 켜져 있다고 main 이 알고(w.readOn) pty 가 살아 있을 때만 받는다. 파일 시스템 확인(lstat)만 여기서 한다
+ipcMain.handle('read:drop-paths', (e, id, paths) => {
+  const w = wsFrom(e, id);
+  const g = L.readDropGate({ hasWs: !!w, isArray: Array.isArray(paths), count: Array.isArray(paths) ? paths.length : 0, active: !!w && w.id === activeId, nativeBusy: !!(picking || closing || quitAsking || restarting), readOn: !!w && w.readOn === true, hasTerm: !!w && !!w.term, stamps: w ? w.readDropStamps : null, nowMs: monoMs(), paths });
+  if (w && Array.isArray(g.stamps)) w.readDropStamps = g.stamps.slice(-L.READ_DROP_RATE_MAX);
+  if (!g.ok) return { ok: false, reason: g.reason };
+  for (const p of paths) {
+    try { const st = fs.lstatSync(p); if (!(st.isFile() || st.isDirectory() || st.isSymbolicLink())) return { ok: false, reason: 'missing' }; } catch { return { ok: false, reason: 'missing' }; }
+  }
+  return { ok: true, text: g.text };
 });
 
 // ---- 원격 제어(Remote Control) 토글 ----
@@ -2447,7 +2788,9 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+// @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
+// @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:send', async (e, arg) => {
   const w = arg && typeof arg === 'object' ? wsFrom(e, arg.id) : null;
   if (!w) return { ok: false, reason: 'invalid' };
@@ -2499,6 +2842,8 @@ const PASTE_PIXELS_MAX = 40000000; const PASTE_TOTAL_MAX = 32;
 const PASTE_TOKEN_MS = 24 * 3600 * 1000;
 function pastePurgeOld() { const now = Date.now(); for (const [k, v] of [...pasteTokens]) if (!v || !Number.isFinite(v.at) || now - v.at > PASTE_TOKEN_MS) pasteForget(k); } // 파일을 지우는 기한(24시간)과 같다. 렌더러가 잃어버린 표가 상한을 계속 채우지 않게 한다
 const pasteBusy = new Set(); // 진행 중인 붙여넣기 요청이 있는 작업 공간 id
+// @MX:ANCHOR [read-image-paste] 클립보드 이미지를 파일로 쓰고 토큰을 준다
+// @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:paste-image', async (e, id) => {
   const w = wsFrom(e, id);
   if (!w) return { ok: false, reason: 'invalid' };
@@ -2678,11 +3023,34 @@ async function readSendImages(w, text, paths) {
 // "묻지 않는 폴더"와 예산은 저장소 밖(앱 사용자 데이터 폴더)에 둔다: 저장소 안 파일로는 신뢰를 만들 수 없다.
 const budgetFile = () => path.join(app.getPath('userData'), 'child-budget.json');
 let budget = { list: [] };
+const approvedFile = () => path.join(app.getPath('userData'), 'child-approved.json'); // 연 적 있는 폴더(예산 파일과 같은 폴더, 앱 소유)
+let approved = { auto: true, noticed: false, list: [] }; // 앱 소유 파일 하나가 확인을 건너뛰는 유일한 근거다(설정 auto 도 여기에 있다)
+let childStoresLoaded = false; // 앱 소유 파일을 읽은 뒤에만 setApproved 가 파일에 쓴다(읽지 않은 빈 값으로 덮어쓰지 않는다)
 function loadChildStores() {
-  const b = L.readBudgetFile(budgetFile()); if (b.status === 'corrupt' && PERSIST) L.backupCorruptFile(budgetFile());
+  childStoresLoaded = true;
+  const b =L.readBudgetFile(budgetFile()); if (b.status === 'corrupt' && PERSIST) L.backupCorruptFile(budgetFile());
   budget = { list: b.list };
+  const a = L.readApprovedFile(approvedFile());
+  approved = { auto: a.auto, noticed: a.noticed, list: a.list }; // 깨졌으면 auto 꺼짐·빈 목록
+  if (a.status === 'corrupt' && PERSIST) { L.backupCorruptFile(approvedFile()); L.saveApprovedFile(approvedFile(), approved); } // 손상 파일을 치운 뒤 "꺼짐" 을 새 파일로 남긴다(그대로 두면 다음 실행에서 파일이 없어 켜짐이 된다)
 }
 function setBudget(list) { budget = { list }; if (PERSIST) L.saveBudgetFile(budgetFile(), list); }
+function setApproved(next) { approved = { ...approved, ...next }; if (PERSIST && childStoresLoaded) L.saveApprovedFile(approvedFile(), approved); }
+const statId = (p) => { const s = fs.statSync(p, { bigint: true }); return { dev: String(s.dev), ino: String(s.ino) }; }; // 순수 함수에 주입하는 stat(dev·ino 문자열). 못 하면 던진다
+function rootIdNow() { try { return ROOT ? statId(fs.realpathSync.native(ROOT)) : null; } catch { return null; } } // 저장소 루트의 dev·ino. 못 구하면 null(판정은 "저장소 아래" 쪽)
+// 폴더가 마루 저장소 루트이거나 그 아래인가: 경로 문자열과 dev·ino 둘 다 본다(같은 폴더의 다른 표기도 잡는다)
+const inMaruTree = (real) => !!ROOT && (L.isMaruRootTree(real, rootKey()) || L.isUnderMaruRootById(real, rootIdNow(), statId));
+// 목록의 열쇠: fs.realpathSync.native 를 NFC 로 정규화한 실제 경로(틀리면 null)
+function approvalReal(cwd) {
+  try { const r = fs.realpathSync.native(cwd).normalize('NFC'); return L.validAbsDir(r) ? r : null; } catch { return null; }
+}
+function approveDir(real, stamp) { // real 은 main 이 직접 구한 NFC 실제 경로, stamp 는 확인 전에 구한 { dev, ino, cfg }
+  if (!stamp || inMaruTree(real)) return; // 마루 저장소 루트와 그 아래는 목록에 더하지 않는다(어차피 늘 확인한다)
+  setApproved({ list: L.approvedAdd(approved.list, { real, dev: stamp.dev, ino: stamp.ino, cfg: stamp.cfg }, Date.now()) });
+}
+const dirIds = new Map(); // 실제 경로 -> 렌더러에 보이는 임의 문자열(순번이 아니다). 빼기는 이 문자열로만 요청한다
+function dirIdOf(real) { let id = dirIds.get(real); if (!id) { id = crypto.randomBytes(8).toString('hex'); dirIds.set(real, id); } return id; }
+function dirRealOfId(id) { if (typeof id !== 'string') return null; for (const x of approved.list) if (dirIdOf(x.real) === id) return x.real; return null; }
 const monoMs = () => Number(process.hrtime.bigint() / 1000000n); // 단조 시계: 벽시계를 되돌려도 분당 한도가 풀리지 않는다
 const totalChildren = () => [...wss.values()].filter((w) => w.parentId).length; // 앱 전체(부모가 둘이어도 합쳐서)
 const maruCandidate = (w) => !!w.term && L.maruEligible(w);
@@ -2758,6 +3126,10 @@ ipcMain.handle('child:answer', async (e, token, answer, squad) => {
 
 let childAccepted = []; // 받아들인 시각(단조 시계 ms)
 let seenMacs = []; // 최근에 받은 mac(재전송 방지)
+// @MX:ANCHOR [child-handle-request] 판정 순서 전체와 건너뛰기, 확인 창 분기
+// @MX:SPEC docs/specs/child-sessions.md
+// @MX:WARN 확인 창 뒤의 childLaunchCheck(실제 경로 비교)를 빼지 않는다
+// @MX:REASON 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다
 async function handleChildRequest(item) {
   if (item.text === null) { refuseChild(item.reason || 'file', item.name, null); return; }
   const keys = registryKeys();
@@ -2770,20 +3142,39 @@ async function handleChildRequest(item) {
   const mono = monoMs(); childAccepted = [...childAccepted.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-10);
   const parentId = d.parentId;
   if (!wsOf(parentId) || !claudeFound()) { refuseChild('start', item.name, parentId); return; }
-  // 매번 동의를 받는다: 폴더·제목·맡길 내용 전체를 보여 주는 창이 유일한 관문이다(자동 시작도 "묻지 않기"도 없다)
+  // 처음 보는 폴더는 동의를 받는다: 폴더·제목·맡길 내용 전체를 보여 주는 창이 관문이다. 건너뛰는 조건은 하나: 앱 소유 목록 파일의 auto 가 켜져 있고, 여는 순간 구한 실제 경로·폴더 번호·설정 파일 내용이 목록 항목과 모두 같을 때(위의 인증·한도·폴더 검증은 이미 모두 거쳤다)
   const wrapperOk = !!claudeWrapper();
   const teams = wrapperOk ? await readSquadsNow() : []; // 래퍼를 못 쓰면 팀을 적용할 수 없으니 고르는 칸을 보이지 않는다
+  if (!wsOf(parentId) || quitting) { refuseChild(quitting ? 'busy' : 'from', item.name, parentId); return; } // 팀 목록을 읽는 사이 바뀌었다
+  const realNow = realDir(d.req.cwd);
+  const keyNow = approvalReal(d.real); // 목록의 열쇠(NFC 실제 경로)와 그 폴더의 지금 값. 실제로 열 폴더(d.real) 하나에서 모두 구한다. 확인 창을 띄우기 전에 구해 두고 「열기」 뒤 목록에 그 값을 쓴다
+  const stampNow = keyNow ? L.dirStamp(keyNow) : null;
+  const need = L.childConsentNeeded({ enabled: approved.auto, approved: approved.list, real: keyNow, rootReal: rootKey(), stamp: stampNow, stat: statId, rootId: rootIdNow() });
+  if (need === null) {
+    const par0 = wsOf(parentId);
+    const why0 = L.childLaunchCheck({ quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par0, eligible: !!par0 && L.maruEligible(par0) }), children: totalChildren(), wsCount: wss.size, realNow, approvedReal: d.real });
+    if (why0) { refuseChild(why0, item.name, parentId); return; }
+    const pick = L.autoOpenSquad(teams, d.req.squad, wrapperOk); // 마루가 고른 팀은 여는 순간 설치된 목록과 다시 대조한다
+    const first = !approved.noticed; // 앱이 처음으로 확인을 건너뛴다: 안내를 한 번만 보인다
+    const w0 = launchChild(par0, d.req, d.real, item.name, pick.squad, undefined, { dir: subDisplay(d.real), team: pick.name, missing: pick.missing, why: pick.why, first });
+    if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); wsChanged(true); } // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
+    return;
+  }
   const ans = await askConsent(L.consentView({ token: crypto.randomBytes(16).toString('hex'), folder: d.real, project: d.req.project, title: d.req.title, prompt: d.req.prompt, paste: !wrapperOk, squads: teams, squad: d.req.squad }));
   if (ans.answer !== 'open') { childLog('cancelled', 'trust-cancel', item.name); setChildNote(wsOf(parentId), { kind: 'cancel' }); return; }
   // 동의를 기다리는 사이 바뀌었을 수 있다(앱 종료·창·부모·자리·링크 바꿔치기). 마루 pty 가 다시 시작됐어도 같은 작업 공간이면 계속한다(요청의 키는 이미 검증을 마쳤다)
   const par = wsOf(parentId);
   const why = L.childLaunchCheck({ quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par, eligible: !!par && L.maruEligible(par) }), children: totalChildren(), wsCount: wss.size, realNow: realDir(d.req.cwd), approvedReal: d.real });
   if (why) { refuseChild(why, item.name, parentId); return; }
-  launchChild(par, d.req, d.real, item.name, ans.squad);
+  const w2 = launchChild(par, d.req, d.real, item.name, ans.squad);
+  if (w2 && keyNow && stampNow) approveDir(keyNow, stampNow); // 「열기」를 누르고 실제로 열린 폴더만 더한다(취소·거부는 더하지 않는다). 값은 확인 창을 띄우기 전에 구한 것이라 그 사이 설정 파일이 바뀌었으면 다음에 다시 확인한다
 }
 // 하위 세션을 만들고(마루 뒤에 들여써서) 시작한다. 래퍼를 쓸 수 있으면 프롬프트 파일(래퍼가 읽고 지운다), 아니면 입력줄에만 채우고 Enter 는 사용자가 누른다
 // by: 'user' = 사용자가 직접 연 것(열기 창). 맡길 내용이 비면 전달 파일을 만들지 않고 보통의 빈 세션으로 시작한다(마루의 요청은 늘 비어 있지 않다)
-function launchChild(parent, req, real, name, squad, by) {
+// auto: 확인 창 없이 연 경우 { dir, team, missing, why } (알림 문구용)
+// @MX:ANCHOR [child-launch] 작업 공간을 만들고 프롬프트를 전달한다
+// @MX:SPEC docs/specs/child-sessions.md
+function launchChild(parent, req, real, name, squad, by, auto) {
   let file = null;
   const text = L.childPromptText(curLang(), req.prompt, by);
   if (text && claudeWrapper()) file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
@@ -2792,8 +3183,9 @@ function launchChild(parent, req, real, name, squad, by) {
   w.expectClaude = true; w.autoStart = true; w.childPromptFile = file; w.childBrief = req.prompt; // childBrief: 시작 순간 래퍼를 못 쓰게 되면 같은 내용을 입력줄에 채우려고 시작 전까지만 들고 있는다
   if (wsCollapsed().includes(parent.id)) setWsCollapsed(L.expandParent(wsCollapsed(), parent.id)); // 하위 세션은 숨긴 채 시작하지 않는다
   setBudget(L.recordLaunch(budget.list, Date.now()));
-  childLog('opened', file || !text ? 'auto' : 'paste', name);
-  setChildNote(parent, { kind: file || !text ? 'opened' : 'paste', title: w.title });
+  childLog('opened', auto ? 'noask' : file || !text ? 'auto' : 'paste', name); // noask: 확인 창 없이 열었다
+  if (auto) setChildNote(parent, { kind: 'auto', title: w.title, dir: auto.dir, team: auto.team || null, missing: auto.missing || null, why: auto.why || null, first: auto.first === true });
+  else setChildNote(parent, { kind: file || !text ? 'opened' : 'paste', title: w.title });
   wsChanged(true);
   L.cleanStalePromptFiles({ dir: PROMPT_DIR(), nowMs: Date.now(), fsx: fs, uid: process.getuid() });
   const plan = L.childBriefPlan({ hasFile: !!file, text });
@@ -2811,6 +3203,10 @@ async function prefillChild(w, prompt) {
     const exists = wss.get(w.id) === w;
     const d = L.fillStep({ elapsedMs: Date.now() - t0, timeoutMs: PREFILL_TIMEOUT_MS, exists, active: true, hasTerm: !!w.term, state: exists ? wsState(w) : 'exited', claudeOnly: true,
       claudeUp: claudeUpNow(w), bracketed: w.bracketed === true, quietMs: Date.now() - (w.lastOutputAt || 0), procName: termProc(w), typed: (w.typedN || 0) > typed0 });
+    if (exists && w.term && w.readOn === true && d.do !== 'abort' && d.do !== 'cancel') { // 읽기 화면이 켜져 있다: 터미널에 쓰지 않고 그 세션의 입력창 위 띠로 남긴다(여러 줄 그대로)
+      if (deliverPrompt(w, text, { lines: true }).ok) setChildNote(wsOf(w.parentId) || wsOrder().find((x) => L.maruEligible(x)), { kind: 'held', title: w.title }); else note('prefill');
+      return;
+    }
     if (d.do === 'abort' || d.do === 'cancel' || d.do === 'busy') return;
     if (d.do === 'stash') { note('prefill'); return; }
     if (d.do === 'fill') {
@@ -2828,7 +3224,8 @@ let subBusy = false; // 열기를 처리하는 중(폴더 선택창은 picking �
 const FAKE_SUB = !app.isPackaged && TEST_UI === 'subnew'; // 시험 전용: 폴더를 이미 고른 것으로 하고 지어낸 팀 둘을 보여 준다(디스크·선택창·세션 시작 없음)
 function subParent(id) { const w = typeof id === 'string' ? wsOf(id) : null; return w && !w.fx && L.maruEligible(w) ? w : null; } // 마루가 요청한 하위 세션의 부모와 같은 자격
 const subDisplay = (real) => L.shortenPath(real, os.homedir(), 60);
-const isMaruRoot = (real) => !!ROOT && L.isMaruRootDir(real, realDir(ROOT)); // 사용자가 연 하위 세션은 마루 자신의 폴더에서 열 수 없다(마루의 지침·훅이 자식으로 실행되지 않게). 마루가 요청한 경로에는 적용하지 않는다
+const rootKey = () => (ROOT ? approvalReal(ROOT) || '/' : null); // 마루 저장소 루트의 목록용 실제 경로. 구하지 못하면 '/' 로 봐 모든 폴더에 확인 창을 띄운다(안전한 쪽)
+const isMaruRoot = (real) =>!!ROOT && L.isMaruRootDir(real, realDir(ROOT)); // 사용자가 연 하위 세션은 마루 자신의 폴더에서 열 수 없다(마루의 지침·훅이 자식으로 실행되지 않게). 마루가 요청한 경로에는 적용하지 않는다
 ipcMain.handle('sub:prepare', async (e, parentId) => {
   if (!fromMain(e)) return { ok: false, reason: 'invalid' };
   const w = subParent(parentId); if (!w) return { ok: false, reason: 'parent' };
@@ -2857,6 +3254,8 @@ ipcMain.handle('sub:pick-folder', async (e, parentId) => {
   } finally { picking = false; }
 });
 // payload: { parent, token, title, brief, squad, notify } 만(경로 없음). 모두 main 이 다시 검증한다
+// @MX:ANCHOR [child-sub-open] 「+ 하위」 열기와 「마루에게 알리기」를 받는다
+// @MX:SPEC docs/specs/child-sessions.md
 ipcMain.handle('sub:open', async (e, payload) => {
   if (!fromMain(e)) return { ok: false, reason: 'invalid' };
   const p = L.parseSubOpen(payload);
@@ -2883,11 +3282,13 @@ ipcMain.handle('sub:open', async (e, payload) => {
     const title = p.title || [...L.cleanQuestText(path.basename(real))].slice(0, L.SUB_TITLE_MAX).join('').trim(); // 비우면 폴더 이름
     L.subDraftUse(subDrafts, p.token); // 만들기 전에 토큰을 쓴다: 이후 어떤 일이 실패해도 같은 토큰으로 다시 열어 하위 세션이 둘이 되는 일이 없다
     const w = launchChild(par, { title, prompt: p.brief, project: null }, real, 'ui', squad, 'user');
+    try { const key = approvalReal(real); const stamp = key ? L.dirStamp(key) : null; if (key && stamp) approveDir(key, stamp); } catch { /* 목록에 못 더해도 하위 세션은 이미 열렸다 */ } // 사용자가 직접 연 폴더(main 이 구한 NFC 실제 경로와 그 폴더의 지금 값)
     let notified = false;
     try {
       if (p.notify) { // 마루 입력줄에 고정 문장 한 줄(Enter 없음). 준비 조건은 squads:request-create 와 같다. 못 하면 조용히 건너뛰고 목록에 짧게 알린다
         const line = L.subNoticeLine(tr, w.title, subDisplay(real));
-        if (line && par.term && par.bracketed && !agentBusy(par) && !squadAsking) notified = writePrompt(par, line).ok;
+        if (line && par.term && par.readOn === true) notified = deliverPrompt(par, line).ok; // 읽기 화면이 켜져 있으면 마루가 일하는 중이어도 띠로 남긴다
+        else if (line && par.term && par.bracketed && !agentBusy(par) && !squadAsking) notified = writePrompt(par, line).ok;
         if (!notified) setChildNote(par, { kind: 'subskip', title: w.title });
       }
     } catch { notified = false; try { setChildNote(par, { kind: 'subskip', title: w.title }); } catch { /* 알림 건너뜀 표시도 못 하면 그대로 둔다 */ } } // 하위 세션은 이미 열렸다
@@ -2936,7 +3337,6 @@ async function refreshReports() {
 function startChildChannel() {
   if (!childChannelOn()) return;
   const uid = process.getuid();
-  loadChildStores();
   try { fs.mkdirSync(REQUEST_DIR(), { recursive: true, mode: 0o700 }); } catch { /* 없으면 아래 검사에서 무시된다 */ }
   L.purgeChildRequests({ dir: REQUEST_DIR(), fsx: fs, uid }); // 앱이 꺼져 있던 동안의 요청·가져간 임시 파일은 처리하지 않고 지운다
   L.cleanStalePromptFiles({ dir: PROMPT_DIR(), nowMs: Date.now(), fsx: fs, uid });
@@ -2959,7 +3359,7 @@ function fakeTalkRes() {
       'choice: 지난 선택지입니다.', '- 지난 선택지 하나', '- 지난 선택지 둘', 'next: 지난 다음 질문']);
     const last = '이번 점검 결과입니다. 숫자와 결정할 일을 화면으로 정리했습니다.\n\n' + fence([
       'title: 가상 점검 결과', 'sub: 가상 구역 나를 오늘 한 번 훑은 결과입니다.',
-      'stat: 시험 | 448 | 실패 0', 'stat: 스크립트 | 6 | 모두 통과', 'stat: 소요 | 12분', 'stat: 경고 | 2 | 확인 필요', 'stat: 열린 일 | 5',
+      'stat: 시험 | 448 | 실패 0', 'stat: 스크립트 | 6 | 모두 통과', 'stat: 소요 | 12분', 'stat: 경고 | 2 | 확인 필요 | warn', 'stat: 열린 일 | 5',
       'section: 원인 후보 | 가능성이 높은 순서', 'card: 설정 누락 | 새 항목이 설정 파일에 없을 수 있습니다. | 설정', 'card: 오래된 캐시 | 이전 결과가 남아 같은 값이 보일 수 있습니다. | 캐시', 'card: 순서 문제 | 두 단계가 거꾸로 실행되었을 수 있습니다.', 'card: 이름 충돌 | 같은 이름의 두 항목이 서로 덮어쓸 수 있습니다. | 이름',
       'section: 진행 | 단계별 현황', 'bar: 구현 단계 | 6 / 6', 'bar: 실제 사용 확인 | 1 / 7', 'bar: 문서 | 40%',
       'kv: 구역 | 나', 'kv: 번호 | 0a1b2c3', 'kv: 상태 | 점검 중',
@@ -2969,6 +3369,62 @@ function fakeTalkRes() {
       'next: 남은 위험을 자세히 알려 줘', 'next: 다음 범위를 다시 보여 줘']);
     const lines = [row(0, 'user', '이번 구역을 점검해 줘.'), row(1, 'assistant', prior), row(2, 'user', '결과를 한 화면으로 보여 줘.'), row(3, 'assistant', last)];
     const r = L.talkParse(lines.join('\n'));
+    fakeTalk = { key: 'fake', items: r.items, more: r.more };
+  }
+  if (!fakeTalk && TEST_UI === 'readmermaid') { // 시험 전용: mermaid 코드 블록 셋(시퀀스 그림, 순서도, 문법이 틀린 블록)이 든 답변. 데이터는 모두 가상이다
+    const t0 = Math.floor(Date.now() / 1000) - 3600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
+    const fence = (lines) => '```mermaid\n' + lines.join('\n') + '\n```\n';
+    const seq = fence([
+      'sequenceDiagram', '  participant U as 사용자', '  participant A as 앱', '  participant H as 훅', '  participant S as 저장소', '  participant R as 검토자',
+      '  U->>A: 질문 입력', '  A->>H: 기록 요청', '  loop 항목마다', '    H->>S: 한 줄 덧붙이기', '    S-->>H: 완료', '  end',
+      '  Note over H,S: 기록은 훅만 쓴다', '  H-->>A: 기록 끝', '  A->>R: 검토 요청', '  R-->>U: 결과 알림']);
+    const flow = fence([
+      'flowchart TD', '  A[시작] --> B{입력이 비었나}', '  B -- 예 --> C[안내를 보인다]', '  B -- 아니오 --> D[글을 정리한다]',
+      '  D --> E{16000자 이하인가}', '  E -- 예 --> F[보낸다]', '  E -- 아니오 --> G[거부한다]', '  C --> H[끝]', '  F --> H', '  G --> H']);
+    const bad = fence(['flowchart TD', '  A[시작] --> --> B{', '  B ---> ((']);
+    const a1 = '가상 흐름을 그림으로 정리했습니다. 먼저 시퀀스 그림입니다.\n\n' + seq + '\n다음은 순서도입니다.\n\n' + flow + '\n마지막은 문법이 틀린 블록입니다. 코드로 보여야 합니다.\n\n' + bad;
+    const lines = [row(0, 'user', '흐름을 그림으로 보여 줘.'), row(1, 'assistant', a1)];
+    const r = L.talkParse(lines.join('\n'));
+    fakeTalk = { key: 'fake', items: r.items, more: r.more };
+  }
+  if (!fakeTalk && (TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen')) { // 시험 전용: 새 답변 형식(§27)의 "작업 결과 보고". readsurfsteopen 은 첫 closed 구역을 펼친 채로 그린다. 데이터는 모두 가상이다(지명·회사·제품 이름 없음)
+    const t0 = Math.floor(Date.now() / 1000) - 3600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
+    const fence = (lines) => '```maru-surface\n' + lines.join('\n') + '\n```\n';
+    const a = '정리는 끝났지만 실제 장비에서는 아직 돌려 보지 못했습니다.\n\n' + fence([
+      'title: 정리는 끝났고 확인 못 한 것이 둘 있다', 'sub: 가상 구역 나의 설정 파일 정리 결과입니다.',
+      'stat: 바꾼 파일 | 14개 | 모두 저장됨', 'stat: 시험 | 448개 | 실패 0 | up', 'stat: 걸린 시간 | 12분 | 지난번보다 짧음',
+      'check: no | 실제 장비에서 실행 | 가상 환경만 있음', 'check: no | 오래된 설정 파일 읽기 | 파일 형식이 달라 열지 못함', 'check: skip | 문서 갱신 | 요청 범위 밖',
+      'warn: 오래된 설정 파일은 새 판에서 읽히지 않는다 | 이전 판에서 만든 파일을 그대로 쓸 때', 'warn: 이름이 같은 두 항목 중 하나가 사라질 수 있다 | 두 구역을 한꺼번에 합칠 때',
+      'section: 바꾼 항목 | 판정에 영향 없음 | closed',
+      'card: 설정 읽기 | 새 판은 예전 파일을 읽을 때 빈 칸을 기본값으로 채웁니다. | 안전', 'card: 이름 규칙 | 이름이 겹치면 뒤에 오는 항목이 앞의 항목을 덮어씁니다. | 주의', 'card: 캐시 비우기 | 시작할 때 한 번만 비우므로 실행 중에는 옛 값이 남습니다. | 캐시',
+      'section: 시험 기록 | 통과한 시험의 범위 | closed',
+      'card: 단위 시험 | 448개를 돌렸고 실패는 없었습니다. | 통과', 'card: 연결 시험 | 가상 서버로만 돌려서 실제 연결은 보지 못했습니다. | 미확인',
+      'choice: 다음에 무엇을 할까요?', '- 장비에서 실행해 줘', '- 문서도 고쳐 줘', '- 여기서 마무리해 줘']);
+    const r = L.talkParse([row(0, 'user', '방금 정리한 설정의 작업 결과를 보고해 줘.'), row(1, 'assistant', a)].join('\n'));
+    fakeTalk = { key: 'fake', items: r.items, more: r.more };
+  }
+  if (!fakeTalk && (TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx')) { // 시험 전용: 질문에 맞게 고른 항목(수치 카드·strip·range·bars·line·table)이 든 답변. 데이터는 모두 가상이다(지명·회사·사람 이름 없음)
+    const t0 = Math.floor(Date.now() / 1000) - 3600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
+    const fence = (lines) => '```maru-surface\n' + lines.join('\n') + '\n```\n';
+    const wx = TEST_UI === 'readsurfwx';
+    const q = wx ? '가상 도시 하나시의 이번 주 날씨를 알려 줘.' : '가상 지역 둘레의 집값 추이를 알려 줘.';
+    const a = wx ? '하나시는 주 초반에 맑고 주 중반에 비가 옵니다. 일주일 흐름을 화면으로 정리했습니다.\n\n' + fence([
+      'title: 하나시 이번 주 날씨', 'sub: 가상 데이터입니다. 월요일부터 일요일까지입니다.',
+      'stat: 오늘 | 21도 | 맑음', 'stat: 최고 | 27도 | 금요일 | up', 'stat: 최저 | 9도 | 수요일 | down', 'stat: 비 올 확률 | 70% | 목요일 | flat',
+      'section: 요일별 | 하루씩 나열',
+      'strip: 월 | 21도 | 맑음 | sun', 'strip: 화 | 22도 | 구름 | cloud', 'strip: 수 | 17도 | 비 | rain', 'strip: 목 | 15도 | 강한 비 | storm', 'strip: 금 | 27도 | 바람 | wind', 'strip: 토 | 24도 | 안개 | fog', 'strip: 일 | 12도 | 밤에 눈 | snow', 'strip: 다음 월 | 20도 | 맑음 | moon',
+      'section: 일 최저~최고 기온 | 단위는 도입니다',
+      'range: 월 | 12 | 21 | sun', 'range: 화 | 13 | 22 | cloud', 'range: 수 | 9 | 17 | rain', 'range: 목 | 10 | 15 | storm', 'range: 금 | 14 | 27 | wind',
+      'bars: 요일별 강수량 | mm', '- 월 | 0', '- 화 | 1.5', '- 수 | 12', '- 목 | 34.5', '- 금 | 3', '- 토 | 0', '- 일 | 6',
+      'next: 우산이 필요한 날만 알려 줘']) : '둘레 지역 집값은 최근 7개월 동안 꾸준히 올랐습니다. 추이를 화면으로 정리했습니다.\n\n' + fence([
+      'title: 둘레 지역 집값 추이', 'sub: 가상 데이터입니다. 평균 매매가 지수입니다.',
+      'stat: 평균 지수 | 112.4 | 지난달보다 1.8 | up', 'stat: 거래량 | 340건 | 지난달보다 22건 | down', 'stat: 전세 지수 | 98.0 | 변화 없음 | flat', 'stat: 매물 | 1,250건 | 지난달 대비',
+      'line: 월별 평균 매매가 지수 | 지수', '- 4월 | 104.2', '- 5월 | 105.9', '- 6월 | 107.1', '- 7월 | 108.8', '- 8월 | 109.5', '- 9월 | 110.6', '- 10월 | 112.4',
+      'bars: 구역별 거래액 | 원', '- 가구역 | 987654321000', '- 나구역 | 123456789000', '- 다구역 | 45678901234', '- 라구역 | 9876543210', '- 마구역 | 1234567', '- 바구역 | 98765',
+      'bars: 열여덟 구간 거래 건수 | 건', ...Array.from({ length: 18 }, (_, k) => '- 구간' + (k + 1) + ' | ' + (100 + k * 37)),
+      'table: 구역별 현황', '| 구역 | 지수 | 변화 | 거래량 |', '|---|---:|---:|---:|', '| 가구역 | 115.0 | 2.1 | 120 |', '| 나구역 | 110.3 | 1.5 | 140 |', '| 다구역 | 111.9 | 1.7 | 80 |',
+      'warn: 지수는 가상 값이며 실제 시세가 아닙니다.', 'next: 구역별 변화를 자세히 알려 줘']);
+    const r = L.talkParse([row(0, 'user', q), row(1, 'assistant', a)].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
   if (!fakeTalk && TEST_UI === 'readlivedone') { // 시험 전용: 턴이 끝난 대화(마지막 항목이 답변). 질문 82초 뒤에 답변. 데이터는 모두 가상이다
@@ -3026,6 +3482,8 @@ async function readTalk(w, key) {
     try { const r = await job; return r ? answer(r.key, r.res) : empty; } finally { if (talkInflight.get(w.id) === rec) talkInflight.delete(w.id); }
   } catch { return empty; } // 파일 없음·읽기 실패
 }
+// @MX:ANCHOR [read-talk-get] 기록 파일을 읽어 렌더러에 넘긴다
+// @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('talk:get', async (e, arg) => {
   const empty = { key: '', items: [], more: false };
   const w = arg && typeof arg === 'object' ? wsFrom(e, arg.id) : null;
@@ -3310,12 +3768,12 @@ ipcMain.handle('inbox:request-skill', (e, id, slug) => inboxAction(e, async () =
   if (!isMaruWs(w)) return { ok: false, reason: 'not-maru' };
   if (!w.term) return { ok: false, reason: 'no-term' };
   // 붙여넣기 모드(bracketed)는 claude 입력줄뿐 아니라 셸 프롬프트도 켠다. state 파일(첫 질문 뒤에야 생김)로도 "claude 가 떴다"를 확정할 수 없어 구분하지 못한다 — 확인 창에서 사용자에게 알린다.
-  if (!w.bracketed) return { ok: false, reason: 'not-ready' };
+  if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' }; // 읽기 화면이 켜져 있으면 터미널에 쓰지 않으므로 붙여넣기 모드를 따지지 않는다
   const text = L.skillRequestText(tr, slug);
   if (!text) return { ok: false, reason: 'invalid' };
   if (!(await confirmBox(tr('dlg.skRequest.title', { slug }), tr('dlg.skRequest.detail', { text }), tr('inbox.act.request')))) return { ok: false, reason: 'cancel' };
   if (wsOf(id) !== w || w.id !== activeId) return { ok: false, reason: 'inactive' }; // 묻는 동안 바뀌었을 수 있다
-  return writePrompt(w, text);
+  return deliverPrompt(w, text);
 }));
 // "스쿼드 만들기" 요청: 앱은 스쿼드 파일을 쓰지 않는다. 사용자가 적은 일(정리·검사를 통과한 한 줄)을 고정 문장에 끼워 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
 // 대상은 마루 세션(저장소 루트, 하위 세션 아님)이고 준비 조건은 스킬 "설치 요청" 과 같다: pty 가 있고, 셸이 전경이 아니고, 붙여넣기 모드(bracketed)가 켜져 있다. 렌더러는 글만 준다(작업 공간 id·경로는 받지 않는다)
@@ -3331,13 +3789,14 @@ ipcMain.handle('squads:request-create', (e, text) => {
     if (!maru.length) return { ok: false, reason: 'no-maru' };
     const w = maru.find((x) => x.term);
     if (!w) return { ok: false, reason: 'no-term' };
-    if (!w.bracketed) return { ok: false, reason: 'not-ready' };
-    if (agentBusy(w)) return { ok: false, reason: 'agent-busy' }; // 마루가 일하는 중이면 입력줄을 건드리지 않는다
+    const held = w.readOn === true; // 읽기 화면이 켜져 있으면 터미널에 쓰지 않고 띠로 남긴다: 붙여넣기 모드·일하는 중 여부를 따지지 않는다
+    if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
+    if (!held && agentBusy(w)) return { ok: false, reason: 'agent-busy' }; // 마루가 일하는 중이면 입력줄을 건드리지 않는다
     const line = tr('squadnew.askLine', { ask });
-    const r = writePrompt(w, line);
+    const r = deliverPrompt(w, line);
     if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
     activate(w.id); // 그 탭으로 옮긴다(이미 활성이면 아무 일도 없다)
-    return { ok: true, id: w.id };
+    return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
   } finally { squadAsking = false; }
 });
 // ---- 기억 보기(읽기 전용) ----
@@ -3528,7 +3987,7 @@ ipcMain.handle('projects:continue', (e, id, key, shown) => {
   if (!w || !s || s.kind !== 'project') return { ok: false, reason: 'invalid' };
   if (w.id !== activeId) return { ok: false, reason: 'inactive' };
   if (typeof shown !== 'string' || shown !== s.title) return { ok: false, reason: 'stale' };
-  return writePrompt(w, tr('project.continue', { title: s.title }));
+  return deliverPrompt(w, tr('project.continue', { title: s.title }));
 });
 // ---- 첫 설정·첫 만남 (상태는 <홈>/data/setup.json, 프로필과 따로) ----
 const SETUP_FAKE = TEST_UI === 'setup'; // 시험 전용: 가짜 상태로 화면만 그린다(아무것도 만들지 않음)
@@ -3732,6 +4191,8 @@ ipcMain.handle('profile:get', (e) => (fromMain(e) ? {
   homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, uiLang: !app.isPackaged && (TEST_UI === 'memory' || TEST_UI === 'memgraph') && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : null, uiLangSwitch: !app.isPackaged && TEST_UI === 'memgraph' && I18N.isLang(process.env.MARU_APP_LANGSWITCH) ? process.env.MARU_APP_LANGSWITCH : null, uiMemZoom: !app.isPackaged && TEST_UI === 'memgraph' && Number(process.env.MARU_APP_MEMZOOM) >= 0.5 && Number(process.env.MARU_APP_MEMZOOM) <= 6 ? Number(process.env.MARU_APP_MEMZOOM) : 0, uiMemSel: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMSEL === '1', uiMemHover: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMHOVER === '1',
 } : null));
 // patch: { name?: string, lang?: 'ko'|'en' } 만 허용. 이름은 main 이 다시 정리·검증한다. 첫 저장에는 name 이 필요하다.
+// @MX:ANCHOR [shell-profile-save] 이름과 언어만 받아 프로필을 검증해 저장한다
+// @MX:SPEC docs/specs/app-shell.md
 ipcMain.handle('profile:set', (e, patch) => {
   if (!fromMain(e) || !patch || typeof patch !== 'object' || Array.isArray(patch)) return { ok: false, reason: 'invalid' };
   if (Object.keys(patch).some((k) => k !== 'name' && k !== 'lang')) return { ok: false, reason: 'invalid' };
@@ -3755,6 +4216,37 @@ ipcMain.handle('calendar:set', async (e, on) => {
   if (!L.saveProfile(profilePath(), next)) return { ok: false };
   profile = next;
   await readCalendar();
+  return { ok: true };
+});
+ipcMain.handle('autochild:set', (e, on) => { // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기. 앱 소유 파일 child-approved.json 의 auto(파일이 없으면 켜짐)
+  if (!fromMain(e) || typeof on !== 'boolean') return { ok: false };
+  setApproved({ auto: on }); wsChanged(false);
+  return { ok: true };
+});
+// 설정 화면의 연 적 있는 폴더 목록: 렌더러는 경로가 아니라 main 이 만든 임의 id 로 빼기를 요청한다
+// @MX:ANCHOR [child-dirs-ipc] 설정 화면의 폴더 목록, 빼기, 비우기 IPC
+// @MX:SPEC docs/specs/child-sessions.md
+ipcMain.handle('childdirs:list', (e) => (fromMain(e) ? { ok: true, dirs: [...approved.list].reverse().map((x) => ({ id: dirIdOf(x.real), path: x.real, at: x.at })) } : { ok: false }));
+ipcMain.handle('childdirs:remove', (e, id) => {
+  if (!fromMain(e)) return { ok: false };
+  const real = dirRealOfId(id); if (!real) return { ok: false };
+  setApproved({ list: L.approvedRemove(approved.list, real) }); dirIds.delete(real); wsChanged(false);
+  return { ok: true };
+});
+ipcMain.handle('childdirs:clear', (e) => {
+  if (!fromMain(e)) return { ok: false };
+  setApproved({ list: [] }); dirIds.clear(); wsChanged(false);
+  return { ok: true };
+});
+// 하위 세션 줄의 메뉴 "이 폴더는 열 때마다 확인": 렌더러는 작업 공간 id 만 준다. 폴더는 main 이 그 작업 공간에서 직접 구한 실제 경로(활성 여부와 무관). 목록에서 빼는 것과 같다
+ipcMain.handle('child:forget-dir', (e, id) => {
+  const w = wsFrom(e, id);
+  if (!w || !w.parentId || w.origin !== 'child' || w.fx) return { ok: false };
+  const reals = new Set([approvalReal(w.cwd), typeof w.cwdReal === 'string' ? w.cwdReal.normalize('NFC') : null].filter((r) => typeof r === 'string' && L.validAbsDir(r)));
+  if (reals.size === 0) return { ok: false };
+  let list = approved.list;
+  for (const r of reals) { list = L.approvedRemove(list, r); dirIds.delete(r); }
+  setApproved({ list }); wsChanged(false);
   return { ok: true };
 });
 ipcMain.handle('resume:set', (e, on) => { // 다시 열 때 세션 이어 가기. profile.json 의 선택 항목 resumeSessions(없으면 켜짐)
@@ -3806,14 +4298,43 @@ ipcMain.on('app:rendered', (e) => {
   if (SMOKE) checkSmoke();
 });
 
+// ---- mermaid 격리 프레임용 주소 체계(§31) ----
+// 불투명 출처의 프레임은 file:// 하위 자원을 싣지 못해, 전용 체계로 고정된 세 파일만 내준다. 권한은 standard·secure 뿐이다(fetch·CORS·CSP 우회·스트림 없음).
+protocol.registerSchemesAsPrivileged([{ scheme: 'maru-mm', privileges: { standard: true, secure: true } }]);
+// 키(Lib.mermaidFrameKey 의 결과) -> 고정 파일과 형. 요청 주소로 경로를 이어 붙이지 않는다
+const MM_FRAME_FILES = {
+  'index.html': { file: path.join(__dirname, 'renderer', 'mermaid-frame.html'), type: 'text/html; charset=utf-8', csp: true },
+  'mermaid-frame.js': { file: path.join(__dirname, 'renderer', 'mermaid-frame.js'), type: 'text/javascript; charset=utf-8', csp: false },
+  'vendor/mermaid.min.js': { file: path.join(__dirname, 'renderer', 'vendor', 'mermaid.min.js'), type: 'text/javascript; charset=utf-8', csp: false },
+};
+async function handleMermaidFrame(request) {
+  if (request.method !== 'GET') return new Response('', { status: 405, headers: { Allow: 'GET' } });
+  const key = L.mermaidFrameKey(request.url);
+  const ent = key ? MM_FRAME_FILES[key] : null;
+  if (!ent) return new Response('', { status: 404 });
+  try {
+    const body = await fs.promises.readFile(ent.file);
+    const headers = { 'Content-Type': ent.type, 'X-Content-Type-Options': 'nosniff' };
+    if (ent.csp) headers['Content-Security-Policy'] = L.MERMAID_FRAME_CSP;
+    return new Response(body, { status: 200, headers });
+  } catch { return new Response('', { status: 404 }); }
+}
 // ---- 창 ----
 const DEV_SIZE = !app.isPackaged && /^(\d{3,4})x(\d{3,4})$/.exec(process.env.MARU_APP_WINSIZE || ''); // 시험 전용: 화면 크기(예: 900x560)
 const DEV_COLS = app.isPackaged ? null : L.parseColsEnv(process.env.MARU_APP_COLS); // 시험 전용: 시작 때 좌우 패널 너비(저장하지 않음). 패키징 빌드에서는 무시
 const DEV_W = DEV_SIZE ? Number(DEV_SIZE[1]) : 0; const DEV_H = DEV_SIZE ? Number(DEV_SIZE[2]) : 0;
+// 창 바탕색: style.css :root 의 --bg 와 같아야 한다(app/test.js 가 같은지 검사한다)
+// @MX:ANCHOR [ui-win-bg] 창 바탕색(--bg 와 같아야 한다)
+// @MX:SPEC docs/specs/ui-theme.md
+// @MX:WARN 이 값을 style.css 의 --bg 와 따로 바꾸지 않는다
+// @MX:REASON 어긋나면 창을 열 때 바탕이 번쩍인다(시험이 비교한다)
+const WIN_BG = '#0B0B0C';
+// @MX:ANCHOR [shell-window] 창과 보안 옵션을 만들고 렌더러를 복구한다(닫기는 숨기기)
+// @MX:SPEC docs/specs/app-shell.md
 function createWindow() {
   win = new BrowserWindow({
     width: DEV_W || 1440, height: DEV_H || 900, minWidth: 900, minHeight: 560,
-    backgroundColor: '#0B0907', title: tr('app.title'),
+    backgroundColor: WIN_BG, title: tr('app.title'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
@@ -3823,6 +4344,8 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.on('will-redirect', (e) => e.preventDefault());
+  // 하위 프레임(mermaid 그림 프레임)의 이동: 정확히 전용 주소일 때만 허용한다. 최상위 프레임은 위 will-navigate 가 맡는다
+  win.webContents.on('will-frame-navigate', (e) => { if (e.isMainFrame) return; if (e.url !== 'maru-mm://frame/index.html') e.preventDefault(); });
   win.webContents.on('will-attach-webview', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // 화면(렌더러) 복구: pty 는 main 에 그대로 있으므로 다시 불러오기만 하면 된다. 다시 붙을 때 작업 공간 목록을 렌더러가 새로 요청하고,
@@ -3845,6 +4368,7 @@ function createWindow() {
   // 닫기(빨간 버튼·⌘W)는 숨기기만 한다. pty 는 계속 돈다. 실제 종료는 ⌘Q·트레이 "종료"(before-quit)에서.
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
   win.on('focus', clearUnread); // 창이 다시 포커스를 받으면 활성 작업 공간의 안 읽음을 끈다
+  for (const ev of ['show', 'hide', 'minimize', 'restore']) win.on(ev, () => { try { askPoll(); } catch { /* 무시 */ } }); // 창이 숨거나 최소화되면 질문 카드의 askon 을 바로 지운다
   win.on('closed', () => { win = null; });
 }
 
@@ -3853,11 +4377,14 @@ app.whenReady().then(() => {
   profile = ROOT ? L.loadProfile(profilePath()) : null;
   loadSetup();
   buildMenu();
+  session.defaultSession.protocol.handle('maru-mm', handleMermaidFrame); // 창은 기본 세션을 쓴다
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.on('will-download', (e) => e.preventDefault());
   cleanOldStateFiles();
+  askKeyPair(); // 질문 카드 답의 서명 키 쌍: 시작할 때 만들어 메모리에만 둔다
   initWorkspaces();
+  if (PERSIST) loadChildStores(); // 하위 세션 통로가 꺼져 있어도 앱 소유 파일은 한 번 읽는다(읽기 전에는 setApproved 가 파일을 쓰지 않는다)
   startChildChannel(); // 요청 폴더 감시·보고 읽기(저장소가 있고 저장 모드일 때만)
   createWindow();
   createTray();
@@ -3868,6 +4395,7 @@ app.whenReady().then(() => {
   setInterval(() => {
     if (TEST_FX) for (const w of wsOrder()) if (w.term) writeFxState(w);
     for (const w of wsOrder()) if (w.unavailable && dirOk(w.cwd)) { w.unavailable = false; wsChanged(false); } // 디스크가 다시 연결됨
+    askPoll(); // 질문 카드: askon 유지(10초마다 mtime)와 질문 요청 읽기
     trackUnread();
     refreshTray();
   }, 1000).unref();
@@ -3877,7 +4405,11 @@ app.whenReady().then(() => {
   if (SMOKE) setTimeout(() => { console.error('SMOKE FAIL: 15초 초과 (pty-output/rendered 미충족)'); app.exit(1); }, 15000);
 });
 // 시스템 종료·재시작·로그아웃: 확인 창으로 막지 않는다. 이 신호 뒤에 오는 before-quit 은 확인된 것으로 취급한다.
-app.whenReady().then(() => { powerMonitor.on('shutdown', () => { quitting = true; cleanup(); }); });
+app.whenReady().then(() => {
+  powerMonitor.on('shutdown', () => { quitting = true; cleanup(); });
+  powerMonitor.on('lock-screen', () => { screenLocked = true; try { askPoll(); } catch { /* 무시 */ } }); // 화면이 잠기면 사용자가 카드를 볼 수 없다: askon 을 지운다
+  powerMonitor.on('unlock-screen', () => { screenLocked = false; try { askPoll(); } catch { /* 무시 */ } });
+});
 app.on('activate', showWindow); // Dock 아이콘 클릭
 app.on('before-quit', (e) => {
   if (quitting) return;

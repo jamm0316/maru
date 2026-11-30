@@ -1,3 +1,5 @@
+# @MX:NOTE 프로젝트 설계 문서의 골격·조회·검증 설치·프롬프트 발췌
+# @MX:SPEC docs/specs/child-sessions.md
 """프로젝트 설계 문서($MARU_DATA/projects/<태그>/<슬러그>/design.md)의 골격·조회·검증 설치·프롬프트/세션 컨텍스트용 발췌.
   ensure <태그/슬러그>                 없으면 골격을 만든다(있으면 절대 덮어쓰지 않음). 출력 created|exists
   doc <태그/슬러그> [--show]           경로와 상태(골격 여부)를 낸다(문서가 없으면 골격부터 만든다)
@@ -462,6 +464,8 @@ def validate(old, new):
     return ok, why
 
 
+# @MX:ANCHOR [child-designdoc-install] 회고가 쓴 문서를 검증해 설치한다
+# @MX:SPEC docs/specs/child-sessions.md
 def cmd_install(data, args):
     if len(args) != 2: return 1
     key, f = args

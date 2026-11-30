@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE install.sh·uninstall.sh 의 선택 옵션(--with-cli, --with-cmux) 함수 모음(source 전용)
+# @MX:SPEC docs/specs/cli-install.md
 # install.sh / uninstall.sh 의 선택 옵션(--with-cli, --with-cmux) 함수 모음 (source 전용, bash 3.2 호환).
 # 호출 전에 ROOT(저장소, bin/maru 가 실행 가능해야 함), DRY(빈 값 또는 --dry-run), BACKUPS(백업 폴더), ORIG_PATH(lib.sh 가 PATH 를 바꾸기 전 값)가 있어야 한다.
 # 시험용 주입: MARU_BIN_DIR(링크 폴더), XDG_CONFIG_HOME, MARU_CMUX_APP(기본 /Applications/cmux.app).
@@ -43,6 +45,8 @@ _opt_norm_dir() {
   printf '%s%s' "$up" "$rest"
 }
 
+# @MX:WARN 시스템 폴더 거부 규칙을 느슨하게 하지 않는다
+# @MX:REASON 느슨하면 --with-cli 가 시스템 폴더에 링크를 만든다
 _opt_system_dir() {   # 시스템 폴더면 0 (정규화된 경로를 받는다)
   case "$1" in
     /bin|/bin/*|/sbin|/sbin/*|/usr|/usr/*|/System|/System/*|/Library|/Library/*|/etc|/etc/*|/private/etc|/private/etc/*|/opt|/opt/*|/Applications|/Applications/*) return 0;;
@@ -60,6 +64,8 @@ _opt_backup() {
   return 1
 }
 
+# @MX:ANCHOR [cli-optional-cli] --with-cli 링크 생성 규칙
+# @MX:SPEC docs/specs/cli-install.md
 install_cli() {
   local dir raw link want cur
   _opt_root_ok || return 1
@@ -117,6 +123,8 @@ _opt_dock_snippet() {
   _opt_py dock-gen --dir "$ROOT" | sed -n '/^    {/,/^    }/p' | sed 's/^/    /'
 }
 
+# @MX:ANCHOR [cli-optional-cmux] --with-cmux 의 dock.json 쓰기 규칙
+# @MX:SPEC docs/specs/cli-install.md
 install_cmux() {
   local f st st2 tmp
   _opt_root_ok || return 1

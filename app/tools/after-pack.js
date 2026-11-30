@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 패키징 뒤 디버그 심볼을 빼고 번들을 서명하는 빌드 훅
+// @MX:SPEC docs/specs/app-shell.md
 // 패키징 후: (1) app.asar.unpacked 의 모든 *.node 와 spawn-helper에서 디버그 심볼을 제거(strip -S)해 빌드 경로 문자열을 없애고 개별 재서명한다.
 // (2) 마지막에 번들 전체를 ad-hoc 서명한다(--deep, 하드닝 런타임 없음). mac.identity=null 이면 electron-builder 가 서명을 건너뛰고
 //     afterSign 훅도 실행하지 않으므로(macPackager: "skipping afterSign hook as no signing occurred") 서명은 afterPack 의 맨 끝에서 한다.

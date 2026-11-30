@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 마루 설치: 요구사항 확인, 훅·launchd·CLAUDE.md 블록 등록(여러 번 실행해도 안전)
+# @MX:SPEC docs/specs/cli-install.md
 # 마루 설치. 여러 번 실행해도 안전하다(멱등). 하는 일을 모두 화면에 출력한다.
 # 사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli] [--with-cmux]
 #   --dry-run: 설정 파일·launchd 는 건드리지 않고 할 일만 출력
@@ -30,6 +32,8 @@ DRYARG=(); [ -n "$DRY" ] && DRYARG=(--dry-run)
 MARU_LIB_SOFT=1
 . "$ROOT/scripts/lib.sh"; lib_rc=$?   # MARU_HOME, MARU_DATA, MEM, CLAUDE_DIR 등
 unset MARU_LIB_SOFT
+# @MX:ANCHOR [cli-install-main] 설치 본류의 시작: 요구사항 판정
+# @MX:SPEC docs/specs/cli-install.md
 say "$(T "요구사항 확인" "Checking requirements")"
 miss=0
 [ "$(uname)" = Darwin ] || { echo "$(T "  macOS 전용입니다(launchd·stat -f 사용)." "  macOS only (uses launchd and stat -f).")"; miss=1; }
@@ -80,6 +84,8 @@ say "$(T "SessionEnd 훅 등록 (~/.claude/settings.json)" "Registering the Sess
   --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 등록 실패" "SessionEnd hook registration failed")"
 
 say "$(T "일지 훅 등록: SessionStart(최근 일지 로드) · Stop/PreCompact(세션 도중 일지)" "Registering journal hooks: SessionStart (load recent journal) · Stop/PreCompact (mid-session journal)")"
+# @MX:ANCHOR [cli-hooks-register] 일지 훅 3개(SessionStart·Stop·PreCompact)를 등록한다
+# @MX:SPEC docs/specs/cli-install.md
 for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh"; do
   mt=""; [ "${spec%%:*}" = SessionStart ] && mt="startup|clear|compact"   # resume 은 이미 컨텍스트가 있으므로 제외
   "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" ${mt:+--matcher "$mt"} --command "bash \"$MARU_HOME/scripts/${spec#*:}\"" \

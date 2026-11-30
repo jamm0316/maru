@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 앱 세션의 상태(busy·idle·waiting·하위 에이전트)를 훅 입력에서 읽어 상태 파일로 쓴다
+# @MX:SPEC docs/specs/cli-install.md
 # Claude Code 훅에서 호출: 마루 앱이 띄운 세션의 상태를 data/state/app 아래에 원자적으로 쓴다.
 #   busy|idle|waiting : <id>.json  {"state","at"[,"transcript_path"][,"model"][,"cwd"][,"bg"]}   (cwd: 훅 JSON 의 현재 폴더, 형식 검증 통과 시만)
 #     bg: idle(Stop)일 때만, 훅 JSON 의 background_tasks 중 status 가 running 인 객체의 수(1~99). 있으면 메인 턴은 끝났지만 백그라운드 서브에이전트가 도는 중이라
@@ -13,6 +15,10 @@ id=${MARU_APP_SESSION:-}
 [ -n "$id" ] || exit 0
 input=""
 if [ ! -t 0 ]; then { input=$(head -c 262144 2>/dev/null); cat >/dev/null 2>&1; } 2>/dev/null; fi
+# @MX:ANCHOR [cli-agent-state] 앱 세션 상태 파일 쓰기의 입구: 상태 이름을 검사한다
+# @MX:SPEC docs/specs/cli-install.md
+# @MX:WARN 이 검사 앞에서 exit 0 이 아닌 길을 열지 않는다
+# @MX:REASON 훅 실패가 Claude Code 세션에 번진다
 case "$state" in busy|idle|waiting|sub-start|sub-stop) ;; *) exit 0 ;; esac
 case "$id" in *[!A-Za-z0-9-]*) exit 0 ;; esac
 [ "${#id}" -ge 8 ] && [ "${#id}" -le 64 ] || exit 0

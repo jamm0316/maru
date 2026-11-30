@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 환경 장애(python3·git 실패)와 launchd 설치·도구 경로 해석의 회귀 시험
+# @MX:SPEC docs/specs/cli-install.md
 # 환경 장애(Xcode 라이선스 미동의로 python3/git 가 종료 코드 69 로 실패) 회귀 시험. 0=통과 1=실패.
 # 실제 홈·launchd·기억·data/ 는 건드리지 않는다: HOME/MARU_*/PROJECTS 를 mktemp 폴더로 강제하고, 임시 경로가 아니면 즉시 종료한다.
 # launchctl 은 부르지 않는다(가짜 명령 주입). PATH 맨 앞의 가짜 launchctl/osascript 가 호출되면 실패로 센다.

@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 기억 변경 이력을 읽기 전용 git 하위 명령으로 조회한다
+# @MX:SPEC docs/specs/memory-loop.md
 # 개인 변경 이력(기억 폴더만 추적) 조회 도구. 읽기 전용 명령만 허용한다: log show diff status ls-files
 # (쓰기·되돌리기는 scripts 내부에서만 한다. 사람·에이전트가 checkout/reset/clean 등을 실수로 쓰지 못하게 막는다.)
 # 허용한 하위 명령도 파일을 쓰거나 외부 프로그램을 돌리는 옵션(--output, --ext-diff, --textconv 등)과
@@ -8,6 +10,8 @@ unset GIT_EXTERNAL_DIFF GIT_PAGER GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFI
 G=hist_git
 if [ "${1:-}" = design ]; then G=design_git; shift; fi   # 프로젝트 설계 문서 이력($MARU_DATA/design-history.git)
 sub="${1:-}"
+# @MX:ANCHOR [mem-hist-readonly] 읽기 전용 하위 명령 허용 목록
+# @MX:SPEC docs/specs/memory-loop.md
 case "$sub" in
   log|show|diff|status|ls-files) shift ;;
   *) echo "hist: '${sub}' 는 허용되지 않습니다. 허용: log show diff status ls-files" >&2; exit 2 ;;

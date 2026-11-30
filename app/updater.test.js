@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 업데이트 모듈의 시험: 로컬 서버와 임시 폴더만 쓴다
+// @MX:SPEC docs/specs/app-shell.md
 // updater 테스트: 127.0.0.1 로컬 서버 + temp 디렉터리만 사용한다(실제 GitHub/ /Applications 접근 없음).
 const http = require('http');
 const fs = require('fs');

@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 회고 사전 검증·백오프·사용량 게이트·maru doctor 의 시험
+# @MX:SPEC docs/specs/memory-loop.md
 # 사용량·안정성 시험: reflect 사전 검증·백오프·PreCompact 우회, 사용량 게이트(usage_gate), dream 이틀 연속 규칙·건너뛰는 조건·모델 없는 정리,
 # last.reflect/last.dream 결과 파일, journal-tick 조기 종료(lib.sh 를 부르지 않음), maru doctor. 0=통과 1=실패.
 # 실제 홈·기억 폴더·data/·~/.claude 는 건드리지 않는다: HOME/MARU_*/PROJECTS 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.

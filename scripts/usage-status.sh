@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE statusLine 명령: 플랜 사용량을 usage.json 에 병합해 쓰고 사용자의 statusLine 명령을 통과시킨다
+# @MX:SPEC docs/specs/cli-install.md
 # Claude Code statusLine 명령: 마루 앱이 띄운 세션에서 플랜 사용량(rate_limits)을 data/usage.json 에 원자적으로 쓴다(앱 하단 띠가 읽는다).
 #   표준입력(statusLine JSON)의 rate_limits.five_hour / seven_day 의 used_percentage(0~100)·resets_at(epoch 초)만 뽑는다. 숫자만 받고 나머지는 저장하지 않는다.
 #   저장 형식: {"v":1,"at":<지금 epoch 초>,"five_hour":{"pct":39,"resets_at":1790000000},"seven_day":{...}}  (창이 없으면 그 키는 없다)
@@ -27,6 +29,10 @@ done
 if [ -z "$py" ]; then py=$(command -v python3 2>/dev/null); [ "$py" != /usr/bin/python3 ] || py=""; fi
 [ -n "$py" ] && "$py" -I -c pass >/dev/null 2>&1 </dev/null || exit 0   # 실제로 돌아가는지 확인(고장난 셔임이면 건너뜀)
 
+# @MX:ANCHOR [cli-usage-status] usage.json 병합과 statusLine 통과
+# @MX:SPEC docs/specs/cli-install.md
+# @MX:WARN 통과시킬 명령을 고르는 아래 python 문자열을 고칠 때 사용자 statusLine 과 자기 자신 호출을 구분한다
+# @MX:REASON 잘못 고치면 사용자의 statusLine 이 사라지거나 자기 자신을 무한 호출한다
 # 1행: 쓸 본문(없으면 빈 줄), 2행: 통과시킬 사용자 명령(없으면 빈 줄)
 out=$(printf '%s' "$input" | "$py" -I -c '
 import json, math, os, sys, time

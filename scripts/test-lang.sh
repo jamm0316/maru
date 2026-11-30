@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 언어(ko|en) 해석과 프롬프트·설치 문구 선택의 시험
+# @MX:SPEC docs/specs/cli-install.md
 # 언어(ko|en) 시험: MARU_LANG 해석, 언어별 프롬프트 선택·자리표시자 일치, 영어 내장 스쿼드·머리말·표지 위조 탐지,
 # session-context 영어 한 줄, install.sh 영어 블록(dry-run), git 저장소가 아닌 MARU_HOME(.maru), 점으로 시작하는 폴더의 기억 폴더 slug. 0=통과 1=실패.
 # 실제 홈·data/·~/.claude·LaunchAgents 는 건드리지 않는다: HOME/MARU_* 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.

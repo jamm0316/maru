@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 회고·정리·이력·훅이 함께 쓰는 설정과 함수(기억 트랜잭션, 검증, 일지·할 일 설치, 환경 해석)
+# @MX:SPEC docs/specs/memory-loop.md
 # reflect.sh / dream.sh / hist 공용 설정과 함수 (source 전용). 호출 쪽이 log() 를 정의해 둬야 한다.
 # 끝부분의 "환경 해석"이 python3/git 를 실제로 실행해 보고(필요하면 폴백 경로를 PATH 앞에 둔다) 기억 폴더(MEM)를
 # 계산·검증한다. 실패하면 MEM 을 지우고 즉시 종료(exit 69)한다. 호출 쪽이 직접 처리하려면 source 전에
@@ -125,8 +127,12 @@ PY
 # 그 밖의 시간대·다른 파일에 대한 쓰기는 보존된다. 그래서 txn_begin 은 모델 호출 직전에, txn_after 는 직후에 부른다.
 # txn_begin <memdir> <snapdir> / txn_after <memdir> <snapdir> / txn_restore <memdir> <snapdir> [부분경로] / txn_end <snapdir>
 # txn_restore 에 부분경로(예: diary)를 주면 그 하위만 실행 전 상태로 되돌린다(추가된 파일 삭제·바뀐/지워진 파일 복원·빈 폴더 정리). 나머지 변경은 그대로 둔다.
+# @MX:ANCHOR [mem-txn] 기억 폴더 스냅샷과 되돌림(txn_restore)
+# @MX:SPEC docs/specs/memory-loop.md
 txn_begin() { rm -rf "$2" "$2.A" "$2.B"; mkdir -p "$2" && cp -Rp "$1/." "$2/" && mem_snap "$1" > "$2.A"; }
 txn_after() { mem_snap "$1" > "$2.B"; }
+# @MX:WARN 되돌림은 기억 폴더 전체를 복원한다
+# @MX:REASON 같은 시간대에 다른 세션이 쓴 기억도 함께 되돌릴 수 있다(알려진 한계)
 txn_restore() {
   [ -f "$2.B" ] || txn_after "$1" "$2"
   python3 -I - "$1" "$2" "${3:-}" <<'PY'
@@ -161,6 +167,8 @@ txn_end() { rm -rf "$1" "$1.A" "$1.B"; }
 
 # memory 폴더 검증. 문제가 있으면 이유를 한 줄 출력하고 1 반환.
 # mem_validate <memdir> <실행 전 파일 수(MEMORY.md 제외)>
+# @MX:ANCHOR [mem-validate] 색인과 기억 파일이 서로 맞는지 검사한다
+# @MX:SPEC docs/specs/memory-loop.md
 mem_validate() {
   local mem=$1 before=$2 f n after name
   [ -s "$mem/MEMORY.md" ] || { echo "MEMORY.md 없음/비어 있음"; return 1; }
@@ -288,6 +296,8 @@ backoff_until() {
 # ({"v":1,"at":epoch,"five_hour":{"pct","resets_at"},"seven_day":{...}})을 읽는다.
 # 파일이 없음·읽을 수 없음·형식 오류·at 이 6시간보다 오래됨·python3 없음이면 열린다. resets_at 이 지난 창은 0% 로 본다.
 # 기준 MARU_USAGE_GATE_5H(기본 90)·MARU_USAGE_GATE_7D(기본 95): 사용률 >= 기준이면 닫힌다. 0 이면 그 기준은 끈다. 0~100 정수가 아니면 기본값.
+# @MX:ANCHOR [mem-usage-gate] data/usage.json 으로 모델 호출 여부를 판정한다
+# @MX:SPEC docs/specs/memory-loop.md
 usage_gate() {
   local t5=${MARU_USAGE_GATE_5H:-90} t7=${MARU_USAGE_GATE_7D:-95} out
   case $t5 in ''|*[!0-9]*) t5=90;; *) if [ ${#t5} -le 3 ] && [ $((10#$t5)) -le 100 ]; then t5=$((10#$t5)); else t5=90; fi;; esac
@@ -411,6 +421,10 @@ PY
 # 기존 출처 파일을 읽을 수 없으면(링크·크기 초과·읽기 실패) 새로 쓰지 않고 그대로 둔다(로그에 한 줄). 깨진 줄은 그 줄만 버린다.
 # 쓰기 전에 목록에 없는 항목(제목 키가 바뀐 것 포함)·30일 지난 줄을 지우고 100줄·64KB 안으로 줄인다. replace(dream)는 새 줄을 더하지 않고 살아남은 항목의 출처만 남긴다.
 # todos.txt 를 옮기는 데 성공한 뒤에만 출처 파일을 옮긴다. 잠금은 호출 쪽(reflect.sh·dream.sh 가 lock.d 를 쥐고 부른다)이 쥔다.
+# @MX:ANCHOR [todo-apply] 모델 출력 검증, 병합·교체, 정렬, 완료 표시와 출처 처리
+# @MX:SPEC docs/specs/todos.md
+# @MX:WARN 회고와 새벽 정리가 같은 잠금 안에서 부르는 함수다
+# @MX:REASON 병합과 교체 모드가 섞이면 다른 태그의 할 일이 사라진다
 apply_todos() {
   local src=$1 mode=${2:-replace} ssid=${3:-} scwd=${4:-} stp=${5:-} dst=$MARU_DATA/todos.txt tmp stg stmp res
   [ "$mode" = merge ] || mode=replace
@@ -848,6 +862,10 @@ PY
 # 형식에 안 맞는 줄·비밀값처럼 보이는 줄(sk-…, 16진수 32자+, base64 40자+)·중복 줄은 버림 / 앞에서 8줄까지.
 # journal 이 심볼릭 링크이거나 일반 폴더가 아니면 거부. 임시 파일에 쓰고 rename 하므로 읽는 쪽은 반쪽 블록을 보지 않는다.
 # 호출 쪽이 기억 쓰기 잠금을 쥔 상태에서, 기억 트랜잭션이 성공으로 끝난 뒤에만 부른다(reflect.sh). 덧붙였으면 0, 아니면 1(로그만 남김).
+# @MX:ANCHOR [mem-apply-journal] 일지 줄 검증·무해화·날짜 파일에 덧붙임
+# @MX:SPEC docs/specs/memory-loop.md
+# @MX:WARN 무해화 규칙을 줄이지 않는다
+# @MX:REASON 모델이 쓴 글이 다음 세션의 컨텍스트로 들어가는 경로라, 줄이면 지시문 주입 통로가 된다
 apply_journal() {
   local src=$1 sid8=$2 label=${3:-} res rc
   [ -e "$src" ] || [ -L "$src" ] || return 1     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
@@ -1012,6 +1030,8 @@ PY
 # 줄마다 제어문자 제거 + neutralize_body(백틱 제거, < > [ ] 치환, 앞쪽 # @ 제거) 뒤 제목(첫 비어 있지 않은 줄, 60자)이 비어 있지 않고 본문이 20자 이상(1500자까지).
 # 이미 있는 diary/<날짜>.md 는 덮어쓰지 않는다. diary 가 링크이거나 폴더가 아니면 모두 거부. 임시 파일을 만든 뒤 link 로 놓아 읽는 쪽이 반쪽 파일을 보지 않는다.
 # 이유는 한 줄씩 로그에 남긴다. 거부·없음이 실행을 실패시키지 않는다(항상 0). 호출 쪽이 기억 쓰기 잠금을 쥔 상태에서, 모델의 diary/ 변조 검사가 끝난 뒤에만 부른다(dream.sh).
+# @MX:ANCHOR [mem-apply-diary] 하루 회고 파일 검증·설치(날짜 선택은 diary_days_text)
+# @MX:SPEC docs/specs/memory-loop.md
 apply_diary() {
   local sdir=$1 offered=${2:-} line res
   [ -n "${offered//[[:space:]]/}" ] || return 0
@@ -1119,6 +1139,8 @@ hist_head7() { hist_git rev-parse --short=7 HEAD 2>/dev/null | head -1 | tr -cd 
 # 변경 이력(기억 폴더만 추적하는 별도 git). scripts/hist 는 읽기 전용 명령만 열어 주고, 쓰기는 이 함수로만 한다.
 # git-dir: $MARU_DATA/history.git, work-tree: Claude 설정 폴더. 허용 목록(info/exclude)은 매번 재생성한다.
 # 스킬 제안 폴더는 maru 저장소 안(중첩 .git)이라 추적할 수 없다.
+# @MX:ANCHOR [mem-hist-git] 이력 저장소 초기화·허용 목록 재생성·git 실행
+# @MX:SPEC docs/specs/memory-loop.md
 hist_git() {
   local gd="$MARU_DATA/history.git"
   if [ ! -d "$gd" ]; then
@@ -1179,6 +1201,8 @@ _maru_why() {
 }
 # _maru_resolve_tool <도구> <처음 실행 실패 원인(비어 있으면 처음부터 동작)>
 # 동작하면 0. 아니면 폴백을 찾아 PATH 앞에 두고, 없으면 MARU_ENV_ERR 를 채우고 1.
+# @MX:ANCHOR [cli-env-resolve] 도구 실행 확인과 폴백 디렉터리 선택
+# @MX:SPEC docs/specs/cli-install.md
 _maru_resolve_tool() {
   local t=$1 why=$2 d dirs
   [ -n "$why" ] || return 0
@@ -1248,6 +1272,8 @@ _maru_resolve_env() {
 # $MARU_DATA/profile.json 의 lang(앱이 쓴다) > ko. 로캘은 보지 않는다(launchd 처럼 LANG 이 없는 환경에서 기존 한국어 사용자가 바뀌지 않게).
 # 프로필은 믿지 않는 입력: O_NOFOLLOW|O_NONBLOCK 으로 열어 일반 파일인지 fstat 로 확인하고(FIFO·링크에 멈추지 않는다) 4096바이트 이하만 읽는다.
 # MARU_LANG 이 이미 유효하면 python 을 띄우지 않는다.
+# @MX:ANCHOR [cli-lang-t] MARU_LANG 해석(T 는 같은 파일 끝부분)
+# @MX:SPEC docs/specs/cli-install.md
 maru_resolve_lang() {
   local l=""
   case "${MARU_LANG:-}" in ko|en) return 0;; esac

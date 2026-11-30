@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 앱 아이콘과 트레이 아이콘을 만드는 도구
+// @MX:SPEC docs/specs/app-shell.md
 // 앱 아이콘(1024px PNG)과 메뉴 막대 트레이 아이콘 생성: `npx electron tools/make-icon.js` (Electron 오프스크린 캡처, 외부 다운로드 없음)
 //   --tray-only : build/trayTemplate.png(18x18)·trayTemplate@2x.png(36x36)만 만든다(앱 아이콘 icon.png 는 건드리지 않음)
 const { app, BrowserWindow } = require('electron');

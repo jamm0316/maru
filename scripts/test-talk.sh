@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 읽기 화면 기록 훅(talk-log.sh)의 시험
+# @MX:SPEC docs/specs/reading-view.md
 # 읽기 화면 기록 훅 시험: talk-log.sh(질문·최종 답변을 data/state/app/<session_id>.talk.jsonl 에 덧붙임; 이름은 훅 입력의 session_id)와 maru-claude.sh 의 --settings 배선, .claude/settings.json 의 훅 항목. 0=통과 1=실패.
 # 저장소를 임시 폴더로 복사해 거기서만 돈다(실제 data/ 는 건드리지 않는다). HOME·CLAUDE_CONFIG_DIR 도 임시 폴더로 강제한다.
 # 진짜 claude 는 부르지 않는다(가짜 claude 가 argv 만 기록). 네트워크 접속 없음.
@@ -725,10 +727,10 @@ mv "$R/prompts/read-surface.md" "$R/prompts/keep.md"; ln -s keep.md "$R/prompts/
 tl start "$(SIN resume)" MARU_SURFACE=1; checkall "지시문 파일이 링크: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
 rm "$R/prompts/read-surface.md"; printf '\377\376abc' > "$R/prompts/read-surface.md"
 tl start "$(SIN resume)" MARU_SURFACE=1; checkall "지시문이 UTF-8 아님: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4096)' > "$R/prompts/read-surface.md"; "$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4096)' > "$T/surf4096"
-tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 정확히 4096바이트: 출력함" same "$T/surf4096"
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4097)' > "$R/prompts/read-surface.md"
-tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 4097바이트: 출력 없음" quiet
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*6144)' > "$R/prompts/read-surface.md"; "$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*6144)' > "$T/surf6144"
+tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 정확히 6144바이트: 출력함" same "$T/surf6144"
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*6145)' > "$R/prompts/read-surface.md"
+tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 6145바이트: 출력 없음" quiet
 : > "$R/prompts/read-surface.md"; tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문이 빈 파일: 출력 없음" quiet
 rm "$R/prompts/read-surface.md" "$R/prompts/keep.md"; mkdir "$R/prompts/read-surface.md"
 tl start "$(SIN resume)" MARU_SURFACE=1; check "지시문 경로가 폴더: 출력 없음" quiet
@@ -740,7 +742,7 @@ tl start "$(SIN resume)" MARU_SURFACE=1; check "prompts 폴더를 되돌리면 �
 rm -rf "$R/prompts"; clean
 tl start "$(SIN resume)" MARU_SURFACE=1; checkall "prompts 폴더 없음: 출력 없음, 표지는 씀" quiet '&&' [ -f "$SF" ]
 clean
-check "실제 prompts/read-surface.md 가 4096바이트 이하이고 비어 있지 않음" sh -c '[ -s "$1" ] && [ "$(wc -c < "$1")" -le 4096 ]' _ "$REPO/prompts/read-surface.md"
+check "실제 prompts/read-surface.md 가 6144바이트 이하이고 비어 있지 않음" sh -c '[ -s "$1" ] && [ "$(wc -c < "$1")" -le 6144 ]' _ "$REPO/prompts/read-surface.md"
 
 echo "== maru-claude.sh: --settings 의 훅"
 cat > "$T/stub/claude" <<'EOS'
@@ -810,7 +812,7 @@ sp_none() { [ "$(sp_count)" = 0 ]; }
 want=$(cat "$SP")
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345
 checkall "앱 세션 + 훅 조건: --append-system-prompt 가 한 번 붙고 값이 prompts/read-surface.md 내용과 같음" [ "$(sp_count)" = 1 ] '&&' [ "$(sp_value)" = "$want" ] '&&' talk_check yes
-check "원본 파일이 비어 있지 않고 4096바이트 이하이며 코드 펜스가 없음" sh -c '[ -s "$1" ] && [ "$(wc -c < "$1")" -le 4096 ] && ! grep -qF "$2" "$1"' _ "$REPO/prompts/read-surface.md" "$(printf '\140\140\140')"
+check "원본 파일이 비어 있지 않고 6144바이트 이하이며 코드 펜스가 없음" sh -c '[ -s "$1" ] && [ "$(wc -c < "$1")" -le 6144 ] && ! grep -qF "$2" "$1"' _ "$REPO/prompts/read-surface.md" "$(printf '\140\140\140')"
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_SURFACE=1; checkall "MARU_NO_SURFACE=1: 안 붙음(훅은 그대로)" sp_none '&&' talk_check yes
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_SURFACE=0; check "MARU_NO_SURFACE=0: 붙음" [ "$(sp_count)" = 1 ]
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_TALK_LOG=1; check "MARU_NO_TALK_LOG=1: 안 붙음" sp_none
@@ -825,8 +827,8 @@ mv "$SP" "$SP.bak"; ln -s "$SP.bak" "$SP"
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일이 심볼릭 링크: 안 붙음" sp_none
 rm -f "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; checkall "지시문 파일 없음: 안 붙고 훅은 그대로" sp_none '&&' talk_check yes
 : > "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일이 비어 있음: 안 붙음" sp_none
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4097)' > "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일 4097바이트: 안 붙음" sp_none
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*4096)' > "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일 4096바이트: 붙음" [ "$(sp_count)" = 1 ]
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*6145)' > "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일 6145바이트: 안 붙음" sp_none
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("a"*6144)' > "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 파일 6144바이트: 붙음" [ "$(sp_count)" = 1 ]
 rm -f "$SP"; mkdir "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "지시문 경로가 폴더: 안 붙음" sp_none
 rmdir "$SP"; rm -f "$SP.bak"; cp "$REPO/prompts/read-surface.md" "$SP"
 # 사용자가 넘긴 인자: wrap_in 은 "$@" 를 환경 앞부분에 쓰므로 여기서는 직접 실행한다

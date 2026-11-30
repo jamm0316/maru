@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 매일 1회 놓친 세션을 회고하고 기억을 정리한다
+# @MX:SPEC docs/specs/memory-loop.md
 # 매일 1회 정리(dream): 놓친 세션 회고(sweep) → 기억 정리(consolidate) → 커밋
 # 테스트용: dream.sh --apply-deletions <memdir> <delete.txt>  (삭제 가드만 실행)
 # 결과는 data/state/last.dream 에도 `epoch|ok|skip|fail|코드|until` 한 줄로 남는다(lib.sh record_outcome).
@@ -45,6 +47,8 @@ acquire_lock "$DLOCK" 1 || { log "이미 실행 중 — 종료"; exit 0; }
 trap 'rm -rf "$DLOCK"; rotate_log "$LOG"' EXIT
 log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시간)"
 
+# @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
+# @MX:SPEC docs/specs/memory-loop.md
 # ---- a. Sweep: SessionEnd가 안 울린 세션 회고
 # 일이 필요한 것만 상한에 센다: UUID 이름이 아니거나, 이미 끝까지 처리했거나(state/<sid>.lines),
 # 이미 한 번 시도했거나(state/<sid>.swept) 하면 세지 않고 건너뜀. 오래된 것부터 처리해 시간 창(기본 36시간) 밖으로 밀려나지 않게 한다.
@@ -73,6 +77,8 @@ while IFS= read -r f; do
 done <<< "$cands"
 log "sweep 끝: 후보 ${found}개, 건너뜀 ${skipped}개, 처리 ${cnt}개(상한 $MAX_SWEEP)"
 
+# @MX:ANCHOR [mem-dream-consolidate] 모델 호출이 필요한지 판정하고 기억을 정리한다
+# @MX:SPEC docs/specs/memory-loop.md
 # ---- b. Consolidate: 모델 호출(sonnet)이 필요한 경우에만 부른다.
 # 마커 = `v2 <기억 본문 해시> <epoch>`(해시는 journal/·diary/ 제외, epoch 는 그 정리를 시작한 때에서 1분 앞). 옛 형식(해시만)은 한 번 정상 실행시킨다.
 # 다음을 모두 만족하면 모델을 부르지 않는다: (a) 본문이 마커 이후 안 바뀜 (b) 하루 회고를 맡길 날짜가 없음 (c) 마커 이후 덧붙은 중요도 8 이상 일지 항목이 없음.
@@ -123,6 +129,8 @@ if [ -n "$DREAM_FAKE_MODEL" ] && [ "$DREAM_ALLOW_FAKE" = "yes-i-am-testing" ]; t
   log "!! 테스트 훅 사용: $DREAM_FAKE_MODEL"
   out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" "$DREAM_FAKE_MODEL" </dev/null 2>&1)
 else
+# @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다
+# @MX:REASON 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다. dream 은 읽기 허용도 기억 폴더로만 좁혀 있다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   claude -p "$prompt" --model "$MODEL" \
   --no-session-persistence --permission-mode dontAsk \

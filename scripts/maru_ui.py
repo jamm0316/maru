@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# @MX:NOTE maru ui: 좁은 터미널에서 쓰는 마루 상황판(상태·기억·로그·제안·추천 탭)
+# @MX:SPEC docs/specs/cli-install.md
 """maru ui: cmux 우측 Dock 같은 좁은 터미널(40~60열)에서 쓰는 마루 상황판(curses, 표준 라이브러리만).
 
 사용: maru_ui.py [--once | --selftest | --suggest [번호]]

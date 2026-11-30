@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 마루 상태(기억 수, 마지막 회고·정리 결과, 대기 항목)를 읽기 전용으로 한 번 출력한다
+# @MX:SPEC docs/specs/cli-install.md
 # 마루 상태를 한 번 출력한다(읽기 전용: 파일을 쓰거나 지우지 않는다. 네트워크 요청도 하지 않는다).
 # 항목: 기억 파일 수, 마지막 회고(시각·결과), 마지막 새벽 정리(시각·결과), 대기 중 스킬 제안 수, Claude 로그인 상태.
 # 알 수 없는 항목은 텍스트 출력에서 생략하고 JSON 에서는 null 로 낸다.
@@ -26,6 +28,8 @@ PROPOSALS=${PROPOSALS:-$MARU_HOME/data/skill-proposals}
 
 # 로그에서 마지막 "시작" 줄을 찾아 (시각, 결과)를 낸다: last_run <로그> <시작 패턴(ERE)>
 # 결과 우선순위: 되돌림 > 실패(rc≠0) > 커밋 완료 > 변경 없음 > 진행 중/불명
+# @MX:ANCHOR [cli-status-lastrun] 로그에서 마지막 회고·정리 결과를 읽는다
+# @MX:SPEC docs/specs/cli-install.md
 last_run() {
   local log=$1 pat=$2 n
   [ -f "$log" ] || return 0

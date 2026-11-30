@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# @MX:NOTE maru todo: todos.txt 를 읽어 태그별로 보이고 번호로 프롬프트를 복사한다
+# @MX:SPEC docs/specs/todos.md
 """maru todo [번호]: data/todos.txt(`태그|중요도|제목|프롬프트`)를 태그별로 번호와 함께(태그 칸은 `태그/슬러그` 도 받아 태그로 묶는다) 출력한다.
 번호를 주면 그 항목의 프롬프트를 클립보드에 복사한다(전송하지 않는다). 프롬프트가 빈 항목은 사용자가 직접 할 일이다.
 파일은 신뢰할 수 없는 표시 데이터로 읽는다(일반 파일·64KB 이하·UTF-8·줄 형식 검사, 제어 문자 줄은 버림). 표준 라이브러리만 쓴다."""
@@ -16,6 +18,8 @@ from maru_ui import copy_suggestion        # noqa: E402
 MAX_BYTES, MAX_ITEMS = 64 * 1024, 12   # apply_todos 의 병합 결과 상한과 같다
 
 
+# @MX:ANCHOR [todo-cli-load] todos.txt 를 엄격히 읽는다(64KB, 12줄)
+# @MX:SPEC docs/specs/todos.md
 def load_todos(path):
     """[(tag, importance, title, prompt)] — 형식이 틀린 줄은 버린다. 파일 순서를 그대로 유지한다."""
     try:
@@ -44,12 +48,16 @@ def load_todos(path):
     return out[:MAX_ITEMS]
 
 
+# @MX:ANCHOR [todo-cli-hide-done] 최근 7일 완료 표시를 뺀다
+# @MX:SPEC docs/specs/todos.md
 def hide_done(items, donepath, now):
     """최근 7일 안에 완료/안 함으로 표시된 항목(최상위 태그와 제목 키가 모두 같은 것)을 뺀다. 다음 회고 전에도 앱과 목록이 같아지게 한다."""
     pairs = {(m[2], m[5]) for m in read_todo_done(donepath, int(now))}
     return [it for it in items if (it[0], title_key(it[2])) not in pairs] if pairs else items
 
 
+# @MX:ANCHOR [todo-cli-main] 목록 출력과 번호로 복사
+# @MX:SPEC docs/specs/todos.md
 def main(argv, runner=None, out=None):
     out = out or sys.stdout
     data = os.environ.get("MARU_DATA") or os.path.join(os.environ.get("MARU_HOME") or os.path.dirname(HERE), "data")

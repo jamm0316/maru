@@ -1,8 +1,10 @@
 <!doctype html>
+<!-- @MX:NOTE 앱 창의 화면 뼈대(CSP 포함) -->
+<!-- @MX:SPEC docs/specs/app-shell.md -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src maru-mm:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>마루</title>
 <link rel="stylesheet" href="../node_modules/@xterm/xterm/css/xterm.css">
@@ -12,7 +14,7 @@
 <div class="app" id="app">
   <header class="top">
     <div class="brand">
-      <svg width="36" height="36" viewBox="0 0 135 135" aria-hidden="true"><rect width="135" height="135" rx="30.1" fill="#17110B"/><circle cx="67.5" cy="67.5" r="40" fill="none" stroke="#FF8A2B" stroke-width="6"/><circle cx="67.5" cy="67.5" r="24" fill="none" stroke="#FF8A2B" stroke-width="2" stroke-dasharray="4 5"/><circle cx="67.5" cy="67.5" r="10" fill="#FF8A2B"/></svg>
+      <svg width="36" height="36" viewBox="0 0 135 135" aria-hidden="true"><rect width="135" height="135" rx="30.1" fill="var(--box)"/><circle cx="67.5" cy="67.5" r="40" fill="none" stroke="var(--or)" stroke-width="6"/><circle cx="67.5" cy="67.5" r="24" fill="none" stroke="var(--or)" stroke-width="2" stroke-dasharray="4 5"/><circle cx="67.5" cy="67.5" r="10" fill="var(--or)"/></svg>
       <div class="col"><span class="logo">MARU</span><span class="sub" data-i18n="brand.sub">총괄 매니저 · 온라인</span></div>
     </div>
     <div class="growth">
@@ -24,8 +26,8 @@
       <button type="button" class="btn ghost mem-open" id="mem-open" data-i18n="mem.open" data-i18n-aria="mem.open.aria" aria-label="기억 보기 열기">기억 보기</button>
     </div>
     <div class="sys">
-      <span class="sys-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF8A2A" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="14" height="6" fill="#FF8A2A" stroke="none"/></svg><span id="batt">배터리 -</span></span>
-      <span class="sys-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FF8A2A" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/></svg><span id="disk">여유 -</span></span>
+      <span class="sys-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--soft)" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="14" height="6" fill="var(--soft)" stroke="none"/></svg><span id="batt">배터리 -</span></span>
+      <span class="sys-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--soft)" stroke-width="2" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/></svg><span id="disk">여유 -</span></span>
       <span class="clock" id="clock">--:--</span>
     </div>
   </header>
@@ -70,7 +72,7 @@
       <div id="lang-note" class="hint lang-note" role="status" hidden></div>
       <div class="userbar" id="userbar">
         <button type="button" class="chip-user" id="user-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-i18n-aria="user.chip.aria" aria-label="사용자 메뉴">
-          <svg class="avatar" width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="#2A1A0C" stroke="#FF8A2A" stroke-width="2"/><circle cx="17" cy="17" r="10" fill="none" stroke="#FF8A2A" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/><text id="avatar-ch" x="17" y="22.5" text-anchor="middle" font-size="15" font-weight="700" fill="#FF8A2A">?</text></svg>
+          <svg class="avatar" width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="var(--sel)" stroke="var(--line2)" stroke-width="2"/><circle cx="17" cy="17" r="10" fill="none" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/><text id="avatar-ch" x="17" y="22.5" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">?</text></svg>
           <span class="uname" id="user-name"></span>
         </button>
         <button type="button" class="upgrade" id="upgrade-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-update"><span data-i18n="user.upgrade">업그레이드</span><span class="upd-dot" id="upd-dot" hidden></span></button>
@@ -83,17 +85,31 @@
         <button type="button" id="rc-toggle-read" class="rc-toggle" role="switch" aria-checked="false" hidden><span class="rc-track" aria-hidden="true"><span class="rc-thumb"></span></span><span class="rc-label"></span></button>
         <button type="button" class="btn ghost read-x" id="read-close" data-i18n="read.close" data-i18n-aria="read.close.aria" aria-label="읽기 화면 끄기">닫기</button>
       </div>
+      <div class="read-drop" id="read-drop" aria-hidden="true" hidden><span class="read-drop-msg" id="read-drop-msg"></span></div>
       <div class="read-body" id="read-body" role="log" aria-live="off" tabindex="0" data-i18n-aria="read.log.aria" aria-label="질문과 답변">
         <div class="read-col">
           <div class="read-list" id="read-list"></div>
           <p class="read-compacted" id="read-compacted" hidden></p>
           <div class="read-status" id="read-status" role="status" hidden></div>
+          <section class="read-ask" id="read-ask" role="group" data-i18n-aria="read.ask.aria" aria-label="마루의 질문" hidden></section>
         </div>
       </div>
       <div class="read-input-wrap">
         <div class="read-col">
+          <div class="read-fills" id="read-fills" role="list" data-i18n-aria="read.fill.aria" aria-label="채울 글" hidden></div>
+          <div class="read-paste-view" id="read-paste-view" role="group" data-i18n-aria="read.paste.aria" aria-label="붙여넣은 글" hidden>
+            <div class="read-paste-head">
+              <span class="read-paste-title" id="read-paste-title"></span>
+              <span class="read-paste-acts">
+                <button type="button" id="read-paste-unfold" class="btn" data-i18n="read.paste.unfold">입력창에 풀기</button>
+                <button type="button" id="read-paste-close" class="btn" data-i18n="read.paste.close">닫기</button>
+              </span>
+            </div>
+            <pre class="read-paste-pre" id="read-paste-pre" tabindex="0" data-i18n-aria="read.paste.pre.aria" aria-label="붙여넣은 글 전체"></pre>
+          </div>
           <div class="read-input" id="read-input">
             <ul class="read-cmds" id="read-cmds" role="listbox" data-i18n-aria="read.cmd.aria" aria-label="명령 목록" hidden></ul>
+            <div class="read-pastes" id="read-pastes" role="list" data-i18n-aria="read.paste.aria" aria-label="붙여넣은 글" hidden></div>
             <div class="read-att" id="read-att" role="list" data-i18n-aria="read.att.aria" aria-label="첨부한 이미지" hidden></div>
             <div class="read-input-row">
               <textarea id="read-ta" class="read-ta" rows="1" spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="read-cmds" data-i18n-aria="read.input.aria" aria-label="Claude 에게 보낼 글"></textarea>
@@ -197,11 +213,11 @@
     <aside class="right-col" aria-label="마루 상태" data-i18n-aria="right.aria">
       <section class="card core">
         <svg width="132" height="132" viewBox="0 0 220 220" role="img" id="core" aria-label="마루 코어: 대기">
-          <circle cx="110" cy="110" r="100" fill="none" stroke="#2B2119" stroke-width="2"/>
-          <g id="ring1" class="ring1"><circle id="ring1-arc" cx="110" cy="110" r="92" fill="none" stroke="#FF8A2A" stroke-width="3" stroke-dasharray="120 40 30 40" stroke-linecap="round"/></g>
-          <g id="ring2" class="ring2"><circle cx="110" cy="110" r="72" fill="none" stroke="#FFB46B" stroke-width="2" stroke-dasharray="8 10"/></g>
-          <g id="core-dot"><circle cx="110" cy="110" r="44" fill="#2A1A0C" stroke="#FF8A2A" stroke-width="2"/>
-          <circle cx="110" cy="110" r="18" fill="#FF8A2A"/></g>
+          <circle cx="110" cy="110" r="100" fill="none" stroke="var(--line)" stroke-width="2"/>
+          <g id="ring1" class="ring1"><circle id="ring1-arc" cx="110" cy="110" r="92" fill="none" stroke="var(--or)" stroke-width="3" stroke-dasharray="120 40 30 40" stroke-linecap="round"/></g>
+          <g id="ring2" class="ring2"><circle cx="110" cy="110" r="72" fill="none" stroke="var(--or2)" stroke-width="2" stroke-dasharray="8 10"/></g>
+          <g id="core-dot"><circle cx="110" cy="110" r="44" fill="var(--sel)" stroke="var(--or)" stroke-width="2"/>
+          <circle cx="110" cy="110" r="18" fill="var(--or)"/></g>
         </svg>
         <div class="col gap6 min0">
           <span class="eyebrow">STATUS</span>
@@ -304,6 +320,7 @@
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sb-title" aria-describedby="sb-under">
     <h2 class="dlg-title serif" id="sb-title"></h2>
     <div class="hint" id="sb-under"></div>
+    <div class="dlg-scroll">
     <div class="field"><span class="lbl" id="sb-folder-k"></span>
       <div class="sb-folder"><button type="button" class="btn" id="sb-pick" aria-describedby="sb-path sb-folder-hint"></button><span class="cs-path sb-path" id="sb-path"></span></div>
       <div class="hint" id="sb-folder-hint"></div></div>
@@ -321,8 +338,11 @@
     </div>
     <div class="sb-notify"><label class="tog"><input type="checkbox" id="sb-notify" checked aria-describedby="sb-notify-hint"><span id="sb-notify-k"></span></label>
       <div class="hint" id="sb-notify-hint"></div></div>
-    <div class="err" id="sb-err" role="alert"></div>
-    <div class="btn-row"><button type="button" class="btn ghost" id="sb-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn primary" id="sb-ok"></button></div>
+    </div>
+    <div class="dlg-foot">
+      <div class="err" id="sb-err" role="alert"></div>
+      <div class="dlg-foot-row"><span class="hint dlg-kbd" id="sb-kbd"></span><div class="btn-row"><button type="button" class="btn ghost" id="sb-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn primary" id="sb-ok"></button></div></div>
+    </div>
   </div>
 </div>
 
@@ -344,6 +364,7 @@
 <div class="backdrop" id="dlg-consent" hidden>
   <div class="dialog wide" role="alertdialog" aria-modal="true" aria-labelledby="cs-title" aria-describedby="cs-go">
     <h2 class="dlg-title serif" id="cs-title"></h2>
+    <div class="dlg-scroll">
     <div class="cs-k" id="cs-folder-k"></div><div class="cs-path" id="cs-folder"></div>
     <div class="cs-k" id="cs-what-k"></div><div class="cs-what" id="cs-what"></div>
     <div class="cs-k" id="cs-brief-k"></div><pre class="out cs-brief" id="cs-brief" tabindex="0"></pre>
@@ -355,8 +376,11 @@
       <div class="hint cs-team-note" id="cs-team-note" role="status"></div>
     </div>
     <div class="hint" id="cs-go"></div>
-    <div class="hint cs-scroll" id="cs-scroll" role="status"></div>
-    <div class="btn-row"><button type="button" class="btn ghost" id="cs-cancel"></button><button type="button" class="btn primary" id="cs-ok"></button></div>
+    </div>
+    <div class="dlg-foot">
+      <div class="hint cs-scroll" id="cs-scroll" role="status"></div>
+      <div class="dlg-foot-row"><span></span><div class="btn-row"><button type="button" class="btn ghost" id="cs-cancel"></button><button type="button" class="btn primary" id="cs-ok"></button></div></div>
+    </div>
   </div>
 </div>
 <div class="backdrop" id="dlg-settings" hidden>

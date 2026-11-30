@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# @MX:NOTE 세션 transcript(JSONL)를 회고용 읽기 쉬운 텍스트로 압축한다
+# @MX:SPEC docs/specs/memory-loop.md
 """세션 transcript(JSONL)를 읽기 쉬운 텍스트로 압축한다.
 사용: digest.py <transcript> <out> [--from-line N]
 N번째 줄 이후(앞의 N줄은 이미 처리됨)만 다룬다. stdout: "<사용자 턴 수> <전체 줄 수>"

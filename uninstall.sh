@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE install.sh 가 한 일만 되돌린다(훅·launchd·CLAUDE.md 블록). data/ 와 기억은 지우지 않는다
+# @MX:SPEC docs/specs/cli-install.md
 # install.sh 가 한 일만 되돌린다: SessionEnd 훅, launchd 작업, ~/.claude/CLAUDE.md 블록, 전역 recall 복사본.
 # data/(개인 데이터·변경 이력)와 기억 폴더는 지우지 않는다. 사용: ./uninstall.sh [--dry-run] [--with-cli] [--with-cmux]
 #   --with-cli: 이 저장소 bin/maru 를 가리키는 $MARU_BIN_DIR(기본 ~/.local/bin)/maru 링크만 제거
@@ -29,6 +31,8 @@ say() { printf '\n== %s\n' "$*"; }
 die() { echo "$(T "  실패: $*" "  Failed: $*")" >&2; echo "$(T "  여기서 중단합니다(이후 단계는 실행하지 않음)." "  Stopping here (later steps are not run).")" >&2; exit 1; }
 
 say "$(T "SessionEnd·SessionStart·Stop·PreCompact 훅 제거" "Removing the SessionEnd, SessionStart, Stop and PreCompact hooks")"
+# @MX:ANCHOR [cli-uninstall-hooks] 훅 항목 제거
+# @MX:SPEC docs/specs/cli-install.md
 "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --match "$MARU_HOME/scripts/reflect.sh" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 제거 실패" "SessionEnd hook removal failed")"
 for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh"; do
   "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" --match "$MARU_HOME/scripts/${spec#*:}" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 훅 제거 실패" "${spec%%:*} hook removal failed")"

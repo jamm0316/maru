@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 스쿼드(squads.py, maru-claude.sh, maru squad)의 시험
+# @MX:SPEC docs/specs/squads.md
 # 스쿼드 시험: squads.py(json·list·check·install·remove·propose), maru-claude.sh, maru squad, 내장 스쿼드, reflect.sh 의 제안 처리. 0=통과 1=실패.
 # 실제 홈·data/·~/.claude 는 건드리지 않는다: HOME/MARU_* 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.
 # 진짜 claude 는 부르지 않는다(임시 PATH 의 가짜 claude, REFLECT_FAKE_MODEL 시험 훅). 네트워크 접속 없음.

@@ -1,3 +1,5 @@
+# @MX:NOTE 마루가 하위 세션을 여는 길의 스크립트 쪽: 열기 요청, 초기 프롬프트, 보고 쓰기·읽기
+# @MX:SPEC docs/specs/child-sessions.md
 """마루가 하위(자식) 세션을 여는 길의 스크립트 쪽.
   open         maru open: 앱에 보낼 "자식 세션 열기" 요청 파일을 쓴다(<앱 data>/state/app/requests/, HMAC 서명)
   take-prompt  maru-claude.sh: 앱이 둔 초기 프롬프트 파일을 검증·읽기·삭제해 stdout 으로 낸다
@@ -111,6 +113,8 @@ def request_mac(key_hex, v, frm, cwd, title, project, at, prompt, squad=None):
     return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+# @MX:ANCHOR [child-open] 인자, 폴더, 브리핑을 검증하고 속도를 제한해 요청 파일을 쓴다
+# @MX:SPEC docs/specs/child-sessions.md
 def cmd_open(data, args):
     sess = os.environ.get("MARU_APP_SESSION", "")
     if not SESSION_RE.fullmatch(sess):
@@ -225,6 +229,10 @@ def walk_no_symlinks(base, parts):
     return True
 
 
+# @MX:ANCHOR [child-take-prompt] 프롬프트 파일을 검증해 읽고 삭제한다
+# @MX:SPEC docs/specs/child-sessions.md
+# @MX:WARN 허용 폴더, 소유자, 링크 검사를 줄이지 않는다
+# @MX:REASON 줄이면 남이 둔 파일이 첫 입력이 된다
 def cmd_take_prompt(data, args):
     """검증 통과 시 프롬프트 바이트를 stdout 에 그대로 쓰고(끝 개행 포함) 파일을 지운다. 실패면 이유 한 줄을 stderr 에 내고 1."""
     if len(args) != 1: return 1
@@ -345,6 +353,8 @@ def clean_text(s):
     return t.strip()
 
 
+# @MX:ANCHOR [child-report-write] 보고 파일을 쓰고 20개만 남긴다
+# @MX:SPEC docs/specs/child-sessions.md
 def cmd_report_write(data, args):
     if len(args) != 2: return 0
     projects_root, cwd_env = args
@@ -437,6 +447,8 @@ BARE_URL_RE = re.compile(r"\b([\w-]+(?:\.[\w-]+)+)/[^\s<>\"')\]]*")   # 스킴 �
 DASH_RUN_RE = re.compile(r"[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]{2,}")
 
 
+# @MX:WARN 보고 글을 무력화하는 처리를 약하게 고치지 않는다
+# @MX:REASON 약해지면 하위 세션이 읽은 외부 글이 마루에게 지시로 읽힌다
 def neutralize_report(s, limit):
     """보고 본문을 컨텍스트에 넣어도 안전하게: 비밀값 가림 → 명령처럼 보이는 줄 생략(도구 이름 목록 포함) → URL 은 scheme://host/… 로(스킴 없는 도메인도) →
     < > 치환 → 2개 이상 이어진 대시류와 === 무력화(구분선 위조 방지)."""
@@ -476,6 +488,8 @@ def _ws_children(me):
     return ids
 
 
+# @MX:ANCHOR [child-reports-read] 보고를 무력화해 블록으로 내고 읽은 곳으로 옮긴다
+# @MX:SPEC docs/specs/child-sessions.md
 def cmd_reports_read(data, args):
     global LANG
     LANG = _lang_from(data)

@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE maru 명령줄 런처: 하위 명령을 각 스크립트로 나누고 doctor 점검을 낸다
+# @MX:SPEC docs/specs/cli-install.md
 # maru 런처. 아무것도 설치·수정하지 않는다(PATH 등록 없음). bash 3.2 호환.
 # 사용: maru [ui|app|suggest [번호]|todo [번호]|squad ...|status|log [reflect|dream]|hist ...|doctor|help]
 set -u
@@ -39,13 +41,15 @@ maru — 개인 에이전트 마루 런처
   maru log [reflect|dream]   로그 마지막 줄 보기(기본 reflect)
   maru project list    열린 프로젝트 목록 / maru project add <태그> <슬러그> <제목>: 프로젝트 등록(인자 정확히 3개)
   maru project doc <태그/슬러그> [--show]   설계 문서 경로·상태(골격인지) / 내용 보기 / maru project docs: 열린 프로젝트의 문서 현황
-  maru open <폴더> [--project <태그/슬러그>] [--title <제목>] [--squad <slug>]   앱에 하위 세션 열기를 요청(앱 작업 공간 안에서만; 브리핑은 표준입력; --squad 는 맡을 팀, 확인 창에서 사용자가 바꿀 수 있음)
+  maru open <폴더> [--project <태그/슬러그>] [--title <제목>] [--squad <slug>]   앱에 하위 세션 열기를 요청(앱 작업 공간 안에서만; 브리핑은 표준입력; --squad 는 맡을 팀(처음 보는 폴더는 확인 창에서 사용자가 바꿀 수 있고, 연 적 있는 폴더는 그대로 적용됨))
   maru hist ...        기억 변경 이력(읽기 전용: log show diff status ls-files). maru hist design ...: 설계 문서 이력
   maru doctor          읽기 전용 점검
   maru help            이 도움말
 USAGE
 }
 
+# @MX:ANCHOR [cli-doctor] 읽기 전용 점검 출력
+# @MX:SPEC docs/specs/cli-install.md
 doctor() {
   local bad=0 lib_rc out
   ok()   { printf 'OK    %s\n' "$*"; }
@@ -148,6 +152,8 @@ doctor() {
 
 cmd=${1:-}
 [ $# -gt 0 ] && shift
+# @MX:ANCHOR [cli-dispatch] 하위 명령 분기
+# @MX:SPEC docs/specs/cli-install.md
 case "$cmd" in
   "") cd "$MARU_HOME" && exec "$MARU_HOME/scripts/maru-claude.sh" ;;
   squad)
@@ -155,6 +161,8 @@ case "$cmd" in
     export MARU_DATA
     sub=${1:-list}; [ $# -gt 0 ] && shift
     case "$sub" in list|check|install|remove) ;; *) echo "squad: list | check <폴더> | install <폴더> [--replace] [--ack-warnings] | remove [--proposal] <slug>" >&2; exit 2 ;; esac
+    # @MX:ANCHOR [squad-cli] maru squad 하위 명령을 squads.py 로 넘긴다
+    # @MX:SPEC docs/specs/squads.md
     exec python3 -I "$MARU_HOME/scripts/squads.py" "$sub" "$@" ;;
   project)
     need_env

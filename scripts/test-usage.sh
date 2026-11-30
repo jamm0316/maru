@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 플랜 사용량(usage-status.sh의 usage.json 쓰기·통과·재귀 방지)의 시험
+# @MX:SPEC docs/specs/cli-install.md
 # 플랜 사용량 띠 시험: usage-status.sh(statusLine 명령: data/usage.json 쓰기·통과·재귀 방지)와 maru-claude.sh 의 --settings(statusLine) 배선. 0=통과 1=실패.
 # 저장소를 임시 폴더로 복사해 거기서만 돈다(실제 data/ 는 건드리지 않는다). HOME·CLAUDE_CONFIG_DIR 도 임시 폴더로 강제한다(~/.claude 는 읽지도 쓰지도 않는다).
 # 진짜 claude 는 부르지 않는다(가짜 claude 가 argv 만 기록). 네트워크 접속 없음.

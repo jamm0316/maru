@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 'use strict';
+// @MX:NOTE 릴리스 파일의 분리 서명을 만드는 소유자용 도구
+// @MX:SPEC docs/specs/app-shell.md
 // 릴리스 서명 도구(소유자용). Ed25519 분리 서명.
 //   node sign-release.js keygen <개인키경로>          키 쌍 생성: 공개키(base64 32바이트)를 출력, 개인키는 0600 으로 저장(덮어쓰기 거부)
 //   node sign-release.js sign <개인키경로> <SHA256SUMS> [출력경로]   기본 출력은 <SHA256SUMS>.sig (서명의 base64)

@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 텔레그램 지시를 받는 상시 세션(tmux 안의 claude --channels)을 시작·중지·점검한다
+# @MX:SPEC docs/specs/cli-install.md
 # 텔레그램으로 지시를 받는 상시 세션(tmux 안의 claude --channels).
 # 사용: telegram.sh start [--unattended] | stop | status | attach | logs [줄 수]
 # 설치·토큰 입력·페어링은 사용자가 직접 한다(docs/manual.ko.md 「텔레그램으로 지시하기」). 이 스크립트는 아무것도 설치하지 않고 토큰 파일을 읽지 않는다.
@@ -37,6 +39,10 @@ check_config() {
 
 # access.json 상태: 0=allowlist 이고 허용 발신자 1명 이상·허용 그룹 없음, 1=그 외. 이유는 ACCESS_WHY 에.
 ACCESS_WHY=""
+# @MX:ANCHOR [cli-telegram-access] 접근 목록(allowlist) 안전 판정
+# @MX:SPEC docs/specs/cli-install.md
+# @MX:WARN 이 판정을 느슨하게 하지 않는다
+# @MX:REASON 느슨하면 허용하지 않은 사람의 메시지가 상시 세션에 들어간다
 access_ready() {
   have jq || { ACCESS_WHY="jq 가 없어 접근 설정을 확인할 수 없음"; return 1; }
   [ -f "$ACCESS_FILE" ] || { ACCESS_WHY="접근 파일 없음(아직 페어링 전)"; return 1; }
@@ -71,6 +77,8 @@ pane_blockers() {
 desc() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do echo "$c"; desc "$c"; done; }
 
 # tmux 안에서 도는 루프(내부용).
+# @MX:ANCHOR [cli-telegram-loop] 종료하면 백오프로 다시 시작하는 루프
+# @MX:SPEC docs/specs/cli-install.md
 loop() {
   check_config || exit 1
   mkdir -p "$STATE"; : > "$RST_FILE"

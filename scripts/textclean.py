@@ -1,3 +1,5 @@
+# @MX:NOTE 모델이 쓴 글에서 제어·서식·보이지 않는 문자와 태그 흉내를 지우는 공용 함수
+# @MX:SPEC docs/specs/memory-loop.md
 """apply_suggestions / apply_journal / apply_todos 공용: 모델이 쓴 텍스트에서 제어·서식·보이지 않는 문자를 가려낸다.
 lib.sh 의 python3 -I 블록이 sys.path 에 이 폴더를 넣고 import 한다."""
 import unicodedata
@@ -43,6 +45,8 @@ def defang_angle(s):
     return s.translate(_ANGLE)
 
 
+# @MX:ANCHOR [mem-textclean] 모델이 쓴 글에서 제어 문자·태그 흉내를 지운다
+# @MX:SPEC docs/specs/memory-loop.md
 def neutralize_body(s):
     """일지 문장 하나를 컨텍스트에 넣어도 안전한 형태로 바꾼다(쓸 때·읽을 때 같은 함수):
     백틱 제거, < > -> ‹ ›, [ ] -> ( ), 앞쪽 # 와 @ 제거(@ 는 일지 줄의 태그 표기와 헷갈리지 않게).
@@ -268,6 +272,8 @@ TODO_DONE_TITLE_MAX = 60       # apply_todos 의 제목 상한과 같다
 TODO_DONE_WINDOW = 7 * 86400   # "최근" 의 기준
 
 
+# @MX:WARN 제목 정규형을 app/lib.js 의 titleKey 와 맞춰 둔다(완전히 같지는 않다)
+# @MX:REASON 두 함수의 제목 정규형이 어긋나면 앱이 가린 항목을 셸이 되살린다
 def title_key(title):
     """할 일 제목 중복 판정 키(apply_todos 와 같은 규칙): 공백 접기 + casefold."""
     return " ".join(title.split()).casefold()

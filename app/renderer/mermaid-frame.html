@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- @MX:NOTE mermaid 그림을 그리는 격리 프레임의 문서 -->
+<!-- @MX:SPEC docs/specs/reading-view.md -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src maru-mm://frame; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>mermaid</title>
+<style>
+html{color-scheme:dark}
+html,body{margin:0;padding:0;background:transparent;overflow:auto;scrollbar-width:thin}
+#out{display:block;padding:8px 0}
+#out svg{display:block;margin:0 auto;max-width:100%;height:auto}
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script src="vendor/mermaid.min.js"></script>
+<script src="mermaid-frame.js"></script>
+</body>
+</html>

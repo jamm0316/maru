@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 마루 세션의 프롬프트 훅: 자식 세션 보고를 읽어 컨텍스트로 낸다
+# @MX:SPEC docs/specs/child-sessions.md
 # UserPromptSubmit 훅(마루 세션용): 마루가 연 자식 세션들이 남긴 보고(state/app/reports/<내 MARU_WS>/)를 읽지 않은 것만 컨텍스트로 낸다.
 # stdout 이 그대로 컨텍스트에 붙는다. 읽은 보고는 reports/<id>/read/ 로 옮긴다. 항상 exit 0, 보고가 없으면 아무것도 쓰지 않는다.
 # 보고가 없을 때는 python 을 띄우지 않고 셸만으로 끝낸다(목표 < 150ms). 훅 JSON 은 쓰지 않는다.

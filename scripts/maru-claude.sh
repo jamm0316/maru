@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 마루 세션 실행기: 스쿼드·훅·화면 블록 지시문을 붙여 claude 를 exec 한다
+# @MX:SPEC docs/specs/app-shell.md
 # 마루 세션 실행기: 스쿼드(scripts/squads.py json)가 있으면 `claude --agents <JSON>` 으로, 아니면 그냥 `claude` 로 exec 한다.
 # 스쿼드 문제(python3 없음·검증 실패·JSON 이상)로 마루가 못 뜨는 일은 없어야 한다: 어떤 실패든 스쿼드 없이 실행한다.
 # 받은 인자는 그대로 claude 에 넘긴다(앱이 할 일의 원래 세션을 이어 열 때 `--resume <uuid>` 가 여기로 온다). 스쿼드 유무와 무관하다.
@@ -6,20 +8,26 @@
 # 하위 세션(앱이 마루의 요청으로 연 작업 공간): MARU_CHILD_PROMPT_FILE(앱이 $MARU_DATA/state/app/prompts/ 에 둔 초기 프롬프트 파일)이 검증을 통과하면
 # 내용을 읽고 파일을 지운 뒤 `claude … -- <프롬프트>` 로 넘긴다(프롬프트는 셸 명령줄이 아니라 argv 한 개로만 간다).
 # 잘못된 파일이면 stderr 한 줄을 남기고, 빈 세션으로 조용히 뜨지 않게 고정 안내문을 첫 입력으로 넣는다. 이 환경변수는 claude 와 그 자식에게 넘기지 않는다.
-# 하위 세션의 팀(MARU_CHILD_SQUAD=<slug>, 앱이 사용자 확인을 거쳐 정한다): slug 형식이 맞고 `squads.py session-agent <slug>` 가 sq-<slug>-session 을 내줄 때만(그 스쿼드가 JSON 에 실제로 담길 때) `--agent sq-<slug>-session` 을 붙여
+# 하위 세션의 팀(MARU_CHILD_SQUAD=<slug>, 처음 보는 폴더는 앱이 사용자 확인을 거쳐, 연 적 있는 폴더는 요청대로 정한다): slug 형식이 맞고 `squads.py session-agent <slug>` 가 sq-<slug>-session 을 내줄 때만(그 스쿼드가 JSON 에 실제로 담길 때) `--agent sq-<slug>-session` 을 붙여
 # 세션의 메인 스레드가 그 스쿼드 총괄로 돌게 한다(사용자와 직접 대화하는 메인 세션용 에이전트). 아니면 무시하고 stderr 한 줄만 남긴다(세션은 그대로 뜬다). 이 환경변수도 claude 와 그 자식에게 넘기지 않는다.
 # (MARU_CHILD_ADD_DIR 는 더 이상 쓰지 않는다: 하위 세션은 설계 문서를 세션 시작 컨텍스트로만 받는다. 값이 있어도 무시한다.)
 SCRIPTS=$(cd "${BASH_SOURCE[0]%/*}" 2>/dev/null && pwd -P) || SCRIPTS=""
+# @MX:ANCHOR [child-wrapper] 프롬프트 파일과 팀 환경변수를 받아 claude 인자로 바꾼다
+# @MX:SPEC docs/specs/child-sessions.md
 pfile=${MARU_CHILD_PROMPT_FILE:-}
 unset MARU_CHILD_PROMPT_FILE
 csq=${MARU_CHILD_SQUAD:-}
 unset MARU_CHILD_SQUAD
 json=""; lib_ok=""
+# @MX:WARN 스쿼드 준비가 실패해도 마루 세션이 뜨는 폴백을 지킨다
+# @MX:REASON 이 폴백이 깨지면 스쿼드 문제 하나로 마루 세션이 뜨지 않는다
 if [ -n "$SCRIPTS" ] && [ -z "${MARU_NO_SQUADS:-}" ]; then
   # lib.sh 가 python3 를 실제로 실행해 보고(필요하면 폴백 경로를 PATH 앞에 둠) 판정한다. 실패하면 스쿼드 없이 간다.
   if MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" 2>/dev/null; then
     lib_ok=1
     export MARU_HOME MARU_DATA
+    # @MX:ANCHOR [squad-launch-json] JSON 생성 실패를 빈 값으로 삼켜 폴백한다
+    # @MX:SPEC docs/specs/squads.md
     json=$(python3 -I "$SCRIPTS/squads.py" json </dev/null) || json=""
   fi
 fi
@@ -61,8 +69,12 @@ if [ -n "$csq" ]; then
   # 어떤 에이전트를 쓸지는 squads.py 가 정한다: 그 slug 가 JSON 에 실제로 담기는 스쿼드일 때만 sq-<slug>-session(메인 스레드용)을 출력한다(아니면 출력 없이 실패).
   # 래퍼가 JSON 키를 접두로 짐작하지 않는다(다른 스쿼드의 팀원 이름과 겹칠 수 있다). 값은 argv 배열로만 넘긴다.
   if [ -n "$csq_ok" ] && [ -n "$json" ] && [ -n "$lib_ok" ]; then
+    # @MX:ANCHOR [squad-launch-session] --agent 를 붙일지 정한다
+    # @MX:SPEC docs/specs/squads.md
     sess=$(python3 -I "$SCRIPTS/squads.py" session-agent "$csq" </dev/null 2>/dev/null) || sess=""
     [ "$sess" = "sq-$csq-session" ] || sess=""
+    # @MX:WARN session-agent 호출 뒤 지금 쓰는 JSON 에 그 에이전트 키가 있는지 다시 확인한다
+    # @MX:REASON 두 번 읽는 사이에 스쿼드가 바뀌어도 없는 에이전트를 --agent 로 넘기지 않게 한다
     case "$json" in *"\"$sess\":{"*) ;; *) sess="" ;; esac   # 두 번 읽는 사이에 바뀌었을 때를 대비해 지금 쓰는 JSON 에도 그 키가 있는지 확인
   fi
   if [ -n "$sess" ]; then agent=(--agent "$sess")
@@ -75,7 +87,7 @@ fi
 #     같은 조건에서 UserPromptSubmit·Stop 에 talk-log.sh 훅(timeout 5)도 붙여 질문·최종 답변을 data/state/app/<id>.talk.jsonl 에 남긴다(앱 읽기 화면용). MARU_NO_TALK_LOG=1 이면 붙이지 않는다.
 #     PreToolUse·PostToolUse 에도 같은 조건으로 talk-log.sh pre/post(timeout 5)를 상태 훅 뒤에 붙여 도구 활동을 data/state/app/<id>.act.jsonl 에 남긴다.
 #     SessionStart·PreCompact 에도 같은 조건으로 talk-log.sh start/compact(timeout 5)를 붙여 세션 시작 표지 data/state/app/<id>.sess 를 남긴다.
-#     화면 블록 지시문: talk-log 훅이 실제로 `--settings` 에 들어갔을 때만(surf_want=1) prompts/read-surface.md 를 `--append-system-prompt` 로 더한다. MARU_NO_SURFACE=1 이거나, prompts 폴더나 파일이 링크이거나·파일이 보통 파일이 아니거나·비었거나·4096바이트 초과이거나,
+#     화면 블록 지시문: talk-log 훅이 실제로 `--settings` 에 들어갔을 때만(surf_want=1) prompts/read-surface.md 를 `--append-system-prompt` 로 더한다. MARU_NO_SURFACE=1 이거나, prompts 폴더나 파일이 링크이거나·파일이 보통 파일이 아니거나·비었거나·6144바이트 초과이거나,
 #     사용자 인자에 이미 --append-system-prompt/--system-prompt(-file 포함)가 있으면 붙이지 않고 지금과 똑같이 실행한다.
 #     지시문을 실제로 붙였을 때만 환경변수 MARU_SURFACE 를 claude 에 넘긴다. 사용자 인자에 --resume(--resume=…, -r) 또는 --continue(-c)가 있으면 값은 resume, 없으면 1 이다.
 #     talk-log.sh start 훅이 이 값을 읽는다: resume 이면 resume·clear·compact 에서, 1 이면 resume 에서만 지시문을 표준출력에 쓴다(이어 연 세션에는 --append-system-prompt 가 전달되지 않기 때문이다).
@@ -85,6 +97,11 @@ sset=()
 sysp=()
 unset MARU_SURFACE   # 밖에서 넣은 값이 쓰이지 않게 한다. 지시문을 붙였을 때만 아래에서 다시 정한다
 surf_want=""; tk_arg=""   # 환경변수로 들어온 값이 쓰이지 않게 앱 세션 분기 밖에서 비워 둔다
+#  3) 질문 훅(docs/plans/ask-hook.md): talk-log 훅과 같은 조건(앱 세션, MARU_NO_STATE_HOOKS·MARU_NO_TALK_LOG 아님)에서, MARU_NO_ASK=1 이 아닐 때만
+#     PreToolUse 에 matcher AskUserQuestion 인 별도 항목(ask-hook.sh, timeout 600)을 붙이고 환경변수 MARU_ASK=1 을 claude 에 넘긴다(이 훅은 MARU_ASK=1 일 때만 동작한다).
+#     저장소 루트 세션은 같은 항목이 .claude/settings.json 에 있으므로 --settings 로 붙이지 않고 MARU_ASK=1 만 넘긴다. 붙이지 않은 실행에는 MARU_ASK 가 없다(밖에서 들어온 값은 먼저 지운다).
+unset MARU_ASK
+ask_arg=""; ask_root=""
 if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
   sroot=${SCRIPTS%/*}; shere=$(pwd -P 2>/dev/null) || shere=""
   sh_arg=""; su_arg=""; tk_arg=""
@@ -93,7 +110,11 @@ if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
     # 읽기 화면 기록 훅은 상태 훅과 같은 조건에서만 붙인다(MARU_NO_TALK_LOG=1 이면 붙이지 않는다)
     if [ -n "$sh_arg" ] && [ -f "$SCRIPTS/talk-log.sh" ] && [ ! -L "$SCRIPTS/talk-log.sh" ] && [ -x "$SCRIPTS/talk-log.sh" ] && [ "${MARU_NO_TALK_LOG:-}" != 1 ]; then tk_arg="$SCRIPTS/talk-log.sh"; fi
     # 마루 저장소 자체에서 뜬 세션: 기록 훅이 저장소의 .claude/settings.json 으로 돈다(여기서 --settings 로 붙이지 않는다). 읽기 화면이 그 기록을 그리므로 화면 블록 지시문도 붙인다
-    if [ -n "$shere" ] && [ "$shere" = "$sroot" ] && [ -f "$SCRIPTS/talk-log.sh" ] && [ ! -L "$SCRIPTS/talk-log.sh" ] && [ -x "$SCRIPTS/talk-log.sh" ] && [ "${MARU_NO_TALK_LOG:-}" != 1 ]; then surf_want=1; fi
+    if [ -n "$shere" ] && [ "$shere" = "$sroot" ] && [ -f "$SCRIPTS/talk-log.sh" ] && [ ! -L "$SCRIPTS/talk-log.sh" ] && [ -x "$SCRIPTS/talk-log.sh" ] && [ "${MARU_NO_TALK_LOG:-}" != 1 ]; then surf_want=1; ask_root=1; fi
+    if [ -n "$tk_arg" ] || [ -n "$ask_root" ]; then
+      if [ "${MARU_NO_ASK:-}" = 1 ] || [ ! -f "$SCRIPTS/ask-hook.sh" ] || [ -L "$SCRIPTS/ask-hook.sh" ] || [ ! -x "$SCRIPTS/ask-hook.sh" ]; then ask_root=""
+      else [ -n "$tk_arg" ] && ask_arg="$SCRIPTS/ask-hook.sh"; fi
+    fi
   fi
   if [ -f "$SCRIPTS/usage-status.sh" ] && [ ! -L "$SCRIPTS/usage-status.sh" ] && [ -x "$SCRIPTS/usage-status.sh" ] && [ -z "${MARU_NO_USAGE_STATUS:-}" ]; then su_arg="$SCRIPTS/usage-status.sh"; fi
   if [ -n "$sh_arg$su_arg" ]; then
@@ -118,6 +139,9 @@ if sys.argv[1]:
         q = shlex.quote(sys.argv[3])
         for ev, a in (("UserPromptSubmit", "user"), ("Stop", "assistant"), ("PreToolUse", "pre"), ("PostToolUse", "post")):
             d["hooks"][ev][0]["hooks"].append({"type": "command", "command": q + " " + a, "timeout": 5})
+        # 질문 훅: AskUserQuestion 에만 거는 별도 PreToolUse 항목(다른 도구에는 걸리지 않는다)
+        if sys.argv[4]:
+            d["hooks"]["PreToolUse"].append({"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": shlex.quote(sys.argv[4]), "timeout": 600}]})
         # 세션 시작 표지 훅(SessionStart·PreCompact): 상태 훅이 없는 이벤트라 이 훅만 든 항목을 새로 만든다
         for ev, a in (("SessionStart", "start"), ("PreCompact", "compact")):
             d["hooks"][ev] = [{"hooks": [{"type": "command", "command": q + " " + a, "timeout": 5}]}]
@@ -140,12 +164,12 @@ if sys.argv[2]:
                 d["statusLine"]["padding"] = pd
             break
 print(json.dumps(d, separators=(",", ":")))
-' "$sh_arg" "$su_arg" "$tk_arg" 2>/dev/null) || sj=""
+' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" 2>/dev/null) || sj=""
     case "$sj" in
       '{"hooks":{'*|'{"statusLine":{'*)
         sset=(--settings "$sj")
         # talk-log 훅이 실제로 이 JSON 에 들어갔을 때만 화면 블록 지시문을 붙인다
-        case "$sj" in '{"hooks":{'*) [ -n "$tk_arg" ] && surf_want=1 ;; esac
+        case "$sj" in '{"hooks":{'*) [ -n "$tk_arg" ] && surf_want=1; [ -n "$ask_arg" ] && export MARU_ASK=1 ;; esac
         # 표지(훅을 붙였을 때만): id 형식(agent-state.sh 와 같은 규칙)이 맞고 폴더가 링크가 아닐 때만. 실패해도 세션은 그대로 뜬다
         sid=$MARU_APP_SESSION; sdir=$sroot/data/state/app
         case "$sid" in *[!A-Za-z0-9-]*) sid="" ;; esac
@@ -157,18 +181,22 @@ print(json.dumps(d, separators=(",", ":")))
   fi
 fi
 # 화면 블록 지시문: talk-log 훅이 실제로 --settings 에 들어갔을 때(surf_want=1)만, MARU_NO_SURFACE=1 이 아니고 사용자 인자에 시스템 프롬프트 옵션이 없을 때만
-# prompts/read-surface.md(prompts 폴더와 파일이 링크가 아닌 보통 파일, 1~4096바이트)를 `--append-system-prompt` 로 붙인다. 하나라도 어긋나면 붙이지 않는다.
+# prompts/read-surface.md(prompts 폴더와 파일이 링크가 아닌 보통 파일, 1~6144바이트)를 `--append-system-prompt` 로 붙인다. 하나라도 어긋나면 붙이지 않는다.
+# @MX:ANCHOR [surf-prompt-launch] 지시문 파일(read-surface.md)을 검사해 시스템 프롬프트에 붙인다
+# @MX:SPEC docs/specs/surface-block.md
+# @MX:WARN 지시문 크기 한도 6144바이트를 talk-log.sh 의 한도와 같게 유지한다
+# @MX:REASON 한쪽만 바꾸면 두 길 중 한 곳에서 지시문이 빠진다
 if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE:-}" != 1 ]; then
   sdirp=${SCRIPTS%/*}/prompts; sfile=$sdirp/read-surface.md; surf_ok=1
   for a in "$@"; do
     case "$a" in --system-prompt|--system-prompt=*|--system-prompt-file|--system-prompt-file=*|--append-system-prompt|--append-system-prompt=*|--append-system-prompt-file|--append-system-prompt-file=*) surf_ok="" ;; esac
   done
   if [ -n "$surf_ok" ] && [ -d "$sdirp" ] && [ ! -L "$sdirp" ] && [ -f "$sfile" ] && [ ! -L "$sfile" ]; then
-    # 한 번만 읽는다(끝 x 로 개행 보존). 4097바이트까지 읽어 읽은 바이트 수가 1~4096 인지 다시 확인한다
-    stext=$(LC_ALL=C head -c 4097 "$sfile" 2>/dev/null; printf x); stext=${stext%x}
+    # 한 번만 읽는다(끝 x 로 개행 보존). 6145바이트까지 읽어 읽은 바이트 수가 1~6144 인지 다시 확인한다
+    stext=$(LC_ALL=C head -c 6145 "$sfile" 2>/dev/null; printf x); stext=${stext%x}
     ssz=$(export LC_ALL=C; printf '%s' "${#stext}")
     case "$ssz" in ''|*[!0-9]*) ;; *)
-      if [ "$ssz" -ge 1 ] && [ "$ssz" -le 4096 ]; then
+      if [ "$ssz" -ge 1 ] && [ "$ssz" -le 6144 ]; then
         stext=$(printf '%s' "$stext")
         if [ -n "$stext" ]; then
           sysp=(--append-system-prompt "$stext")
@@ -182,6 +210,18 @@ if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE:-}" != 1 ]; then
     esac
   fi
 fi
+# 저장소 루트 세션: 질문 훅은 .claude/settings.json 에서 온다. 훅이 동작하도록 MARU_ASK=1 만 넘긴다
+[ -n "$ask_root" ] && export MARU_ASK=1
+# 앱이 pty 환경에 넣은 MARU_ASK_PUB(답 서명 검증용 공개 모듈러스)는 건드리지 않고 그대로 넘긴다. MARU_ASK 를 내보내지 않는 실행에서는 쓸 곳이 없으므로 지운다.
+# @MX:ANCHOR [ask-hook-wire] 질문 훅을 붙이고 MARU_ASK·MARU_ASK_PUB 를 넘기거나 지운다(시작 부분의 unset MARU_ASK 도 같은 배선)
+# @MX:SPEC docs/specs/ask-hook.md
+# @MX:WARN MARU_ASK 가 1 이 아니면 MARU_ASK_PUB 를 지우는 아래 줄을 그대로 둔다
+# @MX:REASON 밖에서 온 값이 남으면 질문 훅이 켜진 것으로 오해한다
+[ "${MARU_ASK:-}" = 1 ] || unset MARU_ASK_PUB
+# @MX:ANCHOR [squad-launch-exec] 스쿼드가 있을 때만 --agents 로 exec 한다
+# @MX:SPEC docs/specs/squads.md
+# @MX:ANCHOR [shell-wrapper-script] 스쿼드와 훅을 붙여 claude 를 exec 하는 끝줄
+# @MX:SPEC docs/specs/app-shell.md
 case "$json" in
   "{\"sq-"*) exec claude --agents "$json" ${agent[@]+"${agent[@]}"} ${sset[@]+"${sset[@]}"} ${sysp[@]+"${sysp[@]}"} "$@" ${post[@]+"${post[@]}"} ;;
 esac

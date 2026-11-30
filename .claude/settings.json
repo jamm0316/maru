@@ -93,6 +93,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/ask-hook.sh",
+            "timeout": 600
+          }
+        ]
       }
     ],
     "PostToolUse": [

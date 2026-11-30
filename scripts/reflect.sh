@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 세션 종료 후 대화를 회고해 기억·일지·할 일을 갱신한다(훅 모드와 실행 모드)
+# @MX:SPEC docs/specs/memory-loop.md
 # 세션 종료 후 회고(학습 루프). 훅 모드(stdin JSON) / 실행 모드(--run <transcript> <session_id>)
 # 실행 모드 종료 코드: 0 성공 / 10 의도적 건너뜀(새 내용 없음·턴 부족·입력 부적합) / 11 실패(되돌림·환경 오류 포함) / 12 잠금 시간 초과
 #   / 13 나중에 다시 시도할 건너뜀(백오프 대기·사용량 게이트·기억 폴더 검증 실패 — dream 의 sweep 이 처리 완료로 표시하지 않는다)
@@ -46,6 +48,8 @@ resolve_tp() {
   printf '%s' "$r"
 }
 
+# @MX:ANCHOR [mem-reflect-hook] 훅 입력을 검증하고 실행 모드를 백그라운드로 띄운다
+# @MX:SPEC docs/specs/memory-loop.md
 # ---- 훅 모드: 절대 막거나 실패하지 않는다
 if [ "${1:-}" != "--run" ]; then
   [ -n "${AGENT_REFLECTING:-}" ] && exit 0
@@ -60,6 +64,8 @@ if [ "${1:-}" != "--run" ]; then
   exit 0
 fi
 
+# @MX:ANCHOR [mem-reflect-run] 백오프·잠금·다이제스트·게이트·모델 호출·검증의 본류
+# @MX:SPEC docs/specs/memory-loop.md
 # ---- 실행 모드
 sid="$3"
 valid_sid "$sid" || { log "[run] session_id 형식 오류"; record_outcome reflect skip other; exit 10; }
@@ -142,6 +148,8 @@ if [ -n "$REFLECT_FAKE_MODEL" ] && [ "$REFLECT_ALLOW_FAKE" = "yes-i-am-testing" 
   log "[$short] !! 테스트 훅 사용"
   out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" "$REFLECT_FAKE_MODEL" </dev/null 2>&1)
 else
+# @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다
+# @MX:REASON 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   claude -p "$prompt" --model "$MODEL" \
   --no-session-persistence --permission-mode dontAsk \
@@ -179,6 +187,8 @@ fail_reset reflect
 backoff_reset "$sid"
 record_outcome reflect ok
 
+# @MX:ANCHOR [mem-reflect-apply] 모델 산출물(제안·일지·할 일)을 셸이 설치하는 구역
+# @MX:SPEC docs/specs/memory-loop.md
 # staging -> skill-proposals/ (skills/에는 절대 쓰지 않는다. 사람이 검토 후 설치)
 today=$(date +%F)
 for d in "$STAGE"/*; do

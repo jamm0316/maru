@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 선택 옵션(--with-cli, --with-cmux)과 dock-check 의 회귀 시험
+# @MX:SPEC docs/specs/cli-install.md
 # scripts/optional.sh(--with-cli, --with-cmux)와 maru_config.py dock-check 회귀 시험. 0=통과 1=실패.
 # 실제 홈은 쓰지 않는다: 시작 시 HOME/XDG_CONFIG_HOME/MARU_* 를 mktemp 폴더로 강제하고, 임시 경로가 아니면 즉시 종료한다.
 set -u

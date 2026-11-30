@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE install.sh 가 쓰는 launchd plist 렌더·검증·교체 함수(source 전용)
+# @MX:SPEC docs/specs/cli-install.md
 # T <한국어> <영어>: MARU_LANG 이 en 이면 영어, 아니면 한국어 문구(호출 시점에 읽는다)
 type T >/dev/null 2>&1 || T() { if [ "${MARU_LANG:-ko}" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 # install.sh 가 쓰는 launchd plist 렌더·검증·교체 함수 (source 전용). 호출 전에 lib.sh 로 python3 가 동작하는 PATH 를 만들어 둔다.
@@ -60,6 +62,10 @@ plist_preflight() {
 # install_launchd <label> <템플릿> <plist 경로> <dry: 빈 값 또는 1> [백업 폴더]
 # 순서: 임시 파일에 렌더 → 검증 → (통과한 뒤에만) 기존 작업 bootout → plist 교체 → bootstrap.
 # 검증 전에는 기존 plist 와 로드된 작업을 건드리지 않는다. bootstrap 이 끝내 실패하면 이전 plist 로 되돌려 다시 올린다.
+# @MX:ANCHOR [cli-launchd-install] 렌더·검증·교체·복원 순서의 plist 설치
+# @MX:SPEC docs/specs/cli-install.md
+# @MX:WARN 검증이 끝나기 전에 기존 plist 와 로드된 작업을 건드리지 않는다
+# @MX:REASON 건드리면 새벽 정리가 조용히 멈춘다
 install_launchd() {
   local label=$1 tpl=$2 plist=$3 dry=${4:-} bdir=${5:-} tmp new prev="" why uid i ok=""
   uid=$(id -u)

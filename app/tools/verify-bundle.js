@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 빌드한 번들의 서명과 실린 파일을 검증하는 게이트
+// @MX:SPEC docs/specs/app-shell.md
 // 빌드 게이트: 최종 dist 번들이 codesign 검증을 통과해야 하고, 실린 payload 가 package.json 의 extraResources 와 맞아야 한다.
 const { execFileSync } = require('child_process');
 const fs = require('fs');

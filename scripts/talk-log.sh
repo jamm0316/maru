@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 읽기 화면용 훅: 질문·최종 답변·활동을 세션별 기록 파일에 덧붙이고 화면 블록 지시문을 낸다
+# @MX:SPEC docs/specs/reading-view.md
 # Claude Code 훅에서 호출: 마루 앱이 띄운 세션의 질문과 최종 답변을 data/state/app/<session_id>.talk.jsonl 에 한 줄씩 덧붙인다(앱 읽기 화면용).
 #   파일 이름은 훅 입력 JSON 의 session_id(Claude 세션 id)다. 영문·숫자·- 만, 8~64자일 때만 쓴다(없거나 형식이 틀리면 아무것도 쓰지 않는다).
 #   그래서 앱을 다시 켜거나 터미널을 다시 시작해 같은 Claude 세션을 이어 열어도 같은 파일에 이어 쓴다.
@@ -77,8 +79,11 @@ if [ "$role" = start ] || [ "$role" = compact ]; then
   #   maru-claude.sh 가 지시문을 실제로 붙였을 때만 환경변수 MARU_SURFACE 를 넘긴다(이어 열기 인자가 있으면 resume, 없으면 1).
   #   start 이고 MARU_SURFACE 가 있을 때 prompts/read-surface.md 를 표준출력에 그대로 쓴다. 값 1 은 source 가 resume 일 때만, 값 resume 은 resume·clear·compact 일 때 쓴다.
   #   다른 값이거나 source 가 startup 이면 쓰지 않는다. MARU_NO_SURFACE=1 이면 쓰지 않는다.
-  #   prompts 폴더와 파일을 O_NOFOLLOW 로 열고(폴더 안의 상대 이름), 보통 파일이며 1~4096바이트이고 UTF-8 일 때만 쓴다.
+  #   prompts 폴더와 파일을 O_NOFOLLOW 로 열고(폴더 안의 상대 이름), 보통 파일이며 1~6144바이트이고 UTF-8 일 때만 쓴다.
   #   순서: 표지 쓰기를 먼저 하고 지시문을 쓴다. 한쪽이 실패하거나 건너뛰어도 다른 쪽은 한다.
+  # 아래 heredoc(EOF_SESS)은 파이썬 본문이다. 앵커 자리 `def write_surface():` 가 그 안에 있어 heredoc 바로 위에 둔다.
+  # @MX:ANCHOR [surf-prompt-hook] 이어 열기 때 지시문을 표준출력으로 낸다(heredoc 안 def write_surface)
+  # @MX:SPEC docs/specs/surface-block.md
   SESS=""
   read -r -d '' SESS <<'EOF_SESS'
 import json, os, re, stat, sys, time
@@ -147,7 +152,7 @@ def write_surface():
         os.close(dfd)
     try:
         st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or not 1 <= st.st_size <= 4096:
+        if not stat.S_ISREG(st.st_mode) or not 1 <= st.st_size <= 6144:
             return
         body = b""
         while len(body) < st.st_size:
@@ -179,6 +184,9 @@ fi
 if [ "$role" = pre ] || [ "$role" = post ]; then
   # 활동 기록(pre·post): 아래 파이썬이 data/state/app/<session_id>.act.jsonl 에 한 줄을 덧붙인다
   # 표준 라이브러리만 쓰므로 python 은 -I -S 로 띄운다(site 를 읽지 않아 시작이 빠르다). 입력은 python 이 직접 1048577바이트까지 읽는다.
+  # 아래 heredoc(EOF_ACT)은 파이썬 본문이다. 경고 자리 `def shrink():` 가 그 안에 있어 heredoc 바로 위에 둔다.
+  # @MX:WARN 활동 기록 줄이기(heredoc 안 def shrink)는 잠금을 잡고 읽어 오래된 줄을 버린다. 잠금 규칙을 지킨다
+  # @MX:REASON 잠금 규칙을 어기면 동시에 쓰는 훅끼리 줄이 깨진다
   ACT=""
   read -r -d '' ACT <<'EOF_ACT'
 import json, os, re, stat, sys, time, unicodedata, fcntl
@@ -461,6 +469,9 @@ input=""; hitlimit=0
 input=${input%x}
 [ "$(printf '%s' "$input" | LC_ALL=C wc -c | tr -d ' ')" -ge 1048576 ] 2>/dev/null && hitlimit=1
 [ -n "$input" ] || exit 0
+# 아래 `python -c '...'` 작은따옴표 문자열은 파이썬 본문이다. 앵커 자리 `MAXTEXT, MAXREAD, HIGH, KEEP = ` 가 그 안에 있어 문자열 바로 위에 둔다.
+# @MX:ANCHOR [read-talk-hook] 기록 줄 한도(글 65536자, 줄 240, 남길 200줄)를 정한다(아래 python 문자열 안 MAXTEXT 줄)
+# @MX:SPEC docs/specs/reading-view.md
 printf '%s' "$input" | "$py" -I -c '
 import json, os, re, stat, sys, time, fcntl
 role, dirpath, hit = sys.argv[1], sys.argv[2], sys.argv[3] == "1"

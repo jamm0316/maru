@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 할 일·태그·승격·일지 보관(apply_todos, maru todo)의 시험
+# @MX:SPEC docs/specs/todos.md
 # 할 일(todos)·태그·승격·일지 보관 시험: apply_todos, maru todo, 태그 일지, 태그 기억·색인 검증, archive_journal, dream.sh. 0=통과 1=실패.
 # 실제 홈·기억 폴더·data/·~/.claude 는 건드리지 않는다: HOME/MARU_*/PROJECTS 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.
 # 진짜 claude 는 부르지 않는다(REFLECT_FAKE_MODEL + REFLECT_ALLOW_FAKE 시험 훅).

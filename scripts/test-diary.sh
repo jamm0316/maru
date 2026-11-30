@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 하루 회고(diary) 날짜 선택·검증·설치와 dream.sh 연동의 시험
+# @MX:SPEC docs/specs/memory-loop.md
 # 하루 회고(diary) 시험: diary_days_text 날짜 선택, apply_diary 검증·설치, dream.sh 연동(변조 되돌림·hist 커밋), 프롬프트 자리표시자. 0=통과 1=실패.
 # 실제 홈·기억 폴더·data/·~/.claude 는 건드리지 않는다: HOME/MARU_*/PROJECTS 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.
 # 진짜 claude 는 부르지 않는다(DREAM_FAKE_MODEL + DREAM_ALLOW_FAKE 시험 훅).

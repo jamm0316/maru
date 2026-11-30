@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 일지 검증·설치, 회고의 일지 경로, journal-tick, session-context 의 회귀 시험
+# @MX:SPEC docs/specs/memory-loop.md
 # 일지(journal) 회귀 시험: apply_journal, reflect.sh 의 일지 경로, journal-tick.sh, session-context.sh, 훅 등록. 0=통과 1=실패.
 # 실제 홈·기억 폴더·data/·~/.claude 는 건드리지 않는다: HOME/MARU_*/PROJECTS 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.
 # 진짜 claude 는 부르지 않는다(REFLECT_FAKE_MODEL + REFLECT_ALLOW_FAKE 시험 훅).

@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE SessionStart 훅: 최근 일지와 기억 색인을 세션 시작 컨텍스트로 낸다
+# @MX:SPEC docs/specs/memory-loop.md
 # SessionStart 훅: 최근 일지(오늘·어제)를 세션 컨텍스트로 넣는다. stdout 이 그대로 컨텍스트에 붙는다. 모델 호출 없음.
 # 어떤 오류에도 세션을 막지 않는다(항상 exit 0, 출력할 게 없으면 아무것도 쓰지 않는다).
 # 재귀 방지: 회고·정리의 헤드리스 claude -p 는 AGENT_REFLECTING=1 로 돈다. 그 세션에는 아무것도 넣지 않는다.
@@ -9,6 +11,9 @@ input=$(cat)
 MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
 unset MARU_LIB_SOFT
 cwd=$(printf '%s' "$input" | jq -r '.cwd // empty | tostring' 2>/dev/null)
+# 아래 heredoc 은 파이썬 본문이다. 앵커 자리 `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` 가 그 안에 있어 heredoc 바로 위에 둔다.
+# @MX:ANCHOR [mem-session-context] 세션 시작 컨텍스트의 크기 상한과 출력 구성(heredoc 안 TOTAL_CAP)
+# @MX:SPEC docs/specs/memory-loop.md
 python3 -I - "$MEM" "$MARU_HOME" "$cwd" "$SCRIPTS" "${MARU_LANG:-ko}" "$MARU_DATA" "${MARU_PROJECT:-}" <<'PY' || true
 import datetime, os, re, stat, sys
 mem, home, cwd, libdir = sys.argv[1:5]

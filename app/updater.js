@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 앱과 저장소의 업데이트를 확인하고 서명을 검증해 받는다
+// @MX:SPEC docs/specs/app-shell.md
 // 업데이트 모듈: 앱(dmg, GitHub 릴리스)과 저장소(git ff-only)를 각각 확인·갱신한다. 외부 의존성 없음.
 // electron 은 installAndRelaunch 안에서만 지연 로드한다(순수 node 에서 테스트 가능).
 const https = require('https');
@@ -322,6 +324,10 @@ function create(userOpts = {}) {
     return found;
   }
 
+  // @MX:ANCHOR [shell-updater-verify] 서명, 체크섬 순서로 검증해 받는다
+  // @MX:SPEC docs/specs/app-shell.md
+  // @MX:WARN 서명 검증보다 앞에서 체크섬 파일을 믿지 않는다
+  // @MX:REASON 믿으면 변조된 앱이 설치된다
   async function downloadAndVerify(info, onProgress) {
     const r = info && info._release;
     if (!r || typeof r !== 'object' || !parseSemver(r.version) || r.dmgName !== `Maru-${r.version}-arm64.dmg`

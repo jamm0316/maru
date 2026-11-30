@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 하위 세션(maru open, 초기 프롬프트, 보고)과 프로젝트 설계 문서의 시험
+# @MX:SPEC docs/specs/child-sessions.md
 # 하위 세션·설계 문서 시험: maru open(요청 파일), maru-claude.sh 의 초기 프롬프트(MARU_CHILD_ADD_DIR 는 무시), 자식→마루 보고(journal-tick 쓰기·child-reports.sh 읽기),
 # 프로젝트 설계 문서(골격·CLI·검증 설치·이력·프롬프트 발췌·session-context). 0=통과 1=실패.
 # 실제 홈·data/·~/.claude 는 건드리지 않는다: HOME/MARU_*/PROJECTS 를 mktemp 폴더로 강제하고 임시 경로가 아니면 종료한다.
@@ -88,7 +90,9 @@ sys.exit(0 if cmds == ["\"$CLAUDE_PROJECT_DIR\"/scripts/agent-state.sh busy", "\
 check "settings.json: PreToolUse·PostToolUse 는 agent-state.sh busy 가 먼저, 뒤에 talk-log.sh pre/post" "$REAL_PY" -I -c '
 import json, sys
 h = json.load(open(sys.argv[1]))["hooks"]
-ok = all([x["command"] for g in h[k] for x in g["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/agent-state.sh busy", "\"$CLAUDE_PROJECT_DIR\"/scripts/talk-log.sh " + a] and len(h[k]) == 1 for k, a in (("PreToolUse", "pre"), ("PostToolUse", "post")))
+# PreToolUse 에는 matcher AskUserQuestion 인 질문 훅 항목이 하나 더 있다(docs/plans/ask-hook.md)
+ok = all([x["command"] for x in h[k][0]["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/agent-state.sh busy", "\"$CLAUDE_PROJECT_DIR\"/scripts/talk-log.sh " + a] and "matcher" not in h[k][0] and len(h[k]) == n for k, a, n in (("PreToolUse", "pre", 2), ("PostToolUse", "post", 1)))
+ok = ok and h["PreToolUse"][1]["matcher"] == "AskUserQuestion" and [x["command"] for x in h["PreToolUse"][1]["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/ask-hook.sh"]
 sys.exit(0 if ok else 1)' "$REPO/.claude/settings.json"
 check "추적 파일에 개인 절대 경로가 없음(신규 파일)" sh -c '! grep -l "/Users[/]" "$1"/scripts/child.py "$1"/scripts/designdoc.py "$1"/scripts/child-reports.sh "$1"/scripts/test-child.sh >/dev/null 2>&1' _ "$REPO"
 
@@ -386,7 +390,11 @@ assert set(h) - {"SessionStart", "PreCompact"} == set(want), sorted(h)
 for k, v in want.items():
     # UserPromptSubmit·Stop·PreToolUse·PostToolUse 에는 상태 훅 뒤에 기록 훅(talk-log.sh, timeout 5)이 하나 더 붙는다
     extra = {"UserPromptSubmit": "user", "Stop": "assistant", "PreToolUse": "pre", "PostToolUse": "post"}.get(k)
-    assert len(h[k]) == 1 and len(h[k][0]["hooks"]) == (2 if extra else 1)
+    # PreToolUse 에는 질문 훅 항목(matcher AskUserQuestion, ask-hook.sh, timeout 600)이 하나 더 있다
+    assert len(h[k]) == (2 if k == "PreToolUse" else 1) and len(h[k][0]["hooks"]) == (2 if extra else 1)
+    if k == "PreToolUse":
+        q = h[k][1]
+        assert q["matcher"] == "AskUserQuestion" and len(q["hooks"]) == 1 and shlex.split(q["hooks"][0]["command"]) == [sys.argv[2].replace("agent-state.sh", "ask-hook.sh")] and q["hooks"][0]["timeout"] == 600 and q["hooks"][0]["type"] == "command", q
     c = shlex.split(h[k][0]["hooks"][0]["command"])
     assert c == [sys.argv[2], v], c
     if extra:
@@ -1476,7 +1484,9 @@ rec=$(as_rc "$T/good" "ok-1" idle '{"cwd":"/tmp/z","background_tasks":[{"status"
 rec=$(as_rc "$T/good" "ok-1" busy "$(jq -nc --arg c "/$("$REAL_PY" -c 'print("가"*1100)')" '{cwd:$c}')"); check "cwd 가 크면 cwd 만 빠지고 rc 는 유지" [ "$("$REAL_PY" -I -c 'import json,sys;d=json.loads(sys.argv[1]);print("cwd" in d, d.get("rc"))' "$rec")" = "False True" ]
 
 echo "== 부작용·비밀 점검"
-check "실제 data/ 에 쓰지 않음(이 시험이 만든 파일 없음)" [ -z "$(find "$REPO/data" -type f ! -name usage.json ! -name '*.talk.jsonl' ! -name '*.act.jsonl' ! -name '*.act.lock' ! -name '*.sess' ! -name '*.ctx' -newer "$T/good/python3" \( -path '*/state/app/*' -o -path '*/projects/*' -o -name 'design-history.git' \) 2>/dev/null | head -1)" ]
+# 앱이 10초마다 갱신하는 *.askon 과 질문 훅 파일(*.ask.json, *.ask.ans.json, *.ask.json.tmp.*)은 이 시험이 쓴 것이 아니므로 제외한다.
+# state/app 아래는 떠 있는 다른 세션의 상태 파일(<id>.json, *.hooked, read-stats.json 등)도 걸리므로, 이 시험이 만든 세션 id(outside-12345, PA, cccccccc-0000…, ASID, short)의 파일만 본다.
+check "실제 data/ 에 쓰지 않음(이 시험이 만든 파일 없음)" [ -z "$(find "$REPO/data" -type f ! -name usage.json ! -name '*.talk.jsonl' ! -name '*.act.jsonl' ! -name '*.act.lock' ! -name '*.sess' ! -name '*.ctx' ! -name '*.askon' ! -name '*.ask.json' ! -name '*.ask.ans.json' ! -name '*.ask.json.tmp.*' -newer "$T/good/python3" \( -path '*/projects/*' -o -name 'design-history.git' -o \( -path '*/state/app/*' \( -name 'outside-12345*' -o -name "$PA*" -o -name 'cccccccc-0000-0000-0000*' -o -name "$ASID*" -o -name 'short*' \) \) \) 2>/dev/null | head -1)" ]
 check "실제 ~/.claude 에 쓰지 않음(임시 HOME 만 사용)" [ -d "$FAKE_HOME/.claude/projects" ]
 
 echo

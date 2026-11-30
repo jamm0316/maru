@@ -1,4 +1,6 @@
 'use strict';
+// @MX:NOTE 앱 순수 함수와 소스 구역을 점검하는 시험 모음(node test.js)
+// @MX:SPEC docs/specs/app-shell.md
 const assert = require('assert');
 const L = require('./lib');
 const I = require('./i18n');
@@ -183,6 +185,106 @@ t('파일 드롭: 경로 검증·인용·조립', () => {
   assert.strictEqual(paste(['/ok', '/bad\n']), null); // 하나라도 틀리면 전부 거부
   for (const r of ['invalid', 'inactive', 'busy-ui', 'not-ready', 'no-term', 'too-many', 'missing']) for (const lg of I.LANGS) assert.ok(I.STR[lg]['drop.' + r], lg + r);
   assert.strictEqual(L.dropNoticeKey('zzz'), 'drop.invalid');
+});
+t('읽기 화면 파일 놓기: 경로 글·받는 상태·분류·끼워 넣기', () => {
+  const T = (a) => L.buildDropText(a);
+  // 읽기 입력창에 넣는 글: 큰따옴표(경로에 큰따옴표가 있으면 백틱), 탈출 없음, 공백 하나로 잇기
+  const M = (a) => L.buildDropMessage(a);
+  assert.strictEqual(M(['/a b/c.txt']), '"/a b/c.txt"');
+  assert.strictEqual(M(['/a/b"c.txt']), '`/a/b"c.txt`');
+  assert.strictEqual(M(['/a/b"`c']), null, '둘 다 있으면 받지 않는다');
+  assert.strictEqual(M(['/ok', '/a/b"`c']), null, '하나라도 못 받으면 전체 실패');
+  assert.strictEqual(M(['/x/one.txt', '/y z/two "q".md', "/it's/한글 파일.png"]), '"/x/one.txt" `/y z/two "q".md` "/it\'s/한글 파일.png"');
+  assert.strictEqual(M(['/a\\b']), '"/a\\b"', '백슬래시 탈출은 하지 않는다');
+  for (const sp of [' ', ' ', ' ', ' ', ' ', ' ', '　']) assert.strictEqual(M(['/a' + sp + 'b']), '"/a' + sp + 'b"', '유니코드 공백 U+' + sp.codePointAt(0).toString(16));
+  for (const bad of [['/a/b\nc'], ['/a/\u0000'], ['/a/‮b'], ['/a/​b'], ['rel'], [], Array.from({ length: 11 }, (_, i) => '/f/' + i), '/a', null]) assert.strictEqual(M(bad), null);
+  for (const p of [['/a'], ['/a"b'], ['/a b', '/c'], ['/"x"'], ['/`x`']]) assert.ok(!/^[\/!#]/.test(M(p)), '/ ! # 로 시작하지 않는다');
+  // 빈 입력창에 넣은 결과는 슬래시 명령으로 판정되지 않는다(옛 모양 buildDropText 는 판정된다)
+  for (const p of [['/a b/c.txt'], ['/a"b'], ['/x', '/y z']]) {
+    const r = L.readDropInsert('', 0, 0, M(p), []); assert.ok(r.ok);
+    assert.strictEqual(L.slashCmdOf(r.value), null); assert.strictEqual(L.slashEnterAction(r.value, [], false), 'send');
+    assert.strictEqual(L.readPasteCmdBlock([{ id: 'p1', text: 'x' }], r.value), false);
+    assert.strictEqual(L.readCleanSend(r.value).ok, true);
+  }
+  assert.ok(L.slashCmdOf(L.readDropInsert('', 0, 0, T(['/a b/c.txt']), []).value), '옛 모양은 슬래시 명령으로 판정된다(이 시험이 고친 문제)');
+  assert.strictEqual(T(['/tmp/a b.png']), '/tmp/a\\ b.png');
+  assert.strictEqual(T(['/tmp/한글 파일.png', "/x/it's"]), "/tmp/한글\\ 파일.png /x/it\\'s"); // 한글은 그대로, 공백·따옴표는 탈출, 여러 개는 공백 하나로 잇는다
+  assert.strictEqual(L.buildDropPaste(['/tmp/a b']), '\x1b[200~' + T(['/tmp/a b']) + ' \x1b[201~'); // 터미널 쪽 결과는 그대로
+  assert.ok(!/[\x00-\x1f\x7f]/.test(T(['/a b/c', '/한/글 d'])), '감싸개·제어 문자 없음');
+  for (const bad of [['/a/b\nc'], ['/a/\x1b[201~x'], ['/a/\u0000'], ['rel'], [], ['/ok', '/bad\r'], Array.from({ length: 11 }, (_, i) => '/f/' + i), '/a', null]) assert.strictEqual(T(bad), null);
+  assert.ok(T(Array.from({ length: 10 }, (_, i) => '/f/' + i)));
+  // 받는 상태
+  const ok = { on: true, hidden: false, modal: false, detail: false, sending: false, ended: false, hasWs: true };
+  assert.strictEqual(L.readDropCan(ok), true);
+  for (const k of ['on', 'hasWs']) assert.strictEqual(L.readDropCan({ ...ok, [k]: false }), false, k);
+  for (const k of ['hidden', 'modal', 'detail', 'sending', 'fillBusy', 'pasting', 'ended']) assert.strictEqual(L.readDropCan({ ...ok, [k]: true }), false, k);
+  assert.strictEqual(L.readDropCan(null), false);
+  assert.strictEqual(L.readDropWhy(ok), '');
+  for (const k of ['sending', 'fillBusy', 'pasting']) assert.strictEqual(L.readDropWhy({ ...ok, [k]: true }), 'wait', k);
+  for (const k of ['hidden', 'modal', 'detail', 'ended']) assert.strictEqual(L.readDropWhy({ ...ok, [k]: true }), 'ui', k);
+  assert.strictEqual(L.readDropWhy({ ...ok, on: false, sending: true }), 'ui', '창 때문이면 busy-ui 쪽이 먼저');
+  assert.strictEqual(L.readDropWhy(null), 'ui');
+  // 빈도 제한: 10초에 20번
+  { let st = []; for (let i = 0; i < 20; i++) { const r = L.readDropRate(st, 1000 + i); assert.ok(r.ok); st = r.stamps; }
+    assert.strictEqual(L.readDropRate(st, 1500).ok, false, '21번째');
+    assert.strictEqual(L.readDropRate(st, 1000 + 10000).ok, true, '가장 오래된 호출이 10초를 지나면 다시 받는다');
+    assert.strictEqual(L.readDropRate(st, 1019 + 10000).stamps.length, 1, '지난 호출은 버린다');
+    assert.strictEqual(L.readDropRate(null, 5).ok, true); assert.strictEqual(L.readDropRate(['x', NaN], 5).stamps.length, 1); }
+  // main 판정 순서(read:drop-paths 가 부르는 순수 판정)
+  const g0 = { hasWs: true, isArray: true, count: 1, active: true, nativeBusy: false, readOn: true, hasTerm: true, stamps: [], nowMs: 100, paths: ['/a b'] };
+  const G = (o) => L.readDropGate({ ...g0, ...o });
+  assert.deepStrictEqual({ ok: G({}).ok, text: G({}).text }, { ok: true, text: '"/a b"' });
+  assert.strictEqual(G({ hasWs: false }).reason, 'invalid'); assert.strictEqual(G({ isArray: false }).reason, 'invalid'); assert.strictEqual(G({ count: 0 }).reason, 'invalid');
+  assert.strictEqual(G({ count: 11 }).reason, 'too-many');
+  assert.strictEqual(G({ active: false }).reason, 'inactive');
+  assert.strictEqual(G({ nativeBusy: true }).reason, 'busy-ui');
+  assert.strictEqual(G({ readOn: false }).reason, 'invalid', '읽기 화면이 켜져 있다고 main 이 알 때만');
+  assert.strictEqual(G({ readOn: undefined }).reason, 'invalid'); assert.strictEqual(G({ hasTerm: false }).reason, 'invalid', 'pty 가 없으면');
+  assert.strictEqual(G({ stamps: Array.from({ length: 20 }, () => 99) }).reason, 'rate');
+  assert.strictEqual(G({ paths: ['/a"`b'] }).reason, 'invalid'); assert.strictEqual(G({ paths: ['rel'] }).reason, 'invalid');
+  assert.strictEqual(G({ active: false, nativeBusy: true, readOn: false }).reason, 'inactive', '앞선 판정이 이긴다');
+  assert.strictEqual(G({ nativeBusy: true, readOn: false }).reason, 'busy-ui');
+  assert.strictEqual(L.readDropGate(null).reason, 'invalid');
+  assert.strictEqual(L.dropNoticeKey('rate'), 'drop.wait'); assert.strictEqual(L.dropNoticeKey('wait'), 'drop.wait');
+  for (const lg of I.LANGS) for (const k of ['drop.wait', 'read.input.dropwait', 'read.input.dropime']) assert.ok(I.STR[lg][k], lg + k);
+  // 분류
+  const MB = 1024 * 1024; const f = (type, size) => ({ type, size });
+  assert.deepStrictEqual(L.readDropPlan([f('image/png', 5), f('', 9), f('image/jpeg', 6), f('application/pdf', 3)], 4, 10 * MB), { images: [0, 2], others: [1, 3], big: false, over: false });
+  assert.deepStrictEqual(L.readDropPlan([f('image/png', 1), f('image/gif', 1), f('image/webp', 1)], 2, 10 * MB), { images: [0, 1], others: [], big: false, over: true }, '남은 자리만큼만');
+  assert.strictEqual(L.readDropPlan([f('image/png', 1)], 0, 10 * MB).over, true);
+  assert.deepStrictEqual(L.readDropPlan([f('image/png', 10 * MB + 1), f('image/png', 10 * MB)], 4, 10 * MB), { images: [1], others: [], big: true, over: false });
+  assert.deepStrictEqual(L.readDropPlan([f('image/png', 0), f('text/plain', 4), f('image/', 4), f('imagex/png', 4)], 4, 10 * MB).others, [0, 1, 2, 3], '크기 0·이미지 아닌 것은 경로');
+  // 끼워 넣기
+  const ins = (v, s, e, tx, c) => L.readDropInsert(v, s, e, tx, c);
+  assert.deepStrictEqual(ins('', 0, 0, '"/a"'), { ok: true, value: '"/a" ', at: 0, put: '"/a" ', caret: 5 });
+  assert.deepStrictEqual(ins('보고', 2, 2, '"/a"'), { ok: true, value: '보고 "/a" ', at: 2, put: ' "/a" ', caret: 8 }, '앞 글자가 공백이 아니면 공백 하나');
+  assert.deepStrictEqual(ins('보고 ', 3, 3, '"/a"'), { ok: true, value: '보고 "/a" ', at: 3, put: '"/a" ', caret: 8 });
+  assert.deepStrictEqual(ins('줄\n', 2, 2, '"/a"'), { ok: true, value: '줄\n"/a" ', at: 2, put: '"/a" ', caret: 7 }, '줄바꿈 뒤에는 공백을 더하지 않는다');
+  assert.deepStrictEqual(ins('앞뒤', 1, 1, '"/a"'), { ok: true, value: '앞 "/a" 뒤', at: 1, put: ' "/a" ', caret: 7 }, '가운데 끼움');
+  assert.deepStrictEqual(ins('abcd', 1, 3, '"/a"'), { ok: true, value: 'abc "/a" d', at: 3, put: ' "/a" ', caret: 9 }, '선택(bc)은 바꾸지 않고 선택의 끝에 넣는다');
+  { const r = ins('abcd', 1, 3, '"/a"'); assert.strictEqual(r.value.slice(1, 3), 'bc'); assert.strictEqual(r.value, 'abcd'.slice(0, r.at) + r.put + 'abcd'.slice(r.at), 'at·put 으로 value 를 다시 만들 수 있다(execCommand 입력용)'); }
+  assert.deepStrictEqual(ins('abc ', 0, 4, 'x'), { ok: true, value: 'abc x ', at: 4, put: 'x ', caret: 6 }, '전체 선택이 공백으로 끝나면 공백을 더하지 않는다');
+  assert.strictEqual(ins('x', NaN, undefined, '"/a"').value, 'x "/a" ', '자리가 틀리면 끝');
+  const max = L.READ_SEND_MAX;
+  assert.strictEqual(ins('a'.repeat(max - 5), max - 5, max - 5, '"/a"').ok, false, '앞 공백+글+뒤 공백까지 센다');
+  assert.strictEqual(ins('a'.repeat(max - 6), max - 6, max - 6, '"/a"').ok, true);
+  assert.strictEqual(ins('', 0, 0, 'b'.repeat(max)).reason, 'toolong');
+  assert.strictEqual(ins('', 0, 0, '"/ab"', ['c'.repeat(max - 3)]).reason, 'toolong', '카드 글까지 합쳐');
+  assert.strictEqual(ins('', 0, 0, '"/a\nb"').reason, 'invalid'); assert.strictEqual(ins('', 0, 0, '').reason, 'invalid'); assert.strictEqual(ins('', 0, 0, '"/a\x1b"').reason, 'invalid');
+  // 배선(정적): main 은 글만 돌려주고 터미널·표지를 건드리지 않는다
+  const nodefs = require('fs'); const mainSrc = nodefs.readFileSync(__dirname + '/main.js', 'utf8'); const renSrc = nodefs.readFileSync(__dirname + '/renderer/renderer.js', 'utf8');
+  const h = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('read:drop-paths'"), mainSrc.indexOf("// ---- 원격 제어(Remote Control) 토글"));
+  assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id === activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
+  assert.ok(!/term\.write|markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
+  assert.ok(renSrc.includes('window.maru.readDropPaths(id, others)') && renSrc.includes('Lib.readDropInsert(') && renSrc.includes('window.maru.readPasteBytes(id, new Uint8Array(await file.arrayBuffer()))'));
+  assert.ok(/document\.execCommand\('insertText', false, r\.put\)/.test(renSrc) && /setRangeText\(r\.put, r\.at, r\.at/.test(renSrc) && /readDropPut\(r\); readNoteKey/.test(renSrc), '넣기는 되돌리기 기록에 남는 길');
+  assert.ok(/im\.draggable = false/.test(renSrc) && /readEl\.addEventListener\('dragstart'/.test(renSrc));
+  assert.ok(/readComposing\) key = 'dropime'/.test(renSrc));
+  const filesDrop = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('files:drop'"), mainSrc.indexOf('// 읽기 화면 입력창에 파일 경로'));
+  assert.ok(/L\.buildDropPaste\(paths\)/.test(filesDrop) && !/buildDropMessage/.test(filesDrop), '터미널 끌어다 놓기는 그대로');
+  for (const lg of I.LANGS) for (const k of ['read.drop.hint', 'read.input.droplong']) assert.ok(I.STR[lg][k], lg + k);
+  assert.ok(/경로를 넣습니다/.test(I.STR.ko['read.drop.hint']) && /added as paths/.test(I.STR.en['read.drop.hint']));
+  assert.ok(/'menu', 'readdrop', 'settings'/.test(mainSrc) && /FAKE_TALK = [^\n]*'readdrop'/.test(mainSrc) && /FAKE_READ_SEND = [^\n]*'readdrop'/.test(mainSrc));
 });
 t('모델 표시: 짧은 이름·transcript 파싱·경로 검증', () => {
   assert.strictEqual(L.shortModelName('claude-opus-4-1-20250805'), 'opus');
@@ -972,7 +1074,8 @@ t('LOGO 도안: 135 타일, 지정한 반지름·선 굵기, 헤더 SVG 와 일�
   const tray = L.logoShapesSvg('#000000', 'tray');
   assert.ok(!tray.includes('stroke-dasharray') && (tray.match(/<circle/g) || []).length === 2); // 고리 + 점만
   const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
-  assert.ok(html.includes(mark), '헤더 SVG 가 도안과 다름');
+  assert.ok(html.includes(L.logoShapesSvg('var(--or)', 'mark')), '헤더 SVG 가 도안과 다름(색은 --or 변수)');
+  assert.ok(mark.includes(L.LOGO.color));
 });
 const runRing = (st, ms, mode, step = 16) => { let s = st; for (let t0 = 0; t0 < ms; t0 += step) s = L.stepRing(s, step, mode); return s; };
 t('stepRing: busy 로 빠르게 가속(400ms 에 목표의 90% 가까이)', () => {
@@ -1403,10 +1506,10 @@ t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, 
   const handlers = main.split("ipcMain.handle('projects:").slice(1);
   assert.strictEqual(handlers.length, 7); // + set-collapsed, reorder
   for (const h of handlers) assert.ok(/fromMain\(e\)|wsFrom\(e, id\)/.test(h.slice(0, 220)), 'sender 검사: ' + h.slice(0, 30));
-  assert.ok(/projects:continue[\s\S]*findProject\(key\)[\s\S]*writePrompt\(w, tr\('project\.continue'/.test(main)); // 제목은 main 의 요약에서, 문장은 i18n 템플릿
+  assert.ok(/projects:continue[\s\S]*findProject\(key\)[\s\S]*deliverPrompt\(w, tr\('project\.continue'/.test(main)); // 제목은 main 의 요약에서, 문장은 i18n 템플릿
   assert.ok(!/continueProject\([^)]*log|journal/.test(rd.split('async function doContinue')[1].split('\n  }\n')[0])); // 일지 문장을 지시문에 섞지 않는다
   assert.ok(/function writePrompt[\s\S]*cleanQuestText[\s\S]*isSafeQuestStart[\s\S]*bracketed[\s\S]*\\x1b\[200~/.test(main)); // 할 일과 같은 안전장치(붙여넣기 모드, Enter 없음)
-  assert.ok(main.indexOf("return writePrompt(w, item.prompt)") > 0);
+  assert.ok(main.indexOf("return deliverPrompt(w, item.prompt)") > 0);
   assert.ok(html.indexOf('id="party"') > html.indexOf('id="core"') && html.indexOf('id="party"') < html.indexOf('id="quests"'), '파티는 오른쪽 상태 링 아래');
   assert.ok(html.indexOf('id="proj-card"') > html.indexOf('id="workspaces"') && html.indexOf('id="proj-card"') < html.indexOf('id="user-chip"'), '프로젝트는 작업 공간 아래');
   assert.ok(/#terminal\[hidden\]\{display:none\}/.test(fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8')));
@@ -2236,7 +2339,7 @@ t('inbox: 정적 검사 — IPC 송신자 검사·고정 argv·slug 재검증·t
   assert.ok(/'--expect-digest', c\.digest/.test(sec) && !/--replace|--ack-warnings/.test(sec.replace(/\/\/.*$/gm, ''))); // 앱은 덮어쓰기·경고 승인을 쓰지 않는다
   assert.ok(/c\.risks\.length\) return \{ ok: false, reason: 'risky'/.test(sec) && /c\.existsPersonal\) return \{ ok: false, reason: 'exists'/.test(sec));
   assert.ok(!/\.claude|skills'\)|copyFile|cpSync/.test(sec.replace(/\/\/.*$/gm, '')), '앱이 스킬 폴더에 쓰지 않는다');
-  assert.ok(/L\.skillRequestText\(tr, slug\)/.test(sec) && /writePrompt\(w, text\)/.test(sec) && !/writePrompt\([^)]*(description|name|sections)/.test(sec));
+  assert.ok(/L\.skillRequestText\(tr, slug\)/.test(sec) && /deliverPrompt\(w, text\)/.test(sec) && !/(writePrompt|deliverPrompt)\([^)]*(description|name|sections)/.test(sec));
   const ui = rd.split('// ---- 알림과 승인함 ----')[1].split('// ---- 프로젝트: 왼쪽 목록')[0];
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(ui)); // 제안·로그 문자열은 textContent 로만
   assert.ok(/body\.mod \.kbd\{display:inline-block\}/.test(css) && /\.kbd\{display:none;/.test(css)); // ⌘ 힌트는 ⌘ 를 누르는 동안만
@@ -3556,6 +3659,181 @@ t('예산(24시간 20개)·기록·파일: 굴러가는 창, 재시작 뒤 유�
   for (const bad of ['{', '[]', '{"version":2,"launches":[]}', '{"version":1,"launches":"x"}', JSON.stringify({ version: 1, launches: Array(201).fill(n) })]) { fs.writeFileSync(f, bad); assert.strictEqual(L.readBudgetFile(f).status, 'corrupt', bad.slice(0, 20)); }
   assert.deepStrictEqual(L.validateBudget({ version: 1, launches: [n, 'x', 5, 1.5, n + 1] }), [n, n + 1]); // 잘못된 값은 걸러 낸다
 });
+t('연 적 있는 폴더: 파일 읽기·쓰기·검증, 200개 한도, 깨진 파일, 제어 문자', () => {
+  const dir = fs.mkdtempSync(path.join(tmp, 'appr-')); const f = path.join(dir, 'child-approved.json'); const n = 1.8e12;
+  const S = { dev: '16777231', ino: '12345', cfg: 'a'.repeat(64) }; const E = (real, at, x) => ({ real, ...S, ...(x || {}), at });
+  assert.deepStrictEqual(L.readApprovedFile(f), { status: 'missing', auto: true, noticed: false, list: [] }, '파일이 없으면 auto 켜짐·빈 목록');
+  let l = []; l = L.approvedAdd(l, { real: '/Users/x/a', ...S }, n); l = L.approvedAdd(l, { real: '/Users/x/b', ...S }, n + 1);
+  assert.deepStrictEqual(l, [E('/Users/x/a', n), E('/Users/x/b', n + 1)]);
+  assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/a', ...S }, n + 2).map((x) => x.real), ['/Users/x/b', '/Users/x/a'], '이미 있으면 맨 뒤로(겹치지 않는다)');
+  assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/a', ...S, ino: '99' }, n + 2).find((x) => x.real === '/Users/x/a').ino, '99', '다시 열면 새 값으로 갱신');
+  for (const bad of ['relative/dir', '/Users/x/../y', '/Users/x/a\nb', '/Users/x/c/']) assert.deepStrictEqual(L.approvedAdd(l, { real: bad, ...S }, n), l, bad);
+  assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/c', ...S, cfg: 'zz' }, n), l, '틀린 cfg'); assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/c', ...S, dev: 5 }, n), l, '틀린 dev');
+  assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/é', ...S }, n), l, 'NFC 가 아니면 버린다');
+  assert.ok(L.saveApprovedFile(f, { auto: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, noticed: false, list: l }); assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { version: 2, auto: true, dirs: l });
+  assert.ok(L.saveApprovedFile(f, { auto: false, noticed: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: false, noticed: true, list: l }, 'auto 꺼짐·noticed 를 저장한다');
+  assert.deepStrictEqual(L.approvedRemove(l, '/Users/x/a'), [E('/Users/x/b', n + 1)]); assert.deepStrictEqual(L.approvedRemove(l, '/Users/x'), l);
+  let big = []; for (let i = 0; i < 230; i++) big = L.approvedAdd(big, { real: '/Users/x/d' + i, ...S }, n + i);
+  assert.strictEqual(big.length, L.APPROVED_MAX); assert.strictEqual(L.APPROVED_MAX, 200); assert.strictEqual(big[0].real, '/Users/x/d30'); assert.strictEqual(big[199].real, '/Users/x/d229'); assert.ok(!L.approvedHas(big, '/Users/x/d29'), '넘으면 오래된 것부터 버린다');
+  assert.ok(L.saveApprovedFile(f, { auto: true, list: big })); assert.strictEqual(L.readApprovedFile(f).list.length, 200);
+  const corrupt = { status: 'corrupt', auto: false, noticed: false, list: [] };
+  for (const bad of ['{', '[]', 'null', '{"version":3,"auto":true,"dirs":[]}', '{"version":2,"dirs":[]}', '{"version":2,"auto":"yes","dirs":[]}', '{"version":2,"auto":true,"dirs":"x"}', '{"version":1,"dirs":"x"}', JSON.stringify({ version: 2, auto: true, dirs: Array.from({ length: 401 }, (_, i) => E('/a/' + i, n)) })]) { fs.writeFileSync(f, bad); assert.deepStrictEqual(L.readApprovedFile(f), corrupt, bad.slice(0, 30)); } // 깨졌으면 auto 꺼짐·빈 목록(모든 폴더가 처음 보는 폴더)
+  fs.writeFileSync(f, JSON.stringify({ version: 1, dirs: [{ real: '/ok/a', at: n }] })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, noticed: false, list: [] }, 'version 1: 목록을 버리고 auto 켜짐');
+  fs.writeFileSync(f, JSON.stringify({ version: 1, auto: false, dirs: [] })); assert.strictEqual(L.readApprovedFile(f).auto, true, 'version 1 은 auto 필드를 믿지 않는다');
+  const mixed = L.validateApproved({ version: 2, auto: true, dirs: [E('/ok/a', n), E('/ok/a', n + 1), E('/bad\u0007x', n), E('/bad/‮x', n), E('rel', n), E('/x/./y', n), E('/x//y', n), E('/ok/b', 'x'), E('/ok/c', 5), E(5, n), E('/ok/f', n, { dev: 'x' }), E('/ok/g', n, { ino: '' }), E('/ok/h', n, { cfg: 'unreadable' }), null, 'z', E('/ok/d', n + 3)] });
+  assert.deepStrictEqual(mixed.list, [E('/ok/a', n), E('/ok/h', n, { cfg: 'unreadable' }), E('/ok/d', n + 3)], '틀린 항목만 버리고 나머지는 남긴다');
+  fs.writeFileSync(f, JSON.stringify({ version: 2, auto: true, dirs: [E('/ok/a', n), E('/bad\u0007', n)] })); assert.deepStrictEqual(L.readApprovedFile(f).list, [E('/ok/a', n)]);
+  assert.ok(L.saveApprovedFile(f, { auto: true, list: [E('/ok/a\u0007', n), E('/ok/z', n)] })); assert.deepStrictEqual(L.readApprovedFile(f).list, [E('/ok/z', n)], '쓸 때도 틀린 항목은 버린다');
+});
+t('폴더의 지금 값(dirStamp): dev·ino·cfg, 없음→생김, 링크·큰 파일·폴더 아님은 읽을 수 없음', () => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-')));
+  const s0 = L.dirStamp(dir); assert.ok(s0 && /^[0-9]+$/.test(s0.dev) && /^[0-9]+$/.test(s0.ino) && /^[0-9a-f]{64}$/.test(s0.cfg), '설정 파일이 없어도 값이 나온다');
+  assert.deepStrictEqual(L.dirStamp(dir), s0, '같은 폴더는 같은 값');
+  const bi = fs.statSync(dir, { bigint: true }); assert.strictEqual(s0.ino, String(bi.ino)); assert.strictEqual(s0.dev, String(bi.dev));
+  fs.mkdirSync(path.join(dir, '.claude')); const s1 = L.dirStamp(dir); assert.deepStrictEqual(s1, s0, '빈 .claude 폴더는 설정 파일이 없는 것과 같다');
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), '{}'); const s2 = L.dirStamp(dir); assert.notStrictEqual(s2.cfg, s0.cfg, '없음→생김');
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.json'), '{ }'); const s3 = L.dirStamp(dir); assert.notStrictEqual(s3.cfg, s2.cfg, '내용이 바뀜');
+  fs.writeFileSync(path.join(dir, '.claude', 'settings.local.json'), '{}'); const s4 = L.dirStamp(dir); assert.notStrictEqual(s4.cfg, s3.cfg, 'local 파일이 생김');
+  const swapA = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-'))); fs.mkdirSync(path.join(swapA, '.claude')); fs.writeFileSync(path.join(swapA, '.claude', 'settings.json'), 'x'); fs.writeFileSync(path.join(swapA, '.claude', 'settings.local.json'), '');
+  const swapB = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-'))); fs.mkdirSync(path.join(swapB, '.claude')); fs.writeFileSync(path.join(swapB, '.claude', 'settings.json'), ''); fs.writeFileSync(path.join(swapB, '.claude', 'settings.local.json'), 'x');
+  assert.notStrictEqual(L.dirStamp(swapA).cfg, L.dirStamp(swapB).cfg, '두 파일의 내용을 맞바꿔도 다르다');
+  const lk = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-'))); fs.mkdirSync(path.join(lk, '.claude')); fs.writeFileSync(path.join(lk, 'real.json'), '{}'); fs.symlinkSync(path.join(lk, 'real.json'), path.join(lk, '.claude', 'settings.json'));
+  assert.strictEqual(L.dirStamp(lk).cfg, L.CFG_UNREADABLE, '링크는 읽을 수 없음');
+  const big = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-'))); fs.mkdirSync(path.join(big, '.claude')); fs.writeFileSync(path.join(big, '.claude', 'settings.local.json'), Buffer.alloc(1024 * 1024 + 1, 97));
+  assert.strictEqual(L.dirStamp(big).cfg, L.CFG_UNREADABLE, '1MB 초과');
+  const nf = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-'))); fs.mkdirSync(path.join(nf, '.claude', 'settings.json'), { recursive: true });
+  assert.strictEqual(L.dirStamp(nf).cfg, L.CFG_UNREADABLE, '일반 파일이 아님');
+  const dl = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-'))); fs.mkdirSync(path.join(dl, 'target')); fs.symlinkSync(path.join(dl, 'target'), path.join(dl, '.claude'));
+  assert.strictEqual(L.dirStamp(dl).cfg, L.CFG_UNREADABLE, '.claude 가 링크');
+  assert.strictEqual(L.dirStamp(path.join(dir, 'nope')), null); assert.strictEqual(L.dirStamp(path.join(dir, '.claude', 'settings.json')), null, '폴더가 아니다');
+});
+t('확인 창을 건너뛰는 판정: 설정이 켜지고 실제 경로가 정확히 같을 때만', () => {
+  const S = { dev: '16777231', ino: '12345', cfg: 'a'.repeat(64) };
+  const ap = L.approvedAdd([], { real: '/Users/x/proj', ...S }, 1.8e12);
+  const base = { enabled: true, approved: ap, real: '/Users/x/proj', rootReal: '/Users/x/maru', stamp: { ...S } };
+  const need = (o) => L.childConsentNeeded({ ...base, ...o });
+  assert.strictEqual(need({}), null, '목록에 있고 네 값이 같다');
+  assert.strictEqual(need({ stamp: { ...S, dev: '1' } }), 'dev', 'dev 가 다르다'); assert.strictEqual(need({ stamp: { ...S, ino: '1' } }), 'ino', 'ino 가 다르다'); assert.strictEqual(need({ stamp: { ...S, cfg: 'b'.repeat(64) } }), 'cfg', 'cfg 가 다르다');
+  assert.notStrictEqual(need({ stamp: null }), null); assert.notStrictEqual(need({ stamp: {} }), null); assert.notStrictEqual(need({ stamp: { ...S, ino: 12345 } }), null, '문자열이 아니면 건너뛰지 않는다');
+  assert.strictEqual(need({ stamp: { ...S, cfg: L.CFG_UNREADABLE } }), 'cfg', '읽을 수 없으면 항상 확인');
+  assert.strictEqual(need({ approved: L.approvedAdd([], { real: '/Users/x/proj', ...S, cfg: L.CFG_UNREADABLE }, 1.8e12), stamp: { ...S, cfg: L.CFG_UNREADABLE } }), 'cfg', '목록에도 읽을 수 없음이면 같아도 확인');
+  assert.strictEqual(need({ approved: L.approvedAdd([], { real: '/Users/x/Proj', ...S }, 1.8e12) }), 'new', 'real 이 다르다');
+  assert.strictEqual(need({ rootReal: '/Users/x/proj' }), 'root', '저장소 루트는 목록에 있어도 확인'); assert.strictEqual(need({ rootReal: '/Users/x' }), 'root', '저장소 루트 아래 폴더는 목록에 있어도 확인');
+  assert.strictEqual(need({ rootReal: '/' }), 'root'); assert.strictEqual(need({ rootReal: '/Users/x/pro' }), null, '이름이 앞부분만 같은 폴더는 아래가 아니다'); assert.strictEqual(need({ rootReal: null }), null);
+  assert.ok(L.isMaruRootTree('/a/b', '/a/b') && L.isMaruRootTree('/a/b/c/d', '/a/b') && !L.isMaruRootTree('/a/bc', '/a/b') && !L.isMaruRootTree('/a', '/a/b') && !L.isMaruRootTree('/a', '') && !L.isMaruRootTree('', '/a') && !L.isMaruRootTree(null, '/a'));
+  assert.strictEqual(need({ real: '/Users/x/other' }), 'new', '목록에 없다');
+  assert.strictEqual(need({ enabled: false }), 'off'); assert.strictEqual(need({ enabled: undefined }), 'off'); assert.strictEqual(need({ enabled: 'true' }), 'off', '설정이 꺼졌다');
+  assert.strictEqual(need({ real: '/Users/x' }), 'new', '상위 폴더는 다르다'); assert.strictEqual(need({ real: '/Users/x/proj/sub' }), 'new', '하위 폴더는 다르다');
+  assert.strictEqual(need({ real: '/Users/x/proj/' }), 'dir', '끝 슬래시는 정규 경로가 아니라 건너뛰지 않는다'); assert.strictEqual(need({ approved: L.validateApproved({ version: 2, auto: true, dirs: [{ real: '/Users/x/proj/', ...S, at: 1.8e12 }] }).list, real: '/Users/x/proj/' }), 'dir');
+  assert.strictEqual(need({ real: '/Users/X/proj' }), 'new', '대소문자 차이는 다른 폴더'); assert.strictEqual(need({ real: '/users/x/proj' }), 'new');
+  assert.strictEqual(need({ real: null }), 'dir'); assert.strictEqual(need({ real: 5 }), 'dir'); assert.strictEqual(need({ real: '' }), 'dir');
+  assert.strictEqual(need({ approved: [] }), 'new', '목록이 비면 열려 있는 작업 공간이어도 확인(그런 근거는 없다)');
+  assert.strictEqual(need({ approved: null }), 'new'); assert.strictEqual(L.childConsentNeeded(null), 'off'); assert.strictEqual(L.childConsentNeeded({ enabled: true, real: '/a', approved: [{ real: '/a', ...S, at: 1.8e12 }], stamp: S }), null);
+  assert.strictEqual(need({ approved: L.approvedRemove(ap, '/Users/x/proj') }), 'new', '목록에서 빼면 다시 확인');
+  const pf = { name: '가', lang: 'ko', calendar: false, createdAt: '2026-01-01T00:00:00Z' };
+  assert.ok(!('autoChild' in L.validateProfile({ ...pf, autoChild: false })), 'profile 의 autoChild 는 더 읽지 않는다'); assert.ok(!('autoChild' in L.validateProfile(pf)));
+  assert.strictEqual(L.autoChildOn, undefined);
+});
+t('확인 없이 열 때의 팀: 설치된 팀만 적용하고 없으면 팀 없이', () => {
+  const sq = [{ slug: 'dev', name: '개발', personal: false }, { slug: 'notes', name: '노트', personal: true }];
+  assert.deepStrictEqual(L.autoOpenSquad(sq, 'dev', true), { squad: 'dev', name: '개발', missing: null, why: null });
+  assert.deepStrictEqual(L.autoOpenSquad(sq, 'ghost', true), { squad: null, name: null, missing: 'ghost', why: 'missing' });
+  assert.deepStrictEqual(L.autoOpenSquad(sq, 'dev', false), { squad: null, name: null, missing: 'dev', why: 'nowrapper' }, '래퍼가 없으면 팀 없이');
+  assert.deepStrictEqual(L.autoOpenSquad(sq, null, true), { squad: null, name: null, missing: null, why: null }); assert.deepStrictEqual(L.autoOpenSquad(sq, undefined, true).squad, null);
+  assert.deepStrictEqual(L.autoOpenSquad([], 'dev', true).squad, null); assert.deepStrictEqual(L.autoOpenSquad(null, 'dev', true).squad, null);
+  assert.deepStrictEqual(L.autoOpenSquad(sq, '../x', true), { squad: null, name: null, missing: null, why: null }, '형식이 틀린 이름은 쓰지 않는다');
+  assert.ok(I.STR.ko['child.note.auto'].includes('확인 없이') && I.STR.en['child.note.auto'].includes('without asking'));
+  for (const k of ['child.note.auto', 'child.note.auto.team', 'child.note.auto.missing', 'child.note.auto.nowrapper', 'set.autochild.name', 'set.autochild.desc', 'autochild.toggle', 'autochild.on', 'autochild.off', 'ws.menu.forget', 'sub.kbd']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+});
+t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경로만 더한다(소스 점검)', () => {
+  const m = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const r = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const h = m.slice(m.indexOf('async function handleChildRequest'), m.indexOf('function launchChild'));
+  assert.ok(h.indexOf('decideChildRequest') < h.indexOf('childConsentNeeded') && h.indexOf('childConsentNeeded') < h.indexOf('askConsent'), '인증·한도·폴더 검증 → 판정 → 확인 창');
+  assert.ok(/childLaunchCheck[^;]*approvedReal: d\.real/.test(h.slice(h.indexOf('childConsentNeeded'), h.indexOf('askConsent'))), '건너뛰는 길도 링크 바꿔치기 검사를 거친다');
+  assert.ok(/real: keyNow/.test(h) && /stamp: stampNow/.test(h) && /approveDir\(keyNow, stampNow\)/.test(h) && !/approveDir\(d\.req/.test(h), '목록에 더하는 것은 main 이 구한 실제 경로와 확인 전에 구한 값');
+  assert.ok(!/openDirReals|forgottenDirs/.test(m), 'main.js 에 openDirReals·forgottenDirs 가 없다'); assert.ok(!/\bopen:|\bforgotten:/.test(h.slice(h.indexOf('childConsentNeeded'), h.indexOf('askConsent'))), 'childConsentNeeded 에 open·forgotten 인자가 없다');
+  assert.ok(!/autoChild/.test(m.replace(/setAutoChild/g, '')) && !/profile\.autoChild/.test(m), 'main.js 가 profile 의 autoChild 를 읽거나 쓰지 않는다');
+  assert.ok(/ipcMain\.handle\('childdirs:remove'/.test(m) && /removeChildDir/.test(pre) && /removeChildDir\(d\.id\)/.test(r) && !/removeChildDir\([^)]*(path|cwd|real)/.test(r), '빼기는 main 이 만든 id 로만 요청한다');
+  assert.ok(/dirIdOf\(x\.real\)/.test(m) && /crypto\.randomBytes\(8\)/.test(m.slice(m.indexOf('function dirIdOf'), m.indexOf('function dirIdOf') + 200)), 'id 는 순번이 아니라 임의 문자열');
+  assert.ok(/p\.textContent = d\.path/.test(r), '경로 글은 textContent 로만 그린다');
+  assert.ok(/w\.noAsk = false/.test(m.slice(m.indexOf('function activate'), m.indexOf('function activate') + 300)) && /w0\.noAsk = true/.test(h), '알약: 건너뛴 열기에서 켜고 활성화에서 끈다');
+  assert.ok(/setApproved\(\{ noticed: true \}\)/.test(h), '첫 안내는 noticed 로 한 번만');
+  for (const k of ['childdirs.title', 'childdirs.empty', 'childdirs.remove', 'childdirs.remove.aria', 'childdirs.clear', 'ws.noask', 'ws.noask.tip', 'child.note.auto.first']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  assert.ok(/\.dlg-scroll\{[^}]*min-height:[1-9]/.test(fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8')), '.dlg-scroll 에 최소 높이');
+  assert.ok(h.indexOf('approveDir') > h.indexOf('askConsent') && /if \(ans\.answer !== 'open'\)[^\n]*return;/.test(h), '취소는 더하지 않는다');
+  assert.ok(/ipcMain\.handle\('child:forget-dir'/.test(m) && /forgetChildDir/.test(pre) && /forgetChildDir\(id\)/.test(r) && !/forgetChildDir\([^)]*(path|cwd|real)/.test(r), '렌더러는 작업 공간 id 만 보낸다');
+  assert.ok(/ipcMain\.handle\('autochild:set'/.test(m) && /setAutoChild/.test(pre));
+  const s = m.slice(m.indexOf("ipcMain.handle('sub:open'"), m.indexOf('let reqScanning'));
+  assert.ok(/approveDir\(key, stamp\)/.test(s), '사용자가 직접 연 폴더도 더한다');
+  assert.ok(/if \(PERSIST && childStoresLoaded\) L\.saveApprovedFile/.test(m), '개발·시험 모드나 읽기 전에는 목록 파일을 쓰지 않는다');
+});
+t('연 적 있는 폴더(묶음 2): 열쇠·값은 d.real 하나에서, 늘 확인하는 폴더는 목록에 더하지 않는다, 시작 때 한 번 읽는다(소스 점검)', () => {
+  const m = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const h = m.slice(m.indexOf('async function handleChildRequest'), m.indexOf('function launchChild'));
+  assert.ok(/const keyNow = approvalReal\(d\.real\)/.test(h) && !/approvalReal\(d\.req\.cwd\)/.test(h) && !/dirStamp\(d\.req/.test(h), '열쇠는 d.real');
+  assert.ok(/stat: statId, rootId: rootIdNow\(\)/.test(h), '저장소 아래 판정에 dev·ino 를 쓴다');
+  const ad = m.slice(m.indexOf('function approveDir'), m.indexOf('const dirIds'));
+  assert.ok(/inMaruTree\(real\)\) return/.test(ad), '저장소 아래는 목록에 더하지 않는다');
+  assert.ok(/L\.isMaruRootTree\(real, rootKey\(\)\) \|\| L\.isUnderMaruRootById\(real, rootIdNow\(\), statId\)/.test(m));
+  const w = m.indexOf('app.whenReady().then(() => {\n  if (TEST_FX');
+  const wb = m.slice(w, m.indexOf('createWindow();', w));
+  assert.ok(/if \(PERSIST\) loadChildStores\(\)/.test(wb) && wb.indexOf('loadChildStores') < wb.indexOf('startChildChannel'), '통로 설정과 무관하게 시작 때 한 번 읽는다');
+  const sc = m.slice(m.indexOf('function startChildChannel'), m.indexOf('// ---- 대화 기록 읽기'));
+  assert.ok(!/loadChildStores/.test(sc), 'startChildChannel 이 따로 읽지 않는다');
+  assert.ok(/function loadChildStores\(\) \{\n  childStoresLoaded = true;/.test(m));
+  // 줄바꿈 없이 두 문장이 붙은 줄이 없다
+  assert.ok(!/\}const monoMs/.test(m));
+});
+t('isUnderMaruRootById: dev·ino 로 같은 폴더의 다른 표기를 잡는다(stat 주입)', () => {
+  // 가짜 stat: 경로 -> { dev, ino }. 저장소 루트는 dev 1 ino 50. 다른 표기(/alias/...)도 같은 폴더이므로 같은 값을 돌려준다
+  const table = { '/': ['1', '2'], '/real': ['1', '10'], '/real/maru': ['1', '50'], '/real/maru/sub': ['1', '51'], '/real/maru/sub/deep': ['1', '52'], '/real/other': ['1', '60'],
+    '/alias': ['1', '2'], '/alias/Data': ['1', '10'], '/alias/Data/maru': ['1', '50'], '/alias/Data/maru/sub': ['1', '51'], '/alias/Data/other': ['1', '60'] };
+  const stat = (p) => { const v = table[p]; if (!v) throw new Error('ENOENT'); return { dev: v[0], ino: v[1] }; };
+  const rootId = { dev: '1', ino: '50' };
+  assert.strictEqual(L.isUnderMaruRootById('/real/maru', rootId, stat), true);
+  assert.strictEqual(L.isUnderMaruRootById('/real/maru/sub/deep', rootId, stat), true);
+  assert.strictEqual(L.isUnderMaruRootById('/alias/Data/maru', rootId, stat), true, '문자열은 다르지만 같은 폴더');
+  assert.strictEqual(L.isUnderMaruRootById('/alias/Data/maru/sub', rootId, stat), true);
+  assert.strictEqual(L.isUnderMaruRootById('/real/other', rootId, stat), false);
+  assert.strictEqual(L.isUnderMaruRootById('/alias/Data/other', rootId, stat), false);
+  assert.strictEqual(L.isUnderMaruRootById('/real/other', { dev: '2', ino: '50' }, stat), false, 'dev 가 다르면 다른 폴더');
+  assert.strictEqual(L.isUnderMaruRootById('/real/maru/ghost', rootId, stat), true, 'stat 을 못 하면 저장소 아래로 본다');
+  assert.strictEqual(L.isUnderMaruRootById('/real/other', null, stat), true, '저장소 루트 값이 없으면 저장소 아래로 본다');
+  assert.strictEqual(L.isUnderMaruRootById('/real/other', { dev: 1, ino: 50 }, stat), true);
+  assert.strictEqual(L.isUnderMaruRootById('/real/other', rootId, () => ({ dev: 1, ino: 2 })), true, '값의 형이 틀리면 저장소 아래');
+  assert.strictEqual(L.isUnderMaruRootById('rel/path', rootId, stat), true); assert.strictEqual(L.isUnderMaruRootById(5, rootId, stat), true);
+  assert.strictEqual(L.isUnderMaruRootById('/real/other', rootId, undefined), true);
+  // 64단계 상한: 끝없이 올라가는 가짜 stat 이면 저장소 아래로 본다(루트에 닿지 못한다)
+  const deep = '/' + Array.from({ length: 70 }, (_, i) => 'd' + i).join('/');
+  assert.strictEqual(L.isUnderMaruRootById(deep, rootId, () => ({ dev: '9', ino: '9' })), true);
+  const ok63 = '/' + Array.from({ length: 62 }, (_, i) => 'd' + i).join('/');
+  assert.strictEqual(L.isUnderMaruRootById(ok63, rootId, () => ({ dev: '9', ino: '9' })), false, '63개 폴더 + 루트는 64단계 안');
+  // childConsentNeeded 와 함께: 문자열로는 다르지만 같은 폴더면 'root'
+  const stamp = { dev: '1', ino: '51', cfg: 'a'.repeat(64) }; const list = [{ real: '/alias/Data/maru/sub', dev: '1', ino: '51', cfg: 'a'.repeat(64), at: 1.7e12 }];
+  const base = { enabled: true, approved: list, real: '/alias/Data/maru/sub', rootReal: '/real/maru', stamp };
+  assert.strictEqual(L.childConsentNeeded(base), null, 'stat 이 없으면 문자열 비교만(예전 동작)');
+  assert.strictEqual(L.childConsentNeeded({ ...base, stat, rootId }), 'root');
+  assert.strictEqual(L.childConsentNeeded({ ...base, real: '/real/other', approved: [{ ...list[0], real: '/real/other' }], stat, rootId }), null);
+  assert.strictEqual(L.childConsentNeeded({ ...base, rootReal: null, stat, rootId }), null, '저장소가 없으면 이 판정은 하지 않는다');
+});
+t('작업 공간 저장: noAsk 는 하위 세션의 true 만 저장하고 불리언만 읽는다', () => {
+  const items = [{ id: 'a'.repeat(16), cwd: '/p', title: 'P' }, { id: 'b'.repeat(16), cwd: '/c', title: 'C', parentId: 'a'.repeat(16), origin: 'child', noAsk: true }, { id: 'c'.repeat(16), cwd: '/d', title: 'D', noAsk: true }, { id: 'd'.repeat(16), cwd: '/e', title: 'E', parentId: 'a'.repeat(16), origin: 'child', noAsk: 'yes' }];
+  const s = L.workspacesToSave(items, 'a'.repeat(16));
+  assert.deepStrictEqual(s.list.map((x) => x.noAsk === true), [false, true, false, false], '하위 세션의 true 만');
+  const back = L.normalizeWorkspaces(JSON.parse(L.workspacesJson(s.list, 0)), { exists: () => true }).list;
+  assert.deepStrictEqual(back.map((x) => x.noAsk === true), [false, true, false, false]);
+  for (const bad of ['true', 1, 'yes', {}, [], null]) assert.strictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/c', origin: 'child', noAsk: bad }] }, { exists: () => true }).list[0].noAsk, undefined, JSON.stringify(bad));
+  assert.strictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/c', noAsk: true }] }, { exists: () => true }).list[0].noAsk, undefined, '하위 세션이 아니면 받지 않는다');
+  const m = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.ok(/if \(e\.noAsk === true\) w\.noAsk = true/.test(m), '복원');
+  assert.ok(/if \(w && w\.noAsk\) w\.noAsk = false/.test(m.slice(m.indexOf('function activate('), m.indexOf('function activate(') + 300)), '활성화에서 지운다');
+  const cw = m.slice(m.indexOf('async function closeWorkspace'), m.indexOf('// ---- 종료 ----'));
+  assert.ok(/if \(nx\) nx\.noAsk = false/.test(cw), '닫아서 다음 작업 공간이 활성이 될 때');
+  const rs = m.slice(m.indexOf("if (!rr.ok && w.resumeFailed"), m.indexOf("return { mode: 'resumed'"));
+  assert.ok(/if \(nx\) nx\.noAsk = false/.test(rs), '이어 열기 실패로 닫을 때');
+  assert.ok(/w0\.noAsk = true; if \(first\) setApproved\(\{ noticed: true \}\); wsChanged\(true\)/.test(m), '켠 뒤 바로 저장');
+});
 t('동의 창 토큰: 한 번만 쓰고, 다른 토큰·만료·다른 답은 invalid, 보이는 값은 전체 내용', () => {
   const p = { token: 'ab12cd34ab12cd34ab12cd34ab12cd34', expiresAt: 1000, used: false };
   assert.deepStrictEqual(L.consentAnswer(p, p.token, 'open', 500), { result: 'open' }); assert.deepStrictEqual(L.consentAnswer(p, p.token, 'cancel', 1000), { result: 'cancel' });
@@ -3634,7 +3912,7 @@ t('팀 기능의 main·preload 배선(원문 검사): 보낸 이를 확인하고
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   const h = main.slice(main.indexOf("ipcMain.handle('squads:request-create'"), main.indexOf("ipcMain.handle('squads:request-create'") + 1800);
   assert.ok(/ipcMain\.handle\('squads:request-create', \(e, text\) => \{\n  if \(!fromMain\(e\)\)/.test(main)); // 렌더러는 글만 준다(id·경로 인자 없음)
-  assert.ok(/L\.cleanSquadAsk\(text\)/.test(h) && /L\.maruEligible\(w\) && isMaruWs\(w\)/.test(h) && /!w\.bracketed/.test(h) && /writePrompt\(w, line\)/.test(h) && !/\\r|\\n.*term\.write/.test(h)); // 마루 세션만, 준비 조건, Enter 는 보내지 않는다
+  assert.ok(/L\.cleanSquadAsk\(text\)/.test(h) && /L\.maruEligible\(w\) && isMaruWs\(w\)/.test(h) && /if \(!held && !w\.bracketed\) return \{ ok: false, reason: 'not-ready' \}/.test(h) && /if \(!held && agentBusy\(w\)\) return \{ ok: false, reason: 'agent-busy' \}/.test(h) && /const held = w\.readOn === true/.test(h) && /deliverPrompt\(w, line\)/.test(h) && !/\\r|\\n.*term\.write/.test(h)); // 마루 세션만, 준비 조건, Enter 는 보내지 않는다
   assert.ok(!/fs\.(write|mkdir|copy)/.test(h)); // 스쿼드 파일을 쓰지 않는다
   assert.ok(/requestSquadCreate: \(text\) => ipcRenderer\.invoke\('squads:request-create', typeof text === 'string'/.test(pre));
   const a = main.slice(main.indexOf("ipcMain.handle('child:answer'"), main.indexOf("ipcMain.handle('child:answer'") + 1800);
@@ -4396,7 +4674,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     assert.ok(/if \(text && claudeWrapper\(\)\) file = L\.writeChildPromptFile/.test(lc) && /L\.childBriefPlan\(\{ hasFile: !!file, text \}\)/.test(lc) && /plan\.pasteNow/.test(lc));
     assert.ok(/by \}\);\n/.test(lc) || /squad: claudeWrapper\(\) \? squad : null, by \}/.test(lc), 'by 를 작업 공간 기록에 남긴다');
     assert.ok(/by: \(x\.origin === 'child' \|\| L\.validWsId\(x\.parentId\)\) && x\.by === 'user' \? 'user' : null/.test(main), 'addWorkspace 가 하위 세션일 때만 by 를 받는다');
-    assert.ok(/by: e\.by \}\)/.test(main) && /squad: w\.squad, by: w\.by \}/.test(main), '복원·저장 양쪽에 by');
+    assert.ok(/by: e\.by \}\)/.test(main) && /squad: w\.squad, by: w\.by, noAsk: w\.noAsk === true \}/.test(main), '복원·저장 양쪽에 by');
   });
 }
 
@@ -5216,10 +5494,258 @@ t('surfaceParse card: 정상, 빈 칸, \\|, 상한, 연달은 card 는 한 묶�
   r = sp('card: a\ncard: b\nnote: 사이\ncard: c'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['cards', 'note', 'cards']); assert.strictEqual(r.parts[0].items.length, 2); assert.strictEqual(r.parts[2].items.length, 1);
   r = sp('card: a\nsection: 구역\ncard: b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['cards', 'section', 'cards']); // section 은 감싸지 않고 그 자리의 머리
 });
+// ---- 질문에 맞게 고르는 항목(§25·§26): stat 증감, line, bars, range, strip, 아이콘, 열 수 ----
+t('surfNum: 엄격한 숫자만(쉼표·단위·지수·무한·1e12 초과는 NaN)', () => {
+  for (const [s, n] of [['0', 0], ['-0', 0], ['12', 12], [' 3.5 ', 3.5], ['-2.25', -2.25], ['1000000000000', 1e12], ['-1000000000000', -1e12]]) assert.strictEqual(L.surfNum(s), n, s);
+  for (const s of ['1,000', '12도', '$5', '1e3', '+3', '.5', '5.', '', ' ', 'abc', 'Infinity', 'NaN', '1000000000001', '1 2', '0x10', '--1', '12%']) assert.ok(Number.isNaN(L.surfNum(s)), s);
+  assert.ok(Number.isNaN(L.surfNum('9'.repeat(400)))); assert.ok(Number.isNaN(L.surfNum(5))); assert.ok(Number.isNaN(L.surfNum(null)));
+});
+t('surfAxis: 여유·눈금 3개쯤·같은 값·음수·막대 기준선·잘못된 값', () => {
+  let a = L.surfAxis([104.2, 112.4], false); assert.ok(a.min < 104.2 && a.max > 112.4 && a.ticks.length >= 2 && a.ticks.length <= 6); assert.ok(a.ticks.every((v) => v >= a.min && v <= a.max));
+  a = L.surfAxis([5, 5, 5], false); assert.ok(a.max > a.min && Number.isFinite(a.min) && a.ticks.length >= 2); // 같은 값도 0 으로 나누지 않는다
+  a = L.surfAxis([0, 0], false); assert.ok(a.max > a.min); a = L.surfAxis([0, 0], true); assert.ok(a.max > a.min && a.min === 0);
+  a = L.surfAxis([7, 7], true); assert.strictEqual(a.min, 0); assert.ok(a.max > 7 && a.ticks.includes(0));
+  a = L.surfAxis([-3, 10], true); assert.ok(a.min < -3 && a.max > 10 && a.ticks.includes(0));
+  a = L.surfAxis([-9, -2], true); assert.ok(a.max === 0 && a.min < -9 && a.ticks.includes(0)); // 모두 음수여도 0 기준선
+  a = L.surfAxis([1, 3.5, -2], false); assert.ok(a.min < -2 && a.max > 3.5);
+  a = L.surfAxis([1e12, -1e12], false); assert.ok(Number.isFinite(a.min) && Number.isFinite(a.max) && a.ticks.every(Number.isFinite));
+  a = L.surfAxis([0.001, 0.002], false); assert.ok(a.ticks.length >= 2 && a.ticks.every(Number.isFinite));
+  a = L.surfAxis([], false); assert.deepStrictEqual(a.ticks, [0, 1]); a = L.surfAxis([NaN, 'x', 4], false); assert.ok(a.max > a.min); a = L.surfAxis(null, true); assert.strictEqual(a.min, 0);
+});
+t('surfAxis: 아주 작은 값·아주 가까운 큰 값은 두 눈금, 같은 값의 눈금은 하나', () => {
+  let a = L.surfAxis([5e-324, 1e-323], false); assert.ok(a.ticks.length >= 1 && a.ticks.length <= 2 && a.ticks.every(Number.isFinite) && a.max > a.min);
+  assert.deepStrictEqual(a.ticks, [...new Set(a.ticks)]);
+  a = L.surfAxis([1e12, 999999999999.9999], false); assert.ok(a.ticks.length >= 1 && a.ticks.every(Number.isFinite) && a.max >= a.min); assert.deepStrictEqual(a.ticks, [...new Set(a.ticks)]);
+  a = L.surfAxis([1e12, 999999999999.9999], true); assert.ok(a.ticks.every(Number.isFinite));
+  a = L.surfAxis([5e-324, 5e-324], false); assert.ok(a.ticks.every(Number.isFinite) && a.max > a.min);
+  a = L.surfAxis([1, 2], false); assert.ok(a.ticks.length >= 2 && a.ticks.every((v, k, ar) => k === 0 || v > ar[k - 1]));
+});
+t('surfFmt·surfFmtShort: 눈금 글자와 큰 수 줄이기(한국어 만·억·조, 영어 K·M·B·T)', () => {
+  assert.strictEqual(L.surfFmt(1234.5), '1,234.5'); assert.strictEqual(L.surfFmt(0), '0'); assert.strictEqual(L.surfFmt(-0), '0'); assert.strictEqual(L.surfFmt(0.1234567), '0.123457');
+  assert.strictEqual(L.surfFmt(1.256), '1.26'); assert.strictEqual(L.surfFmt(NaN), ''); assert.strictEqual(L.surfFmt('1'), ''); assert.strictEqual(L.surfFmt(Infinity), '');
+  assert.strictEqual(L.surfFmtShort(9999, 'ko'), '9,999'); assert.strictEqual(L.surfFmtShort(12345, 'ko'), '1.23만'); assert.strictEqual(L.surfFmtShort(123456, 'ko'), '12.3만');
+  assert.strictEqual(L.surfFmtShort(1234567, 'ko'), '123만'); assert.strictEqual(L.surfFmtShort(12345678, 'ko'), '1235만'); assert.strictEqual(L.surfFmtShort(123456789, 'ko'), '1.23억');
+  assert.strictEqual(L.surfFmtShort(1e12, 'ko'), '1조'); assert.strictEqual(L.surfFmtShort(-250000, 'ko'), '-25만'); assert.strictEqual(L.surfFmtShort(99999999.9, 'ko'), '1억'); assert.strictEqual(L.surfFmtShort(10000, 'ko'), '1만');
+  assert.strictEqual(L.surfFmtShort(9999, 'en'), '9,999'); assert.strictEqual(L.surfFmtShort(12345, 'en'), '12.3K'); assert.strictEqual(L.surfFmtShort(1234567, 'en'), '1.23M');
+  assert.strictEqual(L.surfFmtShort(999999, 'en'), '1M'); assert.strictEqual(L.surfFmtShort(2.5e9, 'en'), '2.5B'); assert.strictEqual(L.surfFmtShort(1e12, 'en'), '1T'); assert.strictEqual(L.surfFmtShort(-12345, 'en'), '-12.3K');
+  assert.strictEqual(L.surfFmtShort(5, 'en'), '5'); assert.strictEqual(L.surfFmtShort(NaN, 'ko'), ''); assert.strictEqual(L.surfFmtShort(null, 'ko'), ''); assert.strictEqual(L.surfFmtShort(12345, 'fr'), '12.3K');
+});
+t('surfItemCount: 부품마다 항목 수, 이상한 입력은 0', () => {
+  assert.strictEqual(L.surfItemCount({ t: 'stats', items: [1, 2, 3] }), 3); assert.strictEqual(L.surfItemCount({ t: 'chart', points: [1, 2] }), 2); assert.strictEqual(L.surfItemCount({ t: 'chart', rows: [1, 2, 3] }), 3);
+  assert.strictEqual(L.surfItemCount({ t: 'chart' }), 0); assert.strictEqual(L.surfItemCount({ t: 'table', rows: [1] }), 1); assert.strictEqual(L.surfItemCount({ t: 'table' }), 0);
+  assert.strictEqual(L.surfItemCount({ t: 'note', kind: 'note', text: 'x' }), 1); assert.strictEqual(L.surfItemCount({ t: 'text', text: 'x' }), 1);
+  assert.strictEqual(L.surfItemCount(null), 0); assert.strictEqual(L.surfItemCount('x'), 0); assert.strictEqual(L.surfItemCount(undefined), 0);
+});
+t('section: 제목 | closed (칸 둘)도 접힘, 설명은 비어 있다', () => {
+  let r = sp('section: 근거 | closed\ncard: a | b'); assert.deepStrictEqual(r.parts[0], { t: 'section', title: '근거', desc: '', closed: true, len: 1, n: 1 });
+  r = sp('section: 근거 | CLOSED \ncard: a | b'); assert.strictEqual(r.parts[0].closed, true); assert.strictEqual(r.parts[0].desc, '');
+  r = sp('section: 근거 | closed | closed\ncard: a | b'); assert.strictEqual(r.parts[0].desc, 'closed'); assert.strictEqual(r.parts[0].closed, true);
+  r = sp('section: 근거 | closed\nwarn: 위험'); assert.strictEqual(r.parts[0].closed, undefined); assert.strictEqual(r.parts[0].desc, ''); // 몸통이 비면 평범한 제목
+  r = sp('section: 근거 | 설명\ncard: a | b'); assert.strictEqual(r.parts[0].closed, undefined);
+});
+t('renderer.js·lib.js: 단추 대입이 주석이 아닌 코드에 있고, 줄 끝 주석 뒤에 코드가 붙지 않는다', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  const a = src.indexOf('function readSurfBtn('); const b = src.indexOf('function readSurfRefresh('); assert.ok(a > 0 && b > a);
+  const code = src.slice(a, b).split('\n').map((ln) => { const k = ln.indexOf('//'); return k >= 0 ? ln.slice(0, k) : ln; }).join('\n'); // 줄에서 // 뒤를 뗀다
+  assert.ok(code.includes("b.dataset.last = last ? '1' : '0'") && code.includes('b.disabled = true'));
+  for (const f of ['renderer/renderer.js', 'lib.js']) { // // 뒤 글에 코드 모양(대입·호출 + 세미콜론)이 이어지는 줄이 없다
+    const lines = fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n');
+    const bad = lines.filter((ln) => /\/\/ [^'"`]*\b[a-zA-Z_.]+\.(dataset|disabled|append|textContent)\b[^;]*;\s*(\/\/.*)?$/.test(ln) && /;\s+\/\/ /.test(ln)); assert.deepStrictEqual(bad, []);
+  }
+});
+t('surfLabelIdx: 적으면 전부, 많으면 일정한 간격으로 솎는다', () => {
+  assert.deepStrictEqual(L.surfLabelIdx(5, 8), [0, 1, 2, 3, 4]); assert.deepStrictEqual(L.surfLabelIdx(8, 8), [0, 1, 2, 3, 4, 5, 6, 7]);
+  const x = L.surfLabelIdx(24, 8); assert.ok(x.length <= 8 && x[0] === 0 && x.every((v, k) => k === 0 || v - x[k - 1] === x[1] - x[0]) && x[x.length - 1] < 24);
+  assert.deepStrictEqual(L.surfLabelIdx(0, 8), []); assert.ok(L.surfLabelIdx(3, 1).length >= 1 && L.surfLabelIdx(3, 1)[0] === 0);
+});
+t('surfStatCols·surfCardCols·surfKvShort', () => {
+  assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7, 8].map(L.surfStatCols), [1, 2, 3, 4, 5, 3, 4, 4]);
+  assert.deepStrictEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map(L.surfCardCols), [1, 2, 3, 2, 3, 3, 3, 3, 3]);
+  assert.strictEqual(L.surfStatCols(0), 1); assert.strictEqual(L.surfCardCols(NaN), 1); assert.strictEqual(L.surfStatCols(99), 4);
+  assert.strictEqual(L.surfKvShort([{ k: 'a', v: '짧다' }, { k: 'b', v: '가'.repeat(24) }]), true);
+  assert.strictEqual(L.surfKvShort([{ k: 'a', v: '짧다' }, { k: 'b', v: '가'.repeat(25) }]), false);
+  assert.strictEqual(L.surfKvShort([]), false);
+});
+t('아이콘 허용 목록: 20개 이름, 대소문자·공백 허용, 모르는 이름은 빈 글', () => {
+  const names = ['sun', 'cloud', 'rain', 'snow', 'storm', 'wind', 'fog', 'moon', 'up', 'down', 'flat', 'check', 'warn', 'clock', 'calendar', 'money', 'home', 'user', 'file', 'star'];
+  assert.deepStrictEqual([...L.SURF_ICONS].sort(), names.slice().sort());
+  for (const n of names) assert.strictEqual(L.surfIcon(n), n);
+  assert.strictEqual(L.surfIcon(' SUN '), 'sun'); for (const n of ['', 'sunny', 'http://x', '<svg>', 'constructor', '__proto__', null, 5]) assert.strictEqual(L.surfIcon(n), '');
+  const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); // 그릴 경로가 이름마다 코드에 있다
+  const a = src.indexOf('const SURF_ICON_D = {'); const b = src.indexOf('};', a); const blk = src.slice(a, b);
+  for (const n of names) assert.ok(new RegExp('\\b' + n + ': \'').test(blk), n);
+});
+t('surfaceParse stat 넷째 칸: up·down·flat·warn 만, 없거나 모르는 값은 예전 모양', () => {
+  for (const v of ['up', 'down', 'flat', 'warn']) assert.deepStrictEqual(sp('stat: a | 1 | n | ' + v).parts[0].items[0], { label: 'a', value: '1', note: 'n', trend: v });
+  assert.strictEqual(sp('stat: a | 1 | n |  UP ').parts[0].items[0].trend, 'up');
+  for (const v of ['', 'sideways', 'up!', 'red', '1']) assert.deepStrictEqual(sp('stat: a | 1 | n | ' + v).parts[0].items[0], { label: 'a', value: '1', note: 'n' }, v);
+  assert.deepStrictEqual(sp('stat: a | 1 | n').parts[0].items[0], { label: 'a', value: '1', note: 'n' }); // 넷째 칸 없음
+  assert.deepStrictEqual(sp('stat: a | 1').parts[0].items[0], { label: 'a', value: '1', note: '' });
+  assert.deepStrictEqual(sp('stat: a | 1 | | down').parts[0].items[0], { label: 'a', value: '1', note: '', trend: 'down' });
+  assert.deepStrictEqual(L.surfTrend('up'), 'up'); assert.strictEqual(L.surfTrend('constructor'), '');
+});
+t('surfaceParse line: 정상, 단위, 축, 이름표', () => {
+  const r = sp('line: 추이 | 도\n- 월 | 1\n- 화 | 3.5\n- 수 | -2');
+  assert.strictEqual(r.ok, true); const p = r.parts[0];
+  assert.strictEqual(p.t, 'chart'); assert.strictEqual(p.kind, 'line'); assert.strictEqual(p.title, '추이'); assert.strictEqual(p.unit, '도');
+  assert.deepStrictEqual(p.points, [{ name: '월', value: 1, text: '1' }, { name: '화', value: 3.5, text: '3.5' }, { name: '수', value: -2, text: '-2' }]);
+  assert.ok(p.axis.min < -2 && p.axis.max > 3.5 && p.axis.ticks.length >= 2); assert.deepStrictEqual(p.labels, [0, 1, 2]); assert.ok(!p.fallback);
+  assert.strictEqual(sp('line: 제목\n- a | 1\n- b | 2').parts[0].unit, ''); assert.strictEqual(sp('line:\n- a | 1\n- b | 2').parts[0].title, '');
+  assert.strictEqual(sp('line: 가\n- a | 1\n- b | 2').truncated, false);
+});
+t('surfaceParse line·bars: 숫자가 아닌 칸이 하나라도 있으면 그래프 전체를 표(fallback)로', () => {
+  for (const bad of ['1,000', '12도', '1e3', '', '약 3', '$4', '1000000000001', 'NaN']) {
+    for (const k of ['line', 'bars']) {
+      const p = sp(k + ': 제목 | 단위\n- a | 1\n- b | ' + bad + '\n- c | 3').parts[0];
+      assert.strictEqual(p.t, 'chart', bad); assert.strictEqual(p.fallback, true, bad); assert.ok(!p.points && !p.axis, bad);
+      assert.strictEqual(p.rows.length, 3); assert.deepStrictEqual(p.rows[0], ['a', '1']); assert.deepStrictEqual(p.rows[1], ['b', bad]); assert.strictEqual(p.kind, k);
+    }
+  }
+  let p = sp('line: t\n- a | 1\n- b').parts[0]; assert.strictEqual(p.fallback, true); assert.deepStrictEqual(p.rows[1], ['b', '']); // 값 칸이 없다
+  p = sp('line: t\n- | 1\n- b | 2').parts[0]; assert.strictEqual(p.fallback, true); // 이름이 비었다
+  p = sp('line: t\n- a | 1').parts[0]; assert.strictEqual(p.fallback, true); assert.strictEqual(p.rows.length, 1); // 점 1개
+  assert.deepStrictEqual(sp('line: 제목만').parts, [{ t: 'text', text: 'line: 제목만' }]); // 점 줄이 없다
+  p = sp('line: t\n- a | 1 | 덧붙임\n- b | 2').parts[0]; assert.ok(!p.fallback); // 셋째 칸은 보지 않는다
+});
+t('surfaceParse line·bars: 점 24개 상한, 블록당 그래프 3개, \\| 이름', () => {
+  let r = sp('line: t\n' + Array.from({ length: 30 }, (_, k) => '- p' + k + ' | ' + k).join('\n'));
+  assert.strictEqual(r.parts[0].points.length, 24); assert.strictEqual(r.truncated, true); assert.ok(r.parts[0].labels.length <= 8);
+  r = sp('bars: t\n' + Array.from({ length: 24 }, (_, k) => '- p' + k + ' | ' + k).join('\n')); assert.strictEqual(r.parts[0].points.length, 24); assert.strictEqual(r.truncated, false);
+  const g = (k) => 'line: g' + k + '\n- a | 1\n- b | 2';
+  r = sp([0, 1, 2, 3].map(g).join('\n')); assert.deepStrictEqual(r.parts.map((p) => p.title), ['g0', 'g1', 'g2']); assert.strictEqual(r.truncated, true);
+  r = sp('line: a\n- x | 1\n- y | 2\nbars: b\n- x | 1\n- y | 2\nline: c\n- x | 1\n- y | 2\nbars: d\n- x | 1\n- y | 2'); assert.strictEqual(r.parts.length, 3); // line+bars 합쳐 3개
+  r = sp('line: t\n- a \\| b | 1\n- c | 2'); assert.strictEqual(r.parts[0].points[0].name, 'a | b');
+  r = sp('line: ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(13) + '\n- ' + 'ㄷ'.repeat(31) + ' | 1\n- b | 2'); assert.strictEqual(r.parts[0].title.length, 60); assert.strictEqual(r.parts[0].unit.length, 12); assert.strictEqual(r.parts[0].points[0].name.length, 30); assert.strictEqual(r.truncated, true);
+  r = sp('line: t\n- a | 1\n- b | 2\nkv: k | v'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['chart', 'kv']); // 점 줄이 끝나면 다음 항목
+});
+t('surfaceParse bars: 음수·같은 값·0 기준선', () => {
+  let p = sp('bars: t | u\n- a | -4\n- b | 6\n- c | 0').parts[0];
+  assert.strictEqual(p.kind, 'bars'); assert.ok(p.axis.min < -4 && p.axis.max > 6 && p.axis.ticks.includes(0));
+  p = sp('bars: t\n- a | 7\n- b | 7').parts[0]; assert.strictEqual(p.axis.min, 0); assert.ok(p.axis.max > 7);
+  p = sp('bars: t\n- a | 0\n- b | 0').parts[0]; assert.ok(p.axis.max > p.axis.min && Number.isFinite(p.axis.max));
+  p = sp('line: t\n- a | 5\n- b | 5').parts[0]; assert.ok(p.axis.max > p.axis.min); // 선 그래프는 0 을 끼우지 않는다
+  p = sp('line: t\n- a | 100\n- b | 101').parts[0]; assert.ok(p.axis.min > 90);
+});
+t('surfaceParse range: 정상, 묶음 공통 축, 뒤바뀐 값, 잘못된 값은 글, 아이콘', () => {
+  let r = sp('range: 월 | 12 | 21 | sun\nrange: 화 | 13.5 | 22\nrange: 수 | 9 | 17 | nosuchicon');
+  assert.strictEqual(r.parts.length, 1); const p = r.parts[0]; assert.strictEqual(p.t, 'ranges'); assert.strictEqual(p.min, 9); assert.strictEqual(p.max, 22);
+  assert.deepStrictEqual(p.items[0], { name: '월', low: 12, high: 21, lowText: '12', highText: '21', icon: 'sun' });
+  assert.strictEqual(p.items[1].icon, ''); assert.strictEqual(p.items[2].icon, ''); assert.strictEqual(p.items[1].low, 13.5);
+  r = sp('range: a | 9 | 3'); assert.deepStrictEqual(r.parts[0].items[0], { name: 'a', low: 3, high: 9, lowText: '3', highText: '9', icon: '' }); // 뒤바뀌면 맞바꾼다
+  r = sp('range: a | -5 | 5'); assert.strictEqual(r.parts[0].min, -5);
+  r = sp('range: a | 4 | 4'); assert.strictEqual(r.parts[0].min, 4); assert.strictEqual(r.parts[0].max, 4); // 같은 값: 그리는 쪽이 0 으로 나누지 않는다
+  for (const s of ['range: a | x | 3', 'range: a | 1,000 | 3', 'range: a | 1', 'range: a', 'range: | 1 | 2', 'range: a | 1 | 2000000000000', 'range:']) { r = sp(s); assert.deepStrictEqual(r.parts.map((q) => q.t), ['text'], s); }
+  r = sp('range: a | 1 | 2\nnote: 사이\nrange: b | 1 | 2'); assert.deepStrictEqual(r.parts.map((q) => q.t), ['ranges', 'note', 'ranges']); // 끊기면 다른 묶음, 각자 축
+  r = sp('range: a | 0 | 10\nrange: b | 0 | 1\nnote: x\nrange: c | 50 | 60'); assert.strictEqual(r.parts[0].max, 10); assert.strictEqual(r.parts[2].min, 50);
+});
+t('surfaceParse range·strip: 묶음당 12줄, 종류별 묶음 2개', () => {
+  const rg = (n, o) => Array.from({ length: n }, (_, k) => 'range: r' + (o || 0) + '_' + k + ' | 1 | 2').join('\n');
+  let r = sp(rg(15)); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, true);
+  r = sp(rg(12)); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, false);
+  r = sp(rg(2, 0) + '\nnote: a\n' + rg(2, 1) + '\nnote: b\n' + rg(2, 2)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['ranges', 'note', 'ranges', 'note']); assert.strictEqual(r.truncated, true); // 셋째 묶음은 그리지 않는다
+  const st = (n, o) => Array.from({ length: n }, (_, k) => 'strip: h' + (o || 0) + '_' + k + ' | v').join('\n');
+  r = sp(st(14)); assert.strictEqual(r.parts[0].t, 'strips'); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, true);
+  r = sp(st(1, 0) + '\nnote: a\n' + st(1, 1) + '\nnote: b\n' + st(1, 2)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['strips', 'note', 'strips', 'note']); assert.strictEqual(r.truncated, true);
+  r = sp(rg(1) + '\n' + st(1)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['ranges', 'strips']);
+});
+t('surfaceParse strip: 정상, 선택 칸, 칸 부족은 글, 아이콘, 길이 제한', () => {
+  let r = sp('strip: 월 | 21도 | 맑음 | sun'); assert.deepStrictEqual(r.parts, [{ t: 'strips', items: [{ head: '월', value: '21도', sub: '맑음', icon: 'sun' }] }]); assert.strictEqual(r.ok, true);
+  r = sp('strip: 화 | 22도'); assert.deepStrictEqual(r.parts[0].items[0], { head: '화', value: '22도', sub: '', icon: '' });
+  r = sp('strip: 수 | 1 | | star'); assert.deepStrictEqual(r.parts[0].items[0], { head: '수', value: '1', sub: '', icon: 'star' });
+  r = sp('strip: 목 | 1 | x | http://evil'); assert.strictEqual(r.parts[0].items[0].icon, '');
+  for (const s of ['strip: 머리만', 'strip: | 값', 'strip: 머리 |', 'strip:']) assert.deepStrictEqual(sp(s).parts.map((q) => q.t), ['text'], s);
+  r = sp('strip: ' + 'ㄱ'.repeat(31) + ' | ' + 'ㄴ'.repeat(21) + ' | ' + 'ㄷ'.repeat(41)); const it = r.parts[0].items[0]; assert.strictEqual(it.head.length + ',' + it.value.length + ',' + it.sub.length, '30,20,40'); assert.strictEqual(r.truncated, true);
+  r = sp('strip: a \\| b | c'); assert.strictEqual(r.parts[0].items[0].head, 'a | b');
+});
+t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크기·키', () => {
+  const r = sp(SURF_EXAMPLE); assert.deepStrictEqual(r.parts.map((p) => p.t), ['stats', 'bars', 'kv', 'note', 'table', 'choice']);
+  assert.ok(![...L.SURF_ICONS].some((n) => n.length > 10) && L.SURF_ICONS.size === 20);
+  const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8');
+  assert.ok(Buffer.byteLength(pr) <= 4400 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
+  for (const w of ['line:', 'bars:', 'range:', 'strip:', 'warn']) assert.ok(pr.includes(w), w);
+  assert.ok(/trend over time is line/.test(pr) && /bare number/.test(pr) && /in your order/.test(pr));
+  assert.ok(pr.includes('Order: title, stat, check and warn, evidence, then choice or next')); // §27: 읽는 순서
+  for (const w of ['Do not invent numbers', 'An option or next line is the exact message']) assert.ok(pr.includes(w), w);
+});
+t('그래프·아이콘 그리기는 createElementNS 만(innerHTML 없음), 색 변수·표지 한 번', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const a = src.indexOf('const SVGNS ='); const b = src.indexOf('function readBlock('); assert.ok(a > 0 && b > a);
+  const blk = src.slice(a, b); assert.ok(!blk.includes('innerHTML') && !blk.includes('insertAdjacentHTML') && blk.includes('createElementNS') && blk.includes('svgEl(\'title\''));
+  assert.ok(blk.includes("'role': 'img'") || blk.includes('role: \'img\'')); assert.ok(blk.includes("'aria-label'"));
+  assert.strictEqual((blk.match(/read-surf-src/g) || []).length, 1); // 표지는 한 번
+  assert.ok(!/read-surf-src-top/.test(src) && !/read-surf-src-top/.test(css));
+  for (const v of ['--surf-pos', '--surf-neg', '--surf-warn', '--surf-box']) assert.ok(css.includes(v + ':'), v);
+  assert.ok(/\.read-surf\{[^}]*container-type:inline-size/.test(css) && !/\.read-surf\{[^}]*border:/.test(css)); // 바깥 테두리 없음
+  assert.ok(!/\.read-sb\{[^}]*dashed/.test(css) && !/\.read-sb[^{]*\{[^}]*--or/.test(css)); // 단추는 실선, 주황 없음
+  assert.ok(/\.read-paste-pre\{[^}]*scrollbar-color:var\(--line2\) transparent/.test(css)); // 붙여넣기 미리보기 스크롤 막대
+});
 t('지시문의 키 줄과 SURF_KEYS 가 같다', () => {
   const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8');
   const keys = new Set(); for (const ln of pr.split('\n')) { const m = /^([a-z]+): /.exec(ln); if (m) keys.add(m[1]); }
   assert.deepStrictEqual([...keys].sort(), [...L.SURF_KEYS].sort());
+});
+// ---- §27 새 답변 형식 ----
+t('surfaceParse check: 정상, 묶음, 모르는 첫 칸은 글, 항목 없음은 글, 8줄 상한', () => {
+  let r = sp('check: ok | 시험 실행 | 448개 통과\ncheck: no | 장비 실행\ncheck: SKIP | 문서');
+  assert.deepStrictEqual(r.parts, [{ t: 'checks', items: [{ state: 'ok', item: '시험 실행', basis: '448개 통과' }, { state: 'no', item: '장비 실행', basis: '' }, { state: 'skip', item: '문서', basis: '' }] }]); assert.strictEqual(r.ok, true);
+  r = sp('check: maybe | 항목\ncheck: ok |\ncheck: 확인함 | 항목'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'text', 'text']); assert.strictEqual(r.parts[0].text, 'check: maybe | 항목');
+  r = sp('check: ok | a\nnote: 사이\ncheck: no | b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['checks', 'note', 'checks']);
+  r = sp(Array.from({ length: 10 }, (_, k) => 'check: ok | 항목' + k).join('\n')); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 8); assert.strictEqual(r.truncated, true);
+  r = sp('check: ok | ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(121)); assert.strictEqual(r.parts[0].items[0].item.length, 60); assert.strictEqual(r.parts[0].items[0].basis.length, 120);
+  assert.deepStrictEqual([' OK ', 'no', 'skip', 'yes', '', 'ok1', null].map(L.surfCheckState), ['ok', 'no', 'skip', '', '', '', '']);
+  assert.deepStrictEqual(L.surfCheckCounts([{ state: 'ok' }, { state: 'no' }, { state: 'no' }, { state: 'skip' }, { state: 'x' }, null]), { ok: 1, no: 2, skip: 1 });
+  assert.deepStrictEqual(L.surfCheckCounts(null), { ok: 0, no: 0, skip: 0 });
+});
+t('surfaceParse warn 조건 칸: 둘째 칸, 한 칸은 예전 모양, 120자, 첫 칸이 비면 글, 굵게 판정 60자', () => {
+  let r = sp('warn: 결과 문장 | 이럴 때'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '결과 문장', cond: '이럴 때' }]);
+  r = sp('warn: 결과만'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '결과만' }]);
+  r = sp('warn: 결과 | '); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '결과' }]);
+  r = sp('warn: | 조건만'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '조건만' }]); // 첫 칸이 비면 둘째 칸이 결과
+  r = sp('warn: | 글 | 언제'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '글', cond: '언제' }]);
+  for (const s of ['warn: |', 'warn: | |', 'warn: |  | 글']) { r = sp(s); assert.ok(r.parts.length > 0 && r.parts.every((p) => p.t === 'text'), s); } // 둘째 칸도 비면 글 한 줄
+  r = sp('warn: a \\| b | c \\| d'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: 'a | b', cond: 'c | d' }]); // 칸 안 \| 는 글자 |
+  r = sp('warn: ' + '|'.repeat(5000)); assert.ok(r.parts.every((p) => p.t === 'text')); // 6000자 제한에 걸려 줄이 버려질 수 있다
+  r = sp('warn: ' + '|'.repeat(3000)); assert.ok(r.parts.length === 1 && r.parts[0].t === 'text');
+  r = sp('warn: 결과' + ' |'.repeat(2500)); assert.strictEqual(r.parts[0].text, '결과'); assert.ok(!r.parts[0].cond || r.parts[0].cond.length <= 120);
+  r = sp('warn: a | ' + 'ㄱ'.repeat(121)); assert.strictEqual(r.parts[0].cond.length, 120); assert.strictEqual(r.truncated, true);
+  r = sp('note: 앞 | 뒤'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'note', text: '앞 | 뒤' }]); // note 는 칸을 나누지 않는다
+  r = sp('warn: 하나 | 가\nwarn: 둘 | 나\nnote: 셋'); assert.deepStrictEqual(r.parts.map((p) => p.kind), ['warn', 'warn', 'note']);
+  assert.strictEqual(L.surfWarnBold('가'.repeat(60)), true); assert.strictEqual(L.surfWarnBold('가'.repeat(61)), false); assert.strictEqual(L.surfWarnBold(5), false);
+});
+t('surfaceParse section closed: 셋째 칸, 몸통 끝 규칙(warn·check·choice·다음 section), 빈 몸통은 평범한 제목', () => {
+  let r = sp('section: 근거 | 설명 | closed\ncard: a | b\nkv: x | y\nnote: 메모\nsection: 다음');
+  assert.deepStrictEqual(r.parts[0], { t: 'section', title: '근거', desc: '설명', closed: true, len: 3, n: 3 });
+  assert.deepStrictEqual(r.parts.map((p) => p.t), ['section', 'cards', 'kv', 'note', 'section']); assert.strictEqual(r.parts[4].closed, undefined);
+  for (const end of ['warn: 위험', 'check: ok | 항목', 'choice: 질문\n- 하나\n- 둘']) {
+    r = sp('section: 근거 | | CLOSED\ncard: a | b\n' + end + '\ncard: c | d'); assert.strictEqual(r.parts[0].closed, true, end); assert.strictEqual(r.parts[0].len, 1, end); assert.strictEqual(L.surfFoldLen(r.parts, 0), 1, end);
+  }
+  r = sp('section: 근거 | | closed\nwarn: 위험\ncard: a'); assert.strictEqual(r.parts[0].closed, undefined); assert.deepStrictEqual(r.parts[0], { t: 'section', title: '근거', desc: '' }); // 몸통이 비면 접지 않는다
+  r = sp('section: 근거 | | open\ncard: a'); assert.strictEqual(r.parts[0].closed, undefined);
+  r = sp('section: 근거 | 설명\ncard: a'); assert.deepStrictEqual(r.parts[0], { t: 'section', title: '근거', desc: '설명' });
+  r = sp('section: 표 | | closed\ntable: 제목\n| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\nline: 추이 | 개\n- a | 1\n- b | 2\n- c | 3'); assert.strictEqual(r.parts[0].len, 2); assert.strictEqual(r.parts[0].n, 5);
+  assert.strictEqual(L.surfFoldEnd({ t: 'note', kind: 'note' }), false); assert.strictEqual(L.surfFoldEnd({ t: 'note', kind: 'warn' }), true); assert.strictEqual(L.surfFoldEnd(null), false); assert.strictEqual(L.surfFoldLen([], 0), 0);
+});
+t('surfTagKind·surfCardsList·surfChoiceRow: 상태 낱말, 카드 목록 전환, choice 가로 판정', () => {
+  for (const s of ['안전', '통과', '완료', '정상', '해결', 'ok', 'pass', 'safe', 'done', ' OK ', 'Pass']) assert.strictEqual(L.surfTagKind(s), 'pos', s);
+  for (const s of ['주의', '미확인', '확인 필요', '보류', 'warn', 'caution', 'pending', 'WARN']) assert.strictEqual(L.surfTagKind(s), 'warn', s);
+  for (const s of ['실패', '위험', '오류', '차단', 'fail', 'error', 'risk', 'blocked', ' Blocked']) assert.strictEqual(L.surfTagKind(s), 'neg', s);
+  for (const s of ['설정', '안전함', '확인필요', 'ok!', '', '통과 못 함', null, 5]) assert.strictEqual(L.surfTagKind(s), '', String(s));
+  const c = (d) => ({ title: 't', desc: d, tag: '' });
+  assert.strictEqual(L.surfCardsList([c('가'.repeat(20)), c('')]), false); assert.strictEqual(L.surfCardsList([c('가'.repeat(20)), c('가'.repeat(21))]), true);
+  assert.strictEqual(L.surfCardsList([c(''), c(''), c(''), c('')]), false); assert.strictEqual(L.surfCardsList([c(''), c(''), c(''), c(''), c('')]), true);
+  assert.strictEqual(L.surfCardsList([]), false); assert.strictEqual(L.surfCardsList(null), false);
+  assert.strictEqual(L.surfChoiceRow(['가'.repeat(20), '나', '다']), true); assert.strictEqual(L.surfChoiceRow(['가'.repeat(21), '나']), false);
+  assert.strictEqual(L.surfChoiceRow(['a', 'b', 'c', 'd']), false); assert.strictEqual(L.surfChoiceRow([]), false); assert.strictEqual(L.surfChoiceRow(null), false);
+});
+t('§27 렌더러·문구·개발 화면 연결(원문 검사): textContent 만, check 머리줄 문구 둘 언어, readsurfste 모드', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8'); const mainSrc2 = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const a = src.indexOf('const SURF_STATE_D ='); const b = src.indexOf('function readBlock('); assert.ok(a > 0 && b > a);
+  const blk = src.slice(a, b); assert.ok(!blk.includes('innerHTML') && !blk.includes('insertAdjacentHTML'));
+  assert.ok(blk.includes("el('button', 'read-surf-fold-h')") && blk.includes('aria-expanded') && blk.includes('Lib.surfFoldLen'));
+  assert.strictEqual((blk.match(/read-surf-src/g) || []).length, 1);
+  for (const k of ['read.surf.chk.head', 'read.surf.chk.no', 'read.surf.chk.skip', 'read.surf.chk.all', 'read.surf.count', 'read.surf.count1', 'read.surf.warn']) { assert.ok(I.STR.ko[k] && I.STR.en[k], k); }
+  for (const m of ['readsurfste', 'readsurfsteopen']) { assert.ok(mainSrc2.includes("TEST_UI === '" + m + "'") && mainSrc2.includes("'" + m + "'") && src.includes("m === '" + m + "'"), m); }
+  assert.ok(!/\.read-surf[^{]*\{[^}]*font-size:(11|13|16|22)px/.test(css.slice(css.indexOf('.read-surf{')))); // §27: 글자 크기 다섯 단계(12·14·15·18·20)
 });
 t('surfaceParse 둘째 title 은 버리고 truncated', () => {
   const r = sp('title: 하나\ntitle: 둘\nkv: a | b'); assert.strictEqual(r.title, '하나'); assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, 1);
@@ -5750,7 +6276,7 @@ t('작업 중 보내기 화면: 문구 짝·Cmd+Enter 처리·개발용 화면',
   assert.ok(kb.includes("(e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey") && kb.includes('readSendNow({ now: true })') && /e\.isComposing[^\n]*readComposing[^\n]*e\.repeat\) return/.test(kb));
   assert.ok(kb.indexOf('readSendNow({ now: true })') < kb.indexOf("if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;"));
   assert.ok(src.includes('readEnterNote(') && src.includes('readEnterDone') && src.includes("const v = Lib.enterLineBreakVerdict(")); // 기존 Enter 처리는 그대로
-  assert.ok(src.includes("async function readSendNow(opts)") && src.includes('window.maru.readSend(id, raw, undefined, true)') && pre.includes('now === true ? {'));
+  assert.ok(src.includes("async function readSendNow(opts)") && src.includes('window.maru.readSend(id, out, undefined, true)') && pre.includes('now === true ? {'));
   assert.ok(src.includes("(w.ux || w.state) === 'busy' && w.bs === true") && src.includes("if (ux === 'waiting') return 'wait';\n    if (ux === 'busy') return readBusySend()"));
   assert.ok(main.includes("'readbusy'") && src.includes("m === 'readbusy'"));
   assert.ok(!/innerHTML/.test(src.slice(src.indexOf('function renderReadInput('), src.indexOf('function renderReadAtt(')))); // 글은 textContent 로만
@@ -5904,7 +6430,7 @@ t('읽기 화면 배치·단추 안전: 접힘 때 카드 열, Enter 반복, 보
   assert.ok(src.includes('ctx.last && ctx.key && !readSurfSeen.has'));
   assert.ok(/surf: 1000, fill: 300/.test(mainSrc));
   assert.ok(src.includes('c.text !== text') && src.includes('readLastFill'));
-  assert.ok(/\.read-surf-note\.sw\{[^}]*\}/.test(css) && !/\.read-surf-note\.sw\{[^}]*--or/.test(css)); // warn 띠는 권한 대기 주황을 쓰지 않는다
+  assert.ok(/\.read-surf-warn\{[^}]*\}/.test(css) && !/\.read-surf-warn[^{]*\{[^}]*--or/.test(css)); // warn 띠는 권한 대기 주황을 쓰지 않는다
   assert.ok(mainSrc.includes("'readsurftop'") && src.includes("m === 'readsurftop'"));
 });
 
@@ -6417,6 +6943,129 @@ t('추천 글 채우기: renderer 소스 검사(pty 에 쓰지 않는다)', () =
   assert.ok(main.includes("'readghost'") && ren.includes("m === 'readghost'"));
 });
 
+// ---- 배색 검사 공용 도구: CSS 를 규칙 목록으로 읽는다(@media·@keyframes 안쪽도 펼친다) ----
+const paletteRead = (f) => fs.readFileSync(path.join(__dirname, 'renderer', f), 'utf8');
+const paletteCss = () => paletteRead('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+function paletteRules(src) {
+  const out = [];
+  (function walk(s, parent) {
+    let i = 0;
+    while (i < s.length) {
+      const o = s.indexOf('{', i); if (o < 0) break;
+      const head = s.slice(i, o).trim(); let d = 1; let j = o + 1;
+      while (j < s.length && d > 0) { if (s[j] === '{') d++; else if (s[j] === '}') d--; j++; }
+      const body = s.slice(o + 1, j - 1);
+      if (head.startsWith('@') && body.includes('{')) walk(body, head); else out.push({ sel: head, body, parent });
+      i = j;
+    }
+  })(src, '');
+  return out;
+}
+const COLOR_NAMES = ['white', 'black', 'orange', 'red', 'green', 'blue', 'yellow', 'gray', 'grey', 'purple', 'pink', 'brown', 'cyan', 'magenta', 'gold', 'silver', 'navy', 'teal', 'lime', 'maroon', 'olive', 'aqua', 'fuchsia', 'coral', 'salmon', 'crimson', 'tomato', 'violet', 'indigo', 'beige', 'khaki', 'orchid', 'plum', 'tan', 'ivory'];
+// 예외는 "파일 + 선택자(또는 위치) + 값" 한 벌 단위로만 적는다. 값만으로 파일 전체를 허용하지 않는다. 지금은 비어 있다.
+const colorExceptions = [];
+const colorOk = (file, where, value) => colorExceptions.some((e) => e.file === file && e.where === where && e.value === value);
+t('배색: style.css 의 :root 는 파일 맨 앞(첫 일반 규칙보다 앞)에만 있고, 그 밖의 규칙에는 직접 쓴 #색·rgb(·hsl( 이 없다', () => {
+  const rules = paletteRules(paletteCss());
+  const firstNon = rules.findIndex((r) => r.sel !== ':root' && !r.sel.startsWith('@font-face'));
+  assert.ok(firstNon > 0);
+  assert.ok(rules.slice(0, firstNon).every((r) => r.sel === ':root' || r.sel.startsWith('@font-face')));
+  assert.ok(rules.filter((r, i) => i >= firstNon && /:root/.test(r.sel)).length === 0, ':root 는 맨 앞에만 둔다');
+  const hits = [];
+  for (const r of rules) {
+    if (r.sel === ':root' || r.sel.startsWith('@font-face')) continue;
+    for (const m of r.body.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g)) if (!colorOk('style.css', r.sel, m[0])) hits.push(r.sel + ' ' + m[0]);
+  }
+  assert.deepStrictEqual(hits, [], '직접 쓴 색: ' + hits.join(' / '));
+});
+t('배색: style.css 는 이름 색(white·black·orange·red 등)을 색 속성 값으로 쓰지 않는다', () => {
+  const hits = [];
+  for (const r of paletteRules(paletteCss())) {
+    for (const m of r.body.matchAll(/(?:^|;)\s*(color|background(?:-color|-image)?|border(?:-(?:top|bottom|left|right))?(?:-color)?|fill|stroke|outline(?:-color)?|box-shadow|text-shadow|caret-color|accent-color|stop-color|scrollbar-color)\s*:\s*([^;]*)/g)) {
+      const val = m[2].replace(/var\([^)]*\)/g, '');
+      for (const w of val.match(/[a-zA-Z-]+/g) || []) if (COLOR_NAMES.includes(w.toLowerCase()) && !colorOk('style.css', r.sel, w)) hits.push(r.sel + ' ' + m[1] + ':' + w);
+    }
+  }
+  assert.deepStrictEqual(hits, [], '이름 색: ' + hits.join(' / '));
+});
+t('배색: index.html·renderer.js·memview.js 에 직접 쓴 #색(3·4·6·8자리)·rgb(·hsl(·이름 색이 없다', () => {
+  const hits = [];
+  const html = paletteRead('index.html');
+  for (const m of html.matchAll(/(^|[^\w&#])#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g)) if (!colorOk('index.html', m[0].trim(), m[0].trim())) hits.push('index.html ' + m[0].trim());
+  for (const m of html.matchAll(/\b(fill|stroke|color|stop-color|bgcolor)="([a-zA-Z]+)"/g)) if (COLOR_NAMES.includes(m[2].toLowerCase()) && !colorOk('index.html', m[0], m[2])) hits.push('index.html ' + m[0]);
+  for (const f of ['renderer.js', 'memview.js']) {
+    const src = paletteRead(f).split('\n').map((l) => l.replace(/^\s*\/\/.*$/, '').replace(/\s\/\/\s.*$/, '')).join('\n');
+    for (const m of src.matchAll(/(['"`])((?:(?!\1)[^\n\\]|\\.)*)\1/g)) {
+      for (const c of m[2].matchAll(/(^|[^\w&])#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g)) if (!colorOk(f, m[2], c[0].trim())) hits.push(f + ' ' + m[2].slice(0, 60));
+    }
+    for (const m of src.matchAll(/\.style\.(?:color|background\w*|borderColor|fill|stroke)\s*=\s*['"]([a-zA-Z]+)['"]/g)) if (COLOR_NAMES.includes(m[1].toLowerCase())) hits.push(f + ' ' + m[0]);
+    for (const m of src.matchAll(/setAttribute\(\s*['"](?:fill|stroke|color)['"]\s*,\s*['"]([a-zA-Z]+)['"]/g)) if (COLOR_NAMES.includes(m[1].toLowerCase())) hits.push(f + ' ' + m[0]);
+  }
+  assert.deepStrictEqual(hits, [], '직접 쓴 색: ' + hits.join(' / '));
+});
+t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
+  const allow = new Set([
+    '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
+    '.ws .dot.busy', '.ws .dot.waiting', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
+    '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
+    '.read-status.wait', '.read-input-note.wait', ':root'
+  ]);
+  const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
+  const bad = [];
+  for (const r of paletteRules(paletteCss())) {
+    if (!/var\(--or2?\)/.test(r.body)) continue;
+    if (r.parent === '@keyframes breathe') continue;
+    for (const s0 of r.sel.split(',')) {
+      const s = s0.trim();
+      const focus = /:focus-visible$/.test(s) && !noFocus.some((p) => s.startsWith(p));
+      if (!allow.has(s) && !focus) bad.push(s);
+    }
+    if (r.sel === ':root') assert.ok(r.body.replace(/--mt-user:var\(--or\)/, '').indexOf('var(--or') < 0, ':root 에서는 --mt-user 만 주황');
+  }
+  assert.deepStrictEqual(bad, [], '허용 목록 밖의 주황: ' + bad.join(' / '));
+  assert.ok(!/\.u-fill[^{]*\{[^}]*var\(--or/.test(paletteCss()), '사용량 막대는 주황이 아니다');
+  assert.ok(!/\.read-surf-fold-h:focus-visible\{[^}]*var\(--or/.test(paletteCss()) && !/\.read-sb:focus-visible\{[^}]*var\(--or/.test(paletteCss()));
+  // index.html: 주황 변수를 쓰는 요소는 로고(cx 67.5)와 STATUS 원(cx 110)뿐
+  const tags = paletteRead('index.html').match(/<[^>]*var\(--or2?\)[^>]*>/g) || [];
+  assert.ok(tags.length >= 5);
+  const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg) && !/cx="110"/.test(tg));
+  assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
+});
+t('배색: 터미널 선택 영역 --term-sel 은 xterm 이 읽는 #rrggbb(aa) 형식이고, 선택된 글자(--ink)가 4.5:1 이상으로 읽힌다', () => {
+  const css = paletteCss();
+  const v = (name) => (css.match(new RegExp('[{;\\s]' + name + ':(#[0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?[;}]')) || []);
+  const ts = v('--term-sel'); assert.ok(ts[1], '--term-sel 은 #rrggbb 또는 #rrggbbaa');
+  assert.ok(ts[2], '--term-sel 에 알파가 든다(xterm 은 불투명 값에 자동으로 0.3 을 건다)');
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (c) => { const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const alpha = parseInt(ts[2], 16) / 255; const panel = rgb(v('--panel')[1]); const ink = rgb(v('--ink')[1]);
+  const base = rgb(ts[1]); const over = base.map((c, i) => Math.round(c * alpha + panel[i] * (1 - alpha)));
+  assert.ok(ratio(ink, over) >= 4.5, '선택 위의 글자 대비 ' + ratio(ink, over).toFixed(2));
+  assert.ok(ratio(over, panel) >= 1.5, '선택 영역과 바탕의 대비 ' + ratio(over, panel).toFixed(2));
+});
+t('배색: 선택·호버 사다리 — --sel 이 --box2 보다 밝고, --mute 글자가 --sel 위에서 4.5:1 이상이다', () => {
+  const css = paletteCss(); const g = (n) => (css.match(new RegExp('[{;\\s]' + n + ':(#[0-9A-Fa-f]{6})[;}]')) || [])[1];
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (c) => { const [r, gg, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * gg + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(rgb(a)); const y = lum(rgb(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  assert.ok(lum(rgb(g('--sel'))) > lum(rgb(g('--box2'))) && lum(rgb(g('--box2'))) > lum(rgb(g('--box'))) && lum(rgb(g('--box'))) > lum(rgb(g('--panel'))));
+  assert.ok(ratio(g('--mute'), g('--sel')) >= 4.5);
+  assert.ok(ratio(g('--sel'), g('--panel')) >= 1.25);
+});
+t('배색: 터미널 색(termTheme)은 :root 변수에서 읽고, 창 바탕색(main.js WIN_BG)은 --bg 와 같다', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const a = ren.indexOf('function termTheme()'); const blk = ren.slice(a, a + 400);
+  for (const v of ['--panel', '--ink', '--or', '--term-sel']) { assert.ok(blk.includes("cssVar('" + v + "')"), v); assert.ok(new RegExp('[{;\\s]' + v + ':').test(css), v + ' 정의'); }
+  assert.ok(/theme: termTheme\(\)/.test(ren));
+  const bg = (css.match(/:root\{--bg:(#[0-9A-Fa-f]{6});/) || [])[1];
+  const win = (main.match(/const WIN_BG = '(#[0-9A-Fa-f]{6})';/) || [])[1];
+  assert.ok(bg && win && bg.toLowerCase() === win.toLowerCase(), '--bg ' + bg + ' / WIN_BG ' + win);
+  assert.ok(main.includes('backgroundColor: WIN_BG'));
+});
+
 (async () => {
   for (const f of pending) await f();
   fs.rmSync(tmp, { recursive: true, force: true });
@@ -6830,4 +7479,502 @@ t('읽기 화면 다시 시작: main·렌더러·문구 연결', () => {
   for (const k of ['title', 'new', 'resume', 'noresume', 'fail', 'notended', 'nofolder']) for (const lang of I.LANGS) { const s = I.STR[lang]['read.ended.' + k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude/i.test(s), lang + ':' + k); }
   assert.strictEqual(I.STR.ko['read.ended.title'], '세션이 끝났습니다.'); assert.strictEqual(I.STR.ko['read.ended.noresume'], '이어 열 세션 기록을 찾지 못했습니다.');
   assert.strictEqual(I.STR.ko['read.ended.fail'], '다시 시작하지 못했습니다. 터미널을 열어 확인하세요.'); assert.strictEqual(I.STR.ko['read.ended.notended'], '세션이 아직 실행 중입니다.');
+});
+t('채울 글 띠: 대기열 넣기·빼기·한도(순수)', () => {
+  assert.strictEqual(L.READ_FILL_MAX, 3);
+  let l = [];
+  for (const k of ['a', 'b', 'c']) l = L.readFillPush(l, { id: k, text: '글 ' + k });
+  assert.deepStrictEqual(l.map((x) => x.id), ['a', 'b', 'c']);
+  const l2 = L.readFillPush(l, { id: 'd', text: '글 d' });
+  assert.deepStrictEqual(l2.map((x) => x.id), ['b', 'c', 'd'], '넘으면 가장 오래된 것을 지운다');
+  assert.deepStrictEqual(l.map((x) => x.id), ['a', 'b', 'c'], '입력은 바꾸지 않는다');
+  assert.deepStrictEqual(L.readFillPush(l, { id: '', text: 'x' }).map((x) => x.id), ['a', 'b', 'c']);
+  assert.deepStrictEqual(L.readFillPush(null, { id: 'z', text: 'x' }), [{ id: 'z', text: 'x' }]);
+  const r = L.readFillTake(l2, 'c');
+  assert.deepStrictEqual(r.item, { id: 'c', text: '글 c' }); assert.deepStrictEqual(r.list.map((x) => x.id), ['b', 'd']);
+  assert.strictEqual(L.readFillTake(l2, 'zz'), null); assert.strictEqual(L.readFillTake(l2, 5), null); assert.strictEqual(L.readFillTake(null, 'a'), null);
+  assert.deepStrictEqual(L.readFillView([{ id: 'a', text: 'x', extra: 1 }, { id: 3 }]), [{ id: 'a', text: 'x' }]);
+});
+t('채울 글 띠: 글 정리는 writePrompt 와 같은 검사', () => {
+  assert.strictEqual(L.readFillClean('  안녕\u001b[2J 해 줘 '), '안녕[2J 해 줘');
+  for (const bad of ['/exit', '!ls', '1번', '', '   ', 5, null]) assert.strictEqual(L.readFillClean(bad), '', String(bad));
+  assert.strictEqual(L.readFillClean('x'.repeat(L.READ_SEND_MAX + 1)), '');
+  assert.strictEqual(L.readFillClean('머리말\n\n본문 둘째 줄', true), '머리말\n\n본문 둘째 줄', '여러 줄 브리핑은 개행을 남긴다');
+  assert.ok(!L.readFillClean('머리말\n본문').includes('\n'), '한 줄 글은 cleanQuestText 를 거친다');
+  assert.strictEqual(L.readFillClean('/x\n본문', true), '');
+});
+t('채울 글 띠: 덧붙인 글 만들기', () => {
+  assert.deepStrictEqual(L.readFillAppend('', '새 글'), { ok: true, mode: 'fill', text: '새 글' });
+  assert.deepStrictEqual(L.readFillAppend('  \n ', '새 글'), { ok: true, mode: 'fill', text: '새 글' });
+  assert.deepStrictEqual(L.readFillAppend('쓰던 글', '새 글'), { ok: true, mode: 'append', text: '쓰던 글\n새 글' });
+  assert.deepStrictEqual(L.readFillAppend('쓰던 글  \n\n', '새 글'), { ok: true, mode: 'append', text: '쓰던 글\n새 글' });
+  const max = L.READ_SEND_MAX;
+  assert.deepStrictEqual(L.readFillAppend('a'.repeat(max - 2), 'bb'), { ok: false, reason: 'toolong' }, '줄바꿈 한 글자까지 센다');
+  assert.strictEqual(L.readFillAppend('a'.repeat(max - 3), 'bb').ok, true);
+  assert.strictEqual(L.readFillAppend('', 'b'.repeat(max + 1)).reason, 'toolong');
+  assert.strictEqual(L.readFillAppend('a', '').ok, false); assert.strictEqual(L.readFillAppend('a', 3).ok, false);
+});
+t('채울 글 띠: main·렌더러·preload·문구 연결(원문 검사)', () => {
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  const calls = main.split('\n').filter((x) => /\bwritePrompt\(/.test(x) && !/^function writePrompt|^\s*\/\//.test(x));
+  assert.ok(calls.every((x) => /return writePrompt\(w, raw\)|if \(d\.do === 'fill'\) \{ const r = writePrompt\(w, text\)|else if \(line && par\.term && par\.bracketed/.test(x)), '앱의 채우기 길은 deliverPrompt 를 거친다: ' + calls.join('|'));
+  assert.ok(/function deliverPrompt\(w, raw, opts\) \{\s*if \(w\.readOn !== true\) return writePrompt\(w, raw\);/.test(main) && /L\.readFillClean\(raw/.test(main) && /return \{ ok: true, held: true \}/.test(main));
+  const dp = main.slice(main.indexOf('function deliverPrompt'), main.indexOf("ipcMain.on('read:on'"));
+  assert.ok(!/term\.write|w\.draft|markIn|typedN/.test(dp), '띠는 터미널에 쓰지 않고 초안 표지·입력 집계를 건드리지 않는다');
+  assert.ok(/ipcMain\.on\('read:on', \(e, id, on\) => \{\s*const w = wsFrom\(e, id\);\s*if \(!w \|\| typeof on !== 'boolean'\) return;/.test(main));
+  for (const ch of ['read:fill-take', 'read:fill-drop']) { const i = main.indexOf("ipcMain.handle('" + ch + "'"); assert.ok(i > 0, ch); const h = main.slice(i, i + 700); assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id !== activeId/.test(h) && /L\.readFillTake\(w\.readFills, fid\)/.test(h), ch); }
+  assert.ok(main.includes('w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다') && main.includes('w.readFills = []; // pty 가 끝났다: 띠를 비운다'));
+  assert.ok(/fills: w\.id === activeId \? L\.readFillView\(w\.readFills\) : \[\]/.test(main));
+  assert.ok(/par\.term && par\.readOn === true\) notified = deliverPrompt\(par, line\)\.ok/.test(main), 'sub:open 알림은 읽기 화면이면 일하는 중이어도 띠로 남긴다');
+  assert.ok(/readOn: \(id, on\)[^\n]*'read:on'[^\n]*on === true/.test(pre) && /readFillTake: \(id, fid\)[^\n]*'read:fill-take'/.test(pre) && /readFillDrop: \(id, fid\)[^\n]*'read:fill-drop'/.test(pre));
+  assert.ok(!/readFillTake:[^\n]*text/i.test(pre), '렌더러가 글을 보내지 않는다');
+  assert.ok(ren.includes('window.maru.readFillTake(id, fid)') && ren.includes('function readNotify()') && ren.includes('Lib.readFillAppend(readTa.value, c.text, readPasteTexts())') && ren.includes("window.maru.readMark('fill')"));
+  const rf = ren.slice(ren.indexOf('function renderReadFills'), ren.indexOf('async function readFillDrop'));
+  assert.ok(!/innerHTML|insertAdjacentHTML/.test(rf) && rf.includes("el('span', 'read-fill-text', f.text)"));
+  assert.ok(ren.includes("readNoteKey = 'fillatt'") && ren.includes('readFillHeld = readEnterDown'));
+  assert.ok(/'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu'/.test(main) && /FAKE_TALK = [^\n]*'readfill'/.test(main) && /FAKE_READ_SEND = [^\n]*'readfill'/.test(main) && ren.includes("m === 'readfill'"));
+  const keys = ['read.fill.aria', 'read.fill.tag', 'read.fill.go', 'read.fill.append', 'read.fill.drop', 'read.input.fillfull', 'read.input.fillstale', 'todo.open.held', 'squadnew.note.held', 'inbox.ok.request.held', 'child.note.held'];
+  for (const lg of I.LANGS) for (const k of keys) { const s = I.STR[lg][k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude|마루|Maru/i.test(s), lg + ':' + k); }
+  assert.strictEqual(I.STR.ko['read.fill.tag'], '앱이 만든 글'); assert.strictEqual(I.STR.ko['read.fill.go'], '입력창에 채우기'); assert.strictEqual(I.STR.ko['read.fill.append'], '뒤에 덧붙이기'); assert.strictEqual(I.STR.ko['read.fill.drop'], '버리기');
+});
+t('붙여넣은 글 카드: 접을지 판정·이름표 숫자(순수)', () => {
+  assert.strictEqual(L.READ_PASTE_MIN_CHARS, 800); assert.strictEqual(L.READ_PASTE_MAX_CARDS, 5);
+  assert.strictEqual(L.readPasteShouldFold('짧은 한 줄'), false);
+  assert.strictEqual(L.readPasteShouldFold('짧은 한 줄\n'), false, '끝의 줄바꿈만으로는 접지 않는다');
+  assert.strictEqual(L.readPasteShouldFold('a\nb'), true); assert.strictEqual(L.readPasteShouldFold('a\r\nb'), true);
+  assert.strictEqual(L.readPasteShouldFold('x'.repeat(799)), false); assert.strictEqual(L.readPasteShouldFold('x'.repeat(800)), true);
+  assert.strictEqual(L.readPasteShouldFold(''), false); assert.strictEqual(L.readPasteShouldFold(' \n\n '), false); assert.strictEqual(L.readPasteShouldFold(null), false);
+  assert.strictEqual(L.readPasteNum(1234567), '1,234,567'); assert.strictEqual(L.readPasteNum(999), '999'); assert.strictEqual(L.readPasteNum(1000), '1,000'); assert.strictEqual(L.readPasteNum(-1), '0'); assert.strictEqual(L.readPasteNum(1.5), '0');
+  const a = L.readPasteInfo('a\nb\nc\n'); assert.deepStrictEqual([a.kind, a.lines, a.chars, a.num], ['lines', 3, 5, '3']);
+  const b = L.readPasteInfo('x'.repeat(1500)); assert.deepStrictEqual([b.kind, b.lines, b.chars, b.num, b.charsText], ['chars', 1, 1500, '1,500', '1,500']);
+  assert.strictEqual(L.readPasteInfo('줄\n'.repeat(1200)).num, '1,200');
+});
+t('붙여넣은 글 카드: 합친 글·한도·명령 차단·풀기(순수)', () => {
+  assert.strictEqual(L.readPasteJoin(['A1\nA2', 'B'], '입력창 글'), 'A1\nA2\n\nB\n\n입력창 글', '카드 순서대로 앞, 입력창 글은 맨 뒤, 사이는 빈 줄 하나');
+  assert.strictEqual(L.readPasteJoin(['A\n'], ''), 'A'); assert.strictEqual(L.readPasteJoin([], '  글  '), '글'); assert.strictEqual(L.readPasteJoin(['A'], '  \n'), 'A');
+  assert.strictEqual(L.readPasteJoin(['A\r\nB'], ''), 'A\nB');
+  const max = L.READ_SEND_MAX;
+  assert.deepStrictEqual(L.readPasteAccept(['a', 'b', 'c', 'd'], '', 'e'), { ok: true });
+  assert.deepStrictEqual(L.readPasteAccept(['a', 'b', 'c', 'd', 'e'], '', 'f'), { ok: false, reason: 'max' });
+  assert.deepStrictEqual(L.readPasteAccept(['x'.repeat(max - 10)], 'y'.repeat(20), 'z'), { ok: false, reason: 'toolong' });
+  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - 3)], '', 'zz').ok, false, '카드 사이 빈 줄 구분자(2자)까지 센다');
+  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - 4)], '', 'zz').ok, true);
+  assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max)).ok, true); assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max + 1)).ok, false);
+  assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '/compact'), true); assert.strictEqual(L.readPasteCmdBlock([], '/compact'), false);
+  assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '평범한 글'), false); assert.strictEqual(L.readPasteCmdBlock(['/etc/hosts\n내용'], ''), true, '합친 글이 / 로 시작해도 막는다');
+  assert.deepStrictEqual(L.readPasteUnfold('앞뒤', 1, 1, 'X\nY\n', []), { ok: true, value: '앞X\nY뒤', caret: 4 });
+  assert.deepStrictEqual(L.readPasteUnfold('abc', 0, 3, 'Z', []), { ok: true, value: 'Z', caret: 1 }, '선택한 자리는 바뀐다');
+  assert.deepStrictEqual(L.readPasteUnfold('abc', 99, 0, 'Z', []), { ok: true, value: 'abcZ', caret: 4 });
+  assert.deepStrictEqual(L.readPasteUnfold('a'.repeat(max - 1), 0, 0, 'zz', []), { ok: false, reason: 'toolong' });
+  assert.strictEqual(L.readPasteUnfold('a', 0, 0, 'zz', ['r'.repeat(max)]).ok, false, '남은 카드와 합쳐 센다');
+});
+t('붙여넣은 글 카드: 렌더러·문구·보내기 연결(원문 검사)', () => {
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const rp = ren.slice(ren.indexOf('function renderReadPastes'), ren.indexOf('function renderReadInput'));
+  assert.ok(rp.length > 500 && !/innerHTML|insertAdjacentHTML/.test(rp) && rp.includes("el('span', 'read-pcard-pre'") && rp.includes('readPasteTitle.textContent') && rp.includes('readPastePre.textContent'));
+  assert.ok(ren.includes('{ readPasteFromEvent(e); return; }') && ren.includes('window.maru.readPasteBytes(id, new Uint8Array'), '이미지 붙여넣기 길은 그대로');
+  assert.ok(ren.includes('const out = cardTexts.length ? Lib.readPasteJoin(cardTexts, raw) : raw') && ren.includes('window.maru.readSend(id, out)') && ren.includes('Lib.readPasteCmdBlock(cardTexts, raw)'));
+  assert.ok(ren.includes('const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id))') && ren.indexOf('res && res.ok === true) {\n      { const rest') > 0, '보내기에 성공했을 때만 카드를 지운다');
+  assert.ok(ren.includes('readPasteOpenId !== null) { e.preventDefault(); readPasteClose(true); return; }') && ren.indexOf('readPasteOpenId !== null) { e.preventDefault()') < ren.indexOf('readStopNow();\n'), 'Esc: 미리보기가 열려 있으면 닫기만 한다');
+  assert.ok(ren.includes('readPasteCards().length === 0); //'), '카드가 있으면 입력창이 비어도 보내기 단추가 켜진다');
+  assert.ok(!/localStorage[^\n]*readPastes|readPastes[^\n]*localStorage/.test(ren), '카드는 저장하지 않는다');
+  assert.ok(html.includes('id="read-pastes"') && html.includes('id="read-paste-view"') && /<pre[^>]*id="read-paste-pre"/.test(html));
+  assert.ok(/\.read-pcard\{[^}]*width:132px;height:96px/.test(css) && /\.read-pcard-pre\{[^}]*monospace/.test(css) && /\.read-paste-pre\{[^}]*max-height:220px;overflow:auto/.test(css));
+  assert.ok(/\.read-fills\{/.test(css) && /\.read-fill-text\{[^}]*text-overflow:ellipsis/.test(css));
+  assert.ok(/'readpaste', 'readpasteopen'/.test(main) && /FAKE_TALK = [^\n]*'readpasteopen'/.test(main) && /FAKE_READ_SEND = [^\n]*'readpasteopen'/.test(main) && ren.includes("m === 'readpasteopen'"));
+  const keys = ['aria', 'label', 'labelc', 'remove', 'open', 'head', 'unfold', 'close', 'pre.aria'].map((k) => 'read.paste.' + k).concat(['read.input.pastemax', 'read.input.pastelong', 'read.input.pastecmd']);
+  for (const lg of I.LANGS) for (const k of keys) { const s = I.STR[lg][k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude|마루|Maru/i.test(s), lg + ':' + k); }
+  assert.strictEqual(I.t('ko', 'read.paste.label', { n: '1,200' }), '붙여넣은 글 · 1,200줄'); assert.strictEqual(I.t('ko', 'read.paste.labelc', { n: '1,500' }), '붙여넣은 글 · 1,500자');
+  assert.strictEqual(I.t('ko', 'read.paste.head', { lines: '24', chars: '1,030' }), '붙여넣은 글 · 24줄 · 1,030자');
+  assert.strictEqual(I.STR.ko['read.paste.remove'], '붙여넣은 글 빼기'); assert.strictEqual(I.STR.ko['read.paste.unfold'], '입력창에 풀기');
+  assert.ok(I.t('ko', 'read.input.pastelong', { max: '16,000' }).includes('16,000'));
+});
+t('띠·카드 보강: 터미널 길은 예전 검사를 그대로 하고, 읽기 화면 길은 띠로만 간다(원문 검사)', () => {
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  const part = (a, b) => { const i = main.indexOf(a); assert.ok(i > 0, a); const j = main.indexOf(b, i + a.length); assert.ok(j > i, b); return main.slice(i, j); };
+  // fillWhenReady: 띠 분기가 busy·stash·fill 보다 앞서고, 터미널 길(writePrompt·stashFill·agent-busy)은 그대로다
+  const fw = part('async function fillWhenReady', 'async function fillNewSession');
+  const iHeld = fw.indexOf("w.readOn === true && (d.do === 'busy' || d.do === 'stash' || d.do === 'fill')");
+  assert.ok(iHeld > 0 && iHeld < fw.indexOf("if (d.do === 'busy') return { ok: true, filled: false, reason: 'agent-busy' }") && iHeld < fw.indexOf("if (d.do === 'fill') { const r = writePrompt(w, text)"), '띠 분기가 먼저');
+  assert.ok(fw.includes("if (d.do === 'stash') return stashFill(w, text, d.reason)") && fw.includes("stashFill(w, text, r.reason || 'not-ready')") && fw.includes("if (d.do === 'cancel') return { ok: true, filled: false, reason: 'typed' }"));
+  assert.ok(/exists && w\.term && w\.readOn === true/.test(fw) && /heldTitle/.test(fw) && /activeId !== w\.id/.test(fw), '활성이 아닌 작업 공간이면 제목을 실어 보낸다');
+  // prefillChild: 띠 분기는 readOn 일 때만, 터미널 길은 bracketed·셸 검사와 붙여넣기 쓰기를 그대로 한다
+  const pc = part('async function prefillChild', '// ---- 사용자가 직접 여는 하위 세션');
+  assert.ok(pc.indexOf('w.readOn === true') > 0 && pc.indexOf('w.readOn === true') < pc.indexOf("d.do === 'abort' || d.do === 'cancel' || d.do === 'busy'") && pc.includes('deliverPrompt(w, text, { lines: true })'));
+  assert.ok(pc.includes("if (!w.term || shellFront(w) || !w.bracketed) { note('prefill'); return; }") && pc.includes("markIn(w); w.term.write('\\x1b[200~' + text + '\\x1b[201~')") && pc.includes('w.draft = true'));
+  // 다시 채우기: 읽기 화면이 아닐 때만 일하는 중 거부(agent-busy)
+  const rf = part("ipcMain.handle('todos:retry-fill'", '// 할 일 완료/안 함');
+  assert.ok(/const held = w\.readOn === true/.test(rf) && /if \(!held && agentBusy\(w\)\) return \{ ok: true, filled: false, reason: 'agent-busy' \}/.test(rf) && /deliverPrompt\(w, p\.text\)/.test(rf) && rf.indexOf('const held') < rf.indexOf('deliverPrompt'));
+  // 스킬 설치 요청: 터미널 길은 붙여넣기 모드를 따진다
+  const sk = part("ipcMain.handle('inbox:request-skill'", '// "스쿼드 만들기" 요청');
+  assert.ok(sk.includes("if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' }") && sk.includes('deliverPrompt(w, text)') && sk.indexOf('confirmBox') < sk.indexOf('deliverPrompt(w, text)'));
+  // sub:open 알림: 읽기 화면이면 일하는 중이어도 띠, 아니면 예전 조건(bracketed·agentBusy·squadAsking)
+  assert.ok(main.includes('else if (line && par.term && par.bracketed && !agentBusy(par) && !squadAsking) notified = writePrompt(par, line).ok;'));
+  // 좁은 창: 덮힌 동안은 거짓으로 알리고, 덮힘이 바뀌는 자리(applyReadLayout)에서 알린다
+  assert.ok(ren.includes('&& !(w.id === activeId && readTermOver)') && ren.indexOf("if (!on || !narrow) readTermOver = false;\n    readNotify();") > 0);
+  // readpasteopen: 읽기 화면이 숨은 동안 불려도 열림 표시를 지우지 않는다
+  assert.ok(ren.includes('const all = readPasteCards(); const cards = on ? all : [];') && ren.includes('!all.some((c) => c.id === readPasteOpenId)) readPasteOpenId = null;'));
+  assert.ok(ren.includes("if (readDevPasteOpen) readPasteOpenId = 'p' + (readPasteSeq - 1)") || ren.includes("if (readDevPasteOpen) readPasteOpenId = "), 'readpasteopen 은 첫 카드를 연다');
+  assert.ok(ren.includes('readDevPasteOpen = m === \'readpasteopen\''));
+  // 길이 판정: 카드 글까지 합친다. 붙여넣기 중복 처리·문구
+  assert.ok(ren.includes('Lib.readFillAppend(readTa.value, item.text, readPasteTexts())') && ren.includes("readNoteKey = 'unfoldlong'") && ren.includes("'pastecmd2'") && ren.includes("readNoteKey = 'pastebusy'") && ren.includes("readNoteKey = 'sendlong'") && !ren.includes('READ_SEND_MAX * 2'));
+  assert.ok(ren.includes("res && res.reason === 'stale' ? 'fillstale' : 'fillnow'") && ren.includes("readNoteKey = 'fillmoved'"));
+  assert.ok(ren.includes("typeof res.heldTitle === 'string'") && ren.includes("typeof res.fallback === 'string') nodes.push"));
+  for (const lg of I.LANGS) for (const k of ['read.input.fillnow', 'read.input.fillmoved', 'todo.open.held.ws', 'read.input.pastecmd2', 'read.input.pastebusy', 'read.input.unfoldlong', 'read.input.sendlong']) { const s = I.STR[lg][k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude|마루|Maru/i.test(s), lg + ':' + k); }
+  assert.strictEqual(I.STR.ko['read.input.pastecmd2'], '붙여넣은 글이 / 로 시작합니다. 입력창에 풀어서 앞에 글을 쓰세요.');
+  assert.ok(I.t('ko', 'todo.open.held.ws', { title: '문서' }).includes('「문서」'));
+});
+t('띠: 덧붙이기 길이 판정에 카드 글이 들어간다(순수)', () => {
+  const max = L.READ_SEND_MAX;
+  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글').ok, true);
+  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 8)]).ok, false, '카드 글(+구분 2자)과 합쳐 한도를 넘는다');
+  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 12)]).ok, true);
+  assert.strictEqual(L.readFillAppend('', '새 글', ['c'.repeat(max)]).reason, 'toolong');
+  assert.deepStrictEqual(L.readFillAppend('쓰던 글', '새 글', []), { ok: true, mode: 'append', text: '쓰던 글\n새 글' }, '카드 글은 만든 글에 들어가지 않는다');
+  assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '/compact'), true); assert.strictEqual(L.readPasteCmdBlock(['/경로\n내용'], '평범'), true);
+});
+t('질문 카드: 요청 검증(askParseRequest)', () => {
+  const now = 1000;
+  const good = () => ({ v: 2, id: 'toolu_01AbC', pid: 4242, at: 900, until: 1600, questions: [{ question: '어느 쪽?', header: '쪽', options: [{ label: '왼쪽', description: '설명' }, { label: '오른쪽' }], multiSelect: false }] });
+  const p = (o, nw) => L.askParseRequest(typeof o === 'string' ? o : JSON.stringify(o), nw === undefined ? now : nw);
+  const r = p(good()); assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.req.questions[0].options[1], { label: '오른쪽', description: '' });
+  assert.strictEqual(r.req.questions[0].multi, false);
+  assert.strictEqual(p(good(), 1600).reason, 'expired', 'until 이 지났으면 끝난 요청'); assert.strictEqual(p(good(), 1599).ok, true);
+  const bad = (f) => { const o = good(); f(o); return p(o).ok === false; };
+  assert.strictEqual(r.req.pid, 4242);
+  assert.ok(bad((o) => { o.v = 1; }) && bad((o) => { delete o.pid; }) && bad((o) => { o.pid = 0; }) && bad((o) => { o.pid = 1.5; }) && bad((o) => { o.pid = -3; }) && bad((o) => { o.pid = '42'; }) && bad((o) => { o.pid = 2 ** 60; }), 'v 1·pid 없음·0·소수·음수·문자열·안전 정수 밖 거부');
+  assert.ok(bad((o) => { o.id = ''; }) && bad((o) => { o.id = 'a'.repeat(129); }) && bad((o) => { o.id = 'a b'; }) && bad((o) => { o.id = '../x'; }));
+  assert.ok(bad((o) => { o.at = '1'; }) && bad((o) => { o.until = null; }) && bad((o) => { o.questions = []; }) && bad((o) => { o.questions = Array(5).fill(o.questions[0]); }));
+  assert.ok(bad((o) => { o.questions[0].question = ''; }) && bad((o) => { o.questions[0].question = 'x'.repeat(2001); }) && bad((o) => { o.questions[0].header = 'h'.repeat(41); }));
+  assert.ok(bad((o) => { o.questions[0].options = [o.questions[0].options[0]]; }) && bad((o) => { o.questions[0].options = Array(5).fill({ label: 'a' }); }));
+  assert.ok(bad((o) => { o.questions[0].options[0].label = ''; }) && bad((o) => { o.questions[0].options[0].label = 'l'.repeat(201); }) && bad((o) => { o.questions[0].options[0].description = 'd'.repeat(501); }));
+  assert.ok(bad((o) => { o.questions[0].multiSelect = 'no'; }) && bad((o) => { o.questions[0].multiSelect = null; }) && bad((o) => { o.questions[0].multiSelect = 1; }), 'multiSelect 문자열·null·숫자 거부');
+  const okp = (f) => { const o = good(); f(o); return p(o).ok === true; };
+  assert.ok(okp((o) => { delete o.questions[0].multiSelect; }), 'multiSelect 없음 통과');
+  assert.strictEqual((() => { const o = good(); delete o.questions[0].multiSelect; return p(o).req.questions[0].multi; })(), false, '없으면 false');
+  assert.ok(okp((o) => { o.questions[0].question = '줄\n바꿈\t탭'; o.questions[0].options[0].description = '줄\n바꿈\t탭'; }), '질문 글·description 의 줄바꿈·탭 통과');
+  assert.ok(okp((o) => { o.questions[0].options[1].description = null; o.questions[0].header = null; }), 'description·header null 통과');
+  assert.ok(bad((o) => { o.questions[0].question = '줄\r바꿈'; }) && bad((o) => { o.questions[0].question = '뒤‮집힘'; }) && bad((o) => { o.questions[0].question = '문단 구분'; }) && bad((o) => { o.questions[0].question = '줄 구분'; }) && bad((o) => { o.questions[0].question = '뒤‮집힘'; }) && bad((o) => { o.questions[0].question = '제어\u0085'; }) && bad((o) => { o.questions[0].question = '쌍 없음\ud800'; }) && bad((o) => { o.questions[0].question = '쌍 없음\udc00x'; }), '\\r·U+202E·U+2028·U+2029·C1·짝 없는 서로게이트 거부');
+  assert.ok(bad((o) => { o.questions[0].question = ' \n\t '; }) && bad((o) => { o.questions[0].options[0].label = '   '; }), '공백뿐인 글 거부');
+  assert.ok(bad((o) => { o.questions[0].options[0].label = '줄\n바꿈'; }) && bad((o) => { o.questions[0].options[0].label = '탭\t'; }) && bad((o) => { o.questions[0].header = '머\n리'; }) && bad((o) => { o.questions[0].options[1].description = '제어\u0007'; }) && bad((o) => { o.questions[0].options[1].description = '뒤‮집'; }), 'label·header 의 줄바꿈·탭 거부, description 의 제어 문자 거부');
+  assert.ok(bad((o) => { o.questions[0].options[1].label = o.questions[0].options[0].label; }), '같은 label 둘 거부');
+  assert.ok(okp((o) => { o.questions.push({ ...o.questions[0], question: '다른 질문' }); }), '다른 질문의 같은 label 은 통과');
+  assert.ok(bad((o) => { o.questions[0].options[0].description = '가'.repeat(501); }) && okp((o) => { o.questions[0].options[0].description = '가'.repeat(500); }), 'description 501 코드 포인트 거부, 500 통과');
+  assert.ok(bad((o) => { o.questions[0].header = 'h'.repeat(41); }) && okp((o) => { o.questions[0].header = '😀'.repeat(40); }) && bad((o) => { o.questions[0].header = '😀'.repeat(41); }), 'header 는 코드 포인트로 센다');
+  assert.ok(okp((o) => { o.questions[0].question = '😀'.repeat(2000); }) && bad((o) => { o.questions[0].question = '😀'.repeat(2001); }), '이모지 2000개 질문 통과(UTF-16 길이 4000), 2001 거부');
+  assert.ok(okp((o) => { o.questions[0].options[0].label = '😀'.repeat(200); }) && bad((o) => { o.questions[0].options[0].label = '😀'.repeat(201); }), 'label 도 코드 포인트');
+  assert.ok(bad((o) => { o.questions.push({ ...o.questions[0] }); }), '같은 질문 글이 둘이면 거부');
+  assert.strictEqual(p(JSON.stringify(good()) + ' '.repeat(L.ASK_REQ_MAX_BYTES)).ok, false, '64KB 초과(바이트) 거부');
+  assert.strictEqual(L.askRequestIdent(JSON.stringify({ ...good(), v: 1, questions: 5 })).id, 'toolu_01AbC', '받지 않는 요청에서 id·pid 만 읽는다');
+  assert.deepStrictEqual(L.askRequestIdent(JSON.stringify({ id: 'a-1', pid: 7 })), { id: 'a-1', pid: 7 });
+  for (const x of ['{깨진', '[]', JSON.stringify({ id: 'a b', pid: 7 }), JSON.stringify({ id: 'a' }), JSON.stringify({ id: 'a', pid: 0 }), JSON.stringify({ id: 'a', pid: 1.5 }), JSON.stringify({ id: '', pid: 5 }), null, 5]) assert.strictEqual(L.askRequestIdent(x), null, String(x));
+  assert.strictEqual(p('{깨진').ok, false); assert.strictEqual(p('[]').ok, false); assert.strictEqual(p('x'.repeat(L.ASK_REQ_MAX_BYTES + 1)).ok, false);
+  assert.strictEqual(L.askRemainingSec({ until: 1600 }, 1000), 600); assert.strictEqual(L.askRemainingSec({ until: 1600 }, 2000), 0);
+});
+t('질문 카드: 답 검증과 값 만들기(askBuildAnswer)', () => {
+  const req = { id: 'q1', at: 0, until: 5000, questions: [
+    { question: '무엇을?', header: '대상', multi: true, options: [{ label: 'A', description: '' }, { label: 'B', description: '' }, { label: 'C', description: '' }] },
+    { question: '어떻게?', header: '', multi: false, options: [{ label: '빨리', description: '' }, { label: '천천히', description: '' }] }] };
+  const b = (picks, now) => L.askBuildAnswer(req, picks, now === undefined ? 1000 : now);
+  const ok = b([{ q: 0, labels: [2, 0], other: '' }, { q: 1, labels: [1], other: '' }]);
+  assert.strictEqual(ok.ok, true); assert.deepStrictEqual({ ...ok.answers }, { '무엇을?': 'A, C', '어떻게?': '천천히' }, '여러 개는 번호순으로 ", " 로 잇는다');
+  assert.deepStrictEqual(ok.summary, [{ head: '대상', value: 'A, C' }, { head: '어떻게?', value: '천천히' }], 'header 가 없으면 질문 글');
+  assert.strictEqual(b([{ q: 0, labels: [1], other: '  내 글  ' }, { q: 1, labels: [], other: '직접' }]).answers['무엇을?'], 'B, 내 글', '직접 입력은 맨 뒤, 앞뒤 공백 제거');
+  assert.strictEqual(b([{ q: 0, labels: [], other: '글' }, { q: 1, labels: [], other: '직접' }]).answers['어떻게?'], '직접');
+  const why = (picks, now) => b(picks, now).reason;
+  assert.strictEqual(why([{ q: 0, labels: [], other: '' }, { q: 1, labels: [0], other: '' }]), 'incomplete', '기본 선택이 없다: 빈 답은 거부');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: '' }]), 'invalid', '질문 수와 다르면 거부');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: '' }, { q: 0, labels: [0], other: '' }]), 'invalid', '같은 질문 번호가 둘');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: '' }, { q: 1, labels: [0, 1], other: '' }]), 'conflict', '한 개 고르기에 둘');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: '' }, { q: 1, labels: [0], other: '글' }]), 'conflict', '한 개 고르기에 선택지와 직접 입력');
+  assert.strictEqual(why([{ q: 0, labels: [3], other: '' }, { q: 1, labels: [0], other: '' }]), 'invalid', '선택지 번호가 범위 밖');
+  assert.strictEqual(why([{ q: 0, labels: [-1], other: '' }, { q: 1, labels: [0], other: '' }]), 'invalid');
+  assert.strictEqual(why([{ q: 0, labels: [1, 1], other: '' }, { q: 1, labels: [0], other: '' }]), 'invalid', '번호 중복');
+  assert.strictEqual(why([{ q: 0, labels: ['0'], other: '' }, { q: 1, labels: [0], other: '' }]), 'invalid');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: 5 }, { q: 1, labels: [0], other: '' }]), 'invalid');
+  for (const bad of ['줄\n바꿈', '탭\t중간', '‮뒤집힘', '제어\u0001', '​‍', '\ud800']) assert.strictEqual(why([{ q: 0, labels: [0], other: bad }, { q: 1, labels: [0], other: '' }]), 'badtext', JSON.stringify(bad));
+  assert.strictEqual(why([{ q: 0, labels: [0], other: 'x'.repeat(2001) }, { q: 1, labels: [0], other: '' }]), 'toolong', '직접 입력이 2000자를 넘는다');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: 'x'.repeat(2000) }, { q: 1, labels: [0], other: '' }]), 'toolong', '합친 값이 2000자를 넘는다');
+  assert.strictEqual(b([{ q: 0, labels: [], other: '😀'.repeat(2000) }, { q: 1, labels: [0], other: '' }]).ok, true, '코드 포인트 2000 은 통과(UTF-16 길이 4000)');
+  assert.strictEqual(why([{ q: 0, labels: [], other: '😀'.repeat(2001) }, { q: 1, labels: [0], other: '' }]), 'toolong');
+  assert.strictEqual(b([{ q: 0, labels: [0], other: 'A' }, { q: 1, labels: [], other: '' }]).reason, 'incomplete');
+  assert.strictEqual(b([{ q: 0, labels: [0], other: 'A' }, { q: 1, labels: [1], other: '' }]).answers['무엇을?'], 'A', '직접 입력이 이미 고른 선택지와 같으면 하나로 합친다("A, A" 방지)');
+  assert.strictEqual(b([{ q: 0, labels: [1], other: ' C ' }, { q: 1, labels: [1], other: '' }]).answers['무엇을?'], 'B, C', '직접 입력이 고르지 않은 선택지와 같으면 그 선택지를 고른 것으로 본다(번호순)');
+  assert.strictEqual(b([{ q: 0, labels: [0], other: '' }, { q: 1, labels: [], other: '빨리' }]).answers['어떻게?'], '빨리', '한 개 고르기: 직접 입력이 선택지와 같으면 그 선택지');
+  assert.strictEqual(b([{ q: 0, labels: [0], other: '' }, { q: 1, labels: [1], other: '빨리' }]).reason, 'conflict', '한 개 고르기에서 다른 선택지와 같은 글을 겹쳐 쓰면 충돌');
+  assert.strictEqual(why([{ q: 0, labels: [0], other: '' }, { q: 1, labels: [0], other: '' }], 5000), 'expired');
+  const proto = { id: 'q2', at: 0, until: 5000, questions: [{ question: '__proto__', header: '', multi: false, options: [{ label: 'x', description: '' }, { label: 'y', description: '' }] }] };
+  const pr = L.askBuildAnswer(proto, [{ q: 0, labels: [0], other: '' }], 1000); assert.strictEqual(pr.ok, true); assert.strictEqual(JSON.parse(L.askAnswerJson(proto, 'answer', pr.answers, 'ab12')).answers.__proto__, 'x');
+});
+t('질문 카드: 답 파일 글(askAnswerJson, v 2 + sig)', () => {
+  const req = { id: 'q1' };
+  const a = JSON.parse(L.askAnswerJson(req, 'answer', { '질문': '값' }, 'ab12')); assert.deepStrictEqual(a, { v: 2, id: 'q1', action: 'answer', answers: { '질문': '값' }, sig: 'ab12' });
+  assert.deepStrictEqual(JSON.parse(L.askAnswerJson(req, 'terminal', { '질문': '값' }, 'ab12')), { v: 2, id: 'q1', action: 'terminal', answers: {}, sig: 'ab12' }, 'terminal 이면 answers 는 빈 객체');
+  assert.ok(L.askAnswerJson(req, 'answer', {}, 'ab12').endsWith('\n'));
+  assert.strictEqual(JSON.parse(L.askAnswerJson(req, 'bogus', {}, 'ab12')).action, 'terminal');
+  for (const s of [undefined, '', 'AB12', 'xyz', 5, 'a']) assert.strictEqual(L.askAnswerJson(req, 'answer', {}, s), null, '서명이 16진수 소문자가 아니면 만들지 않는다: ' + String(s));
+});
+// 훅과 같은 방식의 검증(공개키 n 으로 sig^65537 mod n 을 BigInt 로 계산해 00 01 FF..FF 00 + DigestInfo + sha256(M) 과 통째로 비교)
+function askHookVerify(nHex, sigHex, text) {
+  const nb = BigInt('0x' + nHex); const k = nHex.length / 2;
+  let m = 1n; let b = BigInt('0x' + sigHex) % nb; let e = 65537n;
+  while (e > 0n) { if (e & 1n) m = (m * b) % nb; b = (b * b) % nb; e >>= 1n; }
+  const em = m.toString(16).padStart(k * 2, '0');
+  const di = '3031300d060960864801650304020105000420' + require('crypto').createHash('sha256').update(text, 'utf8').digest('hex');
+  const want = '0001' + 'ff'.repeat(k - di.length / 2 - 3) + '00' + di;
+  return em === want;
+}
+t('질문 카드: 서명할 글 M 과 서명·검증 왕복(askSignText·askPubHex)', () => {
+  const crypto = require('crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicExponent: 65537 }); // 시험 안의 임시 키
+  const nHex = L.askPubHex(publicKey.export({ format: 'jwk' })); assert.strictEqual(nHex.length, 512); assert.ok(/^[0-9a-f]{512}$/.test(nHex));
+  assert.strictEqual(L.askPubHex({ n: 'AQAB' }), ''); assert.strictEqual(L.askPubHex(null), ''); assert.strictEqual(L.askPubHex({ n: '!!' }), '');
+  const sign = (m) => crypto.sign('sha256', Buffer.from(m, 'utf8'), { key: privateKey, padding: crypto.constants.RSA_PKCS1_PADDING }).toString('hex');
+  const hx = (s) => Buffer.from(s, 'utf8').toString('hex');
+  const req = { id: 'toolu_01Ex', questions: [{ question: '어느 쪽, "왼쪽"인가요? 😀\n둘째 줄' }, { question: "Q2 'quote', comma" }] };
+  const answers = { [req.questions[0].question]: '왼쪽, "오른쪽" 😀', [req.questions[1].question]: "it's, fine" };
+  const M = L.askSignText(req, 'answer', answers);
+  assert.strictEqual(M, ['maru-ask-v2', 'toolu_01Ex', 'answer', hx(req.questions[0].question) + ':' + hx(answers[req.questions[0].question]), hx(req.questions[1].question) + ':' + hx(answers[req.questions[1].question])].join('\n'), '줄: 헤더 · id · action · 질문 순서대로 hex:hex');
+  assert.ok(!M.endsWith('\n'));
+  const sig = sign(M); assert.ok(/^[0-9a-f]{512}$/.test(sig));
+  assert.strictEqual(askHookVerify(nHex, sig, M), true, '훅 방식 검증 통과');
+  const M2 = L.askSignText({ ...req, questions: [req.questions[1], req.questions[0]] }, 'answer', answers); assert.notStrictEqual(M2, M, '질문 순서가 M 에 든다');
+  assert.strictEqual(askHookVerify(nHex, sig, M2), false, '다른 M 은 실패');
+  assert.strictEqual(askHookVerify(nHex, sig.replace(/.$/, (c) => (c === '0' ? '1' : '0')), M), false, '서명 한 글자가 바뀌면 실패');
+  const Mt = L.askSignText(req, 'terminal', {}); assert.strictEqual(Mt, 'maru-ask-v2\ntoolu_01Ex\nterminal', 'terminal 은 세 줄');
+  assert.strictEqual(L.askSignText({ id: 'toolu_01Ex' }, 'terminal', {}), Mt); assert.strictEqual(askHookVerify(nHex, sign(Mt), Mt), true);
+  assert.strictEqual(L.askSignText(req, 'answer', { [req.questions[0].question]: 'x' }), null, '값이 빠지면 만들지 않는다'); assert.strictEqual(L.askSignText(req, 'bogus', {}), null); assert.strictEqual(L.askSignText(null, 'terminal', {}), null);
+  const pr = { id: 'q', questions: [{ question: '__proto__' }] }; const o = Object.create(null); o.__proto__ = 'v'; assert.ok(L.askSignText(pr, 'answer', o).endsWith(hx('__proto__') + ':' + hx('v')));
+});
+t('질문 카드: 훅·앱 검증용 예시 한 벌(출력)', () => {
+  const req = { id: 'toolu_01Example', questions: [{ question: '어느 쪽으로 갈까요?' }, { question: 'Pick "one", please 😀' }] };
+  const answers = { '어느 쪽으로 갈까요?': '왼쪽, 오른쪽', 'Pick "one", please 😀': "it's 😀" };
+  const M = L.askSignText(req, 'answer', answers); const h = require('crypto').createHash('sha256').update(M, 'utf8').digest('hex');
+  assert.ok(/^[0-9a-f]{64}$/.test(h));
+  if (process.env.MARU_ASK_SHOW) console.log('M=' + JSON.stringify(M) + '\nsha256=' + h);
+});
+t('질문 카드: pid 조상 판정(askAncestorStep·askAncestorOf)', () => {
+  assert.strictEqual(L.askAncestorStep(100, 100), 'ok'); assert.strictEqual(L.askAncestorStep(200, 100), 'next');
+  for (const x of [1, 0, -5, null, NaN, 1.5, '100', undefined, 2 ** 60]) assert.strictEqual(L.askAncestorStep(x, 100), 'fail', String(x));
+  const tbl = new Map([[500, 400], [400, 300], [300, 200], [200, 100], [100, 1], [9000, 8000], [8000, 1]]); const f = (p) => (tbl.has(p) ? tbl.get(p) : null);
+  assert.strictEqual(L.askAncestorOf(500, 200, f), true, '조상'); assert.strictEqual(L.askAncestorOf(500, 400, f), true, '바로 위 부모'); assert.strictEqual(L.askAncestorOf(500, 100, f), true);
+  assert.strictEqual(L.askAncestorOf(9000, 100, f), false, '다른 계통(1 에 닿음)'); assert.strictEqual(L.askAncestorOf(500, 9000, f), false, '자손은 조상이 아니다');
+  assert.strictEqual(L.askAncestorOf(500, 500, f), false, '자기 자신은 조상이 아니다'); assert.strictEqual(L.askAncestorOf(777, 100, f), false, '표에 없음(읽기 실패)');
+  assert.strictEqual(L.askAncestorOf(500, 1, f), false); assert.strictEqual(L.askAncestorOf(500, 0, f), false); assert.strictEqual(L.askAncestorOf(1, 100, f), false); assert.strictEqual(L.askAncestorOf(500, 200, null), false);
+  const chain = (n) => (p) => (p >= 1000 && p < 1000 + n ? p + 1 : null); // 1000 -> 1001 -> ... 사슬
+  assert.strictEqual(L.askAncestorOf(1000, 1016, chain(40)), true, '16번째 부모까지'); assert.strictEqual(L.askAncestorOf(1000, 1017, chain(40)), false, '17번째는 한도 밖');
+  assert.strictEqual(L.ASK_ANCESTOR_MAX, 16);
+  const loop = (p) => (p === 10 ? 11 : p === 11 ? 10 : null); assert.strictEqual(L.askAncestorOf(10, 99, loop), false, '고리는 16번에서 멈춘다');
+  // 실제 ps: 자기 프로세스의 부모는 ps 로 읽은 부모 pid 와 같다(조상 확인 한 번)
+  const { execFileSync } = require('child_process');
+  const ppidOf = (p) => { try { const x = execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(p)], { timeout: 1000, encoding: 'utf8' }).trim(); return /^\d+$/.test(x) ? Number(x) : null; } catch { return null; } };
+  assert.strictEqual(ppidOf(process.pid), process.ppid); if (process.ppid > 1) assert.strictEqual(L.askAncestorOf(process.pid, process.ppid, ppidOf), true);
+});
+t('질문 카드: askon 조건·남은 시간·답 확인 상태(askWantOn·askTimeLeftOk·askAckState)', () => {
+  const ok = { readOn: true, active: true, winVisible: true, locked: false, hasTerm: true }; assert.strictEqual(L.askWantOn(ok), true);
+  for (const k of ['readOn', 'active', 'winVisible', 'hasTerm']) assert.strictEqual(L.askWantOn({ ...ok, [k]: false }), false, k + ' 가 깨지면 거짓');
+  assert.strictEqual(L.askWantOn({ ...ok, locked: true }), false, '화면이 잠기면 거짓'); assert.strictEqual(L.askWantOn({ ...ok, locked: undefined }), true, '잠금을 모르면 잠기지 않은 것');
+  for (const k of ['readOn', 'active', 'winVisible', 'hasTerm']) { const o = { ...ok }; delete o[k]; assert.strictEqual(L.askWantOn(o), false, k + ' 를 모르면 거짓'); }
+  assert.strictEqual(L.askWantOn(), false); assert.strictEqual(L.askWantOn({ ...ok, readOn: 'true' }), false);
+  assert.strictEqual(L.askTimeLeftOk(1010, 1000), true); assert.strictEqual(L.askTimeLeftOk(1003, 1000), true, '정확히 3초'); assert.strictEqual(L.askTimeLeftOk(1002.9, 1000), false, '3초 미만'); assert.strictEqual(L.askTimeLeftOk(999, 1000), false); assert.strictEqual(L.askTimeLeftOk(NaN, 1000), false); assert.strictEqual(L.askTimeLeftOk(1010, undefined), false);
+  assert.strictEqual(L.askAckState(true, 100), 'ok'); assert.strictEqual(L.askAckState(true, 99999), 'ok'); assert.strictEqual(L.askAckState(false, 100), 'wait'); assert.strictEqual(L.askAckState(false, 2999), 'wait');
+  assert.strictEqual(L.askAckState(false, 3000), 'lost'); assert.strictEqual(L.askAckState(false, 9000), 'lost'); assert.strictEqual(L.askAckState(false, NaN), 'wait');
+});
+t('질문 카드: pty 환경의 MARU_ASK_PUB(ptyEnv)', () => {
+  const pub = 'ab'.repeat(256);
+  assert.strictEqual(L.ptyEnv({ host: {}, ws: 'w1', askPub: pub }).MARU_ASK_PUB, pub);
+  assert.strictEqual(L.ptyEnv({ host: { MARU_ASK_PUB: pub }, ws: 'w1' }).MARU_ASK_PUB, undefined, '물려받은 값은 지운다');
+  for (const bad of ['', 'AB'.repeat(256), 'ab'.repeat(255), 'zz'.repeat(256), 5, null]) assert.strictEqual(L.ptyEnv({ host: {}, ws: 'w1', askPub: bad }).MARU_ASK_PUB, undefined, String(bad));
+});
+t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검사)', () => {
+  const fs = require('fs'); const path = require('path'); const rd = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8');
+  const main = rd('main.js'); const ren = rd('renderer', 'renderer.js'); const pre = rd('preload.js'); const css = rd('renderer', 'style.css'); const html = rd('renderer', 'index.html');
+  const h = main.slice(main.indexOf("ipcMain.handle('read:ask-answer'")); const hb = h.slice(0, h.indexOf('\n});'));
+  const order = ['wsFrom(e, id)', "w.id !== activeId", 'picking || closing', 'ask.id !== payload.askId', 'L.askTimeLeftOk(ask.until', 'L.askBuildAnswer', 'talkSid(w) !== ask.sid', 'askReadReq(w, ask.sid', 'askSign(signText)', 'askWriteAns(', 'done.push(ask.id)'].map((s) => hb.indexOf(s));
+  assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || x > order[i - 1]), '검증 순서: ' + order.join());
+  assert.ok(!/payload\.picks[^;]*label/.test(hb) && !/\.label/.test(hb), '렌더러가 보낸 label 글자를 쓰지 않는다');
+  assert.ok(/'\.ask\.ans\.json'/.test(main) && /flag: 'wx'/.test(main) && /mode: 0o600/.test(main) && /fs\.renameSync\(tmp, f\)/.test(main) && /st && !st\.isFile\(\)\) return false/.test(main), '답 파일: 임시 + rename, 모드 600, 자리의 링크·폴더 거부');
+  assert.ok(/ASKON_MS = 10000/.test(main) && /askPoll\(\);/.test(main) && /ASK_FAKE = \(\) => !!\(SMOKE \|\| TEST_UI \|\| TEST_FX \|\| FAKE_PROJ \|\| FAKE_TALK \|\| FAKE_HIER\)/.test(main));
+  assert.ok(/askonDrop\(w\); w\.askDone = \[\];/.test(main), 'removeStateFile 이 askon 을 지운다(pty 새로 뜸·끝남·닫기·앱 종료)');
+  const ask = main.slice(main.indexOf('// ---- 읽기 화면 질문 카드'), main.indexOf('const talkCache'));
+  assert.ok(!/term\.write|markIn|\.draft\b/.test(ask + hb), '질문 카드는 터미널에 쓰지 않는다');
+  assert.ok(/L\.askWantOn\(\{ readOn: w\.readOn === true, active: w\.id === activeId, winVisible: askWinVisible\(\), locked: screenLocked, hasTerm: !!w\.term \}\)/.test(ask) && /win\.isVisible\(\) && !win\.isMinimized\(\)/.test(ask) && /lstatSync\(f\)\.isFile\(\)\) fs\.unlinkSync/.test(ask), 'askon: 읽기 화면·활성·창 보임·잠기지 않음·pty 있음일 때만, 지울 때는 일반 파일만');
+  assert.ok(/powerMonitor\.on\('lock-screen'/.test(main) && /powerMonitor\.on\('unlock-screen'/.test(main) && /for \(const ev of \['show', 'hide', 'minimize', 'restore'\]\) win\.on\(ev, \(\) => \{ try \{ askPoll\(\)/.test(main) && /if \(structural\) \{ try \{ askPoll\(\)/.test(main) && /if \(changed\) askPoll\(\)/.test(main), '잠금·창 이벤트·작업 공간 변경·읽기 화면 켜고 끌 때 askPoll 을 바로 부른다');
+  assert.ok(/ask: askViewOf\(w\), asked: askedViewOf\(w\), askLeft: askLeftOf\(w\)/.test(main) && !/hasAsk/.test(main) && /w\.id === activeId && w\.ask \?/.test(main), 'ws:get: 활성 작업 공간만 질문·답한 기록·안내, 목록용 hasAsk 는 없다');
+  assert.ok(/askPub: askPubHexNow\(\)/.test(main) && /crypto\.generateKeyPairSync\('rsa', \{ modulusLength: 2048, publicExponent: 65537 \}\)/.test(main) && /padding: crypto\.constants\.RSA_PKCS1_PADDING/.test(main) && !/privateKey\.export|export\(\{[^}]*pkcs/.test(main) && !/privateKey[^\n;]*(writeFile|console|send\(|webContents|process\.env)/.test(main), '공개키 n 만 pty 환경으로 나가고 개인키는 내보내지 않는다');
+  assert.ok(/execFile\('\/bin\/ps', \['-o', 'ppid=', '-p', String\(pid\)\], \{ timeout: 1000/.test(main) && /askVerifyOf\(w, req\.id, req\.pid\) === 'ok'/.test(main) && /askVerifyOf\(w, bad\.id, bad\.pid\) === 'ok'/.test(main), 'pid 조상 확인(셸 없이 execFile, 1초 한도): 통과해야 카드·terminal 답');
+  assert.ok(/L\.askSignText\(\{ id: bad\.id \}, 'terminal', \{\}\)/.test(main) && /if \(!req && bad && /.test(main), '받지 않는 요청에는 pid 확인이 통과했을 때만 terminal 답을 쓴다');
+  assert.ok(/L\.askAckState\(gone, nowMs - r\.at\)/.test(main) && /state: byRead && !ASK_FAKE\(\) \? 'wait' : 'ok'/.test(main), '답한 뒤 요청 파일이 3초 안에 사라져야 「답했습니다」');
+  assert.ok(/function askCleanFiles\(w\)/.test(main) && /function removeStateFile\(w\) \{ askCleanFiles\(w\);/.test(main) && /name\.endsWith\('\.askon'\)\) \{ askUnlinkFile/.test(main) && /name\.includes\('\.ask\.json\.tmp\.'\)/.test(main) && /name\.includes\('\.ask\.ans\.json\.tmp'\)/.test(main), '남은 요청·답·askon·임시 파일 정리');
+  assert.ok(/readAskAnswer: \(id, payload\) => ipcRenderer\.invoke\('read:ask-answer'/.test(pre));
+  assert.ok(/'readask', 'readasked'/.test(main) && /FAKE_TALK = [^\n]*'readasked'/.test(main) && /FAKE_READ_SEND = [^\n]*'readasked'/.test(main));
+  assert.ok(/id="read-ask"/.test(html) && !/innerHTML/.test(ren.slice(ren.indexOf('const readAskEl'), ren.indexOf('function renderReadStatus'))), '질문 글은 textContent 로만');
+  assert.ok(/e\.key === 'Enter' && !e\.isComposing && e\.keyCode !== 229\) e\.preventDefault\(\)/.test(ren) && /if \(readAskCur\(\)\) \{ if \(readUx\(\) === 'busy'/.test(ren), '글 칸 Enter 는 보내지 않고 Esc 멈추기는 막는다');
+  assert.ok(!/hasAsk/.test(ren) && !/ws\.ask/.test(ren + main), '활성이 아닌 작업 공간에는 질문이 뜨지 않으므로 목록의 질문 알약은 없다');
+  assert.ok(/white-space:pre-wrap/.test(css.slice(css.indexOf('.read-ask-qt{'), css.indexOf('.read-ask-qt{') + 160)) && /readAskLeftShow\(\) \? T\('read\.ask\.left'\)/.test(ren), '질문 글 줄바꿈은 pre-wrap, 카드가 사라진 안내는 상태 줄');
+  const askCss = css.slice(css.indexOf('.read-ask{'), css.indexOf('.read-ask-av{') + 80);
+  assert.ok(askCss.length > 500 && !/var\(--or/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|15|16|18|20)px/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황·--warn 없음, 글자는 12·14px, 단추는 --ink 테두리');
+  for (const k of ['title', 'meta', 'min', 'sec', 'aria', 'single', 'multi', 'other', 'other.aria', 'foot', 'term', 'send', 'sending', 'termnote', 'done', 'doneby', 'termby', 'expired', 'err.expired', 'err.busy-ui', 'err.save', 'err.stale', 'err.incomplete', 'err.conflict', 'err.badtext', 'err.toolong', 'err.invalid', 'lost.title', 'lost', 'openterm', 'left']) { assert.ok(I.STR.ko['read.ask.' + k] && I.STR.en['read.ask.' + k], k); }
+  assert.ok(I.STR.ko['read.ask.err.toolong'].includes('답이 너무 깁니다(2000자까지)') && I.STR.ko['read.ask.lost'].includes('답이 전달되지 않았을 수 있습니다. 터미널을 확인하세요.'));
+  for (const k of ['read.input.ask', 'read.input.askesc']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  assert.ok(I.t('ko', 'read.ask.meta', { n: 2, time: '9분' }) === '질문 2개 · 9분 안에 답하세요' && I.t('en', 'read.ask.meta', { n: 1, time: '9 min' }) === '1 question · answer within 9 min');
+});
+
+// ---- 읽기 화면의 mermaid 그림(§31) ----
+t('mermaidDrawVerdict: 그릴 것과 코드로 둘 것', () => {
+  const ok = { t: 'code', lang: 'mermaid', text: 'flowchart TD\n A-->B' };
+  assert.deepStrictEqual(L.mermaidDrawVerdict(ok, 0), { draw: true, why: '' });
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { lang: ' Mermaid ' }), 0).draw, true);
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { lang: 'js' }), 0).why, 'lang');
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { lang: '' }), 0).why, 'lang');
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { open: true }), 0).why, 'open'); // 아직 닫히지 않은 블록
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { cut: true }), 0).why, 'cut');
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { text: '  \n' }), 0).why, 'empty');
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { text: 'a'.repeat(20000) }), 0).draw, true);
+  assert.strictEqual(L.mermaidDrawVerdict(Object.assign({}, ok, { text: 'a'.repeat(20001) }), 0).why, 'size');
+  assert.strictEqual(L.mermaidDrawVerdict(ok, 5).draw, true);
+  assert.strictEqual(L.mermaidDrawVerdict(ok, 6).why, 'count');
+  for (const bad of [-1, 1.5, NaN, undefined, '0']) assert.strictEqual(L.mermaidDrawVerdict(ok, bad).draw, false, String(bad));
+  for (const bad of [null, undefined, 'x', { t: 'p' }]) assert.strictEqual(L.mermaidDrawVerdict(bad, 0).draw, false);
+  assert.deepStrictEqual([L.MERMAID_CODE_MAX, L.MERMAID_PER_ANSWER, L.MERMAID_TIMEOUT_MS], [20000, 6, 5000]);
+});
+t('mermaidDrawVerdict: mdParse 의 열린·닫힌 펜스', () => {
+  const closed = L.mdParse('```mermaid\nflowchart TD\n A-->B\n```\n').blocks;
+  assert.strictEqual(closed[0].lang, 'mermaid'); assert.strictEqual(L.mermaidDrawVerdict(closed[0], 0).draw, true);
+  const open = L.mdParse('```mermaid\nflowchart TD\n A-->B\n').blocks;
+  assert.strictEqual(L.mermaidDrawVerdict(open[0], 0).why, 'open');
+});
+t('mermaidReply: 프레임 응답에서 수만 받는다', () => {
+  assert.deepStrictEqual(L.mermaidReply({ id: 3, ok: true, width: 100.2, height: 50.5, svg: '<svg onload=x>', extra: 1 }, 3), { ok: true, width: 101, height: 51 });
+  assert.deepStrictEqual(L.mermaidReply({ id: 3, ok: false, svg: 'x' }, 3), { ok: false });
+  for (const bad of [null, 'x', [], { id: 4, ok: true, width: 1, height: 1 }, { id: 3 }, { id: 3, ok: 'yes', width: 1, height: 1 },
+    { id: 3, ok: true, width: '10', height: 10 }, { id: 3, ok: true, width: NaN, height: 10 }, { id: 3, ok: true, width: 10, height: Infinity },
+    { id: 3, ok: true, width: 0, height: 10 }, { id: 3, ok: true, width: 10, height: -5 }, { id: 3, ok: true, width: 20001, height: 10 }, { id: 3, ok: true, width: 10, height: 20001 }]) assert.strictEqual(L.mermaidReply(bad, 3), null, JSON.stringify(bad));
+});
+t('mermaidColors: 허용한 키와 16진 색만 남긴다', () => {
+  const c = L.mermaidColors({ bg: '#0B0B0C', ink: ' #F2F2F3 ', or: 'red', warn: 'url(x)', box: '#fff', evil: '#000000', line: '#12345', neg: '#12345678' });
+  assert.deepStrictEqual(c, { bg: '#0B0B0C', ink: '#F2F2F3', box: '#fff', neg: '#12345678' });
+  assert.deepStrictEqual(L.mermaidColors(null), {});
+});
+t('mermaid vendor 파일의 sha256 을 고정한다', () => {
+  const crypto = require('crypto');
+  const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, 'renderer', 'vendor', 'mermaid.min.js'))).digest('hex');
+  assert.strictEqual(h, '336df803d87a38b70a01e736e666c8f7601d2ce42f5e47c8fafe5d721074b9a3');
+});
+t('mermaid 격리: 프레임 CSP·iframe sandbox·응답 사용 범위·메인 CSP', () => {
+  const rdir = path.join(__dirname, 'renderer');
+  const fh = fs.readFileSync(path.join(rdir, 'mermaid-frame.html'), 'utf8'); const fj = fs.readFileSync(path.join(rdir, 'mermaid-frame.js'), 'utf8');
+  const rd = fs.readFileSync(path.join(rdir, 'renderer.js'), 'utf8'); const ih = fs.readFileSync(path.join(rdir, 'index.html'), 'utf8');
+  const csp = /http-equiv="Content-Security-Policy" content="([^"]*)"/.exec(fh); assert.ok(csp, '프레임에 CSP 메타');
+  assert.strictEqual(csp[1], L.MERMAID_FRAME_CSP, '메타 CSP 는 응답 머리 CSP 와 같다');
+  assert.strictEqual(L.MERMAID_FRAME_CSP, "default-src 'none'; script-src maru-mm://frame; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'");
+  assert.ok(!/unsafe-eval|https?:|\*/.test(csp[1].replace(/'unsafe-inline'/g, '')), '프레임 CSP 에 eval·바깥 주소·와일드카드가 없다');
+  assert.deepStrictEqual([...fh.matchAll(/<script[^>]*src="([^"]+)"/g)].map((m) => m[1]), ['vendor/mermaid.min.js', 'mermaid-frame.js']);
+  assert.ok(!/<script(?![^>]*src=)/.test(fh), '프레임에 인라인 스크립트가 없다');
+  assert.ok(/'sandbox', 'allow-scripts'\)/.test(rd) && !/allow-same-origin/.test(rd) && !/allow-same-origin/.test(fh), 'iframe 은 allow-scripts 만');
+  assert.ok(/frame\.src = 'maru-mm:\/\/frame\/index\.html'/.test(rd) && !/frame\.src = 'mermaid-frame\.html'/.test(rd), 'iframe src 는 전용 주소');
+  assert.ok(!/mermaid\.min\.js/.test(ih) && !/mermaid\.min\.js/.test(rd), '메인 문서에는 mermaid 를 싣지 않는다');
+  assert.strictEqual(/Content-Security-Policy" content="([^"]*)"/.exec(ih)[1], "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src maru-mm:; object-src 'none'; base-uri 'none'; form-action 'none'", '메인 CSP: frame-src maru-mm: 만 더했다');
+  assert.ok(/postMessage\(\{ ready: true \}/.test(fj), '프레임이 ready 를 한 번 보낸다');
+  // 메인은 프레임 응답에서 수(높이)만 쓴다: 메시지 처리 구역에서 svg·innerHTML·data 의 다른 필드를 쓰지 않는다
+  const a = rd.indexOf("window.addEventListener('message', (ev) => {\n    const d = ev.data; if (!d || typeof d !== 'object') return;"); assert.ok(a > 0);
+  const blk = rd.slice(a, rd.indexOf('function mmColors', a));
+  assert.ok(/ev\.source !== e\.frame\.contentWindow/.test(blk) && /Lib\.mermaidReply\(d, e\.id\)/.test(blk) && /r\.height/.test(blk) && !/innerHTML|insertAdjacent|\.svg|outerHTML|d\.(code|text|html|svg)/.test(blk), blk);
+  const mm = rd.slice(rd.indexOf('function readMermaid(b, key)'), rd.indexOf('function readCode(b, ctx)'));
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|srcdoc|DOMParser/.test(mm), 'readMermaid 에 마크업 삽입이 없다');
+  assert.ok(/securityLevel: 'strict'/.test(fj) && /startOnLoad: false/.test(fj) && /htmlLabels: false/.test(fj) && /ev\.source !== parent/.test(fj));
+  assert.ok(!/fetch\(|XMLHttpRequest|WebSocket|importScripts|\beval\(|new Function/.test(fj));
+});
+t('mermaidFrameKey: 허용한 세 주소만 키로, 나머지는 null', () => {
+  assert.strictEqual(L.mermaidFrameKey('maru-mm://frame/index.html'), 'index.html');
+  assert.strictEqual(L.mermaidFrameKey('maru-mm://frame/mermaid-frame.js'), 'mermaid-frame.js');
+  assert.strictEqual(L.mermaidFrameKey('maru-mm://frame/vendor/mermaid.min.js'), 'vendor/mermaid.min.js');
+  for (const bad of ['maru-mm://other/index.html', 'maru-mm://frame/index.html?x=1', 'maru-mm://frame/index.html#a', 'maru-mm://frame/../main.js',
+    'maru-mm://frame/vendor/../index.html', 'maru-mm://frame/%69ndex.html', 'maru-mm://frame/vendor/%6dermaid.min.js', 'maru-mm://frame/', 'maru-mm://frame',
+    'maru-mm://frame/vendor/mermaid.LICENSE', 'maru-mm://frame//index.html', 'maru-mm://frame/Index.html', 'maru-mm://frame:80/index.html', 'maru-mm://u@frame/index.html',
+    'file:///x/index.html', 'MARU-MM://frame/index.html', ' maru-mm://frame/index.html', 'maru-mm://frame/index.html ', '', null, undefined, 5, {}, ['maru-mm://frame/index.html'],
+    'maru-mm://frame/__proto__', 'maru-mm://frame/constructor']) assert.strictEqual(L.mermaidFrameKey(bad), null, String(bad));
+});
+t('mermaidReadyMsg: {ready:true} 만', () => {
+  assert.strictEqual(L.mermaidReadyMsg({ ready: true }), true);
+  for (const bad of [{ ready: 1 }, { ready: true, id: 1 }, { ready: true, svg: 'x' }, {}, null, undefined, 'ready', [true], { id: 1, ok: true }]) assert.strictEqual(L.mermaidReadyMsg(bad), false, JSON.stringify(bad));
+});
+t('maru-mm 처리기: 고정 표만 쓰고, 체계 권한은 standard·secure 뿐', () => {
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const reg = /protocol\.registerSchemesAsPrivileged\(\[\{ scheme: 'maru-mm', privileges: \{([^}]*)\} \}\]\)/.exec(main); assert.ok(reg, '체계 등록');
+  assert.strictEqual(reg[1].replace(/\s/g, ''), 'standard:true,secure:true');
+  assert.ok(!/bypassCSP|supportFetchAPI|corsEnabled|stream:|allowServiceWorkers|codeCache/.test(reg[0]));
+  const i = main.indexOf('async function handleMermaidFrame'); assert.ok(i > 0);
+  const h = main.slice(i, main.indexOf('// ---- 창 ----', i));
+  assert.ok(/request\.method !== 'GET'/.test(h) && /status: 405/.test(h) && /status: 404/.test(h));
+  assert.ok(/L\.mermaidFrameKey\(request\.url\)/.test(h) && /MM_FRAME_FILES\[key\]/.test(h));
+  assert.ok(!/path\.(join|resolve)|new URL|request\.url\s*[+.]|`/.test(h.replace('L.mermaidFrameKey(request.url)', '')), '요청 주소로 경로를 만들지 않는다');
+  assert.ok(/L\.MERMAID_FRAME_CSP/.test(h) && /X-Content-Type-Options/.test(h));
+  assert.deepStrictEqual([...main.slice(main.indexOf('const MM_FRAME_FILES'), i).matchAll(/^  '([^']+)': \{/gm)].map((m) => m[1]), ['index.html', 'mermaid-frame.js', 'vendor/mermaid.min.js']);
+  assert.ok(/session\.defaultSession\.protocol\.handle\('maru-mm', handleMermaidFrame\)/.test(main));
+  for (const f of ['index.html', 'mermaid-frame.js', 'vendor/mermaid.min.js']) assert.ok(L.mermaidFrameKey('maru-mm://frame/' + f));
+});
+t('mermaid 묶음: build.files 가 renderer/** 를 싣는다', () => {
+  const pk = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+  assert.ok(pk.build.files.includes('renderer/**'));
+});
+t('mermaid i18n 짝과 시험 모드', () => {
+  for (const k of ['read.mm.fail', 'read.mm.view.aria', 'read.mm.draw', 'read.mm.code', 'read.mm.big', 'read.mm.wait', 'read.mm.frame.aria']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  assert.strictEqual(I.STR.ko['read.mm.fail'], '그림으로 그리지 못했습니다. 코드를 보입니다');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(/'readmermaid'/.test(main) && /m === 'readmermaid'/.test(rd));
+  // 시험 화면의 가짜 답변이 세 블록(시퀀스·순서도·틀린 문법)을 만든다
+  const fakeSrc = main.slice(main.indexOf("TEST_UI === 'readmermaid') { // 시험 전용"), main.indexOf("TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen')) {"));
+  assert.ok(/sequenceDiagram/.test(fakeSrc) && /flowchart TD/.test(fakeSrc) && /loop/.test(fakeSrc) && /Note over/.test(fakeSrc));
+});
+t('mermaidBoxKey: 세션·답변·순서·코드가 같을 때만 같은 열쇠', () => {
+  const k = (s, a, i, c) => L.mermaidBoxKey(s, a, i, c);
+  const base = k('w1', '100', 0, 'flowchart TD\n A-->B');
+  assert.ok(base && base === k('w1', '100', 0, 'flowchart TD\n A-->B'));
+  for (const o of [k('w2', '100', 0, 'flowchart TD\n A-->B'), k('w1', '101', 0, 'flowchart TD\n A-->B'), k('w1', '100', 1, 'flowchart TD\n A-->B'), k('w1', '100', 0, 'flowchart TD\n A-->C')]) assert.notStrictEqual(o, base);
+  for (const bad of [['', '1', 0, 'x'], ['w', '', 0, 'x'], ['w', '1', -1, 'x'], ['w', '1', 1.5, 'x'], ['w', '1', 0, null], [null, '1', 0, 'x']]) assert.strictEqual(k(...bad), '', JSON.stringify(bad));
+  assert.notStrictEqual(L.mermaidCodeHash('ab'), L.mermaidCodeHash('ba'));
+  assert.ok(/^[0-9a-z]+\.[0-9a-z]+$/.test(L.mermaidCodeHash('x')));
+});
+t('mermaid 재사용·테두리·표지·링크 차단·크기 상한: 소스 점검', () => {
+  const rdir = path.join(__dirname, 'renderer');
+  const rd = fs.readFileSync(path.join(rdir, 'renderer.js'), 'utf8'); const fj = fs.readFileSync(path.join(rdir, 'mermaid-frame.js'), 'utf8');
+  const css = fs.readFileSync(path.join(rdir, 'style.css'), 'utf8'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  // 1: 열쇠로 기억하고 같은 열쇠면 지난 상자를 쓴다. 다시 그린 끝에서 쓰지 않은 것을 치운다. 읽기 화면을 비울 때 모두 버린다
+  assert.ok(/Lib\.mermaidBoxKey\(ctx\.sess, ctx\.ans, ctx\.mmDrawn \|\| 0/.test(rd) && /mmBoxes\.get\(key\)/.test(rd) && /old\.entry\.reattach\(\)/.test(rd) && /return old\.w/.test(rd));
+  assert.ok(/for \(const n of frag\) \{ if \(n === cur\) cur = cur\.nextSibling; else readList\.insertBefore\(n, cur\); \}/.test(rd) && /readMmPrune\(\);/.test(rd) && !/readList\.replaceChildren\(frag\)/.test(rd));
+  assert.ok(/readMmDropAll\(\); readList\.replaceChildren\(\)/.test(rd), 'readReset 이 기억을 버린다');
+  assert.ok(/mmKeep\.get\(ik\)/.test(rd) && /kept\.node\.parentNode === readList/.test(rd), '그림이 든 지난 답변 항목은 그대로 둔다');
+  assert.ok(/reattach: \(\) =>/.test(rd) && /entry\.sent = false/.test(rd) && /MERMAID_TIMEOUT_MS/.test(rd.slice(rd.indexOf('reattach: () =>'), rd.indexOf('mmMap.set(id, entry)'))), '다시 실린 프레임에 코드를 다시 보내고 5초 한도를 다시 건다');
+  // 2: 테두리와 표지(메인 문서의 요소, sticky, :root 변수만)
+  assert.ok(/\.read-mm\{[^}]*border:1px solid var\(--line2\)/.test(css));
+  assert.ok(/\.read-mm-srcw\{[^}]*position:sticky/.test(css) && /\.read-mm-src\{[^}]*var\(--/.test(css) && !/\.read-mm-src\{[^}]*#[0-9a-fA-F]{3}/.test(css));
+  assert.ok(/'read-mm-src', T\('read\.mm\.src'\)/.test(rd));
+  assert.ok(I.STR.ko['read.mm.src'] === 'mermaid 그림' && I.STR.en['read.mm.src']);
+  // 3: 프레임 안 링크 속성을 지우고 클릭을 막는다. main 은 하위 프레임 이동을 전용 주소만 허용한다
+  assert.ok(/removeAttribute\('href'\)/.test(fj) && /removeAttribute\('xlink:href'\)/.test(fj) && /removeAttribute\('target'\)/.test(fj) && /stripLinks\(\);/.test(fj));
+  assert.ok(/addEventListener\('click', function \(ev\)[\s\S]*closest\('a'\)\) ev\.preventDefault\(\);[\s\S]*\}, true\)/.test(fj), 'capture 단계 click 수신기');
+  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html'\) e\.preventDefault\(\); \}/.test(main));
+  assert.ok(/'will-navigate', \(e\) => e\.preventDefault\(\)/.test(main), '최상위 이동 처리는 그대로');
+  // 5: 원래 크기보다 커지지 않는다
+  assert.ok(/flowchart: \{ htmlLabels: false, useMaxWidth: false \}/.test(fj) && /sequence: \{ useMaxWidth: false \}/.test(fj) && /capSize\(sv\)/.test(fj) && /svg\.style\.maxWidth = '100%'/.test(fj));
+  // 6: 개발 스모크에서만 프레임 프로세스를 찍는다
+  const pl = main.slice(main.indexOf('function mermaidFramePidLine()'), main.indexOf('function checkSmoke()'));
+  assert.ok(/app\.isPackaged \|\| process\.env\.MARU_APP_SMOKE !== '1' \|\| TEST_UI !== 'readmermaid'/.test(pl) && /framesInSubtree/.test(pl) && /MERMAID FRAME pid same=/.test(pl));
+});
+t('isDevAgentName: 정확히 dev-impl·dev-review·dev-scout 세 이름만 기본 팀에서 뺀다', () => {
+  for (const n of ['dev-impl', 'dev-review', 'dev-scout']) assert.strictEqual(L.isDevAgentName(n), true, n);
+  for (const n of ['dev-ops', 'Dev-Impl', 'dev-impl2', 'developer', 'scout', 'sq-dev-lead', 'dev', '', null, undefined, 5]) assert.strictEqual(L.isDevAgentName(n), false, String(n));
+  const p = L.buildAgentParty([{ name: 'dev-impl', model: 'sonnet' }, { name: 'worker', model: 'sonnet' }, { name: 'dev-scout', model: 'haiku' }, { name: 'developer', model: 'opus' }, { name: 'dev-ops', model: 'sonnet' }]);
+  assert.deepStrictEqual(p.map((a) => a.name), ['worker', 'developer', 'dev-ops']);
+  // `/` 로 읽기 입력창에 커서 옮기기(readSlashFocus)
+  const sf = (o) => L.readSlashFocus({ key: '/', inputShown: true, tag: 'BODY', ...o });
+  assert.strictEqual(sf({}), true);
+  assert.strictEqual(sf({ tag: 'BUTTON' }), true);
+  for (const o of [{ key: 'a' }, { ctrl: true }, { meta: true }, { alt: true }, { composing: true }, { repeat: true }, { inputShown: false }, { inputDisabled: true }, { modal: true }, { tag: 'TEXTAREA' }, { tag: 'input' }, { tag: 'SELECT' }, { editable: true }]) assert.strictEqual(sf(o), false, JSON.stringify(o));
+  assert.strictEqual(L.readSlashFocus(null), false);
+  const rsrc = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(/Lib\.readSlashFocus\(\{/.test(rsrc) && /if \(!go\) return;\n\s+e\.preventDefault\(\);\n\s+readTa\.focus\(\);/.test(rsrc));
+  assert.deepStrictEqual(L.buildAgentParty([{ name: 'dev-impl', model: 'sonnet' }]).map((a) => a.name), ['scout', 'worker', 'expert']); // 모두 빠지면 기본 3개
 });

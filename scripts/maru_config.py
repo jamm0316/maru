@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# @MX:NOTE install.sh·uninstall.sh 가 쓰는 사용자 설정 파일 편집기(훅, CLAUDE.md 블록, dock.json)
+# @MX:SPEC docs/specs/cli-install.md
 """install.sh / uninstall.sh 가 쓰는 설정 편집기. 사용자 설정 파일을 최소한으로만 고친다.
 사용: maru_config.py <명령> [옵션]   (모든 명령은 --dry-run 지원: 바꿀 내용만 출력)
   hook-add     --settings F --command CMD [--event E] [--matcher M] [--backup-dir D]   (E 기본 SessionEnd; SessionStart/Stop/PreCompact 등)

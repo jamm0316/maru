@@ -1,4 +1,6 @@
 #!/bin/bash
+# @MX:NOTE 이 맥에 설치된 앱과 자동화 가능한 것을 읽기 전용으로 조사해 data/mac-inventory.md 에 쓴다
+# @MX:SPEC docs/specs/cli-install.md
 # 이 맥의 "무엇이 설치돼 있고 무엇을 스크립트로 다룰 수 있나"를 조사해 data/mac-inventory.md 에 덮어쓴다.
 # 읽기 전용: 앱을 실행하지 않고, 권한 프롬프트를 띄울 만한 일(자동화·손쉬운 사용·화면 기록)은 하지 않는다.
 # 담지 않는 것: 파일 내용, 계정명, 시리얼 번호, 네트워크 식별자(MAC·IP·SSID·호스트명).

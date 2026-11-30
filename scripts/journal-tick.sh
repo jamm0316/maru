@@ -1,10 +1,16 @@
 #!/bin/bash
+# @MX:NOTE Stop·PreCompact 훅: 세션 도중 회고를 백그라운드로 띄운다
+# @MX:SPEC docs/specs/memory-loop.md
 # Stop / PreCompact 훅: 세션 도중에도 일지가 쌓이게 reflect.sh 를 백그라운드로 띄운다. 훅 JSON 을 stdin 으로 받는다.
 # 빨리 끝나야 하므로(모델 호출 없음) 판단만 하고, 실제 회고는 떼어 낸 프로세스가 한다. 항상 exit 0, stdout 에는 아무것도 쓰지 않는다
 # (이 훅들의 stdout 은 Claude Code 가 해석할 수 있다).
 # 재귀 방지: 회고·정리의 헤드리스 `claude -p` 는 AGENT_REFLECTING=1 로 실행된다(reflect.sh/dream.sh). 그 안에서 다시 이 훅이 울려도 즉시 종료한다.
+# @MX:WARN 회고 중(AGENT_REFLECTING)에는 즉시 끝내는 이 줄을 지우지 않는다
+# @MX:REASON 지우면 회고가 띄운 claude -p 의 Stop 훅이 다시 회고를 띄워 무한 반복한다
 [ -n "${AGENT_REFLECTING:-}" ] && exit 0
 exec 2>/dev/null
+# @MX:ANCHOR [mem-journal-tick] 세션 도중 회고를 30분 간격으로 띄운다
+# @MX:SPEC docs/specs/memory-loop.md
 INTERVAL=1800   # Stop 은 세션당 이 초(30분)보다 자주 띄우지 않는다. PreCompact 는 제한 없음(압축되면 원문이 사라지므로)
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 0
 input=$(cat)
