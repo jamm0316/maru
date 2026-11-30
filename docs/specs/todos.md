@@ -1,0 +1,66 @@
+# 할 일과 프로젝트
+회고와 새벽 정리가 고른 할 일(`data/todos.txt`)을 명령줄(`maru todo`)과 앱 패널에 보인다. 앱은 프로젝트 목록과 달력도 같은 일지에서 만든다. 사용자의 완료·안 함 표시는 앱이 따로 적는다.
+
+## 약속
+- R1. 파일마다 쓰는 쪽이 하나다. `data/todos.txt`, `data/suggestions.txt`, `data/projects.txt`, `data/todo-src.txt` 는 셸(`apply_todos`, `apply_projects`)이 쓴다. `data/todo-done.txt`, `data/project-state.json` 은 앱이 쓴다. 앱은 셸 파일을 쓰지 않고, 셸은 앱 파일을 읽기만 한다.
+- R2. 셸 파일은 신뢰하지 않는 표시 데이터다. 앱과 CLI 는 일반 파일(링크 아님), 크기 상한, UTF-8, 줄 형식을 확인하고 틀린 줄은 버린다.
+- R3. 할 일 한 줄은 `태그|중요도|제목|프롬프트`(`|` 정확히 3개)다. 태그는 `[0-9A-Za-z가-힣-]{1,12}` 이고 뒤에 `/슬러그`(`[0-9a-z가-힣-]{1,24}`)를 붙여 프로젝트를 가리킬 수 있다. 중요도는 1~10, 제목은 1~60자, 프롬프트는 0~120자다.
+- R4. 프롬프트가 비면 사용자가 직접 할 일이다. 프롬프트가 숫자, `!`, `/` 로 시작하면 셸이 비운다. CLI 와 앱도 같은 검사로 다시 비운다.
+- R5. 목록은 최대 12줄이다(회고 병합 결과 상한). 한 번에 새로 받는 것은 7줄이다. 화면, 번호, ⌘ 목록은 완료 표시를 거른 같은 목록을 쓴다.
+- R6. 완료·안 함 표시는 최근 7일 안의 것 중 최상위 태그(`/` 앞)와 제목 키가 모두 같은 항목을 가린다. 제목만 같고 태그가 다르면 가리지 않는다. 셸, CLI, 앱이 같은 규칙을 쓴다.
+- R7. `todo-done.txt` 는 한 줄 `<epoch초>|<done|skip>|<태그 또는 태그/슬러그>|<제목>`, 최대 200줄, 32768바이트 이하다. 14일 지난 줄은 쓸 때 지운다. 이 바이트 상한은 셸 `textclean.py` 의 상한과 같아야 한다.
+- R8. 렌더러는 항목의 위치(index)와 본 문자열(shown)만 보낸다. main 이 자기 목록의 같은 위치 항목과 대조하고, 다르면 `stale` 로 거절한다. 기록하는 태그와 제목은 main 이 가진 값이다.
+- R9. 할 일을 눌러도 앱은 Enter 를 보내지 않는다. 입력줄에 채우기만 한다. 출처 세션이 2일 넘었으면 사용자가 "새 세션"이나 "원래 세션"을 고른 곳에만 채운다. 10분 안에 쓴 세션은 확인을 묻는다. 포그라운드가 셸이면 채우지 않는다.
+- R10. 프로젝트 완료 판정은 모델이 하지 않는다. 사용자가 앱에서 누른다. 열린 할 일이 남은 프로젝트를 완료로 바꾸면 확인 창을 먼저 띄운다.
+- R11. 프로젝트를 다른 카테고리로 옮길 수 없다. 순서 바꾸기는 같은 묶음 안에서만 된다.
+- R12. 달력과 하루 보기는 읽기 전용이다. 일정은 메모리에만 두고 디스크에 쓰지 않는다. 설정에서 캘린더 접근을 끄면 읽지 않는다.
+
+## 흐름
+1. 세션이 끝나면 회고(`reflect.sh`)가 `todos.txt` 후보를 내고 `apply_todos ... merge` 가 검증해 병합한다. 낸 줄에 등장한 태그의 기존 항목만 바꾸고 다른 태그는 둔다.
+2. 새벽 정리(`dream.sh`)는 `apply_todos` 를 replace 모드로 불러 목록 전체를 바꾼다. 중요도 높은 7개만 남긴다.
+3. `apply_todos` 는 성공하면 프롬프트가 있는 항목으로 `data/suggestions.txt` 도 다시 만들고, 출처 세션을 `data/todo-src.txt` 에 적는다.
+4. 앱의 `refresh()`(30초마다)가 `todos.txt` 를 읽는다. 유효한 항목이 없으면 `suggestions.txt` 를 태그 `추천`, 중요도 5 의 항목으로 바꿔 쓴다.
+5. `filterTodos` 가 `todo-done.txt` 의 최근 표시를 걸러 `cache.todos` 를 만든다. `panels()` 가 출처 힌트(폴더 이름과 시각만)를 붙여 렌더러에 준다.
+6. 렌더러가 태그별 머리글, 별(중요도 7 이상), 제목, 프롬프트, 완료·안 함 단추를 그린다. 프롬프트가 있는 항목을 누르면 `todos:open` 이 출처 세션으로 이동해 입력줄에 채운다. 출처가 없으면 `quest:fill` 로 마루 세션에 채운다.
+7. 단추를 누르면 `todos:mark` 가 `todo-done.txt` 에 쓰고 목록과 프로젝트 요약을 다시 만든다. 되돌리기(`todos:undo`)는 main 이 준 id 만 받는다.
+8. `maru todo [번호]` 는 같은 파일을 읽어 태그별로 번호와 함께 보인다. 번호를 주면 프롬프트를 클립보드에 복사한다(전송하지 않는다).
+9. 프로젝트 요약(`buildProjects`)은 `projects.txt`, 일지 항목, `project-state.json`, 열린 할 일 수를 합쳐 만든다. 달력(`buildMonthSummary`)은 일지와 하루 회고와 일정 수를 센다.
+
+## 코드 위치
+| 앵커 이름 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| todo-cli-load | scripts/todo_cli.py | `def load_todos(path)` | `todos.txt` 를 엄격히 읽는다(64KB, 12줄) |
+| todo-cli-hide-done | scripts/todo_cli.py | `def hide_done(` | 최근 7일 완료 표시를 뺀다 |
+| todo-cli-main | scripts/todo_cli.py | `def main(argv` | 목록 출력과 번호로 복사 |
+| todo-apply | scripts/lib.sh | `apply_todos() {` | 모델 출력 검증, 병합·교체, 정렬, 완료 표시와 출처 처리 |
+| todo-parse | app/lib.js | `function parseTodos(` | 앱 쪽 엄격 파서(셸과 같은 규칙) |
+| todo-resolve | app/lib.js | `function resolveTodos(` | `todos.txt` 우선, 없으면 `suggestions.txt` |
+| todo-done-parse | app/lib.js | `function parseTodoDone(` | 완료 표시 파일 읽기 |
+| todo-filter | app/lib.js | `function filterTodos(` | 표시된 항목을 목록에서 뺀다 |
+| todo-src-parse | app/lib.js | `function parseTodoSrc(` | 출처 세션 파일의 줄 검증 |
+| todo-open-decide | app/lib.js | `function decideTodoOpen(` | 전환, 이어 열기, 새로 열기를 정한다 |
+| todo-open-ipc | app/main.js | `ipcMain.handle('todos:open'` | 할 일 클릭을 받아 세션으로 이동 |
+| todo-mark-ipc | app/main.js | `ipcMain.handle('todos:mark'` | 완료·안 함을 기록 |
+| todo-panel-render | app/renderer/renderer.js | `if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));` | 할 일 패널을 그린다 |
+| todo-projects-build | app/lib.js | `function buildProjects(` | 프로젝트 요약(열림, 완료, 분류 안 됨) |
+| todo-cal-render | app/renderer/renderer.js | `function renderCal()` | 달력 카드를 그린다 |
+
+### 조심할 곳
+- `app/lib.js` 의 `function titleKey(` 와 `scripts/textclean.py` 의 `def title_key(` — @MX:WARN 후보. 이유: 두 함수의 제목 정규형이 어긋나면 앱이 가린 항목을 셸이 되살린다. 완전히 같지는 않다(코드 주석이 "근사"라고 적음).
+- `app/lib.js` 의 `const TODO_DONE_MAX_BYTES = 32768` — 이유: 셸 상수와 다르면 셸이 파일 전체를 무시해 완료 표시가 모두 풀린다. 시험이 두 값을 대조한다.
+- `app/main.js` 의 `ipcMain.handle('todos:open'` — 이유: 출처 세션의 폴더와 기록 경로를 main 이 다시 확인하지 않으면 렌더러가 임의 폴더로 세션을 열게 된다. Enter 를 보내면 안 된다(R9).
+- `scripts/lib.sh` 의 `apply_todos() {` — 이유: 회고와 새벽 정리가 같은 잠금 안에서 부른다. 병합과 교체 모드가 섞이면 다른 태그의 할 일이 사라진다.
+
+## 파일과 데이터
+- `data/todos.txt`(셸 쓰기, 32KB 상한으로 씀, 읽는 쪽 64KB), `data/suggestions.txt`, `data/todo-done.txt`(앱), `data/todo-src.txt`(셸, 모드 600, 줄 `<epoch>|<세션 uuid>|<cwd>|<태그[/슬러그]>|<제목 키>`, 30일, 100줄, 64KB).
+- `data/projects.txt`(셸, 줄 `태그|슬러그|제목`), `data/project-state.json`(앱, `{ "<태그/슬러그>": { status, doneAt?, title?, mergedInto? } }`).
+- 일지 줄은 4칸 `kind|중요도|태그|문장`, 날짜 파일에는 `@태그/슬러그 문장` 으로 적힌다.
+- 환경 변수: `MARU_DATA`, `MARU_HOME`(CLI 가 data 폴더를 찾는다). 앱 시험용 `MARU_APP_UI=project|day`(지어낸 프로젝트·일지).
+- 주요 IPC: `panels:get`, `quest:fill`, `todos:open|retry-fill|mark|undo`, `projects:detail|set-status|rename|merge|set-collapsed|reorder|continue`, `days:month|detail`.
+
+## 시험
+- `bash scripts/test-todos.sh` 는 임시 폴더에서만 돈다(실제 홈과 `data/` 를 건드리지 않고, 진짜 claude 를 부르지 않는다). 보는 것: `apply_todos` 검증·무해화·정렬·7개 상한·merge 규칙·12줄 상한, `maru todo`, 완료 표시 거르기, 출처 세션 파일, 태그 일지와 기억 색인, 일지 보관, `dream.sh` 의 순서와 변조 검사, 프로젝트 레지스트리(`apply_projects`, `maru project list|add`, 200개 상한), 셸과 앱 파서 교차 검증(node).
+- 앱 쪽은 `cd app && npm test` 가 본다. 달력과 프로젝트 패널의 실제 화면은 시험이 못 본다. 확인하지 못함.
+
+## 이력
+- 이 도메인 전용 `docs/plans/` 문서는 확인하지 못함. 규칙의 원문은 `CLAUDE.md` 「학습 루프」, `docs/manual.ko.md` 「앱의 달력과 프로젝트 목록」, `scripts/lib.sh` 의 `apply_todos` 위 주석이다.

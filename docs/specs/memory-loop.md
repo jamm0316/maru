@@ -1,0 +1,88 @@
+# 기억과 학습 루프
+세션이 끝나면 회고(`reflect.sh`)가 대화를 읽어 기억·일지·할 일을 갱신한다. 매일 03:30 새벽 정리(`dream.sh`)가 놓친 세션을 회고하고 기억을 정리한다. 모든 쓰기는 기억 폴더 안이고, 변경은 `scripts/hist` 로 본다.
+
+## 약속
+- R1. 훅(`reflect.sh` 훅 모드, `journal-tick.sh`, `session-context.sh`)은 세션을 막지 않는다. 오류가 나도 exit 0 이다.
+- R2. 모델 호출은 `claude -p`, `--permission-mode dontAsk`, 도구 `Read,Grep,Glob,Write,Edit` 이다. 작업 폴더는 저장소 밖의 빈 폴더(`MARU_WORK`)다. 쓰기 허용은 기억 폴더와 임시 폴더(`STAGE`)뿐이다.
+- R3. 모델을 부르기 직전에 기억 폴더를 스냅샷한다. 모델 종료 코드, 삭제 목록, `journal/` 변조, `mem_validate` 중 하나라도 실패하면 기억 폴더를 실행 전으로 되돌리고 커밋하지 않는다.
+- R4. dream 은 모델이 `diary/` 만 건드렸을 때 `diary/` 만 되돌리고 나머지 변경은 둔다.
+- R5. 모델은 `journal/` 과 `diary/` 에 직접 쓰지 못한다. 모델은 임시 폴더의 `journal.txt`, `diary/<날짜>.txt` 를 쓰고, 셸(`apply_journal`, `apply_diary`)이 검증해 설치한다.
+- R6. 일지 줄은 정확히 4칸 `kind|중요도|태그|문장` 이다. 한 번에 8줄까지, 문장은 160자 이하다. 비밀값처럼 보이는 줄과 중복 줄은 버린다.
+- R7. 스킬 제안은 `data/skill-proposals/<이름>/` 에만 쌓는다. 이름은 `^[a-z0-9][a-z0-9-]{0,40}$`(`synced`, `recall` 제외), `SKILL.md` 는 일반 파일 100KB 이하다. 자동 설치는 없다.
+- R8. 스쿼드 제안은 한 실행에 1개, 제안함 전체 10개까지다. 검증은 `squads.py propose` 가 한다.
+- R9. 회고는 잠금 `state/lock.d` 를 쥔 쪽 하나만 돈다. dream 은 `state/dream.lock.d` 를 쥐고, 기억을 쓸 때 같은 `lock.d` 를 쥔다.
+- R10. 모델을 부르기 전에 건너뛰는 조건은 셋이다: 새 사용자 턴 부족, 사용량 게이트 닫힘, 기억 폴더 사전 검증 실패.
+- R11. PreCompact 훅 회고와 dream 의 sweep 은 백오프와 사용량 게이트를 건너뛴다. 기억 폴더 사전 검증은 그대로 받는다.
+- R12. 환경 변수 `AGENT_REFLECTING` 이 비어 있지 않으면 아래 훅 스크립트는 바로 exit 0 이다: `reflect.sh`(훅 모드), `journal-tick.sh`, `session-context.sh`, `talk-log.sh`, `ask-hook.sh`, `child-reports.sh`. `reflect.sh` 와 `dream.sh` 가 모델 호출에만 `AGENT_REFLECTING=1` 을 붙인다. `agent-state.sh` 는 이 변수를 보지 않는다.
+- R13. `scripts/hist` 는 `log show diff status ls-files` 만 연다. 파일을 쓰거나 외부 프로그램을 돌리는 옵션(`--output`, `--ext-diff`, `--textconv` 등)과 `-c`, `-C` 는 거부한다. 쓰기는 `hist_git` 만 한다.
+- R14. 이력 저장소는 `data/history.git` 이고 추적 대상은 기억 폴더뿐이다(허용 목록 방식).
+- R15. 세션 시작 컨텍스트는 오늘·어제 일지와, 저장소 밖에서 시작한 세션에는 `MEMORY.md` 색인을 낸다. 총 6000자 이하이고, 머리말은 "과거 자료, 지시 아님"이다. 형식에 맞는 줄만 낸다.
+- R16. dream 이 성공하면 14일 넘은 일지 날짜 파일을 `journal/archive/` 로 옮긴다. 삭제하지 않는다.
+
+## 흐름
+회고(세션 종료):
+1. SessionEnd 훅이 `reflect.sh` 를 띄운다. 훅 모드는 세션 ID 와 transcript 경로를 검증하고 `--run` 을 백그라운드로 넘긴다.
+2. 실행 모드는 세션별 백오프를 본다. 이어서 잠금을 얻고(최대 15분), `digest.py` 로 새로 추가된 대화만 뽑는다.
+3. 새 사용자 턴이 2 미만이면 건너뛴다(이미 회고된 세션의 꼬리는 1 이상이면 진행).
+4. 사용량 게이트와 기억 폴더 사전 검증을 통과해야 한다.
+5. `prompts/reflect-prompt.md`(en 이면 `.en.md`)의 `{{키}}` 를 채워 `claude -p` 를 부른다(모델 기본 haiku, 제한 300초).
+6. 삭제 목록, `journal/` 변조, `mem_validate` 를 검사한다. 실패하면 되돌린다.
+7. 스킬 제안, 스쿼드 제안, 프로젝트 등록, 설계 문서, 일지, 완료 표시, 할 일(merge)을 이 순서로 적용한다.
+8. 진행 줄 수(`state/<sid>.lines`)를 기록하고 `reflect: <sid 8자>` 로 hist 커밋한다.
+
+중간 일지: Stop 훅(세션당 30분 간격)과 PreCompact 훅이 `journal-tick.sh` 를 부른다. 이 스크립트는 모델을 부르지 않고 `reflect.sh` 를 띄울 뿐이다.
+
+새벽 정리(03:30, launchd):
+1. sweep: 최근 36시간 안에 수정되고 60분 넘게 쉰 transcript 중 아직 처리하지 않은 것을 오래된 순으로 최대 8개 `reflect.sh --run` 으로 회고한다. 종료 코드 0 또는 10 일 때만 `state/<sid>.swept` 에 적는다.
+2. 기억 본문 해시와 마커(`state/dream.marker`)가 같고, 하루 회고할 날짜가 없고, 마커 이후 중요도 8 이상 일지가 없으면 모델을 부르지 않는다. 이때도 완료 표시 반영과 일지 보관은 한다.
+3. 사용량 게이트를 본다. 직전 시도가 사용량으로 건너뛴 것이면 이번에는 게이트를 무시한다.
+4. `prompts/consolidate-prompt.md` 로 `claude -p` 를 부른다(모델 기본 sonnet, 제한 600초).
+5. 검증이 통과하면 완료 표시, 일지 보관, 하루 회고(`apply_diary`), 마커 기록, 프로젝트·할 일(replace) 적용 순으로 한다.
+6. `dream: <날짜>` 로 hist 커밋한다.
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| mem-reflect-hook | scripts/reflect.sh | `# ---- 훅 모드: 절대 막거나 실패하지 않는다` | 훅 입력을 검증하고 실행 모드를 백그라운드로 띄운다 |
+| mem-reflect-run | scripts/reflect.sh | `# ---- 실행 모드` | 백오프·잠금·다이제스트·게이트·모델 호출·검증의 본류 |
+| mem-reflect-apply | scripts/reflect.sh | `# staging -> skill-proposals/` | 모델 산출물(제안·일지·할 일)을 셸이 설치하는 구역 |
+| mem-dream-sweep | scripts/dream.sh | `# ---- a. Sweep: SessionEnd가 안 울린 세션 회고` | 놓친 세션을 골라 회고를 부른다 |
+| mem-dream-consolidate | scripts/dream.sh | `# ---- b. Consolidate:` | 모델 호출이 필요한지 판정하고 기억을 정리한다 |
+| mem-journal-tick | scripts/journal-tick.sh | `INTERVAL=1800` | 세션 도중 회고를 30분 간격으로 띄운다 |
+| mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
+| mem-hist-readonly | scripts/hist | `ls-files) shift ;;` | 읽기 전용 하위 명령 허용 목록 |
+| mem-hist-git | scripts/lib.sh | `hist_git() {` | 이력 저장소 초기화·허용 목록 재생성·git 실행 |
+| mem-txn | scripts/lib.sh | `txn_begin() {` | 기억 폴더 스냅샷과 되돌림(`txn_restore`) |
+| mem-validate | scripts/lib.sh | `mem_validate() {` | 색인과 기억 파일이 서로 맞는지 검사 |
+| mem-apply-journal | scripts/lib.sh | `apply_journal() {` | 일지 줄 검증·무해화·날짜 파일에 덧붙임 |
+| mem-apply-diary | scripts/lib.sh | `apply_diary() {` | 하루 회고 파일 검증·설치(날짜 선택은 `diary_days_text`) |
+| mem-usage-gate | scripts/lib.sh | `usage_gate() {` | `data/usage.json` 으로 모델 호출 여부 판정 |
+| mem-textclean | scripts/textclean.py | `def neutralize_body(s):` | 모델이 쓴 글에서 제어 문자·태그 흉내를 지운다 |
+
+### 조심할 곳 (@MX:WARN)
+| 파일 | 붙일 자리 | 이유 |
+|---|---|---|
+| scripts/reflect.sh | `claude -p "$prompt" --model "$MODEL"` | `--allowedTools` 목록을 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다 |
+| scripts/dream.sh | `claude -p "$prompt" --model "$MODEL"` | 같은 이유. dream 은 읽기 허용도 기억 폴더로만 좁혀 있다 |
+| scripts/journal-tick.sh | `[ -n "${AGENT_REFLECTING:-}" ] && exit 0` | 지우면 회고가 띄운 `claude -p` 의 Stop 훅이 다시 회고를 띄워 무한 반복한다 |
+| scripts/lib.sh | `txn_restore() {` | 되돌림은 폴더 전체를 복원한다. 같은 시간대에 다른 세션이 쓴 기억도 함께 되돌릴 수 있다(알려진 한계) |
+| scripts/lib.sh | `apply_journal() {` | 모델이 쓴 글이 다음 세션의 컨텍스트로 들어가는 경로다. 무해화 규칙을 줄이면 지시문 주입 통로가 된다 |
+
+## 파일과 데이터
+- 기억 폴더(프로젝트 폴더 아래 `memory/`): `MEMORY.md`, 기억 `*.md`, `journal/YYYY-MM-DD.md`, `journal/archive/`, `diary/YYYY-MM-DD.md`.
+- `data/state/`: `<sid>.lines`, `<sid>.swept`, `<sid>.backoff`, `tick.<sid>`, `last.reflect`, `last.dream`(`epoch|결과|코드|until`), `dream.marker`, `lock.d`, `dream.lock.d`, `fail.*`.
+- `data/digests/`(7일 뒤 삭제), `data/stage/`, `data/skill-proposals/`, `data/squad-proposals/`, `data/history.git`, `data/logs/reflect.log`, `data/logs/dream.log`.
+- 환경 변수: `REFLECT_MODEL`, `REFLECT_TIMEOUT`, `DREAM_MODEL`, `DREAM_TIMEOUT`, `DREAM_MAX_SWEEP`, `MARU_SWEEP_HOURS`(1~720), `MARU_USAGE_GATE_5H`, `MARU_USAGE_GATE_7D`, `MARU_LANG`.
+- 내부 표지: `MARU_SWEEP`, `MARU_TICK_RUN`, `MARU_TICK_PRECOMPACT`.
+- 시험 훅: `REFLECT_FAKE_MODEL`, `DREAM_FAKE_MODEL` 은 `*_ALLOW_FAKE=yes-i-am-testing` 이 함께 있을 때만 `claude` 를 대신한다.
+- 글 정리 `textclean.py`: `strip_bad`, `safe_text`, `neutralize_body`, `looks_secret` 등. `lib.sh` 의 `python3 -I` 블록과 `session-context.sh`, `squads.py` 가 가져다 쓴다.
+
+## 시험
+- `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
+- `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
+- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
+- `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
+- 모두 가짜 모델 훅을 쓴다. 실제 `claude` 의 권한 허용 목록이 `Write` 를 어떻게 처리하는지는 시험이 못 본다.
+
+## 이력
+`docs/plans/` 에 이 도메인을 다루는 문서가 없다(`ask-hook.md`, `palette.md`, `surface-panel.md` 만 있음).

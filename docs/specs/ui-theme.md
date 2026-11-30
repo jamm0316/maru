@@ -1,0 +1,73 @@
+# 화면 공통
+앱 화면 전체가 같이 쓰는 규칙이다. 배색(색 변수), 글자 크기, 터미널 색, 한국어·영어 문구 표, 바깥에서 온 글을 화면에 그리는 방법을 정한다.
+
+## 약속
+- R1. 색 값은 `app/renderer/style.css` 맨 앞의 `:root` 한 곳에만 둔다. 그 밖의 규칙에는 `var(--이름)` 만 쓴다. `#색`, `rgb(`, `hsl(`, 이름 색(white 등)을 직접 쓰지 않는다. `index.html`, `renderer.js`, `memview.js` 에도 직접 쓴 색이 없다.
+- R2. 창 바탕색 `WIN_BG`(`app/main.js`)는 `--bg` 와 같은 값이다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
+- R3. 깊이는 테두리가 아니라 바탕 밝기로 나타낸다. 바탕 사다리는 `--bg` < `--panel` < `--box` < `--box2` 이고, 항목 상태 사다리는 기본 < 호버 < 선택(`--sel`)이다.
+- R4. 주황(`--or`, `--or2`)은 허용 목록의 자리에만 쓴다(아래 「주황을 쓰는 자리」). 긍정 `--pos`, 부정 `--neg`, 경고 `--warn`, 그래프 `--data` 는 뜻이 있을 때만 쓴다.
+- R5. 본문 글자의 대비는 4.5:1 이상, 보조 글자는 3:1 이상이다. 기준 표는 `docs/plans/palette.md` §6 에 있다.
+- R6. 터미널 색은 `:root` 변수를 `getComputedStyle` 로 읽어 만든다(`termTheme`). 색 값을 `renderer.js` 에 따로 두지 않는다.
+- R7. 화면 문구는 `app/i18n.js` 의 `STR`(ko, en)에서만 가져온다. 두 언어의 키와 자리표시자(`{이름}`)는 같아야 한다. 영어에 키가 없으면 한국어 값을, 그것도 없으면 키 문자열을 보인다.
+- R8. 고유명(Maru, scout, worker, expert, claude)은 번역하지 않는다.
+- R9. 렌더러는 바깥에서 온 글(대화 기록, 보고, 일정, 할 일, 에이전트가 쓴 화면 블록, 파일 이름)을 `textContent`, `el()` 의 text 인자, `placeholder`, `aria-*`, `setAttribute` 로만 넣는다. `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` 는 쓰지 않는다. 그래프와 아이콘은 `createElementNS` 로 만든다.
+- R10. 언어는 `data/profile.json` 의 `lang` 이다. 프로필이 없으면 `defaultLang(app.getLocale())` 가 정한다. 로캘이 `ko` 로 시작하면 한국어, 아니면 영어다.
+
+## 흐름
+1. 시작할 때 main 이 프로필에서 언어를 읽는다. 렌더러는 `init.profile.lang` 을 받고, 없으면 `init.defaultLang`, 그것도 아니면 `ko` 를 쓴다.
+2. 렌더러가 `applyStatic()` 으로 `data-i18n`, `data-i18n-aria`, `data-i18n-title` 속성이 붙은 요소의 글을 채운다. 동적 글은 `T(key, params)` 를 부른다.
+3. 터미널을 만들 때(`createTerm`) `termTheme()` 이 `--panel`, `--ink`, `--or`, `--term-sel` 을 읽어 xterm 테마를 만든다.
+4. 사용자가 언어를 바꾸면 `setLang` 이 `profile:set` 으로 저장하고 `relabel()` 이 화면 글을 다시 채운다. main 은 메뉴와 트레이를 다시 만든다.
+5. main 의 대화 상자와 메뉴는 `tr(key, params)` 로 같은 표를 쓴다.
+
+## 주황을 쓰는 자리
+허용 목록은 `docs/plans/palette.md` §3 이 정한다. 시험이 선택자 단위로 검사한다. 요약:
+- 로고와 레벨 표시, 성장도 막대.
+- 주 단추 채움(모달 확인, 읽기 입력창 「보내기」).
+- 활성·대기 상태 점과 대기 문구(`--or2`).
+- 달력의 오늘 테두리와 기록 점.
+- 키보드 포커스 고리, 터미널 커서.
+- 아닌 것: 선택된 항목(`--sel` + `--line2`), 태그(`--box2`), 호버(`--box`), 플랜 사용량 막대(`--soft`, `--warn`, `--neg`).
+
+## 글자 크기
+- 터미널: 14px, 줄 높이 1.25. 글꼴은 한글 범위만 명조(`MaruHangul`), 나머지는 `SF Mono, Menlo, monospace`.
+- 화면 본문: `style.css` 에 쓰인 크기는 10, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 17, 18, 20, 22px 다. 가장 많이 쓰이는 것은 12px(86곳), 13px(45곳), 11px(41곳), 14px(38곳)이다.
+- 답변 화면 블록(`.read-surf*`)은 다섯 단계 12, 14, 15, 18, 20px 만 쓴다. 시험이 11, 13, 16, 22px 를 막는다.
+- 앱 전체의 글자 크기 단계표를 적은 문서는 확인하지 못함. 위 숫자는 코드에서 센 값이다.
+
+## 코드 위치
+| 앵커 이름 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| ui-root-vars | app/renderer/style.css | `:root{--bg:#0B0B0C` | 색 변수 전체의 유일한 정의 |
+| ui-win-bg | app/main.js | `const WIN_BG = '#0B0B0C'` | 창 바탕색(`--bg` 와 같아야 한다) |
+| ui-term-font | app/renderer/renderer.js | `const TERM_FONT =` | 터미널 글꼴 목록 |
+| ui-css-var | app/renderer/renderer.js | `const cssVar = (name)` | `:root` 변수를 읽는 도우미 |
+| ui-term-theme | app/renderer/renderer.js | `function termTheme()` | xterm 색 테마를 만든다 |
+| ui-term-create | app/renderer/renderer.js | `function createTerm(id)` | 글자 크기 14와 테마를 넣어 터미널을 만든다 |
+| ui-i18n-table | app/i18n.js | `const STR = { ko, en };` | 두 언어 문구 표 |
+| ui-i18n-t | app/i18n.js | `function t(lang, key, params)` | 키 찾기, 복수형 배열, 자리표시자 채우기 |
+| ui-default-lang | app/lib.js | `function defaultLang(locale)` | 로캘로 기본 언어를 정한다 |
+| ui-main-tr | app/main.js | `const tr = (k, p) => I18N.t(curLang(), k, p);` | main 쪽 문구 함수 |
+| ui-render-t | app/renderer/renderer.js | `const T = (key, params) => I18N.t(lang, key, params);` | 렌더러 쪽 문구 함수 |
+| ui-apply-static | app/renderer/renderer.js | `function applyStatic()` | `data-i18n*` 요소의 글을 채운다 |
+| ui-set-lang | app/renderer/renderer.js | `async function setLang(l)` | 언어를 바꾸고 화면을 다시 채운다 |
+| ui-el-helper | app/renderer/renderer.js | `const el = (tag, cls, text)` | 글을 `textContent` 로 넣는 요소 생성기 |
+
+### 조심할 곳
+- `app/renderer/style.css` 의 `:root{--bg:#0B0B0C` 줄 — @MX:WARN 후보. 이유: `:root` 가 파일 맨 앞이 아니거나 밖에 직접 쓴 색이 생기면 배색 시험이 깨지고 한 곳에서 못 바꾼다.
+- `app/main.js` 의 `const WIN_BG = '#0B0B0C'` — 이유: `--bg` 와 어긋나면 창을 열 때 바탕이 번쩍인다. 시험이 비교한다.
+- `app/renderer/renderer.js` 의 `const el = (tag, cls, text)` — 이유: 여기서 `innerHTML` 로 바꾸면 대화 기록과 에이전트 글이 HTML 로 해석된다(R9).
+- `app/i18n.js` 의 `const STR = { ko, en };` — 이유: 한쪽에만 키를 더하면 시험이 실패하고, 자리표시자가 다르면 화면에 `{n}` 이 그대로 보인다.
+
+## 파일과 데이터
+- `app/renderer/style.css`, `app/renderer/index.html`(`data-i18n*` 속성), `app/i18n.js`, `data/profile.json` 의 `lang`.
+- 색 변수: `--bg`, `--panel`, `--box`, `--box2`, `--line`, `--line2`, `--ink`, `--soft`, `--mute`, `--sel`, `--term-sel`, `--or`, `--or2`, `--pos`, `--neg`, `--warn`, `--data`, `--on-or`, `--shade`, `--on-shade`, 기억 종류 색 `--mt-*`.
+- 환경 변수(개발 실행 전용): `MARU_APP_LANG`(첫 설정 화면의 기본 언어). 화면 모드 `MARU_APP_UI` 는 `app-shell.md` 에 있다.
+
+## 시험
+- `cd app && npm test` 가 본다: 두 언어의 키와 자리표시자 일치, `:root` 위치, 직접 쓴 색 금지, 이름 색 금지, 주황 허용 선택자, `--term-sel` 형식과 대비, 선택·호버 사다리, `innerHTML` 계열 금지, `WIN_BG` 와 `--bg` 일치, 답변 화면 글자 크기 단계.
+- 시험이 못 보는 것: 실제 화면에서의 보임새와 영어 문구의 자연스러움. 사람이 `MARU_APP_UI` 화면 모드로 확인해야 한다.
+
+## 이력
+- `docs/plans/palette.md` §1~§6 가 배색 규칙의 원문이다(상태: 구현 완료. 문서에 "설치된 앱에는 아직 반영하지 않았다"고 적혀 있음).
+- `docs/plans/surface-panel.md` §27 이 답변 화면 형식을 다룬다. 글자 크기 다섯 단계가 그 절에 적혔는지는 확인하지 못함(시험 주석이 §27 을 가리킴).

@@ -1,0 +1,28 @@
+# app/ 를 고칠 때
+
+데스크톱 앱(Electron)이다. 이 파일은 `app/` 아래 파일을 다룰 때만 읽힌다.
+
+## 찾는 법
+- `docs/specs/README.md` 의 도메인 표 → 명세 한 개 → `grep -n '@MX:ANCHOR' <파일>` → 그 줄 주변만 읽는다.
+- `lib.js`, `main.js`, `renderer/renderer.js`, `test.js` 는 통째로 읽지 않는다. 각각 4천 줄이 넘는다.
+
+## 파일의 역할
+- `lib.js`: 순수 함수(판정, 파싱, 모양 만들기). 새 함수는 파일 끝 `module.exports` 에 넣는다.
+- `main.js`: 파일·프로세스·IPC. 렌더러가 보낸 값은 여기서 다시 확인한다.
+- `preload.js`: 렌더러가 부를 수 있는 IPC 의 전부.
+- `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다.
+- `i18n.js`: 화면 문구. 한국어와 영어를 같이 넣는다.
+
+## 규칙
+- 판정은 `lib.js` 에 두고 `test.js` 에 시험을 쓴다.
+- 색은 `renderer/style.css` 의 `:root` 변수만 쓴다.
+- 한 줄 끝의 `//` 주석 뒤에 코드를 붙이지 않는다.
+- `@MX:WARN` 구역은 `@MX:REASON` 을 읽고 고친다. 보내기 규칙(`readCanSend*`)은 느슨하게 만들지 않는다.
+- 앱은 Claude Code 의 권한 질문에 대신 답하지 않는다. pty 에 사용자가 쓰지 않은 글을 넣지 않는다.
+- 화면 배치를 바꾸는 일은 시안을 먼저 보이고 승인을 받는다.
+
+## 확인
+- 시험: `cd app && node test.js`. `updater.test.js` 는 돌리지 않는다(바깥 호스트에 접속한다).
+- 화면: `MARU_APP_SMOKE=1 MARU_APP_UI=<모드> MARU_APP_WINSIZE=1440x900 MARU_APP_SHOT=<png 경로> ./node_modules/.bin/electron . | head -1`. 모드 이름은 `grep -n "MARU_APP_UI" main.js renderer/renderer.js` 로 찾는다.
+- 캡처에는 실제 작업 이름이 찍힐 수 있다. 공개 자료에 쓰지 않는다.
+- 시험과 캡처는 실제 `data/` 를 쓰지 않는다.

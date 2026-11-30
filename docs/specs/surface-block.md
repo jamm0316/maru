@@ -1,0 +1,91 @@
+# 답변 화면 블록 (maru-surface)
+모델이 최종 답변 끝에 쓰는 `maru-surface` 코드 블록을 앱이 정해진 부품(수치, 확인, 경고, 표, 그래프, 선택지 등)으로 바꿔 읽기 화면에 그린다.
+
+## 약속
+- R1. 블록은 한 줄에 항목 하나인 평문이다. 마크다운과 HTML을 해석하지 않는다. 한 줄에서 칸은 `|` 로 나누고, 글자 `|` 는 `\|` 로 쓴다.
+- R2. 앱이 바꾸는 것은 답변의 마지막 `maru-surface` 블록 하나다. 닫는 펜스가 없는 블록, 부품이 없는 블록, 답변이 잘린 경우(`mdTruncated`)는 바꾸지 않고 코드 블록으로 둔다.
+- R3. 블록의 글은 모두 `textContent` 로 넣는다. `innerHTML`, `eval`, 외부 주소, 이미지를 쓰지 않는다. 아이콘은 허용 목록 20개뿐이고 경로 데이터는 앱 상수만 쓴다.
+- R4. 블록 맨 위 왼쪽에 「에이전트가 만든 화면」 출처 표지를 한 번 그린다. 블록 맨 아래에 가는 선을 긋는다.
+- R5. 선택지(`choice`)와 `next` 의 단추는 입력창에 글을 채우기만 한다. 보내기 IPC 를 부르지 않는다. 마지막 답변의 단추만 켜지고, 입력창이 글을 받을 수 있을 때만 누를 수 있다.
+- R6. 입력창에 글이 있거나 첨부가 있으면 단추는 채우지 않고 안내만 보인다. 채울 글은 `readCleanSend` 를 다시 거친다. 단추 글과 정리한 글이 다르면 채우지 않는다.
+- R7. 알 수 없는 줄은 글 한 줄(300자까지)로 그린다. 한도를 넘는 부분은 버리고 `truncated` 로 표시한다.
+- R8. 한 부품이 잘못돼도 그 부품만 건너뛴다. 블록 전체가 깨지지 않는다.
+- R9. 그래프 값은 맨 숫자(`-?숫자(.숫자)?`, 절댓값 1e12 이하)만 받는다. 하나라도 틀리면 그래프 대신 같은 데이터의 표로 그린다.
+- R10. 지시문 `prompts/read-surface.md` 는 1~6144바이트일 때만 붙는다. 현재 크기는 4082바이트이고 시험은 4400바이트 이하를 요구한다.
+- R11. 지시문이 `--system-prompt*` 나 `--append-system-prompt*` 인자와 겹치면 붙이지 않는다.
+
+## 흐름
+1. 앱 세션을 띄울 때 `scripts/maru-claude.sh` 가 지시문 파일을 검사해 `--append-system-prompt` 로 붙인다. 붙였을 때만 `MARU_SURFACE=1` 을 넘긴다.
+2. 이어 열기(resume, clear, compact)에서는 `scripts/talk-log.sh` 의 시작 훅이 같은 지시문을 표준출력으로 낸다(`want_surface`, `write_surface`).
+3. 모델이 마지막 답변에 짧은 문장 하나와 `maru-surface` 블록을 쓴다.
+4. 훅이 답변을 기록하고 main 이 렌더러에 넘긴다(`reading-view.md`).
+5. `talkSurface` 가 마지막 `maru-surface` 블록을 찾아 `surfaceParse` 로 부품 목록을 만든다.
+6. `readSurface` 가 부품 목록을 순서대로 그린다. 부품마다 `readSurfPart` 로 갈라진다.
+7. 선택지·next 단추를 누르면 `readSurfFill` 이 입력창에 글을 채운다.
+
+## 블록 문법
+| 열쇠 | 형식 | 한도 |
+|---|---|---|
+| title, sub | `title: 글` | title 60자, sub 120자(1개) |
+| stat | `label \| value \| note \| up/down/warn` | 8개. 이름 30, 값 20, 설명 40자 |
+| check | `ok/no/skip \| 항목 \| 근거` | 8줄. 항목 60, 근거 120자 |
+| warn | `결과 \| 조건` | note 와 합쳐 4개. 조건 120자 |
+| section | `제목 \| 설명 \| closed` | 6개. 제목 60, 설명 120자. closed 이면 접는다 |
+| card | `제목 \| 설명 \| 태그` | 9개. 제목 40, 설명 160, 태그 24자 |
+| bar | `label \| value / max` | 8개 |
+| kv | `label \| value` | 12개. 이름 30, 값 200자 |
+| note | `글` | 300자 |
+| table | `table: 제목` 뒤에 마크다운 표 | 6열, 20행, 칸 200자 |
+| line, bars | `제목 \| 단위` 뒤에 `- 이름 \| 숫자` | 2~24점 |
+| range | `이름 \| low \| high \| 아이콘` | 연달은 12줄이 한 묶음, 묶음 2개 |
+| strip | `머리 \| 값 \| 작은 글 \| 아이콘` | 연달은 12줄이 한 묶음, 묶음 2개 |
+| choice | `choice: 질문` 뒤에 `- 선택지` | 2~5개. 선택지 120, 질문 300자 |
+| next | `next: 글` | 3줄. 120자 |
+
+- 블록 전체: 60줄, 6000자(`SURF_LINES_MAX`, `SURF_CHARS_MAX`). 그래프는 3개까지.
+- 연달은 `card`, `check`, `warn`, `range`, `strip` 줄은 한 묶음이다.
+- 아이콘 허용 목록: sun, cloud, rain, snow, storm, wind, fog, moon, up, down, flat, check, warn, clock, calendar, money, home, user, file, star. 목록 밖은 아이콘 없이 그린다.
+- 카드 태그 `ok`·`안전`, `warn`·`주의`, `fail`·`실패` 는 상태 아이콘을 붙인다(`surfTagKind`).
+- 그리는 순서는 쓴 순서다. 지시문이 title, stat, check·warn, 근거, choice·next 순을 안내한다.
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| surf-prompt-launch | scripts/maru-claude.sh | `sfile=$sdirp/read-surface.md` | 지시문 파일을 검사해 시스템 프롬프트에 붙인다 |
+| surf-prompt-hook | scripts/talk-log.sh | `def write_surface():` | 이어 열기 때 지시문을 표준출력으로 낸다 |
+| surf-limits | app/lib.js | `const SURF_LINES_MAX = 60;` | 블록·부품 한도 상수가 모인 구역의 시작 |
+| surf-icons | app/lib.js | `const SURF_ICONS = new Set(` | 아이콘 허용 목록 |
+| surf-num | app/lib.js | `function surfNum(s) {` | 그래프 숫자의 엄격한 해석 |
+| surf-axis | app/lib.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
+| surf-parse | app/lib.js | `function surfaceParse(text) {` | 블록 글을 부품 목록으로 바꾸는 파서 |
+| surf-talk-surface | app/lib.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |
+| surf-render | app/renderer/renderer.js | `function readSurface(host, b, ctx) {` | 부품 목록을 DOM 으로 그리는 입구 |
+| surf-fill-btn | app/renderer/renderer.js | `function readSurfFill(btn, text) {` | 단추가 입력창에 글을 채운다. 보내지 않는다 |
+| surf-chart | app/renderer/renderer.js | `function surfChart(box, p) {` | line·bars 그래프를 SVG 로 그린다 |
+| surf-icon-draw | app/renderer/renderer.js | `function surfIcon(name, cls) {` | 허용 목록의 아이콘만 SVG 로 만든다 |
+| surf-fold | app/renderer/renderer.js | `function surfFold(box, sec, body, k, ctx) {` | closed 구역의 접는 머리줄과 몸통 |
+
+### 조심할 곳 (@MX:WARN)
+| 자리 | 파일 | 붙일 자리 | 이유 |
+|---|---|---|---|
+| 단추 채우기 | app/renderer/renderer.js | `function readSurfFill(btn, text) {` | 여기서 보내기 IPC 를 부르면 모델이 쓴 글이 사용자 확인 없이 전송된다 |
+| SVG 만들기 | app/renderer/renderer.js | `function svgEl(tag, attrs, text) {` | 블록의 글을 속성이나 `innerHTML` 로 넣으면 화면에 코드가 들어간다. 글은 `textContent` 로만 넣는다 |
+| 마지막 블록 선택 | app/lib.js | `function talkSurface(blocks, mdTruncated) {` | 잘린 답변이나 닫히지 않은 블록을 바꾸면 반쪽 선택지가 단추가 된다 |
+| 지시문 크기 | scripts/maru-claude.sh | `sfile=$sdirp/read-surface.md` | 한도 6144바이트가 `talk-log.sh` 와 같아야 한다. 한쪽만 바꾸면 두 길 중 한 곳에서 지시문이 빠진다 |
+
+## 파일과 데이터
+- 지시문: `prompts/read-surface.md`. 환경 변수 `MARU_SURFACE`(붙였을 때만), `MARU_NO_SURFACE=1`(끔).
+- 문자열: `app/i18n.js` 의 `read.surf.*`(출처 표지, 「이어서 물어보기」 등).
+- 개발 화면: `MARU_APP_UI=readsurf`, `readsurfwx`, `readsurfpx`, `readsurfste`, `readsurfsteopen`(가상 데이터).
+- 파일 저장은 없다. 블록은 대화 기록의 답변 글에서 그때그때 해석한다.
+
+## 시험
+- `app/test.js`: 파서(문법, 한도, 숫자, 아이콘 20개), 열 수·접기·목록 전환 같은 순수 함수, 지시문 크기와 문구.
+- `scripts/test-talk.sh`: 훅이 지시문을 내는 조건과 크기 한도.
+- 시험이 못 보는 것: 실제 모델이 이 문법을 얼마나 지키는지. 실제 세션에서 보지 못함.
+
+## 문서와 코드의 차이
+- 지시문은 "최대 50줄", 파서 상한은 60줄이다. 코드가 맞다.
+
+## 이력
+docs/plans/surface-panel.md §11, §17, §25~§27.

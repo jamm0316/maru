@@ -1,0 +1,96 @@
+# 도메인 명세와 @MX 태그
+
+이 폴더는 마루 저장소를 고치는 사람과 에이전트가 읽는 문서다. 목적은 하나다. 큰 파일을 통째로 읽지 않고 필요한 곳만 읽게 한다.
+
+## 읽는 순서
+
+1. 아래 「도메인 표」에서 고칠 도메인을 찾는다.
+2. 그 도메인의 명세 한 개를 읽는다.
+3. 명세의 「코드 위치」에 적힌 앵커를 `grep -n` 으로 찾는다.
+4. 찾은 줄 주변만 읽는다. `app/lib.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js` 는 통째로 읽지 않는다.
+
+`docs/plans/` 는 결정의 이력이다. 명세에 답이 없을 때만, 명세가 가리키는 절만 읽는다.
+
+## 도메인 표
+
+| 도메인 | 명세 | 주 코드 | 시험 |
+|---|---|---|---|
+| 읽기 화면(대화 기록, 보내기 규칙, 입력창) | [reading-view.md](reading-view.md) | `app/`, `scripts/talk-log.sh` | `app/test.js`, `scripts/test-talk.sh` |
+| 답변 화면 블록(maru-surface) | [surface-block.md](surface-block.md) | `app/lib.js`, `app/renderer/`, `prompts/read-surface.md` | `app/test.js` |
+| 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/test.js` |
+| 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/test.js` |
+| 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/preload.js`, `app/updater.js` | `app/test.js` |
+| 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/test.js` |
+| 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
+| 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
+| 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |
+| 설치, 명령줄, 상태 표시, 원격 | [cli-install.md](cli-install.md) | `bin/maru`, `install.sh`, `scripts/launchd.sh` | `scripts/test-env.sh`, `scripts/test-install-web.sh`, `scripts/test-optional.sh`, `scripts/test-usage.sh`, `scripts/test-lang.sh` |
+
+## 명세 한 개의 모양
+
+명세는 지금의 동작만 적는다. 이력, 버린 대안, 구현 일화는 적지 않는다. 길이는 150줄 이하로 둔다.
+
+```markdown
+# <도메인 이름>
+한두 문장: 이 도메인이 하는 일.
+
+## 약속
+바꾸면 안 되는 규칙. 번호를 붙인다(R1, R2 …). 한 줄에 한 규칙.
+
+## 흐름
+데이터가 지나가는 순서. 5~10단계.
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+(앵커는 코드의 `@MX:ANCHOR [이름]` 과 같은 이름이다. 붙일 자리는 그 파일에서 한 번만 나오는 문자열이다)
+
+## 파일과 데이터
+이 도메인이 쓰는 파일, 환경 변수, IPC 이름.
+
+## 시험
+어떤 명령이 무엇을 확인하는가. 시험이 못 보는 것.
+
+## 이력
+docs/plans 의 어느 절이 이 도메인을 다루는가(절 번호만).
+```
+
+## @MX 태그
+
+코드 주석에 넣는 표지다. 종류는 다섯이다.
+
+| 태그 | 뜻 | 규칙 |
+|---|---|---|
+| `@MX:NOTE` | 파일이나 구역의 역할 | 모든 소스 파일의 첫 15줄 안에 하나. 한 줄 |
+| `@MX:SPEC` | 이 코드의 명세 | `@MX:NOTE` 나 `@MX:ANCHOR` 의 바로 다음 줄. 값은 저장소 기준 경로 |
+| `@MX:ANCHOR` | 여러 곳이 기대는 약속의 시작점 | `[이름]` 을 붙인다. 이름은 저장소에서 하나뿐이다. 명세의 「코드 위치」에 같은 이름이 있다 |
+| `@MX:WARN` | 고치면 사고가 나는 곳 | 바로 다음 줄에 `@MX:REASON` 으로 이유를 적는다 |
+| `@MX:TODO` | 끝내지 않은 일 | 무엇이 남았는지 한 줄 |
+
+예:
+
+```js
+// @MX:ANCHOR [read-can-send] 읽기 화면에서 글을 보내도 되는지 판정한다
+// @MX:SPEC docs/specs/reading-view.md
+// @MX:WARN 이 함수의 본문은 시험이 해시로 고정한다
+// @MX:REASON 규칙이 느슨해지면 셸이나 다른 프로그램에 글이 들어간다
+function readCanSend(c) { … }
+```
+
+쓰는 규칙:
+
+- 태그는 함수나 구역의 위에 둔다. 함수 본문 안에 넣지 않는다(본문을 해시로 고정한 시험이 있다).
+- 한 줄 끝의 `//` 주석 뒤에 코드를 붙이지 않는다.
+- 앵커는 아낀다. 기준은 150줄에 하나쯤이다. 앵커가 많으면 지도가 아니라 소음이다.
+- 코드를 옮기면 태그도 같이 옮긴다. 약속을 바꾸면 명세의 같은 규칙 번호를 같이 고친다.
+- 태그에 사람 이름, 홈 절대 경로, 회사 이름을 넣지 않는다.
+
+찾는 명령:
+
+```bash
+grep -n '@MX:ANCHOR' app/lib.js            # 한 파일의 지도
+grep -rn '@MX:ANCHOR \[read-' app scripts  # 한 도메인의 앵커
+grep -rn '@MX:WARN' app scripts            # 조심할 곳
+grep -rln '@MX:SPEC docs/specs/ask-hook.md' app scripts  # 한 명세에 딸린 파일
+```
+
+`scripts/test-mx.sh` 가 태그와 명세가 서로 맞는지 확인한다.

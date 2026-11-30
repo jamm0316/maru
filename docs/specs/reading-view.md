@@ -1,0 +1,87 @@
+# 읽기 화면
+앱이 띄운 claude 세션의 질문과 최종 답변을 대화 기록 파일로 받아 화면에 그리고, 입력창의 글을 터미널의 claude 입력줄로 안전할 때만 보낸다.
+
+## 약속
+- R1. 대화 기록은 훅(`scripts/talk-log.sh`)만 쓴다. 앱은 읽기만 한다. 앱이 띄운 세션(`MARU_APP_SESSION` 형식 통과)에서만 쓴다.
+- R2. 기록 파일 이름은 훅 입력의 `session_id`(영문·숫자·`-`, 8~64자)다. 같은 Claude 세션을 이어 열면 같은 파일에 이어 쓴다.
+- R3. 기록 한 줄은 `{"v":1,"at","role":"user"|"assistant","text"[,"cut"][,"lost"]}` 이고 모드 600이다. 글은 65536자에서 자른다. 줄 수 240 초과나 8MB 초과면 200줄·6MB 이하로 줄인다.
+- R4. 앱은 판정이 모호하면 보내지 않는다. 권한 확인 창과 선택 창에는 답하지 않는다.
+- R5. 보낼 글은 `readCleanSend` 를 거친다. 16000자(UTF-16 단위) 이하만 보낸다. 렌더러의 판단은 믿지 않고 main 이 다시 판정한다.
+- R6. 보내기 판정은 세 길로 나뉜다. 쉬는 중은 `readCanSend`, 세션의 첫 메시지는 `readCanSendFirst`, 작업 중은 `readCanSendBusy`.
+- R7. 시험이 이 세 함수의 본문을 해시로 고정한다. 판정을 바꾸려면 새 함수를 만든다.
+- R8. 슬래시 명령은 한 줄만 보낸다. 이름이 그 작업 공간의 명령 목록에 정확히 있을 때만 보낸다. 이미지와 함께 보내지 않는다.
+- R9. 앱이 만든 글(채울 글)은 읽기 화면이 켜져 있으면 터미널에 쓰지 않고 띠의 대기열에 둔다. 사용자가 눌러야 입력창에 들어간다.
+- R10. 이미지·붙여넣은 글 카드·끌어온 경로는 입력창 안의 일이다. 터미널에는 쓰지 않는다.
+- R11. 블록 단추(선택지, next)는 입력창에 채우기만 한다. 보내지 않는다(`surface-block.md`).
+- R12. `mermaid` 코드 블록은 격리 프레임(`sandbox="allow-scripts"`, `allow-same-origin` 없음, 자체 CSP)에서만 그린다. 프레임은 전용 주소 `maru-mm://frame/index.html` 로 열고, main 이 이 체계로 고정된 세 파일(`mermaidFrameKey` 가 판정)만 내준다. 메인 문서는 mermaid 마크업을 받지 않고 프레임이 보낸 높이 수만 쓴다(`mermaidReply`). 한도: 코드 20000자, 한 답변에 그림 6개, 5초(`mermaidDrawVerdict`). 못 그리거나 닫히지 않은 블록은 코드로 보인다. 그림 상자는 테두리와 출처 표지(「mermaid 그림」)가 있다. 프레임 안 링크는 지우고(프레임 스크립트) 이동은 막는다(main 의 `will-frame-navigate`). 읽기 화면을 다시 그릴 때 같은 열쇠(`mermaidBoxKey`)의 그림 상자는 재사용한다. 메인 `index.html` 의 CSP 에는 `frame-src maru-mm:` 만 더하고 다른 지시어는 바꾸지 않는다.
+- R13. 입력창에 커서가 없을 때 `/` 를 누르면 입력창으로 커서만 옮긴다(`readSlashFocus`). 글자는 넣지 않는다. 다른 입력칸·터미널·편집 영역에 커서가 있거나 창이 떠 있으면 아무것도 하지 않는다.
+
+## 흐름
+1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
+2. 도구 호출 훅(`pre`·`post`)은 `<sid>.act.jsonl` 에 활동 요약을 쓴다. 요약은 도구별로 정한 칸만 쓰고 비밀값처럼 보이는 글은 비운다.
+3. main 의 `talk:get` 이 파일을 연다(크기 16MB 이하). `talkParse` 로 해석하고 수정 시각·크기로 캐시한다.
+4. 렌더러가 `readRender` 로 답변을 그린다. 마지막 답변의 `maru-surface` 블록은 부품으로 바꾼다.
+5. 사용자가 Enter 를 누르면 렌더러가 `read:send` 를 부른다. main 이 글을 정리하고 세션 상태를 보고 세 길 중 하나로 보낸다.
+6. 보내기는 터미널에 붙여넣기 모드(`ESC[200~ … ESC[201~`)로 글을 쓰고 Enter 를 넣는다. 확신이 없으면 거부 이유(`busy`, `waiting`, `draft`, `settling`, `first`, `touched`, `failed`, `notclaude`, `nosession`)를 돌려준다.
+7. Esc 는 `read:stop` 으로 간다. 멈춘 뒤의 보내기는 `readCanSendStopped` 와 화면 확인을 거친다.
+8. 세션이 끝나면 입력창 대신 "다시 시작" 상자를 보인다. `read:restart` 가 `new` 나 `resume` 으로 pty 를 새로 띄운다.
+
+### 보내기 세 길
+| 길 | 조건 | 함수 |
+|---|---|---|
+| 쉬는 중 | 마지막 기록이 정상 종료(Stop)이고, 사용자가 터미널에 입력하지 않았고, 출력이 가라앉았고, 입력줄이 비어 있다 | `readCanSend` |
+| 첫 메시지 | 이 pty 에 훅 기록이 없고, claude 실행 줄 뒤 입력이 없고, 출력이 1초 조용하고, claude 가 뜬 지 2초 지났다 | `readCanSendFirst`, `firstSendVerdict` |
+| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict` |
+
+### 부가 기능
+| 기능 | 규칙 |
+|---|---|
+| Esc 멈춤 | Esc 한 번을 쓴다. 입력창이 비고 첨부가 없을 때만 Ctrl+C 를 쓴다(`stopVerdict`, `READ_STOP_ESC`, `READ_STOP_CLEAR`). 질문 카드가 떠 있으면 멈추지 않는다 |
+| 세션 다시 시작 | 끝난 세션만(`readEndedOf`). 1초에 한 번. 확인 창을 기다리는 동안 두 번째 요청을 받지 않는다 |
+| 슬래시 명령 | 내장은 `clear`, `compact`, `exit` 만(`SLASH_BASE`). 디스크의 스킬·명령은 `SLASH_BLOCK` 에 없을 때만 |
+| 이미지 | 클립보드·바이트·끌어다 놓기로 첨부한다. main 이 파일로 쓰고 토큰만 렌더러에 준다. 바이트는 10MB 이하. 보낼 때 `readSendWithImages` |
+| 채울 글 띠 | 최대 `READ_FILL_MAX`(3)개. "채우기"는 `read:fill-take`, "버리기"는 `read:fill-drop`. 첨부가 있거나 입력창에 글이 있으면 채우지 않는다 |
+| 붙여넣기 카드 | 여러 줄이거나 800자 이상이면 접는다. 카드 최대 5개. 카드 글을 합친 길이도 16000자 이하. 슬래시로 시작하면 카드를 막는다(`readPasteCmdBlock`) |
+| 파일 끌어다 놓기 | 경로 1~10개. 경로마다 큰따옴표로 감싼다(`buildDropMessage`). 10초에 20번까지. 이미지는 첨부 길로 간다 |
+| 컨텍스트 사용량 | 상태줄 명령(`scripts/usage-status.sh`)이 `<sid>.ctx` 에 `{v,at,pct,size}` 를 쓴다. `ctxView` 가 70% 이상 mid, 90% 이상 high |
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| read-talk-hook | scripts/talk-log.sh | `MAXTEXT, MAXREAD, HIGH, KEEP = ` | 기록 줄 한도(글 65536자, 줄 240, 남길 200줄)를 정한다 |
+| read-talk-get | app/main.js | `ipcMain.handle('talk:get'` | 기록 파일을 읽어 렌더러에 넘긴다 |
+| read-clean-send | app/lib.js | `function readCleanSend(` | 보낼 글을 정리하고 16000자 한도를 본다 |
+| read-can-send | app/lib.js | `function readCanSend(c) {` | 쉬는 중 보내기 판정 |
+| read-can-send-first | app/lib.js | `function readCanSendFirst(c) {` | 첫 메시지 보내기 판정 |
+| read-can-send-busy | app/lib.js | `function readCanSendBusy(c, o) {` | 작업 중 보내기 판정 |
+| read-send-ipc | app/main.js | `ipcMain.handle('read:send'` | 보내기 입구. 슬래시·이미지·세 길을 가른다 |
+| read-stop-verdict | app/lib.js | `function stopVerdict(c) {` | Esc 멈춤을 해도 되는지 판정한다 |
+| read-restart | app/main.js | `ipcMain.handle('read:restart'` | 끝난 세션을 새로 또는 이어서 띄운다 |
+| read-slash | app/lib.js | `function slashAllowed(name, items) {` | 슬래시 명령 허용 목록 판정 |
+| read-image-paste | app/main.js | `ipcMain.handle('read:paste-image'` | 클립보드 이미지를 파일로 쓰고 토큰을 준다 |
+| read-fill-push | app/lib.js | `function readFillPush(` | 채울 글 대기열에 글을 넣는다 |
+| read-paste-fold | app/lib.js | `function readPasteShouldFold(` | 붙여넣은 글을 카드로 접을지 정한다 |
+| read-drop-message | app/lib.js | `function buildDropMessage(paths) {` | 끌어온 경로를 입력창 글로 만든다 |
+| read-ctx-view | app/lib.js | `function ctxView(` | 컨텍스트 사용량을 화면 값으로 바꾼다 |
+| read-mermaid | app/lib.js | `function mermaidDrawVerdict(` | mermaid 블록을 그릴지 정하고(lib), 격리 프레임에 그리게 한다(renderer, frame) |
+
+### 조심할 곳 (@MX:WARN)
+| 자리 | 파일 | 붙일 자리 | 이유 |
+|---|---|---|---|
+| readCanSend 본문 | app/lib.js | `function readCanSend(c) {` | 시험이 본문 해시로 고정한다. 판정이 느슨해지면 셸이나 다른 프로그램에 글이 들어간다 |
+| readCanSendBusy 본문 | app/lib.js | `function readCanSendBusy(c, o) {` | 해시 고정. 권한 확인 창에 글이 들어갈 수 있다 |
+| 앱 글을 입력줄에 넣는 입구 | app/main.js | `function deliverPrompt(w, raw, opts) {` | 읽기 화면이 켜졌는지에 따라 터미널 쓰기와 띠 대기열이 갈린다. 잘못 고치면 사용자 몰래 글이 입력줄에 들어간다 |
+| 활동 기록 줄이기 | scripts/talk-log.sh | `def shrink():` | 잠금을 잡고 읽어 오래된 줄을 버린다. 잠금 규칙을 어기면 동시에 쓰는 훅끼리 줄이 깨진다 |
+
+## 파일과 데이터
+- `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다.
+- 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
+- IPC(`app/preload.js`): `talk:get`, `read:send`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
+
+## 시험
+- `app/test.js`: 순수 판정 함수(보내기 세 길, 멈춤, 슬래시, 카드, 채우기, 끌어다 놓기, 컨텍스트)와 세 판정 함수의 본문 해시.
+- `scripts/test-talk.sh`: 훅의 기록 형식, 줄이기, 거부 조건.
+- 시험이 못 보는 것: 실제 claude 화면과의 맞물림(출력 가라앉음 판정, 붙여넣기 모드). 확인하지 못함.
+
+## 이력
+docs/plans/surface-panel.md §1~§24, §28.
