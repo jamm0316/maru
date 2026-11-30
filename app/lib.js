@@ -4747,6 +4747,69 @@ function readFillTake(list, id) {
   if (i < 0) return null;
   return { item: { id: list[i].id, text: list[i].text }, list: list.filter((_, k) => k !== i) };
 }
+// ---- 읽기 입력창 아래의 git 브랜치 표시(순수 함수): 파일 읽기는 main 이 한다. git 명령은 실행하지 않는다 ----
+const GIT_FILE_MAX = 4096; const GIT_NAME_MAX = 200; const GIT_UP_MAX = 12; const GIT_CACHE_MS = 5000;
+const gitNameOk = (s) => typeof s === 'string' && s.length >= 1 && s.length <= GIT_NAME_MAX && !hasBadChars(s); /* 제어 문자와 줄 구분 문자(U+2028·U+2029)는 hasBadChars 가 거른다 */
+// HEAD 파일 글 -> { kind:'branch', name } | { kind:'detached', name(앞 7자) } | null
+// @MX:ANCHOR [read-git-head] HEAD 파일 글을 브랜치·분리된 HEAD 로 해석한다
+// @MX:SPEC docs/specs/reading-view.md
+function gitHeadParse(text) {
+  if (typeof text !== 'string' || text.length > GIT_FILE_MAX) return null;
+  const line = text.split('\n')[0].replace(/\r$/, '').trim();
+  const m = /^ref: refs\/heads\/(.+)$/.exec(line);
+  if (m) return gitNameOk(m[1]) ? { kind: 'branch', name: m[1] } : null;
+  if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(line)) return { kind: 'detached', name: line.slice(0, 7) };
+  return null;
+}
+// 워크트리의 .git 파일 글(첫 줄 `gitdir: <경로>`) -> 경로 | null
+function gitDirPointer(text) {
+  if (typeof text !== 'string' || text.length > GIT_FILE_MAX) return null;
+  const m = /^gitdir: (.+)$/.exec(text.split('\n')[0].replace(/\r$/, '').trim());
+  return m && m[1].length <= 1024 && !hasBadChars(m[1]) ? m[1] : null;
+}
+// head(gitHeadParse 결과), worktree(워크트리 폴더의 마지막 이름 또는 '') -> { branch, worktree, detached } | null
+function gitRefLabel(head, worktree) {
+  if (!head || typeof head !== 'object' || (head.kind !== 'branch' && head.kind !== 'detached') || !gitNameOk(head.name)) return null;
+  const wt = typeof worktree === 'string' && gitNameOk(worktree) ? worktree : '';
+  return { branch: head.name, worktree: wt, detached: head.kind === 'detached' };
+}
+// 렌더러가 받은 값을 다시 확인한다: 모양이 맞으면 같은 모양, 아니면 null
+function gitView(g) {
+  if (!g || typeof g !== 'object' || !gitNameOk(g.branch)) return null;
+  const wt = typeof g.worktree === 'string' && gitNameOk(g.worktree) ? g.worktree : '';
+  return { branch: g.branch, worktree: wt, detached: g.detached === true };
+}
+// 화면 글: `브랜치` 또는 `브랜치 · 워크트리폴더이름`
+function gitViewText(g) { const v = gitView(g); return v ? (v.worktree ? v.branch + ' · ' + v.worktree : v.branch) : ''; }
+// 폴더 바뀜·5초 지남일 때만 다시 읽는다. c: { dir, at } | null
+function gitCacheStale(c, dir, now) { return !c || typeof c !== 'object' || c.dir !== dir || !Number.isFinite(c.at) || !Number.isFinite(now) || now - c.at >= GIT_CACHE_MS || now < c.at; }
+// ---- 대화 압축 중에 쓴 글 맡아 두기(순수 함수): 렌더러 메모리에만 둔다 ----
+const COMP_HOLD_GIVEUP_MS = 60000; const COMP_HOLD_SETTLE_MS = 1500;
+// cur: 맡아 둔 글(없으면 ''), text: 새 글 -> { ok:true, text(합친 글) } | { ok:false, reason:'empty'|'invalid'|'toolong'|'slash' }
+function compHoldAdd(cur, text) {
+  const c = readCleanSend(text);
+  if (!c.ok) return { ok: false, reason: c.reason === 'toolong' ? 'toolong' : c.reason === 'empty' ? 'empty' : 'invalid' };
+  if (/^\s*\//.test(c.text)) return { ok: false, reason: 'slash' };
+  const prev = typeof cur === 'string' ? cur : '';
+  const joined = prev === '' ? c.text : prev + '\n\n' + c.text;
+  if (joined.length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
+  return { ok: true, text: joined };
+}
+// 맡아 둔 글을 입력창으로 되돌릴 글: 입력창에 글이 있으면 맡아 둔 글 뒤에 줄을 바꾸고 이어 붙인다
+function compHoldRestore(held, cur) {
+  const h = typeof held === 'string' ? held : ''; const c = typeof cur === 'string' ? cur : '';
+  return c.trim() === '' ? h : h + '\n' + c;
+}
+// s: { comp(표지가 precompact 인가, 불리언), sinceEndMs(압축이 끝난 것을 안 뒤 지난 시간, 모르면 null), active, readOn, visible, modal, sending, ask, ended, lock } -> 'send' | 'wait' | 'giveup'
+// @MX:ANCHOR [read-comp-hold] 압축 중 맡아 둔 글을 보낼지 판정한다
+// @MX:SPEC docs/specs/reading-view.md
+function compHoldVerdict(s) {
+  if (!s || typeof s !== 'object' || s.comp !== false) return 'wait';
+  const settled = Number.isFinite(s.sinceEndMs) && s.sinceEndMs >= COMP_HOLD_SETTLE_MS; // 표지가 잠깐 사라진 것을 압축이 끝난 것으로 오해하지 않도록 끝난 뒤 1.5초는 기다린다
+  const ok = settled && s.active === true && s.readOn === true && s.visible === true && s.modal === false && s.sending === false && s.ask === false && s.ended === false && s.lock === '';
+  if (ok) return 'send';
+  return Number.isFinite(s.sinceEndMs) && s.sinceEndMs > COMP_HOLD_GIVEUP_MS ? 'giveup' : 'wait';
+}
 // 렌더러에 보낼 모양: [{ id, text }]
 function readFillView(list) { return Array.isArray(list) ? list.filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string').map((x) => ({ id: x.id, text: x.text })) : []; }
 // 입력창의 글(cur)에 띠의 글(add)을 넣을 글을 만든다: 입력창이 비어 있으면 그대로 채운다(mode 'fill'), 쓰던 글이 있으면 줄바꿈 뒤에 덧붙인다(mode 'append', 쓰던 글 끝의 공백·빈 줄은 줄바꿈 하나로 바뀐다). 합친 글이 READ_SEND_MAX 를 넘으면 { ok:false, reason:'toolong' }
@@ -4859,6 +4922,28 @@ function askPubHex(jwk) {
   if (!jwk || typeof jwk.n !== 'string' || !/^[A-Za-z0-9_-]+$/.test(jwk.n)) return '';
   const h = Buffer.from(jwk.n, 'base64url').toString('hex');
   return h.length === 512 ? h : '';
+}
+// 질문 카드에서 한 질문의 선택이 바뀌는 규칙(순수). sel = { labels:[번호], other:글, otherOn:불리언 } -> 새 sel. kind: 'opt'(선택지 oi 를 눌렀다) | 'other'(직접 입력 줄을 눌렀다) | 'text'(글 칸을 바꿨다; sel.other 는 이미 새 글)
+// 고른 것을 다시 누르면 풀린다. 직접 입력은 글이 없어도 골라진다. 하나 고르기에서는 선택지와 직접 입력이 서로를 푼다(글은 남는다)
+function askPickStep(sel, multi, kind, oi) {
+  const s = { labels: Array.isArray(sel && sel.labels) ? sel.labels.filter((n) => Number.isInteger(n) && n >= 0) : [], other: typeof (sel && sel.other) === 'string' ? sel.other : '', otherOn: !!(sel && sel.otherOn === true) };
+  if (kind === 'opt' && Number.isInteger(oi) && oi >= 0) {
+    if (multi) s.labels = s.labels.includes(oi) ? s.labels.filter((n) => n !== oi) : [...s.labels, oi];
+    else if (s.labels.includes(oi)) s.labels = [];
+    else { s.labels = [oi]; s.otherOn = false; }
+  } else if (kind === 'other') {
+    s.otherOn = !s.otherOn;
+    if (s.otherOn && !multi) s.labels = [];
+  } else if (kind === 'text') {
+    if (s.other.trim() !== '') { s.otherOn = true; if (!multi) s.labels = []; }
+  }
+  return s;
+}
+// 한 질문의 선택 상태(순수): 'ok'(보낼 수 있다) | 'needtext'(직접 입력을 골랐는데 글이 없다) | 'none'(고른 것이 없다)
+function askSelState(sel) {
+  if (!sel || !Array.isArray(sel.labels)) return 'none';
+  if (sel.otherOn === true && (typeof sel.other !== 'string' || sel.other.trim() === '')) return 'needtext';
+  return sel.labels.length + (sel.otherOn === true ? 1 : 0) >= 1 ? 'ok' : 'none';
 }
 // 서명하는 글 M(약속 v2): 줄을 \n 으로 이은 것. answers 는 질문 글 -> 값. answer 인데 값이 빠졌거나 문자열이 아니면 null
 const askHex = (s) => Buffer.from(s, 'utf8').toString('hex');
@@ -5767,6 +5852,8 @@ const SURF_TEXT_MAX = 300; // 모르는 줄 한 줄의 글자 상한
 // 질문에 맞게 고르는 항목(§25): line·bars 그래프(블록당 합쳐 3개, 점 2~24개), range·strip 묶음(각 2개, 묶음당 12줄), stat 의 증감, 아이콘 허용 목록
 const SURF_GRAPHS_MAX = 3; const SURF_PTS_MIN = 2; const SURF_PTS_MAX = 24; const SURF_UNIT_MAX = 12; const SURF_NUMTEXT_MAX = 24; const SURF_NUM_ABS_MAX = 1e12; const SURF_LABELS_MAX = 8;
 const SURF_RANGE_MAX = 12; const SURF_RANGE_GROUPS_MAX = 2; const SURF_STRIP_MAX = 12; const SURF_STRIP_GROUPS_MAX = 2;
+const SURF_STRIP_SUB_MAX = 120; // strip 의 작은 글 한도(check 근거와 같다). 예전에는 stat 설명 한도(40자)로 잘라 문장이 중간에 끊겼다
+const SURF_STRIP_LIST_SUB = 12; // 작은 글이 이보다 긴 칸이 있으면 그 묶음을 칸이 아니라 줄 목록으로 그린다
 const SURF_TRENDS = new Set(['up', 'down', 'flat', 'warn']); // warn: 값과 설명을 경고색으로(화살표 없음)
 // 열 수(§26). 수치 카드: 1~4개는 그 수, 5개는 5, 6개는 3(3x2), 7~8개는 4. 카드: 1개 1, 2개 2, 3개 3, 4개 2(2x2), 5~9개 3
 function surfStatCols(n) { const k = Math.floor(Number(n)); if (!(k >= 1)) return 1; return k <= 5 ? k : k === 6 ? 3 : 4; }
@@ -5852,6 +5939,10 @@ const SURF_TAG_NEG = new Set(['실패', '위험', '오류', '차단', 'fail', 'e
 function surfTagKind(tag) {
   const v = typeof tag === 'string' ? tag.trim().toLowerCase() : '';
   return SURF_TAG_POS.has(v) ? 'pos' : SURF_TAG_WARN.has(v) ? 'warn' : SURF_TAG_NEG.has(v) ? 'neg' : '';
+}
+// strip 묶음을 줄 목록으로 그릴까(순수): 작은 글이 SURF_STRIP_LIST_SUB 자를 넘는 칸이 하나라도 있으면 참. 좁은 칸에 문장을 넣으면 서너 글자씩 접혀 읽을 수 없다
+function surfStripsList(items) {
+  return Array.isArray(items) && items.some((s) => s && typeof s.sub === 'string' && Array.from(s.sub).length > SURF_STRIP_LIST_SUB);
 }
 function surfCardsList(items) {
   if (!Array.isArray(items) || !items.length) return false;
@@ -6004,7 +6095,7 @@ function surfaceParse(text) {
           if (cont ? l.items.length >= SURF_STRIP_MAX : cnt.stripGroups >= SURF_STRIP_GROUPS_MAX) out.truncated = true;
           else {
             if (!cont) cnt.stripGroups++;
-            group('strips', { head: fit(c[0], SURF_STAT_LABEL_MAX), value: fit(c[1], SURF_STAT_VALUE_MAX), sub: fit(c[2] || '', SURF_STAT_NOTE_MAX), icon: surfIcon(c[3] || '') });
+            group('strips', { head: fit(c[0], SURF_STAT_LABEL_MAX), value: fit(c[1], SURF_STAT_VALUE_MAX), sub: fit(c[2] || '', SURF_STRIP_SUB_MAX), icon: surfIcon(c[3] || '') });
           }
         }
       } else if (key === 'bar') {
@@ -6117,10 +6208,33 @@ function talkSurface(blocks, mdTruncated) {
   const s = surfaceParse(blocks[at].text);
   if (s.ok) blocks[at] = { t: 'surface', title: s.title, sub: s.sub, parts: s.parts, next: s.next, truncated: s.truncated };
 }
-// 기록 파일의 글 -> { items, more }. 끝에서부터 훑어 max 개만 해석한다(옛 줄은 해석하지 않는다). 예외를 던지지 않는다
+const TALK_MARKS_MAX = 50; // 돌려줄 구분 표지 수(최근 것)
+// 기록 파일에서 role 이 mark 인 줄 -> [{ at, kind:'compact', trigger:'manual'|'auto' }] (오래된 것부터, 최대 50개). 모르는 kind·at 이 수가 아닌 줄은 버린다
+// 기록 글에서 압축 표시 줄(role mark)을 뺀다(순수). 마지막 줄 판정(talkLastTwo)에 넘기기 전에 쓴다: 표시 줄은 대화 줄이 아니므로 "마지막 사용자 글"·"마지막 줄의 역할"을 바꾸면 안 된다
+function talkDropMarks(text) {
+  if (typeof text !== 'string' || !text.includes('"mark"')) return typeof text === 'string' ? text : '';
+  return text.split('\n').filter((l) => {
+    if (!l.includes('"mark"')) return true;
+    try { const o = JSON.parse(l); return !(o && typeof o === 'object' && o.role === 'mark'); } catch { return true; }
+  }).join('\n');
+}
+function talkMarks(lines) {
+  const out = [];
+  for (const ln of lines) {
+    if (ln.indexOf('"mark"') < 0) continue;
+    let o; try { o = JSON.parse(ln); } catch { continue; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+    const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
+    if (!has('role') || o.role !== 'mark' || !has('kind') || o.kind !== 'compact') continue;
+    if (!has('at') || typeof o.at !== 'number' || !Number.isFinite(o.at) || o.at <= 0) continue;
+    out.push({ at: o.at, kind: 'compact', trigger: has('trigger') && o.trigger === 'manual' ? 'manual' : 'auto' });
+  }
+  return out.length > TALK_MARKS_MAX ? out.slice(out.length - TALK_MARKS_MAX) : out;
+}
+// 기록 파일의 글 -> { items, more, marks }. 끝에서부터 훑어 max 개만 해석한다(옛 줄은 해석하지 않는다). 예외를 던지지 않는다
 function talkParse(text, opts) {
   try {
-    if (typeof text !== 'string') return { items: [], more: false };
+    if (typeof text !== 'string') return { items: [], more: false, marks: [] };
     const o = opts && typeof opts === 'object' ? opts : {};
     const max = Number.isInteger(o.max) && o.max >= 1 ? Math.min(o.max, 1000) : TALK_MAX_DEFAULT;
     const lines = text.split('\n'); const got = []; let more = false;
@@ -6157,8 +6271,10 @@ function talkParse(text, opts) {
       items.push(it); blocks += nb; userChars += nc;
     }
     items.reverse(); // 오래된 것 -> 최근 것
-    return { items, more };
-  } catch { return { items: [], more: false }; }
+    let marks = talkMarks(lines);
+    if (more && items.length) marks = marks.filter((m) => m.at >= items[0].at); // 해석하지 않은 옛 항목의 표지는 맨 위에 매달리지 않게 버린다
+    return { items, more, marks };
+  } catch { return { items: [], more: false, marks: [] }; }
 }
 
 // ---- 활동 기록(읽기 화면 3부). data/state/app/<세션 값>.act.jsonl 의 글 -> 항목 목록. 한 턴의 도구 호출만 담는다. 내용은 신뢰하지 않는다 ----
@@ -6587,9 +6703,9 @@ const api = {
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
-  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, readFillAppend, ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
-  surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
+  surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else globalThis.MaruLib = api; // 렌더러(번들러 없음)에서는 전역으로 노출

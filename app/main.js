@@ -64,13 +64,13 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'readask', 'readasked', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY; // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
-const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
+const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
 const TEST_FX = !app.isPackaged && process.env.MARU_APP_FX === '1'; // 시험 전용: 가짜 작업 공간 3개(claude 대신 echo). 패키징 빌드에서는 무시
 const PERSIST = !SMOKE && !TEST_FX && !FAKE_HIER && !FAKE_PROJ; // 작업 공간 목록을 data/workspaces.json 에 저장·복원할지
 // 파티: 마루(지휘) + 저장소 .claude/agents/*.md 의 frontmatter(name, model). 읽기 실패·비면 기본 3개(lib.js)
@@ -118,7 +118,7 @@ const STATE_DIR = () => path.join(ROOT, 'data', 'state', 'app');
 const PROMPT_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'prompts');
 const REQUEST_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'requests');
 const stateFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.json') : null);
-function removeStateFile(w) { askCleanFiles(w); w.lastTranscript = null; w.lastModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); askonDrop(w); w.askDone = []; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
+function removeStateFile(w) { askCleanFiles(w); w.lastTranscript = null; w.lastModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); gitCache.delete(w.id); askonDrop(w); w.askDone = []; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
 // 대화 기록 파일(<Claude 세션 id>.talk.jsonl; 훅이 훅 입력의 session_id 로 이름을 붙인다). 작업 공간을 닫을 때만 지운다(pty 다시 시작·앱 종료에서는 지우지 않는다: 같은 세션을 이어 열 수 있다). STATE_DIR 바로 아래의 일반 파일만
 // 작업 공간의 현재 Claude 세션 값: 훅이 알려 준 uuid(상태 파일의 transcript; 훅이 파일 이름으로 쓰는 session_id 와 같은 값) 우선, 없으면 앱이 정한 claudeSid. /clear 로 세션이 바뀌면 값도 바뀐다
 // ---- 세션 시작 표지(<앱이 터미널에 준 세션 값>.sess): 훅이 세션 시작·/clear·/compact 때 통째로 바꿔 쓴다. 내용은 믿지 않고 형식을 검사한다(L.sessParse) ----
@@ -168,6 +168,45 @@ function ctxOf(w) {
     ctxCache.set(w.id, { file: f, mtime: ls.mtimeMs, size: ls.size, ctx: r });
   } catch { ctxCache.delete(w.id); return null; }
   return r;
+}
+// ---- 세션의 git 브랜치(읽기 화면 입력창 아래 표시): git 명령은 실행하지 않는다. 폴더에서 위로 올라가며(최대 12단계) .git 을 찾아 HEAD 한 줄만 읽는다. 작업 공간마다 캐시하고 폴더가 바뀌었거나 5초가 지났을 때만 다시 읽는다 ----
+const gitCache = new Map(); // 작업 공간 id -> { dir, at, val }
+function gitReadHead(startDir) { // -> { branch, worktree, detached } | null (읽기 오류는 모두 null)
+  if (!L.validRecCwd(startDir)) return null;
+  let dir = startDir;
+  for (let i = 0; i <= L.GIT_UP_MAX; i++) {
+    const dotGit = path.join(dir, '.git');
+    let st = null; try { st = fs.lstatSync(dotGit); } catch { st = null; }
+    if (st && st.isDirectory()) {
+      const r = readRegular(path.join(dotGit, 'HEAD'), L.GIT_FILE_MAX, false);
+      return r && !r.truncated ? L.gitRefLabel(L.gitHeadParse(r.text), '') : null;
+    }
+    if (st && st.isFile()) { // 워크트리: .git 파일의 gitdir 줄이 가리키는 폴더의 HEAD
+      const p = readRegular(dotGit, L.GIT_FILE_MAX, false);
+      const ptr = p && !p.truncated ? L.gitDirPointer(p.text) : null;
+      if (!ptr) return null;
+      const gd = path.isAbsolute(ptr) ? ptr : path.resolve(dir, ptr);
+      const r = readRegular(path.join(gd, 'HEAD'), L.GIT_FILE_MAX, false);
+      return r && !r.truncated ? L.gitRefLabel(L.gitHeadParse(r.text), path.basename(dir)) : null;
+    }
+    if (st) return null; // 링크 등 이상한 .git
+    const up = path.dirname(dir); if (up === dir) return null;
+    dir = up;
+  }
+  return null;
+}
+function gitOf(w) { // 렌더러에 줄 값 { branch, worktree, detached } | null
+  if (!w || !w.term) return null;
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) { // 개발용·스모크 모드는 실제 디스크를 읽지 않는다. 읽기 화면 개발용 모드만 가짜 값을 준다
+    return TEST_UI && TEST_UI.startsWith('read') ? { branch: 'feature/sample-branch', worktree: 'sample-wt', detached: false } : null;
+  }
+  const rec = readAgentState(w);
+  const dir = rec && L.validRecCwd(rec.cwd) ? rec.cwd : w.cwd;
+  const now = Date.now(); const c = gitCache.get(w.id);
+  if (!L.gitCacheStale(c, dir, now)) return c.val;
+  let val = null; try { val = gitReadHead(dir); } catch { val = null; }
+  gitCache.set(w.id, { dir, at: now, val });
+  return val;
 }
 // 살아 있는 표지(없으면 null): pty 시작보다 1초 넘게 앞서지 않고, 상태 기록이 없거나 표지가 상태 기록보다 뒤다. 표지를 처음 본 때(at 이 바뀔 때마다 한 번) 입력 횟수 기준값을 적는다
 function sessLive(w) {
@@ -2227,7 +2266,7 @@ ipcMain.handle('read:ask-answer', (e, id, payload) => {
   const done = askDoneOf(w); done.push(ask.id); while (done.length > ASK_DONE_MAX) done.shift();
   w.ask = null;
   const byRead = payload.action === 'answer';
-  w.askedRec = { id: ask.id, by: byRead ? 'read' : payload.action === 'chat' ? 'chat' : 'terminal', at: nowMs, sid: ask.sid, state: byRead && !ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
+  w.askedRec = { id: ask.id, by: byRead ? 'read' : payload.action === 'chat' ? 'chat' : 'terminal', at: nowMs, sid: ask.sid, state: (byRead || payload.action === 'chat') && !ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
   wsChanged(false);
   return { ok: true };
 });
@@ -2344,7 +2383,7 @@ function talkLastOf(w) {
     if (!st.isFile() || st.size < 1 || st.size > L.TALK_FILE_MAX) return null;
     const len = Math.min(st.size, TALK_TAIL_BYTES); const buf = Buffer.alloc(len);
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
-    const last = got === len ? L.talkLastTwo(buf.toString('utf8'), len === st.size) : null; // 마지막 두 줄(앞 줄이 읽은 범위 밖이면 prev 는 null)
+    const last = got === len ? L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null; // 마지막 두 줄(앞 줄이 읽은 범위 밖이면 prev 는 null)
     talkTailCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, last });
     return last;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
@@ -2584,7 +2623,7 @@ function talkLastUserTextOf(w) { // 대화 기록 꼬리의 마지막 줄이 use
     if (!st.isFile() || st.size < 1 || st.size > L.TALK_FILE_MAX) return null;
     const len = Math.min(st.size, TALK_TAIL_BYTES); const buf = Buffer.alloc(len);
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
-    return got === len ? L.talkLastUserText(buf.toString('utf8'), len === st.size) : null;
+    return got === len ? L.talkLastUserText(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
 }
 // 코드 블록의 복사 단추: 발신 창을 확인하고 글(20만 자 이하)만 클립보드에 쓴다
@@ -2788,7 +2827,7 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 // @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:send', async (e, arg) => {
@@ -3457,7 +3496,7 @@ async function readTalk(w, key) {
   const empty = { key: '', items: [], more: false };
   if (FAKE_TALK) { const f = fakeTalkRes(); return key === f.key ? { key: f.key, same: true } : f; }
   const sid = talkSid(w); const file = talkFileOf(sid); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
-  const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more }); // 호출자마다 자기 key 로 판정
+  const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more, marks: Array.isArray(res.marks) ? res.marks : [] }); // 호출자마다 자기 key 로 판정
   try {
     const ls = await fs.promises.lstat(file); // 없으면 던진다
     if (!ls.isFile() || ls.size > L.TALK_FILE_MAX) return empty;
@@ -3490,7 +3529,8 @@ ipcMain.handle('talk:get', async (e, arg) => {
   if (!w) return empty;
   const key = typeof arg.key === 'string' && arg.key.length <= 160 ? arg.key : '';
   let ctx = null; try { const c0 = ctxOf(w); ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt }); const sl = ctx ? sessLive(w) : null; if (ctx && sl && sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at) ctx = { ...ctx, pct: 0, level: 'low' }; } catch { ctx = null; } // /clear 뒤 새 값이 오기 전에는 앞 대화의 값을 보이지 않는다 // 컨텍스트 사용량: 대화가 그대로(same)여도 매번 같이 준다
-  try { return { ...(await readTalk(w, key)), ctx }; } catch { return { ...empty, ctx }; }
+  let git = null; try { git = gitOf(w); } catch { git = null; } // 세션이 있는 폴더의 git 브랜치(없으면 null: 화면이 숨긴다)
+  try { return { ...(await readTalk(w, key)), ctx, git }; } catch { return { ...empty, ctx, git }; }
 });
 // ---- 활동 기록 읽기(읽기 화면 3부): <세션 값>.act.jsonl -> { key, items, more }. readTalk 과 같은 안전 장치(폴더·보통 파일·크기·O_NONBLOCK·캐시 key) ----
 let fakeAct = null;

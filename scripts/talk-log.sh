@@ -74,6 +74,8 @@ if [ "$role" = start ] || [ "$role" = compact ]; then
   #   {"v":1,"at":<초, 소수 3자리>,"sid":"<session_id>","source":"startup"|"resume"|"clear"|"compact"|"precompact"}
   #   start 는 SessionStart 훅(source 가 위 네 값일 때만 쓴다), compact 는 PreCompact 훅(source 는 precompact). 아무것도 지우지 않는다.
   #   임시 파일에 써서 rename 으로 바꾼다(모드 600). 대상이 심볼릭 링크이거나 일반 파일이 아니면 쓰지 않는다.
+  #   compact 는 표지에 더해 기록 파일 <session_id>.talk.jsonl 에 {"v":1,"at":<초>,"role":"mark","kind":"compact","trigger":"manual"|"auto"} 한 줄을 덧붙인다.
+  #   trigger 는 훅 입력의 trigger 가 manual 이면 manual, 아니면 auto. 기록 파일이 없거나 링크·일반 파일이 아니면 쓰지 않는다. 줄 한도(240줄·8MB)와 줄이기는 user·assistant 와 같다.
   #   SessionStart 훅의 표준출력은 세션 컨텍스트에 들어간다. 그래서 아래 한 경우 말고는 표준출력에도 표준오류에도 아무것도 쓰지 않는다. 종료 코드는 늘 0 이다.
   #   화면 블록 지시문: 세션을 이어 열면(--resume) --append-system-prompt 로 붙인 지시문이 모델에 전달되지 않는다(2026-11-27 실측).
   #   maru-claude.sh 가 지시문을 실제로 붙였을 때만 환경변수 MARU_SURFACE 를 넘긴다(이어 열기 인자가 있으면 resume, 없으면 1).
@@ -135,6 +137,69 @@ def write_mark():
         except OSError:
             pass
         raise
+def write_talk_mark():
+    if kind != "compact":
+        return
+    path = os.path.join(dirpath, sid + ".talk.jsonl")
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024 * 1024:
+        return
+    trig = "manual" if o.get("trigger") == "manual" else "auto"
+    data = ('{"v":1,"at":%d,"role":"mark","kind":"compact","trigger":"%s"}\n' % (int(time.time()), trig)).encode("utf-8")
+    rfd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        if not stat.S_ISREG(os.fstat(rfd).st_mode):
+            return
+        chunks = []
+        while True:
+            b = os.read(rfd, 1048576)
+            if not b:
+                break
+            chunks.append(b)
+        old = b"".join(chunks)
+    finally:
+        os.close(rfd)
+    lines = [x for x in old.split(b"\n") if x]
+    if len(lines) + 1 > 240 or len(old) + len(data) > 8 * 1024 * 1024:
+        kept, total = [data], len(data)
+        for ln in reversed(lines):
+            if len(kept) >= 200 or total + len(ln) + 1 > 6 * 1024 * 1024:
+                break
+            kept.append(ln + b"\n")
+            total += len(ln) + 1
+        kept.reverse()
+        tmp = "%s.tmp.%d" % (path, os.getpid())
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        tfd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            try:
+                mv = memoryview(b"".join(kept))
+                while len(mv):
+                    mv = mv[os.write(tfd, mv):]
+            finally:
+                os.close(tfd)
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+        return
+    if old and not old.endswith(b"\n"):
+        data = b"\n" + data
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
+    try:
+        os.fchmod(fd, 0o600)
+        os.write(fd, data)
+    finally:
+        os.close(fd)
 def want_surface():
     if kind != "start" or not pdir or os.environ.get("MARU_NO_SURFACE") == "1":
         return False
@@ -169,6 +234,10 @@ def write_surface():
     sys.stdout.buffer.flush()
 try:
     write_mark()
+except BaseException:
+    pass
+try:
+    write_talk_mark()
 except BaseException:
     pass
 try:

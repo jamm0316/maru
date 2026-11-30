@@ -304,6 +304,7 @@ run_bad "chat: 서명 없음" mkans 'A(action="chat", answers={}, _post={"sig":N
 run_bad "chat: 다른 키로 서명" mkans 'A(action="chat", answers={}, key=os.environ["TKEY2"])'
 run_bad "chat: terminal 로 서명하고 chat 으로 제출" mkans 'A(action="terminal", answers={}, _post={"action":"chat"})'
 run_bad "chat: answer 로 서명하고 chat 으로 제출" mkans 'A(_post={"action":"chat"})'
+run_bad "chat 으로 서명하고 answer 로 제출" mkans 'A(action="chat", answers={}, _post={"action":"answer","answers":{QT[0]:"옵션0",QT[1]:"옵션1"}})'
 run_bad "chat: 다른 id 로 서명" mkans 'A(action="chat", answers={}, id="toolu_other", _post={"id":ID})'
 
 echo "== 답이 terminal 이면 출력 없음"

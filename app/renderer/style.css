@@ -874,6 +874,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-surf-cli-n{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 .read-surf-cli-d{color:var(--soft);overflow-wrap:anywhere}
 .read-surf-cli-g{font-size:12px;color:var(--mute);margin-left:8px;white-space:nowrap}
+.read-surf-sl .read-surf-cli{grid-template-columns:20px 4em 10em minmax(0,1fr);align-items:baseline}
+.read-surf-sl.noic .read-surf-cli{grid-template-columns:4em 10em minmax(0,1fr)}
+.read-surf-sl-h{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.read-surf-sl .read-surf-ic{color:var(--data)}
 /* 접히는 구역: 머리줄은 앱이 만든 button */
 .read-surf-fold{display:flex;flex-direction:column;gap:10px}
 .read-surf-fold-h{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;font:inherit;text-align:left;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--line);border-radius:var(--surf-r);padding:8px 12px}
@@ -924,6 +928,8 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
   .read-surf-kv{grid-template-columns:minmax(0,7em) minmax(0,1fr)}
   .read-surf-cli{grid-template-columns:20px 7em minmax(0,1fr)}
   .read-surf-cl.noic .read-surf-cli{grid-template-columns:7em minmax(0,1fr)}
+  .read-surf-sl .read-surf-cli{grid-template-columns:20px 3em 7em minmax(0,1fr)}
+  .read-surf-sl.noic .read-surf-cli{grid-template-columns:3em 7em minmax(0,1fr)}
   .read-surf-rr{grid-template-columns:minmax(0,6em) minmax(0,1fr) minmax(2em,auto);gap:8px}
 }
 @container (max-width:300px){.read-surf-kv.grid{grid-template-columns:minmax(0,1fr)}}
@@ -967,6 +973,12 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-send:disabled{background:transparent;border-color:var(--line);color:var(--mute);font-weight:400}
 .read-input-foot{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:6px 2px 0;min-height:18px}
 .read-input-note{margin:0;flex:1 1 auto;min-width:0;font-size:12px;line-height:1.5;color:var(--mute)}
+.read-git{flex:0 1 auto;min-width:0;max-width:320px;display:inline-flex;align-items:center;gap:4px;margin-left:auto;font-size:12px;line-height:1.5;color:var(--mute);white-space:nowrap}
+.read-git[hidden]{display:none}
+.read-git-i{flex:none}
+.read-git-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.read-git:not([hidden]) + .read-ctx{margin-left:0}
+.read-holds .read-fill-text{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .read-ctx{flex:none;display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;line-height:1.5;color:var(--mute);white-space:nowrap}
 .read-ctx[hidden]{display:none}
 .read-ctx-bar{display:block;width:64px;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
@@ -1083,6 +1095,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-act-sumd{width:100%;border:1px solid transparent;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.5;color:var(--soft);background:var(--box);min-width:0}
 .read-act-sumd[hidden]{display:none}
 .read-status.wait{color:var(--or2);font-weight:700;background:var(--box);border:1px solid transparent;border-radius:8px;padding:8px 12px}
+.read-status.comp{color:var(--ink);font-size:14px;font-weight:700;background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
+.read-mark{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:12px;color:var(--mute)}
+.read-mark::before,.read-mark::after{content:"";flex:1;height:1px;background:var(--line)}
+.read-mark-t{flex:none;max-width:80%;text-align:center}
 .cols.read-on:not(.read-side) .right-col,.cols.read-on:not(.read-side) .col-handle.r{display:none} /* 터미널이 접히고 읽기 영역이 360px 이상 남으면(read-side) 오른쪽 카드 열을 다시 보인다 */
 .term-wrap.read-term{flex:0 0 var(--read-tw,420px)}
 .cols.read-on .term-bar{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}

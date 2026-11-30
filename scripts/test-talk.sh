@@ -686,6 +686,32 @@ tl compact "$(CIN bad_id_with_underscore)"; check "compact: session_id 형식 �
 tl start '{"session_id":123,"source":"startup"}'; check "session_id 가 문자열이 아님: 안 씀" [ ! -e "$SF" ]
 tl bogus "$(SIN startup)"; check "모르는 동작: 안 씀" [ ! -e "$SF" ]
 tl start "$(SIN startup)" CLAUDE_CODE_ENTRYPOINT=cli; check "CLAUDE_CODE_ENTRYPOINT=cli: 씀" [ -f "$SF" ]
+# compact: 기록 파일(<session_id>.talk.jsonl)에 mark 줄을 덧붙인다
+HF=$APP/$HSID.talk.jsonl
+hq() { "$REAL_PY" -I -c 'import json,sys;lines=[json.loads(l) for l in open(sys.argv[1],encoding="utf-8")];print(eval(sys.argv[2]))' "$HF" "$1"; }
+clean; mkdir -p "$APP"; printf '{"v":1,"at":1,"role":"user","text":"q"}\n{"v":1,"at":2,"role":"assistant","text":"a"}\n' > "$HF"; chmod 600 "$HF"
+tl compact "$(CIN)"; rc=$?
+checkall "compact(manual): mark 줄을 덧붙임, exit 0, 출력 없음, 모드 600" [ $rc = 0 ] '&&' quiet '&&' [ "$(wc -l < "$HF" | tr -d ' ')" = 3 ] '&&' [ "$(hq 'lines[2]["role"]+lines[2]["kind"]+lines[2]["trigger"]+str(lines[2]["v"])')" = markcompactmanual1 ] '&&' [ "$(hq 'abs(lines[2]["at"]-'"$(date +%s)"')<=10 and type(lines[2]["at"]) is int')" = True ] '&&' [ "$(hq 'sorted(lines[2])')" = "['at', 'kind', 'role', 'trigger', 'v']" ] '&&' [ "$(mode_of "$HF")" = 600 ] '&&' [ -f "$SF" ]
+tl compact "$(TSID=$HSID mkin PreCompact trigger auto)"; check "compact(auto): trigger=auto" [ "$(hq 'lines[3]["trigger"]')" = auto ]
+tl compact "$(TSID=$HSID mkin PreCompact trigger bogus)"; check "compact(모르는 trigger): auto" [ "$(hq 'lines[4]["trigger"]')" = auto ]
+tl compact '{"session_id":"hook-sid-00000001"}'; check "compact(trigger 없음): auto" [ "$(hq 'lines[5]["trigger"]')" = auto ]
+clean
+tl compact "$(CIN)"; checkall "compact: 기록 파일이 없으면 만들지 않음(표지는 씀)" [ ! -e "$HF" ] '&&' [ -f "$SF" ]
+clean; mkdir -p "$APP"; printf 'victim\n' > "$T/talk-victim"; ln -s "$T/talk-victim" "$HF"
+tl compact "$(CIN)"; rc=$?; checkall "compact: 기록 파일이 링크면 쓰지 않음(대상 그대로, 링크 그대로, exit 0, 출력 없음)" [ $rc = 0 ] '&&' quiet '&&' [ "$(cat "$T/talk-victim")" = victim ] '&&' [ -L "$HF" ]
+rm -f "$HF"; ln -s "$T/nonexistent-talk" "$HF"
+tl compact "$(CIN)"; checkall "compact: 끊어진 링크면 대상을 만들지 않음" [ ! -e "$T/nonexistent-talk" ] '&&' [ -L "$HF" ]
+rm -f "$HF"; mkdir "$HF"; tl compact "$(CIN)"; rc=$?; checkall "compact: 기록 경로가 폴더면 쓰지 않음, exit 0" [ $rc = 0 ] '&&' [ -z "$(ls -A "$HF")" ]
+rmdir "$HF"
+clean; mkdir -p "$APP"; : > "$HF"; for i in $(seq 1 240); do printf '{"v":1,"at":%d,"role":"user","text":"m%d"}\n' "$i" "$i" >> "$HF"; done; chmod 600 "$HF"
+tl compact "$(CIN)"; checkall "compact: 241줄째면 200줄 이하로 줄이고 mark 는 남음, 임시 파일 없음" [ "$(wc -l < "$HF" | tr -d ' ')" -le 200 ] '&&' [ "$(hq 'lines[-1]["role"]')" = mark ] '&&' [ "$(hq 'lines[-2]["text"]')" = m240 ] '&&' [ "$(ls -A "$APP" | grep -c tmp)" = 0 ] '&&' [ "$(mode_of "$HF")" = 600 ]
+clean; mkdir -p "$APP"; printf '{"v":1,"at":1,"role":"user","text":"끊긴' > "$HF"; chmod 600 "$HF"
+tl compact "$(CIN)"; checkall "compact: 끊긴 마지막 줄 뒤에서 줄을 바꿔 mark 를 씀" [ "$(grep -c '"role":"mark"' "$HF")" = 1 ] '&&' [ "$(wc -l < "$HF" | tr -d ' ')" = 2 ] '&&' [ "$(tail -1 "$HF" | cut -c1-8)" = '{"v":1,"' ]
+clean; mkdir -p "$APP"; printf '{"v":1,"at":1,"role":"user","text":"q"}\n' > "$HF"; chmod 600 "$HF"
+tl compact "$(CIN)" AGENT_REFLECTING=1; check "compact: AGENT_REFLECTING=1 이면 mark 안 씀" [ "$(wc -l < "$HF" | tr -d ' ')" = 1 ]
+tl compact "$(CIN)" CLAUDE_CODE_ENTRYPOINT=sdk-cli; check "compact: sdk-cli 면 mark 안 씀" [ "$(wc -l < "$HF" | tr -d ' ')" = 1 ]
+tl compact "$(CIN)" MARU_NO_TALK_LOG=1; check "compact: MARU_NO_TALK_LOG=1 이면 mark 안 씀" [ "$(wc -l < "$HF" | tr -d ' ')" = 1 ]
+tl start "$(SIN compact)"; check "start(source=compact)는 mark 를 쓰지 않음" [ "$(wc -l < "$HF" | tr -d ' ')" = 1 ]
 # 깨진 입력·출력
 clean
 allok=1; anyout=0
