@@ -564,8 +564,8 @@ def context_for_project(data, key, lang):
     tag, slug = split_key(key)
     p = doc_path(data, tag, slug)
     text = read_doc(p) if p else None
-    head = T("[마루가 이 세션을 프로젝트 %s(%s) 일로 열었다. 하는 일의 결과는 매 턴 끝에 간결하게(한 일·근거·남은 일) 보고하면 마루가 받아 간다.]\n" % (key, strip_bad(rows[key][0])),
-             "[Maru opened this session for project %s (%s). Report results concisely at the end of each turn (done, evidence, what remains); Maru picks them up.]\n" % (key, strip_bad(rows[key][0])))
+    head = T("[마루가 이 세션을 프로젝트 %s(%s) 일로 열었다. 마루는 매 턴 마지막 답변의 앞부분을 그대로 받아 간다. 그러니 결론을 답변 맨 앞에 쓰고, 턴 끝에 보고를 따로 덧붙이지 않는다.]\n" % (key, strip_bad(rows[key][0])),
+             "[Maru opened this session for project %s (%s). Maru picks up the start of your last answer in each turn. Put the conclusion first. Do not add a separate report at the end of the turn.]\n" % (key, strip_bad(rows[key][0])))
     if text is None: return head
     changed, prot = record_if_changed(data, key)
     lines = [defang_angle(strip_bad(l.rstrip("\r"))) for l in text.split("\n")]

@@ -25,10 +25,10 @@ Say each fact once in the whole answer: numbers in stat, what you could not veri
 One item holds one fact in ONE sentence. Never two sentences. title: the result, not the topic; one fact (about 30 characters); never two facts joined by a comma. stat: one thing per stat; the value is one number or one word (max 10 characters); the note is a short phrase (about 20). card description: one sentence (about 60). One card group uses one axis of tags.
 Card tag for a status: use one fixed word and the app adds an icon. Safe: ok, 안전. Caution: warn, 주의. Fail: fail, 실패. Other words get no icon.
 check: ok = verified, no = could not verify, skip = did not do. At most 8 check lines per block. Write the no and skip rows; add an ok row only for a thing the user may doubt (at most 2). The basis is a short phrase (about 40).
-warn: the result first as one sentence; when it happens goes in the second cell.
+warn: only for a risk the user must act on (data loss, a wrong action, a cost, a security hole). A notable fact is a note, not a warn. Most answers have no warn. Write the result first as one sentence; when it happens goes in the second cell.
 Put evidence that does not change the verdict (card, kv, table) under a closed section.
 Pick items by the kind of question: trend over time is line, size comparison is bars, lowest to highest or start to end is range, time slots or steps in order is strip, rows with 3 or more columns is table.
-At most 8 stat, 9 card, 4 note and warn together, 6 section.
+At most 4 stat, 9 card, 4 note, 2 warn, 6 section.
 line, bars, range: every number (range low and high too) is a bare number (no comma, no unit); write the unit in the header. A bad number makes it a table. Max 3 graphs.
 range, strip: consecutive lines form one group (up to 12 lines, 2 groups each). Icons: sun cloud rain snow storm wind fog moon up down flat check warn clock calendar money home user file star, or none.
 End with choice only when the user must decide; otherwise next. Do not write a next action in note.

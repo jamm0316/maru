@@ -412,6 +412,7 @@
   const readCmdEl = $('read-cmds'); const readCompactedEl = $('read-compacted');
   const readCmdCache = new Map(); // 작업 공간 id -> { at, items }(main 도 30초 캐시한다)
   let readCmdFetching = ''; let readCmdSel = 0; let readCmdEsc = false; let readCmdSig = ''; let readCmdShown = []; // 받는 중인 작업 공간 id·고른 줄·Esc 로 닫았나(글이 바뀌면 풀린다)·그린 내용의 표지·지금 보이는 항목
+  let readDevMmBig = false; // 시험 전용(MARU_APP_UI=readmermaidbig): 첫 mermaid 그림의 크게 보기 모달을 연 채로 둔다(한 번)
   let readDevSteOpen = false; // 시험 전용(MARU_APP_UI=readsurfsteopen): 마지막 답변의 첫 closed 구역을 펼쳐 둔다
   let readDevTop = false; // 시험 전용(MARU_APP_UI=readsurftop): 마지막 화면 블록의 위쪽이 보이게 스크롤한다
   // mermaid 그림 상자의 기억(§31). 다시 그릴 때 같은 열쇠(Lib.mermaidBoxKey)면 상자를 그대로 쓴다. 작업 공간을 바꾸거나 읽기 화면을 닫으면(readReset) 모두 버린다
@@ -419,7 +420,8 @@
   const mmBoxes = new Map(); // 열쇠 -> { w, entry }
   const mmKeep = new Map(); // 답변 항목 열쇠 -> { sig, node } (그림이 든 지난 답변 항목을 통째로 둔다: 화면에서 떼지 않으면 프레임이 다시 실리지 않는다)
   let mmUsed = new Set(); let mmKeepUsed = new Set(); let mmSeq = 0;
-  function readMmDropAll() { for (const b of mmBoxes.values()) { if (b.entry.timer) clearTimeout(b.entry.timer); mmMap.delete(b.entry.id); } mmBoxes.clear(); mmMap.clear(); mmKeep.clear(); mmUsed = new Set(); mmKeepUsed = new Set(); }
+  let mmModal = null; // 열린 크게 보기 모달: { entry, close() }. 한 번에 하나
+  function readMmDropAll() { if (mmModal) mmModal.close(); for (const b of mmBoxes.values()) { if (b.entry.timer) clearTimeout(b.entry.timer); mmMap.delete(b.entry.id); } mmBoxes.clear(); mmMap.clear(); mmKeep.clear(); mmUsed = new Set(); mmKeepUsed = new Set(); }
   function readMmPrune() { // 이번에 그리지 않은 상자와 항목을 버린다
     for (const [k, b] of mmBoxes) if (!mmUsed.has(k)) { if (b.entry.timer) clearTimeout(b.entry.timer); mmMap.delete(b.entry.id); b.w.remove(); mmBoxes.delete(k); }
     for (const k of mmKeep.keys()) if (!mmKeepUsed.has(k)) mmKeep.delete(k);
@@ -836,9 +838,71 @@
     if (Lib.mermaidReadyMsg(d)) { for (const x of mmMap.values()) if (x.frame.isConnected && ev.source === x.frame.contentWindow) { x.send(); break; } return; } // 프레임이 "준비됨"을 알림: 그 프레임에만 코드를 보낸다
     if (!Number.isInteger(d.id)) return;
     const e = mmMap.get(d.id); if (!e || !e.frame.isConnected || ev.source !== e.frame.contentWindow) return; // 우리가 만든 그 프레임의 응답만
+    if (Lib.mermaidOpenMsg(d, e.id)) { if (!e.modal && typeof e.open === 'function') e.open(); return; } // 그림을 눌렀다: 모달 프레임이 아니고 이미 열려 있지 않을 때만 연다
     const r = Lib.mermaidReply(d, e.id); if (!r) return;
     if (r.ok) e.ok(r.height); else e.fail();
   });
+  // 크게 보기 모달: 새 격리 프레임 하나(같은 약속, 코드와 fit:true 를 보낸다). 한 번에 하나만 열린다. 닫으면 프레임과 수신 항목을 없앤다
+  function mmOpenModal(text, opener) {
+    if (mmModal || typeof text !== 'string') return;
+    const bd = $('dlg-mm'); const id = ++mmSeq;
+    const dlg = el('div', 'dialog mm-modal'); dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-modal', 'true'); dlg.setAttribute('aria-label', T('read.mm.modal.aria'));
+    const head = el('div', 'mm-head'); const src = el('span', 'mm-src', T('read.mm.src')); src.setAttribute('aria-hidden', 'true');
+    const warn = el('span', 'read-mm-warn', T('read.mm.fail')); warn.hidden = true; warn.setAttribute('role', 'status');
+    const acts = el('div', 'read-mm-acts'); const cp = mmCopyBtn(text);
+    const cl = el('button', 'read-mm-cp', T('read.mm.close')); cl.type = 'button';
+    acts.append(cp, cl); head.append(src, warn, acts);
+    const body = el('div', 'mm-body'); const wait = el('p', 'read-mm-wait', T('read.mm.wait'));
+    const frame = document.createElement('iframe');
+    frame.className = 'mm-frame'; frame.setAttribute('sandbox', 'allow-scripts'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('title', T('read.mm.frame.aria')); frame.tabIndex = -1;
+    frame.style.visibility = 'hidden';
+    const pre = el('pre'); pre.tabIndex = 0; pre.setAttribute('role', 'group'); pre.setAttribute('aria-label', T('read.code.aria') + ' mermaid'); pre.append(el('code', '', text)); pre.hidden = true;
+    body.append(wait, frame, pre); dlg.append(head, body); bd.replaceChildren(dlg);
+    let state = 'wait';
+    const entry = {
+      id, frame, timer: null, sent: false, modal: true,
+      ok: () => { if (state !== 'wait') return; if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } state = 'ok'; wait.hidden = true; frame.style.visibility = ''; },
+      fail: () => { if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } state = 'fail'; mmMap.delete(id); frame.remove(); wait.hidden = true; warn.hidden = false; pre.hidden = false; },
+      send: () => {
+        if (entry.sent || state === 'fail' || !frame.contentWindow) return;
+        entry.sent = true;
+        try { frame.contentWindow.postMessage({ id, code: text, colors: mmColors(), fit: true }, '*'); } catch (x) { entry.fail(); }
+      },
+    };
+    mmMap.set(id, entry);
+    frame.addEventListener('load', entry.send);
+    entry.timer = setTimeout(() => { entry.timer = null; if (state === 'wait') entry.fail(); }, Lib.MERMAID_TIMEOUT_MS);
+    const onBlur = () => { setTimeout(() => { if (mmModal && document.activeElement === frame) cl.focus(); }, 0); }; // 프레임 안을 눌러 포커스가 들어가면 Esc 가 부모에 오지 않는다: 닫기 단추로 되돌린다
+    window.addEventListener('blur', onBlur);
+    let down = false;
+    bd.onmousedown = (e) => { down = e.target === bd; };
+    bd.onclick = (e) => { const was = down; down = false; if (was && e.target === bd && mmModal) mmModal.close(); };
+    const m = openModal(bd, cl, {
+      close: () => {
+        if (!mmModal) return;
+        mmModal = null;
+        window.removeEventListener('blur', onBlur); bd.onmousedown = null; bd.onclick = null;
+        if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+        mmMap.delete(id); frame.remove(); bd.replaceChildren();
+        closeModal(bd);
+      },
+    });
+    if (opener) m.prev = opener;
+    cl.addEventListener('click', () => { if (mmModal) mmModal.close(); });
+    mmModal = { entry, close: () => m.close() };
+    frame.src = 'maru-mm://frame/index.html';
+  }
+  function mmCopyBtn(text) { // 코드 복사 단추(그림 상자 머리줄과 모달이 같이 쓴다)
+    const cp = el('button', 'read-mm-cp', T('read.code.copy')); cp.type = 'button'; cp.setAttribute('aria-label', T('read.code.copy.aria'));
+    let timer = null;
+    cp.addEventListener('click', async () => {
+      let ok = false; try { ok = (await window.maru.readCopy(text)) === true; } catch { ok = false; }
+      cp.textContent = T(ok ? 'read.code.copied' : 'read.code.copyfail'); cp.classList.toggle('done', ok);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { cp.textContent = T('read.code.copy'); cp.classList.remove('done'); timer = null; }, 1500);
+    });
+    return cp;
+  }
   function mmColors() { const o = {}; for (const k of Lib.MERMAID_COLOR_KEYS) o[k] = cssVar('--' + k); return Lib.mermaidColors(o); }
   function readMermaid(b, key) {
     const text = b.text;
@@ -854,8 +918,8 @@
     for (const x of [bDraw, bCode]) x.type = 'button';
     bDraw.setAttribute('aria-pressed', 'true'); bCode.setAttribute('aria-pressed', 'false');
     seg.append(bDraw, bCode);
-    const cp = el('button', 'read-mm-cp', T('read.code.copy')); cp.type = 'button'; cp.setAttribute('aria-label', T('read.code.copy.aria'));
-    const bigB = el('button', 'read-mm-cp', T('read.mm.big')); bigB.type = 'button'; bigB.setAttribute('aria-pressed', 'false');
+    const cp = mmCopyBtn(text);
+    const bigB = el('button', 'read-mm-cp', T('read.mm.big')); bigB.type = 'button';
     acts.append(seg, cp, bigB); head.append(tag, warn, acts);
     const stage = el('div', 'read-mm-stage'); const wait = el('p', 'read-mm-wait', T('read.mm.wait'));
     const frame = document.createElement('iframe');
@@ -864,9 +928,9 @@
     const pre = el('pre'); pre.tabIndex = 0; pre.setAttribute('role', 'group'); pre.setAttribute('aria-label', T('read.code.aria') + ' mermaid'); pre.append(el('code', '', text)); pre.hidden = true;
     const srcw = el('div', 'read-mm-srcw'); const srcTag = el('span', 'read-mm-src', T('read.mm.src')); srcTag.setAttribute('aria-hidden', 'true'); srcw.append(srcTag); // 출처 표지: 메인 문서의 요소다(프레임 안이 아니다). 스크롤 중에도 보이게 sticky
     stage.append(srcw, wait, frame, pre); w.append(head, stage);
-    let mode = 'draw'; let big = false; let h = 0; let state = 'wait'; // wait | ok | fail
-    const MM_MAX_H = 480; // 크게 보기 전의 높이 상한
-    const setH = () => { frame.style.height = (h > 0 ? (big ? h : Math.min(h, MM_MAX_H)) : 0) + 'px'; };
+    let mode = 'draw'; let h = 0; let state = 'wait'; // wait | ok | fail
+    const MM_MAX_H = 480; // 상자 안 그림의 높이 상한(더 크게는 모달로)
+    const setH = () => { frame.style.height = (h > 0 ? Math.min(h, MM_MAX_H) : 0) + 'px'; };
     const view = () => {
       const f = state === 'fail'; const showFrame = !f && mode === 'draw' && state === 'ok';
       frame.classList.toggle('off', !showFrame); srcw.hidden = !showFrame; wait.hidden = !(state === 'wait' && mode === 'draw'); pre.hidden = !(f || mode === 'code');
@@ -875,19 +939,11 @@
       bDraw.setAttribute('aria-pressed', String(mode === 'draw')); bCode.setAttribute('aria-pressed', String(mode === 'code'));
       w.classList.toggle('mm-code', f || mode === 'code');
     };
-    const fit = () => { // 크게 보기: 읽기 화면 본문 폭 끝까지(열 폭 제한을 넘는다). 끄면 원래대로
-      if (!big) { w.style.width = ''; w.style.marginLeft = ''; return; }
-      w.style.width = ''; w.style.marginLeft = '';
-      const bb = readBody.getBoundingClientRect(); const wb = w.getBoundingClientRect(); const pad = 24;
-      const iw = readBody.clientWidth - pad * 2; if (iw <= 0) return;
-      w.style.width = iw + 'px'; w.style.marginLeft = (-(wb.left - (bb.left + pad))) + 'px';
-    };
-    w._mmFit = fit;
     let again = false; // 상자를 새 목록으로 옮겨 프레임이 다시 실렸고, 아직 다시 그린 답이 오지 않았다
     const entry = {
       id, frame, timer: null, sent: false, // sent: 이 프레임 문서에 코드를 보냈는가. 프레임 문서가 새로 실리면(reattach) 다시 false
       ok: (hh) => { if (state === 'fail') return; if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } again = false; state = 'ok'; h = Math.min(hh, 20000); setH(); view(); },
-      fail: () => { if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } again = false; state = 'fail'; mmMap.delete(id); frame.remove(); big = false; fit(); w.classList.remove('big'); view(); },
+      fail: () => { if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } again = false; state = 'fail'; mmMap.delete(id); frame.remove(); view(); },
       reattach: () => { // 읽기 화면을 다시 그리며 이 상자가 새 목록으로 옮겨진다: 프레임이 다시 실리므로 ready 를 받으면 코드를 다시 보내고, 5초 한도를 다시 건다
         if (state === 'fail') return;
         entry.sent = false;
@@ -908,18 +964,12 @@
     frame.src = 'maru-mm://frame/index.html';
     bDraw.addEventListener('click', () => { mode = 'draw'; view(); });
     bCode.addEventListener('click', () => { mode = 'code'; view(); });
-    bigB.addEventListener('click', () => { big = !big; w.classList.toggle('big', big); bigB.setAttribute('aria-pressed', String(big)); bigB.classList.toggle('on', big); fit(); setH(); });
-    let timer = null;
-    cp.addEventListener('click', async () => {
-      let ok = false; try { ok = (await window.maru.readCopy(text)) === true; } catch { ok = false; }
-      cp.textContent = T(ok ? 'read.code.copied' : 'read.code.copyfail'); cp.classList.toggle('done', ok);
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => { cp.textContent = T('read.code.copy'); cp.classList.remove('done'); timer = null; }, 1500);
-    });
+    entry.text = text; entry.opener = bigB;
+    entry.open = () => { if (state === 'ok' && mode === 'draw') mmOpenModal(text, bigB); }; // 그림 상자가 그림을 보이는 중일 때만(이미 모달이 열려 있으면 mmOpenModal 이 무시한다)
+    bigB.addEventListener('click', () => { if (modalOpen()) return; mmOpenModal(text, bigB); });
     view();
     return w;
   }
-  window.addEventListener('resize', () => { for (const x of document.querySelectorAll('.read-mm.big')) if (typeof x._mmFit === 'function') x._mmFit(); });
   function readCode(b, ctx) {
     if (ctx && typeof ctx === 'object') { // mermaid: 한도 안이면 그림(§31). 한 답변에 6개까지
       const v = Lib.mermaidDrawVerdict(Object.assign({ t: 'code' }, b), ctx.mmDrawn || 0);
@@ -1146,12 +1196,13 @@
     if (p.t === 'stats') {
       const g = el('div', 'read-surf-stats'); g.style.setProperty('--n', String(Lib.surfStatCols(items.length))); // 열 수는 개수에 맞춘다(혼자 남는 칸이 없게)
       for (const s of items) {
-        const wn = s.trend === 'warn'; // warn: 값과 설명을 경고색으로(화살표 없음). up·down 은 설명 줄에만 색과 화살표
+        const wn = s.trend === 'warn'; // warn: 값은 --ink 그대로, 설명 줄에만 경고색과 경고 아이콘. up·down 은 설명 줄의 화살표만(색 없음)
         const c = el('div', 'read-surf-stat' + (wn ? ' st-warn' : '')); if (wn) c.append(el('span', 'read-surf-sr', T('read.surf.warn') + ': ')); // 화면 읽기 프로그램이 경고를 알 수 있게
         c.append(el('span', 'read-surf-stat-l', String(s.label)), el('span', 'read-surf-stat-v', String(s.value)));
         const tr = s.trend === 'up' || s.trend === 'down' ? s.trend : '';
-        if (s.note || tr) {
-          const n = el('span', 'read-surf-stat-n' + (tr ? ' ' + tr : '')); if (tr) { n.append(surfIcon(tr), el('span', 'read-surf-sr', T('read.surf.' + tr) + ': ')); n.title = T('read.surf.' + tr); }
+        if (s.note || tr || wn) {
+          const n = el('span', 'read-surf-stat-n' + (tr ? ' ' + tr : '')); if (wn) { const wi = surfIcon('warn'); if (wi) n.append(wi); } // 주의 줄 앞 경고 아이콘(설명이 비어도 아이콘만 그린다)
+          if (tr) { n.append(surfIcon(tr), el('span', 'read-surf-sr', T('read.surf.' + tr) + ': ')); n.title = T('read.surf.' + tr); }
           if (s.note) { n.append(document.createTextNode(String(s.note))); n.title = (tr ? T('read.surf.' + tr) + ': ' : '') + String(s.note); } // 한 줄 말줄임: 전체 글은 title 속성에(문자열 대입). 증감 글을 덮지 않는다
           c.append(n);
         }
@@ -1330,7 +1381,7 @@
     readSurfHold = false; readSurfRefresh(); // 새 기록이 왔다: 보내기 뒤에 끈 단추를 다시 켠다(마지막 답변의 것만)
     if (hidden) return;
     readFoldPass();
-    for (const x of readList.querySelectorAll('.read-mm.big')) if (typeof x._mmFit === 'function') x._mmFit(); // 옮겨진 「크게 보기」 상자의 폭을 다시 맞춘다
+    if (readDevMmBig && !mmModal && mmBoxes.size > 0) { readDevMmBig = false; const first = mmBoxes.values().next().value; if (first && first.entry.text) mmOpenModal(first.entry.text, first.entry.opener); } // 시험 전용: 첫 그림의 모달을 연다(한 번)
     readBody.scrollTop = near || force ? readBody.scrollHeight : top; // 맨 아래 근처(80px)를 보고 있었으면 새 맨 아래로, 위로 올려 읽는 중이면 그 자리를 지킨다
     readForceBottom = false;
     if (readDevTop) { const ss = readList.querySelectorAll('.read-surf'); const s = ss[ss.length - 1]; if (s) readBody.scrollTop += s.getBoundingClientRect().top - readBody.getBoundingClientRect().top - 8; } // 시험 전용: 마지막 화면 블록의 위쪽(표지·제목·수치 카드)이 보이게
@@ -1960,9 +2011,9 @@
   function initRead(init) {
     if (colsStore) { try { readStore = Lib.readStoreStart(Lib.readParseStore(localStorage.getItem(Lib.READ_STORE_KEY))); } catch (x) { readStore = {}; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
-    if (m === 'read' || m === 'readmermaid' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'read' && m !== 'readmermaid' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
+    if (m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
-    readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
+    readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
     applyReadLayout();
   }
 

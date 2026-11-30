@@ -5747,6 +5747,17 @@ t('§27 렌더러·문구·개발 화면 연결(원문 검사): textContent 만,
   for (const m of ['readsurfste', 'readsurfsteopen']) { assert.ok(mainSrc2.includes("TEST_UI === '" + m + "'") && mainSrc2.includes("'" + m + "'") && src.includes("m === '" + m + "'"), m); }
   assert.ok(!/\.read-surf[^{]*\{[^}]*font-size:(11|13|16|22)px/.test(css.slice(css.indexOf('.read-surf{')))); // §27: 글자 크기 다섯 단계(12·14·15·18·20)
 });
+t('답변 화면 위계: warn 은 바탕 없이 왼쪽 선, stat 증감은 상태색 없음, st-no 와 st-warn 규칙 분리', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const rule = (sel) => { const m = css.match(new RegExp('(?:^|\\n)' + sel.replace(/[.\[\]]/g, '\\$&') + '\\{([^}]*)\\}')); assert.ok(m, sel); return m[1]; };
+  const w = rule('.read-surf-warn'); assert.ok(/background:transparent/.test(w) && !/color-mix/.test(w) && /border-left:2px solid var\(--surf-warn\)/.test(w));
+  for (const s of ['.read-surf-stat-n.up', '.read-surf-stat-n.down']) assert.ok(!/surf-pos|surf-neg|--pos|--neg|--warn/.test(rule(s)), s);
+  assert.ok(/--ink/.test(rule('.read-surf-stat.st-warn .read-surf-stat-v')) && /surf-warn/.test(rule('.read-surf-stat.st-warn .read-surf-stat-n')));
+  assert.ok(!/\.read-surf-ic\.st-no,\.read-surf-ic\.st-warn/.test(css));
+  assert.ok(/--soft/.test(rule('.read-surf-ic.st-no')) && /surf-warn/.test(rule('.read-surf-ic.st-warn')));
+  const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); assert.ok(src.includes("if (wn) { const wi = surfIcon('warn')"));
+  const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 4400);
+});
 t('surfaceParse 둘째 title 은 버리고 truncated', () => {
   const r = sp('title: 하나\ntitle: 둘\nkv: a | b'); assert.strictEqual(r.title, '하나'); assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, 1);
   assert.strictEqual(sp('title: 하나\nkv: a | b').truncated, false);
@@ -7879,7 +7890,8 @@ t('mermaid 격리: 프레임 CSP·iframe sandbox·응답 사용 범위·메인 C
   assert.ok(/postMessage\(\{ ready: true \}/.test(fj), '프레임이 ready 를 한 번 보낸다');
   // 메인은 프레임 응답에서 수(높이)만 쓴다: 메시지 처리 구역에서 svg·innerHTML·data 의 다른 필드를 쓰지 않는다
   const a = rd.indexOf("window.addEventListener('message', (ev) => {\n    const d = ev.data; if (!d || typeof d !== 'object') return;"); assert.ok(a > 0);
-  const blk = rd.slice(a, rd.indexOf('function mmColors', a));
+  const blk = rd.slice(a, rd.indexOf('function mmOpenModal', a));
+  assert.ok(!/innerHTML|insertAdjacent|outerHTML|srcdoc|DOMParser/.test(rd.slice(rd.indexOf('function mmOpenModal'), rd.indexOf('function mmColors'))), '모달에 마크업 삽입이 없다');
   assert.ok(/ev\.source !== e\.frame\.contentWindow/.test(blk) && /Lib\.mermaidReply\(d, e\.id\)/.test(blk) && /r\.height/.test(blk) && !/innerHTML|insertAdjacent|\.svg|outerHTML|d\.(code|text|html|svg)/.test(blk), blk);
   const mm = rd.slice(rd.indexOf('function readMermaid(b, key)'), rd.indexOf('function readCode(b, ctx)'));
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|srcdoc|DOMParser/.test(mm), 'readMermaid 에 마크업 삽입이 없다');
@@ -7920,13 +7932,45 @@ t('mermaid 묶음: build.files 가 renderer/** 를 싣는다', () => {
   assert.ok(pk.build.files.includes('renderer/**'));
 });
 t('mermaid i18n 짝과 시험 모드', () => {
-  for (const k of ['read.mm.fail', 'read.mm.view.aria', 'read.mm.draw', 'read.mm.code', 'read.mm.big', 'read.mm.wait', 'read.mm.frame.aria']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  for (const k of ['read.mm.fail', 'read.mm.view.aria', 'read.mm.draw', 'read.mm.code', 'read.mm.big', 'read.mm.wait', 'read.mm.frame.aria', 'read.mm.close', 'read.mm.modal.aria']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.strictEqual(I.STR.ko['read.mm.fail'], '그림으로 그리지 못했습니다. 코드를 보입니다');
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   assert.ok(/'readmermaid'/.test(main) && /m === 'readmermaid'/.test(rd));
   // 시험 화면의 가짜 답변이 세 블록(시퀀스·순서도·틀린 문법)을 만든다
-  const fakeSrc = main.slice(main.indexOf("TEST_UI === 'readmermaid') { // 시험 전용"), main.indexOf("TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen')) {"));
+  assert.ok(/'readmermaidbig'/.test(main) && /m === 'readmermaidbig'/.test(rd) && /readDevMmBig/.test(rd));
+  const fakeSrc = main.slice(main.indexOf("TEST_UI === 'readmermaidbig')) { // 시험 전용"), main.indexOf("TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen')) {"));
   assert.ok(/sequenceDiagram/.test(fakeSrc) && /flowchart TD/.test(fakeSrc) && /loop/.test(fakeSrc) && /Note over/.test(fakeSrc));
+});
+t('mermaidOpenMsg: 키가 id 와 open 뿐이고 id 가 같고 open 이 true 일 때만', () => {
+  assert.strictEqual(L.mermaidOpenMsg({ id: 3, open: true }, 3), true);
+  for (const [v, id] of [[{ id: 3, open: true }, 4], [{ id: 3, open: 1 }, 3], [{ id: 3, open: 'true' }, 3], [{ id: 3, open: false }, 3], [{ id: 3 }, 3], [{ open: true }, 3], [{ id: 3, open: true, x: 1 }, 3], [{ id: '3', open: true }, 3], [null, 3], [undefined, 3], [[3, true], 3], ['x', 3], [5, 5]]) assert.strictEqual(L.mermaidOpenMsg(v, id), false, JSON.stringify(v));
+});
+t('mermaid 크게 보기 모달: 제자리 펼침 없음, 모달 프레임 격리, fit 처리, 그림 클릭 열기: 소스 점검', () => {
+  const rdir = path.join(__dirname, 'renderer');
+  const rd = fs.readFileSync(path.join(rdir, 'renderer.js'), 'utf8'); const fj = fs.readFileSync(path.join(rdir, 'mermaid-frame.js'), 'utf8');
+  const css = fs.readFileSync(path.join(rdir, 'style.css'), 'utf8'); const fh = fs.readFileSync(path.join(rdir, 'mermaid-frame.html'), 'utf8'); const ih = fs.readFileSync(path.join(rdir, 'index.html'), 'utf8');
+  // 제자리 펼침이 없어졌다
+  assert.ok(!/\.read-mm\.big/.test(css) && !/\.read-mm\.big/.test(rd) && !/_mmFit/.test(rd) && !/classList\.toggle\('big'/.test(rd) && !/MM_BIG|mm-big/.test(rd));
+  const rm = rd.slice(rd.indexOf('function readMermaid('), rd.indexOf('function readCode('));
+  assert.ok(!/\bbig\b/.test(rm.replace(/read\.mm\.big/g, '')) && !/marginLeft/.test(rm) && !/aria-pressed', 'false'\);\s*acts/.test(rm));
+  assert.ok(!/bigB\.setAttribute\('aria-pressed'/.test(rm), '크게 보기 단추는 일반 단추');
+  // 모달: 같은 모달 방식, 격리 프레임, allow-same-origin 없음
+  const mo = rd.slice(rd.indexOf('function mmOpenModal('), rd.indexOf('function mmCopyBtn('));
+  assert.ok(mo.length > 200 && /openModal\(bd, cl,/.test(mo) && /role', 'dialog'/.test(mo) && /aria-modal', 'true'/.test(mo) && /aria-label', T\('read\.mm\.modal\.aria'\)/.test(mo));
+  assert.ok(/sandbox', 'allow-scripts'\)/.test(mo) && !/allow-same-origin/.test(mo) && /maru-mm:\/\/frame\/index\.html/.test(mo) && /fit: true/.test(mo) && /MERMAID_TIMEOUT_MS/.test(mo));
+  assert.ok(/if \(mmModal \|\| typeof text/.test(mo), '이미 열려 있으면 무시');
+  assert.ok(/mmMap\.delete\(id\); frame\.remove\(\); bd\.replaceChildren\(\)/.test(mo) && /closeModal\(bd\)/.test(mo), '닫으면 프레임과 수신 항목을 없앤다');
+  assert.ok(/m\.prev = opener/.test(mo), '닫으면 크게 보기 단추로 돌아간다');
+  assert.ok(/function readMmDropAll\(\) \{ if \(mmModal\) mmModal\.close\(\);/.test(rd), '작업 공간을 바꾸거나 읽기 화면을 닫으면 모달도 닫는다');
+  assert.ok(!/function readMmPrune\(\)[^\n]*mmModal/.test(rd) && !/readRender[^\n]*mmModal\.close/.test(rd), '다시 그려도 모달은 닫지 않는다');
+  assert.ok(/id="dlg-mm"/.test(ih) && /\.dialog\.mm-modal\{[^}]*width:92vw;height:88vh/.test(css) && /\.dialog\.mm-modal\{[^}]*border:1px solid var\(--line2\)/.test(css));
+  // 메시지 수신: 프레임이 맞고 모양이 맞을 때만, 모달 프레임은 열 수 없다
+  assert.ok(/Lib\.mermaidOpenMsg\(d, e\.id\)\) \{ if \(!e\.modal/.test(rd) && /ev\.source !== e\.frame\.contentWindow/.test(rd));
+  // 프레임 스크립트: fit 은 불리언 true 일 때만, 4배 상한, 0.5 미만이면 가로 맞춤, 크기가 바뀌면 다시 맞춤, 그림 클릭은 모달 프레임에서 보내지 않는다
+  assert.ok(/fit = d\.fit === true/.test(fj) && /FIT_MAX = 4/.test(fj) && /FIT_MIN = 0\.5/.test(fj) && /s < FIT_MIN\) s = sw/.test(fj) && /Math\.min\(s, FIT_MAX\)/.test(fj));
+  assert.ok(/if \(fit\) fitSize\(sv\); else capSize\(sv\)/.test(fj) && /if \(fit\) \{ var s2 = out\.querySelector\('svg'\); if \(s2 && !busy\) fitSize\(s2\)/.test(fj));
+  assert.ok(/if \(!fit && curId !== null[^\n]*closest\('#out'\)/.test(fj) && /\{ id: curId, open: true \}/.test(fj));
+  assert.ok(/#out svg\{[^}]*cursor:zoom-in/.test(fh) && /html\.fit #out svg\{cursor:default\}/.test(fh));
 });
 t('mermaidBoxKey: 세션·답변·순서·코드가 같을 때만 같은 열쇠', () => {
   const k = (s, a, i, c) => L.mermaidBoxKey(s, a, i, c);
@@ -7946,7 +7990,7 @@ t('mermaid 재사용·테두리·표지·링크 차단·크기 상한: 소스 �
   assert.ok(/for \(const n of frag\) \{ if \(n === cur\) cur = cur\.nextSibling; else readList\.insertBefore\(n, cur\); \}/.test(rd) && /readMmPrune\(\);/.test(rd) && !/readList\.replaceChildren\(frag\)/.test(rd));
   assert.ok(/readMmDropAll\(\); readList\.replaceChildren\(\)/.test(rd), 'readReset 이 기억을 버린다');
   assert.ok(/mmKeep\.get\(ik\)/.test(rd) && /kept\.node\.parentNode === readList/.test(rd), '그림이 든 지난 답변 항목은 그대로 둔다');
-  assert.ok(/reattach: \(\) =>/.test(rd) && /entry\.sent = false/.test(rd) && /MERMAID_TIMEOUT_MS/.test(rd.slice(rd.indexOf('reattach: () =>'), rd.indexOf('mmMap.set(id, entry)'))), '다시 실린 프레임에 코드를 다시 보내고 5초 한도를 다시 건다');
+  assert.ok(/reattach: \(\) =>/.test(rd) && /entry\.sent = false/.test(rd) && /MERMAID_TIMEOUT_MS/.test(rd.slice(rd.indexOf('reattach: () =>'), rd.lastIndexOf('mmMap.set(id, entry)'))), '다시 실린 프레임에 코드를 다시 보내고 5초 한도를 다시 건다');
   // 2: 테두리와 표지(메인 문서의 요소, sticky, :root 변수만)
   assert.ok(/\.read-mm\{[^}]*border:1px solid var\(--line2\)/.test(css));
   assert.ok(/\.read-mm-srcw\{[^}]*position:sticky/.test(css) && /\.read-mm-src\{[^}]*var\(--/.test(css) && !/\.read-mm-src\{[^}]*#[0-9a-fA-F]{3}/.test(css));

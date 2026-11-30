@@ -10,7 +10,9 @@
 html{color-scheme:dark}
 html,body{margin:0;padding:0;background:transparent;overflow:auto;scrollbar-width:thin}
 #out{display:block;padding:8px 0}
-#out svg{display:block;margin:0 auto;max-width:100%;height:auto}
+#out svg{display:block;margin:0 auto;max-width:100%;height:auto;cursor:zoom-in}
+html.fit #out svg{cursor:default}
+html.fit,html.fit body{overflow-x:hidden}
 </style>
 </head>
 <body>
