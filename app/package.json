@@ -1,6 +1,6 @@
 {
   "name": "maru-app",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "description": "마루 데스크톱 앱 (터미널 + 주변 패널)",
   "main": "main.js",
@@ -94,7 +94,8 @@
           "!**/__pycache__/**",
           "!**/*.pyc",
           "!**/.DS_Store",
-          "!test-*.sh"
+          "!test-*.sh",
+          "!CLAUDE.md"
         ]
       },
       {
@@ -176,6 +177,7 @@
         "to": "payload/.claude/agents",
         "filter": [
           "**/*",
+          "!dev-*.md",
           "!**/__pycache__/**",
           "!**/*.pyc",
           "!**/.DS_Store"
