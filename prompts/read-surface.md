@@ -20,7 +20,8 @@ range: name | low | high | icon (optional)
 strip: header | value | small text (optional) | icon (optional)
 choice: question, then 2 to 5 lines "- option"
 next: text (up to 3 lines)
-Order: title, stat, check and warn, evidence, then choice or next. The app draws them in your order.
+Order: title, stat, warn, evidence, then choice or next. The app draws them in your order, but folds all check lines below the evidence.
+For several questions, write one section per question in the user's order. Its title is the answer.
 Say each fact once in the whole answer: numbers in stat, what you could not verify in check, risks in warn. Do not repeat a stat as a check or a note.
 One item holds one fact in ONE sentence. Never two sentences. title: the result, not the topic; one fact (about 30 characters); never two facts joined by a comma. stat: one thing per stat; the value is one number or one word (max 10 characters); the note is a short phrase (about 20). card description: one sentence (about 60). One card group uses one axis of tags.
 Card tag for a status: use one fixed word and the app adds an icon. Safe: ok, 안전. Caution: warn, 주의. Fail: fail, 실패. Other words get no icon.

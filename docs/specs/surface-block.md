@@ -49,7 +49,7 @@
 - 연달은 `card`, `check`, `warn`, `range`, `strip` 줄은 한 묶음이다.
 - 아이콘 허용 목록: sun, cloud, rain, snow, storm, wind, fog, moon, up, down, flat, check, warn, clock, calendar, money, home, user, file, star. 목록 밖은 아이콘 없이 그린다.
 - 카드 태그 `ok`·`안전`, `warn`·`주의`, `fail`·`실패` 는 상태 아이콘을 붙인다(`surfTagKind`).
-- 그리는 순서는 쓴 순서다. 지시문이 title, stat, check·warn, 근거, choice·next 순을 안내한다.
+- 그리는 순서는 쓴 순서다. 지시문이 title, stat, warn, 근거, choice·next 순을 안내한다. 예외는 check 다. 앱이 블록의 모든 check 를 모아 근거 뒤, 끝의 choice 앞에 접힌 묶음 하나로 그린다(머리줄 「확인」 + 확인 못 함·안 함 개수, 기본 접힘).
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |

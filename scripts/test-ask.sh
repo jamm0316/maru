@@ -295,6 +295,17 @@ hk_bg "$T/in.json" MARU_ASK_WAIT=20; wait_req
 mkans 'A(questions=[{"question":"바꿔치기","options":[]}], answers={QT[0]:"옵션0"})'; wait_done
 check "답 파일의 questions 는 무시하고 원본(추가 필드 포함)을 돌려줌" jqe --slurpfile q "$T/qs.json" '.hookSpecificOutput.updatedInput.questions == $q[0]' "$T/so"
 
+echo "== 답이 chat(더 대화하기)이면 서명이 맞을 때만 deny"
+reset; IN '[Q(0),Q(1)]'; hk_bg "$T/in.json" MARU_ASK_WAIT=20; wait_req; mkans 'A(action="chat", answers={})'
+wait_done || bad "chat: 훅이 안 끝남"
+check "chat: deny 와 이유 한 줄, updatedInput 없음" jqe '.hookSpecificOutput.hookEventName == "PreToolUse" and .hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | test("did not answer")) and (.hookSpecificOutput | has("updatedInput") | not)' "$T/so"
+checkall "chat: exit 0, 요청·답 파일 없음" [ $RC = 0 ] '&&' [ ! -e "$APP/$SID.ask.json" ] '&&' [ ! -e "$APP/$SID.ask.ans.json" ] '&&' only_askon
+run_bad "chat: 서명 없음" mkans 'A(action="chat", answers={}, _post={"sig":None})'
+run_bad "chat: 다른 키로 서명" mkans 'A(action="chat", answers={}, key=os.environ["TKEY2"])'
+run_bad "chat: terminal 로 서명하고 chat 으로 제출" mkans 'A(action="terminal", answers={}, _post={"action":"chat"})'
+run_bad "chat: answer 로 서명하고 chat 으로 제출" mkans 'A(_post={"action":"chat"})'
+run_bad "chat: 다른 id 로 서명" mkans 'A(action="chat", answers={}, id="toolu_other", _post={"id":ID})'
+
 echo "== 답이 terminal 이면 출력 없음"
 reset; IN '[Q(0),Q(1)]'; hk_bg "$T/in.json" MARU_ASK_WAIT=20; wait_req; mkans 'A(action="terminal")'
 wait_done || bad "terminal: 훅이 안 끝남"; quiet_done "action terminal"
@@ -574,7 +585,7 @@ assert "matcher" not in first and first["hooks"][0]["command"].endswith("agent-s
 ' "$REPO/.claude/settings.json"
 
 echo "== 훅은 AskUserQuestion 에만"
-check "ask-hook.sh 는 tool_name 이 AskUserQuestion 일 때만 결정을 낸다(결정 값 "allow" 가 한 곳뿐, deny·ask 없음)" sh -c 'c=$(grep -v "^[[:space:]]*#" "$1"); [ "$(printf "%s\n" "$c" | grep -c "\"allow\"")" = 1 ] && ! printf "%s\n" "$c" | grep -q "\"deny\"\|\"ask\""' _ "$AH"
+check "ask-hook.sh 는 tool_name 이 AskUserQuestion 일 때만 결정을 낸다(결정 값 "allow" 와 "deny" 가 한 곳씩, ask 없음)" sh -c 'c=$(grep -v "^[[:space:]]*#" "$1"); [ "$(printf "%s\n" "$c" | grep -c "\"allow\"")" = 1 ] && [ "$(printf "%s\n" "$c" | grep -c "\"deny\"")" = 1 ] && ! printf "%s\n" "$c" | grep -q "\"ask\""' _ "$AH"
 check "훅 안에서 외부 프로그램(openssl·subprocess)을 부르지 않음" sh -c '! grep -v "^[[:space:]]*#" "$1" | grep -q "openssl\|subprocess\|os.system\|import ssl"' _ "$AH"
 
 echo "== 실제 data/ 에 쓰지 않음"

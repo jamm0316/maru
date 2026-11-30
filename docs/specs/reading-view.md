@@ -38,10 +38,10 @@
 |---|---|
 | Esc 멈춤 | Esc 한 번을 쓴다. 입력창이 비고 첨부가 없을 때만 Ctrl+C 를 쓴다(`stopVerdict`, `READ_STOP_ESC`, `READ_STOP_CLEAR`). 질문 카드가 떠 있으면 멈추지 않는다 |
 | 세션 다시 시작 | 끝난 세션만(`readEndedOf`). 1초에 한 번. 확인 창을 기다리는 동안 두 번째 요청을 받지 않는다 |
-| 슬래시 명령 | 내장은 `clear`, `compact`, `exit` 만(`SLASH_BASE`). 디스크의 스킬·명령은 `SLASH_BLOCK` 에 없을 때만 |
+| 슬래시 명령 | 내장은 `clear`, `compact`, `exit` 만(`SLASH_BASE`). 디스크의 스킬·명령은 `SLASH_BLOCK` 에 없을 때만. 글 중간의 `/낱말`(`slashTokenAt`)에는 스킬·사용자 명령만 목록으로 띄우고 그 조각만 채운다(`slashTokenFill`). 이 글은 명령이 아니라 보통 글로 보낸다 |
 | 이미지 | 클립보드·바이트·끌어다 놓기로 첨부한다. main 이 파일로 쓰고 토큰만 렌더러에 준다. 바이트는 10MB 이하. 보낼 때 `readSendWithImages` |
 | 채울 글 띠 | 최대 `READ_FILL_MAX`(3)개. "채우기"는 `read:fill-take`, "버리기"는 `read:fill-drop`. 첨부가 있거나 입력창에 글이 있으면 채우지 않는다 |
-| 붙여넣기 카드 | 여러 줄이거나 800자 이상이면 접는다. 카드 최대 5개. 카드 글을 합친 길이도 16000자 이하. 슬래시로 시작하면 카드를 막는다(`readPasteCmdBlock`) |
+| 붙여넣기 카드 | 여러 줄이거나 800자 이상이면 접는다. 카드 최대 5개. 보낼 때 카드 글마다 위아래에 `<PASTEDn>` 줄을 넣는다(`readPasteSend`, n 은 붙여넣은 순서). 이름 줄까지 합친 길이가 16000자 이하. 슬래시로 시작하면 카드를 막는다(`readPasteCmdBlock`) |
 | 파일 끌어다 놓기 | 경로 1~10개. 경로마다 큰따옴표로 감싼다(`buildDropMessage`). 10초에 20번까지. 이미지는 첨부 길로 간다 |
 | 컨텍스트 사용량 | 상태줄 명령(`scripts/usage-status.sh`)이 `<sid>.ctx` 에 `{v,at,pct,size}` 를 쓴다. `ctxView` 가 70% 이상 mid, 90% 이상 high |
 

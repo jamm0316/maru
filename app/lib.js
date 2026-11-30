@@ -4695,11 +4695,20 @@ function readPasteJoin(cards, ta) {
   if (tail !== '') parts.push(tail);
   return parts.join('\n\n');
 }
+// 카드의 이름: 붙여넣은 순서대로 PASTED1, PASTED2 … 사용자가 입력창의 글에서 이 이름으로 카드를 가리킨다
+const readPasteName = (i) => 'PASTED' + (i + 1);
+// 실제로 보내는 글: readPasteJoin 과 같은 순서이되 카드 글마다 위아래를 <PASTEDn> </PASTEDn> 줄로 감싼다. 길이 한도는 이 글로 센다
+function readPasteSend(cards, ta) {
+  const parts = (Array.isArray(cards) ? cards : []).map(readPasteNorm).filter((x) => x.trim() !== '').map((x, i) => '<' + readPasteName(i) + '>\n' + x + '\n</' + readPasteName(i) + '>');
+  const tail = typeof ta === 'string' ? ta.replace(/\r\n?/g, '\n').trim() : '';
+  if (tail !== '') parts.push(tail);
+  return parts.join('\n\n');
+}
 // 새 붙여넣기를 카드로 받을 수 있나: { ok:true } | { ok:false, reason:'max'(카드가 이미 5개) | 'toolong'(합친 글이 READ_SEND_MAX 를 넘는다) }
 function readPasteAccept(cards, ta, text) {
   const cur = Array.isArray(cards) ? cards : [];
   if (cur.length >= READ_PASTE_MAX_CARDS) return { ok: false, reason: 'max' };
-  if (readPasteJoin([...cur, text], ta).length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
+  if (readPasteSend([...cur, text], ta).length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
   return { ok: true };
 }
 // 카드가 있는데 슬래시 명령을 보내려 하나(입력창의 글이나 합친 글이 / 로 시작): 보내지 않는다
@@ -4711,7 +4720,7 @@ function readPasteUnfold(value, start, end, text, restCards) {
   const v = typeof value === 'string' ? value : ''; const t = readPasteNorm(text);
   const s = Number.isInteger(start) ? Math.min(Math.max(start, 0), v.length) : v.length; const e = Number.isInteger(end) ? Math.min(Math.max(end, s), v.length) : s;
   const next = v.slice(0, s) + t + v.slice(e);
-  if (readPasteJoin(restCards, next).length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
+  if (readPasteSend(restCards, next).length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
   return { ok: true, value: next, caret: s + t.length };
 }
 // ---- 읽기 화면 "채울 글 띠": 앱이 만든 글을 터미널에 쓰지 않고 읽기 입력창 위에 띄워 둔다(순수 함수). 대기열은 작업 공간마다 최대 READ_FILL_MAX 개, 메모리에만 둔다 ----
@@ -4741,14 +4750,14 @@ function readFillTake(list, id) {
 // 렌더러에 보낼 모양: [{ id, text }]
 function readFillView(list) { return Array.isArray(list) ? list.filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string').map((x) => ({ id: x.id, text: x.text })) : []; }
 // 입력창의 글(cur)에 띠의 글(add)을 넣을 글을 만든다: 입력창이 비어 있으면 그대로 채운다(mode 'fill'), 쓰던 글이 있으면 줄바꿈 뒤에 덧붙인다(mode 'append', 쓰던 글 끝의 공백·빈 줄은 줄바꿈 하나로 바뀐다). 합친 글이 READ_SEND_MAX 를 넘으면 { ok:false, reason:'toolong' }
-// cards(붙여넣은 글 카드의 글 목록, 선택): 있으면 보낼 때 앞에 붙는 카드 글까지 합친 길이(readPasteJoin)로 판정한다. 만들어 주는 text 에는 카드를 넣지 않는다
+// cards(붙여넣은 글 카드의 글 목록, 선택): 있으면 보낼 때 앞에 붙는 카드 글까지 합친 길이(readPasteSend)로 판정한다. 만들어 주는 text 에는 카드를 넣지 않는다
 function readFillAppend(cur, add, cards) {
   if (typeof add !== 'string' || add.trim() === '') return { ok: false, reason: 'empty' };
   const c = typeof cur === 'string' ? cur : '';
   const mode = c.trim() === '' ? 'fill' : 'append';
   const text = mode === 'fill' ? add : c.replace(/\s+$/, '') + '\n' + add;
   if (text.length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
-  if (Array.isArray(cards) && cards.length > 0 && readPasteJoin(cards, text).length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
+  if (Array.isArray(cards) && cards.length > 0 && readPasteSend(cards, text).length > READ_SEND_MAX) return { ok: false, reason: 'toolong' };
   return { ok: true, mode, text };
 }
 // ---- 읽기 화면 질문 카드(순수 함수): 훅이 넘긴 질문 요청 파일을 검증하고, 사용자의 선택으로 답 값을 만든다. 앱은 답을 스스로 만들지 않는다 ----
@@ -4856,7 +4865,7 @@ const askHex = (s) => Buffer.from(s, 'utf8').toString('hex');
 // @MX:ANCHOR [ask-sign-text] 서명할 글을 만든다
 // @MX:SPEC docs/specs/ask-hook.md
 function askSignText(req, action, answers) {
-  if (!req || typeof req.id !== 'string' || (action !== 'answer' && action !== 'terminal')) return null;
+  if (!req || typeof req.id !== 'string' || (action !== 'answer' && action !== 'terminal' && action !== 'chat')) return null;
   const lines = ['maru-ask-v2', req.id, action];
   if (action === 'answer') {
     if (!Array.isArray(req.questions) || !answers) return null;
@@ -4917,7 +4926,7 @@ function askBuildAnswer(req, picks, nowSec) {
 // sig: askSignText 로 만든 글의 서명(16진수 소문자). 아니면 null
 function askAnswerJson(req, action, answers, sig) {
   if (typeof sig !== 'string' || !/^[0-9a-f]{2,1024}$/.test(sig)) return null;
-  const act = action === 'answer' ? 'answer' : 'terminal';
+  const act = action === 'answer' ? 'answer' : action === 'chat' ? 'chat' : 'terminal';
   return JSON.stringify({ v: 2, id: req.id, action: act, answers: act === 'answer' ? answers : {}, sig }) + '\n';
 }
 // 포그라운드 프로세스가 Claude Code 인가(순수). 허용 목록 방식이다: 이름을 모르거나 비었거나 셸이면 아니다.
@@ -6400,6 +6409,28 @@ function slashFilter(items, q) {
     return items.filter((x) => x && typeof x.name === 'string' && tier(x) < 3).map((x, i) => ({ x, i })).sort((a, b) => tier(a.x) - tier(b.x) || k(a.x) - k(b.x) || a.i - b.i).map((o) => o.x);
   } catch { return []; }
 }
+// 커서가 놓인 `/낱말` 조각(순수): { start, end, q, whole } | null. 조각은 글의 맨 앞이나 공백·줄바꿈 뒤의 `/` 에서 시작하고 커서에서 끝난다. 커서 바로 뒤가 공백·줄바꿈·글의 끝이어야 한다
+// whole 은 입력창 전체가 `/낱말` 하나일 때(명령을 보내려는 경우). 아니면 글 중간에서 스킬 이름을 쓰는 중이다. q 는 `/` 뒤의 글(소문자)
+function slashTokenAt(value, caret) {
+  try {
+    if (typeof value !== 'string' || !Number.isInteger(caret) || caret < 1 || caret > value.length) return null;
+    if (caret < value.length && !/\s/.test(value[caret])) return null;
+    let s = caret;
+    while (s > 0 && !/\s/.test(value[s - 1])) s--;
+    if (value[s] !== '/') return null;
+    const q = value.slice(s + 1, caret);
+    if (!/^[A-Za-z0-9:_-]{0,64}$/.test(q)) return null; // 경로(/a/b)나 다른 글자가 섞이면 이름이 아니다
+    return { start: s, end: caret, q: q.toLowerCase(), whole: /^\/\S*$/.test(value) };
+  } catch { return null; }
+}
+// 조각을 `/이름 ` 으로 바꾼 글과 커서 자리(순수): { value, caret } | null
+function slashTokenFill(value, tok, name) {
+  try {
+    if (typeof value !== 'string' || !tok || !SLASH_NAME_RE.test(name) || !Number.isInteger(tok.start) || !Number.isInteger(tok.end) || tok.start < 0 || tok.end > value.length || tok.start >= tok.end || value[tok.start] !== '/') return null;
+    const tail = value.slice(tok.end); const ins = '/' + name + (/^[ \t]/.test(tail) ? '' : ' ');
+    return { value: value.slice(0, tok.start) + ins + tail, caret: tok.start + ins.length };
+  } catch { return null; }
+}
 // 입력창에서 Enter 를 눌렀을 때의 동작(순수): 'send' | 'fill' | 'none' | 'wait'. items 는 목록(아직 못 받았으면 null), open 은 목록이 열려 있고 항목이 보이는가
 function slashEnterAction(text, items, open) {
   try {
@@ -6556,7 +6587,7 @@ const api = {
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
-  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteJoin, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, readFillAppend, ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, readFillAppend, ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
   surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
 };

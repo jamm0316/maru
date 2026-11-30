@@ -5664,7 +5664,7 @@ t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크
   assert.ok(Buffer.byteLength(pr) <= 4400 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
   for (const w of ['line:', 'bars:', 'range:', 'strip:', 'warn']) assert.ok(pr.includes(w), w);
   assert.ok(/trend over time is line/.test(pr) && /bare number/.test(pr) && /in your order/.test(pr));
-  assert.ok(pr.includes('Order: title, stat, check and warn, evidence, then choice or next')); // §27: 읽는 순서
+  assert.ok(pr.includes('Order: title, stat, warn, evidence, then choice or next') && pr.includes('folds all check lines below the evidence')); // §27: 읽는 순서
   for (const w of ['Do not invent numbers', 'An option or next line is the exact message']) assert.ok(pr.includes(w), w);
 });
 t('그래프·아이콘 그리기는 createElementNS 만(innerHTML 없음), 색 변수·표지 한 번', () => {
@@ -6802,6 +6802,25 @@ t('slash 화면 판정: 명령 안내 줄이 있어도 사후 확인 통과, 확
   assert.strictEqual(L.promptBoxSlash(mk([B, '❯ /clear', B, '  ❯ /clear-cache  x'], 1, 9), '/clear').ok, false);
   assert.strictEqual(L.promptBoxSlash(mk([B, '❯ /clear', B, '  ❯ /Clear   x'], 1, 9), '/clear').ok, true); // 이름 비교는 대소문자를 가리지 않는다(보낼 이름은 slashCmdOf 가 소문자로 읽는다)
 });
+t('슬래시 목록: 글 중간의 /낱말 조각 찾기·채우기(순수)', () => {
+  assert.deepStrictEqual(L.slashTokenAt('/com', 4), { start: 0, end: 4, q: 'com', whole: true });
+  assert.deepStrictEqual(L.slashTokenAt('/', 1), { start: 0, end: 1, q: '', whole: true });
+  const v = '문서를 써 줘.\n/Notion-api';
+  assert.deepStrictEqual(L.slashTokenAt(v, v.length), { start: 9, end: v.length, q: 'notion-api', whole: false }, '줄바꿈 뒤의 조각');
+  assert.deepStrictEqual(L.slashTokenAt('이건 /rec 로 찾아', 7), { start: 3, end: 7, q: 'rec', whole: false }, '커서 뒤가 공백이면 조각');
+  assert.strictEqual(L.slashTokenAt('이건 /rec 로 찾아', 6), null, '낱말 가운데의 커서는 조각이 아니다');
+  assert.strictEqual(L.slashTokenAt('a/b', 3), null, '낱말 중간의 / 는 아니다');
+  assert.strictEqual(L.slashTokenAt('파일 /etc/hosts', 13), null, '경로는 아니다');
+  assert.strictEqual(L.slashTokenAt('글 /한글', 5), null); assert.strictEqual(L.slashTokenAt('글', 0), null); assert.strictEqual(L.slashTokenAt(null, 1), null); assert.strictEqual(L.slashTokenAt('/a', 9), null);
+  const tok = L.slashTokenAt(v, v.length);
+  assert.deepStrictEqual(L.slashTokenFill(v, tok, 'notion-api-spec'), { value: '문서를 써 줘.\n/notion-api-spec ', caret: 26 });
+  const t2 = L.slashTokenAt('이건 /rec 로 찾아', 7);
+  assert.deepStrictEqual(L.slashTokenFill('이건 /rec 로 찾아', t2, 'recall'), { value: '이건 /recall 로 찾아', caret: 10 }, '뒤에 공백이 있으면 더 넣지 않는다');
+  assert.strictEqual(L.slashTokenFill(v, tok, 'Bad Name'), null); assert.strictEqual(L.slashTokenFill('abc', { start: 0, end: 2 }, 'x'), null); assert.strictEqual(L.slashTokenFill(v, null, 'x'), null);
+  const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(ren.includes("readCmdTok && !readCmdTok.whole ? items.filter((x) => x && x.kind !== 'builtin')"), '글 중간에서는 기본 명령을 목록에 넣지 않는다');
+  assert.ok(ren.includes('Lib.slashTokenFill(readTa.value, readCmdTok, name)') && ren.includes('!readCmdShown.some((y) => y.name === readCmdTok.q)'), '조각만 바꾸고, 이름을 끝까지 썼으면 Enter 를 가로채지 않는다');
+});
 t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
@@ -7019,7 +7038,8 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
     '.ws .dot.busy', '.ws .dot.waiting', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
-    '.read-status.wait', '.read-input-note.wait', ':root'
+    '.read-status.wait', '.read-input-note.wait', ':root',
+    '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
   const bad = [];
@@ -7568,9 +7588,12 @@ t('붙여넣은 글 카드: 합친 글·한도·명령 차단·풀기(순수)', 
   assert.deepStrictEqual(L.readPasteAccept(['a', 'b', 'c', 'd'], '', 'e'), { ok: true });
   assert.deepStrictEqual(L.readPasteAccept(['a', 'b', 'c', 'd', 'e'], '', 'f'), { ok: false, reason: 'max' });
   assert.deepStrictEqual(L.readPasteAccept(['x'.repeat(max - 10)], 'y'.repeat(20), 'z'), { ok: false, reason: 'toolong' });
-  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - 3)], '', 'zz').ok, false, '카드 사이 빈 줄 구분자(2자)까지 센다');
-  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - 4)], '', 'zz').ok, true);
-  assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max)).ok, true); assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max + 1)).ok, false);
+  assert.strictEqual(L.readPasteSend(['A1\nA2', 'B'], '입력창 글'), '<PASTED1>\nA1\nA2\n</PASTED1>\n\n<PASTED2>\nB\n</PASTED2>\n\n입력창 글', '카드마다 위아래에 이름 줄, 입력창 글은 맨 뒤에 그대로');
+  assert.strictEqual(L.readPasteSend(['A\n'], ''), '<PASTED1>\nA\n</PASTED1>'); assert.strictEqual(L.readPasteSend([], '  글  '), '글'); assert.strictEqual(L.readPasteName(0), 'PASTED1');
+  const tag = '<PASTED1>\n\n</PASTED1>'.length; const tag2 = tag + 2 + tag; // 카드 한 개의 이름 줄 길이(21자), 두 개와 사이 빈 줄
+  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - tag2 - 1)], '', 'zz').ok, false, '이름 줄과 카드 사이 빈 줄까지 센다');
+  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - tag2 - 2)], '', 'zz').ok, true);
+  assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max - tag)).ok, true); assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max - tag + 1)).ok, false);
   assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '/compact'), true); assert.strictEqual(L.readPasteCmdBlock([], '/compact'), false);
   assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '평범한 글'), false); assert.strictEqual(L.readPasteCmdBlock(['/etc/hosts\n내용'], ''), true, '합친 글이 / 로 시작해도 막는다');
   assert.deepStrictEqual(L.readPasteUnfold('앞뒤', 1, 1, 'X\nY\n', []), { ok: true, value: '앞X\nY뒤', caret: 4 });
@@ -7584,7 +7607,7 @@ t('붙여넣은 글 카드: 렌더러·문구·보내기 연결(원문 검사)',
   const rp = ren.slice(ren.indexOf('function renderReadPastes'), ren.indexOf('function renderReadInput'));
   assert.ok(rp.length > 500 && !/innerHTML|insertAdjacentHTML/.test(rp) && rp.includes("el('span', 'read-pcard-pre'") && rp.includes('readPasteTitle.textContent') && rp.includes('readPastePre.textContent'));
   assert.ok(ren.includes('{ readPasteFromEvent(e); return; }') && ren.includes('window.maru.readPasteBytes(id, new Uint8Array'), '이미지 붙여넣기 길은 그대로');
-  assert.ok(ren.includes('const out = cardTexts.length ? Lib.readPasteJoin(cardTexts, raw) : raw') && ren.includes('window.maru.readSend(id, out)') && ren.includes('Lib.readPasteCmdBlock(cardTexts, raw)'));
+  assert.ok(ren.includes('const out = cardTexts.length ? Lib.readPasteSend(cardTexts, raw) : raw') && ren.includes('window.maru.readSend(id, out)') && ren.includes('Lib.readPasteCmdBlock(cardTexts, raw)'));
   assert.ok(ren.includes('const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id))') && ren.indexOf('res && res.ok === true) {\n      { const rest') > 0, '보내기에 성공했을 때만 카드를 지운다');
   assert.ok(ren.includes('readPasteOpenId !== null) { e.preventDefault(); readPasteClose(true); return; }') && ren.indexOf('readPasteOpenId !== null) { e.preventDefault()') < ren.indexOf('readStopNow();\n'), 'Esc: 미리보기가 열려 있으면 닫기만 한다');
   assert.ok(ren.includes('readPasteCards().length === 0); //'), '카드가 있으면 입력창이 비어도 보내기 단추가 켜진다');
@@ -7595,7 +7618,7 @@ t('붙여넣은 글 카드: 렌더러·문구·보내기 연결(원문 검사)',
   assert.ok(/'readpaste', 'readpasteopen'/.test(main) && /FAKE_TALK = [^\n]*'readpasteopen'/.test(main) && /FAKE_READ_SEND = [^\n]*'readpasteopen'/.test(main) && ren.includes("m === 'readpasteopen'"));
   const keys = ['aria', 'label', 'labelc', 'remove', 'open', 'head', 'unfold', 'close', 'pre.aria'].map((k) => 'read.paste.' + k).concat(['read.input.pastemax', 'read.input.pastelong', 'read.input.pastecmd']);
   for (const lg of I.LANGS) for (const k of keys) { const s = I.STR[lg][k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude|마루|Maru/i.test(s), lg + ':' + k); }
-  assert.strictEqual(I.t('ko', 'read.paste.label', { n: '1,200' }), '붙여넣은 글 · 1,200줄'); assert.strictEqual(I.t('ko', 'read.paste.labelc', { n: '1,500' }), '붙여넣은 글 · 1,500자');
+  assert.strictEqual(I.t('ko', 'read.paste.label', { name: 'PASTED1', n: '1,200' }), 'PASTED1 · 1,200줄'); assert.strictEqual(I.t('ko', 'read.paste.labelc', { name: 'PASTED2', n: '1,500' }), 'PASTED2 · 1,500자');
   assert.strictEqual(I.t('ko', 'read.paste.head', { lines: '24', chars: '1,030' }), '붙여넣은 글 · 24줄 · 1,030자');
   assert.strictEqual(I.STR.ko['read.paste.remove'], '붙여넣은 글 빼기'); assert.strictEqual(I.STR.ko['read.paste.unfold'], '입력창에 풀기');
   assert.ok(I.t('ko', 'read.input.pastelong', { max: '16,000' }).includes('16,000'));
@@ -7638,8 +7661,8 @@ t('띠·카드 보강: 터미널 길은 예전 검사를 그대로 하고, 읽�
 t('띠: 덧붙이기 길이 판정에 카드 글이 들어간다(순수)', () => {
   const max = L.READ_SEND_MAX;
   assert.strictEqual(L.readFillAppend('쓰던 글', '새 글').ok, true);
-  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 8)]).ok, false, '카드 글(+구분 2자)과 합쳐 한도를 넘는다');
-  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 12)]).ok, true);
+  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 29)]).ok, false, '카드 글(+이름 줄 21자+구분 2자)과 합쳐 한도를 넘는다');
+  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 33)]).ok, true);
   assert.strictEqual(L.readFillAppend('', '새 글', ['c'.repeat(max)]).reason, 'toolong');
   assert.deepStrictEqual(L.readFillAppend('쓰던 글', '새 글', []), { ok: true, mode: 'append', text: '쓰던 글\n새 글' }, '카드 글은 만든 글에 들어가지 않는다');
   assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '/compact'), true); assert.strictEqual(L.readPasteCmdBlock(['/경로\n내용'], '평범'), true);
@@ -7821,11 +7844,13 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.ok(/readAskAnswer: \(id, payload\) => ipcRenderer\.invoke\('read:ask-answer'/.test(pre));
   assert.ok(/'readask', 'readasked'/.test(main) && /FAKE_TALK = [^\n]*'readasked'/.test(main) && /FAKE_READ_SEND = [^\n]*'readasked'/.test(main));
   assert.ok(/id="read-ask"/.test(html) && !/innerHTML/.test(ren.slice(ren.indexOf('const readAskEl'), ren.indexOf('function renderReadStatus'))), '질문 글은 textContent 로만');
-  assert.ok(/e\.key === 'Enter' && !e\.isComposing && e\.keyCode !== 229\) e\.preventDefault\(\)/.test(ren) && /if \(readAskCur\(\)\) \{ if \(readUx\(\) === 'busy'/.test(ren), '글 칸 Enter 는 보내지 않고 Esc 멈추기는 막는다');
+  assert.ok(ren.includes("if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;") && ren.includes("readAskSel[qi].otherOn && readAskComplete(cur)) readAskSend('answer');") && ren.includes('if (e.repeat || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;') && /if \(readAskCur\(\)\) \{ if \(readUx\(\) === 'busy'/.test(ren), '글 칸 Enter 는 답이 다 있을 때만 보내고(조합 중·반복 입력 제외) Esc 멈추기는 막는다');
   assert.ok(!/hasAsk/.test(ren) && !/ws\.ask/.test(ren + main), '활성이 아닌 작업 공간에는 질문이 뜨지 않으므로 목록의 질문 알약은 없다');
   assert.ok(/white-space:pre-wrap/.test(css.slice(css.indexOf('.read-ask-qt{'), css.indexOf('.read-ask-qt{') + 160)) && /readAskLeftShow\(\) \? T\('read\.ask\.left'\)/.test(ren), '질문 글 줄바꿈은 pre-wrap, 카드가 사라진 안내는 상태 줄');
   const askCss = css.slice(css.indexOf('.read-ask{'), css.indexOf('.read-ask-av{') + 80);
-  assert.ok(askCss.length > 500 && !/var\(--or/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|15|16|18|20)px/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황·--warn 없음, 글자는 12·14px, 단추는 --ink 테두리');
+  assert.ok(askCss.length > 500 && (askCss.match(/var\(--or\)/g) || []).length === 3 && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--or\)/.test(askCss) && !/--or2/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|15|16|18|20)px/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px, 단추는 --ink 테두리');
+  assert.strictEqual(L.askSignText({ id: 'toolu_1', questions: [{ question: 'q' }] }, 'chat', {}), 'maru-ask-v2\ntoolu_1\nchat', '더 대화하기도 서명한다(세 줄)');
+  assert.strictEqual(L.askAnswerJson({ id: 'toolu_1' }, 'chat', {}, 'ab'), '{"v":2,"id":"toolu_1","action":"chat","answers":{},"sig":"ab"}\n'); assert.strictEqual(L.askSignText({ id: 'toolu_1' }, 'other', {}), null);
   for (const k of ['title', 'meta', 'min', 'sec', 'aria', 'single', 'multi', 'other', 'other.aria', 'foot', 'term', 'send', 'sending', 'termnote', 'done', 'doneby', 'termby', 'expired', 'err.expired', 'err.busy-ui', 'err.save', 'err.stale', 'err.incomplete', 'err.conflict', 'err.badtext', 'err.toolong', 'err.invalid', 'lost.title', 'lost', 'openterm', 'left']) { assert.ok(I.STR.ko['read.ask.' + k] && I.STR.en['read.ask.' + k], k); }
   assert.ok(I.STR.ko['read.ask.err.toolong'].includes('답이 너무 깁니다(2000자까지)') && I.STR.ko['read.ask.lost'].includes('답이 전달되지 않았을 수 있습니다. 터미널을 확인하세요.'));
   for (const k of ['read.input.ask', 'read.input.askesc']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);

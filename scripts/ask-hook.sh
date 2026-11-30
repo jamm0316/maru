@@ -218,6 +218,9 @@ def sig_ok(n, sig, msg):
     exp = b"\x00\x01" + b"\xff" * (256 - 3 - 51) + b"\x00" + DIGEST_INFO + hashlib.sha256(msg).digest()
     return hmac.compare_digest(em, exp)
 
+CHAT = object()   # read_answer 가 돌려주는 표지: 사용자가 답하지 않고 더 대화하기를 골랐다
+CHAT_REASON = "The user did not answer. The user wants to talk about this question first. Do not ask it again now. Stop and wait for the user's next message."
+
 def read_answer(name, rid, qtexts, n):
     # 검증을 통과한 answers 딕셔너리를 돌려준다. 답 파일이 terminal 이거나 검증·서명에 실패하면 None.
     st0 = os.lstat(name, dir_fd=dfd)
@@ -230,11 +233,14 @@ def read_answer(name, rid, qtexts, n):
     if not isinstance(a, dict) or type(a.get("v")) is not int or a["v"] != 2 or a.get("id") != rid:
         return None
     action = a.get("action")
-    if action not in ("answer", "terminal"):
+    if action not in ("answer", "terminal", "chat"):
         return None
     ans = a.get("answers")
     if action == "terminal":
         return None   # 서명이 맞아도 틀려도 출력은 없다(터미널로)
+    if action == "chat":
+        # 답하지 않고 더 대화하기: 서명이 맞을 때만 CHAT. 틀리면 출력 없이 터미널로
+        return CHAT if sig_ok(n, a.get("sig"), make_message(rid, action, qtexts, {})) else None
     if not isinstance(ans, dict) or set(ans) != set(qtexts):
         return None
     for k in qtexts:
@@ -333,7 +339,13 @@ def main():
                 got = read_answer(ans, rid, qtexts, n)
             except Exception:
                 got = None
-            if got is not None:
+            if got is CHAT:
+                out = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                         "permissionDecisionReason": CHAT_REASON}},
+                                 ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+                sys.stdout.buffer.write(out)
+                sys.stdout.buffer.flush()
+            elif got is not None:
                 out = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
                                                          "updatedInput": {**ti, "answers": got}}},
                                  ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"

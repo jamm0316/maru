@@ -204,7 +204,7 @@ function bumpReadStat(key) {
 // 훅(scripts/ask-hook.sh)이 <세션 id>.ask.json 에 질문을 쓰고, 앱이 <세션 id>.ask.ans.json 에 사용자가 고른 답을 쓴다. 터미널에는 아무것도 쓰지 않는다.
 // <세션 id>.askon 은 "사용자가 지금 이 세션의 읽기 화면을 볼 수 있다"는 빈 표지다(10초마다 mtime 갱신; 훅은 30초 안일 때만 질문을 넘긴다). 조건은 L.askWantOn: 읽기 화면이 켜져 있고·활성 작업 공간이고·앱 창이 보이고(숨김·최소화 아님)·화면이 잠겨 있지 않고·pty 가 살아 있다. 깨지면 바로 지운다.
 // 약속 v2: 요청 <sid>.ask.json 은 훅이 쓰고(pid 포함), 답 <sid>.ask.ans.json 은 앱이 쓴다(RSA 서명 포함). 서명 개인키는 이 프로세스의 메모리에만 있고, 공개키 n 만 pty 환경 변수 MARU_ASK_PUB 로 나간다.
-// 앱은 답을 스스로 만들지 않는다: 기본 선택·시간 초과 자동 답·이전 답 재사용이 없다. 예외는 action:"terminal"(답이 아니라 "터미널로 물러나라"는 신호)뿐이다. 권한 확인(도구 실행 허락)과 관련된 파일에는 반응하지 않는다.
+// 앱은 답을 스스로 만들지 않는다: 기본 선택·시간 초과 자동 답·이전 답 재사용이 없다. 예외는 action:"terminal"(답이 아니라 "터미널로 물러나라"는 신호)뿐이다. action:"chat" 은 사용자가 카드에서 누른 「더 대화하기」이며 앱이 스스로 만들지 않는다. 권한 확인(도구 실행 허락)과 관련된 파일에는 반응하지 않는다.
 const ASKON_MS = 10000; const ASK_DONE_MAX = 8; const ASKED_SHOW_MS = 120000; const ASK_REQ_IDENT_MAX = 1 << 20;
 let screenLocked = false; // powerMonitor 의 lock-screen / unlock-screen 으로 추적한다
 let askKeys = null; // { publicKey, privateKey }: 앱이 시작할 때 만든다. 어디에도 쓰지 않고 내보내지 않는다
@@ -2207,7 +2207,7 @@ ipcMain.on('read:on', (e, id, on) => {
 // @MX:REASON 넣으면 사용자 대신 답하게 되어 R2·R11 이 깨진다
 ipcMain.handle('read:ask-answer', (e, id, payload) => {
   const w = wsFrom(e, id);
-  if (!w || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'terminal')) return { ok: false, reason: 'invalid' };
+  if (!w || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'terminal' && payload.action !== 'chat')) return { ok: false, reason: 'invalid' };
   if (w.id !== activeId) return { ok: false, reason: 'inactive' };
   if (picking || closing || quitAsking || restarting || openingTodo) return { ok: false, reason: 'busy-ui' };
   const ask = w.ask;
@@ -2227,7 +2227,7 @@ ipcMain.handle('read:ask-answer', (e, id, payload) => {
   const done = askDoneOf(w); done.push(ask.id); while (done.length > ASK_DONE_MAX) done.shift();
   w.ask = null;
   const byRead = payload.action === 'answer';
-  w.askedRec = { id: ask.id, by: byRead ? 'read' : 'terminal', at: nowMs, sid: ask.sid, state: byRead && !ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
+  w.askedRec = { id: ask.id, by: byRead ? 'read' : payload.action === 'chat' ? 'chat' : 'terminal', at: nowMs, sid: ask.sid, state: byRead && !ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
   wsChanged(false);
   return { ok: true };
 });
