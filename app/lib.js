@@ -1396,9 +1396,11 @@ function validateProfile(o) {
   if (typeof o.createdAt !== 'string' || o.createdAt.length > 40 || !/^\d{4}-\d{2}-\d{2}T/.test(o.createdAt) || !Number.isFinite(Date.parse(o.createdAt))) return null;
   const out = { name: o.name, lang: o.lang, calendar: o.calendar, createdAt: o.createdAt };
   if (typeof o.resumeSessions === 'boolean') out.resumeSessions = o.resumeSessions; // 선택 항목(없으면 켜짐). 예전 앱은 모르는 필드를 무시한다
+  if (typeof o.wsPreview === 'boolean') out.wsPreview = o.wsPreview; // 선택 항목(없으면 켜짐): 작업 공간 목록의 마지막 말
   return out;
 }
 const resumeSessionsOn = (profile) => !(profile && profile.resumeSessions === false);
+const wsPreviewOn = (profile) => !(profile && profile.wsPreview === false); // 작업 공간 목록에 마지막 말을 보일지(없으면 켜짐)
 
 // readRegular 결과({text, truncated}|null) -> 프로필|null (나쁜 파일은 없는 것으로 취급)
 function parseProfile(res) {
@@ -6218,6 +6220,63 @@ function talkDropMarks(text) {
     try { const o = JSON.parse(l); return !(o && typeof o === 'object' && o.role === 'mark'); } catch { return true; }
   }).join('\n');
 }
+// ---- 작업 공간 목록 줄: 마지막 말 미리 보기 ----
+const TALK_PREVIEW_MAX = 80; // 미리 보기 글자 수 상한(코드 포인트)
+// 한 줄을 미리 보기 글로 정리한다: 줄 앞 마크다운 표지와 강조 표지를 벗기고(answer 일 때만), 제어·양방향 문자를 지우고, 공백을 하나로 합친다
+function talkPreviewClean(s) {
+  return s.replace(/[\t\r\n]/g, ' ').replace(BAD_CHARS_G, '').replace(/\s+/g, ' ').trim(); /* U+2028·U+2029 와 양방향 문자는 BAD_CHARS_G 가 지운다   */
+}
+function talkPreviewMd(line) {
+  let s = line.trim(); let prev;
+  do { prev = s; s = s.replace(/^(?:#{1,6}\s+|>+\s*|[-*+]\s+|\d+[.)]\s+)/, '').trim(); } while (s !== prev);
+  return s.replace(/\*\*/g, '').replace(/`/g, '');
+}
+// 대화 기록 파일의 끝부분 글(JSONL) -> { role, at(기록의 초 단위 값), text } | null. 마지막 줄만 본다(표지 줄은 뺀다).
+// 답변은 코드 울타리 블록과 표 줄을 건너뛰고 첫 의미 있는 줄을, 사용자 글은 첫 비어 있지 않은 줄을 쓴다. 비밀처럼 보이면 null. 예외를 던지지 않는다
+function talkPreview(text) {
+  try {
+    if (typeof text !== 'string') return null;
+    const lines = talkDropMarks(text).split('\n');
+    let i = lines.length - 1;
+    while (i >= 0 && !lines[i].trim()) i--;
+    if (i < 0) return null;
+    const c = talkLine(lines[i]);
+    if (!c || c.lost || !c.text) return null;
+    let pick = '';
+    if (c.role === 'assistant') {
+      let fence = '';
+      for (const raw of c.text.split('\n')) {
+        const t = raw.trim().replace(/^(?:>\s*)+/, '');
+        const fm = /^(`{3,}|~{3,})/.exec(t);
+        if (fm) {
+          if (!fence) fence = fm[1];
+          else if (fm[1][0] === fence[0] && fm[1].length >= fence.length) fence = '';
+          continue;
+        }
+        if (fence || !t || t.startsWith('|') || /^[-*_=]{3,}$/.test(t)) continue;
+        const one = talkPreviewClean(talkPreviewMd(raw)).replace(/^(?:나|me|you|user)\s*[:：]\s*/i, '');
+        if (one) { pick = one; break; }
+      }
+    } else {
+      for (const raw of c.text.split('\n')) { const one = talkPreviewClean(raw); if (one) { pick = one; break; } }
+    }
+    if (!pick || looksSecret(pick)) return null;
+    const cps = Array.from(pick);
+    return { role: c.role, at: c.at, text: cps.length > TALK_PREVIEW_MAX ? cps.slice(0, TALK_PREVIEW_MAX).join('') : pick };
+  } catch { return null; }
+}
+// 목록 줄의 시각 표지(순수). atSec = 기록의 초 단위 시각, nowMs = 지금(밀리초). 오늘이면 HH:MM, 어제면 yesterday(문구는 i18n 'ws.yesterday'), 그 전이면 M/D. 값이 틀리면 null
+function wsTimeLabel(atSec, nowMs) {
+  if (typeof atSec !== 'number' || !Number.isFinite(atSec) || atSec <= 0 || typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return null;
+  const d = new Date(atSec * 1000); const n = new Date(nowMs);
+  if (Number.isNaN(d.getTime()) || Number.isNaN(n.getTime())) return null;
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(n) - day(d)) / 86400000);
+  const p2 = (v) => String(v).padStart(2, '0');
+  if (diff <= 0) return { kind: 'time', text: p2(d.getHours()) + ':' + p2(d.getMinutes()) };
+  if (diff === 1) return { kind: 'yesterday', text: '' };
+  return { kind: 'date', text: (d.getMonth() + 1) + '/' + d.getDate() };
+}
 function talkMarks(lines) {
   const out = [];
   for (const ln of lines) {
@@ -6703,7 +6762,7 @@ const api = {
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
-  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
   surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
 };

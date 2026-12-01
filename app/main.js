@@ -64,9 +64,9 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
-const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
+const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY; // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
@@ -217,13 +217,19 @@ function sessLive(w) {
   if (w.sessSeenAt !== s.at || w.sessSeenSid !== s.sid || w.sessSeenSrc !== s.source) { w.sessSeenAt = s.at; w.sessSeenSid = s.sid; w.sessSeenSrc = s.source; w.sessInN = L.sessBaseInN(s, w.ptyInAt, w.ptyInN, nowMs); } // 기준 시각 = min(표지 시각, 처음 본 시각)
   return s;
 }
+// sessLive 와 같은 판정이지만 기준값(sessSeen*·sessInN)을 쓰지 않는다: 목록 줄이 모든 작업 공간을 훑어도 보내기 판정의 입력을 바꾸지 않게 한다
+function sessPeek(w) {
+  const s = sessOf(w); if (!s) return null;
+  const rec = readAgentState(w);
+  return L.sessAlive(s, rec ? rec.atMs : NaN, w.ptyStartAt, { now: Date.now() }) ? s : null;
+}
 function sessView(w, now) { // 렌더러에 주는 표지: precompact 가 120초를 넘으면 압축이 실패한 것으로 보고 주지 않는다
   const s = sessLive(w); if (!s) return null;
   if (s.source === 'precompact' && !(now - s.at <= L.SESS_PRECOMPACT_MAX_MS)) return null;
   return { source: s.source, at: s.at };
 }
-function talkSid(w) {
-  const sl = sessLive(w); // 표지가 살아 있으면 표지의 세션 값(/clear 뒤에 읽기 화면이 새 세션의 빈 기록을 읽는다)
+function talkSid(w, peek) {
+  const sl = peek ? sessPeek(w) : sessLive(w); // 표지가 살아 있으면 표지의 세션 값(/clear 뒤에 읽기 화면이 새 세션의 빈 기록을 읽는다). peek 는 목록 줄용(기준값을 쓰지 않는다)
   if (sl) return sl.sid;
   const h = hookSessionUuid(w);
   if (L.isSessionId(h)) return h;
@@ -1132,7 +1138,21 @@ function dropPromptFile(w) { // 래퍼가 읽지 못한 전달 파일을 지운�
   if (w && typeof w.childPromptFile === 'string' && w.childPromptFile.startsWith(PROMPT_DIR() + '/')) { try { fs.unlinkSync(w.childPromptFile); } catch { /* 없음 */ } w.childPromptFile = null; }
 }
 // 시험 전용(MARU_APP_UI=hierarchy): 마루 + 하위 세션 3개 + 일반 작업 공간 하나를 가짜 상태로 그린다(아무것도 저장·실행하지 않는다)
+function initFakeWsList() { // 시험 전용(MARU_APP_UI=wslist): 목록 줄의 상태별 모양(작업 중·안 읽음·답 기다림·압축 중·하위 세션·마지막 말 없음·사용자 글·어제·날짜). 글은 모두 지어낸 것이다
+  const now = Date.now(); const d = new Date(now);
+  const at = (back, h, m) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - back, h, m).getTime();
+  const mk = (title, dir, state, view, opts) => { const w = addWorkspace(path.isAbsolute(dir) ? dir : path.join(os.homedir(), 'work', dir), title, null, false, opts); w.fakeState = state; w.fakeView = { cc: true, subs: [], loc: null, ...view }; return w; };
+  const busy = mk('가계부 정리', ROOT || os.homedir(), 'busy', { ux: 'busy', preview: { role: 'assistant', text: '3월 지출 항목을 분류하고 있습니다. 식비와 교통비를 먼저 묶었습니다.' }, lastAt: now - 4 * 60000 });
+  mk('블로그 초안', 'blog', 'idle', { ux: 'idle', unread: true, preview: { role: 'assistant', text: '초안을 다 썼습니다. 제목 후보 세 개 중 하나를 골라 주세요.' }, lastAt: now - 40 * 60000 });
+  mk('배포 점검', 'deploy', 'busy', { ux: 'waiting', preview: { role: 'assistant', text: '이 명령을 실행해도 될까요?' }, lastAt: now - 9 * 60000 });
+  mk('문서 번역', 'docs', 'busy', { ux: 'busy', comp: true, preview: { role: 'assistant', text: '번역을 이어 가겠습니다.' }, lastAt: at(1, 18, 5) });
+  const lead = mk('일지 요약', 'journal', 'idle', { ux: 'idle', preview: { role: 'user', text: '지난주 일지를 세 줄로 요약해 줘' }, lastAt: at(3, 9, 30), sub: true, reports: 1 });
+  mk('api-서버', 'api-server', 'pending', { state: 'idle', ux: 'turnEnded', preview: { role: 'assistant', text: '시험 12개가 모두 통과했습니다.' }, lastAt: now - 3600000, reportAt: now - 3 * 60000, project: 'dev/api' }, { parentId: lead.id, project: 'dev/api' });
+  mk('메모', 'notes', 'pending', { ux: 'pending', preview: null, lastAt: null });
+  activeId = busy.id;
+}
 function initFakeHierarchy() {
+  if (TEST_UI === 'wslist') { initFakeWsList(); return; }
   const base = ROOT || os.homedir(); const now = Date.now();
   const maru = addWorkspace(base, tr('app.title')); maru.fakeState = 'idle'; maru.fakeView = { sub: true, reports: 2, flash: false, cnote: { kind: 'opened', title: 'blog-draft' } };
   const mk = (title, cwd, project, fakeState, view) => { const w = addWorkspace(cwd, title, null, false, { parentId: maru.id, project }); w.fakeState = fakeState; w.fakeView = view; return w; };
@@ -1209,6 +1229,7 @@ const wsView = () => {
       trusted: !!w.parentId && w.origin === 'child' && !w.fx && !w.isRoot && !!w.cwdReal && approved.auto && L.approvedHas(approved.list, w.cwdReal.normalize('NFC')), // 하위 세션 줄의 메뉴 "열 때마다 확인"을 보일지: 이 폴더가 연 적 있는 폴더 목록에 있고 설정이 켜져 있을 때(목록에서 빼면 false)
       noask: w.noAsk === true, // 확인 없이 열린 작업 공간 알약(사용자가 그 작업 공간을 한 번 선택하면 사라진다)
       subs: w.parentId ? L.childSubNames(readSubs(w)) : [], unread: !!w.unread, rc: rcViewOf(w, rec, now),
+      ...talkViewOf(w), comp: (() => { const sp = w.term ? sessPeek(w) : null; return !!sp && sp.source === 'precompact' && now - sp.at <= L.SESS_PRECOMPACT_MAX_MS; })(), // 목록 줄의 마지막 말·시각, 대화 압축 중(sessView 와 같은 120초 규칙; 보내기 판정은 이 값을 쓰지 않는다)
       fills: w.id === activeId ? L.readFillView(w.readFills) : [], // 읽기 화면 "채울 글 띠"(활성 작업 공간만)
       ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(askon 이 활성 작업 공간에만 있으므로 다른 작업 공간에는 질문이 뜰 수 없다)
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
@@ -1586,6 +1607,10 @@ function checkResume() {
   const on = L.resumeSessionsOn(profile);
   return row('resume', on ? 'ok' : 'optional', on ? 'resume.on' : 'resume.off', null, null, { toggle: { on, available: !!profile, kind: 'resume' } });
 }
+function checkWsPreview() {
+  const on = L.wsPreviewOn(profile);
+  return row('wspv', on ? 'ok' : 'optional', on ? 'wspv.on' : 'wspv.off', null, null, { toggle: { on, available: !!profile, kind: 'wspv' } });
+}
 function checkAutoChild() {
   const on = approved.auto;
   return row('autochild', on ? 'ok' : 'optional', on ? 'autochild.on' : 'autochild.off', null, null, { toggle: { on, available: true, kind: 'autochild' } });
@@ -1640,7 +1665,7 @@ async function settingsRows(recheckCalendar) {
   return Promise.all([
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
-    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
+    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
   ]);
 }
 
@@ -2368,24 +2393,34 @@ const READ_SEND_GAP_MS = 500;
 // 대화 기록 파일의 마지막 줄 { role, at(밀리초) } | null. 끝 1MB 만 동기로 읽고(마지막 줄 하나만 필요하다) 파일의 mtime·크기가 같으면 캐시를 쓴다(sr 이 1초마다 불린다).
 // 줄 해석·단위 변환(초 -> 밀리초)은 L.talkLast. 파일이 없거나 일반 파일이 아니거나 읽지 못하면 null(= 거부 쪽)
 const TALK_TAIL_BYTES = 1 << 20;
-const talkTailCache = new Map(); // 작업 공간 id -> { sid, mtime, size, last }
-function talkLastOf(w) {
-  const sid = talkSid(w); const file = talkFileOf(sid);
+const talkTailCache = new Map(); // 작업 공간 id -> { sid, mtime, size, last, pv(L.talkPreview 의 결과 | null) }
+function talkLastOf(w) { const e = talkTailOf(w, false); return e ? e.last : null; } // 보내기 판정의 입력: 이전과 같은 값
+// @MX:ANCHOR [shell-ws-row-talk] 작업 공간 목록 줄의 마지막 말과 시각을 만든다
+// @MX:SPEC docs/specs/app-shell.md
+// 작업 공간 목록 줄의 값: { preview: { role, text } | null, lastAt(밀리초) | null }. 끄기 설정(profile.wsPreview)이 꺼져 있으면 main 이 preview 를 비운다(시각은 남는다)
+function talkViewOf(w) {
+  const e = talkTailOf(w, true);
+  const pv = e && e.pv && L.wsPreviewOn(profile) ? { role: e.pv.role, text: e.pv.text } : null;
+  return { preview: pv, lastAt: e && e.last ? e.last.at : null };
+}
+function talkTailOf(w, peek) {
+  const sid = talkSid(w, peek); const file = talkFileOf(sid);
   if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return null;
   let fd = null;
   try {
     const ls = fs.lstatSync(file);
     if (!ls.isFile() || ls.size < 1 || ls.size > L.TALK_FILE_MAX) return null;
     const c = talkTailCache.get(w.id);
-    if (c && c.sid === sid && c.mtime === ls.mtimeMs && c.size === ls.size) return c.last;
+    if (c && c.sid === sid && c.mtime === ls.mtimeMs && c.size === ls.size) return c;
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     const st = fs.fstatSync(fd);
     if (!st.isFile() || st.size < 1 || st.size > L.TALK_FILE_MAX) return null;
     const len = Math.min(st.size, TALK_TAIL_BYTES); const buf = Buffer.alloc(len);
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
     const last = got === len ? L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null; // 마지막 두 줄(앞 줄이 읽은 범위 밖이면 prev 는 null)
-    talkTailCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, last });
-    return last;
+    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
+    talkTailCache.set(w.id, ent);
+    return ent;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
 }
 function readCtxOf(w, now) {
@@ -4242,7 +4277,7 @@ ipcMain.handle('profile:set', (e, patch) => {
   if ('lang' in patch) { if (!I18N.isLang(patch.lang)) return { ok: false, reason: 'invalid' }; lang = patch.lang; }
   if (!name) return { ok: false, reason: 'name' };
   if (!ROOT) return { ok: false, reason: 'save' };
-  const next = { ...(profile && typeof profile.resumeSessions === 'boolean' ? { resumeSessions: profile.resumeSessions } : {}), name, lang, calendar: profile ? profile.calendar : false, createdAt: profile ? profile.createdAt : new Date().toISOString() };
+  const next = { ...(profile && typeof profile.resumeSessions === 'boolean' ? { resumeSessions: profile.resumeSessions } : {}), ...(profile && typeof profile.wsPreview === 'boolean' ? { wsPreview: profile.wsPreview } : {}), name, lang, calendar: profile ? profile.calendar : false, createdAt: profile ? profile.createdAt : new Date().toISOString() };
   if (!L.saveProfile(profilePath(), next)) return { ok: false, reason: 'save' };
   const langChanged = !!profile && profile.lang !== lang;
   profile = next; buildMenu(); refreshTray(true);
@@ -4296,6 +4331,13 @@ ipcMain.handle('resume:set', (e, on) => { // 다시 열 때 세션 이어 가기
   profile = next;
   if (!on) for (const w of wsOrder()) { w.claudeSid = null; w.claudeSidAt = null; w.prevSid = null; } // 끄면 저장된 세션도 지운다(다음 저장에서 파일에서 빠진다)
   saveWsLater();
+  return { ok: true };
+});
+ipcMain.handle('wspv:set', (e, on) => { // 작업 공간 목록에 마지막 말 보이기. profile.json 의 선택 항목 wsPreview(없으면 켜짐)
+  if (!fromMain(e) || typeof on !== 'boolean' || !profile || !ROOT) return { ok: false };
+  const next = { ...profile, wsPreview: on };
+  if (!L.saveProfile(profilePath(), next)) return { ok: false };
+  profile = next; wsChanged(false);
   return { ok: true };
 });
 ipcMain.handle('settings:get', async (e, recheckCalendar) => (fromMain(e) ? { rows: await settingsRows(recheckCalendar === true) } : null));

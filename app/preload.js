@@ -121,6 +121,7 @@ contextBridge.exposeInMainWorld('maru', {
   requestSquadCreate: (text) => ipcRenderer.invoke('squads:request-create', typeof text === 'string' ? text.slice(0, 2000) : ''), // 글만 보낸다(작업 공간·경로는 main 이 정한다)
   resumePrevious: (id) => ipcRenderer.invoke('ws:resume-prev', String(id)),
   setResume: (on) => ipcRenderer.invoke('resume:set', on === true),
+  setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
   childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }
   removeChildDir: (id) => ipcRenderer.invoke('childdirs:remove', String(id).slice(0, 64)), // main 이 만든 임의 id 로만 뺀다(경로를 보내지 않는다)

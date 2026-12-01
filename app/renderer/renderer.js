@@ -2402,7 +2402,7 @@
   function renderWs() {
     if (wsDrag) { wsDragPend = true; return; } // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag 가 그린다)
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
-    const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null]);
+    const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate()]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
     if (key === wsKey) return;
     if (wsEdit && wsEdit.composing) return; // 한글 조합 중에는 입력칸을 바꿔 끼우지 않는다(조합이 끊긴다). wsKey 를 갱신하지 않았으니 다음 주기에 다시 그린다
     wsKey = key;
@@ -2440,10 +2440,19 @@
       const c = el('span', 'col'); const num = nums.get('workspace:' + w.id);
       const l1 = el('span', 'l1'); const nm = el('span', 'nm');
       if (editing) { const inp = makeWsInput(w, edit); nm.append(inp); wsEdit.input = inp; } else nm.append(el('span', 'n', w.title));
-      l1.append(nm); if (w.unread) { const ud = el('span', 'ws-unread'); ud.setAttribute('aria-hidden', 'true'); l1.append(ud); } l1.append(el('span', 'st ' + k, T('agent.' + k)));
+      l1.append(nm); if (w.unread) { const ud = el('span', 'ws-unread'); ud.setAttribute('aria-hidden', 'true'); l1.append(ud); } 
+      const tl = Lib.wsTimeLabel(kid && Number.isFinite(w.reportAt) ? w.reportAt / 1000 : Number.isFinite(w.lastAt) ? w.lastAt / 1000 : NaN, Date.now()); // 1줄 오른쪽 시각: 하위 세션은 보고 시각, 그 밖은 마지막 기록의 시각
+      if (tl) l1.append(el('span', 'wt', tl.kind === 'yesterday' ? T('ws.yesterday') : tl.text));
       const l2 = el('span', 'l2');
       if (w.rc === 'on') { const rt = el('span', 'ws-rc', T('rc.tag')); rt.setAttribute('aria-label', T('rc.tag.aria')); l2.append(rt); } // 원격 켜짐 표시: 둘째 줄 맨 앞(상태 글자·안 읽은 점·하위 단추·× 자리와 겹치지 않는다)
-      l2.append(el('span', 's', w.path)); if (num) l2.append(kbdHint(num));
+      const comp = w.comp === true; // 대화 압축 중이면 상태 글자 자리에 「압축 중」을 보이고 마지막 말을 숨긴다
+      l2.append(comp ? el('span', 'st comp', T('ws.comp')) : el('span', 'st ' + k, T('agent.' + k)));
+      const pvOk = !comp && !['waiting', 'exited', 'unavailable'].includes(k) && w.preview && (w.preview.role === 'user' || w.preview.role === 'assistant') && typeof w.preview.text === 'string' && w.preview.text !== '';
+      if (pvOk) l2.classList.add('haspv');
+      if (pvOk && w.preview.role === 'user') l2.append(el('span', 'pv pvy', '· ' + T('ws.you')));
+      if (pvOk) l2.append(el('span', 'pv', (w.preview.role === 'user' ? '' : '· ') + Array.from(w.preview.text).slice(0, Lib.TALK_PREVIEW_MAX).join(''))); // 외부에서 온 글: textContent 로만(el 의 text 인자)
+      else l2.append(el('span', 's', '· ' + w.path)); // 마지막 말이 없거나 숨기는 상태: 폴더 경로
+      if (num) (pvOk ? l1 : l2).append(kbdHint(num));
       c.append(l1, l2);
       const extra = [];
       if (w.noask === true) { const na = el('span', 'chip noask', T('ws.noask')); na.title = T('ws.noask.tip'); extra.push(na); } // 확인 없이 열린 작업 공간: 사용자가 한 번 선택할 때까지 남는다
@@ -2451,7 +2460,6 @@
       if (w.team && typeof w.team.name === 'string' && w.team.name) { const tg = el('span', 'chip team', w.team.name); tg.title = T('ws.team.aria', { name: w.team.name }); extra.push(tg); } // 이 하위 세션은 그 팀의 총괄로 돌아간다
       if (w.loc) extra.push(el('span', 'loc', T('ws.loc', { name: w.loc }))); // 훅이 알려 준 현재 위치(다를 때만)
       if (Array.isArray(w.subs) && w.subs.length) extra.push(el('span', 'subs', T('ws.sub', { names: w.subs.join(', ') })));
-      if (kid && Number.isFinite(w.reportAt)) extra.push(el('span', 'rep', T('ws.kid.rep', { time: fmtClock(w.reportAt) })));
       if (extra.length) { const l3 = el('span', 'l3'); l3.append(...extra); c.append(l3); }
       const cn = childNoteText(w.cnote);
       if (cn) { const nt = el('span', 'l3 cnote', cn); nt.setAttribute('role', 'status'); c.append(nt); }
@@ -3903,11 +3911,11 @@
         cb.addEventListener('change', async () => {
           cb.disabled = true; const want = cb.checked;
           const kind = r.toggle.kind;
-          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
-          if (kind !== 'resume' && kind !== 'autochild') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
+          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'wspv' ? window.maru.setWsPreview(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
+          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'wspv') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
           setLoading = false; loadSettings(false);
         });
-        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : 'cal.toggle'))); right.append(lab);
+        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : 'cal.toggle'))); right.append(lab);
       }
       if (r.action) {
         const b = el('button', 'btn', T('act.' + r.action)); b.type = 'button'; b.dataset.k = r.id; b.disabled = setLoading;

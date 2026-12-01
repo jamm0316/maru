@@ -41,8 +41,28 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | shell-profile-save | app/main.js | `ipcMain.handle('profile:set'` | 이름과 언어만 받아 프로필을 검증해 저장한다 |
 | shell-agent-state | app/main.js | `function readAgentState(w)` | 훅이 쓴 상태 파일을 읽는다 |
 | shell-ws-persist | app/main.js | `function saveWsNow(` | 작업 공간 목록을 `data/workspaces.json` 에 쓴다 |
+| shell-ws-row-talk | app/main.js | `function talkViewOf(w)` | 목록 줄의 마지막 말(`preview`)과 시각(`lastAt`)을 만든다. 끄기 설정이 꺼져 있으면 `preview` 를 비운다 |
 | shell-updater-verify | app/updater.js | `async function downloadAndVerify(` | 서명, 체크섬 순서로 검증해 받는다 |
 | shell-smoke | app/main.js | `function checkSmoke()` | 스모크 판정과 화면 캡처 |
+
+### 작업 공간 목록 줄
+렌더러 `renderWs()` 가 한 줄을 세 줄로 그린다. 줄 순서와 ⌘숫자는 바뀌지 않는다.
+
+| 자리 | 내용 | 글자와 색 |
+|---|---|---|
+| 왼쪽 | 상태 점 | 상태별 색 |
+| 1줄 왼쪽 | 제목, 안 읽음 점 | 14px, 굵게 |
+| 1줄 오른쪽 | 시각 | 11px, `--mute`. 호버·포커스 때 `opacity:0` |
+| 2줄 앞 | 원격 표시, 상태 글자 | 12px. 작업 중 `--ink`, 답 기다림 `--ink` 600, 입력 대기·압축 중 `--soft`, 그 밖의 알 수 없음·시작 전 `--mute` |
+| 2줄 뒤 | 「 · 」와 마지막 말 | 12px/400, `--soft`. 안 읽음이면 `--ink` |
+| 3줄 | 프로젝트·팀·위치·서브에이전트 표지 | 11px |
+
+- 시각: 마지막 기록의 `at`(`lastAt`). 하위 세션은 보고 시각(`reportAt`)이 있으면 그것. 오늘 `HH:MM`, 어제 「어제」, 그 전 `M/D`. 순수 함수는 `wsTimeLabel`(lib.js)이다.
+- 마지막 말: lib.js `talkPreview` 가 대화 기록 끝부분에서 한 줄(80자)을 만든다. 답변은 코드 블록·표·`maru-surface` 를 건너뛰고, 사용자 글은 앞에 「나: 」를 붙인다. 비밀값처럼 보이면 만들지 않는다(`looksSecret`).
+- 마지막 말이 있는 둘째 줄은 두 줄까지 보이고 넘치면 말줄임으로 자른다. 이때 ⌘숫자 힌트는 첫째 줄로 간다. 「나: 」는 따로 그린 표지(`--mute`)이고, 답변 앞의 「나:」·「You:」는 `talkPreview` 가 지운다. 보고 배지가 있는 줄은 시각을 숨긴다.
+- 숨기는 때: 답 기다림, 끝남, 쓸 수 없음, 압축 중(`comp`)은 마지막 말을 숨긴다. 마지막 말이 없거나 숨기면 2줄 뒤에 폴더 경로를 보인다. 왼쪽 열이 220px 보다 좁으면(`@container left`) 마지막 말을 숨기고, 창 폭 1100px 이하에서는 시각과 2줄을 숨긴다.
+- main 은 `talkLastOf` 와 같은 캐시(파일의 mtime·크기가 같으면 다시 읽지 않음)에서 `talkPreview` 를 한 번 계산한다. 목록은 `sessPeek` 로 표지를 보므로 보내기 판정의 기준값(`sessLive` 가 적는 값)을 바꾸지 않는다. 시험·캡처 모드에서는 `talkLastOf` 가 null 이고 가상 값을 쓴다(`MARU_APP_UI=wslist`).
+- 끄기: 설정의 「작업 공간 목록에 마지막 말 보이기」(기본 켬)가 `data/profile.json` 의 선택 항목 `wsPreview` 에 저장된다. 끄면 main 이 `preview` 를 null 로 보내고 시각은 남는다.
 
 ### 조심할 곳
 - `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
