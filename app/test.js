@@ -7107,6 +7107,7 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
     '.ws .dot.busy', '.ws .dot.waiting', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
     '.read-status.wait', '.read-input-note.wait', ':root',
+    '.ws.unread:not(.active)', // 작업 공간 목록의 안 읽음 줄 테두리(사용자가 정했다)
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft

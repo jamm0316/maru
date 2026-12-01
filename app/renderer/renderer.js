@@ -1776,7 +1776,7 @@
     renderReadEnded(); renderReadFills(); renderReadHolds(); renderReadPastes();
     let noteKey =lock === 'ended' ? '' : READ_ALERT_KEYS.includes(readNoteKey) && lock !== 'wait' ? readNoteKey : lockKey || readNoteKey || (bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''); // 잠긴 이유가 보내기 거부 이유보다 먼저다. 단 첫 메시지 길의 거부는 더 알려 주므로(터미널 확인) 일반 잠금 문구(first·draft)보다 앞선다
     if (noteKey === '' && readAskCur()) noteKey = 'ask'; // 질문이 떠 있으면 입력창 아래에 먼저 답하라고 알린다(입력창을 잠그지는 않는다)
-    const txt = noteKey ? T('read.input.' + noteKey, { max: Lib.readPasteNum(Lib.READ_SEND_MAX) }) : '';
+    const txt = readDropMsg || (noteKey ? T('read.input.' + noteKey, { max: Lib.readPasteNum(Lib.READ_SEND_MAX) }) : '');
     readInputBox.classList.toggle('wait', wait); readInputNote.classList.toggle('wait', wait);
     if (readInputNote.textContent !== txt) readInputNote.textContent = txt;
     readInputNote.hidden = txt === '';
@@ -1856,7 +1856,7 @@
     readTa.focus();
   }
   function readAttClear() { readAtts = []; readAttKey = ''; }
-  let readPasting = false;
+  let readPasting = false; let readDropMsg = ''; let readDropMsgTimer = null; // readDropMsg: 놓기 거부 안내(읽기 입력창 아래에 4초)
   readTa.addEventListener('paste', async (e) => {
     const cd = e.clipboardData; if (!cd || !cd.items) return;
     const items = Array.from(cd.items);
@@ -2440,7 +2440,7 @@
       const c = el('span', 'col'); const num = nums.get('workspace:' + w.id);
       const l1 = el('span', 'l1'); const nm = el('span', 'nm');
       if (editing) { const inp = makeWsInput(w, edit); nm.append(inp); wsEdit.input = inp; } else nm.append(el('span', 'n', w.title));
-      l1.append(nm); if (w.unread) { const ud = el('span', 'ws-unread'); ud.setAttribute('aria-hidden', 'true'); l1.append(ud); } 
+      l1.append(nm); 
       const tl = Lib.wsTimeLabel(kid && Number.isFinite(w.reportAt) ? w.reportAt / 1000 : Number.isFinite(w.lastAt) ? w.lastAt / 1000 : NaN, Date.now()); // 1줄 오른쪽 시각: 하위 세션은 보고 시각, 그 밖은 마지막 기록의 시각
       if (tl) l1.append(el('span', 'wt', tl.kind === 'yesterday' ? T('ws.yesterday') : tl.text));
       const l2 = el('span', 'l2');
@@ -4089,13 +4089,31 @@
     const files = Array.prototype.slice.call(e.dataTransfer.files || []);
     if (!files.length) return;
     const why = Lib.readDropWhy(readDropState());
-    if (why) { note(T(why === 'wait' ? 'drop.wait' : 'drop.busy-ui')); return; }
+    if (why) { readDropNote(T(why === 'wait' ? 'drop.wait' : 'drop.busy-ui')); return; }
     readDropHandle(files);
   });
+  function readDropNote(msg) { // 놓기 안내: 오른쪽 칸(note)은 읽기 화면에서 눈에 띄지 않으므로 읽기 입력창 아래에도 보인다
+    note(msg); readDropMsg = msg; renderReadInput();
+    clearTimeout(readDropMsgTimer); readDropMsgTimer = setTimeout(() => { readDropMsg = ''; renderReadInput(); }, 4000);
+  }
+  async function readDropPng(file) { // main 이 풀지 못한 이미지 형식(webp·gif·avif 등)을 이 창에서 PNG 로 바꾼다. 못 바꾸면 null
+    let bmp = null;
+    try {
+      bmp = await createImageBitmap(file);
+      if (!(bmp.width > 0 && bmp.height > 0) || bmp.width * bmp.height > 40000000) return null;
+      const cv = new OffscreenCanvas(bmp.width, bmp.height); cv.getContext('2d').drawImage(bmp, 0, 0);
+      const blob = await cv.convertToBlob({ type: 'image/png' });
+      if (!blob || !(blob.size > 0) || blob.size > READ_PASTE_MAX) return null;
+      return new Uint8Array(await blob.arrayBuffer());
+    } catch (x) { return null; } finally { try { if (bmp) bmp.close(); } catch (x) { /* 무시 */ } }
+  }
   async function readDropImage(id, file) { // 이미지 하나를 붙여넣기와 같은 길로 첨부한다. '' 성공 | 'busy'(조용히 무시) | 'noimage'(main 이 이미지로 풀지 못함) | 그 밖의 거부 이유(붙여넣기 문구 키)
     readPasting = true;
     let res = null;
-    try { res = await window.maru.readPasteBytes(id, new Uint8Array(await file.arrayBuffer())); } catch (x) { res = null; } finally { readPasting = false; }
+    try {
+      res = await window.maru.readPasteBytes(id, new Uint8Array(await file.arrayBuffer()));
+      if (res && res.ok !== true && res.reason === 'noimage') { const png = await readDropPng(file); if (png) res = await window.maru.readPasteBytes(id, png); }
+    } catch (x) { res = null; } finally { readPasting = false; }
     if (!res || res.ok !== true || typeof res.token !== 'string') {
       const r = res && typeof res.reason === 'string' ? res.reason : '';
       return r === 'busy' ? 'busy' : r === 'noimage' ? 'noimage' : r === 'toobig' ? 'toobig' : r === 'full' ? 'maxatt' : 'invalid';
@@ -4128,17 +4146,17 @@
       if (r === 'noimage') others.push(files[i]); else if (r === 'busy') key = 'dropwait'; else if (r !== '') key = r;
     }
     if (others.length && id === activeId && id === readCurId) {
-      if (readSending || readFillBusy) { note(T('drop.wait')); }
+      if (readSending || readFillBusy) { readDropNote(T('drop.wait')); }
       else {
         let res = null;
         try { res = await window.maru.readDropPaths(id, others); } catch (x) { res = null; }
-        if (id !== activeId || id !== readCurId) { note(T('drop.inactive')); }
-        else if (!res || res.ok !== true || typeof res.text !== 'string') note(T(Lib.dropNoticeKey(res && res.reason)));
-        else if (readSending || readFillBusy) note(T('drop.wait'));
+        if (id !== activeId || id !== readCurId) { readDropNote(T('drop.inactive')); }
+        else if (!res || res.ok !== true || typeof res.text !== 'string') readDropNote(T(Lib.dropNoticeKey(res && res.reason)));
+        else if (readSending || readFillBusy) readDropNote(T('drop.wait'));
         else if (readComposing) key = 'dropime'; // 한글 조합 중에는 경로 글을 넣지 않는다(조합 중인 글이 깨진다)
         else {
           const r = Lib.readDropInsert(readTa.value, readTa.selectionStart, readTa.selectionEnd, res.text, readPasteTexts());
-          if (!r.ok) { if (r.reason === 'toolong') key = 'droplong'; else note(T('drop.invalid')); }
+          if (!r.ok) { if (r.reason === 'toolong') key = 'droplong'; else readDropNote(T('drop.invalid')); }
           else {
             readDropPut(r); readNoteKey = ''; readLastFill = ''; readFitTa(); renderReadInput();
             try { readTa.setSelectionRange(r.caret, r.caret); } catch (x) { /* 무시 */ }

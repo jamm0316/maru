@@ -2948,13 +2948,13 @@ ipcMain.handle('read:paste-bytes', async (e, id, bytes) => {
   pasteBusy.add(w.id);
   try {
     await new Promise((r) => setImmediate(r));
-    if (FAKE_IMG) return pasteFake(w);
     const buf0 = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const px = L.imgHeaderPixels(buf0); // 풀기 전에 머리의 가로×세로로 먼저 거른다(작게 압축된 아주 큰 이미지)
     if (px !== null && (!Number.isFinite(px) || px < 1 || px > PASTE_PIXELS_MAX)) return { ok: false, reason: px >= 1 ? 'toobig' : 'noimage' };
     let img = null;
     try { img = nativeImage.createFromBuffer(buf0); } catch { img = null; }
     if (!img || img.isEmpty()) return { ok: false, reason: 'noimage' };
+    if (FAKE_IMG) return pasteFake(w); // 시험 모드도 해석까지는 실제와 같이 한다(디스크에는 쓰지 않는다)
     return pasteImageSave(w, img);
   } finally { pasteBusy.delete(w.id); }
 });
@@ -3450,11 +3450,11 @@ function fakeTalkRes() {
     const fence = (lines) => '```mermaid\n' + lines.join('\n') + '\n```\n';
     const seq = fence([
       'sequenceDiagram', '  participant U as 사용자', '  participant A as 앱', '  participant H as 훅', '  participant S as 저장소', '  participant R as 검토자',
-      '  U->>A: 질문 입력', '  A->>H: 기록 요청', '  loop 항목마다', '    H->>S: 한 줄 덧붙이기', '    S-->>H: 완료', '  end',
+      '  U->>A: 질문 입력', '  A->>H: 기록 요청', '  rect rgb(255, 243, 191)', '  loop 항목마다', '    H->>S: 한 줄 덧붙이기', '    S-->>H: 완료', '  end', '  end',
       '  Note over H,S: 기록은 훅만 쓴다', '  H-->>A: 기록 끝', '  A->>R: 검토 요청', '  R-->>U: 결과 알림']);
     const flow = fence([
       'flowchart TD', '  A[시작] --> B{입력이 비었나}', '  B -- 예 --> C[안내를 보인다]', '  B -- 아니오 --> D[글을 정리한다]',
-      '  D --> E{16000자 이하인가}', '  E -- 예 --> F[보낸다]', '  E -- 아니오 --> G[거부한다]', '  C --> H[끝]', '  F --> H', '  G --> H']);
+      '  D --> E{16000자 이하인가}', '  E -- 예 --> F[보낸다]', '  E -- 아니오 --> G[거부한다]', '  C --> H[끝]', '  F --> H', '  G --> H', '  style F fill:#d3f9d8,stroke:#2f9e44', '  style G fill:#5c1a1a']);
     const bad = fence(['flowchart TD', '  A[시작] --> --> B{', '  B ---> ((']);
     const a1 = '가상 흐름을 그림으로 정리했습니다. 먼저 시퀀스 그림입니다.\n\n' + seq + '\n다음은 순서도입니다.\n\n' + flow + '\n마지막은 문법이 틀린 블록입니다. 코드로 보여야 합니다.\n\n' + bad;
     const lines = [row(0, 'user', '흐름을 그림으로 보여 줘.'), row(1, 'assistant', a1)];
