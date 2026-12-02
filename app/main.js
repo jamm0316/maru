@@ -64,13 +64,13 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY; // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
-const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
+const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readsurvey'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
 const TEST_FX = !app.isPackaged && process.env.MARU_APP_FX === '1'; // 시험 전용: 가짜 작업 공간 3개(claude 대신 echo). 패키징 빌드에서는 무시
 const PERSIST = !SMOKE && !TEST_FX && !FAKE_HIER && !FAKE_PROJ; // 작업 공간 목록을 data/workspaces.json 에 저장·복원할지
 // 파티: 마루(지휘) + 저장소 .claude/agents/*.md 의 frontmatter(name, model). 읽기 실패·비면 기본 3개(lib.js)
@@ -2862,7 +2862,7 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readsurvey'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 // @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:send', async (e, arg) => {
@@ -3091,6 +3091,108 @@ async function readSendImages(w, text, paths) {
     return { ok: true };
   } finally { w.readFirstBusy = false; }
 }
+
+// 선택 창에 쓰기 전에 동기로 보는 조건(작업 공간 활성·Claude 가 앞·권한 확인 중이 아님·작업 중이 아님). 막는 이유 또는 ''
+function menuPickBlock(w, term) {
+  if (!(w.term === term && w.id === activeId && !picking && !closing && !quitAsking && !restarting)) return 'invalid';
+  if (!L.isClaudeFront(termProc(w), w.claudeProc)) return 'nosession';
+  const cx = readCtxOf(w, Date.now());
+  if (cx.hooked !== true) return 'nosession';
+  if (cx.ux === 'waiting' || cx.rawState === 'waiting') return 'waiting';
+  if (cx.ux === 'busy' || cx.rawState === 'busy') return 'busy';
+  return '';
+}
+// 출력이 300ms 가라앉은 뒤에도 화면이 check 를 통과하는지 본다(전체 한도 1500ms). 통과하면 그때의 출력 표지(lastOutputAt)를, 아니면 null 을 돌려준다.
+// 출력 표지가 바뀌었으면 처음부터 다시 읽는다. 호출한 쪽이 쓰기 직전에 표지·입력 횟수를 동기로 다시 본다
+async function menuSettle(w, term, expectN, check) {
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 >= 1500 || menuPickBlock(w, term) || w.ptyInN !== expectN) return null;
+    if (!check(await readSnapOf(w))) return null;
+    const mark = w.lastOutputAt;
+    await sleepMs(300);
+    if (w.lastOutputAt !== mark) continue;
+    if (menuPickBlock(w, term) || w.ptyInN !== expectN) return null;
+    if (!check(await readSnapOf(w))) return null;
+    if (w.lastOutputAt !== mark) continue;
+    return { mark };
+  }
+}
+// @MX:ANCHOR [read-menu-pick] 사용자가 읽기 화면에서 고른 선택지를 터미널의 선택 창에 넣는다
+// @MX:SPEC docs/specs/reading-view.md
+// @MX:WARN 방향키와 Enter 말고는 쓰지 않는다. 권한 확인 창에는 쓰지 않는다
+// @MX:REASON 화면을 잘못 읽으면 다른 선택지가 눌린다. 권한 확인 창에 쓰면 사용자 대신 답하게 된다
+ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
+  const w = wsFrom(e, typeof id === 'string' ? id : '');
+  if (!w || !Number.isInteger(index) || index < 0 || index > 8 || typeof sig !== 'string' || sig.length > 6000) return { ok: false, reason: 'invalid' };
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return { ok: false, reason: 'invalid' };
+  const term = w.term;
+  if (!term || w.id !== activeId) return { ok: false, reason: 'invalid' };
+  if (w.menuPickBusy) return { ok: false, reason: 'rate' };
+  if (Date.now() - (w.menuPickAt || 0) < 500) return { ok: false, reason: 'rate' };
+  w.menuPickBusy = true;
+  try {
+    const b0 = menuPickBlock(w, term); if (b0) return { ok: false, reason: b0 };
+    const n0 = w.ptyInN; let expectN = n0;
+    const m0 = L.termMenu(await readSnapOf(w));
+    if (!m0.ok || L.termMenuSig(m0) !== sig || index >= m0.opts.length) return { ok: false, reason: 'menu-gone' };
+    const b1 = menuPickBlock(w, term); if (b1) return { ok: false, reason: b1 };
+    if (m0.cur !== index) {
+      const diff = index - m0.cur;
+      const keys = (diff > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(diff));
+      if (w.ptyInN !== n0) return { ok: false, reason: 'menu-gone' };
+      const t0 = Date.now();
+      markIn(w);
+      expectN = w.ptyInN;
+      try { term.write(keys); } catch { return { ok: false, reason: 'nosession' }; }
+      for (;;) {
+        await sleepMs(L.READ_FIRST_POLL_MS);
+        if (w.ptyInN !== expectN || menuPickBlock(w, term)) return { ok: false, reason: 'menu-moved' };
+        const m = L.termMenu(await readSnapOf(w));
+        if (m.ok && L.termMenuSig(m) === sig && m.cur === index) break;
+        if (Date.now() - t0 >= 1500) return { ok: false, reason: 'menu-moved' };
+      }
+    }
+    const ok = (s) => { const m = L.termMenu(s); return m.ok && L.termMenuSig(m) === sig && m.cur === index; };
+    const st = await menuSettle(w, term, expectN, ok);
+    if (!st) return { ok: false, reason: 'menu-moved' };
+    if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'menu-moved' };
+    markIn(w);
+    try { term.write('\r'); } catch { return { ok: false, reason: 'menu-moved' }; }
+    return { ok: true };
+  } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
+});
+// @MX:ANCHOR [read-survey-pick] 사용자가 읽기 화면에서 고른 평점 답을 터미널에 넣는다
+// @MX:SPEC docs/specs/reading-view.md
+// @MX:WARN 숫자 키 한 글자만 쓴다. 입력줄이 비어 있지 않으면 쓰지 않는다
+// @MX:REASON 숫자가 입력줄의 글로 들어가면 사용자가 쓰지 않은 글이 남는다
+ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
+  const w = wsFrom(e, typeof id === 'string' ? id : '');
+  if (!w || typeof key !== 'string' || !/^[0-9]$/.test(key) || typeof sig !== 'string' || sig.length > 6000) return { ok: false, reason: 'invalid' };
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return { ok: false, reason: 'invalid' };
+  const term = w.term;
+  if (!term || w.id !== activeId) return { ok: false, reason: 'invalid' };
+  if (w.menuPickBusy) return { ok: false, reason: 'rate' };
+  if (Date.now() - (w.menuPickAt || 0) < 500) return { ok: false, reason: 'rate' };
+  w.menuPickBusy = true;
+  try {
+    const b0 = menuPickBlock(w, term); if (b0) return { ok: false, reason: b0 };
+    const expectN = w.ptyInN;
+    const ok = (s) => { const m = L.termSurvey(s); return m.ok && m.sig === sig && m.opts.some((o) => o.key === key); };
+    const st = await menuSettle(w, term, expectN, ok);
+    if (!st) return { ok: false, reason: 'survey-gone' };
+    if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'survey-gone' };
+    markIn(w);
+    try { term.write(key); } catch { return { ok: false, reason: 'nosession' }; }
+    const t0 = Date.now();
+    for (;;) {
+      await sleepMs(L.READ_FIRST_POLL_MS);
+      const s = await readSnapOf(w);
+      if (s && !L.termSurvey(s).ok) return { ok: true };
+      if (Date.now() - t0 >= 1500) return { ok: false, reason: 'survey-stay' };
+    }
+  } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
+});
 
 // ---- 하위 세션: 마루가 요청 파일로 다른 폴더의 세션을 연다 ----
 // 요청 폴더·프롬프트 폴더·보고 폴더는 <루트>/data/state/app 아래. 인증(mac)·판정·예산·동의·전달 파일은 lib.js 의 순수 함수가 맡고, 여기서는 연결과 상태만 가진다.

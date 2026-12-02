@@ -7278,6 +7278,91 @@ t('termPeek 200자 자름과 나쁜 글자 제거', () => {
 t('termPeek 잘못된 모양은 빈 줄 목록', () => {
   for (const v of [null, undefined, 5, 'x', {}, { lines: 'x' }, { lines: [] }, { lines: ['가', 5] }, { lines: Array(1001).fill('a') }]) assert.deepStrictEqual(L.termPeek(v), { lines: [] });
 });
+// ---- termMenu (터미널의 선택 창) ----
+const MB = '─'.repeat(48);
+const mbMenu = (o) => ['이전 출력', MB, ' 제목 줄', '', ' 설명 첫 줄', ' 설명 둘째 줄', '', ...o, '', ' Enter to confirm · Esc to close'];
+const mbOpts = [' ❯ Apply (all models)', '   Apply (Sonnet 5.5 only)', '   Keep 1M'];
+t('termMenu 예 화면을 읽는다', () => {
+  const r = L.termMenu({ lines: mbMenu(mbOpts) });
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.cur, 0);
+  assert.deepStrictEqual(r.opts, ['Apply (all models)', 'Apply (Sonnet 5.5 only)', 'Keep 1M']);
+  assert.deepStrictEqual(r.head, ['제목 줄', '', '설명 첫 줄', '설명 둘째 줄']);
+  assert.strictEqual(r.foot, 'Enter to confirm · Esc to close');
+  assert.strictEqual(L.termMenuSig(r), r.head.join('\n') + '\n\n' + r.opts.join('\n'));
+});
+t('termMenu ❯ 가 둘째 줄이어도 읽는다', () => {
+  const r = L.termMenu({ lines: mbMenu(['   가', ' ❯ 나', '   다']) });
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.cur, 1);
+});
+t('termMenu 어긋나면 거부한다', () => {
+  const no = (lines) => assert.deepStrictEqual(L.termMenu({ lines }), { ok: false });
+  no(mbMenu(mbOpts).slice(0, -1).concat([' Esc to cancel · Tab to amend']));
+  no(mbMenu([' ❯ 1. Yes', '   2. No']));
+  no(mbMenu(['   가', '   나']));
+  no(mbMenu([' ❯ 가', ' ❯ 나']));
+  no(mbMenu([' ❯ 가']));
+  no(mbMenu(Array.from({ length: 10 }, (_, i) => (i ? '   ' : ' ❯ ') + '선택' + i)));
+  no(mbMenu([' ❯ 가', '  나', '   다']));
+  no(mbMenu(mbOpts).concat([MB, '> ', MB]).map((l, i, a) => (i === a.length - 4 ? ' Enter to confirm' : l)));
+  no(mbMenu(mbOpts).slice(2));
+  no(mbMenu([' ❯ 같은', '   같은']));
+  no(mbMenu([' ❯ ' + '가'.repeat(121), '   나']));
+  no(mbMenu([' ❯ 가', '   나', MB]));
+});
+t('termMenu 권한 확인 문구·번호 모양·바닥 줄 위치·상자 테두리를 거부한다', () => {
+  const no = (lines) => assert.deepStrictEqual(L.termMenu({ lines }), { ok: false });
+  no(['위', MB, ' Do you want to proceed?', '', ' ❯ Yes', '   No', '', ' Enter to confirm · Esc to close']);
+  no(mbMenu([' ❯ Yes, and don\'t ask again', '   No']));
+  no(mbMenu([' ❯ (1) Yes', '   (2) No']));
+  no(mbMenu([' ❯ １ Yes', '   ２ No']));
+  no(mbMenu([' ❯ 1 Yes', '   2 No']));
+  no(mbMenu(mbOpts).slice(0, -1).concat([' Press Enter to confirm']));
+  no(['╰' + '─'.repeat(30) + '╯', ' 제목', '', ' ❯ 가', '   나', '', ' Enter to confirm']);
+  assert.strictEqual(L.termMenu({ lines: mbMenu(mbOpts) }).ok, true);
+});
+t('termMenuSig 머리글이 다르면 sig 도 다르다', () => {
+  const a = L.termMenu({ lines: mbMenu(mbOpts) });
+  const b = L.termMenu({ lines: mbMenu(mbOpts).map((l) => l.replace('제목 줄', '다른 제목')) });
+  assert.ok(a.ok && b.ok && L.termMenuSig(a) !== L.termMenuSig(b));
+});
+const SV = (over = {}) => {
+  const lines = over.lines || ['● How is Claude doing this session? (optional)', '  1: Bad    2: Fine   3: Good   0: Dismiss', '', MB, over.input || '❯ ', MB];
+  return { lines, plain: lines.slice(), cursorX: 2, cursorY: lines.indexOf(MB) + 1, rows: lines.length, cols: 80 };
+};
+t('termSurvey 평점 질문 줄을 읽는다', () => {
+  const r = L.termSurvey(SV());
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.q, 'How is Claude doing this session? (optional)');
+  assert.deepStrictEqual(r.opts, [{ key: '1', label: 'Bad' }, { key: '2', label: 'Fine' }, { key: '3', label: 'Good' }, { key: '0', label: 'Dismiss' }]);
+  assert.strictEqual(r.sig, r.q + '\n1:Bad\n2:Fine\n3:Good\n0:Dismiss');
+});
+t('termSurvey 어긋나면 거부한다', () => {
+  const no = (s) => assert.deepStrictEqual(L.termSurvey(s), { ok: false });
+  no(SV({ input: '❯ 안녕' }));
+  const l = ['● 질문', '  1: Bad    2: Fine', '  1: Bad    2: Fine', '', MB, '❯ ', MB];
+  no(SV({ lines: l }));
+  no(SV({ lines: ['● 질문', '  1: Bad', '', MB, '❯ ', MB] }));
+  no(SV({ lines: ['● 질문', '  1: Bad    1: Fine', '', MB, '❯ ', MB] }));
+  no(SV({ lines: ['  1: Bad    2: Fine', '', MB, '❯ ', MB] }));
+  no(SV({ lines: ['● 질문', '  1: Bad    2: Fine    끝', '', MB, '❯ ', MB] }));
+  no(SV({ lines: ['● Do you want to proceed?', '  1: Bad    2: Fine', '', MB, '❯ ', MB] }));
+  no(SV({ lines: ['● 질문', '', MB, '❯ ', MB] }));
+  for (const v of [null, undefined, 5, {}, { lines: 'x' }, { lines: ['a'], plain: 5 }]) no(v);
+});
+t('main: 선택 창·평점 질문 쓰기 길은 방향키·Enter·숫자 키만 쓴다(원문 고정)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const a = src.indexOf("ipcMain.handle('read:menu-pick'"); const b = src.indexOf("ipcMain.handle('read:survey-pick'"); const c = src.indexOf('// ---- 하위 세션: 마루가');
+  assert.ok(a > 0 && b > a && c > b);
+  const menu = src.slice(a, b); const survey = src.slice(b, c);
+  assert.ok(!/'\\x1b'/.test(menu) && !/'\\x1b'/.test(survey), 'Esc 단독 쓰기 없음');
+  assert.ok(menu.indexOf('menuPickBlock(w, term)', menu.indexOf('menuSettle(')) > 0 && menu.indexOf('menuPickBlock(w, term)', menu.indexOf('menuSettle(')) < menu.indexOf("term.write('\\r')"), 'Enter 앞에 menuPickBlock');
+  assert.ok(/if \(SMOKE \|\| TEST_UI/.test(menu) && /if \(SMOKE \|\| TEST_UI/.test(survey), '시험 모드 거부');
+  assert.ok(!/'\\r'/.test(survey) && /term\.write\(key\)/.test(survey), '평점 길은 Enter 없이 key 한 글자');
+  assert.ok(/cx\.hooked !== true/.test(src.slice(src.indexOf('function menuPickBlock'), a)), '훅 없는 세션 거부');
+});
+t('termMenu 잘못된 모양의 입력은 예외 없이 거부한다', () => {
+  for (const v of [null, undefined, 5, 'x', {}, { lines: 'x' }, { lines: [] }, { lines: ['가', 5] }, { lines: Array(1001).fill('a') }]) assert.deepStrictEqual(L.termMenu(v), { ok: false });
+  assert.strictEqual(L.termMenuSig(null), '');
+});
 t('main: act:get 은 talk:get 과 같은 폴더·보통 파일·크기 검사를 거치고 작업 공간 정리에 act 파일이 들어 있다', () => {
   const main = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
   const a = main.slice(main.indexOf('async function readAct'), main.indexOf("ipcMain.handle('act:get'"));

@@ -7,7 +7,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - R3. 창은 `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` 다. 새 창, 이동, 리다이렉트, webview 는 막는다. 권한 요청과 다운로드는 거절한다.
 - R4. pty 환경은 `ptyEnv` 가 만든다. 호스트 환경에서 Claude Code 가 물려준 변수를 지우고, `MARU_APP*`, `MARU_WS`, `MARU_PARENT_*`, `MARU_PROJECT`, `MARU_CHILD_*`, `MARU_REQ*`, `MARU_ASK_PUB` 와 `ELECTRON_*` 를 지운다. 앱이 정한 값만 다시 얹는다.
 - R5. 요청 인증 키(`MARU_REQ_KEY`)는 마루가 될 수 있는 작업 공간(`maruEligible`)에만 준다. 하위 세션에는 주지 않는다.
-- R6. 앱은 Claude Code 의 권한 질문과 선택 창에 사용자 대신 답하지 않는다. 확신이 없으면 pty 에 아무것도 쓰지 않는다. 질문 카드의 `terminal` 동작은 답이 아니라 "터미널로 물러나라"는 신호다.
+- R6. 앱은 Claude Code 의 권한 질문에 사용자 대신 답하지 않는다. 선택 창에는 사용자가 읽기 화면의 선택 창 카드에서 고른 선택지만 넣고, 평점 질문에는 카드에서 고른 숫자 키만 넣는다. 확신이 없으면 pty 에 아무것도 쓰지 않는다. 질문 카드의 `terminal` 동작은 답이 아니라 "터미널로 물러나라"는 신호다.
 - R7. 앱은 실행기를 정규 파일(링크 아님), 소유자와 쓰기 권한 검사, 실행 권한 확인을 모두 통과할 때만 쓴다. 하나라도 어긋나면 그냥 `claude` 를 부른다.
 - R8. 창의 닫기는 숨기기다. pty 는 계속 돈다. 종료는 ⌘Q 나 트레이 "종료"뿐이고, 주의가 필요한 작업 공간이 있으면 확인 창을 먼저 띄운다.
 - R9. 시험·캡처용 환경 변수는 `app.isPackaged` 가 거짓일 때만 듣는다. 예외: `MARU_APP_SMOKE=1` 은 패키징 빌드에서도 한 줄 찍고 끝난다. 시험 모드는 실제 `data/` 를 읽거나 쓰지 않는다.

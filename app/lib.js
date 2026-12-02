@@ -6412,6 +6412,107 @@ function termPeek(snap, maxLines) {
   } catch { return { lines: [] }; }
 }
 
+// ---- 터미널의 선택 창(❯ 표시가 붙은 목록): 읽기 화면이 카드로 그린다 ----
+const TERM_PERM_RE = /do you want|don['’]t ask again|allow|proceed|permission|trust/i;
+const TERM_MENU_HEAD_MAX = 12; const TERM_MENU_HEAD_LINE = 200; const TERM_MENU_OPT_LINE = 120;
+// snap = { lines:[문자열], … } -> { ok:true, head:[문자열], opts:[문자열], cur, foot } | { ok:false }. 예외를 던지지 않는다
+function termMenu(snap) {
+  const no = { ok: false };
+  try {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no;
+    const src = snap.lines;
+    if (src.length < 1 || src.length > PB_MAX_LINES) return no;
+    for (const s of src) if (typeof s !== 'string' || s.length > PB_MAX_LINE) return no;
+    let f = src.length - 1;
+    while (f >= 0 && !src[f].trim()) f--;
+    if (f < 1 || !src[f].trim().startsWith('Enter to confirm')) return no;
+    let end = f - 1;
+    while (end >= 0 && !src[end].trim()) end--;
+    if (end < 0) return no;
+    let start = end;
+    while (start > 0 && src[start - 1].trim()) start--;
+    const n = end - start + 1;
+    if (n < 2 || n > 9) return no;
+    let cur = -1; let col = -1;
+    for (let i = start; i <= end; i++) {
+      const m = /^(\s*)❯\s+(\S)/u.exec(src[i]);
+      if (!m) continue;
+      if (cur >= 0) return no;
+      cur = i - start; col = src[i].length - src[i].replace(/^\s*❯\s+/u, '').length;
+    }
+    if (cur < 0) return no;
+    const opts = [];
+    for (let i = start; i <= end; i++) {
+      const raw = src[i];
+      let text;
+      if (i - start === cur) text = raw.replace(/^\s*❯\s+/u, '');
+      else {
+        if (!/^\s/.test(raw)) return no;
+        const lead = raw.length - raw.replace(/^\s+/, '').length;
+        if (lead !== col) return no;
+        text = raw.slice(lead);
+      }
+      text = text.replace(/[\s]+$/, '');
+      if (!text || [...text].length > TERM_MENU_OPT_LINE || /^[(（[]?\s*[0-9０-９]/.test(text) || TERM_PERM_RE.test(text)) return no;
+      if (text.replace(BAD_CHARS_G, '') !== text) return no;
+      opts.push(text);
+    }
+    if (new Set(opts).size !== opts.length) return no;
+    for (let i = start; i <= f; i++) if (isPromptBorder(src[i])) return no;
+    for (let i = end + 1; i < src.length; i++) if (isPromptBorder(src[i])) return no;
+    let top = -1;
+    for (let i = start - 1; i >= 0; i--) if (isPromptBorder(src[i])) { top = i; break; }
+    if (top < 0 || /[╰╯╭╮│]/.test(src[top])) return no;
+    const head = [];
+    for (let i = top + 1; i < start; i++) {
+      const l = src[i].replace(/\t/g, ' ').replace(BAD_CHARS_G, '').trim();
+      head.push([...l].slice(0, TERM_MENU_HEAD_LINE).join('').trim());
+    }
+    while (head.length && head[0] === '') head.shift();
+    while (head.length && head[head.length - 1] === '') head.pop();
+    if (head.length < 1 || head.length > TERM_MENU_HEAD_MAX || head.some((l) => TERM_PERM_RE.test(l))) return no;
+    return { ok: true, head, opts, cur, foot: src[f].replace(BAD_CHARS_G, '').trim() };
+  } catch { return no; }
+}
+// 같은 선택 창인지 비교하는 값
+function termMenuSig(m) { return m && Array.isArray(m.opts) && Array.isArray(m.head) ? m.head.join('\n') + '\n\n' + m.opts.join('\n') : ''; }
+
+// ---- 터미널의 평점 질문(입력줄 상자 위의 `1: Bad  2: Fine` 줄): 읽기 화면이 카드로 그린다 ----
+// snap -> { ok:true, q, opts:[{ key, label }], sig } | { ok:false }. promptBoxCheck 가 survey 로 막는 화면에서만 읽는다. 예외를 던지지 않는다
+function termSurvey(snap) {
+  const no = { ok: false };
+  try {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines) || !Array.isArray(snap.plain)) return no;
+    const pb = promptBoxCheck(snap);
+    if (pb.ok || pb.why !== 'survey') return no;
+    const src = snap.lines;
+    let at = -1; let opts = null;
+    for (let i = 0; i < src.length; i++) {
+      const t = src[i].replace(/^[\s│]+/, '').replace(/[\s│]+$/, '');
+      const m = t.match(/(?:^|\s)\d+:\s/g);
+      if (!m || m.length < 2) continue;
+      const parts = t.split(/\s{2,}/);
+      const got = [];
+      for (const p of parts) {
+        const mm = /^(\d): (\S(?:.*\S)?)$/u.exec(p);
+        if (!mm || [...mm[2]].length > 24 || /[0-9:]/.test(mm[2])) { got.length = 0; break; }
+        got.push({ key: mm[1], label: mm[2] });
+      }
+      if (got.length < 2 || got.length > 6 || new Set(got.map((o) => o.key)).size !== got.length) return no;
+      if (at >= 0) return no;
+      at = i; opts = got;
+    }
+    if (at < 1) return no;
+    const q = src[at - 1].replace(/^[\s│]+/, '').replace(/^●\s*/, '').replace(BAD_CHARS_G, '').trim();
+    if (!q || [...q].length > 200 || TERM_PERM_RE.test(q) || TERM_PERM_RE.test(opts.map((o) => o.label).join(' '))) return no;
+    const lines2 = src.slice(); const plain2 = snap.plain.slice();
+    lines2[at] = ''; lines2[at - 1] = ''; plain2[at] = ''; plain2[at - 1] = '';
+    const r = promptBoxCheck({ ...snap, lines: lines2, plain: plain2 });
+    if (!(r.ok === true && r.why === 'empty')) return no;
+    return { ok: true, q, opts, sig: q + '\n' + opts.map((o) => o.key + ':' + o.label).join('\n') };
+  } catch { return no; }
+}
+
 // ---- 활동 상자(읽기 화면 3부)의 순수 함수 ----
 // 걸린 시간(밀리초) -> { key, params }. 1초 미만 "0.3초", 1분 미만 "12초", 1시간 미만 "1분 5초", 그 위 "1시간 2분". 잘못된 값은 0초
 function actDur(ms) {
@@ -6730,7 +6831,7 @@ const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
   SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
-  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, imgGateVerdict, ACT_AT_MAX, termPeek, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
+  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,
   hierarchyOrder, reorderWs, visibleWsIds, stateDisplay, unreadNext, currentLocation, childSubNames, parseReport, readReportsDir, summarizeReports, reportFlash, childLogLine, validWsId, validStableId, validRecCwd, WS_COLLAPSED_MAX,

@@ -1064,6 +1064,29 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-ask-ah{color:var(--mute);overflow-wrap:anywhere;white-space:pre-wrap}
 .read-ask-lost{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;font-size:12px;line-height:1.5;color:var(--ink)}
 .read-ask-av{color:var(--ink);overflow-wrap:anywhere}
+.read-menu{display:flex;flex-direction:column;margin:12px 0 0;background:var(--panel);border:1px solid var(--line2);border-radius:12px;overflow:hidden}
+.read-menu[hidden]{display:none}
+.read-menu-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 14px;font-size:14px;line-height:1.5;border-bottom:1px solid var(--line2)}
+.read-menu-title{font-weight:700;color:var(--ink)}
+.read-menu-meta{font-size:12px;color:var(--mute);text-align:right}
+.read-menu-body{display:flex;flex-direction:column;gap:16px;padding:14px}
+.read-menu-text{font-size:14px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+.read-menu-opts{display:flex;flex-direction:column;gap:6px}
+.read-menu-opt{display:flex;align-items:flex-start;gap:10px;width:100%;margin:0;padding:8px 12px;font:inherit;font-size:14px;line-height:1.5;text-align:left;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;cursor:pointer}
+.read-menu-opts.h{flex-direction:row;flex-wrap:wrap}
+.read-menu-opts.h .read-menu-opt{width:auto}
+.read-menu-opt:hover{border-color:var(--mute)}
+.read-menu-opt:disabled{cursor:default;color:var(--mute)}
+.read-menu-opt.on{border-color:var(--ink);background:var(--box2)}
+.read-menu-opt:focus-visible{outline:2px solid var(--soft);outline-offset:2px}
+.read-menu-ic{flex:none;position:relative;width:16px;height:16px;margin-top:3px;border:1.5px solid var(--mute);border-radius:50%}
+.read-menu-opt.on .read-menu-ic{border-color:var(--ink)}
+.read-menu-opt.on .read-menu-ic::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--ink)}
+.read-menu-ol{font-size:14px;line-height:1.5;color:inherit;overflow-wrap:anywhere;min-width:0}
+.read-menu-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:10px 14px;background:var(--box);border-top:1px solid var(--line2)}
+.read-menu-note{margin:0;flex:1 1 200px;min-width:0;font-size:12px;line-height:1.5;color:var(--mute)}
+.read-menu-err{margin:0;padding:8px 14px;font-size:12px;line-height:1.5;color:var(--neg);background:var(--box)}
+.read-menu-err[hidden]{display:none}
 /* 붙여넣은 글 카드(입력창 상자 안 위쪽)와 미리보기 판(상자 위) */
 .read-pastes{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:0}
 .read-pastes[hidden]{display:none}

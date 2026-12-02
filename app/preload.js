@@ -100,6 +100,8 @@ contextBridge.exposeInMainWorld('maru', {
   readCopy: (text) => ipcRenderer.invoke('read:copy', typeof text === 'string' ? text.slice(0, 200000) : ''), // 코드 블록의 복사 단추: 글을 클립보드에 넣는다
   readRestart: (id, mode) => ipcRenderer.invoke('read:restart', { id: String(id).slice(0, 64), mode: mode === 'resume' ? 'resume' : mode === 'new' ? 'new' : '' }), // 읽기 화면: 세션이 끝난 뒤 다시 시작. 세션 id 는 보내지 않는다(main 이 가진 값만 쓴다)
   readStop: (id, inputClean) => ipcRenderer.invoke('read:stop', String(id).slice(0, 64), inputClean === true), // 읽기 화면에서 Esc: 진행 중인 요청을 멈춘다. 판단과 쓰기는 모두 main 이 한다
+  readMenuPick: (id, index, sig) => ipcRenderer.invoke('read:menu-pick', String(id).slice(0, 64), Number.isInteger(index) ? index : -1, typeof sig === 'string' ? sig.slice(0, 6000) : ''), // 읽기 화면의 선택 창 카드: 고른 번호와 같은 창인지 비교할 값만 보낸다. 판단과 쓰기는 main 이 한다
+  readSurveyPick: (id, key, sig) => ipcRenderer.invoke('read:survey-pick', String(id).slice(0, 64), typeof key === 'string' ? key.slice(0, 1) : '', typeof sig === 'string' ? sig.slice(0, 6000) : ''), // 읽기 화면의 평점 질문 카드: 고른 숫자 키 한 글자와 같은 질문인지 비교할 값만 보낸다
   readCommands: (id) => ipcRenderer.invoke('read:commands', String(id).slice(0, 64)), // 입력창의 명령 목록(기본 명령·스킬·사용자 명령). main 이 읽고 거른다
   readPasteImage: (id) => ipcRenderer.invoke('read:paste-image', String(id).slice(0, 64)), // main 이 클립보드의 이미지를 읽어 파일로 쓴다. 돌려받는 것은 표(token)와 크기뿐(경로 없음)
   readPasteBytes: (id, bytes) => (bytes instanceof Uint8Array ? (bytes.length > 10 * 1024 * 1024 ? Promise.resolve({ ok: false, reason: 'toobig' }) : ipcRenderer.invoke('read:paste-bytes', String(id).slice(0, 64), bytes)) : Promise.resolve({ ok: false, reason: 'invalid' })), // paste 이벤트의 이미지 파일 바이트(10MB 이하). main 이 풀어 PNG 로 다시 인코딩해 쓴다

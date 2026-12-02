@@ -5,7 +5,7 @@
 - R1. 대화 기록은 훅(`scripts/talk-log.sh`)만 쓴다. 앱은 읽기만 한다. 앱이 띄운 세션(`MARU_APP_SESSION` 형식 통과)에서만 쓴다.
 - R2. 기록 파일 이름은 훅 입력의 `session_id`(영문·숫자·`-`, 8~64자)다. 같은 Claude 세션을 이어 열면 같은 파일에 이어 쓴다.
 - R3. 기록 한 줄은 `{"v":1,"at","role":"user"|"assistant","text"[,"cut"][,"lost"]}` 이고 모드 600이다. 글은 65536자에서 자른다. 줄 수 240 초과나 8MB 초과면 200줄·6MB 이하로 줄인다.
-- R4. 앱은 판정이 모호하면 보내지 않는다. 권한 확인 창과 선택 창에는 답하지 않는다.
+- R4. 앱은 판정이 모호하면 보내지 않는다. 권한 확인 창에는 답하지 않는다. 선택 창에는 사용자가 읽기 화면의 선택 창 카드에서 고른 선택지만 넣는다. 평점 질문에는 사용자가 읽기 화면의 카드에서 고른 숫자 키만 넣는다.
 - R5. 보낼 글은 `readCleanSend` 를 거친다. 16000자(UTF-16 단위) 이하만 보낸다. 렌더러의 판단은 믿지 않고 main 이 다시 판정한다.
 - R6. 보내기 판정은 세 길로 나뉜다. 쉬는 중은 `readCanSend`, 세션의 첫 메시지는 `readCanSendFirst`, 작업 중은 `readCanSendBusy`.
 - R7. 시험이 이 세 함수의 본문을 해시로 고정한다. 판정을 바꾸려면 새 함수를 만든다.
@@ -22,6 +22,9 @@
 - R16. 압축이 끝나면(또는 표지 120초 만료) 렌더러가 `compHoldVerdict` 가 `send` 일 때만 평소의 보내기 길(`window.maru.readSend`)로 한 번 보낸다. 조건: 활성·읽기 화면 보임·모달 없음·보내는 중 아님·질문 카드 없음·세션 안 끝남·`readLock()` 이 ''·끝난 뒤 1.5초 지남. 거부되면 다시 시도하지 않고 글을 입력창 앞에 붙여 되돌린다. 끝난 뒤 60초 안에 조건이 안 맞으면 포기하고 되돌린다. 띠의 「취소」도 되돌린다.
 - R17. 입력창 아래에 세션이 있는 폴더의 git 브랜치를 보인다(`gitReadHead`). git 명령은 실행하지 않는다. 폴더(훅 기록의 `cwd`, 없으면 작업 공간 폴더)에서 위로 12단계까지 `.git` 을 찾아 `HEAD`(4KB 이하 일반 파일)만 읽는다. 워크트리(`.git` 이 파일)는 `gitdir:` 줄을 따라간다. 작업 공간마다 캐시하고 폴더가 바뀌었거나 5초가 지났을 때만 다시 읽는다. 읽을 수 없으면 숨긴다.
 - R18. mermaid 그림에서 코드가 칠한 구역(`rect rgb(...)`, `style … fill` 등) 위의 글자와 선은 대비가 낮을 때만 색을 바꾼다. 프레임이 그린 뒤 바탕색을 계산해 밝은 색(`--ink`)과 어두운 색(`--bg`) 중 더 잘 보이는 쪽을 쓴다(`fixContrast`, 글자 대비 3 미만, 선 2 미만). 화살촉은 색을 바꾼 사본을 만들어 그 선에만 건다.
+- R19. 선택 창 카드(`read-menu-*`)는 터미널 화면의 바닥 줄이 `Enter to confirm` 으로 시작하고 `❯` 선택지가 2~9개일 때만 뜬다(`termMenu`). 숫자로 시작하는 선택지, 권한 확인 문구, 입력줄 상자, 상자 테두리(`╰╯╭╮│`) 위의 머리글은 거부한다. 같은 창인지는 머리글과 선택지로 비교한다(`termMenuSig`). 사용자가 선택지를 누르면 `read:menu-pick` 이 화면을 읽고 방향키와 Enter 만 쓴다. Esc 와 다른 글은 쓰지 않는다.
+- R20. 쓰기 직전에 훅이 있는 세션인지, 권한 확인 중이거나 작업 중이 아닌지, 사용자 입력이 없었는지 본다. 출력이 300ms 가라앉은 뒤 화면을 한 번 더 읽어 같을 때만 쓴다. 1500ms 안에 못 맞추면 쓰지 않는다.
+- R21. 평점 질문 카드는 입력줄 상자 위의 `숫자: 글` 줄이 `promptBoxCheck` 의 `survey` 이유일 때만 뜬다(`termSurvey`). 입력줄이 비어 있어야 한다. `read:survey-pick` 은 숫자 키 한 글자만 쓴다. Enter·Esc 는 쓰지 않는다. 보내기를 막는 규칙은 그대로다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -62,6 +65,8 @@
 | read-can-send-first | app/lib.js | `function readCanSendFirst(c) {` | 첫 메시지 보내기 판정 |
 | read-can-send-busy | app/lib.js | `function readCanSendBusy(c, o) {` | 작업 중 보내기 판정 |
 | read-send-ipc | app/main.js | `ipcMain.handle('read:send'` | 보내기 입구. 슬래시·이미지·세 길을 가른다 |
+| read-menu-pick | app/main.js | `ipcMain.handle('read:menu-pick'` | 사용자가 고른 선택지를 터미널의 선택 창에 방향키와 Enter 로 넣는다 |
+| read-survey-pick | app/main.js | `ipcMain.handle('read:survey-pick'` | 사용자가 고른 평점 답의 숫자 키 한 글자를 터미널에 넣는다 |
 | read-stop-verdict | app/lib.js | `function stopVerdict(c) {` | Esc 멈춤을 해도 되는지 판정한다 |
 | read-restart | app/main.js | `ipcMain.handle('read:restart'` | 끝난 세션을 새로 또는 이어서 띄운다 |
 | read-slash | app/lib.js | `function slashAllowed(name, items) {` | 슬래시 명령 허용 목록 판정 |
@@ -85,7 +90,7 @@
 ## 파일과 데이터
 - `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다.
 - 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
-- IPC(`app/preload.js`): `talk:get`, `read:send`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
+- IPC(`app/preload.js`): `talk:get`, `read:send`, `read:menu-pick`, `read:survey-pick`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
 
 ## 시험
 - `app/test.js`: 순수 판정 함수(보내기 세 길, 멈춤, 슬래시, 카드, 채우기, 끌어다 놓기, 컨텍스트)와 세 판정 함수의 본문 해시.
