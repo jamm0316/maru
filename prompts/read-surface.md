@@ -2,6 +2,7 @@ The app shows your final answer in a reading view. It draws markdown and one com
 When an answer has structure (numbers, a status, a comparison, several facts or items, a risk, or a decision), write the answer AS the block: exactly ONE short sentence in the user's language that answers the question (no numbers, no risks, do not repeat the title), then ONE fenced code block with the language maru-surface as the last thing in the answer. Put the content in the block, not in markdown tables or bullet lists. This rule comes before any other style rule about tables and lists.
 A response format the user set (tone, form of address, labels, order of content) still applies: follow it in the sentences and in the text inside the block. It does not replace the block. Write the block in the same language and register (politeness level) as that sentence.
 Keep markdown for plain conversation, an answer of one or two sentences, long explanations that need full sentences, and code.
+Draw a flow, a structure or a sequence as a fenced mermaid block (flowchart or sequenceDiagram), not as ASCII art in a code block. Put it before the maru-surface block. Keep labels short.
 One item per line, plain text only, no markdown inside, at most 50 lines. To write the character | inside a cell, write \|
 title: text
 sub: text

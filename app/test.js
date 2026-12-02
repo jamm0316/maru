@@ -5696,7 +5696,7 @@ t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크
   const r = sp(SURF_EXAMPLE); assert.deepStrictEqual(r.parts.map((p) => p.t), ['stats', 'bars', 'kv', 'note', 'table', 'choice']);
   assert.ok(![...L.SURF_ICONS].some((n) => n.length > 10) && L.SURF_ICONS.size === 20);
   const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8');
-  assert.ok(Buffer.byteLength(pr) <= 4400 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
+  assert.ok(Buffer.byteLength(pr) <= 4600 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
   for (const w of ['line:', 'bars:', 'range:', 'strip:', 'warn']) assert.ok(pr.includes(w), w);
   assert.ok(/trend over time is line/.test(pr) && /bare number/.test(pr) && /strip small text: a short phrase \(about 12\), at most 60/.test(pr));
   assert.ok(pr.includes('Order: title, stat, warn, evidence, then choice or next') && pr.includes('folds all check lines below the evidence')); // §27: 읽는 순서
@@ -5791,7 +5791,7 @@ t('답변 화면 위계: warn 은 바탕 없이 왼쪽 선, stat 증감은 상�
   assert.ok(!/\.read-surf-ic\.st-no,\.read-surf-ic\.st-warn/.test(css));
   assert.ok(/--soft/.test(rule('.read-surf-ic.st-no')) && /surf-warn/.test(rule('.read-surf-ic.st-warn')));
   const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); assert.ok(src.includes("if (wn) { const wi = surfIcon('warn')"));
-  const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 4400);
+  const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 4600);
 });
 t('surfaceParse 둘째 title 은 버리고 truncated', () => {
   const r = sp('title: 하나\ntitle: 둘\nkv: a | b'); assert.strictEqual(r.title, '하나'); assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, 1);
