@@ -23,3 +23,7 @@ export const SCENE_START = (() => {
   }
   return out;
 })();
+
+// Vertical shorts (1080x1920 @30fps), global frames.
+export const SHORTS = { hook: 0, morning: 48, fill: 178, delegate: 304, report: 640, close: 790 };
+export const SHORTS_FRAMES = 885;
