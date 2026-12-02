@@ -48,7 +48,7 @@
 |---|---|
 | Esc 멈춤 | Esc 한 번을 쓴다. 입력창이 비고 첨부가 없을 때만 Ctrl+C 를 쓴다(`stopVerdict`, `READ_STOP_ESC`, `READ_STOP_CLEAR`). 질문 카드가 떠 있으면 멈추지 않는다 |
 | 세션 다시 시작 | 끝난 세션만(`readEndedOf`). 1초에 한 번. 확인 창을 기다리는 동안 두 번째 요청을 받지 않는다 |
-| 슬래시 명령 | 내장은 `clear`, `compact`, `exit` 만(`SLASH_BASE`). 디스크의 스킬·명령은 `SLASH_BLOCK` 에 없을 때만. 글 중간의 `/낱말`(`slashTokenAt`)에는 스킬·사용자 명령만 목록으로 띄우고 그 조각만 채운다(`slashTokenFill`). 이 글은 명령이 아니라 보통 글로 보낸다 |
+| 슬래시 명령 | 내장은 `clear`, `compact`, `exit` 만(`SLASH_BASE`). 디스크의 스킬·명령은 `SLASH_BLOCK` 에 없을 때만. 읽는 곳은 작업 폴더와 사용자 폴더의 `.claude/skills`·`.claude/commands`, 그리고 플러그인(`~/.claude/skills/synced` 의 plugin 출처 스킬, `~/.claude/plugins/synced`, `installed_plugins.json` 의 설치 폴더)이다. 플러그인의 것은 이름이 `플러그인:이름` 이다(`slashPluginName`). 모두 200개까지. 글 중간의 `/낱말`(`slashTokenAt`)에는 스킬·사용자 명령만 목록으로 띄우고 그 조각만 채운다(`slashTokenFill`). 이 글은 명령이 아니라 보통 글로 보낸다 |
 | 이미지 | 클립보드·바이트·끌어다 놓기로 첨부한다. main 이 파일로 쓰고 토큰만 렌더러에 준다. 바이트는 10MB 이하. 보낼 때 `readSendWithImages`. 끌어온 이미지를 main 이 풀지 못하면(webp·gif·avif 등) 렌더러가 PNG 로 바꿔 한 번 더 보낸다(`readDropPng`, 4천만 픽셀·10MB 이하) |
 | 채울 글 띠 | 최대 `READ_FILL_MAX`(3)개. "채우기"는 `read:fill-take`, "버리기"는 `read:fill-drop`. 첨부가 있거나 입력창에 글이 있으면 채우지 않는다 |
 | 붙여넣기 카드 | 여러 줄이거나 800자 이상이면 접는다. 카드 최대 5개. 보낼 때 카드 글마다 위아래에 `<PASTEDn>` 줄을 넣는다(`readPasteSend`, n 은 붙여넣은 순서). 이름 줄까지 합친 길이가 16000자 이하. 슬래시로 시작하면 카드를 막는다(`readPasteCmdBlock`) |

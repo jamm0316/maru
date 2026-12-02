@@ -695,6 +695,13 @@
   }
   const readAskComplete = (a) => a.questions.every((q, i) => Lib.askSelState(readAskSel[i]) === 'ok'); // 직접 입력을 골랐으면 글이 있어야 한다
   const readAskTime = (until) => { const s = Math.max(0, Math.floor(until - Date.now() / 1000)); return s >= 60 ? T('read.ask.min', { m: Math.ceil(s / 60) }) : T('read.ask.sec', { s }); }; // 분 단위(올림), 1분 미만은 초
+  function readAskWhyTxt() { // 터미널로 넘어간 질문(짝 없는 AskUserQuestion)이 있고 카드가 없을 때: 질문 카드를 띄우지 못한 이유 한 줄. 모르면 ''
+    const w = readAskW(); if (!w || readAskCur()) return '';
+    const it = readActItems.slice().reverse().find((x) => x && x.tool === 'AskUserQuestion' && x.done !== true);
+    if (!it) return '';
+    const why = Lib.askWhyAt(w.askHist, w.askRej, it.at);
+    return why ? T('read.ask.why.' + why) : '';
+  }
   const readAskLeftShow = () => { const w = readAskW(); return !!w && w.askLeft === true && !readAskCur(); }; // 질문이 떠 있다가 이 작업 공간을 떠나거나 창이 숨어 카드가 사라졌다
   const readAskExpiredShow = () => !!readAskGone && readAskGone.wsId === activeId && Date.now() - readAskGone.at < 120000;
   function readAskPaint(a) { // 골라진 표시·단추 잠금·남은 시간·실패 이유만 고친다(글 칸의 포커스를 지키려고 카드를 다시 짓지 않는다)
@@ -818,7 +825,8 @@
     renderReadAsk();
     const ux = readCurOn ? readUx() : ''; const wait = ux === 'waiting'; const sessSrc = readCurOn ? readSessSrc() : ''; const comp = sessSrc === 'precompact'; const busy = ux === 'busy' || comp;
     readActRender(); const boxOn = !readActEl.hidden && !comp; // 활동 상자가 보이면 작업 중 한 줄은 상자의 머리가 대신한다(답 대기 안내는 그대로)
-    const txt = wait ? T('read.wait') : comp ? T('read.compacting') : busy && !boxOn ? T('read.busy') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
+    const whyTxt = wait ? readAskWhyTxt() : '';
+    const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : busy && !boxOn ? T('read.busy') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
     const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
     const cOn = sessSrc === 'compact' && !markShown; if (readCompactedEl.hidden === cOn) { const nr = readNearBottom(); readCompactedEl.textContent = T('read.compacted'); readCompactedEl.hidden = !cOn; if (nr && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; } else if (cOn && readCompactedEl.textContent !== T('read.compacted')) readCompactedEl.textContent = T('read.compacted'); // 압축을 마쳤다: 대화 끝에 흐린 한 줄(앱이 만든 줄. 다음 질문이 오면 표지가 죽어 사라진다)
     const near = readNearBottom(); const was = readStatusEl.hidden;
@@ -2069,7 +2077,7 @@
     readCmdFetching = id;
     Promise.resolve(window.maru.readCommands(id)).then((r) => {
       readCmdFetching = '';
-      const raw = r && Array.isArray(r.items) ? r.items.slice(0, 100) : [];
+      const raw = r && Array.isArray(r.items) ? r.items.slice(0, 200) : [];
       const items = raw.filter((x) => x && typeof x.name === 'string' && /^[a-z0-9][a-z0-9:_-]{0,63}$/.test(x.name) && typeof x.desc === 'string' && x.desc.length <= 400 && READ_CMD_KINDS.includes(x.kind));
       readCmdCache.set(id, { at: Date.now(), items });
       renderReadInput();

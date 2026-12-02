@@ -4911,6 +4911,36 @@ function askWantOn(c) {
   const x = c || {};
   return x.readOn === true && x.active === true && x.winVisible === true && x.locked !== true && x.hasTerm === true;
 }
+// ---- 질문 카드를 띄우지 못한 이유(순수). 터미널로 넘어간 질문 아래에 한 줄로 보이는 데만 쓴다. 판정에는 쓰지 않는다 ----
+const ASK_WHYS = ['on', 'readoff', 'inactive', 'hidden', 'locked', 'noterm', 'nosid', 'askonfail', 'badpid', 'badreq'];
+// askWantOn 과 같은 값 + sidOk -> 받을 수 있으면 'on', 아니면 처음 어긋난 조건의 이름
+function askOffReason(c) {
+  const x = c || {};
+  if (x.hasTerm !== true) return 'noterm';
+  if (x.readOn !== true) return 'readoff';
+  if (x.active !== true) return 'inactive';
+  if (x.winVisible !== true) return 'hidden';
+  if (x.locked === true) return 'locked';
+  if (x.sidOk !== true) return 'nosid';
+  return 'on';
+}
+// 이력([{ at, why }], 시각 오름차순)에 상태가 바뀔 때만 한 줄을 더한다. 30줄까지. 새 배열을 돌려준다(바뀌지 않았으면 받은 배열)
+function askHistPush(hist, at, why) {
+  const h = Array.isArray(hist) ? hist : [];
+  if (!Number.isFinite(at) || !ASK_WHYS.includes(why)) return h;
+  if (h.length && h[h.length - 1].why === why) return h;
+  return h.concat([{ at, why }]).slice(-30);
+}
+// 질문이 나온 시각(at, 밀리초)의 이유: 그 무렵(2초 전 ~ 15초 뒤) 앱이 거부한 요청이 있으면 그 이유, 없으면 그 시각에 걸려 있던 상태. 모르면 ''
+function askWhyAt(hist, rej, at) {
+  try {
+    if (!Number.isFinite(at)) return '';
+    if (rej && typeof rej === 'object' && Number.isFinite(rej.at) && rej.at >= at - 2000 && rej.at <= at + 15000 && ASK_WHYS.includes(rej.why)) return rej.why;
+    let why = '';
+    for (const e of Array.isArray(hist) ? hist : []) { if (!e || !Number.isFinite(e.at) || e.at > at) break; why = e.why; }
+    return ASK_WHYS.includes(why) ? why : '';
+  } catch { return ''; }
+}
 const ASK_MIN_LEFT_SEC = 3; // until 까지 이보다 적게 남았으면 답을 보내지 않는다(훅이 받기 전에 끝난다)
 const askTimeLeftOk = (until, nowSec) => Number.isFinite(until) && Number.isFinite(nowSec) && until - nowSec >= ASK_MIN_LEFT_SEC;
 const ASK_ACK_MS = 3000; // 답 파일을 쓴 뒤 훅이 요청 파일을 지우기까지 기다리는 시간
@@ -6666,6 +6696,52 @@ const SLASH_BASE = ['clear', 'compact', 'exit']; // 내장 중에서 입력창�
 const SLASH_NAME_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 // 디스크에서 읽은 스킬·명령의 이름을 목록에 넣어도 되는가: 알려진 내장 명령·clear·compact 와 겹치면 안 된다
 function slashDiskOk(name) { return typeof name === 'string' && SLASH_NAME_RE.test(name) && !SLASH_BLOCK.has(name) && !SLASH_BASE.includes(name); }
+// ---- 플러그인으로 들어온 스킬·명령의 이름(순수) ----
+// 플러그인 이름과 스킬 이름 -> `플러그인:스킬`(소문자). 목록에 넣을 수 없는 이름이면 null
+const SLASH_PART_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+function slashPluginName(plugin, name) {
+  try {
+    if (typeof plugin !== 'string' || typeof name !== 'string') return null;
+    const a = plugin.toLowerCase(); const b = name.toLowerCase();
+    if (!SLASH_PART_RE.test(a) || !SLASH_PART_RE.test(b)) return null;
+    const full = a + ':' + b;
+    return slashDiskOk(full) ? full : null;
+  } catch { return null; }
+}
+// 동기화된 스킬 목록 파일(JSON 글) -> 플러그인으로 묶인 스킬의 폴더 이름들(source 가 plugin 인 것만. 이 스킬의 명령 이름은 `이름:이름` 이다). 잘못된 글은 []
+function slashSyncedNames(text) {
+  try {
+    const j = JSON.parse(text); const out = [];
+    if (!j || typeof j !== 'object' || !Array.isArray(j.skills)) return [];
+    for (const x of j.skills) {
+      if (out.length >= 200) break;
+      if (!x || typeof x !== 'object' || x.source !== 'plugin' || typeof x.name !== 'string') continue;
+      if (SLASH_PART_RE.test(x.name.toLowerCase()) && !out.includes(x.name)) out.push(x.name);
+    }
+    return out;
+  } catch { return []; }
+}
+// 설치된 플러그인 기록(JSON 글)과 플러그인 폴더(절대 경로) -> [{ plugin, dir }]. 키는 `이름@마켓` 꼴이고 dir 은 플러그인 폴더 아래의 절대 경로일 때만 받는다. 잘못된 글은 []
+function slashInstalledPlugins(text, root) {
+  try {
+    const j = JSON.parse(text); const out = [];
+    if (!j || typeof j !== 'object' || !j.plugins || typeof j.plugins !== 'object' || typeof root !== 'string' || !root.startsWith('/')) return [];
+    const base = root.endsWith('/') ? root : root + '/';
+    for (const k of Object.keys(j.plugins)) {
+      if (out.length >= 50) break;
+      const plugin = k.split('@')[0].toLowerCase();
+      if (!SLASH_PART_RE.test(plugin)) continue;
+      const v = j.plugins[k]; const list = Array.isArray(v) ? v : [v];
+      for (const e of list) {
+        const dir = e && typeof e === 'object' ? e.installPath : null;
+        if (typeof dir !== 'string' || dir.length > 1000 || !dir.startsWith(base) || dir.split('/').includes('..') || dir.includes('\0')) continue;
+        if (!out.some((o) => o.dir === dir)) out.push({ plugin, dir });
+        break;
+      }
+    }
+    return out;
+  } catch { return []; }
+}
 // 허용 목록 판단(순수): 이름이 목록(items = [{ name, kind }])에 정확히 있을 때만 참. 알려진 내장 명령은 목록에 있어도 거짓이고, clear·compact 는 kind 가 builtin 인 항목만 인정한다
 // @MX:ANCHOR [read-slash] 슬래시 명령 허용 목록을 판정한다
 // @MX:SPEC docs/specs/reading-view.md
@@ -6830,7 +6906,7 @@ function imgHeaderPixels(buf) {
 const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
-  SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
+  SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
   ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,

@@ -6790,6 +6790,43 @@ t('slashCmdOf: 이름 읽기', () => {
   assert.strictEqual(L.SLASH_BLOCK.size, 61); assert.ok(!L.SLASH_BLOCK.has('clear') && !L.SLASH_BLOCK.has('compact') && !L.SLASH_BLOCK.has('exit') && L.SLASH_BLOCK.has('quit'));
   assert.strictEqual(L.slashAllowed('exit', [{ name: 'exit', kind: 'builtin' }]), true); assert.strictEqual(L.slashAllowed('exit', [{ name: 'exit', kind: 'skill' }]), false); assert.strictEqual(L.slashDiskOk('exit'), false);
 });
+t('질문 카드를 띄우지 못한 이유: 처음 어긋난 조건, 바뀔 때만 쌓는 이력, 질문 시각의 이유', () => {
+  const on = { hasTerm: true, readOn: true, active: true, winVisible: true, locked: false, sidOk: true };
+  assert.strictEqual(L.askOffReason(on), 'on');
+  assert.strictEqual(L.askOffReason({ ...on, readOn: false }), 'readoff'); assert.strictEqual(L.askOffReason({ ...on, active: false }), 'inactive');
+  assert.strictEqual(L.askOffReason({ ...on, winVisible: false }), 'hidden'); assert.strictEqual(L.askOffReason({ ...on, locked: true }), 'locked');
+  assert.strictEqual(L.askOffReason({ ...on, sidOk: false }), 'nosid'); assert.strictEqual(L.askOffReason({ ...on, hasTerm: false }), 'noterm'); assert.strictEqual(L.askOffReason(null), 'noterm');
+  for (const k of ['readOn', 'active', 'winVisible', 'hasTerm']) assert.strictEqual(L.askOffReason({ ...on, [k]: false }) === 'on', L.askWantOn({ ...on, [k]: false })); // 받을 수 있다는 판정은 askWantOn 과 같다
+  let h = L.askHistPush([], 100, 'on'); h = L.askHistPush(h, 200, 'on'); assert.strictEqual(h.length, 1);
+  h = L.askHistPush(h, 300, 'hidden'); h = L.askHistPush(h, 400, 'on'); assert.deepStrictEqual(h.map((e) => e.why), ['on', 'hidden', 'on']);
+  assert.strictEqual(L.askHistPush(h, 500, 'nope'), h); assert.strictEqual(L.askHistPush(h, NaN, 'on'), h);
+  let big = []; for (let i = 0; i < 80; i++) big = L.askHistPush(big, i, i % 2 ? 'on' : 'hidden'); assert.strictEqual(big.length, 30);
+  assert.strictEqual(L.askWhyAt(h, null, 350), 'hidden'); assert.strictEqual(L.askWhyAt(h, null, 450), 'on'); assert.strictEqual(L.askWhyAt(h, null, 50), ''); assert.strictEqual(L.askWhyAt(h, null, NaN), '');
+  assert.strictEqual(L.askWhyAt(h, { at: 5000, why: 'badpid' }, 4000), 'badpid'); assert.strictEqual(L.askWhyAt(h, { at: 90000, why: 'badpid' }, 4000), 'on'); assert.strictEqual(L.askWhyAt(h, { at: 5000, why: 'x' }, 4000), 'on');
+  const I = require('./i18n.js'); const dict = JSON.stringify(I);
+  for (const w of L.ASK_WHYS) assert.strictEqual(dict.split("read.ask.why." + w + '"').length - 1 >= 0, true);
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'i18n.js'), 'utf8');
+  for (const w of L.ASK_WHYS) assert.strictEqual(src.split("'read.ask.why." + w + "'").length - 1, 2, w); // 한국어와 영어에 하나씩
+});
+t('플러그인 스킬 이름: 플러그인:스킬 꼴, 동기화 목록은 plugin 출처만, 설치 기록은 플러그인 폴더 아래 경로만', () => {
+  assert.strictEqual(L.slashPluginName('Sample-Voice', 'sample-voice'), 'sample-voice:sample-voice');
+  assert.strictEqual(L.slashPluginName('tools', 'Deploy'), 'tools:deploy');
+  assert.strictEqual(L.slashPluginName('a b', 'x'), null); assert.strictEqual(L.slashPluginName('a', 'x:y'), null); assert.strictEqual(L.slashPluginName('a', '../x'), null);
+  assert.strictEqual(L.slashPluginName('a'.repeat(40), 'b'.repeat(40)), null);
+  assert.strictEqual(L.slashPluginName(null, 'x'), null);
+  assert.ok(L.slashAllowed('tools:deploy', [{ name: 'tools:deploy', kind: 'skill' }]));
+  assert.deepStrictEqual(L.slashSyncedNames(JSON.stringify({ skills: [{ name: 'sample-voice', source: 'plugin' }, { name: 'pdf', source: 'anthropic' }, { name: 'bad name', source: 'plugin' }, { name: 'sample-voice', source: 'plugin' }, null] })), ['sample-voice']);
+  assert.deepStrictEqual(L.slashSyncedNames('{'), []); assert.deepStrictEqual(L.slashSyncedNames('{"skills":1}'), []);
+  const rec = JSON.stringify({ plugins: { 'tools@market': [{ installPath: '/h/plugins/cache/market/tools/1.0' }], 'out@m': [{ installPath: '/etc/x' }], 'up@m': [{ installPath: '/h/plugins/../x' }], 'bad name@m': [{ installPath: '/h/plugins/cache/y' }], 'none@m': [{}] } });
+  assert.deepStrictEqual(L.slashInstalledPlugins(rec, '/h/plugins'), [{ plugin: 'tools', dir: '/h/plugins/cache/market/tools/1.0' }]);
+  assert.deepStrictEqual(L.slashInstalledPlugins(rec, 'plugins'), []); assert.deepStrictEqual(L.slashInstalledPlugins('x', '/h/plugins'), []);
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const a = src.indexOf('function commandItemsReal('); const b = src.indexOf('function cmdItemsOf(');
+  assert.ok(a > 0 && b > a);
+  const body = src.slice(a, b);
+  assert.ok(body.includes('L.slashSyncedNames(') && body.includes('L.slashInstalledPlugins(') && body.includes('L.slashPluginName('));
+  assert.ok(!/readFileSync|readdirSync/.test(body)); // 일반 파일만 읽는 헬퍼와 개수 상한이 있는 폴더 읽기만 쓴다
+});
 t('slashEntryParse: 앞머리 읽기', () => {
   assert.deepStrictEqual(L.slashEntryParse('---\nname: Review-It\ndescription: "한 줄 설명"\n---\n본문', 'x'), { name: 'review-it', desc: '한 줄 설명' });
   assert.deepStrictEqual(L.slashEntryParse('본문만', 'my-cmd'), { name: 'my-cmd', desc: '' });

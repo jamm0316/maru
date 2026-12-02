@@ -391,7 +391,7 @@ function askAckPoll(w, nowMs) { // 답 파일을 쓴 뒤: 요청 파일이 3초 
 // @MX:SPEC docs/specs/ask-hook.md
 function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기. 상태가 바뀌었는지(true) 돌려준다
   const nowSec = nowMs / 1000;
-  const sigOf = () => (w.ask ? w.ask.id : '') + '|' + (w.askedRec ? w.askedRec.id + ':' + w.askedRec.state : '') + '|' + (w.askLeft ? 'L' : '');
+  const sigOf = () => (w.ask ? w.ask.id : '') + '|' + (w.askedRec ? w.askedRec.id + ':' + w.askedRec.state : '') + '|' + (w.askLeft ? 'L' : '') + '|' + (Array.isArray(w.askHist) && w.askHist.length ? w.askHist[w.askHist.length - 1].at : '') + '|' + (w.askRej ? w.askRej.id : '');
   const before = sigOf();
   if (w.askedRec && nowMs - w.askedRec.at > ASKED_SHOW_MS && !(TEST_UI === 'readasked')) w.askedRec = null; // 확인용 기록은 잠시만 둔다
   if (w.askLeft && !(nowSec < w.askLeft.until)) w.askLeft = null;
@@ -405,19 +405,24 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
     askAckPoll(w, nowMs);
     // 사용자가 지금 그 읽기 화면을 볼 수 있을 때만 askon 을 둔다(좁은 창에서 터미널이 읽기 영역을 덮은 동안은 readOn 이 거짓)
     const want = !w.fx && L.askWantOn({ readOn: w.readOn === true, active: w.id === activeId, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term });
+    const flags = { readOn: w.readOn === true, active: w.id === activeId, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term }; // 이유 기록용(판정은 위 줄이 한다)
     const sid = want ? talkSid(w) : null;
+    let why = w.fx ? '' : L.askOffReason({ ...flags, sidOk: !want || (!!sid && L.isSessionId(sid)) }); // 질문 카드를 받을 수 있는 상태인가(받을 수 없으면 그 이유). 터미널로 넘어간 질문 아래에 이유를 보이는 데만 쓴다
     if (!want || !sid || !L.isSessionId(sid)) {
       if (w.ask && w.term && !w.fx) w.askLeft = { until: w.ask.until }; // 떠 있던 카드가 조건이 깨져 사라졌다: 돌아오면 터미널에서 답하게 된다고 알린다
       if (w.askonFile || w.ask || w.askBad) askonDrop(w, true);
-    } else if (!askonKeep(w, sid, nowMs)) { if (w.ask) w.ask = null; }
+    } else if (!askonKeep(w, sid, nowMs)) { if (w.ask) w.ask = null; why = 'askonfail'; }
     else {
       const req = askReadReq(w, sid, nowSec);
       if (req && !askDoneOf(w).includes(req.id)) {
+        const vs = askVerifyOf(w, req.id, req.pid); // 'ok' | 'bad' | 'pending'. 아래 줄의 판정과 같은 값(한 요청은 한 번만 확인하고 기억한다)
         if (askVerifyOf(w, req.id, req.pid) === 'ok') { if (!w.ask || w.ask.id !== req.id) { w.askedRec = null; w.askLeft = null; } w.ask = { ...req, sid }; } // 새 질문이 오면 지난 답 기록을 지운다
-        else w.ask = null; // 확인이 끝나기 전·실패: 카드를 그리지 않고 답도 쓰지 않는다
+        else { w.ask = null; if (vs === 'bad' && !(w.askRej && w.askRej.id === req.id)) w.askRej = { id: req.id, at: nowMs, why: 'badpid' }; } // 확인이 끝나기 전·실패: 카드를 그리지 않고 답도 쓰지 않는다
       } else {
         w.ask = null;
-        const bad = w.askBad; // 훅은 통과시켰지만 앱이 받지 않는 요청: pid 조상 확인이 통과하면 terminal 답을 한 번 써서 훅을 물러나게 한다
+        const bad = w.askBad;
+        if (!req && bad && !(w.askRej && w.askRej.id === bad.id)) w.askRej = { id: bad.id, at: nowMs, why: 'badreq' };
+        // 훅은 통과시켰지만 앱이 받지 않는 요청: pid 조상 확인이 통과하면 terminal 답을 한 번 써서 훅을 물러나게 한다
         if (!req && bad && !askDoneOf(w).includes(bad.id) && askVerifyOf(w, bad.id, bad.pid) === 'ok') {
           const text = L.askSignText({ id: bad.id }, 'terminal', {}); const sig = text ? askSign(text) : ''; const json = sig ? L.askAnswerJson({ id: bad.id }, 'terminal', {}, sig) : null;
           if (json) askWriteAns(sid, json);
@@ -426,6 +431,7 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
       }
     }
   }
+  if (!ASK_FAKE() && why) w.askHist = L.askHistPush(w.askHist, nowMs, why);
   return before !== sigOf();
 }
 function askPoll() {
@@ -1231,7 +1237,7 @@ const wsView = () => {
       subs: w.parentId ? L.childSubNames(readSubs(w)) : [], unread: !!w.unread, rc: rcViewOf(w, rec, now),
       ...talkViewOf(w), comp: (() => { const sp = w.term ? sessPeek(w) : null; return !!sp && sp.source === 'precompact' && now - sp.at <= L.SESS_PRECOMPACT_MAX_MS; })(), // 목록 줄의 마지막 말·시각, 대화 압축 중(sessView 와 같은 120초 규칙; 보내기 판정은 이 값을 쓰지 않는다)
       fills: w.id === activeId ? L.readFillView(w.readFills) : [], // 읽기 화면 "채울 글 띠"(활성 작업 공간만)
-      ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(askon 이 활성 작업 공간에만 있으므로 다른 작업 공간에는 질문이 뜰 수 없다)
+      ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), askHist: w.id === activeId && Array.isArray(w.askHist) ? w.askHist.slice(-30) : [], askRej: w.id === activeId && w.askRej ? { at: w.askRej.at, why: w.askRej.why } : null, // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(askon 이 활성 작업 공간에만 있으므로 다른 작업 공간에는 질문이 뜰 수 없다)
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } return r.reason; })() : '',
@@ -2792,10 +2798,10 @@ async function readSendStopped(w, text, slash) {
     }
   } finally { w.readFirstBusy = false; }
 }
-// ---- 입력창의 명령 목록: 기본(/clear·/compact) + 작업 폴더·사용자 폴더의 .claude/skills/<이름>/SKILL.md, .claude/commands/<이름>.md ----
-// 보통 파일·폴더만(링크는 따라가지 않는다), 파일마다 앞 4KB, 폴더 항목은 각 200개까지(opendirSync 로 열어 200개에서 멈춘다), 100개까지. 작업 공간별로 30초 캐시. 알려진 내장 명령(L.SLASH_BLOCK)·clear·compact 와 이름이 겹치는 스킬·명령은 뺀다(L.slashDiskOk)
+// ---- 입력창의 명령 목록: 기본(/clear·/compact) + 작업 폴더·사용자 폴더의 .claude/skills/<이름>/SKILL.md, .claude/commands/<이름>.md + 플러그인의 스킬·명령(`플러그인:이름`) ----
+// 보통 파일·폴더만(링크는 따라가지 않는다), 파일마다 앞 4KB, 폴더 항목은 각 200개까지(opendirSync 로 열어 200개에서 멈춘다), 200개까지. 작업 공간별로 30초 캐시. 알려진 내장 명령(L.SLASH_BLOCK)·clear·compact 와 이름이 겹치는 스킬·명령은 뺀다(L.slashDiskOk)
 // 이 목록이 허용 목록이다: read:send 의 슬래시 명령은 이름이 여기에 정확히 있을 때만 쓴다
-const CMD_MAX = 100; const CMD_DIR_SCAN = 200; const CMD_FILE_BYTES = 4096; const CMD_CACHE_MS = 30000;
+const CMD_MAX = 200; const CMD_DIR_SCAN = 200; const CMD_FILE_BYTES = 4096; const CMD_MANIFEST_BYTES = 262144; const CMD_CACHE_MS = 30000;
 const cmdCache = new Map(); // 작업 공간 id -> { at, cwd, items }
 const plainDirOf = (p) => { try { const st = fs.lstatSync(p); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
 function readDirLimited(p, max) { // 폴더 항목을 max 개까지만 읽는다
@@ -2836,6 +2842,47 @@ function commandItemsReal(cwd) {
       }
     }
   }
+  // 플러그인으로 들어온 스킬·명령: 이름은 `플러그인:스킬` 이다. 작업 폴더와 사용자 폴더의 것 뒤에 넣는다
+  const pluginDir = (dir, plugin) => { // <dir>/skills/<이름>/SKILL.md 와 <dir>/commands/<이름>.md
+    if (!plainDirOf(dir)) return;
+    const sd = path.join(dir, 'skills');
+    if (plainDirOf(sd)) {
+      for (const d of readDirLimited(sd, CMD_DIR_SCAN)) {
+        if (items.length >= CMD_MAX) break;
+        if (!d.isDirectory() || d.isSymbolicLink()) continue;
+        const name = L.slashPluginName(plugin, d.name); if (!name) continue;
+        const r = readRegular(path.join(sd, d.name, 'SKILL.md'), CMD_FILE_BYTES, false); if (!r) continue;
+        const e = L.slashEntryParse(r.text, d.name, 'skill'); if (e) add({ name, desc: e.desc }, 'skill');
+      }
+    }
+    const md = path.join(dir, 'commands');
+    if (plainDirOf(md)) {
+      for (const d of readDirLimited(md, CMD_DIR_SCAN)) {
+        if (items.length >= CMD_MAX) break;
+        if (!d.isFile() || d.isSymbolicLink() || !d.name.endsWith('.md')) continue;
+        const name = L.slashPluginName(plugin, d.name.slice(0, -3)); if (!name) continue;
+        const r = readRegular(path.join(md, d.name), CMD_FILE_BYTES, false); if (!r) continue;
+        const e = L.slashEntryParse(r.text, d.name.slice(0, -3), 'command'); if (e) add({ name, desc: e.desc }, 'command');
+      }
+    }
+  };
+  const hc = path.join(home, '.claude');
+  const syncedOf = (p) => (plainDirOf(p) ? readDirLimited(p, 8).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => path.join(p, d.name)) : []);
+  for (const sdir of syncedOf(path.join(hc, 'skills', 'synced'))) { // 동기화된 스킬 가운데 플러그인으로 묶인 것: `이름:이름`
+    const mf = readRegular(path.join(sdir, 'manifest.json'), CMD_MANIFEST_BYTES, false); if (!mf) continue;
+    for (const nm of L.slashSyncedNames(mf.text)) {
+      if (items.length >= CMD_MAX) break;
+      const name = L.slashPluginName(nm, nm); if (!name || !plainDirOf(path.join(sdir, nm))) continue;
+      const r = readRegular(path.join(sdir, nm, 'SKILL.md'), CMD_FILE_BYTES, false); if (!r) continue;
+      const e = L.slashEntryParse(r.text, nm, 'skill'); if (e) add({ name, desc: e.desc }, 'skill');
+    }
+  }
+  const pr = path.join(hc, 'plugins');
+  for (const sdir of syncedOf(path.join(pr, 'synced'))) { // 동기화된 플러그인: 폴더 이름이 플러그인 이름
+    for (const d of readDirLimited(sdir, 50)) { if (d.isDirectory() && !d.isSymbolicLink()) pluginDir(path.join(sdir, d.name), d.name); }
+  }
+  const ip = readRegular(path.join(pr, 'installed_plugins.json'), CMD_MANIFEST_BYTES, false); // 설치한 플러그인
+  if (ip) { for (const p of L.slashInstalledPlugins(ip.text, pr)) pluginDir(p.dir, p.plugin); }
   return items;
 }
 function cmdItemsOf(w) { // 작업 공간의 명령 목록(캐시 사용). read:commands 와 read:send 의 허용 목록이 같은 함수를 쓴다
