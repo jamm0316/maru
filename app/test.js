@@ -7996,6 +7996,13 @@ t('질문 카드: pid 조상 판정(askAncestorStep·askAncestorOf)', () => {
   const ppidOf = (p) => { try { const x = execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(p)], { timeout: 1000, encoding: 'utf8' }).trim(); return /^\d+$/.test(x) ? Number(x) : null; } catch { return null; } };
   assert.strictEqual(ppidOf(process.pid), process.ppid); if (process.ppid > 1) assert.strictEqual(L.askAncestorOf(process.pid, process.ppid, ppidOf), true);
 });
+t('작업 중 대기열: 명령·이미지는 넣지 않고 이유를 알린다(readBusyBlock)', () => {
+  assert.strictEqual(L.readBusyBlock('/compact', 0), 'busycmd'); assert.strictEqual(L.readBusyBlock('  /clear', 2), 'busycmd', '명령이 먼저다');
+  assert.strictEqual(L.readBusyBlock('글', 1), 'busyatt'); assert.strictEqual(L.readBusyBlock('글 / 글', 0), ''); assert.strictEqual(L.readBusyBlock('', 0), ''); assert.strictEqual(L.readBusyBlock(null, 0), '');
+  for (const k of ['read.input.busycmd', 'read.input.busyatt']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
+  const rd = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(/readSendBtn\.disabled = readSending \|\| busyBlock !== '' \|\|/.test(rd) && /if \(busyMode && Lib\.readBusyBlock\(raw, tokens\.length\) !== ''\)/.test(rd), '단추를 미리 잠그고, 보내기 직전에도 다시 막는다');
+});
 t('질문 카드: askon 조건·남은 시간·답 확인 상태(askWantOn·askTimeLeftOk·askAckState)', () => {
   const ok = { readOn: true, active: true, winVisible: true, locked: false, hasTerm: true }; assert.strictEqual(L.askWantOn(ok), true);
   for (const k of ['readOn', 'winVisible', 'hasTerm']) assert.strictEqual(L.askWantOn({ ...ok, [k]: false }), false, k + ' 가 깨지면 거짓');

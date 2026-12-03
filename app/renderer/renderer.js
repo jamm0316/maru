@@ -1860,12 +1860,15 @@
     const bsend = lock === '' && readBusySend(); // 작업 중이지만 대기열에 넣을 수 있다
     renderReadEnded(); renderReadFills(); renderReadHolds(); renderReadPastes();
     let noteKey =lock === 'ended' ? '' : READ_ALERT_KEYS.includes(readNoteKey) && lock !== 'wait' ? readNoteKey : lockKey || readNoteKey || (bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''); // 잠긴 이유가 보내기 거부 이유보다 먼저다. 단 첫 메시지 길의 거부는 더 알려 주므로(터미널 확인) 일반 잠금 문구(first·draft)보다 앞선다
+    const busyBlock = bsend ? Lib.readBusyBlock(readTa.value, readAtts.length) : ''; // 작업 중에는 명령과 이미지를 대기열에 넣지 않는다: 단추를 잠그고 이유를 미리 알린다
+    if (busyBlock !== '' && ['', 'busysend', 'busysendc', 'busycmd', 'busyatt'].includes(noteKey)) noteKey = busyBlock;
+    else if (busyBlock === '' && (noteKey === 'busycmd' || noteKey === 'busyatt')) noteKey = bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''; // 명령·이미지를 지웠거나 작업이 끝났다: 지난 거부 이유를 남기지 않는다
     if (noteKey === '' && readAskCur()) noteKey = 'ask'; // 질문이 떠 있으면 입력창 아래에 먼저 답하라고 알린다(입력창을 잠그지는 않는다)
     const txt = readDropMsg || (noteKey ? T('read.input.' + noteKey, { max: Lib.readPasteNum(Lib.READ_SEND_MAX) }) : '');
     readInputBox.classList.toggle('wait', wait); readInputNote.classList.toggle('wait', wait);
     if (readInputNote.textContent !== txt) readInputNote.textContent = txt;
     readInputNote.hidden = txt === '';
-    readSendBtn.disabled = readSending || (lock !== '' && !holdMode) || (readTa.value.trim() === '' && readAtts.length === 0 && readPasteCards().length === 0); // 보내는 중에는 잠가 두 번 보내지 않게 한다. 글이 비어도 첨부가 있으면 보낼 수 있다
+    readSendBtn.disabled = readSending || busyBlock !== '' || (lock !== '' && !holdMode) || (readTa.value.trim() === '' && readAtts.length === 0 && readPasteCards().length === 0); // 보내는 중에는 잠가 두 번 보내지 않게 한다. 글이 비어도 첨부가 있으면 보낼 수 있다
     renderReadAtt();
     const ro = (readSending && readSendId === readCurId) || readFillBusy; if (readTa.readOnly !== ro) readTa.readOnly = ro; // 보내는 동안 그 글이 든 입력창은 읽기 전용: 보낸 글과 그 사이에 쓴 글이 섞이지 않는다
     const bl = T(bsend ? 'read.send.queue' : 'read.send'); if (readSendBtn.textContent !== bl) readSendBtn.textContent = bl; // 작업 중에는 "대기열에 넣기"
@@ -2013,7 +2016,7 @@
     const out = cardTexts.length ? Lib.readPasteSend(cardTexts, raw) : raw; // main 에 넘기는 글(카드가 없으면 입력창의 글 그대로). 카드 글은 <PASTEDn> 줄로 감싼다
     if (cardTexts.length && out.length > Lib.READ_SEND_MAX) { readNoteKey = 'sendlong'; renderReadInput(); return; } // 카드와 입력창의 글을 합친 길이가 한도를 넘는다(카드가 없으면 main 이 같은 검사를 한다)
     const busyMode = readBusySend(); // 작업 중 보내기: 이미지 첨부와 슬래시 명령은 보내지 않는다(main 도 막는다)
-    if (busyMode && (tokens.length > 0 || /^\s*\//.test(raw))) { readNoteKey = 'busy'; renderReadInput(); return; }
+    if (busyMode && Lib.readBusyBlock(raw, tokens.length) !== '') { readNoteKey = Lib.readBusyBlock(raw, tokens.length); renderReadInput(); return; }
     if (tokens.length === 0 && cardTexts.length === 0) { // 한 줄 슬래시 글은 목록 규칙을 따른다(main 도 허용 목록으로 다시 거른다)
       const act = readSlashAction(raw);
       if (act !== 'send' || /^\s*\//.test(raw)) {
