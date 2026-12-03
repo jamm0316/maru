@@ -82,10 +82,17 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다.
 
-- STATUS 원 자세: lib.js `dogPose(st, mode)`. busy 는 달리기 8프레임(`run0`~`run7`, `DOG_RUN_N`=8, 각도 a1 이 45도 넘어갈 때마다 한 장). 그 밖의 상태는 서기(`stand`). 나머지(exited·pending·unavailable·none·unknown)는 서기에 투명도 .35(`.core.still`).
-- 원 바깥 선(`.core-ring`): 기본 --line, busy 는 --or(`.core.busy .core-ring`), waiting 은 --or2(`.core.waiting .core-ring`). idle·turnEnded 는 --line.
-- 그림: `renderer/dogsprites.js` 의 56×40 도트(한 글자 = 색표 키 하나 `x`, 색표는 `--dog-run` 변수 이름만). 강아지는 종류와 상태에 상관없이 한 색 평면 실루엣이다(`--dog-run`). 상태는 원 바깥 선 색으로만 나타낸다(busy 는 달리고 --or, waiting 은 서 있고 --or2). 렌더러가 `<canvas id="core-dog" width="56" height="40">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 112×80px(2배, `image-rendering:pixelated`)로 키운다. STATUS 원은 144px 이다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다. 떠오름은 `#core`(`.core-fig`)에 `translateY(정수 px)` 만 쓴다(확대 없음).
-- 동작 줄이기: `stepRing` 이 a1 을 0 으로 두므로 busy 도 `run0` 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
+- STATUS 그림 자세: lib.js `dogPose(st, mode)`. 상태마다 자세가 다르다.
+
+| 상태 | 자세 | 장 수 | 속도 | 동작 줄이기 |
+|---|---|---|---|---|
+| busy | `run0`~`run7` | 8 | 각도 a1 이 45도 넘어갈 때마다 한 장(`DOG_RUN_N`=8) | `run0` |
+| waiting | `sit0`·`sit1`(앉아서 헥헥) | 2 | 150ms(`DOG_PANT_MS`, `DOG_SIT_N`=2) | `sit0` |
+| idle, turnEnded | `sleep0`·`sleep1`(엎드려 자기) | 2 | 1400ms(`DOG_BREATH_MS`, `DOG_SLEEP_N`=2) | `sleep0` |
+| exited·pending·unavailable·none·unknown | `stand`, 불투명도 .35(`.core.still`) | 1 | 멈춤 | `stand` |
+
+- 그림: `renderer/dogsprites.js` 의 56×40 도트(한 글자 = 색표 키 하나 `x`, 색표는 `--dog-run` 변수 이름만). 강아지는 종류와 상태에 상관없이 한 색 평면 실루엣이다(`--dog-run`). 상태는 자세로 나타낸다(주황을 쓰지 않는다). 렌더러가 `<canvas id="core-dog" width="56" height="40">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 112×80px(2배, `image-rendering:pixelated`)로 키운다. STATUS 그림은 원 없이 112×80 이고, 땅선 하나는 `.core-fig::after` 로 그린다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 훅이 없는 폴더(`ux === 'unknown'`)는 `ringMode` 도 `unknown` 이라 흐린 서기와 자세가 맞는다. 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다.
+- 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`sleep0` 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳
 - `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.

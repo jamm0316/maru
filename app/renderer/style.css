@@ -162,14 +162,11 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .core .status-main{font-size:20px;font-weight:700;color:var(--ink)}
 .core.idle .status-main{color:var(--mute)}
 .status-sub{font-size:13px;color:var(--soft)}
-/* 링 움직임은 renderer.js 가 requestAnimationFrame 으로 transform 을 직접 쓴다(lib.js stepRing). 여기서는 색·투명도만. */
-.core-fig{position:relative;width:144px;height:144px;flex:none;will-change:transform}
-.core-fig svg{position:absolute;inset:0}
-#core-dog{position:absolute;left:18px;top:25px;width:112px;height:80px;image-rendering:pixelated}
-.core-ring{stroke:var(--line)}
-.core.busy .core-ring{stroke:var(--or)}
-.core.waiting .core-ring{stroke:var(--or2)}
-.core.still #core-dog,.core.still .core-ground{opacity:.35}
+/* STATUS 그림: 원 없음. 112x80 그림 아래에 땅선(::after) 하나. 자세는 renderer.js 가 canvas 에 그린다(lib.js dogPose). 여기서는 크기·투명도만. */
+.core-fig{position:relative;width:112px;height:80px;flex:none}
+#core-dog{position:absolute;left:0;top:0;width:112px;height:80px;image-rendering:pixelated}
+.core-fig::after{content:'';position:absolute;left:4px;right:4px;top:76px;height:2px;border-radius:1px;background:var(--line2)}
+.core.still #core-dog,.core.still .core-fig::after{opacity:.35}
 .quest{display:flex;align-items:center;gap:10px;text-align:left;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid transparent;background:var(--box);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 .quest:hover,.quest:focus-visible{background:var(--box2);outline:none}
 .quest .num{color:var(--soft);font-weight:700}.quest .t{flex:1 1 auto}

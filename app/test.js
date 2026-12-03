@@ -7151,33 +7151,46 @@ t('dogBreed: 같은 id 는 같은 종류, 메인은 골든, 잘못된 id 는 푸
   assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), L.DOG_SUB[1]);
   for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_SUB[i]);
 });
-t('dogPose: busy 만 달리고 reduced 면 run0', () => {
-  assert.strictEqual(L.dogPose({ a1: 100 }, 'idle'), 'stand');
-  assert.strictEqual(L.dogPose({ a1: 100 }, 'waiting'), 'stand');
+t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, 나머지는 서며, reduced 면 첫 장이다', () => {
   assert.strictEqual(L.DOG_RUN_N, 8);
+  assert.strictEqual(L.DOG_SIT_N, 2); assert.strictEqual(L.DOG_SLEEP_N, 2);
+  assert.strictEqual(L.DOG_PANT_MS, 150); assert.strictEqual(L.DOG_BREATH_MS, 1400);
   [0, 45, 90, 135, 180, 225, 270, 315].forEach((a, i) => assert.strictEqual(L.dogPose({ a1: a }, 'busy'), 'run' + i));
   assert.strictEqual(L.dogPose({ a1: 44.9 }, 'busy'), 'run0');
   assert.strictEqual(L.dogPose({ a1: 359.9 }, 'busy'), 'run7');
-  assert.strictEqual(L.dogPose(L.stepRing(L.ringInit(), 500, 'busy', true), 'busy'), 'run0');
+  [[0, 'sit0'], [149, 'sit0'], [150, 'sit1'], [300, 'sit0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, 'waiting'), p, 'waiting ' + t0));
+  for (const m of ['idle', 'turnEnded']) [[0, 'sleep0'], [1400, 'sleep1'], [2800, 'sleep0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m), p, m + ' ' + t0));
+  for (const m of ['exited', 'pending', 'unavailable', 'unknown', 'none']) assert.strictEqual(L.dogPose({ t: 500, a1: 100 }, m), 'stand', m);
+  for (const bad of [null, undefined, {}, { t: 'x' }, { t: NaN }]) { assert.strictEqual(L.dogPose(bad, 'waiting'), 'sit0'); assert.strictEqual(L.dogPose(bad, 'idle'), 'sleep0'); }
+  const r = L.stepRing(L.ringInit(), 500, 'busy', true);
+  assert.strictEqual(L.dogPose(r, 'busy'), 'run0');
+  assert.strictEqual(L.dogPose(r, 'waiting'), 'sit0');
+  assert.strictEqual(L.dogPose(r, 'idle'), 'sleep0');
 });
 t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STATUS 는 canvas 를 쓴다', () => {
   const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   for (const b of ['golden', 'poodle', 'maltese', 'corgi', 'beagle']) assert.ok(h.includes('id="dog-' + b + '"'), 'dog-' + b);
   assert.ok(!/id="sil-/.test(h), '몸통 symbol 은 지웠다');
   assert.ok(/<canvas id="core-dog" width="56" height="40" aria-hidden="true">/.test(h));
+  assert.ok(!h.includes('core-ring') && !h.includes('core-ground'), '원·땅선 svg 는 지웠다');
+  const core = h.slice(h.indexOf('id="core"'), h.indexOf('</div>', h.indexOf('id="core"')));
+  assert.ok(!core.includes('<svg'), '#core 안에 svg 가 없다');
   assert.ok(h.indexOf('lib.js') < h.indexOf('dogsprites.js') && h.indexOf('dogsprites.js') < h.indexOf('src="renderer.js"'), '스크립트 순서: lib.js, dogsprites.js, renderer.js');
 });
-t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
+t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
   const S = require('./renderer/dogsprites.js');
   const css = paletteRead('style.css');
   const rootBody = css.slice(css.indexOf(':root{'), css.indexOf('}', css.indexOf(':root{')));
   assert.strictEqual(S.W, 56); assert.strictEqual(S.H, 40); assert.strictEqual(S.RUN_N, 8); assert.strictEqual(S.RUN_N, L.DOG_RUN_N);
+  assert.strictEqual(S.SIT_N, L.DOG_SIT_N); assert.strictEqual(S.SLEEP_N, L.DOG_SLEEP_N);
   assert.deepStrictEqual(Object.keys(S.FRAMES).sort(), ['beagle', 'corgi', 'golden', 'maltese', 'poodle']);
   for (const b of Object.keys(S.FRAMES)) {
     assert.strictEqual(S.FRAMES[b].run.length, 8, b + ' run');
     assert.strictEqual(S.FRAMES[b].stand.length, 2, b + ' stand');
+    assert.strictEqual(S.FRAMES[b].sit.length, 2, b + ' sit');
+    assert.strictEqual(S.FRAMES[b].sleep.length, 2, b + ' sleep');
     const pal = S.PALETTE[b];
-    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand].entries()) {
+    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep].entries()) {
       assert.strictEqual(f.length, 40, b + ' ' + i + ' 줄 수');
       for (const row of f) {
         assert.strictEqual(row.length, 56, b + ' ' + i + ' 글자 수');
@@ -7188,23 +7201,32 @@ t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2) 프레임이 40줄 × 
   }
   assert.strictEqual(S.frameOf('golden', 'run3'), S.FRAMES.golden.run[3]);
   assert.strictEqual(S.frameOf('golden', 'stand'), S.FRAMES.golden.stand[0]);
+  assert.strictEqual(S.frameOf('golden', 'sit1'), S.FRAMES.golden.sit[1]);
+  assert.strictEqual(S.frameOf('golden', 'sleep0'), S.FRAMES.golden.sleep[0]);
+  assert.strictEqual(S.frameOf('golden', 'dance9'), S.FRAMES.golden.stand[0]);
 });
 t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레임에는 x 와 . 외 글자가 없다, style.css 에 --dog-run 한 변수뿐)', () => {
   const S = require('./renderer/dogsprites.js');
   const css = paletteRead('style.css');
   for (const b of Object.keys(S.FRAMES)) {
     assert.deepStrictEqual(S.PALETTE[b], { x: '--dog-run' }, b + ' 색표');
-    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand].entries()) {
+    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep].entries()) {
       assert.ok(f.join('').split('').every((ch) => ch === '.' || ch === 'x'), b + ' ' + i + ' 에 x 와 . 외 글자');
       assert.ok(f.join('').includes('x'), b + ' ' + i + ' 가 비어 있다');
     }
   }
   assert.deepStrictEqual(css.match(/--dog-run[\w-]*(?=:)/g), ['--dog-run'], 'style.css 의 --dog-run 변수는 하나');
 });
+t('style.css: STATUS 그림은 원 없이 112x80 이고 땅선 하나이며 still 이 그림과 땅선에 .35 를 준다', () => {
+  const css = paletteRead('style.css');
+  assert.ok(!/\.core-ring/.test(css), '.core-ring 선택자 없음');
+  assert.ok(/\.core-fig\{[^}]*width:112px;height:80px/.test(css), '.core-fig 112x80');
+  assert.ok(/\.core\.still #core-dog,\.core\.still \.core-fig::after\{opacity:\.35\}/.test(css), 'still .35');
+});
 t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
   const allow = new Set([
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
-    '.ws .sb.busy', '.ws .sb.waiting', '.ws .sb.waiting::after', '.core.busy .core-ring', '.core.waiting .core-ring', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
+    '.ws .sb.busy', '.ws .sb.waiting', '.ws .sb.waiting::after', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
     '.read-status.wait', '.read-input-note.wait', ':root',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)

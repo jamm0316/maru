@@ -3668,11 +3668,9 @@
   const reducedMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(reducedMq && reducedMq.matches);
   function paintRing() {
-    const v = Lib.ringView(ringSt);
     const pose = Lib.dogPose(ringSt, ringMode);
     const key = ringBreed + '/' + pose;
     if (key !== ringKey) { ringKey = key; window.MaruDogSprites.paint($('core-dog').getContext('2d'), ringBreed, pose, dogColorOf); }
-    $('core').style.transform = 'translateY(' + Math.round(v.ty) + 'px)';
   }
   function ringFrame(now) {
     ringRaf = 0;
@@ -3700,7 +3698,7 @@
     core.classList.toggle('idle', agent !== 'busy' && agent !== 'waiting');
     core.classList.toggle('still', k === 'exited' || k === 'pending' || k === 'unavailable' || k === 'none' || ux === 'unknown');
     core.classList.toggle('busy', k === 'busy');
-    ringMode = k; kickRing();
+    ringMode = ux === 'unknown' ? 'unknown' : k; kickRing();
     core.classList.toggle('waiting', agent === 'waiting');
     const sx = Lib.agentStatusText(k, bg);
     const known = ux === 'unknown' || ux === 'turnEnded'; // 훅이 없는 폴더: 대기인 척하지 않는다

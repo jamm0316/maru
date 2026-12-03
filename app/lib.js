@@ -1626,12 +1626,18 @@ function dogBreed(w) {
   if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
   return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
 }
-// STATUS 원의 강아지 자세: 일하는 중이면 달리기 8프레임(a1 이 45도마다 한 장), 아니면 서 있는 자세
-const DOG_RUN_N = 8;
+// STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded 는 엎드려 숨 쉬기(1400ms 마다 2장), 나머지는 서기.
+// 동작 줄이기(stepRing 이 t=0, a1=0 을 돌려준다)는 run0·sit0·sleep0 이 된다
+const DOG_RUN_N = 8, DOG_SIT_N = 2, DOG_SLEEP_N = 2, DOG_PANT_MS = 150, DOG_BREATH_MS = 1400;
 function dogPose(st, mode) {
-  if (mode !== 'busy') return 'stand';
-  const a = st && Number.isFinite(st.a1) ? st.a1 : 0;
-  return 'run' + (Math.floor(a / (360 / DOG_RUN_N)) % DOG_RUN_N);
+  const t = st && Number.isFinite(st.t) ? st.t : 0;
+  if (mode === 'busy') {
+    const a = st && Number.isFinite(st.a1) ? st.a1 : 0;
+    return 'run' + (Math.floor(a / (360 / DOG_RUN_N)) % DOG_RUN_N);
+  }
+  if (mode === 'waiting') return 'sit' + (Math.floor(t / DOG_PANT_MS) % DOG_SIT_N);
+  if (mode === 'idle' || mode === 'turnEnded') return 'sleep' + (Math.floor(t / DOG_BREATH_MS) % DOG_SLEEP_N);
+  return 'stand';
 }
 
 // ---- 프로젝트 추적(카테고리(태그) > 프로젝트 > 작업 기록) ----
@@ -6981,7 +6987,7 @@ const api = {
   TODO_DONE_MAX, TODO_DONE_MAX_BYTES, fitTodoDone, todoMarkKey, TODO_DONE_KEEP_SEC, TODO_DONE_HIDE_SEC, titleKey, todoTitleRecordable, validTodoDoneEntry, makeTodoDone, todoMarkable, formatTodoDone, parseTodoDone, pruneTodoDone, addTodoDone, removeTodoDone, filterTodos, readTodoDoneFile, saveTodoDone, projectOpenTodos,
   confirmClose, confirmRestart, closeRequestAction, lookupWs, ringFrameInterval, readWorkspacesFile, backupCorruptFile,
   WS_MAX, WS_TITLE_MAX, WS_STATES, workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, saveWorkspaces, workspaceDirOk, newSessionId, shortenPath,
-  LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, DOG_RUN_N, dogBreed, dogPose,
+  LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_PANT_MS, DOG_BREATH_MS, dogBreed, dogPose,
   traySummary, trayTitle, trayTodoTitles, trayMenuModel, trayIconPath,
   splitProjectField, projectKey, isProjectKey, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, readJournalEntries,
   validateProjectState, projectStateFits, parseProjectState, readProjectStateFile, saveProjectState, projectRoot, daysBetween, buildProjects, groupProjects, canMerge,

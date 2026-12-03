@@ -78,7 +78,6 @@
 | 주 단추 채움 | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」) |
 | 활성·대기 상태 표시(오른쪽 아래 상태 표지, 대기는 --or) | .ws .sb.busy, .ws .sb.waiting, .ws .sb.waiting::after, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-rail-dot.busy, .read-rail-dot.wait, 키프레임 breathe |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
-| STATUS 원 바깥 선 | .core.busy .core-ring(--or), .core.waiting .core-ring(--or2). index.html 에서 주황을 쓰는 것은 로고뿐이다 |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
 | 터미널 커서 | renderer.js 의 termTheme(--or) |
