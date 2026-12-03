@@ -345,12 +345,12 @@ rm -rf "$B"/*
 echo "== 내장 스쿼드"
 rm -rf "$DATA/squads"
 unset_b() { env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_DATA="$DATA" "$REAL_PY" -I "$REPO/scripts/squads.py" "$@" 2>&1; }
-for s in dev research; do
+for s in dev research plan design; do
   out=$(unset_b check "$REPO/squads/$s"); check "내장 $s 통과" has "$out" "결과: 통과"
 done
 out=$(unset_b list); js=$(env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_DATA="$DATA" "$REAL_PY" -I "$REPO/scripts/squads.py" json)
-checkall "내장 2개가 모두 목록에 있음" has "$out" "dev [내장]" '&&' has "$out" "research [내장]"
-check "내장 에이전트 이름" [ "$(printf '%s' "$js" | names_of)" = "sq-dev-explore sq-dev-impl sq-dev-lead sq-dev-review sq-dev-session sq-research-lead sq-research-search sq-research-session sq-research-verify" ]
+checkall "내장 4개가 모두 목록에 있음" has "$out" "dev [내장]" '&&' has "$out" "research [내장]" '&&' has "$out" "plan [내장]" '&&' has "$out" "design [내장]"
+check "내장 에이전트 이름" [ "$(printf '%s' "$js" | names_of)" = "sq-design-advise sq-design-build sq-design-lead sq-design-session sq-design-survey sq-dev-explore sq-dev-impl sq-dev-lead sq-dev-review sq-dev-session sq-plan-advise sq-plan-lead sq-plan-session sq-plan-survey sq-research-lead sq-research-search sq-research-session sq-research-verify" ]
 check "dev: review 는 opus·읽기 전용(Edit/Write 없음), impl 은 Edit/Write/Bash" [ "$(printf '%s' "$js" | jget 'r=d["sq-dev-review"];i=d["sq-dev-impl"];print(r["model"],"Edit" in r["tools"],"Write" in r["tools"],all(t in i["tools"] for t in ("Edit","Write","Bash")))')" = "opus False False True" ]
 check "모든 팀원에 Agent 없음, 총괄에는 있음, 세션 진입점에는 tools·model 없음" [ "$(printf '%s' "$js" | jget 'print(all(("Agent" in v["tools"])==n.endswith("-lead") for n,v in d.items() if not n.endswith("-session")), all("tools" not in v and "model" not in v for n,v in d.items() if n.endswith("-session")))')" = 'True True' ]
 out=$(unset_b check "$REPO/squads/dev")
