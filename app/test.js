@@ -7996,6 +7996,16 @@ t('질문 카드: pid 조상 판정(askAncestorStep·askAncestorOf)', () => {
   const ppidOf = (p) => { try { const x = execFileSync('/bin/ps', ['-o', 'ppid=', '-p', String(p)], { timeout: 1000, encoding: 'utf8' }).trim(); return /^\d+$/.test(x) ? Number(x) : null; } catch { return null; } };
   assert.strictEqual(ppidOf(process.pid), process.ppid); if (process.ppid > 1) assert.strictEqual(L.askAncestorOf(process.pid, process.ppid, ppidOf), true);
 });
+t('기억 그래프: 휠·트랙패드 확대 배율(graphWheelFactor)', () => {
+  const f = L.graphWheelFactor;
+  assert.strictEqual(f(0, false), 1); assert.strictEqual(f(NaN, true), 1); assert.strictEqual(f(undefined, false), 1);
+  assert.ok(f(-5, true) > 1 && f(5, true) < 1, '위로(음수)는 확대, 아래로는 축소'); assert.ok(Math.abs(f(-5, true) * f(5, true) - 1) < 1e-9, '확대와 축소가 대칭');
+  assert.ok(f(-5, true) > f(-5, false), '벌리기가 두 손가락 쓸기보다 민감하다'); assert.ok(f(-5, false) > Math.exp(5 * 0.0016), '예전(0.0016)보다 민감하다');
+  assert.ok(Math.abs(f(-5, true) - Math.exp(0.1)) < 1e-9, '벌리기 deltaY 5 는 약 10%');
+  assert.ok(Math.abs(f(-1000, false) - Math.exp(L.GRAPH_WHEEL_MAX_STEP)) < 1e-9 && Math.abs(f(1000, true) - Math.exp(-L.GRAPH_WHEEL_MAX_STEP)) < 1e-9, '한 번의 폭은 묶인다');
+  const mv = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'memview.js'), 'utf8');
+  assert.ok(mv.includes('zoomAt(Lib.graphWheelFactor(e.deltaY, e.ctrlKey === true), e.clientX - r.left, e.clientY - r.top);'));
+});
 t('작업 중 대기열: 명령·이미지는 넣지 않고 이유를 알린다(readBusyBlock)', () => {
   assert.strictEqual(L.readBusyBlock('/compact', 0), 'busycmd'); assert.strictEqual(L.readBusyBlock('  /clear', 2), 'busycmd', '명령이 먼저다');
   assert.strictEqual(L.readBusyBlock('글', 1), 'busyatt'); assert.strictEqual(L.readBusyBlock('글 / 글', 0), ''); assert.strictEqual(L.readBusyBlock('', 0), ''); assert.strictEqual(L.readBusyBlock(null, 0), '');

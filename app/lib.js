@@ -2545,6 +2545,14 @@ function graphStep(nodes, anchors, edges, opts) {
 }
 // 처음 자리 퍼뜨리기: 이름 상자가 겹치지 않고 칸 안을 고르게 쓰도록, 자리 목표를 약하게 두고 미리 돌려 가라앉은 자리를 돌려준다(새 자리 목표로 쓴다).
 // anchors 는 맞춘 자리, 연결 선은 맞춘 거리를 기준으로 약하게 붙들고, pinned(Set)는 제자리에 둔다. 같은 입력이면 같은 결과.
+// 기억 그래프: 휠 한 번의 확대 배율(순수). 트랙패드 두 손가락 벌리기(pinch)는 ctrlKey 가 붙은 작은 deltaY 로 오므로 감도를 따로 둔다.
+// 한 번에 바뀌는 폭은 GRAPH_WHEEL_MAX_STEP 으로 묶는다(마우스 휠 한 칸이 튀지 않게). 값을 모르면 1(그대로)
+const GRAPH_WHEEL_SCROLL = 0.004; const GRAPH_WHEEL_PINCH = 0.02; const GRAPH_WHEEL_MAX_STEP = 0.35;
+function graphWheelFactor(deltaY, pinch) {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return 1;
+  const step = -deltaY * (pinch === true ? GRAPH_WHEEL_PINCH : GRAPH_WHEEL_SCROLL);
+  return Math.exp(Math.max(-GRAPH_WHEEL_MAX_STEP, Math.min(GRAPH_WHEEL_MAX_STEP, step)));
+}
 function graphSettle(anchors, edges, boxes, bounds, opts) {
   const n0 = anchors.length; // 노드가 많으면 반복을 줄이고(240 -> 60) 밀어내는 범위도 좁힌다: 크기를 바꾸는 중에도 멈추지 않게
   const o = { iterations: Math.round(240 - Math.min(1, Math.max(0, (n0 - 60) / 440)) * 180), repelRange: n0 <= 100 ? 400 : 260, spring: 0.8, damp: 6, link: 1, tagLink: 0.4, sep: 60, repel: 3000, pinned: null, ...(opts || {}) };
@@ -6940,6 +6948,7 @@ const api = {
   validateProjectState, projectStateFits, parseProjectState, readProjectStateFile, saveProjectState, projectRoot, daysBetween, buildProjects, groupProjects, canMerge,
   stateWithStatus, stateWithTitle, stateWithMerge,
   PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, GOTO_MAX, defaultProjectUi, validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, visibleProjectKeys, numberTargets, parseMemoryMeta, relatedMemories, readMemoryMetas, buildProjectDetail,
+  GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor,
   MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,

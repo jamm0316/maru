@@ -470,7 +470,7 @@
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = svg.getBoundingClientRect();
-      zoomAt(Math.exp(-Math.max(-100, Math.min(100, e.deltaY)) * 0.0016), e.clientX - r.left, e.clientY - r.top);
+      zoomAt(Lib.graphWheelFactor(e.deltaY, e.ctrlKey === true), e.clientX - r.left, e.clientY - r.top); // 트랙패드 벌리기는 ctrlKey 가 붙어 온다
     }, { passive: false });
     function showTip(e, m) {
       const tip = $('mv-tip'); const wrap = $('mv-graph'); const r = wrap.getBoundingClientRect();
