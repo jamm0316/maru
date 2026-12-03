@@ -45,7 +45,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .hint{font-size:12px;color:var(--mute)}
 .gap4{gap:4px}
 .ws{position:relative;display:flex;align-items:stretch;border-radius:8px;min-height:44px;border:1px solid transparent}
-.ws.active{background:var(--sel);border-color:var(--line2)}
+.ws.active{background:var(--sel);border-color:var(--line2);box-shadow:inset 2px 0 0 var(--ink)}
 .ws:hover:not(.active){background:var(--box);border-color:transparent}
 .ws-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .ws-main:focus-visible{outline:2px solid var(--or);outline-offset:-2px}
@@ -60,8 +60,11 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws .l1{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
 .ws .n{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws.unread .n{color:var(--ink);font-weight:700}
-.ws.unread:not(.active):not(:hover){background:color-mix(in srgb,var(--ink) 5%,transparent)}
-.ws.unread:not(.active){border-color:var(--or)}
+/* 안 읽음: 상태 점 오른쪽 위에 겹친 6px --ink 점. 고리는 줄 바탕색으로 칠해 상태 점·대기 후광과 떼어 놓는다. 줄 테두리·바탕은 선택에만 쓴다 */
+.ws .dw{position:relative;flex:none;display:flex}
+.ws .ud{position:absolute;top:-4px;right:-5px;width:6px;height:6px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
+.ws:hover .ud{box-shadow:0 0 0 2px var(--box)}
+.ws.active .ud{box-shadow:0 0 0 2px var(--sel)}
 .ws .st{flex:none;font-size:12px;color:var(--soft);white-space:nowrap;overflow-wrap:normal}
 .ws .st.busy,.ws .st.waiting{color:var(--ink)}
 .ws .st.waiting{font-weight:600}

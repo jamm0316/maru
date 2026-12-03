@@ -2552,7 +2552,9 @@
       const cn = childNoteText(w.cnote);
       if (cn) { const nt = el('span', 'l3 cnote', cn); nt.setAttribute('role', 'status'); c.append(nt); }
       if (num && !editing) main.setAttribute('aria-keyshortcuts', 'Meta+' + num);
-      main.append(el('span', 'dot ' + k), c);
+      const dw = el('span', 'dw'); dw.append(el('span', 'dot ' + k));
+      if (w.unread) { const ud = el('span', 'ud'); ud.setAttribute('aria-hidden', 'true'); dw.append(ud); }
+      main.append(dw, c);
       if (!editing) {
         main.title = w.path + (ux === 'unknown' ? ' — ' + T('agent.unknown.sub') : '');
         main.addEventListener('click', async () => { closeDetail(true); try { await window.maru.activateWorkspace(w.id); } catch (x) { /* 무시 */ } syncWs(); });

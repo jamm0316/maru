@@ -113,6 +113,6 @@
 - 기억 변경 이력: `scripts/hist log` (파일별 변경은 `scripts/hist log -p`). 로그는 `data/logs/`.
 
 ## 이 저장소를 고칠 때
-- 코드를 고칠 때는 `docs/specs/README.md` 의 도메인 표에서 명세 한 개를 고르고, `grep -n '@MX:ANCHOR'` 로 찾은 줄 주변만 읽는다. 구현은 `dev-impl`, 독립 검토는 `dev-review`, 위치 찾기는 `dev-scout` 에 맡긴다. (명세와 이 에이전트들은 소스 저장소에만 있다. 없으면 이 줄은 무시한다.)
+- 코드를 고칠 때는 `docs/specs/README.md` 의 도메인 표에서 명세 한 개를 고르고, `grep -n '@MX:ANCHOR'` 로 찾은 줄 주변만 읽는다. 구현은 `dev-impl`, 독립 검토는 `dev-review`, 위치 찾기는 `dev-scout` 에 맡긴다, 화면 모양·배색 판정은 `design-lead` 에 맡긴다. (명세와 이 에이전트들은 소스 저장소에만 있다. 없으면 이 줄은 무시한다.)
 - 코드(`scripts/`, `prompts/`, `launchd/`, 설치 스크립트)와 개인 데이터(`data/`)를 섞지 않는다. 사용자 이름·경로·기억을 추적 파일에 쓰지 않는다.
 - 원격 저장소에 push 하지 않는다(사용자가 명시하기 전까지).

@@ -50,7 +50,7 @@
 | --box 위 | --box | --box2 | --sel |
 
 - 선택과 기본의 대비가 1.25:1 에 못 미치면(--box 위: 1.23) 테두리나 막대로 보강한다. 기억 목록(.mv-row.sel)과 설정 단계(.su-steps li.current)는 --mute 테두리, 명령 목록(.read-cmd.sel)은 왼쪽 2px --ink 막대다.
-- 작업 공간(.ws.active)·프로젝트(.proj.on)는 --sel + --line2 테두리다. 달력(.cal-d.sel)은 --sel + 1px --soft 테두리이고, 오늘 표시의 --or 테두리와 구분된다(둘 다면 --or 테두리 안쪽에 --soft 선).
+- 작업 공간(.ws.active)은 --sel + --line2 테두리 + 왼쪽 2px --ink 막대다. 프로젝트(.proj.on)는 --sel + --line2 테두리다. 달력(.cal-d.sel)은 --sel + 1px --soft 테두리이고, 오늘 표시의 --or 테두리와 구분된다(둘 다면 --or 테두리 안쪽에 --soft 선).
 - 호버·선택된 줄 안의 알약(.mv-tg, .ws .chip, .cs-opt .tag)은 --line2 바탕으로 한 단계 올린다.
 - --mute 글자는 --sel 위에서 4.84:1 이다. 4.5:1 이상이라 글자색을 올리지 않았다.
 - 꺼진(disabled) 단추 글자는 3:1 이상이면서 켜진 상태보다 흐리다. 주 단추(.btn.primary:disabled)는 주황 채움을 빼고 --line2 테두리 + --mute 글자로 바꾼다.
@@ -82,7 +82,8 @@
 
 | 예전 주황 자리 | 지금 |
 |---|---|
-| 선택된 작업 공간·항목 | --sel 바탕 + --line2 테두리 |
+| 선택된 작업 공간·항목 | --sel 바탕 + --line2 테두리(작업 공간은 왼쪽 2px --ink 막대 추가) |
+| 작업 공간의 안 읽음 표시 | 상태 점에 겹친 6px --ink 점(.ws .ud) |
 | 작은 단추·알약 단추의 테두리와 글자 | --line2 테두리, --ink 또는 --soft 글자 |
 | 호버 | 위 사다리(--box 또는 --box2 바탕), 단추는 --mute 테두리 |
 | 태그 | --box2 바탕 + --soft 글자 |

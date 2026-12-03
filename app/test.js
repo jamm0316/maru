@@ -7146,7 +7146,6 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
     '.ws .dot.busy', '.ws .dot.waiting', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
     '.read-status.wait', '.read-input-note.wait', ':root',
-    '.ws.unread:not(.active)', // 작업 공간 목록의 안 읽음 줄 테두리(사용자가 정했다)
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
@@ -7169,6 +7168,14 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
   assert.ok(tags.length >= 5);
   const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg) && !/cx="110"/.test(tg));
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
+});
+t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 상태 점에 겹친 --ink 점이고 주황 테두리를 쓰지 않는다', () => {
+  const css = paletteCss();
+  assert.ok(/\.ws\.active\{[^}]*inset 2px 0 0 var\(--ink\)/.test(css), '선택된 줄의 왼쪽 막대');
+  assert.ok(/\.ws \.ud\{[^}]*background:var\(--ink\)/.test(css), '안 읽음 점');
+  for (const r of paletteRules(css)) if (/\.ws\.unread/.test(r.sel)) assert.ok(!/var\(--or2?\)|border|background/.test(r.body), '안 읽음 줄은 테두리·바탕·주황을 쓰지 않는다: ' + r.sel);
+  const js = paletteRead('renderer.js');
+  assert.ok(/if \(w\.unread\) \{ const ud = el\('span', 'ud'\)/.test(js), '안 읽음일 때만 점을 그린다');
 });
 t('배색: 터미널 선택 영역 --term-sel 은 xterm 이 읽는 #rrggbb(aa) 형식이고, 선택된 글자(--ink)가 4.5:1 이상으로 읽힌다', () => {
   const css = paletteCss();
