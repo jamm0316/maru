@@ -50,6 +50,7 @@
     const i = modals.findIndex((m) => m.el === backdrop);
     if (i < 0) return;
     const [m] = modals.splice(i, 1);
+    if (backdrop.id === 'dlg-name') stopWelcomeFx();
     backdrop.hidden = true;
     backdrop.inert = false;
     syncModalState();
@@ -3904,12 +3905,93 @@
     if (!Lib.welcomeView(nameMode, name, T)) return false;
     nameWelcome = name;
     $('name-form').hidden = true; $('name-cancel').hidden = true; $('name-welcome').hidden = false;
+    $('name-face').hidden = false; $('name-run').hidden = false;
+    $('name-welcome').closest('.dialog').classList.add('welcome');
     fillWelcome();
     $('name-ok').focus();
+    startWelcomeFx();
     return true;
   }
+  // 환영 단계의 효과: 색종이(화면 전체 캔버스)·달리는 강아지(rAF 하나)·팡파레(Web Audio). 닫히면 stopWelcomeFx 가 모두 멈추고 지운다
+  let welcomeFx = null;
+  function stopWelcomeFx() {
+    const fx = welcomeFx; welcomeFx = null;
+    if (!fx) return;
+    if (fx.raf) cancelAnimationFrame(fx.raf);
+    if (fx.cv && fx.cv.parentNode) fx.cv.parentNode.removeChild(fx.cv);
+  }
+  function playFanfare() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const t0 = ac.currentTime + 0.02;
+      const notes = Lib.fanfareNotes();
+      notes.forEach((n, i) => {
+        const o = ac.createOscillator(); const g = ac.createGain();
+        o.type = 'triangle'; o.frequency.value = n.f;
+        g.gain.setValueAtTime(0.0001, t0 + n.at);
+        g.gain.linearRampToValueAtTime(n.g, t0 + n.at + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.at + n.dur);
+        o.connect(g); g.connect(ac.destination);
+        o.start(t0 + n.at); o.stop(t0 + n.at + n.dur + 0.05);
+        if (i === notes.length - 1) o.onended = () => { try { ac.close().catch(() => {}); } catch (e) { /* 이미 닫힘 */ } };
+      });
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
+    } catch (e) { /* 소리를 낼 수 없으면 조용히 넘어간다 */ }
+  }
+  function startWelcomeFx() {
+    stopWelcomeFx();
+    const fx = { raf: 0, cv: null };
+    welcomeFx = fx;
+    const rd = reduced();
+    playFanfare();
+    // 강아지
+    const dogCv = $('welcome-dog'); const track = $('name-run');
+    const ctx = dogCv.getContext('2d'); let lastPose = '';
+    const drawDog = (t) => {
+      const d = Lib.welcomeDog(t, rd);
+      if (d.pose !== lastPose) { lastPose = d.pose; window.MaruDogSprites.paint(ctx, 'golden', d.pose, dogColorOf); }
+      const room = Math.max(0, track.clientWidth - 112) / 2; // 가운데쯤에서 멈춘다
+      dogCv.style.transform = 'translateX(' + Math.round(d.x * room) + 'px)';
+    };
+    drawDog(0);
+    if (rd) return; // 동작 줄이기: 색종이·달리기 없이 sit0 한 장
+    // 색종이
+    const cv = document.createElement('canvas'); cv.id = 'welcome-confetti'; cv.setAttribute('aria-hidden', 'true');
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(window.innerWidth * dpr); cv.height = Math.round(window.innerHeight * dpr);
+    document.body.appendChild(cv); fx.cv = cv;
+    const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
+    const r = $('name-welcome').closest('.dialog').getBoundingClientRect();
+    const cs = ['--dog-bg-golden', '--dog-bg-corgi', '--dog-bg-beagle', '--dog-bg-poodle', '--dog-bg-maltese', '--or', '--pos', '--ink'].map((n) => dogColorOf(n));
+    let st = Lib.confettiInit([{ x: r.left, y: r.top, dir: 1 }, { x: r.right, y: r.top, dir: -1 }], Math.random, false, Lib.CONFETTI_N, cs.length);
+    let last = 0; let t0 = 0;
+    const frame = (now) => {
+      fx.raf = 0;
+      if (welcomeFx !== fx) return;
+      if (!t0) { t0 = now; last = now; }
+      st = Lib.confettiStep(st, now - last); last = now;
+      drawDog(now - t0);
+      cx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      if (!Lib.confettiDone(st)) {
+        cx.globalAlpha = Lib.confettiAlpha(st);
+        for (const p of st.parts) {
+          cx.fillStyle = cs[p.c];
+          cx.save(); cx.translate(p.x, p.y); cx.rotate(p.rot);
+          if (p.shape === 2) { cx.beginPath(); cx.arc(0, 0, p.w / 2, 0, Math.PI * 2); cx.fill(); } else cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          cx.restore();
+        }
+        cx.globalAlpha = 1;
+      } else if (fx.cv) { fx.cv.parentNode && fx.cv.parentNode.removeChild(fx.cv); fx.cv = null; }
+      // 색종이가 끝난 뒤에도 강아지는 앉아 헥헥을 이어 간다(창이 닫히면 stopWelcomeFx 가 멈춘다)
+      fx.raf = requestAnimationFrame(frame);
+    };
+    fx.raf = requestAnimationFrame(frame);
+  }
   function openNameDialog(mode) {
-    nameMode = mode; nameBusy = false; pickLang = lang; nameWelcome = null;
+    nameMode = mode; nameBusy = false; pickLang = lang; nameWelcome = null; stopWelcomeFx();
+    $('name-face').hidden = true; $('name-run').hidden = true; $('name-welcome').closest('.dialog').classList.remove('welcome');
     $('name-form').hidden = false; $('name-welcome').hidden = true; $('name-welcome').textContent = '';
     const onboard = mode === 'onboard';
     $('name-cancel').hidden = onboard;

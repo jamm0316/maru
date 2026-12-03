@@ -318,6 +318,20 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 #cf-note{white-space:pre-line}
 .dialog .hint{font-size:12px;color:var(--mute);line-height:1.5}
 .dialog .dlg-body{margin:0;font-size:13px;color:var(--ink);line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+/* 환영 단계(이름 창에 .welcome): 넓고 가운데 정렬. 얼굴 96px, 달리는 도트 강아지(STATUS 그림과 같은 2배 확대), 큰 단추 */
+.dialog.welcome{width:min(560px,100%);padding:40px 32px;align-items:center;text-align:center;gap:16px}
+.dialog.welcome .dlg-title{font-size:28px;line-height:1.3}
+.dialog.welcome .dlg-body{font-size:15px;line-height:1.7;max-width:420px}
+.dialog.welcome .btn-row{justify-content:center}
+.dialog.welcome #name-ok{height:44px;padding:0 44px;font-size:15px}
+.wl-face{flex:none;width:96px;height:96px;border-radius:24px;background:var(--dog-bg-golden);overflow:hidden;animation:wl-pop .5s ease-out 1}
+.wl-face[hidden],.wl-run[hidden]{display:none}
+.wl-face svg{display:block;width:100%;height:100%;filter:drop-shadow(2px 0 0 var(--dog-ink)) drop-shadow(-2px 0 0 var(--dog-ink)) drop-shadow(0 2px 0 var(--dog-ink)) drop-shadow(0 -2px 0 var(--dog-ink))}
+@keyframes wl-pop{0%{transform:translateY(28px) scale(.8);opacity:0}60%{transform:translateY(-8px) scale(1.04);opacity:1}100%{transform:none;opacity:1}}
+.wl-run{position:relative;flex:none;width:min(420px,100%);height:80px}
+.wl-run::after{content:'';position:absolute;left:0;right:0;top:76px;height:2px;border-radius:1px;background:var(--line2)}
+#welcome-dog{position:absolute;left:0;top:0;width:112px;height:80px;image-rendering:pixelated}
+#welcome-confetti{position:fixed;inset:0;width:100vw;height:100vh;z-index:300;pointer-events:none}
 
 /* 일정(오늘 할 일 위) */
 .cal-ev{display:flex;gap:10px;font-size:13px;color:var(--soft);padding:2px 2px}

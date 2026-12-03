@@ -1392,6 +1392,66 @@ function welcomeView(mode, name, t) {
   return { name: n, title: t('ob.welcome.title', { name: n }), body: t('ob.welcome.body', { name: n }), ok: t('ob.welcome.ok') };
 }
 
+// 환영 단계의 효과(색종이·팡파레·달리는 강아지). 판단은 모두 여기 순수 함수에 둔다. 난수 rand 는 0 이상 1 미만을 돌려주는 함수를 인자로 받는다.
+const CONFETTI_N = 120, CONFETTI_MS = 2800, CONFETTI_FADE_MS = 600, CONFETTI_G = 900;
+const WELCOME_RUN_MS = 1600, WELCOME_RUN_FRAME_MS = 90;
+// origins: [{x, y, dir}] (dir 1 이면 오른쪽 위, -1 이면 왼쪽 위로 터뜨림). 동작 줄이기(isReduced)면 조각 0개.
+// 조각 shape: 0 작은 네모, 1 긴 네모, 2 원. c 는 색 번호(0 이상 nColors 미만)
+function confettiInit(origins, rand, isReduced, n, nColors) {
+  const st = { t: 0, dur: CONFETTI_MS, parts: [] };
+  if (isReduced || !Array.isArray(origins) || !origins.length || typeof rand !== 'function') return st;
+  const cnt = Number.isInteger(n) && n >= 0 ? n : CONFETTI_N;
+  const nc = Number.isInteger(nColors) && nColors > 0 ? nColors : 1;
+  for (let i = 0; i < cnt; i++) {
+    const o = origins[i % origins.length];
+    const ang = (35 + rand() * 45) * Math.PI / 180;
+    const sp = 500 + rand() * 500;
+    const shape = Math.floor(rand() * 3) % 3;
+    const sz = 6 + rand() * 6;
+    st.parts.push({
+      x: o.x, y: o.y, vx: (o.dir < 0 ? -1 : 1) * Math.cos(ang) * sp, vy: -Math.sin(ang) * sp,
+      rot: rand() * Math.PI * 2, vr: (rand() - 0.5) * 12,
+      ph: rand() * Math.PI * 2, wf: 4 + rand() * 4, sw: 20 + rand() * 40,
+      shape, w: shape === 1 ? sz * 0.45 : sz, h: shape === 1 ? sz * 1.8 : sz,
+      c: Math.floor(rand() * nc) % nc
+    });
+  }
+  return st;
+}
+// 한 프레임(dtMs 는 0~100ms 로 자른다). 새 객체를 돌려준다
+function confettiStep(st, dtMs) {
+  const dt = Math.min(Math.max(Number.isFinite(dtMs) ? dtMs : 0, 0), 100) / 1000;
+  const drag = Math.exp(-1.2 * dt);
+  const parts = st.parts.map((p) => {
+    const vx = p.vx * drag, vy = (p.vy + CONFETTI_G * dt) * drag;
+    const ph = p.ph + p.wf * dt;
+    return { ...p, vx, vy, ph, rot: p.rot + p.vr * dt, x: p.x + (vx + p.sw * Math.sin(ph)) * dt, y: p.y + vy * dt };
+  });
+  return { t: st.t + dt * 1000, dur: st.dur, parts };
+}
+function confettiDone(st) { return !st || st.t >= st.dur; }
+// 끝나기 직전 CONFETTI_FADE_MS 동안 투명해진다
+function confettiAlpha(st) { return st ? Math.max(0, Math.min(1, (st.dur - st.t) / CONFETTI_FADE_MS)) : 0; }
+// 팡파레 음표 시간표: 도-미-솔-높은 도(삼각파). 시작·길이는 초, 전체 약 0.9초, 음량 g
+function fanfareNotes() {
+  return [
+    { f: 523.25, at: 0, dur: 0.18, g: 0.05 },
+    { f: 659.25, at: 0.14, dur: 0.18, g: 0.05 },
+    { f: 783.99, at: 0.28, dur: 0.18, g: 0.05 },
+    { f: 1046.5, at: 0.42, dur: 0.48, g: 0.05 }
+  ];
+}
+// 달리는 강아지: 달리기 WELCOME_RUN_MS 동안 run 8장을 돌며 가운데(x=1)로 다가가고, 그 뒤 앉아 헥헥. x 는 0~1(달리기 구간의 진행). 동작 줄이기면 sit0 한 장
+function welcomeDog(tMs, isReduced) {
+  if (isReduced) return { pose: 'sit0', x: 1 };
+  const t = Number.isFinite(tMs) && tMs > 0 ? tMs : 0;
+  if (t < WELCOME_RUN_MS) {
+    const u = t / WELCOME_RUN_MS;
+    return { pose: 'run' + (Math.floor(t / WELCOME_RUN_FRAME_MS) % DOG_RUN_N), x: 1 - (1 - u) * (1 - u) };
+  }
+  return { pose: 'sit' + (Math.floor((t - WELCOME_RUN_MS) / DOG_PANT_MS) % DOG_SIT_N), x: 1 };
+}
+
 // @MX:ANCHOR [ui-default-lang] 로캘로 기본 언어를 정한다
 // @MX:SPEC docs/specs/ui-theme.md
 function defaultLang(locale) { return typeof locale === 'string' && /^ko\b/i.test(locale) ? 'ko' : 'en'; }
@@ -6999,7 +7059,7 @@ const api = {
   validModelId, shortModelName, validTranscriptPath, pathInside, parseTranscriptModel, parseAgentFile, buildAgentParty, isDevAgentName, summarizeSubs, MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, MERMAID_COLOR_KEYS, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, isUnderMaruRootById, validSubFileName, parseSubType, PARTY_MAX,
   hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
   parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, rcCanSend, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
-  readRegular, cleanName, welcomeView, defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
+  readRegular, cleanName, welcomeView, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes, welcomeDog, CONFETTI_N, CONFETTI_MS,defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
   HOOK_EVENTS, HOOK_SCRIPTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, sanitizeUpdate, cleanVersion, updCtaView, updKeepAvailable,
   SETTINGS_PANES, settingsPaneUrl, projectSlug, CAL_SCRIPT, parseCalendarOutput, calMonthScript, calMonthDateSetup, parseCalendarMonth, calDayScript, calDayDateSetup, parseCalendarDay, calNotes, CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, calDayJobStale, calDayVictim, calDayAfterFail, CAL_DAY_FRESH_MS,
   DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay, monthLayout, buildMonthSummary, buildDayGroups,

@@ -9,6 +9,7 @@
 - R5. 본문 글자의 대비는 4.5:1 이상, 보조 글자는 3:1 이상이다. 기준 표는 `docs/plans/palette.md` §6 에 있다.
 - R6. 터미널 색은 `:root` 변수를 `getComputedStyle` 로 읽어 만든다(`termTheme`). 색 값을 `renderer.js` 에 따로 두지 않는다.
 - R7. 화면 문구는 `app/i18n.js` 의 `STR`(ko, en)에서만 가져온다. 두 언어의 키와 자리표시자(`{이름}`)는 같아야 한다. 영어에 키가 없으면 한국어 값을, 그것도 없으면 키 문자열을 보인다.
+- R7a. 환영 단계의 색종이는 스크립트가 `:root` 변수(`--dog-bg-*` 다섯, `--or`, `--pos`, `--ink`)를 `getComputedStyle` 로 읽어 캔버스에 그린다. CSS 에 새 주황 선택자를 더하지 않고 새 색 변수도 만들지 않는다. 동작 줄이기에서는 색종이·튀어 오름·달리기를 끈다(소리는 낸다).
 - R8. 고유명(Maru, scout, worker, expert, claude)은 번역하지 않는다.
 - R9. 렌더러는 바깥에서 온 글(대화 기록, 보고, 일정, 할 일, 에이전트가 쓴 화면 블록, 파일 이름)을 `textContent`, `el()` 의 text 인자, `placeholder`, `aria-*`, `setAttribute` 로만 넣는다. `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write` 는 쓰지 않는다. 그래프와 아이콘은 `createElementNS` 로 만든다.
 - R10. 언어는 `data/profile.json` 의 `lang` 이다. 프로필이 없으면 `defaultLang(app.getLocale())` 가 정한다. 로캘이 `ko` 로 시작하면 한국어, 아니면 영어다.

@@ -625,6 +625,41 @@ t('welcomeView: 환영 단계는 onboard 에서만, 이름은 글자 그대로',
   assert.strictEqual(L.welcomeView('onboard', '하나', null), null);
   assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'welcome'/.test(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')));
 });
+t('환영 효과: 색종이 초기값·진행·끝 판정, 동작 줄이기, 팡파레 시간표, 달리는 강아지', () => {
+  let s = 12345; const rand = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  const org = [{ x: 100, y: 50, dir: 1 }, { x: 900, y: 50, dir: -1 }];
+  const st = L.confettiInit(org, rand, false, undefined, 8);
+  assert.strictEqual(st.parts.length, 120);
+  assert.strictEqual(st.t, 0);
+  for (const p of st.parts) { assert.ok(p.c >= 0 && p.c < 8 && [0, 1, 2].includes(p.shape) && p.vy < 0); }
+  assert.ok(st.parts.some((p) => p.vx > 0) && st.parts.some((p) => p.vx < 0), '두 곳에서 서로 반대로 터진다');
+  assert.strictEqual(L.confettiInit(org, rand, false, 30, 8).parts.length, 30);
+  assert.strictEqual(L.confettiInit(org, rand, true, undefined, 8).parts.length, 0, '동작 줄이기면 조각 0개');
+  assert.strictEqual(L.confettiInit([], rand, false, 10, 8).parts.length, 0);
+  const a = L.confettiStep(st, 16);
+  assert.strictEqual(a.parts.length, 120);
+  assert.ok(a.t > 15 && a.t < 17 && a.parts[0].x !== st.parts[0].x);
+  assert.strictEqual(st.t, 0, '원본은 바뀌지 않는다');
+  assert.ok(L.confettiStep(st, 5000).t <= 100.001, '프레임 간격은 100ms 로 자른다');
+  assert.strictEqual(L.confettiDone(st), false);
+  assert.strictEqual(L.confettiDone({ ...st, t: st.dur }), true);
+  let x = st; for (let i = 0; i < 200 && !L.confettiDone(x); i++) x = L.confettiStep(x, 16);
+  assert.strictEqual(L.confettiDone(x), true, '수명이 끝나면 끝');
+  assert.strictEqual(L.confettiAlpha(st), 1);
+  assert.strictEqual(L.confettiAlpha({ ...st, t: st.dur }), 0);
+  const fn = L.fanfareNotes();
+  assert.strictEqual(fn.length, 4);
+  assert.ok(fn.every((n, i) => n.g <= 0.06 && (i === 0 || n.f > fn[i - 1].f && n.at > fn[i - 1].at)), '상행 네 음, 작은 음량');
+  const end = Math.max(...fn.map((n) => n.at + n.dur));
+  assert.ok(end > 0.8 && end < 1.0);
+  assert.ok(/^run[0-7]$/.test(L.welcomeDog(0, false).pose) && L.welcomeDog(0, false).x === 0);
+  assert.ok(L.welcomeDog(800, false).x > 0 && L.welcomeDog(800, false).x < 1);
+  assert.deepStrictEqual(L.welcomeDog(1600, false), { pose: 'sit0', x: 1 });
+  assert.strictEqual(L.welcomeDog(1600 + 150, false).pose, 'sit1');
+  assert.deepStrictEqual(L.welcomeDog(0, true), { pose: 'sit0', x: 1 });
+  assert.deepStrictEqual(L.welcomeDog(5000, true), { pose: 'sit0', x: 1 });
+  assert.deepStrictEqual(L.welcomeDog(NaN, false), L.welcomeDog(0, false));
+});
 t('cleanName 규칙', () => {
   assert.strictEqual(L.cleanName('  마루친구 '), '마루친구');
   assert.strictEqual(L.cleanName('a\nb\r\tc\u202E\u200Bd'), 'abcd');

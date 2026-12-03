@@ -353,8 +353,10 @@
 <!-- 모달: 첫 실행 / 이름 바꾸기 -->
 <div class="backdrop" id="dlg-name" hidden>
   <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="name-title" aria-describedby="name-welcome">
+    <div class="wl-face" id="name-face" data-breed="golden" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#dog-golden"/></svg></div>
     <h2 class="dlg-title serif" id="name-title"></h2>
     <p class="dlg-body" id="name-welcome" hidden></p>
+    <div class="wl-run" id="name-run" aria-hidden="true" hidden><canvas id="welcome-dog" width="56" height="40"></canvas></div>
     <div id="name-form">
     <label class="field"><span class="lbl" data-i18n="ob.name.label">이름</span>
       <input id="name-input" type="text" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="name-hint name-err"></label>
