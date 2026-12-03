@@ -1,11 +1,25 @@
 import React from "react";
-import { AbsoluteFill, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Easing, useCurrentFrame } from "remotion";
 import { Copy } from "../copy";
 import { Logo } from "../ui/Logo";
 import { ChatWindow, CHAT } from "../ui/ChatWindow";
 import { SessionsSide } from "../ui/Sessions";
 import { MarkText } from "../ui/Serif";
+import { DogSprite } from "../ui/DogSprite";
 import { C, P, PAPER_BG, SERIF, easeInOut, prog } from "../ui/theme";
+
+// 강아지: 왼쪽 화면 밖에서 달려와 로고 왼쪽에 앉는다. 달리기 172~240, 앉기 240~.
+const DOG_RUN = { from: 172, to: 240, x0: -190, x1: 650, baseline: 752 };
+
+const IntroDog: React.FC = () => {
+  const f = useCurrentFrame();
+  if (f < DOG_RUN.from) return null;
+  if (f < DOG_RUN.to) {
+    const p = prog(f, DOG_RUN.from, DOG_RUN.to, Easing.out(Easing.quad));
+    return <DogSprite pose={`run${Math.floor(f / 2) % 8}`} left={Math.round(DOG_RUN.x0 + (DOG_RUN.x1 - DOG_RUN.x0) * p)} baseline={DOG_RUN.baseline} />;
+  }
+  return <DogSprite pose={`sit${Math.floor((f - DOG_RUN.to) / 12) % 2}`} left={DOG_RUN.x1} baseline={DOG_RUN.baseline} />;
+};
 
 export const INTRO_WIN = { x: 660, y: 140, s: 0.4 };
 const TARGET = { x: 960, y: INTRO_WIN.y + (CHAT.h * INTRO_WIN.s) / 2 };
@@ -90,6 +104,7 @@ export const IntroScene: React.FC<{ t: Copy }> = ({ t }) => {
         <Logo size={72} animate={false} />
         <span style={{ fontFamily: SERIF, fontSize: 64, color: P.ink, letterSpacing: -1.2 }}>{t.title.name}</span>
       </div>
+      <IntroDog />
     </AbsoluteFill>
   );
 };

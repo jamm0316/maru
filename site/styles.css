@@ -388,3 +388,20 @@ details p{padding:0 40px 22px 0;color:#3F382F;font-size:17px}
 }
 @media(max-width:400px){.demo-dot{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){.dm-flow.dm-in>*{animation:none}}
+
+/* pixel pups: golden sit and sleep frames cut from app/renderer/dogsprites.js (silhouette, one color). Decoration only. */
+.pup{display:block;position:absolute;pointer-events:none}
+.pup path{animation-duration:var(--pd);animation-timing-function:step-end;animation-iteration-count:infinite}
+.pup .p0{animation-name:pup0}.pup .p1{animation-name:pup1}
+@keyframes pup0{0%{opacity:1}50%{opacity:0}}
+@keyframes pup1{0%{opacity:0}50%{opacity:1}}
+.demo-panel{position:relative}
+.pup-sit{--pd:1.8s;right:clamp(20px,4vw,56px);bottom:calc(100% - 1px);width:123px;height:81px;fill:var(--dog-gold)}
+.footer{position:relative}
+.pup-sleep{--pd:4.4s;right:max(var(--gut),calc(50% - 520px));bottom:calc(100% - 1px);width:98px;height:42px;fill:var(--dog-silver);opacity:.7}
+@media(max-width:700px){
+  .pup-sit{width:82px;height:54px}
+  .demo-tabs{margin-bottom:62px}
+  .pup-sleep{width:74px;height:32px}
+}
+@media(prefers-reduced-motion:reduce){.pup path{animation:none}.pup .p1{opacity:0}}

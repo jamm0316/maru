@@ -3,6 +3,7 @@ import { AbsoluteFill, useCurrentFrame } from "remotion";
 import { Copy } from "../copy";
 import { Logo } from "../ui/Logo";
 import { MarkText } from "../ui/Serif";
+import { DogSprite } from "../ui/DogSprite";
 import { PromptLine } from "../ui/PromptLine";
 import { C, FONT, MONO, P, PAPER_BG, SERIF, WIN_SHADOW, prog } from "../ui/theme";
 
@@ -12,6 +13,11 @@ export const CloseScene: React.FC<{ t: Copy }> = ({ t }) => {
   const b = prog(f, 30, 64);
   const bar = prog(f, 86, 106);
   const sub = prog(f, 66, 90);
+  // 강아지: 로고 왼쪽에 앉아 있다가 126~138 사이에 엎드려 잔다.
+  const dogIn = prog(f, 14, 40);
+  const down = prog(f, 126, 140);
+  const sitPose = `sit${Math.floor(f / 14) % 2}`;
+  const sleepPose = `sleep${Math.floor(f / 36) % 2}`;
   return (
     <AbsoluteFill style={{ background: PAPER_BG, alignItems: "center", flexDirection: "column", justifyContent: "flex-start", paddingTop: 150 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 24, opacity: a, transform: `translateY(${(1 - a) * 10}px)` }}>
@@ -26,6 +32,8 @@ export const CloseScene: React.FC<{ t: Copy }> = ({ t }) => {
         <PromptLine text={t.close.prompt} tint={t.close.tint} start={108} cpf={0.3} caretAlways />
       </div>
       <div style={{ position: "absolute", bottom: 70, left: 0, right: 0, textAlign: "center", fontFamily: FONT, fontSize: 32, color: P.mute, opacity: sub }}>{t.close.sub}</div>
+      <DogSprite pose={sitPose} left={620} baseline={246} opacity={dogIn * (1 - down)} />
+      <DogSprite pose={sleepPose} left={620} baseline={246} opacity={dogIn * down} />
     </AbsoluteFill>
   );
 };
