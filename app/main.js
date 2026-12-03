@@ -419,6 +419,8 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
         if (askVerifyOf(w, req.id, req.pid) === 'ok') { if (!w.ask || w.ask.id !== req.id) { w.askedRec = null; w.askLeft = null; } w.ask = { ...req, sid }; } // 새 질문이 오면 지난 답 기록을 지운다
         else { w.ask = null; if (vs === 'bad' && !(w.askRej && w.askRej.id === req.id)) w.askRej = { id: req.id, at: nowMs, why: 'badpid' }; } // 확인이 끝나기 전·실패: 카드를 그리지 않고 답도 쓰지 않는다
       } else {
+        // 떠 있던 카드가 답 없이 시간 한도를 넘겼다: 훅이 물러나 질문이 터미널로 갔다. 이유 한 줄에 쓸 기록을 남긴다(at 은 질문이 나온 시각)
+        if (L.askTimedOut(w.ask, !req, !!w.ask && askDoneOf(w).includes(w.ask.id), nowSec) && !(w.askRej && w.askRej.id === w.ask.id)) w.askRej = { id: w.ask.id, at: w.ask.at * 1000, why: 'timeout' };
         w.ask = null;
         const bad = w.askBad;
         if (!req && bad && !(w.askRej && w.askRej.id === bad.id)) w.askRej = { id: bad.id, at: nowMs, why: 'badreq' };

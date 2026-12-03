@@ -4939,7 +4939,11 @@ function askWantOn(c) {
   return x.readOn === true && x.winVisible === true && x.locked !== true && x.hasTerm === true;
 }
 // ---- 질문 카드를 띄우지 못한 이유(순수). 터미널로 넘어간 질문 아래에 한 줄로 보이는 데만 쓴다. 판정에는 쓰지 않는다 ----
-const ASK_WHYS = ['on', 'readoff', 'inactive', 'hidden', 'locked', 'noterm', 'nosid', 'askonfail', 'badpid', 'badreq'];
+const ASK_WHYS = ['on', 'readoff', 'inactive', 'hidden', 'locked', 'noterm', 'nosid', 'askonfail', 'badpid', 'badreq', 'timeout'];
+// 떠 있던 질문 카드가 답 없이 시간 한도를 넘겼는가(순수): 요청이 사라졌고, 사용자가 답하거나 터미널로 넘긴 적이 없고, 한도(until)까지 2초 안이거나 지났을 때만 참
+function askTimedOut(ask, reqGone, answered, nowSec) {
+  return !!ask && typeof ask === 'object' && reqGone === true && answered !== true && Number.isFinite(ask.until) && Number.isFinite(nowSec) && nowSec >= ask.until - 2;
+}
 // askWantOn 과 같은 값 + sidOk -> 받을 수 있으면 'on', 아니면 처음 어긋난 조건의 이름
 function askOffReason(c) {
   const x = c || {};
@@ -6939,7 +6943,7 @@ function imgHeaderPixels(buf) {
 const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
-  SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
+  SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
   ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,

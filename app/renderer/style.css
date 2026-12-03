@@ -1031,10 +1031,11 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-ask-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 14px;font-size:14px;line-height:1.5;border-bottom:1px solid var(--line2)}
 .read-ask-title{font-weight:700;color:var(--ink)}
 .read-ask-meta{font-size:12px;color:var(--mute);text-align:right}
-.read-ask-body{display:flex;flex-direction:column;gap:16px;padding:14px}
-.read-ask-q{display:flex;flex-direction:column;gap:8px;min-width:0}
-.read-ask-qh{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
-.read-ask-qt{font-size:14px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+.read-ask-body{display:flex;flex-direction:column;gap:24px;padding:14px;counter-reset:askq}
+.read-ask-q{display:flex;flex-direction:column;gap:10px;min-width:0;counter-increment:askq}
+.read-ask-qh{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.read-ask-qt{font-size:15px;font-weight:700;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+.read-ask-q:not(:only-child) .read-ask-qt::before{content:counter(askq) '. ';color:var(--mute);font-weight:400}
 .read-ask-kind{flex:none;font-size:12px;color:var(--mute)}
 .read-ask-opts{display:flex;flex-direction:column;gap:6px}
 .read-ask-opt,.read-ask-oth{display:flex;align-items:flex-start;gap:10px;width:100%;margin:0;padding:8px 12px;font:inherit;font-size:14px;line-height:1.5;text-align:left;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px}

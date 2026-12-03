@@ -8034,6 +8034,16 @@ t('작업 중 대기열: 명령·이미지는 넣지 않고 이유를 알린다(
   const rd = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   assert.ok(/readSendBtn\.disabled = readSending \|\| busyBlock !== '' \|\|/.test(rd) && /if \(busyMode && Lib\.readBusyBlock\(raw, tokens\.length\) !== ''\)/.test(rd), '단추를 미리 잠그고, 보내기 직전에도 다시 막는다');
 });
+t('질문 카드: 답 없이 시간 한도를 넘기면 이유를 남긴다(askTimedOut)', () => {
+  const a = { id: 'x', at: 100, until: 640 };
+  assert.strictEqual(L.askTimedOut(a, true, false, 640), true); assert.strictEqual(L.askTimedOut(a, true, false, 638), true);
+  assert.strictEqual(L.askTimedOut(a, true, false, 600), false, '한도 전에 사라진 요청은 시간 초과가 아니다');
+  assert.strictEqual(L.askTimedOut(a, false, false, 700), false); assert.strictEqual(L.askTimedOut(a, true, true, 700), false, '답했거나 터미널로 넘긴 질문은 뺀다'); assert.strictEqual(L.askTimedOut(null, true, false, 700), false);
+  assert.ok(L.ASK_WHYS.includes('timeout')); for (const lg of I.LANGS) assert.ok(I.STR[lg]['read.ask.why.timeout'], lg);
+  assert.strictEqual(L.askWhyAt([{ at: 1, why: 'on' }], { at: 100000, why: 'timeout' }, 100500), 'timeout');
+  const mn = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  assert.ok(/L\.askTimedOut\(w\.ask, !req, [^\n]*why: 'timeout' \};\n\s*w\.ask = null;/.test(mn), 'main 이 카드를 비우기 전에 판정한다');
+});
 t('질문 카드: askon 조건·남은 시간·답 확인 상태(askWantOn·askTimeLeftOk·askAckState)', () => {
   const ok = { readOn: true, active: true, winVisible: true, locked: false, hasTerm: true }; assert.strictEqual(L.askWantOn(ok), true);
   for (const k of ['readOn', 'winVisible', 'hasTerm']) assert.strictEqual(L.askWantOn({ ...ok, [k]: false }), false, k + ' 가 깨지면 거짓');
@@ -8078,7 +8088,7 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.ok(!/hasAsk/.test(ren) && !/ws\.ask/.test(ren + main), '활성이 아닌 작업 공간에는 질문이 뜨지 않으므로 목록의 질문 알약은 없다');
   assert.ok(/white-space:pre-wrap/.test(css.slice(css.indexOf('.read-ask-qt{'), css.indexOf('.read-ask-qt{') + 160)) && /readAskLeftShow\(\) \? T\('read\.ask\.left'\)/.test(ren), '질문 글 줄바꿈은 pre-wrap, 카드가 사라진 안내는 상태 줄');
   const askCss = css.slice(css.indexOf('.read-ask{'), css.indexOf('.read-ask-av{') + 80);
-  assert.ok(askCss.length > 500 && (askCss.match(/var\(--or\)/g) || []).length === 3 && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--or\)/.test(askCss) && !/--or2/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|15|16|18|20)px/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px, 단추는 --ink 테두리');
+  assert.ok(askCss.length > 500 && (askCss.match(/var\(--or\)/g) || []).length === 3 && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--or\)/.test(askCss) && !/--or2/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|16|18|20)px/.test(askCss) && (askCss.match(/font-size:15px/g) || []).length === 1 && /\.read-ask-qt\{font-size:15px;font-weight:700;/.test(askCss) && /\.read-ask-q:not\(:only-child\) \.read-ask-qt::before\{content:counter\(askq\) '\. ';color:var\(--mute\)/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px(질문 글만 읽기 화면 소제목과 같은 15px 굵게, 질문이 둘 이상이면 번호), 단추는 --ink 테두리');
   { // 선택 규칙(순수): 다시 누르면 풀림, 직접 입력은 글이 없어도 골라짐, 글이 있어야 보낼 수 있음
     const s0 = { labels: [], other: '', otherOn: false };
     const a1 = L.askPickStep(s0, false, 'opt', 1); assert.deepStrictEqual(a1, { labels: [1], other: '', otherOn: false });
