@@ -64,7 +64,7 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'memtoast', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
@@ -4087,10 +4087,31 @@ function fakeMemories() {
 let fakeMemCache = null;
 // 비동기 읽기: 캐시에는 Promise 가 들어가므로 읽는 중에 온 요청은 같은 Promise 를 나눠 쓴다(중복 읽기 없음). 실패해도 거부하지 않고 빈 목록을 준다.
 const memListCache = L.ttlCache(L.MEMV_CACHE_TTL_MS, () => { const md = memDir(); return (md ? L.readMemoryFiles(md) : Promise.resolve({ items: [], skipped: 0 })).catch(() => ({ items: [], skipped: 0 })); });
+// 기억 알림: 기억 폴더의 파일 이름을 주기로 보고, 새로 생긴 파일만 화면에 알린다(제목·종류·slug 만 보낸다. 본문은 보내지 않는다)
+let memKnown = null; const memTries = new Map();
+function memWatch() {
+  const md = memDir(); if (!md || !win || win.isDestroyed()) return;
+  let names; try { names = fs.readdirSync(md); } catch { return; }
+  if (memKnown === null) { memKnown = new Set(L.memFileNames(names)); return; } // 첫 점검: 켤 때 있던 기억은 알리지 않는다
+  const fresh = L.memNewNames(memKnown, names);
+  if (!fresh.length) return;
+  const out = [];
+  fresh.forEach((n, k) => {
+    if (k >= L.MEM_TOAST_MAX) { memKnown.add(n); return; }
+    let it = null;
+    try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; } } catch { it = null; }
+    if (!it) { const c = (memTries.get(n) || 0) + 1; if (c < L.MEM_TOAST_TRIES) { memTries.set(n, c); return; } } // 쓰는 중일 수 있다: 다음 점검에서 다시 본다
+    memTries.delete(n); memKnown.add(n);
+    if (it) out.push({ slug: it.slug, type: it.type, name: it.name, titles: it.titles });
+  });
+  if (!out.length) return;
+  memListCache.reset(); memMetasCache.reset(); // 「기억 보러가기」가 새 기억을 바로 찾게 한다
+  sendToRenderer('mem:new', out);
+}
 // 화면은 이 목록만 받는다(경로·파일 이름은 보내지 않는다). 기억 내용은 로그에 남기지 않는다.
 ipcMain.handle('memories:list', (e) => {
   if (!fromMain(e)) return null;
-  if (TEST_UI === 'memory' || TEST_UI === 'memgraph') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
+  if (TEST_UI === 'memory' || TEST_UI === 'memgraph' || TEST_UI === 'memtoast') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
   return memListCache.get();
 });
 // ---- 프로젝트 IPC: 키는 main 의 요약 목록과 대조하고, 문장·이름·상태는 main 이 가진 값으로 다시 만든다 ----
@@ -4621,6 +4642,7 @@ app.whenReady().then(() => {
   createTray();
   refresh();
   setInterval(refresh, REFRESH_MS).unref();
+  if (!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)) setInterval(memWatch, L.MEM_TOAST_POLL_MS).unref(); // 기억 알림: 시험 실행에서는 실제 기억 폴더를 보지 않는다
   refreshSquads(); setInterval(refreshSquads, 60000).unref(); // 스쿼드 목록은 시작 때와 60초마다(1초 폴링에 넣지 않는다)
   // 훅이 쓰는 상태 파일은 이벤트가 없으므로 1초마다 읽어 트레이를 갱신한다
   setInterval(() => {

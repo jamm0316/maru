@@ -515,6 +515,7 @@
       },
       hide() { open = false; stopLoop(); resetDrag(); clearTimeout(spreadT); spreadT = 0; clearTimeout(hoverT); hoverT = 0; hoverI = -1; clearTimeout(searchTimer); $('mem-view').hidden = true; hideTip(); },
       clearSearch,
+      selectSlug(slug) { const m = items.find((x) => x.slug === slug); if (m) select(m.id, { scroll: true }); return !!m; }, // 기억 알림의 「기억 보러가기」
       // 언어를 바꾸면 이름 글자와 상자 크기를 새로 만든다(위치는 그대로, 한 번짜리 배치는 다시 돌리지 않는다)
       relabel() {
         if (!open) return;

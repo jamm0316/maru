@@ -4959,9 +4959,11 @@ t('mdParse 닫히지 않은 펜스는 글 끝까지 코드, 짧은 닫는 줄은
   const b = mdB('````\n```\n안\n````');
   assert.strictEqual(b[0].text, '```\n안'); assert.strictEqual(b.length, 1);
 });
-t('mdParse 인용: 이어진 > 줄을 하나로', () => {
-  const b = mdB('> 첫째\n> 둘째\n>\n> 셋째\n문단');
-  assert.deepStrictEqual(b[0], { t: 'quote', inl: [{ s: 'text', v: '첫째 둘째 셋째' }] });
+t('mdParse 인용: 이어진 > 줄을 한 블록으로, 줄은 따로', () => {
+  const b = mdB('>\n> 첫째\n> 둘째\n>\n>\n> 셋째\n>\n문단');
+  assert.deepStrictEqual(b[0], { t: 'quote', lines: [[{ s: 'text', v: '첫째' }], [{ s: 'text', v: '둘째' }], [], [{ s: 'text', v: '셋째' }]] });
+  const rd = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(/for \(const ln of Array\.isArray\(b\.lines\) \? b\.lines : \[b\.inl\]\)/.test(rd), '화면이 줄마다 따로 그린다');
   assert.strictEqual(b[1].t, 'p');
 });
 t('mdParse 구분선과 표 구분 줄의 구별', () => {
@@ -8005,6 +8007,25 @@ t('기억 그래프: 휠·트랙패드 확대 배율(graphWheelFactor)', () => {
   assert.ok(Math.abs(f(-1000, false) - Math.exp(L.GRAPH_WHEEL_MAX_STEP)) < 1e-9 && Math.abs(f(1000, true) - Math.exp(-L.GRAPH_WHEEL_MAX_STEP)) < 1e-9, '한 번의 폭은 묶인다');
   const mv = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'memview.js'), 'utf8');
   assert.ok(mv.includes('zoomAt(Lib.graphWheelFactor(e.deltaY, e.ctrlKey === true), e.clientX - r.left, e.clientY - r.top);'));
+});
+t('기억 알림: 새 기억 파일만 고르고 토스트 한 줄을 만든다(memNewNames·memToastView)', () => {
+  assert.deepStrictEqual(L.memNewNames(null, ['a.md']), [], '첫 점검은 알리지 않는다');
+  assert.deepStrictEqual(L.memNewNames(new Set(['a.md']), ['b.md', 'a.md', 'MEMORY.md', 'Bad Name.md', 'c.txt', 'journal', 7]), ['b.md']);
+  assert.deepStrictEqual(L.memFileNames(['a.md', 'MEMORY.md', 'x', 'b.md']), ['a.md', 'b.md']);
+  assert.strictEqual(L.memToastView([], 'ko'), null); assert.strictEqual(L.memToastView([{ slug: '../x' }], 'ko'), null);
+  const one = [{ slug: 'app-replace', type: 'feedback', name: 'app-replace', titles: { ko: '앱 교체 지시', en: 'App replace' } }];
+  assert.deepStrictEqual(L.memToastView(one, 'ko'), { title: '앱 교체 지시', more: 0, type: 'feedback', slug: 'app-replace' });
+  assert.strictEqual(L.memToastView(one, 'en').title, 'App replace');
+  const v = L.memToastView(one.concat([{ slug: 'b', type: 'weird', name: 'b' }, { slug: 'c' }]), 'ko'); assert.strictEqual(v.more, 2);
+  assert.strictEqual(L.memToastView([{ slug: 'b', type: 'weird', name: 'B 이름' }], 'ko').type, 'reference'); assert.strictEqual(L.memToastView([{ slug: 'b' }], 'ko').title, 'b');
+  for (const k of ['mem.toast.one', 'mem.toast.many', 'mem.toast.go', 'mem.toast.close']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
+  const fs = require('fs'); const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+  const main = rd('main.js'); const pre = rd('preload.js'); const ren = rd('renderer/renderer.js'); const html = rd('renderer/index.html');
+  assert.ok(/if \(memKnown === null\) \{ memKnown = new Set\(L\.memFileNames\(names\)\); return; \}/.test(main), '켤 때 있던 기억은 알리지 않는다');
+  assert.ok(/out\.push\(\{ slug: it\.slug, type: it\.type, name: it\.name, titles: it\.titles \}\)/.test(main), '본문은 화면에 보내지 않는다');
+  assert.ok(/if \(!\(SMOKE \|\| TEST_UI \|\| TEST_FX \|\| FAKE_PROJ \|\| FAKE_TALK\)\) setInterval\(memWatch, L\.MEM_TOAST_POLL_MS\)/.test(main), '시험 실행은 실제 기억 폴더를 보지 않는다');
+  assert.ok(/ipcRenderer\.on\('mem:new'/.test(pre) && /window\.maru\.onMemNew\(/.test(ren) && /id="mem-toast"[^>]*role="status"[^>]*hidden/.test(html));
+  assert.ok(/\$\('mem-toast-t'\)\.textContent = /.test(ren) && !/mem-toast[^;]*innerHTML/.test(ren), '제목은 textContent 로만 그린다');
 });
 t('작업 중 대기열: 명령·이미지는 넣지 않고 이유를 알린다(readBusyBlock)', () => {
   assert.strictEqual(L.readBusyBlock('/compact', 0), 'busycmd'); assert.strictEqual(L.readBusyBlock('  /clear', 2), 'busycmd', '명령이 먼저다');

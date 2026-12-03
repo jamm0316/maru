@@ -733,6 +733,7 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-ul li{margin:2px 0}
 .read-ul .read-ul{margin-top:2px}
 .read-quote{border-left:3px solid var(--line);padding:2px 0 2px 12px;color:var(--mute)}
+.read-quote-gap{height:.6em}
 .read-hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
 .read-c{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.92em;background:var(--box2);border-radius:4px;padding:1px 5px}
 .read-tw{max-width:100%;overflow-x:auto;border:1px solid transparent;background:var(--box);border-radius:8px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
@@ -1161,3 +1162,15 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-rail-dot{width:8px;height:8px;border-radius:4px;background:var(--mute)}
 .read-rail-dot.busy{background:var(--or);animation:pulse 1.4s ease-in-out infinite}
 .read-rail-dot.wait{background:var(--or);box-shadow:0 0 0 3px color-mix(in srgb,var(--or) 30%,transparent);animation:pulse 1s ease-in-out infinite}
+/* 기억 알림(토스트): 가운데 영역 위쪽에 겹쳐 뜬다. 자리(left·top)는 화면이 정한다 */
+.mem-toast{position:fixed;z-index:40;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:min(520px,calc(100vw - 48px));background:var(--box2);border:1px solid var(--line2);border-radius:10px;padding:8px 8px 8px 14px;font-size:13px;color:var(--ink);animation:mem-toast-in .18s ease-out}
+.mem-toast[hidden]{display:none}
+@keyframes mem-toast-in{from{opacity:0;margin-top:-6px}to{opacity:1;margin-top:0}}
+.mem-toast-dot{width:8px;height:8px;border-radius:4px;flex:none;background:var(--mt-reference)}
+.mem-toast-dot.t-user{background:var(--mt-user)}.mem-toast-dot.t-feedback{background:var(--mt-feedback)}.mem-toast-dot.t-project{background:var(--mt-project)}
+.mem-toast-t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mem-toast-go{font:inherit;color:var(--ink);background:var(--box);border:0;border-radius:6px;padding:4px 8px;cursor:pointer;white-space:nowrap}
+.mem-toast-go::after{content:' ›'}
+.mem-toast-go:hover,.mem-toast-go:focus-visible{background:var(--sel);outline:none}
+.mem-toast-x{font:inherit;font-size:14px;color:var(--mute);background:transparent;border:0;border-radius:6px;padding:2px 6px;cursor:pointer}
+.mem-toast-x:hover,.mem-toast-x:focus-visible{color:var(--ink);outline:none}

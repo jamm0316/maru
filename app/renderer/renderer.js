@@ -1423,7 +1423,7 @@
     if (t === 'surface') { readSurface(host, b, ctx || { last: false, key: '' }); return; }
     if (t === 'h') { const lv = b.level === 1 || b.level === 2 ? b.level : 3; const h = el('h' + (lv + 2), 'read-h read-h' + lv); readInl(h, b.inl); host.append(h); }
     else if (t === 'ul' || t === 'ol') host.append(readListEl(b, 0));
-    else if (t === 'quote') { const q = el('blockquote', 'read-quote'); readInl(q, b.inl); host.append(q); }
+    else if (t === 'quote') { const q = el('blockquote', 'read-quote'); for (const ln of Array.isArray(b.lines) ? b.lines : [b.inl]) { const d = el('div', Array.isArray(ln) && ln.length ? 'read-quote-l' : 'read-quote-gap'); if (Array.isArray(ln)) readInl(d, ln); q.append(d); } host.append(q); }
     else if (t === 'hr') host.append(el('hr', 'read-hr'));
     else if (t === 'table') host.append(readTable(b));
     else if (t === 'code') host.append(readCode(b, ctx));
@@ -4542,8 +4542,37 @@
     renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
-    memView.show(initialMode).then(() => $('mv-title').focus());
+    return memView.show(initialMode).then(() => $('mv-title').focus());
   }
+  // ---- 기억 알림(토스트): 기억 파일이 새로 생기면 가운데 영역 위쪽에 한 줄로 알린다 ----
+  let memToastItems = []; let memToastT = 0; let memToastHover = false;
+  function memToastPlace() { // 읽기 화면이 보이면 그 위, 아니면 터미널 영역 위
+    const rd = $('read'); const host = rd && !rd.hidden ? rd : document.querySelector('.term-wrap'); if (!host) return;
+    const r = host.getBoundingClientRect(); const tw = $('mem-toast');
+    tw.style.left = Math.round(r.left + r.width / 2) + 'px'; tw.style.top = Math.round(r.top + 52) + 'px'; tw.style.maxWidth = Math.max(240, Math.round(r.width - 32)) + 'px';
+  }
+  function memToastHide() { clearTimeout(memToastT); memToastT = 0; memToastItems = []; $('mem-toast').hidden = true; }
+  function memToastArm(ms) { clearTimeout(memToastT); memToastT = ms > 0 && !memToastHover ? setTimeout(memToastHide, ms) : 0; }
+  function memToastRender() {
+    const v = Lib.memToastView(memToastItems, lang); if (!v) { memToastHide(); return; }
+    $('mem-toast-t').textContent = v.more > 0 ? T('mem.toast.many', { t: v.title, n: v.more }) : T('mem.toast.one', { t: v.title });
+    $('mem-toast-dot').className = 'mem-toast-dot t-' + v.type; $('mem-toast').hidden = false; memToastPlace();
+  }
+  function memToastShow(items, ms) { // 떠 있는 동안 또 오면 한 줄로 묶는다
+    const seen = new Set(memToastItems.map((m) => m.slug));
+    memToastItems = memToastItems.concat((Array.isArray(items) ? items : []).filter((m) => m && typeof m.slug === 'string' && !seen.has(m.slug))).slice(0, Lib.MEM_TOAST_MAX);
+    memToastRender(); memToastArm(ms);
+  }
+  $('mem-toast').addEventListener('mouseenter', () => { memToastHover = true; clearTimeout(memToastT); memToastT = 0; });
+  $('mem-toast').addEventListener('mouseleave', () => { memToastHover = false; if (!$('mem-toast').hidden) memToastArm(Lib.MEM_TOAST_MS); });
+  $('mem-toast-x').addEventListener('click', memToastHide);
+  $('mem-toast-go').addEventListener('click', () => {
+    const v = Lib.memToastView(memToastItems, lang); memToastHide(); if (!v) return;
+    const p = detailOpen && detailMode === 'memory' ? memView.show('list') : openMemory('list');
+    Promise.resolve(p).then(() => memView.selectSlug(v.slug));
+  });
+  window.addEventListener('resize', () => { if (!$('mem-toast').hidden) memToastPlace(); });
+  window.maru.onMemNew((items) => memToastShow(items, Lib.MEM_TOAST_MS));
   $('mem-open').addEventListener('click', () => openMemory('list'));
 
   // ---- 첫 설정(덮개) ----
@@ -4751,6 +4780,7 @@
     else if (init && init.uiOpen === 'squadnew') openSquadNew(); // 시험 전용(MARU_APP_UI=squadnew): 화면 확인용
     window.maru.updateNotice().then((n) => { if (n) { updNotice = n; $('upd-dot').hidden = false; } }).catch(() => {});
     syncWs().then(poll).then(() => { if (init && init.uiOpen === 'subnew') { const m = wsList.find((w) => w.sub === true); if (m) openSub(m.id, true); } if (init && init.uiOpen === 'project') openFirstProject(); if (init && init.uiOpen === 'day' && typeof init.uiDay === 'string') { devDayOpen = init.uiDayOpen === true; showDay(init.uiDay, 'title'); } if (init && (init.uiOpen === 'memory' || init.uiOpen === 'memgraph')) openMemory(init.uiOpen === 'memgraph' ? 'graph' : 'list'); if (init && init.uiOpen === 'memgraph' && I18N.isLang(init.uiLangSwitch)) setTimeout(() => { lang = init.uiLangSwitch; relabel(); }, 1500); // 시험 전용(MARU_APP_LANGSWITCH): 저장 없이 언어를 바꿔 relabel 경로를 확인
+    if (init && init.uiOpen === 'memtoast') memToastShow([{ slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } }, { slug: 'recipe-import-script', type: 'project', name: 'Recipe import script', titles: { ko: '', en: '' } }], 0); // 시험 전용: 지어낸 기억 알림(사라지지 않는다)
     if (init && init.uiOpen === 'memgraph' && (init.uiMemZoom || init.uiMemSel || init.uiMemHover)) setTimeout(() => memView.devPose({ zoom: Number(init.uiMemZoom) || 0, sel: init.uiMemSel === true, hover: init.uiMemHover === true }), 600); if (init && init.uiOpen === 'inbox') { setNotifsOpen(true); $('inbox').scrollIntoView({ block: 'end' }); } if (init && (init.uiOpen === 'wsmenu' || init.uiOpen === 'wsrename' || init.uiOpen === 'wsdrag')) openWsDev(init.uiOpen); }); // 시험 전용(MARU_APP_UI=project): 화면 확인용으로 상세를 연 채 둔다
     setInterval(poll, 1000);
     setInterval(() => { refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); }, 5000); // 일지·회고·일정은 main 이 읽어 둔 캐시를 가볍게 다시 묻는다

@@ -2590,6 +2590,24 @@ function memoryDisplay(item, lang) {
   const t = m.titles || {}; const d = m.descs || {};
   return { title: t[l] || t[o] || m.name || m.slug || '', description: d[l] || m.description || d[o] || '' };
 }
+// ---- 기억 알림(토스트): 기억 파일이 새로 생기면 화면에 한 번 알린다 ----
+const MEM_TOAST_MAX = 20; // 한 번에 읽어 알리는 파일 수 상한(넘는 것은 알리지 않고 본 것으로 친다)
+const MEM_TOAST_TRIES = 3; // 쓰는 중이라 읽지 못한 파일을 다시 보는 횟수
+const MEM_TOAST_MS = 8000; // 토스트가 떠 있는 시간
+const MEM_TOAST_POLL_MS = 5000;
+// 지금 폴더의 이름 가운데 기억 파일이면서 known 에 없는 것. known 이 없으면(첫 점검) 빈 목록: 켤 때 있던 기억은 알리지 않는다
+function memNewNames(known, names) {
+  if (!(known instanceof Set) || !Array.isArray(names)) return [];
+  return names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md' && !known.has(n)).sort();
+}
+const memFileNames = (names) => (Array.isArray(names) ? names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md') : []);
+// 토스트 한 줄에 쓸 값: 첫 기억의 제목·종류와 나머지 수. 알릴 것이 없으면 null
+function memToastView(items, lang) {
+  const list = (Array.isArray(items) ? items : []).filter((m) => m && typeof m === 'object' && typeof m.slug === 'string' && MEMV_SLUG_RE.test(m.slug));
+  if (!list.length) return null;
+  const f = list[0];
+  return { title: memvCut(memoryDisplay(f, lang).title, MEMV_TITLE_MAX), more: list.length - 1, type: MEMV_TYPES.includes(f.type) ? f.type : 'reference', slug: f.slug };
+}
 // 검색 글자: 이름·slug·제목(두 언어)·설명(두 언어)·태그·본문
 const memorySearchText = (m) => (m.name + '\n' + (m.slug || '') + '\n' + (m.titles ? m.titles.ko + ' ' + m.titles.en : '') + '\n' + m.description + '\n' + (m.descs ? m.descs.ko + ' ' + m.descs.en : '') + '\n' + (m.tags || []).join(' ') + '\n' + m.body).toLowerCase();
 function filterMemories(items, query, tag, texts) {
@@ -5833,8 +5851,10 @@ function mdParse(text) {
         continue;
       }
       if (mdIsQuote(line)) { // 인용
-        const parts = []; while (i < nl && mdIsQuote(lines[i])) { const q = lines[i++].replace(/^ {0,3}>[ \t]?/, '').trim(); if (q) parts.push(q); }
-        if (!add({ t: 'quote', inl: mdInline(parts.join(' '), st) })) break;
+        // 줄마다 따로 둔다(화면이 줄을 바꾼다). 빈 > 줄은 빈 줄 하나로 남기고, 앞뒤 빈 줄과 이어진 빈 줄은 버린다
+        const parts = []; while (i < nl && mdIsQuote(lines[i])) { const q = lines[i++].replace(/^ {0,3}>[ \t]?/, '').trim(); if (q || (parts.length && parts[parts.length - 1])) parts.push(q); }
+        while (parts.length && !parts[parts.length - 1]) parts.pop();
+        if (!add({ t: 'quote', lines: parts.map((q) => (q ? mdInline(q, st) : [])) })) break;
         continue;
       }
       const first = mdListItem(line);
@@ -6949,7 +6969,7 @@ const api = {
   stateWithStatus, stateWithTitle, stateWithMerge,
   PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, GOTO_MAX, defaultProjectUi, validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, visibleProjectKeys, numberTargets, parseMemoryMeta, relatedMemories, readMemoryMetas, buildProjectDetail,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor,
-  MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
+  MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memToastView, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
