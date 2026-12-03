@@ -6,6 +6,7 @@
   --sans:-apple-system,"SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:"SF Mono",Menlo,monospace;
   --gut:clamp(16px,5vw,32px);
+  --s-bg:#151516; --s-box:#1E1E20; --s-line:#2A2A2D; --s-line2:#3A3A3E; --s-ink:#F2F2F3; --s-soft:#C9C9CE; --s-mute:#9A9AA2; --s-pos:#5FCB8A; --s-warn:#E8B33C;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:76px;-webkit-text-size-adjust:100%}
@@ -172,6 +173,31 @@ a{color:inherit}
 .refdoc p{font-size:16.5px;color:#3F382F}
 :lang(ko) .refdoc h3{word-break:keep-all}
 @media(max-width:520px){.refdoc{padding:16px}.refdoc h3{font-size:24px}}
+
+/* answer screen sample (shapes follow the app: docs/specs/surface-block.md R4, R12, R13) */
+.sfx{margin-top:16px;background:var(--s-bg);border:1px solid var(--s-line);border-radius:12px;padding:16px 18px;color:var(--s-ink)}
+.sfx-in{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.sfx-in>*{width:100%;margin:0}
+.sfx .sfx-src{font-size:12px;line-height:1.4;color:var(--s-mute)}
+.sfx .sfx-title{font-size:17px;font-weight:700;line-height:1.35;color:var(--s-ink)}
+.sfx-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sfx-stat{background:var(--s-box);border-radius:10px;padding:7px 12px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.sfx-l{font-size:12px;line-height:1.4;color:var(--s-mute)}
+.sfx-v{font-size:20px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.sfx .sfx-h{font-size:15px;font-weight:700;line-height:1.4;color:var(--s-ink);padding-top:10px;border-top:1px solid var(--s-line)}
+.sfx-chk{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.sfx-chk li{display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.5;min-width:0}
+.sfx .ic{flex:none;width:18px;height:18px;margin-top:2px}
+.sfx .ic.ok{color:var(--s-pos)}
+.sfx .ic.no{color:var(--s-soft)}
+.sfx .ic.no path{stroke-dasharray:3.2 3.2}
+.sfx-warn{display:flex;align-items:flex-start;gap:8px;border-left:2px solid var(--s-warn);padding:2px 0 2px 12px;font-size:14px;line-height:1.5}
+.sfx-warn .ic{color:var(--s-warn);width:16px;height:16px}
+.sfx-opts{display:flex;flex-wrap:wrap;gap:6px}
+.sfx-opt{font-size:14px;line-height:1.5;color:var(--s-soft);background:rgba(242,242,243,.05);border:1px solid rgba(242,242,243,.22);border-radius:8px;padding:5px 12px;cursor:default}
+.sfx-end{border-top:1px solid var(--s-line);height:0}
+:lang(ko) .sfx-in{word-break:keep-all}
+@media(max-width:520px){.sfx{padding:14px}.sfx-title{font-size:16px}}
 
 /* trust */
 .points{list-style:none;margin:36px 0 0;padding:0;display:grid;gap:0}
@@ -388,3 +414,20 @@ details p{padding:0 40px 22px 0;color:#3F382F;font-size:17px}
 }
 @media(max-width:400px){.demo-dot{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){.dm-flow.dm-in>*{animation:none}}
+
+/* pixel pups: golden sit and sleep frames cut from app/renderer/dogsprites.js (silhouette, one color). Decoration only. */
+.pup{display:block;position:absolute;pointer-events:none}
+.pup path{animation-duration:var(--pd);animation-timing-function:step-end;animation-iteration-count:infinite}
+.pup .p0{animation-name:pup0}.pup .p1{animation-name:pup1}
+@keyframes pup0{0%{opacity:1}50%{opacity:0}}
+@keyframes pup1{0%{opacity:0}50%{opacity:1}}
+.demo-panel{position:relative}
+.pup-sit{--pd:1.8s;right:clamp(20px,4vw,56px);bottom:calc(100% - 1px);width:123px;height:81px;fill:var(--dog-gold)}
+.footer{position:relative}
+.pup-sleep{--pd:4.4s;right:max(var(--gut),calc(50% - 520px));bottom:calc(100% - 1px);width:98px;height:42px;fill:var(--dog-silver);opacity:.7}
+@media(max-width:700px){
+  .pup-sit{width:82px;height:54px}
+  .demo-tabs{margin-bottom:62px}
+  .pup-sleep{width:74px;height:32px}
+}
+@media(prefers-reduced-motion:reduce){.pup path{animation:none}.pup .p1{opacity:0}}
