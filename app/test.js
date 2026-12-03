@@ -7151,7 +7151,7 @@ t('dogBreed: 같은 id 는 같은 종류, 메인은 골든, 잘못된 id 는 푸
   assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), L.DOG_SUB[1]);
   for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_SUB[i]);
 });
-t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, 나머지는 서며, reduced 면 첫 장이다', () => {
+t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, exited 는 멈춘 채 자고, 나머지는 서며, reduced 면 첫 장이다', () => {
   assert.strictEqual(L.DOG_RUN_N, 8);
   assert.strictEqual(L.DOG_SIT_N, 2); assert.strictEqual(L.DOG_SLEEP_N, 2);
   assert.strictEqual(L.DOG_PANT_MS, 150); assert.strictEqual(L.DOG_BREATH_MS, 1400);
@@ -7160,7 +7160,8 @@ t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, 
   assert.strictEqual(L.dogPose({ a1: 359.9 }, 'busy'), 'run7');
   [[0, 'sit0'], [149, 'sit0'], [150, 'sit1'], [300, 'sit0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, 'waiting'), p, 'waiting ' + t0));
   for (const m of ['idle', 'turnEnded']) [[0, 'sleep0'], [1400, 'sleep1'], [2800, 'sleep0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m), p, m + ' ' + t0));
-  for (const m of ['exited', 'pending', 'unavailable', 'unknown', 'none']) assert.strictEqual(L.dogPose({ t: 500, a1: 100 }, m), 'stand', m);
+  for (const m of ['pending', 'unavailable', 'unknown', 'none']) assert.strictEqual(L.dogPose({ t: 500, a1: 100 }, m), 'stand', m);
+  for (const t0 of [0, 1400, 2800]) assert.strictEqual(L.dogPose({ t: t0, a1: 100 }, 'exited'), 'sleep0', 'exited 는 숨 없이 잔다 ' + t0);
   for (const bad of [null, undefined, {}, { t: 'x' }, { t: NaN }]) { assert.strictEqual(L.dogPose(bad, 'waiting'), 'sit0'); assert.strictEqual(L.dogPose(bad, 'idle'), 'sleep0'); }
   const r = L.stepRing(L.ringInit(), 500, 'busy', true);
   assert.strictEqual(L.dogPose(r, 'busy'), 'run0');

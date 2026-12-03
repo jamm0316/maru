@@ -1626,7 +1626,7 @@ function dogBreed(w) {
   if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
   return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
 }
-// STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded 는 엎드려 숨 쉬기(1400ms 마다 2장), 나머지는 서기.
+// STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded 는 엎드려 숨 쉬기(1400ms 마다 2장), exited 는 숨 없이 엎드려 자기(한 장), 나머지는 서기.
 // 동작 줄이기(stepRing 이 t=0, a1=0 을 돌려준다)는 run0·sit0·sleep0 이 된다
 const DOG_RUN_N = 8, DOG_SIT_N = 2, DOG_SLEEP_N = 2, DOG_PANT_MS = 150, DOG_BREATH_MS = 1400;
 function dogPose(st, mode) {
@@ -1637,6 +1637,7 @@ function dogPose(st, mode) {
   }
   if (mode === 'waiting') return 'sit' + (Math.floor(t / DOG_PANT_MS) % DOG_SIT_N);
   if (mode === 'idle' || mode === 'turnEnded') return 'sleep' + (Math.floor(t / DOG_BREATH_MS) % DOG_SLEEP_N);
+  if (mode === 'exited') return 'sleep0'; // 종료됨: 숨 쉬는 움직임 없이 흐리게 잠든 모습(흐림은 .core.still)
   return 'stand';
 }
 
