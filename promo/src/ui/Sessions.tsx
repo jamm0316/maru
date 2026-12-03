@@ -2,6 +2,9 @@ import React from "react";
 import { useCurrentFrame } from "remotion";
 import { C } from "./theme";
 import { Copy } from "../copy";
+import { DogFace } from "./DogFace";
+
+const DOG = 40;
 
 export type SessionsState = {
   /** 0..1 — child row appears (and connector draws). 0 = no child (Maru row only). */
@@ -29,15 +32,13 @@ export const SessionsList: React.FC<{ t: Copy } & SessionsState> = ({ t, child =
   const midY = CHILD_TOP + CHILD_H / 2;
   const connLen = midY - MARU_H + (CHILD_X - LINE_X);
   const draw = Math.min(1, child * 1.4);
-  const glow = working ? 0.2 + 0.18 * Math.sin(f / 3.2) : 0;
-  const childCol = working ? C.or : C.mute;
   const pathD = `M ${LINE_X} ${MARU_H} V ${midY} H ${CHILD_X}`;
   const pulseOn = pulse !== undefined && pulse > 0 && pulse < 1;
   return (
     <div style={{ position: "relative", height: LIST_H, width: "100%" }}>
       {/* Maru row */}
       <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: MARU_H, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 12, padding: "0 14px", borderRadius: 10, border: `1px solid ${C.or}`, background: C.sel, fontSize: 22, color: C.ink, fontWeight: 600 }}>
-        <span style={{ width: 12, height: 12, borderRadius: 6, background: C.or, flex: "none" }} />
+        <DogFace breed="golden" badge="idle" size={DOG} rowBg={C.sel} />
         <span style={{ whiteSpace: "nowrap" }}>{t.ui.maruRow}</span>
         {badge > 0 && (
           <span style={{ marginLeft: "auto", fontSize: 19, fontWeight: 700, color: C.onOr, background: C.or, borderRadius: 999, padding: "3px 13px", whiteSpace: "nowrap", opacity: Math.min(1, badge * 2), transform: `scale(${0.6 + 0.4 * badge + 0.18 * Math.sin(Math.PI * badge)})`, transformOrigin: "100% 50%" }}>{t.ui.reportBadge}</span>
@@ -55,7 +56,7 @@ export const SessionsList: React.FC<{ t: Copy } & SessionsState> = ({ t, child =
       {/* child row */}
       {child > 0 && (
         <div style={{ position: "absolute", left: CHILD_X, right: 0, top: CHILD_TOP, height: CHILD_H, boxSizing: "border-box", display: "flex", alignItems: "center", gap: 10, padding: "0 12px", borderRadius: 10, border: `1px solid ${working ? C.or : C.line}`, background: working ? C.sel : "transparent", fontSize: 21, color: working ? C.ink : C.soft, opacity: child, transform: `translateX(${(1 - child) * 14}px)` }}>
-          <span style={{ width: 12, height: 12, borderRadius: 6, background: childCol, flex: "none", boxShadow: working ? `0 0 0 ${3 + 4 * glow * 3}px rgba(255,138,42,${glow})` : "none" }} />
+          <DogFace breed="poodle" badge={working ? "busy" : "turnEnded"} size={DOG} rowBg={working ? C.sel : C.panel} />
           <span style={{ whiteSpace: "nowrap" }}>{t.ui.childTitle}</span>
           <span style={{ marginLeft: "auto", fontSize: 19, color: working ? C.or2 : C.mute, whiteSpace: "nowrap" }}>{working ? t.ui.working : t.ui.turnEnded}</span>
         </div>
