@@ -605,6 +605,26 @@ t('fillNoticeKey 사유별 키·문구', () => {
 const fs = require('fs'); const os = require('os'); const path = require('path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maru-test-'));
 const good = { name: '마루야', lang: 'ko', calendar: false, createdAt: '2026-11-16T01:02:03.000Z' };
+t('welcomeView: 환영 단계는 onboard 에서만, 이름은 글자 그대로', () => {
+  for (const lg of ['ko', 'en']) for (const k of ['ob.welcome.title', 'ob.welcome.body', 'ob.welcome.ok']) assert.ok(I.t(lg, k) !== k, lg + ' ' + k);
+  const tk = (lg) => (k, p) => I.t(lg, k, p);
+  const ko = L.welcomeView('onboard', ' 하나 ', tk('ko'));
+  assert.strictEqual(ko.title, '하나님, 반가워요');
+  assert.strictEqual(ko.body, '마루는 대화를 회고해 기억을 쌓는 에이전트 하네스예요. 쓰면 쓸수록 하나님께 최적화돼요.');
+  assert.strictEqual(ko.ok, '시작하기');
+  const en = L.welcomeView('onboard', 'Hana', tk('en'));
+  assert.strictEqual(en.title, 'Nice to meet you, Hana');
+  assert.strictEqual(en.body, 'Maru is an agent harness that reflects on each session and builds memory. The more you use it, the better it fits you, Hana.');
+  assert.strictEqual(en.ok, 'Get started');
+  const odd = L.welcomeView('onboard', '<b>{name}$&', tk('en'));
+  assert.strictEqual(odd.title, 'Nice to meet you, <b>{name}$&');
+  assert.ok(odd.body.endsWith('fits you, <b>{name}$&.'));
+  assert.strictEqual(L.welcomeView('rename', '하나', tk('ko')), null);
+  assert.strictEqual(L.welcomeView('onboard', '   ', tk('ko')), null);
+  assert.strictEqual(L.welcomeView('onboard', '가'.repeat(25), tk('ko')), null);
+  assert.strictEqual(L.welcomeView('onboard', '하나', null), null);
+  assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'welcome'/.test(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')));
+});
 t('cleanName 규칙', () => {
   assert.strictEqual(L.cleanName('  마루친구 '), '마루친구');
   assert.strictEqual(L.cleanName('a\nb\r\tc\u202E\u200Bd'), 'abcd');

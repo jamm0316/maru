@@ -17,6 +17,9 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 ## 흐름
 1. 시작: `resolveRoot` 가 저장소 위치를 찾는다. 순서는 `MARU_HOME`, `~/.config/maru/root` 첫 줄, (개발 실행) 앱 폴더의 부모, `~/maru`, 관리형 홈(`~/.maru`)이다.
 2. 저장소가 없으면 첫 설정 화면이 뜬다. 있으면 `data/profile.json` 을 읽고 메뉴, 작업 공간 복원, 창, 트레이를 만든다.
+   - 프로필이 없는 첫 실행의 이름 창(`onboard`)은 이름 저장이 성공하면 닫히지 않고 환영 단계(`Lib.welcomeView`: 제목 `{name}님, 반가워요`, 본문 한 단락, 「시작하기」 단추 하나)로 바뀐다. 단추·Enter·Esc 로 닫는다. 이름 바꾸기(`rename`)에는 없다.
+   - 환영 단계는 저장 값 없이 그 창의 화면 상태다. 다음 실행에는 프로필이 있어 다시 뜨지 않는다. 이름은 `cleanName` 을 거쳐 `textContent` 로만 넣고, 문구 언어는 이름 창에서 고른 언어를 따른다.
+   - 캡처용 `MARU_APP_UI=welcome` 은 저장 없이 이 단계를 연다.
 3. 렌더러가 `pty:start` 를 부른다. main 의 `spawnPty` 가 로그인 셸(`$SHELL -l`)을 pty 로 띄운다. 환경은 `ptyEnv` 가 만든다.
 4. 저장소 실행기가 쓸 수 있으면 `claudeLaunchCommand` 가 한 줄을 만들고 main 이 그 줄을 셸에 쓴다. 이어 열기면 `--resume <uuid>`, 새 세션이면 앱이 정한 `--session-id <uuid>` 가 붙는다.
 5. 실행기(`maru-claude.sh`)는 스쿼드 JSON 과 `--settings`(상태 훅, 기록 훅, 질문 훅, 사용량 상태줄)를 붙여 `claude` 를 exec 한다. 실패해도 스쿼드나 훅 없이 뜬다.

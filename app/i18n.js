@@ -188,7 +188,8 @@ const ko = {
   'read.cut': '글이 길어 잘렸습니다. 터미널에서 확인하세요', 'read.lost': '너무 길어 기록하지 못했습니다. 터미널에서 확인하세요', 'read.trunc': '일부만 그렸습니다. 터미널에서 확인하세요',
   // 첫 실행·이름 바꾸기
   'ob.title': '뭐라고 부르면 될까요?', 'ob.name.label': '이름', 'ob.name.hint': '1~24자', 'ob.lang': '언어',
-  'ob.confirm': '시작하기', 'ob.err.name': '이름은 1~24자로 입력해 주세요.', 'ob.err.save': '저장하지 못했습니다. 마루 저장소 위치를 확인해 주세요.',
+  'ob.welcome.title': '{name}님, 반가워요', 'ob.welcome.body': '마루는 대화를 회고해 기억을 쌓는 에이전트 하네스예요. 쓰면 쓸수록 {name}님께 최적화돼요.', 'ob.welcome.ok': '시작하기',
+  'ob.confirm': '시작하기','ob.err.name': '이름은 1~24자로 입력해 주세요.', 'ob.err.save': '저장하지 못했습니다. 마루 저장소 위치를 확인해 주세요.',
   'rename.title': '새 이름을 알려 주세요',
   // 설정
   'set.fail': '확인하지 못했습니다', 'set.title': '설정', 'set.recheck': '다시 확인', 'set.checking': '확인 중…',
@@ -514,7 +515,8 @@ const en = {
   'read.empty': 'Questions and answers from this session appear here.', 'read.busy': 'Working… See progress in the terminal.', 'read.wait': 'Waiting for your answer in the terminal.', 'read.old': 'See earlier messages in the terminal.',
   'read.cut': 'The text was too long and was cut. Check the terminal.', 'read.lost': 'The text was too long to record. Check the terminal.', 'read.trunc': 'Only part is shown. Check the terminal.',
   'ob.title': 'What should I call you?', 'ob.name.label': 'Name', 'ob.name.hint': '1–24 characters', 'ob.lang': 'Language',
-  'ob.confirm': 'Get started', 'ob.err.name': 'Enter a name of 1 to 24 characters.', 'ob.err.save': "Couldn't save. Check the Maru repository location.",
+  'ob.welcome.title': 'Nice to meet you, {name}', 'ob.welcome.body': 'Maru is an agent harness that reflects on each session and builds memory. The more you use it, the better it fits you, {name}.', 'ob.welcome.ok': 'Get started',
+  'ob.confirm': 'Get started','ob.err.name': 'Enter a name of 1 to 24 characters.', 'ob.err.save': "Couldn't save. Check the Maru repository location.",
   'rename.title': 'What should I call you now?',
   'set.fail': "Couldn't check", 'set.title': 'Settings', 'set.recheck': 'Check again', 'set.checking': 'Checking…',
   'set.footer': 'This app never changes macOS permissions itself and never asks for passwords or tokens.',

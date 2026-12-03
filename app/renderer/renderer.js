@@ -3885,23 +3885,43 @@
       seg.append(b);
     }
   }
+  let nameWelcome = null; // 환영 단계의 이름(없으면 이름 입력 단계). 저장하지 않는 화면 상태
   function fillNameDialog() {
     const onboard = nameMode === 'onboard';
     $('name-title').textContent = T(onboard ? 'ob.title' : 'rename.title');
     $('name-ok').textContent = T(onboard ? 'ob.confirm' : 'common.save');
+    if (nameWelcome) fillWelcome();
+  }
+  function fillWelcome() {
+    const v = Lib.welcomeView(nameMode, nameWelcome, T);
+    if (!v) return;
+    $('name-title').textContent = v.title;
+    $('name-welcome').textContent = v.body;
+    $('name-ok').textContent = v.ok;
+  }
+  // 이름 저장이 끝난 뒤 같은 창을 환영 단계로 바꾼다. 환영 문구를 만들 수 없으면 false
+  function showWelcome(name) {
+    if (!Lib.welcomeView(nameMode, name, T)) return false;
+    nameWelcome = name;
+    $('name-form').hidden = true; $('name-cancel').hidden = true; $('name-welcome').hidden = false;
+    fillWelcome();
+    $('name-ok').focus();
+    return true;
   }
   function openNameDialog(mode) {
-    nameMode = mode; nameBusy = false; pickLang = lang;
+    nameMode = mode; nameBusy = false; pickLang = lang; nameWelcome = null;
+    $('name-form').hidden = false; $('name-welcome').hidden = true; $('name-welcome').textContent = '';
     const onboard = mode === 'onboard';
     $('name-cancel').hidden = onboard;
     $('name-lang-wrap').hidden = !onboard;
     $('name-input').value = onboard ? '' : (profile ? profile.name : '');
     $('name-err').textContent = '';
     fillNameDialog(); renderLangSeg();
-    openModal($('dlg-name'), $('name-input'), { closable: () => !onboard && !nameBusy });
+    openModal($('dlg-name'), $('name-input'), { closable: () => (!onboard && !nameBusy) || !!nameWelcome });
     $('name-input').select();
   }
   async function submitName() {
+    if (nameWelcome) { closeModal($('dlg-name')); return; }
     if (nameBusy) return;
     const name = Lib.cleanName($('name-input').value);
     if (!name) { $('name-err').textContent = T('ob.err.name'); $('name-input').focus(); return; }
@@ -3912,6 +3932,7 @@
     if (!res || !res.ok) { $('name-err').textContent = T(res && res.reason === 'name' ? 'ob.err.name' : 'ob.err.save'); return; }
     profile = res.profile; lang = profile.lang;
     relabel();
+    if (nameMode === 'onboard' && showWelcome(profile.name)) return; // 닫기는 환영 단계의 단추·Enter·Esc 가 한다
     closeModal($('dlg-name'));
   }
   $('name-ok').addEventListener('click', submitName);
@@ -4800,6 +4821,7 @@
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
     if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
+    else if (init && init.uiOpen === 'welcome') { openNameDialog('onboard'); showWelcome('하나'); } // 시험 전용(MARU_APP_UI=welcome): 저장 없이 환영 단계를 연다
     else if (!profile) openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();

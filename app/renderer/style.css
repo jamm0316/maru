@@ -317,6 +317,7 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .out[hidden]{display:none}
 #cf-note{white-space:pre-line}
 .dialog .hint{font-size:12px;color:var(--mute);line-height:1.5}
+.dialog .dlg-body{margin:0;font-size:13px;color:var(--ink);line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
 
 /* 일정(오늘 할 일 위) */
 .cal-ev{display:flex;gap:10px;font-size:13px;color:var(--soft);padding:2px 2px}

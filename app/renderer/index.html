@@ -352,14 +352,17 @@
 
 <!-- 모달: 첫 실행 / 이름 바꾸기 -->
 <div class="backdrop" id="dlg-name" hidden>
-  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="name-title">
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="name-title" aria-describedby="name-welcome">
     <h2 class="dlg-title serif" id="name-title"></h2>
+    <p class="dlg-body" id="name-welcome" hidden></p>
+    <div id="name-form">
     <label class="field"><span class="lbl" data-i18n="ob.name.label">이름</span>
       <input id="name-input" type="text" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="name-hint name-err"></label>
     <div class="hint" id="name-hint" data-i18n="ob.name.hint">1~24자</div>
     <div class="field" id="name-lang-wrap"><span class="lbl" id="name-lang-lbl" data-i18n="ob.lang">언어</span>
       <div class="seg" id="name-lang" role="radiogroup" aria-labelledby="name-lang-lbl"></div></div>
     <div class="err" id="name-err" role="alert"></div>
+    </div>
     <div class="btn-row"><button type="button" class="btn ghost" id="name-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn primary" id="name-ok"></button></div>
   </div>
 </div>
