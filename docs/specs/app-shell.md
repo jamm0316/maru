@@ -50,7 +50,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 | 자리 | 내용 | 글자와 색 |
 |---|---|---|
-| 왼쪽 | 상태 점 | 상태별 색. 안 읽음이면 점 오른쪽 위에 6px `--ink` 점(`.ws .ud`)이 겹친다 |
+| 왼쪽 | 강아지 얼굴 | 22px 둥근 네모(--box2). 상태는 얼굴 테두리(아래 표). 안 읽음이면 오른쪽 위에 6px --ink 점(.ws .ud). 좁은 폭에서 18px |
 | 1줄 왼쪽 | 제목 | 14px, 굵게(안 읽음은 700). 선택된 줄은 `--sel` 바탕 + 왼쪽 2px `--ink` 막대다 |
 | 1줄 오른쪽 | 시각 | 11px, `--mute`. 호버·포커스 때 `opacity:0` |
 | 2줄 앞 | 원격 표시, 상태 글자 | 12px. 작업 중 `--ink`, 답 기다림 `--ink` 600, 입력 대기·압축 중 `--soft`, 그 밖의 알 수 없음·시작 전 `--mute` |
@@ -63,6 +63,26 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 숨기는 때: 답 기다림, 끝남, 쓸 수 없음, 압축 중(`comp`)은 마지막 말을 숨긴다. 마지막 말이 없거나 숨기면 2줄 뒤에 폴더 경로를 보인다. 왼쪽 열이 220px 보다 좁으면(`@container left`) 마지막 말을 숨기고, 창 폭 1100px 이하에서는 시각과 2줄을 숨긴다.
 - main 은 `talkLastOf` 와 같은 캐시(파일의 mtime·크기가 같으면 다시 읽지 않음)에서 `talkPreview` 를 한 번 계산한다. 목록은 `sessPeek` 로 표지를 보므로 보내기 판정의 기준값(`sessLive` 가 적는 값)을 바꾸지 않는다. 시험·캡처 모드에서는 `talkLastOf` 가 null 이고 가상 값을 쓴다(`MARU_APP_UI=wslist`).
 - 끄기: 설정의 「작업 공간 목록에 마지막 말 보이기」(기본 켬)가 `data/profile.json` 의 선택 항목 `wsPreview` 에 저장된다. 끄면 main 이 `preview` 를 null 로 보내고 시각은 남는다.
+
+### 강아지 얼굴과 STATUS 원
+- 종류: lib.js `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
+- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개와 몸통 symbol(`sil-stand`, `sil-run0`~`sil-run3`, `sil-golden` 등)이 있다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden).
+
+| 상태 | 얼굴 테두리(`.ws .dog.상태`) |
+|---|---|
+| busy | --or 실선, 1.4초 맥박 |
+| waiting | --or 실선 + 후광, 1초 맥박 |
+| idle | --pos 실선 |
+| turnEnded | --pos 실선 + 후광 |
+| exited | --neg 실선 |
+| unavailable | --neg 점선(dashed) |
+| pending | --mute 실선 |
+| unknown | --mute 점선(dotted) |
+| none | 테두리 없음 |
+
+- STATUS 원 자세: lib.js `dogPose(st, mode)`. busy 는 달리기 4프레임(`sil-run0`~`sil-run3`, 각도 a1 이 90도 넘어갈 때마다 한 장, --or). waiting 은 서기(--or2). idle·turnEnded 는 서기(--soft). 나머지는 서기에 투명도 .35(`.core.still`).
+- 머리는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든), 몸통은 자세. 바뀔 때만 `href` 를 쓴다.
+- 동작 줄이기: `stepRing` 이 a1 을 0 으로 두므로 busy 도 `sil-run0` 한 장으로 멈춘다. 얼굴 테두리의 `dogbeat` 맥박은 전역 `prefers-reduced-motion` 규칙이 멈춘다.
 
 ### 조심할 곳
 - `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.

@@ -7140,10 +7140,32 @@ t('배색: index.html·renderer.js·memview.js 에 직접 쓴 #색(3·4·6·8자
   }
   assert.deepStrictEqual(hits, [], '직접 쓴 색: ' + hits.join(' / '));
 });
+t('dogBreed: 같은 id 는 같은 종류, 메인은 골든, 잘못된 id 는 푸들', () => {
+  const id = '0123456789abcdef';
+  assert.strictEqual(L.dogBreed({ id }), L.dogBreed({ id }));
+  assert.ok(L.DOG_SUB.includes(L.dogBreed({ id })));
+  assert.strictEqual(L.dogBreed({ id, sub: true }), 'golden');
+  assert.strictEqual(L.dogBreed({ id: 'xyz' }), 'poodle');
+  assert.strictEqual(L.dogBreed({}), 'poodle');
+  assert.strictEqual(L.dogBreed(null), 'poodle');
+  assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), L.DOG_SUB[1]);
+  for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_SUB[i]);
+});
+t('dogPose: busy 만 달리고 reduced 면 run0', () => {
+  assert.strictEqual(L.dogPose({ a1: 100 }, 'idle'), 'stand');
+  assert.strictEqual(L.dogPose({ a1: 100 }, 'waiting'), 'stand');
+  [0, 90, 180, 270].forEach((a, i) => assert.strictEqual(L.dogPose({ a1: a }, 'busy'), 'run' + i));
+  assert.strictEqual(L.dogPose(L.stepRing(L.ringInit(), 500, 'busy', true), 'busy'), 'run0');
+});
+t('index.html: 강아지 symbol 과 몸통 symbol', () => {
+  const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
+  for (const b of ['golden', 'poodle', 'maltese', 'corgi', 'beagle']) { assert.ok(h.includes('id="dog-' + b + '"'), 'dog-' + b); assert.ok(h.includes('id="sil-' + b + '"'), 'sil-' + b); }
+  for (const p of ['stand', 'run0', 'run1', 'run2', 'run3']) assert.ok(h.includes('id="sil-' + p + '"'), 'sil-' + p);
+});
 t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
   const allow = new Set([
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
-    '.ws .dot.busy', '.ws .dot.waiting', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
+    '.ws .dog.busy', '.ws .dog.waiting', '.core.busy .core-dog', '.core.waiting .core-dog', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
     '.read-status.wait', '.read-input-note.wait', ':root',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
@@ -7163,10 +7185,10 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
   assert.deepStrictEqual(bad, [], '허용 목록 밖의 주황: ' + bad.join(' / '));
   assert.ok(!/\.u-fill[^{]*\{[^}]*var\(--or/.test(paletteCss()), '사용량 막대는 주황이 아니다');
   assert.ok(!/\.read-surf-fold-h:focus-visible\{[^}]*var\(--or/.test(paletteCss()) && !/\.read-sb:focus-visible\{[^}]*var\(--or/.test(paletteCss()));
-  // index.html: 주황 변수를 쓰는 요소는 로고(cx 67.5)와 STATUS 원(cx 110)뿐
+  // index.html: 주황 변수를 쓰는 요소는 로고(cx 67.5)뿐
   const tags = paletteRead('index.html').match(/<[^>]*var\(--or2?\)[^>]*>/g) || [];
-  assert.ok(tags.length >= 5);
-  const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg) && !/cx="110"/.test(tg));
+  assert.ok(tags.length >= 3);
+  const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg));
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
 });
 t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 상태 점에 겹친 --ink 점이고 주황 테두리를 쓰지 않는다', () => {
@@ -8474,7 +8496,7 @@ t('작업 공간 목록 줄: 마지막 말·시각·압축 중·끄기 설정의
   assert.ok(/function talkLastOf\(w\) \{ const e = talkTailOf\(w, false\); return e \? e\.last : null; \}/.test(mainSrc), '보내기 판정의 입력(talkLastOf)은 같은 값');
   assert.ok(/function sessPeek\(w\)/.test(mainSrc) && /talkSid\(w, peek\)/.test(mainSrc) && /talkTailOf\(w, true\)/.test(mainSrc), '목록 줄은 sessLive 의 기준값을 바꾸지 않는다');
   assert.ok(/\.ws \.pv\{[^}]*font-size:12px[^}]*font-weight:400[^}]*var\(--soft\)/.test(css) && /\.ws\.unread \.pv\{color:var\(--ink\)\}/.test(css) && /\.ws:hover \.wt,\.ws:focus-within \.wt\{opacity:0\}/.test(css), '마지막 말 12px/400 --soft(안 읽음 --ink), 호버·포커스 때 시각 숨김');
-  assert.ok(/@container left \(max-width:219px\)\{\.ws \.pv\{display:none\}\}/.test(css), '왼쪽 열이 220px 보다 좁으면 마지막 말을 숨긴다');
+  assert.ok(/@container left \(max-width:219px\)\{\.ws \.pv\{display:none\}/.test(css), '왼쪽 열이 220px 보다 좁으면 마지막 말을 숨긴다');
   assert.ok(!/\.ws \.(pv|wt|st)[^{]*\{[^}]*var\(--or/.test(css), '새 자리에 주황 없음');
   for (const k of ['ws.yesterday', 'ws.you', 'ws.comp', 'set.wspv.name', 'set.wspv.desc', 'wspv.toggle', 'wspv.on', 'wspv.off']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
   assert.ok(/guard\('wspv', checkWsPreview/.test(mainSrc) && /ipcMain\.handle\('wspv:set'/.test(mainSrc) && /setWsPreview/.test(fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8')));

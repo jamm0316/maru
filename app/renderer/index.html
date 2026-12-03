@@ -11,6 +11,59 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg class="defs" aria-hidden="true" focusable="false">
+<symbol id="dog-golden" viewBox="0 0 24 24">
+ <path fill="var(--dog-gold)" opacity=".72" d="M5.6 7.6C2.9 8.4 2.4 14.2 4.1 16.9C5.7 16.4 6.8 13.6 7.2 10.4Z M18.4 7.6C21.1 8.4 21.6 14.2 19.9 16.9C18.3 16.4 17.2 13.6 16.8 10.4Z"/>
+ <ellipse cx="12" cy="12.6" rx="6.6" ry="7.2" fill="var(--dog-gold)"/>
+ <ellipse cx="12" cy="16" rx="3.8" ry="2.9" fill="var(--dog-white)" opacity=".5"/>
+ <circle cx="9.5" cy="11.8" r="1.1" fill="var(--bg)"/><circle cx="14.5" cy="11.8" r="1.1" fill="var(--bg)"/>
+ <ellipse cx="12" cy="14.8" rx="1.5" ry="1.1" fill="var(--bg)"/>
+</symbol>
+<symbol id="dog-poodle" viewBox="0 0 24 24">
+ <g fill="var(--dog-silver)">
+ <circle cx="5" cy="13.6" r="3"/><circle cx="5.4" cy="17.4" r="2.4"/><circle cx="19" cy="13.6" r="3"/><circle cx="18.6" cy="17.4" r="2.4"/>
+ <circle cx="12" cy="5.6" r="3.4"/><circle cx="8.7" cy="6.8" r="2.5"/><circle cx="15.3" cy="6.8" r="2.5"/>
+ <ellipse cx="12" cy="13.4" rx="6" ry="6.4"/></g>
+ <ellipse cx="12" cy="16.4" rx="3.4" ry="2.6" fill="var(--dog-white)" opacity=".55"/>
+ <circle cx="9.6" cy="12.4" r="1.1" fill="var(--bg)"/><circle cx="14.4" cy="12.4" r="1.1" fill="var(--bg)"/>
+ <ellipse cx="12" cy="15.3" rx="1.4" ry="1" fill="var(--bg)"/>
+</symbol>
+<symbol id="dog-maltese" viewBox="0 0 24 24">
+ <g fill="var(--dog-white)">
+ <path d="M5.4 6.8C2.4 8.6 2 16.8 3.6 21.2C5.9 20.9 7.2 16.4 7.4 10.8Z M18.6 6.8C21.6 8.6 22 16.8 20.4 21.2C18.1 20.9 16.8 16.4 16.6 10.8Z"/>
+ <ellipse cx="12" cy="4.4" rx="2" ry="1.6"/>
+ <ellipse cx="12" cy="12.6" rx="6.4" ry="7"/></g>
+ <circle cx="9.5" cy="11.8" r="1.15" fill="var(--bg)"/><circle cx="14.5" cy="11.8" r="1.15" fill="var(--bg)"/>
+ <ellipse cx="12" cy="14.9" rx="1.5" ry="1.1" fill="var(--bg)"/>
+</symbol>
+<symbol id="dog-corgi" viewBox="0 0 24 24">
+ <path fill="var(--dog-tan)" d="M5 11.5L4 2.6L10.4 7.4Z M19 11.5L20 2.6L13.6 7.4Z"/>
+ <path fill="var(--dog-white)" opacity=".6" d="M5.9 9.6L5.4 5L8.7 7.6Z M18.1 9.6L18.6 5L15.3 7.6Z"/>
+ <ellipse cx="12" cy="13.6" rx="7" ry="6.6" fill="var(--dog-tan)"/>
+ <path fill="var(--dog-white)" d="M12 7.6C11 9.4 10.6 11 10.8 12.6L13.2 12.6C13.4 11 13 9.4 12 7.6Z"/>
+ <ellipse cx="12" cy="16.4" rx="4.2" ry="3.1" fill="var(--dog-white)"/>
+ <circle cx="9.2" cy="12.4" r="1.1" fill="var(--bg)"/><circle cx="14.8" cy="12.4" r="1.1" fill="var(--bg)"/>
+ <ellipse cx="12" cy="15.2" rx="1.5" ry="1.1" fill="var(--bg)"/>
+</symbol>
+<symbol id="dog-beagle" viewBox="0 0 24 24">
+ <ellipse cx="12" cy="12.6" rx="6.2" ry="7.2" fill="var(--dog-tan)"/>
+ <path fill="var(--dog-brown)" d="M6.6 7.2C3 7.8 2.4 15 3.8 19.6C5.8 19.9 7.6 16.6 7.8 11Z M17.4 7.2C21 7.8 21.6 15 20.2 19.6C18.2 19.9 16.4 16.6 16.2 11Z"/>
+ <path fill="var(--dog-white)" d="M12 5.6C10.8 8 10.6 10.4 11 12.6L13 12.6C13.4 10.4 13.2 8 12 5.6Z"/>
+ <ellipse cx="12" cy="16.2" rx="3.9" ry="3.1" fill="var(--dog-white)"/>
+ <circle cx="9.6" cy="11.8" r="1.1" fill="var(--bg)"/><circle cx="14.4" cy="11.8" r="1.1" fill="var(--bg)"/>
+ <ellipse cx="12" cy="15" rx="1.5" ry="1.1" fill="var(--bg)"/>
+</symbol>
+<symbol id="sil-stand" viewBox="0 0 48 32"><ellipse cx="22" cy="15" rx="12" ry="6"/>
+ <rect x="12.6" y="17" width="2.8" height="12" rx="1.4"/><rect x="16.4" y="17" width="2.8" height="12" rx="1.4"/><rect x="27" y="17" width="2.8" height="12" rx="1.4"/><rect x="30.6" y="17" width="2.8" height="12" rx="1.4"/></symbol>
+<symbol id="sil-run0" viewBox="0 0 48 32"><ellipse cx="22" cy="15" rx="12" ry="6"/><rect x="12.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(40 14.0 18)"/><rect x="16.4" y="17" width="2.8" height="12" rx="1.4" transform="rotate(25 17.8 18)"/><rect x="27" y="17" width="2.8" height="12" rx="1.4" transform="rotate(-40 28.4 18)"/><rect x="30.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(-25 32.0 18)"/></symbol>
+<symbol id="sil-run1" viewBox="0 0 48 32"><ellipse cx="22" cy="15" rx="12" ry="6"/><rect x="12.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(15 14.0 18)"/><rect x="16.4" y="17" width="2.8" height="12" rx="1.4" transform="rotate(0 17.8 18)"/><rect x="27" y="17" width="2.8" height="12" rx="1.4" transform="rotate(-10 28.4 18)"/><rect x="30.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(5 32.0 18)"/></symbol>
+<symbol id="sil-run2" viewBox="0 0 48 32"><ellipse cx="22" cy="15" rx="12" ry="6"/><rect x="12.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(-30 14.0 18)"/><rect x="16.4" y="17" width="2.8" height="12" rx="1.4" transform="rotate(-20 17.8 18)"/><rect x="27" y="17" width="2.8" height="12" rx="1.4" transform="rotate(30 28.4 18)"/><rect x="30.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(20 32.0 18)"/></symbol>
+<symbol id="sil-run3" viewBox="0 0 48 32"><ellipse cx="22" cy="15" rx="12" ry="6"/><rect x="12.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(0 14.0 18)"/><rect x="16.4" y="17" width="2.8" height="12" rx="1.4" transform="rotate(15 17.8 18)"/><rect x="27" y="17" width="2.8" height="12" rx="1.4" transform="rotate(5 28.4 18)"/><rect x="30.6" y="17" width="2.8" height="12" rx="1.4" transform="rotate(-10 32.0 18)"/></symbol>
+<symbol id="sil-golden" viewBox="0 0 48 32" overflow="visible"><path d="M30 11L34.6 5.4L39.6 9.6L34.4 18Z"/><circle cx="33.6" cy="16.8" r="1.6"/><circle cx="37" cy="8.6" r="5"/><path d="M40 6.6H44.6A2.3 2.3 0 0 1 44.6 11.2H40Z"/><path d="M34.2 5.6C31.4 6.4 30.8 12.2 32.4 15C34 14.4 35 11 35.4 8Z"/><path d="M11 12C6 9.6 2.6 11.6 0.6 15.8C4 15 7.2 14.8 11 16Z"/></symbol>
+<symbol id="sil-poodle" viewBox="0 0 48 32" overflow="visible"><path d="M30 11L34.6 5.4L39.6 9.6L34.4 18Z"/><circle cx="33.6" cy="16.8" r="1.6"/><circle cx="37" cy="8.6" r="5"/><path d="M40 6.6H44.6A2.3 2.3 0 0 1 44.6 11.2H40Z"/><circle cx="36.2" cy="3.4" r="3"/><circle cx="32.8" cy="11.6" r="2.8"/><path d="M10.6 12.6L7.2 7.6L8.6 6.8L12 11.6Z"/><circle cx="7" cy="5.8" r="2.6"/></symbol>
+<symbol id="sil-maltese" viewBox="0 0 48 32" overflow="visible"><path d="M30 11L34.6 5.4L39.6 9.6L34.4 18Z"/><circle cx="33.6" cy="16.8" r="1.6"/><circle cx="37" cy="8.6" r="5"/><path d="M40 6.6H44.6A2.3 2.3 0 0 1 44.6 11.2H40Z"/><path d="M34 5.2C30.4 6.4 29.8 14 31.2 18.4C33.4 17.8 34.8 13 35.2 8Z"/><ellipse cx="37.4" cy="3.2" rx="1.9" ry="1.6"/><path d="M11 12C7.6 7 11.6 3.8 15.4 6.6C13.2 6.8 12 9 12.6 11.6Z"/></symbol>
+<symbol id="sil-corgi" viewBox="0 0 48 32" overflow="visible"><path d="M30 11L34.6 5.4L39.6 9.6L34.4 18Z"/><circle cx="33.6" cy="16.8" r="1.6"/><circle cx="37" cy="8.6" r="5"/><path d="M40 6.6H44.6A2.3 2.3 0 0 1 44.6 11.2H40Z"/><path d="M33.4 6.6L33 -1.2L37.8 4.2Z"/><path d="M36.6 4.4L38.4 -1.8L40.6 4.8Z"/><path d="M11 12.4C9 12 7.8 13 8.4 14.6L11 15.2Z"/></symbol>
+<symbol id="sil-beagle" viewBox="0 0 48 32" overflow="visible"><path d="M30 11L34.6 5.4L39.6 9.6L34.4 18Z"/><circle cx="33.6" cy="16.8" r="1.6"/><circle cx="37" cy="8.6" r="5"/><path d="M40 6.6H44.6A2.3 2.3 0 0 1 44.6 11.2H40Z"/><path d="M34.4 5.8C32.2 6.8 31.8 12 32.8 16.2C34.4 16.2 35.4 12 35.6 8Z"/><path d="M10.6 12C9.4 8 9.4 4.8 10.4 2.8L11.8 3.2C11 6 11.2 9 12.4 11.8Z"/></symbol></svg>
 <div class="app" id="app">
   <header class="top">
     <div class="brand">
@@ -217,10 +270,8 @@
       <section class="card core">
         <svg width="132" height="132" viewBox="0 0 220 220" role="img" id="core" aria-label="마루 코어: 대기">
           <circle cx="110" cy="110" r="100" fill="none" stroke="var(--line)" stroke-width="2"/>
-          <g id="ring1" class="ring1"><circle id="ring1-arc" cx="110" cy="110" r="92" fill="none" stroke="var(--or)" stroke-width="3" stroke-dasharray="120 40 30 40" stroke-linecap="round"/></g>
-          <g id="ring2" class="ring2"><circle cx="110" cy="110" r="72" fill="none" stroke="var(--or2)" stroke-width="2" stroke-dasharray="8 10"/></g>
-          <g id="core-dot"><circle cx="110" cy="110" r="44" fill="var(--sel)" stroke="var(--or)" stroke-width="2"/>
-          <circle cx="110" cy="110" r="18" fill="var(--or)"/></g>
+          <line class="core-ground" x1="52" y1="145" x2="168" y2="145" stroke="var(--line2)" stroke-width="2" stroke-linecap="round"/>
+          <g class="core-dog"><use id="core-dog-body" href="#sil-stand" x="50" y="70" width="120" height="80"/><use id="core-dog-head" href="#sil-golden" x="50" y="70" width="120" height="80"/></g>
         </svg>
         <div class="col gap6 min0">
           <span class="eyebrow">STATUS</span>

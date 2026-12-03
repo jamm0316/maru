@@ -1618,6 +1618,20 @@ function ringView(st) {
   };
 }
 
+// 강아지 얼굴: 작업 공간 id(16자리 hex)에서 종류를 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 늘 골든
+const DOG_SUB = ['poodle', 'maltese', 'corgi', 'beagle'];
+function dogBreed(w) {
+  if (w && w.sub === true) return 'golden';
+  const id = w && typeof w.id === 'string' ? w.id : '';
+  if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
+  return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
+}
+// STATUS 원의 몸통 자세: 일하는 중이면 달리기 4프레임(a1 이 90도마다 한 장), 아니면 서 있는 자세
+function dogPose(st, mode) {
+  if (mode !== 'busy') return 'stand';
+  const a = st && Number.isFinite(st.a1) ? st.a1 : 0;
+  return 'run' + (Math.floor(a / 90) % 4);
+}
 
 // ---- 프로젝트 추적(카테고리(태그) > 프로젝트 > 작업 기록) ----
 // 원천: 일지 날짜 파일(@태그/슬러그), data/projects.txt(셸이 쓰는 레지스트리), data/project-state.json(앱이 쓰는 사용자 상태),
@@ -6966,7 +6980,7 @@ const api = {
   TODO_DONE_MAX, TODO_DONE_MAX_BYTES, fitTodoDone, todoMarkKey, TODO_DONE_KEEP_SEC, TODO_DONE_HIDE_SEC, titleKey, todoTitleRecordable, validTodoDoneEntry, makeTodoDone, todoMarkable, formatTodoDone, parseTodoDone, pruneTodoDone, addTodoDone, removeTodoDone, filterTodos, readTodoDoneFile, saveTodoDone, projectOpenTodos,
   confirmClose, confirmRestart, closeRequestAction, lookupWs, ringFrameInterval, readWorkspacesFile, backupCorruptFile,
   WS_MAX, WS_TITLE_MAX, WS_STATES, workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, saveWorkspaces, workspaceDirOk, newSessionId, shortenPath,
-  LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView,
+  LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, dogBreed, dogPose,
   traySummary, trayTitle, trayTodoTitles, trayMenuModel, trayIconPath,
   splitProjectField, projectKey, isProjectKey, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, readJournalEntries,
   validateProjectState, projectStateFits, parseProjectState, readProjectStateFile, saveProjectState, projectRoot, daysBetween, buildProjects, groupProjects, canMerge,

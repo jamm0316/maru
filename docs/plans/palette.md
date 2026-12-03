@@ -27,10 +27,15 @@
 | --neg | #F27B7B | 부정, 오류, 삭제 |
 | --warn | #E8B33C | 경고 문구·경고 띠. 주황과 구분되게 노란 쪽 |
 | --data | #7FA8F5 | 그래프의 선·막대·범위 막대, 날씨 아이콘 |
+| --dog-gold | #D9A85E | 강아지 털 색(골든·푸들 등). 상태 뜻 없음 |
+| --dog-tan | #B8794A | 강아지 털 색(갈색 무늬). 상태 뜻 없음 |
+| --dog-brown | #6B4732 | 강아지 털 색(짙은 갈색). 상태 뜻 없음 |
+| --dog-silver | #B3AFAA | 강아지 털 색(회색 계열). 상태 뜻 없음 |
+| --dog-white | #EAE5DC | 강아지 털 색(흰색 계열). 상태 뜻 없음 |
 | --on-or | var(--bg) | 주황 채움 위의 글자 |
 | --shade, --on-shade | #000000, #FFFFFF | 그림자·덮개의 검정 반투명, 어두운 덮개 위의 흰 글자 |
 
-답변 화면의 --surf-pos, --surf-neg, --surf-warn, --surf-box 는 --pos, --neg, --warn, --box 를 가리킨다. 기억 종류 색 넷(--mt-user 등)은 따로 둔다. --mt-user 는 --or 를 쓴다.
+답변 화면의 --surf-pos, --surf-neg, --surf-warn, --surf-box 는 --pos, --neg, --warn, --box 를 가리킨다. 기억 종류 색 넷(--mt-user 등)은 따로 둔다. --mt-user 는 --or 를 쓴다. --dog-tan·--dog-gold 는 주황 계열이지만 털 색일 뿐이다. 얼굴 바탕 안에만 그리고 테두리와 닿지 않게 한다.
 
 ## 2. 판과 상자
 
@@ -64,19 +69,19 @@
 | 로고(동그라미 표식, MARU 글자) | .logo, index.html 의 svg |
 | 레벨 표시와 성장도 막대 | .lv, .bar-fill |
 | 주 단추 채움 | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」) |
-| 활성·대기 상태 점(대기 점은 --or) | .ws .dot.busy, .ws .dot.waiting, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-rail-dot.busy, .read-rail-dot.wait, 키프레임 breathe |
+| 활성·대기 상태 표시(얼굴 테두리, 대기는 --or) | .ws .dog.busy, .ws .dog.waiting, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-rail-dot.busy, .read-rail-dot.wait, 키프레임 breathe |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
-| STATUS 원 그림 | index.html 의 #ring1, #ring2, #core-dot (index.html 에서 주황을 쓰는 것은 로고와 이 원뿐이다) |
+| STATUS 원 그림자 | .core.busy .core-dog(--or), .core.waiting .core-dog(--or2). index.html 에서 주황을 쓰는 것은 로고뿐이다 |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
+| 터미널 커서 | renderer.js 의 termTheme(--or) |
+| 기억 종류 색 | --mt-user |
 
 예외: 답변 화면의 단추(.read-sb)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 주황 대신 --soft 를 쓴다.
 
 플랜 사용량 막대(.u-fill)는 주황이 아니다. 보통은 --soft, 경고 수준은 --warn, 위험 수준은 --neg 다. 머리줄의 배터리·디스크 아이콘은 --soft, 사용자 아바타는 --line2 선 + --ink 글자다.
 
 시험(app/test.js)이 이 목록을 선택자 단위로 검사한다.
-| 터미널 커서 | renderer.js 의 termTheme(--or) |
-| 기억 종류 색 | --mt-user |
 
 ## 4. 주황 대신 쓰는 색
 

@@ -2552,7 +2552,10 @@
       const cn = childNoteText(w.cnote);
       if (cn) { const nt = el('span', 'l3 cnote', cn); nt.setAttribute('role', 'status'); c.append(nt); }
       if (num && !editing) main.setAttribute('aria-keyshortcuts', 'Meta+' + num);
-      const dw = el('span', 'dw'); dw.append(el('span', 'dot ' + k));
+      const dw = el('span', 'dw'); const dg = el('span', 'dog ' + k); dg.setAttribute('aria-hidden', 'true');
+      const dsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); dsv.setAttribute('viewBox', '0 0 24 24'); dsv.setAttribute('focusable', 'false');
+      const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w));
+      dsv.append(dus); dg.append(dsv); dw.append(dg);
       if (w.unread) { const ud = el('span', 'ud'); ud.setAttribute('aria-hidden', 'true'); dw.append(ud); }
       main.append(dw, c);
       if (!editing) {
@@ -2592,7 +2595,7 @@
     const a = wsList.find((w) => w.id === activeId);
     $('term-name').textContent = a ? a.title : T('app.title');
     $('term-cwd').textContent = a ? a.path : '';
-    renderBusy(a ? a.state : 'none', a ? a.bg : 0, a ? a.ux : null);
+    renderBusy(a ? a.state : 'none', a ? a.bg : 0, a ? a.ux : null, a ? Lib.dogBreed(a) : 'golden');
     renderRc();
     if (repOpenId) repRefresh();
     if (projHintWs !== wsList.length) renderProjects(projView); // 작업 공간 수가 바뀌면 프로젝트 줄의 번호도 바뀐다
@@ -3654,15 +3657,16 @@
   $('pj-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitProjDialog(); } });
 
   // ---- 상태 링 움직임(lib.js stepRing 으로 속도가 부드럽게 바뀐다) ----
+  let ringPose = ''; let ringHead = ''; let ringBreed = 'golden';
   let ringMode = 'none'; let ringSt = Lib.ringInit(); let ringRaf = 0; let ringLast = 0;
   const reducedMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(reducedMq && reducedMq.matches);
   function paintRing() {
     const v = Lib.ringView(ringSt);
-    $('ring1').setAttribute('transform', 'rotate(' + v.rot1.toFixed(2) + ' 110 110)');
-    $('ring2').setAttribute('transform', 'rotate(' + v.rot2.toFixed(2) + ' 110 110)');
-    $('ring1-arc').setAttribute('stroke-dasharray', v.arc.toFixed(1) + ' 40 30 40');
-    $('core-dot').setAttribute('transform', 'translate(110 110) scale(' + v.dot.toFixed(3) + ') translate(-110 -110)');
+    const pose = '#sil-' + Lib.dogPose(ringSt, ringMode);
+    if (pose !== ringPose) { ringPose = pose; $('core-dog-body').setAttribute('href', pose); }
+    const head = '#sil-' + ringBreed;
+    if (head !== ringHead) { ringHead = head; $('core-dog-head').setAttribute('href', head); }
     $('core').style.transform = 'translateY(' + v.ty.toFixed(2) + 'px) scale(' + v.scale.toFixed(4) + ')';
   }
   function ringFrame(now) {
@@ -3684,12 +3688,13 @@
   if (reducedMq && reducedMq.addEventListener) reducedMq.addEventListener('change', () => { if (!reduced()) ringSt = Lib.ringInit(); kickRing(); });
 
   let lastAgent = 'none';
-  function renderBusy(agent, bg, ux) {
-    lastAgent = agent; renderParty();
+  function renderBusy(agent, bg, ux, breed) {
+    lastAgent = agent; ringBreed = breed || 'golden'; renderParty();
     const core = document.querySelector('.core');
     const k = stateKey(agent);
     core.classList.toggle('idle', agent !== 'busy' && agent !== 'waiting');
-    core.classList.toggle('still', k === 'exited' || k === 'pending' || k === 'unavailable');
+    core.classList.toggle('still', k === 'exited' || k === 'pending' || k === 'unavailable' || k === 'none' || ux === 'unknown');
+    core.classList.toggle('busy', k === 'busy');
     ringMode = k; kickRing();
     core.classList.toggle('waiting', agent === 'waiting');
     const sx = Lib.agentStatusText(k, bg);
