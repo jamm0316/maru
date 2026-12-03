@@ -2552,10 +2552,11 @@
       const cn = childNoteText(w.cnote);
       if (cn) { const nt = el('span', 'l3 cnote', cn); nt.setAttribute('role', 'status'); c.append(nt); }
       if (num && !editing) main.setAttribute('aria-keyshortcuts', 'Meta+' + num);
-      const dw = el('span', 'dw'); const dg = el('span', 'dog ' + k); dg.setAttribute('aria-hidden', 'true');
+      const dw = el('span', 'dw'); const dg = el('span', 'dog'); dg.setAttribute('aria-hidden', 'true');
       const dsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); dsv.setAttribute('viewBox', '0 0 24 24'); dsv.setAttribute('focusable', 'false');
       const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w)); dg.dataset.breed = Lib.dogBreed(w);
       dsv.append(dus); dg.append(dsv); dw.append(dg);
+      const sb = el('span', 'sb ' + k); sb.setAttribute('aria-hidden', 'true'); dw.append(sb);
       if (w.unread) { const ud = el('span', 'ud'); ud.setAttribute('aria-hidden', 'true'); dw.append(ud); }
       main.append(dw, c);
       if (!editing) {

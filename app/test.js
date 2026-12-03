@@ -7164,23 +7164,23 @@ t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STA
   const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   for (const b of ['golden', 'poodle', 'maltese', 'corgi', 'beagle']) assert.ok(h.includes('id="dog-' + b + '"'), 'dog-' + b);
   assert.ok(!/id="sil-/.test(h), '몸통 symbol 은 지웠다');
-  assert.ok(/<canvas id="core-dog" width="48" height="36" aria-hidden="true">/.test(h));
+  assert.ok(/<canvas id="core-dog" width="56" height="40" aria-hidden="true">/.test(h));
   assert.ok(h.indexOf('lib.js') < h.indexOf('dogsprites.js') && h.indexOf('dogsprites.js') < h.indexOf('src="renderer.js"'), '스크립트 순서: lib.js, dogsprites.js, renderer.js');
 });
-t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2) 프레임이 36줄 × 48글자이고 색표 키·변수 이름이 맞다', () => {
+t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
   const S = require('./renderer/dogsprites.js');
   const css = paletteRead('style.css');
   const rootBody = css.slice(css.indexOf(':root{'), css.indexOf('}', css.indexOf(':root{')));
-  assert.strictEqual(S.W, 48); assert.strictEqual(S.H, 36); assert.strictEqual(S.RUN_N, 8); assert.strictEqual(S.RUN_N, L.DOG_RUN_N);
+  assert.strictEqual(S.W, 56); assert.strictEqual(S.H, 40); assert.strictEqual(S.RUN_N, 8); assert.strictEqual(S.RUN_N, L.DOG_RUN_N);
   assert.deepStrictEqual(Object.keys(S.FRAMES).sort(), ['beagle', 'corgi', 'golden', 'maltese', 'poodle']);
   for (const b of Object.keys(S.FRAMES)) {
     assert.strictEqual(S.FRAMES[b].run.length, 8, b + ' run');
     assert.strictEqual(S.FRAMES[b].stand.length, 2, b + ' stand');
     const pal = S.PALETTE[b];
     for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand].entries()) {
-      assert.strictEqual(f.length, 36, b + ' ' + i + ' 줄 수');
+      assert.strictEqual(f.length, 40, b + ' ' + i + ' 줄 수');
       for (const row of f) {
-        assert.strictEqual(row.length, 48, b + ' ' + i + ' 글자 수');
+        assert.strictEqual(row.length, 56, b + ' ' + i + ' 글자 수');
         for (const ch of row) assert.ok(ch === '.' || pal[ch], b + ' ' + i + ' 키 ' + ch);
       }
     }
@@ -7204,7 +7204,7 @@ t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레�
 t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
   const allow = new Set([
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
-    '.ws .dog.busy', '.ws .dog.waiting', '.core.busy .core-ring', '.core.waiting .core-ring', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
+    '.ws .sb.busy', '.ws .sb.waiting', '.ws .sb.waiting::after', '.core.busy .core-ring', '.core.waiting .core-ring', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
     '.read-status.wait', '.read-input-note.wait', ':root',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
@@ -7230,7 +7230,19 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
   const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg));
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
   const dogRule = paletteRules(paletteCss()).find((r) => r.sel === '.ws .dog');
-  assert.ok(dogRule && /overflow:hidden/.test(dogRule.body) && /outline-offset:1px/.test(dogRule.body), '.ws .dog: 털을 자르는 overflow:hidden 과 테두리를 띄우는 outline-offset:1px');
+  assert.ok(dogRule && /overflow:hidden/.test(dogRule.body) && !/outline/.test(dogRule.body), '.ws .dog: 털을 자르는 overflow:hidden 이 있고 outline 은 없다');
+});
+t('배색: 상태 표지 .ws .sb — 상태 9개마다 규칙이 있고, busy 는 고리(border)·waiting 은 채움(background)으로 모양이 다르며, 키프레임에 색이 없다', () => {
+  const css = paletteCss(); const rules = paletteRules(css);
+  for (const k of ['busy', 'waiting', 'idle', 'turnEnded', 'exited', 'unavailable', 'pending', 'unknown', 'none']) assert.ok(rules.some((r) => r.sel === '.ws .sb.' + k), '.ws .sb.' + k);
+  assert.ok(/border:2px solid var\(--or\)/.test(rules.find((r) => r.sel === '.ws .sb.busy').body), 'busy 는 고리');
+  assert.ok(/background:var\(--or\)/.test(rules.find((r) => r.sel === '.ws .sb.waiting').body), 'waiting 은 채운 원');
+  assert.ok(!/\.ws \.dog\.(busy|waiting|idle|turnEnded|exited|unavailable|pending|unknown|none)\b/.test(css) && !/dogbeat/.test(css), '낡은 얼굴 테두리 규칙이 없다');
+  assert.ok(/el\('span', 'sb ' \+ k\)/.test(paletteRead('renderer.js')), 'renderer 가 sb 표지를 만든다');
+  for (const n of ['sbspin', 'sbpulse']) {
+    const m = css.match(new RegExp('@keyframes ' + n + '\\{(?:[^{}]|\\{[^}]*\\})*\\}'));
+    assert.ok(m && !/var\(|#[0-9A-Fa-f]{3}|rgb|color-mix/.test(m[0]), n + ' 키프레임에 색이 없다');
+  }
 });
 t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 상태 점에 겹친 --ink 점이고 주황 테두리를 쓰지 않는다', () => {
   const css = paletteCss();

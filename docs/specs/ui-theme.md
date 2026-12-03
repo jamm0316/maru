@@ -24,7 +24,7 @@
 허용 목록은 `docs/plans/palette.md` §3 이 정한다. 시험이 선택자 단위로 검사한다. 요약:
 - 로고와 레벨 표시, 성장도 막대.
 - 주 단추 채움(모달 확인, 읽기 입력창 「보내기」).
-- 활성·대기 상태 표시(작업 공간 얼굴 테두리, STATUS 원 바깥 선(.core.busy .core-ring, .core.waiting .core-ring))와 대기 문구(`--or2`).
+- 활성·대기 상태 표시(작업 공간 상태 표지, STATUS 원 바깥 선(.core.busy .core-ring, .core.waiting .core-ring))와 대기 문구(`--or2`).
 - 달력의 오늘 테두리와 기록 점.
 - 키보드 포커스 고리, 터미널 커서.
 - 아닌 것: 선택된 항목(`--sel` + `--line2`), 태그(`--box2`), 호버(`--box`), 플랜 사용량 막대(`--soft`, `--warn`, `--neg`).
