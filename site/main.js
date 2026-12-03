@@ -220,7 +220,7 @@
     kv(c, [['demo.dev.c.fl', 'demo.dev.c.fv'], ['demo.dev.c.bl', 'demo.dev.c.bv']]);
     c.appendChild(el('p', 'dm-lab', t('demo.dev.c.tl')));
     var ul = el('ul', 'dm-radio');
-    ['demo.dev.c.t0', 'demo.dev.c.t1', 'demo.dev.c.t2'].forEach(function (k, i) {
+    ['demo.dev.c.t0', 'demo.dev.c.t1', 'demo.dev.c.t2', 'demo.sq.plan', 'demo.sq.design'].forEach(function (k, i) {
       var li = el('li', i === 1 ? 'on' : null), r = el('span', 'dm-r'); r.setAttribute('aria-hidden', 'true');
       li.appendChild(r); li.appendChild(el('span', null, t(k)));
       if (i === 1) li.appendChild(el('span', 'sr-only', ' (' + t('demo.selected') + ')'));
@@ -283,11 +283,12 @@
     btns(c, o.btns);
   }
 
-  var SQ_DEV = 'demo.sq.dev', SQ_RES = 'demo.sq.res', SQ_NEWS = 'demo.sq.news';
+  var SQ_DEV = 'demo.sq.dev', SQ_RES = 'demo.sq.res', SQ_NEWS = 'demo.sq.news', SQ_PLAN = 'demo.sq.plan', SQ_DES = 'demo.sq.design';
+  var SQ_BUILTIN = [SQ_DEV, SQ_RES, SQ_PLAN, SQ_DES]; // the four built-in squads
   var SS_W = 'demo.ss.work', SS_T = 'demo.ss.turn', SS_R = 'demo.ss.rep';
   var DATA = {
     dev: {
-      take: 'demo.dev.take', labels: ['demo.dev.l1', 'demo.dev.l2', 'demo.dev.l3', 'demo.dev.l4', 'demo.dev.l5'], sq: [SQ_DEV, SQ_RES],
+      take: 'demo.dev.take', labels: ['demo.dev.l1', 'demo.dev.l2', 'demo.dev.l3', 'demo.dev.l4', 'demo.dev.l5'], sq: SQ_BUILTIN,
       steps: [
         { flow: function (f) { msg(f, 'me', 'demo.dev.s1.me'); msg(f, 'maru', 'demo.dev.s1.maru'); } },
         { hl: [0, 'demo.selected'], flow: confirmCard },
@@ -307,14 +308,14 @@
       ]
     },
     mkt: {
-      take: 'demo.mkt.take', labels: ['demo.mkt.l1', 'demo.mkt.l2', 'demo.mkt.l3', 'demo.mkt.l4', 'demo.mkt.l5'], sq: [SQ_DEV, SQ_RES, SQ_NEWS],
+      take: 'demo.mkt.take', labels: ['demo.mkt.l1', 'demo.mkt.l2', 'demo.mkt.l3', 'demo.mkt.l4', 'demo.mkt.l5'], sq: SQ_BUILTIN.concat([SQ_NEWS]),
       steps: [
-        { sq: 2, plus: true, flow: function (f) { dialog(f, { title: 'demo.mkt.s1.title', rows: [['demo.mkt.s1.lbl', 'demo.mkt.s1.v']], hint: 'demo.mkt.s1.hint', btns: ['demo.cancel', 'demo.mkt.s1.go'] }); } },
-        { hl: [2, 'demo.pending'], flow: function (f) { dialog(f, { title: 'demo.mkt.s2.title', tag: 'demo.mkt.s2.kind', rows: [['demo.mkt.s2.nm', 'demo.sq.news'], ['demo.mkt.s2.mem', 'demo.mkt.s2.memv']], hint: 'demo.mkt.s2.hint', btns: ['demo.reject', 'demo.approve'] }); } },
-        { hl: [2, 'demo.working'], sub: [['demo.mkt.f1', 'demo.own', SS_W], ['demo.mkt.f2', null, SS_W], ['demo.mkt.f3', null, SS_W]], flow: function (f) {
+        { sq: 4, plus: true, flow: function (f) { dialog(f, { title: 'demo.mkt.s1.title', rows: [['demo.mkt.s1.lbl', 'demo.mkt.s1.v']], hint: 'demo.mkt.s1.hint', btns: ['demo.cancel', 'demo.mkt.s1.go'] }); } },
+        { hl: [4, 'demo.pending'], flow: function (f) { dialog(f, { title: 'demo.mkt.s2.title', tag: 'demo.mkt.s2.kind', rows: [['demo.mkt.s2.nm', 'demo.sq.news'], ['demo.mkt.s2.mem', 'demo.mkt.s2.memv']], hint: 'demo.mkt.s2.hint', btns: ['demo.reject', 'demo.approve'] }); } },
+        { hl: [4, 'demo.working'], sub: [['demo.mkt.f1', 'demo.own', SS_W], ['demo.mkt.f2', null, SS_W], ['demo.mkt.f3', null, SS_W]], flow: function (f) {
           msg(f, 'me', 'demo.mkt.s3.me'); msg(f, 'maru', 'demo.mkt.s3.maru'); msg(f, 'sess', 'demo.mkt.s3.sess');
         } },
-        { hl: [2, 'demo.reported'], sub: [['demo.mkt.f1', 'demo.own', SS_R], ['demo.mkt.f2', null, SS_W], ['demo.mkt.f3', null, SS_T]], flow: function (f) {
+        { hl: [4, 'demo.reported'], sub: [['demo.mkt.f1', 'demo.own', SS_R], ['demo.mkt.f2', null, SS_W], ['demo.mkt.f3', null, SS_T]], flow: function (f) {
           msg(f, 'me', 'demo.ov.me'); msg(f, 'maru', 'demo.mkt.s4.maru');
           overview(f, [['demo.mkt.f1', SS_R, 'demo.mkt.s4.r1'], ['demo.mkt.f2', SS_W, 'demo.mkt.s4.r2'], ['demo.mkt.f3', SS_T, 'demo.mkt.s4.r3']], 'demo.mkt.s4.q');
         } },
@@ -326,7 +327,7 @@
       ]
     },
     pm: {
-      take: 'demo.pm.take', labels: ['demo.pm.l1', 'demo.pm.l2', 'demo.pm.l3', 'demo.pm.l4', 'demo.pm.l5'], sq: [SQ_DEV, SQ_RES],
+      take: 'demo.pm.take', labels: ['demo.pm.l1', 'demo.pm.l2', 'demo.pm.l3', 'demo.pm.l4', 'demo.pm.l5'], sq: SQ_BUILTIN,
       steps: [
         { flow: function (f) { msg(f, 'me', 'demo.pm.s1.me'); msg(f, 'maru', 'demo.pm.s1.maru'); } },
         { sub: 'pm', flow: function (f) {
@@ -342,7 +343,7 @@
       ]
     },
     res: {
-      take: 'demo.res.take', labels: ['demo.res.l1', 'demo.res.l2', 'demo.res.l3', 'demo.res.l4', 'demo.res.l5'], sq: [SQ_DEV, SQ_RES],
+      take: 'demo.res.take', labels: ['demo.res.l1', 'demo.res.l2', 'demo.res.l3', 'demo.res.l4', 'demo.res.l5'], sq: SQ_BUILTIN,
       steps: [
         { hl: [1, 'demo.working'], sub: [['demo.res.f1', SQ_RES, SS_W]], flow: function (f) {
           msg(f, 'me', 'demo.res.s1.me'); msg(f, 'maru', 'demo.res.s1.maru');
@@ -367,13 +368,28 @@
   var PM_SUB = [['demo.pm.f1', null, SS_R], ['demo.pm.f2', null, SS_W], ['demo.pm.f3', null, SS_T]];
   function subOf(s) { return s.sub === 'pm' ? PM_SUB : (s.sub || []); }
 
+  // Dog face for a session row: the app's symbols (defs in index.html), a status mark at the lower right, and a white dot for an unread report.
+  // Maru is a golden retriever; project sessions take a breed by their order in the list. Decorative: the row text carries the status.
+  var SVGNS = 'http://www.w3.org/2000/svg', BREEDS = ['poodle', 'maltese', 'corgi', 'beagle'];
+  var BADGE = {}; BADGE[SS_W] = 'busy'; BADGE[SS_T] = 'turnEnded'; BADGE[SS_R] = 'turnEnded';
+  function dog(breed, state, unread) {
+    var w = el('span', 'dgw'), f = el('span', 'dgf'), s = document.createElementNS(SVGNS, 'svg'), u = document.createElementNS(SVGNS, 'use');
+    w.setAttribute('aria-hidden', 'true'); f.setAttribute('data-breed', breed);
+    s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+    u.setAttribute('href', '#dog-' + breed); s.appendChild(u); f.appendChild(s); w.appendChild(f);
+    if (state) w.appendChild(el('span', 'dgs ' + state));
+    if (unread) w.appendChild(el('span', 'dgu'));
+    return w;
+  }
+
   function renderStep() {
     var D = DATA[ROLES[dRole]], s = D.steps[dStep], sub = subOf(s);
     clear(dm.flow); s.flow(dm.flow);
     clear(dm.ws);
-    var m = el('li', 'dm-row' + (sub.length ? '' : ' on')); m.appendChild(el('span', 'dm-dot' + (sub.length ? '' : ' on'))); m.appendChild(el('span', 'dm-rn', t('demo.maru'))); dm.ws.appendChild(m);
-    sub.forEach(function (r) {
+    var m = el('li', 'dm-row' + (sub.length ? '' : ' on')); m.appendChild(dog('golden', 'idle')); m.appendChild(el('span', 'dm-rn', t('demo.maru'))); dm.ws.appendChild(m);
+    sub.forEach(function (r, ri) {
       var li = el('li', 'dm-row dm-child'), b = el('div', 'dm-rb');
+      li.appendChild(dog(BREEDS[ri % BREEDS.length], BADGE[r[2]], r[2] === SS_R));
       b.appendChild(el('span', 'dm-rn', t(r[0])));
       if (r[1]) b.appendChild(el('span', 'dm-chip', t(r[1])));
       b.appendChild(el('span', 'dm-rs', t(r[2])));
