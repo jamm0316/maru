@@ -33,9 +33,9 @@
 | --dog-silver | #B3AFAA | 강아지 털 색(회색 계열). 상태 뜻 없음 |
 | --dog-white | #EAE5DC | 강아지 털 색(흰색 계열). 상태 뜻 없음 |
 | --on-or | var(--bg) | 주황 채움 위의 글자 |
-| --shade, --on-shade | #000000, #FFFFFF | 그림자·덮개의 검정 반투명, 어두운 덮개 위의 흰 글자 |
+| --shade, --on-shade | #000000, #FFFFFF | 그림자·덮개의 검정 반투명, 강아지 귀 음영, 어두운 덮개 위의 흰 글자 |
 
-답변 화면의 --surf-pos, --surf-neg, --surf-warn, --surf-box 는 --pos, --neg, --warn, --box 를 가리킨다. 기억 종류 색 넷(--mt-user 등)은 따로 둔다. --mt-user 는 --or 를 쓴다. --dog-tan·--dog-gold 는 주황 계열이지만 털 색일 뿐이다. 얼굴 바탕 안에만 그리고 테두리와 닿지 않게 한다.
+답변 화면의 --surf-pos, --surf-neg, --surf-warn, --surf-box 는 --pos, --neg, --warn, --box 를 가리킨다. 기억 종류 색 넷(--mt-user 등)은 따로 둔다. --mt-user 는 --or 를 쓴다. --dog-tan·--dog-gold 는 주황 계열이지만 털 색일 뿐이다. 털은 칸의 왼쪽·아래 가장자리까지 닿는다. 상태 테두리는 outline-offset 1px 로 칸에서 떨어뜨려 털 색(--dog-tan·--dog-gold)과 주황 테두리가 붙지 않게 한다.
 
 ## 2. 판과 상자
 

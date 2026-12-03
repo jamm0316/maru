@@ -50,7 +50,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 | 자리 | 내용 | 글자와 색 |
 |---|---|---|
-| 왼쪽 | 강아지 얼굴 | 22px 둥근 네모(--box2). 상태는 얼굴 테두리(아래 표). 안 읽음이면 오른쪽 위에 6px --ink 점(.ws .ud). 좁은 폭에서 18px |
+| 왼쪽 | 강아지 얼굴 | 26px 둥근 네모(--box2). 오른쪽을 향한 사선 옆모습이고 머리·가슴이 칸의 왼쪽·아래에 붙어 칸 밖이 잘린다(overflow:hidden). 상태는 칸에서 1px 떨어진 얼굴 테두리(아래 표). 안 읽음이면 오른쪽 위에 6px --ink 점(.ws .ud). 좁은 폭에서 20px |
 | 1줄 왼쪽 | 제목 | 14px, 굵게(안 읽음은 700). 선택된 줄은 `--sel` 바탕 + 왼쪽 2px `--ink` 막대다 |
 | 1줄 오른쪽 | 시각 | 11px, `--mute`. 호버·포커스 때 `opacity:0` |
 | 2줄 앞 | 원격 표시, 상태 글자 | 12px. 작업 중 `--ink`, 답 기다림 `--ink` 600, 입력 대기·압축 중 `--soft`, 그 밖의 알 수 없음·시작 전 `--mute` |
@@ -66,7 +66,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 ### 강아지 얼굴과 STATUS 원
 - 종류: lib.js `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
-- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개와 몸통 symbol(`sil-stand`, `sil-run0`~`sil-run3`, `sil-golden` 등)이 있다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden).
+- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개와 몸통 symbol(`sil-stand`, `sil-run0`~`sil-run3`, `sil-golden` 등)이 있다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
 
 | 상태 | 얼굴 테두리(`.ws .dog.상태`) |
 |---|---|
@@ -82,7 +82,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 - STATUS 원 자세: lib.js `dogPose(st, mode)`. busy 는 달리기 4프레임(`sil-run0`~`sil-run3`, 각도 a1 이 90도 넘어갈 때마다 한 장, --or). waiting 은 서기(--or2). idle·turnEnded 는 서기(--soft). 나머지는 서기에 투명도 .35(`.core.still`).
 - 머리는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든), 몸통은 자세. 바뀔 때만 `href` 를 쓴다.
-- 동작 줄이기: `stepRing` 이 a1 을 0 으로 두므로 busy 도 `sil-run0` 한 장으로 멈춘다. 얼굴 테두리의 `dogbeat` 맥박은 전역 `prefers-reduced-motion` 규칙이 멈춘다.
+- 동작 줄이기: `stepRing` 이 a1 을 0 으로 두므로 busy 도 `sil-run0` 한 장으로 멈춘다. 얼굴 테두리의 `dogbeat` 맥박(outline-offset 1px→2.5px)은 전역 `prefers-reduced-motion` 규칙이 멈춘다.
 
 ### 조심할 곳
 - `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.

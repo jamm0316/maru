@@ -7190,6 +7190,8 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
   assert.ok(tags.length >= 3);
   const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg));
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
+  const dogRule = paletteRules(paletteCss()).find((r) => r.sel === '.ws .dog');
+  assert.ok(dogRule && /overflow:hidden/.test(dogRule.body) && /outline-offset:1px/.test(dogRule.body), '.ws .dog: 털을 자르는 overflow:hidden 과 테두리를 띄우는 outline-offset:1px');
 });
 t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 상태 점에 겹친 --ink 점이고 주황 테두리를 쓰지 않는다', () => {
   const css = paletteCss();
