@@ -32,8 +32,7 @@
 | --dog-brown | #6B4732 | 강아지 털 색(짙은 갈색). 상태 뜻 없음 |
 | --dog-silver | #B3AFAA | 강아지 털 색(회색 계열). 상태 뜻 없음 |
 | --dog-white | #EAE5DC | 강아지 털 색(흰색 계열). 상태 뜻 없음 |
-| --dog-run-l, --dog-run-b | #ECECEE, #B9B9BF | STATUS 도트 강아지(dogsprites.js)의 밝은 면·기본 면. 흑백 4단 명암 |
-| --dog-run-d, --dog-run-o | #7D7D85, #2B2B2F | STATUS 도트 강아지의 그늘 면·윤곽 |
+| --dog-run | #B9B9BF | STATUS 도트 강아지(dogsprites.js)의 한 색 평면 실루엣 |
 | --dog-ink | #22180F | 목록 얼굴의 윤곽 필터 |
 | --dog-bg-golden | #B7C6EE | 목록 얼굴 칸 바탕(골든). 파스텔 |
 | --dog-bg-corgi | #AFD3DE | 목록 얼굴 칸 바탕(코기) |

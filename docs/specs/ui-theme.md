@@ -2,7 +2,7 @@
 앱 화면 전체가 같이 쓰는 규칙이다. 배색(색 변수), 글자 크기, 터미널 색, 한국어·영어 문구 표, 바깥에서 온 글을 화면에 그리는 방법을 정한다.
 
 ## 약속
-- R1. 색 값은 `app/renderer/style.css` 맨 앞의 `:root` 한 곳에만 둔다. 그 밖의 규칙에는 `var(--이름)` 만 쓴다. `#색`, `rgb(`, `hsl(`, 이름 색(white 등)을 직접 쓰지 않는다. `index.html`, `renderer.js`, `memview.js` 에도 직접 쓴 색이 없다. 강아지 색 `--dog-*` 는 :root에 두고 index.html 얼굴 symbol, `.ws .dog[data-breed]` 바탕, 얼굴 윤곽 필터, dogsprites.js 색표(변수 이름만)에서만 쓴다. `--dog-run-*` 는 dogsprites.js 색표에서만 쓴다. 달리는 그림은 흑백 4단 명암이다. 상태를 나타내는 데 쓰지 않는다.
+- R1. 색 값은 `app/renderer/style.css` 맨 앞의 `:root` 한 곳에만 둔다. 그 밖의 규칙에는 `var(--이름)` 만 쓴다. `#색`, `rgb(`, `hsl(`, 이름 색(white 등)을 직접 쓰지 않는다. `index.html`, `renderer.js`, `memview.js` 에도 직접 쓴 색이 없다. 강아지 색 `--dog-*` 는 :root에 두고 index.html 얼굴 symbol, `.ws .dog[data-breed]` 바탕, 얼굴 윤곽 필터, dogsprites.js 색표(변수 이름만)에서만 쓴다. `--dog-run` 은 dogsprites.js 색표에서만 쓴다. 달리는 그림은 한 색 평면 실루엣이다. 상태를 나타내는 데 쓰지 않는다.
 - R2. 창 바탕색 `WIN_BG`(`app/main.js`)는 `--bg` 와 같은 값이다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
 - R3. 깊이는 테두리가 아니라 바탕 밝기로 나타낸다. 바탕 사다리는 `--bg` < `--panel` < `--box` < `--box2` 이고, 항목 상태 사다리는 기본 < 호버 < 선택(`--sel`)이다.
 - R4. 주황(`--or`, `--or2`)은 허용 목록의 자리에만 쓴다(아래 「주황을 쓰는 자리」). 긍정 `--pos`, 부정 `--neg`, 경고 `--warn`, 그래프 `--data` 는 뜻이 있을 때만 쓴다.
