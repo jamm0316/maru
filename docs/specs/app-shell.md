@@ -89,10 +89,9 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | busy | `run0`~`run7` | 8 | 각도 a1 이 45도 넘어갈 때마다 한 장(`DOG_RUN_N`=8) | `run0` |
 | waiting | `sit0`·`sit1`(앉아서 헥헥) | 2 | 150ms(`DOG_PANT_MS`, `DOG_SIT_N`=2) | `sit0` |
 | idle, turnEnded | `sleep0`·`sleep1`(엎드려 자기) | 2 | 1400ms(`DOG_BREATH_MS`, `DOG_SLEEP_N`=2) | `sleep0` |
-| exited | `sleep0`(엎드려 자기, 숨 없음), 불투명도 .35(`.core.still`) | 1 | 멈춤 | `sleep0` |
-| pending·unavailable·none·unknown | `stand`, 불투명도 .35(`.core.still`) | 1 | 멈춤 | `stand` |
+| exited·pending·unavailable·none·unknown | `sleep0`(엎드려 자기, 숨 없음), 불투명도 .35(`.core.still`) | 1 | 멈춤 | `sleep0` |
 
-- 그림: `renderer/dogsprites.js` 의 56×40 도트(한 글자 = 색표 키 하나 `x`, 색표는 `--dog-run` 변수 이름만). 강아지는 종류와 상태에 상관없이 한 색 평면 실루엣이다(`--dog-run`). 상태는 자세로 나타낸다(주황을 쓰지 않는다). 렌더러가 `<canvas id="core-dog" width="56" height="40">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 112×80px(2배, `image-rendering:pixelated`)로 키운다. STATUS 그림은 원 없이 112×80 이고, 땅선 하나는 `.core-fig::after` 로 그린다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 훅이 없는 폴더(`ux === 'unknown'`)는 `ringMode` 도 `unknown` 이라 흐린 서기와 자세가 맞는다. 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다.
+- 그림: `renderer/dogsprites.js` 의 56×40 도트(한 글자 = 색표 키 하나 `x`, 색표는 `--dog-run` 변수 이름만). 강아지는 종류와 상태에 상관없이 한 색 평면 실루엣이다(`--dog-run`). 상태는 자세로 나타낸다(주황을 쓰지 않는다). 렌더러가 `<canvas id="core-dog" width="56" height="40">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 112×80px(2배, `image-rendering:pixelated`)로 키운다. STATUS 그림은 원 없이 112×80 이고, 땅선 하나는 `.core-fig::after` 로 그린다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 훅이 없는 폴더(`ux === 'unknown'`)는 `ringMode` 도 `unknown` 이라 흐리게 자는 모습이 된다. 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다.
 - 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`sleep0` 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳
