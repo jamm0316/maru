@@ -4906,10 +4906,11 @@ function askAncestorOf(pid, target, ppidOf) {
   }
   return false;
 }
-// askon 을 유지할 조건(순수): 사용자가 지금 그 읽기 화면을 볼 수 있을 때만 참
+// askon 을 유지할 조건(순수): 그 작업 공간의 읽기 화면이 켜져 있고 사용자가 앱을 볼 수 있을 때만 참.
+// 활성 작업 공간인지는 보지 않는다: 다른 작업 공간을 보는 동안 나온 질문도 훅이 맡아 두고, 사용자가 그 작업 공간을 열면 카드로 그린다(목록에는 확인 필요로 보인다)
 function askWantOn(c) {
   const x = c || {};
-  return x.readOn === true && x.active === true && x.winVisible === true && x.locked !== true && x.hasTerm === true;
+  return x.readOn === true && x.winVisible === true && x.locked !== true && x.hasTerm === true;
 }
 // ---- 질문 카드를 띄우지 못한 이유(순수). 터미널로 넘어간 질문 아래에 한 줄로 보이는 데만 쓴다. 판정에는 쓰지 않는다 ----
 const ASK_WHYS = ['on', 'readoff', 'inactive', 'hidden', 'locked', 'noterm', 'nosid', 'askonfail', 'badpid', 'badreq'];
@@ -4918,7 +4919,6 @@ function askOffReason(c) {
   const x = c || {};
   if (x.hasTerm !== true) return 'noterm';
   if (x.readOn !== true) return 'readoff';
-  if (x.active !== true) return 'inactive';
   if (x.winVisible !== true) return 'hidden';
   if (x.locked === true) return 'locked';
   if (x.sidOk !== true) return 'nosid';

@@ -247,7 +247,7 @@ function bumpReadStat(key) {
 }
 // ---- 읽기 화면 질문 카드(AskUserQuestion) ----
 // 훅(scripts/ask-hook.sh)이 <세션 id>.ask.json 에 질문을 쓰고, 앱이 <세션 id>.ask.ans.json 에 사용자가 고른 답을 쓴다. 터미널에는 아무것도 쓰지 않는다.
-// <세션 id>.askon 은 "사용자가 지금 이 세션의 읽기 화면을 볼 수 있다"는 빈 표지다(10초마다 mtime 갱신; 훅은 30초 안일 때만 질문을 넘긴다). 조건은 L.askWantOn: 읽기 화면이 켜져 있고·활성 작업 공간이고·앱 창이 보이고(숨김·최소화 아님)·화면이 잠겨 있지 않고·pty 가 살아 있다. 깨지면 바로 지운다.
+// <세션 id>.askon 은 "사용자가 지금 이 세션의 읽기 화면을 볼 수 있다"는 빈 표지다(10초마다 mtime 갱신; 훅은 30초 안일 때만 질문을 넘긴다). 조건은 L.askWantOn: 읽기 화면이 켜져 있고·앱 창이 보이고(숨김·최소화 아님)·화면이 잠겨 있지 않고·pty 가 살아 있다. 깨지면 바로 지운다. 활성 작업 공간이 아니어도 둔다: 다른 작업 공간을 보는 동안 나온 질문은 훅이 맡아 두고 목록에 확인 필요로 보이며, 그 작업 공간을 열면 카드가 뜬다.
 // 약속 v2: 요청 <sid>.ask.json 은 훅이 쓰고(pid 포함), 답 <sid>.ask.ans.json 은 앱이 쓴다(RSA 서명 포함). 서명 개인키는 이 프로세스의 메모리에만 있고, 공개키 n 만 pty 환경 변수 MARU_ASK_PUB 로 나간다.
 // 앱은 답을 스스로 만들지 않는다: 기본 선택·시간 초과 자동 답·이전 답 재사용이 없다. 예외는 action:"terminal"(답이 아니라 "터미널로 물러나라"는 신호)뿐이다. action:"chat" 은 사용자가 카드에서 누른 「더 대화하기」이며 앱이 스스로 만들지 않는다. 권한 확인(도구 실행 허락)과 관련된 파일에는 반응하지 않는다.
 const ASKON_MS = 10000; const ASK_DONE_MAX = 8; const ASKED_SHOW_MS = 120000; const ASK_REQ_IDENT_MAX = 1 << 20;
@@ -404,8 +404,8 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
   } else {
     askAckPoll(w, nowMs);
     // 사용자가 지금 그 읽기 화면을 볼 수 있을 때만 askon 을 둔다(좁은 창에서 터미널이 읽기 영역을 덮은 동안은 readOn 이 거짓)
-    const want = !w.fx && L.askWantOn({ readOn: w.readOn === true, active: w.id === activeId, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term });
-    const flags = { readOn: w.readOn === true, active: w.id === activeId, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term }; // 이유 기록용(판정은 위 줄이 한다)
+    const want = !w.fx && L.askWantOn({ readOn: w.readOn === true, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term });
+    const flags = { readOn: w.readOn === true, winVisible: askWinVisible(), locked: screenLocked, hasTerm: !!w.term }; // 이유 기록용(판정은 위 줄이 한다)
     const sid = want ? talkSid(w) : null;
     let why = w.fx ? '' : L.askOffReason({ ...flags, sidOk: !want || (!!sid && L.isSessionId(sid)) }); // 질문 카드를 받을 수 있는 상태인가(받을 수 없으면 그 이유). 터미널로 넘어간 질문 아래에 이유를 보이는 데만 쓴다
     if (!want || !sid || !L.isSessionId(sid)) {
@@ -1225,7 +1225,7 @@ const wsView = () => {
     const w = wss.get(o.id); const state = wsState(w); const rec = readAgentState(w);
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
-    const ux = derivedState(w, state);
+    const ux = w.ask && w.id !== activeId ? 'waiting' : derivedState(w, state); // 다른 작업 공간에서 질문 카드가 기다리고 있다: 목록에 확인 필요로 보인다(열면 카드가 뜬다)
     const v = { id: w.id, title: w.title, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
       sess: w.id === activeId && w.term ? sessView(w, now) : null, // 살아 있는 세션 시작 표지의 { source, at }(활성 작업 공간만; 아니면 null)
       sub: !w.fx && L.maruEligible(w), // 사용자가 이 작업 공간 아래에 하위 세션을 직접 열 수 있다(마루가 요청한 하위 세션의 부모와 같은 자격)
@@ -1237,7 +1237,7 @@ const wsView = () => {
       subs: w.parentId ? L.childSubNames(readSubs(w)) : [], unread: !!w.unread, rc: rcViewOf(w, rec, now),
       ...talkViewOf(w), comp: (() => { const sp = w.term ? sessPeek(w) : null; return !!sp && sp.source === 'precompact' && now - sp.at <= L.SESS_PRECOMPACT_MAX_MS; })(), // 목록 줄의 마지막 말·시각, 대화 압축 중(sessView 와 같은 120초 규칙; 보내기 판정은 이 값을 쓰지 않는다)
       fills: w.id === activeId ? L.readFillView(w.readFills) : [], // 읽기 화면 "채울 글 띠"(활성 작업 공간만)
-      ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), askHist: w.id === activeId && Array.isArray(w.askHist) ? w.askHist.slice(-30) : [], askRej: w.id === activeId && w.askRej ? { at: w.askRej.at, why: w.askRej.why } : null, // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(askon 이 활성 작업 공간에만 있으므로 다른 작업 공간에는 질문이 뜰 수 없다)
+      ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), askHist: w.id === activeId && Array.isArray(w.askHist) ? w.askHist.slice(-30) : [], askRej: w.id === activeId && w.askRej ? { at: w.askRej.at, why: w.askRej.why } : null, // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(다른 작업 공간의 질문은 내용을 보내지 않고 ux 'waiting' 으로만 알린다)
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } return r.reason; })() : '',

@@ -556,7 +556,7 @@
     if (!readActLive()) readActSumKey = forKey; // 요약용으로는 대화 key 마다 한 번만 받는다(턴이 끝난 뒤에는 활동이 바뀌지 않는다)
     if (res.same === true || !Array.isArray(res.items)) return;
     readActKey = res.key; readActItems = res.items; readActMore = Number.isInteger(res.more) && res.more > 0 ? res.more : 0;
-    if (readActLive()) readActRender(); else readSumRefresh(); // 요약만 바뀐 경우: 화면 전체를 다시 그리지 않고 요약 칸만 고친다(readSurfHold 도 건드리지 않는다)
+    if (readActLive()) { readActRender(); if (readUx() === 'waiting') renderReadStatus(); } else readSumRefresh(); // 답 대기 중이면 상태 줄도 다시 그린다(질문 카드를 띄우지 못한 이유는 활동 기록이 와야 알 수 있다) // 요약만 바뀐 경우: 화면 전체를 다시 그리지 않고 요약 칸만 고친다(readSurfHold 도 건드리지 않는다)
   }
   const readActAborted = () => { // 마지막 항목이 질문인데 세션이 쉬는 중이다(중단·실패)
     if (!readCurOn || detailOpen || !readItems.length || readActLive()) return false;

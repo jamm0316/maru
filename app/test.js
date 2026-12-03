@@ -6793,7 +6793,7 @@ t('slashCmdOf: 이름 읽기', () => {
 t('질문 카드를 띄우지 못한 이유: 처음 어긋난 조건, 바뀔 때만 쌓는 이력, 질문 시각의 이유', () => {
   const on = { hasTerm: true, readOn: true, active: true, winVisible: true, locked: false, sidOk: true };
   assert.strictEqual(L.askOffReason(on), 'on');
-  assert.strictEqual(L.askOffReason({ ...on, readOn: false }), 'readoff'); assert.strictEqual(L.askOffReason({ ...on, active: false }), 'inactive');
+  assert.strictEqual(L.askOffReason({ ...on, readOn: false }), 'readoff'); assert.strictEqual(L.askOffReason({ ...on, active: false }), 'on', '활성 작업 공간이 아니어도 받는다');
   assert.strictEqual(L.askOffReason({ ...on, winVisible: false }), 'hidden'); assert.strictEqual(L.askOffReason({ ...on, locked: true }), 'locked');
   assert.strictEqual(L.askOffReason({ ...on, sidOk: false }), 'nosid'); assert.strictEqual(L.askOffReason({ ...on, hasTerm: false }), 'noterm'); assert.strictEqual(L.askOffReason(null), 'noterm');
   for (const k of ['readOn', 'active', 'winVisible', 'hasTerm']) assert.strictEqual(L.askOffReason({ ...on, [k]: false }) === 'on', L.askWantOn({ ...on, [k]: false })); // 받을 수 있다는 판정은 askWantOn 과 같다
@@ -7998,9 +7998,10 @@ t('질문 카드: pid 조상 판정(askAncestorStep·askAncestorOf)', () => {
 });
 t('질문 카드: askon 조건·남은 시간·답 확인 상태(askWantOn·askTimeLeftOk·askAckState)', () => {
   const ok = { readOn: true, active: true, winVisible: true, locked: false, hasTerm: true }; assert.strictEqual(L.askWantOn(ok), true);
-  for (const k of ['readOn', 'active', 'winVisible', 'hasTerm']) assert.strictEqual(L.askWantOn({ ...ok, [k]: false }), false, k + ' 가 깨지면 거짓');
+  for (const k of ['readOn', 'winVisible', 'hasTerm']) assert.strictEqual(L.askWantOn({ ...ok, [k]: false }), false, k + ' 가 깨지면 거짓');
+  assert.strictEqual(L.askWantOn({ ...ok, active: false }), true, '다른 작업 공간을 보고 있어도 참(질문을 맡아 둔다)'); { const o = { ...ok }; delete o.active; assert.strictEqual(L.askWantOn(o), true); }
   assert.strictEqual(L.askWantOn({ ...ok, locked: true }), false, '화면이 잠기면 거짓'); assert.strictEqual(L.askWantOn({ ...ok, locked: undefined }), true, '잠금을 모르면 잠기지 않은 것');
-  for (const k of ['readOn', 'active', 'winVisible', 'hasTerm']) { const o = { ...ok }; delete o[k]; assert.strictEqual(L.askWantOn(o), false, k + ' 를 모르면 거짓'); }
+  for (const k of ['readOn', 'winVisible', 'hasTerm']) { const o = { ...ok }; delete o[k]; assert.strictEqual(L.askWantOn(o), false, k + ' 를 모르면 거짓'); }
   assert.strictEqual(L.askWantOn(), false); assert.strictEqual(L.askWantOn({ ...ok, readOn: 'true' }), false);
   assert.strictEqual(L.askTimeLeftOk(1010, 1000), true); assert.strictEqual(L.askTimeLeftOk(1003, 1000), true, '정확히 3초'); assert.strictEqual(L.askTimeLeftOk(1002.9, 1000), false, '3초 미만'); assert.strictEqual(L.askTimeLeftOk(999, 1000), false); assert.strictEqual(L.askTimeLeftOk(NaN, 1000), false); assert.strictEqual(L.askTimeLeftOk(1010, undefined), false);
   assert.strictEqual(L.askAckState(true, 100), 'ok'); assert.strictEqual(L.askAckState(true, 99999), 'ok'); assert.strictEqual(L.askAckState(false, 100), 'wait'); assert.strictEqual(L.askAckState(false, 2999), 'wait');
@@ -8024,9 +8025,9 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.ok(/askonDrop\(w\); w\.askDone = \[\];/.test(main), 'removeStateFile 이 askon 을 지운다(pty 새로 뜸·끝남·닫기·앱 종료)');
   const ask = main.slice(main.indexOf('// ---- 읽기 화면 질문 카드'), main.indexOf('const talkCache'));
   assert.ok(!/term\.write|markIn|\.draft\b/.test(ask + hb), '질문 카드는 터미널에 쓰지 않는다');
-  assert.ok(/L\.askWantOn\(\{ readOn: w\.readOn === true, active: w\.id === activeId, winVisible: askWinVisible\(\), locked: screenLocked, hasTerm: !!w\.term \}\)/.test(ask) && /win\.isVisible\(\) && !win\.isMinimized\(\)/.test(ask) && /lstatSync\(f\)\.isFile\(\)\) fs\.unlinkSync/.test(ask), 'askon: 읽기 화면·활성·창 보임·잠기지 않음·pty 있음일 때만, 지울 때는 일반 파일만');
-  assert.ok(/powerMonitor\.on\('lock-screen'/.test(main) && /powerMonitor\.on\('unlock-screen'/.test(main) && /for \(const ev of \['show', 'hide', 'minimize', 'restore'\]\) win\.on\(ev, \(\) => \{ try \{ askPoll\(\)/.test(main) && /if \(structural\) \{ try \{ askPoll\(\)/.test(main) && /if \(changed\) askPoll\(\)/.test(main), '잠금·창 이벤트·작업 공간 변경·읽기 화면 켜고 끌 때 askPoll 을 바로 부른다');
-  assert.ok(/ask: askViewOf\(w\), asked: askedViewOf\(w\), askLeft: askLeftOf\(w\)/.test(main) && !/hasAsk/.test(main) && /w\.id === activeId && w\.ask \?/.test(main), 'ws:get: 활성 작업 공간만 질문·답한 기록·안내, 목록용 hasAsk 는 없다');
+  assert.ok(/L\.askWantOn\(\{ readOn: w\.readOn === true, winVisible: askWinVisible\(\), locked: screenLocked, hasTerm: !!w\.term \}\)/.test(ask) && /const ux = w\.ask && w\.id !== activeId \? 'waiting' : derivedState\(w, state\);/.test(main) && /win\.isVisible\(\) && !win\.isMinimized\(\)/.test(ask) && /lstatSync\(f\)\.isFile\(\)\) fs\.unlinkSync/.test(ask), 'askon: 읽기 화면·창 보임·잠기지 않음·pty 있음일 때만(활성 여부는 보지 않고 목록에 확인 필요로 알린다), 지울 때는 일반 파일만');
+  assert.ok(/powerMonitor\.on\('lock-screen'/.test(main) && /powerMonitor\.on\('unlock-screen'/.test(main) && /for \(const ev of \['show', 'hide', 'minimize', 'restore'\]\) win\.on\(ev, \(\) => \{ try \{ askPoll\(\)/.test(main) && /if \(structural\) \{ try \{ askPoll\(\)/.test(main) && /if \(changed\) askPoll\(\)/.test(main) && /if \(readActLive\(\)\) \{ readActRender\(\); if \(readUx\(\) === 'waiting'\) renderReadStatus\(\); \}/.test(require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8')), '잠금·창 이벤트·작업 공간 변경·읽기 화면 켜고 끌 때 askPoll 을 바로 부른다');
+  assert.ok(/ask: askViewOf\(w\), asked: askedViewOf\(w\), askLeft: askLeftOf\(w\)/.test(main) && !/hasAsk/.test(main) && /w\.id === activeId && w\.ask \?/.test(main), 'ws:get: 질문 내용·답한 기록·안내는 활성 작업 공간만, 목록용 hasAsk 는 없다(ux 로 알린다)');
   assert.ok(/askPub: askPubHexNow\(\)/.test(main) && /crypto\.generateKeyPairSync\('rsa', \{ modulusLength: 2048, publicExponent: 65537 \}\)/.test(main) && /padding: crypto\.constants\.RSA_PKCS1_PADDING/.test(main) && !/privateKey\.export|export\(\{[^}]*pkcs/.test(main) && !/privateKey[^\n;]*(writeFile|console|send\(|webContents|process\.env)/.test(main), '공개키 n 만 pty 환경으로 나가고 개인키는 내보내지 않는다');
   assert.ok(/execFile\('\/bin\/ps', \['-o', 'ppid=', '-p', String\(pid\)\], \{ timeout: 1000/.test(main) && /askVerifyOf\(w, req\.id, req\.pid\) === 'ok'/.test(main) && /askVerifyOf\(w, bad\.id, bad\.pid\) === 'ok'/.test(main), 'pid 조상 확인(셸 없이 execFile, 1초 한도): 통과해야 카드·terminal 답');
   assert.ok(/L\.askSignText\(\{ id: bad\.id \}, 'terminal', \{\}\)/.test(main) && /if \(!req && bad && /.test(main), '받지 않는 요청에는 pid 확인이 통과했을 때만 terminal 답을 쓴다');
