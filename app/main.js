@@ -64,7 +64,7 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'memtoast', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'memtoast', 'updcta', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
@@ -888,7 +888,7 @@ function panels() {
     squads: L.squadView(FAKE_SQ_UI ? fakeSquads() : squads, party[0].model), // 스쿼드별 묶음(총괄 + 팀원)
     subs: TEST_UI === 'party' ? [{ type: 'worker', count: 2 }, { type: 'Explore', count: 1 }, { type: 'sq-dev-lead', count: 1 }, { type: 'sq-dev-builder', count: 2 }, { type: 'sq-ghost-lead', count: 1 }] : (wsOf(activeId) ? readSubs(wsOf(activeId)) : []),
     calendar: FAKE_DAY ? fakeMonthEvents(fakeDayStr(0).slice(0, 7))[fakeDayStr(0)].map((x) => ({ day: 'today', ...x })) : profile && profile.calendar && cal.ok ? cal.events : [], // 메모리에만 둔다(디스크·로그 금지)
-    updateAvailable: upd.view.status === 'available',
+    updateAvailable: TEST_UI === 'updcta' || upd.avail === true,
   };
 }
 
@@ -1858,7 +1858,7 @@ function readCalendar() {
 }
 
 // ---- 업그레이드(다른 모듈 updater.js 계약에 연결만) ----
-const upd = { raw: null, view: { status: 'unconfigured', current: VERSION }, dmgPath: null, busy: false };
+const upd = { raw: null, view: { status: 'unconfigured', current: VERSION }, dmgPath: null, busy: false, avail: false }; // avail: 마지막으로 성공한 확인 기준(error 는 유지)
 async function checkUpdates(fetchRepo) {
   if (!updater || typeof updater.checkForUpdates !== 'function') { upd.raw = null; upd.view = { status: 'unconfigured', current: VERSION }; return upd.view; }
   try {
@@ -1866,6 +1866,7 @@ async function checkUpdates(fetchRepo) {
     upd.raw = r; upd.view = L.sanitizeUpdate(r, VERSION);
   } catch { upd.raw = null; upd.view = { status: 'error', current: VERSION }; }
   if (upd.view.status !== 'available') upd.dmgPath = null;
+  upd.avail = L.updKeepAvailable(upd.avail, upd.view.status);
   return upd.view;
 }
 // 이전 업데이트의 마무리 결과(한 번만 보여 준다)
@@ -4655,7 +4656,7 @@ app.whenReady().then(() => {
     refreshTray();
   }, 1000).unref();
   if (!SMOKE && !FAKE_PROJ) { readCalendar(); setInterval(readCalendar, 15 * 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다
-  if (!SMOKE) { finishPendingInstall().then(() => checkUpdates(false)); setInterval(() => checkUpdates(false), 6 * 3600 * 1000).unref(); }
+  if (!SMOKE) { finishPendingInstall().then(() => checkUpdates(true)); setInterval(() => checkUpdates(true), 6 * 3600 * 1000).unref(); }
   if (!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)) setInterval(cleanOldPastes, 6 * 3600 * 1000).unref(); // 보낸 이미지 파일: 24시간 넘은 것을 6시간마다 지운다
   if (SMOKE) setTimeout(() => { console.error('SMOKE FAIL: 15초 초과 (pty-output/rendered 미충족)'); app.exit(1); }, 15000);
 });

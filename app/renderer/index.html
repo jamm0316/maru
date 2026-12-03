@@ -85,6 +85,7 @@
         <div class="bar"><div class="bar-fill" id="bar"></div></div>
       </div>
       <button type="button" class="btn ghost mem-open" id="mem-open" data-i18n="mem.open" data-i18n-aria="mem.open.aria" aria-label="기억 보기 열기">기억 보기</button>
+      <button type="button" class="upd-cta" id="upgrade-btn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-update" data-i18n-aria="upd.cta.aria" aria-label="새 버전이 있습니다. 업그레이드 열기"><svg class="upd-cta-ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg><span data-i18n="upd.cta">업그레이드</span></button>
     </div>
     <div class="sys">
       <span class="sys-item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--soft)" stroke-width="2" aria-hidden="true"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 11v2"/><rect x="4" y="9" width="14" height="6" fill="var(--soft)" stroke="none"/></svg><span id="batt">배터리 -</span></span>
@@ -100,6 +101,7 @@
     <button type="button" class="btn primary" id="meet-start" data-i18n="meet.start"></button>
     <button type="button" class="btn ghost" id="meet-dismiss" data-i18n="meet.dismiss" data-i18n-aria="meet.dismiss.aria"></button>
   </div>
+  <div id="upd-live" class="sr-only" role="status" aria-live="polite"></div>
   <div id="mem-toast" class="mem-toast" role="status" hidden><span id="mem-toast-dot" class="mem-toast-dot" aria-hidden="true"></span><span id="mem-toast-t" class="mem-toast-t"></span><button type="button" id="mem-toast-go" class="mem-toast-go" data-i18n="mem.toast.go"></button><button type="button" id="mem-toast-x" class="mem-toast-x" data-i18n-aria="mem.toast.close" aria-label="">×</button></div>
   <div class="cols" id="cols">
     <div class="col-handle l" id="col-l" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-aria="cols.left.aria" aria-label="왼쪽 패널 너비 조절"></div>
@@ -135,9 +137,9 @@
       <div class="userbar" id="userbar">
         <button type="button" class="chip-user" id="user-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-i18n-aria="user.chip.aria" aria-label="사용자 메뉴">
           <svg class="avatar" width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="var(--sel)" stroke="var(--line2)" stroke-width="2"/><circle cx="17" cy="17" r="10" fill="none" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/><text id="avatar-ch" x="17" y="22.5" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">?</text></svg>
+          <span class="upd-dot" id="upd-dot" aria-hidden="true" hidden></span>
           <span class="uname" id="user-name"></span>
         </button>
-        <button type="button" class="upgrade" id="upgrade-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-update"><span data-i18n="user.upgrade">업그레이드</span><span class="upd-dot" id="upd-dot" hidden></span></button>
       </div>
     </nav>
 

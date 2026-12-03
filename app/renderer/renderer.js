@@ -3060,8 +3060,11 @@
     $('bar').style.width = Math.round(p.level.ratio * 100) + '%';
     $('batt').textContent = p.battery ? T('batt', { p: p.battery.percent }) : T('batt.none');
     $('disk').textContent = p.disk ? T('disk', { gb: p.disk.freeGB }) : T('disk.none');
-    $('upd-dot').hidden = !(p.updateAvailable || updNotice);
-    $('upgrade-btn').title = p.updateAvailable ? T('user.upgrade.aria') : '';
+    const cta = Lib.updCtaView(!$('upgrade-btn').hidden, p.updateAvailable === true, updOpen && updAnchor === 'top');
+    $('upgrade-btn').hidden = !cta.show;
+    if (cta.announce) $('upd-live').textContent = T('upd.cta.live');
+    $('upd-dot').hidden = !updNotice;
+    $('user-chip').setAttribute('aria-label', T(updNotice ? 'user.chip.aria.notice' : 'user.chip.aria'));
 
     renderParty();
 
@@ -3806,6 +3809,13 @@
     pop.style.left = Math.max(8, Math.min(ar.left, window.innerWidth - w - 8)) + 'px';
     pop.style.bottom = Math.max(8, window.innerHeight - r.top + 6) + 'px';
   }
+  function placeBelow(pop, anchor) {
+    const r = anchor.getBoundingClientRect();
+    pop.style.bottom = 'auto';
+    const w = pop.offsetWidth;
+    pop.style.left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8)) + 'px';
+    pop.style.top = Math.min(r.bottom + 6, window.innerHeight - pop.offsetHeight - 8) + 'px';
+  }
   function menuItems() { return [...$('user-menu').querySelectorAll('[role^="menuitem"]:not([aria-disabled="true"])')]; }
   function buildMenu() {
     const m = $('user-menu'); m.replaceChildren();
@@ -3826,6 +3836,7 @@
     if (profile) m.append(item(T('menu.firstMeeting'), 'menuitem', startMeet));
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    m.append(item(T('menu.upgrade'), 'menuitem', () => openUpdate('menu')));
     const v = el('div', 'mi ver', T('menu.version', { v: version || '-' })); v.setAttribute('role', 'menuitem'); v.setAttribute('aria-disabled', 'true'); v.tabIndex = -1;
     m.append(v);
   }
@@ -4064,6 +4075,7 @@
   $('set-recheck').addEventListener('click', () => loadSettings(true));
 
   // ---- 업그레이드 패널 ----
+  let updAnchor = 'top';
   let updNotice = null; let updOpen = false; let updView = null; let updPhase = 'idle'; let updMsg = ''; let updPct = 0;
   function renderUpdate() {
     $('upd-cur').textContent = T('upd.current', { v: (updView && updView.current) || version || '-' });
@@ -4115,21 +4127,26 @@
     try { updView = await window.maru.updateCheck(); } catch (e) { /* 유지 */ }
     renderUpdate();
   }
-  function openUpdate() {
+  function placeUpdate() {
+    if (updAnchor === 'top') placeBelow($('pop-update'), $('upgrade-btn'));
+    else placeAbove($('pop-update'), $('user-chip'));
+  }
+  function openUpdate(from) {
     if (modalOpen()) return;
     closeMenu(false);
+    updAnchor = from === 'top' ? 'top' : 'menu';
     updOpen = true; updMsg = ''; $('pop-update').hidden = false;
-    $('upgrade-btn').setAttribute('aria-expanded', 'true');
-    renderUpdate(); placeAbove($('pop-update'), $('upgrade-btn'), $('user-chip'));
+    if (updAnchor === 'top') $('upgrade-btn').setAttribute('aria-expanded', 'true');
+    renderUpdate(); placeUpdate();
     $('pop-update').tabIndex = -1; $('pop-update').focus();
-    doCheck().then(() => placeAbove($('pop-update'), $('upgrade-btn'), $('user-chip')));
+    doCheck().then(() => placeUpdate());
   }
   function closeUpdate(refocus) {
     if (!updOpen) return;
     updOpen = false; updNotice = null; $('pop-update').hidden = true; $('upgrade-btn').setAttribute('aria-expanded', 'false');
-    if (refocus) $('upgrade-btn').focus();
+    if (refocus) ((updAnchor === 'top' && !$('upgrade-btn').hidden) ? $('upgrade-btn') : $('user-chip')).focus();
   }
-  $('upgrade-btn').addEventListener('click', () => { if (updOpen) closeUpdate(true); else openUpdate(); });
+  $('upgrade-btn').addEventListener('click', () => { if (updOpen) closeUpdate(true); else openUpdate('top'); });
   window.maru.onUpdateProgress((p) => { updPct = p; if (updOpen && updPhase === 'downloading') renderUpdate(); });
 
   // ---- 파일 끌어다 놓기: 터미널 영역에만. 경로는 main 이 검증해 bracketed paste 로 넣는다(Enter 없음) ----
@@ -4786,7 +4803,7 @@
     else if (!profile) openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
-    else if (init && init.uiOpen === 'update') openUpdate();
+    else if (init && init.uiOpen === 'update') openUpdate('menu');
     else if (init && init.uiOpen === 'squadnew') openSquadNew(); // 시험 전용(MARU_APP_UI=squadnew): 화면 확인용
     window.maru.updateNotice().then((n) => { if (n) { updNotice = n; $('upd-dot').hidden = false; } }).catch(() => {});
     syncWs().then(poll).then(() => { if (init && init.uiOpen === 'subnew') { const m = wsList.find((w) => w.sub === true); if (m) openSub(m.id, true); } if (init && init.uiOpen === 'project') openFirstProject(); if (init && init.uiOpen === 'day' && typeof init.uiDay === 'string') { devDayOpen = init.uiDayOpen === true; showDay(init.uiDay, 'title'); } if (init && (init.uiOpen === 'memory' || init.uiOpen === 'memgraph')) openMemory(init.uiOpen === 'memgraph' ? 'graph' : 'list'); if (init && init.uiOpen === 'memgraph' && I18N.isLang(init.uiLangSwitch)) setTimeout(() => { lang = init.uiLangSwitch; relabel(); }, 1500); // 시험 전용(MARU_APP_LANGSWITCH): 저장 없이 언어를 바꿔 relabel 경로를 확인

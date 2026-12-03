@@ -704,6 +704,45 @@ t('cleanBlock·parseInstallSections', () => {
   assert.strictEqual(L.cleanBlock(5), '');
   assert.deepStrictEqual(L.parseInstallSections('\n== 요구사항 확인\n  ok x\n\n== SessionEnd 훅 등록 (~/.claude/settings.json)\n== 끝\n'), ['요구사항 확인', 'SessionEnd 훅 등록 (~/.claude/settings.json)']);
 });
+t('lib: updCtaView', () => {
+  const rows = [
+    [[false, true, false], { show: true, announce: true }],
+    [[true, true, false], { show: true, announce: false }],
+    [[true, false, true], { show: true, announce: false }],
+    [[true, false, false], { show: false, announce: false }],
+    [[false, false, false], { show: false, announce: false }],
+    [[undefined, true, undefined], { show: true, announce: true }],
+    [[false, 'yes', false], { show: false, announce: false }],
+  ];
+  for (const [a, want] of rows) assert.deepStrictEqual(L.updCtaView(...a), want, JSON.stringify(a));
+});
+t('lib: updKeepAvailable (error 는 마지막 성공 결과를 유지한다)', () => {
+  assert.strictEqual(L.updKeepAvailable(false, 'available'), true);
+  assert.strictEqual(L.updKeepAvailable(true, 'error'), true);
+  assert.strictEqual(L.updKeepAvailable(false, 'error'), false);
+  assert.strictEqual(L.updKeepAvailable(true, 'none'), false);
+  assert.strictEqual(L.updKeepAvailable(true, 'unconfigured'), false);
+  assert.strictEqual(L.updKeepAvailable(true, 'bogus'), true);
+});
+t('머리줄 업그레이드 단추 정적 검사', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const rd = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.strictEqual(html.split('id="upgrade-btn"').length, 2);
+  const tag = /<button[^>]*id="upgrade-btn"[^>]*>/.exec(html)[0];
+  for (const s of ['class="upd-cta"', ' hidden', 'aria-controls="pop-update"', 'aria-haspopup="dialog"']) assert.ok(tag.includes(s), s);
+  const iBtn = html.indexOf('id="upgrade-btn"'); const iNav = html.indexOf('<nav class="left"');
+  assert.ok(html.indexOf('id="mem-open"') < iBtn && iBtn < iNav);
+  const nav = html.slice(iNav, html.indexOf('</nav>', iNav));
+  assert.ok(!nav.includes('upgrade-btn') && !nav.includes('class="upgrade"'));
+  const rule = /\.upd-cta\{([^}]*)\}/.exec(css);
+  assert.ok(rule && !/background:var\(--or\)/.test(rule[1]));
+  assert.ok(css.includes('.upd-cta[hidden]{display:none}'));
+  for (const m of css.matchAll(/\.upd-cta[^{]*\{([^}]*)\}/g)) assert.ok(!/animation/.test(m[1]));
+  assert.ok(rd.includes('Lib.updCtaView(') && rd.includes("openUpdate('menu')") && rd.includes("openUpdate('top')"));
+  assert.ok(/checkUpdates\(true\)\); setInterval\(\(\) => checkUpdates\(true\)/.test(main)); // 주기 확인은 저장소를 fetch 한다
+});
 t('sanitizeUpdate', () => {
   const r = L.sanitizeUpdate({ status: 'available', current: '0.1.0', latest: '0.2.0', notes: '노트\u202E\n' + '가'.repeat(900), repoBehind: 1, message: 'm\x1b[31m', evil: 'x' }, '0.1.0');
   assert.deepStrictEqual(Object.keys(r).sort(), ['current', 'latest', 'message', 'notes', 'repoBehind', 'status']);
@@ -1479,7 +1518,7 @@ t('journal·memory 읽기: 기억 폴더가 링크여도 둘 다 읽지 않는�
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   const uiList = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main); // 패키징 빌드에서는 무시
-  assert.ok(uiList); for (const k of ['menu', 'settings', 'update', 'project', 'party', 'inbox', 'memory', 'memgraph']) assert.ok(uiList[1].includes("'" + k + "'"), k); // 목록 순서에는 기대지 않는다
+  assert.ok(uiList); for (const k of ['menu', 'settings', 'update', 'project', 'party', 'inbox', 'memory', 'memgraph', 'updcta']) assert.ok(uiList[1].includes("'" + k + "'"), k); // 목록 순서에는 기대지 않는다
   assert.ok(/uiOpen === 'project'\) openFirstProject/.test(rd) && /all\[0\] \|\| \(projView\.unsorted/.test(rd));
   assert.ok(/closeDetail\(false\); showActive\(true\)/.test(rd)); // 작업 공간이 바뀌면 상세를 닫고 나서 그린다
   assert.ok(/function showActive\(focus\) \{\s*if \(detailOpen\) return;/.test(rd)); // 숨은 컨테이너에서 xterm open 금지
@@ -7227,7 +7266,7 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
   const allow = new Set([
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
     '.ws .sb.busy', '.ws .sb.waiting', '.ws .sb.waiting::after', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-rail-dot.busy', '.read-rail-dot.wait',
-    '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
+    '.upd-cta', '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
     '.read-status.wait', '.read-input-note.wait', ':root',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
   ]);

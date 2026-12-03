@@ -76,6 +76,7 @@
 | 로고(동그라미 표식, MARU 글자) | .logo, index.html 의 svg |
 | 레벨 표시와 성장도 막대 | .lv, .bar-fill |
 | 주 단추 채움 | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」) |
+| 새 판 알림 단추(머리줄, 새 판이 있을 때만) | .upd-cta(1px --or 테두리, --or 글자·아이콘. 채움 없음. 채움은 .lv 와 주 단추 자리다) |
 | 활성·대기 상태 표시(오른쪽 아래 상태 표지, 대기는 --or) | .ws .sb.busy, .ws .sb.waiting, .ws .sb.waiting::after, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-rail-dot.busy, .read-rail-dot.wait, 키프레임 breathe |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
