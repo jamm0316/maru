@@ -11,6 +11,9 @@
 --term-sel:#F2F2F347;
 --pos:#5FCB8A;--neg:#F27B7B;--warn:#E8B33C;--data:#7FA8F5;
 --dog-gold:#D9A85E;--dog-tan:#B8794A;--dog-brown:#6B4732;--dog-silver:#B3AFAA;--dog-white:#EAE5DC;
+--dog-run-l:#ECECEE;--dog-run-b:#B9B9BF;--dog-run-d:#7D7D85;--dog-run-o:#2B2B2F;
+--dog-ink:#22180F;
+--dog-bg-golden:#B7C6EE;--dog-bg-corgi:#AFD3DE;--dog-bg-beagle:#B3A6D6;--dog-bg-poodle:#E6D9B3;--dog-bg-maltese:#E6B3C6;
 --on-or:var(--bg);--shade:#000000;--on-shade:#FFFFFF;
 /* 기억 종류 색(기억 보기): 앱 팔레트(주황) + 연두·파랑·보라 */
 --mt-user:var(--or);--mt-feedback:#8FCB8F;--mt-project:#6FB1E8;--mt-reference:#C4A5E8;
@@ -51,8 +54,13 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws-main{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .ws-main:focus-visible{outline:2px solid var(--or);outline-offset:-2px}
 .defs{position:absolute;width:0;height:0;overflow:hidden}
-.ws .dog{position:relative;flex:none;display:block;width:26px;height:26px;border-radius:8px;background:var(--box2);overflow:hidden;outline:2px solid transparent;outline-offset:1px}
-.ws .dog svg{display:block;width:100%;height:100%}
+.ws .dog{position:relative;flex:none;display:block;width:28px;height:28px;border-radius:8px;background:var(--box2);overflow:hidden;outline:2px solid transparent;outline-offset:1px}
+.ws .dog svg{display:block;width:100%;height:100%;filter:drop-shadow(.75px 0 0 var(--dog-ink)) drop-shadow(-.75px 0 0 var(--dog-ink)) drop-shadow(0 .75px 0 var(--dog-ink)) drop-shadow(0 -.75px 0 var(--dog-ink))}
+.ws .dog[data-breed=golden]{background:var(--dog-bg-golden)}
+.ws .dog[data-breed=corgi]{background:var(--dog-bg-corgi)}
+.ws .dog[data-breed=beagle]{background:var(--dog-bg-beagle)}
+.ws .dog[data-breed=poodle]{background:var(--dog-bg-poodle)}
+.ws .dog[data-breed=maltese]{background:var(--dog-bg-maltese)}
 .ws .dog.busy{outline-color:var(--or);animation:dogbeat 1.4s ease-in-out infinite}
 .ws .dog.waiting{outline-color:var(--or);box-shadow:0 0 0 5px color-mix(in srgb,var(--or) 30%,transparent);animation:dogbeat 1s ease-in-out infinite}
 .ws .dog.idle{outline-color:var(--pos)}
@@ -149,11 +157,13 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .core.idle .status-main{color:var(--mute)}
 .status-sub{font-size:13px;color:var(--soft)}
 /* 링 움직임은 renderer.js 가 requestAnimationFrame 으로 transform 을 직접 쓴다(lib.js stepRing). 여기서는 색·투명도만. */
-#core{will-change:transform}
-.core-dog{fill:var(--soft)}
-.core.busy .core-dog{fill:var(--or)}
-.core.waiting .core-dog{fill:var(--or2)}
-.core.still .core-dog,.core.still .core-ground{opacity:.35}
+.core-fig{position:relative;width:132px;height:132px;flex:none;will-change:transform}
+.core-fig svg{position:absolute;inset:0}
+#core-dog{position:absolute;left:18px;top:18px;width:96px;height:72px;image-rendering:pixelated}
+.core-ring{stroke:var(--line)}
+.core.busy .core-ring{stroke:var(--or)}
+.core.waiting .core-ring{stroke:var(--or2)}
+.core.still #core-dog,.core.still .core-ground{opacity:.35}
 .quest{display:flex;align-items:center;gap:10px;text-align:left;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid transparent;background:var(--box);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 .quest:hover,.quest:focus-visible{background:var(--box2);outline:none}
 .quest .num{color:var(--soft);font-weight:700}.quest .t{flex:1 1 auto}
@@ -332,7 +342,7 @@ body.mod .kbd{display:inline-block}
 .ws .l2 .ws-rc{margin-right:6px}
 .ws .l2 .kbd{margin-left:6px}
 .left{container-type:inline-size;container-name:left}
-@container left (max-width:219px){.ws .pv{display:none}.ws .dog{width:20px;height:20px;border-radius:6px}}
+@container left (max-width:219px){.ws .pv{display:none}.ws .dog{width:22px;height:22px;border-radius:7px}}
 .dragging{opacity:.45}
 .drop-before{box-shadow:0 -3px 0 0 var(--ink)}
 .drop-after{box-shadow:0 3px 0 0 var(--ink)}

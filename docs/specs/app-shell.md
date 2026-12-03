@@ -50,7 +50,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 | 자리 | 내용 | 글자와 색 |
 |---|---|---|
-| 왼쪽 | 강아지 얼굴 | 26px 둥근 네모(--box2). 오른쪽을 향한 사선 옆모습이고 머리·가슴이 칸의 왼쪽·아래에 붙어 칸 밖이 잘린다(overflow:hidden). 상태는 칸에서 1px 떨어진 얼굴 테두리(아래 표). 안 읽음이면 오른쪽 위에 6px --ink 점(.ws .ud). 좁은 폭에서 20px |
+| 왼쪽 | 강아지 얼굴 | 28px 둥근 네모(바탕은 종류별 --dog-bg-*, 종류를 모르면 --box2). 오른쪽을 향한 사선 옆모습이고 머리·가슴이 칸의 왼쪽·아래에 붙어 칸 밖이 잘린다(overflow:hidden). 상태는 칸에서 1px 떨어진 얼굴 테두리(아래 표). 안 읽음이면 오른쪽 위에 6px --ink 점(.ws .ud). 좁은 폭에서 22px |
 | 1줄 왼쪽 | 제목 | 14px, 굵게(안 읽음은 700). 선택된 줄은 `--sel` 바탕 + 왼쪽 2px `--ink` 막대다 |
 | 1줄 오른쪽 | 시각 | 11px, `--mute`. 호버·포커스 때 `opacity:0` |
 | 2줄 앞 | 원격 표시, 상태 글자 | 12px. 작업 중 `--ink`, 답 기다림 `--ink` 600, 입력 대기·압축 중 `--soft`, 그 밖의 알 수 없음·시작 전 `--mute` |
@@ -66,7 +66,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 ### 강아지 얼굴과 STATUS 원
 - 종류: lib.js `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
-- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개와 몸통 symbol(`sil-stand`, `sil-run0`~`sil-run3`, `sil-golden` 등)이 있다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
+- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개가 있다(몸통 symbol 은 없다). 목록 줄은 `.dog` 에 `data-breed` 를 달아 종류별 바탕(`--dog-bg-*`)을 고르고, svg 에 --dog-ink 윤곽 필터(네 방향 drop-shadow .75px)를 건다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
 
 | 상태 | 얼굴 테두리(`.ws .dog.상태`) |
 |---|---|
@@ -80,9 +80,10 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | unknown | --mute 점선(dotted) |
 | none | 테두리 없음 |
 
-- STATUS 원 자세: lib.js `dogPose(st, mode)`. busy 는 달리기 4프레임(`sil-run0`~`sil-run3`, 각도 a1 이 90도 넘어갈 때마다 한 장, --or). waiting 은 서기(--or2). idle·turnEnded 는 서기(--soft). 나머지는 서기에 투명도 .35(`.core.still`).
-- 머리는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든), 몸통은 자세. 바뀔 때만 `href` 를 쓴다.
-- 동작 줄이기: `stepRing` 이 a1 을 0 으로 두므로 busy 도 `sil-run0` 한 장으로 멈춘다. 얼굴 테두리의 `dogbeat` 맥박(outline-offset 1px→2.5px)은 전역 `prefers-reduced-motion` 규칙이 멈춘다.
+- STATUS 원 자세: lib.js `dogPose(st, mode)`. busy 는 달리기 8프레임(`run0`~`run7`, `DOG_RUN_N`=8, 각도 a1 이 45도 넘어갈 때마다 한 장). 그 밖의 상태는 서기(`stand`). 나머지(exited·pending·unavailable·none·unknown)는 서기에 투명도 .35(`.core.still`).
+- 원 바깥 선(`.core-ring`): 기본 --line, busy 는 --or(`.core.busy .core-ring`), waiting 은 --or2(`.core.waiting .core-ring`). idle·turnEnded 는 --line.
+- 그림: `renderer/dogsprites.js` 의 32×24 도트(한 글자 = 색표 키 하나 `l`·`b`·`d`·`o`, 색표는 `--dog-run-*` 변수 이름만). 강아지는 종류와 상태에 상관없이 흑백 4단 명암이다. 상태는 원 바깥 선 색으로만 나타낸다(busy 는 달리고 --or, waiting 은 서 있고 --or2). 렌더러가 `<canvas id="core-dog" width="32" height="24">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 96×72px(3배, `image-rendering:pixelated`)로 키운다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다. 떠오름은 `#core`(`.core-fig`)에 `translateY(정수 px)` 만 쓴다(확대 없음).
+- 동작 줄이기: `stepRing` 이 a1 을 0 으로 두므로 busy 도 `run0` 한 장으로 멈춘다. 얼굴 테두리의 `dogbeat` 맥박(outline-offset 1px→2.5px)은 전역 `prefers-reduced-motion` 규칙이 멈춘다.
 
 ### 조심할 곳
 - `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.

@@ -32,6 +32,14 @@
 | --dog-brown | #6B4732 | 강아지 털 색(짙은 갈색). 상태 뜻 없음 |
 | --dog-silver | #B3AFAA | 강아지 털 색(회색 계열). 상태 뜻 없음 |
 | --dog-white | #EAE5DC | 강아지 털 색(흰색 계열). 상태 뜻 없음 |
+| --dog-run-l, --dog-run-b | #ECECEE, #B9B9BF | STATUS 도트 강아지(dogsprites.js)의 밝은 면·기본 면. 흑백 4단 명암 |
+| --dog-run-d, --dog-run-o | #7D7D85, #2B2B2F | STATUS 도트 강아지의 그늘 면·윤곽 |
+| --dog-ink | #22180F | 목록 얼굴의 윤곽 필터 |
+| --dog-bg-golden | #B7C6EE | 목록 얼굴 칸 바탕(골든). 파스텔 |
+| --dog-bg-corgi | #AFD3DE | 목록 얼굴 칸 바탕(코기) |
+| --dog-bg-beagle | #B3A6D6 | 목록 얼굴 칸 바탕(비글) |
+| --dog-bg-poodle | #E6D9B3 | 목록 얼굴 칸 바탕(푸들) |
+| --dog-bg-maltese | #E6B3C6 | 목록 얼굴 칸 바탕(말티즈) |
 | --on-or | var(--bg) | 주황 채움 위의 글자 |
 | --shade, --on-shade | #000000, #FFFFFF | 그림자·덮개의 검정 반투명, 강아지 귀 음영, 어두운 덮개 위의 흰 글자 |
 
@@ -71,7 +79,7 @@
 | 주 단추 채움 | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」) |
 | 활성·대기 상태 표시(얼굴 테두리, 대기는 --or) | .ws .dog.busy, .ws .dog.waiting, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-rail-dot.busy, .read-rail-dot.wait, 키프레임 breathe |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
-| STATUS 원 그림자 | .core.busy .core-dog(--or), .core.waiting .core-dog(--or2). index.html 에서 주황을 쓰는 것은 로고뿐이다 |
+| STATUS 원 바깥 선 | .core.busy .core-ring(--or), .core.waiting .core-ring(--or2). index.html 에서 주황을 쓰는 것은 로고뿐이다 |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
 | 터미널 커서 | renderer.js 의 termTheme(--or) |
@@ -121,6 +129,8 @@
 | --neg | 7.40 | 6.86 | 6.26 | 5.60 | 5.08 |
 | --warn | 10.25 | 9.51 | 8.67 | 7.76 | 7.05 |
 | --data | 8.26 | 7.67 | 6.99 | 6.26 | 5.68 |
+
+종류별 얼굴 칸 바탕(--dog-bg-*)과 어두운 --panel 의 대비는 8.12(비글)~12.98(푸들)로 약 8~13:1 이다(--box 위 7.40~11.84, --sel 위 6.02~9.62).
 
 바탕끼리의 대비: --box/--panel 1.10, --box2/--box 1.12, --sel/--box2 1.10, --sel/--box 1.23, --sel/--panel 1.35. 알약 글자 --soft 는 --line2 바탕 위에서 6.86:1 이다.
 

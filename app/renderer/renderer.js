@@ -2554,7 +2554,7 @@
       if (num && !editing) main.setAttribute('aria-keyshortcuts', 'Meta+' + num);
       const dw = el('span', 'dw'); const dg = el('span', 'dog ' + k); dg.setAttribute('aria-hidden', 'true');
       const dsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); dsv.setAttribute('viewBox', '0 0 24 24'); dsv.setAttribute('focusable', 'false');
-      const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w));
+      const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w)); dg.dataset.breed = Lib.dogBreed(w);
       dsv.append(dus); dg.append(dsv); dw.append(dg);
       if (w.unread) { const ud = el('span', 'ud'); ud.setAttribute('aria-hidden', 'true'); dw.append(ud); }
       main.append(dw, c);
@@ -3657,17 +3657,21 @@
   $('pj-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitProjDialog(); } });
 
   // ---- 상태 링 움직임(lib.js stepRing 으로 속도가 부드럽게 바뀐다) ----
-  let ringPose = ''; let ringHead = ''; let ringBreed = 'golden';
+  let ringKey = ''; let ringBreed = 'golden';
+  const dogColorCache = Object.create(null);
+  const dogColorOf = (name) => {
+    if (!dogColorCache[name]) dogColorCache[name] = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return dogColorCache[name];
+  };
   let ringMode = 'none'; let ringSt = Lib.ringInit(); let ringRaf = 0; let ringLast = 0;
   const reducedMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(reducedMq && reducedMq.matches);
   function paintRing() {
     const v = Lib.ringView(ringSt);
-    const pose = '#sil-' + Lib.dogPose(ringSt, ringMode);
-    if (pose !== ringPose) { ringPose = pose; $('core-dog-body').setAttribute('href', pose); }
-    const head = '#sil-' + ringBreed;
-    if (head !== ringHead) { ringHead = head; $('core-dog-head').setAttribute('href', head); }
-    $('core').style.transform = 'translateY(' + v.ty.toFixed(2) + 'px) scale(' + v.scale.toFixed(4) + ')';
+    const pose = Lib.dogPose(ringSt, ringMode);
+    const key = ringBreed + '/' + pose;
+    if (key !== ringKey) { ringKey = key; window.MaruDogSprites.paint($('core-dog').getContext('2d'), ringBreed, pose, dogColorOf); }
+    $('core').style.transform = 'translateY(' + Math.round(v.ty) + 'px)';
   }
   function ringFrame(now) {
     ringRaf = 0;

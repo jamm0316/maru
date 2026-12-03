@@ -1626,11 +1626,12 @@ function dogBreed(w) {
   if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
   return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
 }
-// STATUS 원의 몸통 자세: 일하는 중이면 달리기 4프레임(a1 이 90도마다 한 장), 아니면 서 있는 자세
+// STATUS 원의 강아지 자세: 일하는 중이면 달리기 8프레임(a1 이 45도마다 한 장), 아니면 서 있는 자세
+const DOG_RUN_N = 8;
 function dogPose(st, mode) {
   if (mode !== 'busy') return 'stand';
   const a = st && Number.isFinite(st.a1) ? st.a1 : 0;
-  return 'run' + (Math.floor(a / 90) % 4);
+  return 'run' + (Math.floor(a / (360 / DOG_RUN_N)) % DOG_RUN_N);
 }
 
 // ---- 프로젝트 추적(카테고리(태그) > 프로젝트 > 작업 기록) ----
@@ -6980,7 +6981,7 @@ const api = {
   TODO_DONE_MAX, TODO_DONE_MAX_BYTES, fitTodoDone, todoMarkKey, TODO_DONE_KEEP_SEC, TODO_DONE_HIDE_SEC, titleKey, todoTitleRecordable, validTodoDoneEntry, makeTodoDone, todoMarkable, formatTodoDone, parseTodoDone, pruneTodoDone, addTodoDone, removeTodoDone, filterTodos, readTodoDoneFile, saveTodoDone, projectOpenTodos,
   confirmClose, confirmRestart, closeRequestAction, lookupWs, ringFrameInterval, readWorkspacesFile, backupCorruptFile,
   WS_MAX, WS_TITLE_MAX, WS_STATES, workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, saveWorkspaces, workspaceDirOk, newSessionId, shortenPath,
-  LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, dogBreed, dogPose,
+  LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, DOG_RUN_N, dogBreed, dogPose,
   traySummary, trayTitle, trayTodoTitles, trayMenuModel, trayIconPath,
   splitProjectField, projectKey, isProjectKey, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, readJournalEntries,
   validateProjectState, projectStateFits, parseProjectState, readProjectStateFile, saveProjectState, projectRoot, daysBetween, buildProjects, groupProjects, canMerge,
