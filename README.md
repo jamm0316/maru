@@ -123,6 +123,7 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 - Adds four hooks to `~/.claude/settings.json`: SessionEnd (reflection), SessionStart (loads the recent journal), and Stop and PreCompact (journal during a session). The file is read and rewritten as JSON, so formatting outside JSON (such as comments) is not kept. A timestamped backup goes to `data/backups/` first.
 - Registers a launchd job, `com.maru.dream`, that runs the nightly tidy-up.
 - Copies the `recall` skill to `~/.claude/skills/recall` (an existing `recall` that Maru did not install is left alone).
+- For a Korean install only (`MARU_LANG` is not `en`), also copies the `korean-plain-writing` skill to `~/.claude/skills/korean-plain-writing` with the same rule, and adds its writing rules to the Korean `CLAUDE.md` block. `./uninstall.sh` removes it only when it carries Maru's marker.
 - Writes `.claude/settings.local.json` in the repository to give sessions run there access to your home folder.
 - Keeps one marked block (`<!-- maru:begin -->` to `<!-- maru:end -->`) in `~/.claude/CLAUDE.md`.
 

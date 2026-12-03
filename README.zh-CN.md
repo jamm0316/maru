@@ -123,6 +123,7 @@ npm start
 - 在 `~/.claude/settings.json` 中添加四个钩子：SessionEnd（复盘）、SessionStart（载入最近的日志）、Stop 和 PreCompact（会话进行中的日志）。文件会被当作 JSON 读取并重写，因此注释等 JSON 之外的格式不会保留。修改前会先把带时间戳的备份放进 `data/backups/`。
 - 注册一个 launchd 任务 `com.maru.dream`，用于每晚整理。
 - 把 `recall` 技能复制到 `~/.claude/skills/recall`（已存在且不是 Maru 安装的 `recall` 不会被动）。
+- 仅当安装语言为韩语时（`MARU_LANG` 不是 `en`），按同样规则把 `korean-plain-writing` 技能复制到 `~/.claude/skills/korean-plain-writing`，并把其写作规则加入韩语的 `CLAUDE.md` 块。`./uninstall.sh` 只在带有 Maru 标记时才会删除它。
 - 在仓库的 `.claude/settings.local.json` 中写入许可，让在该处运行的会话可以访问你的主目录。
 - 在 `~/.claude/CLAUDE.md` 中保留一个带标记的块（从 `<!-- maru:begin -->` 到 `<!-- maru:end -->`）。
 

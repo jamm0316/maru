@@ -8,7 +8,7 @@
 - R4. launchd 교체 순서는 렌더, 검증(`plutil -lint`, 자리표시자 남음 검사), 통과한 뒤 기존 작업 `bootout`, plist 교체, `bootstrap`(최대 5회)이다. 끝내 실패하면 이전 plist 로 되돌려 다시 올린다.
 - R5. 훅 4개를 `~/.claude/settings.json` 에 넣는다: SessionEnd(`reflect.sh`), SessionStart(`session-context.sh`, 매처 `startup|clear|compact`), Stop·PreCompact(`journal-tick.sh`). 수정 전에 `data/backups/` 에 백업한다.
 - R6. `~/.claude/CLAUDE.md` 의 maru 블록은 `<!-- maru:begin -->` 와 `<!-- maru:end -->` 사이만 쓰고 지운다. 블록 밖은 건드리지 않는다.
-- R7. `uninstall.sh` 는 훅, `com.maru.dream`, `com.maru.telegram`(텔레그램 세션 중지 포함), CLAUDE.md 블록, `.maru` 표식이 있는 전역 `recall`, 저장소용 홈 접근 설정, 빈 작업 폴더만 지운다. `data/` 와 기억 폴더는 남긴다.
+- R7. `uninstall.sh` 는 훅, `com.maru.dream`, `com.maru.telegram`(텔레그램 세션 중지 포함), CLAUDE.md 블록, `.maru` 표식이 있는 전역 `recall`·`korean-plain-writing`, 저장소용 홈 접근 설정, 빈 작업 폴더만 지운다. `data/` 와 기억 폴더는 남긴다.
 - R8. `--with-cli` 는 `bin/maru` 를 `$MARU_BIN_DIR`(기본 `~/.local/bin`)에 심볼릭 링크한다. 시스템 폴더, `..` 포함 경로, 이미 있는 다른 `maru` 는 건드리지 않고 건너뛴다. sudo 와 셸 설정 수정은 없다.
 - R9. `--with-cmux` 는 `dock.json` 이 없거나 maru 가 만든 것일 때만 쓴다. 심볼릭 링크이거나 사용자가 만든 파일이면 수정하지 않고 붙일 JSON 조각만 보인다. 갱신·삭제 전에 백업이 실패하면 중단한다.
 - R10. `--with-telegram` 은 `telegram.sh check-access` 를 통과해야 등록한다. 플러그인 설치와 페어링은 사용자가 한다.
@@ -38,7 +38,7 @@
 2. `data/` 하위 폴더와 기억 폴더 생성, 이력 저장소(`hist_git`) 준비.
 3. 훅 4개 등록, `com.maru.dream`(매일 03:30) 등록.
 4. `--with-telegram` 이면 `com.maru.telegram` 등록.
-5. 전역 `recall` 스킬 복사(`.maru` 표식), 저장소용 `settings.local.json`, CLAUDE.md 블록 갱신.
+5. 전역 `recall` 스킬 복사(`.maru` 표식). 설치 언어가 한국어일 때만(`MARU_LANG` 이 `en` 이 아닐 때) `korean-plain-writing` 도 같은 규칙으로 복사한다(표식 없는 기존 폴더는 건너뜀). 저장소용 `settings.local.json`, CLAUDE.md 블록 갱신. 한국어 블록 끝에는 `korean-plain-writing` 스킬을 가리키는 글쓰기 규칙 여덟 줄이 붙고, 영어 블록에는 없다.
 6. `--with-cli`, `--with-cmux` 처리.
 
 ## 코드 위치
@@ -70,7 +70,7 @@
 | scripts/agent-state.sh | `sub-stop) ;; *) exit 0 ;; esac` | 이 검사 앞에서 `exit 0` 이 아닌 길을 열면 훅 실패가 Claude Code 세션에 번진다 |
 
 ## 파일과 데이터
-- 설치가 쓰는 곳: `~/.claude/settings.json`, `~/.claude/CLAUDE.md`, `~/.claude/skills/recall/`, `~/Library/LaunchAgents/com.maru.dream.plist`(`com.maru.telegram.plist`), 저장소의 `.claude/settings.local.json`, `data/backups/`.
+- 설치가 쓰는 곳: `~/.claude/settings.json`, `~/.claude/CLAUDE.md`, `~/.claude/skills/recall/`, `~/.claude/skills/korean-plain-writing/`(한국어 설치만), `~/Library/LaunchAgents/com.maru.dream.plist`(`com.maru.telegram.plist`), 저장소의 `.claude/settings.local.json`, `data/backups/`.
 - 템플릿: `launchd/com.maru.dream.plist.template`, `launchd/com.maru.telegram.plist.template`. 자리표시자 `{{MARU_HOME}}`, `{{MARU_DATA}}`, `{{HOME}}`, `{{CLAUDE_CONFIG_ENV}}`, `{{CLAUDE_BIN_DIR}}`. `claude` 폴더가 표준 폴더 밖이면 PATH 맨 뒤에 덧붙인다.
 - `scripts/maru_config.py`: `hook-add`, `hook-remove`, `claude-md`, `claude-md-remove`, `local-settings`, `local-settings-remove`, `dock-gen`, `dock-check`.
 - 웹 한 줄 설치 `site/install.sh` 는 릴리스 dmg 를 SHA-256 으로 확인해 앱을 복사한다.

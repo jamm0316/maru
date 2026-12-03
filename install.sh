@@ -104,12 +104,20 @@ if [ -n "$TG" ]; then
   install_launchd "$TGLABEL" "$MARU_HOME/launchd/$TGLABEL.plist.template" "$TGPLIST" "${DRY:+1}" "$MARU_DATA/backups" || die "$(T "launchd 작업 $TGLABEL 설치 실패" "launchd job $TGLABEL install failed")"
 fi
 
+install_skill() {   # $1=스킬 이름. .maru 표식이 없는 기존 폴더는 건너뛴다
+  local SRC=$MARU_HOME/.claude/skills/$1 DST=$SKILLS/$1
+  if [ -e "$DST" ] && [ ! -f "$DST/.maru" ]; then
+    echo "$(T "  $DST 가 이미 있고 maru 가 설치한 것이 아니라(.maru 표식 없음) 건너뜀" "  $DST already exists and was not installed by maru (no .maru marker); skipped")"
+  elif [ -n "$DRY" ]; then echo "$(T "  (dry-run) $SRC → $DST (.maru 표식 포함)" "  (dry-run) $SRC → $DST (with .maru marker)")"
+  else mkdir -p "$SKILLS" && rsync -a --delete --exclude __pycache__ "$SRC/" "$DST/" && echo "maru 가 설치함. uninstall.sh 가 이 표식이 있을 때만 지운다" > "$DST/.maru" && echo "$(T "  복사: $DST" "  Copied: $DST")" || die "$(T "$1 스킬 복사 실패" "$1 skill copy failed")"; fi
+}
 say "$(T "recall 스킬을 전역으로 복사" "Copying the recall skill globally")"
-SRC=$MARU_HOME/.claude/skills/recall; DST=$SKILLS/recall
-if [ -e "$DST" ] && [ ! -f "$DST/.maru" ]; then
-  echo "$(T "  $DST 가 이미 있고 maru 가 설치한 것이 아니라(.maru 표식 없음) 건너뜀" "  $DST already exists and was not installed by maru (no .maru marker); skipped")"
-elif [ -n "$DRY" ]; then echo "$(T "  (dry-run) $SRC → $DST (.maru 표식 포함)" "  (dry-run) $SRC → $DST (with .maru marker)")"
-else mkdir -p "$SKILLS" && rsync -a --delete --exclude __pycache__ "$SRC/" "$DST/" && echo "maru 가 설치함. uninstall.sh 가 이 표식이 있을 때만 지운다" > "$DST/.maru" && echo "$(T "  복사: $DST" "  Copied: $DST")" || die "$(T "recall 스킬 복사 실패" "recall skill copy failed")"; fi
+install_skill recall
+# 한국어 글쓰기 규칙 스킬은 설치 언어가 한국어일 때만 복사한다(영어 설치에는 넣지 않는다)
+if [ "${MARU_LANG:-ko}" != en ]; then
+  echo "$(T "korean-plain-writing 스킬을 전역으로 복사" "Copying the korean-plain-writing skill globally")"
+  install_skill korean-plain-writing
+fi
 
 say "$(T "저장소용 설정 (.claude/settings.local.json) — 홈 전체 접근" "Repository settings (.claude/settings.local.json) — access to the whole home folder")"
 "${CFG[@]}" local-settings --file "$MARU_HOME/.claude/settings.local.json" --dir "$HOME" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "settings.local.json 설정 실패" "settings.local.json setup failed")"
@@ -150,6 +158,14 @@ cat > "$blk" <<BLOCK
 - 세션이 끝나면 \`$(short "$MARU_HOME")/scripts/reflect.sh\` 가 대화를 회고해 기억을 갱신한다. 변경 이력은 \`$(short "$MARU_HOME")/scripts/hist log\` 로 본다.
 $PROPOSAL_LINE
 - 매일 03:30 \`$(short "$MARU_HOME")/scripts/dream.sh\` 가 놓친 세션을 회고하고 기억을 정리한다(launchd \`$LABEL\`). 로그는 \`$(short "$LOGS")/dream.log\`.
+- 한국어로 쓰는 모든 답변·보고·지시문은 \`korean-plain-writing\` 스킬(\`~/.claude/skills/korean-plain-writing/\`)의 규칙으로 쓴다. 요점은 아래와 같다.
+  - 한 문장에 한 정보·한 지시. 셋 이상의 단계·조건은 목록으로 쓴다.
+  - 능동으로 쓴다. 행위자가 둘 이상이면 주어를 밝힌다.
+  - 한 대상은 한 이름으로 끝까지 부른다.
+  - 번역투를 쓰지 않는다(가지다, ~로부터, ~을 통해, ~에 대한, 기계적 "-들", "수행/제공/진행한다").
+  - 영어 표현을 낱말 그대로 옮기지 않는다. 한국 개발자가 실제로 쓰는 용어는 그대로 쓴다.
+  - 단정의 강도를 지킨다. 다듬으며 없던 사실을 보태지 않는다.
+  - 사용자가 정한 말투·응답 양식이 이 규칙보다 우선한다.
 <!-- maru:end -->
 BLOCK
 fi

@@ -123,6 +123,7 @@ npm start
 - `~/.claude/settings.json`에 훅 4개를 추가합니다: SessionEnd(회고), SessionStart(최근 일지 불러오기), Stop과 PreCompact(세션 도중 일지). 파일을 JSON으로 읽어 다시 쓰므로 주석처럼 JSON 밖의 서식은 보존되지 않습니다. 수정 전에 타임스탬프 백업을 `data/backups/`에 둡니다.
 - 밤사이 정리를 돌리는 launchd 작업 `com.maru.dream`을 등록합니다.
 - `recall` 스킬을 `~/.claude/skills/recall`에 복사합니다(Maru가 설치하지 않은 기존 `recall`은 건드리지 않습니다).
+- 설치 언어가 한국어일 때만(`MARU_LANG`이 `en`이 아닐 때) `korean-plain-writing` 스킬도 같은 규칙으로 `~/.claude/skills/korean-plain-writing`에 복사하고, 그 글쓰기 규칙을 한국어 `CLAUDE.md` 블록에 더합니다. `./uninstall.sh`는 Maru 표식이 있을 때만 지웁니다.
 - 저장소의 `.claude/settings.local.json`에, 거기서 실행한 세션이 홈 폴더에 접근할 수 있도록 허용을 적습니다.
 - `~/.claude/CLAUDE.md`에 표시된 블록(`<!-- maru:begin -->`부터 `<!-- maru:end -->`까지) 하나를 유지합니다.
 

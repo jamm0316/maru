@@ -273,6 +273,22 @@ ue=$(inst MARU_LANG=en bash "$REPO/uninstall.sh" --dry-run); rcue=$?
 uk=$(inst MARU_LANG=ko bash "$REPO/uninstall.sh" --dry-run); rcuk=$?
 checkall "uninstall --dry-run: 성공, en 에는 한글 없음, ko 에는 기존 문구" [ "$rcue" -eq 0 ] '&&' [ "$rcuk" -eq 0 ] '&&' nohangul "$ue" '&&' has "$uk" '== 전역 recall 스킬 제거' '&&' has "$ue" '== Removing the global recall skill'
 check "ko 기본(MARU_LANG·프로필·LANG 없음)으로 install --dry-run 하면 한국어 블록" has "$(inst bash "$REPO/install.sh" --dry-run)" '# 마루 (개인 총괄 에이전트)'
+# korean-plain-writing 스킬: 한국어 설치에만 복사, 한국어 블록에만 언급(dry-run 출력으로 본다)
+checkall "ko dry-run: korean-plain-writing 복사 예정(.maru 표식 포함)" has "$ok_" 'korean-plain-writing 스킬을 전역으로 복사' '&&' has "$ok_" '.claude/skills/korean-plain-writing →' '&&' has "$ok_" 'skills/korean-plain-writing (.maru 표식 포함)'
+checkall "en dry-run: korean-plain-writing 복사 안 함·블록에도 없음" hasnt "$oe" 'korean-plain-writing' '&&' has "$oe" 'recall'
+checkall "ko 블록에 korean-plain-writing 규칙 여덟 줄" has "$ok_" '| - 한국어로 쓰는 모든 답변·보고·지시문은 `korean-plain-writing` 스킬(`~/.claude/skills/korean-plain-writing/`)' '&&' has "$ok_" '번역투를 쓰지 않는다' '&&' has "$ok_" '사용자가 정한 말투·응답 양식이 이 규칙보다 우선한다.'
+check "스킬 원본 3개가 저장소에 있음" sh -c 'cd "$1/.claude/skills/korean-plain-writing" && [ -f SKILL.md ] && [ -f references/checklist.md ] && [ -f references/sources.md ]' _ "$REPO"
+check "스킬 원본에 사용자 이름·실제 경로가 없음" sh -c '! grep -rIl "/Users/" "$1/.claude/skills/korean-plain-writing" | grep -q .' _ "$REPO"
+SKH=$T/skh; mkdir -p "$SKH/home/.claude/skills/korean-plain-writing" "$SKH/home/.claude/skills/recall"
+skinst() { env -i PYTHONDONTWRITEBYTECODE=1 HOME="$SKH/home" PATH="$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$T/good" MARU_DATA="$SKH/data" MARU_WORK="$SKH/work" PROJECTS="$SKH/home/.claude/projects" TMPDIR="$T" "$@" 2>&1; }
+sk1=$(skinst MARU_LANG=ko bash "$REPO/install.sh" --dry-run)
+checkall "표식 없는 기존 korean-plain-writing 폴더는 건너뜀" has "$sk1" 'skills/korean-plain-writing 가 이미 있고' '&&' has "$sk1" '.maru 표식 없음' '&&' hasnt "$sk1" 'skills/korean-plain-writing (.maru 표식 포함)'
+skun1=$(skinst MARU_LANG=ko bash "$REPO/uninstall.sh" --dry-run)
+checkall "uninstall(표식 없음): 건드리지 않음" has "$skun1" '.maru 표식이 없거나 korean-plain-writing 이 없음' '&&' hasnt "$skun1" 'rm -rf '"$SKH/home/.claude/skills/korean-plain-writing"
+echo x > "$SKH/home/.claude/skills/korean-plain-writing/.maru"
+skun2=$(skinst MARU_LANG=ko bash "$REPO/uninstall.sh" --dry-run)
+checkall "uninstall(표식 있음): 삭제 예정, recall(표식 없음)은 그대로" has "$skun2" "(dry-run) rm -rf $SKH/home/.claude/skills/korean-plain-writing" '&&' hasnt "$skun2" "rm -rf $SKH/home/.claude/skills/recall"
+check "dry-run 은 가짜 홈의 스킬 폴더를 지우지 않음" [ -f "$SKH/home/.claude/skills/korean-plain-writing/.maru" ]
 
 check "dry-run 은 임시 홈에 아무것도 쓰지 않음" [ -z "$(find "$ID/home" -type f 2>/dev/null | head -1)" ]
 # 실제 블록 파일을 maru_config 로 임시 CLAUDE.md 에 쓰고 uninstall 쪽 제거가 어느 블록이든 지우는지 본다
