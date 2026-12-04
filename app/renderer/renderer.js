@@ -389,6 +389,7 @@
   let readFillSig = ''; let readFillBusy = false; const readOnSent = new Map(); // 채울 글 띠: 그린 내용의 표지 / 채우기·버리기 요청 중 / main 에 알린 읽기 화면 켜짐(작업 공간 id -> 불리언)
   let readKey = ''; let readSeq = 0; let readFetching = false; let readLoaded = false; let readItems = []; let readMarks = []; let readMore = false; let readForceBottom = true;
   const readExpanded = new Set(); // 펼쳐 둔 긴 질문(at:글 해시)
+  let readTail = true; let readTailAt = null; // 끝 따라가기: 작업 공간에 들어온 뒤 사용자가 위로 올리기 전까지 참. 높이가 늦게 늘면 맨 아래를 다시 맞춘다 / 마지막으로 맞춘 자리({ top, h })
   let readSaved = null; // 읽기 영역을 숨기기 직전의 스크롤({ id, near, top }). 다시 보일 때 되돌린다(숨은 동안은 스크롤 값이 0 이 된다)
   let readResizing = false; let readResizeTimer = null; // 창 크기를 바꾸는 동안은 질문 접힘 재기를 건너뛴다
   let readDevSend = false; // 시험 전용(MARU_APP_UI=read|readrail): 입력창이 보낼 수 있는 상태로 보인다(main 도 실제로 쓰지 않는다)
@@ -396,6 +397,7 @@
   let readSending = false; let readSendId = null; let readNoteKey = ''; // 보내는 중 / 마지막 보내기 거부 이유(i18n 키 끝 조각)
   let readSide = false; // 터미널이 접혀 오른쪽 카드 열이 같이 보이는 중
   let readSurfHold = false; // 입력창으로 보내기에 성공한 뒤 다음 기록 갱신(readRender)이 올 때까지 화면 블록 단추를 끈다
+  let readFillPrev = null; let readNoteSig = ''; // 단추가 바꿔 넣기 전에 입력창에 있던 글(「되돌리기」용. 안내가 fillswap 인 동안만 쓴다) / 안내 줄에 그린 내용의 표지
   let readLastFill = ''; let readFillAt = 0; let readFillHeld = false; let readEnterDown = false; // 단추로 채운 글·시각·채울 때 Enter 가 눌려 있었나·지금 Enter 가 눌려 있나
   let readDevBusy = false; // 시험 전용(MARU_APP_UI=readbusy): readlive 처럼 작업 중으로 보이고, 입력창이 열려 있다(작업 중 보내기 안내)
   let readDevStop = false; // 시험 전용(MARU_APP_UI=readstop): readbusy 와 같은 가짜 작업 중 화면. Esc 를 누르면 main 이 가짜 성공과 되돌린 글을 돌려주고 화면은 쉬는 중으로 바뀐다
@@ -494,11 +496,18 @@
     readGitEl.title = txt + ' — ' + T('read.git.title', { detached: v.detached ? T('read.git.detached') : '' });
     readGitEl.hidden = false;
   }
-  function readReset() { renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readKey = ''; readItems = []; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readForceBottom = true; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); }
+  function readReset() { renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readKey = ''; readItems = []; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); }
   const readNearBottom = () => readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 80;
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
   readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });
+  const readTailNow = () => ({ top: readBody.scrollTop, h: readBody.scrollHeight, ch: readBody.clientHeight });
+  function readTailPin() { if (readEl.hidden) return; readBody.scrollTop = readBody.scrollHeight; readTailAt = readTailNow(); }
+  readBody.addEventListener('scroll', () => { // 사용자가 위로 올리면(휠·키보드·스크롤 막대) 끝 따라가기를 푼다. 판정은 Lib.readTailStep
+    if (!readTail || readEl.hidden) return;
+    const now = readTailNow(); const step = Lib.readTailStep(readTailAt, now);
+    if (step === 'release') { readTail = false; readTailAt = null; readSentUntil = 0; } else if (step === 'pin') readTailPin(); else if (step === 'keep') readTailAt = now;
+  }, { passive: true });
   // ---- 턴 도중의 실시간 표시(3부): 활동 상자(.read-act)·터미널 미리보기(.read-peek)·턴이 끝난 뒤의 한 줄 요약(.read-act-sum). 글은 모두 el()·textContent 로만 넣는다 ----
   const READ_ACT_KINDS = ['cmd', 'read', 'edit', 'find', 'web', 'agent'];
   let readActKey = ''; let readActItems = []; let readActMore = 0; let readActFetching = false; let readActSumKey = null; // 받아 둔 활동 기록 / 요약용으로 한 번 받은 대화 key
@@ -510,14 +519,14 @@
   readActEl.append(el('div', 'read-act-head', ''), readActRows, readPeekEl); readActEl.firstChild.append(readActT, readActEl2);
   readPeekEl.append(el('p', 'read-peek-l'), readPeekPre);
   readList.after(readActEl);
+  new ResizeObserver(() => { if (readTail) readTailPin(); }).observe(readList); // 목록 높이가 늦게 바뀐다(mermaid 프레임·작은 그림·접힘): 끝 따라가기 중이면 맨 아래를 다시 맞춘다
   function readFollow(fn) { const near = !readEl.hidden && readNearBottom(); const h0 = readBody.scrollHeight; fn(); if (near && !readEl.hidden && readBody.scrollHeight !== h0) readBody.scrollTop = readBody.scrollHeight; } // 맨 아래 근처를 보고 있을 때만 자란 만큼 따라간다(위로 올려 읽는 중이면 건드리지 않는다)
   const readActDurText = (ms) => { const d = Lib.actDur(ms); return T(d.key, d.params); };
   let readActQ = ''; let readActGen = 0; // 대화의 마지막 질문 시각(바뀌면 받아 둔 활동을 비운다) / 받기 세대(비운 뒤 늦게 온 옛 응답을 버린다)
   function readActClear() { readActGen++; readActQ = ''; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActOpen = false; readSumOpen = false; readActSig = ''; readPeekTxt = ''; readActRows.replaceChildren(); readActEl.hidden = true; readPeekEl.hidden = true; readPeekPre.textContent = ''; }
-  function readActLive() { // 활동 상자를 보이는가: 읽기 화면이 켜져 있고 마지막 항목이 질문이며 세션이 작업 중·답 대기
+  function readActLive() { // 활동 상자를 보이는가: 읽기 화면이 켜져 있고 세션이 작업 중·답 대기. 마지막 항목이 답변이어도 보인다(답변 뒤에 질문 없이 다시 일한다). 판정은 Lib.actLiveShow
     if (!readCurOn || detailOpen || !readItems.length) return false;
-    const last = readItems[readItems.length - 1]; if (!last || last.role !== 'user') return false;
-    const ux = readUx(); return ux === 'busy' || ux === 'waiting';
+    return Lib.actLiveShow(readItems, readUx(), Date.now());
   }
   const readActLastAssistant = () => { const l = readItems[readItems.length - 1]; return !!l && l.role === 'assistant'; };
   function readActRowEl(it, live) { // 한 줄. 상태·종류 이름·요약·걸린 시간. kind 는 정해진 값일 때만 클래스에 쓴다. live: 살아 있는 상자의 줄(끝난 턴의 끝나지 않은 줄은 진행 중이 아니라 중립 표시)
@@ -538,17 +547,18 @@
     }
     const rows = el('div', 'read-act-rows'); for (const it of w.shown) rows.append(readActRowEl(it, live === true)); host.append(rows); return host;
   }
-  const readActLiveItems = () => Lib.actSinceQuestion(readActItems, readItems) || []; // 작업 중 상자는 마지막 질문 시각 - 1초보다 뒤의 활동만 쓴다(앞 턴의 활동을 보이지 않는다)
+  const readActLiveItems = () => Lib.actLiveItems(readActItems, readItems) || []; // 작업 중 상자는 마지막 항목 뒤의 활동만 쓴다(질문이면 그 시각 - 1초부터, 답변이면 그 시각부터. 앞 턴의 활동을 보이지 않는다)
   function readActClock() { // 매초: 지난 시간 글자만 고친다(줄을 다시 만들지 않는다). 살아 있는 활동 상자 안의 줄만
     if (readActEl.hidden) return;
-    if (readItems.length) { const q = readItems[readItems.length - 1]; if (q && q.role === 'user' && Number.isFinite(q.at)) { const t = readActDurText(Date.now() - q.at * 1000); if (readActEl2.textContent !== t) readActEl2.textContent = t; } }
+    { const from = Lib.actLiveFrom(readActItems, readItems); const t = from === null ? '' : readActDurText(Math.max(0, Date.now() - from)); if (readActEl2.textContent !== t) readActEl2.textContent = t; } // 머리의 지난 시간: 마지막 항목이 질문이면 질문부터, 답변이면 그 뒤 첫 활동부터 센다(모르면 비운다)
     for (const n of readActEl.querySelectorAll('.read-act-ms[data-at]')) { const at = Number(n.dataset.at); if (Number.isFinite(at)) { const t = readActDurText(Date.now() - at); if (n.textContent !== t) n.textContent = t; } }
   }
   function readActRender(follow) { // 멱등. 보일 때만 그리고, 줄 목록은 활동 key·펼침이 바뀔 때만 다시 만든다
     const live = readActLive(); const ux = readUx();
     const apply = () => {
-      if (!live) { if (!readActEl.hidden) { readActEl.hidden = true; readActSig = ''; } readActOpen = false; return; }
-      readActEl.hidden = false; readActEl.setAttribute('aria-label', T('read.act.aria'));
+      if (!live) { const was = !readActEl.hidden; if (was) { readActEl.hidden = true; readActSig = ''; } readActOpen = false; if (was) readSumRefresh(); return; } // 상자가 꺼지는 순간 요약 칸을 다시 만든다(턴이 끝났는데 대화 key 가 그대로면 다시 그리지 않으므로)
+      const shown = readActEl.hidden; readActEl.hidden = false; readActEl.setAttribute('aria-label', T('read.act.aria'));
+      if (shown) readSumRefresh(); // 상자가 켜지는 순간에도 요약 칸을 다시 만든다(답변 뒤에 다시 일할 때 그 답변의 요약 줄을 거둔다)
       const tt = T('read.act.busy'); if (readActT.textContent !== tt) readActT.textContent = tt; // 답 대기일 때도 머리는 "작업 중"이다(답 대기 안내는 아래 상태 줄 하나만)
       readPeekEl.firstChild.textContent = T('read.peek');
       const mine = readActLiveItems(); const sig = readActKey + '|' + mine.length + '|' + (readActOpen ? 1 : 0) + '|' + readActMore + '|' + lang;
@@ -583,12 +593,13 @@
   }
   function readSumSlot() { const slot = el('div', 'read-act-sumslot'); const n = readSumNode(); slot.dataset.sig = n ? n.sig : ''; if (n) slot.append(n.el); return slot; }
   function readSumNode() { // 지금 대화에서 보일 요약 { el, sig } 또는 null. 답변이면 그 턴의 활동(거른 결과), 중단된 질문이면 질문 뒤의 활동
-    if (readActLastAssistant()) {
+    const kind = Lib.actSumKind(readItems[readItems.length - 1], readActLive()); // 작업 중 상자가 보이는 동안은 요약을 내지 않는다
+    if (kind === 'turn') {
       const sum = Lib.actSummary(readActItems, readItems); if (!sum) return null;
       const turn = Lib.actTurnItems(readActItems, readItems) || [];
       return { el: readSumEl(sum, turn, T('read.act.sum', { n: sum.count, t: readActDurText(sum.ms) })), sig: 'a|' + sum.count + '|' + sum.ms + '|' + readActKey + '|' + lang };
     }
-    if (readActAborted()) {
+    if (kind === 'aborted' && readActAborted()) {
       const since = Lib.actSinceQuestion(readActItems, readItems) || []; if (!since.length) return null;
       return { el: readSumEl({ count: since.length, ms: 0 }, since, T('read.act.aborted', { n: since.length })), sig: 'q|' + since.length + '|' + readActKey + '|' + lang };
     }
@@ -596,6 +607,7 @@
   }
   function readActPoll() { // 1초 poll: 작업 중·답 대기일 때와 요약이 필요할 때만 활동 기록을 받는다. 그 밖에는 부르지 않는다
     if (!readCurOn || detailOpen) return;
+    if (readActLive() === readActEl.hidden) { readActRender(); renderReadStatus(); } // 상자를 보일지가 시간으로도 바뀐다(답변 직후 3초): 어긋나 있으면 상자와 상태 줄을 다시 맞춘다
     if (readActLive() || ((readActLastAssistant() || readActAborted()) && readActSumKey !== readKey)) readActFetch();
     readActClock();
   }
@@ -890,11 +902,12 @@
     const ap = colsApplied(); const side = railed && Lib.readSideShown(window.innerWidth, ap.left, ap.right); // 접힌 띠일 때만, 읽기 영역이 360px 이상 남을 때만 오른쪽 카드 열을 같이 보인다
     const anchor = !readEl.hidden && !readResizing && (railed !== wasFolded || side !== readSide) ? readAnchor() : null; // 접고 펼 때 읽기 영역 폭이 바뀐다: 보던 자리를 기억해 둔다
     readTermFolded = railed; readSide = side;
+    const scr0 = readEl.hidden ? null : { near: readNearBottom(), top: readBody.scrollTop }; // 아래에서 클래스를 바꾸면 배치가 달라져 스크롤 값이 틀어진다: 숨기기 전에 쓸 값을 여기서 잰다
     colsEl.classList.toggle('read-on', on); colsEl.classList.toggle('read-side', side);    if (on) colsEl.style.setProperty('--read-tw', eff + 'px'); else colsEl.style.removeProperty('--read-tw');
     termWrap.classList.toggle('read-term', on && !over); termWrap.classList.toggle('folded', railed);
     if (anchor && on && !over) { readAnchorRestore(anchor); requestAnimationFrame(() => readAnchorRestore(anchor)); } // 레이아웃을 바로 다시 재서 한 번, 다음 프레임(크기 관찰자 처리 뒤)에 한 번 되돌린다
     const hide = !on || over; const wasHidden = readEl.hidden;
-    if (hide && !wasHidden) readSaved = { id, near: readNearBottom(), top: readBody.scrollTop }; // 숨기면 스크롤 값이 0 이 된다: 숨기기 직전에 기억한다
+    if (hide && !wasHidden && scr0) readSaved = { id, near: scr0.near, top: scr0.top }; // 숨기면 스크롤 값이 0 이 된다: 숨기기 직전에 기억한다
     readEl.hidden = hide;
     if (!hide && wasHidden) readRestoreScroll();
     const tg = $('read-toggle'); tg.hidden = !id || detailOpen; tg.setAttribute('aria-pressed', String(wantOn));
@@ -915,7 +928,8 @@
   function readRestoreScroll() { // 숨었다가 다시 보일 때: 맨 아래를 보고 있었으면 맨 아래로, 아니면 가능한 한 원래 위치로
     const s = readSaved; readSaved = null;
     readFoldPass(); readFitTa(); // 접힘 단추와 입력창 높이를 먼저 맞춘 뒤 스크롤한다(높이가 바뀌므로)
-    if (readForceBottom && readLoaded) { readBody.scrollTop = readBody.scrollHeight; readForceBottom = false; return; } // 숨은 동안 처음 받은 대화
+    if (readForceBottom && readLoaded) { readBody.scrollTop = readBody.scrollHeight; readForceBottom = false; if (readTail) readTailPin(); return; } // 숨은 동안 처음 받은 대화
+    if (readTail) { readTailPin(); return; } // 끝 따라가기 중이었다: 숨은 동안 늘어난 만큼도 맨 아래로
     if (s && s.id === readCurId) readBody.scrollTop = s.near ? readBody.scrollHeight : s.top;
   }
   // ---- 읽기 화면 그리기: 모두 textContent 로만. 모르는 블록·조각은 글로 그리거나 건너뛴다 ----
@@ -1079,7 +1093,7 @@
     let again = false; // 상자를 새 목록으로 옮겨 프레임이 다시 실렸고, 아직 다시 그린 답이 오지 않았다
     const entry = {
       id, frame, timer: null, sent: false, // sent: 이 프레임 문서에 코드를 보냈는가. 프레임 문서가 새로 실리면(reattach) 다시 false
-      ok: (hh) => { if (state === 'fail') return; if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } again = false; state = 'ok'; h = Math.min(hh, 20000); setH(); view(); },
+      ok: (hh) => { if (state === 'fail') return; if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } again = false; state = 'ok'; h = Math.min(hh, 20000); readFollow(() => { setH(); view(); }); },
       fail: () => { if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; } again = false; state = 'fail'; mmMap.delete(id); frame.remove(); view(); },
       reattach: () => { // 읽기 화면을 다시 그리며 이 상자가 새 목록으로 옮겨진다: 프레임이 다시 실리므로 ready 를 받으면 코드를 다시 보내고, 5초 한도를 다시 건다
         if (state === 'fail') return;
@@ -1140,15 +1154,26 @@
   // @MX:SPEC docs/specs/surface-block.md
   // @MX:WARN 여기서 보내기 IPC 를 부르지 않는다
   // @MX:REASON 부르면 모델이 쓴 글이 사용자 확인 없이 전송된다
+  function readTaReplace(text) { // 입력창의 글 전체를 바꾼다. 되돌리기(Cmd+Z) 기록에 남도록 execCommand 로 넣고, 안 되면 값을 바로 쓴다
+    readLbFix = ''; // execCommand 가 input 처리기를 바로 부른다: 남아 있던 줄바꿈 고치기 표시가 보내기로 이어지지 않게 먼저 지운다
+    readTa.focus(); let done = false;
+    try { readTa.select(); done = document.execCommand('insertText', false, text) === true && readTa.value === text; } catch (x) { done = false; }
+    if (!done) readTa.value = text;
+  }
+  function readFillUndo() { // 안내의 「되돌리기」: 바꿔 넣기 전의 글을 되살린다. 보내지 않는다
+    if (readNoteKey !== 'fillswap' || readFillPrev === null || modalOpen() || readSending || !activeId || activeId !== readCurId || readEl.hidden || readLock() !== '') return;
+    const prev = readFillPrev; readFillPrev = null; readTaReplace(prev);
+    readLastFill = ''; readNoteKey = ''; readFillAt = Date.now(); readFillHeld = readEnterDown; readFitTa(); renderReadInput(); // Enter 로 「되돌리기」를 눌렀다면 그 Enter 가 보내기로 이어지지 않게 채울 때와 같이 잠깐 막는다
+    readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
+  }
   function readSurfFill(btn, text) { // 단추: 입력창에 글을 넣고 포커스만 준다. 보내는 함수와 보내기 IPC 는 부르지 않는다
     if (btn.disabled || btn.dataset.last !== '1' || modalOpen() || readSending || !activeId || activeId !== readCurId || readEl.hidden || readLock() !== '') return;
     const c = Lib.readCleanSend(text); if (!c.ok || c.text !== text) return; // 입력창이 보낼 때와 같은 정리를 한 번 더 거친다. 비거나, 정리한 글이 단추의 글과 다르면 채우지 않는다(보이는 글과 채우는 글이 같아야 한다)
-    if (readAtts.length > 0) { readNoteKey = 'fillatt'; renderReadInput(); return; } // 첨부가 있으면 쓰던 글이 있는 것과 같이 채우지 않고 안내를 보인다
-    if (readTa.value.trim() !== '') {
-      if (readTa.value === readLastFill) { readTa.focus(); return; } // 방금 채운 글 그대로다: "채웠습니다" 안내를 "채우지 않았습니다"로 덮지 않는다
-      readNoteKey = 'fillno'; renderReadInput(); return; // 쓰던 글을 지우지 않는다
-    }
-    readTa.value = c.text; readLastFill = c.text; readNoteKey = 'fillok'; readFillAt = Date.now(); readFillHeld = readEnterDown; readFitTa(); renderReadInput(); // Enter 로 단추를 눌렀다면 그 Enter 의 keyup 이 올 때까지 입력창 Enter 는 보내지 않는다
+    const plan = Lib.readFillPlan(readTa.value, c.text); if (plan === 'none') return;
+    if (plan === 'same') { readTa.focus(); return; } // 이미 같은 글이다: 안내를 덮지 않는다
+    const prev = readTa.value; const chained = readNoteKey === 'fillswap' && readFillPrev !== null && prev === readLastFill; const keep = Lib.readFillPrevNext(plan, prev, chained, readFillPrev);
+    readTaReplace(c.text); // 글이 있어도 바꿔 넣는다. 첨부는 그대로 둔다. 쓰던 글은 안내의 「되돌리기」와 Cmd+Z 로 되찾는다
+    readFillPrev = keep; readLastFill = c.text; readNoteKey = plan === 'swap' ? 'fillswap' : 'fillok'; readFillAt = Date.now(); readFillHeld = readEnterDown; readFitTa(); renderReadInput(); // Enter 로 단추를 눌렀다면 그 Enter 의 keyup 이 올 때까지 입력창 Enter 는 보내지 않는다
     readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
     window.maru.readMark('fill');
   }
@@ -1498,7 +1523,7 @@
     const put = (url) => { const im = el('img'); im.draggable = false; im.alt = ''; im.src = url; b.replaceChildren(im); b.hidden = false; };
     const have = readImgGet(at, n);
     if (typeof have === 'string') put(have);
-    else { b.hidden = true; readImgAsk(at, n).then((v) => { if (typeof v === 'string' && b.isConnected) put(v); else if (v === false && b.isConnected) { const row = b.parentNode; b.remove(); if (row && !row.firstChild) row.remove(); } }); } // 올 때까지 자리를 차지하지 않는다
+    else { b.hidden = true; readImgAsk(at, n).then((v) => { if (typeof v === 'string' && b.isConnected) readFollow(() => put(v)); else if (v === false && b.isConnected) { const row = b.parentNode; b.remove(); if (row && !row.firstChild) row.remove(); } }); } // 올 때까지 자리를 차지하지 않는다
     b.addEventListener('click', () => openReadImg(at, n, b));
     return b;
   }
@@ -1600,7 +1625,7 @@
   }
   function readRender() {
     const hidden = readEl.hidden; // 숨은 동안은 크기가 0 이라 스크롤을 셈하지 않는다(다시 보일 때 readRestoreScroll 이 위치를 되돌린다)
-    const near = hidden ? false : readNearBottom(); const top = hidden ? 0 : readBody.scrollTop; const force = readForceBottom || Date.now() < readSentUntil;
+    const near = hidden ? false : readNearBottom(); const top = hidden ? 0 : readBody.scrollTop; const force = readForceBottom || readTail || Date.now() < readSentUntil;
     const frag = []; // 새 목록의 자식들. 그림이 든 지난 답변 항목은 기존 노드 그대로 들어온다
     if (readMore) frag.push(el('p', 'read-old', T('read.old')));
     if (!readItems.length && readLoaded) { // 대화가 비었다: 세션의 첫 메시지는 입력창으로 보낼 수 없다(1부 규칙). 앱 자체 안내와 터미널을 펴는 단추
@@ -1625,6 +1650,7 @@
     if (readDevMmBig && !mmModal && mmBoxes.size > 0) { readDevMmBig = false; const first = mmBoxes.values().next().value; if (first && first.entry.text) mmOpenModal(first.entry.text, first.entry.opener); } // 시험 전용: 첫 그림의 모달을 연다(한 번)
     readBody.scrollTop = near || force ? readBody.scrollHeight : top; // 맨 아래 근처(80px)를 보고 있었으면 새 맨 아래로, 위로 올려 읽는 중이면 그 자리를 지킨다
     readForceBottom = false;
+    if (readTail) readTailAt = readTailNow();
     if (readDevTop) { const ss = readList.querySelectorAll('.read-surf'); const s = ss[ss.length - 1]; if (s) readBody.scrollTop += s.getBoundingClientRect().top - readBody.getBoundingClientRect().top - 8; } // 시험 전용: 마지막 화면 블록의 위쪽(표지·제목·수치 카드)이 보이게
   }
   async function readTick() { // 1초 poll 에서 부른다. 켜진 활성 작업 공간에 대해서만 받는다
@@ -1886,7 +1912,7 @@
     try { await window.maru.readFillDrop(id, fid); } catch (x) { /* 무시 */ }
     readFillBusy = false; if (readNoteKey === 'pastebusy') readNoteKey = ''; await syncWs(); renderReadInput(); if (id === readCurId) readTa.focus();
   }
-  async function readFillGo(fid) { // 채우기·덧붙이기. 기존 단추 채우기(readSurfFill)와 같은 보호: 첨부가 있으면 채우지 않고, 채운 뒤 Enter 를 잠깐 막고, Enter 는 보내지 않는다
+  async function readFillGo(fid) { // 채우기·덧붙이기. 첨부가 있으면 채우지 않는다(블록 단추 readSurfFill 은 첨부를 두고 글만 바꾼다). 단추 채우기와 같이 채운 뒤 Enter 를 잠깐 막고, Enter 는 보내지 않는다
     if (readFillBusy || readSending || !activeId || activeId !== readCurId || readEl.hidden || modalOpen() || readEndedFlag()) return;
     const id = readCurId; const item = readFillsShown().find((f) => f.id === fid); if (!item) return;
     if (readAtts.length > 0) { readNoteKey = 'fillatt'; renderReadInput(); return; }
@@ -1992,7 +2018,8 @@
     if (fw && fw.sf === true) { if (readAtts.length > 0 && (noteKey === '' || noteKey === 'touched' || noteKey.startsWith('touched-'))) noteKey = 'force-img'; else if (noteKey === '') noteKey = 'force'; }
     const txt = readDropMsg || (noteKey ? T('read.input.' + noteKey, { max: Lib.readPasteNum(Lib.READ_SEND_MAX) }) : '');
     readInputBox.classList.toggle('wait', wait); readInputNote.classList.toggle('wait', wait);
-    if (readInputNote.textContent !== txt) readInputNote.textContent = txt;
+    const undo = !readDropMsg && noteKey === 'fillswap' && readFillPrev !== null; const sig = txt + (undo ? '\n+undo' : '');
+    if (readNoteSig !== sig) { readNoteSig = sig; if (undo) readInputNote.replaceChildren(document.createTextNode(txt + ' '), noteButton(T('read.input.fillundo'), readFillUndo)); else readInputNote.textContent = txt; } // 「되돌리기」 단추가 있는 동안은 다시 그리지 않는다(포커스를 잃지 않게)
     readInputNote.hidden = txt === '';
     const btnCtx = { on: readCurOn && !!readCurId && readCurId === activeId, ux: readUx(), comp: !readDevStop && readSessSrc() === 'precompact', ask: !!readAskCur(), ended: lock === 'ended' };
     const stopOn = Lib.readStopBtnShow(btnCtx); if (readStopBtn.hidden === stopOn) readStopBtn.hidden = !stopOn; // 중단 단추: 작업 중일 때만 보인다(Esc 로 멈추기와 같은 조건)

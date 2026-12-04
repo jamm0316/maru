@@ -6083,6 +6083,109 @@ t('talkParse: surface 블록은 블록 1개로 센다', () => {
 });
 
 // ---- 읽기 화면 배치·표·저장 ----
+t('readTailStep: 맨 아래면 keep, 올렸으면 release, 조금 올렸으면 hold, 높이만 늘었으면 pin', () => {
+  const p = { top: 1000, h: 1500, ch: 500 };
+  assert.strictEqual(L.readTailStep(p, { top: 1000, h: 1500, ch: 500 }), 'keep');
+  assert.strictEqual(L.readTailStep(p, { top: 900, h: 1500, ch: 500 }), 'release');
+  assert.strictEqual(L.readTailStep(p, { top: 900, h: 1900, ch: 500 }), 'release');
+  assert.strictEqual(L.readTailStep(p, { top: 840, h: 1500, ch: 660 }), 'keep'); // 보이는 높이가 커져 scrollTop 이 줄었다(입력창이 줄었다): 여전히 맨 아래다
+  assert.strictEqual(L.readTailStep(p, { top: 946, h: 1446, ch: 500 }), 'keep'); // 높이가 줄어 밀려 올라갔다
+  assert.strictEqual(L.readTailStep(p, { top: 999.5, h: 1500, ch: 500 }), 'keep');
+  const q = { top: 999.5, h: 1500, ch: 500 }; // 0.5px 올라간 자리를 기억했다(아직 맨 아래로 친다)
+  assert.strictEqual(L.readTailStep(q, { top: 998.8, h: 1500, ch: 500 }), 'hold');
+  assert.strictEqual(L.readTailStep(q, { top: 998.4, h: 1500, ch: 500 }), 'release'); // hold 동안 기억한 자리를 바꾸지 않으므로 천천히 올려도 쌓여서 풀린다
+  let at = p; let out = ''; // 0.5px 씩 올리기: 몇 번 안에 풀리고, 그 전에 pin 이 나오지 않는다
+  for (let i = 1; i <= 6 && out !== 'release'; i++) { const now = { top: 1000 - i * 0.5, h: 1500, ch: 500 }; out = L.readTailStep(at, now); assert.notStrictEqual(out, 'pin'); if (out === 'keep') at = now; }
+  assert.strictEqual(out, 'release');
+  assert.strictEqual(L.readTailStep(p, { top: 1000, h: 1883, ch: 500 }), 'pin'); // mermaid 프레임이 늦게 자랐다
+  assert.strictEqual(L.readTailStep(p, { top: 1100, h: 1883, ch: 500 }), 'pin');
+  assert.strictEqual(L.readTailStep(p, { top: 990, h: 1400, ch: 300 }), 'pin'); // 높이가 줄었는데 맨 아래가 아니다: 사용자가 올린 것으로 보지 않는다
+  assert.strictEqual(L.readTailStep(null, { top: 0, h: 900, ch: 500 }), 'pin');
+  for (const v of [null, undefined, {}, { top: NaN, h: 1, ch: 1 }, { top: 1, h: 1 }]) assert.strictEqual(L.readTailStep(p, v), 'keep');
+});
+t('끝 따라가기: 작업 공간에 들어오면 켜고, 목록 높이가 바뀌면 다시 맞추고, 판정은 lib 에 둔다', () => {
+  const src = require('fs').readFileSync(__dirname + '/renderer/renderer.js', 'utf8');
+  const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));
+  assert.ok(/readTail = true; readTailAt = null;/.test(reset));
+  assert.ok(/new ResizeObserver\(\(\) => \{ if \(readTail\) readTailPin\(\); \}\)\.observe\(readList\)/.test(src));
+  assert.ok(/const step = Lib\.readTailStep\(readTailAt, now\);/.test(src) && /if \(step === 'release'\) \{ readTail = false; readTailAt = null; readSentUntil = 0; \} else if \(step === 'pin'\) readTailPin\(\); else if \(step === 'keep'\) readTailAt = now;/.test(src));
+  const rs = src.slice(src.indexOf('function readRestoreScroll()'), src.indexOf('// ---- 읽기 화면 그리기'));
+  assert.ok(/if \(readTail\) \{ readTailPin\(\); return; \}/.test(rs) && rs.indexOf('if (readTail) { readTailPin(); return; }') < rs.indexOf('s.near ? readBody.scrollHeight : s.top'));
+  assert.ok(src.includes('readFollow(() => { setH(); view(); });') && src.includes('readFollow(() => put(v));'));
+  assert.ok(/const force = readForceBottom \|\| readTail \|\|/.test(src));
+  const pin = src.slice(src.indexOf('function readTailPin()'), src.indexOf("readBody.addEventListener('scroll'"));
+  assert.ok(/if \(readEl\.hidden\) return;/.test(pin));
+});
+t('readFillPlan: 같으면 same, 비었으면 fill, 다른 글이 있으면 swap', () => {
+  assert.strictEqual(L.readFillPlan('', '다음 단계'), 'fill'); assert.strictEqual(L.readFillPlan('  \n', '다음 단계'), 'fill');
+  assert.strictEqual(L.readFillPlan('다음 단계', '다음 단계'), 'same');
+  assert.strictEqual(L.readFillPlan('쓰던 글', '다음 단계'), 'swap'); assert.strictEqual(L.readFillPlan('다음 단계 ', '다음 단계'), 'swap');
+  assert.strictEqual(L.readFillPlan(null, '다음 단계'), 'fill'); assert.strictEqual(L.readFillPlan(undefined, '다음 단계'), 'fill');
+  for (const v of ['', '   ', null, undefined, 3]) assert.strictEqual(L.readFillPlan('쓰던 글', v), 'none');
+});
+t('readFillPrevNext: 연달아 눌러도 처음에 쓰던 글을 기억한다', () => {
+  assert.strictEqual(L.readFillPrevNext('swap', '쓰던 글', false, null), '쓰던 글');
+  assert.strictEqual(L.readFillPrevNext('swap', '선택지 가', true, '쓰던 글'), '쓰던 글');
+  assert.strictEqual(L.readFillPrevNext('swap', '선택지 가를 고친 글', false, '쓰던 글'), '선택지 가를 고친 글');
+  assert.strictEqual(L.readFillPrevNext('swap', '선택지 가', true, null), '선택지 가');
+  for (const pl of ['fill', 'same', 'none', undefined]) assert.strictEqual(L.readFillPrevNext(pl, '쓰던 글', true, '옛 글'), null);
+  assert.strictEqual(L.readFillPrevNext('swap', null, false, null), null);
+});
+t('블록 단추: 글이 있어도 바꿔 넣고 되돌리기를 둔다. 첨부로 막지 않고, 보내지 않는다', () => {
+  const src = require('fs').readFileSync(__dirname + '/renderer/renderer.js', 'utf8');
+  const fn = src.slice(src.indexOf('function readSurfFill(btn, text)'), src.indexOf('function readSurfBtn'));
+  assert.ok(fn.length > 100 && !fn.includes('fillatt') && !fn.includes('fillno') && !fn.includes('readAtts'));
+  assert.ok(/const plan = Lib\.readFillPlan\(readTa\.value, c\.text\);/.test(fn) && /const keep = Lib\.readFillPrevNext\(plan, prev, chained, readFillPrev\);/.test(fn) && /readFillPrev = keep;/.test(fn) && /const chained = readNoteKey === 'fillswap' && readFillPrev !== null && prev === readLastFill;/.test(fn) && /readNoteKey = plan === 'swap' \? 'fillswap' : 'fillok'/.test(fn));
+  const undo = src.slice(src.indexOf('function readFillUndo()'), src.indexOf('function readSurfFill(btn, text)'));
+  for (const part of [fn, undo]) assert.ok(!/readSend\w*\(|window\.maru\.(readSend|ptyWrite|write)/.test(part));
+  const repl = src.slice(src.indexOf('function readTaReplace(text)'), src.indexOf('function readFillUndo()'));
+  assert.ok(!/readSend\w*\(/.test(repl) && repl.indexOf("readLbFix = '';") > 0 && repl.indexOf("readLbFix = '';") < repl.indexOf('document.execCommand('));
+  assert.ok(/readFillAt = Date\.now\(\); readFillHeld = readEnterDown;/.test(undo));
+  assert.ok(/readNoteKey !== 'fillswap' \|\| readFillPrev === null/.test(undo));
+  assert.ok(src.includes("noteButton(T('read.input.fillundo'), readFillUndo)"));
+  for (const lg of I.LANGS) { for (const k of ['read.input.fillswap', 'read.input.fillundo']) assert.ok(typeof I.STR[lg][k] === 'string' && I.STR[lg][k] !== ''); assert.ok(!('read.input.fillno' in I.STR[lg])); }
+});
+t('actLiveItems·actLiveFrom: 질문이면 질문부터, 답변이면 그 답변 뒤의 활동만', () => {
+  const conv = [{ role: 'user', at: 100 }, { role: 'assistant', at: 110 }, { role: 'user', at: 200 }, { role: 'assistant', at: 205 }];
+  const acts = [{ id: 'a', at: 105000 }, { id: 'b', at: 199500 }, { id: 'c', at: 203000 }, { id: 'd', at: 260000 }, { id: 'e', at: 270000 }, { id: 'x' }, null];
+  assert.deepStrictEqual(L.actLiveItems(acts, conv.slice(0, 3)).map((x) => x.id), ['b', 'c', 'd', 'e']); // 마지막이 질문: 기존 actSinceQuestion 과 같다
+  assert.deepStrictEqual(L.actLiveItems(acts, conv.slice(0, 3)), L.actSinceQuestion(acts, conv.slice(0, 3)));
+  assert.strictEqual(L.actLiveFrom(acts, conv.slice(0, 3)), 200000);
+  assert.deepStrictEqual(L.actLiveItems(acts, conv).map((x) => x.id), ['d', 'e']); // 마지막이 답변: 이미 답한 턴의 활동(b, c)은 넣지 않는다
+  assert.strictEqual(L.actLiveFrom(acts, conv), 260000);
+  assert.deepStrictEqual(L.actLiveItems(acts.slice(0, 3), conv), []); assert.strictEqual(L.actLiveFrom(acts.slice(0, 3), conv), null); // 답변 뒤 활동이 아직 없다: 시간을 비운다
+  assert.deepStrictEqual(L.actLiveBase([{ role: 'user', at: 5 }, { role: 'user' }]), { role: 'user', lo: 5000 - 1000, from: 5000 });
+  for (const v of [null, undefined, [], [{ role: 'assistant' }], [{ role: 'tool', at: 3 }]]) { assert.strictEqual(L.actLiveBase(v), null); assert.strictEqual(L.actLiveItems(acts, v), null); assert.strictEqual(L.actLiveFrom(acts, v), null); }
+  assert.strictEqual(L.actLiveItems(null, conv), null);
+});
+t('actLiveShow: 작업 중·답 대기일 때만, 답변 직후 3초는 보이지 않는다', () => {
+  const q = [{ role: 'assistant', at: 90 }, { role: 'user', at: 100 }]; const a = [{ role: 'user', at: 100 }, { role: 'assistant', at: 110 }];
+  assert.strictEqual(L.actLiveShow(q, 'busy', 100500), true); assert.strictEqual(L.actLiveShow(q, 'waiting', 100500), true);
+  for (const ux of ['idle', '', undefined, 'done']) assert.strictEqual(L.actLiveShow(q, ux, 100500), false);
+  assert.strictEqual(L.actLiveShow(a, 'busy', 110000 + L.ACT_LIVE_GRACE_MS - 1), false);
+  assert.strictEqual(L.actLiveShow(a, 'busy', 110000 + L.ACT_LIVE_GRACE_MS), true);
+  assert.strictEqual(L.actLiveShow(a, 'busy', NaN), true);
+  assert.strictEqual(L.actLiveShow([], 'busy', 1), false); assert.strictEqual(L.actLiveShow(null, 'busy', 1), false);
+  assert.strictEqual(L.actLiveShow([{ role: 'assistant' }], 'busy', 1), true);
+});
+t('actSumKind: 상자가 보이면 요약을 내지 않고, 아니면 답변은 turn, 질문은 aborted', () => {
+  assert.strictEqual(L.actSumKind({ role: 'assistant' }, true), 'none'); assert.strictEqual(L.actSumKind({ role: 'user' }, true), 'none');
+  assert.strictEqual(L.actSumKind({ role: 'assistant' }, false), 'turn'); assert.strictEqual(L.actSumKind({ role: 'user' }, false), 'aborted');
+  for (const v of [null, undefined, {}, { role: 'system' }]) assert.strictEqual(L.actSumKind(v, false), 'none');
+});
+t('활동 상자: 마지막 항목이 답변이어도 작업 중이면 보인다', () => {
+  const src = require('fs').readFileSync(__dirname + '/renderer/renderer.js', 'utf8');
+  const live = src.slice(src.indexOf('function readActLive()'), src.indexOf('const readActLastAssistant'));
+  assert.ok(live.length > 50 && !live.includes("role !== 'user'") && live.includes('return Lib.actLiveShow(readItems, readUx(), Date.now());') && /!readCurOn \|\| detailOpen \|\| !readItems\.length/.test(live));
+  assert.ok(src.includes('if (readActLive() === readActEl.hidden) { readActRender(); renderReadStatus(); }'));
+  assert.ok(src.includes('const readActLiveItems = () => Lib.actLiveItems(readActItems, readItems) || [];'));
+  assert.ok(src.includes('const from = Lib.actLiveFrom(readActItems, readItems);'));
+  assert.ok(/busy && !boxOn \? T\('read\.busy'\)/.test(src));
+  const sn = src.slice(src.indexOf('function readSumNode()'), src.indexOf('function readActPoll()'));
+  assert.ok(sn.includes('const kind = Lib.actSumKind(readItems[readItems.length - 1], readActLive());') && sn.includes("if (kind === 'turn') {") && sn.includes("if (kind === 'aborted' && readActAborted()) {") && !sn.includes('if (readActLastAssistant())'));
+  assert.ok(src.includes("readActOpen = false; if (was) readSumRefresh(); return; }"));
+  assert.ok(src.includes('const shown = readActEl.hidden; readActEl.hidden = false;') && src.includes('if (shown) readSumRefresh();'));
+});
 t('readIsNarrow: 1100px 이하만 좁다, 모르면 좁지 않다', () => {
   assert.strictEqual(L.readIsNarrow(1100), true); assert.strictEqual(L.readIsNarrow(1101), false); assert.strictEqual(L.readIsNarrow(900), true);
   for (const v of [undefined, null, NaN, '900', 0, -5]) assert.strictEqual(L.readIsNarrow(v), false);
@@ -7129,7 +7232,7 @@ t('strip: 작은 글을 40자에서 자르지 않고, 긴 글이 있으면 줄 �
 });
 t('보낸 직후 스크롤: 위를 읽고 있었어도 맨 아래로 가고, 휠로 올리면 풀린다(원문 검사)', () => {
   const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
-  assert.ok(ren.includes('const force = readForceBottom || Date.now() < readSentUntil;') && ren.includes('readBody.scrollTop = near || force ? readBody.scrollHeight : top;'));
+  assert.ok(ren.includes('const force = readForceBottom || readTail || Date.now() < readSentUntil;') && ren.includes('readBody.scrollTop = near || force ? readBody.scrollHeight : top;'));
   assert.ok(ren.includes('function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000;'), '보낸 작업 공간을 보고 있을 때만');
   assert.ok(ren.includes("readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });"));
   assert.strictEqual(ren.split('readSentScroll(id);').length - 1, 2, '입력창 보내기와 맡아 둔 글 보내기 두 곳');

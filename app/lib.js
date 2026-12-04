@@ -4940,6 +4940,22 @@ function readTermMax(viewportWidth, leftWidth) {
   const left = readIsNarrow(v) ? PANEL_LEFT_NARROW : panelNum(leftWidth, PANEL_DEFAULT.left);
   return Math.max(READ_TERM_MIN, v - 4 * PANEL_PAD - left - READ_MAIN_MIN);
 }
+// 읽기 화면의 「끝 따라가기」: 작업 공간에 들어온 뒤 사용자가 위로 올리기 전까지는 높이가 늦게 늘어도(그림·mermaid 프레임·늦게 온 항목) 맨 아래를 다시 맞춘다.
+// scroll 이벤트마다 부른다. prev = 마지막으로 기억한 자리, now = 지금 자리. 둘 다 { top: scrollTop, h: scrollHeight, ch: clientHeight }.
+//   'keep'    맨 아래다(남은 거리 1px 이하). 자리를 새로 기억한다. 보이는 높이가 커져 scrollTop 이 줄어든 경우도 여기다.
+//   'release' 자리가 기억한 곳보다 1px 넘게 올라갔고 전체 높이가 줄지 않았다: 사용자가 올렸다. 따라가기를 푼다.
+//   'hold'    1px 이하로 올라갔다: 아직 모른다. 기억한 자리를 바꾸지 않는다(천천히 올리면 쌓여서 'release' 가 된다).
+//   'pin'     올라가지 않았는데 맨 아래가 아니다(높이가 늘었다): 맨 아래로 다시 맞춘다.
+// 값을 모르면 'keep'(풀지도 맞추지도 않는다).
+function readTailStep(prev, now) {
+  const ok = (o) => !!o && Number.isFinite(o.top) && Number.isFinite(o.h) && Number.isFinite(o.ch);
+  if (!ok(now)) return 'keep';
+  if (now.h - now.top - now.ch <= 1) return 'keep';
+  if (!ok(prev)) return 'pin';
+  if (now.top < prev.top - 1 && now.h >= prev.h) return 'release';
+  if (now.top < prev.top && now.h >= prev.h) return 'hold';
+  return 'pin';
+}
 // 터미널이 접혔을 때(자리를 차지하지 않는다) 오른쪽 카드 열을 같이 보일 수 있나: 창 - 여백 2개 - 간격 2개 - 왼쪽 열 - 오른쪽 열 이 읽기 영역 최소 폭 이상이어야 한다
 // 오른쪽 열 폭은 화면에 적용된 값(clampPanelWidths 의 right)을 받는다. 창 너비를 모르면 보이지 않는다
 function readSideShown(viewportWidth, leftWidth, rightWidth) {
@@ -5256,6 +5272,23 @@ function compHoldVerdict(s) {
   const ok = settled && s.active === true && s.readOn === true && s.visible === true && s.modal === false && s.sending === false && s.ask === false && s.ended === false && s.lock === '';
   if (ok) return 'send';
   return Number.isFinite(s.sinceEndMs) && s.sinceEndMs > COMP_HOLD_GIVEUP_MS ? 'giveup' : 'wait';
+}
+// 블록 단추(선택지·다음 질문)가 입력창을 어떻게 바꿀지 정한다. cur = 입력창의 글, text = 단추의 글(이미 정리한 글).
+//   'same' 입력창의 글이 단추의 글과 글자 그대로 같다: 포커스만 준다.
+//   'fill' 입력창이 비었다(공백뿐이어도): 채운다.
+//   'swap' 다른 글이 있다: 그 글을 지우고 단추의 글로 바꿔 넣는다. 쓰던 글은 「되돌리기」로 되찾는다.
+// 첨부는 보지 않는다(글만 바꾸고 첨부는 그대로 둔다). 단추의 글이 글이 아니거나 비었으면 'none'.
+function readFillPlan(cur, text) {
+  if (typeof text !== 'string' || text.trim() === '') return 'none';
+  const c = typeof cur === 'string' ? cur : '';
+  if (c === text) return 'same';
+  return c.trim() === '' ? 'fill' : 'swap';
+}
+// 「되돌리기」가 되살릴 글. plan = readFillPlan 의 결과, cur = 바꾸기 전 입력창의 글, chained = 입력창의 글이 방금 단추가 바꿔 넣은 글 그대로이고 되돌리기가 아직 떠 있다, saved = 그때 기억해 둔 글.
+// 단추를 연달아 누르면 처음에 쓰던 글을 계속 기억한다(앞 단추의 글로 덮지 않는다). 바꿔 넣기가 아니면 null(되돌릴 것이 없다).
+function readFillPrevNext(plan, cur, chained, saved) {
+  if (plan !== 'swap' || typeof cur !== 'string') return null;
+  return chained === true && typeof saved === 'string' ? saved : cur;
 }
 // 렌더러에 보낼 모양: [{ id, text }]
 function readFillView(list) { return Array.isArray(list) ? list.filter((x) => x && typeof x.id === 'string' && typeof x.text === 'string').map((x) => ({ id: x.id, text: x.text })) : []; }
@@ -7058,6 +7091,53 @@ function actSinceQuestion(items, conv) {
     return items.filter((it) => it && Number.isFinite(it.at) && it.at > lo);
   } catch { return null; }
 }
+// 작업 중 상자의 기준: 대화의 마지막 항목(시각이 있는 것). 없으면 null.
+//   마지막 항목이 질문이면 그 질문의 턴이다: 질문 시각 - 1초보다 뒤의 활동을 쓰고, 지난 시간은 질문부터 센다.
+//   마지막 항목이 답변이면 그 답변 뒤에 세션이 다시 일하는 것이다(질문 없이 시작된 턴: 백그라운드 에이전트의 결과가 돌아옴 등).
+//   이때는 답변 시각보다 뒤의 활동만 쓴다(이미 답한 턴의 활동을 다시 보이지 않는다). 지난 시간은 그 첫 활동부터 센다. 활동이 아직 없으면 시간을 비운다.
+function actLiveBase(conv) {
+  if (!Array.isArray(conv)) return null;
+  for (let i = conv.length - 1; i >= 0; i--) {
+    const it = conv[i]; if (!it || !Number.isFinite(it.at)) continue;
+    if (it.role === 'user') return { role: 'user', lo: it.at * 1000 - ACT_TURN_PRE_MS, from: it.at * 1000 };
+    if (it.role === 'assistant') return { role: 'assistant', lo: it.at * 1000, from: null };
+  }
+  return null;
+}
+// 작업 중 상자를 보일 상태인가. ux = 세션 상태, nowMs = 지금 시각.
+// 작업 중·답 대기일 때만 참이다. 마지막 항목이 답변이고 그 답변이 적힌 지 3초가 안 됐으면 거짓이다:
+// 턴이 끝난 직후에는 상태가 잠깐 「작업 중」으로 남는다. 그동안 빈 상자가 깜박이지 않게 한다.
+const ACT_LIVE_GRACE_MS = 3000;
+function actLiveShow(conv, ux, nowMs) {
+  if (ux !== 'busy' && ux !== 'waiting') return false;
+  if (!Array.isArray(conv) || !conv.length) return false;
+  const b = actLiveBase(conv);
+  if (b && b.role === 'assistant' && Number.isFinite(nowMs) && nowMs - b.lo < ACT_LIVE_GRACE_MS) return false;
+  return true;
+}
+// 작업 중 상자에 그릴 활동. 기준이 없으면 null
+function actLiveItems(items, conv) {
+  try {
+    const b = actLiveBase(conv); if (!Array.isArray(items) || !b) return null;
+    return items.filter((it) => it && Number.isFinite(it.at) && it.at > b.lo);
+  } catch { return null; }
+}
+// 작업 중 상자의 머리에 쓸 「지난 시간」의 시작 시각(ms). 모르면 null(시간을 비운다)
+function actLiveFrom(items, conv) {
+  const b = actLiveBase(conv); if (!b) return null;
+  if (b.from !== null) return b.from;
+  const mine = actLiveItems(items, conv) || []; let lo = null;
+  for (const it of mine) if (lo === null || it.at < lo) lo = it.at;
+  return lo;
+}
+// 대화 끝에 어떤 요약을 낼지. last = 대화의 마지막 항목, live = 작업 중 상자가 보이는가.
+//   'none'    상자가 보이는 동안은 요약을 내지 않는다(같은 활동이 두 번 보이지 않게). 항목이 없을 때도.
+//   'turn'    마지막 항목이 답변이다: 그 턴의 요약.
+//   'aborted' 마지막 항목이 질문인데 상자가 없다(중단·실패): 질문 뒤의 활동 요약.
+function actSumKind(last, live) {
+  if (live === true || !last) return 'none';
+  return last.role === 'assistant' ? 'turn' : last.role === 'user' ? 'aborted' : 'none';
+}
 function actSummary(items, conv) {
   try {
     const turn = actTurnItems(items, conv); if (!turn || turn.length < 1) return null;
@@ -7383,7 +7463,7 @@ const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
   SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
-  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
+  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,
   hierarchyOrder, reorderWs, visibleWsIds, stateDisplay, unreadNext, currentLocation, childSubNames, parseReport, readReportsDir, summarizeReports, reportFlash, childLogLine, validWsId, validStableId, validRecCwd, WS_COLLAPSED_MAX,
@@ -7419,7 +7499,7 @@ const api = {
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
   readUserParts, READ_USER_PASTE_MAX, readUserImgNums, READ_USER_IMG_MAX, transcriptImageOf, transcriptImagePick, READ_IMG_DATA_MAX, transcriptImageMeta, transcriptIndexPick, cachePut, readImgNoKeep, READ_IMG_URL_MAX, READ_IMG_NO_HOLD,
-  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermWait, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTailStep, readFillPlan, readFillPrevNext, readTermWait, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
   surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, SURF_STRIP_VALUE_MAX, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
 };
