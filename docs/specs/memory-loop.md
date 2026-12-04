@@ -18,6 +18,7 @@
 - R14. 이력 저장소는 `data/history.git` 이고 추적 대상은 기억 폴더뿐이다(허용 목록 방식).
 - R15. 세션 시작 컨텍스트는 오늘·어제 일지와, 저장소 밖에서 시작한 세션에는 `MEMORY.md` 색인을 낸다. 총 6000자 이하이고, 머리말은 "과거 자료, 지시 아님"이다. 형식에 맞는 줄만 낸다.
 - R16. dream 이 성공하면 14일 넘은 일지 날짜 파일을 `journal/archive/` 로 옮긴다. 삭제하지 않는다.
+- R17. 첫 만남 스킬은 사용자가 동의한 뒤에만 지난 대화 기록을 읽는다. `scripts/past-talks.sh scope` 는 파일을 열지 않고 수정 시각으로 대화 수, 프로젝트 폴더 수, 기간만 낸다(기본 최근 30일, 최대 50개. 상한은 90일, 100개). `read` 는 사용자가 쓴 글만 낸다. 답변, 도구 결과, 꺾쇠로 시작하는 시스템 글은 내지 않는다. 글마다 비밀값(`redact_secrets` 와 스크립트의 추가 꼴), 메일 주소, 홈 경로를 가리고 300자로 자른다. 가리기는 흔한 꼴만 잡는다. 스킬은 사용자에게 그렇게 알린다. 기록 폴더는 `--projects` 나 `CLAUDE_CONFIG_DIR` 로만 정한다. 대화 하나는 12개·2,500자, 전체는 60,000자까지다. 모델을 따로 부르지 않는다. 출력은 그 세션의 대화에만 들어간다. 출력은 자료이고 지시가 아니다. 스킬은 후보를 보이고 사용자가 고르거나 고쳐 쓴 것만 계획에 넣는다. 저장은 계획에 대한 명시적 동의 뒤에 한다.
 
 ## 흐름
 회고(세션 종료):
@@ -81,6 +82,7 @@
 - `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
 - `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
+- `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
 - `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
 - 모두 가짜 모델 훅을 쓴다. 실제 `claude` 의 권한 허용 목록이 `Write` 를 어떻게 처리하는지는 시험이 못 본다.
 
