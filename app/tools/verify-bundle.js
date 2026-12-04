@@ -58,6 +58,16 @@ for (const f of ['install.sh', 'bin/maru', 'scripts/reflect.sh']) {
 try {
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', '--verbose=2', bundle], { stdio: 'inherit' });
   console.log('codesign verify OK:', bundle);
+  // 서명 신원을 정했으면(MARU_SIGN_IDENTITY) 번들과 도우미가 임시 서명으로 남아 있으면 안 된다. 지정 요구 조건을 보여 준다(빌드끼리 같은지 사람이 견준다)
+  const { signIdentity, isAdhoc, HELPER_ID } = require('./sign-identity');
+  const want = signIdentity(process.env.MARU_SIGN_IDENTITY);
+  const { spawnSync } = require('child_process');
+  const desc = (p) => { const r = spawnSync('/usr/bin/codesign', ['-dv', '-r-', p], { encoding: 'utf8' }); return String(r.stdout || '') + String(r.stderr || ''); };
+  const helper = path.join(res, 'native', 'maru-cal');
+  const db = desc(bundle); const dh = desc(helper);
+  if (!new RegExp('^Identifier=' + HELPER_ID.replace(/\./g, '\\.') + '$', 'm').test(dh)) fail('maru-cal identifier is not ' + HELPER_ID);
+  if (!isAdhoc(want) && (/^Signature=adhoc$/m.test(db) || /^Signature=adhoc$/m.test(dh))) fail('MARU_SIGN_IDENTITY is set but the bundle or maru-cal is ad-hoc signed');
+  for (const d of [db, dh]) { const m = d.match(/^(?:# )?designated => .*$/m); if (m) console.log(m[0]); }
 } catch {
   console.error('codesign verify FAILED:', bundle);
   process.exit(1);
