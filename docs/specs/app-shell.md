@@ -56,6 +56,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | shell-ws-row-talk | app/main.js | `function talkViewOf(w)` | 목록 줄의 마지막 말(`preview`)과 시각(`lastAt`)을 만든다. 끄기 설정이 꺼져 있으면 `preview` 를 비운다 |
 | shell-updater-verify | app/updater.js | `async function downloadAndVerify(` | 서명, 체크섬 순서로 검증해 받는다 |
 | shell-smoke | app/main.js | `function checkSmoke()` | 스모크 판정과 화면 캡처 |
+| read-open-path | app/main.js | `ipcMain.handle('read:open-path'` | 답변 속 파일을 기본 앱으로 연다(R16) |
 
 ### 작업 공간 목록 줄
 렌더러 `renderWs()` 가 한 줄을 세 줄로 그린다. 줄 순서와 ⌘숫자는 바뀌지 않는다.
@@ -82,14 +83,14 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 | 상태 | 색 | 모양(10px) | 움직임 |
 |---|---|---|---|
-| busy | --or | 3/4 호 고리 2px | 1.2초 회전 |
-| waiting | --or | 꽉 찬 원 + 20px 후광(--or 40%) | 1초 후광 맥박 |
-| idle | --pos | 꽉 찬 원 | 없음 |
-| turnEnded | --pos | 과녁(가운데 점 + 바깥 고리) | 없음 |
-| exited | --neg | 꽉 찬 네모(모서리 2px) | 없음 |
-| unavailable | --neg | 빈 원 + 사선 | 없음 |
-| pending | --mute | 빈 원 실선 1.5px | 없음 |
-| unknown | --mute | 빈 원 점선 1.5px | 없음 |
+| `busy` | `--or` | 3/4 호 고리 2px | 1.2초 회전 |
+| `waiting` | `--or` | 꽉 찬 원 + 20px 후광(--or 40%) | 1초 후광 맥박 |
+| `idle` | `--pos` | 꽉 찬 원 | 없음 |
+| `turnEnded` | `--pos` | 과녁(가운데 점 + 바깥 고리) | 없음 |
+| `exited` | `--neg` | 꽉 찬 네모(모서리 2px) | 없음 |
+| `unavailable` | `--neg` | 빈 원 + 사선 | 없음 |
+| `pending` | `--mute` | 빈 원 실선 1.5px | 없음 |
+| `unknown` | `--mute` | 빈 원 점선 1.5px | 없음 |
 | none | 없음 | 표지 없음 | 없음 |
 
 표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다.

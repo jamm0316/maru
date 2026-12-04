@@ -27,6 +27,8 @@
 7. 선택지·next 단추를 누르면 `readSurfFill` 이 입력창에 글을 채운다.
 
 ## 블록 문법
+한도의 「자」는 UTF-16 단위다(`fit`, `mdCut`). 한글과 영문은 한 글자가 1 이고 이모지는 2 이상이다. strip 의 줄 목록 기준(`SURF_STRIP_LIST_VALUE`)만 코드 포인트로 센다.
+
 | 열쇠 | 형식 | 한도 |
 |---|---|---|
 | title, sub | `title: 글` | title 60자, sub 120자(1개) |

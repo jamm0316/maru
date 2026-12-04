@@ -5177,6 +5177,12 @@ function transcriptImagePick(cands, at) {
   for (const c of cands) { if (!c || !(c.at > 0)) continue; const g = Math.abs(c.at - at); if (g < gap) { gap = g; best = c; } }
   return best && gap <= READ_IMG_AT_SLACK ? best : null;
 }
+// 사용자가 쓰지 않은 사용자 기록: 백그라운드 작업 알림('task')과 다른 에이전트가 보낸 글('agent'). 읽기 화면은 말풍선 대신 한 줄 표지로 그린다. 그 밖은 null
+const TALK_USER_SYS_RE = /^\s*<(task-notification|agent-message|teammate-message)\b/u;
+function talkUserSys(text) {
+  const m = typeof text === 'string' ? TALK_USER_SYS_RE.exec(text) : null;
+  return m ? (m[1] === 'task-notification' ? 'task' : 'agent') : null;
+}
 // Claude Code 는 한 번에 붙여넣은 입력 전체를 <pasted_content id> 로 감싼다. 마루 읽기 입력창은 글을 붙여넣기로 보내므로 사용자가 친 글까지 그 안에 들어간다.
 // 그래서 글 전체가 pasted_content 한 덩이뿐이면 겉만 벗기고, 그 안에서는 마루의 <PASTEDn> 만 가른다(한 번만 벗긴다)
 function readUserParts(raw, inner) {
@@ -6114,7 +6120,7 @@ function talkLastUserText(text, atStart) {
     while (i >= 0 && !lines[i].trim()) i--;
     if (i < 0 || (i === 0 && atStart !== true)) return null;
     const c = talkLine(lines[i]);
-    return c && c.role === 'user' && !c.cut && !c.lost && c.text.trim() !== '' ? c.text : null;
+    return c && c.role === 'user' && !c.cut && !c.lost && c.text.trim() !== '' && !talkUserSys(c.text) ? c.text : null;
   } catch { return null; }
 }
 
@@ -6826,6 +6832,7 @@ function talkPreview(text) {
     if (i < 0) return null;
     const c = talkLine(lines[i]);
     if (!c || c.lost || !c.text) return null;
+    if (c.role === 'user' && talkUserSys(c.text)) return null; // 사용자가 쓰지 않은 알림은 목록 줄에 「나」의 글로 보이지 않게 한다
     let pick = '';
     if (c.role === 'assistant') {
       let fence = '';
@@ -6897,6 +6904,8 @@ function talkParse(text, opts) {
         let t = c.text; let cut = c.cut;
         if (t.length > TALK_USER_MAX) { t = mdCut(t, TALK_USER_MAX); cut = true; }
         it = { role: 'user', at: c.at, text: talkCleanText(t) };
+        const sys = talkUserSys(c.text);
+        if (sys) it.sys = sys;
         if (cut) it.cut = true;
         if (c.lost) it.lost = true;
         nb = 1; nc = it.text.length;
@@ -7164,7 +7173,13 @@ function termPerm(snap) {
         if (head.length < 1) return no;
         title = head[0].split(/\s{3,}/u)[0].trim();
         if (!title || [...title].length > 80 || /\btrust\b|remote control/iu.test(title)) return no;
-        for (let k = 1; k < head.length; k++) desc.push([...head[k]].slice(0, TERM_MENU_HEAD_LINE).join(''));
+        // Tip 줄은 설명에 넣지 않는다. 낱말 단위로 꺾인 다음 줄(앞줄 끝에 그 줄의 첫 낱말이 들어갈 자리가 없었던 줄)도 Tip 의 일부로 보고 뺀다
+        let tip = false;
+        for (let k = 1; k < head.length; k++) {
+          const wrapped = tip && cols > 0 && 1 + [...head[k - 1]].length + 1 + [...head[k].split(/\s/u)[0]].length > cols;
+          tip = /^Tip:/u.test(head[k]) || wrapped;
+          if (!tip) desc.push([...head[k]].slice(0, TERM_MENU_HEAD_LINE).join(''));
+        }
         if (more > 0) return no;
         for (let u = t - 1; u >= 0; u--) if (/^╌{8,}$/u.test(src[u].trim())) return no; // 맨 위 가로줄 위에 점선이 또 있다: 지금 읽은 머리가 다른 상자의 내용 안에 있을 수 있다
       }
@@ -7666,7 +7681,7 @@ const api = {
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
-  readUserParts, READ_USER_PASTE_MAX, readUserImgNums, READ_USER_IMG_MAX, transcriptImageOf, transcriptImagePick, READ_IMG_DATA_MAX, transcriptImageMeta, transcriptIndexPick, cachePut, readImgNoKeep, READ_IMG_URL_MAX, READ_IMG_NO_HOLD,
+  talkUserSys, readUserParts, READ_USER_PASTE_MAX, readUserImgNums, READ_USER_IMG_MAX, transcriptImageOf, transcriptImagePick, READ_IMG_DATA_MAX, transcriptImageMeta, transcriptIndexPick, cachePut, readImgNoKeep, READ_IMG_URL_MAX, READ_IMG_NO_HOLD,
   READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTailStep, readFillPlan, readFillPrevNext, readTermWait, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
   surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_STRIP_VALUE_MAX, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,

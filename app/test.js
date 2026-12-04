@@ -8830,7 +8830,7 @@ t('지난 대화: main 은 세션 uuid 만 받고 폴더를 다시 찾으며 pty
   const fs = require('fs'); const path = require('path');
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const rend = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
-  const a = main.indexOf('// ---- 지난 대화 창 ----'); const b = main.indexOf('// @MX:ANCHOR [todo-open-ipc]');
+  const a = main.indexOf('// ---- 지난 대화 창 ----'); const b = main.indexOf('// @MX:' + 'ANCHOR [todo-open-ipc]');
   assert.ok(a > 0 && b > a);
   const blk = main.slice(a, b);
   assert.ok(!/\.write\(|deliverPrompt|fillWhenReady|readFileSync|shell\.open|shell\.show/.test(blk), '글을 쓰거나 채우지 않고 대화 내용을 읽지 않는다');
@@ -9439,4 +9439,27 @@ t('작업 공간 목록 줄: 마지막 말·시각·압축 중·끄기 설정의
   assert.strictEqual(L.validateProfile({ ...base, wsPreview: false }).wsPreview, false);
   assert.ok(!('wsPreview' in L.validateProfile({ ...base, wsPreview: 'no' })));
   assert.strictEqual(L.mergeProfile({ ...base, wsPreview: false }, 'b', 'en', 'x').wsPreview, false);
+});
+
+// ---- 잔일: 권한 카드 설명의 Tip 줄, 사용자가 쓰지 않은 사용자 기록 ----
+t('termPerm: 설명에서 Tip 줄을 뺀다(서명도 같다)', () => {
+  const a = permBash(); const b = permBash(); b.splice(4, 0, ' Tip: auto mode handles these prompts for you');
+  const pa = L.termPerm({ lines: a, cursorY: 9 }); const pb = L.termPerm({ lines: b, cursorY: 10 });
+  assert.strictEqual(pb.ok, true); assert.deepStrictEqual(pb.desc, pa.desc); assert.ok(!pb.desc.join('\n').includes('Tip:'));
+  assert.strictEqual(L.termPermSig(pb), L.termPermSig(pa));
+  const c = permBash(); c.splice(4, 0, ' Tip: auto mode handles these prompts for you — choose "switch to auto mode"', ' below');
+  const pc = L.termPerm({ lines: c, cursorY: 11, cols: 80 }); assert.strictEqual(pc.ok, true); assert.deepStrictEqual(pc.desc, pa.desc); // 꺾인 둘째 줄도 뺀다
+  const d = permBash(); d.splice(4, 0, ' Tip: short tip'); const pd = L.termPerm({ lines: d, cursorY: 10, cols: 80 }); assert.deepStrictEqual(pd.desc, pa.desc); // 짧은 Tip 뒤의 설명 줄은 남는다
+});
+t('talkUserSys·talkParse: 알림과 다른 에이전트의 글에 표지를 붙인다', () => {
+  assert.strictEqual(L.talkUserSys('<task-notification>\n<task-id>x</task-id>'), 'task');
+  assert.strictEqual(L.talkUserSys('  <agent-message from="a">'), 'agent'); assert.strictEqual(L.talkUserSys('<teammate-message teammate_id="b">'), 'agent');
+  for (const s of ['안녕', '글 가운데 <task-notification> 가 있다', '<task-notifications>', '<pasted_content>', '', null, 3]) assert.strictEqual(L.talkUserSys(s), null);
+  const r = L.talkParse([tl('user', '<task-notification>\n<status>completed</status>'), tl('assistant', '확인했습니다'), tl('user', '고마워')].join('\n') + '\n');
+  assert.strictEqual(r.items[0].sys, 'task'); assert.ok(!('sys' in r.items[2]));
+  assert.strictEqual(L.talkPreview(tl('user', '<task-notification>\n<status>completed</status>') + '\n'), null); assert.strictEqual(L.talkPreview(tl('user', '고마워') + '\n').text, '고마워');
+  assert.strictEqual(L.talkLastUserText(tl('user', '<agent-message from="a">보고') + '\n', true), null); assert.strictEqual(L.talkLastUserText(tl('user', '보고') + '\n', true), '보고');
+  const src = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(src.includes("d.append(el('span', 'read-mark-t', T('read.note.' + it.sys)));")); // 알림의 글은 그리지 않고 앱의 고정 문구만 그린다
+  for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]));
 });
