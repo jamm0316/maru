@@ -7225,6 +7225,11 @@ t('strip: 작은 글을 40자에서 자르지 않고, 긴 글이 있으면 줄 �
   assert.strictEqual(sv.parts[0].items[0].value, 'GptDocumentDownloadService'); assert.strictEqual(sv.parts[1].items[0].value.length, 20);
   assert.strictEqual(L.surfaceParse('strip: 1 | GptDocumentController | 원본').truncated, false);
   const sl = L.surfaceParse('strip: 1 | ' + 'A'.repeat(80) + ' | 원본'); assert.strictEqual(sl.parts[0].items[0].value, 'A'.repeat(L.SURF_STRIP_VALUE_MAX - 1) + '…'); assert.strictEqual(sl.truncated, true); // 한도를 넘으면 … 를 붙여 자른다
+  assert.strictEqual(L.surfaceParse('strip: 1 | ' + 'A'.repeat(60) + ' | 원본').parts[0].items[0].value, 'A'.repeat(60), '한도와 같은 길이는 자르지 않는다');
+  assert.strictEqual(L.surfaceParse('strip: 1 | ' + 'A'.repeat(60) + ' | 원본').truncated, false);
+  assert.strictEqual(L.surfaceParse('strip: 1 | ' + 'A'.repeat(61) + ' | 원본').parts[0].items[0].value, 'A'.repeat(59) + '…', '한도+1 은 … 까지 60자');
+  assert.strictEqual(L.surfaceParse('strip: 1 | ' + '가'.repeat(60) + ' | 원본').truncated, false); assert.strictEqual(L.surfaceParse('strip: 1 | ' + '가'.repeat(61) + ' | 원본').parts[0].items[0].value, '가'.repeat(59) + '…');
+  assert.strictEqual(L.SURF_STRIP_LIST_VALUE, 20);
   assert.strictEqual(L.surfStripsList([{ value: 'v'.repeat(20), sub: '' }]), false); assert.strictEqual(L.surfStripsList([{ value: 'v'.repeat(21), sub: '' }]), true, '값이 긴 칸이 있으면 줄 목록');
   const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   assert.ok(ren.includes("if (p.t === 'strips' && Lib.surfStripsList(items)) {") && ren.includes("el('div', 'read-surf-cl read-surf-sl' + (anyIc ? '' : ' noic'))"));
