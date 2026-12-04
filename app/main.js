@@ -1256,7 +1256,7 @@ const wsView = () => {
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       src: w.id === activeId && w.term ? (typeof w.ptyInSrc === 'string' ? w.ptyInSrc : '') : '', // 마지막 터미널 입력의 출처 이름: 잠금 안내 문구를 고르는 데만 쓴다(보내기 판정에는 쓰지 않는다)
-      sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } if (L.readForceOk(r, cx)) return ''; return r.reason; })() : '',
+      sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); if (f.ok || f.reason === 'settling') return ''; if (!L.readScreenOk(r, cx)) return f.reason; } if (L.readForceOk(r, cx)) return ''; if (L.readScreenOk(r, cx)) return L.readCanSendScreen(cx).ok ? '' : 'settling'; return r.reason === 'nosession' && cx.hooked !== true ? 'nohook' : r.reason; })() : '',
       sf: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readForceOk(L.readCanSend(cx), cx); })() : false, // 읽기 화면 우선 보내기로 나갈 상태인가(안내 문구용. 최종 판단은 read:send)
       bs: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readCanSend(cx).reason === 'busy' && L.readCanSendBusy(readCtxBusy(w, now)).ok; })() : false }; // bs: 작업 중에도 대기열에 넣어 보낼 수 있는가(렌더러는 입력창을 잠그지 않는다; 판단은 read:send 가 다시 한다) // sr: 읽기 화면 입력창의 미리 잠금용(활성 작업 공간만; 최종 판단은 read:send 가 다시 한다). rc 는 시간에 따라 바뀐다: 렌더러가 1초마다 ws:get 을 하므로 60초 진행 중 표시가 끝나는 순간도 따로 알릴 필요가 없다
     if (FAKE_HIER && w.fakeView) return { ...v, ...(FAKE_RC ? { rc: FAKE_RC, cc: true } : {}), ...w.fakeView, state: w.fakeView.state || state }; // fakeView 에 rc 를 직접 줄 수도 있다
@@ -2848,7 +2848,8 @@ async function readSendBusy(w, text, opts) {
 // @MX:REASON 상자가 빈 화면의 Ctrl+C 는 종료 안내를 띄우고, 작업 중의 Ctrl+C 는 턴을 멈춘다
 async function readSendChecked(w, text, gate, opts) {
   const plain = !!(opts && opts.plain === true); const clear = !!(opts && opts.clear === true);
-  const baseOf = clear ? L.readForceBase : L.readFirstBase; // 우선 보내기는 claudeUp 을 보지 않는다(L.readForceBase 의 설명)
+  const screen = !!(opts && opts.screen === true); // 화면 확인 길(R34): 공통 조건에서 claudeUp 과 백그라운드 작업 수를 보지 않는다(L.readScreenBase 의 설명)
+  const baseOf = screen ? L.readScreenBase : clear ? L.readForceBase : L.readFirstBase; // 우선 보내기는 claudeUp 을 보지 않는다(L.readForceBase 의 설명)
   const reasonBase = plain ? 'nosession' : 'slash-nosession'; const reasonScreen = plain ? 'force-screen' : 'slash-screen'; const reasonUnsent = plain ? 'force-unsent' : 'slash-unsent';
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
@@ -2902,7 +2903,7 @@ async function readSendChecked(w, text, gate, opts) {
       const sn = live ? await readSnapOf(w) : null;
       const boxOk = sn ? (plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok) : false;
       const n = Date.now();
-      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: clear ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
+      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: screen ? L.readScreenCtx(readCtxOf(w, n)) : clear ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
@@ -3210,9 +3211,10 @@ ipcMain.handle('read:send', async (e, arg) => {
   if (!can.ok) {
     const ctx = readCtxOf(w, now);
     if (L.stopValid(ctx, stopInfoOf(w))) return readSendStopped(w, c.text, false); // Esc 로 멈춘 턴이 아직 유효하면 거부 이유(busy·failed·touched)와 상관없이 화면을 확인하며 보내는 길로
-    if (can.reason === 'first' && ctx.rawState == null && ctx.ux === 'none') return readSendFirst(w, c.text); // 훅 기록이 하나도 없는 세션의 첫 메시지: 화면을 확인하는 따로의 길. 다른 first(낡은 기록·대화 기록 없음)는 그대로 거부한다
-    if (can.reason === 'busy') return readSendBusy(w, c.text, { now: arg.now === true }); // 지금 턴이 진행 중: 대기열에 넣는 따로의 길(판정은 L.readCanSendBusy). 이미지·슬래시 명령은 위에서 이미 갈라졌다
+    if (can.reason === 'first' && ctx.rawState == null && ctx.ux === 'none') { const f = L.readCanSendFirst(ctx); if (f.ok || f.reason === 'settling' || !L.readScreenOk(can, ctx)) return readSendFirst(w, c.text); } // 훅 기록이 하나도 없는 세션의 첫 메시지: 화면을 확인하는 따로의 길. 다른 first(낡은 기록·대화 기록 없음)와 이 길이 받지 못하는 경우는 아래 화면 확인 길(R34)이 본다
+    if (can.reason === 'busy' && !L.readScreenOk(can, ctx)) return readSendBusy(w, c.text, { now: arg.now === true }); // 지금 턴이 진행 중: 대기열에 넣는 따로의 길(판정은 L.readCanSendBusy). 이미지·슬래시 명령은 위에서 이미 갈라졌다
     if (L.readForceOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true, plain: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다
+    if (L.readScreenOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true }); // 화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남은 때도 터미널 화면에서 빈 입력줄 상자를 확인하고 보낸다
     return can;
   }
   if (now - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };

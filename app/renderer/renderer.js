@@ -1628,10 +1628,9 @@
     const near = hidden ? false : readNearBottom(); const top = hidden ? 0 : readBody.scrollTop; const force = readForceBottom || readTail || Date.now() < readSentUntil;
     const frag = []; // 새 목록의 자식들. 그림이 든 지난 답변 항목은 기존 노드 그대로 들어온다
     if (readMore) frag.push(el('p', 'read-old', T('read.old')));
-    if (!readItems.length && readLoaded) { // 대화가 비었다: 세션의 첫 메시지는 입력창으로 보낼 수 없다(1부 규칙). 앱 자체 안내와 터미널을 펴는 단추
+    if (!readItems.length && readLoaded) { // 대화가 비었다: 앱 자체 안내. 첫 메시지도 아래 입력창으로 보낸다(화면 확인 길, R34)
       const f = el('div', 'read-first'); f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring')));
-      const fb = el('button', 'read-first-b', T('read.first.btn')); fb.type = 'button'; fb.addEventListener('click', () => { if (modalOpen()) return; if (readTermFolded) readExpandTerm(); else focusTerm(); });
-      f.append(fb); frag.push(f);
+      frag.push(f);
     }
     let mi = 0; // 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || readMarks[mi].at < lim)) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
@@ -1741,7 +1740,7 @@
     if (ux === 'busy') return readBusySend() ? '' : 'busy'; // 작업 중이라도 main 이 대기열에 넣기가 된다고 알리면(bs) 잠그지 않는다
     if (typeof w.sr !== 'string') return 'shell'; // main 이 판정을 보내지 않았다: 잠근다
     const sr = w.sr; // main 의 L.readCanSend 결과(''=통과)
-    return sr === '' ? '' : sr === 'busy' ? 'busy' : sr === 'waiting' ? 'wait' : sr === 'draft' || sr === 'settling' || sr === 'notclaude' || sr === 'first' || sr === 'touched' || sr === 'first-touched' || sr === 'failed' ? sr : 'shell';
+    return sr === '' ? '' : sr === 'busy' ? 'busy' : sr === 'waiting' ? 'wait' : sr === 'draft' || sr === 'settling' || sr === 'notclaude' || sr === 'first' || sr === 'touched' || sr === 'first-touched' || sr === 'failed' ? sr : sr === 'nosession' ? 'starting' : 'shell'; // nosession: 세션이 뜨는 중일 수 있다(맡아 두기 대상). 훅이 없는 세션(nohook)과 그 밖은 shell
   }
   function readBusySend() { // 작업 중이고 main 이 "대기열에 넣어 보낼 수 있다"고 알렸는가(waiting·대화 압축 중이면 거짓). 미리 보이는 이유일 뿐이고 최종 판단은 main 이다
     if (readDevBusy) return true;
@@ -1750,7 +1749,7 @@
     return !!w && w.st !== true && (w.ux || w.state) === 'busy' && w.bs === true;
   }
   const readIsMac = () => /Mac/i.test((typeof navigator === 'object' && (navigator.platform || navigator.userAgent)) || '');
-  const READ_ALERT_KEYS = ['askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'holdlong', 'holdgiveup']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
+  const READ_ALERT_KEYS = ['askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
   function readFitTa() { // 내용에 따라 1줄에서 8줄까지 늘어난다. 숨어 있으면(크기 0) 건너뛴다
     if (readEl.hidden) return;
     readTa.style.height = 'auto';
@@ -1834,18 +1833,23 @@
   }
   // ---- 대화 압축 중에 쓴 글 맡아 두기: 압축 중(표지 precompact)에는 터미널에 글을 넣지 않는다. Enter 는 글을 렌더러 메모리의 "맡아 둔 글"로 옮기기만 하고, 압축이 끝나면 평소의 보내기 길(window.maru.readSend)로 한 번 보낸다. 판정은 Lib.compHoldVerdict 가 한다 ----
   const readHoldsEl = $('read-holds'); const readHolds = new Map(); let readHoldSig = ''; // 작업 공간 id -> { text, endAt(압축이 끝난 것을 처음 본 시각, 압축 중이면 null) }
-  function readHoldMode() { // 압축 중이라 Enter 가 글을 맡아 두는 상태. 권한 확인 대기와 다른 잠금 이유는 이 상태가 아니다
-    return !!readCurId && readCurId === activeId && readCurOn && !readEl.hidden && !readDevWait && readSessSrc() === 'precompact' && readLock() === 'busy' && readUx() !== 'waiting';
+  const READ_READY_HOLD = ['settling', 'notclaude', 'starting', 'first', 'first-touched', 'failed']; // 곧 풀릴 수 있는 잠금: Enter 가 글을 맡아 두고 풀리면 한 번 보낸다(R34). 권한 확인 대기(wait)·작업 중(busy)·세션 끝은 여기 없다
+  function readHoldWhy() { // '' | 'comp'(압축 중) | 'ready'(세션이 준비되는 중). Enter 가 글을 맡아 두는 상태인가
+    if (!(!!readCurId && readCurId === activeId && readCurOn && !readEl.hidden && !readDevWait) || readUx() === 'waiting') return '';
+    const lock = readLock();
+    if (readSessSrc() === 'precompact') return lock === 'busy' ? 'comp' : '';
+    return READ_READY_HOLD.includes(lock) ? 'ready' : '';
   }
+  function readHoldMode() { return readHoldWhy() !== ''; }
   function renderReadHolds() {    const h = readCurId && readCurId === activeId && readCurOn && !readEl.hidden && !readEndedFlag() ? readHolds.get(readCurId) : null;
     const dis = readSending || readFillBusy;
-    const sig = lang + '|' + dis + '|' + (h ? h.text : '');
+    const sig = lang + '|' + dis + '|' + (h ? h.why + '|' + h.text : '');
     if (sig === readHoldSig) return;
     const had = readHoldsEl.contains(document.activeElement); readHoldSig = sig;
     readHoldsEl.hidden = !h;
     if (!h) { readHoldsEl.replaceChildren(); if (had) { try { readTa.focus(); } catch (x) { /* 무시 */ } } return; }
     const row = el('div', 'read-fill'); row.setAttribute('role', 'listitem');
-    const tag = el('span', 'read-fill-tag', T('read.hold.tag')); const tx = el('span', 'read-fill-text', h.text); tx.title = h.text.slice(0, 500);
+    const tag = el('span', 'read-fill-tag', T(h.why === 'ready' ? 'read.hold.tag.ready' : 'read.hold.tag')); const tx = el('span', 'read-fill-text', h.text); tx.title = h.text.slice(0, 500);
     const x = el('button', 'btn read-fill-go', T('read.hold.cancel')); x.type = 'button'; x.disabled = dis; x.setAttribute('aria-label', T('read.hold.cancel.aria'));
     x.addEventListener('click', () => { readHoldCancel(); });
     row.append(tag, tx, x); readHoldsEl.replaceChildren(row);
@@ -1853,16 +1857,17 @@
   }
   function readHoldAdd() { // Enter(또는 보내기 단추): 입력창의 글을 맡아 둔 글에 더하고 입력창을 비운다. 터미널에는 쓰지 않는다
     const id = readCurId; const raw = readTa.value;
-    if (readAtts.length > 0) { readNoteKey = 'holdblock'; renderReadInput(); return; }
+    const blockKey = (readHolds.has(id) ? readHolds.get(id).why : readHoldWhy()) === 'ready' ? 'readyblock' : 'holdblock';
+    if (readAtts.length > 0) { readNoteKey = blockKey; renderReadInput(); return; }
     const cardTexts = readPasteTexts();
-    if (cardTexts.length > 0) { readNoteKey = 'holdblock'; renderReadInput(); return; } // 붙여넣은 글 카드는 맡지 않는다(이름 줄 번호가 겹치고 되돌릴 때 카드로 돌아오지 못한다). 카드와 글은 그대로 둔다
+    if (cardTexts.length > 0) { readNoteKey = blockKey; renderReadInput(); return; } // 붙여넣은 글 카드는 맡지 않는다(이름 줄 번호가 겹치고 되돌릴 때 카드로 돌아오지 못한다). 카드와 글은 그대로 둔다
     if (raw.trim() === '' && cardTexts.length === 0) return;
     if (Lib.readPasteCmdBlock(cardTexts, raw)) { readNoteKey = /^\s*\//.test(raw) ? 'pastecmd' : 'pastecmd2'; renderReadInput(); return; }
     const out = cardTexts.length ? Lib.readPasteSend(cardTexts, raw) : raw;
     const cur = readHolds.get(id);
     const r = Lib.compHoldAdd(cur ? cur.text : '', out);
-    if (!r.ok) { readNoteKey = r.reason === 'slash' ? 'holdblock' : r.reason === 'toolong' ? 'holdlong' : ''; renderReadInput(); return; }
-    readHolds.set(id, { text: r.text, endAt: null });
+    if (!r.ok) { readNoteKey = r.reason === 'slash' ? blockKey : r.reason === 'toolong' ? 'holdlong' : ''; renderReadInput(); return; }
+    readHolds.set(id, { text: r.text, endAt: null, why: cur ? cur.why : (readHoldWhy() || 'comp') });
     if (cardTexts.length) { readPastes.delete(id); readPasteOpenId = null; readPasteSig = ''; }
     readTa.value = ''; readLastFill = ''; readNoteKey = ''; readFitTa(); readHoldSig = ''; renderReadInput();
   }
@@ -1890,6 +1895,8 @@
       renderReadStatus();
     } else {
       const r = res && typeof res.reason === 'string' ? res.reason : '';
+      const hh = readHolds.get(id);
+      if (hh && r === 'settling' && (hh.tries || 0) < 5) { hh.tries = (hh.tries || 0) + 1; hh.endAt = null; readHoldSig = ''; renderReadInput(); return; } // 출력이 아직 가라앉지 않았다(main 이 아무것도 쓰지 않았다): 글을 맡은 채로 두고 다음 판정에서 다시 보낸다. 다섯 번까지
       readHoldRestore(id, id === activeId ? readFailKey(r) : '');
       renderReadStatus();
     }
@@ -1897,6 +1904,7 @@
   }
   function readHoldTick() { // 1초마다(syncWs 끝): 맡아 둔 글을 보낼지 판정하고 그대로 움직인다. 비활성 작업 공간의 글은 활성이 될 때까지 둔다
     for (const k of [...readHolds.keys()]) if (!wsList.some((w) => w.id === k)) readHolds.delete(k); // 닫힌 작업 공간의 글은 버린다
+    for (const [k, v] of readHolds) if (k !== activeId) v.endAt = null; // 다른 작업 공간에 가 있는 동안에는 셈을 멈춘다: 돌아오면 가라앉기 대기와 60초를 처음부터 센다
     const id = activeId; const h = id ? readHolds.get(id) : null;
     if (!h || id !== readCurId) return;
     const now = Date.now(); const comp = readSessSrc() === 'precompact';
@@ -2004,7 +2012,7 @@
   function renderReadInput() {
     const lock = readLock(); const wait = lock === 'wait';
     const holdMode = readHoldMode(); // 압축 중: 잠금 안내 대신 "압축이 끝난 뒤 보낸다" 안내를 보이고 Enter 는 글을 맡아 둔다
-    const lockKey = holdMode ? 'comphold' : lock;
+    const lockKey = holdMode ? (readHoldWhy() === 'ready' ? 'readyhold' : 'comphold') : lock;
     const bsend = lock === '' && readBusySend(); // 작업 중이지만 대기열에 넣을 수 있다
     renderReadEnded(); renderReadFills(); renderReadHolds(); renderReadPastes();
     let noteKey =lock === 'ended' ? '' : READ_ALERT_KEYS.includes(readNoteKey) && lock !== 'wait' ? readNoteKey : lockKey || readNoteKey || (bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''); // 잠긴 이유가 보내기 거부 이유보다 먼저다. 단 첫 메시지 길의 거부는 더 알려 주므로(터미널 확인) 일반 잠금 문구(first·draft)보다 앞선다

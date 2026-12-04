@@ -6627,7 +6627,7 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   assert.ok(body.includes("'busy-screen'") && body.includes("'busy-unsent'") && body.includes('if (w.readFirstBusy)') && body.includes('READ_SEND_GAP_MS'));
   assert.ok(/SMOKE \|\| TEST_UI[^\n]*FAKE_TALK\) return \{ ok: false, reason: 'busy' \}/.test(body.slice(0, 300)), '개발용 화면에서는 쓰지 않는다');
   const send = main.slice(main.indexOf("ipcMain.handle('read:send'"), main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기'));
-  assert.ok(send.includes("can.reason === 'busy') return readSendBusy(w, c.text, { now: arg.now === true })"));
+  assert.ok(send.includes("can.reason === 'busy' && !L.readScreenOk(can, ctx)) return readSendBusy(w, c.text, { now: arg.now === true })"));
   assert.ok(send.indexOf('readSendWithImages(w, arg)') < send.indexOf('readSendBusy(') && send.indexOf('L.slashCmdOf(c.text)') < send.indexOf('readSendBusy('), '이미지·슬래시는 작업 중 길로 가지 않는다');
   assert.ok(main.includes('const sleepMs =') && main.includes('bs: w.id === activeId && w.term ?'));
 });
@@ -6748,8 +6748,8 @@ t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   assert.ok(mainSrc.includes("ipcMain.handle('read:send'") && pre.includes("'read:send'") && pre.includes('readSend'));
   for (const k of ['read.input.aria', 'read.input.ph', 'read.send', 'read.send.aria', 'read.input.busy', 'read.input.wait', 'read.input.shell', 'read.input.empty', 'read.input.toolong', 'read.input.rate', 'read.input.invalid', 'read.input.draft', 'read.input.settling', 'read.input.notclaude', 'read.input.first', 'read.input.touched', 'read.input.failed', 'read.drop.folded']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.strictEqual(I.STR.ko['read.input.draft'], '터미널 입력줄에 쓰던 글이 있습니다. 터미널에서 지우거나 보낸 뒤 다시 시도하세요');
-  assert.strictEqual(I.STR.ko['read.input.settling'], '터미널 출력이 멈추면 다시 시도하세요');
-  assert.strictEqual(I.STR.ko['read.input.notclaude'], '세션이 실행 중일 때만 보낼 수 있습니다. 터미널을 확인하세요');
+  assert.strictEqual(I.STR.ko['read.input.settling'], '세션의 출력이 멈추면 보낼 수 있습니다');
+  assert.strictEqual(I.STR.ko['read.input.notclaude'], '세션이 실행 중일 때만 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.input.ph'], '마루에게 보낼 글을 쓰세요. Enter로 보내고 Shift+Enter로 줄을 바꿉니다.');
   assert.strictEqual(I.STR.en['read.input.ph'], 'Write a message. Press Enter to send. Press Shift+Enter for a new line.');
   assert.strictEqual(I.STR.ko['read.input.wait'], '터미널에서 답하세요'); assert.strictEqual(I.STR.en['read.input.wait'], 'Answer in the terminal.');
@@ -6757,9 +6757,9 @@ t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   assert.ok(!/(Enter|Shift\+Enter) 로/.test(I.STR.ko['read.input.ph']));
   const mainSrc2 = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); // main 이 read:send 에서 새 판정(readCanSend)을 쓴다
   assert.ok(/read:send[\s\S]*L\.readCanSend\(readCtxOf\(w, now\)\)/.test(mainSrc2));
-  assert.strictEqual(I.STR.ko['read.input.first'], '첫 메시지는 터미널에서 보내세요. 답변이 끝난 뒤부터 여기서 이어 쓸 수 있습니다');
+  assert.strictEqual(I.STR.ko['read.input.first'], '세션이 준비되면 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.input.touched'], '마지막 답변 뒤에 입력이 있었습니다. 다음 답변이 끝날 때까지 터미널에서 이어 가세요');
-  assert.strictEqual(I.STR.ko['read.input.failed'], '마지막 턴이 답변으로 끝나지 않았습니다. 터미널에서 이어 가세요');
+  assert.strictEqual(I.STR.ko['read.input.failed'], '마지막 턴이 답변으로 끝나지 않았습니다. 세션이 준비되면 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.term.open'], '터미널 열기'); assert.strictEqual(I.STR.en['read.term.open'], 'Open terminal');
   assert.strictEqual(I.STR.ko['read.term.fold'], '터미널 접기'); assert.strictEqual(I.STR.en['read.term.fold'], 'Hide terminal');
   assert.strictEqual(I.STR.ko['read.term.wait.aria'], '터미널을 확인하세요'); assert.strictEqual(I.STR.en['read.term.wait.aria'], 'Check the terminal');
@@ -7209,7 +7209,7 @@ t('압축 표시 줄은 마지막 줄 판정을 바꾸지 않는다, 맡아 둔 
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   assert.ok(main.includes("L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size)") && main.includes("L.talkLastUserText(L.talkDropMarks(buf.toString('utf8')), len === st.size)"));
   assert.ok(ren.includes("const seen = document.visibilityState === 'visible' && document.hasFocus();") && ren.includes('if (comp || !seen) h.endAt = null; else if (h.endAt === null) h.endAt = now;') && ren.includes('if (!seen) return;'), '창이 가려져 있으면 보내지도 포기하지도 않는다');
-  assert.ok(ren.includes("if (cardTexts.length > 0) { readNoteKey = 'holdblock'; renderReadInput(); return; }"), '붙여넣은 글 카드는 맡지 않는다');
+  assert.ok(ren.includes("if (cardTexts.length > 0) { readNoteKey = blockKey; renderReadInput(); return; }") && ren.includes("=== 'ready' ? 'readyblock' : 'holdblock';"), '붙여넣은 글 카드는 맡지 않는다');
   assert.ok(ren.includes('(document.activeElement === document.body || readInputBox.contains(document.activeElement))) readTa.focus();'), '보낸 뒤 포커스를 빼앗지 않는다');
 });
 t('strip: 작은 글을 40자에서 자르지 않고, 긴 글이 있으면 줄 목록으로 그린다', () => {
@@ -8465,6 +8465,38 @@ t('기억 알림: 새 기억 파일만 고르고 토스트 한 줄을 만든다(
   assert.ok(/ipcRenderer\.on\('mem:new'/.test(pre) && /window\.maru\.onMemNew\(/.test(ren) && /id="mem-toast"[^>]*role="status"[^>]*hidden/.test(html));
   assert.ok(/\$\('mem-toast-t'\)\.textContent = /.test(ren) && !/mem-toast[^;]*innerHTML/.test(ren), '제목은 textContent 로만 그린다');
 });
+t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남은 때를 넘기고, waiting·진행 중인 턴은 넘기지 않는다(readCanSendScreen·readScreenOk)', () => {
+  const T0 = 1700000000000;
+  const base = { claudeUp: false, hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', hooked: true, ux: 'idle', bg: 0, bracketed: true, quietMs: 5000, dirty: false, rawState: 'idle', recAt: T0, talkRole: 'assistant', talkAt: T0, inAt: T0 - 60000, startAt: T0 - 600000, talkUserAt: T0 - 30000 };
+  assert.strictEqual(L.readScreenOk(L.readCanSend(base), base), false, '평소 길이 통과하면 넘기지 않는다');
+  const pass = [[{ rawState: 'busy' }, 'failed'], [{ talkRole: 'user' }, 'failed'], [{ ux: 'none', rawState: null }, 'first'], [{ recAt: T0 - 700000 }, 'first'], [{ talkRole: null }, 'first'], [{ bg: 2 }, 'busy'], [{ inAt: T0 + 5000, talkRole: 'user' }, 'failed'], [{ dirty: true, rawState: 'busy' }, 'failed']];
+  for (const [over, why] of pass) {
+    const c = { ...base, ...over };
+    assert.strictEqual(L.readCanSend(c).reason, why, JSON.stringify(over));
+    assert.deepStrictEqual(L.readCanSendScreen(c), { ok: true }, JSON.stringify(over));
+    assert.strictEqual(L.readScreenOk(L.readCanSend(c), c), true, JSON.stringify(over));
+    const q = { ...c, quietMs: 10 };
+    assert.deepStrictEqual(L.readCanSendScreen(q), { ok: false, reason: 'settling' }); assert.strictEqual(L.readScreenOk(L.readCanSend(q), q), true, '가라앉기는 부르는 쪽이 다시 본다');
+  }
+  const keep = [[{ hasTerm: false }, 'nosession'], [{ cc: false }, 'nosession'], [{ procName: 'zsh' }, 'notclaude'], [{ knownName: '' }, 'notclaude'], [{ ux: 'waiting' }, 'waiting'], [{ ux: 'busy' }, 'busy'], [{ ux: 'busy', bg: 1 }, 'busy'], [{ rawState: 'waiting' }, 'waiting'], [{ ux: 'none', rawState: 'waiting' }, 'waiting'], [{ ux: 'none', rawState: 'busy' }, 'busy'],
+    [{ ux: 'unknown' }, 'nosession'], [{ ux: 'turnEnded' }, 'nosession'], [{ hooked: false }, 'nosession'], [{ bracketed: false }, 'nosession'], [{ bg: NaN }, 'nosession'], [{ bg: -1 }, 'nosession']];
+  for (const [over, why] of keep) {
+    const c = { ...base, rawState: 'busy', ...over };
+    assert.deepStrictEqual(L.readCanSendScreen(c), { ok: false, reason: why }, JSON.stringify(over));
+    assert.strictEqual(L.readScreenOk(L.readCanSend(c), c), false, JSON.stringify(over));
+  }
+  assert.strictEqual(L.readScreenOk({ ok: false, reason: 'busy' }, { ...base, rawState: 'busy', ux: 'idle', bg: 1 }), false, '기록이 busy 인 턴은 백그라운드 작업만 남은 것이 아니다');
+  assert.strictEqual(L.readScreenOk({ ok: false, reason: 'settling' }, base), false); assert.strictEqual(L.readScreenOk({ ok: false, reason: 'nosession' }, base), false); assert.strictEqual(L.readScreenOk(null, base), false); assert.strictEqual(L.readScreenOk({ ok: false, reason: 'failed' }, null), false);
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const box = (inner) => { const lines = ['답변', '─'.repeat(40), ...inner, '─'.repeat(40), '  ? for shortcuts']; return { lines, plain: lines.slice(), cursorX: 2, cursorY: 2, rows: 24, cols: 80 }; };
+  assert.strictEqual(L.stopScreenState(box(['> 쓰던 글'])).box, 'filled'); assert.strictEqual(L.stopScreenState(box(['❯ 1. Yes', '  2. No'])).box, 'none', '상자 안의 번호 선택지는 쓰던 글이 아니다'); assert.strictEqual(L.stopScreenState(box(['> 질문', '❯ 2) 아니오'])).box, 'none');
+  for (const k of ['read.input.readyhold', 'read.input.readyblock', 'read.input.starting', 'read.hold.tag.ready']) { assert.ok(typeof I.STR.ko[k] === 'string' && I.STR.ko[k] && typeof I.STR.en[k] === 'string' && I.STR.en[k], k); assert.ok(!/claude/i.test(I.STR.ko[k] + I.STR.en[k])); }
+  assert.ok(main.includes("return r.reason === 'nosession' && cx.hooked !== true ? 'nohook' : r.reason;"), '훅이 없는 세션은 맡아 두기 대상이 아니다');
+  const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); assert.ok(ren.includes("if (hh && r === 'settling' && (hh.tries || 0) < 5) { hh.tries = (hh.tries || 0) + 1; hh.endAt = null;"), '가라앉기 거부는 맡은 채로 다섯 번까지 다시 보낸다');
+  assert.strictEqual(L.readScreenBase({ ...base, bg: 3 }), null); assert.strictEqual(L.readScreenBase(null), 'nosession');
+  assert.ok(main.includes("if (L.readScreenOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
+  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 2, 'readCanSendScreen 을 부르는 곳은 미리 잠금 판정과 readSendChecked 의 gate 뿐이다');
+});
 t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는 그대로다(readCanSendForce·readForceOk)', () => {
   const T0 = 1700000000000;
   const base = { claudeUp: true, hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', hooked: true, ux: 'idle', bg: 0, bracketed: true, quietMs: 5000, dirty: false, rawState: 'idle', recAt: T0, talkRole: 'assistant', talkAt: T0, inAt: T0 - 60000, startAt: T0 - 600000, talkUserAt: T0 - 30000 };
@@ -8498,8 +8530,8 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, claudeUp: false }), { ...touched, claudeUp: false }), true, '시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다: 답변 기록이 있으면 넘긴다');
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, knownName: '' }), { ...touched, knownName: '' }), false, 'claude 이름을 기억하지 못했으면 넘기지 않는다');
   assert.strictEqual(L.readForceBase({ ...touched, claudeUp: false, bracketed: false }), 'nosession'); assert.strictEqual(L.readForceBase(null), 'nosession');
-  assert.ok(/const baseOf = clear \? L\.readForceBase : L\.readFirstBase;/.test(main), '슬래시 길은 readFirstBase 를 그대로 쓴다');
-  assert.ok(/ctx: clear \? \{ \.\.\.readCtxOf\(w, n\), claudeUp: true \} : readCtxOf\(w, n\)/.test(main), '붙여넣은 뒤 확인도 같은 공통 조건을 쓴다');
+  assert.ok(/const baseOf = screen \? L\.readScreenBase : clear \? L\.readForceBase : L\.readFirstBase;/.test(main), '슬래시 길은 readFirstBase 를 그대로 쓴다');
+  assert.ok(/ctx: screen \? L\.readScreenCtx\(readCtxOf\(w, n\)\) : clear \? \{ \.\.\.readCtxOf\(w, n\), claudeUp: true \} : readCtxOf\(w, n\)/.test(main), '붙여넣은 뒤 확인도 같은 공통 조건을 쓴다');
   assert.ok(/const g = gate\(readCtxOf\(w, Date\.now\(\)\)\); if \(g\.ok\) \{ snap = sn; break; \} if \(g\.reason !== 'settling'\) return \{ ok: false, reason: 'force-cleared' \};/.test(main), '지운 뒤에는 출력이 조용해질 때까지 기다린다');
 });
 t('Finder에서 보기: 링크 폴더·없는 폴더·남의 폴더를 거부하고 렌더러가 준 경로를 쓰지 않는다(wsRevealVerdict)', () => {
@@ -9176,8 +9208,8 @@ t('압축 중 맡아 둔 글: 렌더러·main 연결(원문 검사)', () => {
   assert.ok(/if \(readHoldMode\(\) \|\| \(readHolds\.has\(readCurId\) && readCurId === activeId && !readSending\)\) \{ readHoldAdd\(\); return; \}/.test(sendNow));
   const add = cut(rs, 'function readHoldAdd()', 'function readHoldRestore(');
   assert.ok(!/window\.maru\./.test(add) && !/readSend/.test(add), '맡아 둘 때는 어떤 IPC 도 부르지 않는다');
-  const mode = cut(rs, 'function readHoldMode()', 'function renderReadHolds()');
-  assert.ok(/readSessSrc\(\) === 'precompact'/.test(mode) && /readLock\(\) === 'busy'/.test(mode) && /readUx\(\) !== 'waiting'/.test(mode));
+  const mode = cut(rs, 'function readHoldWhy()', 'function renderReadHolds()');
+  assert.ok(/readSessSrc\(\) === 'precompact'\) return lock === 'busy' \? 'comp' : ''/.test(mode) && /readUx\(\) === 'waiting'\) return ''/.test(mode) && rs.includes("const READ_READY_HOLD = ['settling', 'notclaude', 'starting', 'first', 'first-touched', 'failed'];") && /READ_READY_HOLD\.includes\(lock\) \? 'ready' : ''/.test(mode));
   const lock = cut(rs, 'function readLock()', 'function readBusySend()');
   assert.ok(/if \(readSessSrc\(\) === 'precompact'\) return 'busy';/.test(lock) && /if \(ux === 'waiting'\) return 'wait';/.test(lock), 'readLock 은 그대로');
   assert.strictEqual((rs.match(/readHoldSend\(/g) || []).length, 2, '정의 하나와 호출 하나');

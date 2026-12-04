@@ -5656,6 +5656,36 @@ function readForceOk(r, c) { return !!r && r.ok === false && (r.reason === 'touc
 // 뺄 수 있는 근거: readCanSendForce 가 통과했다 = 이 pty 가 뜬 뒤의 Stop 훅 기록과 답변 줄이 있다 = claude 가 이 pty 에서 떠 있었다
 function readForceBase(c) { return c && typeof c === 'object' ? readFirstBase({ ...c, claudeUp: true }) : 'nosession'; }
 
+// ---- 읽기 화면에서 화면을 확인하며 보내는 길(R34): 터미널을 열어야만 풀리던 거부를 화면 확인으로 대신한다 ----
+// readCanSend 가 failed(답변으로 끝나지 않은 턴)·first(훅 기록 없음, 낡은 기록, 대화 기록 없음)·touched·draft 로 막거나, 백그라운드 작업만 남아 busy 로 막는 경우의 진입 판정. readCanSend·readCanSendFirst·readCanSendForce 의 본문은 건드리지 않는다.
+// 훅이 아는 상태(waiting, 진행 중인 턴)는 그대로 거부한다. 훅이 모르는 상태(끊긴 턴, 시작 전, 백그라운드 작업 뒤)는 이 판정이 아니라 main 의 readSendChecked 가 터미널 화면으로 가린다: 빈 입력줄 상자가 보이고 `esc to interrupt` 와 선택 창 흔적이 없을 때만 쓴다
+// @MX:ANCHOR [read-can-send-screen] 화면을 확인하며 보내는 길의 진입 판정
+// @MX:SPEC docs/specs/reading-view.md
+// @MX:WARN 화면 확인 없이 이 판정만으로 쓰지 않는다. waiting 과 진행 중인 턴을 풀지 않는다
+// @MX:REASON 이 판정이 넘기는 상태에는 훅 기록이 없거나 낡았다. 권한 질문·폴더 신뢰 질문·선택 창이 떠 있는지는 화면만 안다
+// 공통 조건(readFirstBase)에 넘길 문맥: claudeUp 과 백그라운드 작업 수를 보지 않게 바꾼다. claudeUp 을 대신하는 근거는 앞에 있는 프로세스가 기억한 claude 이름이라는 것과 화면의 입력줄 상자다. 백그라운드 작업이 다음 턴을 스스로 시작해 확인 창이 뜨는 경우는 Enter 직전 화면 확인이 가린다
+function readScreenCtx(c) { return { ...c, claudeUp: true, bg: typeof c.bg === 'number' && c.bg > 0 ? 0 : c.bg }; }
+function readScreenBase(c) { return c && typeof c === 'object' ? readFirstBase(readScreenCtx(c)) : 'nosession'; }
+function readCanSendScreen(c) {
+  try {
+    if (!c || typeof c !== 'object') return { ok: false, reason: 'nosession' };
+    const bad = readScreenBase(c); if (bad) return { ok: false, reason: bad };
+    if (c.rawState === 'waiting') return { ok: false, reason: 'waiting' };
+    if (c.ux !== 'idle' && c.ux !== 'none') return { ok: false, reason: 'nosession' };
+    if (c.ux !== 'idle' && c.rawState === 'busy') return { ok: false, reason: 'busy' };
+    if (!(Number.isFinite(c.quietMs) && c.quietMs >= READY_QUIET_MS)) return { ok: false, reason: 'settling' };
+    return { ok: true };
+  } catch { return { ok: false, reason: 'nosession' }; }
+}
+// readCanSend 의 거부(r)를 화면 확인 길로 넘겨도 되는가(순수): 이유가 failed·first·touched·draft 이거나, 백그라운드 작업만 남은 busy 일 때. 가라앉기(settling)는 보지 않는다(부르는 쪽이 readCanSendScreen 으로 다시 본다)
+function readScreenOk(r, c) {
+  if (!r || r.ok !== false || !c || typeof c !== 'object') return false;
+  const bgOnly = r.reason === 'busy' && c.ux !== 'busy' && c.rawState !== 'busy' && typeof c.bg === 'number' && c.bg > 0;
+  if (!(r.reason === 'failed' || r.reason === 'first' || r.reason === 'touched' || r.reason === 'draft' || bgOnly)) return false;
+  const g = readCanSendScreen(c);
+  return g.ok === true || g.reason === 'settling';
+}
+
 // ---- 읽기 화면 입력창: 세션의 첫 메시지만 다루는 길(readCanSend 는 이 경우 'first' 로 거부한다. 거기에는 손대지 않는다) ----
 // 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
 // c = readCanSend 의 c + { inN(pty 입력 횟수, markIn 마다 오른다), launchInN(앱이 claude 실행 줄을 쓴 직후의 inN; 없으면 0), claudeUp, claudeUpAt(claudeUp 이 참이 된 시각), now }  -> { ok:true } | { ok:false, reason }
@@ -5971,6 +6001,7 @@ function stopScreenState(snap) {
     if (pbOutsideTrace(lines, a, b)) return none;
     const key = stopKeyShown(lines, a, b); const any = stopKeyAnywhere(lines, a, b);
     if (promptBoxCheck(snap).ok) return { box: 'empty', key, any };
+    for (let i = a + 1; i < b; i++) if (/^[❯>]\s*\d+\s*[.)]/.test(lines[i].replace(/^[\s│]+/, ''))) return none; // 상자 안에 커서 표시가 붙은 번호 선택지가 있다: 입력줄이 아니라 선택 창일 수 있다. 쓰던 글로 보지 않는다(지우는 Ctrl+C 를 쓰지 않게)
     const parts = [];
     for (let i = a + 1; i < b; i++) {
       let t = plain[i].replace(/^[\s│]+/, '');
@@ -7479,7 +7510,7 @@ const api = {
   hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
   PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge, pastRowView, pastAgo, pastNoticeKey, pastSkipRecent, PAST_MAX_BYTES,
   READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX, readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey,
-  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readForceBase, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
+  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readForceBase, readCanSendScreen, readScreenBase, readScreenCtx, readScreenOk, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
   readRegular, cleanName, welcomeView, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes, welcomeDog, CONFETTI_N, CONFETTI_MS,defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
   HOOK_EVENTS, HOOK_SCRIPTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, sanitizeUpdate, cleanVersion, updCtaView, updKeepAvailable,
   SETTINGS_PANES, settingsPaneUrl, projectSlug, CAL_SCRIPT, parseCalendarOutput, calMonthScript, calMonthDateSetup, parseCalendarMonth, calDayScript, calDayDateSetup, parseCalendarDay, calNotes, CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, calDayJobStale, calDayVictim, calDayAfterFail, CAL_DAY_FRESH_MS,
