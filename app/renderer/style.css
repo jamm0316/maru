@@ -1024,6 +1024,8 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-surf-next-l{margin:0;font-size:12px;line-height:1.4;color:var(--mute)}
 .read-first{margin:auto;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .read-first p{margin:0;color:var(--mute)}
+.read-first .read-prev-btn{margin-top:4px}
+.read-first .read-prev-err{font-size:13px;color:var(--neg)}
 .read-first .read-bring{max-width:52ch;font-size:13px;word-break:keep-all}
 /* 좁은 폭은 읽기 영역(.read-surf)의 폭 기준(컨테이너 쿼리). 혼자 남는 마지막 칸은 두 칸을 차지한다 */
 @container (max-width:560px){

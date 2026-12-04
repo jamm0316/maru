@@ -7645,6 +7645,27 @@ t('readSendRoute·readSendRouteLock: 보내기와 미리 잠금이 같은 길을
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
   assert.ok(main.includes('const rt = L.readSendRoute(ctx, L.stopValid(ctx, stopInfoOf(w))).route;'));
 });
+t('/clear 뒤 이전 대화 다시 열기(R36): 옛 세션 id 를 적는 조건과 버리는 조건(clearPrevSid·prevSidDrop), main·렌더러 연결', () => {
+  const A = '11111111-1111-4111-8111-111111111111'; const B = '22222222-2222-4222-8222-222222222222';
+  assert.equal(L.clearPrevSid({ source: 'clear', sid: B }, A), A);
+  assert.equal(L.clearPrevSid({ source: 'clear', sid: A }, A), null, '새 id 와 같으면 적지 않는다');
+  assert.equal(L.clearPrevSid({ source: 'startup', sid: B }, A), null); assert.equal(L.clearPrevSid({ source: 'compact', sid: B }, A), null); assert.equal(L.clearPrevSid({ source: 'resume', sid: B }, A), null);
+  assert.equal(L.clearPrevSid({ source: 'clear', sid: B }, null), null); assert.equal(L.clearPrevSid({ source: 'clear', sid: B }, '../x'), null); assert.equal(L.clearPrevSid(null, A), null);
+  assert.equal(L.prevSidDrop(A, A, B), false, '/clear 직후: 훅 상태 파일은 아직 옛 세션을 가리킨다. 버리지 않는다');
+  assert.equal(L.prevSidDrop(B, A, B), true, '새 대화에서 첫 글이 나갔다: 버린다');
+  assert.equal(L.prevSidDrop(A, B, null), true, '앱을 다시 켤 때 적은 포인터는 훅이 보이면 버린다(전과 같다)');
+  assert.equal(L.prevSidDrop(null, A, B), false); assert.equal(L.prevSidDrop(A, null, null), false);
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.ok(main.includes('w.sessInN = L.sessBaseInN(s, w.ptyInAt, w.ptyInN, nowMs); notePrevOnClear(w, s); }'), '표지를 처음 본 때 한 번만 적는다');
+  assert.ok(main.includes('const old = L.clearPrevSid(s, hookSessionUuid(w) || w.claudeSid);') && main.includes('w.prevSid = old; w.prevClearSid = s.sid; saveWsLater();'));
+  assert.ok(main.includes("if (!dec || dec.action !== 'resume') return;"), '대화 기록이 없는 세션은 적지 않는다');
+  assert.ok(main.includes('if (dec.recent && !w.prevClearSid && !(await confirmBox('), '/clear 로 적은 세션은 이 탭의 것이다: 다른 곳에서 열려 있는지 묻지 않는다');
+  assert.ok(main.includes('if (L.prevSidDrop(sid, w.prevSid, w.prevSid ? w.prevClearSid : null)) { w.prevSid = null; w.prevClearSid = null; changed = true; }'));
+  assert.ok(main.includes('prevClear: !!w.prevSid && !!w.prevClearSid && w.id === activeId,'));
+  const r = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(r.includes("res = await window.maru.resumePrevious(id);") && r.includes("el('button', 'btn read-prev-btn', T('read.prev.open'))"));
+  for (const k of ['read.cleared', 'read.prev.open', 'read.prev.fail', 'read.prev.gone']) for (const lang of ['ko', 'en']) { const v = I.STR[lang][k]; assert.ok(typeof v === 'string' && v !== '' && !/Claude/.test(v), lang + ' ' + k); }
+});
 t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방향키와 Enter 를 쓴다(원문 고정)', () => {
   const src = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
   const a = src.indexOf("ipcMain.handle('read:perm-pick'"); const b = src.indexOf('\n});', a);

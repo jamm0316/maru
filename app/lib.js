@@ -502,6 +502,19 @@ function noteVisible({ kind, shownAt, now }) {
   return !Number.isFinite(shownAt) || now - shownAt < 8000;
 }
 // 새 세션에서 사용자가 첫 프롬프트를 보냈으면(글자를 넣고 Enter) 이전 세션 포인터(prevSid)를 버린다
+// /clear 뒤 「이전 대화 다시 열기」: 세션 시작 표지(source: clear)를 처음 본 때, 되돌아갈 옛 세션 id 를 정한다(순수). 없으면 null.
+// oldSid = 그때 앱이 아는 세션 id(훅 상태 파일의 값이 먼저, 없으면 앱이 기억한 값). 표지의 새 id 와 같거나 uuid 가 아니면 적지 않는다
+function clearPrevSid(mark, oldSid) {
+  if (!mark || mark.source !== 'clear' || !validSessionUuid(oldSid) || mark.sid === oldSid) return null;
+  return oldSid;
+}
+// 주기 동기화가 옛 세션 포인터(prevSid)를 버릴 때인가(순수). clearNewSid = /clear 로 생긴 새 세션 id(없으면 null: 앱을 다시 켤 때 적은 포인터).
+// /clear 로 적은 포인터는 훅이 새 세션을 가리킬 때(새 대화에서 첫 글이 나갔다)에만 버린다. 훅 상태 파일은 /clear 직후에도 옛 세션을 가리킨다
+function prevSidDrop(hookSid, prevSid, clearNewSid) {
+  if (!prevSid || !hookSid) return false;
+  if (clearNewSid == null) return true;
+  return hookSid !== prevSid;
+}
 function shouldDropPrev({ data, typedN, hasPrev }) {
   if (!hasPrev || typeof data !== 'string' || !data.includes('\r')) return false;
   return typedN >= 2 || /[^\r\n]/.test(data.replace(/\x1b\[[0-9;?<>=! ]*[@-~]/g, ''));
@@ -7633,7 +7646,7 @@ const api = {
   hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
   PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge, pastRowView, pastAgo, pastNoticeKey, pastSkipRecent, PAST_MAX_BYTES,
   READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX, readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey,
-  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readSendRoute, readSendRouteLock, termPerm, termPermSig, termPermCanPick, termPermKind, readForceBase, readCanSendScreen, readScreenBase, readScreenCtx, readScreenOk, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
+  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readSendRoute, readSendRouteLock, clearPrevSid, prevSidDrop, termPerm, termPermSig, termPermCanPick, termPermKind, readForceBase, readCanSendScreen, readScreenBase, readScreenCtx, readScreenOk, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
   readRegular, cleanName, welcomeView, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes, welcomeDog, CONFETTI_N, CONFETTI_MS,defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
   HOOK_EVENTS, HOOK_SCRIPTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, sanitizeUpdate, cleanVersion, updCtaView, updKeepAvailable,
   SETTINGS_PANES, settingsPaneUrl, projectSlug, CAL_SCRIPT, parseCalendarOutput, calMonthScript, calMonthDateSetup, parseCalendarMonth, calDayScript, calDayDateSetup, parseCalendarDay, calNotes, CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, calDayJobStale, calDayVictim, calDayAfterFail, CAL_DAY_FRESH_MS,

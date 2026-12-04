@@ -1671,13 +1671,30 @@
     for (const [btn, show] of todo) if (btn.hidden === show) btn.hidden = !show;
     for (const [btn, show] of todo) { const tx = btn.previousElementSibling; if (tx) tx.classList.toggle('over', show && tx.classList.contains('fold')); } // 넘친 접힌 글만 아래쪽을 흐리게 한다
   }
+  let readPrevShown = false; let readPrevBusy = false; let readPrevErr = ''; let readPrevErrId = ''; // 빈 화면의 「이전 대화 다시 열기」: 지금 그려진 상태, 여는 중, 실패 문구 키
+  const readPrevClear = () => { const w = wsList.find((x) => x.id === readCurId); return !!w && w.prevClear === true && readCurId === activeId; };
+  async function readPrevOpen() {
+    if (readPrevBusy || modalOpen()) return;
+    const id = readCurId; if (!id || id !== activeId) return;
+    readPrevBusy = true; readPrevErr = ''; readPrevErrId = id; readRender();
+    let res = null; try { res = await window.maru.resumePrevious(id); } catch (x) { res = null; }
+    readPrevBusy = false;
+    if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && res.reason === 'no-transcript' ? 'gone' : 'fail';
+    if (readCurId === id) readRender();
+  }
   function readRender() {
     const hidden = readEl.hidden; // 숨은 동안은 크기가 0 이라 스크롤을 셈하지 않는다(다시 보일 때 readRestoreScroll 이 위치를 되돌린다)
     const near = hidden ? false : readNearBottom(); const top = hidden ? 0 : readBody.scrollTop; const force = readForceBottom || readTail || Date.now() < readSentUntil;
     const frag = []; // 새 목록의 자식들. 그림이 든 지난 답변 항목은 기존 노드 그대로 들어온다
     if (readMore) frag.push(el('p', 'read-old', T('read.old')));
     if (!readItems.length && readLoaded) { // 대화가 비었다: 앱 자체 안내. 첫 메시지도 아래 입력창으로 보낸다(화면 확인 길, R34)
-      const f = el('div', 'read-first'); f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring')));
+      const f = el('div', 'read-first'); const pc = readPrevClear(); readPrevShown = pc;
+      if (pc) { // /clear 뒤: 새 대화에 첫 글을 보내기 전까지 이전 대화를 다시 열 수 있다
+        const pb = el('button', 'btn read-prev-btn', T('read.prev.open')); pb.type = 'button'; pb.disabled = readPrevBusy;
+        pb.addEventListener('click', readPrevOpen);
+        f.append(el('p', 'read-empty', T('read.cleared')), el('p', '', T('read.first')), pb);
+        if (readPrevErr && readPrevErrId === readCurId) { const pe = el('p', 'read-prev-err', T('read.prev.' + readPrevErr)); pe.setAttribute('role', 'alert'); f.append(pe); }
+      } else f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring')));
       frag.push(f);
     }
     let mi = 0; // 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
@@ -2058,6 +2075,7 @@
     return true;
   }
   function renderReadInput() {
+    if (readLoaded && !readItems.length && readPrevClear() !== readPrevShown) { if (!readPrevClear()) readPrevErr = ''; readRender(); } // 빈 화면의 「이전 대화 다시 열기」를 작업 공간 목록의 값에 맞춘다
     const lock = readLock(); const wait = lock === 'wait';
     const holdMode = readHoldMode(); // 압축 중: 잠금 안내 대신 "압축이 끝난 뒤 보낸다" 안내를 보이고 Enter 는 글을 맡아 둔다
     const lockKey = holdMode ? (readHoldWhy() === 'ready' ? 'readyhold' : 'comphold') : lock;

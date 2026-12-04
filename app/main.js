@@ -214,8 +214,17 @@ function sessLive(w) {
   const rec = readAgentState(w);
   const nowMs = Date.now();
   if (!L.sessAlive(s, rec ? rec.atMs : NaN, w.ptyStartAt, { now: nowMs })) return null;
-  if (w.sessSeenAt !== s.at || w.sessSeenSid !== s.sid || w.sessSeenSrc !== s.source) { w.sessSeenAt = s.at; w.sessSeenSid = s.sid; w.sessSeenSrc = s.source; w.sessInN = L.sessBaseInN(s, w.ptyInAt, w.ptyInN, nowMs); } // 기준 시각 = min(표지 시각, 처음 본 시각)
+  if (w.sessSeenAt !== s.at || w.sessSeenSid !== s.sid || w.sessSeenSrc !== s.source) { w.sessSeenAt = s.at; w.sessSeenSid = s.sid; w.sessSeenSrc = s.source; w.sessInN = L.sessBaseInN(s, w.ptyInAt, w.ptyInN, nowMs); notePrevOnClear(w, s); } // 기준 시각 = min(표지 시각, 처음 본 시각)
   return s;
+}
+// /clear 표지를 처음 본 때: 되돌아갈 옛 세션 id 를 적는다(읽기 화면의 「이전 대화 다시 열기」). 새 대화에 첫 글을 보내면 지금의 prevSid 규칙대로 버린다
+function notePrevOnClear(w, s) {
+  if (!resumeActive() || !w.term) return;
+  const old = L.clearPrevSid(s, hookSessionUuid(w) || w.claudeSid);
+  if (!old) return;
+  let dec = null; try { dec = L.decideTodoOpen({ sid: old, cwd: w.cwd }, { projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: [], fs: decisionFs }); } catch { dec = null; }
+  if (!dec || dec.action !== 'resume') return; // 글을 한 번도 보내지 않은 세션에는 대화 기록이 없다: 다시 열 것이 없으므로 적지 않는다(ws:resume-prev 와 같은 판정)
+  w.prevSid = old; w.prevClearSid = s.sid; saveWsLater();
 }
 // sessLive 와 같은 판정이지만 기준값(sessSeen*·sessInN)을 쓰지 않는다: 목록 줄이 모든 작업 공간을 훑어도 보내기 판정의 입력을 바꾸지 않게 한다
 function sessPeek(w) {
@@ -1098,7 +1107,7 @@ function syncHookSids() {
     const sid = hookSessionUuid(w);
     if (!sid) continue;
     if (sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); changed = true; }
-    if (w.prevSid) { w.prevSid = null; changed = true; } // 훅이 보였다 = 새 세션에서 첫 프롬프트가 나갔다: 옛 세션 포인터를 버린다
+    if (L.prevSidDrop(sid, w.prevSid, w.prevSid ? w.prevClearSid : null)) { w.prevSid = null; w.prevClearSid = null; changed = true; } // 훅이 보였다 = 새 세션에서 첫 프롬프트가 나갔다: 옛 세션 포인터를 버린다. /clear 로 적은 포인터는 훅이 새 세션을 가리킬 때만 버린다
   }
   return changed;
 }
@@ -1241,7 +1250,7 @@ const wsView = () => {
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
     const ux = w.ask && w.id !== activeId ? 'waiting' : derivedState(w, state); // 다른 작업 공간에서 질문 카드가 기다리고 있다: 목록에 확인 필요로 보인다(열면 카드가 뜬다)
-    const v = { id: w.id, title: w.title, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
+    const v = { id: w.id, title: w.title, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, prevClear: !!w.prevSid && !!w.prevClearSid && w.id === activeId, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
       sess: w.id === activeId && w.term ? sessView(w, now) : null, // 살아 있는 세션 시작 표지의 { source, at }(활성 작업 공간만; 아니면 null)
       sub: !w.fx && L.maruEligible(w), // 사용자가 이 작업 공간 아래에 하위 세션을 직접 열 수 있다(마루가 요청한 하위 세션의 부모와 같은 자격)
       parentId: o.depth === 1 ? w.parentId : null, depth: o.depth, project: w.project || null, team: L.teamChip(w.squad, FAKE_SQ_UI ? fakeSquads() : squads), loc: L.currentLocation({ recCwd: rec && rec.cwd, cwd: w.cwd, cwdReal: w.cwdReal }),
@@ -1984,7 +1993,7 @@ ipcMain.handle('ws:resume-prev', async (e, id) => {
   const dec = L.decideTodoOpen({ sid: w.prevSid, cwd: w.cwd }, { projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: decisionFs });
   if (dec.action === 'switch') { activate(dec.wsId); return { ok: true, mode: 'switched' }; } // 이미 다른 탭에서 열려 있다
   if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-transcript' ? 'no-transcript' : 'no-folder' };
-  if (dec.recent && !(await confirmBox(tr('dlg.resumeLive.title'), tr('dlg.resumeLive.detail'), tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };
+  if (dec.recent && !w.prevClearSid && !(await confirmBox(tr('dlg.resumeLive.title'), tr('dlg.resumeLive.detail'), tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };
   if (wsOf(id) !== w || !w.term) return { ok: false, reason: 'invalid' };
   w.restartResume = dec.sid; w.restartTicket = { src: 'resume-prev', at: Date.now(), gen: w.ptyGen }; // 렌더러가 화면을 비우고 pty:restart 를 부르면 spawnPty 가 --resume 을 붙인다. 표지의 출처(resume-prev)로 읽기 화면 길과 구분한다
   sendToRenderer('pty:restart-request', w.id);
