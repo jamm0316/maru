@@ -77,7 +77,8 @@
 | 레벨 표시와 성장도 막대 | .lv, .bar-fill |
 | 주 단추 채움 | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」) |
 | 새 판 알림 단추(머리줄, 새 판이 있을 때만) | .upd-cta(1px --or 테두리, --or 글자·아이콘. 채움 없음. 채움은 .lv 와 주 단추 자리다) |
-| 활성·대기 상태 표시(오른쪽 아래 상태 표지, 대기는 --or) | .ws .sb.busy, .ws .sb.waiting, .ws .sb.waiting::after, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-rail-dot.busy, .read-rail-dot.wait, 키프레임 breathe |
+| 활성·대기 상태 표시(오른쪽 아래 상태 표지, 대기는 --or) | .ws .sb.busy, .ws .sb.waiting, .ws .sb.waiting::after, .party-row.working .pd, .sq-dot, .term-bar .accent, .read-term-btn.wait .read-term-dot, 키프레임 breathe |
+| 작업 공간의 안 읽음 표시(얼굴 둘레, 줄 바탕색 틈 2px 밖의 2px --or 고리. 사용자가 정했다) | .ws.unread .dog |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
@@ -95,7 +96,6 @@
 | 예전 주황 자리 | 지금 |
 |---|---|
 | 선택된 작업 공간·항목 | --sel 바탕 + --line2 테두리(작업 공간은 왼쪽 2px --ink 막대 추가) |
-| 작업 공간의 안 읽음 표시 | 상태 점에 겹친 6px --ink 점(.ws .ud) |
 | 작은 단추·알약 단추의 테두리와 글자 | --line2 테두리, --ink 또는 --soft 글자 |
 | 호버 | 위 사다리(--box 또는 --box2 바탕), 단추는 --mute 테두리 |
 | 태그 | --box2 바탕 + --soft 글자 |
@@ -105,7 +105,7 @@
 | 입력창 포커스 | --mute 테두리 |
 | 원격 토글 켜짐 | --pos |
 | 경고 문구·경고 띠, 확인 필요·위험 표지, 답변 화면의 warn | --warn(노랑은 위험·경고에만 쓴다) |
-| 입력 대기(사용자의 답을 기다림) | 주황 계열: 글자 --or2 + --box 바탕, 점 --or |
+| 입력 대기(사용자의 답을 기다림) | 주황 계열: 글자 --or2 + --box 바탕, 점 --or (`.read-term-btn.wait` 포함) |
 | 오류·삭제 | --neg |
 | 그래프 선·막대·범위 막대, 날씨 아이콘 | --data |
 

@@ -64,7 +64,7 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'welcome', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'memtoast', 'updcta', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'welcome', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'memtoast', 'memupd', 'updcta', 'past', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
@@ -118,7 +118,7 @@ const STATE_DIR = () => path.join(ROOT, 'data', 'state', 'app');
 const PROMPT_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'prompts');
 const REQUEST_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'requests');
 const stateFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.json') : null);
-function removeStateFile(w) { askCleanFiles(w); w.lastTranscript = null; w.lastModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); gitCache.delete(w.id); askonDrop(w); w.askDone = []; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
+function removeStateFile(w) { askCleanFiles(w); w.lastTranscript = null; w.lastModel = null; w.hookModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); gitCache.delete(w.id); askonDrop(w); w.askDone = []; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
 // 대화 기록 파일(<Claude 세션 id>.talk.jsonl; 훅이 훅 입력의 session_id 로 이름을 붙인다). 작업 공간을 닫을 때만 지운다(pty 다시 시작·앱 종료에서는 지우지 않는다: 같은 세션을 이어 열 수 있다). STATE_DIR 바로 아래의 일반 파일만
 // 작업 공간의 현재 Claude 세션 값: 훅이 알려 준 uuid(상태 파일의 transcript; 훅이 파일 이름으로 쓰는 session_id 와 같은 값) 우선, 없으면 앱이 정한 claudeSid. /clear 로 세션이 바뀌면 값도 바뀐다
 // ---- 세션 시작 표지(<앱이 터미널에 준 세션 값>.sess): 훅이 세션 시작·/clear·/compact 때 통째로 바꿔 쓴다. 내용은 믿지 않고 형식을 검사한다(L.sessParse) ----
@@ -524,6 +524,17 @@ function leadModel(w) {
   if (w && id) w.lastModel = id; // 한 번도 못 읽었을 때만 프로젝트 설정값
   return L.shortModelName(id) || L.shortModelName(w && w.lastModel) || L.shortModelName(projectModel()) || '—';
 }
+// 읽기 화면의 모델 표시(reading-view.md R29): 훅 기록의 model 값 -> 훅 기록이 가리키는 대화 기록(transcript)의 마지막 답변 모델 순으로 쓴다. 실제 훅 기록(Stop·UserPromptSubmit)에는 model 이 없어 둘째 길이 주로 쓰인다. 프로젝트 설정값은 쓰지 않는다. 둘 다 없으면 이 pty 에서 마지막으로 본 값을 쓴다(pty 를 새로 띄우면 지운다)
+function readModelOf(w) {
+  if (!w || !w.term) return '';
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return TEST_UI && TEST_UI.startsWith('read') ? L.readModelLabel('claude-opus-5-5') : ''; // 개발용·스모크 모드는 디스크를 읽지 않는다. 읽기 화면 개발용 모드만 가짜 값을 준다
+  try {
+    const rec = readAgentState(w); const tp = rec && rec.transcript ? rec.transcript : null;
+    const id = (rec && L.validModelId(rec.model) ? rec.model : null) || (tp ? transcriptModel(tp) : null);
+    if (L.validModelId(id)) w.hookModel = id;
+  } catch { /* 읽지 못하면 앞의 값 */ }
+  return L.readModelLabel(w.hookModel);
+}
 // @MX:ANCHOR [shell-agent-state] 훅이 쓴 상태 파일을 읽는다
 // @MX:SPEC docs/specs/app-shell.md
 function readAgentState(w) {
@@ -902,7 +913,8 @@ function rememberClaudeProc(w) {
   if (p && !L.isShellProcessName(p)) w.claudeProc = p;
 }
 // 이 작업 공간의 pty 에 쓴 시각을 적는다(읽기 입력창의 "답변 뒤 터미널 입력 없음" 판정). pty 에 쓰는 모든 자리가 쓰기 직전에 부른다. 터미널의 자동 응답은 부르지 않는다(pty:write 처리기가 가린다)
-function markIn(w) { w.ptyInAt = Date.now(); w.ptyInN = (Number.isSafeInteger(w.ptyInN) ? w.ptyInN : 0) + 1; } // ptyInN: 시각과 함께 오르는 입력 횟수. 첫 메시지 길은 밀리초 시각의 같음이 아니라 이 횟수로 "입력이 없었다"를 본다
+// src: 이 입력의 출처 이름(user·rc·rate·choice·stop·meet·drop·sub·read·boot). 화면 안내 문구를 고르는 데만 쓰고 보내기 판정에는 쓰지 않는다
+function markIn(w, src) { w.ptyInAt = Date.now(); w.ptyInN = (Number.isSafeInteger(w.ptyInN) ? w.ptyInN : 0) + 1; w.ptyInSrc = typeof src === 'string' ? src : ''; } // ptyInN: 시각과 함께 오르는 입력 횟수. 첫 메시지 길은 밀리초 시각의 같음이 아니라 이 횟수로 "입력이 없었다"를 본다
 const PROC_WATCH_MS = 30000; // 앱이 claude 를 띄운 뒤 이 안에서만 이름을 다시 시도한다(래퍼 스크립트가 exec 하기 전에 붙여넣기 모드 켬이 온 경우)
 function trackBracketed(w, d) { // 순서·청크 경계 처리는 lib.js 의 bpStep(순수 함수, 시험 대상)
   const wasUp = w.claudeUp === true;
@@ -965,12 +977,13 @@ function spawnPty(w, cols, rows) {
   w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
   const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
   w.resumeSid = resume; w.pendingResume = null; w.startedAt = Date.now(); w.cols = cols; w.rows = rows; w.launchResumed = !!resume;
-  const fresh = !resume && !w.fx && !SMOKE && resumeActive() ? crypto.randomUUID().toLowerCase() : null; // 새 세션의 uuid 는 앱이 정한다(--session-id): 그 uuid 가 이 작업 공간의 claudeSid
-  if (resume) { w.claudeSid = resume; w.claudeSidAt = Date.now(); } else if (fresh) { w.claudeSid = fresh; w.claudeSidAt = Date.now(); saveWsLater(); } else if (!w.fx) { w.claudeSid = null; w.claudeSidAt = null; }
+  const pick = !resume && w.pendingPick === true; w.pendingPick = false;
+  const fresh = !resume && !pick && !w.fx && !SMOKE && resumeActive() ? crypto.randomUUID().toLowerCase() : null; // 새 세션의 uuid 는 앱이 정한다(--session-id): 그 uuid 가 이 작업 공간의 claudeSid
+  if (resume) { w.claudeSid = resume; w.claudeSidAt = Date.now(); saveWsLater(); } else if (fresh) { w.claudeSid = fresh; w.claudeSidAt = Date.now(); saveWsLater(); } else if (!w.fx) { w.claudeSid = null; w.claudeSidAt = null; }
   if (w.startNote) { w.noteKind = w.startNote; w.noteShownAt = null; w.startNote = null; } // 이어 열었거나 새로 시작한 이유(탭 안내용): 처음 보일 때까지 남고, 보인 뒤 몇 초만 // 앱을 다시 켜며 이어 열었거나 새로 시작한 이유(탭 안내용, 몇 초만)
   w.awaitClaude = !!w.expectClaude || !!resume; w.expectClaude = false; w.sawOff = false; w.claudeUp = false; w.claudeProc = ''; w.typedN = 0; rcReset(w);
   w.launchInAt = 0; w.launchInN = 0; w.firstPasteInAt = 0; w.firstPasteInN = 0; w.claudeUpAt = 0; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; sessCache.delete(w.id); // 첫 메시지 길: claude 실행 줄을 쓴 직후의 ptyInAt·ptyInN, 첫 붙여넣기 직후의 같은 값, claudeUp 이 참이 된 시각(새 pty 마다 지운다)
-  w.endSid = null; w.ptyStartAt = Date.now(); w.ptyInAt = 0; w.ptyInN = 0; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; // 읽기 입력창의 판정용: pty 를 띄운 시각, 그 pty 에 마지막으로 쓴 시각(markIn), 앱이 claude 실행 줄을 썼는가(이름 기억 대상), Claude 가 실제로 떴는가(sawUp: claudeSeenStep), 붙여넣기 모드 켬을 봤는가(sawOnSeen)
+  w.endSid = null; w.ptyStartAt = Date.now(); w.ptyInAt = 0; w.ptyInN = 0; w.ptyInSrc = ''; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; // 읽기 입력창의 판정용: pty 를 띄운 시각, 그 pty 에 마지막으로 쓴 시각(markIn), 앱이 claude 실행 줄을 썼는가(이름 기억 대상), Claude 가 실제로 떴는가(sawUp: claudeSeenStep), 붙여넣기 모드 켬을 봤는가(sawOnSeen)
   w.ptyGen = (Number.isSafeInteger(w.ptyGen) ? w.ptyGen : 0) + 1; w.exitCode = null; w.exitedAt = 0; w.endedResumeCache = null; w.restartTicket = null; w.restartResume = null; // ptyGen: 끝난 pty 를 가리키는 세대 값(다시 시작 요청 표지가 쓴다)
   self.onData((d) => {
     if (w.term !== self) return;
@@ -1006,18 +1019,18 @@ function spawnPty(w, cols, rows) {
     wsChanged(false);
   });
   // 스모크·시험에서는 claude 대신 echo. 평소에는 claude 가 있을 때만 교체(없으면 셸 유지)
-  if (w.fx) { markIn(w); self.write('echo ' + SMOKE_LINE + '; echo fixture-' + w.fx.name + '\r'); writeFxState(w); }
-  else if (SMOKE) { markIn(w); self.write('echo ' + SMOKE_LINE + '\r'); }
+  if (w.fx) { markIn(w, 'boot'); self.write('echo ' + SMOKE_LINE + '; echo fixture-' + w.fx.name + '\r'); writeFxState(w); }
+  else if (SMOKE) { markIn(w, 'boot'); self.write('echo ' + SMOKE_LINE + '\r'); }
   else if (ROOT) { // 래퍼가 있으면 스쿼드를 실은 claude, 없으면 그냥 claude. 이어 열기면 --resume <uuid>
     // claude 위치는 점검과 같은 resolveClaude() 로 정한다(사용자 셸 PATH 에 없는 ~/.local/bin 등). 끝나면 쓴다: 그 사이 pty 가 끝났거나 바뀌었으면(w.term !== self) 쓰지 않는다. 찾지 못하면 예전처럼 PATH 의 claude
     const wrapper = claudeWrapper();
     withTimeout(resolveClaude(), 4000, null).then((found) => {
       if (w.term !== self) return;
       const bin = found || scanClaude([]); // 시간 안에 못 정했으면 고정 위치만 동기로 훑는다. 그래도 없으면 예전 형태
-      const cmd = L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin); if (!cmd) return;
+      const cmd = L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin, pick); if (!cmd) return;
       // 기다리는 동안 맨 셸에서 Enter 가 눌렸다면 셸의 붙여넣기 모드 끔→켬이 claudeUp 으로 잘못 셀 수 있다: 줄을 쓰기 직전에 되돌린다(awaitClaude·launchResumed 는 그대로)
       w.claudeUp = false; w.claudeUpAt = 0; w.claudeProc = ''; w.sawOff = false; w.typedN = 0; w.startedAt = Date.now(); // startedAt: 이어 열기 빠른 실패 판정(resumeFailureDecision)을 claude 를 실제로 띄운 때부터 센다
-      w.watchProc = true; w.sawUp = false; markIn(w); w.sawOnSeen = false; w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN; // launchInAt·launchInN: 이 뒤 pty 입력이 없었는지 첫 메시지 길이 본다. 앱이 이 pty 에서 claude 를 띄운다: Claude 화면이 뜬 때 포그라운드 이름을 기억한다(trackBracketed)
+      w.watchProc = true; w.sawUp = false; markIn(w, 'boot'); w.sawOnSeen = false; w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN; // launchInAt·launchInN: 이 뒤 pty 입력이 없었는지 첫 메시지 길이 본다. 앱이 이 pty 에서 claude 를 띄운다: Claude 화면이 뜬 때 포그라운드 이름을 기억한다(trackBracketed)
       try { self.write(cmd); } catch { /* 이미 끝난 pty */ }
     }).catch(() => {});
   }
@@ -1242,7 +1255,9 @@ const wsView = () => {
       ask: askViewOf(w), asked: askedViewOf(w), askLeft: askLeftOf(w), askHist: w.id === activeId && Array.isArray(w.askHist) ? w.askHist.slice(-30) : [], askRej: w.id === activeId && w.askRej ? { at: w.askRej.at, why: w.askRej.why } : null, // 질문 카드: 질문 내용·답한 기록·카드가 사라진 안내는 활성 작업 공간만(다른 작업 공간의 질문은 내용을 보내지 않고 ux 'waiting' 으로만 알린다)
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
-      sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } return r.reason; })() : '',
+      src: w.id === activeId && w.term ? (typeof w.ptyInSrc === 'string' ? w.ptyInSrc : '') : '', // 마지막 터미널 입력의 출처 이름: 잠금 안내 문구를 고르는 데만 쓴다(보내기 판정에는 쓰지 않는다)
+      sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); return f.ok ? '' : f.reason === 'settling' ? '' : f.reason; } if (L.readForceOk(r, cx)) return ''; return r.reason; })() : '',
+      sf: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readForceOk(L.readCanSend(cx), cx); })() : false, // 읽기 화면 우선 보내기로 나갈 상태인가(안내 문구용. 최종 판단은 read:send)
       bs: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readCanSend(cx).reason === 'busy' && L.readCanSendBusy(readCtxBusy(w, now)).ok; })() : false }; // bs: 작업 중에도 대기열에 넣어 보낼 수 있는가(렌더러는 입력창을 잠그지 않는다; 판단은 read:send 가 다시 한다) // sr: 읽기 화면 입력창의 미리 잠금용(활성 작업 공간만; 최종 판단은 read:send 가 다시 한다). rc 는 시간에 따라 바뀐다: 렌더러가 1초마다 ws:get 을 하므로 60초 진행 중 표시가 끝나는 순간도 따로 알릴 필요가 없다
     if (FAKE_HIER && w.fakeView) return { ...v, ...(FAKE_RC ? { rc: FAKE_RC, cc: true } : {}), ...w.fakeView, state: w.fakeView.state || state }; // fakeView 에 rc 를 직접 줄 수도 있다
     return v;
@@ -1308,6 +1323,7 @@ async function closeWorkspace(id) {
       if (ans.response !== 0) return { ok: false, reason: 'cancel' };
       if (!wss.has(id)) return { ok: true };
     }
+    pastRemember(w);
     const tsid = talkSid(w); killPty(w); removeStateFile(w); removeTalkFile(w, tsid); dropPromptFile(w);
     const idx = wsOrder().findIndex((x) => x.id === id);
     wss.delete(id); reportSum.delete(id); pasteForgetWs(id);
@@ -1453,6 +1469,7 @@ function buildMenu() {
     { role: 'editMenu' },
     { label: tr('menu.workspace'), submenu: [
       { label: tr('menu.newWs'), accelerator: 'CmdOrCtrl+T', click: () => { newWorkspaceFlow(); } },
+      { label: tr('menu.past'), click: () => { showWindow(); sendToRenderer('ui:open-past'); } },
       { label: tr('menu.newSub'), enabled: !!subMenuTarget(), click: () => { const t = subMenuTarget(); if (t) { showWindow(); sendToRenderer('ui:open-sub', t.id); } } }, // 활성 작업 공간이 마루면 그 아래, 아니면 첫 마루 작업 공간 아래
       { label: tr('menu.closeWs'), accelerator: 'CmdOrCtrl+W', click: () => {
         if (!win || win.isDestroyed() || !win.isVisible()) return;
@@ -1930,7 +1947,7 @@ ipcMain.on('pty:write', (e, id, data) => {
   if (L.isUserInput(data)) w.typedN = (w.typedN || 0) + 1; // 터미널이 스스로 보내는 응답은 입력으로 세지 않는다
   if (L.shouldDropPrev({ data, typedN: w.typedN || 0, hasPrev: !!w.prevSid })) { w.prevSid = null; saveWsLater(); } // 새 세션에서 첫 프롬프트를 보냈다
   w.draft = L.draftStep(w.draft, data); // 입력줄에 보내지 않은 글이 있을 것 같은가(원격 토글이 쓰던 글을 건드리지 않게)
-  if (!L.isPassiveTermInput(data)) markIn(w); // 터미널의 자동 응답(포커스·커서 위치·장치 속성·상태 보고·시작 질문의 답)과 단추 없는 마우스 움직임 보고만 입력이 아니다. 조금이라도 다르면 입력(isUserInput 은 방향키까지 응답으로 봐서 쓰지 않는다)
+  if (!L.isPassiveTermInput(data)) markIn(w, 'user'); // 터미널의 자동 응답(포커스·커서 위치·장치 속성·상태 보고·시작 질문의 답)과 단추 없는 마우스 움직임 보고만 입력이 아니다. 조금이라도 다르면 입력(isUserInput 은 방향키까지 응답으로 봐서 쓰지 않는다)
   w.term.write(data);
 });
 // 사용자가 이 작업 공간 터미널에서 Esc 를 눌렀다(렌더러가 신뢰된 keydown 만 보낸다). busy/waiting 일 때만 시각을 적는다. 상태 파일은 쓰지 않는다
@@ -1977,6 +1994,64 @@ ipcMain.handle('ws:activate', (e, id) => { if (!wsFrom(e, id)) return false; act
 ipcMain.handle('ws:new', (e) => (fromMain(e) ? newWorkspaceFlow() : { ok: false, reason: 'invalid' })); // 경로는 렌더러가 주지 않는다(main 의 폴더 선택창)
 ipcMain.handle('ws:close', (e, id) => (wsFrom(e, id) ? closeWorkspace(id) : { ok: false, reason: 'invalid' }));
 // 작업 공간 이름 변경: 제목은 main 이 다시 무해화·40자 상한을 적용하고(비면 거부, 기존 제목 유지), 다른 작업 공간과 겹치면 " 2" 를 붙인다(자기 자신의 현재 제목은 겹침 대상이 아니다)
+// 작업 공간 폴더를 Finder 에서 보인다. 렌더러는 작업 공간 id 만 보낸다(경로는 main 이 가진 w.cwd). pty 에는 아무것도 쓰지 않는다
+ipcMain.handle('ws:reveal', (e, id) => {
+  const w = wsFrom(e, id);
+  if (!w || typeof w.cwd !== 'string' || !w.cwd) return { ok: false, reason: 'invalid' };
+  if (ASK_FAKE()) return { ok: false, reason: 'invalid' }; // 시험·스모크 모드는 바깥 앱을 부르지 않는다
+  let lst = null; let st = null; let real = '';
+  try { lst = fs.lstatSync(w.cwd); real = fs.realpathSync(w.cwd); st = fs.statSync(real); } catch { /* 없음: 판정이 no-folder 로 거부한다 */ }
+  const v = L.wsRevealVerdict({ lst, st, real, uid: process.getuid() });
+  if (!v.ok) return { ok: false, reason: v.reason };
+  try { shell.showItemInFolder(v.path); } catch { return { ok: false, reason: 'no-folder' }; }
+  return { ok: true };
+});
+// ---- 답변 속 경로 열기 ----
+// 후보 글(답변 속 코드 조각)을 작업 공간 폴더 기준으로 풀고 판정한다. 통과하면 { ok: true, path: realpath }
+// 작업 공간 폴더 밖을 가리키는 글은 파일 시스템을 보지 않고 거부한다(응답 없는 볼륨의 경로로 읽기 화면을 멈추지 못하게)
+async function openResolve(w, text, base) {
+  try {
+    if (!w || typeof w.cwd !== 'string' || !w.cwd) return { ok: false, reason: 'invalid' };
+    const c = L.readPathCand(text);
+    if (!c) return { ok: false, reason: 'invalid' };
+    const abs = path.resolve(c.startsWith('/') ? c : c.startsWith('~/') ? path.join(os.homedir(), c.slice(2)) : path.join(w.cwd, c));
+    const baseReal = typeof base === 'string' && base ? base : await fs.promises.realpath(w.cwd);
+    if (!L.pathInside(abs, path.resolve(w.cwd)) && !L.pathInside(abs, baseReal)) return { ok: false, reason: 'outside' };
+    const lst = await fs.promises.lstat(abs); const real = await fs.promises.realpath(abs); const st = await fs.promises.stat(real);
+    return L.readOpenVerdict({ lst, st, real, baseReal, uid: process.getuid() });
+  } catch { return { ok: false, reason: 'no-file' }; }
+}
+// 대화 항목의 경로 후보 가운데 지금 열 수 있는 것에 토큰(o)을 붙인다. 토큰은 작업 공간마다 따로이고 경로 글 하나에 하나다
+async function openAnnotate(w, items) {
+  const list = L.readPathPieces(items, L.READ_OPEN_MAX);
+  if (!list.length || !w) return;
+  if (!w.openTok) { w.openTok = new Map(); w.openByTok = new Map(); }
+  let baseReal = ''; try { baseReal = await fs.promises.realpath(w.cwd); } catch { return; }
+  const seen = new Map();
+  for (const { piece, cand } of list) {
+    let ok = seen.get(cand);
+    if (ok === undefined) { ok = (await openResolve(w, cand, baseReal)).ok; seen.set(cand, ok); }
+    if (!ok) continue;
+    let tok = w.openTok.get(cand);
+    if (!tok) { tok = crypto.randomBytes(12).toString('hex'); L.readOpenTokPut(w.openTok, w.openByTok, cand, tok, L.READ_OPEN_TOKENS_MAX); }
+    piece.o = tok;
+  }
+}
+// @MX:ANCHOR [read-open-path] 답변 속 파일을 기본 앱으로 연다
+// @MX:SPEC docs/specs/app-shell.md
+// @MX:WARN 렌더러가 준 값은 작업 공간 id 와 토큰뿐이다. 경로는 main 이 토큰으로 찾고 누를 때 다시 판정한다
+// @MX:REASON 답변 글은 신뢰할 수 없다. 판정 없이 열면 작업 공간 밖 파일이나 실행 파일이 열린다
+ipcMain.handle('read:open-path', async (e, id, token) => {
+  const w = wsFrom(e, id);
+  if (!w || !L.validOpenToken(token)) return { ok: false, reason: 'invalid' };
+  if (ASK_FAKE()) return { ok: false, reason: 'invalid' }; // 시험·스모크 모드는 바깥 앱을 부르지 않는다
+  const cand = w.openByTok ? w.openByTok.get(token) : null;
+  if (!cand) return { ok: false, reason: 'invalid' };
+  const v = await openResolve(w, cand);
+  if (!v.ok) return { ok: false, reason: v.reason };
+  try { const err = await shell.openPath(v.path); if (err) return { ok: false, reason: 'open' }; } catch { return { ok: false, reason: 'open' }; }
+  return { ok: true };
+});
 ipcMain.handle('ws:rename', (e, id, title) => {
   const w = wsFrom(e, id);
   if (!w) return { ok: false, reason: 'invalid' };
@@ -2185,6 +2260,133 @@ async function openTodoFlow(item, text, choice) {
   return fillNewSession(text, dec.reason, false);
 }
 let openingTodo = false;
+// ---- 지난 대화 창 ----
+// @MX:SPEC docs/specs/app-shell.md
+// 목록은 창을 열 때마다 앱 기록(열린 작업 공간, 닫은 대화 기록, 할 일 출처)으로 새로 만든다. 대화 내용은 읽지 않는다(기록 파일의 존재와 시각만 본다).
+// 렌더러는 세션 uuid 만 보낸다. 폴더는 main 이 다시 만든 목록에서 찾는다. pty 에 글을 쓰지 않는다(이어 열기는 시작 인자로 한다)
+const FAKE_PAST = TEST_UI === 'past';
+const pastFile = () => path.join(ROOT, 'data', 'past-sessions.json');
+function pastForget() { if (PERSIST && ROOT) { try { fs.unlinkSync(pastFile()); } catch { /* 없음 */ } } }
+// 작업 공간을 닫을 때 그 세션을 닫은 대화 기록에 적는다. 대화 기록 파일이 있는 세션만 적는다
+function pastRemember(w) {
+  if (!resumeActive() || !w || w.fx || typeof w.cwd !== 'string') return;
+  const sid = w.term ? wsSessionUuid(w) : (L.validSessionUuid(w.endSid) ? w.endSid : (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null));
+  if (!sid) return;
+  try {
+    const t = fs.lstatSync(L.transcriptFileFor(projectsDirs()[0], fs.realpathSync(w.cwd), sid));
+    if (!t.isFile()) return;
+  } catch { return; }
+  const cur = L.readPastFile(pastFile(), process.getuid());
+  const next = L.pastPut(cur, { sid, cwd: w.cwd, title: w.title, at: Date.now() });
+  if (next !== cur) L.savePastFile(pastFile(), next);
+}
+// 열린 작업 공간의 세션. 아직 pty 를 띄우지 않은 작업 공간(복원된 비활성 탭, 방금 만든 탭)도 넣는다: 빼면 같은 세션을 두 작업 공간이 이어 연다
+function pastOpenWs() {
+  const out = [];
+  for (const w of wsOrder()) {
+    if (w.fx) continue;
+    let sid = null;
+    if (w.term) sid = wsSessionUuid(w);
+    else if (!w.exited) sid = L.validSessionUuid(w.pendingResume) ? w.pendingResume : (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null);
+    if (!sid) continue;
+    const rec = w.term ? readAgentState(w) : null;
+    out.push({ id: w.id, wsId: w.id, sid, cwd: w.cwd, title: w.title, live: true, atMs: Math.max(rec && Number.isFinite(rec.atMs) ? rec.atMs : 0, w.lastOutputAt || 0, w.claudeSidAt || 0) });
+  }
+  return out;
+}
+const pastCtx = (force) => ({ projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: force === true, workspaces: pastOpenWs(), fs: decisionFs });
+function fakePastRows() { // 시험 전용(MARU_APP_UI=past): 지어낸 줄. 디스크를 읽지 않는다
+  const now = Date.now();
+  const mk = (i, title, dir, backMin, dec) => ({ row: { sid: '00000000-0000-4000-8000-00000000000' + i, cwd: path.join(os.homedir(), 'work', dir), title, atMs: now - backMin * 60000, wsId: null }, dec });
+  return [
+    mk(1, '결제 화면 고치기', 'shop-web', 12, { action: 'switch', wsId: 'x' }),
+    mk(2, '주간 보고서 초안', 'reports', 190, { action: 'resume' }),
+    mk(3, '검색 속도 조사', 'search-api', 1500, { action: 'resume' }),
+    mk(4, '알림 문구 정리', 'notify', 4400, { action: 'new', reason: 'too-old' }),
+    mk(5, '옛 실험 폴더', 'tmp-lab', 8700, { action: 'new', reason: 'no-folder' }),
+  ];
+}
+function pastRows() {
+  if (FAKE_PAST) return fakePastRows();
+  if (!ROOT) return [];
+  const closed = resumeActive() ? L.readPastFile(pastFile(), process.getuid()) : [];
+  const ctx = pastCtx(false); const forced = { ...ctx, force: true };
+  return L.pastMerge({ open: ctx.workspaces, closed, todos: readSrcEntries() }).map((row) => {
+    let dec = L.decideTodoOpen({ sid: row.sid, cwd: row.cwd }, ctx);
+    if (dec.action === 'new' && dec.reason === 'too-old') { const f = L.decideTodoOpen({ sid: row.sid, cwd: row.cwd }, forced); if (f.action === 'resume') dec = { ...dec, lastMs: f.lastMs }; } // 줄에 보일 마지막 시각
+    return { row, dec };
+  });
+}
+ipcMain.handle('past:list', (e) => {
+  if (!fromMain(e)) return { ok: false, reason: 'invalid' };
+  const now = Date.now(); const rows = [];
+  try {
+    for (const x of pastRows()) {
+      const v = L.pastRowView(x.row, x.dec);
+      if (v) rows.push({ sid: v.sid, title: v.title, folder: v.folder, path: L.shortenPath(x.row.cwd, os.homedir(), 200), ago: L.pastAgo(v.atMs, now), chip: v.chip });
+    }
+  } catch { return { ok: false, reason: 'invalid' }; }
+  return { ok: true, rows };
+});
+async function openPastFlow(sid) {
+  const hit = pastRows().find((x) => x.row.sid === sid);
+  if (!hit) return { ok: false, reason: 'stale' };
+  let dec = hit.dec;
+  if (dec.action !== 'switch' && dec.action !== 'resume' && dec.reason === 'too-old') { // 2일 넘게 지난 대화: 사용자가 고른다
+    if (!(await confirmBox(tr('past.old.title'), tr('past.old.detail'), tr('past.old.ok')))) return { ok: false, reason: 'cancel' };
+    dec = L.decideTodoOpen({ sid, cwd: hit.row.cwd }, pastCtx(true));
+  }
+  if (dec.action === 'switch') {
+    const w = wsOf(dec.wsId);
+    if (!w) return { ok: false, reason: 'stale' };
+    activate(w.id);
+    return { ok: true, mode: 'switched' };
+  }
+  if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-folder' ? 'no-folder' : 'no-transcript' }; // 새 세션을 만들지 않는다
+  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
+  if (!claudeFound()) return { ok: false, reason: 'not-ready' };
+  if (dec.recent && !L.pastSkipRecent(hit.row.closedAt, dec.lastMs)) { // 방금까지 쓴 대화: 다른 곳에서 열려 있을 수 있다. 앱이 스스로 닫은 대화면 묻지 않는다
+    if (!(await confirmBox(tr('dlg.resumeLive.title'), tr('dlg.resumeLive.detail'), tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };
+    dec = L.decideTodoOpen({ sid, cwd: hit.row.cwd }, pastCtx(true)); // 확인 창을 기다리는 동안 바뀌었을 수 있다
+    if (dec.action === 'switch') { const o = wsOf(dec.wsId); if (!o) return { ok: false, reason: 'stale' }; activate(o.id); return { ok: true, mode: 'switched' }; }
+    if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-folder' ? 'no-folder' : 'no-transcript' };
+  }
+  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
+  let real = null; try { real = fs.realpathSync(dec.cwd); } catch { real = null; }
+  if (!real || !dirOk(real)) return { ok: false, reason: 'no-folder' };
+  const w = addWorkspace(real, L.cleanWsTitle(hit.row.title) || undefined); w.pendingResume = dec.sid; w.expectClaude = true; w.startNote = 'resumed';
+  activeId = w.id; wsChanged(true);
+  return { ok: true, mode: 'resumed' };
+}
+let openingPast = false;
+const pastBusy = () => openingPast || openingTodo || picking || closing || quitAsking || restarting;
+ipcMain.handle('past:open', async (e, sid) => {
+  if (!fromMain(e) || !L.validSessionUuid(sid)) return { ok: false, reason: 'invalid' };
+  if (FAKE_PAST) return { ok: false, reason: 'no-folder' };
+  if (pastBusy()) return { ok: false, reason: 'busy-ui' };
+  openingPast = true;
+  try { return await openPastFlow(sid); } catch { return { ok: false, reason: 'invalid' }; } finally { openingPast = false; }
+});
+// 「폴더 골라 이어 열기」: 폴더는 main 의 선택 창이 정한다. 그 폴더에 작업 공간을 열고 세션 id 없는 --resume 으로 시작한다(Claude Code 의 대화 고르기 화면이 터미널에 뜬다)
+ipcMain.handle('past:pick', async (e) => {
+  if (!fromMain(e)) return { ok: false, reason: 'invalid' };
+  if (FAKE_PAST) return { ok: false, reason: 'cancel' };
+  if (pastBusy()) return { ok: false, reason: 'busy-ui' };
+  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
+  if (!ROOT || !claudeFound()) return { ok: false, reason: 'not-ready' };
+  picking = true;
+  try {
+    const opts = { title: tr('dlg.pick.title'), buttonLabel: tr('dlg.pick.ok'), defaultPath: os.homedir(), properties: ['openDirectory'] };
+    const r = win && !win.isDestroyed() ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !Array.isArray(r.filePaths) || r.filePaths.length !== 1) return { ok: false, reason: 'cancel' };
+    let real = null; try { real = fs.realpathSync(r.filePaths[0]); } catch { real = null; }
+    if (!real || !dirOk(real)) return { ok: false, reason: 'dir' };
+    if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
+    const w = addWorkspace(real); w.pendingPick = true; w.expectClaude = true;
+    activeId = w.id; wsChanged(true);
+    return { ok: true, mode: 'pick', id: w.id };
+  } catch { return { ok: false, reason: 'invalid' }; } finally { picking = false; }
+});
 // @MX:ANCHOR [todo-open-ipc] 할 일 클릭을 받아 세션으로 이동한다
 // @MX:SPEC docs/specs/todos.md
 // @MX:WARN 출처 세션의 폴더와 기록 경로를 main 에서 다시 확인하고 Enter 를 보내지 않는다
@@ -2247,7 +2449,7 @@ function writePrompt(w, raw) {
   const text = L.cleanQuestText(raw);
   if (!text || !L.isSafeQuestStart(text)) return { ok: false, reason: 'unsafe-start' };
   if (!w.bracketed) return { ok: false, reason: 'not-ready' }; // 붙여넣기 모드가 꺼진 상태(선택 메뉴 등)에서는 쓰지 않는다. 셸 프롬프트도 켜져 있어 claude 입력줄인지까지는 가리지 못한다
-  markIn(w); w.term.write('\x1b[200~' + text + '\x1b[201~'); // 붙여넣기로 감싸 Enter 없이 입력줄에만
+  markIn(w, 'sub'); w.term.write('\x1b[200~' + text + '\x1b[201~'); // 붙여넣기로 감싸 Enter 없이 입력줄에만
   w.typedN = (w.typedN || 0) + 1; w.draft = true;
   return { ok: true };
 }
@@ -2340,7 +2542,7 @@ ipcMain.handle('files:drop', (e, id, paths) => {
   if (shellFront(w)) return { ok: false, reason: 'shell' };
   const text = L.buildDropPaste(paths);
   if (!text) return { ok: false, reason: 'invalid' };
-  markIn(w); w.term.write(text); w.draft = true; // Enter 는 보내지 않는다
+  markIn(w, 'drop'); w.term.write(text); w.draft = true; // Enter 는 보내지 않는다
   return { ok: true };
 });
 
@@ -2373,24 +2575,58 @@ function sendCtxOf(w, now) {
   return { hasTerm: !!w.term, shellFront: shellFront(w), bracketed: bp, state, dirty: w.draft === true, quietMs, ready,
     cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }) };
 }
-function rcToggle(w) {
+// 문장을 쓴다(RC_COMMAND 고정 문장뿐). asked: 이번 요청의 방향
+function rcSend(w, now, asked) {
+  markIn(w, 'rc'); w.term.write(RC_COMMAND); // 원격 토글도 터미널 입력이다: 읽기 입력창은 다음 답변이 끝날 때까지 잠긴다
+  // typedN 은 올리지 않는다: 이 문장은 사용자가 쓴 첫 프롬프트가 아니라서 shouldDropPrev(이전 세션 포인터 버리기)·sessionUuidOf(이어 열기 uuid 신뢰)가 달라지면 안 된다
+  w.rcAsked = asked; w.rcAskedAt = now; w.draft = false;
+  wsChanged(false);
+  return { ok: true, asked };
+}
+let rcConfirming = false; // 「원격 확인 중」 확인 창이 떠 있는 동안 다시 누르지 못하게
+async function rcToggle(w) {
   if (!w || w.id !== activeId) return { ok: false, reason: 'inactive' };
-  if (picking || closing || quitAsking || restarting) return { ok: false, reason: 'busy-ui' };
+  if (picking || closing || quitAsking || restarting || rcConfirming) return { ok: false, reason: 'busy-ui' };
   const now = Date.now();
   const view = rcViewOf(w, readAgentState(w), now);
   const can = L.rcCanSend({ ...sendCtxOf(w, now), view });
-  if (!can.ok) return can;
-  markIn(w); w.term.write(RC_COMMAND); // 원격 토글도 터미널 입력이다: 읽기 입력창은 다음 답변이 끝날 때까지 잠긴다
-  // typedN 은 올리지 않는다: 이 문장은 사용자가 쓴 첫 프롬프트가 아니라서 shouldDropPrev(이전 세션 포인터 버리기)·sessionUuidOf(이어 열기 uuid 신뢰)가 달라지면 안 된다
-  w.rcAsked = view === 'on' ? 'off' : 'on'; w.rcAskedAt = now; w.draft = false;
-  wsChanged(false);
-  return { ok: true, asked: w.rcAsked };
+  if (can.ok) return rcSend(w, now, view === 'on' ? 'off' : 'on');
+  if (can.reason !== 'unknown') return can;
+  // 「원격 확인 중」: 나머지 조건이 모두 맞을 때만 확인 창을 띄우고, 승인하면 조건을 다시 보고 한 번 더 보낸다(rcCanSend 의 unknown 거부는 그대로다)
+  const pre = L.rcCanSendConfirmed({ ...sendCtxOf(w, now), view });
+  if (!pre.ok) return pre;
+  rcConfirming = true;
+  const term = w.term;
+  let yes = false; let snap = null;
+  try {
+    yes = await confirmBox(tr('rc.confirm.title'), tr('rc.confirm.detail'), tr('rc.confirm.ok'));
+    if (yes) snap = await readSnapOf(w); // 터미널 화면(읽기 보내기와 같은 읽기). 확인 창이 떠 있던 동안 질문 창이 떴을 수 있다
+  } finally { rcConfirming = false; }
+  if (!yes) return { ok: false, reason: 'cancel' };
+  // 아래에는 기다리는 곳이 하나도 없다: 화면을 받은 같은 틱에서 조건을 다시 보고 곧바로 쓴다(readSendChecked 와 같은 순서)
+  const now2 = Date.now();
+  if (!wss.has(w.id) || w.id !== activeId || w.term !== term || picking || closing || quitAsking || restarting) return { ok: false, reason: 'inactive' };
+  const view2 = rcViewOf(w, readAgentState(w), now2);
+  const v = L.rcResendVerdict({ ctx: { ...sendCtxOf(w, now2), view: view2 }, boxOk: L.promptBoxCheck(snap).ok, rcAsked: w.rcAsked }); // 표시가 풀렸으면 보내지 않고, 화면에 빈 입력줄 상자가 없으면 쓰지 않는다
+  if (v.act !== 'send') return { ok: false, reason: v.reason };
+  return rcSend(w, now2, v.asked); // 앞 요청의 방향을 다시 요청한다
 }
 ipcMain.handle('rc:toggle', (e, id) => {
   const w = wsFrom(e, id);
   if (!w) return { ok: false, reason: 'invalid' };
   return rcToggle(w);
 });
+// 켜기를 요청했는데 60초 뒤 꺼짐으로 확정되면 이유를 한 번 알린다(요청마다 한 번, 요청 뒤 3분까지). 켜짐을 본 기록은 요청이 걸린 모든 작업 공간에서 남기고, 알림은 활성 작업 공간 몫만 띄운다. 표시 값 rcView 는 바꾸지 않는다
+function trackRc() {
+  const now = Date.now();
+  for (const w of wsOrder()) {
+    if (!w.term || !w.rcAsked) continue;
+    const view = rcViewOf(w, readAgentState(w), now);
+    if (view === 'on' && w.rcAsked === 'on') w.rcOnSeenAt = w.rcAskedAt; // 이 요청 동안 연결된 적이 있다: 나중에 꺼져도 「켜지지 않았다」고 알리지 않는다
+    if (w.id !== activeId) continue;
+    if (L.rcOnFailed({ asked: w.rcAsked, askedAt: w.rcAskedAt, view, now, seenOn: w.rcOnSeenAt === w.rcAskedAt, notedAt: w.rcNotedAt })) { w.rcNotedAt = w.rcAskedAt; sendToRenderer('ui:rc-fail', w.id); }
+  }
+}
 
 // ---- 읽기 화면 입력창: 글을 붙여넣기로 감싸 넣고 Enter 를 보낸다 ----
 // 렌더러의 판단을 믿지 않는다. 순서: 보낸 창·작업 공간 -> 글 정리(L.readCleanSend) -> 세션 검사(L.readCanSend: Claude 가 앞에 있고(포그라운드 이름 허용 목록) 훅의 원래 기록이 idle 이고 그 시각에 assistant 줄이 있고 그 뒤 터미널 입력이 없고 백그라운드 작업이 없고 출력이 조용하고 입력줄이 비어 있을 때만) -> 500ms 빈도 제한 -> 쓰기.
@@ -2488,7 +2724,7 @@ async function readSendFirst(w, text) {
     if (!p1.ok) return p1;
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
-    markIn(w);
+    markIn(w, 'read');
     try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
     const t0 = Date.now();
@@ -2502,7 +2738,7 @@ async function readSendFirst(w, text) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'first-unsent' }; // 붙여넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'first-unsent' }; // Enter 직전에 한 번 더: 그 화면을 요청한 뒤로 출력이 없어야 한다
-      markIn(w);
+      markIn(w, 'read');
       try { term.write('\r'); } catch { return { ok: false, reason: 'first-unsent' }; }
       const data = paste + '\r';
       bumpReadStat('sent');
@@ -2559,7 +2795,7 @@ async function readSendBusy(w, text, opts) {
     if (!p1.ok) return busyReasonOf(p1);
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
-    markIn(w);
+    markIn(w, 'read');
     try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = L.draftStep(w.draft, paste); w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1; // 붙여넣기는 초안이 있는 것으로 센다
     const pasteInN = w.ptyInN;
@@ -2576,7 +2812,7 @@ async function readSendBusy(w, text, opts) {
       const v = L.busySendVerdict({ elapsedMs: n - t0, boxOk, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, pasteInN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'busy-unsent' }; // 붙여넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
-      markIn(w);
+      markIn(w, 'read');
       try { term.write('\r'); } catch { return { ok: false, reason: 'busy-unsent' }; }
       break;
     }
@@ -2599,7 +2835,7 @@ async function readSendBusy(w, text, opts) {
       const v = L.nowSendVerdict({ elapsedMs: n - t1, boxOk, keyShown, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, queuedInN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: true, queued: true, now: false }; // 글은 대기열에 있다. 키는 쓰지 않았다
-      markIn(w);
+      markIn(w, 'read');
       try { term.write(L.READ_NOW_KEY); } catch { return { ok: true, queued: true, now: false }; }
       return { ok: true, queued: true, now: true };
     }
@@ -2607,7 +2843,13 @@ async function readSendBusy(w, text, opts) {
 }
 // 슬래시 명령을 화면을 확인하며 보낸다(readSendFirst 와 같은 순서: 화면 사전 확인 -> 글만 붙여넣기 -> 화면 사후 확인 -> Enter 직전 확인 -> Enter). readSendFirst 는 답변 직후 상태에서 진입 판정(readCanSendFirst)을 넘지 못하므로 따로 둔다.
 // gate(ctx) -> { ok } | { ok:false, reason }: 진입 판정과 쓰기 직전 재판정(답변 직후는 L.readCanSend, 훅 기록이 없는 세션은 L.readCanSendFirst). 이유 slash-nosession(공통 조건 불통과), slash-screen(아무것도 쓰지 않았다), slash-unsent(넣었으나 Enter 는 보내지 않았다)
-async function readSendChecked(w, text, gate) {
+// opts.plain: 슬래시 명령이 아닌 보통 글(사후 확인은 L.promptBoxCheck, 이유는 force-screen·force-unsent). opts.clear: 읽기 화면 우선 보내기. 입력줄 상자에 글이 남아 있으면 Ctrl+C 한 번으로 지우고, 상자가 빈 것을 화면에서 확인한 뒤에 이어 간다
+// @MX:WARN opts.clear 의 Ctrl+C 는 화면에서 입력줄 상자에 글이 있고 `esc to interrupt` 가 없는 것을 본 같은 틱에서만 쓴다
+// @MX:REASON 상자가 빈 화면의 Ctrl+C 는 종료 안내를 띄우고, 작업 중의 Ctrl+C 는 턴을 멈춘다
+async function readSendChecked(w, text, gate, opts) {
+  const plain = !!(opts && opts.plain === true); const clear = !!(opts && opts.clear === true);
+  const baseOf = clear ? L.readForceBase : L.readFirstBase; // 우선 보내기는 claudeUp 을 보지 않는다(L.readForceBase 의 설명)
+  const reasonBase = plain ? 'nosession' : 'slash-nosession'; const reasonScreen = plain ? 'force-screen' : 'slash-screen'; const reasonUnsent = plain ? 'force-unsent' : 'slash-unsent';
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
@@ -2617,16 +2859,39 @@ async function readSendChecked(w, text, gate) {
     if (!term) return { ok: false, reason: 'nosession' };
     const c0 = readCtxOf(w, Date.now());
     const p0 = gate(c0); if (!p0.ok) return p0;
-    if (L.readFirstBase(c0)) return { ok: false, reason: 'slash-nosession' };
-    const snap = await readSnapOf(w);
-    if (!L.promptBoxCheck(snap).ok) return { ok: false, reason: 'slash-screen' }; // 아무것도 쓰지 않았다
-    if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
+    if (baseOf(c0)) return { ok: false, reason: reasonBase };
+    const inN0 = w.ptyInN; let cleared = false; // 화면을 읽는 동안 터미널에 다른 입력이 들어오면 그 화면은 낡았다: 입력 횟수로 알아챈다
+    let snap = await readSnapOf(w);
+    if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen }; // 아무것도 쓰지 않았다
+    const s0 = clear && snap ? L.stopScreenState(snap) : null;
+    if (s0 && s0.key) return { ok: false, reason: 'busy' }; // `esc to interrupt` 가 보인다: 작업 중일 수 있다. 아무것도 쓰지 않았다
+    if (s0 && s0.box === 'filled') { // 터미널 입력줄에 쓰던 글이 있다: 읽기 화면의 글이 우선이므로 지운다. 이 블록에서 화면을 읽은 뒤 쓰기까지 기다리는 곳이 없다
+      if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
+      const cc = readCtxOf(w, Date.now()); // 입력 횟수는 위에서 화면을 받은 직후에 확인했고, 그 뒤로 기다리는 곳이 없다
+      const pc = gate(cc); if (!pc.ok) return pc;
+      if (baseOf(cc)) return { ok: false, reason: reasonBase };
+      markIn(w, 'read');
+      try { term.write(L.READ_STOP_CLEAR); } catch { return { ok: false, reason: 'nosession' }; }
+      w.draft = L.draftStep(w.draft, L.READ_STOP_CLEAR);
+      const clearInN = w.ptyInN; const tc = Date.now(); snap = null; cleared = true;
+      for (;;) {
+        await sleepMs(L.READ_FIRST_POLL_MS);
+        if (w.term !== term || !wsOk() || w.ptyInN !== clearInN) return { ok: false, reason: 'force-cleared' }; // 지운 뒤 다른 입력이 있었다: 더 쓰지 않는다
+        const sn = await readSnapOf(w);
+        if (w.term !== term || !wsOk() || w.ptyInN !== clearInN) return { ok: false, reason: 'force-cleared' }; // 화면을 받는 동안 들어온 입력도 본다
+        if (sn && L.promptBoxCheck(sn).ok) { const g = gate(readCtxOf(w, Date.now())); if (g.ok) { snap = sn; break; } if (g.reason !== 'settling') return { ok: false, reason: 'force-cleared' }; } // 지우면 화면이 다시 그려진다: 출력이 조용해질 때까지(settling) 기다린다. 다른 거부는 기다리지 않는다
+        if (Date.now() - tc >= L.READ_FIRST_WAIT_MS) return { ok: false, reason: 'force-cleared' };
+      }
+    }
+    const failPre = (r) => (cleared ? { ok: false, reason: 'force-cleared' } : r); // 지운 뒤의 거부는 지웠다는 사실을 알린다(Ctrl+C 한 번만 썼다)
+    if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: reasonScreen }); // 아무것도 쓰지 않았다
+    if (w.term !== term || !wsOk()) return failPre({ ok: false, reason: 'invalid' });
     const c1 = readCtxOf(w, Date.now());
-    const p1 = gate(c1); if (!p1.ok) return p1; // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
-    if (L.readFirstBase(c1)) return { ok: false, reason: 'slash-nosession' };
+    const p1 = gate(c1); if (!p1.ok) return failPre(p1); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
+    if (baseOf(c1)) return failPre({ ok: false, reason: reasonBase });
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
-    markIn(w);
+    markIn(w, 'read');
     try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
     const t0 = Date.now();
@@ -2634,14 +2899,15 @@ async function readSendChecked(w, text, gate) {
       await sleepMs(L.READ_FIRST_POLL_MS);
       const live = w.term === term && wsOk();
       const snapAt = Date.now();
-      const boxOk = live ? L.promptBoxSlash(await readSnapOf(w), text).ok : false;
+      const sn = live ? await readSnapOf(w) : null;
+      const boxOk = sn ? (plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok) : false;
       const n = Date.now();
-      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
+      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: clear ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
       if (v.act === 'wait') continue;
-      if (v.act !== 'send') return { ok: false, reason: 'slash-unsent' }; // 넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
-      if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'slash-unsent' };
-      markIn(w);
-      try { term.write('\r'); } catch { return { ok: false, reason: 'slash-unsent' }; }
+      if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다
+      if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
+      markIn(w, 'read');
+      try { term.write('\r'); } catch { return { ok: false, reason: reasonUnsent }; }
       const data = paste + '\r';
       bumpReadStat('sent');
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; saveWsLater(); }
@@ -2718,7 +2984,7 @@ ipcMain.handle('read:stop', async (e, id, inputClean) => { // inputClean: 렌더
     if (!p1.ok) return { ok: false, reason: p1.reason };
     if (L.queueKeyShown(sn.lines)) return { ok: false, reason: 'stop-queued' }; // 쓰기 직전에도 같은 화면으로 다시 본다
     w.stopOkAt = 0; // 새 멈춤을 확인하기 전까지 앞의 멈춤 정보는 쓰지 않는다
-    markIn(w);
+    markIn(w, 'stop');
     try { term.write(L.READ_STOP_ESC); } catch { return { ok: false, reason: 'nosession' }; }
     const writeInN = w.ptyInN; const t0 = Date.now();
     let box = ''; let snap = null;
@@ -2739,7 +3005,7 @@ ipcMain.handle('read:stop', async (e, id, inputClean) => { // inputClean: 렌더
     const txt = talkLastUserTextOf(w);
     const leftover = () => { if (w.term === term) { confirm(writeInN); w.draft = true; } return { ok: true, reason: 'stop-draft' }; }; // 멈추기는 성공했고 터미널 입력줄에 글이 남았다(보내기는 draft 로 막힌다)
     if (!clean || !txt || !L.stopClearOk(snap, txt)) return leftover(); // 입력창이 비어 있지 않거나, 글이 "같다"고 확인되지 않으면 Ctrl+C 를 쓰지 않는다
-    markIn(w);
+    markIn(w, 'stop');
     try { term.write(L.READ_STOP_CLEAR); } catch { return leftover(); }
     const clearInN = w.ptyInN; const t1 = Date.now();
     // Ctrl+C 를 쓴 뒤에는 확인이 어떻게 끝나든 글을 돌려준다(글이 사라지지 않게). 비워졌다고 확인하지 못했으면 터미널에 글이 남았을 수 있어 draft 로 막는다
@@ -2775,7 +3041,7 @@ async function readSendStopped(w, text, slash) {
     const p1 = gate(Date.now()); if (!p1.ok) return p1;
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
-    markIn(w);
+    markIn(w, 'read');
     try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
     w.stopInN = w.ptyInN; // 앱 자신의 붙여넣기는 멈춤을 깨지 않는다(다른 입력은 아래 firstSendVerdict 가 본다)
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
@@ -2790,7 +3056,7 @@ async function readSendStopped(w, text, slash) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
-      markIn(w);
+      markIn(w, 'read');
       try { term.write('\r'); } catch { return { ok: false, reason: reasonUnsent }; }
       w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
       const data = paste + '\r';
@@ -2934,6 +3200,7 @@ ipcMain.handle('read:send', async (e, arg) => {
     if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx));
     if (scan.reason === 'first' && sc.rawState == null && sc.ux === 'none') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)));
     if (L.stopValid(sc, stopInfoOf(w))) return readSendStopped(w, c.text, true); // Esc 로 멈춘 턴이 아직 유효하면 화면을 확인하며 보내는 길로(허용 목록 검사는 위에서 끝났다)
+    if (L.readForceOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다
     return scan;
   }
   if (SMOKE || FAKE_READ_SEND) return { ok: true };
@@ -2945,11 +3212,12 @@ ipcMain.handle('read:send', async (e, arg) => {
     if (L.stopValid(ctx, stopInfoOf(w))) return readSendStopped(w, c.text, false); // Esc 로 멈춘 턴이 아직 유효하면 거부 이유(busy·failed·touched)와 상관없이 화면을 확인하며 보내는 길로
     if (can.reason === 'first' && ctx.rawState == null && ctx.ux === 'none') return readSendFirst(w, c.text); // 훅 기록이 하나도 없는 세션의 첫 메시지: 화면을 확인하는 따로의 길. 다른 first(낡은 기록·대화 기록 없음)는 그대로 거부한다
     if (can.reason === 'busy') return readSendBusy(w, c.text, { now: arg.now === true }); // 지금 턴이 진행 중: 대기열에 넣는 따로의 길(판정은 L.readCanSendBusy). 이미지·슬래시 명령은 위에서 이미 갈라졌다
+    if (L.readForceOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true, plain: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다
     return can;
   }
   if (now - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   const data = '\x1b[200~' + c.text + '\x1b[201~\r';
-  markIn(w); // 읽기 입력도 터미널 입력이다: 다음 답변(새 idle 기록 + 새 assistant 줄)이 올 때까지 다시 보낼 수 없다(쓰기가 실패해도 적는다: 안전한 쪽)
+  markIn(w, 'read'); // 읽기 입력도 터미널 입력이다: 다음 답변(새 idle 기록 + 새 assistant 줄)이 올 때까지 다시 보낼 수 없다(쓰기가 실패해도 적는다: 안전한 쪽)
   try { w.term.write(data); } catch { return { ok: false, reason: 'nosession' }; }
   w.readSendAt = now;
   bumpReadStat('sent');
@@ -3105,7 +3373,7 @@ async function readSendImages(w, text, paths) {
       if (!pastePathOk(p)) return k === 0 ? { ok: false, reason: 'invalid' } : { ok: false, reason: 'img-unsent' };
       if (k > 0 && !stillOk()) return { ok: false, reason: 'img-unsent' };
       const pasted = '\x1b[200~' + p + '\x1b[201~';
-      lastAt = Date.now(); markIn(w);
+      lastAt = Date.now(); markIn(w, 'read');
       try { term.write(pasted); } catch { return k === 0 ? { ok: false, reason: 'nosession' } : { ok: false, reason: 'img-unsent' }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; lastN = w.ptyInN; k++; // 붙여넣기는 초안이 있는 것으로 센다
       if (!(await waitBox(k, undefined, 2000))) return { ok: false, reason: 'img-unsent' };
@@ -3113,7 +3381,7 @@ async function readSendImages(w, text, paths) {
     if (text) {
       if (!stillOk()) return { ok: false, reason: 'img-unsent' };
       const pasted = '\x1b[200~' + text + '\x1b[201~';
-      lastAt = Date.now(); markIn(w);
+      lastAt = Date.now(); markIn(w, 'read');
       try { term.write(pasted); } catch { return { ok: false, reason: 'img-unsent' }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; lastN = w.ptyInN;
       if (!(await waitBox(k, text, L.READ_FIRST_WAIT_MS))) return { ok: false, reason: 'img-unsent' };
@@ -3129,7 +3397,7 @@ async function readSendImages(w, text, paths) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'img-unsent' };
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'img-unsent' };
-      markIn(w);
+      markIn(w, 'read');
       try { term.write('\r'); } catch { return { ok: false, reason: 'img-unsent' }; }
       break;
     }
@@ -3192,7 +3460,7 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
       const keys = (diff > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(diff));
       if (w.ptyInN !== n0) return { ok: false, reason: 'menu-gone' };
       const t0 = Date.now();
-      markIn(w);
+      markIn(w, 'choice');
       expectN = w.ptyInN;
       try { term.write(keys); } catch { return { ok: false, reason: 'nosession' }; }
       for (;;) {
@@ -3207,7 +3475,7 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
     const st = await menuSettle(w, term, expectN, ok);
     if (!st) return { ok: false, reason: 'menu-moved' };
     if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'menu-moved' };
-    markIn(w);
+    markIn(w, 'choice');
     try { term.write('\r'); } catch { return { ok: false, reason: 'menu-moved' }; }
     return { ok: true };
   } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
@@ -3232,7 +3500,7 @@ ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
     const st = await menuSettle(w, term, expectN, ok);
     if (!st) return { ok: false, reason: 'survey-gone' };
     if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'survey-gone' };
-    markIn(w);
+    markIn(w, 'rate');
     try { term.write(key); } catch { return { ok: false, reason: 'nosession' }; }
     const t0 = Date.now();
     for (;;) {
@@ -3437,7 +3705,7 @@ async function prefillChild(w, prompt) {
     if (d.do === 'stash') { note('prefill'); return; }
     if (d.do === 'fill') {
       if (!w.term || shellFront(w) || !w.bracketed) { note('prefill'); return; }
-      markIn(w); w.term.write('\x1b[200~' + text + '\x1b[201~'); w.typedN = (w.typedN || 0) + 1; w.draft = true; // 붙여넣기로 감싸 Enter 없이 입력줄에만(ESC 는 이미 걸러졌다)
+      markIn(w, 'sub'); w.term.write('\x1b[200~' + text + '\x1b[201~'); w.typedN = (w.typedN || 0) + 1; w.draft = true; // 붙여넣기로 감싸 Enter 없이 입력줄에만(ESC 는 이미 걸러졌다)
       return;
     }
     await delay(READY_POLL_MS);
@@ -3676,6 +3944,7 @@ function fakeTalkRes() {
     const r = L.talkParse(lines.join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
+  if (fakeTalk && !fakeTalk.openDone) { fakeTalk.openDone = true; for (const { piece } of L.readPathPieces(fakeTalk.items, L.READ_OPEN_MAX)) piece.o = '0'.repeat(24); } // 시험 전용: 경로 단추의 모양만 본다(눌러도 열지 않는다)
   return fakeTalk;
 }
 const talkInflight = new Map(); // 작업 공간 id -> { sid, job }: 진행 중인 읽기. 같은 세션 값의 겹친 호출만 한 번 읽는 것을 나눠 쓴다(job 은 호출자와 무관한 { key, res } 를 돌려준다)
@@ -3700,6 +3969,7 @@ async function readTalk(w, key) {
         if (!st.isFile() || st.size > L.TALK_FILE_MAX) return null;
         const text = await fh.readFile({ encoding: 'utf8' });
         const res = L.talkParse(text); const k = L.talkKey(sid, st.mtimeMs, st.size);
+        try { await openAnnotate(w, res.items); } catch { /* 경로 단추 없이 그린다 */ }
         if (wss.get(w.id) === w && talkSid(w) === sid) talkCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, key: k, res });
         return { key: k, res };
       } finally { if (fh) { try { await fh.close(); } catch { /* 무시 */ } } }
@@ -3717,7 +3987,84 @@ ipcMain.handle('talk:get', async (e, arg) => {
   const key = typeof arg.key === 'string' && arg.key.length <= 160 ? arg.key : '';
   let ctx = null; try { const c0 = ctxOf(w); ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt }); const sl = ctx ? sessLive(w) : null; if (ctx && sl && sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at) ctx = { ...ctx, pct: 0, level: 'low' }; } catch { ctx = null; } // /clear 뒤 새 값이 오기 전에는 앞 대화의 값을 보이지 않는다 // 컨텍스트 사용량: 대화가 그대로(same)여도 매번 같이 준다
   let git = null; try { git = gitOf(w); } catch { git = null; } // 세션이 있는 폴더의 git 브랜치(없으면 null: 화면이 숨긴다)
-  try { return { ...(await readTalk(w, key)), ctx, git }; } catch { return { ...empty, ctx, git }; }
+  let model = ''; try { model = readModelOf(w); } catch { model = ''; } // 모델 표시(없으면 빈 글: 화면이 숨긴다)
+  try { return { ...(await readTalk(w, key)), ctx, git, model }; } catch { return { ...empty, ctx, git, model }; }
+});
+// ---- 사용자 말풍선의 그림(읽기 화면): 훅 기록이 가리키는 대화 기록(.jsonl)에서 그림 n 을 찾아 PNG data: 글로 돌려준다 ----
+// 렌더러는 작업 공간 id·그림 번호·말풍선 시각·크기 종류만 준다(경로는 받지 않는다). 대화 기록은 ~/.claude/projects 아래의 보통 .jsonl 파일일 때만 읽는다
+// 풀기 전에 머리의 가로×세로로 거르고(붙여넣기와 같은 상한), nativeImage 로 다시 인코딩한 PNG 만 내보낸다(기록의 바이트를 그대로 내보내지 않는다)
+const READ_IMG_FILE_MAX = 512 * 1024 * 1024; const READ_IMG_URL_MAX = L.READ_IMG_URL_MAX; const READ_IMG_BIG = 1600;
+const READ_IMG_LINE_MAX = 4 * L.READ_IMG_DATA_MAX; const READ_IMG_ROWS_MAX = 2000; const READ_IMG_CHUNK = 1024 * 1024;
+const readImgThumbs = new Map(); const readImgBigs = new Map(); const readImgBusy = new Set();
+const readImgIdx = new Map(); // 실제 경로 -> { ino, end(색인한 바이트), rows: [{ pos, len, at, ids }], job }
+// 대화 기록에서 그림이 든 줄의 자리만 색인한다. 파일이 늘면 늘어난 부분만 읽는다. 한 줄이 READ_IMG_LINE_MAX 를 넘으면 그 줄은 들지 않고 건너뛴다
+async function transcriptIndexScan(fh, idx, size) {
+  const buf = Buffer.allocUnsafe(READ_IMG_CHUNK); const mark = Buffer.from('"imagePasteIds"');
+  let off = idx.end; let start = idx.end; let held = []; let heldLen = 0; let over = false;
+  while (off < size) {
+    const { bytesRead } = await fh.read(buf, 0, Math.min(READ_IMG_CHUNK, size - off), off); if (!bytesRead) break;
+    let s = 0;
+    for (;;) {
+      const nl = buf.indexOf(10, s); if (nl < 0 || nl >= bytesRead) break;
+      const len = off + nl - start;
+      if (!over && len <= READ_IMG_LINE_MAX) {
+        const line = held.length ? Buffer.concat([...held, buf.subarray(s, nl)]) : buf.subarray(s, nl);
+        if (line.indexOf(mark) >= 0) { const m = L.transcriptImageMeta(line.toString('utf8')); if (m) { idx.rows.push({ pos: start, len, at: m.at, ids: m.ids }); if (idx.rows.length > READ_IMG_ROWS_MAX) idx.rows.shift(); } }
+      }
+      held = []; heldLen = 0; over = false; s = nl + 1; start = off + s;
+    }
+    if (s < bytesRead && !over) { heldLen += bytesRead - s; if (heldLen > READ_IMG_LINE_MAX) { over = true; held = []; } else held.push(Buffer.from(buf.subarray(s, bytesRead))); }
+    off += bytesRead;
+  }
+  idx.end = start; // 끝나지 않은 마지막 줄은 다음에 다시 읽는다
+}
+async function transcriptImage(file, n, at) {
+  const real = await fs.promises.realpath(file);
+  if (!L.pathInside(real, fs.realpathSync(path.join(claudeDir(), 'projects'))) || !real.endsWith('.jsonl')) return null;
+  const fh = await fs.promises.open(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const st = await fh.stat(); if (!st.isFile() || st.size > READ_IMG_FILE_MAX) return null;
+    let idx = readImgIdx.get(real);
+    if (!idx || idx.ino !== st.ino || st.size < idx.end) { idx = { ino: st.ino, end: 0, rows: [], job: Promise.resolve() }; L.cachePut(readImgIdx, real, idx, 8); }
+    const mine = idx; // 같은 파일의 색인은 한 번에 하나만 돈다
+    mine.job = mine.job.then(() => (st.size > mine.end ? transcriptIndexScan(fh, mine, st.size) : null)).catch(() => {});
+    await mine.job;
+    const row = L.transcriptIndexPick(mine.rows, n, at); if (!row || row.len > READ_IMG_LINE_MAX) return null;
+    const lb = Buffer.allocUnsafe(row.len); const { bytesRead } = await fh.read(lb, 0, row.len, row.pos); if (bytesRead !== row.len) return null;
+    const c = L.transcriptImageOf(lb.toString('utf8'), n);
+    return c && c.at === row.at ? c : null;
+  } finally { try { await fh.close(); } catch { /* 무시 */ } }
+}
+ipcMain.handle('read:img', async (e, arg) => {
+  const no = { ok: false };
+  const w = arg && typeof arg === 'object' ? wsFrom(e, arg.id) : null;
+  const n = w && Number.isInteger(arg.n) && arg.n >= 1 && arg.n <= 99999 ? arg.n : 0; const at = w && typeof arg.at === 'number' && Number.isFinite(arg.at) && arg.at > 0 ? Math.floor(arg.at) : 0; const big = !!w && arg.big === true;
+  if (!w || !n || !at) return no;
+  if (FAKE_TALK) return { ok: true, url: FAKE_THUMB, w: 64, h: 48 };
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return no;
+  let tp = null; try { const rec = readAgentState(w); tp = rec && rec.transcript ? rec.transcript : (w.lastTranscript || null); } catch { tp = null; }
+  if (!tp) return no;
+  const key = tp + '|' + n + '|' + at + '|' + (big ? 'b' : 't');
+  const cache = big ? readImgBigs : readImgThumbs; const hit = cache.get(key); if (hit) return hit;
+  if (readImgBusy.size >= 4 || readImgBusy.has(key)) return { ok: false, retry: true }; // 한꺼번에 많이 풀지 않는다(화면이 다시 묻는다)
+  readImgBusy.add(key);
+  try {
+    const c = await transcriptImage(tp, n, at); if (!c) return no;
+    const buf = Buffer.from(c.data, 'base64');
+    const px = L.imgHeaderPixels(buf); if (px === null || !Number.isFinite(px) || px < 1 || px > PASTE_PIXELS_MAX) return no;
+    let img = null; try { img = nativeImage.createFromBuffer(buf); } catch { img = null; }
+    if (!img || img.isEmpty()) return no;
+    const size = img.getSize(); if (!size || !(size.width > 0) || !(size.height > 0)) return no;
+    let out = img;
+    if (!big) { if (size.height > 144) out = img.resize({ height: 144 }); }
+    else if (Math.max(size.width, size.height) > READ_IMG_BIG) out = size.width >= size.height ? img.resize({ width: READ_IMG_BIG }) : img.resize({ height: READ_IMG_BIG });
+    let url = out.toDataURL();
+    if (big && url.length > READ_IMG_URL_MAX) url = (size.width >= size.height ? img.resize({ width: 800 }) : img.resize({ height: 800 })).toDataURL(); // 너무 크면 한 번 더 줄인다
+    if (typeof url !== 'string' || !url.startsWith('data:image/png;base64,') || url.length > READ_IMG_URL_MAX) return no;
+    const res = { ok: true, url, w: size.width, h: size.height };
+    L.cachePut(cache, key, res, big ? 6 : 60); // 큰 그림과 작은 그림은 캐시를 따로 둔다(큰 그림은 6개까지)
+    return res;
+  } catch { return no; } finally { readImgBusy.delete(key); }
 });
 // ---- 활동 기록 읽기(읽기 화면 3부): <세션 값>.act.jsonl -> { key, items, more }. readTalk 과 같은 안전 장치(폴더·보통 파일·크기·O_NONBLOCK·캐시 key) ----
 let fakeAct = null;
@@ -4026,6 +4373,26 @@ ipcMain.handle('squads:request-create', (e, text) => {
     return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
   } finally { squadAsking = false; }
 });
+// "새 프로젝트" 요청: 앱은 projects.txt 를 쓰지 않는다(docs/specs/todos.md R1). 고정 문장을 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
+// 대상과 준비 조건은 "스쿼드 만들기" 요청과 같다. 렌더러는 아무 값도 주지 않는다(이름은 사용자가 입력창에서 이어 적고, 태그·슬러그는 마루가 정한다)
+ipcMain.handle('projects:request-new', (e) => {
+  if (!fromMain(e)) return { ok: false, reason: 'invalid' };
+  if (squadAsking || picking || closing || quitAsking || restarting) return { ok: false, reason: 'busy' };
+  squadAsking = true;
+  try {
+    const maru = [wsOf(activeId), ...wsOrder()].filter((w, i, a) => w && !w.fx && a.indexOf(w) === i && L.maruEligible(w) && isMaruWs(w));
+    if (!maru.length) return { ok: false, reason: 'no-maru' };
+    const w = maru.find((x) => x.term);
+    if (!w) return { ok: false, reason: 'no-term' };
+    const held = w.readOn === true;
+    if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
+    if (!held && agentBusy(w)) return { ok: false, reason: 'agent-busy' };
+    const r = deliverPrompt(w, tr('proj.new.askLine'));
+    if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
+    activate(w.id);
+    return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
+  } finally { squadAsking = false; }
+});
 // ---- 기억 보기(읽기 전용) ----
 // 시험 전용(MARU_APP_UI=memory|memgraph): 지어낸 중립 기억 25개. 실제 기억 폴더는 읽지 않는다.
 function fakeMemories() {
@@ -4114,7 +4481,7 @@ function memWatch() {
 // 화면은 이 목록만 받는다(경로·파일 이름은 보내지 않는다). 기억 내용은 로그에 남기지 않는다.
 ipcMain.handle('memories:list', (e) => {
   if (!fromMain(e)) return null;
-  if (TEST_UI === 'memory' || TEST_UI === 'memgraph' || TEST_UI === 'memtoast') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
+  if (TEST_UI === 'memory' || TEST_UI === 'memgraph' || TEST_UI === 'memtoast' || TEST_UI === 'memupd') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
   return memListCache.get();
 });
 // ---- 프로젝트 IPC: 키는 main 의 요약 목록과 대조하고, 문장·이름·상태는 main 이 가진 값으로 다시 만든다 ----
@@ -4429,7 +4796,7 @@ ipcMain.handle('meet:start', async (e, id) => {
     const facts = await meetFacts(); // 비동기 일은 여기까지. 아래 판정과 쓰기 사이에는 await 가 없다
     const g = await meetGateWait(id, w, term0, facts); // 성공하면 바로 아래 쓰기까지 await 가 없다
     if (!g.ok) return { ok: false, reason: g.reason, why: g.why };
-    markIn(w); w.term.write(paste); w.draft = true; // Enter 는 보내지 않는다
+    markIn(w, 'meet'); w.term.write(paste); w.draft = true; // Enter 는 보내지 않는다
     if (setupState && !setupState.metAt) saveSetup({ metAt: nowIso() });
     return { ok: true };
   } finally { meetBusy = false; }
@@ -4502,6 +4869,7 @@ ipcMain.handle('resume:set', (e, on) => { // 다시 열 때 세션 이어 가기
   const next = { ...profile, resumeSessions: on };
   if (!L.saveProfile(profilePath(), next)) return { ok: false };
   profile = next;
+  if (!on) pastForget();
   if (!on) for (const w of wsOrder()) { w.claudeSid = null; w.claudeSidAt = null; w.prevSid = null; } // 끄면 저장된 세션도 지운다(다음 저장에서 파일에서 빠진다)
   saveWsLater();
   return { ok: true };
@@ -4653,6 +5021,7 @@ app.whenReady().then(() => {
     for (const w of wsOrder()) if (w.unavailable && dirOk(w.cwd)) { w.unavailable = false; wsChanged(false); } // 디스크가 다시 연결됨
     askPoll(); // 질문 카드: askon 유지(10초마다 mtime)와 질문 요청 읽기
     trackUnread();
+    trackRc();
     refreshTray();
   }, 1000).unref();
   if (!SMOKE && !FAKE_PROJ) { readCalendar(); setInterval(readCalendar, 15 * 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다

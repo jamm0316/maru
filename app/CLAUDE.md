@@ -17,8 +17,8 @@
 - 판정은 `lib.js` 에 두고 `test.js` 에 시험을 쓴다.
 - 색은 `renderer/style.css` 의 `:root` 변수만 쓴다.
 - 한 줄 끝의 `//` 주석 뒤에 코드를 붙이지 않는다.
-- `@MX:WARN` 구역은 `@MX:REASON` 을 읽고 고친다. 보내기 규칙(`readCanSend*`)은 느슨하게 만들지 않는다.
-- 앱은 Claude Code 의 권한 질문에 대신 답하지 않는다. pty 에 사용자가 쓰지 않은 글을 넣지 않는다.
+- `@MX:WARN` 구역은 `@MX:REASON` 을 읽고 고친다. 보내기 규칙(`readCanSend*`)은 느슨하게 만들지 않는다. 예외는 하나다: 읽기 화면 우선 보내기(`readCanSendForce`, `docs/specs/reading-view.md` R26)는 `touched`·`draft` 만 풀고 터미널 화면 확인을 거친다.
+- 앱은 Claude Code 의 권한 질문에 대신 답하지 않는다. pty 에 사용자가 쓰지 않은 글을 넣지 않는다. 예외는 하나다: 읽기 화면 우선 보내기가 터미널 입력줄에 남은 글을 지우는 Ctrl+C 한 번(R26).
 - 화면 배치를 바꾸는 일은 시안을 먼저 보이고 승인을 받는다.
 
 ## 확인

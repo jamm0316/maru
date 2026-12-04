@@ -783,6 +783,171 @@ function shortModelName(id) {
   for (const w of ['opus', 'sonnet', 'haiku', 'fable', 'mythos']) if (low.includes(w)) return w;
   return [...id].slice(0, 24).join('');
 }
+// ---- 읽기 화면 단추(reading-view.md R27~R29, app-shell.md R15) ----
+// 중단 단추: 화면이 작업 중일 때만 보인다. Esc 로 멈추기와 같은 조건이다(대화 압축 중·질문 카드·끝난 세션·답 대기에서는 숨긴다). 최종 판단과 쓰기는 main(read:stop)이 한다
+function readStopBtnShow(c) { return !!c && c.on === true && c.ux === 'busy' && c.comp !== true && c.ask !== true && c.ended !== true; }
+// 「터미널에서 답하기」 단추: 터미널이 답을 기다릴 때만 보인다. 질문 카드가 떠 있으면 카드의 단추가 맡으므로 숨긴다. 누르면 터미널을 열고 포커스만 준다
+function readWaitBtnShow(c) { return !!c && c.on === true && c.ux === 'waiting' && c.ask !== true && c.ended !== true; }
+// 모델 표시: 훅 기록의 model 값 -> 짧은 이름. 형식이 틀리면 빈 글(화면이 숨긴다)
+function readModelLabel(id) { return validModelId(id) ? (shortModelName(id) || '') : ''; }
+// Finder에서 보기가 거부됐을 때의 문구 키: 이유(no-folder·link·owner·invalid)와 상관없이 하나다
+function wsRevealFailKey() { return 'ws.reveal.fail'; }
+// ---- 답변 속 경로 열기(순수). 답변 글은 신뢰할 수 없는 데이터다: 후보는 main 이 고르고, 렌더러는 토큰만 받는다 ----
+// 기본 앱으로 열어도 되는 확장자(허용 목록). 실행 파일·꾸러미·매크로 문서는 넣지 않는다
+const READ_OPEN_EXTS = ['html', 'htm', 'pdf', 'csv', 'xlsx', 'xls', 'docx', 'pptx', 'md', 'txt', 'png', 'jpg', 'svg'];
+// 대화를 한 번 해석할 때 살피는 후보 수 상한
+const READ_OPEN_MAX = 60;
+// 작업 공간 하나가 가지는 토큰 수 상한
+const READ_OPEN_TOKENS_MAX = 300;
+// 마지막 경로 조각의 마지막 확장자(소문자). 없으면 빈 글
+function readOpenExt(p) { const b = String(p).split('/').pop(); const i = b.lastIndexOf('.'); return i > 0 && i < b.length - 1 ? b.slice(i + 1).toLowerCase() : ''; }
+// 글 속 코드 조각이 파일 경로 후보인지 본다. 후보면 경로 글(끝의 :줄번호 를 뗀 것), 아니면 빈 글
+// 제어 문자·방향 바꿈 문자·주소(://)·셸 기호가 있으면 후보가 아니다
+function readPathCand(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim().replace(/:\d+(?:[-:]\d+)?$/, '');
+  if (s.length < 3 || [...s].length > 512) return '';
+  if (/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/.test(s)) return '';
+  if (s.includes('://') || s.startsWith('-') || s.endsWith('/') || /[*?<>|"`$\\]/.test(s)) return '';
+  return READ_OPEN_EXTS.includes(readOpenExt(s)) ? s : '';
+}
+// 답변(assistant) 블록 안의 코드 조각 가운데 경로 후보인 것을 모은다 -> [{ piece, cand }]
+// 최근 답변부터 보고, 서로 다른 경로 글이 max 개가 되면 새 경로 글은 받지 않는다(같은 글의 조각은 계속 받는다)
+// piece 는 원래 조각 객체다(호출자가 토큰을 붙인다). 사용자 말은 보지 않는다
+function readPathPieces(items, max) {
+  const out = []; const lim = Number.isInteger(max) && max > 0 ? max : READ_OPEN_MAX; let seen = 0; const cands = new Set();
+  const visit = (n, depth) => {
+    if (!n || typeof n !== 'object' || depth > 10 || seen++ > 20000) return;
+    if (Array.isArray(n)) { for (const x of n) visit(x, depth + 1); return; }
+    if (n.s === 'c' && typeof n.v === 'string') {
+      const cand = readPathCand(n.v);
+      if (!cand || (!cands.has(cand) && cands.size >= lim)) return;
+      cands.add(cand); out.push({ piece: n, cand }); return;
+    }
+    for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') visit(n[k], depth + 1);
+  };
+  if (Array.isArray(items)) for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it && it.role === 'assistant' && Array.isArray(it.blocks)) visit(it.blocks, 0); }
+  return out;
+}
+// 토큰 표에 새 토큰을 넣는다. 꽉 찼으면 가장 오래된 것부터 버린다(Map 은 넣은 순서를 지킨다)
+function readOpenTokPut(byCand, byTok, cand, tok, max) {
+  const lim = Number.isInteger(max) && max > 0 ? max : READ_OPEN_TOKENS_MAX;
+  while (byCand.size >= lim) { const [oc, ot] = byCand.entries().next().value; byCand.delete(oc); byTok.delete(ot); }
+  byCand.set(cand, tok); byTok.set(tok, cand);
+}
+// 파일을 기본 앱으로 열어도 되는지 판정한다(순수).
+// lst: lstat(경로) 결과, st: stat(realpath) 결과, real: 파일의 realpath, baseReal: 작업 공간 폴더(w.cwd)의 realpath, uid: 앱 사용자
+//  -> { ok: true, path } | { ok: false, reason: 'no-file' | 'link' | 'owner' | 'outside' | 'ext' }
+// path 는 판정한 realpath 그대로다(호출자는 이 값만 연다)
+function readOpenVerdict({ lst, st, real, baseReal, uid } = {}) {
+  try {
+    if (!lst || !st || typeof real !== 'string' || !real.startsWith('/')) return { ok: false, reason: 'no-file' };
+    if (typeof lst.isSymbolicLink === 'function' && lst.isSymbolicLink()) return { ok: false, reason: 'link' };
+    if (typeof st.isFile !== 'function' || !st.isFile()) return { ok: false, reason: 'no-file' };
+    if (!Number.isInteger(uid) || st.uid !== uid) return { ok: false, reason: 'owner' };
+    if (!pathInside(real, baseReal)) return { ok: false, reason: 'outside' };
+    if (!READ_OPEN_EXTS.includes(readOpenExt(real))) return { ok: false, reason: 'ext' };
+    return { ok: true, path: real };
+  } catch { return { ok: false, reason: 'no-file' }; }
+}
+function validOpenToken(t) { return typeof t === 'string' && /^[0-9a-f]{24}$/.test(t); }
+function readOpenFailKey() { return 'read.open.fail'; }
+
+// ---- 지난 대화 창 ----
+// 닫은 대화 기록(data/past-sessions.json): 앱이 작업 공간을 닫을 때 세션 id·폴더·제목·시각만 적는다. 대화 내용은 적지 않는다.
+const PAST_FILE_MAX = 200;
+const PAST_LIST_MAX = 50;
+const PAST_TITLE_MAX = 80;
+const PAST_MAX_BYTES = 256 * 1024;
+function pastRecOk(r) {
+  if (!r || typeof r !== 'object' || !validSessionUuid(r.sid) || !validSrcCwd(r.cwd)) return false;
+  if (typeof r.title !== 'string' || !r.title || [...r.title].length > PAST_TITLE_MAX || hasBadChars(r.title) || /[\r\n]/.test(r.title)) return false;
+  return Number.isFinite(r.at) && r.at > 0;
+}
+// 파일 글 -> 기록 목록(새것이 앞). 꼴이 틀린 항목은 버리고, 파일이 망가졌으면 빈 목록
+function pastParse(text) {
+  let o = null;
+  try { o = JSON.parse(text); } catch { return []; }
+  if (!o || o.version !== 1 || !Array.isArray(o.list)) return [];
+  const seen = new Set(); const out = [];
+  for (const r of o.list) {
+    if (!pastRecOk(r) || seen.has(r.sid)) continue;
+    seen.add(r.sid); out.push({ sid: r.sid, cwd: r.cwd, title: r.title, at: r.at });
+    if (out.length >= PAST_FILE_MAX) break;
+  }
+  return out;
+}
+// 기록 하나를 맨 앞에 넣는다. 같은 세션은 한 줄로 합치고 상한을 넘으면 오래된 것을 버린다. 꼴이 틀리면 목록을 그대로 돌려준다
+function pastPut(list, rec, max = PAST_FILE_MAX) {
+  const cur = Array.isArray(list) ? list : [];
+  if (!pastRecOk(rec)) return cur;
+  return [{ sid: rec.sid, cwd: rec.cwd, title: rec.title, at: rec.at }, ...cur.filter((x) => x && x.sid !== rec.sid)].slice(0, Math.max(1, max));
+}
+// 파일 글. 크기 상한(PAST_MAX_BYTES)을 넘으면 오래된 줄부터 버린다(넘은 채로 쓰면 다음 읽기가 파일을 통째로 버린다)
+function pastJson(list) {
+  let keep = (Array.isArray(list) ? list : []).filter(pastRecOk).slice(0, PAST_FILE_MAX);
+  for (;;) {
+    const body = JSON.stringify({ version: 1, list: keep }) + '\n';
+    if (Buffer.byteLength(body, 'utf8') <= PAST_MAX_BYTES || keep.length === 0) return body;
+    keep = keep.slice(0, Math.max(0, keep.length - Math.max(1, Math.ceil(keep.length / 10))));
+  }
+}
+function readPastFile(file, uid) {
+  const fs = require('fs');
+  let fd = null;
+  try {
+    const lst = fs.lstatSync(file);
+    if (!lst.isFile() || lst.size > PAST_MAX_BYTES || lst.uid !== uid || (lst.mode & 0o022) !== 0) return [];
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > PAST_MAX_BYTES || st.uid !== uid) return [];
+    return pastParse(fs.readFileSync(fd, 'utf8'));
+  } catch { return []; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
+}
+function savePastFile(file, list) { return writeTextAtomic(file, pastJson(list), 'past-sessions'); }
+// 목록의 뼈대(순수). 한 줄은 세션 uuid 하나다. 제목은 열린 작업 공간 > 닫은 기록 > 할 일 제목 키 순으로 쓴다. 마지막 시각 순으로 줄 세운다.
+//  open: [{ sid, cwd, title, atMs, wsId }], closed: pastParse 결과, todos: parseTodoSrc 결과({ at(초), sid, cwd, key })
+function pastMerge({ open, closed, todos, max } = {}) {
+  const by = new Map();
+  const put = (sid, cwd, title, atMs, rank, wsId) => {
+    if (!validSessionUuid(sid) || !validSrcCwd(cwd) || typeof title !== 'string' || !title || hasBadChars(title)) return;
+    const at = Number.isFinite(atMs) && atMs > 0 ? atMs : 0;
+    const cur = by.get(sid);
+    if (!cur) { by.set(sid, { sid, cwd, title: [...title].slice(0, PAST_TITLE_MAX).join(''), atMs: at, rank, wsId: wsId || null, closedAt: rank === 1 ? at : 0 }); return; }
+    if (rank === 1 && at > cur.closedAt) cur.closedAt = at;
+    if (rank < cur.rank) { cur.cwd = cwd; cur.title = [...title].slice(0, PAST_TITLE_MAX).join(''); cur.rank = rank; }
+    if (wsId && !cur.wsId) cur.wsId = wsId;
+    if (at > cur.atMs) cur.atMs = at;
+  };
+  for (const w of Array.isArray(open) ? open : []) if (w) put(w.sid, w.cwd, w.title, w.atMs, 0, validWsId(w.wsId) ? w.wsId : null);
+  for (const r of Array.isArray(closed) ? closed : []) if (r) put(r.sid, r.cwd, r.title, r.at, 1, null);
+  for (const e of Array.isArray(todos) ? todos : []) if (e) put(e.sid, e.cwd, e.key, Number.isFinite(e.at) ? e.at * 1000 : 0, 2, null);
+  const lim = Number.isSafeInteger(max) && max > 0 ? Math.min(max, PAST_LIST_MAX) : PAST_LIST_MAX;
+  return [...by.values()].sort((a, b) => b.atMs - a.atMs).slice(0, lim).map((x) => ({ sid: x.sid, cwd: x.cwd, title: x.title, atMs: x.atMs, wsId: x.wsId, closedAt: x.closedAt }));
+}
+// 한 줄의 표시(순수). dec 는 decideTodoOpen 의 결과다. 기록 파일이 없는 대화는 이어 열 수 없으므로 줄을 만들지 않는다(null)
+//  chip: 'open'(열려 있음) | 'old'(2일 지남) | 'nofolder'(폴더 없음) | ''
+function pastRowView(row, dec) {
+  if (!row || !dec) return null;
+  const chip = dec.action === 'switch' ? 'open' : dec.action === 'resume' ? '' : dec.reason === 'too-old' ? 'old' : dec.reason === 'no-folder' ? 'nofolder' : null;
+  if (chip === null) return null;
+  const folder = String(row.cwd).split('/').filter(Boolean).pop() || '/';
+  const atMs = chip !== 'open' && Number.isFinite(dec.lastMs) && dec.lastMs > 0 ? dec.lastMs : row.atMs || 0; // 닫힌 대화는 기록 파일의 마지막 시각을 보인다(닫은 시각이 아니다)
+  return { sid: row.sid, title: row.title, folder, atMs, chip };
+}
+// 지난 시간 표기(순수): { unit: 'now'|'min'|'hour'|'day', n } | null(시각 모름)
+function pastAgo(atMs, nowMs) {
+  if (!Number.isFinite(atMs) || atMs <= 0 || !Number.isFinite(nowMs)) return null;
+  const s = Math.max(0, Math.floor((nowMs - atMs) / 1000));
+  if (s < 60) return { unit: 'now', n: 0 };
+  if (s < 3600) return { unit: 'min', n: Math.floor(s / 60) };
+  if (s < 86400) return { unit: 'hour', n: Math.floor(s / 3600) };
+  return { unit: 'day', n: Math.min(99, Math.floor(s / 86400)) };
+}
+// 「다른 곳에서 열려 있을 수 있다」 확인을 건너뛰어도 되는가(순수): 앱이 그 작업 공간을 닫은 시각이 기록의 마지막 시각보다 뒤면 앱이 스스로 닫은 대화다
+function pastSkipRecent(closedAt, lastMs) { return Number.isFinite(closedAt) && Number.isFinite(lastMs) && closedAt > 0 && closedAt >= lastMs; }
+const PAST_REASONS = ['invalid', 'stale', 'busy-ui', 'max', 'not-ready', 'no-folder', 'no-transcript', 'dir'];
+function pastNoticeKey(reason) { return 'past.err.' + (PAST_REASONS.includes(reason) ? reason : 'invalid'); }
 // 기록(transcript) 경로: 절대 경로, .jsonl, 제어문자 없음, 1024자 이하
 function validTranscriptPath(p) {
   return typeof p === 'string' && p.startsWith('/') && p.endsWith('.jsonl') && [...p].length <= 1024 && !/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/.test(p);
@@ -1014,12 +1179,13 @@ function squadOpen(userChoice, active) { return typeof userChoice === 'boolean' 
 // 맨 앞 \x15(Ctrl-U)는 셸에 이미 쳐 둔 글자가 이 줄과 섞이지 않게 줄을 지운다(예전 형태에도 붙였다: 이 변경이 예전 형태의 유일한 차이).
 // @MX:ANCHOR [shell-launch-command] 셸에 쓸 claude 실행 한 줄을 만든다
 // @MX:SPEC docs/specs/app-shell.md
-function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin) {
+function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick) {
   const pathOk = (p) => typeof p === 'string' && p.startsWith('/') && p.length <= 1024 && !hasBadChars(p) && !/[\r\n]/.test(p);
   const ok = pathOk(wrapper);
   const has = (v) => v !== undefined && v !== null;
   if ((has(resumeId) && !validSessionUuid(resumeId)) || (has(freshId) && !validSessionUuid(freshId)) || (has(resumeId) && has(freshId))) return null; // 둘 다 주면 거부(--resume 과 --session-id 는 함께 쓰지 않는다)
-  const arg = resumeId ? ' --resume ' + resumeId : freshId ? ' --session-id ' + freshId : ''; // freshId: 새 세션에 앱이 정한 uuid(그 작업 공간의 claudeSid)
+  if (pick === true && (has(resumeId) || has(freshId))) return null;
+  const arg = pick === true ? ' --resume' : resumeId ? ' --resume ' + resumeId : freshId ? ' --session-id ' + freshId : ''; // freshId: 새 세션에 앱이 정한 uuid(그 작업 공간의 claudeSid)
   const env = sid ? 'MARU_APP_SESSION=' + sid + ' ' : '';
   if (pathOk(claudeBin)) {
     const dir = require('path').dirname(claudeBin);
@@ -1166,6 +1332,33 @@ function rcCanSend(c) {
   if (dirty) return { ok: false, reason: 'draft' };
   return { ok: true };
 }
+
+// 「원격 확인 중」(view 가 unknown)에서 사용자가 확인 창을 승인했을 때 문장을 한 번 더 보내도 되는가. rcCanSend 의 unknown 거부는 그대로 두고, 나머지 조건(세션·셸·입력줄 준비·busy·waiting·조용함·draft)은 모두 rcCanSend 가 지킨다
+function rcCanSendConfirmed(c) {
+  if (!c || c.view !== 'unknown') return { ok: false, reason: 'invalid' };
+  return rcCanSend({ ...c, view: 'off' });
+}
+// 승인된 재전송의 마지막 판정(확인 창이 닫힌 뒤, 화면을 읽고 난 같은 틱에서): { act:'send', asked } | { act:'refuse', reason }.
+// ctx: sendCtxOf 의 입력 + 다시 계산한 view. 표시가 풀렸으면(unknown 이 아니면) 보내지 않는다(resolved). 화면에 빈 입력줄 상자가 없으면 쓰지 않는다(screen: 터미널에 질문 창이 떠 있을 수 있다).
+// rcAsked: 앞 요청의 방향. 방향은 앞 요청을 다시 요청한다(off 였으면 off, 아니면 on)
+function rcResendVerdict({ ctx, boxOk, rcAsked } = {}) {
+  if (!ctx || ctx.view !== 'unknown') return { act: 'refuse', reason: 'resolved' };
+  const can = rcCanSendConfirmed(ctx);
+  if (!can.ok) return { act: 'refuse', reason: can.reason };
+  if (boxOk !== true) return { act: 'refuse', reason: 'screen' };
+  return { act: 'send', asked: rcAsked === 'off' ? 'off' : 'on' };
+}
+// 켜기 요청의 실패 알림을 띄우는 시간의 끝: 요청 뒤 이 시간이 지나면 더 알리지 않는다(자리를 비웠다 돌아와 낡은 알림이 뜨는 것을 막는다)
+const RC_FAIL_MAX_MS = 180000;
+// 켜기를 요청했는데 꺼짐으로 확정됐는가(이유를 한 번 알릴 때): 요청이 켜기이고, 60초 이상 3분 이하 지났고, 표시가 off 이고, 이 요청 동안 한 번도 on 이 아니었고(seenOn), 이 요청에 아직 알리지 않았을 때만 참. notedAt 은 알린 요청의 askedAt
+function rcOnFailed({ asked, askedAt, view, now, seenOn, notedAt } = {}) {
+  if (asked !== 'on' || view !== 'off' || seenOn === true) return false;
+  if (!Number.isFinite(askedAt) || !Number.isFinite(now) || !(now - askedAt >= RC_PENDING_MS) || now - askedAt > RC_FAIL_MAX_MS) return false;
+  return notedAt !== askedAt;
+}
+// 읽기 입력창 아래 touched 안내의 문구 열쇠: 마지막 터미널 입력의 출처가 앱이 쓴 입력이면 원인을 밝히는 열쇠, 사용자의 직접 입력·모르는 출처면 그대로. 보내기 판정에는 쓰지 않는다
+const READ_TOUCH_SRCS = ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub'];
+function readTouchedKey(key, src) { return key === 'touched' && READ_TOUCH_SRCS.includes(src) ? 'touched-' + src : key; }
 
 // idle 이면서 백그라운드 서브에이전트가 도는 수(없으면 0). 기록의 at 이 ttlMs 보다 오래됐으면(SubagentStop 이 안 온 낡은 값) 0
 function bgCount(rec, state, now, ttlMs) {
@@ -1618,6 +1811,19 @@ function workspacesJson(list, active, { cleanExit } = {}) {
 function saveWorkspaces(file, list, active, opts) { return writeTextAtomic(file, workspacesJson(list, active, opts || {}), 'workspaces'); }
 // 폴더 stat -> 사용 가능한가(디렉터리이고 소유자가 현재 사용자)
 function workspaceDirOk(st, uid) { return !!st && typeof st.isDirectory === 'function' && st.isDirectory() && st.uid === uid; }
+// 작업 공간 폴더를 Finder 에서 보여도 되는지 판정한다(순수). 경로는 main 이 가진 w.cwd 뿐이고 렌더러가 준 경로는 쓰지 않는다.
+// lst: lstat(w.cwd) 결과(없으면 null), st: stat(realpath) 결과(없으면 null), real: realpath 문자열, uid: 앱 사용자
+//  -> { ok: true, path } | { ok: false, reason: 'no-folder' | 'link' | 'owner' }
+// 폴더를 열지(openPath) 않고 보이기만(showItemInFolder) 한다: cwd 가 꾸러미(X.app)여도 실행되지 않는다
+function wsRevealVerdict({ lst, st, real, uid } = {}) {
+  try {
+    if (!lst || !st || typeof real !== 'string' || !real.startsWith('/')) return { ok: false, reason: 'no-folder' };
+    if (typeof lst.isSymbolicLink === 'function' && lst.isSymbolicLink()) return { ok: false, reason: 'link' };
+    if (typeof st.isDirectory !== 'function' || !st.isDirectory()) return { ok: false, reason: 'no-folder' };
+    if (!Number.isInteger(uid) || st.uid !== uid) return { ok: false, reason: 'owner' };
+    return { ok: true, path: real };
+  } catch { return { ok: false, reason: 'no-folder' }; }
+}
 // MARU_APP_SESSION 새 id (rand: () => uuid 문자열). 형식이 틀리면 null.
 function newSessionId(rand) { let s; try { s = rand(); } catch { return null; } return isSessionId(s) ? s : null; }
 // 홈은 ~ 로, max 코드포인트를 넘으면 가운데를 …로 줄인다
@@ -2697,6 +2903,21 @@ function memToastView(items, lang) {
   if (!list.length) return null;
   const f = list[0];
   return { title: memvCut(memoryDisplay(f, lang).title, MEMV_TITLE_MAX), more: list.length - 1, type: MEMV_TYPES.includes(f.type) ? f.type : 'reference', slug: f.slug };
+}
+// ---- 회고 완료 알림(토스트): 회고가 기억을 고치면 화면에 한 번 알린다 ----
+const MEM_UPD_NEAR_MS = 60000; // 새 기억 알림과 이만큼 가까운 회고 완료는 같은 회고로 보고 알리지 않는다
+const MEM_UPD_FRESH_MS = 120000; // 이보다 오래된 회고 완료는 알리지 않는다(알림 목록이 늦게 채워지거나 맥이 잠들었다 깬 경우)
+// seen: 이미 본 가장 늦은 회고 완료 시각(문자열이 아니면 첫 점검). notifs: 알림 목록 [{at, code}]. memAts: 새 기억 알림을 띄운 시각(ms) 목록
+// since: 화면이 켜진 시각(ms). 그보다 앞선 회고 완료는 알리지 않는다(알림 목록은 화면보다 늦게 채워질 수 있어 첫 점검만으로는 거르지 못한다)
+// -> { seen, show }. 첫 점검은 알리지 않는다(켤 때 있던 회고). 변경 없는 회고(reflect.noChange)는 보지 않는다
+function memUpdVerdict(seen, notifs, memAts, since, now = Date.now()) {
+  let last = '';
+  for (const e of Array.isArray(notifs) ? notifs : []) if (e && e.code === 'reflect.commit' && plausibleLogAt(e.at, now) && logAtMs(e.at) <= now + MEM_UPD_NEAR_MS && e.at > last) last = e.at;
+  if (typeof seen !== 'string') return { seen: last, show: false };
+  if (!last || last <= seen) return { seen, show: false };
+  const t = logAtMs(last);
+  const near = (Array.isArray(memAts) ? memAts : []).some((m) => Number.isFinite(m) && Math.abs(m - t) <= MEM_UPD_NEAR_MS);
+  return { seen: last, show: !near && Number.isFinite(since) && t >= since && now - t <= MEM_UPD_FRESH_MS };
 }
 // 검색 글자: 이름·slug·제목(두 언어)·설명(두 언어)·태그·본문
 const memorySearchText = (m) => (m.name + '\n' + (m.slug || '') + '\n' + (m.titles ? m.titles.ko + ' ' + m.titles.en : '') + '\n' + m.description + '\n' + (m.descs ? m.descs.ko + ' ' + m.descs.en : '') + '\n' + (m.tags || []).join(' ') + '\n' + m.body).toLowerCase();
@@ -4709,7 +4930,6 @@ function panelKeyDelta(side, key, shift) {
 const READ_TERM_DEFAULT = 420; // 읽기 화면을 켰을 때 터미널 기본 폭
 const READ_TERM_MIN = 320;
 const READ_MAIN_MIN = 360; // 읽기 영역이 항상 남겨야 할 폭
-const READ_RAIL_W = 34; // 접힌 터미널 띠의 폭(style.css 의 .term-wrap.rail 과 같아야 한다)
 const READ_STORE_KEY = 'maru.read.v1';
 const READ_STORE_MAX = 100; // 저장하는 작업 공간 수 상한
 // 좁은 창(읽기 영역만 보이고 터미널은 띠로 접힌다). 창 너비를 모르면 좁지 않다고 본다
@@ -4720,14 +4940,16 @@ function readTermMax(viewportWidth, leftWidth) {
   const left = readIsNarrow(v) ? PANEL_LEFT_NARROW : panelNum(leftWidth, PANEL_DEFAULT.left);
   return Math.max(READ_TERM_MIN, v - 4 * PANEL_PAD - left - READ_MAIN_MIN);
 }
-// 터미널이 접힌 띠(READ_RAIL_W)일 때 오른쪽 카드 열을 같이 보일 수 있나: 창 - 여백 2개 - 간격 3개 - 왼쪽 열 - 띠 - 오른쪽 열 이 읽기 영역 최소 폭 이상이어야 한다
+// 터미널이 접혔을 때(자리를 차지하지 않는다) 오른쪽 카드 열을 같이 보일 수 있나: 창 - 여백 2개 - 간격 2개 - 왼쪽 열 - 오른쪽 열 이 읽기 영역 최소 폭 이상이어야 한다
 // 오른쪽 열 폭은 화면에 적용된 값(clampPanelWidths 의 right)을 받는다. 창 너비를 모르면 보이지 않는다
 function readSideShown(viewportWidth, leftWidth, rightWidth) {
   const v = panelVw(viewportWidth); if (v === null) return false;
   const left = readIsNarrow(v) ? PANEL_LEFT_NARROW : panelNum(leftWidth, PANEL_DEFAULT.left);
   const right = panelNum(rightWidth, PANEL_DEFAULT.right);
-  return v - 5 * PANEL_PAD - left - READ_RAIL_W - right >= READ_MAIN_MIN;
+  return v - 4 * PANEL_PAD - left - right >= READ_MAIN_MIN;
 }
+// 읽기 화면 머리의 「터미널 열기」 단추에 주황 점을 달 때: 터미널이 접혀 있고, 터미널 쪽에 답할 것이 있다(답 대기이거나 접힌 터미널에 확인 창이 있을 수 있는 안내)
+function readTermWait(folded, wait, stripAlert) { return folded === true && (wait === true || stripAlert === true); }
 // 원하는 폭(숫자가 아니면 기본값) -> 화면에 적용할 폭
 function readTermWidth(want, viewportWidth, leftWidth) {
   return Math.max(READ_TERM_MIN, Math.min(readTermMax(viewportWidth, leftWidth), panelNum(want, READ_TERM_DEFAULT)));
@@ -4855,6 +5077,102 @@ function readPasteUnfold(value, start, end, text, restCards) {
 // ---- 읽기 화면 "채울 글 띠": 앱이 만든 글을 터미널에 쓰지 않고 읽기 입력창 위에 띄워 둔다(순수 함수). 대기열은 작업 공간마다 최대 READ_FILL_MAX 개, 메모리에만 둔다 ----
 const READ_FILL_MAX = 3;
 // 띠에 넣을 글 정리. writePrompt 와 같은 검사(cleanQuestText·isSafeQuestStart)에 읽기 입력창의 정리(readCleanSend)를 더한다. keepLines 가 참이면(여러 줄 브리핑) cleanQuestText 는 거치지 않는다(개행을 지우므로). 거부면 ''
+// ---- 사용자 말풍선: 붙여넣은 글 가르기(그리는 쪽 전용. 보내는 글은 바꾸지 않는다) ----
+// 여는 줄과 닫는 줄이 각각 한 줄을 통째로 차지하고 짝이 맞을 때만 붙여넣은 글로 본다. 짝이 없으면 그 줄은 글자 그대로 둔다(사용자가 직접 쓴 같은 꼴의 글을 지우지 않는다)
+// 표지 둘: 마루 입력창의 <PASTEDn> ... </PASTEDn>, 다른 앱의 <pasted_content id="16진수"> ... </pasted_content id="같은 값"> (id 없는 꼴도 받는다)
+// -> { text: 표지와 붙여넣은 글을 뺀 나머지, pastes: [{ text, lines, head }] }. 붙여넣은 글은 READ_USER_PASTE_MAX 개까지만 가른다(넘는 것은 글자 그대로)
+// @MX:ANCHOR [read-user-parts] 사용자 글에서 붙여넣은 글을 가른다
+// @MX:SPEC docs/specs/reading-view.md
+const READ_USER_PASTE_MAX = 8; const READ_USER_HEAD_MAX = 60;
+const READ_PASTE_OPEN_RE = /^<(?:(PASTED[1-9][0-9]?)|pasted_content(?: id="([0-9a-f]{1,16})")?)>$/;
+// ---- 사용자 말풍선의 그림: 글의 [Image #N] 표시와 대화 기록(Claude Code 의 .jsonl)의 그림 블록을 잇는다 ----
+// 글에서 그림 번호를 뽑는다(나온 순서, 중복 없음, READ_USER_IMG_MAX 개까지). 번호는 1~99999
+const READ_USER_IMG_MAX = 8; const READ_IMG_DATA_MAX = 14 * 1024 * 1024; const READ_IMG_AT_SLACK = 600; const READ_IMG_URL_MAX = 6 * 1024 * 1024;
+const READ_IMG_MEDIA = ['image/png', 'image/jpeg'];
+function readUserImgNums(raw) {
+  const out = []; if (typeof raw !== 'string' || raw.indexOf('[Image #') < 0) return out;
+  const re = /\[Image #([1-9][0-9]{0,4})\]/g; let m;
+  while ((m = re.exec(raw)) && out.length < READ_USER_IMG_MAX) { const n = Number(m[1]); if (!out.includes(n)) out.push(n); }
+  return out;
+}
+// 대화 기록의 한 줄에서 그림 n 을 찾는다 -> { at(초), media, data(base64 글) } | null. 예외를 던지지 않는다
+// 사용자 줄이고, imagePasteIds 에 n 이 있고, 그 자리(같은 순번)의 image 블록이 base64 PNG·JPEG 일 때만 돌려준다
+function transcriptImageOf(line, n) {
+  try {
+    if (typeof line !== 'string' || !Number.isInteger(n) || n < 1 || line.indexOf('"imagePasteIds"') < 0) return null;
+    const o = JSON.parse(line);
+    if (!o || typeof o !== 'object' || Array.isArray(o) || o.type !== 'user' || o.isSidechain === true) return null;
+    const ids = Array.isArray(o.imagePasteIds) ? o.imagePasteIds : null; const k = ids ? ids.indexOf(n) : -1; if (k < 0) return null;
+    const c = o.message && typeof o.message === 'object' && Array.isArray(o.message.content) ? o.message.content : null; if (!c) return null;
+    const imgs = c.filter((b) => b && typeof b === 'object' && b.type === 'image'); if (imgs.length !== ids.length) return null; // 수가 다르면 짝을 믿지 않는다
+    const s = imgs[k].source;
+    if (!s || typeof s !== 'object' || s.type !== 'base64' || !READ_IMG_MEDIA.includes(s.media_type)) return null;
+    if (typeof s.data !== 'string' || s.data.length < 16 || s.data.length > READ_IMG_DATA_MAX || !/^[A-Za-z0-9+/]+=*$/.test(s.data)) return null;
+    const ms = typeof o.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
+    return { at: Number.isFinite(ms) ? Math.floor(ms / 1000) : 0, media: s.media_type, data: s.data };
+  } catch { return null; }
+}
+// 대화 기록의 한 줄에서 그림 번호와 시각만 뽑는다(색인용) -> { at(초), ids: [번호…] } | null. 예외를 던지지 않는다
+function transcriptImageMeta(line) {
+  try {
+    if (typeof line !== 'string' || line.indexOf('"imagePasteIds"') < 0) return null;
+    const o = JSON.parse(line);
+    if (!o || typeof o !== 'object' || Array.isArray(o) || o.type !== 'user' || o.isSidechain === true) return null;
+    const ids = Array.isArray(o.imagePasteIds) ? o.imagePasteIds.filter((x) => Number.isInteger(x) && x >= 1 && x <= 99999).slice(0, 64) : [];
+    const ms = typeof o.timestamp === 'string' ? Date.parse(o.timestamp) : NaN;
+    return ids.length && Number.isFinite(ms) ? { at: Math.floor(ms / 1000), ids } : null;
+  } catch { return null; }
+}
+// 색인 줄 [{ pos, len, at, ids }] 가운데 그림 n 이 있고 말풍선 시각에 가장 가까운 줄. READ_IMG_AT_SLACK 초보다 멀면 null
+function transcriptIndexPick(rows, n, at) {
+  if (!Array.isArray(rows) || !Number.isInteger(n)) return null;
+  return transcriptImagePick(rows.filter((r) => r && Array.isArray(r.ids) && r.ids.includes(n)), at);
+}
+// 상한이 있는 캐시에 넣는다(순수하지 않다: map 을 바꾼다). 같은 키는 맨 뒤로 옮기고, max 를 넘으면 가장 오래된 것부터 지운다
+function cachePut(map, key, val, max) {
+  if (!(map instanceof Map) || !Number.isInteger(max) || max < 1) return;
+  map.delete(key); map.set(key, val);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+// 화면이 「그림 없음」을 기억해도 되는가: 말풍선이 방금 것이면(기록에 아직 안 쓰였을 수 있다) 잠깐만 기억한다
+const READ_IMG_NO_FRESH = 600; const READ_IMG_NO_HOLD = 15;
+function readImgNoKeep(bubbleAt, notedAt, now) {
+  if (![bubbleAt, notedAt, now].every((x) => typeof x === 'number' && Number.isFinite(x))) return false;
+  if (now - bubbleAt > READ_IMG_NO_FRESH) return true;
+  return now - notedAt < READ_IMG_NO_HOLD;
+}
+// 후보(같은 번호가 여러 줄에 있을 수 있다: /clear 뒤 번호가 다시 1부터다) 가운데 말풍선 시각(at, 초)에 가장 가까운 것. READ_IMG_AT_SLACK 초보다 멀면 null
+function transcriptImagePick(cands, at) {
+  if (!Array.isArray(cands) || typeof at !== 'number' || !Number.isFinite(at) || at <= 0) return null;
+  let best = null; let gap = Infinity;
+  for (const c of cands) { if (!c || !(c.at > 0)) continue; const g = Math.abs(c.at - at); if (g < gap) { gap = g; best = c; } }
+  return best && gap <= READ_IMG_AT_SLACK ? best : null;
+}
+// Claude Code 는 한 번에 붙여넣은 입력 전체를 <pasted_content id> 로 감싼다. 마루 읽기 입력창은 글을 붙여넣기로 보내므로 사용자가 친 글까지 그 안에 들어간다.
+// 그래서 글 전체가 pasted_content 한 덩이뿐이면 겉만 벗기고, 그 안에서는 마루의 <PASTEDn> 만 가른다(한 번만 벗긴다)
+function readUserParts(raw, inner) {
+  const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n') : '';
+  if (src.indexOf('<') < 0) return { text: src, pastes: [] };
+  const lines = src.split('\n'); const keep = []; const pastes = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = pastes.length < READ_USER_PASTE_MAX ? READ_PASTE_OPEN_RE.exec(lines[i]) : null;
+    if (!m || (inner === true && !m[1])) { keep.push(lines[i]); continue; }
+    const closes = m[1] ? ['</' + m[1] + '>'] : m[2] ? ['</pasted_content id="' + m[2] + '">'] : ['</pasted_content>']; // id 가 있으면 같은 id 의 닫는 줄만 짝이다
+    let j = -1; for (let k = i + 1; k < lines.length; k++) if (closes.includes(lines[k])) { j = k; break; }
+    if (j < 0) { keep.push(lines[i]); continue; }
+    const body = lines.slice(i + 1, j); const text = body.join('\n');
+    if (text.trim() === '') { keep.push(lines[i]); continue; } // 빈 짝은 표지로 보지 않는다
+    const first = (body.find((x) => x.trim() !== '') || '').trim();
+    const head = [...first].length > READ_USER_HEAD_MAX ? [...first].slice(0, READ_USER_HEAD_MAX).join('') + '…' : first;
+    pastes.push({ text, lines: body.length, head, wrap: !m[1] });
+    i = j;
+  }
+  if (!pastes.length) return { text: src, pastes: [] };
+  const rest = keep.join('\n').trim();
+  if (inner !== true && rest === '' && pastes.length === 1 && pastes[0].wrap) { const r = readUserParts(pastes[0].text, true); return { text: r.text.trim(), pastes: r.pastes }; }
+  for (const p of pastes) delete p.wrap;
+  return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), pastes };
+}
 function readFillClean(raw, keepLines) {
   const base = keepLines === true ? raw : cleanQuestText(raw);
   const r = readCleanSend(base);
@@ -5285,6 +5603,25 @@ function readCanSend(c) {
   if (dirty !== false) return { ok: false, reason: 'draft' };
   return { ok: true };
 }
+
+// ---- 읽기 화면 우선 보내기: 읽기 입력창의 글이 터미널 입력줄보다 우선한다 ----
+// readCanSend 가 touched(답변 뒤 터미널 입력)나 draft(입력줄에 쓰던 글 추측)로만 막는 경우의 진입 판정. 두 조건만 빼고 readCanSend 의 나머지 조건(세션·Claude 화면·waiting·busy·first·failed·settling)은 그대로 본다.
+// 이 판정을 통과해도 곧바로 쓰지 않는다: main 의 readSendChecked 가 터미널 화면에서 입력줄 상자를 확인하고(선택 창·권한 질문이 떠 있으면 거부), 상자에 글이 남아 있으면 지운 뒤에 보낸다. readCanSend 본문은 건드리지 않는다
+// @MX:WARN touched·draft 밖의 거부 이유를 풀지 않는다. 화면 확인 없이 이 판정만으로 쓰지 않는다
+// @MX:REASON 답변 뒤에 사용자가 연 선택 창(`/model` 등)이나 원격 동의 질문에는 훅 기록이 없다. 화면 확인이 없으면 Enter 가 그 창에 들어간다
+function readCanSendForce(c) {
+  try {
+    if (!c || typeof c !== 'object') return { ok: false, reason: 'nosession' };
+    return readCanSend({ ...c, inAt: 0, dirty: false });
+  } catch { return { ok: false, reason: 'nosession' }; }
+}
+// readCanSend 의 거부(r)를 읽기 화면 우선 보내기로 넘겨도 되는가(순수): 이유가 touched·draft 이고 readCanSendForce 가 통과할 때만
+// 화면을 확인하며 보내는 길의 공통 조건(readFirstBase: claude 가 떠 있음 등)도 함께 본다: 그 길이 어차피 거부할 상태를 미리 통과시키지 않는다
+function readForceOk(r, c) { return !!r && r.ok === false && (r.reason === 'touched' || r.reason === 'draft') && readCanSendForce(c).ok === true && readForceBase(c) === null; }
+// 읽기 화면 우선 보내기의 공통 조건(순수): readFirstBase 에서 claudeUp 만 뺀다. 그 밖의 조건(이름 기억, waiting·busy, 붙여넣기 모드 등)은 그대로 본다.
+// claudeUp 은 앱이 claude 를 기다리며 띄운 작업 공간(awaitClaude)에서만 참이 된다. 시작 때 되살린 작업 공간은 늘 거짓이다(실제 세션에서 확인).
+// 뺄 수 있는 근거: readCanSendForce 가 통과했다 = 이 pty 가 뜬 뒤의 Stop 훅 기록과 답변 줄이 있다 = claude 가 이 pty 에서 떠 있었다
+function readForceBase(c) { return c && typeof c === 'object' ? readFirstBase({ ...c, claudeUp: true }) : 'nosession'; }
 
 // ---- 읽기 화면 입력창: 세션의 첫 메시지만 다루는 길(readCanSend 는 이 경우 'first' 로 거부한다. 거기에는 손대지 않는다) ----
 // 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
@@ -6023,6 +6360,7 @@ const SURF_TEXT_MAX = 300; // 모르는 줄 한 줄의 글자 상한
 const SURF_GRAPHS_MAX = 3; const SURF_PTS_MIN = 2; const SURF_PTS_MAX = 24; const SURF_UNIT_MAX = 12; const SURF_NUMTEXT_MAX = 24; const SURF_NUM_ABS_MAX = 1e12; const SURF_LABELS_MAX = 8;
 const SURF_RANGE_MAX = 12; const SURF_RANGE_GROUPS_MAX = 2; const SURF_STRIP_MAX = 12; const SURF_STRIP_GROUPS_MAX = 2;
 const SURF_STRIP_SUB_MAX = 120; // strip 의 작은 글 한도(check 근거와 같다). 예전에는 stat 설명 한도(40자)로 잘라 문장이 중간에 끊겼다
+const SURF_STRIP_VALUE_MAX = 60; // strip 의 값 한도. 예전에는 stat 의 큰 글자 값 한도(20자)를 같이 써서 클래스 이름 같은 값이 중간에 끊겼다
 const SURF_STRIP_LIST_SUB = 12; // 작은 글이 이보다 긴 칸이 있으면 그 묶음을 칸이 아니라 줄 목록으로 그린다
 const SURF_TRENDS = new Set(['up', 'down', 'flat', 'warn']); // warn: 값과 설명을 경고색으로(화살표 없음)
 // 열 수(§26). 수치 카드: 1~4개는 그 수, 5개는 5, 6개는 3(3x2), 7~8개는 4. 카드: 1개 1, 2개 2, 3개 3, 4개 2(2x2), 5~9개 3
@@ -6110,9 +6448,9 @@ function surfTagKind(tag) {
   const v = typeof tag === 'string' ? tag.trim().toLowerCase() : '';
   return SURF_TAG_POS.has(v) ? 'pos' : SURF_TAG_WARN.has(v) ? 'warn' : SURF_TAG_NEG.has(v) ? 'neg' : '';
 }
-// strip 묶음을 줄 목록으로 그릴까(순수): 작은 글이 SURF_STRIP_LIST_SUB 자를 넘는 칸이 하나라도 있으면 참. 좁은 칸에 문장을 넣으면 서너 글자씩 접혀 읽을 수 없다
+// strip 묶음을 줄 목록으로 그릴까(순수): 작은 글이 SURF_STRIP_LIST_SUB 자를 넘거나 값이 SURF_STAT_VALUE_MAX 자를 넘는 칸이 하나라도 있으면 참. 좁은 칸에 문장을 넣으면 서너 글자씩 접혀 읽을 수 없다
 function surfStripsList(items) {
-  return Array.isArray(items) && items.some((s) => s && typeof s.sub === 'string' && Array.from(s.sub).length > SURF_STRIP_LIST_SUB);
+  return Array.isArray(items) && items.some((s) => s && ((typeof s.sub === 'string' && Array.from(s.sub).length > SURF_STRIP_LIST_SUB) || (typeof s.value === 'string' && Array.from(s.value).length > SURF_STAT_VALUE_MAX)));
 }
 function surfCardsList(items) {
   if (!Array.isArray(items) || !items.length) return false;
@@ -6178,10 +6516,10 @@ function surfaceParse(text) {
     let lines = clean.split('\n');
     if (lines.length > SURF_LINES_MAX) { lines = lines.slice(0, SURF_LINES_MAX); out.truncated = true; tailCut = true; }
     const parts = out.parts;
-    const fit = (s, max) => { // 공백을 줄이고 max 로 자른다(자르면 truncated)
+    const fit = (s, max, dots) => { // 공백을 줄이고 max 로 자른다(자르면 truncated). dots 가 참이면 자른 끝에 … 를 붙인다(전체 길이는 max 를 넘지 않는다)
       const v = s.replace(/\s+/g, ' ').trim();
       if (v.length <= max) return v;
-      out.truncated = true; return mdCut(v, max).trim();
+      out.truncated = true; return dots === true ? mdCut(v, max - 1).trim() + '…' : mdCut(v, max).trim();
     };
     const full = (s) => { const r = readCleanSend(s); return r.ok ? r.text.replace(/\s+/g, ' ').trim() : ''; }; // 선택지·next: 입력창이 보낼 때와 같은 정리를 거친 한 줄. 자르지 않는다
     const addText = (s) => { const v = fit(s, SURF_TEXT_MAX); if (v) parts.push({ t: 'text', text: v }); };
@@ -6265,7 +6603,7 @@ function surfaceParse(text) {
           if (cont ? l.items.length >= SURF_STRIP_MAX : cnt.stripGroups >= SURF_STRIP_GROUPS_MAX) out.truncated = true;
           else {
             if (!cont) cnt.stripGroups++;
-            group('strips', { head: fit(c[0], SURF_STAT_LABEL_MAX), value: fit(c[1], SURF_STAT_VALUE_MAX), sub: fit(c[2] || '', SURF_STRIP_SUB_MAX), icon: surfIcon(c[3] || '') });
+            group('strips', { head: fit(c[0], SURF_STAT_LABEL_MAX), value: fit(c[1], SURF_STRIP_VALUE_MAX, true), sub: fit(c[2] || '', SURF_STRIP_SUB_MAX), icon: surfIcon(c[3] || '') });
           }
         }
       } else if (key === 'bar') {
@@ -7058,7 +7396,9 @@ const api = {
   DROP_MAX, DROP_PATH_MAX, validDropPath, shellQuote, buildDropPaste, buildDropText, buildDropMessage, readDropWhy, readDropCan, readDropRate, readDropGate, READ_DROP_RATE_MAX, READ_DROP_RATE_MS, readDropPlan, readDropInsert, dropNoticeKey, isLineNavKey, isBufNavKey, isPromptBorder, promptEdgeRows, bufNavSeq, isStepKey, stepTarget, isFoldKey, foldTarget, arrowInput,
   validModelId, shortModelName, validTranscriptPath, pathInside, parseTranscriptModel, parseAgentFile, buildAgentParty, isDevAgentName, summarizeSubs, MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, MERMAID_COLOR_KEYS, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, isUnderMaruRootById, validSubFileName, parseSubType, PARTY_MAX,
   hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
-  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, rcCanSend, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
+  PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge, pastRowView, pastAgo, pastNoticeKey, pastSkipRecent, PAST_MAX_BYTES,
+  READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX, readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey,
+  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readForceBase, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
   readRegular, cleanName, welcomeView, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes, welcomeDog, CONFETTI_N, CONFETTI_MS,defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
   HOOK_EVENTS, HOOK_SCRIPTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, sanitizeUpdate, cleanVersion, updCtaView, updKeepAvailable,
   SETTINGS_PANES, settingsPaneUrl, projectSlug, CAL_SCRIPT, parseCalendarOutput, calMonthScript, calMonthDateSetup, parseCalendarMonth, calDayScript, calDayDateSetup, parseCalendarDay, calNotes, CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, calDayJobStale, calDayVictim, calDayAfterFail, CAL_DAY_FRESH_MS,
@@ -7074,13 +7414,14 @@ const api = {
   stateWithStatus, stateWithTitle, stateWithMerge,
   PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, GOTO_MAX, defaultProjectUi, validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, visibleProjectKeys, numberTargets, parseMemoryMeta, relatedMemories, readMemoryMetas, buildProjectDetail,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor,
-  MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memToastView, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
+  MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memNewNames, memFileNames, memToastView, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
-  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_RAIL_W, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  readUserParts, READ_USER_PASTE_MAX, readUserImgNums, READ_USER_IMG_MAX, transcriptImageOf, transcriptImagePick, READ_IMG_DATA_MAX, transcriptImageMeta, transcriptIndexPick, cachePut, readImgNoKeep, READ_IMG_URL_MAX, READ_IMG_NO_HOLD,
+  READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTermWait, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
-  surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
+  surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, SURF_STRIP_VALUE_MAX, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else globalThis.MaruLib = api; // 렌더러(번들러 없음)에서는 전역으로 노출

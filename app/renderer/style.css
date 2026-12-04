@@ -64,6 +64,8 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws{--rowbg:var(--panel)}
 .ws:hover:not(.active){--rowbg:var(--box)}
 .ws.active{--rowbg:var(--sel)}
+/* 안 읽음: 얼굴 둘레에 줄 바탕색 틈 2px, 그 밖에 --or 고리 2px (사용자가 정했다). 틈은 --rowbg 라서 호버·선택에서도 줄 바탕과 같다 */
+.ws.unread .dog{box-shadow:0 0 0 2px var(--rowbg),0 0 0 4px var(--or)}
 .ws .sb{position:absolute;right:-4px;bottom:-4px;z-index:1;box-sizing:border-box;width:10px;height:10px;border-radius:50%;background:var(--rowbg);box-shadow:0 0 0 2px var(--rowbg);pointer-events:none}
 .ws .sb.busy{border:2px solid var(--or);border-right-color:transparent;animation:sbspin 1.2s linear infinite}
 .ws .sb.waiting{background:var(--or)}
@@ -81,11 +83,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws .l1{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
 .ws .n{font-weight:600;font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws.unread .n{color:var(--ink);font-weight:700}
-/* 안 읽음: 상태 점 오른쪽 위에 겹친 6px --ink 점. 고리는 줄 바탕색으로 칠해 상태 점·대기 후광과 떼어 놓는다. 줄 테두리·바탕은 선택에만 쓴다 */
 .ws .dw{position:relative;flex:none;display:flex}
-.ws .ud{position:absolute;top:-4px;right:-4px;width:6px;height:6px;border-radius:3px;background:var(--ink);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
-.ws:hover .ud{box-shadow:0 0 0 2px var(--box)}
-.ws.active .ud{box-shadow:0 0 0 2px var(--sel)}
 .ws .st{flex:none;font-size:12px;color:var(--soft);white-space:nowrap;overflow-wrap:normal}
 .ws .st.busy,.ws .st.waiting{color:var(--ink)}
 .ws .st.waiting{font-weight:600}
@@ -119,6 +117,26 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws-add:hover:not(:disabled),.ws-add:focus-visible{border-color:var(--mute);color:var(--ink);outline:none}
 .ws-add:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--or) 30%,transparent)}
 .ws-add:disabled{opacity:.6;cursor:default}
+/* 지난 대화 창: 여는 단추와 목록. 상태는 테두리 없이 바탕 밝기와 글자 칩으로 나눈다 */
+.ws-acts{display:flex;gap:6px;align-items:center;align-self:center;flex:none}
+.ws-past{display:inline-flex;align-items:center;justify-content:center}
+.past-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.past-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;max-height:min(52vh,420px);overflow-y:auto}
+.past-list[hidden]{display:none}
+.past-row{width:100%;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.past-row:hover{background:var(--box)}
+.past-row:focus-visible{outline:2px solid var(--or);outline-offset:-2px}
+.past-r1,.past-r2{display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
+.past-r2{min-height:22px}
+.past-t{font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.past-m{font-size:12px;color:var(--mute);white-space:nowrap;flex:none}
+.past-m.past-f{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.past-chip{flex:none;font-size:12px;padding:2px 8px}
+.past-row.gone .past-t{color:var(--mute)}
+.past-empty-t{margin:0;font-size:13px;color:var(--soft)}
+.past-empty-l{margin:6px 0 0;padding-left:18px;font-size:12px;color:var(--mute);line-height:1.6}
+.past-note{font-size:12px;color:var(--soft);min-height:16px}
+.past-foot{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .party-row{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--mute)}
 .party-row b{color:var(--soft)}.party-row.lead{color:var(--ink)}.party-row.lead b{color:var(--ink)}
 .party-row .m{font-family:var(--mono);font-size:12px;color:var(--mute)}
@@ -138,7 +156,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .term-bar .accent{color:var(--or)}.term-bar .right{margin-left:auto}
 .rc-toggle{margin-left:12px;display:inline-flex;align-items:center;gap:8px;flex:none;padding:3px 8px;border:1px solid transparent;border-radius:12px;background:transparent;color:var(--mute);font:inherit;cursor:pointer;white-space:nowrap}
 .rc-toggle[hidden]{display:none}
-.read-top .rc-toggle{margin-left:auto;font-size:12px}
+.read-top .rc-toggle{margin-left:0;font-size:12px}
 .rc-toggle:hover:not(:disabled){border-color:var(--line2);color:var(--soft)}
 .rc-toggle:focus-visible{outline:2px solid var(--or);outline-offset:1px}
 .rc-toggle:disabled{opacity:.75;cursor:default}
@@ -376,7 +394,7 @@ body.mod .kbd{display:inline-block}
 .proj[draggable=true]:active{cursor:grabbing}
 .proj .cnt{font-size:11px;color:var(--mute);white-space:nowrap;overflow-wrap:normal}
 .proj .cnt.check{color:var(--warn);border:1px solid var(--line2);border-style:dashed;border-radius:999px;padding:1px 8px}
-.proj-toggle{align-self:flex-start;font:inherit;font-size:12px;color:var(--soft);background:transparent;border:0;border-top:1px solid var(--line);width:100%;text-align:left;padding:8px 2px 0;cursor:pointer}
+.proj-toggle{align-self:flex-start;font:inherit;font-size:13px;color:var(--soft);background:transparent;border:0;border-top:1px solid var(--line);width:100%;text-align:left;padding:8px 2px 0;cursor:pointer}
 .proj-toggle::before{content:'\25B8';display:inline-block;width:14px}
 .proj-toggle[aria-expanded=true]::before{content:'\25BE'}
 .proj-toggle:hover,.proj-toggle:focus-visible{color:var(--ink);outline:none}
@@ -508,7 +526,8 @@ body.mod .kbd{display:inline-block}
 .note-undo:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--or) 30%,transparent);border-radius:3px}
 
 /* 기억 보기(읽기 전용): 가운데 영역을 차지하는 목록·그래프 두 가지 보기. 종류 색은 앱 팔레트(주황·연두) + 차분한 파랑·보라 */
-.mem-open{flex:none;padding:5px 12px;font-size:12px}
+.mem-open{flex:none;padding:5px 12px}
+.btn.ghost.mem-open{color:var(--ink)}
 /* 새 판 알림 단추(머리줄): 새 판이 있을 때만 보인다. 주황은 테두리·글자만(채움은 LV 표지 자리) */
 .upd-cta{flex:none;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:600;color:var(--or);background:transparent;border:1px solid var(--or);border-radius:999px;padding:4px 12px 4px 10px;cursor:pointer;white-space:nowrap}
 .upd-cta[hidden]{display:none}
@@ -528,6 +547,7 @@ body.mod .kbd{display:inline-block}
 .mv-q:focus,.mv-tag:focus{border-color:var(--mute);outline:none}
 .mv-empty{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--soft);font-size:14px}
 .mv-empty p{margin:0}.mv-empty[hidden]{display:none}
+.mv-empty .hint{font-size:13px}
 .mv-body{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
 .mv-body[hidden]{display:none}
 .mv-main{min-height:0;min-width:0;display:flex;flex-direction:column}
@@ -740,7 +760,7 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 @media (max-width:1100px){.u-reset,.u-age{display:none}}
 @media (max-width:720px){.u-label{display:none}}
 
-/* 읽기 화면: 가운데 읽기 영역(.read-wrap) + 오른쪽 고정 폭 터미널. 켜지면 .cols 에 read-on, 터미널 카드에 read-term(고정 폭)·rail(34px 띠) */
+/* 읽기 화면: 가운데 읽기 영역(.read-wrap) + 오른쪽 고정 폭 터미널. 켜지면 .cols 에 read-on, 터미널 카드에 read-term(고정 폭)·folded(자리 없음) */
 .read-wrap{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid transparent;border-radius:12px;overflow:hidden;font-family:var(--sans);color:var(--ink)}
 .read-wrap[hidden]{display:none}
 .read-wrap{position:relative}
@@ -748,8 +768,11 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-drop{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none;background:color-mix(in srgb,var(--panel) 72%,transparent)}
 .read-drop[hidden]{display:none}
 .read-drop-msg{padding:10px 18px;border:1px solid var(--ink);border-radius:10px;background:var(--panel);color:var(--ink);font-size:14px;font-weight:600}
-.read-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line)}
-.read-title{margin:0;font-size:12px;letter-spacing:2px;color:var(--mute);font-weight:500}
+.read-wrap{container:readwrap/inline-size}
+.read-top{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;padding:8px 14px;border-bottom:1px solid var(--line)}
+.read-title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:12px;letter-spacing:2px;color:var(--mute);font-weight:500}
+.read-top>button{flex:none}
+@container readwrap (max-width:420px){.read-title{display:none}.read-top .rc-label{display:none}}
 .read-x{padding:4px 10px;font-size:12px}
 .read-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:18px 24px 22px;display:flex;flex-direction:column;gap:16px;font-size:14px;line-height:1.65;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;outline:none}
 .read-body:focus-visible{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--or) 35%,transparent)}
@@ -763,6 +786,24 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-q{max-width:80%;background:var(--box2);border:1px solid transparent;border-radius:12px 12px 4px 12px;padding:8px 12px;min-width:0}
 .read-q-t{white-space:pre-wrap;overflow-wrap:anywhere}
 .read-q-t.fold{max-height:calc(1.65em * 6);overflow:hidden}
+.read-q-t.fold.over{-webkit-mask-image:linear-gradient(to bottom,black calc(100% - 3.3em),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 3.3em),transparent)}
+.read-q-atts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:80%;margin:0 0 6px auto}
+.read-q-atts:not(:has(>:not([hidden]))){display:none} /* 보일 것이 없으면(그림을 아직 기다리는 중) 자리를 차지하지 않는다 */
+.read-q-paste{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;max-width:240px;min-height:48px;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--box);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.read-q-paste:hover{border-color:var(--mute)}
+.read-q-paste:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.read-q-paste-l{font-size:12px;line-height:1.4;color:var(--soft);white-space:nowrap}
+.read-q-paste-h{font-size:12px;line-height:1.4;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.read-q-img{flex:none;height:54px;padding:0;border-radius:8px;border:1px solid var(--line2);background:var(--box);overflow:hidden;cursor:pointer}
+.read-q-img[hidden]{display:none}
+.read-q-img img{display:block;height:100%;max-width:160px;object-fit:cover}
+.read-q-img:hover{border-color:var(--mute)}
+.read-q-img:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.ri-img{display:block;max-width:100%;max-height:70vh;margin:0 auto;border-radius:8px;object-fit:contain}
+.ri-img:not([src]){display:none}
+#ri-note:empty{display:none}
+.rp-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.6;color:var(--soft);max-height:60vh;overflow-y:auto;background:var(--box);border-radius:8px;padding:10px 12px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.rp-text:focus-visible{outline:2px solid var(--or);outline-offset:2px}
 .read-q-more{display:block;margin:4px 0 0 auto;padding:0;border:0;background:transparent;color:var(--soft);font:inherit;font-size:12px;cursor:pointer}
 .read-q-more[hidden]{display:none}
 .read-q-more:focus-visible{outline:2px solid var(--or);outline-offset:2px;border-radius:4px}
@@ -780,6 +821,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-quote-gap{height:.6em}
 .read-hr{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
 .read-c{font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:.92em;background:var(--box2);border-radius:4px;padding:1px 5px}
+/* 답변 속 파일 경로(누르면 기본 앱으로 연다): 코드 조각과 같은 모양에 점선 밑줄만 더한다 */
+.read-path{border:0;margin:0;color:inherit;line-height:inherit;text-align:left;max-width:100%;overflow-wrap:anywhere;cursor:pointer;text-decoration:underline dotted var(--mute);text-underline-offset:3px}
+.read-path:hover{background:var(--sel);text-decoration-color:var(--ink)}
+.read-path:focus-visible{outline:2px solid var(--or);outline-offset:1px}
 .read-tw{max-width:100%;overflow-x:auto;border:1px solid transparent;background:var(--box);border-radius:8px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .read-tw:focus-visible,.read-code pre:focus-visible{outline:2px solid var(--or);outline-offset:-2px}
 .read-table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.5}
@@ -937,8 +982,9 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-surf-cli-n{font-weight:600;color:var(--ink);overflow-wrap:anywhere}
 .read-surf-cli-d{color:var(--soft);overflow-wrap:anywhere}
 .read-surf-cli-g{font-size:12px;color:var(--mute);margin-left:8px;white-space:nowrap}
-.read-surf-sl .read-surf-cli{grid-template-columns:20px 4em 10em minmax(0,1fr);align-items:baseline}
-.read-surf-sl.noic .read-surf-cli{grid-template-columns:4em 10em minmax(0,1fr)}
+.read-surf-sl{display:grid;grid-template-columns:20px fit-content(6em) fit-content(24em) minmax(10em,1fr);gap:10px;align-items:baseline;font-size:14px;line-height:1.5} /* 묶음 하나가 격자다: 머리 칸과 값 칸은 묶음에서 가장 긴 내용에 맞춘다(값은 24em 까지). 줄 사이 칸이 맞는다 */
+.read-surf-sl.noic{grid-template-columns:fit-content(6em) fit-content(24em) minmax(10em,1fr)}
+.read-surf-sl .read-surf-cli{display:contents}
 .read-surf-sl-h{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
 .read-surf-sl .read-surf-ic{color:var(--data)}
 /* 접히는 구역: 머리줄은 앱이 만든 button */
@@ -978,6 +1024,7 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-surf-next-l{margin:0;font-size:12px;line-height:1.4;color:var(--mute)}
 .read-first{margin:auto;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .read-first p{margin:0;color:var(--mute)}
+.read-first .read-bring{max-width:52ch;font-size:13px;word-break:keep-all}
 .read-first-b{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:12px;padding:5px 14px;cursor:pointer}
 .read-first-b:hover{background:var(--box)}
 .read-first-b:focus-visible{outline:2px solid var(--or);outline-offset:2px}
@@ -991,8 +1038,8 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
   .read-surf-kv{grid-template-columns:minmax(0,7em) minmax(0,1fr)}
   .read-surf-cli{grid-template-columns:20px 7em minmax(0,1fr)}
   .read-surf-cl.noic .read-surf-cli{grid-template-columns:7em minmax(0,1fr)}
-  .read-surf-sl .read-surf-cli{grid-template-columns:20px 3em 7em minmax(0,1fr)}
-  .read-surf-sl.noic .read-surf-cli{grid-template-columns:3em 7em minmax(0,1fr)}
+  .read-surf-sl{grid-template-columns:20px fit-content(4em) fit-content(13em) minmax(7em,1fr)}
+  .read-surf-sl.noic{grid-template-columns:fit-content(4em) fit-content(13em) minmax(7em,1fr)}
   .read-surf-rr{grid-template-columns:minmax(0,6em) minmax(0,1fr) minmax(2em,auto);gap:8px}
 }
 @container (max-width:300px){.read-surf-kv.grid{grid-template-columns:minmax(0,1fr)}}
@@ -1040,7 +1087,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-git[hidden]{display:none}
 .read-git-i{flex:none}
 .read-git-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.read-git:not([hidden]) + .read-ctx{margin-left:0}
+.read-git:not([hidden]) ~ .read-ctx,.read-model:not([hidden]) + .read-ctx{margin-left:0}
+.read-model{flex:none;margin-left:auto;font-size:12px;line-height:1.5;color:var(--mute);white-space:nowrap}
+.read-model[hidden]{display:none}
+.read-git:not([hidden]) + .read-model{margin-left:0}
 .read-holds .read-fill-text{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .read-ctx{flex:none;display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;line-height:1.5;color:var(--mute);white-space:nowrap}
 .read-ctx[hidden]{display:none}
@@ -1052,6 +1102,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-ctx.high .read-ctx-t{color:var(--neg);font-weight:700}
 .read-input-note.wait{color:var(--or2);font-weight:700}
 .read-input-note[hidden]{display:none}
+.read-input-foot.has-wait-term{justify-content:flex-start}
+.read-input-foot.has-wait-term .read-input-note{flex:none;white-space:nowrap}
+.read-wait-term{flex:none;margin-top:-3px}
+.read-stop{flex:none;align-self:flex-end}
 .read-input[hidden],.read-input-foot[hidden]{display:none}
 .read-ended{display:flex;flex-direction:column;align-items:flex-start;gap:10px;background:var(--box);border:1px solid transparent;border-radius:12px;padding:8px 8px 8px 12px}
 .read-ended[hidden]{display:none}
@@ -1189,30 +1243,27 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .cols.read-on:not(.read-side) .right-col,.cols.read-on:not(.read-side) .col-handle.r{display:none} /* 터미널이 접히고 읽기 영역이 360px 이상 남으면(read-side) 오른쪽 카드 열을 다시 보인다 */
 .term-wrap.read-term{flex:0 0 var(--read-tw,420px)}
 .cols.read-on .term-bar{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
+.term-wrap.read-term .term-bar #rc-toggle{display:none}
 .cols.read-on #term-cwd{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .read-btn{flex:none;margin-left:8px;font:inherit;color:var(--mute);background:transparent;border:1px solid var(--line2);border-radius:12px;padding:3px 10px;cursor:pointer;white-space:nowrap}
 .read-btn[hidden]{display:none}
 .read-btn:hover{color:var(--ink);border-color:var(--mute)}
 .read-btn:focus-visible{outline:2px solid var(--or);outline-offset:1px}
 .read-btn[aria-pressed=true]{color:var(--ink);border-color:var(--ink);background:var(--sel)}
-.term-wrap.rail{flex:0 0 34px;position:relative}
-.term-wrap.rail .term-bar,.term-wrap.rail .term-empty{display:none}
-.term-wrap.rail #terminal{position:absolute;left:0;top:0;width:var(--read-tw,420px);height:100%;visibility:hidden;pointer-events:none}
-.term-wrap.rail.read-wait{border-color:var(--soft)}
-.read-rail{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 0;border:0;background:transparent;color:var(--mute);font:inherit;cursor:pointer}
-.read-rail[hidden]{display:none}
-.read-rail:hover{color:var(--soft)}
-.read-rail:focus-visible{outline:2px solid var(--or);outline-offset:-3px}
-.read-rail-t{writing-mode:vertical-rl;font-size:12px;letter-spacing:2px}
-.read-rail-dot{width:8px;height:8px;border-radius:4px;background:var(--mute)}
-.read-rail-dot.busy{background:var(--or);animation:pulse 1.4s ease-in-out infinite}
-.read-rail-dot.wait{background:var(--or);box-shadow:0 0 0 3px color-mix(in srgb,var(--or) 30%,transparent);animation:pulse 1s ease-in-out infinite}
+.cols.read-on{position:relative}
+.term-wrap.folded{position:absolute;left:0;top:0;width:var(--read-tw,420px);height:100%;visibility:hidden;pointer-events:none;border:0}
+.term-wrap.folded .term-bar,.term-wrap.folded .term-empty{display:none}
+.read-term-dot{display:none;flex:none;width:8px;height:8px;border-radius:4px;margin-right:6px;vertical-align:middle}
+.read-term-btn.wait{color:var(--or2);background:var(--box)}
+.read-term-btn.wait .read-term-dot{display:inline-block;background:var(--or);box-shadow:0 0 0 3px color-mix(in srgb,var(--or) 30%,transparent);animation:pulse 1s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.read-term-btn.wait .read-term-dot{animation:none}}
 /* 기억 알림(토스트): 가운데 영역 위쪽에 겹쳐 뜬다. 자리(left·top)는 화면이 정한다 */
 .mem-toast{position:fixed;z-index:40;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:min(520px,calc(100vw - 48px));background:var(--box2);border:1px solid var(--line2);border-radius:10px;padding:8px 8px 8px 14px;font-size:13px;color:var(--ink);animation:mem-toast-in .18s ease-out}
 .mem-toast[hidden]{display:none}
 @keyframes mem-toast-in{from{opacity:0;margin-top:-6px}to{opacity:1;margin-top:0}}
 .mem-toast-dot{width:8px;height:8px;border-radius:4px;flex:none;background:var(--mt-reference)}
 .mem-toast-dot.t-user{background:var(--mt-user)}.mem-toast-dot.t-feedback{background:var(--mt-feedback)}.mem-toast-dot.t-project{background:var(--mt-project)}
+.mem-toast-dot.t-upd{background:transparent;box-shadow:inset 0 0 0 1.5px var(--soft)}
 .mem-toast-t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mem-toast-go{font:inherit;color:var(--ink);background:var(--box);border:0;border-radius:6px;padding:4px 8px;cursor:pointer;white-space:nowrap}
 .mem-toast-go::after{content:' ›'}

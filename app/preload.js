@@ -18,12 +18,19 @@ contextBridge.exposeInMainWorld('maru', {
   getWorkspaces: () => ipcRenderer.invoke('ws:get'),
   activateWorkspace: (id) => ipcRenderer.invoke('ws:activate', String(id)),
   newWorkspace: () => ipcRenderer.invoke('ws:new'),
+  pastList: () => ipcRenderer.invoke('past:list'),
+  pastOpen: (sid) => ipcRenderer.invoke('past:open', String(sid).slice(0, 64)),
+  pastPick: () => ipcRenderer.invoke('past:pick'),
+  onOpenPast: (cb) => { ipcRenderer.on('ui:open-past', () => cb()); },
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
+  revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),
+  readOpenPath: (id, token) => ipcRenderer.invoke('read:open-path', String(id), String(token).slice(0, 64)),
   renameWorkspace: (id, title) => ipcRenderer.invoke('ws:rename', String(id), String(title).slice(0, 400)),
   reorderWorkspace: (id, beforeId) => ipcRenderer.invoke('ws:reorder', String(id), beforeId === null || beforeId === undefined ? null : String(beforeId)),
   onCloseRequest: (cb) => { ipcRenderer.on('ui:close-request', () => cb()); },
   onWorkspacesChanged: (cb) => { ipcRenderer.on('ws:changed', () => cb()); },
   rcToggle: (id) => ipcRenderer.invoke('rc:toggle', String(id)), // 원격 제어 켜기/끄기: 보낼 문장은 main 이 정한다(렌더러는 작업 공간 id 만)
+  onRcFail: (cb) => { ipcRenderer.on('ui:rc-fail', (_e, id) => cb(String(id))); }, // 켜기를 요청했는데 꺼짐으로 확정됐다: 이유를 한 번 알린다
   onRcToggle: (cb) => { ipcRenderer.on('ui:rc-toggle', () => cb()); }, // 앱 메뉴 "원격 켜기/끄기": 단추와 같은 처리를 렌더러가 한다
   // 파일 끌어다 놓기: sandbox 렌더러에는 File.path 가 없어 webUtils 로 경로 문자열만 얻어 보낸다(내용은 읽지 않는다)
   dropFiles: (id, files) => {
@@ -111,6 +118,7 @@ contextBridge.exposeInMainWorld('maru', {
   readSnap: (id, nonce, snap) => ipcRenderer.send('read:snap', String(id).slice(0, 64), String(nonce).slice(0, 64), snap),
   readMark: (kind) => ipcRenderer.send('read:mark', kind === 'on' || kind === 'surf' || kind === 'fill' ? kind : ''), // 읽기 화면을 단추로 켰다·화면 블록을 그렸다·단추로 입력창을 채웠다는 표지(횟수만 센다)
   readOn: (id, on) => ipcRenderer.send('read:on', String(id).slice(0, 64), on === true), // 읽기 화면이 켜졌는지(불리언만). main 이 앱이 만든 글을 터미널 대신 띠로 보낼지 정한다
+  readImg: (id, n, at, big) => ipcRenderer.invoke('read:img', { id: String(id).slice(0, 64), n: Number(n) | 0, at: Number(at) || 0, big: big === true }), // 말풍선의 그림: 번호·시각만 보낸다. 대화 기록은 main 이 찾는다
   readFillTake: (id, fid) => ipcRenderer.invoke('read:fill-take', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "채우기": id 만 보낸다. main 이 대기열에서 빼면서 자기가 가진 글을 돌려준다
   readFillDrop: (id, fid) => ipcRenderer.invoke('read:fill-drop', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "버리기"
   readAskAnswer: (id, payload) => ipcRenderer.invoke('read:ask-answer', String(id).slice(0, 64), payload && typeof payload === 'object' ? { askId: String(payload.askId).slice(0, 160), action: payload.action === 'terminal' ? 'terminal' : payload.action === 'chat' ? 'chat' : 'answer', picks: Array.isArray(payload.picks) ? payload.picks.slice(0, 8).map((p) => ({ q: p && Number.isInteger(p.q) ? p.q : -1, labels: p && Array.isArray(p.labels) ? p.labels.slice(0, 8).map((n) => (Number.isInteger(n) ? n : -1)) : [], other: p && typeof p.other === 'string' ? p.other.slice(0, 4000) : '' })) : [] } : null), // 질문 카드의 답: 번호와 직접 입력 글만 보낸다. 값(label)은 main 이 자기가 읽은 요청에서 만든다
@@ -121,6 +129,7 @@ contextBridge.exposeInMainWorld('maru', {
   subPickFolder: (parentId) => ipcRenderer.invoke('sub:pick-folder', String(parentId).slice(0, 64)), // main 이 폴더 선택창을 연다. 돌려받는 것은 표시용 문자열과 토큰뿐(경로는 렌더러에 오지도, 가지도 않는다)
   subOpen: (o) => ipcRenderer.invoke('sub:open', { parent: String(o && o.parent).slice(0, 64), token: String(o && o.token).slice(0, 64), title: String(o && o.title).slice(0, 400), brief: String(o && o.brief).slice(0, 20000), squad: o && typeof o.squad === 'string' ? o.squad.slice(0, 40) : null, notify: !!(o && o.notify) }), // 토큰·제목·내용·팀·알림 여부만. 최종 검증은 main
   onOpenSub: (cb) => { ipcRenderer.on('ui:open-sub', (_e, id) => cb(String(id))); },
+  requestProjectNew: () => ipcRenderer.invoke('projects:request-new'), // 인자 없음: 문장·작업 공간은 main 이 정한다
   requestSquadCreate: (text) => ipcRenderer.invoke('squads:request-create', typeof text === 'string' ? text.slice(0, 2000) : ''), // 글만 보낸다(작업 공간·경로는 main 이 정한다)
   resumePrevious: (id) => ipcRenderer.invoke('ws:resume-prev', String(id)),
   setResume: (on) => ipcRenderer.invoke('resume:set', on === true),
