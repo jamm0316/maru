@@ -410,6 +410,15 @@
   let readGhost = ''; let readGhostTimer = null; // 터미널 입력 상자에 흐리게 뜬 추천 글(신뢰할 수 없는 글: textContent·placeholder·aria 속성으로만 넣는다)·읽기 타이머
   let readDevPaste = false; let readDevPasteOpen = false; // 시험 전용(MARU_APP_UI=readpaste|readpasteopen): 붙여넣은 글 카드 2개와 입력창의 글이 있다(readpasteopen 은 첫 카드의 미리보기 판이 열려 있다)
   let readDevSurvey = false; // 시험 전용(MARU_APP_UI=readsurvey): 평점 질문 카드가 예 화면의 내용으로 보인다. 단추를 눌러도 main 을 부르지 않는다
+  let readDevPerm = false; let readDevPermPart = false; // 시험 전용(MARU_APP_UI=readperm, readpermpart): 권한 질문 카드가 예 화면의 내용으로 보인다. 단추를 눌러도 main 을 부르지 않는다
+  function readDevPermCard() {
+    const B = '─'.repeat(60); const D = '╌'.repeat(60);
+    const opts = [' ❯ 1. Yes', '   2. Yes, and always allow access to', '      /tmp/sample/repo from this', '      project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', '   4. No'];
+    const lines = readDevPermPart ? [' │ echo "row 30" >> sample.txt', ' │ date >> sample.txt', D, ' Do you want to proceed?', ...opts, ' ↑ 23 more lines', ' Esc to cancel · Tab to amend']
+      : [B, ' Bash command', ' Write current date to sample.txt', D, ' date > sample.txt', D, ' Do you want to proceed?', ...opts, '', ' Esc to cancel · Tab to amend'];
+    const pm = Lib.termPerm({ lines });
+    return pm.ok ? { ...pm, kind: 'perm', sig: Lib.termPermSig(pm) } : { ok: false };
+  }
   let readDevMenu = false; // 시험 전용(MARU_APP_UI=readmenu): 선택 창 카드가 예 화면의 내용으로 보인다. 단추를 눌러도 main 을 부르지 않는다
   let readDevAsk = false; // 시험 전용(MARU_APP_UI=readask): 질문 카드의 첫 질문에 선택지 2개가 이미 골라져 있다(main 이 지어낸 질문을 준다)
   let readDevHold = false; // 시험 전용(MARU_APP_UI=readhold, MARU_APP_SESS=precompact 와 함께): 압축 중에 맡아 둔 글 띠가 보인다
@@ -631,12 +640,16 @@
   $('read-ask').after(readMenuEl);
   const readMenuWant = () => readCurOn && !readEl.hidden && !readEndedFlag();
   function readMenuRead() {
+    if (readDevPerm) return readDevPermCard();
     if (readDevSurvey) return { ok: true, kind: 'survey', q: 'How is Claude doing this session? (optional)', opts: [{ key: '1', label: 'Bad' }, { key: '2', label: 'Fine' }, { key: '3', label: 'Good' }, { key: '0', label: 'Dismiss' }], sig: 'dev' };
     if (readDevMenu) return { ok: true, kind: 'menu', sig: 'dev', head: ['Autocompact now defaults to 400k tokens', '', 'Auto will now compact near 400k tokens instead of 1M. Quality should stay the same for most tasks at lower usage and cost, especially on long sessions.'], opts: ['Apply (all models)', 'Apply (one model only)', 'Keep 1M'], cur: 0, foot: 'Enter to confirm · Esc to close' };
     const e = terms.get(readCurId);
     if (!e || !e.term) return { ok: false };
     try {
-      const snap = termSnapNow(e.term); const m = Lib.termMenu(snap);
+      const snap = termSnapNow(e.term);
+      const pm = Lib.termPerm(snap);
+      if (pm.ok) return { ...pm, kind: 'perm', sig: Lib.termPermSig(pm) };
+      const m = Lib.termMenu(snap);
       if (m.ok) return { ...m, kind: 'menu', sig: Lib.termMenuSig(m) };
       const s = Lib.termSurvey(snap);
       return s.ok ? { ok: true, kind: 'survey', q: s.q, opts: s.opts, sig: s.sig } : { ok: false };
@@ -644,10 +657,44 @@
   }
   function readMenuPaint() {
     const r = readMenuRefs; if (!r) return;
-    for (const b of r.opts) b.disabled = readMenuBusy && readMenuBusyId === readCurId;
+    const busy = readMenuBusy && readMenuBusyId === readCurId;
+    r.opts.forEach((b, i) => { b.disabled = busy || (r.perm ? !(readPermReady() && Lib.termPermCanPick(r.perm, i)) : false); });
+    if (r.wait) r.wait.hidden = !(r.perm && !readPermReady());
     r.err.textContent = readMenuErr === '' ? '' : T('read.menu.' + readMenuErr); r.err.hidden = readMenuErr === '';
   }
+  let readPermDoneAt = 0; // 권한 카드의 답이 들어간 시각. 그 뒤 3초 동안은 남은 답 대기 기록의 「터미널에서 답하세요」를 보이지 않는다(거절 뒤 기록이 끊긴 턴으로 읽히기까지 약 1.5초 걸린다)
+  const readPermReady = () => readDevPerm || readUx() === 'waiting'; // 훅이 답 대기를 알린 뒤에만 선택지를 누를 수 있다(main 이 기록으로 다시 본다)
+  function readPermBuild(m) { // 권한 질문 카드(R35). 터미널에서 온 글은 textContent 로만 넣는다
+    const refs = { opts: [], err: null, perm: m, wait: null };
+    const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T('read.perm.title')), el('span', 'read-menu-meta', T('read.menu.src')));
+    const body = el('div', 'read-menu-body');
+    if (m.partial) body.append(el('p', 'read-perm-part', T(m.more > 0 ? 'read.perm.partial.n' : 'read.perm.partial', { n: m.more })));
+    if (m.title) { const t = el('div', 'read-perm-head'); t.append(el('div', 'read-perm-title', m.title)); if (m.desc.length) t.append(el('div', 'read-perm-desc', m.desc.join('\n'))); body.append(t); }
+    if (m.body.length) body.append(el('pre', 'read-perm-body', m.body.join('\n')));
+    body.append(el('div', 'read-menu-text', m.q));
+    const mk = (o, i) => {
+      const on = i === m.cur;
+      const b = el('button', 'read-menu-opt' + (on ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+      const ic = el('span', 'read-menu-ic'); ic.setAttribute('aria-hidden', 'true'); b.append(ic, el('span', 'read-menu-ol read-perm-ol', o.n + '. ' + o.lines.join('\n')));
+      b.addEventListener('click', () => { readMenuPick(m, i); });
+      refs.opts[i] = b; return b;
+    };
+    const list = el('div', 'read-menu-opts'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', T('read.menu.opts.aria'));
+    const broad = el('div', 'read-menu-opts'); broad.setAttribute('role', 'radiogroup'); broad.setAttribute('aria-label', T('read.perm.broad'));
+    m.opts.forEach((o, i) => { (o.kind === 'broad' ? broad : list).append(mk(o, i)); });
+    body.append(list);
+    if (broad.childElementCount) { const g = el('div', 'read-perm-broad'); g.append(el('p', 'read-perm-broad-l', T('read.perm.broad')), broad); body.append(g); }
+    refs.wait = el('p', 'read-perm-wait', T('read.perm.wait')); refs.wait.hidden = true; body.append(refs.wait);
+    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.term.open')); tb.type = 'button';
+    tb.addEventListener('click', () => { if (modalOpen()) return; if (readCurId === activeId) readExpandTerm(); });
+    foot.append(el('p', 'read-menu-note', T('read.perm.foot')), tb);
+    refs.err = el('p', 'read-menu-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readMenuEl.setAttribute('aria-label', T('read.perm.title')); readMenuErr = '';
+    readMenuEl.replaceChildren(head, body, foot, refs.err); readMenuRefs = refs; readMenuPaint();
+  }
   function readMenuBuild(m) {
+    readMenuEl.classList.toggle('perm', m.kind === 'perm');
+    if (m.kind === 'perm') { readPermBuild(m); return; }
     const sv = m.kind === 'survey'; const refs = { opts: [], err: null };
     const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T(sv ? 'read.survey.title' : 'read.menu.title')), el('span', 'read-menu-meta', T('read.menu.src')));
     const body = el('div', 'read-menu-body'); body.append(el('div', 'read-menu-text', sv ? m.q : m.head.join('\n')));
@@ -668,16 +715,16 @@
     readMenuEl.replaceChildren(head, body, foot, refs.err); readMenuRefs = refs; readMenuPaint();
   }
   async function readMenuPick(m, i) {
-    if (readMenuBusy || modalOpen() || readDevMenu || readDevSurvey) return;
+    if (readMenuBusy || modalOpen() || readDevMenu || readDevSurvey || readDevPerm) return;
     const id = readCurId; if (!id || id !== activeId || !readMenuRefs) return;
     const sv = m.kind === 'survey';
     readMenuBusy = true; readMenuBusyId = id; readMenuErr = ''; readMenuPaint();
     let res = null;
-    try { res = sv ? await window.maru.readSurveyPick(id, m.opts[i].key, m.sig) : await window.maru.readMenuPick(id, i, m.sig); } catch (x) { res = null; }
+    try { res = sv ? await window.maru.readSurveyPick(id, m.opts[i].key, m.sig) : m.kind === 'perm' ? await window.maru.readPermPick(id, i, m.sig) : await window.maru.readMenuPick(id, i, m.sig); } catch (x) { res = null; }
     if (readMenuBusyId === id) { readMenuBusy = false; readMenuBusyId = ''; }
     if (readCurId !== id) return; // 작업 공간이 바뀌었으면 이 응답의 문구는 보이지 않는다
-    if (res && res.ok === true) readMenuErr = '';
-    else { const r = res && typeof res.reason === 'string' ? res.reason : ''; readMenuErr = r === 'menu-gone' ? 'gone' : r === 'menu-moved' ? 'moved' : r === 'waiting' ? 'waiting' : r === 'survey-gone' ? 'sgone' : r === 'survey-stay' ? 'sstay' : 'other'; }
+    if (res && res.ok === true) { readMenuErr = ''; if (m.kind === 'perm') readPermDoneAt = Date.now(); }
+    else { const r = res && typeof res.reason === 'string' ? res.reason : ''; readMenuErr = r === 'menu-gone' ? 'gone' : r === 'menu-moved' ? 'moved' : r === 'waiting' ? 'waiting' : r === 'perm-gone' ? 'pgone' : r === 'perm-moved' ? 'pmoved' : r === 'perm-notready' ? 'pwait' : r === 'survey-gone' ? 'sgone' : r === 'survey-stay' ? 'sstay' : 'other'; }
     readMenuPaint();
   }
   function readMenuHide() {
@@ -689,10 +736,11 @@
     if (!readMenuWant()) { readMenuSync(); return; }
     const m = readAskCur() ? { ok: false } : readMenuRead();
     if (!m.ok) { readMenuHide(); return; }
-    const key = m.kind + '\u0001' + m.sig + '\u0001' + (m.kind === 'menu' ? m.cur + '\u0001' + m.head.join('\n') : '');
-    if (key === readMenuKey && !readMenuEl.hidden) return; // 같으면 DOM 을 건드리지 않는다
+    const key = m.kind + '\u0001' + m.sig + '\u0001' + (m.kind === 'menu' ? m.cur + '\u0001' + m.head.join('\n') : m.kind === 'perm' ? String(m.cur) : '');
+    if (key === readMenuKey && !readMenuEl.hidden) { readMenuPaint(); return; } // 같으면 DOM 을 건드리지 않는다
     readMenuKey = key;
     readFollow(() => { readMenuBuild(m); readMenuEl.hidden = false; readPeekEl.hidden = true; });
+    if (m.kind === 'perm') renderReadInput(); // 입력창 안내를 바로 카드에 맞춘다(다음 갱신까지 「터미널에서 답하세요」가 남지 않게)
   }
   function readMenuSync() { // 타이머를 켜고 끈다. renderReadStatus 가 지나갈 때마다 부른다
     if (readMenuWant()) { if (!readMenuTimer) { readMenuTimer = setInterval(readMenuTick, 500); readMenuTick(); } return; }
@@ -2020,6 +2068,10 @@
     if (busyBlock !== '' && ['', 'busysend', 'busysendc', 'busycmd', 'busyatt'].includes(noteKey)) noteKey = busyBlock;
     else if (busyBlock === '' && (noteKey === 'busycmd' || noteKey === 'busyatt')) noteKey = bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''; // 명령·이미지를 지웠거나 작업이 끝났다: 지난 거부 이유를 남기지 않는다
     if (noteKey === 'touched') { const aw = wsList.find((x) => x.id === activeId); noteKey = Lib.readTouchedKey(noteKey, aw && typeof aw.src === 'string' ? aw.src : ''); } // 마지막 터미널 입력이 앱이 쓴 것이면 원인을 밝히는 문구로(잠금 판정은 그대로)
+    const permCard = !readMenuEl.hidden && !!readMenuRefs && !!readMenuRefs.perm; // 권한 질문 카드가 떠 있다: 터미널로 가라는 안내와 단추를 보이지 않는다(R35)
+    const permDone = Date.now() - readPermDoneAt < 3000;
+    if (permDone && !permCard && noteKey === 'wait') noteKey = '';
+    if (permCard && (noteKey === 'wait' || noteKey === '' || noteKey === 'busy' || noteKey.startsWith('busysend'))) noteKey = 'permcard';
     if (noteKey === '' && readAskCur()) noteKey = 'ask'; // 질문이 떠 있으면 입력창 아래에 먼저 답하라고 알린다(입력창을 잠그지는 않는다)
     // 읽기 화면 우선 보내기로 나갈 상태: 터미널 입력줄의 글이 지워질 수 있음을 미리 알린다. 이미지를 붙인 글은 이 길로 가지 않으므로 따로 알린다
     const fw = lock === '' && !bsend && !readDevSend ? wsList.find((x) => x.id === activeId) : null;
@@ -2032,7 +2084,7 @@
     const btnCtx = { on: readCurOn && !!readCurId && readCurId === activeId, ux: readUx(), comp: !readDevStop && readSessSrc() === 'precompact', ask: !!readAskCur(), ended: lock === 'ended' };
     const stopOn = Lib.readStopBtnShow(btnCtx); if (readStopBtn.hidden === stopOn) readStopBtn.hidden = !stopOn; // 중단 단추: 작업 중일 때만 보인다(Esc 로 멈추기와 같은 조건)
     const stopOff = readStopping || readSending; if (readStopBtn.disabled !== stopOff) readStopBtn.disabled = stopOff; // 보내는 중에는 readStopNow 가 받지 않으므로 단추도 잠근다
-    const waitOn = Lib.readWaitBtnShow(btnCtx); if (readWaitTermBtn.hidden === waitOn) readWaitTermBtn.hidden = !waitOn; // 「터미널에서 답하기」: 터미널이 답을 기다릴 때만 보인다
+    const waitOn = Lib.readWaitBtnShow(btnCtx) && !permCard && !permDone; if (readWaitTermBtn.hidden === waitOn) readWaitTermBtn.hidden = !waitOn; // 「터미널에서 답하기」: 터미널이 답을 기다릴 때만 보인다
     readFootEl.classList.toggle('has-wait-term', waitOn && !readDropMsg); // 긴 일시 안내가 떠 있는 동안에는 안내가 줄을 바꿀 수 있게 둔다
     readSendBtn.disabled = readSending || busyBlock !== '' || (lock !== '' && !holdMode) || (readTa.value.trim() === '' && readAtts.length === 0 && readPasteCards().length === 0); // 보내는 중에는 잠가 두 번 보내지 않게 한다. 글이 비어도 첨부가 있으면 보낼 수 있다
     renderReadAtt();
@@ -2414,7 +2466,7 @@
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
     if (m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
-    readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
+    readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
     applyReadLayout();
   }
 

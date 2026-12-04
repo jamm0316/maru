@@ -7048,6 +7048,129 @@ function termMenu(snap) {
 // 같은 선택 창인지 비교하는 값
 function termMenuSig(m) { return m && Array.isArray(m.opts) && Array.isArray(m.head) ? m.head.join('\n') + '\n\n' + m.opts.join('\n') : ''; }
 
+// ---- 읽기 화면의 보통 글이 갈 길 하나를 고른다(순수). 보내기(read:send)와 미리 잠금(작업 공간 목록의 sr)이 같이 쓴다 ----
+// c = readCtxOf 의 값, stopOk = Esc 로 멈춘 턴이 아직 유효한가(stopValid).
+// -> { route, can, first? }. route: 'plain'(readCanSend 통과) | 'stopped' | 'first'(훅 기록이 없는 세션의 첫 메시지) | 'busy'(대기열) | 'force'(R26) | 'screen'(R34) | 'deny'
+function readSendRoute(c, stopOk) {
+  const can = readCanSend(c);
+  if (can.ok) return { route: 'plain', can };
+  if (stopOk === true) return { route: 'stopped', can };
+  if (can.reason === 'first' && c && c.rawState == null && c.ux === 'none') { const first = readCanSendFirst(c); if (first.ok || first.reason === 'settling' || !readScreenOk(can, c)) return { route: 'first', can, first }; }
+  if (can.reason === 'busy' && !readScreenOk(can, c)) return { route: 'busy', can };
+  if (readForceOk(can, c)) return { route: 'force', can };
+  if (readScreenOk(can, c)) return { route: 'screen', can };
+  return { route: 'deny', can };
+}
+// 미리 잠금 값(sr): 그 길이 지금 받으면 '', 아니면 잠그는 이유
+function readSendRouteLock(c, stopOk) {
+  const r = readSendRoute(c, stopOk);
+  if (r.route === 'plain' || r.route === 'force') return '';
+  if (r.route === 'first') return r.first.ok || r.first.reason === 'settling' ? '' : r.first.reason === 'touched' ? 'first-touched' : r.first.reason;
+  if (r.route === 'screen') return readCanSendScreen(c).ok ? '' : 'settling';
+  return r.can.reason === 'nosession' && !(c && c.hooked === true) ? 'nohook' : r.can.reason;
+}
+
+// ---- 터미널의 권한 질문 상자: 읽기 화면이 카드로 그린다(R35) ----
+// 권한 질문 상자는 termMenu 가 읽지 않는다(번호 선택지·권한 문구를 거부한다). 이 판정만 권한 질문을 읽는다.
+// 상자 모양: 맨 위 ─ 가로줄, 제목 줄, 설명 줄들, ╌ 점선, 내용, ╌ 점선, `Do you want …?` 질문 줄, 번호 선택지(` ❯ 1. Yes`, 이어지는 줄은 6칸 들여쓰기), 끝 안내 줄(없을 수 있다). 상자 아래에는 아무것도 없다.
+// 내용이 길면 CLI 가 상자 윗부분을 잘라 내고 선택지 아래에 `↑ N more lines` 만 남긴다(전체 화면 모드에서는 위로 감긴 줄에도 남지 않는다. 실제 세션에서 확인). 그때는 partial 이다: 읽은 만큼만 돌려준다.
+const TERM_PERM_Q_RE = /^Do you want\b.{0,300}\?$/u;
+const TERM_PERM_RULE_RE = /^─{8,}$/u; const TERM_PERM_DASH_RE = /^╌{8,}$/u;
+const TERM_PERM_MORE_RE = /^ ↑ (\d{1,5}) more lines?$/u;
+const TERM_PERM_OPT_RE = /^ ([❯ ]) (\d)\. (\S.*)$/u; const TERM_PERM_CONT_RE = /^ {6}(\S.*)$/u;
+const TERM_PERM_OPTS_MAX = 6; const TERM_PERM_OPT_LINES = 8; const TERM_PERM_HEAD_MAX = 10; const TERM_PERM_BODY_MAX = 400;
+// 선택지 첫 줄로 답의 종류를 가른다: 'yes'(이번만 허용) | 'no'(거절) | 'broad'(그 밖의 모든 답. 다음부터 묻지 않게 하거나 모드를 바꾼다)
+function termPermKind(first) { return first === 'Yes' ? 'yes' : /^No(?:$|[,\s])/u.test(first) ? 'no' : 'broad'; }
+// @MX:ANCHOR [term-perm] 터미널 화면에서 권한 질문 상자를 읽는다
+// @MX:SPEC docs/specs/reading-view.md
+// @MX:WARN 모양이 조금이라도 어긋나면 { ok:false } 다. 넉넉하게 읽지 않는다
+// @MX:REASON 이 결과로 카드를 그리고 방향키와 Enter 를 쓴다. 잘못 읽으면 사용자가 본 것과 다른 답이 들어간다
+// snap = { lines, cursorY? } -> { ok:true, title, desc:[…], body:[…], q, opts:[{ n, lines:[…], kind }], cur, partial, more, foot } | { ok:false }. 예외를 던지지 않는다
+function termPerm(snap) {
+  const no = { ok: false };
+  try {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no;
+    const view = snap.lines;
+    if (view.length < 4 || view.length > PB_MAX_LINES) return no;
+    for (const s of view) if (typeof s !== 'string' || s.length > PB_MAX_LINE) return no;
+    const src = view; const cols = Number.isInteger(snap.cols) && snap.cols >= 8 ? snap.cols : 0;
+    const isRule = (l) => TERM_PERM_RULE_RE.test(l) && (cols === 0 || l.length === cols); const isDash = (l) => TERM_PERM_DASH_RE.test(l) && (cols === 0 || l.length === cols); // 가로줄·점선은 0번 칸에서 시작해 폭 전체를 채운 줄만 인정한다
+    const ruleLike = (l) => /^[─╌━┄┈╍═-]{4,}$/u.test(l.trim()); // 내용·머리 안에 선처럼 보이는 줄이 있으면 읽지 않는다(내용 안의 가짜 머리를 진짜 머리로 읽지 않게)
+    let f = src.length - 1;
+    while (f >= 0 && !src[f].trim()) f--;
+    if (f < 3) return no;
+    let e = f; let foot = ''; let more = 0;
+    if (/^ Esc to cancel\b/u.test(src[e])) { foot = src[e].trim(); e--; }
+    const mm = TERM_PERM_MORE_RE.exec(src[e]);
+    if (mm) { more = Number(mm[1]); e--; }
+    while (e >= 0 && !src[e].trim()) e--;
+    const opts = []; let pend = []; let i = e; let curRow = -1;
+    for (; i >= 0; i--) {
+      const o = TERM_PERM_OPT_RE.exec(src[i]);
+      if (o) {
+        if (pend.length + 1 > TERM_PERM_OPT_LINES) return no;
+        const text = [o[3].replace(/\s+$/u, ''), ...pend]; pend = [];
+        if (o[1] === '❯') { if (curRow >= 0) return no; curRow = i; }
+        opts.unshift({ n: Number(o[2]), lines: text, kind: text.length > 1 && termPermKind(text[0]) === 'yes' ? 'broad' : termPermKind(text[0]), cur: o[1] === '❯' });
+        if (opts.length > TERM_PERM_OPTS_MAX) return no;
+        continue;
+      }
+      const c = TERM_PERM_CONT_RE.exec(src[i]);
+      if (c) { pend.unshift(c[1].replace(/\s+$/u, '')); continue; }
+      break;
+    }
+    if (pend.length || opts.length < 2 || curRow < 0) return no;
+    for (let k = 0; k < opts.length; k++) if (opts[k].n !== k + 1) return no;
+    for (const o of opts) for (const l of o.lines) if (l.replace(BAD_CHARS_G, '') !== l) return no;
+    if (!opts.some((o) => o.kind === 'no')) return no;
+    if (typeof snap.cursorY === 'number' && snap.cursorY !== curRow) return no;
+    const qi = i;
+    if (qi < 1 || !/^ \S/u.test(src[qi])) return no;
+    const q = src[qi].trim();
+    if (!TERM_PERM_Q_RE.test(q) || /\btrust\b|remote control/iu.test(q) || q.replace(BAD_CHARS_G, '') !== q) return no;
+    if (!isDash(src[qi - 1])) return no;
+    const clean = (l) => l.replace(/\t/g, ' ').replace(BAD_CHARS_G, '').replace(/\s+$/u, '');
+    const body = []; let partial = false; let j = qi - 2;
+    for (; j >= 0; j--) {
+      if (isDash(src[j])) break;
+      if (ruleLike(src[j]) || (src[j] !== '' && !/^ /u.test(src[j]))) return no;
+      body.unshift(clean(src[j]).replace(/^ (?:│ ?)?/u, ''));
+      if (body.length > TERM_PERM_BODY_MAX) { partial = true; break; }
+    }
+    if (j < 0) partial = true;
+    let title = ''; const desc = [];
+    if (!partial) {
+      const head = []; let t = j - 1;
+      for (; t >= 0; t--) {
+        if (isRule(src[t])) break;
+        if (ruleLike(src[t]) || !/^ \S/u.test(src[t]) || head.length >= TERM_PERM_HEAD_MAX) return no;
+        head.unshift(clean(src[t]).trim());
+      }
+      if (t < 0) partial = true;
+      if (!partial) {
+        if (head.length < 1) return no;
+        title = head[0].split(/\s{3,}/u)[0].trim();
+        if (!title || [...title].length > 80 || /\btrust\b|remote control/iu.test(title)) return no;
+        for (let k = 1; k < head.length; k++) desc.push([...head[k]].slice(0, TERM_MENU_HEAD_LINE).join(''));
+        if (more > 0) return no;
+        for (let u = t - 1; u >= 0; u--) if (/^╌{8,}$/u.test(src[u].trim())) return no; // 맨 위 가로줄 위에 점선이 또 있다: 지금 읽은 머리가 다른 상자의 내용 안에 있을 수 있다
+      }
+    }
+    if (partial && more === 0) return no;
+    return { ok: true, title, desc, body: partial ? body.slice(-TERM_PERM_BODY_MAX) : body, q, opts: opts.map((o) => ({ n: o.n, lines: o.lines, kind: o.kind })), cur: opts.findIndex((o) => o.cur), partial, more, foot };
+  } catch { return no; }
+}
+// 같은 권한 질문인지 비교하는 값. 선택 위치(cur)는 넣지 않는다
+function termPermSig(p) {
+  if (!p || p.ok !== true || !Array.isArray(p.opts)) return '';
+  return [p.partial ? 'partial' : 'full', p.title, p.desc.join('\n'), p.body.join('\n'), p.q, p.opts.map((o) => o.n + '. ' + o.lines.join('\n')).join('\n')].join('\n\n');
+}
+// 카드에서 그 선택지를 고를 수 있는가. 질문 전체를 읽지 못했으면(partial) 거절만 고를 수 있다
+function termPermCanPick(p, index) {
+  if (!p || p.ok !== true || !Number.isInteger(index) || index < 0 || index >= p.opts.length) return false;
+  return p.partial !== true || p.opts[index].kind === 'no';
+}
+
 // ---- 터미널의 평점 질문(입력줄 상자 위의 `1: Bad  2: Fine` 줄): 읽기 화면이 카드로 그린다 ----
 // snap -> { ok:true, q, opts:[{ key, label }], sig } | { ok:false }. promptBoxCheck 가 survey 로 막는 화면에서만 읽는다. 예외를 던지지 않는다
 function termSurvey(snap) {
@@ -7510,7 +7633,7 @@ const api = {
   hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
   PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge, pastRowView, pastAgo, pastNoticeKey, pastSkipRecent, PAST_MAX_BYTES,
   READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX, readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey,
-  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readForceBase, readCanSendScreen, readScreenBase, readScreenCtx, readScreenOk, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
+  parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readSendRoute, readSendRouteLock, termPerm, termPermSig, termPermCanPick, termPermKind, readForceBase, readCanSendScreen, readScreenBase, readScreenCtx, readScreenOk, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
   readRegular, cleanName, welcomeView, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes, welcomeDog, CONFETTI_N, CONFETTI_MS,defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
   HOOK_EVENTS, HOOK_SCRIPTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, sanitizeUpdate, cleanVersion, updCtaView, updKeepAvailable,
   SETTINGS_PANES, settingsPaneUrl, projectSlug, CAL_SCRIPT, parseCalendarOutput, calMonthScript, calMonthDateSetup, parseCalendarMonth, calDayScript, calDayDateSetup, parseCalendarDay, calNotes, CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, calDayJobStale, calDayVictim, calDayAfterFail, CAL_DAY_FRESH_MS,

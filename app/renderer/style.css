@@ -1184,6 +1184,16 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-menu-note{margin:0;flex:1 1 200px;min-width:0;font-size:12px;line-height:1.5;color:var(--mute)}
 .read-menu-err{margin:0;padding:8px 14px;font-size:12px;line-height:1.5;color:var(--neg);background:var(--box)}
 .read-menu-err[hidden]{display:none}
+.read-menu.perm{border-color:var(--or)}
+.read-perm-head{display:flex;flex-direction:column;gap:2px}
+.read-perm-title{font-size:14px;line-height:1.5;font-weight:700;color:var(--ink)}
+.read-perm-desc{font-size:13px;line-height:1.5;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
+.read-perm-body{margin:0;padding:8px 12px;max-height:240px;overflow:auto;font-family:var(--mono);font-size:13px;line-height:1.5;color:var(--ink);background:var(--box);border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.read-perm-ol{white-space:pre-wrap}
+.read-perm-broad{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.read-perm-broad-l,.read-perm-wait{margin:0;font-size:12px;line-height:1.5;color:var(--mute)}
+.read-perm-wait[hidden]{display:none}
+.read-perm-part{margin:0;padding:8px 12px;font-size:12px;line-height:1.5;color:var(--soft);background:var(--box2);border-radius:8px}
 /* 붙여넣은 글 카드(입력창 상자 안 위쪽)와 미리보기 판(상자 위) */
 .read-pastes{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;margin:0}
 .read-pastes[hidden]{display:none}

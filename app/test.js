@@ -6627,7 +6627,7 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   assert.ok(body.includes("'busy-screen'") && body.includes("'busy-unsent'") && body.includes('if (w.readFirstBusy)') && body.includes('READ_SEND_GAP_MS'));
   assert.ok(/SMOKE \|\| TEST_UI[^\n]*FAKE_TALK\) return \{ ok: false, reason: 'busy' \}/.test(body.slice(0, 300)), '개발용 화면에서는 쓰지 않는다');
   const send = main.slice(main.indexOf("ipcMain.handle('read:send'"), main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기'));
-  assert.ok(send.includes("can.reason === 'busy' && !L.readScreenOk(can, ctx)) return readSendBusy(w, c.text, { now: arg.now === true })"));
+  assert.ok(send.includes("if (rt === 'busy') return readSendBusy(w, c.text, { now: arg.now === true })") && /if \(can\.reason === 'busy' && !readScreenOk\(can, c\)\) return \{ route: 'busy', can \};/.test(fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8')));
   assert.ok(send.indexOf('readSendWithImages(w, arg)') < send.indexOf('readSendBusy(') && send.indexOf('L.slashCmdOf(c.text)') < send.indexOf('readSendBusy('), '이미지·슬래시는 작업 중 길로 가지 않는다');
   assert.ok(main.includes('const sleepMs =') && main.includes('bs: w.id === activeId && w.term ?'));
 });
@@ -6659,7 +6659,7 @@ t('첫 메시지 길 연결: 사전 확인 → 붙여넣기 → 판정 → Enter
   const last = body.indexOf('w.lastOutputAt < snapAt'); assert.ok(last > gate && last < cr[0], 'Enter 직전에 출력이 snapAt 보다 먼저인지 다시 본다');
   assert.ok(/const snapAt = Date\.now\(\);[^\n]*\n\s*const boxOk = live \? L\.promptBoxCheck\(await readSnapOf\(w\), text\)/.test(body), 'snapAt 은 화면을 요청하기 직전');
   assert.ok(/firstSendVerdict\(\{[^\n]*snapAt[^\n]*ptyInN: w\.ptyInN, firstPasteInN: w\.firstPasteInN/.test(body));
-  const route = src.split('\n').find((l) => l.includes('return readSendFirst(w, c.text)')); assert.ok(route && /can\.reason === 'first'/.test(route) && /ctx\.rawState == null/.test(route) && /ctx\.ux === 'none'/.test(route));
+  const route = src.split('\n').find((l) => l.includes('return readSendFirst(w, c.text)')); assert.ok(route && route.includes("if (rt === 'first') return readSendFirst(w, c.text);") && /if \(can\.reason === 'first' && c && c\.rawState == null && c\.ux === 'none'\) \{ const first = readCanSendFirst\(c\);/.test(fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8')));
   const spawn = src.split('\n').find((l) => l.includes('w.launchInN = 0')); assert.ok(spawn && /w\.claudeUpAt = 0/.test(spawn) && /w\.firstPasteInN = 0/.test(spawn));
   assert.ok(/w\.ptyInAt = 0; w\.ptyInN = 0;/.test(src)); assert.ok(/function markIn\(w, src\) \{ w\.ptyInAt = Date\.now\(\); w\.ptyInN = /.test(src));
   assert.ok(/w\.launchInN = w\.ptyInN/.test(src)); assert.ok(/inN: Number\.isSafeInteger\(w\.ptyInN\)/.test(src) && /launchInN: Number\.isSafeInteger\(w\.launchInN\)/.test(src));
@@ -7556,12 +7556,123 @@ t('style.css: STATUS 그림은 원 없이 112x80 이고 땅선 하나이며 stil
   assert.ok(/\.core-fig\{[^}]*width:112px;height:80px/.test(css), '.core-fig 112x80');
   assert.ok(/\.core\.still #core-dog,\.core\.still \.core-fig::after\{opacity:\.35\}/.test(css), 'still .35');
 });
+// ---- 권한 질문 카드(R35): termPerm·termPermSig·termPermCanPick ----
+const PERM_B = '─'.repeat(80); const PERM_D = '╌'.repeat(80);
+const permBash = () => [' ⏺ Bash(date > sample.txt)', '', PERM_B, ' Bash command', ' Write current date to sample.txt', PERM_D, ' date > sample.txt', PERM_D, ' Do you want to proceed?',
+  ' ❯ 1. Yes', '   2. Yes, and always allow access to', '      /tmp/sample/repo from this', '      project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', '   4. No', '',
+  ' Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt'];
+t('termPerm: 명령 실행·파일 만들기·웹 가져오기 권한 상자를 읽고 답의 종류를 가른다', () => {
+  const p = L.termPerm({ lines: permBash(), cursorY: 9 });
+  assert.equal(p.ok, true); assert.equal(p.title, 'Bash command'); assert.deepEqual(p.desc, ['Write current date to sample.txt']); assert.deepEqual(p.body, ['date > sample.txt']);
+  assert.equal(p.q, 'Do you want to proceed?'); assert.equal(p.cur, 0); assert.equal(p.partial, false); assert.equal(p.more, 0);
+  assert.deepEqual(p.opts.map((o) => o.kind), ['yes', 'broad', 'broad', 'no']);
+  assert.deepEqual(p.opts[1].lines, ['Yes, and always allow access to', '/tmp/sample/repo from this', 'project']);
+  const f = L.termPerm({ lines: [PERM_B, ' Create file', ' sample.txt', PERM_D, '  1 hello', PERM_D, ' Do you want to create sample.txt?', '   1. Yes', ' ❯ 2. Yes, and switch to accept edits (auto-approve file edits and common file ', '      commands) for this session (shift+tab)', '   3. No', '', ' Esc to cancel · Tab to amend'] });
+  assert.equal(f.ok, true); assert.equal(f.cur, 1); assert.deepEqual(f.opts.map((o) => o.kind), ['yes', 'broad', 'no']); assert.deepEqual(f.body, [' 1 hello']);
+  const w = L.termPerm({ lines: [PERM_B, ' Fetch · from the web-fetch agent            ctrl+x r to report unwanted prompt', ' Claude wants to fetch content from example.com', PERM_D, ' url: https://example.com/', ' │ prompt: What is the page title?', ' │ Return it verbatim.', PERM_D, ' Do you want to allow Claude to fetch this content?', ' ❯ 1. Yes', "   2. Yes, and don't ask again for example.com", '   3. No, and tell Claude what to do differently (esc)'] });
+  assert.equal(w.ok, true); assert.equal(w.title, 'Fetch · from the web-fetch agent'); assert.deepEqual(w.body, ['url: https://example.com/', 'prompt: What is the page title?', 'Return it verbatim.']);
+  assert.deepEqual(w.opts.map((o) => o.kind), ['yes', 'broad', 'no']); assert.equal(w.foot, '');
+  assert.equal(L.termPermKind('Yes'), 'yes'); assert.equal(L.termPermKind('No'), 'no'); assert.equal(L.termPermKind('Yes, and don’t ask again for: echo *'), 'broad'); assert.equal(L.termPermKind('Nope'), 'broad'); assert.equal(L.termPermKind(''), 'broad');
+});
+t('termPerm: 모양이 어긋나면 거부한다(신뢰 질문·상자 아래 글·커서 둘·번호 건너뜀·거절 없음·커서 줄 어긋남·제어 문자)', () => {
+  const ok = (lines, extra) => L.termPerm({ lines, ...(extra || {}) }).ok;
+  const base = permBash(); assert.equal(ok(base), true);
+  const sw = (from, to) => base.map((l) => (l === from ? to : l));
+  assert.equal(ok(sw(' Do you want to proceed?', ' Do you trust the files in this folder?')), false);
+  assert.equal(ok(sw(' Do you want to proceed?', ' Do you want to trust this folder?')), false);
+  assert.equal(ok(sw(' Do you want to proceed?', ' Proceed?')), false);
+  assert.equal(ok([...base, PERM_B, '❯ ', PERM_B]), false, '상자 아래에 입력 상자가 있다');
+  assert.equal(ok([...base, ' some later output']), false);
+  assert.equal(ok(sw('   4. No', ' ❯ 4. No')), false, '커서 표시가 둘이다');
+  assert.equal(ok(sw(' ❯ 1. Yes', '   1. Yes')), false, '커서 표시가 없다');
+  assert.equal(ok(sw('   4. No', '   5. No')), false, '번호가 이어지지 않는다');
+  assert.equal(ok(sw('   4. No', '   4. Maybe')), false, '거절 선택지가 없다');
+  assert.equal(ok(base, { cursorY: 14 }), false, '커서 줄이 ❯ 줄이 아니다');
+  assert.equal(ok(sw('   4. No', '   4. No\u001b[2K')), false);
+  assert.equal(ok(base.filter((l) => l !== PERM_D)), false, '점선이 없다');
+  assert.equal(ok(base.map((l) => (l === PERM_B ? '╭' + '─'.repeat(78) + '╮' : l))), false, '테두리 상자는 이 판정이 읽지 않는다');
+  assert.equal(ok(['Do you trust the files in this folder?', '', '❯ 1. Yes, proceed', '  2. No, exit', '', 'Enter to confirm']), false);
+  const fake = [' ' + '─'.repeat(60), ' Fetch', ' Fetch the docs page', ' ' + '╌'.repeat(60), ' echo ok'];
+  const withFake = (rows) => { const b = permBash(); b.splice(b.indexOf(' date > sample.txt') + 1, 0, ...rows); return b; };
+  assert.equal(ok(withFake(fake)), false, '내용 안의 가짜 머리(한 칸 들여 쓴 선)');
+  assert.equal(ok(withFake([PERM_B, ' Fetch', ' Fetch the docs page', PERM_D, ' echo ok'])), false, '내용 안의 가짜 머리(0번 칸 선)');
+  assert.equal(ok(withFake([' ' + '-'.repeat(12)])), false, '선처럼 보이는 내용 줄');
+  assert.equal(ok(base, { cols: 80 }), true); assert.equal(ok(base, { cols: 100 }), false, '가로줄·점선이 폭 전체가 아니다');
+  assert.equal(ok(sw(' Do you want to proceed?', ' Do you want to enable Remote Control?')), false);
+  assert.equal(ok(sw(' Bash command', ' Remote Control')), false);
+  assert.equal(ok(sw('   4. No', '   4. No, and tell Claude what to do').concat()), true);
+  const wrapNo = base.slice(); wrapNo.splice(wrapNo.indexOf('   4. No'), 1, '   4. No, and tell Claude what to do', '      differently (esc)');
+  assert.deepEqual(L.termPerm({ lines: wrapNo }).opts.map((o) => o.kind), ['yes', 'broad', 'broad', 'no'], '줄바꿈된 거절도 거절이다');
+  const many = base.slice(); many.splice(many.indexOf('   4. No'), 1, '   4. Yes, a', '   5. Yes, b', '   6. Yes, c', '   7. No');
+  assert.equal(ok(many), false, '선택지는 여섯까지');
+  const longHead = base.slice(); longHead.splice(longHead.indexOf(' Bash command') + 1, 0, ...Array.from({ length: 10 }, (_, k) => ' note ' + k));
+  assert.equal(ok(longHead), false, '머리는 열 줄까지');
+  assert.equal(ok(base.filter((l) => l !== PERM_B)), false, '맨 위 가로줄이 없고 ↑ more 표시도 없다');
+  const fullMore = base.slice(); fullMore.splice(fullMore.length - 2, 1, ' ↑ 3 more lines');
+  assert.equal(ok(fullMore), false, '맨 위 가로줄이 보이는데 ↑ more 표시가 있다');
+  assert.equal(ok(null), false); assert.equal(L.termPerm(null).ok, false); assert.equal(L.termPerm({ lines: 'x' }).ok, false);
+  assert.equal(L.termMenu({ lines: base }).ok, false, '선택 창 판정은 권한 상자를 읽지 않는다');
+});
+t('termPerm: 윗부분이 화면 밖이면 partial 이고 거절만 고를 수 있다. sig 는 선택 위치와 무관하고 내용이 바뀌면 달라진다', () => {
+  const tail = [' │ echo "row 30" >> sample.txt', ' │ date >> sample.txt', PERM_D, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and don’t ask again for: echo *', '   3. No', ' ↑ 23 more lines', ' Esc to cancel · Tab to amend'];
+  const p = L.termPerm({ lines: tail });
+  assert.equal(p.ok, true); assert.equal(p.partial, true); assert.equal(p.more, 23); assert.equal(p.title, ''); assert.deepEqual(p.body, ['echo "row 30" >> sample.txt', 'date >> sample.txt']);
+  assert.equal(L.termPermCanPick(p, 0), false); assert.equal(L.termPermCanPick(p, 1), false); assert.equal(L.termPermCanPick(p, 2), true); assert.equal(L.termPermCanPick(p, 3), false); assert.equal(L.termPermCanPick(null, 0), false);
+  const full = L.termPerm({ lines: permBash() });
+  for (let i = 0; i < 4; i++) assert.equal(L.termPermCanPick(full, i), true);
+  const moved = L.termPerm({ lines: permBash().map((l) => (l === ' ❯ 1. Yes' ? '   1. Yes' : l === '   4. No' ? ' ❯ 4. No' : l)) });
+  assert.equal(moved.ok, true); assert.equal(moved.cur, 3); assert.equal(L.termPermSig(moved), L.termPermSig(full));
+  const other = L.termPerm({ lines: permBash().map((l) => (l === ' date > sample.txt' ? ' rm sample.txt' : l)) });
+  assert.equal(other.ok, true); assert.notEqual(L.termPermSig(other), L.termPermSig(full));
+  assert.notEqual(L.termPermSig(p), ''); assert.equal(L.termPermSig({ ok: false }), '');
+});
+t('readSendRoute·readSendRouteLock: 보내기와 미리 잠금이 같은 길을 고른다', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8');
+  const a = src.indexOf('function readSendRoute(c, stopOk)'); const body = src.slice(a, src.indexOf('\n}', a));
+  const order = ["route: 'plain'", "route: 'stopped'", "route: 'first'", "route: 'busy'", "route: 'force'", "route: 'screen'", "route: 'deny'"].map((k) => body.indexOf(k));
+  assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), '길의 순서: plain → stopped → first → busy → force → screen → deny');
+  const T0 = 1700000000000;
+  const base = { claudeUp: false, hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', hooked: true, ux: 'idle', bg: 0, bracketed: true, quietMs: 5000, dirty: false, rawState: 'idle', recAt: T0, talkRole: 'assistant', talkAt: T0, inAt: T0 - 60000, startAt: T0 - 600000, talkUserAt: T0 - 30000 };
+  const rows = [[{}, 'plain', ''], [{ rawState: 'busy' }, 'screen', ''], [{ ux: 'none', rawState: null }, 'screen', ''], [{ bg: 2 }, 'screen', ''], [{ ux: 'busy', rawState: 'busy' }, 'busy', 'busy'], [{ inAt: T0 + 5000 }, 'force', ''], [{ dirty: true }, 'force', ''],
+    [{ ux: 'waiting', rawState: 'waiting' }, 'deny', 'waiting'], [{ rawState: 'busy', quietMs: 10 }, 'screen', 'settling'], [{ hooked: false }, 'deny', 'nohook']];
+  for (const [over, route, lock] of rows) {
+    const c = { ...base, ...over };
+    assert.equal(L.readSendRoute(c, false).route, route, JSON.stringify(over)); assert.equal(L.readSendRouteLock(c, false), lock, JSON.stringify(over));
+    assert.equal(L.readSendRoute(c, true).route, route === 'plain' ? 'plain' : 'stopped', JSON.stringify(over));
+  }
+  assert.equal(L.readSendRoute(null, false).route, 'deny'); assert.equal(L.readSendRoute(null, true).route, 'stopped');
+  assert.equal(L.readSendRouteLock(null, false), 'nohook'); assert.equal(L.readSendRouteLock({ hooked: true }, false), L.readCanSend({ hooked: true }).reason);
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.ok(main.includes('const rt = L.readSendRoute(ctx, L.stopValid(ctx, stopInfoOf(w))).route;'));
+});
+t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방향키와 Enter 를 쓴다(원문 고정)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const a = src.indexOf("ipcMain.handle('read:perm-pick'"); const b = src.indexOf('\n});', a);
+  assert.ok(a > 0 && b > a); const h = src.slice(a, b);
+  assert.ok(/function permPickBlock\(w, term\) \{[\s\S]{0,600}if \(cx\.hooked !== true\) return 'nosession';\s*if \(cx\.rawState !== 'waiting'\) return 'perm-notready';/.test(src));
+  const writes = h.match(/term\.write\([^)]*\)/g) || [];
+  assert.deepEqual(writes, ['term.write(keys)', "term.write('\\r')"]);
+  assert.ok(h.includes("(diff > 0 ? '\\x1b[B' : '\\x1b[A').repeat(Math.abs(diff))"));
+  assert.ok(h.includes('L.termPermSig(p) === sig && L.termPermCanPick(p, index)'));
+  assert.ok(/const st = await permSettle\(w, term, expectN,[^\n]*\n\s*if \(!st\) return[^\n]*\n\s*if \(permPickBlock\(w, term\) \|\| w\.ptyInN !== expectN \|\| w\.lastOutputAt !== st\.mark\) return[^\n]*\n\s*markIn\(w, 'choice'\);\n\s*try \{ term\.write\('\\r'\); \}/.test(h));
+  assert.ok(h.includes("if (p0.opts[index].kind === 'no') w.escAt = Date.now();"), '거절한 뒤에는 끊긴 턴으로 다룬다');
+  assert.ok(src.includes("rawState: rec ? (rec.state === 'waiting' && L.escInterrupted(rec, w.escAt, now) ? 'busy' : rec.state) : null"), '끊긴 뒤 남은 waiting 기록은 끊긴 턴(busy)으로 읽는다');
+  assert.equal(L.escInterrupted({ state: 'waiting', atMs: 1000 }, 2000, 2000 + L.ESC_IDLE_MS), true); assert.equal(L.escInterrupted({ state: 'waiting', atMs: 3000 }, 2000, 9000000), false, '거절 뒤에 온 새 답 대기는 그대로 답 대기다');
+  assert.ok(/if \(SMOKE \|\| TEST_UI \|\| TEST_FX \|\| FAKE_PROJ \|\| FAKE_TALK\) return \{ ok: false, reason: 'invalid' \};/.test(h));
+  const r = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(r.includes("m.kind === 'perm' ? await window.maru.readPermPick(id, i, m.sig)"));
+  assert.ok(r.includes("const waitOn = Lib.readWaitBtnShow(btnCtx) && !permCard && !permDone;"));
+  assert.ok(!/read-perm[^\n]*innerHTML/.test(r));
+  for (const k of ['read.perm.title', 'read.perm.broad', 'read.perm.foot', 'read.perm.wait', 'read.perm.partial', 'read.perm.partial.n', 'read.menu.pgone', 'read.menu.pmoved', 'read.menu.pwait', 'read.input.permcard']) {
+    for (const lang of ['ko', 'en']) { const v = I.STR[lang][k]; assert.ok(typeof v === 'string' && v !== '' && !/Claude/.test(v), lang + ' ' + k); }
+  }
+});
 t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
   const allow = new Set([
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
     '.ws .sb.busy', '.ws .sb.waiting', '.ws .sb.waiting::after', '.ws.unread .dog', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
     '.upd-cta', '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
-    '.read-status.wait', '.read-input-note.wait', ':root',
+    '.read-status.wait', '.read-input-note.wait', ':root', '.read-menu.perm',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
@@ -8491,11 +8602,11 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   const box = (inner) => { const lines = ['답변', '─'.repeat(40), ...inner, '─'.repeat(40), '  ? for shortcuts']; return { lines, plain: lines.slice(), cursorX: 2, cursorY: 2, rows: 24, cols: 80 }; };
   assert.strictEqual(L.stopScreenState(box(['> 쓰던 글'])).box, 'filled'); assert.strictEqual(L.stopScreenState(box(['❯ 1. Yes', '  2. No'])).box, 'none', '상자 안의 번호 선택지는 쓰던 글이 아니다'); assert.strictEqual(L.stopScreenState(box(['> 질문', '❯ 2) 아니오'])).box, 'none');
   for (const k of ['read.input.readyhold', 'read.input.readyblock', 'read.input.starting', 'read.hold.tag.ready']) { assert.ok(typeof I.STR.ko[k] === 'string' && I.STR.ko[k] && typeof I.STR.en[k] === 'string' && I.STR.en[k], k); assert.ok(!/claude/i.test(I.STR.ko[k] + I.STR.en[k])); }
-  assert.ok(main.includes("return r.reason === 'nosession' && cx.hooked !== true ? 'nohook' : r.reason;"), '훅이 없는 세션은 맡아 두기 대상이 아니다');
+  assert.ok(main.includes("return L.readSendRouteLock(cx, false); })() : '',") && fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8').includes("return r.can.reason === 'nosession' && !(c && c.hooked === true) ? 'nohook' : r.can.reason;"), '훅이 없는 세션은 맡아 두기 대상이 아니다');
   const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); assert.ok(ren.includes("if (hh && r === 'settling' && (hh.tries || 0) < 5) { hh.tries = (hh.tries || 0) + 1; hh.endAt = null;"), '가라앉기 거부는 맡은 채로 다섯 번까지 다시 보낸다');
   assert.strictEqual(L.readScreenBase({ ...base, bg: 3 }), null); assert.strictEqual(L.readScreenBase(null), 'nosession');
-  assert.ok(main.includes("if (L.readScreenOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
-  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 2, 'readCanSendScreen 을 부르는 곳은 미리 잠금 판정과 readSendChecked 의 gate 뿐이다');
+  assert.ok(main.includes("if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
+  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 1, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(미리 잠금은 lib 의 readSendRouteLock 이 본다)');
 });
 t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는 그대로다(readCanSendForce·readForceOk)', () => {
   const T0 = 1700000000000;
@@ -8524,8 +8635,8 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.ok(rsc.includes("if (s0 && s0.key) return { ok: false, reason: 'busy' };") && rsc.includes('if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen };') && (rsc.match(/w\.ptyInN !== clearInN\) return \{ ok: false, reason: 'force-cleared' \}/g) || []).length === 2 && (rsc.match(/READ_STOP_CLEAR\)/g) || []).length === 2, 'Ctrl+C 는 한 번만 쓴다');
   assert.ok(rsc.includes('const s0 = clear && snap ? L.stopScreenState(snap) : null;'), '지우기는 opts.clear 일 때만');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
-  assert.strictEqual((h.match(/if \(L\.readForceOk\((scan, sc|can, ctx)\)\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
-  assert.ok(h.indexOf('L.readForceOk(can, ctx)') > h.indexOf('return readSendBusy(') && h.indexOf('L.readForceOk(can, ctx)') < h.indexOf("const data = '\\x1b[200~'"), '확인 없이 쓰는 평소 길에는 섞이지 않는다');
+  assert.strictEqual((h.match(/if \((?:L\.readForceOk\(scan, sc\)|rt === 'force')\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
+  assert.ok(h.indexOf("if (rt === 'force')") > h.indexOf('return readSendBusy(') && h.indexOf("if (rt === 'force')") < h.indexOf("const data = '\\x1b[200~'"), '확인 없이 쓰는 평소 길에는 섞이지 않는다');
   assert.ok(/if \(fw && fw\.sf === true\)/.test(ren) && /noteKey = 'force-img'; else if \(noteKey === ''\) noteKey = 'force';/.test(ren));
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, claudeUp: false }), { ...touched, claudeUp: false }), true, '시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다: 답변 기록이 있으면 넘긴다');
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, knownName: '' }), { ...touched, knownName: '' }), false, 'claude 이름을 기억하지 못했으면 넘기지 않는다');

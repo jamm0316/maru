@@ -64,13 +64,13 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'welcome', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readsurvey', 'wsdrag', 'memtoast', 'memupd', 'updcta', 'past', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readempty', 'readcmd', 'readatt', 'readghost', 'readlive', 'readlivedone', 'readbusy', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'welcome', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readperm', 'readpermpart', 'readsurvey', 'wsdrag', 'memtoast', 'memupd', 'updcta', 'past', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY; // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
-const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readsurvey'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
+const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
 const TEST_FX = !app.isPackaged && process.env.MARU_APP_FX === '1'; // 시험 전용: 가짜 작업 공간 3개(claude 대신 echo). 패키징 빌드에서는 무시
 const PERSIST = !SMOKE && !TEST_FX && !FAKE_HIER && !FAKE_PROJ; // 작업 공간 목록을 data/workspaces.json 에 저장·복원할지
 // 파티: 마루(지휘) + 저장소 .claude/agents/*.md 의 frontmatter(name, model). 읽기 실패·비면 기본 3개(lib.js)
@@ -1256,7 +1256,7 @@ const wsView = () => {
       ...(() => { const ended = w.id === activeId && readEndedOf(w, now); return { ended, endedResume: w.id === activeId && (TEST_UI === 'readended' || (ended && endedResumeCached(w, now))) }; })(), // 읽기 화면: 세션이 끝났다(활성 작업 공간만; readEndedOf 는 한 번만 부른다)·이어 열 수 있다(캐시)
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       src: w.id === activeId && w.term ? (typeof w.ptyInSrc === 'string' ? w.ptyInSrc : '') : '', // 마지막 터미널 입력의 출처 이름: 잠금 안내 문구를 고르는 데만 쓴다(보내기 판정에는 쓰지 않는다)
-      sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } const r = L.readCanSend(cx); if (r.ok) return ''; if (r.reason === 'first' && cx.rawState == null && cx.ux === 'none') { const f = firstReasonOf(L.readCanSendFirst(cx)); if (f.ok || f.reason === 'settling') return ''; if (!L.readScreenOk(r, cx)) return f.reason; } if (L.readForceOk(r, cx)) return ''; if (L.readScreenOk(r, cx)) return L.readCanSendScreen(cx).ok ? '' : 'settling'; return r.reason === 'nosession' && cx.hooked !== true ? 'nohook' : r.reason; })() : '',
+      sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.ctxWithSubs(cx, subsCountOf(w)), si); return rs.ok ? '' : rs.reason; } return L.readSendRouteLock(cx, false); })() : '',
       sf: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readForceOk(L.readCanSend(cx), cx); })() : false, // 읽기 화면 우선 보내기로 나갈 상태인가(안내 문구용. 최종 판단은 read:send)
       bs: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readCanSend(cx).reason === 'busy' && L.readCanSendBusy(readCtxBusy(w, now)).ok; })() : false }; // bs: 작업 중에도 대기열에 넣어 보낼 수 있는가(렌더러는 입력창을 잠그지 않는다; 판단은 read:send 가 다시 한다) // sr: 읽기 화면 입력창의 미리 잠금용(활성 작업 공간만; 최종 판단은 read:send 가 다시 한다). rc 는 시간에 따라 바뀐다: 렌더러가 1초마다 ws:get 을 하므로 60초 진행 중 표시가 끝나는 순간도 따로 알릴 필요가 없다
     if (FAKE_HIER && w.fakeView) return { ...v, ...(FAKE_RC ? { rc: FAKE_RC, cc: true } : {}), ...w.fakeView, state: w.fakeView.state || state }; // fakeView 에 rc 를 직접 줄 수도 있다
@@ -2677,7 +2677,7 @@ function readCtxBase(w, now) {
   const state = wsState(w); const rec = readAgentState(w);
   const last = talkLastOf(w);
   return {
-    rawState: rec ? rec.state : null, recAt: rec ? rec.atMs : NaN, talkRole: last ? last.role : null, talkAt: last ? last.at : NaN, talkUserAt: last && last.role === 'assistant' && last.prevRole === 'user' && Number.isFinite(last.prevAt) ? last.prevAt : null, inAt: Number.isFinite(w.ptyInAt) ? w.ptyInAt : NaN, startAt: Number.isFinite(w.ptyStartAt) ? w.ptyStartAt : NaN, // 새 규칙의 입력: 원래 기록(낮추지 않은 값)·시각(밀리초)·마지막 대화 줄·마지막 pty 입력·pty 시작
+    rawState: rec ? (rec.state === 'waiting' && L.escInterrupted(rec, w.escAt, now) ? 'busy' : rec.state) : null, recAt: rec ? rec.atMs : NaN, talkRole: last ? last.role : null, talkAt: last ? last.at : NaN, talkUserAt: last && last.role === 'assistant' && last.prevRole === 'user' && Number.isFinite(last.prevAt) ? last.prevAt : null, inAt: Number.isFinite(w.ptyInAt) ? w.ptyInAt : NaN, startAt: Number.isFinite(w.ptyStartAt) ? w.ptyStartAt : NaN, // 새 규칙의 입력: 원래 기록(낮추지 않은 값)·시각(밀리초)·마지막 대화 줄·마지막 pty 입력·pty 시작
     hasTerm: !!w.term, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
     procName: termProc(w), knownName: w.claudeProc || '', hooked: !!ROOT && (w.isRoot === true || sessionHooked(w)), ux: derivedState(w, state),
     bg: L.bgCount(rec, state, now, SUBS_TTL_MS), bracketed: w.bracketed === true, quietMs: now - (w.lastOutputAt || 0), dirty: w.draft === true,
@@ -3179,7 +3179,7 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readsurvey'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 // @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:send', async (e, arg) => {
@@ -3210,11 +3210,12 @@ ipcMain.handle('read:send', async (e, arg) => {
   const can = L.readCanSend(readCtxOf(w, now));
   if (!can.ok) {
     const ctx = readCtxOf(w, now);
-    if (L.stopValid(ctx, stopInfoOf(w))) return readSendStopped(w, c.text, false); // Esc 로 멈춘 턴이 아직 유효하면 거부 이유(busy·failed·touched)와 상관없이 화면을 확인하며 보내는 길로
-    if (can.reason === 'first' && ctx.rawState == null && ctx.ux === 'none') { const f = L.readCanSendFirst(ctx); if (f.ok || f.reason === 'settling' || !L.readScreenOk(can, ctx)) return readSendFirst(w, c.text); } // 훅 기록이 하나도 없는 세션의 첫 메시지: 화면을 확인하는 따로의 길. 다른 first(낡은 기록·대화 기록 없음)와 이 길이 받지 못하는 경우는 아래 화면 확인 길(R34)이 본다
-    if (can.reason === 'busy' && !L.readScreenOk(can, ctx)) return readSendBusy(w, c.text, { now: arg.now === true }); // 지금 턴이 진행 중: 대기열에 넣는 따로의 길(판정은 L.readCanSendBusy). 이미지·슬래시 명령은 위에서 이미 갈라졌다
-    if (L.readForceOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true, plain: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다
-    if (L.readScreenOk(can, ctx)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true }); // 화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남은 때도 터미널 화면에서 빈 입력줄 상자를 확인하고 보낸다
+    const rt = L.readSendRoute(ctx, L.stopValid(ctx, stopInfoOf(w))).route; // 갈 길은 lib 이 고른다. 미리 잠금(sr)과 같은 판정이다
+    if (rt === 'stopped') return readSendStopped(w, c.text, false); // Esc 로 멈춘 턴이 아직 유효하면 거부 이유(busy·failed·touched)와 상관없이 화면을 확인하며 보내는 길로
+    if (rt === 'first') return readSendFirst(w, c.text); // 훅 기록이 하나도 없는 세션의 첫 메시지: 화면을 확인하는 따로의 길
+    if (rt === 'busy') return readSendBusy(w, c.text, { now: arg.now === true }); // 지금 턴이 진행 중: 대기열에 넣는 따로의 길(판정은 L.readCanSendBusy). 이미지·슬래시 명령은 위에서 이미 갈라졌다
+    if (rt === 'force') return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true, plain: true }); // 읽기 화면 우선 보내기(R26): 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다
+    if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true }); // 화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남은 때도 터미널 화면에서 빈 입력줄 상자를 확인하고 보낸다
     return can;
   }
   if (now - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
@@ -3479,6 +3480,75 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
     if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'menu-moved' };
     markIn(w, 'choice');
     try { term.write('\r'); } catch { return { ok: false, reason: 'menu-moved' }; }
+    return { ok: true };
+  } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
+});
+// 권한 질문 카드에 쓰기 전에 동기로 보는 조건(작업 공간 활성·Claude 가 앞·훅이 답 대기를 알림). 막는 이유 또는 ''.
+// 선택 창(menuPickBlock)과 반대로 훅의 waiting 이 있어야 쓴다: 화면 글만으로는 쓰지 않는다
+function permPickBlock(w, term) {
+  if (!(w.term === term && w.id === activeId && !picking && !closing && !quitAsking && !restarting)) return 'invalid';
+  if (!L.isClaudeFront(termProc(w), w.claudeProc)) return 'nosession';
+  const cx = readCtxOf(w, Date.now());
+  if (cx.hooked !== true) return 'nosession';
+  if (cx.rawState !== 'waiting') return 'perm-notready';
+  return '';
+}
+// menuSettle 과 같은 가라앉기 확인. 막는 조건만 permPickBlock 이다
+async function permSettle(w, term, expectN, check) {
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 >= 1500 || permPickBlock(w, term) || w.ptyInN !== expectN) return null;
+    if (!check(await readSnapOf(w))) return null;
+    const mark = w.lastOutputAt;
+    await sleepMs(300);
+    if (w.lastOutputAt !== mark) continue;
+    if (permPickBlock(w, term) || w.ptyInN !== expectN) return null;
+    if (!check(await readSnapOf(w))) return null;
+    if (w.lastOutputAt !== mark) continue;
+    return { mark };
+  }
+}
+// @MX:ANCHOR [read-perm-pick] 사용자가 읽기 화면의 권한 질문 카드에서 고른 답을 터미널의 권한 질문 상자에 넣는다(R35)
+// @MX:SPEC docs/specs/reading-view.md
+// @MX:WARN 방향키와 Enter 말고는 쓰지 않는다. 숫자 키를 쓰지 않는다. 사용자가 고른 선택지 말고는 넣지 않는다
+// @MX:REASON 권한 질문의 답은 도구 실행을 허락한다. 화면을 잘못 읽거나 질문이 바뀐 뒤에 쓰면 사용자가 보지 않은 것을 허락하게 된다
+ipcMain.handle('read:perm-pick', async (e, id, index, sig) => {
+  const w = wsFrom(e, typeof id === 'string' ? id : '');
+  if (!w || !Number.isInteger(index) || index < 0 || index > 5 || typeof sig !== 'string' || sig.length > 200000) return { ok: false, reason: 'invalid' };
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return { ok: false, reason: 'invalid' };
+  const term = w.term;
+  if (!term || w.id !== activeId) return { ok: false, reason: 'invalid' };
+  if (w.menuPickBusy) return { ok: false, reason: 'rate' };
+  if (Date.now() - (w.menuPickAt || 0) < 500) return { ok: false, reason: 'rate' };
+  w.menuPickBusy = true;
+  try {
+    const b0 = permPickBlock(w, term); if (b0) return { ok: false, reason: b0 };
+    const n0 = w.ptyInN; let expectN = n0;
+    const same = (s, cur) => { const p = s && Number.isInteger(s.cursorY) && Number.isInteger(s.cols) ? L.termPerm(s) : { ok: false }; return p.ok && L.termPermSig(p) === sig && L.termPermCanPick(p, index) && (cur === undefined || p.cur === cur) ? p : null; };
+    const p0 = same(await readSnapOf(w));
+    if (!p0) return { ok: false, reason: 'perm-gone' };
+    const b1 = permPickBlock(w, term); if (b1) return { ok: false, reason: b1 };
+    if (p0.cur !== index) {
+      const diff = index - p0.cur;
+      const keys = (diff > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(diff));
+      if (w.ptyInN !== n0) return { ok: false, reason: 'perm-gone' };
+      const t0 = Date.now();
+      markIn(w, 'choice');
+      expectN = w.ptyInN;
+      try { term.write(keys); } catch { return { ok: false, reason: 'nosession' }; }
+      for (;;) {
+        await sleepMs(L.READ_FIRST_POLL_MS);
+        if (w.ptyInN !== expectN || permPickBlock(w, term)) return { ok: false, reason: 'perm-moved' };
+        if (same(await readSnapOf(w), index)) break;
+        if (Date.now() - t0 >= 1500) return { ok: false, reason: 'perm-moved' };
+      }
+    }
+    const st = await permSettle(w, term, expectN, (s) => !!same(s, index));
+    if (!st) return { ok: false, reason: 'perm-moved' };
+    if (permPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'perm-moved' };
+    markIn(w, 'choice');
+    try { term.write('\r'); } catch { return { ok: false, reason: 'perm-moved' }; }
+    if (p0.opts[index].kind === 'no') w.escAt = Date.now(); // 거절은 턴을 끊는다. 훅은 이때 기록을 고치지 않아 waiting 이 남는다: Esc 로 끊은 턴과 같게 다룬다(escInterrupted)
     return { ok: true };
   } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
 });
