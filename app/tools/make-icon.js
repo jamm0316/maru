@@ -7,19 +7,15 @@ const { app, BrowserWindow, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-// 앱 아이콘은 세션 목록의 골든 강아지 얼굴이다. 트레이 아이콘은 앉은 강아지 도트다. 헤더·랜딩의 동심원 로고(lib.js 의 LOGO)와 별개다.
+// 앱 아이콘은 살짝 옆에서 본 골든 강아지 얼굴이다(세션 목록의 얼굴과 다른 그림). 트레이 아이콘은 앉은 강아지 도트다. 헤더·랜딩의 동심원 로고(lib.js 의 LOGO)와 별개다.
 
-// 앱 아이콘의 얼굴 그림과 색은 앱 화면과 같은 원본을 읽어 쓴다(사본을 두지 않는다).
-//   얼굴 그림: renderer/index.html 의 <symbol id="dog-golden"> (몸통 경로 한 줄만 뺀다)
+// 앱 아이콘의 도안은 이 파일 안에 있다. 색은 앱 화면과 같은 원본을 읽어 쓴다(사본을 두지 않는다).
 //   색: renderer/style.css 의 :root 변수(--dog-gold, --dog-white, --dog-ink, --bg, --shade, --dog-bg-golden)
 const rendererDir = path.join(__dirname, '..', 'renderer');
 const cssVars = {};
 for (const m of fs.readFileSync(path.join(rendererDir, 'style.css'), 'utf8').matchAll(/--([\w-]+):(#[0-9A-Fa-f]{6})\b/g)) if (!(m[1] in cssVars)) cssVars[m[1]] = m[2];
-const faceSymbol = fs.readFileSync(path.join(rendererDir, 'index.html'), 'utf8').match(/<symbol id="dog-golden"[^>]*>([\s\S]*?)<\/symbol>/);
-if (!faceSymbol) throw new Error('index.html 에서 dog-golden 그림을 찾지 못했다');
-const faceInner = faceSymbol[1].split('\n').filter((l) => !l.includes('M-1 25V')).join('\n')
-  .replace(/var\(--([\w-]+)\)/g, (_, k) => { if (!cssVars[k]) throw new Error('색 변수 --' + k + ' 를 찾지 못했다'); return cssVars[k]; });
-const FACE_BG = cssVars['dog-bg-golden'], FACE_INK = cssVars['dog-ink'];
+const cv = (k) => { if (!cssVars[k]) throw new Error('색 변수 --' + k + ' 를 찾지 못했다'); return cssVars[k]; };
+const FACE_BG = cv('dog-bg-golden'), FACE_INK = cv('dog-ink'), FACE_GOLD = cv('dog-gold'), FACE_DARK = cv('bg'), FACE_WHITE = cv('dog-white'), FACE_SHADE = cv('shade');
 
 // 메뉴 막대 아이콘용 격자 18x18. 앉은 강아지(오른쪽을 본다). 직접 찍은 도트다.
 // 머리 윗선은 둥글고, 귀는 머리 뒤쪽에서 아래로 늘어지며 목과 사이에 투명 1칸이 있다. 눈 구멍은 한 칸.
@@ -146,16 +142,27 @@ function trayPng(rows, k) {
 }
 
 // 앱 아이콘: 1024 정사각형 전체를 얼굴 바탕색(--dog-bg-golden)으로 꽉 채운다(여백·둥근 모서리·테두리 없음; macOS 가 자기 마스크를 씌운다).
-// 얼굴은 24 칸 좌표의 벡터 그림이다. 배율 FACE_S 로 키워 가운데에 둔다. 얼굴 몸 폭(귀 왼끝~주둥이 오른끝)은 약 21 칸이다.
-// 앱 화면처럼 --dog-ink 색 윤곽(OUTLINE 칸 두께)을 두른다. 윤곽을 합친 폭은 1024 의 약 66%이고, 모든 크기에서 같은 그림을 줄여 쓴다.
-const FACE_S = 38, OUTLINE = 0.45;
-const FACE_X0 = 1.9, FACE_X1 = 22.5, FACE_Y0 = 5.2, FACE_Y1 = 17.6; // 윤곽을 뺀 얼굴 몸의 칸 경계(렌더 결과로 측정)
-const FACE_SHIFT_X = 8; // 머리 덩어리가 왼쪽에 있어 무게 중심이 경계 상자 가운데보다 왼쪽이다. 경계 상자를 오른쪽으로 8px 옮겨 둘 사이에서 맞춘다
-const faceOx = 512 + FACE_SHIFT_X - ((FACE_X0 + FACE_X1) / 2) * FACE_S, faceOy = 512 - ((FACE_Y0 + FACE_Y1) / 2) * FACE_S;
-const appIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-<defs><filter id="ol" x="-10%" y="-10%" width="120%" height="120%"><feMorphology in="SourceAlpha" operator="dilate" radius="${OUTLINE}" result="d"/><feFlood flood-color="${FACE_INK}"/><feComposite in2="d" operator="in" result="o"/><feMerge><feMergeNode in="o"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-<rect width="1024" height="1024" fill="${FACE_BG}"/>
-<g transform="translate(${faceOx} ${faceOy}) scale(${FACE_S})"><g filter="url(#ol)">${faceInner}</g></g></svg>`;
+// 앱 아이콘의 도안이다. 100 칸 좌표로 그리고 1024 로 키운다. 살짝 옆에서 본 얼굴이 오른쪽 아래 모서리를 채우고 가장자리에서 잘린다.
+// 작업 공간 목록의 얼굴(index.html 의 dog-golden)과 다른 그림이다. 색만 style.css 의 변수에서 가져온다.
+const ICON_OL = 2.4;
+const ICON_EAR_R = 'M91 37C103 35 114 50 112 70C110 84 100 87 95 79C91 67 89 51 91 37Z';
+const ICON_HEAD = 'M24 108C16 84 22 52 44 36C62 24 88 26 102 44C112 58 112 84 108 108Z';
+const ICON_EAR_L = 'M36 38C22 36 10 50 12 72C14 86 24 90 30 82C36 70 40 52 36 38Z';
+const ICON_SNOUT = 'M34 84C34 70 46 64 58 66C70 68 78 78 76 92C74 102 64 108 52 108C40 108 34 98 34 84Z';
+const ICON_MOUTH = 'M50 82V90M50 90C46 95 40 95 37 91M50 90C54 96 61 96 65 91';
+// 귀는 금색 위에 어두운 색을, 주둥이는 금색 위에 흰색을 겹쳐 만든다
+const iconPart = (d, over, op) => `<path d="${d}" fill="${FACE_GOLD}"/><path d="${d}" fill="${over}" fill-opacity="${op}"/><path d="${d}" fill="none" stroke="${FACE_INK}" stroke-width="${ICON_OL}" stroke-linejoin="round"/>`;
+const appIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+<rect width="100" height="100" fill="${FACE_BG}"/>
+<path d="${ICON_HEAD}" fill="${FACE_GOLD}" stroke="${FACE_INK}" stroke-width="${ICON_OL}" stroke-linejoin="round"/>
+${iconPart(ICON_EAR_L, FACE_SHADE, 0.22)}
+${iconPart(ICON_EAR_R, FACE_SHADE, 0.22)}
+${iconPart(ICON_SNOUT, FACE_WHITE, 0.4)}
+<ellipse cx="50" cy="76" rx="7.5" ry="5.6" fill="${FACE_DARK}"/>
+<path d="${ICON_MOUTH}" fill="none" stroke="${FACE_DARK}" stroke-width="2.2" stroke-linecap="round"/>
+<ellipse cx="45" cy="54" rx="4.6" ry="6.2" fill="${FACE_DARK}"/><circle cx="46.6" cy="51.4" r="1.5" fill="${FACE_WHITE}"/>
+<ellipse cx="76" cy="52" rx="5.2" ry="6.8" fill="${FACE_DARK}"/><circle cx="77.8" cy="49.2" r="1.7" fill="${FACE_WHITE}"/>
+</svg>`;
 
 // icon.png -> icon.icns: sips 로 1024 그림을 크기별 PNG 로 줄이고 iconutil 로 묶는다(macOS 기본 도구). 도구가 없으면 기존 icns 를 그대로 둔다.
 function makeIcns(png1024, icns) {
