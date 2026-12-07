@@ -7205,6 +7205,25 @@ t('slash 화면 판정: 명령 안내 줄이 있어도 사후 확인 통과, 확
   assert.strictEqual(L.promptBoxSlash(choice, '/clear').ok, false); assert.strictEqual(L.promptBoxCheck(choice, '/clear').ok, false);
   const bad = mk([B, '❯ /clear', B, '  ❯ /clear   x', '❯ 1. Yes'], 1, 9); assert.strictEqual(L.promptBoxSlash(bad, '/clear').ok, false);
   assert.strictEqual(L.promptBoxSlash(null, '/clear').ok, false);
+  // 지나간 대화에 남은 다른 명령 줄(`/compact` 뒤의 `❯ /compact`): 후보 목록의 자리에서 같은 이름의 고른 후보를 봤으면 넘긴다
+  const g1w = '❯ /clear                    Start a new session with'; const g1x = '                            empty context; loops carry o…';
+  const afterCompact = mk(['❯ /compact', '  ⎿  Compacted (ctrl+o to see full summary)', '     PreCompact [command hook 1] completed successfully', '', g1w, g1x, B, '❯ /clear', B, '  [Opus] maru | main'], 7, 9);
+  assert.strictEqual(L.promptBoxSlash(afterCompact, '/clear').ok, true);
+  // 같은 이름의 고른 후보를 후보 목록의 자리에서 보지 못했으면 지나간 줄인지 알 수 없다: 거부한다
+  assert.strictEqual(L.promptBoxSlash(mk(['❯ /compact', '  ⎿  Compacted', '', B, '❯ /clear', B], 4, 9), '/clear').ok, false);
+  assert.strictEqual(L.promptBoxSlash(mk(['❯ /usr/bin/x', '', B, '❯ /clear', B], 3, 9), '/clear').ok, false);
+  // 후보 목록과 경계선 사이나 목록 안에 빈 줄이 있어도 다른 이름의 고른 후보는 거부한다
+  assert.strictEqual(L.promptBoxSlash(mk(['out', '', '  ❯ /clear-cache   x', '    /clear         y', '', B, '❯ /clear', B], 6, 9), '/clear').ok, false);
+  assert.strictEqual(L.promptBoxSlash(mk(['  ❯ /clear-cache   x', '', '    /clear         y', B, '❯ /clear', B], 4, 9), '/clear').ok, false);
+  assert.strictEqual(L.promptBoxSlash(mk(['  ❯ /clear-cache   x', '    /clear   y', '', '  ? for shortcuts', B, '❯ /clear', B], 5, 9), '/clear').ok, false);
+  assert.strictEqual(L.promptBoxSlash(mk(['  ❯ /model   x', '', B, '❯ /mod', B], 3, 8), '/mod').ok, false);
+  // 같은 이름의 고른 후보가 상자 아래에 있어도 위의 지나간 줄을 넘긴다
+  assert.strictEqual(L.promptBoxSlash(mk(['❯ /compact', '  ⎿  Compacted', '', B, '❯ /clear', B, '  ❯ /clear   x'], 4, 9), '/clear').ok, true);
+  // 상자 위 경계선에 빈 줄 없이 붙은 묶음은 후보 목록으로 본다: 다른 이름이 골라져 있으면 거부한다(지나간 줄이 붙어 있어도 거부하는 쪽이다)
+  const rAdj = L.promptBoxSlash(mk(['❯ /compact', '  ⎿  Compacted', B, '❯ /clear', B], 3, 9), '/clear'); assert.strictEqual(rAdj.ok, false); assert.strictEqual(rAdj.why, 'slash-other');
+  assert.strictEqual(L.promptBoxSlash(mk(['❯ /compact', '', '❯ /clear-cache   x', B, '❯ /clear', B], 4, 9), '/clear').ok, false);
+  // 상자 아래는 빈 줄로 떨어져 있어도 모두 본다
+  assert.strictEqual(L.promptBoxSlash(mk([B, '❯ /clear', B, '', '  ❯ /clear-cache  x'], 1, 9), '/clear').ok, false);
   // H1: 앞머리만 친 글 + 고른 후보가 다른 명령이면 거부
   const mod = mk(['앞선 출력', '  ❯ /model      Set the AI model', '    /memory     Edit memory', B, '❯ /mod', B], 4, 6);
   assert.strictEqual(L.promptBoxCheck(mod, '/mod').ok, true); // 기존 판정은 통과시킨다

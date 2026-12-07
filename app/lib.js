@@ -7595,13 +7595,27 @@ function promptBoxSlash(snap, text) {
     for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(L0[i])) { a = i; break; }
     for (let i = cursorY + 1; i < L0.length; i++) if (isPromptBorder(L0[i])) { b = i; break; }
     if (a < 0 || b < 0) return r;
-    const lines = L0.slice(); let seen = false;
-    for (let i = 0; i < L0.length; i++) {
-      if (i >= a && i <= b) continue;
-      const s = L0[i]; if (typeof s !== 'string' || !/^[\s│]*[❯>][  ]*\//.test(s)) continue;
+    // 후보 목록의 자리(zone): 상자 아래 전부와, 상자 위 경계선에 빈 줄 없이 붙은 줄 묶음.
+    // 그보다 위의 `❯ /다른이름` 줄은 지나간 대화에 남은 명령 줄일 수 있다(예: `/compact` 뒤의 `❯ /compact`).
+    // 그 줄을 넘기는 조건은 하나다: 후보 목록의 자리에서 보낼 이름과 같은 고른 줄을 이미 봤다. 고른 줄은 목록에 하나뿐이므로 그때 위의 줄은 후보가 아니다
+    let z = a;
+    while (z > 0 && typeof L0[z - 1] === 'string' && L0[z - 1].trim() !== '') z--;
+    const lines = L0.slice(); let seen = false; let seenZone = false;
+    const pickOf = (s) => {
+      if (typeof s !== 'string' || !/^[\s│]*[❯>][  ]*\//.test(s)) return null;
       const m = /^[\s│]*[❯>][  ]+\/([A-Za-z0-9][A-Za-z0-9:_-]{0,63})(?=\s|$)/.exec(s);
-      if (!m || m[1].toLowerCase() !== name) return { ok: false, why: 'slash-other' };
-      lines[i] = ''; seen = true;
+      return m && m[1].toLowerCase() === name ? 'same' : 'other';
+    };
+    for (let i = z; i < L0.length; i++) {
+      if (i >= a && i <= b) continue;
+      const k = pickOf(L0[i]); if (!k) continue;
+      if (k === 'other') return { ok: false, why: 'slash-other' };
+      lines[i] = ''; seen = true; seenZone = true;
+    }
+    for (let i = 0; i < z; i++) {
+      const k = pickOf(L0[i]); if (!k) continue;
+      if (k === 'other' && !seenZone) return { ok: false, why: 'slash-other' };
+      if (k === 'same') { lines[i] = ''; seen = true; }
     }
     if (r.ok) return r;
     return seen ? promptBoxCheck({ ...snap, lines }, text) : r;
