@@ -3037,10 +3037,22 @@ function trayMenuModel({ workspaces, activeId, todos, t }) {
     { type: 'action', id: 'settings', label: t('tray.settings') }, { type: 'action', id: 'quit', label: t('tray.quit') });
   return items;
 }
-// 트레이 아이콘 경로: 개발에서는 app/build, 패키징에서는 Resources/tray (extraResources)
-function trayIconPath({ isPackaged, resourcesPath, appDir }) {
+// 메뉴 막대 강아지의 장면. 일하는 작업 공간이 하나라도 있으면 달리고('run0'~'run3'), 없으면 앉는다('sit').
+// reduced(시스템의 동작 줄이기)면 달리는 첫 장에서 멈춘다. 답을 기다리는 상태는 그림이 아닌 옆 글자(trayTitle)로 알린다.
+const TRAY_RUN_N = 4, TRAY_RUN_MS = 200;
+const TRAY_FRAME_NAMES = ['sit', 'run0', 'run1', 'run2', 'run3'];
+function trayFrame(states, tick, reduced) {
+  if (!Array.isArray(states) || !states.includes('busy')) return 'sit';
+  const n = Number.isFinite(tick) && tick > 0 ? Math.floor(tick) : 0;
+  return 'run' + (reduced ? 0 : n % TRAY_RUN_N);
+}
+// 장면을 바꾸는 타이머가 돌아야 하는가
+const trayAnimates = (states, reduced) => !reduced && trayFrame(states, 0, false) !== 'sit';
+// 트레이 아이콘 경로: 개발에서는 app/build, 패키징에서는 Resources/tray (extraResources). frame 을 모르면 앉은 그림
+function trayIconPath({ isPackaged, resourcesPath, appDir, frame }) {
   const path = require('path');
-  return isPackaged ? path.join(resourcesPath, 'tray', 'trayTemplate.png') : path.join(appDir, 'build', 'trayTemplate.png');
+  const name = /^run[0-3]$/u.test(String(frame)) ? 'trayRun' + String(frame).slice(3) + 'Template.png' : 'trayTemplate.png';
+  return isPackaged ? path.join(resourcesPath, 'tray', name) : path.join(appDir, 'build', name);
 }
 
 // ---- 설정 화면 판정 ----
@@ -7671,7 +7683,7 @@ const api = {
   confirmClose, confirmRestart, closeRequestAction, lookupWs, ringFrameInterval, readWorkspacesFile, backupCorruptFile,
   WS_MAX, WS_TITLE_MAX, WS_STATES, workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, saveWorkspaces, workspaceDirOk, newSessionId, shortenPath,
   LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_PANT_MS, DOG_BREATH_MS, dogBreed, dogPose,
-  traySummary, trayTitle, trayTodoTitles, trayMenuModel, trayIconPath,
+  traySummary, trayTitle, trayTodoTitles, trayMenuModel, trayIconPath, trayFrame, trayAnimates, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
   splitProjectField, projectKey, isProjectKey, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, readJournalEntries,
   validateProjectState, projectStateFits, parseProjectState, readProjectStateFile, saveProjectState, projectRoot, daysBetween, buildProjects, groupProjects, canMerge,
   stateWithStatus, stateWithTitle, stateWithMerge,

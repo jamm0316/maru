@@ -1130,14 +1130,36 @@ t('trayMenuModel: ko·en 라벨 모델', () => {
 t('trayIconPath: 개발·패키징 경로', () => {
   assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A' }), '/A/build/trayTemplate.png');
   assert.strictEqual(L.trayIconPath({ isPackaged: true, resourcesPath: '/R', appDir: '/A' }), '/R/tray/trayTemplate.png');
+  assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A', frame: 'run2' }), '/A/build/trayRun2Template.png');
+  assert.strictEqual(L.trayIconPath({ isPackaged: true, resourcesPath: '/R', appDir: '/A', frame: 'run0' }), '/R/tray/trayRun0Template.png');
+  for (const frame of ['sit', 'run4', '../x', null]) assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A', frame }), '/A/build/trayTemplate.png');
 });
-t('트레이 아이콘 파일: 18·36px PNG, 패키징 설정에 포함', () => {
+t('trayFrame·trayAnimates: 일하는 작업 공간이 있으면 달리고 없으면 앉는다', () => {
+  assert.strictEqual(L.trayFrame(['idle', 'waiting', 'exited'], 5, false), 'sit');
+  assert.strictEqual(L.trayFrame([], 5, false), 'sit'); assert.strictEqual(L.trayFrame(null, 5, false), 'sit');
+  assert.deepStrictEqual([0, 1, 2, 3, 4, 5].map((n) => L.trayFrame(['idle', 'busy'], n, false)), ['run0', 'run1', 'run2', 'run3', 'run0', 'run1']);
+  assert.strictEqual(L.trayFrame(['busy', 'waiting'], 2, false), 'run2');
+  assert.strictEqual(L.trayFrame(['busy'], 3, true), 'run0');
+  for (const bad of [-1, NaN, undefined, 'x']) assert.strictEqual(L.trayFrame(['busy'], bad, false), 'run0');
+  assert.strictEqual(L.trayFrame(['busy'], 2.9, false), 'run2');
+  assert.strictEqual(L.trayAnimates(['busy'], false), true);
+  assert.strictEqual(L.trayAnimates(['busy'], true), false);
+  assert.strictEqual(L.trayAnimates(['waiting', 'idle'], false), false);
+  for (const f of L.TRAY_FRAME_NAMES) assert.ok(fs.existsSync(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: __dirname, frame: f })), f);
+  assert.strictEqual(L.TRAY_FRAME_NAMES.length, L.TRAY_RUN_N + 1);
+  assert.strictEqual(L.trayFrame(['idle'], 3, true), 'sit');
+  assert.strictEqual(L.trayAnimates(null, false), false); assert.strictEqual(L.trayAnimates([], false), false);
+  assert.strictEqual(L.TRAY_RUN_MS, 200);
+  const bytes = L.TRAY_FRAME_NAMES.map((f) => fs.readFileSync(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: __dirname, frame: f })).toString('base64'));
+  assert.strictEqual(new Set(bytes).size, bytes.length, '트레이 장면 가운데 같은 그림이 있다');
+});
+const TRAY_FILES = ['trayTemplate', 'trayRun0Template', 'trayRun1Template', 'trayRun2Template', 'trayRun3Template'].flatMap((b) => [b + '.png', b + '@2x.png']);
+t('트레이 아이콘 파일: 26x18·52x36 PNG, 패키징 설정에 포함', () => {
   const png = (f) => { const b = fs.readFileSync(path.join(__dirname, 'build', f)); assert.strictEqual(b.toString('latin1', 1, 4), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
-  assert.deepStrictEqual(png('trayTemplate.png'), [18, 18]);
-  assert.deepStrictEqual(png('trayTemplate@2x.png'), [36, 36]);
+  for (const f of TRAY_FILES) assert.deepStrictEqual(png(f), f.includes('@2x') ? [52, 36] : [26, 18], f);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   const to = pkg.build.extraResources.map((r) => r.to).filter((x) => x.startsWith('tray/')).sort();
-  assert.deepStrictEqual(to, ['tray/trayTemplate.png', 'tray/trayTemplate@2x.png']);
+  assert.deepStrictEqual(to, TRAY_FILES.map((f) => 'tray/' + f).sort());
   for (const r of pkg.build.extraResources) assert.ok(fs.existsSync(path.join(__dirname, r.from)));
 });
 t('아이콘 파일: icon.png 1024px, icns 머리글, 트레이 PNG 는 검정+투명 두 값만 쓰고 그림이 있다', () => {
@@ -1160,7 +1182,7 @@ t('아이콘 파일: icon.png 1024px, icns 머리글, 트레이 PNG 는 검정+�
   const big = fs.readFileSync(path.join(__dirname, 'build', 'icon.png'));
   assert.deepStrictEqual([big.readUInt32BE(16), big.readUInt32BE(20)], [1024, 1024]);
   assert.strictEqual(fs.readFileSync(path.join(__dirname, 'build', 'icon.icns')).toString('latin1', 0, 4), 'icns');
-  for (const f of ['trayTemplate.png', 'trayTemplate@2x.png']) {
+  for (const f of TRAY_FILES) {
     const px = dec(f); let on = 0;
     for (let i = 0; i < px.length; i += 4) {
       const a = px[i + 3];

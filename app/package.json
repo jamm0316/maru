@@ -87,6 +87,38 @@
         "to": "tray/trayTemplate@2x.png"
       },
       {
+        "from": "build/trayRun0Template.png",
+        "to": "tray/trayRun0Template.png"
+      },
+      {
+        "from": "build/trayRun0Template@2x.png",
+        "to": "tray/trayRun0Template@2x.png"
+      },
+      {
+        "from": "build/trayRun1Template.png",
+        "to": "tray/trayRun1Template.png"
+      },
+      {
+        "from": "build/trayRun1Template@2x.png",
+        "to": "tray/trayRun1Template@2x.png"
+      },
+      {
+        "from": "build/trayRun2Template.png",
+        "to": "tray/trayRun2Template.png"
+      },
+      {
+        "from": "build/trayRun2Template@2x.png",
+        "to": "tray/trayRun2Template@2x.png"
+      },
+      {
+        "from": "build/trayRun3Template.png",
+        "to": "tray/trayRun3Template.png"
+      },
+      {
+        "from": "build/trayRun3Template@2x.png",
+        "to": "tray/trayRun3Template@2x.png"
+      },
+      {
         "from": "../scripts",
         "to": "payload/scripts",
         "filter": [

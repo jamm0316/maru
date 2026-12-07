@@ -1373,18 +1373,45 @@ async function restartActive() {
 
 // ---- 트레이(메뉴 막대) ----
 let traySig = '';
+// 장면 이름 → 그림. 달리는 동안만 타이머가 돈다.
+const trayImgs = {};
+let trayTimer = null, trayTick = 0, trayShown = '';
 function createTray() {
   try {
-    const img = nativeImage.createFromPath(L.trayIconPath({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, appDir: __dirname }));
-    if (img.isEmpty()) return;
-    img.setTemplateImage(true);
-    tray = new Tray(img);
+    for (const frame of L.TRAY_FRAME_NAMES) {
+      const img = nativeImage.createFromPath(L.trayIconPath({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, appDir: __dirname, frame }));
+      if (img.isEmpty()) continue;
+      img.setTemplateImage(true);
+      trayImgs[frame] = img;
+    }
+    if (!trayImgs.sit) return;
+    tray = new Tray(trayImgs.sit);
+    trayShown = 'sit';
     refreshTray(true);
   } catch { tray = null; } // 트레이 없이도 앱은 동작한다
+}
+function traySetFrame(frame) {
+  if (!tray || frame === trayShown || !trayImgs[frame]) return;
+  try { tray.setImage(trayImgs[frame]); trayShown = frame; } catch { /* 그림을 못 바꿔도 앱은 동작한다 */ }
+}
+// 일하는 작업 공간이 있으면 달리는 장면을 돌리고, 없으면 타이머를 끄고 앉힌다
+function trayAnimate(states) {
+  let reduced = false;
+  try { reduced = systemPreferences.getAnimationSettings().prefersReducedMotion === true; } catch { reduced = false; }
+  if (L.trayAnimates(states, reduced)) {
+    if (trayTimer || !trayImgs.run0) return;
+    traySetFrame('run0');
+    trayTimer = setInterval(() => { trayTick++; traySetFrame(L.trayFrame(['busy'], trayTick, false)); }, L.TRAY_RUN_MS);
+    return;
+  }
+  if (trayTimer) { clearInterval(trayTimer); trayTimer = null; }
+  trayTick = 0;
+  traySetFrame(L.trayFrame(states, 0, reduced));
 }
 function refreshTray(force) {
   if (!tray) return;
   const view = wsView().map((w) => ({ ...w, state: w.ux || w.state })); // 목록과 같은 표시 상태(알 수 없음·턴 끝남)
+  trayAnimate(view.map((w) => w.state));
   const sig = JSON.stringify([view, activeId, L.trayTodoTitles(cache.todos), curLang()]);
   if (!force && sig === traySig) return;
   traySig = sig;
