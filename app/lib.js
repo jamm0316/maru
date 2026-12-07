@@ -6187,15 +6187,15 @@ function readStatsLoad(file) {
 function readStatsSave(file, stats) { return writeJsonAtomic(file, readStatsParse(JSON.stringify(stats)), 'read-stats'); }
 
 // ---- 마크다운 해석(읽기 화면용). 글 -> 블록 목록. 렌더러는 textContent 로만 그리므로 이스케이프하지 않는다 ----
-const MD_INPUT_MAX = 256 * 1024; // 입력 길이 상한. UTF-16 코드 단위 기준이라 글자 수와 다를 수 있다(넘는 뒷부분은 버린다)
-const MD_BLOCK_MAX = 400; // 블록 개수 상한
-const MD_TABLE_COLS = 12; // 표 열 상한
-const MD_TABLE_ROWS = 100; // 표 행 상한(머리줄 제외)
-const MD_CODE_LINES = 400; // 코드 블록 줄 상한
-const MD_PIECE_MAX = 20000; // 조각 v 와 코드 text 글자 상한
+const MD_INPUT_MAX = 512 * 1024; // 입력 길이 상한. UTF-16 코드 단위 기준이라 글자 수와 다를 수 있다(넘는 뒷부분은 버린다)
+const MD_BLOCK_MAX = 210000; // 블록 개수 상한. 아래 한도들은 기록 훅이 남기는 답변 한 편(200000자, UTF-16 으로 많아야 400000 단위)이 닿지 않는 값이다: 읽기 화면은 받은 답변을 다 그린다
+const MD_TABLE_COLS = 40; // 표 열 상한
+const MD_TABLE_ROWS = 205000; // 표 행 상한(머리줄 제외)
+const MD_CODE_LINES = 410000; // 코드 블록 줄 상한
+const MD_PIECE_MAX = 410000; // 조각 v 와 코드 text 글자 상한
 const MD_LANG_MAX = 40;
-const MD_CELLS_MAX = 5000; // 표 칸 총수 상한(모든 표 합계, 머리줄 포함)
-const MD_PIECES_MAX = 20000; // 조각 총수 상한(모든 블록 합계)
+const MD_CELLS_MAX = 410000; // 표 칸 총수 상한(모든 표 합계, 머리줄 포함)
+const MD_PIECES_MAX = 1200000; // 조각 총수 상한(모든 블록 합계)
 // 글을 max 길이(UTF-16 단위)로 자른다. 자른 끝이 짝 없는 높은 서로게이트면 한 칸 더 줄인다
 function mdCut(str, max) {
   if (str.length <= max) return str;
@@ -6437,23 +6437,23 @@ function mdParse(text) {
 // ---- 화면 블록 해석(읽기 화면 2부). 언어 이름이 maru-surface 인 코드 블록의 글 -> 부품 목록. 규격은 docs/plans/surface-panel.md 11절 ----
 // @MX:ANCHOR [surf-limits] 블록과 부품의 한도 상수가 모인 구역의 시작
 // @MX:SPEC docs/specs/surface-block.md
-const SURF_LINES_MAX = 60; // 블록 줄 상한
-const SURF_CHARS_MAX = 6000; // 블록 글자 상한(정리 뒤, UTF-16 단위)
+const SURF_LINES_MAX = 2000; // 블록 줄 상한. 넘으면 블록을 바꾸지 않고 코드 블록으로 둔다(talkSurface)
+const SURF_CHARS_MAX = 200000; // 블록 글자 상한(정리 뒤, UTF-16 단위)
 const SURF_TITLE_MAX = 60;
 const SURF_SUB_MAX = 120; // sub(제목 아래 부제) 는 1개
-const SURF_SECTIONS_MAX = 6; const SURF_SECTION_TITLE_MAX = 60; const SURF_SECTION_DESC_MAX = 120;
-const SURF_CARDS_MAX = 9; const SURF_CARD_TITLE_MAX = 40; const SURF_CARD_DESC_MAX = 160; const SURF_CARD_TAG_MAX = 24; // 연달은 card 줄은 한 묶음
-const SURF_STATS_MAX = 8; const SURF_STAT_LABEL_MAX = 30; const SURF_STAT_VALUE_MAX = 20; const SURF_STAT_NOTE_MAX = 40;
-const SURF_BARS_MAX = 8; const SURF_BAR_TEXT_MAX = 20; // 막대 이름은 SURF_STAT_LABEL_MAX 를 쓴다
-const SURF_KV_MAX = 12; const SURF_KV_KEY_MAX = 30; const SURF_KV_VALUE_MAX = 200;
-const SURF_NOTES_MAX = 4; const SURF_NOTE_TEXT_MAX = 300; // note 와 warn 을 합친 개수
-const SURF_TABLE_COLS = 6; const SURF_TABLE_ROWS = 20; const SURF_CELL_MAX = 200;
+const SURF_SECTIONS_MAX = 40; const SURF_SECTION_TITLE_MAX = 60; const SURF_SECTION_DESC_MAX = 120;
+const SURF_CARDS_MAX = 60; const SURF_CARD_TITLE_MAX = 40; const SURF_CARD_DESC_MAX = 160; const SURF_CARD_TAG_MAX = 24; // 연달은 card 줄은 한 묶음
+const SURF_STATS_MAX = 40; const SURF_STAT_LABEL_MAX = 30; const SURF_STAT_VALUE_MAX = 20; const SURF_STAT_NOTE_MAX = 40;
+const SURF_BARS_MAX = 40; const SURF_BAR_TEXT_MAX = 20; // 막대 이름은 SURF_STAT_LABEL_MAX 를 쓴다
+const SURF_KV_MAX = 80; const SURF_KV_KEY_MAX = 30; const SURF_KV_VALUE_MAX = 200;
+const SURF_NOTES_MAX = 30; const SURF_NOTE_TEXT_MAX = 300; // note 와 warn 을 합친 개수
+const SURF_TABLE_COLS = 8; const SURF_TABLE_ROWS = 100; const SURF_CELL_MAX = 200;
 const SURF_CHOICE_MIN = 2; const SURF_CHOICE_MAX = 5; const SURF_OPTION_MAX = 120; const SURF_QUESTION_MAX = 300;
 const SURF_NEXT_MAX = 3; const SURF_NEXT_TEXT_MAX = 120;
-const SURF_TEXT_MAX = 300; // 모르는 줄 한 줄의 글자 상한
+const SURF_TEXT_MAX = 2000; // 글 한 줄 부품의 글자 상한. 넘는 줄은 버리지 않고 여러 부품으로 나눈다
 // 질문에 맞게 고르는 항목(§25): line·bars 그래프(블록당 합쳐 3개, 점 2~24개), range·strip 묶음(각 2개, 묶음당 12줄), stat 의 증감, 아이콘 허용 목록
-const SURF_GRAPHS_MAX = 3; const SURF_PTS_MIN = 2; const SURF_PTS_MAX = 24; const SURF_UNIT_MAX = 12; const SURF_NUMTEXT_MAX = 24; const SURF_NUM_ABS_MAX = 1e12; const SURF_LABELS_MAX = 8;
-const SURF_RANGE_MAX = 12; const SURF_RANGE_GROUPS_MAX = 2; const SURF_STRIP_MAX = 12; const SURF_STRIP_GROUPS_MAX = 2;
+const SURF_GRAPHS_MAX = 12; const SURF_PTS_MIN = 2; const SURF_PTS_MAX = 60; const SURF_UNIT_MAX = 12; const SURF_NUMTEXT_MAX = 24; const SURF_NUM_ABS_MAX = 1e12; const SURF_LABELS_MAX = 8;
+const SURF_RANGE_MAX = 40; const SURF_RANGE_GROUPS_MAX = 12; const SURF_STRIP_MAX = 40; const SURF_STRIP_GROUPS_MAX = 12;
 const SURF_STRIP_SUB_MAX = 120; // strip 의 작은 글 한도(check 근거와 같다). 예전에는 stat 설명 한도(40자)로 잘라 문장이 중간에 끊겼다
 const SURF_STRIP_VALUE_MAX = 60; // strip 의 값 한도. 예전에는 stat 의 큰 글자 값 한도(20자)를 같이 써서 클래스 이름 같은 값이 중간에 끊겼다
 const SURF_STRIP_LIST_SUB = 12; // 작은 글이 이보다 긴 칸이 있으면 그 묶음을 칸이 아니라 줄 목록으로 그린다
@@ -6524,7 +6524,7 @@ function surfLabelIdx(n, max) {
 }
 function surfKvShort(items) { return Array.isArray(items) && items.length > 0 && items.every((x) => x && typeof x.v === 'string' && Array.from(x.v).length <= 24); } // kv 값이 모두 24자 이하면 가로 3칸 격자
 // ---- 새 답변 형식(§27): check 부품, warn 조건 칸, 접히는 section, 카드 목록 전환, choice 가로 한 줄 ----
-const SURF_CHECKS_MAX = 8; const SURF_CHECK_ITEM_MAX = 60; const SURF_CHECK_BASIS_MAX = 120; // check 줄은 블록당 8줄
+const SURF_CHECKS_MAX = 40; const SURF_CHECK_ITEM_MAX = 60; const SURF_CHECK_BASIS_MAX = 120; // check 줄은 블록당 40줄
 const SURF_WARN_COND_MAX = 120; const SURF_WARN_BOLD_MAX = 60; // warn 첫 칸이 이 글자 수를 넘으면 굵게 그리지 않는다
 const SURF_CARD_LIST_DESC = 20; const SURF_CARD_LIST_COUNT = 5; // 카드 설명이 20자를 넘는 것이 있거나 5개 이상이면 상태 목록
 const SURF_CHOICE_ROW_COUNT = 3; const SURF_CHOICE_ROW_LEN = 20; // 선택지 3개 이하, 모두 20자 이하면 가로 한 줄
@@ -6612,17 +6612,29 @@ function surfaceParse(text) {
     let lines = clean.split('\n');
     if (lines.length > SURF_LINES_MAX) { lines = lines.slice(0, SURF_LINES_MAX); out.truncated = true; tailCut = true; }
     const parts = out.parts;
-    const fit = (s, max, dots) => { // 공백을 줄이고 max 로 자른다(자르면 truncated). dots 가 참이면 자른 끝에 … 를 붙인다(전체 길이는 max 를 넘지 않는다)
+    // 버리지 않는다: 부품이 담지 못한 내용이 있으면(개수 한도를 넘은 줄, 잘린 칸) lost 를 세우고, 그 줄의 원문을 글 부품으로 바로 뒤에 그린다(flush)
+    let lost = false; let from = 0;
+    const fit = (s, max, dots) => { // 공백을 줄이고 max 로 자른다(자르면 lost). dots 가 참이면 자른 끝에 … 를 붙인다(전체 길이는 max 를 넘지 않는다)
       const v = s.replace(/\s+/g, ' ').trim();
       if (v.length <= max) return v;
-      out.truncated = true; return dots === true ? mdCut(v, max - 1).trim() + '…' : mdCut(v, max).trim();
+      lost = true; return dots === true ? mdCut(v, max - 1).trim() + '…' : mdCut(v, max).trim();
     };
     const full = (s) => { const r = readCleanSend(s); return r.ok ? r.text.replace(/\s+/g, ' ').trim() : ''; }; // 선택지·next: 입력창이 보낼 때와 같은 정리를 거친 한 줄. 자르지 않는다
-    const addText = (s) => { const v = fit(s, SURF_TEXT_MAX); if (v) parts.push({ t: 'text', text: v }); };
+    // 부품이 쓰지 않는 뒤 칸(n 번째부터)에 글이 있으면 원문 줄을 덧붙이게 한다: 칸을 말없이 버리지 않는다
+    const extra = (c, n) => { for (let k = n; k < c.length; k++) if (c[k]) { lost = true; return; } };
+    // 넷째 칸이 아이콘 이름 모양(영문 한 낱말)이면 목록에 없는 이름이어도 내용으로 보지 않는다
+    const iconSlot = (v) => typeof v === 'string' && /^[A-Za-z][A-Za-z-]{0,19}$/.test(v.trim());
+    const addText = (s) => { // 글 한 줄. 길면 자르지 않고 SURF_TEXT_MAX 씩 여러 부품으로 나눈다
+      let v = s.replace(/\s+/g, ' ').trim();
+      while (v.length > SURF_TEXT_MAX) { const h = mdCut(v, SURF_TEXT_MAX); if (!h) break; parts.push({ t: 'text', text: h }); v = v.slice(h.length); }
+      if (v) parts.push({ t: 'text', text: v });
+    };
+    const flush = (to) => { if (lost) { for (let k = from; k < to; k++) if (lines[k].trim()) addText(lines[k]); } lost = false; from = to; };
     const cnt = { checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveTable = false; let haveChoice = false;
     const group = (kind, item) => { const l = parts[parts.length - 1]; if (l && l.t === kind) l.items.push(item); else parts.push({ t: kind, items: [item] }); };
     let i = 0;
     while (i < lines.length) {
+      flush(i);
       const line = lines[i]; i++;
       if (!line.trim()) continue;
       const m = SURF_KEY_RE.exec(line);
@@ -6630,47 +6642,51 @@ function surfaceParse(text) {
       if (!key) { addText(line); continue; }
       const rest = m[2].trim();
       if (key === 'title') {
-        if (!rest) addText(line); else if (!haveTitle) { out.title = fit(rest, SURF_TITLE_MAX); haveTitle = true; } else out.truncated = true; // 둘째 title 은 버린다
+        if (!rest) addText(line); else if (!haveTitle) { out.title = fit(rest, SURF_TITLE_MAX); haveTitle = true; } else lost = true; // 둘째 title 은 버린다
       } else if (key === 'sub') {
-        if (!rest) addText(line); else if (!haveSub) { out.sub = fit(rest, SURF_SUB_MAX); haveSub = true; } else out.truncated = true; // 둘째 sub 는 버린다
+        if (!rest) addText(line); else if (!haveSub) { out.sub = fit(rest, SURF_SUB_MAX); haveSub = true; } else lost = true; // 둘째 sub 는 버린다
       } else if (key === 'section') {
         const c = surfCells(rest);
         if (!c[0]) addText(line);
-        else if (cnt.sections >= SURF_SECTIONS_MAX) out.truncated = true;
+        else if (cnt.sections >= SURF_SECTIONS_MAX) lost = true;
         else {
           cnt.sections++; const two = c.length === 2 && c[1].trim().toLowerCase() === 'closed'; // 칸이 둘이고 둘째 칸이 closed 면 설명 없이 접는다
           const sec = { t: 'section', title: fit(c[0], SURF_SECTION_TITLE_MAX), desc: two ? '' : fit(c[1] || '', SURF_SECTION_DESC_MAX) };
-          if (two || (c[2] || '').trim().toLowerCase() === 'closed') sec.closed = true; // 몸통이 비면 아래에서 평범한 제목으로 되돌린다
+          const third = (c[2] || '').trim().toLowerCase() === 'closed';
+          extra(c, two || third ? 3 : 2);
+          if (two || third) sec.closed = true; // 몸통이 비면 아래에서 평범한 제목으로 되돌린다
           parts.push(sec);
         }
       } else if (key === 'check') {
         const c = surfCells(rest); const st = surfCheckState(c[0]);
         if (!st || !c[1]) addText(line); // 첫 칸이 ok·no·skip 이 아니거나 항목이 비면 예전처럼 글 한 줄
-        else if (cnt.checks >= SURF_CHECKS_MAX) out.truncated = true;
-        else { cnt.checks++; group('checks', { state: st, item: fit(c[1], SURF_CHECK_ITEM_MAX), basis: fit(c[2] || '', SURF_CHECK_BASIS_MAX) }); }
+        else if (cnt.checks >= SURF_CHECKS_MAX) lost = true;
+        else { cnt.checks++; extra(c, 3); group('checks', { state: st, item: fit(c[1], SURF_CHECK_ITEM_MAX), basis: fit(c[2] || '', SURF_CHECK_BASIS_MAX) }); }
       } else if (key === 'card') {
         const c = surfCells(rest);
         if (!c[0]) addText(line);
-        else if (cnt.cards >= SURF_CARDS_MAX) out.truncated = true;
-        else { cnt.cards++; group('cards', { title: fit(c[0], SURF_CARD_TITLE_MAX), desc: fit(c[1] || '', SURF_CARD_DESC_MAX), tag: fit(c[2] || '', SURF_CARD_TAG_MAX) }); }
+        else if (cnt.cards >= SURF_CARDS_MAX) lost = true;
+        else { cnt.cards++; extra(c, 3); group('cards', { title: fit(c[0], SURF_CARD_TITLE_MAX), desc: fit(c[1] || '', SURF_CARD_DESC_MAX), tag: fit(c[2] || '', SURF_CARD_TAG_MAX) }); }
       } else if (key === 'stat') {
         const c = surfCells(rest);
         if (c.length < 2 || !c[0] || !c[1]) addText(line);
-        else if (cnt.stats >= SURF_STATS_MAX) out.truncated = true;
+        else if (cnt.stats >= SURF_STATS_MAX) lost = true;
         else {
           cnt.stats++; const it = { label: fit(c[0], SURF_STAT_LABEL_MAX), value: fit(c[1], SURF_STAT_VALUE_MAX), note: fit(c[2] || '', SURF_STAT_NOTE_MAX) };
-          const tr = surfTrend(c[3] || ''); if (tr) it.trend = tr; // 넷째 칸이 up·down·flat 일 때만. 아니면 예전 모양 그대로
+          const tr = surfTrend(c[3] || ''); extra(c, tr ? 4 : 3); if (tr) it.trend = tr; // 넷째 칸이 up·down·flat 일 때만. 아니면 예전 모양 그대로
           group('stats', it);
         }
       } else if (key === 'line' || key === 'bars') {
         const raws = []; while (i < lines.length && SURF_OPT_RE.test(lines[i])) raws.push(SURF_OPT_RE.exec(lines[i++])[1]);
         const c = surfCells(rest);
         if (!raws.length) addText(line); // 점 줄이 없다
-        else if (cnt.graphs >= SURF_GRAPHS_MAX) out.truncated = true; // 그래프는 블록당 3개
+        else if (cnt.graphs >= SURF_GRAPHS_MAX) lost = true;
         else {
           cnt.graphs++;
-          if (raws.length > SURF_PTS_MAX) { raws.length = SURF_PTS_MAX; out.truncated = true; }
-          const rows = raws.map(surfCells); const title = fit(c[0] || '', SURF_TITLE_MAX); const unit = fit(c[1] || '', SURF_UNIT_MAX);
+          if (raws.length > SURF_PTS_MAX) { raws.length = SURF_PTS_MAX; lost = true; }
+          extra(c, 2);
+          const rows = raws.map(surfCells); for (const r of rows) extra(r, 2);
+          const title = fit(c[0] || '', SURF_TITLE_MAX); const unit = fit(c[1] || '', SURF_UNIT_MAX);
           const nums = rows.map((r) => (r.length >= 2 && r[0] ? surfNum(r[1]) : NaN));
           if (rows.length >= SURF_PTS_MIN && nums.every((n) => !Number.isNaN(n))) {
             const points = rows.map((r, k) => ({ name: fit(r[0], SURF_STAT_LABEL_MAX), value: nums[k], text: fit(r[1], SURF_NUMTEXT_MAX) }));
@@ -6684,9 +6700,10 @@ function surfaceParse(text) {
         if (!c[0] || Number.isNaN(a) || Number.isNaN(b)) addText(line);
         else {
           const l = parts[parts.length - 1]; const cont = !!l && l.t === 'ranges';
-          if (cont ? l.items.length >= SURF_RANGE_MAX : cnt.rangeGroups >= SURF_RANGE_GROUPS_MAX) out.truncated = true;
+          if (cont ? l.items.length >= SURF_RANGE_MAX : cnt.rangeGroups >= SURF_RANGE_GROUPS_MAX) lost = true;
           else {
             if (!cont) cnt.rangeGroups++;
+            extra(c, iconSlot(c[3]) ? 4 : 3);
             const sw = a > b; const ta = fit(c[1], SURF_NUMTEXT_MAX); const tb = fit(c[2], SURF_NUMTEXT_MAX);
             group('ranges', { name: fit(c[0], SURF_STAT_LABEL_MAX), low: sw ? b : a, high: sw ? a : b, lowText: sw ? tb : ta, highText: sw ? ta : tb, icon: surfIcon(c[3] || '') });
           }
@@ -6696,9 +6713,10 @@ function surfaceParse(text) {
         if (c.length < 2 || !c[0] || !c[1]) addText(line);
         else {
           const l = parts[parts.length - 1]; const cont = !!l && l.t === 'strips';
-          if (cont ? l.items.length >= SURF_STRIP_MAX : cnt.stripGroups >= SURF_STRIP_GROUPS_MAX) out.truncated = true;
+          if (cont ? l.items.length >= SURF_STRIP_MAX : cnt.stripGroups >= SURF_STRIP_GROUPS_MAX) lost = true;
           else {
             if (!cont) cnt.stripGroups++;
+            extra(c, iconSlot(c[3]) ? 4 : 3);
             group('strips', { head: fit(c[0], SURF_STAT_LABEL_MAX), value: fit(c[1], SURF_STRIP_VALUE_MAX, true), sub: fit(c[2] || '', SURF_STRIP_SUB_MAX), icon: surfIcon(c[3] || '') });
           }
         }
@@ -6709,54 +6727,67 @@ function surfaceParse(text) {
           if (b) { value = Number(b[1]); max = Number(b[2]); } else { b = SURF_PCT_RE.exec(c[1]); if (b) { value = Number(b[1]); max = 100; } }
         }
         if (!Number.isFinite(value) || !Number.isFinite(max) || max <= 0) addText(line);
-        else if (cnt.bars >= SURF_BARS_MAX) out.truncated = true;
-        else { cnt.bars++; group('bars', { label: fit(c[0], SURF_STAT_LABEL_MAX), value: Math.min(Math.max(value, 0), max), max, text: fit(c[1], SURF_BAR_TEXT_MAX) }); }
+        else if (cnt.bars >= SURF_BARS_MAX) lost = true;
+        else { cnt.bars++; extra(c, 2); group('bars', { label: fit(c[0], SURF_STAT_LABEL_MAX), value: Math.min(Math.max(value, 0), max), max, text: fit(c[1], SURF_BAR_TEXT_MAX) }); }
       } else if (key === 'kv') {
         const c = surfCells(rest);
         if (c.length < 2 || !c[0]) addText(line);
-        else if (cnt.kv >= SURF_KV_MAX) out.truncated = true;
-        else { cnt.kv++; group('kv', { k: fit(c[0], SURF_KV_KEY_MAX), v: fit(c[1], SURF_KV_VALUE_MAX) }); }
+        else if (cnt.kv >= SURF_KV_MAX) lost = true;
+        else { cnt.kv++; extra(c, 2); group('kv', { k: fit(c[0], SURF_KV_KEY_MAX), v: fit(c[1], SURF_KV_VALUE_MAX) }); }
       } else if (key === 'note' || key === 'warn') {
         if (!rest) addText(line);
-        else if (cnt.notes >= SURF_NOTES_MAX) out.truncated = true;
-        else {
-          cnt.notes++;
-          if (key === 'warn') { // 둘째 칸은 조건(언제 생기는가). 칸이 하나면 예전 모양 그대로
-            let c = surfCells(rest); if (!c[0] && c.length >= 2 && c[1]) c = c.slice(1); // 첫 칸이 비고 둘째 칸만 있으면 둘째 칸이 결과
-            const first = fit(c[0], SURF_NOTE_TEXT_MAX); const cond = fit(c.slice(1).join(' | '), SURF_WARN_COND_MAX);
-            if (!first) addText(line); else { const p = { t: 'note', kind: 'warn', text: first }; if (cond) p.cond = cond; parts.push(p); }
-          } else parts.push({ t: 'note', kind: key, text: fit(rest, SURF_NOTE_TEXT_MAX) });
-        }
+        else if (cnt.notes >= SURF_NOTES_MAX) lost = true;
+        else if (key === 'warn') {
+          // 둘째 칸은 조건(언제 생기는가). 칸이 하나면 예전 모양 그대로. 첫 칸이 비고 둘째 칸만 있으면 둘째 칸이 결과
+          let c = surfCells(rest);
+          if (!c[0] && c.length >= 2 && c[1]) c = c.slice(1);
+          // 결과 칸이 비면 칸을 자르기 전에 글로 그린다: 자른 뒤에 그리면 같은 줄이 두 번 나온다
+          if (!c[0]) addText(line);
+          else {
+            cnt.notes++;
+            const p = { t: 'note', kind: 'warn', text: fit(c[0], SURF_NOTE_TEXT_MAX) }; const cond = fit(c.slice(1).join(' | '), SURF_WARN_COND_MAX);
+            if (cond) p.cond = cond;
+            parts.push(p);
+          }
+        } else { cnt.notes++; parts.push({ t: 'note', kind: key, text: fit(rest, SURF_NOTE_TEXT_MAX) }); }
       } else if (key === 'table') {
         const rows = []; while (i < lines.length && mdIsTable(lines[i])) rows.push(lines[i++]);
         if (!rows.length || !mdTableStart(rows[0])) { addText(line); for (const r of rows) addText(r); } // 표 줄이 없다
-        else if (haveTable) out.truncated = true; // 표는 1개
+        else if (haveTable) lost = true; // 표는 1개
         else {
           const st = { truncated: false, full: false, pieces: 0, cells: 0 };
           const b = mdTableBuild(rows, st, SURF_TABLE_COLS, SURF_TABLE_ROWS, (c) => { const v = fit(c, SURF_CELL_MAX); return v ? [{ s: 'text', v }] : []; });
-          if (st.truncated) out.truncated = true;
+          if (st.truncated) lost = true;
+          // 머리줄보다 칸이 많은 줄은 넘는 칸이 표에 들어가지 않는다
+          const hw = mdCells(rows[0]).length; const sep = rows.length > 1 && !!mdSepCells(rows[1]);
+          if (rows.some((r, k) => k > (sep ? 1 : 0) && mdCells(r).slice(hw).some((x) => x.trim()))) lost = true;
           if (b) { haveTable = true; const p = { t: 'table', title: fit(rest, SURF_TITLE_MAX), align: b.align, head: b.head, rows: b.rows }; if (b.cut) p.cut = true; parts.push(p); }
         }
       } else if (key === 'choice') {
         if (i + 1 < lines.length && !lines[i].trim() && SURF_OPT_RE.test(lines[i + 1])) i++; // 질문과 첫 선택지 사이의 빈 줄 하나
         const raws = []; while (i < lines.length && SURF_OPT_RE.test(lines[i])) raws.push(SURF_OPT_RE.exec(lines[i++])[1]);
-        if (haveChoice) { out.truncated = true; continue; } // 선택지 묶음은 1개
-        const opts = raws.map((o) => full(o)).filter(Boolean); // 자르지 않은 정리한 글
-        const toText = () => { if (rest) addText(rest); for (const o of opts) addText(o); };
+        if (haveChoice) { lost = true; continue; } // 선택지 묶음은 1개. 둘째 묶음은 글로 그린다
+        const cleaned = raws.map((o) => full(o));
+        const opts = cleaned.filter(Boolean);
+        // 정리하면 비는 선택지(보낼 수 있는 길이를 넘은 글 등)가 있으면 묶음을 통째로 원문 글로 낸다: 남은 선택지만 단추로 만들지 않는다
+        const bad = cleaned.some((o, k) => !o && raws[k].trim());
+        const toText = () => { if (rest) addText(rest); for (const o of (bad ? raws : opts)) addText(o); };
+        if (bad) { toText(); continue; }
         if (opts.length < SURF_CHOICE_MIN) { toText(); continue; }
         // 단추로 만들지 못하는 묶음은 통째로 글로 낸다(일부만 단추로 만들지 않는다)
-        if (opts.length > SURF_CHOICE_MAX || opts.some((o) => o.length > SURF_OPTION_MAX)) { out.truncated = true; toText(); continue; }
+        if (opts.length > SURF_CHOICE_MAX || opts.some((o) => o.length > SURF_OPTION_MAX)) { toText(); continue; }
         if (tailCut && i >= lines.length) { toText(); continue; } // 제한이 선택지 줄 바로 뒤나 중간을 잘랐을 수 있다
         if (opts.some((o) => SURF_CMD_RE.test(o))) { toText(); continue; }
         haveChoice = true; parts.push({ t: 'choice', q: fit(rest, SURF_QUESTION_MAX), options: opts });
       } else if (key === 'next') {
         const v = full(rest);
-        if (!v) continue;
-        if (v.length > SURF_NEXT_TEXT_MAX) { out.truncated = true; addText(rest); } // 120자를 넘으면 단추로 만들지 않는다
+        if (!v) { if (rest.trim()) addText(rest); continue; }
+        if (v.length > SURF_NEXT_TEXT_MAX) addText(rest); // 120자를 넘으면 단추로 만들지 않는다
         else if (SURF_CMD_RE.test(v)) addText(rest);
-        else if (out.next.length >= SURF_NEXT_MAX) out.truncated = true; else out.next.push(v);
+        else if (out.next.length >= SURF_NEXT_MAX) addText(rest); else out.next.push(v);
       }
     }
+    flush(lines.length);
     for (let k = 0; k < parts.length; k++) { // closed 구역: 몸통 부품 수(len)와 항목 수(n)를 적는다. 몸통이 비면 평범한 제목
       const p = parts[k]; if (p.t !== 'section' || p.closed !== true) continue;
       const len = surfFoldLen(parts, k);
@@ -6810,7 +6841,7 @@ function talkSurface(blocks, mdTruncated) {
   for (let i = blocks.length - 1; i >= 0; i--) { if (blocks[i].t === 'code' && blocks[i].lang === 'maru-surface') { at = i; break; } }
   if (at < 0 || blocks[at].cut || blocks[at].open) return;
   const s = surfaceParse(blocks[at].text);
-  if (s.ok) blocks[at] = { t: 'surface', title: s.title, sub: s.sub, parts: s.parts, next: s.next, truncated: s.truncated };
+  if (s.ok && !s.truncated) blocks[at] = { t: 'surface', title: s.title, sub: s.sub, parts: s.parts, next: s.next, truncated: false }; // 뒤를 읽지 못한 블록은 바꾸지 않는다: 코드 블록이 원문을 다 보인다
 }
 const TALK_MARKS_MAX = 50; // 돌려줄 구분 표지 수(최근 것)
 // 기록 파일에서 role 이 mark 인 줄 -> [{ at, kind:'compact', trigger:'manual'|'auto' }] (오래된 것부터, 최대 50개). 모르는 kind·at 이 수가 아닌 줄은 버린다

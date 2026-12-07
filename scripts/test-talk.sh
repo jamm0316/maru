@@ -152,65 +152,65 @@ clean
 tl user "$(UIN '이어 쓰기 1')" MARU_APP_SESSION=app1-aaaaaaaa; tl assistant "$(AIN '이어 쓰기 2')" MARU_APP_SESSION=app2-bbbbbbbb; tl user "$(UIN '이어 쓰기 3')" MARU_APP_SESSION=app3-cccccccc
 checkall "MARU_APP_SESSION 이 바뀌어도 session_id 가 같으면 같은 파일에 이어 씀(3줄, 파일 하나)" [ "$(ls "$APP")" = "$SID.talk.jsonl" ] '&&' [ "$(nlines)" = 3 ] '&&' [ "$(q '[l["text"] for l in lines]')" = "['이어 쓰기 1', '이어 쓰기 2', '이어 쓰기 3']" ]
 clean
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-trunc0001","hook_event_name":"UserPromptSubmit","prompt":"가"*400000},ensure_ascii=False))' > "$T/t1.json"
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-trunc0001","hook_event_name":"UserPromptSubmit","prompt":"가"*1500000},ensure_ascii=False))' > "$T/t1.json"
 tlf user "$T/t1.json"
 checkall "잘린 입력에서 정규식으로 session_id 를 찾음: 그 이름의 파일에 lost 줄" [ "$(ls "$APP")" = "sess-trunc0001.talk.jsonl" ] '&&' [ "$(wc -l < "$APP/sess-trunc0001.talk.jsonl" | tr -d ' ')" = 1 ] '&&' grep -q '"lost":true' "$APP/sess-trunc0001.talk.jsonl"
 clean
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\"  :\n \"sess-trunc0002\",\"prompt\":\""+"가"*400000+"\"}")' > "$T/t1b.json"
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\"  :\n \"sess-trunc0002\",\"prompt\":\""+"가"*1500000+"\"}")' > "$T/t1b.json"
 tlf user "$T/t1b.json"
 check "잘린 입력: 키·값 사이 공백·줄바꿈이 있어도 찾음" [ "$(ls "$APP")" = "sess-trunc0002.talk.jsonl" ]
 clean
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"hook_event_name":"UserPromptSubmit","prompt":"가"*400000,"session_id":"sess-trunc0003"},ensure_ascii=False))' > "$T/t2.json"
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"hook_event_name":"UserPromptSubmit","prompt":"가"*1500000,"session_id":"sess-trunc0003"},ensure_ascii=False))' > "$T/t2.json"
 tlf user "$T/t2.json"; rc=$?
 checkall "잘린 입력에서 session_id 가 상한 밖에 있어 못 찾음: exit 0, 안 씀" [ $rc = 0 ] '&&' NOFILES
 for badraw in '../x' 'short' 'a/b-12345678'; do
-  "$REAL_PY" -I -c 'import sys,json;sys.stdout.write("{\"session_id\":"+json.dumps(sys.argv[1])+",\"prompt\":\""+"가"*400000+"\"}")' "$badraw" > "$T/t3.json"
+  "$REAL_PY" -I -c 'import sys,json;sys.stdout.write("{\"session_id\":"+json.dumps(sys.argv[1])+",\"prompt\":\""+"가"*1500000+"\"}")' "$badraw" > "$T/t3.json"
   tlf user "$T/t3.json"; rc=$?
   checkall "잘린 입력에서 형식이 틀린 session_id($badraw): 안 씀" [ $rc = 0 ] '&&' NOFILES
 done
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("{\"prompt\":\""+"가"*400000+"\"}")' > "$T/t4.json"
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("{\"prompt\":\""+"가"*1500000+"\"}")' > "$T/t4.json"
 tlf user "$T/t4.json"; check "잘린 입력에 session_id 가 아예 없음: 안 씀" NOFILES
-"$REAL_PY" -I -c 'import sys;sys.stdout.write("{\"session_id\":\"../../x-12345678\",\"note\":\"\\\"session_id\\\":\\\"sess-trick0001\\\"\",\"prompt\":\""+"가"*400000+"\"}")' > "$T/t5.json"
+"$REAL_PY" -I -c 'import sys;sys.stdout.write("{\"session_id\":\"../../x-12345678\",\"note\":\"\\\"session_id\\\":\\\"sess-trick0001\\\"\",\"prompt\":\""+"가"*1500000+"\"}")' > "$T/t5.json"
 tlf user "$T/t5.json"
 check "잘린 입력: 틀린 값 뒤에 따옴표를 이스케이프한 가짜 session_id 문자열이 있어도 속지 않음" sh -c '[ ! -e "$1/sess-trick0001.talk.jsonl" ]' _ "$APP"
 clean
 
-echo "== 입력 상한(1048576바이트)"
+echo "== 입력 상한(4194304바이트)"
 clean
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"UserPromptSubmit","prompt":"가"*100000,"x":"y"}, ensure_ascii=False))' > "$T/big.json"
-checkall "시험 입력이 262144바이트를 넘고 1048576 안" [ "$(wc -c < "$T/big.json" | tr -d ' ')" -gt 262144 ] '&&' [ "$(wc -c < "$T/big.json" | tr -d ' ')" -lt 1048576 ]
-tlf user "$T/big.json"; rc=$?; checkall "262144바이트 넘고 1048576 안: exit 0, 긴 글이 cut 으로 기록됨" [ $rc = 0 ] '&&' [ "$(q '(len(lines[0]["text"]),lines[0]["cut"],"lost" in lines[0])')" = "(65536, True, False)" ]
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"UserPromptSubmit","prompt":"가"*300000,"x":"y"}, ensure_ascii=False))' > "$T/big.json"
+checkall "시험 입력이 262144바이트를 넘고 4194304 안" [ "$(wc -c < "$T/big.json" | tr -d ' ')" -gt 262144 ] '&&' [ "$(wc -c < "$T/big.json" | tr -d ' ')" -lt 4194304 ]
+tlf user "$T/big.json"; rc=$?; checkall "262144바이트 넘고 4194304 안: exit 0, 긴 글이 cut 으로 기록됨" [ $rc = 0 ] '&&' [ "$(q '(len(lines[0]["text"]),lines[0]["cut"],"lost" in lines[0])')" = "(200000, True, False)" ]
 clean
 "$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"UserPromptSubmit","prompt":"끝","pad":"p"*300000}))' > "$T/big2.json"
-tlf user "$T/big2.json"; checkall "뒤쪽 필드가 커도 1048576 안이면 정상 기록" [ "$(nlines)" = 1 ] '&&' [ "$(q 'lines[0]["text"]')" = "끝" ]
+tlf user "$T/big2.json"; checkall "뒤쪽 필드가 커도 4194304 안이면 정상 기록" [ "$(nlines)" = 1 ] '&&' [ "$(q 'lines[0]["text"]')" = "끝" ]
 clean
-"$REAL_PY" -I -c 'import json,sys;b=json.dumps({"session_id":"sess-12345678","prompt":"정확","pad":""});n=1048576-len(b.encode());sys.stdout.write(json.dumps({"session_id":"sess-12345678","prompt":"정확","pad":"p"*n}))' > "$T/exact_lim.json"
-check "시험 입력이 정확히 1048576바이트" [ "$(wc -c < "$T/exact_lim.json" | tr -d ' ')" = 1048576 ]
+"$REAL_PY" -I -c 'import json,sys;b=json.dumps({"session_id":"sess-12345678","prompt":"정확","pad":""});n=4194304-len(b.encode());sys.stdout.write(json.dumps({"session_id":"sess-12345678","prompt":"정확","pad":"p"*n}))' > "$T/exact_lim.json"
+check "시험 입력이 정확히 4194304바이트" [ "$(wc -c < "$T/exact_lim.json" | tr -d ' ')" = 4194304 ]
 tlf user "$T/exact_lim.json"; checkall "정확히 상한 크기인 온전한 JSON: 파싱되어 정상 기록(lost 아님)" [ "$(nlines)" = 1 ] '&&' [ "$(q '(lines[0]["text"],"lost" in lines[0])')" = "('정확', False)" ]
 clean
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"UserPromptSubmit","prompt":"가"*400000,"x":"y"}, ensure_ascii=False))' > "$T/huge.json"
-check "시험 입력이 1048576바이트를 넘음" [ "$(wc -c < "$T/huge.json" | tr -d ' ')" -gt 1048576 ]
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"UserPromptSubmit","prompt":"가"*1500000,"x":"y"}, ensure_ascii=False))' > "$T/huge.json"
+check "시험 입력이 4194304바이트를 넘음" [ "$(wc -c < "$T/huge.json" | tr -d ' ')" -gt 4194304 ]
 tlf user "$T/huge.json"; rc=$?
-checkall "1048576바이트 넘는 입력: exit 0, 출력 없음, lost 줄 하나" [ $rc = 0 ] '&&' [ ! -s "$T/so" ] '&&' [ ! -s "$T/se" ] '&&' [ "$(nlines)" = 1 ] '&&' [ "$(q '[(list(l),l["role"],l["text"],l["lost"]) for l in lines]')" = "[(['v', 'at', 'role', 'text', 'lost'], 'user', '', True)]" ]
+checkall "4194304바이트 넘는 입력: exit 0, 출력 없음, lost 줄 하나" [ $rc = 0 ] '&&' [ ! -s "$T/so" ] '&&' [ ! -s "$T/se" ] '&&' [ "$(nlines)" = 1 ] '&&' [ "$(q '[(list(l),l["role"],l["text"],l["lost"]) for l in lines]')" = "[(['v', 'at', 'role', 'text', 'lost'], 'user', '', True)]" ]
 tlf user "$T/huge.json"
 check "lost 거듭 쓰기 방지: 같은 role 이면 안 씀" [ "$(nlines)" = 1 ]
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"Stop","last_assistant_message":"나"*400000,"x":"y"}, ensure_ascii=False))' > "$T/huge_a.json"
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"Stop","last_assistant_message":"나"*1500000,"x":"y"}, ensure_ascii=False))' > "$T/huge_a.json"
 tlf assistant "$T/huge_a.json"
 checkall "role 이 다르면 lost 줄을 씀" [ "$(nlines)" = 2 ] '&&' [ "$(q '[(l["role"],l.get("lost")) for l in lines]')" = "[('user', True), ('assistant', True)]" ]
 tl user "$(UIN '정상 질문')"; tlf user "$T/huge.json"
 checkall "정상 줄이 사이에 있으면 lost 줄을 다시 씀" [ "$(nlines)" = 4 ] '&&' [ "$(q 'lines[-1].get("lost")')" = True ]
 
-echo "== 글 길이 상한(65536자)"
+echo "== 글 길이 상한(200000자)"
 clean
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"Stop","last_assistant_message":"가"*65536},ensure_ascii=False))' > "$T/exact.json"
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"Stop","last_assistant_message":"가"*200000},ensure_ascii=False))' > "$T/exact.json"
 tlf assistant "$T/exact.json"
-check "정확히 65536자: 자르지 않음, cut 없음" [ "$(q '(len(lines[0]["text"]),"cut" in lines[0])')" = "(65536, False)" ]
+check "정확히 200000자: 자르지 않음, cut 없음" [ "$(q '(len(lines[0]["text"]),"cut" in lines[0])')" = "(200000, False)" ]
 clean
-"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"Stop","last_assistant_message":"나"*65535+"\U0001F600\U0001F600abc"},ensure_ascii=False))' > "$T/long.json"
+"$REAL_PY" -I -c 'import json,sys;sys.stdout.write(json.dumps({"session_id":"sess-12345678","hook_event_name":"Stop","last_assistant_message":"나"*199999+"\U0001F600\U0001F600abc"},ensure_ascii=False))' > "$T/long.json"
 tlf assistant "$T/long.json"; rc=$?
-checkall "65536자 넘음: exit 0, 65536자로 자르고 cut=true" [ $rc = 0 ] '&&' [ "$(q '(len(lines[0]["text"]),lines[0]["cut"],list(lines[0]))')" = "(65536, True, ['v', 'at', 'role', 'text', 'cut'])" ]
+checkall "200000자 넘음: exit 0, 200000자로 자르고 cut=true" [ $rc = 0 ] '&&' [ "$(q '(len(lines[0]["text"]),lines[0]["cut"],list(lines[0]))')" = "(200000, True, ['v', 'at', 'role', 'text', 'cut'])" ]
 check "자른 끝이 온전한 코드포인트(이모지 앞쪽 하나까지, 짝 없는 서로게이트 없음, UTF-8 로 읽힘)" [ "$(q 'lines[0]["text"][-1]=="\U0001F600" and not any(0xd800<=ord(c)<=0xdfff for c in lines[0]["text"])')" = True ]
-check "한 줄 크기가 합리적(512KB 이하)" [ "$(wc -c < "$F" | tr -d ' ')" -lt 524288 ]
+check "한 줄 크기가 합리적(1MB 이하)" [ "$(wc -c < "$F" | tr -d ' ')" -lt 1048576 ]
 
 echo "== 같은 내용 거듭 쓰기"
 clean
@@ -257,7 +257,7 @@ check "정리하는 실행이 5초 안에 끝남" [ "${cleaned_secs:-99}" -le 4 
 check "파일이 8MB 를 크게 넘은 적 없음(최대 크기 < 8MB + 한 줄)" [ "$maxsz" -lt $((8*1024*1024 + 300000)) ]
 checkall "정리 뒤에도 계속 기록됨: 마지막 줄이 n45, 번호가 증가하는 순서 그대로" [ "$(q 'lines[-1]["text"][-3:]')" = n45 ] '&&' [ "$(q '(lambda ns: ns==sorted(ns) and len(set(ns))==len(ns))([int(l["text"].lstrip(chr(128512))[1:]) for l in lines])')" = True ]
 checkall "남은 줄: 200줄 이하이고 크기가 8MB 이하(6MB 로 정리된 뒤 몇 줄 더해짐)" [ "$(nlines)" -le 200 ] '&&' [ "$(wc -c < "$F" | tr -d ' ')" -le $((8*1024*1024)) ]
-# 한 줄이 6MB 보다 큰 경우는 만들 수 없으므로(글 65536자 상한), 가장 최근 줄은 항상 남는다는 것은 17MB 파일로 확인한다
+# 한 줄이 6MB 보다 큰 경우는 만들 수 없으므로(글 200000자 상한), 가장 최근 줄은 항상 남는다는 것은 17MB 파일로 확인한다
 rm -f "$F"; "$REAL_PY" -I -c 'f=open("'"$F"'","wb");f.truncate(17*1024*1024)'; chmod 600 "$F"
 tl user "$(UIN '큰 파일 뒤')"; rc=$?
 checkall "17MB 파일(줄 하나가 6MB 초과): exit 0, 새 줄이 남고 파일이 작아짐" [ $rc = 0 ] '&&' [ "$(wc -c < "$F" | tr -d ' ')" -lt 1000 ] '&&' [ "$(q 'lines[-1]["text"]')" = "큰 파일 뒤" ]

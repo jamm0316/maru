@@ -197,7 +197,7 @@ const ko = {
   'read.k.cmd': '명령', 'read.k.read': '읽기', 'read.k.edit': '고치기', 'read.k.find': '찾기', 'read.k.web': '웹', 'read.k.agent': '하위 에이전트',
   'read.st.run': '진행 중', 'read.st.ok': '끝남', 'read.st.err': '실패', 'read.peek': '터미널에 지금 보이는 글', 'read.act.sum': '도구 {n}번 · {t}', 'read.act.sum.aria': '이번 작업의 활동 보기', 'read.act.aborted': '중단됨 · 도구 {n}번', 'read.st.none': '끝나지 않음',
   'read.input.img-nosession': '이 세션에서는 이미지를 입력창으로 보낼 수 없습니다. 터미널에 붙여 넣으세요.', 'read.input.img-screen': '터미널의 입력줄을 확인하지 못했습니다. 터미널을 열어 확인하세요.', 'read.input.img-unsent': '이미지나 글을 터미널에 넣다가 멈췄습니다. 보내지 않았습니다. 터미널을 열어 입력줄을 확인하세요.', 'read.att.maybe': '터미널에 들어갔을 수 있음', 'read.input.fillatt': '첨부한 이미지가 있어 채우지 않았습니다.',
-  'read.cut': '글이 길어 잘렸습니다. 터미널에서 확인하세요', 'read.lost': '너무 길어 기록하지 못했습니다. 터미널에서 확인하세요', 'read.trunc': '일부만 그렸습니다. 터미널에서 확인하세요',
+  'read.cut': '글이 너무 길어 뒷부분을 기록하지 못했습니다', 'read.lost': '글이 너무 길어 기록하지 못했습니다', 'read.trunc': '답변이 너무 길어 뒷부분을 그리지 못했습니다',
   // 첫 실행·이름 바꾸기
   'ob.title': '뭐라고 부르면 될까요?', 'ob.name.label': '이름', 'ob.name.hint': '1~24자', 'ob.lang': '언어',
   'ob.welcome.title': '{name}님, 반가워요', 'ob.welcome.body': '마루는 대화를 회고해 기억을 쌓는 에이전트 하네스예요. 쓰면 쓸수록 {name}님께 최적화돼요.', 'ob.welcome.ok': '시작하기',
@@ -547,7 +547,7 @@ const en = {
   'read.ctx.label': 'Context {pct}%', 'read.ctx.aria': 'Context usage {pct} percent', 'ctx.title': 'The share of the context window this session has used. The value comes from the Claude Code status line.',
   'read.cmd.aria': 'Command list', 'read.cmd.builtin': 'Built-in', 'read.cmd.skill': 'Skill', 'read.cmd.command': 'Command', 'read.cmd.clear': 'Start a new session', 'read.cmd.compact': 'Summarize and shorten the conversation', 'read.cmd.exit': 'End this session', 'read.compacting': 'Compacting the conversation…', 'read.compacted': 'The conversation was compacted.', 'read.note.task': 'Background task notification', 'read.note.agent': 'Message from another agent', 'read.mark.manual': '/compact · The conversation was compacted.', 'read.mark.auto': 'Auto-compact · The conversation was compacted.',
   'read.empty': 'Questions and answers from this session appear here.', 'read.bring': 'To pick up work from another folder on this Mac, write "find my earlier work on …" and Maru searches your past conversations. What another AI assistant knows about you comes in through the first meeting.', 'read.busy': 'Working… See progress in the terminal.', 'read.wait': 'Waiting for your answer in the terminal.', 'read.old': 'See earlier messages in the terminal.',
-  'read.cut': 'The text was too long and was cut. Check the terminal.', 'read.lost': 'The text was too long to record. Check the terminal.', 'read.trunc': 'Only part is shown. Check the terminal.',
+  'read.cut': 'This text is too long. The end was not recorded', 'read.lost': 'This text was too long to record', 'read.trunc': 'This answer is too long. The end is not drawn',
   'ob.title': 'What should I call you?', 'ob.name.label': 'Name', 'ob.name.hint': '1–24 characters', 'ob.lang': 'Language',
   'ob.welcome.title': 'Nice to meet you, {name}', 'ob.welcome.body': 'Maru is an agent harness that reflects on each session and builds memory. The more you use it, the better it fits you, {name}.', 'ob.welcome.ok': 'Get started',
   'ob.confirm': 'Get started','ob.err.name': 'Enter a name of 1 to 24 characters.', 'ob.err.save': "Couldn't save. Check the Maru repository location.",

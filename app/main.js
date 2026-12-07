@@ -2671,9 +2671,9 @@ function trackRc() {
 // 쓰기는 RC_COMMAND 와 같은 모양(붙여넣기 시작·끝 표시 + \r 을 한 번에)이고, 입력 집계·초안 추적은 pty:write 와 같다(사용자가 쓴 프롬프트이므로 typedN 을 올린다)
 const READ_SEND_GAP_MS = 500;
 // 보내도 되는지 가리는 입력(L.readCanSend 의 c). 화면에 그리는 상태(derivedState)와 같은 값을 쓴다. 훅이 도는 곳: 저장소 루트(프로젝트 설정)와 래퍼가 훅을 붙인 세션(표지)
-// 대화 기록 파일의 마지막 줄 { role, at(밀리초) } | null. 끝 1MB 만 동기로 읽고(마지막 줄 하나만 필요하다) 파일의 mtime·크기가 같으면 캐시를 쓴다(sr 이 1초마다 불린다).
+// 대화 기록 파일의 마지막 줄 { role, at(밀리초) } | null. 끝 2MB 만 동기로 읽고(기록 한 줄은 글 200000자까지라 2MB 를 넘지 않는다)(마지막 줄 하나만 필요하다) 파일의 mtime·크기가 같으면 캐시를 쓴다(sr 이 1초마다 불린다).
 // 줄 해석·단위 변환(초 -> 밀리초)은 L.talkLast. 파일이 없거나 일반 파일이 아니거나 읽지 못하면 null(= 거부 쪽)
-const TALK_TAIL_BYTES = 1 << 20;
+const TALK_TAIL_BYTES = 1 << 21;
 const talkTailCache = new Map(); // 작업 공간 id -> { sid, mtime, size, last, pv(L.talkPreview 의 결과 | null) }
 function talkLastOf(w) { const e = talkTailOf(w, false); return e ? e.last : null; } // 보내기 판정의 입력: 이전과 같은 값
 // @MX:ANCHOR [shell-ws-row-talk] 작업 공간 목록 줄의 마지막 말과 시각을 만든다

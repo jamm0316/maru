@@ -1521,7 +1521,6 @@
     if (cut < parts.length) readSurfParts(box, parts.slice(cut), Object.assign({}, ctx, { base: cut }));
     const nx = (Array.isArray(b.next) ? b.next : []).filter((s) => typeof s === 'string' && s);
     if (nx.length) { const w = el('div', 'read-surf-nextw'); w.append(el('p', 'read-surf-next-l', T('read.surf.nextnote'))); const r = el('div', 'read-surf-next'); for (const s of nx) r.append(readSurfBtn(s, 'nx', ctx.last)); w.append(r); box.append(w); }
-    if (b.truncated === true) box.append(el('p', 'read-note', T('read.trunc')));
     host.append(box);
     if (ctx.last && ctx.key && !readSurfSeen.has(ctx.key)) { if (readSurfSeen.size > 500) readSurfSeen.clear(); readSurfSeen.add(ctx.key); window.maru.readMark('surf'); } // 그린 횟수(답변마다 한 번, 내용은 보내지 않는다)
   }

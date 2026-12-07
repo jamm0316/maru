@@ -5264,12 +5264,17 @@ t('mdParse 지우는 문자는 BAD_CHARS 범위, 탭·\\n 은 남기고 줄 구�
 t('mdParse 제한: 표 칸·조각 총수 상한', () => {
   const head = '|' + Array.from({ length: 12 }, () => 'h').join('|') + '|';
   const one = [head, ...Array.from({ length: 100 }, () => '|')].join('\n');
-  const r = L.mdParse(Array.from({ length: 400 }, () => one).join('\n\n'));
+  const n = Math.ceil(L.MD_CELLS_MAX / (101 * 12)) + 10;
+  const r = L.mdParse(Array.from({ length: n }, () => one).join('\n\n'));
   const cells = r.blocks.reduce((a, x) => a + (x.t === 'table' ? (x.rows.length + 1) * x.head.length : 0), 0);
   assert.ok(cells > 0 && cells <= L.MD_CELLS_MAX, 'cells ' + cells); assert.strictEqual(r.truncated, true);
-  const pc = L.mdParse(Array.from({ length: 300 }, () => Array.from({ length: 100 }, (_, i) => '**a** b `c` d' + i).join(' ')).join('\n\n'));
+  // 조각 총수 한도는 입력 한도 안의 글이 닿지 않는 값이다: 조각 하나에 적어도 2자가 든다. 조각이 많은 답변도 다 그린다
+  assert.ok(L.MD_PIECES_MAX > L.MD_INPUT_MAX / 2);
+  const src = Array.from({ length: 300 }, () => Array.from({ length: 100 }, (_, i) => '**a** b `c` d' + i).join(' ')).join('\n\n');
+  assert.ok(src.length < L.MD_INPUT_MAX);
+  const pc = L.mdParse(src);
   const pieces = pc.blocks.reduce((a, x) => a + (x.inl ? x.inl.length : 0), 0);
-  assert.ok(pieces <= L.MD_PIECES_MAX); assert.strictEqual(pc.truncated, true);
+  assert.strictEqual(pieces, 300 * 400); assert.ok(pieces <= L.MD_PIECES_MAX); assert.strictEqual(pc.truncated, false);
 });
 t('mdParse 자른 끝이 짝 없는 높은 서로게이트면 한 칸 더 줄인다', () => {
   const r = L.mdParse('a'.repeat(L.MD_INPUT_MAX - 1) + '😀');
@@ -5304,40 +5309,74 @@ t('mdParse 한글 섞인 글', () => {
   assert.deepStrictEqual(b[1].items[0].inl, [{ s: 'b', v: '완료' }, { s: 'text', v: ': 설치 ' }, { s: 'c', v: 'npm i' }, { s: 'text', v: ' 끝' }]);
   assert.deepStrictEqual(b[2].align, ['left', 'right']);
 });
-t('mdParse 제한: 블록 400개', () => {
-  const r = L.mdParse(Array.from({ length: 400 }, (_, i) => '문단' + i).join('\n\n'));
-  assert.strictEqual(r.blocks.length, 400); assert.strictEqual(r.truncated, false);
-  const r2 = L.mdParse(Array.from({ length: 401 }, (_, i) => '문단' + i).join('\n\n'));
-  assert.strictEqual(r2.blocks.length, 400); assert.strictEqual(r2.truncated, true);
-  assert.strictEqual(mdTxt(r2.blocks[399].inl), '문단399');
+t('mdParse 제한: 블록 210000개', () => {
+  const N = L.MD_BLOCK_MAX; assert.strictEqual(N, 210000);
+  // 문단 한 줄과 빈 인용 한 줄을 번갈아 둔다: 블록 하나에 2자라서 입력 한도 안에서 블록 한도에 닿는다
+  const para = (n) => Array.from({ length: n }, (_, i) => (i % 2 ? '>' : 'a')).join('\n');
+  assert.ok(para(N + 1).length < L.MD_INPUT_MAX);
+  const r = L.mdParse(para(N));
+  assert.strictEqual(r.blocks.length, N); assert.strictEqual(r.truncated, false);
+  const r2 = L.mdParse(para(N + 1));
+  assert.strictEqual(r2.blocks.length, N); assert.strictEqual(r2.truncated, true);
+  assert.strictEqual(mdTxt(r2.blocks[N - 2].inl), 'a'); assert.strictEqual(r2.blocks[N - 1].t, 'quote');
+  const mid = L.mdParse(Array.from({ length: 40001 }, (_, i) => 'p' + i.toString(36)).join('\n\n')); // 앞선 한도(40000)를 넘는 답변도 다 그린다
+  assert.strictEqual(mid.blocks.length, 40001); assert.strictEqual(mid.truncated, false); assert.strictEqual(mdTxt(mid.blocks[40000].inl), 'p' + (40000).toString(36));
+  const old = L.mdParse(Array.from({ length: 401 }, (_, i) => '문단' + i).join('\n\n')); // 예전 한도(400)를 넘는 답변도 다 그린다
+  assert.strictEqual(old.blocks.length, 401); assert.strictEqual(old.truncated, false); assert.strictEqual(mdTxt(old.blocks[400].inl), '문단400');
 });
-t('mdParse 제한: 표 12열 100행', () => {
+t('mdParse 제한: 표 40열 205000행', () => {
+  assert.strictEqual(L.MD_TABLE_COLS, 40); assert.strictEqual(L.MD_TABLE_ROWS, 205000);
   const row = (n, v) => '|' + Array.from({ length: n }, () => v).join('|') + '|';
-  const r = L.mdParse([row(13, 'h'), row(13, '-'), ...Array.from({ length: 101 }, () => row(13, 'x'))].join('\n'));
+  const C = L.MD_TABLE_COLS; const R = L.MD_TABLE_ROWS;
+  const r = L.mdParse([row(C + 1, 'h'), row(C + 1, '-'), row(C + 1, 'x'), row(C + 1, 'x')].join('\n'));
   const b = r.blocks[0];
-  assert.strictEqual(b.head.length, 12); assert.strictEqual(b.align.length, 12);
-  assert.strictEqual(b.rows.length, 100); assert.ok(b.rows.every((x) => x.length === 12));
+  assert.strictEqual(b.head.length, C); assert.strictEqual(b.align.length, C);
+  assert.strictEqual(b.rows.length, 2); assert.ok(b.rows.every((x) => x.length === C));
   assert.strictEqual(b.cut, true); assert.strictEqual(r.truncated, true);
-  const ok = L.mdParse([row(12, 'h'), ...Array.from({ length: 100 }, () => row(12, 'x'))].join('\n'));
+  // 행은 빈 칸 한 줄(|)로 둔다: 행 하나에 2자라서 입력 한도 안에서 행 한도에 닿는다
+  const tallSrc = ['|h|', '|-|', ...Array.from({ length: R + 1 }, () => '|')].join('\n');
+  assert.ok(tallSrc.length < L.MD_INPUT_MAX);
+  const tall = L.mdParse(tallSrc);
+  assert.strictEqual(tall.blocks[0].rows.length, R); assert.strictEqual(tall.blocks[0].cut, true); assert.strictEqual(tall.truncated, true);
+  const ok = L.mdParse([row(C, 'h'), ...Array.from({ length: 101 }, () => row(C, 'x'))].join('\n')); // 예전 한도(12열 100행)를 넘는 표도 다 그린다
   assert.ok(!('cut' in ok.blocks[0])); assert.strictEqual(ok.truncated, false);
-  assert.strictEqual(ok.blocks[0].rows.length, 100);
+  assert.strictEqual(ok.blocks[0].head.length, C); assert.strictEqual(ok.blocks[0].rows.length, 101);
+  const okTall = L.mdParse(['|h|', '|-|', ...Array.from({ length: R }, () => '|')].join('\n'));
+  assert.ok(!('cut' in okTall.blocks[0])); assert.strictEqual(okTall.truncated, false); assert.strictEqual(okTall.blocks[0].rows.length, R);
+  const mid = L.mdParse(['|h|', '|-|', ...Array.from({ length: 35001 }, (_, k) => '|x' + k + '|')].join('\n')); // 앞선 한도(35000행)를 넘는 표도 다 그린다
+  assert.ok(!('cut' in mid.blocks[0])); assert.strictEqual(mid.truncated, false); assert.strictEqual(mid.blocks[0].rows.length, 35001); assert.strictEqual(mdTxt(mid.blocks[0].rows[35000][0]), 'x35000');
 });
-t('mdParse 제한: 코드 400줄', () => {
-  const r = L.mdParse('```\n' + Array.from({ length: 401 }, (_, i) => 'L' + i).join('\n') + '\n```\n뒤');
-  assert.strictEqual(r.blocks[0].text.split('\n').length, 400); assert.strictEqual(r.blocks[0].cut, true);
+t('mdParse 제한: 코드 410000줄', () => {
+  const N = L.MD_CODE_LINES; assert.strictEqual(N, 410000);
+  assert.ok(N + 100 < L.MD_INPUT_MAX);
+  const r = L.mdParse('```\n' + '\n'.repeat(N + 1) + '```\n뒤'); // 빈 줄이어야 글자 한도(410000자)와 입력 한도보다 줄 한도에 먼저 닿는다
+  assert.strictEqual(r.blocks[0].text.split('\n').length, N); assert.strictEqual(r.blocks[0].cut, true);
   assert.strictEqual(r.truncated, true); assert.strictEqual(r.blocks[1].t, 'p');
-  const ok = L.mdParse('```\n' + Array.from({ length: 400 }, (_, i) => 'L' + i).join('\n') + '\n```');
-  assert.ok(!('cut' in ok.blocks[0])); assert.strictEqual(ok.truncated, false);
+  const ok = L.mdParse('```\n' + '\n'.repeat(N) + '```');
+  assert.strictEqual(ok.blocks[0].text.split('\n').length, N); assert.ok(!('cut' in ok.blocks[0])); assert.strictEqual(ok.truncated, false);
+  const old = L.mdParse('```\n' + Array.from({ length: 401 }, (_, i) => 'L' + i).join('\n') + '\n```\n뒤'); // 예전 한도(400줄)를 넘는 코드도 다 그린다
+  assert.strictEqual(old.blocks[0].text.split('\n').length, 401); assert.ok(!('cut' in old.blocks[0])); assert.strictEqual(old.truncated, false);
+  assert.ok(old.blocks[0].text.endsWith('L400'));
+  const mid = L.mdParse('```\n' + '\n'.repeat(70001) + '```'); // 앞선 한도(70000줄)를 넘는 코드도 다 그린다
+  assert.strictEqual(mid.blocks[0].text.split('\n').length, 70001); assert.ok(!('cut' in mid.blocks[0])); assert.strictEqual(mid.truncated, false);
 });
-t('mdParse 제한: 입력 256KB, 조각·코드 20000자', () => {
-  const r = L.mdParse('가\n\n' + 'a'.repeat(300 * 1024));
+t('mdParse 제한: 입력 512KB, 조각·코드 410000자', () => {
+  const P = L.MD_PIECE_MAX; assert.strictEqual(P, 410000); assert.strictEqual(L.MD_INPUT_MAX, 512 * 1024);
+  assert.ok(P + 10000 < L.MD_INPUT_MAX);
+  const r = L.mdParse('가\n\n' + 'a'.repeat(L.MD_INPUT_MAX + 1000));
   assert.strictEqual(r.truncated, true); assert.strictEqual(r.blocks.length, 2);
-  assert.ok(r.blocks[1].inl[0].v.length <= L.MD_PIECE_MAX);
-  const c = L.mdParse('```\n' + 'x'.repeat(30000) + '\n```');
-  assert.strictEqual(c.blocks[0].text.length, 20000); assert.strictEqual(c.truncated, true);
-  const p = L.mdParse('y'.repeat(30000));
-  assert.strictEqual(p.blocks[0].inl.length, 1); assert.strictEqual(p.blocks[0].inl[0].v.length, 20000);
-  assert.strictEqual(L.mdParse('a'.repeat(L.MD_PIECE_MAX)).truncated, false);
+  assert.ok(r.blocks[1].inl[0].v.length <= P);
+  const fit = L.mdParse('가\n\n' + 'a'.repeat(300 * 1024)); // 앞선 입력 한도(256KB)를 넘는 답변도 다 그린다
+  assert.strictEqual(fit.truncated, false); assert.strictEqual(fit.blocks[1].inl[0].v.length, 300 * 1024);
+  const c = L.mdParse('```\n' + 'x'.repeat(P + 10000) + '\n```');
+  assert.strictEqual(c.blocks[0].text.length, P); assert.strictEqual(c.blocks[0].cut, true); assert.strictEqual(c.truncated, true);
+  const p = L.mdParse('y'.repeat(P + 10000));
+  assert.strictEqual(p.blocks[0].inl.length, 1); assert.strictEqual(p.blocks[0].inl[0].v.length, P); assert.strictEqual(p.truncated, true);
+  assert.strictEqual(L.mdParse('a'.repeat(P)).truncated, false);
+  const old = L.mdParse('```\n' + 'x'.repeat(30000) + '\n```\n\n' + 'y'.repeat(30000)); // 예전 한도(20000자)를 넘는 코드와 문단도 다 그린다
+  assert.strictEqual(old.blocks[0].text.length, 30000); assert.strictEqual(old.blocks[1].inl[0].v.length, 30000); assert.strictEqual(old.truncated, false);
+  const mid = L.mdParse('```\n' + 'x'.repeat(80000) + '\n```\n\n' + 'y'.repeat(80000)); // 앞선 한도(70000자)를 넘는 코드와 문단도 다 그린다
+  assert.strictEqual(mid.blocks[0].text.length, 80000); assert.strictEqual(mid.blocks[1].inl[0].v.length, 80000); assert.strictEqual(mid.truncated, false);
 });
 t('mdParse 나쁜 입력은 2초 안에 끝나고, 입력을 두 배로 해도 시간이 크게 늘지 않는다', () => {
   const gens = [(k) => '*'.repeat(k), (k) => '|'.repeat(k), (k) => '`'.repeat(k), (k) => '['.repeat(k), (k) => '[]('.repeat(k / 2.5 | 0), (k) => '**a '.repeat(k / 4 | 0), (k) => '**a `'.repeat(k / 5 | 0), (k) => '**`a** '.repeat(k / 7 | 0), (k) => '- '.repeat(k / 2 | 0), (k) => '> '.repeat(k / 2 | 0), (k) => '| a '.repeat(k / 4 | 0), (k) => ' '.repeat(2 * k) + 'x', (k) => '#'.repeat(k), (k) => '-'.repeat(k), (k) => '\\|'.repeat(k / 2 | 0), (k) => '![a]'.repeat(k / 4 | 0), (k) => '\n'.repeat(2 * k), (k) => '|\n'.repeat(k / 2 | 0), (k) => '- a\n  - b\n'.repeat(k / 10 | 0), (k) => 'a | b\n'.repeat(k / 6 | 0), (k) => '[**a**](b) '.repeat(k / 11 | 0)];
@@ -5531,7 +5570,8 @@ t('surfaceParse 11.3 예시 블록 전체', () => {
 });
 t('surfaceParse title: 첫 줄만, 60자', () => {
   const r = sp('title: ' + '가'.repeat(70) + '\ntitle: 둘째');
-  assert.strictEqual(r.title.length, 60); assert.strictEqual(r.ok, true); assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, 0);
+  assert.strictEqual(r.title.length, 60); assert.strictEqual(r.ok, true); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts, [{ t: 'text', text: 'title: ' + '가'.repeat(70) }, { t: 'text', text: 'title: 둘째' }]); // 잘린 제목과 둘째 title 은 원문이 글 부품으로 남는다
   assert.strictEqual(sp('title: 하나').title, '하나');
 });
 t('surfaceParse stat: 보조 글 생략, 칸 부족은 글, \\| 와 공백', () => {
@@ -5541,11 +5581,17 @@ t('surfaceParse stat: 보조 글 생략, 칸 부족은 글, \\| 와 공백', () 
   r = sp('stat: a \\| b | c \\| d | e'); assert.deepStrictEqual(r.parts[0].items[0], { label: 'a | b', value: 'c | d', note: 'e' });
   r = sp('stat: x | y\nbar: q | 1 / 2\nstat: z | w'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['stats', 'bars', 'stats']); // 종류가 바뀌면 묶음도 바뀐다
 });
-t('surfaceParse stat: 9번째부터 버리고 truncated, 글자 수 제한', () => {
-  const r = sp(Array.from({ length: 10 }, (_, k) => 'stat: n' + k + ' | v').join('\n'));
-  assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, L.SURF_STATS_MAX); assert.strictEqual(r.truncated, true);
-  const q = sp('stat: ' + 'a'.repeat(40) + ' | ' + 'b'.repeat(30) + ' | ' + 'c'.repeat(50)).parts[0].items[0];
+t('surfaceParse stat: 40개까지 부품, 넘은 줄은 원문 글 부품(버리지 않는다), 글자 수 제한', () => {
+  const N = L.SURF_STATS_MAX; assert.strictEqual(N, 40);
+  const st = (n) => Array.from({ length: n }, (_, k) => 'stat: n' + k + ' | v').join('\n');
+  let r = sp(st(10)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 10); assert.strictEqual(r.truncated, false);
+  r = sp(st(N)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, N);
+  r = sp(st(N + 2)); assert.strictEqual(r.parts[0].items.length, N); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'stat: n' + N + ' | v' }, { t: 'text', text: 'stat: n' + (N + 1) + ' | v' }]);
+  const line = 'stat: ' + 'a'.repeat(40) + ' | ' + 'b'.repeat(30) + ' | ' + 'c'.repeat(50);
+  r = sp(line); const q = r.parts[0].items[0];
   assert.deepStrictEqual([q.label.length, q.value.length, q.note.length], [30, 20, 40]);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: line }]); assert.strictEqual(r.truncated, false); // 잘린 칸의 원문은 바로 뒤에 남는다
 });
 t('surfaceParse bar: 값/최대, 퍼센트, 소수', () => {
   let r = sp('bar: a | 3 / 4\nbar: b | 72%\nbar: c | 0.5/2');
@@ -5560,36 +5606,55 @@ t('surfaceParse bar: 범위 밖은 맞추고, 숫자 아님·max 0 이하·칸 �
   r = sp('bar: a | 1 / 5\nbar: b | x'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['bars', 'text']);
   r = sp('bar: a | ' + '9'.repeat(400) + ' / 5'); assert.strictEqual(r.parts[0].t, 'text'); // 무한대는 숫자가 아니다
 });
-t('surfaceParse bar: 9개째부터 버린다', () => {
-  const r = sp(Array.from({ length: 9 }, (_, k) => 'bar: b' + k + ' | 1 / 2').join('\n'));
-  assert.strictEqual(r.parts[0].items.length, 8); assert.strictEqual(r.truncated, true);
+t('surfaceParse bar: 40개까지 부품, 넘은 줄은 원문 글 부품', () => {
+  const N = L.SURF_BARS_MAX; assert.strictEqual(N, 40);
+  const br = (n) => Array.from({ length: n }, (_, k) => 'bar: b' + k + ' | 1 / 2').join('\n');
+  let r = sp(br(9)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 9); assert.strictEqual(r.truncated, false);
+  r = sp(br(N + 1)); assert.strictEqual(r.parts[0].items.length, N); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'bar: b' + N + ' | 1 / 2' }]);
 });
 t('surfaceParse kv: 정상, 칸 부족, \\|, 제한', () => {
   let r = sp('kv: 경로 | a \\| b');
   assert.deepStrictEqual(r.parts, [{ t: 'kv', items: [{ k: '경로', v: 'a | b' }] }]);
   r = sp('kv: 항목만'); assert.deepStrictEqual(r.parts, [{ t: 'text', text: 'kv: 항목만' }]);
-  r = sp(Array.from({ length: 13 }, (_, k) => 'kv: k' + k + ' | v').join('\n')); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, true);
-  r = sp('kv: ' + 'k'.repeat(40) + ' | ' + 'v'.repeat(250)); assert.deepStrictEqual([r.parts[0].items[0].k.length, r.parts[0].items[0].v.length], [30, 200]);
+  const kvs = (n) => Array.from({ length: n }, (_, k) => 'kv: k' + k + ' | v').join('\n');
+  r = sp(kvs(13)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 13); assert.strictEqual(r.truncated, false);
+  r = sp(kvs(L.SURF_KV_MAX + 1)); assert.strictEqual(L.SURF_KV_MAX, 80); assert.strictEqual(r.parts[0].items.length, L.SURF_KV_MAX); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'kv: k' + L.SURF_KV_MAX + ' | v' }]); // 한도를 넘은 줄은 원문이 글 부품으로 남는다
+  const line = 'kv: ' + 'k'.repeat(40) + ' | ' + 'v'.repeat(250);
+  r = sp(line); assert.deepStrictEqual([r.parts[0].items[0].k.length, r.parts[0].items[0].v.length], [30, 200]);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: line }]); assert.strictEqual(r.truncated, false);
 });
-t('surfaceParse note·warn: 정상, 빈 글, 4개 제한, 글 안 꾸밈은 글자 그대로', () => {
+t('surfaceParse note·warn: 정상, 빈 글, 30개 제한, 글 안 꾸밈은 글자 그대로', () => {
   let r = sp('note: **굵게** `코드`\nwarn: 주의');
   assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'note', text: '**굵게** `코드`' }, { t: 'note', kind: 'warn', text: '주의' }]);
   r = sp('note:'); assert.strictEqual(r.ok, false);
-  r = sp(['note: 1', 'warn: 2', 'note: 3', 'warn: 4', 'note: 5'].join('\n')); assert.strictEqual(r.parts.length, 4); assert.strictEqual(r.truncated, true);
-  assert.strictEqual(sp('note: ' + 'x'.repeat(400)).parts[0].text.length, 300);
+  r = sp(['note: 1', 'warn: 2', 'note: 3', 'warn: 4', 'note: 5'].join('\n')); assert.strictEqual(r.parts.length, 5); assert.ok(r.parts.every((p) => p.t === 'note')); assert.strictEqual(r.truncated, false);
+  const N = L.SURF_NOTES_MAX; assert.strictEqual(N, 30);
+  r = sp(Array.from({ length: N + 2 }, (_, k) => (k % 2 ? 'warn: ' : 'note: ') + k).join('\n')); // note 와 warn 을 합쳐 센다
+  assert.strictEqual(r.parts.filter((p) => p.t === 'note').length, N); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(N), [{ t: 'text', text: 'note: ' + N }, { t: 'text', text: 'warn: ' + (N + 1) }]);
+  r = sp('note: ' + 'x'.repeat(400)); assert.strictEqual(r.parts[0].text.length, 300);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'note: ' + 'x'.repeat(400) }]); assert.strictEqual(r.truncated, false);
 });
-t('surfaceParse table: 정렬, 칸 \\|, 칸 부족·초과, 6열 20행', () => {
+t('surfaceParse table: 정렬, 칸 \\|, 칸 부족·초과, 8열 100행', () => {
   let r = sp('table:\n| a | b |\n|:--|--:|\n| 1 \\| 2 | 3 |\n| 4 |');
   const tb = r.parts[0];
   assert.strictEqual(tb.t, 'table'); assert.strictEqual(tb.title, ''); assert.deepStrictEqual(tb.align, ['left', 'right']);
   assert.deepStrictEqual(tb.rows, [[[{ s: 'text', v: '1 | 2' }], [{ s: 'text', v: '3' }]], [[{ s: 'text', v: '4' }], []]]);
-  r = sp('table: 제목\n' + '| ' + Array.from({ length: 8 }, (_, k) => 'h' + k).join(' | ') + ' |\n|' + '---|'.repeat(8) + '\n' + Array.from({ length: 25 }, () => '| 1 | 2 |').join('\n'));
-  assert.strictEqual(r.parts[0].head.length, 6); assert.strictEqual(r.parts[0].rows.length, 20); assert.strictEqual(r.parts[0].cut, true); assert.strictEqual(r.truncated, true);
-  assert.deepStrictEqual(r.parts[0].align.length, 6);
+  const C = L.SURF_TABLE_COLS; const R = L.SURF_TABLE_ROWS; assert.strictEqual(C, 8); assert.strictEqual(R, 100);
+  const tbl = (cols, rows) => ['table: 제목', '| ' + Array.from({ length: cols }, (_, k) => 'h' + k).join(' | ') + ' |', '|' + '---|'.repeat(cols), ...Array.from({ length: rows }, () => '| 1 | 2 |')];
+  r = sp(tbl(C, R).join('\n'));
+  assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].head.length, C); assert.strictEqual(r.parts[0].rows.length, R); assert.ok(!('cut' in r.parts[0])); assert.strictEqual(r.truncated, false);
+  const src = tbl(C + 1, R + 2); r = sp(src.join('\n'));
+  assert.strictEqual(r.parts[0].head.length, C); assert.strictEqual(r.parts[0].rows.length, R); assert.strictEqual(r.parts[0].cut, true); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts[0].align.length, C);
+  assert.deepStrictEqual(r.parts.slice(1), src.map((x) => ({ t: 'text', text: x }))); // 표가 담지 못한 열·행이 있으면 표 줄의 원문이 뒤에 남는다
 });
-t('surfaceParse table: 표 줄이 없으면 글, 둘째 표는 버린다, **굵게**는 글자 그대로', () => {
+t('surfaceParse table: 표 줄이 없으면 글, 둘째 표는 글, **굵게**는 글자 그대로', () => {
   let r = sp('table: 제목만\nkv: a | b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'kv']);
-  r = sp('table: 하나\n| a |\n| 1 |\ntable: 둘\n| b |\n| 2 |'); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.truncated, true);
+  r = sp('table: 하나\n| a |\n| 1 |\ntable: 둘\n| b |\n| 2 |'); assert.strictEqual(r.parts[0].t, 'table'); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'table: 둘' }, { t: 'text', text: '| b |' }, { t: 'text', text: '| 2 |' }]);
   r = sp('table:\n| **a** |\n| `b` |'); assert.deepStrictEqual(r.parts[0].head, [[{ s: 'text', v: '**a**' }]]); assert.deepStrictEqual(r.parts[0].rows, [[[{ s: 'text', v: '`b`' }]]]);
 });
 t('surfaceParse mdParse 표와 같은 모양(함수 공유)', () => {
@@ -5597,13 +5662,14 @@ t('surfaceParse mdParse 표와 같은 모양(함수 공유)', () => {
   const sf = sp('table:\n| a | b |\n|:-:|---|\n| 1 | 2 |').parts[0];
   assert.deepStrictEqual([sf.align, sf.head, sf.rows], [md.align, md.head, md.rows]);
 });
-t('surfaceParse choice: 정상, 선택지 1개·0개는 글, 5개 제한, 둘째 묶음', () => {
+t('surfaceParse choice: 정상, 선택지 1개·0개는 글, 5개 제한, 둘째 묶음은 글', () => {
   let r = sp('choice: 질문\n- 가\n- 나\n- 다');
   assert.deepStrictEqual(r.parts, [{ t: 'choice', q: '질문', options: ['가', '나', '다'] }]);
   r = sp('choice: 질문\n- 하나만'); assert.strictEqual(r.ok, false); assert.deepStrictEqual(r.parts, [{ t: 'text', text: '질문' }, { t: 'text', text: '하나만' }]);
   r = sp('choice: 질문'); assert.deepStrictEqual(r.parts, [{ t: 'text', text: '질문' }]);
-  r = sp('choice: q\n' + Array.from({ length: 7 }, (_, k) => '- o' + k).join('\n')); assert.ok(r.parts.every((p) => p.t === 'text')); assert.strictEqual(r.truncated, true); // 5개 넘으면 일부만 단추로 만들지 않는다
-  r = sp('choice: a\n- 1\n- 2\nchoice: b\n- 3\n- 4'); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.truncated, true);
+  r = sp('choice: q\n' + Array.from({ length: 7 }, (_, k) => '- o' + k).join('\n')); assert.ok(r.parts.every((p) => p.t === 'text')); assert.strictEqual(r.parts.length, 8); assert.strictEqual(r.truncated, false); // 5개 넘으면 일부만 단추로 만들지 않는다
+  r = sp('choice: a\n- 1\n- 2\nchoice: b\n- 3\n- 4'); assert.deepStrictEqual(r.parts[0], { t: 'choice', q: 'a', options: ['1', '2'] }); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'choice: b' }, { t: 'text', text: '- 3' }, { t: 'text', text: '- 4' }]); // 둘째 묶음은 단추가 되지 않고 원문이 남는다
   r = sp('choice: q\n- ' + 'x'.repeat(120) + '\n- y'); assert.strictEqual(r.parts[0].options[0].length, 120); assert.strictEqual(r.truncated, false); // 120자는 단추
   r = sp('- 선택지 아닌 줄'); assert.deepStrictEqual(r.parts, [{ t: 'text', text: '- 선택지 아닌 줄' }]);
 });
@@ -5615,10 +5681,10 @@ t('surfaceParse choice·next: 제어 문자를 지우고 한 줄로, 빈 것은 
   assert.deepStrictEqual(sp('choice: q\n- a\tb\n- c').parts[0].options, ['a b', 'c']);
   const one = sp('choice: q\n- \u0007\n- 하나'); assert.strictEqual(one.parts[0].t, 'text'); // 정리 뒤 비면 버려 1개가 남는다
 });
-t('surfaceParse next: 3개, 120자, 블록 어디에 있든 모은다', () => {
+t('surfaceParse next: 3개, 120자, 블록 어디에 있든 모은다, 4개째는 글', () => {
   const r = sp('next: a\nkv: x | y\nnext: ' + 'b'.repeat(120) + '\nnote: n\nnext: c\nnext: d');
-  assert.strictEqual(r.next.length, 3); assert.strictEqual(r.next[1].length, 120); assert.strictEqual(r.truncated, true);
-  assert.deepStrictEqual(r.parts.map((p) => p.t), ['kv', 'note']);
+  assert.deepStrictEqual(r.next, ['a', 'b'.repeat(120), 'c']); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.map((p) => p.t), ['kv', 'note', 'text']); assert.strictEqual(r.parts[2].text, 'd');
   assert.deepStrictEqual(sp('next: 하나'), { ok: true, title: '', sub: '', parts: [], next: ['하나'], truncated: false });
 });
 t('surfaceParse 모르는 줄은 글, 키워드는 줄 맨 앞 소문자 영어 + 콜론', () => {
@@ -5631,14 +5697,22 @@ t('surfaceParse 부품 없음은 ok false', () => {
   for (const v of [null, undefined, 5, {}, []]) assert.deepStrictEqual(sp(v), { ok: false, title: '', sub: '', parts: [], next: [], truncated: false });
   assert.deepStrictEqual(sp(''), { ok: false, title: '', sub: '', parts: [], next: [], truncated: false });
 });
-t('surfaceParse 60줄·6000자 제한', () => {
-  assert.strictEqual(L.SURF_LINES_MAX, 60); assert.strictEqual(L.SURF_CHARS_MAX, 6000);
-  let r = sp(Array.from({ length: 70 }, (_, k) => 'note: ' + k).join('\n'));
-  assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, 4); // 4개 제한도 걸린다
-  r = sp(Array.from({ length: 61 }, () => '그냥').join('\n')); assert.strictEqual(r.parts.length, 60); assert.strictEqual(r.truncated, true);
-  r = sp(Array.from({ length: 60 }, () => '그냥').join('\n')); assert.strictEqual(r.parts.length, 60); assert.strictEqual(r.truncated, false);
-  r = sp('kv: a | ' + 'x'.repeat(7000)); assert.strictEqual(r.truncated, true); assert.strictEqual(r.ok, false); assert.strictEqual(r.parts.length, 0); // 줄 중간에서 잘리면 그 줄은 버린다
-  r = sp('kv: a | b\nkv: c | ' + 'x'.repeat(7000)); assert.strictEqual(r.truncated, true); assert.deepStrictEqual(r.parts[0].items, [{ k: 'a', v: 'b' }]);
+t('surfaceParse 2000줄·200000자 제한: 블록 전체 한도로 뒤를 읽지 못할 때만 truncated', () => {
+  const LN = L.SURF_LINES_MAX; const CH = L.SURF_CHARS_MAX; assert.strictEqual(LN, 2000); assert.strictEqual(CH, 200000);
+  let r = sp(Array.from({ length: LN + 10 }, (_, k) => 'note: ' + k).join('\n'));
+  assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, LN); assert.strictEqual(r.parts.filter((p) => p.t === 'note').length, L.SURF_NOTES_MAX); // 읽은 줄은 note 30개와 나머지 글 부품으로 모두 남는다
+  r = sp(Array.from({ length: LN + 1 }, () => '그냥').join('\n')); assert.strictEqual(r.parts.length, LN); assert.strictEqual(r.truncated, true);
+  r = sp(Array.from({ length: LN }, () => '그냥').join('\n')); assert.strictEqual(r.parts.length, LN); assert.strictEqual(r.truncated, false);
+  r = sp('kv: a | ' + 'x'.repeat(CH + 1000)); assert.strictEqual(r.truncated, true); assert.strictEqual(r.ok, false); assert.strictEqual(r.parts.length, 0); // 줄 중간에서 잘리면 그 줄은 버린다
+  r = sp('kv: a | b\nkv: c | ' + 'x'.repeat(CH + 1000)); assert.strictEqual(r.truncated, true); assert.deepStrictEqual(r.parts[0].items, [{ k: 'a', v: 'b' }]);
+  // 예전 한도(60줄·6000자)를 넘어도 블록 전체 한도 안이면 모두 그린다
+  r = sp(Array.from({ length: 70 }, (_, k) => 'note: ' + k).join('\n')); assert.strictEqual(r.truncated, false); assert.strictEqual(r.parts.length, 70);
+  assert.deepStrictEqual(r.parts.slice(L.SURF_NOTES_MAX).map((p) => p.t + ':' + p.text), Array.from({ length: 70 - L.SURF_NOTES_MAX }, (_, k) => 'text:note: ' + (k + L.SURF_NOTES_MAX)));
+  const long = 'kv: a | ' + 'x'.repeat(7000);
+  r = sp(long); assert.strictEqual(r.truncated, false); assert.strictEqual(r.parts[0].items[0].v.length, L.SURF_KV_VALUE_MAX);
+  const rest = r.parts.slice(1); assert.ok(rest.length > 1 && rest.every((p) => p.t === 'text' && p.text.length <= L.SURF_TEXT_MAX)); // 긴 글은 자르지 않고 2000자씩 여러 부품으로 나눈다
+  assert.strictEqual(rest.map((p) => p.text).join(''), long);
+  r = sp('😀'.repeat(1500)); assert.deepStrictEqual(r.parts.map((p) => p.text.length), [2000, 1000]); assert.strictEqual(r.parts.map((p) => p.text).join(''), '😀'.repeat(1500)); assert.strictEqual(r.truncated, false);
   r = sp('title: t\n' + ' '.repeat(10) + '\n'.repeat(3) + 'kv: a | b\n'); assert.strictEqual(r.truncated, false);
 });
 t('surfaceParse 아주 긴 입력·이상한 입력에서 예외 없음', () => {
@@ -5650,32 +5724,35 @@ t('surfaceParse 아주 긴 입력·이상한 입력에서 예외 없음', () => 
 });
 
 // ---- 11절 보강: 잘리거나 위험한 글은 단추가 되지 않는다 ----
-const surfFill = (n) => { // 줄 구분 글자까지 합쳐 정확히 n 글자인 채움 줄들(끝 \n 포함, 한 줄 1330자 이하, 줄 수는 4 이하)
+const surfFill = (n) => { // 줄 구분 글자까지 합쳐 정확히 n 글자인 채움 줄들(끝 \n 포함, 한 줄 1330자 이하, 줄 수는 블록 줄 한도 2000 보다 적다)
   const out = []; let left = n;
   while (left > 0) { const len = Math.min(left, 1331); out.push('가'.repeat(len - 1)); left -= len; }
   return out.join('\n') + '\n';
 };
-t('surfaceParse 4000자 경계: 줄 중간에서 잘리면 그 줄을 버린다("하지 마" 가 잘린 next 는 단추가 되지 않는다)', () => {
-  const fill = surfFill(5992); assert.strictEqual(fill.length, 5992);
-  const line = 'next: 푸시하지 마'; // 5992 + 8 = 6000 에서 '푸시' 뒤가 아니라 '하지 마' 앞이 아닌 곳이 잘린다
-  const cutAt = (fill + line).slice(0, 6000); assert.ok(cutAt.endsWith('푸시'));
+t('surfaceParse 200000자 경계: 줄 중간에서 잘리면 그 줄을 버린다("하지 마" 가 잘린 next 는 단추가 되지 않는다)', () => {
+  const CH = L.SURF_CHARS_MAX; assert.strictEqual(CH, 200000);
+  const fill = surfFill(CH - 8); assert.strictEqual(fill.length, CH - 8); assert.ok(fill.split('\n').length < L.SURF_LINES_MAX);
+  const line = 'next: 푸시하지 마'; // (CH - 8) + 8 = CH 에서 '푸시' 바로 뒤가 잘린다
+  const cutAt = (fill + line).slice(0, CH); assert.ok(cutAt.endsWith('푸시'));
   const r = sp(fill + line);
   assert.strictEqual(r.truncated, true); assert.deepStrictEqual(r.next, []); assert.ok(!JSON.stringify(r).includes('푸시'));
   assert.deepStrictEqual(sp(fill + 'next: 푸시하지 마\nnext: 둘').next, []);
 });
-t('surfaceParse 4000자 경계: 줄이 끝난 곳에서 잘리면 그 앞 줄은 남는다', () => {
-  const fill = surfFill(5990); const r = sp(fill + 'next: 하나\nnext: 둘');
-  assert.strictEqual(r.truncated, true); assert.ok(r.parts.length >= 1);
-  const r2 = sp('kv: a | b\n' + surfFill(5985) + 'next: 잘림'); assert.deepStrictEqual(r2.next, []); assert.strictEqual(r2.parts[0].t, 'kv');
+t('surfaceParse 200000자 경계: 줄이 끝난 곳에서 잘리면 그 앞 줄은 남는다', () => {
+  const CH = L.SURF_CHARS_MAX;
+  const fill = surfFill(CH - 10); const r = sp(fill + 'next: 하나\nnext: 둘');
+  assert.strictEqual(r.truncated, true); assert.ok(r.parts.length >= 1); assert.deepStrictEqual(r.next, ['하나']);
+  const r2 = sp('kv: a | b\n' + surfFill(CH - 15) + 'next: 잘림'); assert.strictEqual(r2.truncated, true); assert.deepStrictEqual(r2.next, []); assert.strictEqual(r2.parts[0].t, 'kv');
+  const r3 = sp(surfFill(CH - 9) + 'next: 하나\nnext: 둘'); assert.strictEqual(r3.truncated, true); assert.deepStrictEqual(r3.next, ['하나']); // 딱 줄 끝에서 잘린다
 });
-t('surfaceParse 4000자 경계: 선택지 줄이 잘리면 묶음 전체가 글(일부 선택지가 단추가 되지 않는다)', () => {
-  const fill = surfFill(5990);
+t('surfaceParse 200000자 경계: 선택지 줄이 잘리면 묶음 전체가 글(일부 선택지가 단추가 되지 않는다)', () => {
+  const fill = surfFill(L.SURF_CHARS_MAX - 10);
   for (const tail of ['choice: 질문\n- 가\n- 나\n- 다다다다다다다다다다', 'choice: 질문\n- 가\n- 나']) {
     const r = sp(fill + tail);
     assert.strictEqual(r.truncated, true); assert.ok(r.parts.every((p) => p.t !== 'choice'), tail);
   }
 });
-t('surfaceParse 60줄: choice 의 선택지 줄 중간·바로 뒤에서 잘리면 단추가 되지 않는다', () => {
+t('surfaceParse 2000줄: choice 의 선택지 줄 중간·바로 뒤에서 잘리면 단추가 되지 않는다', () => {
   const pad = (n) => Array.from({ length: n + (L.SURF_LINES_MAX - 40) }, (_, k) => '줄' + k).join('\n') + '\n';
   const kinds = (s) => sp(s).parts.map((p) => p.t);
   // 37줄 뒤의 choice: 38 질문, 39·40 선택지, 41 선택지(잘림)
@@ -5694,7 +5771,7 @@ t('surfaceParse 60줄: choice 의 선택지 줄 중간·바로 뒤에서 잘리�
 t('surfaceParse 선택지 120자 초과: 자르지 않고 묶음 전체가 글', () => {
   const long = 'ㄱ'.repeat(121);
   let r = sp('choice: 질문\n- 가\n- ' + long);
-  assert.strictEqual(r.truncated, true); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'text', 'text']);
+  assert.strictEqual(r.truncated, false); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'text', 'text']);
   assert.deepStrictEqual(r.parts.map((p) => p.text), ['질문', '가', long]); assert.strictEqual(r.ok, false);
   r = sp('choice: 질문\n- ' + long + '\n- 가'); assert.ok(r.parts.every((p) => p.t === 'text'));
   assert.deepStrictEqual(sp('choice: q\n- ' + 'ㄱ'.repeat(120) + '\n- 나').parts[0].options[0].length, 120);
@@ -5704,7 +5781,7 @@ t('surfaceParse 선택지 120자 초과: 자르지 않고 묶음 전체가 글',
 t('surfaceParse next 120자 초과: 자르지 않고 text 부품', () => {
   const long = 'ㄱ'.repeat(121);
   const r = sp('next: ' + long + '\nnext: 정상');
-  assert.deepStrictEqual(r.next, ['정상']); assert.strictEqual(r.truncated, true); assert.deepStrictEqual(r.parts, [{ t: 'text', text: long }]);
+  assert.deepStrictEqual(r.next, ['정상']); assert.strictEqual(r.truncated, false); assert.deepStrictEqual(r.parts, [{ t: 'text', text: long }]);
   const r2 = sp('next: ' + 'ㄱ'.repeat(120)); assert.strictEqual(r2.next[0].length, 120); assert.strictEqual(r2.truncated, false);
 });
 t('surfaceParse 선택지·next 가 ! / # 로 시작하면 단추가 되지 않는다', () => {
@@ -5720,14 +5797,16 @@ t('surfaceParse 선택지·next 가 ! / # 로 시작하면 단추가 되지 않�
 });
 t('surfaceParse 선택지 6개 이상: 일부만 단추로 만들지 않고 묶음 전체가 글', () => {
   const r = sp('choice: q\n' + Array.from({ length: 6 }, (_, k) => '- o' + k).join('\n'));
-  assert.strictEqual(r.truncated, true); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'text', 'text', 'text', 'text', 'text', 'text']);
+  assert.strictEqual(r.truncated, false); assert.deepStrictEqual(r.parts.map((p) => p.text), ['q', 'o0', 'o1', 'o2', 'o3', 'o4', 'o5']); assert.ok(r.parts.every((p) => p.t === 'text'));
   assert.strictEqual(sp('choice: q\n' + Array.from({ length: 5 }, (_, k) => '- o' + k).join('\n')).parts[0].options.length, 5);
 });
 t('surfaceParse sub: 1개, 120자, 빈 글, title 없이도 그린다', () => {
   let r = sp('title: 제목\nsub: 부제 한 줄'); assert.strictEqual(r.sub, '부제 한 줄'); assert.strictEqual(r.ok, true); assert.strictEqual(r.truncated, false);
   r = sp('sub: 부제만'); assert.strictEqual(r.ok, true); assert.strictEqual(r.title, ''); assert.strictEqual(r.sub, '부제만');
-  r = sp('sub: 첫째\nsub: 둘째\ntitle: t'); assert.strictEqual(r.sub, '첫째'); assert.strictEqual(r.truncated, true);
-  r = sp('sub: ' + 'ㄱ'.repeat(121)); assert.strictEqual(r.sub.length, 120); assert.strictEqual(r.truncated, true);
+  r = sp('sub: 첫째\nsub: 둘째\ntitle: t'); assert.strictEqual(r.sub, '첫째'); assert.strictEqual(r.title, 't'); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts, [{ t: 'text', text: 'sub: 둘째' }]); // 둘째 sub 는 원문이 글 부품으로 남는다
+  r = sp('sub: ' + 'ㄱ'.repeat(121)); assert.strictEqual(r.sub.length, 120); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts, [{ t: 'text', text: 'sub: ' + 'ㄱ'.repeat(121) }]);
   r = sp('title: t\nsub:'); assert.strictEqual(r.sub, ''); assert.deepStrictEqual(r.parts.map((p) => p.text), ['sub:']);
   r = sp('title: t\nsub: a \\| b'); assert.strictEqual(r.sub, 'a \\| b'); // 한 칸짜리 글: 칸을 나누지 않는다
 });
@@ -5737,8 +5816,13 @@ t('surfaceParse section: 제목·설명, 빈 설명, \\|, 제한, 빈 칸', () =
   r = sp('section: a \\| b | c \\| d'); assert.deepStrictEqual(r.parts[0], { t: 'section', title: 'a | b', desc: 'c | d' });
   r = sp('section: | 설명만'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text']); // 제목이 비면 글
   r = sp('section:'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text']);
-  r = sp('section: ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(121)); assert.strictEqual(r.parts[0].title.length, 60); assert.strictEqual(r.parts[0].desc.length, 120); assert.strictEqual(r.truncated, true);
-  r = sp(Array.from({ length: 8 }, (_, k) => 'section: s' + k).join('\n')); assert.strictEqual(r.parts.length, 6); assert.strictEqual(r.truncated, true);
+  r = sp('section: ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(121)); assert.strictEqual(r.parts[0].title.length, 60); assert.strictEqual(r.parts[0].desc.length, 120); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'section: ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(121) }]);
+  const N = L.SURF_SECTIONS_MAX; assert.strictEqual(N, 40);
+  const secs = (n) => Array.from({ length: n }, (_, k) => 'section: s' + k + ' | 설명').join('\n');
+  r = sp(secs(8)); assert.strictEqual(r.parts.length, 8); assert.ok(r.parts.every((p) => p.t === 'section')); assert.strictEqual(r.truncated, false);
+  r = sp(secs(N + 2)); assert.strictEqual(r.parts.filter((p) => p.t === 'section').length, N); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(N), [{ t: 'text', text: 'section: s' + N + ' | 설명' }, { t: 'text', text: 'section: s' + (N + 1) + ' | 설명' }]); // 한도를 넘은 줄은 키까지 원문 그대로 남는다
 });
 t('surfaceParse card: 정상, 빈 칸, \\|, 상한, 연달은 card 는 한 묶음', () => {
   let r = sp('card: 이름 | 설명 | 꼬리'); assert.deepStrictEqual(r.parts, [{ t: 'cards', items: [{ title: '이름', desc: '설명', tag: '꼬리' }] }]); assert.strictEqual(r.ok, true);
@@ -5748,8 +5832,13 @@ t('surfaceParse card: 정상, 빈 칸, \\|, 상한, 연달은 card 는 한 묶�
   r = sp('card: | 설명만'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text']); // 제목이 비면 글
   r = sp('card:'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text']);
   r = sp('card: ' + 'ㄱ'.repeat(41) + ' | ' + 'ㄴ'.repeat(161) + ' | ' + 'ㄷ'.repeat(25));
-  assert.deepStrictEqual(r.parts[0].items[0].title.length + ',' + r.parts[0].items[0].desc.length + ',' + r.parts[0].items[0].tag.length, '40,160,24'); assert.strictEqual(r.truncated, true);
-  r = sp(Array.from({ length: 11 }, (_, k) => 'card: c' + k).join('\n')); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 9); assert.strictEqual(r.truncated, true);
+  assert.deepStrictEqual(r.parts[0].items[0].title.length + ',' + r.parts[0].items[0].desc.length + ',' + r.parts[0].items[0].tag.length, '40,160,24'); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'card: ' + 'ㄱ'.repeat(41) + ' | ' + 'ㄴ'.repeat(161) + ' | ' + 'ㄷ'.repeat(25) }]);
+  const N = L.SURF_CARDS_MAX; assert.strictEqual(N, 60);
+  const cards = (n) => Array.from({ length: n }, (_, k) => 'card: c' + k).join('\n');
+  r = sp(cards(11)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 11); assert.strictEqual(r.truncated, false);
+  r = sp(cards(N + 2)); assert.strictEqual(r.parts[0].items.length, N); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'card: c' + N }, { t: 'text', text: 'card: c' + (N + 1) }]);
   r = sp('card: a\ncard: b\ncard: c'); assert.deepStrictEqual(r.parts.map((p) => p.t + p.items.length), ['cards3']);
   r = sp('card: a\ncard: b\nnote: 사이\ncard: c'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['cards', 'note', 'cards']); assert.strictEqual(r.parts[0].items.length, 2); assert.strictEqual(r.parts[2].items.length, 1);
   r = sp('card: a\nsection: 구역\ncard: b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['cards', 'section', 'cards']); // section 은 감싸지 않고 그 자리의 머리
@@ -5867,15 +5956,22 @@ t('surfaceParse line·bars: 숫자가 아닌 칸이 하나라도 있으면 그�
   assert.deepStrictEqual(sp('line: 제목만').parts, [{ t: 'text', text: 'line: 제목만' }]); // 점 줄이 없다
   p = sp('line: t\n- a | 1 | 덧붙임\n- b | 2').parts[0]; assert.ok(!p.fallback); // 셋째 칸은 보지 않는다
 });
-t('surfaceParse line·bars: 점 24개 상한, 블록당 그래프 3개, \\| 이름', () => {
-  let r = sp('line: t\n' + Array.from({ length: 30 }, (_, k) => '- p' + k + ' | ' + k).join('\n'));
-  assert.strictEqual(r.parts[0].points.length, 24); assert.strictEqual(r.truncated, true); assert.ok(r.parts[0].labels.length <= 8);
-  r = sp('bars: t\n' + Array.from({ length: 24 }, (_, k) => '- p' + k + ' | ' + k).join('\n')); assert.strictEqual(r.parts[0].points.length, 24); assert.strictEqual(r.truncated, false);
-  const g = (k) => 'line: g' + k + '\n- a | 1\n- b | 2';
-  r = sp([0, 1, 2, 3].map(g).join('\n')); assert.deepStrictEqual(r.parts.map((p) => p.title), ['g0', 'g1', 'g2']); assert.strictEqual(r.truncated, true);
-  r = sp('line: a\n- x | 1\n- y | 2\nbars: b\n- x | 1\n- y | 2\nline: c\n- x | 1\n- y | 2\nbars: d\n- x | 1\n- y | 2'); assert.strictEqual(r.parts.length, 3); // line+bars 합쳐 3개
+t('surfaceParse line·bars: 점 60개 상한, 블록당 그래프 12개, 넘은 줄은 원문 글 부품, \\| 이름', () => {
+  const PM = L.SURF_PTS_MAX; const GM = L.SURF_GRAPHS_MAX; assert.strictEqual(PM, 60); assert.strictEqual(GM, 12);
+  const pts = (n) => Array.from({ length: n }, (_, k) => '- p' + k + ' | ' + k);
+  let r = sp('line: t\n' + pts(30).join('\n'));
+  assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].points.length, 30); assert.strictEqual(r.truncated, false); assert.ok(r.parts[0].labels.length <= 8);
+  r = sp('bars: t\n' + pts(PM).join('\n')); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].points.length, PM); assert.strictEqual(r.truncated, false);
+  const over = ['line: t', ...pts(PM + 2)]; r = sp(over.join('\n'));
+  assert.strictEqual(r.parts[0].points.length, PM); assert.strictEqual(r.truncated, false); assert.ok(r.parts[0].labels.length <= 8);
+  assert.deepStrictEqual(r.parts.slice(1), over.map((x) => ({ t: 'text', text: x }))); // 그래프가 담지 못한 점이 있으면 그 그래프 줄의 원문이 뒤에 남는다
+  const g = (k) => (k % 2 ? 'bars' : 'line') + ': g' + k + '\n- a | 1\n- b | 2'; // line 과 bars 를 합쳐 센다
+  r = sp([0, 1, 2, 3].map(g).join('\n')); assert.deepStrictEqual(r.parts.map((p) => p.title), ['g0', 'g1', 'g2', 'g3']); assert.strictEqual(r.truncated, false);
+  r = sp(Array.from({ length: GM + 1 }, (_, k) => g(k)).join('\n')); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(0, GM).map((p) => p.t + ':' + p.title), Array.from({ length: GM }, (_, k) => 'chart:g' + k));
+  assert.deepStrictEqual(r.parts.slice(GM), [{ t: 'text', text: 'line: g' + GM }, { t: 'text', text: '- a | 1' }, { t: 'text', text: '- b | 2' }]);
   r = sp('line: t\n- a \\| b | 1\n- c | 2'); assert.strictEqual(r.parts[0].points[0].name, 'a | b');
-  r = sp('line: ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(13) + '\n- ' + 'ㄷ'.repeat(31) + ' | 1\n- b | 2'); assert.strictEqual(r.parts[0].title.length, 60); assert.strictEqual(r.parts[0].unit.length, 12); assert.strictEqual(r.parts[0].points[0].name.length, 30); assert.strictEqual(r.truncated, true);
+  r = sp('line: ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(13) + '\n- ' + 'ㄷ'.repeat(31) + ' | 1\n- b | 2'); assert.strictEqual(r.parts[0].title.length, 60); assert.strictEqual(r.parts[0].unit.length, 12); assert.strictEqual(r.parts[0].points[0].name.length, 30); assert.strictEqual(r.truncated, false); assert.deepStrictEqual(r.parts.slice(1).map((p) => p.t), ['text', 'text', 'text']); assert.strictEqual(r.parts[2].text, '- ' + 'ㄷ'.repeat(31) + ' | 1');
   r = sp('line: t\n- a | 1\n- b | 2\nkv: k | v'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['chart', 'kv']); // 점 줄이 끝나면 다음 항목
 });
 t('surfaceParse bars: 음수·같은 값·0 기준선', () => {
@@ -5898,14 +5994,25 @@ t('surfaceParse range: 정상, 묶음 공통 축, 뒤바뀐 값, 잘못된 값�
   r = sp('range: a | 1 | 2\nnote: 사이\nrange: b | 1 | 2'); assert.deepStrictEqual(r.parts.map((q) => q.t), ['ranges', 'note', 'ranges']); // 끊기면 다른 묶음, 각자 축
   r = sp('range: a | 0 | 10\nrange: b | 0 | 1\nnote: x\nrange: c | 50 | 60'); assert.strictEqual(r.parts[0].max, 10); assert.strictEqual(r.parts[2].min, 50);
 });
-t('surfaceParse range·strip: 묶음당 12줄, 종류별 묶음 2개', () => {
+t('surfaceParse range·strip: 묶음당 40줄, 종류별 묶음 12개, 넘은 줄은 원문 글 부품', () => {
+  assert.deepStrictEqual([L.SURF_RANGE_MAX, L.SURF_RANGE_GROUPS_MAX, L.SURF_STRIP_MAX, L.SURF_STRIP_GROUPS_MAX], [40, 12, 40, 12]);
   const rg = (n, o) => Array.from({ length: n }, (_, k) => 'range: r' + (o || 0) + '_' + k + ' | 1 | 2').join('\n');
-  let r = sp(rg(15)); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, true);
-  r = sp(rg(12)); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, false);
-  r = sp(rg(2, 0) + '\nnote: a\n' + rg(2, 1) + '\nnote: b\n' + rg(2, 2)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['ranges', 'note', 'ranges', 'note']); assert.strictEqual(r.truncated, true); // 셋째 묶음은 그리지 않는다
+  const groups = (f, n) => Array.from({ length: n }, (_, k) => f(1, k)).join('\nnote: 사이\n');
+  const count = (x, kind) => x.parts.reduce((a, p) => a + (p.t === kind ? p.items.length : 0), 0);
+  let r = sp(rg(15)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 15); assert.strictEqual(r.truncated, false);
+  r = sp(rg(L.SURF_RANGE_MAX)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, L.SURF_RANGE_MAX); assert.strictEqual(r.truncated, false);
+  r = sp(rg(L.SURF_RANGE_MAX + 1)); assert.strictEqual(r.parts[0].items.length, L.SURF_RANGE_MAX); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'range: r0_' + L.SURF_RANGE_MAX + ' | 1 | 2' }]); // 묶음 한도를 넘은 줄은 원문이 남는다
+  r = sp(rg(2, 0) + '\nnote: a\n' + rg(2, 1) + '\nnote: b\n' + rg(2, 2)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['ranges', 'note', 'ranges', 'note', 'ranges']); assert.strictEqual(r.truncated, false);
+  r = sp(groups(rg, L.SURF_RANGE_GROUPS_MAX + 1)); assert.strictEqual(r.truncated, false); assert.strictEqual(r.parts.filter((p) => p.t === 'ranges').length, L.SURF_RANGE_GROUPS_MAX);
+  assert.strictEqual(count(r, 'ranges'), L.SURF_RANGE_GROUPS_MAX); assert.deepStrictEqual(r.parts[r.parts.length - 1], { t: 'text', text: 'range: r' + L.SURF_RANGE_GROUPS_MAX + '_0 | 1 | 2' }); // 13번째 묶음은 원문 글
   const st = (n, o) => Array.from({ length: n }, (_, k) => 'strip: h' + (o || 0) + '_' + k + ' | v').join('\n');
-  r = sp(st(14)); assert.strictEqual(r.parts[0].t, 'strips'); assert.strictEqual(r.parts[0].items.length, 12); assert.strictEqual(r.truncated, true);
-  r = sp(st(1, 0) + '\nnote: a\n' + st(1, 1) + '\nnote: b\n' + st(1, 2)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['strips', 'note', 'strips', 'note']); assert.strictEqual(r.truncated, true);
+  r = sp(st(14)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].t, 'strips'); assert.strictEqual(r.parts[0].items.length, 14); assert.strictEqual(r.truncated, false);
+  r = sp(st(L.SURF_STRIP_MAX + 1)); assert.strictEqual(r.parts[0].items.length, L.SURF_STRIP_MAX); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'strip: h0_' + L.SURF_STRIP_MAX + ' | v' }]);
+  r = sp(st(1, 0) + '\nnote: a\n' + st(1, 1) + '\nnote: b\n' + st(1, 2)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['strips', 'note', 'strips', 'note', 'strips']); assert.strictEqual(r.truncated, false);
+  r = sp(groups(st, L.SURF_STRIP_GROUPS_MAX + 1)); assert.strictEqual(r.truncated, false); assert.strictEqual(r.parts.filter((p) => p.t === 'strips').length, L.SURF_STRIP_GROUPS_MAX);
+  assert.deepStrictEqual(r.parts[r.parts.length - 1], { t: 'text', text: 'strip: h' + L.SURF_STRIP_GROUPS_MAX + '_0 | v' });
   r = sp(rg(1) + '\n' + st(1)); assert.deepStrictEqual(r.parts.map((p) => p.t), ['ranges', 'strips']);
 });
 t('surfaceParse strip: 정상, 선택 칸, 칸 부족은 글, 아이콘, 길이 제한', () => {
@@ -5914,7 +6021,7 @@ t('surfaceParse strip: 정상, 선택 칸, 칸 부족은 글, 아이콘, 길이 
   r = sp('strip: 수 | 1 | | star'); assert.deepStrictEqual(r.parts[0].items[0], { head: '수', value: '1', sub: '', icon: 'star' });
   r = sp('strip: 목 | 1 | x | http://evil'); assert.strictEqual(r.parts[0].items[0].icon, '');
   for (const s of ['strip: 머리만', 'strip: | 값', 'strip: 머리 |', 'strip:']) assert.deepStrictEqual(sp(s).parts.map((q) => q.t), ['text'], s);
-  r = sp('strip: ' + 'ㄱ'.repeat(31) + ' | ' + 'ㄴ'.repeat(61) + ' | ' + 'ㄷ'.repeat(121)); const it = r.parts[0].items[0]; assert.strictEqual(it.head.length + ',' + it.value.length + ',' + it.sub.length, '30,60,120'); assert.strictEqual(r.truncated, true);
+  r = sp('strip: ' + 'ㄱ'.repeat(31) + ' | ' + 'ㄴ'.repeat(61) + ' | ' + 'ㄷ'.repeat(121)); const it = r.parts[0].items[0]; assert.strictEqual(it.head.length + ',' + it.value.length + ',' + it.sub.length, '30,60,120'); assert.strictEqual(r.truncated, false); assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'strip: ' + 'ㄱ'.repeat(31) + ' | ' + 'ㄴ'.repeat(61) + ' | ' + 'ㄷ'.repeat(121) }]);
   r = sp('strip: a \\| b | c'); assert.strictEqual(r.parts[0].items[0].head, 'a | b');
 });
 t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크기·키', () => {
@@ -5945,13 +6052,18 @@ t('지시문의 키 줄과 SURF_KEYS 가 같다', () => {
   assert.deepStrictEqual([...keys].sort(), [...L.SURF_KEYS].sort());
 });
 // ---- §27 새 답변 형식 ----
-t('surfaceParse check: 정상, 묶음, 모르는 첫 칸은 글, 항목 없음은 글, 8줄 상한', () => {
+t('surfaceParse check: 정상, 묶음, 모르는 첫 칸은 글, 항목 없음은 글, 40줄 상한', () => {
   let r = sp('check: ok | 시험 실행 | 448개 통과\ncheck: no | 장비 실행\ncheck: SKIP | 문서');
   assert.deepStrictEqual(r.parts, [{ t: 'checks', items: [{ state: 'ok', item: '시험 실행', basis: '448개 통과' }, { state: 'no', item: '장비 실행', basis: '' }, { state: 'skip', item: '문서', basis: '' }] }]); assert.strictEqual(r.ok, true);
   r = sp('check: maybe | 항목\ncheck: ok |\ncheck: 확인함 | 항목'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'text', 'text']); assert.strictEqual(r.parts[0].text, 'check: maybe | 항목');
   r = sp('check: ok | a\nnote: 사이\ncheck: no | b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['checks', 'note', 'checks']);
-  r = sp(Array.from({ length: 10 }, (_, k) => 'check: ok | 항목' + k).join('\n')); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 8); assert.strictEqual(r.truncated, true);
+  const N = L.SURF_CHECKS_MAX; assert.strictEqual(N, 40);
+  const chk = (n) => Array.from({ length: n }, (_, k) => 'check: ok | 항목' + k).join('\n');
+  r = sp(chk(10)); assert.strictEqual(r.parts.length, 1); assert.strictEqual(r.parts[0].items.length, 10); assert.strictEqual(r.truncated, false);
+  r = sp(chk(N + 2)); assert.strictEqual(r.parts[0].items.length, N); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'check: ok | 항목' + N }, { t: 'text', text: 'check: ok | 항목' + (N + 1) }]); // 한도를 넘은 줄은 원문이 글 부품으로 남는다
   r = sp('check: ok | ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(121)); assert.strictEqual(r.parts[0].items[0].item.length, 60); assert.strictEqual(r.parts[0].items[0].basis.length, 120);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'check: ok | ' + 'ㄱ'.repeat(61) + ' | ' + 'ㄴ'.repeat(121) }]); assert.strictEqual(r.truncated, false);
   assert.deepStrictEqual([' OK ', 'no', 'skip', 'yes', '', 'ok1', null].map(L.surfCheckState), ['ok', 'no', 'skip', '', '', '', '']);
   assert.deepStrictEqual(L.surfCheckCounts([{ state: 'ok' }, { state: 'no' }, { state: 'no' }, { state: 'skip' }, { state: 'x' }, null]), { ok: 1, no: 2, skip: 1 });
   assert.deepStrictEqual(L.surfCheckCounts(null), { ok: 0, no: 0, skip: 0 });
@@ -5962,12 +6074,17 @@ t('surfaceParse warn 조건 칸: 둘째 칸, 한 칸은 예전 모양, 120자, �
   r = sp('warn: 결과 | '); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '결과' }]);
   r = sp('warn: | 조건만'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '조건만' }]); // 첫 칸이 비면 둘째 칸이 결과
   r = sp('warn: | 글 | 언제'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: '글', cond: '언제' }]);
-  for (const s of ['warn: |', 'warn: | |', 'warn: |  | 글']) { r = sp(s); assert.ok(r.parts.length > 0 && r.parts.every((p) => p.t === 'text'), s); } // 둘째 칸도 비면 글 한 줄
+  for (const s of ['warn: |', 'warn: | |', 'warn: |  | 글']) { r = sp(s); assert.ok(r.parts.length > 0 && r.parts.every((p) => p.t === 'text'), s); assert.strictEqual(r.parts.length, 1, s); } // 둘째 칸도 비면 글 한 줄(한 번만 나온다)
+  r = sp('warn: |  | 긴글'); assert.strictEqual(r.parts.map((p) => p.text).join('\n').split('긴글').length - 1, 1);
   r = sp('warn: a \\| b | c \\| d'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'warn', text: 'a | b', cond: 'c | d' }]); // 칸 안 \| 는 글자 |
-  r = sp('warn: ' + '|'.repeat(5000)); assert.ok(r.parts.every((p) => p.t === 'text')); // 6000자 제한에 걸려 줄이 버려질 수 있다
-  r = sp('warn: ' + '|'.repeat(3000)); assert.ok(r.parts.length === 1 && r.parts[0].t === 'text');
+  for (const n of [5000, 3000]) { // 빈 칸뿐인 긴 줄: 부품이 되지 않고 글로 남는다(2000자씩 나뉜다)
+    r = sp('warn: ' + '|'.repeat(n)); assert.ok(r.parts.length > 1 && r.parts.every((p) => p.t === 'text' && p.text.length <= L.SURF_TEXT_MAX), String(n));
+    assert.ok(r.parts.map((p) => p.text).join('').includes('warn: ' + '|'.repeat(n)), String(n)); assert.strictEqual(r.truncated, false);
+  }
   r = sp('warn: 결과' + ' |'.repeat(2500)); assert.strictEqual(r.parts[0].text, '결과'); assert.ok(!r.parts[0].cond || r.parts[0].cond.length <= 120);
-  r = sp('warn: a | ' + 'ㄱ'.repeat(121)); assert.strictEqual(r.parts[0].cond.length, 120); assert.strictEqual(r.truncated, true);
+  assert.strictEqual(r.parts.slice(1).map((p) => p.text).join(''), 'warn: 결과' + ' |'.repeat(2500)); // 잘린 조건 칸의 원문이 뒤에 남는다
+  r = sp('warn: a | ' + 'ㄱ'.repeat(121)); assert.strictEqual(r.parts[0].cond.length, 120); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'warn: a | ' + 'ㄱ'.repeat(121) }]);
   r = sp('note: 앞 | 뒤'); assert.deepStrictEqual(r.parts, [{ t: 'note', kind: 'note', text: '앞 | 뒤' }]); // note 는 칸을 나누지 않는다
   r = sp('warn: 하나 | 가\nwarn: 둘 | 나\nnote: 셋'); assert.deepStrictEqual(r.parts.map((p) => p.kind), ['warn', 'warn', 'note']);
   assert.strictEqual(L.surfWarnBold('가'.repeat(60)), true); assert.strictEqual(L.surfWarnBold('가'.repeat(61)), false); assert.strictEqual(L.surfWarnBold(5), false);
@@ -6018,8 +6135,63 @@ t('답변 화면 위계: warn 은 바탕 없이 왼쪽 선, stat 증감은 상�
   const src = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); assert.ok(src.includes("if (wn) { const wi = surfIcon('warn')"));
   const pr = fs.readFileSync(path.join(__dirname, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 4600);
 });
-t('surfaceParse 둘째 title 은 버리고 truncated', () => {
-  const r = sp('title: 하나\ntitle: 둘\nkv: a | b'); assert.strictEqual(r.title, '하나'); assert.strictEqual(r.truncated, true); assert.strictEqual(r.parts.length, 1);
+t('surfaceParse 쓰지 않는 뒤 칸의 글: 부품 뒤에 그 줄의 원문 text 부품이 붙는다', () => {
+  const tail = (s) => sp(s).parts.slice(1);
+  for (const [s, kind] of [['card: a | b | c | EXTRA', 'cards'], ['kv: k | v | EXTRA', 'kv'], ['check: ok | 항목 | 근거 | EXTRA', 'checks'], ['bar: l | 3/5 | EXTRA', 'bars'], ['stat: l | 1 | n | 글', 'stats'], ['range: l | 1 | 5 | 아이콘아님', 'ranges'], ['strip: l | 1 | 5 | 아이콘아님', 'strips']]) {
+    const r = sp(s); assert.strictEqual(r.parts[0].t, kind, s); assert.strictEqual(r.parts[0].items.length, 1, s);
+    assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: s }], s); assert.strictEqual(r.truncated, false, s);
+  }
+  assert.deepStrictEqual(sp('card: a | b | c | EXTRA').parts[0].items[0], { title: 'a', desc: 'b', tag: 'c' });
+  assert.deepStrictEqual(sp('stat: l | 1 | n | 글').parts[0].items[0], { label: 'l', value: '1', note: 'n' });
+  // 뒤 칸이 없거나 비었거나 부품이 쓰는 값이면 예전과 같다
+  for (const s of ['card: a | b | c', 'card: a | b | c | ', 'kv: k | v', 'kv: k | v | ', 'check: ok | 항목 | 근거', 'bar: l | 3/5', 'stat: l | 1 | n', 'stat: l | 1 | n | up', 'stat: l | 1 | n | warn', 'range: l | 1 | 5', 'strip: l | 1 | 5']) assert.deepStrictEqual(tail(s), [], s);
+  // range·strip 의 넷째 칸: 영문 한 낱말은 모르는 아이콘 이름으로 보고 붙이지 않는다
+  for (const s of ['range: l | 1 | 5 | nosuchicon', 'strip: l | 1 | 5 | nosuchicon']) { const r = sp(s); assert.deepStrictEqual(r.parts.slice(1), [], s); assert.strictEqual(r.parts[0].items[0].icon, '', s); }
+  // section: 셋째 칸이 closed 가 아니면 원문이 붙고 접히지 않는다
+  let r = sp('section: s | d | 글\nkv: a | b');
+  assert.deepStrictEqual(r.parts, [{ t: 'section', title: 's', desc: 'd' }, { t: 'text', text: 'section: s | d | 글' }, { t: 'kv', items: [{ k: 'a', v: 'b' }] }]);
+  r = sp('section: s | d | closed\nkv: a | b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['section', 'kv']); assert.strictEqual(r.parts[0].closed, true);
+  // 묶음 가운데 줄이면 원문이 그 자리에 붙고 다음 줄은 새 묶음이 된다
+  r = sp('card: a | b | c | X\ncard: d | e'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['cards', 'text', 'cards']); assert.strictEqual(r.parts[1].text, 'card: a | b | c | X');
+});
+t('surfaceParse 쓰지 않는 뒤 칸의 글: line·bars 와 표는 그래프·표 뒤에 원문 줄이 붙는다', () => {
+  const texts = (r) => r.parts.filter((p) => p.t === 'text').map((p) => p.text);
+  for (const kind of ['line', 'bars']) {
+    let r = sp(kind + ': 제목 | 단위 | 글\n- a | 1\n- b | 2'); // 머리줄 셋째 칸
+    assert.strictEqual(r.parts[0].t, 'chart', kind); assert.strictEqual(r.parts[0].kind, kind); assert.strictEqual(r.parts[0].points.length, 2);
+    assert.ok(texts(r).includes(kind + ': 제목 | 단위 | 글'), kind); assert.strictEqual(r.truncated, false);
+    r = sp(kind + ': 제목 | 단위\n- a | 1\n- b | 2 | 덤\n- c | 3'); // 점 줄 셋째 칸
+    assert.strictEqual(r.parts[0].t, 'chart', kind); assert.deepStrictEqual(r.parts[0].points.map((p) => p.value), [1, 2, 3]);
+    assert.ok(texts(r).includes('- b | 2 | 덤'), kind); assert.strictEqual(r.parts.filter((p) => p.t === 'chart').length, 1);
+    r = sp(kind + ': 제목 | 단위\n- a | 1\n- b | 2'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['chart'], kind);
+  }
+  let r = sp('table: 제목\n| a | b |\n|---|---|\n| 1 | 2 | 3 |\n| 4 | 5 |'); // 머리줄보다 칸이 많은 줄
+  assert.strictEqual(r.parts[0].t, 'table'); assert.strictEqual(r.parts[0].head.length, 2); assert.strictEqual(r.parts[0].rows.length, 2); assert.strictEqual(r.parts[0].rows[0].length, 2);
+  assert.ok(texts(r).includes('| 1 | 2 | 3 |')); assert.strictEqual(r.parts.filter((p) => p.t === 'table').length, 1); assert.strictEqual(r.truncated, false);
+  r = sp('table: 제목\n| a | b |\n|---|---|\n| 1 | 2 |\n| 4 | 5 |'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['table']);
+});
+t('surfaceParse 정리하면 비는 선택지(16000자 초과)가 있으면 choice 부품을 만들지 않고 질문과 모든 선택지를 글로 남긴다', () => {
+  const big = '나'.repeat(17000);
+  for (const body of ['choice: 질문\n- 가\n- ' + big, 'choice: 질문\n- ' + big + '\n- 가\n- 다', 'choice: 질문\n- 가\n- ' + big + '\n- 다']) {
+    const r = sp('kv: a | b\n' + body); const rest = r.parts.slice(1);
+    assert.strictEqual(r.parts[0].t, 'kv'); assert.ok(rest.length > 0 && rest.every((p) => p.t === 'text')); assert.ok(r.parts.every((p) => p.t !== 'choice'));
+    assert.ok(rest.every((p) => p.text.length <= L.SURF_TEXT_MAX)); assert.strictEqual(r.truncated, false);
+    const all = rest.map((p) => p.text).join('\n');
+    assert.strictEqual(all.split('나').length - 1, 17000); assert.ok(all.includes('질문')); assert.ok(all.includes('가')); assert.strictEqual(all.includes('다'), body.endsWith('- 다'));
+  }
+  assert.strictEqual(sp('choice: 질문\n- 가\n- 나').parts[0].t, 'choice');
+});
+t('surfaceParse next 16000자 초과: 단추가 되지 않고 text 부품으로 남는다', () => {
+  const big = '가'.repeat(16001);
+  const r = sp('next: ' + big + '\nnext: 정상');
+  assert.deepStrictEqual(r.next, ['정상']); assert.strictEqual(r.truncated, false);
+  assert.ok(r.parts.length > 0 && r.parts.every((p) => p.t === 'text' && p.text.length <= L.SURF_TEXT_MAX));
+  assert.strictEqual(r.parts.map((p) => p.text).join(''), big);
+  const only = sp('next: ' + big); assert.deepStrictEqual(only.next, []); assert.strictEqual(only.parts.map((p) => p.text).join(''), big);
+});
+t('surfaceParse 둘째 title 은 원문 글 부품으로 남는다(truncated 아님)', () => {
+  const r = sp('title: 하나\ntitle: 둘\nkv: a | b'); assert.strictEqual(r.title, '하나'); assert.strictEqual(r.truncated, false);
+  assert.deepStrictEqual(r.parts, [{ t: 'text', text: 'title: 둘' }, { t: 'kv', items: [{ k: 'a', v: 'b' }] }]);
   assert.strictEqual(sp('title: 하나\nkv: a | b').truncated, false);
   assert.deepStrictEqual(sp('next:  \nnext: 하나').next, ['하나']); assert.strictEqual(sp('next:\nnext: 하나').truncated, false); // 빈 next 는 조용히 버린다
 });
@@ -6072,9 +6244,16 @@ t('talkParse: 질문(user) 항목 안의 블록은 건드리지 않는다', () =
   assert.ok(r.items[0].text.includes('maru-surface'));
 });
 t('talkParse: 잘린 코드 블록·잘린 기록·잃은 답변은 화면으로 바꾸지 않는다', () => {
-  const body = Array.from({ length: 450 }, () => 'kv: a | b').join('\n');
+  const body = 'kv: a | b\nnote: ' + 'x'.repeat(L.MD_PIECE_MAX); // 코드 블록 글자 한도(410000자)를 넘는다
   let r = L.talkParse(tl('assistant', SURF_ANS(body)));
   assert.strictEqual(r.items[0].blocks[1].t, 'code'); assert.strictEqual(r.items[0].blocks[1].cut, true);
+  const kvs = (n) => Array.from({ length: n }, (_, k) => 'kv: a' + k + ' | b').join('\n');
+  r = L.talkParse(tl('assistant', SURF_ANS(kvs(L.SURF_LINES_MAX + 1)))); // 화면 블록 줄 한도(2000줄)를 넘으면 바꾸지 않는다: 코드 블록이 원문을 다 보인다
+  assert.strictEqual(r.items[0].blocks[1].t, 'code'); assert.strictEqual(r.items[0].blocks[1].text, kvs(L.SURF_LINES_MAX + 1)); assert.ok(r.items[0].blocks.every((b) => b.t !== 'surface'));
+  r = L.talkParse(tl('assistant', SURF_ANS(kvs(L.SURF_LINES_MAX + 1) + '\nchoice: 질문\n- 푸시해\n- 푸시하지 마'))); assert.ok(r.items[0].blocks.every((b) => b.t !== 'surface'));
+  r = L.talkParse(tl('assistant', SURF_ANS(kvs(450)))); // 예전 코드 한도(400줄)를 넘어도 한도 안이면 화면이 되고, 모든 줄이 남는다
+  const sf = r.items[0].blocks[1]; assert.strictEqual(sf.t, 'surface'); assert.strictEqual(sf.truncated, false);
+  assert.strictEqual(sf.parts[0].items.length, L.SURF_KV_MAX); assert.deepStrictEqual(sf.parts.slice(1).map((p) => p.t + ':' + p.text), Array.from({ length: 450 - L.SURF_KV_MAX }, (_, k) => 'text:kv: a' + (k + L.SURF_KV_MAX) + ' | b'));
   r = L.talkParse(tl('assistant', SURF_ANS('kv: a | b'), { cut: true })); assert.strictEqual(r.items[0].blocks[1].t, 'code');
   r = L.talkParse(tl('assistant', '', { lost: true })); assert.deepStrictEqual(r.items[0].blocks, []);
 });
@@ -6085,15 +6264,18 @@ t('talkParse: 닫는 펜스가 없는 maru-surface 블록은 화면이 되지 �
   const r2 = L.talkParse(tl('assistant', SURF_ANS('kv: a | 1') + '\n```maru-surface\nkv: b | 2'));
   assert.deepStrictEqual(r2.items[0].blocks.map((b) => b.t), ['p', 'code', 'code']);
 });
-t('talkParse: 답변이 256K 를 넘어 잘리면 어떤 maru-surface 블록도 화면이 되지 않는다', () => {
-  const r = L.talkParse(tl('assistant', SURF_ANS('kv: a | b\nchoice: 질문\n- 가\n- 나') + '\n' + 'x'.repeat(300 * 1024)));
+t('talkParse: 답변이 512K 를 넘어 잘리면 어떤 maru-surface 블록도 화면이 되지 않는다', () => {
+  const r = L.talkParse(tl('assistant', SURF_ANS('kv: a | b\nchoice: 질문\n- 가\n- 나') + '\n' + 'x'.repeat(L.MD_INPUT_MAX)));
   assert.strictEqual(r.items[0].truncated, true); assert.ok(r.items[0].blocks.every((b) => b.t !== 'surface'));
   assert.ok(r.items[0].blocks.some((b) => b.t === 'code' && b.lang === 'maru-surface'));
   const ok = L.talkParse(tl('assistant', SURF_ANS('kv: a | b\nchoice: 질문\n- 가\n- 나') + '\n끝'));
   assert.ok(ok.items[0].blocks.some((b) => b.t === 'surface'));
+  const fit = L.talkParse(tl('assistant', SURF_ANS('kv: a | b\nchoice: 질문\n- 가\n- 나') + '\n' + 'x'.repeat(300 * 1024))); // 앞선 한도(256K)를 넘어도 잘리지 않은 답변은 화면이 된다
+  assert.strictEqual(fit.items[0].truncated, false); assert.ok(fit.items[0].blocks.some((b) => b.t === 'surface'));
 });
 t('talkParse: 블록 수 초과로 잘린 답변도 화면이 되지 않는다', () => {
-  const many = Array.from({ length: 450 }, (_, k) => '문단' + k).join('\n\n');
+  const many = Array.from({ length: L.MD_BLOCK_MAX + 10 }, (_, k) => (k % 2 ? '>' : 'a')).join('\n'); // 문단과 빈 인용을 번갈아 둔다. 블록 한도(210000개)를 넘고 입력 한도(512KB)는 넘지 않는다
+  assert.ok(many.length < L.MD_INPUT_MAX - 1000);
   const r = L.talkParse(tl('assistant', SURF_ANS('kv: a | b') + '\n' + many));
   assert.strictEqual(r.items[0].truncated, true); assert.ok(r.items[0].blocks.every((b) => b.t !== 'surface'));
 });
@@ -7265,7 +7447,8 @@ t('strip: 작은 글을 40자에서 자르지 않고, 긴 글이 있으면 줄 �
   const sv = L.surfaceParse('strip: 1 | GptDocumentDownloadService | 원본\nstat: 이름 | ' + 'v'.repeat(30)); // strip 값은 20자에서 자르지 않는다(stat 값은 그대로 20자)
   assert.strictEqual(sv.parts[0].items[0].value, 'GptDocumentDownloadService'); assert.strictEqual(sv.parts[1].items[0].value.length, 20);
   assert.strictEqual(L.surfaceParse('strip: 1 | GptDocumentController | 원본').truncated, false);
-  const sl = L.surfaceParse('strip: 1 | ' + 'A'.repeat(80) + ' | 원본'); assert.strictEqual(sl.parts[0].items[0].value, 'A'.repeat(L.SURF_STRIP_VALUE_MAX - 1) + '…'); assert.strictEqual(sl.truncated, true); // 한도를 넘으면 … 를 붙여 자른다
+  const sl = L.surfaceParse('strip: 1 | ' + 'A'.repeat(80) + ' | 원본'); assert.strictEqual(sl.parts[0].items[0].value, 'A'.repeat(L.SURF_STRIP_VALUE_MAX - 1) + '…'); assert.strictEqual(sl.truncated, false); // 한도를 넘으면 … 를 붙여 자른다
+  assert.deepStrictEqual(sl.parts.slice(1), [{ t: 'text', text: 'strip: 1 | ' + 'A'.repeat(80) + ' | 원본' }]); // 잘린 값의 원문은 바로 뒤 글 부품에 남는다
   assert.strictEqual(L.surfaceParse('strip: 1 | ' + 'A'.repeat(60) + ' | 원본').parts[0].items[0].value, 'A'.repeat(60), '한도와 같은 길이는 자르지 않는다');
   assert.strictEqual(L.surfaceParse('strip: 1 | ' + 'A'.repeat(60) + ' | 원본').truncated, false);
   assert.strictEqual(L.surfaceParse('strip: 1 | ' + 'A'.repeat(61) + ' | 원본').parts[0].items[0].value, 'A'.repeat(59) + '…', '한도+1 은 … 까지 60자');

@@ -22,9 +22,9 @@
 #     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음). 잠금 파일은 지우지 않는다.
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
 # 한 줄: {"v":1,"at":<epoch 초>,"role":"user"|"assistant","text":"<글>"[,"cut":true]}   (파일 모드 600)
-#   text 는 65536자까지(파이썬 문자열의 코드포인트 단위로 자르므로 짝 없는 서로게이트가 남지 않는다. 넘으면 자르고 cut 을 더한다).
+#   text 는 200000자까지(파이썬 문자열의 코드포인트 단위로 자르므로 짝 없는 서로게이트가 남지 않는다. 넘으면 자르고 cut 을 더한다).
 #   문자열이 아니거나 공백뿐인 글은 아무것도 쓰지 않는다.
-#   입력은 1048576바이트까지 읽는다. 그 상한에 닿아 JSON 파싱에 실패하면(입력이 잘림) 글을 알 수 없으므로
+#   입력은 4194304바이트까지 읽는다. 그 상한에 닿아 JSON 파싱에 실패하면(입력이 잘림) 글을 알 수 없으므로
 #   {"v":1,"at":…,"role":…,"text":"","lost":true} 한 줄을 쓴다(앱이 "너무 길어 기록하지 못함"으로 보여 주는 표지).
 #   상한에 닿지 않았는데 JSON 이 깨졌으면 아무것도 쓰지 않는다. 바로 앞 줄이 같은 role 의 lost 줄이면 lost 줄을 다시 쓰지 않는다.
 #   파일의 마지막 줄과 role·text 가 같으면 다시 쓰지 않는다(Stop 이 같은 답변으로 두 번 불릴 수 있다).
@@ -532,21 +532,21 @@ EOF_ACT
   exit 0
 fi
 
-# user·assistant: 입력을 1048576바이트까지 읽는다(끝에 x 를 붙여 마지막 줄바꿈이 깎이지 않게 하고, 바이트 수로 상한에 닿았는지 본다)
+# user·assistant: 입력을 4194304바이트까지 읽는다(끝에 x 를 붙여 마지막 줄바꿈이 깎이지 않게 하고, 바이트 수로 상한에 닿았는지 본다)
 input=""; hitlimit=0
-{ input=$(head -c 1048576 2>/dev/null; printf x); cat >/dev/null 2>&1; } 2>/dev/null
+{ input=$(head -c 4194304 2>/dev/null; printf x); cat >/dev/null 2>&1; } 2>/dev/null
 input=${input%x}
-[ "$(printf '%s' "$input" | LC_ALL=C wc -c | tr -d ' ')" -ge 1048576 ] 2>/dev/null && hitlimit=1
+[ "$(printf '%s' "$input" | LC_ALL=C wc -c | tr -d ' ')" -ge 4194304 ] 2>/dev/null && hitlimit=1
 [ -n "$input" ] || exit 0
 # 아래 `python -c '...'` 작은따옴표 문자열은 파이썬 본문이다. 앵커 자리 `MAXTEXT, MAXREAD, HIGH, KEEP = ` 가 그 안에 있어 문자열 바로 위에 둔다.
-# @MX:ANCHOR [read-talk-hook] 기록 줄 한도(글 65536자, 줄 240, 남길 200줄)를 정한다(아래 python 문자열 안 MAXTEXT 줄)
+# @MX:ANCHOR [read-talk-hook] 기록 줄 한도(글 200000자, 줄 240, 남길 200줄)를 정한다(아래 python 문자열 안 MAXTEXT 줄)
 # @MX:SPEC docs/specs/reading-view.md
 printf '%s' "$input" | "$py" -I -c '
 import json, os, re, stat, sys, time, fcntl
 role, dirpath, hit = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
 SID_RE = re.compile(r"[A-Za-z0-9-]{8,64}")
 SID_FIND = re.compile(r"\"session_id\"\s*:\s*\"([A-Za-z0-9-]{8,64})\"")
-MAXTEXT, MAXREAD, HIGH, KEEP = 65536, 64 * 1024 * 1024, 240, 200
+MAXTEXT, MAXREAD, HIGH, KEEP = 200000, 64 * 1024 * 1024, 240, 200
 BIG, KEEPBYTES = 8 * 1024 * 1024, 6 * 1024 * 1024
 lost = False
 raw = sys.stdin.buffer.read()
