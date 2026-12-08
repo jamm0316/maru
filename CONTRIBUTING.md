@@ -65,6 +65,7 @@ If your change alters behavior, update the matching spec.
 3. Update the matching spec if the behavior changes.
 4. Update all three README files if the change is visible to users. The files are `README.md` (English, primary), `README.ko.md`, and `README.zh-CN.md`.
 5. Keep personal data out of your commits. Personal data includes names, absolute home paths, and email addresses.
+6. If the change is visible to users, add one line to the Unreleased section of `CHANGELOG.md`.
 
 The pull request template lists these checks.
 
@@ -73,6 +74,10 @@ The pull request template lists these checks.
 Open an issue and choose the bug report form or the feature request form. Search the existing issues first.
 
 You can write an issue in English or Korean.
+
+## Releases
+
+Maru ships patch releases once a week, in one batch. The steps are in [RELEASING.md](RELEASING.md). The history of changes is in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
