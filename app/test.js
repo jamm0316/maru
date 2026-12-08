@@ -7309,6 +7309,24 @@ t('slashAllowed·slashFilter·slashEnterAction: 허용 목록', () => {
   assert.strictEqual(L.slashEnterAction('/clear\n더', items, false), 'send'); // 여러 줄은 main 이 거른다
   assert.strictEqual(L.slashEnterAction('/usr/bin', items, true), 'none');
 });
+t('slashPathLike: 경로로 시작하는 글은 슬래시 명령이 아니다', () => {
+  const items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'deploy', desc: '', kind: 'skill' }, { name: 'daily:standup', desc: '', kind: 'command' }];
+  for (const s of ['/Users/evan/Downloads/a.pdf, /Users/evan/b 를 확인해본 결과', '/tmp/x.txt 를 봐줘', '  /a/b c', '/a/b\n둘째 줄', '/Users/a/한글 파일.png 확인']) assert.strictEqual(L.slashPathLike(s, items), true, s);
+  // 경로 하나만 쓴 글, 낱말 하나인 명령, 명령 이름으로 시작하는 경로, 막는 목록의 이름으로 시작하는 경로는 전처럼 둔다
+  for (const s of ['/usr/bin', '/usr/bin ', '/clear', '/clear 지금', '/clear/x y', '/Clear/x y', '/deploy/x y', '/daily:standup/x y', '/model/x y', '/quit/x y', '//a b', '/ a/b c', 'a /b/c d', '/clear.x/y z', '/usr/bin\u00a0x', '/usr/bin\u3000x', '/tmp x/y', '', 5, null]) assert.strictEqual(L.slashPathLike(s, items), false, String(s));
+  assert.strictEqual(L.slashPathLike('/tmp/x.txt 를 봐줘', null), false, '목록을 받지 못했으면 판정하지 않는다');
+  assert.strictEqual(L.slashPathLike('/tmp/x.txt 를 봐줘', []), true); assert.strictEqual(L.slashPathLike('/a/b\n/clear', items), true);
+  for (const s of ['/compact/x y', '/exit/x y', '/clear/x y', '/Exit.a/x y']) assert.strictEqual(L.slashPathLike(s, []), false, '기본 명령은 목록이 비어도 막는다: ' + s);
+  // Enter 동작: 경로로 시작하는 글은 보낸다. 목록을 기다리는 동안은 기다린다
+  assert.strictEqual(L.slashEnterAction('/tmp/x.txt 를 봐줘', items, false), 'send'); assert.strictEqual(L.slashEnterAction('/tmp/x.txt 를 봐줘', items, true), 'send');
+  assert.strictEqual(L.slashEnterAction('/tmp/x.txt 를 봐줘', null, false), 'wait'); assert.strictEqual(L.slashEnterAction('/clear/x y', items, false), 'none');
+  // main: 그림 길과 보통 길이 같은 판정을 쓴다
+  const h = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.ok(h.includes("const slash = L.slashPathLike(c.text, cmdItemsOf(w)) ? null : L.slashCmdOf(c.text);"));
+  const rd = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(rd.includes("r === 'img-slash'") && rd.includes('Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items)'));
+  for (const lang of ['ko', 'en']) assert.ok(typeof I.STR[lang]['read.input.img-slash'] === 'string');
+});
 t('slashCmdOf: 이름 읽기', () => {
   assert.strictEqual(L.slashCmdOf('/clear'), 'clear'); assert.strictEqual(L.slashCmdOf('/compact 요약은 짧게'), 'compact'); assert.strictEqual(L.slashCmdOf('/Model'), 'model');
   assert.strictEqual(L.slashCmdOf(' /x'), 'x'); assert.strictEqual(L.slashCmdOf('\n  /clear \n'), 'clear'); assert.strictEqual(L.slashCmdOf('//'), null); assert.strictEqual(L.slashCmdOf('/'), null);
@@ -7504,7 +7522,7 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   const cm = main.slice(main.indexOf('function readDirLimited'), main.indexOf("ipcMain.handle('read:commands'"));
   assert.ok(cm.includes('isSymbolicLink()') && cm.includes('lstatSync') && cm.includes('CMD_FILE_BYTES') && cm.includes('!L.slashDiskOk(e.name)') && cm.includes('CMD_DIR_SCAN') && !cm.includes('realpath') && !/[^l]statSync\(/.test(cm));
   assert.ok(cm.includes('fs.opendirSync(p)') && cm.includes('dir.closeSync()') && !cm.includes('readdirSync') && cm.includes("d.name, 'skill')") && cm.includes("d.name.slice(0, -3), 'command')"));
-  assert.ok(h.includes("if (Array.isArray(arg.tokens) && arg.tokens.length > 0 && L.slashCmdOf(arg.text)) return { ok: false, reason: 'invalid' };"));
+  assert.ok(h.includes("if (Array.isArray(arg.tokens) && arg.tokens.length > 0 && L.slashCmdOf(arg.text) && !L.slashPathLike(arg.text, cmdItemsOf(w))) return { ok: false, reason: 'img-slash' };"));
   assert.ok(pre.includes("'read:commands'"));
   // readSendFirst·readCanSend 계열은 고치지 않는다: 새 함수가 따로 있다
   assert.ok(main.includes('async function readSendChecked(w, text, gate, opts)') && main.includes('plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok'));

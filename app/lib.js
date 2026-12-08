@@ -7571,11 +7571,24 @@ function slashEnterAction(text, items, open) {
     const c = readCleanSend(text);
     if (!c.ok || c.text[0] !== '/' || c.text.includes('\n')) return 'send'; // 한 줄 슬래시 글이 아니면 이 규칙 밖(main 이 따로 거른다)
     if (!Array.isArray(items)) return 'wait';
+    if (slashPathLike(c.text, items)) return 'send'; // 경로로 시작하는 글(`/Users/a/b.pdf 를 봐줘`)은 명령이 아니다
     const word = /^\/(\S*)/.exec(c.text)[1].toLowerCase();
     if (slashAllowed(word, items)) return 'send';
     if (open === true && /^\/\S*$/.test(c.text) && slashFilter(items.filter((x) => x && slashAllowed(x.name, items)), word).length > 0) return 'fill';
     return 'none';
   } catch { return 'none'; }
+}
+// 글이 경로로 시작하는 보통 글인가(순수). 네 조건이 모두 맞아야 true: 정리한 글이 / 로 시작한다, 첫 낱말에 / 가 더 있다, 첫 낱말 뒤에 글이 더 있다,
+// 첫 마디(`/Users/a` 의 users)와 그 앞머리가 막는 목록(SLASH_BLOCK)·기본 명령(SLASH_BASE)·명령 목록(items)에 없다. 첫 낱말 뒤의 공백은 빈칸·탭·줄바꿈만 센다. 목록을 받지 못했으면(items 가 배열이 아니면) false
+function slashPathLike(text, items) {
+  try {
+    if (!Array.isArray(items)) return false;
+    const c = readCleanSend(text); if (!c.ok || c.text[0] !== '/') return false;
+    const m = /^\/([^\/\s]+)\/\S*[ \t\n]+\S/.exec(c.text); if (!m) return false;
+    const names = [m[1].toLowerCase(), slashCmdOf(c.text)]; // 첫 마디 전체(`clear.x`)와 slashCmdOf 가 읽는 앞머리(`clear`)를 둘 다 본다
+    const known = (n) => typeof n === 'string' && (SLASH_BLOCK.has(n) || SLASH_BASE.includes(n) || items.some((x) => x && typeof x === 'object' && typeof x.name === 'string' && x.name.toLowerCase() === n));
+    return !names.some(known);
+  } catch { return false; }
 }
 // 글 -> 명령 이름(소문자) | null. 정리(readCleanSend) 뒤의 글이 / 로 시작하면 첫 낱말 앞머리에서 이름을 읽는다
 function slashCmdOf(text) {
@@ -7702,7 +7715,7 @@ function imgHeaderPixels(buf) {
 const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
-  SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
+  SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
   ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,

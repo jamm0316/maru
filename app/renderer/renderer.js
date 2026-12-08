@@ -1899,7 +1899,7 @@
     if (had && !readFillsEl.contains(document.activeElement)) { try { readTa.focus(); } catch (x) { /* 무시 */ } }
   }
   function readFailKey(r) { // main(read:send)가 돌려준 거부 이유 -> 입력창 아래 안내의 열쇠
-    return r === 'busy' ? 'busy' : r === 'waiting' ? 'wait' : r === 'draft' || r === 'settling' || r === 'notclaude' || r === 'first' || r === 'touched' || r === 'first-touched' || r === 'failed' || r === 'first-screen' || r === 'first-unsent' || r === 'slash-term' || r === 'slash-nosession' || r === 'slash-screen' || r === 'slash-unsent' || r === 'img-nosession' || r === 'img-screen' || r === 'img-unsent' || r === 'busy-screen' || r === 'busy-unsent' || r === 'busy-tool' || r === 'busy-short' || r === 'stop-send-screen' || r === 'stop-send-unsent' || r === 'force-screen' || r === 'force-unsent' || r === 'force-cleared' ? r : r === 'shell' || r === 'nosession' ? 'shell' : r === 'toolong' || r === 'empty' || r === 'rate' ? r : 'invalid';
+    return r === 'busy' ? 'busy' : r === 'waiting' ? 'wait' : r === 'draft' || r === 'settling' || r === 'notclaude' || r === 'first' || r === 'touched' || r === 'first-touched' || r === 'failed' || r === 'first-screen' || r === 'first-unsent' || r === 'slash-term' || r === 'slash-nosession' || r === 'slash-screen' || r === 'slash-unsent' || r === 'img-nosession' || r === 'img-slash' || r === 'img-screen' || r === 'img-unsent' || r === 'busy-screen' || r === 'busy-unsent' || r === 'busy-tool' || r === 'busy-short' || r === 'stop-send-screen' || r === 'stop-send-unsent' || r === 'force-screen' || r === 'force-unsent' || r === 'force-cleared' ? r : r === 'shell' || r === 'nosession' ? 'shell' : r === 'toolong' || r === 'empty' || r === 'rate' ? r : 'invalid';
   }
   // ---- 대화 압축 중에 쓴 글 맡아 두기: 압축 중(표지 precompact)에는 터미널에 글을 넣지 않는다. Enter 는 글을 렌더러 메모리의 "맡아 둔 글"로 옮기기만 하고, 압축이 끝나면 평소의 보내기 길(window.maru.readSend)로 한 번 보낸다. 판정은 Lib.compHoldVerdict 가 한다 ----
   const readHoldsEl = $('read-holds'); const readHolds = new Map(); let readHoldSig = ''; // 작업 공간 id -> { text, endAt(압축이 끝난 것을 처음 본 시각, 압축 중이면 null) }
@@ -2260,7 +2260,7 @@
     if (busyMode && Lib.readBusyBlock(raw, tokens.length) !== '') { readNoteKey = Lib.readBusyBlock(raw, tokens.length); renderReadInput(); return; }
     if (tokens.length === 0 && cardTexts.length === 0) { // 한 줄 슬래시 글은 목록 규칙을 따른다(main 도 허용 목록으로 다시 거른다)
       const act = readSlashAction(raw);
-      if (act !== 'send' || /^\s*\//.test(raw)) {
+      if (act !== 'send' || (/^\s*\//.test(raw) && !Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items))) { // 경로로 시작하는 글은 목록 규칙 밖
         const sel = readCmdShown[readCmdSel];
         const word = (/^\s*\/(\S*)/.exec(raw) || [])[1];
         if (act === 'wait') { readCmdFetch(id); renderReadInput(); return; } // 목록이 올 때까지 보내지 않는다

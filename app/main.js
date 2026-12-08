@@ -3221,11 +3221,11 @@ const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'r
 ipcMain.handle('read:send', async (e, arg) => {
   const w = arg && typeof arg === 'object' ? wsFrom(e, arg.id) : null;
   if (!w) return { ok: false, reason: 'invalid' };
-  if (Array.isArray(arg.tokens) && arg.tokens.length > 0 && L.slashCmdOf(arg.text)) return { ok: false, reason: 'invalid' }; // 이미지와 슬래시 명령은 함께 보내지 않는다
+  if (Array.isArray(arg.tokens) && arg.tokens.length > 0 && L.slashCmdOf(arg.text) && !L.slashPathLike(arg.text, cmdItemsOf(w))) return { ok: false, reason: 'img-slash' }; // 이미지와 슬래시 명령은 함께 보내지 않는다. 경로로 시작하는 글은 명령이 아니므로 보낸다
   if (Array.isArray(arg.tokens) && arg.tokens.length > 0) return readSendWithImages(w, arg); // 이미지가 있을 때만 따로 가는 길. tokens 가 없거나 비면 아래 기존 경로 그대로
   const c = L.readCleanSend(arg.text);
   if (!c.ok) return c;
-  const slash = L.slashCmdOf(c.text);
+  const slash = L.slashPathLike(c.text, cmdItemsOf(w)) ? null : L.slashCmdOf(c.text);
   if (slash) { // 슬래시 명령: 한 줄만. 이름이 이 작업 공간의 명령 목록(main 이 구한 것)에 정확히 있을 때만 보낸다(허용 목록). 없으면 아무것도 쓰지 않고 거부. 화면을 확인하며 보내는 길로
     if (c.text.includes('\n')) return { ok: false, reason: 'invalid' };
     const word = /^\/(\S+)/.exec(c.text); // 첫 낱말 전체가 이름과 같아야 한다(`/clear/x` 거부)
