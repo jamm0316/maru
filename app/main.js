@@ -1969,7 +1969,7 @@ ipcMain.handle('pty:restart', (e, id, cols, rows) => {
     const resumeSid = w.restartResume; w.restartResume = null;
     if (!L.restartTicketOk(tk, Date.now(), w.ptyGen, readEndedOf(w, Date.now()))) return false;
     back = tk.mode === 'resume' && L.validSessionUuid(resumeSid) ? resumeSid : null;
-  } else if (tk && tk.src === 'resume-prev') back = L.validSessionUuid(w.restartResume) ? w.restartResume : null; // "원래 세션 열기"(ws:resume-prev)가 정한 값을 그대로 쓴다
+  } else if (tk && tk.src === 'resume-prev' && Date.now() - tk.at < 10000) back = L.validSessionUuid(w.restartResume) ? w.restartResume : null; // 10초 넘게 남은 표지는 쓰지 않는다(렌더러가 요청을 받지 못한 경우) // "원래 세션 열기"(ws:resume-prev)가 정한 값을 그대로 쓴다
   w.restartResume = null;
   killPty(w);
   w.fellBack = false; w.resumeFailed = false; w.fromTodo = false;
@@ -2298,7 +2298,8 @@ async function openTodoFlow(item, text, choice) {
 let openingTodo = false;
 // ---- 지난 대화 창 ----
 // @MX:SPEC docs/specs/app-shell.md
-// 목록은 창을 열 때마다 앱 기록(열린 작업 공간, 닫은 대화 기록, 할 일 출처)으로 새로 만든다. 대화 내용은 읽지 않는다(기록 파일의 존재와 시각만 본다).
+// 목록은 창을 열 때마다 새로 만든다. 범위는 활성 작업 공간의 폴더다. 그 폴더의 대화 기록 파일이 줄을 정하고(Claude Code 의 /resume 과 같은 출처), 앱 기록(열린 작업 공간, 닫은 대화 기록, 할 일 출처)은 칩과 제목을 보탠다.
+// 대화 기록 파일에서는 제목에 쓸 한 줄만 찾는다(pastTitleFromChunk). 찾은 제목은 저장하지 않는다.
 // 렌더러는 세션 uuid 만 보낸다. 폴더는 main 이 다시 만든 목록에서 찾는다. pty 에 글을 쓰지 않는다(이어 열기는 시작 인자로 한다)
 const FAKE_PAST = TEST_UI === 'past';
 const pastFile = () => path.join(ROOT, 'data', 'past-sessions.json');
@@ -2342,12 +2343,49 @@ function fakePastRows() { // 시험 전용(MARU_APP_UI=past): 지어낸 줄. 디
     mk(5, '옛 실험 폴더', 'tmp-lab', 8700, { action: 'new', reason: 'no-folder' }),
   ];
 }
-function pastRows() {
+// 한 폴더의 대화 기록 파일 목록(새것부터 PAST_SCAN_MAX 개). 일반 파일·내 소유만 본다. 제목을 찾지 못한 파일은 뺀다(빈 대화)
+function pastScan(cwd, real, only) {
+  const uid = process.getuid(); const out = [];
+  try {
+    const base = projectsDirs()[0]; const dir = path.join(base, L.projectSlug(real));
+    for (const d of [base, dir]) { if (!fs.lstatSync(d).isDirectory()) return []; } // 링크 폴더는 보지 않는다(decideTodoOpen 과 같다)
+    const found = [];
+    for (const name of only ? [only + '.jsonl'] : fs.readdirSync(dir)) { // only: 고른 세션 하나만 본다(열 때)
+      if (!name.endsWith('.jsonl') || !L.validSessionUuid(name.slice(0, -6))) continue;
+      let st = null; try { st = fs.lstatSync(path.join(dir, name)); } catch { continue; }
+      if (!st.isFile() || st.uid !== uid || !(st.size > 0)) continue;
+      found.push({ sid: name.slice(0, -6), file: path.join(dir, name), atMs: st.mtimeMs });
+    }
+    found.sort((a, b) => b.atMs - a.atMs);
+    for (const f of found.slice(0, L.PAST_SCAN_MAX)) {
+      const tail = L.readRegular(f.file, L.PAST_PEEK_BYTES, true);
+      let title = tail ? L.pastTitleFromChunk(tail.text, tail.truncated) : ''; // 긴 대화의 끝 조각에서는 붙인 제목만 찾는다
+      if (!title && tail && tail.truncated) { const head = L.readRegular(f.file, L.PAST_PEEK_BYTES, false); title = head ? L.pastTitleFromChunk(head.text) : ''; } // 긴 대화: 첫 질문은 파일 처음에 있다
+      if (title) out.push({ sid: f.sid, cwd, title, atMs: f.atMs });
+    }
+  } catch { return out; }
+  return out;
+}
+// 목록의 범위: 활성 작업 공간의 폴더. 없으면 null(빈 목록)
+function pastScope() {
+  const w = wsOf(activeId);
+  if (!w || w.fx || typeof w.cwd !== 'string') return null;
+  try { return { w, cwd: w.cwd, real: fs.realpathSync(w.cwd) }; } catch { return null; }
+}
+function pastRows(only) {
   if (FAKE_PAST) return fakePastRows();
   if (!ROOT) return [];
-  const closed = resumeActive() ? L.readPastFile(pastFile(), process.getuid()) : [];
+  const sc = pastScope();
+  if (!sc) return [];
+  const memo = new Map();
+  const here = (x) => { // 같은 폴더의 항목만 남긴다
+    if (!x || typeof x.cwd !== 'string') return false;
+    if (!memo.has(x.cwd)) { let r = null; try { r = fs.realpathSync(x.cwd); } catch { r = null; } memo.set(x.cwd, r === sc.real); }
+    return memo.get(x.cwd);
+  };
+  const closed = resumeActive() ? L.readPastFile(pastFile(), process.getuid()).filter(here) : [];
   const ctx = pastCtx(false); const forced = { ...ctx, force: true };
-  return L.pastMerge({ open: ctx.workspaces, closed, todos: readSrcEntries() }).map((row) => {
+  return L.pastMerge({ files: pastScan(sc.cwd, sc.real, L.validSessionUuid(only) ? only : null), open: ctx.workspaces.filter(here), closed, todos: readSrcEntries().filter(here), max: L.PAST_SCAN_MAX }).map((row) => {
     let dec = L.decideTodoOpen({ sid: row.sid, cwd: row.cwd }, ctx);
     if (dec.action === 'new' && dec.reason === 'too-old') { const f = L.decideTodoOpen({ sid: row.sid, cwd: row.cwd }, forced); if (f.action === 'resume') dec = { ...dec, lastMs: f.lastMs }; } // 줄에 보일 마지막 시각
     return { row, dec };
@@ -2365,7 +2403,7 @@ ipcMain.handle('past:list', (e) => {
   return { ok: true, rows };
 });
 async function openPastFlow(sid) {
-  const hit = pastRows().find((x) => x.row.sid === sid);
+  const hit = pastRows(sid).find((x) => x.row.sid === sid);
   if (!hit) return { ok: false, reason: 'stale' };
   let dec = hit.dec;
   if (dec.action !== 'switch' && dec.action !== 'resume' && dec.reason === 'too-old') { // 2일 넘게 지난 대화: 사용자가 고른다
@@ -2379,7 +2417,6 @@ async function openPastFlow(sid) {
     return { ok: true, mode: 'switched' };
   }
   if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-folder' ? 'no-folder' : 'no-transcript' }; // 새 세션을 만들지 않는다
-  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
   if (!claudeFound()) return { ok: false, reason: 'not-ready' };
   if (dec.recent && !L.pastSkipRecent(hit.row.closedAt, dec.lastMs)) { // 방금까지 쓴 대화: 다른 곳에서 열려 있을 수 있다. 앱이 스스로 닫은 대화면 묻지 않는다
     if (!(await confirmBox(tr('dlg.resumeLive.title'), tr('dlg.resumeLive.detail'), tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };
@@ -2387,11 +2424,19 @@ async function openPastFlow(sid) {
     if (dec.action === 'switch') { const o = wsOf(dec.wsId); if (!o) return { ok: false, reason: 'stale' }; activate(o.id); return { ok: true, mode: 'switched' }; }
     if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-folder' ? 'no-folder' : 'no-transcript' };
   }
-  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
-  let real = null; try { real = fs.realpathSync(dec.cwd); } catch { real = null; }
-  if (!real || !dirOk(real)) return { ok: false, reason: 'no-folder' };
-  const w = addWorkspace(real, L.cleanWsTitle(hit.row.title) || undefined); w.pendingResume = dec.sid; w.expectClaude = true; w.startNote = 'resumed';
-  activeId = w.id; wsChanged(true);
+  // 고른 대화를 활성 작업 공간에서 연다(/resume 과 같은 결과). 그 작업 공간의 claude 를 끝내고 --resume <uuid> 로 다시 띄운다
+  const sameWs = (w) => { if (!w || w.fx || wsOf(activeId) !== w) return false; try { return fs.realpathSync(w.cwd) === fs.realpathSync(dec.cwd); } catch { return false; } };
+  const w = wsOf(activeId);
+  if (!sameWs(w)) return { ok: false, reason: 'stale' };
+  if (w.term && ['busy', 'waiting'].includes(wsState(w))) { // 지금 대화가 일하는 중이거나 답을 기다리면 묻는다
+    if (!(await confirmBox(tr('past.swap.title'), tr('past.swap.detail'), tr('past.swap.ok')))) return { ok: false, reason: 'cancel' };
+    if (!sameWs(w)) return { ok: false, reason: 'stale' };
+    const again = L.decideTodoOpen({ sid, cwd: hit.row.cwd }, pastCtx(true)); // 확인 창을 기다리는 동안 바뀌었을 수 있다
+    if (again.action !== 'resume') return { ok: false, reason: 'stale' };
+  }
+  pastRemember(w); // 밀려나는 대화의 제목을 남긴다
+  w.restartResume = dec.sid; w.restartTicket = { src: 'resume-prev', at: Date.now(), gen: w.ptyGen }; w.startNote = 'resumed'; // 렌더러가 화면을 비우고 pty:restart 를 부르면 spawnPty 가 --resume 을 붙인다(ws:resume-prev 와 같은 길)
+  sendToRenderer('pty:restart-request', w.id);
   return { ok: true, mode: 'resumed' };
 }
 let openingPast = false;

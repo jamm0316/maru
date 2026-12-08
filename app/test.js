@@ -9002,6 +9002,34 @@ t('지난 대화: 닫은 대화 기록은 세션 id·폴더·제목·시각만 �
   assert.deepStrictEqual(L.pastParse(L.pastJson(b)), b);
   assert.ok(!/text|prompt|content/.test(L.pastJson(b)));
 });
+t('지난 대화: 대화 기록 조각에서 제목을 찾는다(pastTitleFromChunk)', () => {
+  const j = (o) => JSON.stringify(o);
+  const user = (text, extra) => j({ type: 'user', message: { role: 'user', content: text }, ...(extra || {}) });
+  assert.strictEqual(L.pastTitleFromChunk([user('첫 질문\n둘째 줄'), user('나중 질문')].join('\n')), '첫 질문 둘째 줄');
+  assert.strictEqual(L.pastTitleFromChunk([user('첫 질문'), j({ type: 'ai-title', aiTitle: '옛 제목' }), j({ type: 'ai-title', aiTitle: '새 제목' })].join('\n')), '새 제목');
+  assert.strictEqual(L.pastTitleFromChunk([j({ type: 'custom-title', customTitle: '붙인 제목' }), j({ type: 'ai-title', aiTitle: '새 제목' })].join('\n')), '붙인 제목');
+  assert.strictEqual(L.pastTitleFromChunk([user('<command-name>/clear</command-name>'), user('곁가지', { isSidechain: true }), user('메타', { isMeta: true }), j({ type: 'user', message: { content: [{ type: 'tool_result', content: 'x' }, { type: 'text', text: '배열 질문' }] } })].join('\n')), '배열 질문');
+  assert.strictEqual(L.pastTitleFromChunk('itle","aiTitle":"잘린 줄"}\n' + j({ type: 'ai-title', aiTitle: '온전한 줄' }) + '\n{"type":"ai-title","aiTi'), '온전한 줄');
+  assert.strictEqual([...L.pastTitleFromChunk(j({ type: 'ai-title', aiTitle: '가'.repeat(200) }))].length, L.PAST_TITLE_MAX);
+  assert.strictEqual(L.pastTitleFromChunk(j({ type: 'ai-title', aiTitle: '제\u0007목\u001b[31m' })).includes('\u001b'), false);
+  assert.strictEqual(L.pastTitleFromChunk([user('[Request interrupted by user for tool use]'), user('요약 글', { isCompactSummary: true }), user('진짜 질문')].join('\n')), '진짜 질문');
+  assert.strictEqual(L.pastTitleFromChunk([user('중간 질문'), j({ type: 'ai-title', aiTitle: '끝 제목' })].join('\n'), true), '끝 제목');
+  assert.strictEqual(L.pastTitleFromChunk(user('중간 질문'), true), ''); // 긴 파일의 끝 조각: 사용자 글은 제목이 아니다
+  assert.strictEqual(L.pastTitleFromChunk([j({ type: 'custom-title', customTitle: '\u0007' }), j({ type: 'ai-title', aiTitle: '남는 제목' })].join('\n')), '남는 제목');
+  for (const bad of [null, '', 'x', j({ type: 'ai-title', aiTitle: 5 }), j({ type: 'assistant', message: { content: '답' } })]) assert.strictEqual(L.pastTitleFromChunk(bad), '');
+});
+t('지난 대화: 대화 기록 파일의 제목이 앱 기록의 제목보다 앞선다(pastMerge files)', () => {
+  const sid = (n) => '44444444-4444-4444-8444-44444444444' + n;
+  const rows = L.pastMerge({
+    files: [{ sid: sid(1), cwd: '/w/a', title: '파일 제목', atMs: 3000 }, { sid: sid(2), cwd: '/w/a', title: '파일만', atMs: 2000 }, { sid: 'bad', cwd: '/w/a', title: 'x', atMs: 1 }],
+    open: [{ sid: sid(1), cwd: '/w/a', title: '열린 제목', atMs: 5000, wsId: 'a1b2c3d4e5f60718' }],
+    closed: [{ sid: sid(2), cwd: '/w/a', title: '닫은 제목', at: 2500 }],
+  });
+  assert.deepStrictEqual(rows.map((r) => [r.sid, r.title, r.atMs, r.wsId, r.closedAt]), [[sid(1), '파일 제목', 5000, 'a1b2c3d4e5f60718', 0], [sid(2), '파일만', 2500, null, 2500]]);
+  const many = Array.from({ length: 260 }, (_, i) => ({ sid: '55555555-5555-4555-8555-555555555' + String(i).padStart(3, '0'), cwd: '/w/a', title: 't', atMs: i + 1 }));
+  assert.strictEqual(L.pastMerge({ files: many, max: L.PAST_SCAN_MAX }).length, L.PAST_SCAN_MAX);
+  assert.strictEqual(L.pastMerge({ files: many }).length, L.PAST_LIST_MAX);
+});
 t('지난 대화: 목록은 세션마다 한 줄이고 마지막 시각 순이다(pastMerge)', () => {
   const sid = (n) => '22222222-2222-4222-8222-22222222222' + n;
   const rows = L.pastMerge({
@@ -9058,7 +9086,7 @@ t('지난 대화: 기록 파일은 내 파일만 읽고 0600 으로 쓰며 크�
   assert.strictEqual(L.pastMerge({ closed: [{ sid: row.sid, cwd: '/w/a', title: '가', at: 5 }], todos: [{ sid: row.sid, cwd: '/w/a', key: '나', at: 9 }] })[0].closedAt, 5);
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
   assert.ok(/else if \(!w\.exited\) sid = L\.validSessionUuid\(w\.pendingResume\) \? w\.pendingResume/.test(main) && /workspaces: pastOpenWs\(\)/.test(main), '아직 띄우지 않은 작업 공간의 세션도 열려 있음으로 본다');
-  assert.ok(/const closed = resumeActive\(\) \? L\.readPastFile/.test(main) && /addWorkspace\(real, L\.cleanWsTitle\(hit\.row\.title\)/.test(main));
+  assert.ok(/const closed = resumeActive\(\) \? L\.readPastFile/.test(main) && /pastRemember\(w\); \/\/ 밀려나는/.test(main) && /w\.restartResume = dec\.sid; w\.restartTicket = \{ src: 'resume-prev'/.test(main) && !/addWorkspace\(real, L\.cleanWsTitle\(hit\.row\.title\)/.test(main));
   assert.ok(L.claudeLaunchCommand('s1', '/r/scripts/maru-claude.sh', null, null, '/opt/bin/claude', true).endsWith('exec /r/scripts/maru-claude.sh --resume ; exit 127\r'));
 });
 t('지난 대화: 세션 id 없는 이어 열기는 「고르기」 인자로만 만든다(claudeLaunchCommand)', () => {
@@ -9077,7 +9105,7 @@ t('지난 대화: main 은 세션 uuid 만 받고 폴더를 다시 찾으며 pty
   const blk = main.slice(a, b);
   assert.ok(!/\.write\(|deliverPrompt|fillWhenReady|readFileSync|shell\.open|shell\.show/.test(blk), '글을 쓰거나 채우지 않고 대화 내용을 읽지 않는다');
   assert.ok(/ipcMain\.handle\('past:open', async \(e, sid\) => \{\s*if \(!fromMain\(e\) \|\| !L\.validSessionUuid\(sid\)\)/.test(blk));
-  assert.ok(/pastRows\(\)\.find\(\(x\) => x\.row\.sid === sid\)/.test(blk), '폴더는 main 이 다시 만든 목록에서 찾는다');
+  assert.ok(/pastRows\(sid\)\.find\(\(x\) => x\.row\.sid === sid\)/.test(blk), '폴더는 main 이 다시 만든 목록에서 찾는다');
   assert.ok(/ipcMain\.handle\('past:list', \(e\) => \{\s*if \(!fromMain\(e\)\)/.test(blk) && /ipcMain\.handle\('past:pick', async \(e\) => \{\s*if \(!fromMain\(e\)\)/.test(blk));
   assert.ok(/dialog\.showOpenDialog/.test(blk) && /w\.pendingPick = true/.test(blk) && !/askConsent/.test(blk));
   assert.ok(/function pastRemember\(w\) \{\s*if \(!resumeActive\(\)/.test(blk) && /lstatSync\(L\.transcriptFileFor/.test(blk), '설정이 꺼져 있으면 적지 않고 기록 파일은 존재만 본다');
