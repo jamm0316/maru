@@ -68,6 +68,8 @@ try {
   if (!new RegExp('^Identifier=' + HELPER_ID.replace(/\./g, '\\.') + '$', 'm').test(dh)) fail('maru-cal identifier is not ' + HELPER_ID);
   if (!isAdhoc(want) && (/^Signature=adhoc$/m.test(db) || /^Signature=adhoc$/m.test(dh))) fail('MARU_SIGN_IDENTITY is set but the bundle or maru-cal is ad-hoc signed');
   for (const d of [db, dh]) { const m = d.match(/^(?:# )?designated => .*$/m); if (m) console.log(m[0]); }
+  // 인증서로 서명했는데 지정 요구 조건에 cdhash 가 있으면 빌드마다 달라진다. 권한이 유지되지 않으므로 막는다
+  if (!isAdhoc(want)) for (const d of [db, dh]) { const m = d.match(/^(?:# )?designated => .*$/m); if (!m || /cdhash/.test(m[0])) fail('MARU_SIGN_IDENTITY is set but a designated requirement is missing or pinned to a cdhash'); }
 } catch {
   console.error('codesign verify FAILED:', bundle);
   process.exit(1);
