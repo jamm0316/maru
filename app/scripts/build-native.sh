@@ -24,6 +24,7 @@ done
 if [ -z "$BUILT" ]; then cat "$TMP/err.txt" >&2; echo "build-native: 컴파일 실패" >&2; exit 1; fi
 /usr/bin/strip -x "$TMP/maru-cal" 2>/dev/null || true
 cp "$TMP/maru-cal" "$OUT"; chmod 755 "$OUT"
-/usr/bin/codesign -s - --force "$OUT"
+# 서명 신원: MARU_SIGN_IDENTITY(인증서 이름)가 있으면 그 인증서, 없으면 임시 서명. 식별자는 고정한다(tools/sign-identity.js 의 HELPER_ID 와 같다)
+/usr/bin/codesign -s "${MARU_SIGN_IDENTITY:--}" --identifier com.maru.app.maru-cal --force "$OUT"
 if strings "$OUT" | grep -q "$HOME"; then echo "build-native: 바이너리에 홈 경로가 남아 있습니다" >&2; rm -f "$OUT"; exit 1; fi
 echo "build-native: $OUT"

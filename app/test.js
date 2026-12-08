@@ -9658,6 +9658,28 @@ t('wsTimeLabel: 오늘 HH:MM·어제·그 전 M/D·자정 경계·틀린 값', (
   for (const bad of [0, -1, NaN, Infinity, '1', null, undefined]) assert.strictEqual(L.wsTimeLabel(bad, now), null, String(bad));
   assert.strictEqual(L.wsTimeLabel(1, NaN), null);
 });
+t('코드 서명 신원: 환경 변수가 없으면 임시 서명, 있으면 그 이름, 꼴이 틀리면 던진다(signIdentity)', () => {
+  const S = require('./tools/sign-identity');
+  for (const v of [undefined, null, '', '   ', '-']) assert.strictEqual(S.signIdentity(v), '-', String(v));
+  assert.strictEqual(S.signIdentity(' Maru Local Signing '), 'Maru Local Signing');
+  assert.strictEqual(S.isAdhoc(S.signIdentity('')), true); assert.strictEqual(S.isAdhoc(S.signIdentity('X')), false);
+  for (const bad of ['--deep', '-x', 'a\nb', 'a\u0000b', 'x'.repeat(201), 5, {}]) assert.throws(() => S.signIdentity(bad), /MARU_SIGN_IDENTITY/, String(bad));
+  assert.strictEqual(S.HELPER_ID, 'com.maru.app.maru-cal');
+});
+t('코드 서명 신원: 빌드 훅·도우미 빌드·검증 관문이 같은 신원과 같은 도우미 식별자를 쓴다(원문 검사)', () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
+  const ap = rd('tools/after-pack.js'); const bn = rd('scripts/build-native.sh'); const vb = rd('tools/verify-bundle.js'); const pkg = JSON.parse(rd('package.json'));
+  assert.ok(/const id = signIdentity\(process\.env\.MARU_SIGN_IDENTITY\);/.test(ap));
+  assert.ok(/\['--force', '--sign', id, '--identifier', HELPER_ID, '--timestamp=none', helper\]/.test(ap), '도우미는 고정 식별자로 서명한다');
+  assert.ok(/\['--force', '--deep', '--sign', id, '--timestamp=none', bundle\]/.test(ap) && !/'--sign', '-'/.test(ap), '번들도 같은 신원으로 서명하고 임시 서명을 박아 두지 않는다');
+  assert.ok(ap.indexOf("'--identifier', HELPER_ID") < ap.indexOf("'--deep', '--sign', id") && ap.indexOf("'--deep', '--sign', id") < ap.indexOf("'--verify', '--deep', '--strict'"), '도우미, 번들, 검증 순서');
+  assert.ok(/codesign -s "\$\{MARU_SIGN_IDENTITY:--\}" --identifier com\.maru\.app\.maru-cal --force "\$OUT"/.test(bn));
+  assert.ok(/signIdentity\(process\.env\.MARU_SIGN_IDENTITY\)/.test(vb) && /is ad-hoc signed/.test(vb) && /maru-cal identifier is not/.test(vb), '신원을 정했는데 임시 서명이면 관문이 막는다');
+  assert.strictEqual(pkg.build.mac.identity, null, 'electron-builder 는 서명하지 않는다(after-pack 이 한다)');
+  assert.ok(/CSC_IDENTITY_AUTO_DISCOVERY=false/.test(pkg.scripts.dist));
+  for (const src of [ap, bn, vb, rd('tools/sign-identity.js')]) assert.ok(!/BEGIN [A-Z ]*PRIVATE KEY|\.p12|security (import|add-trusted-cert|create-keychain)/.test(src), '키·인증서 파일과 키체인 변경 명령을 두지 않는다');
+});
+
 t('작업 공간 목록 줄: 마지막 말·시각·압축 중·끄기 설정의 원문 연결과 i18n 짝', () => {
   const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rdr = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   const fn = rdr.slice(rdr.indexOf('function renderWs()'), rdr.indexOf('// ---- 하위 세션 보고 팝오버'));
