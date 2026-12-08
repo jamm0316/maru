@@ -5,13 +5,13 @@
 # to /Applications (or ~/Applications if that is not writable), then opens it.
 # It never uses sudo. Files fetched with curl carry no macOS "quarantine" mark, so
 # Gatekeeper's download check is skipped; the SHA-256 below is the only integrity check.
-# Maru is not signed or notarized. By running this you trust this repository.
+# Maru is signed with a self-signed certificate and is not notarized. By running this you trust this repository.
 #
 # The four constants below are rewritten for each release by site/set-release.sh.
-VERSION="1.3.0"
-DMG_NAME="Maru-1.3.0-arm64.dmg"
-DMG_URL="https://github.com/jamm0316/maru/releases/download/v1.3.0/Maru-1.3.0-arm64.dmg"
-DMG_SHA256="4855e381e29adadb8546f4997dafd23bb041ebb19939be0adbc8a2ebd2df1187"
+VERSION="1.4.0"
+DMG_NAME="Maru-1.4.0-arm64.dmg"
+DMG_URL="https://github.com/jamm0316/maru/releases/download/v1.4.0/Maru-1.4.0-arm64.dmg"
+DMG_SHA256="13616f9ea0fca76b88f530912ba8b80124ce5c5c1945ea14fbdb7708143abdbf"
 
 # Test-only environment overrides (not for normal use):
 #   MARU_INSTALL_DIR, MARU_DMG_URL, MARU_DMG_SHA256, MARU_NO_OPEN=1, MARU_YES=1,
