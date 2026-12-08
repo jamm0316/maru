@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Keep every run on main so each commit there has a result.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: npm test
+    # The app is macOS-only (Apple Silicon). The native helper needs swiftc.
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      # The tests use only Node built-ins, so there is no `npm ci` step.
+      # `npm ci` would also run electron-rebuild, which the tests do not need.
+      - name: Build the native calendar helper
+        run: npm run build:native
+      - name: Run tests
+        run: npm test

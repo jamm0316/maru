@@ -2,6 +2,8 @@ English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
 # Maru
 
+[![CI](https://github.com/jamm0316/maru/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jamm0316/maru/actions/workflows/ci.yml)
+
 **Many agents. One conversation.**
 
 Maru is a chief of staff for your agents. It hands the work out, remembers who did what, and answers you as one. It is a macOS desktop app (Electron, with shell and Python scripts underneath) that runs Claude Code, so it works on the Claude subscription you already have. No extra API keys.
