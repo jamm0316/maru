@@ -21,6 +21,8 @@
 #     300줄 또는 256KB 를 넘으면 앞에서부터 버려 250줄·200KB 이하로 줄인다. 잠금은 <세션 id>.act.lock(모드 600, 링크 거부, flock LOCK_EX|LOCK_NB 를 0.5초까지 재시도).
 #     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음). 잠금 파일은 지우지 않는다.
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
+#     post 에서 도구가 AskUserQuestion 이면 기록 파일 <session_id>.talk.jsonl 에 표지 한 줄도 덧붙인다(기록 파일이 있을 때만):
+#     {"v":1,"at":<초>,"role":"mark","kind":"ask","qa":[{"q":"<질문 300자까지>","a":"<고른 답 500자까지>"}]}   (질문 4개까지. 선택지 목록·설명은 쓰지 않는다)
 # 한 줄: {"v":1,"at":<epoch 초>,"role":"user"|"assistant","text":"<글>"[,"cut":true]}   (파일 모드 600)
 #   text 는 200000자까지(파이썬 문자열의 코드포인트 단위로 자르므로 짝 없는 서로게이트가 남지 않는다. 넘으면 자르고 cut 을 더한다).
 #   문자열이 아니거나 공백뿐인 글은 아무것도 쓰지 않는다.
@@ -401,6 +403,63 @@ else:
     if isinstance(r, dict) and (r.get("is_error") is True or r.get("interrupted") is True):
         parts.append('"err":true')
 data = ("{" + ",".join(parts) + "}\n").encode("utf-8")
+
+def ask_mark():
+    # AskUserQuestion 에 답한 뒤: 질문과 고른 답을 기록 파일 <session_id>.talk.jsonl 에 표지 한 줄로 덧붙인다(읽기 화면이 그 자리에 그린다).
+    # 기록 파일이 이미 있을 때만 쓴다. 질문 4개까지, 질문 300자·답 500자까지. 선택지 목록과 설명은 쓰지 않는다.
+    if kind != "post" or tool != "AskUserQuestion" or trunc:
+        return
+    ti, r = o.get("tool_input"), o.get("tool_response")
+    if not isinstance(ti, dict):
+        return
+    if isinstance(r, dict) and (r.get("is_error") is True or r.get("interrupted") is True):
+        return
+    ans = r.get("answers") if isinstance(r, dict) else None
+    if not isinstance(ans, dict):
+        ans = ti.get("answers")
+    qs = ti.get("questions")
+    if not isinstance(ans, dict) or not isinstance(qs, list):
+        return
+    def fix(s, n):
+        return clean(s.encode("utf-8", "replace").decode("utf-8"))[:n].strip()
+    qa = []
+    for q in qs[:4]:
+        qt = q.get("question") if isinstance(q, dict) else None
+        if not isinstance(qt, str):
+            continue
+        a = ans.get(qt)
+        if isinstance(a, list):
+            a = ", ".join(x for x in a if isinstance(x, str))
+        if not isinstance(a, str):
+            continue
+        qt, a = fix(qt, 300), fix(a, 500)
+        if qt and a:
+            qa.append({"q": qt, "a": a})
+    if not qa:
+        return
+    tpath = os.path.join(dirpath, sid + ".talk.jsonl")
+    try:
+        st = os.lstat(tpath)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 8 * 1024 * 1024:
+        return
+    line = (json.dumps({"v": 1, "at": int(time.time()), "role": "mark", "kind": "ask", "qa": qa}, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    tfd = os.open(tpath, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW)
+    try:
+        tst = os.fstat(tfd)
+        if stat.S_ISREG(tst.st_mode):
+            os.fchmod(tfd, 0o600)
+            if tst.st_size > 0 and os.pread(tfd, 1, tst.st_size - 1) != b"\n":
+                line = b"\n" + line   # 끊긴 마지막 줄 뒤에서 줄을 바꾼다
+            os.write(tfd, line)
+    finally:
+        os.close(tfd)
+
+try:
+    ask_mark()
+except Exception:
+    pass   # 표지를 못 써도 활동 기록은 그대로 쓴다
 
 def write_all(fd, b):
     mv = memoryview(b)

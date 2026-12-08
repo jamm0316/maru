@@ -1249,6 +1249,12 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-mark{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:12px;color:var(--mute)}
 .read-mark::before,.read-mark::after{content:"";flex:1;height:1px;background:var(--line)}
 .read-mark-t{flex:none;max-width:80%;text-align:center}
+.read-asked{display:flex;flex-direction:column;gap:10px;margin:14px 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px}
+.read-asked-h{font-size:12px;color:var(--mute)}
+.read-asked-row{display:flex;flex-direction:column;gap:2px;min-width:0}
+.read-asked-q{font-size:13px;color:var(--soft);overflow-wrap:anywhere}
+.read-asked-a{font-size:13px;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.read-asked-a::before{content:"→ ";color:var(--mute);font-weight:400}
 .cols.read-on:not(.read-side) .right-col,.cols.read-on:not(.read-side) .col-handle.r{display:none} /* 터미널이 접히고 읽기 영역이 360px 이상 남으면(read-side) 오른쪽 카드 열을 다시 보인다 */
 .term-wrap.read-term{flex:0 0 var(--read-tw,420px)}
 .cols.read-on .term-bar{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}

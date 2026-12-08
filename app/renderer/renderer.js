@@ -845,6 +845,8 @@
     refs.err = el('p', 'read-ask-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
     readAskEl.replaceChildren(head, body, foot, refs.err); readAskRefs = refs;
   }
+  // 답한 카드와 같은 질문이 대화 흐름의 「질문에 답함」 상자로 이미 그려졌는가(답한 시각 2초 전부터의 표지). 훅 확인을 기다리는 카드(wait)는 그대로 둔다
+  function readAskedInTalk(d) { return d.state !== 'wait' && Number.isFinite(d.at) && readMarks.some((m) => m.kind === 'ask' && m.at >= d.at / 1000 - 2); }
   function readAskBuildDone(d) { // 답한 뒤(또는 터미널에서 답하기를 고른 뒤)의 모습
     readAskRefs = null; readAskId = '';
     const byChat = d.by === 'chat'; const byTerm = d.by === 'terminal' || byChat; // chat: 답하지 않고 더 대화하기를 골랐다(답 목록이 없다)
@@ -864,7 +866,7 @@
   }
   function renderReadAsk() { // 켜진 활성 작업 공간의 질문·답한 기록을 카드로 그린다. 1초마다 지나간다(남은 시간·시간 지남 판정)
     const w = readAskW(); const a = readAskCur();
-    const d = !a && w && readCurOn && !readEl.hidden && !readEndedFlag() && w.asked && typeof w.asked === 'object' && typeof w.asked.id === 'string' && Array.isArray(w.asked.answers) ? w.asked : null;
+    const d = !a && w && readCurOn && !readEl.hidden && !readEndedFlag() && w.asked && typeof w.asked === 'object' && typeof w.asked.id === 'string' && Array.isArray(w.asked.answers) && !readAskedInTalk(w.asked) ? w.asked : null;
     if (!w || (readAskLast && readAskLast.wsId !== w.id)) { readAskLast = null; readAskGone = null; }
     if (a) { readAskLast = { id: a.id, until: a.until, wsId: w.id }; readAskGone = null; }
     else if (readAskLast && !d) { if (Date.now() / 1000 >= readAskLast.until - 3) readAskGone = { id: readAskLast.id, wsId: readAskLast.wsId, at: Date.now() }; readAskLast = null; } // 답하지 않고 끝났다. 시간이 지나서 끝났으면 상태 줄이 알린다
@@ -908,7 +910,7 @@
     readActRender(); const boxOn = !readActEl.hidden && !comp; // 활동 상자가 보이면 작업 중 한 줄은 상자의 머리가 대신한다(답 대기 안내는 그대로)
     const whyTxt = wait ? readAskWhyTxt() : '';
     const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : busy && !boxOn ? T('read.busy') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
-    const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
+    const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.kind !== 'ask' && m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
     const cOn = sessSrc === 'compact' && !markShown; if (readCompactedEl.hidden === cOn) { const nr = readNearBottom(); readCompactedEl.textContent = T('read.compacted'); readCompactedEl.hidden = !cOn; if (nr && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; } else if (cOn && readCompactedEl.textContent !== T('read.compacted')) readCompactedEl.textContent = T('read.compacted'); // 압축을 마쳤다: 대화 끝에 흐린 한 줄(앱이 만든 줄. 다음 질문이 오면 표지가 죽어 사라진다)
     const near = readNearBottom(); const was = readStatusEl.hidden;
     readStatusEl.classList.toggle('wait', wait);
@@ -1538,7 +1540,18 @@
     else return;
     if (b.cut === true) host.append(el('p', 'read-note', T('read.cut')));
   }
+  function readAskedEl(m) { // 답한 질문의 자리: 질문과 고른 답(훅이 기록 파일에 남긴 표지). 글은 textContent 로만 그린다
+    const d = el('div', 'read-asked'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', T('read.asked.title'));
+    d.append(el('div', 'read-asked-h', T('read.asked.title')));
+    for (const x of m.qa.slice(0, 4)) {
+      const row = el('div', 'read-asked-row');
+      row.append(el('div', 'read-asked-q', String(x.q)), el('div', 'read-asked-a', String(x.a)));
+      d.append(row);
+    }
+    return d;
+  }
   function readMarkEl(m) { // 압축이 일어난 자리의 구분 줄(훅이 기록 파일에 남긴 표지). 글은 textContent 로만 그린다
+    if (m && m.kind === 'ask' && Array.isArray(m.qa)) return readAskedEl(m);
     const d = el('div', 'read-mark'); d.append(el('span', 'read-mark-t', T(m && m.trigger === 'manual' ? 'read.mark.manual' : 'read.mark.auto')));
     return d;
   }
@@ -1703,7 +1716,7 @@
       frag.push(f);
     }
     let mi = 0; // 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
-    const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || readMarks[mi].at < lim)) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
+    const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || readMarks[mi].at < lim || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
     readItems.forEach((it, idx) => { try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ } });
     putMarks(null);
     if (readActLive()) readSumOpen = false; // 다음 질문이 작업 중이면 요약은 사라지고 펼침도 잊는다
