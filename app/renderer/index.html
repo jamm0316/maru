@@ -454,11 +454,12 @@
 <div class="backdrop" id="dlg-past" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="past-title">
     <div class="past-head"><h2 class="dlg-title serif" id="past-title" data-i18n="past.title">지난 대화</h2><button type="button" class="btn ghost" id="past-close" data-i18n="common.close">닫기</button></div>
+    <input type="search" id="past-q" class="past-q" autocomplete="off" spellcheck="false" maxlength="100" data-i18n-aria="past.search" aria-label="제목으로 찾기">
     <ul id="past-list" class="past-list"></ul>
-    <div id="past-empty" class="past-empty" hidden><p class="past-empty-t" data-i18n="past.empty">앱에서 연 대화가 아직 없습니다.</p><ol class="past-empty-l"><li data-i18n="past.empty.1">마루에게 「지난번 ○○ 찾아 줘」라고 묻기</li><li data-i18n="past.empty.2">아래 단추로 그 폴더를 골라 이어 열기</li></ol></div>
+    <div id="past-empty" class="past-empty" hidden><p class="past-empty-t" data-i18n="past.empty">이 폴더에서 한 대화가 아직 없습니다.</p><ol class="past-empty-l"><li data-i18n="past.empty.1">마루에게 「지난번 ○○ 찾아 줘」라고 묻기</li><li data-i18n="past.empty.2">아래 단추로 그 폴더를 골라 이어 열기</li></ol></div>
     <div id="past-note" class="past-note" role="status"></div>
     <div class="sep"></div>
-    <div class="past-foot"><span class="hint" data-i18n="past.out">다른 폴더의 터미널에서 한 대화는 여기에 없습니다.</span><button type="button" class="btn" id="past-pick" data-i18n="past.pick">폴더 골라 이어 열기…</button></div>
+    <div class="past-foot"><span class="hint" data-i18n="past.out">이 폴더의 대화만 보입니다. 고르면 여기서 열립니다.</span><button type="button" class="btn" id="past-pick" data-i18n="past.pick">폴더 골라 이어 열기…</button></div>
   </div>
 </div>
 

@@ -3092,17 +3092,25 @@
     li.append(b);
     return li;
   }
+  let pastAll = [];
+  function pastDraw() { // 검색 글이 제목에 든 줄만 그린다(대소문자 무시)
+    const q = $('past-q').value.trim().toLowerCase();
+    const rows = q ? pastAll.filter((r) => String(r.title).toLowerCase().includes(q)) : pastAll;
+    $('past-list').replaceChildren(...rows.map(pastRowEl));
+    $('past-list').hidden = rows.length === 0; $('past-empty').hidden = pastAll.length !== 0;
+    pastNote(pastAll.length !== 0 && rows.length === 0 ? T('past.nomatch') : '');
+  }
   async function openPast() {
     if (modalOpen()) return;
+    pastAll = []; $('past-q').value = ''; $('past-q').placeholder = T('past.search'); $('past-q').hidden = true;
     pastNote(''); $('past-list').replaceChildren(); $('past-list').hidden = false; $('past-empty').hidden = true;
     openModal($('dlg-past'), $('past-close'), { closable: () => !pastBusy });
     let res = null;
     try { res = await window.maru.pastList(); } catch (x) { res = null; }
-    const rows = res && res.ok && Array.isArray(res.rows) ? res.rows : [];
-    $('past-list').replaceChildren(...rows.map(pastRowEl));
-    $('past-list').hidden = rows.length === 0; $('past-empty').hidden = rows.length !== 0;
-    const first = $('past-list').querySelector('.past-row');
-    if (first && document.activeElement === $('past-close')) first.focus();
+    pastAll = res && res.ok && Array.isArray(res.rows) ? res.rows : [];
+    $('past-q').hidden = pastAll.length === 0;
+    pastDraw();
+    if (pastAll.length !== 0 && document.activeElement === $('past-close')) $('past-q').focus();
   }
   async function pastOpenRow(sid, btn) {
     if (pastBusy) return;
@@ -3128,6 +3136,7 @@
   $('ws-past').addEventListener('click', openPast);
   $('past-close').addEventListener('click', () => { if (!pastBusy) closeModal($('dlg-past')); });
   $('past-pick').addEventListener('click', pastPickFolder);
+  $('past-q').addEventListener('input', pastDraw);
   window.maru.onOpenPast(() => { openPast(); });
   $('term-empty-new').addEventListener('click', newWs);
   $('workspaces').addEventListener('keydown', (e) => {

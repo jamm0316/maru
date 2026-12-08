@@ -872,6 +872,31 @@ const PAST_FILE_MAX = 200;
 const PAST_LIST_MAX = 50;
 const PAST_TITLE_MAX = 80;
 const PAST_MAX_BYTES = 256 * 1024;
+const PAST_SCAN_MAX = 200; // 한 폴더에서 목록에 올리는 대화 기록 파일 수(새것부터)
+const PAST_PEEK_BYTES = 64 * 1024; // 제목을 찾으려고 기록 파일의 끝과 처음에서 읽는 양
+// 대화 기록 글 조각에서 목록 제목을 찾는다(순수). 사용자가 붙인 제목 > Claude 가 붙인 제목(마지막 것) > 첫 질문 순이다. 없으면 ''.
+//  조각의 처음·끝에서 잘린 줄은 JSON 이 아니므로 건너뛴다. 제목 줄과 사용자 줄만 해석하고 돌려주는 것은 제목 한 줄뿐이다
+//  titleOnly: 붙인 제목만 찾는다(긴 파일의 끝 조각용. 끝 조각의 사용자 글은 첫 질문이 아니다)
+function pastTitleFromChunk(text, titleOnly) {
+  if (typeof text !== 'string') return '';
+  const clean = (raw) => [...cleanQuestText((raw.length > 4000 ? raw.slice(0, 4000) : raw).replace(/\s+/g, ' '))].slice(0, PAST_TITLE_MAX).join('').trim();
+  let custom = ''; let ai = ''; let user = '';
+  for (const line of text.split('\n')) {
+    const isTitle = line.includes('-title"'); const isUser = titleOnly !== true && !user && line.includes('"type":"user"');
+    if (!isTitle && !isUser) continue;
+    let o = null; try { o = JSON.parse(line); } catch { continue; }
+    if (!o || typeof o !== 'object') continue;
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string') custom = clean(o.customTitle) || custom;
+    else if (o.type === 'ai-title' && typeof o.aiTitle === 'string') ai = clean(o.aiTitle) || ai;
+    else if (isUser && o.type === 'user' && o.isSidechain !== true && o.isMeta !== true && o.isCompactSummary !== true && o.message && typeof o.message === 'object') {
+      const c = o.message.content;
+      const parts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text) : [];
+      const hit = parts.map((p) => p.trim()).find((p) => p && !p.startsWith('<') && !p.startsWith('[Request interrupted')); // <command-name> 같은 꼬리표 글과 중단 표시는 질문이 아니다
+      if (hit) user = clean(hit);
+    }
+  }
+  return custom || ai || user;
+}
 function pastRecOk(r) {
   if (!r || typeof r !== 'object' || !validSessionUuid(r.sid) || !validSrcCwd(r.cwd)) return false;
   if (typeof r.title !== 'string' || !r.title || [...r.title].length > PAST_TITLE_MAX || hasBadChars(r.title) || /[\r\n]/.test(r.title)) return false;
@@ -918,9 +943,9 @@ function readPastFile(file, uid) {
   } catch { return []; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
 }
 function savePastFile(file, list) { return writeTextAtomic(file, pastJson(list), 'past-sessions'); }
-// 목록의 뼈대(순수). 한 줄은 세션 uuid 하나다. 제목은 열린 작업 공간 > 닫은 기록 > 할 일 제목 키 순으로 쓴다. 마지막 시각 순으로 줄 세운다.
-//  open: [{ sid, cwd, title, atMs, wsId }], closed: pastParse 결과, todos: parseTodoSrc 결과({ at(초), sid, cwd, key })
-function pastMerge({ open, closed, todos, max } = {}) {
+// 목록의 뼈대(순수). 한 줄은 세션 uuid 하나다. 제목은 대화 기록 파일 > 열린 작업 공간 > 닫은 기록 > 할 일 제목 키 순으로 쓴다. 마지막 시각 순으로 줄 세운다.
+//  files: [{ sid, cwd, title, atMs }](대화 기록 파일에서 얻은 것), open: [{ sid, cwd, title, atMs, wsId }], closed: pastParse 결과, todos: parseTodoSrc 결과({ at(초), sid, cwd, key })
+function pastMerge({ files, open, closed, todos, max } = {}) {
   const by = new Map();
   const put = (sid, cwd, title, atMs, rank, wsId) => {
     if (!validSessionUuid(sid) || !validSrcCwd(cwd) || typeof title !== 'string' || !title || hasBadChars(title)) return;
@@ -932,10 +957,11 @@ function pastMerge({ open, closed, todos, max } = {}) {
     if (wsId && !cur.wsId) cur.wsId = wsId;
     if (at > cur.atMs) cur.atMs = at;
   };
+  for (const f of Array.isArray(files) ? files : []) if (f) put(f.sid, f.cwd, f.title, f.atMs, -1, null);
   for (const w of Array.isArray(open) ? open : []) if (w) put(w.sid, w.cwd, w.title, w.atMs, 0, validWsId(w.wsId) ? w.wsId : null);
   for (const r of Array.isArray(closed) ? closed : []) if (r) put(r.sid, r.cwd, r.title, r.at, 1, null);
   for (const e of Array.isArray(todos) ? todos : []) if (e) put(e.sid, e.cwd, e.key, Number.isFinite(e.at) ? e.at * 1000 : 0, 2, null);
-  const lim = Number.isSafeInteger(max) && max > 0 ? Math.min(max, PAST_LIST_MAX) : PAST_LIST_MAX;
+  const lim = Number.isSafeInteger(max) && max > 0 ? Math.min(max, PAST_SCAN_MAX) : PAST_LIST_MAX;
   return [...by.values()].sort((a, b) => b.atMs - a.atMs).slice(0, lim).map((x) => ({ sid: x.sid, cwd: x.cwd, title: x.title, atMs: x.atMs, wsId: x.wsId, closedAt: x.closedAt }));
 }
 // 한 줄의 표시(순수). dec 는 decideTodoOpen 의 결과다. 기록 파일이 없는 대화는 이어 열 수 없으므로 줄을 만들지 않는다(null)
@@ -7729,7 +7755,7 @@ const api = {
   DROP_MAX, DROP_PATH_MAX, validDropPath, shellQuote, buildDropPaste, buildDropText, buildDropMessage, readDropWhy, readDropCan, readDropRate, readDropGate, READ_DROP_RATE_MAX, READ_DROP_RATE_MS, readDropPlan, readDropInsert, dropNoticeKey, isLineNavKey, isBufNavKey, isPromptBorder, promptEdgeRows, bufNavSeq, isStepKey, stepTarget, isFoldKey, foldTarget, arrowInput,
   validModelId, shortModelName, validTranscriptPath, pathInside, parseTranscriptModel, parseAgentFile, buildAgentParty, isDevAgentName, summarizeSubs, MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, MERMAID_COLOR_KEYS, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, isUnderMaruRootById, validSubFileName, parseSubType, PARTY_MAX,
   hasBadChars, isSafeQuestStart, parseAgentState, parseAgentRecord, effectiveAgent, escInterrupted, refineAgentAt, ESC_IDLE_MS, isSessionId, resolveRoot, keyToSeq, isNewlineKey, isShiftEnter, imeCanReset, isClaudeUi, levelInfo, parseSuggestions, cleanQuestText, parseTodos, todosFromSuggestions, resolveTodos, todoKey, todoStarred, matchTodo, fillNoticeKey, sanitizeHostEnv, bgCount, showSubs, agentStatusText, TODO_MAX, isShellProcessName, isUserInput, bpStep, fillStep, retryCheck, sessionUuidOf, workspacesToSave, workspacesJson, decideRestore, pickAliveAt, startupMode, resumeFailureDecision, noteVisible, shouldDropPrev, resumeSessionsOn, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS, RESUME_RECENT_MS, RETRY_TTL_MS, READY_QUIET_MS, TODO_SRC_MAX_BYTES, TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, validSessionUuid, validSrcCwd, parseTodoSrc, readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, endedResumeVerdict, claudeSeenStep, restartTicketOk, RESTART_TICKET_MS, endedResumeRecent, ENDED_RESUME_SLACK_MS, validSkillName, mergeSkillNames,
-  PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge, pastRowView, pastAgo, pastNoticeKey, pastSkipRecent, PAST_MAX_BYTES,
+  PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge, pastRowView, pastAgo, pastNoticeKey, pastSkipRecent, PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk,
   READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX, readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey,
   parseBattery, parseDiskFree, parseUsage, usageView, usageLevel, fmtUsageReset, fmtUsageAge, USAGE_MAX_BYTES, parseLogEvents, mergeBriefing, rcScan, draftStep, rcView, readCanSendForce, readForceOk, readSendRoute, readSendRouteLock, clearPrevSid, prevSidDrop, termPerm, termPermSig, termPermCanPick, termPermKind, readForceBase, readCanSendScreen, readScreenBase, readScreenCtx, readScreenOk, wsRevealVerdict, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, rcCanSend, rcCanSendConfirmed, rcResendVerdict, rcOnFailed, RC_FAIL_MAX_MS, readTouchedKey, READ_TOUCH_SRCS, rcMarkerOk, RC_PENDING_MS, RC_MARKER_MS, RC_TAIL_MAX,
   readRegular, cleanName, welcomeView, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes, welcomeDog, CONFETTI_N, CONFETTI_MS,defaultLang, validateProfile, parseProfile, loadProfile, saveProfile, NAME_MAX_CHARS,
