@@ -7145,7 +7145,7 @@ t('이미지 붙이기 연결(소스 검사)', () => {
   assert.ok(imgs.includes("'\\x1b[200~' + p + '\\x1b[201~'") && imgs.includes('pastePathOk(p)'));
   // 경로는 Map 에서만: 렌더러가 준 문자열은 표 조회에만 쓰고 경로로 쓰지 않는다
   const wi = fn('async function readSendWithImages(', '\n}\n');
-  assert.ok(wi.includes('pasteTokens.get(t)') && wi.includes('ents.map((v) => v.path)') && wi.includes('v.wsId === w.id') && wi.includes('tk.length > 4'));
+  assert.ok(wi.includes('pasteTokens.get(t)') && wi.includes('ents.map((v) => v.path)') && wi.includes('v.wsId === w.id') && wi.includes('tk.length > L.READ_ATT_MAX') && L.READ_ATT_MAX === 10 && L.READ_ATT_MAX <= 20);
   assert.ok(!/path\.join\([^)]*arg\./.test(main.slice(main.indexOf("ipcMain.handle('read:paste-image'"), main.indexOf('async function readSendImages('))));
   // 발신 창 확인
   for (const ch of ["ipcMain.handle('read:paste-image', async (e, id) => {\n  const w = wsFrom(e, id);", "ipcMain.handle('read:paste-drop', (e, id, token) => {\n  const w = wsFrom(e, id);"]) assert.ok(main.includes(ch), ch);
@@ -7158,7 +7158,7 @@ t('이미지 붙이기 연결(소스 검사)', () => {
   assert.ok(main.includes('setInterval(cleanOldPastes, 6 * 3600 * 1000).unref()') && main.includes('const FAKE_IMG = !!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)') && pi.includes('if (FAKE_IMG)') && wi.includes('if (FAKE_IMG)'));
   assert.ok(imgs.includes("'img-screen'") && imgs.includes("'img-unsent'") && !imgs.includes("'first-unsent'") && !imgs.includes("'first-screen'") && imgs.includes('L.isClaudeFront(termProc(w), w.claudeProc)') && imgs.includes('L.readFirstBase('));
   assert.ok(ren.includes('if (readPasting) return;') && ren.includes("readAtts.length > 0) { readNoteKey = 'fillatt'") && ren.includes('Lib.actSinceQuestion(readActItems, readItems)') && ren.includes('readBody.scrollHeight !== h0') && ren.includes('readActGen++'));
-  assert.ok(pre.includes("'read:paste-image'") && pre.includes("'read:paste-drop'") && pre.includes('tokens.slice(0, 4)') && pre.includes('slice(0, 64)'));
+  assert.ok(pre.includes("'read:paste-image'") && pre.includes("'read:paste-drop'") && pre.includes('tokens.slice(0, ' + L.READ_ATT_MAX + ')') && pre.includes('slice(0, 64)'));
   assert.ok(ren.includes('window.maru.readPasteImage(id)') && ren.includes("it.type.startsWith('image/')") && ren.includes('readAttSaved'));
 });
 

@@ -565,7 +565,7 @@ function wsState(w) {
 }
 // ---- 읽기 화면 입력창의 붙여넣은 이미지: main 이 클립보드에서 직접 읽어 STATE_DIR/paste/<hex>.png 로 쓴다. 렌더러는 경로를 모르고 표(token)만 가진다 ----
 const PASTE_NAME_RE = /^[0-9a-f]{32}\.png$/;
-const PASTE_MAX_BYTES = 10 * 1024 * 1024; const PASTE_PER_WS = 8;
+const PASTE_MAX_BYTES = 10 * 1024 * 1024; const PASTE_PER_WS = 12; // 한 번에 붙이는 수(READ_ATT_MAX)보다 조금 크게: 보내는 중인 표가 잠깐 겹친다
 const pasteTokens = new Map(); // token -> { path(실제 파일 경로; 가짜 모드는 null), wsId, at }
 const pasteDir = () => path.join(STATE_DIR(), 'paste');
 // 폴더를 준비한다(없으면 모드 700; 링크·폴더가 아니면 null). 경로 또는 null
@@ -3314,7 +3314,7 @@ ipcMain.handle('read:send', async (e, arg) => {
 // ---- 읽기 화면 입력창: 이미지 붙이기 ----
 // 클립보드의 이미지를 main 이 직접 읽어 파일로 쓰고 표(token)만 돌려준다. 경로는 렌더러에 주지 않는다
 const FAKE_IMG = !!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK); // 시험 전용: 어떤 개발용 화면 모드에서도 실제 클립보드·디스크·세션 쓰기를 건드리지 않는다
-const PASTE_PIXELS_MAX = 40000000; const PASTE_TOTAL_MAX = 32;
+const PASTE_PIXELS_MAX = 40000000; const PASTE_TOTAL_MAX = 48;
 const PASTE_TOKEN_MS = 24 * 3600 * 1000;
 function pastePurgeOld() { const now = Date.now(); for (const [k, v] of [...pasteTokens]) if (!v || !Number.isFinite(v.at) || now - v.at > PASTE_TOKEN_MS) pasteForget(k); } // 파일을 지우는 기한(24시간)과 같다. 렌더러가 잃어버린 표가 상한을 계속 채우지 않게 한다
 const pasteBusy = new Set(); // 진행 중인 붙여넣기 요청이 있는 작업 공간 id
@@ -3409,7 +3409,7 @@ function pastePathOk(p) {
 // 이미지가 있는 보내기의 입구. tokens 는 이 작업 공간의 살아 있는 표여야 한다. 경로는 pasteTokens 에서만 나온다
 async function readSendWithImages(w, arg) {
   const tk = arg.tokens;
-  if (tk.length > 4 || !tk.every((t) => typeof t === 'string' && t.length <= 64) || new Set(tk).size !== tk.length) return { ok: false, reason: 'invalid' };
+  if (tk.length > L.READ_ATT_MAX || !tk.every((t) => typeof t === 'string' && t.length <= 64) || new Set(tk).size !== tk.length) return { ok: false, reason: 'invalid' };
   const ents = tk.map((t) => pasteTokens.get(t));
   if (!ents.every((v) => v && v.wsId === w.id)) return { ok: false, reason: 'invalid' };
   if (typeof arg.text !== 'string') return { ok: false, reason: 'invalid' };
