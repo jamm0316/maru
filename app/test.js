@@ -5508,6 +5508,20 @@ t('talkParse marks: 정상(manual·auto), 대화 항목은 그대로', () => {
   assert.deepStrictEqual(r.marks, [{ at: 1700000030, kind: 'compact', trigger: 'manual' }, { at: 1700000040, kind: 'compact', trigger: 'auto' }, { at: 1700000050, kind: 'compact', trigger: 'auto' }]);
   assert.deepStrictEqual(r.items, L.talkParse(base).items); assert.strictEqual(r.items.length, 2); assert.strictEqual(r.more, false);
 });
+t('talkParse marks: 답한 질문 표지(kind ask)는 질문과 답만 담는다', () => {
+  const line = (o) => JSON.stringify({ v: 1, at: 1700000010, role: 'mark', kind: 'ask', ...o });
+  const user = JSON.stringify({ v: 1, at: 1700000000, role: 'user', text: '질문' });
+  const marks = (...ls) => L.talkParse([user, ...ls].join('\n')).marks;
+  assert.deepStrictEqual(marks(line({ qa: [{ q: '어느 쪽?', a: '첫째 (권장)' }, { q: '둘째\n질문', a: '직접 쓴 답', extra: 1 }] })), [{ at: 1700000010, kind: 'ask', qa: [{ q: '어느 쪽?', a: '첫째 (권장)' }, { q: '둘째 질문', a: '직접 쓴 답' }] }]);
+  assert.deepStrictEqual(marks(line({ qa: [{ q: '', a: 'x' }, { q: 'q', a: 5 }, null, { q: '남는 질문', a: '남는 답' }] })), [{ at: 1700000010, kind: 'ask', qa: [{ q: '남는 질문', a: '남는 답' }] }]);
+  for (const bad of [{}, { qa: 'x' }, { qa: [] }, { qa: [{ q: ' ', a: ' ' }] }, { qa: [{ q: 'q' }] }]) assert.deepStrictEqual(marks(line(bad)), []);
+  const many = marks(line({ qa: Array.from({ length: 9 }, (_, i) => ({ q: 'q' + i, a: 'a' + i })) }));
+  assert.strictEqual(many[0].qa.length, L.TALK_ASK_QA_MAX);
+  const long = marks(line({ qa: [{ q: '가'.repeat(900), a: '나'.repeat(900) + '\u001b[31m' }] }))[0].qa[0];
+  assert.strictEqual([...long.q].length, L.TALK_ASK_Q_MAX); assert.strictEqual([...long.a].length, L.TALK_ASK_A_MAX); assert.ok(!long.a.includes('\u001b'));
+  const rj = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(rj.includes("if (m && m.kind === 'ask' && Array.isArray(m.qa)) return readAskedEl(m);") && rj.includes("readMarks.some((m) => m.kind !== 'ask' && m.at >= lastAt)"), '답한 질문 표지는 압축 표지로 세지 않는다');
+});
 t('talkParse marks: 모르는 kind·at 이 수가 아님·깨진 줄은 버린다', () => {
   const r = L.talkParse([tl('user', '질문'), tm({ kind: 'other' }), tm({ kind: undefined }), tm({ at: '5' }), tm({ at: null }), tm({ at: -1 }), tm({ at: 0 }), '{깨짐 "mark"', tm({ role: 'mark2' }), tm({ at: 1700000099 })].join('\n'));
   assert.deepStrictEqual(r.marks, [{ at: 1700000099, kind: 'compact', trigger: 'manual' }]);

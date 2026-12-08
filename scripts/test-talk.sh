@@ -928,6 +928,43 @@ c = [x["command"] for x in h]
 assert c[0].endswith("agent-state.sh busy") and any(x.endswith("child-reports.sh") for x in c)
 ' "$REPO/.claude/settings.json"
 
+echo "== 답한 질문 표지(post AskUserQuestion): 기록 파일에 질문과 고른 답 한 줄"
+clean
+ASKIN="{'questions':[{'question':'어느 쪽으로 할까요?','header':'방식','multiSelect':False,'options':[{'label':'첫째','description':'설명 글'},{'label':'둘째','description':'d'}]},{'question':'범위는요?','header':'범위','multiSelect':True,'options':[{'label':'가','description':'d'},{'label':'나','description':'d'}]}]}"
+ASKRES="{'tool_response':{'questions':[],'answers':{'어느 쪽으로 할까요?':'첫째','범위는요?':'가, 나'}}}"
+tla post AskUserQuestion ask0 "$ASKIN" "$ASKRES"; rc=$?
+checkall "기록 파일이 없으면 표지를 쓰지 않음(활동 줄만)" [ $rc = 0 ] '&&' [ ! -e "$F" ] '&&' [ -f "$AF" ]
+tl user "$(UIN '질문 전의 말')"
+tla post AskUserQuestion ask1 "$ASKIN" "$ASKRES"; rc=$?
+checkall "post: exit 0, 출력 없음" [ $rc = 0 ] '&&' [ ! -s "$T/so" ] '&&' [ ! -s "$T/se" ]
+check "표지 한 줄: 키와 순서" [ "$(q 'list(lines[-1])')" = "['v', 'at', 'role', 'kind', 'qa']" ]
+check "질문과 고른 답만 담김(선택지·설명 없음)" [ "$(q '(lines[-1]["role"],lines[-1]["kind"],lines[-1]["qa"])')" = "('mark', 'ask', [{'q': '어느 쪽으로 할까요?', 'a': '첫째'}, {'q': '범위는요?', 'a': '가, 나'}])" ]
+check "기록 파일 모드 600" [ "$(mode_of "$F")" = 600 ]
+n0=$(nlines)
+tla post AskUserQuestion ask2 "$ASKIN" "{'tool_response':{'is_error':True,'answers':{'어느 쪽으로 할까요?':'첫째'}}}"
+tla post AskUserQuestion ask3 "$ASKIN" "{'tool_response':'글로 온 결과'}"
+tla post AskUserQuestion ask4 "{'questions':'x'}" "$ASKRES"
+tla post Bash ask5 "$ASKIN" "$ASKRES"
+tla pre AskUserQuestion ask6 "$ASKIN" "$ASKRES"
+check "실패한 질문·답 없는 결과·틀린 꼴·다른 도구·pre 는 표지를 쓰지 않음" [ "$(nlines)" = "$n0" ]
+tla post AskUserQuestion ask7 "{'questions':[{'question':'줄\\n바꿈 질문','options':[]}],'answers':{'줄\\n바꿈 질문':'입력 쪽 답'}}" "{'tool_response':{}}"
+check "tool_response 에 답이 없으면 tool_input 의 answers 를 쓰고 줄바꿈은 공백" [ "$(q 'lines[-1]["qa"]')" = "[{'q': '줄 바꿈 질문', 'a': '입력 쪽 답'}]" ]
+
+tla post AskUserQuestion ask8 "{'questions':[{'question':'여럿?','options':[]}]}" "{'tool_response':{'answers':{'여럿?':['가','나']},'interrupted':False}}"
+check "목록 꼴 답은 쉼표로 잇는다" [ "$(q 'lines[-1]["qa"]')" = "[{'q': '여럿?', 'a': '가, 나'}]" ]
+n0=$(nlines)
+tla post AskUserQuestion ask9 "$ASKIN" "{'tool_response':{'interrupted':True,'answers':{'어느 쪽으로 할까요?':'첫째'}}}"
+check "끊긴 질문은 표지를 쓰지 않음" [ "$(nlines)" = "$n0" ]
+tla post AskUserQuestion ask10 "{'questions':[{'question':'q%d' % i,'options':[]} for i in range(7)]}" "{'tool_response':{'answers':dict(('q%d' % i, 'a'*900) for i in range(7))}}"
+check "질문 4개까지, 답 500자까지" [ "$(q '(len(lines[-1]["qa"]), len(lines[-1]["qa"][0]["a"]))')" = "(4, 500)" ]
+printf '%s' '{"v":1,"at":1,"role":"user","text":"끊긴' >> "$F"; chmod 644 "$F"
+tla post AskUserQuestion ask11 "$ASKIN" "$ASKRES"
+checkall "끊긴 마지막 줄 뒤에서 줄을 바꿔 쓰고 모드를 600 으로 맞춤" [ "$(tail -1 "$F" | "$REAL_PY" -I -c 'import json,sys;print(json.loads(sys.stdin.read())["kind"])')" = ask ] '&&' [ "$(mode_of "$F")" = 600 ]
+clean; mkdir -p "$APP"; : > "$T/elsewhere-ask"; ln -s "$T/elsewhere-ask" "$F"
+tla post AskUserQuestion ask12 "$ASKIN" "$ASKRES"
+check "기록 파일이 심볼릭 링크이면 쓰지 않음" [ ! -s "$T/elsewhere-ask" ]
+rm -f "$F"
+
 echo "== 실제 data/ 에 쓰지 않음"
 if [ -f "$T/stamp" ]; then
   # 열려 있는 실제 세션이 훅으로 다른 이름의 기록 파일을 쓸 수 있으므로, 이 시험이 쓰는 세션 값(sess-12345678·outside-12345 등)의 파일만 본다

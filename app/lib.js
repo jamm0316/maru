@@ -6870,6 +6870,7 @@ function talkSurface(blocks, mdTruncated) {
   const s = surfaceParse(blocks[at].text);
   if (s.ok && !s.truncated) blocks[at] = { t: 'surface', title: s.title, sub: s.sub, parts: s.parts, next: s.next, truncated: false }; // 뒤를 읽지 못한 블록은 바꾸지 않는다: 코드 블록이 원문을 다 보인다
 }
+const TALK_ASK_QA_MAX = 4; const TALK_ASK_Q_MAX = 300; const TALK_ASK_A_MAX = 500; // 답한 질문 표지(kind ask)의 상한
 const TALK_MARKS_MAX = 50; // 돌려줄 구분 표지 수(최근 것)
 // 기록 파일에서 role 이 mark 인 줄 -> [{ at, kind:'compact', trigger:'manual'|'auto' }] (오래된 것부터, 최대 50개). 모르는 kind·at 이 수가 아닌 줄은 버린다
 // 기록 글에서 압축 표시 줄(role mark)을 뺀다(순수). 마지막 줄 판정(talkLastTwo)에 넘기기 전에 쓴다: 표시 줄은 대화 줄이 아니므로 "마지막 사용자 글"·"마지막 줄의 역할"을 바꾸면 안 된다
@@ -6945,8 +6946,19 @@ function talkMarks(lines) {
     let o; try { o = JSON.parse(ln); } catch { continue; }
     if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
     const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
-    if (!has('role') || o.role !== 'mark' || !has('kind') || o.kind !== 'compact') continue;
+    if (!has('role') || o.role !== 'mark' || !has('kind') || (o.kind !== 'compact' && o.kind !== 'ask')) continue;
     if (!has('at') || typeof o.at !== 'number' || !Number.isFinite(o.at) || o.at <= 0) continue;
+    if (o.kind === 'ask') { // 답한 질문: 질문과 고른 답만 담는다(4개까지). 꼴이 틀린 항목은 버리고, 남는 것이 없으면 표지를 버린다
+      const qa = [];
+      for (const x of has('qa') && Array.isArray(o.qa) ? o.qa.slice(0, TALK_ASK_QA_MAX) : []) {
+        if (!x || typeof x !== 'object' || typeof x.q !== 'string' || typeof x.a !== 'string') continue;
+        const q = [...cleanQuestText(x.q.slice(0, 4000).replace(/\s+/g, ' '))].slice(0, TALK_ASK_Q_MAX).join('').trim();
+        const a = [...cleanQuestText(x.a.slice(0, 4000).replace(/\s+/g, ' '))].slice(0, TALK_ASK_A_MAX).join('').trim();
+        if (q && a) qa.push({ q, a });
+      }
+      if (qa.length) out.push({ at: o.at, kind: 'ask', qa });
+      continue;
+    }
     out.push({ at: o.at, kind: 'compact', trigger: has('trigger') && o.trigger === 'manual' ? 'manual' : 'auto' });
   }
   return out.length > TALK_MARKS_MAX ? out.slice(out.length - TALK_MARKS_MAX) : out;
@@ -7777,7 +7789,7 @@ const api = {
   MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memNewNames, memFileNames, memToastView, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
-  talkParse, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
+  talkParse, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX, TALK_ASK_A_MAX, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
   talkUserSys, readUserParts, READ_USER_PASTE_MAX, readUserImgNums, READ_USER_IMG_MAX, READ_ATT_MAX, transcriptImageOf, transcriptImagePick, READ_IMG_DATA_MAX, transcriptImageMeta, transcriptIndexPick, cachePut, readImgNoKeep, READ_IMG_URL_MAX, READ_IMG_NO_HOLD,
   READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readSideShown, readTailStep, readFillPlan, readFillPrevNext, readTermWait, readTermMax, readTermWidth, readIsNumText, readTableAligns, readParseStore, readStoreSet, readDefault, readStoreStart, READ_SEND_MAX, readCleanSend, READ_PASTE_MIN_CHARS, READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, slashTokenAt, slashTokenFill, talkDropMarks, talkPreview, wsTimeLabel, TALK_PREVIEW_MAX, wsPreviewOn, askPickStep, askSelState, readPasteInfo, readPasteJoin, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold, READ_FILL_MAX, readFillClean, readFillPush, readFillTake, readFillView, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale, COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillAppend,ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, ASK_ANCESTOR_MAX, ASK_MIN_LEFT_SEC, ASK_ACK_MS, askParseRequest, askRequestIdent, askAncestorStep, askAncestorOf, askWantOn, askTimeLeftOk, askAckState, askPubHex, askSignText, askRemainingSec, askView, askBuildAnswer, askAnswerJson, readCanSend, readCanSendFirst, readFirstBase, promptBoxCheck, promptGhost, promptBoxImages, firstSendVerdict, READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown, stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS, READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,

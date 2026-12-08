@@ -453,7 +453,7 @@ function askPoll() {
 }
 const askViewOf = (w) => (w.id === activeId && w.ask ? L.askView(w.ask) : null);
 const askLeftOf = (w) => w.id === activeId && !!w.askLeft && Date.now() / 1000 < w.askLeft.until; // 질문이 떠 있다가 그 작업 공간을 떠나거나 창이 숨어 카드가 사라졌다: 터미널에서 답하게 된다
-const askedViewOf = (w) => (w.id === activeId && w.askedRec ? { id: w.askedRec.id, by: w.askedRec.by, state: w.askedRec.state, answers: w.askedRec.answers.map((a) => ({ head: a.head, value: a.value })) } : null);
+const askedViewOf = (w) => (w.id === activeId && w.askedRec ? { id: w.askedRec.id, by: w.askedRec.by, state: w.askedRec.state, at: w.askedRec.at, answers: w.askedRec.answers.map((a) => ({ head: a.head, value: a.value })) } : null);
 const talkCache = new Map(); // 작업 공간 id -> { sid, mtime, size, key, res }
 // 활동 기록 파일(<세션 값>.act.jsonl; 한 턴의 도구 호출). 대화 기록 파일과 같은 폴더·같은 조건
 const actFileOf = (sid) => (ROOT && L.isSessionId(sid) ? path.join(STATE_DIR(), sid + '.act.jsonl') : null);
@@ -4076,8 +4076,8 @@ function fakeTalkRes() {
   }
   if (!fakeTalk && TEST_UI === 'readlivedone') { // 시험 전용: 턴이 끝난 대화(마지막 항목이 답변). 질문 82초 뒤에 답변. 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 300; const row = (at, role, text) => JSON.stringify({ v: 1, at, role, text });
-    const r = L.talkParse([row(t0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(t0 + 20, 'assistant', '## 점검 목록\n\n- 첫째 구역\n'), row(t0 + 100, 'user', '둘째 구역의 항목을 확인해 줘.'), row(t0 + 182, 'assistant', '## 결과\n\n- 둘째 구역: 이상 없음\n')].join('\n'));
-    fakeTalk = { key: 'fake', items: r.items, more: r.more };
+    const r = L.talkParse([row(t0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(t0 + 20, 'assistant', '## 점검 목록\n\n- 첫째 구역\n'), row(t0 + 100, 'user', '둘째 구역의 항목을 확인해 줘.'), JSON.stringify({ v: 1, at: t0 + 130, role: 'mark', kind: 'ask', qa: [{ q: '둘째 구역에서 어느 항목부터 볼까요?', a: '출입문 (권장)' }, { q: '결과를 어디에 적을까요?', a: '점검 목록 문서에 바로 적는다' }] }), row(t0 + 182, 'assistant', '## 결과\n\n- 둘째 구역: 이상 없음\n')].join('\n'));
+    fakeTalk = { key: 'fake', items: r.items, more: r.more, marks: r.marks };
   }
   if (!fakeTalk && (TEST_UI === 'readlive' || TEST_UI === 'readbusy' || TEST_UI === 'readstop')) { // readbusy·readstop 도 같은 가짜 대화(작업 중) // 시험 전용: 마지막 항목이 답 없는 질문인 대화(턴 도중). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
