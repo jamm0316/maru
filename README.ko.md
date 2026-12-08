@@ -146,7 +146,7 @@ npm start
 
 ## 문서
 
-전체 운영 설명서는 [docs/manual.ko.md](docs/manual.ko.md)입니다. CLI(`maru doctor`, `maru status` 등), 설정, 스쿼드, 선택 기능인 텔레그램 연동, 권한 모델을 다룹니다.
+전체 운영 설명서는 [docs/manual.ko.md](docs/manual.ko.md)입니다. 영어판은 [docs/manual.md](docs/manual.md)입니다. CLI(`maru doctor`, `maru status` 등), 설정, 스쿼드, 선택 기능인 텔레그램 연동, 권한 모델을 다룹니다.
 
 ## 기여
 
