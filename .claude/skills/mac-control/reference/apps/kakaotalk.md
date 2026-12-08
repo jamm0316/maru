@@ -31,3 +31,10 @@ AppleScript 사전이 없어 화면 조작(마지막 수단)으로만 다룬다.
 - `~`는 shift+키 50, `!`는 shift+키 18로 입력된다(검증함).
 - 이모티콘 패널은 한 세트가 한 화면에 다 안 보인다. 패널 위에 커서를 두고 휠 이벤트(-10 단위 여러 번)로 스크롤해 아래 행을 찾는다. 전송 직후에는 첫 클릭이 포커스만 잡고 패널이 안 열릴 수 있으니, 창 목록에 "Window"가 생겼는지 확인하고 안 열렸으면 한 번 더 누른다.
 - 움직이는 스티커는 미리보기를 시간차로 두 번 찍어 프레임이 달라지는지 보면 어떤 동작인지 확인할 수 있다.
+
+## 더 빠른 길: 접근성 값 넣기 (검증함)
+- 채팅 목록은 `table 1 of scroll area 1 of window "카카오톡"`의 행으로 읽힌다. 행마다 `value of static texts of UI element 1 of row i`가 방 이름·시각을 준다. 300행 가까이 훑어도 수십 초 안에 끝난다(`entire contents`보다 훨씬 빠름).
+- 방 열기: `select row N of table 1 of scroll area 1` 뒤 `key code 36`(Return). 좌표 클릭이 필요 없다. 나와의 채팅은 내 이름 한 줄로 보인다.
+- 입력: 대화창 `scroll area` 안의 `text area 1`에 `set value of … to "한글 섞인 문장"`을 넣으면 입력기와 상관없이 한글이 그대로 들어간다. 키 코드 변환이 필요 없다.
+- 보내기: 전송 버튼은 접근성 버튼 목록에 없고, 좌표 클릭(CGEvent)도 보내지 못했다. 창을 `AXRaise`하고 `frontmost` 로 둔 뒤 `key code 36`(Return)을 보내면 전송된다.
+- 화면 확인 전에 대화창을 `AXRaise`한다. 다른 앱 창이 위에 있으면 `screencapture -R`에 그 앱이 찍힌다.
