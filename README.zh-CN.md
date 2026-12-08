@@ -2,6 +2,8 @@
 
 # Maru
 
+[![CI](https://github.com/jamm0316/maru/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jamm0316/maru/actions/workflows/ci.yml)
+
 **多个 agent，一次对话。**
 
 Maru 是你的 agent 总管。它把活儿分派下去，记住谁做了什么，再以一个人的口吻回复你。它是一个运行 Claude Code 的 macOS 桌面应用（Electron，底层是 shell 和 Python 脚本），直接使用你已有的 Claude 订阅，不需要额外的 API key。

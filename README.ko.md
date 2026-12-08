@@ -2,6 +2,8 @@
 
 # Maru
 
+[![CI](https://github.com/jamm0316/maru/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jamm0316/maru/actions/workflows/ci.yml)
+
 **에이전트는 여럿, 대화는 하나.**
 
 Maru는 여러 에이전트를 맡아 주는 총괄 비서입니다. 일은 나눠 맡기고, 누가 무엇을 했는지 기억해 두었다가, 한 사람처럼 답합니다. Claude Code를 실행하는 macOS 데스크톱 앱(Electron, 아래에 셸·Python 스크립트)이라서 이미 쓰는 Claude 구독으로 동작합니다. 추가 API 키는 필요 없습니다.
