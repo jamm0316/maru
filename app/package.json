@@ -1,6 +1,6 @@
 {
   "name": "maru-app",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "마루 데스크톱 앱 (터미널 + 주변 패널)",
   "main": "main.js",
@@ -203,6 +203,10 @@
       {
         "from": "../docs/manual.ko.md",
         "to": "payload/docs/manual.ko.md"
+      },
+      {
+        "from": "../docs/manual.md",
+        "to": "payload/docs/manual.md"
       },
       {
         "from": "../.claude/agents",

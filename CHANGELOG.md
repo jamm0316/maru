@@ -6,7 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-> **Signing change.** Starting with this change, Maru builds use a fixed self-signed certificate. When you move from an ad-hoc signed build (1.3.0 or earlier), reset the permissions once. Open macOS System Settings, remove the Maru entries (Accessibility, Screen Recording and others), and add them again. Later updates keep the permissions. Self-signing does not remove the macOS first-launch warning (Gatekeeper).
+## [1.4.0] - 2026-12-08
+
+> **Signing change.** Starting with this version, Maru builds use a fixed self-signed certificate. When you move from an ad-hoc signed build (1.3.0 or earlier), reset the permissions once. Open macOS System Settings, remove the Maru entries (Accessibility, Screen Recording and others), and add them again. Later updates keep the permissions. Self-signing does not remove the macOS first-launch warning (Gatekeeper).
 
 ### Added
 - Reading view: the thread keeps the questions you answered and the options you chose.
@@ -16,6 +18,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A script creates a self-signed signing certificate. The bundle check fails a certificate-signed build whose designated requirement is pinned to a cdhash.
 - CI runs the tests on GitHub Actions for every push and pull request.
 - Contributor documents: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, and issue and pull request templates.
+- An English operations manual, `docs/manual.md`. The app bundle includes it.
 - mac-control docs: a KakaoTalk send script, KakaoTalk accessibility and Return-to-send notes, and a Calendar all-day event end-date pitfall.
 
 ### Changed
@@ -27,6 +30,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Reading view: text that starts with a path is no longer read as a slash command.
 - Reading view: the notice for an old conversation no longer tells you to continue in the terminal.
 - Reading view: an answer is no longer drawn in part.
+- The English Telegram notice in the app now points to the English manual.
 - mac-control docs: the KakaoTalk document blank lines are aligned.
 
 ## [1.3.0] - 2026-12-05
@@ -208,7 +212,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/jamm0316/maru/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/jamm0316/maru/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/jamm0316/maru/compare/v1.1.8...v1.2.0
 [1.1.8]: https://github.com/jamm0316/maru/compare/v1.1.7...v1.1.8

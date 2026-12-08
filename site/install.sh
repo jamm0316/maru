@@ -5,7 +5,7 @@
 # to /Applications (or ~/Applications if that is not writable), then opens it.
 # It never uses sudo. Files fetched with curl carry no macOS "quarantine" mark, so
 # Gatekeeper's download check is skipped; the SHA-256 below is the only integrity check.
-# Maru is not signed or notarized. By running this you trust this repository.
+# Maru is signed with a self-signed certificate and is not notarized. By running this you trust this repository.
 #
 # The four constants below are rewritten for each release by site/set-release.sh.
 VERSION="1.3.0"
