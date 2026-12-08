@@ -146,7 +146,7 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 
 ## Docs
 
-The full operator manual is [docs/manual.ko.md](docs/manual.ko.md). It is currently Korean only (an English version is not written yet). It covers the CLI (`maru doctor`, `maru status` and others), settings, squads, the optional Telegram bridge, and the permission model.
+The full operator manual is [docs/manual.md](docs/manual.md). A [Korean version](docs/manual.ko.md) is also available. It covers the CLI (`maru doctor`, `maru status` and others), settings, squads, the optional Telegram bridge, and the permission model.
 
 ## Contributing
 

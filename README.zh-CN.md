@@ -146,7 +146,7 @@ npm start
 
 ## 文档
 
-完整的运维手册是 [docs/manual.ko.md](docs/manual.ko.md)，目前只有韩文版（尚无英文或中文版）。内容涵盖 CLI（`maru doctor`、`maru status` 等）、设置、squad、可选的 Telegram 接入以及权限模型。
+完整的运维手册是 [docs/manual.md](docs/manual.md)（英文版），另有[韩文版](docs/manual.ko.md)，尚无中文版。内容涵盖 CLI（`maru doctor`、`maru status` 等）、设置、squad、可选的 Telegram 接入以及权限模型。
 
 ## 参与贡献
 
