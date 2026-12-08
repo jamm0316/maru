@@ -587,7 +587,7 @@ const en = {
   'cal.toggle': 'Show events', 'cal.off': 'Off', 'cal.pending': 'Reading…', 'cal.ok': ['Read OK · {n} event', 'Read OK · {n} events'], 'cal.fail': "Couldn't read events — allow Calendar access", 'cal.ask': 'The system will ask for Calendar access on the first read',
   'set.tg.name': 'Telegram', 'set.tg.desc': 'Optional: give Maru instructions from your phone.',
   'tg.running': 'Always-on session is running', 'tg.registered': 'Registered to start at login',
-  'tg.off': 'Not set up — see the Telegram section of docs/manual.ko.md (Korean only) and scripts/telegram.sh status',
+  'tg.off': 'Not set up — see “Instructing Maru through Telegram” in docs/manual.md and scripts/telegram.sh status',
   'set.mem.name': 'Memory folder', 'set.mem.desc': 'Where reflection keeps memories and today\'s journal (only counts are shown; contents are never read).',
   'mem.ok': '{n} memories · today\'s journal: {j}', 'mem.journal.yes': 'yes', 'mem.journal.no': 'not yet', 'mem.none': "The memory folder doesn't exist yet — it appears after your first session ends",
   'upd.cta': 'Upgrade', 'upd.cta.aria': 'A new version is available. Open upgrade', 'upd.cta.live': 'A new version is available',

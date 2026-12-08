@@ -72,16 +72,18 @@ What it does:
 - Copies Maru to `/Applications` (or `~/Applications` if that is not writable). It never uses `sudo`, and it will not touch a running Maru. If Maru is already installed, it asks first and moves the old copy to the Trash.
 - Opens Maru. On first run Maru checks what it needs, shows what it will change, and asks you to confirm each step.
 
-The script skips macOS's download check (files fetched with `curl` are not quarantined), and the app is not signed or notarized. So you are trusting this repository. Read the script first: [site/install.sh](site/install.sh).
+The script skips macOS's download check (files fetched with `curl` are not quarantined), and the app is signed with a self-signed certificate and is not notarized. So you are trusting this repository. Read the script first: [site/install.sh](site/install.sh).
 
 ### Option B: download the dmg
 
 1. Download the latest `.dmg` from [Releases](../../releases) and drag Maru to Applications.
 2. Open it. On first run Maru checks what it needs, shows what it will change, and asks you to confirm each step.
 
+> Updating from 1.3.0 or earlier? Once, remove the Maru entries (Accessibility, Screen Recording and others) in System Settings and add them again. Later updates keep the permissions.
+
 #### First launch on macOS
 
-The dmg is **not signed or notarized**, so macOS blocks a dmg downloaded in a browser the first time. On macOS 15:
+The dmg is signed with a self-signed certificate and is **not notarized**, so macOS blocks a dmg downloaded in a browser the first time. On macOS 15:
 
 1. macOS shows "Maru.app Not Opened". Click **Done**, not Move to Trash.
 2. Open System Settings, then Privacy & Security.
@@ -94,7 +96,7 @@ Or remove the quarantine attribute in a terminal:
 xattr -dr com.apple.quarantine /Applications/Maru.app
 ```
 
-Either way, you are choosing to trust an unsigned build. If you would rather not, build from source (below) and read the code first.
+Either way, you are choosing to trust a self-signed, non-notarized build. If you would rather not, build from source (below) and read the code first.
 
 ### Option C: run from source
 
@@ -134,7 +136,7 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 ## Trust and limits
 
 - **Every session Maru asks for needs your click.** Maru never opens a session on its own. A confirmation window shows what will be handed over, and nothing starts until you click Open. You can also open a session under Maru yourself from the app. It is not a fully autonomous system.
-- **The dmg is not signed or notarized.** See "First launch on macOS" above.
+- **The dmg is self-signed and not notarized.** See "First launch on macOS" above.
 - **Not a secret between sessions.** Requests between Maru and its sessions carry a signature, but within the same macOS user account that key is not a secret. The confirmation window is the real safeguard, not the signature.
 - **Nothing installs on its own.** Maru proposes skills; you approve them.
 - **It uses your subscription's usage.** Reflection after a session and the nightly tidy-up each make Claude calls that count toward your usage. When recorded usage is near a limit (5-hour window at 90% or more, 7-day window at 95% or more), end-of-session and mid-session reflection and the main nightly tidy-up skip their call (the nightly catch-up for missed sessions and the reflection just before a conversation is compacted still run); change or disable these thresholds with `MARU_USAGE_GATE_5H` and `MARU_USAGE_GATE_7D` (0 turns one off). There is no setting that reduces how often they run otherwise; to stop them, run `./uninstall.sh`, which removes the hooks and the nightly job. If your login expires, reflection fails until you log in again.
