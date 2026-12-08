@@ -1,0 +1,223 @@
+# Changelog
+
+All notable changes to Maru are in this file.
+
+The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/). Maru follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+> **Signing change.** Starting with this change, Maru builds use a fixed self-signed certificate. When you move from an ad-hoc signed build (1.3.0 or earlier), reset the permissions once. Open macOS System Settings, remove the Maru entries (Accessibility, Screen Recording and others), and add them again. Later updates keep the permissions. Self-signing does not remove the macOS first-launch warning (Gatekeeper).
+
+### Added
+- Reading view: the thread keeps the questions you answered and the options you chose.
+- The menu bar dog runs while a session works and sits while it rests.
+- The past conversations window shows the conversations of the current folder and opens one in the same workspace.
+- The build reads the signing identity from the `MARU_SIGN_IDENTITY` environment variable.
+- A script creates a self-signed signing certificate. The bundle check fails a certificate-signed build whose designated requirement is pinned to a cdhash.
+- CI runs the tests on GitHub Actions for every push and pull request.
+- Contributor documents: `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, and issue and pull request templates.
+- mac-control docs: a KakaoTalk send script, KakaoTalk accessibility and Return-to-send notes, and a Calendar all-day event end-date pitfall.
+
+### Changed
+- Reading view: the image attachment limit in the input box rises from 4 to 10.
+- The app icon is now a dog face seen slightly from the side.
+
+### Fixed
+- Reading view: a slash command sent after `/compact` now runs.
+- Reading view: text that starts with a path is no longer read as a slash command.
+- Reading view: the notice for an old conversation no longer tells you to continue in the terminal.
+- Reading view: an answer is no longer drawn in part.
+- mac-control docs: the KakaoTalk document blank lines are aligned.
+
+## [1.3.0] - 2026-12-05
+
+### Added
+- Reading view: a permission card shows the tool permission question. If the top of the question is off screen, the card offers "No" only.
+- Reading view: the input box sends after a terminal screen check, and holds text typed while the session starts.
+- Reading view: a top bar with "Open terminal", "Stop", "Answer in terminal" and the model in use.
+- Reading view: "Reopen previous conversation" appears after `/clear`.
+- Reading view: pasted text appears as a card with a full-text window, and sent images appear above the message.
+- Reading view: a suggested prompt button replaces the input text and offers "Undo".
+- "Show in Finder", and paths in an answer open.
+- A past conversations window lists conversations of closed workspaces and reopens one.
+- The "+" on the project card puts a new project request in the input box.
+- `/first-meeting` can suggest first memories from your recent Claude Code conversations. It asks first and masks common secret shapes, and nothing is saved before you confirm.
+- A new app icon and tray icon.
+- An unread workspace has an orange ring around the dog face.
+
+### Changed
+- Reading view: if text typed in the terminal is waiting, the reading view clears that line first and then sends.
+- Reading view: a long message folds with "Show more".
+- Reading view: the working box stays when a session works again after an answer.
+- Reading view: switching workspaces shows the end of the conversation.
+- Reading view: a background task notice or a message from another agent is one short line.
+- Answer screen blocks: a `strip` value can be 60 characters, and long values become a list of lines.
+
+Full notes: [docs/releases/v1.3.0.md](docs/releases/v1.3.0.md)
+
+## [1.2.0] - 2026-12-03
+
+### Added
+- Workspace list: dog faces replace the status dot, with a status mark that differs in color and shape.
+- STATUS area: a pixel dog replaces the spinning circle.
+- Top bar: an "Upgrade" button appears when a new version exists and opens a popover.
+- First launch: a welcome step shows once after you enter your name.
+- Squads: `plan` and `design` join `dev` and `research`.
+- A Korean install copies the `korean-plain-writing` skill and adds a rules summary to the `CLAUDE.md` block.
+- A toast appears when a new memory file appears and opens the memory view.
+- Question cards show numbers when there are two or more questions.
+
+### Changed
+- Workspace list: an unread session has a white dot on the face, and the selected row has a white bar on its left edge.
+- Reading view: each `>` line of a quote is drawn on its own line.
+- Question card: after 9 minutes without an answer, the question goes to the terminal selection window with a reason line.
+- Question card: the question text is bold at 15px.
+
+Full notes: [docs/releases/v1.2.0.md](docs/releases/v1.2.0.md)
+
+## [1.1.8] - 2026-12-03
+
+### Added
+- The app accepts a question from a workspace that is not open, and the list shows it as waiting.
+- The input box note gives the reason when a slash command or image cannot join the queue during work.
+
+### Changed
+- A question from an unopened workspace goes to the terminal selection window after 9 minutes.
+- The slash command and image button is disabled during work.
+- Memory graph: pinch zoom is about 12 times faster, and scroll and wheel zoom are 2.5 times faster.
+
+### Fixed
+- The line that tells why a question card did not appear was empty. It now shows after the activity record arrives.
+
+Full notes: [docs/releases/v1.1.8.md](docs/releases/v1.1.8.md)
+
+## [1.1.7] - 2026-12-02
+
+### Changed
+- The instruction for each session tells the agent to draw flows, structures and sequences as mermaid blocks.
+
+Full notes: [docs/releases/v1.1.7.md](docs/releases/v1.1.7.md)
+
+## [1.1.6] - 2026-12-02
+
+### Added
+- The `/` list in the reading view includes skills and commands from installed plugins, up to 200 items.
+- The "waiting for an answer in the terminal" notice ends with one line that gives the reason.
+
+Full notes: [docs/releases/v1.1.6.md](docs/releases/v1.1.6.md)
+
+## [1.1.5] - 2026-12-02
+
+### Added
+- Reading view: a selection prompt card for terminal prompts that end with "Enter to confirm".
+- Reading view: a rating question card for terminal rating questions.
+- Both cards say the text was read from the terminal screen and have an "Answer in terminal" button.
+
+Full notes: [docs/releases/v1.1.5.md](docs/releases/v1.1.5.md)
+
+## [1.1.4] - 2026-12-01
+
+### Changed
+- Workspace list: an unread row has an accent-color border instead of a white dot.
+- Reading view: the reason for a refused drop shows under the input for four seconds.
+
+### Fixed
+- Mermaid: text and lines on a colored area switch between dark and light to keep contrast.
+- Reading view: an image the app could not decode, such as webp, is now converted to PNG and attached.
+
+Full notes: [docs/releases/v1.1.4.md](docs/releases/v1.1.4.md)
+
+## [1.1.3] - 2026-12-01
+
+### Added
+- Workspace list: each row shows the last message and its time.
+- Workspace list: a compacting session says so in its row.
+- Settings: "Last message in the workspace list" turns the last message off. The time stays.
+
+Full notes: [docs/releases/v1.1.3.md](docs/releases/v1.1.3.md)
+
+## [1.1.2] - 2026-11-30
+
+### Added
+- Compaction stays in the history as a divider line.
+- Enter during compaction holds your message and sends it when compaction ends.
+- Reading view: the git branch, and the worktree folder name, show next to the context meter.
+
+### Changed
+- The "compacting" status is a boxed, bold line.
+- Reading view: sending scrolls to the bottom.
+- Reading view: a strip cell keeps 120 characters, and long text draws as a list of rows.
+- Reading view: the answer-screen instruction tells the agent to write in the user's language.
+
+### Fixed
+- Question card: "Chat about this" waits to confirm that the hook received it.
+- Question card: Enter in the "Other" box no longer sends during a Korean (IME) composition.
+- Question card: an empty "Other" box says why the answer cannot be sent.
+
+Full notes: [docs/releases/v1.1.2.md](docs/releases/v1.1.2.md)
+
+## [1.1.1] - 2026-11-30
+
+### Added
+- Question card: a "Chat about this" button declines the question so you can talk first.
+- Reading view: each paste card has a name such as PASTED1, and the sent text wraps it in matching tags.
+- Reading view: typing `/` in the middle of a message lists skills and custom commands.
+
+### Changed
+- Mermaid: "Enlarge" opens a dialog that scales the diagram to the window.
+- Answer screens follow an emphasis order: conclusion, actions, evidence, labels.
+- Warnings have a thin left line and an icon, and the agent uses them for risks only.
+- The up and down marks under a number are neutral.
+- Checks fold into one closed group below the evidence.
+- Question card: the selected option is orange, and a second click clears it.
+- Question card: "Other" is selected when you click it, and Enter in its box sends the answer.
+- Child sessions put the conclusion first and add no separate report.
+
+Full notes: [docs/releases/v1.1.1.md](docs/releases/v1.1.1.md)
+
+## [1.1.0] - 2026-11-30
+
+### Added
+- Reading view: read answers and reply in one place, with the terminal on the right.
+- Answer screens: a title, key numbers, checks, warnings and foldable evidence, with line graphs, bars and range bars.
+- Mermaid diagrams, with code view, copy and enlarge.
+- Question cards for AskUserQuestion, with an "Answer in terminal" button.
+- Drag and drop: images attach, and other files insert their paths.
+- Long pastes fold into a card.
+- Text the app wants to insert waits in a strip above the input until you send it.
+- Keyboard: `/` moves the cursor to the input, Esc stops a running turn, and an ended session restarts from the reading view.
+- Maru can choose the squad for a child session it opens.
+- A child session opened without a dialog is marked in the list until you look at it.
+- Contributors: `docs/specs/` holds one short spec per domain, with `@MX` tags and `scripts/test-mx.sh`.
+
+### Changed
+- An approved folder opens a child session without asking again. Maru asks again after the folder is recreated, its `.claude/settings.json` or `.claude/settings.local.json` changes, or you remove it from Settings.
+- The Open button no longer requires scrolling to the end of the brief.
+- The app uses one dark palette. Orange stays for the logo, level, primary buttons and active state.
+- The root `CLAUDE.md` is shorter, with folder-level instructions in `app/CLAUDE.md` and `scripts/CLAUDE.md`.
+
+### Security
+- Text inside an answer screen is untrusted. The app draws it as plain text and its buttons only fill the input box.
+- Mermaid runs in an isolated frame with no network access.
+- The app signs an answer to a question card, and the hook rejects an answer that another process wrote.
+- The app does not answer Claude Code permission prompts for you.
+
+Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
+
+## [0.1.0] - 2026-11-17
+
+Initial public release.
+
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/jamm0316/maru/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/jamm0316/maru/compare/v1.1.8...v1.2.0
+[1.1.8]: https://github.com/jamm0316/maru/compare/v1.1.7...v1.1.8
+[1.1.7]: https://github.com/jamm0316/maru/compare/v1.1.6...v1.1.7
+[1.1.6]: https://github.com/jamm0316/maru/compare/v1.1.5...v1.1.6
+[1.1.5]: https://github.com/jamm0316/maru/compare/v1.1.4...v1.1.5
+[1.1.4]: https://github.com/jamm0316/maru/compare/v1.1.3...v1.1.4
+[1.1.3]: https://github.com/jamm0316/maru/compare/v1.1.2...v1.1.3
+[1.1.2]: https://github.com/jamm0316/maru/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/jamm0316/maru/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/jamm0316/maru/compare/v0.1.0...v1.1.0
+[0.1.0]: https://github.com/jamm0316/maru/releases/tag/v0.1.0
