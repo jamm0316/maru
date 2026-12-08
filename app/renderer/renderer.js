@@ -2149,7 +2149,7 @@
   }
   // ---- 첨부한 이미지: 표(token)만 가진다(경로는 main 만 안다). 작업 공간별로 맡겼다가 돌려준다(디스크에는 쓰지 않는다) ----
   const readAttBox = $('read-att');
-  const READ_ATT_MAX = 4; const READ_PASTE_MAX = 10 * 1024 * 1024;
+  const READ_ATT_MAX = Lib.READ_ATT_MAX; const READ_PASTE_MAX = 10 * 1024 * 1024;
   const readAttSaved = new Map(); // 작업 공간 id -> [{ token, thumb }]
   let readAtts = []; // 지금 작업 공간의 첨부
   let readAttKey = '';
