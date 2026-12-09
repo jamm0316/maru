@@ -9,7 +9,7 @@ tools: Read, Grep, Glob
 읽는 순서:
 1. `docs/specs/ui-theme.md` 와 `docs/plans/palette.md`(배색 규칙, 주황 허용 목록).
 2. 지시문에 적힌 `파일:줄` 과 화면 캡처(png). 위치가 적혀 있으면 다시 찾지 않고 그 줄 주변만 읽는다. `style.css` 의 `:root` 는 꼭 읽는다.
-3. 그 밖의 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/test.js`)은 통째로 읽지 않는다. 필요한 줄만 `grep -n` 으로 찾는다.
+3. 그 밖의 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/tests/*.js`)은 통째로 읽지 않는다. 필요한 줄만 `grep -n` 으로 찾는다.
 
 판정 기준(위가 우선):
 1. 한 신호는 한 뜻만 나타낸다. 같은 모양·색이 두 가지 뜻(선택, 알림, 상태)을 나타내면 안 된다.
