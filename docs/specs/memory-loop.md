@@ -22,7 +22,7 @@
 - R18. 기억 머리말 `metadata:` 아래 새 키 5개(`sources`, `generated`, `verified`, `status`, `stale_after`)는 선택이다. 있으면 `memmeta.py check` 를 통과해야 하고(`mem_validate` 가 부른다), 실패하면 R3 대로 이번 실행을 되돌린다. 없는 기억은 통과한다.
 - R19. 모델(회고·새벽 정리)은 `verified` 를 쓰지 못한다. 셸이 모델 호출 뒤 `txn_after` 다음, `mem_validate` 앞에서 `memmeta.py strip-verified --model` 로 새 기억의 `verified` 를 지우고, 바뀐 값은 실행 전 값으로 되돌린다. 본문이 바뀐 기억에 값이 그대로 남은 `verified` 도 지운다. 이 단계가 오류면 이번 실행을 되돌린다.
 - R20. 새벽 정리가 성공하면 `status: deprecated` 이고 수정 시각이 14일 넘게 지난 기억을 한 번에 5개까지(오래된 것부터) `archive/` 로 옮기고 `MEMORY.md` 의 색인 줄을 지운다(비게 된 `##` 제목 줄도). 다른 기억이 `[[slug]]` 로 가리키면 옮기지 않는다. 자체 스냅샷·`mem_validate` 로 검증하고 실패하면 이 보관만 되돌린다. 삭제하지 않는다.
-- R21(예정). 세션 시작 색인은 폐기 기억 줄을 빼고, 기한 지난 기억 줄 끝에 표시를 붙인다. 아직 구현하지 않았다.
+- R21. 세션 시작 색인(session-context.sh)은 줄의 `(slug.md)` 기억 머리말(앞 8KB, 최대 300개, 100번째 파일에서 70ms 를 넘었으면 4KB)을 읽어 폐기 기억 줄을 빼고, 기한 지난 줄 끝에 ` (기한 지남 YYYY-MM-DD)`(영어 ` (stale since YYYY-MM-DD)`)를 붙인다. 오늘은 한국 시각. 머리말을 못 읽거나 깨졌으면 줄은 그대로 둔다. 머리말 아래에 "(기한 지남) 표시는 확인 없이 믿지 않는다" 한 줄을 둔다. 줄 순서와 상한(MEM_CAP·TOTAL_CAP)은 그대로다.
 
 ## 흐름
 회고(세션 종료):
