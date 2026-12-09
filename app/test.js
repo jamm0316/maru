@@ -10,7 +10,9 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const LIB_PARTS = ['base', 'todos-input', 'read-display', 'workspace-data', 'memory-settings', 'setup-children', 'list-send', 'surface-talk'];
 // renderer/renderer.js 도 script 태그 4개로 나뉘었다. index.html 의 로드 순서대로 이어 붙인다. 파일이 없으면 오류를 낸다.
 const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-side.js', 'renderer/renderer.js'];
-const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : rel === 'renderer/renderer.js' ? RENDERER_PARTS : [rel]).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
+// main.js 도 app/main/ 의 조각으로 나뉜다. 조각을 main.js 가 읽어 들이는 순서로 이어 붙이고 끝에 main.js 를 붙인다.
+const MAIN_PARTS = [];
+const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : rel === 'main.js' ? [...MAIN_PARTS.map((n) => 'main/' + n + '.js'), 'main.js'] : rel === 'renderer/renderer.js' ? RENDERER_PARTS : [rel]).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
 const pending = []; // 비동기 시험: 모든 동기 시험이 끝난 뒤 차례로 돈다
 function ta(name, fn) { pending.push(async () => { try { await fn(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n  ' + e.message); process.exitCode = 1; } }); }
 function t(name, fn) { try { fn(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n  ' + e.message); process.exitCode = 1; } }
@@ -278,7 +280,7 @@ t('읽기 화면 파일 놓기: 경로 글·받는 상태·분류·끼워 넣기
   assert.strictEqual(ins('', 0, 0, '"/ab"', ['c'.repeat(max - 3)]).reason, 'toolong', '카드 글까지 합쳐');
   assert.strictEqual(ins('', 0, 0, '"/a\nb"').reason, 'invalid'); assert.strictEqual(ins('', 0, 0, '').reason, 'invalid'); assert.strictEqual(ins('', 0, 0, '"/a\x1b"').reason, 'invalid');
   // 배선(정적): main 은 글만 돌려주고 터미널·표지를 건드리지 않는다
-  const nodefs = require('fs'); const mainSrc = nodefs.readFileSync(__dirname + '/main.js', 'utf8'); const renSrc = srcText('renderer/renderer.js');
+  const mainSrc = srcText('main.js'); const renSrc = srcText('renderer/renderer.js');
   const h = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('read:drop-paths'"), mainSrc.indexOf("// ---- 원격 제어(Remote Control) 토글"));
   assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id === S\.activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
   assert.ok(!/term\.write|markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
@@ -336,7 +338,7 @@ t('파티: frontmatter 파싱·구성·서브에이전트 요약', () => {
   for (const k of ['squad.working', 'squad.working.n']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
 });
 t('드롭·파티·모델 정적 검사: 좁은 preload, sender 검사, textContent', () => {
-  const main = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8'); const pre = require('fs').readFileSync(require('path').join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = require('fs').readFileSync(require('path').join(__dirname, 'preload.js'), 'utf8');
   const rd = srcText('renderer/renderer.js');
   assert.ok(/webUtils\.getPathForFile/.test(pre) && !/readFile|createReadStream/.test(pre));
   const h = main.split("ipcMain.handle('files:drop'")[1].split('\n});')[0];
@@ -628,7 +630,7 @@ t('welcomeView: 환영 단계는 onboard 에서만, 이름은 글자 그대로',
   assert.strictEqual(L.welcomeView('onboard', '   ', tk('ko')), null);
   assert.strictEqual(L.welcomeView('onboard', '가'.repeat(25), tk('ko')), null);
   assert.strictEqual(L.welcomeView('onboard', '하나', null), null);
-  assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'welcome'/.test(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')));
+  assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'welcome'/.test(srcText('main.js')));
 });
 t('환영 효과: 색종이 초기값·진행·끝 판정, 동작 줄이기, 팡파레 시간표, 달리는 강아지', () => {
   let s = 12345; const rand = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
@@ -788,7 +790,7 @@ t('머리줄 업그레이드 단추 정적 검사', () => {
   const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   const rd = srcText('renderer/renderer.js');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.strictEqual(html.split('id="upgrade-btn"').length, 2);
   const tag = /<button[^>]*id="upgrade-btn"[^>]*>/.exec(html)[0];
   for (const s of ['class="upd-cta"', ' hidden', 'aria-controls="pop-update"', 'aria-haspopup="dialog"']) assert.ok(tag.includes(s), s);
@@ -940,7 +942,7 @@ t('i18n t(): 치환·복수·대체', () => {
   assert.strictEqual(I.t('en', '__proto__'), '__proto__');
 });
 t('화면이 쓰는 키가 표에 모두 있다', () => {
-  const src = srcText('renderer/renderer.js') + fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8') + fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
+  const src = srcText('renderer/renderer.js') + srcText('main.js') + fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   const used = new Set();
   for (const m of src.matchAll(/\bT\('([a-z][\w.-]*)'/g)) used.add(m[1]);
   for (const m of src.matchAll(/\btr\('([a-z][\w.-]*)'/g)) used.add(m[1]);
@@ -987,7 +989,7 @@ t('reorderWs: 최상위·자식 묶음 안에서만 옮기고 나머지는 제�
   assert.strictEqual(L.reorderWs(it, 'o', 'a1'), null);
 });
 t('ws:rename: main 이 wsFrom·cleanWsTitle·uniqueTitle(자기 제외)로 처리하고 preload 와 맞는다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const h = main.slice(main.indexOf("ipcMain.handle('ws:rename'"), main.indexOf("ipcMain.handle('panels:get'"));
   assert.ok(/wsFrom\(e, id\)/.test(h) && /L\.cleanWsTitle\(title\)/.test(h) && /reason: 'title'/.test(h) && /filter\(\(o\) => o !== w\)/.test(h) && /wsChanged\(true\)/.test(h));
   assert.ok(/'ws:rename', String\(id\), String\(title\)/.test(pre));
@@ -1207,7 +1209,7 @@ t('작업 공간·트레이 i18n 키가 ko·en 모두 있고 비어 있지 않�
   assert.strictEqual(I.t('ko', 'dlg.close.title', { title: 'blog' }), '"blog" 작업 공간을 닫을까요?');
 });
 t('main.js 가 쓰는 작업 공간 IPC 채널이 preload 와 맞는다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   for (const ch of ['pty:start', 'pty:restart', 'pty:write', 'pty:resize', 'quest:fill', 'ws:get', 'ws:activate', 'ws:new', 'ws:close', 'ws:rename', 'ws:reorder']) {
     assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
   }
@@ -1278,7 +1280,7 @@ t('stepRing: reduced-motion 이면 정지 상태', () => {
   }
 });
 t('main.js: 시스템 종료(powerMonitor shutdown)는 확인 창 없이 종료 허용', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; cleanup\(\); \}\)/.test(main));
   assert.ok(/before-quit[\s\S]{0,80}if \(S\.quitting\) return;/.test(main));
 });
@@ -1342,7 +1344,7 @@ t('작업 공간 상태 문구(시작 전·사용 불가)와 요약', () => {
     for (const lg of I.LANGS) assert.ok(I.STR[lg][k] && [].concat(I.STR[lg][k]).every((x) => x.length > 0), lg + ':' + k);
 });
 t('main.js: 설치 때 종료 확인 생략(beforeQuit)·종료 경로·화면 복구·패키징 스모크', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(/installAndRelaunch\(upd\.dmgPath, \{ beforeQuit: \(\) => \{ S\.quitting = true; \} \}\)/.test(main));
   assert.ok(main.includes("'render-process-gone'") && main.includes("'unresponsive'"));
   assert.ok(/function killAllSync[\s\S]*SIGHUP[\s\S]*Atomics\.wait[\s\S]*SIGKILL/.test(main));
@@ -1584,7 +1586,7 @@ t('ttlCache: 처음 호출·TTL 안·TTL 밖·reset (cache 교체 회귀 방지�
   const bad = L.ttlCache(10, () => 'x', () => NaN); assert.strictEqual(bad.get(), 'x'); assert.strictEqual(bad.get(), 'x'); // 시계가 이상해도 던지지 않는다
 });
 t('main.js: 프로젝트·기억 캐시는 refresh 가 교체하는 cache 객체 밖에 있다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const lit = /\n {2}cache: \{[\s\S]*?\n {2}\},/.exec(main)[0];
   assert.ok(!/memMetas|projRaw|projList|projView/.test(lit), 'cache 리터럴에 프로젝트·기억 캐시가 있으면 refresh 의 cache = {...} 가 지운다');
   assert.ok(/const memMetasCache = L\.ttlCache\(/.test(main) && /const proj = \{/.test(main));
@@ -1628,7 +1630,7 @@ t('journal·memory 읽기: 기억 폴더가 링크여도 둘 다 읽지 않는�
   assert.deepStrictEqual(L.readJournalEntries(link), []); assert.deepStrictEqual(L.readMemoryMetas(link), []);
 });
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');
   const uiList = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main); // 패키징 빌드에서는 무시
   assert.ok(uiList); for (const k of ['menu', 'settings', 'update', 'project', 'party', 'inbox', 'memory', 'memgraph', 'updcta']) assert.ok(uiList[1].includes("'" + k + "'"), k); // 목록 순서에는 기대지 않는다
   assert.ok(/uiOpen === 'project'\) openFirstProject/.test(rd) && /all\[0\] \|\| \(projView\.unsorted/.test(rd));
@@ -1649,7 +1651,7 @@ t('프로젝트 문구(ko·en): 이어서 하기 템플릿은 안전하게 시�
 });
 t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, main 이 키 대조', () => {
   const rd = srcText('renderer/renderer.js');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(rd + html.replace(/<script[\s\S]*?<\/script>/g, '')), 'HTML 주입 금지');
   for (const ch of ['projects:detail', 'projects:set-status', 'projects:rename', 'projects:merge', 'projects:continue']) assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
@@ -1876,8 +1878,8 @@ t('하루 읽기 큐 결정: 오래된 요청 건너뛰기·밀어낼 항목·�
   assert.strictEqual(L.calDayAfterFail({ state: 'fail', fails: 1, okAt: 0 }, MIN), 'fail');
 });
 t('하루 상세 연결(소스 구조): 메모리 전용·검증·정리', () => {
-  const fs = require('fs'); const read = (f) => fs.readFileSync(require('path').join(__dirname, f), 'utf8');
-  const main = read('main.js'); const rend = srcText('renderer/renderer.js');
+  
+  const main = srcText('main.js'); const rend = srcText('renderer/renderer.js');
   assert.ok(/calDayJobStale\(c\.used/.test(main) && /calDayVictim\(\[\.\.\.calDays\]\)/.test(main) && /L\.parseCalendarDay\(r\.stdout/.test(main) && /if \(!evs\) \{ fail\(\)/.test(main));
   assert.ok(/forgetDayEvents\(\)/.test(rend) && /dayExp\.clear\(\)/.test(rend) && /size > 200/.test(rend) && /if \(open\) b\.setAttribute\('aria-controls'/.test(rend) && /if \(!closed\) b\.setAttribute\('aria-controls'/.test(rend) && /ev\.detail === 'fail'/.test(rend));
   assert.ok(/ensureCalDay\(day\)[\s\S]{0,200}!calOn\(\)/.test(main) && /calMonthQueue = calMonthQueue\.then\(async \(\) => \{\s*if \(!calOn\(\) \|\| calDays\.get\(day\) !== c\)/.test(main)); // 같은 큐, 꺼지면 읽지 않음
@@ -1892,7 +1894,7 @@ t('하루 상세 연결(소스 구조): 메모리 전용·검증·정리', () =>
   for (const l of ['ko', 'en']) assert.ok(/(장소|location)/i.test(I.t(l, 'set.cal.desc')));
 });
 t('달력 카드·하루 보기 연결(소스 구조)', () => {
-  const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   assert.ok(html.indexOf('id="cal-card"') > html.indexOf('id="proj-card"') && html.indexOf('id="cal-card"') < html.indexOf('id="lang-note"'));
   assert.ok(/<section id="day-view" class="proj-detail day-view" role="region"[^>]* hidden>/.test(html));
   assert.ok(html.indexOf('id="proj-unsorted-toggle"') < html.indexOf('id="proj-done-toggle"'));
@@ -2006,7 +2008,7 @@ t('pruneProjectUi: 없는 태그·키는 걸러 낸다', () => {
   const big = { catOrder: [], projOrder: {}, collapsed: [] }; assert.ok(L.projectUiFits(big));
 });
 t('메뉴·화면 연결 정적 검사: ⌘1~9 는 numberTargets, 번호 힌트·토글·드래그는 자체 타입', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const rd = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   assert.ok(/L\.numberTargets\(visibleWsIds\(\)[\s\S]*L\.visibleProjectKeys\(proj\.view\.open, proj\.view\.collapsed\)/.test(main) && /Lib\.numberTargets\(Lib\.visibleWsIds\(Lib\.hierarchyOrder\(wsList\)[\s\S]*Lib\.visibleProjectKeys\(projView\.open, projView\.collapsed\)/.test(rd)); // 같은 순수 함수
   assert.ok(/L\.GOTO_MAX/.test(main) && /'CmdOrCtrl\+' \+ \(i \+ 1\)/.test(main));
@@ -2080,7 +2082,7 @@ t('claudeLaunchCommand: 래퍼가 있으면 인용해 exec, 없거나 이상하�
   assert.strictEqual(L.claudeLaunchCommand(sid, '/r/한글 폴더/scripts/maru-claude.sh').split('exec ')[1], '/r/한글\\ 폴더/scripts/maru-claude.sh ; exit 127\r');
 });
 t('스쿼드 정적 검사: 래퍼 검사·python 도구 폴더·시간·크기 상한·60초 갱신', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');
   assert.ok(/'\/Library\/Developer\/CommandLineTools\/usr\/bin\/python3'/.test(main) && !/'\/usr\/bin\/python3'/.test(main));
   assert.ok(/'-I', script, 'meta'\], \{ timeout: 3000, maxBuffer: L\.SQUAD_META_MAX_BYTES/.test(main) && L.SQUAD_META_MAX_BYTES === 256 * 1024);
   assert.ok(/setInterval\(refreshSquads, 60000\)/.test(main) && !/refreshSquads\(\)/.test(main.split('setInterval(() => {\n    if (TEST_FX)')[1] || ''), '1초 폴링에 넣지 않는다');
@@ -2212,7 +2214,7 @@ t('셸 textclean.py 의 TODO_DONE_MAX_BYTES 와 같다', () => {
   const ml = /^TODO_DONE_MAX_LINES\s*=\s*([0-9]+)/m.exec(py); assert.ok(ml); assert.strictEqual(Number(ml[1]), L.TODO_DONE_MAX);
 });
 t('main·preload·renderer 정적 검사: 완료/안 함 IPC 와 UI', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const rd = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   for (const ch of ['todos:mark', 'todos:undo']) { assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch); assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', \\(e,[^)]*\\) => \\{\\n  if \\(!fromMain\\(e\\)").test(main), 'sender 검사 ' + ch); }
   const h = main.split("ipcMain.handle('todos:mark'")[1].split('\n});')[0];
@@ -2347,7 +2349,7 @@ t('inbox: 미래 시각 — logAtMs·plausibleLogAt·newestAt·markUnseen·seenT
   fs.rmSync(f);
 });
 t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·request-skill 거부·재검사·캐시', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const rd = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const sec = main.split('// ---- 알림과 승인함')[1].split('// ---- 프로젝트 IPC')[0];
   const inst = sec.split("ipcMain.handle('inbox:install-squad'")[1].split("ipcMain.handle('inbox:reject'")[0];
   const at = (re) => inst.search(re);
@@ -2474,7 +2476,7 @@ t('inbox: parseSquadCheck 는 형식을 엄격히 검증한다', () => {
   assert.deepStrictEqual(L.parseSquadCheck(sqCheck({ risks: ['위험 ‮신호'] }), 'team').risks, ['위험 신호']); // 위험 신호는 다시 정리돼 남는다
 });
 t('inbox: 정적 검사 — IPC 송신자 검사·고정 argv·slug 재검증·textContent·스킬 폴더 불변', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const rd = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   const sec = main.split('// ---- 알림과 승인함')[1].split('// ---- 프로젝트 IPC')[0];
   for (const ch of ['inbox:detail', 'inbox:install-squad', 'inbox:reject', 'inbox:request-skill', 'inbox:mark-seen']) {
@@ -2811,7 +2813,7 @@ t('filterMemories: 이름·설명·태그·본문, 대소문자 무시, 태그 �
   assert.deepStrictEqual(L.filterMemories(null, 'x'), []);
 });
 t('기억 보기 IPC 는 보낸 창을 확인하고 렌더러는 innerHTML 을 쓰지 않는다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');
+  const main = srcText('main.js'); const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');
   assert.ok(/ipcMain\.handle\('memories:list', \(e\) => \{\s*if \(!fromMain\(e\)\) return null;/.test(main));
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML/.test(mv));
 });
@@ -2825,7 +2827,7 @@ t('memview.js 정적 검사: HTML 문자열·href·자료로 만든 style 없음
 });
 t('기억 보기: 접근성·Esc·검색 최적화·캐시 정적 검사', () => {
   const rd = srcText('renderer/renderer.js'); const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');
-  const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const main = srcText('main.js');
   assert.ok(!/role="list"/.test(html.split('id="mem-view"')[1].split('</section>')[0]) && !/'listitem'/.test(mv)); // 목록 역할 + h3 / button listitem 구조를 쓰지 않는다
   assert.ok(/id="mv-hint"/.test(html) && /T\('mem\.graph\.hint'\)/.test(mv));
   assert.ok(/memView\.clearSearch\(\)/.test(rd) && /document\.activeElement === \$\('mv-q'\)/.test(rd));
@@ -2934,7 +2936,7 @@ t('기억 보기: 그래프 루프·끌기 정리·크기 변경 비용·이름 
   assert.ok(/clearTimeout\(spreadT\)/.test(mv.split('hide() {')[1].split('clearSearch')[0]));
   assert.ok(/function resetDrag\(\)/.test(mv) && /resetDrag\(\)/.test(mv.split('hide() {')[1].split('clearSearch')[0]) && /resetDrag\(\);/.test(mv.split('function buildSvg()')[1].split('const g = ensureGraph')[0]));
   assert.ok(/'lostpointercapture'/.test(mv) && /e\.buttons === 0/.test(mv));
-  const rdr = srcText('renderer/renderer.js'); const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const rdr = srcText('renderer/renderer.js'); const mainSrc = srcText('main.js');
   assert.ok(/Lib\.memoryDisplay\(m, lang\)/.test(rdr.split("$('pd-mem')")[1].split('detailActions(d)')[0])); // 프로젝트 상세의 관련 기억도 화면 언어의 제목
   assert.ok(/uiLang: !app\.isPackaged && \(TEST_UI === 'memory' \|\| TEST_UI === 'memgraph'\) && I18N\.isLang\(process\.env\.MARU_APP_LANG\)/.test(mainSrc) && !/process\.env\.MARU_LANG/.test(mainSrc.split('uiLang:')[1].split('uiLangSwitch')[0])); // 개발 전용 언어는 기억 보기 시험 모드에서만
   assert.ok(/Lib\.memoryDisplay\(m, lang \? lang\(\) : 'ko'\)/.test(mv) && !/\bm\.name\b/.test(mv) && !/\bm\.description\b/.test(mv)); // 이름·설명은 화면 언어에 맞는 표시 문구로만 보인다
@@ -3266,7 +3268,7 @@ t('parseInstallSections: 머리글 언어와 무관(마지막 끝 표시는 어�
   assert.deepStrictEqual(L.parseInstallSections('no headers'), []);
 });
 t('앱 연결(소스 구조): fromMain·고정 문장·dev 전용 환경변수·install 환경', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   for (const ch of ['setup:get', 'setup:prereqs', 'setup:create-home', 'setup:connect-later', 'setup:finish', 'meet:get', 'meet:dismiss']) assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', (async )?\\(e[,)][^\\n]*\\n?[\\s\\S]{0,80}fromMain\\(e\\)").test(main), ch);
   const ms = main.split("ipcMain.handle('meet:start'")[1].split('\n});')[0];
   assert.ok(/wsFrom\(e, id\)/.test(ms) && /isMaruWs\(w\)/.test(ms) && /meetFacts\(\)/.test(ms) && /meetGateWait\(id, w, term0/.test(ms) && /meetGate\(id, w, term, facts\)/.test(main) && /bracketed: w\.bracketed === true/.test(main) && /awaitClaude: w\.awaitClaude === true/.test(main) && /meetBusy/.test(ms) && /confirmBox/.test(ms) && /firstMeetingPaste\(text\)/.test(ms) && !/writePrompt/.test(ms) && !/\\r|\\n/.test(ms));
@@ -3480,7 +3482,7 @@ t('openNoticeKey: 알려진 사유만, 나머지는 invalid. ko/en 문구가 모
   for (const k of ['todo.open.choose.new', 'todo.open.choose.orig', 'todo.open.retry', 'todo.src.today', 'todo.src.days', 'todo.src.aria', 'todo.open.working']) for (const lang of I.LANGS) assert.ok(I.t(lang, k, { folder: 'f', n: 2 }) !== k, lang + ' ' + k);
 });
 t('할 일 열기 흐름은 pty 에 직접 쓰지 않고(writePrompt 만), 위험한 플래그를 쓰지 않는다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const lib = srcText('lib.js');
+  const main = srcText('main.js'); const lib = srcText('lib.js');
   const flow = main.split('// ---- 할 일 클릭 -> 원래 세션으로')[1].split("ipcMain.handle('todos:retry-fill'")[0];
   assert.ok(!/term\.write/.test(flow), 'pty 에 직접 쓰지 않는다');
   assert.ok(!/fork-session|--dangerously|skip-permissions|--bare/.test(main + lib));
@@ -3821,7 +3823,7 @@ t('sanitizeHostEnv: 호스트가 아닌 사용자 환경은 ANTHROPIC_BASE_URL·
   const own = Object.create({ CLAUDECODE: '1' }); own.PATH = '/bin'; assert.deepStrictEqual(L.sanitizeHostEnv(own), { PATH: '/bin' }); // 상속 속성은 호스트 표지로 보지 않는다
 });
 t('main 의 자식 프로세스 환경은 모두 sanitizeHostEnv 를 거친다(pty·childEnv·run)', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(/L\.ptyEnv\(\{ host: process\.env,/.test(main) && /\.\.\.sanitizeHostEnv\(host\), TERM/.test(srcText('lib.js')) && /const env = L\.sanitizeHostEnv\(process\.env\);\n  for \(const k of Object\.keys\(env\)\) if \(k\.startsWith\('ELECTRON_'\)/.test(main) && /env: L\.sanitizeHostEnv\(process\.env\), \.\.\.opts/.test(main));
   assert.ok(!/\{ \.\.\.process\.env/.test(main.replace(/\/\/[^\n]*/g, '')), 'process.env 를 그대로 펼치는 곳이 없다');
 });
@@ -3999,7 +4001,7 @@ t('확인 없이 열 때의 팀: 설치된 팀만 적용하고 없으면 팀 없
   for (const k of ['child.note.auto', 'child.note.auto.team', 'child.note.auto.missing', 'child.note.auto.nowrapper', 'set.autochild.name', 'set.autochild.desc', 'autochild.toggle', 'autochild.on', 'autochild.off', 'ws.menu.forget', 'sub.kbd']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
 });
 t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경로만 더한다(소스 점검)', () => {
-  const m = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const r = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const m = srcText('main.js'); const r = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const h = m.slice(m.indexOf('async function handleChildRequest'), m.indexOf('function launchChild'));
   assert.ok(h.indexOf('decideChildRequest') < h.indexOf('childConsentNeeded') && h.indexOf('childConsentNeeded') < h.indexOf('askConsent'), '인증·한도·폴더 검증 → 판정 → 확인 창');
   assert.ok(/childLaunchCheck[^;]*approvedReal: d\.real/.test(h.slice(h.indexOf('childConsentNeeded'), h.indexOf('askConsent'))), '건너뛰는 길도 링크 바꿔치기 검사를 거친다');
@@ -4021,7 +4023,7 @@ t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경�
   assert.ok(/if \(PERSIST && childStoresLoaded\) L\.saveApprovedFile/.test(m), '개발·시험 모드나 읽기 전에는 목록 파일을 쓰지 않는다');
 });
 t('연 적 있는 폴더(묶음 2): 열쇠·값은 d.real 하나에서, 늘 확인하는 폴더는 목록에 더하지 않는다, 시작 때 한 번 읽는다(소스 점검)', () => {
-  const m = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const m = srcText('main.js');
   const h = m.slice(m.indexOf('async function handleChildRequest'), m.indexOf('function launchChild'));
   assert.ok(/const keyNow = approvalReal\(d\.real\)/.test(h) && !/approvalReal\(d\.req\.cwd\)/.test(h) && !/dirStamp\(d\.req/.test(h), '열쇠는 d.real');
   assert.ok(/stat: statId, rootId: rootIdNow\(\)/.test(h), '저장소 아래 판정에 dev·ino 를 쓴다');
@@ -4077,7 +4079,7 @@ t('작업 공간 저장: noAsk 는 하위 세션의 true 만 저장하고 불리
   assert.deepStrictEqual(back.map((x) => x.noAsk === true), [false, true, false, false]);
   for (const bad of ['true', 1, 'yes', {}, [], null]) assert.strictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/c', origin: 'child', noAsk: bad }] }, { exists: () => true }).list[0].noAsk, undefined, JSON.stringify(bad));
   assert.strictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/c', noAsk: true }] }, { exists: () => true }).list[0].noAsk, undefined, '하위 세션이 아니면 받지 않는다');
-  const m = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const m = srcText('main.js');
   assert.ok(/if \(e\.noAsk === true\) w\.noAsk = true/.test(m), '복원');
   assert.ok(/if \(w && w\.noAsk\) w\.noAsk = false/.test(m.slice(m.indexOf('function activate('), m.indexOf('function activate(') + 300)), '활성화에서 지운다');
   const cw = m.slice(m.indexOf('async function closeWorkspace'), m.indexOf('// ---- 종료 ----'));
@@ -4161,7 +4163,7 @@ t('작업 공간 기록의 squad: 하위 세션만 저장·복원, 형식이 틀
   assert.deepStrictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/h/a', origin: 'child' }] }, { exists: () => true }).list, [{ cwd: '/h/a', title: 'a', origin: 'child' }]); // 예전 하위 세션 기록
 });
 t('팀 기능의 main·preload 배선(원문 검사): 보낸 이를 확인하고 글만 받는다, 답은 그 순간 읽은 목록으로 다시 검증, 시험용 스위치는 패키징 빌드에서 꺼진다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   const h = main.slice(main.indexOf("ipcMain.handle('squads:request-create'"), main.indexOf("ipcMain.handle('squads:request-create'") + 1800);
   assert.ok(/ipcMain\.handle\('squads:request-create', \(e, text\) => \{\n  if \(!fromMain\(e\)\)/.test(main)); // 렌더러는 글만 준다(id·경로 인자 없음)
   assert.ok(/L\.cleanSquadAsk\(text\)/.test(h) && /L\.maruEligible\(w\) && isMaruWs\(w\)/.test(h) && /if \(!held && !w\.bracketed\) return \{ ok: false, reason: 'not-ready' \}/.test(h) && /if \(!held && agentBusy\(w\)\) return \{ ok: false, reason: 'agent-busy' \}/.test(h) && /const held = w\.readOn === true/.test(h) && /deliverPrompt\(w, line\)/.test(h) && !/\\r|\\n.*term\.write/.test(h)); // 마루 세션만, 준비 조건, Enter 는 보내지 않는다
@@ -4566,7 +4568,7 @@ t('상태 기록 읽기 상한(R7): cwd 가 긴 한글 경로여도 8192 안에�
   const esc = JSON.stringify({ state: 'idle', cwd }).replace(/[^\x00-\x7f]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); // 파이썬 ensure_ascii 식(글자당 6바이트)
   assert.ok(esc.length > 4096 && esc.length <= 8192); assert.strictEqual(L.parseAgentRecord(esc).cwd, cwd); assert.strictEqual(L.parseAgentRecord(' '.repeat(8193) + '{}'), null);
   const f = path.join(tmp, 'agent-state.json'); fs.writeFileSync(f, esc); assert.strictEqual(L.parseAgentRecord(L.readRegular(f, 8192, false).text).cwd, cwd); // main 의 읽기 상한(8192)과 같은 값
-  assert.ok(/readRegular\(f, 8192, false\)/.test(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')));
+  assert.ok(/readRegular\(f, 8192, false\)/.test(srcText('main.js')));
 });
 
 t('buildSetupScript: % 와 줄바꿈 문구는 글자 그대로, 실제 실행 분기(로컬만)', () => {
@@ -4725,7 +4727,7 @@ t('calChooseReader: 패키징 또는 개발 옵트인 + 일반 파일·실행 �
   assert.strictEqual(L.calChooseReader({ ...pk, realHelper: null }), 'osascript');
 });
 t('캘린더 도우미 경로: execFile 인자 배열·셸 없음, 일정은 디스크·로그에 쓰지 않음, 읽기 함수 한 곳', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const a = main.indexOf('async function calRead('); const b = main.indexOf('let calRun = null', a);
   assert.ok(a > 0 && b > a);
   const body = main.slice(a, b);
@@ -4904,7 +4906,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     for (const r of ['invalid', 'title', 'brief', 'dir', 'maru', 'expired', 'parent', 'children-max', 'ws-max', 'rate', 'budget', 'start', 'squad', 'busy', 'fail', 'nofolder']) assert.ok(('sub.err.' + r) in I.STR.ko && ('sub.err.' + r) in I.STR.en, r);
   });
   t('소스 구조: 렌더러는 경로를 보내지 않고, main 은 보낸 쪽·인자를 검증하며, 마루 요청과 같은 launchChild 로 만든다', () => {
-    const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+    const main = srcText('main.js'); const rd = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
     const handler = (name) => { const i = main.indexOf("ipcMain.handle('" + name + "'"); assert.ok(i > 0, name); return main.slice(i, main.indexOf('\nipcMain.handle(', i + 10) > 0 ? Math.min(main.indexOf('\nipcMain.handle(', i + 10), main.indexOf('\nlet reqScanning', i)) : main.length); };
     for (const name of ['sub:prepare', 'sub:pick-folder', 'sub:open']) assert.ok(/^[^\n]*\n\s*if \(!fromMain\(e\)\) return \{ ok: false, reason: 'invalid' \};/.test(handler(name)), name + ' 은 첫 줄에서 보낸 쪽을 검사한다');
     const open = handler('sub:open');
@@ -4932,7 +4934,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     assert.ok(/menu\.newSub/.test(main) && /ui:open-sub/.test(main));
   });
   t('launchChild: 맡길 내용이 비면 전달 파일을 만들지 않고, 마루 요청은 예전 그대로', () => {
-    const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+    const main = srcText('main.js');
     const lc = main.slice(main.indexOf('function launchChild('), main.indexOf('const PREFILL_TIMEOUT_MS'));
     assert.ok(/const text = L\.childPromptText\(curLang\(\), req\.prompt, by\)/.test(lc));
     assert.ok(/if \(text && claudeWrapper\(\)\) file = L\.writeChildPromptFile/.test(lc) && /L\.childBriefPlan\(\{ hasFile: !!file, text \}\)/.test(lc) && /plan\.pasteNow/.test(lc));
@@ -5079,7 +5081,7 @@ t('원격 토글 시나리오: 이력 불러오기 뒤 거부, 마커·진행 �
   const v = L.rcView({ asked: 'on', askedAt: N - 61000, now: N }); assert.strictEqual(v, 'unknown'); assert.deepStrictEqual(send({ view: v }), { ok: false, reason: 'unknown' });
 });
 t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i18n·preload 가 맞물린다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const rd = srcText('renderer/renderer.js'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   assert.ok(main.includes("const RC_COMMAND = '\\x1b[200~/remote-control\\x1b[201~\\r';"), '고정 문장');
   const fn = main.slice(main.indexOf('function rcToggle('), main.indexOf("ipcMain.handle('rc:toggle'"));
@@ -5148,7 +5150,7 @@ t('승인된 재전송 판정: 표시가 풀렸거나 화면 검사를 못 넘�
   assert.deepStrictEqual(V({ ctx: { cc: false } }), { act: 'refuse', reason: 'no-session' });
   assert.deepStrictEqual(L.rcResendVerdict(), { act: 'refuse', reason: 'resolved' }); assert.deepStrictEqual(L.rcResendVerdict({ ctx: null, boxOk: true }), { act: 'refuse', reason: 'resolved' });
   assert.ok(L.promptBoxCheck(null).ok === false, '화면을 못 받으면 상자 검사는 실패한다');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const fn = main.slice(main.indexOf('async function rcToggle('), main.indexOf("ipcMain.handle('rc:toggle'"));
   const after = fn.slice(fn.indexOf('const now2'));
   assert.ok(/readSnapOf\(w\)/.test(fn) && /L\.promptBoxCheck\(snap\)/.test(after) && /L\.rcResendVerdict\(/.test(after), '화면 검사를 쓰기 직전 판정에 넣었다');
@@ -5161,9 +5163,9 @@ t('입력 출처: touched 문구는 출처에 따라 나뉘고 판정은 출처�
   for (const k of ['busy', 'draft', 'first-touched', '']) assert.strictEqual(L.readTouchedKey(k, 'rc'), k, 'touched 가 아니면 그대로 ' + k);
   assert.ok(/원격 단추가 터미널에 \/remote-control 을 보냈습니다/.test(I.STR.ko['read.input.touched-rc']) && /「터미널 열기」/.test(I.STR.ko['read.input.touched-rc']));
   for (const k of ['rc.confirm.title', 'rc.confirm.detail', 'rc.confirm.ok', 'rc.note.failed']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   for (const s of ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub', 'read', 'user', 'boot']) assert.ok(main.includes("markIn(w, '" + s + "')"), '출처 ' + s);
-  assert.ok(!/ptyInSrc/.test(L.readCanSend.toString()) && !/ptyInSrc|\bsrc\b/.test(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8').slice(main.indexOf('function readCtxOf('), main.indexOf('function readCtxOf(') + 2500).replace(/\/\/.*/g, '').replace(/Src/g, '')), '출처는 판정 입력에 들어가지 않는다');
+  assert.ok(!/ptyInSrc/.test(L.readCanSend.toString()) && !/ptyInSrc|\bsrc\b/.test(srcText('main.js').slice(main.indexOf('function readCtxOf('), main.indexOf('function readCtxOf(') + 2500).replace(/\/\/.*/g, '').replace(/Src/g, '')), '출처는 판정 입력에 들어가지 않는다');
 });
 t('첫 만남 시작 성공: 터미널을 열고 포커스, 안내 문구는 터미널 입력줄', () => {
   const rd = srcText('renderer/renderer.js'); const I = require('./i18n.js');
@@ -5678,7 +5680,7 @@ t('talkParse marks: 해석하지 않은 옛 항목보다 이른 표지는 버린
 t('압축 구분 줄: 렌더러 연결(원문 검사)', () => {
   const fs = require('fs'); const path = require('path');
   const rd = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
-  const mn = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const i18 = fs.readFileSync(path.join(__dirname, 'i18n.js'), 'utf8');
+  const mn = srcText('main.js'); const i18 = fs.readFileSync(path.join(__dirname, 'i18n.js'), 'utf8');
   assert.ok(mn.includes('marks: Array.isArray(res.marks) ? res.marks : []'));
   assert.ok(rd.includes('readMarks = Array.isArray(res.marks)') && rd.includes('function readMarkEl(') && rd.includes("el('div', 'read-mark')"));
   assert.ok(rd.includes('putMarks(it &&') && rd.includes('putMarks(null)'));
@@ -6266,7 +6268,7 @@ t('surfTagKind·surfCardsList·surfChoiceRow: 상태 낱말, 카드 목록 전�
   assert.strictEqual(L.surfChoiceRow(['a', 'b', 'c', 'd']), false); assert.strictEqual(L.surfChoiceRow([]), false); assert.strictEqual(L.surfChoiceRow(null), false);
 });
 t('§27 렌더러·문구·개발 화면 연결(원문 검사): textContent 만, check 머리줄 문구 둘 언어, readsurfste 모드', () => {
-  const src = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8'); const mainSrc2 = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8'); const mainSrc2 = srcText('main.js');
   const a = src.indexOf('const SURF_STATE_D ='); const b = src.indexOf('function readBlock('); assert.ok(a > 0 && b > a);
   const blk = src.slice(a, b); assert.ok(!blk.includes('innerHTML') && !blk.includes('insertAdjacentHTML'));
   assert.ok(blk.includes("el('button', 'read-surf-fold-h')") && blk.includes('aria-expanded') && blk.includes('Lib.surfFoldLen'));
@@ -6962,7 +6964,7 @@ t('nowSendVerdict·queueKeyShown: 지금 보내기 키를 쓸지 가리는 판�
 });
 t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기존 판정 본문 그대로', () => {
   const crypto = require('crypto');
-  const lib = srcText('lib.js'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const lib = srcText('lib.js'); const main = srcText('main.js');
   const a = lib.indexOf('function readCanSend(c) {'); const sig = lib.slice(a, lib.indexOf('\n}\n', a) + 3);
   assert.strictEqual(crypto.createHash('sha1').update(sig).digest('hex'), '1e28a952668b78d5d6235b20e68b2b328518ee07', 'readCanSend 본문이 바뀌었다'); // 기존 판정은 고치지 않는다
   const s0 = main.indexOf('async function readSendBusy('); assert.ok(s0 > 0);
@@ -6987,7 +6989,7 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   assert.ok(main.includes('const sleepMs =') && main.includes('bs: w.id === S.activeId && w.term ?'));
 });
 t('작업 중 보내기 화면: 문구 짝·Cmd+Enter 처리·개발용 화면', () => {
-  const src = srcText('renderer/renderer.js'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const src = srcText('renderer/renderer.js'); const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   for (const k of ['read.send.queue', 'read.input.busysend', 'read.input.busysendc', 'read.input.queued', 'read.input.sentnow', 'read.input.queuednow', 'read.input.busy-screen', 'read.input.busy-unsent', 'read.input.busy-tool']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.strictEqual(I.STR.ko['read.input.busysend'], '작업 중입니다. Enter 는 대기열에 넣고, ⌘Enter 는 지금 보냅니다.');
   assert.strictEqual(I.STR.ko['read.input.busysendc'], '작업 중입니다. Enter 는 대기열에 넣고, Ctrl+Enter 는 지금 보냅니다.');
@@ -7005,7 +7007,7 @@ t('작업 중 보내기 화면: 문구 짝·Cmd+Enter 처리·개발용 화면',
   assert.ok(!/innerHTML/.test(src.slice(src.indexOf('function renderReadInput('), src.indexOf('function renderReadAtt(')))); // 글은 textContent 로만
 });
 t('첫 메시지 길 연결: 사전 확인 → 붙여넣기 → 판정 → Enter 순서, 새 길로 가는 조건, 초기화', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('main.js');
   const s0 = src.indexOf('async function readSendFirst('); assert.ok(s0 > 0);
   const body = src.slice(s0, src.indexOf('\n}\n', s0));
   const pre = body.indexOf('L.promptBoxCheck('); const paste = body.indexOf('term.write(paste)'); assert.ok(pre > 0 && paste > pre, '첫 붙여넣기는 사전 확인 뒤'); assert.strictEqual(body.indexOf('term.write('), paste, '사전 확인 전에 쓰는 것이 없다');
@@ -7034,7 +7036,7 @@ t('isPassiveTermInput: 자동 응답과 단추 없는 움직임 보고만 true',
   assert.strictEqual(L.isPassiveTermInput(mv(35).repeat(290)), true); assert.strictEqual(L.isPassiveTermInput(mv(35).repeat(400)), false); // 4096자 초과
   assert.strictEqual(L.isPassiveTermInput('\x1b[<35;10;20M\x1b[<'), false);
   assert.strictEqual(L.isPassiveTermInput('\x1b[\x1b[<35;1;1MI'), false); // 보고를 빼고 남은 조각이 이어 붙어 응답이 되면 안 된다
-  const src = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('main.js');
   assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) markIn\(w, 'user'\)/.test(src));
   assert.ok(/firstReasonOf\(L\.readCanSendFirst\(cx\)\)/.test(src) && /reason: 'first-touched'/.test(src) && /talkUserAt:/.test(src) && /L\.talkLastTwo/.test(src)); // sr 연결
   assert.strictEqual(L.draftStep(false, mv(35)), false); assert.strictEqual(L.draftStep(true, mv(35)), true); // 움직임 보고는 쓰던 글 판정을 바꾸지 않는다
@@ -7089,7 +7091,7 @@ t('talkLast: 마지막 줄의 role 과 시각(밀리초)', () => {
   assert.deepStrictEqual(L.talkLast('토막' + a + '\n' + b, false), { role: 'assistant', at: 1700000005500 });
 });
 t('읽기 입력창: pty 에 쓰는 모든 자리가 markIn 을 부른다', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('main.js');
   const lines = src.split('\n'); const writes = [];
   lines.forEach((l, i) => { if (/\b(w\.term|self)\.write\(/.test(l) && !/^\s*\/\//.test(l)) writes.push(l + (i > 0 ? lines[i - 1] : '')); }); // 쓰는 줄과 바로 앞 줄
   assert.ok(writes.length >= 10, 'pty 쓰기 줄 수 ' + writes.length);
@@ -7099,7 +7101,7 @@ t('읽기 입력창: pty 에 쓰는 모든 자리가 markIn 을 부른다', () =
   assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) markIn\(w, 'user'\)/.test(src)); // pty:write 는 자동 응답·움직임 보고만 뺀다
 });
 t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
-  const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const mainSrc = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   assert.ok(mainSrc.includes("ipcMain.handle('read:send'") && pre.includes("'read:send'") && pre.includes('readSend'));
   for (const k of ['read.input.aria', 'read.input.ph', 'read.send', 'read.send.aria', 'read.input.busy', 'read.input.wait', 'read.input.shell', 'read.input.empty', 'read.input.toolong', 'read.input.rate', 'read.input.invalid', 'read.input.draft', 'read.input.settling', 'read.input.notclaude', 'read.input.first', 'read.input.touched', 'read.input.failed', 'read.drop.folded']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.strictEqual(I.STR.ko['read.input.draft'], '터미널 입력줄에 쓰던 글이 있습니다. 터미널에서 지우거나 보낸 뒤 다시 시도하세요');
@@ -7110,7 +7112,7 @@ t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   assert.strictEqual(I.STR.ko['read.input.wait'], '터미널에서 답하세요'); assert.strictEqual(I.STR.en['read.input.wait'], 'Answer in the terminal.');
   for (const k of Object.keys(I.STR.ko).filter((x) => x.startsWith('read.'))) assert.ok(!/Claude/.test(I.STR.ko[k] + I.STR.en[k]), k); // 읽기 화면 문구에 제품 이름이 없다
   assert.ok(!/(Enter|Shift\+Enter) 로/.test(I.STR.ko['read.input.ph']));
-  const mainSrc2 = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); // main 이 read:send 에서 새 판정(readCanSend)을 쓴다
+  const mainSrc2 = srcText('main.js'); // main 이 read:send 에서 새 판정(readCanSend)을 쓴다
   assert.ok(/read:send[\s\S]*L\.readCanSend\(readCtxOf\(w, now\)\)/.test(mainSrc2));
   assert.strictEqual(I.STR.ko['read.input.first'], '세션이 준비되면 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.input.touched'], '마지막 답변 뒤에 입력이 있었습니다. 다음 답변이 끝날 때까지 터미널에서 이어 가세요');
@@ -7122,7 +7124,7 @@ t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   assert.strictEqual(I.STR.ko['read.toggle.aria'], '읽기 화면'); assert.strictEqual(I.STR.en['read.toggle.aria'], 'Reading view');
 });
 t('읽기 화면 연결: 개발 모드 3개와 i18n 키 짝', () => {
-  const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const mainSrc = srcText('main.js');
   for (const m of ['read', 'readrail', 'readwait']) assert.ok(mainSrc.includes("'" + m + "'"), m);
   assert.ok(/!app\.isPackaged && \['read', 'readrail', 'readwait'/.test(mainSrc)); // 패키징 빌드에서는 무시
   const rk = Object.keys(I.STR.ko).filter((k) => k.startsWith('read.')); assert.ok(rk.length >= 15);
@@ -7139,7 +7141,7 @@ t('화면 블록 단추: 보내는 길을 부르지 않고 입력창만 채운�
   assert.ok(body.includes('Lib.readCleanSend(') && body.includes('readLock()') && body.includes("readMark('fill')"));
   const c = src.indexOf('function readSurface('); const d = src.indexOf('function readBlock(');
   assert.ok(c > 0 && d > c && !src.slice(c, d).includes('innerHTML'));
-  const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const mainSrc = srcText('main.js');
   assert.ok(/kind !== 'surf' && kind !== 'fill'/.test(mainSrc));
   const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); assert.ok(/kind === 'surf'/.test(pre) && /kind === 'fill'/.test(pre));
 });
@@ -7147,7 +7149,7 @@ t('화면 블록 단추: 보내는 길을 부르지 않고 입력창만 채운�
 t('읽기 화면 배치·단추 안전: 접힘 때 카드 열, Enter 반복, 보내기 뒤 단추, 마지막 답변만 센다', () => {
   const src = srcText('renderer/renderer.js');
   const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
-  const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const mainSrc = srcText('main.js');
   assert.ok(src.includes('Lib.readSideShown(') && src.includes("classList.toggle('read-side'"));
   assert.ok(css.includes('.cols.read-on:not(.read-side) .right-col'));
   const kd = src.indexOf("readTa.addEventListener('keydown'"); const kb = src.slice(kd, kd + 1800); // 추천 글 Tab 처리가 앞에 들어와 창을 넓혔다
@@ -7291,7 +7293,7 @@ t('Esc 로 끊은 턴: 직전에 보낸 글을 읽기 입력창에 되돌린다(
   assert.strictEqual(L.escBackView(now - L.ESC_BACK_MS - 1, now, true, '글'), null); // 오래됐다
   assert.strictEqual(L.escBackView(0, now, true, '글'), null); assert.strictEqual(L.escBackView(now, now, true, null), null); assert.strictEqual(L.escBackView(now, now, true, '  '), null);
   assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(L.READ_SEND_MAX + 5)).text.length, L.READ_SEND_MAX);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   assert.ok(main.includes("const back = clean ? talkLastUserTextOf(w) : null;") && main.includes('return back ? { ok: true, restored: back } : { ok: true };'), '읽기 화면 멈추기: 상자가 비었어도 직전 글을 돌려준다');
   assert.ok(main.includes('eb: w.id === S.activeId && w.term ? escBackOf(w, now) : null') && main.includes('L.escInterrupted(readAgentState(w), w.escAt, now)'));
   const tick = ren.slice(ren.indexOf('function readEscBackTick('), ren.indexOf('async function readStopNow('));
@@ -7328,7 +7330,7 @@ t('promptBoxImages: 표시 개수와 글을 화면으로 확인', () => {
   assert.strictEqual(L.promptBoxCheck(box('❯ [Image #1]')).ok, false); // promptBoxCheck 의 사전 확인은 여전히 비어 있지 않은 상자를 거부한다
 });
 t('이미지 붙이기 연결(소스 검사)', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const ren = srcText('renderer/renderer.js');
   const fn = (name, nextMark) => { const i = main.indexOf(name); assert.ok(i >= 0, name); const j = main.indexOf(nextMark, i + name.length); assert.ok(j > i, nextMark); return main.slice(i, j); };
   // read:send: tokens 가 없으면(없거나 빈 배열) 기존 경로. 분기는 기존 첫 줄(readCleanSend) 앞에 한 줄로만 있다
@@ -7412,7 +7414,7 @@ t('ctxSizeLabel: 1M·200K·천 단위 반올림·1000 미만', () => {
   for (const v of [999, 0, null, undefined, NaN, '200000']) assert.strictEqual(L.ctxSizeLabel(v), '');
 });
 t('main: ctxOf 는 스모크·개발 모드에서 디스크를 읽지 않고, 청소·삭제·응답에 .ctx 가 있다', () => {
-  const main = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const i = main.indexOf('function ctxOf(w)'); const body = main.slice(i, main.indexOf('// 살아 있는 표지(없으면 null)', i));
   assert.ok(i > 0 && body.indexOf('SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK') > 0 && body.indexOf('SMOKE || TEST_UI') < body.indexOf('readRegular(') && body.indexOf('SMOKE || TEST_UI') < body.indexOf('ctxFile(w)'));
   assert.ok(body.includes('isSymbolicLink()') && body.includes('ls.isFile()') && body.includes('SESS_MAX_BYTES') && body.includes('mtimeMs') && body.includes('!app.isPackaged'));
@@ -7531,7 +7533,7 @@ t('slashPathLike: 경로로 시작하는 글은 슬래시 명령이 아니다', 
   assert.strictEqual(L.slashEnterAction('/tmp/x.txt 를 봐줘', items, false), 'send'); assert.strictEqual(L.slashEnterAction('/tmp/x.txt 를 봐줘', items, true), 'send');
   assert.strictEqual(L.slashEnterAction('/tmp/x.txt 를 봐줘', null, false), 'wait'); assert.strictEqual(L.slashEnterAction('/clear/x y', items, false), 'none');
   // main: 그림 길과 보통 길이 같은 판정을 쓴다
-  const h = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const h = srcText('main.js');
   assert.ok(h.includes("const slash = L.slashPathLike(c.text, cmdItemsOf(w)) ? null : L.slashCmdOf(c.text);"));
   const rd = srcText('renderer/renderer.js');
   assert.ok(rd.includes("r === 'img-slash'") && rd.includes('Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items)'));
@@ -7577,7 +7579,7 @@ t('플러그인 스킬 이름: 플러그인:스킬 꼴, 동기화 목록은 plug
   const rec = JSON.stringify({ plugins: { 'tools@market': [{ installPath: '/h/plugins/cache/market/tools/1.0' }], 'out@m': [{ installPath: '/etc/x' }], 'up@m': [{ installPath: '/h/plugins/../x' }], 'bad name@m': [{ installPath: '/h/plugins/cache/y' }], 'none@m': [{}] } });
   assert.deepStrictEqual(L.slashInstalledPlugins(rec, '/h/plugins'), [{ plugin: 'tools', dir: '/h/plugins/cache/market/tools/1.0' }]);
   assert.deepStrictEqual(L.slashInstalledPlugins(rec, 'plugins'), []); assert.deepStrictEqual(L.slashInstalledPlugins('x', '/h/plugins'), []);
-  const src = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('main.js');
   const a = src.indexOf('function commandItemsReal('); const b = src.indexOf('function cmdItemsOf(');
   assert.ok(a > 0 && b > a);
   const body = src.slice(a, b);
@@ -7657,7 +7659,7 @@ t('압축 표시 줄은 마지막 줄 판정을 바꾸지 않는다, 맡아 둔 
   assert.strictEqual(L.talkLastUserText(L.talkDropMarks(u + m), true), L.talkLastUserText(u, true));
   assert.strictEqual(L.talkDropMarks(u + a), u + a); assert.strictEqual(L.talkDropMarks(null), ''); assert.strictEqual(L.talkDropMarks('{"role":"user","text":"\\"mark\\" 라는 글"}\n'), '{"role":"user","text":"\\"mark\\" 라는 글"}\n', '글에 mark 가 들어 있어도 지우지 않는다');
   assert.strictEqual(L.talkDropMarks('깨진 줄 "mark"\n' + m), '깨진 줄 "mark"\n');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   assert.ok(main.includes("L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size)") && main.includes("L.talkLastUserText(L.talkDropMarks(buf.toString('utf8')), len === st.size)"));
   assert.ok(ren.includes("const seen = document.visibilityState === 'visible' && document.hasFocus();") && ren.includes('if (comp || !seen) h.endAt = null; else if (h.endAt === null) h.endAt = now;') && ren.includes('if (!seen) return;'), '창이 가려져 있으면 보내지도 포기하지도 않는다');
   assert.ok(ren.includes("if (cardTexts.length > 0) { readNoteKey = blockKey; renderReadInput(); return; }") && ren.includes("=== 'ready' ? 'readyblock' : 'holdblock';"), '붙여넣은 글 카드는 맡지 않는다');
@@ -7714,7 +7716,7 @@ t('슬래시 목록: 글 중간의 /낱말 조각 찾기·채우기(순수)', ()
   assert.ok(ren.includes('Lib.slashTokenFill(readTa.value, readCmdTok, name)') && ren.includes('!readCmdShown.some((y) => y.name === readCmdTok.q)'), '조각만 바꾸고, 이름을 끝까지 썼으면 Enter 를 가로채지 않는다');
 });
 t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
   const iBlock = h.indexOf('L.slashAllowed(slash, cmdItemsOf(w))'); const iWrite = h.indexOf('readSendChecked(w');
   assert.ok(iBlock > 0 && iWrite > iBlock && h.indexOf("reason: 'slash-term'") > 0 && h.indexOf("reason: 'slash-term'") < h.indexOf("markIn(w, 'read')") && !h.includes('L.SLASH_BLOCK'));
@@ -7741,7 +7743,7 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   assert.ok(main.includes("sess: w.id === S.activeId && w.term ? sessView(w, now) : null"));
 });
 t('slash 연결: 표지 없는 문맥은 readCtxBase 그대로', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(main.includes('return sl ? L.sessCtx(cx, sl, { startAt: w.ptyStartAt, sessInN: w.sessInN, now }) : cx;'));
 });
 t('명령 목록 읽기: 임시 폴더의 스킬·명령·링크·나쁜 이름', () => {
@@ -7777,7 +7779,7 @@ t('imgHeaderPixels: PNG 는 IHDR, JPEG 는 SOF 에서 가로×세로를 읽고 �
   assert.strictEqual(L.imgHeaderPixels(Buffer.from('hello world hello world hello')), null);
   assert.strictEqual(L.imgHeaderPixels(null), null);
   assert.strictEqual(L.imgHeaderPixels(png.subarray(0, 20)), null);
-  assert.ok(/imgHeaderPixels\(buf0\)[\s\S]{0,400}createFromBuffer\(buf0\)/.test(fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8')), '풀기 전에 머리로 먼저 거른다');
+  assert.ok(/imgHeaderPixels\(buf0\)[\s\S]{0,400}createFromBuffer\(buf0\)/.test(srcText('main.js')), '풀기 전에 머리로 먼저 거른다');
 });
 t('readStoreStart: 앱을 켤 때는 폭만 잇고 읽기 화면 켜짐·터미널 접힘으로 시작한다', () => {
   const s = L.readStoreStart(L.readParseStore(JSON.stringify({ a: { on: false, w: 500, rail: false }, b: { on: true, w: 300, rail: false } })));
@@ -7801,7 +7803,7 @@ t('pasteIsImage: 이미지만·이미지+html·이미지+plain·이미지+plain+
 });
 t('입력창: Enter 줄바꿈 잡기(beforeinput)와 이미지 붙이기 바이트 길의 소스 검사', () => {
   const ren = srcText('renderer/renderer.js');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   const kd = ren.indexOf("readTa.addEventListener('keydown'"); const kb = ren.slice(kd, ren.indexOf("readTa.addEventListener('beforeinput'"));
@@ -7853,7 +7855,7 @@ t('promptGhost: 터미널 입력 상자의 흐린 추천 글만 돌려준다', (
 });
 t('추천 글 채우기: renderer 소스 검사(pty 에 쓰지 않는다)', () => {
   const ren = srcText('renderer/renderer.js');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const a = ren.indexOf('function readGhostFill('); const fill = ren.slice(a, ren.indexOf('// ---- 첨부한 이미지'));
   assert.ok(a > 0 && fill.includes('Lib.readCleanSend(') && !/ptyWrite|readSend\b|readSendNow|window\.maru\./.test(fill));
   const g = ren.slice(ren.indexOf('function readGhostWant('), a);
@@ -8094,7 +8096,7 @@ t('readSendRoute·readSendRouteLock: 보내기와 미리 잠금이 같은 길을
   }
   assert.equal(L.readSendRoute(null, false).route, 'deny'); assert.equal(L.readSendRoute(null, true).route, 'stopped');
   assert.equal(L.readSendRouteLock(null, false), 'nohook'); assert.equal(L.readSendRouteLock({ hooked: true }, false), L.readCanSend({ hooked: true }).reason);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(main.includes('const rt = L.readSendRoute(ctx, L.stopValid(ctx, stopInfoOf(w))).route;'));
 });
 t('/clear 뒤 이전 대화 다시 열기(R36): 옛 세션 id 를 적는 조건과 버리는 조건(clearPrevSid·prevSidDrop), main·렌더러 연결', () => {
@@ -8107,7 +8109,7 @@ t('/clear 뒤 이전 대화 다시 열기(R36): 옛 세션 id 를 적는 조건�
   assert.equal(L.prevSidDrop(B, A, B), true, '새 대화에서 첫 글이 나갔다: 버린다');
   assert.equal(L.prevSidDrop(A, B, null), true, '앱을 다시 켤 때 적은 포인터는 훅이 보이면 버린다(전과 같다)');
   assert.equal(L.prevSidDrop(null, A, B), false); assert.equal(L.prevSidDrop(A, null, null), false);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(main.includes('w.sessInN = L.sessBaseInN(s, w.ptyInAt, w.ptyInN, nowMs); notePrevOnClear(w, s); }'), '표지를 처음 본 때 한 번만 적는다');
   assert.ok(main.includes('const old = L.clearPrevSid(s, hookSessionUuid(w) || w.claudeSid);') && main.includes('w.prevSid = old; w.prevClearSid = s.sid; saveWsLater();'));
   assert.ok(main.includes("if (!dec || dec.action !== 'resume') return;"), '대화 기록이 없는 세션은 적지 않는다');
@@ -8119,7 +8121,7 @@ t('/clear 뒤 이전 대화 다시 열기(R36): 옛 세션 id 를 적는 조건�
   for (const k of ['read.cleared', 'read.prev.open', 'read.prev.fail', 'read.prev.gone']) for (const lang of ['ko', 'en']) { const v = I.STR[lang][k]; assert.ok(typeof v === 'string' && v !== '' && !/Claude/.test(v), lang + ' ' + k); }
 });
 t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방향키와 Enter 를 쓴다(원문 고정)', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('main.js');
   const a = src.indexOf("ipcMain.handle('read:perm-pick'"); const b = src.indexOf('\n});', a);
   assert.ok(a > 0 && b > a); const h = src.slice(a, b);
   assert.ok(/function permPickBlock\(w, term\) \{[\s\S]{0,600}if \(cx\.hooked !== true\) return 'nosession';\s*if \(cx\.rawState !== 'waiting'\) return 'perm-notready';/.test(src));
@@ -8217,7 +8219,7 @@ t('배색: 선택·호버 사다리 — --sel 이 --box2 보다 밝고, --mute �
 t('배색: 터미널 색(termTheme)은 :root 변수에서 읽고, 창 바탕색(main.js WIN_BG)은 --bg 와 같다', () => {
   const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   const ren = srcText('renderer/renderer.js');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const a = ren.indexOf('function termTheme()'); const blk = ren.slice(a, a + 400);
   for (const v of ['--panel', '--ink', '--or', '--term-sel']) { assert.ok(blk.includes("cssVar('" + v + "')"), v); assert.ok(new RegExp('[{;\\s]' + v + ':').test(css), v + ' 정의'); }
   assert.ok(/theme: termTheme\(\)/.test(ren));
@@ -8410,7 +8412,7 @@ t('termSurvey 어긋나면 거부한다', () => {
   for (const v of [null, undefined, 5, {}, { lines: 'x' }, { lines: ['a'], plain: 5 }]) no(v);
 });
 t('main: 선택 창·평점 질문 쓰기 길은 방향키·Enter·숫자 키만 쓴다(원문 고정)', () => {
-  const src = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const src = srcText('main.js');
   const a = src.indexOf("ipcMain.handle('read:menu-pick'"); const b = src.indexOf("ipcMain.handle('read:survey-pick'"); const c = src.indexOf('// ---- 하위 세션: 마루가');
   assert.ok(a > 0 && b > a && c > b);
   const menu = src.slice(a, b); const survey = src.slice(b, c);
@@ -8425,7 +8427,7 @@ t('termMenu 잘못된 모양의 입력은 예외 없이 거부한다', () => {
   assert.strictEqual(L.termMenuSig(null), '');
 });
 t('main: act:get 은 talk:get 과 같은 폴더·보통 파일·크기 검사를 거치고 작업 공간 정리에 act 파일이 들어 있다', () => {
-  const main = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const a = main.slice(main.indexOf('async function readAct'), main.indexOf("ipcMain.handle('act:get'"));
   assert.ok(a.includes('STATE_DIR()') && a.includes('actFileOf(sid)') && a.includes('isFile()') && a.includes('O_NONBLOCK') && a.includes('O_NOFOLLOW') && a.includes('L.ACT_FILE_MAX') && a.includes('talkKey(sid'));
   assert.ok(main.includes("ipcMain.handle('act:get'") && main.includes('wsFrom(e, arg.id)'));
@@ -8541,7 +8543,7 @@ t('Esc 로 멈추기: talkLastUserText 와 연결(문자열 검사)', () => {
   for (const x of [null, undefined, 5, '', 'x']) assert.strictEqual(L.talkLastUserText(x, true), null);
   assert.strictEqual(L.READ_STOP_ESC, '\x1b'); assert.strictEqual(L.READ_STOP_CLEAR, '\x03');
   const fs = require('fs'); const path = require('path');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const h0 = main.indexOf("ipcMain.handle('read:stop'"); assert.ok(h0 > 0); const body = main.slice(h0, main.indexOf('\n});\n', h0));
   assert.ok(body.indexOf('stopVerdict') > 0 && body.indexOf('stopVerdict') < body.indexOf('READ_STOP_ESC'), 'Esc 앞에 판정');
   assert.ok(body.indexOf('stopScreenState') < body.indexOf('READ_STOP_ESC'), 'Esc 앞에 화면 확인');
@@ -8662,7 +8664,7 @@ t('claudeSeenStep: sawUp 표지는 claudeProc 와 따로 켜진다(awaitClaude �
   // 표지 없는 종료(sawUp 거짓)·종료 코드 127 은 끝남이 아니다
   assert.strictEqual(L.readEnded({ busyUi: false, launched: true, sawUp: c.sawUp, exited: true, exitCode: 0 }), false);
   assert.strictEqual(L.readEnded({ busyUi: false, launched: true, sawUp: a.sawUp, exited: true, exitCode: 0 }), true);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(main.includes('function markClaudeSeen(w, sawOn)') && main.includes('L.claudeSeenStep(') && /markClaudeSeen\(w, false\); return true;/.test(main), 'claudeUpNow 도 표지를 켠다');
   assert.ok(/w\.endSid = w\.watchProc && w\.sawUp \?/.test(main), 'endSid 도 같은 표지');
 });
@@ -8702,7 +8704,7 @@ t('끝난 세션 이어 열기 판정(endedResumeVerdict)', () => {
   assert.deepStrictEqual(L.endedResumeVerdict({ action: 'switch', wsId: '' }, sid), { ok: false, reason: 'no-folder' });
 });
 t('읽기 화면 다시 시작: main·렌더러·문구 연결', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
   const h = main.slice(main.indexOf("ipcMain.handle('read:restart'"), main.indexOf('const pendingFills = new Map()'));
   const pr = main.slice(main.indexOf("ipcMain.handle('pty:restart'"), main.indexOf("ipcMain.on('pty:write'"));
   assert.ok(/w\.restartTicket = \{ src: 'read'/.test(h) && /dirOk\(w\.cwd\)\) return \{ ok: false, reason: 'no-folder'/.test(h) && /confirmBox\(tr\('dlg\.resumeLive\.title'\)/.test(h) && /reason: 'cancel'/.test(h) && /endedResumeRecent/.test(h), '요청 표지·폴더 확인·확인 창');
@@ -8760,7 +8762,7 @@ t('채울 글 띠: 덧붙인 글 만들기', () => {
   assert.strictEqual(L.readFillAppend('a', '').ok, false); assert.strictEqual(L.readFillAppend('a', 3).ok, false);
 });
 t('채울 글 띠: main·렌더러·preload·문구 연결(원문 검사)', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
   const calls = main.split('\n').filter((x) => /\bwritePrompt\(/.test(x) && !/^function writePrompt|^\s*\/\//.test(x));
   assert.ok(calls.every((x) => /return writePrompt\(w, raw\)|if \(d\.do === 'fill'\) \{ const r = writePrompt\(w, text\)|else if \(line && par\.term && par\.bracketed/.test(x)), '앱의 채우기 길은 deliverPrompt 를 거친다: ' + calls.join('|'));
   assert.ok(/function deliverPrompt\(w, raw, opts\) \{\s*if \(w\.readOn !== true\) return writePrompt\(w, raw\);/.test(main) && /L\.readFillClean\(raw/.test(main) && /return \{ ok: true, held: true \}/.test(main));
@@ -8817,7 +8819,7 @@ t('붙여넣은 글 카드: 합친 글·한도·명령 차단·풀기(순수)', 
   assert.strictEqual(L.readPasteUnfold('a', 0, 0, 'zz', ['r'.repeat(max)]).ok, false, '남은 카드와 합쳐 센다');
 });
 t('붙여넣은 글 카드: 렌더러·문구·보내기 연결(원문 검사)', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = srcText('renderer/renderer.js'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   const rp = ren.slice(ren.indexOf('function renderReadPastes'), ren.indexOf('function renderReadInput'));
   assert.ok(rp.length > 500 && !/innerHTML|insertAdjacentHTML/.test(rp) && rp.includes("el('span', 'read-pcard-pre'") && rp.includes('readPasteTitle.textContent') && rp.includes('readPastePre.textContent'));
   assert.ok(ren.includes('{ readPasteFromEvent(e); return; }') && ren.includes('window.maru.readPasteBytes(id, new Uint8Array'), '이미지 붙여넣기 길은 그대로');
@@ -8838,7 +8840,7 @@ t('붙여넣은 글 카드: 렌더러·문구·보내기 연결(원문 검사)',
   assert.ok(I.t('ko', 'read.input.pastelong', { max: '16,000' }).includes('16,000'));
 });
 t('띠·카드 보강: 터미널 길은 예전 검사를 그대로 하고, 읽기 화면 길은 띠로만 간다(원문 검사)', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   const part = (a, b) => { const i = main.indexOf(a); assert.ok(i > 0, a); const j = main.indexOf(b, i + a.length); assert.ok(j > i, b); return main.slice(i, j); };
   // fillWhenReady: 띠 분기가 busy·stash·fill 보다 앞서고, 터미널 길(writePrompt·stashFill·agent-busy)은 그대로다
   const fw = part('async function fillWhenReady', 'async function fillNewSession');
@@ -9041,7 +9043,7 @@ t('기억 알림: 새 기억 파일만 고르고 토스트 한 줄을 만든다(
   assert.strictEqual(L.memToastView([{ slug: 'b', type: 'weird', name: 'B 이름' }], 'ko').type, 'reference'); assert.strictEqual(L.memToastView([{ slug: 'b' }], 'ko').title, 'b');
   for (const k of ['mem.toast.one', 'mem.toast.many', 'mem.toast.go', 'mem.toast.close']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
   const fs = require('fs'); const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-  const main = rd('main.js'); const pre = rd('preload.js'); const ren = srcText('renderer/renderer.js'); const html = rd('renderer/index.html');
+  const main = srcText('main.js'); const pre = rd('preload.js'); const ren = srcText('renderer/renderer.js'); const html = rd('renderer/index.html');
   assert.ok(/if \(memKnown === null\) \{ memKnown = new Set\(L\.memFileNames\(names\)\); memMtimes = cur; return; \}/.test(main), '켤 때 있던 기억은 알리지 않는다');
   assert.ok(/return it \? \{ slug: it\.slug, type: it\.type, name: it\.name, titles: it\.titles \} : null;/.test(main), '본문은 화면에 보내지 않는다');
   assert.ok(/if \(!\(SMOKE \|\| TEST_UI \|\| TEST_FX \|\| FAKE_PROJ \|\| FAKE_TALK\)\) setInterval\(memWatch, L\.MEM_TOAST_POLL_MS\)/.test(main), '시험 실행은 실제 기억 폴더를 보지 않는다');
@@ -9070,7 +9072,7 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   }
   assert.strictEqual(L.readScreenOk({ ok: false, reason: 'busy' }, { ...base, rawState: 'busy', ux: 'idle', bg: 1 }), false, '기록이 busy 인 턴은 백그라운드 작업만 남은 것이 아니다');
   assert.strictEqual(L.readScreenOk({ ok: false, reason: 'settling' }, base), false); assert.strictEqual(L.readScreenOk({ ok: false, reason: 'nosession' }, base), false); assert.strictEqual(L.readScreenOk(null, base), false); assert.strictEqual(L.readScreenOk({ ok: false, reason: 'failed' }, null), false);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const box = (inner) => { const lines = ['답변', '─'.repeat(40), ...inner, '─'.repeat(40), '  ? for shortcuts']; return { lines, plain: lines.slice(), cursorX: 2, cursorY: 2, rows: 24, cols: 80 }; };
   assert.strictEqual(L.stopScreenState(box(['> 쓰던 글'])).box, 'filled'); assert.strictEqual(L.stopScreenState(box(['❯ 1. Yes', '  2. No'])).box, 'none', '상자 안의 번호 선택지는 쓰던 글이 아니다'); assert.strictEqual(L.stopScreenState(box(['> 질문', '❯ 2) 아니오'])).box, 'none');
   for (const k of ['read.input.readyhold', 'read.input.readyblock', 'read.input.starting', 'read.hold.tag.ready']) { assert.ok(typeof I.STR.ko[k] === 'string' && I.STR.ko[k] && typeof I.STR.en[k] === 'string' && I.STR.en[k], k); assert.ok(!/claude/i.test(I.STR.ko[k] + I.STR.en[k])); }
@@ -9098,8 +9100,7 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.strictEqual(L.readForceOk({ ok: false, reason: 'busy' }, touched), false, '이유가 touched·draft 가 아니면 넘기지 않는다'); assert.strictEqual(L.readForceOk(null, touched), false);
   assert.deepStrictEqual(L.readCanSendForce(null), { ok: false, reason: 'nosession' }); assert.deepStrictEqual(L.readCanSendForce('x'), { ok: false, reason: 'nosession' });
   for (const k of ['read.input.force', 'read.input.force-screen', 'read.input.force-unsent', 'read.input.force-cleared']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
-  const fs = require('fs'); const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
-  const main = rd('main.js'); const ren = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   const rsc = main.slice(main.indexOf('async function readSendChecked'), main.indexOf('// ---- Esc 로 멈추기(read:stop)'));
   const iState = rsc.indexOf("s0.box === 'filled'"); const iClear = rsc.indexOf('term.write(L.READ_STOP_CLEAR)'); const iEmpty = rsc.indexOf('if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: reasonScreen })'); const iPaste = rsc.indexOf('term.write(paste)');
   assert.ok(iState > 0 && iState < iClear && iClear < iEmpty && iEmpty < iPaste, '상자에 글이 있을 때만 지우고, 빈 상자를 확인한 뒤에 붙여넣는다');
@@ -9126,7 +9127,7 @@ t('Finder에서 보기: 링크 폴더·없는 폴더·남의 폴더를 거부하
   assert.strictEqual(L.wsRevealVerdict({ lst: dir, st: { ...dir, uid: 0 }, real: '/a/b', uid: 501 }).reason, 'owner');
   assert.strictEqual(L.wsRevealVerdict({ lst: dir, st: dir, real: 'a/b', uid: 501 }).reason, 'no-folder', '절대 경로만 받는다');
   assert.strictEqual(L.wsRevealVerdict().ok, false);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const h = main.slice(main.indexOf("ipcMain.handle('ws:reveal'"), main.indexOf('// ---- 답변 속 경로 열기 ----'));
   assert.ok(/^ipcMain\.handle\('ws:reveal', \(e, id\) => \{/.test(h), '인자는 작업 공간 id 하나다');
   assert.ok(/const w = wsFrom\(e, id\);/.test(h) && /fs\.lstatSync\(w\.cwd\)/.test(h) && /fs\.realpathSync\(w\.cwd\)/.test(h), '경로는 main 이 가진 w.cwd 다');
@@ -9180,7 +9181,7 @@ t('사용자 말풍선의 그림: 번호 뽑기, 대화 기록 줄에서 그림 
   L.cachePut(cm, 'k3', 33, 6); assert.strictEqual([...cm.keys()].pop(), 'k3'); assert.strictEqual(cm.size, 6);
   assert.strictEqual(L.readImgNoKeep(1000, 1005, 1010), true); assert.strictEqual(L.readImgNoKeep(1000, 1005, 1005 + L.READ_IMG_NO_HOLD), false); assert.strictEqual(L.readImgNoKeep(1000, 1005, 9000), true); assert.strictEqual(L.readImgNoKeep(NaN, 1, 2), false); // 방금 글의 「없음」은 잠깐만, 오래된 글은 계속
   assert.deepStrictEqual(L.readUserImgNums(L.readUserParts('<PASTED1>\n로그 [Image #7] 줄\n</PASTED1>\n질문 [Image #2]').text), [2]); // 붙여넣은 글 안의 표시는 그림으로 묻지 않는다
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   const h = main.slice(main.indexOf('async function transcriptImage'), main.indexOf('// ---- 활동 기록 읽기(읽기 화면 3부)'));
   assert.ok(/L\.pathInside\(real, fs\.realpathSync\(path\.join\(claudeDir\(\), 'projects'\)\)\) \|\| !real\.endsWith\('\.jsonl'\)/.test(h) && /O_NOFOLLOW/.test(h) && /st\.size > READ_IMG_FILE_MAX/.test(h)); // ~/.claude/projects 아래의 보통 .jsonl 만
   assert.ok(/wsFrom\(e, arg\.id\)/.test(h) && /L\.imgHeaderPixels\(buf\)/.test(h) && /px > PASTE_PIXELS_MAX/.test(h) && /url\.startsWith\('data:image\/png;base64,'\)/.test(h) && !/arg\.(path|file|transcript)/.test(h)); // 경로는 받지 않고, 다시 인코딩한 PNG 만 내보낸다
@@ -9293,7 +9294,7 @@ t('지난 대화: 기록 파일은 내 파일만 읽고 0600 으로 쓰며 크�
   assert.strictEqual(L.pastRowView(row, { action: 'switch', wsId: 'x', lastMs: 100 }).atMs, 9000);
   assert.strictEqual([...L.pastMerge({ closed: [{ sid: row.sid, cwd: '/w/a', title: 'x'.repeat(81), at: 5 }] })[0].title].length, L.PAST_TITLE_MAX);
   assert.strictEqual(L.pastMerge({ closed: [{ sid: row.sid, cwd: '/w/a', title: '가', at: 5 }], todos: [{ sid: row.sid, cwd: '/w/a', key: '나', at: 9 }] })[0].closedAt, 5);
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   assert.ok(/else if \(!w\.exited\) sid = L\.validSessionUuid\(w\.pendingResume\) \? w\.pendingResume/.test(main) && /workspaces: pastOpenWs\(\)/.test(main), '아직 띄우지 않은 작업 공간의 세션도 열려 있음으로 본다');
   assert.ok(/const closed = resumeActive\(\) \? L\.readPastFile/.test(main) && /pastRemember\(w\); \/\/ 밀려나는/.test(main) && /w\.restartResume = dec\.sid; w\.restartTicket = \{ src: 'resume-prev'/.test(main) && !/addWorkspace\(real, L\.cleanWsTitle\(hit\.row\.title\)/.test(main));
   assert.ok(L.claudeLaunchCommand('s1', '/r/scripts/maru-claude.sh', null, null, '/opt/bin/claude', true).endsWith('exec /r/scripts/maru-claude.sh --resume ; exit 127\r'));
@@ -9307,7 +9308,7 @@ t('지난 대화: 세션 id 없는 이어 열기는 「고르기」 인자로만
 });
 t('지난 대화: main 은 세션 uuid 만 받고 폴더를 다시 찾으며 pty 에 쓰지 않는다(소스 구조)', () => {
   const fs = require('fs'); const path = require('path');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const rend = srcText('renderer/renderer.js'); const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   const a = main.indexOf('// ---- 지난 대화 창 ----'); const b = main.indexOf('// @MX:' + 'ANCHOR [todo-open-ipc]');
   assert.ok(a > 0 && b > a);
@@ -9367,7 +9368,7 @@ t('답변 속 경로 열기: 링크·폴더·남의 파일·작업 공간 밖·�
   assert.ok(L.validOpenToken('0123456789abcdef01234567')); for (const bad of ['', 'x'.repeat(24), '0123456789abcdef0123456', '0123456789ABCDEF01234567', '../a', null, 5]) assert.strictEqual(L.validOpenToken(bad), false, String(bad));
 });
 t('답변 속 경로 열기: 통로는 작업 공간 id 와 토큰만 받고, 판정한 실제 경로만 연다(원문 검사)', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   const h = main.slice(main.indexOf("ipcMain.handle('read:open-path'"), main.indexOf("ipcMain.handle('ws:rename'"));
   assert.ok(/^ipcMain\.handle\('read:open-path', async \(e, id, token\) => \{/.test(h), '인자는 작업 공간 id 와 토큰이다');
   assert.ok(/wsFrom\(e, id\)/.test(h) && /L\.validOpenToken\(token\)/.test(h) && /ASK_FAKE\(\)/.test(h));
@@ -9407,7 +9408,7 @@ t('읽기 화면 단추: 모델 표시는 형식이 맞는 값만 짧은 이름�
 });
 t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 않고 pty 에 쓰지 않는다', () => {
   const html = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8'); const rd = srcText('renderer/renderer.js');
-  const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8'); const main = srcText('main.js'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
   const at = (id) => html.indexOf('id="' + id + '"');
   assert.ok(at('rc-toggle-read') > 0 && at('read-reveal') > at('rc-toggle-read') && at('read-term') > at('read-reveal') && at('read-close') > at('read-term'), 'Finder에서 보기는 원격 스위치와 터미널 열기 사이');
   assert.ok(at('read-ta') > 0 && at('read-stop') > at('read-ta') && at('read-send') > at('read-stop'), '중단은 보내기 왼쪽');
@@ -9465,7 +9466,7 @@ t('회고 완료 알림: 새 회고 완료만 한 번 알리고 새 기억 알�
   const rule = /\.mem-toast-dot\.t-upd\{([^}]*)\}/.exec(css); assert.ok(rule && /var\(--soft\)/.test(rule[1]) && !/#[0-9a-fA-F]{3,8}\b|rgb\(/.test(rule[1]), '점 색은 :root 변수만 쓴다');
   assert.ok(/\$\('mem-toast-dot'\)\.className = 'mem-toast-dot t-upd'/.test(ren) && /\$\('mem-toast-t'\)\.textContent = v \? T\(v\.more > 0 \? 'mem\.toast\.upd\.many' : 'mem\.toast\.upd\.one'/.test(ren) && /: T\('mem\.toast\.upd\.some'\)/.test(ren), '고친 기억을 모르면 고정 문구');
   assert.ok(/Lib\.memToastView\(upd \? memUpdItems\(\) : memToastItems, lang\)/.test(ren) && /if \(v\) Promise\.resolve\(p\)\.then\(\(\) => memView\.selectSlug\(v\.slug\)\)/.test(ren), '회고 완료 알림도 고친 기억을 연다');
-  assert.ok(/ipcRenderer\.on\('mem:upd'/.test(rd('preload.js')) && /window\.maru\.onMemUpd\(/.test(ren) && /sendToRenderer\('mem:upd', upd\)/.test(rd('main.js')));
+  assert.ok(/ipcRenderer\.on\('mem:upd'/.test(rd('preload.js')) && /window\.maru\.onMemUpd\(/.test(ren) && /sendToRenderer\('mem:upd', upd\)/.test(srcText('main.js')));
   assert.ok(/if \(v\.show && !memToastItems\.length\) memUpdShow\(/.test(ren), '새 기억 알림이 떠 있으면 띄우지 않는다');
 });
 t('2순위 문구: 맥락 가져오기, 작업 공간과 홈 폴더, 기억 빈 상태 문구가 두 언어에 있다', () => {
@@ -9492,7 +9493,7 @@ t('질문 카드: 답 없이 시간 한도를 넘기면 이유를 남긴다(askT
   assert.strictEqual(L.askTimedOut(a, false, false, 700), false); assert.strictEqual(L.askTimedOut(a, true, true, 700), false, '답했거나 터미널로 넘긴 질문은 뺀다'); assert.strictEqual(L.askTimedOut(null, true, false, 700), false);
   assert.ok(L.ASK_WHYS.includes('timeout')); for (const lg of I.LANGS) assert.ok(I.STR[lg]['read.ask.why.timeout'], lg);
   assert.strictEqual(L.askWhyAt([{ at: 1, why: 'on' }], { at: 100000, why: 'timeout' }, 100500), 'timeout');
-  const mn = require('fs').readFileSync(require('path').join(__dirname, 'main.js'), 'utf8');
+  const mn = srcText('main.js');
   assert.ok(/L\.askTimedOut\(w\.ask, !req, [^\n]*why: 'timeout' \};\n\s*w\.ask = null;/.test(mn), 'main 이 카드를 비우기 전에 판정한다');
 });
 t('질문 카드: askon 조건·남은 시간·답 확인 상태(askWantOn·askTimeLeftOk·askAckState)', () => {
@@ -9514,7 +9515,7 @@ t('질문 카드: pty 환경의 MARU_ASK_PUB(ptyEnv)', () => {
 });
 t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검사)', () => {
   const fs = require('fs'); const path = require('path'); const rd = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8');
-  const main = rd('main.js'); const ren = srcText('renderer/renderer.js'); const pre = rd('preload.js'); const css = rd('renderer', 'style.css'); const html = rd('renderer', 'index.html');
+  const main = srcText('main.js'); const ren = srcText('renderer/renderer.js'); const pre = rd('preload.js'); const css = rd('renderer', 'style.css'); const html = rd('renderer', 'index.html');
   const h = main.slice(main.indexOf("ipcMain.handle('read:ask-answer'")); const hb = h.slice(0, h.indexOf('\n});'));
   const order = ['wsFrom(e, id)', "w.id !== S.activeId", 'S.picking || S.closing', 'ask.id !== payload.askId', 'L.askTimeLeftOk(ask.until', 'L.askBuildAnswer', 'talkSid(w) !== ask.sid', 'askReadReq(w, ask.sid', 'askSign(signText)', 'askWriteAns(', 'done.push(ask.id)'].map((s) => hb.indexOf(s));
   assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || x > order[i - 1]), '검증 순서: ' + order.join());
@@ -9645,7 +9646,7 @@ t('mermaidReadyMsg: {ready:true} 만', () => {
   for (const bad of [{ ready: 1 }, { ready: true, id: 1 }, { ready: true, svg: 'x' }, {}, null, undefined, 'ready', [true], { id: 1, ok: true }]) assert.strictEqual(L.mermaidReadyMsg(bad), false, JSON.stringify(bad));
 });
 t('maru-mm 처리기: 고정 표만 쓰고, 체계 권한은 standard·secure 뿐', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const main = srcText('main.js');
   const reg = /protocol\.registerSchemesAsPrivileged\(\[\{ scheme: 'maru-mm', privileges: \{([^}]*)\} \}\]\)/.exec(main); assert.ok(reg, '체계 등록');
   assert.strictEqual(reg[1].replace(/\s/g, ''), 'standard:true,secure:true');
   assert.ok(!/bypassCSP|supportFetchAPI|corsEnabled|stream:|allowServiceWorkers|codeCache/.test(reg[0]));
@@ -9666,7 +9667,7 @@ t('mermaid 묶음: build.files 가 renderer/** 를 싣는다', () => {
 t('mermaid i18n 짝과 시험 모드', () => {
   for (const k of ['read.mm.fail', 'read.mm.view.aria', 'read.mm.draw', 'read.mm.code', 'read.mm.big', 'read.mm.wait', 'read.mm.frame.aria', 'read.mm.close', 'read.mm.modal.aria']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.strictEqual(I.STR.ko['read.mm.fail'], '그림으로 그리지 못했습니다. 코드를 보입니다');
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');
   assert.ok(/'readmermaid'/.test(main) && /m === 'readmermaid'/.test(rd));
   // 시험 화면의 가짜 답변이 세 블록(시퀀스·순서도·틀린 문법)을 만든다
   assert.ok(/'readmermaidbig'/.test(main) && /m === 'readmermaidbig'/.test(rd) && /readDevMmBig/.test(rd));
@@ -9716,7 +9717,7 @@ t('mermaidBoxKey: 세션·답변·순서·코드가 같을 때만 같은 열쇠'
 t('mermaid 재사용·테두리·표지·링크 차단·크기 상한: 소스 점검', () => {
   const rdir = path.join(__dirname, 'renderer');
   const rd = srcText('renderer/renderer.js'); const fj = fs.readFileSync(path.join(rdir, 'mermaid-frame.js'), 'utf8');
-  const css = fs.readFileSync(path.join(rdir, 'style.css'), 'utf8'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const css = fs.readFileSync(path.join(rdir, 'style.css'), 'utf8'); const main = srcText('main.js');
   // 1: 열쇠로 기억하고 같은 열쇠면 지난 상자를 쓴다. 다시 그린 끝에서 쓰지 않은 것을 치운다. 읽기 화면을 비울 때 모두 버린다
   assert.ok(/Lib\.mermaidBoxKey\(ctx\.sess, ctx\.ans, ctx\.mmDrawn \|\| 0/.test(rd) && /mmBoxes\.get\(key\)/.test(rd) && /old\.entry\.reattach\(\)/.test(rd) && /return old\.w/.test(rd));
   assert.ok(/for \(const n of frag\) \{ if \(n === cur\) cur = cur\.nextSibling; else readList\.insertBefore\(n, cur\); \}/.test(rd) && /readMmPrune\(\);/.test(rd) && !/readList\.replaceChildren\(frag\)/.test(rd));
@@ -9776,7 +9777,7 @@ t('git 브랜치 읽기: 임시 폴더의 일반 저장소·워크트리·분리
     fsx.writeFileSync(pth.join(repo, '.git', 'worktrees', 'wt', 'HEAD'), '0123456789abcdef0123456789abcdef01234567\n');
     const wt = pth.join(base, 'wt-dir'); fsx.mkdirSync(wt);
     fsx.writeFileSync(pth.join(wt, '.git'), 'gitdir: ' + pth.join(repo, '.git', 'worktrees', 'wt') + '\n');
-    const mainSrc = fsx.readFileSync(pth.join(__dirname, 'main.js'), 'utf8');
+    const mainSrc = srcText('main.js');
     const fn = mainSrc.slice(mainSrc.indexOf('function gitReadHead('), mainSrc.indexOf('function gitOf('));
     const run = new Function('L', 'fs', 'path', 'readRegular', fn + '; return gitReadHead;')(L, fsx, pth, (f, m, e) => L.readRegular(f, m, e));
     assert.deepStrictEqual(run(pth.join(repo, 'a', 'b')), { branch: 'dev', worktree: '', detached: false });
@@ -9821,7 +9822,7 @@ t('압축 중 맡아 둔 글: compHoldAdd·compHoldRestore·compHoldVerdict', ()
 });
 t('압축 중 맡아 둔 글: 렌더러·main 연결(원문 검사)', () => {
   const fsx = require('fs'); const pth = require('path');
-  const rs = srcText('renderer/renderer.js'); const ms = fsx.readFileSync(pth.join(__dirname, 'main.js'), 'utf8');
+  const rs = srcText('renderer/renderer.js'); const ms = srcText('main.js');
   const cut = (s, a, b) => { const i = s.indexOf(a); assert.ok(i >= 0, a); const j = s.indexOf(b, i + a.length); assert.ok(j > i, b); return s.slice(i, j); };
   const sendNow = cut(rs, 'async function readSendNow(', 'let readComposing');
   assert.ok(sendNow.indexOf('readHoldMode()') > 0 && sendNow.indexOf('readHoldMode()') < sendNow.indexOf('window.maru.readSend('), '맡아 두기 판정이 readSend 보다 앞선다');
@@ -9927,7 +9928,7 @@ t('코드 서명 신원: 빌드 훅·도우미 빌드·검증 관문이 같은 �
 });
 
 t('작업 공간 목록 줄: 마지막 말·시각·압축 중·끄기 설정의 원문 연결과 i18n 짝', () => {
-  const mainSrc = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const rdr = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
+  const mainSrc = srcText('main.js'); const rdr = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   const fn = rdr.slice(rdr.indexOf('function renderWs()'), rdr.indexOf('// ---- 하위 세션 보고 팝오버'));
   assert.ok(fn.length > 1000 && !/innerHTML|outerHTML|insertAdjacentHTML/.test(fn), '목록 줄은 textContent 로만');
   assert.ok(/el\('span', 'pv pvy', '· ' \+ T\('ws\.you'\)\)/.test(fn) && /el\('span', 'pv', \(w\.preview\.role === 'user' \? '' : '· '\) \+ Array\.from\(w\.preview\.text\)/.test(fn) && /\(pvOk \? l1 : l2\)\.append\(kbdHint\(num\)\)/.test(fn) && /Lib\.wsTimeLabel\(/.test(fn) && /w\.comp === true/.test(fn) && !/ws\.kid\.rep/.test(fn), '마지막 말은 el 의 text 인자로, 시각은 wsTimeLabel, 압축 중은 comp');
