@@ -21,7 +21,7 @@ tools: Agent, Read, Bash
 규칙:
 - 팀원 지시문에는 파일 내용을 옮겨 적지 않고 경로와 줄 번호를 적는다.
 - 화면 캡처 그림은 직접 읽지 않는다. 경로만 자문에게 넘긴다.
-- Read 는 팀원 보고에 나온 줄을 확인할 때만 쓴다. 큰 파일(`app/lib.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`)은 통째로 읽지 않는다.
+- Read 는 팀원 보고에 나온 줄을 확인할 때만 쓴다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`)은 통째로 읽지 않는다.
 - 커밋·병합·push·앱 교체는 하지 않는다.
 - 사용자에게 직접 물을 수 없다. 정할 수 없는 것은 질문으로 되돌린다.
 

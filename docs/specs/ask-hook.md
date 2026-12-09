@@ -34,10 +34,10 @@
 | ask-hook-valid | scripts/ask-hook.sh | `def valid_questions(qs):` | 질문 검증 규칙(앱과 같다) |
 | ask-hook-sig | scripts/ask-hook.sh | `def sig_ok(n, sig, msg):` | 서명을 기대값과 통째로 비교한다 |
 | ask-hook-wire | scripts/maru-claude.sh | `[ "${MARU_ASK:-}" = 1 ] \|\| unset MARU_ASK_PUB` | 훅을 붙이고 `MARU_ASK`·`MARU_ASK_PUB` 를 넘기거나 지운다(시작 부분의 `unset MARU_ASK` 도 같은 배선) |
-| ask-parse-request | app/lib.js | `function askParseRequest(text, nowSec) {` | 요청 파일 검증(순수) |
-| ask-ancestor | app/lib.js | `function askAncestorOf(pid, target, ppidOf) {` | pid 가 pty 의 후손인지 판정(순수) |
-| ask-sign-text | app/lib.js | `function askSignText(req, action, answers) {` | 서명할 글 M 을 만든다 |
-| ask-build-answer | app/lib.js | `function askBuildAnswer(req, picks, nowSec) {` | 고른 번호·직접 입력을 답 값으로 바꾸고 검증한다 |
+| ask-parse-request | app/lib/list-send.js | `function askParseRequest(text, nowSec) {` | 요청 파일 검증(순수) |
+| ask-ancestor | app/lib/list-send.js | `function askAncestorOf(pid, target, ppidOf) {` | pid 가 pty 의 후손인지 판정(순수) |
+| ask-sign-text | app/lib/list-send.js | `function askSignText(req, action, answers) {` | 서명할 글 M 을 만든다 |
+| ask-build-answer | app/lib/list-send.js | `function askBuildAnswer(req, picks, nowSec) {` | 고른 번호·직접 입력을 답 값으로 바꾸고 검증한다 |
 | ask-keypair | app/main.js | `function askKeyPair() {` | 메모리 안의 RSA 키 쌍 |
 | ask-askon | app/main.js | `function askonKeep(w, sid, nowMs) {` | `askon` 을 만들고 10초마다 갱신한다 |
 | ask-read-req | app/main.js | `function askReadReq(w, sid, nowSec) {` | 요청 파일을 읽어 검증하고 캐시한다 |
@@ -53,7 +53,7 @@
 | 키 쌍 | app/main.js | `function askKeyPair() {` | 개인키가 파일·환경 변수·로그로 나가면 서명이 의미를 잃는다 |
 | 조상 확인 | app/main.js | `async function askAncestorWalk(pid, target) {` | 이 확인이 가짜 요청을 막는다. 셸 없이 인자 배열로 `ps` 를 부르는 방식을 지킨다 |
 | 답 보내기 | app/main.js | `ipcMain.handle('read:ask-answer'` | 앱이 답을 스스로 만들거나 터미널에 쓰는 코드가 들어가면 R2·R11 이 깨진다 |
-| 요청 id 형식 | app/lib.js | `const ASK_ID_RE = ` | 훅의 `ID_RE` 와 어긋나 있다(아래). 한쪽을 좁히면 다른 쪽 검증이 의미를 잃는다 |
+| 요청 id 형식 | app/lib/list-send.js | `const ASK_ID_RE = ` | 훅의 `ID_RE` 와 어긋나 있다(아래). 한쪽을 좁히면 다른 쪽 검증이 의미를 잃는다 |
 
 ## 파일과 데이터
 - 상태 폴더 `data/state/app/`: `<sid>.askon`(앱), `<sid>.ask.json`(훅), `<sid>.ask.ans.json`(앱). `<sid>` 는 Claude 세션 id(영문·숫자·`-`, 8~64자).

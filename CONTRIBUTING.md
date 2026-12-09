@@ -44,7 +44,7 @@ Other `scripts/test-*.sh` files exist. Run the scripts that relate to the code y
 
 ## Continuous integration
 
-The workflow `.github/workflows/ci.yml` runs on a macOS runner. It runs `npm run build:native` and `npm test`. It runs for every push and every pull request.
+The workflow `.github/workflows/ci.yml` runs on a macOS runner. It runs `npm run build:native` and `npm test`. A second job runs `npm ci --ignore-scripts` and `npm run lint` (ESLint, settings in `app/eslint.config.js`). It runs for every push and every pull request.
 
 ## Code signing
 
