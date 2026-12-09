@@ -9983,6 +9983,29 @@ t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PART
   assert.deepStrictEqual([...h.matchAll(/<script src="\.\.\/(lib[^"]*)"><\/script>/g)].map((m) => m[1]), [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'], 'index.html 이 조각을 같은 순서로 읽고 lib.js 를 마지막에 읽는다');
   assert.ok(require('./package.json').build.files.includes('lib/**'), '번들 목록에 lib 폴더가 있다');
 });
+t('main 조각: main.js 의 require 순서, MAIN_PARTS, main 폴더의 파일, 번들 목록이 서로 맞고, 다른 조각의 이름은 모두 내보낸 것이다', () => {
+  const onDisk = fs.readdirSync(path.join(__dirname, 'main')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
+  assert.deepStrictEqual([...MAIN_PARTS].sort(), onDisk, 'MAIN_PARTS 가 main 폴더의 파일과 같다');
+  const entry = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  assert.deepStrictEqual([...entry.matchAll(/require\('\.\/main\/([^']+)'\)/g)].map((m) => m[1]), MAIN_PARTS, 'main.js 가 조각을 MAIN_PARTS 순서로 읽는다');
+  const files = require('./package.json').build.files;
+  assert.ok(files.includes('main/**') && files.includes('main.js'), '번들 목록에 main.js 와 main 폴더가 있다');
+  const NSF = { ST: 'state', ASK: 'ask', WS: 'workspaces', SYS: 'system', OPEN: 'open-past', READ: 'read-send', KIDS: 'children', INBOX: 'inbox-setup' };
+  const exported = {};
+  for (const n of MAIN_PARTS) {
+    const t0 = fs.readFileSync(path.join(__dirname, 'main', n + '.js'), 'utf8');
+    assert.ok(t0.startsWith("'use strict';\n// @" + 'MX:NOTE ') && new RegExp('\\n// @' + 'MX:SPEC docs/specs/[a-z-]+\\.md\\n').test(t0.slice(0, 600)), n + ' 머리에 NOTE·SPEC');
+    exported[n] = new Set([...t0.matchAll(/Object\.assign\(module\.exports, \{([^}]*)\}\)/g)].flatMap((m) => m[1].split(',').map((x) => x.trim()).filter(Boolean)));
+    const head = t0.indexOf('Object.assign(module.exports');
+    const firstNs = t0.search(/^const (ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX) = require\(/m);
+    if (n !== 'state' && head >= 0 && firstNs >= 0) assert.ok(head < firstNs, n + ': 자기 함수를 먼저 내보내고 그 뒤에 다른 조각을 읽는다');
+  }
+  for (const f of ['main.js', ...MAIN_PARTS.map((n) => 'main/' + n + '.js')]) {
+    const t0 = fs.readFileSync(path.join(__dirname, f), 'utf8');
+    for (const m of t0.matchAll(/(?<![\w$.])(ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX)\.([A-Za-z_$][\w$]*)/g)) assert.ok(exported[NSF[m[1]]].has(m[2]), f + ': ' + m[0] + ' 는 ' + NSF[m[1]] + ' 조각이 내보내지 않는다');
+    assert.ok(!/^const \{[^}]*\} = (ASK|WS|SYS|OPEN|READ|KIDS|INBOX);/m.test(t0), f + ': 다른 조각의 이름을 최상위에서 구조 분해하지 않는다(state 의 상수만 한다)');
+  }
+});
 t('renderer 조각: index.html 의 script 순서, RENDERER_PARTS, renderer 폴더의 파일, 번들 목록이 서로 맞다', () => {
   const onDisk = fs.readdirSync(path.join(__dirname, 'renderer')).filter((f) => /^renderer(-[a-z]+)?\.js$/.test(f)).map((f) => 'renderer/' + f).sort();
   assert.deepStrictEqual([...RENDERER_PARTS].sort(), onDisk, 'RENDERER_PARTS 가 renderer 폴더의 renderer*.js 와 같다');
