@@ -539,8 +539,9 @@
     const li = el('div', 'read-bg-row');
     const nm = el('span', 'read-bg-n', a.desc || a.type); if (a.desc && a.type !== 'general-purpose') nm.append(el('span', 'read-bg-t', a.type)); // 흔한 기본 종류는 되풀이하지 않는다
     const kind = READ_ACT_KINDS.includes(a.kind) ? a.kind : ''; const mcp = kind ? null : Lib.actMcpName(a.tool);
-    const verb = a.n > 0 ? (kind ? T('read.k.' + kind) : mcp ? mcp.server : String(a.tool || '')) : T('read.bg.idle'); // 동작어(굵게)와 대상
-    const rest = a.n > 0 ? (mcp ? readActWhat(a, mcp) : (a.sum || '')) : '';
+    const hb = a.tool === 'SubagentHandback'; // 에이전트가 끝에 보고를 넘기는 도구(맥 2.1.339 에서 확인)
+    const verb = hb ? T('read.bg.handback') : a.n > 0 ? (kind ? T('read.k.' + kind) : mcp ? mcp.server : String(a.tool || '')) : T('read.bg.idle'); // 동작어(굵게)와 대상
+    const rest = !hb && a.n > 0 ? (mcp ? readActWhat(a, mcp) : (a.sum || '')) : '';
     const sp = el('span', 'read-bg-s'); sp.append(el('b', '', verb)); if (rest) sp.append(document.createTextNode(' ' + rest));
     const what = verb + (rest ? ' ' + rest : '');
     const ms = el('span', 'read-bg-ms', ''); ms.dataset.at = String(a.at); ms.textContent = readActDurText(Math.max(0, Date.now() - a.at));

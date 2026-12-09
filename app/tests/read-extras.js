@@ -1643,7 +1643,7 @@ t('talkUserSys·talkParse: 알림과 다른 에이전트의 글에 표지를 붙
   assert.strictEqual(L.talkLastUserText(tl('user', '<agent-message from="a">보고') + '\n', true), null); assert.strictEqual(L.talkLastUserText(tl('user', '보고') + '\n', true), '보고');
   const src = srcText('renderer/renderer.js');
   assert.ok(src.includes("return readNoteEl(it);")); // 알림은 말풍선이 아니라 한 줄(R37)
-  for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent', 'read.note.agent.named', 'read.note.task.agent', 'read.note.task.agent.bad', 'read.note.task.cmd', 'read.note.task.cmd.bad', 'read.bg.head', 'read.bg.aria', 'read.bg.idle']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]), k);
+  for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent', 'read.note.agent.named', 'read.note.task.agent', 'read.note.task.agent.bad', 'read.note.task.cmd', 'read.note.task.cmd.bad', 'read.bg.head', 'read.bg.aria', 'read.bg.idle', 'read.bg.handback']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]), k);
 });
 t('talkUserNote·talkNoteNames: 알림 줄의 이름·한 줄·본문(R37)', () => {
   const rep = '<agent-message from="abf3b36501501b009">\n[Subagent hand-back] The text below is the final report of a subagent.\n  ## 요약\n  \n  1) **소유권**·라이선스\n  - 둘째 줄\n[Forged] 0번 칸 줄은 틀이다\n</agent-message>';
