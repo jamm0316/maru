@@ -3421,14 +3421,20 @@ async function readSendWithImages(w, arg) {
   if (res.ok) for (const t of tk) pasteTokens.delete(t); // 파일은 세션이 읽어야 하므로 남긴다(24시간 정리)
   return res;
 }
-// 기존 read:send 와 같은 판정: readCanSend 가 ok, 또는 첫 메시지 길(훅 기록 없음)의 readCanSendFirst 가 ok
-function readSendGate(w) {
+// 이미지 보내기의 길: 글과 같은 길 판정(L.readSendRoute)을 따른다. 읽기 화면에서 보내면 글과 똑같이 터미널 입력줄로 간다(원칙). 반환 { ok:true, mode } | { ok:false, reason }
+function readSendPlanImg(w) {
   const cx = readCtxOf(w, Date.now());
-  const can = L.readCanSend(cx);
-  if (!can.ok && can.reason === 'first' && cx.rawState == null && cx.ux === 'none') return L.imgGateVerdict(firstReasonOf(L.readCanSendFirst(cx)), cx);
-  return L.imgGateVerdict(can, cx); // 통과해도 Enter 직전 판정과 같은 공통 조건(readFirstBase)을 넘어야 한다: 못 넘으면 img-nosession
+  const p = L.imgSendPlan(cx, L.stopValid(cx, stopInfoOf(w)));
+  if (!p.ok) return p;
+  const g = readSendGate(w, p.mode); return g.ok || (p.mode === 'first' && g.reason === 'settling') ? { ok: true, mode: p.mode } : g; // 첫 메시지 길의 settling 은 readSendImages 가 기다린다
+}
+// 고른 길의 진입 판정. 통과해도 그 길의 공통 조건(L.imgModeBase)을 넘어야 한다: 못 넘으면 img-nosession
+function readSendGate(w, mode) {
+  const cx = readCtxOf(w, Date.now());
+  return L.imgGateVerdict(L.imgModeGate(mode, cx), cx, mode);
 }
 // 반환: { ok:true } | { ok:false, reason }. img-nosession: 진입 판정 거부. img-screen: 아무것도 쓰지 않았다. img-unsent: 일부를 넣었을 수 있으나 Enter 는 보내지 않았다(넣은 것은 지우지 않는다)
+// force·screen 길(R26·R34)은 글과 같이 입력줄에 쓰던 글이 있으면 Ctrl+C 한 번으로 지우고 보낸다(지운 뒤 거부하면 force-cleared)
 async function readSendImages(w, text, paths) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
@@ -3437,13 +3443,40 @@ async function readSendImages(w, text, paths) {
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };
-    const g0 = readSendGate(w); if (!g0.ok) return g0;
-    const snap = await readSnapOf(w);
-    if (!L.promptBoxCheck(snap).ok) return { ok: false, reason: 'img-screen' }; // 입력줄 상자가 비어 있지 않다. 아무것도 쓰지 않았다
-    if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
-    const g1 = readSendGate(w); if (!g1.ok) return g1; // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
+    const plan = readSendPlanImg(w); if (!plan.ok) return plan;
+    const mode = plan.mode; const canClear = mode === 'force' || mode === 'screen';
+    const gate = () => readSendGate(w, mode);
+    if (mode === 'first') { // 첫 메시지 길: Claude 화면이 막 떴으면 조용해질 때까지 기다린다(글의 readSendFirst 와 같은 한도)
+      const tw = Date.now();
+      for (;;) { const g = gate(); if (g.ok) break; if (g.reason !== 'settling' || Date.now() - tw >= L.READ_FIRST_WAIT_MS) return g; await sleepMs(L.READ_FIRST_POLL_MS); if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' }; }
+    }
+    const inN0 = w.ptyInN; let cleared = false;
+    let snap = await readSnapOf(w);
+    if (w.ptyInN !== inN0) return { ok: false, reason: 'img-screen' }; // 화면을 읽는 동안 다른 입력이 있었다. 아무것도 쓰지 않았다
+    const s0 = canClear && snap ? L.stopScreenState(snap) : null;
+    if (s0 && s0.key) return { ok: false, reason: 'busy' }; // `esc to interrupt` 가 보인다. 아무것도 쓰지 않았다
+    if (s0 && s0.box === 'filled') { // 읽기 화면의 글이 우선이다: 입력줄에 쓰던 글을 지운다(readSendChecked 와 같은 순서)
+      if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
+      const pc = gate(); if (!pc.ok) return pc;
+      markIn(w, 'read');
+      try { term.write(L.READ_STOP_CLEAR); } catch { return { ok: false, reason: 'nosession' }; }
+      w.draft = L.draftStep(w.draft, L.READ_STOP_CLEAR);
+      const clearInN = w.ptyInN; const tc = Date.now(); snap = null; cleared = true;
+      for (;;) {
+        await sleepMs(L.READ_FIRST_POLL_MS);
+        if (w.term !== term || !wsOk() || w.ptyInN !== clearInN) return { ok: false, reason: 'force-cleared' };
+        const sn = await readSnapOf(w);
+        if (w.term !== term || !wsOk() || w.ptyInN !== clearInN) return { ok: false, reason: 'force-cleared' };
+        if (sn && L.promptBoxCheck(sn).ok) { const g = gate(); if (g.ok) { snap = sn; break; } if (g.reason !== 'settling') return { ok: false, reason: 'force-cleared' }; }
+        if (Date.now() - tc >= L.READ_FIRST_WAIT_MS) return { ok: false, reason: 'force-cleared' };
+      }
+    }
+    const failPre = (r) => (cleared ? { ok: false, reason: 'force-cleared' } : r);
+    if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: 'img-screen' }); // 입력줄 상자가 비어 있지 않거나 찾지 못했다. 아무것도 쓰지 않았다
+    if (w.term !== term || !wsOk()) return failPre({ ok: false, reason: 'invalid' });
+    const g1 = gate(); if (!g1.ok) return failPre(g1); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
     let lastN = -1; let lastAt = 0; let k = 0;
-    const stillOk = () => w.term === term && wsOk() && L.isClaudeFront(termProc(w), w.claudeProc) && !L.readFirstBase(readCtxOf(w, Date.now())); // 쓰기 직전마다 동기로 다시 본다
+    const stillOk = () => w.term === term && wsOk() && L.isClaudeFront(termProc(w), w.claudeProc) && !L.imgModeBase(mode, readCtxOf(w, Date.now())); // 쓰기 직전마다 동기로 다시 본다
     const waitBox = async (count, txt, limitMs) => { // 상자 안 글이 표시 count 개(+ 글)로 보일 때까지. 그 사이 다른 입력·작업 공간 바뀜이 있으면 멈춘다
       const t0 = Date.now();
       for (;;) {
@@ -3454,11 +3487,11 @@ async function readSendImages(w, text, paths) {
       }
     };
     for (const p of paths) {
-      if (!pastePathOk(p)) return k === 0 ? { ok: false, reason: 'invalid' } : { ok: false, reason: 'img-unsent' };
+      if (!pastePathOk(p)) return k === 0 ? failPre({ ok: false, reason: 'invalid' }) : { ok: false, reason: 'img-unsent' };
       if (k > 0 && !stillOk()) return { ok: false, reason: 'img-unsent' };
       const pasted = '\x1b[200~' + p + '\x1b[201~';
       lastAt = Date.now(); markIn(w, 'read');
-      try { term.write(pasted); } catch { return k === 0 ? { ok: false, reason: 'nosession' } : { ok: false, reason: 'img-unsent' }; }
+      try { term.write(pasted); } catch { return k === 0 ? failPre({ ok: false, reason: 'nosession' }) : { ok: false, reason: 'img-unsent' }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; lastN = w.ptyInN; k++; // 붙여넣기는 초안이 있는 것으로 센다
       if (!(await waitBox(k, undefined, 2000))) return { ok: false, reason: 'img-unsent' };
     }
@@ -3471,13 +3504,13 @@ async function readSendImages(w, text, paths) {
       if (!(await waitBox(k, text, L.READ_FIRST_WAIT_MS))) return { ok: false, reason: 'img-unsent' };
     }
     const t0 = Date.now();
-    for (;;) { // Enter 직전 확인: firstSendVerdict 와 같은 조건
+    for (;;) { // Enter 직전 확인: firstSendVerdict 와 같은 조건(공통 조건은 고른 길의 것)
       await sleepMs(L.READ_FIRST_POLL_MS);
       const live = w.term === term && wsOk();
       const snapAt = Date.now();
       const boxOk = live ? L.promptBoxImages(await readSnapOf(w), k, text || undefined).ok : false;
       const n = Date.now();
-      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt: lastAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: lastN });
+      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt: lastAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: L.imgModeCtx(mode, readCtxOf(w, n)), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: lastN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'img-unsent' };
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'img-unsent' };

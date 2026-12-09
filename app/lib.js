@@ -7417,11 +7417,50 @@ function actSummary(items, conv) {
     return { count: turn.length, ms: Math.max(0, last.at * 1000 - q.at * 1000) };
   } catch { return null; }
 }
-// 이미지 보내기의 진입 판정(순수). can = readCanSend 또는 첫 메시지 길의 결과, ctx = readCtxOf 의 결과. 통과해도 Enter 직전 판정(readFirstBase)의 공통 조건을 못 넘으면 img-nosession
-function imgGateVerdict(can, ctx) {
+// 이미지 보내기가 따를 길(순수). 원칙: 읽기 화면에서 보내면 글과 똑같이 터미널 입력줄로 간다. 그래서 글과 같은 길 판정(readSendRoute)을 쓴다.
+//   plain  readCanSend 통과. 공통 조건은 readForceBase(claudeUp 을 보지 않는다: 시작 때 되살린 작업 공간은 늘 거짓이다)
+//   first  훅 기록이 없는 첫 메시지. 공통 조건은 readFirstBase 그대로
+//   force  답변 뒤 터미널 입력·쓰던 글(R26). 입력줄에 글이 있으면 지우고 보낸다
+//   screen 화면 확인 길(R34). 입력줄에 글이 있으면 지우고 보낸다
+// 반환 { ok:true, mode } | { ok:false, reason }. stopped·busy(대기열)·deny 길은 글의 거부 이유를 그대로 돌려준다
+const IMG_MODES = ['plain', 'first', 'force', 'screen'];
+function imgSendPlan(c, stopOk) {
   try {
+    const r = readSendRoute(c, stopOk);
+    if (r.route === 'plain' || r.route === 'force' || r.route === 'screen') return { ok: true, mode: r.route };
+    if (r.route === 'first') return r.first.ok || r.first.reason === 'settling' ? { ok: true, mode: 'first' } : { ok: false, reason: r.first.reason === 'touched' ? 'first-touched' : r.first.reason };
+    return r.can && r.can.ok === false ? r.can : { ok: false, reason: 'img-nosession' };
+  } catch { return { ok: false, reason: 'img-nosession' }; }
+}
+// 그 길의 진입 판정(쓰기 직전마다 다시 본다)
+function imgModeGate(mode, c) {
+  if (mode === 'plain') return readCanSend(c);
+  if (mode === 'first') { const r = readCanSendFirst(c); return r && r.ok === false && r.reason === 'touched' ? { ok: false, reason: 'first-touched' } : r; }
+  if (mode === 'force') return readCanSendForce(c);
+  if (mode === 'screen') return readCanSendScreen(c);
+  return { ok: false, reason: 'img-nosession' };
+}
+// 그 길의 공통 조건(null 이면 통과)과 Enter 직전 판정(firstSendVerdict)에 넘길 문맥
+function imgModeBase(mode, c) {
+  if (!c || typeof c !== 'object') return 'nosession';
+  if (mode === 'first') return readFirstBase(c);
+  if (mode === 'plain' || mode === 'force') return readForceBase(c);
+  if (mode === 'screen') return readScreenBase(c);
+  return 'nosession';
+}
+function imgModeCtx(mode, c) {
+  if (!c || typeof c !== 'object') return c;
+  if (mode === 'plain' || mode === 'force') return { ...c, claudeUp: true };
+  if (mode === 'screen') return readScreenCtx(c);
+  return c;
+}
+// 이미지 보내기의 진입 판정(순수). can = 그 길의 판정 결과, ctx = readCtxOf 의 결과, mode = imgSendPlan 의 길(없으면 first: 가장 엄격).
+// 통과해도 그 길의 공통 조건(imgModeBase)을 못 넘으면 img-nosession
+function imgGateVerdict(can, ctx, mode) {
+  try {
+    const m = IMG_MODES.includes(mode) ? mode : 'first';
     if (!can || typeof can !== 'object' || can.ok !== true) return can && typeof can === 'object' && can.ok === false ? can : { ok: false, reason: 'img-nosession' };
-    if (!ctx || typeof ctx !== 'object' || readFirstBase(ctx)) return { ok: false, reason: 'img-nosession' };
+    if (!ctx || typeof ctx !== 'object' || imgModeBase(m, ctx)) return { ok: false, reason: 'img-nosession' };
     return can;
   } catch { return { ok: false, reason: 'img-nosession' }; }
 }
@@ -7762,7 +7801,7 @@ const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
   SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
-  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
+  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,
   hierarchyOrder, reorderWs, visibleWsIds, stateDisplay, unreadNext, currentLocation, childSubNames, parseReport, readReportsDir, summarizeReports, reportFlash, childLogLine, validWsId, validStableId, validRecCwd, WS_COLLAPSED_MAX,

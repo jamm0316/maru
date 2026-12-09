@@ -2109,9 +2109,9 @@
     if (permDone && !permCard && noteKey === 'wait') noteKey = '';
     if (permCard && (noteKey === 'wait' || noteKey === '' || noteKey === 'busy' || noteKey.startsWith('busysend'))) noteKey = 'permcard';
     if (noteKey === '' && readAskCur()) noteKey = 'ask'; // 질문이 떠 있으면 입력창 아래에 먼저 답하라고 알린다(입력창을 잠그지는 않는다)
-    // 읽기 화면 우선 보내기로 나갈 상태: 터미널 입력줄의 글이 지워질 수 있음을 미리 알린다. 이미지를 붙인 글은 이 길로 가지 않으므로 따로 알린다
+    // 읽기 화면 우선 보내기로 나갈 상태: 터미널 입력줄의 글이 지워질 수 있음을 미리 알린다. 이미지를 붙인 글도 같은 길로 간다
     const fw = lock === '' && !bsend && !readDevSend ? wsList.find((x) => x.id === activeId) : null;
-    if (fw && fw.sf === true) { if (readAtts.length > 0 && (noteKey === '' || noteKey === 'touched' || noteKey.startsWith('touched-'))) noteKey = 'force-img'; else if (noteKey === '') noteKey = 'force'; }
+    if (fw && fw.sf === true && noteKey === '') noteKey = 'force';
     const txt = readDropMsg || (noteKey ? T('read.input.' + noteKey, { max: Lib.readPasteNum(Lib.READ_SEND_MAX) }) : '');
     readInputBox.classList.toggle('wait', wait); readInputNote.classList.toggle('wait', wait);
     const undo = !readDropMsg && noteKey === 'fillswap' && readFillPrev !== null; const sig = txt + (undo ? '\n+undo' : '');
