@@ -604,7 +604,7 @@ t('fillNoticeKey 사유별 키·문구', () => {
 // ---- 프로필 ----
 const fs = require('fs'); const os = require('os'); const path = require('path');
 // 소스 파일을 글자로 읽는다. lib.js 는 app/lib/ 의 조각으로 나뉘었다. 조각을 로드 순서대로 이어 붙이고 끝에 lib.js 를 붙인다.
-const LIB_PARTS = ['base', 'todos-input', 'read-display', 'workspace-data', 'memory-settings', 'setup-children'];
+const LIB_PARTS = ['base', 'todos-input', 'read-display', 'workspace-data', 'memory-settings', 'setup-children', 'list-send'];
 const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : [rel]).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maru-test-'));
 const good = { name: '마루야', lang: 'ko', calendar: false, createdAt: '2026-11-16T01:02:03.000Z' };
