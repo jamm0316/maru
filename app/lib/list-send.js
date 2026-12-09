@@ -409,6 +409,87 @@ function talkUserSys(text) {
   const m = typeof text === 'string' ? TALK_USER_SYS_RE.exec(text) : null;
   return m ? (m[1] === 'task-notification' ? 'task' : 'agent') : null;
 }
+// ---- 알림 줄의 내용(R37): 사용자가 쓰지 않은 기록에서 이름·한 줄·본문을 뽑는다. 모두 모델이나 Claude Code 가 쓴 글이라 화면은 textContent·mdParse 로만 그린다 ----
+const TALK_NOTE_HEAD_MAX = 120; // 한 줄 미리보기 길이 상한(코드 포인트)
+const TALK_NOTE_BODY_MAX = 20000; // 펼쳐 보이는 본문 길이 상한(UTF-16 단위). 넘으면 자르고 … 를 붙인다
+const TALK_NOTE_NAME_MAX = 60; // 에이전트 이름(설명) 길이 상한
+const TALK_NOTE_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const TALK_NOTE_STATUS = ['completed', 'failed', 'killed', 'stopped', 'running'];
+function talkNoteLine(s, max) { // 한 줄로: 공백을 하나로, 앞의 마크다운 표지(#, -, *, >, 1.)와 굵게 표지를 걷고 max 에서 자른다
+  const t = String(s).replace(/\s+/g, ' ').trim().replace(/^(?:#{1,6}\s+|[-*+>]\s+|\d{1,3}[.)]\s+)+/, '').replace(/\*\*|__|`/g, '').trim();
+  const cs = [...t];
+  return cs.length > max ? cs.slice(0, max).join('').trimEnd() + '…' : t;
+}
+// 본문 정리: 앞의 빈 줄과 끝 공백을 걷는다(정규식 \s+$ 는 긴 공백에서 느려 trimEnd 를 쓴다)
+function talkNoteBody(s) { const t = String(s).replace(/^\n+/, '').trimEnd(); return t.length > TALK_NOTE_BODY_MAX ? t.slice(0, TALK_NOTE_BODY_MAX).trimEnd() + '…' : t; }
+function talkNoteTag(src, tag) { // <tag>값</tag> 의 값(첫 것). 없으면 ''
+  const m = new RegExp('<' + tag + '>([\\s\\S]*?)</' + tag + '>').exec(src);
+  return m ? m[1].trim() : '';
+}
+function talkNoteAttr(head, name) { const m = new RegExp('\\s' + name + '="([^"]{0,400})"').exec(head); return m ? m[1] : ''; }
+// 요약 글에서 에이전트 이름: Claude Code 의 'Agent "<설명>" finished|completed|failed…'. 아니면 ''
+function talkNoteAgentName(summary) {
+  const m = /^Agent "(.{1,200}?)"\s/.exec(typeof summary === 'string' ? summary : '');
+  return m ? talkNoteLine(m[1], TALK_NOTE_NAME_MAX) : '';
+}
+// 글 -> { kind:'task'|'agent', id, name, status, head, body, cmd } | null. 예외를 던지지 않는다
+// task: <task-notification> 의 task-id·status·summary·result. 에이전트 알림이면 name 에 설명, 명령 알림이면 cmd 에 명령 설명
+// agent: <agent-message from="id"> 의 보고(하네스가 줄마다 들여 쓴 글)·<teammate-message teammate_id summary> 의 글
+// @MX:ANCHOR [read-talk-note] 알림 줄의 이름·한 줄·본문을 뽑는다
+// @MX:SPEC docs/specs/reading-view.md
+function talkUserNote(text) {
+  try {
+    const kind = talkUserSys(text); if (!kind) return null;
+    const src = text.replace(/\r\n?/g, '\n').replace(/^\s+/, '');
+    const nl = src.indexOf('\n'); const open = nl < 0 ? src : src.slice(0, nl);
+    const okId = (v) => (TALK_NOTE_ID_RE.test(v) ? v : '');
+    if (kind === 'task') {
+      const summary = talkNoteLine(talkNoteTag(src, 'summary'), 300); const st = talkNoteTag(src, 'status');
+      const name = talkNoteAgentName(summary);
+      const cm = name ? null : /^Background command "(.{1,200}?)"/.exec(summary);
+      const result = talkNoteTag(src, 'result');
+      return { kind, id: okId(talkNoteTag(src, 'task-id')), name, cmd: cm ? talkNoteLine(cm[1], TALK_NOTE_NAME_MAX) : '', status: TALK_NOTE_STATUS.includes(st) ? st : '',
+        head: cm || name ? '' : talkNoteLine(summary, TALK_NOTE_HEAD_MAX), body: result ? talkNoteBody(result) : '' };
+    }
+    const tm = /^<teammate-message\b/.test(open);
+    const close = tm ? '</teammate-message>' : '</agent-message>';
+    const end = src.lastIndexOf(close); let inner = (nl < 0 ? '' : src.slice(nl + 1, end > nl ? end : undefined));
+    let name = ''; let id = '';
+    if (tm) {
+      id = okId(talkNoteAttr(open, 'teammate_id')); name = id ? talkNoteLine(id, TALK_NOTE_NAME_MAX) : '';
+      const sm = talkNoteAttr(open, 'summary'); const oc = open.indexOf('>');
+      if (nl < 0 && oc > 0) inner = src.slice(oc + 1, end > oc ? end : undefined); // 한 줄짜리: <teammate-message …>글</teammate-message>
+      const body = talkNoteBody(inner);
+      const first = body.split('\n').find((l) => l.trim() !== '') || '';
+      return { kind, id, name, cmd: '', status: '', head: talkNoteLine(sm || first, TALK_NOTE_HEAD_MAX), body };
+    }
+    id = okId(talkNoteAttr(open, 'from'));
+    // 하네스 틀: 0번 칸의 안내 줄([Subagent hand-back] …) 뒤에 보고가 줄마다 두 칸 들여 쓰여 온다. 들여 쓴 줄이 있으면 그 줄들만 보고로 본다(0번 칸 줄은 틀이다)
+    const lines = inner.split('\n'); const fi = lines.findIndex((l) => /^ {2}\S/.test(l));
+    const rep = fi >= 0 ? lines.slice(fi).filter((l) => /^\s*$/.test(l) || /^ {2}/.test(l)).map((l) => l.slice(2)) : lines.filter((l) => !/^\[[A-Za-z][^\]]{0,60}\]/.test(l));
+    const body = talkNoteBody(rep.join('\n'));
+    const first = body.split('\n').find((l) => l.trim() !== '') || '';
+    return { kind, id, name: '', cmd: '', status: '', head: talkNoteLine(first, TALK_NOTE_HEAD_MAX), body };
+  } catch { return null; }
+}
+// 대화 항목들에서 보고(agent-message)가 온 에이전트 id 들. 같은 id 의 끝남 알림은 줄을 따로 그리지 않는다(보고 줄이 그 에이전트가 끝났다는 뜻을 맡는다)
+function talkNoteReportIds(items) {
+  const ids = new Set();
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || it.role !== 'user' || it.sys !== 'agent' || typeof it.text !== 'string') continue;
+    const n = talkUserNote(it.text); if (n && n.id && !/^<teammate-message\b/.test(it.text.trimStart())) ids.add(n.id);
+  }
+  return ids;
+}
+// 대화 항목들(talkParse 의 items)에서 에이전트 id -> 이름(task-notification 의 'Agent "<설명>"'). 같은 id 의 보고 줄에 이름을 붙이는 데 쓴다
+function talkNoteNames(items) {
+  const m = new Map();
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || it.role !== 'user' || it.sys !== 'task' || typeof it.text !== 'string') continue;
+    const n = talkUserNote(it.text); if (n && n.id && n.name && !m.has(n.id)) m.set(n.id, n.name);
+  }
+  return m;
+}
 // Claude Code 는 한 번에 붙여넣은 입력 전체를 <pasted_content id> 로 감싼다. 마루 읽기 입력창은 글을 붙여넣기로 보내므로 사용자가 친 글까지 그 안에 들어간다.
 // 그래서 글 전체가 pasted_content 한 덩이뿐이면 겉만 벗기고, 그 안에서는 마루의 <PASTEDn> 만 가른다(한 번만 벗긴다)
 // ---- 읽기 화면 답글(R43): 말풍선의 글을 인용해 보낸다. 보낼 때 입력창의 글 앞에 <reply-to> 줄로 감싸 넣는다(순수 함수) ----
@@ -1451,7 +1532,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
