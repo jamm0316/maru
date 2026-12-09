@@ -771,7 +771,7 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.ok(rsc.includes("if (s0 && s0.key) return { ok: false, reason: 'busy' };") && rsc.includes('if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen };') && (rsc.match(/w\.ptyInN !== clearInN\) return \{ ok: false, reason: 'force-cleared' \}/g) || []).length === 2 && (rsc.match(/READ_STOP_CLEAR\)/g) || []).length === 2, 'Ctrl+C 는 한 번만 쓴다');
   assert.ok(rsc.includes('const s0 = clear && snap ? L.stopScreenState(snap) : null;'), '지우기는 opts.clear 일 때만');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
-  assert.strictEqual((h.match(/if \((?:L\.readForceOk\(scan, sc\)|rt === 'force')\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
+  assert.strictEqual((h.match(/if \((?:L\.readForceOk\(scan, sc\)(?: && arg\.auto !== true)?|rt === 'force')\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
   assert.ok(h.indexOf("if (rt === 'force')") > h.indexOf('return readSendBusy(') && h.indexOf("if (rt === 'force')") < h.indexOf("const data = '\\x1b[200~'"), '확인 없이 쓰는 평소 길에는 섞이지 않는다');
   assert.ok(/if \(fw && fw\.sf === true && noteKey === ''\) noteKey = 'force';/.test(ren) && !ren.includes("noteKey = 'force-img'")); // 이미지를 붙인 글도 같은 길로 간다
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, claudeUp: false }), { ...touched, claudeUp: false }), true, '시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다: 답변 기록이 있으면 넘긴다');

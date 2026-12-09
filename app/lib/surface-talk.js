@@ -1690,13 +1690,13 @@ function readModelCmd(text) {
   } catch { return null; }
 }
 // 바꾸기를 보낸 뒤 화면의 모델 이름이 아직 새 값으로 바뀌지 않았는가(순수). want = { alias, from(보낼 때의 이름), at(밀리초) }, label = 지금 이름
-// 새 값은 바꾼 모델의 답변이 대화 기록에 쓰인 뒤에야 보인다(R29). default 는 무엇으로 풀리는지 모르므로 이름이 바뀌면 끝난 것으로 본다. 30분이 지나면 끝난 것으로 본다
+// 새 값은 바꾼 모델의 답변이 대화 기록에 쓰인 뒤에야 보인다(R29). default 는 무엇으로 풀리는지 모르므로 기다림으로 보지 않는다. 30분이 지나면 끝난 것으로 본다
 const READ_MODEL_PENDING_MS = 30 * 60 * 1000;
 function readModelPending(want, label, now) {
   if (!want || typeof want !== 'object' || !READ_MODEL_ALIASES.includes(want.alias)) return false;
   if (!Number.isFinite(want.at) || !Number.isFinite(now) || now - want.at > READ_MODEL_PENDING_MS) return false;
   const l = typeof label === 'string' ? label.toLowerCase() : '';
-  if (want.alias === 'default') return l === (typeof want.from === 'string' ? want.from.toLowerCase() : '');
+  if (want.alias === 'default') return false; // 기본값이 무엇으로 풀리는지 모른다: 기다림 표시를 하지 않는다
   return l !== want.alias;
 }
 // 작업 중에 쓴 슬래시 명령을 맡아 둔 목록에 더한다(순수). list = 맡아 둔 명령 글의 배열, items = 이 작업 공간의 명령 목록

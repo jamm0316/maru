@@ -327,7 +327,7 @@ t('작업 중 보내기 화면: 문구 짝·Cmd+Enter 처리·개발용 화면',
   assert.ok(kb.includes("(e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey") && kb.includes('readSendNow({ now: true })') && /e\.isComposing[^\n]*readComposing[^\n]*e\.repeat\) return/.test(kb));
   assert.ok(kb.indexOf('readSendNow({ now: true })') < kb.indexOf("if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;"));
   assert.ok(src.includes('readEnterNote(') && src.includes('readEnterDone') && src.includes("const v = Lib.enterLineBreakVerdict(")); // 기존 Enter 처리는 그대로
-  assert.ok(src.includes("async function readSendNow(opts)") && src.includes('window.maru.readSend(id, out, undefined, true)') && pre.includes('now === true ? {'));
+  assert.ok(src.includes("async function readSendNow(opts)") && src.includes('window.maru.readSend(id, out, undefined, true)') && pre.includes('if (now === true) a.now = true;'));
   assert.ok(src.includes("(w.ux || w.state) === 'busy' && w.bs === true") && src.includes("if (ux === 'waiting') return 'wait';\n    if (ux === 'busy') return readBusySend()"));
   assert.ok(main.includes("'readbusy'") && src.includes("m === 'readbusy'"));
   assert.ok(!/innerHTML/.test(src.slice(src.indexOf('function renderReadInput('), src.indexOf('function renderReadAtt(')))); // 글은 textContent 로만
@@ -1713,12 +1713,11 @@ t('cmdHoldAdd: 허용 목록의 명령만, /exit 은 거부, 다섯 개까지, �
   assert.strictEqual(L.cmdHoldAdd(five, '/compact', items).reason, 'cmdmax');
   assert.strictEqual(L.READ_CMD_HOLD_MAX, 5);
 });
-t('readModelPending: 새 별칭이 이름에 보일 때까지, 기본값은 이름이 바뀔 때까지, 30분까지', () => {
+t('readModelPending: 새 별칭이 이름에 보일 때까지, 30분까지. 기본값은 기다림으로 보지 않는다', () => {
   const now = 1e12;
   assert.strictEqual(L.readModelPending({ alias: 'sonnet', from: 'opus', at: now }, 'opus', now + 1000), true);
   assert.strictEqual(L.readModelPending({ alias: 'sonnet', from: 'opus', at: now }, 'sonnet', now + 1000), false);
-  assert.strictEqual(L.readModelPending({ alias: 'default', from: 'opus', at: now }, 'opus', now + 1000), true);
-  assert.strictEqual(L.readModelPending({ alias: 'default', from: 'opus', at: now }, 'sonnet', now + 1000), false);
+  assert.strictEqual(L.readModelPending({ alias: 'default', from: 'opus', at: now }, 'opus', now + 1000), false); // 기본값은 무엇으로 풀리는지 모른다
   assert.strictEqual(L.readModelPending({ alias: 'sonnet', from: 'opus', at: now }, 'opus', now + L.READ_MODEL_PENDING_MS + 1), false);
   assert.strictEqual(L.readModelPending({ alias: 'gpt', from: 'opus', at: now }, 'opus', now), false);
   assert.strictEqual(L.readModelPending(null, 'opus', now), false);
@@ -1727,10 +1726,12 @@ t('read:send 는 `/model <별칭>` 만 명령 목록 밖에서 받고, 작업 �
   const main = srcText('main/read-send.js');
   assert.ok(/const modelPick = L\.readModelCmd\(c\.text\) !== null;/.test(main));
   assert.ok(/\(!modelPick && !L\.slashAllowed\(slash, cmdItemsOf\(w\)\)\)/.test(main));
+  assert.ok(/L\.readForceOk\(scan, sc\) && arg\.auto !== true\) return readSendChecked/.test(main), '앱이 맡아 둔 명령을 보낼 때는 터미널 입력줄의 글을 지우지 않는다');
+  assert.ok(/if \(auto === true\) a\.auto = true;/.test(fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8')));
   const rr = srcText('renderer/renderer-read.js');
   assert.ok(/if \(readCmdHoldTry\(\)\) return;/.test(rr));
   const send = rr.slice(rr.indexOf('async function readCmdSend('), rr.indexOf('function readCmdTick('));
-  assert.ok(/window\.maru\.readSend\(id, text\)/.test(send) && !/readSendBusy|term\.write|readSend\(id, text, /.test(send), '맡아 둔 명령은 평소 길(read:send)로만 보낸다');
+  assert.ok(/window\.maru\.readSend\(id, text, undefined, undefined, auto === true\)/.test(send) && !/readSendBusy|term\.write/.test(send), '맡아 둔 명령은 평소 길(read:send)로만 보낸다');
   for (const k of ['read.hold.tag.busy', 'read.input.cmdhold', 'read.input.cmdheld', 'read.input.modelheld', 'read.input.cmdexit', 'read.input.cmdmax', 'read.input.cmdgiveup', 'read.model.foot', 'read.model.list', 'read.model.pend']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k) !== k, l + ' ' + k);
   for (const a of L.READ_MODEL_ALIASES) for (const l of ['ko', 'en']) assert.ok(I.t(l, 'read.model.d.' + a) !== 'read.model.d.' + a);
 });

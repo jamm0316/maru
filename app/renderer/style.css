@@ -1130,11 +1130,12 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-model:focus{outline:none}
 .read-model:focus-visible{box-shadow:0 0 0 1px var(--mute)}
 .read-model:disabled{cursor:default}
-.read-model-c{font-size:9px;opacity:.8}
+.read-model-c{flex:none;opacity:.8}
 .read-model.pending .read-model-t::after{content:'…'}
 .read-models{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;min-width:240px;margin:0;padding:4px;list-style:none;box-sizing:border-box;background:var(--box);border:1px solid var(--line2);border-radius:10px;box-shadow:0 6px 18px color-mix(in srgb,var(--shade) 40%,transparent);outline:none}
 .read-models[hidden]{display:none}
 .read-model-o .read-cmd-n{font-family:inherit}
+.read-model-foot{display:block;margin:4px 0 0;padding:6px 10px 4px;border-top:1px solid var(--line);white-space:normal;font-size:11px}
 .read-model-ok{flex:none;margin-left:auto;color:var(--ink);font-size:12px}
 .read-model-o:not([aria-selected="true"]) .read-model-ok{visibility:hidden}
 .read-holds .read-fill-text{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}

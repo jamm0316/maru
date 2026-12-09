@@ -1108,7 +1108,9 @@
   function readCmdHoldTry() { // readSendNow 의 앞: true 면 이 Enter 를 맡아 두기로 처리했다
     if (!readCmdHoldable()) return false;
     const id = readCurId; const raw = readTa.value;
-    if (Lib.readModelCmd(raw) === null) {
+    const alias = Lib.readModelCmd(raw);
+    if (alias !== null) { readTa.value = ''; readLastFill = ''; readFitTa(); readCmdModelPick(alias); return true; } // 직접 쓴 `/model <별칭>` 도 목록에서 고른 것과 같게(맡아 둔 모델 바꾸기를 그 자리에서 바꾼다)
+    {
       const act = readSlashAction(raw);
       if (act === 'wait') { readCmdFetch(id); renderReadInput(); return true; } // 목록이 올 때까지 맡지 않는다
       const sel = readCmdShown[readCmdSel]; const word = (/^\s*\/(\S*)/.exec(raw) || [])[1];
@@ -1124,19 +1126,20 @@
   function readCmdModelPick(alias) { // 모델 목록에서 골랐다(R46). 기다릴 상태면 맡아 두고, 아니면 곧바로 보낸다
     const id = readCurId; if (!id || id !== activeId || !readCurOn || readLock() === 'ended') return;
     if (!Lib.READ_MODEL_ALIASES.includes(alias)) return;
-    const q0 = readCmdQ.get(id);
-    if (q0) q0.list = q0.list.filter((c) => Lib.readModelCmd(c) === null); // 앞서 맡아 둔 모델 바꾸기는 새로 고른 것으로 바꾼다
-    const r = readCmdPush(id, '/model ' + alias);
+    const text = '/model ' + alias; const q0 = readCmdQ.get(id);
+    const at = q0 ? q0.list.findIndex((c, i) => Lib.readModelCmd(c) !== null && !(i === 0 && readSending)) : -1; // 앞서 맡아 둔(아직 보내지 않은) 모델 바꾸기는 그 자리에서 새로 고른 것으로 바꾼다
+    if (at >= 0) { q0.list[at] = text; readHoldSig = ''; readNoteKey = 'modelheld'; renderReadInput(); return; }
+    const r = readCmdPush(id, text);
     if (!r.ok) { readNoteKey = r.reason; renderReadInput(); return; }
-    const waitish = readCmdWaitish() || readHolds.has(id) || readSending || readCmdQ.get(id).list.length > 1;
+    const waitish = readCmdWaitish() || readHolds.has(id) || readSending || readFillBusy || modalOpen() || !!readAskCur() || readCmdQ.get(id).list.length > 1;
     readNoteKey = waitish ? 'modelheld' : ''; renderReadInput();
-    if (!waitish) readCmdSend(id);
+    if (!waitish) readCmdSend(id, false); // 사용자가 방금 고른 것이므로 평소 보내기와 같다(auto 아님)
   }
   function readCmdCancel(i, text) { // 맡아 둔 명령 하나를 지우고 입력창이 비어 있으면 그 글을 되돌린다
     const id = readCurId; if (!id || id !== activeId) return;
     const q = readCmdQ.get(id); if (!q || q.list[i] !== text || (i === 0 && readSending)) return;
     q.list.splice(i, 1); if (!q.list.length) readCmdQ.delete(id); readHoldSig = '';
-    if (readTa.value.trim() === '') { readTa.value = text; readFitTa(); }
+    readTa.value = Lib.compHoldRestore(text, readTa.value); readLastFill = ''; readFitTa();
     readNoteKey = ''; renderReadInput(); readTa.focus();
   }
   function readCmdGiveup(id, noteKey) { // 맨 앞 명령을 입력창으로 되돌린다(R45). 나머지는 맡은 채로 둔다
@@ -1146,12 +1149,12 @@
     else readDrafts.set(id, Lib.compHoldRestore(text, readDrafts.get(id) || ''));
     renderReadInput();
   }
-  async function readCmdSend(id) { // 맨 앞 명령 하나를 평소의 보내기 길로 보낸다. 거부되면 settling·rate 는 다섯 번까지 다시, 그 밖에는 입력창으로 되돌린다
+  async function readCmdSend(id, auto) { // 맨 앞 명령 하나를 평소의 보내기 길로 보낸다. 거부되면 settling·rate 는 다섯 번까지 다시, 그 밖에는 입력창으로 되돌린다. auto: 앱이 스스로 보낸다(main 이 터미널 입력줄의 글을 지우는 길로 가지 않는다)
     const q = readCmdQ.get(id); if (!q || !q.list.length || readSending) return;
     const text = q.list[0];
     readSending = true; readSendId = id; readNoteKey = ''; renderReadInput();
     let res = null;
-    try { res = await window.maru.readSend(id, text); } catch (x) { res = null; }
+    try { res = await window.maru.readSend(id, text, undefined, undefined, auto === true); } catch (x) { res = null; }
     readSending = false; readSendId = null;
     const qq = readCmdQ.get(id);
     if (res && res.ok === true) {
@@ -1180,7 +1183,7 @@
     if (waitish || !seen) q.endAt = null; else if (q.endAt === null) q.endAt = now;
     if (!seen) return;
     const v = Lib.compHoldVerdict({ comp: waitish, sinceEndMs: q.endAt === null ? null : now - q.endAt, active: id === activeId, readOn: readCurOn, visible: !readEl.hidden, modal: modalOpen(), sending: readSending || readFillBusy, ask: !!readAskCur(), ended: readEndedFlag(), lock: readLock() });
-    if (v === 'send') readCmdSend(id); else if (v === 'giveup') readCmdGiveup(id, 'cmdgiveup');
+    if (v === 'send') readCmdSend(id, true); else if (v === 'giveup') readCmdGiveup(id, 'cmdgiveup');
   }
   async function readFillDrop(fid) {
     if (readFillBusy || readSending || !activeId || activeId !== readCurId) return;
