@@ -1108,6 +1108,14 @@ t('회고가 고친 기억: 있던 파일 중 수정 시각이 바뀐 것만, �
   assert.deepStrictEqual(L.memChangedNames(prev, prev), []); assert.deepStrictEqual(L.memChangedNames(null, cur), []); assert.deepStrictEqual(L.memChangedNames(prev, new Map([['a.md', NaN]])), []);
   assert.deepStrictEqual(L.memChangedNames(new Map([['x.md', 1], ['y.md', 1]]), new Map([['y.md', 5], ['x.md', 5]])), ['x.md', 'y.md'], '같은 시각이면 이름 순');
 });
+t('회고 완료 알림이 가리킬 기억: 회고 완료 시각 앞 15분~뒤 60초에 고친 것, 최근 것부터(memUpdPick)', () => {
+  const c = 10000000; const it = (slug) => ({ slug, type: 'feedback', name: slug });
+  const list = [{ at: c - 4 * 60000, item: it('a') }, { at: c - 60000, item: it('b') }, { at: c - 20 * 60000, item: it('old') }, { at: c + 30000, item: it('late') }, { at: c + 5 * 60000, item: it('next') }, { at: c - 30000, item: it('a') }, null, { at: NaN, item: it('x') }, { at: c, item: null }];
+  assert.deepStrictEqual(L.memUpdPick(list, c).map((m) => m.slug), ['late', 'a', 'b'], '받은 지 2분이 넘은 기억도 회고 중에 고친 것이면 고른다');
+  assert.deepStrictEqual(L.memUpdPick(list, NaN), []); assert.deepStrictEqual(L.memUpdPick(null, c), []);
+  const ren = srcText('renderer/renderer.js');
+  assert.ok(/memUpdShow\(Lib\.MEM_TOAST_MS, Lib\.logAtMs\(v\.seen\)\)/.test(ren) && /return Lib\.memUpdPick\(memUpdList, memUpdAt\);/.test(ren), '받은 시각이 아니라 회고 완료 시각으로 고른다');
+});
 t('회고 완료 알림: 새 회고 완료만 한 번 알리고 새 기억 알림과 겹치면 알리지 않는다(memUpdVerdict)', () => {
   const now = new Date(2026, 11, 4, 12, 0, 0).getTime(); const at = (sec) => L.fmtLogAt(new Date(now - sec * 1000));
   const since = now - 3600 * 1000; const c = (sec) => ({ at: at(sec), code: 'reflect.commit' });
