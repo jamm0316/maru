@@ -2284,7 +2284,7 @@
     }
     readSending = true; readSendId = id; readNoteKey = ''; renderReadInput();
     let res = null;
-    try { res = await (tokens.length ? window.maru.readSend(id, out, tokens) : nowKey ? window.maru.readSend(id, out, undefined, true) : window.maru.readSend(id, out)); } catch (x) { res = null; }
+    try { res = await (tokens.length ? window.maru.readSend(id, out, tokens, nowKey ? true : undefined) : nowKey ? window.maru.readSend(id, out, undefined, true) : window.maru.readSend(id, out)); } catch (x) { res = null; }
     readSending = false; readSendId = null;
     if (res && res.ok === true) {
       { const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id)); if (rest.length) readPastes.set(id, rest); else readPastes.delete(id); if (id === readCurId) { readPasteOpenId = null; readPasteSig = ''; } if (readNoteKey === 'pastebusy') readNoteKey = ''; } // 보내기에 성공하면 보낸 카드를 지운다(거부되면 카드와 입력창 글은 그대로)
@@ -2298,7 +2298,7 @@
       if (res.queued === true && id === activeId) readNoteKey = nowKey ? (res.now === true ? 'sentnow' : 'queuednow') : 'queued'; // 대기열에 넣었다: 지금 보내기까지 됐는지 따로 알린다
     } else if (id === activeId) {
       const r = res && typeof res.reason === 'string' ? res.reason : '';
-      if (r === 'img-unsent') { for (const a of sentAtts) a.maybe = true; readAttKey = ''; } // 글과 첨부 표시는 그대로 두고 첨부 조각에 흐린 표시를 붙인다
+      if (r === 'img-unsent' || (r === 'busy-unsent' && sentAtts.length > 0)) { for (const a of sentAtts) a.maybe = true; readAttKey = ''; } // 글과 첨부 표시는 그대로 두고 첨부 조각에 흐린 표시를 붙인다
       readNoteKey = readFailKey(r); // 글은 그대로 둔다(first-screen·first-unsent 도: 띠 강조는 renderReadStatus 가 한다)
     }
     renderReadStatus(); // 안에서 renderReadInput 도 부른다

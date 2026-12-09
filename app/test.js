@@ -7135,6 +7135,18 @@ t('imgSendPlan: 글과 같은 길 판정(readSendRoute)을 따른다', () => {
   assert.deepStrictEqual(L.imgSendPlan({ ...ok, inAt: now - 10 }, false), { ok: true, mode: 'force' }); // 답변 뒤 터미널 입력: 우선 보내기
   assert.strictEqual(L.imgSendPlan({ ...ok, ux: 'waiting', rawState: 'waiting' }, false).reason, 'waiting');
 });
+t('작업 중·멈춘 뒤 보내기: 되살린 작업 공간(claudeUp 거짓)도 판정을 넘는다(busyUpCtx·stopUpCtx)', () => {
+  const now = 1e12;
+  const c = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: false, hooked: true, bracketed: true, ux: 'busy', rawState: 'busy', bg: 0, recAt: now - 5000, startAt: now - 60000, dirty: false, openPreAge: Infinity, precompact: false, quietMs: 5000, inN: 7, now };
+  assert.strictEqual(L.readCanSendBusy(c).reason, 'nosession'); assert.strictEqual(L.readCanSendBusy(L.busyUpCtx(c)).ok, true);
+  assert.strictEqual(L.readCanSendBusy(L.busyUpCtx({ ...c, recAt: now - 70000 })).reason, 'first'); // 이 pty 전의 기록은 그대로 거부
+  assert.strictEqual(L.readCanSendBusy(L.busyUpCtx({ ...c, bracketed: false })).ok, false);
+  const si = { okAt: now - 1000, inN: 7, sameTerm: true };
+  assert.strictEqual(L.readCanSendStopped(c, si).reason, 'nosession'); assert.strictEqual(L.readCanSendStopped(L.stopUpCtx(c, si), si).ok, true);
+  const bad = { ...si, inN: 8 }; assert.strictEqual(L.stopUpCtx(c, bad), c); // 멈춤이 유효하지 않으면 바꾸지 않는다
+  assert.strictEqual(L.busyUpCtx(null), null);
+  assert.deepStrictEqual(L.imgSendPlan(c, false), { ok: true, mode: 'busy' }); assert.deepStrictEqual(L.imgSendPlan(c, true), { ok: true, mode: 'stopped' });
+});
 t('promptBoxImages: 표시 개수와 글을 화면으로 확인', () => {
   const B = '─'.repeat(40); const NB = ' ';
   const box = (row, extra, plainRow) => { const lines = ['앞선 출력', '', B, row, B, '  [model] | [folder]', '  ⏵⏵ auto mode on']; const plain = lines.slice(); plain[3] = plainRow === undefined ? row : plainRow; return { lines, plain, cursorX: 8, cursorY: 3, rows: lines.length, cols: 80, ...extra }; };
@@ -7176,8 +7188,14 @@ t('이미지 붙이기 연결(소스 검사)', () => {
   assert.ok(send.includes('readSendFirst(w, c.text)') && send.includes("const data = '\\x1b[200~' + c.text + '\\x1b[201~\\r';")); // 기존 경로 그대로
   // readSendImages: Enter 는 한 번, 마지막 확인(firstSendVerdict) 뒤에
   const imgs = fn('async function readSendImages(', '\n}\n');
-  assert.strictEqual(imgs.split("term.write('\\r')").length - 1, 1);
-  assert.ok(imgs.indexOf("term.write('\\r')") > imgs.indexOf('L.firstSendVerdict(') && imgs.indexOf("term.write('\\r')") > imgs.indexOf("v.act !== 'send'") && imgs.indexOf("term.write('\\r')") > imgs.indexOf('w.lastOutputAt < snapAt'));
+  // Enter 는 길마다 한 번: 작업 중(대기열) 길은 busySendVerdict 뒤, 나머지는 firstSendVerdict 뒤
+  const crs = [...imgs.matchAll(/term\.write\('\\r'\)/g)].map((m) => m.index); assert.strictEqual(crs.length, 2);
+  const bv = imgs.indexOf('L.busySendVerdict('); const fv = imgs.indexOf('L.firstSendVerdict(');
+  assert.ok(bv > 0 && crs[0] > bv && crs[0] > imgs.indexOf("v.act !== 'send'", bv) && crs[0] < fv);
+  assert.ok(crs[1] > fv && crs[1] > imgs.indexOf("v.act !== 'send'", fv) && crs[1] > imgs.indexOf('w.lastOutputAt < snapAt'));
+  const bl = imgs.slice(imgs.indexOf('let sn = live ? await readSnapOf(w) : null;', imgs.indexOf("if (mode === 'busy') { // 대기열")), crs[0]); assert.ok(!/await /.test(bl.slice(bl.indexOf('\n') + 1)), '화면을 받은 뒤 \\r 까지 await 가 없다');
+  const kw = imgs.indexOf('term.write(L.READ_NOW_KEY)'); assert.ok(kw > imgs.indexOf('L.nowSendVerdict(') && kw > crs[0] && kw < fv);
+  assert.ok(imgs.includes("if (mode === 'stopped') w.stopOkAt = 0;") && imgs.includes('w.stopInN = w.ptyInN'));
   assert.ok(imgs.includes('L.promptBoxCheck(snap)') && imgs.includes('L.promptBoxImages(') && imgs.includes('readSendPlanImg(w)') && imgs.includes('w.readFirstBusy = true') && imgs.includes('finally { w.readFirstBusy = false; }'));
   assert.ok(imgs.indexOf('readSendPlanImg(w)') < imgs.indexOf('L.promptBoxCheck(snap)') && imgs.indexOf('const g1 = gate()') > imgs.indexOf('L.promptBoxCheck(snap)'));
   // 글과 같은 길 판정을 따른다. 지우기는 force·screen 길에서만
@@ -9311,10 +9329,10 @@ t('2순위 문구: 맥락 가져오기, 작업 공간과 홈 폴더, 기억 빈 
   assert.ok(/\.mem-open\{flex:none;padding:5px 12px\}/.test(css) && /\.btn\.ghost\.mem-open\{color:var\(--ink\)\}/.test(css), '기억 보기 단추는 13px, 글자 --ink');
   assert.ok(/\.proj-toggle\{[^}]*font-size:13px;color:var\(--soft\)/.test(css) && /\.mv-empty \.hint\{font-size:13px\}/.test(css));
 });
-t('작업 중 대기열: 명령·이미지는 넣지 않고 이유를 알린다(readBusyBlock)', () => {
+t('작업 중 대기열: 명령은 넣지 않고 이유를 알린다. 이미지는 글과 같이 넣는다(readBusyBlock)', () => {
   assert.strictEqual(L.readBusyBlock('/compact', 0), 'busycmd'); assert.strictEqual(L.readBusyBlock('  /clear', 2), 'busycmd', '명령이 먼저다');
-  assert.strictEqual(L.readBusyBlock('글', 1), 'busyatt'); assert.strictEqual(L.readBusyBlock('글 / 글', 0), ''); assert.strictEqual(L.readBusyBlock('', 0), ''); assert.strictEqual(L.readBusyBlock(null, 0), '');
-  for (const k of ['read.input.busycmd', 'read.input.busyatt']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
+  assert.strictEqual(L.readBusyBlock('글', 1), ''); assert.strictEqual(L.readBusyBlock('', 3), ''); assert.strictEqual(L.readBusyBlock('글 / 글', 0), ''); assert.strictEqual(L.readBusyBlock('', 0), ''); assert.strictEqual(L.readBusyBlock(null, 0), '');
+  for (const k of ['read.input.busycmd']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
   const rd = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   assert.ok(/readSendBtn\.disabled = readSending \|\| busyBlock !== '' \|\|/.test(rd) && /if \(busyMode && Lib\.readBusyBlock\(raw, tokens\.length\) !== ''\)/.test(rd), '단추를 미리 잠그고, 보내기 직전에도 다시 막는다');
 });

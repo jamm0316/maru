@@ -5977,9 +5977,9 @@ function readCanSendBusy(c, o) {
   } catch { return { ok: false, reason: 'nosession' }; }
 }
 // 작업 중에 대기열에 넣지 않는 글(순수): 슬래시 명령이면 'busycmd', 이미지 첨부가 있으면 'busyatt', 그 밖은 ''. 단추를 미리 잠그고 이유를 알리는 데 쓴다(보내기 규칙은 그대로다)
-function readBusyBlock(raw, attCount) {
+function readBusyBlock(raw, attCount) { // attCount 는 쓰지 않는다: 이미지도 글과 같이 대기열에 넣는다(R39). 인자는 호출 모양을 지키려고 남긴다
   if (typeof raw === 'string' && /^\s*\//.test(raw)) return 'busycmd';
-  return Number.isInteger(attCount) && attCount > 0 ? 'busyatt' : '';
+  return '';
 }
 // 붙여넣은 뒤 Enter 를 보낼지 가리는 판단(순수). s = { elapsedMs, boxOk(promptBoxCheck(snap, text) 결과), ctx, sameWs, sameTerm, ptyInN, pasteInN }
 // -> { act:'send' } | { act:'wait' } | { act:'stop', why }. 조용함은 요구하지 않는다(작업 중에는 출력이 계속된다). 호출한 쪽은 화면을 받은 같은 틱에서 곧바로 \r 을 쓴다
@@ -7417,17 +7417,24 @@ function actSummary(items, conv) {
     return { count: turn.length, ms: Math.max(0, last.at * 1000 - q.at * 1000) };
   } catch { return null; }
 }
+// 작업 중 보내기·멈춘 뒤 보내기에 넘길 문맥(순수): claudeUp 을 참으로 본다. claudeUp 은 앱이 claude 를 기다리며 띄운 작업 공간에서만 참이 되고
+// 시작 때 되살린 작업 공간은 늘 거짓이다(readForceBase 의 설명). 대신하는 근거: busyUpCtx 는 readCanSendBusy 가 이 pty 가 뜬 뒤의 busy 기록(recAt >= startAt)을 요구한다.
+// stopUpCtx 는 멈춤이 유효할 때만 바꾼다: 이 pty 에서 `esc to interrupt` 를 화면으로 보고 Esc 를 쓴 뒤 멈춤을 확인했다. 그 밖의 조건(이름 기억·붙여넣기 모드·waiting)은 그대로 본다
+function busyUpCtx(c) { return c && typeof c === 'object' ? { ...c, claudeUp: true } : c; }
+function stopUpCtx(c, stop) { return c && typeof c === 'object' && stopValid(c, stop) ? { ...c, claudeUp: true } : c; }
 // 이미지 보내기가 따를 길(순수). 원칙: 읽기 화면에서 보내면 글과 똑같이 터미널 입력줄로 간다. 그래서 글과 같은 길 판정(readSendRoute)을 쓴다.
 //   plain  readCanSend 통과. 공통 조건은 readForceBase(claudeUp 을 보지 않는다: 시작 때 되살린 작업 공간은 늘 거짓이다)
 //   first  훅 기록이 없는 첫 메시지. 공통 조건은 readFirstBase 그대로
 //   force  답변 뒤 터미널 입력·쓰던 글(R26). 입력줄에 글이 있으면 지우고 보낸다
 //   screen 화면 확인 길(R34). 입력줄에 글이 있으면 지우고 보낸다
-// 반환 { ok:true, mode } | { ok:false, reason }. stopped·busy(대기열)·deny 길은 글의 거부 이유를 그대로 돌려준다
-const IMG_MODES = ['plain', 'first', 'force', 'screen'];
+//   busy   작업 중: Claude Code 의 대기열에 넣는다(readCanSendBusy). stopped Esc 로 멈춘 턴: 바로 보낸다(readCanSendStopped). 두 길의 판정은 main 이 한다(활동 기록·멈춤 정보가 필요하다)
+// 반환 { ok:true, mode } | { ok:false, reason }. deny 길은 글의 거부 이유를 그대로 돌려준다
+const IMG_MODES = ['plain', 'first', 'force', 'screen', 'busy', 'stopped'];
 function imgSendPlan(c, stopOk) {
   try {
     const r = readSendRoute(c, stopOk);
     if (r.route === 'plain' || r.route === 'force' || r.route === 'screen') return { ok: true, mode: r.route };
+    if (r.route === 'busy' || r.route === 'stopped') return { ok: true, mode: r.route }; // 작업 중이면 대기열에, Esc 로 멈춘 턴이면 바로 보낸다(글과 같다)
     if (r.route === 'first') return r.first.ok || r.first.reason === 'settling' ? { ok: true, mode: 'first' } : { ok: false, reason: r.first.reason === 'touched' ? 'first-touched' : r.first.reason };
     return r.can && r.can.ok === false ? r.can : { ok: false, reason: 'img-nosession' };
   } catch { return { ok: false, reason: 'img-nosession' }; }
@@ -7801,7 +7808,7 @@ const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel,
   SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, promptBoxSlash,
-  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
+  ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, busyUpCtx, stopUpCtx, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,
   macSeen, rememberMac, noticeOk, logGate, CHILD_HEADER, PROMPT_FILE_MAX, childPromptText, CHILD_HEADER_USER, parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, subNoticeLine, cleanNoticePart, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv,
   hierarchyOrder, reorderWs, visibleWsIds, stateDisplay, unreadNext, currentLocation, childSubNames, parseReport, readReportsDir, summarizeReports, reportFlash, childLogLine, validWsId, validStableId, validRecCwd, WS_COLLAPSED_MAX,
