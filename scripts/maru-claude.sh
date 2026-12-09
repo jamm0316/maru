@@ -98,7 +98,7 @@ sysp=()
 unset MARU_SURFACE   # 밖에서 넣은 값이 쓰이지 않게 한다. 지시문을 붙였을 때만 아래에서 다시 정한다
 surf_want=""; tk_arg=""   # 환경변수로 들어온 값이 쓰이지 않게 앱 세션 분기 밖에서 비워 둔다
 #  3) 질문 훅(docs/plans/ask-hook.md): talk-log 훅과 같은 조건(앱 세션, MARU_NO_STATE_HOOKS·MARU_NO_TALK_LOG 아님)에서, MARU_NO_ASK=1 이 아닐 때만
-#     PreToolUse 에 matcher AskUserQuestion 인 별도 항목(ask-hook.sh, timeout 600)을 붙이고 환경변수 MARU_ASK=1 을 claude 에 넘긴다(이 훅은 MARU_ASK=1 일 때만 동작한다).
+#     PreToolUse 에 matcher AskUserQuestion 인 별도 항목과 PreModelSwitch 항목(ask-hook.sh, timeout 600)을 붙이고 환경변수 MARU_ASK=1 을 claude 에 넘긴다(이 훅은 MARU_ASK=1 일 때만 동작한다).
 #     저장소 루트 세션은 같은 항목이 .claude/settings.json 에 있으므로 --settings 로 붙이지 않고 MARU_ASK=1 만 넘긴다. 붙이지 않은 실행에는 MARU_ASK 가 없다(밖에서 들어온 값은 먼저 지운다).
 unset MARU_ASK
 ask_arg=""; ask_root=""
@@ -142,6 +142,7 @@ if sys.argv[1]:
         # 질문 훅: AskUserQuestion 에만 거는 별도 PreToolUse 항목(다른 도구에는 걸리지 않는다)
         if sys.argv[4]:
             d["hooks"]["PreToolUse"].append({"matcher": "AskUserQuestion", "hooks": [{"type": "command", "command": shlex.quote(sys.argv[4]), "timeout": 600}]})
+            d["hooks"]["PreModelSwitch"] = [{"hooks": [{"type": "command", "command": shlex.quote(sys.argv[4]), "timeout": 600}]}]   # 모델 바꾸기 확인도 같은 훅이 앱 카드로 받는다(R46)
         # 세션 시작 표지 훅(SessionStart·PreCompact): 상태 훅이 없는 이벤트라 이 훅만 든 항목을 새로 만든다
         for ev, a in (("SessionStart", "start"), ("PreCompact", "compact")):
             d["hooks"][ev] = [{"hooks": [{"type": "command", "command": q + " " + a, "timeout": 5}]}]

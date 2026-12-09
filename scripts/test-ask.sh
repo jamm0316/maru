@@ -129,7 +129,17 @@ noop() {
   checkall "$name: exit 0, 출력 없음, 요청·답 파일 없음, 1초 안" [ $rc = 0 ] '&&' [ ! -s "$T/so" ] '&&' [ ! -s "$T/se" ] '&&' [ ! -e "$APP/$SID.ask.json" ] '&&' [ ! -e "$APP/$SID.ask.ans.json" ] '&&' only_askon '&&' [ $((t1-t0)) -le 1 ]
 }
 
+# 모델 바꾸기 확인(PreModelSwitch, reading-view.md R46): 훅 입력을 만든다. $1 이 1 이면 캐시가 따뜻하다
+mkmin() { "$REAL_PY" -I -c 'import json, sys
+d = {"session_id": "sess-12345678", "transcript_path": "/x/y.jsonl", "cwd": "/w", "hook_event_name": "PreModelSwitch", "from_model": "claude-opus-5-5", "to_model": "claude-sonnet-5-5", "requested_model": "sonnet", "source": "command", "context_tokens": 182340, "prompt_cache_warm": sys.argv[1] == "1", "cache_ttl": "5m", "estimated_cache_write_usd": 1.1396, "pricing": "catalog"}
+sys.stdout.write(json.dumps(d))' "$1" > "$T/in.json"; }
 echo "== 바로 끝나는 경우(아무것도 출력하지 않음)"
+reset; mkmin 0
+noop "PreModelSwitch: 캐시가 식었으면(확인 창 없음) 관여하지 않음" "$T/in.json"
+reset; mkmin 1; "$REAL_PY" -I -c 'import json, sys; d = json.load(open(sys.argv[1])); d["prompt_cache_warm"] = "true"; json.dump(d, open(sys.argv[1], "w"))' "$T/in.json"
+noop "PreModelSwitch: prompt_cache_warm 이 문자열이면 관여하지 않음" "$T/in.json"
+reset; mkmin 1; "$REAL_PY" -I -c 'import json, sys; d = json.load(open(sys.argv[1])); d["to_model"] = "x\ny"; json.dump(d, open(sys.argv[1], "w"))' "$T/in.json"
+noop "PreModelSwitch: 모델 id 에 줄바꿈이 있으면 관여하지 않음" "$T/in.json"
 reset; IN '[Q(0)]'
 noop "MARU_ASK=0" "$T/in.json" MARU_ASK=0
 noop "MARU_ASK 가 빈 값" "$T/in.json" MARU_ASK=
@@ -257,7 +267,29 @@ run_bad() {
   quiet_done "$name"
 }
 
+# model_run <이름> <고를 선택지 글 | chat> <기대 결정 allow|deny>
+model_run() {
+  local name=$1 pick=$2 want=$3 rid qt
+  reset; mkmin 1; hk_bg "$T/in.json" MARU_ASK_WAIT=20
+  if ! wait_req; then bad "$name: 요청 파일이 안 생김"; kill -9 "$BGPID" 2>/dev/null; BGPID=""; return; fi
+  rid=$(jq -r .id "$APP/$SID.ask.json"); qt=$(jq -r '.questions[0].question' "$APP/$SID.ask.json")
+  check "$name: 요청(id model-16진수, 질문 하나, 선택지 바꾸기·취소, 질문에 두 모델과 토큰·비용)" jqe '(.id | test("^model-[0-9a-f]{16}$")) and (.questions | length) == 1 and ([.questions[0].options[].label] == ["바꾸기","취소"]) and (.questions[0].question | test("claude-opus-5-5") and test("claude-sonnet-5-5") and test("182k") and test("1\\.14"))' "$APP/$SID.ask.json"
+  if [ "$pick" = chat ]; then TUID=$rid mkans 'A(action="chat", answers={})'
+  else TUID=$rid TQ=$qt TL=$pick mkans 'A(answers={os.environ["TQ"]: os.environ["TL"]})'; fi
+  if ! wait_done; then bad "$name: 답을 쓴 뒤에도 훅이 안 끝남"; return; fi
+  check "$name: 결정 $want(hookEventName PreModelSwitch)" jqe --arg w "$want" '.hookSpecificOutput.hookEventName == "PreModelSwitch" and .hookSpecificOutput.permissionDecision == $w and ((.hookSpecificOutput | has("updatedInput")) | not)' "$T/so"
+  checkall "$name: 요청·답 파일이 지워짐" [ ! -e "$APP/$SID.ask.json" ] '&&' [ ! -e "$APP/$SID.ask.ans.json" ] '&&' only_askon
+}
 signed_tests() {
+echo "== 모델 바꾸기 확인을 앱 카드로 받음(PreModelSwitch)"
+model_run "바꾸기" "바꾸기" allow
+model_run "취소" "취소" deny
+model_run "더 대화하기" chat deny
+reset; printf '{"name":"t","lang":"en","calendar":false,"createdAt":"2026-12-01T00:00:00Z"}' > "$R/data/profile.json"; mkmin 1; hk_bg "$T/in.json" MARU_ASK_WAIT=3
+if wait_req; then check "영어 프로필: 질문·선택지가 영어" jqe '([.questions[0].options[].label] == ["Switch","Cancel"]) and .questions[0].header == "Switch model" and (.questions[0].question | startswith("Switch the model from claude-opus-5-5 to claude-sonnet-5-5?"))' "$APP/$SID.ask.json"; else bad "영어 프로필: 요청 파일이 안 생김"; fi
+wait_done; check "답 없이 시간이 지나면 출력 없음" [ ! -s "$T/so" ]
+rm -f "$R/data/profile.json"
+
 echo "== 정상: 서명한 답을 넘김"
 run_ok "한 개 고르기" '[Q(0)]' 'A(answers={QT[0]:"옵션1"})'
 run_ok "여러 개 고르기(', ' 로 이은 값)" '[Q(0,4,True)]' 'A(answers={QT[0]:"옵션0, 옵션2"})'
@@ -528,9 +560,13 @@ asks = [e for e in h["PreToolUse"] if e.get("matcher") == "AskUserQuestion"]
 assert len(asks) == 1 and sorted(asks[0]) == ["hooks", "matcher"] and len(asks[0]["hooks"]) == 1, h["PreToolUse"]
 x = asks[0]["hooks"][0]
 assert x["type"] == "command" and x["timeout"] == 600 and shlex.split(x["command"]) == [sys.argv[2]], x
-# 이 훅은 PreToolUse 의 matcher AskUserQuestion 항목에만 있고, 다른 항목·다른 이벤트에는 없다
+# 이 훅은 PreToolUse 의 matcher AskUserQuestion 항목과 PreModelSwitch 항목에만 있고, 다른 항목·다른 이벤트에는 없다
 n = sum("ask-hook" in y["command"] for ev in h for e in h[ev] for y in e["hooks"])
-assert n == 1, n
+assert n == 2, n
+pm = h["PreModelSwitch"]
+assert len(pm) == 1 and sorted(pm[0]) == ["hooks"] and len(pm[0]["hooks"]) == 1, pm
+y = pm[0]["hooks"][0]
+assert y["type"] == "command" and y["timeout"] == 600 and shlex.split(y["command"]) == [sys.argv[2]], y
 assert all("ask-hook" not in y["command"] for e in h["PreToolUse"] if e.get("matcher") != "AskUserQuestion" for y in e["hooks"])
 # 기존 항목(상태 훅이 먼저)은 그대로 첫 항목이다
 first = [e for e in h["PreToolUse"] if "matcher" not in e]
@@ -572,21 +608,22 @@ chmod +x "$R/scripts/ask-hook.sh"
 rm -f "$R/data/state/app/"*.hooked
 
 echo "== .claude/settings.json"
-check "PreToolUse 에 matcher AskUserQuestion 항목이 하나(ask-hook.sh, timeout 600)이고 다른 곳에는 없음" "$REAL_PY" -I -c '
+check "PreToolUse 에 matcher AskUserQuestion 항목이 하나, PreModelSwitch 항목이 하나(ask-hook.sh, timeout 600)이고 다른 곳에는 없음" "$REAL_PY" -I -c '
 import json, sys
 h = json.load(open(sys.argv[1]))["hooks"]
 asks = [e for e in h["PreToolUse"] if e.get("matcher") == "AskUserQuestion"]
 assert len(asks) == 1 and len(asks[0]["hooks"]) == 1, h["PreToolUse"]
 x = asks[0]["hooks"][0]
 assert x == {"type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/ask-hook.sh", "timeout": 600}, x
-assert sum("ask-hook" in y["command"] for ev in h for e in h[ev] for y in e["hooks"]) == 1
+assert sum("ask-hook" in y["command"] for ev in h for e in h[ev] for y in e["hooks"]) == 2
+assert h["PreModelSwitch"] == [{"hooks": [x]}], h["PreModelSwitch"]
 assert all("ask-hook" not in y["command"] for e in h["PreToolUse"] if e is not asks[0] for y in e["hooks"])
 first = h["PreToolUse"][0]
 assert "matcher" not in first and first["hooks"][0]["command"].endswith("agent-state.sh busy"), first
 ' "$REPO/.claude/settings.json"
 
 echo "== 훅은 AskUserQuestion 에만"
-check "ask-hook.sh 는 tool_name 이 AskUserQuestion 일 때만 결정을 낸다(결정 값 "allow" 와 "deny" 가 한 곳씩, ask 없음)" sh -c 'c=$(grep -v "^[[:space:]]*#" "$1"); [ "$(printf "%s\n" "$c" | grep -c "\"allow\"")" = 1 ] && [ "$(printf "%s\n" "$c" | grep -c "\"deny\"")" = 1 ] && ! printf "%s\n" "$c" | grep -q "\"ask\""' _ "$AH"
+check "ask-hook.sh 는 AskUserQuestion 과 PreModelSwitch 에만 결정을 낸다(결정 값 "allow" 와 "deny" 가 두 곳씩, ask 없음)" sh -c 'c=$(grep -v "^[[:space:]]*#" "$1"); [ "$(printf "%s\n" "$c" | grep -c "\"allow\"")" = 2 ] && [ "$(printf "%s\n" "$c" | grep -c "\"deny\"")" = 2 ] && ! printf "%s\n" "$c" | grep -q "\"ask\""' _ "$AH"
 check "훅 안에서 외부 프로그램(openssl·subprocess)을 부르지 않음" sh -c '! grep -v "^[[:space:]]*#" "$1" | grep -q "openssl\|subprocess\|os.system\|import ssl"' _ "$AH"
 
 echo "== 실제 data/ 에 쓰지 않음"

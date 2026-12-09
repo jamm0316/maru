@@ -18,6 +18,9 @@
 #   같은 세션에서 다른 훅이 살아 있는 요청(until 이 안 지났고 pid 가 살아 있음)이 있으면 자기는 즉시 끝낸다(한 세션에 질문 하나).
 #   어떤 길로 끝나든(신호 포함) 자기가 쓴 요청 파일(쓴 직후의 inode·device 가 같을 때만)과 자기 답 파일(읽어 본 그 파일이거나 자기 id 의 답일 때만)을 지운다. 종료 코드는 늘 0, 표준출력은 "답을 넘길 때의 JSON 한 줄" 말고는 비어 있다. 표준오류에는 쓰지 않는다.
 #   사용자의 답 없이 스스로 답을 만들지 않는다(기본값·추측 없음). AskUserQuestion 이 아닌 도구에는 관여하지 않는다.
+#   PreModelSwitch 훅으로도 붙는다(docs/specs/reading-view.md R46): 캐시가 따뜻해 Claude Code 가 모델 바꾸기를 확인받는 경우(prompt_cache_warm 이 true)에만
+#     「모델을 바꿀까요?」 질문 하나(선택지 바꾸기·취소, id 는 model-<16진수>)를 같은 요청 파일로 쓰고 같은 서명 답을 기다린다. 바꾸기 → permissionDecision "allow",
+#     취소·더 대화하기 → "deny". 그 밖(앱 없음·시간 초과·터미널로)에는 아무것도 쓰지 않아 Claude Code 가 평소처럼 터미널에서 확인받는다. 질문 글은 data/profile.json 의 lang(en 이면 영어, 아니면 한국어).
 exec 2>/dev/null
 [ "${MARU_ASK:-}" = 1 ] || exit 0
 [ "${MARU_NO_ASK:-}" = 1 ] && exit 0
@@ -275,6 +278,44 @@ def cleanup():
         if ident is not None:
             rm_same(mine["ans"], ident, regular_only=False)
 
+MODEL_RE = re.compile(r"[A-Za-z0-9._:\[\]-]{1,64}")
+
+def ui_lang():
+    # data/profile.json 의 lang 이 en 이면 en, 아니면 ko(앱의 언어와 같다)
+    try:
+        with open(os.path.join(dirpath, "..", "..", "profile.json"), "rb") as fh:
+            v = json.loads(fh.read(65536).decode("utf-8")).get("lang")
+        return "en" if v == "en" else "ko"
+    except Exception:
+        return "ko"
+
+def model_question(o):
+    # PreModelSwitch 입력 -> (질문 목록, 바꾸기 선택지 글) | None. 캐시가 따뜻할 때만(그때만 Claude Code 가 확인받는다)
+    if o.get("prompt_cache_warm") is not True:
+        return None
+    to, frm = o.get("to_model"), o.get("from_model")
+    if not (isinstance(to, str) and MODEL_RE.fullmatch(to) and isinstance(frm, str) and MODEL_RE.fullmatch(frm)):
+        return None
+    tok, usd = o.get("context_tokens"), o.get("estimated_cache_write_usd")
+    tok = tok if type(tok) is int and 1000 <= tok < 10 ** 9 else None   # 1k 아래는 「약 0k」로 보이므로 쓰지 않는다
+    usd = usd if type(usd) in (int, float) and 0.01 <= usd < 10 ** 6 else None   # 1센트 아래는 「$0.00」으로 보이므로 쓰지 않는다
+    en = ui_lang() == "en"
+    if en:
+        q = "Switch the model from %s to %s?" % (frm, to)
+        if tok is not None:
+            q += " The next request re-sends about %dk tokens of this conversation to the new model and writes a new cache" % round(tok / 1000)
+            q += (" (about $%.2f)." % usd) if usd is not None else "."
+        yes, no, head = "Switch", "Cancel", "Switch model"
+        d_yes, d_no = "Use the new model from the next request.", "Keep the current model."
+    else:
+        q = "모델을 %s 에서 %s 로 바꿀까요?" % (frm, to)
+        if tok is not None:
+            q += " 다음 요청에서 이 대화 약 %dk 토큰을 새 모델에 다시 보내 캐시를 새로 씁니다" % round(tok / 1000)
+            q += ("(약 $%.2f)." % usd) if usd is not None else "."
+        yes, no, head = "바꾸기", "취소", "모델 바꾸기"
+        d_yes, d_no = "다음 요청부터 새 모델을 씁니다.", "지금 모델을 그대로 씁니다."
+    return [{"question": q, "header": head, "multiSelect": False, "options": [{"label": yes, "description": d_yes}, {"label": no, "description": d_no}]}], yes
+
 def main():
     global dfd
     n = load_pub()
@@ -284,13 +325,25 @@ def main():
     if len(raw) > MAXIN:
         return
     o = json.loads(raw)
-    if not isinstance(o, dict) or o.get("tool_name") != "AskUserQuestion":
+    if not isinstance(o, dict):
         return
-    sid, rid = o.get("session_id"), o.get("tool_use_id")
+    event, yes = "PreToolUse", None
+    if o.get("hook_event_name") == "PreModelSwitch":
+        mq = model_question(o)
+        if mq is None:
+            return
+        event, ti = "PreModelSwitch", None
+        qs, yes = mq
+        rid = "model-" + os.urandom(8).hex()
+    elif o.get("tool_name") == "AskUserQuestion":
+        rid = o.get("tool_use_id")
+        ti = o.get("tool_input")
+        qs = ti.get("questions") if isinstance(ti, dict) else None
+    else:
+        return
+    sid = o.get("session_id")
     if not (isinstance(sid, str) and SID_RE.fullmatch(sid) and isinstance(rid, str) and ID_RE.fullmatch(rid)):
         return
-    ti = o.get("tool_input")
-    qs = ti.get("questions") if isinstance(ti, dict) else None
     if not valid_questions(qs):
         return
     now = time.time()
@@ -339,7 +392,16 @@ def main():
                 got = read_answer(ans, rid, qtexts, n)
             except Exception:
                 got = None
-            if got is CHAT:
+            if event == "PreModelSwitch":
+                if got is CHAT or got is not None:
+                    ok = got is not CHAT and got.get(qtexts[0]) == yes
+                    hso = {"hookEventName": "PreModelSwitch", "permissionDecision": "allow" if ok else "deny"}
+                    if not ok:
+                        hso["permissionDecisionReason"] = ("The user did not answer the model switch question and wants to talk first. The model was not switched." if got is CHAT
+                                                           else "The user cancelled the model switch in the Maru app.")
+                    sys.stdout.buffer.write(json.dumps({"hookSpecificOutput": hso}, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
+                    sys.stdout.buffer.flush()
+            elif got is CHAT:
                 out = json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                                          "permissionDecisionReason": CHAT_REASON}},
                                  ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
