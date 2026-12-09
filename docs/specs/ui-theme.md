@@ -49,7 +49,7 @@
 | ui-term-create | app/renderer/renderer.js | `function createTerm(id)` | 글자 크기 14와 테마를 넣어 터미널을 만든다 |
 | ui-i18n-table | app/i18n.js | `const STR = { ko, en };` | 두 언어 문구 표 |
 | ui-i18n-t | app/i18n.js | `function t(lang, key, params)` | 키 찾기, 복수형 배열, 자리표시자 채우기 |
-| ui-default-lang | app/lib.js | `function defaultLang(locale)` | 로캘로 기본 언어를 정한다 |
+| ui-default-lang | app/lib/workspace-data.js | `function defaultLang(locale)` | 로캘로 기본 언어를 정한다 |
 | ui-main-tr | app/main.js | `const tr = (k, p) => I18N.t(curLang(), k, p);` | main 쪽 문구 함수 |
 | ui-render-t | app/renderer/renderer.js | `const T = (key, params) => I18N.t(lang, key, params);` | 렌더러 쪽 문구 함수 |
 | ui-apply-static | app/renderer/renderer.js | `function applyStatic()` | `data-i18n*` 요소의 글을 채운다 |

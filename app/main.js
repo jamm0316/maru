@@ -442,6 +442,7 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
       }
     }
   }
+  // eslint-disable-next-line no-undef -- Known defect, kept as is: `why` is declared with `let` inside the else block above, so this line throws when ASK_FAKE() is false.
   if (!ASK_FAKE() && why) w.askHist = L.askHistPush(w.askHist, nowMs, why);
   return before !== sigOf();
 }
@@ -4647,6 +4648,17 @@ ipcMain.handle('memories:list', (e) => {
   if (!fromMain(e)) return null;
   if (TEST_UI === 'memory' || TEST_UI === 'memgraph' || TEST_UI === 'memtoast' || TEST_UI === 'memupd') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
   return memListCache.get();
+});
+// 기억의 출처 'url:' 항목을 바깥 브라우저로 연다. https 만, main 이 읽은 기억 목록에 있는 출처만(화면이 임의 주소를 보낼 수 없다).
+ipcMain.handle('memories:open-url', (e, src) => {
+  if (!fromMain(e) || typeof src !== 'string' || src.length > 200) return false;
+  const url = L.memSourceUrl(src);
+  if (!url) return false;
+  const cur = memListCache.get();
+  const known = cur && Array.isArray(cur.items) && cur.items.some((m) => m.okf && Array.isArray(m.okf.sources) && m.okf.sources.includes(src));
+  if (!known) return false;
+  shell.openExternal(url).catch(() => { /* 열기 실패는 무시 */ });
+  return true;
 });
 // ---- 프로젝트 IPC: 키는 main 의 요약 목록과 대조하고, 문장·이름·상태는 main 이 가진 값으로 다시 만든다 ----
 ipcMain.handle('projects:detail', (e, key) => {

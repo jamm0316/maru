@@ -603,6 +603,9 @@ t('fillNoticeKey 사유별 키·문구', () => {
 
 // ---- 프로필 ----
 const fs = require('fs'); const os = require('os'); const path = require('path');
+// 소스 파일을 글자로 읽는다. lib.js 는 app/lib/ 의 조각으로 나뉘었다. 조각을 로드 순서대로 이어 붙이고 끝에 lib.js 를 붙인다.
+const LIB_PARTS = ['base', 'todos-input', 'read-display', 'workspace-data', 'memory-settings', 'setup-children', 'list-send', 'surface-talk'];
+const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : [rel]).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maru-test-'));
 const good = { name: '마루야', lang: 'ko', calendar: false, createdAt: '2026-11-16T01:02:03.000Z' };
 t('welcomeView: 환영 단계는 onboard 에서만, 이름은 글자 그대로', () => {
@@ -2515,6 +2518,107 @@ t('parseMemoryFile: 깨진 frontmatter·잘못된 종류·이름 없음', () => 
   const f = L.parseMemoryFile('---\ndescription: d\nmetadata:\n  type: weird\n  tags:\n    - a\n    - b\n---\nbody', 'no-name', NaN);
   assert.strictEqual(f.name, 'no-name'); assert.strictEqual(f.type, 'reference'); assert.deepStrictEqual(f.tags, ['a', 'b']); assert.strictEqual(f.modified, 0);
 });
+// OKF 머리말 키(6단계): 가짜 데이터만 쓴다
+const okfFile = (lines) => '---\nname: x\nmetadata:\n  type: user\n' + lines.map((l) => '  ' + l + '\n').join('') + '---\nbody';
+const okfOf = (lines) => L.parseMemoryFile(okfFile(lines), 'x', 0).okf;
+const OKF_EMPTY = { sources: [], generated: '', verified: '', status: '', staleAfter: '' };
+t('parseMemoryFile: okf 다섯 키를 읽고 키가 없으면 빈 값', () => {
+  assert.deepStrictEqual(okfOf([]), OKF_EMPTY);
+  assert.deepStrictEqual(okfOf(['sources: [journal:2026-12-01, pr:12, url:https://example.com/a?b=1]', 'generated: reflect@2026-12-01', 'verified: user@2026-12-02', 'status: deprecated', 'stale_after: 2026-12-31']),
+    { sources: ['journal:2026-12-01', 'pr:12', 'url:https://example.com/a?b=1'], generated: 'reflect@2026-12-01', verified: 'user@2026-12-02', status: 'deprecated', staleAfter: '2026-12-31' });
+  assert.deepStrictEqual(okfOf(['status: stable']).status, 'stable');
+});
+t('parseMemoryFile: okf 틀린 값은 빈 값, 따옴표는 벗김, 같은 키가 두 번이면 빈 값', () => {
+  const o = okfOf(['generated: cron@2026-12-01', 'verified: user@2026-13-01', 'status: archived', 'stale_after: 2026-02-30']);
+  assert.deepStrictEqual(o, OKF_EMPTY); // 없는 날짜(2026-02-30)·없는 달·모르는 값 모두 빈 값
+  assert.strictEqual(okfOf(['stale_after: 2026-1-5']).staleAfter, '');
+  assert.strictEqual(okfOf(['verified: "check@2026-12-02"']).verified, 'check@2026-12-02');
+  assert.strictEqual(okfOf(["status: 'deprecated'"]).status, 'deprecated');
+  assert.deepStrictEqual(okfOf(['sources: ["git:abc1234", \'pr:7\']']).sources, ['git:abc1234', 'pr:7']);
+  assert.strictEqual(okfOf(['status: deprecated', 'status: stable']).status, ''); // 같은 키 두 번은 형식 오류(memmeta.py check 와 같다)
+  assert.deepStrictEqual(okfOf(['sources: [pr:1]', 'sources: [pr:2]']).sources, []);
+  assert.strictEqual(okfOf(['stale_after: 2026-12-01', 'status: stable', 'stale_after: 2026-12-02']).status, 'stable'); // 다른 키는 그대로
+});
+t('parseMemoryFile: okf 키는 metadata 블록 안 2칸 들여쓴 줄만 읽는다', () => {
+  const P = (t) => L.parseMemoryFile(t, 'x', 0).okf;
+  assert.strictEqual(P('---\nname: x\nstatus: deprecated\nmetadata:\n  type: project\n---\nb').status, ''); // 최상위 줄
+  assert.strictEqual(P('---\nname: x\ndescription: |\n  status: deprecated\n  stale_after: 2020-01-01\nmetadata:\n  type: project\n---\nb').status, ''); // 블록 글자 안
+  assert.strictEqual(P('---\nname: x\ndescription: |\n  stale_after: 2020-01-01\n---\nb').staleAfter, ''); // metadata 블록이 없음
+  assert.strictEqual(P('---\nname: x\nmetadata:\n  type: project\n    status: deprecated\n---\nb').status, ''); // 4칸
+  assert.strictEqual(P('---\nname: x\nmetadata:\n  type: project\nother: 1\n  status: deprecated\n---\nb').status, ''); // 블록이 끝난 뒤
+  assert.strictEqual(P('---\nname: x\nmetadata:\n  tags:\n    - a\n  status: deprecated\n---\nb').status, 'deprecated'); // tags 목록 뒤에도 블록 안
+});
+t('parseMemoryFile: okf sources 는 1~5개 한 줄 목록만(틀린 항목이 하나라도 있으면 목록 전체가 빈 값)', () => {
+  assert.strictEqual(okfOf(['sources: [pr:1, pr:2, pr:3, pr:4, pr:5]']).sources.length, 5);
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, pr:2, pr:3, pr:4, pr:5, pr:6]']).sources, []); // 6개
+  assert.deepStrictEqual(okfOf(['sources: []']).sources, []);
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, bogus:2]']).sources, []); // 모르는 접두사
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, pr:a b]']).sources, []); // 공백 든 항목
+  assert.deepStrictEqual(okfOf(['sources: [pr:' + 'a'.repeat(161) + ']']).sources, []); // 160자 초과
+  assert.strictEqual(okfOf(['sources: [pr:' + 'a'.repeat(160) + ']']).sources.length, 1);
+  assert.deepStrictEqual(okfOf(['sources: pr:1']).sources, []); // 대괄호 없음
+  assert.deepStrictEqual(okfOf(['sources:', '  - pr:1', '  - pr:2']).sources, []); // 여러 줄 목록
+});
+t('memFreshness·memTrust: 표 전부와 날짜 경계', () => {
+  const today = '2026-12-09';
+  assert.strictEqual(L.memFreshness({}, today), 'ok');
+  assert.strictEqual(L.memFreshness(undefined, today), 'ok');
+  assert.strictEqual(L.memFreshness({ status: 'stable' }, today), 'ok');
+  assert.strictEqual(L.memFreshness({ status: 'deprecated' }, today), 'deprecated');
+  assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-10' }, today), 'ok'); // 전날은 유효
+  assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-09' }, today), 'stale'); // 당일은 기한 지남
+  assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-08' }, today), 'stale');
+  assert.strictEqual(L.memFreshness({ status: 'deprecated', staleAfter: '2026-12-01' }, today), 'deprecated'); // 폐기가 먼저
+  assert.strictEqual(L.memFreshness({ status: 'stable', staleAfter: '2026-12-01' }, today), 'stale');
+  assert.strictEqual(L.memTrust({}), 'none'); assert.strictEqual(L.memTrust(null), 'none');
+  assert.strictEqual(L.memTrust({ verified: 'check@2026-12-01' }), 'check');
+  assert.strictEqual(L.memTrust({ verified: 'user@2026-12-01' }), 'user');
+});
+t('seoulToday: 한국 시각 날짜(UTC 15시에 하루 넘어감)', () => {
+  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 14, 59, 59)), '2026-12-08');
+  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 15, 0, 0)), '2026-12-09');
+  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 31, 15, 0, 0)), '2027-01-01');
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(L.seoulToday()));
+});
+t('memories:open-url: 보낸 창·길이·https·main 이 가진 기억 목록의 출처를 모두 확인한 뒤에만 연다', () => {
+  const src = srcText('main.js'); const h = src.slice(src.indexOf("ipcMain.handle('memories:open-url'"), src.indexOf("ipcMain.handle('projects:detail'"));
+  assert.ok(h.length > 0 && h.length < 1500, 'open-url 처리기를 찾는다');
+  assert.ok(/if \(!fromMain\(e\) \|\| typeof src !== 'string' \|\| src\.length > 200\) return false;/.test(h), '보낸 창·형식·길이 거부');
+  assert.ok(/const url = L\.memSourceUrl\(src\);\s*if \(!url\) return false;/.test(h), 'https 만');
+  assert.ok(/memListCache\.get\(\)/.test(h) && /okf\.sources\.includes\(src\)/.test(h) && /if \(!known\) return false;/.test(h), '목록에 없는 출처 거부');
+  assert.ok(h.indexOf('if (!known) return false;') < h.indexOf('shell.openExternal(url)'), '확인을 모두 마친 뒤에 연다');
+});
+t('memSourceUrl: https 만 열 수 있고 buildMemoryModel 이 okf 를 싣는다', () => {
+  assert.strictEqual(L.memSourceUrl('url:https://example.com/a'), 'https://example.com/a');
+  for (const bad of ['url:http://example.com', 'url:javascript:alert(1)', 'url:https://u:p@example.com/', 'url:https://u@example.com/', 'pr:12', 'url:', 42, null]) assert.strictEqual(L.memSourceUrl(bad), '');
+  const f = L.parseMemoryFile(okfFile(['verified: user@2026-12-02', 'sources: [url:https://example.com/a]']), 'x', 0);
+  const it = L.buildMemoryModel([f])[0];
+  assert.strictEqual(it.okf.verified, 'user@2026-12-02'); assert.deepStrictEqual(it.okf.sources, ['url:https://example.com/a']);
+  assert.deepStrictEqual(L.buildMemoryModel([{ ...f, okf: undefined }])[0].okf, OKF_EMPTY);
+});
+t('memSourceUrl: 이 맥·사설망 호스트와 비밀값 질의가 든 주소는 열지 않는다', () => {
+  for (const h of ['localhost', 'LOCALHOST.', 'a.localhost', 'printer.local', '127.0.0.1', '0x7f.1', '2130706433', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '[::1]', '[::]', '[fd00::1]', '[fc00::1]', '[fe80::1]', '[::ffff:127.0.0.1]', '[::ffff:10.0.0.1]', '[::ffff:7f00:1]', 'x.localhost..', 'localhost..', 'printer.local.', '[fec0::1]', '[64:ff9b::7f00:1]', '[2002:7f00:1::]']) assert.strictEqual(L.memSourceUrl('url:https://' + h + '/a'), '', h);
+  for (const h of ['172.32.0.1', '8.8.8.8', '[2001:db8::1]', 'example.local.com']) assert.notStrictEqual(L.memSourceUrl('url:https://' + h + '/a'), '', h);
+  for (const q of ['?api_key=1', '?x=1&token=2', '#access_token=x', ';sig=abc', '?Password=1', '?client_secret=x', '?to%6Ben=1', '?q=x%26token=1', '?a=%E0%A4%A']) assert.strictEqual(L.memSourceUrl('url:https://example.com/a' + q), '', q); // memmeta.py _URL_SECRET_Q_RE 와 같다
+  assert.strictEqual(L.memSourceUrl('url:https://example.com/a?page=2'), 'https://example.com/a?page=2');
+});
+t('parseMemoryFile: 무해화로 바뀌는 출처 항목(bidi·보이지 않는 문자)은 버리고 나머지는 둔다', () => {
+  assert.deepStrictEqual(okfOf(['sources: [url:https://exa\u202emple.com/a, pr:1]']).sources, ['pr:1']); // 보이는 주소와 여는 주소가 달라진다
+  assert.deepStrictEqual(okfOf(['sources: [pr:1\u200b, pr:2]']).sources, ['pr:2']);
+  assert.deepStrictEqual(okfOf(['sources: [pr:1\u2066x]']).sources, []);
+  assert.deepStrictEqual(okfOf(['sources: [url:https://a.com/x\ufeffy, pr:2]']).sources, ['pr:2']); // 특수 공백도 그 항목만 버린다
+  assert.deepStrictEqual(okfOf(['sources: [pr:1\u00a0x, bogus:2]']).sources, []); // 남은 항목이 틀리면 목록 전체가 빈 값
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, url:https://example.com/a]']).sources, ['pr:1', 'url:https://example.com/a']);
+});
+t('parseMemoryFile: 같은 키의 첫 값이 틀리고 둘째 값이 맞아도 빈 값(검증됨으로 보이지 않는다)', () => {
+  assert.strictEqual(okfOf(['verified: bad', 'verified: user@2026-12-02']).verified, '');
+  assert.strictEqual(okfOf(['status: archived', 'status: deprecated']).status, '');
+});
+t('기억 보기: 신뢰·상태 문구 키가 두 언어에 있고 화면이 쓴다', () => {
+  for (const lg of I.LANGS) for (const k of ['mem.trust.none', 'mem.trust.check', 'mem.trust.user', 'mem.fresh.ok', 'mem.fresh.stale', 'mem.fresh.deprecated', 'mem.sec.sources', 'mem.sec.trust', 'mem.sec.state', 'mem.staleAfter', 'mem.hideDep']) assert.notStrictEqual(I.t(lg, k, { date: 'd' }), k, lg + ' ' + k);
+  const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');
+  assert.ok(/Lib\.memvLine\(s, 200\)/.test(mv) && /openMemorySource/.test(mv) && /id="mv-hidedep"[^>]* checked/.test(fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8')));
+});
 t('parseMemoryFile: 제어·bidi 제거와 길이 상한', () => {
   const f = L.parseMemoryFile('---\nname: "N‮am\u0007e' + 'x'.repeat(200) + '"\n---\nline​1\x1b[31m\n' + 'y'.repeat(9000), 'a', 1);
   assert.ok(!/[‮\u0007​\u001b]/.test(f.name + f.body)); assert.ok([...f.name].length <= 80); assert.ok([...f.body].length <= 6000);
@@ -2845,7 +2949,7 @@ t('기억 보기 문구: ko/en 키·형식 일치, 중복 키 없음, 쓰는 키
   for (const sec of secs) { const ks = [...sec.matchAll(/'(mem\.[\w.]+)':/g)].map((m) => m[1]); assert.strictEqual(new Set(ks).size, ks.length, 'duplicate: ' + ks.filter((k, i) => ks.indexOf(k) !== i)); }
   const used = new Set();
   for (const f of ['memview.js', 'renderer.js', 'index.html']) { const txt = fs.readFileSync(path.join(__dirname, 'renderer', f), 'utf8'); for (const m of txt.matchAll(/(?:T\(|data-i18n(?:-aria)?=")'?(mem\.[\w.]+)/g)) used.add(m[1]); }
-  used.delete('mem.type.'); used.delete('mem.journal.'); // 동적으로 이어 붙이는 접두사는 위에서 따로 더했다
+  used.delete('mem.type.'); used.delete('mem.journal.'); used.delete('mem.trust.'); // 동적으로 이어 붙이는 접두사는 위에서 따로 더했다
   for (const k of used) for (const lg of I.LANGS) assert.ok(I.STR[lg][k] !== undefined, lg + ' ' + k);
 });
 
@@ -3374,7 +3478,7 @@ t('openNoticeKey: 알려진 사유만, 나머지는 invalid. ko/en 문구가 모
   for (const k of ['todo.open.choose.new', 'todo.open.choose.orig', 'todo.open.retry', 'todo.src.today', 'todo.src.days', 'todo.src.aria', 'todo.open.working']) for (const lang of I.LANGS) assert.ok(I.t(lang, k, { folder: 'f', n: 2 }) !== k, lang + ' ' + k);
 });
 t('할 일 열기 흐름은 pty 에 직접 쓰지 않고(writePrompt 만), 위험한 플래그를 쓰지 않는다', () => {
-  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const lib = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8');
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const lib = srcText('lib.js');
   const flow = main.split('// ---- 할 일 클릭 -> 원래 세션으로')[1].split("ipcMain.handle('todos:retry-fill'")[0];
   assert.ok(!/term\.write/.test(flow), 'pty 에 직접 쓰지 않는다');
   assert.ok(!/fork-session|--dangerously|skip-permissions|--bare/.test(main + lib));
@@ -3716,7 +3820,7 @@ t('sanitizeHostEnv: 호스트가 아닌 사용자 환경은 ANTHROPIC_BASE_URL·
 });
 t('main 의 자식 프로세스 환경은 모두 sanitizeHostEnv 를 거친다(pty·childEnv·run)', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
-  assert.ok(/L\.ptyEnv\(\{ host: process\.env,/.test(main) && /\.\.\.sanitizeHostEnv\(host\), TERM/.test(fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8')) && /const env = L\.sanitizeHostEnv\(process\.env\);\n  for \(const k of Object\.keys\(env\)\) if \(k\.startsWith\('ELECTRON_'\)/.test(main) && /env: L\.sanitizeHostEnv\(process\.env\), \.\.\.opts/.test(main));
+  assert.ok(/L\.ptyEnv\(\{ host: process\.env,/.test(main) && /\.\.\.sanitizeHostEnv\(host\), TERM/.test(srcText('lib.js')) && /const env = L\.sanitizeHostEnv\(process\.env\);\n  for \(const k of Object\.keys\(env\)\) if \(k\.startsWith\('ELECTRON_'\)/.test(main) && /env: L\.sanitizeHostEnv\(process\.env\), \.\.\.opts/.test(main));
   assert.ok(!/\{ \.\.\.process\.env/.test(main.replace(/\/\/[^\n]*/g, '')), 'process.env 를 그대로 펼치는 곳이 없다');
 });
 
@@ -4750,7 +4854,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     assert.strictEqual(L.subLimitCheck({ ...base, launches: Array.from({ length: L.CHILD_DAY_MAX }, (_, i) => 1.8e12 - i) }), 'budget');
     assert.strictEqual(L.subLimitCheck({ ...base, childCount: NaN }), 'children-max'); // 모르면 막는다
     // 같은 한도 상수를 decideChildRequest 도 쓴다(숫자가 따로 놀지 않게 상수 이름으로 확인)
-    const src = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8'); const dc = src.slice(src.indexOf('function decideChildRequest'), src.indexOf('function childLaunchCheck'));
+    const src = srcText('lib.js'); const dc = src.slice(src.indexOf('function decideChildRequest'), src.indexOf('function childLaunchCheck'));
     assert.ok(/CHILD_MAX/.test(dc) && /WS_MAX/.test(dc) && /CHILD_RATE_MAX/.test(dc) && /budgetOk/.test(dc));
   });
   t('마루에게 알리기 한 줄: 고정 문장 + 정리한 제목·폴더, 개행·제어 문자 없음', () => {
@@ -5912,7 +6016,7 @@ t('renderer.js·lib.js: 단추 대입이 주석이 아닌 코드에 있고, 줄 
   const code = src.slice(a, b).split('\n').map((ln) => { const k = ln.indexOf('//'); return k >= 0 ? ln.slice(0, k) : ln; }).join('\n'); // 줄에서 // 뒤를 뗀다
   assert.ok(code.includes("b.dataset.last = last ? '1' : '0'") && code.includes('b.disabled = true'));
   for (const f of ['renderer/renderer.js', 'lib.js']) { // // 뒤 글에 코드 모양(대입·호출 + 세미콜론)이 이어지는 줄이 없다
-    const lines = fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n');
+    const lines = srcText(f).split('\n');
     const bad = lines.filter((ln) => /\/\/ [^'"`]*\b[a-zA-Z_.]+\.(dataset|disabled|append|textContent)\b[^;]*;\s*(\/\/.*)?$/.test(ln) && /;\s+\/\/ /.test(ln)); assert.deepStrictEqual(bad, []);
   }
 });
@@ -6825,7 +6929,7 @@ t('nowSendVerdict·queueKeyShown: 지금 보내기 키를 쓸지 가리는 판�
 });
 t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기존 판정 본문 그대로', () => {
   const crypto = require('crypto');
-  const lib = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
+  const lib = srcText('lib.js'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
   const a = lib.indexOf('function readCanSend(c) {'); const sig = lib.slice(a, lib.indexOf('\n}\n', a) + 3);
   assert.strictEqual(crypto.createHash('sha1').update(sig).digest('hex'), '1e28a952668b78d5d6235b20e68b2b328518ee07', 'readCanSend 본문이 바뀌었다'); // 기존 판정은 고치지 않는다
   const s0 = main.indexOf('async function readSendBusy('); assert.ok(s0 > 0);
@@ -6845,7 +6949,7 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   assert.ok(body.includes("'busy-screen'") && body.includes("'busy-unsent'") && body.includes('if (w.readFirstBusy)') && body.includes('READ_SEND_GAP_MS'));
   assert.ok(/SMOKE \|\| TEST_UI[^\n]*FAKE_TALK\) return \{ ok: false, reason: 'busy' \}/.test(body.slice(0, 300)), '개발용 화면에서는 쓰지 않는다');
   const send = main.slice(main.indexOf("ipcMain.handle('read:send'"), main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기'));
-  assert.ok(send.includes("if (rt === 'busy') return readSendBusy(w, c.text, { now: arg.now === true })") && /if \(can\.reason === 'busy' && !readScreenOk\(can, c\)\) return \{ route: 'busy', can \};/.test(fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8')));
+  assert.ok(send.includes("if (rt === 'busy') return readSendBusy(w, c.text, { now: arg.now === true })") && /if \(can\.reason === 'busy' && !readScreenOk\(can, c\)\) return \{ route: 'busy', can \};/.test(srcText('lib.js')));
   assert.ok(send.indexOf('readSendWithImages(w, arg)') < send.indexOf('readSendBusy(') && send.indexOf('L.slashCmdOf(c.text)') < send.indexOf('readSendBusy('), '이미지·슬래시는 작업 중 길로 가지 않는다');
   assert.ok(main.includes('const sleepMs =') && main.includes('bs: w.id === activeId && w.term ?'));
 });
@@ -6877,7 +6981,7 @@ t('첫 메시지 길 연결: 사전 확인 → 붙여넣기 → 판정 → Enter
   const last = body.indexOf('w.lastOutputAt < snapAt'); assert.ok(last > gate && last < cr[0], 'Enter 직전에 출력이 snapAt 보다 먼저인지 다시 본다');
   assert.ok(/const snapAt = Date\.now\(\);[^\n]*\n\s*const boxOk = live \? L\.promptBoxCheck\(await readSnapOf\(w\), text\)/.test(body), 'snapAt 은 화면을 요청하기 직전');
   assert.ok(/firstSendVerdict\(\{[^\n]*snapAt[^\n]*ptyInN: w\.ptyInN, firstPasteInN: w\.firstPasteInN/.test(body));
-  const route = src.split('\n').find((l) => l.includes('return readSendFirst(w, c.text)')); assert.ok(route && route.includes("if (rt === 'first') return readSendFirst(w, c.text);") && /if \(can\.reason === 'first' && c && c\.rawState == null && c\.ux === 'none'\) \{ const first = readCanSendFirst\(c\);/.test(fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8')));
+  const route = src.split('\n').find((l) => l.includes('return readSendFirst(w, c.text)')); assert.ok(route && route.includes("if (rt === 'first') return readSendFirst(w, c.text);") && /if \(can\.reason === 'first' && c && c\.rawState == null && c\.ux === 'none'\) \{ const first = readCanSendFirst\(c\);/.test(srcText('lib.js')));
   const spawn = src.split('\n').find((l) => l.includes('w.launchInN = 0')); assert.ok(spawn && /w\.claudeUpAt = 0/.test(spawn) && /w\.firstPasteInN = 0/.test(spawn));
   assert.ok(/w\.ptyInAt = 0; w\.ptyInN = 0;/.test(src)); assert.ok(/function markIn\(w, src\) \{ w\.ptyInAt = Date\.now\(\); w\.ptyInN = /.test(src));
   assert.ok(/w\.launchInN = w\.ptyInN/.test(src)); assert.ok(/inN: Number\.isSafeInteger\(w\.ptyInN\)/.test(src) && /launchInN: Number\.isSafeInteger\(w\.launchInN\)/.test(src));
@@ -7883,7 +7987,7 @@ t('termPerm: 윗부분이 화면 밖이면 partial 이고 거절만 고를 수 �
   assert.notEqual(L.termPermSig(p), ''); assert.equal(L.termPermSig({ ok: false }), '');
 });
 t('readSendRoute·readSendRouteLock: 보내기와 미리 잠금이 같은 길을 고른다', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8');
+  const src = srcText('lib.js');
   const a = src.indexOf('function readSendRoute(c, stopOk)'); const body = src.slice(a, src.indexOf('\n}', a));
   const order = ["route: 'plain'", "route: 'stopped'", "route: 'first'", "route: 'busy'", "route: 'force'", "route: 'screen'", "route: 'deny'"].map((k) => body.indexOf(k));
   assert.ok(order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])), '길의 순서: plain → stopped → first → busy → force → screen → deny');
@@ -8368,7 +8472,7 @@ t('Esc 로 멈추기: talkLastUserText 와 연결(문자열 검사)', () => {
   { const mt = main.slice(main.indexOf('function stopCtxOf'), main.indexOf('function subsCountOf')); assert.ok(/talkLastOf\(w\)/.test(mt) && /tl\.at >= w\.ptyStartAt/.test(mt) && /actMissing\(w\)/.test(mt), '활동 기록 파일이 없으면 이 pty 시작 뒤의 대화 기록 줄이 있을 때만 Infinity'); }
   assert.ok(main.includes('function subsCountOf') && (main.match(/L\.ctxWithSubs\(/g) || []).length >= 2, '멈춘 뒤 보내기 판정에 하위 작업 수를 넘긴다');
   assert.ok(main.includes("'readstop'") && /FAKE_READ_SEND = [^\n]*'readstop'/.test(main));
-  const cs = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8'); const a = cs.indexOf('function readCanSend(c) {'); assert.ok(a > 0);
+  const cs = srcText('lib.js'); const a = cs.indexOf('function readCanSend(c) {'); assert.ok(a > 0);
 });
 t('Esc 로 멈추기 점검: 기존 판정 본문 고정, Ctrl+C 앞 글 확인, 대기열, 하위 작업 수', () => {
   const crypto = require('crypto');
@@ -8879,7 +8983,7 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   const box = (inner) => { const lines = ['답변', '─'.repeat(40), ...inner, '─'.repeat(40), '  ? for shortcuts']; return { lines, plain: lines.slice(), cursorX: 2, cursorY: 2, rows: 24, cols: 80 }; };
   assert.strictEqual(L.stopScreenState(box(['> 쓰던 글'])).box, 'filled'); assert.strictEqual(L.stopScreenState(box(['❯ 1. Yes', '  2. No'])).box, 'none', '상자 안의 번호 선택지는 쓰던 글이 아니다'); assert.strictEqual(L.stopScreenState(box(['> 질문', '❯ 2) 아니오'])).box, 'none');
   for (const k of ['read.input.readyhold', 'read.input.readyblock', 'read.input.starting', 'read.hold.tag.ready']) { assert.ok(typeof I.STR.ko[k] === 'string' && I.STR.ko[k] && typeof I.STR.en[k] === 'string' && I.STR.en[k], k); assert.ok(!/claude/i.test(I.STR.ko[k] + I.STR.en[k])); }
-  assert.ok(main.includes("return L.readSendRouteLock(cx, false); })() : '',") && fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8').includes("return r.can.reason === 'nosession' && !(c && c.hooked === true) ? 'nohook' : r.can.reason;"), '훅이 없는 세션은 맡아 두기 대상이 아니다');
+  assert.ok(main.includes("return L.readSendRouteLock(cx, false); })() : '',") && srcText('lib.js').includes("return r.can.reason === 'nosession' && !(c && c.hooked === true) ? 'nohook' : r.can.reason;"), '훅이 없는 세션은 맡아 두기 대상이 아니다');
   const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8'); assert.ok(ren.includes("if (hh && r === 'settling' && (hh.tries || 0) < 5) { hh.tries = (hh.tries || 0) + 1; hh.endAt = null;"), '가라앉기 거부는 맡은 채로 다섯 번까지 다시 보낸다');
   assert.strictEqual(L.readScreenBase({ ...base, bg: 3 }), null); assert.strictEqual(L.readScreenBase(null), 'nosession');
   assert.ok(main.includes("if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
@@ -9777,4 +9881,13 @@ t('talkUserSys·talkParse: 알림과 다른 에이전트의 글에 표지를 붙
   const src = require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'renderer.js'), 'utf8');
   assert.ok(src.includes("d.append(el('span', 'read-mark-t', T('read.note.' + it.sys)));")); // 알림의 글은 그리지 않고 앱의 고정 문구만 그린다
   for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]));
+});
+t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PARTS, lib 폴더의 파일, 번들 목록이 서로 맞다', () => {
+  const onDisk = fs.readdirSync(path.join(__dirname, 'lib')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
+  assert.deepStrictEqual([...LIB_PARTS].sort(), onDisk, 'LIB_PARTS 가 lib 폴더의 파일과 같다');
+  const entry = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8');
+  assert.deepStrictEqual([...entry.matchAll(/require\('\.\/lib\/([^']+)'\)/g)].map((m) => m[1]), LIB_PARTS, 'lib.js 가 조각을 LIB_PARTS 순서로 읽는다');
+  const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
+  assert.deepStrictEqual([...h.matchAll(/<script src="\.\.\/(lib[^"]*)"><\/script>/g)].map((m) => m[1]), [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'], 'index.html 이 조각을 같은 순서로 읽고 lib.js 를 마지막에 읽는다');
+  assert.ok(require('./package.json').build.files.includes('lib/**'), '번들 목록에 lib 폴더가 있다');
 });

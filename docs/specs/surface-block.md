@@ -65,12 +65,12 @@
 |---|---|---|---|
 | surf-prompt-launch | scripts/maru-claude.sh | `sfile=$sdirp/read-surface.md` | 지시문 파일을 검사해 시스템 프롬프트에 붙인다 |
 | surf-prompt-hook | scripts/talk-log.sh | `def write_surface():` | 이어 열기 때 지시문을 표준출력으로 낸다 |
-| surf-limits | app/lib.js | `const SURF_LINES_MAX = 60;` | 블록·부품 한도 상수가 모인 구역의 시작 |
-| surf-icons | app/lib.js | `const SURF_ICONS = new Set(` | 아이콘 허용 목록 |
-| surf-num | app/lib.js | `function surfNum(s) {` | 그래프 숫자의 엄격한 해석 |
-| surf-axis | app/lib.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
-| surf-parse | app/lib.js | `function surfaceParse(text) {` | 블록 글을 부품 목록으로 바꾸는 파서 |
-| surf-talk-surface | app/lib.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |
+| surf-limits | app/lib/surface-talk.js | `const SURF_LINES_MAX = 60;` | 블록·부품 한도 상수가 모인 구역의 시작 |
+| surf-icons | app/lib/surface-talk.js | `const SURF_ICONS = new Set(` | 아이콘 허용 목록 |
+| surf-num | app/lib/surface-talk.js | `function surfNum(s) {` | 그래프 숫자의 엄격한 해석 |
+| surf-axis | app/lib/surface-talk.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
+| surf-parse | app/lib/surface-talk.js | `function surfaceParse(text) {` | 블록 글을 부품 목록으로 바꾸는 파서 |
+| surf-talk-surface | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |
 | surf-render | app/renderer/renderer.js | `function readSurface(host, b, ctx) {` | 부품 목록을 DOM 으로 그리는 입구 |
 | surf-fill-btn | app/renderer/renderer.js | `function readSurfFill(btn, text) {` | 단추가 입력창에 글을 채운다. 보내지 않는다 |
 | surf-chart | app/renderer/renderer.js | `function surfChart(box, p) {` | line·bars 그래프를 SVG 로 그린다 |
@@ -82,7 +82,7 @@
 |---|---|---|---|
 | 단추 채우기 | app/renderer/renderer.js | `function readSurfFill(btn, text) {` | 여기서 보내기 IPC 를 부르면 모델이 쓴 글이 사용자 확인 없이 전송된다 |
 | SVG 만들기 | app/renderer/renderer.js | `function svgEl(tag, attrs, text) {` | 블록의 글을 속성이나 `innerHTML` 로 넣으면 화면에 코드가 들어간다. 글은 `textContent` 로만 넣는다 |
-| 마지막 블록 선택 | app/lib.js | `function talkSurface(blocks, mdTruncated) {` | 잘린 답변이나 닫히지 않은 블록을 바꾸면 반쪽 선택지가 단추가 된다 |
+| 마지막 블록 선택 | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 잘린 답변이나 닫히지 않은 블록을 바꾸면 반쪽 선택지가 단추가 된다 |
 | 지시문 크기 | scripts/maru-claude.sh | `sfile=$sdirp/read-surface.md` | 한도 6144바이트가 `talk-log.sh` 와 같아야 한다. 한쪽만 바꾸면 두 길 중 한 곳에서 지시문이 빠진다 |
 
 ## 파일과 데이터

@@ -250,6 +250,7 @@
         <div class="mv-tools">
           <input id="mv-q" class="mv-q" type="search" autocomplete="off" spellcheck="false" maxlength="100" data-i18n-aria="mem.search.aria" aria-label="기억 검색">
           <select id="mv-tag" class="mv-tag" data-i18n-aria="mem.tag.aria" aria-label="태그로 모아 보기"></select>
+          <label class="tog"><input type="checkbox" id="mv-hidedep" checked><span data-i18n="mem.hideDep">폐기 숨기기</span></label>
           <span class="hint" id="mv-note" role="status"></span>
         </div>
         <div class="mv-empty" id="mv-empty" hidden><p id="mv-empty-t"></p><p class="hint" id="mv-empty-h"></p></div>
@@ -512,6 +513,14 @@
 <script src="../node_modules/@xterm/xterm/lib/xterm.js"></script>
 <script src="../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
 <script src="../node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
+<script src="../lib/base.js"></script>
+<script src="../lib/todos-input.js"></script>
+<script src="../lib/read-display.js"></script>
+<script src="../lib/workspace-data.js"></script>
+<script src="../lib/memory-settings.js"></script>
+<script src="../lib/setup-children.js"></script>
+<script src="../lib/list-send.js"></script>
+<script src="../lib/surface-talk.js"></script>
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>

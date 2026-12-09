@@ -7,7 +7,7 @@
 1. 아래 「도메인 표」에서 고칠 도메인을 찾는다.
 2. 그 도메인의 명세 한 개를 읽는다.
 3. 명세의 「코드 위치」에 적힌 앵커를 `grep -n` 으로 찾는다.
-4. 찾은 줄 주변만 읽는다. `app/lib.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js` 는 통째로 읽지 않는다.
+4. 찾은 줄 주변만 읽는다. `app/main.js`, `app/renderer/renderer.js`, `app/test.js` 는 통째로 읽지 않는다. `app/lib/` 의 파일도 필요한 줄만 읽는다.
 
 `docs/plans/` 는 결정의 이력이다. 명세에 답이 없을 때만, 명세가 가리키는 절만 읽는다.
 
@@ -16,7 +16,7 @@
 | 도메인 | 명세 | 주 코드 | 시험 |
 |---|---|---|---|
 | 읽기 화면(대화 기록, 보내기 규칙, 입력창) | [reading-view.md](reading-view.md) | `app/`, `scripts/talk-log.sh` | `app/test.js`, `scripts/test-talk.sh` |
-| 답변 화면 블록(maru-surface) | [surface-block.md](surface-block.md) | `app/lib.js`, `app/renderer/`, `prompts/read-surface.md` | `app/test.js` |
+| 답변 화면 블록(maru-surface) | [surface-block.md](surface-block.md) | `app/lib/`, `app/renderer/`, `prompts/read-surface.md` | `app/test.js` |
 | 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/test.js` |
 | 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/test.js` |
 | 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/preload.js`, `app/updater.js` | `app/test.js` |
@@ -87,7 +87,7 @@ function readCanSend(c) { … }
 찾는 명령:
 
 ```bash
-grep -n '@MX:ANCHOR' app/lib.js            # 한 파일의 지도
+grep -n '@MX:ANCHOR' app/lib/*.js          # lib 조각들의 지도
 grep -rn '@MX:ANCHOR \[read-' app scripts  # 한 도메인의 앵커
 grep -rn '@MX:WARN' app scripts            # 조심할 곳
 grep -rln '@MX:SPEC docs/specs/ask-hook.md' app scripts  # 한 명세에 딸린 파일
