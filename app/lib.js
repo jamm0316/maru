@@ -2935,6 +2935,13 @@ function memNewNames(known, names) {
   if (!(known instanceof Set) || !Array.isArray(names)) return [];
   return names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md' && !known.has(n)).sort();
 }
+// 고쳐진 기억 파일: 지난 점검(prev)에도 있었고 수정 시각이 바뀐 이름. prev·cur 는 이름 -> mtimeMs 인 Map. 새 파일은 넣지 않는다(새 기억 알림이 맡는다). 최근에 고친 것이 앞
+function memChangedNames(prev, cur) {
+  if (!(prev instanceof Map) || !(cur instanceof Map)) return [];
+  const out = [];
+  for (const [n, t] of cur) if (typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md' && Number.isFinite(t) && prev.has(n) && prev.get(n) !== t) out.push(n);
+  return out.sort((a, b) => cur.get(b) - cur.get(a) || (a < b ? -1 : 1));
+}
 const memFileNames = (names) => (Array.isArray(names) ? names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md') : []);
 // 토스트 한 줄에 쓸 값: 첫 기억의 제목·종류와 나머지 수. 알릴 것이 없으면 null
 function memToastView(items, lang) {
@@ -7786,7 +7793,7 @@ const api = {
   stateWithStatus, stateWithTitle, stateWithMerge,
   PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, GOTO_MAX, defaultProjectUi, validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, visibleProjectKeys, numberTargets, parseMemoryMeta, relatedMemories, readMemoryMetas, buildProjectDetail,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor,
-  MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memNewNames, memFileNames, memToastView, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
+  MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TYPES, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, parseMemoryFile, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memNewNames, memFileNames, memChangedNames, memToastView, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, graphDrift, graphStep, graphSettle, graphLabelCount, graphLabelOrder, GRAPH_LABEL_ALL_MAX, graphLabelOpacity, graphEaseView, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, filterMemories, memorySearchText, memoryDisplay, MEMV_CACHE_TTL_MS, MEMV_DIR_SCAN_MAX, MEM_FILE_RE, MEM_LINE_MAX,
   PROJ_TITLE_MAX, PROJ_LOG_MAX, PROJ_MEM_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES, CHECK_DAYS, validDay, ttlCache,
   PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv, panelKeyDelta,
   talkParse, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX, TALK_ASK_A_MAX, talkCleanText, talkKey, talkSame, TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_USER_TOTAL_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX,
