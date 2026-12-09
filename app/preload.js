@@ -73,6 +73,7 @@ contextBridge.exposeInMainWorld('maru', {
   getDayDetail: (day) => ipcRenderer.invoke('days:detail', String(day).slice(0, 10)),
   // 기억 보기(읽기 전용): 인자 없음. main 이 읽어 정리한 목록만 받는다.
   getMemories: () => ipcRenderer.invoke('memories:list'),
+  openMemoryUrl: (url) => ipcRenderer.invoke('memories:open-url', String(url).slice(0, 200)), // 출처의 https 주소 하나(main 이 다시 검증해 바깥 브라우저로 연다)
   onMemNew: (cb) => { ipcRenderer.on('mem:new', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 기억 파일이 새로 생겼다(제목·종류·slug)
   onMemUpd: (cb) => { ipcRenderer.on('mem:upd', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 있던 기억 파일이 고쳐졌다(제목·종류·slug, 최근 것이 앞)
   // 알림과 승인함: 종류('squad'|'skill')와 slug 문자열만 싣는다(내용·경로는 받지 않는다). main 이 자기 목록과 대조하고 설치·거절은 네이티브 확인 창을 띄운다.

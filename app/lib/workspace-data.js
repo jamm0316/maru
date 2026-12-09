@@ -969,6 +969,15 @@ const MEMV_TAG_EDGE_MEMBERS_MAX = 8; // 이보다 많은 기억이 가진 태그
 const MEMV_EDGES_MAX = 1200; // 그래프 전체 선 상한(링크 선 먼저)
 const MEMV_TAG_EDGES_MAX = 500;
 const MEMV_QUERY_MAX = 100;
+const MEMV_SOURCES_MAX = 5; // 출처 수 상한
+const MEMV_SOURCE_MAX = 170; // 항목 길이(접두사 + 값 160자)
+const MEMV_SOURCE_RE = /^(git|pr|notion|jira|journal|session|file|url|user):[^\s,[\]]{1,160}$/;
+// 'YYYY-MM-DD' 가 달력에 있는 날짜인가
+function memRealDate(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
 
 const memvCut = (s, max) => [...s].slice(0, max).join('');
 // 한 줄 글: 탭은 공백으로, 나머지 제어·bidi·보이지 않는 문자는 지우고 공백을 접는다
@@ -999,6 +1008,8 @@ function parseMemoryFile(text, slug, modifiedMs) {
   if (end < 0) return null;
   let name = ''; let desc = ''; let type = ''; let tags = []; let inTags = false;
   const titles = { ko: '', en: '' }; const descs = { ko: '', en: '' }; // metadata 아래의 화면용 표시 문구(없어도 된다)
+  const okf = { sources: [], generated: '', verified: '', status: '', staleAfter: '' }; // 출처·신뢰·기한(틀린 값은 빈 값, 같은 키가 또 나오면 처음 값)
+  const okfDate = (v, re) => { const w = memvUnquote(v); return re.test(w) && memRealDate(w.slice(-10)) ? w : ''; };
   for (let i = 1; i < end; i++) {
     const l = lines[i]; let v;
     if (inTags) {
@@ -1018,7 +1029,16 @@ function parseMemoryFile(text, slug, modifiedMs) {
       if (inner !== null) tags = tags.concat(inner.split(',').map((x) => memvUnquote(x)));
       else if (v === '' && !isBlockScalar(l.trimStart().slice(5).trim())) inTags = true;
     }
+    else if ((v = memKeyValue(l, 'sources', true)) !== null) {
+      const inner = memInlineList(v);
+      if (inner !== null && !okf.sources.length) okf.sources = inner.split(',').map((x) => memvUnquote(x)).filter((x) => MEMV_SOURCE_RE.test(x)).slice(0, MEMV_SOURCES_MAX);
+    }
+    else if ((v = memKeyValue(l, 'generated', true)) !== null) { if (!okf.generated) okf.generated = okfDate(v, /^(reflect|dream|session)@\d{4}-\d{2}-\d{2}$/); }
+    else if ((v = memKeyValue(l, 'verified', true)) !== null) { if (!okf.verified) okf.verified = okfDate(v, /^(user|check)@\d{4}-\d{2}-\d{2}$/); }
+    else if ((v = memKeyValue(l, 'status', true)) !== null) { if (!okf.status) { const w = memvUnquote(v); if (w === 'stable' || w === 'deprecated') okf.status = w; } }
+    else if ((v = memKeyValue(l, 'stale_after', true)) !== null) { if (!okf.staleAfter) okf.staleAfter = okfDate(v, /^\d{4}-\d{2}-\d{2}$/); }
   }
+  okf.sources = okf.sources.map((s) => memvLine(s, MEMV_SOURCE_MAX));
   const seen = new Set(); const cleanTags = [];
   for (const t of tags) {
     const c = memvLine(t, 40);
@@ -1033,7 +1053,7 @@ function parseMemoryFile(text, slug, modifiedMs) {
     if (links.length >= MEMV_LINKS_MAX) break;
   }
   const mod = Number.isFinite(modifiedMs) && modifiedMs > 0 ? Math.floor(modifiedMs) : 0;
-  return { slug, name: memvLine(name, MEMV_NAME_MAX) || slug, description: memvLine(desc, MEMV_DESC_MAX), titles, descs, type: type || 'reference', tags: cleanTags, body: memvBody(raw), links, modified: mod };
+  return { slug, name: memvLine(name, MEMV_NAME_MAX) || slug, description: memvLine(desc, MEMV_DESC_MAX), titles, descs, type: type || 'reference', tags: cleanTags, body: memvBody(raw), links, modified: mod, okf };
 }
 
 const api = {

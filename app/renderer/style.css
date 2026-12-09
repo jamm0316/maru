@@ -578,6 +578,10 @@ button.mv-tg{cursor:pointer}button.mv-tg:hover,button.mv-tg:focus-visible,.mv-tg
 .mv-d-slug{margin:-4px 0 0;font-family:var(--mono);font-size:11px;color:var(--mute);overflow-wrap:anywhere}
 .mv-d-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
 .mv-d-desc{color:var(--soft);font-size:13px;overflow-wrap:anywhere}
+.mv-hd{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--soft);cursor:pointer;white-space:nowrap}
+.mv-flag{flex:none;font-size:11px;color:var(--soft);border:1px solid var(--line2);border-radius:999px;padding:0 7px;line-height:17px;white-space:nowrap}
+.mv-row.dep{opacity:.55}.mv-row.dep:hover,.mv-row.dep:focus-visible,.mv-row.dep.sel{opacity:1}
+.mv-srcs{display:flex;flex-direction:column;gap:3px;align-items:flex-start;font-size:12px;color:var(--soft);overflow-wrap:anywhere}
 .mv-pre{margin:0;font:inherit;font-size:12.5px;line-height:1.55;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--box2);border:1px solid transparent;border-radius:8px;padding:10px}
 .mv-links{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 .mv-link{max-width:100%;font:inherit;font-size:12px;color:var(--soft);background:transparent;border:0;padding:2px 0;cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}

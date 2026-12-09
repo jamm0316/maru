@@ -2848,7 +2848,7 @@ t('기억 보기 문구: ko/en 키·형식 일치, 중복 키 없음, 쓰는 키
   for (const sec of secs) { const ks = [...sec.matchAll(/'(mem\.[\w.]+)':/g)].map((m) => m[1]); assert.strictEqual(new Set(ks).size, ks.length, 'duplicate: ' + ks.filter((k, i) => ks.indexOf(k) !== i)); }
   const used = new Set();
   for (const f of ['memview.js', 'renderer.js', 'index.html']) { const txt = fs.readFileSync(path.join(__dirname, 'renderer', f), 'utf8'); for (const m of txt.matchAll(/(?:T\(|data-i18n(?:-aria)?=")'?(mem\.[\w.]+)/g)) used.add(m[1]); }
-  used.delete('mem.type.'); used.delete('mem.journal.'); // 동적으로 이어 붙이는 접두사는 위에서 따로 더했다
+  used.delete('mem.type.'); used.delete('mem.journal.'); used.delete('mem.fresh.'); used.delete('mem.trust.'); // 동적으로 이어 붙이는 접두사는 위에서 따로 더했다
   for (const k of used) for (const lg of I.LANGS) assert.ok(I.STR[lg][k] !== undefined, lg + ' ' + k);
 });
 
@@ -9790,3 +9790,63 @@ t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PART
   assert.deepStrictEqual([...h.matchAll(/<script src="\.\.\/(lib[^"]*)"><\/script>/g)].map((m) => m[1]), [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'], 'index.html 이 조각을 같은 순서로 읽고 lib.js 를 마지막에 읽는다');
   assert.ok(require('./package.json').build.files.includes('lib/**'), '번들 목록에 lib 폴더가 있다');
 });
+
+// ---- OKF 6단계: 기억 보기의 출처·신뢰·기한 (독립 묶음) ----
+{
+  const okfDoc = (meta) => '---\nname: okf-a\ndescription: d\nmetadata:\n  type: project\n' + meta + '\n---\n본문';
+  const okfOf = (meta) => L.parseMemoryFile(okfDoc(meta), 'okf-a', 1).okf;
+  const EMPTY = { sources: [], generated: '', verified: '', status: '', staleAfter: '' };
+  t('OKF 기억 보기: parseMemoryFile 이 새 키 다섯 개를 읽는다', () => {
+    const o = okfOf('  tags: [a, b]\n  sources: [pr:robi#61, "journal:2026-12-03", url:https://example.com/x]\n  generated: reflect@2026-12-03\n  verified: user@2026-12-09\n  status: deprecated\n  stale_after: 2027-01-02');
+    assert.deepStrictEqual(o, { sources: ['pr:robi#61', 'journal:2026-12-03', 'url:https://example.com/x'], generated: 'reflect@2026-12-03', verified: 'user@2026-12-09', status: 'deprecated', staleAfter: '2027-01-02' });
+    assert.deepStrictEqual(okfOf('  tags: [a]'), EMPTY); // 새 키가 없으면 전부 빈 값
+  });
+  t('OKF 기억 보기: tags 가 블록 목록이어도 새 키를 읽는다', () => {
+    const f = L.parseMemoryFile(okfDoc('  tags:\n    - robi-g\n    - gateway\n  sources: [git:abc123]\n  verified: "check@2026-12-01"\n  status: stable\n  stale_after: \'2026-12-31\''), 'okf-a', 1);
+    assert.deepStrictEqual(f.tags, ['robi-g', 'gateway']);
+    assert.deepStrictEqual(f.okf, { sources: ['git:abc123'], generated: '', verified: 'check@2026-12-01', status: 'stable', staleAfter: '2026-12-31' });
+    const g = L.parseMemoryFile(okfDoc('  sources: [file:a.md]\n  tags:\n    - x\n  status: deprecated'), 'okf-a', 1); // 새 키가 블록 목록 앞에 와도
+    assert.deepStrictEqual(g.tags, ['x']); assert.strictEqual(g.okf.status, 'deprecated'); assert.deepStrictEqual(g.okf.sources, ['file:a.md']);
+  });
+  t('OKF 기억 보기: 틀린 값은 빈 값, 앱은 실패하지 않는다', () => {
+    assert.deepStrictEqual(okfOf('  generated: someone@2026-12-03\n  verified: model@2026-12-09\n  status: archived\n  stale_after: 2026-02-30'), EMPTY);
+    assert.strictEqual(okfOf('  verified: user@2026-13-09').verified, ''); assert.strictEqual(okfOf('  stale_after: 12/31/2026').staleAfter, '');
+    assert.deepStrictEqual(okfOf('  sources:\n    - git:abc').sources, []); // 여러 줄 목록은 읽지 않는다
+    assert.deepStrictEqual(okfOf('  sources: [nope:x, git:, "git:a b", git:ok]').sources, ['git:ok']);
+    assert.deepStrictEqual(okfOf('  sources: git:abc').sources, []);
+    assert.strictEqual(okfOf('  status: stable\n  status: deprecated').status, 'stable'); // 같은 키가 또 나오면 처음 값
+  });
+  t('OKF 기억 보기: 출처는 5개까지, 항목은 값 160자까지', () => {
+    assert.strictEqual(okfOf('  sources: [git:a, git:b, git:c, git:d, git:e, git:f, git:g]').sources.length, 5);
+    assert.deepStrictEqual(okfOf('  sources: [git:' + 'x'.repeat(160) + ', git:' + 'y'.repeat(161) + ']').sources, ['git:' + 'x'.repeat(160)]);
+  });
+  t('OKF 기억 보기: buildMemoryModel 이 okf 를 화면용으로 넘긴다', () => {
+    const f = L.parseMemoryFile(okfDoc('  verified: user@2026-12-09'), 'okf-a', 1);
+    assert.strictEqual(L.buildMemoryModel([f])[0].okf.verified, 'user@2026-12-09');
+    assert.deepStrictEqual(L.buildMemoryModel([{ ...f, okf: undefined }])[0].okf, EMPTY);
+  });
+  t('OKF 기억 보기: memFreshness 표와 날짜 경계', () => {
+    const today = '2026-12-09';
+    assert.strictEqual(L.memFreshness({ status: 'deprecated', staleAfter: '2027-01-01' }, today), 'deprecated');
+    assert.strictEqual(L.memFreshness({ status: 'deprecated', staleAfter: '2026-01-01' }, today), 'deprecated'); // 폐기가 기한 지남보다 앞선다
+    assert.strictEqual(L.memFreshness({ status: 'stable', staleAfter: '2026-12-08' }, today), 'stale');
+    assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-09' }, today), 'stale'); // 당일은 기한 지남
+    assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-10' }, today), 'ok');
+    assert.strictEqual(L.memFreshness({ status: 'stable' }, today), 'ok'); assert.strictEqual(L.memFreshness(EMPTY, today), 'ok');
+    assert.strictEqual(L.memFreshness(undefined, today), 'ok'); assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-09' }, undefined), 'ok');
+  });
+  t('OKF 기억 보기: memTrust 표', () => {
+    assert.strictEqual(L.memTrust({ verified: 'user@2026-12-09' }), 'user'); assert.strictEqual(L.memTrust({ verified: 'check@2026-12-09' }), 'check');
+    assert.strictEqual(L.memTrust({ verified: '' }), 'none'); assert.strictEqual(L.memTrust({}), 'none'); assert.strictEqual(L.memTrust(null), 'none');
+  });
+  t('OKF 기억 보기: memToday 는 한국 시각 날짜', () => {
+    assert.strictEqual(L.memToday(Date.parse('2026-12-08T14:59:59Z')), '2026-12-08');
+    assert.strictEqual(L.memToday(Date.parse('2026-12-08T15:00:00Z')), '2026-12-09'); // 협정 세계시 15시 = 한국 0시
+    assert.match(L.memToday(), /^\d{4}-\d{2}-\d{2}$/);
+  });
+  t('OKF 기억 보기: 출처 링크는 https 만 main 이 다시 검증해 연다', () => {
+    const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');
+    assert.ok(/ipcMain\.handle\('memories:open-url', \(e, url\) => \{\s*if \(!fromMain\(e\)/.test(main) && /u\.protocol !== 'https:'/.test(main));
+    assert.ok(mv.includes("startsWith('url:https://')") && !/\.href\s*=|setAttribute\('href'/.test(mv));
+  });
+}

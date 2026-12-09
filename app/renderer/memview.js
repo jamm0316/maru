@@ -4,7 +4,7 @@
 // 기억 보기(읽기 전용): 가운데 영역에 목록·그래프 두 가지 보기를 그린다.
 // 기억의 이름·본문은 신뢰할 수 없는 글이므로 모든 글자는 textContent / SVG 글자 노드로만 넣는다(HTML 문자열 조립 없음).
 // 움직임은 requestAnimationFrame 루프 하나로 하고(그래프가 열려 있고 문서가 보일 때만), 계산은 Lib.graphStep 등 순수 함수가 한다.
-// main 이 준 목록(id 포함)만 쓰고 main 에 되돌려 보내는 것은 없다. 힘 계산(simulateGraph)은 자료를 받을 때 한 번만 하고, 칸 크기가 바뀌면 맞추기(fitGraph)만 다시 한다.
+// main 이 준 목록(id 포함)만 쓰고 main 에 되돌려 보내는 것은 출처의 https 주소 하나뿐이다(바깥 브라우저로 열기, main 이 다시 검증). 힘 계산(simulateGraph)은 자료를 받을 때 한 번만 하고, 칸 크기가 바뀌면 맞추기(fitGraph)만 다시 한다.
 (function () {
   const NS = 'http://www.w3.org/2000/svg';
   const TYPES = ['user', 'feedback', 'project', 'reference'];
@@ -19,6 +19,7 @@
   function create({ T, $, el, Lib, onClose, lang }) {
     let items = []; let byId = new Map(); let idxOf = new Map();
     let skipped = 0; let loaded = false; let failed = false; let seq = 0;
+    let hideDep = true; // 폐기된 기억 숨기기(목록에만, 기본 켬)
     let mode = 'list'; let query = ''; let tag = ''; let selId = null; let open = false;
     let graph = null; // { edges, pos, nbr, deg } (자료 한 벌에 한 번)
     let view = { k: 1, tx: 0, ty: 0 }; let tv = { k: 1, tx: 0, ty: 0 }; // tv: 목표(휠·버튼은 목표만 바꾸고 루프가 view 를 다가가게 한다)
@@ -32,6 +33,7 @@
     const fmtDate = (ms) => { if (!(ms > 0)) return '-'; const d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
     const cutName = (s, n) => { const a = [...s]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : s; };
     const disp = (m) => Lib.memoryDisplay(m, lang ? lang() : 'ko'); // 화면 언어에 맞는 제목·설명(없으면 slug·최상위 설명으로 되돌아간다)
+    const fresh = (m) => Lib.memFreshness(m.okf, Lib.memToday()); // 'ok'|'stale'|'deprecated' (오늘은 한국 시각)
     const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     // ---- 자료 ----
@@ -136,6 +138,7 @@
       document.querySelectorAll('#mv-q').forEach((q) => { q.placeholder = T('mem.search'); });
       $('mv-tag').closest('.mv-tools').hidden = empty;
       $('mv-mode').hidden = empty;
+      $('mv-hd-l').hidden = empty || mode !== 'list';
       if (empty || !loaded) { $('mv-detail').replaceChildren(); return; }
       tagOptions();
       $('mv-list').hidden = mode !== 'list'; $('mv-graph').hidden = mode !== 'graph';
@@ -147,6 +150,7 @@
     function renderList() {
       const box = $('mv-list'); box.replaceChildren(); rowEls = new Map();
       const ids = new Set(Lib.filterMemories(items, query, tag, texts));
+      if (hideDep) for (const m of items) if (fresh(m) === 'deprecated') ids.delete(m.id);
       const frag = document.createDocumentFragment();
       let shown = 0;
       for (const type of TYPES) {
@@ -155,9 +159,12 @@
         const h = el('h3', 'mv-gh'); h.append(el('span', 'mv-dot t-' + type), el('span', '', T('mem.type.' + type) + ' · ' + group.length));
         frag.append(h);
         for (const m of group) {
-          const row = el('button', 'mv-row' + (m.id === selId ? ' sel' : '')); row.type = 'button'; row.dataset.id = m.id;
+          const fr = fresh(m);
+          const row = el('button', 'mv-row' + (m.id === selId ? ' sel' : '') + (fr === 'deprecated' ? ' dep' : '')); row.type = 'button'; row.dataset.id = m.id;
           row.setAttribute('aria-pressed', m.id === selId ? 'true' : 'false'); // 목록 역할 없이 누름 단추로만 둔다
-          const dm = disp(m); const r1 = el('div', 'mv-r1'); r1.append(el('span', 'mv-name', dm.title), el('span', 'mv-date', fmtDate(m.modified)));
+          const dm = disp(m); const r1 = el('div', 'mv-r1'); r1.append(el('span', 'mv-name', dm.title));
+          if (fr !== 'ok') r1.append(el('span', 'mv-flag', T('mem.fresh.' + fr))); // 폐기·기한 지남만 작은 표시 하나, 유효하면 없음
+          r1.append(el('span', 'mv-date', fmtDate(m.modified)));
           row.append(r1);
           if (dm.description) row.append(el('div', 'mv-desc', dm.description));
           if (m.tags.length) { const tg = el('div', 'mv-tags'); for (const t of m.tags) tg.append(el('span', 'mv-tg', t)); row.append(tg); }
@@ -184,6 +191,23 @@
       if (m.slug && m.slug !== dm.title) box.append(el('div', 'mv-d-slug', m.slug)); // [[링크]]에 쓰는 이름은 작고 흐리게 따로 보인다
       const meta = el('div', 'mv-d-meta'); meta.append(el('span', 'mv-dot t-' + type), el('span', '', T('mem.type.' + type)), el('span', '', T('mem.modified', { date: fmtDate(m.modified) })));
       box.append(meta);
+      const ok = m.okf || {}; const tr = Lib.memTrust(ok); const fr = fresh(m);
+      const trustTxt = T('mem.trust.' + tr) + (tr !== 'none' ? ' · ' + String(ok.verified).slice(-10) : '');
+      const freshTxt = T('mem.fresh.' + fr) + (ok.staleAfter ? ' · ' + T('mem.staleAfter', { date: ok.staleAfter }) : '');
+      const okm = el('div', 'mv-d-meta');
+      okm.append(el('span', '', T('mem.sec.trust') + ' ' + trustTxt), el('span', '', T('mem.sec.fresh') + ' ' + freshTxt));
+      box.append(okm);
+      if (Array.isArray(ok.sources) && ok.sources.length) {
+        box.append(el('h4', 'pd-h', T('mem.sec.sources')));
+        const sl = el('div', 'mv-srcs');
+        for (const s0 of ok.sources) {
+          const s = String(s0); // 파서가 이미 무해화(memvLine)한 값
+          const url = s.startsWith('url:https://') ? s.slice(4) : '';
+          if (url) { const b = el('button', 'mv-link', s); b.type = 'button'; b.dataset.url = url; b.title = T('mem.src.open'); sl.append(b); } // https 주소만 바깥 브라우저로(그 밖의 출처는 글자로만)
+          else sl.append(el('span', '', s));
+        }
+        box.append(sl);
+      }
       if (dm.description) box.append(el('div', 'mv-d-desc', dm.description));
       if (m.tags.length) {
         box.append(el('h4', 'pd-h', T('mem.sec.tags')));
@@ -204,6 +228,7 @@
     // ---- 선택 ----
     function select(id, o) {
       selId = id && byId.has(id) ? id : null;
+      if (selId && hideDep && fresh(byId.get(selId)) === 'deprecated') { hideDep = false; $('mv-hd').checked = false; if (mode === 'list') renderList(); } // 폐기된 기억으로 건너가면 숨기기를 푼다
       if (mode === 'list') {
         for (const [rid, row] of rowEls) { const on = rid === selId; row.classList.toggle('sel', on); row.setAttribute('aria-pressed', on ? 'true' : 'false'); }
         const row = selId ? rowEls.get(selId) : null;
@@ -493,11 +518,13 @@
     $('mv-list').addEventListener('click', (e) => { const r = e.target.closest ? e.target.closest('.mv-row') : null; if (r) select(r.dataset.id); });
     $('mv-detail').addEventListener('click', (e) => {
       const t = e.target.closest ? e.target.closest('button') : null; if (!t) return;
-      if (t.dataset.id) select(t.dataset.id, { scroll: true });
+      if (t.dataset.url) { try { window.maru.openMemoryUrl(t.dataset.url); } catch (x) { /* 열기 실패는 무시 */ } }
+      else if (t.dataset.id) select(t.dataset.id, { scroll: true });
       else if (t.dataset.tag) setTag(t.dataset.tag === tag ? '' : t.dataset.tag);
     });
     $('mv-q').addEventListener('input', (e) => queueQuery(e.target.value.slice(0, 100)));
     $('mv-tag').addEventListener('change', (e) => setTag(e.target.value));
+    $('mv-hd').addEventListener('change', (e) => { hideDep = !!e.target.checked; render(); });
     $('mv-mode').addEventListener('click', (e) => { const b = e.target.closest ? e.target.closest('[data-mode]') : null; if (b) setMode(b.dataset.mode); });
     $('mv-mode').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

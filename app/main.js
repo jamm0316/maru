@@ -4649,6 +4649,14 @@ ipcMain.handle('memories:list', (e) => {
   if (TEST_UI === 'memory' || TEST_UI === 'memgraph' || TEST_UI === 'memtoast' || TEST_UI === 'memupd') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
   return memListCache.get();
 });
+// 기억 출처의 https 주소를 바깥 브라우저로 연다. main 이 다시 검증한다: https 만, 계정 정보 없음, 길이 상한.
+ipcMain.handle('memories:open-url', (e, url) => {
+  if (!fromMain(e) || typeof url !== 'string' || url.length > 200) return false;
+  let u; try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname) return false;
+  shell.openExternal(u.href).catch(() => { /* 열기 실패는 무시 */ });
+  return true;
+});
 // ---- 프로젝트 IPC: 키는 main 의 요약 목록과 대조하고, 문장·이름·상태는 main 이 가진 값으로 다시 만든다 ----
 ipcMain.handle('projects:detail', (e, key) => {
   if (!fromMain(e)) return null;

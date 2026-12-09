@@ -45,6 +45,12 @@
 5. 검증이 통과하면 완료 표시, 일지 보관, 하루 회고(`apply_diary`), 마커 기록, 프로젝트·할 일(replace) 적용 순으로 한다.
 6. `dream: <날짜>` 로 hist 커밋한다.
 
+앱 기억 보기(읽기 전용, `app/renderer/memview.js`)의 OKF 표시:
+- `parseMemoryFile`(app/lib/workspace-data.js)이 `metadata` 아래 `sources`(한 줄 목록만, 5개·항목 값 160자, 틀린 항목은 버림)·`generated`·`verified`·`status`·`stale_after` 를 읽어 `okf` 로 돌려준다. 틀린 값은 빈 값이고 앱은 실패하지 않는다. 같은 키가 또 나오면 처음 값.
+- `memFreshness(okf, today)`(deprecated > stale > ok, 당일은 stale)·`memTrust(okf)`(user|check|none)·`memToday()`(한국 시각)는 셸 `memmeta.py` 의 파생 규칙과 같다.
+- 목록 줄은 폐기·기한 지남일 때만 제목 옆에 작은 표시를 붙이고 폐기 줄은 흐리게 한다. 위쪽 「폐기 숨기기」(기본 켬, 목록 보기에만)가 폐기를 목록에서 뺀다. 링크로 폐기된 기억을 고르면 숨기기를 푼다.
+- 상세는 신뢰(+날짜)·상태(+기한)·출처를 보인다. 출처 중 `url:https://…` 만 단추로 바깥 브라우저에서 열며(`memories:open-url`, main 이 https·계정 정보 없음·200자 이하를 다시 검사), 나머지는 글자로만 보인다.
+
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|

@@ -18,6 +18,29 @@ const {
   parseYm, hasOwn,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
 
+// 출처·신뢰·기한 값을 화면용 모양으로 맞춘다(없거나 이상하면 빈 값). parseMemoryFile 의 okf 와 같은 모양
+function memOkf(o) {
+  const s = (v) => (typeof v === 'string' ? v : '');
+  const x = o && typeof o === 'object' ? o : {};
+  return { sources: (Array.isArray(x.sources) ? x.sources.filter((v) => typeof v === 'string') : []).slice(0, 5), generated: s(x.generated), verified: s(x.verified), status: s(x.status), staleAfter: s(x.staleAfter) };
+}
+// 오늘 날짜(한국 시각, 'YYYY-MM-DD'). nowMs 를 넣으면 그 시각 기준(시험용)
+function memToday(nowMs) {
+  const t = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+// 'deprecated'(status: deprecated) > 'stale'(오늘 >= stale_after, 당일 포함) > 'ok'. today 는 'YYYY-MM-DD'
+function memFreshness(okf, today) {
+  const o = memOkf(okf);
+  if (o.status === 'deprecated') return 'deprecated';
+  if (o.staleAfter && typeof today === 'string' && today >= o.staleAfter) return 'stale';
+  return 'ok';
+}
+// 'user'(verified: user@…) | 'check'(check@…) | 'none'(없음)
+function memTrust(okf) {
+  const v = memOkf(okf).verified;
+  return v.startsWith('user@') ? 'user' : v.startsWith('check@') ? 'check' : 'none';
+}
 // 파싱된 파일들 -> 화면용 목록. 링크는 main 이 가진 목록(slug, 없으면 이름)으로만 해석한다: 없는 대상·자기 자신·중복은 버린다.
 // id 는 main 이 매긴 것('m0', 'm1', ...)이고 화면은 이것으로만 기억을 가리킨다.
 function buildMemoryModel(files) {
@@ -35,7 +58,7 @@ function buildMemoryModel(files) {
   const ins = list.map(() => []);
   outs.forEach((o, i) => o.forEach((j) => ins[j].push(i)));
   return list.map((f, i) => ({
-    id: 'm' + i, slug: f.slug, name: f.name, description: f.description, titles: { ko: (f.titles && f.titles.ko) || '', en: (f.titles && f.titles.en) || '' }, descs: { ko: (f.descs && f.descs.ko) || '', en: (f.descs && f.descs.en) || '' }, type: f.type, tags: f.tags.slice(), body: f.body, modified: f.modified,
+    id: 'm' + i, slug: f.slug, name: f.name, description: f.description, titles: { ko: (f.titles && f.titles.ko) || '', en: (f.titles && f.titles.en) || '' }, descs: { ko: (f.descs && f.descs.ko) || '', en: (f.descs && f.descs.en) || '' }, type: f.type, tags: f.tags.slice(), body: f.body, modified: f.modified, okf: memOkf(f.okf),
     out: outs[i].map((j) => 'm' + j), in: ins[i].map((j) => 'm' + j),
   }));
 }
@@ -827,7 +850,7 @@ function calChooseReader(i) {
 const api = {
   buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
-  graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, memToastView,
+  graphLabelOpacity, graphEaseView, memoryDisplay, memOkf, memToday, memFreshness, memTrust,MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,
   closeRequestAction, lookupWs, ringFrameInterval, WS_STATES, traySummary, trayTitle, trayTodoTitles, trayMenuModel, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,
