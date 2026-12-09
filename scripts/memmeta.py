@@ -13,6 +13,7 @@ import datetime
 import hashlib
 import os
 import re
+import stat
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I 는 스크립트 폴더를 경로에 넣지 않는다
@@ -46,6 +47,7 @@ def _valid_date(s):
 def _head_lines(path):
     """파일 앞 64KB 를 줄 목록(줄 끝 제외)으로. 심볼릭 링크·일반 파일이 아니면 OSError."""
     if os.path.islink(path): raise OSError("심볼릭 링크")
+    if not stat.S_ISREG(os.lstat(path).st_mode): raise OSError("일반 파일이 아님")
     with open(path, "rb") as f:
         raw = f.read(READ_MAX)
     return raw.decode("utf-8", errors="replace").split("\n")
@@ -412,6 +414,8 @@ def _migrate_one(text):
     span = _meta_span(lines, close)
     if span is not None:
         for k in range(span[0], span[1]):
+            if lines[k].strip() and not re.match(r"^  \S", lines[k]): return None, {"skip": "indent"}
+        for k in range(span[0], span[1]):
             if _key_of(lines[k])[0] in NEW_KEYS: return None, {"skip": "newkeys"}
     eol = "\r" if lines[0].endswith("\r") else ""
     journals, drop = [], []
@@ -433,7 +437,15 @@ def _migrate_one(text):
     else: session = None
     stale, body = [], lines[close + 1:]
     new_body = []
+    fence = None
     for ln in body:
+        fm = re.match(r"^ {0,3}(`{3,}|~{3,})", ln)
+        if fence is not None:
+            if fm and fm.group(1)[0] == fence[0] and len(fm.group(1)) >= len(fence): fence = None
+            new_body.append(ln); continue
+        if fm:
+            fence = fm.group(1)
+            new_body.append(ln); continue
         found = [m.group(1) for m in _STALE_RE.finditer(ln) if _valid_date(m.group(1))]
         if found:
             stale.extend(found)
@@ -488,7 +500,7 @@ def _check_text(text):
 
 def cmd_migrate(memdir, apply, today):
     files = _memfiles(memdir)
-    todo, notes = [], {"journal": 0, "session": 0, "stale": 0, "newkeys": 0, "nohead": 0, "inline": 0, "bad": []}
+    todo, notes = [], {"journal": 0, "session": 0, "stale": 0, "newkeys": 0, "nohead": 0, "inline": 0, "indent": 0, "bad": []}
     proj = proj_over = 0
     td = datetime.date.fromisoformat(today)
     for n in files:
@@ -523,6 +535,7 @@ def cmd_migrate(memdir, apply, today):
     print("  건너뜀(이미 새 키 있음) %d" % notes["newkeys"])
     if notes["nohead"] or notes["inline"]:
         print("  건너뜀(머리말 없음 %d, metadata 를 한 줄로 쓴 파일 %d)" % (notes["nohead"], notes["inline"]))
+    if notes["indent"]: print("  건너뜀(들여쓰기) %d" % notes["indent"])
     for b in notes["bad"]: print("검사 실패 예상: %s" % b)
     print("U-1 참고: project %d개에 수정일+30일을 붙이면 기한 지남 %d개(이번에는 붙이지 않음)" % (proj, proj_over))
     print("--- 파일별 (앞 20개)")

@@ -151,6 +151,17 @@ age "$T/crlf/g.md" 3; mg=$(mt "$T/crlf/g.md")
 check "CRLF: 줄 끝 유지(모든 줄이 CR 로 끝남)" sh -c '! grep -vq "$(printf "\r")\$" "$1"' _ "$T/crlf/g.md"
 check "CRLF: 변환됨·수정 시각 보존" grep -q 'sources: \[journal:2026-11-30\]' "$T/crlf/g.md" && grep -q 'stale_after: 2026-12-05' "$T/crlf/g.md" && [ "$mg" = "$(mt "$T/crlf/g.md")" ]
 
+echo "== 코드 블록·들여쓰기"
+rm -rf "$T/cb"; mkdir -p "$T/cb"
+printf '%s\n' '---' 'name: h' 'description: 하' 'metadata:' '  type: user' '  source: journal 2026-11-30' '---' '```' '예시 (2026-12-05 기준 만료 의심)' '```' '본문 (2026-12-06 기준 만료 의심)' > "$T/cb/h.md"
+"$PY" -I "$MM" migrate "$T/cb" --apply >/dev/null
+check "코드 블록 안의 만료 의심 글은 그대로, 밖의 것만 stale_after" grep -qF '예시 (2026-12-05 기준 만료 의심)' "$T/cb/h.md" && grep -q 'stale_after: 2026-12-06' "$T/cb/h.md" && ! grep -qF '본문 (2026' "$T/cb/h.md"
+rm -rf "$T/ind"; mkdir -p "$T/ind"
+printf '%s\n' '---' 'name: i' 'description: 아이' 'metadata:' '    type: user' '    source: journal 2026-11-30' '---' '본문' > "$T/ind/i.md"
+cp "$T/ind/i.md" "$T/ind/i.orig"
+o=$("$PY" -I "$MM" migrate "$T/ind" --apply)
+check "들여쓰기가 2칸이 아니면 바꾸지 않고 '건너뜀(들여쓰기)' 로 센다" cmp -s "$T/ind/i.md" "$T/ind/i.orig" && has "$o" "건너뜀(들여쓰기) 1"
+
 echo "== 잠금"
 reset; before=$(sums); mkdir -p "$DATA/state/lock.d"; echo $$ > "$DATA/state/lock.d/pid"
 o=$(MIG --apply); rc=$?

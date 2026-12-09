@@ -143,6 +143,12 @@ for pf in reflect-prompt.md reflect-prompt.en.md; do
   raw=$(cat "$REPO/prompts/$pf"); out=$(rend "$REPO/prompts/$pf")
   checkall "T4 $pf: {{TODAY}}·{{SID8}}·{{DUE30}}·{{DUE90}} 모두 치환되고 남지 않음" has "$raw" '{{TODAY}}' '&&' has "$raw" '{{SID8}}' '&&' has "$raw" '{{DUE30}}' '&&' has "$raw" '{{DUE90}}' '&&' has "$out" 'session:abcd1234' '&&' has "$out" 'reflect@2026-12-09' '&&' has "$out" '2027-01-08' '&&' has "$out" '2027-03-09' '&&' hasnt "$out" '{{TODAY}}' '&&' hasnt "$out" '{{SID8}}' '&&' hasnt "$out" '{{DUE30}}' '&&' hasnt "$out" '{{DUE90}}'
 done
+for pf in reflect-prompt.md reflect-prompt.en.md; do
+  out=$(rend "$REPO/prompts/$pf"); ex="$T/ex-$pf"; rm -rf "$ex"; mkdir -p "$ex"
+  printf '%s\n' "$out" | awk '/^---$/ {n++} n>=1 && n<=2 {print} n==2 && /^---$/ && c++ {exit}' > "$ex/ex.md"
+  check "T4 $pf: 형식 예시를 렌더링해 memmeta check 통과" sh -c '[ -s "$2/ex.md" ] && "$3" -I "$1/scripts/memmeta.py" check "$2" >/dev/null' _ "$REPO" "$ex" "$REAL_PY"
+  check "T4 $pf: 예시에 지어낸 출처(pr:repo#61)가 없음" sh -c '! grep -q "pr:repo#61" "$1/prompts/$2"' _ "$REPO" "$pf"
+done
 for pf in consolidate-prompt.md consolidate-prompt.en.md; do
   raw=$(cat "$REPO/prompts/$pf"); out=$(rend "$REPO/prompts/$pf")
   checkall "T4 $pf: {{TODAY}}·{{DUE30}}·{{DUE90}} 모두 치환되고 남지 않음" has "$raw" '{{TODAY}}' '&&' has "$raw" '{{DUE30}}' '&&' has "$raw" '{{DUE90}}' '&&' has "$out" 'dream@2026-12-09' '&&' has "$out" '2027-01-08' '&&' hasnt "$out" '{{TODAY}}' '&&' hasnt "$out" '{{DUE30}}' '&&' hasnt "$out" '{{DUE90}}'

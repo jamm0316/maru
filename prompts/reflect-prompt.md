@@ -29,10 +29,10 @@ metadata:
   title_en: <English title>
   description_ko: <한국어 한 줄 설명>
   description_en: <English one-line description>
-  sources: [session:{{SID8}}, pr:repo#61]
+  sources: [session:{{SID8}}]
   generated: reflect@{{TODAY}}
   status: stable
-  stale_after: <YYYY-MM-DD>
+  stale_after: {{DUE30}}
 ---
 <사실 본문>
 

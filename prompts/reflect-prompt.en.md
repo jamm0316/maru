@@ -40,10 +40,10 @@ metadata:
   title_en: <English title>
   description_ko: <Korean one-line description>
   description_en: <English one-line description>
-  sources: [session:{{SID8}}, pr:repo#61]
+  sources: [session:{{SID8}}]
   generated: reflect@{{TODAY}}
   status: stable
-  stale_after: <YYYY-MM-DD>
+  stale_after: {{DUE30}}
 ---
 <fact body>
 

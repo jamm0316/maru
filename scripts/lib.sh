@@ -1167,10 +1167,16 @@ for kv in sys.argv[2:]:
 sys.stdout.write(t)' "$@"
 }
 
-# 한국 시각 오늘(YYYY-MM-DD)에 N일을 더한 날짜: kst_date_plus [N]. 프롬프트의 {{TODAY}}·{{DUE30}}·{{DUE90}} 에 쓴다. 계산이 실패하면 오늘만 출력한다.
+# 한국 시각 오늘(YYYY-MM-DD)에 N일을 더한 날짜: kst_date_plus [N]. 프롬프트의 {{TODAY}}·{{DUE30}}·{{DUE90}} 에 쓴다.
+# python3 가 없으면 GNU/BSD date 로 계산하고, 그것도 안 되면 오늘로 대신하지 않고 실패(1)한다.
 kst_date_plus() {
-  local t; t=$(TZ=Asia/Seoul date +%F)
-  python3 -I -c 'import datetime,sys;print(datetime.date.fromisoformat(sys.argv[1])+datetime.timedelta(days=int(sys.argv[2])))' "$t" "${1:-0}" 2>/dev/null || printf '%s\n' "$t"
+  local n=${1:-0} t r; t=$(TZ=Asia/Seoul date +%F)
+  case $n in ''|*[!0-9]*) return 1;; esac
+  if r=$(python3 -I -c 'import datetime,sys;print(datetime.date.fromisoformat(sys.argv[1])+datetime.timedelta(days=int(sys.argv[2])))' "$t" "$n" 2>/dev/null) && [ -n "$r" ]; then printf '%s\n' "$r"; return 0; fi
+  if [ "$n" = 0 ]; then printf '%s\n' "$t"; return 0; fi
+  r=$(TZ=Asia/Seoul date -d "$t +$n day" +%F 2>/dev/null) || r=$(TZ=Asia/Seoul date -j -v+"$n"d -f %F "$t" +%F 2>/dev/null) || return 1
+  [ -n "$r" ] || return 1
+  printf '%s\n' "$r"
 }
 
 # 스킬 읽기용 복사본: 실제 디렉터리이고 realpath 가 스킬 폴더 안이며 SKILL.md 가 일반 파일인 것만 복사한다.

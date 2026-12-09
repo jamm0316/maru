@@ -336,6 +336,15 @@ check "T6: 미래 날짜·정상·깨짐·없는 파일은 줄 그대로" sh -c 
 check "T6: 안내 한 줄(한국어)" has "$o" "(기한 지남) 표시는 확인 없이 믿지 않는다"
 o=$(SC6 MARU_LANG=en)
 check "T6: 영어 표시와 안내" sh -c 'printf %s "$1" | grep -q "(stale since 2020-01-02)" && printf %s "$1" | grep -q "not trusted without checking"' _ "$o"
+# FIFO 가 든 기억 폴더: 열다 멈추지 않는다
+mkfifo "$MEM/fifo.md"; printf '%s\n' '- [x](fifo.md) 파이프' >> "$MEM/MEMORY.md"
+timeout 5 "$PY" -I "$MM" check "$MEM" >/dev/null 2>&1 </dev/null; rc=$?
+check "FIFO: memmeta check 가 5초 안에 끝남(멈춤 124 아님)" [ "$rc" != 124 ]
+timeout 5 "$PY" -I "$MM" scan "$MEM" 2026-12-09 >/dev/null 2>&1 </dev/null; rc=$?
+check "FIFO: memmeta scan 이 5초 안에 끝남" [ "$rc" != 124 ]
+fo=$(printf '{"session_id":"x","hook_event_name":"SessionStart","cwd":"%s"}' "$T/elsewhere" | run_env MARU_LANG=ko -- timeout 5 bash "$REPO/scripts/session-context.sh" 2>&1; echo "rc=$?")
+check "FIFO: session-context.sh 가 5초 안에 끝남(rc 124 아님)" sh -c '! printf %s "$1" | grep -q "rc=124"' _ "$fo"
+rm -f "$MEM/fifo.md"
 # 300개 파일: 시간과 총 길이
 rm -rf "$MEM"; mkdir -p "$MEM"
 : > "$MEM/MEMORY.md"

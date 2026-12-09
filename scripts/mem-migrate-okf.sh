@@ -28,7 +28,7 @@ TXN=$STATE/txn.migrate
 trap 'rm -rf "$LOCK"; txn_end "$TXN"' EXIT
 
 if [ "$APPLY" -ne 1 ]; then
-  python3 -I "$SCRIPTS/memmeta.py" migrate "$MEM"
+  python3 -I "$SCRIPTS/memmeta.py" migrate "$MEM" || exit $?
   echo "(미리보기입니다. 파일은 바꾸지 않았습니다. 적용하려면 --apply)"
   exit 0
 fi
