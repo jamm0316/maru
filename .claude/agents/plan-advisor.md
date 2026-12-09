@@ -13,7 +13,7 @@ tools: Read, Grep, Glob
 4. 범위: 한 번에 넣을 최소 범위와 뒤로 미룰 것을 나눈다.
 5. 사용자 안도 같은 기준으로 본다. 사용자 안과 다르게 정하면 이유를 적는다.
 
-지시문에 `파일:줄` 이 있으면 그 줄만 읽는다. 다시 찾지 않는다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`)은 통째로 읽지 않는다.
+지시문에 `파일:줄` 이 있으면 그 줄만 읽는다. 다시 찾지 않는다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/test.js`)은 통째로 읽지 않는다.
 
 답(60줄 이하):
 - 판정 한 줄(넣는다 / 고쳐서 넣는다 / 넣지 않는다)

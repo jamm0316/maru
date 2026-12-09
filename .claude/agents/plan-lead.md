@@ -18,7 +18,7 @@ tools: Agent, Read, Write, Bash
 
 규칙:
 - 팀원 지시문에는 파일 내용을 옮겨 적지 않고 경로와 줄 번호를 적는다.
-- 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`)은 통째로 읽지 않는다.
+- 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/test.js`)은 통째로 읽지 않는다.
 - 사용자에게 직접 물을 수 없다. 정할 수 없는 것은 질문으로 되돌린다.
 
 보고(15줄 이하): 판정 한 줄 / 이번 범위 / 미룰 것 / 사용자 안과 다른 점과 이유 / 적어 둔 파일 경로 / 질문. 글은 `~/.claude/skills/korean-plain-writing/` 의 규칙으로 쓴다.

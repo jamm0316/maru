@@ -1,11 +1,51 @@
 'use strict';
-// ESLint settings. Rules: the recommended set plus a 2,000-line limit per file.
+// @MX:NOTE ESLint settings. Rules: the recommended set plus a 2,000-line limit per file.
+// @MX:SPEC docs/specs/README.md
 // Run with `npm run lint`. CI runs the same command.
 const js = require('@eslint/js');
 const globals = require('globals');
 
 // Files that are still longer than 2,000 lines. Remove a file from this list when it is split.
-const TOO_LONG_FOR_NOW = ['main.js', 'renderer/renderer.js', 'test.js'];
+const TOO_LONG_FOR_NOW = ['main.js', 'test.js'];
+
+// The renderer is split into script tags that share one global scope (index.html loads them in this order).
+// Each file gets the top-level names of the other files as globals, so no-undef still finds typos.
+// no-redeclare with builtinGlobals finds a name that two files both declare (a second let/const stops the page).
+const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-side.js', 'renderer/renderer.js'];
+function topLevelNames(file) {
+  const espree = require('espree');
+  const src = require('fs').readFileSync(require('path').join(__dirname, file), 'utf8');
+  const ast = espree.parse(src, { ecmaVersion: 'latest', sourceType: 'script' });
+  const out = {};
+  for (const node of ast.body) {
+    if ((node.type === 'FunctionDeclaration' || node.type === 'ClassDeclaration') && node.id) out[node.id.name] = 'readonly';
+    if (node.type === 'VariableDeclaration') {
+      for (const d of node.declarations) {
+        const names = [];
+        (function walk(p) {
+          if (!p) return;
+          if (p.type === 'Identifier') names.push(p.name);
+          else if (p.type === 'ObjectPattern') p.properties.forEach((q) => walk(q.type === 'RestElement' ? q.argument : q.value));
+          else if (p.type === 'ArrayPattern') p.elements.forEach(walk);
+          else if (p.type === 'AssignmentPattern') walk(p.left);
+          else if (p.type === 'RestElement') walk(p.argument);
+        })(d.id);
+        for (const n of names) out[n] = node.kind === 'const' ? 'readonly' : 'writable';
+      }
+    }
+  }
+  return out;
+}
+const RENDERER_NAMES = Object.fromEntries(RENDERER_PARTS.map((f) => [f, topLevelNames(f)]));
+const rendererPartConfigs = RENDERER_PARTS.map((file) => ({
+  files: [file],
+  languageOptions: { globals: Object.assign({}, ...RENDERER_PARTS.filter((f) => f !== file).map((f) => RENDERER_NAMES[f])) },
+  rules: {
+    // A top-level name used only by another file is not unused, so only local names are checked.
+    'no-unused-vars': ['warn', { vars: 'local', caughtErrors: 'none' }],
+    'no-redeclare': ['error', { builtinGlobals: true }],
+  },
+}));
 
 module.exports = [
   { ignores: ['node_modules/**', 'dist/**', 'renderer/vendor/**', 'native/**'] },
@@ -56,6 +96,7 @@ module.exports = [
     languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
   },
   { files: TOO_LONG_FOR_NOW, rules: { 'max-lines': 'off' } },
+  ...rendererPartConfigs,
   {
     // Pixel-grid data for the dog sprites. It is data, not logic, so the line limit does not apply.
     // test.js also loads this file with require, so the file checks for `module`.

@@ -39,6 +39,7 @@ is_script = lambda nm: nm.endswith(('.sh', '.py')) or ('.' not in nm and nm not 
 add_dir('scripts', is_script)
 add_dir('bin', lambda nm: True)
 add_dir('app', lambda nm: nm.endswith('.js'))
+add_dir('app/lib', lambda nm: nm.endswith('.js'))
 add_dir('app/renderer', lambda nm: nm.endswith(('.js', '.css', '.html')))
 add_dir('app/tools', lambda nm: nm.endswith('.js'))
 for nm in ('install.sh', 'uninstall.sh'):

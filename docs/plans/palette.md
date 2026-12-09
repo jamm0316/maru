@@ -82,7 +82,7 @@
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
-| 터미널 커서 | renderer.js 의 termTheme(--or) |
+| 터미널 커서 | renderer-core.js 의 termTheme(--or) |
 | 기억 종류 색 | --mt-user |
 
 예외: 답변 화면의 단추(.read-sb)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 주황 대신 --soft 를 쓴다.
@@ -111,7 +111,7 @@
 
 ## 5. 터미널(xterm)
 
-배경 --panel, 글자 --ink, 커서 --or, 선택 영역 --term-sel. renderer.js 의 termTheme 이 :root 변수를 getComputedStyle 로 읽는다. xterm 은 선택 영역 색이 불투명(#rrggbb)이면 투명도 0.3 을 자동으로 건다. 그래서 --term-sel 은 알파가 든 8자리 hex(#rrggbbaa)로 둔다. 시험이 형식을 정규식으로 본다. 선택 영역은 --panel 위에서 #535354 가 되고, 선택된 --ink 글자는 그 위에서 6.87:1, 선택 영역과 --panel 의 대비는 2.38:1 이다. ANSI 16색은 xterm 기본값 그대로다(Claude Code 가 쓰는 색).
+배경 --panel, 글자 --ink, 커서 --or, 선택 영역 --term-sel. renderer-core.js 의 termTheme 이 :root 변수를 getComputedStyle 로 읽는다. xterm 은 선택 영역 색이 불투명(#rrggbb)이면 투명도 0.3 을 자동으로 건다. 그래서 --term-sel 은 알파가 든 8자리 hex(#rrggbbaa)로 둔다. 시험이 형식을 정규식으로 본다. 선택 영역은 --panel 위에서 #535354 가 되고, 선택된 --ink 글자는 그 위에서 6.87:1, 선택 영역과 --panel 의 대비는 2.38:1 이다. ANSI 16색은 xterm 기본값 그대로다(Claude Code 가 쓰는 색).
 
 ## 6. 대비(상대 휘도 공식)
 

@@ -1,0 +1,1036 @@
+'use strict';
+// @MX:NOTE 렌더러 화면 전체: 작업 공간, 터미널, 읽기 화면, 패널을 그린다
+// @MX:SPEC docs/specs/reading-view.md
+  // 터미널 글꼴: 영문 고정폭 유지, 한글 글리프만 명조 계열로 대체(시스템 설치 글꼴만)
+  // @MX:ANCHOR [ui-term-font] 터미널 글꼴 목록
+  // @MX:SPEC docs/specs/ui-theme.md
+  const TERM_FONT ="MaruHangul, 'SF Mono', Menlo, monospace";
+  const $ = (id) => document.getElementById(id);
+  // @MX:ANCHOR [ui-el-helper] 글을 textContent 로 넣는 요소 생성기
+  // @MX:SPEC docs/specs/ui-theme.md
+  // @MX:WARN 여기서 글을 HTML 문자열로 넣는 방식으로 바꾸지 않는다
+  // @MX:REASON 바꾸면 대화 기록과 에이전트 글이 HTML 로 해석된다(R9)
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const Lib = window.MaruLib;
+  const I18N = window.MaruI18n;
+
+  // ---- 언어·프로필 상태 ----
+  let lang = 'ko';
+  let profile = null;
+  let version = '';
+  // @MX:ANCHOR [ui-render-t] 렌더러 쪽 문구 함수
+  // @MX:SPEC docs/specs/ui-theme.md
+  const T = (key, params) => I18N.t(lang, key, params);
+
+  // ---- 모달 관리: 열려 있는 동안 .app 은 inert(키 입력·포커스 불가), 터미널 stdin 도 막는다 ----
+  const modals = []; // [{ el, prev, closable(), close() }]
+  const modalOpen = () => modals.length > 0;
+  function syncModalState() {
+    $('app').inert = modals.length > 0 || su.open;
+    $('setup').inert = modals.length > 0;
+    for (const e of terms.values()) e.term.options.disableStdin = modals.length > 0;
+    modals.forEach((m, i) => { m.el.inert = i !== modals.length - 1; });
+  }
+  function openModal(backdrop, focusEl, opts) {
+    closeMenu(false); closeUpdate(false); closeWsMenu(false);
+    const m = { el: backdrop, prev: document.activeElement, closable: () => true, close: () => closeModal(backdrop), ...opts };
+    modals.push(m);
+    backdrop.hidden = false;
+    syncModalState();
+    if (focusEl) focusEl.focus();
+    return m;
+  }
+  function closeModal(backdrop) {
+    const i = modals.findIndex((m) => m.el === backdrop);
+    if (i < 0) return;
+    const [m] = modals.splice(i, 1);
+    if (backdrop.id === 'dlg-name') stopWelcomeFx();
+    backdrop.hidden = true;
+    backdrop.inert = false;
+    syncModalState();
+    if (m.prev && document.contains(m.prev) && !m.prev.closest('[inert]')) m.prev.focus(); else focusTerm();
+  }
+  function focusTerm() {
+    if (modalOpen() || wsEdit) return; // 이름을 고치는 동안에는 터미널이 포커스를 가져가지 않는다(가져가면 입력칸이 포커스를 잃어 확정돼 버린다)
+    if (detailOpen) { (detailMode === 'inbox' ? $('id-title') : detailMode === 'memory' ? $('mv-title') : detailMode === 'day' ? $('dv-title') : $('pd-title')).focus(); return; } // 상세가 터미널 자리를 차지하는 동안은 상세에 포커스를 둔다
+    if (readTermFolded) { if (readEndedFlag()) { if (!readEndedNew.disabled) readEndedNew.focus(); return; } readTa.focus(); return; } // 끝난 상태에서는 입력창이 숨어 있다: "새 세션 시작" 단추에 포커스를 준다 // 읽기 화면에서 터미널이 띠로 접혀 있으면 xterm 입력칸이 보이지 않는다: 입력창이 키 입력을 받는다
+    const e = terms.get(activeId); if (e && e.opened) e.term.focus();
+  }
+  // Tab 순환(모달 안에서만)
+  function trapTab(e) {
+    const top = modals[modals.length - 1];
+    if (!top) return;
+    const f = [...top.el.querySelectorAll('button, input, textarea, [tabindex]:not([tabindex="-1"]), pre[tabindex]')].filter((n) => !n.disabled && !n.hidden && n.offsetParent !== null);
+    if (!f.length) { e.preventDefault(); return; }
+    const first = f[0]; const last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !top.el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !top.el.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  }
+
+  // ---- 터미널: 작업 공간마다 xterm 하나를 살려 두고 활성만 보인다 ----
+  // WebGL 은 활성 터미널에만 붙이고, 숨길 때 dispose 한다(컨텍스트 수 제한 회피). 비활성 터미널은 DOM 렌더러 없이도 버퍼만 유지한다.
+  let memView = null; // 기억 보기(memview.js). 가운데 영역을 차지하는 세 번째 상세
+  let detailMode = 'project'; // 'project' | 'inbox' | 'memory' | 'day': 가운데 상세가 무엇인지(모두 detailOpen 으로 터미널을 가린다)
+  let detailOpen = false; let detailKey = null; let detail = null; let detailSig = ''; let detailSeq = 0; // 프로젝트 상세(아래 '프로젝트' 절). 열려 있으면 터미널은 숨기기만 한다
+  const terms = new Map(); // id -> { id, term, fit, host, gl, opened, started, starting }
+  let activeId = null; let stepReady = true; let foldBusy = false;
+  let arrowEpoch = 0; // 클릭·끌어 놓기가 있으면 올린다: 추천 넣기·파일 놓기처럼 키 입력을 거치지 않고 입력란이 바뀔 수 있어, 그 뒤에는 화살표로 바꾸지 않는다
+  for (const ev of ['mousedown', 'drop']) document.addEventListener(ev, () => { arrowEpoch++; }, true);
+  let wsList = [];
+  // 터미널 색은 style.css 의 :root 변수에서 읽는다(색 값을 여기에 따로 두지 않는다)
+  // @MX:ANCHOR [ui-css-var] :root 변수를 읽는 도우미
+  // @MX:SPEC docs/specs/ui-theme.md
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  // @MX:ANCHOR [ui-term-theme] xterm 색 테마를 만든다
+  // @MX:SPEC docs/specs/ui-theme.md
+  function termTheme() {
+    const bg = cssVar('--panel');
+    return { background: bg, foreground: cssVar('--ink'), cursor: cssVar('--or'), cursorAccent: bg, selectionBackground: cssVar('--term-sel') };
+  }
+  // @MX:ANCHOR [ui-term-create] 글자 크기 14 와 테마를 넣어 터미널을 만든다
+  // @MX:SPEC docs/specs/ui-theme.md
+  function createTerm(id) {
+    const host = el('div', 'term-host'); host.hidden = true; $('terminal').append(host);
+    const term = new window.Terminal({
+      fontFamily: TERM_FONT, fontSize: 14, lineHeight: 1.25,
+      cursorBlink: true, allowProposedApi: false, scrollback: 5000,
+      theme: termTheme(),
+    });
+    const fit = new window.FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.options.disableStdin = modalOpen();
+    // 한글처럼 조합 중인 글자가 있을 때 Shift+Enter 를 누르면 줄바꿈이 조합 글자보다 먼저 나가 순서가 뒤집힌다.
+    // 조합 중이면 줄바꿈을 미뤄 두었다가, 조합이 끝나 글자가 pty 로 나간 직후에 보낸다(글자가 안 오면 짧은 대기 뒤에 보낸다).
+    // endedAt: 조합이 끝났지만 그 글자가 아직 pty 로 나가지 않은 동안의 시각(xterm 은 조합 글자를 한 박자 늦게 보낸다). 글자가 나가면 0.
+    let composing = false; let pendNl = null; let pendTimer = null; let nlAt = 0; let endedAt = 0;
+    const justEnded = () => endedAt !== 0 && Date.now() - endedAt < 200;
+    const flushNl = () => { if (pendNl === null) return; const s = pendNl; pendNl = null; clearTimeout(pendTimer); nlAt = Date.now(); if (!modalOpen()) window.maru.ptyWrite(id, s); };
+    // imeBusy: xterm 이 숨은 입력칸 값을 읽으려고 걸어 둔 타이머(setTimeout 0)가 아직 돌지 않았다. 그 타이머보다 먼저 건 타이머 안에서 다시 타이머를 걸면 xterm 것이 돈 뒤에 풀린다(시간에 기대지 않는다)
+    let imeBusy = false; let imeSeq = 0;
+    const imeSettle = () => { const n = ++imeSeq; imeBusy = true; setTimeout(() => setTimeout(() => { if (imeSeq === n) imeBusy = false; }, 0), 0); };
+    host.addEventListener('compositionstart', () => { composing = true; endedAt = 0; }, true);
+    host.addEventListener('compositionend', () => { composing = false; endedAt = Date.now(); imeSettle(); if (pendNl !== null) { clearTimeout(pendTimer); pendTimer = setTimeout(flushNl, 60); } }, true);
+    let navAt = 0; let navDrawn = true; // Cmd+↑/↓ 로 ↑/↓ 를 보낸 시각, 그 뒤 화면이 다시 그려졌는지
+    term.onWriteParsed(() => { navDrawn = true; });
+    let arrowSt = null; let arrowAt = 0; // 화살표 바꾸기 상태(직전에 친 글자, 방금 바꾼 것), 그 상태를 만든 때의 arrowEpoch
+    term.attachCustomKeyEventHandler((e) => {
+      if (modalOpen()) return false;
+      // 숨은 입력칸에 쌓인 입력기 글자를 비운다(쌓여 있으면 xterm 이 이미 보낸 글을 통째로 다시 보낼 수 있다). xterm 이 입력칸 값을 읽기 전인 이 자리에서 해야 한다
+      if (term.textarea && term.textarea.value !== '' && Lib.imeCanReset({ type: e.type, composing, isComposing: e.isComposing, settling: imeBusy, pending: pendNl !== null })) term.textarea.value = '';
+      if (e.type === 'keydown' && e.keyCode === 229 && !composing && !e.isComposing) imeSettle(); // 조합 없이 바로 들어오는 글자: xterm 이 이 키 뒤에 입력칸을 읽는다
+      if (e.type === 'keydown' && (e.metaKey || e.ctrlKey || e.altKey || (e.key.length !== 1 && e.key !== 'Backspace' && e.key !== 'Shift'))) arrowSt = null; // 커서를 옮기거나 지우는 키 뒤에는 화살표로 바꾸지 않는다(직전 글자가 더는 커서 앞에 없을 수 있다)
+      if (Lib.isShiftEnter(e)) {
+        if (composing || e.isComposing || e.keyCode === 229 || pendNl !== null || justEnded()) {
+          if (e.type === 'keydown' && pendNl === null && !e.repeat) { pendNl = '\x1b\r'; pendTimer = setTimeout(flushNl, composing ? 300 : 60); }
+          // 조합이 이미 끝난 뒤의 일반 Enter 는 기본 동작(입력란에 줄바꿈 삽입)을 막는다. 아직 조합 중이면 막지 않는다: 입력기가 조합을 확정해야 글자가 나온다
+          if (!composing && !e.isComposing && e.keyCode !== 229) e.preventDefault();
+          return false;
+        }
+        if (e.type === 'keydown' && Date.now() - nlAt < 50) { e.preventDefault(); return false; } // 확정 직후 같은 키가 한 번 더 오는 입력기: 줄바꿈 두 번 방지
+      }
+      const alt = term.buffer.active.type === 'alternate'; // vim 등 alternate screen 에서는 Cmd+←/→ 를 그대로 둔다. 단 Claude Code(fullscreen 렌더러도 alternate screen)는 예외
+      if (e.type === 'keydown' && e.key === 'Escape' && e.isTrusted && !e.isComposing && e.keyCode !== 229 && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat) window.maru.ptyEsc(id); // 중단 감지용 알림만(키는 그대로 pty 로 간다)
+      const cc = !!(wsList.find((x) => x.id === id) || {}).cc;
+      if (Lib.isStepKey(e) || Lib.isFoldKey(e)) return false; // Cmd+Shift+↑/↓ 는 전역 핸들러가 처리한다(터미널로 보내지 않는다)
+      if (Lib.isBufNavKey(e, alt, cc)) { // Cmd+↑/↓: 입력란 전체의 맨 앞/끝. keypress·keyup 도 같이 삼킨다
+        if (e.type === 'keydown') {
+          e.preventDefault();
+          if (e.repeat) return false;
+          const up = e.key === 'ArrowUp'; let rows = 0;
+          // 방금 보낸 이동이 화면에 반영되기 전에는 줄 수를 다시 세지 않는다(낡은 화면으로 세면 ↑ 가 남아 이전 입력 이력으로 넘어간다)
+          const settled = navAt === 0 || (navDrawn && Date.now() - navAt >= 150);
+          if (cc && settled) { // Claude Code 화면에서만 줄 수를 센다(셸은 줄 안에서만 움직인다)
+            const b = term.buffer.active; const lines = [];
+            for (let i = 0; i < term.rows; i++) { const ln = b.getLine(b.baseY + i); lines.push(ln ? ln.translateToString(true) : ''); }
+            rows = Lib.promptEdgeRows(lines, b.cursorY, up);
+          }
+          if (rows > 0) { navAt = Date.now(); navDrawn = false; }
+          window.maru.ptyWrite(id, Lib.bufNavSeq(up, rows, !!(term.modes && term.modes.applicationCursorKeysMode)));
+        }
+        return false;
+      }
+      const seq = Lib.keyToSeq(e, alt, cc);
+      if (seq === null) return !(Lib.isNewlineKey(e) || Lib.isLineNavKey(e, alt, cc)); // Shift+Enter 의 keypress 가 Enter(전송)로 새지 않게, Cmd+←/→ 의 keypress·keyup 도 같이 삼킨다
+      if (e.type === 'keydown') { e.preventDefault(); window.maru.ptyWrite(id, seq); }
+      return false;
+    });
+    term.onData((d) => {
+      const send = (s) => { if (s && !modalOpen()) window.maru.ptyWrite(id, s); };
+      if (pendNl !== null && !composing) {
+        // 조합에서 나온 글자면 글자 → 줄바꿈 순서로(입력란에 끼어든 줄바꿈 문자는 뗀다). 조합과 무관한 입력이면 미뤄 둔 줄바꿈을 먼저 보낸다
+        if (justEnded()) { endedAt = 0; send(d.replace(/[\r\n]+$/, '')); flushNl(); } else { flushNl(); send(d); }
+        return;
+      }
+      if (!composing) endedAt = 0;
+      // Claude Code 입력란에서 직접 친 -> <- <-> 를 화살표로 바꾼다(붙여넣기·조합 글자는 한 글자가 아니라 그대로 간다)
+      if ((wsList.find((x) => x.id === id) || {}).cc && !composing) { if (arrowAt !== arrowEpoch) { arrowSt = null; arrowAt = arrowEpoch; } const a = Lib.arrowInput(arrowSt, d); arrowSt = a.st; send(a.out); return; }
+      arrowSt = null;
+      send(d);
+    });
+    const e = { id, term, fit, host, gl: null, opened: false, started: false, starting: false, failed: false, noted: false };
+    terms.set(id, e);
+    return e;
+  }
+  function disposeTerm(e) {
+    if (e.gl) { try { e.gl.dispose(); } catch (x) { /* 무시 */ } e.gl = null; }
+    try { e.term.dispose(); } catch (x) { /* 무시 */ }
+    e.host.remove(); terms.delete(e.id);
+  }
+  // 한글 글꼴이 로드된 뒤 다시 적용해 글자 아틀라스를 새로 만든다
+  if (document.fonts && document.fonts.load) document.fonts.load('14px MaruHangul', '가').then(() => { for (const e of terms.values()) { e.term.options.fontFamily = TERM_FONT + ' '; e.term.options.fontFamily = TERM_FONT; } }).catch(() => {});
+
+  let colDragging = false; let dragFitTimer = null; // 패널 너비를 끄는 동안에는 pty 크기 맞춤을 120ms 에 한 번으로 묶는다(놓을 때 반드시 한 번 더 맞춘다)
+  function doFit() {
+    if (colDragging) { if (!dragFitTimer) dragFitTimer = setTimeout(() => { dragFitTimer = null; if (colDragging) doFitNow(); }, 120); return; }
+    doFitNow();
+  }
+  function doFitNow() {
+    const e = terms.get(activeId);
+    if (detailOpen || !e || !e.opened || e.host.hidden || readTermFolded) return; // 상세가 터미널을 가리는 동안과 읽기 화면에서 띠로 접힌 동안은 맞추지 않는다(크기 0 으로 pty 를 줄이지 않게)
+    try { e.fit.fit(); window.maru.ptyResize(e.id, e.term.cols, e.term.rows); } catch (x) { /* 레이아웃 전 */ }
+  }
+  // 활성 터미널만 보이고(나머지는 숨김, WebGL 해제), 보일 때 맞춤·재그리기. 처음 보일 때 open(숨겨진 채로 열면 글자 크기를 못 잼).
+  function showActive(focus) {
+    if (detailOpen) return; // 상세가 열려 있으면 터미널을 그리지 않는다(닫을 때 closeDetail 이 다시 부른다)
+    for (const e of terms.values()) {
+      if (e.id === activeId) continue;
+      e.host.hidden = true;
+      if (e.gl) { try { e.gl.dispose(); } catch (x) { /* 무시 */ } e.gl = null; }
+    }
+    const e = terms.get(activeId);
+    if (!e) return;
+    e.host.hidden = false;
+    if (!e.opened) { e.term.open(e.host); e.opened = true; }
+    if (!e.gl) {
+      try {
+        const gl = new window.WebglAddon.WebglAddon();
+        gl.onContextLoss(() => { try { gl.dispose(); } catch (x) { /* 무시 */ } if (e.gl === gl) e.gl = null; });
+        e.term.loadAddon(gl); e.gl = gl;
+      } catch (x) { /* WebGL 불가 시 DOM 렌더러 */ }
+    }
+    doFit();
+    try { e.term.refresh(0, e.term.rows - 1); } catch (x) { /* 무시 */ }
+    if (focus) focusTerm();
+  }
+  async function startTerm(e) {
+    if (e.started || e.starting) return;
+    e.starting = true;
+    let ok = false;
+    try { ok = !!(await window.maru.ptyStart(e.id, e.term.cols, e.term.rows)); } catch (x) { ok = false; }
+    e.starting = false; e.started = ok; e.failed = !ok;
+    if (!ok && terms.has(e.id)) e.term.write('\r\n\x1b[38;5;208m' + T('term.fail') + '\x1b[0m\r\n');
+    if (ok && e.id === activeId) focusTerm();
+  }
+  // 활성 작업 공간만 시작한다(복원된 나머지는 처음 열 때). 사용 불가(폴더 없음)는 시작하지 않고 한 번 알린다.
+  function ensureStarted(e) {
+    if (!e || e.started || e.starting || e.failed) return;
+    const w = wsList.find((x) => x.id === e.id);
+    if (!w) return;
+    if (w.state === 'unavailable') {
+      if (!e.noted) { e.noted = true; e.term.write('\r\n\x1b[38;5;208m' + T('term.unavailable') + '\x1b[0m\r\n'); }
+      return;
+    }
+    e.noted = false;
+    startTerm(e);
+  }
+  window.maru.onPtyData((id, d) => { const e = terms.get(id); if (e) e.term.write(d); });
+  // 첫 메시지 길: main 이 요청하면 앞서 받은 출력이 모두 해석된 뒤(write 의 콜백) 보이는 화면을 읽어 돌려준다. 판정은 main 이 한다
+  function termScreenLines(term) { // 터미널에 보이는 화면의 줄들(끝 공백 없음). 첫 메시지 길(onReadSnapReq)과 읽기 화면의 터미널 미리보기가 같이 쓴다
+    const b = term.buffer.active; const lines = [];
+    for (let i = 0; i < term.rows; i++) { const ln = b.getLine(b.baseY + i); lines.push(ln ? ln.translateToString(true) : ''); }
+    return lines;
+  }
+  function termSnapNow(term) { // 화면 사진({ lines, plain, cursorX, cursorY, rows, cols }). 첫 메시지 길(onReadSnapReq)과 읽기 화면의 추천 글 읽기(readGhostTick)가 같이 쓴다. 예외는 부른 쪽이 잡는다
+    const b = term.buffer.active; const lines = termScreenLines(term); const plain = []; let cell;
+    for (let i = 0; i < term.rows; i++) {
+      const ln = b.getLine(b.baseY + i); const s = lines[i];
+      if (!ln || Math.abs(i - b.cursorY) > 40) { plain.push(s); continue; } // 커서 줄 위아래 40줄만 칸마다 본다. 나머지는 lines 와 같은 글
+      // plain: 흐린 글자(SGR 2) 칸을 공백으로 바꾼 같은 줄. 넓은 글자는 뒤 칸(폭 0)을 건너뛴다. 줄 끝 공백은 지운다
+      let out = '';
+      for (let x = 0; x < ln.length; x++) {
+        cell = ln.getCell(x, cell); if (!cell) break;
+        const w = cell.getWidth(); if (w === 0) continue;
+        out += cell.isDim() ? ' '.repeat(w) : (cell.getChars() || ' ');
+      }
+      plain.push(out.replace(/ +$/, ''));
+    }
+    return { lines, plain, cursorX: b.cursorX, cursorY: b.cursorY, rows: term.rows, cols: term.cols };
+  }
+  window.maru.onReadSnapReq((id, nonce) => {
+    const e = terms.get(id);
+    if (!e || !e.term) { window.maru.readSnap(id, nonce, { lines: [], plain: [], cursorX: 0, cursorY: 0, rows: 0, cols: 0 }); return; }
+    const term = e.term;
+    term.write('', () => {
+      try { window.maru.readSnap(id, nonce, termSnapNow(term)); } catch (x) { window.maru.readSnap(id, nonce, null); }
+    });
+  });
+  window.maru.onPtyExit((id, code) => {
+    const e = terms.get(id);
+    if (e) e.term.write('\r\n\x1b[38;5;208m' + T(code === 127 ? 'term.noclaude' : 'term.exit', { code }) + '\x1b[0m\r\n');
+  });
+  window.maru.onPtyRestart(async (id) => {
+    const e = terms.get(id);
+    if (!e) return;
+    e.term.reset(); e.failed = false; e.noted = false;
+    try { e.started = !!(await window.maru.ptyRestart(id, e.term.cols, e.term.rows)); } catch (x) { e.started = false; }
+    e.failed = !e.started;
+    if (!e.started) { try { await window.maru.ptyStart(id, e.term.cols, e.term.rows); } catch (x) { /* 무시 */ } } // main 이 다시 시작을 거절했다(살아 있는 세션이면 다시 그리게 한다. 끝난 pty 는 아무것도 하지 않는다)
+    if (e.started && id === activeId) focusTerm();
+  });
+  new ResizeObserver(doFit).observe($('terminal'));
+  window.addEventListener('resize', doFit);
+
+  // ---- 좌우 패널 너비 조절(손잡이) ----
+  // colsUser: 사용자가 정한 너비({left,right}) 또는 null(= 기본 CSS 그대로). 창이 줄면 화면에 적용하는 값만 줄이고 이 값은 유지한다.
+  let colsUser = null; let colsStore = false;
+  const colsEl = $('cols'); const colHandles = { left: $('col-l'), right: $('col-r') };
+  const colsApplied = () => (colsUser ? Lib.clampPanelWidths(colsUser, window.innerWidth) : { ...Lib.PANEL_DEFAULT });
+  // 손잡이는 position:fixed 로 열 사이 간격 가운데에 놓는다(.cols 를 기준 상자로 만들면 그 안의 절대 배치 요소 위치가 달라진다)
+  const colSideEls = { left: colsEl.querySelector('.left'), right: colsEl.querySelector('.right-col') };
+  function placeColHandles() {
+    const c = colsEl.getBoundingClientRect(); const l = colSideEls.left.getBoundingClientRect(); const r = colSideEls.right.getBoundingClientRect();
+    for (const [side, x] of [['left', l.right + 4], ['right', r.left - 12]]) {
+      const st = colHandles[side].style; st.left = x + 'px'; st.top = (c.top + 16) + 'px'; st.height = Math.max(0, c.height - 32) + 'px';
+    }
+  }
+  new ResizeObserver(placeColHandles).observe(colsEl); new ResizeObserver(placeColHandles).observe(colSideEls.left); new ResizeObserver(placeColHandles).observe(colSideEls.right);
+  function applyCols() {
+    const w = colsApplied();
+    if (colsUser) { colsEl.style.setProperty('--left-w', w.left + 'px'); colsEl.style.setProperty('--right-w', w.right + 'px'); }
+    else { colsEl.style.removeProperty('--left-w'); colsEl.style.removeProperty('--right-w'); }
+    placeColHandles();
+    for (const side of ['left', 'right']) {
+      const rg = Lib.panelRange(side, side === 'left' ? w.right : w.left, window.innerWidth); const h = colHandles[side];
+      h.setAttribute('aria-valuemin', String(rg.min)); h.setAttribute('aria-valuemax', String(rg.max)); h.setAttribute('aria-valuenow', String(w[side]));
+    }
+    if (readCurOn) applyReadLayout(); // 읽기 화면이 켜져 있으면 왼쪽 열 너비가 바뀌어도 읽기 영역이 360px 아래로 줄지 않게 터미널 폭 제한과 손잡이 aria 값을 다시 맞춘다
+  }
+  function saveCols() {
+    if (!colsStore) return;
+    try {
+      const d = Lib.PANEL_DEFAULT;
+      if (!colsUser || (colsUser.left === d.left && colsUser.right === d.right)) { colsUser = null; localStorage.removeItem(Lib.PANEL_STORE_KEY); applyCols(); }
+      else localStorage.setItem(Lib.PANEL_STORE_KEY, JSON.stringify({ left: colsUser.left, right: colsUser.right }));
+    } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 동작 */ }
+  }
+  function setColWidth(side, px, persist, raw) { // px 는 범위 안으로 줄여서 적용한다. raw(기본값으로 되돌리기): 창이 좁아 지금은 줄여 보이더라도 정한 값 그대로 둔다
+    const cur = colsApplied(); const rg = Lib.panelRange(side, side === 'left' ? cur.right : cur.left, window.innerWidth);
+    const v = raw ? px : Math.max(rg.min, Math.min(rg.max, Math.round(px)));
+    colsUser = { ...(colsUser || Lib.PANEL_DEFAULT) }; colsUser[side] = v; // 반대쪽은 사용자가 정해 둔 값을 그대로 둔다(창이 좁아 줄여 보이는 값으로 덮어쓰지 않는다)
+    applyCols(); if (persist) saveCols();
+  }
+  function initCols(init) {
+    let dev = null; if (init && init.cols && typeof init.cols === 'object') dev = init.cols;
+    colsStore = !!(init && init.colsStore === true);
+    if (dev) { colsUser = { left: dev.left, right: dev.right }; for (const k of ['left', 'right']) colHandles[k].classList.add('active'); } // 시험 전용(MARU_APP_COLS): 손잡이 선을 켜 둔다(위치 확인용)
+    else if (colsStore) { try { colsUser = Lib.parsePanelWidths(localStorage.getItem(Lib.PANEL_STORE_KEY)); } catch (x) { colsUser = null; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
+    applyCols();
+  }
+  let colDrag = null; // { side, id, x0, w0, user0 }
+  function endColDrag(commit) {
+    if (!colDrag) return;
+    const d = colDrag; colDrag = null; colDragging = false;
+    document.body.classList.remove('col-drag'); colHandles[d.side].classList.remove('active');
+    document.removeEventListener('keydown', colDragKey, true);
+    try { if (colHandles[d.side].hasPointerCapture(d.id)) colHandles[d.side].releasePointerCapture(d.id); } catch (x) { /* 무시 */ }
+    if (!commit) { colsUser = d.user0; applyCols(); } else saveCols();
+    clearTimeout(dragFitTimer); dragFitTimer = null;
+    requestAnimationFrame(doFit); doFit(); // 놓은 뒤 최종 크기로 한 번 맞춘다(레이아웃 반영 뒤 한 번 더)
+    readFoldPass(); // 끄는 동안 건너뛴 읽기 화면 질문 접힘 재기를 끝난 뒤 한 번 돈다
+    if (document.activeElement === colHandles[d.side]) { colHandles[d.side].blur(); focusTerm(); } // 마우스로 끌고 난 뒤 손잡이에 포커스가 남으면 이어서 친 글자가 터미널로 가지 않는다
+  }
+  function colDragKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); endColDrag(false); } }
+  for (const side of ['left', 'right']) {
+    const h = colHandles[side];
+    h.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || colDrag || modalOpen()) return;
+      e.preventDefault();
+      const cur = colsApplied();
+      colDrag = { side, id: e.pointerId, x0: e.clientX, w0: cur[side], user0: colsUser ? { ...colsUser } : null };
+      colDragging = true; document.body.classList.add('col-drag'); h.classList.add('active');
+      try { h.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
+      document.addEventListener('keydown', colDragKey, true);
+    });
+    h.addEventListener('pointermove', (e) => {
+      if (!colDrag || colDrag.id !== e.pointerId) return;
+      const dx = e.clientX - colDrag.x0;
+      setColWidth(side, colDrag.w0 + (side === 'left' ? dx : -dx), false);
+    });
+    h.addEventListener('pointerup', (e) => { if (colDrag && colDrag.id === e.pointerId) endColDrag(true); });
+    h.addEventListener('pointercancel', (e) => { if (colDrag && colDrag.id === e.pointerId) endColDrag(false); });
+    h.addEventListener('lostpointercapture', (e) => { if (colDrag && colDrag.id === e.pointerId) endColDrag(true); });
+    const toDefault = () => { if (!modalOpen()) setColWidth(side, Lib.PANEL_DEFAULT[side], true, true); };
+    h.addEventListener('dblclick', (e) => { e.preventDefault(); toDefault(); });
+    h.addEventListener('keydown', (e) => {
+      if (modalOpen() || colDrag || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+      const d = Lib.panelKeyDelta(side, e.key, e.shiftKey);
+      if (d === null) return;
+      e.preventDefault(); e.stopPropagation();
+      const cur = colsApplied(); const rg = Lib.panelRange(side, side === 'left' ? cur.right : cur.left, window.innerWidth);
+      if (d === 'default') toDefault(); else setColWidth(side, d === 'min' ? rg.min : d === 'max' ? rg.max : cur[side] + d, true);
+    });
+  }
+  window.addEventListener('resize', applyCols);
+
+  // ---- 읽기 화면: 가운데 읽기 영역 + 오른쪽 고정 폭 터미널(접으면 34px 띠). 켜짐·터미널 폭·접힘은 작업 공간별로 기억한다 ----
+  // 켜지면 #cols 에 read-on(오른쪽 카드 열·손잡이 숨김), 터미널 카드에 read-term(고정 폭)·rail(띠). 상세 화면이 열린 동안에는 읽기 배치를 적용하지 않는다.
+  let readTermFolded = false; // 읽기 배치에서 터미널이 띠로 접힌 상태(doFitNow 가 이 동안 맞추지 않는다)
+  let readStore = {}; // { 작업 공간 id: { on, w, rail } }. localStorage(Lib.READ_STORE_KEY)에는 colsStore 와 같은 조건에서만 쓴다(아니면 이번 실행 메모리에만)
+  let readDevDefault = null; let readDevWait = false; // 시험 전용(MARU_APP_UI=read|readrail|readwait): 저장값이 없는 작업 공간의 기본 상태 / 답 기다림 표시 흉내
+  let readTermOver = false; // 좁은 창에서 터미널이 읽기 영역을 덮고 있는가(저장하지 않는다)
+  let readCurId = null; let readCurOn = false; let readSig = '';
+  const readReplies = new Map(); let readReplySig = ''; // 답글(R43): 작업 공간 id -> { text }(인용할 말풍선의 글, 렌더러 메모리에만) / 그린 내용의 표지
+  const readPastes = new Map(); let readPasteSeq = 0; let readPasteOpenId = null; let readPasteSig = ''; // 붙여넣은 글 카드: 작업 공간 id -> [{ id, text }](렌더러 메모리에만) / 카드 번호 / 미리보기가 열린 카드 / 그린 내용의 표지
+  let readFillSig = ''; let readFillBusy = false; const readOnSent = new Map(); // 채울 글 띠: 그린 내용의 표지 / 채우기·버리기 요청 중 / main 에 알린 읽기 화면 켜짐(작업 공간 id -> 불리언)
+  let readKey = ''; let readSeq = 0; let readFetching = false; let readLoaded = false; let readItems = []; let readMarks = []; let readMore = false; let readForceBottom = true;
+  const readExpanded = new Set(); // 펼쳐 둔 긴 질문(at:글 해시)
+  let readTail = true; let readTailAt = null; // 끝 따라가기: 작업 공간에 들어온 뒤 사용자가 위로 올리기 전까지 참. 높이가 늦게 늘면 맨 아래를 다시 맞춘다 / 마지막으로 맞춘 자리({ top, h })
+  let readSaved = null; // 읽기 영역을 숨기기 직전의 스크롤({ id, near, top }). 다시 보일 때 되돌린다(숨은 동안은 스크롤 값이 0 이 된다)
+  let readResizing = false; let readResizeTimer = null; // 창 크기를 바꾸는 동안은 질문 접힘 재기를 건너뛴다
+  let readDevSend = false; // 시험 전용(MARU_APP_UI=read|readrail): 입력창이 보낼 수 있는 상태로 보인다(main 도 실제로 쓰지 않는다)
+  const readDrafts = new Map(); // 작업 공간 id -> 쓰던 글(렌더러 메모리에만 둔다)
+  let readSending = false; let readSendId = null; let readNoteKey = ''; // 보내는 중 / 마지막 보내기 거부 이유(i18n 키 끝 조각)
+  let readSide = false; // 터미널이 접혀 오른쪽 카드 열이 같이 보이는 중
+  let readSurfHold = false; // 입력창으로 보내기에 성공한 뒤 다음 기록 갱신(readRender)이 올 때까지 화면 블록 단추를 끈다
+  let readFillPrev = null; let readNoteSig = ''; // 단추가 바꿔 넣기 전에 입력창에 있던 글(「되돌리기」용. 안내가 fillswap 인 동안만 쓴다) / 안내 줄에 그린 내용의 표지
+  let readLastFill = ''; let readFillAt = 0; let readFillHeld = false; let readEnterDown = false; // 단추로 채운 글·시각·채울 때 Enter 가 눌려 있었나·지금 Enter 가 눌려 있나
+  let readDevBusy = false; // 시험 전용(MARU_APP_UI=readbusy): readlive 처럼 작업 중으로 보이고, 입력창이 열려 있다(작업 중 보내기 안내)
+  let readDevStop = false; // 시험 전용(MARU_APP_UI=readstop): readbusy 와 같은 가짜 작업 중 화면. Esc 를 누르면 main 이 가짜 성공과 되돌린 글을 돌려주고 화면은 쉬는 중으로 바뀐다
+  let readStopping = false; // Esc 로 멈추는 요청이 진행 중이다(두 번 요청하지 않는다)
+  let readDevLive = false; // 시험 전용(MARU_APP_UI=readlive): 세션이 작업 중으로 보인다(readUx 가 'busy'). 대화·활동은 main 의 가짜 데이터
+  let readDevDropShow = false; // 시험 전용(MARU_APP_UI=readdrop): 끌어 오는 중의 강조와 안내가 보이는 상태로 고정한다
+  let readDevAtt = false; // 시험 전용(MARU_APP_UI=readatt): 입력창에 가짜 첨부 2개가 붙어 있다
+  let readDevGhost = false; // 시험 전용(MARU_APP_UI=readghost): 입력창에 가짜 추천 글과 Tab 표지가 보인다(터미널 화면은 읽지 않는다)
+  const readGhostTab = $('read-ghost-tab');
+  let readGhost = ''; let readGhostTimer = null; // 터미널 입력 상자에 흐리게 뜬 추천 글(신뢰할 수 없는 글: textContent·placeholder·aria 속성으로만 넣는다)·읽기 타이머
+  let readDevPaste = false; let readDevPasteOpen = false; // 시험 전용(MARU_APP_UI=readpaste|readpasteopen): 붙여넣은 글 카드 2개와 입력창의 글이 있다(readpasteopen 은 첫 카드의 미리보기 판이 열려 있다)
+  let readDevSurvey = false; // 시험 전용(MARU_APP_UI=readsurvey): 평점 질문 카드가 예 화면의 내용으로 보인다. 단추를 눌러도 main 을 부르지 않는다
+  let readDevPerm = false; let readDevPermPart = false; // 시험 전용(MARU_APP_UI=readperm, readpermpart): 권한 질문 카드가 예 화면의 내용으로 보인다. 단추를 눌러도 main 을 부르지 않는다
+  function readDevPermCard() {
+    const B = '─'.repeat(60); const D = '╌'.repeat(60);
+    const opts = [' ❯ 1. Yes', '   2. Yes, and always allow access to', '      /tmp/sample/repo from this', '      project', '   3. Yes, and switch to auto mode · auto mode handles these prompts for you', '   4. No'];
+    const lines = readDevPermPart ? [' │ echo "row 30" >> sample.txt', ' │ date >> sample.txt', D, ' Do you want to proceed?', ...opts, ' ↑ 23 more lines', ' Esc to cancel · Tab to amend']
+      : [B, ' Bash command', ' Write current date to sample.txt', D, ' date > sample.txt', D, ' Do you want to proceed?', ...opts, '', ' Esc to cancel · Tab to amend'];
+    const pm = Lib.termPerm({ lines });
+    return pm.ok ? { ...pm, kind: 'perm', sig: Lib.termPermSig(pm) } : { ok: false };
+  }
+  let readDevMenu = false; // 시험 전용(MARU_APP_UI=readmenu): 선택 창 카드가 예 화면의 내용으로 보인다. 단추를 눌러도 main 을 부르지 않는다
+  let readDevAsk = false; // 시험 전용(MARU_APP_UI=readask): 질문 카드의 첫 질문에 선택지 2개가 이미 골라져 있다(main 이 지어낸 질문을 준다)
+  let readDevHold = false; // 시험 전용(MARU_APP_UI=readhold, MARU_APP_SESS=precompact 와 함께): 압축 중에 맡아 둔 글 띠가 보인다
+  let readDevFill = false; // 시험 전용(MARU_APP_UI=readfill): 입력창에 쓰던 글이 있다(main 이 띠 2개를 만든다)
+  let readDevCmd = false; // 시험 전용(MARU_APP_UI=readcmd): 입력창에 /c 가 들어 있고 명령 목록이 열려 있다
+  const readCmdEl = $('read-cmds'); const readCompactedEl = $('read-compacted');
+  const readCmdCache = new Map(); // 작업 공간 id -> { at, items }(main 도 30초 캐시한다)
+  let readCmdFetching = ''; let readCmdSel = 0; let readCmdEsc = false; let readCmdSig = ''; let readCmdShown = []; // 받는 중인 작업 공간 id·고른 줄·Esc 로 닫았나(글이 바뀌면 풀린다)·그린 내용의 표지·지금 보이는 항목
+  let readDevMmBig = false; // 시험 전용(MARU_APP_UI=readmermaidbig): 첫 mermaid 그림의 크게 보기 모달을 연 채로 둔다(한 번)
+  let readDevSteOpen = false; // 시험 전용(MARU_APP_UI=readsurfsteopen): 마지막 답변의 첫 closed 구역을 펼쳐 둔다
+  let readDevTop = false; // 시험 전용(MARU_APP_UI=readsurftop): 마지막 화면 블록의 위쪽이 보이게 스크롤한다
+  // mermaid 그림 상자의 기억(§31). 다시 그릴 때 같은 열쇠(Lib.mermaidBoxKey)면 상자를 그대로 쓴다. 작업 공간을 바꾸거나 읽기 화면을 닫으면(readReset) 모두 버린다
+  const mmMap = new Map(); // 프레임 id -> { id, frame, fail(), ok(h), ... }
+  const mmBoxes = new Map(); // 열쇠 -> { w, entry }
+  const mmKeep = new Map(); // 답변 항목 열쇠 -> { sig, node } (그림이 든 지난 답변 항목을 통째로 둔다: 화면에서 떼지 않으면 프레임이 다시 실리지 않는다)
+  let mmUsed = new Set(); let mmKeepUsed = new Set(); let mmSeq = 0;
+  let mmModal = null; // 열린 크게 보기 모달: { entry, close() }. 한 번에 하나
+  function readMmDropAll() { if (mmModal) mmModal.close(); for (const b of mmBoxes.values()) { if (b.entry.timer) clearTimeout(b.entry.timer); mmMap.delete(b.entry.id); } mmBoxes.clear(); mmMap.clear(); mmKeep.clear(); mmUsed = new Set(); mmKeepUsed = new Set(); }
+  function readMmPrune() { // 이번에 그리지 않은 상자와 항목을 버린다
+    for (const [k, b] of mmBoxes) if (!mmUsed.has(k)) { if (b.entry.timer) clearTimeout(b.entry.timer); mmMap.delete(b.entry.id); b.w.remove(); mmBoxes.delete(k); }
+    for (const k of mmKeep.keys()) if (!mmKeepUsed.has(k)) mmKeep.delete(k);
+    mmUsed = new Set(); mmKeepUsed = new Set();
+  }
+  const readHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }; // 질문 글의 짧은 해시(펼침 상태 키용)
+  const termWrap = document.querySelector('.term-wrap');
+  const readEl = $('read'); const readBody = $('read-body'); const readList = $('read-list'); const readStatusEl = $('read-status'); const readHandle = $('read-h');
+  const readStopBtn = $('read-stop'); const readWaitTermBtn = $('read-wait-term');
+  const readTa = $('read-ta'); const readSendBtn = $('read-send'); const readInputBox = $('read-input'); const readInputNote = $('read-input-note');
+  // 세션이 끝났을 때 입력창 자리에 그리는 상자(main 이 ws:get 의 ended 로 알린다). 글은 textContent 로만 넣는다
+  const readEndedEl = $('read-ended'); const readEndedNew = $('read-ended-new'); const readEndedResume = $('read-ended-resume'); const readEndedNote = $('read-ended-note'); const readFootEl = readInputNote.parentElement;
+  let readEndedKey = ''; let readEndedAt = 0; let readEndedHeld = false; let readEndedBusy = false; let readEndedDoneAt = 0; let readEndedFail = '';
+  const readEndedPending = new Map(); const READ_ENDED_PENDING_MS = 60000; // 작업 공간 id -> 요청을 보낸 시각: 응답을 기다리는 동안 작업 공간을 바꿨다 돌아와도 두 번째 요청을 보내지 않는다(확인 창을 기다릴 수 있어 길게 잡는다)
+  const readEndedFlag = () => { const w = wsList.find((x) => x.id === activeId); return !!w && w.ended === true && !!readCurId && readCurId === activeId; };
+  const readSt = (id) => readStore[id] || readDevDefault || Lib.readDefault(); // 저장된 상태가 없는 작업 공간은 읽기 화면을 켜고 터미널은 접힌 띠로 시작한다
+  const readSurfSeen = new Set(); // 이미 센 화면 블록 답변(작업 공간 id:답변 시각). 같은 답변을 다시 그려도 한 번만 센다
+  const readEffW = (st) => Lib.readTermWidth(st.w, window.innerWidth, colsApplied().left);
+  function readSave() {
+    if (!colsStore) return;
+    try {
+      if (wsList.length) { const ids = new Set(wsList.map((w) => w.id)); const keep = {}; for (const k of Object.keys(readStore)) if (ids.has(k)) keep[k] = readStore[k]; readStore = keep; } // 닫힌 작업 공간의 값은 지운다
+      localStorage.setItem(Lib.READ_STORE_KEY, JSON.stringify(readStore));
+    } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 동작 */ }
+  }
+  function readSet(patch, persist) {
+    if (!activeId) return;
+    readStore = Lib.readStoreSet(readStore, activeId, { ...readSt(activeId), ...patch });
+    applyReadLayout(); if (persist) readSave();
+  }
+  const readCtxEl = $('read-ctx'); const readCtxFill = $('read-ctx-fill'); const readCtxT = $('read-ctx-t'); let readCtxSig = '';
+  function renderReadCtx(c) { // 컨텍스트 사용량: 값이 없으면 숨긴다. 같은 값이면 DOM 을 건드리지 않는다
+    const ok = c && typeof c === 'object' && Number.isFinite(c.pct) && (c.level === 'low' || c.level === 'mid' || c.level === 'high');
+    const sz = ok && Number.isFinite(c.size) ? Lib.ctxSizeLabel(c.size) : '';
+    const sig = ok ? lang + '|' + c.pct + '|' + c.level + '|' + sz : '';
+    if (sig === readCtxSig) return;
+    readCtxSig = sig;
+    if (!ok) { readCtxEl.hidden = true; return; }
+    const pct = Math.min(100, Math.max(0, Math.round(c.pct)));
+    readCtxT.textContent = T('read.ctx.label', { pct }) + (sz ? ' · ' + sz : '');
+    readCtxFill.style.width = pct + '%';
+    readCtxEl.className = 'read-ctx ' + c.level;
+    readCtxEl.setAttribute('aria-label', T('read.ctx.aria', { pct }));
+    readCtxEl.hidden = false;
+  }
+  const readModelEl = $('read-model'); let readModelSig = '';
+  function renderReadModel(m) { // 모델 표시(읽기만): main 이 훅 기록에서 구한 짧은 이름. 없으면 숨긴다. 글은 textContent 로만 넣는다
+    const name = typeof m === 'string' ? m.slice(0, 24) : '';
+    const sig = name ? lang + '|' + name : '';
+    if (sig === readModelSig) return;
+    readModelSig = sig;
+    if (!name) { readModelEl.hidden = true; return; }
+    readModelEl.textContent = name;
+    readModelEl.setAttribute('aria-label', T('read.model.aria', { name })); readModelEl.title = T('read.model.aria', { name });
+    readModelEl.hidden = false;
+  }
+  const readGitEl = $('read-git'); const readGitT = $('read-git-t'); let readGitSig = '';
+  function renderReadGit(g) { // 세션이 있는 폴더의 git 브랜치: 값이 없거나 모양이 틀리면 숨긴다. 같은 값이면 DOM 을 건드리지 않는다
+    const v = Lib.gitView(g);
+    const sig = v ? lang + '|' + v.branch + '|' + v.worktree + '|' + v.detached : '';
+    if (sig === readGitSig) return;
+    readGitSig = sig;
+    if (!v) { readGitEl.hidden = true; return; }
+    const txt = Lib.gitViewText(v);
+    readGitT.textContent = txt;
+    readGitEl.title = txt + ' — ' + T('read.git.title', { detached: v.detached ? T('read.git.detached') : '' });
+    readGitEl.hidden = false;
+  }
+  function readReset() { renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readKey = ''; readItems = []; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); }
+  const readNearBottom = () => readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 80;
+  let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
+  function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
+  readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });
+  const readTailNow = () => ({ top: readBody.scrollTop, h: readBody.scrollHeight, ch: readBody.clientHeight });
+  function readTailPin() { if (readEl.hidden) return; readBody.scrollTop = readBody.scrollHeight; readTailAt = readTailNow(); }
+  readBody.addEventListener('scroll', () => { // 사용자가 위로 올리면(휠·키보드·스크롤 막대) 끝 따라가기를 푼다. 판정은 Lib.readTailStep
+    if (!readTail || readEl.hidden) return;
+    const now = readTailNow(); const step = Lib.readTailStep(readTailAt, now);
+    if (step === 'release') { readTail = false; readTailAt = null; readSentUntil = 0; } else if (step === 'pin') readTailPin(); else if (step === 'keep') readTailAt = now;
+  }, { passive: true });
+  // ---- 턴 도중의 실시간 표시(3부): 활동 상자(.read-act)·터미널 미리보기(.read-peek)·턴이 끝난 뒤의 한 줄 요약(.read-act-sum). 글은 모두 el()·textContent 로만 넣는다 ----
+  const READ_ACT_KINDS = ['cmd', 'read', 'edit', 'find', 'web', 'agent'];
+  let readActKey = ''; let readActItems = []; let readActMore = 0; let readActFetching = false; let readActSumKey = null; // 받아 둔 활동 기록 / 요약용으로 한 번 받은 대화 key
+  let readActOpen = false; let readSumOpen = false; let readActSig = ''; // 앞의 활동을 펼쳤나(상자) / 요약을 펼쳤나 / 그린 줄 목록의 표지
+  let readPeekTimer = null; let readPeekTxt = '';
+  const readActEl = el('div', 'read-act'); readActEl.hidden = true; readActEl.setAttribute('role', 'group');
+  const readActT = el('span', 'read-act-t'); const readActEl2 = el('span', 'read-act-el'); const readActRows = el('div', 'read-act-rows-host');
+  const readPeekEl = el('div', 'read-peek'); readPeekEl.hidden = true; const readPeekPre = el('pre', 'read-peek-pre'); readPeekPre.setAttribute('aria-hidden', 'true');
+  readActEl.append(el('div', 'read-act-head', ''), readActRows, readPeekEl); readActEl.firstChild.append(readActT, readActEl2);
+  readPeekEl.append(el('p', 'read-peek-l'), readPeekPre);
+  readList.after(readActEl);
+  new ResizeObserver(() => { if (readTail) readTailPin(); }).observe(readList); // 목록 높이가 늦게 바뀐다(mermaid 프레임·작은 그림·접힘): 끝 따라가기 중이면 맨 아래를 다시 맞춘다
+  function readFollow(fn) { const near = !readEl.hidden && readNearBottom(); const h0 = readBody.scrollHeight; fn(); if (near && !readEl.hidden && readBody.scrollHeight !== h0) readBody.scrollTop = readBody.scrollHeight; } // 맨 아래 근처를 보고 있을 때만 자란 만큼 따라간다(위로 올려 읽는 중이면 건드리지 않는다)
+  const readActDurText = (ms) => { const d = Lib.actDur(ms); return T(d.key, d.params); };
+  let readActQ = ''; let readActGen = 0; // 대화의 마지막 질문 시각(바뀌면 받아 둔 활동을 비운다) / 받기 세대(비운 뒤 늦게 온 옛 응답을 버린다)
+  function readActClear() { readActGen++; readActQ = ''; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActOpen = false; readSumOpen = false; readActSig = ''; readPeekTxt = ''; readActRows.replaceChildren(); readActEl.hidden = true; readPeekEl.hidden = true; readPeekPre.textContent = ''; }
+  function readActLive() { // 활동 상자를 보이는가: 읽기 화면이 켜져 있고 세션이 작업 중·답 대기. 마지막 항목이 답변이어도 보인다(답변 뒤에 질문 없이 다시 일한다). 판정은 Lib.actLiveShow
+    if (!readCurOn || detailOpen || !readItems.length) return false;
+    return Lib.actLiveShow(readItems, readUx(), Date.now());
+  }
+  const readActLastAssistant = () => { const l = readItems[readItems.length - 1]; return !!l && l.role === 'assistant'; };
+  function readActRowEl(it, live) { // 한 줄. 상태·종류 이름·요약·걸린 시간. kind 는 정해진 값일 때만 클래스에 쓴다. live: 살아 있는 상자의 줄(끝난 턴의 끝나지 않은 줄은 진행 중이 아니라 중립 표시)
+    const st = it.err ? 'err' : it.done ? 'ok' : live ? 'run' : 'none';
+    const li = el('div', 'read-act-row is-' + st); const s = el('span', 'read-act-st is-' + st, st === 'err' ? '!' : st === 'ok' ? '✓' : st === 'none' ? '–' : '●');
+    s.setAttribute('role', 'img'); s.setAttribute('aria-label', T('read.st.' + st));
+    const kind = READ_ACT_KINDS.includes(it.kind) ? it.kind : ''; const kl = el('span', 'read-act-k' + (kind ? ' k-' + kind : ''), kind ? T('read.k.' + kind) : String(it.tool || ''));
+    const sum = el('span', 'read-act-s', typeof it.sum === 'string' ? it.sum : '');
+    const ms = el('span', 'read-act-ms', ''); if (it.done) { if (Number.isFinite(it.ms)) ms.textContent = readActDurText(it.ms); } else if (live && Number.isFinite(it.at)) { ms.dataset.at = String(it.at); ms.textContent = readActDurText(Date.now() - it.at); }
+    li.append(s, kl, sum, ms); return li;
+  }
+  function readActListEl(open, onToggle, noFold, src, live) { // 앞의 N개 접힘 줄 + 최근 줄들. noFold: 접기 단추 없이 전부(요약을 펼친 곳). src: 그릴 활동(없으면 받아 둔 전부)
+    const list = Array.isArray(src) ? src : readActItems; const w = Lib.actWindow(list, Array.isArray(src) ? 0 : readActMore, open, 8); const host = el('div', 'read-act-list');
+    if (!noFold && (w.folded > 0 || (open && list.length > 8))) {
+      const b = el('button', 'read-act-fold', open ? T('read.act.less') : T('read.act.fold', { n: w.folded })); b.type = 'button'; b.setAttribute('aria-expanded', String(open));
+      if (!open) b.setAttribute('aria-label', T('read.act.fold.aria', { n: w.folded }));
+      b.addEventListener('click', () => { if (modalOpen()) return; onToggle(!open); }); host.append(b);
+    }
+    const rows = el('div', 'read-act-rows'); for (const it of w.shown) rows.append(readActRowEl(it, live === true)); host.append(rows); return host;
+  }
+  const readActLiveItems = () => Lib.actLiveItems(readActItems, readItems) || []; // 작업 중 상자는 마지막 항목 뒤의 활동만 쓴다(질문이면 그 시각 - 1초부터, 답변이면 그 시각부터. 앞 턴의 활동을 보이지 않는다)
+  function readActClock() { // 매초: 지난 시간 글자만 고친다(줄을 다시 만들지 않는다). 살아 있는 활동 상자 안의 줄만
+    if (readActEl.hidden) return;
+    { const from = Lib.actLiveFrom(readActItems, readItems); const t = from === null ? '' : readActDurText(Math.max(0, Date.now() - from)); if (readActEl2.textContent !== t) readActEl2.textContent = t; } // 머리의 지난 시간: 마지막 항목이 질문이면 질문부터, 답변이면 그 뒤 첫 활동부터 센다(모르면 비운다)
+    for (const n of readActEl.querySelectorAll('.read-act-ms[data-at]')) { const at = Number(n.dataset.at); if (Number.isFinite(at)) { const t = readActDurText(Date.now() - at); if (n.textContent !== t) n.textContent = t; } }
+  }
+  function readActRender(follow) { // 멱등. 보일 때만 그리고, 줄 목록은 활동 key·펼침이 바뀔 때만 다시 만든다
+    const live = readActLive(); const ux = readUx();
+    const apply = () => {
+      if (!live) { const was = !readActEl.hidden; if (was) { readActEl.hidden = true; readActSig = ''; } readActOpen = false; if (was) readSumRefresh(); return; } // 상자가 꺼지는 순간 요약 칸을 다시 만든다(턴이 끝났는데 대화 key 가 그대로면 다시 그리지 않으므로)
+      const shown = readActEl.hidden; readActEl.hidden = false; readActEl.setAttribute('aria-label', T('read.act.aria'));
+      if (shown) readSumRefresh(); // 상자가 켜지는 순간에도 요약 칸을 다시 만든다(답변 뒤에 다시 일할 때 그 답변의 요약 줄을 거둔다)
+      const tt = T('read.act.busy'); if (readActT.textContent !== tt) readActT.textContent = tt; // 답 대기일 때도 머리는 "작업 중"이다(답 대기 안내는 아래 상태 줄 하나만)
+      readPeekEl.firstChild.textContent = T('read.peek');
+      const mine = readActLiveItems(); const sig = readActKey + '|' + mine.length + '|' + (readActOpen ? 1 : 0) + '|' + readActMore + '|' + lang;
+      if (sig !== readActSig) {
+        readActSig = sig; readActRows.replaceChildren();
+        if (mine.length) readActRows.append(readActListEl(readActOpen, (o) => { readFollow(() => { readActOpen = o; readActRender(false); }); }, false, mine, true));
+      }
+      readActClock();
+    };
+    if (follow === false) apply(); else readFollow(apply);
+  }
+  async function readActFetch() {
+    if (readActFetching || !activeId || readCurId !== activeId || !readCurOn || detailOpen) return;
+    const id = activeId; const my = readSeq; const gen = readActGen; const forKey = readKey; readActFetching = true; let res = null;
+    try { res = await window.maru.actGet(id, readActKey); } catch (x) { res = null; } finally { if (gen === readActGen) readActFetching = false; }
+    if (my !== readSeq || gen !== readActGen || id !== activeId || !readCurOn) return;
+    if (!res || typeof res !== 'object' || typeof res.key !== 'string') return;
+    if (!readActLive()) readActSumKey = forKey; // 요약용으로는 대화 key 마다 한 번만 받는다(턴이 끝난 뒤에는 활동이 바뀌지 않는다)
+    if (res.same === true || !Array.isArray(res.items)) return;
+    readActKey = res.key; readActItems = res.items; readActMore = Number.isInteger(res.more) && res.more > 0 ? res.more : 0;
+    if (readActLive()) { readActRender(); if (readUx() === 'waiting') renderReadStatus(); } else readSumRefresh(); // 답 대기 중이면 상태 줄도 다시 그린다(질문 카드를 띄우지 못한 이유는 활동 기록이 와야 알 수 있다) // 요약만 바뀐 경우: 화면 전체를 다시 그리지 않고 요약 칸만 고친다(readSurfHold 도 건드리지 않는다)
+  }
+  const readActAborted = () => { // 마지막 항목이 질문인데 세션이 쉬는 중이다(중단·실패)
+    if (!readCurOn || detailOpen || !readItems.length || readActLive()) return false;
+    const l = readItems[readItems.length - 1]; return !!l && l.role === 'user';
+  };
+  function readSumRefresh() { // 마지막 답변(또는 중단된 질문) 아래·위의 요약 칸만 다시 만든다. 바뀐 것이 없으면 건드리지 않는다
+    const slot = readList.querySelector('.read-act-sumslot'); if (!slot) return;
+    const n = readSumNode(); const sig = n ? n.sig : '';
+    if (slot.dataset.sig === sig) return;
+    readFollow(() => { slot.dataset.sig = sig; slot.replaceChildren(); if (n) slot.append(n.el); });
+  }
+  function readSumSlot() { const slot = el('div', 'read-act-sumslot'); const n = readSumNode(); slot.dataset.sig = n ? n.sig : ''; if (n) slot.append(n.el); return slot; }
+  function readSumNode() { // 지금 대화에서 보일 요약 { el, sig } 또는 null. 답변이면 그 턴의 활동(거른 결과), 중단된 질문이면 질문 뒤의 활동
+    const kind = Lib.actSumKind(readItems[readItems.length - 1], readActLive()); // 작업 중 상자가 보이는 동안은 요약을 내지 않는다
+    if (kind === 'turn') {
+      const sum = Lib.actSummary(readActItems, readItems); if (!sum) return null;
+      const turn = Lib.actTurnItems(readActItems, readItems) || [];
+      return { el: readSumEl(sum, turn, T('read.act.sum', { n: sum.count, t: readActDurText(sum.ms) })), sig: 'a|' + sum.count + '|' + sum.ms + '|' + readActKey + '|' + lang };
+    }
+    if (kind === 'aborted' && readActAborted()) {
+      const since = Lib.actSinceQuestion(readActItems, readItems) || []; if (!since.length) return null;
+      return { el: readSumEl({ count: since.length, ms: 0 }, since, T('read.act.aborted', { n: since.length })), sig: 'q|' + since.length + '|' + readActKey + '|' + lang };
+    }
+    return null;
+  }
+  function readActPoll() { // 1초 poll: 작업 중·답 대기일 때와 요약이 필요할 때만 활동 기록을 받는다. 그 밖에는 부르지 않는다
+    if (!readCurOn || detailOpen) return;
+    if (readActLive() === readActEl.hidden) { readActRender(); renderReadStatus(); } // 상자를 보일지가 시간으로도 바뀐다(답변 직후 3초): 어긋나 있으면 상자와 상태 줄을 다시 맞춘다
+    if (readActLive() || ((readActLastAssistant() || readActAborted()) && readActSumKey !== readKey)) readActFetch();
+    readActClock();
+  }
+  function readPeekWant() { return readCurOn && !readEl.hidden && readTermFolded && !readActEl.hidden; } // 터미널이 띠로 접혔고(좁은 창에서 터미널이 덮은 동안은 읽기 영역이 숨는다) 활동 상자가 보일 때만
+  function readPeekTick() {
+    if (!readPeekWant()) { readPeekSync(); return; }
+    let lines = []; const e = terms.get(readCurId);
+    if (e && e.term) { try { const term = e.term; lines = Lib.termPeek({ lines: termScreenLines(term), cursorY: term.buffer.active.cursorY, rows: term.rows }, 8).lines; } catch (x) { lines = []; } }
+    const txt = lines.join('\n'); if (txt === readPeekTxt) return; // 같으면 DOM 을 건드리지 않는다
+    readPeekTxt = txt; readFollow(() => { readPeekPre.textContent = txt; readPeekEl.hidden = txt === '' || !readMenuEl.hidden; });
+  }
+  function readPeekSync() { // 타이머를 켜고 끈다. renderReadStatus·applyReadLayout 이 지나갈 때마다 부른다
+    if (readPeekWant()) { if (!readPeekTimer) { readPeekTimer = setInterval(readPeekTick, 500); readPeekTick(); } return; }
+    if (readPeekTimer) { clearInterval(readPeekTimer); readPeekTimer = null; }
+    if (readPeekTxt !== '' || !readPeekEl.hidden) { readPeekTxt = ''; readPeekPre.textContent = ''; readPeekEl.hidden = true; }
+  }
+  // ---- 터미널의 선택 창 카드: 터미널 화면의 ❯ 선택 창을 Lib.termMenu 로 읽어 카드로 그린다. 터미널에서 온 글은 textContent 로만 넣는다.
+  // 선택지를 누르면 main(read:menu-pick)이 화면을 다시 확인하고 방향키와 Enter 만 쓴다. 권한 확인 창은 termMenu 가 거른다 ----
+  let readMenuTimer = null; let readMenuKey = ''; let readMenuBusy = false; let readMenuBusyId = ''; let readMenuErr = ''; let readMenuRefs = null; // 보내는 중(readMenuBusyId)과 오류 문구는 누른 작업 공간의 것이다
+  const readMenuEl = el('section', 'read-menu'); readMenuEl.hidden = true; readMenuEl.setAttribute('role', 'group');
+  $('read-ask').after(readMenuEl);
+  const readMenuWant = () => readCurOn && !readEl.hidden && !readEndedFlag();
+  function readMenuRead() {
+    if (readDevPerm) return readDevPermCard();
+    if (readDevSurvey) return { ok: true, kind: 'survey', q: 'How is Claude doing this session? (optional)', opts: [{ key: '1', label: 'Bad' }, { key: '2', label: 'Fine' }, { key: '3', label: 'Good' }, { key: '0', label: 'Dismiss' }], sig: 'dev' };
+    if (readDevMenu) return { ok: true, kind: 'menu', sig: 'dev', head: ['Autocompact now defaults to 400k tokens', '', 'Auto will now compact near 400k tokens instead of 1M. Quality should stay the same for most tasks at lower usage and cost, especially on long sessions.'], opts: ['Apply (all models)', 'Apply (one model only)', 'Keep 1M'], cur: 0, foot: 'Enter to confirm · Esc to close' };
+    const e = terms.get(readCurId);
+    if (!e || !e.term) return { ok: false };
+    try {
+      const snap = termSnapNow(e.term);
+      const pm = Lib.termPerm(snap);
+      if (pm.ok) return { ...pm, kind: 'perm', sig: Lib.termPermSig(pm) };
+      const m = Lib.termMenu(snap);
+      if (m.ok) return { ...m, kind: 'menu', sig: Lib.termMenuSig(m) };
+      const s = Lib.termSurvey(snap);
+      return s.ok ? { ok: true, kind: 'survey', q: s.q, opts: s.opts, sig: s.sig } : { ok: false };
+    } catch (x) { return { ok: false }; }
+  }
+  function readMenuPaint() {
+    const r = readMenuRefs; if (!r) return;
+    const busy = readMenuBusy && readMenuBusyId === readCurId;
+    r.opts.forEach((b, i) => { b.disabled = busy || (r.perm ? !(readPermReady() && Lib.termPermCanPick(r.perm, i)) : false); });
+    if (r.wait) r.wait.hidden = !(r.perm && !readPermReady());
+    r.err.textContent = readMenuErr === '' ? '' : T('read.menu.' + readMenuErr); r.err.hidden = readMenuErr === '';
+  }
+  let readPermDoneAt = 0; // 권한 카드의 답이 들어간 시각. 그 뒤 3초 동안은 남은 답 대기 기록의 「터미널에서 답하세요」를 보이지 않는다(거절 뒤 기록이 끊긴 턴으로 읽히기까지 약 1.5초 걸린다)
+  const readPermReady = () => readDevPerm || readUx() === 'waiting'; // 훅이 답 대기를 알린 뒤에만 선택지를 누를 수 있다(main 이 기록으로 다시 본다)
+  function readPermBuild(m) { // 권한 질문 카드(R35). 터미널에서 온 글은 textContent 로만 넣는다
+    const refs = { opts: [], err: null, perm: m, wait: null };
+    const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T('read.perm.title')), el('span', 'read-menu-meta', T('read.menu.src')));
+    const body = el('div', 'read-menu-body');
+    if (m.partial) body.append(el('p', 'read-perm-part', T(m.more > 0 ? 'read.perm.partial.n' : 'read.perm.partial', { n: m.more })));
+    if (m.title) { const t = el('div', 'read-perm-head'); t.append(el('div', 'read-perm-title', m.title)); if (m.desc.length) t.append(el('div', 'read-perm-desc', m.desc.join('\n'))); body.append(t); }
+    if (m.body.length) body.append(el('pre', 'read-perm-body', m.body.join('\n')));
+    body.append(el('div', 'read-menu-text', m.q));
+    const mk = (o, i) => {
+      const on = i === m.cur;
+      const b = el('button', 'read-menu-opt' + (on ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+      const ic = el('span', 'read-menu-ic'); ic.setAttribute('aria-hidden', 'true'); b.append(ic, el('span', 'read-menu-ol read-perm-ol', o.n + '. ' + o.lines.join('\n')));
+      b.addEventListener('click', () => { readMenuPick(m, i); });
+      refs.opts[i] = b; return b;
+    };
+    const list = el('div', 'read-menu-opts'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', T('read.menu.opts.aria'));
+    const broad = el('div', 'read-menu-opts'); broad.setAttribute('role', 'radiogroup'); broad.setAttribute('aria-label', T('read.perm.broad'));
+    m.opts.forEach((o, i) => { (o.kind === 'broad' ? broad : list).append(mk(o, i)); });
+    body.append(list);
+    if (broad.childElementCount) { const g = el('div', 'read-perm-broad'); g.append(el('p', 'read-perm-broad-l', T('read.perm.broad')), broad); body.append(g); }
+    refs.wait = el('p', 'read-perm-wait', T('read.perm.wait')); refs.wait.hidden = true; body.append(refs.wait);
+    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.term.open')); tb.type = 'button';
+    tb.addEventListener('click', () => { if (modalOpen()) return; if (readCurId === activeId) readExpandTerm(); });
+    foot.append(el('p', 'read-menu-note', T('read.perm.foot')), tb);
+    refs.err = el('p', 'read-menu-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readMenuEl.setAttribute('aria-label', T('read.perm.title')); readMenuErr = '';
+    readMenuEl.replaceChildren(head, body, foot, refs.err); readMenuRefs = refs; readMenuPaint();
+  }
+  function readMenuBuild(m) {
+    readMenuEl.classList.toggle('perm', m.kind === 'perm');
+    if (m.kind === 'perm') { readPermBuild(m); return; }
+    const sv = m.kind === 'survey'; const refs = { opts: [], err: null };
+    const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T(sv ? 'read.survey.title' : 'read.menu.title')), el('span', 'read-menu-meta', T('read.menu.src')));
+    const body = el('div', 'read-menu-body'); body.append(el('div', 'read-menu-text', sv ? m.q : m.head.join('\n')));
+    const list = el('div', 'read-menu-opts' + (sv ? ' h' : '')); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', T('read.menu.opts.aria'));
+    m.opts.forEach((o, i) => {
+      const on = !sv && i === m.cur;
+      const b = el('button', 'read-menu-opt' + (on ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+      const ic = el('span', 'read-menu-ic'); ic.setAttribute('aria-hidden', 'true'); b.append(ic, el('span', 'read-menu-ol', sv ? o.label : o));
+      b.addEventListener('click', () => { readMenuPick(m, i); });
+      list.append(b); refs.opts.push(b);
+    });
+    body.append(list);
+    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.menu.term')); tb.type = 'button';
+    tb.addEventListener('click', () => { if (modalOpen()) return; if (readCurId === activeId) readExpandTerm(); });
+    foot.append(el('p', 'read-menu-note', T(sv ? 'read.survey.foot' : 'read.menu.foot')), tb);
+    refs.err = el('p', 'read-menu-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readMenuEl.setAttribute('aria-label', T(sv ? 'read.survey.title' : 'read.menu.aria')); readMenuErr = '';
+    readMenuEl.replaceChildren(head, body, foot, refs.err); readMenuRefs = refs; readMenuPaint();
+  }
+  async function readMenuPick(m, i) {
+    if (readMenuBusy || modalOpen() || readDevMenu || readDevSurvey || readDevPerm) return;
+    const id = readCurId; if (!id || id !== activeId || !readMenuRefs) return;
+    const sv = m.kind === 'survey';
+    readMenuBusy = true; readMenuBusyId = id; readMenuErr = ''; readMenuPaint();
+    let res = null;
+    try { res = sv ? await window.maru.readSurveyPick(id, m.opts[i].key, m.sig) : m.kind === 'perm' ? await window.maru.readPermPick(id, i, m.sig) : await window.maru.readMenuPick(id, i, m.sig); } catch (x) { res = null; }
+    if (readMenuBusyId === id) { readMenuBusy = false; readMenuBusyId = ''; }
+    if (readCurId !== id) return; // 작업 공간이 바뀌었으면 이 응답의 문구는 보이지 않는다
+    if (res && res.ok === true) { readMenuErr = ''; if (m.kind === 'perm') readPermDoneAt = Date.now(); }
+    else { const r = res && typeof res.reason === 'string' ? res.reason : ''; readMenuErr = r === 'menu-gone' ? 'gone' : r === 'menu-moved' ? 'moved' : r === 'waiting' ? 'waiting' : r === 'perm-gone' ? 'pgone' : r === 'perm-moved' ? 'pmoved' : r === 'perm-notready' ? 'pwait' : r === 'survey-gone' ? 'sgone' : r === 'survey-stay' ? 'sstay' : 'other'; }
+    readMenuPaint();
+  }
+  function readMenuHide() {
+    const was = !readMenuEl.hidden; const wasPerm = was && !!(readMenuRefs && readMenuRefs.perm);
+    readMenuKey = ''; readMenuErr = ''; readMenuRefs = null; readMenuBusy = false; readMenuBusyId = '';
+    if (was) { readMenuEl.replaceChildren(); readMenuEl.hidden = true; readPeekTxt = null; } // 미리보기를 다시 그리게 한다
+    if (wasPerm) renderReadInput(); // 권한 카드가 사라지면 입력창 안내도 그때 거둔다
+  }
+  function readMenuTick() {
+    if (!readMenuWant()) { readMenuSync(); return; }
+    const m = readAskCur() ? { ok: false } : readMenuRead();
+    if (!m.ok) { readMenuHide(); return; }
+    const key = m.kind + '\u0001' + m.sig + '\u0001' + (m.kind === 'menu' ? m.cur + '\u0001' + m.head.join('\n') : m.kind === 'perm' ? String(m.cur) : '');
+    if (key === readMenuKey && !readMenuEl.hidden) { readMenuPaint(); return; } // 같으면 DOM 을 건드리지 않는다
+    readMenuKey = key;
+    readFollow(() => { readMenuBuild(m); readMenuEl.hidden = false; readPeekEl.hidden = true; });
+    if (m.kind === 'perm') renderReadInput(); // 입력창 안내를 바로 카드에 맞춘다(다음 갱신까지 「터미널에서 답하세요」가 남지 않게)
+  }
+  function readMenuSync() { // 타이머를 켜고 끈다. renderReadStatus 가 지나갈 때마다 부른다
+    if (readMenuWant()) { if (!readMenuTimer) { readMenuTimer = setInterval(readMenuTick, 500); readMenuTick(); } return; }
+    if (readMenuTimer) { clearInterval(readMenuTimer); readMenuTimer = null; }
+    readMenuHide();
+  }
+  function readSumEl(sum, items, label) { // 턴이 끝난 뒤의 한 줄 요약(답변 위. 중단된 질문 아래에도). 누르면 그 턴의 활동 줄 전체를 펼친다(개수와 같은 거름 결과)
+    const w = el('div', 'read-act-sumwrap'); const b = el('button', 'read-act-sum', label); b.type = 'button'; b.setAttribute('aria-expanded', String(readSumOpen)); b.setAttribute('aria-label', T('read.act.sum.aria') + ': ' + b.textContent);
+    const detail = el('div', 'read-act-sumd'); detail.hidden = !readSumOpen;
+    const fill = () => { detail.replaceChildren(); if (readSumOpen) detail.append(readActListEl(true, () => {}, true, items, false)); detail.hidden = !readSumOpen; };
+    b.addEventListener('click', () => { if (modalOpen()) return; readSumOpen = !readSumOpen; b.setAttribute('aria-expanded', String(readSumOpen)); fill(); });
+    fill(); w.append(b, detail); return w;
+  }
+  const readUx = () => { if (readDevWait) return 'waiting'; if (readDevLive || readDevBusy) return 'busy'; const w = wsList.find((x) => x.id === activeId); if (w && w.st === true) return 'idle'; return w ? (w.ux || w.state) : ''; }; // st: Esc 로 멈춘 턴이 유효하다(main 이 알린다). 상태 기록은 busy 로 남아 있어도 작업 중으로 그리지 않는다(실시간 작업 상자도 숨는다)
+  const readSessSrc = () => { const w = wsList.find((x) => x.id === activeId); const s = w && w.sess && typeof w.sess === 'object' ? w.sess.source : ''; return s === 'precompact' || s === 'compact' ? s : ''; }; // main 이 준 세션 시작 표지(살아 있을 때만)
+  // ---- 질문 카드(AskUserQuestion): main 이 ws:get 의 ask(질문)·asked(답한 기록)로 알린다. 질문·선택지 글은 모델이 쓴 글이라 textContent 로만 그린다. 머리줄·단추·안내는 앱의 문구(i18n)다.
+  // 앱은 답을 스스로 만들지 않는다: 기본으로 골라진 것이 없고, 사용자가 「답 보내기」를 누른 선택만 번호로 main 에 보낸다(값은 main 이 만든다). 터미널에는 아무것도 쓰지 않는다 ----
+  const readAskEl = $('read-ask');
+  const readAskStore = new Map(); // 질문 id -> 골라 둔 것(렌더러 메모리에만 둔다)
+  let readAskId = ''; let readAskSel = []; let readAskRefs = null; let readAskSending = false; let readAskErr = ''; let readAskLast = null; let readAskGone = null; let readAskSig = '';
+  const readAskW = () => wsList.find((x) => x.id === activeId) || null;
+  function readAskCur() { // 지금 보일 질문(읽기 화면이 켜져 있고 세션이 끝나지 않았을 때만)
+    const w = readAskW();
+    return w && readCurOn && !readEl.hidden && !readEndedFlag() && w.ask && typeof w.ask === 'object' && Array.isArray(w.ask.questions) && typeof w.ask.id === 'string' ? w.ask : null;
+  }
+  const readAskComplete = (a) => a.questions.every((q, i) => Lib.askSelState(readAskSel[i]) === 'ok'); // 직접 입력을 골랐으면 글이 있어야 한다
+  const readAskTime = (until) => { const s = Math.max(0, Math.floor(until - Date.now() / 1000)); return s >= 60 ? T('read.ask.min', { m: Math.ceil(s / 60) }) : T('read.ask.sec', { s }); }; // 분 단위(올림), 1분 미만은 초
+  function readAskWhyTxt() { // 터미널로 넘어간 질문(짝 없는 AskUserQuestion)이 있고 카드가 없을 때: 질문 카드를 띄우지 못한 이유 한 줄. 모르면 ''
+    const w = readAskW(); if (!w || readAskCur()) return '';
+    const it = readActItems.slice().reverse().find((x) => x && x.tool === 'AskUserQuestion' && x.done !== true);
+    if (!it) return '';
+    const why = Lib.askWhyAt(w.askHist, w.askRej, it.at);
+    return why ? T('read.ask.why.' + why) : '';
+  }
+  const readAskLeftShow = () => { const w = readAskW(); return !!w && w.askLeft === true && !readAskCur(); }; // 질문이 떠 있다가 이 작업 공간을 떠나거나 창이 숨어 카드가 사라졌다
+  const readAskExpiredShow = () => !!readAskGone && readAskGone.wsId === activeId && Date.now() - readAskGone.at < 120000;
+  function readAskPaint(a) { // 골라진 표시·단추 잠금·남은 시간·실패 이유만 고친다(글 칸의 포커스를 지키려고 카드를 다시 짓지 않는다)
+    const R = readAskRefs; if (!R) return;
+    a.questions.forEach((q, qi) => {
+      const s = readAskSel[qi]; const r = R.qs[qi]; if (!s || !r) return;
+      r.opts.forEach((b, oi) => { const on = s.labels.includes(oi); b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); });
+      const oo = s.otherOn === true; r.oth.row.classList.toggle('on', oo); r.oth.btn.setAttribute('aria-checked', String(oo));
+    });
+    R.meta.textContent = T('read.ask.meta', { n: a.questions.length, time: readAskTime(a.until) });
+    R.send.disabled = readAskSending || !readAskComplete(a); R.term.disabled = readAskSending; R.chat.disabled = readAskSending;
+    const st = readAskSending ? T('read.ask.sending') : T('read.ask.send'); if (R.send.textContent !== st) R.send.textContent = st;
+    const nt = T(a.questions.some((q, i) => Lib.askSelState(readAskSel[i]) === 'needtext') ? 'read.ask.needtext' : 'read.ask.foot'); if (R.note.textContent !== nt) R.note.textContent = nt; // 직접 입력을 골랐는데 글이 없으면 왜 보낼 수 없는지 알린다
+    const et = readAskErr ? T('read.ask.err.' + readAskErr) : ''; if (R.err.textContent !== et) R.err.textContent = et; R.err.hidden = et === '';
+  }
+  function readAskPick(a, qi, kind, oi) { // 선택지를 누르거나 글 칸을 바꿨다
+    const q = a.questions[qi]; const s = readAskSel[qi]; if (!q || !s || readAskSending) return;
+    const was = s.otherOn; Object.assign(s, Lib.askPickStep(s, q.multi === true, kind, oi)); // 규칙은 Lib.askPickStep(다시 누르면 풀림, 직접 입력은 글이 없어도 골라짐)
+    if (kind === 'other' && s.otherOn && !was) { try { readAskRefs.qs[qi].oth.input.focus(); } catch (x) { /* 무시 */ } }
+    readAskErr = ''; readAskPaint(a);
+  }
+  // @MX:ANCHOR [ask-card] 질문 카드를 짓는다
+  // @MX:SPEC docs/specs/ask-hook.md
+  function readAskBuild(a) { // 질문이 새로 왔다: 카드를 짓는다
+    readAskId = a.id; readAskErr = ''; readAskSending = false;
+    const kept = readAskStore.get(a.id); // 읽기 화면이 잠깐 숨었다 돌아오거나 작업 공간을 바꿨다 와도 쓰던 선택을 지키지 않으면 사용자가 다시 골라야 한다
+    readAskSel = kept && kept.length === a.questions.length ? kept : a.questions.map(() => ({ labels: [], other: '', otherOn: false })); // 기본으로 골라진 것은 없다
+    if (readDevAsk && readAskSel[0] && !kept) readAskSel[0].labels = [0, 3]; // 시험 전용: 일부가 골라진 모습
+    readAskStore.set(a.id, readAskSel); while (readAskStore.size > 8) readAskStore.delete(readAskStore.keys().next().value);
+    const refs = { qs: [], meta: el('span', 'read-ask-meta'), send: null, term: null, chat: null, note: null, err: null };
+    const head = el('div', 'read-ask-head'); head.append(el('span', 'read-ask-title', T('read.ask.title')), refs.meta);
+    const body = el('div', 'read-ask-body');
+    a.questions.forEach((q, qi) => {
+      const box = el('div', 'read-ask-q'); const qh = el('div', 'read-ask-qh');
+      qh.append(el('span', 'read-ask-qt', String(q.question)), el('span', 'read-ask-kind', T(q.multi ? 'read.ask.multi' : 'read.ask.single')));
+      const list = el('div', 'read-ask-opts'); list.setAttribute('role', q.multi ? 'group' : 'radiogroup'); list.setAttribute('aria-label', String(q.question));
+      const role = q.multi ? 'checkbox' : 'radio'; const r = { opts: [], oth: null };
+      (Array.isArray(q.options) ? q.options : []).forEach((op, oi) => {
+        const b = el('button', 'read-ask-opt'); b.type = 'button'; b.setAttribute('role', role); b.setAttribute('aria-checked', 'false');
+        const ic = el('span', 'read-ask-ic' + (q.multi ? ' sq' : '')); ic.setAttribute('aria-hidden', 'true');
+        const ot = el('span', 'read-ask-ot'); ot.append(el('span', 'read-ask-ol', String(op.label)));
+        if (typeof op.description === 'string' && op.description !== '') ot.append(el('span', 'read-ask-od', op.description));
+        b.append(ic, ot); b.addEventListener('click', () => { if (modalOpen()) return; const cur = readAskCur(); if (cur && cur.id === readAskId) readAskPick(cur, qi, 'opt', oi); });
+        list.append(b); r.opts.push(b);
+      });
+      const row = el('div', 'read-ask-oth'); const ob = el('button', 'read-ask-ob'); ob.type = 'button'; ob.setAttribute('role', role); ob.setAttribute('aria-checked', 'false');
+      const oic = el('span', 'read-ask-ic' + (q.multi ? ' sq' : '')); oic.setAttribute('aria-hidden', 'true'); ob.append(oic, el('span', 'read-ask-ol', T('read.ask.other')));
+      const inp = el('input', 'read-ask-in'); inp.type = 'text'; inp.maxLength = 2000; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', T('read.ask.other.aria') + ': ' + String(q.question));
+      ob.addEventListener('click', () => { if (modalOpen()) return; const cur = readAskCur(); if (cur && cur.id === readAskId) readAskPick(cur, qi, 'other', 0); });
+      inp.addEventListener('input', () => { const cur = readAskCur(); if (!cur || cur.id !== readAskId || !readAskSel[qi]) return; readAskSel[qi].other = inp.value; readAskPick(cur, qi, 'text', 0); });
+      const comp = { on: false, end: 0 }; inp.addEventListener('compositionstart', () => { comp.on = true; }); inp.addEventListener('compositionend', () => { comp.on = false; comp.end = Date.now(); });
+      inp.addEventListener('keydown', (e) => { // 글 칸의 Enter: 모든 질문에 답이 있으면 답을 보낸다. 한글 조합 중인 Enter 는 막지 않는다(조합 확정을 막지 않게). 누르고 있는 반복 입력은 보내지 않는다
+        if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || comp.on || Date.now() - comp.end < 50) return; // 조합을 확정하는 Enter 뒤에 조합이 아닌 keydown 이 한 번 더 오는 입력기가 있다
+        e.preventDefault();
+        if (e.repeat || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+        const cur = readAskCur(); if (cur && cur.id === readAskId && readAskSel[qi] && readAskSel[qi].otherOn && readAskComplete(cur)) readAskSend('answer');
+      });
+      inp.value = readAskSel[qi].other; row.append(ob, inp); list.append(row); r.oth = { row, btn: ob, input: inp };
+      box.append(qh, list); body.append(box); refs.qs.push(r);
+    });
+    const foot = el('div', 'read-ask-foot'); const acts = el('div', 'read-ask-acts');
+    refs.term = el('button', 'btn read-ask-term', T('read.ask.term')); refs.term.type = 'button';
+    refs.send = el('button', 'btn read-ask-send', T('read.ask.send')); refs.send.type = 'button';
+    refs.chat = el('button', 'btn read-ask-chat', T('read.ask.chat')); refs.chat.type = 'button';
+    refs.term.addEventListener('click', () => { readAskSend('terminal'); }); refs.send.addEventListener('click', () => { readAskSend('answer'); }); refs.chat.addEventListener('click', () => { readAskSend('chat'); });
+    acts.append(refs.chat, refs.term, refs.send); refs.note = el('p', 'read-ask-note', T('read.ask.foot')); foot.append(refs.note, acts);
+    refs.err = el('p', 'read-ask-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readAskEl.replaceChildren(head, body, foot, refs.err); readAskRefs = refs;
+  }
+  // 답한 카드와 같은 질문이 대화 흐름의 「질문에 답함」 상자로 이미 그려졌는가(답한 시각 2초 전부터의 표지). 훅 확인을 기다리는 카드(wait)는 그대로 둔다
+  function readAskedInTalk(d) { return d.state !== 'wait' && Number.isFinite(d.at) && readMarks.some((m) => m.kind === 'ask' && m.at >= d.at / 1000 - 2); }
+  function readAskBuildDone(d) { // 답한 뒤(또는 터미널에서 답하기를 고른 뒤)의 모습
+    readAskRefs = null; readAskId = '';
+    const byChat = d.by === 'chat'; const byTerm = d.by === 'terminal' || byChat; // chat: 답하지 않고 더 대화하기를 골랐다(답 목록이 없다)
+    const wait = (!byTerm || byChat) && d.state === 'wait'; const lost = (!byTerm || byChat) && d.state === 'lost'; // wait: 답 파일을 썼고 훅이 받았는지 기다리는 중. lost: 3초가 지나도 요청 파일이 남아 있다
+    const head = el('div', 'read-ask-head'); head.append(el('span', 'read-ask-title', T(wait ? 'read.ask.sending' : lost ? 'read.ask.lost.title' : byTerm ? 'read.ask.title' : 'read.ask.done')), el('span', 'read-ask-meta', wait || lost ? '' : byChat ? T('read.ask.chatnote') : byTerm ? T('read.ask.termnote') : wait || lost ? '' : T('read.ask.doneby')));
+    readAskEl.replaceChildren(head);
+    if (!byTerm) {
+      const ans = el('div', 'read-ask-ans');
+      for (const x of d.answers) if (x && typeof x.head === 'string' && typeof x.value === 'string') ans.append(el('span', 'read-ask-ah', x.head), el('span', 'read-ask-av', x.value));
+      readAskEl.append(ans);
+    }
+    if (lost) {
+      const row = el('div', 'read-ask-lost'); row.append(el('span', null, T('read.ask.lost')));
+      const b = el('button', 'btn', T('read.ask.openterm')); b.type = 'button'; b.addEventListener('click', () => { if (modalOpen()) return; readExpandTerm(); });
+      row.append(b); readAskEl.append(row);
+    }
+  }
+  function renderReadAsk() { // 켜진 활성 작업 공간의 질문·답한 기록을 카드로 그린다. 1초마다 지나간다(남은 시간·시간 지남 판정)
+    const w = readAskW(); const a = readAskCur();
+    const d = !a && w && readCurOn && !readEl.hidden && !readEndedFlag() && w.asked && typeof w.asked === 'object' && typeof w.asked.id === 'string' && Array.isArray(w.asked.answers) && !readAskedInTalk(w.asked) ? w.asked : null;
+    if (!w || (readAskLast && readAskLast.wsId !== w.id)) { readAskLast = null; readAskGone = null; }
+    if (a) { readAskLast = { id: a.id, until: a.until, wsId: w.id }; readAskGone = null; }
+    else if (readAskLast && !d) { if (Date.now() / 1000 >= readAskLast.until - 3) readAskGone = { id: readAskLast.id, wsId: readAskLast.wsId, at: Date.now() }; readAskLast = null; } // 답하지 않고 끝났다. 시간이 지나서 끝났으면 상태 줄이 알린다
+    else if (d) readAskLast = null;
+    if (!a && readNoteKey === 'askesc') readNoteKey = '';
+    const sig = a ? 'a:' + a.id : d ? 'd:' + d.id + ':' + d.by + ':' + String(d.state) + ':' + d.answers.map((x) => String(x.head) + '=' + String(x.value)).join('|') : '';
+    if (sig !== readAskSig) {
+      const had = readAskEl.contains(document.activeElement); readAskSig = sig;
+      readFollow(() => {
+        if (a) { readAskBuild(a); readAskEl.hidden = false; } else if (d) { readAskBuildDone(d); readAskEl.hidden = false; } else { readAskRefs = null; readAskId = ''; readAskEl.replaceChildren(); readAskEl.hidden = true; }
+      });
+      if (had && !readAskEl.contains(document.activeElement)) { try { readTa.focus(); } catch (x) { /* 무시 */ } }
+    }
+    if (a && readAskRefs) readAskPaint(a);
+  }
+  async function readAskSend(action) {
+    const a = readAskCur(); if (!a || a.id !== readAskId || readAskSending || modalOpen()) return;
+    if (action === 'answer' && !readAskComplete(a)) return;
+    const id = activeId; const askId = a.id;
+    const picks = a.questions.map((q, qi) => { const s = readAskSel[qi]; return { q: qi, labels: [...s.labels].sort((x, y) => x - y), other: s.otherOn ? s.other.trim() : '' }; });
+    readAskSending = true; readAskErr = ''; readAskPaint(a); // 보내는 중에는 단추를 잠가 두 번 보내지 않는다
+    let res = null;
+    try { res = await window.maru.readAskAnswer(id, { askId, action, picks: action === 'answer' ? picks : [] }); } catch (x) { res = null; }
+    readAskSending = false;
+    if (res && res.ok === true) { readAskStore.delete(askId); if (action === 'terminal' && id === activeId) readExpandTerm(); if (action === 'chat' && id === activeId) { try { readTa.focus(); } catch (x) { /* 무시 */ } } await syncWs(); renderReadStatus(); return; } // 카드는 main 이 알린 asked 로 바뀐다
+    const r = res && typeof res.reason === 'string' ? res.reason : 'invalid';
+    readAskErr = ['expired', 'busy-ui', 'save', 'stale', 'incomplete', 'conflict', 'badtext', 'toolong'].includes(r) ? r : 'invalid';
+    const cur = readAskCur(); if (cur && cur.id === askId && readAskRefs) readAskPaint(cur);
+    if (r === 'stale' || r === 'expired') syncWs();
+  }
+  function readTermBtnPaint(wait) { // 읽기 화면 머리의 터미널 단추: 문구(열기/접기)와 대기 점
+    const b = $('read-term'); const key = readTermFolded ? 'read.term.open' : 'read.term.fold'; const t = b.querySelector('.read-term-t');
+    if (t.textContent !== T(key)) t.textContent = T(key); t.setAttribute('data-i18n', key);
+    b.classList.toggle('wait', wait === true);
+    const rv = $('read-reveal'); const aw = wsList.find((x) => x.id === activeId); const ra = T('ws.reveal.aria', { title: aw && typeof aw.title === 'string' ? aw.title : '' }); if (rv.getAttribute('aria-label') !== ra) rv.setAttribute('aria-label', ra); // 「Finder에서 보기」 단추의 이름에 작업 공간 제목을 넣는다(setAttribute 로만)
+    if (wait === true) b.setAttribute('aria-description', T('read.term.wait.aria')); else b.removeAttribute('aria-description');
+  }
+  function renderReadStatus() { // 작업 중·답 기다림 표시(읽기 영역 맨 아래 줄)와 접힌 띠의 점·테두리
+    renderReadAsk();
+    const ux = readCurOn ? readUx() : ''; const wait = ux === 'waiting'; const sessSrc = readCurOn ? readSessSrc() : ''; const comp = sessSrc === 'precompact'; const busy = ux === 'busy' || comp;
+    readActRender(); const boxOn = !readActEl.hidden && !comp; // 활동 상자가 보이면 작업 중 한 줄은 상자의 머리가 대신한다(답 대기 안내는 그대로)
+    const whyTxt = wait ? readAskWhyTxt() : '';
+    const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : busy && !boxOn ? T('read.busy') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
+    const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.kind !== 'ask' && m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
+    const cOn = sessSrc === 'compact' && !markShown; if (readCompactedEl.hidden === cOn) { const nr = readNearBottom(); readCompactedEl.textContent = T('read.compacted'); readCompactedEl.hidden = !cOn; if (nr && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; } else if (cOn && readCompactedEl.textContent !== T('read.compacted')) readCompactedEl.textContent = T('read.compacted'); // 압축을 마쳤다: 대화 끝에 흐린 한 줄(앱이 만든 줄. 다음 질문이 오면 표지가 죽어 사라진다)
+    const near = readNearBottom(); const was = readStatusEl.hidden;
+    readStatusEl.classList.toggle('wait', wait);
+    readStatusEl.classList.toggle('comp', !wait && comp);
+    if (readStatusEl.textContent !== txt) readStatusEl.textContent = txt;
+    readStatusEl.hidden = txt === '';
+    if (was !== readStatusEl.hidden && near && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; // 맨 아래를 보고 있었으면 새 줄까지 따라간다
+    const stripAlert = readTermFolded && (readNoteKey === 'first-screen' || readNoteKey === 'first-unsent' || readNoteKey === 'img-screen' || readNoteKey === 'img-unsent' || readNoteKey === 'slash-screen' || readNoteKey === 'slash-unsent' || readNoteKey === 'busy-screen' || readNoteKey === 'busy-unsent' || readNoteKey === 'stop-send-screen' || readNoteKey === 'stop-send-unsent' || readNoteKey === 'force-screen' || readNoteKey === 'force-unsent' || readNoteKey === 'force-cleared'); // 첫 메시지·이미지 길이 거부했다: 접힌 터미널 안에 확인 창이 있을 수 있다
+    readTermBtnPaint(Lib.readTermWait(readTermFolded, wait, stripAlert)); // 접힌 터미널에 답할 것이 있으면 「터미널 열기」 단추에 주황 점을 단다(펼치지는 않는다)
+    readPeekSync(); readMenuSync();
+    renderReadInput();
+  }
+  function placeReadHandle() {
+    if (readHandle.hidden) return;
+    const c = colsEl.getBoundingClientRect(); const t = termWrap.getBoundingClientRect(); const st = readSt(activeId);
+    readHandle.style.left = (t.left - 12) + 'px'; readHandle.style.top = (c.top + 16) + 'px'; readHandle.style.height = Math.max(0, c.height - 32) + 'px';
+    readHandle.setAttribute('aria-valuemin', String(Lib.READ_TERM_MIN)); readHandle.setAttribute('aria-valuemax', String(Lib.readTermMax(window.innerWidth, colsApplied().left))); readHandle.setAttribute('aria-valuenow', String(readEffW(st)));
+  }
+  new ResizeObserver(() => { placeReadHandle(); readFoldPass(); }).observe(colsEl); new ResizeObserver(placeReadHandle).observe(termWrap); new ResizeObserver(() => { readFoldPass(); readFitTa(); }).observe(readEl);
+  function readAnchor() { // 읽기 영역 스크롤 위치 기억: 맨 아래 근처면 그것만, 아니면 맨 위에 보이는 항목과 그 위치
+    if (readNearBottom()) return { near: true };
+    const top = readBody.getBoundingClientRect().top; const ch = readList.children;
+    for (let i = 0; i < ch.length; i++) { const r = ch[i].getBoundingClientRect(); if (r.bottom > top + 1) return { near: false, idx: i, off: r.top - top }; }
+    return { near: false, idx: -1, off: 0, st: readBody.scrollTop };
+  }
+  function readAnchorRestore(a) {
+    if (!a || readEl.hidden) return;
+    if (a.near) { readBody.scrollTop = readBody.scrollHeight; return; }
+    const c = a.idx >= 0 ? readList.children[a.idx] : null; if (!c) { if (typeof a.st === 'number') readBody.scrollTop = a.st; return; }
+    readBody.scrollTop += c.getBoundingClientRect().top - readBody.getBoundingClientRect().top - a.off;
+  }
+  function applyReadLayout() { // 멱등: 켜짐·상세·창 폭·터미널 접힘이 바뀔 때마다 부른다
+    const id = activeId; const st = id ? readSt(id) : null; const wantOn = !!st && st.on === true;
+    const idChanged = id !== readCurId; const wasFolded = readTermFolded;
+    if (idChanged || wantOn !== readCurOn) { if (idChanged) { readDraftSwap(readCurId, id); readMenuHide(); } readCurId = id; readCurOn = wantOn; readTermOver = false; readReset(); if (wantOn) readTick(); } //작업 공간이 바뀌었거나 켜고 꺼졌다: 받아 둔 것을 비우고 새로 받는다
+    const on = wantOn && !detailOpen; const narrow = Lib.readIsNarrow(window.innerWidth);
+    if (!on || !narrow) readTermOver = false;
+    readNotify(); // 켜고 끌 때·활성 작업 공간이 바뀔 때·터미널이 읽기 영역을 덮거나 걷힐 때 main 에 알린다(덮힌 동안은 거짓: 띠가 가려지므로 터미널에 쓰는 동작으로 돌아간다)
+    const over = on && readTermOver; const railed = on && !over && (narrow || st.rail === true); const eff = on ? readEffW(st) : 0;
+    const ap = colsApplied(); const side = railed && Lib.readSideShown(window.innerWidth, ap.left, ap.right); // 접힌 띠일 때만, 읽기 영역이 360px 이상 남을 때만 오른쪽 카드 열을 같이 보인다
+    const anchor = !readEl.hidden && !readResizing && (railed !== wasFolded || side !== readSide) ? readAnchor() : null; // 접고 펼 때 읽기 영역 폭이 바뀐다: 보던 자리를 기억해 둔다
+    readTermFolded = railed; readSide = side;
+    const scr0 = readEl.hidden ? null : { near: readNearBottom(), top: readBody.scrollTop }; // 아래에서 클래스를 바꾸면 배치가 달라져 스크롤 값이 틀어진다: 숨기기 전에 쓸 값을 여기서 잰다
+    colsEl.classList.toggle('read-on', on); colsEl.classList.toggle('read-side', side);    if (on) colsEl.style.setProperty('--read-tw', eff + 'px'); else colsEl.style.removeProperty('--read-tw');
+    termWrap.classList.toggle('read-term', on && !over); termWrap.classList.toggle('folded', railed);
+    if (anchor && on && !over) { readAnchorRestore(anchor); requestAnimationFrame(() => readAnchorRestore(anchor)); } // 레이아웃을 바로 다시 재서 한 번, 다음 프레임(크기 관찰자 처리 뒤)에 한 번 되돌린다
+    const hide = !on || over; const wasHidden = readEl.hidden;
+    if (hide && !wasHidden && scr0) readSaved = { id, near: scr0.near, top: scr0.top }; // 숨기면 스크롤 값이 0 이 된다: 숨기기 직전에 기억한다
+    readEl.hidden = hide;
+    if (!hide && wasHidden) readRestoreScroll();
+    const tg = $('read-toggle'); tg.hidden = !id || detailOpen; tg.setAttribute('aria-pressed', String(wantOn));
+    $('read-back').hidden = !over;
+    readHandle.hidden = !(on && !railed && !over);
+    placeReadHandle(); renderReadStatus();
+    if (railed && (!wasFolded || idChanged)) { // 터미널이 띠로 접혔다(접을 때·좁은 창·접힌 작업 공간으로 전환·저장된 접힘으로 켤 때): 키 입력이 갈 곳을 입력창으로 옮긴다
+      const a = document.activeElement;
+      if (idChanged || !a || a === document.body || termWrap.contains(a)) focusTerm(); // 접힌 상태의 focusTerm 은 입력창에 포커스를 준다. 다른 입력칸에서 치는 중이면 뺏지 않는다
+    }
+    const sig = [on, railed, over, eff, narrow, side].join();
+    if (sig !== readSig) { readSig = sig; requestAnimationFrame(() => { placeReadHandle(); doFit(); readFoldPass(); }); } // 터미널 크기가 바뀌었다: xterm 을 다시 맞춘다(접힌 동안은 doFitNow 가 막는다)
+  }
+  window.addEventListener('resize', () => {
+    readResizing = true; clearTimeout(readResizeTimer); readResizeTimer = setTimeout(() => { readResizing = false; readFoldPass(); }, 150); // 크기를 바꾸는 동안은 질문 접힘을 재지 않고 멈춘 뒤 한 번만 잰다
+    applyReadLayout();
+  });
+  function readRestoreScroll() { // 숨었다가 다시 보일 때: 맨 아래를 보고 있었으면 맨 아래로, 아니면 가능한 한 원래 위치로
+    const s = readSaved; readSaved = null;
+    readFoldPass(); readFitTa(); // 접힘 단추와 입력창 높이를 먼저 맞춘 뒤 스크롤한다(높이가 바뀌므로)
+    if (readForceBottom && readLoaded) { readBody.scrollTop = readBody.scrollHeight; readForceBottom = false; if (readTail) readTailPin(); return; } // 숨은 동안 처음 받은 대화
+    if (readTail) { readTailPin(); return; } // 끝 따라가기 중이었다: 숨은 동안 늘어난 만큼도 맨 아래로
+    if (s && s.id === readCurId) readBody.scrollTop = s.near ? readBody.scrollHeight : s.top;
+  }
+  // ---- 읽기 화면 그리기: 모두 textContent 로만. 모르는 블록·조각은 글로 그리거나 건너뛴다 ----
+  // 답변 속 파일 경로: 누르면 main 이 판정한 뒤 기본 앱으로 연다. 렌더러는 작업 공간 id 와 토큰만 보낸다
+  function readPathBtn(text, token) {
+    const b = el('button', 'read-c read-path', text); b.type = 'button';
+    b.setAttribute('aria-label', T('read.open.aria', { name: text })); b.title = T('read.open');
+    let busy = false;
+    b.addEventListener('click', async () => {
+      if (busy || modalOpen() || !readCurId) return;
+      busy = true;
+      let r = null;
+      try { r = await window.maru.readOpenPath(readCurId, token); } catch { r = null; }
+      busy = false;
+      if (!r || !r.ok) readDropNote(T(Lib.readOpenFailKey()));
+    });
+    return b;
+  }
+  function readInl(parent, inl) {
+    if (!Array.isArray(inl)) return;
+    for (const p of inl) {
+      if (!p || typeof p.v !== 'string') continue;
+      if (p.s === 'b') parent.append(el('strong', '', p.v));
+      else if (p.s === 'c') parent.append(Lib.validOpenToken(p.o) ? readPathBtn(p.v, p.o) : el('code', 'read-c', p.v));
+      else parent.append(document.createTextNode(p.v));
+    }
+  }
+  function readListEl(b, depth) {
+    const ord = b.t === 'ol'; const l = el(ord ? 'ol' : 'ul', 'read-ul');
+    if (ord && Number.isInteger(b.start) && b.start >= 0 && b.start < 1e6) l.start = b.start;
+    for (const it of Array.isArray(b.items) ? b.items : []) {
+      if (!it || typeof it !== 'object') continue;
+      const li = el('li'); readInl(li, it.inl);
+      if (depth < 1 && it.sub && typeof it.sub === 'object' && Array.isArray(it.sub.items)) li.append(readListEl({ t: it.sub.t === 'ol' ? 'ol' : 'ul', start: it.sub.start, items: it.sub.items }, depth + 1)); // 하위 목록은 한 단계
+      l.append(li);
+    }
+    return l;
+  }
+  function readTable(b) {
+    const wrap = el('div', 'read-tw'); wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', T('read.table.aria')); // 가로로 넘치면 이 상자만 가로 스크롤
+    const tb = el('table', 'read-table'); const al = Lib.readTableAligns(b);
+    const cell = (tag, c, k) => { const e = el(tag, al[k] === 'right' ? 'read-al-r' : al[k] === 'center' ? 'read-al-c' : ''); readInl(e, c); return e; };
+    const head = Array.isArray(b.head) ? b.head : [];
+    const thead = el('thead'); const hr = el('tr');
+    head.forEach((c, k) => { const th = cell('th', c, k); th.scope = 'col'; hr.append(th); }); thead.append(hr); tb.append(thead);
+    const tbody = el('tbody');
+    for (const r of Array.isArray(b.rows) ? b.rows : []) {
+      if (!Array.isArray(r)) continue;
+      const tr = el('tr'); for (let k = 0; k < head.length; k++) tr.append(cell('td', r[k], k)); tbody.append(tr);
+    }
+    tb.append(tbody); wrap.append(tb);
+    return wrap;
+  }
