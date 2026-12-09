@@ -109,7 +109,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`sleep0` 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳
-- `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
+- `app/main/system.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
 - `app/lib/setup-children.js` 의 `function ptyEnv(` — 이유: 지우는 변수 목록이 줄면 밖에서 온 `MARU_*` 값이 하위 세션의 인증이나 경로를 바꾼다.
 - `app/lib/list-send.js` 의 `function readCanSendBusy(` 와 `function readCanSendStopped(` — 이유: 권한 창이 떠 있을 때 Enter 나 Esc 가 들어가면 기본 선택지나 거절이 사용자 대신 눌린다(R6).
 - `app/updater.js` 의 `async function downloadAndVerify(` — 이유: 서명 검증보다 앞에서 체크섬 파일을 믿으면 변조된 앱이 설치된다.

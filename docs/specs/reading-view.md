@@ -110,9 +110,9 @@
 |---|---|---|---|
 | readCanSend 본문 | app/lib/list-send.js | `function readCanSend(c) {` | 시험이 본문 해시로 고정한다. 판정이 느슨해지면 셸이나 다른 프로그램에 글이 들어간다 |
 | readCanSendForce | app/lib/list-send.js | `function readCanSendForce(c) {` | `touched`·`draft` 밖의 거부를 풀면 훅 기록이 없는 창(선택 창, 원격 동의 질문)에 Enter 가 들어간다. 화면 확인 없이 이 판정만으로 쓰지 않는다 |
-| readSendChecked 의 지우기 | app/main.js | `async function readSendChecked(` | Ctrl+C 는 상자에 글이 있는 화면을 본 같은 틱에서만 쓴다. 빈 상자의 Ctrl+C 는 종료 안내를 띄우고 작업 중의 Ctrl+C 는 턴을 멈춘다 |
+| readSendChecked 의 지우기 | app/main/read-send.js | `async function readSendChecked(` | Ctrl+C 는 상자에 글이 있는 화면을 본 같은 틱에서만 쓴다. 빈 상자의 Ctrl+C 는 종료 안내를 띄우고 작업 중의 Ctrl+C 는 턴을 멈춘다 |
 | readCanSendBusy 본문 | app/lib/list-send.js | `function readCanSendBusy(c, o) {` | 해시 고정. 권한 확인 창에 글이 들어갈 수 있다 |
-| 앱 글을 입력줄에 넣는 입구 | app/main.js | `function deliverPrompt(w, raw, opts) {` | 읽기 화면이 켜졌는지에 따라 터미널 쓰기와 채울 글 띠 대기열이 갈린다. 잘못 고치면 사용자 몰래 글이 입력줄에 들어간다 |
+| 앱 글을 입력줄에 넣는 입구 | app/main/open-past.js | `function deliverPrompt(w, raw, opts) {` | 읽기 화면이 켜졌는지에 따라 터미널 쓰기와 채울 글 띠 대기열이 갈린다. 잘못 고치면 사용자 몰래 글이 입력줄에 들어간다 |
 | 활동 기록 줄이기 | scripts/talk-log.sh | `def shrink():` | 잠금을 잡고 읽어 오래된 줄을 버린다. 잠금 규칙을 어기면 동시에 쓰는 훅끼리 줄이 깨진다 |
 
 ## 파일과 데이터

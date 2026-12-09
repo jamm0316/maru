@@ -55,7 +55,7 @@ const S = {
   squadAsking: false,
   setupState: null,
 };
-try { S.updater = require('./updater'); } catch { /* 미설정 */ }
+try { S.updater = require('../updater'); } catch { /* 미설정 */ }
 
 // 소유자가 현재 사용자이고 group/other 쓰기 권한이 없어야 한다(저장소 스크립트를 실행하므로)
 function safeOwned(st) { return st.uid === process.getuid() && (st.mode & 0o022) === 0; }

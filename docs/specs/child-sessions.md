@@ -53,7 +53,7 @@
 |---|---|---|---|
 | 확인 건너뛰기 판정 | app/lib/setup-children.js | `function childConsentNeeded(c) {` | 조건이 하나라도 느슨해지면 처음 보는 폴더·바뀐 설정의 폴더에서 브리핑이 확인 없이 첫 입력이 된다 |
 | 폴더의 지금 값 | app/lib/setup-children.js | `function dirStamp(real) {` | 링크·큰 파일·읽기 실패를 `unreadable` 로 두는 규칙이 깨지면 바뀐 설정 파일을 알아채지 못한다 |
-| 열기 직전 검사 | app/main.js | `async function handleChildRequest(item) {` | 확인 창 뒤의 `childLaunchCheck`(실제 경로 비교)를 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다 |
+| 열기 직전 검사 | app/main/children.js | `async function handleChildRequest(item) {` | 확인 창 뒤의 `childLaunchCheck`(실제 경로 비교)를 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다 |
 | 프롬프트 파일 읽기 | scripts/child.py | `def cmd_take_prompt(data, args):` | 허용 폴더·소유자·링크 검사를 줄이면 남이 둔 파일이 첫 입력이 된다 |
 | 보고 무력화 | scripts/child.py | `def neutralize_report(s, limit):` | 이 처리가 약해지면 하위 세션이 읽은 외부 글이 마루에게 지시로 읽힌다 |
 

@@ -50,9 +50,9 @@
 | 자리 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|---|
 | 서명 비교 | scripts/ask-hook.sh | `def sig_ok(n, sig, msg):` | 서명을 파싱하지 않고 기대값과 통째로 비교한다. 느슨해지면 다른 프로세스가 사용자 대신 답을 쓸 수 있다 |
-| 키 쌍 | app/main.js | `function askKeyPair() {` | 개인키가 파일·환경 변수·로그로 나가면 서명이 의미를 잃는다 |
-| 조상 확인 | app/main.js | `async function askAncestorWalk(pid, target) {` | 이 확인이 가짜 요청을 막는다. 셸 없이 인자 배열로 `ps` 를 부르는 방식을 지킨다 |
-| 답 보내기 | app/main.js | `ipcMain.handle('read:ask-answer'` | 앱이 답을 스스로 만들거나 터미널에 쓰는 코드가 들어가면 R2·R11 이 깨진다 |
+| 키 쌍 | app/main/ask.js | `function askKeyPair() {` | 개인키가 파일·환경 변수·로그로 나가면 서명이 의미를 잃는다 |
+| 조상 확인 | app/main/ask.js | `async function askAncestorWalk(pid, target) {` | 이 확인이 가짜 요청을 막는다. 셸 없이 인자 배열로 `ps` 를 부르는 방식을 지킨다 |
+| 답 보내기 | app/main/open-past.js | `ipcMain.handle('read:ask-answer'` | 앱이 답을 스스로 만들거나 터미널에 쓰는 코드가 들어가면 R2·R11 이 깨진다 |
 | 요청 id 형식 | app/lib/list-send.js | `const ASK_ID_RE = ` | 훅의 `ID_RE` 와 어긋나 있다(아래). 한쪽을 좁히면 다른 쪽 검증이 의미를 잃는다 |
 
 ## 파일과 데이터

@@ -49,7 +49,7 @@
 ### 조심할 곳
 - `app/lib/todos-input.js` 의 `function titleKey(` 와 `scripts/textclean.py` 의 `def title_key(` — @MX:WARN 후보. 이유: 두 함수의 제목 정규형이 어긋나면 앱이 가린 항목을 셸이 되살린다. 완전히 같지는 않다(코드 주석이 "근사"라고 적음).
 - `app/lib/todos-input.js` 의 `const TODO_DONE_MAX_BYTES = 32768` — 이유: 셸 상수와 다르면 셸이 파일 전체를 무시해 완료 표시가 모두 풀린다. 시험이 두 값을 대조한다.
-- `app/main.js` 의 `ipcMain.handle('todos:open'` — 이유: 출처 세션의 폴더와 기록 경로를 main 이 다시 확인하지 않으면 렌더러가 임의 폴더로 세션을 열게 된다. Enter 를 보내면 안 된다(R9).
+- `app/main/open-past.js` 의 `ipcMain.handle('todos:open'` — 이유: 출처 세션의 폴더와 기록 경로를 main 이 다시 확인하지 않으면 렌더러가 임의 폴더로 세션을 열게 된다. Enter 를 보내면 안 된다(R9).
 - `scripts/lib.sh` 의 `apply_todos() {` — 이유: 회고와 새벽 정리가 같은 잠금 안에서 부른다. 병합과 교체 모드가 섞이면 다른 태그의 할 일이 사라진다.
 
 ## 파일과 데이터

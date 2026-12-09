@@ -9983,6 +9983,16 @@ t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PART
   assert.deepStrictEqual([...h.matchAll(/<script src="\.\.\/(lib[^"]*)"><\/script>/g)].map((m) => m[1]), [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'], 'index.html 이 조각을 같은 순서로 읽고 lib.js 를 마지막에 읽는다');
   assert.ok(require('./package.json').build.files.includes('lib/**'), '번들 목록에 lib 폴더가 있다');
 });
+t('main 조각: main.js 와 main/*.js 의 상대 경로 require 가 모두 실제 파일을 가리킨다(try 로 감싼 require 포함)', () => {
+  const missing = [];
+  for (const f of ['main.js', ...MAIN_PARTS.map((n) => 'main/' + n + '.js')]) {
+    const dir = path.dirname(path.join(__dirname, f));
+    for (const m of fs.readFileSync(path.join(__dirname, f), 'utf8').matchAll(/require\('(\.{1,2}\/[^']+)'\)/g)) {
+      try { require.resolve(path.join(dir, m[1])); } catch { missing.push(f + ' -> ' + m[1]); }
+    }
+  }
+  assert.deepStrictEqual(missing, [], '찾지 못한 require');
+});
 t('main 조각: main.js 의 require 순서, MAIN_PARTS, main 폴더의 파일, 번들 목록이 서로 맞고, 다른 조각의 이름은 모두 내보낸 것이다', () => {
   const onDisk = fs.readdirSync(path.join(__dirname, 'main')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
   assert.deepStrictEqual([...MAIN_PARTS].sort(), onDisk, 'MAIN_PARTS 가 main 폴더의 파일과 같다');
