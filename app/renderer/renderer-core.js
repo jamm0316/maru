@@ -929,7 +929,9 @@
     readHandle.style.left = (t.left - 12) + 'px'; readHandle.style.top = (c.top + 16) + 'px'; readHandle.style.height = Math.max(0, c.height - 32) + 'px';
     readHandle.setAttribute('aria-valuemin', String(Lib.READ_TERM_MIN)); readHandle.setAttribute('aria-valuemax', String(Lib.readTermMax(window.innerWidth, colsApplied().left))); readHandle.setAttribute('aria-valuenow', String(readEffW(st)));
   }
-  new ResizeObserver(() => { placeReadHandle(); readFoldPass(); }).observe(colsEl); new ResizeObserver(placeReadHandle).observe(termWrap); new ResizeObserver(() => { readFoldPass(); readFitTa(); }).observe(readEl);
+  // readFoldPass·readFitTa 는 다음 script(renderer-read.js)에 있다. 그 파일이 실리기 전에 첫 알림이 오면 건너뛴다(읽기 목록을 그릴 때 다시 부른다)
+  const readLater = () => typeof readFoldPass === 'function';
+  new ResizeObserver(() => { placeReadHandle(); if (readLater()) readFoldPass(); }).observe(colsEl); new ResizeObserver(placeReadHandle).observe(termWrap); new ResizeObserver(() => { if (readLater()) { readFoldPass(); readFitTa(); } }).observe(readEl);
   function readAnchor() { // 읽기 영역 스크롤 위치 기억: 맨 아래 근처면 그것만, 아니면 맨 위에 보이는 항목과 그 위치
     if (readNearBottom()) return { near: true };
     const top = readBody.getBoundingClientRect().top; const ch = readList.children;

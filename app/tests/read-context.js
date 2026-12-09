@@ -363,7 +363,7 @@ t('isPassiveTermInput: 자동 응답과 단추 없는 움직임 보고만 true',
   assert.strictEqual(L.isPassiveTermInput('\x1b[<35;10;20M\x1b[<'), false);
   assert.strictEqual(L.isPassiveTermInput('\x1b[\x1b[<35;1;1MI'), false); // 보고를 빼고 남은 조각이 이어 붙어 응답이 되면 안 된다
   const src = srcText('main.js');
-  assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) (?:[A-Z]+\.)?markIn\(w, 'user'\)/.test(src));
+  assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'user'\)/.test(src));
   assert.ok(/firstReasonOf\(L\.readCanSendFirst\(cx\)\)/.test(src) && /reason: 'first-touched'/.test(src) && /talkUserAt:/.test(src) && /L\.talkLastTwo/.test(src)); // sr 연결
   assert.strictEqual(L.draftStep(false, mv(35)), false); assert.strictEqual(L.draftStep(true, mv(35)), true); // 움직임 보고는 쓰던 글 판정을 바꾸지 않는다
   const R = srcText('renderer/renderer.js');
@@ -421,10 +421,10 @@ t('읽기 입력창: pty 에 쓰는 모든 자리가 markIn 을 부른다', () =
   const lines = src.split('\n'); const writes = [];
   lines.forEach((l, i) => { if (/\b(w\.term|self)\.write\(/.test(l) && !/^\s*\/\//.test(l)) writes.push(l + (i > 0 ? lines[i - 1] : '')); }); // 쓰는 줄과 바로 앞 줄
   assert.ok(writes.length >= 10, 'pty 쓰기 줄 수 ' + writes.length);
-  for (const l of writes) assert.ok(/(?:[A-Z]+\.)?markIn\(w, '[a-z]+'\)/.test(l) || /write\(cmd\)/.test(l), l.trim().slice(0, 80)); // 시작 명령(write(cmd))은 바로 앞 줄에서 markIn
-  assert.ok(/(?:[A-Z]+\.)?markIn\(w, 'boot'\); w\.watchProc = true|w\.watchProc = true; w\.sawUp = false; (?:[A-Z]+\.)?markIn\(w, 'boot'\);/.test(src));
-  assert.ok(!/(?:[A-Z]+\.)?markIn\(w\)/.test(src.replace(/\/\/.*/g, '')), '출처 이름 없는 markIn 호출이 없다');
-  assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) (?:[A-Z]+\.)?markIn\(w, 'user'\)/.test(src)); // pty:write 는 자동 응답·움직임 보고만 뺀다
+  for (const l of writes) assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, '[a-z]+'\)/.test(l) || /write\(cmd\)/.test(l), l.trim().slice(0, 80)); // 시작 명령(write(cmd))은 바로 앞 줄에서 markIn
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'boot'\); w\.watchProc = true|w\.watchProc = true; w\.sawUp = false; (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'boot'\);/.test(src));
+  assert.ok(!/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w\)/.test(src.replace(/\/\/.*/g, '')), '출처 이름 없는 markIn 호출이 없다');
+  assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'user'\)/.test(src)); // pty:write 는 자동 응답·움직임 보고만 뺀다
 });
 t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   const mainSrc = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
@@ -564,7 +564,7 @@ t('actParse: 시각이 상한(1e11 초)을 넘는 줄은 버린다', () => {
   const mk = (at) => JSON.stringify({ v: 1, at, k: 'pre', id: 'x1', tool: 'Bash' });
   assert.strictEqual(L.actParse(mk(1e11)).items.length, 1);
   assert.strictEqual(L.actParse(mk(1e11 + 1)).items.length, 0);
-  assert.strictEqual(L.actParse(mk(1700000000000)).items.length, 0 + (1700000000000 <= 1e11 ? 1 : 0)); // 밀리초 값
+  assert.strictEqual(L.actParse(mk(1700000000000)).items.length, 0); // 밀리초 값(1e11 을 넘으므로 버린다)
 });
 t('imgGateVerdict: 통과해도 Enter 직전 공통 조건을 못 넘으면 img-nosession', () => {
   const ctx = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: true, hooked: true, ux: 'idle', bg: 0, bracketed: true };
@@ -888,6 +888,11 @@ t('질문 카드를 띄우지 못한 이유: 처음 어긋난 조건, 바뀔 때
   let big = []; for (let i = 0; i < 80; i++) big = L.askHistPush(big, i, i % 2 ? 'on' : 'hidden'); assert.strictEqual(big.length, 30);
   assert.strictEqual(L.askWhyAt(h, null, 350), 'hidden'); assert.strictEqual(L.askWhyAt(h, null, 450), 'on'); assert.strictEqual(L.askWhyAt(h, null, 50), ''); assert.strictEqual(L.askWhyAt(h, null, NaN), '');
   assert.strictEqual(L.askWhyAt(h, { at: 5000, why: 'badpid' }, 4000), 'badpid'); assert.strictEqual(L.askWhyAt(h, { at: 90000, why: 'badpid' }, 4000), 'on'); assert.strictEqual(L.askWhyAt(h, { at: 5000, why: 'x' }, 4000), 'on');
+  { // 이력 이유(why)는 함수 맨 위에서 선언한다. else 구획 안에서 선언하면 끝 줄이 늘 오류를 내고 바깥 catch 가 삼켜 이력이 쌓이지 않는다
+    const ms = srcText('main.js'); const body = ms.slice(ms.indexOf('function askPollWs('), ms.indexOf('function askPoll()'));
+    assert.ok(body.length > 0 && body.indexOf("let why = '';") > 0 && body.indexOf("let why = '';") < body.indexOf('if (ASK_FAKE()) {'));
+    assert.strictEqual(body.split('let why').length - 1, 1); assert.ok(/askHistPush\(w\.askHist, nowMs, why\)/.test(body));
+  }
   const I = require('../i18n.js'); const dict = JSON.stringify(I);
   for (const w of L.ASK_WHYS) assert.strictEqual(dict.split("read.ask.why." + w + '"').length - 1 >= 0, true);
   const src = require('fs').readFileSync(require('path').join(APP_DIR, 'i18n.js'), 'utf8');
@@ -1453,7 +1458,7 @@ t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방
   assert.deepEqual(writes, ['term.write(keys)', "term.write('\\r')"]);
   assert.ok(h.includes("(diff > 0 ? '\\x1b[B' : '\\x1b[A').repeat(Math.abs(diff))"));
   assert.ok(h.includes('L.termPermSig(p) === sig && L.termPermCanPick(p, index)'));
-  assert.ok(/const st = await permSettle\(w, term, expectN,[^\n]*\n\s*if \(!st\) return[^\n]*\n\s*if \(permPickBlock\(w, term\) \|\| w\.ptyInN !== expectN \|\| w\.lastOutputAt !== st\.mark\) return[^\n]*\n\s*(?:[A-Z]+\.)?markIn\(w, 'choice'\);\n\s*try \{ term\.write\('\\r'\); \}/.test(h));
+  assert.ok(/const st = await permSettle\(w, term, expectN,[^\n]*\n\s*if \(!st\) return[^\n]*\n\s*if \(permPickBlock\(w, term\) \|\| w\.ptyInN !== expectN \|\| w\.lastOutputAt !== st\.mark\) return[^\n]*\n\s*(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'choice'\);\n\s*try \{ term\.write\('\\r'\); \}/.test(h));
   assert.ok(h.includes("if (p0.opts[index].kind === 'no') w.escAt = Date.now();"), '거절한 뒤에는 끊긴 턴으로 다룬다');
   assert.ok(src.includes("rawState: rec ? (rec.state === 'waiting' && L.escInterrupted(rec, w.escAt, now) ? 'busy' : rec.state) : null"), '끊긴 뒤 남은 waiting 기록은 끊긴 턴(busy)으로 읽는다');
   assert.equal(L.escInterrupted({ state: 'waiting', atMs: 1000 }, 2000, 2000 + L.ESC_IDLE_MS), true); assert.equal(L.escInterrupted({ state: 'waiting', atMs: 3000 }, 2000, 9000000), false, '거절 뒤에 온 새 답 대기는 그대로 답 대기다');
@@ -1586,7 +1591,7 @@ t('actParse 잘못된 id·tool·k·v·at 은 그 줄을 버린다', () => {
     al('pre', 'a b', 'Bash'), al('pre', '', 'Bash'), al('pre', 'x'.repeat(81), 'Bash'), al('pre', 'ok1', 'Ba sh'), al('pre', 'ok2', ''), al('pre', 'ok3', 'T'.repeat(81)),
     al('mid', 'ok4', 'Bash'), JSON.stringify({ v: 2, at: 1, k: 'pre', id: 'ok5', tool: 'Bash' }), JSON.stringify({ at: 1, k: 'pre', id: 'ok6', tool: 'Bash' }),
     JSON.stringify({ v: 1, at: 0, k: 'pre', id: 'ok7', tool: 'Bash' }), JSON.stringify({ v: 1, at: -3, k: 'pre', id: 'ok8', tool: 'Bash' }), JSON.stringify({ v: 1, at: '5', k: 'pre', id: 'ok9', tool: 'Bash' }),
-    JSON.stringify({ v: 1, at: 1e999, k: 'pre', id: 'oka', tool: 'Bash' }), JSON.stringify({ v: 1, at: 1, k: 'pre', id: 5, tool: 'Bash' }), '[1]', 'null',
+    JSON.stringify({ v: 1, at: Infinity, k: 'pre', id: 'oka', tool: 'Bash' }), JSON.stringify({ v: 1, at: 1, k: 'pre', id: 5, tool: 'Bash' }), '[1]', 'null',
   ];
   assert.strictEqual(L.actParse(bad.join('\n')).items.length, 0);
   assert.strictEqual(L.actParse(al('pre', 'a_B-1', 'mcp__x.y:z-1')).items.length, 1);

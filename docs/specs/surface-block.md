@@ -54,7 +54,7 @@
 | choice | `choice: 질문` 뒤에 `- 선택지` | 2~5개. 선택지 120, 질문 300자 |
 | next | `next: 글` | 3줄. 120자 |
 
-- 블록 전체: 60줄, 6000자(`SURF_LINES_MAX`, `SURF_CHARS_MAX`). 그래프는 3개까지.
+- 블록 전체: 2000줄, 200000자(`SURF_LINES_MAX`, `SURF_CHARS_MAX`). 답변을 일부만 그리지 않도록 크게 잡았다. 그래프는 3개까지.
 - 연달은 `card`, `check`, `warn`, `range`, `strip` 줄은 한 묶음이다.
 - 아이콘 허용 목록: sun, cloud, rain, snow, storm, wind, fog, moon, up, down, flat, check, warn, clock, calendar, money, home, user, file, star. 목록 밖은 아이콘 없이 그린다.
 - 카드 태그 `ok`·`안전`, `warn`·`주의`, `fail`·`실패` 는 상태 아이콘을 붙인다(`surfTagKind`).
@@ -65,7 +65,7 @@
 |---|---|---|---|
 | surf-prompt-launch | scripts/maru-claude.sh | `sfile=$sdirp/read-surface.md` | 지시문 파일을 검사해 시스템 프롬프트에 붙인다 |
 | surf-prompt-hook | scripts/talk-log.sh | `def write_surface():` | 이어 열기 때 지시문을 표준출력으로 낸다 |
-| surf-limits | app/lib/surface-talk.js | `const SURF_LINES_MAX = 60;` | 블록·부품 한도 상수가 모인 구역의 시작 |
+| surf-limits | app/lib/surface-talk.js | `const SURF_LINES_MAX = 2000;` | 블록·부품 한도 상수가 모인 구역의 시작 |
 | surf-icons | app/lib/surface-talk.js | `const SURF_ICONS = new Set(` | 아이콘 허용 목록 |
 | surf-num | app/lib/surface-talk.js | `function surfNum(s) {` | 그래프 숫자의 엄격한 해석 |
 | surf-axis | app/lib/surface-talk.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
@@ -97,7 +97,7 @@
 - 시험이 못 보는 것: 실제 모델이 이 문법을 얼마나 지키는지. 실제 세션에서 보지 못함.
 
 ## 문서와 코드의 차이
-- 지시문은 "최대 50줄", 파서 상한은 60줄이다. 코드가 맞다.
+- 지시문은 "최대 50줄", 파서 상한은 2000줄이다. 지시문은 모델에게 주는 권장 길이이고, 파서 상한은 그보다 긴 블록도 그리기 위한 값이다.
 
 ## 이력
 docs/plans/surface-panel.md §11, §17, §25~§27.
