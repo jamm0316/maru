@@ -1,7 +1,6 @@
 'use strict';
 // @MX:NOTE 렌더러 화면 전체: 작업 공간, 터미널, 읽기 화면, 패널을 그린다
 // @MX:SPEC docs/specs/reading-view.md
-(function () {
   // 터미널 글꼴: 영문 고정폭 유지, 한글 글리프만 명조 계열로 대체(시스템 설치 글꼴만)
   // @MX:ANCHOR [ui-term-font] 터미널 글꼴 목록
   // @MX:SPEC docs/specs/ui-theme.md
@@ -5336,4 +5335,3 @@
     setInterval(syncWs, 1000); // 상태 파일은 이벤트가 없으므로 주기적으로 읽는다
   }
   boot();
-})();
