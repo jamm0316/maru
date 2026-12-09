@@ -1618,7 +1618,7 @@
   }
   function closeReadPaste() { closeModal($('dlg-readpaste')); $('rp-text').textContent = ''; readAttBack(); }
   $('rp-close').addEventListener('click', closeReadPaste);
-  // 말풍선 아래 줄(R41): 복사 단추, 반응 단추, 반응 칩. 사용자의 반응은 이 맥의 localStorage 에만 둔다(세션에 보내지 않는다). 마루의 반응은 답변의 표지 줄에서 온다(lib readReactOf)
+  // 말풍선 아래 줄(R42): 복사 단추, 반응 단추, 반응 칩. 사용자의 반응은 이 맥의 localStorage 에만 둔다(세션에 보내지 않는다). 마루의 반응은 답변의 표지 줄에서 온다(lib readReactOf)
   let readReacts = null;
   const readReactsGet = () => { if (!readReacts) { readReacts = {}; if (colsStore) { try { readReacts = Lib.readReactLoad(localStorage.getItem(Lib.READ_REACT_KEY)); } catch (x) { readReacts = {}; } } } return readReacts; };
   function readReactSet(key, emoji) {
@@ -2501,6 +2501,18 @@
   readSendBtn.addEventListener('click', () => { readSendNow(); });
   readWaitTermBtn.addEventListener('click', () => { if (modalOpen() || !activeId || activeId !== readCurId) return; termOpenFocus(); }); // 터미널을 열고 포커스만 준다. 권한 질문에는 사용자가 터미널에서 직접 답한다(pty 에 아무것도 쓰지 않는다)
   // ---- Esc 로 진행 중인 요청 멈추기: 읽기 화면 안에 포커스가 있고 화면이 작업 중일 때만 main 에 요청한다. 판단과 쓰기는 모두 main(read:stop)이 한다 ----
+  // 터미널에서 Esc 로 끊은 턴: 직전에 보낸 글을 읽기 화면 입력창에 되돌린다(입력창이 비어 있고 첨부가 없을 때만, Esc 마다 한 번. 터미널에는 쓰지 않는다)
+  const readEscBackSeen = new Map(); // 작업 공간 id -> 처리한 Esc 시각
+  function readEscBackTick() {
+    const aw = activeId ? wsList.find((x) => x.id === activeId) : null;
+    const eb = aw && aw.eb && typeof aw.eb === 'object' && Number.isFinite(aw.eb.at) && typeof aw.eb.text === 'string' ? aw.eb : null;
+    if (!eb || readEscBackSeen.get(aw.id) === eb.at) return;
+    readEscBackSeen.set(aw.id, eb.at);
+    if (aw.id !== readCurId || readEl.hidden || readSending || readStopping || readTa.value !== '' || readAtts.length > 0) return;
+    readTa.value = eb.text.slice(0, Lib.READ_SEND_MAX); readLastFill = ''; readNoteKey = 'stoprestored'; readFitTa();
+    const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
+    renderReadInput();
+  }
   async function readStopNow() {
     if (readStopping || readSending || !activeId || activeId !== readCurId || readEndedFlag()) return;
     const id = activeId; readStopping = true; renderReadInput();
@@ -2590,6 +2602,7 @@
     if (activeId !== prev || fresh.some((e) => e.id === activeId)) { closeDetail(false); showActive(true); } // 상세가 터미널을 가린 채로는 xterm 을 열지 않는다(숨은 컨테이너에서 open 금지)
     ensureStarted(terms.get(activeId));
     readHoldTick();
+    readEscBackTick();
     for (const w of r.list) if (w.auto === true && w.id !== activeId) ensureStarted(terms.get(w.id)); // 마루가 연 하위 세션은 보이지 않아도 시작한다(Enter 없이 맡긴 일이 시작되도록)
   }
   const fmtClock = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };

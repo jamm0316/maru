@@ -44,7 +44,8 @@
 - R38. 읽기 화면은 받은 답변을 일부만 그리지 않는다. 「터미널에서 확인하세요」로 넘기지 않는다. 답변 글 해석(`mdParse`)의 한도(입력 512KB, 블록 210000, 표 40열·205000행, 코드 410000줄, 조각 글자 410000)는 기록 훅이 남기는 답변 한 편(200000자)이 닿지 않는 값으로 둔다. 화면 블록은 `surface-block.md` 의 R7 을 따른다. 남은 예외는 넷이다. 200000자를 넘는 답변은 훅이 잘라 적는다(`cut`). 훅 입력이 4MB 를 넘으면 글을 적지 못한다(`lost`). 표에서 머리줄보다 칸이 많은 줄의 넘는 칸은 그리지 않는다(마크다운 표의 규칙). 대화 전체의 블록 수가 3000 을 넘으면 더 오래된 대화는 그리지 않는다(가장 최근 답변은 늘 모두 그린다).
 - R39. 이미지를 붙인 글도 글과 같은 원칙을 따른다: 읽기 화면에서 보내면 터미널 입력줄로 들어가 프롬프트로 실행된다. 길은 글과 같은 판정(`readSendRoute`)으로 고른다(`imgSendPlan`). `plain`·`first`·`force`·`screen`·`busy`·`stopped` 길이면 보내고, `deny` 길은 글의 거부 이유를 그대로 돌려준다. `busy` 길은 글의 `readSendBusy` 처럼 대기열에 넣는다(`busySendVerdict`, 화면을 받은 같은 틱에서 Enter, 지금 보내기면 이어서 `nowSendVerdict`). `stopped` 길은 `readSendStopped` 처럼 `esc to interrupt` 가 없는 빈 상자에서만 쓰고, 앱 자신의 붙여넣기마다 멈춤 입력 횟수(`stopInN`)를 옮긴다. 작업 중에도 이미지는 잠그지 않는다(`readBusyBlock` 은 슬래시 명령만 막는다). 길마다 공통 조건이 다르다(`imgModeBase`): `first` 는 `readFirstBase`, `plain`·`force` 는 `readForceBase`(시작 때 되살린 작업 공간은 `claudeUp` 이 늘 거짓이라 보지 않는다), `screen` 은 `readScreenBase`. `force`·`screen` 길은 입력줄에 쓰던 글이 있으면 글과 같이 Ctrl+C 한 번으로 지운 뒤 보낸다(지운 뒤 거부하면 `force-cleared`). 경로 붙여넣기 → `[Image #n]` 표시 확인 → 글 붙여넣기 → Enter 직전 확인(`firstSendVerdict`, 문맥은 `imgModeCtx`) 순서는 그대로다.
 - R40. 작업 중 보내기(대기열)와 멈춘 뒤 보내기는 `claudeUp` 을 보지 않는다(`busyUpCtx`·`stopUpCtx`). 시작 때 되살린 작업 공간은 `claudeUp` 이 늘 거짓이어서 글도 이 두 길에서 막혔다. 대신하는 근거: 작업 중 길은 이 pty 가 뜬 뒤의 busy 기록(`recAt >= startAt`), 멈춘 뒤 길은 유효한 멈춤(`stopValid`: 이 pty 에서 화면으로 확인한 Esc). 이름 기억·붙여넣기 모드·waiting 거부는 그대로다.
-- R41. 말풍선 아래 줄(`.read-bar`): 질문과 답변마다 복사 단추와 반응 단추를 둔다. 단추는 항목에 마우스를 올리거나 초점이 있을 때만 보인다. 복사는 질문의 글 전체, 답변의 원래 마크다운(`talkParse` 가 주는 `copy`, 20만 자 이하)을 `read:copy` 로 넣는다. 사용자의 반응은 `READ_REACT_PICKS` 의 이모지 하나만 달고, 이 맥의 localStorage(`READ_REACT_KEY`, 500개)에만 둔다. 세션에 보내지 않는다. 마루의 반응은 답변의 첫 줄이나 마지막 줄이 `<!-- maru-react: 이모지 -->` 하나일 때만이다(`readReactOf`). 그 줄은 그리지 않고 바로 앞 질문 아래에 칩으로 보인다. 이모지가 아닌 값은 그대로 글로 둔다. 반응만 있는 답변은 말풍선을 그리지 않는다. 마루가 언제 반응하는지는 `CLAUDE.md` 「읽기 화면의 이모지 반응」이 정한다.
+- R41. Esc 로 끊은 턴은 직전에 보낸 글을 읽기 화면 입력창에 되돌린다(입력창이 비어 있고 첨부가 없을 때만, 터미널에는 쓰지 않는다). 읽기 화면의 멈추기(`read:stop`)는 Claude Code 가 글을 상자에 되돌리지 않은 경우(답이 나온 뒤 멈춤, 상자 `empty`)에도 대화 기록의 마지막 user 글(`talkLastUserTextOf`)을 `restored` 로 돌려준다. 터미널에서 누른 Esc 는 `escInterrupted` 가 참이 된 뒤 Esc 마다 한 번, `ESC_BACK_MS`(60초) 안에서 화면 상태 `eb`(`escBackView`)로 알리고 렌더러가 채운다(`readEscBackTick`). 안내는 `stoprestored`.
+- R42. 말풍선 아래 줄(`.read-bar`): 질문과 답변마다 복사 단추와 반응 단추를 둔다. 단추는 항목에 마우스를 올리거나 초점이 있을 때만 보인다. 복사는 질문의 글 전체, 답변의 원래 마크다운(`talkParse` 가 주는 `copy`, 20만 자 이하)을 `read:copy` 로 넣는다. 사용자의 반응은 `READ_REACT_PICKS` 의 이모지 하나만 달고, 이 맥의 localStorage(`READ_REACT_KEY`, 500개)에만 둔다. 세션에 보내지 않는다. 마루의 반응은 답변의 첫 줄이나 마지막 줄이 `<!-- maru-react: 이모지 -->` 하나일 때만이다(`readReactOf`). 그 줄은 그리지 않고 바로 앞 질문 아래에 칩으로 보인다. 이모지가 아닌 값은 그대로 글로 둔다. 반응만 있는 답변은 말풍선을 그리지 않는다. 마루가 언제 반응하는지는 `CLAUDE.md` 「읽기 화면의 이모지 반응」이 정한다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -101,7 +102,7 @@
 | read-user-parts | app/lib/list-send.js | `function readUserParts(` | 사용자 글에서 붙여넣은 글을 가른다 |
 | read-can-send-screen | app/lib/list-send.js | `function readCanSendScreen(` | 화면을 확인하며 보내는 길의 진입 판정 |
 | term-perm | app/lib/surface-talk.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
-| read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R41). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
+| read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R42). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
 | read-perm-pick | app/main.js | `ipcMain.handle('read:perm-pick'` | 사용자가 권한 질문 카드에서 고른 답을 터미널의 권한 질문 상자에 넣는다(R35) |
 
 ### 조심할 곳 (@MX:WARN)

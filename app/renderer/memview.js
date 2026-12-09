@@ -24,6 +24,7 @@
     let view = { k: 1, tx: 0, ty: 0 }; let tv = { k: 1, tx: 0, ty: 0 }; // tv: 목표(휠·버튼은 목표만 바꾸고 루프가 view 를 다가가게 한다)
     let live = []; let wx = []; let wy = []; let moved = new Set(); let raf = 0; let lastT = 0; let clock = 0; let entryMs = 0; let lbo = -1; let dragNode = false; let hoverT = 0; let spreadT = 0; let scl = 1; let topK = -1; let blurred = false; let skipTick = false; let accDt = 0; let lfs = 11; let boxes = []; let lastFit = null; // lfs: 이름 글자 크기(viewBox 단위)
     let nodeEls = []; let edgeEls = []; let rowEls = new Map(); let hoverI = -1;
+    let hideDep = true; // 폐기 숨기기(기본 켬, 저장하지 않는다: 기억 보기를 열 때마다 켠 채로 시작한다)
     let svgBuilt = false; let searchTimer = 0; let texts = []; let focusKey = ''; let focusVal = null;
     const svg = $('mv-svg');
     const svgEl = (tagName, cls) => { const e = document.createElementNS(NS, tagName); if (cls) e.setAttribute('class', cls); return e; };
@@ -32,6 +33,7 @@
     const fmtDate = (ms) => { if (!(ms > 0)) return '-'; const d = new Date(ms); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); };
     const cutName = (s, n) => { const a = [...s]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : s; };
     const disp = (m) => Lib.memoryDisplay(m, lang ? lang() : 'ko'); // 화면 언어에 맞는 제목·설명(없으면 slug·최상위 설명으로 되돌아간다)
+    const fresh = (m) => Lib.memFreshness(m.okf, Lib.seoulToday()); // 'ok' | 'stale' | 'deprecated'
     const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     // ---- 자료 ----
@@ -113,6 +115,7 @@
     function setMode(m) {
       mode = m === 'graph' ? 'graph' : 'list';
       for (const b of $('mv-mode').querySelectorAll('[data-mode]')) { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; }
+      $('mv-hidedep').closest('label').hidden = mode !== 'list'; // 폐기 숨기기는 목록에만 적용된다: 그래프에서는 켬 표시가 거짓말이 되지 않게 감춘다
       render();
     }
     function tagOptions() {
@@ -147,6 +150,7 @@
     function renderList() {
       const box = $('mv-list'); box.replaceChildren(); rowEls = new Map();
       const ids = new Set(Lib.filterMemories(items, query, tag, texts));
+      if (hideDep) for (const m of items) if (m.id !== selId && fresh(m) === 'deprecated') ids.delete(m.id); // 골라 둔 기억은 숨기지 않는다
       const frag = document.createDocumentFragment();
       let shown = 0;
       for (const type of TYPES) {
@@ -155,9 +159,12 @@
         const h = el('h3', 'mv-gh'); h.append(el('span', 'mv-dot t-' + type), el('span', '', T('mem.type.' + type) + ' · ' + group.length));
         frag.append(h);
         for (const m of group) {
-          const row = el('button', 'mv-row' + (m.id === selId ? ' sel' : '')); row.type = 'button'; row.dataset.id = m.id;
+          const fr = fresh(m);
+          const row = el('button', 'mv-row' + (m.id === selId ? ' sel' : '') + (fr === 'deprecated' ? ' dep' : '')); row.type = 'button'; row.dataset.id = m.id;
           row.setAttribute('aria-pressed', m.id === selId ? 'true' : 'false'); // 목록 역할 없이 누름 단추로만 둔다
-          const dm = disp(m); const r1 = el('div', 'mv-r1'); r1.append(el('span', 'mv-name', dm.title), el('span', 'mv-date', fmtDate(m.modified)));
+          const dm = disp(m); const r1 = el('div', 'mv-r1'); r1.append(el('span', 'mv-name', dm.title));
+          if (fr !== 'ok') r1.append(el('span', 'mv-tg', T(fr === 'stale' ? 'mem.fresh.stale' : 'mem.fresh.deprecated'))); // 유효면 표시 없음
+          r1.append(el('span', 'mv-date', fmtDate(m.modified)));
           row.append(r1);
           if (dm.description) row.append(el('div', 'mv-desc', dm.description));
           if (m.tags.length) { const tg = el('div', 'mv-tags'); for (const t of m.tags) tg.append(el('span', 'mv-tg', t)); row.append(tg); }
@@ -184,7 +191,22 @@
       if (m.slug && m.slug !== dm.title) box.append(el('div', 'mv-d-slug', m.slug)); // [[링크]]에 쓰는 이름은 작고 흐리게 따로 보인다
       const meta = el('div', 'mv-d-meta'); meta.append(el('span', 'mv-dot t-' + type), el('span', '', T('mem.type.' + type)), el('span', '', T('mem.modified', { date: fmtDate(m.modified) })));
       box.append(meta);
+      const ok = m.okf || {}; const fr = fresh(m); const tr = Lib.memTrust(ok);
+      const trustTxt = T('mem.trust.' + tr) + (tr !== 'none' ? ' · ' + ok.verified.slice(ok.verified.indexOf('@') + 1) : '');
+      const stateTxt = T(fr === 'ok' ? 'mem.fresh.ok' : fr === 'stale' ? 'mem.fresh.stale' : 'mem.fresh.deprecated') + (ok.staleAfter ? ' · ' + T('mem.staleAfter', { date: ok.staleAfter }) : '');
+      const ts = el('div', 'mv-d-meta'); ts.append(el('span', '', T('mem.sec.trust') + ': ' + trustTxt), el('span', '', T('mem.sec.state') + ': ' + stateTxt));
+      box.append(ts);
       if (dm.description) box.append(el('div', 'mv-d-desc', dm.description));
+      if (ok.sources && ok.sources.length) {
+        box.append(el('h4', 'pd-h', T('mem.sec.sources')));
+        const sl = el('div', 'mv-links');
+        for (const s of ok.sources) {
+          const txt = Lib.memvLine(s, 200); // 표시 전 무해화(제어 문자·긴 줄)
+          if (Lib.memSourceUrl(s)) { const b = el('button', 'mv-link', txt); b.type = 'button'; b.dataset.ext = s; sl.append(b); }
+          else sl.append(el('span', 'mv-src', txt));
+        }
+        box.append(sl);
+      }
       if (m.tags.length) {
         box.append(el('h4', 'pd-h', T('mem.sec.tags')));
         const tg = el('div', 'mv-tags');
@@ -493,11 +515,13 @@
     $('mv-list').addEventListener('click', (e) => { const r = e.target.closest ? e.target.closest('.mv-row') : null; if (r) select(r.dataset.id); });
     $('mv-detail').addEventListener('click', (e) => {
       const t = e.target.closest ? e.target.closest('button') : null; if (!t) return;
+      if (t.dataset.ext) { window.maru.openMemorySource(t.dataset.ext).catch(() => { /* 열기 실패는 무시 */ }); return; }
       if (t.dataset.id) select(t.dataset.id, { scroll: true });
       else if (t.dataset.tag) setTag(t.dataset.tag === tag ? '' : t.dataset.tag);
     });
     $('mv-q').addEventListener('input', (e) => queueQuery(e.target.value.slice(0, 100)));
     $('mv-tag').addEventListener('change', (e) => setTag(e.target.value));
+    $('mv-hidedep').addEventListener('change', (e) => { hideDep = !!e.target.checked; if (mode === 'list') renderList(); });
     $('mv-mode').addEventListener('click', (e) => { const b = e.target.closest ? e.target.closest('[data-mode]') : null; if (b) setMode(b.dataset.mode); });
     $('mv-mode').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -509,7 +533,7 @@
       isOpen: () => open,
       // 열기: 처음 보는 방식은 목록(initialMode 는 시험 전용). 자료는 열 때마다 새로 받는다.
       show(initialMode) {
-        open = true; $('mem-view').hidden = false; selId = null; query = ''; tag = ''; $('mv-q').value = ''; clearTimeout(searchTimer);
+        open = true; $('mem-view').hidden = false; selId = null; query = ''; tag = ''; $('mv-q').value = ''; clearTimeout(searchTimer); hideDep = true; $('mv-hidedep').checked = true;
         loaded = false; setMode(initialMode === 'graph' ? 'graph' : 'list');
         return load();
       },

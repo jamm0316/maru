@@ -544,6 +544,7 @@ body.mod .kbd{display:inline-block}
 .mv-seg{margin-left:auto}
 .mv-seg .seg-b{flex:none;padding:5px 14px;border-radius:8px}
 .mv-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mv-tools .tog[hidden]{display:none}
 .mv-q,.mv-tag{font:inherit;font-size:13px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:7px 10px}
 .mv-q{flex:1 1 220px;min-width:140px}
 .mv-tag{flex:0 1 190px;max-width:220px}
@@ -566,6 +567,9 @@ body.mod .kbd{display:inline-block}
 .mv-row:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--or) 30%,transparent)}
 .mv-row.sel,.mv-row.sel:hover,.mv-row.sel:focus-visible{border-color:var(--mute);background:var(--sel)}
 .mv-row:hover .mv-tg,.mv-row:focus-visible .mv-tg,.mv-row.sel .mv-tg{background:var(--line2)}
+.mv-row.dep{opacity:.55}
+.mv-r1 .mv-tg{flex:none}
+.mv-src{font-size:12px;color:var(--soft);overflow-wrap:anywhere}
 .mv-r1{display:flex;align-items:center;gap:8px;min-width:0}
 .mv-name{flex:1 1 auto;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mv-date{flex:none;font-size:11px;color:var(--mute);font-family:var(--mono)}

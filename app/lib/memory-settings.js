@@ -18,6 +18,60 @@ const {
   parseYm, hasOwn,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
 
+// OKF 머리말 값(parseMemoryFile 이 이미 걸렀다)을 화면용으로 복사한다. 없으면 빈 값.
+function okfCopy(o) {
+  const x = o || {};
+  return { sources: Array.isArray(x.sources) ? x.sources.slice(0, 5) : [], generated: x.generated || '', verified: x.verified || '', status: x.status || '', staleAfter: x.staleAfter || '' };
+}
+// 한국 시각(Asia/Seoul)의 오늘 날짜 'YYYY-MM-DD'. nowMs 를 주면 그 시각으로(시험용). 한국은 서머타임이 없어 +9시간 고정이다.
+function seoulToday(nowMs) {
+  const t = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return new Date(t + 9 * 3600000).toISOString().slice(0, 10);
+}
+// 신선도(위에서 먼저 맞는 것): 폐기 > 기한 지남(오늘 >= stale_after, 당일 포함) > 유효. today: 'YYYY-MM-DD'. -> 'deprecated' | 'stale' | 'ok'
+function memFreshness(okf, today) {
+  const o = okf || {};
+  if (o.status === 'deprecated') return 'deprecated';
+  if (o.staleAfter && typeof today === 'string' && today >= o.staleAfter) return 'stale';
+  return 'ok';
+}
+// 신뢰: verified 없음 > 'none', check@ > 'check', user@ > 'user'
+function memTrust(okf) {
+  const v = (okf && okf.verified) || '';
+  if (v.startsWith('user@')) return 'user';
+  if (v.startsWith('check@')) return 'check';
+  return 'none';
+}
+// 비밀값처럼 보이는 질의 키(token=·key=·sig= 등). scripts/memmeta.py 의 _URL_SECRET_Q_RE 와 같다
+const URL_SECRET_Q_RE = /[?&;#](?:[A-Za-z0-9_.-]*(?:token|key|secret|passw|pwd|auth|sig|credential)[A-Za-z0-9_.-]*)=/i;
+// 이 맥이나 같은 망을 가리키는 호스트: localhost·.localhost·.local, 루프백·사설·링크 로컬·지정 안 됨 IP(IPv4, IPv6, IPv4 대응 IPv6)
+function memLocalHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/\.+$/, '');
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h === 'local' || h.endsWith('.local')) return true;
+  const v4 = (a) => { const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a); if (!m) return false; const [x, y] = [Number(m[1]), Number(m[2])];
+    return x === 0 || x === 10 || x === 127 || (x === 100 && y >= 64 && y <= 127) || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168); };
+  if (v4(h)) return true;
+  if (h.startsWith('[') && h.endsWith(']')) { // URL 이 IPv6 를 줄인 꼴로 바꿔 준다(예: [::1], [::ffff:7f00:1])
+    const a = h.slice(1, -1);
+    if (a === '::' || a === '::1' || /^f[cd]/.test(a) || /^fe[89a-f]/.test(a) || /^64:ff9b:/.test(a) || /^2002:/.test(a)) return true; // ULA·링크/사이트 로컬·NAT64·6to4(안에 IPv4 를 담는 꼴)
+    const mp = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a);
+    if (mp) { const n1 = parseInt(mp[1], 16); const n2 = parseInt(mp[2], 16); return v4([n1 >> 8, n1 & 255, n2 >> 8, n2 & 255].join('.')); }
+    return /^::ffff:/.test(a) || /^::(\d|[0-9a-f]{1,4}:)/.test(a); // 그 밖의 IPv4 대응·호환 꼴은 넓게 거부한다
+  }
+  return false;
+}
+// 출처 'url:...' 항목 -> 바깥 브라우저로 열 수 있는 https 주소 | ''.
+// 거부: https 가 아닌 것, 사용자 정보(user@)가 든 것, 비밀값 질의가 든 것, 이 맥·사설망을 가리키는 호스트
+function memSourceUrl(src) {
+  if (typeof src !== 'string' || !src.startsWith('url:')) return '';
+  const raw = src.slice(4);
+  if (!/^https:\/\/[^\s]{1,160}$/.test(raw) || URL_SECRET_Q_RE.test(raw)) return '';
+  let dec; try { dec = decodeURIComponent(raw); } catch { return ''; } // 퍼센트 인코딩(to%6Ben=, %26token=)으로 검사를 빠져나가지 않게 푼 꼴도 본다
+  if (URL_SECRET_Q_RE.test(dec)) return '';
+  let u; try { u = new URL(raw); } catch { return ''; }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname || memLocalHost(u.hostname)) return '';
+  return u.href;
+}
 // 파싱된 파일들 -> 화면용 목록. 링크는 main 이 가진 목록(slug, 없으면 이름)으로만 해석한다: 없는 대상·자기 자신·중복은 버린다.
 // id 는 main 이 매긴 것('m0', 'm1', ...)이고 화면은 이것으로만 기억을 가리킨다.
 function buildMemoryModel(files) {
@@ -35,7 +89,7 @@ function buildMemoryModel(files) {
   const ins = list.map(() => []);
   outs.forEach((o, i) => o.forEach((j) => ins[j].push(i)));
   return list.map((f, i) => ({
-    id: 'm' + i, slug: f.slug, name: f.name, description: f.description, titles: { ko: (f.titles && f.titles.ko) || '', en: (f.titles && f.titles.en) || '' }, descs: { ko: (f.descs && f.descs.ko) || '', en: (f.descs && f.descs.en) || '' }, type: f.type, tags: f.tags.slice(), body: f.body, modified: f.modified,
+    id: 'm' + i, slug: f.slug, name: f.name, description: f.description, titles: { ko: (f.titles && f.titles.ko) || '', en: (f.titles && f.titles.en) || '' }, descs: { ko: (f.descs && f.descs.ko) || '', en: (f.descs && f.descs.en) || '' }, type: f.type, tags: f.tags.slice(), body: f.body, modified: f.modified, okf: okfCopy(f.okf),
     out: outs[i].map((j) => 'm' + j), in: ins[i].map((j) => 'm' + j),
   }));
 }
@@ -825,7 +879,7 @@ function calChooseReader(i) {
 }
 
 const api = {
-  buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
+  memFreshness, memTrust, seoulToday, memSourceUrl, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
   graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,

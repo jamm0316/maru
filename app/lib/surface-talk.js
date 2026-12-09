@@ -761,7 +761,7 @@ function talkMarks(lines) {
 }
 // @MX:ANCHOR [read-react] 답변의 반응 표지 줄 해석
 // @MX:SPEC docs/specs/reading-view.md
-// 마루의 이모지 반응(R41): 답변 글의 첫 줄이나 마지막 줄이 `<!-- maru-react: 👍 -->` 하나뿐이면 그 줄을 떼고 이모지를 돌려준다.
+// 마루의 이모지 반응(R42): 답변 글의 첫 줄이나 마지막 줄이 `<!-- maru-react: 👍 -->` 하나뿐이면 그 줄을 떼고 이모지를 돌려준다.
 // 이모지 글자(그림 문자·피부색·ZWJ·변형 선택자·국기 글자)만 받는다. 아니면 글을 그대로 두고 react 는 ''. 코드 블록 안의 줄은 첫·끝 줄이 될 수 없어(펜스가 감싼다) 따로 보지 않는다
 const READ_REACT_MAX = 32;
 const READ_REACT_LINE = /^<!--\s*maru-react:\s*(\S+)\s*-->$/;
@@ -840,7 +840,7 @@ function talkParse(text, opts) {
         if (items.length && userChars + nc > userTotalMax) { more = true; break; }
       } else {
         if (items.length && blocks >= blocksMax) { more = true; break; } // 이미 상한: 답변을 해석하지 않고 멈춘다
-        const rx = c.lost ? { text: '', react: '' } : readReactOf(c.text); // 마루의 반응 표지 줄은 그리지 않고 react 로 넘긴다(R41)
+        const rx = c.lost ? { text: '', react: '' } : readReactOf(c.text); // 마루의 반응 표지 줄은 그리지 않고 react 로 넘긴다(R42)
         const m = c.lost ? { blocks: [], truncated: false } : mdParse(rx.text);
         it = { role: 'assistant', at: c.at, blocks: m.blocks, truncated: m.truncated };
         if (rx.react) it.react = rx.react;
