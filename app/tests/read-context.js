@@ -1264,7 +1264,7 @@ t('dogBreed: 같은 id 는 같은 종류, 메인은 골든, 잘못된 id 는 푸
   assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), L.DOG_SUB[1]);
   for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_SUB[i]);
 });
-t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, 나머지는 멈춘 채 자며, reduced 면 첫 장이다', () => {
+t('dogPose: busy 는 달리고, waiting 은 앉아 헥헥대고, idle·turnEnded 는 앉아 꼬리를 흔들고, 나머지는 멈춘 채 자며, reduced 면 첫 장이다', () => {
   assert.strictEqual(L.DOG_RUN_N, 8);
   assert.strictEqual(L.DOG_SIT_N, 2); assert.strictEqual(L.DOG_SLEEP_N, 2);
   assert.strictEqual(L.DOG_PANT_MS, 150); assert.strictEqual(L.DOG_BREATH_MS, 1400);
@@ -1272,32 +1272,37 @@ t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, 
   assert.strictEqual(L.dogPose({ a1: 44.9 }, 'busy'), 'run0');
   assert.strictEqual(L.dogPose({ a1: 359.9 }, 'busy'), 'run7');
   [[0, 'sit0'], [149, 'sit0'], [150, 'sit1'], [300, 'sit0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, 'waiting'), p, 'waiting ' + t0));
-  for (const m of ['idle', 'turnEnded']) [[0, 'sleep0'], [1400, 'sleep1'], [2800, 'sleep0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m), p, m + ' ' + t0));
+  for (const m of ['idle', 'turnEnded']) [[0, 'wag0'], [349, 'wag0'], [350, 'wag1'], [700, 'wag0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m), p, m + ' ' + t0));
   for (const m of ['exited', 'pending', 'unavailable', 'unknown', 'none']) for (const t0 of [0, 1400, 2800]) assert.strictEqual(L.dogPose({ t: t0, a1: 100 }, m), 'sleep0', m + ' 는 숨 없이 잔다 ' + t0);
-  for (const bad of [null, undefined, {}, { t: 'x' }, { t: NaN }]) { assert.strictEqual(L.dogPose(bad, 'waiting'), 'sit0'); assert.strictEqual(L.dogPose(bad, 'idle'), 'sleep0'); }
+  for (const bad of [null, undefined, {}, { t: 'x' }, { t: NaN }]) { assert.strictEqual(L.dogPose(bad, 'waiting'), 'sit0'); assert.strictEqual(L.dogPose(bad, 'idle'), 'wag0'); }
   const r = L.stepRing(L.ringInit(), 500, 'busy', true);
   assert.strictEqual(L.dogPose(r, 'busy'), 'run0');
   assert.strictEqual(L.dogPose(r, 'waiting'), 'sit0');
-  assert.strictEqual(L.dogPose(r, 'idle'), 'sleep0');
-  assert.strictEqual(L.dogPose(r, 'idle', 2), 'rest0');
+  assert.strictEqual(L.dogPose(r, 'idle'), 'wag0');
+  assert.strictEqual(L.dogPose(r, 'idle', 2), 'perk0');
 });
-t('dogPose: 입력 대기인데 백그라운드 작업(bg>0)이 돌면 달리지 않고 엎드려 깨어 쉰다(700ms 마다 2장)', () => {
-  assert.strictEqual(L.DOG_REST_N, 2); assert.strictEqual(L.DOG_REST_MS, 700);
-  for (const m of ['idle', 'turnEnded']) [[0, 'rest0'], [699, 'rest0'], [700, 'rest1'], [1400, 'rest0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m, 1), p, m + ' ' + t0));
-  for (const bg of [0, -1, 1.5, '2', null, undefined, NaN]) assert.strictEqual(L.dogPose({ t: 0 }, 'idle', bg), 'sleep0', 'bg ' + String(bg) + ' 는 그대로 잔다');
+t('dogPose: 입력 대기인데 백그라운드 작업(bg>0)이 돌면 달리지 않고 귀를 쫑긋 세운 채 꼬리를 흔든다(350ms 마다 2장)', () => {
+  assert.strictEqual(L.DOG_WAG_N, 2); assert.strictEqual(L.DOG_WAG_MS, 350);
+  for (const m of ['idle', 'turnEnded']) [[0, 'perk0'], [349, 'perk0'], [350, 'perk1'], [700, 'perk0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m, 1), p, m + ' ' + t0));
+  for (const bg of [0, -1, 1.5, '2', null, undefined, NaN]) assert.strictEqual(L.dogPose({ t: 0 }, 'idle', bg), 'wag0', 'bg ' + String(bg) + ' 는 귀를 세우지 않는다');
   assert.strictEqual(L.dogPose({ a1: 90 }, 'busy', 3), 'run2', 'busy 는 bg 와 상관없이 달린다');
   assert.strictEqual(L.dogPose({ t: 150 }, 'waiting', 3), 'sit1', 'waiting 은 bg 와 상관없이 앉는다');
   for (const m of ['exited', 'pending', 'unavailable', 'unknown', 'none']) assert.strictEqual(L.dogPose({ t: 700 }, m, 2), 'sleep0', m);
 });
-t('dogsprites.js: 깨어 쉬기(rest)는 z 가 없고 머리를 들어 자기(sleep0)와 모양이 다르며, rest0 과 rest1 이 다르다', () => {
+t('dogsprites.js: 입력 대기(wag)는 꼬리가 움직이고, 귀 쫑긋(perk)은 같은 장에 귀만 더 세우며, 헥헥(sit0)과 다르다', () => {
   const S = require('../renderer/dogsprites.js');
   const top = (f) => f.findIndex((r) => r.includes('x'));
+  const count = (f) => f.join('').split('x').length - 1;
   for (const b of Object.keys(S.FRAMES)) {
-    const [r0, r1] = S.FRAMES[b].rest; const sl = S.FRAMES[b].sleep[0];
-    assert.strictEqual(S.frameOf(b, 'rest1'), r1, b + ' frameOf rest1');
-    assert.ok(top(r0) > top(sl), b + ' rest 에는 머리 위 z 가 없다');
-    assert.notDeepStrictEqual(r0, sl, b + ' rest0 은 sleep0 과 다르다');
-    assert.notDeepStrictEqual(r0, r1, b + ' rest0 과 rest1 은 다르다');
+    const [w0, w1] = S.FRAMES[b].wag; const [p0, p1] = S.FRAMES[b].perk;
+    assert.strictEqual(S.frameOf(b, 'wag1'), w1, b + ' frameOf wag1'); assert.strictEqual(S.frameOf(b, 'perk0'), p0, b + ' frameOf perk0');
+    assert.notDeepStrictEqual(w0, w1, b + ' wag0 과 wag1 은 다르다(꼬리)');
+    assert.notDeepStrictEqual(w0, S.FRAMES[b].sit[0], b + ' wag0 은 헥헥 sit0 과 다르다');
+    for (const [w, p] of [[w0, p0], [w1, p1]]) {
+      assert.ok(top(p) < top(w), b + ' perk 는 귀가 머리 위로 선다');
+      assert.ok(count(p) > count(w), b + ' perk 는 wag 에 점을 더한다');
+      for (let y = 0; y < 40; y++) for (let x = 0; x < 56; x++) if (w[y][x] === 'x') assert.strictEqual(p[y][x], 'x', b + ' perk 는 wag 의 점을 지우지 않는다');
+    }
   }
 });
 t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STATUS 는 canvas 를 쓴다', () => {
@@ -1310,21 +1315,22 @@ t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STA
   assert.ok(!core.includes('<svg'), '#core 안에 svg 가 없다');
   assert.ok(h.indexOf('lib.js') < h.indexOf('dogsprites.js') && h.indexOf('dogsprites.js') < h.indexOf('src="renderer.js"'), '스크립트 순서: lib.js, dogsprites.js, renderer.js');
 });
-t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2 + 깨어 쉬기 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
+t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2 + 꼬리 흔들기 2 + 귀 쫑긋 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
   const S = require('../renderer/dogsprites.js');
   const css = paletteRead('style.css');
   const rootBody = css.slice(css.indexOf(':root{'), css.indexOf('}', css.indexOf(':root{')));
   assert.strictEqual(S.W, 56); assert.strictEqual(S.H, 40); assert.strictEqual(S.RUN_N, 8); assert.strictEqual(S.RUN_N, L.DOG_RUN_N);
-  assert.strictEqual(S.SIT_N, L.DOG_SIT_N); assert.strictEqual(S.SLEEP_N, L.DOG_SLEEP_N); assert.strictEqual(S.REST_N, L.DOG_REST_N);
+  assert.strictEqual(S.SIT_N, L.DOG_SIT_N); assert.strictEqual(S.SLEEP_N, L.DOG_SLEEP_N); assert.strictEqual(S.WAG_N, L.DOG_WAG_N);
   assert.deepStrictEqual(Object.keys(S.FRAMES).sort(), ['beagle', 'corgi', 'golden', 'maltese', 'poodle']);
   for (const b of Object.keys(S.FRAMES)) {
     assert.strictEqual(S.FRAMES[b].run.length, 8, b + ' run');
     assert.strictEqual(S.FRAMES[b].stand.length, 2, b + ' stand');
     assert.strictEqual(S.FRAMES[b].sit.length, 2, b + ' sit');
     assert.strictEqual(S.FRAMES[b].sleep.length, 2, b + ' sleep');
-    assert.strictEqual(S.FRAMES[b].rest.length, 2, b + ' rest');
+    assert.strictEqual(S.FRAMES[b].wag.length, 2, b + ' wag');
+    assert.strictEqual(S.FRAMES[b].perk.length, 2, b + ' perk');
     const pal = S.PALETTE[b];
-    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep, ...S.FRAMES[b].rest].entries()) {
+    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep, ...S.FRAMES[b].wag, ...S.FRAMES[b].perk].entries()) {
       assert.strictEqual(f.length, 40, b + ' ' + i + ' 줄 수');
       for (const row of f) {
         assert.strictEqual(row.length, 56, b + ' ' + i + ' 글자 수');
@@ -1344,7 +1350,7 @@ t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레�
   const css = paletteRead('style.css');
   for (const b of Object.keys(S.FRAMES)) {
     assert.deepStrictEqual(S.PALETTE[b], { x: '--dog-run' }, b + ' 색표');
-    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep, ...S.FRAMES[b].rest].entries()) {
+    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep, ...S.FRAMES[b].wag, ...S.FRAMES[b].perk].entries()) {
       assert.ok(f.join('').split('').every((ch) => ch === '.' || ch === 'x'), b + ' ' + i + ' 에 x 와 . 외 글자');
       assert.ok(f.join('').includes('x'), b + ' ' + i + ' 가 비어 있다');
     }
