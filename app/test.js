@@ -280,7 +280,7 @@ t('읽기 화면 파일 놓기: 경로 글·받는 상태·분류·끼워 넣기
   // 배선(정적): main 은 글만 돌려주고 터미널·표지를 건드리지 않는다
   const nodefs = require('fs'); const mainSrc = nodefs.readFileSync(__dirname + '/main.js', 'utf8'); const renSrc = srcText('renderer/renderer.js');
   const h = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('read:drop-paths'"), mainSrc.indexOf("// ---- 원격 제어(Remote Control) 토글"));
-  assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id === activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
+  assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id === S\.activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
   assert.ok(!/term\.write|markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
   assert.ok(renSrc.includes('window.maru.readDropPaths(id, others)') && renSrc.includes('Lib.readDropInsert(') && renSrc.includes('window.maru.readPasteBytes(id, new Uint8Array(await file.arrayBuffer()))'));
   assert.ok(/document\.execCommand\('insertText', false, r\.put\)/.test(renSrc) && /setRangeText\(r\.put, r\.at, r\.at/.test(renSrc) && /readDropPut\(r\); readNoteKey/.test(renSrc), '넣기는 되돌리기 기록에 남는 길');
@@ -340,7 +340,7 @@ t('드롭·파티·모델 정적 검사: 좁은 preload, sender 검사, textCont
   const rd = srcText('renderer/renderer.js');
   assert.ok(/webUtils\.getPathForFile/.test(pre) && !/readFile|createReadStream/.test(pre));
   const h = main.split("ipcMain.handle('files:drop'")[1].split('\n});')[0];
-  assert.ok(/wsFrom\(e, id\)/.test(h) && /id !== activeId|w\.id !== activeId/.test(h) && /lstatSync/.test(h) && !/realpath/.test(h) && /w\.bracketed/.test(h) && /buildDropPaste/.test(h));
+  assert.ok(/wsFrom\(e, id\)/.test(h) && /id !== S\.activeId|w\.id !== S\.activeId/.test(h) && /lstatSync/.test(h) && !/realpath/.test(h) && /w\.bracketed/.test(h) && /buildDropPaste/.test(h));
   assert.ok(!/\\r|\\n/.test(h.split('buildDropPaste')[1] || ''), 'Enter 를 보내지 않는다');
   assert.ok(/pathInside\(real, fs\.realpathSync\(path\.join\(claudeDir\(\), 'projects'\)\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
   assert.ok(/TEST_UI = !app\.isPackaged && \[[^\]]*'party'/.test(main));
@@ -1279,8 +1279,8 @@ t('stepRing: reduced-motion 이면 정지 상태', () => {
 });
 t('main.js: 시스템 종료(powerMonitor shutdown)는 확인 창 없이 종료 허용', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
-  assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ quitting = true; cleanup\(\); \}\)/.test(main));
-  assert.ok(/before-quit[\s\S]{0,80}if \(quitting\) return;/.test(main));
+  assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; cleanup\(\); \}\)/.test(main));
+  assert.ok(/before-quit[\s\S]{0,80}if \(S\.quitting\) return;/.test(main));
 });
 
 // ---- 동작 결정·복원·id 검증 ----
@@ -1343,7 +1343,7 @@ t('작업 공간 상태 문구(시작 전·사용 불가)와 요약', () => {
 });
 t('main.js: 설치 때 종료 확인 생략(beforeQuit)·종료 경로·화면 복구·패키징 스모크', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
-  assert.ok(/installAndRelaunch\(upd\.dmgPath, \{ beforeQuit: \(\) => \{ quitting = true; \} \}\)/.test(main));
+  assert.ok(/installAndRelaunch\(upd\.dmgPath, \{ beforeQuit: \(\) => \{ S\.quitting = true; \} \}\)/.test(main));
   assert.ok(main.includes("'render-process-gone'") && main.includes("'unresponsive'"));
   assert.ok(/function killAllSync[\s\S]*SIGHUP[\s\S]*Atomics\.wait[\s\S]*SIGKILL/.test(main));
   assert.ok(/if \(app\.isPackaged\) \{ app\.exit\(ROOT \? 0 : 1\); return; \}/.test(main)); // 패키징 스모크는 한 줄 뒤 바로 종료
@@ -1585,7 +1585,7 @@ t('ttlCache: 처음 호출·TTL 안·TTL 밖·reset (cache 교체 회귀 방지�
 });
 t('main.js: 프로젝트·기억 캐시는 refresh 가 교체하는 cache 객체 밖에 있다', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
-  const lit = /let cache = \{[\s\S]*?\n\};/.exec(main)[0];
+  const lit = /\n {2}cache: \{[\s\S]*?\n {2}\},/.exec(main)[0];
   assert.ok(!/memMetas|projRaw|projList|projView/.test(lit), 'cache 리터럴에 프로젝트·기억 캐시가 있으면 refresh 의 cache = {...} 가 지운다');
   assert.ok(/const memMetasCache = L\.ttlCache\(/.test(main) && /const proj = \{/.test(main));
   assert.ok(!/cache\.(memMetas|projRaw|projList|projView)/.test(main));
@@ -2216,7 +2216,7 @@ t('main·preload·renderer 정적 검사: 완료/안 함 IPC 와 UI', () => {
   const rd = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(__dirname, 'renderer', 'style.css'), 'utf8');
   for (const ch of ['todos:mark', 'todos:undo']) { assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch); assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', \\(e,[^)]*\\) => \\{\\n  if \\(!fromMain\\(e\\)").test(main), 'sender 검사 ' + ch); }
   const h = main.split("ipcMain.handle('todos:mark'")[1].split('\n});')[0];
-  assert.ok(/L\.matchTodo\(cache\.todos, index, shown\)/.test(h) && /L\.makeTodoDone\(item, kind/.test(h)); // 기록은 main 의 항목 값으로(동작은 makeTodoDone 시험이 본다)
+  assert.ok(/L\.matchTodo\(S\.cache\.todos, index, shown\)/.test(h) && /L\.makeTodoDone\(item, kind/.test(h)); // 기록은 main 의 항목 값으로(동작은 makeTodoDone 시험이 본다)
   assert.ok(/commitTodoDone[\s\S]*PERSIST && \(!ROOT \|\| !L\.saveTodoDone/.test(main) && /r\.status === 'corrupt' && PERSIST/.test(main.split('function loadTodoDone')[1].split('\n}')[0])); // 스모크·시험에서는 쓰지 않는다
   assert.ok(/applyTodoFilter\(\);\n    loadProjState\(\);/.test(main)); // 프로젝트 요약(남은 일 N)은 걸러 낸 목록으로
   assert.ok(/recentMarks\.has\(id\)/.test(main));
@@ -2380,7 +2380,7 @@ t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·request-skill �
   assert.ok(I.t('ko', 'dlg.sqInstall.detail', { slug: 'x', n: 1, roster: 'R' }).includes('자동 검사에서 위험 신호가 발견되지 않았습니다(본문은 직접 확인하세요)'));
   assert.ok(/마루 폴더/.test(I.STR.ko['inbox.err.risky']) && /Maru folder/.test(I.STR.en['inbox.err.risky']));
   assert.ok(/내장 스쿼드와 같은 이름/.test(I.STR.ko['inbox.builtin']));
-  assert.ok(/inbox-seen\.json/.test(sec) && /L\.seenToStore\(cache\.notifs, now\)/.test(sec)); // 3: 본 기준은 min(최근 알림, 지금)
+  assert.ok(/inbox-seen\.json/.test(sec) && /L\.seenToStore\(S\.cache\.notifs, now\)/.test(sec)); // 3: 본 기준은 min(최근 알림, 지금)
 });
 t('inbox: trashProposalDir 는 폴더를 휴지 폴더로 옮기고 링크·나쁜 slug·링크 휴지는 거부한다', () => {
   const base = fs.mkdtempSync(path.join(tmp, 'prop-t-')); const trash = path.join(tmp, 'trash-' + Date.now());
@@ -4181,7 +4181,7 @@ t('팀 기능의 main·preload 배선(원문 검사): 보낸 이를 확인하고
   for (const lg of ['ko', 'en']) { const line = I.t(lg, 'proj.new.askLine'); assert.strictEqual(L.readFillClean(line), line); assert.ok(L.isSafeQuestStart(line) && !/[|\n]/.test(line)); } // 띠 정리를 지나도 글이 그대로다
   const a = main.slice(main.indexOf("ipcMain.handle('child:answer'"), main.indexOf("ipcMain.handle('child:answer'") + 1800);
   assert.ok(/fromMain\(e\)/.test(a) && /readSquadsNow\(\)/.test(a) && /L\.consentChoice\(/.test(a) && /finishConsent\(c, 'open', fresh\.squad\)/.test(a));
-  assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'squadnew'/.test(main) && /let fakeConsent = !app\.isPackaged && TEST_UI === 'hierarchy'/.test(main));
+  assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'squadnew'/.test(main) && /S\.fakeConsent = !app\.isPackaged && TEST_UI === 'hierarchy'/.test(main));
   assert.ok(/squad: w\.origin === 'child' \? w\.squad : null/.test(main) && /launchChild\(par, d\.req, d\.real, item\.name, ans\.squad\)/.test(main));
   assert.ok(/textContent/.test(rd) && !/innerHTML/.test(rd.slice(rd.indexOf('function paintTeams'), rd.indexOf('async function answerConsent'))));
   for (const k of ['squad.add.aria', 'squadnew.title', 'squadnew.label', 'squadnew.hint', 'squadnew.ok', 'squadnew.askLine', 'consent.team', 'consent.team.none', 'consent.team.suggested', 'consent.team.hint', 'ws.team.aria']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k) !== k, lg + ' ' + k);
@@ -4726,7 +4726,7 @@ t('calChooseReader: 패키징 또는 개발 옵트인 + 일반 파일·실행 �
 });
 t('캘린더 도우미 경로: execFile 인자 배열·셸 없음, 일정은 디스크·로그에 쓰지 않음, 읽기 함수 한 곳', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
-  const a = main.indexOf('async function calRead('); const b = main.indexOf('let cal = { pending', a);
+  const a = main.indexOf('async function calRead('); const b = main.indexOf('let calRun = null', a);
   assert.ok(a > 0 && b > a);
   const body = main.slice(a, b);
   assert.ok(/exec\(helper, hargs,/.test(body) && /L\.calHelperArgs\(/.test(body));
@@ -4741,7 +4741,7 @@ t('캘린더 도우미 경로: execFile 인자 배열·셸 없음, 일정은 디
   const ch = main.slice(main.indexOf('function calHelperChoice('), a);
   assert.ok(/app\.isPackaged && process\.env\.MARU_APP_CAL_HELPER !== '1'\) return null/.test(ch) && /lstatSync\(helper\)/.test(ch) && !/calPerm/.test(main));
   assert.ok(/'status'/.test(main) && /L\.calStatusWord\(/.test(main)); // 설정 줄은 status 로 확인
-  assert.ok(/function calDropAll\(\) \{ cal = \{ pending: false, ok: false, events: \[\] \}; calMonths\.clear\(\); calDays\.clear\(\)/.test(main) && /if \(!profile \|\| !profile\.calendar\) \{ calDropAll\(\);/.test(main)); // 꺼지면 캐시 폐기
+  assert.ok(/function calDropAll\(\) \{ S\.cal = \{ pending: false, ok: false, events: \[\] \}; calMonths\.clear\(\); calDays\.clear\(\)/.test(main) && /if \(!S\.profile \|\| !S\.profile\.calendar\) \{ calDropAll\(\);/.test(main)); // 꺼지면 캐시 폐기
   assert.ok(/if \(r\.perm\) c\.events = \{\}/.test(main) && /if \(r\.perm\) \{ c\.busy = false;[^\n]*c\.events = \[\]/.test(main) && /w === 'denied'\) \{ calDropAll\(\)/.test(main) && /calLastFail \? row\('cal', 'need', 'cal\.fail'/.test(main)); // 권한 없음이면 옛 일정 폐기, 요청 실패면 실패 줄
   assert.ok(/calOn = \(\) => FAKE_DAY \|\| \(!SMOKE/.test(main));
 });
@@ -5089,7 +5089,7 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   assert.ok(/L\.rcCanSend\(/.test(fn) && /L\.rcCanSendConfirmed\(/.test(fn) && /confirmBox\(tr\('rc\.confirm\.title'\)/.test(fn) && !/setTimeout/.test(fn), '확인 창 한 번, 시간 제한 없음');
   assert.ok(/trackRc\(\);/.test(main) && /sendToRenderer\('ui:rc-fail', w\.id\)/.test(main) && /L\.rcOnFailed\(/.test(main));
   assert.ok(/onRcFail/.test(pre) && /window\.maru\.onRcFail\(/.test(rd) && /termOpenFocus\(\)/.test(rd.slice(rd.indexOf('async function rcClick'), rd.indexOf('window.maru.onRcFail'))), '성공하면 터미널을 열고 포커스');
-  assert.ok(/picking \|\| closing \|\| quitAsking \|\| restarting/.test(fn) && /w\.id !== activeId/.test(fn) && /L\.rcCanSend\(/.test(fn) && /sendCtxOf\(w, now\), view \}/.test(fn));
+  assert.ok(/S\.picking \|\| S\.closing \|\| S\.quitAsking \|\| S\.restarting/.test(fn) && /w\.id !== S\.activeId/.test(fn) && /L\.rcCanSend\(/.test(fn) && /sendCtxOf\(w, now\), view \}/.test(fn));
   assert.ok(!/typedN/.test(fn.replace(/\/\/.*/g, '')), 'typedN 은 올리지 않는다');
   const ctx = main.slice(main.indexOf('function sendCtxOf('), main.indexOf('function rcToggle(')); // rcToggle 과 읽기 화면 입력창이 같이 쓰는 입력 모음
   assert.ok(/L\.fillStep\(/.test(ctx) && /claudeUpNow\(w\)/.test(ctx), 'none 의 준비 판정은 prefillChild 와 같은 fillStep');
@@ -6984,7 +6984,7 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   const send = main.slice(main.indexOf("ipcMain.handle('read:send'"), main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기'));
   assert.ok(send.includes("if (rt === 'busy') return readSendBusy(w, c.text, { now: arg.now === true })") && /if \(can\.reason === 'busy' && !readScreenOk\(can, c\)\) return \{ route: 'busy', can \};/.test(srcText('lib.js')));
   assert.ok(send.indexOf('readSendWithImages(w, arg)') < send.indexOf('readSendBusy(') && send.indexOf('L.slashCmdOf(c.text)') < send.indexOf('readSendBusy('), '이미지·슬래시는 작업 중 길로 가지 않는다');
-  assert.ok(main.includes('const sleepMs =') && main.includes('bs: w.id === activeId && w.term ?'));
+  assert.ok(main.includes('const sleepMs =') && main.includes('bs: w.id === S.activeId && w.term ?'));
 });
 t('작업 중 보내기 화면: 문구 짝·Cmd+Enter 처리·개발용 화면', () => {
   const src = srcText('renderer/renderer.js'); const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const pre = fs.readFileSync(path.join(__dirname, 'preload.js'), 'utf8');
@@ -7293,7 +7293,7 @@ t('Esc 로 끊은 턴: 직전에 보낸 글을 읽기 입력창에 되돌린다(
   assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(L.READ_SEND_MAX + 5)).text.length, L.READ_SEND_MAX);
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = srcText('renderer/renderer.js');
   assert.ok(main.includes("const back = clean ? talkLastUserTextOf(w) : null;") && main.includes('return back ? { ok: true, restored: back } : { ok: true };'), '읽기 화면 멈추기: 상자가 비었어도 직전 글을 돌려준다');
-  assert.ok(main.includes('eb: w.id === activeId && w.term ? escBackOf(w, now) : null') && main.includes('L.escInterrupted(readAgentState(w), w.escAt, now)'));
+  assert.ok(main.includes('eb: w.id === S.activeId && w.term ? escBackOf(w, now) : null') && main.includes('L.escInterrupted(readAgentState(w), w.escAt, now)'));
   const tick = ren.slice(ren.indexOf('function readEscBackTick('), ren.indexOf('async function readStopNow('));
   assert.ok(tick.includes("readTa.value !== '' || readAtts.length > 0) return;") && tick.includes('readEscBackSeen.set(aw.id, eb.at)') && !tick.includes('window.maru'), '입력창이 비었을 때 한 번만 채우고 터미널에는 쓰지 않는다');
 });
@@ -7724,8 +7724,8 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   assert.ok(main.includes("cmdItemsOf(w) { // 작업 공간의 명령 목록") && main.includes("return { items: cmdItemsOf(w) };"));
   assert.ok(h.includes("c.text.includes('\\n')) return { ok: false, reason: 'invalid' }"));
   // 슬래시가 아닌 글의 경로: 기존 줄들이 그대로 있고 순서도 같다
-  const tail = h.slice(h.indexOf('  if (SMOKE || FAKE_READ_SEND) return { ok: true };\n  if (w.id !== activeId'));
-  assert.ok(tail.startsWith('  if (SMOKE || FAKE_READ_SEND) return { ok: true };\n  if (w.id !== activeId || picking || closing || quitAsking || restarting) return { ok: false, reason: \'invalid\' };\n  const now = Date.now();\n  const can = L.readCanSend(readCtxOf(w, now));'));
+  const tail = h.slice(h.indexOf('  if (SMOKE || FAKE_READ_SEND) return { ok: true };\n  if (w.id !== S.activeId'));
+  assert.ok(tail.startsWith('  if (SMOKE || FAKE_READ_SEND) return { ok: true };\n  if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: \'invalid\' };\n  const now = Date.now();\n  const can = L.readCanSend(readCtxOf(w, now));'));
   assert.ok(tail.includes("return readSendFirst(w, c.text);") && tail.includes("const data = '\\x1b[200~' + c.text + '\\x1b[201~\\r';"));
   assert.ok(h.includes('if (Array.isArray(arg.tokens) && arg.tokens.length > 0) return readSendWithImages(w, arg);')); // 이미지 길 입구는 그대로
   assert.ok(main.includes("ipcMain.handle('read:commands'") && main.slice(main.indexOf("ipcMain.handle('read:commands'")).startsWith("ipcMain.handle('read:commands', (e, id) => {\n  const w = wsFrom(e, id);"));
@@ -7738,7 +7738,7 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   assert.ok(main.includes('async function readSendChecked(w, text, gate, opts)') && main.includes('plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok'));
   // 표지: 상태 파일을 지우는 곳에서 지우고 24시간 정리에 든다
   assert.ok(main.includes("replace(/\\.json$/, '.sess')") && main.includes("name.endsWith('.sess')") && main.includes('const sl = sessLive(w);') && main.includes('L.sessCtx(cx, sl,'));
-  assert.ok(main.includes("sess: w.id === activeId && w.term ? sessView(w, now) : null"));
+  assert.ok(main.includes("sess: w.id === S.activeId && w.term ? sessView(w, now) : null"));
 });
 t('slash 연결: 표지 없는 문맥은 readCtxBase 그대로', () => {
   const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8');
@@ -8113,7 +8113,7 @@ t('/clear 뒤 이전 대화 다시 열기(R36): 옛 세션 id 를 적는 조건�
   assert.ok(main.includes("if (!dec || dec.action !== 'resume') return;"), '대화 기록이 없는 세션은 적지 않는다');
   assert.ok(main.includes('if (dec.recent && !w.prevClearSid && !(await confirmBox('), '/clear 로 적은 세션은 이 탭의 것이다: 다른 곳에서 열려 있는지 묻지 않는다');
   assert.ok(main.includes('if (L.prevSidDrop(sid, w.prevSid, w.prevSid ? w.prevClearSid : null)) { w.prevSid = null; w.prevClearSid = null; changed = true; }'));
-  assert.ok(main.includes('prevClear: !!w.prevSid && !!w.prevClearSid && w.id === activeId,'));
+  assert.ok(main.includes('prevClear: !!w.prevSid && !!w.prevClearSid && w.id === S.activeId,'));
   const r = srcText('renderer/renderer.js');
   assert.ok(r.includes("res = await window.maru.resumePrevious(id);") && r.includes("el('button', 'btn read-prev-btn', T('read.prev.open'))"));
   for (const k of ['read.cleared', 'read.prev.open', 'read.prev.fail', 'read.prev.gone']) for (const lang of ['ko', 'en']) { const v = I.STR[lang][k]; assert.ok(typeof v === 'string' && v !== '' && !/Claude/.test(v), lang + ' ' + k); }
@@ -8710,11 +8710,11 @@ t('읽기 화면 다시 시작: main·렌더러·문구 연결', () => {
   assert.ok(/w\.restartTicket = \{ src: 'resume-prev'/.test(main), 'ws:resume-prev 표지의 출처');
   assert.ok(/endedResumeCached\(w, now\)/.test(main) && (main.match(/readEndedOf\(w, now\)/g) || []).length >= 1 && !/endedResumeOf\(w\)\.ok\)\), \/\/ 읽기 화면/.test(main), 'wsView 는 캐시를 쓴다');
   assert.ok(/wsFrom\(e, arg\.id\)/.test(h) && /arg\.mode !== 'new' && arg\.mode !== 'resume'/.test(h) && /reason: 'busy-ui'/.test(h) && /reason: 'rate'/.test(h) && /reason: 'not-ended'/.test(h));
-  assert.ok(/openingTodo/.test(h) && /w\.id !== activeId/.test(h));
+  assert.ok(/openingTodo/.test(h) && /w\.id !== S\.activeId/.test(h));
   assert.ok(h.includes("sendToRenderer('pty:restart-request', w.id)") && !/\.term\.write|\.write\(/.test(h), 'pty 에 직접 쓰지 않는다');
   assert.ok(!/arg\.sid|arg\.session/.test(h), '세션 id 는 렌더러에서 받지 않는다');
   assert.ok(h.indexOf('readEndedOf(w, t)') < h.indexOf('endedResumeOf(w)'), '이어 열기 검증 전에 끝났는지 다시 판정한다');
-  assert.ok(/const ended = w\.id === activeId && readEndedOf\(w, now\); return \{ ended, endedResume:/.test(main));
+  assert.ok(/const ended = w\.id === S\.activeId && readEndedOf\(w, now\); return \{ ended, endedResume:/.test(main));
   assert.ok(/TEST_UI === 'readended'\) return true/.test(main) && /TEST_UI === 'readended'\) return \{ ok: true/.test(main));
   assert.ok(/const TEST_UI = [^\n]*'readended'/.test(main) && /FAKE_TALK = [^\n]*'readended'/.test(main) && /FAKE_READ_SEND = [^\n]*'readended'/.test(main));
   assert.ok(/readRestart: \(id, mode\)[^\n]*'read:restart'/.test(pre) && !/readRestart:[^\n]*sid/i.test(pre));
@@ -8767,9 +8767,9 @@ t('채울 글 띠: main·렌더러·preload·문구 연결(원문 검사)', () =
   const dp = main.slice(main.indexOf('function deliverPrompt'), main.indexOf("ipcMain.on('read:on'"));
   assert.ok(!/term\.write|w\.draft|markIn|typedN/.test(dp), '띠는 터미널에 쓰지 않고 초안 표지·입력 집계를 건드리지 않는다');
   assert.ok(/ipcMain\.on\('read:on', \(e, id, on\) => \{\s*const w = wsFrom\(e, id\);\s*if \(!w \|\| typeof on !== 'boolean'\) return;/.test(main));
-  for (const ch of ['read:fill-take', 'read:fill-drop']) { const i = main.indexOf("ipcMain.handle('" + ch + "'"); assert.ok(i > 0, ch); const h = main.slice(i, i + 700); assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id !== activeId/.test(h) && /L\.readFillTake\(w\.readFills, fid\)/.test(h), ch); }
+  for (const ch of ['read:fill-take', 'read:fill-drop']) { const i = main.indexOf("ipcMain.handle('" + ch + "'"); assert.ok(i > 0, ch); const h = main.slice(i, i + 700); assert.ok(/wsFrom\(e, id\)/.test(h) && /w\.id !== S\.activeId/.test(h) && /L\.readFillTake\(w\.readFills, fid\)/.test(h), ch); }
   assert.ok(main.includes('w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다') && main.includes('w.readFills = []; // pty 가 끝났다: 띠를 비운다'));
-  assert.ok(/fills: w\.id === activeId \? L\.readFillView\(w\.readFills\) : \[\]/.test(main));
+  assert.ok(/fills: w\.id === S\.activeId \? L\.readFillView\(w\.readFills\) : \[\]/.test(main));
   assert.ok(/par\.term && par\.readOn === true\) notified = deliverPrompt\(par, line\)\.ok/.test(main), 'sub:open 알림은 읽기 화면이면 일하는 중이어도 띠로 남긴다');
   assert.ok(/readOn: \(id, on\)[^\n]*'read:on'[^\n]*on === true/.test(pre) && /readFillTake: \(id, fid\)[^\n]*'read:fill-take'/.test(pre) && /readFillDrop: \(id, fid\)[^\n]*'read:fill-drop'/.test(pre));
   assert.ok(!/readFillTake:[^\n]*text/i.test(pre), '렌더러가 글을 보내지 않는다');
@@ -8857,7 +8857,7 @@ t('띠·카드 보강: 터미널 길은 예전 검사를 그대로 하고, 읽�
   const sk = part("ipcMain.handle('inbox:request-skill'", '// "스쿼드 만들기" 요청');
   assert.ok(sk.includes("if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' }") && sk.includes('deliverPrompt(w, text)') && sk.indexOf('confirmBox') < sk.indexOf('deliverPrompt(w, text)'));
   // sub:open 알림: 읽기 화면이면 일하는 중이어도 띠, 아니면 예전 조건(bracketed·agentBusy·squadAsking)
-  assert.ok(main.includes('else if (line && par.term && par.bracketed && !agentBusy(par) && !squadAsking) notified = writePrompt(par, line).ok;'));
+  assert.ok(main.includes('else if (line && par.term && par.bracketed && !agentBusy(par) && !S.squadAsking) notified = writePrompt(par, line).ok;'));
   // 좁은 창: 덮힌 동안은 거짓으로 알리고, 덮힘이 바뀌는 자리(applyReadLayout)에서 알린다
   assert.ok(ren.includes('&& !(w.id === activeId && readTermOver)') && ren.indexOf("if (!on || !narrow) readTermOver = false;\n    readNotify();") > 0);
   // readpasteopen: 읽기 화면이 숨은 동안 불려도 열림 표시를 지우지 않는다
@@ -9516,7 +9516,7 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   const fs = require('fs'); const path = require('path'); const rd = (...p) => fs.readFileSync(path.join(__dirname, ...p), 'utf8');
   const main = rd('main.js'); const ren = srcText('renderer/renderer.js'); const pre = rd('preload.js'); const css = rd('renderer', 'style.css'); const html = rd('renderer', 'index.html');
   const h = main.slice(main.indexOf("ipcMain.handle('read:ask-answer'")); const hb = h.slice(0, h.indexOf('\n});'));
-  const order = ['wsFrom(e, id)', "w.id !== activeId", 'picking || closing', 'ask.id !== payload.askId', 'L.askTimeLeftOk(ask.until', 'L.askBuildAnswer', 'talkSid(w) !== ask.sid', 'askReadReq(w, ask.sid', 'askSign(signText)', 'askWriteAns(', 'done.push(ask.id)'].map((s) => hb.indexOf(s));
+  const order = ['wsFrom(e, id)', "w.id !== S.activeId", 'S.picking || S.closing', 'ask.id !== payload.askId', 'L.askTimeLeftOk(ask.until', 'L.askBuildAnswer', 'talkSid(w) !== ask.sid', 'askReadReq(w, ask.sid', 'askSign(signText)', 'askWriteAns(', 'done.push(ask.id)'].map((s) => hb.indexOf(s));
   assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || x > order[i - 1]), '검증 순서: ' + order.join());
   assert.ok(!/payload\.picks[^;]*label/.test(hb) && !/\.label/.test(hb), '렌더러가 보낸 label 글자를 쓰지 않는다');
   assert.ok(/'\.ask\.ans\.json'/.test(main) && /flag: 'wx'/.test(main) && /mode: 0o600/.test(main) && /fs\.renameSync\(tmp, f\)/.test(main) && /st && !st\.isFile\(\)\) return false/.test(main), '답 파일: 임시 + rename, 모드 600, 자리의 링크·폴더 거부');
@@ -9524,9 +9524,9 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.ok(/askonDrop\(w\); w\.askDone = \[\];/.test(main), 'removeStateFile 이 askon 을 지운다(pty 새로 뜸·끝남·닫기·앱 종료)');
   const ask = main.slice(main.indexOf('// ---- 읽기 화면 질문 카드'), main.indexOf('const talkCache'));
   assert.ok(!/term\.write|markIn|\.draft\b/.test(ask + hb), '질문 카드는 터미널에 쓰지 않는다');
-  assert.ok(/L\.askWantOn\(\{ readOn: w\.readOn === true, winVisible: askWinVisible\(\), locked: screenLocked, hasTerm: !!w\.term \}\)/.test(ask) && /const ux = w\.ask && w\.id !== activeId \? 'waiting' : derivedState\(w, state\);/.test(main) && /win\.isVisible\(\) && !win\.isMinimized\(\)/.test(ask) && /lstatSync\(f\)\.isFile\(\)\) fs\.unlinkSync/.test(ask), 'askon: 읽기 화면·창 보임·잠기지 않음·pty 있음일 때만(활성 여부는 보지 않고 목록에 확인 필요로 알린다), 지울 때는 일반 파일만');
-  assert.ok(/powerMonitor\.on\('lock-screen'/.test(main) && /powerMonitor\.on\('unlock-screen'/.test(main) && /for \(const ev of \['show', 'hide', 'minimize', 'restore'\]\) win\.on\(ev, \(\) => \{ try \{ askPoll\(\)/.test(main) && /if \(structural\) \{ try \{ askPoll\(\)/.test(main) && /if \(changed\) askPoll\(\)/.test(main) && /if \(readActLive\(\)\) \{ readActRender\(\); if \(readUx\(\) === 'waiting'\) renderReadStatus\(\); \}/.test(srcText('renderer/renderer.js')), '잠금·창 이벤트·작업 공간 변경·읽기 화면 켜고 끌 때 askPoll 을 바로 부른다');
-  assert.ok(/ask: askViewOf\(w\), asked: askedViewOf\(w\), askLeft: askLeftOf\(w\)/.test(main) && !/hasAsk/.test(main) && /w\.id === activeId && w\.ask \?/.test(main), 'ws:get: 질문 내용·답한 기록·안내는 활성 작업 공간만, 목록용 hasAsk 는 없다(ux 로 알린다)');
+  assert.ok(/L\.askWantOn\(\{ readOn: w\.readOn === true, winVisible: askWinVisible\(\), locked: S\.screenLocked, hasTerm: !!w\.term \}\)/.test(ask) && /const ux = w\.ask && w\.id !== S\.activeId \? 'waiting' : derivedState\(w, state\);/.test(main) && /S\.win\.isVisible\(\) && !S\.win\.isMinimized\(\)/.test(ask) && /lstatSync\(f\)\.isFile\(\)\) fs\.unlinkSync/.test(ask), 'askon: 읽기 화면·창 보임·잠기지 않음·pty 있음일 때만(활성 여부는 보지 않고 목록에 확인 필요로 알린다), 지울 때는 일반 파일만');
+  assert.ok(/powerMonitor\.on\('lock-screen'/.test(main) && /powerMonitor\.on\('unlock-screen'/.test(main) && /for \(const ev of \['show', 'hide', 'minimize', 'restore'\]\) S\.win\.on\(ev, \(\) => \{ try \{ askPoll\(\)/.test(main) && /if \(structural\) \{ try \{ askPoll\(\)/.test(main) && /if \(changed\) askPoll\(\)/.test(main) && /if \(readActLive\(\)\) \{ readActRender\(\); if \(readUx\(\) === 'waiting'\) renderReadStatus\(\); \}/.test(srcText('renderer/renderer.js')), '잠금·창 이벤트·작업 공간 변경·읽기 화면 켜고 끌 때 askPoll 을 바로 부른다');
+  assert.ok(/ask: askViewOf\(w\), asked: askedViewOf\(w\), askLeft: askLeftOf\(w\)/.test(main) && !/hasAsk/.test(main) && /w\.id === S\.activeId && w\.ask \?/.test(main), 'ws:get: 질문 내용·답한 기록·안내는 활성 작업 공간만, 목록용 hasAsk 는 없다(ux 로 알린다)');
   assert.ok(/askPub: askPubHexNow\(\)/.test(main) && /crypto\.generateKeyPairSync\('rsa', \{ modulusLength: 2048, publicExponent: 65537 \}\)/.test(main) && /padding: crypto\.constants\.RSA_PKCS1_PADDING/.test(main) && !/privateKey\.export|export\(\{[^}]*pkcs/.test(main) && !/privateKey[^\n;]*(writeFile|console|send\(|webContents|process\.env)/.test(main), '공개키 n 만 pty 환경으로 나가고 개인키는 내보내지 않는다');
   assert.ok(/execFile\('\/bin\/ps', \['-o', 'ppid=', '-p', String\(pid\)\], \{ timeout: 1000/.test(main) && /askVerifyOf\(w, req\.id, req\.pid\) === 'ok'/.test(main) && /askVerifyOf\(w, bad\.id, bad\.pid\) === 'ok'/.test(main), 'pid 조상 확인(셸 없이 execFile, 1초 한도): 통과해야 카드·terminal 답');
   assert.ok(/L\.askSignText\(\{ id: bad\.id \}, 'terminal', \{\}\)/.test(main) && /if \(!req && bad && /.test(main), '받지 않는 요청에는 pid 확인이 통과했을 때만 terminal 답을 쓴다');
@@ -9936,7 +9936,7 @@ t('작업 공간 목록 줄: 마지막 말·시각·압축 중·끄기 설정의
     assert.strictEqual(L.talkPreview(j('```\na\n~~~\nb\n```\n바깥')).text, '바깥', '다른 문자의 울타리는 블록을 닫지 않는다');
     assert.strictEqual(L.talkPreview(j('> ```\n> 안쪽\n> ```\n나: 배포해도 된다')).text, '배포해도 된다', '인용 안의 울타리를 건너뛰고, 답변 앞의 사용자 표지를 지운다'); }
   assert.ok(/\['waiting', 'exited', 'unavailable'\]\.includes\(k\)/.test(fn), '답 기다림·끝남·쓸 수 없음은 마지막 말을 숨긴다');
-  assert.ok(/\.\.\.talkViewOf\(w\), comp:/.test(mainSrc) && /L\.wsPreviewOn\(profile\)/.test(mainSrc), 'wsView 가 preview·lastAt·comp 를 싣고 끄기 설정이 main 에서 preview 를 비운다');
+  assert.ok(/\.\.\.talkViewOf\(w\), comp:/.test(mainSrc) && /L\.wsPreviewOn\(S\.profile\)/.test(mainSrc), 'wsView 가 preview·lastAt·comp 를 싣고 끄기 설정이 main 에서 preview 를 비운다');
   assert.ok(/function talkLastOf\(w\) \{ const e = talkTailOf\(w, false\); return e \? e\.last : null; \}/.test(mainSrc), '보내기 판정의 입력(talkLastOf)은 같은 값');
   assert.ok(/function sessPeek\(w\)/.test(mainSrc) && /talkSid\(w, peek\)/.test(mainSrc) && /talkTailOf\(w, true\)/.test(mainSrc), '목록 줄은 sessLive 의 기준값을 바꾸지 않는다');
   assert.ok(/\.ws \.pv\{[^}]*font-size:12px[^}]*font-weight:400[^}]*var\(--soft\)/.test(css) && /\.ws\.unread \.pv\{color:var\(--ink\)\}/.test(css) && /\.ws:hover \.wt,\.ws:focus-within \.wt\{opacity:0\}/.test(css), '마지막 말 12px/400 --soft(안 읽음 --ink), 호버·포커스 때 시각 숨김');
