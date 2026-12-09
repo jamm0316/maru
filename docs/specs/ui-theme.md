@@ -42,7 +42,7 @@
 | 앵커 이름 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | ui-root-vars | app/renderer/style.css | `:root{--bg:#0B0B0C` | 색 변수 전체의 유일한 정의 |
-| ui-win-bg | app/main.js | `const WIN_BG = '#0B0B0C'` | 창 바탕색(`--bg` 와 같아야 한다) |
+| ui-win-bg | app/main/workspaces.js | `const WIN_BG = '#0B0B0C'` | 창 바탕색(`--bg` 와 같아야 한다) |
 | ui-term-font | app/renderer/renderer-core.js | `const TERM_FONT =` | 터미널 글꼴 목록 |
 | ui-css-var | app/renderer/renderer-core.js | `const cssVar = (name)` | `:root` 변수를 읽는 도우미 |
 | ui-term-theme | app/renderer/renderer-core.js | `function termTheme()` | xterm 색 테마를 만든다 |
@@ -50,7 +50,7 @@
 | ui-i18n-table | app/i18n.js | `const STR = { ko, en };` | 두 언어 문구 표 |
 | ui-i18n-t | app/i18n.js | `function t(lang, key, params)` | 키 찾기, 복수형 배열, 자리표시자 채우기 |
 | ui-default-lang | app/lib/workspace-data.js | `function defaultLang(locale)` | 로캘로 기본 언어를 정한다 |
-| ui-main-tr | app/main.js | `const tr = (k, p) => I18N.t(curLang(), k, p);` | main 쪽 문구 함수 |
+| ui-main-tr | app/main/workspaces.js | `const tr = (k, p) => I18N.t(curLang(), k, p);` | main 쪽 문구 함수 |
 | ui-render-t | app/renderer/renderer-core.js | `const T = (key, params) => I18N.t(lang, key, params);` | 렌더러 쪽 문구 함수 |
 | ui-apply-static | app/renderer/renderer-side.js | `function applyStatic()` | `data-i18n*` 요소의 글을 채운다 |
 | ui-set-lang | app/renderer/renderer.js | `async function setLang(l)` | 언어를 바꾸고 화면을 다시 채운다 |

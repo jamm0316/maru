@@ -80,18 +80,18 @@
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | read-talk-hook | scripts/talk-log.sh | `MAXTEXT, MAXREAD, HIGH, KEEP = ` | 기록 줄 한도(글 200000자, 줄 240, 남길 200줄)를 정한다 |
-| read-talk-get | app/main.js | `ipcMain.handle('talk:get'` | 기록 파일을 읽어 렌더러에 넘긴다 |
+| read-talk-get | app/main/read-send.js | `ipcMain.handle('talk:get'` | 기록 파일을 읽어 렌더러에 넘긴다 |
 | read-clean-send | app/lib/list-send.js | `function readCleanSend(` | 보낼 글을 정리하고 16000자 한도를 본다 |
 | read-can-send | app/lib/list-send.js | `function readCanSend(c) {` | 쉬는 중 보내기 판정 |
 | read-can-send-first | app/lib/list-send.js | `function readCanSendFirst(c) {` | 첫 메시지 보내기 판정 |
 | read-can-send-busy | app/lib/list-send.js | `function readCanSendBusy(c, o) {` | 작업 중 보내기 판정 |
-| read-send-ipc | app/main.js | `ipcMain.handle('read:send'` | 보내기 입구. 슬래시·이미지·세 길을 가른다 |
-| read-menu-pick | app/main.js | `ipcMain.handle('read:menu-pick'` | 사용자가 고른 선택지를 터미널의 선택 창에 방향키와 Enter 로 넣는다 |
-| read-survey-pick | app/main.js | `ipcMain.handle('read:survey-pick'` | 사용자가 고른 평점 답의 숫자 키 한 글자를 터미널에 넣는다 |
+| read-send-ipc | app/main/read-send.js | `ipcMain.handle('read:send'` | 보내기 입구. 슬래시·이미지·세 길을 가른다 |
+| read-menu-pick | app/main/ask.js | `ipcMain.handle('read:menu-pick'` | 사용자가 고른 선택지를 터미널의 선택 창에 방향키와 Enter 로 넣는다 |
+| read-survey-pick | app/main/ask.js | `ipcMain.handle('read:survey-pick'` | 사용자가 고른 평점 답의 숫자 키 한 글자를 터미널에 넣는다 |
 | read-stop-verdict | app/lib/list-send.js | `function stopVerdict(c) {` | Esc 멈춤을 해도 되는지 판정한다 |
-| read-restart | app/main.js | `ipcMain.handle('read:restart'` | 끝난 세션을 새로 또는 이어서 띄운다 |
+| read-restart | app/main/open-past.js | `ipcMain.handle('read:restart'` | 끝난 세션을 새로 또는 이어서 띄운다 |
 | read-slash | app/lib/surface-talk.js | `function slashAllowed(name, items) {` | 슬래시 명령 허용 목록 판정 |
-| read-image-paste | app/main.js | `ipcMain.handle('read:paste-image'` | 클립보드 이미지를 파일로 쓰고 토큰을 준다 |
+| read-image-paste | app/main/read-send.js | `ipcMain.handle('read:paste-image'` | 클립보드 이미지를 파일로 쓰고 토큰을 준다 |
 | read-fill-push | app/lib/list-send.js | `function readFillPush(` | 채울 글 대기열에 글을 넣는다 |
 | read-paste-fold | app/lib/list-send.js | `function readPasteShouldFold(` | 붙여넣은 글을 카드로 접을지 정한다 |
 | read-drop-message | app/lib/todos-input.js | `function buildDropMessage(paths) {` | 끌어온 경로를 입력창 글로 만든다 |
@@ -103,7 +103,7 @@
 | read-can-send-screen | app/lib/list-send.js | `function readCanSendScreen(` | 화면을 확인하며 보내는 길의 진입 판정 |
 | term-perm | app/lib/surface-talk.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
 | read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R42). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
-| read-perm-pick | app/main.js | `ipcMain.handle('read:perm-pick'` | 사용자가 권한 질문 카드에서 고른 답을 터미널의 권한 질문 상자에 넣는다(R35) |
+| read-perm-pick | app/main/ask.js | `ipcMain.handle('read:perm-pick'` | 사용자가 권한 질문 카드에서 고른 답을 터미널의 권한 질문 상자에 넣는다(R35) |
 
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |

@@ -38,12 +38,12 @@
 | ask-ancestor | app/lib/list-send.js | `function askAncestorOf(pid, target, ppidOf) {` | pid 가 pty 의 후손인지 판정(순수) |
 | ask-sign-text | app/lib/list-send.js | `function askSignText(req, action, answers) {` | 서명할 글 M 을 만든다 |
 | ask-build-answer | app/lib/list-send.js | `function askBuildAnswer(req, picks, nowSec) {` | 고른 번호·직접 입력을 답 값으로 바꾸고 검증한다 |
-| ask-keypair | app/main.js | `function askKeyPair() {` | 메모리 안의 RSA 키 쌍 |
-| ask-askon | app/main.js | `function askonKeep(w, sid, nowMs) {` | `askon` 을 만들고 10초마다 갱신한다 |
-| ask-read-req | app/main.js | `function askReadReq(w, sid, nowSec) {` | 요청 파일을 읽어 검증하고 캐시한다 |
-| ask-write-ans | app/main.js | `function askWriteAns(sid, text) {` | 답 파일을 임시 파일 + rename 으로 쓴다 |
-| ask-poll | app/main.js | `function askPollWs(w, nowMs) {` | 작업 공간마다 `askon` 유지와 요청 읽기를 되풀이한다 |
-| ask-answer-ipc | app/main.js | `ipcMain.handle('read:ask-answer'` | 카드의 답을 받아 검증하고 서명해 쓴다 |
+| ask-keypair | app/main/ask.js | `function askKeyPair() {` | 메모리 안의 RSA 키 쌍 |
+| ask-askon | app/main/ask.js | `function askonKeep(w, sid, nowMs) {` | `askon` 을 만들고 10초마다 갱신한다 |
+| ask-read-req | app/main/ask.js | `function askReadReq(w, sid, nowSec) {` | 요청 파일을 읽어 검증하고 캐시한다 |
+| ask-write-ans | app/main/ask.js | `function askWriteAns(sid, text) {` | 답 파일을 임시 파일 + rename 으로 쓴다 |
+| ask-poll | app/main/ask.js | `function askPollWs(w, nowMs) {` | 작업 공간마다 `askon` 유지와 요청 읽기를 되풀이한다 |
+| ask-answer-ipc | app/main/open-past.js | `ipcMain.handle('read:ask-answer'` | 카드의 답을 받아 검증하고 서명해 쓴다 |
 | ask-card | app/renderer/renderer-core.js | `function readAskBuild(a) {` | 질문 카드를 짓는다 |
 
 ### 조심할 곳 (@MX:WARN)

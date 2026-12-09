@@ -42,10 +42,10 @@
 | child-dir-stamp | app/lib/setup-children.js | `function dirStamp(real) {` | 폴더의 `dev`·`ino`·`cfg` 를 구한다 |
 | child-approved-file | app/lib/setup-children.js | `function validateApproved(o) {` | `child-approved.json` 의 모양 검증 |
 | child-auto-squad | app/lib/setup-children.js | `function autoOpenSquad(squads, asked, wrapperOk) {` | 확인 없이 열 때 적용할 팀을 정한다 |
-| child-handle-request | app/main.js | `async function handleChildRequest(item) {` | 판정 순서 전체와 건너뛰기·확인 창 분기 |
-| child-launch | app/main.js | `function launchChild(parent, req, real, name, squad, by, auto) {` | 작업 공간을 만들고 프롬프트를 전달한다 |
-| child-sub-open | app/main.js | `ipcMain.handle('sub:open', async (e, payload) => {` | 「+ 하위」 열기와 「마루에게 알리기」 |
-| child-dirs-ipc | app/main.js | `ipcMain.handle('childdirs:list'` | 설정 화면의 폴더 목록·빼기·비우기 IPC |
+| child-handle-request | app/main/children.js | `async function handleChildRequest(item) {` | 판정 순서 전체와 건너뛰기·확인 창 분기 |
+| child-launch | app/main/children.js | `function launchChild(parent, req, real, name, squad, by, auto) {` | 작업 공간을 만들고 프롬프트를 전달한다 |
+| child-sub-open | app/main/children.js | `ipcMain.handle('sub:open', async (e, payload) => {` | 「+ 하위」 열기와 「마루에게 알리기」 |
+| child-dirs-ipc | app/main/inbox-setup.js | `ipcMain.handle('childdirs:list'` | 설정 화면의 폴더 목록·빼기·비우기 IPC |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
 
 ### 조심할 곳 (@MX:WARN)
