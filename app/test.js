@@ -5402,6 +5402,37 @@ t('talkParse 정상 왕복: 질문은 글 그대로, 답변은 블록', () => {
   assert.ok(r.items[1].blocks.length >= 2);
   assert.strictEqual(r.items[1].text, undefined);
 });
+t('readReactOf: 첫 줄·끝 줄의 반응 표지만 떼고, 이모지가 아니면 그대로 둔다(R39)', () => {
+  assert.deepStrictEqual(L.readReactOf('<!-- maru-react: 👍 -->\n\n좋아요'), { text: '좋아요', react: '👍' });
+  assert.deepStrictEqual(L.readReactOf('본문\n<!-- maru-react: 🎉 -->\n'), { text: '본문', react: '🎉' });
+  assert.deepStrictEqual(L.readReactOf('<!--maru-react:👨‍💻-->'), { text: '', react: '👨‍💻' });
+  assert.strictEqual(L.readReactOf('<!-- maru-react: ❤️ -->').react, '❤️');
+  for (const bad of ['<!-- maru-react: ok -->\n글', '<!-- maru-react: 1 -->', '<!-- maru-react: <b> -->', '<!-- maru-react: 👍 x -->', 'a\n<!-- maru-react: 👍 -->\nb'])
+    assert.strictEqual(L.readReactOf(bad).react, '', bad);
+  assert.strictEqual(L.readReactOf('a\n<!-- maru-react: 👍 -->\nb').text, 'a\n<!-- maru-react: 👍 -->\nb');
+  assert.strictEqual(L.readReactValid('👍'.repeat(20)), false);
+  for (const sym of ['©', '®', '™', '‼', '#', '1']) assert.strictEqual(L.readReactValid(sym), false, sym);
+  for (const ok of ['❤️', '🇰🇷', '👍🏽', '☕️']) assert.strictEqual(L.readReactValid(ok), true, ok);
+  assert.deepStrictEqual(L.readReactOf(null), { text: '', react: '' });
+});
+t('talkParse: 답변의 반응 표지는 react 로, 원래 글은 copy 로 넘기고 블록에는 그리지 않는다', () => {
+  const r = L.talkParse([tl('user', '고마워'), tl('assistant', '<!-- maru-react: 🙏 -->\n천만에요 **굵게**')].join('\n'));
+  const a = r.items[1]; assert.strictEqual(a.react, '🙏'); assert.strictEqual(a.copy, '천만에요 **굵게**');
+  assert.ok(!JSON.stringify(a.blocks).includes('maru-react'));
+  const b = L.talkParse(tl('assistant', '<!-- maru-react: 🙏 -->')).items[0]; assert.strictEqual(b.react, '🙏'); assert.strictEqual(b.blocks.length, 0); assert.strictEqual(b.copy, undefined);
+  assert.strictEqual(L.talkParse(tl('assistant', '그냥 답')).items[0].react, undefined);
+  assert.strictEqual(L.talkPreview(tl('assistant', '<!-- maru-react: 👍 -->\n미리보기 줄')).text, '미리보기 줄');
+});
+t('readReactLoad·readReactToggle: 고를 수 있는 이모지만, 같은 것을 다시 고르면 뗀다, 상한', () => {
+  assert.deepStrictEqual(L.readReactLoad('{"a":"👍","b":"💩","c":1}'), { a: '👍' });
+  assert.deepStrictEqual(L.readReactLoad('깨짐'), {}); assert.deepStrictEqual(L.readReactLoad('[1]'), {});
+  let st = L.readReactToggle({}, 'k', '👍'); assert.deepStrictEqual(st, { k: '👍' });
+  st = L.readReactToggle(st, 'k', '🎉'); assert.deepStrictEqual(st, { k: '🎉' });
+  st = L.readReactToggle(st, 'k', '🎉'); assert.deepStrictEqual(st, {});
+  assert.deepStrictEqual(L.readReactToggle({}, 'k', '💩'), {});
+  let big = {}; for (let i = 0; i < L.READ_REACT_STORE_MAX; i++) big['k' + i] = '👍';
+  big = L.readReactToggle(big, 'new', '❤️'); assert.strictEqual(Object.keys(big).length, L.READ_REACT_STORE_MAX); assert.strictEqual(big.k0, undefined); assert.strictEqual(big.new, '❤️');
+});
 t('talkParse 깨진 줄·객체 아닌 줄은 건너뛴다', () => {
   const r = L.talkParse(['{깨짐', '[1]', '"x"', '5', 'null', '', tl('user', 'ok')].join('\n'));
   assert.strictEqual(r.items.length, 1); assert.strictEqual(r.items[0].text, 'ok');

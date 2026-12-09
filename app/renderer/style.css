@@ -790,6 +790,22 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-q-t{white-space:pre-wrap;overflow-wrap:anywhere}
 .read-q-t.fold{max-height:calc(1.65em * 6);overflow:hidden}
 .read-q-t.fold.over{-webkit-mask-image:linear-gradient(to bottom,black calc(100% - 3.3em),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 3.3em),transparent)}
+.read-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:24px;font-size:12px}
+.read-item.q .read-bar{flex-direction:row-reverse}
+.read-chips{display:flex;gap:4px}
+.read-chip{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:11px;border:1px solid var(--line2);background:var(--box);color:var(--ink);font:inherit;font-size:13px;line-height:1}
+.read-chip.maru{border-color:var(--soft);cursor:default}
+button.read-chip{cursor:pointer}
+button.read-chip:hover,button.read-chip:focus-visible{border-color:var(--mute);outline:none}
+.read-acts{display:flex;align-items:center;gap:2px;opacity:0;transition:opacity .12s}
+.read-item:hover .read-acts,.read-bar:focus-within .read-acts,.read-bar.open .read-acts{opacity:1}
+.read-act-btn{height:22px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--mute);font:inherit;font-size:12px;cursor:pointer}
+.read-act-btn:hover,.read-act-btn:focus-visible{background:var(--box2);color:var(--ink);outline:none}
+.read-act-btn.done{color:var(--ink)}
+.read-picks{display:flex;gap:2px;padding:2px;border:1px solid var(--line2);border-radius:8px;background:var(--box)}
+.read-picks[hidden]{display:none}
+.read-pick{width:26px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;font-size:15px;line-height:1;cursor:pointer}
+.read-pick:hover,.read-pick:focus-visible{background:var(--box2);outline:none}
 .read-q-atts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:80%;margin:0 0 6px auto}
 .read-q-atts:not(:has(>:not([hidden]))){display:none} /* 보일 것이 없으면(그림을 아직 기다리는 중) 자리를 차지하지 않는다 */
 .read-q-paste{display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0;max-width:240px;min-height:48px;padding:6px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--box);color:var(--ink);font:inherit;text-align:left;cursor:pointer}

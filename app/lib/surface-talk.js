@@ -703,7 +703,7 @@ function talkPreview(text) {
     let pick = '';
     if (c.role === 'assistant') {
       let fence = '';
-      for (const raw of c.text.split('\n')) {
+      for (const raw of readReactOf(c.text).text.split('\n')) {
         const t = raw.trim().replace(/^(?:>\s*)+/, '');
         const fm = /^(`{3,}|~{3,})/.exec(t);
         if (fm) {
@@ -759,6 +759,56 @@ function talkMarks(lines) {
   }
   return out.length > TALK_MARKS_MAX ? out.slice(out.length - TALK_MARKS_MAX) : out;
 }
+// @MX:ANCHOR [read-react] 답변의 반응 표지 줄 해석
+// @MX:SPEC docs/specs/reading-view.md
+// 마루의 이모지 반응(R39): 답변 글의 첫 줄이나 마지막 줄이 `<!-- maru-react: 👍 -->` 하나뿐이면 그 줄을 떼고 이모지를 돌려준다.
+// 이모지 글자(그림 문자·피부색·ZWJ·변형 선택자·국기 글자)만 받는다. 아니면 글을 그대로 두고 react 는 ''. 코드 블록 안의 줄은 첫·끝 줄이 될 수 없어(펜스가 감싼다) 따로 보지 않는다
+const READ_REACT_MAX = 32;
+const READ_REACT_LINE = /^<!--\s*maru-react:\s*(\S+)\s*-->$/;
+function readReactValid(e) {
+  if (typeof e !== 'string' || !e || e.length > READ_REACT_MAX) return false;
+  if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}]|\u200d|\ufe0f|\u20e3)+$/u.test(e)) return false;
+  return /[\u{1F000}-\u{1FAFF}]|\ufe0f/u.test(e); // ©·®·™·‼ 같은 글 기호(그림 문자 속성이 있어도)는 받지 않는다: 그림 문자 영역이거나 이모지 변형 선택자가 붙어야 한다
+}
+function readReactOf(text) {
+  if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
+  const lines = text.split('\n');
+  let i = 0; while (i < lines.length && !lines[i].trim()) i++;
+  let j = lines.length - 1; while (j > i && !lines[j].trim()) j--;
+  for (const k of i === j ? [i] : [i, j]) {
+    if (k >= lines.length) break;
+    const m = READ_REACT_LINE.exec(lines[k].trim());
+    if (!m || !readReactValid(m[1])) continue;
+    lines.splice(k, 1);
+    return { text: lines.join('\n').trim(), react: m[1] };
+  }
+  return { text, react: '' };
+}
+// 사용자가 말풍선에 다는 반응: 고를 수 있는 이모지와 저장 모양. 저장은 { 키: 이모지 } 하나이며 키는 작업 공간 id·항목 시각·글 해시로 만든다(렌더러)
+const READ_REACT_PICKS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
+const READ_REACT_KEY = 'maru.read.react';
+const READ_REACT_STORE_MAX = 500;
+function readReactLoad(raw) {
+  let o; try { o = JSON.parse(typeof raw === 'string' ? raw : ''); } catch (x) { o = null; }
+  const out = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return out;
+  let n = 0;
+  for (const [k, v] of Object.entries(o)) {
+    if (n >= READ_REACT_STORE_MAX) break;
+    if (typeof k !== 'string' || !k || k.length > 200 || !READ_REACT_PICKS.includes(v)) continue;
+    out[k] = v; n++;
+  }
+  return out;
+}
+// 같은 이모지를 다시 고르면 뗀다. 한 항목에 하나만 단다. 넘치면 오래 넣은 것부터 버린다
+function readReactToggle(store, key, emoji) {
+  const out = Object.assign({}, store && typeof store === 'object' ? store : {});
+  if (typeof key !== 'string' || !key || key.length > 200) return out;
+  const had = out[key]; delete out[key];
+  if (READ_REACT_PICKS.includes(emoji) && had !== emoji) out[key] = emoji;
+  const ks = Object.keys(out);
+  for (let i = 0; i < ks.length - READ_REACT_STORE_MAX; i++) delete out[ks[i]];
+  return out;
+}
 // 기록 파일의 글 -> { items, more, marks }. 끝에서부터 훑어 max 개만 해석한다(옛 줄은 해석하지 않는다). 예외를 던지지 않는다
 function talkParse(text, opts) {
   try {
@@ -790,8 +840,11 @@ function talkParse(text, opts) {
         if (items.length && userChars + nc > userTotalMax) { more = true; break; }
       } else {
         if (items.length && blocks >= blocksMax) { more = true; break; } // 이미 상한: 답변을 해석하지 않고 멈춘다
-        const m = c.lost ? { blocks: [], truncated: false } : mdParse(c.text);
+        const rx = c.lost ? { text: '', react: '' } : readReactOf(c.text); // 마루의 반응 표지 줄은 그리지 않고 react 로 넘긴다(R39)
+        const m = c.lost ? { blocks: [], truncated: false } : mdParse(rx.text);
         it = { role: 'assistant', at: c.at, blocks: m.blocks, truncated: m.truncated };
+        if (rx.react) it.react = rx.react;
+        if (!c.lost && rx.text && rx.text.length <= 200000) it.copy = rx.text; // 말풍선의 복사 단추가 쓰는 원래 글(마크다운)
         if (c.cut) it.cut = true;
         if (c.lost) it.lost = true;
         nb = m.blocks.length || 1;
@@ -1558,7 +1611,7 @@ const api = {
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
-  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
+  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,
