@@ -413,8 +413,12 @@ def _migrate_one(text):
     if any(re.match(r"^metadata:[ \t]*\S", lines[i]) for i in range(1, close)): return None, {"skip": "inline"}
     span = _meta_span(lines, close)
     if span is not None:
+        prev = None  # 바로 위 2칸 키. 그 아래 더 깊게 들여쓴 줄(예: tags 의 `    - a` 블록 목록)은 그 키의 이어지는 줄로 본다.
         for k in range(span[0], span[1]):
-            if lines[k].strip() and not re.match(r"^  \S", lines[k]): return None, {"skip": "indent"}
+            if not lines[k].strip(): continue
+            if re.match(r"^  \S", lines[k]): prev = _key_of(lines[k])[0]; continue
+            if re.match(r"^   +\S", lines[k]) and prev and prev not in NEW_KEYS: continue
+            return None, {"skip": "indent"}
         for k in range(span[0], span[1]):
             if _key_of(lines[k])[0] in NEW_KEYS: return None, {"skip": "newkeys"}
     eol = "\r" if lines[0].endswith("\r") else ""

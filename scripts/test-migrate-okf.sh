@@ -161,6 +161,12 @@ printf '%s\n' '---' 'name: i' 'description: 아이' 'metadata:' '    type: user'
 cp "$T/ind/i.md" "$T/ind/i.orig"
 o=$("$PY" -I "$MM" migrate "$T/ind" --apply)
 check "들여쓰기가 2칸이 아니면 바꾸지 않고 '건너뜀(들여쓰기)' 로 센다" cmp -s "$T/ind/i.md" "$T/ind/i.orig" && has "$o" "건너뜀(들여쓰기) 1"
+rm -rf "$T/tl"; mkdir -p "$T/tl"
+printf '%s\n' '---' 'name: tl' 'description: 목록' 'metadata:' '  type: user' '  tags:' '    - a' '    - b' '  source: journal 2026-11-30' '---' '본문' > "$T/tl/tl.md"
+o=$("$PY" -I "$MM" migrate "$T/tl" --apply)
+check "tags 블록 목록(4칸 '- ' 줄)은 건너뛰지 않고 이전, 목록 줄은 그대로" grep -q '^  sources: \[journal:2026-11-30\]' "$T/tl/tl.md" && grep -q '^    - b$' "$T/tl/tl.md" && ! has "$o" "건너뜀(들여쓰기)" && "$PY" -I "$MM" check "$T/tl"
+printf '%s\n' '---' 'name: sl' 'description: 출처 목록' 'metadata:' '  type: user' '  sources:' '    - journal:2026-11-30' '---' '본문' > "$T/tl/sl.md"
+check "새 키(sources) 아래의 블록 목록은 여전히 check 실패" sh -c '! "$1" -I "$2" check "$3"' _ "$PY" "$MM" "$T/tl"
 
 echo "== 잠금"
 reset; before=$(sums); mkdir -p "$DATA/state/lock.d"; echo $$ > "$DATA/state/lock.d/pid"
