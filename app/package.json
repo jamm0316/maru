@@ -39,6 +39,7 @@
       "main.js",
       "preload.js",
       "lib.js",
+      "lib/**",
       "i18n.js",
       "updater.js",
       "renderer/**",

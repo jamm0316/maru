@@ -34,8 +34,8 @@ module.exports = [
     },
   },
   {
-    // lib.js and i18n.js run in Node and in the renderer.
-    files: ['lib.js', 'i18n.js'],
+    // lib.js, its parts in lib/ and i18n.js run in Node and in the renderer.
+    files: ['lib.js', 'lib/**/*.js', 'i18n.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {
