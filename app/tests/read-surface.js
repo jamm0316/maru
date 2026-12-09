@@ -717,7 +717,7 @@ t('압축 구분 줄: 렌더러 연결(원문 검사)', () => {
   assert.ok(rd.includes('readMarks = Array.isArray(res.marks)') && rd.includes('function readMarkEl(') && rd.includes("el('div', 'read-mark')"));
   assert.ok(rd.includes('putMarks(it &&') && rd.includes('putMarks(null)'));
   assert.ok(rd.includes("classList.toggle('comp', !wait && comp)") && rd.includes("sessSrc === 'compact' && !markShown"));
-  assert.ok(/\.read-status\.comp\{[^}]*var\(--box\)[^}]*1px solid var\(--line2\)[^}]*border-radius:8px/.test(css) && !/\.read-status\.comp\{[^}]*--or/.test(css));
+  assert.ok(/\.read-status\.comp\{[^}]*display:flex/.test(css) && !/\.read-status\.comp\{[^}]*(background|border)/.test(css) && /\.read-status\.comp::before\{[^}]*animation:sbspin/.test(css) && !/\.read-status\.comp[^{]*\{[^}]*--or/.test(css)) // 상자 없이 고리 + 한 줄(작업 중 머리와 같은 모양);
   assert.ok(/\.read-mark\{/.test(css) && /\.read-mark::before/.test(css));
   for (const k of ['read.mark.manual', 'read.mark.auto']) assert.strictEqual(i18.split("'" + k + "'").length - 1, 2);
 });

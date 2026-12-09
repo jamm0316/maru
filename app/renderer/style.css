@@ -1198,6 +1198,12 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-ask-ah{color:var(--mute);overflow-wrap:anywhere;white-space:pre-wrap}
 .read-ask-lost{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 14px;font-size:12px;line-height:1.5;color:var(--ink)}
 .read-ask-av{color:var(--ink);overflow-wrap:anywhere}
+/* 답한 뒤의 질문 카드(본문이 없는 모습: 답함·보내는 중·터미널에서 답하기): 상자 대신 「질문에 답함」 기록처럼 세로선 아래 한 덩어리 */
+.read-ask:not(:has(.read-ask-body)){margin:12px 0 0 5px;background:transparent;border:0;border-left:1px solid var(--line);border-radius:0;padding:2px 0 2px 15px;gap:6px}
+.read-ask:not(:has(.read-ask-body)) .read-ask-head{padding:0;border-bottom:0;font-size:12px}
+.read-ask:not(:has(.read-ask-body)) .read-ask-title{font-weight:400;color:var(--mute)}
+.read-ask:not(:has(.read-ask-body)) .read-ask-ans{padding:0;font-size:13px}
+.read-ask:not(:has(.read-ask-body)) .read-ask-lost,.read-ask:not(:has(.read-ask-body)) .read-ask-err{padding:0;background:transparent}
 .read-menu{display:flex;flex-direction:column;margin:12px 0 0;background:var(--panel);border:1px solid var(--line2);border-radius:12px;overflow:hidden}
 .read-menu[hidden]{display:none}
 .read-menu-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 14px;font-size:14px;line-height:1.5;border-bottom:1px solid var(--line2)}
@@ -1289,18 +1295,21 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-peek-l::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--soft);animation:pulse 1.4s ease-in-out infinite}
 .read-peek-pre{margin:0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--box) 50%,transparent);font:11.5px/1.55 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute);white-space:pre;overflow:hidden;text-overflow:clip;-webkit-mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px);mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px)}
 .read-act-sumwrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0;max-width:100%}
-.read-act-sum{font:inherit;font-size:12px;color:var(--mute);background:transparent;border:1px solid var(--line2);border-radius:12px;padding:2px 10px;cursor:pointer}
-.read-act-sum:hover{color:var(--soft);border-color:var(--mute)}
-.read-act-sum::before{content:'\25B8  '}
-.read-act-sum[aria-expanded=true]::before{content:'\25BE  '}
-.read-act-sumd{width:100%;border:1px solid transparent;border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.5;color:var(--soft);background:var(--box);min-width:0}
+.read-act-sum{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;cursor:pointer}
+.read-act-sum:hover{color:var(--soft)}
+.read-act-sum::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.read-act-sum[aria-expanded=true]::before{transform:rotate(45deg)}
+.read-act-sumd{box-sizing:border-box;width:100%;margin-left:5px;padding:2px 0 2px 15px;border-left:1px solid var(--line);font-size:13px;line-height:1.5;color:var(--soft);min-width:0}
 .read-act-sumd[hidden]{display:none}
-.read-status.wait{color:var(--or2);font-weight:700;background:var(--box);border:1px solid transparent;border-radius:8px;padding:8px 12px}
-.read-status.comp{color:var(--ink);font-size:14px;font-weight:700;background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:8px 12px}
+/* 답 기다림·압축 중: 상자 대신 작업 중 머리와 같은 한 줄(앞에 점 또는 돌아가는 고리) */
+.read-status.wait{display:flex;align-items:center;gap:8px;color:var(--or2);font-weight:500;padding:4px 0}
+.read-status.wait::before{content:"";flex:none;width:7px;height:7px;margin:0 2.5px;border-radius:50%;background:currentColor;animation:pulse 1.4s ease-in-out infinite}
+.read-status.comp{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:13px;font-weight:500;padding:4px 0}
+.read-status.comp::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--line2);border-top-color:var(--ink);animation:sbspin .9s linear infinite}
 .read-mark{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:12px;color:var(--mute)}
 .read-mark::before,.read-mark::after{content:"";flex:1;height:1px;background:var(--line)}
 .read-mark-t{flex:none;max-width:80%;text-align:center}
-.read-asked{display:flex;flex-direction:column;gap:10px;margin:14px 0;padding:10px 14px;border:1px solid var(--line);border-radius:10px}
+.read-asked{display:flex;flex-direction:column;gap:8px;margin:14px 0 14px 5px;padding:2px 0 2px 15px;border-left:1px solid var(--line)}
 .read-asked-h{font-size:12px;color:var(--mute)}
 .read-asked-row{display:flex;flex-direction:column;gap:2px;min-width:0}
 .read-asked-q{font-size:13px;color:var(--soft);overflow-wrap:anywhere}
