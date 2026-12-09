@@ -134,6 +134,9 @@ check "sources 만 있던 파일: 출처는 그대로 하나" [ "$(grep -c '^  s
 cp "$T/rs/r.md" "$T/rs/r.1"; "$PY" -I "$MM" migrate "$T/rs" --apply >/dev/null
 check "두 번째 실행은 그대로" cmp -s "$T/rs/r.md" "$T/rs/r.1"
 check "결과가 check 통과" "$PY" -I "$MM" check "$T/rs"
+printf '%s\n' '---' 'name: q' 'description: 괄호' 'metadata:' '  type: project' '---' '- a (2026-10-01 기준 만료 의심: 구버전 (v1))' '본문(2026-12-05 기준 만료 의심: x)' '`(2026-09-01 기준 만료 의심: 코드)`' > "$T/rs/q.md"
+"$PY" -I "$MM" migrate "$T/rs" --apply >/dev/null
+check "사유 안 괄호 한 겹 허용·앞 공백 없으면 그대로·인라인 코드는 그대로" grep -q '^  stale_after: 2026-10-01' "$T/rs/q.md" && grep -qxF -- '- a (구버전 (v1))' "$T/rs/q.md" && grep -qxF '본문(x)' "$T/rs/q.md" && grep -qxF '`(2026-09-01 기준 만료 의심: 코드)`' "$T/rs/q.md"
 
 echo "== 실패 시 되돌림"
 reset; before=$(sums)

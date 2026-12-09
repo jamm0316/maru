@@ -402,7 +402,13 @@ MIGRATE_MAX_SOURCES = 5
 _OLD_SRC_RE = re.compile(r"journal\s+([0-9]{4}-[0-9]{2}-[0-9]{2}(?:[\s,]+[0-9]{4}-[0-9]{2}-[0-9]{2})*)", re.ASCII)
 _ORIGIN_RE = re.compile(r"^[ \t]*originSessionId:[ \t]*[\"']?([0-9a-fA-F]{8})[0-9a-fA-F-]*[\"']?[ \t]*\r?$")
 # `(YYYY-MM-DD 기준 만료 의심)` 와 사유가 붙은 `(YYYY-MM-DD 기준 만료 의심: 사유)` 를 잡는다. 사유는 ` (사유)` 로 남긴다.
-_STALE_RE = re.compile(r"[ \t]?\([ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})[ \t]*기준 만료 의심[ \t]*(?::[ \t]*([^()\n]*?))?[ \t]*\)")
+# 사유 안의 괄호는 한 겹까지 허용한다. 앞 공백(그룹 1)은 사유를 남길 때 그대로 되살린다.
+_STALE_RE = re.compile(r"([ \t]?)\([ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})[ \t]*기준 만료 의심[ \t]*(?:[:：][ \t]*((?:[^()\n]|\([^()\n]*\))*?))?[ \t]*\)")
+
+
+def _stale_ok(m, ln):
+    """날짜가 실제 있고, 인라인 코드(`…`) 안이 아닌 매치만 변환한다."""
+    return _valid_date(m.group(2)) and ln[:m.start()].count("`") % 2 == 0
 
 
 def _migrate_one(text):
@@ -453,10 +459,10 @@ def _migrate_one(text):
         if fm:
             fence = fm.group(1)
             new_body.append(ln); continue
-        found = [m.group(1) for m in _STALE_RE.finditer(ln) if _valid_date(m.group(1))] if "stale_after" not in have else []
+        found = [m.group(2) for m in _STALE_RE.finditer(ln) if _stale_ok(m, ln)] if "stale_after" not in have else []
         if found:
             stale.extend(found)
-            new = _STALE_RE.sub(lambda m: m.group(0) if not _valid_date(m.group(1)) else (" (%s)" % m.group(2).strip() if m.group(2) and m.group(2).strip() else ""), ln)
+            new = _STALE_RE.sub(lambda m: m.group(0) if not _stale_ok(m, ln) else ("%s(%s)" % (m.group(1), m.group(3).strip()) if m.group(3) and m.group(3).strip() else ""), ln)
             if new.strip() == "" and ln.strip() != "": continue
             ln = new
         new_body.append(ln)
