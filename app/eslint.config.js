@@ -1,5 +1,6 @@
 'use strict';
-// ESLint settings. Rules: the recommended set plus a 2,000-line limit per file.
+// @MX:NOTE ESLint settings. Rules: the recommended set plus a 2,000-line limit per file.
+// @MX:SPEC docs/specs/README.md
 // Run with `npm run lint`. CI runs the same command.
 const js = require('@eslint/js');
 const globals = require('globals');

@@ -1,5 +1,6 @@
 'use strict';
 // @MX:NOTE 렌더러 읽기 화면 부분(renderer-core.js 다음에 실린다)
+// @MX:SPEC docs/specs/reading-view.md
   // ---- mermaid 그림(§31): 그림은 격리 프레임(sandbox 는 allow-scripts 만 준다) 안에만 있다. 메인은 프레임이 보낸 높이 수만 받는다 ----
   window.addEventListener('message', (ev) => {
     const d = ev.data; if (!d || typeof d !== 'object') return;

@@ -1,5 +1,6 @@
 'use strict';
 // @MX:NOTE 렌더러 언어 전환·시작 부분(renderer-side.js 다음에 실린다)
+// @MX:SPEC docs/specs/reading-view.md
   // ---- 언어 전환(즉시, 저장은 프로필이 있을 때만) ----
   function relabel() {
     applyStatic();

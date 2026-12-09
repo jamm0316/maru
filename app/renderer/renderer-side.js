@@ -1,5 +1,6 @@
 'use strict';
 // @MX:NOTE 렌더러 사이드 패널·설정·갱신 부분(renderer-read.js 다음에 실린다)
+// @MX:SPEC docs/specs/reading-view.md
   function initRead(init) {
     if (colsStore) { try { readStore = Lib.readStoreStart(Lib.readParseStore(localStorage.getItem(Lib.READ_STORE_KEY))); } catch (x) { readStore = {}; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
