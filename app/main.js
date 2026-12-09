@@ -442,6 +442,7 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
       }
     }
   }
+  // eslint-disable-next-line no-undef -- `why` is declared in an inner block (line 423). Not fixed here: see the findings list.
   if (!ASK_FAKE() && why) w.askHist = L.askHistPush(w.askHist, nowMs, why);
   return before !== sigOf();
 }

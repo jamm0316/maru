@@ -1,0 +1,51 @@
+'use strict';
+// ESLint settings. Rules: the recommended set plus a 2,000-line limit per file.
+// Run with `npm run lint`. CI runs the same command.
+const js = require('@eslint/js');
+const globals = require('globals');
+
+// Files that are still longer than 2,000 lines. Remove a file from this list when it is split.
+const TOO_LONG_FOR_NOW = ['lib.js', 'main.js', 'renderer/renderer.js', 'test.js'];
+
+module.exports = [
+  { ignores: ['node_modules/**', 'dist/**', 'renderer/vendor/**', 'native/**'] },
+  js.configs.recommended,
+  {
+    files: ['**/*.js'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node } },
+    rules: {
+      'max-lines': ['error', { max: 2000 }],
+      // The code checks control characters on purpose (input validation).
+      'no-control-regex': 'off',
+      // The rules below had findings when ESLint was added (2026-12-09). They are warnings
+      // until someone reviews each finding. Do not change behaviour only to make them quiet.
+      'no-unused-vars': ['warn', { caughtErrors: 'none' }],
+      'no-useless-assignment': 'warn',
+      'no-useless-escape': 'warn',
+      'no-empty': 'warn',
+      'no-regex-spaces': 'warn',
+      'no-irregular-whitespace': 'warn',
+      'no-misleading-character-class': 'warn',
+      'preserve-caught-error': 'warn',
+      'no-loss-of-precision': 'warn',
+      'no-constant-binary-expression': 'warn',
+      'no-constant-condition': 'warn',
+      'no-dupe-keys': 'warn',
+    },
+  },
+  {
+    // lib.js and i18n.js run in Node and in the renderer.
+    files: ['lib.js', 'i18n.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    files: ['renderer/**/*.js'],
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
+  },
+  { files: TOO_LONG_FOR_NOW, rules: { 'max-lines': 'off' } },
+  {
+    // Pixel-grid data for the dog sprites. It is data, not logic, so the line limit does not apply.
+    files: ['renderer/dogsprites.js'],
+    rules: { 'max-lines': 'off' },
+  },
+];
