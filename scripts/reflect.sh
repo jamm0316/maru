@@ -171,6 +171,7 @@ reason=""
 if [ $rc -ne 0 ]; then reason="모델 rc=$rc"
 elif ! apply_deletions "$MEM" "$STAGE/delete.txt"; then reason="삭제 목록 거부"
 elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모델이 journal/ 을 직접 건드림(일지는 journal.txt 로만 쓴다)"
+elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
 else reason=$(mem_validate "$MEM" "$before_n") || true
 fi
 if [ -n "$reason" ]; then

@@ -187,9 +187,57 @@ mem_validate() {
   for n in $(grep -o '([a-z0-9][a-z0-9-]*\.md)' "$mem/MEMORY.md" | tr -d '()' | sort -u); do
     [ -f "$mem/$n" ] || { echo "색인이 없는 파일을 가리킴: $n"; return 1; }
   done
+  # 머리말 metadata 의 새 키 5개(sources 등) 형식 검사(R18). python3 가 없으면 건너뛴다.
+  if command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ]; then
+    python3 -I "$_maru_lib/memmeta.py" check "$mem" || return 1
+  else
+    type log >/dev/null 2>&1 && log "memmeta 검사 건너뜀(python3 또는 memmeta.py 없음)"
+  fi
   if [ $((before - after)) -gt 5 ] || [ $(((before - after) * 5)) -gt "$before" ]; then
     echo "기억 파일 수 급감($before→$after)"; return 1
   fi
+  return 0
+}
+
+# 모델 호출 뒤(txn_after 다음), mem_validate 앞에서 부른다(R19). 모델이 쓴 verified 를 지우거나 되돌린다.
+# mem_strip_verified <memdir> <snapdir>: 오류면 1(호출 쪽이 이번 실행을 되돌린다). 로그는 호출 쪽 log().
+# @MX:ANCHOR [mem-strip-verified] 모델이 쓴 verified 와 본문이 바뀐 기억의 옛 verified 를 지운다
+# @MX:SPEC docs/specs/memory-loop.md
+mem_strip_verified() {
+  local out
+  [ -f "$_maru_lib/memmeta.py" ] || { type log >/dev/null 2>&1 && log "memmeta.py 없음 — verified 정리 실패"; return 1; }
+  out=$(python3 -I "$_maru_lib/memmeta.py" strip-verified "$2" "$1" --model 2>&1 >/dev/null) || {
+    type log >/dev/null 2>&1 && log "verified 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "verified 제거: ${l#verified 정리: }"; done; }
+  txn_after "$1" "$2"
+  return 0
+}
+
+# 새벽 정리 성공 뒤(lock.d 를 쥔 채, archive_journal 바로 뒤) 폐기 14일 지난 기억을 한 번에 5개까지 archive/ 로 옮긴다(R20).
+# 자기 스냅샷을 따로 뜨고 mem_validate 가 실패하면 이 보관만 되돌린다. 항상 0.
+# 옮기면 파일 수가 일부러 줄므로 mem_validate 의 "이전 파일 수"에는 옮긴 뒤의 수를 준다(급감 검사는 이 단계에서 뜻이 없다).
+# @MX:ANCHOR [mem-archive] 폐기된 지 14일 지난 기억을 archive/ 로 옮기고 색인 줄을 지운다
+# @MX:SPEC docs/specs/memory-loop.md
+mem_archive_deprecated() {
+  local txn=$STATE/txn.archive today moved n reason
+  [ -f "$_maru_lib/memmeta.py" ] || return 0
+  today=$(TZ=Asia/Seoul date +%F)
+  txn_begin "$MEM" "$txn" || { txn_end "$txn"; return 0; }
+  moved=$(python3 -I "$_maru_lib/memmeta.py" archive "$MEM" "$today" 2>>"${LOG:-/dev/null}")
+  if [ $? -ne 0 ]; then
+    txn_after "$MEM" "$txn"; txn_restore "$MEM" "$txn"
+    type log >/dev/null 2>&1 && log "기억 보관 실패 — 되돌림"
+  elif [ -n "$moved" ]; then
+    txn_after "$MEM" "$txn"
+    n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
+    if reason=$(mem_validate "$MEM" "$n"); then
+      type log >/dev/null 2>&1 && log "기억 보관: $(printf '%s' "$moved" | tr '\n' ' ')"
+    else
+      txn_restore "$MEM" "$txn"
+      type log >/dev/null 2>&1 && log "기억 보관 검증 실패 — 되돌림: $reason"
+    fi
+  fi
+  txn_end "$txn"
   return 0
 }
 

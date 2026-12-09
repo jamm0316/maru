@@ -1,0 +1,384 @@
+# @MX:NOTE 기억 머리말 metadata 의 새 키 5개 검사·verified 정리·폐기 기억 보관
+# @MX:SPEC docs/specs/memory-loop.md
+"""기억 파일 머리말의 `metadata:` 아래 새 키(sources, generated, verified, status, stale_after)를 다룬다.
+표준 라이브러리만 쓴다. `import memmeta` 로도, 명령줄로도 쓴다.
+
+  memmeta.py check <memdir>                         첫 문제를 `<파일>: <사유>` 한 줄로 내고 1 로 끝난다
+  memmeta.py strip-verified <snapdir> <memdir> [--model]   바꾼 파일 이름을 줄마다 낸다(사유는 stderr)
+  memmeta.py archive <memdir> <today>               옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
+  memmeta.py scan <memdir> <today>                  파일마다 `slug|freshness|trust|stale_after`
+"""
+import datetime
+import hashlib
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I 는 스크립트 폴더를 경로에 넣지 않는다
+
+READ_MAX = 65536
+NEW_KEYS = ("sources", "generated", "verified", "status", "stale_after")
+SRC_RE = re.compile(r"(git|pr|notion|jira|journal|session|file|url|user):[^\s,\[\]]{1,160}", re.ASCII)
+GEN_RE = re.compile(r"(reflect|dream|session)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
+VER_RE = re.compile(r"(user|check)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
+DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
+GIT_HASH_RE = re.compile(r"git:[0-9a-f]{7,40}", re.ASCII)
+ARCHIVE_AFTER_DAYS = 14
+ARCHIVE_MAX = 5
+KST = datetime.timezone(datetime.timedelta(hours=9))   # 한국은 서머타임이 없어 고정 +9 로 충분하다
+
+
+def _unquote(v):
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        return v[1:-1]
+    return v
+
+
+def _valid_date(s):
+    if not DATE_RE.fullmatch(s): return False
+    try: datetime.date.fromisoformat(s)
+    except ValueError: return False
+    return True
+
+
+def _head_lines(path):
+    """파일 앞 64KB 를 줄 목록(줄 끝 제외)으로. 심볼릭 링크·일반 파일이 아니면 OSError."""
+    if os.path.islink(path): raise OSError("심볼릭 링크")
+    with open(path, "rb") as f:
+        raw = f.read(READ_MAX)
+    return raw.decode("utf-8", errors="replace").split("\n")
+
+
+def _frontmatter_span(lines):
+    """(닫는 --- 줄 번호) 또는 None. lines[0] 이 --- 가 아니면 None."""
+    if not lines or lines[0].rstrip("\r \t") != "---": return None
+    for i in range(1, len(lines)):
+        if lines[i].rstrip("\r \t") == "---": return i
+    return None
+
+
+def _meta_span(lines, close):
+    """metadata: 아래 블록의 (시작, 끝) 줄 번호(끝 제외). 없으면 None."""
+    for i in range(1, close):
+        if lines[i].rstrip("\r \t") == "metadata:":
+            j = i + 1
+            while j < close and (lines[j].strip() == "" or lines[j][:1] in " \t"): j += 1
+            return i + 1, j
+    return None
+
+
+_KEY_RE = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
+
+
+def _key_of(line):
+    m = _KEY_RE.match(line.rstrip("\r\n"))
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def read_meta(path):
+    """머리말 metadata 아래 2칸 들여쓴 `키: 값` 을 dict 로. 머리말·metadata 가 없으면 None.
+    중복 키·여러 줄 목록은 `__dups__`(키 목록), `__multi__`(키 목록) 로 남겨 check 가 잡게 한다."""
+    lines = _head_lines(path)
+    close = _frontmatter_span(lines)
+    if close is None: return None
+    span = _meta_span(lines, close)
+    if span is None: return None
+    meta, dups, multi, last = {}, [], [], None
+    for k in range(span[0], span[1]):
+        key, val = _key_of(lines[k])
+        if key is not None:
+            if key in meta: dups.append(key)
+            else: meta[key] = _unquote(val)
+            last = key if val.strip() == "" else None
+        elif last is not None and re.match(r"^\s*-(\s|$)", lines[k]):
+            multi.append(last)
+    meta["__dups__"] = dups
+    meta["__multi__"] = multi
+    return meta
+
+
+def body_hash(path):
+    """닫는 --- 다음 줄부터 끝까지의 sha256. 줄 끝 공백과 맨 끝 빈 줄은 무시한다. 머리말이 없으면 파일 전체."""
+    if os.path.islink(path): raise OSError("심볼릭 링크")
+    with open(path, "rb") as f:
+        text = f.read().decode("utf-8", errors="replace")
+    lines = text.split("\n")
+    close = _frontmatter_span(lines)
+    body = lines[close + 1:] if close is not None else lines
+    body = [ln.rstrip() for ln in body]
+    while body and body[-1] == "": body.pop()
+    return hashlib.sha256("\n".join(body).encode("utf-8")).hexdigest()
+
+
+def _looks_secret(s):
+    try:
+        from textclean import looks_secret
+    except ImportError:
+        return False
+    return looks_secret(s)
+
+
+# @MX:ANCHOR [mem-meta] 새 키 5개 형식 검사(mem_validate 가 부른다)
+# @MX:SPEC docs/specs/memory-loop.md
+def check(meta):
+    """새 키 5개를 검사해 틀린 키마다 사유 한 줄. 새 키가 없으면(또는 meta 가 None) 빈 목록."""
+    if not meta: return []
+    out = []
+    for k in NEW_KEYS:
+        if k in meta.get("__dups__", []): out.append("%s 가 두 번 나옴" % k)
+    for k in NEW_KEYS:
+        if k in meta.get("__multi__", []): out.append("%s 가 여러 줄 목록(한 줄 [a, b] 만 허용)" % k)
+    bad_multi = set(meta.get("__multi__", []))
+    if "sources" in meta and "sources" not in bad_multi:
+        v = meta["sources"]
+        if not (v.startswith("[") and v.endswith("]")):
+            out.append("sources 는 한 줄 목록 [a, b] 여야 함")
+        else:
+            items = [_unquote(x) for x in v[1:-1].split(",")] if v[1:-1].strip() else []
+            if not 1 <= len(items) <= 5:
+                out.append("sources 는 1~5개여야 함(%d개)" % len(items))
+            for it in items:
+                if not SRC_RE.fullmatch(it):
+                    out.append("sources 항목 형식 오류: %s" % it[:40]); break
+                if not GIT_HASH_RE.fullmatch(it) and _looks_secret(it):
+                    out.append("sources 항목이 비밀값처럼 보임"); break
+    if "generated" in meta and "generated" not in bad_multi:
+        m = GEN_RE.fullmatch(meta["generated"])
+        if not m or not _valid_date(m.group(2)): out.append("generated 형식 오류: %s" % meta["generated"][:40])
+    if "verified" in meta and "verified" not in bad_multi:
+        m = VER_RE.fullmatch(meta["verified"])
+        if not m or not _valid_date(m.group(2)): out.append("verified 형식 오류: %s" % meta["verified"][:40])
+    if "status" in meta and "status" not in bad_multi:
+        if meta["status"] not in ("stable", "deprecated"): out.append("status 는 stable/deprecated 만 허용: %s" % meta["status"][:40])
+    if "stale_after" in meta and "stale_after" not in bad_multi:
+        if not _valid_date(meta["stale_after"]): out.append("stale_after 형식 오류: %s" % meta["stale_after"][:40])
+    return out
+
+
+def _today(today):
+    if isinstance(today, datetime.date): return today.isoformat()
+    return today
+
+
+def freshness(meta, today):
+    """deprecated > stale(오늘 >= stale_after) > ok."""
+    meta = meta or {}
+    if meta.get("status") == "deprecated": return "deprecated"
+    sa = meta.get("stale_after")
+    if sa and _valid_date(sa) and _today(today) >= sa: return "stale"
+    return "ok"
+
+
+def trust(meta):
+    v = (meta or {}).get("verified", "")
+    if v.startswith("user@"): return "user"
+    if v.startswith("check@"): return "check"
+    return "none"
+
+
+# ---- 명령줄 ----
+def _memfiles(memdir):
+    out = []
+    for n in sorted(os.listdir(memdir)):
+        if not n.endswith(".md") or n == "MEMORY.md": continue
+        out.append(n)
+    return out
+
+
+def _read_bytes(path):
+    if os.path.islink(path): raise OSError("심볼릭 링크")
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def _write_bytes(path, data):
+    st = os.stat(path)
+    tmp = path + ".memmeta.tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.chmod(tmp, st.st_mode & 0o7777)
+    os.replace(tmp, path)
+
+
+def _verified_lines(lines):
+    """바이트 줄 목록에서 metadata 블록의 verified 줄 번호 목록과 (metadata 블록 끝) 줄 번호."""
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    if close is None: return [], None
+    span = _meta_span(txt, close)
+    if span is None: return [], None
+    end = span[1]
+    while end > span[0] and txt[end - 1].strip() == "": end -= 1   # 끝의 빈 줄은 블록에 넣지 않는다
+    return [k for k in range(span[0], span[1]) if _key_of(txt[k])[0] == "verified"], end
+
+
+def _verified_value(lines):
+    idx, _ = _verified_lines(lines)
+    if not idx: return None
+    return _unquote(_key_of(lines[idx[0]].decode("utf-8", errors="replace").rstrip("\r\n"))[1])
+
+
+def _lines(data):
+    """\n 기준 줄 목록(줄 끝 \n 을 각 줄에 붙여 둔다). \r\n 은 그대로 유지된다."""
+    parts = data.split(b"\n")
+    out = [p + b"\n" for p in parts[:-1]]
+    if parts[-1] != b"": out.append(parts[-1])
+    return out
+
+
+def cmd_strip_verified(snapdir, memdir, model):
+    changed = []
+    for n in _memfiles(memdir):
+        cur_p = os.path.join(memdir, n)
+        if os.path.islink(cur_p) or not os.path.isfile(cur_p): continue
+        snap_p = os.path.join(snapdir, n)
+        in_snap = os.path.isfile(snap_p) and not os.path.islink(snap_p)
+        cur = _lines(_read_bytes(cur_p))
+        reasons = []
+        if not in_snap:
+            if model and _verified_lines(cur)[0]:
+                cur = _drop(cur)
+                reasons.append("모델이 쓴 새 기억")
+        else:
+            snap = _lines(_read_bytes(snap_p))
+            sv, cv = _verified_value(snap), _verified_value(cur)
+            if model and cv != sv:
+                cur = _restore(cur, snap)
+                reasons.append("모델이 verified 를 바꿈 — 이전 값으로 복원" if sv is not None else "모델이 verified 를 바꿈")
+                cv = _verified_value(cur)
+            if cv is not None and cv == sv and body_hash(cur_p) != body_hash(snap_p):
+                cur = _drop(cur)
+                reasons.append("본문이 바뀜")
+        if reasons:
+            _write_bytes(cur_p, b"".join(cur))
+            changed.append(n)
+            print("verified 정리: %s (%s)" % (n, ", ".join(reasons)), file=sys.stderr)
+            print(n)
+    return 0
+
+
+def _drop(lines):
+    idx, _ = _verified_lines(lines)
+    return [ln for k, ln in enumerate(lines) if k not in set(idx)]
+
+
+def _restore(cur, snap):
+    """cur 의 verified 줄을 snap 의 첫 verified 줄로 바꾼다(snap 에 없으면 지운다, cur 에 없으면 metadata 블록 끝에 넣는다)."""
+    sidx, _ = _verified_lines(snap)
+    cidx, end = _verified_lines(cur)
+    if not sidx: return _drop(cur)
+    line = snap[sidx[0]]
+    if not line.endswith(b"\n"): line += b"\n"
+    if cidx:
+        out = list(cur)
+        out[cidx[0]] = line
+        return [ln for k, ln in enumerate(out) if k not in set(cidx[1:])]
+    if end is None: return cur
+    out = list(cur)
+    if end > 0 and not out[end - 1].endswith(b"\n"): out[end - 1] += b"\n"
+    out.insert(end, line)
+    return out
+
+
+def cmd_check(memdir):
+    for n in _memfiles(memdir):
+        p = os.path.join(memdir, n)
+        try:
+            meta = read_meta(p)
+        except OSError as e:
+            print("%s: 읽을 수 없음(%s)" % (n, e)); return 1
+        probs = check(meta)
+        if probs:
+            print("%s: %s" % (n, probs[0])); return 1
+    return 0
+
+
+def cmd_scan(memdir, today):
+    for n in _memfiles(memdir):
+        try: meta = read_meta(os.path.join(memdir, n))
+        except OSError: continue
+        print("%s|%s|%s|%s" % (n[:-3], freshness(meta, today), trust(meta), (meta or {}).get("stale_after", "")))
+    return 0
+
+
+def _kst_date(ts):
+    return datetime.datetime.fromtimestamp(ts, KST).date()
+
+
+def cmd_archive(memdir, today):
+    td = datetime.date.fromisoformat(today)
+    cands = []
+    for n in _memfiles(memdir):
+        p = os.path.join(memdir, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        try: meta = read_meta(p)
+        except OSError: continue
+        if not meta or check(meta) or meta.get("status") != "deprecated": continue
+        mt = os.stat(p).st_mtime
+        if (td - _kst_date(mt)).days > ARCHIVE_AFTER_DAYS: cands.append((mt, n))
+    cands.sort()
+    ad = os.path.join(memdir, "archive")
+    if cands and (os.path.islink(ad) or (os.path.lexists(ad) and not os.path.isdir(ad))):
+        print("거부: archive 가 심볼릭 링크이거나 폴더가 아님", file=sys.stderr); return 1
+    mem_p = os.path.join(memdir, "MEMORY.md")
+    moved = 0
+    for mt, n in cands:
+        if moved >= ARCHIVE_MAX: break
+        slug = n[:-3]
+        link = "[[%s]]" % slug
+        linked = False
+        for o in _memfiles(memdir):
+            if o == n: continue
+            try: txt = _read_bytes(os.path.join(memdir, o)).decode("utf-8", errors="replace")
+            except OSError: continue
+            if link in txt: linked = True; break
+        if linked:
+            print("보관 건너뜀(다른 기억이 가리킴): %s" % n, file=sys.stderr); continue
+        os.makedirs(ad, mode=0o700, exist_ok=True)
+        dst, k = os.path.join(ad, n), 1
+        while os.path.lexists(dst):
+            k += 1; dst = os.path.join(ad, "%s.%d.md" % (slug, k - 1))
+        os.rename(os.path.join(memdir, n), dst)
+        _drop_index_line(mem_p, n)
+        moved += 1
+        print(n)
+    return 0
+
+
+def _drop_index_line(mem_p, name):
+    if not os.path.isfile(mem_p) or os.path.islink(mem_p): return
+    lines = _lines(_read_bytes(mem_p))
+    needle = ("(%s)" % name).encode()
+    for i, ln in enumerate(lines):
+        if needle in ln:
+            del lines[i]
+            # 바로 위 제목 줄 아래가 비었으면 제목 줄도 지운다
+            h = i - 1
+            while h >= 0 and lines[h].strip() == b"": h -= 1
+            if h >= 0 and lines[h].startswith(b"#"):
+                nx = i
+                while nx < len(lines) and lines[nx].strip() == b"": nx += 1
+                if nx >= len(lines) or lines[nx].startswith(b"#"):
+                    del lines[h:i]
+                    if h > 0 and h < len(lines) and lines[h - 1].strip() == b"" and lines[h].strip() == b"":
+                        del lines[h]
+            break
+    _write_bytes(mem_p, b"".join(lines))
+
+
+def main(argv):
+    try:
+        if len(argv) >= 3 and argv[1] == "check": return cmd_check(argv[2])
+        if len(argv) >= 4 and argv[1] == "strip-verified":
+            return cmd_strip_verified(argv[2], argv[3], "--model" in argv[4:])
+        if len(argv) == 4 and argv[1] == "archive": return cmd_archive(argv[2], argv[3])
+        if len(argv) == 4 and argv[1] == "scan": return cmd_scan(argv[2], argv[3])
+    except (OSError, ValueError) as e:
+        print("memmeta 오류: %s" % e, file=sys.stderr); return 2
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
