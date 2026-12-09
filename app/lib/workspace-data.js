@@ -344,17 +344,17 @@ function dogBreed(w) {
   if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
   return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
 }
-// STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded 는 엎드려 숨 쉬기(1400ms 마다 2장), 나머지(exited·pending·unavailable·unknown·none)는 숨 없이 엎드려 자기(한 장).
-// 동작 줄이기(stepRing 이 t=0, a1=0 을 돌려준다)는 run0·sit0·sleep0 이 된다
-const DOG_RUN_N = 8, DOG_SIT_N = 2, DOG_SLEEP_N = 2, DOG_PANT_MS = 150, DOG_BREATH_MS = 1400;
-function dogPose(st, mode) {
+// STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded(입력 대기)는 앉아서 꼬리 흔들기(350ms 마다 2장, 헥헥거리는 waiting 과 달리 입을 덜 벌린 sit1 바탕), 그중 백그라운드 작업(bg>0)이 돌면 귀를 쫑긋 세우고 꼬리 흔들기(같은 박자), 나머지(exited·pending·unavailable·unknown·none)는 숨 없이 엎드려 자기(한 장).
+// 동작 줄이기(stepRing 이 t=0, a1=0 을 돌려준다)는 run0·sit0·wag0(백그라운드 작업 중이면 perk0) 이 된다
+const DOG_RUN_N = 8, DOG_SIT_N = 2, DOG_SLEEP_N = 2, DOG_WAG_N = 2, DOG_PANT_MS = 150, DOG_BREATH_MS = 1400, DOG_WAG_MS = 350;
+function dogPose(st, mode, bg) {
   const t = st && Number.isFinite(st.t) ? st.t : 0;
   if (mode === 'busy') {
     const a = st && Number.isFinite(st.a1) ? st.a1 : 0;
     return 'run' + (Math.floor(a / (360 / DOG_RUN_N)) % DOG_RUN_N);
   }
   if (mode === 'waiting') return 'sit' + (Math.floor(t / DOG_PANT_MS) % DOG_SIT_N);
-  if (mode === 'idle' || mode === 'turnEnded') return 'sleep' + (Math.floor(t / DOG_BREATH_MS) % DOG_SLEEP_N);
+  if (mode === 'idle' || mode === 'turnEnded') return (Number.isInteger(bg) && bg > 0 ? 'perk' : 'wag') + (Math.floor(t / DOG_WAG_MS) % DOG_WAG_N);
   return 'sleep0'; // 종료됨·시작 전·사용 불가·신호 없음: 숨 쉬는 움직임 없이 흐리게 잠든 모습(흐림은 .core.still)
 }
 
@@ -1071,7 +1071,7 @@ const api = {
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
   workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
   workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, dogBreed,
-  DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_PANT_MS, DOG_BREATH_MS, dogPose, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
+  DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_WAG_N, DOG_PANT_MS, DOG_BREATH_MS, DOG_WAG_MS, dogPose, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,
   monthLayout, buildMonthSummary, buildDayGroups, validateProjectState, parseProjectState, readProjectStateFile, projectStateFits, saveProjectState,

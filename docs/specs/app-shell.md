@@ -102,11 +102,13 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 |---|---|---|---|---|
 | busy | `run0`~`run7` | 8 | 각도 a1 이 45도 넘어갈 때마다 한 장(`DOG_RUN_N`=8) | `run0` |
 | waiting | `sit0`·`sit1`(앉아서 헥헥) | 2 | 150ms(`DOG_PANT_MS`, `DOG_SIT_N`=2) | `sit0` |
-| idle, turnEnded | `sleep0`·`sleep1`(엎드려 자기) | 2 | 1400ms(`DOG_BREATH_MS`, `DOG_SLEEP_N`=2) | `sleep0` |
+| idle, turnEnded(입력 대기) | `wag0`·`wag1`(앉아서 꼬리 흔들기. 입을 덜 벌린 `sit1` 바탕이라 헥헥대는 waiting 과 박자·입 모양이 다르다) | 2 | 350ms(`DOG_WAG_MS`, `DOG_WAG_N`=2) | `wag0` |
+| idle, turnEnded + 백그라운드 작업(`bg`>0) | `perk0`·`perk1`(같은 장에 귀를 쫑긋 세움: 늘어진 귀는 머리 위로 선 귀를 더하고, 코기는 선 귀를 2칸 더 세운다) | 2 | 350ms(같은 박자) | `perk0` |
 | exited·pending·unavailable·none·unknown | `sleep0`(엎드려 자기, 숨 없음), 불투명도 .35(`.core.still`) | 1 | 멈춤 | `sleep0` |
 
 - 그림: `renderer/dogsprites.js` 의 56×40 도트(한 글자 = 색표 키 하나 `x`, 색표는 `--dog-run` 변수 이름만). 강아지는 종류와 상태에 상관없이 한 색 평면 실루엣이다(`--dog-run`). 상태는 자세로 나타낸다(주황을 쓰지 않는다). 렌더러가 `<canvas id="core-dog" width="56" height="40">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 112×80px(2배, `image-rendering:pixelated`)로 키운다. STATUS 그림은 원 없이 112×80 이고, 땅선 하나는 `.core-fig::after` 로 그린다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 훅이 없는 폴더(`ux === 'unknown'`)는 `ringMode` 도 `unknown` 이라 흐리게 자는 모습이 된다. 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다.
-- 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`sleep0` 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
+- 백그라운드 작업 표시: 입력 대기인데 백그라운드 작업이 돌면 내 차례라는 뜻(앉아서 꼬리 흔들기)은 그대로 두고 귀만 쫑긋 세운다. 달리기는 busy(일하는 중, 기다려라) 뜻이라 쓰지 않는다. `sleep1`·`DOG_BREATH_MS` 는 지금 자세 판정에 쓰이지 않는다. `bg` 는 `renderBusy` 가 `ringBg` 로 넘기고, 0 이 되면 다음 그리기에서 바로 자기로 돌아간다. 메뉴 막대 아이콘(R13)과 목록 상태 표지는 bg 를 보지 않는다.
+- 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`wag0`(백그라운드 작업 중이면 `perk0`) 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳
 - `app/main/system.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
