@@ -8,9 +8,9 @@ let n = 0;
 const fs = require('fs'); const os = require('os'); const path = require('path');
 // 소스 파일을 글자로 읽는다. lib.js 는 app/lib/ 의 조각으로 나뉘었다. 조각을 로드 순서대로 이어 붙이고 끝에 lib.js 를 붙인다.
 const LIB_PARTS = ['base', 'todos-input', 'read-display', 'workspace-data', 'memory-settings', 'setup-children', 'list-send', 'surface-talk'];
-// renderer/renderer.js 도 script 태그 4개로 나뉘었다. index.html 의 로드 순서대로 이어 붙인다(없는 파일은 건너뛴다).
+// renderer/renderer.js 도 script 태그 4개로 나뉘었다. index.html 의 로드 순서대로 이어 붙인다. 파일이 없으면 오류를 낸다.
 const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-side.js', 'renderer/renderer.js'];
-const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : rel === 'renderer/renderer.js' ? RENDERER_PARTS.filter((f) => fs.existsSync(path.join(__dirname, f))) : [rel]).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
+const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : rel === 'renderer/renderer.js' ? RENDERER_PARTS : [rel]).map((f) => fs.readFileSync(path.join(__dirname, f), 'utf8')).join('\n');
 const pending = []; // 비동기 시험: 모든 동기 시험이 끝난 뒤 차례로 돈다
 function ta(name, fn) { pending.push(async () => { try { await fn(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n  ' + e.message); process.exitCode = 1; } }); }
 function t(name, fn) { try { fn(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n  ' + e.message); process.exitCode = 1; } }
@@ -9981,4 +9981,11 @@ t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PART
   const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
   assert.deepStrictEqual([...h.matchAll(/<script src="\.\.\/(lib[^"]*)"><\/script>/g)].map((m) => m[1]), [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'], 'index.html 이 조각을 같은 순서로 읽고 lib.js 를 마지막에 읽는다');
   assert.ok(require('./package.json').build.files.includes('lib/**'), '번들 목록에 lib 폴더가 있다');
+});
+t('renderer 조각: index.html 의 script 순서, RENDERER_PARTS, renderer 폴더의 파일, 번들 목록이 서로 맞다', () => {
+  const onDisk = fs.readdirSync(path.join(__dirname, 'renderer')).filter((f) => /^renderer(-[a-z]+)?\.js$/.test(f)).map((f) => 'renderer/' + f).sort();
+  assert.deepStrictEqual([...RENDERER_PARTS].sort(), onDisk, 'RENDERER_PARTS 가 renderer 폴더의 renderer*.js 와 같다');
+  const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
+  assert.deepStrictEqual([...h.matchAll(/<script src="(renderer[^"/]*\.js)"><\/script>/g)].map((m) => 'renderer/' + m[1]), RENDERER_PARTS, 'index.html 이 조각을 RENDERER_PARTS 순서로 읽는다');
+  assert.ok(require('./package.json').build.files.includes('renderer/**'), '번들 목록에 renderer 폴더가 있다');
 });
