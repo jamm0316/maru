@@ -1011,7 +1011,15 @@ function parseMemoryFile(text, slug, modifiedMs) {
   for (let i = 1; i < lines.length; i++) if (lines[i].trimEnd() === '---') { end = i; break; }
   if (end < 0) return null;
   let name = ''; let desc = ''; let type = ''; let tags = []; let inTags = false;
-  const okf = { sources: [], generated: '', verified: '', status: '', staleAfter: '' }; const okfSeen = {}; // 같은 키가 또 나오면 첫 값만(memmeta.py 와 같다)
+  const okf = { sources: [], generated: '', verified: '', status: '', staleAfter: '' }; const okfSeen = {}; const okfDup = new Set(); // 같은 키가 두 번이면 형식 오류라 빈 값(memmeta.py check 와 같다)
+  // OKF 키는 최상위 metadata: 블록 안, 정확히 2칸 들여쓴 줄만 읽는다(memmeta.py 와 같다). 블록은 다음 들여쓰지 않은 줄에서 끝난다
+  let mStart = -1; let mEnd = end;
+  for (let i = 1; i < end; i++) {
+    if (mStart < 0) { if (/^metadata:[ \t]*$/.test(lines[i])) mStart = i + 1; }
+    else if (lines[i].trim() && !/^[ \t]/.test(lines[i])) { mEnd = i; break; }
+  }
+  const okfLine = (i) => mStart >= 0 && i >= mStart && i < mEnd && /^ {2}\S/.test(lines[i]);
+  const okfOnce = (k) => { if (okfSeen[k]) { okfDup.add(k); return false; } okfSeen[k] = true; return true; };
   const titles = { ko: '', en: '' }; const descs = { ko: '', en: '' }; // metadata 아래의 화면용 표시 문구(없어도 된다)
   for (let i = 1; i < end; i++) {
     const l = lines[i]; let v;
@@ -1032,12 +1040,13 @@ function parseMemoryFile(text, slug, modifiedMs) {
       if (inner !== null) tags = tags.concat(inner.split(',').map((x) => memvUnquote(x)));
       else if (v === '' && !isBlockScalar(l.trimStart().slice(5).trim())) inTags = true;
     }
-    else if ((v = memKeyValue(l, 'sources', true)) !== null) { if (!okfSeen.sources) { okfSeen.sources = true; okf.sources = okfSources(v); } }
-    else if ((v = memKeyValue(l, 'generated', true)) !== null) { if (!okfSeen.generated) { okfSeen.generated = true; const w = memvUnquote(v); const g = OKF_GEN_RE.exec(w); if (g && validDay(g[2])) okf.generated = w; } }
-    else if ((v = memKeyValue(l, 'verified', true)) !== null) { if (!okfSeen.verified) { okfSeen.verified = true; const w = memvUnquote(v); const g = OKF_VER_RE.exec(w); if (g && validDay(g[2])) okf.verified = w; } }
-    else if ((v = memKeyValue(l, 'status', true)) !== null) { if (!okfSeen.status) { okfSeen.status = true; const w = memvUnquote(v); if (w === 'stable' || w === 'deprecated') okf.status = w; } }
-    else if ((v = memKeyValue(l, 'stale_after', true)) !== null) { if (!okfSeen.stale) { okfSeen.stale = true; const w = memvUnquote(v); if (validDay(w)) okf.staleAfter = w; } }
+    else if (okfLine(i) && (v = memKeyValue(l, 'sources', true)) !== null) { if (okfOnce('sources')) okf.sources = okfSources(v); }
+    else if (okfLine(i) && (v = memKeyValue(l, 'generated', true)) !== null) { if (okfOnce('generated')) { const w = memvUnquote(v); const g = OKF_GEN_RE.exec(w); if (g && validDay(g[2])) okf.generated = w; } }
+    else if (okfLine(i) && (v = memKeyValue(l, 'verified', true)) !== null) { if (okfOnce('verified')) { const w = memvUnquote(v); const g = OKF_VER_RE.exec(w); if (g && validDay(g[2])) okf.verified = w; } }
+    else if (okfLine(i) && (v = memKeyValue(l, 'status', true)) !== null) { if (okfOnce('status')) { const w = memvUnquote(v); if (w === 'stable' || w === 'deprecated') okf.status = w; } }
+    else if (okfLine(i) && (v = memKeyValue(l, 'stale_after', true)) !== null) { if (okfOnce('staleAfter')) { const w = memvUnquote(v); if (validDay(w)) okf.staleAfter = w; } }
   }
+  for (const k of okfDup) okf[k] = k === 'sources' ? [] : '';
   const seen = new Set(); const cleanTags = [];
   for (const t of tags) {
     const c = memvLine(t, 40);

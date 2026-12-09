@@ -115,6 +115,7 @@
     function setMode(m) {
       mode = m === 'graph' ? 'graph' : 'list';
       for (const b of $('mv-mode').querySelectorAll('[data-mode]')) { const on = b.dataset.mode === mode; b.classList.toggle('on', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1; }
+      $('mv-hidedep').closest('label').hidden = mode !== 'list'; // 폐기 숨기기는 목록에만 적용된다: 그래프에서는 켬 표시가 거짓말이 되지 않게 감춘다
       render();
     }
     function tagOptions() {

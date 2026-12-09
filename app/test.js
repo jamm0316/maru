@@ -2528,14 +2528,25 @@ t('parseMemoryFile: okf 다섯 키를 읽고 키가 없으면 빈 값', () => {
     { sources: ['journal:2026-12-01', 'pr:12', 'url:https://example.com/a?b=1'], generated: 'reflect@2026-12-01', verified: 'user@2026-12-02', status: 'deprecated', staleAfter: '2026-12-31' });
   assert.deepStrictEqual(okfOf(['status: stable']).status, 'stable');
 });
-t('parseMemoryFile: okf 틀린 값은 빈 값, 따옴표는 벗김, 같은 키는 첫 값', () => {
+t('parseMemoryFile: okf 틀린 값은 빈 값, 따옴표는 벗김, 같은 키가 두 번이면 빈 값', () => {
   const o = okfOf(['generated: cron@2026-12-01', 'verified: user@2026-13-01', 'status: archived', 'stale_after: 2026-02-30']);
   assert.deepStrictEqual(o, OKF_EMPTY); // 없는 날짜(2026-02-30)·없는 달·모르는 값 모두 빈 값
   assert.strictEqual(okfOf(['stale_after: 2026-1-5']).staleAfter, '');
   assert.strictEqual(okfOf(['verified: "check@2026-12-02"']).verified, 'check@2026-12-02');
   assert.strictEqual(okfOf(["status: 'deprecated'"]).status, 'deprecated');
   assert.deepStrictEqual(okfOf(['sources: ["git:abc1234", \'pr:7\']']).sources, ['git:abc1234', 'pr:7']);
-  assert.strictEqual(okfOf(['status: deprecated', 'status: stable']).status, 'deprecated');
+  assert.strictEqual(okfOf(['status: deprecated', 'status: stable']).status, ''); // 같은 키 두 번은 형식 오류(memmeta.py check 와 같다)
+  assert.deepStrictEqual(okfOf(['sources: [pr:1]', 'sources: [pr:2]']).sources, []);
+  assert.strictEqual(okfOf(['stale_after: 2026-12-01', 'status: stable', 'stale_after: 2026-12-02']).status, 'stable'); // 다른 키는 그대로
+});
+t('parseMemoryFile: okf 키는 metadata 블록 안 2칸 들여쓴 줄만 읽는다', () => {
+  const P = (t) => L.parseMemoryFile(t, 'x', 0).okf;
+  assert.strictEqual(P('---\nname: x\nstatus: deprecated\nmetadata:\n  type: project\n---\nb').status, ''); // 최상위 줄
+  assert.strictEqual(P('---\nname: x\ndescription: |\n  status: deprecated\n  stale_after: 2020-01-01\nmetadata:\n  type: project\n---\nb').status, ''); // 블록 글자 안
+  assert.strictEqual(P('---\nname: x\ndescription: |\n  stale_after: 2020-01-01\n---\nb').staleAfter, ''); // metadata 블록이 없음
+  assert.strictEqual(P('---\nname: x\nmetadata:\n  type: project\n    status: deprecated\n---\nb').status, ''); // 4칸
+  assert.strictEqual(P('---\nname: x\nmetadata:\n  type: project\nother: 1\n  status: deprecated\n---\nb').status, ''); // 블록이 끝난 뒤
+  assert.strictEqual(P('---\nname: x\nmetadata:\n  tags:\n    - a\n  status: deprecated\n---\nb').status, 'deprecated'); // tags 목록 뒤에도 블록 안
 });
 t('parseMemoryFile: okf sources 는 1~5개 한 줄 목록만(틀린 항목이 하나라도 있으면 목록 전체가 빈 값)', () => {
   assert.strictEqual(okfOf(['sources: [pr:1, pr:2, pr:3, pr:4, pr:5]']).sources.length, 5);
@@ -2568,6 +2579,14 @@ t('seoulToday: 한국 시각 날짜(UTC 15시에 하루 넘어감)', () => {
   assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 15, 0, 0)), '2026-12-09');
   assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 31, 15, 0, 0)), '2027-01-01');
   assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(L.seoulToday()));
+});
+t('memories:open-url: 보낸 창·길이·https·main 이 가진 기억 목록의 출처를 모두 확인한 뒤에만 연다', () => {
+  const src = srcText('main.js'); const h = src.slice(src.indexOf("ipcMain.handle('memories:open-url'"), src.indexOf("ipcMain.handle('projects:detail'"));
+  assert.ok(h.length > 0 && h.length < 1500, 'open-url 처리기를 찾는다');
+  assert.ok(/if \(!fromMain\(e\) \|\| typeof src !== 'string' \|\| src\.length > 200\) return false;/.test(h), '보낸 창·형식·길이 거부');
+  assert.ok(/const url = L\.memSourceUrl\(src\);\s*if \(!url\) return false;/.test(h), 'https 만');
+  assert.ok(/memListCache\.get\(\)/.test(h) && /okf\.sources\.includes\(src\)/.test(h) && /if \(!known\) return false;/.test(h), '목록에 없는 출처 거부');
+  assert.ok(h.indexOf('if (!known) return false;') < h.indexOf('shell.openExternal(url)'), '확인을 모두 마친 뒤에 연다');
 });
 t('memSourceUrl: https 만 열 수 있고 buildMemoryModel 이 okf 를 싣는다', () => {
   assert.strictEqual(L.memSourceUrl('url:https://example.com/a'), 'https://example.com/a');

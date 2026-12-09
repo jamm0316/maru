@@ -544,6 +544,7 @@ body.mod .kbd{display:inline-block}
 .mv-seg{margin-left:auto}
 .mv-seg .seg-b{flex:none;padding:5px 14px;border-radius:8px}
 .mv-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mv-tools .tog[hidden]{display:none}
 .mv-q,.mv-tag{font:inherit;font-size:13px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:7px 10px}
 .mv-q{flex:1 1 220px;min-width:140px}
 .mv-tag{flex:0 1 190px;max-width:220px}
