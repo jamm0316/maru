@@ -118,7 +118,7 @@ CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 
 TXN=$STATE/txn.dream
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 DIARY_DAYS=$(diary_days_text)   # 하루 회고를 맡길 날짜(셸이 고른다, 최대 2개)
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/consolidate-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" DIARY_DAYS="$DIARY_DAYS" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)")"
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/consolidate-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" DIARY_DAYS="$DIARY_DAYS" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)")"
 mkdir -p "$MARU_WORK" && cd "$MARU_WORK" || { env_fail "작업 폴더를 만들 수 없음: $MARU_WORK"; exit 1; }
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
 txn_begin "$MEM" "$TXN" || { env_fail "기억 폴더 스냅샷 실패 — 정리 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; exit 1; }

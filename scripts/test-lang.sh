@@ -138,6 +138,16 @@ checkall "영어 consolidate 에 표지가 그대로 있음" has "$C" 'exactly `
 KOP=$(cat "$REPO/prompts/reflect-prompt.md")
 checkall "ko reflect 에 완료 확인·교정 행선지·총괄 확인 규칙 토큰" has "$KOP" '## 완료 확인' '&&' has "$KOP" '확인하지 못한 항목은 통과로 치지 말고' '&&' has "$KOP" '교정의 행선지' '&&' has "$KOP" '교정은 스킬 수정으로' '&&' has "$KOP" '[스킬 /이름]' '&&' has "$KOP" '`[도구 Skill: …]`' '&&' has "$KOP" '직접 확인하는 단계'
 checkall "en reflect 에 같은 규칙 토큰(기계 토큰은 글자 그대로)" has "$R" '## Done checks' '&&' has "$R" '## 완료 확인' '&&' has "$R" 'not counted as passed' '&&' has "$R" 'Where corrections go' '&&' has "$R" 'Corrections become skill edits' '&&' has "$R" '`[스킬 /name]`' '&&' has "$R" '`[도구 Skill: …]`' '&&' has "$R" 'checks those criteria itself'
+rend() { run_env -- bash -c 'MARU_LIB_SOFT=1 . "$1/scripts/lib.sh" >/dev/null 2>&1; render_template "$2" MEMORY_DIR=/m STAGE_DIR=/s TODAY=2026-12-09 DUE30=2027-01-08 DUE90=2027-03-09 SID8=abcd1234' _ "$REPO" "$1"; }
+for pf in reflect-prompt.md reflect-prompt.en.md; do
+  raw=$(cat "$REPO/prompts/$pf"); out=$(rend "$REPO/prompts/$pf")
+  checkall "T4 $pf: {{TODAY}}·{{SID8}}·{{DUE30}}·{{DUE90}} 모두 치환되고 남지 않음" has "$raw" '{{TODAY}}' '&&' has "$raw" '{{SID8}}' '&&' has "$raw" '{{DUE30}}' '&&' has "$raw" '{{DUE90}}' '&&' has "$out" 'session:abcd1234' '&&' has "$out" 'reflect@2026-12-09' '&&' has "$out" '2027-01-08' '&&' has "$out" '2027-03-09' '&&' hasnt "$out" '{{TODAY}}' '&&' hasnt "$out" '{{SID8}}' '&&' hasnt "$out" '{{DUE30}}' '&&' hasnt "$out" '{{DUE90}}'
+done
+for pf in consolidate-prompt.md consolidate-prompt.en.md; do
+  raw=$(cat "$REPO/prompts/$pf"); out=$(rend "$REPO/prompts/$pf")
+  checkall "T4 $pf: {{TODAY}}·{{DUE30}}·{{DUE90}} 모두 치환되고 남지 않음" has "$raw" '{{TODAY}}' '&&' has "$raw" '{{DUE30}}' '&&' has "$raw" '{{DUE90}}' '&&' has "$out" 'dream@2026-12-09' '&&' has "$out" '2027-01-08' '&&' hasnt "$out" '{{TODAY}}' '&&' hasnt "$out" '{{DUE30}}' '&&' hasnt "$out" '{{DUE90}}'
+done
+check "reflect.sh 가 SID8·TODAY·DUE30·DUE90 을, dream.sh 가 TODAY·DUE30·DUE90 을 넘김" sh -c 'grep -q "SID8=.*TODAY=.*DUE30=.*DUE90=" "$1/scripts/reflect.sh" && grep -q "TODAY=.*DUE30=.*DUE90=" "$1/scripts/dream.sh"' _ "$REPO"
 check "영어 프롬프트가 영어로 쓰라고 지시" sh -c 'grep -q "write everything you produce in English" "$1/prompts/reflect-prompt.en.md" && grep -q "write everything you produce in English" "$1/prompts/consolidate-prompt.en.md"' _ "$REPO"
 check "영어 프롬프트에 절대 경로(홈)가 없음" sh -c '! grep -q "/Users/\|/home/" "$1/prompts/reflect-prompt.en.md" "$1/prompts/consolidate-prompt.en.md"' _ "$REPO"
 

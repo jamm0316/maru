@@ -305,6 +305,21 @@ reset3; : > "$DATA/logs/reflect.log"
 out=$(refl_run "$REPO" "$R2"); rc=$?
 check "reflect: strip-verified 오류면 이번 실행을 되돌림(새 기억 없음)" [ ! -e "$MEM/rfresh.md" ] && grep -q '되돌림(변경 폐기, 커밋 없음): verified 정리 실패' "$DATA/logs/reflect.log"
 
+echo "== T5 reflect 한 번: 새 키 전체 유지, verified 만 제거"
+cat > "$T/reflectmodel5.sh" <<'EOS5'
+#!/bin/bash
+printf '%s\n' '---' 'name: rfull' 'description: 새 키 전부' 'metadata:' '  type: project' '  tags: [t5]' '  sources: [session:aaaaaaaa, user:2026-12-09]' '  generated: reflect@2026-12-09' '  verified: user@2026-12-09' '  status: stable' '  stale_after: 2027-01-08' '---' '새 본문' > "$FAKE_MEM/rfull.md"
+printf '%s\n' '- [rfull](rfull.md) — 새 키 전부' >> "$FAKE_MEM/MEMORY.md"
+echo "변경 없음"
+exit 0
+EOS5
+chmod +x "$T/reflectmodel5.sh"
+reset3; : > "$DATA/logs/reflect.log"
+out=$(run_env REFLECT_FAKE_MODEL="$T/reflectmodel5.sh" REFLECT_ALLOW_FAKE=yes-i-am-testing FAKE_MEM="$MEM" -- bash "$REPO/scripts/reflect.sh" --run "$PROJ/-fake/$REFSID.jsonl" "$REFSID"); rc=$?
+check "T5 reflect: verified 만 없고 새 키 4개와 본문 유지" [ -f "$MEM/rfull.md" ] && ! grep -q verified "$MEM/rfull.md" && grep -q '  sources: \[session:aaaaaaaa, user:2026-12-09\]' "$MEM/rfull.md" && grep -q '  generated: reflect@2026-12-09' "$MEM/rfull.md" && grep -q '  status: stable' "$MEM/rfull.md" && grep -q '  stale_after: 2027-01-08' "$MEM/rfull.md" && grep -q '^새 본문$' "$MEM/rfull.md"
+check "T5 reflect: 설치 뒤 memmeta check 통과" "$PY" -I "$REPO/scripts/memmeta.py" check "$MEM"
+check "T5 reflect: 되돌림 없음" sh -c '! grep -q "되돌림" "$1"' _ "$DATA/logs/reflect.log"
+
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"
 check "추적 파일에 개인 절대 경로가 없음" sh -c '! grep -Il "/Us""ers/" "$1/scripts/memmeta.py" "$1/scripts/test-memmeta.sh" | grep -q .' _ "$REPO"

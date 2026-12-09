@@ -131,7 +131,7 @@ build_skills_view
 # 값 안의 {{키}} 가 다시 치환되지 않게 맨 뒤에 둔다.
 DKEYS=$STATE/design-keys.$$
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS")
 
 ---
 다이제스트 파일: $dg"

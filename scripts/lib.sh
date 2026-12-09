@@ -1167,6 +1167,12 @@ for kv in sys.argv[2:]:
 sys.stdout.write(t)' "$@"
 }
 
+# 한국 시각 오늘(YYYY-MM-DD)에 N일을 더한 날짜: kst_date_plus [N]. 프롬프트의 {{TODAY}}·{{DUE30}}·{{DUE90}} 에 쓴다. 계산이 실패하면 오늘만 출력한다.
+kst_date_plus() {
+  local t; t=$(TZ=Asia/Seoul date +%F)
+  python3 -I -c 'import datetime,sys;print(datetime.date.fromisoformat(sys.argv[1])+datetime.timedelta(days=int(sys.argv[2])))' "$t" "${1:-0}" 2>/dev/null || printf '%s\n' "$t"
+}
+
 # 스킬 읽기용 복사본: 실제 디렉터리이고 realpath 가 스킬 폴더 안이며 SKILL.md 가 일반 파일인 것만 복사한다.
 # 모델에겐 이 복사본만 읽게 하므로 스킬 폴더 안 심볼릭 링크로 밖을 읽는 우회가 불가능하다.
 build_skills_view() {
