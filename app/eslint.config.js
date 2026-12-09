@@ -6,7 +6,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 // Files that are still longer than 2,000 lines. Remove a file from this list when it is split.
-const TOO_LONG_FOR_NOW = ['main.js', 'test.js'];
+const TOO_LONG_FOR_NOW = ['test.js'];
 
 // The renderer is split into script tags that share one global scope (index.html loads them in this order).
 // Each file gets the top-level names of the other files as globals, so no-undef still finds typos.

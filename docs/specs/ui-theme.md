@@ -3,7 +3,7 @@
 
 ## 약속
 - R1. 색 값은 `app/renderer/style.css` 맨 앞의 `:root` 한 곳에만 둔다. 그 밖의 규칙에는 `var(--이름)` 만 쓴다. `#색`, `rgb(`, `hsl(`, 이름 색(white 등)을 직접 쓰지 않는다. `index.html`, `renderer*.js`, `memview.js` 에도 직접 쓴 색이 없다. 강아지 색 `--dog-*` 는 :root에 두고 index.html 얼굴 symbol, `.ws .dog[data-breed]` 바탕, 얼굴 윤곽 필터, dogsprites.js 색표(변수 이름만)에서만 쓴다. `--dog-run` 은 dogsprites.js 색표에서만 쓴다. STATUS 그림(달리기·앉기·자기)은 한 색 평면 실루엣이다. 상태를 나타내는 데 쓰지 않는다.
-- R2. 창 바탕색 `WIN_BG`(`app/main.js`)는 `--bg` 와 같은 값이다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
+- R2. 창 바탕색 `WIN_BG`(`app/main/workspaces.js`)는 `--bg` 와 같은 값이다. 한쪽을 바꾸면 다른 쪽도 바꾼다.
 - R3. 깊이는 테두리가 아니라 바탕 밝기로 나타낸다. 바탕 사다리는 `--bg` < `--panel` < `--box` < `--box2` 이고, 항목 상태 사다리는 기본 < 호버 < 선택(`--sel`)이다.
 - R4. 주황(`--or`, `--or2`)은 허용 목록의 자리에만 쓴다(아래 「주황을 쓰는 자리」). 긍정 `--pos`, 부정 `--neg`, 경고 `--warn`, 그래프 `--data` 는 뜻이 있을 때만 쓴다.
 - R5. 본문 글자의 대비는 4.5:1 이상, 보조 글자는 3:1 이상이다. 기준 표는 `docs/plans/palette.md` §6 에 있다.
@@ -42,7 +42,7 @@
 | 앵커 이름 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | ui-root-vars | app/renderer/style.css | `:root{--bg:#0B0B0C` | 색 변수 전체의 유일한 정의 |
-| ui-win-bg | app/main.js | `const WIN_BG = '#0B0B0C'` | 창 바탕색(`--bg` 와 같아야 한다) |
+| ui-win-bg | app/main/workspaces.js | `const WIN_BG = '#0B0B0C'` | 창 바탕색(`--bg` 와 같아야 한다) |
 | ui-term-font | app/renderer/renderer-core.js | `const TERM_FONT =` | 터미널 글꼴 목록 |
 | ui-css-var | app/renderer/renderer-core.js | `const cssVar = (name)` | `:root` 변수를 읽는 도우미 |
 | ui-term-theme | app/renderer/renderer-core.js | `function termTheme()` | xterm 색 테마를 만든다 |
@@ -50,7 +50,7 @@
 | ui-i18n-table | app/i18n.js | `const STR = { ko, en };` | 두 언어 문구 표 |
 | ui-i18n-t | app/i18n.js | `function t(lang, key, params)` | 키 찾기, 복수형 배열, 자리표시자 채우기 |
 | ui-default-lang | app/lib/workspace-data.js | `function defaultLang(locale)` | 로캘로 기본 언어를 정한다 |
-| ui-main-tr | app/main.js | `const tr = (k, p) => I18N.t(curLang(), k, p);` | main 쪽 문구 함수 |
+| ui-main-tr | app/main/workspaces.js | `const tr = (k, p) => I18N.t(curLang(), k, p);` | main 쪽 문구 함수 |
 | ui-render-t | app/renderer/renderer-core.js | `const T = (key, params) => I18N.t(lang, key, params);` | 렌더러 쪽 문구 함수 |
 | ui-apply-static | app/renderer/renderer-side.js | `function applyStatic()` | `data-i18n*` 요소의 글을 채운다 |
 | ui-set-lang | app/renderer/renderer.js | `async function setLang(l)` | 언어를 바꾸고 화면을 다시 채운다 |
@@ -58,7 +58,7 @@
 
 ### 조심할 곳
 - `app/renderer/style.css` 의 `:root{--bg:#0B0B0C` 줄 — @MX:WARN 후보. 이유: `:root` 가 파일 맨 앞이 아니거나 밖에 직접 쓴 색이 생기면 배색 시험이 깨지고 한 곳에서 못 바꾼다.
-- `app/main.js` 의 `const WIN_BG = '#0B0B0C'` — 이유: `--bg` 와 어긋나면 창을 열 때 바탕이 번쩍인다. 시험이 비교한다.
+- `app/main/workspaces.js` 의 `const WIN_BG = '#0B0B0C'` — 이유: `--bg` 와 어긋나면 창을 열 때 바탕이 번쩍인다. 시험이 비교한다.
 - `app/renderer/renderer-core.js` 의 `const el = (tag, cls, text)` — 이유: 여기서 `innerHTML` 로 바꾸면 대화 기록과 에이전트 글이 HTML 로 해석된다(R9).
 - `app/i18n.js` 의 `const STR = { ko, en };` — 이유: 한쪽에만 키를 더하면 시험이 실패하고, 자리표시자가 다르면 화면에 `{n}` 이 그대로 보인다.
 
