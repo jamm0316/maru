@@ -62,6 +62,7 @@
 | mem-meta | scripts/memmeta.py | `def check(` | metadata 새 키 5개 형식 검사, 신선도·신뢰 파생, 명령줄(check·strip-verified·archive·scan) |
 | mem-strip-verified | scripts/lib.sh | `mem_strip_verified() {` | 모델 호출 뒤 모델이 쓴 `verified` 를 지우거나 되돌림 |
 | mem-archive | scripts/lib.sh | `mem_archive_deprecated() {` | 폐기 14일 지난 기억을 `archive/` 로 옮기고 색인 줄을 지움 |
+| mem-migrate-okf | scripts/mem-migrate-okf.sh | `# @MX:ANCHOR [mem-migrate-okf]` | 기존 기억의 옛 `source:` 줄·`originSessionId`·만료 의심 글을 새 키(`sources`·`stale_after`)로 이전. 기본은 미리보기, `--apply` 일 때만 `lock.d`·스냅샷·`mem_validate`·이력 커밋("OKF 머리말 이전"). 변환은 `memmeta.py migrate` |
 | mem-apply-journal | scripts/lib.sh | `apply_journal() {` | 일지 줄 검증·무해화·날짜 파일에 덧붙임 |
 | mem-apply-diary | scripts/lib.sh | `apply_diary() {` | 하루 회고 파일 검증·설치(날짜 선택은 `diary_days_text`) |
 | mem-usage-gate | scripts/lib.sh | `usage_gate() {` | `data/usage.json` 으로 모델 호출 여부 판정 |
@@ -91,6 +92,7 @@
 - `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
 - `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
 - `scripts/test-memmeta.sh`: 새 키 형식 검사, `strip-verified`, 폐기 기억 보관.
+- `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금.
 - `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
 - 모두 가짜 모델 훅을 쓴다. 실제 `claude` 의 권한 허용 목록이 `Write` 를 어떻게 처리하는지는 시험이 못 본다.
 
