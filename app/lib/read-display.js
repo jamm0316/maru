@@ -1,0 +1,817 @@
+'use strict';
+// @MX:NOTE Paths in answers, past conversations, mermaid, squads, remote control, usage. Part of the lib module: Node loads it through app/lib.js, the renderer through a script tag.
+// @MX:SPEC docs/specs/app-shell.md
+(function () {
+const isNode = typeof module !== 'undefined' && module.exports;
+const {
+  writeTextAtomic, SQUAD_SLUG_RE, isPlainObject, validTranscriptPath,
+} = isNode ? require('./base') : globalThis.MaruLibParts;
+const {
+  cleanQuestText, hasBadChars, validSessionUuid, validSrcCwd, validWsId, shellQuote, READY_QUIET_MS, NAME_MAX, BRIEFING_MAX,
+} = isNode ? require('./todos-input') : globalThis.MaruLibParts;
+
+// ---- 서브에이전트·모델 표시 ----
+const MODEL_ID_RE = /^[A-Za-z0-9._:\[\]-]{1,64}$/;
+function validModelId(m) { return typeof m === 'string' && MODEL_ID_RE.test(m); }
+function shortModelName(id) {
+  if (typeof id !== 'string' || !id) return null;
+  const low = id.toLowerCase();
+  for (const w of ['opus', 'sonnet', 'haiku', 'fable', 'mythos']) if (low.includes(w)) return w;
+  return [...id].slice(0, 24).join('');
+}
+// ---- 읽기 화면 단추(reading-view.md R27~R29, app-shell.md R15) ----
+// 중단 단추: 화면이 작업 중일 때만 보인다. Esc 로 멈추기와 같은 조건이다(대화 압축 중·질문 카드·끝난 세션·답 대기에서는 숨긴다). 최종 판단과 쓰기는 main(read:stop)이 한다
+function readStopBtnShow(c) { return !!c && c.on === true && c.ux === 'busy' && c.comp !== true && c.ask !== true && c.ended !== true; }
+// 「터미널에서 답하기」 단추: 터미널이 답을 기다릴 때만 보인다. 질문 카드가 떠 있으면 카드의 단추가 맡으므로 숨긴다. 누르면 터미널을 열고 포커스만 준다
+function readWaitBtnShow(c) { return !!c && c.on === true && c.ux === 'waiting' && c.ask !== true && c.ended !== true; }
+// 모델 표시: 훅 기록의 model 값 -> 짧은 이름. 형식이 틀리면 빈 글(화면이 숨긴다)
+function readModelLabel(id) { return validModelId(id) ? (shortModelName(id) || '') : ''; }
+// Finder에서 보기가 거부됐을 때의 문구 키: 이유(no-folder·link·owner·invalid)와 상관없이 하나다
+function wsRevealFailKey() { return 'ws.reveal.fail'; }
+// ---- 답변 속 경로 열기(순수). 답변 글은 신뢰할 수 없는 데이터다: 후보는 main 이 고르고, 렌더러는 토큰만 받는다 ----
+// 기본 앱으로 열어도 되는 확장자(허용 목록). 실행 파일·꾸러미·매크로 문서는 넣지 않는다
+const READ_OPEN_EXTS = ['html', 'htm', 'pdf', 'csv', 'xlsx', 'xls', 'docx', 'pptx', 'md', 'txt', 'png', 'jpg', 'svg'];
+// 대화를 한 번 해석할 때 살피는 후보 수 상한
+const READ_OPEN_MAX = 60;
+// 작업 공간 하나가 가지는 토큰 수 상한
+const READ_OPEN_TOKENS_MAX = 300;
+// 마지막 경로 조각의 마지막 확장자(소문자). 없으면 빈 글
+function readOpenExt(p) { const b = String(p).split('/').pop(); const i = b.lastIndexOf('.'); return i > 0 && i < b.length - 1 ? b.slice(i + 1).toLowerCase() : ''; }
+// 글 속 코드 조각이 파일 경로 후보인지 본다. 후보면 경로 글(끝의 :줄번호 를 뗀 것), 아니면 빈 글
+// 제어 문자·방향 바꿈 문자·주소(://)·셸 기호가 있으면 후보가 아니다
+function readPathCand(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim().replace(/:\d+(?:[-:]\d+)?$/, '');
+  if (s.length < 3 || [...s].length > 512) return '';
+  if (/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/.test(s)) return '';
+  if (s.includes('://') || s.startsWith('-') || s.endsWith('/') || /[*?<>|"`$\\]/.test(s)) return '';
+  return READ_OPEN_EXTS.includes(readOpenExt(s)) ? s : '';
+}
+// 답변(assistant) 블록 안의 코드 조각 가운데 경로 후보인 것을 모은다 -> [{ piece, cand }]
+// 최근 답변부터 보고, 서로 다른 경로 글이 max 개가 되면 새 경로 글은 받지 않는다(같은 글의 조각은 계속 받는다)
+// piece 는 원래 조각 객체다(호출자가 토큰을 붙인다). 사용자 말은 보지 않는다
+function readPathPieces(items, max) {
+  const out = []; const lim = Number.isInteger(max) && max > 0 ? max : READ_OPEN_MAX; let seen = 0; const cands = new Set();
+  const visit = (n, depth) => {
+    if (!n || typeof n !== 'object' || depth > 10 || seen++ > 20000) return;
+    if (Array.isArray(n)) { for (const x of n) visit(x, depth + 1); return; }
+    if (n.s === 'c' && typeof n.v === 'string') {
+      const cand = readPathCand(n.v);
+      if (!cand || (!cands.has(cand) && cands.size >= lim)) return;
+      cands.add(cand); out.push({ piece: n, cand }); return;
+    }
+    for (const k of Object.keys(n)) if (n[k] && typeof n[k] === 'object') visit(n[k], depth + 1);
+  };
+  if (Array.isArray(items)) for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it && it.role === 'assistant' && Array.isArray(it.blocks)) visit(it.blocks, 0); }
+  return out;
+}
+// 토큰 표에 새 토큰을 넣는다. 꽉 찼으면 가장 오래된 것부터 버린다(Map 은 넣은 순서를 지킨다)
+function readOpenTokPut(byCand, byTok, cand, tok, max) {
+  const lim = Number.isInteger(max) && max > 0 ? max : READ_OPEN_TOKENS_MAX;
+  while (byCand.size >= lim) { const [oc, ot] = byCand.entries().next().value; byCand.delete(oc); byTok.delete(ot); }
+  byCand.set(cand, tok); byTok.set(tok, cand);
+}
+// 파일을 기본 앱으로 열어도 되는지 판정한다(순수).
+// lst: lstat(경로) 결과, st: stat(realpath) 결과, real: 파일의 realpath, baseReal: 작업 공간 폴더(w.cwd)의 realpath, uid: 앱 사용자
+//  -> { ok: true, path } | { ok: false, reason: 'no-file' | 'link' | 'owner' | 'outside' | 'ext' }
+// path 는 판정한 realpath 그대로다(호출자는 이 값만 연다)
+function readOpenVerdict({ lst, st, real, baseReal, uid } = {}) {
+  try {
+    if (!lst || !st || typeof real !== 'string' || !real.startsWith('/')) return { ok: false, reason: 'no-file' };
+    if (typeof lst.isSymbolicLink === 'function' && lst.isSymbolicLink()) return { ok: false, reason: 'link' };
+    if (typeof st.isFile !== 'function' || !st.isFile()) return { ok: false, reason: 'no-file' };
+    if (!Number.isInteger(uid) || st.uid !== uid) return { ok: false, reason: 'owner' };
+    if (!pathInside(real, baseReal)) return { ok: false, reason: 'outside' };
+    if (!READ_OPEN_EXTS.includes(readOpenExt(real))) return { ok: false, reason: 'ext' };
+    return { ok: true, path: real };
+  } catch { return { ok: false, reason: 'no-file' }; }
+}
+function validOpenToken(t) { return typeof t === 'string' && /^[0-9a-f]{24}$/.test(t); }
+function readOpenFailKey() { return 'read.open.fail'; }
+
+// ---- 지난 대화 창 ----
+// 닫은 대화 기록(data/past-sessions.json): 앱이 작업 공간을 닫을 때 세션 id·폴더·제목·시각만 적는다. 대화 내용은 적지 않는다.
+const PAST_FILE_MAX = 200;
+const PAST_LIST_MAX = 50;
+const PAST_TITLE_MAX = 80;
+const PAST_MAX_BYTES = 256 * 1024;
+const PAST_SCAN_MAX = 200; // 한 폴더에서 목록에 올리는 대화 기록 파일 수(새것부터)
+const PAST_PEEK_BYTES = 64 * 1024; // 제목을 찾으려고 기록 파일의 끝과 처음에서 읽는 양
+// 대화 기록 글 조각에서 목록 제목을 찾는다(순수). 사용자가 붙인 제목 > Claude 가 붙인 제목(마지막 것) > 첫 질문 순이다. 없으면 ''.
+//  조각의 처음·끝에서 잘린 줄은 JSON 이 아니므로 건너뛴다. 제목 줄과 사용자 줄만 해석하고 돌려주는 것은 제목 한 줄뿐이다
+//  titleOnly: 붙인 제목만 찾는다(긴 파일의 끝 조각용. 끝 조각의 사용자 글은 첫 질문이 아니다)
+function pastTitleFromChunk(text, titleOnly) {
+  if (typeof text !== 'string') return '';
+  const clean = (raw) => [...cleanQuestText((raw.length > 4000 ? raw.slice(0, 4000) : raw).replace(/\s+/g, ' '))].slice(0, PAST_TITLE_MAX).join('').trim();
+  let custom = ''; let ai = ''; let user = '';
+  for (const line of text.split('\n')) {
+    const isTitle = line.includes('-title"'); const isUser = titleOnly !== true && !user && line.includes('"type":"user"');
+    if (!isTitle && !isUser) continue;
+    let o = null; try { o = JSON.parse(line); } catch { continue; }
+    if (!o || typeof o !== 'object') continue;
+    if (o.type === 'custom-title' && typeof o.customTitle === 'string') custom = clean(o.customTitle) || custom;
+    else if (o.type === 'ai-title' && typeof o.aiTitle === 'string') ai = clean(o.aiTitle) || ai;
+    else if (isUser && o.type === 'user' && o.isSidechain !== true && o.isMeta !== true && o.isCompactSummary !== true && o.message && typeof o.message === 'object') {
+      const c = o.message.content;
+      const parts = typeof c === 'string' ? [c] : Array.isArray(c) ? c.filter((p) => p && p.type === 'text' && typeof p.text === 'string').map((p) => p.text) : [];
+      const hit = parts.map((p) => p.trim()).find((p) => p && !p.startsWith('<') && !p.startsWith('[Request interrupted')); // <command-name> 같은 꼬리표 글과 중단 표시는 질문이 아니다
+      if (hit) user = clean(hit);
+    }
+  }
+  return custom || ai || user;
+}
+function pastRecOk(r) {
+  if (!r || typeof r !== 'object' || !validSessionUuid(r.sid) || !validSrcCwd(r.cwd)) return false;
+  if (typeof r.title !== 'string' || !r.title || [...r.title].length > PAST_TITLE_MAX || hasBadChars(r.title) || /[\r\n]/.test(r.title)) return false;
+  return Number.isFinite(r.at) && r.at > 0;
+}
+// 파일 글 -> 기록 목록(새것이 앞). 꼴이 틀린 항목은 버리고, 파일이 망가졌으면 빈 목록
+function pastParse(text) {
+  let o = null;
+  try { o = JSON.parse(text); } catch { return []; }
+  if (!o || o.version !== 1 || !Array.isArray(o.list)) return [];
+  const seen = new Set(); const out = [];
+  for (const r of o.list) {
+    if (!pastRecOk(r) || seen.has(r.sid)) continue;
+    seen.add(r.sid); out.push({ sid: r.sid, cwd: r.cwd, title: r.title, at: r.at });
+    if (out.length >= PAST_FILE_MAX) break;
+  }
+  return out;
+}
+// 기록 하나를 맨 앞에 넣는다. 같은 세션은 한 줄로 합치고 상한을 넘으면 오래된 것을 버린다. 꼴이 틀리면 목록을 그대로 돌려준다
+function pastPut(list, rec, max = PAST_FILE_MAX) {
+  const cur = Array.isArray(list) ? list : [];
+  if (!pastRecOk(rec)) return cur;
+  return [{ sid: rec.sid, cwd: rec.cwd, title: rec.title, at: rec.at }, ...cur.filter((x) => x && x.sid !== rec.sid)].slice(0, Math.max(1, max));
+}
+// 파일 글. 크기 상한(PAST_MAX_BYTES)을 넘으면 오래된 줄부터 버린다(넘은 채로 쓰면 다음 읽기가 파일을 통째로 버린다)
+function pastJson(list) {
+  let keep = (Array.isArray(list) ? list : []).filter(pastRecOk).slice(0, PAST_FILE_MAX);
+  for (;;) {
+    const body = JSON.stringify({ version: 1, list: keep }) + '\n';
+    if (Buffer.byteLength(body, 'utf8') <= PAST_MAX_BYTES || keep.length === 0) return body;
+    keep = keep.slice(0, Math.max(0, keep.length - Math.max(1, Math.ceil(keep.length / 10))));
+  }
+}
+function readPastFile(file, uid) {
+  const fs = require('fs');
+  let fd = null;
+  try {
+    const lst = fs.lstatSync(file);
+    if (!lst.isFile() || lst.size > PAST_MAX_BYTES || lst.uid !== uid || (lst.mode & 0o022) !== 0) return [];
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > PAST_MAX_BYTES || st.uid !== uid) return [];
+    return pastParse(fs.readFileSync(fd, 'utf8'));
+  } catch { return []; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
+}
+function savePastFile(file, list) { return writeTextAtomic(file, pastJson(list), 'past-sessions'); }
+// 목록의 뼈대(순수). 한 줄은 세션 uuid 하나다. 제목은 대화 기록 파일 > 열린 작업 공간 > 닫은 기록 > 할 일 제목 키 순으로 쓴다. 마지막 시각 순으로 줄 세운다.
+//  files: [{ sid, cwd, title, atMs }](대화 기록 파일에서 얻은 것), open: [{ sid, cwd, title, atMs, wsId }], closed: pastParse 결과, todos: parseTodoSrc 결과({ at(초), sid, cwd, key })
+function pastMerge({ files, open, closed, todos, max } = {}) {
+  const by = new Map();
+  const put = (sid, cwd, title, atMs, rank, wsId) => {
+    if (!validSessionUuid(sid) || !validSrcCwd(cwd) || typeof title !== 'string' || !title || hasBadChars(title)) return;
+    const at = Number.isFinite(atMs) && atMs > 0 ? atMs : 0;
+    const cur = by.get(sid);
+    if (!cur) { by.set(sid, { sid, cwd, title: [...title].slice(0, PAST_TITLE_MAX).join(''), atMs: at, rank, wsId: wsId || null, closedAt: rank === 1 ? at : 0 }); return; }
+    if (rank === 1 && at > cur.closedAt) cur.closedAt = at;
+    if (rank < cur.rank) { cur.cwd = cwd; cur.title = [...title].slice(0, PAST_TITLE_MAX).join(''); cur.rank = rank; }
+    if (wsId && !cur.wsId) cur.wsId = wsId;
+    if (at > cur.atMs) cur.atMs = at;
+  };
+  for (const f of Array.isArray(files) ? files : []) if (f) put(f.sid, f.cwd, f.title, f.atMs, -1, null);
+  for (const w of Array.isArray(open) ? open : []) if (w) put(w.sid, w.cwd, w.title, w.atMs, 0, validWsId(w.wsId) ? w.wsId : null);
+  for (const r of Array.isArray(closed) ? closed : []) if (r) put(r.sid, r.cwd, r.title, r.at, 1, null);
+  for (const e of Array.isArray(todos) ? todos : []) if (e) put(e.sid, e.cwd, e.key, Number.isFinite(e.at) ? e.at * 1000 : 0, 2, null);
+  const lim = Number.isSafeInteger(max) && max > 0 ? Math.min(max, PAST_SCAN_MAX) : PAST_LIST_MAX;
+  return [...by.values()].sort((a, b) => b.atMs - a.atMs).slice(0, lim).map((x) => ({ sid: x.sid, cwd: x.cwd, title: x.title, atMs: x.atMs, wsId: x.wsId, closedAt: x.closedAt }));
+}
+// 한 줄의 표시(순수). dec 는 decideTodoOpen 의 결과다. 기록 파일이 없는 대화는 이어 열 수 없으므로 줄을 만들지 않는다(null)
+//  chip: 'open'(열려 있음) | 'old'(2일 지남) | 'nofolder'(폴더 없음) | ''
+function pastRowView(row, dec) {
+  if (!row || !dec) return null;
+  const chip = dec.action === 'switch' ? 'open' : dec.action === 'resume' ? '' : dec.reason === 'too-old' ? 'old' : dec.reason === 'no-folder' ? 'nofolder' : null;
+  if (chip === null) return null;
+  const folder = String(row.cwd).split('/').filter(Boolean).pop() || '/';
+  const atMs = chip !== 'open' && Number.isFinite(dec.lastMs) && dec.lastMs > 0 ? dec.lastMs : row.atMs || 0; // 닫힌 대화는 기록 파일의 마지막 시각을 보인다(닫은 시각이 아니다)
+  return { sid: row.sid, title: row.title, folder, atMs, chip };
+}
+// 지난 시간 표기(순수): { unit: 'now'|'min'|'hour'|'day', n } | null(시각 모름)
+function pastAgo(atMs, nowMs) {
+  if (!Number.isFinite(atMs) || atMs <= 0 || !Number.isFinite(nowMs)) return null;
+  const s = Math.max(0, Math.floor((nowMs - atMs) / 1000));
+  if (s < 60) return { unit: 'now', n: 0 };
+  if (s < 3600) return { unit: 'min', n: Math.floor(s / 60) };
+  if (s < 86400) return { unit: 'hour', n: Math.floor(s / 3600) };
+  return { unit: 'day', n: Math.min(99, Math.floor(s / 86400)) };
+}
+// 「다른 곳에서 열려 있을 수 있다」 확인을 건너뛰어도 되는가(순수): 앱이 그 작업 공간을 닫은 시각이 기록의 마지막 시각보다 뒤면 앱이 스스로 닫은 대화다
+function pastSkipRecent(closedAt, lastMs) { return Number.isFinite(closedAt) && Number.isFinite(lastMs) && closedAt > 0 && closedAt >= lastMs; }
+const PAST_REASONS = ['invalid', 'stale', 'busy-ui', 'max', 'not-ready', 'no-folder', 'no-transcript', 'dir'];
+function pastNoticeKey(reason) { return 'past.err.' + (PAST_REASONS.includes(reason) ? reason : 'invalid'); }
+// realFile 이 realBase(예: ~/.claude/projects 의 realpath) 아래에 있는지(문자열 비교; realpath 는 호출 쪽)
+function pathInside(realFile, realBase) {
+  return typeof realFile === 'string' && typeof realBase === 'string' && realBase.length > 1 && realFile.startsWith(realBase.endsWith('/') ? realBase : realBase + '/');
+}
+// transcript 꼬리 텍스트 -> 마지막 assistant 항목의 message.model(없으면 null). <synthetic> 제외
+function parseTranscriptModel(text, truncated = false) {
+  if (typeof text !== 'string') return null;
+  const rows = text.split(/\r?\n/);
+  if (truncated) rows.shift(); // 잘린 첫 줄 버림
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (!r || r.length > 1 << 20 || r.indexOf('"model"') < 0) continue;
+    let o; try { o = JSON.parse(r); } catch { continue; }
+    const m = o && typeof o === 'object' && o.message && typeof o.message === 'object' ? o.message : null;
+    if (!m || (o.type !== 'assistant' && m.role !== 'assistant')) continue;
+    if (validModelId(m.model) && m.model !== '<synthetic>') return m.model;
+  }
+  return null;
+}
+// .claude/agents/*.md frontmatter -> {name, model}|null. 이름·모델 형식이 틀리면 null
+const AGENT_NAME_RE = /^[A-Za-z0-9_-]{1,32}$/;
+function parseAgentFile(text) {
+  if (typeof text !== 'string') return null;
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  if (!m) return null;
+  const f = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const k = /^(name|model):[ \t]*(.*?)[ \t]*$/.exec(line);
+    if (k) f[k[1]] = k[2].replace(/^(["'])(.*)\1$/, '$2');
+  }
+  if (f.model === undefined || f.model === '') f.model = 'inherit'; // model 없음 = 마루와 같은 모델
+  if (!AGENT_NAME_RE.test(f.name || '') || !validModelId(f.model)) return null;
+  return { name: f.name, model: f.model };
+}
+// 이 저장소를 고치는 개발용 에이전트 세 개(dev-impl, dev-review, dev-scout)는 기본 팀 목록에 보이지 않는다. 사용자의 다른 dev-* 에이전트는 보인다
+const DEV_AGENT_NAMES = ['dev-impl', 'dev-review', 'dev-scout'];
+function isDevAgentName(name) { return typeof name === 'string' && DEV_AGENT_NAMES.includes(name); }
+const PARTY_MAX = 12;
+const PARTY_ROLES = ['scout', 'worker', 'expert'];
+const DEFAULT_AGENTS = [{ name: 'scout', model: 'haiku' }, { name: 'worker', model: 'sonnet' }, { name: 'expert', model: 'opus' }];
+// 읽은 에이전트 목록 -> 파티(마루 제외). 비면 기본 3개. 이름이 겹치면 앞의 것만. 역할 이름은 아는 이름만
+function buildAgentParty(agents) {
+  const seen = new Set(); const out = [];
+  for (const a of Array.isArray(agents) ? agents : []) {
+    if (!a || !AGENT_NAME_RE.test(a.name || '') || isDevAgentName(a.name) || !validModelId(a.model) || seen.has(a.name)) continue;
+    seen.add(a.name); out.push({ name: a.name, roleKey: PARTY_ROLES.includes(a.name) ? a.name : null, model: a.model === 'inherit' ? 'inherit' : shortModelName(a.model) }); // 'inherit' 는 main 이 마루 줄의 모델로 바꾼다
+    if (out.length >= PARTY_MAX) break;
+  }
+  const rank = (x) => { const i = PARTY_ROLES.indexOf(x.name); return i < 0 ? PARTY_ROLES.length : i; };
+  out.sort((x, y) => rank(x) - rank(y)); // 아는 역할(scout, worker, expert)을 앞에, 나머지는 읽은 순서(안정 정렬)
+  return out.length ? out : DEFAULT_AGENTS.map((a) => ({ name: a.name, roleKey: a.name, model: a.model }));
+}
+// ---- 읽기 화면의 mermaid 그림(§31): 그릴지 정하는 순수 판정. 그리기 자체는 격리 프레임(renderer/mermaid-frame.html)이 한다 ----
+const MERMAID_CODE_MAX = 20000;
+const MERMAID_PER_ANSWER = 6;
+const MERMAID_TIMEOUT_MS = 5000;
+const MERMAID_W_MAX = 20000;
+const MERMAID_H_MAX = 20000;
+// 코드 블록 하나를 그림으로 그릴지 판정한다. drawn: 이 답변에서 이미 그리기로 한 그림 수. 반환 { draw, why } (why: 'lang'|'open'|'cut'|'empty'|'size'|'count'|'')
+// @MX:ANCHOR [read-mermaid] mermaid 블록을 그릴지 정한다(격리 프레임에 그리게 하는 쪽은 렌더러)
+// @MX:SPEC docs/specs/reading-view.md
+function mermaidDrawVerdict(b, drawn) {
+  if (!b || typeof b !== 'object' || b.t !== 'code') return { draw: false, why: 'lang' };
+  if (typeof b.lang !== 'string' || b.lang.trim().toLowerCase() !== 'mermaid') return { draw: false, why: 'lang' };
+  if (b.open === true) return { draw: false, why: 'open' };
+  if (b.cut === true) return { draw: false, why: 'cut' };
+  const text = typeof b.text === 'string' ? b.text : '';
+  if (text.trim() === '') return { draw: false, why: 'empty' };
+  if (text.length > MERMAID_CODE_MAX) return { draw: false, why: 'size' };
+  if (!Number.isInteger(drawn) || drawn < 0 || drawn >= MERMAID_PER_ANSWER) return { draw: false, why: 'count' };
+  return { draw: true, why: '' };
+}
+// 프레임이 보낸 값 -> { ok:true, width, height } | { ok:false } | null(형이 틀림). id 가 기대한 값과 같아야 하고 수는 유한하며 범위 안이어야 한다. 이 밖의 필드는 버린다
+function mermaidReply(v, id) {
+  if (!v || typeof v !== 'object' || Array.isArray(v) || v.id !== id) return null;
+  if (v.ok === false) return { ok: false };
+  if (v.ok !== true) return null;
+  const w = v.width; const h = v.height;
+  if (typeof w !== 'number' || typeof h !== 'number' || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+  if (w < 1 || w > MERMAID_W_MAX || h < 1 || h > MERMAID_H_MAX) return null;
+  return { ok: true, width: Math.ceil(w), height: Math.ceil(h) };
+}
+// 그림을 눌렀다는 프레임의 {id, open:true} 인지. 키가 id 와 open 둘뿐이고 id 가 기대한 값, open 이 true 일 때만 맞다
+function mermaidOpenMsg(v, id) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const ks = Object.keys(v);
+  return ks.length === 2 && ks.includes('id') && ks.includes('open') && v.id === id && v.open === true;
+}
+const MERMAID_COLOR_KEYS = ['bg', 'box', 'box2', 'line', 'line2', 'ink', 'soft', 'mute', 'or', 'pos', 'neg', 'warn', 'data'];
+const MERMAID_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+// 색 값 모음 -> 허용한 키와 #RRGGBB 형식만 남긴 객체. 형이 틀린 값은 뺀다
+function mermaidColors(c) {
+  const o = {};
+  if (!c || typeof c !== 'object') return o;
+  for (const k of MERMAID_COLOR_KEYS) if (typeof c[k] === 'string' && MERMAID_COLOR_RE.test(c[k].trim())) o[k] = c[k].trim();
+  return o;
+}
+// 프레임이 "스크립트가 실렸다"고 한 번 보내는 {ready:true} 인지. 이 밖의 필드가 있으면 거부한다
+function mermaidReadyMsg(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v) && v.ready === true && Object.keys(v).length === 1;
+}
+// 코드 글의 짧은 해시(FNV-1a 32비트 + 길이). 그림 상자 열쇠에 쓴다
+function mermaidCodeHash(s) {
+  const t = typeof s === 'string' ? s : '';
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36) + '.' + t.length.toString(36);
+}
+// 그림 상자를 다시 그릴 때 알아보는 열쇠: 대화(세션) 식별 + 답변 식별 + 답변 안의 그림 순서 + 코드 해시. 하나라도 다르면 다른 상자다. 쓸 수 없는 입력은 ''
+function mermaidBoxKey(sess, ans, idx, code) {
+  if (typeof sess !== 'string' || sess === '' || typeof ans !== 'string' || ans === '' || !Number.isInteger(idx) || idx < 0 || typeof code !== 'string') return '';
+  return sess + '|' + ans + '|' + idx + '|' + mermaidCodeHash(code);
+}
+// 격리 프레임 전용 주소 체계(maru-mm): 내줄 주소는 이 세 개뿐이다. 주소 문자열 -> 허용 목록의 키 | null
+// 정확히 같은 문자열만 받는다(쿼리·조각·`..`·퍼센트 인코딩·다른 호스트·다른 경로는 모두 null)
+const MERMAID_FRAME_URLS = new Map([
+  ['maru-mm://frame/index.html', 'index.html'],
+  ['maru-mm://frame/mermaid-frame.js', 'mermaid-frame.js'],
+  ['maru-mm://frame/vendor/mermaid.min.js', 'vendor/mermaid.min.js'],
+]);
+function mermaidFrameKey(u) {
+  if (typeof u !== 'string') return null;
+  const k = MERMAID_FRAME_URLS.get(u);
+  return k === undefined ? null : k;
+}
+// 격리 프레임 문서의 CSP(응답 머리와 mermaid-frame.html 의 메타가 같은 값). 'self' 는 불투명 출처에서 맞지 않아 체계+호스트로 적는다
+const MERMAID_FRAME_CSP = "default-src 'none'; script-src maru-mm://frame; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+// 서브에이전트 종류 목록(파일마다 하나) -> [{type, count}] (처음 나온 순서)
+const SUB_TYPE_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
+function summarizeSubs(types) {
+  const m = new Map();
+  for (const t of Array.isArray(types) ? types : []) if (typeof t === 'string' && SUB_TYPE_RE.test(t)) m.set(t, (m.get(t) || 0) + 1);
+  return [...m].map(([type, count]) => ({ type, count }));
+}
+function validSubFileName(n) { return typeof n === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(n); }
+function parseSubType(text) {
+  if (typeof text !== 'string' || text.length > 256) return null;
+  const t = text.split(/\r?\n/)[0];
+  return SUB_TYPE_RE.test(t) ? t : null;
+}
+const SQUADS_MAX = 12;
+const SQUAD_MEMBERS_MAX = 6;
+const SQUAD_NAME_MAX = 24;
+const SQUAD_DESC_MAX = 200;
+const SQUAD_META_MAX_BYTES = 256 * 1024;
+const SQUAD_SCAN_MAX = 64; // 앞에서부터 이만큼만 훑는다
+const SQUAD_MODELS = ['haiku', 'sonnet', 'opus', 'inherit'];
+const SQUAD_RESERVED_ROLES = ['lead', 'session', 'squad']; // squads.py RESERVED_ROLES 와 같다
+const squadRoleReserved = (r) => SQUAD_RESERVED_ROLES.includes(r) || r.endsWith('-lead') || r.endsWith('-session'); // squads.py role_reserved
+function squadText(s, max, min) { // 보이지 않는 문자·제어문자가 있거나 앞뒤 공백이 있으면 거부
+  if (typeof s !== 'string' || hasBadChars(s) || s !== s.trim()) return null;
+  const n = [...s].length;
+  return n >= min && n <= max ? s : null;
+}
+function validSquad(o) {
+  if (!isPlainObject(o) || typeof o.slug !== 'string' || !SQUAD_SLUG_RE.test(o.slug)) return null;
+  const name = squadText(o.name, SQUAD_NAME_MAX, 1);
+  const description = squadText(o.description, SQUAD_DESC_MAX, 0);
+  if (name === null || description === null || (o.source !== 'builtin' && o.source !== 'personal')) return null;
+  const lead = o.lead;
+  if (!isPlainObject(lead) || lead.agent !== 'sq-' + o.slug + '-lead' || !SQUAD_MODELS.includes(lead.model)) return null;
+  if (!Array.isArray(o.members) || o.members.length > SQUAD_MEMBERS_MAX) return null;
+  const members = []; const roles = new Set();
+  for (const m of o.members) {
+    if (!isPlainObject(m) || typeof m.role !== 'string' || !SQUAD_SLUG_RE.test(m.role) || squadRoleReserved(m.role) || roles.has(m.role)) continue;
+    if (m.agent !== 'sq-' + o.slug + '-' + m.role || !SQUAD_MODELS.includes(m.model)) continue;
+    roles.add(m.role); members.push({ role: m.role, agent: m.agent, model: m.model });
+  }
+  return { slug: o.slug, name, description, personal: o.source === 'personal', lead: { agent: lead.agent, model: lead.model }, members };
+}
+function parseSquadMeta(text) {
+  if (typeof text !== 'string' || text.length > SQUAD_META_MAX_BYTES) return [];
+  let o; try { o = JSON.parse(text); } catch { return []; }
+  if (!isPlainObject(o) || !Array.isArray(o.squads)) return [];
+  const out = []; const seen = new Set();
+  for (const e of o.squads.slice(0, SQUAD_SCAN_MAX)) {
+    if (out.length >= SQUADS_MAX) break;
+    const v = validSquad(e);
+    if (!v || seen.has(v.slug)) continue;
+    seen.add(v.slug); out.push(v);
+  }
+  return out;
+}
+// 검증된 스쿼드 -> 화면용 묶음. 모델 'inherit' 는 마루 줄의 모델(leadModel)로 바꾼다. 줄: { agent, lead, role(총괄이면 null), model }
+function squadView(squads, leadModel) {
+  const mdl = (m) => (m === 'inherit' ? leadModel || '—' : m);
+  return (Array.isArray(squads) ? squads : []).map((q) => ({
+    slug: q.slug, name: q.name, personal: q.personal,
+    rows: [{ agent: q.lead.agent, lead: true, role: null, model: mdl(q.lead.model) }, ...q.members.map((m) => ({ agent: m.agent, lead: false, role: m.role, model: mdl(m.model) }))],
+  }));
+}
+// 작업 공간에 저장된 팀(slug)이 지금 설치된(검증을 통과한) 스쿼드 목록에 있을 때만 { slug, name }. 없으면 null: 래퍼가 무시할 팀을 칩으로 내세우지 않는다(순수)
+function teamChip(slug, squads) {
+  if (typeof slug !== 'string' || !SQUAD_SLUG_RE.test(slug)) return null;
+  const q = (Array.isArray(squads) ? squads : []).find((x) => x && x.slug === slug && typeof x.name === 'string' && x.name);
+  return q ? { slug, name: q.name } : null;
+}
+// 하위 세션 진입용 에이전트(sq-<slug>-session)는 서브에이전트로 도는 멤버가 아니다: 임시 줄로 보이지 않게 건너뛴다
+const SESSION_AGENT_RE = /^sq-[a-z0-9][a-z0-9-]*-session$/;
+// 서브에이전트 종류 -> 개수(Map), 알려진 줄에 붙고 남은 것(임시 줄 후보)
+function matchSubs(subs, knownNames) {
+  const counts = new Map(); const extra = [];
+  const known = new Set(knownNames);
+  for (const s of Array.isArray(subs) ? subs : []) {
+    if (!s || typeof s.type !== 'string' || !SUB_TYPE_RE.test(s.type) || !Number.isInteger(s.count) || s.count < 1 || s.count > 32) continue;
+    if (SESSION_AGENT_RE.test(s.type)) continue;
+    counts.set(s.type, s.count);
+    if (!known.has(s.type)) extra.push({ type: s.type, count: s.count });
+  }
+  return { counts, extra };
+}
+// 스쿼드 묶음을 펼칠지: 사용자가 직접 정했으면 그대로, 아니면 그 스쿼드의 에이전트가 돌 때만
+function squadOpen(userChoice, active) { return typeof userChoice === 'boolean' ? userChoice : !!active; }
+// 작업 공간에서 claude 를 띄우는 한 줄(셸에 쓴다). wrapper = 저장소의 maru-claude.sh 절대 경로(없거나 이상하면 null -> 그냥 claude)
+// resumeId(선택): 있으면 소문자 uuid 형식이어야 하고(아니면 null — 호출 쪽은 실행하지 않는다) `--resume <uuid>` 를 붙인다. 래퍼는 받은 인자를 그대로 claude 에 넘긴다.
+// claudeBin(선택): resolveClaude() 가 찾은 절대 경로. 유효하면(래퍼와 같은 검증, 폴더가 "/" 이거나 ":" 를 품으면 제외) 사용자 셸의 PATH 에 claude 가 없어도 뜨게
+// PATH 맨 뒤에 그 폴더를 덧붙인다(앞이 아니라 뒤: 사용자 도구를 가리지 않는다). `[ -x bin ] || command -v claude` 라서 저장된 경로가 낡았어도 PATH 의 claude 가 있으면 그대로 간다.
+// 실행 대상은 래퍼(있으면) 아니면 이름 claude — 사용자 셸이 고른 claude 가 먼저고 덧붙인 폴더는 대비책이다. 래퍼가 이름으로 부르는 claude 도 같은 PATH 로 찾는다. { } 묶음은 쓰지 않는다(fish 호환).
+// 맨 앞 \x15(Ctrl-U)는 셸에 이미 쳐 둔 글자가 이 줄과 섞이지 않게 줄을 지운다(예전 형태에도 붙였다: 이 변경이 예전 형태의 유일한 차이).
+// @MX:ANCHOR [shell-launch-command] 셸에 쓸 claude 실행 한 줄을 만든다
+// @MX:SPEC docs/specs/app-shell.md
+function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick) {
+  const pathOk = (p) => typeof p === 'string' && p.startsWith('/') && p.length <= 1024 && !hasBadChars(p) && !/[\r\n]/.test(p);
+  const ok = pathOk(wrapper);
+  const has = (v) => v !== undefined && v !== null;
+  if ((has(resumeId) && !validSessionUuid(resumeId)) || (has(freshId) && !validSessionUuid(freshId)) || (has(resumeId) && has(freshId))) return null; // 둘 다 주면 거부(--resume 과 --session-id 는 함께 쓰지 않는다)
+  if (pick === true && (has(resumeId) || has(freshId))) return null;
+  const arg = pick === true ? ' --resume' : resumeId ? ' --resume ' + resumeId : freshId ? ' --session-id ' + freshId : ''; // freshId: 새 세션에 앱이 정한 uuid(그 작업 공간의 claudeSid)
+  const env = sid ? 'MARU_APP_SESSION=' + sid + ' ' : '';
+  if (pathOk(claudeBin)) {
+    const dir = require('path').dirname(claudeBin);
+    if (dir !== '/' && !dir.includes(':') && pathOk(dir)) return '\x15[ -x ' + shellQuote(claudeBin) + ' ] || command -v claude >/dev/null || exit 127; ' + env + 'PATH="$PATH":' + shellQuote(dir) + ' exec ' + (ok ? shellQuote(wrapper) : 'claude') + arg + ' ; exit 127\r';
+  }
+  return '\x15command -v claude >/dev/null && ' + env + 'exec ' + (ok ? shellQuote(wrapper) : 'claude') + arg + ' ; exit 127\r'; // exec 가 안 되면(claude 없음·실패) 셸이 남지 않게 끝낸다(남은 셸에 문장을 채우는 사고 방지). 종료 코드 127 은 렌더러가 "claude 를 찾지 못함" 으로 알린다
+}
+
+// 마루 저장소 위치 찾기. 순서: MARU_HOME -> ~/.config/maru/root 첫 줄 -> (패키징 안 됨) appDir/.. -> ~/maru -> ~/.maru(managed)
+// io: { readConfig(): string|null, isRepo(dir): boolean }. 후보는 절대경로이고 isRepo 통과해야 채택.
+// @MX:ANCHOR [shell-root-resolve] 저장소 위치를 순서대로 찾는다
+// @MX:SPEC docs/specs/app-shell.md
+function resolveRoot({ env = {}, home, isPackaged, appDir, io, managedHome }) {
+  const path = require('path');
+  const expand = (p) => {
+    if (typeof p !== 'string') return null;
+    p = p.trim();
+    if (!p) return null;
+    if (p === '~') p = home;
+    else if (p.startsWith('~/')) p = path.join(home, p.slice(2));
+    return path.isAbsolute(p) ? path.normalize(p) : null;
+  };
+  let cfg = null;
+  try { const t = io.readConfig(); if (typeof t === 'string') cfg = t.split(/\r?\n/)[0]; } catch { /* 없음 */ }
+  const cands = [
+    ['env', expand(env.MARU_HOME)],
+    ['config', expand(cfg)],
+    ['app', isPackaged ? null : (appDir ? path.resolve(appDir, '..') : null)],
+    ['home', home ? path.join(home, 'maru') : null],
+    ['managed', managedHome ? path.normalize(managedHome) : (home ? path.join(home, '.maru') : null)], // 앱이 payload 를 풀어 둔 홈(마커 .maru-managed)
+  ];
+  for (const [source, dir] of cands) {
+    if (!dir) continue;
+    let ok = false;
+    try { ok = io.isRepo(dir) === true && (source !== 'managed' || !io.isManaged || io.isManaged(dir) === true); } catch { ok = false; }
+    if (ok) return { root: dir, source };
+  }
+  return null;
+}
+
+// 에이전트 상태 파일(JSON {"state","at"}) -> 'busy'|'idle'|'waiting'|null
+const AGENT_STATES = ['busy', 'idle', 'waiting'];
+const AGENT_STATE_MAX = 8192; // 훅이 cwd(최대 1024자, 한글이면 바이트가 많다)까지 적어도 들어가는 크기. main 의 읽기 상한과 같다
+function parseAgentState(text) {
+  if (typeof text !== 'string' || text.length > AGENT_STATE_MAX) return null;
+  try {
+    const o = JSON.parse(text);
+    return o && typeof o === 'object' && AGENT_STATES.includes(o.state) ? o.state : null;
+  } catch { return null; }
+}
+
+// 상태 기록의 cwd: 절대 경로, 1024자 이하, 제어·서식 문자 없음
+function validRecCwd(c) { return typeof c === 'string' && c.length >= 1 && c.length <= 1024 && c.startsWith('/') && !hasBadChars(c); }
+// 상태 파일 -> {state, atMs}|null
+function parseAgentRecord(text) {
+  const state = parseAgentState(text);
+  if (!state) return null;
+  let atMs = NaN; let o = null;
+  try { o = JSON.parse(text); atMs = Date.parse(o.at); } catch { /* 무시 */ }
+  const rec = { state, atMs };
+  if (o && validTranscriptPath(o.transcript_path)) rec.transcript = o.transcript_path; // 앱 밖에서 쓴 값일 수 있어 다시 검증
+  if (o && validModelId(o.model)) rec.model = o.model;
+  if (o && validRecCwd(o.cwd)) rec.cwd = o.cwd; // 선택: 훅이 알려 주는 현재 위치(절대 경로). 틀린 값은 버린다
+  if (o && Number.isInteger(o.bg) && o.bg >= 1 && o.bg <= 99) rec.bg = o.bg; // 선택: 메인 턴은 끝났고(idle) 백그라운드 서브에이전트가 도는 수. 틀린 값은 버리고 기록은 받는다
+  if (o && o.rc === true) rec.rc = true; // 선택: 원격 제어가 연결된 세션의 훅이 적는다. 불리언 true 만 받는다(문자열·숫자는 연결 아님). 없으면 연결 아님
+  return rec;
+}
+
+// ---- 원격 제어(Remote Control) 토글: 순수 함수 ----
+// pty 출력에서 ANSI 를 벗기고, 마커 "/remote-control is active" 가 청크 경계에 걸쳐도 찾도록 짧은 꼬리(256자)만 들고 있다. 임의 바이트에도 안전하다
+const RC_TAIL_MAX = 256; const RC_SCAN_MAX = 1 << 20; const RC_MARKER = '/remote-control is active';
+function rcScan(tail, data) {
+  const t = typeof tail === 'string' ? tail.slice(-RC_TAIL_MAX) : '';
+  if (typeof data !== 'string' || !data) return { tail: t, active: false };
+  const d = data.length > RC_SCAN_MAX ? data.slice(-RC_SCAN_MAX) : data; // 너무 큰 청크는 끝부분만 본다(메모리·시간 상한)
+  let s = t + d;
+  s = s.replace(/\x1b\[\d{0,3}C/g, ' ') // 커서 오른쪽 이동은 공백으로 그려지는 일이 있어 공백으로 본다
+    .replace(/\x1b\][^\x07\x1b]{0,512}(?:\x07|\x1b\\)/g, '').replace(/\x1bP[^\x1b]{0,512}\x1b\\/g, '')
+    .replace(/\x1b\[[0-9;?<>=! ]{0,64}[@-~]/g, '').replace(/\x1b[@-Z\\-_]/g, '');
+  // 끝에 잘린 이스케이프는 다음 청크와 이어 벗기도록 꼬리에 남기고, 이번 검색에서는 뺀다
+  const cut = /\x1b(?:\[[0-9;?<>=! ]{0,64}|\][^\x07\x1b]{0,512}\x1b?|P[^\x1b]{0,512}\x1b?)?$/.exec(s);
+  const held = cut ? cut[0] : ''; if (cut) s = s.slice(0, cut.index);
+  s = s.replace(/\s+/g, ' ');
+  const i = s.indexOf(RC_MARKER);
+  if (i >= 0) return { tail: (s.slice(i + RC_MARKER.length) + held).slice(-RC_TAIL_MAX), active: true }; // 찾은 부분은 버려 같은 줄을 다시 세지 않는다
+  return { tail: (s + held).slice(-RC_TAIL_MAX), active: false };
+}
+// 입력줄에 보내지 않은 글이 있을 수 있는가(추측이다: 마지막 Enter·Ctrl+C·Ctrl+U 뒤에 사용자가 뭔가 눌렀으면 true). 터미널의 자동 응답(포커스·커서 위치·장치 속성·OSC·DCS)은 세지 않는다.
+// 방향키(이력 불러오기)·Esc·Tab·Backspace·Shift+Enter(ESC+CR)·붙여넣기도 입력이다. 비우는 것은 Enter(\r)·Ctrl+C·Ctrl+U 뿐이고 덩어리 안에서는 마지막 것이 정한다. 모르겠으면 dirty 를 유지한다
+function draftStep(dirty, data) {
+  let d = !!dirty;
+  if (typeof data !== 'string' || !data) return d;
+  const re = /\x1b\[200~[\s\S]*?(?:\x1b\[201~|$)|\x1b\][^\x07\x1b]{0,512}(?:\x07|\x1b\\)|\x1bP[^\x1b]{0,512}\x1b\\|\x1b\[([0-9;?<>=!-\/ ]*)([@-~])|\x1b[\r\n]|[\s\S]/g;
+  let m;
+  while ((m = re.exec(data)) !== null) {
+    const c = m[0];
+    if (c.startsWith('\x1b[200~')) d = true; // 붙여넣기: 안의 Enter 는 전송이 아니다
+    else if (c.startsWith('\x1b]') || c.startsWith('\x1bP')) continue; // OSC·DCS 응답
+    else if (m[2] !== undefined) { // CSI: 응답(?·>·<·= 로 시작, 또는 포커스 I/O·커서 위치 R·장치 속성 c·y·n·t)은 건너뛰고 나머지(방향키·Home/End·Delete·Shift+Tab 등)는 입력
+      if (!/^[?<>=]/.test(m[1]) && !(m[1] === '' && (m[2] === 'I' || m[2] === 'O')) && !'Rcynt'.includes(m[2])) d = true;
+    } else if (c === '\r' || c === '\x03' || c === '\x15') d = false;
+    else d = true; // 글자·Esc·Tab·Backspace·\n·ESC+CR(Shift+Enter) 등 나머지 입력
+  }
+  return d;
+}
+// 터미널의 "/remote-control is active" 는 글자일 뿐이라 모델·문서·사용자가 찍어도 나타난다. 사용자가 켜 달라고 한 직후(5분 안)이고 그 뒤에 훅 기록이 아직 없을 때만 증거로 받는다
+const RC_MARKER_MS = 5 * 60 * 1000;
+function rcMarkerOk({ asked, askedAt, hookAt, now } = {}) {
+  if (asked !== 'on' || !Number.isFinite(askedAt) || !Number.isFinite(now)) return false;
+  if (!(now - askedAt >= 0 && now - askedAt < RC_MARKER_MS)) return false;
+  return !(Number.isFinite(hookAt) && hookAt > askedAt); // 요청보다 새 훅 기록이 있으면 그것이 정한다
+}
+// 원격 제어 표시 상태. 증거 = 훅 기록의 rc(hookRc, hookAt)와 터미널 마커(seenAt, 켜짐). 시각은 now 로 눌러 미래 시각이 요청을 이기지 못하게 한다.
+// 요청(asked, askedAt)보다 새 증거가 요청과 같은 방향이면 증거가 이긴다. 60초 안에서는 증거가 없거나 반대면(연결이 끝나기 전에 쓴 기록일 수 있다) 진행 중으로 본다. 60초 뒤: 새 증거가 있으면 증거, 없고 요청이 바탕과 다르면 unknown
+const RC_PENDING_MS = 60000;
+function rcView(c) {
+  const { hookRc, hookAt, seenAt, asked, askedAt, now } = c || {};
+  const fin = Number.isFinite; const cl = (t) => (fin(now) && t > now ? now : t);
+  let evAt = -Infinity; let on = false;
+  if (typeof hookRc === 'boolean' && fin(hookAt)) { evAt = cl(hookAt); on = hookRc; }
+  if (fin(seenAt) && seenAt > 0 && cl(seenAt) >= evAt) { evAt = cl(seenAt); on = true; } // 같은 시각이면 터미널 마커(켜짐)를 따른다
+  const base = on ? 'on' : 'off';
+  if (!((asked === 'on' || asked === 'off') && fin(askedAt))) return base;
+  const newer = evAt > askedAt; const agrees = (asked === 'on') === on;
+  if (!fin(now) || now - askedAt < RC_PENDING_MS) return newer && agrees ? base : (asked === 'on' ? 'turning-on' : 'turning-off');
+  if (newer) return base;
+  return agrees ? base : 'unknown';
+}
+// 토글 문장을 보내도 되는가: { ok } | { ok:false, reason }.
+// view: rcView 결과(진행 중이면 pending, unknown 이면 보내지 않는다). state: busy 는 거부(권한·질문 창이 훅보다 먼저 떠 있을 수 있다), waiting 도 거부.
+// idle 은 출력이 READY_QUIET_MS 이상 조용해야 하고, none(훅 기록 전)은 ready(입력줄이 떴다는 fillStep 판정)일 때만
+function rcCanSend(c) {
+  const { hasTerm, shellFront, bracketed, state, dirty, cc, view, quietMs, ready } = c || {};
+  if (!hasTerm || cc !== true) return { ok: false, reason: 'no-session' };
+  if (shellFront) return { ok: false, reason: 'shell' };
+  if (view === 'turning-on' || view === 'turning-off') return { ok: false, reason: 'pending' };
+  if (view === 'unknown') return { ok: false, reason: 'unknown' };
+  if (bracketed !== true) return { ok: false, reason: 'not-ready' };
+  if (state === 'waiting') return { ok: false, reason: 'waiting' };
+  if (state === 'busy') return { ok: false, reason: 'busy' };
+  if (state === 'idle') { if (!(Number.isFinite(quietMs) && quietMs >= READY_QUIET_MS)) return { ok: false, reason: 'not-ready' }; }
+  else if (state === 'none') { if (ready !== true) return { ok: false, reason: 'not-ready' }; }
+  else return { ok: false, reason: 'not-ready' };
+  if (dirty) return { ok: false, reason: 'draft' };
+  return { ok: true };
+}
+
+// 「원격 확인 중」(view 가 unknown)에서 사용자가 확인 창을 승인했을 때 문장을 한 번 더 보내도 되는가. rcCanSend 의 unknown 거부는 그대로 두고, 나머지 조건(세션·셸·입력줄 준비·busy·waiting·조용함·draft)은 모두 rcCanSend 가 지킨다
+function rcCanSendConfirmed(c) {
+  if (!c || c.view !== 'unknown') return { ok: false, reason: 'invalid' };
+  return rcCanSend({ ...c, view: 'off' });
+}
+// 승인된 재전송의 마지막 판정(확인 창이 닫힌 뒤, 화면을 읽고 난 같은 틱에서): { act:'send', asked } | { act:'refuse', reason }.
+// ctx: sendCtxOf 의 입력 + 다시 계산한 view. 표시가 풀렸으면(unknown 이 아니면) 보내지 않는다(resolved). 화면에 빈 입력줄 상자가 없으면 쓰지 않는다(screen: 터미널에 질문 창이 떠 있을 수 있다).
+// rcAsked: 앞 요청의 방향. 방향은 앞 요청을 다시 요청한다(off 였으면 off, 아니면 on)
+function rcResendVerdict({ ctx, boxOk, rcAsked } = {}) {
+  if (!ctx || ctx.view !== 'unknown') return { act: 'refuse', reason: 'resolved' };
+  const can = rcCanSendConfirmed(ctx);
+  if (!can.ok) return { act: 'refuse', reason: can.reason };
+  if (boxOk !== true) return { act: 'refuse', reason: 'screen' };
+  return { act: 'send', asked: rcAsked === 'off' ? 'off' : 'on' };
+}
+// 켜기 요청의 실패 알림을 띄우는 시간의 끝: 요청 뒤 이 시간이 지나면 더 알리지 않는다(자리를 비웠다 돌아와 낡은 알림이 뜨는 것을 막는다)
+const RC_FAIL_MAX_MS = 180000;
+// 켜기를 요청했는데 꺼짐으로 확정됐는가(이유를 한 번 알릴 때): 요청이 켜기이고, 60초 이상 3분 이하 지났고, 표시가 off 이고, 이 요청 동안 한 번도 on 이 아니었고(seenOn), 이 요청에 아직 알리지 않았을 때만 참. notedAt 은 알린 요청의 askedAt
+function rcOnFailed({ asked, askedAt, view, now, seenOn, notedAt } = {}) {
+  if (asked !== 'on' || view !== 'off' || seenOn === true) return false;
+  if (!Number.isFinite(askedAt) || !Number.isFinite(now) || !(now - askedAt >= RC_PENDING_MS) || now - askedAt > RC_FAIL_MAX_MS) return false;
+  return notedAt !== askedAt;
+}
+// 읽기 입력창 아래 touched 안내의 문구 열쇠: 마지막 터미널 입력의 출처가 앱이 쓴 입력이면 원인을 밝히는 열쇠, 사용자의 직접 입력·모르는 출처면 그대로. 보내기 판정에는 쓰지 않는다
+const READ_TOUCH_SRCS = ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub'];
+function readTouchedKey(key, src) { return key === 'touched' && READ_TOUCH_SRCS.includes(src) ? 'touched-' + src : key; }
+
+// idle 이면서 백그라운드 서브에이전트가 도는 수(없으면 0). 기록의 at 이 ttlMs 보다 오래됐으면(SubagentStop 이 안 온 낡은 값) 0
+function bgCount(rec, state, now, ttlMs) {
+  if (!rec || state !== 'idle' || !Number.isInteger(rec.bg) || rec.bg < 1 || rec.bg > 99) return 0;
+  return Number.isFinite(rec.atMs) && Number.isFinite(now) && now - rec.atMs <= ttlMs && rec.atMs - now <= 86400000 ? rec.bg : 0;
+}
+// 서브에이전트 목록을 보여 줄까: 일하는 중(busy·waiting)이거나, idle 인데 백그라운드 작업이 남아 있을 때
+function showSubs(rec, state, now, ttlMs) { return state === 'busy' || state === 'waiting' || bgCount(rec, state, now, ttlMs) > 0; }
+// 상태 문구: [i18n 키, 매개변수]. idle + 백그라운드 작업이 있으면 "입력 대기 · 백그라운드 작업 N"
+function agentStatusText(k, bg) { return k === 'idle' && Number.isInteger(bg) && bg > 0 ? { key: 'agent.idle.bg', params: { n: bg } } : { key: 'agent.' + k, params: {} }; }
+
+// 앱을 띄운 프로세스가 Claude Code 세션 안이었을 때 물려받는 호스트 환경을 자식(작업 공간 pty·도구)에게 넘기지 않는다. 입력은 바꾸지 않고 복사본을 돌려준다.
+// 늘 뺀다: CLAUDECODE, CLAUDE_CODE_*, CLAUDE_AGENT_SDK_*, CLAUDE_EFFORT, CLAUDE_PID, CLAUDE_PREVIEW_*.
+// 입력에 CLAUDECODE 또는 CLAUDE_CODE_CHILD_SESSION 이 있었을 때(= 정말 호스트 세션에서 물려받았다)만 추가로: MCP_*, ANTHROPIC_BASE_URL·ANTHROPIC_API_KEY·ANTHROPIC_AUTH_TOKEN·ANTHROPIC_CUSTOM_HEADERS.
+// 늘 남긴다: CLAUDE_CONFIG_DIR, MARU_*. (사용자가 셸 프로필에 둔 CLAUDE_CODE_* 설정은 pty 가 로그인 셸이라 프로필을 다시 읽어 돌아온다 — 여기서는 "물려받은 것"만 정리한다.)
+const HOST_ENV_ALWAYS = (k) => k === 'CLAUDECODE' || k.startsWith('CLAUDE_CODE_') || k.startsWith('CLAUDE_AGENT_SDK_') || k === 'CLAUDE_EFFORT' || k === 'CLAUDE_PID' || k.startsWith('CLAUDE_PREVIEW_');
+const HOST_ENV_INHERITED = (k) => k.startsWith('MCP_') || k === 'ANTHROPIC_BASE_URL' || k === 'ANTHROPIC_API_KEY' || k === 'ANTHROPIC_AUTH_TOKEN' || k === 'ANTHROPIC_CUSTOM_HEADERS';
+function sanitizeHostEnv(env) {
+  const src = env && typeof env === 'object' ? env : {};
+  const inherited = Object.prototype.hasOwnProperty.call(src, 'CLAUDECODE') || Object.prototype.hasOwnProperty.call(src, 'CLAUDE_CODE_CHILD_SESSION');
+  const out = {};
+  for (const k of Object.keys(src)) {
+    if (k === 'CLAUDE_CONFIG_DIR' || k.startsWith('MARU_')) { out[k] = src[k]; continue; }
+    if (HOST_ENV_ALWAYS(k) || (inherited && HOST_ENV_INHERITED(k))) continue;
+    out[k] = src[k];
+  }
+  return out;
+}
+
+// 상태 파일의 at 은 초 단위로 잘려 있다(date -u +%S). 파일 mtime 이 at 과 2초 안이면 그 값(ms)으로 다듬어 Esc 시각과 비교한다
+function refineAgentAt(rec, mtimeMs) {
+  if (!rec || !Number.isFinite(rec.atMs) || !Number.isFinite(mtimeMs)) return rec;
+  const d = mtimeMs - rec.atMs;
+  return d >= 0 && d < 2000 ? { ...rec, atMs: mtimeMs } : rec;
+}
+
+// Esc 로 중단했는데 Stop 훅이 없을 때: busy/waiting 기록보다 Esc 가 나중이고(그 뒤 새 기록 없음), Esc 뒤 delayMs(1.5초)가 지났으면 true.
+// 그 사이에 이미 끝나가던 도구가 PostToolUse(busy)를 쓰면 기록이 Esc 보다 새로워 false 가 된다. 다음 프롬프트(UserPromptSubmit)의 busy 도 마찬가지.
+const ESC_IDLE_MS = 1500;
+function escInterrupted(rec, escAt, now, delayMs = ESC_IDLE_MS) {
+  if (!rec || (rec.state !== 'busy' && rec.state !== 'waiting')) return false;
+  if (!Number.isFinite(escAt) || escAt <= 0 || !Number.isFinite(rec.atMs) || !Number.isFinite(now)) return false;
+  return escAt > rec.atMs && now - escAt >= delayMs;
+}
+
+// busy 인데 기록이 오래되고(staleMs) pty 출력도 그동안 없으면 idle 로 낮춘다(Esc 중단 등 Stop 훅이 없는 경우)
+// escAt: 이 작업 공간 터미널에서 busy/waiting 중에 사용자가 Esc 를 누른 시각(ms, 앱 메모리에만 둔다). 0 이면 없음
+function effectiveAgent(rec, now, lastOutputAt, staleMs = 20000, escAt = 0) {
+  if (!rec) return 'none';
+  if (escInterrupted(rec, escAt, now)) return 'idle';
+  if (rec.state !== 'busy') return rec.state;
+  const quiet = now - lastOutputAt > staleMs;
+  const old = !Number.isFinite(rec.atMs) || now - rec.atMs > staleMs;
+  return old && quiet ? 'idle' : 'busy';
+}
+
+// MARU_APP_SESSION 형식: [A-Za-z0-9-]{8,64}
+const isSessionId = (s) => typeof s === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(s);
+
+function validSkillName(name) {
+  return typeof name === 'string' && name.length > 0 && name.length <= NAME_MAX &&
+    !name.startsWith('.') && !hasBadChars(name) && !/[\/\\]/.test(name);
+}
+
+function mergeSkillNames(...lists) {
+  const set = new Set();
+  for (const l of lists) for (const n of l || []) if (validSkillName(n)) set.add(n);
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+
+// pmset -g batt
+function parseBattery(out) {
+  if (typeof out !== 'string') return null;
+  const src = /Now drawing from '([^']+)'/.exec(out);
+  const m = /(\d{1,3})%;\s*([^;]+);/.exec(out);
+  if (!m) return null;
+  return {
+    percent: Math.min(100, Number(m[1])),
+    state: m[2].trim(),
+    onAC: src ? /AC/i.test(src[1]) : null,
+  };
+}
+
+// 플랜 사용량(data/usage.json, scripts/usage-status.sh 가 statusLine 입력에서 뽑아 쓴다). 숫자만 받는다.
+// 입력 {"v":1,"at":<epoch 초>,"five_hour":{"pct":0~100,"resets_at":<epoch 초>},"seven_day":{...}} -> 같은 모양으로 정리해 돌려준다(창은 있는 것만). 쓸 수 없으면 null.
+const USAGE_MAX_BYTES = 4096;
+const USAGE_KEYS = ['five_hour', 'seven_day'];
+function parseUsage(text) {
+  if (typeof text !== 'string' || text.length > USAGE_MAX_BYTES) return null;
+  let o;
+  try { o = JSON.parse(text); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 1) return null;
+  const num = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (!num(o.at) || o.at <= 0 || o.at > 4102444800) return null;
+  const out = { v: 1, at: Math.floor(o.at) };
+  for (const k of USAGE_KEYS) {
+    const w = o[k];
+    if (!w || typeof w !== 'object' || Array.isArray(w)) continue;
+    if (!num(w.pct) || !num(w.resets_at) || w.resets_at <= 0 || w.resets_at > 4102444800) continue;
+    out[k] = { pct: Math.min(100, Math.max(0, w.pct)), resets_at: Math.floor(w.resets_at) };
+  }
+  return out[USAGE_KEYS[0]] || out[USAGE_KEYS[1]] ? out : null;
+}
+// parseUsage 결과 -> { windows: [{ key, pct(정수), resetMs(남은 ms), expired, level }], ageMs } (창이 하나도 없으면 null)
+// 초기화 시각이 지난 창은 0% 로 보인다(이미 초기화된 것을 아니까). level: 'ok' < 80, 'warn' 80~94, 'crit' >= 95
+function usageLevel(pct) { return pct >= 95 ? 'crit' : pct >= 80 ? 'warn' : 'ok'; }
+function usageView(usage, nowMs = Date.now()) {
+  if (!usage || typeof usage !== 'object') return null;
+  const windows = [];
+  for (const key of USAGE_KEYS) {
+    const w = usage[key];
+    if (!w || typeof w.pct !== 'number' || typeof w.resets_at !== 'number') continue;
+    const left = w.resets_at * 1000 - nowMs;
+    const expired = left <= 0;
+    const pct = expired ? 0 : Math.round(Math.min(100, Math.max(0, w.pct)));
+    windows.push({ key, pct, resetMs: expired ? 0 : left, expired, level: usageLevel(pct) });
+  }
+  if (!windows.length || typeof usage.at !== 'number') return null;
+  return { windows, ageMs: Math.max(0, nowMs - usage.at * 1000) };
+}
+// 초기화까지 남은 시간 -> { key, params }: 1시간 미만 분, 하루 미만 시간, 그 이상 일. 이미 지났으면 'usage.reset.done'
+function fmtUsageReset(w) {
+  if (!w || w.expired) return { key: 'usage.reset.done', params: {} };
+  const ms = Math.max(0, w.resetMs);
+  if (ms < 3600000) return { key: 'usage.reset.min', params: { n: Math.min(59, Math.max(1, Math.ceil(ms / 60000))) } };
+  if (ms < 86400000) return { key: 'usage.reset.hour', params: { n: Math.floor(ms / 3600000) } };
+  return { key: 'usage.reset.day', params: { n: Math.min(99, Math.floor(ms / 86400000)) } };
+}
+// 마지막 갱신 후 지난 시간 -> { key, params }
+function fmtUsageAge(ageMs) {
+  const s = Math.floor(Math.max(0, ageMs) / 1000);
+  if (s < 60) return { key: 'usage.age.now', params: {} };
+  if (s < 3600) return { key: 'usage.age.min', params: { n: Math.floor(s / 60) } };
+  if (s < 86400) return { key: 'usage.age.hour', params: { n: Math.floor(s / 3600) } };
+  return { key: 'usage.age.day', params: { n: Math.min(99, Math.floor(s / 86400)) } };
+}
+
+// df -k /
+function parseDiskFree(out) {
+  if (typeof out !== 'string') return null;
+  const lines = out.trim().split(/\r?\n/);
+  if (lines.length < 2) return null;
+  const f = lines[lines.length - 1].trim().split(/\s+/);
+  const kb = Number(f[3]);
+  if (!Number.isFinite(kb) || kb < 0) return null;
+  return { freeGB: Math.round(kb / 1024 / 1024) };
+}
+
+// dream.log / reflect.log 꼬리 -> 이벤트 [{at, code, n?}] (문구는 i18n.js 의 'ev.<code>')
+// 줄 형식: "YYYY-MM-DD HH:MM:SS [dream|해시8] 메시지" 또는 "YYYY-MM-DD HH:MM:SS 추천 목록 갱신: ok N줄 ..."
+const LOG_LINE = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$/;
+
+function parseLogEvents(text, kind, truncated = false) {
+  if (typeof text !== 'string') return [];
+  let lines = text.split(/\r?\n/);
+  if (truncated) lines = lines.slice(1); // 잘린 첫 줄 버림
+  const events = [];
+  for (const line of lines) {
+    const m = LOG_LINE.exec(line);
+    if (!m) continue;
+    const at = m[1];
+    const body = m[2].replace(/^\[[^\]]*\]\s*/, '');
+    let t = null; let n;
+    if (kind === 'dream') {
+      let x;
+      if (/스냅샷 실패/.test(body)) t = 'dream.snapshotFail';
+      else if (/기억 변경 없음/.test(body)) t = 'dream.noChange';
+      else if (/커밋 완료/.test(body)) t = 'dream.commit';
+      else if (/되돌림/.test(body)) t = 'dream.rollback';
+      else if ((x = /sweep 끝:.*처리 (\d+)개/.exec(body)) && Number(x[1]) > 0) { t = 'dream.sweep'; n = Number(x[1]); }
+    } else {
+      let x;
+      if (/^커밋 완료/.test(body)) t = 'reflect.commit';
+      else if (/^변경 없음\(커밋/.test(body)) t = 'reflect.noChange';
+      else if (/^되돌림/.test(body)) t = 'reflect.rollback';
+      else if ((x = /^추천 목록 갱신: ok (\d+)줄/.exec(m[2])) && Number(x[1]) > 0) { t = 'reflect.quests'; n = Number(x[1]); }
+    }
+    if (t) events.push(n === undefined ? { at, code: t } : { at, code: t, n });
+  }
+  return events;
+}
+
+function mergeBriefing(eventLists, max = BRIEFING_MAX) {
+  const all = [].concat(...eventLists);
+  all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)); // 최신순(안정 아님 허용)
+  return all.slice(0, max);
+}
+
+const api = {
+  validModelId, shortModelName, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX,
+  readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
+  PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
+  pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
+  MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
+  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, SUB_TYPE_RE, summarizeSubs, validSubFileName,
+  parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
+  teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
+  RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,
+  bgCount, showSubs, agentStatusText, sanitizeHostEnv, refineAgentAt, ESC_IDLE_MS, escInterrupted, effectiveAgent, isSessionId, validSkillName,
+  mergeSkillNames, parseBattery, USAGE_MAX_BYTES, parseUsage, usageLevel, usageView, fmtUsageReset, fmtUsageAge, parseDiskFree, parseLogEvents, mergeBriefing,
+};
+if (isNode) module.exports = api;
+else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
+})();
