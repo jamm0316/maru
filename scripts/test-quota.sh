@@ -192,20 +192,22 @@ check "그래도 어긋나 있으면 되돌리고 last.dream = fail" sh -c 'prin
 check "로그에 fail code=other" grep -q "\[dream\] fail code=other$" "$DATA/logs/dream.log"
 
 echo "== 기억 검사 실패로 되돌리면 알림(R22)"
+# chk <이름> '<식>': && 나 | 로 이은 단언 전체를 판정한다(check 는 첫 명령만 판정한다)
+chk() { local name=$1; shift; if eval "$1"; then ok "$name"; else bad "$name"; fi; }
 reset_all; SID=$(mk_session 5)
 out=$(reflect_run "$SID" FAKE_BLOAT=1); rc=$?
-check "회고: 색인이 상한을 넘으면 되돌림(rc=11)" [ "$rc" -eq 11 ] && [ "$(wc -c < "$MEM/MEMORY.md" | tr -d ' ')" -lt 25600 ]
-check "회고: 알림 1회, 까닭(25KB 초과)과 바이트 수가 들어감" [ "$(wc -l < "$NOTIFY" | tr -d ' ')" = 1 ] && grep -q "회고가 기억 검사에 걸려 되돌려졌습니다: MEMORY.md 가 25KB 초과([0-9]*/25600바이트)" "$NOTIFY"
+chk "회고: 색인이 상한을 넘으면 되돌림(rc=11)" '[ "$rc" -eq 11 ] && [ "$(wc -c < "$MEM/MEMORY.md" | tr -d "[:space:]")" -lt 25600 ]'
+chk "회고: 알림 1회, 까닭(25KB 초과)과 바이트 수가 들어감" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ] && grep -q "회고가 기억 검사에 걸려 되돌려졌습니다: MEMORY.md 가 25KB 초과([0-9]*/25600바이트)" "$NOTIFY"'
 SID2=$(mk_session 6); out=$(reflect_run "$SID2" FAKE_BLOAT=1)
-check "회고: 계속 실패해도 알림은 다시 안 뜸" [ "$(grep -c "회고가 기억 검사에 걸려" "$NOTIFY")" = 1 ] && [ -e "$ST/rejected.reflect.notified" ]
+chk "회고: 계속 실패해도 알림은 다시 안 뜸" '[ "$(grep -c "회고가 기억 검사에 걸려" "$NOTIFY")" = 1 ] && [ -e "$ST/rejected.reflect.notified" ]'
 SID3=$(mk_session 7); out=$(reflect_run "$SID3"); rc=$?
-check "회고: 성공하면 알림 표지가 풀림" [ "$rc" -eq 0 ] && [ ! -e "$ST/rejected.reflect.notified" ]
+chk "회고: 성공하면 알림 표지가 풀림" '[ "$rc" -eq 0 ] && [ ! -e "$ST/rejected.reflect.notified" ]'
 SID4=$(mk_session 8); out=$(reflect_run "$SID4" FAKE_BLOAT=1)
 check "회고: 다시 실패하면 한 번 더 알림" [ "$(grep -c "회고가 기억 검사에 걸려" "$NOTIFY")" = 2 ]
 reset_all; SID=$(mk_session 9); out=$(reflect_run "$SID" FAKE_RC=1)
-check "회고: 기억 검사 밖의 되돌림(모델 rc)은 이 알림을 내지 않음" [ ! -e "$ST/rejected.reflect.notified" ] && ! grep -q "기억 검사에 걸려" "$NOTIFY"
+chk "회고: 기억 검사 밖의 되돌림(모델 rc)은 이 알림을 내지 않음" '[ ! -e "$ST/rejected.reflect.notified" ] && ! grep -q "기억 검사에 걸려" "$NOTIFY"'
 reset_all; out=$(dream_run FAKE_BLOAT=1)
-check "새벽 정리: 색인이 상한을 넘으면 되돌리고 알림 1회" [ "$(wc -c < "$MEM/MEMORY.md" | tr -d ' ')" -lt 25600 ] && [ "$(grep -c "새벽 정리가 기억 검사에 걸려 되돌려졌습니다: MEMORY.md 가 25KB 초과" "$NOTIFY")" = 1 ]
+chk "새벽 정리: 색인이 상한을 넘으면 되돌리고 알림 1회" '[ "$(wc -c < "$MEM/MEMORY.md" | tr -d "[:space:]")" -lt 25600 ] && [ "$(grep -c "새벽 정리가 기억 검사에 걸려 되돌려졌습니다: MEMORY.md 가 25KB 초과" "$NOTIFY")" = 1 ]'
 out=$(dream_run FAKE_BLOAT=1)
 check "새벽 정리: 계속 실패해도 알림은 다시 안 뜸" [ "$(grep -c "새벽 정리가" "$NOTIFY")" = 1 ]
 out=$(dream_run)
@@ -215,8 +217,8 @@ check "새벽 정리: 모델 rc 실패는 이 알림을 내지 않음" [ ! -e "$
 reset_all; awk 'BEGIN{for(i=0;i<90;i++){printf "## 채움%03d ",i; for(j=0;j<80;j++) printf "가"; printf "\n"}}' >> "$MEM/MEMORY.md"
 out=$(dream_run)
 check "새벽 정리: 성공 뒤에도 80% 를 넘으면 로그에 남김" grep -q "색인 크기 [0-9]*바이트 — 줄이기 기준(20480) 초과가 남음" "$DATA/logs/dream.log"
-out=$(MARU_LANG=en LIBRUN 'notify_rejected dream "$1"' "$(printf '첫 줄\n둘째 줄 %0150d' 0)")
-check "영어 알림·여러 줄 까닭은 한 줄·120자로 자름" [ "$(tail -1 "$NOTIFY")" != "" ] && tail -1 "$NOTIFY" | grep -q "^Nightly cleanup was rolled back by the memory check: 첫 줄 둘째 줄 0*…$" && [ "$(wc -l < "$NOTIFY" | tr -d ' ')" -ge 1 ]
+LIBENV=(MARU_LANG=en); out=$(LIBRUN 'notify_rejected dream "$1"' "$(printf '첫 줄\n둘째 줄 %0150d' 0)"); LIBENV=()
+chk "영어 알림·여러 줄 까닭은 한 줄·120자로 자름" '[ "$(tail -1 "$NOTIFY")" != "" ] && tail -1 "$NOTIFY" | grep -q "^Nightly cleanup was rolled back by the memory check: 첫 줄 둘째 줄 0*…$" && [ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" -ge 1 ]'
 out=$(LIBRUN 'echo "$MEM_INDEX_MAX $MEM_INDEX_SHRINK_AT $MEM_INDEX_TARGET"')
 check "색인 상한 값(25600, 80%=20480, 75%=19200)" [ "$out" = "25600 20480 19200" ]
 for pair in "reflect-prompt:reflect.sh" "reflect-prompt.en:reflect.sh" "consolidate-prompt:dream.sh" "consolidate-prompt.en:dream.sh"; do
@@ -227,7 +229,7 @@ done
 for pf in reflect-prompt reflect-prompt.en consolidate-prompt consolidate-prompt.en; do
   check "$pf.md 에 색인 크기 규칙({{INDEX_BYTES}}·{{INDEX_MAX}})" grep -q '{{INDEX_BYTES}}.*{{INDEX_MAX}}' "$REPO/prompts/$pf.md"
 done
-check "consolidate 두 판에 80%·75% 자리표시" grep -q '{{INDEX_SHRINK_AT}}.*{{INDEX_TARGET}}' "$REPO/prompts/consolidate-prompt.md" && grep -q '{{INDEX_SHRINK_AT}}.*{{INDEX_TARGET}}' "$REPO/prompts/consolidate-prompt.en.md"
+chk "consolidate 두 판에 80%·75% 자리표시" 'grep -q "{{INDEX_SHRINK_AT}}.*{{INDEX_TARGET}}" "$REPO/prompts/consolidate-prompt.md" && grep -q "{{INDEX_SHRINK_AT}}.*{{INDEX_TARGET}}" "$REPO/prompts/consolidate-prompt.en.md"'
 
 echo "== reflect: 백오프(연속 실패 2회째부터 30분×2^(n-2), 최대 6시간)"
 reset_all
