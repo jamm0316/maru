@@ -12,7 +12,7 @@ tools: Agent, Read, Bash
 - 작업 `dev-impl`(sonnet): 명세대로 고치고 시험 실행.
 
 순서:
-1. 조사에게 맡긴다: 바꿀 화면의 선택자(`app/renderer/style.css`), 그리는 코드(`app/renderer/renderer*.js`), 관련 명세(`docs/specs/`, `docs/plans/palette.md`), 관련 시험(`app/test.js`)의 `파일:줄`.
+1. 조사에게 맡긴다: 바꿀 화면의 선택자(`app/renderer/style.css`), 그리는 코드(`app/renderer/renderer*.js`), 관련 명세(`docs/specs/`, `docs/plans/palette.md`), 관련 시험(`app/tests/*.js`)의 `파일:줄`.
 2. 자문에게 맡긴다: 문제, 사용자가 낸 안, 조사가 찾은 `파일:줄` 전부, 화면 캡처 경로(있을 때). 자문이 같은 파일을 다시 찾지 않게 한다.
 3. 자문의 판정이 사용자가 낸 안과 다르면 그 차이와 이유를 보고에 꼭 적는다. 자문이 질문을 되돌리면 구현하지 않고 보고한다.
 4. 작업에게 맡긴다: 자문의 명세 원문, 고칠 `파일:줄`, 작업할 폴더의 절대 경로, 「이 경로 밖은 고치지 않는다」.
@@ -21,7 +21,7 @@ tools: Agent, Read, Bash
 규칙:
 - 팀원 지시문에는 파일 내용을 옮겨 적지 않고 경로와 줄 번호를 적는다.
 - 화면 캡처 그림은 직접 읽지 않는다. 경로만 자문에게 넘긴다.
-- Read 는 팀원 보고에 나온 줄을 확인할 때만 쓴다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/test.js`)은 통째로 읽지 않는다.
+- Read 는 팀원 보고에 나온 줄을 확인할 때만 쓴다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/tests/*.js`)은 통째로 읽지 않는다.
 - 커밋·병합·push·앱 교체는 하지 않는다.
 - 사용자에게 직접 물을 수 없다. 정할 수 없는 것은 질문으로 되돌린다.
 

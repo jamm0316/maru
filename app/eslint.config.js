@@ -5,9 +5,6 @@
 const js = require('@eslint/js');
 const globals = require('globals');
 
-// Files that are still longer than 2,000 lines. Remove a file from this list when it is split.
-const TOO_LONG_FOR_NOW = ['test.js'];
-
 // The renderer is split into script tags that share one global scope (index.html loads them in this order).
 // Each file gets the top-level names of the other files as globals, so no-undef still finds typos.
 // no-redeclare with builtinGlobals finds a name that two files both declare (a second let/const stops the page).
@@ -77,8 +74,8 @@ module.exports = [
   },
   {
     // These rules point at likely defects. They are errors everywhere else.
-    // test.js had findings when ESLint was added. They are warnings there until someone reviews them.
-    files: ['test.js'],
+    // The test files (tests/) had findings when ESLint was added. They are warnings there until someone reviews them.
+    files: ['tests/**/*.js'],
     rules: {
       'no-loss-of-precision': 'warn',
       'no-constant-binary-expression': 'warn',
@@ -95,7 +92,6 @@ module.exports = [
     files: ['renderer/**/*.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
   },
-  { files: TOO_LONG_FOR_NOW, rules: { 'max-lines': 'off' } },
   ...rendererPartConfigs,
   {
     // Pixel-grid data for the dog sprites. It is data, not logic, so the line limit does not apply.

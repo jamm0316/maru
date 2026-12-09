@@ -132,7 +132,7 @@
 
 ### 주 세션이 직접 하는 일
 - 설계 판단, 실제 수정, 서브에이전트 지적의 사실 확인(해당 줄만 읽는다), 사용자 보고.
-- 큰 파일(app/lib.js, app/main.js, app/renderer/renderer*.js, app/test.js)은 통째로 읽지 않는다. grep 으로 줄을 찾고 앞뒤 30줄 안쪽만 읽는다.
+- 큰 파일(app/lib.js, app/main.js, app/renderer/renderer*.js, app/tests/*.js)은 통째로 읽지 않는다. grep 으로 줄을 찾고 앞뒤 30줄 안쪽만 읽는다.
 - 명령 출력은 grep, tail, cut 으로 줄여 40줄 안쪽으로 받는다.
 
 ### 서브에이전트에게 맡기는 일

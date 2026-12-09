@@ -1159,7 +1159,7 @@ def selftest():
         check(mem_shown(by["g.md"], "ko") == ("감마 제목", "한 줄 설명") and mem_shown(by["g.md"], "en") == ("Gamma title", "plain d"), "mem_shown languages")
         check(mem_shown(by["a.md"], "en") == ("alpha", "한글 설명입니다"), "mem_shown falls back to slug and description")
         check(len([r for r in group_memories(items, "gamma title") if r[0] == "i"]) == 1 and len([r for r in group_memories(items, "감마") if r[0] == "i"]) == 1, "filter by title")
-        # app/test.js 와 같은 글·같은 기대값(두 파서가 어긋나지 않게): 중복 키, 블록 스칼라, 따옴표 풀기, CRLF, 상한
+        # app/tests/*.js 와 같은 글·같은 기대값(두 파서가 어긋나지 않게): 중복 키, 블록 스칼라, 따옴표 풀기, CRLF, 상한
         xfm = '---\nname: x-slug\ndescription: "He said \\"hi\\" and left"\nmetadata:\n  type: feedback\n  title_ko: |\n  title_ko: 두번째 한국어\n  title_ko: 세번째\n  title_en: \'It\'\'s fine\'\n  title_en: ignored\n  description_ko: >-\n  description_en: One line\n---\nbody\n'
         for variant in (xfm, xfm.replace("\n", "\r\n")):
             fm = parse_frontmatter(variant)

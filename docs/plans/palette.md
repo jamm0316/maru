@@ -6,7 +6,7 @@
 
 ## 1. 변수
 
-색 값은 style.css 의 :root 한 곳에만 둔다. 규칙 안에는 변수만 쓴다. 시험(app/test.js)이 :root 밖의 직접 쓴 #색·rgb( 를 막는다. 예외는 하나다: 마스크(`mask-image`)의 `black`·`transparent` 는 화면에 보이는 색이 아니라 불투명도라서 직접 쓴다(`.read-q-t.fold.over`).
+색 값은 style.css 의 :root 한 곳에만 둔다. 규칙 안에는 변수만 쓴다. 시험(app/tests/*.js)이 :root 밖의 직접 쓴 #색·rgb( 를 막는다. 예외는 하나다: 마스크(`mask-image`)의 `black`·`transparent` 는 화면에 보이는 색이 아니라 불투명도라서 직접 쓴다(`.read-q-t.fold.over`).
 
 | 변수 | 값 | 쓰임 |
 |---|---|---|
@@ -89,7 +89,7 @@
 
 플랜 사용량 막대(.u-fill)는 주황이 아니다. 보통은 --soft, 경고 수준은 --warn, 위험 수준은 --neg 다. 머리줄의 배터리·디스크 아이콘은 --soft, 사용자 아바타는 --line2 선 + --ink 글자다.
 
-시험(app/test.js)이 이 목록을 선택자 단위로 검사한다.
+시험(app/tests/*.js)이 이 목록을 선택자 단위로 검사한다.
 
 ## 4. 주황 대신 쓰는 색
 

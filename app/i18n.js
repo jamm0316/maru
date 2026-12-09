@@ -2,7 +2,7 @@
 // @MX:NOTE 화면 문구 표(한국어와 영어)와 문구 찾기 함수
 // @MX:SPEC docs/specs/ui-theme.md
 (function () {
-// 화면 문구 표(ko + en). Electron·파일 의존 없음(main 과 렌더러가 함께 쓴다). test.js 가 두 언어의 키 일치를 검사한다.
+// 화면 문구 표(ko + en). Electron·파일 의존 없음(main 과 렌더러가 함께 쓴다). app/tests/*.js 가 두 언어의 키 일치를 검사한다.
 // 값이 [하나, 여러 개] 배열이면 params.n === 1 일 때 앞의 것을 쓴다. 고유명(Maru, scout, worker, expert, claude)은 번역하지 않는다.
 
 const LANGS = ['ko', 'en'];
