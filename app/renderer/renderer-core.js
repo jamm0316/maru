@@ -384,6 +384,7 @@
   let readDevDefault = null; let readDevWait = false; // 시험 전용(MARU_APP_UI=read|readrail|readwait): 저장값이 없는 작업 공간의 기본 상태 / 답 기다림 표시 흉내
   let readTermOver = false; // 좁은 창에서 터미널이 읽기 영역을 덮고 있는가(저장하지 않는다)
   let readCurId = null; let readCurOn = false; let readSig = '';
+  const readReplies = new Map(); let readReplySig = ''; // 답글(R43): 작업 공간 id -> { text }(인용할 말풍선의 글, 렌더러 메모리에만) / 그린 내용의 표지
   const readPastes = new Map(); let readPasteSeq = 0; let readPasteOpenId = null; let readPasteSig = ''; // 붙여넣은 글 카드: 작업 공간 id -> [{ id, text }](렌더러 메모리에만) / 카드 번호 / 미리보기가 열린 카드 / 그린 내용의 표지
   let readFillSig = ''; let readFillBusy = false; const readOnSent = new Map(); // 채울 글 띠: 그린 내용의 표지 / 채우기·버리기 요청 중 / main 에 알린 읽기 화면 켜짐(작업 공간 id -> 불리언)
   let readKey = ''; let readSeq = 0; let readFetching = false; let readLoaded = false; let readItems = []; let readMarks = []; let readMore = false; let readForceBottom = true;

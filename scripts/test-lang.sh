@@ -341,7 +341,11 @@ echo "== 정적 검사"
 for f in lib.sh reflect.sh dream.sh session-context.sh test-lang.sh; do check "bash -n $f" bash -n "$REPO/scripts/$f"; done
 check "bash -n install.sh" bash -n "$REPO/install.sh"
 check "squads.py 문법" "$REAL_PY" -I -c 'import ast,sys;ast.parse(open(sys.argv[1]).read())' "$REPO/scripts/squads.py"
-check "squads-en 폴더가 squads 와 같은 slug 를 가짐" [ "$(ls "$REPO/squads-en" | tr '\n' ' ')" = "$(ls "$REPO/squads" | tr '\n' ' ')" ]
+sqdirs() { (cd "$1" && for d in */; do printf '%s ' "${d%/}"; done); }
+check "squads-en 폴더가 squads 와 같은 slug 를 가짐" [ "$(sqdirs "$REPO/squads-en")" = "$(sqdirs "$REPO/squads")" ]
+for s in $(sqdirs "$REPO/squads-en"); do
+  SQARGS=(check "$REPO/squads-en/$s"); out=$(SQ MARU_LANG=en); check "영어 내장 $s 통과" has "$out" "결과: 통과"
+done
 check "first-meeting 스킬: frontmatter name" sh -c 'sed -n 1,4p "$1/.claude/skills/first-meeting/SKILL.md" | grep -q "^name: first-meeting$"' _ "$REPO"
 check "first-meeting 스킬: 150줄 이하" [ "$(wc -l < "$REPO/.claude/skills/first-meeting/SKILL.md" | tr -d ' ')" -le 150 ]
 check "CLAUDE.md·CLAUDE.en.md 가 first-meeting 을 언급" sh -c 'grep -q "first-meeting" "$1/CLAUDE.md" && grep -q "first-meeting" "$1/CLAUDE.en.md"' _ "$REPO"

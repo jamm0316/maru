@@ -1,0 +1,6 @@
+# 켜짐 목록(data/squads-enabled.txt)이 없을 때 켜는 내장 스쿼드. 첫 만남에서 직무를 고르기 전부터 쓰던 사용자용이다.
+# 새 직무 팀은 여기에 넣지 않는다(첫 만남이나 maru squad use 로 켠다).
+dev
+research
+plan
+design

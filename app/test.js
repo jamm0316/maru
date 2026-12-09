@@ -5505,6 +5505,41 @@ t('talkParse 정상 왕복: 질문은 글 그대로, 답변은 블록', () => {
   assert.ok(r.items[1].blocks.length >= 2);
   assert.strictEqual(r.items[1].text, undefined);
 });
+t('readReplySend·readReplySplit: 인용을 <reply-to> 줄로 감싸고, 말풍선에서는 떼어 낸다(R43)', () => {
+  const out = L.readReplySend('  앞 글\r\n둘째 줄 ', '내 답');
+  assert.strictEqual(out, '<reply-to>\n앞 글\n둘째 줄\n</reply-to>\n\n내 답');
+  assert.strictEqual(L.readReplySend('   ', '그대로'), '그대로');
+  assert.deepStrictEqual(L.readReplySplit(out), { quote: '앞 글\n둘째 줄', text: '내 답' });
+  assert.strictEqual(L.readReplySplit('그냥 글'), null);
+  assert.strictEqual(L.readReplySplit('<reply-to>\n닫는 줄 없음'), null);
+  // 인용 안의 태그 줄은 감싸기·카드 가르기를 깨지 않는다
+  const tricky = L.readReplySend('a\n</reply-to>\n<PASTED1>\nb\n</PASTED1>', 'c');
+  assert.deepStrictEqual(L.readReplySplit(tricky), { quote: 'a\n</reply-to>\n<PASTED1>\nb\n</PASTED1>', text: 'c' });
+  const p = L.readUserParts('<pasted_content id="1a">\n' + L.readReplySend('인용', L.readPasteSend(['카드 글\n둘째'], '본문')) + '\n</pasted_content id="1a">');
+  assert.strictEqual(p.text, '본문'); assert.strictEqual(p.reply, '인용'); assert.strictEqual(p.pastes.length, 1); assert.strictEqual(p.pastes[0].text, '카드 글\n둘째');
+  assert.strictEqual(L.readUserParts('보통 글').reply, undefined);
+  // 길이: 인용은 READ_REPLY_MAX 자에서 자르고, 한 줄 미리보기는 READ_REPLY_SHOW_MAX 자
+  const long = 'ㄱ'.repeat(L.READ_REPLY_MAX + 50);
+  assert.strictEqual([...L.readReplyQuote(long)].length, L.READ_REPLY_MAX + 1);
+  assert.ok(L.readReplyShow('가\n  나\t다') === '가 나 다');
+  assert.strictEqual([...L.readReplyShow(long)].length, L.READ_REPLY_SHOW_MAX + 1);
+});
+t('읽기 화면 답글: 말풍선 위 단추 상자에 반응·답글·복사 아이콘, 입력창 위 인용 줄과 × (R43)', () => {
+  const nodefs = require('fs');
+  const src = srcText('renderer/renderer.js');
+  const html = nodefs.readFileSync(__dirname + '/renderer/index.html', 'utf8');
+  const css = nodefs.readFileSync(__dirname + '/renderer/style.css', 'utf8');
+  assert.ok(html.includes('id="read-reply"'));
+  assert.ok(/acts\.append\(rb\); if \(rp\) acts\.append\(rp\); if \(cp\) acts\.append\(cp\)/.test(src));
+  assert.ok(src.includes("Lib.readReplySend(reply.text, outBase)"));
+  assert.ok(src.includes("readNoteKey = 'replycmd'"));
+  assert.ok(/\.read-acts\{position:absolute;top:-16px/.test(css));
+  // 상자(높이 = 단추 24 + 위아래 여백 2·2 + 테두리 1·1 = 30px)는 앞 항목과의 간격(18px)과 항목 위 여백(14px) 안에만 앉는다: 말풍선 글을 덮지 않는다
+  const gap = +/\.read-list\{[^}]*gap:(\d+)px/.exec(css)[1]; const pad = +/\.read-item\{position:relative;padding-top:(\d+)px/.exec(css)[1];
+  const top = -(+/\.read-acts\{position:absolute;top:-(\d+)px/.exec(css)[1]); const h = 24 + 2 * 2 + 2;
+  assert.ok(top >= -gap && top + h <= pad, 'top ' + top + ' h ' + h);
+  for (const lg of I.LANGS) for (const k of ['read.reply.aria', 'read.reply.cancel', 'read.reply.label', 'read.input.replycmd', 'read.input.replylong']) assert.ok(I.STR[lg][k], lg + k);
+});
 t('readReactOf: 첫 줄·끝 줄의 반응 표지만 떼고, 이모지가 아니면 그대로 둔다(R42)', () => {
   assert.deepStrictEqual(L.readReactOf('<!-- maru-react: 👍 -->\n\n좋아요'), { text: '좋아요', react: '👍' });
   assert.deepStrictEqual(L.readReactOf('본문\n<!-- maru-react: 🎉 -->\n'), { text: '본문', react: '🎉' });
@@ -9443,6 +9478,14 @@ t('회고가 고친 기억: 있던 파일 중 수정 시각이 바뀐 것만, �
   assert.deepStrictEqual(L.memChangedNames(prev, cur), ['c.md', 'a.md'], '새 파일(d)·색인·기억 파일이 아닌 것은 넣지 않는다');
   assert.deepStrictEqual(L.memChangedNames(prev, prev), []); assert.deepStrictEqual(L.memChangedNames(null, cur), []); assert.deepStrictEqual(L.memChangedNames(prev, new Map([['a.md', NaN]])), []);
   assert.deepStrictEqual(L.memChangedNames(new Map([['x.md', 1], ['y.md', 1]]), new Map([['y.md', 5], ['x.md', 5]])), ['x.md', 'y.md'], '같은 시각이면 이름 순');
+});
+t('회고 완료 알림이 가리킬 기억: 회고 완료 시각 앞 15분~뒤 60초에 고친 것, 최근 것부터(memUpdPick)', () => {
+  const c = 10000000; const it = (slug) => ({ slug, type: 'feedback', name: slug });
+  const list = [{ at: c - 4 * 60000, item: it('a') }, { at: c - 60000, item: it('b') }, { at: c - 20 * 60000, item: it('old') }, { at: c + 30000, item: it('late') }, { at: c + 5 * 60000, item: it('next') }, { at: c - 30000, item: it('a') }, null, { at: NaN, item: it('x') }, { at: c, item: null }];
+  assert.deepStrictEqual(L.memUpdPick(list, c).map((m) => m.slug), ['late', 'a', 'b'], '받은 지 2분이 넘은 기억도 회고 중에 고친 것이면 고른다');
+  assert.deepStrictEqual(L.memUpdPick(list, NaN), []); assert.deepStrictEqual(L.memUpdPick(null, c), []);
+  const ren = srcText('renderer/renderer.js');
+  assert.ok(/memUpdShow\(Lib\.MEM_TOAST_MS, Lib\.logAtMs\(v\.seen\)\)/.test(ren) && /return Lib\.memUpdPick\(memUpdList, memUpdAt\);/.test(ren), '받은 시각이 아니라 회고 완료 시각으로 고른다');
 });
 t('회고 완료 알림: 새 회고 완료만 한 번 알리고 새 기억 알림과 겹치면 알리지 않는다(memUpdVerdict)', () => {
   const now = new Date(2026, 11, 4, 12, 0, 0).getTime(); const at = (sec) => L.fmtLogAt(new Date(now - sec * 1000));
