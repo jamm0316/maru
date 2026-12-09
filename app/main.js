@@ -1267,6 +1267,7 @@ const wsView = () => {
       st: w.id === activeId && w.term ? (() => { const si = stopInfoOf(w); return !!si && L.stopValid(readCtxOf(w, now), si); })() : false, // st: Esc 로 멈춘 턴이 아직 유효하다(렌더러는 작업 중 보내기 모드가 아니라 보통 입력으로 다룬다)
       src: w.id === activeId && w.term ? (typeof w.ptyInSrc === 'string' ? w.ptyInSrc : '') : '', // 마지막 터미널 입력의 출처 이름: 잠금 안내 문구를 고르는 데만 쓴다(보내기 판정에는 쓰지 않는다)
       sr: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); const si = stopInfoOf(w); if (si && L.stopValid(cx, si)) { const rs = L.readCanSendStopped(L.stopUpCtx(L.ctxWithSubs(cx, subsCountOf(w)), si), si); return rs.ok ? '' : rs.reason; } return L.readSendRouteLock(cx, false); })() : '',
+      eb: w.id === activeId && w.term ? escBackOf(w, now) : null, // eb: 터미널에서 Esc 로 끊은 턴의 직전에 보낸 글(읽기 화면 입력창을 채우는 데만 쓴다)
       sf: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readForceOk(L.readCanSend(cx), cx); })() : false, // 읽기 화면 우선 보내기로 나갈 상태인가(안내 문구용. 최종 판단은 read:send)
       bs: w.id === activeId && w.term ? (() => { const cx = readCtxOf(w, now); if (L.stopValid(cx, stopInfoOf(w))) return false; return L.readCanSend(cx).reason === 'busy' && L.readCanSendBusy(readCtxBusy(w, now)).ok; })() : false }; // bs: 작업 중에도 대기열에 넣어 보낼 수 있는가(렌더러는 입력창을 잠그지 않는다; 판단은 read:send 가 다시 한다) // sr: 읽기 화면 입력창의 미리 잠금용(활성 작업 공간만; 최종 판단은 read:send 가 다시 한다). rc 는 시간에 따라 바뀐다: 렌더러가 1초마다 ws:get 을 하므로 60초 진행 중 표시가 끝나는 순간도 따로 알릴 필요가 없다
     if (FAKE_HIER && w.fakeView) return { ...v, ...(FAKE_RC ? { rc: FAKE_RC, cc: true } : {}), ...w.fakeView, state: w.fakeView.state || state }; // fakeView 에 rc 를 직접 줄 수도 있다
@@ -1987,6 +1988,14 @@ ipcMain.on('pty:write', (e, id, data) => {
   if (!L.isPassiveTermInput(data)) markIn(w, 'user'); // 터미널의 자동 응답(포커스·커서 위치·장치 속성·상태 보고·시작 질문의 답)과 단추 없는 마우스 움직임 보고만 입력이 아니다. 조금이라도 다르면 입력(isUserInput 은 방향키까지 응답으로 봐서 쓰지 않는다)
   w.term.write(data);
 });
+// 터미널 Esc 로 끊은 턴의 직전 글. 대화 기록은 Esc 시각마다 한 번만 읽는다(1초 폴링마다 읽지 않는다)
+function escBackOf(w, now) {
+  if (!(w.escAt > 0) || now - w.escAt > L.ESC_BACK_MS) return null;
+  const interrupted = L.escInterrupted(readAgentState(w), w.escAt, now);
+  if (!interrupted) return null;
+  if (!w.escBack || w.escBack.at !== w.escAt) w.escBack = { at: w.escAt, text: talkLastUserTextOf(w) };
+  return L.escBackView(w.escAt, now, interrupted, w.escBack.text);
+}
 // 사용자가 이 작업 공간 터미널에서 Esc 를 눌렀다(렌더러가 신뢰된 keydown 만 보낸다). busy/waiting 일 때만 시각을 적는다. 상태 파일은 쓰지 않는다
 ipcMain.on('pty:esc', (e, id) => {
   const w = wsFrom(e, id);
@@ -3083,7 +3092,11 @@ ipcMain.handle('read:stop', async (e, id, inputClean) => { // inputClean: 렌더
     const okAt = Date.now();
     // 멈춤 확인을 적는다. 앱이 쓴 것(expN 번째 입력까지) 말고 pty 입력이 있었으면 적지 않는다(stopOkAt = 0)
     const confirm = (expN) => { if (w.ptyInN === expN) { w.stopOkAt = okAt; w.stopInN = w.ptyInN; w.stopTerm = term; w.draft = false; } else w.stopOkAt = 0; };
-    if (box === 'empty') { confirm(writeInN); return { ok: true }; }
+    if (box === 'empty') { // 답이 나온 뒤에 멈추면 Claude Code 는 글을 상자에 되돌리지 않는다: 읽기 화면 입력창에만 직전에 보낸 글을 돌려준다(터미널에는 쓰지 않는다)
+      confirm(writeInN);
+      const back = clean ? talkLastUserTextOf(w) : null;
+      return back ? { ok: true, restored: back } : { ok: true };
+    }
     // 되돌아온 글(답이 한 글자도 나오기 전에 멈추면 Claude Code 가 방금 보낸 글을 상자에 되돌린다). 같은 틱에서 이어 간다
     const txt = talkLastUserTextOf(w);
     const leftover = () => { if (w.term === term) { confirm(writeInN); w.draft = true; } return { ok: true, reason: 'stop-draft' }; }; // 멈추기는 성공했고 터미널 입력줄에 글이 남았다(보내기는 draft 로 막힌다)

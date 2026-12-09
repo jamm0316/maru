@@ -4,7 +4,7 @@
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
 const {
-  writeTextAtomic, SQUAD_SLUG_RE, isPlainObject, validTranscriptPath,
+  writeTextAtomic, SQUAD_SLUG_RE, isPlainObject, validTranscriptPath, READ_SEND_MAX,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
 const {
   cleanQuestText, hasBadChars, validSessionUuid, validSrcCwd, validWsId, shellQuote, READY_QUIET_MS, NAME_MAX, BRIEFING_MAX,
@@ -656,6 +656,15 @@ function escInterrupted(rec, escAt, now, delayMs = ESC_IDLE_MS) {
   return escAt > rec.atMs && now - escAt >= delayMs;
 }
 
+// 터미널에서 Esc 로 끊은 턴의 「보낸 글 되돌리기」 값(순수). 읽기 화면 입력창에 직전에 보낸 글을 다시 채우는 데만 쓴다(터미널에는 쓰지 않는다).
+// interrupted = escInterrupted 결과, text = 대화 기록의 마지막 줄이 user 일 때의 글(답변이 없었다). Esc 뒤 ESC_BACK_MS 안에서만 준다 -> { at, text } | null
+const ESC_BACK_MS = 60000;
+function escBackView(escAt, now, interrupted, text) {
+  if (interrupted !== true || !Number.isFinite(escAt) || escAt <= 0 || !Number.isFinite(now) || now - escAt > ESC_BACK_MS) return null;
+  if (typeof text !== 'string' || text.trim() === '') return null;
+  return { at: escAt, text: text.slice(0, READ_SEND_MAX) };
+}
+
 // busy 인데 기록이 오래되고(staleMs) pty 출력도 그동안 없으면 idle 로 낮춘다(Esc 중단 등 Stop 훅이 없는 경우)
 // escAt: 이 작업 공간 터미널에서 busy/waiting 중에 사용자가 Esc 를 누른 시각(ms, 앱 메모리에만 둔다). 0 이면 없음
 function effectiveAgent(rec, now, lastOutputAt, staleMs = 20000, escAt = 0) {
@@ -809,7 +818,7 @@ const api = {
   parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
   teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
   RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,
-  bgCount, showSubs, agentStatusText, sanitizeHostEnv, refineAgentAt, ESC_IDLE_MS, escInterrupted, effectiveAgent, isSessionId, validSkillName,
+  bgCount, showSubs, agentStatusText, sanitizeHostEnv, refineAgentAt, ESC_IDLE_MS, escInterrupted, ESC_BACK_MS, escBackView, effectiveAgent, isSessionId, validSkillName,
   mergeSkillNames, parseBattery, USAGE_MAX_BYTES, parseUsage, usageLevel, usageView, fmtUsageReset, fmtUsageAge, parseDiskFree, parseLogEvents, mergeBriefing,
 };
 if (isNode) module.exports = api;
