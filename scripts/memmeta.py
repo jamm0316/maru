@@ -401,7 +401,8 @@ def _drop_index_line(mem_p, name):
 MIGRATE_MAX_SOURCES = 5
 _OLD_SRC_RE = re.compile(r"journal\s+([0-9]{4}-[0-9]{2}-[0-9]{2}(?:[\s,]+[0-9]{4}-[0-9]{2}-[0-9]{2})*)", re.ASCII)
 _ORIGIN_RE = re.compile(r"^[ \t]*originSessionId:[ \t]*[\"']?([0-9a-fA-F]{8})[0-9a-fA-F-]*[\"']?[ \t]*\r?$")
-_STALE_RE = re.compile(r"[ \t]?\([ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2}) 기준 만료 의심[ \t]*\)", re.ASCII)
+# `(YYYY-MM-DD 기준 만료 의심)` 와 사유가 붙은 `(YYYY-MM-DD 기준 만료 의심: 사유)` 를 잡는다. 사유는 ` (사유)` 로 남긴다.
+_STALE_RE = re.compile(r"[ \t]?\([ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2})[ \t]*기준 만료 의심[ \t]*(?::[ \t]*([^()\n]*?))?[ \t]*\)")
 
 
 def _migrate_one(text):
@@ -419,11 +420,12 @@ def _migrate_one(text):
             if re.match(r"^  \S", lines[k]): prev = _key_of(lines[k])[0]; continue
             if re.match(r"^   +\S", lines[k]) and prev and prev not in NEW_KEYS: continue
             return None, {"skip": "indent"}
-        for k in range(span[0], span[1]):
-            if _key_of(lines[k])[0] in NEW_KEYS: return None, {"skip": "newkeys"}
+    # sources 말고 다른 새 키가 있으면 건너뛴다. sources 만 있으면(앞선 이전이 붙인 것) 출처 변환은 건너뛰고 만료 의심 글만 기한으로 바꾼다.
+    have = {_key_of(lines[k])[0] for k in range(*span)} & set(NEW_KEYS) if span is not None else set()
+    if have - {"sources"}: return None, {"skip": "newkeys"}
     eol = "\r" if lines[0].endswith("\r") else ""
     journals, drop = [], []
-    if span is not None:
+    if span is not None and "sources" not in have:
         for k in range(span[0], span[1]):
             key, val = _key_of(lines[k])
             if key != "source": continue
@@ -433,6 +435,7 @@ def _migrate_one(text):
                 journals.extend(dates); drop.append(k)
     session = None
     for i in range(1, close):
+        if "sources" in have: break
         m = _ORIGIN_RE.match(lines[i])
         if m: session = m.group(1).lower(); break
     journals = sorted(set(journals))[-MIGRATE_MAX_SOURCES:]
@@ -450,10 +453,10 @@ def _migrate_one(text):
         if fm:
             fence = fm.group(1)
             new_body.append(ln); continue
-        found = [m.group(1) for m in _STALE_RE.finditer(ln) if _valid_date(m.group(1))]
+        found = [m.group(1) for m in _STALE_RE.finditer(ln) if _valid_date(m.group(1))] if "stale_after" not in have else []
         if found:
             stale.extend(found)
-            new = _STALE_RE.sub(lambda m: m.group(0) if not _valid_date(m.group(1)) else "", ln)
+            new = _STALE_RE.sub(lambda m: m.group(0) if not _valid_date(m.group(1)) else (" (%s)" % m.group(2).strip() if m.group(2) and m.group(2).strip() else ""), ln)
             if new.strip() == "" and ln.strip() != "": continue
             ln = new
         new_body.append(ln)
