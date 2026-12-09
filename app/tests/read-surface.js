@@ -85,21 +85,21 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   const snd = main.slice(main.indexOf('function rcSend('), main.indexOf('let rcConfirming'));
   assert.strictEqual((snd.match(/term\.write\(/g) || []).length, 1); assert.ok(snd.includes('w.term.write(RC_COMMAND)') && snd.includes("markIn(w, 'rc')"));
   assert.strictEqual((fn.match(/term\.write\(/g) || []).length, 0, 'rcToggle 는 rcSend 로만 쓴다'); assert.strictEqual((fn.match(/rcSend\(/g) || []).length, 2, '보통 길과 승인된 길');
-  assert.ok(/L\.rcCanSend\(/.test(fn) && /L\.rcCanSendConfirmed\(/.test(fn) && /(?:[A-Z]+\.)?confirmBox\((?:[A-Z]+\.)?tr\('rc\.confirm\.title'\)/.test(fn) && !/setTimeout/.test(fn), '확인 창 한 번, 시간 제한 없음');
-  assert.ok(/(?:[A-Z]+\.)?trackRc\(\);/.test(main) && /(?:[A-Z]+\.)?sendToRenderer\('ui:rc-fail', w\.id\)/.test(main) && /L\.rcOnFailed\(/.test(main));
+  assert.ok(/L\.rcCanSend\(/.test(fn) && /L\.rcCanSendConfirmed\(/.test(fn) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('rc\.confirm\.title'\)/.test(fn) && !/setTimeout/.test(fn), '확인 창 한 번, 시간 제한 없음');
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?trackRc\(\);/.test(main) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?sendToRenderer\('ui:rc-fail', w\.id\)/.test(main) && /L\.rcOnFailed\(/.test(main));
   assert.ok(/onRcFail/.test(pre) && /window\.maru\.onRcFail\(/.test(rd) && /termOpenFocus\(\)/.test(rd.slice(rd.indexOf('async function rcClick'), rd.indexOf('window.maru.onRcFail'))), '성공하면 터미널을 열고 포커스');
   assert.ok(/S\.picking \|\| S\.closing \|\| S\.quitAsking \|\| S\.restarting/.test(fn) && /w\.id !== S\.activeId/.test(fn) && /L\.rcCanSend\(/.test(fn) && /sendCtxOf\(w, now\), view \}/.test(fn));
   assert.ok(!/typedN/.test(fn.replace(/\/\/.*/g, '')), 'typedN 은 올리지 않는다');
   const ctx = main.slice(main.indexOf('function sendCtxOf('), main.indexOf('function rcToggle(')); // rcToggle 과 읽기 화면 입력창이 같이 쓰는 입력 모음
-  assert.ok(/L\.fillStep\(/.test(ctx) && /(?:[A-Z]+\.)?claudeUpNow\(w\)/.test(ctx), 'none 의 준비 판정은 prefillChild 와 같은 fillStep');
+  assert.ok(/L\.fillStep\(/.test(ctx) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeUpNow\(w\)/.test(ctx), 'none 의 준비 판정은 prefillChild 와 같은 fillStep');
   assert.ok(/L\.rcMarkerOk\(/.test(main), '마커는 rcMarkerOk 를 거친다');
-  assert.ok(/ipcMain\.handle\('rc:toggle', \(e, id\) => \{\n  const w = (?:[A-Z]+\.)?wsFrom\(e, id\);/.test(main), '발신자·작업 공간 검사');
-  assert.ok(/rc: (?:[A-Z]+\.)?rcViewOf\(w, rec, now\)/.test(main) && /L\.rcScan\(w\.rcTail, d\)/.test(main) && /L\.draftStep\(w\.draft, data\)/.test(main));
+  assert.ok(/ipcMain\.handle\('rc:toggle', \(e, id\) => \{\n  const w = (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\);/.test(main), '발신자·작업 공간 검사');
+  assert.ok(/rc: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?rcViewOf\(w, rec, now\)/.test(main) && /L\.rcScan\(w\.rcTail, d\)/.test(main) && /L\.draftStep\(w\.draft, data\)/.test(main));
   assert.strictEqual((main.match(/rcReset\(w\)/g) || []).length >= 6, true, 'pty 가 새로 뜨거나 끝나는 모든 자리에서 초기화');
   assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 9, '프로그램이 입력줄에 채우는 아홉 자리(writePrompt·files:drop·prefillChild·첫 만남·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked·멈춘 뒤 보내기 readSendStopped·멈추기에서 글이 남은 경우 read:stop·Ctrl+C 뒤 비워졌다고 확인하지 못한 경우 read:stop)');
   const mi = main.slice(main.indexOf("label: tr('menu.rc')"), main.indexOf("label: tr('menu.rc')") + 260);
-  assert.ok(/label: (?:[A-Z]+\.)?tr\('menu\.rc'\)/.test(main) && !/accelerator/.test(mi.split('click')[0]), '메뉴에 단축키 없음');
-  assert.ok(/(?:[A-Z]+\.)?sendToRenderer\('ui:rc-toggle'\)/.test(mi) && !/rcToggle\(/.test(mi), '메뉴는 렌더러의 같은 처리를 거친다(main 이 직접 부르지 않는다)');
+  assert.ok(/label: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('menu\.rc'\)/.test(main) && !/accelerator/.test(mi.split('click')[0]), '메뉴에 단축키 없음');
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?sendToRenderer\('ui:rc-toggle'\)/.test(mi) && !/rcToggle\(/.test(mi), '메뉴는 렌더러의 같은 처리를 거친다(main 이 직접 부르지 않는다)');
   assert.ok(/onRcToggle\(\(\) => \{ rcClick\(\); \}\)/.test(rd) && /ui:rc-toggle/.test(pre));
   assert.ok(/async function rcClick\(\) \{[^]*?modalOpen\(\) \|\| detailOpen[^]*?window\.maru\.rcToggle/.test(rd), '단추·메뉴 모두 열린 창·상세 화면을 확인');
   assert.ok(/rcToggle: \(id\) => ipcRenderer\.invoke\('rc:toggle', String\(id\)\)/.test(pre));
@@ -139,7 +139,7 @@ t('켜기 요청이 꺼짐으로 끝났는가: 요청마다 한 번, 연결된 �
 });
 t('승인된 재전송 판정: 표시가 풀렸거나 화면 검사를 못 넘으면 쓰지 않는다', () => {
   const ok = { hasTerm: true, shellFront: false, bracketed: true, state: 'idle', dirty: false, quietMs: 1e6, ready: true, cc: true, view: 'unknown' };
-  const V = (o = {}) => L.rcResendVerdict({ ctx: { ...ok, ...(o.ctx || {}) }, boxOk: true, rcAsked: 'on', ...o, ctx: { ...ok, ...(o.ctx || {}) } });
+  const V = (o = {}) => L.rcResendVerdict({ boxOk: true, rcAsked: 'on', ...o, ctx: { ...ok, ...(o.ctx || {}) } });
   assert.deepStrictEqual(V(), { act: 'send', asked: 'on' }); assert.deepStrictEqual(V({ rcAsked: 'off' }), { act: 'send', asked: 'off' }); assert.deepStrictEqual(V({ rcAsked: null }), { act: 'send', asked: 'on' });
   assert.deepStrictEqual(V({ boxOk: false }), { act: 'refuse', reason: 'screen' }); assert.deepStrictEqual(V({ boxOk: undefined }), { act: 'refuse', reason: 'screen' });
   for (const v of ['on', 'off', 'turning-on', 'turning-off']) assert.deepStrictEqual(V({ ctx: { view: v } }), { act: 'refuse', reason: 'resolved' }, v);
@@ -577,7 +577,7 @@ t('talkParse 깨진 줄·객체 아닌 줄은 건너뛴다', () => {
 t('talkParse 잘못된 role·text·at 은 건너뛴다', () => {
   const bad = [tl('system', 'a'), tl('user', 5), tl('user', 'a', { at: 0 }), tl('user', 'a', { at: -3 }), tl('user', 'a', { at: '5' }), tl('user', 'a', { at: null }), '{"role":"user","text":"no at"}', '{"role":"user","at":1}', tl('user', '')];
   assert.strictEqual(L.talkParse(bad.join('\n')).items.length, 0);
-  assert.strictEqual(L.talkParse(JSON.stringify({ role: 'user', text: 'x', at: 1e999 })).items.length, 0);
+  assert.strictEqual(L.talkParse(JSON.stringify({ role: 'user', text: 'x', at: Infinity })).items.length, 0);
 });
 t('talkParse cut·lost 표지', () => {
   const r = L.talkParse([tl('user', 'a', { cut: true }), tl('assistant', '', { lost: true }), tl('user', 'zzz', { lost: true }), tl('assistant', 'b', { cut: true, lost: 'yes' })].join('\n'));

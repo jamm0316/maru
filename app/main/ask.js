@@ -166,6 +166,7 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
   const before = sigOf();
   if (w.askedRec && nowMs - w.askedRec.at > ASKED_SHOW_MS && !(TEST_UI === 'readasked')) w.askedRec = null; // 확인용 기록은 잠시만 둔다
   if (w.askLeft && !(nowSec < w.askLeft.until)) w.askLeft = null;
+  let why = ''; // 질문 카드를 받을 수 없는 이유. 아래 else 구획이 정하고 함수 끝에서 이력(askHist)에 남긴다
   if (ASK_FAKE()) {
     if (TEST_UI === 'readask' && w.readOn === true && !askDoneOf(w).includes('devask1')) w.ask = askFakeReq(w);
     else if (TEST_UI === 'readasked' && !w.askedRec && w.readOn === true) {
@@ -178,7 +179,7 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
     const want = !w.fx && L.askWantOn({ readOn: w.readOn === true, winVisible: askWinVisible(), locked: S.screenLocked, hasTerm: !!w.term });
     const flags = { readOn: w.readOn === true, winVisible: askWinVisible(), locked: S.screenLocked, hasTerm: !!w.term }; // 이유 기록용(판정은 위 줄이 한다)
     const sid = want ? ST.talkSid(w) : null;
-    let why = w.fx ? '' : L.askOffReason({ ...flags, sidOk: !want || (!!sid && L.isSessionId(sid)) }); // 질문 카드를 받을 수 있는 상태인가(받을 수 없으면 그 이유). 터미널로 넘어간 질문 아래에 이유를 보이는 데만 쓴다
+    why = w.fx ? '' : L.askOffReason({ ...flags, sidOk: !want || (!!sid && L.isSessionId(sid)) }); // 질문 카드를 받을 수 있는 상태인가(받을 수 없으면 그 이유). 터미널로 넘어간 질문 아래에 이유를 보이는 데만 쓴다
     if (!want || !sid || !L.isSessionId(sid)) {
       if (w.ask && w.term && !w.fx) w.askLeft = { until: w.ask.until }; // 떠 있던 카드가 조건이 깨져 사라졌다: 돌아오면 터미널에서 답하게 된다고 알린다
       if (w.askonFile || w.ask || w.askBad) askonDrop(w, true);
@@ -204,7 +205,6 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
       }
     }
   }
-  // eslint-disable-next-line no-undef -- Known defect, kept as is: `why` is declared with `let` inside the else block above, so this line throws when ASK_FAKE() is false.
   if (!ASK_FAKE() && why) w.askHist = L.askHistPush(w.askHist, nowMs, why);
   return before !== sigOf();
 }

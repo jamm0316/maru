@@ -5,9 +5,9 @@ t('앱 연결(소스 구조): fromMain·고정 문장·dev 전용 환경변수·
   const main = srcText('main.js');
   for (const ch of ['setup:get', 'setup:prereqs', 'setup:create-home', 'setup:connect-later', 'setup:finish', 'meet:get', 'meet:dismiss']) assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', (async )?\\(e[,)][^\\n]*\\n?[\\s\\S]{0,80}fromMain\\(e\\)").test(main), ch);
   const ms = main.split("ipcMain.handle('meet:start'")[1].split('\n});')[0];
-  assert.ok(/(?:[A-Z]+\.)?wsFrom\(e, id\)/.test(ms) && /(?:[A-Z]+\.)?isMaruWs\(w\)/.test(ms) && /meetFacts\(\)/.test(ms) && /meetGateWait\(id, w, term0/.test(ms) && /meetGate\(id, w, term, facts\)/.test(main) && /bracketed: w\.bracketed === true/.test(main) && /awaitClaude: w\.awaitClaude === true/.test(main) && /meetBusy/.test(ms) && /(?:[A-Z]+\.)?confirmBox/.test(ms) && /firstMeetingPaste\(text\)/.test(ms) && !/(?:[A-Z]+\.)?writePrompt/.test(ms) && !/\\r|\\n/.test(ms));
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(ms) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?isMaruWs\(w\)/.test(ms) && /meetFacts\(\)/.test(ms) && /meetGateWait\(id, w, term0/.test(ms) && /meetGate\(id, w, term, facts\)/.test(main) && /bracketed: w\.bracketed === true/.test(main) && /awaitClaude: w\.awaitClaude === true/.test(main) && /meetBusy/.test(ms) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox/.test(ms) && /firstMeetingPaste\(text\)/.test(ms) && !/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt/.test(ms) && !/\\r|\\n/.test(ms));
   assert.ok(/!app\.isPackaged && typeof process\.env\[k\]/.test(main) && /MARU_APP_MANAGED_HOME/.test(main) && /MARU_APP_PAYLOAD/.test(main));
-  assert.ok(/MARU_LANG: (?:[A-Z]+\.)?curLang\(\)/.test(main) && /installEnv\(\)/.test(main));
+  assert.ok(/MARU_LANG: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?curLang\(\)/.test(main) && /installEnv\(\)/.test(main));
   assert.ok(/app\.relaunch\(\)/.test(main) && /'hierarchy'\]\.includes\(process\.env\.MARU_APP_UI\)/.test(main));
   assert.ok(!/innerHTML/.test(srcText('renderer/renderer.js')));
   const pk = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).build.extraResources.map((e) => e.to);
@@ -759,19 +759,19 @@ t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경�
 t('연 적 있는 폴더(묶음 2): 열쇠·값은 d.real 하나에서, 늘 확인하는 폴더는 목록에 더하지 않는다, 시작 때 한 번 읽는다(소스 점검)', () => {
   const m = srcText('main.js');
   const h = m.slice(m.indexOf('async function handleChildRequest'), m.indexOf('function launchChild'));
-  assert.ok(/const keyNow = (?:[A-Z]+\.)?approvalReal\(d\.real\)/.test(h) && !/(?:[A-Z]+\.)?approvalReal\(d\.req\.cwd\)/.test(h) && !/dirStamp\(d\.req/.test(h), '열쇠는 d.real');
+  assert.ok(/const keyNow = (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?approvalReal\(d\.real\)/.test(h) && !/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?approvalReal\(d\.req\.cwd\)/.test(h) && !/dirStamp\(d\.req/.test(h), '열쇠는 d.real');
   assert.ok(/stat: statId, rootId: rootIdNow\(\)/.test(h), '저장소 아래 판정에 dev·ino 를 쓴다');
   const ad = m.slice(m.indexOf('function approveDir'), m.indexOf('const dirIds'));
   assert.ok(/inMaruTree\(real\)\) return/.test(ad), '저장소 아래는 목록에 더하지 않는다');
   assert.ok(/L\.isMaruRootTree\(real, rootKey\(\)\) \|\| L\.isUnderMaruRootById\(real, rootIdNow\(\), statId\)/.test(m));
   const w = m.indexOf('app.whenReady().then(() => {\n  if (TEST_FX');
   const wb = m.slice(w, m.indexOf('createWindow();', w));
-  assert.ok(/if \(PERSIST\) (?:[A-Z]+\.)?loadChildStores\(\)/.test(wb) && wb.indexOf('loadChildStores') < wb.indexOf('startChildChannel'), '통로 설정과 무관하게 시작 때 한 번 읽는다');
+  assert.ok(/if \(PERSIST\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?loadChildStores\(\)/.test(wb) && wb.indexOf('loadChildStores') < wb.indexOf('startChildChannel'), '통로 설정과 무관하게 시작 때 한 번 읽는다');
   const sc = m.slice(m.indexOf('function startChildChannel'), m.indexOf('\n}\n', m.indexOf('function startChildChannel')) + 3);
-  assert.ok(!/(?:[A-Z]+\.)?loadChildStores/.test(sc), 'startChildChannel 이 따로 읽지 않는다');
-  assert.ok(/function (?:[A-Z]+\.)?loadChildStores\(\) \{\n  childStoresLoaded = true;/.test(m));
+  assert.ok(!/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?loadChildStores/.test(sc), 'startChildChannel 이 따로 읽지 않는다');
+  assert.ok(/function (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?loadChildStores\(\) \{\n  childStoresLoaded = true;/.test(m));
   // 줄바꿈 없이 두 문장이 붙은 줄이 없다
-  assert.ok(!/\}const (?:[A-Z]+\.)?monoMs/.test(m));
+  assert.ok(!/\}const (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?monoMs/.test(m));
 });
 t('isUnderMaruRootById: dev·ino 로 같은 폴더의 다른 표기를 잡는다(stat 주입)', () => {
   // 가짜 stat: 경로 -> { dev, ino }. 저장소 루트는 dev 1 ino 50. 다른 표기(/alias/...)도 같은 폴더이므로 같은 값을 돌려준다
@@ -820,7 +820,7 @@ t('작업 공간 저장: noAsk 는 하위 세션의 true 만 저장하고 불리
   assert.ok(/if \(nx\) nx\.noAsk = false/.test(cw), '닫아서 다음 작업 공간이 활성이 될 때');
   const rs = m.slice(m.indexOf("if (!rr.ok && w.resumeFailed"), m.indexOf("return { mode: 'resumed'"));
   assert.ok(/if \(nx\) nx\.noAsk = false/.test(rs), '이어 열기 실패로 닫을 때');
-  assert.ok(/w0\.noAsk = true; if \(first\) (?:[A-Z]+\.)?setApproved\(\{ noticed: true \}\); (?:[A-Z]+\.)?wsChanged\(true\)/.test(m), '켠 뒤 바로 저장');
+  assert.ok(/w0\.noAsk = true; if \(first\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?setApproved\(\{ noticed: true \}\); (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsChanged\(true\)/.test(m), '켠 뒤 바로 저장');
 });
 t('동의 창 토큰: 한 번만 쓰고, 다른 토큰·만료·다른 답은 invalid, 보이는 값은 전체 내용', () => {
   const p = { token: 'ab12cd34ab12cd34ab12cd34ab12cd34', expiresAt: 1000, used: false };
@@ -899,15 +899,15 @@ t('작업 공간 기록의 squad: 하위 세션만 저장·복원, 형식이 틀
 t('팀 기능의 main·preload 배선(원문 검사): 보낸 이를 확인하고 글만 받는다, 답은 그 순간 읽은 목록으로 다시 검증, 시험용 스위치는 패키징 빌드에서 꺼진다', () => {
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   const h = main.slice(main.indexOf("ipcMain.handle('squads:request-create'"), main.indexOf("ipcMain.handle('squads:request-create'") + 1800);
-  assert.ok(/ipcMain\.handle\('squads:request-create', \(e, text\) => \{\n  if \(!(?:[A-Z]+\.)?fromMain\(e\)\)/.test(main)); // 렌더러는 글만 준다(id·경로 인자 없음)
-  assert.ok(/L\.cleanSquadAsk\(text\)/.test(h) && /L\.maruEligible\(w\) && (?:[A-Z]+\.)?isMaruWs\(w\)/.test(h) && /if \(!held && !w\.bracketed\) return \{ ok: false, reason: 'not-ready' \}/.test(h) && /if \(!held && (?:[A-Z]+\.)?agentBusy\(w\)\) return \{ ok: false, reason: 'agent-busy' \}/.test(h) && /const held = w\.readOn === true/.test(h) && /(?:[A-Z]+\.)?deliverPrompt\(w, line\)/.test(h) && !/\\r|\\n.*term\.write/.test(h)); // 마루 세션만, 준비 조건, Enter 는 보내지 않는다
+  assert.ok(/ipcMain\.handle\('squads:request-create', \(e, text\) => \{\n  if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\)/.test(main)); // 렌더러는 글만 준다(id·경로 인자 없음)
+  assert.ok(/L\.cleanSquadAsk\(text\)/.test(h) && /L\.maruEligible\(w\) && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?isMaruWs\(w\)/.test(h) && /if \(!held && !w\.bracketed\) return \{ ok: false, reason: 'not-ready' \}/.test(h) && /if \(!held && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?agentBusy\(w\)\) return \{ ok: false, reason: 'agent-busy' \}/.test(h) && /const held = w\.readOn === true/.test(h) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, line\)/.test(h) && !/\\r|\\n.*term\.write/.test(h)); // 마루 세션만, 준비 조건, Enter 는 보내지 않는다
   assert.ok(!/fs\.(write|mkdir|copy)/.test(h)); // 스쿼드 파일을 쓰지 않는다
   assert.ok(/requestSquadCreate: \(text\) => ipcRenderer\.invoke\('squads:request-create', typeof text === 'string'/.test(pre));
   // 새 프로젝트 요청: 인자 없는 고정 문장, 스쿼드 만들기와 같은 대상·준비 조건, 앱은 projects.txt 를 쓰지 않는다
   const pn = main.slice(main.indexOf("ipcMain.handle('projects:request-new'"), main.indexOf("// ---- 기억 보기(읽기 전용) ----"));
-  assert.ok(/ipcMain\.handle\('projects:request-new', \(e\) => \{\n  if \(!(?:[A-Z]+\.)?fromMain\(e\)\)/.test(main) && pn.length > 200 && pn.length < 2000);
-  assert.ok(/L\.maruEligible\(w\) && (?:[A-Z]+\.)?isMaruWs\(w\)/.test(pn) && /if \(!held && !w\.bracketed\) return \{ ok: false, reason: 'not-ready' \}/.test(pn) && /if \(!held && (?:[A-Z]+\.)?agentBusy\(w\)\) return \{ ok: false, reason: 'agent-busy' \}/.test(pn) && /(?:[A-Z]+\.)?deliverPrompt\(w, (?:[A-Z]+\.)?tr\('proj\.new\.askLine'\)\)/.test(pn));
-  assert.ok(!/fs\.|execFile|spawn|(?:[A-Z]+\.)?writePrompt|term\.write|\\r/.test(pn)); // 파일을 쓰지 않고, 프로세스를 띄우지 않고, Enter 를 보내지 않는다
+  assert.ok(/ipcMain\.handle\('projects:request-new', \(e\) => \{\n  if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\)/.test(main) && pn.length > 200 && pn.length < 2000);
+  assert.ok(/L\.maruEligible\(w\) && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?isMaruWs\(w\)/.test(pn) && /if \(!held && !w\.bracketed\) return \{ ok: false, reason: 'not-ready' \}/.test(pn) && /if \(!held && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?agentBusy\(w\)\) return \{ ok: false, reason: 'agent-busy' \}/.test(pn) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('proj\.new\.askLine'\)\)/.test(pn));
+  assert.ok(!/fs\.|execFile|spawn|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt|term\.write|\\r/.test(pn)); // 파일을 쓰지 않고, 프로세스를 띄우지 않고, Enter 를 보내지 않는다
   assert.ok(/requestProjectNew: \(\) => ipcRenderer\.invoke\('projects:request-new'\)/.test(pre));
   const pr = rd.slice(rd.indexOf('async function requestProjNew'), rd.indexOf("$('proj-add').addEventListener"));
   assert.ok(/window\.maru\.requestProjectNew\(\)/.test(pr) && !/readSend|sendRead|innerHTML/.test(pr) && /projNote\(/.test(pr));
@@ -916,7 +916,7 @@ t('팀 기능의 main·preload 배선(원문 검사): 보낸 이를 확인하고
   for (const k of ['proj.new.aria', 'proj.new.askLine', 'proj.new.held', 'proj.new.ok', 'proj.new.err.no-maru', 'proj.new.err.not-ready', 'proj.new.err.agent-busy', 'proj.new.err.busy', 'proj.new.err.fail']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k) !== k, lg + ' ' + k);
   for (const lg of ['ko', 'en']) { const line = I.t(lg, 'proj.new.askLine'); assert.strictEqual(L.readFillClean(line), line); assert.ok(L.isSafeQuestStart(line) && !/[|\n]/.test(line)); } // 띠 정리를 지나도 글이 그대로다
   const a = main.slice(main.indexOf("ipcMain.handle('child:answer'"), main.indexOf("ipcMain.handle('child:answer'") + 1800);
-  assert.ok(/(?:[A-Z]+\.)?fromMain\(e\)/.test(a) && /(?:[A-Z]+\.)?readSquadsNow\(\)/.test(a) && /L\.consentChoice\(/.test(a) && /(?:[A-Z]+\.)?finishConsent\(c, 'open', fresh\.squad\)/.test(a));
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)/.test(a) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?readSquadsNow\(\)/.test(a) && /L\.consentChoice\(/.test(a) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?finishConsent\(c, 'open', fresh\.squad\)/.test(a));
   assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'squadnew'/.test(main) && /S\.fakeConsent = !app\.isPackaged && TEST_UI === 'hierarchy'/.test(main));
   assert.ok(/squad: w\.origin === 'child' \? w\.squad : null/.test(main) && /launchChild\(par, d\.req, d\.real, item\.name, ans\.squad\)/.test(main));
   assert.ok(/textContent/.test(rd) && !/innerHTML/.test(rd.slice(rd.indexOf('function paintTeams'), rd.indexOf('async function answerConsent'))));
@@ -1515,7 +1515,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     const long = dy.find((e) => e.title.startsWith('LLLL')); assert.ok(long && long.loc.length <= 200 && long.cal.length <= 80); // 길이 상한(도우미 장소 200·이름 80, 파서도 같거나 작다)
     const lr = selftest('day').split('\x1e').find((r) => r.includes('LLLL')).split('\x1f'); // 도우미 원문: 제목 80·이름 80·장소 200·메모 800자 이하
     assert.deepStrictEqual([lr[3].length, lr[6].length, lr[7].length, lr[8].length], [80, 80, 200, 800]);
-    assert.ok(80 >= 60 && 800 >= 600); // 도우미 상한 >= 파서가 남기는 길이(제목 60·메모 600)
+    assert.ok(long.title.length <= lr[3].length && typeof long.notes === 'string' && long.notes.length > 0 && long.notes.length <= lr[8].length); // 파서가 남기는 길이(제목 60·메모 600) <= 도우미 상한
     const many = (mode) => require('child_process').execFileSync(bin, ['selftest', mode, 'many'], { encoding: 'utf8', timeout: 10000 }).split('\x1e').filter(Boolean).length;
     assert.strictEqual(many('day'), 60); assert.strictEqual(many('today'), 20); assert.ok(many('month') <= 372 && many('month') >= 12); // 하루 상세 60·오늘 20·달 하루 12·31*12
     const mm = L.parseCalendarMonth(selftest('month').replace(/^/, ''), y, m); assert.ok(Object.values(mm).every((v) => v.length <= 12));
@@ -1642,16 +1642,16 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
   t('소스 구조: 렌더러는 경로를 보내지 않고, main 은 보낸 쪽·인자를 검증하며, 마루 요청과 같은 launchChild 로 만든다', () => {
     const main = srcText('main.js'); const rd = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
     const handler = (name) => { const i = main.indexOf("ipcMain.handle('" + name + "'"); assert.ok(i > 0, name); return main.slice(i, main.indexOf('\nipcMain.handle(', i + 10) > 0 ? Math.min(main.indexOf('\nipcMain.handle(', i + 10), main.indexOf('\nlet reqScanning', i)) : main.length); };
-    for (const name of ['sub:prepare', 'sub:pick-folder', 'sub:open']) assert.ok(/^[^\n]*\n\s*if \(!(?:[A-Z]+\.)?(?:[A-Z]+\.)?fromMain\(e\)\) return \{ ok: false, reason: 'invalid' \};/.test(handler(name)), name + ' 은 첫 줄에서 보낸 쪽을 검사한다');
+    for (const name of ['sub:prepare', 'sub:pick-folder', 'sub:open']) assert.ok(/^[^\n]*\n\s*if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\) return \{ ok: false, reason: 'invalid' \};/.test(handler(name)), name + ' 은 첫 줄에서 보낸 쪽을 검사한다');
     const open = handler('sub:open');
     assert.ok(/L\.parseSubOpen\(payload\)/.test(open) && /L\.subDraftCheck\(/.test(open) && /L\.subDraftUse\(/.test(open) && /L\.subLimitCheck\(/.test(open) && /L\.childLaunchCheck\(/.test(open));
-    assert.ok(/L\.consentChoice\(L\.squadChoices\(await (?:[A-Z]+\.)?readSquadsNow\(\)\), p\.squad\)/.test(open), '팀은 main 이 직접 읽은 목록과 다시 대조');
+    assert.ok(/L\.consentChoice\(L\.squadChoices\(await (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?readSquadsNow\(\)\), p\.squad\)/.test(open), '팀은 main 이 직접 읽은 목록과 다시 대조');
     assert.ok(/launchChild\(par, \{ title, prompt: p\.brief, project: null \}, real, 'ui', squad, 'user'\)/.test(open), '같은 launchChild, by=user');
-    assert.ok(/(?:[A-Z]+\.)?subParent\(p\.parent\)/.test(open) && /maruEligible/.test(main.slice(main.indexOf('function subParent'), main.indexOf('function subParent') + 200)), '부모 자격은 마루 요청과 같은 maruEligible');
+    assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?subParent\(p\.parent\)/.test(open) && /maruEligible/.test(main.slice(main.indexOf('function subParent'), main.indexOf('function subParent') + 200)), '부모 자격은 마루 요청과 같은 maruEligible');
     assert.ok(/launchChild\(par, d\.req, d\.real, item\.name, ans\.squad\)/.test(main), '마루 요청 경로도 같은 함수');
     assert.strictEqual(main.split('function launchChild(').length, 2); // 만드는 함수는 하나뿐
-    assert.ok(!/(?:[A-Z]+\.)?addWorkspace\(/.test(open), 'sub:open 은 addWorkspace 를 직접 부르지 않는다');
-    assert.ok(/(?:[A-Z]+\.)?writePrompt\(par, line\)/.test(open) && /(?:[A-Z]+\.)?agentBusy\(par\)/.test(open) && /par\.bracketed/.test(open) && /kind: 'subskip'/.test(open), '알림 줄: squads:request-create 와 같은 준비 조건, 못 하면 조용히 건너뜀');
+    assert.ok(!/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?addWorkspace\(/.test(open), 'sub:open 은 addWorkspace 를 직접 부르지 않는다');
+    assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt\(par, line\)/.test(open) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?agentBusy\(par\)/.test(open) && /par\.bracketed/.test(open) && /kind: 'subskip'/.test(open), '알림 줄: squads:request-create 와 같은 준비 조건, 못 하면 조용히 건너뜀');
     assert.ok(!/\\r|\\n|'\\x1b\[200~'/.test(open.replace(/\/\/[^\n]*/g, '')), '알림은 writePrompt(붙여넣기 감싸기·Enter 없음)로만');
     const pick = handler('sub:pick-folder');
     assert.ok(/dialog\.showOpenDialog/.test(pick) && /realDir\(r\.filePaths\[0\]\)/.test(pick) && /L\.validAbsDir\(real\)/.test(pick) && /defaultPath: os\.homedir\(\)/.test(pick) && !/defaultPath: [^,]*w\.cwd/.test(pick) && /isMaruRoot\(real\)/.test(pick), '폴더는 main 의 선택창, 마루 요청과 같은 realDir 검증, 처음 위치는 홈 폴더, 마루 자신의 폴더는 거절');
@@ -1670,9 +1670,9 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
   t('launchChild: 맡길 내용이 비면 전달 파일을 만들지 않고, 마루 요청은 예전 그대로', () => {
     const main = srcText('main.js');
     const lc = main.slice(main.indexOf('function launchChild('), main.indexOf('const PREFILL_TIMEOUT_MS'));
-    assert.ok(/const text = L\.childPromptText\((?:[A-Z]+\.)?(?:[A-Z]+\.)?curLang\(\), req\.prompt, by\)/.test(lc));
-    assert.ok(/if \(text && (?:[A-Z]+\.)?claudeWrapper\(\)\) file = L\.writeChildPromptFile/.test(lc) && /L\.childBriefPlan\(\{ hasFile: !!file, text \}\)/.test(lc) && /plan\.pasteNow/.test(lc));
-    assert.ok(/by \}\);\n/.test(lc) || /squad: (?:[A-Z]+\.)?claudeWrapper\(\) \? squad : null, by \}/.test(lc), 'by 를 작업 공간 기록에 남긴다');
+    assert.ok(/const text = L\.childPromptText\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?curLang\(\), req\.prompt, by\)/.test(lc));
+    assert.ok(/if \(text && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeWrapper\(\)\) file = L\.writeChildPromptFile/.test(lc) && /L\.childBriefPlan\(\{ hasFile: !!file, text \}\)/.test(lc) && /plan\.pasteNow/.test(lc));
+    assert.ok(/by \}\);\n/.test(lc) || /squad: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeWrapper\(\) \? squad : null, by \}/.test(lc), 'by 를 작업 공간 기록에 남긴다');
     assert.ok(/by: \(x\.origin === 'child' \|\| L\.validWsId\(x\.parentId\)\) && x\.by === 'user' \? 'user' : null/.test(main), 'addWorkspace 가 하위 세션일 때만 by 를 받는다');
     assert.ok(/by: e\.by \}\)/.test(main) && /squad: w\.squad, by: w\.by, noAsk: w\.noAsk === true \}/.test(main), '복원·저장 양쪽에 by');
   });

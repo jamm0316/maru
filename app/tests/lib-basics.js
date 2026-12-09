@@ -266,8 +266,8 @@ t('읽기 화면 파일 놓기: 경로 글·받는 상태·분류·끼워 넣기
   // 배선(정적): main 은 글만 돌려주고 터미널·표지를 건드리지 않는다
   const mainSrc = srcText('main.js'); const renSrc = srcText('renderer/renderer.js');
   const h = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('read:drop-paths'"), mainSrc.indexOf("// ---- 원격 제어(Remote Control) 토글"));
-  assert.ok(/(?:[A-Z]+\.)?wsFrom\(e, id\)/.test(h) && /w\.id === S\.activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
-  assert.ok(!/term\.write|(?:[A-Z]+\.)?markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h) && /w\.id === S\.activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
+  assert.ok(!/term\.write|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
   assert.ok(renSrc.includes('window.maru.readDropPaths(id, others)') && renSrc.includes('Lib.readDropInsert(') && renSrc.includes('window.maru.readPasteBytes(id, new Uint8Array(await file.arrayBuffer()))'));
   assert.ok(/document\.execCommand\('insertText', false, r\.put\)/.test(renSrc) && /setRangeText\(r\.put, r\.at, r\.at/.test(renSrc) && /readDropPut\(r\); readNoteKey/.test(renSrc), '넣기는 되돌리기 기록에 남는 길');
   assert.ok(/im\.draggable = false/.test(renSrc) && /readEl\.addEventListener\('dragstart'/.test(renSrc));
@@ -326,9 +326,9 @@ t('드롭·파티·모델 정적 검사: 좁은 preload, sender 검사, textCont
   const rd = srcText('renderer/renderer.js');
   assert.ok(/webUtils\.getPathForFile/.test(pre) && !/readFile|createReadStream/.test(pre));
   const h = main.split("ipcMain.handle('files:drop'")[1].split('\n});')[0];
-  assert.ok(/(?:[A-Z]+\.)?wsFrom\(e, id\)/.test(h) && /id !== S\.activeId|w\.id !== S\.activeId/.test(h) && /lstatSync/.test(h) && !/realpath/.test(h) && /w\.bracketed/.test(h) && /buildDropPaste/.test(h));
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h) && /id !== S\.activeId|w\.id !== S\.activeId/.test(h) && /lstatSync/.test(h) && !/realpath/.test(h) && /w\.bracketed/.test(h) && /buildDropPaste/.test(h));
   assert.ok(!/\\r|\\n/.test(h.split('buildDropPaste')[1] || ''), 'Enter 를 보내지 않는다');
-  assert.ok(/pathInside\(real, fs\.realpathSync\(path\.join\((?:[A-Z]+\.)?claudeDir\(\), 'projects'\)\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
+  assert.ok(/pathInside\(real, fs\.realpathSync\(path\.join\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\), 'projects'\)\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
   assert.ok(/TEST_UI = !app\.isPackaged && \[[^\]]*'party'/.test(main));
   assert.ok(!/innerHTML/.test(rd));
   assert.ok(/buffer\.active\.type === 'alternate'/.test(rd));
@@ -787,7 +787,7 @@ t('머리줄 업그레이드 단추 정적 검사', () => {
   assert.ok(css.includes('.upd-cta[hidden]{display:none}'));
   for (const m of css.matchAll(/\.upd-cta[^{]*\{([^}]*)\}/g)) assert.ok(!/animation/.test(m[1]));
   assert.ok(rd.includes('Lib.updCtaView(') && rd.includes("openUpdate('menu')") && rd.includes("openUpdate('top')"));
-  assert.ok(/(?:[A-Z]+\.)?checkUpdates\(true\)\); setInterval\(\(\) => (?:[A-Z]+\.)?checkUpdates\(true\)/.test(main)); // 주기 확인은 저장소를 fetch 한다
+  assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?checkUpdates\(true\)\); setInterval\(\(\) => (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?checkUpdates\(true\)/.test(main)); // 주기 확인은 저장소를 fetch 한다
 });
 t('sanitizeUpdate', () => {
   const r = L.sanitizeUpdate({ status: 'available', current: '0.1.0', latest: '0.2.0', notes: '노트\u202E\n' + '가'.repeat(900), repoBehind: 1, message: 'm\x1b[31m', evil: 'x' }, '0.1.0');
@@ -1265,7 +1265,7 @@ t('stepRing: reduced-motion 이면 정지 상태', () => {
 });
 t('main.js: 시스템 종료(powerMonitor shutdown)는 확인 창 없이 종료 허용', () => {
   const main = srcText('main.js');
-  assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; (?:[A-Z]+\.)?cleanup\(\); \}\)/.test(main));
+  assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?cleanup\(\); \}\)/.test(main));
   assert.ok(/before-quit[\s\S]{0,80}if \(S\.quitting\) return;/.test(main));
 });
 
@@ -1329,11 +1329,11 @@ t('작업 공간 상태 문구(시작 전·사용 불가)와 요약', () => {
 });
 t('main.js: 설치 때 종료 확인 생략(beforeQuit)·종료 경로·화면 복구·패키징 스모크', () => {
   const main = srcText('main.js');
-  assert.ok(/installAndRelaunch\((?:[A-Z]+\.)?upd\.dmgPath, \{ beforeQuit: \(\) => \{ S\.quitting = true; \} \}\)/.test(main));
+  assert.ok(/installAndRelaunch\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?upd\.dmgPath, \{ beforeQuit: \(\) => \{ S\.quitting = true; \} \}\)/.test(main));
   assert.ok(main.includes("'render-process-gone'") && main.includes("'unresponsive'"));
   assert.ok(/function killAllSync[\s\S]*SIGHUP[\s\S]*Atomics\.wait[\s\S]*SIGKILL/.test(main));
   assert.ok(/if \(app\.isPackaged\) \{ app\.exit\(ROOT \? 0 : 1\); return; \}/.test(main)); // 패키징 스모크는 한 줄 뒤 바로 종료
-  assert.ok(/!\(!app\.isPackaged && \(SMOKE \|\| TEST_FX\)\) && (?:[A-Z]+\.)?attention/.test(main)); // 확인 생략은 개발 실행에서만
+  assert.ok(/!\(!app\.isPackaged && \(SMOKE \|\| TEST_FX\)\) && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?attention/.test(main)); // 확인 생략은 개발 실행에서만
   assert.ok(main.includes("sendToRenderer('ui:close-request')"));
 });
 t('렌더러: ⌘W 요청·reduced-motion CSS', () => {
@@ -1642,10 +1642,10 @@ t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, 
   assert.ok(/'projects:continue', String\(id\)/.test(pre));
   const handlers = main.split("ipcMain.handle('projects:").slice(1);
   assert.strictEqual(handlers.length, 8); // + set-collapsed, reorder, request-new
-  for (const h of handlers) assert.ok(/(?:[A-Z]+\.)?fromMain\(e\)|(?:[A-Z]+\.)?wsFrom\(e, id\)/.test(h.slice(0, 220)), 'sender 검사: ' + h.slice(0, 30));
-  assert.ok(/projects:continue[\s\S]*findProject\(key\)[\s\S]*(?:[A-Z]+\.)?deliverPrompt\(w, (?:[A-Z]+\.)?tr\('project\.continue'/.test(main)); // 제목은 main 의 요약에서, 문장은 i18n 템플릿
+  for (const h of handlers) assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h.slice(0, 220)), 'sender 검사: ' + h.slice(0, 30));
+  assert.ok(/projects:continue[\s\S]*findProject\(key\)[\s\S]*(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('project\.continue'/.test(main)); // 제목은 main 의 요약에서, 문장은 i18n 템플릿
   assert.ok(!/continueProject\([^)]*log|journal/.test(rd.split('async function doContinue')[1].split('\n  }\n')[0])); // 일지 문장을 지시문에 섞지 않는다
-  assert.ok(/function (?:[A-Z]+\.)?writePrompt[\s\S]*cleanQuestText[\s\S]*isSafeQuestStart[\s\S]*bracketed[\s\S]*\\x1b\[200~/.test(main)); // 할 일과 같은 안전장치(붙여넣기 모드, Enter 없음)
+  assert.ok(/function (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt[\s\S]*cleanQuestText[\s\S]*isSafeQuestStart[\s\S]*bracketed[\s\S]*\\x1b\[200~/.test(main)); // 할 일과 같은 안전장치(붙여넣기 모드, Enter 없음)
   assert.ok(main.indexOf("return OPEN.deliverPrompt(w, item.prompt)") > 0);
   assert.ok(html.indexOf('id="party"') > html.indexOf('id="core"') && html.indexOf('id="party"') < html.indexOf('id="quests"'), '파티는 오른쪽 상태 링 아래');
   assert.ok(html.indexOf('id="proj-card"') > html.indexOf('id="workspaces"') && html.indexOf('id="proj-card"') < html.indexOf('id="user-chip"'), '프로젝트는 작업 공간 아래');
