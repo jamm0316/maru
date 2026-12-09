@@ -18,6 +18,39 @@ const {
   parseYm, hasOwn,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
 
+// OKF 머리말 값(parseMemoryFile 이 이미 걸렀다)을 화면용으로 복사한다. 없으면 빈 값.
+function okfCopy(o) {
+  const x = o || {};
+  return { sources: Array.isArray(x.sources) ? x.sources.slice(0, 5) : [], generated: x.generated || '', verified: x.verified || '', status: x.status || '', staleAfter: x.staleAfter || '' };
+}
+// 한국 시각(Asia/Seoul)의 오늘 날짜 'YYYY-MM-DD'. nowMs 를 주면 그 시각으로(시험용). 한국은 서머타임이 없어 +9시간 고정이다.
+function seoulToday(nowMs) {
+  const t = Number.isFinite(nowMs) ? nowMs : Date.now();
+  return new Date(t + 9 * 3600000).toISOString().slice(0, 10);
+}
+// 신선도(위에서 먼저 맞는 것): 폐기 > 기한 지남(오늘 >= stale_after, 당일 포함) > 유효. today: 'YYYY-MM-DD'. -> 'deprecated' | 'stale' | 'ok'
+function memFreshness(okf, today) {
+  const o = okf || {};
+  if (o.status === 'deprecated') return 'deprecated';
+  if (o.staleAfter && typeof today === 'string' && today >= o.staleAfter) return 'stale';
+  return 'ok';
+}
+// 신뢰: verified 없음 > 'none', check@ > 'check', user@ > 'user'
+function memTrust(okf) {
+  const v = (okf && okf.verified) || '';
+  if (v.startsWith('user@')) return 'user';
+  if (v.startsWith('check@')) return 'check';
+  return 'none';
+}
+// 출처 'url:...' 항목 -> 바깥 브라우저로 열 수 있는 https 주소 | ''. 사용자 정보(user@)가 든 주소와 https 가 아닌 것은 거부한다.
+function memSourceUrl(src) {
+  if (typeof src !== 'string' || !src.startsWith('url:')) return '';
+  const raw = src.slice(4);
+  if (!/^https:\/\/[^\s]{1,160}$/.test(raw)) return '';
+  let u; try { u = new URL(raw); } catch { return ''; }
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname) return '';
+  return u.href;
+}
 // 파싱된 파일들 -> 화면용 목록. 링크는 main 이 가진 목록(slug, 없으면 이름)으로만 해석한다: 없는 대상·자기 자신·중복은 버린다.
 // id 는 main 이 매긴 것('m0', 'm1', ...)이고 화면은 이것으로만 기억을 가리킨다.
 function buildMemoryModel(files) {
@@ -35,7 +68,7 @@ function buildMemoryModel(files) {
   const ins = list.map(() => []);
   outs.forEach((o, i) => o.forEach((j) => ins[j].push(i)));
   return list.map((f, i) => ({
-    id: 'm' + i, slug: f.slug, name: f.name, description: f.description, titles: { ko: (f.titles && f.titles.ko) || '', en: (f.titles && f.titles.en) || '' }, descs: { ko: (f.descs && f.descs.ko) || '', en: (f.descs && f.descs.en) || '' }, type: f.type, tags: f.tags.slice(), body: f.body, modified: f.modified,
+    id: 'm' + i, slug: f.slug, name: f.name, description: f.description, titles: { ko: (f.titles && f.titles.ko) || '', en: (f.titles && f.titles.en) || '' }, descs: { ko: (f.descs && f.descs.ko) || '', en: (f.descs && f.descs.en) || '' }, type: f.type, tags: f.tags.slice(), body: f.body, modified: f.modified, okf: okfCopy(f.okf),
     out: outs[i].map((j) => 'm' + j), in: ins[i].map((j) => 'm' + j),
   }));
 }
@@ -825,7 +858,7 @@ function calChooseReader(i) {
 }
 
 const api = {
-  buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
+  memFreshness, memTrust, seoulToday, memSourceUrl, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
   graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,

@@ -988,7 +988,20 @@ function memvUnquote(v) {
   if (m) s = m[1] === '"' ? m[2].replace(/\\(["\\])/g, '$1') : m[2].replace(/''/g, "'");
   return s;
 }
-// 기억 파일 한 개의 원문 -> { slug, name, description, type, tags, body, links, modified } | null
+// OKF 머리말 키(scripts/memmeta.py 와 같은 규칙). 틀린 값은 빈 값이고 앱은 실패하지 않는다.
+const OKF_SRC_RE = /^(?:git|pr|notion|jira|journal|session|file|url|user):[^\s,[\]]{1,160}$/;
+const OKF_GEN_RE = /^(reflect|dream|session)@(\d{4}-\d{2}-\d{2})$/;
+const OKF_VER_RE = /^(user|check)@(\d{4}-\d{2}-\d{2})$/;
+const OKF_SOURCES_MAX = 5;
+// 한 줄 목록 값 -> 항목 배열. 1~5개이고 모두 맞아야 한다(하나라도 틀리면 목록 전체가 빈 값: memmeta.py check 와 같다)
+function okfSources(v) {
+  const inner = memInlineList(v);
+  if (inner === null || !inner.trim()) return [];
+  const items = inner.split(',').map((x) => memvUnquote(x));
+  if (items.length < 1 || items.length > OKF_SOURCES_MAX) return [];
+  return items.every((s) => OKF_SRC_RE.test(s)) ? items : [];
+}
+// 기억 파일 한 개의 원문 -> { slug, name, description, type, tags, body, links, modified, okf } | null
 // frontmatter 가 없거나 닫히지 않으면 기억이 아닌 것으로 본다. 이름이 없으면 slug 를 쓴다. links 는 본문 [[slug]] 의 원문(중복 제거·상한, 해석은 buildMemoryModel).
 function parseMemoryFile(text, slug, modifiedMs) {
   if (typeof text !== 'string' || typeof slug !== 'string' || !MEMV_SLUG_RE.test(slug)) return null;
@@ -998,6 +1011,7 @@ function parseMemoryFile(text, slug, modifiedMs) {
   for (let i = 1; i < lines.length; i++) if (lines[i].trimEnd() === '---') { end = i; break; }
   if (end < 0) return null;
   let name = ''; let desc = ''; let type = ''; let tags = []; let inTags = false;
+  const okf = { sources: [], generated: '', verified: '', status: '', staleAfter: '' }; const okfSeen = {}; // 같은 키가 또 나오면 첫 값만(memmeta.py 와 같다)
   const titles = { ko: '', en: '' }; const descs = { ko: '', en: '' }; // metadata 아래의 화면용 표시 문구(없어도 된다)
   for (let i = 1; i < end; i++) {
     const l = lines[i]; let v;
@@ -1018,6 +1032,11 @@ function parseMemoryFile(text, slug, modifiedMs) {
       if (inner !== null) tags = tags.concat(inner.split(',').map((x) => memvUnquote(x)));
       else if (v === '' && !isBlockScalar(l.trimStart().slice(5).trim())) inTags = true;
     }
+    else if ((v = memKeyValue(l, 'sources', true)) !== null) { if (!okfSeen.sources) { okfSeen.sources = true; okf.sources = okfSources(v); } }
+    else if ((v = memKeyValue(l, 'generated', true)) !== null) { if (!okfSeen.generated) { okfSeen.generated = true; const w = memvUnquote(v); const g = OKF_GEN_RE.exec(w); if (g && validDay(g[2])) okf.generated = w; } }
+    else if ((v = memKeyValue(l, 'verified', true)) !== null) { if (!okfSeen.verified) { okfSeen.verified = true; const w = memvUnquote(v); const g = OKF_VER_RE.exec(w); if (g && validDay(g[2])) okf.verified = w; } }
+    else if ((v = memKeyValue(l, 'status', true)) !== null) { if (!okfSeen.status) { okfSeen.status = true; const w = memvUnquote(v); if (w === 'stable' || w === 'deprecated') okf.status = w; } }
+    else if ((v = memKeyValue(l, 'stale_after', true)) !== null) { if (!okfSeen.stale) { okfSeen.stale = true; const w = memvUnquote(v); if (validDay(w)) okf.staleAfter = w; } }
   }
   const seen = new Set(); const cleanTags = [];
   for (const t of tags) {
@@ -1033,7 +1052,7 @@ function parseMemoryFile(text, slug, modifiedMs) {
     if (links.length >= MEMV_LINKS_MAX) break;
   }
   const mod = Number.isFinite(modifiedMs) && modifiedMs > 0 ? Math.floor(modifiedMs) : 0;
-  return { slug, name: memvLine(name, MEMV_NAME_MAX) || slug, description: memvLine(desc, MEMV_DESC_MAX), titles, descs, type: type || 'reference', tags: cleanTags, body: memvBody(raw), links, modified: mod };
+  return { slug, name: memvLine(name, MEMV_NAME_MAX) || slug, description: memvLine(desc, MEMV_DESC_MAX), titles, descs, type: type || 'reference', tags: cleanTags, body: memvBody(raw), links, modified: mod, okf };
 }
 
 const api = {
@@ -1049,7 +1068,7 @@ const api = {
   validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, GOTO_MAX,
   visibleProjectKeys, numberTargets, canMerge, stateWithStatus, stateWithTitle, stateWithMerge, ttlCache, MEM_LINE_MAX, MEM_FILE_RE, parseMemoryMeta,
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
-  MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, parseMemoryFile,
+  MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

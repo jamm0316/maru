@@ -2518,6 +2518,70 @@ t('parseMemoryFile: 깨진 frontmatter·잘못된 종류·이름 없음', () => 
   const f = L.parseMemoryFile('---\ndescription: d\nmetadata:\n  type: weird\n  tags:\n    - a\n    - b\n---\nbody', 'no-name', NaN);
   assert.strictEqual(f.name, 'no-name'); assert.strictEqual(f.type, 'reference'); assert.deepStrictEqual(f.tags, ['a', 'b']); assert.strictEqual(f.modified, 0);
 });
+// OKF 머리말 키(6단계): 가짜 데이터만 쓴다
+const okfFile = (lines) => '---\nname: x\nmetadata:\n  type: user\n' + lines.map((l) => '  ' + l + '\n').join('') + '---\nbody';
+const okfOf = (lines) => L.parseMemoryFile(okfFile(lines), 'x', 0).okf;
+const OKF_EMPTY = { sources: [], generated: '', verified: '', status: '', staleAfter: '' };
+t('parseMemoryFile: okf 다섯 키를 읽고 키가 없으면 빈 값', () => {
+  assert.deepStrictEqual(okfOf([]), OKF_EMPTY);
+  assert.deepStrictEqual(okfOf(['sources: [journal:2026-12-01, pr:12, url:https://example.com/a?b=1]', 'generated: reflect@2026-12-01', 'verified: user@2026-12-02', 'status: deprecated', 'stale_after: 2026-12-31']),
+    { sources: ['journal:2026-12-01', 'pr:12', 'url:https://example.com/a?b=1'], generated: 'reflect@2026-12-01', verified: 'user@2026-12-02', status: 'deprecated', staleAfter: '2026-12-31' });
+  assert.deepStrictEqual(okfOf(['status: stable']).status, 'stable');
+});
+t('parseMemoryFile: okf 틀린 값은 빈 값, 따옴표는 벗김, 같은 키는 첫 값', () => {
+  const o = okfOf(['generated: cron@2026-12-01', 'verified: user@2026-13-01', 'status: archived', 'stale_after: 2026-02-30']);
+  assert.deepStrictEqual(o, OKF_EMPTY); // 없는 날짜(2026-02-30)·없는 달·모르는 값 모두 빈 값
+  assert.strictEqual(okfOf(['stale_after: 2026-1-5']).staleAfter, '');
+  assert.strictEqual(okfOf(['verified: "check@2026-12-02"']).verified, 'check@2026-12-02');
+  assert.strictEqual(okfOf(["status: 'deprecated'"]).status, 'deprecated');
+  assert.deepStrictEqual(okfOf(['sources: ["git:abc1234", \'pr:7\']']).sources, ['git:abc1234', 'pr:7']);
+  assert.strictEqual(okfOf(['status: deprecated', 'status: stable']).status, 'deprecated');
+});
+t('parseMemoryFile: okf sources 는 1~5개 한 줄 목록만(틀린 항목이 하나라도 있으면 목록 전체가 빈 값)', () => {
+  assert.strictEqual(okfOf(['sources: [pr:1, pr:2, pr:3, pr:4, pr:5]']).sources.length, 5);
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, pr:2, pr:3, pr:4, pr:5, pr:6]']).sources, []); // 6개
+  assert.deepStrictEqual(okfOf(['sources: []']).sources, []);
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, bogus:2]']).sources, []); // 모르는 접두사
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, pr:a b]']).sources, []); // 공백 든 항목
+  assert.deepStrictEqual(okfOf(['sources: [pr:' + 'a'.repeat(161) + ']']).sources, []); // 160자 초과
+  assert.strictEqual(okfOf(['sources: [pr:' + 'a'.repeat(160) + ']']).sources.length, 1);
+  assert.deepStrictEqual(okfOf(['sources: pr:1']).sources, []); // 대괄호 없음
+  assert.deepStrictEqual(okfOf(['sources:', '  - pr:1', '  - pr:2']).sources, []); // 여러 줄 목록
+});
+t('memFreshness·memTrust: 표 전부와 날짜 경계', () => {
+  const today = '2026-12-09';
+  assert.strictEqual(L.memFreshness({}, today), 'ok');
+  assert.strictEqual(L.memFreshness(undefined, today), 'ok');
+  assert.strictEqual(L.memFreshness({ status: 'stable' }, today), 'ok');
+  assert.strictEqual(L.memFreshness({ status: 'deprecated' }, today), 'deprecated');
+  assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-10' }, today), 'ok'); // 전날은 유효
+  assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-09' }, today), 'stale'); // 당일은 기한 지남
+  assert.strictEqual(L.memFreshness({ staleAfter: '2026-12-08' }, today), 'stale');
+  assert.strictEqual(L.memFreshness({ status: 'deprecated', staleAfter: '2026-12-01' }, today), 'deprecated'); // 폐기가 먼저
+  assert.strictEqual(L.memFreshness({ status: 'stable', staleAfter: '2026-12-01' }, today), 'stale');
+  assert.strictEqual(L.memTrust({}), 'none'); assert.strictEqual(L.memTrust(null), 'none');
+  assert.strictEqual(L.memTrust({ verified: 'check@2026-12-01' }), 'check');
+  assert.strictEqual(L.memTrust({ verified: 'user@2026-12-01' }), 'user');
+});
+t('seoulToday: 한국 시각 날짜(UTC 15시에 하루 넘어감)', () => {
+  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 14, 59, 59)), '2026-12-08');
+  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 15, 0, 0)), '2026-12-09');
+  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 31, 15, 0, 0)), '2027-01-01');
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(L.seoulToday()));
+});
+t('memSourceUrl: https 만 열 수 있고 buildMemoryModel 이 okf 를 싣는다', () => {
+  assert.strictEqual(L.memSourceUrl('url:https://example.com/a'), 'https://example.com/a');
+  for (const bad of ['url:http://example.com', 'url:javascript:alert(1)', 'url:https://u:p@example.com/', 'url:https://u@example.com/', 'pr:12', 'url:', 42, null]) assert.strictEqual(L.memSourceUrl(bad), '');
+  const f = L.parseMemoryFile(okfFile(['verified: user@2026-12-02', 'sources: [url:https://example.com/a]']), 'x', 0);
+  const it = L.buildMemoryModel([f])[0];
+  assert.strictEqual(it.okf.verified, 'user@2026-12-02'); assert.deepStrictEqual(it.okf.sources, ['url:https://example.com/a']);
+  assert.deepStrictEqual(L.buildMemoryModel([{ ...f, okf: undefined }])[0].okf, OKF_EMPTY);
+});
+t('기억 보기: 신뢰·상태 문구 키가 두 언어에 있고 화면이 쓴다', () => {
+  for (const lg of I.LANGS) for (const k of ['mem.trust.none', 'mem.trust.check', 'mem.trust.user', 'mem.fresh.ok', 'mem.fresh.stale', 'mem.fresh.deprecated', 'mem.sec.sources', 'mem.sec.trust', 'mem.sec.state', 'mem.staleAfter', 'mem.hideDep']) assert.notStrictEqual(I.t(lg, k, { date: 'd' }), k, lg + ' ' + k);
+  const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');
+  assert.ok(/Lib\.memvLine\(s, 200\)/.test(mv) && /openMemorySource/.test(mv) && /id="mv-hidedep"[^>]* checked/.test(fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8')));
+});
 t('parseMemoryFile: 제어·bidi 제거와 길이 상한', () => {
   const f = L.parseMemoryFile('---\nname: "N‮am\u0007e' + 'x'.repeat(200) + '"\n---\nline​1\x1b[31m\n' + 'y'.repeat(9000), 'a', 1);
   assert.ok(!/[‮\u0007​\u001b]/.test(f.name + f.body)); assert.ok([...f.name].length <= 80); assert.ok([...f.body].length <= 6000);
@@ -2848,7 +2912,7 @@ t('기억 보기 문구: ko/en 키·형식 일치, 중복 키 없음, 쓰는 키
   for (const sec of secs) { const ks = [...sec.matchAll(/'(mem\.[\w.]+)':/g)].map((m) => m[1]); assert.strictEqual(new Set(ks).size, ks.length, 'duplicate: ' + ks.filter((k, i) => ks.indexOf(k) !== i)); }
   const used = new Set();
   for (const f of ['memview.js', 'renderer.js', 'index.html']) { const txt = fs.readFileSync(path.join(__dirname, 'renderer', f), 'utf8'); for (const m of txt.matchAll(/(?:T\(|data-i18n(?:-aria)?=")'?(mem\.[\w.]+)/g)) used.add(m[1]); }
-  used.delete('mem.type.'); used.delete('mem.journal.'); // 동적으로 이어 붙이는 접두사는 위에서 따로 더했다
+  used.delete('mem.type.'); used.delete('mem.journal.'); used.delete('mem.trust.'); // 동적으로 이어 붙이는 접두사는 위에서 따로 더했다
   for (const k of used) for (const lg of I.LANGS) assert.ok(I.STR[lg][k] !== undefined, lg + ' ' + k);
 });
 
