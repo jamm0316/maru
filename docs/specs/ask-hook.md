@@ -15,6 +15,7 @@
 - R11. 앱은 터미널에 키를 넣지 않는다. 권한 확인 창에는 반응하지 않는다.
 - R12. 읽기 화면이 켜진 작업 공간의 질문은 앱이 받는다(읽기 화면 켜짐, 창이 보임, 잠기지 않음, pty 있음). 아니면 `askon` 을 두지 않으므로 터미널 선택 창이 뜬다. 활성 작업 공간인지는 보지 않는다. 다른 작업 공간을 보는 동안 나온 질문은 훅이 맡아 두고, 목록에 확인 필요로 보이며, 사용자가 그 작업 공간을 열면 카드가 뜬다. 기다리는 한도(540초)가 지나면 터미널 선택 창으로 넘어간다.
 - R13. 앱은 질문 카드를 받을 수 있었는지의 이력(`askHistPush`, 상태가 바뀔 때만 한 줄, 30줄, 메모리에만)과 거부한 요청의 이유를 기억한다. 터미널로 넘어간 질문(짝 없는 `AskUserQuestion` 활동)이 있으면 읽기 화면의 대기 안내 뒤에 그 시각의 이유 한 줄(`askWhyAt`, 문구 `read.ask.why.*`)을 붙인다. 이 기록은 안내에만 쓰고 판정에는 쓰지 않는다.
+- R14. 같은 훅이 PreModelSwitch 훅으로도 붙는다(앱 세션의 `--settings` 와 저장소 `.claude/settings.json`, timeout 600). `prompt_cache_warm` 이 true 일 때만(그때만 Claude Code 가 확인받는다) 질문 하나를 만든다: 머리 「모델 바꾸기」, 글은 두 모델 id·다시 보낼 토큰(`context_tokens`, 1000 이상일 때)·예상 비용(`estimated_cache_write_usd`, 0.01 이상일 때), 선택지 바꾸기·취소(`data/profile.json` 의 lang 이 en 이면 영어). 요청 id 는 `model-<16진수 16자>`. 요청·답 파일, 서명, 기다림은 AskUserQuestion 과 같다. 고른 값이 바꾸기면 `permissionDecision` allow, 취소·더 대화하기면 deny(`hookEventName` PreModelSwitch, `updatedInput` 없음). 터미널로·시간 초과·검증 실패는 출력이 없어 Claude Code 가 평소처럼 터미널에서 묻는다. 시험: `scripts/test-ask.sh` 「모델 바꾸기 확인」.
 
 ## 흐름
 1. 앱이 `<sid>.askon`(빈 파일)을 만들고 10초마다 mtime 을 갱신한다.

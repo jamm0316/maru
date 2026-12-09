@@ -587,7 +587,8 @@ ipcMain.handle('read:send', async (e, arg) => {
   if (slash) { // 슬래시 명령: 한 줄만. 이름이 이 작업 공간의 명령 목록(main 이 구한 것)에 정확히 있을 때만 보낸다(허용 목록). 없으면 아무것도 쓰지 않고 거부. 화면을 확인하며 보내는 길로
     if (c.text.includes('\n')) return { ok: false, reason: 'invalid' };
     const word = /^\/(\S+)/.exec(c.text); // 첫 낱말 전체가 이름과 같아야 한다(`/clear/x` 거부)
-    if (!word || word[1].toLowerCase() !== slash || !L.slashAllowed(slash, cmdItemsOf(w))) return { ok: false, reason: 'slash-term' };
+    const modelPick = L.readModelCmd(c.text) !== null; // 모델 바꾸기(R46): `/model <별칭>` 한 줄만 목록 밖에서 받는다. 인자 없는 `/model`(선택 창)은 그대로 막는다
+    if (!word || word[1].toLowerCase() !== slash || (!modelPick && !L.slashAllowed(slash, cmdItemsOf(w)))) return { ok: false, reason: 'slash-term' };
     if (SMOKE || FAKE_READ_SEND) return { ok: true };
     if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
     const sc = readCtxOf(w, Date.now());
@@ -595,7 +596,7 @@ ipcMain.handle('read:send', async (e, arg) => {
     if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx));
     if (scan.reason === 'first' && sc.rawState == null && sc.ux === 'none') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)));
     if (L.stopValid(sc, stopInfoOf(w))) return readSendStopped(w, c.text, true); // Esc 로 멈춘 턴이 아직 유효하면 화면을 확인하며 보내는 길로(허용 목록 검사는 위에서 끝났다)
-    if (L.readForceOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다
+    if (L.readForceOk(scan, sc) && arg.auto !== true) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다. 맡아 둔 명령을 앱이 보낼 때(auto, R45)는 사용자가 터미널에 쓰던 글을 지우지 않으려고 이 길로 가지 않는다
     return scan;
   }
   if (SMOKE || FAKE_READ_SEND) return { ok: true };

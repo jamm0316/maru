@@ -771,7 +771,7 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.ok(rsc.includes("if (s0 && s0.key) return { ok: false, reason: 'busy' };") && rsc.includes('if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen };') && (rsc.match(/w\.ptyInN !== clearInN\) return \{ ok: false, reason: 'force-cleared' \}/g) || []).length === 2 && (rsc.match(/READ_STOP_CLEAR\)/g) || []).length === 2, 'Ctrl+C 는 한 번만 쓴다');
   assert.ok(rsc.includes('const s0 = clear && snap ? L.stopScreenState(snap) : null;'), '지우기는 opts.clear 일 때만');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
-  assert.strictEqual((h.match(/if \((?:L\.readForceOk\(scan, sc\)|rt === 'force')\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
+  assert.strictEqual((h.match(/if \((?:L\.readForceOk\(scan, sc\)(?: && arg\.auto !== true)?|rt === 'force')\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
   assert.ok(h.indexOf("if (rt === 'force')") > h.indexOf('return readSendBusy(') && h.indexOf("if (rt === 'force')") < h.indexOf("const data = '\\x1b[200~'"), '확인 없이 쓰는 평소 길에는 섞이지 않는다');
   assert.ok(/if \(fw && fw\.sf === true && noteKey === ''\) noteKey = 'force';/.test(ren) && !ren.includes("noteKey = 'force-img'")); // 이미지를 붙인 글도 같은 길로 간다
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, claudeUp: false }), { ...touched, claudeUp: false }), true, '시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다: 답변 기록이 있으면 넘긴다');
@@ -1077,7 +1077,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.ok(at('read-ta') > 0 && at('read-stop') > at('read-ta') && at('read-send') > at('read-stop'), '중단은 보내기 왼쪽');
   assert.ok(at('read-wait-term') > at('read-input-note') && at('read-git') > at('read-wait-term'), '터미널에서 답하기는 입력창 아래 안내 옆');
   assert.ok(at('read-model') > at('read-git') && at('read-ctx') > at('read-model'), '모델 표시는 컨텍스트 표시 왼쪽');
-  assert.ok(/<span class="read-model" id="read-model" role="img" hidden><\/span>/.test(html), '모델 표시는 단추가 아니다');
+  assert.ok(/<span class="read-model-w" id="read-model-w" hidden><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models">/.test(html) && /<ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden><\/ul>/.test(html), '모델 표시는 목록을 여는 단추다(R46)');
   assert.ok(/id="read-stop"[^>]*hidden/.test(html) && /id="read-wait-term"[^>]*hidden/.test(html), '두 단추는 숨긴 채 시작한다');
   // 중단: read:stop 길 하나만. preload·main 에 새 중단 IPC 가 없다
   assert.strictEqual((pre.match(/invoke\('read:stop'/g) || []).length, 1); assert.strictEqual((main.match(/ipcMain\.handle\('read:stop'/g) || []).length, 1);
@@ -1096,7 +1096,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   const mo = main.split('function readModelOf(w)')[1].split('\n}')[0];
   assert.ok(/readAgentState\(w\)/.test(mo) && /L\.readModelLabel\(/.test(mo) && /transcriptModel\(tp\)/.test(mo) && !/projectModel|lastTranscript/.test(mo), '훅 기록의 값과 훅 기록이 가리키는 대화 기록만 쓴다');
   const rm = rd.split('function renderReadModel(m)')[1].split('\n  }')[0];
-  assert.ok(/readModelEl\.textContent = name/.test(rm) && !/innerHTML/.test(rm));
+  assert.ok(/readModelT\.textContent = shown/.test(rm) && !/innerHTML/.test(rm));
   // 모양: 주황 없음
   assert.ok(!/\.read-(stop|wait-term|model)[^{]*\{[^}]*var\(--or/.test(css), '새 자리에 주황 없음');
   for (const k of ['ws.reveal', 'ws.reveal.aria', 'ws.reveal.fail', 'read.stop', 'read.stop.aria', 'read.wait.term', 'read.model.aria']) { assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k); if (k.startsWith('read.')) assert.ok(!/claude/i.test(I.t('ko', k) + I.t('en', k)), k); }

@@ -1677,6 +1677,47 @@ function promptBoxSlash(snap, text) {
   } catch { return { ok: false, why: 'shape' }; }
 }
 
+// ---- 작업 중 슬래시 명령 맡아 두기(R45)와 모델 바꾸기(R46) ----
+// 모델 목록의 별칭. 순서가 화면의 순서다. 이 다섯만 `/model <별칭>` 으로 보낸다(Claude Code 문서의 모델 별칭)
+const READ_MODEL_ALIASES = ['default', 'fable', 'opus', 'sonnet', 'haiku'];
+// `/model <별칭>` 한 줄이면 별칭(소문자), 아니면 null(순수). 별칭은 READ_MODEL_ALIASES 에 있는 것만. 인자 없는 `/model`(선택 창을 연다)은 null
+function readModelCmd(text) {
+  try {
+    const c = readCleanSend(text); if (!c.ok || c.text.includes('\n')) return null;
+    const m = /^\/model[ \t]+([A-Za-z]+)[ \t]*$/.exec(c.text);
+    const a = m ? m[1].toLowerCase() : '';
+    return READ_MODEL_ALIASES.includes(a) ? a : null;
+  } catch { return null; }
+}
+// 바꾸기를 보낸 뒤 화면의 모델 이름이 아직 새 값으로 바뀌지 않았는가(순수). want = { alias, from(보낼 때의 이름), at(밀리초) }, label = 지금 이름
+// 새 값은 바꾼 모델의 답변이 대화 기록에 쓰인 뒤에야 보인다(R29). default 는 무엇으로 풀리는지 모르므로 기다림으로 보지 않는다. 30분이 지나면 끝난 것으로 본다
+const READ_MODEL_PENDING_MS = 30 * 60 * 1000;
+function readModelPending(want, label, now) {
+  if (!want || typeof want !== 'object' || !READ_MODEL_ALIASES.includes(want.alias)) return false;
+  if (!Number.isFinite(want.at) || !Number.isFinite(now) || now - want.at > READ_MODEL_PENDING_MS) return false;
+  const l = typeof label === 'string' ? label.toLowerCase() : '';
+  if (want.alias === 'default') return false; // 기본값이 무엇으로 풀리는지 모른다: 기다림 표시를 하지 않는다
+  return l !== want.alias;
+}
+// 작업 중에 쓴 슬래시 명령을 맡아 둔 목록에 더한다(순수). list = 맡아 둔 명령 글의 배열, items = 이 작업 공간의 명령 목록
+// -> { ok:true, list } | { ok:false, reason }. 이유: invalid(한 줄 슬래시 명령이 아님), cmdexit(/exit 은 맡지 않는다), slash-unknown(목록에 없는 이름), cmdmax(다섯 개까지)
+// 이름 규칙은 보내기(R8)와 같다(slashAllowed). `/model <별칭>` 은 목록 밖이지만 받는다(R46). 보낼 때 main 이 같은 검사를 다시 한다
+const READ_CMD_HOLD_MAX = 5;
+function cmdHoldAdd(list, text, items) {
+  try {
+    const cur = Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+    const c = readCleanSend(text); if (!c.ok || c.text.includes('\n') || c.text[0] !== '/') return { ok: false, reason: 'invalid' };
+    if (readModelCmd(c.text) === null) {
+      const name = slashCmdOf(c.text); const word = /^\/(\S+)/.exec(c.text);
+      if (!name || !word || word[1].toLowerCase() !== name) return { ok: false, reason: 'invalid' };
+      if (name === 'exit') return { ok: false, reason: 'cmdexit' };
+      if (!slashAllowed(name, items)) return { ok: false, reason: 'slash-unknown' };
+    }
+    if (cur.length >= READ_CMD_HOLD_MAX) return { ok: false, reason: 'cmdmax' };
+    return { ok: true, list: [...cur, c.text] };
+  } catch { return { ok: false, reason: 'invalid' }; }
+}
+
 // 읽기 화면 입력창: 줄바꿈이 들어가려는 순간(beforeinput)에 보낼지 판정한다(순수).
 // ctx = { now, enterAt(마지막 Enter keydown 시각), enterPlain(Shift·Alt·Ctrl·Meta 없음), enterRepeat, fillHeld, fillAt } -> 'send' | 'block' | 'newline'
 function enterLineBreakVerdict(ctx) {
@@ -1741,6 +1782,7 @@ const api = {
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
+  READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, READ_CMD_HOLD_MAX, cmdHoldAdd,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
