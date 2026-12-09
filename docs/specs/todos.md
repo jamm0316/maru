@@ -42,7 +42,7 @@
 | todo-open-decide | app/lib/todos-input.js | `function decideTodoOpen(` | 전환, 이어 열기, 새로 열기를 정한다 |
 | todo-open-ipc | app/main.js | `ipcMain.handle('todos:open'` | 할 일 클릭을 받아 세션으로 이동 |
 | todo-mark-ipc | app/main.js | `ipcMain.handle('todos:mark'` | 완료·안 함을 기록 |
-| todo-panel-render | app/renderer/renderer.js | `if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));` | 할 일 패널을 그린다 |
+| todo-panel-render | app/renderer/renderer-side.js | `if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));` | 할 일 패널을 그린다 |
 | todo-projects-build | app/lib/workspace-data.js | `function buildProjects(` | 프로젝트 요약(열림, 완료, 분류 안 됨) |
 | todo-cal-render | app/renderer/renderer.js | `function renderCal()` | 달력 카드를 그린다 |
 

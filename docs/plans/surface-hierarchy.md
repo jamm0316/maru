@@ -143,7 +143,7 @@
 - 접힌 머리의 제목은 `.read-surf-sec-t`(15 굵게)를 그대로 쓴다. 펼친 구역 머리와 같은 단계라서다.
 - 좁은 폭 컨테이너 쿼리 안의 `.read-surf-rr`(9em)도 `6em` 으로 줄인다.
 
-`app/renderer/renderer.js` 의 `readSurfPart` stat 부분(`'read-surf-stat' + (wn ? ' st-warn' : '')` 줄 근처):
+`app/renderer/renderer-read.js` 의 `readSurfPart` stat 부분(`'read-surf-stat' + (wn ? ' st-warn' : '')` 줄 근처):
 - `st-warn` 이면 설명 줄 `.read-surf-stat-n` 앞에 `surfIcon('warn')` 을 붙인다. 지금은 색만 다르다. 설명이 비었으면 아이콘만 그린다.
 
 `prompts/read-surface.md`(크기 한도 4400바이트 안에서):

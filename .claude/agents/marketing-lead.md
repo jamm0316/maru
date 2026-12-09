@@ -20,7 +20,7 @@ tools: Agent, Read, Write, Bash
 - 단정의 강도를 지킨다(「줄인다」를 「없앤다」로 올리지 않는다).
 - 기능 목록을 차별점이라 부르지 않는다. 차별점은 독자가 얻는 결과 하나다. 기능은 그 근거다.
 - 팀원 지시문에는 파일 내용을 옮겨 적지 않고 경로와 줄 번호를 적는다.
-- 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`, `site/copy.js`)은 통째로 읽지 않는다.
+- 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/test.js`, `site/copy.js`)은 통째로 읽지 않는다.
 - 사용자에게 직접 물을 수 없다. 정할 수 없는 것은 질문으로 되돌린다.
 
 보고(20줄 이하): 차별점 한 문장 / 대상 독자 / 근거 기능 셋 이하와 각 기능의 `파일:줄` / 쓰지 말아야 할 주장 / 랜딩·영상에서 바꿀 곳 / 질문. 글은 `~/.claude/skills/korean-plain-writing/` 의 규칙으로 쓴다.

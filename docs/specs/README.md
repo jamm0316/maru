@@ -7,7 +7,7 @@
 1. 아래 「도메인 표」에서 고칠 도메인을 찾는다.
 2. 그 도메인의 명세 한 개를 읽는다.
 3. 명세의 「코드 위치」에 적힌 앵커를 `grep -n` 으로 찾는다.
-4. 찾은 줄 주변만 읽는다. `app/main.js`, `app/renderer/renderer.js`, `app/test.js` 는 통째로 읽지 않는다. `app/lib/` 의 파일도 필요한 줄만 읽는다.
+4. 찾은 줄 주변만 읽는다. `app/main.js`, `app/renderer/renderer*.js`, `app/test.js` 는 통째로 읽지 않는다. `app/lib/` 의 파일도 필요한 줄만 읽는다.
 
 `docs/plans/` 는 결정의 이력이다. 명세에 답이 없을 때만, 명세가 가리키는 절만 읽는다.
 

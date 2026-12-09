@@ -44,7 +44,7 @@
 | ask-write-ans | app/main.js | `function askWriteAns(sid, text) {` | 답 파일을 임시 파일 + rename 으로 쓴다 |
 | ask-poll | app/main.js | `function askPollWs(w, nowMs) {` | 작업 공간마다 `askon` 유지와 요청 읽기를 되풀이한다 |
 | ask-answer-ipc | app/main.js | `ipcMain.handle('read:ask-answer'` | 카드의 답을 받아 검증하고 서명해 쓴다 |
-| ask-card | app/renderer/renderer.js | `function readAskBuild(a) {` | 질문 카드를 짓는다 |
+| ask-card | app/renderer/renderer-core.js | `function readAskBuild(a) {` | 질문 카드를 짓는다 |
 
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
