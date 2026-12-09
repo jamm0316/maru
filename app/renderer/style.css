@@ -1309,6 +1309,33 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-mark{display:flex;align-items:center;gap:12px;margin:16px 0;font-size:12px;color:var(--mute)}
 .read-mark::before,.read-mark::after{content:"";flex:1;height:1px;background:var(--line)}
 .read-mark-t{flex:none;max-width:80%;text-align:center}
+/* 알림 한 줄(R37): 다른 에이전트의 보고·백그라운드 작업이 끝남. 상자 없이 작업 중 표시와 같은 한 줄 머리 + 펼치면 세로선 아래 본문 */
+.read-note-wrap{display:flex;flex-direction:column;gap:4px;align-items:flex-start;margin:2px 0;min-width:0;max-width:100%}
+.read-note-h{display:flex;align-items:baseline;gap:10px;box-sizing:border-box;width:100%;min-width:0;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;text-align:left}
+.read-note-h::before{content:"";flex:none;width:5px;height:5px;margin:0 2px;border-radius:50%;background:var(--line2);transform:translateY(-1px)}
+.read-note-h.can{cursor:pointer}
+.read-note-h.can::before{border-radius:0;background:transparent;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(-45deg);transition:transform .15s}
+.read-note-h.can[aria-expanded=true]::before{transform:translateY(-3px) rotate(45deg)}
+.read-note-h.can:hover{color:var(--soft)}
+.read-note-h.can:focus-visible{outline:2px solid var(--or);outline-offset:2px;border-radius:4px}
+.read-note-l{flex:0 1 auto;min-width:0;max-width:50%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft);font-weight:500}
+.read-note-wrap.is-task .read-note-l{color:var(--mute);font-weight:400;max-width:100%}
+.read-note-s{flex:1 1 0;min-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.read-note-b{box-sizing:border-box;width:100%;margin-left:5px;padding:2px 0 2px 15px;border-left:1px solid var(--line);font-size:13px;line-height:1.55;color:var(--soft);min-width:0}
+.read-note-b[hidden]{display:none}
+/* 작업 중인 에이전트(R44): 입력창 위 한 줄 머리 + 세로선 아래 에이전트마다 한 줄 */
+.read-bg{margin:6px 0 4px;min-width:0}
+.read-bg[hidden]{display:none}
+.read-bg-head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--soft);font-weight:500;padding:2px 0}
+.read-bg-head::before{content:"";flex:none;width:7px;height:7px;margin:0 2.5px;border-radius:50%;background:var(--soft);animation:pulse 1.4s ease-in-out infinite}
+.read-bg-rows{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr) auto;column-gap:10px;row-gap:3px;align-items:baseline;margin:4px 0 0 5px;padding:2px 0 2px 15px;border-left:1px solid var(--line);min-width:0}
+.read-bg-row{display:contents;font-size:12.5px} /* 줄들이 한 격자를 나눠 써 칸이 세로로 맞는다 */
+.read-bg-rows{font-size:12.5px}
+.read-bg-n{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.read-bg-t{color:var(--mute);font-size:11.5px;margin-left:4px}
+.read-bg-s b{font-weight:500;color:var(--soft)}
+.read-bg-s{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.read-bg-ms{color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;opacity:.75}
 .read-asked{display:flex;flex-direction:column;gap:8px;margin:14px 0 14px 5px;padding:2px 0 2px 15px;border-left:1px solid var(--line)}
 .read-asked-h{font-size:12px;color:var(--mute)}
 .read-asked-row{display:flex;flex-direction:column;gap:2px;min-width:0}

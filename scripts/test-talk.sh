@@ -342,6 +342,23 @@ check "post 줄: 키가 v, at, k, id, tool, ms(sum·err 없음)" [ "$(aq '[list(
 check "파일 모드 600" [ "$(mode_of "$AF")" = 600 ]
 check "임시 파일이 남지 않음" [ "$(ls -A "$APP")" = "$SID.act.jsonl" ]
 
+echo "== 활동 기록: 서브에이전트 칸(ag·st·sa, 읽기 화면 R44)"
+clean
+tla pre Read toolu_s1 "{'file_path':'/x/y/a.md'}" "{'agent_id':'a1b2c3','agent_type':'Explore'}"
+tla post Read toolu_s1 "{'file_path':'/x/y/a.md'}" "{'agent_id':'a1b2c3','duration_ms':5}"
+tla pre Agent toolu_ag "{'description':'둘째 찾기','subagent_type':'Explore','prompt':'p'}"
+tla post Agent toolu_ag "{'description':'둘째 찾기'}" "{'tool_response':{'agentId':'a9z8'}}"
+tla pre Read toolu_s2 "{'file_path':'/x/b.md'}" "{'agent_id':'bad id!'}"
+tla pre Agent toolu_ag2 "{'description':'d','subagent_type':'bad type!'}"
+check "서브에이전트 안의 pre·post 에 ag, Agent pre 에 st, Agent post 에 sa" [ "$(aq '[lines[0].get("ag"), lines[1].get("ag"), lines[2].get("st"), lines[3].get("sa"), list(lines[0])]')" = "['a1b2c3', 'a1b2c3', 'Explore', 'a9z8', ['v', 'at', 'k', 'id', 'tool', 'ag', 'sum']]" ]
+check "형식이 틀린 agent_id·subagent_type 은 그 칸만 빼고 줄은 씀" [ "$(aq '[len(lines), "ag" in lines[4], "st" in lines[5], lines[5]["sum"]]')" = "[6, False, False, 'd']" ]
+clean
+tla pre mcp__claude_ai_Notion__notion-update-page toolu_m1 "{'page_id':'p','title':'주간 회의록','content':'본문 비밀'}"
+tla pre mcp__x__fetch toolu_m2 "{'url':'https://docs.example.test/a/b?token=zzz','body':'x'}"
+tla pre mcp__x__get toolu_m3 "{'id':'abcdef0123456789abcdef0123456789','content':'x'}"
+tla pre mcp__x__send toolu_m4 "{'content':'본문만','api_key':'k'}"
+check "MCP 요약: 정한 키 하나(40자), url 은 쿼리 없이, 비밀값처럼 보이면·본문만 있으면 빈 글" [ "$(aq '[l["sum"] for l in lines]')" = "['주간 회의록', 'docs.example.test/a/b', '', '']" ]
+
 echo "== 활동 기록: 도구별 요약"
 clean
 check "Bash description 이 있으면 그것(명령은 안 씀)" [ "$(sumof Bash t1 "{'command':'rm -rf /tmp/zzz','description':'임시 폴더 지우기'}")" = "임시 폴더 지우기" ]
@@ -605,6 +622,14 @@ TSID=other-sess-123 tl pre "$(TSID=other-sess-123 mkact pre Bash t1 "{}")"
 tla pre Bash t2 "{}"
 tl user "$(UIN '질문')"
 check "다른 세션의 활동 파일은 비우지 않음" [ -s "$APP/other-sess-123.act.jsonl" ]
+clean
+tla pre Agent g1 "{'description':'앞 턴 에이전트','subagent_type':'Explore'}"; tla post Agent g1 "{}" "{'tool_response':{'agentId':'ax1'}}"
+tla pre Agent g2 "{'description':'안 끝난 호출'}"
+tla pre Read s1 "{'file_path':'/a/b.md'}" "{'agent_id':'ax1'}"
+tla pre Bash t9 "{'description':'메인 일'}"; tla post Bash t9 "{}"
+"$REAL_PY" -I -c 'import json,sys,time;p=sys.argv[1];o={"v":1,"at":time.time()-4000,"k":"pre","id":"old","tool":"Agent","sum":"오래된"};q=dict(o,k="post");open(p,"a").write(json.dumps(o)+"\n"+json.dumps(q)+"\n")' "$AF"
+tl user "$(UIN '다음 질문')"
+check "user: 30분 안의 끝난 Agent 호출 짝만 남김(안 끝난 호출·서브에이전트 호출·메인 호출·오래된 호출은 버림)" [ "$(aq '[(l["k"], l["id"]) for l in lines]')" = "[('pre', 'g1'), ('post', 'g1')]" ]
 clean
 
 echo "== 활동 기록: 병렬 실행"

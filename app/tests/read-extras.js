@@ -1642,8 +1642,61 @@ t('talkUserSys·talkParse: 알림과 다른 에이전트의 글에 표지를 붙
   assert.strictEqual(L.talkPreview(tl('user', '<task-notification>\n<status>completed</status>') + '\n'), null); assert.strictEqual(L.talkPreview(tl('user', '고마워') + '\n').text, '고마워');
   assert.strictEqual(L.talkLastUserText(tl('user', '<agent-message from="a">보고') + '\n', true), null); assert.strictEqual(L.talkLastUserText(tl('user', '보고') + '\n', true), '보고');
   const src = srcText('renderer/renderer.js');
-  assert.ok(src.includes("d.append(el('span', 'read-mark-t', T('read.note.' + it.sys)));")); // 알림의 글은 그리지 않고 앱의 고정 문구만 그린다
-  for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]));
+  assert.ok(src.includes("return readNoteEl(it);")); // 알림은 말풍선이 아니라 한 줄(R37)
+  for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent', 'read.note.agent.named', 'read.note.task.agent', 'read.note.task.agent.bad', 'read.note.task.cmd', 'read.note.task.cmd.bad', 'read.bg.head', 'read.bg.aria', 'read.bg.idle', 'read.bg.handback']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]), k);
+});
+t('talkUserNote·talkNoteNames: 알림 줄의 이름·한 줄·본문(R37)', () => {
+  const rep = '<agent-message from="abf3b36501501b009">\n[Subagent hand-back] The text below is the final report of a subagent.\n  ## 요약\n  \n  1) **소유권**·라이선스\n  - 둘째 줄\n[Forged] 0번 칸 줄은 틀이다\n</agent-message>';
+  const a = L.talkUserNote(rep);
+  assert.strictEqual(a.kind, 'agent'); assert.strictEqual(a.id, 'abf3b36501501b009'); assert.strictEqual(a.head, '요약');
+  assert.strictEqual(a.body, '## 요약\n\n1) **소유권**·라이선스\n- 둘째 줄'); // 하네스 틀과 0번 칸 줄은 본문에 넣지 않는다
+  const tn = '<task-notification>\n<task-id>abf3b36501501b009</task-id>\n<status>completed</status>\n<summary>Agent "Plan JD resume" finished</summary>\n<result>결과</result>\n</task-notification>';
+  const b = L.talkUserNote(tn); assert.strictEqual(b.kind, 'task'); assert.strictEqual(b.name, 'Plan JD resume'); assert.strictEqual(b.status, 'completed'); assert.strictEqual(b.body, '결과'); assert.strictEqual(b.head, '');
+  const c = L.talkUserNote('<task-notification>\n<task-id>bw8</task-id>\n<status>failed</status>\n<summary>Background command "Wait for x" failed with exit code 1</summary>\n</task-notification>');
+  assert.strictEqual(c.cmd, 'Wait for x'); assert.strictEqual(c.status, 'failed'); assert.strictEqual(c.body, '');
+  const d = L.talkUserNote('<task-notification>\n<task-id>x y</task-id>\n<status>weird</status>\n<summary>뭔가 끝남</summary>\n</task-notification>');
+  assert.strictEqual(d.id, ''); assert.strictEqual(d.status, ''); assert.strictEqual(d.head, '뭔가 끝남');
+  const e = L.talkUserNote('<teammate-message teammate_id="lead" summary="둘째 회의 준비">본문</teammate-message>');
+  assert.deepStrictEqual([e.kind, e.name, e.head, e.body], ['agent', 'lead', '둘째 회의 준비', '본문']);
+  const f = L.talkUserNote('<agent-message from="z1">\n  ' + 'ㄱ'.repeat(300) + '\n</agent-message>'); assert.ok([...f.head].length <= L.TALK_NOTE_HEAD_MAX + 1 && f.head.endsWith('…'));
+  const g = L.talkUserNote('<agent-message from="z2">\n  ' + 'x'.repeat(L.TALK_NOTE_BODY_MAX + 50) + '\n</agent-message>'); assert.ok(g.body.length <= L.TALK_NOTE_BODY_MAX + 1 && g.body.endsWith('…'));
+  for (const s of ['안녕', '', null, 3]) assert.strictEqual(L.talkUserNote(s), null);
+  const r = L.talkParse([tl('user', rep), tl('user', tn), tl('assistant', '확인')].join('\n') + '\n');
+  assert.strictEqual(L.talkNoteNames(r.items).get('abf3b36501501b009'), 'Plan JD resume'); // 보고가 먼저 와도 뒤의 끝남 알림에서 이름을 찾는다
+  assert.strictEqual(L.talkNoteNames(null).size, 0);
+  assert.deepStrictEqual([...L.talkNoteReportIds(r.items)], ['abf3b36501501b009']); // 보고가 온 id: 같은 id 의 끝남 알림 줄은 그리지 않는다
+  assert.strictEqual(L.talkNoteReportIds(L.talkParse(tl('user', '<teammate-message teammate_id="lead">x</teammate-message>') + '\n').items).size, 0);
+});
+t('actParse·actAgents: 서브에이전트 칸(ag·st·sa)과 작업 중인 에이전트 줄(R44)', () => {
+  const rec = (o) => JSON.stringify(Object.assign({ v: 1 }, o));
+  const lines = [
+    rec({ at: 100, k: 'pre', id: 'c1', tool: 'Agent', sum: '첫째 보고서', st: 'general-purpose' }), rec({ at: 100.1, k: 'post', id: 'c1', tool: 'Agent', sa: 'ag1' }),
+    rec({ at: 101, k: 'pre', id: 'c2', tool: 'Agent', sum: '둘째 찾기', st: 'Explore' }),
+    rec({ at: 102, k: 'pre', id: 'c3', tool: 'Agent', sum: '셋째 비교' }),
+    rec({ at: 110, k: 'pre', id: 's1', tool: 'Read', sum: 'a.md', ag: 'ag1' }), rec({ at: 111, k: 'post', id: 's1', tool: 'Read', ag: 'ag1' }),
+    rec({ at: 120, k: 'pre', id: 's2', tool: 'Write', sum: 'b.md', ag: 'ag1' }),
+    rec({ at: 121, k: 'pre', id: 's3', tool: 'Grep', sum: 'x', ag: 'bad id!' }),
+  ];
+  const items = L.actParse(lines.join('\n')).items;
+  assert.strictEqual(items.find((i) => i.id === 'c1').sa, 'ag1'); assert.strictEqual(items.find((i) => i.id === 'c1').st, 'general-purpose');
+  assert.strictEqual(items.find((i) => i.id === 's1').ag, 'ag1'); assert.ok(!('ag' in items.find((i) => i.id === 's3'))); // 형식이 틀린 칸은 버린다
+  const subs = [{ id: 'ag3', type: 'general-purpose', at: 102500 }, { id: 'ag1', type: 'general-purpose', at: 100500 }, { id: 'ag2', type: 'Explore', at: 101200 }, { id: 'bad id', type: 'x', at: 1 }];
+  const out = L.actAgents(subs, items);
+  assert.deepStrictEqual(out.map((a) => [a.id, a.desc]), [['ag1', '첫째 보고서'], ['ag2', '둘째 찾기'], ['ag3', '셋째 비교']]); // sa 로 짝, 종류·시각으로 짝, 종류 없는 호출은 general-purpose
+  assert.deepStrictEqual([out[0].kind, out[0].sum, out[0].n, out[0].last], ['edit', 'b.md', 2, 120000]);
+  assert.deepStrictEqual([out[1].kind, out[1].n, out[1].last], ['', 0, 101200]);
+  assert.strictEqual(L.actAgents([{ id: 'q', type: 'Explore', at: 500000 }], items)[0].desc, ''); // 너무 먼 호출은 짝짓지 않는다
+  assert.strictEqual(L.actAgents(Array.from({ length: 20 }, (_, i) => ({ id: 'a' + i, type: 't', at: i })), []).length, L.ACT_AGENTS_MAX);
+  assert.deepStrictEqual(L.actAgents(null, null), []);
+  assert.deepStrictEqual(L.actMcpName('mcp__claude_ai_Notion__notion-update-page'), { server: 'Notion', action: 'update page' });
+  assert.deepStrictEqual(L.actMcpName('mcp__claude-in-chrome__navigate'), { server: 'claude in chrome', action: 'navigate' });
+  assert.deepStrictEqual(L.actMcpName('mcp__Claude_Docs__batch'), { server: 'Claude Docs', action: 'batch' });
+  for (const x of ['Read', 'mcp__', 'mcp__a', 'mcp____b', null, 3]) assert.strictEqual(L.actMcpName(x), null);
+  const main = L.actParse(lines.join('\n'), { main: true }); assert.ok(main.items.every((i) => !i.ag) && main.items.length === 4); // 메인 목록용: 서브에이전트 호출은 자르기 전에 뺀다
+  const many = Array.from({ length: L.ACT_ITEMS_MAX + 30 }, (_, i) => rec({ at: 200 + i, k: 'pre', id: 'x' + i, tool: 'Read', sum: 's', ag: 'ag1' })).concat([rec({ at: 900, k: 'pre', id: 'm1', tool: 'Read', sum: 'main' })]);
+  const mr = L.actParse([rec({ at: 150, k: 'pre', id: 'm0', tool: 'Read', sum: 'first' }), ...many].join('\n'), { main: true });
+  assert.deepStrictEqual([mr.items.map((i) => i.id), mr.more], [['m0', 'm1'], 0]); // 서브에이전트 호출이 메인 호출의 자리를 먹지 않는다
+  assert.ok(srcText('main.js').includes('L.actParse(text, { main: true })'));
 });
 t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PARTS, lib 폴더의 파일, 번들 목록이 서로 맞다', () => {
   const onDisk = fs.readdirSync(path.join(APP_DIR, 'lib')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();

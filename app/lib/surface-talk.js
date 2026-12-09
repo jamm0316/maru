@@ -870,6 +870,17 @@ const ACT_AT_MAX = 1e11; // 시각(초 단위) 상한: 약 5138년. 밀리초 �
 const ACT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 const ACT_TOOL_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const ACT_KINDS = { Bash: 'cmd', Read: 'read', NotebookRead: 'read', Edit: 'edit', Write: 'edit', NotebookEdit: 'edit', MultiEdit: 'edit', Grep: 'find', Glob: 'find', WebFetch: 'web', WebSearch: 'web', Agent: 'agent', Task: 'agent' };
+// MCP 도구 이름(mcp__<서버>__<도구>)을 사람이 읽는 말로(R44): { server, action } | null. 서버의 claude_ai_ 접두사를 떼고 _ - 는 공백, 도구의 - _ 는 공백, 서버 이름과 겹치는 앞 낱말은 뗀다
+// 예: mcp__claude_ai_Notion__notion-update-page -> { server: 'Notion', action: 'update page' }
+function actMcpName(tool) {
+  const m = typeof tool === 'string' ? /^mcp__([A-Za-z0-9_.:-]{1,80}?)__([A-Za-z0-9_.:-]{1,80})$/.exec(tool) : null;
+  if (!m) return null;
+  const server = m[1].replace(/^claude_ai_/i, '').replace(/[_-]+/g, ' ').trim() || m[1];
+  let words = m[2].split(/[-_]+/).filter(Boolean);
+  const sw = server.toLowerCase().split(/\s+/);
+  if (words.length > 1 && sw.includes(words[0].toLowerCase())) words = words.slice(1);
+  return { server: [...server].slice(0, 24).join(''), action: words.join(' ').slice(0, 60) };
+}
 function actKind(tool) { return Object.prototype.hasOwnProperty.call(ACT_KINDS, tool) ? ACT_KINDS[tool] : 'other'; }
 function actSum(s) {
   if (typeof s !== 'string') return '';
@@ -877,7 +888,7 @@ function actSum(s) {
   return [...t].slice(0, ACT_SUM_MAX).join('').trim();
 }
 // 활동 기록 글 -> { items:[{id,tool,kind,sum,at(밀리초),done,ms,err}], more(버린 항목 수) }. 예외를 던지지 않는다
-function actParse(text) {
+function actParse(text, opts) { // opts.main: 서브에이전트 안의 호출(ag)은 자르기 전에 뺀다(메인 세션의 작업 중 목록·턴 요약용, R44)
   try {
     if (typeof text !== 'string') return { items: [], more: 0 };
     let t = text;
@@ -895,17 +906,57 @@ function actParse(text) {
       if (typeof at !== 'number' || !Number.isFinite(at) || at <= 0 || at > ACT_AT_MAX) continue;
       if (k === 'pre') {
         if (pres.has(id)) continue; // 같은 id 의 pre 가 둘이면 첫 것만
-        pres.set(id, { id, tool, kind: actKind(tool), sum: has('sum') ? actSum(o.sum) : '', at: Math.round(at * 1000), done: false, ms: null, err: false });
+        const it = { id, tool, kind: actKind(tool), sum: has('sum') ? actSum(o.sum) : '', at: Math.round(at * 1000), done: false, ms: null, err: false };
+        if (has('ag') && typeof o.ag === 'string' && ACT_ID_RE.test(o.ag)) it.ag = o.ag; // 서브에이전트 안의 호출(R44)
+        if (has('st') && typeof o.st === 'string' && ACT_TOOL_RE.test(o.st)) it.st = o.st; // Agent·Task 가 띄운 에이전트 종류
+        pres.set(id, it);
       } else if (!posts.has(id)) {
         const ms = has('ms') && Number.isInteger(o.ms) && o.ms >= 0 && o.ms <= ACT_MS_MAX ? o.ms : null;
-        posts.set(id, { ms, err: has('err') && o.err === true });
+        posts.set(id, { ms, err: has('err') && o.err === true, sa: has('sa') && typeof o.sa === 'string' && ACT_ID_RE.test(o.sa) ? o.sa : '' });
       }
     }
     const all = [];
-    for (const it of pres.values()) { const p = posts.get(it.id); if (p) { it.done = true; it.ms = p.ms; it.err = p.err; } all.push(it); }
+    const mainOnly = !!(opts && opts.main === true);
+    for (const it of pres.values()) { if (mainOnly && it.ag) continue; const p = posts.get(it.id); if (p) { it.done = true; it.ms = p.ms; it.err = p.err; if (p.sa) it.sa = p.sa; } all.push(it); }
     const more = Math.max(0, all.length - ACT_ITEMS_MAX);
     return { items: more ? all.slice(more) : all, more };
   } catch { return { items: [], more: 0 }; }
+}
+
+// ---- 작업 중인 에이전트(R44): 훅이 남긴 실행 중 서브에이전트 목록(subs)과 활동 기록(items)을 합쳐 에이전트마다 한 줄을 만든다 ----
+const ACT_AGENTS_MAX = 8; // 보일 에이전트 수 상한(먼저 시작한 것부터)
+const ACT_AGENT_PAIR_MS = 15000; // 설명 짝짓기: 에이전트 시작보다 이만큼 앞선 Agent 호출까지 본다
+// subs = [{ id, type, at(시작, 밀리초) }], items = actParse 의 items -> [{ id, type, desc, kind, tool, sum, at, last(마지막 활동 시각), n(활동 수) }]. 예외를 던지지 않는다
+// desc: Agent 호출의 post 가 준 agentId(sa)가 같으면 그 호출의 설명. 없으면 시작 전 ACT_AGENT_PAIR_MS 안의, 종류(st)가 같고 아직 짝이 없는 Agent 호출 가운데 시작에 가장 가까운 것
+// @MX:ANCHOR [read-act-agents] 작업 중인 에이전트 줄을 만든다
+// @MX:SPEC docs/specs/reading-view.md
+function actAgents(subs, items) {
+  try {
+    const list = (Array.isArray(subs) ? subs : []).filter((s) => s && typeof s.id === 'string' && ACT_ID_RE.test(s.id) && typeof s.type === 'string' && s.type !== '' && Number.isFinite(s.at))
+      .slice().sort((a, b) => a.at - b.at).slice(0, ACT_AGENTS_MAX);
+    const its = Array.isArray(items) ? items.filter((it) => it && typeof it === 'object') : [];
+    const calls = its.filter((it) => !it.ag && (it.tool === 'Agent' || it.tool === 'Task'));
+    const used = new Set();
+    const out = [];
+    for (const s of list) {
+      let call = calls.find((c) => c.sa === s.id && !used.has(c));
+      if (!call) {
+        let best = null;
+        for (const c of calls) {
+          if (used.has(c) || (c.sa && c.sa !== s.id) || (c.st && c.st !== s.type) || (!c.st && s.type !== 'general-purpose')) continue;
+          if (c.at > s.at + 2000 || s.at - c.at > ACT_AGENT_PAIR_MS) continue;
+          if (!best || Math.abs(s.at - c.at) < Math.abs(s.at - best.at)) best = c;
+        }
+        call = best;
+      }
+      if (call) used.add(call);
+      const mine = its.filter((it) => it.ag === s.id);
+      const lastIt = mine.length ? mine[mine.length - 1] : null;
+      const row = { id: s.id, type: s.type, desc: call && call.sum ? call.sum : '', kind: lastIt ? lastIt.kind : '', tool: lastIt ? lastIt.tool : '', sum: lastIt ? lastIt.sum : '', at: s.at, last: lastIt ? lastIt.at : s.at, n: mine.length };
+      out.push(row);
+    }
+    return out;
+  } catch { return []; }
 }
 
 // ---- 터미널 미리보기: 터미널 화면에서 입력줄 상자 위의 마지막 줄들 ----
@@ -1653,7 +1704,7 @@ const api = {
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
-  ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
+  ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,

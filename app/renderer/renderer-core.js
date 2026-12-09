@@ -389,6 +389,7 @@
   let readFillSig = ''; let readFillBusy = false; const readOnSent = new Map(); // 채울 글 띠: 그린 내용의 표지 / 채우기·버리기 요청 중 / main 에 알린 읽기 화면 켜짐(작업 공간 id -> 불리언)
   let readKey = ''; let readSeq = 0; let readFetching = false; let readLoaded = false; let readItems = []; let readMarks = []; let readMore = false; let readForceBottom = true;
   const readExpanded = new Set(); // 펼쳐 둔 긴 질문(at:글 해시)
+  const readNoteOpen = new Set(); // 펼쳐 둔 알림 줄(at:글 해시, R37)
   let readTail = true; let readTailAt = null; // 끝 따라가기: 작업 공간에 들어온 뒤 사용자가 위로 올리기 전까지 참. 높이가 늦게 늘면 맨 아래를 다시 맞춘다 / 마지막으로 맞춘 자리({ top, h })
   let readSaved = null; // 읽기 영역을 숨기기 직전의 스크롤({ id, near, top }). 다시 보일 때 되돌린다(숨은 동안은 스크롤 값이 0 이 된다)
   let readResizing = false; let readResizeTimer = null; // 창 크기를 바꾸는 동안은 질문 접힘 재기를 건너뛴다
@@ -505,7 +506,7 @@
     readGitEl.title = txt + ' — ' + T('read.git.title', { detached: v.detached ? T('read.git.detached') : '' });
     readGitEl.hidden = false;
   }
-  function readReset() { renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readKey = ''; readItems = []; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); }
+  function readReset() { renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readKey = ''; readItems = []; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); }
   const readNearBottom = () => readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 80;
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
@@ -528,6 +529,44 @@
   readActEl.append(el('div', 'read-act-head', ''), readActRows, readPeekEl); readActEl.firstChild.append(readActT, readActEl2);
   readPeekEl.append(el('p', 'read-peek-l'), readPeekPre);
   readList.after(readActEl);
+  // ---- 작업 중인 에이전트(R44): 활동 상자 아래 한 줄 머리 + 에이전트마다 한 줄(이름·종류·지금 하는 일·지난 시간). 세션이 쉬어도 백그라운드 에이전트가 돌면 보인다 ----
+  const readBgEl = el('div', 'read-bg'); readBgEl.hidden = true; readBgEl.setAttribute('role', 'group');
+  const readBgHead = el('div', 'read-bg-head', ''); const readBgRows = el('div', 'read-bg-rows'); readBgEl.append(readBgHead, readBgRows);
+  readActEl.after(readBgEl);
+  let readBgList = []; let readBgSig = ''; let readBgFetching = false; let readBgAt = 0; let readBgGen = 0;
+  function readBgClear() { readBgGen++; readBgList = []; readBgSig = ''; readBgFetching = false; readBgAt = 0; readBgRows.replaceChildren(); readBgEl.hidden = true; }
+  function readBgRowEl(a) {
+    const li = el('div', 'read-bg-row');
+    const nm = el('span', 'read-bg-n', a.desc || a.type); if (a.desc && a.type !== 'general-purpose') nm.append(el('span', 'read-bg-t', a.type)); // 흔한 기본 종류는 되풀이하지 않는다
+    const kind = READ_ACT_KINDS.includes(a.kind) ? a.kind : ''; const mcp = kind ? null : Lib.actMcpName(a.tool);
+    const hb = a.tool === 'SubagentHandback'; // 에이전트가 끝에 보고를 넘기는 도구(맥 2.1.339 에서 확인)
+    const verb = hb ? T('read.bg.handback') : a.n > 0 ? (kind ? T('read.k.' + kind) : mcp ? mcp.server : String(a.tool || '')) : T('read.bg.idle'); // 동작어(굵게)와 대상
+    const rest = !hb && a.n > 0 ? (mcp ? readActWhat(a, mcp) : (a.sum || '')) : '';
+    const sp = el('span', 'read-bg-s'); sp.append(el('b', '', verb)); if (rest) sp.append(document.createTextNode(' ' + rest));
+    const what = verb + (rest ? ' ' + rest : '');
+    const ms = el('span', 'read-bg-ms', ''); ms.dataset.at = String(a.at); ms.textContent = readActDurText(Math.max(0, Date.now() - a.at));
+    li.append(nm, sp, ms); nm.title = sp.title = (a.desc ? a.desc + ' · ' : '') + a.type + ' · ' + what; return li;
+  }
+  function readBgRender() {
+    const on = readCurOn && !detailOpen && readBgList.length > 0;
+    if (!on) { if (!readBgEl.hidden) readFollow(() => { readBgEl.hidden = true; readBgSig = ''; }); return; }
+    const sig = JSON.stringify(readBgList.map((a) => [a.id, a.type, a.desc, a.kind, a.tool, a.sum, a.n])) + '|' + lang;
+    if (sig === readBgSig && !readBgEl.hidden) { for (const n of readBgRows.querySelectorAll('.read-bg-ms[data-at]')) { const t = readActDurText(Math.max(0, Date.now() - Number(n.dataset.at))); if (n.textContent !== t) n.textContent = t; } return; }
+    readFollow(() => {
+      readBgSig = sig; readBgEl.hidden = false; readBgEl.setAttribute('aria-label', T('read.bg.aria'));
+      readBgHead.textContent = T('read.bg.head', { n: readBgList.length });
+      readBgRows.replaceChildren(...readBgList.map(readBgRowEl));
+    });
+  }
+  async function readBgFetch() { // 2초에 한 번. 화면이 꺼져 있으면 부르지 않는다
+    if (readBgFetching || !activeId || readCurId !== activeId || !readCurOn || detailOpen) { readBgRender(); return; }
+    if (Date.now() - readBgAt < 2000) { readBgRender(); return; }
+    const id = activeId; const gen = readBgGen; readBgFetching = true; readBgAt = Date.now(); let res = null;
+    try { res = await window.maru.agentsGet(id); } catch (x) { res = null; } finally { if (gen === readBgGen) readBgFetching = false; }
+    if (gen !== readBgGen || id !== activeId || !readCurOn) return;
+    const list = res && Array.isArray(res.list) ? res.list.filter((a) => a && typeof a.id === 'string' && typeof a.type === 'string' && Number.isFinite(a.at)) : [];
+    readBgList = list.slice(0, 8); readBgRender();
+  }
   new ResizeObserver(() => { if (readTail) readTailPin(); }).observe(readList); // 목록 높이가 늦게 바뀐다(mermaid 프레임·작은 그림·접힘): 끝 따라가기 중이면 맨 아래를 다시 맞춘다
   function readFollow(fn) { const near = !readEl.hidden && readNearBottom(); const h0 = readBody.scrollHeight; fn(); if (near && !readEl.hidden && readBody.scrollHeight !== h0) readBody.scrollTop = readBody.scrollHeight; } // 맨 아래 근처를 보고 있을 때만 자란 만큼 따라간다(위로 올려 읽는 중이면 건드리지 않는다)
   const readActDurText = (ms) => { const d = Lib.actDur(ms); return T(d.key, d.params); };
@@ -538,12 +577,14 @@
     return Lib.actLiveShow(readItems, readUx(), Date.now());
   }
   const readActLastAssistant = () => { const l = readItems[readItems.length - 1]; return !!l && l.role === 'assistant'; };
+  function readActWhat(it, mcp) { const sm = typeof it.sum === 'string' ? it.sum : ''; return mcp ? mcp.action + (sm ? ' · ' + sm : '') : sm; } // 요약 칸의 글
   function readActRowEl(it, live) { // 한 줄. 상태·종류 이름·요약·걸린 시간. kind 는 정해진 값일 때만 클래스에 쓴다. live: 살아 있는 상자의 줄(끝난 턴의 끝나지 않은 줄은 진행 중이 아니라 중립 표시)
     const st = it.err ? 'err' : it.done ? 'ok' : live ? 'run' : 'none';
     const li = el('div', 'read-act-row is-' + st); const s = el('span', 'read-act-st is-' + st, st === 'err' ? '!' : st === 'ok' ? '✓' : st === 'none' ? '–' : '●');
     s.setAttribute('role', 'img'); s.setAttribute('aria-label', T('read.st.' + st));
-    const kind = READ_ACT_KINDS.includes(it.kind) ? it.kind : ''; const kl = el('span', 'read-act-k' + (kind ? ' k-' + kind : ''), kind ? T('read.k.' + kind) : String(it.tool || ''));
-    const sum = el('span', 'read-act-s', typeof it.sum === 'string' ? it.sum : '');
+    const kind = READ_ACT_KINDS.includes(it.kind) ? it.kind : ''; const mcp = kind ? null : Lib.actMcpName(it.tool); // MCP 도구: 종류 칸에는 서버, 요약 칸에는 동작과 요약(R44)
+    const kl = el('span', 'read-act-k' + (kind ? ' k-' + kind : mcp ? ' k-mcp' : ''), kind ? T('read.k.' + kind) : mcp ? mcp.server : String(it.tool || ''));
+    const sum = el('span', 'read-act-s', readActWhat(it, mcp)); if (mcp) li.title = String(it.tool);
     const ms = el('span', 'read-act-ms', ''); if (it.done) { if (Number.isFinite(it.ms)) ms.textContent = readActDurText(it.ms); } else if (live && Number.isFinite(it.at)) { ms.dataset.at = String(it.at); ms.textContent = readActDurText(Date.now() - it.at); }
     li.append(s, kl, sum, ms); return li;
   }
@@ -615,10 +656,11 @@
     return null;
   }
   function readActPoll() { // 1초 poll: 작업 중·답 대기일 때와 요약이 필요할 때만 활동 기록을 받는다. 그 밖에는 부르지 않는다
-    if (!readCurOn || detailOpen) return;
+    if (!readCurOn || detailOpen) { readBgRender(); return; } // 에이전트 줄은 화면이 꺼지면 숨긴다
     if (readActLive() === readActEl.hidden) { readActRender(); renderReadStatus(); } // 상자를 보일지가 시간으로도 바뀐다(답변 직후 3초): 어긋나 있으면 상자와 상태 줄을 다시 맞춘다
     if (readActLive() || ((readActLastAssistant() || readActAborted()) && readActSumKey !== readKey)) readActFetch();
     readActClock();
+    readBgFetch();
   }
   function readPeekWant() { return readCurOn && !readEl.hidden && readTermFolded && !readActEl.hidden; } // 터미널이 띠로 접혔고(좁은 창에서 터미널이 덮은 동안은 읽기 영역이 숨는다) 활동 상자가 보일 때만
   function readPeekTick() {
