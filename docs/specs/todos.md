@@ -40,16 +40,16 @@
 | todo-filter | app/lib/todos-input.js | `function filterTodos(` | 표시된 항목을 목록에서 뺀다 |
 | todo-src-parse | app/lib/todos-input.js | `function parseTodoSrc(` | 출처 세션 파일의 줄 검증 |
 | todo-open-decide | app/lib/todos-input.js | `function decideTodoOpen(` | 전환, 이어 열기, 새로 열기를 정한다 |
-| todo-open-ipc | app/main.js | `ipcMain.handle('todos:open'` | 할 일 클릭을 받아 세션으로 이동 |
-| todo-mark-ipc | app/main.js | `ipcMain.handle('todos:mark'` | 완료·안 함을 기록 |
-| todo-panel-render | app/renderer/renderer.js | `if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));` | 할 일 패널을 그린다 |
+| todo-open-ipc | app/main/open-past.js | `ipcMain.handle('todos:open'` | 할 일 클릭을 받아 세션으로 이동 |
+| todo-mark-ipc | app/main/open-past.js | `ipcMain.handle('todos:mark'` | 완료·안 함을 기록 |
+| todo-panel-render | app/renderer/renderer-side.js | `if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));` | 할 일 패널을 그린다 |
 | todo-projects-build | app/lib/workspace-data.js | `function buildProjects(` | 프로젝트 요약(열림, 완료, 분류 안 됨) |
 | todo-cal-render | app/renderer/renderer.js | `function renderCal()` | 달력 카드를 그린다 |
 
 ### 조심할 곳
 - `app/lib/todos-input.js` 의 `function titleKey(` 와 `scripts/textclean.py` 의 `def title_key(` — @MX:WARN 후보. 이유: 두 함수의 제목 정규형이 어긋나면 앱이 가린 항목을 셸이 되살린다. 완전히 같지는 않다(코드 주석이 "근사"라고 적음).
 - `app/lib/todos-input.js` 의 `const TODO_DONE_MAX_BYTES = 32768` — 이유: 셸 상수와 다르면 셸이 파일 전체를 무시해 완료 표시가 모두 풀린다. 시험이 두 값을 대조한다.
-- `app/main.js` 의 `ipcMain.handle('todos:open'` — 이유: 출처 세션의 폴더와 기록 경로를 main 이 다시 확인하지 않으면 렌더러가 임의 폴더로 세션을 열게 된다. Enter 를 보내면 안 된다(R9).
+- `app/main/open-past.js` 의 `ipcMain.handle('todos:open'` — 이유: 출처 세션의 폴더와 기록 경로를 main 이 다시 확인하지 않으면 렌더러가 임의 폴더로 세션을 열게 된다. Enter 를 보내면 안 된다(R9).
 - `scripts/lib.sh` 의 `apply_todos() {` — 이유: 회고와 새벽 정리가 같은 잠금 안에서 부른다. 병합과 교체 모드가 섞이면 다른 태그의 할 일이 사라진다.
 
 ## 파일과 데이터

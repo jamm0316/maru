@@ -119,11 +119,11 @@
 
 | 단계 | 바꿀 파일 | 끝 조건 | 시험 |
 |---|---|---|---|
-| 1. 마크다운 해석 | `app/lib.js`, `app/test.js` | `mdParse`가 4.2대로 바꾼다. 제한을 지킨다 | 단위 시험: 제목, 겹친 목록, 표, 코드 펜스, 굵게와 코드, 닫히지 않은 펜스, 제한 초과 |
+| 1. 마크다운 해석 | `app/lib.js`, `app/tests/*.js` | `mdParse`가 4.2대로 바꾼다. 제한을 지킨다 | 단위 시험: 제목, 겹친 목록, 표, 코드 펜스, 굵게와 코드, 닫히지 않은 펜스, 제한 초과 |
 | 2. 기록 훅 | `scripts/talk-log.sh`(새 파일), `scripts/maru-claude.sh`, `.claude/settings.json`, `scripts/test-talk.sh`(새 파일) | 질문과 최종 답변이 4.1 형식으로 덧붙는다. 실패해도 0으로 끝난다 | 임시 폴더에서 가짜 훅 입력: 긴 글, 링크로 바꿔 둔 파일, 잘못된 세션 값, 200줄 넘김. 대화형 세션에서 두 훅의 입력을 한 번 확인한다 |
 | 3. 읽기 | `app/main.js`, `app/preload.js`, `app/lib.js` | 세션별 기록을 읽어 렌더러에 준다. 수정 시각과 크기로 캐시한다. 개발용 가짜 대화 `MARU_APP_TALK=1` | 임시 data 복사본 |
-| 4. 읽기 화면 | `app/renderer/index.html`, `style.css`, `renderer.js`, `app/i18n.js` | 4.3대로 보인다. 켜고 끌 때 터미널 글자 수가 다시 맞춰진다 | 가짜 대화로 1440x900과 900x560에서 화면을 찍어 직접 본다. 터미널 320px에서 권한 확인 창이 읽히는지 본다 |
-| 5. 입력창 | `app/main.js`, `app/preload.js`, `renderer.js`, `app/lib.js` | 4.4대로 보낸다. 작업 중과 권한 대기 중에 거부한다 | 단위 시험(검사 함수). 임시 세션에서 보통 글, 여러 줄, 슬래시 명령, 한글 조합을 직접 본다 |
+| 4. 읽기 화면 | `app/renderer/index.html`, `style.css`, `renderer*.js`, `app/i18n.js` | 4.3대로 보인다. 켜고 끌 때 터미널 글자 수가 다시 맞춰진다 | 가짜 대화로 1440x900과 900x560에서 화면을 찍어 직접 본다. 터미널 320px에서 권한 확인 창이 읽히는지 본다 |
+| 5. 입력창 | `app/main.js`, `app/preload.js`, `renderer*.js`, `app/lib.js` | 4.4대로 보낸다. 작업 중과 권한 대기 중에 거부한다 | 단위 시험(검사 함수). 임시 세션에서 보통 글, 여러 줄, 슬래시 명령, 한글 조합을 직접 본다 |
 | 6. 기록과 문서 | `app/main.js`, `app/lib.js`, `docs/manual.ko.md` | 날짜별로 읽기 화면을 켠 횟수, 입력창으로 보낸 횟수, 터미널로 보낸 횟수를 센다 | 단위 시험 |
 
 - 실제 `data/`는 시험에서 건드리지 않는다. 저장소를 임시 폴더에 복사해서 한다.
@@ -325,9 +325,9 @@ An option or next line is the exact message the user would send to you. Write it
 
 | 단계 | 바꿀 파일 | 끝 조건 | 시험 |
 |---|---|---|---|
-| 1. 해석 | `app/lib.js`, `app/test.js` | 순수 함수 `surfaceParse(text)`가 11.3대로 부품 목록을 낸다. `talkParse`가 답변의 마지막 `maru-surface` 코드 블록을 `surface` 블록으로 바꾼다 | 단위 시험: 부품마다 정상 줄, 칸 부족, `\|` 처리, 제한 초과, 모르는 줄, 부품 없음, 블록 둘, 질문 안의 블록 |
+| 1. 해석 | `app/lib.js`, `app/tests/*.js` | 순수 함수 `surfaceParse(text)`가 11.3대로 부품 목록을 낸다. `talkParse`가 답변의 마지막 `maru-surface` 코드 블록을 `surface` 블록으로 바꾼다 | 단위 시험: 부품마다 정상 줄, 칸 부족, `\|` 처리, 제한 초과, 모르는 줄, 부품 없음, 블록 둘, 질문 안의 블록 |
 | 2. 지시문 | `prompts/read-surface.md`(새 파일), `scripts/maru-claude.sh`, 스크립트 시험 | 앱 세션의 실행 인자에 지시문이 붙는다. `MARU_NO_SURFACE=1`이면 붙지 않는다. 앱 세션이 아니면 붙지 않는다 | 임시 폴더에서 가짜 `claude`로 인자를 확인한다 |
-| 3. 화면 | `app/renderer/renderer.js`, `style.css`, `app/i18n.js`, `app/main.js`(개발용 가짜 대화) | 11.3의 모양과 11.5의 규칙대로 그린다. 단추가 입력창을 채운다 | 가짜 대화(`MARU_APP_UI=readsurf`)로 1440x900과 900x560에서 화면을 찍어 직접 본다 |
+| 3. 화면 | `app/renderer/renderer*.js`, `style.css`, `app/i18n.js`, `app/main.js`(개발용 가짜 대화) | 11.3의 모양과 11.5의 규칙대로 그린다. 단추가 입력창을 채운다 | 가짜 대화(`MARU_APP_UI=readsurf`)로 1440x900과 900x560에서 화면을 찍어 직접 본다 |
 | 4. 기록과 문서 | `app/lib.js`, `app/main.js`, `docs/manual.ko.md`, 이 문서 | 날짜별로 화면 블록을 그린 횟수와 단추로 채운 횟수를 센다. 설명서에 소절을 더한다 | 단위 시험 |
 
 ### 11.7 이번에 하지 않는 것
@@ -992,7 +992,7 @@ main 이 `L.readEnded` 로 판정한다. 아래를 모두 만족할 때만 참�
 
 ## 25. 질문에 맞게 고르는 항목(stat 증감, line, bars, range, strip, 아이콘)
 
-항목 12종에 `line`·`bars`·`range`·`strip` 네 가지를 더하고 `stat` 에 넷째 칸을 더했다. 기존 12종의 뜻과 예전 블록의 모양은 바뀌지 않는다. 파서·검증·눈금 계산은 `lib.js` 의 순수 함수이고 시험은 `app/test.js` 에 있다.
+항목 12종에 `line`·`bars`·`range`·`strip` 네 가지를 더하고 `stat` 에 넷째 칸을 더했다. 기존 12종의 뜻과 예전 블록의 모양은 바뀌지 않는다. 파서·검증·눈금 계산은 `lib.js` 의 순수 함수이고 시험은 `app/tests/*.js` 에 있다.
 
 | 항목 | 문법 | 규칙 |
 |---|---|---|
@@ -1007,7 +1007,7 @@ main 이 `L.readEnded` 로 판정한다. 아래를 모두 만족할 때만 참�
 - **대체 표**: line·bars 의 줄 중 하나라도 숫자가 아니거나(이름이 비거나 값 칸이 없는 경우 포함) 점이 2개 미만이면 그래프를 그리지 않는다. 같은 데이터를 이름·값 두 열의 표(`fallback: true`, 원래 글 그대로)로 그린다. 이것도 그래프 3개 한도에 센다. 점 줄이 하나도 없으면 머리줄이 글이 된다.
 - **축**(`surfAxis`): 최솟값~최댓값에 8% 여유, 눈금은 span/2 를 넘지 않는 1·2·5 꼴 간격(3개쯤). 값이 모두 같으면 선은 ±10%(0이면 ±1), 막대는 0~값. bars 는 0 을 항상 포함하고 0 쪽에는 여유를 두지 않는다. 가로축 이름표는 `surfLabelIdx` 로 최대 8개쯤만 일정한 간격으로 고른다. 이름표가 칸보다 길면 그리는 쪽이 줄임표로 자른다(전체 이름은 `title` 요소에 있다).
 - **그리기**: SVG 는 `createElementNS` 로만 만들고 글은 `textContent`. 점·막대마다 `<title>` 에 「이름: 값 단위」, `svg` 에 `role="img"` 와 `aria-label`. 색은 기존 강조색(`--or`·`--or2`)·`--line`·`--mute`. 폭이 460px 아래면 그래프 판이 가로로 스크롤한다.
-- **아이콘**(`SURF_ICONS`, 20개): sun cloud rain snow storm wind fog moon up down flat check warn clock calendar money home user file star. 경로는 `renderer.js` 의 상수 `SURF_ICON_D` 에만 있다(외부 파일·글꼴·네트워크 없음). 모르는 이름은 파서가 빈 글로 바꾸고 아이콘 없이 그린다.
+- **아이콘**(`SURF_ICONS`, 20개): sun cloud rain snow storm wind fog moon up down flat check warn clock calendar money home user file star. 경로는 `renderer-read.js` 의 상수 `SURF_ICON_D` 에만 있다(외부 파일·글꼴·네트워크 없음). 모르는 이름은 파서가 빈 글로 바꾸고 아이콘 없이 그린다.
 - **기존 파서에 맞춘 조정**: ① 그래프의 점은 `choice` 처럼 다음 줄들의 `- ` 항목으로 받는다. ② 새 항목 이름 `bars` 와 기존 `bar` 는 키가 다르다. ③ range 의 잘못된 줄은 stat 처럼 글로 둔다(표 대체는 그래프만). ④ 점이 24개를 넘으면 표로 바꾸지 않고 앞 24개만 쓴다.
 - **개발 화면**: `MARU_APP_UI=readsurfwx`(가상 도시의 일주일 날씨), `readsurfpx`(가상 지역의 집값 추이). 데이터는 모두 가상이다.
 - **안전**: 블록 내용은 신뢰할 수 없는 글이다. 새 부품은 클릭 처리가 없고 앱의 단추·경고를 흉내 낼 수 없다. 「에이전트가 만든 화면」 표지와 단추 규칙은 그대로다.
@@ -1048,7 +1048,7 @@ main 이 `L.readEnded` 로 판정한다. 아래를 모두 만족할 때만 참�
 - **접근성**: stat 의 증감·warn 상태는 화면에 보이지 않는 글(`.read-surf-sr`)로 화면 읽기 프로그램에 알리고, warn 상자에 `aria-label`(경고)을 단다. 설명 글의 `title` 은 증감 글을 덮지 않는다.
 - **표지**: 「에이전트가 만든 화면」은 title 위 왼쪽에 12px 흐린 색으로 한 번(제목이 없어도 블록 맨 위 왼쪽).
 - **상자**: 바탕이 있는 판은 stat, 그래프, 표, 격자 카드, strip, range, warn(경고 바탕), note 에만. check·상태 목록·kv·bar 는 상자 없이. 색은 §26 의 변수를 그대로 쓴다(전체 배색은 다음 작업).
-- **지시문**: `prompts/read-surface.md` 를 짧게 다시 썼다(4400바이트 이하로 유지하고 `app/test.js` 가 본다). 지시문을 받아들이는 크기 한도를 `scripts/talk-log.sh`(`--settings` 훅이 출력하는 길)와 `scripts/maru-claude.sh`(`--append-system-prompt` 길) 모두 4096 에서 6144바이트로 올렸다(사용자에게 알린 변경). `scripts/test-talk.sh` 의 경계 시험(6144 붙음, 6145 안 붙음)과 실제 파일 크기 검사를 새 한도에 맞췄다.
+- **지시문**: `prompts/read-surface.md` 를 짧게 다시 썼다(4400바이트 이하로 유지하고 `app/tests/*.js` 가 본다). 지시문을 받아들이는 크기 한도를 `scripts/talk-log.sh`(`--settings` 훅이 출력하는 길)와 `scripts/maru-claude.sh`(`--append-system-prompt` 길) 모두 4096 에서 6144바이트로 올렸다(사용자에게 알린 변경). `scripts/test-talk.sh` 의 경계 시험(6144 붙음, 6145 안 붙음)과 실제 파일 크기 검사를 새 한도에 맞췄다.
 - **개발 화면**: `MARU_APP_UI=readsurfste`(가상 "작업 결과 보고": 줄글 + title·sub·stat 3·check 3·warn 2·closed section 2·choice 3), `readsurfsteopen`(첫 closed 구역을 펼친 채). 기존 `readsurf`·`readsurfwx`·`readsurfpx` 데이터는 그대로이고 새 규칙으로 다시 그려진다.
 - **남는 위험**: 모델이 새 문법을 쓰는 비율은 실제 세션에서 아직 보지 못했다. warn 첫 칸 안의 `|` 는 이제 칸 나누기로 읽혀 조건이 된다(이스케이프 `\|` 는 글자 `|`).
 

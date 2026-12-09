@@ -143,13 +143,13 @@
 - 접힌 머리의 제목은 `.read-surf-sec-t`(15 굵게)를 그대로 쓴다. 펼친 구역 머리와 같은 단계라서다.
 - 좁은 폭 컨테이너 쿼리 안의 `.read-surf-rr`(9em)도 `6em` 으로 줄인다.
 
-`app/renderer/renderer.js` 의 `readSurfPart` stat 부분(`'read-surf-stat' + (wn ? ' st-warn' : '')` 줄 근처):
+`app/renderer/renderer-read.js` 의 `readSurfPart` stat 부분(`'read-surf-stat' + (wn ? ' st-warn' : '')` 줄 근처):
 - `st-warn` 이면 설명 줄 `.read-surf-stat-n` 앞에 `surfIcon('warn')` 을 붙인다. 지금은 색만 다르다. 설명이 비었으면 아이콘만 그린다.
 
 `prompts/read-surface.md`(크기 한도 4400바이트 안에서):
 - "stat 은 4개 이하"와 "warn 은 화면에 2줄 이하"를 한 줄로 더한다.
 
-시험(`app/test.js`)에서 고칠 것:
+시험(`app/tests/*.js`)에서 고칠 것:
 - 글자 크기 단계 시험은 그대로 통과해야 한다(12/14/15/18/20 만 쓴다).
 - 주황 허용 선택자 시험은 바뀌지 않는다(블록 안에 주황을 더하지 않는다).
 - `.read-surf-warn` 의 `color-mix` 바탕을 검사하는 시험이 있으면 새 모양에 맞춘다.

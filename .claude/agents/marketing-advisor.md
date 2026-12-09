@@ -13,7 +13,7 @@ tools: Read, Grep, Glob
 4. 바로 보이는가: 랜딩 첫 화면과 영상 앞 10초에서 그 결과가 보이는가.
 5. 과장이 없는가: 재지 않은 수치, 「완전히」·「항상」 같은 단정, 자랑 형용사를 뺀다.
 
-지시문에 `파일:줄` 이 있으면 그 줄만 읽는다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`, `site/copy.js`)은 통째로 읽지 않는다.
+지시문에 `파일:줄` 이 있으면 그 줄만 읽는다. 큰 파일(`app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/tests/*.js`, `site/copy.js`)은 통째로 읽지 않는다.
 
 답(50줄 이하):
 - 판정 한 줄(이대로 쓴다 / 고쳐서 쓴다 / 쓰지 않는다)

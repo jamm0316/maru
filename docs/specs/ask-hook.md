@@ -38,21 +38,21 @@
 | ask-ancestor | app/lib/list-send.js | `function askAncestorOf(pid, target, ppidOf) {` | pid 가 pty 의 후손인지 판정(순수) |
 | ask-sign-text | app/lib/list-send.js | `function askSignText(req, action, answers) {` | 서명할 글 M 을 만든다 |
 | ask-build-answer | app/lib/list-send.js | `function askBuildAnswer(req, picks, nowSec) {` | 고른 번호·직접 입력을 답 값으로 바꾸고 검증한다 |
-| ask-keypair | app/main.js | `function askKeyPair() {` | 메모리 안의 RSA 키 쌍 |
-| ask-askon | app/main.js | `function askonKeep(w, sid, nowMs) {` | `askon` 을 만들고 10초마다 갱신한다 |
-| ask-read-req | app/main.js | `function askReadReq(w, sid, nowSec) {` | 요청 파일을 읽어 검증하고 캐시한다 |
-| ask-write-ans | app/main.js | `function askWriteAns(sid, text) {` | 답 파일을 임시 파일 + rename 으로 쓴다 |
-| ask-poll | app/main.js | `function askPollWs(w, nowMs) {` | 작업 공간마다 `askon` 유지와 요청 읽기를 되풀이한다 |
-| ask-answer-ipc | app/main.js | `ipcMain.handle('read:ask-answer'` | 카드의 답을 받아 검증하고 서명해 쓴다 |
-| ask-card | app/renderer/renderer.js | `function readAskBuild(a) {` | 질문 카드를 짓는다 |
+| ask-keypair | app/main/ask.js | `function askKeyPair() {` | 메모리 안의 RSA 키 쌍 |
+| ask-askon | app/main/ask.js | `function askonKeep(w, sid, nowMs) {` | `askon` 을 만들고 10초마다 갱신한다 |
+| ask-read-req | app/main/ask.js | `function askReadReq(w, sid, nowSec) {` | 요청 파일을 읽어 검증하고 캐시한다 |
+| ask-write-ans | app/main/ask.js | `function askWriteAns(sid, text) {` | 답 파일을 임시 파일 + rename 으로 쓴다 |
+| ask-poll | app/main/ask.js | `function askPollWs(w, nowMs) {` | 작업 공간마다 `askon` 유지와 요청 읽기를 되풀이한다 |
+| ask-answer-ipc | app/main/open-past.js | `ipcMain.handle('read:ask-answer'` | 카드의 답을 받아 검증하고 서명해 쓴다 |
+| ask-card | app/renderer/renderer-core.js | `function readAskBuild(a) {` | 질문 카드를 짓는다 |
 
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|---|
 | 서명 비교 | scripts/ask-hook.sh | `def sig_ok(n, sig, msg):` | 서명을 파싱하지 않고 기대값과 통째로 비교한다. 느슨해지면 다른 프로세스가 사용자 대신 답을 쓸 수 있다 |
-| 키 쌍 | app/main.js | `function askKeyPair() {` | 개인키가 파일·환경 변수·로그로 나가면 서명이 의미를 잃는다 |
-| 조상 확인 | app/main.js | `async function askAncestorWalk(pid, target) {` | 이 확인이 가짜 요청을 막는다. 셸 없이 인자 배열로 `ps` 를 부르는 방식을 지킨다 |
-| 답 보내기 | app/main.js | `ipcMain.handle('read:ask-answer'` | 앱이 답을 스스로 만들거나 터미널에 쓰는 코드가 들어가면 R2·R11 이 깨진다 |
+| 키 쌍 | app/main/ask.js | `function askKeyPair() {` | 개인키가 파일·환경 변수·로그로 나가면 서명이 의미를 잃는다 |
+| 조상 확인 | app/main/ask.js | `async function askAncestorWalk(pid, target) {` | 이 확인이 가짜 요청을 막는다. 셸 없이 인자 배열로 `ps` 를 부르는 방식을 지킨다 |
+| 답 보내기 | app/main/open-past.js | `ipcMain.handle('read:ask-answer'` | 앱이 답을 스스로 만들거나 터미널에 쓰는 코드가 들어가면 R2·R11 이 깨진다 |
 | 요청 id 형식 | app/lib/list-send.js | `const ASK_ID_RE = ` | 훅의 `ID_RE` 와 어긋나 있다(아래). 한쪽을 좁히면 다른 쪽 검증이 의미를 잃는다 |
 
 ## 파일과 데이터
@@ -64,7 +64,7 @@
 
 ## 시험
 - `bash scripts/test-ask.sh`: 훅의 판정 순서, 서명 검증, 파일 정리, 배선. 임시 폴더로 복사해 돈다. `openssl` 이 없으면 서명 묶음을 건너뛴다.
-- `app/test.js`: 요청 검증, 서명 글 M, 서명 왕복, 조상 판정, `askon` 조건, 답 만들기.
+- `app/tests/*.js`: 요청 검증, 서명 글 M, 서명 왕복, 조상 판정, `askon` 조건, 답 만들기.
 - 시험이 못 보는 것: 실제 claude 와 맞물린 동작(30초 신선도 판정, 선택 창 생략). 확인하지 못함.
 
 ## 문서와 코드의 차이

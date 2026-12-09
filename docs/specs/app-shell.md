@@ -42,22 +42,22 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | 앵커 이름 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | shell-root-resolve | app/lib/read-display.js | `function resolveRoot(` | 저장소 위치를 순서대로 찾는다 |
-| shell-claude-wrapper | app/main.js | `function claudeWrapper()` | 실행기가 안전한 정규 파일일 때만 경로를 돌려준다 |
+| shell-claude-wrapper | app/main/state.js | `function claudeWrapper()` | 실행기가 안전한 정규 파일일 때만 경로를 돌려준다 |
 | shell-launch-command | app/lib/read-display.js | `function claudeLaunchCommand(` | 셸에 쓸 claude 실행 한 줄을 만든다(`--resume`, `--session-id`) |
 | shell-pty-env | app/lib/setup-children.js | `function ptyEnv(` | pty 환경을 만든다(`sanitizeHostEnv` 로 호스트 변수 정리) |
-| shell-spawn-pty | app/main.js | `function spawnPty(` | pty 를 띄우고 claude 실행 줄을 쓴다. 이어 열기 실패 시 한 번 새 세션으로 돌아간다 |
+| shell-spawn-pty | app/main/workspaces.js | `function spawnPty(` | pty 를 띄우고 claude 실행 줄을 쓴다. 이어 열기 실패 시 한 번 새 세션으로 돌아간다 |
 | shell-wrapper-script | scripts/maru-claude.sh | `exec claude --agents` | 스쿼드와 훅을 붙여 claude 를 exec 하는 끝줄 |
-| shell-window | app/main.js | `function createWindow()` | 창과 보안 옵션, 렌더러 복구, 닫기는 숨기기 |
-| shell-ipc-origin | app/main.js | `function fromMain(e)` | IPC 를 보낸 창과 프레임을 확인한다 |
+| shell-window | app/main/workspaces.js | `function createWindow()` | 창과 보안 옵션, 렌더러 복구, 닫기는 숨기기 |
+| shell-ipc-origin | app/main/system.js | `function fromMain(e)` | IPC 를 보낸 창과 프레임을 확인한다 |
 | shell-preload | app/preload.js | `contextBridge.exposeInMainWorld('maru'` | 렌더러가 할 수 있는 일의 전체 목록 |
-| shell-menu | app/main.js | `function buildMenu()` | 앱 메뉴와 ⌘숫자 이동 |
-| shell-profile-save | app/main.js | `ipcMain.handle('profile:set'` | 이름과 언어만 받아 프로필을 검증해 저장한다 |
-| shell-agent-state | app/main.js | `function readAgentState(w)` | 훅이 쓴 상태 파일을 읽는다 |
-| shell-ws-persist | app/main.js | `function saveWsNow(` | 작업 공간 목록을 `data/workspaces.json` 에 쓴다 |
-| shell-ws-row-talk | app/main.js | `function talkViewOf(w)` | 목록 줄의 마지막 말(`preview`)과 시각(`lastAt`)을 만든다. 끄기 설정이 꺼져 있으면 `preview` 를 비운다 |
+| shell-menu | app/main/workspaces.js | `function buildMenu()` | 앱 메뉴와 ⌘숫자 이동 |
+| shell-profile-save | app/main/inbox-setup.js | `ipcMain.handle('profile:set'` | 이름과 언어만 받아 프로필을 검증해 저장한다 |
+| shell-agent-state | app/main/state.js | `function readAgentState(w)` | 훅이 쓴 상태 파일을 읽는다 |
+| shell-ws-persist | app/main/workspaces.js | `function saveWsNow(` | 작업 공간 목록을 `data/workspaces.json` 에 쓴다 |
+| shell-ws-row-talk | app/main/read-send.js | `function talkViewOf(w)` | 목록 줄의 마지막 말(`preview`)과 시각(`lastAt`)을 만든다. 끄기 설정이 꺼져 있으면 `preview` 를 비운다 |
 | shell-updater-verify | app/updater.js | `async function downloadAndVerify(` | 서명, 체크섬 순서로 검증해 받는다 |
-| shell-smoke | app/main.js | `function checkSmoke()` | 스모크 판정과 화면 캡처 |
-| read-open-path | app/main.js | `ipcMain.handle('read:open-path'` | 답변 속 파일을 기본 앱으로 연다(R16) |
+| shell-smoke | app/main/workspaces.js | `function checkSmoke()` | 스모크 판정과 화면 캡처 |
+| read-open-path | app/main/system.js | `ipcMain.handle('read:open-path'` | 답변 속 파일을 기본 앱으로 연다(R16) |
 
 ### 작업 공간 목록 줄
 렌더러 `renderWs()` 가 한 줄을 세 줄로 그린다. 줄 순서와 ⌘숫자는 바뀌지 않는다.
@@ -109,7 +109,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`sleep0` 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳
-- `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
+- `app/main/system.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
 - `app/lib/setup-children.js` 의 `function ptyEnv(` — 이유: 지우는 변수 목록이 줄면 밖에서 온 `MARU_*` 값이 하위 세션의 인증이나 경로를 바꾼다.
 - `app/lib/list-send.js` 의 `function readCanSendBusy(` 와 `function readCanSendStopped(` — 이유: 권한 창이 떠 있을 때 Enter 나 Esc 가 들어가면 기본 선택지나 거절이 사용자 대신 눌린다(R6).
 - `app/updater.js` 의 `async function downloadAndVerify(` — 이유: 서명 검증보다 앞에서 체크섬 파일을 믿으면 변조된 앱이 설치된다.
@@ -126,7 +126,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 업데이트 동작: 앱은 릴리스 서버에서 DMG, `SHA256SUMS`, `SHA256SUMS.sig` 를 받는다. ed25519 서명을 먼저 검증하고 체크섬을 대조한다. 허용 호스트는 고정 목록이다. 설치는 교체 헬퍼가 하고 실패하면 되돌린다. 저장소 갱신은 `git pull --ff-only` 만 쓴다. 머리줄 「기억 보기」 오른쪽의 「업그레이드」 단추(#upgrade-btn)는 panels:get 의 updateAvailable 이 참일 때만 보인다(앱 새 판 또는 저장소 뒤처짐). 단추는 팝오버만 열고 받기·설치를 시작하지 않는다. 시작 때와 6시간마다 도는 확인은 저장소를 fetch 한다. 확인이 error 를 돌려주면 마지막으로 성공한 확인의 결과를 유지한다(none·unconfigured 는 단추를 지운다). 손으로 확인하려면 사용자 메뉴 「업그레이드 확인」을 누른다. 설치 결과 알림은 사용자 칩의 점으로 보인다.
 
 ## 시험
-- `cd app && npm test`(`node test.js`)가 순수 함수, 정적 검사(IPC 목록, innerHTML 금지, 환경 변수 처리), i18n 일치를 본다.
+- `cd app && npm test`(`node test.js` 가 `tests/` 의 주제 파일 여섯 개를 차례로 읽는다)가 순수 함수, 정적 검사(IPC 목록, innerHTML 금지, 환경 변수 처리), i18n 일치를 본다.
 - `app/updater.test.js` 가 업데이트 모듈을 따로 본다. 이 명세를 쓰는 중에는 실행하지 않았다.
 - 시험이 못 보는 것: 실제 Claude Code 와의 연결, 설치된 앱의 교체와 재시작, macOS 권한 창. 확인하지 못함.
 

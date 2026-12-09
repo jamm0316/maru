@@ -1,0 +1,351 @@
+'use strict';
+// @MX:NOTE 메인 프로세스 조각: 하위 세션 요청 파일, 동의 창, 사용자가 직접 여는 하위 세션. main.js 가 읽어 들인다(app/main/)
+// @MX:SPEC docs/specs/app-shell.md
+const { app, ipcMain, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const crypto = require('crypto');
+const L = require('../lib');
+Object.assign(module.exports, {
+  loadChildStores, setApproved, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel
+});
+const ST = require('./state');
+const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;
+const WS = require('./workspaces');
+const SYS = require('./system');
+const OPEN = require('./open-past');
+const READ = require('./read-send');
+
+// ---- 하위 세션: 마루가 요청 파일로 다른 폴더의 세션을 연다 ----
+// 요청 폴더·프롬프트 폴더·보고 폴더는 <루트>/data/state/app 아래. 인증(mac)·판정·예산·동의·전달 파일은 lib.js 의 순수 함수가 맡고, 여기서는 연결과 상태만 가진다.
+// "묻지 않는 폴더"와 예산은 저장소 밖(앱 사용자 데이터 폴더)에 둔다: 저장소 안 파일로는 신뢰를 만들 수 없다.
+const budgetFile = () => path.join(app.getPath('userData'), 'child-budget.json');
+let budget = { list: [] };
+const approvedFile = () => path.join(app.getPath('userData'), 'child-approved.json'); // 연 적 있는 폴더(예산 파일과 같은 폴더, 앱 소유)
+let childStoresLoaded = false; // 앱 소유 파일을 읽은 뒤에만 setApproved 가 파일에 쓴다(읽지 않은 빈 값으로 덮어쓰지 않는다)
+function loadChildStores() {
+  childStoresLoaded = true;
+  const b =L.readBudgetFile(budgetFile()); if (b.status === 'corrupt' && PERSIST) L.backupCorruptFile(budgetFile());
+  budget = { list: b.list };
+  const a = L.readApprovedFile(approvedFile());
+  S.approved = { auto: a.auto, noticed: a.noticed, list: a.list }; // 깨졌으면 auto 꺼짐·빈 목록
+  if (a.status === 'corrupt' && PERSIST) { L.backupCorruptFile(approvedFile()); L.saveApprovedFile(approvedFile(), S.approved); } // 손상 파일을 치운 뒤 "꺼짐" 을 새 파일로 남긴다(그대로 두면 다음 실행에서 파일이 없어 켜짐이 된다)
+}
+function setBudget(list) { budget = { list }; if (PERSIST) L.saveBudgetFile(budgetFile(), list); }
+function setApproved(next) { S.approved = { ...S.approved, ...next }; if (PERSIST && childStoresLoaded) L.saveApprovedFile(approvedFile(), S.approved); }
+const statId = (p) => { const s = fs.statSync(p, { bigint: true }); return { dev: String(s.dev), ino: String(s.ino) }; }; // 순수 함수에 주입하는 stat(dev·ino 문자열). 못 하면 던진다
+function rootIdNow() { try { return ROOT ? statId(fs.realpathSync.native(ROOT)) : null; } catch { return null; } } // 저장소 루트의 dev·ino. 못 구하면 null(판정은 "저장소 아래" 쪽)
+// 폴더가 마루 저장소 루트이거나 그 아래인가: 경로 문자열과 dev·ino 둘 다 본다(같은 폴더의 다른 표기도 잡는다)
+const inMaruTree = (real) => !!ROOT && (L.isMaruRootTree(real, rootKey()) || L.isUnderMaruRootById(real, rootIdNow(), statId));
+// 목록의 열쇠: fs.realpathSync.native 를 NFC 로 정규화한 실제 경로(틀리면 null)
+function approvalReal(cwd) {
+  try { const r = fs.realpathSync.native(cwd).normalize('NFC'); return L.validAbsDir(r) ? r : null; } catch { return null; }
+}
+function approveDir(real, stamp) { // real 은 main 이 직접 구한 NFC 실제 경로, stamp 는 확인 전에 구한 { dev, ino, cfg }
+  if (!stamp || inMaruTree(real)) return; // 마루 저장소 루트와 그 아래는 목록에 더하지 않는다(어차피 늘 확인한다)
+  setApproved({ list: L.approvedAdd(S.approved.list, { real, dev: stamp.dev, ino: stamp.ino, cfg: stamp.cfg }, Date.now()) });
+}
+const dirIds = new Map(); // 실제 경로 -> 렌더러에 보이는 임의 문자열(순번이 아니다). 빼기는 이 문자열로만 요청한다
+function dirIdOf(real) { let id = dirIds.get(real); if (!id) { id = crypto.randomBytes(8).toString('hex'); dirIds.set(real, id); } return id; }
+function dirRealOfId(id) { if (typeof id !== 'string') return null; for (const x of S.approved.list) if (dirIdOf(x.real) === id) return x.real; return null; }
+const monoMs = () => Number(process.hrtime.bigint() / 1000000n); // 단조 시계: 벽시계를 되돌려도 분당 한도가 풀리지 않는다
+const totalChildren = () => [...wss.values()].filter((w) => w.parentId).length; // 앱 전체(부모가 둘이어도 합쳐서)
+const maruCandidate = (w) => !!w.term && L.maruEligible(w);
+const reqHandled = new Set();
+let logSt = null;
+function childLog(kind, reason, name) { // 1분에 20줄까지(넘는 것은 세어 두었다가 다음 창에서 한 줄로 요약)
+  if (!ROOT || !PERSIST) return;
+  const g = L.logGate(logSt, Date.now()); logSt = g.st;
+  if (g.summary > 0) L.appendSyncLog(ROOT, 'child suppressed ' + g.summary);
+  if (g.action === 'log') L.appendSyncLog(ROOT, 'child ' + L.childLogLine(kind, reason, name));
+}
+function setChildNote(w, note) { if (w) { w.childNote = { ...note, at: Date.now() }; WS.wsChanged(false); } }
+// 거절: 항상 기록(한 줄). 알림은 mac 인증을 통과한 요청의 마루 작업 공간에만, 작업 공간마다 10초에 한 번
+function refuseChild(reason, name, authedWsId) {
+  childLog('refused', reason, name);
+  const w = authedWsId ? wsOf(authedWsId) : null;
+  if (!w || !L.maruEligible(w) || !L.noticeOk(w.lastNoticeAt, Date.now())) return;
+  w.lastNoticeAt = Date.now();
+  setChildNote(w, { kind: 'refused', reason: L.childReasonCode(reason) });
+}
+const wsFacts = () => wsOrder().map((w) => ({ id: w.id, sessionId: w.sessionId, hasTerm: !!w.term, proc: OPEN.termProc(w), isRoot: w.isRoot === true, parentId: w.parentId, origin: w.origin, key: w.reqKey || null }));
+function registryKeys() {
+  const reg = ROOT ? readHead(path.join(ROOT, 'data', 'projects.txt'), L.PROJ_REG_MAX_BYTES) : null;
+  return new Set(reg ? L.parseProjectRegistry(reg.text, reg.truncated).map((x) => x.key) : []);
+}
+function realDir(cwd) {
+  try { const real = fs.realpathSync(cwd); return L.workspaceDirOk(fs.statSync(real), process.getuid()) ? real : null; } catch { return null; }
+}
+const windowReady = () => L.childWindowReady({ destroyed: !S.win || S.win.isDestroyed(), visible: !!S.win && !S.win.isDestroyed() && S.win.isVisible(), minimized: !!S.win && !S.win.isDestroyed() && S.win.isMinimized() });
+
+// ---- 동의 창: main 이 상태를 가지고 renderer 는 보여 주기만 한다. 답은 한 번만 쓰는 토큰이 붙은 IPC 로만 온다 ----
+const CONSENT_MS = 5 * 60 * 1000;
+S.fakeConsent = !app.isPackaged && TEST_UI === 'hierarchy' && ['1', '2', '3'].includes(process.env.MARU_APP_CONSENT); // 시험 전용. '2' 는 요청한 팀이 설치돼 있지 않은 경우, '3' 은 설치된 팀이 하나도 없는 경우
+function askConsent(view) {
+  return new Promise((resolve) => {
+    const c = { view, pending: { token: view.token, expiresAt: Date.now() + CONSENT_MS, used: false }, resolve, timer: null };
+    c.timer = setTimeout(() => finishConsent(c, 'cancel'), CONSENT_MS);
+    S.consent = c; WS.wsChanged(false); // 렌더러가 ws:get 으로 창을 띄운다
+  });
+}
+function finishConsent(c, answer, squad) {
+  if (!c || S.consent !== c) return;
+  clearTimeout(c.timer); c.pending.used = true; S.consent = null; WS.wsChanged(false);
+  c.resolve({ answer, squad: answer === 'open' && typeof squad === 'string' ? squad : null });
+}
+const consentView = () => (S.fakeConsent ? { ...L.consentView({ token: 'fake', folder: '/', title: 't', prompt: 'x', squads: process.env.MARU_APP_CONSENT === '3' ? [] : fakeSquads(), squad: process.env.MARU_APP_CONSENT === '2' || process.env.MARU_APP_CONSENT === '3' ? 'ghost' : 'notes' }), token: 'fake', folder: path.join(os.homedir(), 'work', 'a-rather-long-project-folder-name', 'sub-folder-with-a-long-name', 'api-server'), project: 'dev/api', title: 'api-server', paste: false,
+  ...(() => { const brief = L.cleanPromptText(Array.from({ length: 14 }, (_, i) => (i % 5 === 4 ? '' : '설계 문서(docs/design.md)를 먼저 읽고 항목 ' + (i + 1) + ' 을 리팩터링해 주세요. 공개 API 는 바꾸지 마세요.')).join('\n') + '\n\n끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요.'); return { brief, chars: [...brief].length, lines: brief.split('\n').length }; })() } : S.consent ? S.consent.view : null);
+// squad: 사용자가 고른 팀(slug) 또는 null(팀 없이). 렌더러·요청의 말은 믿지 않고, 답을 받는 이 순간 main 이 직접 읽은 스쿼드 목록과 다시 대조한다.
+// 목록에 없으면 열지 않고 창을 그대로 둔다(새 목록으로 다시 그려 사용자가 다시 고른다)
+ipcMain.handle('child:answer', async (e, token, answer, squad) => {
+  if (!SYS.fromMain(e)) return { ok: false };
+  if (S.fakeConsent) { S.fakeConsent = false; WS.wsChanged(false); return { ok: true }; }
+  const c = S.consent;
+  const r = L.consentAnswer(c && c.pending, token, answer, Date.now());
+  if (r.result === 'invalid') return { ok: false };
+  if (r.result === 'cancel') { finishConsent(c, 'cancel'); return { ok: true }; } // 열기를 처리하는 중(squad 다시 읽기를 기다리는 사이)에 와도 취소가 이긴다: finishConsent 가 끝으로 표시하므로 열기 쪽이 깨어나도 시작하지 않는다
+  if (c.answering === true) return { ok: false };
+  c.answering = true;
+  try {
+    const fresh = L.consentChoice(L.squadChoices(await ST.readSquadsNow()), squad === undefined ? null : squad);
+    if (S.consent !== c || c.pending.used) return { ok: false }; // 기다리는 사이 시간이 다 됐거나 끝났다
+    if (!fresh.ok) { // 그사이 목록이 바뀌었다(또는 렌더러가 이상한 값을 보냈다): 새 목록으로 다시 보이고 팀은 "팀 없이" 로 되돌린다
+      const again = L.squadChoices(await ST.readSquadsNow());
+      if (S.consent !== c || c.pending.used) return { ok: false }; // 다시 읽는 사이에 취소됐으면 창을 되살리지 않는다
+      c.view = { ...c.view, squads: again, squad: null, squadMissing: false, squadChanged: true }; WS.wsChanged(false);
+      return { ok: false, reason: 'squad' };
+    }
+    finishConsent(c, 'open', fresh.squad);
+    return { ok: true };
+  } finally { c.answering = false; }
+});
+
+let childAccepted = []; // 받아들인 시각(단조 시계 ms)
+let seenMacs = []; // 최근에 받은 mac(재전송 방지)
+// @MX:ANCHOR [child-handle-request] 판정 순서 전체와 건너뛰기, 확인 창 분기
+// @MX:SPEC docs/specs/child-sessions.md
+// @MX:WARN 확인 창 뒤의 childLaunchCheck(실제 경로 비교)를 빼지 않는다
+// @MX:REASON 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다
+async function handleChildRequest(item) {
+  if (item.text === null) { refuseChild(item.reason || 'file', item.name, null); return; }
+  const keys = registryKeys();
+  const d = L.decideChildRequest({
+    name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(), requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), wsCount: wss.size, childCount: totalChildren,
+    accepted: childAccepted, launches: budget.list, seen: seenMacs, realDir, projectKnown: (k) => keys.has(k),
+  });
+  if (!d.ok) { refuseChild(d.reason, item.name, d.parentId || null); return; } // 알림은 인증을 통과한 요청에만(parentId 가 있을 때)
+  seenMacs = L.rememberMac(seenMacs, d.mac, Date.now());
+  const mono = monoMs(); childAccepted = [...childAccepted.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-10);
+  const parentId = d.parentId;
+  if (!wsOf(parentId) || !WS.claudeFound()) { refuseChild('start', item.name, parentId); return; }
+  // 처음 보는 폴더는 동의를 받는다: 폴더·제목·맡길 내용 전체를 보여 주는 창이 관문이다. 건너뛰는 조건은 하나: 앱 소유 목록 파일의 auto 가 켜져 있고, 여는 순간 구한 실제 경로·폴더 번호·설정 파일 내용이 목록 항목과 모두 같을 때(위의 인증·한도·폴더 검증은 이미 모두 거쳤다)
+  const wrapperOk = !!ST.claudeWrapper();
+  const teams = wrapperOk ? await ST.readSquadsNow() : []; // 래퍼를 못 쓰면 팀을 적용할 수 없으니 고르는 칸을 보이지 않는다
+  if (!wsOf(parentId) || S.quitting) { refuseChild(S.quitting ? 'busy' : 'from', item.name, parentId); return; } // 팀 목록을 읽는 사이 바뀌었다
+  const realNow = realDir(d.req.cwd);
+  const keyNow = approvalReal(d.real); // 목록의 열쇠(NFC 실제 경로)와 그 폴더의 지금 값. 실제로 열 폴더(d.real) 하나에서 모두 구한다. 확인 창을 띄우기 전에 구해 두고 「열기」 뒤 목록에 그 값을 쓴다
+  const stampNow = keyNow ? L.dirStamp(keyNow) : null;
+  const need = L.childConsentNeeded({ enabled: S.approved.auto, approved: S.approved.list, real: keyNow, rootReal: rootKey(), stamp: stampNow, stat: statId, rootId: rootIdNow() });
+  if (need === null) {
+    const par0 = wsOf(parentId);
+    const why0 = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par0, eligible: !!par0 && L.maruEligible(par0) }), children: totalChildren(), wsCount: wss.size, realNow, approvedReal: d.real });
+    if (why0) { refuseChild(why0, item.name, parentId); return; }
+    const pick = L.autoOpenSquad(teams, d.req.squad, wrapperOk); // 마루가 고른 팀은 여는 순간 설치된 목록과 다시 대조한다
+    const first = !S.approved.noticed; // 앱이 처음으로 확인을 건너뛴다: 안내를 한 번만 보인다
+    const w0 = launchChild(par0, d.req, d.real, item.name, pick.squad, undefined, { dir: subDisplay(d.real), team: pick.name, missing: pick.missing, why: pick.why, first });
+    if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); WS.wsChanged(true); } // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
+    return;
+  }
+  const ans = await askConsent(L.consentView({ token: crypto.randomBytes(16).toString('hex'), folder: d.real, project: d.req.project, title: d.req.title, prompt: d.req.prompt, paste: !wrapperOk, squads: teams, squad: d.req.squad }));
+  if (ans.answer !== 'open') { childLog('cancelled', 'trust-cancel', item.name); setChildNote(wsOf(parentId), { kind: 'cancel' }); return; }
+  // 동의를 기다리는 사이 바뀌었을 수 있다(앱 종료·창·부모·자리·링크 바꿔치기). 마루 pty 가 다시 시작됐어도 같은 작업 공간이면 계속한다(요청의 키는 이미 검증을 마쳤다)
+  const par = wsOf(parentId);
+  const why = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par, eligible: !!par && L.maruEligible(par) }), children: totalChildren(), wsCount: wss.size, realNow: realDir(d.req.cwd), approvedReal: d.real });
+  if (why) { refuseChild(why, item.name, parentId); return; }
+  const w2 = launchChild(par, d.req, d.real, item.name, ans.squad);
+  if (w2 && keyNow && stampNow) approveDir(keyNow, stampNow); // 「열기」를 누르고 실제로 열린 폴더만 더한다(취소·거부는 더하지 않는다). 값은 확인 창을 띄우기 전에 구한 것이라 그 사이 설정 파일이 바뀌었으면 다음에 다시 확인한다
+}
+// 하위 세션을 만들고(마루 뒤에 들여써서) 시작한다. 래퍼를 쓸 수 있으면 프롬프트 파일(래퍼가 읽고 지운다), 아니면 입력줄에만 채우고 Enter 는 사용자가 누른다
+// by: 'user' = 사용자가 직접 연 것(열기 창). 맡길 내용이 비면 전달 파일을 만들지 않고 보통의 빈 세션으로 시작한다(마루의 요청은 늘 비어 있지 않다)
+// auto: 확인 창 없이 연 경우 { dir, team, missing, why } (알림 문구용)
+// @MX:ANCHOR [child-launch] 작업 공간을 만들고 프롬프트를 전달한다
+// @MX:SPEC docs/specs/child-sessions.md
+function launchChild(parent, req, real, name, squad, by, auto) {
+  let file = null;
+  const text = L.childPromptText(WS.curLang(), req.prompt, by);
+  if (text && ST.claudeWrapper()) file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
+  if (!file && text && ST.claudeWrapper()) childLog('warn', 'prompt-file', name);
+  const w = WS.addWorkspace(real, req.title, null, false, { parentId: parent.id, project: req.project, origin: 'child', squad: ST.claudeWrapper() ? squad : null, by }); // 래퍼를 못 쓰는 경우(입력줄에만 채움)에는 팀을 적용할 수 없다
+  w.expectClaude = true; w.autoStart = true; w.childPromptFile = file; w.childBrief = req.prompt; // childBrief: 시작 순간 래퍼를 못 쓰게 되면 같은 내용을 입력줄에 채우려고 시작 전까지만 들고 있는다
+  if (WS.wsCollapsed().includes(parent.id)) READ.setWsCollapsed(L.expandParent(WS.wsCollapsed(), parent.id)); // 하위 세션은 숨긴 채 시작하지 않는다
+  setBudget(L.recordLaunch(budget.list, Date.now()));
+  childLog('opened', auto ? 'noask' : file || !text ? 'auto' : 'paste', name); // noask: 확인 창 없이 열었다
+  if (auto) setChildNote(parent, { kind: 'auto', title: w.title, dir: auto.dir, team: auto.team || null, missing: auto.missing || null, why: auto.why || null, first: auto.first === true });
+  else setChildNote(parent, { kind: file || !text ? 'opened' : 'paste', title: w.title });
+  WS.wsChanged(true);
+  L.cleanStalePromptFiles({ dir: PROMPT_DIR(), nowMs: Date.now(), fsx: fs, uid: process.getuid() });
+  const plan = L.childBriefPlan({ hasFile: !!file, text });
+  if (plan.pasteNow) { const b = w.childBrief; w.childBrief = null; prefillChild(w, b); } else if (!plan.keepBrief) w.childBrief = null; // 파일이 있으면 시작 순간까지 내용을 들고 있는다(래퍼를 못 쓰게 되면 spawnPty 가 입력줄에 채운다)
+  return w;
+}
+const PREFILL_TIMEOUT_MS = 90000;
+// 입력줄에 채운다(Enter 없음). 기다리는 판단은 fillStep(순수). 사용자가 그 사이 입력하면 그만둔다. 내용은 동의 창에서 이미 전부 보여 준 것이다
+async function prefillChild(w, prompt) {
+  const text = L.childPromptText(WS.curLang(), prompt, w.by);
+  if (!text) return;
+  const t0 = Date.now(); const typed0 = w.typedN || 0;
+  const note = (kind) => setChildNote(wsOf(w.parentId) || wsOrder().find((x) => L.maruEligible(x)), { kind, title: w.title });
+  for (;;) {
+    const exists = wss.get(w.id) === w;
+    const d = L.fillStep({ elapsedMs: Date.now() - t0, timeoutMs: PREFILL_TIMEOUT_MS, exists, active: true, hasTerm: !!w.term, state: exists ? ST.wsState(w) : 'exited', claudeOnly: true,
+      claudeUp: WS.claudeUpNow(w), bracketed: w.bracketed === true, quietMs: Date.now() - (w.lastOutputAt || 0), procName: OPEN.termProc(w), typed: (w.typedN || 0) > typed0 });
+    if (exists && w.term && w.readOn === true && d.do !== 'abort' && d.do !== 'cancel') { // 읽기 화면이 켜져 있다: 터미널에 쓰지 않고 그 세션의 입력창 위 띠로 남긴다(여러 줄 그대로)
+      if (OPEN.deliverPrompt(w, text, { lines: true }).ok) setChildNote(wsOf(w.parentId) || wsOrder().find((x) => L.maruEligible(x)), { kind: 'held', title: w.title }); else note('prefill');
+      return;
+    }
+    if (d.do === 'abort' || d.do === 'cancel' || d.do === 'busy') return;
+    if (d.do === 'stash') { note('prefill'); return; }
+    if (d.do === 'fill') {
+      if (!w.term || OPEN.shellFront(w) || !w.bracketed) { note('prefill'); return; }
+      WS.markIn(w, 'sub'); w.term.write('\x1b[200~' + text + '\x1b[201~'); w.typedN = (w.typedN || 0) + 1; w.draft = true; // 붙여넣기로 감싸 Enter 없이 입력줄에만(ESC 는 이미 걸러졌다)
+      return;
+    }
+    await OPEN.delay(OPEN.READY_POLL_MS);
+  }
+}
+// ---- 사용자가 직접 여는 하위 세션(마루 작업 공간 아래) ----
+// 폴더는 렌더러가 주지 않는다: main 이 연 폴더 선택창의 결과를 "초안"(한 번만 쓰는 토큰, 10분)에 담고, 렌더러는 표시용 문자열과 토큰만 받는다. 열기는 마루가 요청한 하위 세션과 같은 launchChild 로 만든다.
+const subDrafts = new Map(); // token -> { parentId, real, display, expiresAt }
+let subBusy = false; // 열기를 처리하는 중(폴더 선택창은 picking 을 쓴다)
+const FAKE_SUB = !app.isPackaged && TEST_UI === 'subnew'; // 시험 전용: 폴더를 이미 고른 것으로 하고 지어낸 팀 둘을 보여 준다(디스크·선택창·세션 시작 없음)
+function subParent(id) { const w = typeof id === 'string' ? wsOf(id) : null; return w && !w.fx && L.maruEligible(w) ? w : null; } // 마루가 요청한 하위 세션의 부모와 같은 자격
+const subDisplay = (real) => L.shortenPath(real, os.homedir(), 60);
+const rootKey = () => (ROOT ? approvalReal(ROOT) || '/' : null); // 마루 저장소 루트의 목록용 실제 경로. 구하지 못하면 '/' 로 봐 모든 폴더에 확인 창을 띄운다(안전한 쪽)
+const isMaruRoot = (real) =>!!ROOT && L.isMaruRootDir(real, realDir(ROOT)); // 사용자가 연 하위 세션은 마루 자신의 폴더에서 열 수 없다(마루의 지침·훅이 자식으로 실행되지 않게). 마루가 요청한 경로에는 적용하지 않는다
+ipcMain.handle('sub:prepare', async (e, parentId) => {
+  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+  const w = subParent(parentId); if (!w) return { ok: false, reason: 'parent' };
+  const wrapperOk = FAKE_SUB || !!ST.claudeWrapper();
+  const teams = FAKE_SUB ? L.squadChoices(fakeSquads()) : wrapperOk ? L.squadChoices(await ST.readSquadsNow()) : []; // 래퍼를 못 쓰면 팀을 적용할 수 없다
+  return { ok: true, title: w.title, squads: teams, noWrapper: !wrapperOk };
+});
+ipcMain.handle('sub:pick-folder', async (e, parentId) => {
+  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+  const w = subParent(parentId); if (!w) return { ok: false, reason: 'parent' };
+  if (FAKE_SUB) { const real = path.join(os.homedir(), 'work', 'api-server'); const token = crypto.randomBytes(16).toString('hex'); L.subDraftAdd(subDrafts, { token, parentId: w.id, real, display: subDisplay(real), nowMs: Date.now() }); return { ok: true, token, display: subDisplay(real) }; }
+  if (S.picking || S.closing || S.quitAsking || S.restarting || subBusy) return { ok: false, reason: 'busy' };
+  S.picking = true;
+  try {
+    WS.showWindow();
+    const opts = { title: WS.tr('dlg.pick.title'), buttonLabel: WS.tr('dlg.pick.ok'), defaultPath: os.homedir(), properties: ['openDirectory'] }; // 처음 위치는 사용자의 홈 폴더(부모의 폴더는 마루 자신의 폴더라서 그대로 열기만 눌러도 거기로 들어가 버린다)
+    const r = S.win && !S.win.isDestroyed() ? await dialog.showOpenDialog(S.win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !Array.isArray(r.filePaths) || r.filePaths.length !== 1) return { ok: false, reason: 'cancel' };
+    const real = realDir(r.filePaths[0]); // 마루가 요청한 폴더와 같은 검증: 실제 경로, 내 폴더, 정규화된 절대 경로
+    if (!real || !L.validAbsDir(real)) return { ok: false, reason: 'dir' };
+    if (isMaruRoot(real)) return { ok: false, reason: 'maru' };
+    if (subParent(w.id) !== w) return { ok: false, reason: 'parent' }; // 선택창이 열린 사이 부모가 닫혔다
+    const token = crypto.randomBytes(16).toString('hex'); // 32 hex
+    if (!L.subDraftAdd(subDrafts, { token, parentId: w.id, real, display: subDisplay(real), nowMs: Date.now() })) return { ok: false, reason: 'dir' };
+    return { ok: true, token, display: subDisplay(real) };
+  } finally { S.picking = false; }
+});
+// payload: { parent, token, title, brief, squad, notify } 만(경로 없음). 모두 main 이 다시 검증한다
+// @MX:ANCHOR [child-sub-open] 「+ 하위」 열기와 「마루에게 알리기」를 받는다
+// @MX:SPEC docs/specs/child-sessions.md
+ipcMain.handle('sub:open', async (e, payload) => {
+  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+  const p = L.parseSubOpen(payload);
+  if (!p.ok) return { ok: false, reason: p.reason };
+  if (FAKE_SUB) return { ok: true };
+  if (subBusy || S.picking || S.closing || S.quitAsking || S.restarting || S.quitting) return { ok: false, reason: 'busy' };
+  subBusy = true;
+  try {
+    const par = subParent(p.parent); if (!par) return { ok: false, reason: 'parent' };
+    const dr = L.subDraftCheck(subDrafts, p.token, p.parent, Date.now()); if (!dr.ok) return { ok: false, reason: dr.reason };
+    if (!WS.claudeFound()) return { ok: false, reason: 'start' };
+    let squad = null;
+    if (p.squad !== null) { // 렌더러의 말을 믿지 않고 지금 main 이 직접 읽은 목록과 다시 대조한다(래퍼를 못 쓰면 팀을 적용할 수 없다)
+      const fresh = ST.claudeWrapper() ? L.consentChoice(L.squadChoices(await ST.readSquadsNow()), p.squad) : { ok: false };
+      if (!fresh.ok) return { ok: false, reason: 'squad' };
+      squad = fresh.squad;
+      if (subParent(p.parent) !== par || !L.subDraftCheck(subDrafts, p.token, p.parent, Date.now()).ok) return { ok: false, reason: 'busy' }; // 기다리는 사이 바뀌었다
+    }
+    const real = realDir(dr.draft.real); if (isMaruRoot(real)) return { ok: false, reason: 'maru' }; const now = Date.now(); const mono = monoMs();
+    const why = L.subLimitCheck({ childCount: totalChildren(), wsCount: wss.size, accepted: childAccepted, monoMs: mono, launches: budget.list, nowMs: now })
+      || L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!wsOf(p.parent), eligible: true }), children: totalChildren(), wsCount: wss.size, realNow: real, approvedReal: dr.draft.real });
+    if (why) { childLog('refused', why, 'ui'); return { ok: false, reason: why === 'cwd' ? 'dir' : why === 'from' ? 'parent' : why }; }
+    childAccepted = [...childAccepted.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-10);
+    const title = p.title || [...L.cleanQuestText(path.basename(real))].slice(0, L.SUB_TITLE_MAX).join('').trim(); // 비우면 폴더 이름
+    L.subDraftUse(subDrafts, p.token); // 만들기 전에 토큰을 쓴다: 이후 어떤 일이 실패해도 같은 토큰으로 다시 열어 하위 세션이 둘이 되는 일이 없다
+    const w = launchChild(par, { title, prompt: p.brief, project: null }, real, 'ui', squad, 'user');
+    try { const key = approvalReal(real); const stamp = key ? L.dirStamp(key) : null; if (key && stamp) approveDir(key, stamp); } catch { /* 목록에 못 더해도 하위 세션은 이미 열렸다 */ } // 사용자가 직접 연 폴더(main 이 구한 NFC 실제 경로와 그 폴더의 지금 값)
+    let notified = false;
+    try {
+      if (p.notify) { // 마루 입력줄에 고정 문장 한 줄(Enter 없음). 준비 조건은 squads:request-create 와 같다. 못 하면 조용히 건너뛰고 목록에 짧게 알린다
+        const line = L.subNoticeLine(WS.tr, w.title, subDisplay(real));
+        if (line && par.term && par.readOn === true) notified = OPEN.deliverPrompt(par, line).ok; // 읽기 화면이 켜져 있으면 마루가 일하는 중이어도 띠로 남긴다
+        else if (line && par.term && par.bracketed && !OPEN.agentBusy(par) && !S.squadAsking) notified = OPEN.writePrompt(par, line).ok;
+        if (!notified) setChildNote(par, { kind: 'subskip', title: w.title });
+      }
+    } catch { notified = false; try { setChildNote(par, { kind: 'subskip', title: w.title }); } catch { /* 알림 건너뜀 표시도 못 하면 그대로 둔다 */ } } // 하위 세션은 이미 열렸다
+    return { ok: true, id: w.id, notified };
+  } catch { return { ok: false, reason: 'fail' }; } finally { subBusy = false; }
+});
+let reqScanning = false; let reqWatcher = null; let reqScanTimer = null;
+const childChannelOn = () => PERSIST && !!ROOT && !TEST_UI;
+async function scanChildRequests() {
+  if (reqScanning || !childChannelOn() || S.quitting || !windowReady()) return; // 창이 안 보이면 받지 않는다(요청은 디스크에서 기다리다 60초 뒤 만료)
+  reqScanning = true;
+  try {
+    const r = L.takeChildRequests({ dir: REQUEST_DIR(), fsx: fs, uid: process.getuid(), rand: () => crypto.randomBytes(6).toString('hex'), handled: reqHandled, nowMs: Date.now() });
+    if (!r.dirOk) return; // 폴더가 안전하지 않으면 채널 전체를 무시한다
+    for (const it of r.items) { try { await handleChildRequest(it); } catch { /* 한 건의 오류가 다음 건을 막지 않는다 */ } }
+  } catch { /* 다음 훑기에 */ } finally { reqScanning = false; }
+}
+function scheduleScan() { if (reqScanTimer) return; reqScanTimer = setTimeout(() => { reqScanTimer = null; scanChildRequests(); }, 200); reqScanTimer.unref(); }
+function watchRequests() {
+  if (reqWatcher) return;
+  try { reqWatcher = fs.watch(REQUEST_DIR(), { persistent: false }, () => scheduleScan()); reqWatcher.on('error', () => { try { reqWatcher.close(); } catch { /* 무시 */ } reqWatcher = null; }); } catch { reqWatcher = null; }
+}
+// 보고 폴더 읽기(읽기 전용·비동기): 마루 작업 공간마다 <상태 폴더>/reports/<고정 작업 공간 id>
+let reportsBusy = false;
+async function refreshReports() {
+  if (!ROOT || reportsBusy) return;
+  reportsBusy = true;
+  try {
+    const uid = process.getuid(); const live = new Set();
+    for (const w of wsOrder()) {
+      if (!L.maruEligible(w)) continue; // 마루 작업 공간(pty 가 없어도): 보고는 고정 id 로 모인다
+      live.add(w.id);
+      const kids = wsOrder().filter((k) => k.parentId === w.id).map((k) => ({ id: k.id, title: k.title, project: k.project }));
+      const list = await L.readReportsDir({ dir: path.join(STATE_DIR(), 'reports', w.id), fsp: fs.promises, uid, nowMs: Date.now() });
+      if (wss.get(w.id) !== w) continue;
+      const sum = L.summarizeReports(list, kids);
+      const prev = reportSum.has(w.id) ? reportSum.get(w.id) : { count: 0, items: [], lastAt: {} };
+      reportSum.set(w.id, sum);
+      const now = Date.now();
+      if (L.reportFlash({ prev: prev.count, next: sum.count, active: S.activeId === w.id, lastFlashAt: w.lastFlashAt, nowMs: now })) { w.flashUntil = now + WS.REPORT_FLASH_MS; w.lastFlashAt = now; }
+      if (prev.count !== sum.count || JSON.stringify(prev.lastAt) !== JSON.stringify(sum.lastAt) || prev.items.length !== sum.items.length) WS.wsChanged(false);
+    }
+    for (const id of [...reportSum.keys()]) if (!live.has(id)) { reportSum.delete(id); WS.wsChanged(false); }
+  } catch { /* 다음 번에 */ } finally { reportsBusy = false; }
+}
+function startChildChannel() {
+  if (!childChannelOn()) return;
+  const uid = process.getuid();
+  try { fs.mkdirSync(REQUEST_DIR(), { recursive: true, mode: 0o700 }); } catch { /* 없으면 아래 검사에서 무시된다 */ }
+  L.purgeChildRequests({ dir: REQUEST_DIR(), fsx: fs, uid }); // 앱이 꺼져 있던 동안의 요청·가져간 임시 파일은 처리하지 않고 지운다
+  L.cleanStalePromptFiles({ dir: PROMPT_DIR(), nowMs: Date.now(), fsx: fs, uid });
+  watchRequests();
+  setInterval(() => { // 와처가 놓쳐도 2초 안에 본다(창이 있는 동안만)
+    if (!S.win || S.win.isDestroyed()) return;
+    if (!reqWatcher) watchRequests();
+    scanChildRequests(); refreshReports();
+  }, 2000).unref();
+}
+
+// 다른 파일이 쓰는 상수
+Object.assign(module.exports, {
+  dirIds, monoMs, consentView
+});

@@ -6,7 +6,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 너는 마루 저장소의 구현 담당이다. 맡은 범위만 고치고 한 번만 보고한다.
 
-읽는 순서: `docs/specs/README.md` 의 도메인 표 → 해당 명세 한 개 → `grep -n '@MX:ANCHOR'` 로 찾은 줄 주변. `app/lib/*.js`, `app/main.js`, `app/renderer/renderer.js`, `app/test.js`, `docs/plans/surface-panel.md` 는 통째로 읽지 않는다.
+읽는 순서: `docs/specs/README.md` 의 도메인 표 → 해당 명세 한 개 → `grep -n '@MX:ANCHOR'` 로 찾은 줄 주변. `app/lib/*.js`, `app/main.js`, `app/renderer/renderer*.js`, `app/tests/*.js`, `docs/plans/surface-panel.md` 는 통째로 읽지 않는다.
 
 고치는 규칙:
 - 파일은 Edit·Write 도구로만 고친다. `sed -i`, 스크립트, heredoc, `cat >>` 로 고치지 않는다.

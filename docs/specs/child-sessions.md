@@ -42,10 +42,10 @@
 | child-dir-stamp | app/lib/setup-children.js | `function dirStamp(real) {` | 폴더의 `dev`·`ino`·`cfg` 를 구한다 |
 | child-approved-file | app/lib/setup-children.js | `function validateApproved(o) {` | `child-approved.json` 의 모양 검증 |
 | child-auto-squad | app/lib/setup-children.js | `function autoOpenSquad(squads, asked, wrapperOk) {` | 확인 없이 열 때 적용할 팀을 정한다 |
-| child-handle-request | app/main.js | `async function handleChildRequest(item) {` | 판정 순서 전체와 건너뛰기·확인 창 분기 |
-| child-launch | app/main.js | `function launchChild(parent, req, real, name, squad, by, auto) {` | 작업 공간을 만들고 프롬프트를 전달한다 |
-| child-sub-open | app/main.js | `ipcMain.handle('sub:open', async (e, payload) => {` | 「+ 하위」 열기와 「마루에게 알리기」 |
-| child-dirs-ipc | app/main.js | `ipcMain.handle('childdirs:list'` | 설정 화면의 폴더 목록·빼기·비우기 IPC |
+| child-handle-request | app/main/children.js | `async function handleChildRequest(item) {` | 판정 순서 전체와 건너뛰기·확인 창 분기 |
+| child-launch | app/main/children.js | `function launchChild(parent, req, real, name, squad, by, auto) {` | 작업 공간을 만들고 프롬프트를 전달한다 |
+| child-sub-open | app/main/children.js | `ipcMain.handle('sub:open', async (e, payload) => {` | 「+ 하위」 열기와 「마루에게 알리기」 |
+| child-dirs-ipc | app/main/inbox-setup.js | `ipcMain.handle('childdirs:list'` | 설정 화면의 폴더 목록·빼기·비우기 IPC |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
 
 ### 조심할 곳 (@MX:WARN)
@@ -53,7 +53,7 @@
 |---|---|---|---|
 | 확인 건너뛰기 판정 | app/lib/setup-children.js | `function childConsentNeeded(c) {` | 조건이 하나라도 느슨해지면 처음 보는 폴더·바뀐 설정의 폴더에서 브리핑이 확인 없이 첫 입력이 된다 |
 | 폴더의 지금 값 | app/lib/setup-children.js | `function dirStamp(real) {` | 링크·큰 파일·읽기 실패를 `unreadable` 로 두는 규칙이 깨지면 바뀐 설정 파일을 알아채지 못한다 |
-| 열기 직전 검사 | app/main.js | `async function handleChildRequest(item) {` | 확인 창 뒤의 `childLaunchCheck`(실제 경로 비교)를 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다 |
+| 열기 직전 검사 | app/main/children.js | `async function handleChildRequest(item) {` | 확인 창 뒤의 `childLaunchCheck`(실제 경로 비교)를 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다 |
 | 프롬프트 파일 읽기 | scripts/child.py | `def cmd_take_prompt(data, args):` | 허용 폴더·소유자·링크 검사를 줄이면 남이 둔 파일이 첫 입력이 된다 |
 | 보고 무력화 | scripts/child.py | `def neutralize_report(s, limit):` | 이 처리가 약해지면 하위 세션이 읽은 외부 글이 마루에게 지시로 읽힌다 |
 
@@ -69,7 +69,7 @@
 
 ## 시험
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
-- `app/test.js`: 요청 판정, 서명, 건너뛰기 판정, 목록 파일, 폴더 값, 팀 적용, 「+ 하위」 순수 함수.
+- `app/tests/*.js`: 요청 판정, 서명, 건너뛰기 판정, 목록 파일, 폴더 값, 팀 적용, 「+ 하위」 순수 함수.
 - 시험이 못 보는 것: 실제 마루 요청에서 실제 `claude` 시작까지의 끝, 앱 재시작 뒤 목록 읽기, 설정 화면의 실제 모습, 「마루에게 알리기」의 실제 전달. 확인하지 못함.
 
 ## 알려진 한계

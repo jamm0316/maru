@@ -71,17 +71,17 @@
 | surf-axis | app/lib/surface-talk.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
 | surf-parse | app/lib/surface-talk.js | `function surfaceParse(text) {` | 블록 글을 부품 목록으로 바꾸는 파서 |
 | surf-talk-surface | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |
-| surf-render | app/renderer/renderer.js | `function readSurface(host, b, ctx) {` | 부품 목록을 DOM 으로 그리는 입구 |
-| surf-fill-btn | app/renderer/renderer.js | `function readSurfFill(btn, text) {` | 단추가 입력창에 글을 채운다. 보내지 않는다 |
-| surf-chart | app/renderer/renderer.js | `function surfChart(box, p) {` | line·bars 그래프를 SVG 로 그린다 |
-| surf-icon-draw | app/renderer/renderer.js | `function surfIcon(name, cls) {` | 허용 목록의 아이콘만 SVG 로 만든다 |
-| surf-fold | app/renderer/renderer.js | `function surfFold(box, sec, body, k, ctx) {` | closed 구역의 접는 머리줄과 몸통 |
+| surf-render | app/renderer/renderer-read.js | `function readSurface(host, b, ctx) {` | 부품 목록을 DOM 으로 그리는 입구 |
+| surf-fill-btn | app/renderer/renderer-read.js | `function readSurfFill(btn, text) {` | 단추가 입력창에 글을 채운다. 보내지 않는다 |
+| surf-chart | app/renderer/renderer-read.js | `function surfChart(box, p) {` | line·bars 그래프를 SVG 로 그린다 |
+| surf-icon-draw | app/renderer/renderer-read.js | `function surfIcon(name, cls) {` | 허용 목록의 아이콘만 SVG 로 만든다 |
+| surf-fold | app/renderer/renderer-read.js | `function surfFold(box, sec, body, k, ctx) {` | closed 구역의 접는 머리줄과 몸통 |
 
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|---|
-| 단추 채우기 | app/renderer/renderer.js | `function readSurfFill(btn, text) {` | 여기서 보내기 IPC 를 부르면 모델이 쓴 글이 사용자 확인 없이 전송된다 |
-| SVG 만들기 | app/renderer/renderer.js | `function svgEl(tag, attrs, text) {` | 블록의 글을 속성이나 `innerHTML` 로 넣으면 화면에 코드가 들어간다. 글은 `textContent` 로만 넣는다 |
+| 단추 채우기 | app/renderer/renderer-read.js | `function readSurfFill(btn, text) {` | 여기서 보내기 IPC 를 부르면 모델이 쓴 글이 사용자 확인 없이 전송된다 |
+| SVG 만들기 | app/renderer/renderer-read.js | `function svgEl(tag, attrs, text) {` | 블록의 글을 속성이나 `innerHTML` 로 넣으면 화면에 코드가 들어간다. 글은 `textContent` 로만 넣는다 |
 | 마지막 블록 선택 | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 잘린 답변이나 닫히지 않은 블록을 바꾸면 반쪽 선택지가 단추가 된다 |
 | 지시문 크기 | scripts/maru-claude.sh | `sfile=$sdirp/read-surface.md` | 한도 6144바이트가 `talk-log.sh` 와 같아야 한다. 한쪽만 바꾸면 두 길 중 한 곳에서 지시문이 빠진다 |
 
@@ -92,7 +92,7 @@
 - 파일 저장은 없다. 블록은 대화 기록의 답변 글에서 그때그때 해석한다.
 
 ## 시험
-- `app/test.js`: 파서(문법, 한도, 숫자, 아이콘 20개), 열 수·접기·목록 전환 같은 순수 함수, 지시문 크기와 문구.
+- `app/tests/*.js`: 파서(문법, 한도, 숫자, 아이콘 20개), 열 수·접기·목록 전환 같은 순수 함수, 지시문 크기와 문구.
 - `scripts/test-talk.sh`: 훅이 지시문을 내는 조건과 크기 한도.
 - 시험이 못 보는 것: 실제 모델이 이 문법을 얼마나 지키는지. 실제 세션에서 보지 못함.
 

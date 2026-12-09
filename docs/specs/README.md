@@ -7,7 +7,7 @@
 1. 아래 「도메인 표」에서 고칠 도메인을 찾는다.
 2. 그 도메인의 명세 한 개를 읽는다.
 3. 명세의 「코드 위치」에 적힌 앵커를 `grep -n` 으로 찾는다.
-4. 찾은 줄 주변만 읽는다. `app/main.js`, `app/renderer/renderer.js`, `app/test.js` 는 통째로 읽지 않는다. `app/lib/` 의 파일도 필요한 줄만 읽는다.
+4. 찾은 줄 주변만 읽는다. `app/main.js`, `app/main/*.js`, `app/renderer/renderer*.js`, `app/tests/*.js` 는 통째로 읽지 않는다. `app/lib/` 의 파일도 필요한 줄만 읽는다.
 
 `docs/plans/` 는 결정의 이력이다. 명세에 답이 없을 때만, 명세가 가리키는 절만 읽는다.
 
@@ -15,12 +15,12 @@
 
 | 도메인 | 명세 | 주 코드 | 시험 |
 |---|---|---|---|
-| 읽기 화면(대화 기록, 보내기 규칙, 입력창) | [reading-view.md](reading-view.md) | `app/`, `scripts/talk-log.sh` | `app/test.js`, `scripts/test-talk.sh` |
-| 답변 화면 블록(maru-surface) | [surface-block.md](surface-block.md) | `app/lib/`, `app/renderer/`, `prompts/read-surface.md` | `app/test.js` |
-| 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/test.js` |
-| 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/test.js` |
-| 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/preload.js`, `app/updater.js` | `app/test.js` |
-| 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/test.js` |
+| 읽기 화면(대화 기록, 보내기 규칙, 입력창) | [reading-view.md](reading-view.md) | `app/`, `scripts/talk-log.sh` | `app/tests/*.js`, `scripts/test-talk.sh` |
+| 답변 화면 블록(maru-surface) | [surface-block.md](surface-block.md) | `app/lib/`, `app/renderer/`, `prompts/read-surface.md` | `app/tests/*.js` |
+| 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/tests/*.js` |
+| 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/tests/*.js` |
+| 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/main/*.js`, `app/preload.js`, `app/updater.js` | `app/tests/*.js` |
+| 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |
 | 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
 | 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
 | 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |

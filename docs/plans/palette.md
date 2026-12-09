@@ -6,7 +6,7 @@
 
 ## 1. 변수
 
-색 값은 style.css 의 :root 한 곳에만 둔다. 규칙 안에는 변수만 쓴다. 시험(app/test.js)이 :root 밖의 직접 쓴 #색·rgb( 를 막는다. 예외는 하나다: 마스크(`mask-image`)의 `black`·`transparent` 는 화면에 보이는 색이 아니라 불투명도라서 직접 쓴다(`.read-q-t.fold.over`).
+색 값은 style.css 의 :root 한 곳에만 둔다. 규칙 안에는 변수만 쓴다. 시험(app/tests/*.js)이 :root 밖의 직접 쓴 #색·rgb( 를 막는다. 예외는 하나다: 마스크(`mask-image`)의 `black`·`transparent` 는 화면에 보이는 색이 아니라 불투명도라서 직접 쓴다(`.read-q-t.fold.over`).
 
 | 변수 | 값 | 쓰임 |
 |---|---|---|
@@ -82,14 +82,14 @@
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
 | 달력 | .cal-d.today(오늘 테두리), .cal-d .dots i(기록 점) |
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
-| 터미널 커서 | renderer.js 의 termTheme(--or) |
+| 터미널 커서 | renderer-core.js 의 termTheme(--or) |
 | 기억 종류 색 | --mt-user |
 
 예외: 답변 화면의 단추(.read-sb)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 주황 대신 --soft 를 쓴다.
 
 플랜 사용량 막대(.u-fill)는 주황이 아니다. 보통은 --soft, 경고 수준은 --warn, 위험 수준은 --neg 다. 머리줄의 배터리·디스크 아이콘은 --soft, 사용자 아바타는 --line2 선 + --ink 글자다.
 
-시험(app/test.js)이 이 목록을 선택자 단위로 검사한다.
+시험(app/tests/*.js)이 이 목록을 선택자 단위로 검사한다.
 
 ## 4. 주황 대신 쓰는 색
 
@@ -111,7 +111,7 @@
 
 ## 5. 터미널(xterm)
 
-배경 --panel, 글자 --ink, 커서 --or, 선택 영역 --term-sel. renderer.js 의 termTheme 이 :root 변수를 getComputedStyle 로 읽는다. xterm 은 선택 영역 색이 불투명(#rrggbb)이면 투명도 0.3 을 자동으로 건다. 그래서 --term-sel 은 알파가 든 8자리 hex(#rrggbbaa)로 둔다. 시험이 형식을 정규식으로 본다. 선택 영역은 --panel 위에서 #535354 가 되고, 선택된 --ink 글자는 그 위에서 6.87:1, 선택 영역과 --panel 의 대비는 2.38:1 이다. ANSI 16색은 xterm 기본값 그대로다(Claude Code 가 쓰는 색).
+배경 --panel, 글자 --ink, 커서 --or, 선택 영역 --term-sel. renderer-core.js 의 termTheme 이 :root 변수를 getComputedStyle 로 읽는다. xterm 은 선택 영역 색이 불투명(#rrggbb)이면 투명도 0.3 을 자동으로 건다. 그래서 --term-sel 은 알파가 든 8자리 hex(#rrggbbaa)로 둔다. 시험이 형식을 정규식으로 본다. 선택 영역은 --panel 위에서 #535354 가 되고, 선택된 --ink 글자는 그 위에서 6.87:1, 선택 영역과 --panel 의 대비는 2.38:1 이다. ANSI 16색은 xterm 기본값 그대로다(Claude Code 가 쓰는 색).
 
 ## 6. 대비(상대 휘도 공식)
 
