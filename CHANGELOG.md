@@ -6,6 +6,35 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-09
+
+### Added
+- Reading view: each message has copy and emoji reaction buttons. You can reply to an earlier message.
+- Reading view: Maru adds an emoji reaction to each of your messages as soon as it starts reading.
+- Reading view: a slash command you send while Maru works waits and goes out when the turn ends.
+- Reading view: you can pick the model from a list. The model switch confirmation shows as a question card with the token count and estimated cost.
+- Reading view: agent report lines show the agent name and the first line of the report. A line shows the agents that are still working.
+- Reading view: MCP tool names show in a readable form.
+- Reading view: when you stop a turn with Esc, the message you sent returns to the input box.
+- Reading view: you can send images while Maru works or after you stop it with Esc.
+- The status dog sits and wags its tail while it waits for input. It lies down awake while a background task runs.
+- First meeting: you pick your job, and Maru turns on only the squads for it.
+- Memory view: shows the source, trust, and freshness keys of a memory.
+- A tool moves existing memory headers to the new keys (source, expiry, and others).
+- The memory notification's "View memory" opens the changed memory.
+- Reflection and nightly cleanup tell you once when a memory check fails and they roll back.
+- CI runs ESLint.
+
+### Changed
+- Reading view: the working indicator, the compacting line, and the waiting line show as one header line with a step list, without a box.
+- Reading view: message buttons no longer cover the text.
+- The session start index leaves out deprecated memories and marks expired ones.
+- Reflection and nightly cleanup keep the memory index under a size limit.
+- Large source files are split into smaller files. App behavior does not change.
+
+### Fixed
+- The question card history shows the right answers.
+
 ## [1.4.0] - 2026-12-08
 
 > **Signing change.** Starting with this version, Maru builds use a fixed self-signed certificate. When you move from an ad-hoc signed build (1.3.0 or earlier), reset the permissions once. Open macOS System Settings, remove the Maru entries (Accessibility, Screen Recording and others), and add them again. Later updates keep the permissions. Self-signing does not remove the macOS first-launch warning (Gatekeeper).
@@ -212,7 +241,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/jamm0316/maru/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/jamm0316/maru/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/jamm0316/maru/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/jamm0316/maru/compare/v1.1.8...v1.2.0
