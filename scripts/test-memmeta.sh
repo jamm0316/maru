@@ -319,6 +319,33 @@ out=$(run_env REFLECT_FAKE_MODEL="$T/reflectmodel5.sh" REFLECT_ALLOW_FAKE=yes-i-
 check "T5 reflect: verified 만 없고 새 키 4개와 본문 유지" [ -f "$MEM/rfull.md" ] && ! grep -q verified "$MEM/rfull.md" && grep -q '  sources: \[session:aaaaaaaa, user:2026-12-09\]' "$MEM/rfull.md" && grep -q '  generated: reflect@2026-12-09' "$MEM/rfull.md" && grep -q '  status: stable' "$MEM/rfull.md" && grep -q '  stale_after: 2027-01-08' "$MEM/rfull.md" && grep -q '^새 본문$' "$MEM/rfull.md"
 check "T5 reflect: 설치 뒤 memmeta check 통과" "$PY" -I "$REPO/scripts/memmeta.py" check "$MEM"
 check "T5 reflect: 되돌림 없음" sh -c '! grep -q "되돌림" "$1"' _ "$DATA/logs/reflect.log"
+echo "== T6 세션 시작 색인(R21)"
+rm -rf "$MEM"; mkdir -p "$MEM/journal"
+mkfm() { printf -- '---\nname: %s\ndescription: d\nmetadata:\n%s---\nbody\n' "$1" "$2" > "$MEM/$1.md"; }
+mkfm okm ""; mkfm depm "  status: deprecated
+"; mkfm stm "  stale_after: 2020-01-02
+"; mkfm futm "  stale_after: 2999-01-01
+"
+printf 'broken no frontmatter\n' > "$MEM/brk.md"
+printf '%s\n' '# 색인' '- [a](okm.md) 정상' '- [b](depm.md) 폐기됨' '- [c](stm.md) 기한' '- [d](futm.md) 미래' '- [e](brk.md) 깨짐' '- [f](nofile.md) 없음' > "$MEM/MEMORY.md"
+SC6() { printf '{"session_id":"x","hook_event_name":"SessionStart","cwd":"%s"}' "$T/elsewhere" | run_env "$@" -- bash "$REPO/scripts/session-context.sh"; }
+o=$(SC6 MARU_LANG=ko)
+check "T6: 폐기 줄 빠짐" sh -c '! printf %s "$1" | grep -q depm.md' _ "$o"
+check "T6: 기한 지남 표시(한국어)" has "$o" "- [c](stm.md) 기한 (기한 지남 2020-01-02)"
+check "T6: 미래 날짜·정상·깨짐·없는 파일은 줄 그대로" sh -c 'for l in "- [a](okm.md) 정상" "- [d](futm.md) 미래" "- [e](brk.md) 깨짐" "- [f](nofile.md) 없음"; do printf "%s\n" "$1" | grep -qxF -e "$l" || exit 1; done' _ "$o"
+check "T6: 안내 한 줄(한국어)" has "$o" "(기한 지남) 표시는 확인 없이 믿지 않는다"
+o=$(SC6 MARU_LANG=en)
+check "T6: 영어 표시와 안내" sh -c 'printf %s "$1" | grep -q "(stale since 2020-01-02)" && printf %s "$1" | grep -q "not trusted without checking"' _ "$o"
+# 300개 파일: 시간과 총 길이
+rm -rf "$MEM"; mkdir -p "$MEM"
+: > "$MEM/MEMORY.md"
+for i in $(seq 1 300); do mkfm "m$i" "  stale_after: 2020-01-02
+"; printf -- '- [m%s](m%s.md) 기억 %s\n' "$i" "$i" "$i" >> "$MEM/MEMORY.md"; done
+t0=$(date +%s%N); o=$(SC6 MARU_LANG=ko); t1=$(date +%s%N)
+ms=$(( (t1 - t0) / 1000000 ))
+echo "  (300개 파일 session-context 전체 ${ms}ms)"
+check "T6: 300개 파일 출력이 6000자 이하" sh -c '[ "$(printf %s "$1" | wc -m)" -le 6000 ]' _ "$o"
+check "T6: 300개 파일 출력에 기한 지남 표시" has "$o" "(기한 지남 2020-01-02)"
 
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"
