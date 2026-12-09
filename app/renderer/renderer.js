@@ -5078,7 +5078,7 @@
   }
   // ---- 기억 알림(토스트): 기억 파일이 새로 생기면 가운데 영역 위쪽에 한 줄로 알린다 ----
   let memToastItems = []; let memToastT = 0; let memToastHover = false;
-  let memUpdList = []; // 회고가 고친 기억 [{ at, item }]: 회고 완료 알림이 어떤 기억인지 보이고 바로 열게 한다
+  let memUpdList = []; let memUpdAt = NaN; // 회고가 고친 기억 [{ at, item }] / 떠 있는 회고 완료 알림의 완료 시각(ms): 어떤 기억인지 보이고 바로 열게 한다
   let memUpdSeen = null; let memUpdOn = false; const memNewAts = []; const memUpdSince = Date.now(); // 회고 완료 알림: 이미 본 마지막 회고 완료 시각 / 지금 떠 있는가 / 새 기억 알림을 띄운 시각들
   function memToastPlace() { // 읽기 화면이 보이면 그 위, 아니면 터미널 영역 위
     const rd = $('read'); const host = rd && !rd.hidden ? rd : document.querySelector('.term-wrap'); if (!host) return;
@@ -5099,12 +5099,12 @@
     memUpdOn = false; memToastRender(); memToastArm(ms);
   }
   // 회고 완료 알림: 같은 상자에 속 빈 점과 고정 문구로 띄운다. 새 기억 알림이 떠 있으면 띄우지 않는다
-  function memUpdItems() { const now = Date.now(); memUpdList = memUpdList.filter((e) => now - e.at <= Lib.MEM_UPD_FRESH_MS); const seen = new Set(); return memUpdList.map((e) => e.item).filter((m) => m && typeof m.slug === 'string' && !seen.has(m.slug) && seen.add(m.slug)); }
+  function memUpdItems() { return Lib.memUpdPick(memUpdList, memUpdAt); } // 받은 시각이 아니라 회고 완료 시각을 기준으로 고른다: 회고는 기억을 고친 뒤 몇 분 더 돈다
   function memUpdText() { const v = Lib.memToastView(memUpdItems(), lang); $('mem-toast-t').textContent = v ? T(v.more > 0 ? 'mem.toast.upd.many' : 'mem.toast.upd.one', { t: v.title, n: v.more }) : T('mem.toast.upd.some'); }
-  function memUpdShow(ms) { memToastItems = []; memUpdOn = true; memUpdText(); $('mem-toast-dot').className = 'mem-toast-dot t-upd'; $('mem-toast').hidden = false; memToastPlace(); memToastArm(ms); }
+  function memUpdShow(ms, at) { memToastItems = []; memUpdOn = true; memUpdAt = Number.isFinite(at) ? at : Date.now(); memUpdText(); $('mem-toast-dot').className = 'mem-toast-dot t-upd'; $('mem-toast').hidden = false; memToastPlace(); memToastArm(ms); }
   function memUpdCheck(notifs) {
     const v = Lib.memUpdVerdict(memUpdSeen, notifs, memNewAts, memUpdSince); memUpdSeen = v.seen;
-    if (v.show && !memToastItems.length) memUpdShow(Lib.MEM_TOAST_MS);
+    if (v.show && !memToastItems.length) memUpdShow(Lib.MEM_TOAST_MS, Lib.logAtMs(v.seen));
   }
   $('mem-toast').addEventListener('mouseenter', () => { memToastHover = true; clearTimeout(memToastT); memToastT = 0; });
   $('mem-toast').addEventListener('mouseleave', () => { memToastHover = false; if (!$('mem-toast').hidden) memToastArm(Lib.MEM_TOAST_MS); });
@@ -5115,7 +5115,7 @@
     if (v) Promise.resolve(p).then(() => memView.selectSlug(v.slug));
   });
   window.addEventListener('resize', () => { if (!$('mem-toast').hidden) memToastPlace(); });
-  window.maru.onMemUpd((items) => { const at = Date.now(); memUpdList = memUpdList.filter((e) => at - e.at <= Lib.MEM_UPD_FRESH_MS).concat(items.slice(0, Lib.MEM_TOAST_MAX).map((item) => ({ at, item }))).sort((a, b) => b.at - a.at); if (memUpdOn && !$('mem-toast').hidden) memUpdText(); }); // 알림 목록보다 늦게 와도 떠 있는 문구를 고친다
+  window.maru.onMemUpd((items) => { const at = Date.now(); memUpdList = memUpdList.filter((e) => at - e.at <= Lib.MEM_UPD_WINDOW_MS + Lib.MEM_UPD_FRESH_MS).concat(items.slice(0, Lib.MEM_TOAST_MAX).map((item) => ({ at, item }))).sort((a, b) => b.at - a.at); if (memUpdOn && !$('mem-toast').hidden) memUpdText(); }); // 알림 목록보다 늦게 와도 떠 있는 문구를 고친다
   window.maru.onMemNew((items) => { memNewAts.push(Date.now()); if (memNewAts.length > Lib.MEM_TOAST_MAX) memNewAts.shift(); memToastShow(items, Lib.MEM_TOAST_MS); });
   $('mem-open').addEventListener('click', () => openMemory('list'));
 
@@ -5327,7 +5327,7 @@
     syncWs().then(poll).then(() => { if (init && init.uiOpen === 'subnew') { const m = wsList.find((w) => w.sub === true); if (m) openSub(m.id, true); } if (init && init.uiOpen === 'project') openFirstProject(); if (init && init.uiOpen === 'day' && typeof init.uiDay === 'string') { devDayOpen = init.uiDayOpen === true; showDay(init.uiDay, 'title'); } if (init && (init.uiOpen === 'memory' || init.uiOpen === 'memgraph')) openMemory(init.uiOpen === 'memgraph' ? 'graph' : 'list'); if (init && init.uiOpen === 'memgraph' && I18N.isLang(init.uiLangSwitch)) setTimeout(() => { lang = init.uiLangSwitch; relabel(); }, 1500); // 시험 전용(MARU_APP_LANGSWITCH): 저장 없이 언어를 바꿔 relabel 경로를 확인
     if (init && init.uiOpen === 'memtoast') memToastShow([{ slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } }, { slug: 'recipe-import-script', type: 'project', name: 'Recipe import script', titles: { ko: '', en: '' } }], 0); // 시험 전용: 지어낸 기억 알림(사라지지 않는다)
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다
-    if (init && init.uiOpen === 'memupd') { memUpdList = [{ at: Date.now(), item: { slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } } }]; memUpdShow(0); } // 시험 전용(MARU_APP_UI=memupd): 회고 완료 알림(사라지지 않는다)
+    if (init && init.uiOpen === 'memupd') { memUpdList = [{ at: Date.now() - 240000, item: { slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } } }]; memUpdShow(0); } // 시험 전용(MARU_APP_UI=memupd): 회고 완료 알림(사라지지 않는다)
     if (init && init.uiOpen === 'memgraph' && (init.uiMemZoom || init.uiMemSel || init.uiMemHover)) setTimeout(() => memView.devPose({ zoom: Number(init.uiMemZoom) || 0, sel: init.uiMemSel === true, hover: init.uiMemHover === true }), 600); if (init && init.uiOpen === 'inbox') { setNotifsOpen(true); $('inbox').scrollIntoView({ block: 'end' }); } if (init && (init.uiOpen === 'wsmenu' || init.uiOpen === 'wsrename' || init.uiOpen === 'wsdrag')) openWsDev(init.uiOpen); }); // 시험 전용(MARU_APP_UI=project): 화면 확인용으로 상세를 연 채 둔다
     setInterval(poll, 1000);
     setInterval(() => { refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); }, 5000); // 일지·회고·일정은 main 이 읽어 둔 캐시를 가볍게 다시 묻는다
