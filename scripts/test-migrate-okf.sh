@@ -125,6 +125,19 @@ o=$(MIG --apply); rc=$?
 check "두 번째 적용 종료 0·바뀐 파일 0" [ "$rc" = 0 ] && has "$o" "바꿀 파일 0 / 전체 5"
 check "두 번째 적용 뒤 내용·수정 시각 동일" [ "$after1" = "$(sums)" ] && [ "$ma1" = "$(mt "$MEM/a.md")" ]
 
+echo "== 사유가 붙은 만료 의심 글, sources 만 있는 파일"
+rm -rf "$T/rs"; mkdir -p "$T/rs"
+printf '%s\n' '---' 'name: r' 'description: 사유' 'metadata:' '  type: project' '  sources: [session:aaaaaaaa]' '---' '- 항목 (2026-12-05 기준 만료 의심: 끝난 듯)' '본문 (2026-11-20 기준 만료 의심: 옛 버전)' > "$T/rs/r.md"
+"$PY" -I "$MM" migrate "$T/rs" --apply >/dev/null
+check "사유 붙은 글: 가장 이른 날짜로 stale_after, 사유는 괄호로 남김" grep -q '^  stale_after: 2026-11-20' "$T/rs/r.md" && grep -qF -- '- 항목 (끝난 듯)' "$T/rs/r.md" && grep -qF '본문 (옛 버전)' "$T/rs/r.md" && ! grep -q '만료 의심' "$T/rs/r.md"
+check "sources 만 있던 파일: 출처는 그대로 하나" [ "$(grep -c '^  sources:' "$T/rs/r.md")" = 1 ] && grep -q '^  sources: \[session:aaaaaaaa\]$' "$T/rs/r.md"
+cp "$T/rs/r.md" "$T/rs/r.1"; "$PY" -I "$MM" migrate "$T/rs" --apply >/dev/null
+check "두 번째 실행은 그대로" cmp -s "$T/rs/r.md" "$T/rs/r.1"
+check "결과가 check 통과" "$PY" -I "$MM" check "$T/rs"
+printf '%s\n' '---' 'name: q' 'description: 괄호' 'metadata:' '  type: project' '---' '- a (2026-10-01 기준 만료 의심: 구버전 (v1))' '본문(2026-12-05 기준 만료 의심: x)' '`(2026-09-01 기준 만료 의심: 코드)`' > "$T/rs/q.md"
+"$PY" -I "$MM" migrate "$T/rs" --apply >/dev/null
+check "사유 안 괄호 한 겹 허용·앞 공백 없으면 그대로·인라인 코드는 그대로" grep -q '^  stale_after: 2026-10-01' "$T/rs/q.md" && grep -qxF -- '- a (구버전 (v1))' "$T/rs/q.md" && grep -qxF '본문(x)' "$T/rs/q.md" && grep -qxF '`(2026-09-01 기준 만료 의심: 코드)`' "$T/rs/q.md"
+
 echo "== 실패 시 되돌림"
 reset; before=$(sums)
 # 이미 있는 잘못된 status 값은 mem_validate 가 걸러 이번 적용 전체를 되돌린다
