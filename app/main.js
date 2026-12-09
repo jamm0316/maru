@@ -4614,25 +4614,34 @@ let fakeMemCache = null;
 // 비동기 읽기: 캐시에는 Promise 가 들어가므로 읽는 중에 온 요청은 같은 Promise 를 나눠 쓴다(중복 읽기 없음). 실패해도 거부하지 않고 빈 목록을 준다.
 const memListCache = L.ttlCache(L.MEMV_CACHE_TTL_MS, () => { const md = memDir(); return (md ? L.readMemoryFiles(md) : Promise.resolve({ items: [], skipped: 0 })).catch(() => ({ items: [], skipped: 0 })); });
 // 기억 알림: 기억 폴더의 파일 이름을 주기로 보고, 새로 생긴 파일만 화면에 알린다(제목·종류·slug 만 보낸다. 본문은 보내지 않는다)
-let memKnown = null; const memTries = new Map();
+let memKnown = null; const memTries = new Map(); let memMtimes = new Map();
+// 기억 파일 하나를 읽어 화면에 보낼 값(제목·종류·slug)으로. 링크·하드링크·읽기 실패는 null
+function memToastItem(md, n) {
+  try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); const it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; return it ? { slug: it.slug, type: it.type, name: it.name, titles: it.titles } : null; } } catch {}
+  return null;
+}
 function memWatch() {
   const md = memDir(); if (!md || !win || win.isDestroyed()) return;
   let names; try { names = fs.readdirSync(md); } catch { return; }
-  if (memKnown === null) { memKnown = new Set(L.memFileNames(names)); return; } // 첫 점검: 켤 때 있던 기억은 알리지 않는다
+  const cur = new Map(); // 수정 시각: 회고가 고친 기억을 「기억 보러가기」가 바로 열게 한다
+  for (const n of L.memFileNames(names)) { try { const st = fs.lstatSync(path.join(md, n)); if (st.isFile()) cur.set(n, st.mtimeMs); } catch {} }
+  if (memKnown === null) { memKnown = new Set(L.memFileNames(names)); memMtimes = cur; return; } // 첫 점검: 켤 때 있던 기억은 알리지 않는다
   const fresh = L.memNewNames(memKnown, names);
-  if (!fresh.length) return;
+  const changed = L.memChangedNames(memMtimes, cur).filter((n) => memKnown.has(n)); memMtimes = cur;
+  if (!fresh.length && !changed.length) return;
   const out = [];
   fresh.forEach((n, k) => {
     if (k >= L.MEM_TOAST_MAX) { memKnown.add(n); return; }
-    let it = null;
-    try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; } } catch { it = null; }
+    const it = memToastItem(md, n);
     if (!it) { const c = (memTries.get(n) || 0) + 1; if (c < L.MEM_TOAST_TRIES) { memTries.set(n, c); return; } } // 쓰는 중일 수 있다: 다음 점검에서 다시 본다
     memTries.delete(n); memKnown.add(n);
-    if (it) out.push({ slug: it.slug, type: it.type, name: it.name, titles: it.titles });
+    if (it) out.push(it);
   });
-  if (!out.length) return;
-  memListCache.reset(); memMetasCache.reset(); // 「기억 보러가기」가 새 기억을 바로 찾게 한다
-  sendToRenderer('mem:new', out);
+  const upd = changed.slice(0, L.MEM_TOAST_MAX).map((n) => memToastItem(md, n)).filter(Boolean);
+  if (!out.length && !upd.length) return;
+  memListCache.reset(); memMetasCache.reset(); // 「기억 보러가기」가 새 기억·고친 기억을 바로 찾게 한다
+  if (out.length) sendToRenderer('mem:new', out);
+  if (upd.length) sendToRenderer('mem:upd', upd); // 본문은 보내지 않는다
 }
 // 화면은 이 목록만 받는다(경로·파일 이름은 보내지 않는다). 기억 내용은 로그에 남기지 않는다.
 ipcMain.handle('memories:list', (e) => {

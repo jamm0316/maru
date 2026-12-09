@@ -215,7 +215,7 @@ for f in consolidate-prompt.md consolidate-prompt.en.md; do
   c=$(cat "$REPO/prompts/$f")
   checkall "$f: {{DIARY_DAYS}} 와 stage 경로" has "$c" '{{DIARY_DAYS}}' '&&' has "$c" '{{STAGE_DIR}}/diary/'
 done
-o=$(LIBRUN 'render_template "$1/prompts/consolidate-prompt.md" MEMORY_DIR=m STAGE_DIR=s DIARY_DAYS="$2" RECENT_MARKS=r OPEN_PROJECTS=o' "$REPO" "$D1"$'\n'"$D2")
+o=$(LIBRUN 'render_template "$1/prompts/consolidate-prompt.md" MEMORY_DIR=m STAGE_DIR=s DIARY_DAYS="$2" TODAY=2026-12-09 DUE30=2027-01-08 DUE90=2027-03-09 RECENT_MARKS=r OPEN_PROJECTS=o' "$REPO" "$D1"$'\n'"$D2")
 check "렌더링된 프롬프트에 날짜가 들어가고 자리표시자가 남지 않음" sh -c 'printf "%s" "$1" | grep -q "^$2$" && ! printf "%s" "$1" | grep -q "{{"' _ "$o" "$D2"
 
 echo "== 가드"

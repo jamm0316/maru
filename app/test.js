@@ -8850,8 +8850,8 @@ t('기억 알림: 새 기억 파일만 고르고 토스트 한 줄을 만든다(
   for (const k of ['mem.toast.one', 'mem.toast.many', 'mem.toast.go', 'mem.toast.close']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
   const fs = require('fs'); const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const main = rd('main.js'); const pre = rd('preload.js'); const ren = rd('renderer/renderer.js'); const html = rd('renderer/index.html');
-  assert.ok(/if \(memKnown === null\) \{ memKnown = new Set\(L\.memFileNames\(names\)\); return; \}/.test(main), '켤 때 있던 기억은 알리지 않는다');
-  assert.ok(/out\.push\(\{ slug: it\.slug, type: it\.type, name: it\.name, titles: it\.titles \}\)/.test(main), '본문은 화면에 보내지 않는다');
+  assert.ok(/if \(memKnown === null\) \{ memKnown = new Set\(L\.memFileNames\(names\)\); memMtimes = cur; return; \}/.test(main), '켤 때 있던 기억은 알리지 않는다');
+  assert.ok(/return it \? \{ slug: it\.slug, type: it\.type, name: it\.name, titles: it\.titles \} : null;/.test(main), '본문은 화면에 보내지 않는다');
   assert.ok(/if \(!\(SMOKE \|\| TEST_UI \|\| TEST_FX \|\| FAKE_PROJ \|\| FAKE_TALK\)\) setInterval\(memWatch, L\.MEM_TOAST_POLL_MS\)/.test(main), '시험 실행은 실제 기억 폴더를 보지 않는다');
   assert.ok(/ipcRenderer\.on\('mem:new'/.test(pre) && /window\.maru\.onMemNew\(/.test(ren) && /id="mem-toast"[^>]*role="status"[^>]*hidden/.test(html));
   assert.ok(/\$\('mem-toast-t'\)\.textContent = /.test(ren) && !/mem-toast[^;]*innerHTML/.test(ren), '제목은 textContent 로만 그린다');
@@ -9245,6 +9245,13 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.ok(!/\.read-(stop|wait-term|model)[^{]*\{[^}]*var\(--or/.test(css), '새 자리에 주황 없음');
   for (const k of ['ws.reveal', 'ws.reveal.aria', 'ws.reveal.fail', 'read.stop', 'read.stop.aria', 'read.wait.term', 'read.model.aria']) { assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k); if (k.startsWith('read.')) assert.ok(!/claude/i.test(I.t('ko', k) + I.t('en', k)), k); }
 });
+t('회고가 고친 기억: 있던 파일 중 수정 시각이 바뀐 것만, 최근 것부터(memChangedNames)', () => {
+  const prev = new Map([['a.md', 1], ['b.md', 2], ['c.md', 3], ['MEMORY.md', 1]]);
+  const cur = new Map([['a.md', 10], ['b.md', 2], ['c.md', 20], ['d.md', 30], ['MEMORY.md', 9], ['e.txt', 5]]);
+  assert.deepStrictEqual(L.memChangedNames(prev, cur), ['c.md', 'a.md'], '새 파일(d)·색인·기억 파일이 아닌 것은 넣지 않는다');
+  assert.deepStrictEqual(L.memChangedNames(prev, prev), []); assert.deepStrictEqual(L.memChangedNames(null, cur), []); assert.deepStrictEqual(L.memChangedNames(prev, new Map([['a.md', NaN]])), []);
+  assert.deepStrictEqual(L.memChangedNames(new Map([['x.md', 1], ['y.md', 1]]), new Map([['y.md', 5], ['x.md', 5]])), ['x.md', 'y.md'], '같은 시각이면 이름 순');
+});
 t('회고 완료 알림: 새 회고 완료만 한 번 알리고 새 기억 알림과 겹치면 알리지 않는다(memUpdVerdict)', () => {
   const now = new Date(2026, 11, 4, 12, 0, 0).getTime(); const at = (sec) => L.fmtLogAt(new Date(now - sec * 1000));
   const since = now - 3600 * 1000; const c = (sec) => ({ at: at(sec), code: 'reflect.commit' });
@@ -9260,11 +9267,13 @@ t('회고 완료 알림: 새 회고 완료만 한 번 알리고 새 기억 알�
   assert.deepStrictEqual(L.memUpdVerdict('', [c(L.MEM_UPD_FRESH_MS / 1000 + 30)], [], since, now), { seen: at(L.MEM_UPD_FRESH_MS / 1000 + 30), show: false }, '오래된 회고 완료는 본 것으로만 친다');
   assert.deepStrictEqual(L.memUpdVerdict('', [c(10)], [], now - 5000, now), { seen: at(10), show: false }, '화면이 켜지기 전의 회고 완료는 알리지 않는다'); assert.strictEqual(L.memUpdVerdict('', [c(10)], [], undefined, now).show, false);
   assert.strictEqual(L.memUpdVerdict(at(300), [{ at: 'bad', code: 'reflect.commit' }, null, 7], [], since, now).show, false); assert.strictEqual(L.memUpdVerdict(at(300), null, null, since, now).show, false);
-  for (const lg of I.LANGS) { assert.ok(I.STR[lg]['mem.toast.upd.some'], lg); assert.strictEqual(I.STR[lg]['mem.toast.upd'], undefined, '개수를 넣는 키는 만들지 않는다'); }
+  for (const lg of I.LANGS) { for (const k of ['mem.toast.upd.some', 'mem.toast.upd.one', 'mem.toast.upd.many']) assert.ok(I.STR[lg][k], lg + k); assert.ok(I.STR[lg]['mem.toast.upd.many'].includes('{n}') && I.STR[lg]['mem.toast.upd.one'].includes('{t}'), lg); }
   const fs = require('fs'); const path = require('path'); const rd = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const css = rd('renderer/style.css'); const ren = rd('renderer/renderer.js');
   const rule = /\.mem-toast-dot\.t-upd\{([^}]*)\}/.exec(css); assert.ok(rule && /var\(--soft\)/.test(rule[1]) && !/#[0-9a-fA-F]{3,8}\b|rgb\(/.test(rule[1]), '점 색은 :root 변수만 쓴다');
-  assert.ok(/\$\('mem-toast-dot'\)\.className = 'mem-toast-dot t-upd'/.test(ren) && /\$\('mem-toast-t'\)\.textContent = T\('mem\.toast\.upd\.some'\)/.test(ren));
+  assert.ok(/\$\('mem-toast-dot'\)\.className = 'mem-toast-dot t-upd'/.test(ren) && /\$\('mem-toast-t'\)\.textContent = v \? T\(v\.more > 0 \? 'mem\.toast\.upd\.many' : 'mem\.toast\.upd\.one'/.test(ren) && /: T\('mem\.toast\.upd\.some'\)/.test(ren), '고친 기억을 모르면 고정 문구');
+  assert.ok(/Lib\.memToastView\(upd \? memUpdItems\(\) : memToastItems, lang\)/.test(ren) && /if \(v\) Promise\.resolve\(p\)\.then\(\(\) => memView\.selectSlug\(v\.slug\)\)/.test(ren), '회고 완료 알림도 고친 기억을 연다');
+  assert.ok(/ipcRenderer\.on\('mem:upd'/.test(rd('preload.js')) && /window\.maru\.onMemUpd\(/.test(ren) && /sendToRenderer\('mem:upd', upd\)/.test(rd('main.js')));
   assert.ok(/if \(v\.show && !memToastItems\.length\) memUpdShow\(/.test(ren), '새 기억 알림이 떠 있으면 띄우지 않는다');
 });
 t('2순위 문구: 맥락 가져오기, 작업 공간과 홈 폴더, 기억 빈 상태 문구가 두 언어에 있다', () => {

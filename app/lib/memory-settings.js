@@ -320,6 +320,13 @@ function memNewNames(known, names) {
   if (!(known instanceof Set) || !Array.isArray(names)) return [];
   return names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md' && !known.has(n)).sort();
 }
+// 고쳐진 기억 파일: 지난 점검(prev)에도 있었고 수정 시각이 바뀐 이름. prev·cur 는 이름 -> mtimeMs 인 Map. 새 파일은 넣지 않는다(새 기억 알림이 맡는다). 최근에 고친 것이 앞
+function memChangedNames(prev, cur) {
+  if (!(prev instanceof Map) || !(cur instanceof Map)) return [];
+  const out = [];
+  for (const [n, t] of cur) if (typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md' && Number.isFinite(t) && prev.has(n) && prev.get(n) !== t) out.push(n);
+  return out.sort((a, b) => cur.get(b) - cur.get(a) || (a < b ? -1 : 1));
+}
 const memFileNames = (names) => (Array.isArray(names) ? names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md') : []);
 // 토스트 한 줄에 쓸 값: 첫 기억의 제목·종류와 나머지 수. 알릴 것이 없으면 null
 function memToastView(items, lang) {
@@ -820,7 +827,7 @@ function calChooseReader(i) {
 const api = {
   buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
-  graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memToastView,
+  graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,
   closeRequestAction, lookupWs, ringFrameInterval, WS_STATES, traySummary, trayTitle, trayTodoTitles, trayMenuModel, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,

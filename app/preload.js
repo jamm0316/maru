@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('maru', {
   // 기억 보기(읽기 전용): 인자 없음. main 이 읽어 정리한 목록만 받는다.
   getMemories: () => ipcRenderer.invoke('memories:list'),
   onMemNew: (cb) => { ipcRenderer.on('mem:new', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 기억 파일이 새로 생겼다(제목·종류·slug)
+  onMemUpd: (cb) => { ipcRenderer.on('mem:upd', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 있던 기억 파일이 고쳐졌다(제목·종류·slug, 최근 것이 앞)
   // 알림과 승인함: 종류('squad'|'skill')와 slug 문자열만 싣는다(내용·경로는 받지 않는다). main 이 자기 목록과 대조하고 설치·거절은 네이티브 확인 창을 띄운다.
   inboxDetail: (kind, slug) => ipcRenderer.invoke('inbox:detail', String(kind).slice(0, 8), String(slug).slice(0, 48)),
   inboxInstallSquad: (slug, digest) => ipcRenderer.invoke('inbox:install-squad', String(slug).slice(0, 48), typeof digest === 'string' ? digest.slice(0, 80) : ''), // digest: 화면에 보인 검증 결과의 것(main 이 64 hex 와 새 검사 결과를 대조한다)
