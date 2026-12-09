@@ -5531,7 +5531,11 @@ t('읽기 화면 답글: 말풍선 위 단추 상자에 반응·답글·복사 �
   assert.ok(/acts\.append\(rb\); if \(rp\) acts\.append\(rp\); if \(cp\) acts\.append\(cp\)/.test(src));
   assert.ok(src.includes("Lib.readReplySend(reply.text, outBase)"));
   assert.ok(src.includes("readNoteKey = 'replycmd'"));
-  assert.ok(/\.read-acts\{position:absolute;top:-18px/.test(css));
+  assert.ok(/\.read-acts\{position:absolute;top:-16px/.test(css));
+  // 상자(높이 = 단추 24 + 위아래 여백 2·2 + 테두리 1·1 = 30px)는 앞 항목과의 간격(18px)과 항목 위 여백(14px) 안에만 앉는다: 말풍선 글을 덮지 않는다
+  const gap = +/\.read-list\{[^}]*gap:(\d+)px/.exec(css)[1]; const pad = +/\.read-item\{position:relative;padding-top:(\d+)px/.exec(css)[1];
+  const top = -(+/\.read-acts\{position:absolute;top:-(\d+)px/.exec(css)[1]); const h = 24 + 2 * 2 + 2;
+  assert.ok(top >= -gap && top + h <= pad, 'top ' + top + ' h ' + h);
   for (const lg of I.LANGS) for (const k of ['read.reply.aria', 'read.reply.cancel', 'read.reply.label', 'read.input.replycmd', 'read.input.replylong']) assert.ok(I.STR[lg][k], lg + k);
 });
 t('readReactOf: 첫 줄·끝 줄의 반응 표지만 떼고, 이모지가 아니면 그대로 둔다(R42)', () => {

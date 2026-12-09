@@ -801,10 +801,11 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-chip.maru{border-color:var(--soft);cursor:default}
 button.read-chip{cursor:pointer}
 button.read-chip:hover,button.read-chip:focus-visible{border-color:var(--mute);outline:none}
-.read-item{position:relative}
-.read-acts{position:absolute;top:-18px;right:0;z-index:4;display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--line2);border-radius:10px;background:var(--box);box-shadow:0 2px 10px color-mix(in srgb,var(--shade) 30%,transparent);opacity:0;pointer-events:none;transition:opacity .12s} /* 말풍선 위 오른쪽에 뜨는 상자(R42·R43) */
+.read-item{position:relative;padding-top:16px} /* 단추 상자(높이 30px)가 앉을 자리: 목록 간격 18px + 이 16px(아래 2px 띄움). 상자가 이 말풍선도 앞 말풍선도 덮지 않는다 */
+.read-acts{position:absolute;top:-16px;right:0;z-index:4;display:flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line2);border-radius:10px;background:var(--box);box-shadow:0 2px 10px color-mix(in srgb,var(--shade) 30%,transparent);opacity:0;pointer-events:none;transition:opacity .12s} /* 말풍선 위 오른쪽에 뜨는 상자(R42·R43) */
+.read-item:not(.q) .read-acts{right:auto;left:0} /* 답변은 왼쪽 정렬이라 상자도 왼쪽 위: 위 질문의 상자와 헷갈리지 않게 */
 .read-item:hover .read-acts,.read-bar:focus-within .read-acts,.read-bar.open .read-acts{opacity:1;pointer-events:auto}
-.read-act-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:26px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--soft);font:inherit;cursor:pointer}
+.read-act-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:24px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--soft);font:inherit;cursor:pointer}
 .read-act-btn:hover,.read-act-btn:focus-visible{background:var(--box2);color:var(--ink);outline:none}
 .read-act-btn.done{color:var(--ink)}
 .read-act-btn.fail{color:var(--neg)}
