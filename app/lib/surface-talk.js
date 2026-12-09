@@ -20,7 +20,7 @@ const {
 } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const {
   readCleanSend, talkUserSys, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, readCanSend, readForceOk, readScreenOk, readCanSendFirst, readCanSendScreen,
-  promptBoxCheck, readFirstBase,
+  promptBoxCheck, readFirstBase, readCanSendForce, readForceBase, readScreenBase, readScreenCtx,
 } = isNode ? require('./list-send') : globalThis.MaruLibParts;
 
 // ---- 마크다운 해석(읽기 화면용). 글 -> 블록 목록. 렌더러는 textContent 로만 그리므로 이스케이프하지 않는다 ----
@@ -761,7 +761,7 @@ function talkMarks(lines) {
 }
 // @MX:ANCHOR [read-react] 답변의 반응 표지 줄 해석
 // @MX:SPEC docs/specs/reading-view.md
-// 마루의 이모지 반응(R39): 답변 글의 첫 줄이나 마지막 줄이 `<!-- maru-react: 👍 -->` 하나뿐이면 그 줄을 떼고 이모지를 돌려준다.
+// 마루의 이모지 반응(R41): 답변 글의 첫 줄이나 마지막 줄이 `<!-- maru-react: 👍 -->` 하나뿐이면 그 줄을 떼고 이모지를 돌려준다.
 // 이모지 글자(그림 문자·피부색·ZWJ·변형 선택자·국기 글자)만 받는다. 아니면 글을 그대로 두고 react 는 ''. 코드 블록 안의 줄은 첫·끝 줄이 될 수 없어(펜스가 감싼다) 따로 보지 않는다
 const READ_REACT_MAX = 32;
 const READ_REACT_LINE = /^<!--\s*maru-react:\s*(\S+)\s*-->$/;
@@ -840,7 +840,7 @@ function talkParse(text, opts) {
         if (items.length && userChars + nc > userTotalMax) { more = true; break; }
       } else {
         if (items.length && blocks >= blocksMax) { more = true; break; } // 이미 상한: 답변을 해석하지 않고 멈춘다
-        const rx = c.lost ? { text: '', react: '' } : readReactOf(c.text); // 마루의 반응 표지 줄은 그리지 않고 react 로 넘긴다(R39)
+        const rx = c.lost ? { text: '', react: '' } : readReactOf(c.text); // 마루의 반응 표지 줄은 그리지 않고 react 로 넘긴다(R41)
         const m = c.lost ? { blocks: [], truncated: false } : mdParse(rx.text);
         it = { role: 'assistant', at: c.at, blocks: m.blocks, truncated: m.truncated };
         if (rx.react) it.react = rx.react;
@@ -1259,11 +1259,52 @@ function actSummary(items, conv) {
     return { count: turn.length, ms: Math.max(0, last.at * 1000 - q.at * 1000) };
   } catch { return null; }
 }
-// 이미지 보내기의 진입 판정(순수). can = readCanSend 또는 첫 메시지 길의 결과, ctx = readCtxOf 의 결과. 통과해도 Enter 직전 판정(readFirstBase)의 공통 조건을 못 넘으면 img-nosession
-function imgGateVerdict(can, ctx) {
+// 이미지 보내기가 따를 길(순수). 원칙: 읽기 화면에서 보내면 글과 똑같이 터미널 입력줄로 간다. 그래서 글과 같은 길 판정(readSendRoute)을 쓴다.
+//   plain  readCanSend 통과. 공통 조건은 readForceBase(claudeUp 을 보지 않는다: 시작 때 되살린 작업 공간은 늘 거짓이다)
+//   first  훅 기록이 없는 첫 메시지. 공통 조건은 readFirstBase 그대로
+//   force  답변 뒤 터미널 입력·쓰던 글(R26). 입력줄에 글이 있으면 지우고 보낸다
+//   screen 화면 확인 길(R34). 입력줄에 글이 있으면 지우고 보낸다
+//   busy   작업 중: Claude Code 의 대기열에 넣는다(readCanSendBusy). stopped Esc 로 멈춘 턴: 바로 보낸다(readCanSendStopped). 두 길의 판정은 main 이 한다(활동 기록·멈춤 정보가 필요하다)
+// 반환 { ok:true, mode } | { ok:false, reason }. deny 길은 글의 거부 이유를 그대로 돌려준다
+const IMG_MODES = ['plain', 'first', 'force', 'screen', 'busy', 'stopped'];
+function imgSendPlan(c, stopOk) {
   try {
+    const r = readSendRoute(c, stopOk);
+    if (r.route === 'plain' || r.route === 'force' || r.route === 'screen') return { ok: true, mode: r.route };
+    if (r.route === 'busy' || r.route === 'stopped') return { ok: true, mode: r.route }; // 작업 중이면 대기열에, Esc 로 멈춘 턴이면 바로 보낸다(글과 같다)
+    if (r.route === 'first') return r.first.ok || r.first.reason === 'settling' ? { ok: true, mode: 'first' } : { ok: false, reason: r.first.reason === 'touched' ? 'first-touched' : r.first.reason };
+    return r.can && r.can.ok === false ? r.can : { ok: false, reason: 'img-nosession' };
+  } catch { return { ok: false, reason: 'img-nosession' }; }
+}
+// 그 길의 진입 판정(쓰기 직전마다 다시 본다)
+function imgModeGate(mode, c) {
+  if (mode === 'plain') return readCanSend(c);
+  if (mode === 'first') { const r = readCanSendFirst(c); return r && r.ok === false && r.reason === 'touched' ? { ok: false, reason: 'first-touched' } : r; }
+  if (mode === 'force') return readCanSendForce(c);
+  if (mode === 'screen') return readCanSendScreen(c);
+  return { ok: false, reason: 'img-nosession' };
+}
+// 그 길의 공통 조건(null 이면 통과)과 Enter 직전 판정(firstSendVerdict)에 넘길 문맥
+function imgModeBase(mode, c) {
+  if (!c || typeof c !== 'object') return 'nosession';
+  if (mode === 'first') return readFirstBase(c);
+  if (mode === 'plain' || mode === 'force') return readForceBase(c);
+  if (mode === 'screen') return readScreenBase(c);
+  return 'nosession';
+}
+function imgModeCtx(mode, c) {
+  if (!c || typeof c !== 'object') return c;
+  if (mode === 'plain' || mode === 'force') return { ...c, claudeUp: true };
+  if (mode === 'screen') return readScreenCtx(c);
+  return c;
+}
+// 이미지 보내기의 진입 판정(순수). can = 그 길의 판정 결과, ctx = readCtxOf 의 결과, mode = imgSendPlan 의 길(없으면 first: 가장 엄격).
+// 통과해도 그 길의 공통 조건(imgModeBase)을 못 넘으면 img-nosession
+function imgGateVerdict(can, ctx, mode) {
+  try {
+    const m = IMG_MODES.includes(mode) ? mode : 'first';
     if (!can || typeof can !== 'object' || can.ok !== true) return can && typeof can === 'object' && can.ok === false ? can : { ok: false, reason: 'img-nosession' };
-    if (!ctx || typeof ctx !== 'object' || readFirstBase(ctx)) return { ok: false, reason: 'img-nosession' };
+    if (!ctx || typeof ctx !== 'object' || imgModeBase(m, ctx)) return { ok: false, reason: 'img-nosession' };
     return can;
   } catch { return { ok: false, reason: 'img-nosession' }; }
 }
@@ -1614,7 +1655,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
