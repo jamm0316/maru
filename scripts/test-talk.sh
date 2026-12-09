@@ -623,6 +623,14 @@ tla pre Bash t2 "{}"
 tl user "$(UIN '질문')"
 check "다른 세션의 활동 파일은 비우지 않음" [ -s "$APP/other-sess-123.act.jsonl" ]
 clean
+tla pre Agent g1 "{'description':'앞 턴 에이전트','subagent_type':'Explore'}"; tla post Agent g1 "{}" "{'tool_response':{'agentId':'ax1'}}"
+tla pre Agent g2 "{'description':'안 끝난 호출'}"
+tla pre Read s1 "{'file_path':'/a/b.md'}" "{'agent_id':'ax1'}"
+tla pre Bash t9 "{'description':'메인 일'}"; tla post Bash t9 "{}"
+"$REAL_PY" -I -c 'import json,sys,time;p=sys.argv[1];o={"v":1,"at":time.time()-4000,"k":"pre","id":"old","tool":"Agent","sum":"오래된"};q=dict(o,k="post");open(p,"a").write(json.dumps(o)+"\n"+json.dumps(q)+"\n")' "$AF"
+tl user "$(UIN '다음 질문')"
+check "user: 30분 안의 끝난 Agent 호출 짝만 남김(안 끝난 호출·서브에이전트 호출·메인 호출·오래된 호출은 버림)" [ "$(aq '[(l["k"], l["id"]) for l in lines]')" = "[('pre', 'g1'), ('post', 'g1')]" ]
+clean
 
 echo "== 활동 기록: 병렬 실행"
 # 입력을 미리 만들어 두고 pre 40개를 동시에 돌린다(한 줄이 PIPE_BUF 안이라 O_APPEND 한 번의 write 로 섞이지 않아야 한다)

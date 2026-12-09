@@ -21,7 +21,7 @@
 #     셋 다 찾으면 sum 이 빈 pre 줄 또는 ms 없는 post 줄을 쓰고 못 찾으면 쓰지 않는다. 1MB 미만의 깨진 JSON 은 쓰지 않는다.
 #     평소에는 파일을 읽지 않고 O_APPEND 로 한 줄만 덧붙인다. 크기가 16KB(이 스크립트의 가장 짧은 줄 59바이트 x 300줄 보다 작은 값)를 넘을 때만 잠금을 잡고 읽어
 #     300줄 또는 256KB 를 넘으면 앞에서부터 버려 250줄·200KB 이하로 줄인다. 잠금은 <세션 id>.act.lock(모드 600, 링크 거부, flock LOCK_EX|LOCK_NB 를 0.5초까지 재시도).
-#     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음). 잠금 파일은 지우지 않는다.
+#     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음. 30분 안의 끝난 Agent·Task 호출 줄은 32줄까지 남긴다). 잠금 파일은 지우지 않는다.
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
 #     post 에서 도구가 AskUserQuestion 이면 기록 파일 <session_id>.talk.jsonl 에 표지 한 줄도 덧붙인다(기록 파일이 있을 때만):
 #     {"v":1,"at":<초>,"role":"mark","kind":"ask","qa":[{"q":"<질문 300자까지>","a":"<고른 답 500자까지>"}]}   (질문 4개까지. 선택지 목록·설명은 쓰지 않는다)
@@ -675,7 +675,7 @@ else:
 data = (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 if role == "user":
-    # 새 질문이 오면 그 세션의 활동 기록(.act.jsonl)을 비운다(한 턴의 활동만 담는다). 없으면 만들지 않고, 링크·일반 파일이 아니면 건드리지 않는다.
+    # 새 질문이 오면 그 세션의 활동 기록(.act.jsonl)을 비운다(한 턴의 활동만 담는다). 단 30분 안의 끝난 Agent·Task 호출 줄은 남긴다(작업 중인 에이전트의 설명, R44). 없으면 만들지 않고, 링크·일반 파일이 아니면 건드리지 않는다.
     # 줄이기(pre·post)와 겹치지 않게 <세션 id>.act.lock 에 잠금을 건다(0.5초까지 다시 시도, 못 잡아도 비운다). 잠금 파일은 지우지 않고 둔다(크기 0).
     apath = os.path.join(dirpath, sid + ".act.jsonl")
     lfd = None
@@ -697,7 +697,41 @@ if role == "user":
                         time.sleep(0.01)
             except Exception:
                 pass
-            os.close(os.open(apath, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW))
+            keep = b""
+            try:
+                # 앞 턴에 띄운 에이전트의 설명(R44): 30분 안의 끝난(pre·post 짝) Agent·Task 호출 줄만 남긴다(최대 32줄). 서브에이전트 안 호출(ag)은 남기지 않는다
+                if os.lstat(apath).st_size <= 4 * 1024 * 1024:
+                    rfd = os.open(apath, os.O_RDONLY | os.O_NOFOLLOW)
+                    try:
+                        with os.fdopen(rfd, "rb") as rf:
+                            rows = rf.read().split(b"\n")
+                    except Exception:
+                        rows = []
+                    lim = time.time() - 1800
+                    cand = []
+                    for ln in rows:
+                        try:
+                            j = json.loads(ln)
+                        except Exception:
+                            continue
+                        if (isinstance(j, dict) and j.get("tool") in ("Agent", "Task") and "ag" not in j
+                                and j.get("k") in ("pre", "post") and isinstance(j.get("at"), (int, float)) and j["at"] >= lim
+                                and isinstance(j.get("id"), str)):
+                            cand.append((j["id"], j["k"], ln))
+                    pre_ids = {i for i, k, _ in cand if k == "pre"}
+                    post_ids = {i for i, k, _ in cand if k == "post"}
+                    both = pre_ids & post_ids
+                    kept = [ln for i, k, ln in cand if i in both][-32:]
+                    if kept:
+                        keep = b"\n".join(kept) + b"\n"
+            except Exception:
+                keep = b""
+            wfd = os.open(apath, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+            try:
+                if keep:
+                    os.write(wfd, keep)
+            finally:
+                os.close(wfd)
     except Exception:
         pass
     finally:
