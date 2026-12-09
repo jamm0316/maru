@@ -7150,6 +7150,19 @@ t('작업 중·멈춘 뒤 보내기: 되살린 작업 공간(claudeUp 거짓)도
   assert.strictEqual(L.busyUpCtx(null), null);
   assert.deepStrictEqual(L.imgSendPlan(c, false), { ok: true, mode: 'busy' }); assert.deepStrictEqual(L.imgSendPlan(c, true), { ok: true, mode: 'stopped' });
 });
+t('Esc 로 끊은 턴: 직전에 보낸 글을 읽기 입력창에 되돌린다(escBackView·연결)', () => {
+  const now = 1e12;
+  assert.deepStrictEqual(L.escBackView(now - 5000, now, true, '글'), { at: now - 5000, text: '글' });
+  assert.strictEqual(L.escBackView(now - 5000, now, false, '글'), null); // 끊긴 것으로 확인되지 않았다
+  assert.strictEqual(L.escBackView(now - L.ESC_BACK_MS - 1, now, true, '글'), null); // 오래됐다
+  assert.strictEqual(L.escBackView(0, now, true, '글'), null); assert.strictEqual(L.escBackView(now, now, true, null), null); assert.strictEqual(L.escBackView(now, now, true, '  '), null);
+  assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(L.READ_SEND_MAX + 5)).text.length, L.READ_SEND_MAX);
+  const main = fs.readFileSync(path.join(__dirname, 'main.js'), 'utf8'); const ren = fs.readFileSync(path.join(__dirname, 'renderer', 'renderer.js'), 'utf8');
+  assert.ok(main.includes("const back = clean ? talkLastUserTextOf(w) : null;") && main.includes('return back ? { ok: true, restored: back } : { ok: true };'), '읽기 화면 멈추기: 상자가 비었어도 직전 글을 돌려준다');
+  assert.ok(main.includes('eb: w.id === activeId && w.term ? escBackOf(w, now) : null') && main.includes('L.escInterrupted(readAgentState(w), w.escAt, now)'));
+  const tick = ren.slice(ren.indexOf('function readEscBackTick('), ren.indexOf('async function readStopNow('));
+  assert.ok(tick.includes("readTa.value !== '' || readAtts.length > 0) return;") && tick.includes('readEscBackSeen.set(aw.id, eb.at)') && !tick.includes('window.maru'), '입력창이 비었을 때 한 번만 채우고 터미널에는 쓰지 않는다');
+});
 t('promptBoxImages: 표시 개수와 글을 화면으로 확인', () => {
   const B = '─'.repeat(40); const NB = ' ';
   const box = (row, extra, plainRow) => { const lines = ['앞선 출력', '', B, row, B, '  [model] | [folder]', '  ⏵⏵ auto mode on']; const plain = lines.slice(); plain[3] = plainRow === undefined ? row : plainRow; return { lines, plain, cursorX: 8, cursorY: 3, rows: lines.length, cols: 80, ...extra }; };
