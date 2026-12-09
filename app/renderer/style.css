@@ -1238,28 +1238,44 @@ button.read-chip:hover,button.read-chip:focus-visible{border-color:var(--mute);o
 .read-paste-acts{display:flex;gap:8px}
 .read-paste-pre{margin:0;max-height:220px;overflow:auto;padding:8px 10px;border:1px solid transparent;border-radius:8px;background:var(--box2);color:var(--soft);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .read-status[hidden]{display:none}
-.read-act{flex:none;width:100%;max-width:100%;display:flex;flex-direction:column;gap:8px;border:1px solid transparent;border-radius:10px;padding:10px 14px;font-size:13px;line-height:1.5;color:var(--soft);background:var(--box);min-width:0}
+/* 활동 상자: 테두리 상자 대신 한 줄 머리(돌아가는 고리 + 작업 중 · 지난 시간) 아래로 단계가 세로선에 매달린다 */
+.read-act{flex:none;width:100%;max-width:100%;display:flex;flex-direction:column;gap:6px;padding:4px 0 2px;font-size:13px;line-height:1.5;color:var(--soft);min-width:0}
 .read-act[hidden]{display:none}
-.read-act-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
-.read-act-t{color:var(--ink);font-weight:700}
-.read-act-el{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.read-act-head{display:flex;justify-content:flex-start;align-items:center;gap:8px;min-width:0}
+.read-act-head::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--line2);border-top-color:var(--ink);animation:sbspin .9s linear infinite}
+.read-act-t{color:var(--soft);font-weight:500}
+.read-act-el{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read-act-el:not(:empty)::before{content:"·";margin-right:8px;color:var(--line2)}
+.read-act-rows-host{margin-left:5px;padding-left:15px;border-left:1px solid var(--line);min-width:0}
+.read-act-rows-host:empty{display:none}
 .read-act-list{display:flex;flex-direction:column;gap:4px;min-width:0}
-.read-act-rows{display:flex;flex-direction:column;gap:2px;min-width:0}
-.read-act-fold{align-self:flex-start;font:inherit;font-size:12px;color:var(--soft);background:transparent;border:0;padding:0;cursor:pointer}
-.read-act-fold:hover{color:var(--ink)}
+.read-act-rows{display:flex;flex-direction:column;gap:3px;min-width:0}
+.read-act-fold{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;cursor:pointer}
+.read-act-fold::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.read-act-fold[aria-expanded=true]::before{transform:rotate(45deg)}
+.read-act-fold:hover{color:var(--soft)}
 .read-act-fold:focus-visible,.read-act-sum:focus-visible{outline:2px solid var(--or);outline-offset:2px;border-radius:4px}
-.read-act-row{display:grid;grid-template-columns:1.3em 6.5em minmax(0,1fr) auto;gap:8px;align-items:baseline;min-width:0}
-.read-act-st{text-align:center;color:var(--mute);font-size:12px}
-.read-act-st.is-run{color:var(--ink);animation:pulse 1.4s ease-in-out infinite}
-.read-act-st.is-err{color:var(--bg);background:var(--ink);border-radius:3px;font-weight:700;line-height:1.3}
+.read-act-row{display:grid;grid-template-columns:14px 6.5em minmax(0,1fr) auto;gap:10px;align-items:center;min-width:0;font-size:12.5px}
+/* 상태 표시: 글자(✓ ● – !)는 읽기 이름(aria-label)만 남기고 동그라미로 그린다 */
+.read-act-st{position:relative;width:14px;height:14px;box-sizing:border-box;border-radius:50%;font-size:0;color:transparent;align-self:center}
+.read-act-st.is-ok{background:var(--box2)}
+.read-act-st.is-ok::after{content:"";position:absolute;left:4.5px;top:2.5px;width:3px;height:6px;border-right:1.5px solid var(--soft);border-bottom:1.5px solid var(--soft);transform:rotate(45deg)}
+.read-act-st.is-run{border:1.5px solid var(--line2);border-top-color:var(--ink);animation:sbspin .9s linear infinite}
+.read-act-st.is-none{border:1.5px dashed var(--line2)}
+.read-act-st.is-err{background:color-mix(in srgb,var(--ink) 85%,transparent)}
+.read-act-st.is-err::after{content:"!";position:absolute;inset:0;font-size:10px;font-weight:700;line-height:14px;text-align:center;color:var(--bg)}
 .read-act-k{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.read-act-s{color:var(--soft);overflow-wrap:anywhere;min-width:0}
+.read-act-s{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.read-act-row.is-run .read-act-k,.read-act-row.is-run .read-act-s{color:var(--ink)}
 .read-act-row.is-err .read-act-s{color:var(--ink)}
-.read-act-ms{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
-.read-peek{border:1px dashed var(--mute);border-radius:6px;padding:6px 10px;min-width:0}
+.read-act-sumd .read-act-s{white-space:normal;overflow-wrap:anywhere}
+.read-act-ms{color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;opacity:.75}
+/* 터미널 미리보기: 점선 상자 대신 세로선 아래의 흐린 글. 위쪽이 옅어지며 사라진다 */
+.read-peek{margin-left:5px;padding:2px 0 2px 15px;border-left:1px solid var(--line);min-width:0}
 .read-peek[hidden]{display:none}
-.read-peek-l{margin:0 0 4px;font-size:11px;letter-spacing:1px;color:var(--mute)}
-.read-peek-pre{margin:0;font:12px/1.5 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute);white-space:pre;overflow:hidden;text-overflow:clip}
+.read-peek-l{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:11px;color:var(--mute)}
+.read-peek-l::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--soft);animation:pulse 1.4s ease-in-out infinite}
+.read-peek-pre{margin:0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--box) 50%,transparent);font:11.5px/1.55 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute);white-space:pre;overflow:hidden;text-overflow:clip;-webkit-mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px);mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px)}
 .read-act-sumwrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0;max-width:100%}
 .read-act-sum{font:inherit;font-size:12px;color:var(--mute);background:transparent;border:1px solid var(--line2);border-radius:12px;padding:2px 10px;cursor:pointer}
 .read-act-sum:hover{color:var(--soft);border-color:var(--mute)}
