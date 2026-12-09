@@ -208,7 +208,9 @@ mem_strip_verified() {
   [ -f "$_maru_lib/memmeta.py" ] || { type log >/dev/null 2>&1 && log "memmeta.py 없음 — verified 정리 실패"; return 1; }
   out=$(python3 -I "$_maru_lib/memmeta.py" strip-verified "$2" "$1" --model 2>&1 >/dev/null) || {
     type log >/dev/null 2>&1 && log "verified 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
-  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "verified 제거: ${l#verified 정리: }"; done; }
+  # 사유 줄은 고정 접두어 "verified 정리: " 로 시작한다. 그 밖의 줄(파이썬 경고 등)은 일반 로그로만 남긴다
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do
+    case $l in "verified 정리: "*) log "verified 제거: ${l#verified 정리: }";; *) log "memmeta: $l";; esac; done; }
   txn_after "$1" "$2"
   return 0
 }

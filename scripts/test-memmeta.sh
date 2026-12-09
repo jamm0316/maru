@@ -96,6 +96,27 @@ badf "generated 형식 오류" '  generated: someone@2026-12-03'
 badf "같은 키 두 번" $'  status: stable\n  status: deprecated'
 badf "비밀값 모양 출처" '  sources: [url:sk-abcdefghijklmnopqrstuvwxyz0123456789]'
 badf "비밀값 모양 출처(긴 영숫자)" '  sources: [file:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop12]'
+# 비밀값 검사: 형식이 정해진 접두어는 건너뛰고 file:/url: 은 조각마다 본다
+good "notion 32자 16진수 id" '  sources: [notion:431cda6b86ff80e3a6afdfdfe904ef43]'
+good "점 없는 긴 file 경로" '  sources: [file:/Us''ers/x/maru-wt/maru-split-big-files/app/lib/x]'
+good "일반 url" '  sources: [url:https://example.com/docs/a-b/c?page=2]'
+good "session 8자·pr·jira·journal·user 날짜" '  sources: [session:c0958fbb, pr:robi-g-gateway#61, jira:ABC-123, journal:2026-12-03, user:2026-12-09]'
+badf "url 쿼리에 token=" '  sources: [url:https://example.com/a?token=abc123]'
+badf "url 쿼리에 api_key=" '  sources: [url:https://example.com/a?x=1&api_key=abc]'
+badf "url 에 user:pass@" '  sources: [url:https://user:pass@example.com/a]'
+badf "file 경로 조각이 긴 영숫자" '  sources: [file:/a/b/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnop12/c]'
+badf "url 경로에 sk- 토큰" '  sources: [url:https://example.com/sk-abcdefghijklmnopqrstuvwxyz0123]'
+# metadata: 블록 두 번(둘째 블록에 verified 를 숨기는 우회)
+d="$T/dblk"; mkdir -p "$d"; printf '%s\n' '---' 'name: a' 'metadata:' '  type: user' 'metadata:' '  verified: user@2026-12-09' '---' 'x' > "$d/a.md"
+"$PY" -I "$MM" check "$d" >"$T/chk.out" 2>&1; rc=$?
+check "metadata: 블록이 두 번이면 실패(종료 1)" [ "$rc" = 1 ]
+check "metadata: 블록이 두 번이면 사유에 '두 번'" has "$(cat "$T/chk.out")" "두 번"
+# 옛 형식 기억(CRLF, 머리말 없음, 새 키 없이 다른 metadata 키만)은 통과
+d="$T/old"; mkdir -p "$d"
+printf -- '---\r\nname: a\r\nmetadata:\r\n  type: user\r\n  tags: [x]\r\n---\r\n본문\r\n' > "$d/crlf.md"
+printf '%s\n' '머리말 없는 기억' > "$d/nohead.md"
+printf '%s\n' '---' 'name: o' 'metadata:' '  type: feedback' '  title_ko: 제목' '---' 'x' > "$d/other.md"
+"$PY" -I "$MM" check "$d" >"$T/chk.out" 2>&1; check "옛 형식(CRLF·머리말 없음·다른 키만) check 통과" [ $? = 0 ]
 # 출력 형식·종료 코드
 d="$T/fmt"; mk "$d" a.md '  status: draft'; out=$("$PY" -I "$MM" check "$d"); rc=$?
 check "실패 출력은 한 줄 '<파일>: <사유>' 이고 종료 1" [ "$rc" = 1 ] && [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 1 ] && has "$out" "a.md: "
@@ -156,6 +177,24 @@ printf -- '---\r\nname: a\r\nmetadata:\r\n  verified: user@2026-12-08\r\n  tags:
 snap_run "$s" "$d" --model >/dev/null
 check "CRLF 파일에서 줄 끝 형식 유지" [ "$(printf -- '---\r\nname: a\r\nmetadata:\r\n  tags: [x]\r\n---\r\n본문 바뀜\r\n' | cksum)" = "$(cksum < "$d/a.md")" ]
 
+# metadata 블록이 사라져 되돌릴 수 없으면 "복원"이라고 하지 않는다
+d="$T/m2d"; s="$T/s2d"; rm -rf "$d" "$s"; mk "$d" a.md '  verified: user@2026-12-08' 'x'; cp -Rp "$d" "$s"
+printf '%s\n' '---' 'name: a' '---' 'x' > "$d/a.md"
+snap_run "$s" "$d" --model >/dev/null
+check "블록이 사라지면 '복원' 대신 되살리지 못했다고 적음" sh -c '! grep -q "이전 값으로 복원" "$1" && grep -q "되살리지 못함" "$1"' _ "$T/sv.err"
+d="$T/m2e"; s="$T/s2e"; rm -rf "$d" "$s"; mk "$d" a.md '  verified: user@2026-12-08' 'x'; cp -Rp "$d" "$s"
+mk "$d" a.md '  verified: user@2026-12-09' 'x'
+snap_run "$s" "$d" --model >/dev/null
+check "실제로 복원했을 때만 '이전 값으로 복원'" grep -q '이전 값으로 복원' "$T/sv.err"
+# lib.sh: 사유 줄만 "verified 제거:" 로 남기고 다른 stderr 줄은 "memmeta:" 로 남긴다
+d="$T/m2f"; mkdir -p "$T/fl" "$d" "$T/s2f"; mk "$d" n.md '  verified: user@2026-12-09' 'y'
+{ printf '%s\n' 'import sys; print("DeprecationWarning: 시험 경고", file=sys.stderr)'; cat "$MM"; } > "$T/fl/memmeta.py"
+o=$(LIBRUN '_maru_lib=$1; mem_strip_verified "$2" "$3"; echo "rc=$?"' "$T/fl" "$d" "$T/s2f")
+check "사유 줄은 'verified 제거: n.md'" has "$o" "LOG: verified 제거: n.md"
+check "그 밖의 stderr 줄은 'memmeta:' 로 남음" has "$o" "LOG: memmeta: DeprecationWarning"
+check "경고가 있어도 rc=0" has "$o" "rc=0"
+check "경고 줄에 'verified 제거' 가 붙지 않음" sh -c '! printf "%s\n" "$1" | grep "DeprecationWarning" | grep -q "verified 제거"' _ "$o"
+
 echo "== T3 보관"
 reset3() { rm -rf "$MEM" "$DATA/state" "$DATA/logs"; mkdir -p "$MEM" "$DATA/state" "$DATA/logs"; printf '%s\n' '# 색인' '' '## 기본' '- [keep](keep.md) — 남김' > "$MEM/MEMORY.md"; mk "$MEM" keep.md '  status: stable'; }
 DEP='  status: deprecated'
@@ -171,6 +210,13 @@ o=$(LIBRUN 'mem_validate "$MEM" 1; echo "rc=$?"'); check "archive/ 는 mem_valid
 reset3; mk "$MEM" old.md "$DEP"; mk "$MEM" other.md ''; { printf '\n%s\n' '## 섞임'; idx old; printf '%s\n' '- [other](other.md) — 남김'; } >> "$MEM/MEMORY.md"; age "$MEM/old.md" 20
 LIBRUN 'mem_archive_deprecated' >/dev/null
 check "제목 아래 다른 줄이 있으면 제목 유지" grep -q '## 섞임' "$MEM/MEMORY.md" && [ -f "$MEM/archive/old.md" ]
+# H1(# ) 제목은 빈 제목 삭제 대상이 아니다
+reset3; mk "$MEM" old.md "$DEP"; printf '%s\n' '# 폐기 모음' "$(idx old)" > "$MEM/MEMORY.md"; printf '%s\n' '- [keep](keep.md) — 남김' >> "$MEM/MEMORY.md"; age "$MEM/old.md" 20
+LIBRUN 'mem_archive_deprecated' >/dev/null
+check "색인 줄만 지우고 H1 제목은 남김" [ -f "$MEM/archive/old.md" ] && grep -qx '# 폐기 모음' "$MEM/MEMORY.md" && ! grep -q 'old.md' "$MEM/MEMORY.md"
+reset3; mk "$MEM" old.md "$DEP"; printf '%s\n' '# 맨 위 제목' '' > "$MEM/MEMORY.md"; idx old >> "$MEM/MEMORY.md"; printf '%s\n' '## 기본' '- [keep](keep.md) — 남김' >> "$MEM/MEMORY.md"; age "$MEM/old.md" 20
+LIBRUN 'mem_archive_deprecated' >/dev/null
+check "H1 바로 아래 색인만 있다가 비어도 H1 은 남김" grep -qx '# 맨 위 제목' "$MEM/MEMORY.md"
 # 13일이면 그대로
 reset3; mk "$MEM" young.md "$DEP"; idx young >> "$MEM/MEMORY.md"; age "$MEM/young.md" 13
 LIBRUN 'mem_archive_deprecated' >/dev/null
@@ -224,6 +270,40 @@ check "되돌림 없음" sh -c '! grep -q "되돌림" "$1"' _ "$L"
 reset3; mkdir -p "$MEM/journal"; printf '%s\n' "## 09:00" '- [한 일] (9) 시험 항목이다' > "$MEM/journal/$TODAYI.md"; : > "$L"
 out=$(dream_run FAKE_BAD=1); rc=$?
 check "모델이 형식이 틀린 새 키를 쓰면 이번 실행을 되돌림(R3)" [ ! -e "$MEM/broken.md" ] && [ ! -e "$MEM/fresh.md" ] && grep -q '되돌림(변경 폐기' "$L" && grep -q 'broken.md: ' "$L"
+
+# reflect.sh 연동: 가짜 모델이 verified 를 쓴 기억을 만들면 설치 뒤 verified 만 없다
+cat > "$T/reflectmodel.sh" <<'EOS3'
+#!/bin/bash
+printf '%s\n' '---' 'name: rfresh' 'description: 새 기억' 'metadata:' '  type: user' '  generated: reflect@2026-12-09' '  verified: user@2026-12-09' '---' '새 본문' > "$FAKE_MEM/rfresh.md"
+printf '%s\n' '- [rfresh](rfresh.md) — 새 기억' >> "$FAKE_MEM/MEMORY.md"
+echo "변경 없음"
+exit 0
+EOS3
+chmod +x "$T/reflectmodel.sh"
+REFSID=$(printf 'aaaaaaaa-bbbb-cccc-dddd-%012d' 1)
+mkdir -p "$PROJ/-fake"
+"$PY" - "$PROJ/-fake/$REFSID.jsonl" <<'PY'
+import json, sys
+with open(sys.argv[1], "w") as o:
+    for i in range(3):
+        o.write(json.dumps({"type": "user", "cwd": "/x", "message": {"role": "user", "content": "요청 %d" % i}}) + "\n")
+        o.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "답 %d" % i}]}}) + "\n")
+PY
+refl_run() { run_env REFLECT_FAKE_MODEL="$T/reflectmodel.sh" REFLECT_ALLOW_FAKE=yes-i-am-testing FAKE_MEM="$MEM" ${1:+MARU_HOME="$1"} -- bash "${2:-$REPO}/scripts/reflect.sh" --run "$PROJ/-fake/$REFSID.jsonl" "$REFSID"; }
+reset3; : > "$DATA/logs/reflect.log"
+out=$(refl_run); rc=$?
+check "reflect: 모델이 새 기억에 쓴 verified 만 지워짐" [ -f "$MEM/rfresh.md" ] && ! grep -q verified "$MEM/rfresh.md" && grep -q 'generated: reflect@2026-12-09' "$MEM/rfresh.md"
+check "reflect: 로그에 'verified 제거: rfresh.md'" grep -q 'verified 제거: rfresh.md' "$DATA/logs/reflect.log"
+check "reflect: 되돌림 없음" sh -c '! grep -q "되돌림" "$1"' _ "$DATA/logs/reflect.log"
+# strip-verified 가 오류로 끝나면(종료 2) 실행이 되돌려진다
+R2=$T/repo2; rm -rf "$R2"; mkdir -p "$R2"; cp -Rp "$REPO/scripts" "$REPO/prompts" "$R2/"
+printf '%s\n' 'import sys' 'sys.exit(2)' > "$R2/scripts/memmeta.py"
+o=$(LIBRUN '_maru_lib=$1; mem_strip_verified "$2" "$3"; echo "rc=$?"' "$R2/scripts" "$d" "$T/s2f")
+check "strip-verified 가 오류면 mem_strip_verified 는 1 로 끝남" has "$o" "rc=1"
+check "strip-verified 오류가 로그에 남음" has "$o" "verified 정리 오류"
+reset3; : > "$DATA/logs/reflect.log"
+out=$(refl_run "$REPO" "$R2"); rc=$?
+check "reflect: strip-verified 오류면 이번 실행을 되돌림(새 기억 없음)" [ ! -e "$MEM/rfresh.md" ] && grep -q '되돌림(변경 폐기, 커밋 없음): verified 정리 실패' "$DATA/logs/reflect.log"
 
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"

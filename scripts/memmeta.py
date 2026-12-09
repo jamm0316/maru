@@ -95,6 +95,7 @@ def read_meta(path):
             multi.append(last)
     meta["__dups__"] = dups
     meta["__multi__"] = multi
+    meta["__blocks__"] = sum(1 for i in range(1, close) if lines[i].rstrip("\r \t") == "metadata:")
     return meta
 
 
@@ -119,12 +120,34 @@ def _looks_secret(s):
     return looks_secret(s)
 
 
+# 형식이 정해진 출처는 그 형식에 맞으면 비밀값 검사를 건너뛴다(32자 16진수 notion id 등이 비밀값으로 오인되지 않게)
+_FIXED_SRC_RE = re.compile(
+    r"git:[0-9a-f]{7,40}|notion:[0-9a-fA-F]{32}|journal:[0-9]{4}-[0-9]{2}-[0-9]{2}|user:[0-9]{4}-[0-9]{2}-[0-9]{2}"
+    r"|session:[0-9a-f]{8}|pr:[A-Za-z0-9._-]{1,60}#[0-9]{1,7}|jira:[A-Z][A-Z0-9]{1,9}-[0-9]{1,7}", re.ASCII)
+_URL_SECRET_Q_RE = re.compile(r"[?&;#](?:[A-Za-z0-9_.-]*(?:token|key|secret|passw|pwd|auth|sig|credential)[A-Za-z0-9_.-]*)=", re.I | re.ASCII)
+_URL_USERINFO_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*@")
+
+
+def _source_secret(it):
+    """sources 항목 하나가 비밀값처럼 보이면 True. file:/url: 은 `/` 조각마다 검사한다."""
+    if _FIXED_SRC_RE.fullmatch(it): return False
+    kind, _, rest = it.partition(":")
+    if kind in ("file", "url"):
+        if kind == "url":
+            if _URL_USERINFO_RE.match(rest) or _URL_SECRET_Q_RE.search(rest): return True
+        for piece in re.split(r"[/?&=#;]", rest):
+            if piece and _looks_secret(piece): return True
+        return False
+    return _looks_secret(it)
+
+
 # @MX:ANCHOR [mem-meta] 새 키 5개 형식 검사(mem_validate 가 부른다)
 # @MX:SPEC docs/specs/memory-loop.md
 def check(meta):
     """새 키 5개를 검사해 틀린 키마다 사유 한 줄. 새 키가 없으면(또는 meta 가 None) 빈 목록."""
     if not meta: return []
     out = []
+    if meta.get("__blocks__", 1) > 1: out.append("metadata: 블록이 두 번 나옴")
     for k in NEW_KEYS:
         if k in meta.get("__dups__", []): out.append("%s 가 두 번 나옴" % k)
     for k in NEW_KEYS:
@@ -141,7 +164,7 @@ def check(meta):
             for it in items:
                 if not SRC_RE.fullmatch(it):
                     out.append("sources 항목 형식 오류: %s" % it[:40]); break
-                if not GIT_HASH_RE.fullmatch(it) and _looks_secret(it):
+                if _source_secret(it):
                     out.append("sources 항목이 비밀값처럼 보임"); break
     if "generated" in meta and "generated" not in bad_multi:
         m = GEN_RE.fullmatch(meta["generated"])
@@ -245,8 +268,10 @@ def cmd_strip_verified(snapdir, memdir, model):
             sv, cv = _verified_value(snap), _verified_value(cur)
             if model and cv != sv:
                 cur = _restore(cur, snap)
-                reasons.append("모델이 verified 를 바꿈 — 이전 값으로 복원" if sv is not None else "모델이 verified 를 바꿈")
                 cv = _verified_value(cur)
+                if sv is None: reasons.append("모델이 verified 를 바꿈 — 지움")
+                elif cv == sv: reasons.append("모델이 verified 를 바꿈 — 이전 값으로 복원")
+                else: reasons.append("모델이 verified 를 바꿈 — metadata 블록이 없어 이전 값을 되살리지 못함")
             if cv is not None and cv == sv and body_hash(cur_p) != body_hash(snap_p):
                 cur = _drop(cur)
                 reasons.append("본문이 바뀜")
@@ -356,7 +381,7 @@ def _drop_index_line(mem_p, name):
             # 바로 위 제목 줄 아래가 비었으면 제목 줄도 지운다
             h = i - 1
             while h >= 0 and lines[h].strip() == b"": h -= 1
-            if h >= 0 and lines[h].startswith(b"#"):
+            if h >= 0 and lines[h].startswith(b"## "):
                 nx = i
                 while nx < len(lines) and lines[nx].strip() == b"": nx += 1
                 if nx >= len(lines) or lines[nx].startswith(b"#"):
