@@ -10,16 +10,18 @@
 #   talk-log.sh pre | post : PreToolUse·PostToolUse 훅. 활동 기록 data/state/app/<session_id>.act.jsonl 에 한 줄을 덧붙인다(docs/plans/surface-panel.md 14.3).
 #     {"v":1,"at":<초, 소수 3자리>,"k":"pre","id":"<tool_use_id>","tool":"<tool_name>","sum":"<요약 160자까지>"}
 #     {"v":1,"at":…,"k":"post","id":…,"tool":…[,"ms":<duration_ms 정수 0~86400000>][,"err":true]}   (err: tool_response 의 is_error 또는 interrupted 가 true)
+#     서브에이전트 안의 호출이면 훅 입력의 agent_id([A-Za-z0-9_-]{1,80})를 "ag" 로 덧붙인다(pre·post). Agent·Task 의 pre 에는 subagent_type 을 "st"([A-Za-z0-9_.:-]{1,80}),
+#     post 에는 tool_response 의 agentId(또는 agent_id)를 "sa"([A-Za-z0-9_-]{1,80})로 덧붙인다. 형식이 틀리면 그 칸만 쓰지 않는다(읽기 화면 R44).
 #     id 는 [A-Za-z0-9_-]{1,80}, tool 은 [A-Za-z0-9_.:-]{1,80} 만 받는다(아니면 쓰지 않는다). 요약은 도구별로 정한 칸만 쓴다(명령 전체·파일 내용·도구 결과는 쓰지 않는다):
 #     Bash=description(없으면 shlex 로 나눠 앞의 NAME=값 을 건너뛴 첫 낱말의 마지막 경로 마디. [A-Za-z0-9_.+-]{1,32} 에 전부 맞을 때만, 아니면 빈 글),
 #     Read·Edit·Write·NotebookEdit=경로 마지막 두 마디, Grep·Glob=pattern(80자까지), WebFetch=호스트 이름, WebSearch=query(80자까지),
-#     Agent·Task=description, Skill=skill, 그 밖=빈 글. 제어 문자·줄바꿈은 공백, 방향 제어·보이지 않는 글자는 지운다.
+#     Agent·Task=description, Skill=skill, mcp__*=title·query·name·description·url(호스트+경로)·path(마지막 두 마디)·id 중 처음 있는 값 40자, 그 밖=빈 글. 제어 문자·줄바꿈은 공백, 방향 제어·보이지 않는 글자는 지운다.
 #     비밀값처럼 보이는 글(공백 없는 영숫자·_·- 24자 이상 덩어리에 숫자와 글자가 모두 있음)은 Bash(description·첫 낱말)·Grep·Glob·WebSearch·Agent·Task 에서 빈 글로 한다.
 #     입력은 python 이 직접 1048577바이트까지 읽는다. 1MB 이상이라 JSON 해석이 실패하면 앞쪽에서 session_id·tool_use_id·tool_name 을 정규식으로 찾아,
 #     셋 다 찾으면 sum 이 빈 pre 줄 또는 ms 없는 post 줄을 쓰고 못 찾으면 쓰지 않는다. 1MB 미만의 깨진 JSON 은 쓰지 않는다.
 #     평소에는 파일을 읽지 않고 O_APPEND 로 한 줄만 덧붙인다. 크기가 16KB(이 스크립트의 가장 짧은 줄 59바이트 x 300줄 보다 작은 값)를 넘을 때만 잠금을 잡고 읽어
 #     300줄 또는 256KB 를 넘으면 앞에서부터 버려 250줄·200KB 이하로 줄인다. 잠금은 <세션 id>.act.lock(모드 600, 링크 거부, flock LOCK_EX|LOCK_NB 를 0.5초까지 재시도).
-#     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음). 잠금 파일은 지우지 않는다.
+#     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음. 30분 안의 끝난 Agent·Task 호출 줄은 32줄까지 남긴다). 잠금 파일은 지우지 않는다.
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
 #     post 에서 도구가 AskUserQuestion 이면 기록 파일 <session_id>.talk.jsonl 에 표지 한 줄도 덧붙인다(기록 파일이 있을 때만):
 #     {"v":1,"at":<초>,"role":"mark","kind":"ask","qa":[{"q":"<질문 300자까지>","a":"<고른 답 500자까지>"}]}   (질문 4개까지. 선택지 목록·설명은 쓰지 않는다)
@@ -388,13 +390,37 @@ def summary(inp):
         return safe(s("description") or "", 160)
     if tool == "Skill":
         return s("skill") or ""
+    if tool.startswith("mcp__"):
+        # MCP 도구(R44): 정한 키의 값 하나만 40자까지. 본문(content·body·text)·비밀 키(token·key·secret·password·authorization·cookie)는 읽지 않는다
+        for k in ("title", "query", "name", "description", "url", "path", "id"):
+            v = s(k)
+            if not v or not clean(v[:1000]):
+                continue
+            if k == "url":
+                try:
+                    from urllib.parse import urlparse
+                    pu = urlparse(v)
+                    v = (pu.hostname or "") + (pu.path or "")
+                except Exception:
+                    continue
+            elif k == "path":
+                v = last2(v)
+            return safe(v, 40)
+        return ""
     return ""
 
 at = "%.3f" % time.time()
 parts = ['"v":1', '"at":' + at, '"k":' + json.dumps(kind), '"id":' + json.dumps(tid), '"tool":' + json.dumps(tool)]
+ag = o.get("agent_id")   # 서브에이전트 안에서 부른 도구면 Claude Code 가 agent_id 를 넣는다(읽기 화면이 에이전트마다 지금 하는 일을 보인다, R44)
+if isinstance(ag, str) and ID_RE.fullmatch(ag):
+    parts.append('"ag":' + json.dumps(ag))
 if kind == "pre":
     sm = clean(summary(o.get("tool_input")).encode("utf-8", "replace").decode("utf-8"))[:160].strip()
     parts.append('"sum":' + json.dumps(sm, ensure_ascii=False))
+    ti = o.get("tool_input")
+    st = ti.get("subagent_type") if tool in ("Agent", "Task") and isinstance(ti, dict) else None
+    if isinstance(st, str) and TOOL_RE.fullmatch(st):
+        parts.append('"st":' + json.dumps(st))
 else:
     ms = o.get("duration_ms")
     if type(ms) is int and 0 <= ms <= 86400000:
@@ -402,6 +428,9 @@ else:
     r = o.get("tool_response")
     if isinstance(r, dict) and (r.get("is_error") is True or r.get("interrupted") is True):
         parts.append('"err":true')
+    sa = (r.get("agentId") or r.get("agent_id")) if tool in ("Agent", "Task") and isinstance(r, dict) else None
+    if isinstance(sa, str) and ID_RE.fullmatch(sa):
+        parts.append('"sa":' + json.dumps(sa))   # 띄운 서브에이전트의 id(있을 때만): 설명과 에이전트를 짝짓는다
 data = ("{" + ",".join(parts) + "}\n").encode("utf-8")
 
 def ask_mark():
@@ -723,7 +752,7 @@ else:
 data = (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
 
 if role == "user":
-    # 새 질문이 오면 그 세션의 활동 기록(.act.jsonl)을 비운다(한 턴의 활동만 담는다). 없으면 만들지 않고, 링크·일반 파일이 아니면 건드리지 않는다.
+    # 새 질문이 오면 그 세션의 활동 기록(.act.jsonl)을 비운다(한 턴의 활동만 담는다). 단 30분 안의 끝난 Agent·Task 호출 줄은 남긴다(작업 중인 에이전트의 설명, R44). 없으면 만들지 않고, 링크·일반 파일이 아니면 건드리지 않는다.
     # 줄이기(pre·post)와 겹치지 않게 <세션 id>.act.lock 에 잠금을 건다(0.5초까지 다시 시도, 못 잡아도 비운다). 잠금 파일은 지우지 않고 둔다(크기 0).
     apath = os.path.join(dirpath, sid + ".act.jsonl")
     lfd = None
@@ -745,7 +774,41 @@ if role == "user":
                         time.sleep(0.01)
             except Exception:
                 pass
-            os.close(os.open(apath, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW))
+            keep = b""
+            try:
+                # 앞 턴에 띄운 에이전트의 설명(R44): 30분 안의 끝난(pre·post 짝) Agent·Task 호출 줄만 남긴다(최대 32줄). 서브에이전트 안 호출(ag)은 남기지 않는다
+                if os.lstat(apath).st_size <= 4 * 1024 * 1024:
+                    rfd = os.open(apath, os.O_RDONLY | os.O_NOFOLLOW)
+                    try:
+                        with os.fdopen(rfd, "rb") as rf:
+                            rows = rf.read().split(b"\n")
+                    except Exception:
+                        rows = []
+                    lim = time.time() - 1800
+                    cand = []
+                    for ln in rows:
+                        try:
+                            j = json.loads(ln)
+                        except Exception:
+                            continue
+                        if (isinstance(j, dict) and j.get("tool") in ("Agent", "Task") and "ag" not in j
+                                and j.get("k") in ("pre", "post") and isinstance(j.get("at"), (int, float)) and j["at"] >= lim
+                                and isinstance(j.get("id"), str)):
+                            cand.append((j["id"], j["k"], ln))
+                    pre_ids = {i for i, k, _ in cand if k == "pre"}
+                    post_ids = {i for i, k, _ in cand if k == "post"}
+                    both = pre_ids & post_ids
+                    kept = [ln for i, k, ln in cand if i in both][-32:]
+                    if kept:
+                        keep = b"\n".join(kept) + b"\n"
+            except Exception:
+                keep = b""
+            wfd = os.open(apath, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
+            try:
+                if keep:
+                    os.write(wfd, keep)
+            finally:
+                os.close(wfd)
     except Exception:
         pass
     finally:

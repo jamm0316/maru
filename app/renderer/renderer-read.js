@@ -646,12 +646,41 @@
     drawChips(); bar.append(chips, acts);
     return bar;
   }
+  // 알림 한 줄(R37): 누가·무엇을 한 줄로 보이고, 본문(보고·결과)이 있으면 눌러 펼친다. 글은 모델·Claude Code 가 쓴 것이라 textContent 와 readBlock(mdParse 결과)으로만 그린다
+  let readNoteMeta = { items: null, names: new Map(), reps: new Set() };
+  function readNoteEl(it) {
+    const n = Lib.talkUserNote(typeof it.text === 'string' ? it.text : '');
+    const sys = it.sys === 'task' ? 'task' : 'agent';
+    if (!n) { const d = el('div', 'read-mark'); d.append(el('span', 'read-mark-t', T('read.note.' + sys))); return d; }
+    if (readNoteMeta.items !== readItems) readNoteMeta = { items: readItems, names: Lib.talkNoteNames(readItems), reps: Lib.talkNoteReportIds(readItems) }; // 대화가 바뀔 때만 다시 센다
+    if (sys === 'task' && n.id && readNoteMeta.reps.has(n.id)) return null; // 같은 에이전트의 보고 줄이 있으면 끝남 알림은 따로 그리지 않는다
+    const name = n.name || (n.id ? (readNoteMeta.names.get(n.id) || '') : '');
+    let label;
+    if (sys === 'agent') label = name ? T('read.note.agent.named', { name }) : T('read.note.agent');
+    else if (name) label = T(n.status === 'failed' || n.status === 'killed' || n.status === 'stopped' ? 'read.note.task.agent.bad' : 'read.note.task.agent', { name });
+    else if (n.cmd) label = T(n.status === 'failed' || n.status === 'killed' || n.status === 'stopped' ? 'read.note.task.cmd.bad' : 'read.note.task.cmd', { name: n.cmd });
+    else label = T('read.note.task');
+    const w = el('div', 'read-note-wrap is-' + sys); const key = String(it.at) + ':' + readHash(String(it.text || ''));
+    const row = el(n.body ? 'button' : 'div', 'read-note-h' + (n.body ? ' can' : ''));
+    row.append(el('span', 'read-note-l', label));
+    if (n.head && n.head !== name) row.append(el('span', 'read-note-s', n.head)); // 보고 첫 줄이 이름과 같으면 되풀이하지 않는다
+    w.append(row);
+    if (!n.body) return w;
+    row.type = 'button'; const open = readNoteOpen.has(key); row.setAttribute('aria-expanded', String(open));
+    const body = el('div', 'read-note-b'); body.hidden = !open;
+    const fill = () => {
+      body.replaceChildren();
+      if (!readNoteOpen.has(key)) { body.hidden = true; return; }
+      const m = Lib.mdParse(n.body); const ctx = { last: false, key: readCurId + ':n' + key, sess: readCurId, ans: String(it.at), mmKeys: [] };
+      for (const b of Array.isArray(m.blocks) ? m.blocks : []) { try { readBlock(body, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }
+      body.hidden = false;
+    };
+    row.addEventListener('click', () => { if (modalOpen()) return; if (readNoteOpen.has(key)) readNoteOpen.delete(key); else readNoteOpen.add(key); row.setAttribute('aria-expanded', String(readNoteOpen.has(key))); fill(); });
+    fill(); w.append(body); return w;
+  }
   function readItemEl(it, idx) {
     if (!it || typeof it !== 'object') return null;
-    if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent')) { // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄 표지. 알림의 글은 그리지 않는다
-      const d = el('div', 'read-mark'); d.append(el('span', 'read-mark-t', T('read.note.' + it.sys)));
-      return d;
-    }
+    if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent')) return readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
     if (it.role === 'user') {
       const wrap = el('div', 'read-item q'); const full = typeof it.text === 'string' ? it.text : ''; wrap.dataset.q = String(it.at) + ':' + readHash(full);
       const parts = Lib.readUserParts(full); const text = parts.text; // 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent

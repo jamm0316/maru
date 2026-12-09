@@ -985,6 +985,22 @@ function fakeTalkRes() {
     const r = L.talkParse([row(t0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(t0 + 20, 'assistant', '## 점검 목록\n\n- 첫째 구역\n'), row(t0 + 100, 'user', '둘째 구역의 항목을 확인해 줘.'), JSON.stringify({ v: 1, at: t0 + 130, role: 'mark', kind: 'ask', qa: [{ q: '둘째 구역에서 어느 항목부터 볼까요?', a: '출입문 (권장)' }, { q: '결과를 어디에 적을까요?', a: '점검 목록 문서에 바로 적는다' }] }), row(t0 + 182, 'assistant', '## 결과\n\n- 둘째 구역: 이상 없음\n')].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more, marks: r.marks };
   }
+  if (!fakeTalk && TEST_UI === 'readbg') { // 시험 전용: 에이전트 보고·끝남 알림·명령 알림이 든 대화(R37)와 작업 중인 에이전트(R44). 데이터는 모두 가상이다
+    const t0 = Math.floor(Date.now() / 1000) - 900; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 30, role, text });
+    const rep = (id, body) => '<agent-message from="' + id + '">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to.\n' + body.split('\n').map((l) => '  ' + l).join('\n') + '\n</agent-message>';
+    const tn = (id, sum, extra) => '<task-notification>\n<task-id>' + id + '</task-id>\n<status>completed</status>\n<summary>' + sum + '</summary>\n' + (extra || '') + '</task-notification>';
+    const r = L.talkParse([
+      row(0, 'user', '네 구역을 에이전트 넷에게 나눠 점검해 줘.'),
+      row(1, 'assistant', '네 구역을 에이전트 넷에게 나눠 맡겼습니다. 보고가 오면 모아 드리겠습니다.'),
+      row(2, 'user', rep('a0001aa', '## 첫째 구역 점검\n\n- 항목 12개 중 **11개 통과**\n- 하나는 `sample/첫째.md` 의 날짜가 비어 있음')),
+      row(3, 'user', tn('a0001aa', 'Agent "첫째 구역 점검" finished')),
+      row(4, 'user', rep('a0002bb', '둘째 구역은 모두 통과했습니다. 바꿀 것이 없습니다.')),
+      row(5, 'user', tn('a0002bb', 'Agent "둘째 구역 점검" finished')),
+      row(6, 'user', tn('b9xq', 'Background command "가상 점검 스크립트 실행" completed (exit code 0)')),
+      row(7, 'assistant', '두 구역의 보고를 받았습니다. 나머지 셋은 아직 작업 중입니다.'),
+    ].join('\n'));
+    fakeTalk = { key: 'fake', items: r.items, more: r.more };
+  }
   if (!fakeTalk && (TEST_UI === 'readlive' || TEST_UI === 'readbusy' || TEST_UI === 'readstop')) { // readbusy·readstop 도 같은 가짜 대화(작업 중) // 시험 전용: 마지막 항목이 답 없는 질문인 대화(턴 도중). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(1, 'assistant', '## 점검 목록\n\n- 첫째 구역\n- 둘째 구역\n'), row(2, 'user', '둘째 구역의 항목을 하나씩 확인하고 결과를 알려 줘.')].join('\n'));
@@ -1147,9 +1163,10 @@ function fakeActRes() { // 시험 전용(MARU_APP_UI=readlive): 가상 활동 6�
       rec('pre', 'a3', 'Bash', { sum: '가상 점검 스크립트 실행' }), rec('post', 'a3', 'Bash', { ms: 8400, err: true }),
       rec('pre', 'a4', 'Edit', { sum: 'sample/결과.txt' }), rec('post', 'a4', 'Edit', { ms: 15 }),
       rec('pre', 'a5', 'WebFetch', { sum: 'docs.example.test' }), rec('post', 'a5', 'WebFetch', { ms: 950 }),
+      rec('pre', 'a7', 'mcp__claude_ai_Notion__notion-update-page', { sum: '가상 점검 기록' }), rec('post', 'a7', 'mcp__claude_ai_Notion__notion-update-page', { ms: 700 }),
       rec('pre', 'a6', 'Agent', { sum: '남은 항목 확인' }),
     ];
-    const r = L.actParse(lines.join('\n'));
+    const r = L.actParse(lines.join('\n'), { main: true });
     fakeAct = { key: 'fakeact', items: r.items, more: r.more };
   }
   return fakeAct;
@@ -1184,7 +1201,7 @@ async function readAct(w, key) {
         const st = await fh.stat();
         if (!st.isFile() || st.size > L.ACT_FILE_MAX) return null;
         const text = await fh.readFile({ encoding: 'utf8' });
-        const res = L.actParse(text); const k = L.talkKey(sid, st.mtimeMs, st.size);
+        const res = L.actParse(text, { main: true }); const k = L.talkKey(sid, st.mtimeMs, st.size);
         if (wss.get(w.id) === w && ST.talkSid(w) === sid) actCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, key: k, res });
         return { key: k, res };
       } finally { if (fh) { try { await fh.close(); } catch { /* 무시 */ } } }
@@ -1193,6 +1210,44 @@ async function readAct(w, key) {
     try { const r = await job; return r ? answer(r.key, r.res) : empty; } finally { if (actInflight.get(w.id) === rec) actInflight.delete(w.id); }
   } catch { return empty; }
 }
+// ---- 작업 중인 에이전트(R44): 실행 중 서브에이전트 목록(훅의 .subs) + 활동 기록의 ag 줄 -> 에이전트마다 { type, desc, kind, tool, sum, at, last, n }. 서브에이전트가 없으면 활동 기록을 읽지 않는다 ----
+function fakeAgentsRes() { // 시험 전용(MARU_APP_UI=readbg): 가상 에이전트 셋. 데이터는 모두 가상이다
+  const now = Date.now();
+  const subs = [{ id: 'aaaa1111', type: 'general-purpose', at: now - 66000 }, { id: 'bbbb2222', type: 'Explore', at: now - 41000 }, { id: 'cccc3333', type: 'general-purpose', at: now - 9000 }];
+  const t = (s) => (now - s * 1000) / 1000; const rec = (o) => JSON.stringify(Object.assign({ v: 1 }, o));
+  const lines = [
+    rec({ at: t(67), k: 'pre', id: 'c1', tool: 'Agent', sum: '첫째 구역 점검 보고서 쓰기', st: 'general-purpose' }), rec({ at: t(67), k: 'post', id: 'c1', tool: 'Agent', ms: 30, sa: 'aaaa1111' }),
+    rec({ at: t(42), k: 'pre', id: 'c2', tool: 'Agent', sum: '둘째 구역 파일 찾기', st: 'Explore' }),
+    rec({ at: t(10), k: 'pre', id: 'c3', tool: 'Agent', sum: '셋째 구역 항목 비교', st: 'general-purpose' }),
+    rec({ at: t(20), k: 'pre', id: 's1', tool: 'Read', sum: 'sample/첫째.md', ag: 'aaaa1111' }),
+    rec({ at: t(5), k: 'pre', id: 's2', tool: 'Write', sum: 'sample/보고서.md', ag: 'aaaa1111' }),
+    rec({ at: t(3), k: 'pre', id: 's3', tool: 'Grep', sum: '구역 둘째', ag: 'bbbb2222' }),
+    rec({ at: t(2), k: 'pre', id: 's4', tool: 'mcp__claude_ai_Notion__notion-fetch', sum: '셋째 구역 기준표', ag: 'cccc3333' }),
+  ];
+  return L.actAgents(subs, L.actParse(lines.join('\n')).items);
+}
+function readAgentsOf(w) {
+  if (FAKE_TALK && TEST_UI === 'readbg') return fakeAgentsRes();
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return [];
+  const subs = ST.readSubList(w); if (!subs.length) return [];
+  let items = []; let fd = null;
+  const file = actFileOf(ST.talkSid(w));
+  try {
+    if (file) {
+      const ls = fs.lstatSync(file);
+      if (ls.isFile() && ls.size <= L.ACT_FILE_MAX && path.dirname(fs.realpathSync(file)) === fs.realpathSync(STATE_DIR())) {
+        fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+        const st = fs.fstatSync(fd); if (st.isFile() && st.size <= L.ACT_FILE_MAX) items = L.actParse(fs.readFileSync(fd, 'utf8')).items;
+      }
+    }
+  } catch { items = []; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
+  return L.actAgents(subs, items);
+}
+ipcMain.handle('agents:get', (e, id) => {
+  const w = SYS.wsFrom(e, id);
+  if (!w) return { list: [] };
+  try { return { list: readAgentsOf(w) }; } catch { return { list: [] }; }
+});
 ipcMain.handle('act:get', async (e, arg) => {
   const empty = { key: '', items: [], more: 0 };
   const w = arg && typeof arg === 'object' ? SYS.wsFrom(e, arg.id) : null;
