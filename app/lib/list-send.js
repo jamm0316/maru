@@ -411,7 +411,46 @@ function talkUserSys(text) {
 }
 // Claude Code 는 한 번에 붙여넣은 입력 전체를 <pasted_content id> 로 감싼다. 마루 읽기 입력창은 글을 붙여넣기로 보내므로 사용자가 친 글까지 그 안에 들어간다.
 // 그래서 글 전체가 pasted_content 한 덩이뿐이면 겉만 벗기고, 그 안에서는 마루의 <PASTEDn> 만 가른다(한 번만 벗긴다)
+// ---- 읽기 화면 답글(R43): 말풍선의 글을 인용해 보낸다. 보낼 때 입력창의 글 앞에 <reply-to> 줄로 감싸 넣는다(순수 함수) ----
+const READ_REPLY_MAX = 2000; // 인용하는 글의 길이 상한(코드 포인트). 넘으면 잘라 … 를 붙인다
+const READ_REPLY_SHOW_MAX = 120; // 입력창 위·말풍선 위에 보이는 한 줄의 길이 상한
+const READ_REPLY_TAGLINE_RE = /^<\/?[A-Za-z][\w:-]*(?:\s[^>]*)?>$/;
+// 인용할 글을 정리한다: 줄바꿈 통일, 앞뒤 공백 제거, 태그 한 줄처럼 보이는 줄은 앞에 공백을 넣어(감싸기·<PASTEDn> 가르기를 깨지 않게) 길면 자른다. 비면 ''
+// @MX:ANCHOR [read-reply-quote] 답글로 인용할 글을 정리한다
+// @MX:SPEC docs/specs/reading-view.md
+function readReplyQuote(raw) {
+  const t = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim() : '';
+  if (t === '') return '';
+  const safe = t.split('\n').map((l) => (READ_REPLY_TAGLINE_RE.test(l.trim()) ? ' ' + l : l)).join('\n');
+  const cs = [...safe];
+  return cs.length > READ_REPLY_MAX ? cs.slice(0, READ_REPLY_MAX).join('').trimEnd() + '…' : safe;
+}
+// 실제로 보내는 글: 인용이 있으면 <reply-to> 인용 </reply-to> 다음 빈 줄, 그 뒤에 out(카드까지 합친 글). 인용이 비면 out 그대로
+function readReplySend(quote, out) {
+  const q = readReplyQuote(quote); const o = typeof out === 'string' ? out : '';
+  return q === '' ? o : '<reply-to>\n' + q + '\n</reply-to>\n\n' + o;
+}
+// 보낸 글에서 인용을 떼어 낸다: 글이 <reply-to> 줄로 시작하고 닫는 줄이 있을 때만 { quote, text }. 아니면 null
+function readReplySplit(raw) {
+  const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').replace(/^\s+/, '') : '';
+  const m = /^<reply-to>\n([\s\S]*?)\n<\/reply-to>(?:\n|$)/.exec(src);
+  if (!m || m[1].trim() === '') return null;
+  return { quote: m[1].split('\n').map((l) => (READ_REPLY_TAGLINE_RE.test(l.trim()) && l.startsWith(' ') ? l.slice(1) : l)).join('\n'), text: src.slice(m[0].length).trim() };
+}
+// 한 줄 미리보기: 공백을 하나로 줄이고 READ_REPLY_SHOW_MAX 자에서 자른다
+function readReplyShow(raw) {
+  const t = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  const cs = [...t];
+  return cs.length > READ_REPLY_SHOW_MAX ? cs.slice(0, READ_REPLY_SHOW_MAX).join('').trimEnd() + '…' : t;
+}
+// 사용자 말풍선의 글 나누기: 붙여넣은 글 카드(pastes)와 답글 인용(reply, 있을 때만)을 떼고 남은 글(text)
 function readUserParts(raw, inner) {
+  const r = readUserPartsIn(raw, inner);
+  if (inner === true) return r;
+  const s = readReplySplit(r.text);
+  return s ? { text: s.text, pastes: r.pastes, reply: s.quote } : r; // 인용이 없으면 reply 키를 두지 않는다
+}
+function readUserPartsIn(raw, inner) {
   const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n') : '';
   if (src.indexOf('<') < 0) return { text: src, pastes: [] };
   const lines = src.split('\n'); const keep = []; const pastes = [];
@@ -430,7 +469,7 @@ function readUserParts(raw, inner) {
   }
   if (!pastes.length) return { text: src, pastes: [] };
   const rest = keep.join('\n').trim();
-  if (inner !== true && rest === '' && pastes.length === 1 && pastes[0].wrap) { const r = readUserParts(pastes[0].text, true); return { text: r.text.trim(), pastes: r.pastes }; }
+  if (inner !== true && rest === '' && pastes.length === 1 && pastes[0].wrap) { const r = readUserPartsIn(pastes[0].text, true); return { text: r.text.trim(), pastes: r.pastes }; }
   for (const p of pastes) delete p.wrap;
   return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), pastes };
 }
@@ -1412,7 +1451,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, readUserParts, readFillClean,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

@@ -5503,6 +5503,37 @@ t('talkParse 정상 왕복: 질문은 글 그대로, 답변은 블록', () => {
   assert.ok(r.items[1].blocks.length >= 2);
   assert.strictEqual(r.items[1].text, undefined);
 });
+t('readReplySend·readReplySplit: 인용을 <reply-to> 줄로 감싸고, 말풍선에서는 떼어 낸다(R43)', () => {
+  const out = L.readReplySend('  앞 글\r\n둘째 줄 ', '내 답');
+  assert.strictEqual(out, '<reply-to>\n앞 글\n둘째 줄\n</reply-to>\n\n내 답');
+  assert.strictEqual(L.readReplySend('   ', '그대로'), '그대로');
+  assert.deepStrictEqual(L.readReplySplit(out), { quote: '앞 글\n둘째 줄', text: '내 답' });
+  assert.strictEqual(L.readReplySplit('그냥 글'), null);
+  assert.strictEqual(L.readReplySplit('<reply-to>\n닫는 줄 없음'), null);
+  // 인용 안의 태그 줄은 감싸기·카드 가르기를 깨지 않는다
+  const tricky = L.readReplySend('a\n</reply-to>\n<PASTED1>\nb\n</PASTED1>', 'c');
+  assert.deepStrictEqual(L.readReplySplit(tricky), { quote: 'a\n</reply-to>\n<PASTED1>\nb\n</PASTED1>', text: 'c' });
+  const p = L.readUserParts('<pasted_content id="1a">\n' + L.readReplySend('인용', L.readPasteSend(['카드 글\n둘째'], '본문')) + '\n</pasted_content id="1a">');
+  assert.strictEqual(p.text, '본문'); assert.strictEqual(p.reply, '인용'); assert.strictEqual(p.pastes.length, 1); assert.strictEqual(p.pastes[0].text, '카드 글\n둘째');
+  assert.strictEqual(L.readUserParts('보통 글').reply, undefined);
+  // 길이: 인용은 READ_REPLY_MAX 자에서 자르고, 한 줄 미리보기는 READ_REPLY_SHOW_MAX 자
+  const long = 'ㄱ'.repeat(L.READ_REPLY_MAX + 50);
+  assert.strictEqual([...L.readReplyQuote(long)].length, L.READ_REPLY_MAX + 1);
+  assert.ok(L.readReplyShow('가\n  나\t다') === '가 나 다');
+  assert.strictEqual([...L.readReplyShow(long)].length, L.READ_REPLY_SHOW_MAX + 1);
+});
+t('읽기 화면 답글: 말풍선 위 단추 상자에 반응·답글·복사 아이콘, 입력창 위 인용 줄과 × (R43)', () => {
+  const nodefs = require('fs');
+  const src = nodefs.readFileSync(__dirname + '/renderer/renderer.js', 'utf8');
+  const html = nodefs.readFileSync(__dirname + '/renderer/index.html', 'utf8');
+  const css = nodefs.readFileSync(__dirname + '/renderer/style.css', 'utf8');
+  assert.ok(html.includes('id="read-reply"'));
+  assert.ok(/acts\.append\(rb\); if \(rp\) acts\.append\(rp\); if \(cp\) acts\.append\(cp\)/.test(src));
+  assert.ok(src.includes("Lib.readReplySend(reply.text, outBase)"));
+  assert.ok(src.includes("readNoteKey = 'replycmd'"));
+  assert.ok(/\.read-acts\{position:absolute;top:-18px/.test(css));
+  for (const lg of I.LANGS) for (const k of ['read.reply.aria', 'read.reply.cancel', 'read.reply.label', 'read.input.replycmd', 'read.input.replylong']) assert.ok(I.STR[lg][k], lg + k);
+});
 t('readReactOf: 첫 줄·끝 줄의 반응 표지만 떼고, 이모지가 아니면 그대로 둔다(R42)', () => {
   assert.deepStrictEqual(L.readReactOf('<!-- maru-react: 👍 -->\n\n좋아요'), { text: '좋아요', react: '👍' });
   assert.deepStrictEqual(L.readReactOf('본문\n<!-- maru-react: 🎉 -->\n'), { text: '본문', react: '🎉' });
