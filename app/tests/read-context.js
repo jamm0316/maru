@@ -745,7 +745,7 @@ t('main: ctxOf 는 스모크·개발 모드에서 디스크를 읽지 않고, �
   assert.ok(i > 0 && body.indexOf('SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK') > 0 && body.indexOf('SMOKE || TEST_UI') < body.indexOf('readRegular(') && body.indexOf('SMOKE || TEST_UI') < body.indexOf('ctxFile(w)'));
   assert.ok(body.includes('isSymbolicLink()') && body.includes('ls.isFile()') && body.includes('SESS_MAX_BYTES') && body.includes('mtimeMs') && body.includes('!app.isPackaged'));
   assert.ok(main.includes("name.endsWith('.sess') || name.endsWith('.ctx')") && main.includes("replace(/\\.json$/, '.ctx')"));
-  assert.ok(main.includes('ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt })') && main.includes("sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at") && main.includes('...(await readTalk(w, key)), ctx'));
+  assert.ok(main.includes('ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt })') && main.includes("sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at") && main.includes('res = await readTalk(w, key)') && main.includes('return { ...res, ctx, git, model, live }') && main.includes('ST.readLiveReactOf(w, last.at * 1000)'));
 });
 // ---- 세션 시작 표지·슬래시 명령 ----
 t('sessParse: 다섯 source·잘못된 값·깨진 JSON', () => {

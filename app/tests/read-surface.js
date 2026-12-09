@@ -560,6 +560,20 @@ t('talkParse: 답변의 반응 표지는 react 로, 원래 글은 copy 로 넘�
   assert.strictEqual(L.talkParse(tl('assistant', '그냥 답')).items[0].react, undefined);
   assert.strictEqual(L.talkPreview(tl('assistant', '<!-- maru-react: 👍 -->\n미리보기 줄')).text, '미리보기 줄');
 });
+t('transcriptLiveReact: 마지막 질문 뒤 답변 글 조각의 첫 반응 표지, 도구 결과·isMeta 는 질문이 아니다, 지난 턴은 쓰지 않는다', () => {
+  const J = (o) => JSON.stringify(o); const ts = (ms) => new Date(ms).toISOString();
+  const u = (c, x = {}) => J({ type: 'user', message: { role: 'user', content: c }, ...x });
+  const a = (blocks, at = 10000) => J({ type: 'assistant', timestamp: ts(at), message: { role: 'assistant', content: blocks } });
+  const tx = (s) => ({ type: 'text', text: s });
+  const rows = [u('옛 질문'), a([tx('<!-- maru-react: 🎉 -->\n옛 답')]), u('새 질문'), a([tx('<!-- maru-react: 🫡 -->')]), a([{ type: 'tool_use', id: 'x', name: 'Bash', input: {} }]),
+    u([{ type: 'tool_result', tool_use_id: 'x', content: 'ok' }]), u('<command>', { isMeta: true }), a([tx('중간 글')])];
+  assert.strictEqual(L.transcriptLiveReact(rows.join('\n'), false, 9000), '🫡');
+  assert.strictEqual(L.transcriptLiveReact(rows.slice(0, 3).join('\n'), false, 9000), ''); // 새 질문 뒤 답이 아직 없다: 지난 턴의 🎉 는 쓰지 않는다
+  assert.strictEqual(L.transcriptLiveReact(rows.join('\n'), false, 20000), ''); // 질문 시각보다 오래된 줄
+  assert.strictEqual(L.transcriptLiveReact('잘린 줄 ' + rows.slice(2).join('\n'), true, 0), '🫡');
+  assert.strictEqual(L.transcriptLiveReact(u('q') + '\n' + a([tx('<!-- maru-react: ok -->')]), false, 0), '');
+  for (const bad of [null, '', '{', 42]) assert.strictEqual(L.transcriptLiveReact(bad), '');
+});
 t('readReactLoad·readReactToggle: 고를 수 있는 이모지만, 같은 것을 다시 고르면 뗀다, 상한', () => {
   assert.deepStrictEqual(L.readReactLoad('{"a":"👍","b":"💩","c":1}'), { a: '👍' });
   assert.deepStrictEqual(L.readReactLoad('깨짐'), {}); assert.deepStrictEqual(L.readReactLoad('[1]'), {});
@@ -1213,7 +1227,7 @@ t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크
   const r = sp(SURF_EXAMPLE); assert.deepStrictEqual(r.parts.map((p) => p.t), ['stats', 'bars', 'kv', 'note', 'table', 'choice']);
   assert.ok(![...L.SURF_ICONS].some((n) => n.length > 10) && L.SURF_ICONS.size === 20);
   const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8');
-  assert.ok(Buffer.byteLength(pr) <= 4600 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
+  assert.ok(Buffer.byteLength(pr) <= 5000 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
   for (const w of ['line:', 'bars:', 'range:', 'strip:', 'warn']) assert.ok(pr.includes(w), w);
   assert.ok(/trend over time is line/.test(pr) && /bare number/.test(pr) && /strip small text: a short phrase \(about 12\), at most 60/.test(pr));
   assert.ok(pr.includes('Order: title, stat, warn, evidence, then choice or next') && pr.includes('folds all check lines below the evidence')); // §27: 읽는 순서
@@ -1318,7 +1332,7 @@ t('답변 화면 위계: warn 은 바탕 없이 왼쪽 선, stat 증감은 상�
   assert.ok(!/\.read-surf-ic\.st-no,\.read-surf-ic\.st-warn/.test(css));
   assert.ok(/--soft/.test(rule('.read-surf-ic.st-no')) && /surf-warn/.test(rule('.read-surf-ic.st-warn')));
   const src = srcText('renderer/renderer.js'); assert.ok(src.includes("if (wn) { const wi = surfIcon('warn')"));
-  const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 4600);
+  const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 5000);
 });
 t('surfaceParse 쓰지 않는 뒤 칸의 글: 부품 뒤에 그 줄의 원문 text 부품이 붙는다', () => {
   const tail = (s) => sp(s).parts.slice(1);

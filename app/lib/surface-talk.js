@@ -784,6 +784,37 @@ function readReactOf(text) {
   }
   return { text, react: '' };
 }
+// 답이 끝나기 전의 마루 반응(R42): Claude 대화 기록(transcript) 꼬리에서 마지막 사용자 질문 뒤에 나온 답변 글 조각 중 첫 반응 표지를 찾는다.
+// 도구 결과(tool_result)만 든 user 줄과 isMeta 줄은 질문이 아니다. 질문 줄을 만나면 멈춘다. sinceMs 보다 2초 넘게 앞선 줄의 표지는 쓰지 않는다(지난 턴 것).
+// 반환: 이모지 또는 ''
+function transcriptLiveReact(text, truncated = false, sinceMs = 0) {
+  if (typeof text !== 'string' || !text) return '';
+  const rows = text.split(/\r?\n/);
+  if (truncated) rows.shift(); // 잘린 첫 줄 버림
+  let found = '';
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (!r || r.length > 1 << 20) continue;
+    let o; try { o = JSON.parse(r); } catch { continue; }
+    const m = o && typeof o === 'object' && o.message && typeof o.message === 'object' ? o.message : null;
+    if (!m || o.isSidechain === true) continue;
+    const c = m.content;
+    if (o.type === 'user') {
+      if (o.isMeta === true) continue;
+      if (Array.isArray(c) && c.some((b) => b && b.type === 'tool_result')) continue;
+      break; // 사용자 질문: 여기서 멈춘다
+    }
+    if (o.type !== 'assistant' || !Array.isArray(c)) continue;
+    const at = Date.parse(o.timestamp);
+    if (sinceMs > 0 && Number.isFinite(at) && at < sinceMs - 2000) break;
+    for (const b of c) {
+      if (!b || b.type !== 'text' || typeof b.text !== 'string') continue;
+      const rx = readReactOf(b.text).react;
+      if (rx) { found = rx; break; }
+    }
+  }
+  return found;
+}
 // 사용자가 말풍선에 다는 반응: 고를 수 있는 이모지와 저장 모양. 저장은 { 키: 이모지 } 하나이며 키는 작업 공간 id·항목 시각·글 해시로 만든다(렌더러)
 const READ_REACT_PICKS = ['👍', '❤️', '😂', '🎉', '🙏', '👀'];
 const READ_REACT_KEY = 'maru.read.react';
@@ -1652,7 +1683,7 @@ const api = {
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
-  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
+  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actParse, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,

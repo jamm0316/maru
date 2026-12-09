@@ -965,6 +965,30 @@ tla post AskUserQuestion ask12 "$ASKIN" "$ASKRES"
 check "기록 파일이 심볼릭 링크이면 쓰지 않음" [ ! -s "$T/elsewhere-ask" ]
 rm -f "$F"
 
+echo "== 반응 표지 옮기기(R42): 도구 전에 낸 표지를 최종 답변 첫 줄로"
+clean; TR=$T/tr.jsonl
+"$REAL_PY" -I -c '
+import json, sys
+u = lambda c, **k: dict(type="user", message=dict(role="user", content=c), **k)
+a = lambda *b: dict(type="assistant", message=dict(role="assistant", content=list(b)))
+tx = lambda s: dict(type="text", text=s)
+rows = [u("옛 질문"), a(tx("<!-- maru-react: 🎉 -->\n옛 답")), u("새 질문"), a(tx("<!-- maru-react: 🫡 -->")), a(dict(type="tool_use", id="x", name="Bash", input={})),
+        u([dict(type="tool_result", tool_use_id="x", content="ok")]), u("<cmd>", isMeta=True), a(tx("끝났어요"))]
+open(sys.argv[1], "w", encoding="utf-8").write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")' "$TR"
+tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$TR','last_assistant_message':'끝났어요'}")"
+check "표지가 없는 최종 답변: 이번 턴의 첫 표지(🫡)를 첫 줄에 붙임" [ "$(q 'lines[-1]["text"]')" = "<!-- maru-react: 🫡 -->"$'\n''끝났어요' ]
+tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$TR','last_assistant_message':'<!-- maru-react: 👍 -->\nx'}")"
+check "최종 답변에 표지가 있으면 그대로" [ "$(q 'lines[-1]["text"]')" = "<!-- maru-react: 👍 -->"$'\n''x' ]
+head -3 "$TR" > "$T/tr2.jsonl"
+tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$T/tr2.jsonl','last_assistant_message':'답'}")"
+check "새 질문 뒤에 표지가 없으면 지난 턴의 표지를 쓰지 않음" [ "$(q 'lines[-1]["text"]')" = "답" ]
+tl assistant "$(pj "{'session_id':'$SID','transcript_path':'relative.jsonl','last_assistant_message':'상대'}")"
+check "대화 기록 경로가 절대 경로가 아니면 보지 않음" [ "$(q 'lines[-1]["text"]')" = "상대" ]
+ln -s "$TR" "$T/trlink.jsonl"
+tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$T/trlink.jsonl','last_assistant_message':'링크'}")"
+check "대화 기록이 심볼릭 링크이면 보지 않음" [ "$(q 'lines[-1]["text"]')" = "링크" ]
+clean
+
 echo "== 실제 data/ 에 쓰지 않음"
 if [ -f "$T/stamp" ]; then
   # 열려 있는 실제 세션이 훅으로 다른 이름의 기록 파일을 쓸 수 있으므로, 이 시험이 쓰는 세션 값(sess-12345678·outside-12345 등)의 파일만 본다
