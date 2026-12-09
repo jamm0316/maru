@@ -41,10 +41,10 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 ## 코드 위치
 | 앵커 이름 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
-| shell-root-resolve | app/lib.js | `function resolveRoot(` | 저장소 위치를 순서대로 찾는다 |
+| shell-root-resolve | app/lib/read-display.js | `function resolveRoot(` | 저장소 위치를 순서대로 찾는다 |
 | shell-claude-wrapper | app/main.js | `function claudeWrapper()` | 실행기가 안전한 정규 파일일 때만 경로를 돌려준다 |
-| shell-launch-command | app/lib.js | `function claudeLaunchCommand(` | 셸에 쓸 claude 실행 한 줄을 만든다(`--resume`, `--session-id`) |
-| shell-pty-env | app/lib.js | `function ptyEnv(` | pty 환경을 만든다(`sanitizeHostEnv` 로 호스트 변수 정리) |
+| shell-launch-command | app/lib/read-display.js | `function claudeLaunchCommand(` | 셸에 쓸 claude 실행 한 줄을 만든다(`--resume`, `--session-id`) |
+| shell-pty-env | app/lib/setup-children.js | `function ptyEnv(` | pty 환경을 만든다(`sanitizeHostEnv` 로 호스트 변수 정리) |
 | shell-spawn-pty | app/main.js | `function spawnPty(` | pty 를 띄우고 claude 실행 줄을 쓴다. 이어 열기 실패 시 한 번 새 세션으로 돌아간다 |
 | shell-wrapper-script | scripts/maru-claude.sh | `exec claude --agents` | 스쿼드와 훅을 붙여 claude 를 exec 하는 끝줄 |
 | shell-window | app/main.js | `function createWindow()` | 창과 보안 옵션, 렌더러 복구, 닫기는 숨기기 |
@@ -72,14 +72,14 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | 3줄 | 프로젝트·팀·위치·서브에이전트 표지 | 11px |
 
 - 시각: 마지막 기록의 `at`(`lastAt`). 하위 세션은 보고 시각(`reportAt`)이 있으면 그것. 오늘 `HH:MM`, 어제 「어제」, 그 전 `M/D`. 순수 함수는 `wsTimeLabel`(lib.js)이다.
-- 마지막 말: lib.js `talkPreview` 가 대화 기록 끝부분에서 한 줄(80자)을 만든다. 답변은 코드 블록·표·`maru-surface` 를 건너뛰고, 사용자 글은 앞에 「나: 」를 붙인다. 비밀값처럼 보이면 만들지 않는다(`looksSecret`).
+- 마지막 말: `app/lib/surface-talk.js` 의 `talkPreview` 가 대화 기록 끝부분에서 한 줄(80자)을 만든다. 답변은 코드 블록·표·`maru-surface` 를 건너뛰고, 사용자 글은 앞에 「나: 」를 붙인다. 비밀값처럼 보이면 만들지 않는다(`looksSecret`).
 - 마지막 말이 있는 둘째 줄은 두 줄까지 보이고 넘치면 말줄임으로 자른다. 이때 ⌘숫자 힌트는 첫째 줄로 간다. 「나: 」는 따로 그린 표지(`--mute`)이고, 답변 앞의 「나:」·「You:」는 `talkPreview` 가 지운다. 보고 배지가 있는 줄은 시각을 숨긴다.
 - 숨기는 때: 답 기다림, 끝남, 쓸 수 없음, 압축 중(`comp`)은 마지막 말을 숨긴다. 마지막 말이 없거나 숨기면 2줄 뒤에 폴더 경로를 보인다. 왼쪽 열이 220px 보다 좁으면(`@container left`) 마지막 말을 숨기고, 창 폭 1100px 이하에서는 시각과 2줄을 숨긴다.
 - main 은 `talkLastOf` 와 같은 캐시(파일의 mtime·크기가 같으면 다시 읽지 않음)에서 `talkPreview` 를 한 번 계산한다. 목록은 `sessPeek` 로 표지를 보므로 보내기 판정의 기준값(`sessLive` 가 적는 값)을 바꾸지 않는다. 시험·캡처 모드에서는 `talkLastOf` 가 null 이고 가상 값을 쓴다(`MARU_APP_UI=wslist`).
 - 끄기: 설정의 「작업 공간 목록에 마지막 말 보이기」(기본 켬)가 `data/profile.json` 의 선택 항목 `wsPreview` 에 저장된다. 끄면 main 이 `preview` 를 null 로 보내고 시각은 남는다.
 
 ### 강아지 얼굴과 STATUS 원
-- 종류: lib.js `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
+- 종류: `app/lib/workspace-data.js` 의 `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
 - 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개가 있다(몸통 symbol 은 없다). 목록 줄은 `.dog` 에 `data-breed` 를 달아 종류별 바탕(`--dog-bg-*`)을 고르고, svg 에 --dog-ink 윤곽 필터(네 방향 drop-shadow .75px)를 건다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
 
 | 상태 | 색 | 모양(10px) | 움직임 |
@@ -96,7 +96,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다.
 
-- STATUS 그림 자세: lib.js `dogPose(st, mode)`. 상태마다 자세가 다르다.
+- STATUS 그림 자세: `app/lib/workspace-data.js` 의 `dogPose(st, mode)`. 상태마다 자세가 다르다.
 
 | 상태 | 자세 | 장 수 | 속도 | 동작 줄이기 |
 |---|---|---|---|---|
@@ -110,8 +110,8 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 ### 조심할 곳
 - `app/main.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.
-- `app/lib.js` 의 `function ptyEnv(` — 이유: 지우는 변수 목록이 줄면 밖에서 온 `MARU_*` 값이 하위 세션의 인증이나 경로를 바꾼다.
-- `app/lib.js` 의 `function readCanSendBusy(` 와 `function readCanSendStopped(` — 이유: 권한 창이 떠 있을 때 Enter 나 Esc 가 들어가면 기본 선택지나 거절이 사용자 대신 눌린다(R6).
+- `app/lib/setup-children.js` 의 `function ptyEnv(` — 이유: 지우는 변수 목록이 줄면 밖에서 온 `MARU_*` 값이 하위 세션의 인증이나 경로를 바꾼다.
+- `app/lib/list-send.js` 의 `function readCanSendBusy(` 와 `function readCanSendStopped(` — 이유: 권한 창이 떠 있을 때 Enter 나 Esc 가 들어가면 기본 선택지나 거절이 사용자 대신 눌린다(R6).
 - `app/updater.js` 의 `async function downloadAndVerify(` — 이유: 서명 검증보다 앞에서 체크섬 파일을 믿으면 변조된 앱이 설치된다.
 - `scripts/maru-claude.sh` 의 `[ "${MARU_ASK:-}" = 1 ] || unset MARU_ASK_PUB` 줄 — 이유: 밖에서 온 값이 남으면 질문 훅이 켜진 것으로 오해한다.
 

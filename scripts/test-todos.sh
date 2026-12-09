@@ -567,7 +567,7 @@ cp "$T/todos.base" "$TODOS"; printf 'bogus\n' > "$T/st/b2.txt"; out=$(ATM "$T/st
 check "새 목록에 유효한 줄이 없으면 기존 유지(merge)" [ "$(cat "$TODOS")" = "$(cat "$T/todos.base")" ]
 ln -sf "$T/st/m1.txt" "$T/st/mlink.txt"; out=$(ATM "$T/st/mlink.txt"); check "새 목록이 링크면 거부(merge)" has "$out" "일반 파일 아님"
 # 앱·CLI 와 값이 같다
-check "앱 TODO_MAX·todo_cli MAX_ITEMS 가 셸의 병합 결과 상한(12)과 같음" sh -c 'grep -q "MAX_TOTAL, MAX_MARKERS" "$1/scripts/lib.sh" && grep -q "32768, 7, 12, 3" "$1/scripts/lib.sh" && grep -q "const TODO_MAX = 12;" "$1/app/lib.js" && grep -q "64 \* 1024, 12" "$1/scripts/todo_cli.py"' _ "$REPO"
+check "앱 TODO_MAX·todo_cli MAX_ITEMS 가 셸의 병합 결과 상한(12)과 같음" sh -c 'grep -q "MAX_TOTAL, MAX_MARKERS" "$1/scripts/lib.sh" && grep -q "32768, 7, 12, 3" "$1/scripts/lib.sh" && grep -q "const TODO_MAX = 12;" "$1/app/lib/todos-input.js" && grep -q "64 \* 1024, 12" "$1/scripts/todo_cli.py"' _ "$REPO"
 "$REAL_PY" -c '
 for i in range(14): print("t%d|5|할 일 %d|p%d" % (i, i, i))' > "$TODOS"
 out=$(MT); check "maru todo 는 12줄까지 보여 줌" sh -c 'printf "%s\n" "$1" | grep -q "^  12\. " && ! printf "%s\n" "$1" | grep -q "^  13\. "' _ "$out"

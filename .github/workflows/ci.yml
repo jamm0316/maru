@@ -32,3 +32,21 @@ jobs:
         run: npm run build:native
       - name: Run tests
         run: npm test
+
+  lint:
+    name: npm run lint
+    runs-on: macos-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      # --ignore-scripts: ESLint does not need electron-rebuild or the Electron download.
+      - name: Install dependencies without install scripts
+        run: npm ci --ignore-scripts
+      - name: Run ESLint
+        run: npm run lint

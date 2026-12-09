@@ -37,11 +37,11 @@
 | child-report-write | scripts/child.py | `def cmd_report_write(data, args):` | 보고 파일을 쓰고 20개만 남긴다 |
 | child-reports-read | scripts/child.py | `def cmd_reports_read(data, args):` | 보고를 무력화해 블록으로 내고 읽은 곳으로 옮긴다 |
 | child-wrapper | scripts/maru-claude.sh | `pfile=${MARU_CHILD_PROMPT_FILE:-}` | 프롬프트 파일과 팀 환경변수를 받아 `claude` 인자로 바꾼다 |
-| child-decide | app/lib.js | `function decideChildRequest(c) {` | 요청을 받을지 판정한다(순수) |
-| child-consent-needed | app/lib.js | `function childConsentNeeded(c) {` | 확인 창이 필요한지, 이유 코드로 낸다(순수) |
-| child-dir-stamp | app/lib.js | `function dirStamp(real) {` | 폴더의 `dev`·`ino`·`cfg` 를 구한다 |
-| child-approved-file | app/lib.js | `function validateApproved(o) {` | `child-approved.json` 의 모양 검증 |
-| child-auto-squad | app/lib.js | `function autoOpenSquad(squads, asked, wrapperOk) {` | 확인 없이 열 때 적용할 팀을 정한다 |
+| child-decide | app/lib/setup-children.js | `function decideChildRequest(c) {` | 요청을 받을지 판정한다(순수) |
+| child-consent-needed | app/lib/setup-children.js | `function childConsentNeeded(c) {` | 확인 창이 필요한지, 이유 코드로 낸다(순수) |
+| child-dir-stamp | app/lib/setup-children.js | `function dirStamp(real) {` | 폴더의 `dev`·`ino`·`cfg` 를 구한다 |
+| child-approved-file | app/lib/setup-children.js | `function validateApproved(o) {` | `child-approved.json` 의 모양 검증 |
+| child-auto-squad | app/lib/setup-children.js | `function autoOpenSquad(squads, asked, wrapperOk) {` | 확인 없이 열 때 적용할 팀을 정한다 |
 | child-handle-request | app/main.js | `async function handleChildRequest(item) {` | 판정 순서 전체와 건너뛰기·확인 창 분기 |
 | child-launch | app/main.js | `function launchChild(parent, req, real, name, squad, by, auto) {` | 작업 공간을 만들고 프롬프트를 전달한다 |
 | child-sub-open | app/main.js | `ipcMain.handle('sub:open', async (e, payload) => {` | 「+ 하위」 열기와 「마루에게 알리기」 |
@@ -51,8 +51,8 @@
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|---|
-| 확인 건너뛰기 판정 | app/lib.js | `function childConsentNeeded(c) {` | 조건이 하나라도 느슨해지면 처음 보는 폴더·바뀐 설정의 폴더에서 브리핑이 확인 없이 첫 입력이 된다 |
-| 폴더의 지금 값 | app/lib.js | `function dirStamp(real) {` | 링크·큰 파일·읽기 실패를 `unreadable` 로 두는 규칙이 깨지면 바뀐 설정 파일을 알아채지 못한다 |
+| 확인 건너뛰기 판정 | app/lib/setup-children.js | `function childConsentNeeded(c) {` | 조건이 하나라도 느슨해지면 처음 보는 폴더·바뀐 설정의 폴더에서 브리핑이 확인 없이 첫 입력이 된다 |
+| 폴더의 지금 값 | app/lib/setup-children.js | `function dirStamp(real) {` | 링크·큰 파일·읽기 실패를 `unreadable` 로 두는 규칙이 깨지면 바뀐 설정 파일을 알아채지 못한다 |
 | 열기 직전 검사 | app/main.js | `async function handleChildRequest(item) {` | 확인 창 뒤의 `childLaunchCheck`(실제 경로 비교)를 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다 |
 | 프롬프트 파일 읽기 | scripts/child.py | `def cmd_take_prompt(data, args):` | 허용 폴더·소유자·링크 검사를 줄이면 남이 둔 파일이 첫 입력이 된다 |
 | 보고 무력화 | scripts/child.py | `def neutralize_report(s, limit):` | 이 처리가 약해지면 하위 세션이 읽은 외부 글이 마루에게 지시로 읽힌다 |

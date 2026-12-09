@@ -8,14 +8,18 @@
     "start": "electron .",
     "build:native": "./scripts/build-native.sh",
     "test": "node test.js",
+    "lint": "eslint .",
     "rebuild": "DEVELOPER_DIR=/Library/Developer/CommandLineTools electron-rebuild -f -w node-pty",
     "postinstall": "DEVELOPER_DIR=/Library/Developer/CommandLineTools electron-rebuild -f -w node-pty",
     "dist": "npm run build:native && CSC_IDENTITY_AUTO_DISCOVERY=false DEVELOPER_DIR=/Library/Developer/CommandLineTools electron-builder --mac dmg --arm64 && node tools/verify-bundle.js"
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
+    "@eslint/js": "^10.0.1",
     "electron": "^45.3.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -35,6 +39,7 @@
       "main.js",
       "preload.js",
       "lib.js",
+      "lib/**",
       "i18n.js",
       "updater.js",
       "renderer/**",

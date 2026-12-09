@@ -4,17 +4,18 @@
 
 ## 찾는 법
 - `docs/specs/README.md` 의 도메인 표 → 명세 한 개 → `grep -n '@MX:ANCHOR' <파일>` → 그 줄 주변만 읽는다.
-- `lib.js`, `main.js`, `renderer/renderer.js`, `test.js` 는 통째로 읽지 않는다. 각각 4천 줄이 넘는다.
+- `main.js`, `renderer/renderer.js`, `test.js` 는 통째로 읽지 않는다. 각각 4천 줄이 넘는다. `lib/` 의 파일도 필요한 줄만 읽는다.
 
 ## 파일의 역할
-- `lib.js`: 순수 함수(판정, 파싱, 모양 만들기). 새 함수는 파일 끝 `module.exports` 에 넣는다.
+- `lib/*.js`: 순수 함수(판정, 파싱, 모양 만들기). 주제별 파일 8개다. 한 파일은 자기보다 앞 순서의 파일만 쓴다(순서는 `lib.js` 의 `require` 목록). 새 함수는 그 파일 끝의 `api` 와 `lib.js` 의 이름 목록 두 곳에 넣는다.
+- `lib.js`: `lib/` 의 파일을 모아 내보내는 진입점. `require('./lib')` 와 렌더러의 `window.MaruLib` 가 이 객체다. `lib/` 에 파일을 더하면 `lib.js` 의 `require` 목록, `renderer/index.html` 의 script 태그, `test.js` 의 `LIB_PARTS` 에 같은 순서로 넣는다.
 - `main.js`: 파일·프로세스·IPC. 렌더러가 보낸 값은 여기서 다시 확인한다.
 - `preload.js`: 렌더러가 부를 수 있는 IPC 의 전부.
 - `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다.
 - `i18n.js`: 화면 문구. 한국어와 영어를 같이 넣는다.
 
 ## 규칙
-- 판정은 `lib.js` 에 두고 `test.js` 에 시험을 쓴다.
+- 판정은 `lib/` 에 두고 `test.js` 에 시험을 쓴다.
 - 색은 `renderer/style.css` 의 `:root` 변수만 쓴다.
 - 한 줄 끝의 `//` 주석 뒤에 코드를 붙이지 않는다.
 - `@MX:WARN` 구역은 `@MX:REASON` 을 읽고 고친다. 보내기 규칙(`readCanSend*`)은 느슨하게 만들지 않는다. 예외는 둘이다: 읽기 화면 우선 보내기(`readCanSendForce`, `docs/specs/reading-view.md` R26)는 `touched`·`draft` 만 풀고 터미널 화면 확인을 거친다. 화면 확인 길(`readCanSendScreen`, R34)은 끊긴 턴·시작 전·백그라운드 작업만 남은 때를 풀고 같은 화면 확인을 거친다. `waiting` 과 진행 중인 턴(`ux` 가 `busy`)은 풀지 않는다.
