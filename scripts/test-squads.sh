@@ -345,7 +345,7 @@ rm -rf "$B"/*
 echo "== 내장 스쿼드"
 rm -rf "$DATA/squads"
 unset_b() { env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_DATA="$DATA" "$REAL_PY" -I "$REPO/scripts/squads.py" "$@" 2>&1; }
-for s in dev research plan design; do
+for s in dev research plan design marketing sales analysis writing biz; do
   out=$(unset_b check "$REPO/squads/$s"); check "내장 $s 통과" has "$out" "결과: 통과"
 done
 out=$(unset_b list); js=$(env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_DATA="$DATA" "$REAL_PY" -I "$REPO/scripts/squads.py" json)
@@ -359,6 +359,38 @@ check "내장 프롬프트에 특정 스택·도구 이름이 없음" [ -z "$(gr
 check "내장 dev 파일은 각각 16KB 이하" [ -z "$(find "$REPO/squads" -name '*.md' -size +16k)" ]
 check "내장 dev 에 워크트리·작업 문서 규칙이 들어 있음" grep -q '.maru/tasks' "$REPO/squads/dev/lead.md"
 check "내장 프롬프트(본문)는 30줄 이내" [ "$(for f in "$REPO"/squads/*/*.md; do n=$(wc -l < "$f"); [ "$n" -gt 36 ] && echo big; done | wc -l | tr -d ' ')" = 0 ]
+
+echo "== 내장 목록과 켜짐 목록(catalog·use)"
+rm -rf "$DATA/squads" "$DATA/squads-enabled.txt"
+uj() { env -i HOME="$FAKE_HOME" PATH="$BASEPATH" MARU_DATA="$DATA" "$REAL_PY" -I "$REPO/scripts/squads.py" json 2>/dev/null | names_of | tr ' ' '\n' | grep -- '-lead$' | tr '\n' ' '; }
+check "켜짐 목록이 없으면 squads/defaults.txt 의 네 팀만(새 직무 팀은 꺼짐)" [ "$(uj)" = "sq-design-lead sq-dev-lead sq-plan-lead sq-research-lead " ]
+cj=$(unset_b catalog --json)
+checkall "catalog --json: 내장 9개, 기본값 표시, 새 팀은 꺼짐" [ "$(printf '%s' "$cj" | jget 'print(len(d["squads"]), d["default"], sorted(x["slug"] for x in d["squads"] if x["enabled"]))')" = "9 True ['design', 'dev', 'plan', 'research']" ]
+out=$(unset_b use marketing biz marketing); rc=$?
+checkall "use: 고른 팀만 켜짐(중복 제거)" [ $rc -eq 0 ] '&&' [ "$(uj)" = "sq-biz-lead sq-marketing-lead " ] '&&' [ "$(grep -cv '^#' "$DATA/squads-enabled.txt")" = 2 ]
+check "catalog: 켜짐 목록 파일을 따름" [ "$(unset_b catalog --json | jget 'print(d["default"], sorted(x["slug"] for x in d["squads"] if x["enabled"]))')" = "False ['biz', 'marketing']" ]
+out=$(unset_b use dev nope); rc=$?
+checkall "use: 목록에 없는 slug 는 거부하고 파일은 그대로" [ $rc -eq 1 ] '&&' has "$out" "내장 목록에 없음" '&&' [ "$(uj)" = "sq-biz-lead sq-marketing-lead " ]
+out=$(unset_b use ../x); rc=$?; check "use: slug 형식 오류 거부" [ $rc -eq 1 ]
+out=$(unset_b use analysis biz design dev marketing plan research sales writing); rc=$?
+checkall "use: 96KB 상한으로 실리지 않을 목록은 쓰기 전에 거부하고 파일은 그대로" [ $rc -eq 1 ] '&&' has "$out" "실리지 않음" '&&' [ "$(uj)" = "sq-biz-lead sq-marketing-lead " ] '&&' [ -z "$(ls "$DATA"/squads-enabled.txt.tmp-* 2>/dev/null)" ]
+mkdir -p "$DATA/squads"; cp -R "$REPO/squads/research" "$DATA/squads/mine"
+out=$(unset_b use --none); rc=$?
+checkall "use --none: 내장은 모두 꺼지고 개인 스쿼드는 그대로 켜짐" [ $rc -eq 0 ] '&&' [ "$(uj)" = "sq-mine-lead " ]
+rm -rf "$DATA/squads"
+printf 'dev\nBAD SLUG\nghost\n' > "$DATA/squads-enabled.txt"
+out=$(unset_b list)
+checkall "켜짐 목록의 잘못된 줄·없는 slug 는 알리고 나머지만 켬" [ "$(uj)" = "sq-dev-lead " ] '&&' has "$out" "잘못된 줄" '&&' has "$out" "'ghost' 가 내장 목록에 없음"
+rm -f "$DATA/squads-enabled.txt"; printf 'dev\n' > "$T/enabled-real"; ln -s "$T/enabled-real" "$DATA/squads-enabled.txt"
+check "켜짐 목록이 링크면 따라가지 않고 내장을 켜지 않음" [ "$(uj)" = "" ]
+check "catalog 도 켜짐 목록 문제를 알림" has "$(unset_b catalog)" "알림: 켜짐 목록"
+out=$(unset_b use dev); rc=$?
+checkall "use: 링크인 켜짐 목록은 덮어쓰지 않음" [ $rc -eq 1 ] '&&' [ -L "$DATA/squads-enabled.txt" ]
+rm -f "$DATA/squads-enabled.txt"; unset_b use sales >/dev/null
+out=$(unset_b use --default); rc=$?
+checkall "use --default: 켜짐 목록을 휴지 폴더로 옮기고 기본 네 팀으로" [ $rc -eq 0 ] '&&' [ ! -e "$DATA/squads-enabled.txt" ] '&&' [ -n "$(ls "$DATA"/squads-trash/squads-enabled-*.txt 2>/dev/null)" ] '&&' [ "$(uj)" = "sq-design-lead sq-dev-lead sq-plan-lead sq-research-lead " ]
+out=$(run_env -- bash "$REPO/bin/maru" squad catalog); check "maru squad catalog 가 bin/maru 를 거쳐 동작" has "$out" "내장 스쿼드 목록"
+out=$(run_env -- bash "$REPO/bin/maru" squad use --default); check "maru squad use 가 bin/maru 를 거쳐 동작" [ $? -eq 0 ]
 
 echo "== 프롬프트 주입 방어(머리말 표지 위조)"
 INJ=$T/inj; mkdir -p "$INJ"
@@ -540,6 +572,7 @@ check "가드 자체 시험: 홈 경로가 든 파일은 걸림" [ -n "$(grep -r
 if [ -n "$REAL_GIT" ] && [ -d "$REPO/.git" ]; then
   check "data/ 는 비추적(.gitignore)" "$REAL_GIT" -C "$REPO" check-ignore -q data/squads/x
   check "squads/ 는 추적 대상(무시되지 않음)" sh -c '! "$1" -C "$2" check-ignore -q squads/dev/lead.md' _ "$REAL_GIT" "$REPO"
+  check "내장 스쿼드 폴더(squads·squads-en)가 하나도 무시되지 않음(.gitignore 의 data/ 같은 이름 주의)" sh -c 'cd "$2" && for f in squads/*/lead.md squads-en/*/lead.md squads/defaults.txt; do "$1" check-ignore -q "$f" && exit 1; done; exit 0' _ "$REAL_GIT" "$REPO"
 fi
 check "실제 data/ 의 스쿼드 폴더에 쓰지 않음" [ -z "$(find "$REPO/data/squads" "$REPO/data/squad-proposals" "$REPO/data/squads-trash" -newer "$T/stamp" 2>/dev/null | head -1)" ]
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"

@@ -2,9 +2,9 @@
 # @MX:NOTE 스쿼드 폴더를 검증·목록·설치·제거하고 claude --agents 용 JSON 을 만든다
 # @MX:SPEC docs/specs/squads.md
 """스쿼드(총괄 1 + 팀원 1~6) 검증·목록·설치·제거, 그리고 `claude --agents` 용 JSON 생성. python3 표준 라이브러리만 쓴다.
-실행: python3 -I scripts/squads.py <json|meta|list|session-agent|check|install|remove [--proposal]|propose> ...  (docs/manual.ko.md·CLAUDE.md 의 스쿼드 절 참고)
+실행: python3 -I scripts/squads.py <json|meta|list|catalog|use|session-agent|check|install|remove [--proposal]|propose> ...  (docs/manual.ko.md·CLAUDE.md 의 스쿼드 절 참고)
 
-위치: 저장소 내장 squads/<slug>/ (추적) 와 개인 data/squads/<slug>/ (비추적). 같은 slug 면 개인 것이 우선.
+위치: 저장소 내장 squads/<slug>/ (추적, 목록이며 data/squads-enabled.txt 에 있는 것만 켠다) 와 개인 data/squads/<slug>/ (비추적, 늘 켠다). 같은 slug 면 개인 것이 우선.
 에이전트 이름은 셸이 만든다: sq-<slug>-lead, sq-<slug>-<role> (파일 안의 name 은 무시). 이 접두가 소속의 근거다.
 스쿼드 파일(모델·사용자가 쓴 데이터)은 믿지 않는다: 형식·크기·문자·도구·스킬(팀원만, 개인 스킬 폴더에 있는 것 최대 3개)을 엄격히 검사하고, 고정 머리말은 코드에 둔다."""
 import hashlib
@@ -27,6 +27,9 @@ BUILTIN_EN_DIR = os.path.abspath(os.environ.get("MARU_SQUADS_BUILTIN_EN") or (BU
 PERSONAL_DIR = os.path.join(DATA, "squads")
 TRASH_DIR = os.path.join(DATA, "squads-trash")
 PROPOSAL_DIR = os.path.abspath(os.environ.get("MARU_SQUAD_PROPOSALS") or os.path.join(DATA, "squad-proposals"))
+ENABLED_FILE = os.path.join(DATA, "squads-enabled.txt")   # 사용자가 켠 내장 스쿼드 slug(한 줄에 하나, maru squad use 가 쓴다)
+DEFAULTS_FILE = os.path.join(BUILTIN_DIR, "defaults.txt")  # 켜짐 목록이 없을 때(첫 만남에서 고르기 전부터 쓰던 사용자) 켜는 내장 slug. 이 파일도 없으면 내장 전부
+ENABLED_FILE_MAX = 4096
 
 def resolve_lang():
     """MARU_LANG(정확히 ko|en) > $MARU_DATA/profile.json 의 lang(O_NOFOLLOW|O_NONBLOCK, 일반 파일, 4096바이트 이하) > ko. lib.sh 의 maru_resolve_lang 과 같은 규칙(로캘은 보지 않는다)."""
@@ -76,7 +79,7 @@ RESERVED_SUFFIXES = ("-lead", "-session")   # <x>-lead 같은 역할은 다른 �
 
 def role_reserved(r):
     return r in RESERVED_ROLES or r.endswith(RESERVED_SUFFIXES)
-IGNORED_FILES = (".DS_Store",)
+IGNORED_FILES = (".DS_Store", "defaults.txt")   # defaults.txt: 내장 폴더의 기본 켜짐 목록(스쿼드 폴더가 아님)
 
 
 class Reject(Exception):
@@ -542,11 +545,57 @@ def scan_dir(root, label):
     return ok, bad
 
 
-# @MX:ANCHOR [squad-collect] 내장·개인 병합, 개수 상한, 이름 충돌 제외
-# @MX:SPEC docs/specs/squads.md
-def collect():
-    """내장+개인을 합친다(같은 slug 는 개인 우선; 개인 것이 거부되면 내장을 쓰고 알린다).
-    -> (선택된 스쿼드 목록(slug 순), 제외·경고 [(대상, 이유)], 알림)"""
+def read_slug_list(path, label):
+    """slug 목록 파일(한 줄에 하나, # 주석) -> (slug 목록 또는 None(파일 없음), 알림 목록). 링크·폴더·4KB 초과는 읽지 않고 빈 목록으로 본다(아무것도 켜지 않음)."""
+    try:
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    except FileNotFoundError:
+        return None, []
+    except OSError:
+        return [], ["%s 을(를) 열지 못해 내장 스쿼드를 켜지 않음" % label]
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > ENABLED_FILE_MAX:
+            return [], ["%s 이(가) 일반 파일이 아니거나 너무 커서 내장 스쿼드를 켜지 않음" % label]
+        raw = os.read(fd, ENABLED_FILE_MAX + 1)
+    finally:
+        os.close(fd)
+    out, notes = [], []
+    for line in raw.decode("utf-8", "replace").splitlines():
+        v = line.strip()
+        if not v or v.startswith("#"): continue
+        if not SLUG_RE.fullmatch(v):
+            notes.append("%s 의 잘못된 줄을 무시함(%s)" % (label, textclean.safe_text(v, 40)))
+            continue
+        if v not in out: out.append(v)
+    return out, notes
+
+
+def read_enabled():
+    return read_slug_list(ENABLED_FILE, "켜짐 목록(squads-enabled.txt)")
+
+
+def default_enabled(catalog):
+    """켜짐 목록이 없을 때 켤 내장 slug 목록: squads/defaults.txt, 그것도 없으면 내장 전부."""
+    lst, notes = read_slug_list(DEFAULTS_FILE, "기본 목록(squads/defaults.txt)")
+    return (sorted(catalog) if lst is None else lst), notes
+
+
+_ENABLED_OVERRIDE = None   # use 가 쓰기 전에 그 목록으로 실릴지 미리 계산할 때만 쓴다
+
+
+def enabled_set(catalog):
+    """-> (켤 내장 slug 집합, 알림). 사용자 켜짐 목록이 없으면 기본 목록."""
+    if _ENABLED_OVERRIDE is not None: return set(_ENABLED_OVERRIDE), []
+    lst, notes = read_enabled()
+    if lst is None:
+        lst, n2 = default_enabled(catalog)
+        notes = notes + n2
+    return set(lst), notes
+
+
+def scan_builtins():
+    """내장 목록 전체(en 이면 영어 변형 반영) -> ({slug: squad}, [(대상, 이유)])"""
     b_ok, b_bad = scan_dir(BUILTIN_DIR, "내장")
     if LANG == "en":   # 영어 변형: slug 가 같으면 한국어 내장 대신 쓴다. 거부된 변형은 제외 목록에 남기고 한국어 것을 그대로 쓴다.
         e_ok, e_bad = scan_dir(BUILTIN_EN_DIR, "내장(en)")
@@ -554,9 +603,24 @@ def collect():
             if slug in b_ok: b_ok[slug] = sq   # 영어 변형은 squads/ 에 있는 slug 만 대체한다
             else: e_bad.append(("내장(en)/" + textclean.safe_text(slug, 40), "squads/ 에 없는 slug 라 무시함(영어 변형은 기존 내장 스쿼드만 대체)"))
         b_bad = b_bad + e_bad
+    return b_ok, b_bad
+
+
+# @MX:ANCHOR [squad-collect] 내장·개인 병합, 개수 상한, 이름 충돌 제외
+# @MX:SPEC docs/specs/squads.md
+def collect():
+    """켜진 내장+개인을 합친다(같은 slug 는 개인 우선; 개인 것이 거부되면 내장을 쓰고 알린다).
+    내장은 목록(카탈로그)이고 켜짐 목록(squads-enabled.txt, 없으면 squads/defaults.txt, 그것도 없으면 전부)에 있는 것만 싣는다. 개인 스쿼드는 늘 싣는다.
+    -> (선택된 스쿼드 목록(slug 순), 제외·경고 [(대상, 이유)], 알림)"""
+    all_ok, all_bad = scan_builtins()
+    on, notes = enabled_set(set(all_ok) | {t.split("/", 1)[1] for t, _ in all_bad if "/" in t})
+    b_ok = {k: v for k, v in all_ok.items() if k in on}
+    b_bad = [(t, why) for t, why in all_bad if "/" not in t or t.split("/", 1)[1] in on]   # 꺼진 내장의 문제는 세션과 무관하다
+    known = set(all_ok) | {t.split("/", 1)[1] for t, _ in all_bad if "/" in t}
+    for slug in sorted(on - known):
+        notes.append("켜짐 목록의 '%s' 가 내장 목록에 없음" % slug)
     p_ok, p_bad = scan_dir(PERSONAL_DIR, "개인")
     excluded = b_bad + p_bad
-    notes = []
     merged = dict(b_ok)
     for slug, sq in p_ok.items():
         if slug in merged: sq["overrides"] = True
@@ -920,15 +984,105 @@ def cmd_propose(args):
     return 0
 
 
+# @MX:ANCHOR [squad-catalog] 내장 목록과 켜짐 여부를 보여 준다
+# @MX:SPEC docs/specs/squads.md
+def cmd_catalog(args):
+    """catalog [--json]: 내장 스쿼드 전체(켜짐 여부 포함). 첫 만남이 직무에 맞는 팀을 고를 때 쓴다. 개인 스쿼드는 늘 켜져 있어 여기 없다."""
+    as_json = args == ["--json"]
+    if args and not as_json: return usage()
+    all_ok, all_bad = scan_builtins()
+    lst, _ = read_enabled()
+    on, notes = enabled_set(set(all_ok))
+    rows = []
+    for slug in sorted(all_ok):
+        sq = all_ok[slug]
+        rows.append({"slug": slug, "name": sq["name"], "description": sq["description"], "tags": list(sq["tags"]),
+                     "enabled": slug in on, "members": [m["role"] for m in sq["members"]]})
+    if as_json:
+        print(json.dumps({"default": lst is None, "squads": rows, "notes": notes}, ensure_ascii=False, separators=(",", ":")))
+        return 0
+    out = ["내장 스쿼드 목록 %d개 (켜짐 목록: %s)" % (len(rows), "없음 — 기본값 사용" if lst is None else "squads-enabled.txt")]
+    for r in rows:
+        out.append("%s %s — %s" % ("[켜짐]" if r["enabled"] else "[꺼짐]", r["slug"], r["name"]))
+        out.append("  용도: %s" % r["description"])
+        out.append("  팀원: %s" % ", ".join(r["members"]))
+    for t, why in all_bad: out.append("  - 제외 %s: %s" % (t, why))
+    for n in notes: out.append("  - 알림: %s" % n)
+    print("\n".join(out))
+    return 0
+
+
+# @MX:ANCHOR [squad-use] 켤 내장 스쿼드를 정한다
+# @MX:SPEC docs/specs/squads.md
+def cmd_use(args):
+    """use <slug>... | use --none | use --default: 켤 내장 스쿼드를 켜짐 목록 파일에 쓴다(통째로 교체). --default 는 파일을 휴지 폴더로 옮겨 기본값으로 돌린다."""
+    if not args: return usage()
+    if args == ["--default"]:
+        try:
+            if not os.path.lexists(ENABLED_FILE):
+                print("이미 기본값을 쓰고 있음")
+                return 0
+            ensure_dir(TRASH_DIR)
+            dest = os.path.join(TRASH_DIR, "squads-enabled-%s-%d.txt" % (time.strftime("%Y%m%d-%H%M%S"), os.getpid()))
+            os.rename(ENABLED_FILE, dest)
+        except (Reject, OSError) as e:
+            print("실패: %s" % (e if isinstance(e, Reject) else type(e).__name__))
+            return 1
+        print("기본값으로 돌림(이전 목록은 %s)" % dest)
+        return 0
+    slugs = [] if args == ["--none"] else args
+    if any(a.startswith("-") for a in slugs): return usage()
+    all_ok, _bad = scan_builtins()
+    seen = []
+    for slug in slugs:
+        if not SLUG_RE.fullmatch(slug) or slug not in all_ok:
+            print("거부: '%s' 는 내장 목록에 없음(maru squad catalog 로 확인; 직접 만든 팀은 maru squad install)" % textclean.safe_text(slug, 40))
+            return 1
+        if slug not in seen: seen.append(slug)
+    if len(seen) > SQUADS_MAX:
+        print("거부: 한 번에 켤 수 있는 스쿼드는 최대 %d개" % SQUADS_MAX)
+        return 1
+    global _ENABLED_OVERRIDE
+    _ENABLED_OVERRIDE = seen   # 쓰기 전에 이 목록(+개인)으로 실제로 다 실리는지 본다(96KB·개수·이름 충돌)
+    try:
+        _js, used, _ex, _n = make_json()
+    finally:
+        _ENABLED_OVERRIDE = None
+    loaded = {sq["slug"] for sq in used}
+    dropped = [x for x in seen if x not in loaded]
+    if dropped:
+        print("거부: 이 목록으로는 %s 이(가) 실리지 않음(전체 JSON %dKB·스쿼드 %d개 상한 또는 개인 스쿼드와 충돌). 팀 수를 줄여 다시 고른다" % (", ".join(dropped), JSON_MAX // 1024, SQUADS_MAX))
+        return 1
+    tmp = None
+    try:
+        os.makedirs(DATA, mode=0o755, exist_ok=True)
+        if os.path.lexists(ENABLED_FILE) and not stat.S_ISREG(os.lstat(ENABLED_FILE).st_mode): raise Reject("squads-enabled.txt 가 일반 파일이 아님")
+        tmp = ENABLED_FILE + ".tmp-%d" % os.getpid()
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("# 켤 내장 스쿼드(maru squad use 가 쓴다). 개인 스쿼드는 늘 켜진다.\n" + "".join(s + "\n" for s in seen))
+        os.replace(tmp, ENABLED_FILE)
+        tmp = None
+    except (Reject, OSError) as e:
+        print("실패: %s" % (e if isinstance(e, Reject) else type(e).__name__))
+        return 1
+    finally:
+        if tmp:
+            try: os.unlink(tmp)
+            except OSError: pass
+    print("켠 내장 스쿼드: %s" % (", ".join(seen) if seen else "없음"))
+    return 0
+
+
 def usage():
-    print("사용: squads.py json | meta | list | session-agent <slug> | check [--json] <폴더> | install <폴더> [--replace] [--ack-warnings] [--expect-digest <sha256>] | remove [--proposal] <slug>", file=sys.stderr)
+    print("사용: squads.py json | meta | list | catalog [--json] | use <slug>...|--none|--default | session-agent <slug> | check [--json] <폴더> | install <폴더> [--replace] [--ack-warnings] [--expect-digest <sha256>] | remove [--proposal] <slug>", file=sys.stderr)
     return 2
 
 
 def main(argv):
     if not argv: return usage()
     cmd, args = argv[0], argv[1:]
-    fn = {"json": cmd_json, "list": cmd_list, "check": cmd_check, "install": cmd_install, "remove": cmd_remove, "meta": cmd_meta, "propose": cmd_propose, "session-agent": cmd_session_agent}.get(cmd)
+    fn = {"json": cmd_json, "list": cmd_list, "check": cmd_check, "install": cmd_install, "remove": cmd_remove, "meta": cmd_meta, "propose": cmd_propose, "session-agent": cmd_session_agent, "catalog": cmd_catalog, "use": cmd_use}.get(cmd)
     if not fn: return usage()
     return fn(args)
 
