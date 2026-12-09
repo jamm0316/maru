@@ -131,7 +131,7 @@ build_skills_view
 # 값 안의 {{키}} 가 다시 치환되지 않게 맨 뒤에 둔다.
 DKEYS=$STATE/design-keys.$$
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX")
 
 ---
 다이제스트 파일: $dg"
@@ -167,16 +167,17 @@ log "[$short] claude 종료 rc=$rc"
 printf '%s\n' "$out" | grep -v '^Warning: this sign-in' >> "$LOG"
 
 # 트랜잭션 검증: 실패·이상이면 memory를 실행 전으로 되돌리고 제안·커밋·진행 기록 없이 종료
-reason=""
+reason=""; vfail=""
 if [ $rc -ne 0 ]; then reason="모델 rc=$rc"
 elif ! apply_deletions "$MEM" "$STAGE/delete.txt"; then reason="삭제 목록 거부"
 elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모델이 journal/ 을 직접 건드림(일지는 journal.txt 로만 쓴다)"
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
-else reason=$(mem_validate "$MEM" "$before_n") || true
+else reason=$(mem_validate "$MEM" "$before_n") || true; vfail=$reason   # 기억 검사 실패만 사용자에게 알린다
 fi
 if [ -n "$reason" ]; then
   txn_restore "$MEM" "$TXN"; txn_end "$TXN"; rm -rf "$STAGE"; rm -f "$DKEYS"
   log "[$short] 되돌림(변경 폐기, 커밋 없음): $reason"
+  [ -n "$vfail" ] && notify_rejected reflect "$vfail"
   fail_bump reflect   # 검증 거부도 실패로 센다
   backoff_bump "$sid"   # 세션별 연속 실패(2회째부터 백오프)
   fcode=other; [ $rc -eq 142 ] && fcode=timeout
@@ -185,6 +186,7 @@ if [ -n "$reason" ]; then
 fi
 txn_end "$TXN"
 fail_reset reflect
+notify_clear rejected.reflect
 backoff_reset "$sid"
 record_outcome reflect ok
 

@@ -118,7 +118,7 @@ CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 
 TXN=$STATE/txn.dream
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 DIARY_DAYS=$(diary_days_text)   # 하루 회고를 맡길 날짜(셸이 고른다, 최대 2개)
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/consolidate-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" DIARY_DAYS="$DIARY_DAYS" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)")"
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/consolidate-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" DIARY_DAYS="$DIARY_DAYS" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INDEX_SHRINK_AT="$MEM_INDEX_SHRINK_AT" INDEX_TARGET="$MEM_INDEX_TARGET")"
 mkdir -p "$MARU_WORK" && cd "$MARU_WORK" || { env_fail "작업 폴더를 만들 수 없음: $MARU_WORK"; exit 1; }
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
 txn_begin "$MEM" "$TXN" || { env_fail "기억 폴더 스냅샷 실패 — 정리 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; exit 1; }
@@ -146,12 +146,12 @@ txn_after "$MEM" "$TXN"
 log "claude 종료 rc=$rc"
 printf '%s\n' "$out" | grep -v '^Warning: this sign-in' >> "$LOG"
 
-reason=""
+reason=""; vfail=""
 if [ $rc -ne 0 ]; then reason="모델 rc=$rc"
 elif ! apply_deletions "$MEM" "$STAGE/delete.txt"; then reason="삭제 목록 거부"
 elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모델이 journal/ 을 건드림"
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
-else reason=$(mem_validate "$MEM" "$before_n") || true
+else reason=$(mem_validate "$MEM" "$before_n") || true; vfail=$reason   # 기억 검사 실패만 사용자에게 알린다
 fi
 # 모델이 diary/ 를 직접 썼으면 그 하위만 실행 전 상태로 복원한다(실행 전체는 되돌리지 않는다). 하루 회고는 apply_diary 만 설치한다.
 if [ -z "$reason" ] && comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./diary(/|$)'; then
@@ -161,6 +161,7 @@ fi
 if [ -n "$reason" ]; then
   txn_restore "$MEM" "$TXN"
   log "되돌림(변경 폐기, 커밋·삭제 없음): $reason"
+  [ -n "$vfail" ] && notify_rejected dream "$vfail"
   fail_bump dream
   fcode=other; [ $rc -eq 142 ] && fcode=timeout
   record_outcome dream fail "$fcode"
@@ -172,6 +173,9 @@ else
   apply_diary "$STAGE/diary" "$DIARY_DAYS"   # 하루 회고 설치: 모델의 diary/ 변조 검사 뒤(검사에 걸리지 않는 순서), 마커 기록·hist 커밋 앞(lib.sh)
   printf 'v2 %s %s\n' "$(mem_body_hash "$MEM")" "$CONSOLIDATE_AT" > "$MARKER"
   fail_reset dream
+  notify_clear rejected.dream
+  idx=$(mem_index_bytes "$MEM")
+  [ "$idx" -gt "$MEM_INDEX_SHRINK_AT" ] && log "색인 크기 ${idx}바이트 — 줄이기 기준(${MEM_INDEX_SHRINK_AT}) 초과가 남음"
   record_outcome dream ok
 fi
 txn_end "$TXN"
