@@ -1025,7 +1025,7 @@ t('보낸 직후 스크롤: 위를 읽고 있었어도 맨 아래로 가고, 휠
   assert.ok(ren.includes('const force = readForceBottom || readTail || Date.now() < readSentUntil;') && ren.includes('readBody.scrollTop = near || force ? readBody.scrollHeight : top;'));
   assert.ok(ren.includes('function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000;'), '보낸 작업 공간을 보고 있을 때만');
   assert.ok(ren.includes("readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });"));
-  assert.strictEqual(ren.split('readSentScroll(id);').length - 1, 2, '입력창 보내기와 맡아 둔 글 보내기 두 곳');
+  assert.strictEqual(ren.split('readSentScroll(id);').length - 1, 3, '입력창 보내기, 맡아 둔 글 보내기, 맡아 둔 명령 보내기 세 곳');
 });
 t('슬래시 목록: 글 중간의 /낱말 조각 찾기·채우기(순수)', () => {
   assert.deepStrictEqual(L.slashTokenAt('/com', 4), { start: 0, end: 4, q: 'com', whole: true });
@@ -1687,4 +1687,50 @@ t('termPeek 빈 화면·빈 줄 줄이기·maxLines', () => {
 t('termPeek 200자 자름과 나쁜 글자 제거', () => {
   const r = peek(['가'.repeat(300), 'a‮b​c\t d']);
   assert.strictEqual([...r[0]].length, 200); assert.strictEqual(r[1], 'abc  d');
+});
+
+// ---- 작업 중 슬래시 명령 맡아 두기(R45)·모델 바꾸기(R46) ----
+t('readModelCmd: `/model <별칭>` 한 줄만, 별칭은 다섯 개', () => {
+  assert.deepStrictEqual(L.READ_MODEL_ALIASES, ['default', 'fable', 'opus', 'sonnet', 'haiku']);
+  for (const a of L.READ_MODEL_ALIASES) assert.strictEqual(L.readModelCmd('/model ' + a), a);
+  assert.strictEqual(L.readModelCmd('  /model Sonnet  '), 'sonnet');
+  for (const bad of ['/model', '/model gpt', '/model sonnet now', '/model sonnet\n/clear', '/models sonnet', 'model sonnet', '/model claude-opus-5-5', '', null]) assert.strictEqual(L.readModelCmd(bad), null, String(bad));
+});
+t('cmdHoldAdd: 허용 목록의 명령만, /exit 은 거부, 다섯 개까지, 모델 바꾸기는 목록 밖에서 받는다', () => {
+  const items = [{ name: 'clear', kind: 'builtin' }, { name: 'compact', kind: 'builtin' }, { name: 'exit', kind: 'builtin' }, { name: 'recall', kind: 'skill' }, { name: 'model', kind: 'skill' }];
+  assert.deepStrictEqual(L.cmdHoldAdd([], '/compact', items), { ok: true, list: ['/compact'] });
+  assert.deepStrictEqual(L.cmdHoldAdd(['/compact'], '/recall 지난번 일', items), { ok: true, list: ['/compact', '/recall 지난번 일'] });
+  assert.strictEqual(L.cmdHoldAdd([], '/exit', items).reason, 'cmdexit');
+  assert.strictEqual(L.cmdHoldAdd([], '/nope', items).reason, 'slash-unknown');
+  assert.strictEqual(L.cmdHoldAdd([], '/compact', null).reason, 'slash-unknown');
+  assert.strictEqual(L.cmdHoldAdd([], '/model', items).reason, 'slash-unknown'); // 인자 없는 /model(선택 창)은 목록에 있어도 막는다(SLASH_BLOCK)
+  assert.strictEqual(L.cmdHoldAdd([], '/config', items).reason, 'slash-unknown');
+  assert.strictEqual(L.cmdHoldAdd([], '/compact\n/clear', items).reason, 'invalid');
+  assert.strictEqual(L.cmdHoldAdd([], '안녕', items).reason, 'invalid');
+  assert.strictEqual(L.cmdHoldAdd([], '/clear/x', items).reason, 'invalid');
+  assert.deepStrictEqual(L.cmdHoldAdd([], '/model haiku', []), { ok: true, list: ['/model haiku'] });
+  const five = ['/clear', '/clear', '/clear', '/clear', '/clear'];
+  assert.strictEqual(L.cmdHoldAdd(five, '/compact', items).reason, 'cmdmax');
+  assert.strictEqual(L.READ_CMD_HOLD_MAX, 5);
+});
+t('readModelPending: 새 별칭이 이름에 보일 때까지, 기본값은 이름이 바뀔 때까지, 30분까지', () => {
+  const now = 1e12;
+  assert.strictEqual(L.readModelPending({ alias: 'sonnet', from: 'opus', at: now }, 'opus', now + 1000), true);
+  assert.strictEqual(L.readModelPending({ alias: 'sonnet', from: 'opus', at: now }, 'sonnet', now + 1000), false);
+  assert.strictEqual(L.readModelPending({ alias: 'default', from: 'opus', at: now }, 'opus', now + 1000), true);
+  assert.strictEqual(L.readModelPending({ alias: 'default', from: 'opus', at: now }, 'sonnet', now + 1000), false);
+  assert.strictEqual(L.readModelPending({ alias: 'sonnet', from: 'opus', at: now }, 'opus', now + L.READ_MODEL_PENDING_MS + 1), false);
+  assert.strictEqual(L.readModelPending({ alias: 'gpt', from: 'opus', at: now }, 'opus', now), false);
+  assert.strictEqual(L.readModelPending(null, 'opus', now), false);
+});
+t('read:send 는 `/model <별칭>` 만 명령 목록 밖에서 받고, 작업 중 명령은 렌더러가 맡아 평소 길로 보낸다', () => {
+  const main = srcText('main/read-send.js');
+  assert.ok(/const modelPick = L\.readModelCmd\(c\.text\) !== null;/.test(main));
+  assert.ok(/\(!modelPick && !L\.slashAllowed\(slash, cmdItemsOf\(w\)\)\)/.test(main));
+  const rr = srcText('renderer/renderer-read.js');
+  assert.ok(/if \(readCmdHoldTry\(\)\) return;/.test(rr));
+  const send = rr.slice(rr.indexOf('async function readCmdSend('), rr.indexOf('function readCmdTick('));
+  assert.ok(/window\.maru\.readSend\(id, text\)/.test(send) && !/readSendBusy|term\.write|readSend\(id, text, /.test(send), '맡아 둔 명령은 평소 길(read:send)로만 보낸다');
+  for (const k of ['read.hold.tag.busy', 'read.input.cmdhold', 'read.input.cmdheld', 'read.input.modelheld', 'read.input.cmdexit', 'read.input.cmdmax', 'read.input.cmdgiveup', 'read.model.foot', 'read.model.list', 'read.model.pend']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k) !== k, l + ' ' + k);
+  for (const a of L.READ_MODEL_ALIASES) for (const l of ['ko', 'en']) assert.ok(I.t(l, 'read.model.d.' + a) !== 'read.model.d.' + a);
 });

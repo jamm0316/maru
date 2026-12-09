@@ -483,17 +483,72 @@
     readCtxEl.setAttribute('aria-label', T('read.ctx.aria', { pct }));
     readCtxEl.hidden = false;
   }
-  const readModelEl = $('read-model'); let readModelSig = '';
-  function renderReadModel(m) { // 모델 표시(읽기만): main 이 훅 기록에서 구한 짧은 이름. 없으면 숨긴다. 글은 textContent 로만 넣는다
+  // 모델 표시와 바꾸기(R29·R46): 단추를 누르면 위로 열리는 목록에서 별칭을 고른다. 고르면 `/model <별칭>` 한 줄을 평소의 보내기 길로 보내거나, 작업 중이면 맡아 둔다(readCmdModelPick)
+  const readModelW = $('read-model-w'); const readModelEl = $('read-model'); const readModelT = $('read-model-t'); const readModelsEl = $('read-models');
+  let readModelSig = ''; let readModelName = ''; let readModelSel = 0; const readModelWant = new Map(); // 작업 공간 id -> { alias, from, at }: 보낸 바꾸기가 화면 이름에 아직 보이지 않는 동안
+  function renderReadModel(m) { // main 이 훅 기록·대화 기록에서 구한 짧은 이름. 모르면 「모델」. 글은 textContent 로만 넣는다
     const name = typeof m === 'string' ? m.slice(0, 24) : '';
-    const sig = name ? lang + '|' + name : '';
+    readModelName = name;
+    const id = typeof readCurId === 'string' ? readCurId : null; const want = id ? readModelWant.get(id) : null;
+    const pend = !!want && Lib.readModelPending(want, name, Date.now());
+    if (want && !pend) readModelWant.delete(id);
+    const on = !!id && readCurOn === true;
+    const shown = pend ? (want.alias === 'default' ? T('read.model.n.default') : want.alias) : name || T('read.model.none');
+    const sig = on ? lang + '|' + shown + '|' + pend : '';
     if (sig === readModelSig) return;
     readModelSig = sig;
-    if (!name) { readModelEl.hidden = true; return; }
-    readModelEl.textContent = name;
-    readModelEl.setAttribute('aria-label', T('read.model.aria', { name })); readModelEl.title = T('read.model.aria', { name });
-    readModelEl.hidden = false;
+    if (!on) { readModelW.hidden = true; readModelClose(false); return; }
+    readModelT.textContent = shown; readModelEl.classList.toggle('pending', pend);
+    const tip = pend ? T('read.model.pend', { name: shown }) : T('read.model.btn.aria', { name: name || '-' });
+    readModelEl.setAttribute('aria-label', tip); readModelEl.title = tip;
+    readModelW.hidden = false;
   }
+  function readModelOpen() {
+    if (!readModelsEl.hidden) return;
+    const cur = (readModelName || '').toLowerCase();
+    const opts = Lib.READ_MODEL_ALIASES.map((a, i) => {
+      const li = el('li', 'read-cmd read-model-o'); li.id = 'read-model-o' + i; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(a === cur));
+      li.append(el('span', 'read-cmd-n', a === 'default' ? T('read.model.n.default') : a[0].toUpperCase() + a.slice(1)), el('span', 'read-cmd-d', T('read.model.d.' + a)), el('span', 'read-model-ok', '✓'));
+      li.addEventListener('mousedown', (e) => { e.preventDefault(); });
+      li.addEventListener('click', () => { readModelChoose(a); });
+      li.addEventListener('mousemove', () => { if (readModelSel !== i) { readModelSel = i; readModelMark(); } });
+      return li;
+    });
+    const foot = el('li', 'read-cmd-d read-model-foot', T('read.model.foot')); foot.setAttribute('role', 'presentation');
+    readModelsEl.replaceChildren(...opts, foot); readModelsEl.setAttribute('aria-label', T('read.model.list'));
+    readModelSel = Math.max(0, Lib.READ_MODEL_ALIASES.indexOf(cur));
+    readModelsEl.hidden = false; readModelEl.setAttribute('aria-expanded', 'true'); readModelMark();
+    try { readModelsEl.focus(); } catch (x) { /* 무시 */ }
+  }
+  function readModelMark() {
+    const items = readModelsEl.querySelectorAll('.read-model-o');
+    items.forEach((li, i) => { li.classList.toggle('sel', i === readModelSel); });
+    if (items[readModelSel]) readModelsEl.setAttribute('aria-activedescendant', items[readModelSel].id);
+  }
+  function readModelClose(focusBtn) {
+    if (readModelsEl.hidden) return;
+    readModelsEl.hidden = true; readModelsEl.replaceChildren(); readModelEl.setAttribute('aria-expanded', 'false');
+    if (focusBtn) { try { readModelEl.focus(); } catch (x) { /* 무시 */ } }
+  }
+  function readModelChoose(alias) {
+    readModelClose(true);
+    if (alias === (readModelName || '').toLowerCase() && !readModelWant.has(readCurId)) return; // 이미 그 모델이다
+    if (typeof readCmdModelPick === 'function') readCmdModelPick(alias);
+  }
+  readModelEl.addEventListener('click', () => { if (readModelsEl.hidden) readModelOpen(); else readModelClose(true); });
+  readModelEl.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); readModelOpen(); } });
+  readModelsEl.addEventListener('keydown', (e) => {
+    const n = Lib.READ_MODEL_ALIASES.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); readModelSel = (readModelSel + 1) % n; readModelMark(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); readModelSel = (readModelSel + n - 1) % n; readModelMark(); }
+    else if (e.key === 'Home') { e.preventDefault(); readModelSel = 0; readModelMark(); }
+    else if (e.key === 'End') { e.preventDefault(); readModelSel = n - 1; readModelMark(); }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readModelChoose(Lib.READ_MODEL_ALIASES[readModelSel]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); readModelClose(true); }
+    else if (e.key === 'Tab') readModelClose(false);
+  });
+  readModelsEl.addEventListener('focusout', (e) => { if (!readModelW.contains(e.relatedTarget)) readModelClose(false); });
+  document.addEventListener('mousedown', (e) => { if (!readModelsEl.hidden && !readModelW.contains(e.target)) readModelClose(false); }, true);
   const readGitEl = $('read-git'); const readGitT = $('read-git-t'); let readGitSig = '';
   function renderReadGit(g) { // 세션이 있는 폴더의 git 브랜치: 값이 없거나 모양이 틀리면 숨긴다. 같은 값이면 DOM 을 건드리지 않는다
     const v = Lib.gitView(g);

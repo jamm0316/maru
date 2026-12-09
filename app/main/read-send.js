@@ -587,7 +587,8 @@ ipcMain.handle('read:send', async (e, arg) => {
   if (slash) { // 슬래시 명령: 한 줄만. 이름이 이 작업 공간의 명령 목록(main 이 구한 것)에 정확히 있을 때만 보낸다(허용 목록). 없으면 아무것도 쓰지 않고 거부. 화면을 확인하며 보내는 길로
     if (c.text.includes('\n')) return { ok: false, reason: 'invalid' };
     const word = /^\/(\S+)/.exec(c.text); // 첫 낱말 전체가 이름과 같아야 한다(`/clear/x` 거부)
-    if (!word || word[1].toLowerCase() !== slash || !L.slashAllowed(slash, cmdItemsOf(w))) return { ok: false, reason: 'slash-term' };
+    const modelPick = L.readModelCmd(c.text) !== null; // 모델 바꾸기(R46): `/model <별칭>` 한 줄만 목록 밖에서 받는다. 인자 없는 `/model`(선택 창)은 그대로 막는다
+    if (!word || word[1].toLowerCase() !== slash || (!modelPick && !L.slashAllowed(slash, cmdItemsOf(w)))) return { ok: false, reason: 'slash-term' };
     if (SMOKE || FAKE_READ_SEND) return { ok: true };
     if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
     const sc = readCtxOf(w, Date.now());

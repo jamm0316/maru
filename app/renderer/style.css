@@ -1121,10 +1121,22 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-git[hidden]{display:none}
 .read-git-i{flex:none}
 .read-git-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.read-git:not([hidden]) ~ .read-ctx,.read-model:not([hidden]) + .read-ctx{margin-left:0}
-.read-model{flex:none;margin-left:auto;font-size:12px;line-height:1.5;color:var(--mute);white-space:nowrap}
-.read-model[hidden]{display:none}
-.read-git:not([hidden]) + .read-model{margin-left:0}
+.read-git:not([hidden]) ~ .read-ctx,.read-model-w:not([hidden]) + .read-ctx{margin-left:0}
+.read-model-w{flex:none;position:relative;margin-left:auto;display:inline-flex}
+.read-model-w[hidden]{display:none}
+.read-git:not([hidden]) + .read-model-w{margin-left:0}
+.read-model{display:inline-flex;align-items:center;gap:3px;min-height:20px;margin:-1px 0;padding:0 4px;border:0;border-radius:6px;background:transparent;color:var(--mute);font:inherit;font-size:12px;line-height:1.5;white-space:nowrap;cursor:pointer}
+.read-model:hover:not(:disabled),.read-model[aria-expanded="true"]{color:var(--ink);background:var(--box2)}
+.read-model:focus{outline:none}
+.read-model:focus-visible{box-shadow:0 0 0 1px var(--mute)}
+.read-model:disabled{cursor:default}
+.read-model-c{font-size:9px;opacity:.8}
+.read-model.pending .read-model-t::after{content:'…'}
+.read-models{position:absolute;right:0;bottom:calc(100% + 6px);z-index:5;min-width:240px;margin:0;padding:4px;list-style:none;box-sizing:border-box;background:var(--box);border:1px solid var(--line2);border-radius:10px;box-shadow:0 6px 18px color-mix(in srgb,var(--shade) 40%,transparent);outline:none}
+.read-models[hidden]{display:none}
+.read-model-o .read-cmd-n{font-family:inherit}
+.read-model-ok{flex:none;margin-left:auto;color:var(--ink);font-size:12px}
+.read-model-o:not([aria-selected="true"]) .read-model-ok{visibility:hidden}
 .read-holds .read-fill-text{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .read-ctx{flex:none;display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;line-height:1.5;color:var(--mute);white-space:nowrap}
 .read-ctx[hidden]{display:none}

@@ -1077,7 +1077,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.ok(at('read-ta') > 0 && at('read-stop') > at('read-ta') && at('read-send') > at('read-stop'), '중단은 보내기 왼쪽');
   assert.ok(at('read-wait-term') > at('read-input-note') && at('read-git') > at('read-wait-term'), '터미널에서 답하기는 입력창 아래 안내 옆');
   assert.ok(at('read-model') > at('read-git') && at('read-ctx') > at('read-model'), '모델 표시는 컨텍스트 표시 왼쪽');
-  assert.ok(/<span class="read-model" id="read-model" role="img" hidden><\/span>/.test(html), '모델 표시는 단추가 아니다');
+  assert.ok(/<span class="read-model-w" id="read-model-w" hidden><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models">/.test(html) && /<ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden><\/ul>/.test(html), '모델 표시는 목록을 여는 단추다(R46)');
   assert.ok(/id="read-stop"[^>]*hidden/.test(html) && /id="read-wait-term"[^>]*hidden/.test(html), '두 단추는 숨긴 채 시작한다');
   // 중단: read:stop 길 하나만. preload·main 에 새 중단 IPC 가 없다
   assert.strictEqual((pre.match(/invoke\('read:stop'/g) || []).length, 1); assert.strictEqual((main.match(/ipcMain\.handle\('read:stop'/g) || []).length, 1);
@@ -1096,7 +1096,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   const mo = main.split('function readModelOf(w)')[1].split('\n}')[0];
   assert.ok(/readAgentState\(w\)/.test(mo) && /L\.readModelLabel\(/.test(mo) && /transcriptModel\(tp\)/.test(mo) && !/projectModel|lastTranscript/.test(mo), '훅 기록의 값과 훅 기록이 가리키는 대화 기록만 쓴다');
   const rm = rd.split('function renderReadModel(m)')[1].split('\n  }')[0];
-  assert.ok(/readModelEl\.textContent = name/.test(rm) && !/innerHTML/.test(rm));
+  assert.ok(/readModelT\.textContent = shown/.test(rm) && !/innerHTML/.test(rm));
   // 모양: 주황 없음
   assert.ok(!/\.read-(stop|wait-term|model)[^{]*\{[^}]*var\(--or/.test(css), '새 자리에 주황 없음');
   for (const k of ['ws.reveal', 'ws.reveal.aria', 'ws.reveal.fail', 'read.stop', 'read.stop.aria', 'read.wait.term', 'read.model.aria']) { assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k); if (k.startsWith('read.')) assert.ok(!/claude/i.test(I.t('ko', k) + I.t('en', k)), k); }
