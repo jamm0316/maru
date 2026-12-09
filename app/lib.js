@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 순수 함수 모음: 판정, 파싱, 모양 만들기(Electron 의존 없음)
 // @MX:SPEC docs/specs/app-shell.md
-// 순수 함수 모음(Electron·파일·프로세스 의존 없음). test.js 로 검사한다.
+// 순수 함수 모음(Electron·파일·프로세스 의존 없음). test.js(app/tests/*.js)로 검사한다.
 // The code lives in app/lib/. This file collects the parts and exports the same object as before.
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;

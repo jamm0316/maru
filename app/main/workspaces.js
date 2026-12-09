@@ -637,7 +637,7 @@ function buildMenu() {
     { role: 'window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
   ]));
 }
-// 창 바탕색: style.css :root 의 --bg 와 같아야 한다(app/test.js 가 같은지 검사한다)
+// 창 바탕색: style.css :root 의 --bg 와 같아야 한다(app/tests/*.js 가 같은지 검사한다)
 // @MX:ANCHOR [ui-win-bg] 창 바탕색(--bg 와 같아야 한다)
 // @MX:SPEC docs/specs/ui-theme.md
 // @MX:WARN 이 값을 style.css 의 --bg 와 따로 바꾸지 않는다

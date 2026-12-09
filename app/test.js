@@ -10,4 +10,5 @@ require('./tests/read-surface');
 require('./tests/read-context');
 require('./tests/read-extras');
 // 비동기 시험(ta)은 모든 동기 시험 뒤에 차례로 돈다. 끝나면 통과 수를 찍는다.
+// 나누기 전에는 비동기 실행기가 파일 중간에서 시작해, 첫 ta 의 await 앞 부분이 뒤쪽 동기 시험보다 먼저 돌았다. 지금은 맨 끝에서 시작한다(출력은 같다).
 finish();

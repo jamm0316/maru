@@ -286,7 +286,7 @@ function shortenPath(p, home, max = 30) {
 }
 
 // ---- 로고(앱 아이콘·헤더·트레이가 같은 도안을 쓴다) ----
-// 135 단위 타일 기준. 도안을 바꿀 때는 LOGO 와 logoShapesSvg 만 고친다(renderer/index.html 헤더 SVG 는 test.js 가 같은지 검사한다).
+// 135 단위 타일 기준. 도안을 바꿀 때는 LOGO 와 logoShapesSvg 만 고친다(renderer/index.html 헤더 SVG 는 app/tests/*.js 가 같은지 검사한다).
 const LOGO = {
   tile: 135, tileColor: '#17110B', color: '#FF8A2B',
   ring: { r: 40, w: 6 }, dash: { r: 24, w: 2, on: 4, off: 5 }, dot: { r: 10 },
