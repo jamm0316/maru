@@ -57,6 +57,7 @@ metadata:
 - If related to another memory, link it in the body with `[[other-slug]]`.
 - If `MEMORY.md` already has a `## tag` heading, put the new pointer under the heading of that memory's primary (first) tag.
 - `MEMORY.md` holds exactly one pointer line per file: `- [Title](slug.md) — hook`. No frontmatter and no memory content. When you create or delete a file, update MEMORY.md to match.
+- Index line size: write the description after `—` as one phrase of at most 60 characters (30 if written in Korean). Do not put date brackets (e.g. `(2026-12-03)`) or history phrases ("changed to …", "corrected", "awaiting check") in the index; keep them in the memory body. When you edit an existing line, do not make its description longer. The index is now {{INDEX_BYTES}} bytes and the limit is {{INDEX_MAX}} bytes (one Hangul character is 3 bytes). If the index goes over the limit, this whole reflection is rolled back.
 
 ## Skills
 - Propose a skill only when a repeatable multi-step procedure showed up in the session and the user is likely to ask for it again. If an existing skill is similar, propose a revision of it. Do not spam skills (a one-off task is not a skill). If the user repeats the same kind of request, propose a skill callable as `/name`, and if it needs an argument add `argument-hint` (one line, at most 100 characters, e.g. `argument-hint: [topic]`) to the frontmatter. Use no frontmatter keys other than `name`, `description`, `argument-hint`.

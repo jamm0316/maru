@@ -165,6 +165,14 @@ PY
 }
 txn_end() { rm -rf "$1" "$1.A" "$1.B"; }
 
+# 색인(MEMORY.md) 크기 상한(바이트). mem_validate 가 넘으면 거부한다.
+# 새벽 정리는 MEM_INDEX_SHRINK_AT(상한의 80%)을 넘으면 설명을 줄여 MEM_INDEX_TARGET(75%) 아래로 맞춘다(consolidate-prompt 3번).
+MEM_INDEX_MAX=25600
+MEM_INDEX_SHRINK_AT=$((MEM_INDEX_MAX * 80 / 100))
+MEM_INDEX_TARGET=$((MEM_INDEX_MAX * 75 / 100))
+# 색인 바이트 수: mem_index_bytes <memdir>. 파일이 없으면 0.
+mem_index_bytes() { if [ -f "$1/MEMORY.md" ]; then wc -c < "$1/MEMORY.md" | tr -d ' '; else echo 0; fi; }
+
 # memory 폴더 검증. 문제가 있으면 이유를 한 줄 출력하고 1 반환.
 # mem_validate <memdir> <실행 전 파일 수(MEMORY.md 제외)>
 # @MX:ANCHOR [mem-validate] 색인과 기억 파일이 서로 맞는지 검사한다
@@ -173,7 +181,8 @@ mem_validate() {
   local mem=$1 before=$2 f n after name
   [ -s "$mem/MEMORY.md" ] || { echo "MEMORY.md 없음/비어 있음"; return 1; }
   [ "$(wc -l < "$mem/MEMORY.md" | tr -d ' ')" -le 200 ] || { echo "MEMORY.md 가 200줄 초과"; return 1; }
-  [ "$(wc -c < "$mem/MEMORY.md" | tr -d ' ')" -le 25600 ] || { echo "MEMORY.md 가 25KB 초과"; return 1; }
+  n=$(mem_index_bytes "$mem")
+  [ "$n" -le "$MEM_INDEX_MAX" ] || { echo "MEMORY.md 가 25KB 초과(${n}/${MEM_INDEX_MAX}바이트)"; return 1; }
   after=0
   for f in "$mem"/*.md; do
     [ -e "$f" ] || continue
@@ -286,6 +295,20 @@ notify_once() {
   return 0
 }
 notify_clear() { rm -f "$STATE/$1.notified"; }
+# @MX:ANCHOR [mem-reject-notify] 기억 검사(mem_validate) 실패로 되돌렸을 때 한 번 알린다(성공하면 notify_clear 로 다시 알릴 수 있게 된다)
+# @MX:SPEC docs/specs/memory-loop.md
+# notify_rejected <reflect|dream> <검사 메시지>. 문구에 까닭을 한 줄(120자 이하)로 넣는다. 항상 0.
+notify_rejected() {
+  local why; why=$(printf '%s' "$2" | tr '\n\r\t' '   ')
+  # 글자 단위로 자른다(바이트로 자르면 한글이 깨진다). python3 가 없으면 자르지 않는다.
+  why=$(python3 -I -c 'import sys; t=sys.argv[1]; print(t if len(t)<=120 else t[:119]+"…", end="")' "$why" 2>/dev/null || printf '%s' "$why")
+  if [ "$1" = dream ]; then
+    notify_once rejected.dream "$(T "새벽 정리가 기억 검사에 걸려 되돌려졌습니다: $why" "Nightly cleanup was rolled back by the memory check: $why")"
+  else
+    notify_once rejected.reflect "$(T "회고가 기억 검사에 걸려 되돌려졌습니다: $why" "Reflection was rolled back by the memory check: $why")"
+  fi
+  return 0
+}
 
 # ---- 마지막 결과(기계가 읽는 한 줄) + 로그 한 줄: record_outcome <reflect|dream> <ok|skip|fail> [코드] [until epoch]
 # $STATE/last.<이름> 에 `epoch|결과|코드|until` 을 원자적으로(임시 파일 + mv) 덮어쓴다. 결과 ok|skip|fail,
