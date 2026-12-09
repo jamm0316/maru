@@ -79,7 +79,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 끄기: 설정의 「작업 공간 목록에 마지막 말 보이기」(기본 켬)가 `data/profile.json` 의 선택 항목 `wsPreview` 에 저장된다. 끄면 main 이 `preview` 를 null 로 보내고 시각은 남는다.
 
 ### 강아지 얼굴과 STATUS 원
-- 종류: lib.js `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
+- 종류: `app/lib/workspace-data.js` 의 `dogBreed(w)`. `w.sub === true`(마루가 될 수 있는 작업 공간)는 늘 골든. 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_SUB`(푸들·말티즈·코기·비글) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
 - 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개가 있다(몸통 symbol 은 없다). 목록 줄은 `.dog` 에 `data-breed` 를 달아 종류별 바탕(`--dog-bg-*`)을 고르고, svg 에 --dog-ink 윤곽 필터(네 방향 drop-shadow .75px)를 건다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
 
 | 상태 | 색 | 모양(10px) | 움직임 |
@@ -96,7 +96,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다.
 
-- STATUS 그림 자세: lib.js `dogPose(st, mode)`. 상태마다 자세가 다르다.
+- STATUS 그림 자세: `app/lib/workspace-data.js` 의 `dogPose(st, mode)`. 상태마다 자세가 다르다.
 
 | 상태 | 자세 | 장 수 | 속도 | 동작 줄이기 |
 |---|---|---|---|---|

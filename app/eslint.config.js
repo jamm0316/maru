@@ -11,8 +11,14 @@ module.exports = [
   { ignores: ['node_modules/**', 'dist/**', 'renderer/vendor/**', 'native/**'] },
   js.configs.recommended,
   {
+    // Node files. The renderer runs in a sandbox without Node, so it does not get the Node globals.
     files: ['**/*.js'],
-    languageOptions: { ecmaVersion: 'latest', sourceType: 'commonjs', globals: { ...globals.node } },
+    ignores: ['renderer/**'],
+    languageOptions: { sourceType: 'commonjs', globals: { ...globals.node } },
+  },
+  {
+    files: ['**/*.js'],
+    languageOptions: { ecmaVersion: 'latest' },
     rules: {
       'max-lines': ['error', { max: 2000 }],
       // The code checks control characters on purpose (input validation).
@@ -27,6 +33,13 @@ module.exports = [
       'no-irregular-whitespace': 'warn',
       'no-misleading-character-class': 'warn',
       'preserve-caught-error': 'warn',
+    },
+  },
+  {
+    // These rules point at likely defects. They are errors everywhere else.
+    // test.js had findings when ESLint was added. They are warnings there until someone reviews them.
+    files: ['test.js'],
+    rules: {
       'no-loss-of-precision': 'warn',
       'no-constant-binary-expression': 'warn',
       'no-constant-condition': 'warn',
@@ -45,7 +58,9 @@ module.exports = [
   { files: TOO_LONG_FOR_NOW, rules: { 'max-lines': 'off' } },
   {
     // Pixel-grid data for the dog sprites. It is data, not logic, so the line limit does not apply.
+    // test.js also loads this file with require, so the file checks for `module`.
     files: ['renderer/dogsprites.js'],
+    languageOptions: { globals: { module: 'readonly' } },
     rules: { 'max-lines': 'off' },
   },
 ];
