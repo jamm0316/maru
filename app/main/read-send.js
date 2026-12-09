@@ -1063,7 +1063,15 @@ ipcMain.handle('talk:get', async (e, arg) => {
   let ctx = null; try { const c0 = ST.ctxOf(w); ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt }); const sl = ctx ? ST.sessLive(w) : null; if (ctx && sl && sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at) ctx = { ...ctx, pct: 0, level: 'low' }; } catch { ctx = null; } // /clear 뒤 새 값이 오기 전에는 앞 대화의 값을 보이지 않는다 // 컨텍스트 사용량: 대화가 그대로(same)여도 매번 같이 준다
   let git = null; try { git = ST.gitOf(w); } catch { git = null; } // 세션이 있는 폴더의 git 브랜치(없으면 null: 화면이 숨긴다)
   let model = ''; try { model = ST.readModelOf(w); } catch { model = ''; } // 모델 표시(없으면 빈 글: 화면이 숨긴다)
-  try { return { ...(await readTalk(w, key)), ctx, git, model }; } catch { return { ...empty, ctx, git, model }; }
+  let res; try { res = await readTalk(w, key); } catch { return { ...empty, ctx, git, model }; }
+  // 답이 끝나기 전의 마루 반응(R42): 마지막 항목이 질문일 때만 대화 기록에서 찾는다(같은 key 의 답에도 실어 렌더러가 칩만 고친다)
+  let live = '';
+  try {
+    const c = talkCache.get(w.id); const items = Array.isArray(res.items) ? res.items : (c && c.key === res.key ? c.res.items : null);
+    const last = items && items.length ? items[items.length - 1] : null;
+    if (last && last.role === 'user' && Number.isFinite(last.at)) live = ST.readLiveReactOf(w, last.at * 1000);
+  } catch { live = ''; }
+  return { ...res, ctx, git, model, live };
 });
 // ---- 사용자 말풍선의 그림(읽기 화면): 훅 기록이 가리키는 대화 기록(.jsonl)에서 그림 n 을 찾아 PNG data: 글로 돌려준다 ----
 // 렌더러는 작업 공간 id·그림 번호·말풍선 시각·크기 종류만 준다(경로는 받지 않는다). 대화 기록은 ~/.claude/projects 아래의 보통 .jsonl 파일일 때만 읽는다

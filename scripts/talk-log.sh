@@ -654,6 +654,81 @@ elif isinstance(o, dict):
 if sid is None:
     sys.exit(0)   # 세션 id 가 없거나 형식이 틀리면 쓰지 않는다
 path = os.path.join(dirpath, sid + ".talk.jsonl")
+
+REACT_LINE = re.compile(r"^<!--\s*maru-react:\s*(\S+)\s*-->$")
+def react_ok(e):
+    # 앱의 readReactValid 보다 좁게: 그림 문자 영역(U+1F000~1FAFF)·기호(U+2600~27BF)·ZWJ·변형 선택자·키캡만, 32자까지
+    if not e or len(e) > 32:
+        return False
+    for ch in e:
+        c = ord(ch)
+        if not (0x1F000 <= c <= 0x1FAFF or 0x2600 <= c <= 0x27BF or c in (0x200D, 0xFE0F, 0x20E3)):
+            return False
+    return any(0x1F000 <= ord(ch) <= 0x1FAFF or ord(ch) == 0xFE0F for ch in e)
+def react_of(text):
+    # 글의 첫·마지막 내용 줄이 반응 표지 줄이면 그 이모지, 아니면 ""
+    ls = [x.strip() for x in text.split("\n") if x.strip()]
+    for x in (ls[:1] + ls[-1:]) if ls else []:
+        m = REACT_LINE.match(x)
+        if m and react_ok(m.group(1)):
+            return m.group(1)
+    return ""
+def react_fill(o, t):
+    # 최종 답변에 반응 표지가 없으면 대화 기록(transcript_path) 꼬리에서 마지막 사용자 질문 뒤의 답변 글 조각을 보고 첫 표지를 찾아 앞에 붙인다
+    try:
+        if react_of(t):
+            return t
+        tp = o.get("transcript_path")
+        if not isinstance(tp, str) or not os.path.isabs(tp) or not tp.endswith(".jsonl") or len(tp) > 1024:
+            return t
+        fd = os.open(tp, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                return t
+            n = min(st.st_size, 512 * 1024)
+            os.lseek(fd, st.st_size - n, 0)
+            buf = b""
+            while len(buf) < n:
+                b = os.read(fd, n - len(buf))
+                if not b:
+                    break
+                buf += b
+        finally:
+            os.close(fd)
+        rows = buf.decode("utf-8", "replace").split("\n")
+        if n < st.st_size:
+            rows = rows[1:]
+        found = ""
+        for r in reversed(rows):
+            if not r or len(r) > (1 << 20):
+                continue
+            try:
+                x = json.loads(r)
+            except Exception:
+                continue
+            msg = x.get("message") if isinstance(x, dict) else None
+            if not isinstance(msg, dict) or x.get("isSidechain") is True:
+                continue
+            c = msg.get("content")
+            if x.get("type") == "user":
+                if x.get("isMeta") is True:
+                    continue
+                if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+                    continue
+                break
+            if x.get("type") != "assistant" or not isinstance(c, list):
+                continue
+            for b in c:
+                if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str):
+                    e = react_of(b["text"])
+                    if e:
+                        found = e
+                        break
+        return ("<!-- maru-react: " + found + " -->\n" + t) if found else t
+    except Exception:
+        return t
+
 rec = {"v": 1, "at": int(time.time()), "role": role}
 if lost:
     t = ""
@@ -666,6 +741,8 @@ else:
     if not isinstance(t, str) or not t.strip():
         sys.exit(0)
     t = t.encode("utf-8", "replace").decode("utf-8")   # JSON 의 \ud800 같은 짝 없는 서로게이트는 ? 로 바꾼다(UTF-8 로 쓸 수 있게)
+    if role == "assistant":
+        t = react_fill(o, t)   # 도구를 쓰기 전에 먼저 낸 반응 표지 줄(R42)을 최종 답변 첫 줄로 옮긴다
     cut = len(t) > MAXTEXT
     if cut:
         t = t[:MAXTEXT]   # 코드포인트 단위라 서로게이트 쌍이 갈라지지 않는다

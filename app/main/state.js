@@ -10,7 +10,7 @@ const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf,
+  safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf, readLiveReactOf,
   readAgentState, wsState, pasteDirReady, pasteForget, pasteForgetWs, cleanOldStateFiles, cleanOldPastes, memDir, loadProjState, loadProjUi, recomputeProjects,
   fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper,
   panels
@@ -369,6 +369,27 @@ function leadModel(w) {
   const id = (rec && rec.model) || (tp && transcriptModel(tp)) || null;
   if (w && id) w.lastModel = id; // 한 번도 못 읽었을 때만 프로젝트 설정값
   return L.shortModelName(id) || L.shortModelName(w && w.lastModel) || L.shortModelName(projectModel()) || '—';
+}
+// 답이 끝나기 전의 마루 반응(reading-view.md R42): 마지막 기록 항목이 질문이면 훅 기록이 가리키는 대화 기록(transcript) 꼬리에서 그 뒤의 반응 표지를 찾는다. 없으면 ''
+const liveReactCache = new Map(); // 실제 경로 -> { mtimeMs, size, since, react }
+function readLiveReactOf(w, sinceMs) {
+  if (!w || !w.term || !Number.isFinite(sinceMs) || sinceMs <= 0) return '';
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return ''; // 개발용·스모크 모드는 디스크를 읽지 않는다
+  try {
+    const rec = readAgentState(w); const tp = rec && rec.transcript ? rec.transcript : null;
+    if (!tp) return '';
+    const real = fs.realpathSync(tp);
+    if (!L.pathInside(real, fs.realpathSync(path.join(SYS.claudeDir(), 'projects'))) || !real.endsWith('.jsonl')) return '';
+    const st = fs.statSync(real);
+    if (!st.isFile() || st.mtimeMs < sinceMs - 2000) return ''; // 질문 뒤로 바뀌지 않은 기록
+    const c = liveReactCache.get(real);
+    if (c && c.mtimeMs === st.mtimeMs && c.size === st.size && c.since === sinceMs) return c.react;
+    const r = readTail(real, TRANSCRIPT_TAIL); // 일반 파일만(O_NOFOLLOW), 끝 256KB
+    const react = r ? L.transcriptLiveReact(r.text, r.truncated, sinceMs) : '';
+    if (liveReactCache.size >= 50) liveReactCache.clear();
+    liveReactCache.set(real, { mtimeMs: st.mtimeMs, size: st.size, since: sinceMs, react });
+    return react;
+  } catch { return ''; }
 }
 // 읽기 화면의 모델 표시(reading-view.md R29): 훅 기록의 model 값 -> 훅 기록이 가리키는 대화 기록(transcript)의 마지막 답변 모델 순으로 쓴다. 실제 훅 기록(Stop·UserPromptSubmit)에는 model 이 없어 둘째 길이 주로 쓰인다. 프로젝트 설정값은 쓰지 않는다. 둘 다 없으면 이 pty 에서 마지막으로 본 값을 쓴다(pty 를 새로 띄우면 지운다)
 function readModelOf(w) {

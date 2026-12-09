@@ -715,7 +715,8 @@
       if (it.lost === true) wrap.append(el('p', 'read-note', T('read.lost')));
       if (it.cut === true) wrap.append(el('p', 'read-note', T('read.cut')));
       const nx = readItems[idx + 1]; // 바로 다음 답변이 단 마루의 반응은 이 질문 아래에 보인다
-      wrap.append(readBarEl(readCurId + '|q:' + wrap.dataset.q, full, nx && nx.role === 'assistant' && typeof nx.react === 'string' ? nx.react : '', text || parts.pastes.map((p) => p.text).join('\n\n')));
+      const mr = nx && nx.role === 'assistant' && typeof nx.react === 'string' ? nx.react : (!nx && idx === readItems.length - 1 ? readLive : ''); // 답이 끝나기 전에는 대화 기록에서 찾은 반응(readLive)
+      wrap.append(readBarEl(readCurId + '|q:' + wrap.dataset.q, full, mr, text || parts.pastes.map((p) => p.text).join('\n\n')));
       if (idx === readItems.length - 1) wrap.append(readSumSlot()); // 마지막 질문이 중단됐으면 그 아래에 접힌 요약 한 줄
       return wrap;
     }
@@ -809,6 +810,9 @@
       try { res = await window.maru.talkGet(id, readKey); } catch (x) { res = null; } finally { readFetching = false; }
       if (my !== readSeq || id !== activeId || !readCurOn) return; // 그 사이 작업 공간이 바뀌었거나 꺼졌다
       if (res && typeof res === 'object') { renderReadCtx(res.ctx); renderReadGit(res.git); renderReadModel(res.model); } // 대화가 그대로여도 사용량과 브랜치는 매번 다시 그린다(같은 값이면 DOM 은 그대로)
+      const lv = res && typeof res === 'object' && typeof res.live === 'string' && Lib.readReactValid(res.live) ? res.live : ''; // 답이 끝나기 전의 마루 반응(R42)
+      if (res && typeof res === 'object' && res.same === true && lv !== readLive) { readLive = lv; readRender(); return; }
+      readLive = lv;
       if (!res || typeof res !== 'object' || typeof res.key !== 'string' || res.same === true || !Array.isArray(res.items)) return;
       if (readLoaded && res.key === '' && readKey === '' && !res.items.length && !readItems.length) return; // 빈 대화가 그대로면 다시 그리지 않는다(첫 메시지 안내의 단추가 매초 바뀌지 않게)
       readMarks = Array.isArray(res.marks) ? res.marks.filter((m) => m && typeof m === 'object' && Number.isFinite(m.at)).slice(-50) : [];
