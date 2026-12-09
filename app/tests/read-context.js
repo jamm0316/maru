@@ -1279,6 +1279,26 @@ t('dogPose: busy 는 달리고, waiting 은 앉고, idle·turnEnded 는 자고, 
   assert.strictEqual(L.dogPose(r, 'busy'), 'run0');
   assert.strictEqual(L.dogPose(r, 'waiting'), 'sit0');
   assert.strictEqual(L.dogPose(r, 'idle'), 'sleep0');
+  assert.strictEqual(L.dogPose(r, 'idle', 2), 'rest0');
+});
+t('dogPose: 입력 대기인데 백그라운드 작업(bg>0)이 돌면 달리지 않고 엎드려 깨어 쉰다(700ms 마다 2장)', () => {
+  assert.strictEqual(L.DOG_REST_N, 2); assert.strictEqual(L.DOG_REST_MS, 700);
+  for (const m of ['idle', 'turnEnded']) [[0, 'rest0'], [699, 'rest0'], [700, 'rest1'], [1400, 'rest0']].forEach(([t0, p]) => assert.strictEqual(L.dogPose({ t: t0 }, m, 1), p, m + ' ' + t0));
+  for (const bg of [0, -1, 1.5, '2', null, undefined, NaN]) assert.strictEqual(L.dogPose({ t: 0 }, 'idle', bg), 'sleep0', 'bg ' + String(bg) + ' 는 그대로 잔다');
+  assert.strictEqual(L.dogPose({ a1: 90 }, 'busy', 3), 'run2', 'busy 는 bg 와 상관없이 달린다');
+  assert.strictEqual(L.dogPose({ t: 150 }, 'waiting', 3), 'sit1', 'waiting 은 bg 와 상관없이 앉는다');
+  for (const m of ['exited', 'pending', 'unavailable', 'unknown', 'none']) assert.strictEqual(L.dogPose({ t: 700 }, m, 2), 'sleep0', m);
+});
+t('dogsprites.js: 깨어 쉬기(rest)는 z 가 없고 머리를 들어 자기(sleep0)와 모양이 다르며, rest0 과 rest1 이 다르다', () => {
+  const S = require('../renderer/dogsprites.js');
+  const top = (f) => f.findIndex((r) => r.includes('x'));
+  for (const b of Object.keys(S.FRAMES)) {
+    const [r0, r1] = S.FRAMES[b].rest; const sl = S.FRAMES[b].sleep[0];
+    assert.strictEqual(S.frameOf(b, 'rest1'), r1, b + ' frameOf rest1');
+    assert.ok(top(r0) > top(sl), b + ' rest 에는 머리 위 z 가 없다');
+    assert.notDeepStrictEqual(r0, sl, b + ' rest0 은 sleep0 과 다르다');
+    assert.notDeepStrictEqual(r0, r1, b + ' rest0 과 rest1 은 다르다');
+  }
 });
 t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STATUS 는 canvas 를 쓴다', () => {
   const h = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
@@ -1290,20 +1310,21 @@ t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STA
   assert.ok(!core.includes('<svg'), '#core 안에 svg 가 없다');
   assert.ok(h.indexOf('lib.js') < h.indexOf('dogsprites.js') && h.indexOf('dogsprites.js') < h.indexOf('src="renderer.js"'), '스크립트 순서: lib.js, dogsprites.js, renderer.js');
 });
-t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
+t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2 + 깨어 쉬기 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
   const S = require('../renderer/dogsprites.js');
   const css = paletteRead('style.css');
   const rootBody = css.slice(css.indexOf(':root{'), css.indexOf('}', css.indexOf(':root{')));
   assert.strictEqual(S.W, 56); assert.strictEqual(S.H, 40); assert.strictEqual(S.RUN_N, 8); assert.strictEqual(S.RUN_N, L.DOG_RUN_N);
-  assert.strictEqual(S.SIT_N, L.DOG_SIT_N); assert.strictEqual(S.SLEEP_N, L.DOG_SLEEP_N);
+  assert.strictEqual(S.SIT_N, L.DOG_SIT_N); assert.strictEqual(S.SLEEP_N, L.DOG_SLEEP_N); assert.strictEqual(S.REST_N, L.DOG_REST_N);
   assert.deepStrictEqual(Object.keys(S.FRAMES).sort(), ['beagle', 'corgi', 'golden', 'maltese', 'poodle']);
   for (const b of Object.keys(S.FRAMES)) {
     assert.strictEqual(S.FRAMES[b].run.length, 8, b + ' run');
     assert.strictEqual(S.FRAMES[b].stand.length, 2, b + ' stand');
     assert.strictEqual(S.FRAMES[b].sit.length, 2, b + ' sit');
     assert.strictEqual(S.FRAMES[b].sleep.length, 2, b + ' sleep');
+    assert.strictEqual(S.FRAMES[b].rest.length, 2, b + ' rest');
     const pal = S.PALETTE[b];
-    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep].entries()) {
+    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep, ...S.FRAMES[b].rest].entries()) {
       assert.strictEqual(f.length, 40, b + ' ' + i + ' 줄 수');
       for (const row of f) {
         assert.strictEqual(row.length, 56, b + ' ' + i + ' 글자 수');
@@ -1323,7 +1344,7 @@ t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레�
   const css = paletteRead('style.css');
   for (const b of Object.keys(S.FRAMES)) {
     assert.deepStrictEqual(S.PALETTE[b], { x: '--dog-run' }, b + ' 색표');
-    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep].entries()) {
+    for (const [i, f] of [...S.FRAMES[b].run, ...S.FRAMES[b].stand, ...S.FRAMES[b].sit, ...S.FRAMES[b].sleep, ...S.FRAMES[b].rest].entries()) {
       assert.ok(f.join('').split('').every((ch) => ch === '.' || ch === 'x'), b + ' ' + i + ' 에 x 와 . 외 글자');
       assert.ok(f.join('').includes('x'), b + ' ' + i + ' 가 비어 있다');
     }
