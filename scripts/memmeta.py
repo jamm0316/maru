@@ -7,6 +7,7 @@
   memmeta.py strip-verified <snapdir> <memdir> [--model]   바꾼 파일 이름을 줄마다 낸다(사유는 stderr)
   memmeta.py archive <memdir> <today>               옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
   memmeta.py scan <memdir> <today>                  파일마다 `slug|freshness|trust|stale_after`
+  memmeta.py migrate <memdir> [--apply] [--today D] 옛 머리말을 새 키로 이전(기본은 미리보기; scripts/mem-migrate-okf.sh 가 부른다)
 """
 import datetime
 import hashlib
@@ -392,8 +393,161 @@ def _drop_index_line(mem_p, name):
     _write_bytes(mem_p, b"".join(lines))
 
 
+# ---- 기존 기억의 머리말 이전(OKF 3단계). scripts/mem-migrate-okf.sh 가 잠금·트랜잭션·검증을 맡는다 ----
+# 지어내지 않는다: 옛 `source: journal …` 줄, originSessionId, 본문의 `(날짜 기준 만료 의심)` 에서 읽은 것만 옮긴다.
+# generated·verified·status 는 붙이지 않고, project 기억의 기한도 붙이지 않는다(U-1 미결).
+MIGRATE_MAX_SOURCES = 5
+_OLD_SRC_RE = re.compile(r"journal\s+([0-9]{4}-[0-9]{2}-[0-9]{2}(?:[\s,]+[0-9]{4}-[0-9]{2}-[0-9]{2})*)", re.ASCII)
+_ORIGIN_RE = re.compile(r"^[ \t]*originSessionId:[ \t]*[\"']?([0-9a-fA-F]{8})[0-9a-fA-F-]*[\"']?[ \t]*\r?$")
+_STALE_RE = re.compile(r"[ \t]?\([ \t]*([0-9]{4}-[0-9]{2}-[0-9]{2}) 기준 만료 의심[ \t]*\)", re.ASCII)
+
+
+def _migrate_one(text):
+    """파일 전체 텍스트(surrogateescape 로 푼 것)를 이전한다. (새 텍스트 | None, 정보 dict).
+    None 이면 바꿀 것이 없거나 건너뜀이고 info['skip'] 에 이유(`nohead`·`newkeys`·`inline`)가 있을 수 있다."""
+    lines = text.split("\n")
+    close = _frontmatter_span(lines)
+    if close is None: return None, {"skip": "nohead"}
+    if any(re.match(r"^metadata:[ \t]*\S", lines[i]) for i in range(1, close)): return None, {"skip": "inline"}
+    span = _meta_span(lines, close)
+    if span is not None:
+        for k in range(span[0], span[1]):
+            if _key_of(lines[k])[0] in NEW_KEYS: return None, {"skip": "newkeys"}
+    eol = "\r" if lines[0].endswith("\r") else ""
+    journals, drop = [], []
+    if span is not None:
+        for k in range(span[0], span[1]):
+            key, val = _key_of(lines[k])
+            if key != "source": continue
+            m = _OLD_SRC_RE.fullmatch(_unquote(val.rstrip("\r")))
+            dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", m.group(1)) if m else []
+            if dates and all(_valid_date(d) for d in dates):
+                journals.extend(dates); drop.append(k)
+    session = None
+    for i in range(1, close):
+        m = _ORIGIN_RE.match(lines[i])
+        if m: session = m.group(1).lower(); break
+    journals = sorted(set(journals))[-MIGRATE_MAX_SOURCES:]
+    srcs = ["journal:" + d for d in journals]
+    if session and len(srcs) < MIGRATE_MAX_SOURCES: srcs.append("session:" + session)
+    else: session = None
+    stale, body = [], lines[close + 1:]
+    new_body = []
+    for ln in body:
+        found = [m.group(1) for m in _STALE_RE.finditer(ln) if _valid_date(m.group(1))]
+        if found:
+            stale.extend(found)
+            new = _STALE_RE.sub(lambda m: m.group(0) if not _valid_date(m.group(1)) else "", ln)
+            if new.strip() == "" and ln.strip() != "": continue
+            ln = new
+        new_body.append(ln)
+    stale_after = min(stale) if stale else None
+    if not srcs and stale_after is None: return None, {}
+    add = []
+    if srcs: add.append("  sources: [%s]%s" % (", ".join(srcs), eol))
+    if stale_after: add.append("  stale_after: %s%s" % (stale_after, eol))
+    head = [ln for k, ln in enumerate(lines[:close]) if k not in set(drop)]
+    close_new = len(head)
+    span2 = _meta_span(head, close_new)
+    if span2 is None:
+        head = head + ["metadata:" + eol] + add
+    else:
+        end = span2[1]
+        while end > span2[0] and head[end - 1].strip() == "": end -= 1
+        head = head[:end] + add + head[end:]
+    out = "\n".join(head + [lines[close]] + new_body)
+    info = {"sources": srcs, "journal": bool(journals), "session": bool(session), "stale_after": stale_after,
+            "source_line": bool(drop), "stale_text": bool(stale)}
+    return out, info
+
+
+def _type_of(text):
+    lines = text.split("\n")
+    close = _frontmatter_span(lines)
+    if close is None: return None
+    span = _meta_span(lines, close)
+    if span is None: return None
+    for k in range(span[0], span[1]):
+        key, val = _key_of(lines[k])
+        if key == "type": return _unquote(val.rstrip("\r"))
+    return None
+
+
+def _check_text(text):
+    """새 텍스트가 memmeta check 를 통과하는지: 사유 목록. 임시 폴더에 써서 read_meta 를 그대로 쓴다."""
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp(prefix="memmeta-mig-")
+    try:
+        p = os.path.join(d, "a.md")
+        with open(p, "wb") as f: f.write(text.encode("utf-8", errors="surrogateescape"))
+        return check(read_meta(p))
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def cmd_migrate(memdir, apply, today):
+    files = _memfiles(memdir)
+    todo, notes = [], {"journal": 0, "session": 0, "stale": 0, "newkeys": 0, "nohead": 0, "inline": 0, "bad": []}
+    proj = proj_over = 0
+    td = datetime.date.fromisoformat(today)
+    for n in files:
+        p = os.path.join(memdir, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        raw = _read_bytes(p)
+        text = raw.decode("utf-8", errors="surrogateescape")
+        st = os.stat(p)
+        if _type_of(text) == "project":
+            proj += 1
+            if (td - _kst_date(st.st_mtime)).days >= 30: proj_over += 1
+        new, info = _migrate_one(text)
+        if new is None:
+            if info.get("skip") in notes: notes[info["skip"]] += 1
+            continue
+        probs = _check_text(new)
+        if probs:
+            notes["bad"].append("%s: %s" % (n, probs[0])); continue
+        todo.append((n, p, new, info, st))
+    for n, p, new, info, st in todo:
+        notes["journal"] += 1 if info["journal"] else 0
+        notes["session"] += 1 if info["session"] else 0
+        notes["stale"] += 1 if info["stale_after"] else 0
+    cur = "통과"
+    for n in files:
+        try: probs = check(read_meta(os.path.join(memdir, n)))
+        except OSError as e: probs = ["읽을 수 없음(%s)" % e]
+        if probs: cur = "실패 — %s: %s" % (n, probs[0]); break
+    print("%s: 바꿀 파일 %d / 전체 %d" % ("적용" if apply else "미리보기", len(todo), len(files)))
+    print("  sources 추가 %d (journal %d, session %d)" % (sum(1 for t in todo if t[3]["sources"]), notes["journal"], notes["session"]))
+    print("  stale_after 추가 %d (만료 의심 글에서)" % notes["stale"])
+    print("  건너뜀(이미 새 키 있음) %d" % notes["newkeys"])
+    if notes["nohead"] or notes["inline"]:
+        print("  건너뜀(머리말 없음 %d, metadata 를 한 줄로 쓴 파일 %d)" % (notes["nohead"], notes["inline"]))
+    for b in notes["bad"]: print("검사 실패 예상: %s" % b)
+    print("U-1 참고: project %d개에 수정일+30일을 붙이면 기한 지남 %d개(이번에는 붙이지 않음)" % (proj, proj_over))
+    print("--- 파일별 (앞 20개)")
+    for n, p, new, info, st in todo[:20]:
+        parts = []
+        if info["sources"]: parts.append("sources=[%s]" % ", ".join(info["sources"]))
+        if info["source_line"]: parts.append("source 줄 삭제")
+        if info["stale_after"]: parts.append("stale_after=%s" % info["stale_after"])
+        if info["stale_text"]: parts.append("본문 만료 의심 글 삭제")
+        print("%s: %s" % (n, "; ".join(parts)))
+    if apply:
+        for n, p, new, info, st in todo:
+            _write_bytes(p, new.encode("utf-8", errors="surrogateescape"))
+            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+    print("지금 기억 폴더 memmeta check: %s" % cur)
+    return 0
+
+
 def main(argv):
     try:
+        if len(argv) >= 3 and argv[1] == "migrate":
+            rest = argv[3:]
+            today = None
+            if "--today" in rest and rest.index("--today") + 1 < len(rest): today = rest[rest.index("--today") + 1]
+            return cmd_migrate(argv[2], "--apply" in rest, today or datetime.datetime.now(KST).date().isoformat())
         if len(argv) >= 3 and argv[1] == "check": return cmd_check(argv[2])
         if len(argv) >= 4 and argv[1] == "strip-verified":
             return cmd_strip_verified(argv[2], argv[3], "--model" in argv[4:])
