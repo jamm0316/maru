@@ -5,7 +5,7 @@ const js = require('@eslint/js');
 const globals = require('globals');
 
 // Files that are still longer than 2,000 lines. Remove a file from this list when it is split.
-const TOO_LONG_FOR_NOW = ['lib.js', 'main.js', 'renderer/renderer.js', 'test.js'];
+const TOO_LONG_FOR_NOW = ['main.js', 'renderer/renderer.js', 'test.js'];
 
 module.exports = [
   { ignores: ['node_modules/**', 'dist/**', 'renderer/vendor/**', 'native/**'] },

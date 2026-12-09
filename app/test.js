@@ -9772,3 +9772,12 @@ t('talkUserSys·talkParse: 알림과 다른 에이전트의 글에 표지를 붙
   assert.ok(src.includes("d.append(el('span', 'read-mark-t', T('read.note.' + it.sys)));")); // 알림의 글은 그리지 않고 앱의 고정 문구만 그린다
   for (const lang of ['ko', 'en']) for (const k of ['read.note.task', 'read.note.agent']) assert.ok(I.STR[lang][k] && !/claude/i.test(I.STR[lang][k]));
 });
+t('lib 조각: lib.js 의 require 순서, index.html 의 script 순서, LIB_PARTS, lib 폴더의 파일, 번들 목록이 서로 맞다', () => {
+  const onDisk = fs.readdirSync(path.join(__dirname, 'lib')).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
+  assert.deepStrictEqual([...LIB_PARTS].sort(), onDisk, 'LIB_PARTS 가 lib 폴더의 파일과 같다');
+  const entry = fs.readFileSync(path.join(__dirname, 'lib.js'), 'utf8');
+  assert.deepStrictEqual([...entry.matchAll(/require\('\.\/lib\/([^']+)'\)/g)].map((m) => m[1]), LIB_PARTS, 'lib.js 가 조각을 LIB_PARTS 순서로 읽는다');
+  const h = fs.readFileSync(path.join(__dirname, 'renderer', 'index.html'), 'utf8');
+  assert.deepStrictEqual([...h.matchAll(/<script src="\.\.\/(lib[^"]*)"><\/script>/g)].map((m) => m[1]), [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'], 'index.html 이 조각을 같은 순서로 읽고 lib.js 를 마지막에 읽는다');
+  assert.ok(require('./package.json').build.files.includes('lib/**'), '번들 목록에 lib 폴더가 있다');
+});
