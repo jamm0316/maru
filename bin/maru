@@ -33,6 +33,8 @@ maru — 개인 에이전트 마루 런처
   maru suggest [번호]  추천 요청 목록 보기 / 그 번호의 줄을 클립보드에 복사(전송 안 함)
   maru todo [번호]     오늘 할 일 목록(태그별) 보기 / 그 번호의 프롬프트를 클립보드에 복사(없으면 직접 할 일)
   maru squad [list]    스쿼드 목록(내장+개인, 제외된 것과 이유)
+  maru squad catalog [--json]                     내장 스쿼드 목록(카탈로그)과 켜짐 여부
+  maru squad use <slug>...|--none|--default       켤 내장 스쿼드를 정함(data/squads-enabled.txt; --default 는 기본 목록으로 돌림)
   maru squad check <폴더>                         제안 폴더 검토(통과/거부 사유, 위험 신호)
   maru squad install <폴더> [--replace] [--ack-warnings]   검증 통과 시 data/squads/ 로 설치(위험 신호가 있으면 --ack-warnings 필요)
   maru squad remove <slug>                        개인 스쿼드를 data/squads-trash/ 로 옮김(영구 삭제 아님)
@@ -160,7 +162,7 @@ case "$cmd" in
     need_env
     export MARU_DATA
     sub=${1:-list}; [ $# -gt 0 ] && shift
-    case "$sub" in list|check|install|remove) ;; *) echo "squad: list | check <폴더> | install <폴더> [--replace] [--ack-warnings] | remove [--proposal] <slug>" >&2; exit 2 ;; esac
+    case "$sub" in list|catalog|use|check|install|remove) ;; *) echo "squad: list | catalog [--json] | use <slug>...|--none|--default | check <폴더> | install <폴더> [--replace] [--ack-warnings] | remove [--proposal] <slug>" >&2; exit 2 ;; esac
     # @MX:ANCHOR [squad-cli] maru squad 하위 명령을 squads.py 로 넘긴다
     # @MX:SPEC docs/specs/squads.md
     exec python3 -I "$MARU_HOME/scripts/squads.py" "$sub" "$@" ;;

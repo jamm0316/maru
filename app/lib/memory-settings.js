@@ -383,6 +383,15 @@ function memChangedNames(prev, cur) {
 }
 const memFileNames = (names) => (Array.isArray(names) ? names.filter((n) => typeof n === 'string' && MEM_FILE_RE.test(n) && n !== 'MEMORY.md') : []);
 // 토스트 한 줄에 쓸 값: 첫 기억의 제목·종류와 나머지 수. 알릴 것이 없으면 null
+// 회고 완료 알림이 가리킬 기억: 회고 완료 시각(commitMs) 앞 MEM_UPD_WINDOW_MS 부터 뒤 MEM_UPD_NEAR_MS 사이에 고쳐진 기억. 회고는 기억을 고친 뒤에도 일지·할 일을 쓰고
+// 검증·커밋을 하므로 고친 시각과 완료 시각이 몇 분 벌어진다(claude -p 제한 300초). list: [{ at(ms), item }] -> item 목록(최근 것 먼저, slug 중복 없음)
+const MEM_UPD_WINDOW_MS = 900000;
+function memUpdPick(list, commitMs) {
+  if (!Number.isFinite(commitMs)) return [];
+  const seen = new Set();
+  return (Array.isArray(list) ? list : []).filter((e) => e && Number.isFinite(e.at) && e.at >= commitMs - MEM_UPD_WINDOW_MS && e.at <= commitMs + MEM_UPD_NEAR_MS && e.item && typeof e.item.slug === 'string')
+    .sort((a, b) => b.at - a.at).map((e) => e.item).filter((m) => !seen.has(m.slug) && seen.add(m.slug));
+}
 function memToastView(items, lang) {
   const list = (Array.isArray(items) ? items : []).filter((m) => m && typeof m === 'object' && typeof m.slug === 'string' && MEMV_SLUG_RE.test(m.slug));
   if (!list.length) return null;
@@ -881,7 +890,7 @@ function calChooseReader(i) {
 const api = {
   memFreshness, memTrust, seoulToday, memSourceUrl, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
-  graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, memToastView,
+  graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, MEM_UPD_WINDOW_MS, memUpdPick, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,
   closeRequestAction, lookupWs, ringFrameInterval, WS_STATES, traySummary, trayTitle, trayTodoTitles, trayMenuModel, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,
