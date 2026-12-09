@@ -105,7 +105,7 @@ contextBridge.exposeInMainWorld('maru', {
   actGet: (id, key) => ipcRenderer.invoke('act:get', { id: String(id).slice(0, 64), key: typeof key === 'string' ? key.slice(0, 64) : '' }),
   // 읽기 화면 입력창: 글을 터미널에 보낸다. 검사·정리는 main 이 다시 한다
   readSend: (id, text, tokens, now) => ipcRenderer.invoke('read:send', Array.isArray(tokens) && tokens.length > 0
-    ? { id: String(id).slice(0, 64), text, tokens: tokens.slice(0, 10).map((t) => String(t).slice(0, 64)) }
+    ? (now === true ? { id: String(id).slice(0, 64), text, tokens: tokens.slice(0, 10).map((t) => String(t).slice(0, 64)), now: true } : { id: String(id).slice(0, 64), text, tokens: tokens.slice(0, 10).map((t) => String(t).slice(0, 64)) })
     : now === true ? { id: String(id).slice(0, 64), text, now: true } : { id: String(id).slice(0, 64), text }), // 이미지 표(token)는 4개까지·각 64자까지. now: 지금 보내기(작업 중이면 대기열에 넣은 뒤 지금 보낸다). 없으면 예전 모양 그대로
   readCopy: (text) => ipcRenderer.invoke('read:copy', typeof text === 'string' ? text.slice(0, 200000) : ''), // 코드 블록의 복사 단추: 글을 클립보드에 넣는다
   readRestart: (id, mode) => ipcRenderer.invoke('read:restart', { id: String(id).slice(0, 64), mode: mode === 'resume' ? 'resume' : mode === 'new' ? 'new' : '' }), // 읽기 화면: 세션이 끝난 뒤 다시 시작. 세션 id 는 보내지 않는다(main 이 가진 값만 쓴다)

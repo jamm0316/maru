@@ -1157,9 +1157,9 @@ function readCanSendBusy(c, o) {
   } catch { return { ok: false, reason: 'nosession' }; }
 }
 // 작업 중에 대기열에 넣지 않는 글(순수): 슬래시 명령이면 'busycmd', 이미지 첨부가 있으면 'busyatt', 그 밖은 ''. 단추를 미리 잠그고 이유를 알리는 데 쓴다(보내기 규칙은 그대로다)
-function readBusyBlock(raw, attCount) {
+function readBusyBlock(raw, attCount) { // attCount 는 쓰지 않는다: 이미지도 글과 같이 대기열에 넣는다(R39). 인자는 호출 모양을 지키려고 남긴다
   if (typeof raw === 'string' && /^\s*\//.test(raw)) return 'busycmd';
-  return Number.isInteger(attCount) && attCount > 0 ? 'busyatt' : '';
+  return '';
 }
 // 붙여넣은 뒤 Enter 를 보낼지 가리는 판단(순수). s = { elapsedMs, boxOk(promptBoxCheck(snap, text) 결과), ctx, sameWs, sameTerm, ptyInN, pasteInN }
 // -> { act:'send' } | { act:'wait' } | { act:'stop', why }. 조용함은 요구하지 않는다(작업 중에는 출력이 계속된다). 호출한 쪽은 화면을 받은 같은 틱에서 곧바로 \r 을 쓴다
@@ -1304,6 +1304,11 @@ function stopValid(ctx, stop) {
 }
 // 멈춤이 유효하면 표시 상태만 idle 로 합성한다(sessCtx 와 같은 방식. rawState 는 그대로). 아니면 같은 객체
 function stoppedCtx(ctx, stop) { return stopValid(ctx, stop) ? { ...ctx, ux: 'idle' } : ctx; }
+// 작업 중 보내기·멈춘 뒤 보내기에 넘길 문맥(순수): claudeUp 을 참으로 본다. claudeUp 은 앱이 claude 를 기다리며 띄운 작업 공간에서만 참이 되고
+// 시작 때 되살린 작업 공간은 늘 거짓이다(readForceBase 의 설명). 대신하는 근거: busyUpCtx 는 readCanSendBusy 가 이 pty 가 뜬 뒤의 busy 기록(recAt >= startAt)을 요구한다.
+// stopUpCtx 는 멈춤이 유효할 때만 바꾼다: 이 pty 에서 `esc to interrupt` 를 화면으로 보고 Esc 를 쓴 뒤 멈춤을 확인했다. 그 밖의 조건(이름 기억·붙여넣기 모드·waiting)은 그대로 본다
+function busyUpCtx(c) { return c && typeof c === 'object' ? { ...c, claudeUp: true } : c; }
+function stopUpCtx(c, stop) { return c && typeof c === 'object' && stopValid(c, stop) ? { ...c, claudeUp: true } : c; }
 // Ctrl+C 로 상자를 비워도 되는가(순수): 상자의 글이 방금 보낸 글과 "같다"(why === 'same')고 확인될 때만. folded(접힘 표시)·prefix(여러 줄의 앞머리만 같음)는 글이 남은 것으로 본다
 function stopClearOk(snap, text) {
   try { const r = promptBoxCheck(snap, text); return r.ok === true && r.why === 'same'; } catch { return false; }
@@ -1419,6 +1424,7 @@ const api = {
   queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
   stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText,
   READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
+  busyUpCtx, stopUpCtx,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
