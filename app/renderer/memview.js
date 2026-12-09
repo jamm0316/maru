@@ -34,7 +34,7 @@
     const cutName = (s, n) => { const a = [...s]; return a.length > n ? a.slice(0, n - 1).join('') + '…' : s; };
     const disp = (m) => Lib.memoryDisplay(m, lang ? lang() : 'ko'); // 화면 언어에 맞는 제목·설명(없으면 slug·최상위 설명으로 되돌아간다)
     const fresh = (m) => Lib.memFreshness(m.okf, Lib.seoulToday()); // 'ok' | 'stale' | 'deprecated'
-    const reduceMotion =() => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
     // ---- 자료 ----
     async function load() {

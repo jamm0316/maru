@@ -999,7 +999,9 @@ function okfSources(v) {
   if (inner === null || !inner.trim()) return [];
   const items = inner.split(',').map((x) => memvUnquote(x));
   if (items.length < 1 || items.length > OKF_SOURCES_MAX) return [];
-  return items.every((s) => OKF_SRC_RE.test(s)) ? items : [];
+  // 화면은 무해화한 글자를 보인다. 무해화로 바뀌는 항목(bidi·제어·보이지 않는 문자·특수 공백)은 보이는 주소와 여는 주소가 달라지므로 먼저 버린다
+  const kept = items.filter((s) => memvLine(s, 200) === s);
+  return kept.every((s) => OKF_SRC_RE.test(s)) ? kept : [];
 }
 // 기억 파일 한 개의 원문 -> { slug, name, description, type, tags, body, links, modified, okf } | null
 // frontmatter 가 없거나 닫히지 않으면 기억이 아닌 것으로 본다. 이름이 없으면 slug 를 쓴다. links 는 본문 [[slug]] 의 원문(중복 제거·상한, 해석은 buildMemoryModel).

@@ -2596,6 +2596,24 @@ t('memSourceUrl: https 만 열 수 있고 buildMemoryModel 이 okf 를 싣는다
   assert.strictEqual(it.okf.verified, 'user@2026-12-02'); assert.deepStrictEqual(it.okf.sources, ['url:https://example.com/a']);
   assert.deepStrictEqual(L.buildMemoryModel([{ ...f, okf: undefined }])[0].okf, OKF_EMPTY);
 });
+t('memSourceUrl: 이 맥·사설망 호스트와 비밀값 질의가 든 주소는 열지 않는다', () => {
+  for (const h of ['localhost', 'LOCALHOST.', 'a.localhost', 'printer.local', '127.0.0.1', '0x7f.1', '2130706433', '10.1.2.3', '172.16.0.1', '172.31.255.1', '192.168.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '[::1]', '[::]', '[fd00::1]', '[fc00::1]', '[fe80::1]', '[::ffff:127.0.0.1]', '[::ffff:10.0.0.1]', '[::ffff:7f00:1]', 'x.localhost..', 'localhost..', 'printer.local.', '[fec0::1]', '[64:ff9b::7f00:1]', '[2002:7f00:1::]']) assert.strictEqual(L.memSourceUrl('url:https://' + h + '/a'), '', h);
+  for (const h of ['172.32.0.1', '8.8.8.8', '[2001:db8::1]', 'example.local.com']) assert.notStrictEqual(L.memSourceUrl('url:https://' + h + '/a'), '', h);
+  for (const q of ['?api_key=1', '?x=1&token=2', '#access_token=x', ';sig=abc', '?Password=1', '?client_secret=x', '?to%6Ben=1', '?q=x%26token=1', '?a=%E0%A4%A']) assert.strictEqual(L.memSourceUrl('url:https://example.com/a' + q), '', q); // memmeta.py _URL_SECRET_Q_RE 와 같다
+  assert.strictEqual(L.memSourceUrl('url:https://example.com/a?page=2'), 'https://example.com/a?page=2');
+});
+t('parseMemoryFile: 무해화로 바뀌는 출처 항목(bidi·보이지 않는 문자)은 버리고 나머지는 둔다', () => {
+  assert.deepStrictEqual(okfOf(['sources: [url:https://exa\u202emple.com/a, pr:1]']).sources, ['pr:1']); // 보이는 주소와 여는 주소가 달라진다
+  assert.deepStrictEqual(okfOf(['sources: [pr:1\u200b, pr:2]']).sources, ['pr:2']);
+  assert.deepStrictEqual(okfOf(['sources: [pr:1\u2066x]']).sources, []);
+  assert.deepStrictEqual(okfOf(['sources: [url:https://a.com/x\ufeffy, pr:2]']).sources, ['pr:2']); // 특수 공백도 그 항목만 버린다
+  assert.deepStrictEqual(okfOf(['sources: [pr:1\u00a0x, bogus:2]']).sources, []); // 남은 항목이 틀리면 목록 전체가 빈 값
+  assert.deepStrictEqual(okfOf(['sources: [pr:1, url:https://example.com/a]']).sources, ['pr:1', 'url:https://example.com/a']);
+});
+t('parseMemoryFile: 같은 키의 첫 값이 틀리고 둘째 값이 맞아도 빈 값(검증됨으로 보이지 않는다)', () => {
+  assert.strictEqual(okfOf(['verified: bad', 'verified: user@2026-12-02']).verified, '');
+  assert.strictEqual(okfOf(['status: archived', 'status: deprecated']).status, '');
+});
 t('기억 보기: 신뢰·상태 문구 키가 두 언어에 있고 화면이 쓴다', () => {
   for (const lg of I.LANGS) for (const k of ['mem.trust.none', 'mem.trust.check', 'mem.trust.user', 'mem.fresh.ok', 'mem.fresh.stale', 'mem.fresh.deprecated', 'mem.sec.sources', 'mem.sec.trust', 'mem.sec.state', 'mem.staleAfter', 'mem.hideDep']) assert.notStrictEqual(I.t(lg, k, { date: 'd' }), k, lg + ' ' + k);
   const mv = fs.readFileSync(path.join(__dirname, 'renderer', 'memview.js'), 'utf8');

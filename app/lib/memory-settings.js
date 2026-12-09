@@ -42,13 +42,34 @@ function memTrust(okf) {
   if (v.startsWith('check@')) return 'check';
   return 'none';
 }
-// 출처 'url:...' 항목 -> 바깥 브라우저로 열 수 있는 https 주소 | ''. 사용자 정보(user@)가 든 주소와 https 가 아닌 것은 거부한다.
+// 비밀값처럼 보이는 질의 키(token=·key=·sig= 등). scripts/memmeta.py 의 _URL_SECRET_Q_RE 와 같다
+const URL_SECRET_Q_RE = /[?&;#](?:[A-Za-z0-9_.-]*(?:token|key|secret|passw|pwd|auth|sig|credential)[A-Za-z0-9_.-]*)=/i;
+// 이 맥이나 같은 망을 가리키는 호스트: localhost·.localhost·.local, 루프백·사설·링크 로컬·지정 안 됨 IP(IPv4, IPv6, IPv4 대응 IPv6)
+function memLocalHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/\.+$/, '');
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h === 'local' || h.endsWith('.local')) return true;
+  const v4 = (a) => { const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(a); if (!m) return false; const [x, y] = [Number(m[1]), Number(m[2])];
+    return x === 0 || x === 10 || x === 127 || (x === 100 && y >= 64 && y <= 127) || (x === 169 && y === 254) || (x === 172 && y >= 16 && y <= 31) || (x === 192 && y === 168); };
+  if (v4(h)) return true;
+  if (h.startsWith('[') && h.endsWith(']')) { // URL 이 IPv6 를 줄인 꼴로 바꿔 준다(예: [::1], [::ffff:7f00:1])
+    const a = h.slice(1, -1);
+    if (a === '::' || a === '::1' || /^f[cd]/.test(a) || /^fe[89a-f]/.test(a) || /^64:ff9b:/.test(a) || /^2002:/.test(a)) return true; // ULA·링크/사이트 로컬·NAT64·6to4(안에 IPv4 를 담는 꼴)
+    const mp = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a);
+    if (mp) { const n1 = parseInt(mp[1], 16); const n2 = parseInt(mp[2], 16); return v4([n1 >> 8, n1 & 255, n2 >> 8, n2 & 255].join('.')); }
+    return /^::ffff:/.test(a) || /^::(\d|[0-9a-f]{1,4}:)/.test(a); // 그 밖의 IPv4 대응·호환 꼴은 넓게 거부한다
+  }
+  return false;
+}
+// 출처 'url:...' 항목 -> 바깥 브라우저로 열 수 있는 https 주소 | ''.
+// 거부: https 가 아닌 것, 사용자 정보(user@)가 든 것, 비밀값 질의가 든 것, 이 맥·사설망을 가리키는 호스트
 function memSourceUrl(src) {
   if (typeof src !== 'string' || !src.startsWith('url:')) return '';
   const raw = src.slice(4);
-  if (!/^https:\/\/[^\s]{1,160}$/.test(raw)) return '';
+  if (!/^https:\/\/[^\s]{1,160}$/.test(raw) || URL_SECRET_Q_RE.test(raw)) return '';
+  let dec; try { dec = decodeURIComponent(raw); } catch { return ''; } // 퍼센트 인코딩(to%6Ben=, %26token=)으로 검사를 빠져나가지 않게 푼 꼴도 본다
+  if (URL_SECRET_Q_RE.test(dec)) return '';
   let u; try { u = new URL(raw); } catch { return ''; }
-  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname) return '';
+  if (u.protocol !== 'https:' || u.username || u.password || !u.hostname || memLocalHost(u.hostname)) return '';
   return u.href;
 }
 // 파싱된 파일들 -> 화면용 목록. 링크는 main 이 가진 목록(slug, 없으면 이름)으로만 해석한다: 없는 대상·자기 자신·중복은 버린다.
