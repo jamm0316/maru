@@ -6,7 +6,7 @@
 - R2. 기록 파일 이름은 훅 입력의 `session_id`(영문·숫자·`-`, 8~64자)다. 같은 Claude 세션을 이어 열면 같은 파일에 이어 쓴다.
 - R3. 기록 한 줄은 `{"v":1,"at","role":"user"|"assistant","text"[,"cut"][,"lost"]}` 이고 모드 600이다. 글은 200000자에서 자른다. 훅 입력은 4194304바이트까지 읽는다. 줄 수 240 초과나 8MB 초과면 200줄·6MB 이하로 줄인다. 답한 질문: PostToolUse 훅(`talk-log.sh post`)은 도구가 AskUserQuestion 이고 기록 파일이 이미 있으면 표지 한 줄 `{"v":1,"at","role":"mark","kind":"ask","qa":[{"q","a"}]}` 을 덧붙인다(질문 4개까지, 질문 300자·답 500자까지, 선택지 목록과 설명은 쓰지 않는다. 실패했거나 끊긴 질문은 쓰지 않는다). 앱의 질문 카드로 답했든 터미널에서 답했든 같다. `talkMarks` 가 꼴을 검사하고, 읽기 화면은 그 시각의 자리에 「질문에 답함」 상자(`.read-asked`, `readAskedEl`)로 질문과 고른 답을 그린다(글은 textContent). 같은 초에 끝난 답변보다 앞에 놓는다. 이 상자가 그려지면 질문 카드 자리의 「답한 카드」는 그리지 않는다(`readAskedInTalk`).
 - R4. 앱은 판정이 모호하면 보내지 않는다. 권한 질문에는 스스로 답하지 않는다: 사용자가 읽기 화면의 권한 질문 카드에서 고른 답만 넣는다(R35). 폴더 신뢰 질문과 원격 동의 질문에는 답하지 않는다. 선택 창에는 사용자가 읽기 화면의 선택 창 카드에서 고른 선택지만 넣는다. 평점 질문에는 사용자가 읽기 화면의 카드에서 고른 숫자 키만 넣는다.
-- R5. 보낼 글은 `readCleanSend` 를 거친다. 16000자(UTF-16 단위) 이하만 보낸다. 렌더러의 판단은 믿지 않고 main 이 다시 판정한다.
+- R5. 보낼 글은 `readCleanSend` 를 거친다. 길이 상한은 없다(`READ_SEND_MAX = Infinity`, 사용자 결정 2026-12-10, 예전 16000자). 렌더러의 판단은 믿지 않고 main 이 다시 판정한다.
 - R6. 보내기 판정은 세 길로 나뉜다. 쉬는 중은 `readCanSend`, 세션의 첫 메시지는 `readCanSendFirst`, 작업 중은 `readCanSendBusy`.
 - R7. 시험이 이 세 함수의 본문을 해시로 고정한다. 판정을 바꾸려면 새 함수를 만든다.
 - R8. 슬래시 명령은 여러 줄도 보낸다. 둘째 줄부터는 명령의 인자다(터미널에서 Shift+Enter 로 줄을 바꿔 쓴 것과 같다). 터미널에 넣을 때는 첫 줄과 나머지(줄바꿈부터)를 붙여넣기 둘로 나눈다(`slashPaste`). Claude Code 는 긴 여러 줄 붙여넣기를 `[Pasted text #N +M lines]` 로 접고, 입력 전체가 접힌 표시이면 명령이 아니라 보통 글로 보내기 때문이다(2.1.341 확인). 이름이 그 작업 공간의 명령 목록에 정확히 있을 때만 보낸다. 이미지와 함께 보내지 않는다(거부 이유 `img-slash`). 경로로 시작하는 글은 슬래시 명령이 아니며 보통 글로 보낸다(`slashPathLike`). 조건은 넷이다: 글이 `/` 로 시작한다, 첫 낱말에 `/` 가 더 있다, 첫 낱말 뒤에 글이 더 있다, 첫 마디(`/Users/a` 의 `users`)와 그 앞머리가 `SLASH_BLOCK`, `SLASH_BASE`, 명령 목록에 없다. 첫 낱말 뒤의 공백은 빈칸·탭·줄바꿈만 센다. 이 예외는 쉬는 중의 보통 길과 그림 길에만 적용한다. 작업 중 보내기(`readBusyBlock`), 붙여넣기 카드(`readPasteCmdBlock`), 맡아 두기(`compHoldAdd`)는 `/` 로 시작하는 글을 전처럼 모두 막는다(작업 중의 슬래시 명령은 R45 의 따로 맡아 두기가 받는다). 경로 하나만 쓴 글(`/usr/bin`)과 `/clear/x` 는 전처럼 거부한다.
@@ -88,7 +88,7 @@
 |---|---|---|---|
 | read-talk-hook | scripts/talk-log.sh | `MAXTEXT, MAXREAD, HIGH, KEEP = ` | 기록 줄 한도(글 200000자, 줄 240, 남길 200줄)를 정한다 |
 | read-talk-get | app/main/read-send.js | `ipcMain.handle('talk:get'` | 기록 파일을 읽어 렌더러에 넘긴다 |
-| read-clean-send | app/lib/list-send.js | `function readCleanSend(` | 보낼 글을 정리하고 16000자 한도를 본다 |
+| read-clean-send | app/lib/list-send.js | `function readCleanSend(` | 보낼 글을 정리한다(길이 상한 없음) |
 | read-can-send | app/lib/list-send.js | `function readCanSend(c) {` | 쉬는 중 보내기 판정 |
 | read-can-send-first | app/lib/list-send.js | `function readCanSendFirst(c) {` | 첫 메시지 보내기 판정 |
 | read-can-send-busy | app/lib/list-send.js | `function readCanSendBusy(c, o) {` | 작업 중 보내기 판정 |

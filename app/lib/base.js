@@ -86,7 +86,7 @@ function hierarchyOrder(items) {
   return out;
 }
 
-const READ_SEND_MAX = 16000; // 보낼 글의 길이 상한(정리 뒤, UTF-16 코드 단위)
+const READ_SEND_MAX = Infinity; // 보낼 글의 길이 상한 없음(사용자 결정 2026-12-10). 검사 자리는 남겨 둔다(정리 뒤, UTF-16 코드 단위)
 
 const readPasteNorm = (s) => (typeof s === 'string' ? s.replace(/\r\n?/g, '\n').replace(/\n+$/, '') : ''); // 줄바꿈 통일, 끝의 빈 줄 제거(복사하면 끝에 줄바꿈이 붙는 일이 흔하다)
 

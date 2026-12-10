@@ -646,7 +646,7 @@ t('Esc 로 끊은 턴: 직전에 보낸 글을 읽기 입력창에 되돌린다(
   assert.strictEqual(L.escBackView(now - 5000, now, false, '글'), null); // 끊긴 것으로 확인되지 않았다
   assert.strictEqual(L.escBackView(now - L.ESC_BACK_MS - 1, now, true, '글'), null); // 오래됐다
   assert.strictEqual(L.escBackView(0, now, true, '글'), null); assert.strictEqual(L.escBackView(now, now, true, null), null); assert.strictEqual(L.escBackView(now, now, true, '  '), null);
-  assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(L.READ_SEND_MAX + 5)).text.length, L.READ_SEND_MAX);
+  assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(200000)).text.length, 200000); // 길이 상한 없음: 자르지 않는다
   const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   assert.ok(main.includes("const back = clean ? talkLastUserTextOf(w) : null;") && main.includes('return back ? { ok: true, restored: back } : { ok: true };'), '읽기 화면 멈추기: 상자가 비었어도 직전 글을 돌려준다');
   assert.ok(main.includes('eb: w.id === S.activeId && w.term ? SYS.escBackOf(w, now) : null') && main.includes('L.escInterrupted(ST.readAgentState(w), w.escAt, now)'));
