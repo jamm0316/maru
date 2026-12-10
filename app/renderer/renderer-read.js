@@ -588,10 +588,13 @@
   // 말풍선 아래 줄(R42): 복사 단추, 반응 단추, 반응 칩. 사용자의 반응은 이 맥의 localStorage 에만 둔다(세션에 보내지 않는다). 마루의 반응은 답변의 표지 줄에서 온다(lib readReactOf)
   let readReacts = null;
   const readReactsGet = () => { if (!readReacts) { readReacts = {}; if (colsStore) { try { readReacts = Lib.readReactLoad(localStorage.getItem(Lib.READ_REACT_KEY)); } catch (x) { readReacts = {}; } } } return readReacts; };
-  function readReactSet(key, emoji) {
+  function readReactSet(key, emoji, ans) {
     readReacts = Lib.readReactToggle(readReactsGet(), key, emoji);
     if (colsStore) { try { localStorage.setItem(Lib.READ_REACT_KEY, JSON.stringify(readReacts)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
-    return readReacts[key] || '';
+    const now = readReacts[key] || '';
+    // 답변(ans: 그 답의 시각과 작업 공간)에 단 반응만 회고용 기록에 남긴다(reading-view R47). 사용자 질문에 단 반응은 남기지 않는다
+    if (ans && window.maru && typeof window.maru.readReact === 'function') { try { window.maru.readReact(ans.id, ans.at, now).catch(() => {}); } catch (x) { /* 기록 실패해도 화면은 그대로 */ } }
+    return now;
   }
   const READ_ACT_ICON_D = { // 말풍선 위 단추 줄의 24x24 선 아이콘(앱 안의 표시용)
     react: 'M20.9 11.3A9 9 0 1 1 12.7 3.03 M8.5 14.5a4.5 4.5 0 0 0 7 0 M9 9.5h.01 M15 9.5h.01 M19 2v6 M16 5h6',
@@ -606,7 +609,7 @@
     readReplies.set(readCurId, { text }); readReplySig = ''; readNoteKey = ''; renderReadInput();
     try { readTa.focus(); } catch (x) { /* 무시 */ }
   }
-  function readBarEl(key, copyText, maruReact, replyText) {
+  function readBarEl(key, copyText, maruReact, replyText, ans) {
     const bar = el('div', 'read-bar'); const chips = el('div', 'read-chips'); const acts = el('div', 'read-acts');
     const drawChips = () => {
       chips.replaceChildren();
@@ -614,7 +617,7 @@
       const mine = readReactsGet()[key] || '';
       if (mine) {
         const c = el('button', 'read-chip mine', mine); c.type = 'button'; c.title = T('read.react.undo'); c.setAttribute('aria-label', T('read.react.undo.aria', { e: mine }));
-        c.addEventListener('click', () => { readReactSet(key, mine); drawChips(); });
+        c.addEventListener('click', () => { readReactSet(key, mine, ans); drawChips(); });
         chips.append(c);
       }
       chips.hidden = !chips.firstChild;
@@ -634,7 +637,7 @@
     const pick = el('div', 'read-picks'); pick.hidden = true; pick.setAttribute('role', 'group'); pick.setAttribute('aria-label', T('read.react.add.aria'));
     for (const e of Lib.READ_REACT_PICKS) {
       const b = el('button', 'read-pick', e); b.type = 'button'; b.setAttribute('aria-label', e);
-      b.addEventListener('click', () => { readReactSet(key, e); pick.hidden = true; rb.setAttribute('aria-expanded', 'false'); bar.classList.remove('open'); drawChips(); rb.focus(); });
+      b.addEventListener('click', () => { readReactSet(key, e, ans); pick.hidden = true; rb.setAttribute('aria-expanded', 'false'); bar.classList.remove('open'); drawChips(); rb.focus(); });
       pick.append(b);
     }
     rb.addEventListener('click', () => { const o = pick.hidden; pick.hidden = !o; rb.setAttribute('aria-expanded', String(o)); bar.classList.toggle('open', o); });
@@ -735,7 +738,7 @@
       if (it.lost === true) box.append(el('p', 'read-note', T('read.lost')));
       if (it.cut === true) box.append(el('p', 'read-note', T('read.cut')));
       if (it.truncated === true) box.append(el('p', 'read-note', T('read.trunc')));
-      if (box.firstChild || !it.react) wrap.append(box, readBarEl(ik + ':a', typeof it.copy === 'string' ? it.copy : '', '', typeof it.copy === 'string' ? it.copy : '')); // 반응만 단 답변은 말풍선을 그리지 않는다
+      if (box.firstChild || !it.react) wrap.append(box, readBarEl(ik + ':a', typeof it.copy === 'string' ? it.copy : '', '', typeof it.copy === 'string' ? it.copy : '', { id: readCurId, at: it.at })); // 반응만 단 답변은 말풍선을 그리지 않는다
       if (!wrap.firstChild && it.react) return null;
       if (!last && ctx.mmKeys.length) { mmKeep.set(ik, { sig, node: wrap, keys: ctx.mmKeys }); mmKeepUsed.add(ik); }
       return wrap;

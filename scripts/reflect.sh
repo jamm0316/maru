@@ -97,11 +97,13 @@ trap 'housekeeping; rm -rf "$LOCK"' EXIT
 LINES_FILE=$STATE/$sid.lines
 from=$(cat "$LINES_FILE" 2>/dev/null); [[ "$from" =~ ^[0-9]+$ ]] || from=0
 dg=$DIGESTS/$sid.txt
-read -r turns total < <(python3 "$SCRIPTS/digest.py" "$tp" "$dg" --from-line "$from" 2>>"$LOG")
+FB_SEEN=$STATE/$sid.fbseen   # 회고에 넘긴 사용자 반응(R39). 성공한 회고만 앞으로 보낸다(줄 수 파일과 같다)
+read -r turns total < <(python3 "$SCRIPTS/digest.py" "$tp" "$dg" --from-line "$from" --feedback "$MARU_DATA/state/feedback.jsonl" --fb-seen "$FB_SEEN" 2>>"$LOG")
 if ! [[ "$turns" =~ ^[0-9]+$ && "$total" =~ ^[0-9]+$ ]]; then log "[$short] digest 실패"; fail_bump reflect env; record_outcome reflect fail env; exit 11; fi
 if [ "$total" -lt "$from" ]; then   # transcript가 줄어듦 → 처음부터
   from=0
-  read -r turns total < <(python3 "$SCRIPTS/digest.py" "$tp" "$dg" --from-line 0 2>>"$LOG")
+  rm -f "$FB_SEEN"
+  read -r turns total < <(python3 "$SCRIPTS/digest.py" "$tp" "$dg" --from-line 0 --feedback "$MARU_DATA/state/feedback.jsonl" --fb-seen "$FB_SEEN" 2>>"$LOG")
 fi
 # 이미 회고된 세션의 꼬리(기록된 오프셋 > 0)는 새 턴 1개면 충분하다(안 그러면 마지막 한 턴이 영영 회고되지 않는다).
 # 세션 도중 tick 이 띄운 실행(MARU_TICK_RUN=1)과 처음 보는 세션은 MIN_TURNS 를 그대로 쓴다.
@@ -265,7 +267,7 @@ apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식) 추천 목록: 기�
 apply_todos "$STAGE/todos.txt" merge "$sid" "$jcwd" "$tp"   # 오늘 할 일: 이 세션이 다룬 태그만 교체하고 나머지는 보존(검증 후 data/todos.txt + suggestions.txt 재생성, 위 옛 추천보다 우선)
 rm -rf "$STAGE"; rm -f "$DKEYS"
 
-[ $rc -eq 0 ] && echo "$total" > "$LINES_FILE"
+[ $rc -eq 0 ] && echo "$total" > "$LINES_FILE" && { [ -f "$FB_SEEN.new" ] && mv -f "$FB_SEEN.new" "$FB_SEEN"; true; }
 
 summary=$(printf '%s\n' "$out" | grep -v '^Warning: this sign-in' | grep -v '^$' | head -1 \
   | python3 -c 'import sys;print(sys.stdin.read().strip()[:100])')

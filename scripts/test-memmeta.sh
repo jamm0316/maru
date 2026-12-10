@@ -428,6 +428,26 @@ for i in $(seq 1 18); do mk "$E2" "r$i.md" $'  sources: [session:aaaaaaaa, user:
 check "always 는 15개까지" sh -c '[ "$(grep -l "^  load: always$" "$1"/*.md | wc -l | tr -d " ")" = 15 ]' _ "$E2"
 check "enforce-always 는 파일을 일반 파일로 남김(임시 파일 없음)" sh -c '! ls "$1"/*.tmp >/dev/null 2>&1' _ "$E"
 
+echo "== T10 사용자 신호 키와 반응 근거(R40)"
+badf "confirmed 0" '  confirmed: 0'
+badf "confirmed 글자" '  confirmed: two'
+badf "last_confirmed 날짜 아님" '  last_confirmed: 어제'
+badf "react: 날짜 아님" '  sources: [react:yesterday]'
+E3="$T/ea3"; mkdir -p "$E3"
+mk "$E3" sig.md $'  sources: [session:aaaaaaaa]\n  confirmed: 3\n  last_confirmed: 2026-12-10'
+check "confirmed·last_confirmed 정상 값은 통과" "$PY" -I "$MM" check "$E3"
+mk "$E3" realreact.md $'  sources: [session:aaaaaaaa, react:2026-12-10]\n  load: always'
+mk "$E3" fakereact.md $'  sources: [session:aaaaaaaa, react:2026-11-01]\n  load: always'
+mk "$E3" inboxreact.md $'  sources: [inbox:x, react:2026-12-10]\n  load: always'
+FB="$T/feedback.jsonl"
+printf '%s\n' '{"t":"2026-12-10T03:00:00.000Z","sid":"x","at":1,"on":true,"e":"👍"}' '{"t":"2026-11-01T03:00:00.000Z","sid":"x","at":2,"on":true,"e":"😂"}' '{"t":"2026-11-01T04:00:00.000Z","sid":"x","at":3,"on":false}' > "$FB"
+chg=$(MARU_FEEDBACK="$FB" "$PY" -I "$MM" enforce-always "$E3" 2>/dev/null | sort | tr '\n' ' ')
+check "반응 기록에 없는 날의 react:·😂·뗀 반응·inbox 섞임은 근거 아님" [ "$chg" = "fakereact.md inboxreact.md " ]
+check "반응 기록에 있는 날의 react: 는 상시 근거" grep -q '^  load: always$' "$E3/realreact.md"
+mk "$E3" noenv.md $'  sources: [session:aaaaaaaa, react:2026-12-10]\n  load: always'
+"$PY" -I "$MM" enforce-always "$E3" >/dev/null 2>&1
+check "반응 기록 경로가 없으면 react: 는 근거 아님" grep -q '^  load: scope$' "$E3/noenv.md"
+
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"
 check "추적 파일에 개인 절대 경로가 없음" sh -c '! grep -Il "/Us""ers/" "$1/scripts/memmeta.py" "$1/scripts/test-memmeta.sh" | grep -q .' _ "$REPO"

@@ -830,6 +830,17 @@ function readReactLoad(raw) {
   }
   return out;
 }
+// @MX:ANCHOR [read-react-log] 사용자가 답변에 단 반응 한 줄(reading-view R47). 앱 본체만 data/state/feedback.jsonl 에 덧붙이고, 회고가 대화 기록의 같은 시각 답과 맞춘다.
+// 세션의 모델은 이 파일을 쓰지 않으므로 「사용자가 직접 눌렀다」는 근거가 된다. 글 내용은 적지 않는다(세션 id·답의 시각·이모지·켬/끔·적은 시각만)
+const FEEDBACK_FILE_MAX = 512 * 1024;
+function feedbackLine(sid, at, emoji, nowMs) {
+  if (typeof sid !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(sid)) return null;
+  if (!Number.isSafeInteger(at) || at <= 0 || !Number.isFinite(nowMs)) return null;
+  if (emoji !== '' && !READ_REACT_PICKS.includes(emoji)) return null;
+  const o = { t: new Date(nowMs).toISOString(), sid, at, on: emoji !== '' };
+  if (emoji !== '') o.e = emoji;
+  return JSON.stringify(o) + '\n';
+}
 // 같은 이모지를 다시 고르면 뗀다. 한 항목에 하나만 단다. 넘치면 오래 넣은 것부터 버린다
 function readReactToggle(store, key, emoji) {
   const out = Object.assign({}, store && typeof store === 'object' ? store : {});
@@ -1808,7 +1819,7 @@ const api = {
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
-  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
+  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,

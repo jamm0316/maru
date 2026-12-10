@@ -70,9 +70,10 @@ ACT_PATTERNS = (("act:push", r"git push|푸시|\bpush\b|gh pr create|PR 생성")
 
 
 def act_cues(typ, desc, how):
-    """행동 단서(act:*): feedback 이 설명이나 How to apply 에서 push·merge·삭제·발신을 말하면 단 하나만 쓰지 않고 해당하는 것을 모두 붙인다."""
+    """행동 단서(act:*): feedback 의 설명(지킬 사실 한 문장)이 push·merge·삭제·발신을 말하면 해당하는 것을 모두 붙인다.
+    How to apply 는 보지 않는다: 거기에 지나가듯 나온 낱말로 붙이면 엉뚱한 기억이 명령 앞에 실린다(실제 기억 13개 중 6개가 그랬다)."""
     if typ != "feedback": return []
-    text = desc + " " + how
+    text = desc
     return [a for a, pat in ACT_PATTERNS if re.search(pat, text, re.I)]
 
 

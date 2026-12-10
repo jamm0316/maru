@@ -119,6 +119,13 @@ check("recall.py query 가 결과를 한 줄 이상 냄", r.returncode == 0 and 
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "recall.py"), "query", os.path.join(T, "없음"), data, "ko", "", T, "아무말"], capture_output=True, text=True)
 check("기억 폴더가 없어도 오류 없이 끝남", r.returncode == 0, r.stderr[:120])
 
+print("== 확인된 규칙의 순위(R40)")
+sys.path.insert(0, os.path.join(repo, "scripts"))
+import recall as _rc, datetime as _dt
+_td = _dt.date(2026, 12, 10)
+check("확인 3번·최근이면 1.2배", abs(_rc.confirm_mult({"conf": "3", "lconf": "2026-12-01"}, _td) - 1.2) < 1e-9)
+check("확인 10번도 1.3배까지", abs(_rc.confirm_mult({"conf": "10", "lconf": "2026-12-01"}, _td) - 1.3) < 1e-9)
+check("확인 1번·60일 지남·날짜 없음·미래는 그대로", all(_rc.confirm_mult(d, _td) == 1.0 for d in ({"conf": "1", "lconf": "2026-12-01"}, {"conf": "5", "lconf": "2026-09-01"}, {"conf": "5"}, {"conf": "5", "lconf": "2027-01-01"}, {"conf": "x", "lconf": "2026-12-01"})))
 print()
 print("통과 %d / %d" % (n - fails, n))
 sys.exit(1 if fails else 0)

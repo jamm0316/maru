@@ -584,6 +584,18 @@ t('readReactLoad·readReactToggle: 고를 수 있는 이모지만, 같은 것을
   let big = {}; for (let i = 0; i < L.READ_REACT_STORE_MAX; i++) big['k' + i] = '👍';
   big = L.readReactToggle(big, 'new', '❤️'); assert.strictEqual(Object.keys(big).length, L.READ_REACT_STORE_MAX); assert.strictEqual(big.k0, undefined); assert.strictEqual(big.new, '❤️');
 });
+t('feedbackLine: 세션 id·답 시각·고를 수 있는 이모지만, 글 내용은 없다(R47)', () => {
+  const sid = '0123abcd-0000-4000-8000-00000000abcd';
+  const o = JSON.parse(L.feedbackLine(sid, 1765350000000, '👍', Date.UTC(2026, 11, 10)));
+  assert.deepStrictEqual(o, { t: '2026-12-10T00:00:00.000Z', sid, at: 1765350000000, on: true, e: '👍' });
+  assert.deepStrictEqual(JSON.parse(L.feedbackLine(sid, 5, '', 0)).on, false);
+  assert.ok(L.feedbackLine(sid, 5, '', 0).endsWith('\n'));
+  assert.strictEqual(L.feedbackLine('../x', 5, '👍', 0), null);
+  assert.strictEqual(L.feedbackLine(sid, 1.5, '👍', 0), null);
+  assert.strictEqual(L.feedbackLine(sid, -1, '👍', 0), null);
+  assert.strictEqual(L.feedbackLine(sid, 5, '💩', 0), null);
+  assert.strictEqual(L.feedbackLine(sid, 5, '👍\n{"on":true}', 0), null);
+});
 t('talkParse 깨진 줄·객체 아닌 줄은 건너뛴다', () => {
   const r = L.talkParse(['{깨짐', '[1]', '"x"', '5', 'null', '', tl('user', 'ok')].join('\n'));
   assert.strictEqual(r.items.length, 1); assert.strictEqual(r.items[0].text, 'ok');
