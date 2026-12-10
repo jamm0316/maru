@@ -850,10 +850,14 @@ t('surfaceParse table: 정렬, 칸 \\|, 칸 부족·초과, 8열 100행', () => 
   assert.deepStrictEqual(r.parts[0].align.length, C);
   assert.deepStrictEqual(r.parts.slice(1), src.map((x) => ({ t: 'text', text: x }))); // 표가 담지 못한 열·행이 있으면 표 줄의 원문이 뒤에 남는다
 });
-t('surfaceParse table: 표 줄이 없으면 글, 둘째 표는 글, **굵게**는 글자 그대로', () => {
+t('surfaceParse table: 표 줄이 없으면 글, 표는 12개까지, 13번째는 글, **굵게**는 글자 그대로', () => {
   let r = sp('table: 제목만\nkv: a | b'); assert.deepStrictEqual(r.parts.map((p) => p.t), ['text', 'kv']);
-  r = sp('table: 하나\n| a |\n| 1 |\ntable: 둘\n| b |\n| 2 |'); assert.strictEqual(r.parts[0].t, 'table'); assert.strictEqual(r.truncated, false);
-  assert.deepStrictEqual(r.parts.slice(1), [{ t: 'text', text: 'table: 둘' }, { t: 'text', text: '| b |' }, { t: 'text', text: '| 2 |' }]);
+  r = sp('section: 1\ntable: 하나\n| a |\n|---|\n| 1 |\n\nsection: 2\ntable: 둘\n| b |\n|---|\n| 2 |'); assert.strictEqual(r.truncated, false); // 구역마다 표(사용자 보고: 둘째 표가 글로 나옴)
+  assert.deepStrictEqual(r.parts.map((p) => p.t), ['section', 'table', 'section', 'table']); assert.strictEqual(r.parts[3].title, '둘'); assert.deepStrictEqual(r.parts[3].rows, [[[{ s: 'text', v: '2' }]]]);
+  assert.strictEqual(L.SURF_TABLES_MAX, 12);
+  const many = Array.from({ length: L.SURF_TABLES_MAX + 1 }, (_, k) => 'table: t' + k + '\n| h |\n| ' + k + ' |').join('\n');
+  r = sp(many); assert.strictEqual(r.parts.filter((p) => p.t === 'table').length, L.SURF_TABLES_MAX);
+  assert.deepStrictEqual(r.parts.slice(L.SURF_TABLES_MAX), [{ t: 'text', text: 'table: t12' }, { t: 'text', text: '| h |' }, { t: 'text', text: '| 12 |' }]);
   r = sp('table:\n| **a** |\n| `b` |'); assert.deepStrictEqual(r.parts[0].head, [[{ s: 'text', v: '**a**' }]]); assert.deepStrictEqual(r.parts[0].rows, [[[{ s: 'text', v: '`b`' }]]]);
 });
 t('surfaceParse mdParse 표와 같은 모양(함수 공유)', () => {
