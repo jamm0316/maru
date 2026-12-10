@@ -239,7 +239,8 @@ async function readSendBusy(w, text, opts) {
 async function readSendChecked(w, text, gate, opts) {
   const plain = !!(opts && opts.plain === true); const clear = !!(opts && opts.clear === true);
   const screen = !!(opts && opts.screen === true); // 화면 확인 길(R34): 공통 조건에서 claudeUp 과 백그라운드 작업 수를 보지 않는다(L.readScreenBase 의 설명)
-  const baseOf = screen ? L.readScreenBase : clear ? L.readForceBase : L.readFirstBase; // 우선 보내기는 claudeUp 을 보지 않는다(L.readForceBase 의 설명)
+  const upOk = !!(opts && opts.upOk === true); // 답변 직후 판정(L.readCanSend)이 통과한 슬래시 명령: 이 pty 가 뜬 뒤의 Stop 기록과 답변 줄이 claude 가 떠 있었다는 근거다(R26 과 같은 까닭). 시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다
+  const baseOf = screen ? L.readScreenBase : clear || upOk ? L.readForceBase : L.readFirstBase; // 우선 보내기는 claudeUp 을 보지 않는다(L.readForceBase 의 설명)
   const reasonBase = plain ? 'nosession' : 'slash-nosession'; const reasonScreen = plain ? 'force-screen' : 'slash-screen'; const reasonUnsent = plain ? 'force-unsent' : 'slash-unsent';
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
@@ -254,9 +255,9 @@ async function readSendChecked(w, text, gate, opts) {
     const inN0 = w.ptyInN; let cleared = false; // 화면을 읽는 동안 터미널에 다른 입력이 들어오면 그 화면은 낡았다: 입력 횟수로 알아챈다
     let snap = await readSnapOf(w);
     if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen }; // 아무것도 쓰지 않았다
-    const s0 = clear && snap ? L.stopScreenState(snap) : null;
+    const s0 = (clear || screen) && snap ? L.stopScreenState(snap) : null; // 화면 확인 길은 지우지 않을 때(맡아 둔 명령)도 `esc to interrupt` 를 본다
     if (s0 && s0.key) return { ok: false, reason: 'busy' }; // `esc to interrupt` 가 보인다: 작업 중일 수 있다. 아무것도 쓰지 않았다
-    if (s0 && s0.box === 'filled') { // 터미널 입력줄에 쓰던 글이 있다: 읽기 화면의 글이 우선이므로 지운다. 이 블록에서 화면을 읽은 뒤 쓰기까지 기다리는 곳이 없다
+    if (clear && s0 && s0.box === 'filled') { // 터미널 입력줄에 쓰던 글이 있다: 읽기 화면의 글이 우선이므로 지운다. 이 블록에서 화면을 읽은 뒤 쓰기까지 기다리는 곳이 없다
       if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
       const cc = readCtxOf(w, Date.now()); // 입력 횟수는 위에서 화면을 받은 직후에 확인했고, 그 뒤로 기다리는 곳이 없다
       const pc = gate(cc); if (!pc.ok) return pc;
@@ -293,7 +294,7 @@ async function readSendChecked(w, text, gate, opts) {
       const sn = live ? await readSnapOf(w) : null;
       const boxOk = sn ? (plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok) : false;
       const n = Date.now();
-      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: screen ? L.readScreenCtx(readCtxOf(w, n)) : clear ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
+      const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: screen ? L.readScreenCtx(readCtxOf(w, n)) : clear || upOk ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
@@ -593,10 +594,11 @@ ipcMain.handle('read:send', async (e, arg) => {
     if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
     const sc = readCtxOf(w, Date.now());
     const scan = L.readCanSend(sc);
-    if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx));
+    if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true });
     if (scan.reason === 'first' && sc.rawState == null && sc.ux === 'none') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)));
     if (L.stopValid(sc, stopInfoOf(w))) return readSendStopped(w, c.text, true); // Esc 로 멈춘 턴이 아직 유효하면 화면을 확인하며 보내는 길로(허용 목록 검사는 위에서 끝났다)
     if (L.readForceOk(scan, sc) && arg.auto !== true) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다. 맡아 둔 명령을 앱이 보낼 때(auto, R45)는 사용자가 터미널에 쓰던 글을 지우지 않으려고 이 길로 가지 않는다
+    if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true }); // 화면 확인 길(R34)을 슬래시 명령에도: 백그라운드 에이전트만 남은 때·끊긴 턴·시작 전에도 빈 입력줄 상자를 화면에서 확인하고 보낸다. 맡아 둔 명령(auto, R45)은 쓰던 글을 지우지 않고, 상자에 글이 있으면 보내지 않는다
     return scan;
   }
   if (SMOKE || FAKE_READ_SEND) return { ok: true };
