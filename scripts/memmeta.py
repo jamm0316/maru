@@ -409,9 +409,22 @@ _ITEM_RE = re.compile(r"^\s{2,}-(?:\s+(.*))?$")
 
 # @MX:ANCHOR [mem-fold-sources] 모델이 여러 줄 목록으로 쓴 sources 를 한 줄 [a, b] 로 바꾼다(검사 앞)
 # @MX:SPEC docs/specs/memory-loop.md
+FOLD_KEYS = ("sources", "cues", "supersedes")
+
+
 def fold_sources(lines):
-    """바이트 줄 목록에서 metadata 의 `  sources:` 아래 `    - 항목` 줄을 한 줄 목록으로 접는다.
-    바꿨으면 새 줄 목록, 아니면 None. 항목이 비었거나 `,` `[` `]` 를 품으면 접지 않는다(check 가 거부한다)."""
+    """sources·cues·supersedes 를 차례로 접는다. 하나라도 바꿨으면 새 줄 목록, 아니면 None."""
+    changed = False
+    for key in FOLD_KEYS:
+        new = _fold_key(lines, key)
+        if new is not None: lines, changed = new, True
+    return lines if changed else None
+
+
+def _fold_key(lines, want):
+    """바이트 줄 목록에서 metadata 의 `  <want>:` 아래 `    - 항목` 줄을 한 줄 목록으로 접는다.
+    바꿨으면 새 줄 목록, 아니면 None. 항목이 비었거나 `,` `[` `]` 를 품으면 접지 않는다(check 가 거부한다).
+    cues 는 낱말 안 공백을 `-` 로 바꾸고, 그래도 단서 형식(CUE_RE)이 아닌 항목은 뺀다(모델이 「문제 정의」처럼 쓴 경우)."""
     txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
     close = _frontmatter_span(txt)
     if close is None: return None
@@ -419,16 +432,18 @@ def fold_sources(lines):
     if span is None: return None
     for k in range(span[0], span[1]):
         key, val = _key_of(txt[k])
-        if key != "sources" or val.strip() != "": continue
+        if key != want or val.strip() != "": continue
         items, j = [], k + 1
         while j < span[1]:
             m = _ITEM_RE.match(txt[j])
             if not m: break
             items.append(_unquote(m.group(1) or "")); j += 1
         if j < span[1] and _key_of(txt[j])[0] is None: return None   # 빈 줄·주석 등으로 목록이 끊기면 접지 않는다(뒤 항목을 잃지 않게)
+        if want == "cues":
+            items = [c for c in (re.sub(r"\s+", "-", it.strip()) for it in items) if CUE_RE.fullmatch(c)][:CUES_MAX]
         if not items or any(not it or any(c in it for c in ",[]") for it in items): return None
         eol = b"\r\n" if lines[k].endswith(b"\r\n") else b"\n"
-        return lines[:k] + [("  sources: [%s]" % ", ".join(items)).encode("utf-8") + eol] + lines[j:]
+        return lines[:k] + [("  %s: [%s]" % (want, ", ".join(items))).encode("utf-8") + eol] + lines[j:]
     return None
 
 

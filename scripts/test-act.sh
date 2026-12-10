@@ -112,7 +112,7 @@ mkm "$M2" rule-a user always global "상시 규칙이다" '  verified: user@2026
 for i in 1 2 3 4 5 6; do mkm "$M2" "fb-maru-$i" feedback scope tag:maru "마루 규칙 $i 이다"; done
 mkm "$M2" fb-beta feedback scope tag:beta-g "다른 태그 규칙이다"
 mkm "$M2" ref-cue reference cue tag:maru "검색에서만 나오는 사실이다"
-{ for f in "$M2"/*.md; do n=$(basename "$f"); printf '%s\n' "- [${n%.md}]($n) — 설명"; done; } > "$M2/MEMORY.md"
+L=$(for f in "$M2"/*.md; do n=$(basename "$f"); printf '%s\n' "- [${n%.md}]($n) — 설명"; done); printf '%s\n' "$L" > "$M2/MEMORY.md"
 cp "$M2/MEMORY.md" "$T/M2.before"
 "$PY" -I "$REPO/scripts/memindex.py" prepare "$M2"
 check "prepare: INDEX.txt 가 옛 MEMORY.md 와 같음" cmp -s "$M2/INDEX.txt" "$T/M2.before"
@@ -135,9 +135,13 @@ check "short: 기억이 많아도 60줄·3,200자 안쪽" sh -c '[ "$(wc -l < "$
 
 "$PY" -I "$REPO/scripts/memindex.py" prepare "$M3"
 check "prepare: load 가 없는 옛 폴더는 INDEX.txt 를 만들지 않음" [ ! -e "$M3/INDEX.txt" ]
-M5=$T/m5; cp -R "$M2" "$M5"; { cat "$M5/INDEX.txt"; echo "- [새](new-one.md) — 모델이 옛 방식으로 MEMORY.md 에 쓴 줄"; } > "$M5/MEMORY.md"
+M5=$T/m5; cp -R "$M2" "$M5"; mkm "$M5" new-one feedback cue tag:maru "모델이 새로 쓴 기억이다"; { cat "$M5/INDEX.txt"; echo "- [새](new-one.md) — 모델이 옛 방식으로 MEMORY.md 에 쓴 줄"; } > "$M5/MEMORY.md"
 "$PY" -I "$REPO/scripts/memindex.py" short "$M5"
 check "short: 표지 없는 MEMORY.md(옛 방식으로 쓴 전체 목록)는 INDEX.txt 가 됨" sh -c 'grep -q "new-one.md" "$1/INDEX.txt" && head -n 1 "$1/MEMORY.md" | grep -q "자동 생성"' _ "$M5"
+M6=$T/m6; cp -R "$M2" "$M6"; mkm "$M6" fresh-one feedback cue tag:maru "회고가 INDEX.txt 에 적지 않고 만든 기억이다"; rm "$M6/fb-beta.md"
+"$PY" -I "$REPO/scripts/memindex.py" short "$M6"
+check "short: INDEX.txt 에 없던 새 기억 파일을 채운다(회고가 되돌려지지 않게)" grep -q "(fresh-one.md)" "$M6/INDEX.txt"
+check "short: 지운 파일을 가리키는 줄은 뺀다" sh -c '! grep -q "(fb-beta.md)" "$1/INDEX.txt"' _ "$M6"
 M6=$T/m6; cp -R "$M2" "$M6"; cp "$M6/INDEX.txt" "$T/M6.idx"; printf '%s\n' '- [짧은](rule-a.md) — 세션이 다시 쓴 짧은 목록' > "$M6/MEMORY.md"
 "$PY" -I "$REPO/scripts/memindex.py" short "$M6"
 check "short: 표지 없는 짧은 MEMORY.md 는 INDEX.txt 를 덮어쓰지 않음(기억 파일 전부 나열)" sh -c 'grep -q "(fb-maru-6.md)" "$1/INDEX.txt" && ! grep -q "세션이 다시 쓴" "$1/INDEX.txt"' _ "$M6"

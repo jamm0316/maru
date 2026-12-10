@@ -10,6 +10,7 @@
   memindex.py short   <기억 폴더>  MEMORY.md 를 다시 만든다(모델 호출 뒤, 검사 앞). 머리말에 load 가 하나도 없는 옛 폴더면 건드리지 않는다
 """
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -92,10 +93,19 @@ def rebuild_index(mem, idx):
     except OSError:
         old = []
     ents = {e["file"]: e for e in (startmem.load_entries(mem, "0000-00-00") or [])}
-    out = []
-    for n in md_files(mem):
-        keep = [l for l in old if "(%s)" % n in l]
-        if keep: out.append(keep[0]); continue
+    while old and old[-1] == "": old.pop()
+    files = md_files(mem)
+    fset, seen, out = set(files), set(), []
+    # 있던 줄은 순서와 제목(## 태그) 줄까지 그대로 두고, 없는 파일을 가리키는 줄과 같은 파일의 두 번째 줄만 뺀다
+    for l in old:
+        ref = re.search(r"\(([^()/]+\.md)\)", l)
+        if ref is None:
+            out.append(l)
+            continue
+        n = ref.group(1)
+        if n in fset and n not in seen: out.append(l); seen.add(n)
+    for n in files:
+        if n in seen: continue
         e = ents.get(n)
         ti = defang_angle(e["title_ko"])[:TITLE_CHARS].replace("]", ")").replace("[", "(") if e else n[:-3]
         out.append("- [%s](%s) — %s" % (ti, n, defang_angle(e["desc"])[:SCOPE_DESC * 2] if e else n[:-3]))
@@ -119,8 +129,8 @@ def short(mem):
         if all("(%s)" % n in text_old for n in md_files(mem)):
             with open(idx + ".tmp", "wb") as f: f.write(data)
             os.replace(idx + ".tmp", idx)
-        else:
-            rebuild_index(mem, idx)
+    if os.path.isfile(idx) and not os.path.islink(idx):
+        rebuild_index(mem, idx)   # 모델이 새 기억 파일을 INDEX.txt 에 적지 않았어도 회고 검사가 실패하지 않게 늘 채운다
     try:
         with open(p, encoding="utf-8") as f:
             if f.read() == text: return True
