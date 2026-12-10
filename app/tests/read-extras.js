@@ -1055,7 +1055,7 @@ t('답변 속 경로 열기: 통로는 작업 공간 id 와 토큰만 받고, �
 });
 t('만든 파일: 범주·그리기 방식·비밀값 이름(fileCatOf·fileKindOf·fileSecretName)', () => {
   const cases = { 'a/보고서.md': ['doc', 'md'], 'notes.TXT': ['doc', 'text'], 'x.py': ['code', 'text'], 'Makefile': ['code', 'text'], 'cfg.yaml': ['code', 'text'], 'd.csv': ['table', 'csv'], 'd.tsv': ['table', 'csv'],
-    'p.PNG': ['image', 'img'], 'i.svg': ['image', 'img'], 'w.html': ['html', 'html'], 'r.pdf': ['pdf', 'pdf'], 'k.docx': ['office', 'card'], 'a.bin': ['other', 'card'], 'noext': ['other', 'card'] };
+    'p.PNG': ['image', 'img'], 'i.svg': ['image', 'img'], 'w.html': ['html', 'html'], 'r.pdf': ['pdf', 'pdf'], 'k.docx': ['office', 'office'], 'k.rtf': ['office', 'office'], 'k.pages': ['office', 'card'], 'a.bin': ['other', 'card'], 'noext': ['other', 'card'] };
   for (const [n, [c, k]] of Object.entries(cases)) { assert.strictEqual(L.fileCatOf(n), c, n); assert.strictEqual(L.fileKindOf(n), k, n); }
   for (const n of ['.env', '.env.local', 'server.pem', 'a.key', 'id_rsa', 'id_ed25519.pub', '.netrc', 'credentials.json']) { assert.ok(L.fileSecretName('/x/' + n), n); assert.strictEqual(L.fileKindOf('/x/' + n), 'card', n + ' 은 내용을 보이지 않는다'); }
   for (const n of ['env.md', 'keynote.md', 'a.keys.txt']) assert.ok(!L.fileSecretName(n), n);
@@ -1103,6 +1103,39 @@ t('만든 파일: 답변 속 경로는 wide 일 때 미리보기 범주까지 �
   assert.deepStrictEqual(L.surfPathSlots(items).map((x) => [x.key, x.cand]), [['subO', '/Users/e/Downloads/blog/글.md'], ['o', 'docs/a.csv']], '사용자 말은 보지 않는다');
   const r = L.talkParse(JSON.stringify({ v: 1, at: 1, role: 'assistant', text: '끝\n\n```maru-surface\ntitle: 다시 썼습니다\nsub: /Users/e/b/a.md\nkv: 파일 | docs/a.csv\n```\n' }));
   assert.deepStrictEqual(L.surfPathSlots(r.items).map((x) => x.cand), ['/Users/e/b/a.md', 'docs/a.csv'], '실제 화면 블록 해석 결과의 sub·kv');
+});
+t('PDF·오피스 보기: 시트 탭 읽기와 Quick Look html 묶기(qlSheetTabs·qlInline·pdfAssetName)', () => {
+  const pv = '<div class="TabViewItem selected"><div class="TabHeader">매출 &amp; 비용</div><a href="Attachment4.html"></a></div><div class="TabViewItem"><div class="TabHeader"><b>비용</b></div><a href="Attachment6.html"></a></div><div class="TabHeader">x</div><a href="../evil.html"></a>';
+  assert.deepStrictEqual(L.qlSheetTabs(pv), [{ name: '매출 & 비용', file: 'Attachment4.html' }, { name: '비용', file: 'Attachment6.html' }]);
+  assert.deepStrictEqual(L.qlSheetTabs('<p>문서</p>'), []);
+  const att = { 'Attachment8.css': { css: 'a{background:url(\'cid:abc/d.png\')} b{background:url(Attachment1.png)} c{background:url(http://e.com/x.png)}</style><script>x</script>' }, 'Attachment1.png': { data: 'data:image/png;base64,AA' } };
+  const h = L.qlInline('<head><script src="Attachment1.js"></script><link href="Attachment8.css" rel="stylesheet"><link href="https://e.com/a.css"></head><body onload="x()" ONCLICK=\'y\'><img src="Attachment1.png"><img src="http://e.com/a.png"><img src="../../etc/x.png"><a href="https://x">y</a><iframe src="Attachment4.html"></iframe><script>z</script>', att);
+  assert.ok(!/<script/i.test(h) && !/onload|onclick/i.test(h) && !/<iframe/i.test(h), h);
+  assert.ok(!/http|cid:|\.\.\//.test(h), h);
+  assert.ok(/<img src="data:image\/png;base64,AA">/.test(h) && /b\{background:url\("data:image\/png;base64,AA"\)\}/.test(h) && /a\{background:none\}/.test(h));
+  assert.strictEqual((h.match(/<\/style/gi) || []).length, 1, '첨부 css 안의 </style 은 틀을 닫지 못한다');
+  for (const n of ['Attachment1.css', 'Attachment12.png', 'Attachment3.html']) assert.strictEqual(L.qlAttName(n), n);
+  for (const n of ['../Attachment1.css', 'Attachment1.js', 'Preview.html', 'attachment1.png', 'Attachment1.png/x']) assert.strictEqual(L.qlAttName(n), null, n);
+  assert.strictEqual(L.pdfAssetName('cmap', 'UniKS-UCS2-H'), 'cmaps/UniKS-UCS2-H.bcmap');
+  assert.strictEqual(L.pdfAssetName('font', 'FoxitSerif.pfb'), 'standard_fonts/FoxitSerif.pfb');
+  for (const [k, n] of [['cmap', '../x'], ['cmap', '.x'], ['font', 'a/b.pfb'], ['font', 'x.js'], ['other', 'a.pfb'], ['cmap', 'x'.repeat(90)]]) assert.strictEqual(L.pdfAssetName(k, n), null, n);
+});
+t('PDF·오피스 보기: main 은 셸 없이 시간 한도를 걸어 변환하고 임시 폴더를 지우며, PDF 는 앱에 실린 자원만 내준다(원문 검사)', () => {
+  const src = srcText('main/files.js');
+  assert.ok(/execFile\(bin, args, \{ timeout: L\.OFFICE_TIMEOUT_MS, killSignal: 'SIGKILL'/.test(src));
+  assert.ok(!/\bexec\(|spawn\(|shell: true/.test(src));
+  assert.ok(/'\/usr\/bin\/qlmanage'/.test(src) && /'\/usr\/bin\/textutil'/.test(src));
+  assert.ok(/mkdtemp\(path\.join\(os\.tmpdir\(\), 'maru-ql-'\)\)/.test(src) && /finally \{ fs\.promises\.rm\(dir, \{ recursive: true, force: true \}\)/.test(src));
+  assert.ok(/process\.platform !== 'darwin'\) return \{ kind: 'card', why: 'mac' \}/.test(src));
+  assert.ok(/L\.pdfAssetName\(kind, name\)/.test(src) && /path\.join\(PDF_ASSET_DIR, \.\.\.rel\.split\('\/'\)\)/.test(src));
+  assert.ok(/v\.st\.size > L\.PDF_BYTES_MAX/.test(src) && /v\.st\.size > L\.OFFICE_BYTES_MAX/.test(src) && /'%PDF-'/.test(src));
+  const rd = srcText('renderer/renderer-side.js');
+  assert.ok(/f\.setAttribute\('sandbox', 'allow-scripts'\);[^\n]*\n\s*f\.src = 'maru-mm:\/\/pdf\/index\.html'/.test(rd), 'PDF 틀은 정해진 주소');
+  assert.ok(/e\.source !== pp\.frame\.contentWindow/.test(rd), 'PDF 틀 메시지는 그 틀에서 온 것만');
+  const off = rd.slice(rd.indexOf("} else if (r.kind === 'office') {"), rd.indexOf('out.push(f);', rd.indexOf("} else if (r.kind === 'office') {")));
+  assert.ok(/setAttribute\('sandbox', ''\)/.test(off) && /Lib\.fileHtmlDoc\(/.test(off) && !/innerHTML/.test(off), '오피스는 스크립트 없는 틀');
+  for (const k of ['prev.slow', 'prev.card.mac', 'prev.card.timeout', 'prev.card.noprev', 'prev.thumb', 'prev.sheets.aria', 'prev.pdf.loading', 'prev.pdf.fail', 'prev.pdf.more']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  const fr = srcText('renderer/pdf-frame.html'); assert.ok(fr.includes(L.PDF_FRAME_CSP), 'pdf 틀 메타 CSP 가 응답 머리와 같다');
 });
 t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 다시 판정하며, html 은 스크립트 없는 iframe 에만 그린다(원문 검사)', () => {
   const fsrc = fs.readFileSync(path.join(APP_DIR, 'main', 'files.js'), 'utf8'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');

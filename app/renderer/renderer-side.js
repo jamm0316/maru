@@ -1778,10 +1778,26 @@
     prevBody.classList.remove('list');
     const top = keep ? prevBody.scrollTop : 0; const out = [];
     if (r.cut) out.push(el('p', 'prev-cut', T('prev.cut', { n: Lib.fileSizeLabel(Lib.FILE_TEXT_MAX) })));
+    const why = { secret: 'prev.card.secret', binary: 'prev.card.binary', big: 'prev.card.big', mac: 'prev.card.mac', timeout: 'prev.card.timeout', noprev: 'prev.card.noprev' };
     if (r.kind === 'gone') out.push(prevCard(r, 'prev.gone'));
-    else if (r.kind === 'card') out.push(prevCard(r, r.why === 'secret' ? 'prev.card.secret' : r.why === 'binary' ? 'prev.card.binary' : r.why === 'big' ? 'prev.card.big' : 'prev.card.other'));
-    else if (r.kind === 'img' && typeof r.data === 'string' && /^data:image\//.test(r.data)) { const im = el('img', 'prev-img'); im.alt = String(r.name || ''); im.src = r.data; out.push(im); }
-    else if (r.kind === 'md') {
+    else if (r.kind === 'card') out.push(prevCard(r, why[r.why] || 'prev.card.other'));
+    else if (r.kind === 'img' && typeof r.data === 'string' && /^data:image\//.test(r.data)) {
+      if (r.thumb) out.push(el('p', 'prev-cut', T('prev.thumb'))); // 문서의 첫 쪽 그림만 얻었을 때
+      const im = el('img', 'prev-img'); im.alt = String(r.name || ''); im.src = r.data; out.push(im);
+    } else if (r.kind === 'office') {
+      // Quick Look 이 만든 html(첨부를 묶은 한 장). 스크립트 없는 sandbox 틀에 그린다. 시트가 여럿이면 위에 단추 띠
+      const sheets = Array.isArray(r.sheets) ? r.sheets.filter((x) => x && typeof x.html === 'string') : null;
+      const f = document.createElement('iframe'); f.className = 'prev-frame'; f.setAttribute('sandbox', ''); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = String(r.name || '');
+      const btns = [];
+      const show = (i) => { p.sheet = i; f.srcdoc = Lib.fileHtmlDoc(sheets ? sheets[i].html : String(r.html || '')); btns.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); };
+      if (sheets && sheets.length > 1) {
+        const band = el('div', 'prev-sheets'); band.setAttribute('role', 'group'); band.setAttribute('aria-label', T('prev.sheets.aria'));
+        sheets.forEach((sh, i) => { const b = el('button', 'btn read-x', String(sh.name || i + 1)); b.type = 'button'; b.title = String(sh.name || ''); b.addEventListener('click', () => show(i)); btns.push(b); band.append(b); });
+        out.push(band);
+      }
+      show(sheets && keep && Number.isInteger(p.sheet) && p.sheet < sheets.length ? p.sheet : 0);
+      out.push(f);
+    } else if (r.kind === 'md') {
       const box = el('div', 'read-a'); const m = Lib.mdParse(String(r.text || '')); const ctx = { last: false, key: 'prev:' + p.tok, sess: p.ws, ans: 'prev', mmKeys: [] };
       for (const b of Array.isArray(m.blocks) ? m.blocks : []) { try { readBlock(box, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }
       out.push(box);
@@ -1820,8 +1836,12 @@
     if (!id || !Lib.validOpenToken(tok)) return;
     if (prev && prev.ws === id && prev.tok === tok && !prev.list) { try { prevBody.focus(); } catch (x) { /* 무시 */ } return; }
     prev = { ws: id, tok, key: '', r: null, src: false, list: false, at: 0 };
-    prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren(el('p', 'prev-empty', T('prev.loading')));
+    prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren();
     layoutPrev(); renderFiles(true);
+    // 「읽는 중」은 0.3초 뒤에만 보인다(보통 바로 끝나 깜박임을 막는다). 문서 변환이 3초를 넘으면 한 줄을 더한다
+    const p0 = prev; const wait = (ms, f) => setTimeout(() => { if (prev === p0 && !p0.r) f(); }, ms);
+    wait(300, () => { const m = el('p', 'prev-empty', T('prev.loading')); m.setAttribute('role', 'status'); prevBody.replaceChildren(m); });
+    wait(3000, () => { const m = prevBody.querySelector('.prev-empty'); if (m) m.append(document.createElement('br'), T('prev.slow')); });
     await prevLoad(true);
     try { prevBody.focus({ preventScroll: true }); } catch (x) { /* 무시 */ }
   }

@@ -4,6 +4,7 @@
 // 출처는 훅(scripts/talk-log.sh post)이 적은 data/state/app/<세션 id>.files.jsonl 하나다. 답변 글은 목록의 출처가 아니다.
 // 렌더러는 작업 공간 id 와 토큰만 보낸다(경로를 받지 않는다). main 은 토큰으로 경로를 찾고, 읽을 때마다 다시 판정한다(L.fileOpenVerdict).
 const { ipcMain, shell } = require('electron');
+const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -20,6 +21,17 @@ const home = () => os.homedir();
 
 // ---- 시험·캡처 전용(MARU_APP_UI=readfiles 등 가짜 대화 모드): 임시 폴더에 지어낸 파일을 만든다. 실제 data/ 는 읽지 않는다 ----
 let fakeDir = '';
+let fakeQlBin = '';
+// 시험 전용 가짜 qlmanage: 맥에서 잰 결과(Preview.html + AttachmentN)와 같은 모양을 만든다. 망가진 파일은 아무것도 만들지 않는다(실제와 같다)
+const FAKE_QL_SH = `#!/bin/sh
+mode="$1"; shift; if [ "$1" = "-s" ]; then shift 2; fi; shift; dir="$1"; f="$2"; b=$(basename "$f"); q="$dir/$b.qlpreview"
+case "$mode:$b" in
+  -p:*.docx) mkdir -p "$q"; printf '%s' '<html><head><meta charset="utf-8"><style>body{font-family:sans-serif;padding:24px}</style></head><body onload="alert(1)"><h1>3분기 보고</h1><p>모임 인원은 <b>12명</b>으로 늘었습니다.</p><table border="1"><tr><td>사과</td><td>3</td></tr><tr><td>배</td><td>5</td></tr></table><p><img src="Attachment1.svg" width="120"></p><script>document.body.textContent="script ran"</script><img src="http://example.com/x.png"></body></html>' > "$q/Preview.html"; printf '%s' '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#4a7"/></svg>' > "$q/Attachment1.svg";;
+  -p:*.xlsx) mkdir -p "$q"; printf '%s' '<html><head><script src="Attachment1.js"></script><link href="Attachment8.css" rel="stylesheet"></head><body onload="initTabViewsInPage();"><div id="wrapper"><iframe id="SheetFrame" src="Attachment4.html"></iframe></div><div class="TabView" id="tabs"><div class="TabViewItem selected"><div class="TabHeader">매출</div><a href="Attachment4.html"></a></div><div class="TabViewItem"><div class="TabHeader">비용 &amp; 기타</div><a href="Attachment6.html"></a></div></div></body></html>' > "$q/Preview.html"; printf '%s' 'x' > "$q/Attachment1.js"; printf '%s' '.TabView{background:url(cid:abc/darkShadow.png)}' > "$q/Attachment8.css"; printf '%s' 'table.worksheet td{border:1px solid #888;padding:2px 6px}' > "$q/Attachment5.css"; printf '%s' '<html><head><link href="Attachment5.css" rel="stylesheet"></head><body><table class="worksheet"><tr><td>1월</td><td>120,000</td></tr><tr><td>2월</td><td>98,000</td></tr></table></body></html>' > "$q/Attachment4.html"; printf '%s' '<html><head><link href="Attachment5.css" rel="stylesheet"></head><body><table class="worksheet"><tr><td>간식</td><td>38,000</td></tr></table></body></html>' > "$q/Attachment6.html";;
+  *) echo "did not produce any preview";;
+esac
+exit 0
+`;
 // 쪽마다 한 줄(한글은 Adobe-Korea1 CMap 으로, 글꼴을 싣지 않는다)인 작은 PDF. 시험 화면에서 pdf.js 와 CMap 받기 길을 거친다
 function fakePdf(lines) {
   const objs = []; const n = lines.length; const pageIds = lines.map((_, i) => 5 + i * 2);
@@ -49,7 +61,9 @@ function fakeFiles() {
   w('안내.html', '<!doctype html><html><body style="font-family:sans-serif;padding:16px"><h1>모임 안내</h1><p>목요일 저녁 7시, 도서관 2층.</p><script>document.body.innerHTML="스크립트가 돌면 안 된다"</script></body></html>');
   w('표지.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" rx="12" fill="#2a2a2a"/><text x="24" y="68" font-size="22" fill="#eee">독서 모임</text></svg>');
   w('회의록.pdf', fakePdf(['회의록 1쪽: 다음 모임은 목요일', '2쪽: 간식 예산 38,000원', '3쪽: 끝']));
-  const lines = ['회의록.pdf', '표지.svg', '안내.html', '정리.py', '간식-예산.csv', '독서모임-발제문.md'].map((n, i) => JSON.stringify({ v: 1, at: Math.floor(Date.now() / 1000) - (6 - i) * 600, tool: 'Write', p: path.join(fakeDir, n) }));
+  w('분기-보고.docx', 'PK fake docx'); w('모임-회계.xlsx', 'PK fake xlsx'); w('망가진-발표.pptx', 'not a pptx');
+  fakeQlBin = path.join(fakeDir, '.fake-qlmanage'); fs.writeFileSync(fakeQlBin, FAKE_QL_SH, { mode: 0o700 });
+  const lines = ['망가진-발표.pptx', '모임-회계.xlsx', '분기-보고.docx', '회의록.pdf', '표지.svg', '안내.html', '정리.py', '간식-예산.csv', '독서모임-발제문.md'].map((n, i, all) => JSON.stringify({ v: 1, at: Math.floor(Date.now() / 1000) - (all.length - i) * 600, tool: 'Write', p: path.join(fakeDir, n) }));
   lines.splice(1, 0, JSON.stringify({ v: 1, at: Math.floor(Date.now() / 1000) - 4000, tool: 'Write', p: path.join(fakeDir, '지운-초안.md') }));
   fakeLog = lines.join('\n') + '\n';
   return fakeDir;
@@ -173,6 +187,10 @@ ipcMain.handle('files:read', async (e, id, tok, key) => {
       return { ...base, kind: 'img', data: 'data:' + (MIME[L.readOpenExt(p)] || 'application/octet-stream') + ';base64,' + r.buf.toString('base64') };
     }
     if (kind === 'card') return { ...base, kind: 'card', why: L.fileSecretName(p) ? 'secret' : '' };
+    if (kind === 'office') {
+      if (v.st.size > L.OFFICE_BYTES_MAX) return { ...base, kind: 'card', why: 'big' };
+      return { ...base, ...(await officeOnce(v.path, k)) };
+    }
     if (kind === 'pdf') { // pdf.js 격리 프레임이 그린다(R18). 바이트만 보낸다
       if (v.st.size > L.PDF_BYTES_MAX) return { ...base, kind: 'card', why: 'big' };
       const r = await readHead(v.path, L.PDF_BYTES_MAX);
@@ -186,6 +204,69 @@ ipcMain.handle('files:read', async (e, id, tok, key) => {
     return { ...base, kind, text, cut: r.size > r.buf.length, sep: L.readOpenExt(p) === 'tsv' ? '\t' : ',' };
   } catch { return { ok: true, ...head, kind: 'gone', gone: true, key: 'gone' }; }
 });
+// ---- 오피스 문서(app-shell R18): 맥의 qlmanage(Quick Look)·textutil 로 html 을 만들고, 첨부를 안에 묶어 한 장으로 보낸다 ----
+// 셸 없이 인자 배열로 부르고 시간 한도를 건다. 결과는 0700 임시 폴더에 두었다가 읽은 즉시 지운다(남기지 않는다)
+const QL_BIN = () => (FAKE_TALK ? (fakeFiles(), fakeQlBin) : '/usr/bin/qlmanage');
+const TU_BIN = '/usr/bin/textutil';
+const IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff' };
+function run(bin, args, opts) {
+  return new Promise((resolve) => {
+    execFile(bin, args, { timeout: L.OFFICE_TIMEOUT_MS, killSignal: 'SIGKILL', windowsHide: true, maxBuffer: L.OFFICE_HTML_MAX, env: { PATH: '/usr/bin:/bin', LC_ALL: 'en_US.UTF-8' }, ...(opts || {}) }, (err, out) => {
+      resolve({ err, out, timeout: !!(err && (err.killed || err.signal === 'SIGKILL')) });
+    });
+  });
+}
+async function readSmall(p, max) { const st = await fs.promises.lstat(p); if (!st.isFile() || st.size > max) return null; return fs.promises.readFile(p); }
+// qlmanage 결과 폴더(<이름>.qlpreview)를 읽어 문서 한 장 또는 시트 여럿으로 묶는다
+async function qlCollect(q) {
+  const pv = await readSmall(path.join(q, 'Preview.html'), L.OFFICE_HTML_MAX); if (!pv) return null;
+  const att = {}; const pages = {}; let total = pv.length;
+  for (const n of (await fs.promises.readdir(q)).slice(0, 400)) {
+    if (!L.qlAttName(n)) continue; const ext = n.split('.').pop().toLowerCase();
+    const b = await readSmall(path.join(q, n), L.FILE_IMG_MAX).catch(() => null); if (!b) continue;
+    total += b.length; if (total > L.OFFICE_HTML_MAX) return { big: true };
+    if (ext === 'css') att[n] = { css: b.toString('utf8') };
+    else if (ext === 'html') pages[n] = b.toString('utf8');
+    else if (IMG_MIME[ext]) att[n] = { data: 'data:' + IMG_MIME[ext] + ';base64,' + b.toString('base64') };
+  }
+  const html = pv.toString('utf8'); const tabs = L.qlSheetTabs(html).filter((t) => typeof pages[t.file] === 'string');
+  if (tabs.length) return { sheets: tabs.map((t) => ({ name: t.name, html: L.qlInline(pages[t.file], att) })) };
+  return { html: L.qlInline(html, att) };
+}
+// @MX:ANCHOR [files-office] 오피스 문서를 Quick Look·textutil 로 html 로 바꾼다
+// @MX:SPEC docs/specs/app-shell.md
+// @MX:WARN 셸 없이 인자 배열·시간 한도로만 부른다. 결과 html 은 qlInline 으로 묶어 스크립트 없는 틀에만 그린다
+// @MX:REASON qlmanage 는 스스로 끝나지 않을 때가 있고, 문서 html 은 바깥 주소를 품을 수 있다
+async function officeRender(abs) {
+  const ext = L.readOpenExt(abs);
+  if (!FAKE_TALK && process.platform !== 'darwin') return { kind: 'card', why: 'mac' };
+  if (L.OFFICE_TU_EXTS.includes(ext)) {
+    const r = await run(TU_BIN, ['-convert', 'html', '-stdout', abs], { encoding: 'utf8' });
+    if (r.timeout) return { kind: 'card', why: 'timeout' };
+    return !r.err && typeof r.out === 'string' && r.out.trim() ? { kind: 'office', html: L.qlInline(r.out, {}) } : { kind: 'card', why: 'noprev' };
+  }
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'maru-ql-')); // 0700
+  try {
+    const r = await run(QL_BIN(), ['-p', '-o', dir, abs]);
+    if (r.timeout) return { kind: 'card', why: 'timeout' };
+    const q = (await fs.promises.readdir(dir)).find((n) => n.endsWith('.qlpreview'));
+    const got = q ? await qlCollect(path.join(dir, q)).catch(() => null) : null;
+    if (got && got.big) return { kind: 'card', why: 'big' };
+    if (got) return { kind: 'office', ...got };
+    // html 이 없으면(예: 예전 형식 일부) 첫 쪽 그림을 받는다
+    const t = await run(QL_BIN(), ['-t', '-s', '1600', '-o', dir, abs]);
+    if (t.timeout) return { kind: 'card', why: 'timeout' };
+    const png = (await fs.promises.readdir(dir)).find((n) => n.endsWith('.png'));
+    const b = png ? await readSmall(path.join(dir, png), L.FILE_IMG_MAX).catch(() => null) : null;
+    return b ? { kind: 'img', thumb: true, data: 'data:image/png;base64,' + b.toString('base64') } : { kind: 'card', why: 'noprev' };
+  } finally { fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+const officeBusy = new Map(); // 같은 파일·같은 판의 변환은 하나만 돈다
+function officeOnce(abs, k) {
+  const id = abs + '\n' + k; if (officeBusy.has(id)) return officeBusy.get(id);
+  const pr = officeRender(abs).finally(() => officeBusy.delete(id)); officeBusy.set(id, pr); return pr;
+}
+
 // 기본 앱으로 열기: 바깥 앱은 허용 확장자(READ_OPEN_EXTS)만. 판정한 realpath 만 연다
 ipcMain.handle('files:open', async (e, id, tok) => {
   const w = SYS.wsFrom(e, id); const p = await pathOfTok(w, tok);
