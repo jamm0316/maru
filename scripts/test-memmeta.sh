@@ -438,11 +438,12 @@ mk "$E3" sig.md $'  sources: [session:aaaaaaaa]\n  confirmed: 3\n  last_confirme
 check "confirmed·last_confirmed 정상 값은 통과" "$PY" -I "$MM" check "$E3"
 mk "$E3" realreact.md $'  sources: [session:aaaaaaaa, react:2026-12-10]\n  load: always'
 mk "$E3" fakereact.md $'  sources: [session:aaaaaaaa, react:2026-11-01]\n  load: always'
+mk "$E3" undone.md $'  sources: [session:aaaaaaaa, react:2026-11-02]\n  load: always'
 mk "$E3" inboxreact.md $'  sources: [inbox:x, react:2026-12-10]\n  load: always'
 FB="$T/feedback.jsonl"
-printf '%s\n' '{"t":"2026-12-10T03:00:00.000Z","sid":"x","at":1,"on":true,"e":"👍"}' '{"t":"2026-11-01T03:00:00.000Z","sid":"x","at":2,"on":true,"e":"😂"}' '{"t":"2026-11-01T04:00:00.000Z","sid":"x","at":3,"on":false}' > "$FB"
+printf '%s\n' '{"t":"2026-11-02T03:00:00.000Z","sid":"x","at":9,"on":true,"e":"👍"}' '{"t":"2026-11-02T04:00:00.000Z","sid":"x","at":9,"on":false}' '{"t":"2026-12-10T03:00:00.000Z","sid":"x","at":1,"on":true,"e":"👍"}' '{"t":"2026-11-01T03:00:00.000Z","sid":"x","at":2,"on":true,"e":"😂"}' '{"t":"2026-11-01T04:00:00.000Z","sid":"x","at":3,"on":false}' > "$FB"
 chg=$(MARU_FEEDBACK="$FB" "$PY" -I "$MM" enforce-always "$E3" 2>/dev/null | sort | tr '\n' ' ')
-check "반응 기록에 없는 날의 react:·😂·뗀 반응·inbox 섞임은 근거 아님" [ "$chg" = "fakereact.md inboxreact.md " ]
+check "반응 기록에 없는 날의 react:·😂·나중에 뗀 반응·inbox 섞임은 근거 아님" [ "$chg" = "fakereact.md inboxreact.md undone.md " ]
 check "반응 기록에 있는 날의 react: 는 상시 근거" grep -q '^  load: always$' "$E3/realreact.md"
 mk "$E3" noenv.md $'  sources: [session:aaaaaaaa, react:2026-12-10]\n  load: always'
 "$PY" -I "$MM" enforce-always "$E3" >/dev/null 2>&1

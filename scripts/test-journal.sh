@@ -745,14 +745,15 @@ src, fb, sid = sys.argv[1:4]
 def ln(t, role, text, ts): return json.dumps({"type": t, "sessionId": sid, "timestamp": ts, "message": {"role": role, "content": [{"type": "text", "text": text}]}}) + "\n"
 with open(src, "w") as o:
     o.write(ln("user", "user", "첫 질문", "2026-12-10T01:00:00Z"))
+    o.write(ln("assistant", "assistant", "중간 짧은 글", "2026-12-10T01:00:08Z"))
     o.write(ln("assistant", "assistant", "첫 답 OLDANS", "2026-12-10T01:00:10Z"))
     o.write(ln("user", "user", "글이 많아 그림으로", "2026-12-10T01:10:00Z"))
     o.write(ln("assistant", "assistant", "중간 글", "2026-12-10T01:10:05Z"))
     o.write(ln("assistant", "assistant", "그림으로 고친 답", "2026-12-10T01:10:20Z"))
     o.write(ln("user", "user", "다음 일", "2026-12-10T01:20:00Z"))
     o.write(ln("assistant", "assistant", "웃긴 답", "2026-12-10T01:20:10Z"))
-def ms(s):
-    from datetime import datetime; return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp() * 1000)
+def ms(s):   # 이름은 그대로 두지만 앱 읽기 화면처럼 epoch 초를 낸다
+    from datetime import datetime; return int(datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp())
 with open(fb, "w") as o:
     for at, on, e in ((ms("2026-12-10T01:00:09Z"), True, "👍"), (ms("2026-12-10T01:10:19Z"), True, "🎉"),
                       (ms("2026-12-10T01:20:10Z"), True, "😂"), (ms("2026-12-10T01:20:10Z"), True, "👀")):
@@ -760,17 +761,20 @@ with open(fb, "w") as o:
     o.write(json.dumps({"t": "x", "sid": "other-sid-0000", "at": ms("2026-12-10T01:20:10Z"), "on": True, "e": "👍"}) + "\n")
     o.write("{깨짐\n")
 PY
-"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb.txt" --from-line 2 --feedback "$FBL" --fb-seen "$T/fb.seen" >/dev/null
+"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb.txt" --from-line 3 --feedback "$FBL" --fb-seen "$T/fb.seen" >/dev/null
 check "고친 답이 있는 턴 끝에 반응 줄" sh -c 'grep -A1 "그림으로 고친 답" "$1" | grep -qx "\[사용자 반응 🎉\]"' _ "$T/fb.txt"
 check "이전 구간 답의 반응은 맨 앞에 글과 함께" grep -q '^\[사용자 반응 👍\] (이전 구간의 답) 첫 답 OLDANS' "$T/fb.txt"
 check "😂·👀·다른 세션 반응은 신호가 아님" sh -c '[ "$(grep -c "사용자 반응" "$1")" = 2 ]' _ "$T/fb.txt"
 mv "$T/fb.seen.new" "$T/fb.seen"
-"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb2.txt" --from-line 5 --feedback "$FBL" --fb-seen "$T/fb.seen" >/dev/null
+"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb2.txt" --from-line 6 --feedback "$FBL" --fb-seen "$T/fb.seen" >/dev/null
 check "이미 넘긴 이전 구간 반응은 다시 넣지 않음" sh -c '! grep -q "사용자 반응" "$1"' _ "$T/fb2.txt"
-printf '%s\n' '{"t":"x","sid":"'"$FSID"'","at":1796865019000,"on":false}' >> "$FBL"
-"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb3.txt" --from-line 2 --feedback "$FBL" >/dev/null
+printf '%s\n' '{"t":"x","sid":"'"$FSID"'","at":1796865019,"on":false}' >> "$FBL"
+"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb3.txt" --from-line 3 --feedback "$FBL" >/dev/null
 check "뗀 반응은 신호가 아님(마지막 상태)" sh -c '! grep -q "🎉" "$1"' _ "$T/fb3.txt"
-"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb4.txt" --from-line 2 >/dev/null
+mkdir -p "$T/fbrot"; cp "$FBL" "$T/fbrot/feedback.jsonl.1"; : > "$T/fbrot/feedback.jsonl"
+"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb5.txt" --from-line 3 --feedback "$T/fbrot/feedback.jsonl" >/dev/null
+check "앱이 돌린 옛 파일(.1)의 반응도 읽음" grep -q '^\[사용자 반응 👍\] (이전 구간의 답)' "$T/fb5.txt"
+"$REAL_PY" "$REPO/scripts/digest.py" "$FBJ" "$T/fb4.txt" --from-line 3 >/dev/null
 check "--feedback 없으면 반응 줄 없음" sh -c '! grep -q "사용자 반응" "$1"' _ "$T/fb4.txt"
 
 echo "== 놓친 결정 후보: apply_decision_candidates"

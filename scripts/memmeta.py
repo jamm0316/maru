@@ -362,18 +362,26 @@ POSITIVE_REACTS = ("👍", "❤️", "🎉", "🙏")
 
 
 def react_days(path):
-    """앱이 남긴 반응 기록(data/state/feedback.jsonl, R39)에서 긍정 반응을 단 날짜(UTC 날짜와 한국 날짜 둘 다) 집합.
-    회고 모델은 이 파일을 쓰지 않으므로, 모델이 적은 `react:<날짜>` 출처는 이 집합에 있을 때만 사용자 근거로 친다."""
+    """앱이 남긴 반응 기록(data/state/feedback.jsonl 과 돌린 옛 파일 .1, R39)에서 지금도 달려 있는 긍정 반응의 날짜(UTC·한국 날짜) 집합.
+    답마다(세션 id·답 시각) 마지막 줄만 본다(나중에 뗀 반응은 세지 않는다).
+    모델이 적은 `react:<날짜>` 출처는 이 집합에 있을 때만 사용자 근거로 친다. 이 파일은 앱이 쓰지만 같은 사용자 권한의 세션도 쓸 수 있으므로
+    `user:` 출처보다 강한 근거는 아니다. 사용자가 그날 실제로 반응을 단 적이 없으면 통과하지 못하게 할 뿐이다."""
     days = set()
     if not path: return days
-    try:
-        with open(path, "rb") as f: data = f.read(FEEDBACK_READ_MAX)
-    except OSError:
-        return days
+    data = b""
+    for fp in (path + ".1", path):
+        try:
+            with open(fp, "rb") as f: data += f.read(FEEDBACK_READ_MAX) + b"\n"
+        except OSError:
+            pass
+    last = {}
     for raw in data.decode("utf-8", "replace").split("\n"):
         try: o = json.loads(raw)
         except Exception: continue
-        if not isinstance(o, dict) or o.get("on") is not True or o.get("e") not in POSITIVE_REACTS: continue
+        if not isinstance(o, dict): continue
+        last[(str(o.get("sid")), str(o.get("at")))] = o
+    for o in last.values():
+        if o.get("on") is not True or o.get("e") not in POSITIVE_REACTS: continue
         t = o.get("t")
         if not isinstance(t, str): continue
         try: d = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
