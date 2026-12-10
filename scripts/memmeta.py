@@ -13,6 +13,7 @@
 """
 import datetime
 import hashlib
+import json
 import os
 import re
 import stat
@@ -24,6 +25,9 @@ READ_MAX = 65536
 NEW_KEYS = ("sources", "generated", "verified", "status", "stale_after")
 # 저장 구조 키 4개: 넣는 때(load), 적용 범위(scope), 검색 단서(cues), 뒤집은 옛 기억(supersedes)
 STRUCT_KEYS = ("load", "scope", "cues", "supersedes")
+# 사용자 신호 키 2개(R40): 회고가 같은 규칙이 다시 확인될 때 올린다. 확인 횟수(confirmed)와 마지막 확인 날(last_confirmed)
+SIGNAL_KEYS = ("confirmed", "last_confirmed")
+CONFIRMED_MAX = 999
 LOAD_VALUES = ("always", "scope", "cue")
 SCOPE_RE = re.compile(r"global|tag:[0-9a-z가-힣-]{1,12}|project:[0-9a-z가-힣-]{1,12}/[0-9a-z가-힣-]{1,24}")
 CUE_RE = re.compile(r"[0-9A-Za-z가-힣._:-]{1,24}")
@@ -33,7 +37,7 @@ SUPERSEDES_MAX = 5
 ALWAYS_MAX = 15
 ALWAYS_CHARS = 1500
 CORE_DESC_CHARS = 100   # 시작 블록(startmem.py)이 상시 규칙 한 줄에 싣는 설명 길이. 상한은 이 길이로 센다
-SRC_RE = re.compile(r"(git|pr|notion|jira|journal|session|file|url|user|inbox):[^\s,\[\]]{1,160}", re.ASCII)
+SRC_RE = re.compile(r"(git|pr|notion|jira|journal|session|file|url|user|inbox|react):[^\s,\[\]]{1,160}", re.ASCII)
 GEN_RE = re.compile(r"(reflect|dream|session)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
 VER_RE = re.compile(r"(user|check)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
@@ -196,9 +200,9 @@ def check(meta):
     if meta.get("__blocks__", 1) > 1: out.append("metadata: 블록이 두 번 나옴")
     for k in meta.get("__stray__", []):
         out.append("%s 가 metadata: 아래 2칸 자리가 아님(읽지 않고 무시한다)" % k)
-    for k in NEW_KEYS + STRUCT_KEYS:
+    for k in NEW_KEYS + STRUCT_KEYS + SIGNAL_KEYS:
         if k in meta.get("__dups__", []): out.append("%s 가 두 번 나옴" % k)
-    for k in NEW_KEYS + STRUCT_KEYS:
+    for k in NEW_KEYS + STRUCT_KEYS + SIGNAL_KEYS:
         if k in meta.get("__multi__", []): out.append("%s 가 여러 줄 목록(한 줄 [a, b] 만 허용)" % k)
     out += _check_struct(meta, set(meta.get("__multi__", [])))
     bad_multi = set(meta.get("__multi__", []))
@@ -225,6 +229,13 @@ def check(meta):
         if meta["status"] not in ("stable", "deprecated"): out.append("status 는 stable/deprecated 만 허용: %s" % meta["status"][:40])
     if "stale_after" in meta and "stale_after" not in bad_multi:
         if not _valid_date(meta["stale_after"]): out.append("stale_after 형식 오류: %s" % meta["stale_after"][:40])
+    if "confirmed" in meta and "confirmed" not in bad_multi:
+        v = meta["confirmed"]
+        if not (v.isascii() and v.isdigit() and 1 <= int(v) <= CONFIRMED_MAX): out.append("confirmed 는 1~%d 정수: %s" % (CONFIRMED_MAX, v[:40]))
+    if "last_confirmed" in meta and "last_confirmed" not in bad_multi:
+        if not _valid_date(meta["last_confirmed"]): out.append("last_confirmed 형식 오류: %s" % meta["last_confirmed"][:40])
+    for it in _list_items(meta.get("sources", "")) or []:
+        if it.startswith("react:") and not _valid_date(it[6:]): out.append("react: 출처는 react:YYYY-MM-DD: %s" % it[:40]); break
     return out
 
 
@@ -346,12 +357,49 @@ def _top_description(path):
     return ""
 
 
-def _has_user_evidence(meta):
-    """상시 규칙의 근거: sources 에 사용자 본인 발화(`user:` 항목)가 있거나, 사용자가 확인했다(verified: user@).
+FEEDBACK_READ_MAX = 2 * 1024 * 1024
+POSITIVE_REACTS = ("👍", "❤️", "🎉", "🙏")
+
+
+def react_days(path):
+    """앱이 남긴 반응 기록(data/state/feedback.jsonl 과 돌린 옛 파일 .1, R39)에서 지금도 달려 있는 긍정 반응의 날짜(UTC·한국 날짜) 집합.
+    답마다(세션 id·답 시각) 마지막 줄만 본다(나중에 뗀 반응은 세지 않는다).
+    모델이 적은 `react:<날짜>` 출처는 이 집합에 있을 때만 사용자 근거로 친다. 이 파일은 앱이 쓰지만 같은 사용자 권한의 세션도 쓸 수 있으므로
+    `user:` 출처보다 강한 근거는 아니다. 사용자가 그날 실제로 반응을 단 적이 없으면 통과하지 못하게 할 뿐이다."""
+    days = set()
+    if not path: return days
+    data = b""
+    for fp in (path + ".1", path):
+        try:
+            with open(fp, "rb") as f: data += f.read(FEEDBACK_READ_MAX) + b"\n"
+        except OSError:
+            pass
+    last = {}
+    for raw in data.decode("utf-8", "replace").split("\n"):
+        try: o = json.loads(raw)
+        except Exception: continue
+        if not isinstance(o, dict): continue
+        last[(str(o.get("sid")), str(o.get("at")))] = o
+    for o in last.values():
+        if o.get("on") is not True or o.get("e") not in POSITIVE_REACTS: continue
+        t = o.get("t")
+        if not isinstance(t, str): continue
+        try: d = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
+        except ValueError: continue
+        if d.tzinfo is None: continue
+        days.add(d.astimezone(datetime.timezone.utc).date().isoformat())
+        days.add(d.astimezone(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat())
+    return days
+
+
+def _has_user_evidence(meta, rdays=frozenset()):
+    """상시 규칙의 근거: sources 에 사용자 본인 발화(`user:` 항목)가 있거나, 사용자가 확인했다(verified: user@),
+    또는 반응 기록에 실제로 있는 날의 `react:<날짜>` 출처(R40).
     sources 에 `inbox:`(maru remember 수신함, 모델이 부를 수 있음)가 있으면 다른 근거가 함께 있어도 인정하지 않는다."""
     items = _list_items(meta.get("sources", "")) or []
     if any(it.startswith("inbox:") for it in items): return False
     if (meta.get("verified") or "").startswith("user@"): return True
+    if any(it.startswith("react:") and it[6:] in rdays for it in items): return True
     return any(it.startswith("user:") for it in items)
 
 
@@ -377,6 +425,7 @@ def cmd_enforce_always(memdir):
     """`load: always` 기억 가운데 근거가 없거나 상한을 넘는 것을 `load: scope` 로 내린다. 바꾼 파일 이름을 줄마다 낸다(사유는 stderr)."""
     cands = []
     demote = {}
+    rdays = react_days(os.environ.get("MARU_FEEDBACK", ""))
     for n in _memfiles(memdir):
         p = os.path.join(memdir, n)
         if os.path.islink(p) or not os.path.isfile(p): continue
@@ -384,7 +433,7 @@ def cmd_enforce_always(memdir):
         except OSError: continue
         if not meta or meta.get("load") != "always": continue
         if meta.get("status") == "deprecated": demote[n] = "폐기된 기억"
-        elif not _has_user_evidence(meta): demote[n] = "사용자 발화 근거 없음"
+        elif not _has_user_evidence(meta, rdays): demote[n] = "사용자 발화·반응 근거 없음"
         else:
             user_ok = 0 if trust(meta) == "user" else 1
             cands.append((user_ok, -os.stat(p).st_mtime, n, min(len(_top_description(p)), CORE_DESC_CHARS)))

@@ -29,6 +29,7 @@ MIN_UNITS = 2                # 겹친 드문 낱말 단위 수(이번 글에서 
 SCOPE_PROJECT, SCOPE_TAG, SCOPE_OTHER = 1.5, 1.2, 0.6
 KIND_W = {"feedback": 1.3, "decision": 1.3, "project": 1.0, "reference": 0.9}
 STALE_W = 0.7
+CONFIRM_STEP, CONFIRM_CAP, CONFIRM_DAYS = 0.1, 3, 60   # 사용자가 2번 넘게 확인한 규칙(R40): 최근 60일 안이면 확인 1번에 10%, 최대 30% 올린다
 DECAY_W = 0.8                  # 90일 동안 주입도 열람도 없는 cue 기억(새벽 정리가 mem-decay.txt 에 적는다)
 JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
@@ -39,7 +40,7 @@ SESSION_CAP = 6000
 BODY_CAP = 4000
 MAX_FILE = 262144
 MAX_MEM_FILES = 600
-CACHE_VER = 4
+CACHE_VER = 5
 LOAD_W = {"always": 0.8}   # always 는 시작 블록에 이미 들어갔으니 내린다. cue 는 시험에서 올리면 0바이트 비율만 나빠져 1.0 으로 둔다
 TAIL_DROP = False
 ONLY_RARE = True
@@ -95,12 +96,12 @@ def read_raw(path, limit=MAX_FILE):
         return None
 
 
-META_KEYS = ("tags", "scope", "load", "cues", "stale_after", "title_ko", "title_en", "status")
+META_KEYS = ("tags", "scope", "load", "cues", "stale_after", "title_ko", "title_en", "status", "confirmed", "last_confirmed")
 
 
 def parse_front(text):
     """(머리말 딕셔너리, 본문). 없는 metadata 키(load·scope·cues)는 기본값으로 둔다."""
-    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": "", "title_ko": "", "title_en": ""}
+    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": "", "title_ko": "", "title_en": "", "confirmed": "", "last_confirmed": ""}
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---": return meta, text
     end = None
@@ -165,7 +166,7 @@ def mem_doc(mem, fname, hook):
         if m and m.group(1).strip(): how = m.group(1).strip(); break
     desc = meta["description"] or re.sub(r"^[^—]*—\s*", "", hook) or name
     return {"id": "m:" + fname, "kind": "memory", "mtype": meta["type"], "name": name, "file": fname, "desc": desc[:DESC_CAP],
-            "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "load": meta["load"], "stale": meta["stale_after"], "tf": tf,
+            "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "load": meta["load"], "stale": meta["stale_after"], "conf": meta["confirmed"], "lconf": meta["last_confirmed"], "tf": tf,
             "ft": sorted(count_terms(field)[0]), "dl": n1 * FIELD_W + n2, "links": sorted(set(LINK_RE.findall(body)))[:40]}
 
 
@@ -288,7 +289,16 @@ def fresh_mult(doc, today):
         return 0.5 ** (max(age, 0) / float(JOURNAL_HALF_DAYS))
     st = doc.get("stale") or ""
     if re.match(r"^\d{4}-\d{2}-\d{2}$", st) and st < today.isoformat(): return STALE_W
-    return 1.0
+    return confirm_mult(doc, today)
+
+
+def confirm_mult(doc, today):
+    c, lc = str(doc.get("conf") or ""), str(doc.get("lconf") or "")
+    if not (c.isascii() and c.isdigit()) or int(c) < 2: return 1.0
+    try: age = (today - datetime.date.fromisoformat(lc)).days
+    except ValueError: return 1.0
+    if age < 0 or age > CONFIRM_DAYS: return 1.0
+    return 1.0 + CONFIRM_STEP * min(int(c) - 1, CONFIRM_CAP)
 
 
 def units_of(qtoks, matched):

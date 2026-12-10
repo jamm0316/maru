@@ -264,7 +264,7 @@ inbox_consume() {
 mem_enforce_always() {
   local out
   [ -f "$_maru_lib/memmeta.py" ] || return 0
-  out=$(python3 -I "$_maru_lib/memmeta.py" enforce-always "$1" 2>&1 >/dev/null) || {
+  out=$(MARU_FEEDBACK="$MARU_DATA/state/feedback.jsonl" python3 -I "$_maru_lib/memmeta.py" enforce-always "$1" 2>&1 >/dev/null) || {
     type log >/dev/null 2>&1 && log "상시 규칙 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
   [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
   txn_after "$1" "$2"

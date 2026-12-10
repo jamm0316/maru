@@ -329,6 +329,23 @@ function talkLastUserTextOf(w) { // 대화 기록 꼬리의 마지막 줄이 use
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
 }
 // 코드 블록의 복사 단추: 발신 창을 확인하고 글(20만 자 이하)만 클립보드에 쓴다
+// 사용자가 답변에 반응을 달거나 뗐다(reading-view R47): data/state/feedback.jsonl 에 한 줄 덧붙인다. 세션 id 는 main 이 가진 값만 쓴다. 넘치면 .1 로 한 번 돌린다
+ipcMain.handle('read:react', (e, id, at, emoji) => {
+  if (!SYS.fromMain(e) || !ROOT || !PERSIST || TEST_UI || FAKE_TALK || typeof id !== 'string') return false;
+  const w = wss.get(id); if (!w) return false;
+  const line = L.feedbackLine(ST.talkSid(w), at, typeof emoji === 'string' ? emoji : '', Date.now());
+  if (!line) return false;
+  try {
+    const dir = path.join(ROOT, 'data', 'state');
+    if (fs.lstatSync(dir).isSymbolicLink()) return false;
+    const f = path.join(dir, 'feedback.jsonl');
+    let st = null; try { st = fs.lstatSync(f); } catch { st = null; }
+    if (st && !st.isFile()) return false;
+    if (st && st.size > L.FEEDBACK_FILE_MAX) fs.renameSync(f, f + '.1');
+    fs.appendFileSync(f, line, { mode: 0o600 });
+    return true;
+  } catch { return false; }
+});
 ipcMain.handle('read:copy', (e, text) => {
   if (!SYS.fromMain(e) || typeof text !== 'string' || text === '' || text.length > 200000) return false;
   try { clipboard.writeText(text); return true; } catch { return false; }

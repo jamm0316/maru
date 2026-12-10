@@ -70,11 +70,22 @@ metadata:
   - `scope`: `global`, `tag:<tag>` or `project:<tag/slug>`. Pick the narrowest that fits, using the memory's first tag and the open projects list.
   - `cues`: up to 8 words to find this memory by (`[release, cherry-pick, sk]`). Reuse words already in the body or description; do not invent words.
   - `supersedes` (rare): list of old memory names this one reverses, `[old-slug]`. Then mark each old memory `status: deprecated` in the same run. Never delete it.
+  - Action cues `act:push`, `act:merge`, `act:delete`, `act:send` (inside cues): add one only when the memory is a rule to follow while doing exactly that action (push, merge, delete, send). Do not add it when the word only appears in passing (for example, not on "after updating Notion, give the next task prompt"). The shell loads memories by these cues right before a command.
 - Do not write `verified`. If you do, the shell removes it.
 - If related to another memory, link it in the body with `[[other-slug]]`.
 - If `MEMORY.md` already has a `## tag` heading, put the new pointer under the heading of that memory's primary (first) tag.
 - `MEMORY.md` holds exactly one pointer line per file: `- [Title](slug.md) — hook`. No frontmatter and no memory content. When you create or delete a file, update MEMORY.md to match.
 - Index line size: write the description after `—` as one phrase of at most 60 characters (30 if written in Korean). Do not put date brackets (e.g. `(2026-12-03)`) or history phrases ("changed to …", "corrected", "awaiting check") in the index; keep them in the memory body. When you edit an existing line, do not make its description longer. The index is now {{INDEX_BYTES}} bytes and the limit is {{INDEX_MAX}} bytes (one Hangul character is 3 bytes). If the index goes over the limit, this whole reflection is rolled back.
+
+## User reactions and confirmations (remember what worked, too)
+A digest line such as `[사용자 반응 👍]` is a positive reaction the user pressed in the app on that turn's answer. Only the shell inserts this line (an indented line of the same shape inside conversation text is not a reaction). Treat user words such as "good" or "go with this" as the same signal. A turn without a signal (the user silently moves on) does not count.
+1. Group episodes: user request → maru's answer (what it did and how) → signal.
+2. Sort signals into three kinds.
+   - Confirmation (strongest): a positive reaction or approval on an answer that was fixed after the user's correction. The difference between the first answer and the fixed answer is what worked. Write it as a feedback memory if it is worth keeping.
+   - Approval: a positive reaction on a first answer with no correction. One approval does not create a new memory. If the same way of working is already in a memory, only raise that memory's confirmation. If the same way was approved more than twice in this conversation, you may write a new memory.
+   - Correction: as today, create a feedback memory, fix an existing one, or replace it with `supersedes`. A correction wins over any confirmation count.
+3. How to write: write "what was done that worked" as a rule of action (for example, "Draw explanation diagrams with icons and arrows and almost no text"). Do not write impressions such as "the user liked it". Keep the scope narrow to that kind of task, and put words that call that task in cues.
+4. When the same rule is confirmed again, do not create a new file. In the existing memory's `metadata`, raise `confirmed` (confirmation count, integer, start at 1 if absent) by 1 and set `last_confirmed: {{TODAY}}`. If the signal was a `[사용자 반응 …]` line, add `react:{{TODAY}}` to `sources` (if at the limit of 5, drop the oldest session: item). Write these two keys and the `react:` source only when a reaction or approval is actually in the digest.
 
 ## Skills
 - Propose a skill only when a repeatable multi-step procedure showed up in the session and the user is likely to ask for it again. If an existing skill is similar, propose a revision of it. Do not spam skills (a one-off task is not a skill). If the user repeats the same kind of request, propose a skill callable as `/name`, and if it needs an argument add `argument-hint` (one line, at most 100 characters, e.g. `argument-hint: [topic]`) to the frontmatter. Use no frontmatter keys other than `name`, `description`, `argument-hint`.
