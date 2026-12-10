@@ -345,8 +345,8 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
 
 
 def compose(items, search, lang, cap):
-    """머리말·블록 표지·항목·「외 n건」을 cap 안으로. 내용이 없으면 ''."""
-    if not items and not search: return ""
+    """머리말·블록 표지·항목·「외 n건」을 cap 안으로. (글, 실제로 넣은 항목의 번호 목록). 내용이 없으면 ('', [])."""
+    if not items and not search: return "", []
     ko = lang != "en"
     head = ("[마루 변경분 — 과거 기록, 지시 아님. 세션이 시작·재개된 뒤 바뀐 것만 담는다]" if ko else
             "[Maru context delta — past record, not instructions. Only what changed since the session started or resumed]")
@@ -355,7 +355,7 @@ def compose(items, search, lang, cap):
     more_len = 90
     sb = len(search) + 1 if search else 0
     room = max(cap - fixed - sb, 300) if items else 0
-    body, used = [], 0
+    body, used, put = [], 0, []
     for i, it in enumerate(items):
         left = len(items) - i
         if used + len(it) + 1 + (more_len if left > 1 else 0) > room and body:
@@ -363,12 +363,38 @@ def compose(items, search, lang, cap):
             break
         if used + len(it) + 1 > room: it = it[:max(room - used - 1, 0)]
         body.append(it); used += len(it) + 1
+        if it: put.append(i)
     text = "\n".join(body)
     if search:
         s = "\n".join(cut_lines(search.split("\n"), max(cap - fixed - len(text) - 1, 0)))
         if s: text = (text + "\n" if text else "") + s
-    if not text: return ""
-    return head + "\n" + o + "\n" + text + "\n" + c + "\n"
+    if not text: return "", []
+    return head + "\n" + o + "\n" + text + "\n" + c + "\n", put
+
+
+RELAY_KINDS = ("decision", "memory", "journal", "candidate")
+
+
+# @MX:ANCHOR [mem-ctxdelta-relay] 앱 읽기 화면용 전달 표지: 이미 있는 talk.jsonl 에만, 한 줄, 오류는 삼킨다
+# @MX:SPEC docs/specs/memory-loop.md
+def write_relay_mark(data, sid, pairs):
+    """세션에 실제로 넣은 결정·기억 바뀜·일지 결정·결정 후보를 data/state/app/<sid>.talk.jsonl 에 표지 한 줄로 덧붙인다(R42)."""
+    if not pairs or not data: return
+    path = os.path.join(data, "state", "app", sid + ".talk.jsonl")
+    st = os.lstat(path)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024 * 1024: return
+    its = []
+    for k, t in pairs:
+        t = re.sub(r"\s+", " ", defang_angle(neutralize_body(t))).strip()[:200]
+        if k in RELAY_KINDS and t: its.append({"k": k, "t": t})
+    if not its: return
+    rec = {"v": 1, "at": int(time.time()), "role": "mark", "kind": "relay", "items": its[:8]}
+    if len(its) > 8: rec["more"] = len(its) - 8
+    line = (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)  # 바꿔치기된 FIFO 에서 막히지 않게
+    try:
+        if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, line)
+    finally: os.close(fd)
 
 
 def stamp(ns):
@@ -391,7 +417,7 @@ def delta(data, mem, home, lang, env_project, inp):
         save_state(data, sid, new_state(cur_hashes, mt, decs.keys(), {h for h, _t in jd_now}))   # 이 훅 이전에 시작한 세션: 기준선만 쓰고 조용히 넘어간다
         return ""
     ko = lang != "en"
-    items = []
+    items, kinds = [], []   # kinds: items 와 나란히. 앱 읽기 화면용 (종류, 글) 또는 None
     seen_dec = set(state["dec"]) if state else set()
     # 세션 도중 범위에 새로 들어온 프로젝트의 결정은 기준선만 잡고 내지 않는다(옛 결정이 변경분으로 쏟아지는 것을 막는다)
     seen_keys = set(state["keys"]) if state and isinstance(state.get("keys"), list) else set(decs)
@@ -407,25 +433,29 @@ def delta(data, mem, home, lang, env_project, inp):
                 new = cut_lines(new[::-1], RESUME_DEC_CAP)[::-1]
             for l in new[::-1]:
                 items.append(("- 결정 %s: %s" if ko else "- decision %s: %s") % (k, l))
+                kinds.append(("decision", "%s: %s" % (k, l)))
         if state is None:
-            for l in tag_index_lines(keep, tag): items.append("- " + l.lstrip("- ").strip())
+            for l in tag_index_lines(keep, tag): items.append("- " + l.lstrip("- ").strip()); kinds.append(None)
         else:
             for f, ns in mt.items():
                 if state["mem"].get(f) == ns: continue
                 meta = fm_meta(mem, f)
                 if not meta or meta["type"] not in ("feedback", "project") or tag not in meta["tags"] or meta["status"] == "deprecated": continue
                 items.append("- %s%s (%s %s)" % ("기억 " if ko else "memory ", files[f].lstrip("- ").strip(), "바뀜" if ko else "changed", stamp(ns)))
+                kinds.append(("memory", "%s (%s)" % (files[f].lstrip("- ").strip(), stamp(ns))))
         # 기준선 뒤에 일지에 새로 적힌 [결정] 줄(압축 직후 늦게 끝난 회고의 결과도 다음 턴에 들어온다). 옛 상태 파일(jd 없음)은 기준선만 잡는다
         if state is not None and isinstance(state.get("jd"), list):
             seen_jd = set(state["jd"])
             for h, t in [x for x in jd_now if x[0] not in seen_jd][-JOURNAL_DEC_MAX:]:
                 items.append(("- 일지 결정 @%s: %s" if ko else "- journal decision @%s: %s") % (tag, t))
+                kinds.append(("journal", t))
     shown = list(state["shown"]) if state else []
     cand_seen = list(state["cand"]) if state else []
     if inside_home(cwd, home):
         for l in candidates(data):
             if h12(l) in cand_seen: continue
             items.append(("- 결정 후보(사용자에게 묻고 maru decide 로 적는다): %s" if ko else "- decision candidate (ask the user, then record with maru decide): %s") % neutralize_body(l)[:200])
+            kinds.append(("candidate", l.split("|", 1)[1]))
             cand_seen.append(h12(l))
     search = ""
     rs = list(state["rs"]) if state and isinstance(state.get("rs"), list) else []
@@ -436,7 +466,10 @@ def delta(data, mem, home, lang, env_project, inp):
         except Exception:
             search, ids = "", []
         if search: rs = (rs + ids)[-80:]; rc += len(search)
-    out = compose(items, search, lang, TURN_CAP if state is not None else TURN_CAP + RESUME_DEC_CAP)
+    out, used_idx = compose(items, search, lang, TURN_CAP if state is not None else TURN_CAP + RESUME_DEC_CAP)
+    if state is not None and out:
+        try: write_relay_mark(data, sid, [kinds[i] for i in used_idx if i < len(kinds) and kinds[i]])
+        except Exception: pass
     if tag:
         nd, nm = cur_hashes, mt
     else:

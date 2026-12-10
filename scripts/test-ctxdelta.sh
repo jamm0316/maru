@@ -197,6 +197,39 @@ c2=$("$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-c","h
 check "후보 줄은 한 번만" [ -z "$c2" ]
 rm -f "$DATA/state/decision-candidates.txt"
 
+echo "== 앱 읽기 화면용 전달 표지(R42)"
+APPD=$DATA/state/app; mkdir -p "$APPD"
+DOCBAK=$(cat "$DOC")
+start sid-r1 >/dev/null; start sid-r2 >/dev/null; start sid-r3 >/dev/null
+: > "$APPD/sid-r1.talk.jsonl"
+mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-2 (2026-12-02): 새 <b>결정</b> 하나'
+r1=$(ev UserPromptSubmit sid-r1 "x")
+check "표지가 기록 파일에 한 줄 덧붙음" [ "$(grep -c '"kind":"relay"' "$APPD/sid-r1.talk.jsonl")" = 1 ]
+rl=$(cat "$APPD/sid-r1.talk.jsonl")
+check "표지에 결정 종류와 글이 있음" has "$rl" '"k":"decision"'
+check "표지 글에 < > 가 없음" hasnt "$rl" '<'
+check "표지는 정확히 한 줄" [ "$(printf '%s\n' "$rl" | wc -l | tr -d ' ')" = 1 ]
+check "훅 출력은 그대로 나옴" has "$r1" "새"
+r2=$(ev UserPromptSubmit sid-r2 "x")
+check "기록 파일이 없으면 만들지 않음" [ ! -e "$APPD/sid-r2.talk.jsonl" ]
+check "기록 파일이 없어도 훅 출력은 나옴" has "$r2" "새"
+: > "$APPD/sid-r3.talk.jsonl"
+mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-2 (2026-12-02): 새 <b>결정</b> 하나' '- D-3 (2026-12-03): 셋' '- D-4 (2026-12-04): 넷' '- D-5 (2026-12-05): 다섯' '- D-6 (2026-12-06): 여섯' '- D-7 (2026-12-07): 일곱' '- D-8 (2026-12-08): 여덟' '- D-9 (2026-12-09): 아홉' '- D-10 (2026-12-10): 열' '- D-11 (2026-12-11): 열하나'
+ev UserPromptSubmit sid-r3 "x" >/dev/null
+rl3=$(grep '"kind":"relay"' "$APPD/sid-r3.talk.jsonl" | tail -1)
+check "항목은 8개까지, 넘는 수는 more" sh -c '"$1" -I -c "import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if len(o[\"items\"])==8 and o.get(\"more\",0)>=3 else 1)" "$2"' _ "$REAL_PY" "$rl3"
+# 검색 블록만 있는 턴(바뀐 것 없음)은 표지를 남기지 않는다
+before=$(wc -c < "$APPD/sid-r3.talk.jsonl")
+ev UserPromptSubmit sid-r3 "배포 브랜치" >/dev/null
+check "바뀐 것이 없으면 표지 없음" [ "$(wc -c < "$APPD/sid-r3.talk.jsonl")" = "$before" ]
+# 쓰기 실패(기록 파일이 폴더)에도 훅은 종료 코드 0 과 출력을 지킨다
+start sid-r4 >/dev/null; mkdir "$APPD/sid-r4.talk.jsonl"
+mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-99 (2026-12-12): 쓰기실패 시험'
+r4=$(ev UserPromptSubmit sid-r4 "x"); rc4=$?
+check "쓰기 실패에도 exit 0 과 출력 유지" sh -c '[ "$1" = 0 ]' _ "$rc4"
+check "쓰기 실패에도 변경분 출력" has "$r4" "쓰기실패"
+printf '%s\n' "$DOCBAK" > "$DOC"
+
 echo "== install·uninstall·doctor 훅 등록"
 SJ=$T/settings.json; : > /dev/null
 IT=$T/inst; mkdir -p "$IT/claude" "$IT/data"

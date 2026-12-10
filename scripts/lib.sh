@@ -315,7 +315,7 @@ mem_archive_deprecated() {
 }
 
 # ---- 연속 실패 알림: fail_bump <이름> [종류] [까닭] / fail_reset <이름>
-# 종류(R42): env = 도구 실행 불가·기억 폴더 계산 실패 등 재시도해도 같은 결과, auth = 모델 출력에 인증 실패 문구,
+# 종류(R43): env = 도구 실행 불가·기억 폴더 계산 실패 등 재시도해도 같은 결과, auth = 모델 출력에 인증 실패 문구,
 # rejected = 기억 검사 거부(notify_rejected 가 따로 알리므로 횟수만 센다), 빈 값 = 그 밖.
 # env·auth 는 첫 실패에서, 그 밖은 2번째 연속 실패에서 macOS 알림을 한 번만 낸다. 성공(fail_reset)이 있기 전에는 다시 알리지 않는다.
 # 로그인 문구는 auth 일 때만 낸다. 그 밖은 짐작한 원인 대신 까닭 한 줄과 로그 위치를 보인다.
@@ -397,7 +397,7 @@ notify_rejected() {
 
 # ---- 마지막 결과(기계가 읽는 한 줄) + 로그 한 줄: record_outcome <reflect|dream> <ok|skip|fail> [코드] [until epoch]
 # $STATE/last.<이름> 에 `epoch|결과|코드|until` 을 원자적으로(임시 파일 + mv) 덮어쓴다. 결과 ok|skip|fail,
-# 코드 = 빈 값(ok) | invalid | usage | short | backoff | timeout | lock | env | login(모델 출력에 인증 실패 문구, R42) | other. 심볼릭 링크인 STATE·대상 파일은 건드리지 않는다.
+# 코드 = 빈 값(ok) | invalid | usage | short | backoff | timeout | lock | env | login(모델 출력에 인증 실패 문구, R43) | other. 심볼릭 링크인 STATE·대상 파일은 건드리지 않는다.
 # skip/fail 은 로그에 `skip code=<코드> [until=<epoch>]` / `fail code=<코드>` 한 줄도 남긴다(앞에 OUTCOME_TAG 를 붙일 수 있다). 항상 0.
 record_outcome() {
   local name=$1 res=$2 code=${3:-} utl=${4:-} f tmp

@@ -667,6 +667,7 @@ function talkSurface(blocks, mdTruncated) {
   if (s.ok && !s.truncated) blocks[at] = { t: 'surface', title: s.title, sub: s.sub, parts: s.parts, next: s.next, truncated: false }; // 뒤를 읽지 못한 블록은 바꾸지 않는다: 코드 블록이 원문을 다 보인다
 }
 const TALK_ASK_QA_MAX = 4; const TALK_ASK_Q_MAX = 300; const TALK_ASK_A_MAX = 500; // 답한 질문 표지(kind ask)의 상한
+const TALK_RELAY_MAX = 8; const TALK_RELAY_T_MAX = 120; const TALK_RELAY_KINDS = ['decision', 'memory', 'journal', 'candidate']; // 전달 표지(kind relay)의 상한
 const TALK_MARKS_MAX = 50; // 돌려줄 구분 표지 수(최근 것)
 // 기록 파일에서 role 이 mark 인 줄 -> [{ at, kind:'compact', trigger:'manual'|'auto' }] (오래된 것부터, 최대 50개). 모르는 kind·at 이 수가 아닌 줄은 버린다
 // 기록 글에서 압축 표시 줄(role mark)을 뺀다(순수). 마지막 줄 판정(talkLastTwo)에 넘기기 전에 쓴다: 표시 줄은 대화 줄이 아니므로 "마지막 사용자 글"·"마지막 줄의 역할"을 바꾸면 안 된다
@@ -742,8 +743,20 @@ function talkMarks(lines) {
     let o; try { o = JSON.parse(ln); } catch { continue; }
     if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
     const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
-    if (!has('role') || o.role !== 'mark' || !has('kind') || (o.kind !== 'compact' && o.kind !== 'ask')) continue;
+    if (!has('role') || o.role !== 'mark' || !has('kind') || (o.kind !== 'compact' && o.kind !== 'ask' && o.kind !== 'relay')) continue;
     if (!has('at') || typeof o.at !== 'number' || !Number.isFinite(o.at) || o.at <= 0) continue;
+    if (o.kind === 'relay') { // 마루가 세션에 넣은 결정·기억 바뀜(R48): 종류가 넷 밖이거나 글이 없는 항목은 버리고, 남는 것이 없으면 표지를 버린다
+      const items = [];
+      for (const x of has('items') && Array.isArray(o.items) ? o.items.slice(0, TALK_RELAY_MAX) : []) {
+        if (!x || typeof x !== 'object' || typeof x.k !== 'string' || !TALK_RELAY_KINDS.includes(x.k) || typeof x.t !== 'string') continue;
+        const cps = [...cleanQuestText(x.t.slice(0, 4000).replace(/\s+/g, ' ')).trim()];
+        const s = (cps.length > TALK_RELAY_T_MAX ? cps.slice(0, TALK_RELAY_T_MAX - 1).join('') + '…' : cps.join('')).trim();
+        if (s) items.push({ k: x.k, t: s });
+      }
+      const more = has('more') && Number.isInteger(o.more) && o.more > 0 && o.more < 100000 ? o.more : 0;
+      if (items.length) out.push({ at: o.at, kind: 'relay', items, more });
+      continue;
+    }
     if (o.kind === 'ask') { // 답한 질문: 질문과 고른 답만 담는다(4개까지). 꼴이 틀린 항목은 버리고, 남는 것이 없으면 표지를 버린다
       const qa = [];
       for (const x of has('qa') && Array.isArray(o.qa) ? o.qa.slice(0, TALK_ASK_QA_MAX) : []) {
@@ -831,6 +844,7 @@ function readReactLoad(raw) {
   return out;
 }
 // @MX:ANCHOR [read-react-log] 사용자가 답변에 단 반응 한 줄(reading-view R47). 앱 본체만 data/state/feedback.jsonl 에 덧붙이고, 회고가 대화 기록의 같은 시각 답과 맞춘다.
+// @MX:SPEC docs/specs/reading-view.md
 // 앱만 이 파일을 쓰게 되어 있다(같은 사용자 권한의 세션도 쓸 수는 있으므로 강한 증명은 아니다). 글 내용은 적지 않는다(세션 id·답의 시각(epoch 초)·이모지·켬/끔·적은 시각만)
 const FEEDBACK_FILE_MAX = 512 * 1024;
 function feedbackLine(sid, at, emoji, nowMs) {

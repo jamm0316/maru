@@ -167,7 +167,7 @@ if [ -n "$reason" ]; then
   txn_restore "$MEM" "$TXN"
   log "되돌림(변경 폐기, 커밋·삭제 없음): $reason"
   [ -n "$vfail" ] && notify_rejected dream "$vfail"
-  # 실패 종류(R42): 기억 검사 거부는 횟수만 세고, 로그인 문구는 모델 출력에 인증 실패 문구가 있을 때만 낸다
+  # 실패 종류(R43): 기억 검사 거부는 횟수만 세고, 로그인 문구는 모델 출력에 인증 실패 문구가 있을 때만 낸다
   fkind=""; [ -n "$vfail" ] && fkind=rejected
   [ $rc -ne 0 ] && [ $rc -ne 142 ] && is_auth_error "$out" && fkind=auth
   nreason=$reason; [ $rc -eq 142 ] && nreason="모델 ${CLAUDE_TIMEOUT}초 초과"

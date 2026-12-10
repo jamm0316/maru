@@ -215,7 +215,7 @@ check "새벽 정리: 성공하면 알림 표지가 풀림" [ ! -e "$ST/rejected
 reset_all; out=$(dream_run FAKE_RC=1)
 check "새벽 정리: 모델 rc 실패는 이 알림을 내지 않음" [ ! -e "$ST/rejected.dream.notified" ]
 
-echo "== 실패 알림의 종류(R42): 로그인 문구는 인증 오류일 때만"
+echo "== 실패 알림의 종류(R43): 로그인 문구는 인증 오류일 때만"
 reset_all; SID=$(mk_session 20); out=$(reflect_run "$SID" FAKE_BLOAT=1); SID2=$(mk_session 21); out=$(reflect_run "$SID2" FAKE_BLOAT=1)
 chk "회고: 기억 검사 거부가 2번 이어져도 로그인 알림 없음(횟수는 셈)" '[ "$(cat "$ST/fail.reflect")" = 2 ] && [ ! -e "$ST/fail.reflect.notified" ] && ! grep -q "claude auth login" "$NOTIFY" && [ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ]'
 reset_all; SID=$(mk_session 22); out=$(reflect_run "$SID" FAKE_RC=1); SID2=$(mk_session 23); out=$(reflect_run "$SID2" FAKE_RC=1)

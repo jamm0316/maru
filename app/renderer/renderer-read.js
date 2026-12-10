@@ -517,8 +517,23 @@
     }
     return d;
   }
+  // @MX:ANCHOR [read-relay] 마루가 세션에 넣은 내용의 접힌 한 줄(전달 표지)
+  // @MX:SPEC docs/specs/reading-view.md
+  const readRelayOpen = new Set(); // 펼쳐 둔 전달 표지(시각+첫 글). 다시 그려도 접히지 않게
+  function readRelayEl(m) { // 마루가 세션에 넣은 결정·기억 바뀜(R48): 기본 접힌 한 줄. 글은 textContent 로만 그린다. 반응·답글 단추 없음
+    const items = m.items.slice(0, 8);
+    const key = String(m.at) + ':' + String(items[0].t).slice(0, 40);
+    const d = el('details', 'read-relay'); d.open = readRelayOpen.has(key);
+    d.append(el('summary', 'read-relay-h', T('read.relay.head', { n: items.length + (Number.isInteger(m.more) && m.more > 0 ? m.more : 0) })));
+    d.append(el('div', 'read-relay-note', T('read.relay.note')));
+    for (const x of items) d.append(el('div', 'read-relay-row', T('read.relay.k.' + x.k) + ' · ' + String(x.t)));
+    if (Number.isInteger(m.more) && m.more > 0) d.append(el('div', 'read-relay-row', T('read.relay.more', { n: m.more })));
+    d.addEventListener('toggle', () => { if (d.open) readRelayOpen.add(key); else readRelayOpen.delete(key); if (readRelayOpen.size > 200) readRelayOpen.clear(); });
+    return d;
+  }
   function readMarkEl(m) { // 압축이 일어난 자리의 구분 줄(훅이 기록 파일에 남긴 표지). 글은 textContent 로만 그린다
     if (m && m.kind === 'ask' && Array.isArray(m.qa)) return readAskedEl(m);
+    if (m && m.kind === 'relay' && Array.isArray(m.items) && m.items.length) return readRelayEl(m);
     const d = el('div', 'read-mark'); d.append(el('span', 'read-mark-t', T(m && m.trigger === 'manual' ? 'read.mark.manual' : 'read.mark.auto')));
     return d;
   }
@@ -784,8 +799,8 @@
       } else f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring')));
       frag.push(f);
     }
-    let mi = 0; // 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
-    const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || readMarks[mi].at < lim || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
+    let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
+    const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
     readItems.forEach((it, idx) => { try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ } });
     putMarks(null);
     if (readActLive()) readSumOpen = false; // 다음 질문이 작업 중이면 요약은 사라지고 펼침도 잊는다
