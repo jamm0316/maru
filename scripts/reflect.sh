@@ -252,6 +252,7 @@ jlabel=$(basename "${jcwd:-/}" 2>/dev/null); [ "$jlabel" = / ] && jlabel=""
 journaled=""
 apply_projects "$STAGE/projects.txt"          # 새 프로젝트 등록: 아래 일지·할 일이 같은 실행의 새 슬러그를 참조할 수 있게 먼저 적용(lib.sh)
 apply_design_docs "$STAGE/design" "$DKEYS" "$short"   # 프로젝트 설계 문서: 검증을 통과한 것만 설치, 거부되면 기존 문서 유지(lib.sh). 새벽 정리(dream)는 문서를 고치지 않는다
+apply_decision_candidates "$STAGE/decisions.txt"   # 놓친 결정 후보: 검증 뒤 data/state/decision-candidates.txt 에 쌓기만 한다(설계 문서의 결정은 고치지 않는다; lib.sh)
 apply_journal "$STAGE/journal.txt" "$short" "$jlabel" && journaled=1
 apply_todo_marks && journaled=1             # 사용자가 앱에서 표시한 완료/안 함을 일지에 한 번만 반영(lib.sh)
 apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식) 추천 목록: 기억 트랜잭션과 독립, 실패해도 로그만(lib.sh)

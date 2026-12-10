@@ -744,6 +744,63 @@ apply_projects() {
   return 0
 }
 
+# ---- 놓친 결정 후보: apply_decision_candidates <stage의 decisions.txt>
+# 회고가 쓴 `태그/슬러그[,…]|문장` 줄을 검증해 $STATE/decision-candidates.txt 에 쌓는다. 설계 문서의 `## 결정` 은 고치지 않는다(마루 세션이 사용자에게 묻고 maru decide 로 적는다).
+# 검증: 일반 파일·8KB 이하·UTF-8 / 줄은 정확히 2칸 / 앞 칸은 쉼표로 나눈 1~5개의 `태그/슬러그`, 모두 data/projects.txt 에 등록돼 있어야 한다 /
+# 문장은 160자 이하 한 줄, `#`·`@`·`<`·백틱으로 시작하지 않는다 / 제어·서식 문자나 비밀값 모양이 든 줄은 거부(고쳐 쓰지 않는다).
+# 상한: 실행당 3줄, 파일 전체 10줄(가득 차면 새 줄을 버린다). 같은 줄은 한 번만. 항상 0 을 반환한다(실패는 로그만).
+apply_decision_candidates() {
+  local src=$1 dst="$STATE/decision-candidates.txt" res
+  [ -e "$src" ] || [ -L "$src" ] || return 0
+  mkdir -p "$STATE" 2>/dev/null
+  res=$(python3 -I - "$src" "$dst" "$_maru_lib" "$MARU_DATA/projects.txt" <<'PY' 2>&1
+import os, stat, sys
+src, dst, libdir, projfile = sys.argv[1:5]
+sys.path.insert(0, libdir)
+from textclean import has_bad, looks_secret, valid_tag, valid_slug, read_projects
+RUN_MAX, FILE_MAX, SENT_MAX, KEYS_MAX = 3, 10, 160, 5
+try:
+    st = os.lstat(src)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 8192: print("거부: 일반 파일이 아니거나 8KB 초과"); sys.exit(1)
+    with open(src, "rb") as f: text = f.read().decode("utf-8")
+except (OSError, UnicodeDecodeError) as e:
+    print("거부: 읽기 실패(%s)" % type(e).__name__); sys.exit(1)
+reg = {t + "/" + s for t, s, _ in read_projects(projfile)}
+cur = []
+try:
+    if os.path.isfile(dst) and not os.path.islink(dst) and os.path.getsize(dst) <= 65536:
+        with open(dst, "rb") as f: cur = [l for l in f.read().decode("utf-8").split("\n") if l]
+except (OSError, UnicodeDecodeError):
+    cur = []
+added, dropped = [], 0
+for line in text.split("\n"):
+    line = line.rstrip("\r").strip(" ")
+    if not line: continue
+    if has_bad(line) or looks_secret(line): dropped += 1; continue
+    parts = line.split("|")
+    if len(parts) != 2: dropped += 1; continue
+    keys = [k.strip(" ") for k in parts[0].split(",")]
+    sent = parts[1].strip(" ")
+    okk = 1 <= len(keys) <= KEYS_MAX and len(set(keys)) == len(keys)
+    for k in keys:
+        tag, _, slug = k.partition("/")
+        if not (valid_tag(tag) and valid_slug(slug) and k in reg): okk = False
+    if not okk or not sent or len(sent) > SENT_MAX or sent[0] in "#@<" + chr(96): dropped += 1; continue
+    out = ",".join(keys) + "|" + sent
+    if out in cur or out in added: continue
+    if len(added) >= RUN_MAX or len(cur) + len(added) >= FILE_MAX: dropped += 1; continue
+    added.append(out)
+if not added: print("유효한 새 줄 없음(버린 줄 %d)" % dropped); sys.exit(1)
+tmp = dst + ".tmp.%d" % os.getpid()
+with open(tmp, "w", encoding="utf-8") as f: f.write("".join(l + "\n" for l in cur + added))
+os.chmod(tmp, 0o600); os.replace(tmp, dst)
+print("ok 새 %d줄 → 전체 %d줄(버린 줄 %d)" % (len(added), len(cur) + len(added), dropped))
+PY
+  ) && { type log >/dev/null 2>&1 && log "결정 후보: $res"; true; } \
+    || { type log >/dev/null 2>&1 && log "결정 후보 없음: $res"; true; }
+  return 0
+}
+
 # ---- maru project list | add <태그> <슬러그> <제목>
 # add 는 한 줄짜리 stage 를 만들어 위 병합 본체에 넘긴다(검증·중복·상한 규칙은 apply_projects 와 같다). 회고와 같은 잠금($STATE/lock.d)을 잡고 쓴다.
 # 종료 코드: 0 등록함 또는 이미 있음 / 2 입력 거부(형식·제어문자·비밀값 모양) / 3 열린 프로젝트 상한 / 4 잠금 못 잡음(회고가 기억을 갱신 중) / 1 그 밖의 실패.
