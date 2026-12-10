@@ -1498,11 +1498,13 @@
     sortNote(T(reason === 'empty' ? 'proj.sortAsk.empty' : reason === 'save' ? 'proj.err.save' : reason === 'running' ? 'proj.sortAsk.running' : 'proj.sortAsk.fail'), 10000);
   }
   function sortNote(msg, ms) { projNote(msg, ms); if (detail && detail.kind === 'unclassified') $('pd-note').textContent = msg; } // 상세가 열려 있으면 그 안에도 보인다
-  const SORT_NOTE_MS = 330000; // main 의 실행 제한(5분)보다 조금 길게: 결과가 오면 바로 바뀐다
+  const SORT_NOTE_MS = 3600000; // 묶음을 이어 도는 동안 남겨 둔다: 진행·결과가 오면 바로 바뀐다
+  window.maru.onProjSortAuto((r) => { askSortBusy = true; sortBtnState(); sortNote(T('proj.sortAsk.auto', { n: r.n | 0 }), SORT_NOTE_MS); }); // 새벽 정리 뒤 하루 한 번 저절로 시작했다
+  window.maru.onProjSortProgress((r) => { if (!askSortBusy) { askSortBusy = true; sortBtnState(); } sortNote(T('proj.sortAsk.progress', { r: r.round | 0, d: r.done | 0, n: r.n | 0, more: r.more | 0 }), SORT_NOTE_MS); });
   window.maru.onProjSorted((r) => {
     askSortBusy = false; sortBtnState();
-    const k = r.ok ? ((r.added | 0) > 0 ? 'proj.sortAsk.doneNew' : 'proj.sortAsk.done') : r.reason === 'claude' ? 'proj.sortAsk.noClaude' : r.reason === 'none' ? 'proj.sortAsk.none' : r.reason === 'run' ? 'proj.sortAsk.fail' : 'proj.sortAsk.bad';
-    sortNote(T(k, { m: r.moved | 0, h: r.hidden | 0, s: r.skipped | 0, p: r.added | 0 }), 15000);
+    const k = r.ok ? ((r.added | 0) > 0 ? 'proj.sortAsk.doneNew' : 'proj.sortAsk.done') : r.reason === 'claude' ? 'proj.sortAsk.noClaude' : r.reason === 'run' ? 'proj.sortAsk.fail' : 'proj.sortAsk.bad';
+    sortNote(T(k, { m: r.moved | 0, h: r.hidden | 0, r: r.left | 0, p: r.added | 0 }) + (r.ok && r.partial ? ' ' + T('proj.sortAsk.stopped') : ''), 20000);
     poll().then(() => { if (detail) fetchDetail(false); }); // 다 나눴으면 상세가 닫힌다
   });
   async function hideUnsorted() {

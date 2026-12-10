@@ -140,6 +140,8 @@ contextBridge.exposeInMainWorld('maru', {
   subOpen: (o) => ipcRenderer.invoke('sub:open', { parent: String(o && o.parent).slice(0, 64), token: String(o && o.token).slice(0, 64), title: String(o && o.title).slice(0, 400), brief: String(o && o.brief).slice(0, 20000), squad: o && typeof o.squad === 'string' ? o.squad.slice(0, 40) : null, notify: !!(o && o.notify) }), // 토큰·제목·내용·팀·알림 여부만. 최종 검증은 main
   onOpenSub: (cb) => { ipcRenderer.on('ui:open-sub', (_e, id) => cb(String(id))); },
   askMaruSort: () => ipcRenderer.invoke('projects:ask-maru-sort'), // 인자 없음: 목록과 문장은 main 이 만든다
+  onProjSortAuto: (cb) => { ipcRenderer.on('proj:sort-auto', (_e, r) => cb(r && typeof r === 'object' ? r : {})); },
+  onProjSortProgress: (cb) => { ipcRenderer.on('proj:sort-progress', (_e, r) => cb(r && typeof r === 'object' ? r : {})); },
   onProjSorted: (cb) => { ipcRenderer.on('proj:sorted', (_e, r) => cb(r && typeof r === 'object' ? r : {})); },
   requestProjectNew: () => ipcRenderer.invoke('projects:request-new'), // 인자 없음: 문장·작업 공간은 main 이 정한다
   requestSquadCreate: (text) => ipcRenderer.invoke('squads:request-create', typeof text === 'string' ? text.slice(0, 2000) : ''), // 글만 보낸다(작업 공간·경로는 main 이 정한다)

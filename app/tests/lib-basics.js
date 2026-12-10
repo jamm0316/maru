@@ -1624,6 +1624,7 @@ t('마루에게 분류 맡기기: 기록 id·목록·답 해석·반영', () => 
   assert.strictEqual(l2.find((x) => x.key === 'maru/old').records, list.find((x) => x.key === 'maru/old').records + 1);
   assert.deepStrictEqual([l2.find((x) => x.key === 'maru').records, l2.find((x) => x.key === 'maru').openTodos], [0, 1]);
   const s2 = L.unsortedSnapshot({ registry: REG, entries: ENT, state: {}, todos, list: l2, picks: r.ui.entrySort });
+  { const sk = L.unsortedSnapshot({ registry: REG, entries: ENT, state: {}, todos, list, skip: new Set([snap.items[0].id]) }); assert.strictEqual(sk.items.length, snap.items.length - 1); assert.ok(!sk.items.some((x) => x.id === snap.items[0].id)); assert.strictEqual(sk.left, 0); } // 이번 실행에서 넘긴 id 는 다시 넘기지 않는다
   assert.deepStrictEqual(s2.items.map((x) => x.id), [ids[2]]); // 나눈 것은 다음 목록에 없다
   const d = L.buildProjectDetail({ summary: l2.find((x) => x.key === 'maru/old'), registry: REG, entries: ENT, state: {}, todos, memories: [], list: l2, today: '2026-11-16', picks: r.ui.entrySort });
   assert.ok(d.log.some((x) => x.text === e0.text || x.text === snap.items[0].text));
@@ -1644,7 +1645,7 @@ t('마루에게 분류 맡기기: 기록 id·목록·답 해석·반영', () => 
   assert.deepStrictEqual(L.parseSortOutput('+|maru|new-a|t\n+|maru|unused|t\n+|other|x|t\nj000000000001|maru/new-a\nj000000000002|other/x', new Set(['maru'])).adds, [{ tag: 'maru', slug: 'new-a', title: 't' }], '목록 밖 카테고리·쓰이지 않는 새 프로젝트는 등록하지 않는다');
   assert.strictEqual(po.answer, 'j000000000001|maru/new-a\nj000000000002 | -');
   assert.deepStrictEqual(L.parseSortAnswer(po.answer).picks, [{ id: 'j000000000001', to: 'maru/new-a' }, { id: 'j000000000002', to: '' }]);
-  assert.strictEqual(L.parseSortOutput(Array.from({ length: 8 }, (_, i) => `+|maru|n${i}|t\nj00000000000${i}|maru/n${i}`).join('\n')).adds.length, L.SORT_NEW_MAX);
+  assert.strictEqual(L.parseSortOutput(Array.from({ length: 15 }, (_, i) => `+|maru|n${i}|t\nj0000000000${String(i).padStart(2, '0')}|maru/n${i}`).join('\n')).adds.length, L.SORT_NEW_MAX);
   // 헤드리스 실행은 도구·MCP 없이, 마루 훅이 기록하지 않게(AGENT_REFLECTING) 돈다. 새 프로젝트 등록은 셸 CLI 가 한다(앱은 projects.txt 를 쓰지 않는다)
   const ib = fs.readFileSync(path.join(APP_DIR, 'main', 'inbox-setup.js'), 'utf8');
   assert.ok(ib.includes("'--tools', '', '--strict-mcp-config'") && ib.includes("AGENT_REFLECTING: '1'") && ib.includes("['project', 'add', a.tag, a.slug, a.title]"));
@@ -1769,5 +1770,5 @@ t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
   const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   assert.ok(css.includes('.card.folded>:not(.head):not(.fold-keep){display:none}'));
   assert.ok(/#workspaces\{max-height:[^}]*overflow-y:auto/.test(css) && /\.proj-scroll\{max-height:[^}]*overflow-y:auto/.test(css), '작업 공간·프로젝트 목록은 높이 제한 안에서 스크롤');
-  for (const k of ['proj.act.askSort', 'proj.sortAsk.tip', 'proj.sortAsk.started', 'proj.sortAsk.running', 'proj.sortAsk.doneNew', 'proj.sortAsk.fail', 'proj.sortAsk.noClaude', 'proj.sortAsk.none', 'proj.sortAsk.empty', 'proj.sortAsk.done', 'proj.sortAsk.bad', 'proj.err.rules', 'squad.base.aria', 'proj.act.sort', 'proj.act.hide', 'proj.sort.title', 'proj.sort.hint', 'proj.sort.none', 'proj.sort.ok', 'dlg.unsortedHide.ok', 'dlg.unsortedHide.title', 'dlg.unsortedHide.detail']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k, { name: 'x', n: 1, tag: 't' }) !== k, l + ' ' + k);
+  for (const k of ['proj.act.askSort', 'proj.sortAsk.tip', 'proj.sortAsk.started', 'proj.sortAsk.running', 'proj.sortAsk.doneNew', 'proj.sortAsk.fail', 'proj.sortAsk.noClaude', 'proj.sortAsk.progress', 'proj.sortAsk.stopped', 'proj.sortAsk.auto', 'proj.sortAsk.empty', 'proj.sortAsk.done', 'proj.sortAsk.bad', 'proj.err.rules', 'squad.base.aria', 'proj.act.sort', 'proj.act.hide', 'proj.sort.title', 'proj.sort.hint', 'proj.sort.none', 'proj.sort.ok', 'dlg.unsortedHide.ok', 'dlg.unsortedHide.title', 'dlg.unsortedHide.detail']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k, { name: 'x', n: 1, tag: 't' }) !== k, l + ' ' + k);
 });

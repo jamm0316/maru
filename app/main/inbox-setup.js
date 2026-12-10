@@ -9,7 +9,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
-  loadInboxSeen, inboxView, refreshInbox, memWatch, commitProjUi, loadSetup, saveSetup, checkSortAnswer
+  loadInboxSeen, inboxView, refreshInbox, memWatch, commitProjUi, loadSetup, saveSetup, checkSortAnswer, autoSortTick
 });
 const ST = require('./state');
 const { S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, TEST_FX, PERSIST, wsOf, wsOrder, proj, memMetasCache, todayStr, projStateFile, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, DEV_COLS } = ST;
@@ -239,7 +239,7 @@ ipcMain.handle('squads:request-create', (e, text) => {
 const sortDir = () => path.join(ROOT, 'data', 'state', 'sort');
 const SORT_TIMEOUT_MS = 300000; // claude -p 하드 제한(회고와 같은 5분)
 const SORT_OUT_MAX = 256 * 1024;
-let sortRunning = false; let sortAdded = 0;
+let sortRunning = false;
 // @MX:WARN 아래 claude -p 에 도구를 주지 않는다(--tools ""). 목록의 글은 데이터이고, 모델은 답 줄만 낸다
 // @MX:REASON 도구를 주면 일지 글에 섞인 문장이 헤드리스 모델에게 파일·명령을 시킬 수 있다
 function runSortModel(bin, prompt) {
@@ -262,29 +262,49 @@ function runSortModel(bin, prompt) {
     } catch { fin(-2); }
   });
 }
-async function sortInBackground(snap) {
+const SORT_ROUNDS_MAX = 10; // 한 번 누름에 도는 묶음 수 상한(300건씩, 3000건)
+let sortBatch = null; // 뒤에서 도는 동안 checkSortAnswer 가 남기는 묶음 결과(알림은 실행이 끝날 때 한 번)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// 한 번 누르면 남은 것이 없어질 때까지 묶음(300건)을 이어서 돌린다. 한 실행에서 넘긴 id 는 다시 넘기지 않는다(답하지 않은 항목만 되풀이하지 않게)
+async function sortInBackground(first) {
   const fail = (reason) => WS.sendToRenderer('proj:sorted', { ok: false, reason });
   const bin = await SYS.resolveClaude();
   if (!bin) { fail('claude'); return; }
   const ins = L.readRegular(path.join(ROOT, 'prompts', 'unsorted-sort.md'), 64 * 1024, false);
   if (!ins || ins.truncated) { fail('run'); return; }
-  const r = await runSortModel(bin, L.buildSortPrompt(ins.text, snap));
-  if (r.code !== 0) { fail('run'); return; }
-  const o = L.parseSortOutput(r.out, new Set(snap.items.map((x) => x.tag)));
-  let added = 0;
-  for (const a of o.adds) { // 셸이 검증·잠금·기록한다(인자 정확히 셋, 고정 argv)
-    const x = await SYS.exec(path.join(ROOT, 'bin', 'maru'), ['project', 'add', a.tag, a.slug, a.title], { timeout: 30000 });
-    if (x.code === 0) added++;
+  const tot = { moved: 0, hidden: 0, added: 0, left: 0 }; const tried = new Set();
+  let snap = first; let round = 0; let err = '';
+  while (snap && snap.items.length && round < SORT_ROUNDS_MAX) {
+    round++;
+    for (const x of snap.items) tried.add(x.id);
+    WS.sendToRenderer('proj:sort-progress', { round, done: tot.moved + tot.hidden, n: snap.items.length, more: snap.left | 0 });
+    if (round > 1 && !L.writeJsonAtomic(path.join(sortDir(), 'snapshot.json'), { made: new Date().toISOString(), ...snap }, 'sort-snapshot')) { err = 'save'; break; }
+    const r = await runSortModel(bin, L.buildSortPrompt(ins.text, snap));
+    if (r.code !== 0) { err = 'run'; break; }
+    const o = L.parseSortOutput(r.out, new Set(snap.items.map((x) => x.tag)));
+    for (const a of o.adds) { // 셸이 검증·잠금·기록한다(인자 정확히 셋, 고정 argv). 이미 있는 프로젝트면 거부되고 그 키는 그대로 쓴다
+      const x = await SYS.exec(path.join(ROOT, 'bin', 'maru'), ['project', 'add', a.tag, a.slug, a.title], { timeout: 30000 });
+      if (x.code === 0) tot.added++;
+    }
+    const ans = path.join(sortDir(), 'answer.txt'); const tmp = `${ans}.tmp`;
+    try { fs.writeFileSync(tmp, `${o.answer}\n`, { mode: 0o600 }); fs.renameSync(tmp, ans); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } err = 'save'; break; }
+    sortBatch = null;
+    for (let i = 0; i < 20; i++) { // 새 프로젝트를 목록에 읽은 뒤 반영한다. 다른 갱신이 돌던 중이라 건너뛰었으면 잠깐 뒤 다시
+      await ST.refresh();
+      if (!fs.existsSync(ans)) break;
+      await sleep(500);
+    }
+    checkSortAnswer(); // 그래도 남았으면 여기서 반영한다(답 파일이 없으면 아무 일도 없다)
+    const b = sortBatch; sortBatch = null;
+    if (!b || !b.ok) { err = 'save'; break; }
+    tot.moved += b.moved; tot.hidden += b.hidden; tot.left += Math.max(0, snap.items.length - b.moved - b.hidden);
+    snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list, skip: tried });
   }
-  if (!o.answer && !added) { fail('none'); return; }
-  const ans = path.join(sortDir(), 'answer.txt'); const tmp = `${ans}.tmp`;
-  try { fs.writeFileSync(tmp, `${o.answer}\n`, { mode: 0o600 }); fs.renameSync(tmp, ans); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } fail('save'); return; }
-  sortAdded = added;
-  await ST.refresh(); // 새 프로젝트를 목록에 읽은 뒤 checkSortAnswer 가 반영한다
-  checkSortAnswer(); // 다른 갱신이 돌던 중이라 건너뛰었으면 여기서 반영한다(답 파일이 이미 없으면 아무 일도 없다). 그래서 끝날 때 proj:sorted 가 꼭 한 번 오고, 그 뒤에야 다시 누를 수 있다
+  if (snap && snap.items.length) tot.left += snap.items.length + (snap.left | 0); // 묶음 상한·오류로 이번에 반영하지 못한 것(오류 난 묶음 포함)
+  if (err && round === 1 && !tot.moved && !tot.hidden) { fail(err); return; }
+  WS.sendToRenderer('proj:sorted', { ok: true, moved: tot.moved, hidden: tot.hidden, added: tot.added, left: tot.left, ...(err ? { partial: err } : {}) });
 }
-ipcMain.handle('projects:ask-maru-sort', async (e) => {
-  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+function startSort() {
   if (sortRunning) return { ok: false, reason: 'running' };
   const snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list });
   if (!snap.items.length) return { ok: false, reason: 'empty' };
@@ -293,10 +313,27 @@ ipcMain.handle('projects:ask-maru-sort', async (e) => {
   try { fs.unlinkSync(path.join(sortDir(), 'answer.txt')); } catch { /* 없으면 그만 */ } // 지난 답이 새 목록에 섞이지 않게
   if (!L.writeJsonAtomic(path.join(sortDir(), 'snapshot.json'), { made: new Date().toISOString(), ...snap }, 'sort-snapshot')) return { ok: false, reason: 'save' };
   sortRunning = true;
-  sortInBackground(snap).catch(() => WS.sendToRenderer('proj:sorted', { ok: false, reason: 'run' })).finally(() => { sortRunning = false; });
-  return { ok: true, n: snap.items.length };
-});
-// 갱신 때 부른다: 답 파일이 있으면 스냅샷과 대조해 반영하고, 답 파일을 지운다. 결과는 화면에 알린다(문장은 앱의 i18n 문구뿐).
+  sortInBackground(snap).catch(() => WS.sendToRenderer('proj:sorted', { ok: false, reason: 'run' })).finally(() => { sortRunning = false; sortBatch = null; });
+  return { ok: true, n: snap.items.length + (snap.left | 0) };
+}
+ipcMain.handle('projects:ask-maru-sort', (e) => (SYS.fromMain(e) ? startSort() : { ok: false, reason: 'invalid' }));
+// 새벽 정리 뒤 하루 한 번 저절로 돈다(사용자 요청 2026-12-10): 새벽 정리(launchd 03:30)가 끝났을 04:00 이후, 그날 아직 안 돌았으면 갱신 때 시작한다.
+// 그 시각에 앱이 꺼져 있었으면 다음에 앱을 열 때 돈다. 하루에 한 번만 시도한다(실패해도 다음 날). 기록: data/state/sort/auto.json {"day"}
+const SORT_AUTO_HOUR = 4;
+function autoSortTick(now = new Date()) {
+  if (!PERSIST || !ROOT || sortRunning || !S.refreshed || now.getHours() < SORT_AUTO_HOUR) return;
+  if (fs.existsSync(path.join(ROOT, 'data', 'state', 'lock.d'))) return; // 새벽 정리·회고가 아직 기억을 쓰는 중: 끝난 뒤의 갱신에서 시작한다
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; const f = path.join(sortDir(), 'auto.json');
+  const cur = L.readRegular(f, 4096, false);
+  let last = ''; try { last = cur && !cur.truncated ? String(JSON.parse(cur.text).day || '') : ''; } catch { last = ''; }
+  if (last === day) return;
+  try { fs.mkdirSync(sortDir(), { recursive: true, mode: 0o700 }); } catch { return; }
+  if (!L.writeJsonAtomic(f, { day }, 'sort-auto')) return; // 먼저 적는다: 실패하거나 앱을 껐다 켜도 같은 날 다시 돌지 않는다
+  const r = startSort();
+  if (r.ok) WS.sendToRenderer('proj:sort-auto', { n: r.n });
+}
+// 갱신 때 부른다: 답 파일이 있으면 스냅샷과 대조해 반영하고, 답 파일을 지운다. 뒤에서 도는 중이면 결과를 sortBatch 에 남기고(알림은 실행 끝에 한 번),
+// 그 밖(마루 세션이 직접 쓴 답)이면 바로 화면에 알린다(문장은 앱의 i18n 문구뿐).
 function checkSortAnswer() {
   if (!PERSIST || !ROOT) return;
   const ans = path.join(sortDir(), 'answer.txt');
@@ -305,12 +342,16 @@ function checkSortAnswer() {
   const sn = L.readRegular(path.join(sortDir(), 'snapshot.json'), 1024 * 1024, false);
   let snap; try { snap = sn && !sn.truncated ? JSON.parse(sn.text) : null; } catch { snap = null; }
   try { fs.unlinkSync(ans); } catch { /* 다음 갱신에 다시 본다 */ }
-  if (!r || r.truncated || !snap || !Array.isArray(snap.items)) { sortAdded = 0; WS.sendToRenderer('proj:sorted', { ok: false }); return; }
-  ST.loadProjUi();
-  const res = L.applySortAnswer(S.projUi, L.parseSortAnswer(r.text), { items: snap.items.filter((x) => x && typeof x.id === 'string' && L.ENTRY_ID_RE.test(x.id) && typeof x.tag === 'string') }, proj.list);
-  const c = res ? commitProjUi(res.ui) : { ok: false };
-  WS.sendToRenderer('proj:sorted', c.ok ? { ok: true, moved: res.moved, hidden: res.hidden, skipped: res.skipped, added: sortAdded } : { ok: false });
-  sortAdded = 0;
+  let out = { ok: false };
+  if (r && !r.truncated && snap && Array.isArray(snap.items)) {
+    ST.loadProjUi();
+    const items = snap.items.filter((x) => x && typeof x.id === 'string' && L.ENTRY_ID_RE.test(x.id) && typeof x.tag === 'string');
+    const res = L.applySortAnswer(S.projUi, L.parseSortAnswer(r.text), { items }, proj.list);
+    const c = res ? commitProjUi(res.ui) : { ok: false };
+    if (c.ok) out = { ok: true, moved: res.moved, hidden: res.hidden, left: Math.max(0, items.length - res.moved - res.hidden) };
+  }
+  if (sortRunning) { sortBatch = out; return; }
+  WS.sendToRenderer('proj:sorted', out);
 }
 // "새 프로젝트" 요청: 앱은 projects.txt 를 쓰지 않는다(docs/specs/todos.md R1). 고정 문장을 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
 // 대상과 준비 조건은 "스쿼드 만들기" 요청과 같다. 렌더러는 아무 값도 주지 않는다(이름은 사용자가 입력창에서 이어 적고, 태그·슬러그는 마루가 정한다)

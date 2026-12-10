@@ -662,6 +662,7 @@ async function refresh() {
     recomputeProjects();
     if (PERSIST || !S.inboxSeenLoaded) INBOX.loadInboxSeen(); // 시험·스모크에서는 처음 한 번만 읽는다
     INBOX.checkSortAnswer(); // 마루가 쓴 분류 답이 있으면 반영(일지·레지스트리를 읽은 뒤)
+    INBOX.autoSortTick(); // 새벽 정리 뒤 하루 한 번 분류 안 된 작업을 뒤에서 나눈다(첫 갱신을 마친 뒤부터)
     INBOX.refreshInbox(); // 기다리지 않는다(스쿼드 검증은 바뀐 제안에만 돌고 순서대로 하나씩)
     S.refreshed = true;
     WS.refreshTray();

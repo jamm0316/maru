@@ -757,7 +757,7 @@ function groupProjects(list, ui) {
 
 // ---- 화면 상태(data/project-ui.json): { catOrder: [태그...], projOrder: { "<태그>": ["<태그/슬러그>", ...] }, collapsed: [태그...] } ----
 // 앱이 쓰는 표시 전용 상태(순서·접힘). 모르는 필드는 버리고, 형식이 틀린 원소는 걸러 내며, 배열·객체 길이 상한을 넘으면 파일 전체를 손상으로 본다.
-const PROJ_UI_MAX_BYTES = 128 * 1024;
+const PROJ_UI_MAX_BYTES = 384 * 1024; // entrySort 5000개(한 줄 약 45바이트)가 들어가는 크기
 const PROJ_UI_MAX_TAGS = 200; // catOrder·collapsed·projOrder 키 수 상한
 const PROJ_UI_MAX_PER_TAG = 200; // 한 카테고리의 프로젝트 순서 길이 상한
 const PROJ_UI_MAX_KEYS = 1000; // projOrder 전체 키 수 상한
@@ -810,7 +810,7 @@ function validateProjectUi(o) {
   return { catOrder, projOrder, collapsed, ...(ws.length ? { wsCollapsed: ws } : {}), ...(Object.keys(un).length ? { unsorted: un } : {}), ...(Object.keys(es).length ? { entrySort: es } : {}) };
 }
 // 마루가 기록마다 고른 분류: { id: '<태그/슬러그>' | '' }. 틀린 항목은 버리고, 상한을 넘으면 손상(null)
-const ENTRY_SORT_MAX = 1500;
+const ENTRY_SORT_MAX = 5000; // 한 번 누름(10묶음 × 300건)을 넘는 여유: 꽉 차면 분류가 반영되지 않는다
 function cleanEntrySort(o) {
   if (o === undefined) return {};
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
@@ -937,8 +937,9 @@ function canMerge(list, key, into) {
 // ---- 마루에게 분류 맡기기: 앱이 분류 안 된 기록 목록(스냅샷)을 파일로 넘기고, 마루가 쓴 답 파일을 앱이 검증해 entrySort 에 넣는다 ----
 const SORT_SNAP_MAX = 300; // 한 번에 넘기는 기록·할 일 수(최근 것부터)
 const SORT_ANSWER_MAX_BYTES = 64 * 1024;
-// -> { items: [{ id, day, kind, tag, text }], projects: [{ key, tag, title }] }. 태그만 있고 아직 분류 안 된 기록과 할 일, 같은 카테고리의 열린 프로젝트(그 카테고리에 기록이 있는 것만)
-function unsortedSnapshot({ registry, entries, state, todos, sorted, picks, list }) {
+// -> { items: [{ id, day, kind, tag, text }], projects: [{ key, tag, title }], left }. 태그만 있고 아직 분류 안 된 기록과 할 일, 같은 카테고리의 열린 프로젝트(그 카테고리에 기록이 있는 것만)
+// skip: 이번 실행에서 이미 넘긴 id(답을 받지 못한 것이 다음 묶음에 다시 들어가 같은 것만 되풀이하지 않게). left: 상한에 걸려 이번 묶음에 못 넣은 수
+function unsortedSnapshot({ registry, entries, state, todos, sorted, picks, list, skip }) {
   const ownerOf = makeOwnerOf(registry, state, sorted, picks);
   const items = [];
   for (const e of Array.isArray(entries) ? entries : []) {
@@ -950,10 +951,10 @@ function unsortedSnapshot({ registry, entries, state, todos, sorted, picks, list
     if (t && t.tag && ownerOf(t.tag, sl, null, id) === t.tag) items.push({ id, day: '', kind: 'open-task', tag: t.tag, text: t.title });
   }
   items.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); // 할 일(날짜 없음)은 뒤
-  const seen = new Set(); const uniq = items.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true))).slice(0, SORT_SNAP_MAX);
+  const seen = new Set(skip instanceof Set ? skip : []); const all = items.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true))); const uniq = all.slice(0, SORT_SNAP_MAX);
   const tags = new Set(uniq.map((x) => x.tag));
   const projects = (Array.isArray(list) ? list : []).filter((x) => x.kind === 'project' && x.status === 'open' && tags.has(x.tag)).map((x) => ({ key: x.key, tag: x.tag, title: x.title }));
-  return { items: uniq, projects };
+  return { items: uniq, projects, left: all.length - uniq.length };
 }
 // 답 파일: 한 줄에 `<id>|<태그/슬러그>` 또는 `<id>|-`(목록에서 뺌). # 로 시작하는 줄과 빈 줄은 건너뛴다. 형식이 틀린 줄은 센다
 function parseSortAnswer(text) {
@@ -973,7 +974,7 @@ function buildSortPrompt(instructions, snap) {
   const body = JSON.stringify({ items: snap && Array.isArray(snap.items) ? snap.items : [], projects: snap && Array.isArray(snap.projects) ? snap.projects : [] }).replace(/</g, '\\u003c');
   return `${String(instructions || '').trim()}\n\n<snapshot>\n${body}\n</snapshot>\n`;
 }
-const SORT_NEW_MAX = 5; // 한 번에 새로 등록하는 프로젝트 상한
+const SORT_NEW_MAX = 12; // 한 묶음에서 새로 등록하는 프로젝트 상한(카테고리마다 「기타」가 하나씩 생길 수 있다)
 // 뒤에서 도는 분류의 출력: `<id>|…` 줄은 답 글로 모으고, `+|<태그>|<슬러그>|<제목>` 줄은 새 프로젝트 요청으로 뽑는다(형식이 틀리면 버린다, SORT_NEW_MAX 개까지).
 // 코드 울타리(```)와 그 밖의 줄은 버린다. tags: 목록에 있는 카테고리. 새 프로젝트는 그 카테고리이고 그 키를 쓰는 항목 줄이 있을 때만 남긴다(글에 섞인 문장이 아무 프로젝트나 만들게 하지 않는다).
 // -> { answer, adds: [{ tag, slug, title }] }
