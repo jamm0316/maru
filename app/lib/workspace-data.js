@@ -564,15 +564,15 @@ function buildMonthSummary({ entries, diaries, events, ym }) {
   return out;
 }
 // 하루의 일지 항목을 프로젝트(등록된 것) 또는 태그별로 묶는다 -> [{ title, key, items: [{time, kind, text}] }]. 묶음은 첫 기록 시각순, 태그 없음('' 제목)은 맨 뒤, 묶음 안은 시각·기록 순.
-function buildDayGroups({ entries, day, registry, state, sorted }) {
+function buildDayGroups({ entries, day, registry, state, sorted, picks }) {
   const st = state && typeof state === 'object' ? state : {};
   const regMap = new Map((Array.isArray(registry) ? registry : []).map((r) => [r.key, r]));
-  const ownerOf = makeOwnerOf(registry, st, sorted);
+  const ownerOf = makeOwnerOf(registry, st, sorted, picks);
   const groups = new Map();
   const mine = (Array.isArray(entries) ? entries : []).filter((e) => e && e.day === day);
   mine.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : a.seq - b.seq));
   for (const e of mine) {
-    const o = ownerOf(e.tag, e.slug, e.day); // 목록에서 뺀 줄도 하루 보기(일지)에는 태그 묶음으로 남긴다
+    const o = ownerOf(e.tag, e.slug, e.day, entryId(e)); // 목록에서 뺀 줄도 하루 보기(일지)에는 태그 묶음으로 남긴다
     const owner = o && regMap.has(o) ? o : null;
     const gk = owner ? 'p:' + owner : e.tag ? 't:' + e.tag : 'n:';
     if (!groups.has(gk)) {
@@ -659,16 +659,37 @@ function unsortedRule(sorted, tag, day, usable) {
   for (const r of rules) if (day <= r.at && ok(r)) return r;
   return null;
 }
-// 일지 줄·할 일이 속한 곳을 정하는 함수를 만든다: (tag, slug, day) -> 등록된 프로젝트 키 | 태그(분류 안 됨 묶음) | null(목록에서 뺌·태그 없음).
+// 기록 하나·할 일 하나의 고정 id(앱 안에서만 쓴다): FNV-1a 32비트 두 개 -> 'j' + 12 hex. 같은 날·시각·종류·태그·문장이면 같은 id
+function fnv32(str, seed) {
+  let h = seed >>> 0;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+function shortId(str) {
+  const a = fnv32(str, 0x811c9dc5).toString(16).padStart(8, '0'); const b = fnv32(str, 0x9747b28c).toString(16).padStart(8, '0');
+  return 'j' + (a + b).slice(0, 12);
+}
+function entryId(e) { return e ? shortId([e.day, e.time, e.kind, e.tag, e.text].join('\u0001')) : ''; }
+function todoId(t) { return t ? shortId(['todo', t.tag, t.title].join('\u0001')) : ''; }
+const ENTRY_ID_RE = /^j[0-9a-f]{12}$/;
+// 일지 줄·할 일이 속한 곳을 정하는 함수를 만든다: (tag, slug, day, id) -> 등록된 프로젝트 키 | 태그(분류 안 됨 묶음) | null(목록에서 뺌·태그 없음).
+// picks(마루가 기록마다 고른 분류, project-ui.json 의 entrySort): { id: '<태그/슬러그>' | '' }. 태그만 있는 줄에만 쓰고 규칙(sorted)보다 먼저 본다.
 // 프로젝트 요약, 상세, 남은 일, 하루 보기가 모두 이 함수로 같은 판정을 쓴다.
-function makeOwnerOf(registry, state, sorted) {
+function makeOwnerOf(registry, state, sorted, picks) {
   const st = state && typeof state === 'object' ? state : {};
   const regKeys = new Set((Array.isArray(registry) ? registry : []).map((r) => r.key));
   const proj = (key) => { const r = projectRoot(st, key); return regKeys.has(r) ? r : (regKeys.has(key) ? key : null); };
-  return (tag, slug, day) => {
+  const pk = picks && typeof picks === 'object' ? picks : null;
+  return (tag, slug, day, id) => {
     const p = tag && slug ? proj(tag + '/' + slug) : null;
     if (p) return p;
     if (!tag) return null;
+    if (pk && id && Object.prototype.hasOwnProperty.call(pk, id)) { // 마루가 고른 것: '' 는 뺌, 프로젝트가 사라졌으면 고르지 않은 것으로 본다
+      const v = pk[id];
+      if (v === '') return null;
+      const q = typeof v === 'string' && v.startsWith(tag + '/') ? proj(v) : null;
+      if (q) return q;
+    }
     const r = unsortedRule(sorted, tag, day, (x) => !x.into || !!proj(x.into)); // 옮길 프로젝트가 사라진 규칙은 없는 것으로 본다
     if (!r) return tag;
     return r.into ? proj(r.into) : null;
@@ -676,15 +697,15 @@ function makeOwnerOf(registry, state, sorted) {
 }
 // @MX:ANCHOR [todo-projects-build] 프로젝트 요약(열림, 완료, 분류 안 됨)을 만든다
 // @MX:SPEC docs/specs/todos.md
-function buildProjects({ registry, entries, state, todos, today, sorted }) {
+function buildProjects({ registry, entries, state, todos, today, sorted, picks }) {
   const reg = Array.isArray(registry) ? registry : [];
   const st = state && typeof state === 'object' ? state : {};
   const regMap = new Map(reg.map((r) => [r.key, r]));
-  const ownerOf = makeOwnerOf(reg, st, sorted);
+  const ownerOf = makeOwnerOf(reg, st, sorted, picks);
   const acc = new Map(); // key -> {lastDay, records, openTodos}
   const get = (k) => { let a = acc.get(k); if (!a) { a = { lastDay: null, records: 0, openTodos: 0 }; acc.set(k, a); } return a; };
   for (const e of Array.isArray(entries) ? entries : []) {
-    const owner = ownerOf(e.tag, e.slug, e.day);
+    const owner = ownerOf(e.tag, e.slug, e.day, entryId(e));
     if (!owner) continue; // 태그도 프로젝트도 없는 줄, 사용자가 목록에서 뺀 줄
     const a = get(owner);
     a.records++;
@@ -692,7 +713,7 @@ function buildProjects({ registry, entries, state, todos, today, sorted }) {
   }
   for (const t of Array.isArray(todos) ? todos : []) {
     const sl = t.project && t.project.startsWith(t.tag + '/') ? t.project.slice(t.tag.length + 1) : null;
-    const owner = sl ? ownerOf(t.tag, sl, null) : ownerOf(t.tag, null, null);
+    const owner = ownerOf(t.tag, sl, null, todoId(t));
     if (!owner) continue;
     get(owner).openTodos++;
   }
@@ -784,7 +805,20 @@ function validateProjectUi(o) {
   if (!ws) return null;
   const un = cleanUnsorted(o.unsorted);
   if (!un) return null;
-  return { catOrder, projOrder, collapsed, ...(ws.length ? { wsCollapsed: ws } : {}), ...(Object.keys(un).length ? { unsorted: un } : {}) };
+  const es = cleanEntrySort(o.entrySort);
+  if (!es) return null;
+  return { catOrder, projOrder, collapsed, ...(ws.length ? { wsCollapsed: ws } : {}), ...(Object.keys(un).length ? { unsorted: un } : {}), ...(Object.keys(es).length ? { entrySort: es } : {}) };
+}
+// 마루가 기록마다 고른 분류: { id: '<태그/슬러그>' | '' }. 틀린 항목은 버리고, 상한을 넘으면 손상(null)
+const ENTRY_SORT_MAX = 1500;
+function cleanEntrySort(o) {
+  if (o === undefined) return {};
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const ks = Object.keys(o);
+  if (ks.length > ENTRY_SORT_MAX) return null;
+  const out = {};
+  for (const k of ks) if (ENTRY_ID_RE.test(k) && (o[k] === '' || isProjectKey(o[k]))) out[k] = o[k];
+  return out;
 }
 // 분류 안 된 작업 정리 규칙(unsortedRule 참고). 형식이 틀린 규칙은 버리고, 길이 상한을 넘으면 손상(null)으로 본다. 비면 필드를 쓰지 않는다
 function cleanUnsorted(o) {
@@ -842,12 +876,12 @@ function pruneProjectUi(ui, list) {
     const ks = v.projOrder[tag].filter((k) => keys.has(k));
     if (tags.has(tag) && ks.length) projOrder[tag] = ks;
   }
-  return { catOrder: v.catOrder.filter((t) => tags.has(t)), projOrder, collapsed: v.collapsed.filter((t) => tags.has(t)), ...(v.wsCollapsed ? { wsCollapsed: v.wsCollapsed } : {}), ...(v.unsorted ? { unsorted: v.unsorted } : {}) }; // 정리 규칙은 목록과 대조하지 않는다(정리한 묶음은 목록에서 사라지므로)
+  return { catOrder: v.catOrder.filter((t) => tags.has(t)), projOrder, collapsed: v.collapsed.filter((t) => tags.has(t)), ...(v.wsCollapsed ? { wsCollapsed: v.wsCollapsed } : {}), ...(v.unsorted ? { unsorted: v.unsorted } : {}), ...(v.entrySort ? { entrySort: v.entrySort } : {}) }; // 정리 규칙은 목록과 대조하지 않는다(정리한 묶음은 목록에서 사라지므로)
 }
 // 검증을 통과한 값과 완전히 같을 때만 쓴다(고쳐진 값이 있으면 거부). data 폴더가 링크면 writeJsonAtomic 이 거부한다.
 function saveProjectUi(file, ui) {
   const v = validateProjectUi(ui);
-  if (!v || Object.keys(ui).length !== 3 + (v.wsCollapsed ? 1 : 0) + (v.unsorted ? 1 : 0) || JSON.stringify(v) !== JSON.stringify({ catOrder: ui.catOrder, projOrder: ui.projOrder, collapsed: ui.collapsed, ...(v.wsCollapsed ? { wsCollapsed: ui.wsCollapsed } : {}), ...(v.unsorted ? { unsorted: ui.unsorted } : {}) })) return false;
+  if (!v || Object.keys(ui).length !== 3 + (v.wsCollapsed ? 1 : 0) + (v.unsorted ? 1 : 0) + (v.entrySort ? 1 : 0) || JSON.stringify(v) !== JSON.stringify({ catOrder: ui.catOrder, projOrder: ui.projOrder, collapsed: ui.collapsed, ...(v.wsCollapsed ? { wsCollapsed: ui.wsCollapsed } : {}), ...(v.unsorted ? { unsorted: ui.unsorted } : {}), ...(v.entrySort ? { entrySort: ui.entrySort } : {}) })) return false;
   if (!projectUiFits(v)) return false;
   return writeJsonAtomic(file, v, 'project-ui');
 }
@@ -899,6 +933,59 @@ function numberTargets(wsIds, projectKeys, max = GOTO_MAX) {
 function canMerge(list, key, into) {
   const a = (list || []).find((x) => x.key === key); const b = (list || []).find((x) => x.key === into);
   return !!a && !!b && a.kind === 'project' && b.kind === 'project' && key !== into && a.status === 'open' && b.status === 'open' && a.tag === b.tag;
+}
+// ---- 마루에게 분류 맡기기: 앱이 분류 안 된 기록 목록(스냅샷)을 파일로 넘기고, 마루가 쓴 답 파일을 앱이 검증해 entrySort 에 넣는다 ----
+const SORT_SNAP_MAX = 300; // 한 번에 넘기는 기록·할 일 수(최근 것부터)
+const SORT_ANSWER_MAX_BYTES = 64 * 1024;
+// -> { items: [{ id, day, kind, tag, text }], projects: [{ key, tag, title }] }. 태그만 있고 아직 분류 안 된 기록과 할 일, 같은 카테고리의 열린 프로젝트(그 카테고리에 기록이 있는 것만)
+function unsortedSnapshot({ registry, entries, state, todos, sorted, picks, list }) {
+  const ownerOf = makeOwnerOf(registry, state, sorted, picks);
+  const items = [];
+  for (const e of Array.isArray(entries) ? entries : []) {
+    const id = entryId(e);
+    if (e && e.tag && ownerOf(e.tag, e.slug, e.day, id) === e.tag) items.push({ id, day: e.day, kind: e.kind, tag: e.tag, text: e.text });
+  }
+  for (const t of Array.isArray(todos) ? todos : []) {
+    const id = todoId(t); const sl = t.project && t.project.startsWith(t.tag + '/') ? t.project.slice(t.tag.length + 1) : null;
+    if (t && t.tag && ownerOf(t.tag, sl, null, id) === t.tag) items.push({ id, day: '', kind: 'open-task', tag: t.tag, text: t.title });
+  }
+  items.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)); // 할 일(날짜 없음)은 뒤
+  const seen = new Set(); const uniq = items.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true))).slice(0, SORT_SNAP_MAX);
+  const tags = new Set(uniq.map((x) => x.tag));
+  const projects = (Array.isArray(list) ? list : []).filter((x) => x.kind === 'project' && x.status === 'open' && tags.has(x.tag)).map((x) => ({ key: x.key, tag: x.tag, title: x.title }));
+  return { items: uniq, projects };
+}
+// 답 파일: 한 줄에 `<id>|<태그/슬러그>` 또는 `<id>|-`(목록에서 뺌). # 로 시작하는 줄과 빈 줄은 건너뛴다. 형식이 틀린 줄은 센다
+function parseSortAnswer(text) {
+  const out = []; let bad = 0;
+  if (typeof text !== 'string') return { picks: out, bad: 0 };
+  for (const raw of text.split('\n')) {
+    const l = raw.replace(/\r$/, '').trim();
+    if (!l || l.startsWith('#')) continue;
+    const m = /^(j[0-9a-f]{12})\s*\|\s*(-|[^|\s]+)$/.exec(l);
+    if (!m || (m[2] !== '-' && !isProjectKey(m[2]))) { bad++; continue; }
+    out.push({ id: m[1], to: m[2] === '-' ? '' : m[2] });
+  }
+  return { picks: out, bad };
+}
+// 답을 스냅샷·지금 목록과 대조해 ui.entrySort 에 넣는다(순수). 스냅샷에 없는 id, 다른 카테고리, 열려 있지 않거나 등록되지 않은 프로젝트는 건너뛴다.
+// -> { ui, moved, hidden, skipped } | null(상한 초과)
+function applySortAnswer(ui, answer, snap, list) {
+  const u = ui && typeof ui === 'object' ? ui : defaultProjectUi();
+  const byId = new Map((snap && Array.isArray(snap.items) ? snap.items : []).map((x) => [x.id, x]));
+  const open = new Map((Array.isArray(list) ? list : []).filter((x) => x.kind === 'project' && x.status === 'open').map((x) => [x.key, x]));
+  const es = { ...(u.entrySort || {}) };
+  let moved = 0; let hidden = 0; let skipped = answer && answer.bad | 0;
+  const done = new Set();
+  for (const p of answer && Array.isArray(answer.picks) ? answer.picks : []) {
+    const it = byId.get(p.id);
+    if (!it || done.has(p.id)) { skipped++; continue; }
+    if (p.to && !(open.has(p.to) && open.get(p.to).tag === it.tag)) { skipped++; continue; }
+    es[p.id] = p.to; done.add(p.id);
+    if (p.to) moved++; else hidden++;
+  }
+  if (Object.keys(es).length > ENTRY_SORT_MAX) return null;
+  return { ui: { ...u, ...(Object.keys(es).length ? { entrySort: es } : {}) }, moved, hidden, skipped };
 }
 // 분류 안 된 작업 묶음(key = 태그)을 옮길 수 있는 프로젝트인가: 같은 카테고리의 열린 프로젝트만(R11: 카테고리를 넘지 않는다)
 function canSortInto(list, key, into) {
@@ -1143,7 +1230,7 @@ const api = {
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,
   monthLayout, buildMonthSummary, buildDayGroups, validateProjectState, parseProjectState, readProjectStateFile, projectStateFits, saveProjectState,
-  projectRoot, daysBetween, UNSORTED_RULES_MAX, unsortedRule, makeOwnerOf, cleanUnsorted, uiWithUnsorted, buildProjects, groupProjects, PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, hasOwn, defaultProjectUi, WS_COLLAPSED_MAX,
+  projectRoot, daysBetween, UNSORTED_RULES_MAX, unsortedRule, entryId, todoId, ENTRY_ID_RE, ENTRY_SORT_MAX, cleanEntrySort, SORT_SNAP_MAX, SORT_ANSWER_MAX_BYTES, unsortedSnapshot, parseSortAnswer, applySortAnswer, makeOwnerOf, cleanUnsorted, uiWithUnsorted, buildProjects, groupProjects, PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, hasOwn, defaultProjectUi, WS_COLLAPSED_MAX,
   validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, GOTO_MAX,
   visibleProjectKeys, numberTargets, canMerge, canSortInto, stateWithStatus, stateWithTitle, stateWithMerge, ttlCache, MEM_LINE_MAX, MEM_FILE_RE, parseMemoryMeta,
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,

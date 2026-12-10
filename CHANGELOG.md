@@ -7,6 +7,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
+- Projects: "Let Maru sort these" on an unsorted group. Maru reads each unsorted record and puts it into the project it fits. The app checks the answer before it applies it.
+
+### Added
 - Projects: an unsorted group can be sorted into an open project of the same category, or removed from the list. Journal files stay as they are.
 - Click the title line of the Squads, Today's tasks, Skills learned or Inbox card to fold it. A folded Today's tasks card still shows calendar events. The default team in the Squads card folds too.
 

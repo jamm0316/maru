@@ -1605,6 +1605,38 @@ t('분류 안 된 작업 정리: 규칙 검증·더하기·저장 형식·옮길
   const list = [{ key: 'maru', kind: 'unclassified', tag: 'maru', status: 'open' }, { key: 'maru/a', kind: 'project', tag: 'maru', status: 'open' }, { key: 'maru/d', kind: 'project', tag: 'maru', status: 'done' }, { key: '책/a', kind: 'project', tag: '책', status: 'open' }];
   assert.ok(L.canSortInto(list, 'maru', 'maru/a')); assert.ok(!L.canSortInto(list, 'maru', 'maru/d')); assert.ok(!L.canSortInto(list, 'maru', '책/a')); assert.ok(!L.canSortInto(list, 'maru/a', 'maru/a'));
 });
+t('마루에게 분류 맡기기: 기록 id·목록·답 해석·반영', () => {
+  const e0 = ENT.find((x) => x.tag === 'maru' && !x.slug);
+  assert.ok(L.ENTRY_ID_RE.test(L.entryId(e0))); assert.strictEqual(L.entryId(e0), L.entryId({ ...e0 })); assert.notStrictEqual(L.entryId(e0), L.entryId({ ...e0, text: e0.text + '!' }));
+  const todos = L.parseTodos('maru|5|프로젝트 없는 할 일|\nmaru/desktop-app|3|테스트|');
+  const list = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos, today: '2026-11-16' });
+  const snap = L.unsortedSnapshot({ registry: REG, entries: ENT, state: {}, todos, list });
+  assert.deepStrictEqual(snap.items.map((x) => x.tag), ['maru', 'maru', 'maru']); // 태그만 있는 기록 2(@maru/zzz 포함) + 할 일 1, 날짜 최신순·할 일은 뒤
+  assert.strictEqual(snap.items[2].kind, 'open-task'); assert.strictEqual(snap.items[2].id, L.todoId(todos[0]));
+  assert.deepStrictEqual(snap.projects.map((x) => x.key).sort(), ['maru/desktop-app', 'maru/old', 'maru/other']);
+  const ids = snap.items.map((x) => x.id);
+  const ans = L.parseSortAnswer('# 주석\n' + ids[0] + '|maru/old\n' + ids[1] + ' | -\n' + ids[2] + '|블로그/글-1\njzzzz|maru/old\n' + ids[0] + '|maru/other\nj000000000000|maru/old\n');
+  assert.strictEqual(ans.bad, 1); assert.strictEqual(ans.picks.length, 5);
+  const r = L.applySortAnswer(L.defaultProjectUi(), ans, snap, list);
+  assert.deepStrictEqual([r.moved, r.hidden, r.skipped], [1, 1, 4]); // 다른 카테고리·형식 오류·두 번째 답·스냅샷에 없는 id 는 건너뜀
+  assert.deepStrictEqual(r.ui.entrySort, { [ids[0]]: 'maru/old', [ids[1]]: '' });
+  const l2 = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos, today: '2026-11-16', picks: r.ui.entrySort });
+  assert.strictEqual(l2.find((x) => x.key === 'maru/old').records, list.find((x) => x.key === 'maru/old').records + 1);
+  assert.deepStrictEqual([l2.find((x) => x.key === 'maru').records, l2.find((x) => x.key === 'maru').openTodos], [0, 1]);
+  const s2 = L.unsortedSnapshot({ registry: REG, entries: ENT, state: {}, todos, list: l2, picks: r.ui.entrySort });
+  assert.deepStrictEqual(s2.items.map((x) => x.id), [ids[2]]); // 나눈 것은 다음 목록에 없다
+  const d = L.buildProjectDetail({ summary: l2.find((x) => x.key === 'maru/old'), registry: REG, entries: ENT, state: {}, todos, memories: [], list: l2, today: '2026-11-16', picks: r.ui.entrySort });
+  assert.ok(d.log.some((x) => x.text === e0.text || x.text === snap.items[0].text));
+  // 프로젝트가 등록에서 빠지면 그 고름은 없는 것으로 본다. 할 일도 고를 수 있다
+  const l3 = L.buildProjects({ registry: REG.filter((x) => x.key !== 'maru/old'), entries: ENT, state: {}, todos, today: '2026-11-16', picks: { [ids[0]]: 'maru/old', [ids[2]]: 'maru/other' } });
+  assert.strictEqual(l3.find((x) => x.key === 'maru').records, 3); assert.strictEqual(l3.find((x) => x.key === 'maru/other').openTodos, 1);
+  // 저장 형식
+  assert.deepStrictEqual(L.validateProjectUi(r.ui), r.ui); assert.deepStrictEqual(L.cleanEntrySort({ bad: 'maru/a', [ids[0]]: 'x y', [ids[1]]: '' }), { [ids[1]]: '' });
+  assert.strictEqual(L.cleanEntrySort(Object.fromEntries(Array.from({ length: L.ENTRY_SORT_MAX + 1 }, (_, i) => ['j' + String(i).padStart(12, '0'), '']))), null);
+  const pdir = fs.mkdtempSync(path.join(tmp, 'pui2-')); const f = path.join(pdir, 'project-ui.json');
+  assert.ok(L.saveProjectUi(f, r.ui)); assert.deepStrictEqual(L.readProjectUiFile(f).data, r.ui);
+  assert.ok(fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'unsorted-sort.md'), 'utf8').includes('data/state/sort/answer.txt'));
+});
 t('cleanProjectTitle: 멱등·허용 문자 집합·숨은 문자', () => {
   const cases = ['a ` b', '"a ` b"', 'a ​ b', 'a ​ ​ b', 'a⠀b', 'a⠀ b', ' # @x ', '[x] (y)', '한글 제목: a.b, c-d_e/f (g) · +#&', 'a  \t b', 'x@y', 'a<b', 'a`b`c', 'a  b'];
   for (const c of cases) { const r = L.cleanProjectTitle(c); assert.strictEqual(L.cleanProjectTitle(r), r, '멱등: ' + JSON.stringify(c)); }
@@ -1699,10 +1731,10 @@ t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, 
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(rd + html.replace(/<script[\s\S]*?<\/script>/g, '')), 'HTML 주입 금지');
-  for (const ch of ['projects:detail', 'projects:set-status', 'projects:rename', 'projects:merge', 'projects:continue', 'projects:sort-unsorted']) assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
+  for (const ch of ['projects:detail', 'projects:set-status', 'projects:rename', 'projects:merge', 'projects:continue', 'projects:sort-unsorted', 'projects:ask-maru-sort']) assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
   assert.ok(/'projects:continue', String\(id\)/.test(pre));
   const handlers = main.split("ipcMain.handle('projects:").slice(1);
-  assert.strictEqual(handlers.length, 9); // + set-collapsed, reorder, request-new, sort-unsorted
+  assert.strictEqual(handlers.length, 10); // + set-collapsed, reorder, request-new, sort-unsorted, ask-maru-sort
   for (const h of handlers) assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h.slice(0, 220)), 'sender 검사: ' + h.slice(0, 30));
   assert.ok(/projects:continue[\s\S]*findProject\(key\)[\s\S]*(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('project\.continue'/.test(main)); // 제목은 main 의 요약에서, 문장은 i18n 템플릿
   assert.ok(!/continueProject\([^)]*log|journal/.test(rd.split('async function doContinue')[1].split('\n  }\n')[0])); // 일지 문장을 지시문에 섞지 않는다
@@ -1724,5 +1756,5 @@ t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
   const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   assert.ok(css.includes('.card.folded>:not(.head):not(.fold-keep){display:none}'));
   assert.ok(/#workspaces\{max-height:[^}]*overflow-y:auto/.test(css) && /\.proj-scroll\{max-height:[^}]*overflow-y:auto/.test(css), '작업 공간·프로젝트 목록은 높이 제한 안에서 스크롤');
-  for (const k of ['proj.err.rules', 'squad.base.aria', 'proj.act.sort', 'proj.act.hide', 'proj.sort.title', 'proj.sort.hint', 'proj.sort.none', 'proj.sort.ok', 'dlg.unsortedHide.ok', 'dlg.unsortedHide.title', 'dlg.unsortedHide.detail']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k, { name: 'x', n: 1, tag: 't' }) !== k, l + ' ' + k);
+  for (const k of ['proj.act.askSort', 'proj.sortAsk.tip', 'proj.sortAsk.askLine', 'proj.sortAsk.ok', 'proj.sortAsk.held', 'proj.sortAsk.empty', 'proj.sortAsk.done', 'proj.sortAsk.bad', 'proj.err.rules', 'squad.base.aria', 'proj.act.sort', 'proj.act.hide', 'proj.sort.title', 'proj.sort.hint', 'proj.sort.none', 'proj.sort.ok', 'dlg.unsortedHide.ok', 'dlg.unsortedHide.title', 'dlg.unsortedHide.detail']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k, { name: 'x', n: 1, tag: 't' }) !== k, l + ' ' + k);
 });
