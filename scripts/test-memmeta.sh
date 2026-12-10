@@ -327,7 +327,9 @@ printf '%s\n' '---' 'name: two' 'description: d' 'metadata:' '  type: user' '  s
 printf '%s\n' '---' 'name: comma' 'description: d' 'metadata:' '  type: user' '  sources:' '    - session:ab,cd' '---' '본문' > "$F7/comma.md"
 printf '%s\n' '---' 'name: ok' 'description: d' 'metadata:' '  type: user' '  sources: [session:abcd1234]' '---' '본문' > "$F7/ok.md"
 printf '%s\r\n' '---' 'name: crlf' 'description: d' 'metadata:' '  type: user' '  sources:' '    - session:abcd1234' '---' '본문' > "$F7/crlf.md"
-cp "$F7/ok.md" "$T/ok.before"
+printf '%s\n' '---' 'name: gap' 'description: d' 'metadata:' '  type: user' '  sources:' '    - session:abcd1234' '' '    - user:2026-12-10' '---' '본문' > "$F7/gap.md"
+printf '%s\n' '---' 'name: nosp' 'description: d' 'metadata:' '  type: user' '  sources:' '    -session:abcd1234' '---' '본문' > "$F7/nosp.md"
+cp "$F7/ok.md" "$T/ok.before"; cp "$F7/gap.md" "$T/gap.before"; cp "$F7/nosp.md" "$T/nosp.before"
 o=$("$PY" -I "$MM" fold-sources "$F7"); rc=$?
 chk "fold-sources 는 0 으로 끝나고 바꾼 파일만 냄" '[ "$rc" = 0 ] && [ "$(printf "%s\n" "$o" | sort | tr "\n" " ")" = "crlf.md m.md two.md " ]'
 chk "4칸 항목·따옴표 항목이 한 줄 목록으로" 'grep -qx "  sources: \[session:abcd1234, user:2026-12-10\]" "$F7/m.md" && grep -qx "  generated: reflect@2026-12-10" "$F7/m.md" && ! grep -q "^    - " "$F7/m.md"'
@@ -335,7 +337,9 @@ chk "2칸 항목도 접음" 'grep -qx "  sources: \[session:abcd1234\]" "$F7/two
 chk "CRLF 줄 끝을 유지" 'grep -q "  sources: \[session:abcd1234\]$(printf "\r")$" "$F7/crlf.md"'
 chk "쉼표가 든 항목은 접지 않음(check 가 거부)" 'grep -q "^    - session:ab,cd" "$F7/comma.md"'
 check "이미 한 줄인 파일은 그대로" cmp -s "$F7/ok.md" "$T/ok.before"
-rm -f "$F7/comma.md"; check "접은 뒤 memmeta check 통과" sh -c 'printf "%s\n" "- [m](m.md) — x" "- [two](two.md) — x" "- [ok](ok.md) — x" "- [crlf](crlf.md) — x" > "$1/MEMORY.md"; "$2" -I "$3" check "$1"' _ "$F7" "$PY" "$MM"
+check "빈 줄로 끊긴 목록은 접지 않음(뒤 항목을 잃지 않음)" cmp -s "$F7/gap.md" "$T/gap.before"
+check "- 뒤에 공백이 없는 줄은 목록으로 보지 않음" cmp -s "$F7/nosp.md" "$T/nosp.before"
+rm -f "$F7/comma.md" "$F7/gap.md" "$F7/nosp.md"; check "접은 뒤 memmeta check 통과" sh -c 'printf "%s\n" "- [m](m.md) — x" "- [two](two.md) — x" "- [ok](ok.md) — x" "- [crlf](crlf.md) — x" > "$1/MEMORY.md"; "$2" -I "$3" check "$1"' _ "$F7" "$PY" "$MM"
 cat > "$T/reflectmodel7.sh" <<'EOS7'
 #!/bin/bash
 printf '%s\n' '---' 'name: rmulti' 'description: 여러 줄 출처' 'metadata:' '  type: feedback' '  sources:' '    - session:aaaaaaaa' '    - user:2026-12-10' '  generated: reflect@2026-12-10' '---' '본문' > "$FAKE_MEM/rmulti.md"

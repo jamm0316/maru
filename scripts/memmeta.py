@@ -287,7 +287,7 @@ def cmd_strip_verified(snapdir, memdir, model):
     return 0
 
 
-_ITEM_RE = re.compile(r"^\s{2,}-\s*(.*)$")
+_ITEM_RE = re.compile(r"^\s{2,}-(?:\s+(.*))?$")
 
 
 # @MX:ANCHOR [mem-fold-sources] 모델이 여러 줄 목록으로 쓴 sources 를 한 줄 [a, b] 로 바꾼다(검사 앞)
@@ -307,7 +307,8 @@ def fold_sources(lines):
         while j < span[1]:
             m = _ITEM_RE.match(txt[j])
             if not m: break
-            items.append(_unquote(m.group(1))); j += 1
+            items.append(_unquote(m.group(1) or "")); j += 1
+        if j < span[1] and _key_of(txt[j])[0] is None: return None   # 빈 줄·주석 등으로 목록이 끊기면 접지 않는다(뒤 항목을 잃지 않게)
         if not items or any(not it or any(c in it for c in ",[]") for it in items): return None
         eol = b"\r\n" if lines[k].endswith(b"\r\n") else b"\n"
         return lines[:k] + [("  sources: [%s]" % ", ".join(items)).encode("utf-8") + eol] + lines[j:]
