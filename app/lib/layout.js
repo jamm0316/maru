@@ -47,10 +47,11 @@ function layoutGutters(stageW, stageH, colW) {
   const left = Math.floor((sw - cw) / 2);
   const w = Math.max(0, left - 2 * LAYOUT_PAD);
   const h = Math.max(0, sh - 2 * LAYOUT_PAD);
+  const rx0 = left + cw + LAYOUT_PAD; const rx = Math.ceil(rx0 / LAYOUT_GRID) * LAYOUT_GRID; // 오른쪽 여백의 시작점은 8 배수로 올린다(오른쪽 끝은 그대로)
   return {
     stageW: sw, stageH: sh, colW: cw, colX: left,
     L: { x: LAYOUT_PAD, y: LAYOUT_PAD, w, h },
-    R: { x: left + cw + LAYOUT_PAD, y: LAYOUT_PAD, w, h },
+    R: { x: rx, y: LAYOUT_PAD, w: Math.max(0, w - (rx - rx0)), h },
   };
 }
 
@@ -78,13 +79,16 @@ function layoutInside(rect, g) {
 function layoutPlaceDrop(w, others, gutters) {
   const from = w.from;
   const back = () => ({ x: from.x, y: from.y, w: from.w, h: from.h, side: layoutSide(from, gutters), moved: false });
+  const cx = w.x + w.w / 2;
+  if (cx > gutters.colX && cx < gutters.colX + gutters.colW) return back(); // 중심이 대화 칼럼 위: 놓을 수 없다
   const side = layoutSide(w, gutters);
   const g = gutters[side];
   if (g.w < LAYOUT_MIN_W || g.h < LAYOUT_MIN_H) return back();
   const rw = clamp(layoutSnap(w.w), LAYOUT_MIN_W, Math.floor(g.w / LAYOUT_GRID) * LAYOUT_GRID);
   const rh = clamp(layoutSnap(w.h), LAYOUT_MIN_H, Math.floor(g.h / LAYOUT_GRID) * LAYOUT_GRID);
   if (rw > g.w || rh > g.h) return back();
-  const r = { x: clamp(layoutSnap(w.x), g.x, g.x + g.w - rw), y: clamp(layoutSnap(w.y), g.y, g.y + g.h - rh), w: rw, h: rh };
+  const maxX = g.x + Math.floor((g.w - rw) / LAYOUT_GRID) * LAYOUT_GRID; const maxY = g.y + Math.floor((g.h - rh) / LAYOUT_GRID) * LAYOUT_GRID; // g.x·g.y 는 8 배수이므로 결과도 격자 위
+  const r = { x: clamp(layoutSnap(w.x), g.x, maxX), y: clamp(layoutSnap(w.y), g.y, maxY), w: rw, h: rh };
   if (layoutClash(r, others, LAYOUT_GRID)) return back();
   return { x: r.x, y: r.y, w: r.w, h: r.h, side, moved: true };
 }
@@ -95,7 +99,7 @@ function layoutFindFree(w, others, gutters) {
   for (const side of ['R', 'L']) {
     const g = gutters[side];
     if (g.w < LAYOUT_MIN_W || g.h < LAYOUT_MIN_H) continue;
-    const ww = Math.min(Math.max(w.w, LAYOUT_MIN_W), g.w); const hh = Math.max(w.h, LAYOUT_MIN_H);
+    const ww = Math.min(Math.max(w.w, LAYOUT_MIN_W), Math.floor(g.w / LAYOUT_GRID) * LAYOUT_GRID); const hh = Math.max(w.h, LAYOUT_MIN_H);
     if (hh > g.h) continue;
     for (let y = g.y; y + hh <= g.y + g.h; y += LAYOUT_GRID) {
       const r = { x: g.x, y, w: ww, h: hh };
@@ -112,8 +116,8 @@ function layoutFit(saved, gutters) {
   const side = saved && saved.side === 'L' ? 'L' : 'R';
   const g = gutters[side];
   if (!saved || g.w < LAYOUT_MIN_W || g.h < LAYOUT_MIN_H) return { fits: false, side, rect: null };
-  const w = clamp(saved.w, LAYOUT_MIN_W, g.w); const h = clamp(saved.h, LAYOUT_MIN_H, g.h);
-  const x = clamp(saved.x, 0, g.w - w); const y = clamp(saved.y, 0, g.h - h);
+  const w = layoutSnap(clamp(saved.w, LAYOUT_MIN_W, Math.floor(g.w / LAYOUT_GRID) * LAYOUT_GRID)); const h = layoutSnap(clamp(saved.h, LAYOUT_MIN_H, Math.floor(g.h / LAYOUT_GRID) * LAYOUT_GRID));
+  const x = clamp(layoutSnap(saved.x), 0, Math.floor((g.w - w) / LAYOUT_GRID) * LAYOUT_GRID); const y = clamp(layoutSnap(saved.y), 0, Math.floor((g.h - h) / LAYOUT_GRID) * LAYOUT_GRID); // 여백 안에 머물며 격자에 맞춘다
   return { fits: true, side, rect: { x: g.x + x, y: g.y + y, w, h } };
 }
 

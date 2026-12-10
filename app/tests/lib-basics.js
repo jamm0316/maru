@@ -910,13 +910,25 @@ t('layoutSnap·layoutPlaceDrop: 8px 격자, 칼럼에 놓으면 원래 자리, �
   assert.strictEqual(L.layoutSnap(13), 16); assert.strictEqual(L.layoutSnap(11), 8);
   const ok = L.layoutPlaceDrop({ x: 1075, y: 203, w: 250, h: 130, from }, [], g);
   assert.deepStrictEqual([ok.x % 8, ok.y % 8, ok.w % 8, ok.h % 8, ok.moved, ok.side], [0, 0, 0, 0, true, 'R']);
-  const inCol = L.layoutPlaceDrop({ x: 500, y: 100, w: 296, h: 112, from }, [], g); // 중심이 칼럼 위: 가까운 여백으로 밀려 들어가거나 원래 자리. 어느 쪽이든 칼럼을 덮지 않는다
-  assert.ok(inCol.x + inCol.w <= g.colX || inCol.x >= g.colX + g.colW);
+  const inCol = L.layoutPlaceDrop({ x: 500, y: 100, w: 296, h: 112, from }, [], g); // 중심이 칼럼 위: 끌기 전 자리로 돌아간다
+  assert.deepStrictEqual([inCol.x, inCol.y, inCol.w, inCol.h, inCol.moved], [1064, 16, 296, 112, false]);
   const other = { x: 1064, y: 140, w: 296, h: 200 };
   const hit = L.layoutPlaceDrop({ x: 1064, y: 150, w: 296, h: 112, from }, [other], g); assert.deepStrictEqual([hit.x, hit.y, hit.w, hit.h, hit.moved], [1064, 16, 296, 112, false]);
   const big = L.layoutPlaceDrop({ x: 1064, y: 16, w: 900, h: 9000, from }, [], g); assert.ok(big.w <= g.R.w && big.h <= g.R.h);
   const small = L.layoutPlaceDrop({ x: 1064, y: 16, w: 40, h: 10, from }, [], g); assert.deepStrictEqual([small.w, small.h], [160, 96]);
   for (const r of [ok, inCol, big, small]) assert.ok(L.layoutInside(r, g[r.side]));
+});
+t('layout: 1101px 무대에서도 여백·놓기·맞춤 결과가 8px 격자 위에 있고 여백 안에 머문다', () => {
+  const g = L.layoutGutters(1101, 800, L.layoutColW(1101)); // 칼럼 717, 오른쪽 여백 시작 925 → 928
+  assert.strictEqual(g.R.x % 8, 0); assert.strictEqual(g.L.x % 8, 0);
+  assert.strictEqual(g.R.x + g.R.w, 1085); // 오른쪽 끝(무대 - 16)은 그대로. 폭이 최소(160) 아래로 줄어 펼칠 수 없다
+  assert.strictEqual(L.layoutFit({ side: 'R', x: 0, y: 0, w: 160, h: 96 }, g).fits, false);
+  const wide = L.layoutGutters(1180, 800, L.layoutColW(1180)); assert.ok(wide.R.w >= 160); assert.strictEqual(wide.R.x % 8, 0);
+  const from = { x: wide.R.x, y: 16, w: 160, h: 96 };
+  const d = L.layoutPlaceDrop({ x: wide.R.x + 21, y: 203, w: 163, h: 100, from }, [], wide);
+  assert.ok(d.moved && d.x % 8 === 0 && d.y % 8 === 0 && d.w % 8 === 0 && d.h % 8 === 0 && L.layoutInside(d, wide[d.side]));
+  const f = L.layoutFit({ side: 'R', x: 9999, y: 9999, w: 9999, h: 9999 }, wide);
+  assert.ok(f.fits && [f.rect.x, f.rect.y, f.rect.w, f.rect.h].every((v) => v % 8 === 0) && L.layoutInside(f.rect, wide.R));
 });
 t('layoutFindFree: 오른쪽 여백 위에서부터 8px 씩, 없으면 왼쪽, 둘 다 없으면 null', () => {
   const g = L.layoutGutters(1376, 844, 720);

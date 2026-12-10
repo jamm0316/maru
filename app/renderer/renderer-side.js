@@ -262,6 +262,7 @@
     const before = up ? ids[i - 1] : (ids[i + 2] === undefined ? null : ids[i + 2]);
     doWsReorder(id, before).then(() => { const r = [...wsBox.children].find((n) => n.dataset.id === id); const b = r && r.querySelector('.ws-main'); if (b) b.focus(); });
   });
+  const wsCnoteSeen = new Map(); let wsCnoteTimer = null; // 이미 알린 하위 세션 알림(작업 공간 id -> 글). 같은 알림을 다시 그릴 때마다 띄우지 않는다
   function renderWs() {
     if (wsDrag) { wsDragPend = true; return; } // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag 가 그린다)
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
@@ -272,7 +273,7 @@
     const box = $('workspaces');
     const f = document.activeElement;
     const fr = f && box.contains(f) ? f.closest('.ws') : null;
-    const refocus = fr && !(wsEdit && f === wsEdit.input) ? { id: fr.dataset.id, x: f.classList.contains('ws-x'), c: f.classList.contains('ws-chev'), b: f.classList.contains('ws-badge'), s: f.classList.contains('ws-sub') } : null;
+    const refocus = fr && !(wsEdit && f === wsEdit.input) ? { id: fr.dataset.id, b: f.classList.contains('ws-badge') } : null;
     if (wsMenu && !wsList.some((w) => w.id === wsMenu.id)) closeWsMenu(false); // 메뉴는 행에 붙어 있지 않으므로 목록을 다시 그려도 열어 둔다(상태가 바뀔 때마다 닫히면 고를 수 없다). 그 작업 공간이 사라졌을 때만 닫는다
     let edit = null; // 편집 중인 입력칸의 값·선택 범위는 다시 그리기 전에 붙잡아 둔다
     if (wsEdit && wsEdit.input) { edit = { value: wsEdit.input.value, s: wsEdit.input.selectionStart, e: wsEdit.input.selectionEnd, d: wsEdit.input.selectionDirection, focus: document.activeElement === wsEdit.input }; wsEdit.busy = true; }
@@ -281,6 +282,7 @@
     const titleOf = new Map(wsList.map((w) => [w.id, w.title]));
     const grp = new Map(Lib.hierarchyOrder(wsList).map((x) => [x.id, x.depth === 1 ? x.parentId : '']));
     const lastOf = new Map(); for (const w of wsList) if (w.parentId) lastOf.set(w.parentId, w.id);
+    let cnoteNew = null;
     for (const w of wsList) {
       const kid = !!w.parentId && titleOf.has(w.parentId);
       if (kid && wsCollapsedIds.includes(w.parentId) && w.id !== activeId) continue; // 접힌 부모의 하위 세션은 숨긴다(활성이면 보인다)
@@ -309,24 +311,26 @@
       else l2.append(el('span', 's', '· ' + w.path)); // 마지막 말이 없거나 숨기는 상태: 폴더 경로
       if (num) (pvOk ? l1 : l2).append(kbdHint(num));
       c.append(l1, l2);
-      const extra = [];
-      if (w.noask === true) { const na = el('span', 'chip noask', T('ws.noask')); na.title = T('ws.noask.tip'); extra.push(na); } // 확인 없이 열린 작업 공간: 사용자가 한 번 선택할 때까지 남는다
-      if (w.project) extra.push(el('span', 'chip', w.project)); // 프로젝트 이름표는 둘째 줄에(제목이 잘리지 않게)
-      if (w.team && typeof w.team.name === 'string' && w.team.name) { const tg = el('span', 'chip team', w.team.name); tg.title = T('ws.team.aria', { name: w.team.name }); extra.push(tg); } // 이 하위 세션은 그 팀의 총괄로 돌아간다
-      if (w.loc) extra.push(el('span', 'loc', T('ws.loc', { name: w.loc }))); // 훅이 알려 준 현재 위치(다를 때만)
-      if (Array.isArray(w.subs) && w.subs.length) extra.push(el('span', 'subs', T('ws.sub', { names: w.subs.join(', ') })));
-      if (extra.length) { const l3 = el('span', 'l3'); l3.append(...extra); c.append(l3); }
+      const extra = []; // 띠에는 줄 정보가 없으므로 title·aria-label 에 넣는다(외부에서 온 글은 속성 값으로만)
+      if (w.noask === true) extra.push(T('ws.noask') + ' — ' + T('ws.noask.tip')); // 확인 없이 열린 작업 공간: 사용자가 한 번 선택할 때까지 남는다
+      if (w.project) extra.push(String(w.project));
+      if (w.team && typeof w.team.name === 'string' && w.team.name) extra.push(T('ws.team.aria', { name: w.team.name })); // 이 하위 세션은 그 팀의 총괄로 돌아간다
+      if (w.loc) extra.push(T('ws.loc', { name: w.loc })); // 훅이 알려 준 현재 위치(다를 때만)
+      if (Array.isArray(w.subs) && w.subs.length) extra.push(T('ws.sub', { names: w.subs.join(', ') }));
       const cn = childNoteText(w.cnote);
-      if (cn) { const nt = el('span', 'l3 cnote', cn); nt.setAttribute('role', 'status'); c.append(nt); }
+      if (cn) { if (wsCnoteSeen.get(w.id) !== cn) { wsCnoteSeen.set(w.id, cn); cnoteNew = { id: w.id, text: cn }; } } else wsCnoteSeen.delete(w.id);
+      if (!editing) main.setAttribute('aria-label', main.getAttribute('aria-label') + extra.map((s) => ' · ' + s).join('') + (cn ? ' · ' + cn : ''));
       if (num && !editing) main.setAttribute('aria-keyshortcuts', 'Meta+' + num);
       const dw = el('span', 'dw'); const dg = el('span', 'dog'); dg.setAttribute('aria-hidden', 'true');
       const dsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); dsv.setAttribute('viewBox', '0 0 24 24'); dsv.setAttribute('focusable', 'false');
       const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w)); dg.dataset.breed = Lib.dogBreed(w);
       dsv.append(dus); dg.append(dsv); dw.append(dg);
       const sb = el('span', 'sb ' + k); sb.setAttribute('aria-hidden', 'true'); dw.append(sb);
+      if (w.noask === true) { const nk = el('span', 'na'); nk.setAttribute('aria-hidden', 'true'); dw.append(nk); } // 아이콘 왼쪽 위 작은 표지(--warn)
+      if (!editing && lastOf.has(w.id)) main.setAttribute('aria-expanded', String(!wsCollapsedIds.includes(w.id))); // 하위가 있는 부모: 접힘 상태를 보조기기에 알린다
       main.append(dw); if (editing) main.append(c); // 띠에는 아이콘만 둔다. 이름·상태·마지막 말은 title·aria-label 로 읽힌다(이름 편집 중에만 입력칸이 있는 c 를 붙인다)
       if (!editing) {
-        main.title = w.title + ' · ' + T('agent.' + k) + ' — ' + w.path + (ux === 'unknown' ? ' — ' + T('agent.unknown.sub') : '');
+        main.title = w.title + ' · ' + T('agent.' + k) + ' — ' + w.path + (ux === 'unknown' ? ' — ' + T('agent.unknown.sub') : '') + extra.map((s) => ' · ' + s).join('');
         main.addEventListener('click', async () => { closeDetail(true); try { await window.maru.activateWorkspace(w.id); } catch (x) { /* 무시 */ } syncWs(); });
       }
       row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (!(wsEdit && wsEdit.id === w.id)) openWsMenu(w.id, ev.clientX, ev.clientY); });
@@ -339,9 +343,15 @@
       }
       box.append(row);
     }
+    if (cnoteNew) { // 하위 세션 알림: 띠 옆에 잠깐 뜬다(role=status, 글은 textContent)
+      const r = [...box.children].find((n) => n.dataset.id === cnoteNew.id);
+      let nt = $('ws-cnote');
+      if (!nt) { nt = el('div', 'ws-cnote'); nt.id = 'ws-cnote'; nt.setAttribute('role', 'status'); nt.hidden = true; document.body.append(nt); }
+      if (r) { const q = r.getBoundingClientRect(); nt.style.left = Math.round(q.right + 8) + 'px'; nt.style.top = Math.round(q.top) + 'px'; nt.textContent = cnoteNew.text; nt.hidden = false; clearTimeout(wsCnoteTimer); wsCnoteTimer = setTimeout(() => { nt.hidden = true; }, 8000); }
+    }
     if (refocus) {
       const r = [...box.children].find((n) => n.dataset.id === refocus.id);
-      const t = r && r.querySelector(refocus.x ? '.ws-x' : refocus.s ? '.ws-sub' : refocus.c ? '.ws-chev' : refocus.b ? '.ws-badge' : '.ws-main');
+      const t = r && r.querySelector(refocus.b ? '.ws-badge' : '.ws-main');
       if (t) t.focus();
     }
     if (wsEdit) { // 새 입력칸에 포커스·선택 범위를 되돌린다. 입력칸이 없으면(행이 숨겨짐) 편집을 접는다
@@ -776,7 +786,7 @@
     const others = wgRects(id); const f = Lib.layoutFit(s, wgGut);
     if (f.fits && !Lib.layoutClash(f.rect, others, Lib.LAYOUT_GRID)) { s.open = true; wgSave(); wgPass(); return; }
     const free = Lib.layoutFindFree({ w: s.w, h: s.h }, others, wgGut); // 저장된 자리가 겹치거나 여백에 안 들어가면 오른쪽→왼쪽 여백 위에서부터 빈자리를 찾는다
-    if (!free) { s.open = false; wgSave(); wgPass(); wgFlashNote(T('wg.nospace')); return; }
+    if (!free) { wgFlashNote(T('wg.nospace')); return; } // 저장값 open 은 바꾸지 않는다(자동 접힘 위젯은 창이 넓어지면 원래 자리로 펴져야 한다)
     wgRel(id, free, free.side); wgSave(); wgPass();
   }
   function wgReset() { wgLayout = Lib.layoutDefaults(); if (wgStore) { try { localStorage.removeItem(Lib.LAYOUT_KEY); } catch (x) { /* 무시 */ } } wgPass(); }
@@ -809,26 +819,29 @@
     }
     colsEl.append(wgLayer);
   }
+  function wgSet(node, name, v) { if (node.getAttribute(name) !== v) node.setAttribute(name, v); }
   function wgLabels() { // 제목·개수·표지(문구가 바뀌거나 내용이 바뀔 때)
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); const c = wgChips.get(d.id); if (!e) continue;
       const t = d.title(); const n = d.list ? wgCountOf(d) : 0; const at = wgAttn(d); const r = wgRes[d.id]; const auto = !!(r && r.auto);
       if (e.ttl.textContent !== t) e.ttl.textContent = t;
       const ns = n > 0 ? String(n) : ''; if (e.cnt.textContent !== ns) e.cnt.textContent = ns;
-      e.sh.setAttribute('aria-label', t + (n > 0 ? ' ' + n : ''));
-      const xl = T('wg.fold.aria', { title: t }); e.x.setAttribute('aria-label', xl); e.x.title = xl;
-      e.dot.hidden = !at;
+      wgSet(e.sh, 'aria-label', t + (n > 0 ? ' ' + n : '')); // 매초 불리므로 값이 바뀔 때만 쓴다
+      const xl = T('wg.fold.aria', { title: t }); wgSet(e.x, 'aria-label', xl); wgSet(e.x, 'title', xl);
+      if (e.dot.hidden !== !at) e.dot.hidden = !at;
       if (c.cl.textContent !== t) c.cl.textContent = t;
       if (c.cn.textContent !== ns) c.cn.textContent = ns;
-      c.cd.hidden = !at; c.chip.classList.toggle('auto', auto);
-      c.chip.title = auto ? T('wg.autofold') : ''; c.chip.setAttribute('aria-label', t + (n > 0 ? ' ' + n : '') + (at ? ' · ' + T('ws.unread.aria') : '') + (auto ? ' · ' + T('wg.autofold') : ''));
-      c.chip.hidden = !!e.src.hidden && !(r && r.open); // 내용이 없는 위젯(예: 만든 파일 0개)은 칩도 숨긴다
+      if (c.cd.hidden !== !at) c.cd.hidden = !at;
+      if (c.chip.classList.contains('auto') !== auto) c.chip.classList.toggle('auto', auto);
+      wgSet(c.chip, 'title', auto ? T('wg.autofold') : ''); wgSet(c.chip, 'aria-label', t + (n > 0 ? ' ' + n : '') + (at ? ' · ' + T('ws.unread.aria') : '') + (auto ? ' · ' + T('wg.autofold') : ''));
+      const ch = !!e.src.hidden && !(r && r.open); if (c.chip.hidden !== ch) c.chip.hidden = ch; // 내용이 없는 위젯(예: 만든 파일 0개)은 칩도 숨긴다
     }
   }
   // @MX:ANCHOR [wg-pass] 창·저장값·내용이 바뀔 때 위젯 자리와 칩을 다시 맞춘다
   function wgPass() { // 멱등: 창 크기·저장값·내용·미리보기 칸이 바뀔 때마다 부른다
     if (!wgLayer) return;
     const r = colsEl.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;
+    if (wgDrag && (wgDrag.sw !== Math.floor(r.width) || wgDrag.sh !== Math.floor(r.height))) { wgUp(null, true); return; } // 끄는 중에 창 크기가 바뀌면 끌기를 취소하고 원래 자리로 되돌린다(wgUp 이 다시 맞춘다)
     const colW = Lib.layoutColW(r.width); colsEl.style.setProperty('--col-w', colW + 'px');
     wgGut = Lib.layoutGutters(r.width, r.height, colW);
     const lay = { v: 1, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; }
@@ -851,7 +864,7 @@
     e.preventDefault(); e.stopPropagation();
     const h = e.currentTarget; try { h.setPointerCapture(e.pointerId); } catch (z) { /* 무시 */ }
     const ent = wgEls.get(id);
-    wgDrag = { id, mode, pid: e.pointerId, sx: e.clientX, sy: e.clientY, from: { ...x.rect }, cur: { ...x.rect }, h, bad: false };
+    wgDrag = { id, mode, pid: e.pointerId, sx: e.clientX, sy: e.clientY, from: { ...x.rect }, cur: { ...x.rect }, h, bad: false, sw: wgGut.stageW, sh: wgGut.stageH };
     colsEl.classList.add('wg-dragging'); ent.sh.classList.add('drag');
     if (mode === 'move') { wgDropCol.hidden = false; wgDropCol.textContent = T('wg.dropcol'); Object.assign(wgDropCol.style, { left: wgGut.colX + 'px', top: '12px', width: wgGut.colW + 'px', height: Math.max(0, wgGut.stageH - 24) + 'px' }); }
     const mv = (ev) => wgMove(ev); const up = (ev) => wgUp(ev, false); const cancel = (ev) => wgUp(ev, true);
@@ -861,7 +874,8 @@
   function wgMove(e) {
     const d = wgDrag; if (!d || e.pointerId !== d.pid) return;
     const dx = e.clientX - d.sx; const dy = e.clientY - d.sy; const f = d.from;
-    d.cur = d.mode === 'move' ? { x: f.x + dx, y: f.y + dy, w: f.w, h: f.h } : { x: f.x, y: f.y, w: Math.max(Lib.LAYOUT_MIN_W, f.w + dx), h: Math.max(Lib.LAYOUT_MIN_H, f.h + dy) };
+    const SW = wgGut.stageW; const SH = wgGut.stageH; // 그리는 좌표는 무대 안으로 제한한다(칼럼 위로는 갈 수 있고, 거기서는 .bad 테두리와 덮개가 놓을 수 없음을 알린다)
+    d.cur = d.mode === 'move' ? { x: Math.max(0, Math.min(f.x + dx, SW - f.w)), y: Math.max(0, Math.min(f.y + dy, SH - f.h)), w: f.w, h: f.h } : { x: f.x, y: f.y, w: Math.max(Lib.LAYOUT_MIN_W, Math.min(f.w + dx, SW - f.x, wgGut[(wgRes[d.id] && wgRes[d.id].side) || 'R'].w)), h: Math.max(Lib.LAYOUT_MIN_H, Math.min(f.h + dy, SH - f.y)) };
     const ent = wgEls.get(d.id); Object.assign(ent.sh.style, { left: d.cur.x + 'px', top: d.cur.y + 'px', width: d.cur.w + 'px', height: d.cur.h + 'px' });
     const p = Lib.layoutPlaceDrop({ ...d.cur, from: f }, wgRects(d.id), wgGut);
     d.bad = !p.moved; ent.sh.classList.toggle('bad', d.bad); // 겹치게 놓으려는 동안 테두리 --neg
@@ -898,7 +912,13 @@
     if (wgStore) { try { wgLayout = Lib.layoutLoad(localStorage.getItem(Lib.LAYOUT_KEY)); } catch (x) { wgLayout = Lib.layoutDefaults(); } }
     if (init && init.uiOpen === 'layout') wgLayout.w.todo.open = true; // 시험 전용(MARU_APP_UI=layout): 기본 배치에 위젯 하나를 더 펼친다
     wgBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
-    $('read-appr').addEventListener('click', () => { const r = wgRes.inbox; if (r && r.open) { const sh = wgEls.get('inbox').sh; sh.classList.add('hl'); sh.scrollIntoView({ block: 'nearest' }); setTimeout(() => sh.classList.remove('hl'), 1200); } else wgToggle('inbox'); });
+    $('read-appr').addEventListener('click', () => {
+      if (!(wgRes.inbox && wgRes.inbox.open)) wgToggle('inbox');
+      const r = wgRes.inbox; if (!(r && r.open)) return; // 빈자리가 없어 펴지지 않았다(알림은 wgToggle 이 띄운다)
+      if (!$('prev').hidden && r.side === 'R') { prevClose(); wgPass(); } // 미리보기 칸이 열려 있으면 오른쪽 여백의 위젯이 숨으므로 미리보기 칸을 닫는다
+      const sh = wgEls.get('inbox').sh; if (sh.hidden) return;
+      sh.classList.add('hl'); sh.scrollIntoView({ block: 'nearest' }); setTimeout(() => sh.classList.remove('hl'), 1200);
+    });
     wgPass(); wgRefresh();
   }
   function refreshFoldLabels() { wgRefresh(); } // 화면 문구를 다시 채운 뒤 제목·칩 글을 다시 채운다

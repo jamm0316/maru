@@ -1507,6 +1507,9 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .rail .ws.kid::before,.rail .ws.kid:not(.last)::after{display:none}
 .rail .ws .sb{right:2px;top:2px;bottom:auto}
 .rail .ws-badge{position:absolute;left:4px;bottom:-2px;margin:0;padding:0 5px;font-size:10px;line-height:14px;border-radius:7px;order:0}
+.rail .ws .na{position:absolute;left:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--rowbg);pointer-events:none}
+.ws-cnote{position:fixed;z-index:60;max-width:320px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--box2);color:var(--soft);font-size:12px;line-height:1.4;box-shadow:var(--shadow-1);pointer-events:none}
+.ws-cnote[hidden]{display:none}
 .rail .ws-edit{position:fixed;z-index:60;width:200px;height:32px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--box2);color:var(--ink);box-shadow:var(--shadow-1)}
 .rail #workspaces{max-height:none}
 .rail .ws-main .col{display:none}
