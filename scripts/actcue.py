@@ -79,7 +79,10 @@ def main(argv):
         except Exception: pass
     try:
         import sections
-        parts.append(sections.for_text(data, home, lang, sid, cwd, cmd))   # CLAUDE.md 절 본문(명령에 단서 낱말이 있을 때)
+        # 서브에이전트의 Bash 호출(agent_id 있음)은 기록을 따로 두어, 주 세션이 같은 절을 못 받는 일이 없게 한다
+        aid = str(inp.get("agent_id") or "")
+        ssid = (sid + "-" + aid)[:80] if aid and SESSION_RE.fullmatch(aid) else sid
+        parts.append(sections.for_text(data, home, lang, ssid, cwd, cmd))   # CLAUDE.md 절 본문(명령에 단서 낱말이 있을 때)
     except Exception:
         pass
     text = "\n".join(p for p in parts if p)

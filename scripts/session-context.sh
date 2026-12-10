@@ -12,6 +12,8 @@ MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
 unset MARU_LIB_SOFT
 cwd=$(printf '%s' "$input" | jq -r '.cwd // empty | tostring' 2>/dev/null)
 sid=$(printf '%s' "$input" | jq -r '.session_id // empty | tostring' 2>/dev/null)
+# 압축·clear 뒤에는 CLAUDE.md 절(prompts/sections)이 컨텍스트에서 사라지므로 그 세션의 「실림」 기록을 지워 다시 싣게 한다(R37)
+case $sid in ''|*[!0-9A-Za-z_-]*) ;; *) [ -n "${MARU_DATA:-}" ] && rm -f "$MARU_DATA/state/sections/$sid" ;; esac
 # 아래 heredoc 은 파이썬 본문이다. 앵커 자리 `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` 가 그 안에 있어 heredoc 바로 위에 둔다.
 # @MX:ANCHOR [mem-session-context] 세션 시작 컨텍스트의 크기 상한과 출력 구성(heredoc 안 TOTAL_CAP)
 # @MX:SPEC docs/specs/memory-loop.md
