@@ -90,8 +90,24 @@
   // @MX:SPEC docs/specs/ui-theme.md
   function termTheme() {
     const bg = cssVar('--panel');
-    return { background: bg, foreground: cssVar('--ink'), cursor: cssVar('--or'), cursorAccent: bg, selectionBackground: cssVar('--term-sel') };
+    return { background: bg, foreground: cssVar('--ink'), cursor: cssVar('--accent2'), cursorAccent: bg, selectionBackground: cssVar('--term-sel') };
   }
+  // @MX:ANCHOR [ui-theme-apply] 화면 모드('dark'|'light'|'system')를 <html data-theme> 에 적용한다
+  // @MX:SPEC docs/specs/ui-theme.md
+  const THEME_KEY = 'maru.theme.v1';
+  const themeMq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  function themeMode() { let v = 'system'; try { v = localStorage.getItem(THEME_KEY) || 'system'; } catch (x) { v = 'system'; } return v === 'dark' || v === 'light' ? v : 'system'; }
+  function themeResolve(mode) { return mode === 'dark' || mode === 'light' ? mode : (themeMq && themeMq.matches ? 'light' : 'dark'); }
+  function applyTheme(mode, persist) {
+    const r = themeResolve(mode);
+    document.documentElement.setAttribute('data-theme', r);
+    if (persist) { try { localStorage.setItem(THEME_KEY, mode === 'dark' || mode === 'light' ? mode : 'system'); } catch (x) { /* 저장 실패는 이번 실행만 */ } }
+    for (const e of terms.values()) e.term.options.theme = termTheme();
+    try { window.maru.setWinTheme(r); } catch (x) { /* 창 바탕색은 부가 */ }
+    return r;
+  }
+  if (themeMq && themeMq.addEventListener) themeMq.addEventListener('change', () => { if (themeMode() === 'system' && !themeDev) applyTheme('system', false); });
+  let themeDev = null;
   // @MX:ANCHOR [ui-term-create] 글자 크기 14 와 테마를 넣어 터미널을 만든다
   // @MX:SPEC docs/specs/ui-theme.md
   function createTerm(id) {

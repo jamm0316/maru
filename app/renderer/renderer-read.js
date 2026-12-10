@@ -72,7 +72,7 @@
     });
     return cp;
   }
-  function mmColors() { const o = {}; for (const k of Lib.MERMAID_COLOR_KEYS) o[k] = cssVar('--' + k); return Lib.mermaidColors(o); }
+  function mmColors() { const o = {}; for (const k of Lib.MERMAID_COLOR_KEYS) o[k] = cssVar(k === 'or' ? '--accent' : '--' + k); return Lib.mermaidColors(o); }
   function readMermaid(b, key) {
     const text = b.text;
     const old = key ? mmBoxes.get(key) : null;

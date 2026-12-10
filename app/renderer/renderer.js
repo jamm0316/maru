@@ -80,6 +80,12 @@
     g.append(item(T('lang.ko'), 'menuitemradio', () => setLang('ko'), lang === 'ko'), item(T('lang.en'), 'menuitemradio', () => setLang('en'), lang === 'en'));
     m.append(g);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    const tg = el('div', 'grp'); tg.setAttribute('role', 'group'); tg.setAttribute('aria-label', T('menu.theme'));
+    tg.append(el('div', 'mlabel', T('menu.theme')));
+    const tm = themeMode();
+    for (const k of ['system', 'dark', 'light']) tg.append(item(T('theme.' + k), 'menuitemradio', () => applyTheme(k, true), tm === k));
+    m.append(tg);
+    m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
     if (profile) m.append(item(T('menu.firstMeeting'), 'menuitem', startMeet));
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
@@ -1153,7 +1159,9 @@
       if (I18N.isLang(init.uiLang)) lang = init.uiLang; // 시험 전용(MARU_APP_LANG, 개발 실행 + MARU_APP_UI=memory|memgraph): 프로필·설정은 바꾸지 않고 화면 언어만
       if (init.uiUnsorted === true) unsortedOpen = true; // 시험 전용(MARU_APP_UNSORTED=open)
       if (init.uiDoneOpen === true) doneOpen = true; // 시험 전용(MARU_APP_DONE=open)
+      if (init.uiTheme === 'dark' || init.uiTheme === 'light') themeDev = init.uiTheme; // 시험 전용(MARU_APP_THEME): 저장하지 않고 이번 실행 모드만
     }
+    applyTheme(themeDev || themeMode(), false);
     applyStatic();
     initCols(init); initRead(init);
     if (homeNotice) { $('home-warn').textContent = T('home.warn.' + homeNotice); $('home-warn').hidden = false; }

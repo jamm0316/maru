@@ -1212,7 +1212,7 @@ t('LOGO 도안: 135 타일, 지정한 반지름·선 굵기, 헤더 SVG 와 일�
   const tray = L.logoShapesSvg('#000000', 'tray');
   assert.ok(!tray.includes('stroke-dasharray') && (tray.match(/<circle/g) || []).length === 2); // 고리 + 점만
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  assert.ok(html.includes(L.logoShapesSvg('var(--or)', 'mark')), '헤더 SVG 가 도안과 다름(색은 --or 변수)');
+  assert.ok(html.includes(L.logoShapesSvg('var(--accent)', 'mark')), '헤더 SVG 가 도안과 다름(색은 --accent 변수)');
   assert.ok(mark.includes(L.LOGO.color));
 });
 const runRing = (st, ms, mode, step = 16) => { let s = st; for (let t0 = 0; t0 < ms; t0 += step) s = L.stepRing(s, step, mode); return s; };

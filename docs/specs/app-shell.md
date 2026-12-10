@@ -129,7 +129,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 시험·캡처용(개발 실행에서만): `MARU_APP_SMOKE`(pty 출력과 화면 그리기를 확인하고 종료. 15초 안에 못 하면 실패), `MARU_APP_SHOT`(스모크 때 PNG 저장 경로), `MARU_APP_WINSIZE`(예: `900x560`), `MARU_APP_COLS`(좌우 패널 너비), `MARU_APP_UI`(화면 모드 이름 목록은 main.js 의 `TEST_UI`), `MARU_APP_FX=1`(가짜 작업 공간 3개, 시험용 `MARU_HOME` 필요), `MARU_APP_TALK`, `MARU_APP_USAGE`, `MARU_APP_RC`, `MARU_APP_SESS`, `MARU_APP_CTX`, `MARU_APP_CONSENT`, `MARU_APP_LANG`, `MARU_APP_SETUP_STEP`, `MARU_APP_SETUP_CLAUDE`, `MARU_APP_UNSORTED`, `MARU_APP_DONE`, `MARU_APP_USERDATA`, `MARU_APP_MANAGED_HOME` 와 `MARU_APP_PAYLOAD`(둘 다 있어야 payload 사용), `MARU_APP_CAL_HELPER`.
 - 업데이트: `MARU_UPDATE_REPO`(패키징 앱은 무시), `package.json` 의 `maru.updateRepo` 와 `maru.updatePublicKey`.
 - IPC 핸들러(`ipcMain.handle/on` 줄 111개)의 채널 이름은 `pty:*`, `ws:*`, `panels:get`, `todos:*`, `projects:*`, `days:*`, `settings:*`, `profile:*`, `update:*`, `setup:*`, `read:*`, `files:*`, `child:*`, `sub:*`, `inbox:*` 등이다. 전체 이름은 `preload.js` 에서 찾는다.
-- 창: 기본 1440x900, 최소 900x560, 바탕색은 `WIN_BG`(#0B0B0C, 팔레트의 `--bg` 와 같다).
+- 창: 기본 1440x900, 최소 900x560, 바탕색은 `WIN_BG`(#0A0A0D, 팔레트 블랙의 `--bg` 와 같다. 화이트는 `WIN_BG_LIGHT` #FFFFFF, ui-theme R2).
 - 업데이트 동작: 앱은 릴리스 서버에서 DMG, `SHA256SUMS`, `SHA256SUMS.sig` 를 받는다. ed25519 서명을 먼저 검증하고 체크섬을 대조한다. 허용 호스트는 고정 목록이다. 설치는 교체 헬퍼가 하고 실패하면 되돌린다. 저장소 갱신은 `git pull --ff-only` 만 쓴다. 머리줄 「기억 보기」 오른쪽의 「업그레이드」 단추(#upgrade-btn)는 panels:get 의 updateAvailable 이 참일 때만 보인다(앱 새 판 또는 저장소 뒤처짐). 단추는 팝오버만 열고 받기·설치를 시작하지 않는다. 시작 때와 6시간마다 도는 확인은 저장소를 fetch 한다. 확인이 error 를 돌려주면 마지막으로 성공한 확인의 결과를 유지한다(none·unconfigured 는 단추를 지운다). 손으로 확인하려면 사용자 메뉴 「업그레이드 확인」을 누른다. 설치 결과 알림은 사용자 칩의 점으로 보인다.
 
 ## 시험

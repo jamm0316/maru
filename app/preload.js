@@ -95,6 +95,8 @@ contextBridge.exposeInMainWorld('maru', {
   // ⌘숫자(main 메뉴): 'workspace'|'project' 와 id 문자열만 받는다
   onGoto: (cb) => { ipcRenderer.on('ui:goto', (_e, kind, id) => cb(String(kind), String(id))); },
   notifyRendered: () => ipcRenderer.send('app:rendered'),
+  // 화면 모드가 정해지면 창 바탕색을 맞춘다: 'dark'|'light' 한 문자열만 보낸다
+  setWinTheme: (mode) => ipcRenderer.send('win:theme', mode === 'light' ? 'light' : 'dark'),
   // 프로필·설정·업그레이드: URL·경로는 받지 않는다(키·불리언·짧은 문자열만)
   getProfile: () => ipcRenderer.invoke('profile:get'),
   setProfile: (patch) => {

@@ -135,7 +135,7 @@ const ko = {
   'ev.reflect.rollback': '회고 되돌림(변경 폐기)', 'ev.reflect.quests': '새 퀘스트 {n}개 도착',
   // 사용자 칩·메뉴
   'user.chip.aria': '사용자 메뉴', 'user.chip.aria.notice': '사용자 메뉴, 업그레이드 결과 알림 있음', 'menu.upgrade': '업그레이드 확인',
-  'menu.aria': '사용자 메뉴', 'menu.settings': '설정', 'menu.language': '언어', 'menu.rename': '이름 바꾸기', 'menu.version': '버전 {v}',
+  'menu.aria': '사용자 메뉴', 'menu.settings': '설정', 'menu.language': '언어', 'menu.theme': '화면', 'theme.system': '시스템', 'theme.dark': '블랙', 'theme.light': '화이트','menu.rename': '이름 바꾸기', 'menu.version': '버전 {v}',
   'menu.terminal': '터미널', 'menu.restart': '터미널 다시 시작', 'menu.openSettings': '설정…',
   'menu.rc': '원격 켜기/끄기',
   'rc.label.off': '원격', 'rc.label.on': '원격 켜짐', 'rc.label.turning-on': '연결 중…', 'rc.label.turning-off': '끊는 중…', 'rc.label.unknown': '원격 확인 중',
@@ -501,7 +501,7 @@ const en = {
   'ev.reflect.commit': 'Reflection done · memory updated', 'ev.reflect.noChange': 'Reflection · no changes',
   'ev.reflect.rollback': 'Reflection rolled back (changes discarded)', 'ev.reflect.quests': ['{n} new task arrived', '{n} new tasks arrived'],
   'user.chip.aria': 'User menu', 'user.chip.aria.notice': 'User menu, upgrade result available', 'menu.upgrade': 'Check for upgrades',
-  'menu.aria': 'User menu', 'menu.settings': 'Settings', 'menu.language': 'Language', 'menu.rename': 'Change name', 'menu.version': 'Version {v}',
+  'menu.aria': 'User menu', 'menu.settings': 'Settings', 'menu.language': 'Language', 'menu.theme': 'Appearance', 'theme.system': 'System', 'theme.dark': 'Black', 'theme.light': 'White','menu.rename': 'Change name', 'menu.version': 'Version {v}',
   'menu.terminal': 'Terminal', 'menu.restart': 'Restart Terminal', 'menu.openSettings': 'Settings…',
   'menu.rc': 'Toggle Remote Control',
   'rc.label.off': 'Remote', 'rc.label.on': 'Remote on', 'rc.label.turning-on': 'Connecting…', 'rc.label.turning-off': 'Disconnecting…', 'rc.label.unknown': 'Remote: checking',
