@@ -237,7 +237,7 @@ ipcMain.handle('squads:request-create', (e, text) => {
 // 출력의 `+|태그|슬러그|제목` 줄은 셸의 `maru project add` 로 등록하고(앱은 projects.txt 를 쓰지 않는다, R1), `<id>|…` 줄은 answer.txt 로 둔다.
 // 반영은 갱신 때 checkSortAnswer 가 한다(새로 등록한 프로젝트가 목록에 들어온 뒤). 일지·할 일 파일(셸 소유)은 고치지 않는다.
 const sortDir = () => path.join(ROOT, 'data', 'state', 'sort');
-const SORT_TIMEOUT_MS = 300000; // claude -p 하드 제한(회고와 같은 5분)
+const SORT_TIMEOUT_MS = 600000; // claude -p 하드 제한(한 묶음 100건은 보통 1~2분, 다른 claude 가 함께 돌 때를 넉넉히)
 const SORT_OUT_MAX = 256 * 1024;
 let sortRunning = false;
 // @MX:WARN 아래 claude -p 에 도구를 주지 않는다(--tools ""). 목록의 글은 데이터이고, 모델은 답 줄만 낸다
@@ -262,14 +262,22 @@ function runSortModel(bin, prompt) {
     } catch { fin(-2); }
   });
 }
-const SORT_ROUNDS_MAX = 10; // 한 번 누름에 도는 묶음 수 상한(300건씩, 3000건)
+const SORT_ROUNDS_MAX = 30; // 한 번 누름에 도는 묶음 수 상한(100건씩, 3000건)
+// 묶음마다 한 줄 기록: data/logs/sort.log(앱이 쓰는 파일, 256KB 넘으면 .1 로 밀어낸다). 실패 까닭을 나중에 볼 수 있게
+function sortLog(line) {
+  try {
+    const dir = path.join(ROOT, 'data', 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const f = path.join(dir, 'sort.log');
+    try { if (fs.statSync(f).size > 256 * 1024) fs.renameSync(f, `${f}.1`); } catch { /* 없음 */ }
+    fs.appendFileSync(f, `${new Date().toISOString()} ${line}\n`, { mode: 0o600 });
+  } catch { /* 기록 실패는 분류를 막지 않는다 */ }
+}
 let sortBatch = null; // 뒤에서 도는 동안 checkSortAnswer 가 남기는 묶음 결과(알림은 실행이 끝날 때 한 번)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 한 번 누르면 남은 것이 없어질 때까지 묶음(300건)을 이어서 돌린다. 한 실행에서 넘긴 id 는 다시 넘기지 않는다(답하지 않은 항목만 되풀이하지 않게)
 async function sortInBackground(first) {
   const fail = (reason) => WS.sendToRenderer('proj:sorted', { ok: false, reason });
   const bin = await SYS.resolveClaude();
-  if (!bin) { fail('claude'); return; }
+  if (!bin) { sortLog('claude not found'); fail('claude'); return; }
   const ins = L.readRegular(path.join(ROOT, 'prompts', 'unsorted-sort.md'), 64 * 1024, false);
   if (!ins || ins.truncated) { fail('run'); return; }
   const tot = { moved: 0, hidden: 0, added: 0, left: 0 }; const tried = new Set();
@@ -279,7 +287,8 @@ async function sortInBackground(first) {
     for (const x of snap.items) tried.add(x.id);
     WS.sendToRenderer('proj:sort-progress', { round, done: tot.moved + tot.hidden, n: snap.items.length, more: snap.left | 0 });
     if (round > 1 && !L.writeJsonAtomic(path.join(sortDir(), 'snapshot.json'), { made: new Date().toISOString(), ...snap }, 'sort-snapshot')) { err = 'save'; break; }
-    const r = await runSortModel(bin, L.buildSortPrompt(ins.text, snap));
+    const t0 = Date.now(); const r = await runSortModel(bin, L.buildSortPrompt(ins.text, snap));
+    sortLog(`round=${round} items=${snap.items.length} rc=${r.code} ms=${Date.now() - t0} out=${r.out.length}${r.code === -1 ? ' timeout' : ''}`);
     if (r.code !== 0) { err = 'run'; break; }
     const o = L.parseSortOutput(r.out, new Set(snap.items.map((x) => x.tag)));
     for (const a of o.adds) { // 셸이 검증·잠금·기록한다(인자 정확히 셋, 고정 argv). 이미 있는 프로젝트면 거부되고 그 키는 그대로 쓴다
@@ -296,7 +305,8 @@ async function sortInBackground(first) {
     }
     checkSortAnswer(); // 그래도 남았으면 여기서 반영한다(답 파일이 없으면 아무 일도 없다)
     const b = sortBatch; sortBatch = null;
-    if (!b || !b.ok) { err = 'save'; break; }
+    if (!b || !b.ok) { err = 'save'; sortLog(`round=${round} apply failed`); break; }
+    sortLog(`round=${round} moved=${b.moved} hidden=${b.hidden} left=${b.left} adds=${o.adds.length}`);
     tot.moved += b.moved; tot.hidden += b.hidden; tot.left += Math.max(0, snap.items.length - b.moved - b.hidden);
     snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list, skip: tried });
   }
