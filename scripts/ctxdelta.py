@@ -239,7 +239,7 @@ def save_state(data, sid, st):
         os.replace(tmp, p)
         cutoff = time.time() - STATE_KEEP_DAYS * 86400
         for n in os.listdir(d):
-            if n.endswith(".json"):
+            if n.endswith(".json") or n.endswith(".tmp"):
                 q = os.path.join(d, n)
                 try:
                     if os.lstat(q).st_mtime < cutoff: os.remove(q)
@@ -248,8 +248,8 @@ def save_state(data, sid, st):
         pass
 
 
-def new_state(dec, mem):
-    return {"v": 1, "dec": sorted(dec), "mem": mem, "shown": [], "cand": []}
+def new_state(dec, mem, keys=()):
+    return {"v": 1, "dec": sorted(dec), "mem": mem, "shown": [], "cand": [], "keys": sorted(keys)}
 
 
 # ---- 현재 상태 읽기
@@ -270,7 +270,11 @@ def snapshot(data, mem, home, sid, cwd, env_project):
     if not SID_RE.match(sid or ""): return
     tag = scope_tag(mem, cwd, env_project)
     decs, _keep, _files, mt = current(data, mem, tag, env_project)
-    save_state(data, sid, new_state({h12(l) for ls in decs.values() for l in ls}, mt))
+    st = new_state({h12(l) for ls in decs.values() for l in ls}, mt, decs.keys())
+    old = load_state(data, sid)   # resume 때 변경분 훅과 겹쳐도 이미 보인 검색·후보 기록은 지우지 않는다
+    if old:
+        st["shown"], st["cand"] = old["shown"], old["cand"]
+    save_state(data, sid, st)
 
 
 def candidates(data):
@@ -349,17 +353,20 @@ def delta(data, mem, home, lang, env_project, inp):
     cur_hashes = {h12(l) for ls in decs.values() for l in ls}
     state = load_state(data, sid)
     if state is None and not resume:
-        save_state(data, sid, new_state(cur_hashes, mt))   # 이 훅 이전에 시작한 세션: 기준선만 쓰고 조용히 넘어간다
+        save_state(data, sid, new_state(cur_hashes, mt, decs.keys()))   # 이 훅 이전에 시작한 세션: 기준선만 쓰고 조용히 넘어간다
         return ""
     ko = lang != "en"
     items = []
     seen_dec = set(state["dec"]) if state else set()
+    # 세션 도중 범위에 새로 들어온 프로젝트의 결정은 기준선만 잡고 내지 않는다(옛 결정이 변경분으로 쏟아지는 것을 막는다)
+    seen_keys = set(state["keys"]) if state and isinstance(state.get("keys"), list) else set(decs)
     if tag:
         own = env_project if env_project in decs else None
         order = ([own] if own else []) + [k for k in decs if k != own]
         for k in order:
             ls = decs[k]
             if state is None and k != own: continue
+            if state is not None and k not in seen_keys: continue
             new = [l for l in ls if h12(l) not in seen_dec] if state is not None else ls
             if state is None:
                 new = cut_lines(new[::-1], RESUME_DEC_CAP)[::-1]
@@ -392,7 +399,8 @@ def delta(data, mem, home, lang, env_project, inp):
         nd, nm = cur_hashes, mt
     else:
         nd, nm = (set(state["dec"]), state["mem"]) if state else (set(), mt)
-    save_state(data, sid, {"v": 1, "dec": sorted(nd), "mem": nm, "shown": shown[-20:], "cand": cand_seen[-40:]})
+    nk = sorted(decs) if tag else (state.get("keys", []) if state else [])
+    save_state(data, sid, {"v": 1, "dec": sorted(nd), "mem": nm, "shown": shown[-20:], "cand": cand_seen[-40:], "keys": nk})
     return out
 
 

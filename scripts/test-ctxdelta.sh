@@ -159,6 +159,18 @@ printf '# %s 일지\n\n## 09:00 proj (abcd0001)\n- [한 일] (5) @t 시험 작�
 out=$(CWD=$CWD; "$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-j","hook_event_name":"SessionStart","cwd":sys.argv[1]}))' "$CWD" | run_env -- bash "$REPO/scripts/session-context.sh")
 check "MARU_PROJECT 없이도 일지의 폴더 이름 블록으로 태그를 정해 그 절을 먼저" sh -c 'a=$(printf %s "$1" | grep -n "^## t$" | cut -d: -f1); b=$(printf %s "$1" | grep -n "^## maru$" | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]' _ "$out"
 rm -f "$MEM/journal/$TD.md"
+# 세션 도중 범위 태그가 처음 정해져도 옛 결정을 변경분으로 내지 않는다(검토 지적 1)
+evn() { "$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":sys.argv[1],"hook_event_name":sys.argv[2],"cwd":sys.argv[3],"prompt":"안녕"}))' "$1" "$2" "$CWD" | run_env -- bash "$HOOK"; }
+"$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-late","hook_event_name":"SessionStart","cwd":sys.argv[1]}))' "$CWD" | run_env -- bash "$REPO/scripts/session-context.sh" >/dev/null
+out=$(evn sid-late UserPromptSubmit)
+check "태그 없을 때 첫 턴 0바이트" [ -z "$out" ]
+printf '# %s 일지\n\n## 09:00 proj (abcd0001)\n- [한 일] (5) @t/alpha 시험 작업\n' "$TD" > "$MEM/journal/$TD.md"
+out=$(evn sid-late UserPromptSubmit)
+check "범위가 새로 생긴 턴에 옛 결정을 내지 않음" hasnt "$out" "D-1"
+mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-10): 새 결정'
+out=$(evn sid-late UserPromptSubmit)
+check "그 뒤 새 결정만 나옴" sh -c 'printf %s "$1" | grep -q "D-2" && ! printf %s "$1" | grep -q "D-1 "' _ "$out"
+rm -f "$MEM/journal/$TD.md"; mkdoc "$DOC" '- D-1 (2026-12-01): a'
 
 echo "== 낱말 검색(배포 류 질문)"
 mkdoc "$DOC" '- D-1 (2026-12-01): 배포는 release 브랜치에서 체리픽한다'

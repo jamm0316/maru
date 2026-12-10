@@ -114,7 +114,7 @@ doctor() {
       warn "settings.json 에서 SessionEnd + reflect.sh 를 찾지 못함(install.sh 참고)"
     fi
     # 변경분 훅(UserPromptSubmit·SessionStart resume): 앱 업데이트는 install.sh 를 자동으로 다시 돌리지 않는다. 빠졌으면 설정 화면에서 설치를 다시 돌려야 한다.
-    if [ "$(grep -c 'context-delta\.sh' "$sj" 2>/dev/null)" -ge 2 ] && grep -q '"UserPromptSubmit"' "$sj" 2>/dev/null; then
+    if [ "$(grep -o 'context-delta\.sh' "$sj" 2>/dev/null | wc -l)" -ge 2 ] && grep -q '"UserPromptSubmit"' "$sj" 2>/dev/null; then
       ok "변경분 훅(context-delta.sh)이 UserPromptSubmit·SessionStart 에 등록됨(문자열 검사)"
     else
       warn "변경분 훅(context-delta.sh)이 UserPromptSubmit·SessionStart(resume)에 모두 등록돼 있지 않음 -> 앱 설정의 설치 다시 실행 또는 bash install.sh"
