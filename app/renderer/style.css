@@ -1403,3 +1403,32 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .proj-cat.static{cursor:default}
 .proj-cat.static::before{content:none;width:0}
 .proj-cat.static:hover{border-color:var(--line2);color:var(--soft)}
+
+/* 예약: 왼쪽 열 카드와 상세. 상태는 기호와 글자를 함께 쓰고 색만으로 구분하지 않는다 */
+.sched-card{gap:6px}
+.sched-card[hidden]{display:none}
+.sched-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:6px 8px;cursor:pointer}
+.sched-row:hover{background:var(--box)}
+.sched-row[aria-current=true]{background:var(--sel)}
+.sched-row:focus-visible{outline:2px solid var(--or);outline-offset:-2px}
+.sched-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--box2);font-size:12px;color:var(--soft)}
+/* 안 읽음: 작업 공간 얼굴과 같은 고리(바탕색 틈 2px, --or 2px) */
+.sched-row.unread .sched-mark{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--or)}
+.sched-row.unread .sched-title{font-weight:700}
+.sched-main{display:flex;flex-direction:column;min-width:0}
+.sched-title{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sched-sub{font-size:11px;color:var(--mute);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+.sd-tog{align-self:flex-start}
+.sd-chip{font:inherit;font-size:12px;color:var(--soft);cursor:pointer}
+.sd-chip:hover,.sd-chip:focus-visible{color:var(--ink);border-color:var(--mute);outline:none}
+.sd-item{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:10px;background:var(--box)}
+.sd-item.notfit .sd-link,.sd-item.notfit .sd-why{color:var(--mute)}
+.sd-top{display:flex;align-items:center;gap:8px;min-width:0}
+.sd-new{color:var(--ink);font-size:11px}
+.sd-company{font-size:12px;color:var(--soft);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd-link{align-self:flex-start;font:inherit;font-size:14px;font-weight:600;text-align:left;color:var(--ink);background:transparent;border:0;padding:0;cursor:pointer;overflow-wrap:anywhere}
+.sd-link:hover,.sd-link:focus-visible{text-decoration:underline;outline:none}
+.sd-why{margin:0;padding-left:18px;font-size:13px;color:var(--soft);line-height:1.6;overflow-wrap:anywhere}
+.sd-foot{display:flex;justify-content:flex-end}
+.sd-nf{font-size:12px;padding:4px 10px}
+#sd-runs .pd-row .sched-mark{align-self:center}

@@ -10,6 +10,7 @@
     if (detailOpen && detailMode === 'project' && detail) renderDetail(false);
     if (detailOpen && detailMode === 'inbox' && inboxDet) renderInboxDetail(false);
     if (memView) memView.relabel();
+    schedKey = ''; schedSig = ''; renderSchedCard(); if (detailOpen && detailMode === 'schedule' && schedData) renderSchedDetail();
     renderCal(); if (detailOpen && detailMode === 'day' && dayData) renderDay(false);
     if (setRows) renderSettings();
     if (su.open) renderSetup(false);
@@ -299,7 +300,7 @@
   }
 
   // ---- 설정 시트 ----
-  const ROW_IDS = ['auth', 'hooks', 'dream', 'acc', 'screen', 'auto', 'cal', 'tg', 'mem'];
+  const ROW_IDS = ['auth', 'hooks', 'dream', 'acc', 'screen', 'auto', 'cal', 'tg', 'mem', 'sched'];
   const PANES = { openAccessibility: 'accessibility', openScreen: 'screen', openAutomation: 'automation', openCalendars: 'calendars' };
   let setRows = null; let setLoading = false; const rowNotes = {};
   function openSettings() {
@@ -370,11 +371,12 @@
         cb.addEventListener('change', async () => {
           cb.disabled = true; const want = cb.checked;
           const kind = r.toggle.kind;
-          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'wspv' ? window.maru.setWsPreview(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
-          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'wspv') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
+          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'wspv' ? window.maru.setWsPreview(want) : kind === 'sched' ? window.maru.setSchedulesPaused(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
+          if (kind === 'sched') syncSched();
+          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'wspv' && kind !== 'sched') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
           setLoading = false; loadSettings(false);
         });
-        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : 'cal.toggle'))); right.append(lab);
+        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : r.toggle.kind === 'sched' ? 'sched.toggle' : 'cal.toggle'))); right.append(lab);
       }
       if (r.action) {
         const b = el('button', 'btn', T('act.' + r.action)); b.type = 'button'; b.dataset.k = r.id; b.disabled = setLoading;
@@ -799,7 +801,7 @@
     closeMenu(false); closeUpdate(false);
     detailMode = 'day'; inboxDet = null; inboxDetSeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; detailOpen = true;
     dayKey = day; dayData = null; daySig = ''; daySeq++; clearTimeout(dayPendTimer);
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = true; if (memView) memView.hide();
+    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; if (memView) memView.hide();
     $('day-view').hidden = false;
     $('day-view').setAttribute('aria-label', T('day.aria'));
     $('dv-title').textContent = fmtIntl(ymdDate(day), { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
@@ -916,7 +918,7 @@
   function openMemory(initialMode) {
     if (detailOpen && detailMode === 'memory') return;
     detailMode = 'memory'; inboxDet = null; inboxDetSeq++; dayKey = null; daySeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; detailOpen = true;
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
+    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
     return memView.show(initialMode).then(() => $('mv-title').focus());
@@ -1141,6 +1143,129 @@
   window.maru.onMeet(() => { if (profile && !su.open) startMeet(); });
 
   // ---- 시작 ----
+  // ---- 예약: 왼쪽 열 카드와 가운데 상세. 바깥에서 온 글(공고 제목·근거·오류)은 textContent 로만, 링크는 main 이 다시 검사해 연다 ----
+  const SCHED_MARK = Lib.SCHED_MARKS;
+  let schedView = null; let schedSeq = 0; let schedKey = '';
+  let schedOpenId = null; let schedData = null; let schedSig = ''; let schedDetailSeq = 0;
+  async function syncSched() {
+    const my = ++schedSeq; let r = null;
+    try { r = await window.maru.getSchedules(); } catch (x) { r = null; }
+    if (!r || !Array.isArray(r.items) || my !== schedSeq) return;
+    schedView = r; renderSchedCard(); syncSchedConsent(r.consent);
+    if (detailOpen && detailMode === 'schedule' && schedOpenId) fetchSched(false);
+  }
+  function schedSub(it) {
+    const state = it.state === 'check' ? T('sched.state.check') : it.state === 'off' ? T('sched.state.off') : it.running ? T('sched.state.' + it.running) : it.next ? T('sched.state.next', { when: schedDate(it.next) }) : T('sched.state.paused');
+    return it.last ? state + ' · ' + T('sched.run.' + it.last.status) : state;
+  }
+  function renderSchedCard() {
+    if (!schedView) return;
+    const openId = detailOpen && detailMode === 'schedule' ? schedOpenId : null;
+    const key = JSON.stringify([lang, schedView.paused, schedView.items, openId]);
+    if (key === schedKey) return;
+    schedKey = key;
+    $('sched-card').hidden = !schedView.items.length;
+    $('sched-paused').hidden = !schedView.paused;
+    const list = $('sched-list'); const had = list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
+    list.replaceChildren();
+    for (const it of schedView.items) {
+      const wrap = el('div'); wrap.setAttribute('role', 'listitem');
+      const b = el('button', 'sched-row' + (it.unread ? ' unread' : '')); b.type = 'button'; b.dataset.id = it.id;
+      if (it.id === openId) b.setAttribute('aria-current', 'true');
+      const mark = el('span', 'sched-mark', it.state === 'check' ? '!' : it.last ? SCHED_MARK[it.last.status] : '·'); mark.setAttribute('aria-hidden', 'true');
+      const main = el('span', 'sched-main'); main.append(el('span', 'sched-title', it.title), el('span', 'sched-sub', schedSub(it)));
+      b.append(mark, main);
+      if (it.unread) b.append(el('span', 'sr-only', T('sched.unread')));
+      b.addEventListener('click', () => openSchedDetail(it.id));
+      wrap.append(b); list.append(wrap);
+      if (had === it.id) b.focus();
+    }
+  }
+  function openSchedDetail(id) {
+    closeMenu(false); closeUpdate(false);
+    detailMode = 'schedule'; detailOpen = true; schedOpenId = id; schedData = null; schedSig = '';
+    inboxDet = null; inboxDetSeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;
+    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true; if (memView) memView.hide();
+    $('sched-detail').hidden = false; $('sd-note').textContent = '';
+    for (const n of ['sd-state', 'sd-title', 'sd-meta']) $(n).textContent = '';
+    $('sd-links').replaceChildren(); $('sd-items').replaceChildren(); $('sd-runs').replaceChildren();
+    if (lastPanels) renderProjects(lastPanels.projects);
+    renderCal(); renderSchedCard();
+    return fetchSched(true);
+  }
+  async function fetchSched(first) {
+    const my = ++schedDetailSeq; const id = schedOpenId;
+    let d = null; try { d = await window.maru.scheduleDetail(id); } catch (x) { d = null; }
+    if (my !== schedDetailSeq || !detailOpen || detailMode !== 'schedule' || id !== schedOpenId) return;
+    if (!d) { closeDetail(true); return; }
+    const sig = JSON.stringify(d);
+    if (sig === schedSig && !first) return;
+    schedSig = sig; schedData = d; renderSchedDetail();
+    if (first) $('sd-title').focus();
+  }
+  function schedLinkButton(id, url, label, cls) {
+    const b = el('button', cls, label); b.type = 'button'; b.title = url;
+    b.addEventListener('click', () => { window.maru.openScheduleLink(id, url); });
+    return b;
+  }
+  function renderSchedDetail() {
+    const d = schedData; if (!d) return;
+    const had = $('sched-detail').contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    $('sched-detail').setAttribute('aria-label', T('sched.detail.aria'));
+    $('sd-title').textContent = d.title;
+    const st = $('sd-state');
+    st.className = 'pill ' + (d.state === 'check' ? 'need' : d.state === 'off' || d.paused ? 'unknown' : 'ok');
+    st.textContent = d.state === 'check' ? T('sched.state.check') : d.state === 'off' ? T('sched.state.off') : d.paused ? T('sched.state.paused') : d.running ? T('sched.state.' + d.running) : T('sched.state.on');
+    const meta = [];
+    if (d.days) meta.push(schedWhen(d.days, d.times));
+    if (d.paused) meta.push(T('sched.meta.paused')); else if (d.next) meta.push(T('sched.meta.next', { when: schedDate(d.next) }));
+    if (d.pending) meta.push(T('sched.meta.pending', { n: d.pending }));
+    $('sd-meta').textContent = meta.join(' · ');
+    const cb = $('sd-enabled'); cb.checked = d.enabled; cb.disabled = d.state === 'check';
+    if (d.state === 'check') $('sd-note').textContent = T('sched.check.note');
+    const links = $('sd-links'); links.replaceChildren();
+    if (!d.links.length) links.append(el('span', 'empty', T('sched.links.none')));
+    for (const l of d.links) links.append(schedLinkButton(d.id, l.url, l.company + ' ↗', 'chip sd-chip'));
+    const box = $('sd-items'); box.replaceChildren();
+    if (!d.items.length) box.append(el('div', 'empty', T('sched.items.none')));
+    d.items.forEach((it, i) => {
+      const row = el('div', 'sd-item' + (it.notFit ? ' notfit' : ''));
+      const top = el('div', 'sd-top');
+      if (it.isNew) { const dot = el('span', 'sd-new', '●'); dot.setAttribute('aria-hidden', 'true'); top.append(dot, el('span', 'sr-only', T('sched.new'))); }
+      top.append(el('span', 'pill sd-grade', T('sched.grade.' + it.grade)), el('span', 'sd-company', it.company));
+      const title = schedLinkButton(d.id, it.url, (it.title || it.url) + ' ↗', 'sd-link'); title.dataset.k = 'l' + i; title.setAttribute('aria-label', T('sched.link.open', { title: it.title || it.url }));
+      const why = el('ul', 'sd-why'); for (const r of it.reasons) why.append(el('li', '', r));
+      const foot = el('div', 'sd-foot');
+      const nf = el('button', 'btn ghost sd-nf', T(it.notFit ? 'sched.notfit.on' : 'sched.notfit')); nf.type = 'button'; nf.dataset.k = 'n' + i;
+      nf.setAttribute('aria-pressed', String(it.notFit)); nf.setAttribute('aria-label', T('sched.notfit.aria', { title: it.title || it.url }));
+      nf.addEventListener('click', async () => {
+        nf.disabled = true;
+        let r = null; try { r = await window.maru.setScheduleNotFit(d.id, it.url, !it.notFit); } catch (x) { r = null; }
+        if (!r || !r.ok) { $('sd-note').textContent = T('sched.fail'); nf.disabled = false; return; }
+        fetchSched(false);
+      });
+      foot.append(nf);
+      row.append(top, title, why, foot); box.append(row);
+    });
+    const runs = $('sd-runs'); runs.replaceChildren();
+    if (!d.runs.length) runs.append(el('div', 'empty', T('sched.run.none')));
+    for (const r of d.runs) {
+      const row = el('div', 'pd-row'); const mark = el('span', 'sched-mark', SCHED_MARK[r.status]); mark.setAttribute('aria-hidden', 'true');
+      row.append(el('span', 'd', schedDate(r.at)), mark, el('span', 'k', T('sched.run.' + r.status)), el('span', 'x', r.errors.join(' · ')));
+      runs.append(row);
+    }
+    if (had) { const n = $('sched-detail').querySelector('[data-k="' + had + '"]'); if (n && !n.disabled) n.focus(); }
+  }
+  $('sd-close').addEventListener('click', () => closeDetail(true));
+  $('sd-enabled').addEventListener('change', async () => {
+    const cb = $('sd-enabled'); const want = cb.checked; cb.disabled = true;
+    let r = null; try { r = await window.maru.setScheduleEnabled(schedOpenId, want); } catch (x) { r = null; }
+    $('sd-note').textContent = r && r.ok ? '' : T('sched.fail');
+    schedSig = ''; await syncSched(); fetchSched(true);
+  });
+  window.maru.onSchedulesChanged(() => syncSched());
+  window.maru.onScheduleNote((n) => { if (['saved', 'invalid', 'full', 'store', 'stale'].includes(n.kind)) flashNote(T('sched.note.' + n.kind, { reason: typeof n.reason === 'string' ? n.reason.slice(0, 20) : '' })); });
+
   async function boot() {
     let init = null;
     try { init = await window.maru.getProfile(); } catch (e) { init = null; }
@@ -1163,6 +1288,7 @@
     suUnfinished = !!(sg && sg.unfinished);
     if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
     else if (init && init.uiOpen === 'welcome') { openNameDialog('onboard'); showWelcome('하나'); } // 시험 전용(MARU_APP_UI=welcome): 저장 없이 환영 단계를 연다
+    else if (init && /^sched/.test(init.uiOpen || '')) { /* 시험 전용(MARU_APP_UI=sched|schedcard|schedconsent): 이름 창 없이 지어낸 예약만 보인다 */ }
     else if (!profile) openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
@@ -1171,6 +1297,7 @@
     window.maru.updateNotice().then((n) => { if (n) { updNotice = n; $('upd-dot').hidden = false; } }).catch(() => {});
     syncWs().then(poll).then(() => { if (init && init.uiOpen === 'subnew') { const m = wsList.find((w) => w.sub === true); if (m) openSub(m.id, true); } if (init && init.uiOpen === 'project') openFirstProject(); if (init && init.uiOpen === 'day' && typeof init.uiDay === 'string') { devDayOpen = init.uiDayOpen === true; showDay(init.uiDay, 'title'); } if (init && (init.uiOpen === 'memory' || init.uiOpen === 'memgraph')) openMemory(init.uiOpen === 'memgraph' ? 'graph' : 'list'); if (init && init.uiOpen === 'memgraph' && I18N.isLang(init.uiLangSwitch)) setTimeout(() => { lang = init.uiLangSwitch; relabel(); }, 1500); // 시험 전용(MARU_APP_LANGSWITCH): 저장 없이 언어를 바꿔 relabel 경로를 확인
     if (init && init.uiOpen === 'memtoast') memToastShow([{ slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } }, { slug: 'recipe-import-script', type: 'project', name: 'Recipe import script', titles: { ko: '', en: '' } }], 0); // 시험 전용: 지어낸 기억 알림(사라지지 않는다)
+    if (init && init.uiOpen === 'sched') syncSched().then(() => openSchedDetail('robot-jobs')); // 시험 전용: 지어낸 예약의 상세를 연 채로 둔다
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다
     if (init && init.uiOpen === 'memupd') { memUpdList = [{ at: Date.now() - 240000, item: { slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } } }]; memUpdShow(0); } // 시험 전용(MARU_APP_UI=memupd): 회고 완료 알림(사라지지 않는다)
     if (init && init.uiOpen === 'memgraph' && (init.uiMemZoom || init.uiMemSel || init.uiMemHover)) setTimeout(() => memView.devPose({ zoom: Number(init.uiMemZoom) || 0, sel: init.uiMemSel === true, hover: init.uiMemHover === true }), 600); if (init && init.uiOpen === 'inbox') { setNotifsOpen(true); $('inbox').scrollIntoView({ block: 'end' }); } if (init && (init.uiOpen === 'wsmenu' || init.uiOpen === 'wsrename' || init.uiOpen === 'wsdrag')) openWsDev(init.uiOpen); }); // 시험 전용(MARU_APP_UI=project): 화면 확인용으로 상세를 연 채 둔다

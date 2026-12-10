@@ -14,7 +14,7 @@ const fail = (m) => { console.error('bundle check FAILED: ' + m); process.exit(1
 const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
 for (const e of pkg.build.extraResources) if (!fs.existsSync(path.join(res, e.to))) fail('missing ' + e.to);
 // 2) 꼭 있어야 하는 파일 + VERSION
-for (const f of ['VERSION', 'CLAUDE.md', 'CLAUDE.en.md', 'squads-en/dev/squad.md', 'prompts/reflect-prompt.en.md', '.claude/skills/first-meeting/SKILL.md', 'scripts/maru-status.sh']) {
+for (const f of ['VERSION', 'CLAUDE.md', 'CLAUDE.en.md', 'squads-en/dev/squad.md', 'prompts/reflect-prompt.en.md', '.claude/skills/first-meeting/SKILL.md', 'scripts/maru-status.sh', 'scripts/schedule_run.py', 'scripts/schedule_cli.py']) {
   if (!fs.existsSync(path.join(payload, f))) fail('payload missing ' + f);
 }
 // 3) 실행 비트

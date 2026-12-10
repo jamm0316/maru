@@ -414,10 +414,34 @@
   // ---- 하위 세션 동의 창: main 이 상태를 가진다(토큰은 한 번만 유효). 폴더·제목·맡길 내용 전체를 textContent 로만 보여 준다 ----
   let consentTok = null;
   let consentAnswering = null; // 답을 main 에 보냈고 아직 돌아오지 않은 토큰
+  // 창은 한 칸이다: 하위 세션과 예약의 대기 중인 보기를 모아 두고 Lib.consentSlot 이 고른 것만 연다
+  let consentChildView = null; let consentSchedView = null;
+  let consentShownAt = 0; let consentArmTimer = null;
   function syncConsent(v) {
+    consentChildView = v && typeof v.token === 'string' && typeof v.folder === 'string' && typeof v.brief === 'string' ? v : null;
+    consentShow();
+  }
+  function syncSchedConsent(v) {
+    consentSchedView = v && typeof v.token === 'string' && Array.isArray(v.sources) && Array.isArray(v.links) ? v : null;
+    consentShow();
+  }
+  function consentShow() {
+    const shown = consentTok ? { kind: 'child', token: consentTok } : schedTok ? { kind: 'sched', token: schedTok } : null;
+    if (!shown && (consentAnswering || schedAnswering)) return; // 방금 한 답이 main 에 닿기 전에는 새 창을 열지 않는다(같은 토큰을 다시 열지 않는다)
+    const next = Lib.consentSlot(shown, consentChildView && consentChildView.token, consentSchedView && consentSchedView.token);
+    if (shown && next && shown.kind === next.kind && shown.token === next.token) return;
+    if (shown) { consentTok = null; schedTok = null; closeModal($('dlg-consent')); }
+    if (next) (next.kind === 'child' ? openChildConsent : openSchedConsent)(next.kind === 'child' ? consentChildView : consentSchedView);
+  }
+  // 창을 새로 그린 뒤 잠깐 승인 단추를 잠근다(취소는 늘 된다)
+  function armConsent() {
+    const ok = $('cs-ok');
+    consentShownAt = Date.now(); ok.disabled = true;
+    clearTimeout(consentArmTimer);
+    consentArmTimer = setTimeout(() => { ok.disabled = false; }, Lib.CONSENT_ARM_MS);
+  }
+  function openChildConsent(v) {
     const dlg = $('dlg-consent');
-    if (!v || typeof v.token !== 'string' || typeof v.folder !== 'string' || typeof v.brief !== 'string') { if (consentTok) { consentTok = null; closeModal(dlg); } return; }
-    if (consentTok === v.token || consentAnswering === v.token) return; // 방금 답한 토큰은 IPC 가 돌아올 때까지 다시 열지 않는다(main 이 팀 목록을 다시 읽는 사이 ws:changed 가 와도)
     consentTok = v.token;
     $('cs-title').textContent = T('consent.title');
     $('cs-folder-k').textContent = T('consent.folder'); $('cs-folder').textContent = v.folder;
@@ -428,7 +452,7 @@
     paintTeams(v);
     $('cs-count').textContent = T('consent.count', { n: Number.isInteger(v.chars) ? v.chars : [...v.brief].length, m: Number.isInteger(v.lines) ? v.lines : v.brief.split('\n').length });
     const box = $('cs-brief'); box.scrollTop = 0;
-    $('cs-ok').disabled = false; $('cs-scroll').textContent = ''; // 맡길 내용을 끝까지 내리지 않아도 열 수 있다(사용자 요청). 처음 포커스가 취소라 Enter 로는 열리지 않는다
+    armConsent(); $('cs-scroll').textContent = ''; // 맡길 내용을 끝까지 내리지 않아도 열 수 있다(사용자 요청). 처음 포커스가 취소라 Enter 로는 열리지 않는다
     const atEnd = () => box.scrollTop + box.clientHeight >= box.scrollHeight - 2;
     const sync = () => { $('cs-scroll').textContent = atEnd() ? '' : T('consent.scroll'); }; // 아래에 내용이 더 있다는 안내만 보인다(단추는 잠그지 않는다)
     box.onscroll = sync;
@@ -469,11 +493,48 @@
     const sq = ans === 'open' ? consentSquad : null;
     consentTok = null; consentAnswering = tok; closeModal($('dlg-consent'));
     try { await window.maru.answerChildConsent(tok, ans, sq); } catch (x) { /* main 이 만료시킨다 */ }
+    consentChildView = null; // 남은 요청이 있으면(팀 목록이 바뀜) 다음 syncWs 가 다시 준다
     consentAnswering = null; // 돌아온 뒤에야 같은 토큰의 창(팀 목록이 바뀌어 다시 고르게 하는 경우)이 다시 열릴 수 있다
     syncWs();
   }
-  $('cs-ok').addEventListener('click', () => { if (!$('cs-ok').disabled) answerConsent('open'); });
-  $('cs-cancel').addEventListener('click', () => answerConsent('cancel'));
+  $('cs-ok').addEventListener('click', () => { if ($('cs-ok').disabled || !Lib.consentArmed(consentShownAt, Date.now())) return; if (schedTok) answerSched('open'); else answerConsent('open'); });
+  $('cs-cancel').addEventListener('click', () => { if (schedTok) answerSched('cancel'); else answerConsent('cancel'); });
+  // ---- 예약 확인: 같은 창을 쓰고 팀 칸은 숨긴다. 검사를 마친 값은 main 이 보내며 textContent 로만 그린다. 하위 세션 확인이 먼저다 ----
+  let schedTok = null; let schedAnswering = null;
+  function schedWhen(days, times) { return T('sched.meta', { days: T('sched.days.' + (days === 'weekdays' ? 'weekdays' : 'daily')), times: (Array.isArray(times) ? times : []).join(', ') }); }
+  function schedDate(ms) { return ms ? fmtIntl(new Date(ms), { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : ''; }
+  function schedBrief(v) {
+    const lines = ['[' + T('sched.dlg.sources') + ']'];
+    for (const s of v.sources) { lines.push(s.company + ' (' + s.type + ')  ' + s.url); if (s.match) lines.push('    ' + T('sched.dlg.match', { match: s.match })); }
+    if (v.links.length) { lines.push('', '[' + T('sched.dlg.links') + ']'); for (const l of v.links) lines.push(l.company + '  ' + l.url); }
+    lines.push('', '[' + T('sched.dlg.criteria') + ']', v.criteria);
+    return lines.join('\n');
+  }
+  function openSchedConsent(v) {
+    const dlg = $('dlg-consent');
+    schedTok = v.token;
+    $('cs-title').textContent = T(v.replace ? 'sched.dlg.replace' : 'sched.dlg.new');
+    $('cs-folder-k').textContent = T('sched.dlg.title'); $('cs-folder').textContent = v.title + ' (' + v.id + ')';
+    $('cs-what-k').textContent = T('sched.dlg.when'); $('cs-what').textContent = schedWhen(v.days, v.times) + ' · ' + T('sched.meta.next', { when: schedDate(v.next) });
+    $('cs-brief-k').textContent = T('sched.dlg.what'); $('cs-brief').textContent = schedBrief(v);
+    $('cs-count').textContent = T('sched.dlg.count', { n: v.sources.length, m: v.links.length });
+    $('cs-go').textContent = T('sched.dlg.go');
+    $('cs-team').hidden = true; $('cs-team-note').textContent = '';
+    $('cs-cancel').textContent = T('sched.dlg.cancel'); $('cs-ok').textContent = T(v.replace ? 'sched.dlg.ok.replace' : 'sched.dlg.ok');
+    const box = $('cs-brief'); box.scrollTop = 0;
+    armConsent();
+    box.onscroll = () => { $('cs-scroll').textContent = box.scrollTop + box.clientHeight >= box.scrollHeight - 2 ? '' : T('sched.dlg.scroll'); };
+    openModal(dlg, $('cs-cancel'), { closable: () => true, close: () => answerSched('cancel') }); // 처음 포커스는 취소
+    box.onscroll();
+  }
+  async function answerSched(ans) {
+    const tok = schedTok; if (!tok) return;
+    schedTok = null; schedAnswering = tok; closeModal($('dlg-consent'));
+    try { await window.maru.answerSchedule(tok, ans); } catch (x) { /* main 이 만료시킨다 */ }
+    consentSchedView = null;
+    schedAnswering = null;
+    syncSched();
+  }
   // ---- 하위 세션 직접 열기: 폴더는 main 의 선택창으로만(렌더러는 표시용 문자열과 한 번 쓰는 토큰만 받는다). 열기는 토큰·제목·내용·팀·알림 여부만 보낸다 ----
   const SB_MAX = 4000;
   const SB_MAC = /Mac/i.test(String(navigator.platform || navigator.userAgent || '')); // 열기 단축키: 맥은 ⌘Enter, 그 밖은 Ctrl+Enter
@@ -1118,7 +1179,7 @@
   async function openInboxDetail(kind, slug) {
     detailMode = 'inbox'; detailOpen = true; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;
     inboxDet = { kind, slug, loading: true }; const my = ++inboxDetSeq;
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = false; $('day-view').hidden = true; if (memView) memView.hide();
+    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = false; $('day-view').hidden = true; if (memView) memView.hide();
     $('id-note').textContent = '';
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal(); // 고른 날 강조·aria-pressed 를 바로 지운다
@@ -1388,7 +1449,7 @@
   });
 
   function openDetail(key) {
-    detailMode = 'project'; inboxDet = null; inboxDetSeq++; $('inbox-detail').hidden = true; $('day-view').hidden = true; dayKey = null; daySeq++; if (memView) memView.hide();
+    detailMode = 'project'; inboxDet = null; inboxDetSeq++; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true; dayKey = null; daySeq++; if (memView) memView.hide();
     detailKey = key; detailOpen = true; detail = null; detailSig = '';
     renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = false;
     $('pd-note').textContent = '';
@@ -1405,7 +1466,7 @@
   function closeDetail(refocus) {
     if (!detailOpen) return;
     detailOpen = false; detailKey = null; detail = null; detailSig = ''; detailSeq++; inboxDet = null; inboxDetSeq++; dayKey = null; daySeq++;
-    $('proj-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true; if (memView) memView.hide(); $('terminal').hidden = false; $('term-empty').hidden = wsList.length > 0; renderRc();
+    $('proj-detail').hidden = true; $('sched-detail').hidden = true; schedOpenId = null; $('inbox-detail').hidden = true; $('day-view').hidden = true; if (memView) memView.hide(); $('terminal').hidden = false; $('term-empty').hidden = wsList.length > 0; renderRc();
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
     showActive(false); // 숨겨 둔 동안 바뀐 크기를 다시 맞추고 그린다(pty 는 그대로 살아 있다)
@@ -1668,6 +1729,7 @@
   let lastKey = null;
   async function poll() {
     readTick(); // 읽기 화면이 켜진 활성 작업 공간만 대화를 받는다(끝을 기다리지 않는다)
+    syncSched();
     try {
       const p = await window.maru.getPanels();
       if (p) {
