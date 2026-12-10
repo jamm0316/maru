@@ -1424,8 +1424,8 @@
   function detailActions(d) {
     const acts = $('pd-actions'); acts.replaceChildren();
     const btn = (label, fn, cls, k) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', fn); acts.append(b); return b; };
-    if (d.kind === 'unclassified') { // 분류 안 된 작업: 같은 카테고리의 프로젝트로 옮기거나 목록에서 뺀다(일지 파일은 그대로)
-      const sb = btn(T('proj.act.sort'), () => openProjDialog('sort'), 'primary', 'sort'); if (!(d.sortTargets || []).length) sb.title = T('proj.sort.none');
+    if (d.kind === 'unclassified') { // 분류 안 된 작업: 마루가 기록마다 맞는 프로젝트를 찾아 나누거나(분류 안 된 작업 전체), 이 묶음을 목록에서 뺀다(일지 파일은 그대로)
+      const ab = btn(T('proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip');
       btn(T('proj.act.hide'), hideUnsorted, '', 'hide');
       return;
     }
@@ -1483,6 +1483,18 @@
     $('pd-note').textContent = res && (res.ok || res.reason === 'cancel') ? '' : projErr(res); // 취소는 오류가 아니다
     await poll(); fetchDetail(false);
   }
+  // 마루에게 분류 맡기기: main 이 목록 파일을 쓰고 마루 입력줄(읽기 화면이면 입력창 위 띠)에 고정 문장을 채운다. Enter 는 사용자가
+  let askSortBusy = false;
+  async function askMaruSort() {
+    if (askSortBusy || modalOpen()) return;
+    askSortBusy = true;
+    let res = null; try { res = await window.maru.askMaruSort(); } catch (x) { res = null; }
+    askSortBusy = false;
+    if (res && res.ok) { closeDetail(false); await syncWs(); if (res.held === true) readTa.focus(); else focusTerm(); projNote(T(res.held === true ? 'proj.sortAsk.held' : 'proj.sortAsk.ok', { n: res.n | 0 }), 8000); return; }
+    const reason = res && typeof res.reason === 'string' ? res.reason : 'fail';
+    $('pd-note').textContent = T(reason === 'empty' ? 'proj.sortAsk.empty' : reason === 'save' ? 'proj.err.save' : ['no-maru', 'not-ready', 'agent-busy', 'busy'].includes(reason) ? 'proj.new.err.' + reason : reason === 'no-term' ? 'proj.new.err.not-ready' : 'proj.new.err.fail');
+  }
+  window.maru.onProjSorted((r) => { projNote(r.ok ? T('proj.sortAsk.done', { m: r.moved | 0, h: r.hidden | 0, s: r.skipped | 0 }) : T('proj.sortAsk.bad'), 10000); poll(); });
   async function hideUnsorted() {
     if (!detail || detail.kind !== 'unclassified') return;
     let res = null; try { res = await window.maru.sortUnsorted(detail.key, ''); } catch (x) { res = null; }
