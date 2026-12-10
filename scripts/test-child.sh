@@ -1510,6 +1510,7 @@ out=$(DEC $'실패해야 함\n' t/da,t/db,t/dc); rc=$?
 checkall "decide: 한 문서의 제목 구조가 깨져 있으면 거부(rc=1)하고 나머지 문서도 바뀌지 않음" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)" '&&' cmp -s "$T/dec.db" "$(dec_doc db)" '&&' cmp -s "$T/dec.dc" "$(dec_doc dc)"
 out=$(DEC $'등록 안 됨\n' t/da,t/nope); rc=$?
 checkall "decide: 등록되지 않은 프로젝트가 하나라도 있으면 전체 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+checkall "decide: 거부되면 거부된 키를 밝히고 나머지 키로 다시 적는 명령을 안내" has "$out" "등록된 프로젝트가 아님" '&&' has "$out" "아무 문서도 바꾸지 않았다" '&&' has "$out" "maru decide t/da"
 # 쓰기 도중 실패: 둘째 문서 자리를 링크로 막아 ensure 가 거부하게 한다 → 첫째 문서가 되돌려짐
 rm -rf "$DATA/projects/t/dd"; ln -s "$T/elsewhere" "$DATA/projects/t/dd"; mkdir -p "$T/elsewhere"
 out=$(DEC $'쓰다 실패\n' t/da,t/dd); rc=$?
