@@ -1398,6 +1398,9 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .card.folded{gap:8px}
 /* 왼쪽 목록: 작업 공간과 프로젝트는 정해진 높이까지만 보이고 그 안에서 스크롤한다 */
 #workspaces{max-height:min(46vh,520px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding-right:2px}
+#workspaces>*{flex-shrink:0} /* 높이 제한 안에서 줄이 눌려 글씨가 겹치지 않게: 줄은 제 높이를 지키고 목록이 스크롤된다 */
+/* 창이 낮으면 작업 공간 줄은 이름만(상태는 강아지 옆 점으로 보인다). 마우스를 올리면 전체 경로·상태가 title 로 보인다 */
+@media (max-height:860px){.ws{min-height:34px}.ws-main{padding:5px 10px;gap:8px}.ws .dog{width:22px;height:22px;border-radius:6px}.ws .l2,.ws .l2.haspv,.ws .l3,.ws .wt,.ws .kbd{display:none}.ws.hassub .ws-main{padding-bottom:5px;padding-right:58px}.ws-sub{top:50%;bottom:auto;right:30px;transform:translateY(-50%)}}
 .proj-scroll{max-height:min(40vh,440px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding-right:2px}
 /* 완료 목록의 카테고리 머리글(접기 단추 아님) */
 .proj-cat.static{cursor:default}
