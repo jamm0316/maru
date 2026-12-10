@@ -1008,7 +1008,7 @@
     readActRender(); const boxOn = !readActEl.hidden && !comp; // 활동 상자가 보이면 작업 중 한 줄은 상자의 머리가 대신한다(답 대기 안내는 그대로)
     const whyTxt = wait ? readAskWhyTxt() : '';
     const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : busy && !boxOn ? T('read.busy') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
-    const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.kind !== 'ask' && m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
+    const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.kind === 'compact' && m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
     const cOn = sessSrc === 'compact' && !markShown; if (readCompactedEl.hidden === cOn) { const nr = readNearBottom(); readCompactedEl.textContent = T('read.compacted'); readCompactedEl.hidden = !cOn; if (nr && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; } else if (cOn && readCompactedEl.textContent !== T('read.compacted')) readCompactedEl.textContent = T('read.compacted'); // 압축을 마쳤다: 대화 끝에 흐린 한 줄(앱이 만든 줄. 다음 질문이 오면 표지가 죽어 사라진다)
     const near = readNearBottom(); const was = readStatusEl.hidden;
     readStatusEl.classList.toggle('wait', wait);

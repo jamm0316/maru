@@ -53,6 +53,7 @@
 - R39. 회고의 다이제스트(`digest.py --feedback`, 돌린 `.1` 도 읽는다, 반응의 `at` 초는 밀리초로 바꾼다)는 이 세션의 긍정 반응(👍·❤️·🎉·🙏, 답 시각별 마지막 상태가 켜짐)을 시각이 가장 가까운 답(10분 안)에 맞춰 그 턴 끝에 `[사용자 반응 …]` 줄로 넣는다. 이전 구간의 답이면 맨 앞에 그 턴의 마지막 답 300자와 함께 넣고, `--fb-seen`(`state/<sid>.fbseen`)으로 같은 반응을 다시 넣지 않는다. 이 파일은 회고가 성공했을 때만 앞으로 간다. 회고 지시문은 일화(요청 → 답 → 신호)와 세 신호(확인·승인·지적)로 잘된 방식도 기억하게 한다.
 - R40. 기억 머리말의 사용자 신호 키 `confirmed`(1~999 정수)와 `last_confirmed`(날짜), 출처 `react:YYYY-MM-DD` 를 검사한다. 상시 규칙의 사용자 근거(`enforce-always`)는 `react:<날짜>` 가 `data/state/feedback.jsonl`(과 돌린 `.1`)에 그날(UTC 또는 한국 날짜) 지금도 달려 있는 긍정 반응이 있을 때만 인정한다(`MARU_FEEDBACK`, 답마다 마지막 줄). 이 근거는 `user:` 출처보다 강하지 않다(파일은 같은 사용자 권한의 세션도 쓸 수 있다). 사용자가 그날 반응을 단 적이 없으면 막는 데까지만 한다. 검색기는 `confirmed` 2 이상이고 `last_confirmed` 가 60일 안인 기억의 점수를 확인 1번에 10%, 최대 30% 올린다.
 - R41. 행동 단서(`act:*`)는 기억의 설명(지킬 사실 한 문장)이 그 행동을 말할 때만 붙인다. 이전 스크립트는 How to apply 를 보지 않고, 회고 지시문은 지나가듯 나온 낱말로 붙이지 않게 한다.
+- R42. 변경분 훅(`ctxdelta.py`)이 세션에 실제로 넣은 항목(`compose` 가 돌려준 목록) 중 결정·기억 바뀜·일지 결정·결정 후보 넷이 하나 이상이고 상태 파일이 있었을 때(resume 전체 덤프·색인 줄·검색 블록만 있는 턴은 제외), `data/state/app/<session_id>.talk.jsonl` 이 이미 있으면(앱이 띄운 세션) 표지 한 줄 `{"v":1,"at":<초>,"role":"mark","kind":"relay","items":[{"k":"decision|memory|journal|candidate","t":"…"}],"more":n}` 을 `O_WRONLY|O_APPEND|O_NOFOLLOW`, 정규 파일 확인 뒤 한 번의 write 로 덧붙인다. 파일이 없거나 64MB 를 넘으면 하지 않는다(줄이기는 `talk-log.sh` 몫). `items` 는 8개까지(넘는 수는 `more`), `t` 는 `neutralize_body`·`defang_angle` 을 거친 한 줄 200자 이하이며 결정 후보는 안내 머리 없이 문장만 쓴다. 어떤 오류도 삼키고 훅의 출력과 종료 코드 0 은 그대로다.
 
 ## 흐름
 회고(세션 종료):
@@ -86,6 +87,7 @@
 | mem-journal-tick | scripts/journal-tick.sh | `INTERVAL=1800` | 세션 도중 회고를 30분 간격으로 띄운다 |
 | mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
 | mem-ctxdelta | scripts/ctxdelta.py | `TURN_CAP = 1600` | 변경분 주입의 상한·범위·상태 파일 형식(R24~R27) |
+| mem-ctxdelta-relay | scripts/ctxdelta.py | `def write_relay_mark(` | 앱 읽기 화면용 전달 표지 한 줄 덧붙이기(R42). 읽기 쪽은 reading-view R48 |
 | mem-enforce-always | scripts/memmeta.py | `def cmd_enforce_always(` | 상시 규칙 안전장치: 근거 없으면 scope 로, 15개·1,500자 상한(R29) |
 | mem-sections | scripts/sections.py | `SECTION_CAP = 9000` | CLAUDE.md 절 본문 주입의 상한·단서 일치·한 번만·보류(R37) |
 | mem-recall | scripts/recall.py | `K1, B_LEN = 1.2, 0.75` | 검색기의 점수 계수·문턱·턴 예산·캐시 형식(R27) |

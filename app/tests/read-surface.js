@@ -717,7 +717,18 @@ t('talkParse marks: 답한 질문 표지(kind ask)는 질문과 답만 담는다
   const long = marks(line({ qa: [{ q: '가'.repeat(900), a: '나'.repeat(900) + '\u001b[31m' }] }))[0].qa[0];
   assert.strictEqual([...long.q].length, L.TALK_ASK_Q_MAX); assert.strictEqual([...long.a].length, L.TALK_ASK_A_MAX); assert.ok(!long.a.includes('\u001b'));
   const rj = srcText('renderer/renderer.js');
-  assert.ok(rj.includes("if (m && m.kind === 'ask' && Array.isArray(m.qa)) return readAskedEl(m);") && rj.includes("readMarks.some((m) => m.kind !== 'ask' && m.at >= lastAt)"), '답한 질문 표지는 압축 표지로 세지 않는다');
+  assert.ok(rj.includes("if (m && m.kind === 'ask' && Array.isArray(m.qa)) return readAskedEl(m);") && rj.includes("readMarks.some((m) => m.kind === 'compact' && m.at >= lastAt)"), '답한 질문·전달 표지는 압축 표지로 세지 않는다');
+});
+t('talkParse marks: relay 전달 표지(R48) 해석·나쁜 k 버림·120자 자름', () => {
+  const user = JSON.stringify({ v: 1, at: 1700000000, role: 'user', text: '질문' });
+  const line = (o) => JSON.stringify(Object.assign({ v: 1, at: 1700000010, role: 'mark', kind: 'relay' }, o));
+  const marks = (...ls) => L.talkParse([user, ...ls].join('\n')).marks;
+  assert.deepStrictEqual(marks(line({ items: [{ k: 'decision', t: 'a: 결정\n둘째 줄' }, { k: 'memory', t: '기억 (바뀜)' }], more: 3 })), [{ at: 1700000010, kind: 'relay', items: [{ k: 'decision', t: 'a: 결정 둘째 줄' }, { k: 'memory', t: '기억 (바뀜)' }], more: 3 }]);
+  assert.deepStrictEqual(marks(line({ items: [{ k: 'bad', t: 'x' }, { k: 'journal', t: 5 }, null, { k: 'candidate', t: '후보' }, { k: 'decision', t: ' ' }] })), [{ at: 1700000010, kind: 'relay', items: [{ k: 'candidate', t: '후보' }], more: 0 }]);
+  for (const bad of [{}, { items: 'x' }, { items: [] }, { items: [{ k: 'x', t: 'y' }] }]) assert.deepStrictEqual(marks(line(bad)), []);
+  const long = marks(line({ items: [{ k: 'decision', t: '가'.repeat(300) + '\u001b[31m' }] }))[0].items[0].t;
+  assert.strictEqual([...long].length, 120); assert.ok(long.endsWith('…') && !long.includes('\u001b'));
+  assert.strictEqual(marks(line({ items: Array.from({ length: 12 }, () => ({ k: 'decision', t: 'x' })) }))[0].items.length, 8);
 });
 t('talkParse marks: 모르는 kind·at 이 수가 아님·깨진 줄은 버린다', () => {
   const r = L.talkParse([tl('user', '질문'), tm({ kind: 'other' }), tm({ kind: undefined }), tm({ at: '5' }), tm({ at: null }), tm({ at: -1 }), tm({ at: 0 }), '{깨짐 "mark"', tm({ role: 'mark2' }), tm({ at: 1700000099 })].join('\n'));
