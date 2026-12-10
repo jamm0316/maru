@@ -1434,13 +1434,14 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .prev-wrap{flex:0 0 var(--prev-w,480px);min-width:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid transparent;border-radius:12px;overflow:hidden;font-family:var(--sans);color:var(--ink)}
 .prev-wrap[hidden]{display:none}
 .prev-wrap.over{position:absolute;z-index:6;top:16px;bottom:16px;left:var(--prev-ol,16px);right:var(--prev-or,16px);width:auto}
-.prev-top{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.prev-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line)}
 .prev-top .read-x{flex:none;white-space:nowrap}
 .prev-h{flex:1 1 60px;min-width:0;display:flex;flex-direction:column}
 .prev-name{margin:0;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prev-name.gone{text-decoration:line-through;color:var(--mute)}
 .prev-sub{margin:0;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prev-tog{display:flex;gap:4px}
+.prev-top .prev-h{flex:1 1 140px}
 .prev-tog[hidden]{display:none}
 .cols.prev-noright .right-col,.cols.prev-noright .col-handle.r{display:none}
 .prev-top .read-x[aria-pressed="true"],.prev-sheets .read-x[aria-pressed="true"]{background:var(--box2);border-color:var(--ink)}
@@ -1452,6 +1453,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .prev-img{display:block;max-width:100%;height:auto;background:var(--bg);border-radius:8px}
 .prev-sheets{display:flex;gap:4px;overflow-x:auto;padding:0 0 8px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .prev-sheets .read-x{flex:none;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prev-sheets + .prev-frame{height:calc(100% - 44px)}
 .prev-frame{display:block;width:100%;height:calc(100% - 4px);min-height:320px;border:0;border-radius:8px;background:var(--on-shade)}
 .prev-table{max-height:none}
 .prev-table th{position:sticky;top:0;background:var(--panel)}
