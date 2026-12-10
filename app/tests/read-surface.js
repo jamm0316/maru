@@ -1727,11 +1727,10 @@ t('readCleanSend: 줄바꿈·탭·제어 문자·붙여넣기 표시 정리', ()
   assert.strictEqual(ok('a\x1b]0;t\x07b'), 'a]0;tb'); // ESC 가 지워져 OSC 도 힘이 없다
 });
 t('readCleanSend: 길이 경계·빈 글·문자열 아님', () => {
-  assert.strictEqual(L.READ_SEND_MAX, 16000);
-  assert.deepStrictEqual(L.readCleanSend('a'.repeat(16000)), { ok: true, text: 'a'.repeat(16000) });
-  assert.deepStrictEqual(L.readCleanSend('a'.repeat(16001)), { ok: false, reason: 'toolong' });
-  assert.deepStrictEqual(L.readCleanSend('a'.repeat(70000)), { ok: false, reason: 'toolong' });
-  assert.deepStrictEqual(L.readCleanSend(' ' + 'a'.repeat(16000) + ' \n'), { ok: true, text: 'a'.repeat(16000) }); // 길이는 정리 뒤로 잰다
+  assert.strictEqual(L.READ_SEND_MAX, Infinity); // 길이 상한 없음(사용자 결정 2026-12-10)
+  assert.deepStrictEqual(L.readCleanSend('a'.repeat(16001)), { ok: true, text: 'a'.repeat(16001) });
+  assert.deepStrictEqual(L.readCleanSend('a'.repeat(1000000)), { ok: true, text: 'a'.repeat(1000000) });
+  assert.deepStrictEqual(L.readCleanSend(' ' + 'a'.repeat(70000) + ' \n'), { ok: true, text: 'a'.repeat(70000) }); // 정리는 그대로 한다
   for (const s of ['', '   ', '\n\n', ' \t\r\n ', '\x1b', '\x00\x07', '​‮']) assert.deepStrictEqual(L.readCleanSend(s), { ok: false, reason: 'empty' }, JSON.stringify(s));
   for (const s of [null, undefined, 5, {}, ['a'], true]) assert.deepStrictEqual(L.readCleanSend(s), { ok: false, reason: 'invalid' }, String(s));
 });

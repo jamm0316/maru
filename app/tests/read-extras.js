@@ -408,7 +408,7 @@ t('채울 글 띠: 대기열 넣기·빼기·한도(순수)', () => {
 t('채울 글 띠: 글 정리는 writePrompt 와 같은 검사', () => {
   assert.strictEqual(L.readFillClean('  안녕\u001b[2J 해 줘 '), '안녕[2J 해 줘');
   for (const bad of ['/exit', '!ls', '1번', '', '   ', 5, null]) assert.strictEqual(L.readFillClean(bad), '', String(bad));
-  assert.strictEqual(L.readFillClean('x'.repeat(L.READ_SEND_MAX + 1)), '');
+  assert.strictEqual(L.readFillClean('x'.repeat(200000)), 'x'.repeat(200000)); // 길이 상한 없음
   assert.strictEqual(L.readFillClean('머리말\n\n본문 둘째 줄', true), '머리말\n\n본문 둘째 줄', '여러 줄 브리핑은 개행을 남긴다');
   assert.ok(!L.readFillClean('머리말\n본문').includes('\n'), '한 줄 글은 cleanQuestText 를 거친다');
   assert.strictEqual(L.readFillClean('/x\n본문', true), '');
@@ -418,10 +418,9 @@ t('채울 글 띠: 덧붙인 글 만들기', () => {
   assert.deepStrictEqual(L.readFillAppend('  \n ', '새 글'), { ok: true, mode: 'fill', text: '새 글' });
   assert.deepStrictEqual(L.readFillAppend('쓰던 글', '새 글'), { ok: true, mode: 'append', text: '쓰던 글\n새 글' });
   assert.deepStrictEqual(L.readFillAppend('쓰던 글  \n\n', '새 글'), { ok: true, mode: 'append', text: '쓰던 글\n새 글' });
-  const max = L.READ_SEND_MAX;
-  assert.deepStrictEqual(L.readFillAppend('a'.repeat(max - 2), 'bb'), { ok: false, reason: 'toolong' }, '줄바꿈 한 글자까지 센다');
-  assert.strictEqual(L.readFillAppend('a'.repeat(max - 3), 'bb').ok, true);
-  assert.strictEqual(L.readFillAppend('', 'b'.repeat(max + 1)).reason, 'toolong');
+  const big = 200000; // 길이 상한 없음(READ_SEND_MAX = Infinity)
+  assert.deepStrictEqual(L.readFillAppend('a'.repeat(big), 'bb'), { ok: true, mode: 'append', text: 'a'.repeat(big) + '\nbb' });
+  assert.strictEqual(L.readFillAppend('', 'b'.repeat(big)).ok, true);
   assert.strictEqual(L.readFillAppend('a', '').ok, false); assert.strictEqual(L.readFillAppend('a', 3).ok, false);
 });
 t('채울 글 띠: main·렌더러·preload·문구 연결(원문 검사)', () => {
@@ -463,23 +462,19 @@ t('붙여넣은 글 카드: 합친 글·한도·명령 차단·풀기(순수)', 
   assert.strictEqual(L.readPasteJoin(['A1\nA2', 'B'], '입력창 글'), 'A1\nA2\n\nB\n\n입력창 글', '카드 순서대로 앞, 입력창 글은 맨 뒤, 사이는 빈 줄 하나');
   assert.strictEqual(L.readPasteJoin(['A\n'], ''), 'A'); assert.strictEqual(L.readPasteJoin([], '  글  '), '글'); assert.strictEqual(L.readPasteJoin(['A'], '  \n'), 'A');
   assert.strictEqual(L.readPasteJoin(['A\r\nB'], ''), 'A\nB');
-  const max = L.READ_SEND_MAX;
+  const big = 200000; // 길이 상한 없음(READ_SEND_MAX = Infinity)
   assert.deepStrictEqual(L.readPasteAccept(['a', 'b', 'c', 'd'], '', 'e'), { ok: true });
   assert.deepStrictEqual(L.readPasteAccept(['a', 'b', 'c', 'd', 'e'], '', 'f'), { ok: false, reason: 'max' });
-  assert.deepStrictEqual(L.readPasteAccept(['x'.repeat(max - 10)], 'y'.repeat(20), 'z'), { ok: false, reason: 'toolong' });
+  assert.deepStrictEqual(L.readPasteAccept(['x'.repeat(big)], 'y'.repeat(big), 'z'.repeat(big)), { ok: true }, '합친 글이 길어도 받는다');
   assert.strictEqual(L.readPasteSend(['A1\nA2', 'B'], '입력창 글'), '<PASTED1>\nA1\nA2\n</PASTED1>\n\n<PASTED2>\nB\n</PASTED2>\n\n입력창 글', '카드마다 위아래에 이름 줄, 입력창 글은 맨 뒤에 그대로');
   assert.strictEqual(L.readPasteSend(['A\n'], ''), '<PASTED1>\nA\n</PASTED1>'); assert.strictEqual(L.readPasteSend([], '  글  '), '글'); assert.strictEqual(L.readPasteName(0), 'PASTED1');
-  const tag = '<PASTED1>\n\n</PASTED1>'.length; const tag2 = tag + 2 + tag; // 카드 한 개의 이름 줄 길이(21자), 두 개와 사이 빈 줄
-  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - tag2 - 1)], '', 'zz').ok, false, '이름 줄과 카드 사이 빈 줄까지 센다');
-  assert.strictEqual(L.readPasteAccept(['x'.repeat(max - tag2 - 2)], '', 'zz').ok, true);
-  assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max - tag)).ok, true); assert.strictEqual(L.readPasteAccept([], '', 'x'.repeat(max - tag + 1)).ok, false);
   assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '/compact'), true); assert.strictEqual(L.readPasteCmdBlock([], '/compact'), false);
   assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '평범한 글'), false); assert.strictEqual(L.readPasteCmdBlock(['/etc/hosts\n내용'], ''), true, '합친 글이 / 로 시작해도 막는다');
   assert.deepStrictEqual(L.readPasteUnfold('앞뒤', 1, 1, 'X\nY\n', []), { ok: true, value: '앞X\nY뒤', caret: 4 });
   assert.deepStrictEqual(L.readPasteUnfold('abc', 0, 3, 'Z', []), { ok: true, value: 'Z', caret: 1 }, '선택한 자리는 바뀐다');
   assert.deepStrictEqual(L.readPasteUnfold('abc', 99, 0, 'Z', []), { ok: true, value: 'abcZ', caret: 4 });
-  assert.deepStrictEqual(L.readPasteUnfold('a'.repeat(max - 1), 0, 0, 'zz', []), { ok: false, reason: 'toolong' });
-  assert.strictEqual(L.readPasteUnfold('a', 0, 0, 'zz', ['r'.repeat(max)]).ok, false, '남은 카드와 합쳐 센다');
+  assert.strictEqual(L.readPasteUnfold('a'.repeat(big), 0, 0, 'zz', []).ok, true, '길어도 푼다');
+  assert.strictEqual(L.readPasteUnfold('a', 0, 0, 'zz', ['r'.repeat(big)]).ok, true, '남은 카드와 합쳐도 막지 않는다');
 });
 t('붙여넣은 글 카드: 렌더러·문구·보내기 연결(원문 검사)', () => {
   const main = srcText('main.js'); const ren = srcText('renderer/renderer.js'); const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
@@ -538,11 +533,9 @@ t('띠·카드 보강: 터미널 길은 예전 검사를 그대로 하고, 읽�
   assert.ok(I.t('ko', 'todo.open.held.ws', { title: '문서' }).includes('「문서」'));
 });
 t('띠: 덧붙이기 길이 판정에 카드 글이 들어간다(순수)', () => {
-  const max = L.READ_SEND_MAX;
+  const big = 200000; // 길이 상한 없음(READ_SEND_MAX = Infinity)
   assert.strictEqual(L.readFillAppend('쓰던 글', '새 글').ok, true);
-  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 29)]).ok, false, '카드 글(+이름 줄 21자+구분 2자)과 합쳐 한도를 넘는다');
-  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(max - 33)]).ok, true);
-  assert.strictEqual(L.readFillAppend('', '새 글', ['c'.repeat(max)]).reason, 'toolong');
+  assert.strictEqual(L.readFillAppend('쓰던 글', '새 글', ['c'.repeat(big), 'd'.repeat(big)]).ok, true, '카드 글과 합쳐도 막지 않는다');
   assert.deepStrictEqual(L.readFillAppend('쓰던 글', '새 글', []), { ok: true, mode: 'append', text: '쓰던 글\n새 글' }, '카드 글은 만든 글에 들어가지 않는다');
   assert.strictEqual(L.readPasteCmdBlock(['긴 글'], '/compact'), true); assert.strictEqual(L.readPasteCmdBlock(['/경로\n내용'], '평범'), true);
 });
@@ -1543,10 +1536,8 @@ t('압축 중 맡아 둔 글: compHoldAdd·compHoldRestore·compHoldVerdict', ()
   assert.deepStrictEqual(L.compHoldAdd('', '/compact'), { ok: false, reason: 'slash' });
   assert.deepStrictEqual(L.compHoldAdd('앞 글', '  /clear'), { ok: false, reason: 'slash' });
   assert.strictEqual(L.compHoldAdd('', '글 /중간').ok, true);
-  assert.deepStrictEqual(L.compHoldAdd('', 'x'.repeat(L.READ_SEND_MAX + 1)), { ok: false, reason: 'toolong' });
-  assert.strictEqual(L.compHoldAdd('', 'x'.repeat(L.READ_SEND_MAX)).ok, true);
-  assert.deepStrictEqual(L.compHoldAdd('x'.repeat(L.READ_SEND_MAX - 1), 'yy'), { ok: false, reason: 'toolong' });
-  assert.deepStrictEqual(L.compHoldAdd('x'.repeat(L.READ_SEND_MAX - 4), 'yy'), { ok: true, text: 'x'.repeat(L.READ_SEND_MAX - 4) + '\n\nyy' });
+  assert.strictEqual(L.compHoldAdd('', 'x'.repeat(200000)).ok, true); // 길이 상한 없음
+  assert.deepStrictEqual(L.compHoldAdd('x'.repeat(200000), 'yy'), { ok: true, text: 'x'.repeat(200000) + '\n\nyy' });
   assert.strictEqual(L.compHoldRestore('맡김', ''), '맡김');
   assert.strictEqual(L.compHoldRestore('맡김', '  \n'), '맡김');
   assert.strictEqual(L.compHoldRestore('맡김', '쓰던 글'), '맡김\n쓰던 글');

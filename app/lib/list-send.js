@@ -279,7 +279,7 @@ const READ_INVISIBLE_ONLY = new RegExp('^[\\s\\u200C\\u200D\\uFE0F]*$');
 // 글 -> { ok:true, text } | { ok:false, reason:'invalid'|'empty'|'toolong' }. \r\n·\r 은 \n, 탭은 공백 하나, \n 만 남기고 ESC 를 포함한 제어 문자와 BAD_CHARS 계열은 지운다.
 // ESC 가 지워지므로 글 안의 붙여넣기 끝 표시(ESC[201~)는 힘을 잃는다(남는 "[201~" 는 그냥 글자다). 앞뒤 공백·빈 줄은 자른다.
 // U+2028·U+2029 는 \n 으로 바꾸고, ZWJ(U+200D)·ZWNJ(U+200C)·변형 선택자 U+FE0F 는 남긴다. 나머지(C0·C1·DEL·양방향 덮어쓰기·짝 없는 서로게이트 등)는 지운다
-// @MX:ANCHOR [read-clean-send] 보낼 글을 정리하고 16000자 한도를 본다
+// @MX:ANCHOR [read-clean-send] 보낼 글을 정리한다(길이 상한 없음, READ_SEND_MAX = Infinity)
 // @MX:SPEC docs/specs/reading-view.md
 function readCleanSend(s) {
   if (typeof s !== 'string') return { ok: false, reason: 'invalid' };
