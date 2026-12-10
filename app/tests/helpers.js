@@ -8,8 +8,8 @@ const fs = require('fs'); const os = require('os'); const path = require('path')
 const APP_DIR = path.join(__dirname, '..'); // 소스 경로는 app/ 기준이다(이 파일은 app/tests/ 에 있다)
 // 소스 파일을 글자로 읽는다. lib.js 는 app/lib/ 의 조각으로 나뉘었다. 조각을 로드 순서대로 이어 붙이고 끝에 lib.js 를 붙인다.
 const LIB_PARTS = ['base', 'todos-input', 'read-display', 'workspace-data', 'memory-settings', 'setup-children', 'list-send', 'surface-talk', 'layout'];
-// renderer/renderer.js 도 script 태그 4개로 나뉘었다. index.html 의 로드 순서대로 이어 붙인다. 파일이 없으면 오류를 낸다.
-const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-side.js', 'renderer/renderer.js'];
+// renderer/renderer.js 도 script 태그 5개로 나뉘었다. index.html 의 로드 순서대로 이어 붙인다. 파일이 없으면 오류를 낸다.
+const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-widgets.js', 'renderer/renderer-side.js', 'renderer/renderer.js'];
 // main.js 도 app/main/ 의 조각으로 나뉜다. 조각을 main.js 가 읽어 들이는 순서로 이어 붙이고 끝에 main.js 를 붙인다.
 const MAIN_PARTS = ['state', 'ask', 'workspaces', 'system', 'open-past', 'read-send', 'files', 'children', 'inbox-setup'];
 const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : rel === 'main.js' ? [...MAIN_PARTS.map((n) => 'main/' + n + '.js'), 'main.js'] : rel === 'renderer/renderer.js' ? RENDERER_PARTS : [rel]).map((f) => fs.readFileSync(path.join(APP_DIR, f), 'utf8')).join('\n');
