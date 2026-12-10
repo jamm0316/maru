@@ -160,7 +160,7 @@ function parsePanelWidths(text) {
 }
 // 오른쪽 카드 접힘(이 맥의 localStorage 에만): 저장 문자열 -> 아는 이름만 겹치지 않게. 깨졌으면 빈 배열(모두 펼침)
 const SIDE_FOLD_KEY = 'maru.fold.v1';
-const SIDE_FOLD_IDS = ['squad', 'squad-base', 'todo', 'skills', 'inbox'];
+const SIDE_FOLD_IDS = ['files', 'squad', 'squad-base', 'todo', 'skills', 'inbox'];
 function parseSideFold(text) {
   let a = null; try { a = JSON.parse(text); } catch { return []; }
   if (!Array.isArray(a)) return [];

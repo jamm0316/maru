@@ -94,7 +94,7 @@ t('main: act:get 은 talk:get 과 같은 폴더·보통 파일·크기 검사를
   const a = main.slice(main.indexOf('async function readAct'), main.indexOf("ipcMain.handle('act:get'"));
   assert.ok(a.includes('STATE_DIR()') && a.includes('actFileOf(sid)') && a.includes('isFile()') && a.includes('O_NONBLOCK') && a.includes('O_NOFOLLOW') && a.includes('L.ACT_FILE_MAX') && a.includes('talkKey(sid'));
   assert.ok(main.includes("ipcMain.handle('act:get'") && main.includes('wsFrom(e, arg.id)'));
-  assert.ok(main.includes('[talkFileOf(sid), actFileOf(sid), ') && main.includes("name.endsWith('.act.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.subs')"));
+  assert.ok(main.includes('[talkFileOf(sid), actFileOf(sid), ') && main.includes("name.endsWith('.files.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs')"));
   assert.ok(require('fs').readFileSync(require('path').join(APP_DIR, 'preload.js'), 'utf8').includes("ipcRenderer.invoke('act:get'"));
 });
 t('main·렌더러가 쓰는 lib 함수는 모두 내보낸다(빠지면 그 길이 오류로 끝난다)', () => {
@@ -798,7 +798,7 @@ t('Finder에서 보기: 링크 폴더·없는 폴더·남의 폴더를 거부하
   assert.ok(/shell\.showItemInFolder\(v\.path\)/.test(h) && !/openPath|openExternal|term\.write|markIn/.test(h), '판정한 실제 경로만 보이고, 열지 않고, pty 에 쓰지 않는다');
   assert.ok(h.indexOf('L.wsRevealVerdict(') < h.indexOf('shell.showItemInFolder('));
   assert.ok(/revealWorkspace: \(id\) => ipcRenderer\.invoke\('ws:reveal', String\(id\)\),/.test(pre));
-  assert.strictEqual((main.match(/showItemInFolder\(/g) || []).length, 1, 'showItemInFolder 는 이 자리에서만 부른다');
+  assert.strictEqual((main.match(/showItemInFolder\(/g) || []).length, 2, 'showItemInFolder 는 이 자리와 미리보기의 Finder 보기(files:reveal)에서만 부른다');
 });
 t('사용자 말풍선: 짝이 맞는 붙여넣기 표지만 가르고 나머지는 글자 그대로 둔다(readUserParts)', () => {
   const sent = L.readPasteSend(['메모 첫 줄\n둘째 줄', 'x'], '이걸 정리해 줘');
@@ -1040,18 +1040,93 @@ t('답변 속 경로 열기: 통로는 작업 공간 id 와 토큰만 받고, �
   assert.ok(h.indexOf('await openResolve(w, cand)') > 0 && h.indexOf('await openResolve(w, cand)') < h.indexOf('shell.openPath(v.path)'), '누를 때 다시 판정하고, 판정한 경로만 연다');
   assert.ok(!/pty|\.write\(/.test(h), 'pty 에 쓰지 않는다');
   assert.ok(!/err\b[^;]*reason: err|message/.test(h), 'openPath 의 오류 글을 돌려주지 않는다');
-  assert.strictEqual((main.match(/shell\.openPath\(/g) || []).length, 1, 'openPath 는 이 자리에서만 부른다');
+  assert.strictEqual((main.match(/shell\.openPath\(/g) || []).length, 2, 'openPath 는 이 자리와 미리보기의 기본 앱으로 열기(files:open)에서만 부른다');
   const rs = main.slice(main.indexOf('async function openResolve('), main.indexOf('async function openAnnotate('));
   assert.ok(rs.indexOf("return { ok: false, reason: 'outside' }") > 0 && rs.indexOf("return { ok: false, reason: 'outside' }") < rs.indexOf('lstat(abs)'), '작업 공간 밖을 가리키는 글은 파일 시스템을 보기 전에 거부한다');
   assert.ok(/L\.readPathCand\(text\)/.test(rs) && /realpath\(w\.cwd\)/.test(rs) && /lstat\(abs\)/.test(rs) && /L\.readOpenVerdict\(\{ lst, st, real, baseReal, uid: process\.getuid\(\) \}\)/.test(rs), '기준은 main 이 가진 w.cwd 다');
   const an = main.slice(main.indexOf('async function openAnnotate('), main.indexOf("ipcMain.handle('read:open-path'"));
-  assert.ok(/crypto\.randomBytes\(12\)\.toString\('hex'\)/.test(an) && /L\.readOpenTokPut\(w\.openTok, w\.openByTok, cand, tok, L\.READ_OPEN_TOKENS_MAX\)/.test(an) && /piece\.o = tok/.test(an) && !/piece\.(path|real|abs)/.test(an), '조각에는 토큰만 붙인다(경로를 붙이지 않는다)');
+  assert.ok(/crypto\.randomBytes\(12\)\.toString\('hex'\)/.test(an) && /L\.readOpenTokPut\(w\.openTok, w\.openByTok, cand, tok, L\.READ_OPEN_TOKENS_MAX\)/.test(an) && /obj\[key\] = tok/.test(an) && !/obj\.(path|real|abs)|\] = (abs|real|cand)\b/.test(an) && /FILES\.resolveCand\(w, cand, known\)/.test(an) && /L\.surfPathSlots\(items/.test(an), '조각·화면 블록 칸에는 토큰만 붙인다(경로를 붙이지 않는다). 판정은 files 조각의 resolveCand');
   assert.ok(/readOpenPath: \(id, token\) => ipcRenderer\.invoke\('read:open-path', String\(id\), String\(token\)\.slice\(0, 64\)\),/.test(pre));
   const b = rd.slice(rd.indexOf('function readPathBtn('), rd.indexOf('function readInl('));
-  assert.ok(/el\('button', 'read-c read-path', text\)/.test(b) && /window\.maru\.readOpenPath\(readCurId, token\)/.test(b) && /T\(Lib\.readOpenFailKey\(\)\)/.test(b) && !/innerHTML|cwd/.test(b), '글은 textContent 로만 그리고 실패 문구는 하나다');
+  assert.ok(/el\('button', 'read-c read-path', text\)/.test(b) && /await prevOpen\(readCurId, token\)/.test(b) && !/readOpenPath|innerHTML|cwd/.test(b), '글은 textContent 로만 그리고, 누르면 앱 안 미리보기 칸을 연다(app-shell R18)');
   assert.ok(/Lib\.validOpenToken\(p\.o\) \? readPathBtn\(p\.v, p\.o\) : el\('code', 'read-c', p\.v\)/.test(rd), '토큰이 없으면 예전처럼 코드 조각으로 그린다');
   const I = require('../i18n.js');
   for (const k of ['read.open', 'read.open.aria', 'read.open.fail']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k && !/claude/i.test(I.t('ko', k) + I.t('en', k)), k);
+});
+t('만든 파일: 범주·그리기 방식·비밀값 이름(fileCatOf·fileKindOf·fileSecretName)', () => {
+  const cases = { 'a/보고서.md': ['doc', 'md'], 'notes.TXT': ['doc', 'text'], 'x.py': ['code', 'text'], 'Makefile': ['code', 'text'], 'cfg.yaml': ['code', 'text'], 'd.csv': ['table', 'csv'], 'd.tsv': ['table', 'csv'],
+    'p.PNG': ['image', 'img'], 'i.svg': ['image', 'img'], 'w.html': ['html', 'html'], 'r.pdf': ['pdf', 'card'], 'k.docx': ['office', 'card'], 'a.bin': ['other', 'card'], 'noext': ['other', 'card'] };
+  for (const [n, [c, k]] of Object.entries(cases)) { assert.strictEqual(L.fileCatOf(n), c, n); assert.strictEqual(L.fileKindOf(n), k, n); }
+  for (const n of ['.env', '.env.local', 'server.pem', 'a.key', 'id_rsa', 'id_ed25519.pub', '.netrc', 'credentials.json']) { assert.ok(L.fileSecretName('/x/' + n), n); assert.strictEqual(L.fileKindOf('/x/' + n), 'card', n + ' 은 내용을 보이지 않는다'); }
+  for (const n of ['env.md', 'keynote.md', 'a.keys.txt']) assert.ok(!L.fileSecretName(n), n);
+  const I = require('../i18n.js');
+  for (const c of L.FILE_CATS) assert.ok(I.t('ko', 'files.cat.' + c) !== 'files.cat.' + c && I.t('en', 'files.cat.' + c) !== 'files.cat.' + c, c);
+});
+t('만든 파일: 열어도 되는 곳은 작업 공간 안이거나 홈 안의 비밀 폴더가 아닌 곳이다(fileOutsideOk·fileOpenVerdict)', () => {
+  const file = { isFile: () => true, uid: 501 }; const lst = { isSymbolicLink: () => false }; const base = { lst, st: file, real: '/w/p/a.md', baseReal: '/w/p', home: '/Users/e', uid: 501 };
+  assert.deepStrictEqual(L.fileOpenVerdict(base), { ok: true, path: '/w/p/a.md', out: false });
+  assert.deepStrictEqual(L.fileOpenVerdict({ ...base, real: '/Users/e/Downloads/blog/a.md' }), { ok: true, path: '/Users/e/Downloads/blog/a.md', out: true }, '홈 안의 밖 파일');
+  assert.strictEqual(L.fileOpenVerdict({ ...base, real: '/etc/passwd' }).reason, 'outside');
+  for (const d of ['.ssh/id_rsa', '.aws/credentials', 'Library/Keychains/x.db', '.gnupg/a', '.config/gh/hosts.yml']) { assert.strictEqual(L.fileOpenVerdict({ ...base, real: '/Users/e/' + d }).reason, 'secret', d); assert.strictEqual(L.fileOpenVerdict({ ...base, baseReal: '/Users/e', real: '/Users/e/' + d }).reason, 'secret', d + ' (작업 공간이 홈이어도)'); }
+  assert.ok(L.fileOutsideOk('/Users/e/.sshx/a', '/Users/e'), '이름이 앞부분만 같은 폴더는 막지 않는다');
+  assert.ok(!L.fileOutsideOk('/Users/ee/a.md', '/Users/e') && !L.fileOutsideOk('/Users/e', '/Users/e') && !L.fileOutsideOk('/a', '/') && !L.fileOutsideOk('/a', ''));
+  assert.strictEqual(L.fileOpenVerdict({ ...base, lst: { isSymbolicLink: () => true } }).reason, 'link');
+  assert.strictEqual(L.fileOpenVerdict({ ...base, st: { isFile: () => false, uid: 501 } }).reason, 'no-file');
+  assert.strictEqual(L.fileOpenVerdict({ ...base, st: { ...file, uid: 0 } }).reason, 'owner');
+  assert.strictEqual(L.fileOpenVerdict({ ...base, real: 'a.md' }).reason, 'no-file'); assert.strictEqual(L.fileOpenVerdict().ok, false);
+});
+t('만든 파일: 훅 기록 해석은 새것부터, 같은 경로는 한 줄, 형식이 틀린 줄은 버린다(filesFromLog)', () => {
+  const ln = (p, at, tool = 'Write') => JSON.stringify({ v: 1, at, tool, p });
+  const text = [ln('/a/1.md', 10), ln('/a/2.py', 20, 'Edit'), 'not json', ln('rel/x.md', 30), ln('/a/bad‮.md', 31), ln('/a/c\n.md', 32), JSON.stringify({ v: 1, at: 33 }), ln('/a/1.md', 40, 'Edit'), ''].join('\n');
+  assert.deepStrictEqual(L.filesFromLog(text), [{ p: '/a/1.md', at: 40, tool: 'Edit' }, { p: '/a/2.py', at: 20, tool: 'Edit' }]);
+  assert.deepStrictEqual(L.filesFromLog(Array.from({ length: 10 }, (_, i) => ln('/f/' + i + '.md', i)).join('\n'), 3).map((x) => x.p), ['/f/9.md', '/f/8.md', '/f/7.md']);
+  assert.deepStrictEqual(L.filesFromLog(null), []); assert.deepStrictEqual(L.filesFromLog(ln('/' + 'a'.repeat(1100) + '.md', 1)), []);
+});
+t('만든 파일: 폴더·시각·크기 표시와 csv 해석(fileShortDir·fileTimeLabel·fileSizeLabel·csvRows)', () => {
+  assert.strictEqual(L.fileShortDir('/Users/e/Downloads/maru-blog', '/Users/e'), '~/Downloads/maru-blog');
+  assert.strictEqual(L.fileShortDir('/Users/e/w/app/docs/plans', '/Users/e'), '…/docs/plans');
+  assert.strictEqual(L.fileShortDir('/tmp/x', '/Users/e'), '/tmp/x'); assert.strictEqual(L.fileShortDir('/Users/ee/a', '/Users/e'), '/Users/ee/a');
+  const now = new Date(2026, 11, 10, 15, 0).getTime();
+  assert.strictEqual(L.fileTimeLabel(new Date(2026, 11, 10, 9, 5).getTime(), now), '09:05'); assert.strictEqual(L.fileTimeLabel(new Date(2026, 11, 9, 23, 0).getTime(), now), '12/9'); assert.strictEqual(L.fileTimeLabel(0, now), '');
+  assert.strictEqual(L.fileSizeLabel(512), '512B'); assert.strictEqual(L.fileSizeLabel(2048), '2.0KB'); assert.strictEqual(L.fileSizeLabel(3 * 1048576), '3.0MB');
+  assert.deepStrictEqual(L.csvRows('﻿품목,금액\r\n차,"12,000"\n"따옴표 ""안""",1\n').rows, [['품목', '금액'], ['차', '12,000'], ['따옴표 "안"', '1']]);
+  assert.deepStrictEqual(L.csvRows('a\tb\n1\t2', '\t').rows, [['a', 'b'], ['1', '2']]);
+  const big = L.csvRows(Array.from({ length: 50 }, (_, i) => 'r' + i).join('\n'), ',', 10); assert.strictEqual(big.rows.length, 10); assert.strictEqual(big.more, true);
+  assert.strictEqual(L.csvRows('a,"여러\n줄",c\n').rows[0][1], '여러\n줄');
+  assert.ok(L.fileLooksBinary(Buffer.from([1, 0, 2])) && !L.fileLooksBinary(Buffer.from('글자')));
+});
+t('만든 파일: 답변 속 경로는 wide 일 때 미리보기 범주까지 받고, 화면 블록의 sub·kv 경로 글도 칸이 된다(readPathCand·surfPathSlots)', () => {
+  assert.strictEqual(L.readPathCand('app/lib.js'), '', '기본은 예전 허용 목록 그대로'); assert.strictEqual(L.readPathCand('app/lib.js', true), 'app/lib.js');
+  for (const bad of ['X.app', 'a.command', 'a.bin', 'run', '$HOME/a.py', 'https://x.test/a.py']) assert.strictEqual(L.readPathCand(bad, true), '', bad);
+  const sub = { t: 'surface', sub: '/Users/e/Downloads/blog/글.md', parts: [{ t: 'kv', items: [{ k: '파일', v: 'docs/a.csv' }, { k: '설명', v: '두 낱말 글' }] }] };
+  const items = [{ role: 'user', blocks: [{ t: 'surface', sub: '/x/u.md', parts: [] }] }, { role: 'assistant', blocks: [sub] }];
+  assert.deepStrictEqual(L.surfPathSlots(items).map((x) => [x.key, x.cand]), [['subO', '/Users/e/Downloads/blog/글.md'], ['o', 'docs/a.csv']], '사용자 말은 보지 않는다');
+  const r = L.talkParse(JSON.stringify({ v: 1, at: 1, role: 'assistant', text: '끝\n\n```maru-surface\ntitle: 다시 썼습니다\nsub: /Users/e/b/a.md\nkv: 파일 | docs/a.csv\n```\n' }));
+  assert.deepStrictEqual(L.surfPathSlots(r.items).map((x) => x.cand), ['/Users/e/b/a.md', 'docs/a.csv'], '실제 화면 블록 해석 결과의 sub·kv');
+});
+t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 다시 판정하며, html 은 스크립트 없는 iframe 에만 그린다(원문 검사)', () => {
+  const fsrc = fs.readFileSync(path.join(APP_DIR, 'main', 'files.js'), 'utf8'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
+  for (const ch of ['files:list', 'files:read', 'files:open', 'files:reveal']) assert.ok(fsrc.includes("ipcMain.handle('" + ch + "', async (e, id"), ch);
+  assert.strictEqual((fsrc.match(/SYS\.wsFrom\(e, id\)/g) || []).length, 4, '모든 통로가 보낸 창과 작업 공간을 확인한다');
+  const rh = fsrc.slice(fsrc.indexOf("ipcMain.handle('files:read'"), fsrc.indexOf("ipcMain.handle('files:open'"));
+  assert.ok(rh.indexOf('await judge(w, p)') > 0 && rh.indexOf('await judge(w, p)') < rh.indexOf('readHead(v.path'), '읽기 전에 다시 판정하고 판정한 realpath 만 읽는다');
+  assert.ok(/L\.fileSecretName\(p\)/.test(rh) && /L\.fileLooksBinary/.test(rh) && /L\.FILE_IMG_MAX/.test(rh) && /L\.FILE_TEXT_MAX/.test(rh));
+  const oh = fsrc.slice(fsrc.indexOf("ipcMain.handle('files:open'"), fsrc.indexOf("ipcMain.handle('files:reveal'"));
+  assert.ok(/ASK\.ASK_FAKE\(\)/.test(oh) && /L\.READ_OPEN_EXTS\.includes\(L\.readOpenExt\(v\.path\)\)/.test(oh), '바깥 앱은 허용 확장자만, 시험 모드에서는 부르지 않는다');
+  const rc = fsrc.slice(fsrc.indexOf('async function resolveCand('), fsrc.indexOf('async function pathOfTok('));
+  const jd = fsrc.slice(fsrc.indexOf('async function judge('), fsrc.indexOf('async function resolveCand('));
+  assert.ok(/if \(v\.ok && v\.out\) \{ const k = knownPaths\(w\); if \(!k\.has\(abs\) && !k\.has\(real\)\) return \{ ok: false, reason: 'outside' \}; \}/.test(jd), '작업 공간 밖(realpath)은 이 세션이 만든 파일일 때만: 폴더 링크로 밖을 열지 못한다');
+  assert.ok(rc.indexOf('known.has(abs)') > 0 && rc.indexOf('known.has(abs)') < rc.indexOf('await judge('), '작업 공간 밖이고 이 세션이 만들지 않은 경로는 파일 시스템을 보기 전에 거부한다');
+  const lh = fsrc.slice(fsrc.indexOf("ipcMain.handle('files:list'"), fsrc.indexOf('const MIME'));
+  assert.ok(!/\bp: x\.p|path: x\.p/.test(lh), '목록에는 절대 경로를 넣지 않는다');
+  for (const k of ['filesList', 'filesRead', 'filesOpen', 'filesReveal']) assert.ok(new RegExp(k + ': \\(id[,)]').test(pre), k);
+  assert.ok(/f\.setAttribute\('sandbox', ''\)/.test(rd) && /f\.srcdoc = Lib\.fileHtmlDoc\(/.test(rd), 'html 은 sandbox iframe 의 srcdoc 으로만');
+  assert.ok(/default-src 'none'/.test(L.FILE_HTML_CSP) && !/script-src/.test(L.FILE_HTML_CSP) && L.fileHtmlDoc('<p>x</p>').startsWith('<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"'));
+  const pv = rd.slice(rd.indexOf('function prevDraw('), rd.indexOf('async function prevLoad('));
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(pv) && pv.includes('/^data:image\\//'), '미리보기는 textContent·img data: 로만 그린다');
+  const I = require('../i18n.js');
+  for (const k of ['files.title', 'files.gone', 'files.out', 'prev.open', 'prev.reveal', 'prev.close', 'prev.list', 'prev.gone', 'prev.cut', 'prev.fail', 'prev.card.secret', 'prev.reloaded']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
+  assert.ok(/\.files\.jsonl/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'talk-log.sh'), 'utf8')), '훅이 기록을 쓴다');
 });
 t('읽기 화면 단추: 중단은 작업 중에만, 터미널에서 답하기는 답 대기에만 보인다(readStopBtnShow·readWaitBtnShow)', () => {
   const b = { on: true, ux: 'busy', comp: false, ask: false, ended: false };
@@ -1404,7 +1479,7 @@ t('mermaid 재사용·테두리·표지·링크 차단·크기 상한: 소스 �
   // 3: 프레임 안 링크 속성을 지우고 클릭을 막는다. main 은 하위 프레임 이동을 전용 주소만 허용한다
   assert.ok(/removeAttribute\('href'\)/.test(fj) && /removeAttribute\('xlink:href'\)/.test(fj) && /removeAttribute\('target'\)/.test(fj) && /stripLinks\(\);/.test(fj));
   assert.ok(/addEventListener\('click', function \(ev\)[\s\S]*closest\('a'\)\) ev\.preventDefault\(\);[\s\S]*\}, true\)/.test(fj), 'capture 단계 click 수신기');
-  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html'\) e\.preventDefault\(\); \}/.test(main));
+  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html' && e\.url !== 'about:srcdoc'\) e\.preventDefault\(\); \}/.test(main), '하위 프레임은 mermaid 전용 주소와 미리보기 srcdoc 만');
   assert.ok(/'will-navigate', \(e\) => e\.preventDefault\(\)/.test(main), '최상위 이동 처리는 그대로');
   // 5: 원래 크기보다 커지지 않는다
   assert.ok(/flowchart: \{ htmlLabels: false, useMaxWidth: false \}/.test(fj) && /sequence: \{ useMaxWidth: false \}/.test(fj) && /capSize\(sv\)/.test(fj) && /svg\.style\.maxWidth = '100%'/.test(fj));
@@ -1730,7 +1805,7 @@ t('main 조각: main.js 의 require 순서, MAIN_PARTS, main 폴더의 파일, �
   assert.deepStrictEqual([...entry.matchAll(/require\('\.\/main\/([^']+)'\)/g)].map((m) => m[1]), MAIN_PARTS, 'main.js 가 조각을 MAIN_PARTS 순서로 읽는다');
   const files = require('../package.json').build.files;
   assert.ok(files.includes('main/**') && files.includes('main.js'), '번들 목록에 main.js 와 main 폴더가 있다');
-  const NSF = { ST: 'state', ASK: 'ask', WS: 'workspaces', SYS: 'system', OPEN: 'open-past', READ: 'read-send', KIDS: 'children', INBOX: 'inbox-setup' };
+  const NSF = { ST: 'state', ASK: 'ask', WS: 'workspaces', SYS: 'system', OPEN: 'open-past', READ: 'read-send', FILES: 'files', KIDS: 'children', INBOX: 'inbox-setup' };
   const exported = {};
   for (const n of MAIN_PARTS) {
     const t0 = fs.readFileSync(path.join(APP_DIR, 'main', n + '.js'), 'utf8');
@@ -1742,7 +1817,7 @@ t('main 조각: main.js 의 require 순서, MAIN_PARTS, main 폴더의 파일, �
   }
   for (const f of ['main.js', ...MAIN_PARTS.map((n) => 'main/' + n + '.js')]) {
     const t0 = fs.readFileSync(path.join(APP_DIR, f), 'utf8');
-    for (const m of t0.matchAll(/(?<![\w$.])(ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX)\.([A-Za-z_$][\w$]*)/g)) assert.ok(exported[NSF[m[1]]].has(m[2]), f + ': ' + m[0] + ' 는 ' + NSF[m[1]] + ' 조각이 내보내지 않는다');
+    for (const m of t0.matchAll(/(?<![\w$.])(ST|ASK|WS|SYS|OPEN|READ|FILES|KIDS|INBOX)\.([A-Za-z_$][\w$]*)/g)) assert.ok(exported[NSF[m[1]]].has(m[2]), f + ': ' + m[0] + ' 는 ' + NSF[m[1]] + ' 조각이 내보내지 않는다');
     assert.ok(!/^const \{[^}]*\} = (ASK|WS|SYS|OPEN|READ|KIDS|INBOX);/m.test(t0), f + ': 다른 조각의 이름을 최상위에서 구조 분해하지 않는다(state 의 상수만 한다)');
   }
 });

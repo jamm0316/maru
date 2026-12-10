@@ -413,7 +413,8 @@
     } else if (p.t === 'kv') {
       const gr = Lib.surfKvShort(items); // 값이 모두 짧으면 가로 3칸 격자(이름 위, 값 아래), 하나라도 길면 세로 목록
       const d = el('dl', 'read-surf-kv' + (gr ? ' grid' : ''));
-      for (const s of items) { if (gr) { const c = el('div'); c.append(el('dt', '', String(s.k)), el('dd', '', String(s.v))); d.append(c); } else d.append(el('dt', '', String(s.k)), el('dd', '', String(s.v))); }
+      const dd = (s) => { const x = el('dd'); if (Lib.validOpenToken(s.o)) x.append(readPathBtn(String(s.v), s.o)); else x.textContent = String(s.v); return x; }; // 경로 글 하나뿐인 값은 미리보기 단추
+      for (const s of items) { if (gr) { const c = el('div'); c.append(el('dt', '', String(s.k)), dd(s)); d.append(c); } else d.append(el('dt', '', String(s.k)), dd(s)); }
       box.append(d);
     } else if (p.t === 'checks') {
       surfChecks(box, items, ctx);
@@ -477,7 +478,7 @@
       const head = el('div', 'read-surf-head'); const src = el('p', 'read-surf-src', T('read.surf.src')); head.append(src);
       if (typeof b.title === 'string' && b.title) head.append(el('h3', 'read-surf-title', b.title)); box.append(head);
     }
-    if (typeof b.sub === 'string' && b.sub) box.append(el('p', 'read-surf-sub', b.sub));
+    if (typeof b.sub === 'string' && b.sub) { const sp = el('p', 'read-surf-sub'); if (Lib.validOpenToken(b.subO)) sp.append(readPathBtn(b.sub, b.subO)); else sp.textContent = b.sub; box.append(sp); } // 경로 글 하나뿐인 sub 는 미리보기 단추(main 이 토큰을 붙였을 때만)
     const allParts = Array.isArray(b.parts) ? b.parts : [];
     const chk = allParts.filter((q) => q && q.t === 'checks' && Array.isArray(q.items)).flatMap((q) => q.items);
     const parts = allParts.filter((q) => !(q && q.t === 'checks')); // check 는 쓴 자리에 그리지 않는다. 모아서 근거 뒤, 끝의 선택지 앞에 접어 둔다

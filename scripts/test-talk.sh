@@ -990,6 +990,37 @@ tla post AskUserQuestion ask12 "$ASKIN" "$ASKRES"
 check "기록 파일이 심볼릭 링크이면 쓰지 않음" [ ! -s "$T/elsewhere-ask" ]
 rm -f "$F"
 
+echo "== 만든 파일(post Write·Edit·MultiEdit·NotebookEdit): <session_id>.files.jsonl"
+clean
+FF=$APP/$SID.files.jsonl
+fq() { "$REAL_PY" -I -c 'import json,sys;lines=[json.loads(l) for l in open(sys.argv[1],encoding="utf-8")];print(eval(sys.argv[2]))' "$FF" "$1"; }
+tla post Write fw0 "{'file_path':'/tmp/a/한글.md','content':'x'}" "{'tool_response':{'type':'create'}}"
+check "Write 성공: 줄이 생기고 키 순서가 v, at, tool, p" [ "$(fq '[list(lines[0]), lines[0]["tool"], lines[0]["p"]]')" = "[['v', 'at', 'tool', 'p'], 'Write', '/tmp/a/한글.md']" ]
+tla post Edit fw1 "{'file_path':'/tmp/a/b.md'}" "{'tool_response':{'is_error':True}}"
+tla post Edit fw2 "{'file_path':'/tmp/a/b.md'}" "{'tool_response':{'interrupted':True}}"
+tla pre Write fw3 "{'file_path':'/tmp/a/c.md'}"
+tla post Write fw4 "{'file_path':'relative/c.md'}"
+tla post Write fw5 "{'file_path':'/tmp/a/c\\nd.md'}"
+tla post Write fw6 "{'file_path':'/tmp/a/c\\u202ed.md'}"
+tla post Write fw7 "{'file_path':'/' + 'a'*1030}"
+tla post Read fw8 "{'file_path':'/tmp/a/r.md'}"
+check "실패·pre·상대 경로·제어 문자·너무 긴 경로·다른 도구는 쓰지 않음" [ "$(fq 'len(lines)')" = 1 ]
+tla post NotebookEdit fw9 "{'notebook_path':'/tmp/a/n.ipynb'}"
+check "NotebookEdit 는 notebook_path 를 씀" [ "$(fq '(len(lines), lines[-1]["tool"], lines[-1]["p"])')" = "(2, 'NotebookEdit', '/tmp/a/n.ipynb')" ]
+tla post MultiEdit fw10 "{'file_path':'/tmp/a/m.md'}" "{'agent_id':'agent-abc123'}"
+check "서브에이전트 안의 호출도 씀" [ "$(fq 'lines[-1]["p"]')" = "/tmp/a/m.md" ]
+check "모드 600" [ "$(mode_of "$FF")" = 600 ]
+tl user "$(UIN '새 질문')"
+check "새 질문이 와도 비우지 않음" [ "$(fq 'len(lines)')" = 3 ]
+LONGP=$(printf 'z%.0s' $(seq 1 900))
+for i in $(seq 1 90); do tla post Write "fx$i" "{'file_path':'/tmp/a/$LONGP' + str($((i % 3)))}"; done
+check "64KB 를 넘기면 같은 경로 줄을 합쳐 줄임(93줄 → 40줄 이하, 앞의 세 경로는 남음)" [ "$(fq '(len(lines) <= 40, len(set(l["p"] for l in lines)), sum(1 for l in lines if l["p"].endswith(("md", "ipynb"))))')" = "(True, 6, 3)" ]
+check "줄인 뒤 크기가 64KB 이하" [ "$(wc -c < "$FF" | tr -d ' ')" -le 65536 ]
+clean; mkdir -p "$APP"; : > "$T/elsewhere-files"; ln -s "$T/elsewhere-files" "$FF"
+tla post Write fw11 "{'file_path':'/tmp/a/l.md'}"
+check "링크 파일이면 쓰지 않음" [ ! -s "$T/elsewhere-files" ]
+rm -f "$FF"
+
 echo "== 반응 표지 옮기기(R42): 도구 전에 낸 표지를 최종 답변 첫 줄로"
 clean; TR=$T/tr.jsonl
 "$REAL_PY" -I -c '

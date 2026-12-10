@@ -1764,7 +1764,7 @@ t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
   assert.deepStrictEqual(L.parseSideFold('["inbox","todo","nope","todo",3]'), ['todo', 'inbox']); // 아는 이름만, 정해진 순서로
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   const folds = [...html.matchAll(/data-fold="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(folds, ['squad', 'todo', 'skills', 'inbox']);
+  assert.deepStrictEqual(folds, ['files', 'squad', 'todo', 'skills', 'inbox']);
   for (const f of folds) assert.ok(L.SIDE_FOLD_IDS.includes(f), f);
   assert.ok(/id="cal-group" class="[^"]*fold-keep/.test(html), '오늘 할 일을 접어도 일정은 남는다');
   const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');

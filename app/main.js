@@ -13,6 +13,7 @@ const WS = require('./main/workspaces');
 const SYS = require('./main/system');
 require('./main/open-past');
 require('./main/read-send');
+require('./main/files');
 const KIDS = require('./main/children');
 const INBOX = require('./main/inbox-setup');
 
