@@ -138,6 +138,7 @@ prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.m
 다이제스트 파일: $dg"
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
 TXN=$STATE/txn.reflect
+mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 txn_begin "$MEM" "$TXN" || { env_fail "[$short] 기억 폴더 스냅샷 실패 — 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; rm -rf "$STAGE"; exit 11; }
 before=$(mem_snap "$MEM")
 # cwd는 저장소 밖의 빈 전용 폴더(lib.sh 설명 참고): cwd 아래 읽기는 자동 허용되므로 넓은 곳에서 돌리면 읽기 제한이 무력화됨
@@ -175,6 +176,7 @@ elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모�
 elif ! mem_fold_sources "$MEM"; then reason="sources 접기 실패"   # R23: 여러 줄 sources 를 한 줄로(검사 앞)
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
 elif ! mem_enforce_always "$MEM" "$TXN"; then reason="상시 규칙 정리 실패"   # R28: 근거 없는 always 는 scope 로
+elif ! mem_regen_short "$MEM" "$TXN"; then reason="MEMORY.md 줄이기 실패"   # 본 세션 색인은 코드가 만든다
 else reason=$(mem_validate "$MEM" "$before_n") || true; vfail=$reason   # 기억 검사 실패만 사용자에게 알린다
 fi
 if [ -n "$reason" ]; then
@@ -188,6 +190,7 @@ if [ -n "$reason" ]; then
   exit 11
 fi
 txn_end "$TXN"
+mem_note_always "$MEM"   # 상시 규칙 올림·내림을 다음 마루 세션 시작 알림에 남긴다
 fail_reset reflect
 notify_clear rejected.reflect
 backoff_reset "$sid"

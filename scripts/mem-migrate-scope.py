@@ -65,7 +65,18 @@ def stem(w):
     return w
 
 
-def make_cues(name, tags, desc, body):
+ACT_PATTERNS = (("act:push", r"git push|푸시|\bpush\b|gh pr create|PR 생성"), ("act:merge", r"git merge|병합|\bmerge\b|머지"),
+                ("act:delete", r"삭제|\brm\b|\btrash\b|영구 삭제|\bdelete\b"), ("act:send", r"발신|메일|메시지 전송|게시|\bsend\b"))
+
+
+def act_cues(typ, desc, how):
+    """행동 단서(act:*): feedback 이 설명이나 How to apply 에서 push·merge·삭제·발신을 말하면 단 하나만 쓰지 않고 해당하는 것을 모두 붙인다."""
+    if typ != "feedback": return []
+    text = desc + " " + how
+    return [a for a, pat in ACT_PATTERNS if re.search(pat, text, re.I)]
+
+
+def make_cues(name, tags, desc, body, typ=""):
     cands = []
     for t in tags[:2]: cands.append(t)
     for piece in name.split("-"):
@@ -75,6 +86,7 @@ def make_cues(name, tags, desc, body):
         m = re.search(r"How to apply:?\*{0,2}:?\s*(.*)$", line)
         if m: how = m.group(1); break
     text = desc + " " + how + " " + body[:600]
+    cands = act_cues(typ, desc, how) + cands
     cands += re.findall(r"`([A-Za-z0-9][A-Za-z0-9._/*:-]{2,23})`", how)
     cands += [stem(w) for w in re.findall(r"[가-힣]{2,}", how)[:6]]
     cands += re.findall(r"`([A-Za-z0-9][A-Za-z0-9._/*:-]{2,23})`", text)
@@ -111,7 +123,7 @@ def plan_one(fname, raw, projects, mtime):
         if len(fs) >= 25 and not looks_secret(fs): new_desc = fs
     new_desc = new_desc[:160].rstrip()
     return {"file": fname, "name": name, "type": typ, "scope": scope, "tags": tags, "desc": new_desc, "old_desc": meta["description"],
-            "cues": make_cues(name, tags, new_desc, body), "mtime": mtime, "stale": meta["stale_after"],
+            "cues": make_cues(name, tags, new_desc, body, typ), "mtime": mtime, "stale": meta["stale_after"],
             "verified": raw_has(raw, r"^\s+verified:\s*user@"), "user_src": raw_has(raw, r"^\s+sources:.*\buser:"),
             "has": {k: raw_has(raw, r"^\s+%s:" % k) for k in ("load", "scope", "cues")}}
 
@@ -128,7 +140,7 @@ def finalize_cues(plans):
         for c in {x.lower() for x in p["cues"]}: df[c] = df.get(c, 0) + 1
     limit = max(3, len(plans) // 20)
     for p in plans:
-        p["cues"] = [c for c in p["cues"] if df.get(c.lower(), 0) <= limit][: memmeta.CUES_MAX]
+        p["cues"] = [c for c in p["cues"] if c.startswith("act:") or df.get(c.lower(), 0) <= limit][: memmeta.CUES_MAX]
 
 
 def assign_load(plans, today):
@@ -174,7 +186,8 @@ def haiku_refine(plans, raws, timeout=120, batch=8):
         env = dict(os.environ); env["AGENT_REFLECTING"] = "1"
         try:
             r = subprocess.run(["claude", "-p", HAIKU_PROMPT + "\n" + "\n\n".join(parts), "--model", "haiku", "--no-session-persistence",
-                                "--tools", "", "--permission-mode", "dontAsk"], capture_output=True, text=True, timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+                                "--tools", "", "--permission-mode", "dontAsk",
+                                "--settings", '{"disableAllHooks":true}'], capture_output=True, text=True, timeout=timeout, env=env, stdin=subprocess.DEVNULL)
             m = re.search(r"\{.*\}", r.stdout, re.S)
             return chunk, (json.loads(m.group(0)) if m else {})
         except (OSError, subprocess.SubprocessError, ValueError):

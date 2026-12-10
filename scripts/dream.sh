@@ -116,6 +116,7 @@ trap 'rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 기록되는 일지 블록 시각과 비교하므로 한 분 앞)
 TXN=$STATE/txn.dream
+mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 DIARY_DAYS=$(diary_days_text)   # 하루 회고를 맡길 날짜(셸이 고른다, 최대 2개)
 prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/consolidate-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" DIARY_DAYS="$DIARY_DAYS" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INDEX_SHRINK_AT="$MEM_INDEX_SHRINK_AT" INDEX_TARGET="$MEM_INDEX_TARGET")"
@@ -153,6 +154,8 @@ elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모�
 elif ! mem_fold_sources "$MEM"; then reason="sources 접기 실패"   # R23: 여러 줄 sources 를 한 줄로(검사 앞)
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
 elif ! mem_enforce_always "$MEM" "$TXN"; then reason="상시 규칙 정리 실패"   # R28: 근거 없는 always 는 scope 로
+elif ! mem_sweep_unused "$MEM" "$TXN"; then reason="망각 정리 실패"   # 30일 안 쓰인 상시 규칙은 scope 로, 90일 안 쓰인 cue 는 점수 0.8
+elif ! mem_regen_short "$MEM" "$TXN"; then reason="MEMORY.md 줄이기 실패"   # 본 세션 색인은 코드가 만든다
 else reason=$(mem_validate "$MEM" "$before_n") || true; vfail=$reason   # 기억 검사 실패만 사용자에게 알린다
 fi
 # 모델이 diary/ 를 직접 썼으면 그 하위만 실행 전 상태로 복원한다(실행 전체는 되돌리지 않는다). 하루 회고는 apply_diary 만 설치한다.
@@ -172,6 +175,7 @@ else
   apply_todo_marks   # 사용자가 표시한 완료/안 함을 일지에 한 번만 반영(모델의 journal 변조 검사 뒤, 보관·마커 기록 앞)
   archive_journal 14
   mem_archive_deprecated   # R20: 폐기 14일 지난 기억을 archive/ 로(lock.d 를 쥔 채, 자체 스냅샷·검증)
+  mem_note_always "$MEM"   # 상시 규칙 올림·내림을 다음 마루 세션 시작 알림에 남긴다
   apply_diary "$STAGE/diary" "$DIARY_DAYS"   # 하루 회고 설치: 모델의 diary/ 변조 검사 뒤(검사에 걸리지 않는 순서), 마커 기록·hist 커밋 앞(lib.sh)
   printf 'v2 %s %s\n' "$(mem_body_hash "$MEM")" "$CONSOLIDATE_AT" > "$MARKER"
   fail_reset dream

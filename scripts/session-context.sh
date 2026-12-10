@@ -75,7 +75,7 @@ if not inside:
 if new_mem:
     mem_text = new_mem
 elif not inside:
-    lines = read_regular(os.path.join(mem, "MEMORY.md"))
+    lines = read_regular(os.path.join(mem, "INDEX.txt")) or read_regular(os.path.join(mem, "MEMORY.md"))
     # 색인 줄(- 또는 #로 시작)만, 줄당 300자, < > 치환. [ ] 는 마크다운 링크라 그대로 둔다.
     keep = [defang_angle(l)[:MAX_MEM_LINE] for l in (lines or []) if l.startswith(("- ", "#"))]
     # R-4: 범위 태그(MARU_PROJECT 의 태그, 없으면 최근 일지에서 이 폴더 이름의 블록이 가장 많이 단 태그)의 절을 앞으로 보낸다. 3,000자 상한은 그대로다.
@@ -173,6 +173,14 @@ try:
 except Exception:
     design_text = ""
 if design_text: out = (out + "\n" if out else "") + design_text
+# 마루 세션 시작: 지난 정리에서 상시 규칙을 올리거나 내린 것을 한 줄로 알린다(승인 요청 아님). 읽으면 비운다.
+try:
+    if data_dir.startswith("/") and not env_project and cwd and os.path.realpath(cwd) == os.path.realpath(home):
+        import memuse
+        note = memuse.take_changes(os.path.join(data_dir, "state"), LANG_EN)
+        if note: out = (out + "\n" if out else "") + note + "\n"
+except Exception:
+    pass
 # 변경분 훅(context-delta.sh)의 기준선: 지금까지 나간 내용은 다시 내지 않는다. 실패해도 세션은 계속된다.
 try:
     if data_dir.startswith("/"):

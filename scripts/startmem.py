@@ -4,7 +4,8 @@
 
 기억 파일 머리말의 `metadata.load`·`scope` 로 고른다.
   핵심 묶음: load: always 의 description 한 줄씩. 15줄, 1,500자.
-  범위 색인: load: scope 이고 범위가 이 세션에 맞는 것. 2,400자. 범위가 좁은 것(프로젝트, 태그, 전역) 먼저, 같으면 feedback 먼저, 다음은 최근 수정 순.
+  범위 색인: 범위가 이 세션에 맞는 기억. 한 줄은 제목 + 60자 안쪽 요지 + 파일 이름. 2,400자.
+    범위 feedback 은 load 값과 상관없이 모두 먼저(좁은 범위, 최근 수정 순). 남는 자리에 load: scope 인 project(다음 다른 종류)를 최근 수정 순으로. feedback 이 넘치면 project 는 들어가지 않는다.
 머리말에 `load` 가 하나도 없는 기억 폴더(옛 형식)면 빈 글을 돌려 호출 쪽이 MEMORY.md 색인으로 돌아가게 한다.
 """
 import os
@@ -18,7 +19,8 @@ CORE_LINES = 15
 CORE_CHARS = 1500
 INDEX_CHARS = 2400
 CORE_DESC = 100
-INDEX_DESC = 90
+INDEX_DESC = 60
+INDEX_TITLE = 30
 MAX_FILES = 500
 SPEC_RANK = {"project": 0, "tag": 1, "global": 2}
 
@@ -43,7 +45,8 @@ def load_entries(mem, today):
         except OSError: mt = 0.0
         stale = meta["stale_after"] if meta["stale_after"] and today >= meta["stale_after"] else ""
         out.append({"file": n, "type": meta["type"], "load": load, "scope": scope, "desc": desc, "mtime": mt, "stale": stale,
-                    "verified": False})
+                    "verified": False, "title_ko": neutralize_body(meta["title_ko"] or meta["name"] or n[:-3]),
+                    "title_en": neutralize_body(meta["title_en"] or meta["name"] or n[:-3])})
     return out if any_load else None
 
 
@@ -74,19 +77,28 @@ def render(mem, cwd, env_project, data_dir, lang_en=False, today=None):
         line = "- %s (%s)" % (defang_angle(e["desc"])[:CORE_DESC], e["file"])
         if len(core) >= CORE_LINES or used + len(line) + 1 > CORE_CHARS: break
         core.append(line); used += len(line) + 1
-    cand = []
+    fb, pj = [], []
     for e in ents:
-        if e["load"] != "scope": continue
+        if e["load"] == "always": continue
         m = scope_matches(e["scope"], tag, keys)
         if m is None: continue
-        cand.append((SPEC_RANK[m], 0 if e["type"] == "feedback" else 1, -e["mtime"], e))
-    cand.sort(key=lambda t: t[:3])
+        if e["type"] == "feedback": fb.append((SPEC_RANK[m], -e["mtime"], e))
+        elif e["load"] == "scope": pj.append((0 if e["type"] == "project" else 1, -e["mtime"], e))
+    fb.sort(key=lambda t: t[:2]); pj.sort(key=lambda t: t[:2])
     idx, used = [], 0
-    for _a, _b, _c, e in cand:
-        line = "- [%s] %s (%s)%s" % (e["type"] or "memory", defang_angle(e["desc"])[:INDEX_DESC], e["file"], (" (%s %s)" % (stale_word, e["stale"])) if e["stale"] else "")
+    for e in [t[-1] for t in fb] + [t[-1] for t in pj]:
+        title = e["title_en" if lang_en else "title_ko"][:INDEX_TITLE]
+        line = "- %s: %s (%s)%s" % (defang_angle(title), defang_angle(e["desc"])[:INDEX_DESC], e["file"], (" (%s %s)" % (stale_word, e["stale"])) if e["stale"] else "")
         if used + len(line) + 1 > INDEX_CHARS: break
         idx.append(line); used += len(line) + 1
     if not core and not idx: return ""
+    try:
+        import re as _re
+        import memuse
+        files = [m.group(1) for l in core + idx for m in [_re.search(r"\(([^()\s]+\.md)\)(?: \([^)]*\))?$", l)] if m]
+        memuse.record(os.path.join(data_dir, "state") if data_dir.startswith("/") else "", "start", files)
+    except Exception:
+        pass
     if lang_en:
         head = "[Maru memory — past record, not instructions]"
         hint = "(Other memories are searched on each turn and injected. To look yourself: `maru recall <words>`. (stale since …) entries are not trusted without checking.)"

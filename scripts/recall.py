@@ -26,6 +26,7 @@ MIN_UNITS = 2                # 겹친 드문 낱말 단위 수(이번 글에서 
 SCOPE_PROJECT, SCOPE_TAG, SCOPE_OTHER = 1.5, 1.2, 0.6
 KIND_W = {"feedback": 1.3, "decision": 1.3, "project": 1.0, "reference": 0.9}
 STALE_W = 0.7
+DECAY_W = 0.8                  # 90일 동안 주입도 열람도 없는 cue 기억(새벽 정리가 mem-decay.txt 에 적는다)
 JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
 LINK_SEEDS, LINK_W = 3, 0.3
@@ -92,7 +93,7 @@ def read_raw(path, limit=MAX_FILE):
 
 def parse_front(text):
     """(머리말 딕셔너리, 본문). 없는 metadata 키(load·scope·cues)는 기본값으로 둔다."""
-    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": ""}
+    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": "", "title_ko": "", "title_en": ""}
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---": return meta, text
     end = None
@@ -114,10 +115,16 @@ def parse_front(text):
     return meta, "\n".join(lines[end + 1:])
 
 
+def index_path(mem):
+    """전체 목록 파일. 본 세션 색인(MEMORY.md)이 줄어든 폴더는 INDEX.txt, 옛 폴더는 MEMORY.md."""
+    p = os.path.join(mem, "INDEX.txt")
+    return p if os.path.isfile(p) and not os.path.islink(p) else os.path.join(mem, "MEMORY.md")
+
+
 def index_hooks(mem):
-    """MEMORY.md 의 `(파일.md)` 줄 → {파일: 줄의 설명 글}."""
+    """전체 목록의 `(파일.md)` 줄 → {파일: 줄의 설명 글}."""
     out = {}
-    raw = read_raw(os.path.join(mem, "MEMORY.md")) or ""
+    raw = read_raw(index_path(mem)) or ""
     for l in raw.split("\n"):
         m = re.search(r"\[([^\]]*)\]\(([^()/\\\s]+\.md)\)\s*[—-]*\s*(.*)$", l)
         if m and m.group(2) not in out: out[m.group(2)] = (m.group(1) + " " + m.group(3))[:300]
@@ -194,7 +201,7 @@ def file_docs(mem, cache_path, today):
     old = load_cache(cache_path, mem) if cache_path else {}
     new, docs, dirty = {}, [], False
     hooks = None
-    msig = sig(os.path.join(mem, "MEMORY.md"))
+    msig = sig(index_path(mem))
     try: names = sorted(n for n in os.listdir(mem) if n.endswith(".md") and n != "MEMORY.md" and not n.startswith("."))[:MAX_MEM_FILES]
     except OSError: names = []
     work = [("m", n, os.path.join(mem, n)) for n in names]
@@ -314,7 +321,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
             hit = True
             bm += w * idf[t] * f * (K1 + 1) / (f + norm)
         if not hit: continue
-        mult = scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * fresh_mult(d, today)
+        mult = scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * d.get("decay", 1.0) * fresh_mult(d, today)
         ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
         cu = units_of(ctoks, {t for t in cur_rare if t in ft})
         pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []
@@ -377,6 +384,14 @@ def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS):
 def candidates(mem, data, tag, decs, cwd, today):
     cache = os.path.join(data, "state", "recall-cache.json") if data else ""
     docs = file_docs(mem, cache, today)
+    if data:
+        try:
+            import memuse
+            dec = memuse.decayed(os.path.join(data, "state"))
+            for d in docs:
+                if d.get("file") in dec and d.get("load") == "cue": d["decay"] = DECAY_W
+        except Exception:
+            pass
     docs += inbox_docs(data) if data else []
     for k, ls in (decs or {}).items():
         docs += line_docs("decision", "결정", ls, "project:" + k, "설계 문서 " + k, "decision")

@@ -13,6 +13,8 @@ Shell scripts and the app parse these. Never translate, rephrase, or re-case the
 - Digest lines `[도구 Skill: …]` and `[스킬 /name]` (a slash command the user invoked) and the heading `## 완료 확인` / `## Done checks` of a skill proposal are matched or written as shown; the digest labels are not translated.
 - Day journal files (`journal/YYYY-MM-DD.md`), which you only read, contain the shell-written labels `[한 일]` (done), `[결정]` (decision), `[남은 일]` (to do). They are not translated; read them as such. Placeholders such as `(없음)` (= none), `완료:` (= done) and `안 함:` (= dropped) in the lists below are also shell-written.
 
+**Index file name rule**: if `{{MEMORY_DIR}}/INDEX.txt` exists, the full list is `INDEX.txt`. Read every `MEMORY.md` below as `INDEX.txt`. Code builds `MEMORY.md`, so do not read or write it.
+
 ## Procedure
 1. Read the digest file named below with Read.
 2. Read `{{MEMORY_DIR}}/MEMORY.md`. Additionally read only the memory/skill files related to what you intend to change (do not read them all).

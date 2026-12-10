@@ -519,6 +519,7 @@ def cmd_archive(memdir, today):
             k += 1; dst = os.path.join(ad, "%s.%d.md" % (slug, k - 1))
         os.rename(os.path.join(memdir, n), dst)
         _drop_index_line(mem_p, n)
+        _drop_index_line(os.path.join(memdir, "INDEX.txt"), n)
         moved += 1
         print(n)
     return 0

@@ -121,6 +121,12 @@ doctor() {
     else
       warn "변경분 훅(context-delta.sh)이 UserPromptSubmit·SessionStart(resume)에 모두 등록돼 있지 않음 -> 앱 설정의 설치 다시 실행 또는 bash install.sh"
     fi
+    # 행동 단서 훅(PreToolUse, Bash): 없으면 push·삭제 앞의 기억 단서만 빠진다(나머지는 정상).
+    if grep -q 'act-cue\.sh' "$sj" 2>/dev/null && grep -q '"PreToolUse"' "$sj" 2>/dev/null; then
+      ok "행동 단서 훅(act-cue.sh)이 PreToolUse 에 등록됨(문자열 검사)"
+    else
+      warn "행동 단서 훅(act-cue.sh)이 PreToolUse 에 등록돼 있지 않음 -> 앱 설정의 설치 다시 실행 또는 bash install.sh"
+    fi
   else
     warn "settings.json 없음: $sj"
   fi
