@@ -1328,6 +1328,27 @@ function nowSendVerdict(s) {
   } catch { return { act: 'stop', why: 'shape' }; }
 }
 
+// 이미 대기열에 있는 글을 지금 보낼지 가리는 판단(순수, reading-view R49). 새 글은 쓰지 않고 Ctrl+X Ctrl+S 만 쓴다
+// s = { elapsedMs, boxOk(promptBoxCheck(snap) 결과: 입력 상자가 비었다), keyShown(queueKeyShown), ctx, sameWs, sameTerm } -> { act:'send' } | { act:'wait' } | { act:'stop', why }
+// why: invalid(작업 공간·pty 가 바뀌었다), waiting(확인 창: 건드리지 않는다), gone(턴이 끝났거나 대기열 표시가 없다), box(입력줄에 쓰다 만 글), unsure(그 밖)
+function queuedNowVerdict(s) {
+  try {
+    if (!s || typeof s !== 'object') return { act: 'stop', why: 'invalid' };
+    if (s.sameWs !== true || s.sameTerm !== true) return { act: 'stop', why: 'invalid' };
+    const late = !Number.isFinite(s.elapsedMs) || s.elapsedMs >= READ_BUSY_WAIT_MS;
+    const r = readCanSendBusy(s.ctx, { afterPaste: true }); // 대기열에 글이 있으면 입력 상태가 dirty 로 보일 수 있어 dirty 는 보지 않는다
+    if (!r.ok) {
+      if (r.reason === 'waiting') return { act: 'stop', why: 'waiting' };
+      if (r.reason === 'busy') return { act: 'stop', why: 'gone' }; // 작업 중이 아니다: 대기열의 글은 저절로 나간다
+      if (r.reason === 'busy-tool' && !late) return { act: 'wait' };
+      return { act: 'stop', why: 'unsure' };
+    }
+    if (s.keyShown === true && s.boxOk === true) return { act: 'send' };
+    if (!late) return { act: 'wait' };
+    return { act: 'stop', why: s.keyShown !== true ? 'gone' : 'box' };
+  } catch { return { act: 'stop', why: 'invalid' }; }
+}
+
 // ---- 읽기 화면 Esc 로 멈추기와 멈춘 뒤 보내기 ----
 // 원칙: 앱은 권한 확인 창·선택 창에 사용자 대신 답하지 않는다(그 창에서 Esc 는 거절이다). 확신이 없으면 \x1b 을 쓰지 않는다. 아래 함수는 모두 순수이고 예외를 던지지 않으며, 애매하면 거부한다
 const STOP_KEY_RE = /esc to interrupt/i; const STOP_KEY_ABOVE = 10; const STOP_KEY_BELOW = 6; // 입력 상자 위 10줄·아래 6줄 안의 줄만 본다(대화 글의 같은 낱말을 줄이려는 거름)
@@ -1550,7 +1571,7 @@ const api = {
   readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
-  queueKeyShown, nowSendVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
+  queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
   stopKeyAnywhere, stopScreenState, stopVerdict, stopConfirmVerdict, stopValid, stoppedCtx, stopClearOk, ctxWithSubs, readCanSendStopped, talkLastUserText,
   READ_STATS_KEEP_DAYS, READ_STATS_MAX, readDayKey, readStatsParse, readStatsBump, readStatsLoad, readStatsSave,
   busyUpCtx, stopUpCtx,

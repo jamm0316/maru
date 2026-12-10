@@ -231,6 +231,46 @@ async function readSendBusy(w, text, opts) {
     }
   } finally { w.readFirstBusy = false; }
 }
+// 이미 대기열에 있는 글을 지금 보낸다(R49): 새 글은 쓰지 않는다. 화면(입력 상자 비어 있음 + 대기열 줄의 ctrl+x ctrl+s 안내)을 받은 같은 틱에서 Ctrl+X Ctrl+S 만 쓴다
+// 이유: gone(대기열이 없다·작업이 끝났다), waiting(확인 창), box(터미널 입력줄에 쓰다 만 글), unsure, invalid, rate, nosession. 확신이 없으면 아무것도 쓰지 않는다
+async function readSendQueuedNow(w) {
+  if (FAKE_READ_SEND) return { ok: true };
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return { ok: false, reason: 'gone' };
+  if (w.readFirstBusy) return { ok: false, reason: 'rate' };
+  if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
+  const wsOk = () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const term = w.term;
+  if (!term) return { ok: false, reason: 'nosession' };
+  if (!wsOk()) return { ok: false, reason: 'invalid' };
+  w.readFirstBusy = true;
+  try {
+    const t0 = Date.now();
+    for (;;) {
+      const live = w.term === term && wsOk();
+      const rq = Date.now();
+      let sn = live ? await readSnapOf(w) : null;
+      if (Date.now() - rq > READ_BUSY_SNAP_MS) sn = null; // 받는 데 오래 걸린 화면은 낡았을 수 있다
+      // 아래에는 기다리는 곳이 없다: 화면을 받은 같은 틱에서 판정하고 곧바로 쓴다
+      const n = Date.now();
+      const boxOk = live && sn ? L.promptBoxCheck(sn).ok : false;
+      const keyShown = live && sn ? L.queueKeyShown(sn.lines) : false;
+      const v = L.queuedNowVerdict({ elapsedMs: n - t0, boxOk, keyShown, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term });
+      if (v.act === 'stop') return { ok: false, reason: v.why };
+      if (v.act === 'send') {
+        WS.markIn(w, 'read');
+        try { term.write(L.READ_NOW_KEY); } catch { return { ok: false, reason: 'nosession' }; }
+        w.readSendAt = n;
+        return { ok: true };
+      }
+      await sleepMs(L.READ_BUSY_POLL_MS);
+    }
+  } finally { w.readFirstBusy = false; }
+}
+ipcMain.handle('read:send-queued', async (e, id) => {
+  const w = SYS.wsFrom(e, id);
+  if (!w) return { ok: false, reason: 'invalid' };
+  return readSendQueuedNow(w);
+});
 // 슬래시 명령을 화면을 확인하며 보낸다(readSendFirst 와 같은 순서: 화면 사전 확인 -> 글만 붙여넣기 -> 화면 사후 확인 -> Enter 직전 확인 -> Enter). readSendFirst 는 답변 직후 상태에서 진입 판정(readCanSendFirst)을 넘지 못하므로 따로 둔다.
 // gate(ctx) -> { ok } | { ok:false, reason }: 진입 판정과 쓰기 직전 재판정(답변 직후는 L.readCanSend, 훅 기록이 없는 세션은 L.readCanSendFirst). 이유 slash-nosession(공통 조건 불통과), slash-screen(아무것도 쓰지 않았다), slash-unsent(넣었으나 Enter 는 보내지 않았다)
 // opts.plain: 슬래시 명령이 아닌 보통 글(사후 확인은 L.promptBoxCheck, 이유는 force-screen·force-unsent). opts.clear: 읽기 화면 우선 보내기. 입력줄 상자에 글이 남아 있으면 Ctrl+C 한 번으로 지우고, 상자가 빈 것을 화면에서 확인한 뒤에 이어 간다
@@ -591,7 +631,7 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   ST.bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 // @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:send', async (e, arg) => {
@@ -1020,7 +1060,7 @@ function fakeTalkRes() {
     ].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
-  if (!fakeTalk && (TEST_UI === 'readlive' || TEST_UI === 'readbusy' || TEST_UI === 'readstop')) { // readbusy·readstop 도 같은 가짜 대화(작업 중) // 시험 전용: 마지막 항목이 답 없는 질문인 대화(턴 도중). 데이터는 모두 가상이다
+  if (!fakeTalk && (TEST_UI === 'readlive' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop')) { // readbusy·readstop 도 같은 가짜 대화(작업 중) // 시험 전용: 마지막 항목이 답 없는 질문인 대화(턴 도중). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(1, 'assistant', '## 점검 목록\n\n- 첫째 구역\n- 둘째 구역\n'), row(2, 'user', '둘째 구역의 항목을 하나씩 확인하고 결과를 알려 줘.')].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
@@ -1201,7 +1241,7 @@ async function readAct(w, key) {
     }
     return key === fakeAct.key ? { key: fakeAct.key, same: true } : fakeAct;
   }
-  if (FAKE_TALK) { if (TEST_UI !== 'readlive' && TEST_UI !== 'readbusy' && TEST_UI !== 'readstop') return empty; const f = fakeActRes(); return key === f.key ? { key: f.key, same: true } : f; }
+  if (FAKE_TALK) { if (TEST_UI !== 'readlive' && TEST_UI !== 'readbusy' && TEST_UI !== 'readqueue' && TEST_UI !== 'readstop') return empty; const f = fakeActRes(); return key === f.key ? { key: f.key, same: true } : f; }
   const sid = ST.talkSid(w); const file = actFileOf(sid); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
   const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more });
   try {

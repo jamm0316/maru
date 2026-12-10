@@ -401,6 +401,8 @@
   let readFillPrev = null; let readNoteSig = ''; // 단추가 바꿔 넣기 전에 입력창에 있던 글(「되돌리기」용. 안내가 fillswap 인 동안만 쓴다) / 안내 줄에 그린 내용의 표지
   let readLastFill = ''; let readFillAt = 0; let readFillHeld = false; let readEnterDown = false; // 단추로 채운 글·시각·채울 때 Enter 가 눌려 있었나·지금 Enter 가 눌려 있나
   let readDevBusy = false; // 시험 전용(MARU_APP_UI=readbusy): readlive 처럼 작업 중으로 보이고, 입력창이 열려 있다(작업 중 보내기 안내)
+  const readQueuedMine = new Map(); let readQueueOn = false; let readQueueSending = false; // 대기열의 글 지금 보내기(R49): 작업 공간 id -> { text, at }(앱이 대기열에 넣은 마지막 글), 대기열 줄이 보이는가, 보내는 중인가
+  let readDevQueue = false; // 시험 전용(MARU_APP_UI=readqueue): readbusy 에 더해 대기열에 글이 하나 있는 것으로 보인다(R49)
   let readDevStop = false; // 시험 전용(MARU_APP_UI=readstop): readbusy 와 같은 가짜 작업 중 화면. Esc 를 누르면 main 이 가짜 성공과 되돌린 글을 돌려주고 화면은 쉬는 중으로 바뀐다
   let readStopping = false; // Esc 로 멈추는 요청이 진행 중이다(두 번 요청하지 않는다)
   let readDevLive = false; // 시험 전용(MARU_APP_UI=readlive): 세션이 작업 중으로 보인다(readUx 가 'busy'). 대화·활동은 main 의 가짜 데이터
