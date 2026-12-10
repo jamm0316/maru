@@ -117,11 +117,13 @@
       <section class="card proj-card" id="proj-card">
         <div class="head"><h2 class="eyebrow" data-i18n="proj.eyebrow">프로젝트</h2>
           <button type="button" class="ws-add" id="proj-add" data-i18n-aria="proj.new.aria" data-i18n-title="proj.new.aria" aria-label="새 프로젝트 등록 요청" title="새 프로젝트 등록 요청">+</button></div>
+        <div class="proj-scroll stack gap4" id="proj-scroll">
         <div id="projects" class="stack gap4"></div>
         <button type="button" class="proj-toggle" id="proj-unsorted-toggle" aria-expanded="false" aria-controls="projects-unsorted" hidden></button>
         <div id="projects-unsorted" class="stack gap4" hidden></div>
         <button type="button" class="proj-toggle" id="proj-done-toggle" aria-expanded="false" aria-controls="projects-done" hidden></button>
         <div id="projects-done" class="stack gap4" hidden></div>
+        </div>
         <div id="proj-note" class="hint proj-note" role="status"></div>
       </section>
       <section class="card cal-card" id="cal-card" role="group" data-i18n-aria="cal.card.aria">
@@ -297,26 +299,26 @@
         </div>
       </section>
 
-      <section class="card">
-        <div class="head"><h2 class="eyebrow" data-i18n="squad.eyebrow">스쿼드</h2>
+      <section class="card" data-fold="squad">
+        <div class="head"><h2 class="eyebrow"><button type="button" class="fold-b" aria-expanded="true" aria-controls="party"><span data-i18n="squad.eyebrow">스쿼드</span></button></h2>
           <button type="button" class="ws-add" id="squad-add" data-i18n-aria="squad.add.aria" data-i18n-title="squad.add.aria" aria-label="스쿼드 만들기" title="스쿼드 만들기">+</button></div>
         <div id="party" class="stack gap10"></div>
       </section>
 
-      <section class="card">
-        <div class="head"><h2 class="title" data-i18n="todo.title">오늘 할 일</h2><span class="hint" data-i18n="todo.hint">회고가 고른 추천</span></div>
-        <div id="cal-group" class="stack gap6" hidden></div>
+      <section class="card" data-fold="todo">
+        <div class="head"><h2 class="title"><button type="button" class="fold-b" aria-expanded="true" aria-controls="quests"><span data-i18n="todo.title">오늘 할 일</span></button></h2><span class="hint" data-i18n="todo.hint">회고가 고른 추천</span></div>
+        <div id="cal-group" class="stack gap6 fold-keep" hidden></div>
         <div id="quests" class="stack gap6"></div>
         <div id="quest-note" class="empty" role="status"></div>
       </section>
 
-      <section class="card">
-        <div class="head"><h2 class="title" data-i18n="skills.title">획득한 스킬</h2><span class="hint" id="skills-count"></span></div>
+      <section class="card" data-fold="skills">
+        <div class="head"><h2 class="title"><button type="button" class="fold-b" aria-expanded="true" aria-controls="skills"><span data-i18n="skills.title">획득한 스킬</span></button></h2><span class="hint" id="skills-count"></span></div>
         <div id="skills" class="chips"></div>
       </section>
 
-      <section class="card inbox" id="inbox" aria-labelledby="inbox-title">
-        <div class="head"><h2 class="title" id="inbox-title" data-i18n="inbox.title">알림과 승인함</h2><span class="badge" id="inbox-badge" hidden></span></div>
+      <section class="card inbox" id="inbox" aria-labelledby="inbox-title" data-fold="inbox">
+        <div class="head"><h2 class="title" id="inbox-title"><button type="button" class="fold-b" aria-expanded="true" aria-controls="inbox-approvals"><span data-i18n="inbox.title">알림과 승인함</span></button></h2><span class="badge" id="inbox-badge" hidden></span></div>
         <div class="inbox-h"><span class="eyebrow" data-i18n="inbox.sec.approvals">승인 대기</span><span class="hint" id="inbox-appr-count"></span></div>
         <div id="inbox-approvals" class="stack gap8"></div>
         <div id="inbox-note" class="hint inbox-note" role="status"></div>

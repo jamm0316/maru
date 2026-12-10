@@ -510,7 +510,7 @@ function loadProjUi() {
   projUiLoaded = true;
 }
 function recomputeProjects() {
-  proj.list = L.buildProjects({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, today: todayStr() });
+  proj.list = L.buildProjects({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, today: todayStr(), sorted: S.projUi.unsorted });
   proj.view = { ...L.groupProjects(proj.list, S.projUi), collapsed: L.pruneProjectUi(S.projUi, proj.list).collapsed }; // 접힌 태그는 존재하는 것만 렌더러에 보낸다
   WS.syncMenu();
 }
@@ -535,6 +535,7 @@ function fakeRefresh() {
   add(-1, '18:00', 'done', 'travel', null, 'Compared two autumn itineraries');
   add(-1, '19:10', 'done', '', null, 'Cleaned up the downloads folder');
   add(-2, '10:00', 'done', 'recipes', 'site', 'Wrote the import script for plain text recipes');
+  add(-2, '12:00', 'done', 'garden', null, 'Measured soil moisture by hand'); // 분류 안 된 garden 기록(같은 카테고리의 프로젝트로 분류하기 화면 확인용)
   add(-3, '15:30', 'decision', 'recipes', 'site', 'Use a static generator, no server');
   add(-3, '16:10', 'done', 'travel', null, 'Listed trains for the autumn trip');
   add(-5, '09:00', 'done', 'garden', 'watering', 'Sketched the calendar-first home screen');

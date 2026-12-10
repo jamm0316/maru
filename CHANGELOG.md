@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- Projects: an unsorted group can be sorted into an open project of the same category, or removed from the list. Journal files stay as they are.
+- Click the title line of the Squads, Today's tasks, Skills learned or Inbox card to fold it. A folded Today's tasks card still shows calendar events. The default team in the Squads card folds too.
+
+### Changed
+- The workspace and project lists scroll inside a fixed height.
+- Finished projects are grouped by category.
+
 ## [1.5.0] - 2026-12-09
 
 ### Added

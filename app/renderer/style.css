@@ -1385,3 +1385,19 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .mem-toast-go:hover,.mem-toast-go:focus-visible{background:var(--sel);outline:none}
 .mem-toast-x{font:inherit;font-size:14px;color:var(--mute);background:transparent;border:0;border-radius:6px;padding:2px 6px;cursor:pointer}
 .mem-toast-x:hover,.mem-toast-x:focus-visible{color:var(--ink);outline:none}
+
+/* 오른쪽 카드 접기: 카드 머리(제목 줄)를 누르면 접히고 다시 누르면 펼쳐진다. 화살표는 그리지 않는다. 접힌 카드는 머리만(오늘 할 일은 일정도) 남긴다 */
+.card[data-fold]>.head{cursor:pointer;user-select:none}
+.fold-b{all:unset;cursor:pointer;border-radius:4px}
+.fold-b:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--or) 30%,transparent)}
+.card[data-fold]>.head:hover .fold-b{color:var(--ink)}
+.card.folded>:not(.head):not(.fold-keep){display:none}
+.card.folded>.head .fold-b{color:var(--mute)}
+.card.folded{gap:8px}
+/* 왼쪽 목록: 작업 공간과 프로젝트는 정해진 높이까지만 보이고 그 안에서 스크롤한다 */
+#workspaces{max-height:min(46vh,520px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding-right:2px}
+.proj-scroll{max-height:min(40vh,440px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding-right:2px}
+/* 완료 목록의 카테고리 머리글(접기 단추 아님) */
+.proj-cat.static{cursor:default}
+.proj-cat.static::before{content:none;width:0}
+.proj-cat.static:hover{border-color:var(--line2);color:var(--soft)}
