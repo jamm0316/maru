@@ -47,7 +47,7 @@
       const v1 = (await d.getPage(1)).getViewport({ scale: 1 }); if (my !== gen) return;
       for (let i = 1; i <= n; i++) {
         const box = document.createElement('div'); box.className = 'pg'; box.dataset.n = String(i);
-        box.style.aspectRatio = v1.width + ' / ' + v1.height; // 칸 폭을 따르고 높이는 비율로 pagesEl.append(box); io.observe(box);
+        box.style.aspectRatio = v1.width + ' / ' + v1.height; pagesEl.append(box); io.observe(box);
       }
       parent.postMessage({ t: 'pdf-ok', pages: d.numPages }, '*');
     } catch (x) { if (my === gen) { say(labels.fail); parent.postMessage({ t: 'pdf-fail' }, '*'); } }
