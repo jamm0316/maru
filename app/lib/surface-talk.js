@@ -284,7 +284,7 @@ const SURF_STATS_MAX = 40; const SURF_STAT_LABEL_MAX = 30; const SURF_STAT_VALUE
 const SURF_BARS_MAX = 40; const SURF_BAR_TEXT_MAX = 20; // 막대 이름은 SURF_STAT_LABEL_MAX 를 쓴다
 const SURF_KV_MAX = 80; const SURF_KV_KEY_MAX = 30; const SURF_KV_VALUE_MAX = 200;
 const SURF_NOTES_MAX = 30; const SURF_NOTE_TEXT_MAX = 300; // note 와 warn 을 합친 개수
-const SURF_TABLE_COLS = 8; const SURF_TABLE_ROWS = 100; const SURF_CELL_MAX = 200;
+const SURF_TABLES_MAX = 12; const SURF_TABLE_COLS = 8; const SURF_TABLE_ROWS = 100; const SURF_CELL_MAX = 200;
 const SURF_CHOICE_MIN = 2; const SURF_CHOICE_MAX = 5; const SURF_OPTION_MAX = 120; const SURF_QUESTION_MAX = 300;
 const SURF_NEXT_MAX = 3; const SURF_NEXT_TEXT_MAX = 120;
 const SURF_TEXT_MAX = 2000; // 글 한 줄 부품의 글자 상한. 넘는 줄은 버리지 않고 여러 부품으로 나눈다
@@ -467,7 +467,7 @@ function surfaceParse(text) {
       if (v) parts.push({ t: 'text', text: v });
     };
     const flush = (to) => { if (lost) { for (let k = from; k < to; k++) if (lines[k].trim()) addText(lines[k]); } lost = false; from = to; };
-    const cnt = { checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveTable = false; let haveChoice = false;
+    const cnt = { checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, tables: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveChoice = false;
     const group = (kind, item) => { const l = parts[parts.length - 1]; if (l && l.t === kind) l.items.push(item); else parts.push({ t: kind, items: [item] }); };
     let i = 0;
     while (i < lines.length) {
@@ -590,7 +590,7 @@ function surfaceParse(text) {
       } else if (key === 'table') {
         const rows = []; while (i < lines.length && mdIsTable(lines[i])) rows.push(lines[i++]);
         if (!rows.length || !mdTableStart(rows[0])) { addText(line); for (const r of rows) addText(r); } // 표 줄이 없다
-        else if (haveTable) lost = true; // 표는 1개
+        else if (cnt.tables >= SURF_TABLES_MAX) lost = true; // 표는 12개까지(구역마다 표를 하나씩 둘 수 있게)
         else {
           const st = { truncated: false, full: false, pieces: 0, cells: 0 };
           const b = mdTableBuild(rows, st, SURF_TABLE_COLS, SURF_TABLE_ROWS, (c) => { const v = fit(c, SURF_CELL_MAX); return v ? [{ s: 'text', v }] : []; });
@@ -598,7 +598,7 @@ function surfaceParse(text) {
           // 머리줄보다 칸이 많은 줄은 넘는 칸이 표에 들어가지 않는다
           const hw = mdCells(rows[0]).length; const sep = rows.length > 1 && !!mdSepCells(rows[1]);
           if (rows.some((r, k) => k > (sep ? 1 : 0) && mdCells(r).slice(hw).some((x) => x.trim()))) lost = true;
-          if (b) { haveTable = true; const p = { t: 'table', title: fit(rest, SURF_TITLE_MAX), align: b.align, head: b.head, rows: b.rows }; if (b.cut) p.cut = true; parts.push(p); }
+          if (b) { cnt.tables++; const p = { t: 'table', title: fit(rest, SURF_TITLE_MAX), align: b.align, head: b.head, rows: b.rows }; if (b.cut) p.cut = true; parts.push(p); }
         }
       } else if (key === 'choice') {
         if (i + 1 < lines.length && !lines[i].trim() && SURF_OPT_RE.test(lines[i + 1])) i++; // 질문과 첫 선택지 사이의 빈 줄 하나
@@ -1777,7 +1777,7 @@ const api = {
   MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX, mdParse, SURF_LINES_MAX, SURF_CHARS_MAX,
   SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX,
   SURF_CARD_TAG_MAX, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX,
-  SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX,
+  SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLES_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX,
   SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX,
   SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX,
   SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_TRENDS, surfStatCols, surfCardCols, SURF_ICONS, surfNum, surfIcon, surfTrend, surfFmt, surfAxis,
