@@ -46,8 +46,10 @@ const fakeInbox = () => {
     seen: ago(60 * 5),
   };
 };
+const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout'; // layout(화면 배치 캡처)는 승인 1건만 보인다
 function inboxView() {
-  const f = TEST_UI === 'inbox' ? fakeInbox() : null;
+  const f = INBOX_FAKE ? fakeInbox() : null;
+  if (f && TEST_UI === 'layout') f.approvals = f.approvals.slice(0, 1);
   const m = L.markUnseen(f ? f.notifs : S.cache.notifs, f ? f.seen : inboxSeen);
   return { approvals: f ? f.approvals : inbox.approvals, notifications: m.list, unseen: m.unseen };
 }
@@ -56,7 +58,7 @@ ipcMain.handle('inbox:mark-seen', (e) => {
   if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
   const now = Date.now();
   const at = L.seenToStore(S.cache.notifs, now); // min(가장 최근 알림 시각, 지금): 미래 시각이 기준으로 박히지 않게 한다
-  if (TEST_UI === 'inbox' || !at || at <= inboxSeen) return { ok: true };
+  if (INBOX_FAKE || !at || at <= inboxSeen) return { ok: true };
   if (PERSIST && !L.saveInboxSeen(inboxSeenFile(), at)) return { ok: false, reason: 'save' };
   inboxSeen = at;
   return { ok: true };
@@ -97,7 +99,7 @@ const approvalOfSquad = (x) => {
 };
 let inboxRefreshing = false; let inboxRefreshAgain = false;
 async function refreshInbox(again) { // again: 동작이 끝난 뒤 호출 — 이미 도는 중이면 끝난 뒤 한 번 더 돈다(처리한 항목이 남아 있지 않게)
-  if (!ROOT || TEST_UI === 'inbox') return;
+  if (!ROOT || INBOX_FAKE) return;
   if (inboxRefreshing) { if (again) inboxRefreshAgain = true; return; }
   inboxRefreshing = true;
   try {
@@ -129,7 +131,7 @@ const currentApproval = (kind, slug) => {
 };
 ipcMain.handle('inbox:detail', async (e, kind, slug) => {
   if (!SYS.fromMain(e)) return null;
-  if (TEST_UI === 'inbox') {
+  if (INBOX_FAKE) {
     const a = fakeInbox().approvals.find((x) => x.kind === kind && x.slug === slug);
     if (!a) return null;
     return { kind, slug, name: a.name, description: a.description, files: [{ name: a.kind === 'squad' ? 'squad.md' : 'SKILL.md', size: 120 }], skipped: 0,
@@ -148,7 +150,7 @@ ipcMain.handle('inbox:detail', async (e, kind, slug) => {
 });
 let inboxActing = false; // 확인 창이 떠 있거나 설치·거절을 하는 동안은 다른 동작을 받지 않는다
 async function inboxAction(e, fn) {
-  if (!SYS.fromMain(e) || TEST_UI === 'inbox') return { ok: false, reason: 'invalid' };
+  if (!SYS.fromMain(e) || INBOX_FAKE) return { ok: false, reason: 'invalid' };
   if (inboxActing) return { ok: false, reason: 'busy' };
   inboxActing = true;
   try { return await fn(); } finally { inboxActing = false; refreshInbox(true); }

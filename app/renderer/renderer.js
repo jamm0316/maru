@@ -86,6 +86,7 @@
     for (const k of ['system', 'dark', 'light']) tg.append(item(T('theme.' + k), 'menuitemradio', () => applyTheme(k, true), tm === k));
     m.append(tg);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
     if (profile) m.append(item(T('menu.firstMeeting'), 'menuitem', startMeet));
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
@@ -1166,7 +1167,7 @@
     initCols(init); initRead(init);
     if (homeNotice) { $('home-warn').textContent = T('home.warn.' + homeNotice); $('home-warn').hidden = false; }
     renderBusy('none');
-    tickClock(); setInterval(tickClock, 15000);
+    wgInit(init); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
     if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);

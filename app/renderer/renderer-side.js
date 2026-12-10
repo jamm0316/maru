@@ -7,6 +7,7 @@
     prevDevN = m === 'readfiles' && Number.isInteger(init.prevN) ? init.prevN : -1; // 시험 전용(readfiles): 목록을 받은 뒤 이 번호의 파일을 미리보기로 연다(-2 는 목록 보기)
     if (m === 'read' || m === 'readfiles' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readqueue' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
+    if (m === 'layout') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: true }; // 시험 전용(MARU_APP_UI=layout): 화면 배치 캡처. 읽기 화면이 칼럼에 보인다
     readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop' || m === 'readqueue'; readDevQueue = m === 'readqueue'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
     applyReadLayout();
   }
@@ -140,6 +141,12 @@
     menu.append(
       mk('rename', T('ws.menu.rename'), () => startWsEdit(id)),
       mk('reveal', T('ws.reveal'), () => { closeWsMenu(true); wsRevealNow(id); }),
+      ...(w.sub === true ? [mk('sub', T('sub.open.aria'), () => { closeWsMenu(false); openSub(id, false); })] : []), // 이 마루 작업 공간 아래에 하위 세션을 직접 연다(띠의 + 는 그대로 새 작업 공간)
+      ...(wsList.some((x) => x.parentId === id) ? [mk('fold', T(wsCollapsedIds.includes(id) ? 'ws.expand.aria' : 'ws.collapse.aria', { title: w.title }), async () => {
+        closeWsMenu(false);
+        try { await window.maru.setWsCollapsed(id, !wsCollapsedIds.includes(id)); } catch (e) { /* 무시 */ }
+        await syncWs();
+      })] : []),
       ...(w.trusted === true ? [mk('forget', T('ws.menu.forget'), async () => { // 이 폴더는 마루가 요청해도 다시 확인 창을 띄운다(폴더는 main 이 그 작업 공간에서 구한다)
         closeWsMenu(false);
         try { await window.maru.forgetChildDir(id); } catch (e) { /* 다음 갱신에서 반영 */ }
@@ -271,7 +278,6 @@
     if (wsEdit && wsEdit.input) { edit = { value: wsEdit.input.value, s: wsEdit.input.selectionStart, e: wsEdit.input.selectionEnd, d: wsEdit.input.selectionDirection, focus: document.activeElement === wsEdit.input }; wsEdit.busy = true; }
     box.replaceChildren(); // (크롬은 포커스 있는 요소를 떼어낼 때 blur 를 보낸다: busy 동안은 확정하지 않는다)
     const nums = numberMap();
-    const kidCount = new Map(); for (const w of wsList) if (w.parentId) kidCount.set(w.parentId, (kidCount.get(w.parentId) || 0) + 1);
     const titleOf = new Map(wsList.map((w) => [w.id, w.title]));
     const grp = new Map(Lib.hierarchyOrder(wsList).map((x) => [x.id, x.depth === 1 ? x.parentId : '']));
     const lastOf = new Map(); for (const w of wsList) if (w.parentId) lastOf.set(w.parentId, w.id);
@@ -281,14 +287,7 @@
       const on = w.id === activeId; const ux = w.ux || w.state; const k = stateKey(ux);
       const row = el('div', 'ws' + (on ? ' active' : '') + (w.sub === true ? ' hassub' : '') + (kid ? ' kid' + (lastOf.get(w.parentId) === w.id ? ' last' : '') : '') + (w.flash ? ' flash' : '') + (w.unread ? ' unread' : '')); row.dataset.id = w.id; row.setAttribute('role', 'listitem');
       row.dataset.group = grp.get(w.id) || ''; // 형제 묶음(최상위 '' / 부모 id)
-      if (!wsEdit) { row.draggable = true; const gr = el('span', 'ws-grip', '⋮⋮'); gr.setAttribute('aria-hidden', 'true'); row.append(gr); } // 끌 수 있다는 표시(마우스를 올리면 보인다). 이름을 바꾸는 중에는 끌 수 없다
-      const kids = kidCount.get(w.id) || 0; const closedKids = kids > 0 && wsCollapsedIds.includes(w.id);
-      if (kids > 0) {
-        const ch = el('button', 'ws-chev', closedKids ? '▸' : '▾'); ch.type = 'button'; ch.setAttribute('aria-expanded', String(!closedKids));
-        ch.setAttribute('aria-label', T(closedKids ? 'ws.expand.aria' : 'ws.collapse.aria', { title: w.title })); ch.title = ch.getAttribute('aria-label');
-        ch.addEventListener('click', async () => { try { await window.maru.setWsCollapsed(w.id, !closedKids); } catch (x) { /* 무시 */ } syncWs(); });
-        row.append(ch);
-      }
+      if (!wsEdit) row.draggable = true; // 이름을 바꾸는 중에는 끌 수 없다(띠에서는 끌어 순서를 바꾼다. 접기·펼치기는 우클릭 메뉴)
       const editing = !!wsEdit && wsEdit.id === w.id;
       const main = el(editing ? 'div' : 'button', 'ws-main' + (editing ? ' editing' : '')); if (!editing) main.type = 'button'; // 편집 중에는 단추가 아니다(입력칸 안의 클릭·스페이스가 작업 공간 전환으로 새지 않는다)
       if (on && !editing) main.setAttribute('aria-current', 'true');
@@ -325,9 +324,9 @@
       const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w)); dg.dataset.breed = Lib.dogBreed(w);
       dsv.append(dus); dg.append(dsv); dw.append(dg);
       const sb = el('span', 'sb ' + k); sb.setAttribute('aria-hidden', 'true'); dw.append(sb);
-      main.append(dw, c);
+      main.append(dw); if (editing) main.append(c); // 띠에는 아이콘만 둔다. 이름·상태·마지막 말은 title·aria-label 로 읽힌다(이름 편집 중에만 입력칸이 있는 c 를 붙인다)
       if (!editing) {
-        main.title = w.path + (ux === 'unknown' ? ' — ' + T('agent.unknown.sub') : '');
+        main.title = w.title + ' · ' + T('agent.' + k) + ' — ' + w.path + (ux === 'unknown' ? ' — ' + T('agent.unknown.sub') : '');
         main.addEventListener('click', async () => { closeDetail(true); try { await window.maru.activateWorkspace(w.id); } catch (x) { /* 무시 */ } syncWs(); });
       }
       row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (!(wsEdit && wsEdit.id === w.id)) openWsMenu(w.id, ev.clientX, ev.clientY); });
@@ -338,14 +337,7 @@
         bd.addEventListener('click', (ev) => { ev.stopPropagation(); if (repOpenId === w.id) closeReports(true); else openReports(w.id, bd); });
         row.append(bd);
       }
-      if (w.sub === true) { // 이 마루 작업 공간 아래에 하위 세션을 직접 연다(위 + 는 그대로 새 작업 공간)
-        const sb = el('button', 'ws-sub', T('sub.open.btn')); sb.type = 'button'; sb.setAttribute('aria-label', T('sub.open.aria')); sb.title = T('sub.open.aria'); sb.setAttribute('aria-haspopup', 'dialog');
-        sb.addEventListener('click', (ev) => { ev.stopPropagation(); openSub(w.id, false); });
-        row.append(sb);
-      }
-      const x = el('button', 'ws-x', '×'); x.type = 'button'; x.setAttribute('aria-label', T('ws.close.aria', { title: w.title }));
-      x.addEventListener('click', async () => { try { await window.maru.closeWorkspace(w.id); } catch (e) { /* 무시 */ } syncWs(); });
-      row.append(x); box.append(row);
+      box.append(row);
     }
     if (refocus) {
       const r = [...box.children].find((n) => n.dataset.id === refocus.id);
@@ -354,6 +346,7 @@
     }
     if (wsEdit) { // 새 입력칸에 포커스·선택 범위를 되돌린다. 입력칸이 없으면(행이 숨겨짐) 편집을 접는다
       if (wsEdit.input && wsEdit.input.isConnected) {
+        const er = wsEdit.input.closest('.ws').getBoundingClientRect(); wsEdit.input.style.left = Math.round(er.right + 8) + 'px'; wsEdit.input.style.top = Math.round(er.top + er.height / 2 - 16) + 'px'; // 띠 안에는 입력칸이 들어갈 자리가 없다: 아이콘 오른쪽에 띄운다
         if (edit && edit.focus) { wsEdit.input.focus(); try { wsEdit.input.setSelectionRange(edit.s, edit.e, edit.d || 'none'); } catch (x) { /* 무시 */ } }
         wsEdit.busy = false;
       } else wsEdit = null;
@@ -364,6 +357,7 @@
     $('term-name').textContent = a ? a.title : T('app.title');
     $('term-cwd').textContent = a ? a.path : '';
     renderBusy(a ? a.state : 'none', a ? a.bg : 0, a ? a.ux : null, a ? Lib.dogBreed(a) : 'golden');
+    headSync();
     renderRc();
     if (repOpenId) repRefresh();
     if (projHintWs !== wsList.length) renderProjects(projView); // 작업 공간 수가 바뀌면 프로젝트 줄의 번호도 바뀐다
@@ -505,7 +499,7 @@
   function closeSubDialog() { closeModal($('dlg-sub')); }
   function focusSubButton(parentId) { // 닫은 뒤(목록을 다시 그린 뒤) 그 부모 줄의 하위 세션 버튼으로, 줄이 없으면 터미널로
     if (modalOpen()) return;
-    const row = [...$('workspaces').children].find((n) => n.dataset && n.dataset.id === parentId); const b = row && row.querySelector('.ws-sub');
+    const row = [...$('workspaces').children].find((n) => n.dataset && n.dataset.id === parentId); const b = row && row.querySelector('.ws-main'); // 띠에는 하위 단추가 없다(메뉴 항목): 부모 줄의 아이콘으로 돌아간다
     if (b) b.focus(); else focusTerm();
   }
   function sbParentGone() { // 대화상자가 열린 사이 부모 작업 공간이 사라지면 닫는다
@@ -697,7 +691,6 @@
 
   // ---- 패널 ----
   const pad = (n) => String(n).padStart(2, '0');
-  function tickClock() { const d = new Date(); $('clock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function fmtAt(at) {
     const d = new Date();
     const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -745,24 +738,170 @@
   }
 
   let lastPanels = null;
-  // ---- 오른쪽 카드 접기: 카드 머리를 누르면 접히고 다시 누르면 펼쳐진다(화살표 없음). 접힘은 이 맥의 localStorage 에만(colsStore 일 때) ----
-  let sideFold = new Set();
-  if (colsStore) { try { sideFold = new Set(Lib.parseSideFold(localStorage.getItem(Lib.SIDE_FOLD_KEY))); } catch (x) { sideFold = new Set(); } }
-  function saveFold() { if (colsStore) { try { localStorage.setItem(Lib.SIDE_FOLD_KEY, JSON.stringify([...sideFold])); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } } }
-  function applyFold(card) {
-    const id = card.dataset.fold; const on = sideFold.has(id); const b = card.querySelector('.head .fold-b');
-    card.classList.toggle('folded', on);
-    if (b) b.setAttribute('aria-expanded', String(!on)); // 이름은 단추 글(카드 제목) 그대로. aria-label 을 붙이면 카드(aria-labelledby)의 이름까지 바뀐다
+  // ---- 위젯과 칩 선반(app-shell R19) ----
+  // 카드 아홉 개(status·inbox·todo·files·proj·cal·squad·skills·usage)는 무대의 양옆 여백에 놓이는 위젯이다. 접히면 머리줄 오른쪽의 칩이다.
+  // 자리 판정은 모두 lib 의 layout 순수 함수가 한다. 여기는 DOM 과 포인터만 다룬다. 저장은 localStorage maru.layout.v1(시험 모드에서는 저장·읽기 없음).
+  // @MX:ANCHOR [wg-layout] 위젯 아홉 개의 정의와 배치 상태
+  // @MX:REASON 대화 칼럼(읽기 화면·터미널·입력창)을 덮지 않는 것과 위젯끼리 겹치지 않는 것은 놓을 자리 규칙(a)(b)다. 자리 계산을 이 함수 밖에서 하지 않는다.
+  const WG_DEFS = [
+    { id: 'status', src: 'status-card', title: () => T('wg.title.status') },
+    { id: 'inbox', src: 'inbox', title: () => T('inbox.title'), list: 'inbox-approvals' },
+    { id: 'todo', src: 'todo-card', title: () => T('todo.title'), list: 'quests' },
+    { id: 'files', src: 'files-card', title: () => T('files.title'), list: 'files-list' },
+    { id: 'proj', src: 'proj-card', title: () => T('proj.eyebrow'), list: 'projects' },
+    { id: 'cal', src: 'cal-card', title: () => T('wg.title.cal') },
+    { id: 'squad', src: 'squad-card', title: () => T('squad.eyebrow'), list: 'party' },
+    { id: 'skills', src: 'skills-card', title: () => T('skills.title'), list: 'skills' },
+    { id: 'usage', src: 'usage', title: () => T('wg.title.usage') },
+  ];
+  const WG_ORDER = WG_DEFS.map((d) => d.id);
+  let wgLayout = Lib.layoutDefaults(); let wgStore = false; let wgGut = null; let wgRes = {}; let wgDrag = null; let wgNoteTimer = null;
+  let wgLayer = null; let wgDropCol = null; let wgNote = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
+  function wgSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_KEY, JSON.stringify(wgLayout)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
+  const wgSvg = (d, w, h, fill) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', String(w)); s.setAttribute('height', String(h)); s.setAttribute('viewBox', '0 0 ' + w + ' ' + h); s.setAttribute('aria-hidden', 'true'); for (const c of d) { const n = document.createElementNS('http://www.w3.org/2000/svg', c.t); for (const k of Object.keys(c.a)) n.setAttribute(k, c.a[k]); s.append(n); } if (fill) s.setAttribute('fill', fill); return s; };
+  const wgSrcOf = (d) => $(d.src);
+  const wgCountOf = (d) => { const l = d.list ? $(d.list) : null; return l ? l.children.length : 0; };
+  function wgAttn(d) { // 승인 대기·안 읽음이 있는가(접혀 있어도, 펼쳐 있어도 남는다)
+    if (d.id !== 'inbox') return false;
+    const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
+    return (ib && Array.isArray(ib.approvals) && ib.approvals.length > 0) || (!!ib && Number(ib.unseen) > 0);
   }
-  function setFold(id, on) { if (on) sideFold.add(id); else sideFold.delete(id); saveFold(); }
-  for (const card of document.querySelectorAll('.card[data-fold]')) {
-    const head = card.querySelector('.head'); const b = head && head.querySelector('.fold-b');
-    if (!b) continue;
-    b.addEventListener('click', (e) => { e.stopPropagation(); setFold(card.dataset.fold, !sideFold.has(card.dataset.fold)); applyFold(card); });
-    head.addEventListener('click', (e) => { if (e.target.closest('button, a, input, select, textarea')) return; b.click(); }); // 머리의 다른 단추(+ 등)는 그대로
-    applyFold(card);
+  function wgRects(exceptId) { const o = []; for (const id of WG_ORDER) { const r = wgRes[id]; if (id !== exceptId && r && r.open && r.rect) o.push(r.rect); } return o; }
+  function wgRel(id, rect, side) { const g = wgGut[side]; wgLayout.w[id] = { open: true, side, x: Math.max(0, rect.x - g.x), y: Math.max(0, rect.y - g.y), w: rect.w, h: rect.h }; }
+  function wgFlashNote(msg) { wgNote.textContent = msg; wgNote.hidden = false; clearTimeout(wgNoteTimer); wgNoteTimer = setTimeout(() => { wgNote.hidden = true; }, 3500); }
+  function wgToggle(id) {
+    if (!wgGut) return;
+    const s = wgLayout.w[id]; const r = wgRes[id];
+    if (r && r.open) { s.open = false; wgSave(); wgPass(); return; }
+    const others = wgRects(id); const f = Lib.layoutFit(s, wgGut);
+    if (f.fits && !Lib.layoutClash(f.rect, others, Lib.LAYOUT_GRID)) { s.open = true; wgSave(); wgPass(); return; }
+    const free = Lib.layoutFindFree({ w: s.w, h: s.h }, others, wgGut); // 저장된 자리가 겹치거나 여백에 안 들어가면 오른쪽→왼쪽 여백 위에서부터 빈자리를 찾는다
+    if (!free) { s.open = false; wgSave(); wgPass(); wgFlashNote(T('wg.nospace')); return; }
+    wgRel(id, free, free.side); wgSave(); wgPass();
   }
-  function refreshFoldLabels() { for (const card of document.querySelectorAll('.card[data-fold]')) applyFold(card); } // 화면 문구를 다시 채운 뒤 상태를 맞춘다
+  function wgReset() { wgLayout = Lib.layoutDefaults(); if (wgStore) { try { localStorage.removeItem(Lib.LAYOUT_KEY); } catch (x) { /* 무시 */ } } wgPass(); }
+  function wgBuild() {
+    wgLayer = el('div', 'wg-layer'); wgLayer.id = 'wg-layer';
+    wgDropCol = el('div', 'wg-dropcol'); wgDropCol.hidden = true;
+    wgNote = el('div', 'wg-note'); wgNote.hidden = true; wgNote.setAttribute('role', 'status');
+    wgLayer.append(wgDropCol, wgNote);
+    for (const d of WG_DEFS) {
+      const src = wgSrcOf(d); if (!src) continue;
+      const sh = el('section', 'wg'); sh.id = 'wg-' + d.id; sh.setAttribute('role', 'region'); sh.hidden = true;
+      const head = el('div', 'wg-h');
+      const grip = wgSvg([{ t: 'circle', a: { cx: 2, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 10, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 10, r: 1.2 } }], 8, 12, 'var(--mute)'); grip.setAttribute('class', 'wg-grip');
+      const dot = el('span', 'wg-dot'); dot.hidden = true; dot.setAttribute('aria-hidden', 'true');
+      const ttl = el('h2', 'wg-t'); const cnt = el('span', 'wg-c'); const x = el('button', 'wg-x'); x.type = 'button';
+      x.append(wgSvg([{ t: 'path', a: { d: 'M2 6h8', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', fill: 'none' } }], 12, 12));
+      x.addEventListener('pointerdown', (e) => e.stopPropagation());
+      x.addEventListener('click', () => wgToggle(d.id));
+      head.append(grip, dot, ttl, cnt, x);
+      const body = el('div', 'wg-body'); body.append(src);
+      const rz = el('span', 'wg-rz'); rz.setAttribute('aria-hidden', 'true');
+      rz.append(wgSvg([{ t: 'path', a: { d: 'M13 7L7 13M13 11l-2 2', stroke: 'var(--mute)', 'stroke-width': 1.5, fill: 'none' } }], 16, 16));
+      head.addEventListener('pointerdown', (e) => wgDown(d.id, 'move', e)); rz.addEventListener('pointerdown', (e) => wgDown(d.id, 'size', e));
+      sh.append(head, body, rz); wgLayer.append(sh);
+      wgEls.set(d.id, { sh, dot, ttl, cnt, x, src });
+      const chip = el('button', 'chip'); chip.type = 'button'; chip.setAttribute('aria-pressed', 'false'); chip.dataset.wg = d.id;
+      const cl = el('span', 'cl'); const cn = el('span', 'cn'); const cd = el('span', 'cdot'); cd.hidden = true; cd.setAttribute('aria-hidden', 'true');
+      chip.append(cl, cn, cd); chip.addEventListener('click', () => wgToggle(d.id));
+      $('wg-shelf').append(chip); wgChips.set(d.id, { chip, cl, cn, cd });
+    }
+    colsEl.append(wgLayer);
+  }
+  function wgLabels() { // 제목·개수·표지(문구가 바뀌거나 내용이 바뀔 때)
+    for (const d of WG_DEFS) {
+      const e = wgEls.get(d.id); const c = wgChips.get(d.id); if (!e) continue;
+      const t = d.title(); const n = d.list ? wgCountOf(d) : 0; const at = wgAttn(d); const r = wgRes[d.id]; const auto = !!(r && r.auto);
+      if (e.ttl.textContent !== t) e.ttl.textContent = t;
+      const ns = n > 0 ? String(n) : ''; if (e.cnt.textContent !== ns) e.cnt.textContent = ns;
+      e.sh.setAttribute('aria-label', t + (n > 0 ? ' ' + n : ''));
+      const xl = T('wg.fold.aria', { title: t }); e.x.setAttribute('aria-label', xl); e.x.title = xl;
+      e.dot.hidden = !at;
+      if (c.cl.textContent !== t) c.cl.textContent = t;
+      if (c.cn.textContent !== ns) c.cn.textContent = ns;
+      c.cd.hidden = !at; c.chip.classList.toggle('auto', auto);
+      c.chip.title = auto ? T('wg.autofold') : ''; c.chip.setAttribute('aria-label', t + (n > 0 ? ' ' + n : '') + (at ? ' · ' + T('ws.unread.aria') : '') + (auto ? ' · ' + T('wg.autofold') : ''));
+      c.chip.hidden = !!e.src.hidden && !(r && r.open); // 내용이 없는 위젯(예: 만든 파일 0개)은 칩도 숨긴다
+    }
+  }
+  // @MX:ANCHOR [wg-pass] 창·저장값·내용이 바뀔 때 위젯 자리와 칩을 다시 맞춘다
+  function wgPass() { // 멱등: 창 크기·저장값·내용·미리보기 칸이 바뀔 때마다 부른다
+    if (!wgLayer) return;
+    const r = colsEl.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;
+    const colW = Lib.layoutColW(r.width); colsEl.style.setProperty('--col-w', colW + 'px');
+    wgGut = Lib.layoutGutters(r.width, r.height, colW);
+    const lay = { v: 1, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; }
+    wgRes = Lib.layoutResolve(lay, wgGut, WG_ORDER);
+    const prevOpen = !$('prev').hidden;
+    for (const d of WG_DEFS) {
+      const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
+      const show = !!(x && x.open && x.rect) && !(prevOpen && x.side === 'R'); // 미리보기 칸이 열려 있는 동안 오른쪽 여백의 위젯은 숨긴다
+      const dragging = wgDrag && wgDrag.id === d.id;
+      if (!dragging) { e.sh.hidden = !show; if (show) { const q = x.rect; Object.assign(e.sh.style, { left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' }); } }
+      if (show && !wgWasOpen.get(d.id)) { e.sh.classList.remove('enter'); void e.sh.offsetWidth; e.sh.classList.add('enter'); }
+      wgWasOpen.set(d.id, show);
+      const c = wgChips.get(d.id); c.chip.setAttribute('aria-pressed', String(!!(x && x.open)));
+    }
+    wgLabels();
+  }
+  function wgDown(id, mode, e) {
+    if (e.button !== 0 || !wgGut || wgDrag || modalOpen()) return;
+    const x = wgRes[id]; if (!x || !x.rect) return;
+    e.preventDefault(); e.stopPropagation();
+    const h = e.currentTarget; try { h.setPointerCapture(e.pointerId); } catch (z) { /* 무시 */ }
+    const ent = wgEls.get(id);
+    wgDrag = { id, mode, pid: e.pointerId, sx: e.clientX, sy: e.clientY, from: { ...x.rect }, cur: { ...x.rect }, h, bad: false };
+    colsEl.classList.add('wg-dragging'); ent.sh.classList.add('drag');
+    if (mode === 'move') { wgDropCol.hidden = false; wgDropCol.textContent = T('wg.dropcol'); Object.assign(wgDropCol.style, { left: wgGut.colX + 'px', top: '12px', width: wgGut.colW + 'px', height: Math.max(0, wgGut.stageH - 24) + 'px' }); }
+    const mv = (ev) => wgMove(ev); const up = (ev) => wgUp(ev, false); const cancel = (ev) => wgUp(ev, true);
+    wgDrag.off = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', cancel); h.removeEventListener('lostpointercapture', cancel); };
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', cancel); h.addEventListener('lostpointercapture', cancel);
+  }
+  function wgMove(e) {
+    const d = wgDrag; if (!d || e.pointerId !== d.pid) return;
+    const dx = e.clientX - d.sx; const dy = e.clientY - d.sy; const f = d.from;
+    d.cur = d.mode === 'move' ? { x: f.x + dx, y: f.y + dy, w: f.w, h: f.h } : { x: f.x, y: f.y, w: Math.max(Lib.LAYOUT_MIN_W, f.w + dx), h: Math.max(Lib.LAYOUT_MIN_H, f.h + dy) };
+    const ent = wgEls.get(d.id); Object.assign(ent.sh.style, { left: d.cur.x + 'px', top: d.cur.y + 'px', width: d.cur.w + 'px', height: d.cur.h + 'px' });
+    const p = Lib.layoutPlaceDrop({ ...d.cur, from: f }, wgRects(d.id), wgGut);
+    d.bad = !p.moved; ent.sh.classList.toggle('bad', d.bad); // 겹치게 놓으려는 동안 테두리 --neg
+  }
+  function wgUp(e, cancel) {
+    const d = wgDrag; if (!d || (e && e.pointerId !== d.pid)) return;
+    wgDrag = null; d.off(); try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
+    colsEl.classList.remove('wg-dragging'); wgDropCol.hidden = true;
+    const ent = wgEls.get(d.id); ent.sh.classList.remove('drag', 'bad');
+    if (!cancel) {
+      const p = Lib.layoutPlaceDrop({ ...d.cur, from: d.from }, wgRects(d.id), wgGut);
+      if (p.moved) { wgRel(d.id, p, p.side); wgSave(); }
+    }
+    wgPass();
+  }
+  function wgApprSync() { // 읽기 입력창 위 승인 띠: 승인 대기가 1개 이상일 때 한 줄(닫기 단추 없음)
+    const b = $('read-appr'); const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
+    const list = ib && Array.isArray(ib.approvals) ? ib.approvals : [];
+    b.hidden = list.length === 0; if (!list.length) return;
+    const f = list[0] || {}; const first = typeof f.name === 'string' && f.name ? f.name : typeof f.slug === 'string' ? f.slug : '';
+    const txt = T('wg.appr', { n: list.length, first }); if ($('read-appr-t').textContent !== txt) $('read-appr-t').textContent = txt;
+    const go = T('wg.appr.go'); if ($('read-appr-go').textContent !== go) $('read-appr-go').textContent = go;
+  }
+  function headSync() { // 머리줄: 현재 작업 공간 이름 · 상태 · 모델
+    const a = wsList.find((w) => w.id === activeId); if (!$('head-name')) return;
+    const nm = a ? a.title : T('app.title'); const model = readModelT && readModelT.textContent && readModelW && !readModelW.hidden ? ' · ' + readModelT.textContent : '';
+    const st = a ? T('agent.' + stateKey(a.ux || a.state)) + model : '';
+    if ($('head-name').textContent !== nm) $('head-name').textContent = nm; if ($('head-state').textContent !== st) $('head-state').textContent = st;
+  }
+  function wgRefresh() { if (!wgLayer) return; wgLabels(); wgApprSync(); headSync(); const sig = JSON.stringify(WG_DEFS.map((d) => [wgEls.get(d.id) ? wgEls.get(d.id).src.hidden : 0])) + $('prev').hidden; if (sig !== wgSig) { wgSig = sig; wgPass(); } }
+  function wgTick() { wgRefresh(); }
+  function wgInit(init) {
+    wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1 은 읽지 않는다(지우지도 않는다)
+    if (wgStore) { try { wgLayout = Lib.layoutLoad(localStorage.getItem(Lib.LAYOUT_KEY)); } catch (x) { wgLayout = Lib.layoutDefaults(); } }
+    if (init && init.uiOpen === 'layout') wgLayout.w.todo.open = true; // 시험 전용(MARU_APP_UI=layout): 기본 배치에 위젯 하나를 더 펼친다
+    wgBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
+    $('read-appr').addEventListener('click', () => { const r = wgRes.inbox; if (r && r.open) { const sh = wgEls.get('inbox').sh; sh.classList.add('hl'); sh.scrollIntoView({ block: 'nearest' }); setTimeout(() => sh.classList.remove('hl'), 1200); } else wgToggle('inbox'); });
+    wgPass(); wgRefresh();
+  }
+  function refreshFoldLabels() { wgRefresh(); } // 화면 문구를 다시 채운 뒤 제목·칩 글을 다시 채운다
   // 스쿼드 칸: 맨 위 "기본 팀"(마루 + scout/worker/expert) 아래에 스쿼드별 묶음(총괄 + 팀원). 서브에이전트가 돌면 agent_type 으로 줄을 찾아 움직인다.
   // 목록에 없는 종류(sq-… 포함)는 기본 팀 맨 아래 임시 줄. 마루 줄은 세션이 busy 일 때. (subs·squads 는 main 이 이미 검증했지만 형식을 다시 확인한다)
   const SQUAD_SLUG = /^[a-z0-9][a-z0-9-]{0,19}$/;
@@ -923,8 +1062,7 @@
     $('growth-left').textContent = T('growth.left', { n: p.level.memories });
     $('growth-right').textContent = T('growth.right', { n: p.level.toNext });
     $('bar').style.width = Math.round(p.level.ratio * 100) + '%';
-    $('batt').textContent = p.battery ? T('batt', { p: p.battery.percent }) : T('batt.none');
-    $('disk').textContent = p.disk ? T('disk', { gb: p.disk.freeGB }) : T('disk.none');
+    wgRefresh();
     const cta = Lib.updCtaView(!$('upgrade-btn').hidden, p.updateAvailable === true, updOpen && updAnchor === 'top');
     $('upgrade-btn').hidden = !cta.show;
     if (cta.announce) $('upd-live').textContent = T('upd.cta.live');
@@ -1726,17 +1864,11 @@
     renderFiles();
     if (prevDevN !== -1 && filesItems.length) { const n = prevDevN; prevDevN = -1; await prevOpen(id, filesItems[Math.max(0, n)].t); if (n === -2 && prev) { prev.list = true; prevDraw(false); renderFiles(true); } }
   }
-  // 칸 배치: 기본 480px(창이 1280px 이하면 400px). 옆 칸(읽기 화면·터미널)이 360px 아래로 줄면 오른쪽 패널을 숨기고, 그래도 모자라면 칸을 덮어 띄운다
+  // 칸 배치(R18 (7)): 무대의 오른쪽 여백 쪽을 덮어 띄운다. 기본 480px(창이 1280px 이하면 400px). 열려 있는 동안 오른쪽 여백의 위젯은 숨고(wgPass), 닫으면 되돌아온다
   function layoutPrev() {
-    if (prevEl.hidden) { colsEl.classList.remove('prev-on', 'prev-noright'); prevEl.classList.remove('over'); return; }
-    colsEl.classList.add('prev-on'); colsEl.style.setProperty('--prev-w', (window.innerWidth <= 1280 ? 400 : Lib.PREV_W_DEF) + 'px');
-    prevEl.classList.remove('over'); colsEl.classList.remove('prev-noright');
-    const main = !readEl.hidden ? readEl : termWrap; const mainW = () => main.getBoundingClientRect().width;
-    if (mainW() < Lib.PREV_READ_MIN) colsEl.classList.add('prev-noright'); // 먼저 오른쪽 패널을 접는다(같은 목록은 칸의 「목록」으로 본다)
-    if (mainW() < Lib.PREV_READ_MIN) {
-      const l = document.querySelector('.cols > .left'); const c = colsEl.getBoundingClientRect(); const lr = l && l.offsetParent ? l.getBoundingClientRect().right : c.left;
-      colsEl.style.setProperty('--prev-ol', Math.max(16, Math.round(lr - c.left + 16)) + 'px'); prevEl.classList.add('over');
-    }
+    if (prevEl.hidden) colsEl.classList.remove('prev-on');
+    else { colsEl.classList.add('prev-on'); colsEl.style.setProperty('--prev-w', (window.innerWidth <= 1280 ? 400 : Lib.PREV_W_DEF) + 'px'); }
+    wgRefresh(); wgPass();
   }
   new ResizeObserver(() => { if (!prevEl.hidden) layoutPrev(); }).observe(colsEl);
   function prevHead(r) {

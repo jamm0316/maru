@@ -304,10 +304,11 @@
   // ---- 좌우 패널 너비 조절(손잡이) ----
   // colsUser: 사용자가 정한 너비({left,right}) 또는 null(= 기본 CSS 그대로). 창이 줄면 화면에 적용하는 값만 줄이고 이 값은 유지한다.
   let colsUser = null; let colsStore = false;
-  const colsEl = $('cols'); const colHandles = { left: $('col-l'), right: $('col-r') };
+  // 새 배치(app-shell R19)에는 패널 너비 손잡이가 없다. 아래 옛 손잡이 코드는 화면에 없는 요소로 돌아가며 값은 기본값이다(읽기 화면 폭 계산이 colsApplied 를 쓴다)
+  const colsEl = $('cols'); const colHandles = { left: document.createElement('div'), right: document.createElement('div') };
   const colsApplied = () => (colsUser ? Lib.clampPanelWidths(colsUser, window.innerWidth) : { ...Lib.PANEL_DEFAULT });
   // 손잡이는 position:fixed 로 열 사이 간격 가운데에 놓는다(.cols 를 기준 상자로 만들면 그 안의 절대 배치 요소 위치가 달라진다)
-  const colSideEls = { left: colsEl.querySelector('.left'), right: colsEl.querySelector('.right-col') };
+  const colSideEls = { left: $('rail'), right: $('wg-src') };
   function placeColHandles() {
     const c = colsEl.getBoundingClientRect(); const l = colSideEls.left.getBoundingClientRect(); const r = colSideEls.right.getBoundingClientRect();
     for (const [side, x] of [['left', l.right + 4], ['right', r.left - 12]]) {
@@ -341,10 +342,7 @@
     applyCols(); if (persist) saveCols();
   }
   function initCols(init) {
-    let dev = null; if (init && init.cols && typeof init.cols === 'object') dev = init.cols;
-    colsStore = !!(init && init.colsStore === true);
-    if (dev) { colsUser = { left: dev.left, right: dev.right }; for (const k of ['left', 'right']) colHandles[k].classList.add('active'); } // 시험 전용(MARU_APP_COLS): 손잡이 선을 켜 둔다(위치 확인용)
-    else if (colsStore) { try { colsUser = Lib.parsePanelWidths(localStorage.getItem(Lib.PANEL_STORE_KEY)); } catch (x) { colsUser = null; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
+    colsStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 거짓: 배치·읽기 저장값을 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1 은 더 읽지 않는다
     applyCols();
   }
   let colDrag = null; // { side, id, x0, w0, user0 }
@@ -1064,11 +1062,11 @@
     const id = activeId; const st = id ? readSt(id) : null; const wantOn = !!st && st.on === true;
     const idChanged = id !== readCurId; const wasFolded = readTermFolded;
     if (idChanged || wantOn !== readCurOn) { if (idChanged) { readDraftSwap(readCurId, id); readMenuHide(); } readCurId = id; readCurOn = wantOn; readTermOver = false; readReset(); if (wantOn) readTick(); } //작업 공간이 바뀌었거나 켜고 꺼졌다: 받아 둔 것을 비우고 새로 받는다
-    const on = wantOn && !detailOpen; const narrow = Lib.readIsNarrow(window.innerWidth);
+    const on = wantOn && !detailOpen; const narrow = true; // 새 배치: 읽기 화면과 터미널은 가운데 대화 칼럼 한 자리를 번갈아 쓴다(터미널은 접힌 띠 + 「터미널 열기」로 칼럼을 덮는다)
     if (!on || !narrow) readTermOver = false;
     readNotify(); // 켜고 끌 때·활성 작업 공간이 바뀔 때·터미널이 읽기 영역을 덮거나 걷힐 때 main 에 알린다(덮힌 동안은 거짓: 띠가 가려지므로 터미널에 쓰는 동작으로 돌아간다)
     const over = on && readTermOver; const railed = on && !over && (narrow || st.rail === true); const eff = on ? readEffW(st) : 0;
-    const ap = colsApplied(); const side = railed && Lib.readSideShown(window.innerWidth, ap.left, ap.right); // 접힌 띠일 때만, 읽기 영역이 360px 이상 남을 때만 오른쪽 카드 열을 같이 보인다
+    const side = false; // 오른쪽 카드 열이 없다(위젯은 칼럼 양옆 여백에 따로 놓인다)
     const anchor = !readEl.hidden && !readResizing && (railed !== wasFolded || side !== readSide) ? readAnchor() : null; // 접고 펼 때 읽기 영역 폭이 바뀐다: 보던 자리를 기억해 둔다
     readTermFolded = railed; readSide = side;
     const scr0 = readEl.hidden ? null : { near: readNearBottom(), top: readBody.scrollTop }; // 아래에서 클래스를 바꾸면 배치가 달라져 스크롤 값이 틀어진다: 숨기기 전에 쓸 값을 여기서 잰다

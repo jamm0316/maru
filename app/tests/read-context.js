@@ -504,8 +504,8 @@ t('읽기 화면 배치·단추 안전: 접힘 때 카드 열, Enter 반복, 보
   const src = srcText('renderer/renderer.js');
   const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   const mainSrc = srcText('main.js');
-  assert.ok(src.includes('Lib.readSideShown(') && src.includes("classList.toggle('read-side'"));
-  assert.ok(css.includes('.cols.read-on:not(.read-side) .right-col'));
+  assert.ok(src.includes("classList.toggle('read-side'") && src.includes('const narrow = true;'), '새 배치에서는 터미널이 늘 접힌 띠이고 칼럼을 덮는 것은 「터미널 열기」뿐이다');
+  assert.ok(css.includes('.cols.stage>.read-wrap,.cols.stage>.term-wrap{flex:0 0 auto;width:var(--col-w)'));
   const kd = src.indexOf("readTa.addEventListener('keydown'"); const kb = src.slice(kd, kd + 1800); // 추천 글 Tab 처리가 앞에 들어와 창을 넓혔다
   assert.ok(kb.includes('e.repeat') && kb.includes('readFillHeld') && kb.includes('< 500'));
   assert.ok(src.includes("readSurfHold = true") && src.includes('!readSurfHold'));
@@ -1573,10 +1573,11 @@ t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방
 t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」 선택자에만, 보라(--accent·--accent2)는 허용 목록에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
   const allowOr = new Set([
     '.ws .sb.waiting', '.ws .sb.waiting::after', '.ws.unread .dog', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
-    '.read-status.wait', '.read-input-note.wait', '.read-menu.perm'
+    '.read-status.wait', '.read-input-note.wait', '.read-menu.perm',
+    '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
   ]);
   const allowAccent = new Set([
-    '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop',
+    '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop',
     '.ws .sb.busy', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk'
   ]);
@@ -1598,11 +1599,10 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
   assert.ok(!/\.(?:sel|active|on|open)\b[^{]*\{[^}]*var\(--accent/.test(paletteCss().replace(/\.(?:cal-d\.sel\.today)[^{]*\{[^}]*\}/g, '')), '선택·펼침 상태에 보라를 쓰지 않는다');
   assert.ok(!/\.u-fill[^{]*\{[^}]*var\(--or/.test(paletteCss()), '사용량 막대는 주황이 아니다');
   assert.ok(!/\.read-surf-fold-h:focus-visible\{[^}]*var\(--or/.test(paletteCss()) && !/\.read-sb:focus-visible\{[^}]*var\(--or/.test(paletteCss()));
-  // index.html: 보라 변수를 쓰는 요소는 로고(cx 67.5)뿐, 주황 변수는 쓰지 않는다
+  // index.html: 보라·주황 변수를 직접 쓰는 요소가 없다
   assert.ok(!/var\(--or2?\)/.test(paletteRead('index.html')), 'index.html 에 주황 변수 없음');
   const tags = paletteRead('index.html').match(/<[^>]*var\(--accent2?\)[^>]*>/g) || [];
-  assert.ok(tags.length >= 3);
-  const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg));
+  const stray = tags; // 새 배치(R19)의 로고는 CSS(.rail-logo)라 index.html 에는 보라 변수를 쓰는 요소가 없다
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
   const dogRule = paletteRules(paletteCss()).find((r) => r.sel === '.ws .dog');
   assert.ok(dogRule && /overflow:hidden/.test(dogRule.body) && !/outline/.test(dogRule.body), '.ws .dog: 털을 자르는 overflow:hidden 이 있고 outline 은 없다');
