@@ -118,6 +118,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/dev-check.sh edit",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Stop": [
@@ -131,6 +141,11 @@
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/talk-log.sh assistant",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/dev-check.sh stop",
+            "timeout": 10
           }
         ]
       }
