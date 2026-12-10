@@ -1,0 +1,283 @@
+'use strict';
+// @MX:NOTE Scheduled collection: definition checks, approval hash, due times, queue, run records. Part of the lib module: Node loads it through app/lib.js, the renderer through a script tag.
+// @MX:SPEC docs/specs/schedules.md
+(function () {
+const isNode = typeof module !== 'undefined' && module.exports;
+const {
+  hasBadChars,
+} = isNode ? require('./todos-input') : globalThis.MaruLibParts;
+const {
+  readRegular,
+} = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
+const {
+  cleanDisplay, cleanPromptText,
+} = isNode ? require('./setup-children') : globalThis.MaruLibParts;
+
+const SCHED_ID_RE = /^[a-z0-9-]{1,32}$/;
+const SCHED_MAX = 10;
+const SCHED_TIMES_MAX = 3; const SCHED_SOURCES_MAX = 8; const SCHED_LINKS_MAX = 8;
+const SCHED_TITLE_MAX = 60; const SCHED_CRITERIA_MAX = 2000; const SCHED_COMPANY_MAX = 40; const SCHED_MATCH_MAX = 100; const SCHED_URL_MAX = 500;
+const SCHED_TYPES = ['lever', 'html', 'sitemap'];
+const SCHED_GRADES = ['상', '중', '하', '맞지않음'];
+const SCHED_STATUSES = ['ok', 'timeout', 'missed', 'skipped', 'blocked', 'fetch_failed', 'judge_failed'];
+const SCHED_GRACE_MS = 2 * 60 * 1000;
+const SCHED_RUN_TIMEOUT_MS = 330 * 1000;
+const SCHED_MISS_MAX = 50;
+const SCHED_RUNS_KEEP = 50;
+const SCHED_REQ_MAX_BYTES = 32 * 1024;
+const SCHED_REQ_STALE_MS = 24 * 3600 * 1000;
+const SCHED_STORE_MAX_BYTES = 256 * 1024;
+const SCHED_RUN_MAX_BYTES = 256 * 1024;
+const SCHED_ITEMS_MAX = 60;
+const SCHED_RUN_NAME_RE = /^(\d{8}T\d{6}Z)(?:-(\d{1,3}))?\.json$/;
+const SCHED_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'criteria', 'sources', 'links'];
+const SCHED_STORED_KEYS = [...SCHED_REQUEST_KEYS, 'enabled', 'created'];
+
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
+const chars = (s) => [...s].length;
+
+// https 주소만. 사용자 정보·공백·보이지 않는 문자는 거부한다. 돌려주는 값은 정규화한 주소(IDN 은 punycode 라서 확인 창에서 비슷한 글자에 속지 않는다) | null
+function schedUrl(u) {
+  if (typeof u !== 'string' || !u || u.length > SCHED_URL_MAX || /\s/.test(u) || hasBadChars(u)) return null;
+  let p; try { p = new URL(u); } catch { return null; }
+  if (p.protocol !== 'https:' || !p.hostname || p.username || p.password || p.href.length > SCHED_URL_MAX) return null;
+  return p.href;
+}
+// 한 줄 글: 보이지 않는 문자·줄바꿈이 없고 1~max 자
+function schedLine(s, max) {
+  if (typeof s !== 'string' || hasBadChars(s)) return null;
+  const t = s.trim();
+  return t && chars(t) <= max ? t : null;
+}
+// 정의 검사. stored=false: 등록 요청(enabled·created 없음), true: schedules.json 의 한 항목.
+// -> { ok: true, def } | { ok: false, reason }
+function schedNormalize(o, stored) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (!isObj(o) || !onlyKeys(o, stored ? SCHED_STORED_KEYS : SCHED_REQUEST_KEYS)) return bad('shape');
+  if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
+  const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
+  if (o.kind !== undefined && o.kind !== 'jobs') return bad('kind');
+  if (o.days !== 'daily' && o.days !== 'weekdays') return bad('days');
+  if (!Array.isArray(o.times) || o.times.length < 1 || o.times.length > SCHED_TIMES_MAX || !o.times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) || new Set(o.times).size !== o.times.length) return bad('times');
+  if (typeof o.criteria !== 'string') return bad('criteria');
+  const criteria = cleanPromptText(o.criteria);
+  if (!criteria || chars(criteria) > SCHED_CRITERIA_MAX) return bad('criteria');
+  if (!Array.isArray(o.sources) || o.sources.length < 1 || o.sources.length > SCHED_SOURCES_MAX) return bad('sources');
+  const sources = [];
+  for (const s of o.sources) {
+    if (!isObj(s) || !onlyKeys(s, ['company', 'type', 'url', 'match']) || !SCHED_TYPES.includes(s.type)) return bad('sources');
+    const company = schedLine(s.company, SCHED_COMPANY_MAX); const url = schedUrl(s.url);
+    if (!company || !url) return bad('sources');
+    const out = { company, type: s.type, url };
+    if (s.match !== undefined && s.match !== '') { const m = schedLine(s.match, SCHED_MATCH_MAX); if (!m) return bad('sources'); out.match = m; }
+    sources.push(out);
+  }
+  const rawLinks = o.links === undefined ? [] : o.links;
+  if (!Array.isArray(rawLinks) || rawLinks.length > SCHED_LINKS_MAX) return bad('links');
+  const links = [];
+  for (const l of rawLinks) {
+    if (!isObj(l) || !onlyKeys(l, ['company', 'url'])) return bad('links');
+    const company = schedLine(l.company, SCHED_COMPANY_MAX); const url = schedUrl(l.url);
+    if (!company || !url) return bad('links');
+    links.push({ company, url });
+  }
+  const def = { id: o.id, title, kind: 'jobs', days: o.days, times: [...o.times].sort(), criteria, sources, links };
+  if (stored) {
+    if (typeof o.enabled !== 'boolean') return bad('enabled');
+    if (typeof o.created !== 'string' || !Number.isFinite(Date.parse(o.created))) return bad('created');
+    def.enabled = o.enabled; def.created = o.created;
+  }
+  return { ok: true, def };
+}
+// 키를 정렬한 JSON(같은 내용이면 같은 글)
+function schedCanon(v) {
+  if (Array.isArray(v)) return '[' + v.map(schedCanon).join(',') + ']';
+  if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + schedCanon(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+// @MX:ANCHOR [sched-approval-hash] 승인 해시: 파일에 적힌 정의 그대로(enabled 제외)를 해시한다
+// @MX:SPEC docs/specs/schedules.md
+// @MX:WARN 정규화한 사본이 아니라 파일의 항목 전체를 해시한다
+// @MX:REASON 사본을 해시하면 파일에 몰래 더한 키가 해시에 안 잡힌 채 실행기가 읽는다
+function schedHash(raw) {
+  const o = { ...(isObj(raw) ? raw : {}) }; delete o.enabled;
+  return require('crypto').createHash('sha256').update(schedCanon(o), 'utf8').digest('hex');
+}
+// schedules.json 본문 -> { ok, paused, schedules: [원본 항목] }. 깨졌으면 ok: false(덮어쓰지 않는다)
+function schedParseStore(text) {
+  let o; try { o = JSON.parse(text); } catch { return { ok: false }; }
+  if (!isObj(o) || o.version !== 1 || !Array.isArray(o.schedules) || o.schedules.length > 100) return { ok: false };
+  return { ok: true, paused: o.paused === true, schedules: o.schedules };
+}
+// 저장된 항목들을 화면·예약기용으로 판정한다. id 가 틀린 항목은 뺀다. 같은 id 가 둘이면 둘 다 돌리지 않고 하나로 보인다
+// -> [{ id, raw, def|null, ready }]. ready: 형식이 맞고 승인 해시가 같다
+function schedEntries(schedules, hashes) {
+  const list = Array.isArray(schedules) ? schedules : [];
+  const ids = list.map((r) => (isObj(r) && typeof r.id === 'string' && SCHED_ID_RE.test(r.id) ? r.id : null));
+  const out = [];
+  list.forEach((raw, i) => {
+    const id = ids[i];
+    if (!id || ids.indexOf(id) !== i) return;
+    const dup = ids.lastIndexOf(id) !== i;
+    const n = schedNormalize(raw, true);
+    const def = n.ok ? n.def : null;
+    const known = isObj(hashes) && Object.prototype.hasOwnProperty.call(hashes, id) ? hashes[id] : null;
+    out.push({ id, raw, def, ready: !dup && !!def && i < SCHED_MAX && known === schedHash(raw) });
+  });
+  return out;
+}
+
+// ---- 시각 ----
+const dayRuns = (days, d) => days !== 'weekdays' || (d.getDay() >= 1 && d.getDay() <= 5);
+// from 의 날짜부터 span 일 동안의 예정 시각(ms, 이 맥의 현지 시각)
+function dayDues(def, fromMs, span) {
+  const base = new Date(fromMs); const out = [];
+  for (let i = 0; i < span; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+    if (!dayRuns(def.days, d)) continue;
+    for (const t of def.times) { const [h, m] = t.split(':').map(Number); out.push(new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime()); }
+  }
+  return out.sort((a, b) => a - b);
+}
+// from 뒤, to 까지(to 포함)의 예정 시각. 최근 SCHED_MISS_MAX 개만. 90일보다 오래된 것은 세지 않는다
+function schedDueBetween(def, fromMs, toMs) {
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || toMs <= fromMs) return [];
+  const start = Math.max(fromMs, toMs - 90 * 86400000);
+  const span = Math.ceil((toMs - start) / 86400000) + 2;
+  return dayDues(def, start, span).filter((t) => t > fromMs && t <= toMs).slice(-SCHED_MISS_MAX);
+}
+function schedNextDue(def, nowMs) {
+  return dayDues(def, nowMs, 9).find((t) => t > nowMs) || null;
+}
+// @MX:ANCHOR [sched-plan-tick] 1분 타이머의 판정: 2분 안이면 실행, 지났으면 놓침
+// @MX:SPEC docs/specs/schedules.md
+// list = [{ id, def, active }]. active=false(멈춤·꺼짐·확인 필요)인 동안의 예정 시각은 기록하지 않는다(커서만 옮긴다)
+// -> { runs: [{ id, due }], missed: [{ id, due }](전체 최근 50건), cursors }
+function schedPlanTick(list, cursors, nowMs) {
+  const runs = []; let missed = []; const next = {};
+  for (const e of list) {
+    const c = cursors && Object.prototype.hasOwnProperty.call(cursors, e.id) ? cursors[e.id] : null;
+    // 커서가 없거나(방금 생김) 하루 넘게 미래면(시계가 바뀜) 지금부터 센다
+    const from = Number.isFinite(c) && c - nowMs <= 86400000 ? c : nowMs;
+    next[e.id] = e.active ? Math.max(from, nowMs) : nowMs;
+    if (!e.active || !e.def) continue;
+    for (const due of schedDueBetween(e.def, from, nowMs)) (nowMs - due <= SCHED_GRACE_MS ? runs : missed).push({ id: e.id, due });
+  }
+  runs.sort((a, b) => a.due - b.due);
+  missed = missed.sort((a, b) => a.due - b.due).slice(-SCHED_MISS_MAX);
+  return { runs, missed, cursors: next };
+}
+
+// ---- 대기열: 전체 동시 1건 ----
+const schedQueueNew = () => ({ running: null, wait: [] });
+// 같은 예약이 돌거나 기다리면 'skipped', 아무것도 안 돌면 'start', 그 밖에는 'wait'
+// @MX:ANCHOR [sched-enqueue] 겹침 건너뜀과 대기열 순서
+// @MX:SPEC docs/specs/schedules.md
+function schedEnqueue(q, job) {
+  if ((q.running && q.running.id === job.id) || q.wait.some((j) => j.id === job.id)) return { q, result: 'skipped' };
+  if (!q.running) return { q: { running: job, wait: q.wait }, result: 'start' };
+  return { q: { running: q.running, wait: [...q.wait, job] }, result: 'wait' };
+}
+// 돌던 것이 끝났다 -> 다음 것(먼저 온 순서)
+function schedAdvance(q) {
+  const [job, ...wait] = q.wait;
+  return { q: { running: job || null, wait }, job: job || null };
+}
+// 멈춤·꺼짐: 기다리는 것만 뺀다(돌고 있는 것은 둔다)
+const schedDropWait = (q, keep) => ({ running: q.running, wait: q.wait.filter((j) => keep(j.id)) });
+
+// ---- 실행 기록 <data>/schedule-runs/<id>/<YYYYMMDDTHHMMSSZ>[-n].json ----
+const schedRunStamp = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z').replace(/[-:]/g, '');
+const isoOrNull = (s) => (typeof s === 'string' && s.length <= 40 && Number.isFinite(Date.parse(s)) ? Date.parse(s) : null);
+// 실행기가 쓴 글은 모델·바깥 페이지에서 온 것이라 믿지 않는다. -> { status, due, started, ended, pending, items, errors } | null
+function schedParseRun(text) {
+  let o; try { o = JSON.parse(text); } catch { return null; }
+  if (!isObj(o) || !SCHED_STATUSES.includes(o.status)) return null;
+  const items = [];
+  for (const it of Array.isArray(o.items) ? o.items.slice(0, SCHED_ITEMS_MAX) : []) {
+    if (!isObj(it) || !SCHED_GRADES.includes(it.grade)) continue;
+    const url = schedUrl(it.url);
+    if (!url) continue;
+    items.push({ company: cleanDisplay(it.company, SCHED_COMPANY_MAX), title: cleanDisplay(it.title, 200), url, grade: it.grade, reasons: (Array.isArray(it.reasons) ? it.reasons : []).slice(0, 2).map((r) => cleanDisplay(r, 200)).filter(Boolean), isNew: it.new === true });
+  }
+  const errors = (Array.isArray(o.errors) ? o.errors : []).slice(0, 5).map((e) => cleanDisplay(e, 200)).filter(Boolean);
+  const pending = Number.isSafeInteger(o.pending) && o.pending > 0 ? Math.min(o.pending, 100000) : 0;
+  return { status: o.status, due: isoOrNull(o.due), started: isoOrNull(o.started), ended: isoOrNull(o.ended), pending, items, errors };
+}
+// 파일 이름 비교: 시각 도장, 그다음 접미사 번호('-2' 가 접미사 없는 것보다 뒤)
+function schedNameCmp(a, b) {
+  const x = SCHED_RUN_NAME_RE.exec(a); const y = SCHED_RUN_NAME_RE.exec(b);
+  if (!x || !y) return 0;
+  return x[1] === y[1] ? Number(x[2] || 1) - Number(y[2] || 1) : x[1] < y[1] ? -1 : 1;
+}
+// 최신 것이 앞. -> [{ name, status, ..., at }]
+function schedReadRuns(dir, fsx) {
+  const path = require('path');
+  let names = [];
+  try { names = fsx.readdirSync(dir).filter((n) => SCHED_RUN_NAME_RE.test(n)); } catch { return []; }
+  const out = [];
+  for (const name of names.sort(schedNameCmp).slice(-SCHED_RUNS_KEEP)) {
+    const r = readRegular(path.join(dir, name), SCHED_RUN_MAX_BYTES, false);
+    const run = r && !r.truncated ? schedParseRun(r.text) : null;
+    if (run) out.push({ name, ...run, at: run.ended || run.started || run.due || 0 });
+  }
+  return out.sort((a, b) => b.at - a.at || schedNameCmp(b.name, a.name));
+}
+// 같은 이름이 있으면 덮어쓰지 않는다(-2, -3 …). 임시 파일에 쓰고 link 로 자리를 잡는다. 오래된 것은 지워 50건만 남긴다. -> 이름 | null
+function schedWriteRun(dir, record, stampMs, fsx, rand) {
+  const path = require('path');
+  const tmp = path.join(dir, '.tmp-' + rand);
+  try {
+    fsx.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fsx.writeFileSync(tmp, JSON.stringify(record) + '\n', { mode: 0o600, flag: 'wx' });
+  } catch { return null; }
+  let name = null;
+  try {
+    for (let i = 1; i <= 999 && !name; i++) {
+      const n = schedRunStamp(stampMs) + (i > 1 ? '-' + i : '') + '.json';
+      try { fsx.linkSync(tmp, path.join(dir, n)); name = n; } catch (e) { if (e.code !== 'EEXIST') break; }
+    }
+  } finally { try { fsx.unlinkSync(tmp); } catch { /* 이미 없음 */ } }
+  try {
+    const all = fsx.readdirSync(dir).filter((n) => SCHED_RUN_NAME_RE.test(n)).sort(schedNameCmp);
+    for (const old of all.slice(0, Math.max(0, all.length - SCHED_RUNS_KEEP))) fsx.unlinkSync(path.join(dir, old));
+  } catch { /* 다음에 */ }
+  return name;
+}
+// 앱이 쓰는 기록(놓침·건너뜀·시간 초과·실행기 실패)
+function schedRecord(status, dueMs, nowMs, startedMs, errors) {
+  return { status, due: Number.isFinite(dueMs) ? new Date(dueMs).toISOString() : null, started: new Date(startedMs || nowMs).toISOString(), ended: new Date(nowMs).toISOString(), pending: 0, items: [], errors: errors || [] };
+}
+// 실행기가 아무 기록도 남기지 않고 끝났을 때 앱이 쓸 상태 | null(정상)
+function schedExitStatus(code) {
+  if (code === 0) return null;
+  return { 3: 'fetch_failed', 4: 'blocked', 5: 'judge_failed', 6: 'skipped', 124: 'timeout' }[code] || 'blocked';
+}
+const SCHED_MARKS = { ok: '✓', timeout: '×', missed: '–', skipped: '»', blocked: '!', fetch_failed: '!', judge_failed: '!' };
+
+// ---- 결과 합치기 ----
+// runs: 최신이 앞. 같은 주소는 가장 최근 판정만. isNew: 가장 최근의 성공 실행에서 새로 판정한 것. feedback: { url: { verdict } }
+function schedMergeRuns(runs, feedback) {
+  const seen = new Set(); const out = [];
+  const lastOk = runs.find((r) => r.status === 'ok');
+  for (const run of runs) {
+    for (const it of run.items) {
+      if (seen.has(it.url)) continue;
+      seen.add(it.url);
+      const notFit = !!(isObj(feedback) && Object.prototype.hasOwnProperty.call(feedback, it.url) && isObj(feedback[it.url]) && feedback[it.url].verdict === 'not_fit');
+      out.push({ ...it, isNew: it.isNew && run === lastOk, notFit });
+    }
+  }
+  const rank = (x) => (x.notFit ? 10 : 0) + SCHED_GRADES.indexOf(x.grade);
+  return out.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0]);
+}
+
+const api = {
+  SCHED_ID_RE, SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
+  SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
+  schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns,
+};
+if (isNode) module.exports = api;
+else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
+})();

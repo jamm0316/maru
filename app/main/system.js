@@ -164,6 +164,10 @@ function checkAutoChild() {
   const on = S.approved.auto;
   return row('autochild', on ? 'ok' : 'optional', on ? 'autochild.on' : 'autochild.off', null, null, { toggle: { on, available: true, kind: 'autochild' } });
 }
+function checkSchedules() { // 「예약 모두 멈춤」: 켜져 있으면(paused) 어떤 예약도 돌지 않는다
+  const on = require('./schedules').current().paused;
+  return row('sched', on ? 'optional' : 'ok', on ? 'sched.set.on' : 'sched.set.off', null, null, { toggle: { on, available: !!ROOT, kind: 'sched' } });
+}
 async function checkCalendar() {
   const on = !!(S.profile && S.profile.calendar);
   const toggle = { on, available: !!S.profile };
@@ -215,6 +219,7 @@ async function settingsRows(recheckCalendar) {
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
     guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
+    guard('sched', checkSchedules, 1000),
   ]);
 }
 

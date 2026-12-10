@@ -364,6 +364,21 @@ const ko = {
   'ws.collapse.aria': '{title} 하위 세션 접기', 'ws.expand.aria': '{title} 하위 세션 펼치기', 'ws.kids.n': '하위 {n}',
   'ws.reports': '보고 {n}', 'ws.reports.aria': '읽지 않은 보고 {n}개 보기',
   'rep.empty.text': '(내용 없음)', 'rep.title': '하위 세션 보고', 'rep.hint': '마루에게 다음 말을 걸면 자동으로 전달됩니다', 'rep.unknown': '알 수 없는 세션', 'rep.empty': '읽지 않은 보고가 없습니다', 'rep.bg': '백그라운드 {n}',
+  // ---- 예약 ----
+  'sched.eyebrow': '예약', 'sched.paused': '멈춤', 'sched.card.aria': '예약 목록', 'sched.unread': '안 읽음',
+  'sched.state.on': '켜짐', 'sched.state.check': '확인 필요', 'sched.state.off': '꺼짐', 'sched.state.running': '실행 중', 'sched.state.queued': '대기 중', 'sched.state.next': '다음 {when}', 'sched.state.paused': '멈춤',
+  'sched.run.ok': '성공', 'sched.run.timeout': '시간 초과', 'sched.run.missed': '놓침', 'sched.run.skipped': '건너뜀', 'sched.run.blocked': '사용자 필요(받기 막힘)', 'sched.run.fetch_failed': '사용자 필요(받기 실패)', 'sched.run.judge_failed': '사용자 필요(판정 실패)', 'sched.run.none': '아직 실행 기록이 없습니다',
+  'sched.close': '닫기', 'sched.close.aria': '예약 상세 닫기', 'sched.detail.aria': '예약 상세', 'sched.enabled': '이 예약 켜기',
+  'sched.days.daily': '매일', 'sched.days.weekdays': '평일', 'sched.meta': '{days} {times}', 'sched.meta.next': '다음 실행 {when}', 'sched.meta.paused': '「예약 모두 멈춤」이 켜져 있어 실행하지 않습니다', 'sched.meta.pending': '아직 판정하지 못한 공고 {n}건',
+  'sched.check.note': '앱의 등록 기록과 정의가 달라 실행하지 않습니다. 마루에게 다시 등록해 달라고 부탁하세요.',
+  'sched.sec.links': '직접 확인', 'sched.sec.items': '결과', 'sched.sec.runs': '실행 기록', 'sched.items.none': '아직 결과가 없습니다', 'sched.links.none': '없음',
+  'sched.new': '새 항목', 'sched.grade.상': '상', 'sched.grade.중': '중', 'sched.grade.하': '하', 'sched.grade.맞지않음': '맞지 않음', 'sched.notfit': '맞지 않음', 'sched.notfit.aria': '{title} 을 맞지 않음으로 표시', 'sched.notfit.on': '맞지 않음으로 표시함', 'sched.link.open': '{title} 열기', 'sched.fail': '바꾸지 못했습니다.',
+  'sched.set.on': '멈춤', 'sched.set.off': '실행 중', 'set.sched.name': '예약 실행', 'set.sched.desc': '정한 시각에 공개 채용 페이지를 받아 새 공고를 판정합니다. 앱이 켜져 있을 때만 돕니다. 놓친 시각은 따라잡지 않고 기록만 합니다.', 'sched.toggle': '예약 모두 멈춤',
+  'sched.dlg.new': '마루가 예약을 등록하려고 합니다', 'sched.dlg.replace': '마루가 기존 예약을 바꾸려고 합니다', 'sched.dlg.title': '제목', 'sched.dlg.when': '반복 · 다음 실행', 'sched.dlg.what': '받는 주소와 판정 기준',
+  'sched.dlg.sources': '받는 주소', 'sched.dlg.links': '직접 확인 링크(앱이 받지 않음)', 'sched.dlg.criteria': '판정 기준', 'sched.dlg.match': '링크에 이 글자가 든 것만: {match}',
+  'sched.dlg.count': '받는 주소 {n}곳 · 직접 확인 {m}곳', 'sched.dlg.go': '등록하면 앱이 정한 시각마다 위의 받는 주소를 받습니다. 판정 기준과 공고 본문은 Claude 에게 전달돼 판정에 쓰입니다.',
+  'sched.dlg.scroll': '아래에 내용이 더 있습니다', 'sched.dlg.ok': '등록', 'sched.dlg.ok.replace': '바꾸기', 'sched.dlg.cancel': '취소',
+  'sched.note.saved': '예약을 등록했습니다.', 'sched.note.invalid': '예약 요청의 형식이 맞지 않아 버렸습니다({reason}).', 'sched.note.full': '예약은 10개까지입니다. 요청을 버렸습니다.', 'sched.note.store': 'schedules.json 을 읽거나 쓰지 못해 예약을 등록하지 못했습니다.', 'sched.note.stale': '오래된 예약 요청을 버렸습니다.',
 };
 
 const en = {
@@ -718,6 +733,21 @@ const en = {
   'ws.collapse.aria': 'Collapse child sessions of {title}', 'ws.expand.aria': 'Expand child sessions of {title}', 'ws.kids.n': '{n} child',
   'ws.reports': 'Reports {n}', 'ws.reports.aria': 'Show {n} unread reports',
   'rep.empty.text': '(no content)', 'rep.title': 'Child session reports', 'rep.hint': 'They are passed to Maru automatically the next time you talk to it', 'rep.unknown': 'Unknown session', 'rep.empty': 'No unread reports', 'rep.bg': 'background {n}',
+  // ---- schedules ----
+  'sched.eyebrow': 'Schedules', 'sched.paused': 'Paused', 'sched.card.aria': 'Scheduled collections', 'sched.unread': 'unread',
+  'sched.state.on': 'On', 'sched.state.check': 'Needs review', 'sched.state.off': 'Off', 'sched.state.running': 'Running', 'sched.state.queued': 'Queued', 'sched.state.next': 'Next {when}', 'sched.state.paused': 'Paused',
+  'sched.run.ok': 'Succeeded', 'sched.run.timeout': 'Timed out', 'sched.run.missed': 'Missed', 'sched.run.skipped': 'Skipped', 'sched.run.blocked': 'Needs you (fetch blocked)', 'sched.run.fetch_failed': 'Needs you (fetch failed)', 'sched.run.judge_failed': 'Needs you (judging failed)', 'sched.run.none': 'No runs yet',
+  'sched.close': 'Close', 'sched.close.aria': 'Close schedule details', 'sched.detail.aria': 'Schedule details', 'sched.enabled': 'Run this schedule',
+  'sched.days.daily': 'Every day', 'sched.days.weekdays': 'Weekdays', 'sched.meta': '{days} {times}', 'sched.meta.next': 'Next run {when}', 'sched.meta.paused': 'Not running because "Pause all schedules" is on', 'sched.meta.pending': '{n} postings not judged yet',
+  'sched.check.note': 'The definition differs from what was approved in the app, so it does not run. Ask Maru to register it again.',
+  'sched.sec.links': 'Check by hand', 'sched.sec.items': 'Results', 'sched.sec.runs': 'Run history', 'sched.items.none': 'No results yet', 'sched.links.none': 'None',
+  'sched.new': 'New item', 'sched.grade.상': 'High', 'sched.grade.중': 'Medium', 'sched.grade.하': 'Low', 'sched.grade.맞지않음': 'Not a fit', 'sched.notfit': 'Not a fit', 'sched.notfit.aria': 'Mark {title} as not a fit', 'sched.notfit.on': 'Marked as not a fit', 'sched.link.open': 'Open {title}', 'sched.fail': 'Could not change it.',
+  'sched.set.on': 'Paused', 'sched.set.off': 'Running', 'set.sched.name': 'Scheduled runs', 'set.sched.desc': 'Fetches public career pages at set times and judges new postings. Runs only while the app is open. Missed times are recorded, not caught up.', 'sched.toggle': 'Pause all schedules',
+  'sched.dlg.new': 'Maru wants to register a schedule', 'sched.dlg.replace': 'Maru wants to replace an existing schedule', 'sched.dlg.title': 'Title', 'sched.dlg.when': 'Repeats · next run', 'sched.dlg.what': 'Addresses fetched and judging criteria',
+  'sched.dlg.sources': 'Addresses fetched', 'sched.dlg.links': 'Links to check by hand (the app does not fetch these)', 'sched.dlg.criteria': 'Judging criteria', 'sched.dlg.match': 'only links containing: {match}',
+  'sched.dlg.count': '{n} addresses fetched · {m} links to check by hand', 'sched.dlg.go': 'After you register, the app fetches the addresses above at each set time. The criteria and posting text are sent to Claude for judging.',
+  'sched.dlg.scroll': 'There is more below', 'sched.dlg.ok': 'Register', 'sched.dlg.ok.replace': 'Replace', 'sched.dlg.cancel': 'Cancel',
+  'sched.note.saved': 'Schedule registered.', 'sched.note.invalid': 'The schedule request was not valid and was dropped ({reason}).', 'sched.note.full': 'You can have up to 10 schedules. The request was dropped.', 'sched.note.store': 'Could not read or write schedules.json, so the schedule was not registered.', 'sched.note.stale': 'An old schedule request was dropped.',
 };
 
 // @MX:ANCHOR [ui-i18n-table] 두 언어 문구 표

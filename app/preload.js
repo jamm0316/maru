@@ -148,6 +148,16 @@ contextBridge.exposeInMainWorld('maru', {
   requestSquadCreate: (text) => ipcRenderer.invoke('squads:request-create', typeof text === 'string' ? text.slice(0, 2000) : ''), // 글만 보낸다(작업 공간·경로는 main 이 정한다)
   resumePrevious: (id) => ipcRenderer.invoke('ws:resume-prev', String(id)),
   setResume: (on) => ipcRenderer.invoke('resume:set', on === true),
+  // 예약: id·주소·불리언만 싣는다. 검사는 main 이 다시 한다. 링크는 main 이 https 만 바깥 브라우저로 연다
+  getSchedules: () => ipcRenderer.invoke('schedules:get'),
+  scheduleDetail: (id) => ipcRenderer.invoke('schedules:detail', String(id).slice(0, 32)),
+  setSchedulesPaused: (on) => ipcRenderer.invoke('schedules:set-paused', on === true),
+  setScheduleEnabled: (id, on) => ipcRenderer.invoke('schedules:set-enabled', String(id).slice(0, 32), on === true),
+  setScheduleNotFit: (id, url, on) => ipcRenderer.invoke('schedules:not-fit', String(id).slice(0, 32), String(url).slice(0, 500), on === true),
+  openScheduleLink: (id, url) => ipcRenderer.invoke('schedules:open', String(id).slice(0, 32), String(url).slice(0, 500)),
+  answerSchedule: (token, answer) => ipcRenderer.invoke('schedules:answer', String(token).slice(0, 64), answer === 'open' ? 'open' : 'cancel'),
+  onSchedulesChanged: (cb) => { ipcRenderer.on('schedules:changed', () => cb()); },
+  onScheduleNote: (cb) => { ipcRenderer.on('schedules:note', (_e, n) => cb(n && typeof n === 'object' ? n : {})); },
   setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
   childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }

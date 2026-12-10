@@ -57,7 +57,7 @@
   }
   function focusTerm() {
     if (modalOpen() || wsEdit) return; // 이름을 고치는 동안에는 터미널이 포커스를 가져가지 않는다(가져가면 입력칸이 포커스를 잃어 확정돼 버린다)
-    if (detailOpen) { (detailMode === 'inbox' ? $('id-title') : detailMode === 'memory' ? $('mv-title') : detailMode === 'day' ? $('dv-title') : $('pd-title')).focus(); return; } // 상세가 터미널 자리를 차지하는 동안은 상세에 포커스를 둔다
+    if (detailOpen) { (detailMode === 'inbox' ? $('id-title') : detailMode === 'memory' ? $('mv-title') : detailMode === 'day' ? $('dv-title') : detailMode === 'schedule' ? $('sd-title') : $('pd-title')).focus(); return; } // 상세가 터미널 자리를 차지하는 동안은 상세에 포커스를 둔다
     if (readTermFolded) { if (readEndedFlag()) { if (!readEndedNew.disabled) readEndedNew.focus(); return; } readTa.focus(); return; } // 끝난 상태에서는 입력창이 숨어 있다: "새 세션 시작" 단추에 포커스를 준다 // 읽기 화면에서 터미널이 띠로 접혀 있으면 xterm 입력칸이 보이지 않는다: 입력창이 키 입력을 받는다
     const e = terms.get(activeId); if (e && e.opened) e.term.focus();
   }
