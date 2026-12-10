@@ -44,6 +44,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Large source files are split into smaller files. App behavior does not change.
 
 ### Fixed
+- Workspaces list: rows no longer overlap when the window is short. In a short window each row shows only the session name.
 - The question card history shows the right answers.
 
 ## [1.4.0] - 2026-12-08
