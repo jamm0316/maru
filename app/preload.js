@@ -139,6 +139,8 @@ contextBridge.exposeInMainWorld('maru', {
   subPickFolder: (parentId) => ipcRenderer.invoke('sub:pick-folder', String(parentId).slice(0, 64)), // main 이 폴더 선택창을 연다. 돌려받는 것은 표시용 문자열과 토큰뿐(경로는 렌더러에 오지도, 가지도 않는다)
   subOpen: (o) => ipcRenderer.invoke('sub:open', { parent: String(o && o.parent).slice(0, 64), token: String(o && o.token).slice(0, 64), title: String(o && o.title).slice(0, 400), brief: String(o && o.brief).slice(0, 20000), squad: o && typeof o.squad === 'string' ? o.squad.slice(0, 40) : null, notify: !!(o && o.notify) }), // 토큰·제목·내용·팀·알림 여부만. 최종 검증은 main
   onOpenSub: (cb) => { ipcRenderer.on('ui:open-sub', (_e, id) => cb(String(id))); },
+  askMaruSort: () => ipcRenderer.invoke('projects:ask-maru-sort'), // 인자 없음: 목록과 문장은 main 이 만든다
+  onProjSorted: (cb) => { ipcRenderer.on('proj:sorted', (_e, r) => cb(r && typeof r === 'object' ? r : {})); },
   requestProjectNew: () => ipcRenderer.invoke('projects:request-new'), // 인자 없음: 문장·작업 공간은 main 이 정한다
   requestSquadCreate: (text) => ipcRenderer.invoke('squads:request-create', typeof text === 'string' ? text.slice(0, 2000) : ''), // 글만 보낸다(작업 공간·경로는 main 이 정한다)
   resumePrevious: (id) => ipcRenderer.invoke('ws:resume-prev', String(id)),

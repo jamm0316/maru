@@ -510,7 +510,7 @@ function loadProjUi() {
   projUiLoaded = true;
 }
 function recomputeProjects() {
-  proj.list = L.buildProjects({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, today: todayStr(), sorted: S.projUi.unsorted });
+  proj.list = L.buildProjects({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, today: todayStr(), sorted: S.projUi.unsorted, picks: S.projUi.entrySort });
   proj.view = { ...L.groupProjects(proj.list, S.projUi), collapsed: L.pruneProjectUi(S.projUi, proj.list).collapsed }; // 접힌 태그는 존재하는 것만 렌더러에 보낸다
   WS.syncMenu();
 }
@@ -661,6 +661,7 @@ async function refresh() {
     readProjectsRaw();
     recomputeProjects();
     if (PERSIST || !S.inboxSeenLoaded) INBOX.loadInboxSeen(); // 시험·스모크에서는 처음 한 번만 읽는다
+    INBOX.checkSortAnswer(); // 마루가 쓴 분류 답이 있으면 반영(일지·레지스트리를 읽은 뒤)
     INBOX.refreshInbox(); // 기다리지 않는다(스쿼드 검증은 바뀐 제안에만 돌고 순서대로 하나씩)
     S.refreshed = true;
     WS.refreshTray();

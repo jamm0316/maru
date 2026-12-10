@@ -9,7 +9,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
-  loadInboxSeen, inboxView, refreshInbox, memWatch, commitProjUi, loadSetup, saveSetup
+  loadInboxSeen, inboxView, refreshInbox, memWatch, commitProjUi, loadSetup, saveSetup, checkSortAnswer
 });
 const ST = require('./state');
 const { S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, TEST_FX, PERSIST, wsOf, wsOrder, proj, memMetasCache, todayStr, projStateFile, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, DEV_COLS } = ST;
@@ -232,6 +232,49 @@ ipcMain.handle('squads:request-create', (e, text) => {
     return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
   } finally { S.squadAsking = false; }
 });
+// "마루에게 분류 맡기기": 앱이 분류 안 된 기록·할 일 목록(id 포함)을 data/state/sort/snapshot.json 에 쓰고, 고정 문장을 마루 입력줄에 채운다(Enter 는 보내지 않는다).
+// 마루는 prompts/unsorted-sort.md 를 따라 data/state/sort/answer.txt 에 `<id>|<태그/슬러그>` 를 쓴다. 앱은 갱신 때 답을 스냅샷·목록과 대조해 project-ui.json 의 entrySort 에 넣는다(checkSortAnswer).
+// 일지·할 일 파일(셸 소유)은 고치지 않는다. 대상·준비 조건은 "새 프로젝트" 요청과 같다.
+const sortDir = () => path.join(ROOT, 'data', 'state', 'sort');
+ipcMain.handle('projects:ask-maru-sort', (e) => {
+  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+  if (S.squadAsking || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
+  S.squadAsking = true;
+  try {
+    const snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list });
+    if (!snap.items.length) return { ok: false, reason: 'empty' };
+    const maru = [wsOf(S.activeId), ...wsOrder()].filter((w, i, a) => w && !w.fx && a.indexOf(w) === i && L.maruEligible(w) && isMaruWs(w));
+    if (!maru.length) return { ok: false, reason: 'no-maru' };
+    const w = maru.find((x) => x.term);
+    if (!w) return { ok: false, reason: 'no-term' };
+    const held = w.readOn === true;
+    if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
+    if (!held && OPEN.agentBusy(w)) return { ok: false, reason: 'agent-busy' };
+    if (!PERSIST || !ROOT) return { ok: false, reason: 'save' }; // 시험·스모크는 실제 data 에 쓰지 않는다
+    try { fs.mkdirSync(sortDir(), { recursive: true, mode: 0o700 }); } catch { return { ok: false, reason: 'save' }; }
+    try { fs.unlinkSync(path.join(sortDir(), 'answer.txt')); } catch { /* 없으면 그만 */ } // 지난 답이 새 목록에 섞이지 않게
+    if (!L.writeJsonAtomic(path.join(sortDir(), 'snapshot.json'), { made: new Date().toISOString(), ...snap }, 'sort-snapshot')) return { ok: false, reason: 'save' };
+    const r = OPEN.deliverPrompt(w, WS.tr('proj.sortAsk.askLine', { n: snap.items.length }));
+    if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
+    WS.activate(w.id);
+    return { ok: true, n: snap.items.length, ...(r.held ? { held: true } : {}) };
+  } finally { S.squadAsking = false; }
+});
+// 갱신 때 부른다: 답 파일이 있으면 스냅샷과 대조해 반영하고, 답 파일을 지운다. 결과는 화면에 알린다(문장은 앱의 i18n 문구뿐).
+function checkSortAnswer() {
+  if (!PERSIST || !ROOT) return;
+  const ans = path.join(sortDir(), 'answer.txt');
+  try { fs.lstatSync(ans); } catch { return; }
+  const r = L.readRegular(ans, L.SORT_ANSWER_MAX_BYTES, false);
+  const sn = L.readRegular(path.join(sortDir(), 'snapshot.json'), 1024 * 1024, false);
+  let snap; try { snap = sn && !sn.truncated ? JSON.parse(sn.text) : null; } catch { snap = null; }
+  try { fs.unlinkSync(ans); } catch { /* 다음 갱신에 다시 본다 */ }
+  if (!r || r.truncated || !snap || !Array.isArray(snap.items)) { WS.sendToRenderer('proj:sorted', { ok: false }); return; }
+  ST.loadProjUi();
+  const res = L.applySortAnswer(S.projUi, L.parseSortAnswer(r.text), { items: snap.items.filter((x) => x && typeof x.id === 'string' && L.ENTRY_ID_RE.test(x.id) && typeof x.tag === 'string') }, proj.list);
+  const c = res ? commitProjUi(res.ui) : { ok: false };
+  WS.sendToRenderer('proj:sorted', c.ok ? { ok: true, moved: res.moved, hidden: res.hidden, skipped: res.skipped } : { ok: false });
+}
 // "새 프로젝트" 요청: 앱은 projects.txt 를 쓰지 않는다(docs/specs/todos.md R1). 고정 문장을 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
 // 대상과 준비 조건은 "스쿼드 만들기" 요청과 같다. 렌더러는 아무 값도 주지 않는다(이름은 사용자가 입력창에서 이어 적고, 태그·슬러그는 마루가 정한다)
 ipcMain.handle('projects:request-new', (e) => {
@@ -368,7 +411,7 @@ ipcMain.handle('projects:detail', (e, key) => {
   if (!SYS.fromMain(e)) return null;
   const s = findProject(key);
   if (!s) return null;
-  const d = L.buildProjectDetail({ summary: s, registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, memories: projectMetas(), list: proj.list, today: todayStr(), sorted: S.projUi.unsorted });
+  const d = L.buildProjectDetail({ summary: s, registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, memories: projectMetas(), list: proj.list, today: todayStr(), sorted: S.projUi.unsorted, picks: S.projUi.entrySort });
   if (d && Array.isArray(d.todos)) { // 눌러서 원래 세션으로 갈 수 있는 항목 표시(프롬프트가 있을 때)와 출처 힌트
     const src = OPEN.srcCache.get();
     d.todos = d.todos.map((t) => { const it = S.cache.todos[t.idx]; const h = it ? L.todoSrcHint(L.findTodoSrc(src, it)) : null; return { ...t, canOpen: !!(it && it.prompt), ...(h ? { src: h } : {}) }; });
@@ -391,7 +434,7 @@ ipcMain.handle('days:detail', (e, day) => {
     else { const r = SYS.calMonthGet(day.slice(0, 7)); events = { state: r.state, detail: dd.state, perm: !!(r.perm || dd.perm), items: r.state === 'ok' ? (r.events[day] || []) : [] }; }
   }
   const d = proj.diaries.get(day) || null;
-  return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState, sorted: S.projUi.unsorted }), calendarOn: on, events };
+  return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }), calendarOn: on, events };
 });
 function commitProjState(next) {
   if (!next || !L.projectStateFits(next)) return { ok: false, reason: 'size' }; // 읽기 상한을 넘는 상태는 쓰지 않는다(다음 읽기에서 손상으로 치워지므로)
@@ -407,7 +450,7 @@ ipcMain.handle('projects:set-status', async (e, key, status) => {
   const s = SYS.fromMain(e) ? findProject(key) : null;
   if (!s || s.kind !== 'project' || (status !== 'open' && status !== 'done')) return { ok: false, reason: 'invalid' };
   ST.loadProjState(); // 파일을 직접 고친 경우를 반영
-  const pend = status === 'done' ? L.projectOpenTodos({ summary: s, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted }) : [];
+  const pend = status === 'done' ? L.projectOpenTodos({ summary: s, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }) : [];
   if (!pend.length) return commitProjState(L.stateWithStatus(S.projState, s.key, status, todayStr()));
   if (projDoneAsking) return { ok: false, reason: 'busy' };
   projDoneAsking = true;
@@ -421,7 +464,7 @@ ipcMain.handle('projects:set-status', async (e, key, status) => {
     const t = nowSec();
     const nextState = L.stateWithStatus(S.projState, s2.key, 'done', todayStr());
     if (!nextState || !L.projectStateFits(nextState)) return { ok: false, reason: 'size' }; // 저장할 수 없는 상태면 표시를 쓰기 전에 거부한다
-    const entries = L.projectOpenTodos({ summary: s2, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted }).filter((p) => shownKeys.has(todoMarkId(p.item))).map((p) => L.makeTodoDone(p.item, 'skip', t)).filter(Boolean);
+    const entries = L.projectOpenTodos({ summary: s2, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }).filter((p) => shownKeys.has(todoMarkId(p.item))).map((p) => L.makeTodoDone(p.item, 'skip', t)).filter(Boolean);
     if (PERSIST) ST.loadTodoDone();
     if (entries.length && !ST.commitTodoDone(L.addTodoDone(S.todoDone, entries, t))) return { ok: false, reason: 'save' };
     const r = commitProjState(nextState);
