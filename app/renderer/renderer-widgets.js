@@ -20,15 +20,20 @@
   ];
   const WG_ORDER = WG_DEFS.map((d) => d.id);
   let wgLayout = Lib.layoutDefaults(); let wgStore = false; let wgGut = null; let wgRes = {}; let wgDrag = null; let wgNoteTimer = null;
-  let wgLayer = null; let wgDropCol = null; let wgNote = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
+  let wgLayer = null; let wgDropCol = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
   function wgSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_KEY, JSON.stringify(wgLayout)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
   const wgSvg = (d, w, h, fill) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', String(w)); s.setAttribute('height', String(h)); s.setAttribute('viewBox', '0 0 ' + w + ' ' + h); s.setAttribute('aria-hidden', 'true'); for (const c of d) { const n = document.createElementNS('http://www.w3.org/2000/svg', c.t); for (const k of Object.keys(c.a)) n.setAttribute(k, c.a[k]); s.append(n); } if (fill) s.setAttribute('fill', fill); return s; };
   const wgSrcOf = (d) => $(d.src);
   const wgCountOf = (d) => { const l = d.list ? $(d.list) : null; return l ? l.children.length : 0; };
-  function wgAttn(d) { // 승인 대기·안 읽음이 있는가(접혀 있어도, 펼쳐 있어도 남는다)
+  function wgAttn(d) { // 승인 대기가 있는가: 주황 점(접혀 있어도, 펼쳐 있어도 남는다). 안 읽음은 주황이 아니다(wgUnseen)
     if (d.id !== 'inbox') return false;
     const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
-    return (ib && Array.isArray(ib.approvals) && ib.approvals.length > 0) || (!!ib && Number(ib.unseen) > 0);
+    return !!ib && Array.isArray(ib.approvals) && ib.approvals.length > 0;
+  }
+  function wgUnseen(d) { // 안 읽은 알림이 있는가: 칩 둘레 고리(--accent2)
+    if (d.id !== 'inbox') return false;
+    const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
+    return !!ib && Number(ib.unseen) > 0;
   }
   function wgRects(exceptId) { const o = []; for (const id of WG_ORDER) { const r = wgRes[id]; if (id !== exceptId && r && r.open && r.rect) o.push(r.rect); } return o; }
   function wgRel(id, rect, side) { const g = wgGut[side]; wgLayout.w[id] = { open: true, side, x: Math.max(0, rect.x - g.x), y: Math.max(0, rect.y - g.y), w: rect.w, h: rect.h }; }
@@ -48,7 +53,8 @@
     wgLayer = el('div', 'wg-layer'); wgLayer.id = 'wg-layer';
     wgDropCol = el('div', 'wg-dropcol'); wgDropCol.hidden = true;
     wgNote = el('div', 'wg-note'); wgNote.hidden = true; wgNote.setAttribute('role', 'status');
-    wgLayer.append(wgDropCol, wgNote);
+    wgLive = el('div', 'sr-only'); wgLive.setAttribute('aria-live', 'polite'); wgLive.setAttribute('role', 'status'); // 키보드로 옮긴 뒤 짧은 알림
+    wgLayer.append(wgDropCol, wgNote, wgLive);
     for (const d of WG_DEFS) {
       const src = wgSrcOf(d); if (!src) continue;
       const sh = el('section', 'wg'); sh.id = 'wg-' + d.id; sh.setAttribute('role', 'region'); sh.hidden = true;
@@ -63,6 +69,7 @@
       const body = el('div', 'wg-body'); body.append(src);
       const rz = el('span', 'wg-rz'); rz.setAttribute('aria-hidden', 'true');
       rz.append(wgSvg([{ t: 'path', a: { d: 'M13 7L7 13M13 11l-2 2', stroke: 'var(--mute)', 'stroke-width': 1.5, fill: 'none' } }], 16, 16));
+      head.tabIndex = 0; head.setAttribute('aria-description', T('wg.kbd.hint')); head.addEventListener('keydown', (e) => wgKey(d.id, e));
       head.addEventListener('pointerdown', (e) => wgDown(d.id, 'move', e)); rz.addEventListener('pointerdown', (e) => wgDown(d.id, 'size', e));
       sh.append(head, body, rz); wgLayer.append(sh);
       wgEls.set(d.id, { sh, dot, ttl, cnt, x, src });
@@ -77,17 +84,19 @@
   function wgLabels() { // 제목·개수·표지(문구가 바뀌거나 내용이 바뀔 때)
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); const c = wgChips.get(d.id); if (!e) continue;
-      const t = d.title(); const n = d.list ? wgCountOf(d) : 0; const at = wgAttn(d); const r = wgRes[d.id]; const auto = !!(r && r.auto);
+      const t = d.title(); const n = d.list ? wgCountOf(d) : 0; const at = wgAttn(d); const un = wgUnseen(d); const r = wgRes[d.id]; const auto = !!(r && r.auto);
       if (e.ttl.textContent !== t) e.ttl.textContent = t;
       const ns = n > 0 ? String(n) : ''; if (e.cnt.textContent !== ns) e.cnt.textContent = ns;
       wgSet(e.sh, 'aria-label', t + (n > 0 ? ' ' + n : '')); // 매초 불리므로 값이 바뀔 때만 쓴다
+      wgSet(e.x.parentNode, 'aria-description', T('wg.kbd.hint'));
       const xl = T('wg.fold.aria', { title: t }); wgSet(e.x, 'aria-label', xl); wgSet(e.x, 'title', xl);
       if (e.dot.hidden !== !at) e.dot.hidden = !at;
       if (c.cl.textContent !== t) c.cl.textContent = t;
       if (c.cn.textContent !== ns) c.cn.textContent = ns;
       if (c.cd.hidden !== !at) c.cd.hidden = !at;
+      if (c.chip.classList.contains('unread') !== un) c.chip.classList.toggle('unread', un);
       if (c.chip.classList.contains('auto') !== auto) c.chip.classList.toggle('auto', auto);
-      wgSet(c.chip, 'title', auto ? T('wg.autofold') : ''); wgSet(c.chip, 'aria-label', t + (n > 0 ? ' ' + n : '') + (at ? ' · ' + T('ws.unread.aria') : '') + (auto ? ' · ' + T('wg.autofold') : ''));
+      wgSet(c.chip, 'title', auto ? T('wg.autofold') : ''); wgSet(c.chip, 'aria-label', t + (n > 0 ? ' ' + n : '') + (at || un ? ' · ' + T('ws.unread.aria') : '') + (auto ? ' · ' + T('wg.autofold') : ''));
       const ch = !!e.src.hidden && !(r && r.open); if (c.chip.hidden !== ch) c.chip.hidden = ch; // 내용이 없는 위젯(예: 만든 파일 0개)은 칩도 숨긴다
     }
   }
@@ -125,6 +134,19 @@
     const mv = (ev) => wgMove(ev); const up = (ev) => wgUp(ev, false); const cancel = (ev) => wgUp(ev, true);
     wgDrag.off = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', cancel); h.removeEventListener('lostpointercapture', cancel); };
     h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', cancel); h.addEventListener('lostpointercapture', cancel);
+  }
+  function wgKey(id, e) { // 펼친 위젯 머리줄에서 방향키 8px(Shift 32px), Alt+방향키 크기 8px. 규칙·저장은 끌기와 같다(layoutNudge → layoutPlaceDrop, wgRel, wgSave)
+    if (e.target !== e.currentTarget || wgDrag || !wgGut || modalOpen() || e.ctrlKey || e.metaKey) return;
+    const x = wgRes[id]; if (!x || !x.open || !x.rect) return;
+    const p = Lib.layoutNudge(x.rect, e.key, { shift: e.shiftKey, alt: e.altKey }, wgRects(id), wgGut); if (!p) return;
+    e.preventDefault();
+    let msg = T('wg.kbd.stuck');
+    if (p.moved) {
+      wgRel(id, p, p.side); wgSave(); wgPass();
+      const s = wgLayout.w[id];
+      msg = e.altKey ? T('wg.kbd.sized', { w: s.w, h: s.h }) : T('wg.kbd.moved', { side: T('wg.side.' + s.side), x: s.x, y: s.y });
+    }
+    wgLive.textContent = ''; setTimeout(() => { wgLive.textContent = msg; }, 30); // 같은 글이 이어져도 읽히도록 비웠다 다시 채운다
   }
   function wgMove(e) {
     const d = wgDrag; if (!d || e.pointerId !== d.pid) return;

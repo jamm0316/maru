@@ -847,6 +847,32 @@
     } catch (x) { /* 읽기 화면 오류가 앱을 멈추지 않게 한다 */ }
   }
   $('read-toggle').addEventListener('click', () => { if (modalOpen() || !activeId) return; const on = readSt(activeId).on !== true; readSet({ on }, true); if (on) window.maru.readMark('on'); if (!on) focusTerm(); });
+  // 읽기 화면 머리의 ⋯ 메뉴(Finder에서 보기·터미널 열기·닫기): Esc·바깥 누름·항목 선택으로 닫고 화살표로 옮긴다. 동작은 각 단추 그대로
+  function readMoreClose(refocus) {
+    const m = $('read-more-menu'); const b = $('read-more'); if (m.hidden) return;
+    m.hidden = true; b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus();
+  }
+  function readMoreOpen() {
+    const m = $('read-more-menu'); const b = $('read-more'); if (modalOpen()) return;
+    m.hidden = false; b.setAttribute('aria-expanded', 'true');
+    const r = b.getBoundingClientRect(); const mw = m.getBoundingClientRect().width;
+    m.style.top = Math.round(r.bottom + 4) + 'px'; m.style.left = Math.max(8, Math.round(r.right - mw)) + 'px';
+    const first = m.querySelector('[role=menuitem]'); if (first) first.focus();
+  }
+  $('read-more').addEventListener('click', () => { if ($('read-more-menu').hidden) readMoreOpen(); else readMoreClose(true); });
+  $('read-more').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && $('read-more-menu').hidden) { e.preventDefault(); readMoreOpen(); } });
+  $('read-more-menu').addEventListener('click', () => readMoreClose(false));
+  $('read-more-menu').addEventListener('keydown', (e) => {
+    const items = [...$('read-more-menu').querySelectorAll('[role=menuitem]')]; const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); readMoreClose(true); }
+    else if (e.key === 'Tab') { readMoreClose(false); }
+  });
+  document.addEventListener('mousedown', (e) => { const t = e.target; if (!$('read-more-menu').hidden && !$('read-more-menu').contains(t) && t !== $('read-more')) readMoreClose(false); }, true);
+  window.addEventListener('resize', () => readMoreClose(false));
   $('read-close').addEventListener('click', () => { if (modalOpen() || !activeId) return; readSet({ on: false }, true); focusTerm(); });
   function readExpandTerm() {
     if (Lib.readIsNarrow(window.innerWidth)) { readTermOver = true; applyReadLayout(); } else readSet({ rail: false }, true); // 좁은 창에서는 저장 없이 읽기 영역을 덮는다

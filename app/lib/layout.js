@@ -97,6 +97,27 @@ function layoutPlaceDrop(w, others, gutters) {
   return { x: r.x, y: r.y, w: r.w, h: r.h, side, moved: true };
 }
 
+// 키보드로 옮기기·크기 바꾸기(R19 (5)): 방향키 한 번 = 8px(Shift 는 32px), Alt 는 크기. 놓을 자리 규칙은 끌기와 같다(layoutPlaceDrop).
+// 반환: layoutPlaceDrop 과 같은 모양 + moved(자리·크기가 실제로 바뀌었는가). 방향키가 아니면 null
+function layoutNudge(from, key, mods, others, gutters) {
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[key];
+  if (!dir || !from) return null;
+  const m = mods || {};
+  const step = m.alt ? LAYOUT_GRID : m.shift ? LAYOUT_GRID * 4 : LAYOUT_GRID;
+  const w = m.alt
+    ? { x: from.x, y: from.y, w: from.w + dir[0] * step, h: from.h + dir[1] * step }
+    : { x: from.x + dir[0] * step, y: from.y + dir[1] * step, w: from.w, h: from.h };
+  const p = layoutPlaceDrop({ ...w, from }, others, gutters);
+  const changed = p.x !== from.x || p.y !== from.y || p.w !== from.w || p.h !== from.h;
+  return { ...p, moved: p.moved && changed };
+}
+
+// 하위 세션 알림(cnote)의 위 자리: 첫 만남 띠가 보이면 그 아래로 내린다. bannerRect 는 보이는 띠의 사각형 또는 null
+function cnoteTop(top, bannerRect, gap) {
+  if (!bannerRect || !isNum(bannerRect.bottom) || bannerRect.bottom <= 0) return top;
+  return Math.max(top, bannerRect.bottom + (isNum(gap) ? gap : 8));
+}
+
 // @MX:ANCHOR [layout-find-free] 칩을 펼칠 빈자리 찾기
 // @MX:SPEC docs/specs/app-shell.md
 // 펼칠 자리 찾기: 오른쪽 여백 위에서부터 8px 씩, 없으면 왼쪽 여백. w = { w, h }. 없으면 null.
@@ -168,7 +189,7 @@ function layoutLoad(raw) {
 
 const api = {
   LAYOUT_KEY, LAYOUT_GRID, LAYOUT_PAD, LAYOUT_MIN_W, LAYOUT_MIN_H, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_IDS, layoutSnap, layoutColW, layoutGutters, layoutSide,
-  layoutClash, layoutInside, layoutPlaceDrop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
+  layoutClash, layoutInside, layoutPlaceDrop, layoutNudge, cnoteTop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

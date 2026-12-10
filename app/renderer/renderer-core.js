@@ -1014,7 +1014,7 @@
   function readTermBtnPaint(wait) { // 읽기 화면 머리의 터미널 단추: 문구(열기/접기)와 대기 점
     const b = $('read-term'); const key = readTermFolded ? 'read.term.open' : 'read.term.fold'; const t = b.querySelector('.read-term-t');
     if (t.textContent !== T(key)) t.textContent = T(key); t.setAttribute('data-i18n', key);
-    b.classList.toggle('wait', wait === true);
+    b.classList.toggle('wait', wait === true); $('read-more').classList.toggle('wait', wait === true); // 메뉴 안 단추의 대기 표시를 ⋯ 단추에도 보인다
     const rv = $('read-reveal'); const aw = wsList.find((x) => x.id === activeId); const ra = T('ws.reveal.aria', { title: aw && typeof aw.title === 'string' ? aw.title : '' }); if (rv.getAttribute('aria-label') !== ra) rv.setAttribute('aria-label', ra); // 「Finder에서 보기」 단추의 이름에 작업 공간 제목을 넣는다(setAttribute 로만)
     if (wait === true) b.setAttribute('aria-description', T('read.term.wait.aria')); else b.removeAttribute('aria-description');
   }

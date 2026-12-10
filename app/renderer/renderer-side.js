@@ -262,9 +262,31 @@
     const before = up ? ids[i - 1] : (ids[i + 2] === undefined ? null : ids[i + 2]);
     doWsReorder(id, before).then(() => { const r = [...wsBox.children].find((n) => n.dataset.id === id); const b = r && r.querySelector('.ws-main'); if (b) b.focus(); });
   });
+  // 띠 아이콘 이름 말풍선: 마우스를 올리면 300ms 뒤, 키보드 포커스는 바로 오른쪽에 뜬다. 글은 textContent, 읽어 주는 글은 aria-label 이 맡는다
+  let wsTipTimer = null; let wsTipFor = null;
+  function wsTipHide() { clearTimeout(wsTipTimer); wsTipTimer = null; wsTipFor = null; const t = $('ws-tip'); if (t) t.hidden = true; }
+  function wsTipShow(btn) {
+    if (!btn || !btn.isConnected || !btn.dataset.tip || modalOpen() || wsDrag || wsEdit || wsMenu) return;
+    let t = $('ws-tip');
+    if (!t) { t = el('div', 'ws-tip'); t.id = 'ws-tip'; t.setAttribute('role', 'tooltip'); t.setAttribute('aria-hidden', 'true'); t.hidden = true; document.body.append(t); }
+    t.textContent = btn.dataset.tip; t.hidden = false; wsTipFor = btn;
+    const q = btn.getBoundingClientRect(); const r = t.getBoundingClientRect();
+    t.style.left = Math.round(q.right + 8) + 'px'; t.style.top = Math.round(Math.max(4, Math.min(q.top + q.height / 2 - r.height / 2, window.innerHeight - r.height - 4))) + 'px';
+  }
+  (function wsTipInit() {
+    const box = $('workspaces'); const pick = (e) => (e.target && e.target.closest ? e.target.closest('.ws-main') : null);
+    box.addEventListener('mouseover', (e) => { const b = pick(e); if (!b || b === wsTipFor) return; wsTipHide(); wsTipTimer = setTimeout(() => wsTipShow(b), 300); });
+    box.addEventListener('mouseout', (e) => { const b = pick(e); if (b && !b.contains(e.relatedTarget)) wsTipHide(); });
+    box.addEventListener('focusin', (e) => { const b = pick(e); if (b) { wsTipHide(); wsTipShow(b); } });
+    box.addEventListener('focusout', wsTipHide);
+    box.addEventListener('mousedown', wsTipHide); box.addEventListener('contextmenu', wsTipHide); box.addEventListener('dragstart', wsTipHide); box.addEventListener('scroll', wsTipHide);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') wsTipHide(); }, true);
+    window.addEventListener('blur', wsTipHide); window.addEventListener('resize', wsTipHide);
+  })();
   const wsCnoteSeen = new Map(); let wsCnoteTimer = null; // 이미 알린 하위 세션 알림(작업 공간 id -> 글). 같은 알림을 다시 그릴 때마다 띄우지 않는다
   function renderWs() {
     if (wsDrag) { wsDragPend = true; return; } // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag 가 그린다)
+    if (wsTipFor && !(document.activeElement && document.activeElement === wsTipFor)) wsTipHide(); // 행을 새로 그리면 마우스 말풍선은 거둔다(포커스 말풍선은 refocus 가 다시 띄운다)
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
     const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate()]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
     if (key === wsKey) return;
@@ -330,7 +352,8 @@
       if (!editing && lastOf.has(w.id)) main.setAttribute('aria-expanded', String(!wsCollapsedIds.includes(w.id))); // 하위가 있는 부모: 접힘 상태를 보조기기에 알린다
       main.append(dw); if (editing) main.append(c); // 띠에는 아이콘만 둔다. 이름·상태·마지막 말은 title·aria-label 로 읽힌다(이름 편집 중에만 입력칸이 있는 c 를 붙인다)
       if (!editing) {
-        main.title = w.title + ' · ' + T('agent.' + k) + ' — ' + w.path + (ux === 'unknown' ? ' — ' + T('agent.unknown.sub') : '') + extra.map((s) => ' · ' + s).join('');
+        main.dataset.tip = w.title + ' · ' + T('agent.' + k); // 이름 말풍선(#ws-tip)의 글. title 속성은 쓰지 않는다(브라우저 말풍선과 겹침): 풀이는 aria-label 에 있다
+        if (ux === 'unknown') main.setAttribute('aria-label', main.getAttribute('aria-label') + ' — ' + T('agent.unknown.sub'));
         main.addEventListener('click', async () => { closeDetail(true); try { await window.maru.activateWorkspace(w.id); } catch (x) { /* 무시 */ } syncWs(); });
       }
       row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (!(wsEdit && wsEdit.id === w.id)) openWsMenu(w.id, ev.clientX, ev.clientY); });
@@ -347,7 +370,7 @@
       const r = [...box.children].find((n) => n.dataset.id === cnoteNew.id);
       let nt = $('ws-cnote');
       if (!nt) { nt = el('div', 'ws-cnote'); nt.id = 'ws-cnote'; nt.setAttribute('role', 'status'); nt.hidden = true; document.body.append(nt); }
-      if (r) { const q = r.getBoundingClientRect(); nt.style.left = Math.round(q.right + 8) + 'px'; nt.style.top = Math.round(q.top) + 'px'; nt.textContent = cnoteNew.text; nt.hidden = false; clearTimeout(wsCnoteTimer); wsCnoteTimer = setTimeout(() => { nt.hidden = true; }, 8000); }
+      if (r) { const q = r.getBoundingClientRect(); nt.style.left = Math.round(q.right + 8) + 'px'; nt.style.top = Math.round(Lib.cnoteTop(q.top, ($('meet-banner').hidden ? null : $('meet-banner').getBoundingClientRect()), 8)) + 'px'; nt.textContent = cnoteNew.text; nt.hidden = false; clearTimeout(wsCnoteTimer); wsCnoteTimer = setTimeout(() => { nt.hidden = true; }, 8000); }
     }
     if (refocus) {
       const r = [...box.children].find((n) => n.dataset.id === refocus.id);

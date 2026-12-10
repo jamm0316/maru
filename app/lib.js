@@ -116,7 +116,7 @@ const {
   SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLES_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX,
   SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
   LAYOUT_KEY, LAYOUT_GRID, LAYOUT_PAD, LAYOUT_MIN_W, LAYOUT_MIN_H, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_IDS, layoutSnap, layoutColW, layoutGutters, layoutSide,
-  layoutClash, layoutInside, layoutPlaceDrop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
+  layoutClash, layoutInside, layoutPlaceDrop, layoutNudge, cnoteTop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
 } = P;
 
 const api = {
@@ -165,7 +165,7 @@ const api = {
   mdParse, MD_INPUT_MAX, MD_BLOCK_MAX, MD_TABLE_COLS, MD_TABLE_ROWS, MD_CODE_LINES, MD_PIECE_MAX, MD_CELLS_MAX, MD_PIECES_MAX,
   surfaceParse, surfKvShort, surfCheckState, surfCheckCounts, surfWarnBold, surfTagKind, surfCardsList, surfStripsList, SURF_STRIP_SUB_MAX, SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_STRIP_VALUE_MAX, surfChoiceRow, surfFoldEnd, surfFoldLen, surfItemCount, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfStatCols, surfCardCols, surfNum, surfIcon, surfTrend, surfFmt, surfFmtShort, surfAxis, surfLabelIdx, SURF_ICONS, SURF_TRENDS, SURF_GRAPHS_MAX, SURF_PTS_MIN, SURF_PTS_MAX, SURF_UNIT_MAX, SURF_NUM_ABS_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_LINES_MAX, SURF_CHARS_MAX, SURF_TITLE_MAX, SURF_SUB_MAX, SURF_SECTIONS_MAX, SURF_SECTION_TITLE_MAX, SURF_SECTION_DESC_MAX, SURF_CARDS_MAX, SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_KEYS, SURF_STATS_MAX, SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_BARS_MAX, SURF_BAR_TEXT_MAX, SURF_KV_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_NOTES_MAX, SURF_NOTE_TEXT_MAX, SURF_TABLES_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_CHOICE_MIN, SURF_CHOICE_MAX, SURF_OPTION_MAX, SURF_QUESTION_MAX, SURF_NEXT_MAX, SURF_NEXT_TEXT_MAX, SURF_TEXT_MAX,
   LAYOUT_KEY, LAYOUT_GRID, LAYOUT_PAD, LAYOUT_MIN_W, LAYOUT_MIN_H, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_IDS, layoutSnap, layoutColW, layoutGutters, layoutSide,
-  layoutClash, layoutInside, layoutPlaceDrop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
+  layoutClash, layoutInside, layoutPlaceDrop, layoutNudge, cnoteTop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출

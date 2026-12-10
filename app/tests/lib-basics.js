@@ -918,6 +918,20 @@ t('layoutSnap·layoutPlaceDrop: 8px 격자, 칼럼에 놓으면 원래 자리, �
   const small = L.layoutPlaceDrop({ x: 1064, y: 16, w: 40, h: 10, from }, [], g); assert.deepStrictEqual([small.w, small.h], [160, 96]);
   for (const r of [ok, inCol, big, small]) assert.ok(L.layoutInside(r, g[r.side]));
 });
+t('layoutNudge: 방향키 8px(Shift 32px), Alt 는 크기 8px, 겹치면 안 움직이고 방향키 아니면 null, cnoteTop 은 띠 아래', () => {
+  const g = L.layoutGutters(1376, 844, 720); const from = { x: 1064, y: 96, w: 296, h: 112 };
+  const dn = L.layoutNudge(from, 'ArrowDown', {}, [], g); assert.deepStrictEqual([dn.x, dn.y, dn.moved], [1064, 104, true]);
+  const sh = L.layoutNudge(from, 'ArrowUp', { shift: true }, [], g); assert.deepStrictEqual([sh.y, sh.moved], [64, true]);
+  const sz = L.layoutNudge(from, 'ArrowDown', { alt: true }, [], g); assert.deepStrictEqual([sz.x, sz.y, sz.w, sz.h, sz.moved], [1064, 96, 296, 120, true]);
+  const shr = L.layoutNudge({ ...from, w: 160 }, 'ArrowLeft', { alt: true }, [], g); assert.strictEqual(shr.w, 160); assert.strictEqual(shr.moved, false);
+  const edge = L.layoutNudge({ x: 1064, y: g.R.y, w: 296, h: 112 }, 'ArrowUp', {}, [], g); assert.strictEqual(edge.moved, false);
+  const other = { x: 1064, y: 240, w: 296, h: 100 };
+  assert.strictEqual(L.layoutNudge(from, 'ArrowDown', {}, [other], g).moved, true);
+  assert.strictEqual(L.layoutNudge({ ...from, y: 120 }, 'ArrowDown', { shift: true }, [other], g).moved, false);
+  const toCol = L.layoutNudge({ x: g.R.x, y: 100, w: 160, h: 112 }, 'ArrowLeft', { shift: true }, [], g); assert.strictEqual(toCol.x >= g.R.x || toCol.moved === false, true);
+  assert.strictEqual(L.layoutNudge(from, 'a', {}, [], g), null);
+  assert.strictEqual(L.cnoteTop(40, null, 8), 40); assert.strictEqual(L.cnoteTop(40, { bottom: 120 }, 8), 128); assert.strictEqual(L.cnoteTop(300, { bottom: 120 }, 8), 300);
+});
 t('layout: 1101px 무대에서도 여백·놓기·맞춤 결과가 8px 격자 위에 있고 여백 안에 머문다', () => {
   const g = L.layoutGutters(1101, 800, L.layoutColW(1101)); // 칼럼 717, 오른쪽 여백 시작 925 → 928
   assert.strictEqual(g.R.x % 8, 0); assert.strictEqual(g.L.x % 8, 0);

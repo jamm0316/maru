@@ -147,9 +147,12 @@
       <div class="read-top">
         <h2 class="read-title" id="read-title" data-i18n="read.title">읽기 화면</h2>
         <button type="button" id="rc-toggle-read" class="rc-toggle" role="switch" aria-checked="false" hidden><span class="rc-track" aria-hidden="true"><span class="rc-thumb"></span></span><span class="rc-label"></span></button>
-        <button type="button" id="read-reveal" class="btn ghost read-x" data-i18n="ws.reveal">Finder에서 보기</button>
-        <button type="button" id="read-term" class="btn ghost read-x read-term-btn" aria-controls="term-main"><span class="read-term-dot" aria-hidden="true"></span><span class="read-term-t" data-i18n="read.term.open">터미널 열기</span></button>
-        <button type="button" class="btn ghost read-x" id="read-close" data-i18n="read.close" data-i18n-aria="read.close.aria" aria-label="읽기 화면 끄기">닫기</button>
+        <button type="button" id="read-more" class="btn ghost read-x read-more" aria-haspopup="menu" aria-expanded="false" aria-controls="read-more-menu" data-i18n-aria="read.more.aria" aria-label="더 많은 동작">⋯</button>
+        <div class="pop menu read-more-menu" id="read-more-menu" role="menu" data-i18n-aria="read.more.aria" aria-label="더 많은 동작" hidden>
+          <button type="button" id="read-reveal" class="mi" role="menuitem" data-i18n="ws.reveal">Finder에서 보기</button>
+          <button type="button" id="read-term" class="mi read-term-btn" role="menuitem" aria-controls="term-main"><span class="read-term-dot" aria-hidden="true"></span><span class="read-term-t" data-i18n="read.term.open">터미널 열기</span></button>
+          <button type="button" class="mi" id="read-close" role="menuitem" data-i18n="read.close" data-i18n-aria="read.close.aria" aria-label="읽기 화면 끄기">닫기</button>
+        </div>
       </div>
       <div class="read-drop" id="read-drop" aria-hidden="true" hidden><span class="read-drop-msg" id="read-drop-msg"></span></div>
       <div class="read-body" id="read-body" role="log" aria-live="off" tabindex="0" data-i18n-aria="read.log.aria" aria-label="질문과 답변">

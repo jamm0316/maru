@@ -75,7 +75,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws:hover:not(.active){--rowbg:var(--box)}
 .ws.active{--rowbg:var(--sel)}
 /* 안 읽음: 얼굴 둘레에 줄 바탕색 틈 2px, 그 밖에 --or 고리 2px (사용자가 정했다). 틈은 --rowbg 라서 호버·선택에서도 줄 바탕과 같다 */
-.ws.unread .dog{box-shadow:0 0 0 2px var(--rowbg),0 0 0 4px var(--or)}
+.ws.unread .dog{box-shadow:0 0 0 2px var(--rowbg),0 0 0 4px var(--accent2)}
 .ws .sb{position:absolute;right:-4px;bottom:-4px;z-index:1;box-sizing:border-box;width:10px;height:10px;border-radius:50%;background:var(--rowbg);box-shadow:0 0 0 2px var(--rowbg);pointer-events:none}
 .ws .sb.busy{border:2px solid var(--accent2);border-right-color:transparent;animation:sbspin 1.2s linear infinite}
 .ws .sb.waiting{background:var(--or)}
@@ -793,6 +793,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-top>button{flex:none}
 @container readwrap (max-width:420px){.read-title{display:none}.read-top .rc-label{display:none}}
 .read-x{padding:4px 10px;font-size:12px}
+.read-more{position:relative;font-size:16px;line-height:1;padding:4px 10px}
+.read-more.wait::after{content:'';position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--or)}
+.read-more-menu{z-index:60;min-width:160px}
+.read-more-menu .read-term-btn.wait{background:transparent}
 .read-body{flex:1 1 auto;min-height:0;overflow-y:auto;padding:18px 24px 22px;display:flex;flex-direction:column;gap:16px;font-size:14px;line-height:1.65;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;outline:none}
 .read-body:focus-visible{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent2) 35%,transparent)}
 .read-col{width:100%;max-width:860px;margin:0 auto;min-width:0;box-sizing:border-box}
@@ -1511,7 +1515,12 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .ws-cnote{position:fixed;z-index:60;max-width:320px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--box2);color:var(--soft);font-size:12px;line-height:1.4;box-shadow:var(--shadow-1);pointer-events:none}
 .ws-cnote[hidden]{display:none}
 .rail .ws-edit{position:fixed;z-index:60;width:200px;height:32px;padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:var(--box2);color:var(--ink);box-shadow:var(--shadow-1)}
-.rail #workspaces{max-height:none}
+.rail #workspaces{max-height:none;padding:0;scrollbar-width:none;box-sizing:border-box}
+.rail #workspaces::-webkit-scrollbar{display:none}
+.rail .ws{flex-wrap:nowrap;justify-content:safe center;min-width:0}
+.rail .ws-main{max-width:100%}
+.ws-tip{position:fixed;z-index:70;max-width:260px;padding:5px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--box2);color:var(--ink);font-size:12px;line-height:1.4;box-shadow:var(--shadow-1);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-tip[hidden]{display:none}
 .rail .ws-main .col{display:none}
 .rail .ws-main.editing .col{display:block}
 .rail .ws-main.editing .col>:not(.l1),.rail .ws-main.editing .l1 .wt{display:none}
@@ -1532,6 +1541,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .chip .cn{color:var(--mute);font-variant-numeric:tabular-nums}
 .chip .cdot{position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:4px;background:var(--or);border:2px solid var(--bg);box-sizing:content-box}
 .chip .cdot[hidden]{display:none}
+.chip.unread{box-shadow:0 0 0 2px var(--accent2)}
 .chip.auto{opacity:.7}
 .wg-tb{height:28px;border-radius:10px;border:0;background:var(--box);color:var(--soft);font:inherit;font-size:12px;padding:0 10px;cursor:pointer}
 .stage>.wg-layer{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden}
@@ -1546,6 +1556,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 @keyframes wgin{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes wgfade{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.wg.enter{animation:wgfade .22s ease!important}}
+.wg-h:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px;border-radius:8px}
 .wg-h{height:36px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none}
 .wg.drag .wg-h{cursor:grabbing}
 .wg-grip{opacity:0;transition:opacity .15s;flex:none}
