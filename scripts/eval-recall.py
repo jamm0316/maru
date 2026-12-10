@@ -116,6 +116,13 @@ def git_snapshot(history, when, dest):
     return os.path.join(dest, "projects", top, "memory")
 
 
+def migrate_copy(mem, out, data=""):
+    """기억 폴더를 이전 스크립트(미리보기)로 고친 복사본 경로. 실패하면 원래 폴더."""
+    cmd = [sys.executable, "-I", os.path.join(HERE, "mem-migrate-scope.py"), mem, "--out", out] + (["--data", data] if data else [])
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    return out if r.returncode == 0 else mem
+
+
 def pct(x, n): return "%d/%d (%.2f)" % (x, n, x / float(n or 1))
 
 
@@ -126,6 +133,7 @@ def cmd_run(a):
     for it in inc:
         tmp = tempfile.mkdtemp(prefix="inc", dir=a.eval)
         m = git_snapshot(a.history, it["when"], tmp)
+        if a.migrate: m = migrate_copy(m, os.path.join(tmp, "migrated"), a.data)   # 2단계: 그 시점의 기억에 저장 구조를 입힌 뒤 잰다
         d2 = os.path.join(tmp, "data"); os.makedirs(os.path.join(d2, "state"))
         if it.get("inbox"): open(os.path.join(d2, "state", "inbox.txt"), "w").write(it["inbox"] + "\n")
         ob = before(m, it["prompt"], it["tag"])
@@ -208,6 +216,8 @@ def main():
     ap.add_argument("cmd", choices=["build", "run", "sample", "latency"])
     ap.add_argument("--eval", required=True); ap.add_argument("--mem", required=True)
     ap.add_argument("--days", type=int, default=30); ap.add_argument("--history", default="")
+    ap.add_argument("--migrate", action="store_true", help="run: 사건 시점의 기억 폴더에 이전 스크립트(미리보기)를 적용한 복사본으로 잰다")
+    ap.add_argument("--data", default="", help="--migrate 가 쓸 data 폴더(등록된 프로젝트를 읽기만 한다)")
     ap.add_argument("--n", type=int, default=30); ap.add_argument("--seed", type=int, default=7); ap.add_argument("--old", default="")
     a = ap.parse_args()
     {"build": cmd_build, "run": cmd_run, "sample": cmd_sample, "latency": cmd_latency}[a.cmd](a)

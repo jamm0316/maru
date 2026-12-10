@@ -35,7 +35,8 @@ SESSION_CAP = 6000
 BODY_CAP = 4000
 MAX_FILE = 262144
 MAX_MEM_FILES = 600
-CACHE_VER = 3
+CACHE_VER = 4
+LOAD_W = {"always": 0.8}   # always 는 시작 블록에 이미 들어갔으니 내린다. cue 는 시험에서 올리면 0바이트 비율만 나빠져 1.0 으로 둔다
 TAIL_DROP = False
 ONLY_RARE = True
 STRONG_FRAC = 0.015            # 겹친 낱말 중 하나는 후보 문서 수의 1.5% 이하(작은 말뭉치에서는 3개 이하)
@@ -140,7 +141,7 @@ def mem_doc(mem, fname, hook):
         if m and m.group(1).strip(): how = m.group(1).strip(); break
     desc = meta["description"] or re.sub(r"^[^—]*—\s*", "", hook) or name
     return {"id": "m:" + fname, "kind": "memory", "mtype": meta["type"], "name": name, "file": fname, "desc": desc[:DESC_CAP],
-            "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "stale": meta["stale_after"], "tf": tf,
+            "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "load": meta["load"], "stale": meta["stale_after"], "tf": tf,
             "ft": sorted(count_terms(field)[0]), "dl": n1 * FIELD_W + n2, "links": sorted(set(LINK_RE.findall(body)))[:40]}
 
 
@@ -313,7 +314,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
             hit = True
             bm += w * idf[t] * f * (K1 + 1) / (f + norm)
         if not hit: continue
-        mult = scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * fresh_mult(d, today)
+        mult = scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * fresh_mult(d, today)
         ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
         cu = units_of(ctoks, {t for t in cur_rare if t in ft})
         pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []

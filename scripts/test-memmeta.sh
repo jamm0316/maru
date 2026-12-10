@@ -393,6 +393,41 @@ echo "  (300개 파일 session-context 전체 ${ms}ms)"
 check "T6: 300개 파일 출력이 6000자 이하" sh -c '[ "$(printf %s "$1" | wc -m)" -le 6000 ]' _ "$o"
 check "T6: 300개 파일 출력에 기한 지남 표시" has "$o" "(기한 지남 2020-01-02)"
 
+echo "== T8 저장 구조 키(load·scope·cues·supersedes)"
+chk() { local d="$T/c$N$RANDOM"; mk "$d" a.md "$1"; "$PY" -I "$MM" check "$d" >"$T/chk.out" 2>&1; }   # T7 이 chk 를 다른 뜻으로 다시 정의했으므로 T1 의 정의를 되돌린다
+good "load: always/scope/cue" $'  load: scope\n  scope: global\n  cues: [release, sk]\n  supersedes: [old-note]'
+good "scope: tag:·project:" $'  scope: tag:robi-g'
+good "scope: project:태그/슬러그" $'  scope: project:robi-g/skgas-aip-label'
+good "cues 비어 있음" '  cues: []'
+badf "load: sometimes" '  load: sometimes'
+badf "scope: everywhere" '  scope: everywhere'
+badf "scope: project: 슬러그 없음" '  scope: project:robi-g'
+badf "cues 9개" '  cues: [a1, a2, a3, a4, a5, a6, a7, a8, a9]'
+badf "cues 여러 줄 목록" $'  cues:\n    - a\n    - b'
+badf "cues 항목에 공백" '  cues: [두 낱말, b]'
+badf "supersedes 6개" '  supersedes: [a, b, c, d, e, f]'
+badf "supersedes 항목에 경로" '  supersedes: [../x]'
+badf "load 두 번" $'  load: scope\n  load: cue'
+
+echo "== T9 상시 규칙 안전장치(enforce-always)"
+E="$T/ea"; mkdir -p "$E"
+mk "$E" nosrc.md $'  sources: [session:aaaaaaaa]\n  load: always'
+mk "$E" usersrc.md $'  sources: [session:aaaaaaaa, user:2026-12-09]\n  load: always'
+mk "$E" verified.md $'  sources: [session:aaaaaaaa]\n  verified: user@2026-12-09\n  load: always'
+mk "$E" dep.md $'  sources: [user:2026-12-09]\n  status: deprecated\n  load: always'
+mk "$E" scoped.md $'  load: scope'
+chg=$("$PY" -I "$MM" enforce-always "$E" 2>/dev/null | sort | tr '\n' ' ')
+check "근거 없는 always 와 폐기된 always 만 내림" [ "$chg" = "dep.md nosrc.md " ]
+check "내린 파일은 load: scope" grep -q '^  load: scope$' "$E/nosrc.md"
+check "사용자 발화 근거는 유지" grep -q '^  load: always$' "$E/usersrc.md"
+check "verified: user 도 근거" grep -q '^  load: always$' "$E/verified.md"
+check "내린 뒤에도 check 통과" "$PY" -I "$MM" check "$E"
+E2="$T/ea2"; mkdir -p "$E2"
+for i in $(seq 1 18); do mk "$E2" "r$i.md" $'  sources: [session:aaaaaaaa, user:2026-12-09]\n  load: always'; done
+"$PY" -I "$MM" enforce-always "$E2" >/dev/null 2>&1
+check "always 는 15개까지" sh -c '[ "$(grep -l "^  load: always$" "$1"/*.md | wc -l | tr -d " ")" = 15 ]' _ "$E2"
+check "enforce-always 는 파일을 일반 파일로 남김(임시 파일 없음)" sh -c '! ls "$1"/*.tmp >/dev/null 2>&1' _ "$E"
+
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"
 check "추적 파일에 개인 절대 경로가 없음" sh -c '! grep -Il "/Us""ers/" "$1/scripts/memmeta.py" "$1/scripts/test-memmeta.sh" | grep -q .' _ "$REPO"

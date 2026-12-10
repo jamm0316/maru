@@ -218,6 +218,31 @@ mem_fold_sources() {
   [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
   return 0
 }
+# 기억 수신함(data/state/inbox.txt): inbox_snapshot <파일> 은 회고에 넘길 줄(최대 20)을 그 파일에 쓰고 같은 글을 낸다. 비면 「(없음)」.
+# 회고가 성공한 뒤 inbox_consume <파일> 이 그 줄들을 수신함에서 빼 inbox-done.txt 로 옮긴다. 어떤 오류도 회고를 막지 않는다(항상 0).
+inbox_snapshot() {
+  local txt
+  txt=$(python3 -I "$_maru_lib/inbox.py" list "$MARU_DATA" 20 2>/dev/null) || txt=""
+  printf '%s\n' "$txt" > "$1" 2>/dev/null
+  [ -n "$txt" ] && printf '%s' "$txt" || printf '(없음)'
+  return 0
+}
+inbox_consume() {
+  [ -s "$1" ] && python3 -I "$_maru_lib/inbox.py" done "$MARU_DATA" "$1" >/dev/null 2>&1
+  rm -f "$1"
+  return 0
+}
+# 모델 호출 뒤, mem_validate 앞에서 부른다. 모델이 올린 `load: always` 가 사용자 발화 근거 없이 쓰였거나 15개·1,500자를 넘으면 scope 로 내린다.
+# mem_enforce_always <memdir> <snapdir>: 오류면 1. 로그는 호출 쪽 log().
+mem_enforce_always() {
+  local out
+  [ -f "$_maru_lib/memmeta.py" ] || return 0
+  out=$(python3 -I "$_maru_lib/memmeta.py" enforce-always "$1" 2>&1 >/dev/null) || {
+    type log >/dev/null 2>&1 && log "상시 규칙 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
+  txn_after "$1" "$2"
+  return 0
+}
 # 모델 호출 뒤(txn_after 다음), mem_validate 앞에서 부른다(R19). 모델이 쓴 verified 를 지우거나 되돌린다.
 # mem_strip_verified <memdir> <snapdir>: 오류면 1(호출 쪽이 이번 실행을 되돌린다). 로그는 호출 쪽 log().
 # @MX:ANCHOR [mem-strip-verified] 모델이 쓴 verified 와 본문이 바뀐 기억의 옛 verified 를 지운다

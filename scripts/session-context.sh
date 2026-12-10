@@ -64,7 +64,17 @@ try:
     inside = bool(cwd) and os.path.commonpath([os.path.realpath(cwd), os.path.realpath(home)]) == os.path.realpath(home)
 except ValueError:
     inside = False
+new_mem = ""
 if not inside:
+    # 저장 구조가 있는 기억 폴더(머리말에 load 가 있다)면 핵심 묶음 + 범위 색인(startmem.py). 옛 형식이면 빈 글이라 아래 MEMORY.md 색인으로 간다.
+    try:
+        import startmem
+        new_mem = startmem.render(mem, cwd, env_project, data_dir, LANG_EN)
+    except Exception:
+        new_mem = ""
+if new_mem:
+    mem_text = new_mem
+elif not inside:
     lines = read_regular(os.path.join(mem, "MEMORY.md"))
     # 색인 줄(- 또는 #로 시작)만, 줄당 300자, < > 치환. [ ] 는 마크다운 링크라 그대로 둔다.
     keep = [defang_angle(l)[:MAX_MEM_LINE] for l in (lines or []) if l.startswith(("- ", "#"))]

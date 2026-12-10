@@ -38,6 +38,12 @@
   - 색인 캐시: `data/state/recall-cache.json` 에 파일별 (수정 시각, 크기)와 파싱 결과를 둔다. 같으면 다시 읽지 않고, 깨졌거나 버전이 다르면 지우고 다시 만든다. 쓰기 실패는 무시한다.
   - 변경분 추가: 일지에서 기준선 뒤에 새로 적힌 범위 태그의 `[결정]` 줄(오늘·어제 일지, 턴당 5줄, 줄당 300자)을 `- 일지 결정 @태그: …` 로 변경분에 더한다. 기준선은 상태 파일 `jd` 이고 시작·압축 때 다시 쓴다. `jd` 가 없는 옛 상태 파일은 기준선만 잡는다.
   - 사람이 쓰는 길: `maru recall <말>` 이 같은 검색기로 최대 8건(4,000자)을 보인다. 읽기만 한다.
+  - 저장 구조 연결: `load: always` 는 시작 블록에 이미 들어가므로 점수에 0.8 을 곱하고, `load: cue` 는 검색으로만 들어오므로 1.15 를 곱한다. `scope` 는 범위 계수에, `cues` 는 가중 3 인 필드에 쓴다. 색인 캐시 버전은 4 다.
+- R28. 기억 머리말 `metadata` 에 저장 구조 키 4개를 둘 수 있다. `load`(`always`·`scope`·`cue`), `scope`(`global`·`tag:<태그>`·`project:<태그/슬러그>`), `cues`(한 줄 `[a, b]`, 8개까지, 항목은 24자 이하 낱말), `supersedes`(한 줄 `[옛-slug]`, 1~5개). `memmeta.check` 가 `mem_validate` 안에서 형식을 검사한다. 키가 없으면 `load: scope`, `scope` 는 첫 태그(없으면 `global`)로 본다. `description` 은 주제 라벨이 아니라 지킬 사실 한 문장으로 쓴다(회고·정리 지시문의 규칙).
+- R29. 상시 규칙(`load: always`)은 회고·정리가 사용자 승인 없이 올릴 수 있지만 셸이 안전장치를 건다(`mem_enforce_always`, `memmeta.py enforce-always`, `mem_strip_verified` 다음·`mem_validate` 앞). (1) `sources` 에 사용자 발화 항목(`user:날짜`)이 없고 `verified: user@` 도 없으면 `load: scope` 로 내린다. (2) 폐기된 기억도 내린다. (3) 15개와 설명 100자씩 1,500자를 넘는 것은 사용자 확인이 있는 것(`verified: user@`)·최근 수정 순으로 남기고 나머지를 내린다. 내리기는 `load` 한 줄만 바꾼다. 30일 미사용 강등과 한 줄 알림은 3단계(주입 기록)에서 한다.
+- R30. 하위 세션 시작 블록의 기억 부분은 `startmem.py` 가 만든다(마루 저장소 밖에서 시작한 세션만; 저장소 안은 Claude Code 가 `MEMORY.md` 를 직접 싣는다). 머리말에 `load` 가 있는 기억이 하나라도 있으면 (1) 핵심 묶음: `always` 의 설명 한 줄(100자)씩 15줄·1,500자, (2) 범위 색인: `load: scope` 이고 범위가 맞는 것(`global`, 범위 태그와 같은 `tag:`, 범위 프로젝트 키와 같은 `project:`)을 범위가 좁은 순서(프로젝트, 태그, 전역), 같으면 `feedback` 먼저, 다음은 최근 수정 순으로 2,400자(설명 100자, `(파일.md)` 붙임, 기한 지남 표시)를 낸다. `cue`·폐기·다른 범위는 내지 않는다. 마지막에 「나머지 기억은 턴마다 검색해 넣는다. 직접 찾으려면 `maru recall <말>`」 한 줄을 둔다. `load` 가 하나도 없는 옛 기억 폴더는 지금까지처럼 `MEMORY.md` 색인(3,000자, R21 표시)을 낸다. 전체 합계 상한 6,000자는 그대로다.
+- R31. `maru remember [<태그[/슬러그]>|-] <<'EOF'` 는 한 줄(300자 이하, 한 줄, 비밀값 모양 거부, 제어 문자 거부)을 `data/state/inbox.txt` 에 `[@태그[/슬러그] ]문장` 형식으로 적는다. 범위를 생략하면 `MARU_PROJECT`, 그것도 없으면 전역이다. 같은 줄은 한 번만 적고 수신함은 200줄까지다. 검색기가 바로 읽는다(R27). 회고(`reflect.sh`)는 수신함 앞 20줄을 지시문의 `{{INBOX}}` 로 넘기고(`{{` `}}` 제거, 데이터로 표시), 실행이 성공하면 그 줄들을 수신함에서 빼 `inbox-done.txt` 로 옮긴다(`inbox_snapshot`·`inbox_consume`). 실패하거나 되돌려지면 수신함은 그대로다.
+- R32. 이전 스크립트 `scripts/mem-migrate-scope.py` 는 기억마다 `load`·`scope`·`cues` 와 사실 한 문장 `description` 을 만든다. 기본은 미리보기(`--out` 폴더에 복사한 뒤 복사본만 고친다)이고, `--apply` 만 입력 폴더를 제자리에서 고친다. 이미 있는 `load`·`scope`·`cues` 는 건드리지 않아 다시 돌려도 같다. `--model haiku` 는 설명·단서 다듬기를 `claude -p --model haiku` 로 한다.
 
 ## 흐름
 회고(세션 종료):
@@ -71,6 +77,7 @@
 | mem-journal-tick | scripts/journal-tick.sh | `INTERVAL=1800` | 세션 도중 회고를 30분 간격으로 띄운다 |
 | mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
 | mem-ctxdelta | scripts/ctxdelta.py | `TURN_CAP = 1600` | 변경분 주입의 상한·범위·상태 파일 형식(R24~R27) |
+| mem-enforce-always | scripts/memmeta.py | `def cmd_enforce_always(` | 상시 규칙 안전장치: 근거 없으면 scope 로, 15개·1,500자 상한(R29) |
 | mem-recall | scripts/recall.py | `K1, B_LEN = 1.2, 0.75` | 검색기의 점수 계수·문턱·턴 예산·캐시 형식(R27) |
 | mem-hist-readonly | scripts/hist | `ls-files) shift ;;` | 읽기 전용 하위 명령 허용 목록 |
 | mem-hist-git | scripts/lib.sh | `hist_git() {` | 이력 저장소 초기화·허용 목록 재생성·git 실행 |
@@ -111,7 +118,8 @@
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
 - `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
 - `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
-- `scripts/test-memmeta.sh`: 새 키 형식 검사, `strip-verified`, 폐기 기억 보관.
+- `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
+- `scripts/test-store.sh`: 시작 블록(핵심 묶음·범위 색인·상한·옛 형식 폴백), `maru remember` 검증과 수신함 이동, 이전 스크립트 미리보기.
 - `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금.
 - `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
 - 모두 가짜 모델 훅을 쓴다. 실제 `claude` 의 권한 허용 목록이 `Write` 를 어떻게 처리하는지는 시험이 못 본다.

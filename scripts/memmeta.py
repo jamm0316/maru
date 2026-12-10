@@ -1,4 +1,4 @@
-# @MX:NOTE 기억 머리말 metadata 의 새 키 5개 검사·verified 정리·폐기 기억 보관
+# @MX:NOTE 기억 머리말 metadata 의 새 키 5개와 저장 구조 키 4개 검사·상시 규칙 안전장치·verified 정리·폐기 기억 보관
 # @MX:SPEC docs/specs/memory-loop.md
 """기억 파일 머리말의 `metadata:` 아래 새 키(sources, generated, verified, status, stale_after)를 다룬다.
 표준 라이브러리만 쓴다. `import memmeta` 로도, 명령줄로도 쓴다.
@@ -6,7 +6,8 @@
   memmeta.py check <memdir>                         첫 문제를 `<파일>: <사유>` 한 줄로 내고 1 로 끝난다
   memmeta.py strip-verified <snapdir> <memdir> [--model]   바꾼 파일 이름을 줄마다 낸다(사유는 stderr)
   memmeta.py fold-sources <memdir>                  여러 줄로 쓴 sources 목록을 한 줄 [a, b] 로 바꾸고 바꾼 파일 이름을 낸다
-  memmeta.py archive <memdir> <today>               옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
+  memmeta.py enforce-always <memdir>                load: always 안전장치(근거 없음·15개·1,500자 초과는 scope 로 내리고 바꾼 파일 이름을 낸다)
+  memmeta.py archive <memdir> <today>              옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
   memmeta.py scan <memdir> <today>                  파일마다 `slug|freshness|trust|stale_after`
   memmeta.py migrate <memdir> [--apply] [--today D] 옛 머리말을 새 키로 이전(기본은 미리보기; scripts/mem-migrate-okf.sh 가 부른다)
 """
@@ -21,6 +22,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I �
 
 READ_MAX = 65536
 NEW_KEYS = ("sources", "generated", "verified", "status", "stale_after")
+# 저장 구조 키 4개: 넣는 때(load), 적용 범위(scope), 검색 단서(cues), 뒤집은 옛 기억(supersedes)
+STRUCT_KEYS = ("load", "scope", "cues", "supersedes")
+LOAD_VALUES = ("always", "scope", "cue")
+SCOPE_RE = re.compile(r"global|tag:[0-9a-z가-힣-]{1,12}|project:[0-9a-z가-힣-]{1,12}/[0-9a-z가-힣-]{1,24}")
+CUE_RE = re.compile(r"[0-9A-Za-z가-힣._:-]{1,24}")
+NAME_RE = re.compile(r"[0-9a-z가-힣][0-9a-z가-힣._-]{0,79}")
+CUES_MAX = 8
+SUPERSEDES_MAX = 5
+ALWAYS_MAX = 15
+ALWAYS_CHARS = 1500
+CORE_DESC_CHARS = 100   # 시작 블록(startmem.py)이 상시 규칙 한 줄에 싣는 설명 길이. 상한은 이 길이로 센다
 SRC_RE = re.compile(r"(git|pr|notion|jira|journal|session|file|url|user):[^\s,\[\]]{1,160}", re.ASCII)
 GEN_RE = re.compile(r"(reflect|dream|session)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
 VER_RE = re.compile(r"(user|check)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
@@ -145,17 +157,45 @@ def _source_secret(it):
     return _looks_secret(it)
 
 
-# @MX:ANCHOR [mem-meta] 새 키 5개 형식 검사(mem_validate 가 부른다)
+def _list_items(v):
+    """한 줄 `[a, b]` 를 항목 목록으로. 형식이 틀리면 None."""
+    if not (v.startswith("[") and v.endswith("]")): return None
+    inner = v[1:-1].strip()
+    return [_unquote(x) for x in inner.split(",")] if inner else []
+
+
+def _check_struct(meta, bad_multi):
+    """저장 구조 키 4개(load, scope, cues, supersedes)를 검사해 틀린 키마다 사유 한 줄."""
+    out = []
+    if "load" in meta and "load" not in bad_multi and meta["load"] not in LOAD_VALUES:
+        out.append("load 는 always/scope/cue 만 허용: %s" % meta["load"][:40])
+    if "scope" in meta and "scope" not in bad_multi and not SCOPE_RE.fullmatch(meta["scope"]):
+        out.append("scope 는 global, tag:<태그>, project:<태그/슬러그> 만 허용: %s" % meta["scope"][:40])
+    if "cues" in meta and "cues" not in bad_multi:
+        items = _list_items(meta["cues"])
+        if items is None: out.append("cues 는 한 줄 목록 [a, b] 여야 함")
+        elif len(items) > CUES_MAX: out.append("cues 는 %d개까지(%d개)" % (CUES_MAX, len(items)))
+        elif any(not CUE_RE.fullmatch(x) for x in items): out.append("cues 항목 형식 오류")
+    if "supersedes" in meta and "supersedes" not in bad_multi:
+        items = _list_items(meta["supersedes"])
+        if items is None: out.append("supersedes 는 한 줄 목록 [a, b] 여야 함")
+        elif not 1 <= len(items) <= SUPERSEDES_MAX: out.append("supersedes 는 1~%d개여야 함(%d개)" % (SUPERSEDES_MAX, len(items)))
+        elif any(not NAME_RE.fullmatch(x) for x in items): out.append("supersedes 항목은 기억 이름(slug)이어야 함")
+    return out
+
+
+# @MX:ANCHOR [mem-meta] 새 키 5개와 저장 구조 키 4개의 형식 검사(mem_validate 가 부른다)
 # @MX:SPEC docs/specs/memory-loop.md
 def check(meta):
     """새 키 5개를 검사해 틀린 키마다 사유 한 줄. 새 키가 없으면(또는 meta 가 None) 빈 목록."""
     if not meta: return []
     out = []
     if meta.get("__blocks__", 1) > 1: out.append("metadata: 블록이 두 번 나옴")
-    for k in NEW_KEYS:
+    for k in NEW_KEYS + STRUCT_KEYS:
         if k in meta.get("__dups__", []): out.append("%s 가 두 번 나옴" % k)
-    for k in NEW_KEYS:
+    for k in NEW_KEYS + STRUCT_KEYS:
         if k in meta.get("__multi__", []): out.append("%s 가 여러 줄 목록(한 줄 [a, b] 만 허용)" % k)
+    out += _check_struct(meta, set(meta.get("__multi__", [])))
     bad_multi = set(meta.get("__multi__", []))
     if "sources" in meta and "sources" not in bad_multi:
         v = meta["sources"]
@@ -284,6 +324,76 @@ def cmd_strip_verified(snapdir, memdir, model):
             changed.append(n)
             print("verified 정리: %s (%s)" % (n, ", ".join(reasons)), file=sys.stderr)
             print(n)
+    return 0
+
+
+def _top_description(path):
+    """머리말 맨 위 `description:` 값(read_meta 는 metadata 아래만 읽는다). 없으면 빈 글."""
+    try:
+        lines = _head_lines(path)
+        close = _frontmatter_span(lines)
+        if close is None: return ""
+        for i in range(1, close):
+            m = re.match(r"^description:(.*)$", lines[i].rstrip("\r"))
+            if m: return _unquote(m.group(1))
+    except OSError:
+        pass
+    return ""
+
+
+def _has_user_evidence(meta):
+    """상시 규칙의 근거: sources 에 사용자 본인 발화(`user:` 항목)가 있거나, 사용자가 확인했다(verified: user@)."""
+    if (meta.get("verified") or "").startswith("user@"): return True
+    items = _list_items(meta.get("sources", "")) or []
+    return any(it.startswith("user:") for it in items)
+
+
+def _set_load_scope(lines):
+    """metadata 의 `  load: always` 줄을 `  load: scope` 로 바꾼 새 줄 목록. 못 찾으면 None."""
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    if close is None: return None
+    span = _meta_span(txt, close)
+    if span is None: return None
+    for k in range(span[0], span[1]):
+        if _key_of(txt[k])[0] == "load":
+            eol = b"\r\n" if lines[k].endswith(b"\r\n") else (b"\n" if lines[k].endswith(b"\n") else b"")
+            out = list(lines)
+            out[k] = b"  load: scope" + eol
+            return out
+    return None
+
+
+# @MX:ANCHOR [mem-enforce-always] 상시 규칙(load: always) 안전장치: 사용자 발화 근거 없으면 scope 로 내리고 15개·1,500자 상한을 지킨다
+# @MX:SPEC docs/specs/memory-loop.md
+def cmd_enforce_always(memdir):
+    """`load: always` 기억 가운데 근거가 없거나 상한을 넘는 것을 `load: scope` 로 내린다. 바꾼 파일 이름을 줄마다 낸다(사유는 stderr)."""
+    cands = []
+    demote = {}
+    for n in _memfiles(memdir):
+        p = os.path.join(memdir, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        try: meta = read_meta(p)
+        except OSError: continue
+        if not meta or meta.get("load") != "always": continue
+        if meta.get("status") == "deprecated": demote[n] = "폐기된 기억"
+        elif not _has_user_evidence(meta): demote[n] = "사용자 발화 근거 없음"
+        else:
+            user_ok = 0 if trust(meta) == "user" else 1
+            cands.append((user_ok, -os.stat(p).st_mtime, n, min(len(_top_description(p)), CORE_DESC_CHARS)))
+    cands.sort()
+    count = chars = 0
+    for _u, _m, n, dl in cands:
+        if count >= ALWAYS_MAX: demote[n] = "상시 규칙 %d개 상한" % ALWAYS_MAX
+        elif chars + dl > ALWAYS_CHARS: demote[n] = "상시 규칙 %d자 상한" % ALWAYS_CHARS
+        else: count += 1; chars += dl
+    for n in sorted(demote):
+        p = os.path.join(memdir, n)
+        new = _set_load_scope(_lines(_read_bytes(p)))
+        if new is None: continue
+        _write_bytes(p, b"".join(new))
+        print("상시 규칙 내림: %s (%s)" % (n, demote[n]), file=sys.stderr)
+        print(n)
     return 0
 
 
@@ -618,6 +728,7 @@ def main(argv):
         if len(argv) >= 4 and argv[1] == "strip-verified":
             return cmd_strip_verified(argv[2], argv[3], "--model" in argv[4:])
         if len(argv) == 3 and argv[1] == "fold-sources": return cmd_fold_sources(argv[2])
+        if len(argv) == 3 and argv[1] == "enforce-always": return cmd_enforce_always(argv[2])
         if len(argv) == 4 and argv[1] == "archive": return cmd_archive(argv[2], argv[3])
         if len(argv) == 4 and argv[1] == "scan": return cmd_scan(argv[2], argv[3])
     except (OSError, ValueError) as e:

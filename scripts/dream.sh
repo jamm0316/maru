@@ -152,6 +152,7 @@ elif ! apply_deletions "$MEM" "$STAGE/delete.txt"; then reason="삭제 목록 �
 elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모델이 journal/ 을 건드림"
 elif ! mem_fold_sources "$MEM"; then reason="sources 접기 실패"   # R23: 여러 줄 sources 를 한 줄로(검사 앞)
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
+elif ! mem_enforce_always "$MEM" "$TXN"; then reason="상시 규칙 정리 실패"   # R28: 근거 없는 always 는 scope 로
 else reason=$(mem_validate "$MEM" "$before_n") || true; vfail=$reason   # 기억 검사 실패만 사용자에게 알린다
 fi
 # 모델이 diary/ 를 직접 썼으면 그 하위만 실행 전 상태로 복원한다(실행 전체는 되돌리지 않는다). 하루 회고는 apply_diary 만 설치한다.
