@@ -205,7 +205,8 @@ def haiku_refine(plans, raws, timeout=120, batch=8):
             cs = v.get("cues")
             if isinstance(cs, list):
                 good = [c for c in cs if isinstance(c, str) and memmeta.CUE_RE.fullmatch(c)][: memmeta.CUES_MAX]
-                if good: p["cues"] = good
+                # 모델이 다듬어도 규칙으로 붙인 행동 단서(act:*)는 지킨다(앞에 둔다)
+                if good: p["cues"] = ([c for c in p["cues"] if c.startswith("act:")] + [c for c in good if not c.startswith("act:")])[: memmeta.CUES_MAX]
     return done
 
 
