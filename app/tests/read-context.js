@@ -1722,6 +1722,18 @@ t('readModelPending: 새 별칭이 이름에 보일 때까지, 30분까지. 기�
   assert.strictEqual(L.readModelPending({ alias: 'gpt', from: 'opus', at: now }, 'opus', now), false);
   assert.strictEqual(L.readModelPending(null, 'opus', now), false);
 });
+t('readModelAskKept: 모델 바꾸기 확인 카드에서 바꾸기만 허락이고, 취소·직접 입력·대화로 답하기면 기다림 표시를 지운다', () => {
+  const yes = [{ q: 0, labels: [0], other: '' }]; const no = [{ q: 0, labels: [1], other: '' }];
+  assert.strictEqual(L.readModelAskKept('model-0123abcd', 'answer', yes), false);
+  assert.strictEqual(L.readModelAskKept('model-0123abcd', 'answer', no), true);
+  assert.strictEqual(L.readModelAskKept('model-0123abcd', 'answer', [{ q: 0, labels: [], other: '잠깐' }]), true);
+  assert.strictEqual(L.readModelAskKept('model-0123abcd', 'chat', []), true);
+  assert.strictEqual(L.readModelAskKept('model-0123abcd', 'terminal', []), false, '터미널로 넘기면 결과를 모른다');
+  assert.strictEqual(L.readModelAskKept('toolu_01abc', 'answer', no), false, '다른 질문 카드는 건드리지 않는다');
+  assert.strictEqual(L.readModelAskKept(null, 'chat', []), false);
+  const core = srcText('renderer/renderer-core.js');
+  assert.ok(core.includes('if (Lib.readModelAskKept(askId, action, picks) && readModelWant.delete(id) && id === readCurId) { readModelSig = \'\'; renderReadModel(readModelName); }'), '취소하면 렌더러가 기다림 표시를 지운다');
+});
 t('read:send 는 `/model <별칭>` 만 명령 목록 밖에서 받고, 작업 중 명령은 렌더러가 맡아 평소 길로 보낸다', () => {
   const main = srcText('main/read-send.js');
   assert.ok(/const modelPick = L\.readModelCmd\(c\.text\) !== null;/.test(main));

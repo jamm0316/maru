@@ -988,7 +988,7 @@
     let res = null;
     try { res = await window.maru.readAskAnswer(id, { askId, action, picks: action === 'answer' ? picks : [] }); } catch (x) { res = null; }
     readAskSending = false;
-    if (res && res.ok === true) { readAskStore.delete(askId); if (action === 'terminal' && id === activeId) readExpandTerm(); if (action === 'chat' && id === activeId) { try { readTa.focus(); } catch (x) { /* 무시 */ } } await syncWs(); renderReadStatus(); return; } // 카드는 main 이 알린 asked 로 바뀐다
+    if (res && res.ok === true) { readAskStore.delete(askId); if (Lib.readModelAskKept(askId, action, picks) && readModelWant.delete(id) && id === readCurId) { readModelSig = ''; renderReadModel(readModelName); } /* 모델 바꾸기를 취소했다: 고른 이름을 기다리는 표시를 지운다(R46) */ if (action === 'terminal' && id === activeId) readExpandTerm(); if (action === 'chat' && id === activeId) { try { readTa.focus(); } catch (x) { /* 무시 */ } } await syncWs(); renderReadStatus(); return; } // 카드는 main 이 알린 asked 로 바뀐다
     const r = res && typeof res.reason === 'string' ? res.reason : 'invalid';
     readAskErr = ['expired', 'busy-ui', 'save', 'stale', 'incomplete', 'conflict', 'badtext', 'toolong'].includes(r) ? r : 'invalid';
     const cur = readAskCur(); if (cur && cur.id === askId && readAskRefs) readAskPaint(cur);

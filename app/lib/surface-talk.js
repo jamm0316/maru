@@ -1699,6 +1699,15 @@ function readModelPending(want, label, now) {
   if (want.alias === 'default') return false; // 기본값이 무엇으로 풀리는지 모른다: 기다림 표시를 하지 않는다
   return l !== want.alias;
 }
+// 모델 바꾸기 확인 카드(ask-hook.sh 의 PreModelSwitch, id 가 model- 로 시작)에 보낸 답이 바꾸기를 거절했는가(순수). 첫 선택지(바꾸기)만 고른 answer 만 허락이다.
+// 거절(취소·직접 입력·대화로 답하기)이면 렌더러가 기다림 표시(readModelWant)를 지운다. 터미널로 넘긴 답(terminal)은 결과를 모르므로 거짓
+function readModelAskKept(askId, action, picks) {
+  if (typeof askId !== 'string' || !askId.startsWith('model-')) return false;
+  if (action === 'chat') return true;
+  if (action !== 'answer') return false;
+  const p = Array.isArray(picks) ? picks[0] : null;
+  return !(p && Array.isArray(p.labels) && p.labels.length === 1 && p.labels[0] === 0 && !p.other);
+}
 // 작업 중에 쓴 슬래시 명령을 맡아 둔 목록에 더한다(순수). list = 맡아 둔 명령 글의 배열, items = 이 작업 공간의 명령 목록
 // -> { ok:true, list } | { ok:false, reason }. 이유: invalid(한 줄 슬래시 명령이 아님), cmdexit(/exit 은 맡지 않는다), slash-unknown(목록에 없는 이름), cmdmax(다섯 개까지)
 // 이름 규칙은 보내기(R8)와 같다(slashAllowed). `/model <별칭>` 은 목록 밖이지만 받는다(R46). 보낼 때 main 이 같은 검사를 다시 한다
@@ -1782,7 +1791,7 @@ const api = {
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
-  READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, READ_CMD_HOLD_MAX, cmdHoldAdd,
+  READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
