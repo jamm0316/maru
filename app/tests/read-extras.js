@@ -1668,6 +1668,11 @@ t('talkUserNote·talkNoteNames: 알림 줄의 이름·한 줄·본문(R37)', () 
   assert.deepStrictEqual([...L.talkNoteReportIds(r.items)], ['abf3b36501501b009']); // 보고가 온 id: 같은 id 의 끝남 알림 줄은 그리지 않는다
   assert.strictEqual(L.talkNoteReportIds(L.talkParse(tl('user', '<teammate-message teammate_id="lead">x</teammate-message>') + '\n').items).size, 0);
 });
+t('작업 중 표시·에이전트 줄은 마지막 대화 바로 밑에 붙는다: 목록이 자라 입력창 위로 밀어내지 않는다(R44)', () => {
+  const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8'); const ren = srcText('renderer/renderer.js');
+  assert.ok(/\.read-list\{flex:none;/.test(css), '.read-list 는 flex:none'); // flex-grow 가 있으면 빈 공간이 목록 안에 생겨 뒤의 표시가 맨 아래로 밀린다
+  assert.ok(ren.includes('readList.after(readActEl)') && ren.includes('readActEl.after(readBgEl)'), '활동 상자·에이전트 줄은 목록 바로 뒤');
+});
 t('actParse·actAgents: 서브에이전트 칸(ag·st·sa)과 작업 중인 에이전트 줄(R44)', () => {
   const rec = (o) => JSON.stringify(Object.assign({ v: 1 }, o));
   const lines = [
