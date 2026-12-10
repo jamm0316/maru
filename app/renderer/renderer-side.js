@@ -1633,11 +1633,18 @@
     const v = usageData ? Lib.usageView(usageData, Date.now()) : null;
     const age = v ? Lib.fmtUsageAge(v.ageMs) : null;
     const rows = v ? v.windows.map((w) => ({ w, r: Lib.fmtUsageReset(w) })) : [];
-    const key = v ? lang + '|' + JSON.stringify(rows.map(({ w, r }) => [w.key, w.pct, w.level, r.key, r.params.n])) + '|' + age.key + (age.params.n || '') : '';
+    const key = lang + '|' + version + '|' + (v ? JSON.stringify(rows.map(({ w, r }) => [w.key, w.pct, w.level, r.key, r.params.n])) + '|' + age.key + (age.params.n || '') : '');
     if (key === usageKey) return;
     usageKey = key;
-    $('usage').hidden = !v;
-    if (!v) return;
+    // 앱 버전은 사용량이 없어도 띠 오른쪽 끝에 둔다(사용량 갱신 시각 옆)
+    const ver = $('u-ver');
+    ver.hidden = !version;
+    ver.textContent = version ? 'v' + version : '';
+    ver.title = version ? T('menu.version', { v: version }) : '';
+    $('usage').hidden = !v && !version;
+    $('usage').querySelector('.u-label').hidden = !v;
+    $('u-age').hidden = !v;
+    if (!v) { $('u-five').hidden = true; $('u-week').hidden = true; return; }
     for (const [k, id, nk] of [['five_hour', 'five', 'usage.five'], ['seven_day', 'week', 'usage.week']]) {
       const row = rows.find((x) => x.w.key === k);
       $('u-' + id).hidden = !row;

@@ -763,8 +763,10 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .u-fill{display:block;height:4px;width:0;border-radius:2px;background:var(--soft);transition:width .3s ease}
 .u-fill.lv-warn{background:var(--warn)}.u-fill.lv-crit{background:var(--neg)}
 .u-pct{color:var(--soft)}.u-pct.lv-warn{color:var(--warn)}.u-pct.lv-crit{color:var(--neg)}
-.u-age{margin-left:auto}
-@media (max-width:1100px){.u-reset,.u-age{display:none}}
+.u-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.u-label[hidden],.u-age[hidden],.u-ver[hidden]{display:none}
+.u-age:not([hidden])+.u-ver::before{content:"·";margin-right:8px}
+@media (max-width:1100px){.u-reset,.u-age{display:none}.u-right>.u-age+.u-ver::before{content:none}}
 @media (max-width:720px){.u-label{display:none}}
 
 /* 읽기 화면: 가운데 읽기 영역(.read-wrap) + 오른쪽 고정 폭 터미널. 켜지면 .cols 에 read-on, 터미널 카드에 read-term(고정 폭)·folded(자리 없음) */
