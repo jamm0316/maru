@@ -208,6 +208,16 @@ mem_validate() {
   return 0
 }
 
+# 모델이 여러 줄 목록으로 쓴 sources 를 한 줄 [a, b] 로 접는다(R23). mem_strip_verified 앞(그 함수의 txn_after 가 이 변경도 담는다).
+# mem_fold_sources <memdir>. python3·memmeta.py 가 없으면 아무것도 하지 않는다(검사도 건너뛴다). 파이썬 오류면 1.
+mem_fold_sources() {
+  local out
+  command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ] || return 0
+  out=$(python3 -I "$_maru_lib/memmeta.py" fold-sources "$1" 2>&1) || {
+    type log >/dev/null 2>&1 && log "sources 접기 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
+  return 0
+}
 # 모델 호출 뒤(txn_after 다음), mem_validate 앞에서 부른다(R19). 모델이 쓴 verified 를 지우거나 되돌린다.
 # mem_strip_verified <memdir> <snapdir>: 오류면 1(호출 쪽이 이번 실행을 되돌린다). 로그는 호출 쪽 log().
 # @MX:ANCHOR [mem-strip-verified] 모델이 쓴 verified 와 본문이 바뀐 기억의 옛 verified 를 지운다

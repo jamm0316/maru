@@ -5,6 +5,7 @@
 
   memmeta.py check <memdir>                         첫 문제를 `<파일>: <사유>` 한 줄로 내고 1 로 끝난다
   memmeta.py strip-verified <snapdir> <memdir> [--model]   바꾼 파일 이름을 줄마다 낸다(사유는 stderr)
+  memmeta.py fold-sources <memdir>                  여러 줄로 쓴 sources 목록을 한 줄 [a, b] 로 바꾸고 바꾼 파일 이름을 낸다
   memmeta.py archive <memdir> <today>               옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
   memmeta.py scan <memdir> <today>                  파일마다 `slug|freshness|trust|stale_after`
   memmeta.py migrate <memdir> [--apply] [--today D] 옛 머리말을 새 키로 이전(기본은 미리보기; scripts/mem-migrate-okf.sh 가 부른다)
@@ -283,6 +284,45 @@ def cmd_strip_verified(snapdir, memdir, model):
             changed.append(n)
             print("verified 정리: %s (%s)" % (n, ", ".join(reasons)), file=sys.stderr)
             print(n)
+    return 0
+
+
+_ITEM_RE = re.compile(r"^\s{2,}-(?:\s+(.*))?$")
+
+
+# @MX:ANCHOR [mem-fold-sources] 모델이 여러 줄 목록으로 쓴 sources 를 한 줄 [a, b] 로 바꾼다(검사 앞)
+# @MX:SPEC docs/specs/memory-loop.md
+def fold_sources(lines):
+    """바이트 줄 목록에서 metadata 의 `  sources:` 아래 `    - 항목` 줄을 한 줄 목록으로 접는다.
+    바꿨으면 새 줄 목록, 아니면 None. 항목이 비었거나 `,` `[` `]` 를 품으면 접지 않는다(check 가 거부한다)."""
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    if close is None: return None
+    span = _meta_span(txt, close)
+    if span is None: return None
+    for k in range(span[0], span[1]):
+        key, val = _key_of(txt[k])
+        if key != "sources" or val.strip() != "": continue
+        items, j = [], k + 1
+        while j < span[1]:
+            m = _ITEM_RE.match(txt[j])
+            if not m: break
+            items.append(_unquote(m.group(1) or "")); j += 1
+        if j < span[1] and _key_of(txt[j])[0] is None: return None   # 빈 줄·주석 등으로 목록이 끊기면 접지 않는다(뒤 항목을 잃지 않게)
+        if not items or any(not it or any(c in it for c in ",[]") for it in items): return None
+        eol = b"\r\n" if lines[k].endswith(b"\r\n") else b"\n"
+        return lines[:k] + [("  sources: [%s]" % ", ".join(items)).encode("utf-8") + eol] + lines[j:]
+    return None
+
+
+def cmd_fold_sources(memdir):
+    for n in _memfiles(memdir):
+        p = os.path.join(memdir, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        new = fold_sources(_lines(_read_bytes(p)))
+        if new is None: continue
+        _write_bytes(p, b"".join(new))
+        print(n)
     return 0
 
 
@@ -577,6 +617,7 @@ def main(argv):
         if len(argv) >= 3 and argv[1] == "check": return cmd_check(argv[2])
         if len(argv) >= 4 and argv[1] == "strip-verified":
             return cmd_strip_verified(argv[2], argv[3], "--model" in argv[4:])
+        if len(argv) == 3 and argv[1] == "fold-sources": return cmd_fold_sources(argv[2])
         if len(argv) == 4 and argv[1] == "archive": return cmd_archive(argv[2], argv[3])
         if len(argv) == 4 and argv[1] == "scan": return cmd_scan(argv[2], argv[3])
     except (OSError, ValueError) as e:
