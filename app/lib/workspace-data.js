@@ -935,7 +935,7 @@ function canMerge(list, key, into) {
   return !!a && !!b && a.kind === 'project' && b.kind === 'project' && key !== into && a.status === 'open' && b.status === 'open' && a.tag === b.tag;
 }
 // ---- 마루에게 분류 맡기기: 앱이 분류 안 된 기록 목록(스냅샷)을 파일로 넘기고, 마루가 쓴 답 파일을 앱이 검증해 entrySort 에 넣는다 ----
-const SORT_SNAP_MAX = 300; // 한 번에 넘기는 기록·할 일 수(최근 것부터)
+const SORT_SNAP_MAX = 100; // 한 묶음에 넘기는 기록·할 일 수(최근 것부터). 300건은 맥에서 4분 가까이 걸려 실행 제한에 걸렸다
 const SORT_ANSWER_MAX_BYTES = 64 * 1024;
 // -> { items: [{ id, day, kind, tag, text }], projects: [{ key, tag, title }], left }. 태그만 있고 아직 분류 안 된 기록과 할 일, 같은 카테고리의 열린 프로젝트(그 카테고리에 기록이 있는 것만)
 // skip: 이번 실행에서 이미 넘긴 id(답을 받지 못한 것이 다음 묶음에 다시 들어가 같은 것만 되풀이하지 않게). left: 상한에 걸려 이번 묶음에 못 넣은 수
