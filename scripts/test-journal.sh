@@ -737,6 +737,37 @@ checkall "인자·본문·로컬 출력은 남지 않음" hasnt "$dtxt" SECRETAR
 checkall "형식이 틀린 이름(공백·대문자·길이 초과)은 버림" hasnt "$dtxt" 'Bad' '&&' hasnt "$dtxt" 'aaaaaaaaaa' '&&' hasnt "$dtxt" '/inject'
 check "일반 사용자 발화는 그대로" has "$dtxt" '[사용자] 진짜 사용자 발화'
 
+echo "== 놓친 결정 후보: apply_decision_candidates"
+CAND=$DATA/state/decision-candidates.txt
+printf '%s\n' 'dc|alpha|알파' 'dc|beta|베타' > "$T/st-dcp.txt"
+run_env -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; apply_projects "$2"' _ "$REPO" "$T/st-dcp.txt" >/dev/null
+AC() { run_env -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; apply_decision_candidates "$2"; echo "rc=$?"' _ "$REPO" "$1"; }
+LONG=$(printf '가%.0s' $(seq 1 161))
+printf '%s\n' 'dc/alpha,dc/beta|SK 배포는 release 브랜치에만 올린다' 'dc/alpha 형식 틀림' 'dc/nope|미등록 프로젝트' 'DC/alpha|대문자 태그' 'dc/alpha|#주석으로 시작' "dc/alpha|$LONG" 'dc/alpha|토큰 sk-abcdefghijklmnopqrstuvwx 포함' 'dc/alpha|a|b' > "$T/dc1.txt"
+out=$(AC "$T/dc1.txt")
+checkall "유효한 한 줄만 쌓임(형식·미등록·길이·비밀값·시작 문자 거부)" [ "$(cat "$CAND")" = 'dc/alpha,dc/beta|SK 배포는 release 브랜치에만 올린다' ] '&&' has "$out" 'rc=0' '&&' has "$out" '버린 줄 7'
+check "후보 파일 권한 600" sh -c '[ "$(stat -f %Lp "$1")" = 600 ]' _ "$CAND"
+out=$(AC "$T/dc1.txt")
+check "같은 줄은 다시 쌓이지 않음" [ "$(wc -l < "$CAND" | tr -d ' ')" = 1 ]
+printf '%s\n' 'dc/alpha|하나' 'dc/alpha|둘' 'dc/alpha|셋' 'dc/alpha|넷' > "$T/dc2.txt"
+out=$(AC "$T/dc2.txt")
+check "실행당 3줄 상한(기존 1줄 + 새 3줄)" [ "$(wc -l < "$CAND" | tr -d ' ')" = 4 ]
+for i in 1 2 3; do printf '%s\n' "dc/alpha|채움 $i-a" "dc/alpha|채움 $i-b" "dc/alpha|채움 $i-c" > "$T/dc3.txt"; AC "$T/dc3.txt" >/dev/null; done
+checkall "전체 10줄 상한" [ "$(wc -l < "$CAND" | tr -d ' ')" = 10 ] '&&' [ "$(grep -c '채움 3-c' "$CAND")" = 0 ]
+printf '%s\n' 'dc/alpha|상한 뒤 새 줄' > "$T/dc4.txt"; AC "$T/dc4.txt" >/dev/null
+check "가득 차면 새 줄을 버림" sh -c '[ "$(wc -l < "$1" | tr -d " ")" = 10 ] && ! grep -q "상한 뒤" "$1"' _ "$CAND"
+ln -sf "$T/dc1.txt" "$T/dc-link.txt"; rm -f "$CAND"; out=$(AC "$T/dc-link.txt")
+check "심볼릭 링크 입력은 거부" [ ! -e "$CAND" ]
+echo "== 회고는 설계 문서의 결정을 여전히 못 고침"
+DDOC=$DATA/projects/dc/alpha/design.md
+check "등록 때 설계 문서 골격이 생김" [ -f "$DDOC" ]
+mkdir -p "$T/dsd"; printf 'dc/alpha\n' > "$T/dkeys"; cp "$DDOC" "$T/ddoc.good"
+"$REAL_PY" -I -c '
+import sys; s = open(sys.argv[1], encoding="utf-8").read().replace("## 결정\n", "## 결정\n- D-1 (2026-05-01): 몰래 추가한 결정\n", 1)
+open(sys.argv[2], "w", encoding="utf-8").write(s)' "$DDOC" "$T/dsd/dc__alpha.md"
+out=$(run_env -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; apply_design_docs "$2" "$3" abcd1234' _ "$REPO" "$T/dsd" "$T/dkeys")
+checkall "결정을 바꾼 회고 문서는 거부되고 기존 문서 유지" cmp -s "$DDOC" "$T/ddoc.good" '&&' has "$out" '설계 문서 거부(dc/alpha)'
+
 echo "== 가드"
 # 실제 회고·정리 훅(이 시험과 동시에 돌 수 있음)이 만지는 경로(logs·state·digests·stage·history.git·할 일·추천·프로젝트 목록 등)는 감시에서 뺀다.
 # 시험 프로세스는 모두 MARU_DATA 가 임시 폴더로 강제돼 있고(맨 위 가드), 아래는 그 밖의 파일(maru.conf·profile.json·mac-inventory.md 등)이 바뀌지 않았는지 본다.

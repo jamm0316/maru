@@ -1483,6 +1483,61 @@ rec=$(as_rc "$T/good" "a" busy '{}'); check "1자는 허용" rchas "$rec"
 rec=$(as_rc "$T/good" "ok-1" idle '{"cwd":"/tmp/z","background_tasks":[{"status":"running"}]}'); check "rc 는 cwd·bg 와 함께 쓰여도 유효" [ "$("$REAL_PY" -I -c 'import json,sys;d=json.loads(sys.argv[1]);print(d["rc"], d["cwd"], d["bg"])' "$rec")" = "True /tmp/z 1" ]
 rec=$(as_rc "$T/good" "ok-1" busy "$(jq -nc --arg c "/$("$REAL_PY" -c 'print("가"*1100)')" '{cwd:$c}')"); check "cwd 가 크면 cwd 만 빠지고 rc 는 유지" [ "$("$REAL_PY" -I -c 'import json,sys;d=json.loads(sys.argv[1]);print("cwd" in d, d.get("rc"))' "$rec")" = "False True" ]
 
+echo "== 설계 문서: maru decide(번호는 코드가 매김, 여러 문서 한 번에)"
+rm -rf "$DATA/projects" "$DATA/design-history.git" "$DATA/state/decide.lock.d"; rm -f "$DATA/project-state.json"
+printf 't|da|다에이\nt|db|다비\nt|dc|다씨\nt|dd|다디\n' > "$DATA/projects.txt"
+DEC() { local in=$1; shift; printf '%s' "$in" | run_env MARU_LANG="${LANGX:-ko}" -- "$MARU" decide "$@" 2>&1; }
+dec_doc() { echo "$DATA/projects/t/$1/design.md"; }
+mkdir -p "$DATA/projects/t/db"; chmod 700 "$DATA/projects/t/db"
+printf '# 다비\n\n## 목표\n(아직 없음)\n\n## 범위와 비범위\n(아직 없음)\n\n## 결정\n- D-5 (2026-01-01): 옛 결정\n- D-5 (2026-01-02): 번호가 겹친 옛 결정\n\n## 미결\n(아직 없음)\n\n## 현재 상태\n(아직 없음)\n\n## 다음 할 일\n(아직 없음)\n\n## 주의와 금지\n(아직 없음)\n\n## 참고\n(아직 없음)\n' > "$(dec_doc db)"
+out=$(DEC $'배포는 릴리스 브랜치에서 한다\n' t/da,t/db,t/dc,t/dd); rc=$?
+checkall "decide: 4개 문서에 한 번에 기록(rc=0, 출력에 키와 번호·요약 줄)" [ "$rc" -eq 0 ] '&&' has "$out" "t/da D-1" '&&' has "$out" "t/db D-6" '&&' has "$out" "→ design: "
+checkall "decide: 4개 문서 모두 새 줄이 있고 골격의 자리표시자가 사라짐" grep -q '^- D-1 (.*): 배포는 릴리스 브랜치에서 한다 (함께: ' "$(dec_doc da)" '&&' grep -q '^- D-6 (' "$(dec_doc db)" '&&' grep -q '^- D-1 (' "$(dec_doc dc)" '&&' grep -q '^- D-1 (' "$(dec_doc dd)" '&&' [ -z "$(sed -n '/^## 결정/,/^## 미결/p' "$(dec_doc da)" | grep -F '(아직 없음)')" ]
+checkall "decide: 번호가 겹친 기존 문서(D-5 두 줄)는 최댓값+1 로 매기고 기존 두 줄은 그대로" [ "$(grep -c '^- D-5 ' "$(dec_doc db)")" = 2 ] '&&' grep -q '^- D-5 (2026-01-02): 번호가 겹친 옛 결정$' "$(dec_doc db)"
+checkall "decide: 줄마다 다른 문서의 번호를 가리킴(함께: ...)" grep -q '함께: t/db D-6, t/dc D-1, t/dd D-1' "$(dec_doc da)" '&&' grep -q '함께: t/da D-1, t/dc D-1, t/dd D-1' "$(dec_doc db)"
+out=$(run_env -- "$MARU" hist design log --format=%s)
+checkall "decide: 문서마다 이력에 design: decide 커밋" [ "$(printf '%s\n' "$out" | grep -c 'design: decide')" -ge 4 ]
+out=$(DEC $'둘째 결정\n' t/da,t/dc); rc=$?
+checkall "decide: 두 번째 기록은 번호가 겹치지 않음(D-2)" [ "$rc" -eq 0 ] '&&' has "$out" "t/da D-2" '&&' has "$out" "t/dc D-2" '&&' [ "$(grep -c '^- D-2 ' "$(dec_doc da)")" = 1 ]
+# 동시에 두 번 실행해도 번호가 겹치지 않는다
+( DEC $'동시 하나\n' t/dd >/dev/null 2>&1 ) & ( DEC $'동시 둘\n' t/dd >/dev/null 2>&1 ) & wait
+checkall "decide: 동시 실행해도 번호가 겹치지 않음(D-2·D-3 한 줄씩)" [ "$(grep -c '^- D-2 ' "$(dec_doc dd)")" = 1 ] '&&' [ "$(grep -c '^- D-3 ' "$(dec_doc dd)")" = 1 ]
+check "decide: 잠금 폴더가 남지 않음" [ ! -e "$DATA/state/decide.lock.d" ]
+# 한 문서가 실패하면 전체 무변경
+for k in da db dc dd; do cp "$(dec_doc $k)" "$T/dec.$k"; done
+printf '# 깨짐\n\n## 목표\n본문\n' > "$(dec_doc dc)"; cp "$(dec_doc dc)" "$T/dec.dc"
+out=$(DEC $'실패해야 함\n' t/da,t/db,t/dc); rc=$?
+checkall "decide: 한 문서의 제목 구조가 깨져 있으면 거부(rc=1)하고 나머지 문서도 바뀌지 않음" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)" '&&' cmp -s "$T/dec.db" "$(dec_doc db)" '&&' cmp -s "$T/dec.dc" "$(dec_doc dc)"
+out=$(DEC $'등록 안 됨\n' t/da,t/nope); rc=$?
+checkall "decide: 등록되지 않은 프로젝트가 하나라도 있으면 전체 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+# 쓰기 도중 실패: 둘째 문서 자리를 링크로 막아 ensure 가 거부하게 한다 → 첫째 문서가 되돌려짐
+rm -rf "$DATA/projects/t/dd"; ln -s "$T/elsewhere" "$DATA/projects/t/dd"; mkdir -p "$T/elsewhere"
+out=$(DEC $'쓰다 실패\n' t/da,t/dd); rc=$?
+checkall "decide: 쓰기 도중 실패하면 이미 쓴 문서를 되돌리고 링크 대상에 쓰지 않음" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)" '&&' [ -z "$(ls -A "$T/elsewhere")" ]
+rm -f "$DATA/projects/t/dd"; mkdir -p "$DATA/projects/t/dd"; chmod 700 "$DATA/projects/t/dd"; cp "$T/dec.dd" "$(dec_doc dd)"; cp "$T/dec.dc" "$(dec_doc dc)"
+printf '# 다씨\n\n## 목표\n(아직 없음)\n\n## 범위와 비범위\n(아직 없음)\n\n## 결정\n(아직 없음)\n\n## 미결\n(아직 없음)\n\n## 현재 상태\n(아직 없음)\n\n## 다음 할 일\n(아직 없음)\n\n## 주의와 금지\n(아직 없음)\n\n## 참고\n(아직 없음)\n' > "$(dec_doc dc)"; cp "$(dec_doc dc)" "$T/dec.dc"
+# 문장 검증
+for k in da db; do cp "$(dec_doc $k)" "$T/dec.$k"; done
+out=$(DEC $'첫 줄\n둘째 줄\n' t/da); rc=$?; checkall "decide: 여러 줄 문장 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+out=$(DEC "$("$REAL_PY" -c 'print("가"*301)')" t/da); rc=$?; checkall "decide: 300자 초과 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+out=$(DEC $'키는 sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD 이다\n' t/da); rc=$?; checkall "decide: 비밀값처럼 보이는 문장 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+out=$(DEC $'a1b2c3d4e5f60718293a4b5c6d7e8f90\n' t/da); rc=$?; checkall "decide: 16진수 32자 문장 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+out=$(DEC '' t/da); rc=$?; check "decide: 빈 문장 거부" [ "$rc" -eq 1 ]
+out=$(DEC $'D-9 를 따른다\n' t/da); rc=$?; check "decide: 문장 안의 D-n 모양 거부" [ "$rc" -eq 1 ]
+out=$(DEC $'문장\n' ); rc=$?; check "decide: 키 없음은 rc=2" [ "$rc" -eq 2 ]
+out=$(DEC $'문장\n' t/da,t/da); rc=$?; check "decide: 같은 키 두 번은 rc=2" [ "$rc" -eq 2 ]
+# --supersede
+out=$(DEC $'새 결정이 옛것을 대체\n' t/da,t/dc --supersede t/da:D-1); rc=$?
+checkall "decide --supersede: 옛 줄 끝에 (대체됨: D-n) 이 붙고 새 줄이 생김" [ "$rc" -eq 0 ] '&&' grep -q '^- D-1 (.*): 배포는 릴리스 브랜치에서 한다 (함께: .*) (대체됨: D-3)$' "$(dec_doc da)" '&&' grep -q '^- D-3 (.*): 새 결정이 옛것을 대체' "$(dec_doc da)"
+cp "$(dec_doc da)" "$T/dec.da"; cp "$(dec_doc dc)" "$T/dec.dc"
+out=$(DEC $'또 대체\n' t/da,t/dc --supersede t/da:D-1); rc=$?; checkall "decide --supersede: 이미 대체된 줄은 거부하고 무변경" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)" '&&' cmp -s "$T/dec.dc" "$(dec_doc dc)"
+out=$(DEC $'없는 번호\n' t/da --supersede t/da:D-99); rc=$?; checkall "decide --supersede: 없는 번호는 거부하고 무변경" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.da" "$(dec_doc da)"
+out=$(DEC $'겹친 번호\n' t/db --supersede t/db:D-5); rc=$?; checkall "decide --supersede: 같은 번호가 두 줄이면 하나로 정할 수 없어 거부" [ "$rc" -eq 1 ] '&&' cmp -s "$T/dec.db" "$(dec_doc db)"
+out=$(DEC $'다른 키\n' t/da --supersede t/db:D-5); rc=$?; check "decide --supersede: 키가 기록 대상 목록 밖이면 rc=2" [ "$rc" -eq 2 ]
+out=$(DEC $'English sentence\n' t/da); rc=$?; check "decide: 영어 문장 허용" [ "$rc" -eq 0 ]
+out=$(LANGX=en DEC $'two\nlines\n' t/da); rc=$?; checkall "decide en: 거부 메시지가 영어" [ "$rc" -eq 1 ] '&&' has "$out" "one line"
+check "도움말에 maru decide" sh -c '"$1" help | grep -q "maru decide"' _ "$MARU"
+
 echo "== 부작용·비밀 점검"
 # 앱이 10초마다 갱신하는 *.askon 과 질문 훅 파일(*.ask.json, *.ask.ans.json, *.ask.json.tmp.*)은 이 시험이 쓴 것이 아니므로 제외한다.
 # state/app 아래는 떠 있는 다른 세션의 상태 파일(<id>.json, *.hooked, read-stats.json 등)도 걸리므로, 이 시험이 만든 세션 id(outside-12345, PA, cccccccc-0000…, ASID, short)의 파일만 본다.

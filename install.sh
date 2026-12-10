@@ -92,6 +92,15 @@ for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact
     --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 훅 등록 실패" "${spec%%:*} hook registration failed")"
 done
 
+# 변경분 훅 2개는 위 일지 훅 구역(== 제목)에 이어서 등록한다(구역 제목을 늘리지 않는다).
+# @MX:ANCHOR [cli-hooks-delta] 변경분 훅 2개(UserPromptSubmit·SessionStart resume)를 전역으로 등록한다(하위 세션·다른 저장소 폴더에서도 돌아야 한다)
+# @MX:SPEC docs/specs/cli-install.md
+for spec in "UserPromptSubmit:" "SessionStart:resume"; do
+  mt=${spec#*:}
+  "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" ${mt:+--matcher "$mt"} --command "bash \"$MARU_HOME/scripts/context-delta.sh\"" \
+    --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 변경분 훅 등록 실패" "${spec%%:*} context-delta hook registration failed")"
+done
+
 say "$(T "launchd 작업 $LABEL (매일 03:30)" "launchd job $LABEL (daily 03:30)")"
 claude_path_note
 install_launchd "$LABEL" "$MARU_HOME/launchd/$LABEL.plist.template" "$PLIST" "${DRY:+1}" "$MARU_DATA/backups" || die "$(T "launchd 작업 $LABEL 설치 실패" "launchd job $LABEL install failed")"

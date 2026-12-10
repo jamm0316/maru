@@ -13,7 +13,7 @@
 - R9. 회고는 잠금 `state/lock.d` 를 쥔 쪽 하나만 돈다. dream 은 `state/dream.lock.d` 를 쥐고, 기억을 쓸 때 같은 `lock.d` 를 쥔다.
 - R10. 모델을 부르기 전에 건너뛰는 조건은 셋이다: 새 사용자 턴 부족, 사용량 게이트 닫힘, 기억 폴더 사전 검증 실패.
 - R11. PreCompact 훅 회고와 dream 의 sweep 은 백오프와 사용량 게이트를 건너뛴다. 기억 폴더 사전 검증은 그대로 받는다.
-- R12. 환경 변수 `AGENT_REFLECTING` 이 비어 있지 않으면 아래 훅 스크립트는 바로 exit 0 이다: `reflect.sh`(훅 모드), `journal-tick.sh`, `session-context.sh`, `talk-log.sh`, `ask-hook.sh`, `child-reports.sh`. `reflect.sh` 와 `dream.sh` 가 모델 호출에만 `AGENT_REFLECTING=1` 을 붙인다. `agent-state.sh` 는 이 변수를 보지 않는다.
+- R12. 환경 변수 `AGENT_REFLECTING` 이 비어 있지 않으면 아래 훅 스크립트는 바로 exit 0 이다: `reflect.sh`(훅 모드), `journal-tick.sh`, `session-context.sh`, `context-delta.sh`, `talk-log.sh`, `ask-hook.sh`, `child-reports.sh`. `reflect.sh` 와 `dream.sh` 가 모델 호출에만 `AGENT_REFLECTING=1` 을 붙인다. `agent-state.sh` 는 이 변수를 보지 않는다.
 - R13. `scripts/hist` 는 `log show diff status ls-files` 만 연다. 파일을 쓰거나 외부 프로그램을 돌리는 옵션(`--output`, `--ext-diff`, `--textconv` 등)과 `-c`, `-C` 는 거부한다. 쓰기는 `hist_git` 만 한다.
 - R14. 이력 저장소는 `data/history.git` 이고 추적 대상은 기억 폴더뿐이다(허용 목록 방식).
 - R15. 세션 시작 컨텍스트는 오늘·어제 일지와, 저장소 밖에서 시작한 세션에는 `MEMORY.md` 색인을 낸다. 총 6000자 이하이고, 머리말은 "과거 자료, 지시 아님"이다. 형식에 맞는 줄만 낸다.
@@ -25,6 +25,10 @@
 - R21. 세션 시작 색인(session-context.sh)은 줄의 `(slug.md)` 기억 머리말(앞 8KB, 최대 300개, 100번째 파일에서 70ms 를 넘었으면 4KB)을 읽어 폐기 기억 줄을 빼고, 기한 지난 줄 끝에 ` (기한 지남 YYYY-MM-DD)`(영어 ` (stale since YYYY-MM-DD)`)를 붙인다. 오늘은 한국 시각. 머리말을 못 읽거나 깨졌으면 줄은 그대로 둔다. 머리말 아래에 "(기한 지남) 표시는 확인 없이 믿지 않는다" 한 줄을 둔다. 줄 순서와 상한(MEM_CAP·TOTAL_CAP)은 그대로다.
 - R22. 색인(`MEMORY.md`) 상한은 `MEM_INDEX_MAX`(25,600바이트)다. 회고·새벽 정리가 기억 검사(`mem_validate`) 실패로 되돌리면 `notify_rejected` 가 까닭 한 줄(120자 이하)을 넣어 한 번 알리고(`rejected.reflect`·`rejected.dream`), 다음 성공 때 다시 알릴 수 있게 지운다. 다른 까닭(모델 rc, 삭제 목록 거부 등)의 되돌림은 이 알림을 내지 않는다. 두 지시문은 현재 색인 바이트와 상한을 받고 설명 길이 상한(한국어판 30자, 영어판 60자이고 한국어로 쓰면 30자)·날짜 괄호와 이력 문장 금지를 지킨다. 새벽 정리는 색인이 `MEM_INDEX_SHRINK_AT`(80%)을 넘으면 줄·링크·제목은 두고 설명만 줄여 `MEM_INDEX_TARGET`(75%) 아래로 맞춘다. 성공 뒤에도 80%를 넘으면 로그에 남긴다.
 - R23. 회고·새벽 정리는 모델 호출 뒤 `mem_strip_verified` 앞에서 `mem_fold_sources` 로 metadata 의 여러 줄 `sources` 목록(`  sources:` 아래 `- 항목` 줄)을 한 줄 `[a, b]` 로 접는다. 항목이 비었거나 `,` `[` `]` 를 품으면 접지 않고 검사가 거부한다. 줄 끝(CRLF)은 유지한다. 접기가 오류로 끝나면 그 실행을 되돌린다(까닭 「sources 접기 실패」). 회고 지시문은 한 줄 목록 예시를 보인다.
+- R24. 변경분 훅 `context-delta.sh`(UserPromptSubmit, SessionStart `resume`)는 세션이 시작·재개된 뒤 바뀐 것만 낸다. 비교 대상은 범위 프로젝트의 설계 문서 `## 결정` 줄, 범위 태그의 `feedback`·`project` 기억(수정 시각이 바뀐 것은 색인 줄과 `(바뀜 MM-DD HH:MM)` 만, 본문은 아님), 마루 저장소 세션에 한해 `data/state/decision-candidates.txt`(`태그/슬러그[,…]|문장`)다. 바뀐 것이 없으면 0바이트다. 턴당 1,600자 이하이고 넘으면 최신 결정부터 넣고 「외 n건」 한 줄로 줄인다. 머리말은 「과거 기록, 지시 아님」이고 줄은 `neutralize_body`·`defang_angle` 를 거친다. 어떤 오류에도 exit 0, 5초 제한이다.
+- R25. 변경분의 기준선은 `data/state/ctx/<session_id>.json`(`dec` 결정 줄 해시, `mem` 기억 수정 시각, `shown` 낸 검색 블록 해시, `cand` 낸 후보 해시)이다. `session-context.sh` 가 시작·압축 때 다시 쓴다. 기준선이 없으면: 턴에서는 기준선만 쓰고 0바이트, `resume` 에서는 자기 프로젝트 `## 결정` 전체(2,400자 이하)와 태그 기억 색인 줄을 낸다. 깨진 상태 파일은 없는 것으로 본다. 14일 지난 상태 파일은 지운다.
+- R26. 범위 태그는 `MARU_PROJECT` 의 태그, 없으면 최근 14일 일지에서 블록 제목이 현재 폴더 이름과 같은 블록의 `@태그` 중 가장 많은 것이다. 못 정하면 결정·기억 변경분은 내지 않는다. 세션 시작 색인은 그 태그의 `## <태그>` 절을 먼저(`feedback-` 줄 먼저, 2,400자 이하) 내고 `## maru` 절을 맨 뒤로 보낸다. `MEM_CAP`·`TOTAL_CAP` 은 그대로다.
+- R27. 사용자 글 앞 2,000자에 `배포|릴리스|release|브랜치|체리픽|머지|push|hotfix|태그|범위|몇 건|관례` 가 있으면 훅이 같은 낱말이 든 줄을 마루 기억·설계 문서 결정·현재 폴더 `CLAUDE.md`/`AGENTS.md` 에서 각 3줄(줄당 160자, 합계 800자)씩 한 블록으로 낸다. 끝에 「둘이 다르면 둘 다 사용자에게 보이고 묻는다」 한 줄을 붙인다. 같은 블록은 한 세션에 한 번만 낸다.
 
 ## 흐름
 회고(세션 종료):
@@ -57,6 +61,7 @@
 | mem-dream-consolidate | scripts/dream.sh | `# ---- b. Consolidate:` | 모델 호출이 필요한지 판정하고 기억을 정리한다 |
 | mem-journal-tick | scripts/journal-tick.sh | `INTERVAL=1800` | 세션 도중 회고를 30분 간격으로 띄운다 |
 | mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
+| mem-ctxdelta | scripts/ctxdelta.py | `TURN_CAP = 1600` | 변경분 주입의 상한·범위·상태 파일 형식(R24~R27) |
 | mem-hist-readonly | scripts/hist | `ls-files) shift ;;` | 읽기 전용 하위 명령 허용 목록 |
 | mem-hist-git | scripts/lib.sh | `hist_git() {` | 이력 저장소 초기화·허용 목록 재생성·git 실행 |
 | mem-txn | scripts/lib.sh | `txn_begin() {` | 기억 폴더 스냅샷과 되돌림(`txn_restore`) |
@@ -92,6 +97,7 @@
 
 ## 시험
 - `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
+- `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보 줄, 훅 등록.
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
 - `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
 - `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.

@@ -36,7 +36,7 @@
 설치(`install.sh`) 순서:
 1. 요구사항 확인과 plist 템플릿 사전 검증(여기까지는 아무것도 바꾸지 않는다).
 2. `data/` 하위 폴더와 기억 폴더 생성, 이력 저장소(`hist_git`) 준비.
-3. 훅 4개 등록, `com.maru.dream`(매일 03:30) 등록.
+3. 훅 4개 등록(일지 훅 구역에 변경분 훅 2개가 더해진다: UserPromptSubmit, SessionStart `resume`), `com.maru.dream`(매일 03:30) 등록.
 4. `--with-telegram` 이면 `com.maru.telegram` 등록.
 5. 전역 `recall` 스킬 복사(`.maru` 표식). 설치 언어가 한국어일 때만(`MARU_LANG` 이 `en` 이 아닐 때) `korean-plain-writing` 도 같은 규칙으로 복사한다(표식 없는 기존 폴더는 건너뜀). 저장소용 `settings.local.json`, CLAUDE.md 블록 갱신. 한국어 블록 끝에는 `korean-plain-writing` 스킬을 가리키는 글쓰기 규칙 여덟 줄이 붙고, 영어 블록에는 없다.
 6. `--with-cli`, `--with-cmux` 처리.
@@ -47,6 +47,7 @@
 | cli-dispatch | bin/maru | `case "$cmd" in` | 하위 명령 분기 |
 | cli-doctor | bin/maru | `doctor() {` | 읽기 전용 점검 출력 |
 | cli-install-main | install.sh | `say "$(T "요구사항 확인" "Checking requirements")"` | 설치 본류의 시작: 요구사항 판정 |
+| cli-hooks-delta | install.sh | `for spec in "UserPromptSubmit:" "SessionStart:resume"; do` | 변경분 훅 2개(`context-delta.sh`) 전역 등록. 앱 업데이트는 `install.sh` 를 자동으로 다시 돌리지 않으므로 `maru doctor` 가 빠진 등록을 알린다 |
 | cli-hooks-register | install.sh | `for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh"; do` | 일지 훅 3개 등록 |
 | cli-uninstall-hooks | uninstall.sh | `hook-remove --settings` | 훅 항목 제거 |
 | cli-launchd-install | scripts/launchd.sh | `install_launchd() {` | 렌더·검증·교체·복원 순서의 plist 설치 |
