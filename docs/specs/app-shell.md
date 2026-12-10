@@ -78,22 +78,11 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | layout-place-drop | app/lib/layout.js | `function layoutPlaceDrop(` | 끌기를 놓을 자리 또는 원래 자리(R19) |
 | layout-find-free | app/lib/layout.js | `function layoutFindFree(` | 칩을 펼칠 빈자리(오른쪽→왼쪽 여백, 위에서부터)(R19) |
 | layout-fit | app/lib/layout.js | `function layoutFit(` | 저장된 자리를 지금 여백에 맞춘다(R19) |
-| wg-layout | app/renderer/renderer-side.js | `const WG_DEFS = [` | 위젯 아홉 개 정의와 배치 상태(R19) |
-| wg-pass | app/renderer/renderer-side.js | `function wgPass()` | 창·저장값·내용이 바뀔 때 위젯 자리와 칩을 다시 맞춘다(R19) |
+| wg-layout | app/renderer/renderer-widgets.js | `const WG_DEFS = [` | 위젯 아홉 개 정의와 배치 상태(R19) |
+| wg-pass | app/renderer/renderer-widgets.js | `function wgPass()` | 창·저장값·내용이 바뀔 때 위젯 자리와 칩을 다시 맞춘다(R19) |
 
 ### 작업 공간 목록 줄
-화면 배치 시안 F(R19)부터 띠에는 아이콘(얼굴 + 상태 표지 + 안 읽음 고리)만 그린다. 아래 표는 띠로 옮기기 전 한 줄 모양의 기록이며, 제목·시각·마지막 말·칩은 지금 화면에 그리지 않고 title·aria-label(프로젝트·위치·서브에이전트·팀·확인 없이 열림 포함)과 이름 변경 입력칸에만 남는다. `renderWs()` 의 줄 순서와 ⌘숫자는 바뀌지 않는다. 
-
-(이전 모양) 렌더러 `renderWs()` 가 한 줄을 세 줄로 그렸다.
-
-| 자리 | 내용 | 글자와 색 |
-|---|---|---|
-| 왼쪽 | 강아지 얼굴 | 28px 둥근 네모(바탕은 종류별 --dog-bg-*, 종류를 모르면 --box2). 오른쪽을 향한 사선 옆모습이고 머리·가슴이 칸의 왼쪽·아래에 붙어 칸 밖이 잘린다(overflow:hidden). 상태는 오른쪽 아래 10px 상태 표지(`.ws .sb`, 아래 표). 안 읽음이면 얼굴 둘레에 줄 바탕색 틈 2px 와 그 밖의 2px --or 고리(.ws.unread .dog). 점은 그리지 않는다. 좁은 폭에서 얼굴 22px, 표지 8px |
-| 1줄 왼쪽 | 제목 | 14px, 굵게(안 읽음은 700). 선택된 줄은 `--sel` 바탕 + 왼쪽 2px `--ink` 막대다 |
-| 1줄 오른쪽 | 시각 | 11px, `--mute`. 호버·포커스 때 `opacity:0` |
-| 2줄 앞 | 원격 표시, 상태 글자 | 12px. 작업 중 `--ink`, 답 기다림 `--ink` 600, 입력 대기·압축 중 `--soft`, 그 밖의 알 수 없음·시작 전 `--mute` |
-| 2줄 뒤 | 「 · 」와 마지막 말 | 12px/400, `--soft`. 안 읽음이면 `--ink` |
-| 3줄 | 프로젝트·팀·위치·서브에이전트 표지 | 11px |
+화면 배치 시안 F(R19)부터 띠에는 아이콘(얼굴 + 상태 표지 + 안 읽음 고리)만 그린다. 띠로 옮기기 전 한 줄 모양(자리·글자·색 표)은 `docs/plans/ws-row-legacy.md` 에 옮겨 두었다. 제목·시각·마지막 말·칩은 지금 화면에 그리지 않고 title·aria-label(프로젝트·위치·서브에이전트·팀·확인 없이 열림 포함)과 이름 변경 입력칸에만 남는다. `renderWs()` 의 줄 순서와 ⌘숫자는 바뀌지 않는다. 
 
 - 시각: 마지막 기록의 `at`(`lastAt`). 하위 세션은 보고 시각(`reportAt`)이 있으면 그것. 오늘 `HH:MM`, 어제 「어제」, 그 전 `M/D`. 순수 함수는 `wsTimeLabel`(lib.js)이다.
 - 마지막 말: `app/lib/surface-talk.js` 의 `talkPreview` 가 대화 기록 끝부분에서 한 줄(80자)을 만든다. 답변은 코드 블록·표·`maru-surface` 를 건너뛰고, 사용자 글은 앞에 「나: 」를 붙인다. 비밀값처럼 보이면 만들지 않는다(`looksSecret`).

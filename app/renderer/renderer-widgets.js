@@ -5,6 +5,7 @@
   // 카드 아홉 개(status·inbox·todo·files·proj·cal·squad·skills·usage)는 무대의 양옆 여백에 놓이는 위젯이다. 접히면 머리줄 오른쪽의 칩이다.
   // 자리 판정은 모두 lib 의 layout 순수 함수가 한다. 여기는 DOM 과 포인터만 다룬다. 저장은 localStorage maru.layout.v1(시험 모드에서는 저장·읽기 없음).
   // @MX:ANCHOR [wg-layout] 위젯 아홉 개의 정의와 배치 상태
+  // @MX:SPEC docs/specs/app-shell.md
   // @MX:REASON 대화 칼럼(읽기 화면·터미널·입력창)을 덮지 않는 것과 위젯끼리 겹치지 않는 것은 놓을 자리 규칙(a)(b)다. 자리 계산을 이 함수 밖에서 하지 않는다.
   const WG_DEFS = [
     { id: 'status', src: 'status-card', title: () => T('wg.title.status') },
@@ -91,6 +92,7 @@
     }
   }
   // @MX:ANCHOR [wg-pass] 창·저장값·내용이 바뀔 때 위젯 자리와 칩을 다시 맞춘다
+  // @MX:SPEC docs/specs/app-shell.md
   function wgPass() { // 멱등: 창 크기·저장값·내용·미리보기 칸이 바뀔 때마다 부른다
     if (!wgLayer) return;
     const r = colsEl.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;

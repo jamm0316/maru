@@ -28,6 +28,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // @MX:ANCHOR [layout-snap] 위젯 자리를 8px 격자에 맞춘다
+// @MX:SPEC docs/specs/app-shell.md
 // 8px 격자에 맞춘다.
 function layoutSnap(v) { return Math.round(v / LAYOUT_GRID) * LAYOUT_GRID; }
 
@@ -39,6 +40,7 @@ function layoutColW(stageW) {
 }
 
 // @MX:ANCHOR [layout-gutters] 대화 칼럼 양옆 여백 사각형(위젯은 여기에만 놓인다)
+// @MX:SPEC docs/specs/app-shell.md
 // 대화 칼럼(가운데)을 뺀 양쪽 여백의 사각형(무대 좌표). 위젯은 여기에만 놓인다.
 function layoutGutters(stageW, stageH, colW) {
   const sw = isNum(stageW) && stageW > 0 ? Math.floor(stageW) : 0;
@@ -62,6 +64,7 @@ function layoutSide(rect, gutters) {
 }
 
 // @MX:ANCHOR [layout-clash] 위젯끼리 겹침 판정(사이 8px)
+// @MX:SPEC docs/specs/app-shell.md
 // 사각형이 others 중 하나와 gap(기본 8px) 안에서 겹치는가
 function layoutClash(rect, others, gap) {
   const g = isNum(gap) ? gap : LAYOUT_GRID;
@@ -74,6 +77,7 @@ function layoutInside(rect, g) {
 }
 
 // @MX:ANCHOR [layout-place-drop] 끌기를 놓을 자리 또는 원래 자리
+// @MX:SPEC docs/specs/app-shell.md
 // 끌기를 놓았을 때: 격자에 맞추고 여백 안으로 넣는다. 다른 위젯과 겹치면(또는 칼럼 쪽이면) 끌기 전 자리(w.from)를 돌려준다.
 // w = { x, y, w, h, from: {x,y,w,h} } (무대 좌표). 돌려주는 값 = { x, y, w, h, side, moved }
 function layoutPlaceDrop(w, others, gutters) {
@@ -94,6 +98,7 @@ function layoutPlaceDrop(w, others, gutters) {
 }
 
 // @MX:ANCHOR [layout-find-free] 칩을 펼칠 빈자리 찾기
+// @MX:SPEC docs/specs/app-shell.md
 // 펼칠 자리 찾기: 오른쪽 여백 위에서부터 8px 씩, 없으면 왼쪽 여백. w = { w, h }. 없으면 null.
 function layoutFindFree(w, others, gutters) {
   for (const side of ['R', 'L']) {
@@ -110,6 +115,7 @@ function layoutFindFree(w, others, gutters) {
 }
 
 // @MX:ANCHOR [layout-fit] 저장된 자리를 지금 여백에 맞춘다
+// @MX:SPEC docs/specs/app-shell.md
 // 저장된 자리(여백 안 상대 좌표)를 지금 여백에 맞춘다. 여백이 최소 크기보다 작으면 펼칠 수 없다(fits=false).
 // 여백이 줄었으면 폭·높이·자리를 여백 안으로 당긴다. 돌려주는 rect 는 무대 좌표.
 function layoutFit(saved, gutters) {
