@@ -2,7 +2,7 @@
 정한 시각에 앱이 실행기를 돌려 공개 채용 페이지를 받는다. 도구 없는 모델이 새 공고의 적합도를 판정하고, 앱 화면이 결과를 보인다.
 
 ## 약속
-- R1. 예약은 확인 창의 「등록」으로만 생긴다. `maru schedule add` 는 요청 파일만 쓴다.
+- R1. 예약은 확인 창의 「등록」 또는 사용자가 연 편집 창의 저장으로만 생기거나 바뀐다. `maru schedule add` 는 요청 파일만 쓴다.
 - R2. 앱은 승인 해시가 같은 정의만 돌린다. 해시는 파일 항목 전체(`enabled` 제외)의 sha256 이다. 다르거나 id 가 겹치면 「확인 필요」다.
 - R3. 실행기는 https 만 받는다. 허용 호스트와 포트는 그 예약의 `sources` 주소의 것이다. 리다이렉트마다 다시 검사한다.
 - R4. 실행기는 사설·루프백으로 풀리는 호스트를 거부하고, 검사한 IP 로만 접속한다.
@@ -18,6 +18,8 @@
 - R14. 확인 창은 하위 세션 확인과 한 칸을 같이 쓴다. 떠 있는 종류는 다른 종류가 밀어내지 않는다. 비면 하위 세션 확인이 먼저다.
 - R15. 확인 창이 열리거나 내용이 바뀌면 1초 동안 승인 단추가 잠긴다.
 - R16. 앱은 승인 해시를 확인한 항목을 `MARU_SCHEDULE_DEF` 로 실행기에 넘긴다.
+- R17. 편집 창에서 사용자가 누른 「변경사항 저장」은 승인이다(「확인 필요」 예약도 같다). 확인 창 없이 정의와 승인 해시를 쓴다. 검사는 등록과 같은 정의 검사를 main 에서 다시 돌리고(렌더러 값은 믿지 않는다), 실패하면 쓰지 않고 칸 경로와 까닭을 돌려준다. id·`kind` 는 바뀌지 않고 `created` 는 유지한다. 돌고 있는 실행은 그대로 끝나고 다음 실행부터 새 정의를 쓴다. 저장 뒤 타이머 커서는 지금 시각이다.
+- R18. 삭제는 앱 안 확인 한 번 뒤에만 한다. 빠진 정의는 `data/schedule-runs/.trash/<id>-<YYYYMMDDTHHMMSSZ>-<ms>.json` 에 남기고(영구 삭제 아님), 실행 기록 폴더는 지우지 않는다. 승인 해시에서 그 id 를 지우고 대기열에서 뺀다. 돌고 있는 실행은 끝나게 둔다. 편집 저장 때 같은 id 로 겹쳐 있던 뒤쪽 항목도 여기에 남긴다. 해시를 먼저 바꾸고 정의를 쓴다(정의 쓰기가 실패하면 「확인 필요」로 남아 돌지 않는다). 편집 창은 주소를 punycode 로 보이고, 승인 뒤 파일이 바뀐 정의를 열면 그 사실을 알린다.
 
 ## 흐름
 1. `maru schedule add` 가 표준입력 JSON 을 검사해 요청 폴더에 쓴다.
@@ -39,6 +41,8 @@
 | sched-enqueue | app/lib/schedules.js | `function schedEnqueue(q, job) {` | 겹침 건너뜀과 대기열 순서(순수) |
 | sched-tick | app/main/schedules.js | `function tick() {` | 타이머 판정을 실행과 기록으로 옮긴다 |
 | sched-register | app/main/schedules.js | `function register(def) {` | 「등록」 때 정의와 해시를 쓴다 |
+| sched-update | app/main/schedules.js | `function update(id, input) {` | 편집 창 저장(승인)과 삭제(`remove`)를 파일·해시에 쓴다 |
+| sched-edit-check | app/lib/schedules.js | `function schedEditCheck(id, input, created) {` | 편집 값 검사와 칸 경로 오류(순수). 저장·삭제 계획은 `schedEditSave`·`schedDeletePlan` |
 | sched-run | scripts/schedule_run.py | `def run(sid):` | 한 번 실행 전체 |
 | sched-fetch | scripts/schedule_run.py | `def get(self, url):` | 검사하며 받기 |
 | sched-robots | scripts/schedule_run.py | `def allows(self, target):` | robots.txt 판정 |
@@ -54,18 +58,18 @@
 - 실행기 끝 코드: 0 ok, 2 정의 오류, 3 fetch_failed, 4 blocked, 5 judge_failed, 6 skipped, 124 timeout.
 - 환경 변수: `MARU_SCHEDULE_DUE`, `MARU_SCHEDULE_DEF`(있으면 실행기가 파일 대신 이 정의를 쓴다), `MARU_CLAUDE_BIN`, `MARU_DATA`, `MARU_LANG`. 시험 전용 `MARU_SCHEDULE_ALLOW_LOCAL=1` 은 `http://127.0.0.1` 만 허용한다.
 - 명령: `maru schedule add|list|help`.
-- IPC: `schedules:get`, `schedules:detail`, `schedules:set-paused`, `schedules:set-enabled`, `schedules:not-fit`, `schedules:open`, `schedules:answer`. main 이 보내는 알림은 `schedules:changed`, `schedules:note`.
-- 화면: 왼쪽 열 「예약」 카드(예약이 없으면 숨김), 가운데 상세, 설정의 「예약 모두 멈춤」.
+- `data/schedule-runs/.trash/<id>-<YYYYMMDDTHHMMSSZ>-<ms>.json`: 삭제한 정의(같은 id 가 겹쳐 있었으면 배열).
+- IPC: `schedules:get`, `schedules:detail`, `schedules:set-paused`, `schedules:set-enabled`, `schedules:not-fit`, `schedules:open`, `schedules:answer`, `schedules:edit-get`, `schedules:update`, `schedules:delete`. main 이 보내는 알림은 `schedules:changed`, `schedules:note`.
+- 화면: 왼쪽 열 「예약」 카드(예약이 없으면 숨김), 가운데 상세(「편집」 단추), 편집 창, 설정의 「예약 모두 멈춤」.
 
 ## 시험
 - `bash scripts/test-schedule.sh`: 실행기의 받기·robots·한도·판정 검사·결과 파일. 임시 폴더, 127.0.0.1, 가짜 `claude` 만 쓴다.
 - `cd app && node test.js`(`app/tests/schedules.js`): 정의 검사, 승인 해시, 시각·놓침 계산, 대기열, 실행 기록, 결과 합치기, CLI.
-- 화면: `MARU_APP_UI=schedcard|sched|schedconsent` 는 지어낸 예약을 그린다.
+- 화면: `MARU_APP_UI=schedcard|sched|schedconsent|schededit|schededit-err` 는 지어낸 예약을 그린다. `schededit` 은 상세 위에 편집 창을 열고, `schededit-err` 는 제목을 비우고 http 주소를 넣어 저장해 본 오류 표시를 그린다. 편집·삭제는 메모리 안에서만 흉내 난다.
 - 시험이 못 보는 것: 앱 타이머에서 실제 실행기·실제 `claude` 까지의 끝, 실제 채용 페이지의 모양.
 
 ## 알려진 한계
 - 앱이 켜져 있을 때만 돈다. 놓친 시각은 따라잡지 않는다.
-- 예약 삭제 화면이 없다.
 - `sitemap` 은 색인 사이트맵을 읽지 않는다.
 
 ## 이력

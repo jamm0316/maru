@@ -273,8 +273,108 @@ function schedMergeRuns(runs, feedback) {
   return out.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0]);
 }
 
+// ---- 편집 창(사용자가 직접 고치고 지운다) ----
+// 칸 하나의 글 검사: null(맞음) | 'empty' | 'long' | 'bad'
+function schedLineErr(s, max) {
+  if (typeof s !== 'string') return 'bad';
+  if (hasBadChars(s)) return 'bad';
+  const t = s.trim();
+  if (!t) return 'empty';
+  return chars(t) > max ? 'long' : null;
+}
+// 주소 칸 검사: null | 'empty' | 'long' | 'https'(https 가 아님) | 'bad'
+function schedUrlErr(u) {
+  if (typeof u !== 'string') return 'bad';
+  const t = u.trim();
+  if (!t) return 'empty';
+  if (u.length > SCHED_URL_MAX) return 'long';
+  if (/\s/.test(u) || hasBadChars(u)) return 'bad';
+  let p; try { p = new URL(u); } catch { return /^https:\/\//i.test(u) ? 'bad' : 'https'; }
+  if (p.protocol !== 'https:') return 'https';
+  return schedUrl(u) ? null : 'bad';
+}
+// 편집 창에서 온 값의 검사. 렌더러의 값은 믿지 않고 등록과 같은 schedNormalize 를 마지막에 다시 돌린다.
+// created: 이미 있는 항목의 created. -> { ok: true, def(enabled·created 포함, 저장할 모양) } | { ok: false, errors: [{ path, reason }] }
+// @MX:ANCHOR [sched-edit-check] 편집 저장도 등록과 같은 정의 검사를 거친다(칸별 오류 경로를 돌려준다)
+// @MX:SPEC docs/specs/schedules.md
+// path: 'title' | 'criteria' | 'days' | 'times' | 'times.N' | 'sources' | 'sources.N.company|type|url|match' | 'links' | 'links.N.company|url' | 'form'
+function schedEditCheck(id, input, created) {
+  const errors = []; const add = (path, reason) => errors.push({ path, reason });
+  if (typeof id !== 'string' || !SCHED_ID_RE.test(id)) return { ok: false, errors: [{ path: 'form', reason: 'id' }] };
+  if (!isObj(input)) return { ok: false, errors: [{ path: 'form', reason: 'shape' }] };
+  const e1 = schedLineErr(input.title, SCHED_TITLE_MAX); if (e1) add('title', e1);
+  if (input.days !== 'daily' && input.days !== 'weekdays') add('days', 'bad');
+  if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
+  else input.times.forEach((t, i) => {
+    if (typeof t !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) add('times.' + i, 'bad');
+    else if (input.times.indexOf(t) !== i) add('times.' + i, 'dup');
+  });
+  if (typeof input.criteria !== 'string') add('criteria', 'bad');
+  else { const c = cleanPromptText(input.criteria); if (!c) add('criteria', 'empty'); else if (chars(c) > SCHED_CRITERIA_MAX) add('criteria', 'long'); }
+  const rows = (key, max, min, type) => {
+    const a = input[key];
+    if (!Array.isArray(a)) { add(key, 'bad'); return; }
+    if (a.length < min) add(key, 'empty');
+    if (a.length > max) { add(key, 'count'); return; }
+    a.forEach((r, i) => {
+      if (!isObj(r)) { add(key + '.' + i, 'bad'); return; }
+      const ec = schedLineErr(r.company, SCHED_COMPANY_MAX); if (ec) add(key + '.' + i + '.company', ec);
+      const eu = schedUrlErr(typeof r.url === 'string' ? r.url.trim() : r.url); if (eu) add(key + '.' + i + '.url', eu);
+      if (type) {
+        if (!SCHED_TYPES.includes(r.type)) add(key + '.' + i + '.type', 'bad');
+        if (r.match !== undefined && r.match !== '') { const em = schedLineErr(r.match, SCHED_MATCH_MAX); if (em) add(key + '.' + i + '.match', em); }
+      }
+    });
+  };
+  rows('sources', SCHED_SOURCES_MAX, 1, true);
+  rows('links', SCHED_LINKS_MAX, 0, false);
+  if (typeof input.enabled !== 'boolean') add('form', 'enabled');
+  if (errors.length) return { ok: false, errors };
+  const cand = { id, title: input.title, kind: 'jobs', days: input.days, times: input.times, criteria: input.criteria,
+    sources: input.sources.map((s) => { const o = { company: s.company, type: s.type, url: s.url.trim() }; if (s.match !== undefined && s.match !== '') o.match = s.match; return o; }),
+    links: input.links.map((l) => ({ company: l.company, url: l.url.trim() })), enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
+  const n = schedNormalize(cand, true);
+  return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
+}
+// 편집 창에 채울 값. 형식이 틀어진 항목(「확인 필요」)도 있는 만큼 채운다. 글은 상한까지만 자른다.
+function schedEditForm(raw) {
+  const o = isObj(raw) ? raw : {};
+  const s = (v, max) => (typeof v === 'string' ? [...v].slice(0, max).join('') : '');
+  // 주소는 확인 창처럼 정규화한 모양(punycode)으로 보인다. 비슷하게 생긴 글자의 도메인을 그대로 승인하지 않게
+  const shown = (u) => (typeof u === 'string' && schedUrl(u.trim())) || u;
+  const src = (Array.isArray(o.sources) ? o.sources : []).filter(isObj).slice(0, SCHED_SOURCES_MAX)
+    .map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), type: SCHED_TYPES.includes(x.type) ? x.type : 'html', url: s(shown(x.url), SCHED_URL_MAX), match: s(x.match, SCHED_MATCH_MAX) }));
+  const lnk = (Array.isArray(o.links) ? o.links : []).filter(isObj).slice(0, SCHED_LINKS_MAX).map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), url: s(shown(x.url), SCHED_URL_MAX) }));
+  const times = (Array.isArray(o.times) ? o.times : []).filter((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)).slice(0, SCHED_TIMES_MAX);
+  return { title: s(o.title, SCHED_TITLE_MAX), criteria: s(o.criteria, SCHED_CRITERIA_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays',
+    times: times.length ? times : ['09:00'], sources: src.length ? src : [{ company: '', type: 'html', url: '', match: '' }], links: lnk, enabled: o.enabled === true };
+}
+// 저장 계획(순수). schedules: 파일의 항목들, hashes: 승인 해시. 같은 id 가 겹쳐 있으면 첫 자리에 하나만 남긴다.
+// -> { ok: false, reason: 'missing'|'invalid', errors? } | { ok: true, raw, schedules, hashes }
+function schedEditSave(schedules, hashes, id, input, nowIso) {
+  const list = Array.isArray(schedules) ? schedules : [];
+  const i = list.findIndex((r) => isObj(r) && r.id === id);
+  if (i < 0) return { ok: false, reason: 'missing' };
+  const created = typeof list[i].created === 'string' && Number.isFinite(Date.parse(list[i].created)) ? list[i].created : nowIso;
+  const c = schedEditCheck(id, input, created);
+  if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
+  const dropped = list.filter((r, k) => k !== i && isObj(r) && r.id === id); // 겹친 뒤쪽 항목은 .trash 로 남긴다
+  const next = list.map((r, k) => (k === i ? c.def : r)).filter((r, k) => k === i || !(isObj(r) && r.id === id));
+  return { ok: true, raw: c.def, schedules: next, dropped, hashes: { ...(isObj(hashes) ? hashes : {}), [id]: schedHash(c.def) } };
+}
+const schedTrashName = (id, ms) => id + '-' + schedRunStamp(ms) + '-' + String(Math.floor(ms) % 1000).padStart(3, '0') + '.json';
+// 지우기 계획(순수). 빠진 정의는 .trash 에 남긴다. -> { ok: false } | { ok: true, schedules, hashes, trashName, trashBody }
+function schedDeletePlan(schedules, hashes, id, nowMs) {
+  const list = Array.isArray(schedules) ? schedules : [];
+  const removed = list.filter((r) => isObj(r) && r.id === id);
+  if (!removed.length || typeof id !== 'string' || !SCHED_ID_RE.test(id)) return { ok: false };
+  const h = { ...(isObj(hashes) ? hashes : {}) }; delete h[id];
+  return { ok: true, schedules: list.filter((r) => !(isObj(r) && r.id === id)), hashes: h, trashName: schedTrashName(id, nowMs), trashBody: removed.length === 1 ? removed[0] : removed };
+}
+
 const api = {
-  SCHED_ID_RE, SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
+  schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
+  SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
   SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
   schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns,
 };

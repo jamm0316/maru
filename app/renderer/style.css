@@ -1439,3 +1439,24 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .sd-foot{display:flex;justify-content:flex-end}
 .sd-nf{font-size:12px;padding:4px 10px}
 #sd-runs .pd-row .sched-mark{align-self:center}
+.se-dlg{gap:14px}
+.se-body{display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:0;padding-right:2px}
+.se-in{font:inherit;font-size:14px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;min-width:0;width:100%;box-sizing:border-box}
+textarea.se-in{resize:vertical;line-height:1.5}
+.se-in:focus{border-color:var(--mute);outline:none}
+.se-in[aria-invalid=true]{border-color:var(--neg)}
+.se-e{font-size:12px;color:var(--neg);min-height:0;overflow-wrap:anywhere}
+.se-e:empty{display:none}
+.se-meta{display:flex;justify-content:space-between;gap:10px}
+.se-row{display:grid;grid-template-columns:minmax(0,1.2fr) 98px minmax(0,2fr) minmax(0,0.9fr) auto;gap:6px;align-items:start}
+.se-row.lnk{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto}
+.se-cell{display:flex;flex-direction:column;gap:3px;min-width:0}
+.se-rm{padding:7px 10px}
+.se-add{align-self:flex-start;font-size:12px;padding:5px 10px}
+.se-times{display:flex;flex-wrap:wrap;gap:8px}
+.se-time{display:flex;flex-direction:column;gap:3px}
+.se-time-r{display:flex;gap:4px;align-items:center}
+.se-time .se-in{width:110px}
+.se-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.se-foot-r{display:flex;gap:8px}
+.se-del{color:var(--neg)}

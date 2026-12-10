@@ -15,7 +15,7 @@ Object.assign(module.exports, {
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 
-const FAKE = !app.isPackaged && ['sched', 'schedcard', 'schedconsent'].includes(TEST_UI); // 시험 전용: 지어낸 예약(디스크를 읽지 않는다)
+const FAKE = !app.isPackaged && ['sched', 'schedcard', 'schedconsent', 'schededit', 'schededit-err'].includes(TEST_UI); // 시험 전용: 지어낸 예약(디스크를 읽지 않는다)
 const channelOn = () => PERSIST && !!ROOT && !TEST_UI;
 const uid = () => process.getuid();
 const rand = () => crypto.randomBytes(6).toString('hex');
@@ -255,7 +255,7 @@ function fakeRuns(id) {
 function viewItem(e, store) {
   const runs = FAKE ? fakeRuns(e.id) : runsOf(e.id);
   const last = runs[0] || null;
-  const enabled = FAKE ? e.id !== 'design-jobs' : e.raw.enabled === true;
+  const enabled = FAKE ? fakeEnabledOf(e.id) : e.raw.enabled === true;
   const running = job && job.id === e.id ? 'running' : queue.wait.some((j) => j.id === e.id) ? 'queued' : null;
   const readAt = FAKE ? (e.id === 'robot-jobs' ? 0 : Infinity) : Number(state().read[e.id]) || 0;
   return {
@@ -264,10 +264,13 @@ function viewItem(e, store) {
     last: last ? { status: last.status, at: last.at } : null, unread: !!last && last.at > readAt,
   };
 }
+let fakeList = null; // 편집·삭제를 메모리 안에서 흉내 낸다(디스크는 건드리지 않는다)
+const fakeEnabled = new Map(); const fakeEdited = new Set();
+const fakeDefsNow = () => (fakeList || (fakeList = fakeDefs()));
 function fakeStore() {
-  const list = fakeDefs();
-  return { paused: fakePaused, entries: list.map((def) => ({ id: def.id, def, raw: def, ready: def.id !== 'old-watch' })) };
+  return { paused: fakePaused, entries: fakeDefsNow().map((def) => ({ id: def.id, def, raw: { ...def, enabled: fakeEnabledOf(def.id) }, ready: def.id !== 'old-watch' || fakeEdited.has(def.id) })) };
 }
+const fakeEnabledOf = (id) => (fakeEnabled.has(id) ? fakeEnabled.get(id) : id !== 'design-jobs');
 function current() {
   if (FAKE) return fakeStore();
   if (!ROOT || ST.FAKE_PROJ || ST.SMOKE) return { paused: false, entries: [] };
@@ -323,7 +326,7 @@ function setPaused(on) {
   return true;
 }
 function setEnabled(id, on) {
-  if (FAKE) return true;
+  if (FAKE) { fakeEnabled.set(id, on); changed(); return true; }
   if (!channelOn()) return false;
   const store = loadStore();
   const e = entries(store).find((x) => x.id === id);
@@ -334,6 +337,63 @@ function setEnabled(id, on) {
   if (!on) queue = L.schedDropWait(queue, (x) => x !== id);
   changed();
   return true;
+}
+// 편집 창에 채울 정의. 「확인 필요」 항목도 있는 만큼 채운다
+function editGet(id) {
+  const e = current().entries.find((x) => x.id === id);
+  return e ? { id, ...L.schedEditForm(FAKE ? { ...e.raw, enabled: fakeEnabledOf(id) } : e.raw), state: e.ready ? 'ok' : 'check' } : null;
+}
+// 편집 창의 「변경사항 저장」: 사용자가 직접 누른 저장은 승인이다. 확인 창 없이 정의와 승인 해시를 쓴다.
+// @MX:ANCHOR [sched-update] 편집 창 저장만 사용자의 승인으로 정의·해시를 바꾼다(등록과 같은 검사, id 불변)
+// @MX:SPEC docs/specs/schedules.md
+function update(id, input) {
+  if (FAKE) {
+    const i = fakeDefsNow().findIndex((d) => d.id === id);
+    if (i < 0) return { ok: false, reason: 'missing' };
+    const c = L.schedEditCheck(id, input, new Date().toISOString());
+    if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
+    const { enabled, created, ...def } = c.def; // eslint-disable-line no-unused-vars
+    fakeList[i] = def; fakeEnabled.set(id, enabled); fakeEdited.add(id); changed();
+    return { ok: true };
+  }
+  if (!channelOn()) return { ok: false, reason: 'store' };
+  const store = loadStore();
+  if (!store.ok) return { ok: false, reason: 'store' };
+  const r = L.schedEditSave(store.schedules, loadHashes(), id, input, new Date().toISOString());
+  if (!r.ok) return { ok: false, reason: r.reason, errors: r.errors };
+  if (r.dropped.length && !trash(id, r.dropped)) return { ok: false, reason: 'store' };
+  // 해시를 먼저 쓴다: 정의 쓰기가 실패하면 옛 정의는 「확인 필요」가 되어 돌지 않는다
+  if (!saveHashes(r.hashes) || !saveStore({ paused: store.paused, schedules: r.schedules })) return { ok: false, reason: 'store' };
+  state().cursors[id] = Date.now(); saveState(); // 지난 시각을 놓침으로 쌓지 않는다. 돌고 있는 실행은 그대로 끝난다
+  if (!r.raw.enabled) queue = L.schedDropWait(queue, (x) => x !== id);
+  changed();
+  return { ok: true };
+}
+// 빠진 정의를 data/schedule-runs/.trash 에 남긴다(영구 삭제하지 않는다)
+function trash(id, body, name) {
+  const dir = path.join(dataDir(), 'schedule-runs', '.trash');
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return false; }
+  return L.writeJsonAtomic(path.join(dir, name || L.schedTrashName(id, Date.now())), body, 'schedule-trash');
+}
+// 지우기: 정의는 .trash 로 옮기고 실행 기록 폴더는 남긴다
+function remove(id) {
+  if (FAKE) {
+    const n = fakeDefsNow().length; fakeList = fakeList.filter((d) => d.id !== id);
+    if (fakeList.length === n) return { ok: false, reason: 'missing' };
+    changed(); return { ok: true };
+  }
+  if (!channelOn()) return { ok: false, reason: 'store' };
+  const store = loadStore();
+  if (!store.ok) return { ok: false, reason: 'store' };
+  const p = L.schedDeletePlan(store.schedules, loadHashes(), id, Date.now());
+  if (!p.ok) return { ok: false, reason: 'missing' };
+  if (!trash(id, p.trashBody, p.trashName)) return { ok: false, reason: 'store' };
+  // 해시를 먼저 지운다: 정의 쓰기가 실패해도 남은 항목은 「확인 필요」가 되어 돌지 않는다
+  if (!saveHashes(p.hashes) || !saveStore({ paused: store.paused, schedules: p.schedules })) return { ok: false, reason: 'store' };
+  delete state().cursors[id]; delete state().read[id]; saveState();
+  queue = L.schedDropWait(queue, (x) => x !== id);
+  changed();
+  return { ok: true };
 }
 function setNotFit(id, url, on) {
   const safe = openable(id, url);
@@ -357,6 +417,9 @@ ipcMain.handle('schedules:detail', (e, id) => {
   if (d) markRead(id);
   return d;
 });
+ipcMain.handle('schedules:edit-get', (e, id) => (SYS.fromMain(e) && okId(id) ? editGet(id) : null));
+ipcMain.handle('schedules:update', (e, id, def) => (SYS.fromMain(e) && okId(id) ? update(id, def) : { ok: false, reason: 'denied' }));
+ipcMain.handle('schedules:delete', (e, id) => (SYS.fromMain(e) && okId(id) ? remove(id) : { ok: false, reason: 'denied' }));
 ipcMain.handle('schedules:set-paused', (e, on) => ({ ok: SYS.fromMain(e) && typeof on === 'boolean' && setPaused(on) }));
 ipcMain.handle('schedules:set-enabled', (e, id, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof on === 'boolean' && setEnabled(id, on) }));
 ipcMain.handle('schedules:not-fit', (e, id, url, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof url === 'string' && typeof on === 'boolean' && setNotFit(id, url, on) }));
