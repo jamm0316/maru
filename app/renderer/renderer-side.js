@@ -948,7 +948,7 @@
       const active = rows.some((x) => x.n > 0);
       return { q, rows, active, open: Lib.squadOpen(squadUser.get(q.slug), active) };
     });
-    const baseActive = base.some((x) => x.n > 0); const baseOpen = !groups.length || !sideFold.has('squad-base'); // 기본 팀은 스쿼드가 있을 때만 이름표(=접기 단추)가 있다
+    const baseActive = base.some((x) => x.n > 0); const baseOpen = !groups.length || squadUser.get('__base') !== false; // 기본 팀은 스쿼드가 있을 때만 이름표(=접기 단추)가 있다
     const sig = JSON.stringify([base, groups.map((g) => [g.q, g.rows.map((x) => x.n), g.active, g.open]), lang, baseOpen]);
     if (sig === partySig) return;
     partySig = sig;
@@ -960,7 +960,7 @@
       bh.setAttribute('aria-label', T('squad.base.aria', { n: base.length }) + (baseActive ? ' · ' + T('squad.head.active') : ''));
       bh.append(el('span', 'sq-caret', baseOpen ? '▾' : '▸'), el('span', 'sq-name', T('squad.base')));
       if (baseActive && !baseOpen) bh.append(el('span', 'sq-dot'));
-      bh.addEventListener('click', () => { setFold('squad-base', baseOpen); partySig = ''; renderParty(); });
+      bh.addEventListener('click', () => { squadUser.set('__base', !baseOpen); partySig = ''; renderParty(); });
       party.append(bh);
     }
     const baseBox = groups.length ? el('div', 'sq-body stack gap10') : party; if (groups.length) baseBox.id = 'sq-body-base';

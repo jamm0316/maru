@@ -247,7 +247,7 @@ button.todo:hover,button.todo:focus-visible{background:var(--box2);outline:none}
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:4px}::-webkit-scrollbar-track{background:transparent}
 
 /* 큰 제목만 세리프 */
-.logo,.eyebrow,.title,.status-main{font-family:var(--serif);font-weight:700}
+.logo,.eyebrow,.title,.status-main{font-family:var(--sans);font-weight:600;letter-spacing:-.01em}
 .eyebrow{font-weight:600}
 .ws .n,.party-row b,.lv,.quest .num{font-weight:600}
 
@@ -1521,7 +1521,9 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .head-name{font-size:15px;font-weight:600;letter-spacing:-.01em;min-width:0;max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .head-state{font-size:12px;color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .head-sp{flex:1 1 0;min-width:0}
-.wg-shelf{display:flex;align-items:center;gap:8px;min-width:0;overflow:visible}
+.wg-shelf{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 auto;overflow-x:auto;overflow-y:visible;scrollbar-width:none;padding:4px 2px}
+.wg-shelf::-webkit-scrollbar{display:none}
+.wg-shelf>*{flex:none}
 .chip{height:28px;box-sizing:border-box;border-radius:999px;border:1px solid transparent;background:var(--box);color:var(--soft);font:inherit;font-size:12px;font-weight:500;padding:0 12px;display:inline-flex;align-items:center;gap:6px;position:relative;cursor:pointer;flex:none;white-space:nowrap}
 .chip:hover{background:var(--box2)}
 .chip[aria-pressed=true]{background:var(--sel);border-color:var(--line2);color:var(--ink)}
@@ -1559,6 +1561,14 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .wg-body>.card{background:transparent;border:0;border-radius:0;padding:0;gap:8px}
 .wg-body>.card>.head>h2:not(.cal-month){display:none}
 .wg-body>.card>.head{justify-content:flex-end}
+.wg-body>.card.core .eyebrow{display:none}
+.wg-body>.card.core{flex-direction:row;align-items:center;gap:14px}
+.wg-body .core-fig,.wg-body #core-dog{width:70px;height:50px}
+.wg-body .core-fig::after{top:47px}
+.wg-body .core .status-main{font-size:17px}
+.wg-body .status-sub{font-size:12px;color:var(--mute)}
+.wg-body>#inbox>.head,.wg-body>#files-card>.head,.wg-body>.card[data-fold="todo"]>.head,.wg-body>.card[data-fold="skills"]>.head{display:none}
+.wg-body .inbox-toggle:has(#inbox-toggle-t:empty){display:none}
 .wg-body>.card.cal-card .cal-head{justify-content:space-between}
 .wg-body>.card[hidden]{display:none}
 .wg-body>.usage{height:auto;flex-direction:column;align-items:stretch;gap:8px;padding:0;border:0;background:transparent;white-space:normal;display:flex}

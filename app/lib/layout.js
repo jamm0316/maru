@@ -13,14 +13,14 @@ const LAYOUT_COL_MAX = 720;
 const LAYOUT_COL_MIN = 560;
 const LAYOUT_IDS = ['status', 'inbox', 'todo', 'files', 'proj', 'cal', 'squad', 'skills', 'usage'];
 const LAYOUT_DEFAULT_W = {
-  status: { open: true, side: 'R', x: 0, y: 0, w: 296, h: 112 },
-  inbox: { open: true, side: 'R', x: 0, y: 120, w: 296, h: 200 },
+  status: { open: true, side: 'R', x: 0, y: 0, w: 296, h: 128 },
+  inbox: { open: true, side: 'R', x: 0, y: 136, w: 296, h: 200 },
   todo: { open: false, side: 'L', x: 0, y: 0, w: 248, h: 184 },
-  files: { open: false, side: 'R', x: 0, y: 328, w: 296, h: 200 },
+  files: { open: false, side: 'R', x: 0, y: 344, w: 296, h: 200 },
   proj: { open: false, side: 'L', x: 0, y: 192, w: 248, h: 200 },
   cal: { open: false, side: 'L', x: 0, y: 400, w: 248, h: 240 },
-  squad: { open: false, side: 'R', x: 0, y: 536, w: 296, h: 136 },
-  skills: { open: false, side: 'R', x: 0, y: 680, w: 296, h: 120 },
+  squad: { open: false, side: 'R', x: 0, y: 552, w: 296, h: 136 },
+  skills: { open: false, side: 'R', x: 0, y: 696, w: 296, h: 120 },
   usage: { open: false, side: 'L', x: 0, y: 648, w: 248, h: 120 },
 };
 
