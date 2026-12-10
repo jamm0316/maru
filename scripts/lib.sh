@@ -250,7 +250,7 @@ mem_fold_sources() {
 inbox_snapshot() {
   local txt
   txt=$(python3 -I "$_maru_lib/inbox.py" list "$MARU_DATA" 20 2>/dev/null) || txt=""
-  printf '%s\n' "$txt" > "$1" 2>/dev/null
+  if [ -n "$txt" ]; then python3 -I "$_maru_lib/inbox.py" ids "$MARU_DATA" 20 > "$1" 2>/dev/null || : > "$1"; else : > "$1"; fi
   [ -n "$txt" ] && printf '%s' "$txt" || printf '(없음)'
   return 0
 }

@@ -124,8 +124,8 @@ def plan_one(fname, raw, projects, mtime):
     new_desc = new_desc[:160].rstrip()
     return {"file": fname, "name": name, "type": typ, "scope": scope, "tags": tags, "desc": new_desc, "old_desc": meta["description"],
             "cues": make_cues(name, tags, new_desc, body, typ), "mtime": mtime, "stale": meta["stale_after"],
-            "verified": raw_has(raw, r"^\s+verified:\s*user@"), "user_src": raw_has(raw, r"^\s+sources:.*\buser:"),
-            "has": {k: raw_has(raw, r"^\s+%s:" % k) for k in ("load", "scope", "cues")}}
+            "verified": raw_has(raw, r"^  verified:\s*user@"), "user_src": raw_has(raw, r"^  sources:.*\buser:") and not raw_has(raw, r"^  sources:.*\binbox:"),
+            "has": {k: raw_has(raw, r"^  %s:" % k) for k in ("load", "scope", "cues")}}
 
 
 def raw_has(raw, pat):
@@ -217,7 +217,8 @@ def rewrite(raw, p):
     if close is None: return raw
     for i in range(1, close):
         if re.match(r"^description:", lines[i]) and p["desc"] and p["desc"] != p["old_desc"].strip():
-            lines[i] = 'description: "%s"' % p["desc"].replace("\\", "\\\\").replace('"', '\\"')
+            # 이스케이프를 쓰지 않는다: 읽는 쪽(memmeta·recall)이 \" 를 풀지 못할 수 있어 큰따옴표는 작은따옴표로, 역슬래시는 뺀다
+            lines[i] = 'description: "%s"' % p["desc"].replace("\\", "").replace('"', "'")
     add = []
     if not p["has"]["load"]: add.append("  load: " + p["load"])
     if not p["has"]["scope"]: add.append("  scope: " + p["scope"])
@@ -231,6 +232,44 @@ def rewrite(raw, p):
         while j > mi + 1 and lines[j - 1].strip() == "": j -= 1
         lines[j:j] = add
     return "\n".join(lines)
+
+
+def acquire_lock(lock, tries, pause):
+    """lib.sh acquire_lock 과 같은 잠금 디렉터리(<data>/state/lock.d). 성공하면 True. 주인 PID 가 죽었거나 2시간이 넘은 잠금은 인수한다."""
+    for i in range(tries):
+        try:
+            os.mkdir(lock)
+            with open(os.path.join(lock, "pid"), "w") as f: f.write(str(os.getpid()) + "\n")
+            return True
+        except FileExistsError:
+            pass
+        stale = False
+        try:
+            age = time.time() - os.stat(lock).st_mtime
+            try: opid = int(open(os.path.join(lock, "pid")).read().strip())
+            except (OSError, ValueError): opid = 0
+            if age > 7200: stale = True
+            elif opid:
+                try: os.kill(opid, 0)
+                except ProcessLookupError: stale = True
+                except OSError: pass
+            elif age > 60: stale = True
+        except OSError:
+            continue
+        if stale:
+            d = "%s.stale.%d.%d" % (lock, os.getpid(), i)
+            try: os.rename(lock, d); shutil.rmtree(d, ignore_errors=True)
+            except OSError: pass
+            continue
+        time.sleep(pause)
+    return False
+
+
+def release_lock(lock):
+    try:
+        if open(os.path.join(lock, "pid")).read().strip() == str(os.getpid()): shutil.rmtree(lock, ignore_errors=True)
+    except OSError:
+        pass
 
 
 def main(argv):
@@ -258,17 +297,38 @@ def main(argv):
     finalize_cues(plans)
     assign_load(plans, today)
     refined = haiku_refine(plans, raws) if model == "haiku" else 0
-    changed = 0
-    for pl in plans:
-        raw = raws[pl["file"]]
-        new = rewrite(raw, pl)
-        if new != raw:
+    changed, skipped = 0, []
+    lock = ""
+    if apply_:
+        # 모델 다듬기는 잠금 밖에서 끝났다. 쓰는 구간만 회고·새벽 정리와 같은 잠금(lock.d)을 잡는다.
+        state = os.path.join(data or os.environ.get("MARU_DATA") or os.path.join(os.path.dirname(HERE), "data"), "state")
+        os.makedirs(state, exist_ok=True)
+        lock = os.path.join(state, "lock.d")
+        tries = int(os.environ.get("MARU_MIGRATE_LOCK_TRIES", "12") or 12)
+        if not acquire_lock(lock, max(1, tries), float(os.environ.get("MARU_MIGRATE_LOCK_PAUSE", "5") or 5)):
+            print("잠금을 잡지 못했습니다(회고나 새벽 정리가 기억을 쓰는 중). 잠시 뒤 다시 합니다", file=sys.stderr); return 4
+    try:
+        for pl in plans:
+            sp = os.path.join(src, pl["file"])
+            raw = raws[pl["file"]]
+            new = rewrite(raw, pl)
+            if new == raw: continue
+            if apply_:
+                try: now_raw = open(sp, encoding="utf-8").read()
+                except OSError: now_raw = None
+                if now_raw != raw:
+                    skipped.append(pl["file"]); continue
+            st = os.stat(sp)
             tp = os.path.join(dst, pl["file"])
             tmp = tp + ".mig.tmp"
             with open(tmp, "w", encoding="utf-8") as f: f.write(new)
-            os.chmod(tmp, os.stat(os.path.join(src, pl["file"])).st_mode & 0o7777)
+            os.chmod(tmp, st.st_mode & 0o7777)
+            os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
             os.replace(tmp, tp)
             changed += 1
+    finally:
+        if lock: release_lock(lock)
+    for n in skipped: print("건너뜀(읽은 뒤 바뀜): %s" % n, file=sys.stderr)
     cnt = {k: sum(1 for p in plans if p["load"] == k) for k in ("always", "scope", "cue")}
     sc = {}
     for p in plans: sc[p["scope"].partition(":")[0]] = sc.get(p["scope"].partition(":")[0], 0) + 1

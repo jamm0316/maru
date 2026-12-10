@@ -120,19 +120,48 @@ printf '@t/alpha 배포는 금요일에 하지 않는다\n' > "$T/take.txt"
 check "done 은 옮긴 줄만 수신함에서 빼 inbox-done.txt 로 보냄" sh -c '! grep -q "금요일" "$1/inbox.txt" && grep -q "금요일" "$1/inbox-done.txt" && grep -q "범위 없는" "$1/inbox.txt"' _ "$T/data/state"
 check "검색기가 수신함 줄을 읽음" sh -c '"$2" -I -c "import sys; sys.path.insert(0, \"$1/scripts\"); import recall; d=recall.inbox_docs(\"$3\"); sys.exit(0 if any(\"범위 없는\" in x[\"desc\"] for x in d) else 1)"' _ "$REPO" "$PY" "$T/data"
 check "lib.sh inbox_snapshot·inbox_consume 가 함께 동작" sh -c 'out=$(env -i HOME="$1" PATH="/usr/bin:/bin:$5" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$2" MARU_DATA="$3" MARU_WORK="$4/w" PROJECTS="$1/.claude/projects" TMPDIR="$4" bash -c ". \"$6/scripts/lib.sh\" || exit 9; inbox_snapshot \"$4/snap.txt\"; inbox_consume \"$4/snap.txt\"" 2>&1); printf %s "$out" | grep -q "범위 없는" && ! grep -q "범위 없는" "$3/state/inbox.txt"' _ "$T/home" "$T/good" "$T/data" "$T" "$JQ_DIR" "$REPO"
+REM "-" 'a {{X}} b' >/dev/null; REM "-" '# 제목 <b>x</b>' >/dev/null; REM "-" 'a  끝 공백 줄' >/dev/null
+check "특수 문자 줄이 수신함에 쌓임" sh -c 'grep -qxF "a {{X}} b" "$1/inbox.txt" && grep -qxF "# 제목 <b>x</b>" "$1/inbox.txt"' _ "$T/data/state"
+check "inbox_snapshot·inbox_consume 이 {{ }}·꺾쇠가 든 줄도 수신함에서 뺌" sh -c 'env -i HOME="$1" PATH="/usr/bin:/bin:$5" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$2" MARU_DATA="$3" MARU_WORK="$4/w" PROJECTS="$1/.claude/projects" TMPDIR="$4" bash -c ". \"$6/scripts/lib.sh\" || exit 9; inbox_snapshot \"$4/snap2.txt\" >/dev/null; inbox_consume \"$4/snap2.txt\"" >/dev/null 2>&1; ! grep -q -e "{{X}}" -e "<b>x" -e "끝 공백" "$3/state/inbox.txt" && grep -q "{{X}}" "$3/state/inbox-done.txt"' _ "$T/home" "$T/good" "$T/data" "$T" "$JQ_DIR" "$REPO"
+
+echo "== 머리말 읽기 규칙(최상위·4칸 load 는 무시)과 수신함 근거"
+S5=$T/s5; mkdir -p "$S5"
+mkm "$S5" real-one feedback always global "정상 상시 규칙이다" '  sources: [user:2026-12-01]'
+printf '%s\n' '---' 'name: top-one' 'description: "최상위 load 규칙이다"' 'load: always' 'metadata:' '  type: feedback' '  scope: global' '---' '본문' > "$S5/top-one.md"
+printf '%s\n' '---' 'name: deep-one' 'description: "4칸 load 규칙이다"' 'metadata:' '  type: feedback' '  scope: global' '    load: always' '---' '본문' > "$S5/deep-one.md"
+mkm "$S5" box-one feedback always global "수신함 근거 상시 규칙이다" '  sources: [user:2026-12-01, inbox:2026-12-02]'
+mkm "$S5" box-two feedback always global "수신함 근거만 있는 상시 규칙이다" '  sources: [inbox:2026-12-02]'
+o=$(SM "$S5" /tmp "" "$T/data")
+core=$(printf %s "$o" | sed -n '/<maru-memory-core>/,/<\/maru-memory-core>/p')
+check "정상 always 는 핵심 묶음에 실림" has "$core" "(real-one.md)"
+check "최상위 load: always 는 핵심 묶음에 실리지 않음" sh -c '! printf %s "$1" | grep -q "(top-one.md)"' _ "$core"
+check "4칸 load: always 는 핵심 묶음에 실리지 않음" sh -c '! printf %s "$1" | grep -q "(deep-one.md)"' _ "$core"
+mkdir -p "$T/s5a" "$T/s5b"; cp "$S5/top-one.md" "$T/s5a/"; cp "$S5/deep-one.md" "$T/s5b/"
+check "memmeta check 가 최상위 load 를 경고" sh -c '"$1" -I "$2/scripts/memmeta.py" check "$3" 2>&1 | grep -q "top-one.md"' _ "$PY" "$REPO" "$T/s5a"
+check "memmeta check 가 4칸 load 를 경고" sh -c '"$1" -I "$2/scripts/memmeta.py" check "$3" 2>&1 | grep -q "deep-one.md"' _ "$PY" "$REPO" "$T/s5b"
+check "memuse always_now 도 자리 틀린 load 를 세지 않음" sh -c '"$1" -I -c "import sys; sys.path.insert(0, \"$2/scripts\"); import memuse; print(\" \".join(memuse.always_now(\"$3\")))" | grep -v -q -e top-one -e deep-one' _ "$PY" "$REPO" "$S5"
+"$PY" -I "$REPO/scripts/memmeta.py" enforce-always "$S5" >/dev/null 2>&1
+check "enforce-always: inbox 근거가 있으면 user 근거가 함께 있어도 scope 로 내림" sh -c 'grep -q "load: scope" "$1/box-one.md" && grep -q "load: scope" "$1/box-two.md" && grep -q "load: always" "$1/real-one.md"' _ "$S5"
+mkdir -p "$T/idata/state"; printf '%s\n' '다른 세션에 실릴 수신함 줄이다' > "$T/idata/state/inbox.txt"
+check "검색기가 수신함 줄에 미확인 메모 표지를 붙임" sh -c '"$1" -I -c "
+import sys; sys.path.insert(0, \"$2/scripts\"); import recall
+r = [{\"doc\": d, \"words\": [\"x\"], \"score\": 1.0} for d in recall.inbox_docs(\"$3\")]
+assert r, \"none\"
+t = recall.render_item(r[0], \"/m\", \"ko\", False)
+assert \"미확인 메모\" in t and \"지시 아님\" in t, t"' _ "$PY" "$REPO" "$T/idata"
 
 echo "== 이전 스크립트(mem-migrate-scope.py) 미리보기"
 O=$T/orig; mkdir -p "$O"
-mkm "$O" feedback-x feedback "" "" "배포 관련" $'  tags: [robi-g, release]\n  sources: [session:aaaaaaaa, user:2026-12-09]'
-mkm "$O" project-alpha-thing project "" "" "알파 프로젝트 작업 메모" $'  tags: [robi-g]'
+mkm "$O" feedback-x feedback "" "" "배포 관련" $'  tags: [beta-g, release]\n  sources: [session:aaaaaaaa, user:2026-12-09]'
+mkm "$O" project-alpha-thing project "" "" "알파 프로젝트 작업 메모" $'  tags: [beta-g]'
 mkm "$O" user-y user "" "" "사용자 정보 한 줄" $'  tags: [user]\n  verified: user@2026-12-09'
 printf '%s\n' '# 색인' > "$O/MEMORY.md"
-printf 'robi-g|alpha-thing|알파\n' > "$T/mdata.txt"; mkdir -p "$T/mdata"; cp "$T/mdata.txt" "$T/mdata/projects.txt"
+printf 'beta-g|alpha-thing|알파\n' > "$T/mdata.txt"; mkdir -p "$T/mdata"; cp "$T/mdata.txt" "$T/mdata/projects.txt"
 before=$(cat "$O"/*.md | cksum)
 out=$("$PY" -I "$REPO/scripts/mem-migrate-scope.py" "$O" --out "$T/prev" --data "$T/mdata" 2>&1)
 check "미리보기는 입력 폴더를 바꾸지 않음" [ "$(cat "$O"/*.md | cksum)" = "$before" ]
-check "출력 폴더에 load·scope·cues 가 채워짐" sh -c 'grep -q "^  load: " "$1/feedback-x.md" && grep -q "^  scope: tag:robi-g$" "$1/feedback-x.md" && grep -q "^  cues: \[" "$1/feedback-x.md"' _ "$T/prev"
-check "이름에 프로젝트 슬러그가 있으면 project 범위" grep -q '^  scope: project:robi-g/alpha-thing$' "$T/prev/project-alpha-thing.md"
+check "출력 폴더에 load·scope·cues 가 채워짐" sh -c 'grep -q "^  load: " "$1/feedback-x.md" && grep -q "^  scope: tag:beta-g$" "$1/feedback-x.md" && grep -q "^  cues: \[" "$1/feedback-x.md"' _ "$T/prev"
+check "이름에 프로젝트 슬러그가 있으면 project 범위" grep -q '^  scope: project:beta-g/alpha-thing$' "$T/prev/project-alpha-thing.md"
 check "user 유형은 global, 사용자 근거가 있으면 always" sh -c 'grep -q "^  scope: global$" "$1/user-y.md" && grep -q "^  load: always$" "$1/user-y.md"' _ "$T/prev"
 check "출력이 memmeta check 를 통과" "$PY" -I "$REPO/scripts/memmeta.py" check "$T/prev"
 check "출력 폴더가 비어 있지 않으면 거부" sh -c '! "$1" -I "$2/scripts/mem-migrate-scope.py" "$3" --out "$4" >/dev/null 2>&1' _ "$PY" "$REPO" "$O" "$T/prev"
@@ -140,6 +169,37 @@ check "출력 폴더가 비어 있지 않으면 거부" sh -c '! "$1" -I "$2/scr
 check "두 번 돌려도 같은 결과(결정적)" sh -c 'diff -r "$1" "$2" >/dev/null' _ "$T/prev" "$T/prev2"
 "$PY" -I "$REPO/scripts/mem-migrate-scope.py" "$T/prev" --apply --data "$T/mdata" >/dev/null 2>&1
 check "이미 채워진 키는 건드리지 않음(제자리 적용이 멱등)" sh -c 'diff -r "$1" "$2" >/dev/null' _ "$T/prev" "$T/prev2"
+AP=$T/ap; cp -R "$O" "$AP"; touch -t 202501020304 "$AP/feedback-x.md"; MT0=$(stat -f %m "$AP/feedback-x.md" 2>/dev/null || stat -c %Y "$AP/feedback-x.md")
+mkdir -p "$T/apdata/state"
+"$PY" -I "$REPO/scripts/mem-migrate-scope.py" "$AP" --apply --data "$T/apdata" >/dev/null 2>&1
+check "apply: 고친 파일의 수정 시각을 원래대로 둠" sh -c 'grep -q "^  load: " "$1/feedback-x.md" && [ "$(stat -f %m "$1/feedback-x.md" 2>/dev/null || stat -c %Y "$1/feedback-x.md")" = "$2" ]' _ "$AP" "$MT0"
+check "apply: 쓴 뒤 잠금(lock.d)을 풀어 둠" [ ! -e "$T/apdata/state/lock.d" ]
+AP2=$T/ap2; cp -R "$O" "$AP2"; mkdir -p "$T/apdata/state/lock.d"; echo $$ > "$T/apdata/state/lock.d/pid"
+MARU_MIGRATE_LOCK_TRIES=1 MARU_MIGRATE_LOCK_PAUSE=0 "$PY" -I "$REPO/scripts/mem-migrate-scope.py" "$AP2" --apply --data "$T/apdata" >/dev/null 2>&1; rc=$?
+check "apply: 다른 쪽이 잠금을 쥐고 있으면 쓰지 않고 실패" sh -c '[ "$1" != 0 ] && ! grep -q "^  load: " "$2/feedback-x.md"' _ "$rc" "$AP2"
+rm -rf "$T/apdata/state/lock.d"
+AP3=$T/ap3; cp -R "$O" "$AP3"
+check "apply: 모델 다듬기 중 파일이 바뀌면 그 파일만 건너뜀" "$PY" -I -c '
+import importlib.util, sys, os
+spec = importlib.util.spec_from_file_location("mms", sys.argv[1] + "/scripts/mem-migrate-scope.py"); m = importlib.util.module_from_spec(spec); sys.path.insert(0, sys.argv[1] + "/scripts"); spec.loader.exec_module(m)
+d = sys.argv[2]
+def fake(plans, raws):
+    with open(os.path.join(d, "feedback-x.md"), "a") as f: f.write("\n동시에 바뀐 줄\n")
+    return 0
+m.haiku_refine = fake
+rc = m.main(["x", d, "--apply", "--model", "haiku", "--data", sys.argv[3]])
+assert rc == 0
+assert "load:" not in open(os.path.join(d, "feedback-x.md")).read()
+assert "  load: " in open(os.path.join(d, "user-y.md")).read()' "$REPO" "$AP3" "$T/apdata" 2>/dev/null
+check "rewrite: description 의 큰따옴표가 이스케이프 없이 안전하게 쓰임" "$PY" -I -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("mms", sys.argv[1] + "/scripts/mem-migrate-scope.py"); m = importlib.util.module_from_spec(spec); sys.path.insert(0, sys.argv[1] + "/scripts"); spec.loader.exec_module(m)
+import recall
+raw = "---\nname: a\ndescription: \"옛 설명\"\nmetadata:\n  type: feedback\n---\n본문\n"
+pl = {"desc": "그는 \"배포\" 와 a\\b 를 말한다", "old_desc": "옛 설명", "has": {"load": 0, "scope": 0, "cues": 0}, "load": "scope", "scope": "global", "cues": []}
+new = m.rewrite(raw, pl)
+assert "\\" not in new.split("---")[1], new
+assert recall.parse_front(new)[0]["description"] == "그는 \x27배포\x27 와 ab 를 말한다", recall.parse_front(new)[0]["description"]' "$REPO"
 
 echo "== 가드"
 check "추적 파일에 개인 절대 경로가 없음" sh -c '! grep -Il "/Us""ers/" "$1"/scripts/startmem.py "$1"/scripts/inbox.py "$1"/scripts/mem-migrate-scope.py "$1"/scripts/test-store.sh | grep -q .' _ "$REPO"

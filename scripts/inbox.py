@@ -7,8 +7,10 @@
 
   inbox.py add <data> <범위> <<< 문장   `태그`, `태그/슬러그` 또는 `-`(전역). 성공하면 저장한 줄을 낸다
   inbox.py list <data> [최대 줄 수]      아직 옮기지 않은 줄(앞에서부터)
-  inbox.py done <data> <줄 목록 파일>    목록에 있는 줄을 수신함에서 빼 inbox-done.txt 로 옮긴다
+  inbox.py ids <data> [최대 줄 수]       list 와 같은 줄의 원문 해시(sha1) 목록
+  inbox.py done <data> <줄 목록 파일>    목록에 있는 줄(원문 또는 ids 의 해시)을 수신함에서 빼 inbox-done.txt 로 옮긴다
 """
+import hashlib
 import os
 import re
 import sys
@@ -88,13 +90,28 @@ def cmd_list(data, limit):
     return 0
 
 
+def _sha(l):
+    return hashlib.sha1(l.encode("utf-8", "replace")).hexdigest()
+
+
+def cmd_ids(data, limit):
+    """회고에 넘긴 줄의 원문 해시(list 와 같은 줄, 같은 순서). done 이 이 해시로 지운다(다듬은 글과 비교하지 않는다)."""
+    n = 0
+    for l in _read(_paths(data)[0]):
+        if LINE_RE.match(strip_bad(l.strip())):
+            print(_sha(l)); n += 1
+        if n >= limit: break
+    return 0
+
+
 def cmd_done(data, listfile):
     box, done = _paths(data)
     take = set(_read(listfile))
     if not take: return 0
     cur = _read(box)
-    keep = [l for l in cur if l not in take]
-    moved = [l for l in cur if l in take]
+    def hit(l): return l in take or _sha(l) in take
+    keep = [l for l in cur if not hit(l)]
+    moved = [l for l in cur if hit(l)]
     if not moved: return 0
     with open(done, "a", encoding="utf-8") as f: f.write("\n".join(moved) + "\n")
     tmp = box + ".tmp"
@@ -107,6 +124,7 @@ def main(argv):
     try:
         if len(argv) == 4 and argv[1] == "add": return cmd_add(argv[2], argv[3], sys.stdin.read(4096))
         if len(argv) in (3, 4) and argv[1] == "list": return cmd_list(argv[2], int(argv[3]) if len(argv) == 4 else 20)
+        if len(argv) in (3, 4) and argv[1] == "ids": return cmd_ids(argv[2], int(argv[3]) if len(argv) == 4 else 20)
         if len(argv) == 4 and argv[1] == "done": return cmd_done(argv[2], argv[3])
     except (OSError, ValueError) as e:
         print("inbox 오류: %s" % e, file=sys.stderr); return 2

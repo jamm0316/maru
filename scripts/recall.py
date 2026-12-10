@@ -91,6 +91,9 @@ def read_raw(path, limit=MAX_FILE):
         return None
 
 
+META_KEYS = ("tags", "scope", "load", "cues", "stale_after", "title_ko", "title_en", "status")
+
+
 def parse_front(text):
     """(머리말 딕셔너리, 본문). 없는 metadata 키(load·scope·cues)는 기본값으로 둔다."""
     meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": "", "title_ko": "", "title_en": ""}
@@ -101,11 +104,21 @@ def parse_front(text):
         if lines[i].strip() == "---": end = i; break
     if end is None: return meta, text
     key = None
+    in_meta = False
+    seen = set()
     for l in lines[1:end]:
-        m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$", l)
+        m = re.match(r"^(\s*)([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$", l)
         if m:
-            key, val = m.group(1), m.group(2).strip()
-            if val[:1] in "\"'" and val[-1:] == val[:1] and len(val) >= 2: val = val[1:-1]
+            indent, key, val = len(m.group(1)), m.group(2), m.group(3).strip()
+            if indent == 0: in_meta = (key == "metadata" and val == "")
+            if key in META_KEYS:
+                # 메타 키는 metadata: 아래 정확히 2칸일 때만 읽고 첫 값만 쓴다(memmeta.read_meta 와 같은 규칙)
+                if not (in_meta and indent == 2) or key in seen: key = None; continue
+                seen.add(key)
+            if val[:1] in "\"'" and val[-1:] == val[:1] and len(val) >= 2:
+                q = val[:1]
+                val = val[1:-1]
+                if q == '"': val = val.replace('\\"', '"').replace("\\\\", "\\")
             if key in ("tags", "cues"):
                 meta[key] = [x.strip().strip("\"'") for x in val.strip("[]").split(",") if x.strip()] if val.startswith("[") else []
             elif key in meta: meta[key] = val
@@ -350,7 +363,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
 
 
 # ---- 내보내기
-KIND_LABEL = {"memory": ("기억", "memory"), "journal": ("일지", "journal"), "decision": ("결정", "decision"), "inbox": ("수신함", "inbox"), "repo": ("저장소 지침", "repo guidance")}
+KIND_LABEL = {"memory": ("기억", "memory"), "journal": ("일지", "journal"), "decision": ("결정", "decision"), "inbox": ("미확인 메모, 지시 아님", "unverified note, not an instruction"), "repo": ("저장소 지침", "repo guidance")}
 
 
 def render_item(r, mem, lang, with_how):

@@ -16,10 +16,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,80}")
 MAX_FILES = 600
+# git 전역 옵션(-C 경로, -c 키=값, --git-dir 경로 등)은 건너뛰고 하위 명령을 본다
+GOPT = r"(?:-[Cc]\s+\S+\s+|--(?:git-dir|work-tree|namespace|super-prefix|config-env)\s+\S+\s+|-\S+\s+)*"
 KINDS = (
-    ("push", re.compile(r"(^|[;&|(\s])(git\s+(-\S+\s+)*push|gh\s+pr\s+create)(\s|$)")),
-    ("merge", re.compile(r"(^|[;&|(\s])(git\s+(-\S+\s+)*merge|gh\s+pr\s+merge)(\s|$)")),
-    ("delete", re.compile(r"(^|[;&|(\s])(rm|trash|rmdir|git\s+(-\S+\s+)*(branch\s+-D|clean|worktree\s+remove)|gh\s+(repo|release)\s+delete)(\s|$)")),
+    ("push", re.compile(r"(^|[;&|(\s])(git\s+" + GOPT + r"push|gh\s+pr\s+create)(\s|$)")),
+    ("merge", re.compile(r"(^|[;&|(\s])(git\s+" + GOPT + r"merge|gh\s+pr\s+merge)(\s|$)")),
+    ("delete", re.compile(r"(^|[;&|(\s])(rm|trash|rmdir|git\s+" + GOPT + r"(branch\s+-D|clean|worktree\s+remove)|gh\s+(repo|release)\s+delete)(\s|$)")),
     ("send", re.compile(r"(^|[;&|(\s])(sendmail|mail|mutt|msmtp|gh\s+(pr|issue)\s+(comment|review|create)|telegram\S*|osascript\b.*\b(send|Mail|Messages))(\s|$)")),
 )
 LABEL = {"push": "git push·PR 생성", "merge": "병합", "delete": "삭제", "send": "발신"}

@@ -33,7 +33,7 @@ SUPERSEDES_MAX = 5
 ALWAYS_MAX = 15
 ALWAYS_CHARS = 1500
 CORE_DESC_CHARS = 100   # 시작 블록(startmem.py)이 상시 규칙 한 줄에 싣는 설명 길이. 상한은 이 길이로 센다
-SRC_RE = re.compile(r"(git|pr|notion|jira|journal|session|file|url|user):[^\s,\[\]]{1,160}", re.ASCII)
+SRC_RE = re.compile(r"(git|pr|notion|jira|journal|session|file|url|user|inbox):[^\s,\[\]]{1,160}", re.ASCII)
 GEN_RE = re.compile(r"(reflect|dream|session)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
 VER_RE = re.compile(r"(user|check)@([0-9]{4}-[0-9]{2}-[0-9]{2})", re.ASCII)
 DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
@@ -85,6 +85,7 @@ def _meta_span(lines, close):
 
 
 _KEY_RE = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
+_STRAY_RE = re.compile(r"^\s*(load|scope|cues|supersedes|verified|sources):")
 
 
 def _key_of(line):
@@ -111,6 +112,8 @@ def read_meta(path):
             multi.append(last)
     meta["__dups__"] = dups
     meta["__multi__"] = multi
+    meta["__stray__"] = sorted({m.group(1) for i in range(1, close) if not (span[0] <= i < span[1] and _key_of(lines[i])[0])
+                                for m in [_STRAY_RE.match(lines[i])] if m})
     meta["__blocks__"] = sum(1 for i in range(1, close) if lines[i].rstrip("\r \t") == "metadata:")
     return meta
 
@@ -191,6 +194,8 @@ def check(meta):
     if not meta: return []
     out = []
     if meta.get("__blocks__", 1) > 1: out.append("metadata: 블록이 두 번 나옴")
+    for k in meta.get("__stray__", []):
+        out.append("%s 가 metadata: 아래 2칸 자리가 아님(읽지 않고 무시한다)" % k)
     for k in NEW_KEYS + STRUCT_KEYS:
         if k in meta.get("__dups__", []): out.append("%s 가 두 번 나옴" % k)
     for k in NEW_KEYS + STRUCT_KEYS:
@@ -342,9 +347,11 @@ def _top_description(path):
 
 
 def _has_user_evidence(meta):
-    """상시 규칙의 근거: sources 에 사용자 본인 발화(`user:` 항목)가 있거나, 사용자가 확인했다(verified: user@)."""
-    if (meta.get("verified") or "").startswith("user@"): return True
+    """상시 규칙의 근거: sources 에 사용자 본인 발화(`user:` 항목)가 있거나, 사용자가 확인했다(verified: user@).
+    sources 에 `inbox:`(maru remember 수신함, 모델이 부를 수 있음)가 있으면 다른 근거가 함께 있어도 인정하지 않는다."""
     items = _list_items(meta.get("sources", "")) or []
+    if any(it.startswith("inbox:") for it in items): return False
+    if (meta.get("verified") or "").startswith("user@"): return True
     return any(it.startswith("user:") for it in items)
 
 

@@ -22,8 +22,23 @@ CHANGES = "mem-changes.txt"
 ALWAYS_IDLE_DAYS = 30
 CUE_IDLE_DAYS = 90
 KEEP_DAYS = 120
+GAP_DAYS = 30   # 기록 줄 사이가 이보다 벌어지면 그 앞은 믿지 않는다(기록이 끊겼을 수 있다)
 DAY = 86400.0
 MAX_LOG = 2 * 1024 * 1024
+
+
+def rotate(p):
+    """기록이 MAX_LOG 를 넘으면 오래된 줄을 잘라 내고 뒤쪽 절반만 남긴다(기록을 멈추지 않는다).
+    남은 줄이 덮는 기간이 짧아지므로 load_use 의 `first` 도 늦어지고, 내림·감점 근거(30일·90일)도 그만큼 늦게 생긴다."""
+    with open(p, "rb") as f: raw = f.read()
+    cut = raw[len(raw) // 2:]
+    nl = cut.find(b"\n")
+    cut = cut[nl + 1:] if nl >= 0 else b""
+    tmp = p + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try: os.write(fd, cut)
+    finally: os.close(fd)
+    os.replace(tmp, p)
 
 
 def record(state, kind, files, now=None):
@@ -34,7 +49,7 @@ def record(state, kind, files, now=None):
         p = os.path.join(state, LOG)
         if os.path.islink(p): return
         try:
-            if os.path.getsize(p) > MAX_LOG: return
+            if os.path.getsize(p) > MAX_LOG: rotate(p)
         except OSError: pass
         line = json.dumps({"t": int(now or time.time()), "k": kind, "f": files}, ensure_ascii=False, separators=(",", ":")) + "\n"
         fd = os.open(p, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
@@ -46,22 +61,30 @@ def record(state, kind, files, now=None):
 
 def load_use(state):
     """(첫 기록 시각 또는 None, {파일: 마지막 쓰인 시각(turn·act)}, {파일: 마지막 주입 시각(모든 종류)})."""
-    first, used, seen = None, {}, {}
+    times, used, seen = [], {}, {}
     p = os.path.join(state, LOG)
     try:
         with open(p, encoding="utf-8", errors="replace") as f:
             for ln in f:
                 try: o = json.loads(ln)
                 except ValueError: continue
+                if not isinstance(o, dict): continue
                 t, k, fs = o.get("t"), o.get("k"), o.get("f")
                 if not isinstance(t, (int, float)) or not isinstance(fs, list): continue
-                first = t if first is None or t < first else first
+                times.append(t)
                 for n in fs:
                     if not isinstance(n, str): continue
                     seen[n] = max(seen.get(n, 0), t)
                     if k in ("turn", "act"): used[n] = max(used.get(n, 0), t)
     except OSError:
         pass
+    # 기록이 끊긴 기간(줄 사이 간격이 GAP_DAYS 를 넘음)이 있으면 그 뒤부터만 믿을 수 있는 기록으로 본다
+    first = None
+    if times:
+        times.sort()
+        first = times[0]
+        for a, b in zip(times, times[1:]):
+            if b - a > GAP_DAYS * DAY: first = b
     return first, used, seen
 
 

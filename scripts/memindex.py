@@ -81,6 +81,29 @@ def render_short(mem):
     return "\n".join(lines) + "\n"
 
 
+def md_files(mem):
+    return sorted(n for n in os.listdir(mem) if n.endswith(".md") and n != "MEMORY.md" and not n.startswith("."))
+
+
+def rebuild_index(mem, idx):
+    """INDEX.txt 를 기억 파일들로 다시 만든다. 이미 INDEX.txt 에 있던 줄은 그대로 두고, 빠진 파일은 머리말에서 한 줄을 만들어 더한다."""
+    try:
+        with open(idx, encoding="utf-8") as f: old = f.read().split("\n")
+    except OSError:
+        old = []
+    ents = {e["file"]: e for e in (startmem.load_entries(mem, "0000-00-00") or [])}
+    out = []
+    for n in md_files(mem):
+        keep = [l for l in old if "(%s)" % n in l]
+        if keep: out.append(keep[0]); continue
+        e = ents.get(n)
+        ti = defang_angle(e["title_ko"])[:TITLE_CHARS].replace("]", ")").replace("[", "(") if e else n[:-3]
+        out.append("- [%s](%s) — %s" % (ti, n, defang_angle(e["desc"])[:SCOPE_DESC * 2] if e else n[:-3]))
+    tmp = idx + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f: f.write("\n".join(out) + "\n")
+    os.replace(tmp, idx)
+
+
 def short(mem):
     """MEMORY.md 를 줄여 쓴다. 표지 없는 MEMORY.md 가 있으면(모델이 옛 방식으로 전체 목록을 거기에 썼다) 그것을 INDEX.txt 로 삼는다."""
     text = render_short(mem)
@@ -90,8 +113,14 @@ def short(mem):
     idx = os.path.join(mem, "INDEX.txt")
     if os.path.isfile(p) and not generated(p) and os.path.isfile(idx) and not os.path.islink(idx):
         with open(p, "rb") as f: data = f.read()
-        with open(idx + ".tmp", "wb") as f: f.write(data)
-        os.replace(idx + ".tmp", idx)
+        # 표지 없는 MEMORY.md 가 기억 파일을 모두 가리키는 전체 목록일 때만 INDEX.txt 로 삼는다. 짧은 목록(세션이나 자동 기억이 다시 쓴 것)이면
+        # INDEX.txt 를 덮어쓰지 않고 기억 파일들로 다시 만든다.
+        text_old = data.decode("utf-8", "replace")
+        if all("(%s)" % n in text_old for n in md_files(mem)):
+            with open(idx + ".tmp", "wb") as f: f.write(data)
+            os.replace(idx + ".tmp", idx)
+        else:
+            rebuild_index(mem, idx)
     try:
         with open(p, encoding="utf-8") as f:
             if f.read() == text: return True
