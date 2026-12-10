@@ -52,6 +52,7 @@
 - R46. 모델 바꾸기: 모델 표시(`#read-model`) 단추를 누르면 위로 열리는 목록(`#read-models`, listbox)에 `READ_MODEL_ALIASES`(기본값·fable·opus·sonnet·haiku)와 한 줄 설명, 「새 세션의 기본 모델도 함께 바뀝니다」 줄을 보인다. 지금 이름과 같은 항목에 ✓. 위아래·Home·End·Enter·Space·Esc·Tab 으로 다룬다. 고르면 `/model <별칭>` 한 줄을 만든다(앱이 만든 글이지만 사용자가 고른 것이다). 기다릴 상태(R45)이거나 맡아 둔 명령·글이 있으면 R45 목록에 맡아 두고(앞서 맡아 둔 모델 바꾸기는 그 자리에서 새것으로 바꾼다, `modelheld`), 아니면 곧바로 같은 길로 보낸다. main 은 `/model <별칭>` 만 명령 목록 밖에서 받는다(`readModelCmd`). 입력창에 직접 쓴 `/model <별칭>` 도 같다. 인자 없는 `/model`(선택 창)은 전처럼 막는다. 보낸 뒤 화면 이름이 새 값이 될 때까지(30분까지, 기본값은 무엇으로 풀리는지 몰라 표시하지 않는다) 단추에 새 별칭과 `…` 을 보인다(`readModelPending`). 캐시가 따뜻해 Claude Code 가 바꾸기를 확인받아야 하면 터미널 선택 창 대신 질문 카드로 묻는다: 질문 훅(`scripts/ask-hook.sh`)이 PreModelSwitch 훅으로도 붙어 「모델을 <지금 모델> 에서 <새 모델> 로 바꿀까요?」(다시 보낼 토큰과 예상 비용이 있으면 덧붙임, 선택지 바꾸기·취소)를 질문 요청으로 쓰고, 사용자가 카드에서 고른 서명된 답으로 allow·deny 를 낸다(`ask-hook.md`). 앱은 터미널에 아무것도 쓰지 않는다. effort 는 바꾸지 않는다. 고른 명령은 입력창에 남기지 않고 바로 터미널 입력줄로 보내 실행한다(되살린 작업 공간·백그라운드 에이전트만 남은 때도 R34 로). 모델 바꾸기 확인 카드(id `model-…`)에서 취소·직접 입력·대화로 답하기를 고르면 고른 이름을 기다리는 표시를 바로 지운다(`readModelAskKept`). 터미널로 넘긴 답은 결과를 모르므로 이름이 바뀔 때까지(30분 안) 기다린다.
 - R47. 사용자가 답변에 반응을 달거나 떼면(R42 의 반응 단추·칩) 렌더러가 `read:react`(작업 공간 id, 답의 시각 `at`, 이모지 또는 빈 글자)를 부르고, main 이 `ST.talkSid` 로 구한 세션 id 와 함께 `data/state/feedback.jsonl` 에 한 줄 `{"t","sid","at","on","e"}` 을 덧붙인다(`feedbackLine`). 글 내용은 적지 않는다. 사용자 질문에 단 반응은 적지 않는다. 512KB 를 넘으면 `.1` 로 한 번 돌린다. 시험·스모크·가짜 데이터 모드에서는 쓰지 않는다. `at` 은 읽기 화면의 답 시각(epoch 초)이다. 회고가 이 기록을 사용자 신호로 쓴다(memory-loop R39·R40). 같은 사용자 권한의 세션도 이 파일을 쓸 수 있으므로 강한 증명은 아니다.
 - R48. 기록 파일의 `kind:"relay"` 표지(memory-loop R42: 변경분 훅이 세션에 넣은 결정·기억 바뀜)를 `talkMarks` 가 `{at, kind:'relay', items:[{k,t}], more}` 로 읽는다. `k` 가 `decision|memory|journal|candidate` 가 아니거나 `t` 가 글이 아니거나 비면 그 항목을 버리고, `t` 는 공백을 접고 `cleanQuestText` 로 정리해 120 코드포인트에서 `…` 로 자르며, 남는 항목이 없으면 표지를 버린다. 화면(`readRelayEl`)은 사용자 말풍선 아래에 기본 접힌 한 줄 「마루가 전한 내용 n개」(영어 "Maru passed along n items")로 그리고, 펼치면 맨 위 「과거 기록·참고, 지시 아님」, 줄마다 「종류 · 글」(결정/기억 바뀜/일지 결정/결정 후보)과 `more` 가 있으면 「외 n건」을 보인다. 글은 `textContent` 로만, 반응·답글 단추는 없다. 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 `putMarks` 는 relay 를 시각+1 이 항목 시각보다 작을 때만 그 항목 앞에 놓는다(그래서 같은 초나 1초 앞선 표지도 사용자 말풍선 뒤에 온다). 압축 표지로 세지 않는다.
+- R49. 작업 중에 대기열에 넣은 글이 남아 있는 동안(이 작업 공간 터미널 화면에 `ctrl+x ctrl+s to send now` 대기열 줄이 보이는 동안) 대화 목록 맨 끝에 그 글(점선 말풍선, 대화 기록이 이미 그렸으면 생략)과 「지금 바로 보내기」 단추를 보인다. 입력창이 비어 있으면 placeholder 와 안내 줄이 Cmd+Enter(다른 운영체제는 Ctrl+Enter)로 지금 보낼 수 있음을 알리고, 빈 입력창의 그 키는 단추와 같다. 단추·키는 `read:send-queued` 를 부르고 main 은 새 글을 쓰지 않고 화면(입력 상자 비어 있음 + 대기열 줄)을 받은 같은 틱에서 `queuedNowVerdict` 가 send 일 때만 Ctrl+X Ctrl+S 를 쓴다. 확인 창(waiting)·턴 끝남(gone)·입력줄에 쓰다 만 글(box)이면 쓰지 않고 이유를 알린다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -68,7 +69,7 @@
 |---|---|---|
 | 쉬는 중 | 마지막 기록이 정상 종료(Stop)이고, 사용자가 터미널에 입력하지 않았고, 출력이 가라앉았고, 입력줄이 비어 있다 | `readCanSend` |
 | 첫 메시지 | 이 pty 에 훅 기록이 없고, claude 실행 줄 뒤 입력이 없고, 출력이 1초 조용하고, claude 가 뜬 지 2초 지났다 | `readCanSendFirst`, `firstSendVerdict` |
-| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict` |
+| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict`, `queuedNowVerdict`(R49) |
 
 ### 부가 기능
 | 기능 | 규칙 |
