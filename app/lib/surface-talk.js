@@ -844,6 +844,7 @@ function readReactLoad(raw) {
   return out;
 }
 // @MX:ANCHOR [read-react-log] 사용자가 답변에 단 반응 한 줄(reading-view R47). 앱 본체만 data/state/feedback.jsonl 에 덧붙이고, 회고가 대화 기록의 같은 시각 답과 맞춘다.
+// @MX:SPEC docs/specs/reading-view.md
 // 앱만 이 파일을 쓰게 되어 있다(같은 사용자 권한의 세션도 쓸 수는 있으므로 강한 증명은 아니다). 글 내용은 적지 않는다(세션 id·답의 시각(epoch 초)·이모지·켬/끔·적은 시각만)
 const FEEDBACK_FILE_MAX = 512 * 1024;
 function feedbackLine(sid, at, emoji, nowMs) {
