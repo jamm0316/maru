@@ -1016,10 +1016,12 @@ t('normalizeWorkspaces: 없는 폴더는 사용 불가로 남기고 나쁜 항�
   for (const a of [-1, 99, 1.5, '1', null, undefined]) assert.strictEqual(L.normalizeWorkspaces({ active: a, workspaces: [{ cwd: '/h/x' }] }, { exists: wsExists }).active, 0);
   assert.strictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/h/x', title: 'a\u202Eb\nc' }] }, { exists: wsExists }).list[0].title, 'abc');
 });
-t('normalizeWorkspaces: 6개 초과·잘못된 최상위 형식·exists 오류', () => {
+t('normalizeWorkspaces: 개수 상한 없음(max 를 주면 그만큼)·잘못된 최상위 형식·exists 오류', () => {
   const many = ['/h/x', '/h/y', '/h/z', '/h/w', '/h/v', '/h/maru', '/h/a/blog', '/h/b/blog'].map((cwd) => ({ cwd }));
   const r = L.normalizeWorkspaces({ workspaces: many }, { exists: wsExists });
-  assert.strictEqual(r.list.length, 6); assert.strictEqual(r.list[5].cwd, '/h/maru');
+  assert.strictEqual(L.WS_MAX, Infinity); assert.strictEqual(r.list.length, 8); assert.strictEqual(r.list[7].cwd, '/h/b/blog');
+  const r6 = L.normalizeWorkspaces({ workspaces: many }, { exists: wsExists, max: 6 });
+  assert.strictEqual(r6.list.length, 6); assert.strictEqual(r6.list[5].cwd, '/h/maru');
   for (const bad of [null, undefined, 'x', 5, [], {}, { workspaces: 'x' }, { workspaces: {} }]) assert.deepStrictEqual(L.normalizeWorkspaces(bad, { exists: wsExists }), { list: [], active: 0 });
   const un = [{ cwd: '/h/x', title: 'x', unavailable: true }];
   assert.deepStrictEqual(L.normalizeWorkspaces({ workspaces: [{ cwd: '/h/x' }] }, { exists: () => { throw new Error('x'); } }).list, un);
