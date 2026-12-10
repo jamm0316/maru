@@ -142,6 +142,14 @@ When you run `claude` in this folder, the `mac-control` skill loads. It handles 
 - **Permissions you must turn on yourself** (System Settings > Privacy & Security): Automation (per app, such as Finder, Safari, and Calendar, by the app that runs the action), Accessibility (UI scripting and key input), Screen & System Audio Recording (screenshots), and Full Disk Access (Mail, Messages, Safari data, and so on). When needed, the agent tells you which item and which app. It does not click them for you.
 - **What stays manual**: Permanent deletion, sending in your name, payment and orders, changing system or security settings, and entering passwords or tokens. You do these yourself, or Maru asks you to confirm each time. Deletion moves to the Trash by default.
 
+### Schedules: checking public job postings
+Ask Maru something like "check the 42dot careers page on weekdays at 9". Maru writes a schedule request and the app shows a confirm dialog with the URLs and the fit criteria; the schedule exists only after you press Register. When Maru sees you ask for the same posting check more than once, it may mention this feature in one line at the end of a reply (at most once per session; say "stop suggesting schedules" to turn it off).
+- What it does: fetches public careers pages (public ATS APIs, public HTML, sitemaps), keeps only new postings, rates fit, and shows them in the Schedules card in the left column. The judging model has no tools, so it never clicks or submits. It follows each site's robots.txt.
+- Limits: 10 schedules and 30 runs a day, counted separately from child sessions.
+- If the app is closed or the Mac is asleep, that run is skipped and logged as missed.
+- Turning off: one at a time in the Schedules detail view, or all at once with "Scheduled runs" in Settings. There is no delete screen yet.
+- It does not use sites that need a login, and it never submits applications, orders or payments.
+
 ## Model allocation
 The main session uses `"model": "sonnet"` in `.claude/settings.json` to receive requests quickly and do simple work. It splits hard work into subagents in `.claude/agents/`: `scout` (haiku, read-only search and investigation), `worker` (sonnet, multi-step work with a fixed procedure), and `expert` (opus, decisions that are hard to undo, root-cause analysis, and review of sensitive changes). The criteria are in the "Delegation principles" section of CLAUDE.md.
 The main model cannot change itself during a session. You can change it with `/model`, or override it with `claude --model`. To turn this off, delete the `model` line in settings.json (you can delete the subagent definitions in `.claude/agents/` or leave them, which is harmless). All of this runs within your subscription usage, with no separate charge.
