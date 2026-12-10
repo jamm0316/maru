@@ -797,6 +797,13 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .read-q-t.fold{max-height:calc(1.65em * 6);overflow:hidden}
 .read-q-t.fold.over{-webkit-mask-image:linear-gradient(to bottom,black calc(100% - 3.3em),transparent);mask-image:linear-gradient(to bottom,black calc(100% - 3.3em),transparent)}
 .read-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12px}
+.read-queue{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0} /* 대기열에 있는 글(R49): 보낸 말풍선과 같은 자리, 점선 테두리로 아직 안 간 글임을 보인다 */
+.read-queue.dup{margin-top:-12px} /* 대화 기록이 이미 그 글을 말풍선으로 그렸다: 단추 줄만 말풍선 바로 밑에 */
+.read-queue-q{max-width:80%;border:1px dashed var(--line2);border-radius:12px 12px 4px 12px;padding:8px 12px;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-height:calc(1.65em * 6);overflow:hidden}
+.read-queue-row{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.read-queue-now{font:inherit;font-size:12px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:3px 10px;cursor:pointer;white-space:nowrap}
+.read-queue-now:hover,.read-queue-now:focus-visible{border-color:var(--mute);outline:none}
+.read-queue-now:disabled{opacity:.6;cursor:default}
 .read-item.q .read-bar{flex-direction:row-reverse}
 .read-chips{display:flex;gap:4px}
 .read-chip{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:11px;border:1px solid var(--line2);background:var(--box);color:var(--ink);font:inherit;font-size:13px;line-height:1}
