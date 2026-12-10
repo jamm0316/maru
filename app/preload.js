@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('maru', {
   filesRead: (id, token, key) => ipcRenderer.invoke('files:read', String(id).slice(0, 64), String(token).slice(0, 64), typeof key === 'string' ? key.slice(0, 80) : ''),
   filesOpen: (id, token) => ipcRenderer.invoke('files:open', String(id).slice(0, 64), String(token).slice(0, 64)),
   filesReveal: (id, token) => ipcRenderer.invoke('files:reveal', String(id).slice(0, 64), String(token).slice(0, 64)),
+  filesPdfAsset: (kind, name) => ipcRenderer.invoke('files:pdf-asset', kind === 'font' ? 'font' : 'cmap', String(name).slice(0, 80)),
   renameWorkspace: (id, title) => ipcRenderer.invoke('ws:rename', String(id), String(title).slice(0, 400)),
   reorderWorkspace: (id, beforeId) => ipcRenderer.invoke('ws:reorder', String(id), beforeId === null || beforeId === undefined ? null : String(beforeId)),
   onCloseRequest: (cb) => { ipcRenderer.on('ui:close-request', () => cb()); },

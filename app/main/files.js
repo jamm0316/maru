@@ -20,6 +20,25 @@ const home = () => os.homedir();
 
 // ---- 시험·캡처 전용(MARU_APP_UI=readfiles 등 가짜 대화 모드): 임시 폴더에 지어낸 파일을 만든다. 실제 data/ 는 읽지 않는다 ----
 let fakeDir = '';
+// 쪽마다 한 줄(한글은 Adobe-Korea1 CMap 으로, 글꼴을 싣지 않는다)인 작은 PDF. 시험 화면에서 pdf.js 와 CMap 받기 길을 거친다
+function fakePdf(lines) {
+  const objs = []; const n = lines.length; const pageIds = lines.map((_, i) => 5 + i * 2);
+  objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objs[2] = '<< /Type /Pages /Kids [' + pageIds.map((x) => x + ' 0 R').join(' ') + '] /Count ' + n + ' >>';
+  objs[3] = '<< /Type /Font /Subtype /Type0 /BaseFont /HYGoThic-Medium /Encoding /UniKS-UCS2-H /DescendantFonts [4 0 R] >>';
+  objs[4] = '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HYGoThic-Medium /CIDSystemInfo << /Registry (Adobe) /Ordering (Korea1) /Supplement 1 >> /FontDescriptor << /Type /FontDescriptor /FontName /HYGoThic-Medium /Flags 6 /FontBBox [0 -148 1001 880] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >> >>';
+  lines.forEach((t, i) => {
+    let hex = ''; for (const ch of t) hex += ch.charCodeAt(0).toString(16).padStart(4, '0');
+    const body = 'BT /F1 28 Tf 60 700 Td <' + hex + '> Tj ET';
+    objs[pageIds[i]] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ' + (pageIds[i] + 1) + ' 0 R >>';
+    objs[pageIds[i] + 1] = '<< /Length ' + body.length + ' >>\nstream\n' + body + '\nendstream';
+  });
+  let out = '%PDF-1.4\n'; const off = [];
+  for (let i = 1; i < objs.length; i++) { off[i] = out.length; out += i + ' 0 obj\n' + objs[i] + '\nendobj\n'; }
+  const x = out.length; out += 'xref\n0 ' + objs.length + '\n0000000000 65535 f \n';
+  for (let i = 1; i < objs.length; i++) out += String(off[i]).padStart(10, '0') + ' 00000 n \n';
+  return out + 'trailer\n<< /Size ' + objs.length + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF\n';
+}
 function fakeFiles() {
   if (fakeDir) return fakeDir;
   fakeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'maru-files-'));
@@ -29,7 +48,7 @@ function fakeFiles() {
   w('정리.py', 'import csv\n\n\ndef total(path):\n    with open(path) as f:\n        return sum(int(r["금액"].replace(",", "")) for r in csv.DictReader(f))\n');
   w('안내.html', '<!doctype html><html><body style="font-family:sans-serif;padding:16px"><h1>모임 안내</h1><p>목요일 저녁 7시, 도서관 2층.</p><script>document.body.innerHTML="스크립트가 돌면 안 된다"</script></body></html>');
   w('표지.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" rx="12" fill="#2a2a2a"/><text x="24" y="68" font-size="22" fill="#eee">독서 모임</text></svg>');
-  w('회의록.pdf', '%PDF-1.4\n%\u00e2\u00e3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  w('회의록.pdf', fakePdf(['회의록 1쪽: 다음 모임은 목요일', '2쪽: 간식 예산 38,000원', '3쪽: 끝']));
   const lines = ['회의록.pdf', '표지.svg', '안내.html', '정리.py', '간식-예산.csv', '독서모임-발제문.md'].map((n, i) => JSON.stringify({ v: 1, at: Math.floor(Date.now() / 1000) - (6 - i) * 600, tool: 'Write', p: path.join(fakeDir, n) }));
   lines.splice(1, 0, JSON.stringify({ v: 1, at: Math.floor(Date.now() / 1000) - 4000, tool: 'Write', p: path.join(fakeDir, '지운-초안.md') }));
   fakeLog = lines.join('\n') + '\n';
@@ -154,6 +173,12 @@ ipcMain.handle('files:read', async (e, id, tok, key) => {
       return { ...base, kind: 'img', data: 'data:' + (MIME[L.readOpenExt(p)] || 'application/octet-stream') + ';base64,' + r.buf.toString('base64') };
     }
     if (kind === 'card') return { ...base, kind: 'card', why: L.fileSecretName(p) ? 'secret' : '' };
+    if (kind === 'pdf') { // pdf.js 격리 프레임이 그린다(R18). 바이트만 보낸다
+      if (v.st.size > L.PDF_BYTES_MAX) return { ...base, kind: 'card', why: 'big' };
+      const r = await readHead(v.path, L.PDF_BYTES_MAX);
+      if (r.buf.subarray(0, 1024).indexOf('%PDF-') < 0) return { ...base, kind: 'card', why: 'binary' };
+      return { ...base, kind: 'pdf', bytes: new Uint8Array(r.buf.buffer, r.buf.byteOffset, r.buf.length) };
+    }
     const r = await readHead(v.path, L.FILE_TEXT_MAX);
     if (L.fileLooksBinary(r.buf)) return { ...base, kind: 'card', why: 'binary' };
     let text = r.buf.toString('utf8'); if (r.size > r.buf.length) text = text.replace(/\uFFFD$/, '');
@@ -177,4 +202,15 @@ ipcMain.handle('files:reveal', async (e, id, tok) => {
   const v = await judge(w, p); if (!v.ok) return { ok: false, reason: v.reason };
   try { shell.showItemInFolder(v.path); } catch { return { ok: false, reason: 'open' }; }
   return { ok: true };
+});
+// PDF 프레임이 달라는 CMap·표준 글꼴: 이름을 L.pdfAssetName 으로 확인하고 앱에 실린 고정 폴더에서만 읽는다(작업 공간 파일과 무관)
+const PDF_ASSET_DIR = path.join(__dirname, '..', 'renderer', 'vendor', 'pdfjs');
+const pdfAssets = new Map();
+ipcMain.handle('files:pdf-asset', async (e, kind, name) => {
+  const rel = L.pdfAssetName(kind, name); if (!rel) return null;
+  if (pdfAssets.has(rel)) return pdfAssets.get(rel);
+  try {
+    const b = await fs.promises.readFile(path.join(PDF_ASSET_DIR, ...rel.split('/')));
+    const u = new Uint8Array(b.buffer, b.byteOffset, b.length); if (pdfAssets.size < 64) pdfAssets.set(rel, u); return u;
+  } catch { return null; }
 });

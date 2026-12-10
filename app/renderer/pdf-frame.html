@@ -1,0 +1,26 @@
+<!doctype html>
+<!-- @MX:NOTE PDF 를 그리는 격리 프레임의 문서(pdf.js, 스크립트·평가 없음, 바깥 연결 없음) -->
+<!-- @MX:SPEC docs/specs/app-shell.md -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src maru-mm://pdf; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>pdf</title>
+<style>
+html{color-scheme:dark}
+html,body{margin:0;padding:0;background:transparent}
+body{font:12px/1.5 -apple-system,system-ui,sans-serif;color:#9a9a9a}
+#pages{display:flex;flex-direction:column;align-items:center;gap:12px;padding:4px 0 16px}
+.pg{position:relative;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.pg canvas{display:block;width:100%;height:100%}
+#msg{padding:8px 2px}
+</style>
+</head>
+<body>
+<div id="msg"></div>
+<div id="pages"></div>
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="vendor/pdfjs/pdf.worker.min.js"></script>
+<script src="pdf-frame.js"></script>
+</body>
+</html>

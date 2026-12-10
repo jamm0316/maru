@@ -137,6 +137,7 @@ function fileKindOf(name) {
   if (c === 'table') return 'csv';
   if (c === 'image') return 'img';
   if (c === 'html') return 'html';
+  if (c === 'pdf') return 'pdf';
   return 'card';
 }
 // 내용을 보이지 않을 이름(비밀 키·환경 변수 파일)
@@ -481,6 +482,23 @@ function mermaidFrameKey(u) {
 }
 // 격리 프레임 문서의 CSP(응답 머리와 mermaid-frame.html 의 메타가 같은 값). 'self' 는 불투명 출처에서 맞지 않아 체계+호스트로 적는다
 const MERMAID_FRAME_CSP = "default-src 'none'; script-src maru-mm://frame; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+// PDF 격리 프레임(app-shell R18): 정해진 네 주소만 내준다. CMap·표준 글꼴은 주소로 받지 않고 IPC(files:pdf-asset)로 이름만 받는다
+const PDF_FRAME_URLS = new Map([
+  ['maru-mm://pdf/index.html', 'pdf:index.html'],
+  ['maru-mm://pdf/pdf-frame.js', 'pdf:pdf-frame.js'],
+  ['maru-mm://pdf/vendor/pdfjs/pdf.min.js', 'pdf:vendor/pdfjs/pdf.min.js'],
+  ['maru-mm://pdf/vendor/pdfjs/pdf.worker.min.js', 'pdf:vendor/pdfjs/pdf.worker.min.js'],
+]);
+function pdfFrameKey(u) { if (typeof u !== 'string') return null; const k = PDF_FRAME_URLS.get(u); return k === undefined ? null : k; }
+const PDF_FRAME_CSP = "default-src 'none'; script-src maru-mm://pdf; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+const PDF_BYTES_MAX = 50 * 1024 * 1024; // 앱 안에서 그리는 PDF 크기 상한
+// pdf.js 가 달라는 자원 이름: cmap 은 영문·숫자·-·. 의 이름 + .bcmap 을 붙여 cmaps/ 에서, font 는 standard_fonts/ 의 파일 이름 그대로. 경로 마디·숨김 파일은 받지 않는다
+function pdfAssetName(kind, name) {
+  if (typeof name !== 'string' || name.length > 80 || name.includes('/') || name.includes('\\') || name.startsWith('.')) return null;
+  if (kind === 'cmap') { const n = name.endsWith('.bcmap') ? name : name + '.bcmap'; return /^[A-Za-z0-9][A-Za-z0-9._-]*\.bcmap$/.test(n) ? 'cmaps/' + n : null; }
+  if (kind === 'font') return /^[A-Za-z0-9][A-Za-z0-9._-]*\.(pfb|ttf|otf)$/.test(name) ? 'standard_fonts/' + name : null;
+  return null;
+}
 // 서브에이전트 종류 목록(파일마다 하나) -> [{type, count}] (처음 나온 순서)
 const SUB_TYPE_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 function summarizeSubs(types) {
@@ -960,7 +978,7 @@ const api = {
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
-  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, SUB_TYPE_RE, summarizeSubs, validSubFileName,
+  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, PDF_FRAME_URLS, pdfFrameKey, PDF_FRAME_CSP, PDF_BYTES_MAX, pdfAssetName, SUB_TYPE_RE, summarizeSubs, validSubFileName,
   parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
   teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
   RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,

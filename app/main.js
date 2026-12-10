@@ -31,16 +31,20 @@ const MM_FRAME_FILES = {
   'index.html': { file: path.join(__dirname, 'renderer', 'mermaid-frame.html'), type: 'text/html; charset=utf-8', csp: true },
   'mermaid-frame.js': { file: path.join(__dirname, 'renderer', 'mermaid-frame.js'), type: 'text/javascript; charset=utf-8', csp: false },
   'vendor/mermaid.min.js': { file: path.join(__dirname, 'renderer', 'vendor', 'mermaid.min.js'), type: 'text/javascript; charset=utf-8', csp: false },
+  'pdf:index.html': { file: path.join(__dirname, 'renderer', 'pdf-frame.html'), type: 'text/html; charset=utf-8', csp: true },
+  'pdf:pdf-frame.js': { file: path.join(__dirname, 'renderer', 'pdf-frame.js'), type: 'text/javascript; charset=utf-8', csp: false },
+  'pdf:vendor/pdfjs/pdf.min.js': { file: path.join(__dirname, 'renderer', 'vendor', 'pdfjs', 'pdf.min.js'), type: 'text/javascript; charset=utf-8', csp: false },
+  'pdf:vendor/pdfjs/pdf.worker.min.js': { file: path.join(__dirname, 'renderer', 'vendor', 'pdfjs', 'pdf.worker.min.js'), type: 'text/javascript; charset=utf-8', csp: false },
 };
 async function handleMermaidFrame(request) {
   if (request.method !== 'GET') return new Response('', { status: 405, headers: { Allow: 'GET' } });
-  const key = L.mermaidFrameKey(request.url);
+  const key = L.mermaidFrameKey(request.url) || L.pdfFrameKey(request.url); // PDF 프레임(maru-mm://pdf/…)도 정해진 주소만(app-shell R18)
   const ent = key ? MM_FRAME_FILES[key] : null;
   if (!ent) return new Response('', { status: 404 });
   try {
     const body = await fs.promises.readFile(ent.file);
     const headers = { 'Content-Type': ent.type, 'X-Content-Type-Options': 'nosniff' };
-    if (ent.csp) headers['Content-Security-Policy'] = L.MERMAID_FRAME_CSP;
+    if (ent.csp) headers['Content-Security-Policy'] = key.startsWith('pdf:') ? L.PDF_FRAME_CSP : L.MERMAID_FRAME_CSP;
     return new Response(body, { status: 200, headers });
   } catch { return new Response('', { status: 404 }); }
 }

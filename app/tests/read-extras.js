@@ -1055,7 +1055,7 @@ t('답변 속 경로 열기: 통로는 작업 공간 id 와 토큰만 받고, �
 });
 t('만든 파일: 범주·그리기 방식·비밀값 이름(fileCatOf·fileKindOf·fileSecretName)', () => {
   const cases = { 'a/보고서.md': ['doc', 'md'], 'notes.TXT': ['doc', 'text'], 'x.py': ['code', 'text'], 'Makefile': ['code', 'text'], 'cfg.yaml': ['code', 'text'], 'd.csv': ['table', 'csv'], 'd.tsv': ['table', 'csv'],
-    'p.PNG': ['image', 'img'], 'i.svg': ['image', 'img'], 'w.html': ['html', 'html'], 'r.pdf': ['pdf', 'card'], 'k.docx': ['office', 'card'], 'a.bin': ['other', 'card'], 'noext': ['other', 'card'] };
+    'p.PNG': ['image', 'img'], 'i.svg': ['image', 'img'], 'w.html': ['html', 'html'], 'r.pdf': ['pdf', 'pdf'], 'k.docx': ['office', 'card'], 'a.bin': ['other', 'card'], 'noext': ['other', 'card'] };
   for (const [n, [c, k]] of Object.entries(cases)) { assert.strictEqual(L.fileCatOf(n), c, n); assert.strictEqual(L.fileKindOf(n), k, n); }
   for (const n of ['.env', '.env.local', 'server.pem', 'a.key', 'id_rsa', 'id_ed25519.pub', '.netrc', 'credentials.json']) { assert.ok(L.fileSecretName('/x/' + n), n); assert.strictEqual(L.fileKindOf('/x/' + n), 'card', n + ' 은 내용을 보이지 않는다'); }
   for (const n of ['env.md', 'keynote.md', 'a.keys.txt']) assert.ok(!L.fileSecretName(n), n);
@@ -1400,10 +1400,12 @@ t('maru-mm 처리기: 고정 표만 쓰고, 체계 권한은 standard·secure �
   const i = main.indexOf('async function handleMermaidFrame'); assert.ok(i > 0);
   const h = main.slice(i, main.indexOf('// ---- 창 ----', i));
   assert.ok(/request\.method !== 'GET'/.test(h) && /status: 405/.test(h) && /status: 404/.test(h));
-  assert.ok(/L\.mermaidFrameKey\(request\.url\)/.test(h) && /MM_FRAME_FILES\[key\]/.test(h));
-  assert.ok(!/path\.(join|resolve)|new URL|request\.url\s*[+.]|`/.test(h.replace('L.mermaidFrameKey(request.url)', '')), '요청 주소로 경로를 만들지 않는다');
-  assert.ok(/L\.MERMAID_FRAME_CSP/.test(h) && /X-Content-Type-Options/.test(h));
-  assert.deepStrictEqual([...main.slice(main.indexOf('const MM_FRAME_FILES'), i).matchAll(/^  '([^']+)': \{/gm)].map((m) => m[1]), ['index.html', 'mermaid-frame.js', 'vendor/mermaid.min.js']);
+  assert.ok(/L\.mermaidFrameKey\(request\.url\) \|\| L\.pdfFrameKey\(request\.url\)/.test(h) && /MM_FRAME_FILES\[key\]/.test(h));
+  assert.ok(!/path\.(join|resolve)|new URL|request\.url\s*[+.]|`/.test(h.replace('L.mermaidFrameKey(request.url)', '').replace('L.pdfFrameKey(request.url)', '')), '요청 주소로 경로를 만들지 않는다');
+  assert.ok(/L\.MERMAID_FRAME_CSP/.test(h) && /L\.PDF_FRAME_CSP/.test(h) && /X-Content-Type-Options/.test(h));
+  assert.deepStrictEqual([...main.slice(main.indexOf('const MM_FRAME_FILES'), i).matchAll(/^  '([^']+)': \{/gm)].map((m) => m[1]), ['index.html', 'mermaid-frame.js', 'vendor/mermaid.min.js', 'pdf:index.html', 'pdf:pdf-frame.js', 'pdf:vendor/pdfjs/pdf.min.js', 'pdf:vendor/pdfjs/pdf.worker.min.js']);
+  for (const f of ['index.html', 'pdf-frame.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js']) assert.ok(L.pdfFrameKey('maru-mm://pdf/' + f));
+  for (const u of ['maru-mm://pdf/../main.js', 'maru-mm://pdf/cmaps/UniKS-UCS2-H.bcmap', 'maru-mm://frame/pdf-frame.js', 'maru-mm://pdf/index.html?x']) assert.strictEqual(L.pdfFrameKey(u), null, u);
   assert.ok(/session\.defaultSession\.protocol\.handle\('maru-mm', handleMermaidFrame\)/.test(main));
   for (const f of ['index.html', 'mermaid-frame.js', 'vendor/mermaid.min.js']) assert.ok(L.mermaidFrameKey('maru-mm://frame/' + f));
 });
@@ -1479,7 +1481,7 @@ t('mermaid 재사용·테두리·표지·링크 차단·크기 상한: 소스 �
   // 3: 프레임 안 링크 속성을 지우고 클릭을 막는다. main 은 하위 프레임 이동을 전용 주소만 허용한다
   assert.ok(/removeAttribute\('href'\)/.test(fj) && /removeAttribute\('xlink:href'\)/.test(fj) && /removeAttribute\('target'\)/.test(fj) && /stripLinks\(\);/.test(fj));
   assert.ok(/addEventListener\('click', function \(ev\)[\s\S]*closest\('a'\)\) ev\.preventDefault\(\);[\s\S]*\}, true\)/.test(fj), 'capture 단계 click 수신기');
-  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html' && e\.url !== 'about:srcdoc'\) e\.preventDefault\(\); \}/.test(main), '하위 프레임은 mermaid 전용 주소와 미리보기 srcdoc 만');
+  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html' && e\.url !== 'maru-mm:\/\/pdf\/index\.html' && e\.url !== 'about:srcdoc'\) e\.preventDefault\(\); \}/.test(main), '하위 프레임은 mermaid 전용 주소와 미리보기 srcdoc 만');
   assert.ok(/'will-navigate', \(e\) => e\.preventDefault\(\)/.test(main), '최상위 이동 처리는 그대로');
   // 5: 원래 크기보다 커지지 않는다
   assert.ok(/flowchart: \{ htmlLabels: false, useMaxWidth: false \}/.test(fj) && /sequence: \{ useMaxWidth: false \}/.test(fj) && /capSize\(sv\)/.test(fj) && /svg\.style\.maxWidth = '100%'/.test(fj));
