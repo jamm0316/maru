@@ -232,33 +232,69 @@ ipcMain.handle('squads:request-create', (e, text) => {
     return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
   } finally { S.squadAsking = false; }
 });
-// "마루에게 분류 맡기기": 앱이 분류 안 된 기록·할 일 목록(id 포함)을 data/state/sort/snapshot.json 에 쓰고, 고정 문장을 마루 입력줄에 채운다(Enter 는 보내지 않는다).
-// 마루는 prompts/unsorted-sort.md 를 따라 data/state/sort/answer.txt 에 `<id>|<태그/슬러그>` 를 쓴다. 앱은 갱신 때 답을 스냅샷·목록과 대조해 project-ui.json 의 entrySort 에 넣는다(checkSortAnswer).
-// 일지·할 일 파일(셸 소유)은 고치지 않는다. 대상·준비 조건은 "새 프로젝트" 요청과 같다.
+// "마루에게 분류 맡기기": 단추 한 번으로 뒤에서 끝까지 한다(사용자 결정 2026-12-10: 입력줄에 채우지 않고 바로 실행). 마루 세션의 대화·입력줄은 건드리지 않는다.
+// 앱이 분류 안 된 기록·할 일 목록(id 포함)을 data/state/sort/snapshot.json 에 쓰고, 화면 없는 claude -p(도구 없음)에 prompts/unsorted-sort.md 와 목록을 준다.
+// 출력의 `+|태그|슬러그|제목` 줄은 셸의 `maru project add` 로 등록하고(앱은 projects.txt 를 쓰지 않는다, R1), `<id>|…` 줄은 answer.txt 로 둔다.
+// 반영은 갱신 때 checkSortAnswer 가 한다(새로 등록한 프로젝트가 목록에 들어온 뒤). 일지·할 일 파일(셸 소유)은 고치지 않는다.
 const sortDir = () => path.join(ROOT, 'data', 'state', 'sort');
-ipcMain.handle('projects:ask-maru-sort', (e) => {
+const SORT_TIMEOUT_MS = 300000; // claude -p 하드 제한(회고와 같은 5분)
+const SORT_OUT_MAX = 256 * 1024;
+let sortRunning = false; let sortAdded = 0;
+// @MX:WARN 아래 claude -p 에 도구를 주지 않는다(--tools ""). 목록의 글은 데이터이고, 모델은 답 줄만 낸다
+// @MX:REASON 도구를 주면 일지 글에 섞인 문장이 헤드리스 모델에게 파일·명령을 시킬 수 있다
+function runSortModel(bin, prompt) {
+  return new Promise((resolve) => {
+    let out = ''; let done = false; let child = null; let cut = false;
+    const fin = (code) => { // 한도에서 잘렸으면 반쯤 받은 마지막 줄을 버린다(짧아진 슬러그가 다른 프로젝트 키가 되지 않게)
+      if (done) return; done = true; clearTimeout(timer); try { child && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ }
+      resolve({ code, out: cut || out.length >= SORT_OUT_MAX ? out.slice(0, out.lastIndexOf('\n') + 1) : out });
+    };
+    const timer = setTimeout(() => fin(-1), SORT_TIMEOUT_MS);
+    try {
+      const work = path.join(os.homedir(), '.maru-work'); // 저장소 밖 빈 폴더(회고와 같은 곳): 마루 저장소의 CLAUDE.md 를 싣지 않는다
+      fs.mkdirSync(work, { recursive: true, mode: 0o700 });
+      child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+        { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
+      child.stdout.on('data', (d) => { if (out.length < SORT_OUT_MAX) out += d.toString('utf8'); else cut = true; });
+      child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
+      child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
+      child.stdin.end(prompt);
+    } catch { fin(-2); }
+  });
+}
+async function sortInBackground(snap) {
+  const fail = (reason) => WS.sendToRenderer('proj:sorted', { ok: false, reason });
+  const bin = await SYS.resolveClaude();
+  if (!bin) { fail('claude'); return; }
+  const ins = L.readRegular(path.join(ROOT, 'prompts', 'unsorted-sort.md'), 64 * 1024, false);
+  if (!ins || ins.truncated) { fail('run'); return; }
+  const r = await runSortModel(bin, L.buildSortPrompt(ins.text, snap));
+  if (r.code !== 0) { fail('run'); return; }
+  const o = L.parseSortOutput(r.out, new Set(snap.items.map((x) => x.tag)));
+  let added = 0;
+  for (const a of o.adds) { // 셸이 검증·잠금·기록한다(인자 정확히 셋, 고정 argv)
+    const x = await SYS.exec(path.join(ROOT, 'bin', 'maru'), ['project', 'add', a.tag, a.slug, a.title], { timeout: 30000 });
+    if (x.code === 0) added++;
+  }
+  if (!o.answer && !added) { fail('none'); return; }
+  const ans = path.join(sortDir(), 'answer.txt'); const tmp = `${ans}.tmp`;
+  try { fs.writeFileSync(tmp, `${o.answer}\n`, { mode: 0o600 }); fs.renameSync(tmp, ans); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } fail('save'); return; }
+  sortAdded = added;
+  await ST.refresh(); // 새 프로젝트를 목록에 읽은 뒤 checkSortAnswer 가 반영한다
+  checkSortAnswer(); // 다른 갱신이 돌던 중이라 건너뛰었으면 여기서 반영한다(답 파일이 이미 없으면 아무 일도 없다). 그래서 끝날 때 proj:sorted 가 꼭 한 번 오고, 그 뒤에야 다시 누를 수 있다
+}
+ipcMain.handle('projects:ask-maru-sort', async (e) => {
   if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
-  if (S.squadAsking || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
-  S.squadAsking = true;
-  try {
-    const snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list });
-    if (!snap.items.length) return { ok: false, reason: 'empty' };
-    const maru = [wsOf(S.activeId), ...wsOrder()].filter((w, i, a) => w && !w.fx && a.indexOf(w) === i && L.maruEligible(w) && isMaruWs(w));
-    if (!maru.length) return { ok: false, reason: 'no-maru' };
-    const w = maru.find((x) => x.term);
-    if (!w) return { ok: false, reason: 'no-term' };
-    const held = w.readOn === true;
-    if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
-    if (!held && OPEN.agentBusy(w)) return { ok: false, reason: 'agent-busy' };
-    if (!PERSIST || !ROOT) return { ok: false, reason: 'save' }; // 시험·스모크는 실제 data 에 쓰지 않는다
-    try { fs.mkdirSync(sortDir(), { recursive: true, mode: 0o700 }); } catch { return { ok: false, reason: 'save' }; }
-    try { fs.unlinkSync(path.join(sortDir(), 'answer.txt')); } catch { /* 없으면 그만 */ } // 지난 답이 새 목록에 섞이지 않게
-    if (!L.writeJsonAtomic(path.join(sortDir(), 'snapshot.json'), { made: new Date().toISOString(), ...snap }, 'sort-snapshot')) return { ok: false, reason: 'save' };
-    const r = OPEN.deliverPrompt(w, WS.tr('proj.sortAsk.askLine', { n: snap.items.length }));
-    if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
-    WS.activate(w.id);
-    return { ok: true, n: snap.items.length, ...(r.held ? { held: true } : {}) };
-  } finally { S.squadAsking = false; }
+  if (sortRunning) return { ok: false, reason: 'running' };
+  const snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list });
+  if (!snap.items.length) return { ok: false, reason: 'empty' };
+  if (!PERSIST || !ROOT) return { ok: false, reason: 'save' }; // 시험·스모크는 실제 data 에 쓰지 않고 claude 도 띄우지 않는다
+  try { fs.mkdirSync(sortDir(), { recursive: true, mode: 0o700 }); } catch { return { ok: false, reason: 'save' }; }
+  try { fs.unlinkSync(path.join(sortDir(), 'answer.txt')); } catch { /* 없으면 그만 */ } // 지난 답이 새 목록에 섞이지 않게
+  if (!L.writeJsonAtomic(path.join(sortDir(), 'snapshot.json'), { made: new Date().toISOString(), ...snap }, 'sort-snapshot')) return { ok: false, reason: 'save' };
+  sortRunning = true;
+  sortInBackground(snap).catch(() => WS.sendToRenderer('proj:sorted', { ok: false, reason: 'run' })).finally(() => { sortRunning = false; });
+  return { ok: true, n: snap.items.length };
 });
 // 갱신 때 부른다: 답 파일이 있으면 스냅샷과 대조해 반영하고, 답 파일을 지운다. 결과는 화면에 알린다(문장은 앱의 i18n 문구뿐).
 function checkSortAnswer() {
@@ -269,11 +305,12 @@ function checkSortAnswer() {
   const sn = L.readRegular(path.join(sortDir(), 'snapshot.json'), 1024 * 1024, false);
   let snap; try { snap = sn && !sn.truncated ? JSON.parse(sn.text) : null; } catch { snap = null; }
   try { fs.unlinkSync(ans); } catch { /* 다음 갱신에 다시 본다 */ }
-  if (!r || r.truncated || !snap || !Array.isArray(snap.items)) { WS.sendToRenderer('proj:sorted', { ok: false }); return; }
+  if (!r || r.truncated || !snap || !Array.isArray(snap.items)) { sortAdded = 0; WS.sendToRenderer('proj:sorted', { ok: false }); return; }
   ST.loadProjUi();
   const res = L.applySortAnswer(S.projUi, L.parseSortAnswer(r.text), { items: snap.items.filter((x) => x && typeof x.id === 'string' && L.ENTRY_ID_RE.test(x.id) && typeof x.tag === 'string') }, proj.list);
   const c = res ? commitProjUi(res.ui) : { ok: false };
-  WS.sendToRenderer('proj:sorted', c.ok ? { ok: true, moved: res.moved, hidden: res.hidden, skipped: res.skipped } : { ok: false });
+  WS.sendToRenderer('proj:sorted', c.ok ? { ok: true, moved: res.moved, hidden: res.hidden, skipped: res.skipped, added: sortAdded } : { ok: false });
+  sortAdded = 0;
 }
 // "새 프로젝트" 요청: 앱은 projects.txt 를 쓰지 않는다(docs/specs/todos.md R1). 고정 문장을 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
 // 대상과 준비 조건은 "스쿼드 만들기" 요청과 같다. 렌더러는 아무 값도 주지 않는다(이름은 사용자가 입력창에서 이어 적고, 태그·슬러그는 마루가 정한다)

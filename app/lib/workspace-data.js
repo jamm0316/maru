@@ -968,6 +968,30 @@ function parseSortAnswer(text) {
   }
   return { picks: out, bad };
 }
+// 뒤에서 도는 분류(화면 없는 claude -p)에 줄 글: 방법 문서 + 목록(JSON). 목록 안의 `<` 는 이스케이프해 끝 표지를 흉내 내지 못하게 한다
+function buildSortPrompt(instructions, snap) {
+  const body = JSON.stringify({ items: snap && Array.isArray(snap.items) ? snap.items : [], projects: snap && Array.isArray(snap.projects) ? snap.projects : [] }).replace(/</g, '\\u003c');
+  return `${String(instructions || '').trim()}\n\n<snapshot>\n${body}\n</snapshot>\n`;
+}
+const SORT_NEW_MAX = 5; // 한 번에 새로 등록하는 프로젝트 상한
+// 뒤에서 도는 분류의 출력: `<id>|…` 줄은 답 글로 모으고, `+|<태그>|<슬러그>|<제목>` 줄은 새 프로젝트 요청으로 뽑는다(형식이 틀리면 버린다, SORT_NEW_MAX 개까지).
+// 코드 울타리(```)와 그 밖의 줄은 버린다. tags: 목록에 있는 카테고리. 새 프로젝트는 그 카테고리이고 그 키를 쓰는 항목 줄이 있을 때만 남긴다(글에 섞인 문장이 아무 프로젝트나 만들게 하지 않는다).
+// -> { answer, adds: [{ tag, slug, title }] }
+function parseSortOutput(text, tags) {
+  const lines = []; const adds = []; const seen = new Set();
+  for (const raw of String(typeof text === 'string' ? text : '').split('\n')) {
+    const l = raw.replace(/\r$/, '').trim();
+    if (/^j[0-9a-f]{12}\s*\|/.test(l)) { lines.push(l); continue; }
+    const m = /^\+\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*$/.exec(l);
+    if (!m || adds.length >= SORT_NEW_MAX) continue;
+    const [, tag, slug, title] = m;
+    if (!isProjectKey(`${tag}/${slug}`) || seen.has(`${tag}/${slug}`) || title.length > 40 || [tag, slug, title].some((x) => x.startsWith('-'))) continue;
+    seen.add(`${tag}/${slug}`); adds.push({ tag, slug, title });
+  }
+  const used = new Set(lines.map((l) => l.split('|')[1].trim()));
+  const okTag = tags instanceof Set ? (t) => tags.has(t) : () => true;
+  return { answer: lines.join('\n'), adds: adds.filter((a) => okTag(a.tag) && used.has(`${a.tag}/${a.slug}`)) };
+}
 // 답을 스냅샷·지금 목록과 대조해 ui.entrySort 에 넣는다(순수). 스냅샷에 없는 id, 다른 카테고리, 열려 있지 않거나 등록되지 않은 프로젝트는 건너뛴다.
 // -> { ui, moved, hidden, skipped } | null(상한 초과)
 function applySortAnswer(ui, answer, snap, list) {
@@ -1230,7 +1254,7 @@ const api = {
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,
   monthLayout, buildMonthSummary, buildDayGroups, validateProjectState, parseProjectState, readProjectStateFile, projectStateFits, saveProjectState,
-  projectRoot, daysBetween, UNSORTED_RULES_MAX, unsortedRule, entryId, todoId, ENTRY_ID_RE, ENTRY_SORT_MAX, cleanEntrySort, SORT_SNAP_MAX, SORT_ANSWER_MAX_BYTES, unsortedSnapshot, parseSortAnswer, applySortAnswer, makeOwnerOf, cleanUnsorted, uiWithUnsorted, buildProjects, groupProjects, PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, hasOwn, defaultProjectUi, WS_COLLAPSED_MAX,
+  projectRoot, daysBetween, UNSORTED_RULES_MAX, unsortedRule, entryId, todoId, ENTRY_ID_RE, ENTRY_SORT_MAX, cleanEntrySort, SORT_SNAP_MAX, SORT_ANSWER_MAX_BYTES, buildSortPrompt, SORT_NEW_MAX, parseSortOutput, unsortedSnapshot, parseSortAnswer, applySortAnswer, makeOwnerOf, cleanUnsorted, uiWithUnsorted, buildProjects, groupProjects, PROJ_UI_MAX_BYTES, PROJ_UI_MAX_TAGS, PROJ_UI_MAX_PER_TAG, hasOwn, defaultProjectUi, WS_COLLAPSED_MAX,
   validateProjectUi, parseProjectUi, readProjectUiFile, projectUiFits, pruneProjectUi, saveProjectUi, applyOrder, applyProjectUi, moveInOrder, GOTO_MAX,
   visibleProjectKeys, numberTargets, canMerge, canSortInto, stateWithStatus, stateWithTitle, stateWithMerge, ttlCache, MEM_LINE_MAX, MEM_FILE_RE, parseMemoryMeta,
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
