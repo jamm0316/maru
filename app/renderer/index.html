@@ -219,6 +219,7 @@
       <section id="sched-detail" class="proj-detail" role="region" aria-labelledby="sd-title" hidden>
         <div class="pd-top">
           <button type="button" class="btn ghost" id="sd-close" data-i18n="sched.close" data-i18n-aria="sched.close.aria" aria-label="예약 상세 닫기">닫기</button>
+          <button type="button" class="btn ghost" id="sd-edit" data-i18n="sched.edit" data-i18n-aria="sched.edit.aria" aria-label="예약 편집">편집</button>
           <span class="pill" id="sd-state"></span>
         </div>
         <h2 class="pd-title" id="sd-title" tabindex="-1"></h2>
@@ -516,6 +517,26 @@
       <div class="btn-row"><button type="button" class="btn" id="set-recheck" data-i18n="set.recheck">다시 확인</button><button type="button" class="btn ghost" id="set-close" data-i18n="common.close">닫기</button></div></div>
     <div class="rows" id="set-rows" role="list"></div>
     <div class="foot" id="set-foot" data-i18n="set.footer"></div>
+  </div>
+</div>
+
+<!-- 모달: 예약 편집(내용은 renderer.js 가 채운다). 확인 모달보다 앞에 둔다(지우기 확인이 위에 뜬다) -->
+<div class="backdrop" id="dlg-schededit" hidden>
+  <div class="dialog wide se-dlg" role="dialog" aria-modal="true" aria-labelledby="se-title">
+    <h2 class="dlg-title serif" id="se-title" data-i18n="sched.edit.title">예약 편집</h2>
+    <div class="se-body">
+      <div class="field"><label class="lbl" for="se-t" data-i18n="sched.edit.f.title">제목</label><input type="text" id="se-t" class="se-in" autocomplete="off" spellcheck="false"><span class="se-e" id="se-e-title" role="alert"></span></div>
+      <div class="field"><label class="lbl" for="se-c" data-i18n="sched.edit.f.criteria">판정 기준</label><textarea id="se-c" class="se-in" rows="6" spellcheck="false"></textarea><div class="se-meta"><span class="se-e" id="se-e-criteria" role="alert"></span><span class="hint" id="se-count"></span></div></div>
+      <div class="field"><span class="lbl" id="se-l-src" data-i18n="sched.edit.f.sources">받는 주소</span><div class="stack gap8" id="se-sources" role="group" aria-labelledby="se-l-src"></div><span class="se-e" id="se-e-sources" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-src" data-i18n="sched.edit.add.src">주소 추가</button></div>
+      <div class="field"><span class="lbl" id="se-l-lnk" data-i18n="sched.edit.f.links">직접 확인 링크</span><div class="stack gap8" id="se-links" role="group" aria-labelledby="se-l-lnk"></div><span class="se-e" id="se-e-links" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-lnk" data-i18n="sched.edit.add.lnk">링크 추가</button></div>
+      <div class="field"><span class="lbl" id="se-l-trg" data-i18n="sched.edit.f.trigger">트리거</span>
+        <div class="seg" id="se-days" role="group" aria-labelledby="se-l-trg"><button type="button" class="seg-b" data-days="weekdays" data-i18n="sched.edit.days.weekdays">평일마다</button><button type="button" class="seg-b" data-days="daily" data-i18n="sched.edit.days.daily">매일</button></div>
+        <div class="se-times" id="se-times"></div><span class="se-e" id="se-e-times" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-time" data-i18n="sched.edit.add.time">시각 추가</button></div>
+      <label class="tog"><input type="checkbox" role="switch" id="se-enabled"><span data-i18n="sched.enabled">이 예약 켜기</span></label>
+    </div>
+    <div class="hint" id="se-hint" data-i18n="sched.edit.hint">저장하면 이 내용을 승인한 것으로 보고 다음 시각부터 이 정의로 돕니다.</div>
+    <div class="err" id="se-err" role="alert"></div>
+    <div class="se-foot"><button type="button" class="btn ghost se-del" id="se-del" data-i18n="sched.edit.del">예약 삭제</button><span class="se-foot-r"><button type="button" class="btn ghost" id="se-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn primary" id="se-save" data-i18n="sched.edit.save">변경사항 저장</button></span></div>
   </div>
 </div>
 

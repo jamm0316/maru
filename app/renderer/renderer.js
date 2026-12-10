@@ -1263,6 +1263,128 @@
     $('sd-note').textContent = r && r.ok ? '' : T('sched.fail');
     schedSig = ''; await syncSched(); fetchSched(true);
   });
+  // ---- 예약 편집 창: 값은 칸에서 모아 main 에 보내고, 검사는 main 이 다시 한다(오류는 칸 경로로 돌아온다) ----
+  const SE_TYPES = ['lever', 'html', 'sitemap'];
+  let seId = null; let seDays = 'weekdays'; let seBusy = false;
+  function seInput(cls, value, ph, label) {
+    const i = el('input', 'se-in ' + cls); i.type = 'text'; i.value = value || ''; i.autocomplete = 'off'; i.spellcheck = false;
+    if (ph) i.placeholder = T(ph); i.setAttribute('aria-label', T(label || ph || 'sched.edit.f.title'));
+    return i;
+  }
+  function seCell(f, input) { const c = el('div', 'se-cell'); c.dataset.f = f; c.append(input, el('span', 'se-e')); c.lastChild.setAttribute('role', 'alert'); return c; }
+  function seSync() {
+    const n = (id) => $(id).children.length;
+    $('se-add-src').disabled = n('se-sources') >= 8; $('se-add-lnk').disabled = n('se-links') >= 8; $('se-add-time').disabled = n('se-times') >= 3;
+    for (const b of $('se-sources').querySelectorAll('.se-rm')) b.disabled = n('se-sources') <= 1;
+    for (const b of $('se-times').querySelectorAll('.se-rm')) b.disabled = n('se-times') <= 1;
+  }
+  function seRm(label, row) {
+    const b = el('button', 'btn ghost se-rm', T('sched.edit.rm')); b.type = 'button'; b.setAttribute('aria-label', T('sched.edit.rm.aria', { what: label }));
+    b.addEventListener('click', () => { const box = row.parentNode; row.remove(); seSync(); const nx = box.querySelector('input'); (nx || $('se-t')).focus(); });
+    return b;
+  }
+  function seAddSource(v) {
+    v = v || { company: '', type: 'html', url: '', match: '' };
+    const row = el('div', 'se-row');
+    const sel = el('select', 'se-in'); sel.setAttribute('aria-label', T('sched.edit.type.aria'));
+    for (const t of SE_TYPES) { const o = el('option', '', t); o.value = t; sel.append(o); }
+    sel.value = v.type;
+    row.append(seCell('company', seInput('', v.company, 'sched.edit.ph.company')), seCell('type', sel), seCell('url', seInput('', v.url, 'sched.edit.ph.url')), seCell('match', seInput('', v.match, 'sched.edit.ph.match')), seRm(T('sched.edit.f.sources'), row));
+    $('se-sources').append(row); seSync();
+  }
+  function seAddLink(v) {
+    v = v || { company: '', url: '' };
+    const row = el('div', 'se-row lnk');
+    row.append(seCell('company', seInput('', v.company, 'sched.edit.ph.company')), seCell('url', seInput('', v.url, 'sched.edit.ph.url')), seRm(T('sched.edit.f.links'), row));
+    $('se-links').append(row); seSync();
+  }
+  function seAddTime(v) {
+    const c = el('div', 'se-time'); const r = el('div', 'se-time-r');
+    const i = seInput('', v, null, 'sched.edit.time.aria'); i.placeholder = 'HH:MM'; i.maxLength = 5; i.setAttribute('aria-label', T('sched.edit.time.aria', { n: $('se-times').children.length + 1 }));
+    r.append(i, seRm('HH:MM', c)); c.append(r, el('span', 'se-e')); c.lastChild.setAttribute('role', 'alert');
+    $('se-times').append(c); seSync();
+  }
+  function seSetDays(d) { seDays = d; for (const b of $('se-days').children) { const on = b.dataset.days === d; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
+  function seCount() { $('se-count').textContent = T('sched.edit.count', { n: [...$('se-c').value].length, max: 2000 }); }
+  function seCollect() {
+    const val = (row, f) => row.querySelector('[data-f="' + f + '"] .se-in').value;
+    return {
+      title: $('se-t').value, criteria: $('se-c').value, days: seDays, enabled: $('se-enabled').checked,
+      times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
+      sources: [...$('se-sources').children].map((r) => ({ company: val(r, 'company'), type: val(r, 'type'), url: val(r, 'url'), match: val(r, 'match') })),
+      links: [...$('se-links').children].map((r) => ({ company: val(r, 'company'), url: val(r, 'url') })),
+    };
+  }
+  function seClearErrors() {
+    for (const n of $('dlg-schededit').querySelectorAll('.se-e')) n.textContent = '';
+    for (const n of $('dlg-schededit').querySelectorAll('[aria-invalid]')) n.removeAttribute('aria-invalid');
+    $('se-err').textContent = '';
+  }
+  // path: 'title' | 'times.N' | 'sources.N.url' ... -> 그 칸 옆에 「!」와 까닭. 칸을 못 찾으면 그룹 칸 또는 맨 아래에 보인다
+  function seShowErrors(errors) {
+    seClearErrors(); let first = null;
+    for (const er of errors.slice(0, 40)) {
+      const [k, idx, f] = String(er.path).split('.');
+      const reason = ['empty', 'long', 'bad', 'https', 'count', 'dup'].includes(er.reason) ? er.reason : 'shape';
+      const text = '! ' + T('sched.edit.err.' + reason);
+      let input = null; let out = null;
+      if (k === 'title') { input = $('se-t'); out = $('se-e-title'); }
+      else if (k === 'criteria') { input = $('se-c'); out = $('se-e-criteria'); }
+      else if (k === 'days') out = $('se-e-times');
+      else if (k === 'times' && idx !== undefined) { const c = $('se-times').children[Number(idx)]; if (c) { input = c.querySelector('.se-in'); out = c.querySelector('.se-e'); } }
+      else if (k === 'times') out = $('se-e-times');
+      else if ((k === 'sources' || k === 'links') && f !== undefined) { const r = $(k === 'sources' ? 'se-sources' : 'se-links').children[Number(idx)]; const c = r && r.querySelector('[data-f="' + f + '"]'); if (c) { input = c.querySelector('.se-in'); out = c.querySelector('.se-e'); } }
+      else if (k === 'sources' || k === 'links') out = $('se-e-' + k);
+      if (!out) out = $('se-err');
+      if (input) input.setAttribute('aria-invalid', 'true');
+      out.textContent = out.textContent ? out.textContent + ' · ' + text : text;
+      if (!first && input) first = input;
+    }
+    $('se-err').textContent = ($('se-err').textContent ? $('se-err').textContent + ' ' : '') + T('sched.edit.err.summary');
+    if (first) first.focus();
+  }
+  async function openSchedEdit() {
+    const id = schedOpenId; if (!id) return;
+    let f = null; try { f = await window.maru.scheduleEditGet(id); } catch (x) { f = null; }
+    if (!f || id !== schedOpenId) { $('sd-note').textContent = T('sched.fail'); return; }
+    seId = id; seBusy = false; $('se-save').disabled = false; $('se-del').disabled = false;
+    $('se-t').value = f.title; $('se-c').value = f.criteria; $('se-enabled').checked = f.enabled; seCount(); seSetDays(f.days);
+    for (const n of ['se-sources', 'se-links', 'se-times']) $(n).replaceChildren();
+    f.sources.forEach(seAddSource); f.links.forEach(seAddLink); f.times.forEach(seAddTime); seSync();
+    seClearErrors();
+    openModal($('dlg-schededit'), $('se-t'), { closable: () => !seBusy });
+  }
+  async function seSave() {
+    if (seBusy || !seId) return;
+    seBusy = true; $('se-save').disabled = true; seClearErrors();
+    let r = null; try { r = await window.maru.updateSchedule(seId, seCollect()); } catch (x) { r = null; }
+    seBusy = false; $('se-save').disabled = false;
+    if (r && r.ok) { closeModal($('dlg-schededit')); flashNote(T('sched.edit.saved')); schedSig = ''; await syncSched(); fetchSched(true); return; }
+    if (r && r.reason === 'invalid' && Array.isArray(r.errors)) { seShowErrors(r.errors); return; }
+    $('se-err').textContent = T(r && r.reason === 'missing' ? 'sched.edit.err.missing' : r && r.reason === 'store' ? 'sched.edit.err.store' : 'sched.edit.err.fail');
+  }
+  function seDelete() {
+    if (seBusy || !seId) return;
+    const id = seId;
+    askConfirm({
+      title: T('sched.edit.del.title'), note: T('sched.edit.del.note'), okLabel: T('sched.edit.del.ok'),
+      onConfirm: async () => {
+        let r = null; try { r = await window.maru.deleteSchedule(id); } catch (x) { r = null; }
+        if (!r || !r.ok) return { title: T(r && r.reason === 'missing' ? 'sched.edit.err.missing' : 'sched.edit.err.fail') };
+        closeModal($('dlg-schededit')); closeDetail(true); schedSig = ''; syncSched();
+        return { title: T('sched.edit.deleted'), note: '' };
+      },
+    });
+  }
+  $('sd-edit').addEventListener('click', openSchedEdit);
+  $('se-save').addEventListener('click', seSave);
+  $('se-del').addEventListener('click', seDelete);
+  $('se-cancel').addEventListener('click', () => { if (!seBusy) closeModal($('dlg-schededit')); });
+  $('se-add-src').addEventListener('click', () => { seAddSource(); const r = $('se-sources').lastChild; r.querySelector('.se-in').focus(); });
+  $('se-add-lnk').addEventListener('click', () => { seAddLink(); $('se-links').lastChild.querySelector('.se-in').focus(); });
+  $('se-add-time').addEventListener('click', () => { seAddTime(''); $('se-times').lastChild.querySelector('.se-in').focus(); });
+  $('se-c').addEventListener('input', seCount);
+  for (const b of $('se-days').children) b.addEventListener('click', () => seSetDays(b.dataset.days));
   window.maru.onSchedulesChanged(() => syncSched());
   window.maru.onScheduleNote((n) => { if (['saved', 'invalid', 'full', 'store', 'stale'].includes(n.kind)) flashNote(T('sched.note.' + n.kind, { reason: typeof n.reason === 'string' ? n.reason.slice(0, 20) : '' })); });
 
@@ -1298,6 +1420,11 @@
     syncWs().then(poll).then(() => { if (init && init.uiOpen === 'subnew') { const m = wsList.find((w) => w.sub === true); if (m) openSub(m.id, true); } if (init && init.uiOpen === 'project') openFirstProject(); if (init && init.uiOpen === 'day' && typeof init.uiDay === 'string') { devDayOpen = init.uiDayOpen === true; showDay(init.uiDay, 'title'); } if (init && (init.uiOpen === 'memory' || init.uiOpen === 'memgraph')) openMemory(init.uiOpen === 'memgraph' ? 'graph' : 'list'); if (init && init.uiOpen === 'memgraph' && I18N.isLang(init.uiLangSwitch)) setTimeout(() => { lang = init.uiLangSwitch; relabel(); }, 1500); // 시험 전용(MARU_APP_LANGSWITCH): 저장 없이 언어를 바꿔 relabel 경로를 확인
     if (init && init.uiOpen === 'memtoast') memToastShow([{ slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } }, { slug: 'recipe-import-script', type: 'project', name: 'Recipe import script', titles: { ko: '', en: '' } }], 0); // 시험 전용: 지어낸 기억 알림(사라지지 않는다)
     if (init && init.uiOpen === 'sched') syncSched().then(() => openSchedDetail('robot-jobs')); // 시험 전용: 지어낸 예약의 상세를 연 채로 둔다
+    if (init && (init.uiOpen === 'schededit' || init.uiOpen === 'schededit-err')) { // 시험 전용: 상세 위에 편집 창을 연다. -err 는 제목을 비우고 http 주소를 넣어 저장해 본다
+      syncSched().then(() => openSchedDetail('robot-jobs')).then(() => openSchedEdit()).then(() => {
+        if (init.uiOpen === 'schededit-err') { $('se-t').value = ''; $('se-sources').firstChild.querySelector('[data-f="url"] .se-in').value = 'http://careers.example.org/jobs'; return seSave(); }
+      });
+    }
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다
     if (init && init.uiOpen === 'memupd') { memUpdList = [{ at: Date.now() - 240000, item: { slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } } }]; memUpdShow(0); } // 시험 전용(MARU_APP_UI=memupd): 회고 완료 알림(사라지지 않는다)
     if (init && init.uiOpen === 'memgraph' && (init.uiMemZoom || init.uiMemSel || init.uiMemHover)) setTimeout(() => memView.devPose({ zoom: Number(init.uiMemZoom) || 0, sel: init.uiMemSel === true, hover: init.uiMemHover === true }), 600); if (init && init.uiOpen === 'inbox') { setNotifsOpen(true); $('inbox').scrollIntoView({ block: 'end' }); } if (init && (init.uiOpen === 'wsmenu' || init.uiOpen === 'wsrename' || init.uiOpen === 'wsdrag')) openWsDev(init.uiOpen); }); // 시험 전용(MARU_APP_UI=project): 화면 확인용으로 상세를 연 채 둔다

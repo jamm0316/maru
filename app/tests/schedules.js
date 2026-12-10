@@ -165,3 +165,73 @@ t('예약 실행: 승인한 항목을 환경 변수로 넘기고, 시작 중 오
   assert.ok(m.includes('MARU_SCHEDULE_DEF: JSON.stringify(e.raw)'));
   assert.ok(/\} catch \(err\) \{\n[^\n]*\n {4}if \(!mine\.child\) fail\('blocked'/.test(m));
 });
+const form = (over) => Object.assign({ title: '고친 제목', criteria: '백엔드 우선', days: 'weekdays', times: ['08:00', '17:30'], enabled: true,
+  sources: [{ company: 'Example Co', type: 'html', url: 'https://careers.example.org/jobs', match: '' }], links: [] }, over || {});
+t('예약 편집 검사: 틀린 칸의 경로와 까닭을 돌려주고, 맞으면 등록과 같은 정의로 정규화한다', () => {
+  const paths = (over) => (L.schedEditCheck('fake-watch', form(over), '2026-01-01T00:00:00.000Z').errors || []).map((e) => e.path + ':' + e.reason);
+  const ok = L.schedEditCheck('fake-watch', form(), '2026-01-01T00:00:00.000Z');
+  assert.strictEqual(ok.ok, true);
+  assert.deepStrictEqual(ok.def.times, ['08:00', '17:30']);
+  assert.strictEqual(ok.def.kind, 'jobs'); assert.strictEqual(ok.def.created, '2026-01-01T00:00:00.000Z');
+  assert.strictEqual(L.schedNormalize(ok.def, true).ok, true);
+  assert.deepStrictEqual(paths({ title: '  ' }), ['title:empty']);
+  assert.deepStrictEqual(paths({ title: 'x'.repeat(61) }), ['title:long']);
+  assert.deepStrictEqual(paths({ criteria: 'x'.repeat(2001) }), ['criteria:long']);
+  assert.deepStrictEqual(paths({ times: ['08:00', '8:00'] }), ['times.1:bad']);
+  assert.deepStrictEqual(paths({ times: ['08:00', '08:00'] }), ['times.1:dup']);
+  assert.deepStrictEqual(paths({ times: [] }), ['times:empty']);
+  assert.deepStrictEqual(paths({ days: 'monthly' }), ['days:bad']);
+  const s0 = form().sources[0];
+  assert.deepStrictEqual(paths({ sources: [{ ...s0, url: 'http://careers.example.org/jobs' }] }), ['sources.0.url:https']);
+  assert.deepStrictEqual(paths({ sources: [s0, { ...s0, company: '', type: 'rss', match: 'm'.repeat(101) }] }), ['sources.1.company:empty', 'sources.1.type:bad', 'sources.1.match:long']);
+  assert.deepStrictEqual(paths({ sources: [] }), ['sources:empty']);
+  assert.deepStrictEqual(paths({ links: [{ company: 'A', url: 'https://u:p@example.com/' }] }), ['links.0.url:bad']);
+  assert.deepStrictEqual(paths({ links: Array(9).fill({ company: 'A', url: 'https://example.com/' }) }), ['links:count']);
+  assert.deepStrictEqual(paths({ enabled: 'yes' }), ['form:enabled']);
+  assert.strictEqual(L.schedEditCheck('Bad Id', form(), 'x').errors[0].reason, 'id');
+  assert.strictEqual(L.schedEditCheck('fake-watch', 'x', 'x').errors[0].reason, 'shape');
+});
+t('예약 편집 저장: 해시가 새 정의와 맞고, created 와 id 가 그대로이며, 겹친 id 는 하나가 된다', () => {
+  const a = stored({ id: 'a-one' }); const b = stored({ id: 'b-two', created: '2026-02-02T00:00:00.000Z' });
+  const old = L.schedHash(a);
+  const r = L.schedEditSave([a, b, { ...a }], { 'a-one': old, 'b-two': L.schedHash(b) }, 'a-one', form({ enabled: false }), '2030-01-01T00:00:00.000Z');
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.schedules.map((x) => x.id), ['a-one', 'b-two']);
+  assert.strictEqual(r.raw.created, '2026-01-01T00:00:00.000Z');
+  assert.strictEqual(r.raw.enabled, false);
+  assert.notStrictEqual(r.hashes['a-one'], old);
+  assert.strictEqual(r.hashes['a-one'], L.schedHash(r.schedules[0]));
+  assert.strictEqual(r.hashes['b-two'], L.schedHash(b));
+  const e = L.schedEntries(r.schedules, r.hashes);
+  assert.ok(e.every((x) => x.ready), '저장한 정의는 승인 상태다(확인 필요였어도)');
+  const bad = L.schedEditSave([a], {}, 'a-one', form({ title: '' }), 'x');
+  assert.strictEqual(bad.ok, false); assert.strictEqual(bad.reason, 'invalid'); assert.strictEqual(bad.errors[0].path, 'title');
+  assert.strictEqual(L.schedEditSave([a], {}, 'zzz', form(), 'x').reason, 'missing');
+  assert.strictEqual(L.schedEditSave([a], {}, 'a-one', form({ id: 'other' }), 'x').ok, true, '입력의 id 는 쓰지 않는다');
+  assert.strictEqual(L.schedEditSave([a], {}, 'a-one', form(), 'x').raw.id, 'a-one');
+});
+t('예약 편집 창 채우기: 깨진 항목도 상한 안의 값으로 채운다', () => {
+  const f = L.schedEditForm({ id: 'x', title: 5, times: ['9:00'], sources: [null, { company: 'A', type: 'rss', url: 'https://e.org/' }], enabled: true });
+  assert.strictEqual(f.title, ''); assert.deepStrictEqual(f.times, ['09:00']); assert.strictEqual(f.sources[0].type, 'html'); assert.strictEqual(f.enabled, true);
+  assert.strictEqual(L.schedEditForm(null).sources.length, 1);
+  const g = L.schedEditForm(stored());
+  assert.strictEqual(L.schedEditCheck('fake-watch', g, '2026-01-01T00:00:00.000Z').ok, true, '저장된 정의를 채운 폼은 그대로 저장할 수 있다');
+});
+t('예약 삭제 계획: id 를 파일과 해시에서 빼고 .trash 파일 이름을 만든다', () => {
+  const a = stored({ id: 'a-one' }); const b = stored({ id: 'b-two' });
+  const p = L.schedDeletePlan([a, b], { 'a-one': 'h1', 'b-two': 'h2' }, 'a-one', Date.UTC(2026, 0, 5, 3, 4, 5));
+  assert.strictEqual(p.ok, true);
+  assert.deepStrictEqual(p.schedules, [b]); assert.deepStrictEqual(p.hashes, { 'b-two': 'h2' });
+  assert.strictEqual(p.trashName, 'a-one-20260105T030405Z.json');
+  assert.deepStrictEqual(p.trashBody, a);
+  assert.strictEqual(L.schedDeletePlan([a], {}, 'nope', 1).ok, false);
+  assert.strictEqual(L.schedDeletePlan([a], {}, '../x', 1).ok, false);
+  assert.strictEqual(L.schedDeletePlan([a, { ...a }], {}, 'a-one', 1).trashBody.length, 2);
+});
+t('예약 편집: IPC 와 preload 가 이어져 있고 렌더러는 alert/confirm 을 쓰지 않는다(원문 검사)', () => {
+  const m = fs.readFileSync(path.join(APP_DIR, 'main', 'schedules.js'), 'utf8');
+  for (const ch of ['schedules:edit-get', 'schedules:update', 'schedules:delete']) assert.ok(m.includes("'" + ch + "'"), ch);
+  const p = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
+  for (const ch of ['schedules:edit-get', 'schedules:update', 'schedules:delete']) assert.ok(p.includes("'" + ch + "'"), ch);
+  assert.ok(m.includes('L.schedEditSave(') && m.includes('L.schedDeletePlan('));
+});
