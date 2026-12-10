@@ -213,6 +213,18 @@
       </div>
     </section>
 
+    <section class="prev-wrap" id="prev" role="region" data-i18n-aria="prev.aria" aria-label="파일 미리보기" hidden>
+      <div class="prev-top">
+        <div class="prev-h min0"><p class="prev-name" id="prev-name"></p><p class="prev-sub" id="prev-sub"></p></div>
+        <div class="prev-tog" id="prev-tog" hidden><button type="button" class="btn ghost read-x" id="prev-render" aria-pressed="true" data-i18n="prev.render">그려 보기</button><button type="button" class="btn ghost read-x" id="prev-source" aria-pressed="false" data-i18n="prev.source">소스</button></div>
+        <button type="button" class="btn ghost read-x" id="prev-list" aria-pressed="false" data-i18n="prev.list">목록</button>
+        <button type="button" class="btn ghost read-x" id="prev-open" data-i18n="prev.open">기본 앱으로 열기</button>
+        <button type="button" class="btn ghost read-x" id="prev-reveal" data-i18n="prev.reveal">Finder에서 보기</button>
+        <button type="button" class="btn ghost read-x" id="prev-close" data-i18n="prev.close" data-i18n-aria="prev.close.aria" aria-label="미리보기 닫기">닫기</button>
+      </div>
+      <div class="prev-body" id="prev-body" tabindex="0"></div>
+    </section>
+
     <main class="term-wrap" id="term-main">
       <div class="term-bar"><span class="accent">●</span><span id="term-name">maru</span><span id="term-cwd">~</span><span class="right">claude</span><button type="button" id="rc-toggle" class="rc-toggle" role="switch" aria-checked="false" hidden><span class="rc-track" aria-hidden="true"><span class="rc-thumb"></span></span><span class="rc-label"></span></button><button type="button" id="read-toggle" class="read-btn" aria-pressed="false" data-i18n="read.toggle" data-i18n-aria="read.toggle.aria" aria-label="읽기 화면" hidden>읽기 화면</button><button type="button" id="read-back" class="read-btn" data-i18n="read.back" data-i18n-aria="read.back.aria" aria-label="읽기 화면으로 돌아가기" hidden>읽기 화면으로</button></div>
       <div id="terminal"></div>
@@ -317,6 +329,12 @@
           <span class="status-main" id="status-main">대기</span>
           <span class="status-sub" id="status-sub"></span>
         </div>
+      </section>
+
+      <section class="card files-card" data-fold="files" id="files-card" hidden>
+        <div class="head"><h2 class="title"><button type="button" class="fold-b" aria-expanded="true" aria-controls="files-list"><span data-i18n="files.title">만든 파일</span></button></h2><span class="hint" id="files-n"></span></div>
+        <div id="files-list" class="files-list" role="list"></div>
+        <button type="button" class="files-more" id="files-more" hidden></button>
       </section>
 
       <section class="card" data-fold="squad">

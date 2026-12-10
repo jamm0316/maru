@@ -266,6 +266,34 @@ t('busySendVerdict: 붙여넣은 뒤 Enter 를 보낼지 가리는 판단', () =
   assert.deepStrictEqual(v({ boxOk: false, ctx: { ...ctx, ux: 'waiting' } }), { act: 'stop', why: 'waiting' }); // 조건이 깨지면 기다리지 않고 멈춘다
   for (const x of [null, undefined, 5, 'x']) assert.strictEqual(L.busySendVerdict(x).act, 'stop');
 });
+t('queuedNowVerdict: 이미 대기열에 있는 글을 지금 보낼지 가리는 판단(R49)', () => {
+  const ctx = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: true, hooked: true, ux: 'busy', rawState: 'busy', bg: 0, bracketed: true, recAt: 2000, startAt: 1000, dirty: true, openPreAge: Infinity, precompact: false };
+  const base = { elapsedMs: 100, boxOk: true, keyShown: true, ctx, sameWs: true, sameTerm: true };
+  const v = (p) => L.queuedNowVerdict({ ...base, ...p });
+  assert.deepStrictEqual(v({}), { act: 'send' }); // 대기열에 글이 있으면 dirty 는 보지 않는다
+  assert.deepStrictEqual(v({ keyShown: false }), { act: 'wait' }); assert.deepStrictEqual(v({ boxOk: false }), { act: 'wait' });
+  assert.deepStrictEqual(v({ keyShown: false, elapsedMs: 1500 }), { act: 'stop', why: 'gone' });
+  assert.deepStrictEqual(v({ boxOk: false, elapsedMs: 1500 }), { act: 'stop', why: 'box' });
+  assert.deepStrictEqual(v({ sameWs: false }), { act: 'stop', why: 'invalid' }); assert.deepStrictEqual(v({ sameTerm: false }), { act: 'stop', why: 'invalid' });
+  assert.deepStrictEqual(v({ ctx: { ...ctx, ux: 'waiting' } }), { act: 'stop', why: 'waiting' }); // 확인 창에는 키를 쓰지 않는다
+  assert.deepStrictEqual(v({ ctx: { ...ctx, ux: 'idle', rawState: 'idle' } }), { act: 'stop', why: 'gone' }); // 턴이 끝났다: 대기열의 글은 저절로 간다
+  assert.deepStrictEqual(v({ ctx: { ...ctx, openPreAge: 10 } }), { act: 'wait' }); // 도구를 막 부르는 중: 잠시 기다린다
+  assert.deepStrictEqual(v({ ctx: { ...ctx, openPreAge: 10 }, elapsedMs: 1500 }), { act: 'stop', why: 'unsure' });
+  assert.deepStrictEqual(v({ ctx: { ...ctx, claudeUp: false } }), { act: 'stop', why: 'unsure' });
+  for (const x of [null, undefined, 5, 'x']) assert.deepStrictEqual(L.queuedNowVerdict(x), { act: 'stop', why: 'invalid' });
+  // main: 화면을 받은 같은 틱에서 판정하고 Ctrl+X Ctrl+S 만 쓴다(새 글은 쓰지 않는다)
+  const rs = srcText('main/read-send.js'); const i0 = rs.indexOf('async function readSendQueuedNow('); const i1 = rs.indexOf("ipcMain.handle('read:send-queued'", i0);
+  assert.ok(i0 > 0 && i1 > i0); const body = rs.slice(i0, i1);
+  const vq = body.indexOf('L.queuedNowVerdict('); const kw = body.indexOf('term.write(L.READ_NOW_KEY)');
+  assert.ok(vq > body.indexOf('await readSnapOf(w)') && kw > vq && body.indexOf('await', vq) > kw, '판정과 쓰기 사이에 await 가 없다');
+  assert.strictEqual(body.split('term.write(').length - 1, 1, '쓰는 곳은 지금 보내기 키 한 곳뿐');
+  // 렌더러: 단추, 빈 입력창의 Cmd/Ctrl+Enter, 입력창 안내
+  const ren = srcText('renderer/renderer-read.js');
+  assert.ok(ren.includes("T(readQueueSending ? 'read.queue.sending' : 'read.queue.now')") && ren.includes('window.maru.readSendQueued(id)'));
+  assert.ok(/opts\.now === true && readQueueOn && readTa\.value\.trim\(\) === ''[^\n]*readSendQueued\(\); return;/.test(ren));
+  assert.ok(/'read\.input\.phqueuec'\) : T\('read\.input\.ph'\); if \(readTa\.placeholder !== ph\) readTa\.placeholder = ph;/.test(ren) && ren.includes("'queuekey' : 'queuekeyc'")); // placeholder 를 넣는 문장이 주석에 묻히지 않는다
+  assert.ok(srcText('preload.js').includes("readSendQueued: (id) => ipcRenderer.invoke('read:send-queued'"));
+});
 t('nowSendVerdict·queueKeyShown: 지금 보내기 키를 쓸지 가리는 판단', () => {
   const ctx = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: true, hooked: true, ux: 'busy', rawState: 'busy', bg: 0, bracketed: true, recAt: 2000, startAt: 1000, dirty: false, openPreAge: Infinity, precompact: false };
   const base = { elapsedMs: 100, boxOk: true, keyShown: true, ctx, sameWs: true, sameTerm: true, ptyInN: 7, queuedInN: 7 };
@@ -618,7 +646,7 @@ t('Esc 로 끊은 턴: 직전에 보낸 글을 읽기 입력창에 되돌린다(
   assert.strictEqual(L.escBackView(now - 5000, now, false, '글'), null); // 끊긴 것으로 확인되지 않았다
   assert.strictEqual(L.escBackView(now - L.ESC_BACK_MS - 1, now, true, '글'), null); // 오래됐다
   assert.strictEqual(L.escBackView(0, now, true, '글'), null); assert.strictEqual(L.escBackView(now, now, true, null), null); assert.strictEqual(L.escBackView(now, now, true, '  '), null);
-  assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(L.READ_SEND_MAX + 5)).text.length, L.READ_SEND_MAX);
+  assert.strictEqual(L.escBackView(now, now, true, 'x'.repeat(200000)).text.length, 200000); // 길이 상한 없음: 자르지 않는다
   const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   assert.ok(main.includes("const back = clean ? talkLastUserTextOf(w) : null;") && main.includes('return back ? { ok: true, restored: back } : { ok: true };'), '읽기 화면 멈추기: 상자가 비었어도 직전 글을 돌려준다');
   assert.ok(main.includes('eb: w.id === S.activeId && w.term ? SYS.escBackOf(w, now) : null') && main.includes('L.escInterrupted(ST.readAgentState(w), w.escAt, now)'));
@@ -1035,7 +1063,7 @@ t('보낸 직후 스크롤: 위를 읽고 있었어도 맨 아래로 가고, 휠
   assert.ok(ren.includes('const force = readForceBottom || readTail || Date.now() < readSentUntil;') && ren.includes('readBody.scrollTop = near || force ? readBody.scrollHeight : top;'));
   assert.ok(ren.includes('function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000;'), '보낸 작업 공간을 보고 있을 때만');
   assert.ok(ren.includes("readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });"));
-  assert.strictEqual(ren.split('readSentScroll(id);').length - 1, 3, '입력창 보내기, 맡아 둔 글 보내기, 맡아 둔 명령 보내기 세 곳');
+  assert.strictEqual(ren.split('readSentScroll(id);').length - 1, 4, '입력창 보내기, 맡아 둔 글 보내기, 맡아 둔 명령 보내기, 대기열의 글 지금 보내기(R49) 네 곳');
 });
 t('슬래시 목록: 글 중간의 /낱말 조각 찾기·채우기(순수)', () => {
   assert.deepStrictEqual(L.slashTokenAt('/com', 4), { start: 0, end: 4, q: 'com', whole: true });

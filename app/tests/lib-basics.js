@@ -257,11 +257,10 @@ t('읽기 화면 파일 놓기: 경로 글·받는 상태·분류·끼워 넣기
   { const r = ins('abcd', 1, 3, '"/a"'); assert.strictEqual(r.value.slice(1, 3), 'bc'); assert.strictEqual(r.value, 'abcd'.slice(0, r.at) + r.put + 'abcd'.slice(r.at), 'at·put 으로 value 를 다시 만들 수 있다(execCommand 입력용)'); }
   assert.deepStrictEqual(ins('abc ', 0, 4, 'x'), { ok: true, value: 'abc x ', at: 4, put: 'x ', caret: 6 }, '전체 선택이 공백으로 끝나면 공백을 더하지 않는다');
   assert.strictEqual(ins('x', NaN, undefined, '"/a"').value, 'x "/a" ', '자리가 틀리면 끝');
-  const max = L.READ_SEND_MAX;
-  assert.strictEqual(ins('a'.repeat(max - 5), max - 5, max - 5, '"/a"').ok, false, '앞 공백+글+뒤 공백까지 센다');
-  assert.strictEqual(ins('a'.repeat(max - 6), max - 6, max - 6, '"/a"').ok, true);
-  assert.strictEqual(ins('', 0, 0, 'b'.repeat(max)).reason, 'toolong');
-  assert.strictEqual(ins('', 0, 0, '"/ab"', ['c'.repeat(max - 3)]).reason, 'toolong', '카드 글까지 합쳐');
+  const big = 200000; // 길이 상한 없음(READ_SEND_MAX = Infinity)
+  assert.strictEqual(L.READ_SEND_MAX, Infinity);
+  assert.strictEqual(ins('a'.repeat(big), big, big, '"/a"').ok, true, '긴 글에도 넣는다');
+  assert.strictEqual(ins('', 0, 0, '"/ab"', ['c'.repeat(big)]).ok, true, '카드 글까지 합쳐도 막지 않는다');
   assert.strictEqual(ins('', 0, 0, '"/a\nb"').reason, 'invalid'); assert.strictEqual(ins('', 0, 0, '').reason, 'invalid'); assert.strictEqual(ins('', 0, 0, '"/a\x1b"').reason, 'invalid');
   // 배선(정적): main 은 글만 돌려주고 터미널·표지를 건드리지 않는다
   const mainSrc = srcText('main.js'); const renSrc = srcText('renderer/renderer.js');
@@ -1764,7 +1763,7 @@ t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
   assert.deepStrictEqual(L.parseSideFold('["inbox","todo","nope","todo",3]'), ['todo', 'inbox']); // 아는 이름만, 정해진 순서로
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   const folds = [...html.matchAll(/data-fold="([a-z-]+)"/g)].map((m) => m[1]);
-  assert.deepStrictEqual(folds, ['squad', 'todo', 'skills', 'inbox']);
+  assert.deepStrictEqual(folds, ['files', 'squad', 'todo', 'skills', 'inbox']);
   for (const f of folds) assert.ok(L.SIDE_FOLD_IDS.includes(f), f);
   assert.ok(/id="cal-group" class="[^"]*fold-keep/.test(html), '오늘 할 일을 접어도 일정은 남는다');
   const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');

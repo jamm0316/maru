@@ -39,24 +39,25 @@ const READ_OPEN_TOKENS_MAX = 300;
 function readOpenExt(p) { const b = String(p).split('/').pop(); const i = b.lastIndexOf('.'); return i > 0 && i < b.length - 1 ? b.slice(i + 1).toLowerCase() : ''; }
 // 글 속 코드 조각이 파일 경로 후보인지 본다. 후보면 경로 글(끝의 :줄번호 를 뗀 것), 아니면 빈 글
 // 제어 문자·방향 바꿈 문자·주소(://)·셸 기호가 있으면 후보가 아니다
-function readPathCand(v) {
+function readPathCand(v, wide) {
   if (typeof v !== 'string') return '';
   const s = v.trim().replace(/:\d+(?:[-:]\d+)?$/, '');
   if (s.length < 3 || [...s].length > 512) return '';
   if (/[\u0000-\u001F\u007F-\u009F\u2028\u2029\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/.test(s)) return '';
   if (s.includes('://') || s.startsWith('-') || s.endsWith('/') || /[*?<>|"`$\\]/.test(s)) return '';
-  return READ_OPEN_EXTS.includes(readOpenExt(s)) ? s : '';
+  if (READ_OPEN_EXTS.includes(readOpenExt(s))) return s;
+  return wide === true && fileCatOf(s) !== 'other' ? s : ''; // wide: 미리보기 범주의 확장자도 받는다(누르면 앱 안 미리보기, 바깥 앱은 READ_OPEN_EXTS 만)
 }
 // 답변(assistant) 블록 안의 코드 조각 가운데 경로 후보인 것을 모은다 -> [{ piece, cand }]
 // 최근 답변부터 보고, 서로 다른 경로 글이 max 개가 되면 새 경로 글은 받지 않는다(같은 글의 조각은 계속 받는다)
 // piece 는 원래 조각 객체다(호출자가 토큰을 붙인다). 사용자 말은 보지 않는다
-function readPathPieces(items, max) {
+function readPathPieces(items, max, wide) {
   const out = []; const lim = Number.isInteger(max) && max > 0 ? max : READ_OPEN_MAX; let seen = 0; const cands = new Set();
   const visit = (n, depth) => {
     if (!n || typeof n !== 'object' || depth > 10 || seen++ > 20000) return;
     if (Array.isArray(n)) { for (const x of n) visit(x, depth + 1); return; }
     if (n.s === 'c' && typeof n.v === 'string') {
-      const cand = readPathCand(n.v);
+      const cand = readPathCand(n.v, wide === true);
       if (!cand || (!cands.has(cand) && cands.size >= lim)) return;
       cands.add(cand); out.push({ piece: n, cand }); return;
     }
@@ -64,6 +65,23 @@ function readPathPieces(items, max) {
   };
   if (Array.isArray(items)) for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it && it.role === 'assistant' && Array.isArray(it.blocks)) visit(it.blocks, 0); }
   return out;
+}
+// 화면 블록(surface)의 sub 글과 kv 값 가운데 경로 글 하나뿐인 것 -> [{ obj, key, cand }] (호출자가 obj[key] 에 토큰을 붙인다: sub -> subO, kv 값 -> o)
+function surfPathSlots(items, max) {
+  const out = []; const lim = Number.isInteger(max) && max > 0 ? max : READ_OPEN_MAX;
+  if (!Array.isArray(items)) return out;
+  for (let i = items.length - 1; i >= 0 && out.length < lim; i--) {
+    const it = items[i]; if (!it || it.role !== 'assistant' || !Array.isArray(it.blocks)) continue;
+    for (const b of it.blocks) {
+      if (!b || b.t !== 'surface') continue;
+      if (typeof b.sub === 'string') { const c = readPathCand(b.sub, true); if (c) out.push({ obj: b, key: 'subO', cand: c }); }
+      for (const p of Array.isArray(b.parts) ? b.parts : []) {
+        if (!p || p.t !== 'kv' || !Array.isArray(p.items)) continue;
+        for (const s of p.items) { if (s && typeof s.v === 'string') { const c = readPathCand(s.v, true); if (c) out.push({ obj: s, key: 'o', cand: c }); } }
+      }
+    }
+  }
+  return out.slice(0, lim);
 }
 // 토큰 표에 새 토큰을 넣는다. 꽉 찼으면 가장 오래된 것부터 버린다(Map 은 넣은 순서를 지킨다)
 function readOpenTokPut(byCand, byTok, cand, tok, max) {
@@ -86,6 +104,175 @@ function readOpenVerdict({ lst, st, real, baseReal, uid } = {}) {
     return { ok: true, path: real };
   } catch { return { ok: false, reason: 'no-file' }; }
 }
+// ---- 만든 파일 목록과 미리보기(순수). 출처는 훅이 적은 <세션>.files.jsonl 하나다(app-shell R18) ----
+// 미리보기 범주: 확장자 -> 범주. doc(md·글), code(코드·설정), table(csv·tsv), image(그림), html, pdf, office, other
+const FILE_CAT_EXTS = {
+  doc: ['md', 'markdown', 'mdx', 'txt', 'text', 'log', 'rst', 'adoc'],
+  code: ['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'py', 'sh', 'bash', 'zsh', 'fish', 'rb', 'go', 'rs', 'java', 'kt', 'kts', 'swift', 'm', 'mm', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'sql', 'json', 'jsonl', 'jsonc', 'yaml', 'yml', 'toml', 'ini', 'cfg', 'conf', 'css', 'scss', 'less', 'xml', 'plist', 'gradle', 'properties', 'lua', 'r', 'pl', 'vue', 'svelte', 'dart', 'scala', 'ex', 'exs', 'tf', 'graphql', 'proto', 'diff', 'patch', 'applescript'],
+  table: ['csv', 'tsv'],
+  image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'],
+  html: ['html', 'htm'],
+  pdf: ['pdf'],
+  office: ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'key', 'pages', 'numbers', 'hwp', 'hwpx', 'rtf'],
+};
+const FILE_CATS = ['doc', 'code', 'table', 'image', 'html', 'pdf', 'office', 'other'];
+const FILE_TEXT_MAX = 1024 * 1024; // 글 파일은 앞 1MB 까지 읽는다
+const FILE_IMG_MAX = 10 * 1024 * 1024; // 그림은 10MB 까지
+const FILE_CSV_ROWS = 2000; // csv 는 2000줄까지 표로
+const FILE_LIST_MAX = 200; // 목록 줄 수 상한(훅도 200개만 남긴다)
+const FILE_LOG_MAX = 1024 * 1024; // 목록 기록 파일을 읽는 크기 상한
+// 이름에 확장자가 없지만 글로 볼 이름
+const FILE_TEXT_NAMES = ['makefile', 'dockerfile', 'readme', 'license', 'gemfile', 'procfile', '.gitignore', '.editorconfig'];
+function fileCatOf(name) {
+  const b = String(name || '').split('/').pop(); const e = readOpenExt(b);
+  for (const c of FILE_CATS) if (FILE_CAT_EXTS[c] && FILE_CAT_EXTS[c].includes(e)) return c;
+  return FILE_TEXT_NAMES.includes(b.toLowerCase()) ? 'code' : 'other';
+}
+// 미리보기에서 그리는 방식: md | text | csv | img | html | card. 비밀값이 든 것 같은 이름은 늘 card
+function fileKindOf(name) {
+  if (fileSecretName(name)) return 'card';
+  const c = fileCatOf(name); const e = readOpenExt(name);
+  if (c === 'doc') return e === 'md' || e === 'markdown' || e === 'mdx' ? 'md' : 'text';
+  if (c === 'code') return 'text';
+  if (c === 'table') return 'csv';
+  if (c === 'image') return 'img';
+  if (c === 'html') return 'html';
+  if (c === 'pdf') return 'pdf';
+  if (c === 'office' && (OFFICE_QL_EXTS.includes(e) || OFFICE_TU_EXTS.includes(e))) return 'office';
+  return 'card';
+}
+// 내용을 보이지 않을 이름(비밀 키·환경 변수 파일)
+function fileSecretName(name) {
+  const b = String(name || '').split('/').pop().toLowerCase();
+  return /^\.env(\..*)?$/.test(b) || /\.(pem|key|p12|pfx|keychain|kdbx|ovpn|gpg|asc)$/.test(b) || /^id_(rsa|dsa|ecdsa|ed25519)/.test(b) || ['.netrc', '.npmrc', '.pypirc', 'credentials', 'credentials.json', '.git-credentials', 'secrets.json', 'service-account.json'].includes(b);
+}
+// 작업 공간 밖 파일을 열어도 되는지: 홈 폴더 안이고 비밀 폴더 밑이 아니다(realpath 로 본다)
+const FILE_DENY_DIRS = ['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.config/gh', '.config/gcloud', 'Library/Keychains', 'Library/Cookies', 'Library/Mail', 'Library/Messages'];
+function fileDenied(real, home) {
+  if (typeof real !== 'string' || typeof home !== 'string' || home.length < 2) return false;
+  const h = home.endsWith('/') ? home : home + '/';
+  return FILE_DENY_DIRS.some((d) => real === h + d || real.startsWith(h + d + '/'));
+}
+function fileOutsideOk(real, home) {
+  if (typeof real !== 'string' || typeof home !== 'string' || home.length < 2) return false;
+  return pathInside(real, home) && !fileDenied(real, home);
+}
+// 열어도 되는지 판정(순수): 링크·폴더·남의 소유를 거부하고, 작업 공간 안이거나 fileOutsideOk 이면 통과
+function fileOpenVerdict({ lst, st, real, baseReal, home, uid } = {}) {
+  try {
+    if (!lst || !st || typeof real !== 'string' || !real.startsWith('/')) return { ok: false, reason: 'no-file' };
+    if (typeof lst.isSymbolicLink === 'function' && lst.isSymbolicLink()) return { ok: false, reason: 'link' };
+    if (typeof st.isFile !== 'function' || !st.isFile()) return { ok: false, reason: 'no-file' };
+    if (!Number.isInteger(uid) || st.uid !== uid) return { ok: false, reason: 'owner' };
+    const inside = pathInside(real, baseReal);
+    if (fileDenied(real, home)) return { ok: false, reason: 'secret' }; // 비밀 폴더는 작업 공간 안이어도(작업 공간이 홈일 때) 막는다
+    if (!inside && !fileOutsideOk(real, home)) return { ok: false, reason: 'outside' };
+    return { ok: true, path: real, out: !inside };
+  } catch { return { ok: false, reason: 'no-file' }; }
+}
+// 훅 기록(<세션>.files.jsonl) 글 -> [{ p, at, tool }] 새것부터, 같은 경로는 한 줄(가장 새 줄의 값)
+function filesFromLog(text, max) {
+  const lim = Number.isInteger(max) && max > 0 ? max : FILE_LIST_MAX; const by = new Map();
+  if (typeof text !== 'string') return [];
+  for (const ln of text.split('\n')) {
+    if (!ln || ln.length > 4096) continue;
+    let o; try { o = JSON.parse(ln); } catch { continue; }
+    if (!o || typeof o !== 'object' || typeof o.p !== 'string' || !o.p.startsWith('/') || o.p.length > 1024 || /[\u0000-\u001F\u007F-\u009F\u2028\u2029\u202A-\u202E\u2066-\u2069]/.test(o.p)) continue;
+    const at = Number.isFinite(o.at) ? o.at : 0; const tool = typeof o.tool === 'string' ? o.tool.slice(0, 40) : '';
+    by.delete(o.p); by.set(o.p, { p: o.p, at, tool });
+  }
+  return [...by.values()].reverse().slice(0, lim);
+}
+// 폴더 경로를 짧게: 홈은 ~ 로, 마지막 두 마디만 남기고 앞은 …
+function fileShortDir(dir, home) {
+  let d = String(dir || '');
+  if (typeof home === 'string' && home.length > 1 && (d === home || d.startsWith(home.endsWith('/') ? home : home + '/'))) d = '~' + d.slice(home.replace(/\/$/, '').length);
+  const parts = d.split('/').filter(Boolean);
+  if (parts.length <= 3) return d || '/';
+  return '…/' + parts.slice(-2).join('/');
+}
+// 고친 시각 표시: 오늘이면 「14:02」, 아니면 「12/9」
+function fileTimeLabel(ms, nowMs) {
+  if (!Number.isFinite(ms) || ms <= 0) return '';
+  const d = new Date(ms); const n = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()); const p2 = (x) => String(x).padStart(2, '0');
+  if (d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate()) return p2(d.getHours()) + ':' + p2(d.getMinutes());
+  return (d.getMonth() + 1) + '/' + d.getDate();
+}
+function fileSizeLabel(n) {
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n < 1024) return n + 'B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + 'KB';
+  return (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + 'MB';
+}
+// csv·tsv 글 -> { rows: [[칸]], more }. 따옴표 안의 구분자·줄바꿈·"" 를 다룬다. 열은 40개까지
+function csvRows(text, sep, maxRows) {
+  const lim = Number.isInteger(maxRows) && maxRows > 0 ? maxRows : FILE_CSV_ROWS; const d = sep === '\t' ? '\t' : ',';
+  const rows = []; let row = []; let cell = ''; let q = false; const s = String(text || '').replace(/^﻿/, '');
+  const push = () => { row.push(cell); cell = ''; };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; continue; }
+    if (c === '"' && cell === '') { q = true; continue; }
+    if (c === d) { push(); continue; }
+    if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; push(); rows.push(row.slice(0, 40)); row = []; if (rows.length >= lim) return { rows, more: i < s.length - 1 }; continue; }
+    cell += c;
+  }
+  if (cell !== '' || row.length) { push(); rows.push(row.slice(0, 40)); }
+  return { rows, more: false };
+}
+// 글에 NUL 이 있으면 이진 파일로 본다(앞 8KB)
+function fileLooksBinary(buf) {
+  if (!buf || typeof buf.length !== 'number') return false;
+  const n = Math.min(buf.length, 8192); for (let i = 0; i < n; i++) if (buf[i] === 0) return true;
+  return false;
+}
+// html 미리보기 iframe 에 앞붙이는 CSP(스크립트·바깥 연결 없음, 그림은 data: 만)
+const FILE_HTML_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; media-src data:";
+function fileHtmlDoc(html) { return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + FILE_HTML_CSP + '">' + String(html || ''); }
+// ---- 오피스 문서(app-shell R18): 맥 Quick Look(qlmanage -p) 이 만든 html 을 한 장으로 묶어 sandbox 틀에 그린다 ----
+// qlmanage 로 바꾸는 확장자와 textutil 로 바꾸는 확장자. 나머지 오피스(pages·numbers·key·hwp…)는 카드로 둔다
+const OFFICE_QL_EXTS = ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt'];
+const OFFICE_TU_EXTS = ['rtf'];
+const OFFICE_BYTES_MAX = 50 * 1024 * 1024; // 원본 크기 상한
+const OFFICE_HTML_MAX = 20 * 1024 * 1024; // 묶은 html 크기 상한(첨부 그림 포함)
+const OFFICE_TIMEOUT_MS = 10000; // 변환 한 번의 시간 한도(qlmanage 는 스스로 끝나지 않을 때가 있다)
+const OFFICE_SHEETS_MAX = 50;
+const QL_ATT_RE = /^Attachment\d{1,4}\.(css|html|png|jpe?g|gif|webp|svg|bmp|tiff?)$/;
+function qlAttName(n) { return typeof n === 'string' && QL_ATT_RE.test(n) ? n : null; }
+const HTML_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function htmlUnesc(t) { return String(t).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => { if (e[0] === '#') { const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; } const v = HTML_ENT[e.toLowerCase()]; return v === undefined ? m : v; }); }
+// 시트 문서(xlsx): Preview.html 의 탭(<div class="TabHeader">이름</div><a href="AttachmentN.html">) 에서 이름과 파일을 읽는다. 탭이 없으면 빈 배열
+function qlSheetTabs(html) {
+  const out = []; const re = /<div class="TabHeader">([\s\S]{0,400}?)<\/div>\s*<a href="(Attachment\d{1,4}\.html)"/g; let m;
+  while ((m = re.exec(String(html || ''))) && out.length < OFFICE_SHEETS_MAX) {
+    const name = htmlUnesc(m[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim().slice(0, 80);
+    out.push({ name: name || String(out.length + 1), file: m[2] });
+  }
+  return out;
+}
+// Quick Look html 한 장을 스스로 선 문서로 만든다: script 는 지우고, 첨부 css 는 <style> 로, 첨부 그림은 data: 주소로 바꾼다.
+// att: 첨부 이름 -> { css: 글 } | { data: 'data:image/…' }. 모르는 상대 주소와 cid: 주소는 비운다(바깥으로 나가지 않는다)
+function qlInline(html, att) {
+  const a = att && typeof att === 'object' ? att : {};
+  const get = (n) => (qlAttName(n) && Object.prototype.hasOwnProperty.call(a, n) ? a[n] : null);
+  const cssFix = (css) => String(css).replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (m0, q, u) => { if (/^data:image\//i.test(u.trim())) return m0; const g = get(u.trim()); return g && g.data ? 'url("' + g.data + '")' : 'none'; }).replace(/</g, '\\3c ');
+  let h = String(html || '');
+  h = h.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<script\b[^>]*>/gi, '');
+  h = h.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  h = h.replace(/<link\b[^>]*>/gi, (tag) => { const m = /href\s*=\s*"([^"]*)"/i.exec(tag); const g = m ? get(m[1]) : null; return g && typeof g.css === 'string' ? '<style>' + cssFix(g.css) + '</style>' : ''; });
+  h = h.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (m0, at, css) => '<style' + at + '>' + cssFix(css) + '</style>');
+  h = h.replace(/<base\b[^>]*>/gi, '');
+  h = h.replace(/\s(src|href|background|srcset|action|poster|data)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m0, k, v) => {
+    const u = (v[0] === '"' || v[0] === "'" ? v.slice(1, -1) : v).trim(); const g = get(u);
+    if (g && g.data) return ' ' + k + '="' + g.data + '"';
+    return /^(#|data:image\/)/i.test(u) && !/["'<>]/.test(u) ? ' ' + k + '="' + u + '"' : '';
+  });
+  h = h.replace(/<iframe\b[\s\S]*?<\/iframe\s*>/gi, '');
+  return h;
+}
+// 미리보기 칸을 대화 칸 옆에 둘지 덮을지: 대화 칸이 360px 아래로 줄면 덮는다
+const PREV_W_DEF = 480; const PREV_W_MIN = 360; const PREV_READ_MIN = 360;
+function prevOver(readW, prevW) { return !(Number.isFinite(readW) && Number.isFinite(prevW)) || readW - prevW - 12 < PREV_READ_MIN; }
 function validOpenToken(t) { return typeof t === 'string' && /^[0-9a-f]{24}$/.test(t); }
 function readOpenFailKey() { return 'read.open.fail'; }
 
@@ -337,6 +524,23 @@ function mermaidFrameKey(u) {
 }
 // 격리 프레임 문서의 CSP(응답 머리와 mermaid-frame.html 의 메타가 같은 값). 'self' 는 불투명 출처에서 맞지 않아 체계+호스트로 적는다
 const MERMAID_FRAME_CSP = "default-src 'none'; script-src maru-mm://frame; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+// PDF 격리 프레임(app-shell R18): 정해진 네 주소만 내준다. CMap·표준 글꼴은 주소로 받지 않고 IPC(files:pdf-asset)로 이름만 받는다
+const PDF_FRAME_URLS = new Map([
+  ['maru-mm://pdf/index.html', 'pdf:index.html'],
+  ['maru-mm://pdf/pdf-frame.js', 'pdf:pdf-frame.js'],
+  ['maru-mm://pdf/vendor/pdfjs/pdf.min.js', 'pdf:vendor/pdfjs/pdf.min.js'],
+  ['maru-mm://pdf/vendor/pdfjs/pdf.worker.min.js', 'pdf:vendor/pdfjs/pdf.worker.min.js'],
+]);
+function pdfFrameKey(u) { if (typeof u !== 'string') return null; const k = PDF_FRAME_URLS.get(u); return k === undefined ? null : k; }
+const PDF_FRAME_CSP = "default-src 'none'; script-src maru-mm://pdf; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+const PDF_BYTES_MAX = 50 * 1024 * 1024; // 앱 안에서 그리는 PDF 크기 상한
+// pdf.js 가 달라는 자원 이름: cmap 은 영문·숫자·-·. 의 이름 + .bcmap 을 붙여 cmaps/ 에서, font 는 standard_fonts/ 의 파일 이름 그대로. 경로 마디·숨김 파일은 받지 않는다
+function pdfAssetName(kind, name) {
+  if (typeof name !== 'string' || name.length > 80 || name.includes('/') || name.includes('\\') || name.startsWith('.')) return null;
+  if (kind === 'cmap') { const n = name.endsWith('.bcmap') ? name : name + '.bcmap'; return /^[A-Za-z0-9][A-Za-z0-9._-]*\.bcmap$/.test(n) ? 'cmaps/' + n : null; }
+  if (kind === 'font') return /^[A-Za-z0-9][A-Za-z0-9._-]*\.(pfb|ttf|otf)$/.test(name) ? 'standard_fonts/' + name : null;
+  return null;
+}
 // 서브에이전트 종류 목록(파일마다 하나) -> [{type, count}] (처음 나온 순서)
 const SUB_TYPE_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 function summarizeSubs(types) {
@@ -810,11 +1014,13 @@ function mergeBriefing(eventLists, max = BRIEFING_MAX) {
 
 const api = {
   validModelId, shortModelName, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX,
-  readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
+  readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, surfPathSlots, FILE_CAT_EXTS, FILE_CATS, FILE_TEXT_MAX, FILE_IMG_MAX, FILE_CSV_ROWS,
+  FILE_LIST_MAX, FILE_LOG_MAX, fileCatOf, fileKindOf, fileSecretName, FILE_DENY_DIRS, fileDenied, fileOutsideOk, fileOpenVerdict, filesFromLog, fileShortDir, fileTimeLabel, fileSizeLabel,
+  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
-  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, SUB_TYPE_RE, summarizeSubs, validSubFileName,
+  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, PDF_FRAME_URLS, pdfFrameKey, PDF_FRAME_CSP, PDF_BYTES_MAX, pdfAssetName, OFFICE_QL_EXTS, OFFICE_TU_EXTS, OFFICE_BYTES_MAX, OFFICE_HTML_MAX, OFFICE_TIMEOUT_MS, OFFICE_SHEETS_MAX, qlAttName, htmlUnesc, qlSheetTabs, qlInline, SUB_TYPE_RE, summarizeSubs, validSubFileName,
   parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
   teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
   RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,

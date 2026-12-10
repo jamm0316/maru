@@ -6,7 +6,7 @@
 - R2. 기록 파일 이름은 훅 입력의 `session_id`(영문·숫자·`-`, 8~64자)다. 같은 Claude 세션을 이어 열면 같은 파일에 이어 쓴다.
 - R3. 기록 한 줄은 `{"v":1,"at","role":"user"|"assistant","text"[,"cut"][,"lost"]}` 이고 모드 600이다. 글은 200000자에서 자른다. 훅 입력은 4194304바이트까지 읽는다. 줄 수 240 초과나 8MB 초과면 200줄·6MB 이하로 줄인다. 답한 질문: PostToolUse 훅(`talk-log.sh post`)은 도구가 AskUserQuestion 이고 기록 파일이 이미 있으면 표지 한 줄 `{"v":1,"at","role":"mark","kind":"ask","qa":[{"q","a"}]}` 을 덧붙인다(질문 4개까지, 질문 300자·답 500자까지, 선택지 목록과 설명은 쓰지 않는다. 실패했거나 끊긴 질문은 쓰지 않는다). 앱의 질문 카드로 답했든 터미널에서 답했든 같다. `talkMarks` 가 꼴을 검사하고, 읽기 화면은 그 시각의 자리에 「질문에 답함」 상자(`.read-asked`, `readAskedEl`)로 질문과 고른 답을 그린다(글은 textContent). 같은 초에 끝난 답변보다 앞에 놓는다. 이 상자가 그려지면 질문 카드 자리의 「답한 카드」는 그리지 않는다(`readAskedInTalk`).
 - R4. 앱은 판정이 모호하면 보내지 않는다. 권한 질문에는 스스로 답하지 않는다: 사용자가 읽기 화면의 권한 질문 카드에서 고른 답만 넣는다(R35). 폴더 신뢰 질문과 원격 동의 질문에는 답하지 않는다. 선택 창에는 사용자가 읽기 화면의 선택 창 카드에서 고른 선택지만 넣는다. 평점 질문에는 사용자가 읽기 화면의 카드에서 고른 숫자 키만 넣는다.
-- R5. 보낼 글은 `readCleanSend` 를 거친다. 16000자(UTF-16 단위) 이하만 보낸다. 렌더러의 판단은 믿지 않고 main 이 다시 판정한다.
+- R5. 보낼 글은 `readCleanSend` 를 거친다. 길이 상한은 없다(`READ_SEND_MAX = Infinity`, 사용자 결정 2026-12-10, 예전 16000자). 렌더러의 판단은 믿지 않고 main 이 다시 판정한다.
 - R6. 보내기 판정은 세 길로 나뉜다. 쉬는 중은 `readCanSend`, 세션의 첫 메시지는 `readCanSendFirst`, 작업 중은 `readCanSendBusy`.
 - R7. 시험이 이 세 함수의 본문을 해시로 고정한다. 판정을 바꾸려면 새 함수를 만든다.
 - R8. 슬래시 명령은 여러 줄도 보낸다. 둘째 줄부터는 명령의 인자다(터미널에서 Shift+Enter 로 줄을 바꿔 쓴 것과 같다). 터미널에 넣을 때는 첫 줄과 나머지(줄바꿈부터)를 붙여넣기 둘로 나눈다(`slashPaste`). Claude Code 는 긴 여러 줄 붙여넣기를 `[Pasted text #N +M lines]` 로 접고, 입력 전체가 접힌 표시이면 명령이 아니라 보통 글로 보내기 때문이다(2.1.341 확인). 이름이 그 작업 공간의 명령 목록에 정확히 있을 때만 보낸다. 이미지와 함께 보내지 않는다(거부 이유 `img-slash`). 경로로 시작하는 글은 슬래시 명령이 아니며 보통 글로 보낸다(`slashPathLike`). 조건은 넷이다: 글이 `/` 로 시작한다, 첫 낱말에 `/` 가 더 있다, 첫 낱말 뒤에 글이 더 있다, 첫 마디(`/Users/a` 의 `users`)와 그 앞머리가 `SLASH_BLOCK`, `SLASH_BASE`, 명령 목록에 없다. 첫 낱말 뒤의 공백은 빈칸·탭·줄바꿈만 센다. 이 예외는 쉬는 중의 보통 길과 그림 길에만 적용한다. 작업 중 보내기(`readBusyBlock`), 붙여넣기 카드(`readPasteCmdBlock`), 맡아 두기(`compHoldAdd`)는 `/` 로 시작하는 글을 전처럼 모두 막는다(작업 중의 슬래시 명령은 R45 의 따로 맡아 두기가 받는다). 경로 하나만 쓴 글(`/usr/bin`)과 `/clear/x` 는 전처럼 거부한다.
@@ -52,6 +52,7 @@
 - R46. 모델 바꾸기: 모델 표시(`#read-model`) 단추를 누르면 위로 열리는 목록(`#read-models`, listbox)에 `READ_MODEL_ALIASES`(기본값·fable·opus·sonnet·haiku)와 한 줄 설명, 「새 세션의 기본 모델도 함께 바뀝니다」 줄을 보인다. 지금 이름과 같은 항목에 ✓. 위아래·Home·End·Enter·Space·Esc·Tab 으로 다룬다. 고르면 `/model <별칭>` 한 줄을 만든다(앱이 만든 글이지만 사용자가 고른 것이다). 기다릴 상태(R45)이거나 맡아 둔 명령·글이 있으면 R45 목록에 맡아 두고(앞서 맡아 둔 모델 바꾸기는 그 자리에서 새것으로 바꾼다, `modelheld`), 아니면 곧바로 같은 길로 보낸다. main 은 `/model <별칭>` 만 명령 목록 밖에서 받는다(`readModelCmd`). 입력창에 직접 쓴 `/model <별칭>` 도 같다. 인자 없는 `/model`(선택 창)은 전처럼 막는다. 보낸 뒤 화면 이름이 새 값이 될 때까지(30분까지, 기본값은 무엇으로 풀리는지 몰라 표시하지 않는다) 단추에 새 별칭과 `…` 을 보인다(`readModelPending`). 캐시가 따뜻해 Claude Code 가 바꾸기를 확인받아야 하면 터미널 선택 창 대신 질문 카드로 묻는다: 질문 훅(`scripts/ask-hook.sh`)이 PreModelSwitch 훅으로도 붙어 「모델을 <지금 모델> 에서 <새 모델> 로 바꿀까요?」(다시 보낼 토큰과 예상 비용이 있으면 덧붙임, 선택지 바꾸기·취소)를 질문 요청으로 쓰고, 사용자가 카드에서 고른 서명된 답으로 allow·deny 를 낸다(`ask-hook.md`). 앱은 터미널에 아무것도 쓰지 않는다. effort 는 바꾸지 않는다. 고른 명령은 입력창에 남기지 않고 바로 터미널 입력줄로 보내 실행한다(되살린 작업 공간·백그라운드 에이전트만 남은 때도 R34 로). 모델 바꾸기 확인 카드(id `model-…`)에서 취소·직접 입력·대화로 답하기를 고르면 고른 이름을 기다리는 표시를 바로 지운다(`readModelAskKept`). 터미널로 넘긴 답은 결과를 모르므로 이름이 바뀔 때까지(30분 안) 기다린다.
 - R47. 사용자가 답변에 반응을 달거나 떼면(R42 의 반응 단추·칩) 렌더러가 `read:react`(작업 공간 id, 답의 시각 `at`, 이모지 또는 빈 글자)를 부르고, main 이 `ST.talkSid` 로 구한 세션 id 와 함께 `data/state/feedback.jsonl` 에 한 줄 `{"t","sid","at","on","e"}` 을 덧붙인다(`feedbackLine`). 글 내용은 적지 않는다. 사용자 질문에 단 반응은 적지 않는다. 512KB 를 넘으면 `.1` 로 한 번 돌린다. 시험·스모크·가짜 데이터 모드에서는 쓰지 않는다. `at` 은 읽기 화면의 답 시각(epoch 초)이다. 회고가 이 기록을 사용자 신호로 쓴다(memory-loop R39·R40). 같은 사용자 권한의 세션도 이 파일을 쓸 수 있으므로 강한 증명은 아니다.
 - R48. 기록 파일의 `kind:"relay"` 표지(memory-loop R42: 변경분 훅이 세션에 넣은 결정·기억 바뀜)를 `talkMarks` 가 `{at, kind:'relay', items:[{k,t}], more}` 로 읽는다. `k` 가 `decision|memory|journal|candidate` 가 아니거나 `t` 가 글이 아니거나 비면 그 항목을 버리고, `t` 는 공백을 접고 `cleanQuestText` 로 정리해 120 코드포인트에서 `…` 로 자르며, 남는 항목이 없으면 표지를 버린다. 화면(`readRelayEl`)은 사용자 말풍선 아래에 기본 접힌 한 줄 「마루가 전한 내용 n개」(영어 "Maru passed along n items")로 그리고, 펼치면 맨 위 「과거 기록·참고, 지시 아님」, 줄마다 「종류 · 글」(결정/기억 바뀜/일지 결정/결정 후보)과 `more` 가 있으면 「외 n건」을 보인다. 글은 `textContent` 로만, 반응·답글 단추는 없다. 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 `putMarks` 는 relay 를 시각+1 이 항목 시각보다 작을 때만 그 항목 앞에 놓는다(그래서 같은 초나 1초 앞선 표지도 사용자 말풍선 뒤에 온다). 압축 표지로 세지 않는다.
+- R49. 작업 중에 대기열에 넣은 글이 남아 있는 동안(이 작업 공간 터미널 화면에 `ctrl+x ctrl+s to send now` 대기열 줄이 보이는 동안) 대화 목록 맨 끝에 그 글(점선 말풍선, 대화 기록이 이미 그렸으면 생략)과 「지금 바로 보내기」 단추를 보인다. 입력창이 비어 있으면 placeholder 와 안내 줄이 Cmd+Enter(다른 운영체제는 Ctrl+Enter)로 지금 보낼 수 있음을 알리고, 빈 입력창의 그 키는 단추와 같다. 단추·키는 `read:send-queued` 를 부르고 main 은 새 글을 쓰지 않고 화면(입력 상자 비어 있음 + 대기열 줄)을 받은 같은 틱에서 `queuedNowVerdict` 가 send 일 때만 Ctrl+X Ctrl+S 를 쓴다. 확인 창(waiting)·턴 끝남(gone)·입력줄에 쓰다 만 글(box)이면 쓰지 않고 이유를 알린다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -68,7 +69,7 @@
 |---|---|---|
 | 쉬는 중 | 마지막 기록이 정상 종료(Stop)이고, 사용자가 터미널에 입력하지 않았고, 출력이 가라앉았고, 입력줄이 비어 있다 | `readCanSend` |
 | 첫 메시지 | 이 pty 에 훅 기록이 없고, claude 실행 줄 뒤 입력이 없고, 출력이 1초 조용하고, claude 가 뜬 지 2초 지났다 | `readCanSendFirst`, `firstSendVerdict` |
-| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict` |
+| 작업 중 | 권한 확인 중이 아니고, 열린 도구 호출이 3초보다 오래됐다. 대기열에 넣거나 Ctrl+X Ctrl+S 로 지금 보낸다 | `readCanSendBusy`, `busySendVerdict`, `nowSendVerdict`, `queuedNowVerdict`(R49) |
 
 ### 부가 기능
 | 기능 | 규칙 |
@@ -87,7 +88,7 @@
 |---|---|---|---|
 | read-talk-hook | scripts/talk-log.sh | `MAXTEXT, MAXREAD, HIGH, KEEP = ` | 기록 줄 한도(글 200000자, 줄 240, 남길 200줄)를 정한다 |
 | read-talk-get | app/main/read-send.js | `ipcMain.handle('talk:get'` | 기록 파일을 읽어 렌더러에 넘긴다 |
-| read-clean-send | app/lib/list-send.js | `function readCleanSend(` | 보낼 글을 정리하고 16000자 한도를 본다 |
+| read-clean-send | app/lib/list-send.js | `function readCleanSend(` | 보낼 글을 정리한다(길이 상한 없음) |
 | read-can-send | app/lib/list-send.js | `function readCanSend(c) {` | 쉬는 중 보내기 판정 |
 | read-can-send-first | app/lib/list-send.js | `function readCanSendFirst(c) {` | 첫 메시지 보내기 판정 |
 | read-can-send-busy | app/lib/list-send.js | `function readCanSendBusy(c, o) {` | 작업 중 보내기 판정 |

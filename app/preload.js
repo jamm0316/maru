@@ -25,6 +25,12 @@ contextBridge.exposeInMainWorld('maru', {
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
   revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),
   readOpenPath: (id, token) => ipcRenderer.invoke('read:open-path', String(id), String(token).slice(0, 64)),
+  // 만든 파일 목록과 앱 안 미리보기: 작업 공간 id 와 토큰만 보낸다(경로는 main 이 토큰으로 찾는다)
+  filesList: (id) => ipcRenderer.invoke('files:list', String(id).slice(0, 64)),
+  filesRead: (id, token, key) => ipcRenderer.invoke('files:read', String(id).slice(0, 64), String(token).slice(0, 64), typeof key === 'string' ? key.slice(0, 80) : ''),
+  filesOpen: (id, token) => ipcRenderer.invoke('files:open', String(id).slice(0, 64), String(token).slice(0, 64)),
+  filesReveal: (id, token) => ipcRenderer.invoke('files:reveal', String(id).slice(0, 64), String(token).slice(0, 64)),
+  filesPdfAsset: (kind, name) => ipcRenderer.invoke('files:pdf-asset', kind === 'font' ? 'font' : 'cmap', String(name).slice(0, 80)),
   renameWorkspace: (id, title) => ipcRenderer.invoke('ws:rename', String(id), String(title).slice(0, 400)),
   reorderWorkspace: (id, beforeId) => ipcRenderer.invoke('ws:reorder', String(id), beforeId === null || beforeId === undefined ? null : String(beforeId)),
   onCloseRequest: (cb) => { ipcRenderer.on('ui:close-request', () => cb()); },
@@ -114,6 +120,7 @@ contextBridge.exposeInMainWorld('maru', {
     if (auto === true) a.auto = true;
     return ipcRenderer.invoke('read:send', a);
   },
+  readSendQueued: (id) => ipcRenderer.invoke('read:send-queued', String(id).slice(0, 64)), // 이미 대기열에 있는 글을 지금 보낸다(R49, Ctrl+X Ctrl+S 만). 판정은 main 이 한다
   readReact: (id, at, emoji) => ipcRenderer.invoke('read:react', id, at, emoji), // 사용자가 답변에 단 반응을 회고용 기록에 남긴다(reading-view R47)
   readCopy: (text) => ipcRenderer.invoke('read:copy', typeof text === 'string' ? text.slice(0, 200000) : ''), // 코드 블록의 복사 단추: 글을 클립보드에 넣는다
   readRestart: (id, mode) => ipcRenderer.invoke('read:restart', { id: String(id).slice(0, 64), mode: mode === 'resume' ? 'resume' : mode === 'new' ? 'new' : '' }), // 읽기 화면: 세션이 끝난 뒤 다시 시작. 세션 id 는 보내지 않는다(main 이 가진 값만 쓴다)

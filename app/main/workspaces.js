@@ -659,7 +659,7 @@ function createWindow() {
   S.win.webContents.on('will-navigate', (e) => e.preventDefault());
   S.win.webContents.on('will-redirect', (e) => e.preventDefault());
   // 하위 프레임(mermaid 그림 프레임)의 이동: 정확히 전용 주소일 때만 허용한다. 최상위 프레임은 위 will-navigate 가 맡는다
-  S.win.webContents.on('will-frame-navigate', (e) => { if (e.isMainFrame) return; if (e.url !== 'maru-mm://frame/index.html') e.preventDefault(); });
+  S.win.webContents.on('will-frame-navigate', (e) => { if (e.isMainFrame) return; if (e.url !== 'maru-mm://frame/index.html' && e.url !== 'maru-mm://pdf/index.html' && e.url !== 'about:srcdoc') e.preventDefault(); }); // about:srcdoc: 파일 미리보기의 html(sandbox iframe, app-shell R18). 그 안의 링크 이동은 막힌다
   S.win.webContents.on('will-attach-webview', (e) => e.preventDefault());
   S.win.loadFile(path.join(APP_DIR, 'renderer', 'index.html'));
   // 화면(렌더러) 복구: pty 는 main 에 그대로 있으므로 다시 불러오기만 하면 된다. 다시 붙을 때 작업 공간 목록을 렌더러가 새로 요청하고,
