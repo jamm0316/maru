@@ -137,6 +137,8 @@ function fileKindOf(name) {
   if (c === 'table') return 'csv';
   if (c === 'image') return 'img';
   if (c === 'html') return 'html';
+  if (c === 'pdf') return 'pdf';
+  if (c === 'office' && (OFFICE_QL_EXTS.includes(e) || OFFICE_TU_EXTS.includes(e))) return 'office';
   return 'card';
 }
 // 내용을 보이지 않을 이름(비밀 키·환경 변수 파일)
@@ -227,6 +229,47 @@ function fileLooksBinary(buf) {
 // html 미리보기 iframe 에 앞붙이는 CSP(스크립트·바깥 연결 없음, 그림은 data: 만)
 const FILE_HTML_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; media-src data:";
 function fileHtmlDoc(html) { return '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + FILE_HTML_CSP + '">' + String(html || ''); }
+// ---- 오피스 문서(app-shell R18): 맥 Quick Look(qlmanage -p) 이 만든 html 을 한 장으로 묶어 sandbox 틀에 그린다 ----
+// qlmanage 로 바꾸는 확장자와 textutil 로 바꾸는 확장자. 나머지 오피스(pages·numbers·key·hwp…)는 카드로 둔다
+const OFFICE_QL_EXTS = ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt'];
+const OFFICE_TU_EXTS = ['rtf'];
+const OFFICE_BYTES_MAX = 50 * 1024 * 1024; // 원본 크기 상한
+const OFFICE_HTML_MAX = 20 * 1024 * 1024; // 묶은 html 크기 상한(첨부 그림 포함)
+const OFFICE_TIMEOUT_MS = 10000; // 변환 한 번의 시간 한도(qlmanage 는 스스로 끝나지 않을 때가 있다)
+const OFFICE_SHEETS_MAX = 50;
+const QL_ATT_RE = /^Attachment\d{1,4}\.(css|html|png|jpe?g|gif|webp|svg|bmp|tiff?)$/;
+function qlAttName(n) { return typeof n === 'string' && QL_ATT_RE.test(n) ? n : null; }
+const HTML_ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function htmlUnesc(t) { return String(t).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => { if (e[0] === '#') { const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : ''; } const v = HTML_ENT[e.toLowerCase()]; return v === undefined ? m : v; }); }
+// 시트 문서(xlsx): Preview.html 의 탭(<div class="TabHeader">이름</div><a href="AttachmentN.html">) 에서 이름과 파일을 읽는다. 탭이 없으면 빈 배열
+function qlSheetTabs(html) {
+  const out = []; const re = /<div class="TabHeader">([\s\S]{0,400}?)<\/div>\s*<a href="(Attachment\d{1,4}\.html)"/g; let m;
+  while ((m = re.exec(String(html || ''))) && out.length < OFFICE_SHEETS_MAX) {
+    const name = htmlUnesc(m[1].replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim().slice(0, 80);
+    out.push({ name: name || String(out.length + 1), file: m[2] });
+  }
+  return out;
+}
+// Quick Look html 한 장을 스스로 선 문서로 만든다: script 는 지우고, 첨부 css 는 <style> 로, 첨부 그림은 data: 주소로 바꾼다.
+// att: 첨부 이름 -> { css: 글 } | { data: 'data:image/…' }. 모르는 상대 주소와 cid: 주소는 비운다(바깥으로 나가지 않는다)
+function qlInline(html, att) {
+  const a = att && typeof att === 'object' ? att : {};
+  const get = (n) => (qlAttName(n) && Object.prototype.hasOwnProperty.call(a, n) ? a[n] : null);
+  const cssFix = (css) => String(css).replace(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi, (m0, q, u) => { if (/^data:image\//i.test(u.trim())) return m0; const g = get(u.trim()); return g && g.data ? 'url("' + g.data + '")' : 'none'; }).replace(/</g, '\\3c ');
+  let h = String(html || '');
+  h = h.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<script\b[^>]*>/gi, '');
+  h = h.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  h = h.replace(/<link\b[^>]*>/gi, (tag) => { const m = /href\s*=\s*"([^"]*)"/i.exec(tag); const g = m ? get(m[1]) : null; return g && typeof g.css === 'string' ? '<style>' + cssFix(g.css) + '</style>' : ''; });
+  h = h.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (m0, at, css) => '<style' + at + '>' + cssFix(css) + '</style>');
+  h = h.replace(/<base\b[^>]*>/gi, '');
+  h = h.replace(/\s(src|href|background|srcset|action|poster|data)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m0, k, v) => {
+    const u = (v[0] === '"' || v[0] === "'" ? v.slice(1, -1) : v).trim(); const g = get(u);
+    if (g && g.data) return ' ' + k + '="' + g.data + '"';
+    return /^(#|data:image\/)/i.test(u) && !/["'<>]/.test(u) ? ' ' + k + '="' + u + '"' : '';
+  });
+  h = h.replace(/<iframe\b[\s\S]*?<\/iframe\s*>/gi, '');
+  return h;
+}
 // 미리보기 칸을 대화 칸 옆에 둘지 덮을지: 대화 칸이 360px 아래로 줄면 덮는다
 const PREV_W_DEF = 480; const PREV_W_MIN = 360; const PREV_READ_MIN = 360;
 function prevOver(readW, prevW) { return !(Number.isFinite(readW) && Number.isFinite(prevW)) || readW - prevW - 12 < PREV_READ_MIN; }
@@ -481,6 +524,23 @@ function mermaidFrameKey(u) {
 }
 // 격리 프레임 문서의 CSP(응답 머리와 mermaid-frame.html 의 메타가 같은 값). 'self' 는 불투명 출처에서 맞지 않아 체계+호스트로 적는다
 const MERMAID_FRAME_CSP = "default-src 'none'; script-src maru-mm://frame; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+// PDF 격리 프레임(app-shell R18): 정해진 네 주소만 내준다. CMap·표준 글꼴은 주소로 받지 않고 IPC(files:pdf-asset)로 이름만 받는다
+const PDF_FRAME_URLS = new Map([
+  ['maru-mm://pdf/index.html', 'pdf:index.html'],
+  ['maru-mm://pdf/pdf-frame.js', 'pdf:pdf-frame.js'],
+  ['maru-mm://pdf/vendor/pdfjs/pdf.min.js', 'pdf:vendor/pdfjs/pdf.min.js'],
+  ['maru-mm://pdf/vendor/pdfjs/pdf.worker.min.js', 'pdf:vendor/pdfjs/pdf.worker.min.js'],
+]);
+function pdfFrameKey(u) { if (typeof u !== 'string') return null; const k = PDF_FRAME_URLS.get(u); return k === undefined ? null : k; }
+const PDF_FRAME_CSP = "default-src 'none'; script-src maru-mm://pdf; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+const PDF_BYTES_MAX = 50 * 1024 * 1024; // 앱 안에서 그리는 PDF 크기 상한
+// pdf.js 가 달라는 자원 이름: cmap 은 영문·숫자·-·. 의 이름 + .bcmap 을 붙여 cmaps/ 에서, font 는 standard_fonts/ 의 파일 이름 그대로. 경로 마디·숨김 파일은 받지 않는다
+function pdfAssetName(kind, name) {
+  if (typeof name !== 'string' || name.length > 80 || name.includes('/') || name.includes('\\') || name.startsWith('.')) return null;
+  if (kind === 'cmap') { const n = name.endsWith('.bcmap') ? name : name + '.bcmap'; return /^[A-Za-z0-9][A-Za-z0-9._-]*\.bcmap$/.test(n) ? 'cmaps/' + n : null; }
+  if (kind === 'font') return /^[A-Za-z0-9][A-Za-z0-9._-]*\.(pfb|ttf|otf)$/.test(name) ? 'standard_fonts/' + name : null;
+  return null;
+}
 // 서브에이전트 종류 목록(파일마다 하나) -> [{type, count}] (처음 나온 순서)
 const SUB_TYPE_RE = /^[A-Za-z0-9_:.-]{1,64}$/;
 function summarizeSubs(types) {
@@ -960,7 +1020,7 @@ const api = {
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
-  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, SUB_TYPE_RE, summarizeSubs, validSubFileName,
+  mermaidColors, mermaidReadyMsg, mermaidCodeHash, mermaidBoxKey, mermaidFrameKey, MERMAID_FRAME_CSP, PDF_FRAME_URLS, pdfFrameKey, PDF_FRAME_CSP, PDF_BYTES_MAX, pdfAssetName, OFFICE_QL_EXTS, OFFICE_TU_EXTS, OFFICE_BYTES_MAX, OFFICE_HTML_MAX, OFFICE_TIMEOUT_MS, OFFICE_SHEETS_MAX, qlAttName, htmlUnesc, qlSheetTabs, qlInline, SUB_TYPE_RE, summarizeSubs, validSubFileName,
   parseSubType, SQUADS_MAX, SQUAD_MEMBERS_MAX, SQUAD_NAME_MAX, SQUAD_DESC_MAX, SQUAD_META_MAX_BYTES, SQUAD_MODELS, squadText, parseSquadMeta, squadView,
   teamChip, matchSubs, squadOpen, claudeLaunchCommand, resolveRoot, parseAgentState, validRecCwd, parseAgentRecord, RC_TAIL_MAX, rcScan, draftStep,
   RC_MARKER_MS, rcMarkerOk, RC_PENDING_MS, rcView, rcCanSend, rcCanSendConfirmed, rcResendVerdict, RC_FAIL_MAX_MS, rcOnFailed, READ_TOUCH_SRCS, readTouchedKey,

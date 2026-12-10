@@ -1762,6 +1762,15 @@
     if (!filesItems.length) { prevBody.append(el('p', 'prev-empty', T('prev.empty'))); return; }
     const l = el('div', 'files-list'); l.setAttribute('role', 'list'); l.append(...filesItems.map(fileRowEl)); prevBody.append(l);
   }
+  let prevPdf = null; // 지금 미리보기 칸의 PDF 프레임과 바이트
+  window.addEventListener('message', (e) => {
+    const pp = prevPdf; if (!pp || !pp.frame.contentWindow || e.source !== pp.frame.contentWindow) return;
+    const m = e.data; if (!m || typeof m !== 'object') return;
+    if (m.t === 'pdf-ready') pp.frame.contentWindow.postMessage({ t: 'pdf', data: pp.bytes, labels: { loading: T('prev.pdf.loading'), fail: T('prev.pdf.fail'), more: T('prev.pdf.more', { n: 500 }) } }, '*');
+    else if (m.t === 'pdf-asset' && Number.isInteger(m.id) && (m.kind === 'cmap' || m.kind === 'font') && typeof m.name === 'string') {
+      window.maru.filesPdfAsset(m.kind, m.name).then((d) => { if (prevPdf === pp && pp.frame.contentWindow) pp.frame.contentWindow.postMessage({ t: 'pdf-asset', id: m.id, data: d instanceof Uint8Array ? d : null }, '*'); }).catch(() => { /* 프레임이 시간 초과로 넘어간다 */ });
+    }
+  });
   function prevDraw(keep) {
     const p = prev; if (!p) return; const r = p.r || {};
     prevHead(r);
@@ -1769,10 +1778,26 @@
     prevBody.classList.remove('list');
     const top = keep ? prevBody.scrollTop : 0; const out = [];
     if (r.cut) out.push(el('p', 'prev-cut', T('prev.cut', { n: Lib.fileSizeLabel(Lib.FILE_TEXT_MAX) })));
+    const why = { secret: 'prev.card.secret', binary: 'prev.card.binary', big: 'prev.card.big', mac: 'prev.card.mac', timeout: 'prev.card.timeout', noprev: 'prev.card.noprev' };
     if (r.kind === 'gone') out.push(prevCard(r, 'prev.gone'));
-    else if (r.kind === 'card') out.push(prevCard(r, r.why === 'secret' ? 'prev.card.secret' : r.why === 'binary' ? 'prev.card.binary' : r.why === 'big' ? 'prev.card.big' : 'prev.card.other'));
-    else if (r.kind === 'img' && typeof r.data === 'string' && /^data:image\//.test(r.data)) { const im = el('img', 'prev-img'); im.alt = String(r.name || ''); im.src = r.data; out.push(im); }
-    else if (r.kind === 'md') {
+    else if (r.kind === 'card') out.push(prevCard(r, why[r.why] || 'prev.card.other'));
+    else if (r.kind === 'img' && typeof r.data === 'string' && /^data:image\//.test(r.data)) {
+      if (r.thumb) out.push(el('p', 'prev-cut', T('prev.thumb'))); // 문서의 첫 쪽 그림만 얻었을 때
+      const im = el('img', 'prev-img'); im.alt = String(r.name || ''); im.src = r.data; out.push(im);
+    } else if (r.kind === 'office') {
+      // Quick Look 이 만든 html(첨부를 묶은 한 장). 스크립트 없는 sandbox 틀에 그린다. 시트가 여럿이면 위에 단추 띠
+      const sheets = Array.isArray(r.sheets) ? r.sheets.filter((x) => x && typeof x.html === 'string') : null;
+      const f = document.createElement('iframe'); f.className = 'prev-frame'; f.setAttribute('sandbox', ''); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = String(r.name || '');
+      const btns = [];
+      const show = (i) => { p.sheet = i; f.srcdoc = Lib.fileHtmlDoc(sheets ? sheets[i].html : String(r.html || '')); btns.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i))); };
+      if (sheets && sheets.length > 1) {
+        const band = el('div', 'prev-sheets'); band.setAttribute('role', 'group'); band.setAttribute('aria-label', T('prev.sheets.aria'));
+        sheets.forEach((sh, i) => { const b = el('button', 'btn read-x', String(sh.name || i + 1)); b.type = 'button'; b.title = String(sh.name || ''); b.addEventListener('click', () => show(i)); btns.push(b); band.append(b); });
+        out.push(band);
+      }
+      show(sheets && keep && Number.isInteger(p.sheet) && p.sheet < sheets.length ? p.sheet : 0);
+      out.push(f);
+    } else if (r.kind === 'md') {
       const box = el('div', 'read-a'); const m = Lib.mdParse(String(r.text || '')); const ctx = { last: false, key: 'prev:' + p.tok, sess: p.ws, ans: 'prev', mmKeys: [] };
       for (const b of Array.isArray(m.blocks) ? m.blocks : []) { try { readBlock(box, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }
       out.push(box);
@@ -1788,7 +1813,12 @@
     } else if (r.kind === 'html' && !p.src) {
       const f = document.createElement('iframe'); f.className = 'prev-frame'; f.setAttribute('sandbox', ''); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = String(r.name || '');
       f.srcdoc = Lib.fileHtmlDoc(String(r.text || '')); out.push(f);
+    } else if (r.kind === 'pdf' && r.bytes instanceof Uint8Array) {
+      // pdf.js 격리 프레임(R18): 불투명 출처, 정해진 주소만. 바이트는 프레임이 준비됐다고 알릴 때 보낸다
+      const f = document.createElement('iframe'); f.className = 'prev-frame prev-pdf'; f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = String(r.name || '');
+      f.src = 'maru-mm://pdf/index.html'; prevPdf = { frame: f, bytes: r.bytes }; out.push(f);
     } else out.push(prevCodeEl(r.text || ''));
+    if (!(r.kind === 'pdf' && r.bytes instanceof Uint8Array)) prevPdf = null;
     prevBody.replaceChildren(...out);
     if (keep) prevBody.scrollTop = top;
   }
@@ -1806,12 +1836,16 @@
     if (!id || !Lib.validOpenToken(tok)) return;
     if (prev && prev.ws === id && prev.tok === tok && !prev.list) { try { prevBody.focus(); } catch (x) { /* 무시 */ } return; }
     prev = { ws: id, tok, key: '', r: null, src: false, list: false, at: 0 };
-    prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren(el('p', 'prev-empty', T('prev.loading')));
+    prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren();
     layoutPrev(); renderFiles(true);
+    // 「읽는 중」은 0.3초 뒤에만 보인다(보통 바로 끝나 깜박임을 막는다). 문서 변환이 3초를 넘으면 한 줄을 더한다
+    const p0 = prev; const wait = (ms, f) => setTimeout(() => { if (prev === p0 && !p0.r) f(); }, ms);
+    wait(300, () => { const m = el('p', 'prev-empty', T('prev.loading')); m.setAttribute('role', 'status'); prevBody.replaceChildren(m); });
+    wait(3000, () => { const m = prevBody.querySelector('.prev-empty'); if (m) m.append(document.createElement('br'), T('prev.slow')); });
     await prevLoad(true);
     try { prevBody.focus({ preventScroll: true }); } catch (x) { /* 무시 */ }
   }
-  function prevClose() { prev = null; prevEl.hidden = true; prevBody.replaceChildren(); layoutPrev(); renderFiles(true); }
+  function prevClose() { prev = null; prevPdf = null; prevEl.hidden = true; prevBody.replaceChildren(); layoutPrev(); renderFiles(true); }
   async function prevOpenExt() { if (!prev) return; let r = null; try { r = await window.maru.filesOpen(prev.ws, prev.tok); } catch (x) { r = null; } if (!r || !r.ok) readDropNote(T('prev.fail')); }
   $('prev-open').addEventListener('click', prevOpenExt);
   $('prev-reveal').addEventListener('click', async () => { if (!prev) return; let r = null; try { r = await window.maru.filesReveal(prev.ws, prev.tok); } catch (x) { r = null; } if (!r || !r.ok) readDropNote(T('prev.fail')); });
