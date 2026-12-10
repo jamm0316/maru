@@ -30,7 +30,7 @@
     const page = await doc.getPage(n); if (my !== gen) return;
     const w = box.clientWidth || 600; const v1 = page.getViewport({ scale: 1 });
     const scale = Math.min(MAX_SCALE, (w / v1.width) * (window.devicePixelRatio || 1));
-    const vp = page.getViewport({ scale });
+    const vp = page.getViewport({ scale }); box.style.height = Math.round(w * v1.height / v1.width) + 'px';
     const c = document.createElement('canvas'); c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
     box.append(c);
     await page.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: vp }).promise;
@@ -44,10 +44,11 @@
       doc = d; const n = Math.min(d.numPages, MAX_PAGES); say(d.numPages > MAX_PAGES ? labels.more.replace('{n}', String(MAX_PAGES)) : '');
       const w = Math.max(200, document.documentElement.clientWidth - 4);
       io = new IntersectionObserver((ents) => { for (const e of ents) if (e.isIntersecting) { const b = e.target; drawPage(Number(b.dataset.n), b, my).catch(() => { /* 그 쪽만 비운다 */ }); io.unobserve(b); } }, { rootMargin: '800px 0px' });
+      // 틀 크기는 첫 쪽 비율로 어림하고(쪽마다 미리 읽지 않는다), 그 쪽을 그릴 때 실제 비율로 고친다
+      const v1 = (await d.getPage(1)).getViewport({ scale: 1 }); if (my !== gen) return;
       for (let i = 1; i <= n; i++) {
-        const p = await d.getPage(i); if (my !== gen) return; const v = p.getViewport({ scale: 1 });
         const box = document.createElement('div'); box.className = 'pg'; box.dataset.n = String(i);
-        box.style.width = w + 'px'; box.style.height = Math.round(w * v.height / v.width) + 'px'; pagesEl.append(box); io.observe(box);
+        box.style.width = w + 'px'; box.style.height = Math.round(w * v1.height / v1.width) + 'px'; pagesEl.append(box); io.observe(box);
       }
       parent.postMessage({ t: 'pdf-ok', pages: d.numPages }, '*');
     } catch (x) { if (my === gen) { say(labels.fail); parent.postMessage({ t: 'pdf-fail' }, '*'); } }

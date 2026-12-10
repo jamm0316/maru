@@ -1114,6 +1114,8 @@ t('PDF·오피스 보기: 시트 탭 읽기와 Quick Look html 묶기(qlSheetTab
   assert.ok(!/http|cid:|\.\.\//.test(h), h);
   assert.ok(/<img src="data:image\/png;base64,AA">/.test(h) && /b\{background:url\("data:image\/png;base64,AA"\)\}/.test(h) && /a\{background:none\}/.test(h));
   assert.strictEqual((h.match(/<\/style/gi) || []).length, 1, '첨부 css 안의 </style 은 틀을 닫지 못한다');
+  const h2 = L.qlInline("<base href='https://e/'><img src=Attachment1.png><img src=x.png><a href='https://x'>y</a><img srcset=\"http://e/a.png 2x\">", att);
+  assert.ok(!/<base|https?:|x\.png/.test(h2) && /<img src="data:image\/png;base64,AA">/.test(h2), h2);
   for (const n of ['Attachment1.css', 'Attachment12.png', 'Attachment3.html']) assert.strictEqual(L.qlAttName(n), n);
   for (const n of ['../Attachment1.css', 'Attachment1.js', 'Preview.html', 'attachment1.png', 'Attachment1.png/x']) assert.strictEqual(L.qlAttName(n), null, n);
   assert.strictEqual(L.pdfAssetName('cmap', 'UniKS-UCS2-H'), 'cmaps/UniKS-UCS2-H.bcmap');
@@ -1122,7 +1124,8 @@ t('PDF·오피스 보기: 시트 탭 읽기와 Quick Look html 묶기(qlSheetTab
 });
 t('PDF·오피스 보기: main 은 셸 없이 시간 한도를 걸어 변환하고 임시 폴더를 지우며, PDF 는 앱에 실린 자원만 내준다(원문 검사)', () => {
   const src = srcText('main/files.js');
-  assert.ok(/execFile\(bin, args, \{ timeout: L\.OFFICE_TIMEOUT_MS, killSignal: 'SIGKILL'/.test(src));
+  assert.ok(/execFile\(bin, args, \{ timeout: ms, killSignal: 'SIGKILL'/.test(src) && /const end = Date\.now\(\) \+ L\.OFFICE_TIMEOUT_MS/.test(src));
+  assert.ok(/readHead\(abs, L\.OFFICE_BYTES_MAX\)/.test(src) && /'-p', '-o', out, cp\]/.test(src), '판정한 파일의 복사본을 바꾼다');
   assert.ok(!/\bexec\(|spawn\(|shell: true/.test(src));
   assert.ok(/'\/usr\/bin\/qlmanage'/.test(src) && /'\/usr\/bin\/textutil'/.test(src));
   assert.ok(/mkdtemp\(path\.join\(os\.tmpdir\(\), 'maru-ql-'\)\)/.test(src) && /finally \{ fs\.promises\.rm\(dir, \{ recursive: true, force: true \}\)/.test(src));

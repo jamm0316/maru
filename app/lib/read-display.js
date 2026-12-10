@@ -261,7 +261,12 @@ function qlInline(html, att) {
   h = h.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
   h = h.replace(/<link\b[^>]*>/gi, (tag) => { const m = /href\s*=\s*"([^"]*)"/i.exec(tag); const g = m ? get(m[1]) : null; return g && typeof g.css === 'string' ? '<style>' + cssFix(g.css) + '</style>' : ''; });
   h = h.replace(/<style\b([^>]*)>([\s\S]*?)<\/style>/gi, (m0, at, css) => '<style' + at + '>' + cssFix(css) + '</style>');
-  h = h.replace(/\s(src|href|background)\s*=\s*"([^"]*)"/gi, (m0, k, u) => { const g = get(u.trim()); if (g && g.data) return ' ' + k + '="' + g.data + '"'; return /^(#|data:image\/)/i.test(u.trim()) ? m0 : ''; });
+  h = h.replace(/<base\b[^>]*>/gi, '');
+  h = h.replace(/\s(src|href|background|srcset|action|poster|data)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m0, k, v) => {
+    const u = (v[0] === '"' || v[0] === "'" ? v.slice(1, -1) : v).trim(); const g = get(u);
+    if (g && g.data) return ' ' + k + '="' + g.data + '"';
+    return /^(#|data:image\/)/i.test(u) && !/["'<>]/.test(u) ? ' ' + k + '="' + u + '"' : '';
+  });
   h = h.replace(/<iframe\b[\s\S]*?<\/iframe\s*>/gi, '');
   return h;
 }

@@ -209,10 +209,13 @@ ipcMain.handle('files:read', async (e, id, tok, key) => {
 const QL_BIN = () => (FAKE_TALK ? (fakeFiles(), fakeQlBin) : '/usr/bin/qlmanage');
 const TU_BIN = '/usr/bin/textutil';
 const IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', tif: 'image/tiff', tiff: 'image/tiff' };
-function run(bin, args, opts) {
+function run(bin, args, ms, opts) {
+  if (!(ms >= 500)) return Promise.resolve({ err: new Error('timeout'), out: '', timeout: true });
   return new Promise((resolve) => {
-    execFile(bin, args, { timeout: L.OFFICE_TIMEOUT_MS, killSignal: 'SIGKILL', windowsHide: true, maxBuffer: L.OFFICE_HTML_MAX, env: { PATH: '/usr/bin:/bin', LC_ALL: 'en_US.UTF-8' }, ...(opts || {}) }, (err, out) => {
-      resolve({ err, out, timeout: !!(err && (err.killed || err.signal === 'SIGKILL')) });
+    const env = { PATH: '/usr/bin:/bin', LC_ALL: 'en_US.UTF-8', HOME: process.env.HOME || os.homedir(), TMPDIR: process.env.TMPDIR || os.tmpdir() };
+    execFile(bin, args, { timeout: ms, killSignal: 'SIGKILL', windowsHide: true, maxBuffer: L.OFFICE_HTML_MAX, env, ...(opts || {}) }, (err, out) => {
+      const big = !!(err && err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER');
+      resolve({ err, out, big, timeout: !big && !!(err && (err.killed || err.signal === 'SIGKILL')) });
     });
   });
 }
@@ -230,8 +233,10 @@ async function qlCollect(q) {
     else if (IMG_MIME[ext]) att[n] = { data: 'data:' + IMG_MIME[ext] + ';base64,' + b.toString('base64') };
   }
   const html = pv.toString('utf8'); const tabs = L.qlSheetTabs(html).filter((t) => typeof pages[t.file] === 'string');
-  if (tabs.length) return { sheets: tabs.map((t) => ({ name: t.name, html: L.qlInline(pages[t.file], att) })) };
-  return { html: L.qlInline(html, att) };
+  // 묶은 뒤의 크기를 잰다: 같은 그림·css 를 여러 번 가리키면 원본 합보다 커진다
+  let out = 0; const fit = (h) => { out += h.length; return out <= L.OFFICE_HTML_MAX; };
+  if (tabs.length) { const sheets = []; for (const t of tabs) { const h = L.qlInline(pages[t.file], att); if (!fit(h)) return { big: true }; sheets.push({ name: t.name, html: h }); } return { sheets }; }
+  const h = L.qlInline(html, att); return fit(h) ? { html: h } : { big: true };
 }
 // @MX:ANCHOR [files-office] 오피스 문서를 Quick Look·textutil 로 html 로 바꾼다
 // @MX:SPEC docs/specs/app-shell.md
@@ -240,31 +245,40 @@ async function qlCollect(q) {
 async function officeRender(abs) {
   const ext = L.readOpenExt(abs);
   if (!FAKE_TALK && process.platform !== 'darwin') return { kind: 'card', why: 'mac' };
-  if (L.OFFICE_TU_EXTS.includes(ext)) {
-    const r = await run(TU_BIN, ['-convert', 'html', '-stdout', abs], { encoding: 'utf8' });
-    if (r.timeout) return { kind: 'card', why: 'timeout' };
-    return !r.err && typeof r.out === 'string' && r.out.trim() ? { kind: 'office', html: L.qlInline(r.out, {}) } : { kind: 'card', why: 'noprev' };
-  }
+  const end = Date.now() + L.OFFICE_TIMEOUT_MS; const left = () => end - Date.now(); // 변환 단계를 모두 합쳐 10초
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'maru-ql-')); // 0700
   try {
-    const r = await run(QL_BIN(), ['-p', '-o', dir, abs]);
+    // 판정한 파일을 링크를 따르지 않고 읽어 임시 폴더에 복사한 뒤 그 복사본을 바꾼다(판정 뒤 링크로 바뀌어도 다른 파일을 바꾸지 않는다)
+    const src = await readHead(abs, L.OFFICE_BYTES_MAX); if (src.size > src.buf.length) return { kind: 'card', why: 'big' };
+    const cp = path.join(dir, 'doc.' + ext); await fs.promises.writeFile(cp, src.buf, { mode: 0o600, flag: 'wx' });
+    if (L.OFFICE_TU_EXTS.includes(ext)) {
+      const r = await run(TU_BIN, ['-convert', 'html', '-stdout', cp], left(), { encoding: 'utf8' });
+      if (r.timeout) return { kind: 'card', why: 'timeout' };
+      if (r.big) return { kind: 'card', why: 'big' };
+      const h = !r.err && typeof r.out === 'string' && r.out.trim() ? L.qlInline(r.out, {}) : '';
+      return h ? (h.length <= L.OFFICE_HTML_MAX ? { kind: 'office', html: h } : { kind: 'card', why: 'big' }) : { kind: 'card', why: 'noprev' };
+    }
+    const out = path.join(dir, 'out'); await fs.promises.mkdir(out, { mode: 0o700 });
+    const r = await run(QL_BIN(), ['-p', '-o', out, cp], left());
     if (r.timeout) return { kind: 'card', why: 'timeout' };
-    const q = (await fs.promises.readdir(dir)).find((n) => n.endsWith('.qlpreview'));
-    const got = q ? await qlCollect(path.join(dir, q)).catch(() => null) : null;
+    const q = (await fs.promises.readdir(out)).find((n) => n.endsWith('.qlpreview'));
+    const got = q ? await qlCollect(path.join(out, q)).catch(() => null) : null;
     if (got && got.big) return { kind: 'card', why: 'big' };
     if (got) return { kind: 'office', ...got };
-    // html 이 없으면(예: 예전 형식 일부) 첫 쪽 그림을 받는다
-    const t = await run(QL_BIN(), ['-t', '-s', '1600', '-o', dir, abs]);
+    // html 이 없으면(예: 예전 형식 일부) 남은 시간 안에서 첫 쪽 그림을 받는다
+    const t = await run(QL_BIN(), ['-t', '-s', '1600', '-o', out, cp], left());
     if (t.timeout) return { kind: 'card', why: 'timeout' };
-    const png = (await fs.promises.readdir(dir)).find((n) => n.endsWith('.png'));
-    const b = png ? await readSmall(path.join(dir, png), L.FILE_IMG_MAX).catch(() => null) : null;
+    const png = (await fs.promises.readdir(out)).find((n) => n.endsWith('.png'));
+    const b = png ? await readSmall(path.join(out, png), L.FILE_IMG_MAX).catch(() => null) : null;
     return b ? { kind: 'img', thumb: true, data: 'data:image/png;base64,' + b.toString('base64') } : { kind: 'card', why: 'noprev' };
-  } finally { fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+  } catch { return { kind: 'card', why: 'noprev' }; } finally { fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 const officeBusy = new Map(); // 같은 파일·같은 판의 변환은 하나만 돈다
+let officeChain = Promise.resolve(); // 변환은 한 번에 하나씩(빠르게 넘겨도 qlmanage 가 여럿 겹쳐 돌지 않는다)
 function officeOnce(abs, k) {
   const id = abs + '\n' + k; if (officeBusy.has(id)) return officeBusy.get(id);
-  const pr = officeRender(abs).finally(() => officeBusy.delete(id)); officeBusy.set(id, pr); return pr;
+  const pr = officeChain.then(() => officeRender(abs)).finally(() => officeBusy.delete(id)); officeBusy.set(id, pr);
+  officeChain = pr.catch(() => null); return pr;
 }
 
 // 기본 앱으로 열기: 바깥 앱은 허용 확장자(READ_OPEN_EXTS)만. 판정한 realpath 만 연다
