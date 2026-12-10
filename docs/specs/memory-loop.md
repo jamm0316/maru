@@ -50,6 +50,7 @@
 - R36. 상시 규칙의 올림·내림은 실행이 성공으로 끝난 뒤 `memuse.py sync`(`mem_note_always`)가 `data/state/always-set.txt` 와 비교해 `data/state/mem-changes.txt` 에 적는다(처음에는 기준만 만든다; 새로 올라간 상시 규칙은 다음 알림에 이름이 나간다). 다음 마루 세션(cwd 가 마루 폴더이고 `MARU_PROJECT` 없음) 시작 때 `session-context.sh` 가 한 줄 「상시 규칙 올림: … / 내림: …(승인 요청 아님)」을 내고 파일을 비운다.
 - R37. 저장소 `CLAUDE.md`·`CLAUDE.en.md` 의 네 절(스쿼드, 프로젝트 하위 세션과 설계 문서, 코드 작업, 학습 루프)은 제목과 2~3줄 요지(승인·미검증 데이터·push 금지 같은 안전 규칙의 핵심 포함)만 두고, 본문은 `prompts/sections/<slug>.md`(영어 `<slug>.en.md`, 없으면 한국어 파일)에 둔다. 절 파일은 머리말 `title`·`cues`(쉼표로 나눈 낱말, 대소문자 무시 부분 문자열 일치)와 본문(`## 제목` 부터)으로 이뤄지고, 머리말이 없거나 `cues` 가 없는 파일·심볼릭 링크·30,000바이트 초과 파일은 건너뛴다. `scripts/sections.py` 가 UserPromptSubmit(`ctxdelta.py` 가 사용자 글 앞 4,000자를 본다)과 PreToolUse(`actcue.py` 가 Bash 명령을 본다; `act-cue.sh` 의 셸 걸러내기가 `maru open|decide|squad|project|todo|suggest`, `worktree`, `--squad` 도 통과시킨다)에서 단서가 맞는 절 전체를 `<maru-section name="slug">` 로 한 번 넣는다. 마루 폴더 안에서 도는 세션에만 넣는다(`cwd` 가 마루 폴더 아래). 한 세션에 같은 절은 한 번이고(`data/state/sections/<세션>`), SessionStart(압축·재개·시작)가 그 기록을 지워 다시 넣을 수 있게 한다. 절 하나는 9,000자, 한 번의 주입 합계는 8,000자까지다(턴 변경분 상한 1,600자와 따로이며 훅 출력 10,000자 안에 든다). 합계를 넘는 절은 보류했다가 다음 호출에 단서 없이 넣는다. 안전 규칙 절(`확인이 필요한 행동`, `맥을 다루는 수단의 우선순위`, `정체성`, `기억 사용`, `위임 원칙`)은 `CLAUDE.md` 에 남아 늘 실린다. 「새 프로젝트 즉시 등록」은 단서 없이 일어나야 하므로 학습 루프 요지에도 한 줄로 남긴다. 어떤 오류에도 출력 없이 끝난다. 시험은 `scripts/test-sections.sh`.
 - R38. 검색기는 직전 사용자 글(대화 기록에서 읽은 하나)을 질의에 섞는다. 이번 글의 낱말 수 `nc` 가 적을수록 직전 글 가중을 `PREV_W`(0.5)에서 `PREV_W_MAX`(1.0)까지 올린다(`SHORT_HI`=16 낱말에서 0.5). 이번 글이 `SHORT_N`(6) 낱말 이하이고, 「그거」「아까」「계속」「다시」처럼 앞 대화를 가리키는 말(`DEICTIC`)이 있고, 드문 낱말이 하나도 없으면, 직전 글의 낱말이 문턱의 「이번 글」 몫을 대신한다. 「응」「굿」 같은 맞장구는 가리키는 말이 없어 직전 글로 채우지 않는다. 직전 글이 없으면 섞지 않는다.
+- R39. 회고·새벽 정리의 실패 알림(`fail_bump`·`notify_fail`)은 실패를 종류로 나눈다. `env`(도구 실행 불가·기억 폴더 계산 실패)와 `auth`(모델이 0 아닌 값으로 끝나고 출력이 `AUTH_ERR_RE` 와 맞음; 시간 초과 142 는 제외)는 첫 실패에서, 그 밖은 2번째 연속 실패에서 한 번 알린다. 알림 표지(`fail.<이름>.notified`)에는 알린 종류를 적고, `env`·`auth` 는 앞서 다른 종류로 알렸어도 한 번 더 알린다. 로그인 만료 문구(`claude auth login`)는 `auth` 일 때만 쓰고, 마지막 결과 코드는 `login` 이다. 기억 검사 거부(`rejected`)는 횟수만 세고 `notify_fail` 을 내지 않는다(R22 의 `notify_rejected` 가 까닭을 알린다). 그 밖의 실패 알림은 되돌림 까닭 한 줄(120자 이하)과 로그 위치를 보인다.
 
 ## 흐름
 회고(세션 종료):
@@ -91,6 +92,7 @@
 | mem-txn | scripts/lib.sh | `txn_begin() {` | 기억 폴더 스냅샷과 되돌림(`txn_restore`) |
 | mem-validate | scripts/lib.sh | `mem_validate() {` | 색인과 기억 파일이 서로 맞는지 검사 |
 | mem-reject-notify | scripts/lib.sh | `notify_rejected() {` | 기억 검사 실패로 되돌렸을 때 까닭을 넣어 한 번 알림(R22) |
+| mem-fail-notify | scripts/lib.sh | `notify_fail() {` | 실패 종류(env·auth·rejected·그 밖)별 알림 문구와 문턱(R39) |
 | mem-meta | scripts/memmeta.py | `def check(` | metadata 새 키 5개 형식 검사, 신선도·신뢰 파생, 명령줄(check·strip-verified·archive·scan) |
 | mem-fold-sources | scripts/memmeta.py | `def fold_sources(lines):` | 여러 줄 `sources` 목록을 한 줄 `[a, b]` 로 접음(R23) |
 | mem-strip-verified | scripts/lib.sh | `mem_strip_verified() {` | 모델 호출 뒤 모델이 쓴 `verified` 를 지우거나 되돌림 |

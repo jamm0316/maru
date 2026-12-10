@@ -314,14 +314,36 @@ mem_archive_deprecated() {
   return 0
 }
 
-# ---- 연속 실패 알림: fail_bump <이름> [env] / fail_reset <이름>
-# 일반 실패는 2번째 연속 실패에서, 환경 실패(env: 도구 실행 불가·기억 폴더 계산 실패 등 재시도해도 같은 결과)는
-# 첫 실패에서 macOS 알림을 한 번만 낸다. 성공(fail_reset)이 있기 전에는 다시 알리지 않는다.
+# ---- 연속 실패 알림: fail_bump <이름> [종류] [까닭] / fail_reset <이름>
+# 종류(R39): env = 도구 실행 불가·기억 폴더 계산 실패 등 재시도해도 같은 결과, auth = 모델 출력에 인증 실패 문구,
+# rejected = 기억 검사 거부(notify_rejected 가 따로 알리므로 횟수만 센다), 빈 값 = 그 밖.
+# env·auth 는 첫 실패에서, 그 밖은 2번째 연속 실패에서 macOS 알림을 한 번만 낸다. 성공(fail_reset)이 있기 전에는 다시 알리지 않는다.
+# 로그인 문구는 auth 일 때만 낸다. 그 밖은 짐작한 원인 대신 까닭 한 줄과 로그 위치를 보인다.
 # osascript가 없거나 실패·지연돼도 스크립트에는 영향이 없다.
+# 인증 실패로 보이는 모델 출력.
+AUTH_ERR_RE='not logged in|please run /login|invalid api key|sign-in (has )?expired|session expired|run claude auth login|oauth token (has )?expired|authentication_error'
+# is_auth_error <출력>: 인증 실패 문구가 있으면 0
+is_auth_error() { grep -qiE "$AUTH_ERR_RE" <<<"$1"; }
+# 알림용 한 줄(120자 이하): 줄바꿈·탭을 공백으로 바꾸고 글자 단위로 자른다(바이트로 자르면 한글이 깨진다). python3 가 없으면 자르지 않는다.
+one_line120() {
+  local s; s=$(printf '%s' "$1" | tr '\n\r\t' '   ')
+  python3 -I -c 'import sys; t=sys.argv[1]; print(t if len(t)<=120 else t[:119]+"…", end="")' "$s" 2>/dev/null || printf '%s' "$s"
+}
+# @MX:ANCHOR [mem-fail-notify] 실패 종류별 알림 문구와 문턱. 로그인 문구는 auth 일 때만 낸다
+# @MX:SPEC docs/specs/memory-loop.md
+# notify_fail <reflect|dream> [종류] [까닭]
 notify_fail() {
   command -v osascript >/dev/null 2>&1 || return 0
-  local msg="회고/정리가 연속 실패했습니다. 로그인 만료 여부를 확인하세요: claude auth login"
-  [ "${1:-}" = env ] && msg="도구 실행 또는 기억 폴더 문제로 회고/정리가 실패했습니다. 터미널에서 maru doctor 를 실행해 확인하세요."
+  local who why msg
+  who=$(T "회고" "Reflection"); [ "$1" = dream ] && who=$(T "새벽 정리" "Nightly cleanup")
+  case "${2:-}" in
+    env) msg=$(T "도구 실행 또는 기억 폴더 문제로 회고/정리가 실패했습니다. 터미널에서 maru doctor 를 실행해 확인하세요." \
+                 "Reflection/cleanup failed because a tool could not run or the memory folder could not be found. Run maru doctor in a terminal.") ;;
+    auth) msg=$(T "$who 모델이 인증 오류로 끝났습니다. 로그인 만료 여부를 확인하세요: claude auth login" \
+                  "$who stopped with an authentication error. Check whether your sign-in expired: claude auth login") ;;
+    *) why=$(one_line120 "${3:-}"); [ -n "$why" ] || why=$(T "까닭 기록 없음" "no reason recorded")
+       msg=$(T "${who}가 연속 실패했습니다: $why (로그: data/logs/$1.log)" "$who failed repeatedly: $why (log: data/logs/$1.log)") ;;
+  esac
   perl -e 'alarm 10; exec @ARGV' osascript -e 'on run argv
 display notification (item 1 of argv) with title "마루"
 end run' "$msg" >/dev/null 2>&1 </dev/null || true
@@ -337,12 +359,15 @@ end run' "$1" >/dev/null 2>&1 </dev/null || true
 }
 fail_bump() {
   local f="$STATE/fail.$1" n thr=2
-  [ "${2:-}" = env ] && thr=1
+  case "${2:-}" in env|auth) thr=1 ;; esac
   mkdir -p "$STATE" 2>/dev/null
   n=$(cat "$f" 2>/dev/null); [[ "$n" =~ ^[0-9]+$ ]] || n=0
   n=$((n+1)); echo "$n" > "$f"
-  if [ "$n" -ge "$thr" ] && [ ! -e "$f.notified" ]; then
-    : > "$f.notified"; notify_fail "${2:-}"
+  [ "${2:-}" = rejected ] && return 0   # 기억 검사 거부는 notify_rejected 가 까닭을 넣어 이미 알렸다
+  # 표지 파일에는 알린 종류를 적는다. env·auth 는 앞서 다른 종류로 알렸어도 한 번 더 알린다(로그인 만료가 묻히지 않게)
+  local seen; seen=$(cat "$f.notified" 2>/dev/null) || seen=-
+  if [ "$n" -ge "$thr" ] && { [ "$seen" = - ] || { [ "$thr" = 1 ] && [ "$seen" != "${2:-}" ]; }; }; then
+    printf '%s' "${2:-}" > "$f.notified"; notify_fail "$1" "${2:-}" "${3:-}"
     type log >/dev/null 2>&1 && log "연속 실패 $n회($1) — 알림 시도"
   fi
   return 0
@@ -361,9 +386,7 @@ notify_clear() { rm -f "$STATE/$1.notified"; }
 # @MX:SPEC docs/specs/memory-loop.md
 # notify_rejected <reflect|dream> <검사 메시지>. 문구에 까닭을 한 줄(120자 이하)로 넣는다. 항상 0.
 notify_rejected() {
-  local why; why=$(printf '%s' "$2" | tr '\n\r\t' '   ')
-  # 글자 단위로 자른다(바이트로 자르면 한글이 깨진다). python3 가 없으면 자르지 않는다.
-  why=$(python3 -I -c 'import sys; t=sys.argv[1]; print(t if len(t)<=120 else t[:119]+"…", end="")' "$why" 2>/dev/null || printf '%s' "$why")
+  local why; why=$(one_line120 "$2")
   if [ "$1" = dream ]; then
     notify_once rejected.dream "$(T "새벽 정리가 기억 검사에 걸려 되돌려졌습니다: $why" "Nightly cleanup was rolled back by the memory check: $why")"
   else
@@ -374,7 +397,7 @@ notify_rejected() {
 
 # ---- 마지막 결과(기계가 읽는 한 줄) + 로그 한 줄: record_outcome <reflect|dream> <ok|skip|fail> [코드] [until epoch]
 # $STATE/last.<이름> 에 `epoch|결과|코드|until` 을 원자적으로(임시 파일 + mv) 덮어쓴다. 결과 ok|skip|fail,
-# 코드 = 빈 값(ok) | invalid | usage | short | backoff | timeout | lock | env | other (login 은 예약만 하고 지금은 내지 않는다). 심볼릭 링크인 STATE·대상 파일은 건드리지 않는다.
+# 코드 = 빈 값(ok) | invalid | usage | short | backoff | timeout | lock | env | login(모델 출력에 인증 실패 문구, R39) | other. 심볼릭 링크인 STATE·대상 파일은 건드리지 않는다.
 # skip/fail 은 로그에 `skip code=<코드> [until=<epoch>]` / `fail code=<코드>` 한 줄도 남긴다(앞에 OUTCOME_TAG 를 붙일 수 있다). 항상 0.
 record_outcome() {
   local name=$1 res=$2 code=${3:-} utl=${4:-} f tmp
