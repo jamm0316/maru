@@ -173,6 +173,21 @@ def cmd_run(a):
     print("실제 글 300개 중 0바이트 턴 %s" % pct(n_empty, 300))
 
 
+def parse_ids(s):
+    return [int(x) for x in re.split(r"[,\s]+", s.strip()) if x.strip().isdigit()]
+
+
+def cmd_audit(a):
+    """gold-audit 의 판정으로 쌍을 나눠 재현율@4 를 낸다. --audit-a: 필요(A)로 판정된 쌍 번호, --audit-b: 앞 대화로만 알 수 있는(B) 쌍 번호(pairs.json 위치).
+    앞 글이 없는 쌍은 섞기 전과 같다(prev 가 빈 글이면 recall 이 섞지 않는다)."""
+    data = os.path.join(a.eval, "data"); os.makedirs(os.path.join(data, "state"), exist_ok=True)
+    pairs = json.load(open(os.path.join(a.eval, "pairs.json")))
+    for label, ids in (("A(필요)", parse_ids(a.audit_a)), ("B(앞 대화)", parse_ids(a.audit_b)), ("전체 107쌍", list(range(len(pairs))))):
+        hit = [i for i in ids if i < len(pairs) and pairs[i]["file"] in after(a.mem, data, pairs[i]["prompt"], pairs[i]["prev"], None)[0]]
+        withprev = [i for i in ids if i < len(pairs) and pairs[i]["prev"]]
+        print("재현율@4 %s %s (앞 글 있는 쌍 %d개) 맞힌 쌍 %s" % (label, pct(len(hit), len(ids)), len(withprev), ",".join(map(str, hit)) if len(hit) < 40 else "…"))
+
+
 def cmd_sample(a):
     data = os.path.join(a.eval, "data"); os.makedirs(os.path.join(data, "state"), exist_ok=True)
     prompts = [x for x in json.load(open(os.path.join(a.eval, "prompts.json"))) if len(x["prompt"]) > 10]
@@ -201,8 +216,10 @@ def cmd_latency(a):
         ts = []
         for i, x in enumerate(prompts[:a.n]):
             sid = "lat%s%04d" % (label == "전" and "o" or "n", i)
+            tp = os.path.join(a.eval, "lat-transcript.jsonl")   # 직전 사용자 글을 대화 기록에서 읽는 경로까지 잰다
+            with open(tp, "w") as f: f.write(json.dumps({"type": "user", "message": {"role": "user", "content": x.get("prev") or "이전 글"}}) + "\n")
             for ev, pr, timed in (("SessionStart", "", False), ("UserPromptSubmit", x["prompt"], True)):
-                inp = json.dumps({"session_id": sid, "hook_event_name": ev, "cwd": a.eval, "prompt": pr, "transcript_path": ""})
+                inp = json.dumps({"session_id": sid, "hook_event_name": ev, "cwd": a.eval, "prompt": pr, "transcript_path": tp})
                 t = time.time()
                 subprocess.run([sys.executable, "-I", os.path.join(scripts, "ctxdelta.py"), "delta", a.mem, a.eval, data, "ko", ""], input=inp.encode(), capture_output=True)
                 if timed: ts.append((time.time() - t) * 1000)
@@ -213,14 +230,17 @@ def cmd_latency(a):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["build", "run", "sample", "latency"])
+    ap.add_argument("cmd", choices=["build", "run", "sample", "latency", "audit"])
+    ap.add_argument("--mix", choices=["new", "old"], default="new", help="직전 글 섞기: new=짧을수록 가중을 올리고 짧은 글은 직전 글로 문턱을 채운다, old=가중 0.5 고정(섞기 전)")
+    ap.add_argument("--audit-a", default="", help="audit: A(필요) 쌍 번호 목록(쉼표)"); ap.add_argument("--audit-b", default="", help="audit: B(앞 대화) 쌍 번호 목록(쉼표)")
     ap.add_argument("--eval", required=True); ap.add_argument("--mem", required=True)
     ap.add_argument("--days", type=int, default=30); ap.add_argument("--history", default="")
     ap.add_argument("--migrate", action="store_true", help="run: 사건 시점의 기억 폴더에 이전 스크립트(미리보기)를 적용한 복사본으로 잰다")
     ap.add_argument("--data", default="", help="--migrate 가 쓸 data 폴더(등록된 프로젝트를 읽기만 한다)")
     ap.add_argument("--n", type=int, default=30); ap.add_argument("--seed", type=int, default=7); ap.add_argument("--old", default="")
     a = ap.parse_args()
-    {"build": cmd_build, "run": cmd_run, "sample": cmd_sample, "latency": cmd_latency}[a.cmd](a)
+    if a.mix == "old": recall.PREV_W_MAX, recall.SHORT_N = recall.PREV_W, -1
+    {"build": cmd_build, "run": cmd_run, "sample": cmd_sample, "latency": cmd_latency, "audit": cmd_audit}[a.cmd](a)
 
 
 if __name__ == "__main__":

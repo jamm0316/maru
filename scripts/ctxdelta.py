@@ -457,6 +457,13 @@ def main(argv):
         inp = json.loads(sys.stdin.buffer.read(1 << 20).decode("utf-8", "replace"))
         if not isinstance(inp, dict): return
         out = delta(data, mem, home, lang, env_project, inp)
+        try:
+            import sections
+            cwd = inp.get("cwd") if isinstance(inp.get("cwd"), str) else ""
+            prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
+            out = (out or "") + sections.for_text(data, home, lang, str(inp.get("session_id") or ""), cwd, prompt, str(inp.get("hook_event_name") or ""))
+        except Exception:
+            pass
         if out: sys.stdout.write(out)
     except BaseException:
         return

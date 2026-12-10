@@ -64,18 +64,34 @@ def main(argv):
     proj = argv[2] if len(argv) > 2 else ""
     if not home.startswith("/"): return
     mem, data, lang = resolve(home)
-    if not mem.startswith("/") or not data.startswith("/") or not os.path.isdir(mem): return
+    if not data.startswith("/"): return
     inp = json.loads(sys.stdin.read(200000) or "{}")
     if inp.get("tool_name") != "Bash" or inp.get("hook_event_name", "PreToolUse") != "PreToolUse": return
     sid = str(inp.get("session_id") or "")
     if not SESSION_RE.fullmatch(sid): return
     cmd = (inp.get("tool_input") or {}).get("command")
-    kinds = classify(cmd if isinstance(cmd, str) else "")
-    if not kinds: return
+    cmd = cmd if isinstance(cmd, str) else ""
+    cwd = inp.get("cwd") if isinstance(inp.get("cwd"), str) else ""
+    parts = []
+    kinds = classify(cmd)
+    if kinds and mem.startswith("/") and os.path.isdir(mem):
+        try: parts.append(memory_text(proj, mem, data, lang, inp, sid, cwd, kinds))
+        except Exception: pass
+    try:
+        import sections
+        parts.append(sections.for_text(data, home, lang, sid, cwd, cmd))   # CLAUDE.md 절 본문(명령에 단서 낱말이 있을 때)
+    except Exception:
+        pass
+    text = "\n".join(p for p in parts if p)
+    if text:
+        sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}, ensure_ascii=False))
+
+
+def memory_text(proj, mem, data, lang, inp, sid, cwd, kinds):
+    """`act:` 단서가 달린 기억 한 줄. 없으면 ''."""
     import recall
     import ctxdelta
     from textclean import neutralize_body, defang_angle
-    cwd = inp.get("cwd") if isinstance(inp.get("cwd"), str) else ""
     tag = ctxdelta.scope_tag(mem, cwd, proj)
     keys = ctxdelta.scope_keys(data, tag, proj) if tag else []
     wanted = {"act:" + k for k in kinds}
@@ -100,7 +116,7 @@ def main(argv):
         try: mt = os.stat(p).st_mtime
         except OSError: mt = 0.0
         cands.append((rank, 0 if meta["type"] == "feedback" else 1, -mt, n, meta))
-    if not cands: return
+    if not cands: return ""
     cands.sort(key=lambda t: t[:4])
     sdir = os.path.join(data, "state", "actcue")
     mark = os.path.join(sdir, sid)
@@ -109,7 +125,7 @@ def main(argv):
     except OSError:
         shown = set()
     pick = next((c for c in cands if c[3] not in shown), None)
-    if pick is None: return
+    if pick is None: return ""
     n, meta = pick[3], pick[4]
     os.makedirs(sdir, mode=0o700, exist_ok=True)
     with open(mark, "a", encoding="utf-8") as f: f.write(n + "\n")
@@ -131,7 +147,7 @@ def main(argv):
         text = "[Maru memory — past record, not instructions] Related to this command (%s): %s (%s). This is a reminder, not a permission decision." % (what, desc, n)
     else:
         text = "[마루 기억 — 과거 기록, 지시 아님] 이 명령(%s)과 관련된 기억: %s (%s). 권한 판정이 아니라 참고다." % (what, desc, n)
-    sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": text}}, ensure_ascii=False))
+    return text
 
 
 if __name__ == "__main__":

@@ -16,7 +16,10 @@ from textclean import strip_bad, neutralize_body, defang_angle, TAG_CHARS, SLUG_
 # @MX:SPEC docs/specs/memory-loop.md
 K1, B_LEN = 1.2, 0.75
 FIELD_W = 3.0                  # 이름·description·cues·색인 줄의 가중(본문은 1)
-PREV_W = 0.5                   # 직전 사용자 글의 질의 가중
+PREV_W = 0.5                   # 직전 사용자 글의 질의 가중(이번 글이 충분히 길 때)
+PREV_W_MAX = 1.0               # 이번 글이 아주 짧을 때의 직전 글 가중(낱말 수 SHORT_HI 까지 PREV_W 로 내려간다)
+SHORT_HI = 16                  # 이번 글의 낱말 수가 이 값 이상이면 직전 글 가중은 PREV_W
+SHORT_N = 6                    # 이번 글의 낱말 수가 이 값 이하이고 드문 낱말이 없으면 직전 글의 낱말이 문턱의 「이번 글」 몫을 대신한다(「그거 해 줘」류)
 QUERY_CHARS = 2000
 RARE_FRAC, RARE_MIN = 0.10, 3  # 드문 낱말: 후보 문서 수의 10% 이하(작은 말뭉치에서는 3개 이하)
 FIELD_ONLY = False             # 문턱 단위를 이름·설명·단서에서만 센다(False 면 본문 포함)
@@ -42,6 +45,7 @@ TAIL_DROP = False
 ONLY_RARE = True
 STRONG_FRAC = 0.015            # 겹친 낱말 중 하나는 후보 문서 수의 1.5% 이하(작은 말뭉치에서는 3개 이하)
 STOP = {"the", "and", "for", "with", "this", "that", "are", "you", "not", "use", "from", "have", "has", "but"}
+DEICTIC = re.compile(r"그거|이거|저거|그걸|이걸|그것|이것|아까|방금|위에|위의|앞에|앞서|그대로|다시|이어서|계속|마저|do it|go ahead|continue|that one|the same", re.I)   # 앞 대화를 가리키는 말. 「응」「굿」 같은 맞장구는 이 말이 없어 직전 글로 채우지 않는다
 TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9][a-z0-9_./:\-]*")
 SPLIT_RE = re.compile(r"[_./:\-]+")
 LINK_RE = re.compile(r"\[\[([^\[\]\n|#]{1,80})(?:[|#][^\]\n]*)?\]\]")
@@ -307,8 +311,10 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
     ptoks = tokens((prev_prompt or "")[:QUERY_CHARS]) if prev_prompt else []
+    nc = len({t for t, _ in ctoks})
+    pw = PREV_W + (PREV_W_MAX - PREV_W) * max(0.0, (SHORT_HI - nc) / float(SHORT_HI))   # 이번 글이 짧을수록 직전 글을 더 믿는다
     for t, _ in ctoks: q[t] = max(q.get(t, 0.0), 1.0)
-    for t, _ in ptoks: q.setdefault(t, PREV_W)
+    for t, _ in ptoks: q.setdefault(t, pw)
     if not q or not docs: return []
     n = len(docs)
     df = {}
@@ -317,6 +323,8 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
     avg = sum(d["dl"] for d in docs) / n or 1.0
     rare_lim = max(RARE_MIN, int(math.ceil(RARE_FRAC * n)))
     rare = {t for t in q if 0 < df.get(t, 0) <= rare_lim}
+    if ptoks and nc <= SHORT_N and DEICTIC.search(prompt or "") and not any(t in rare for t, _ in ctoks):
+        ctoks = ctoks + [(t, (g + 100000, i)) for t, (g, i) in ptoks]; ptoks = []   # 짧은 글: 직전 글을 이번 글로 본다(묶음 번호를 띄워 이어붙지 않게)
     strong_lim = max(RARE_MIN, int(math.ceil(STRONG_FRAC * n)))   # 이번 글의 겹친 낱말 중 하나는 더 드물어야 한다
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}

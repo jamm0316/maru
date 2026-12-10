@@ -48,6 +48,8 @@
 - R34. 본 세션이 자동으로 싣는 `MEMORY.md` 는 코드(`memindex.py short`)가 만든다. 첫 줄 `# 마루 기억 — 자동 생성 …` 표지, 상시 핵심(`load: always` 15줄까지)과 `maru` 범위(`tag:maru`·`project:maru/*`의 `feedback`·`load: scope`)의 `- [제목](파일.md) — 요지` 줄만 담고 58줄·3,200자 안쪽이다. 전체 목록은 같은 폴더의 `INDEX.txt`(`*.md` 가 아니라서 앱 기억 화면과 파일 수에 잡히지 않는다)이며 회고·새벽 정리의 모델이 옛 `MEMORY.md` 역할로 고친다(프롬프트 「색인 파일 이름 규칙」). 머리말에 `load` 가 하나도 없는 옛 폴더는 `INDEX.txt` 를 만들지 않고 `MEMORY.md` 가 전체 목록 그대로다. `reflect.sh`·`dream.sh` 는 스냅샷 앞에서 `mem_index_prepare`(INDEX.txt 가 없으면 MEMORY.md 를 복사하고 줄인 MEMORY.md 를 씀), 모델 호출 뒤 `mem_validate` 앞에서 `mem_regen_short`(줄인 MEMORY.md 를 다시 씀; 표지 없는 MEMORY.md 가 기억 파일을 모두 가리키는 전체 목록일 때만 모델이 옛 방식으로 쓴 것이라 INDEX.txt 로 삼고, 짧은 목록이면 세션이나 자동 기억이 다시 쓴 것이므로 INDEX.txt 를 덮어쓰지 않고 기억 파일들로 다시 만든다. 이미 있던 INDEX.txt 줄은 살리고 빠진 파일만 머리말로 한 줄 더한다)를 부른다. `mem_validate`·삭제 가드·검색기(`recall.index_path`)·`ctxdelta.parse_index`·옛 폴더 폴백은 `INDEX.txt` 가 있으면 그것을 전체 목록으로 읽는다. 표지가 있는 `MEMORY.md` 가 60줄을 넘으면 `mem_validate` 가 거부한다.
 - R35. 주입 기록 `data/state/mem-use.jsonl` 은 한 줄 `{"t":초,"k":"start|turn|act","f":[파일.md…]}` 이다(시작 블록·턴 검색·행동 단서가 남기고, 어떤 오류에도 조용히 건너뛴다). 새벽 정리(`mem_sweep_unused`, `memuse.py sweep`, `mem_validate` 앞)가 (1) 기록의 첫 줄이 30일 넘게 쌓인 뒤에만, 수정 후 30일이 지나고 30일 동안 `turn`·`act` 로 쓰인 흔적이 없는 `load: always`(`verified: user@` 는 예외)를 `load: scope` 로 내리고, (2) 90일 넘게 쌓인 뒤에만, 수정 후 90일이 지나고 90일 동안 어떤 주입도 없고 `verified: user@` 가 없는 `load: cue` 기억을 `data/state/mem-decay.txt` 에 적는다. 검색기는 그 목록의 `cue` 기억 점수에 0.8 을 곱한다(지우지 않는다). 시작 블록 주입은 늘 일어나므로 상시 규칙의 쓰임으로 세지 않는다. 120일 지난 기록은 정리한다. 기록 파일이 2MB 를 넘으면 기록을 멈추지 않고 앞쪽 절반을 잘라 낸다(회전). 기록의 「첫 줄」은 줄 사이가 30일을 넘게 벌어진 곳이 있으면 그 뒤의 첫 줄로 본다. 회전이나 끊김으로 남은 기록이 30일(상시)·90일(cue)을 덮지 못하면 (1)·(2) 의 내림·감점을 하지 않는다.
 - R36. 상시 규칙의 올림·내림은 실행이 성공으로 끝난 뒤 `memuse.py sync`(`mem_note_always`)가 `data/state/always-set.txt` 와 비교해 `data/state/mem-changes.txt` 에 적는다(처음에는 기준만 만든다; 새로 올라간 상시 규칙은 다음 알림에 이름이 나간다). 다음 마루 세션(cwd 가 마루 폴더이고 `MARU_PROJECT` 없음) 시작 때 `session-context.sh` 가 한 줄 「상시 규칙 올림: … / 내림: …(승인 요청 아님)」을 내고 파일을 비운다.
+- R37. 저장소 `CLAUDE.md`·`CLAUDE.en.md` 의 네 절(스쿼드, 프로젝트 하위 세션과 설계 문서, 코드 작업, 학습 루프)은 제목과 2~3줄 요지(승인·미검증 데이터·push 금지 같은 안전 규칙의 핵심 포함)만 두고, 본문은 `prompts/sections/<slug>.md`(영어 `<slug>.en.md`, 없으면 한국어 파일)에 둔다. 절 파일은 머리말 `title`·`cues`(쉼표로 나눈 낱말, 대소문자 무시 부분 문자열 일치)와 본문(`## 제목` 부터)으로 이뤄지고, 머리말이 없거나 `cues` 가 없는 파일·심볼릭 링크·30,000바이트 초과 파일은 건너뛴다. `scripts/sections.py` 가 UserPromptSubmit(`ctxdelta.py` 가 사용자 글 앞 4,000자를 본다)과 PreToolUse(`actcue.py` 가 Bash 명령을 본다; `act-cue.sh` 의 셸 걸러내기가 `maru open|decide|squad|project|todo|suggest`, `worktree`, `--squad` 도 통과시킨다)에서 단서가 맞는 절 전체를 `<maru-section name="slug">` 로 한 번 넣는다. 마루 폴더 안에서 도는 세션에만 넣는다(`cwd` 가 마루 폴더 아래). 한 세션에 같은 절은 한 번이고(`data/state/sections/<세션>`), SessionStart(압축·재개·시작)가 그 기록을 지워 다시 넣을 수 있게 한다. 절 하나는 9,000자, 한 번의 주입 합계는 8,000자까지다(턴 변경분 상한 1,600자와 따로이며 훅 출력 10,000자 안에 든다). 합계를 넘는 절은 보류했다가 다음 호출에 단서 없이 넣는다. 안전 규칙 절(`확인이 필요한 행동`, `맥을 다루는 수단의 우선순위`, `정체성`, `기억 사용`, `위임 원칙`)은 `CLAUDE.md` 에 남아 늘 실린다. 「새 프로젝트 즉시 등록」은 단서 없이 일어나야 하므로 학습 루프 요지에도 한 줄로 남긴다. 어떤 오류에도 출력 없이 끝난다. 시험은 `scripts/test-sections.sh`.
+- R38. 검색기는 직전 사용자 글(대화 기록에서 읽은 하나)을 질의에 섞는다. 이번 글의 낱말 수 `nc` 가 적을수록 직전 글 가중을 `PREV_W`(0.5)에서 `PREV_W_MAX`(1.0)까지 올린다(`SHORT_HI`=16 낱말에서 0.5). 이번 글이 `SHORT_N`(6) 낱말 이하이고, 「그거」「아까」「계속」「다시」처럼 앞 대화를 가리키는 말(`DEICTIC`)이 있고, 드문 낱말이 하나도 없으면, 직전 글의 낱말이 문턱의 「이번 글」 몫을 대신한다. 「응」「굿」 같은 맞장구는 가리키는 말이 없어 직전 글로 채우지 않는다. 직전 글이 없으면 섞지 않는다.
 
 ## 흐름
 회고(세션 종료):
@@ -82,6 +84,7 @@
 | mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
 | mem-ctxdelta | scripts/ctxdelta.py | `TURN_CAP = 1600` | 변경분 주입의 상한·범위·상태 파일 형식(R24~R27) |
 | mem-enforce-always | scripts/memmeta.py | `def cmd_enforce_always(` | 상시 규칙 안전장치: 근거 없으면 scope 로, 15개·1,500자 상한(R29) |
+| mem-sections | scripts/sections.py | `SECTION_CAP = 9000` | CLAUDE.md 절 본문 주입의 상한·단서 일치·한 번만·보류(R37) |
 | mem-recall | scripts/recall.py | `K1, B_LEN = 1.2, 0.75` | 검색기의 점수 계수·문턱·턴 예산·캐시 형식(R27) |
 | mem-hist-readonly | scripts/hist | `ls-files) shift ;;` | 읽기 전용 하위 명령 허용 목록 |
 | mem-hist-git | scripts/lib.sh | `hist_git() {` | 이력 저장소 초기화·허용 목록 재생성·git 실행 |
@@ -124,6 +127,7 @@
 - `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
 - `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
 - `scripts/test-act.sh`: R33~R36(행동 단서 훅의 걸러내기·한 번만·권한 판정 없음·지연, 줄인 `MEMORY.md`·`INDEX.txt`, `mem_validate` 의 색인 대상, 주입 기록·망각·알림 한 줄, 시작 블록 범위 feedback 전부, 설치·해제).
+- `scripts/test-sections.sh`: R37(절 파일 형식·CLAUDE.md 요지·단서별 주입·한 번만·상한과 보류·SessionStart 초기화·폴더 밖 무주입·영어·심볼릭 링크 거부·act-cue 명령 단서·배포 경로)와 R38(짧은 지시는 직전 글로 채우고 맞장구는 채우지 않음).
 - `scripts/test-store.sh`: 시작 블록(핵심 묶음·범위 색인·상한·옛 형식 폴백), `maru remember` 검증과 수신함 이동, 이전 스크립트 미리보기.
 - `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금.
 - `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
