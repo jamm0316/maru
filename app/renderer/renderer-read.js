@@ -1094,7 +1094,7 @@
     return readSessSrc() === 'precompact' || readBusySend() || lock === 'busy' || lock === 'wait' || READ_READY_HOLD.includes(lock);
   }
   function readCmdIsSlash(raw) { return /^\s*\//.test(raw) && !Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items); }
-  function readCmdHoldable() { // 입력창의 글을 Enter 로 맡아 둘 모양·상태인가: 한 줄 슬래시 글이고 이미지·카드·답글이 없고, 기다릴 상태이거나 이미 맡아 둔 명령이 있다(순서를 지킨다)
+  function readCmdHoldable() { // 입력창의 글을 Enter 로 맡아 둘 모양·상태인가: 슬래시 글(여러 줄이면 둘째 줄부터 인자)이고 이미지·카드·답글이 없고, 기다릴 상태이거나 이미 맡아 둔 명령이 있다(순서를 지킨다)
     if (!readCurId || readCurId !== activeId || readLock() === 'ended') return false;
     if (readAtts.length || readPasteCards().length || readReplies.get(readCurId)) return false;
     if (!readCmdIsSlash(readTa.value)) return false;

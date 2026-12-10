@@ -844,8 +844,18 @@ t('slashAllowed·slashFilter·slashEnterAction: 허용 목록', () => {
   assert.strictEqual(L.slashEnterAction('/mod', items.filter((x) => x.name !== 'model'), true), 'none'); // 맞는 항목이 없다 -> 보내지 않는다(main 이 목록에서 model 을 뺀다)
   assert.strictEqual(L.slashEnterAction('/clear', null, false), 'wait'); assert.strictEqual(L.slashEnterAction('/c', undefined, true), 'wait');
   assert.strictEqual(L.slashEnterAction('안녕', items, false), 'send'); assert.strictEqual(L.slashEnterAction('안녕', null, false), 'send'); // 슬래시가 아니면 이 규칙 밖
-  assert.strictEqual(L.slashEnterAction('/clear\n더', items, false), 'send'); // 여러 줄은 main 이 거른다
+  assert.strictEqual(L.slashEnterAction('/clear\n더', items, false), 'send'); // 여러 줄 슬래시 글도 이름은 첫 낱말로 본다(R8, 둘째 줄부터는 인자)
+  assert.strictEqual(L.slashEnterAction('/zzz https://a.b/c\n\n그리고 정리해줘', items, false), 'none'); assert.strictEqual(L.slashEnterAction('/recall 지난번\n그 일', null, false), 'wait');
   assert.strictEqual(L.slashEnterAction('/usr/bin', items, true), 'none');
+});
+t('slashPaste: 여러 줄 슬래시 글은 첫 줄과 나머지를 붙여넣기 둘로 넣는다(R8)', () => {
+  assert.strictEqual(L.slashPaste('/clear'), '\x1b[200~/clear\x1b[201~');
+  assert.strictEqual(L.slashPaste('/design-docs https://a.b/c\n\n그리고 정리해줘'), '\x1b[200~/design-docs https://a.b/c\x1b[201~\x1b[200~\n\n그리고 정리해줘\x1b[201~');
+  assert.strictEqual(L.slashPaste(null), '\x1b[200~\x1b[201~');
+  const mk = (box) => { const lines = ['x', '─'.repeat(40), ...box, '─'.repeat(40), '  ? for shortcuts']; return { lines, plain: lines, cursorX: 5, cursorY: 2, rows: 40, cols: 120 }; };
+  assert.deepStrictEqual(L.promptBoxSlash(mk(['❯ /review[Pasted text #1 +4 lines]']), '/review\n코드를 봐줘\n둘\n셋\n넷'), { ok: true, why: 'folded' }); // 짧은 첫 줄 + 접힌 나머지
+  assert.strictEqual(L.promptBoxSlash(mk(['❯ /review[Pasted text #1 +4 lines]']), '/recall\n코드를 봐줘\n둘\n셋\n넷').ok, false); // 첫 줄이 다르면 거부
+  assert.deepStrictEqual(L.promptBoxSlash(mk(['❯ /design-docs https://a.b/c', '  그리고 정리해줘']), '/design-docs https://a.b/c\n\n그리고 정리해줘'), { ok: true, why: 'prefix' });
 });
 t('slashPathLike: 경로로 시작하는 글은 슬래시 명령이 아니다', () => {
   const items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'deploy', desc: '', kind: 'skill' }, { name: 'daily:standup', desc: '', kind: 'command' }];
@@ -1055,7 +1065,9 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   const rsc = main.slice(main.indexOf('async function readSendChecked'), main.indexOf('// ---- 입력창의 명령 목록'));
   assert.ok(!rsc.includes("'slash-term'") && (rsc.match(/'slash-nosession'/g) || []).length === 1 && (rsc.match(/reason: reasonBase/g) || []).length === 3 && rsc.includes("const reasonBase = plain ? 'nosession' : 'slash-nosession';") && rsc.includes('plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok') && !rsc.includes('L.promptBoxCheck(await readSnapOf(w), text)'));
   assert.ok(main.includes("cmdItemsOf(w) { // 작업 공간의 명령 목록") && main.includes("return { items: cmdItemsOf(w) };"));
-  assert.ok(h.includes("c.text.includes('\\n')) return { ok: false, reason: 'invalid' }"));
+  assert.ok(!h.includes("c.text.includes('\\n')) return { ok: false, reason: 'invalid' }")); // 여러 줄 슬래시 글도 보낸다(R8)
+  assert.ok(rsc.includes("const paste = plain ? '\\x1b[200~' + text + '\\x1b[201~' : L.slashPaste(text);")); // 슬래시 명령은 첫 줄을 따로 넣는다
+  const rss = main.slice(main.indexOf('async function readSendStopped')); assert.ok(rss.includes("const paste = slash ? L.slashPaste(text) : '\\x1b[200~' + text + '\\x1b[201~';"));
   // 슬래시가 아닌 글의 경로: 기존 줄들이 그대로 있고 순서도 같다
   const tail = h.slice(h.indexOf('  if (SMOKE || FAKE_READ_SEND) return { ok: true };\n  if (w.id !== S.activeId'));
   assert.ok(tail.startsWith('  if (SMOKE || FAKE_READ_SEND) return { ok: true };\n  if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: \'invalid\' };\n  const now = Date.now();\n  const can = L.readCanSend(readCtxOf(w, now));'));
@@ -1735,7 +1747,8 @@ t('cmdHoldAdd: 허용 목록의 명령만, /exit 은 거부, 다섯 개까지, �
   assert.strictEqual(L.cmdHoldAdd([], '/compact', null).reason, 'slash-unknown');
   assert.strictEqual(L.cmdHoldAdd([], '/model', items).reason, 'slash-unknown'); // 인자 없는 /model(선택 창)은 목록에 있어도 막는다(SLASH_BLOCK)
   assert.strictEqual(L.cmdHoldAdd([], '/config', items).reason, 'slash-unknown');
-  assert.strictEqual(L.cmdHoldAdd([], '/compact\n/clear', items).reason, 'invalid');
+  assert.deepStrictEqual(L.cmdHoldAdd([], '/recall https://a.b/c\n\n그리고 정리해줘', items), { ok: true, list: ['/recall https://a.b/c\n\n그리고 정리해줘'] }); // 여러 줄 슬래시 글도 맡는다(R8)
+  assert.strictEqual(L.cmdHoldAdd([], '/nope\n더', items).reason, 'slash-unknown'); assert.strictEqual(L.cmdHoldAdd([], '/exit\n더', items).reason, 'cmdexit');
   assert.strictEqual(L.cmdHoldAdd([], '안녕', items).reason, 'invalid');
   assert.strictEqual(L.cmdHoldAdd([], '/clear/x', items).reason, 'invalid');
   assert.deepStrictEqual(L.cmdHoldAdd([], '/model haiku', []), { ok: true, list: ['/model haiku'] });

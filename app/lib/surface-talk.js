@@ -1615,7 +1615,7 @@ function slashTokenFill(value, tok, name) {
 function slashEnterAction(text, items, open) {
   try {
     const c = readCleanSend(text);
-    if (!c.ok || c.text[0] !== '/' || c.text.includes('\n')) return 'send'; // 한 줄 슬래시 글이 아니면 이 규칙 밖(main 이 따로 거른다)
+    if (!c.ok || c.text[0] !== '/') return 'send'; // 슬래시 글이 아니면 이 규칙 밖(main 이 따로 거른다). 여러 줄 슬래시 글도 이름은 첫 낱말로 본다(R8)
     if (!Array.isArray(items)) return 'wait';
     if (slashPathLike(c.text, items)) return 'send'; // 경로로 시작하는 글(`/Users/a/b.pdf 를 봐줘`)은 명령이 아니다
     const word = /^\/(\S*)/.exec(c.text)[1].toLowerCase();
@@ -1713,6 +1713,15 @@ function promptBoxSlash(snap, text) {
 }
 
 // ---- 작업 중 슬래시 명령 맡아 두기(R45)와 모델 바꾸기(R46) ----
+// 슬래시 명령 글을 터미널에 넣을 붙여넣기 바이트(순수, R8). 한 줄이면 붙여넣기 하나. 여러 줄이면 첫 줄과 나머지(줄바꿈부터)를 붙여넣기 둘로 나눈다.
+// Claude Code(2.1.341 확인)는 긴 여러 줄 붙여넣기를 `[Pasted text #1 +N lines]` 로 접는데, 입력 전체가 접힌 표시이면 Enter 때 명령이 아니라 보통 글로 보낸다.
+// 첫 줄을 따로 넣으면 입력이 `/이름 …` 로 시작하고 접힌 나머지는 펼쳐져 명령의 인자가 된다(터미널에서 Shift+Enter 로 줄을 바꿔 쓴 것과 같다)
+function slashPaste(text) {
+  const t = typeof text === 'string' ? text : '';
+  const i = t.indexOf('\n');
+  if (i < 0) return '\x1b[200~' + t + '\x1b[201~';
+  return '\x1b[200~' + t.slice(0, i) + '\x1b[201~' + '\x1b[200~' + t.slice(i) + '\x1b[201~';
+}
 // 모델 목록의 별칭. 순서가 화면의 순서다. 이 다섯만 `/model <별칭>` 으로 보낸다(Claude Code 문서의 모델 별칭)
 const READ_MODEL_ALIASES = ['default', 'fable', 'opus', 'sonnet', 'haiku'];
 // `/model <별칭>` 한 줄이면 별칭(소문자), 아니면 null(순수). 별칭은 READ_MODEL_ALIASES 에 있는 것만. 인자 없는 `/model`(선택 창을 연다)은 null
@@ -1744,13 +1753,13 @@ function readModelAskKept(askId, action, picks) {
   return !(p && Array.isArray(p.labels) && p.labels.length === 1 && p.labels[0] === 0 && !p.other);
 }
 // 작업 중에 쓴 슬래시 명령을 맡아 둔 목록에 더한다(순수). list = 맡아 둔 명령 글의 배열, items = 이 작업 공간의 명령 목록
-// -> { ok:true, list } | { ok:false, reason }. 이유: invalid(한 줄 슬래시 명령이 아님), cmdexit(/exit 은 맡지 않는다), slash-unknown(목록에 없는 이름), cmdmax(다섯 개까지)
+// -> { ok:true, list } | { ok:false, reason }. 이유: invalid(슬래시 명령이 아님), cmdexit(/exit 은 맡지 않는다), slash-unknown(목록에 없는 이름), cmdmax(다섯 개까지)
 // 이름 규칙은 보내기(R8)와 같다(slashAllowed). `/model <별칭>` 은 목록 밖이지만 받는다(R46). 보낼 때 main 이 같은 검사를 다시 한다
 const READ_CMD_HOLD_MAX = 5;
 function cmdHoldAdd(list, text, items) {
   try {
     const cur = Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
-    const c = readCleanSend(text); if (!c.ok || c.text.includes('\n') || c.text[0] !== '/') return { ok: false, reason: 'invalid' };
+    const c = readCleanSend(text); if (!c.ok || c.text[0] !== '/') return { ok: false, reason: 'invalid' }; // 여러 줄 슬래시 글도 맡는다(R8: 둘째 줄부터는 명령의 인자다)
     if (readModelCmd(c.text) === null) {
       const name = slashCmdOf(c.text); const word = /^\/(\S+)/.exec(c.text);
       if (!name || !word || word[1].toLowerCase() !== name) return { ok: false, reason: 'invalid' };
@@ -1825,7 +1834,7 @@ const api = {
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
-  slashEnterAction, slashPathLike, slashCmdOf, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
+  slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
 };
 if (isNode) module.exports = api;
