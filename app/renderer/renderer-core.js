@@ -1087,15 +1087,12 @@
   // 답변 속 파일 경로: 누르면 main 이 판정한 뒤 기본 앱으로 연다. 렌더러는 작업 공간 id 와 토큰만 보낸다
   function readPathBtn(text, token) {
     const b = el('button', 'read-c read-path', text); b.type = 'button';
-    b.setAttribute('aria-label', T('read.open.aria', { name: text })); b.title = T('read.open');
+    b.setAttribute('aria-label', T('read.prev.aria', { name: text })); b.title = T('prev.aria');
     let busy = false;
     b.addEventListener('click', async () => {
       if (busy || modalOpen() || !readCurId) return;
-      busy = true;
-      let r = null;
-      try { r = await window.maru.readOpenPath(readCurId, token); } catch { r = null; }
-      busy = false;
-      if (!r || !r.ok) readDropNote(T(Lib.readOpenFailKey()));
+      busy = true; // 누르면 앱 안 미리보기 칸을 연다(바깥 앱은 칸의 「기본 앱으로 열기」로만, app-shell R18)
+      try { await prevOpen(readCurId, token); } finally { busy = false; }
     });
     return b;
   }

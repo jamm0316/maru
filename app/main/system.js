@@ -553,18 +553,18 @@ async function openResolve(w, text, base) {
 }
 // 대화 항목의 경로 후보 가운데 지금 열 수 있는 것에 토큰(o)을 붙인다. 토큰은 작업 공간마다 따로이고 경로 글 하나에 하나다
 async function openAnnotate(w, items) {
-  const list = L.readPathPieces(items, L.READ_OPEN_MAX);
+  const list = L.readPathPieces(items, L.READ_OPEN_MAX, true).map(({ piece, cand }) => ({ obj: piece, key: 'o', cand })).concat(L.surfPathSlots(items, L.READ_OPEN_MAX)); // 코드 조각(미리보기 범주의 확장자까지)과 화면 블록의 sub·kv 값
   if (!list.length || !w) return;
   if (!w.openTok) { w.openTok = new Map(); w.openByTok = new Map(); }
-  let baseReal = ''; try { baseReal = await fs.promises.realpath(w.cwd); } catch { return; }
+  const FILES = require('./files'); const known = FILES.knownPaths(w); // 이 세션이 만든 파일이면 작업 공간 밖이어도 미리보기를 연다(app-shell R18)
   const seen = new Map();
-  for (const { piece, cand } of list) {
+  for (const { obj, key, cand } of list) {
     let ok = seen.get(cand);
-    if (ok === undefined) { ok = (await openResolve(w, cand, baseReal)).ok; seen.set(cand, ok); }
+    if (ok === undefined) { ok = !!(await FILES.resolveCand(w, cand, known)); seen.set(cand, ok); }
     if (!ok) continue;
     let tok = w.openTok.get(cand);
     if (!tok) { tok = crypto.randomBytes(12).toString('hex'); L.readOpenTokPut(w.openTok, w.openByTok, cand, tok, L.READ_OPEN_TOKENS_MAX); }
-    piece.o = tok;
+    obj[key] = tok;
   }
 }
 // @MX:ANCHOR [read-open-path] 답변 속 파일을 기본 앱으로 연다

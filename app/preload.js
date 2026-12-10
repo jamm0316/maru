@@ -25,6 +25,11 @@ contextBridge.exposeInMainWorld('maru', {
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
   revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),
   readOpenPath: (id, token) => ipcRenderer.invoke('read:open-path', String(id), String(token).slice(0, 64)),
+  // 만든 파일 목록과 앱 안 미리보기: 작업 공간 id 와 토큰만 보낸다(경로는 main 이 토큰으로 찾는다)
+  filesList: (id) => ipcRenderer.invoke('files:list', String(id).slice(0, 64)),
+  filesRead: (id, token, key) => ipcRenderer.invoke('files:read', String(id).slice(0, 64), String(token).slice(0, 64), typeof key === 'string' ? key.slice(0, 80) : ''),
+  filesOpen: (id, token) => ipcRenderer.invoke('files:open', String(id).slice(0, 64), String(token).slice(0, 64)),
+  filesReveal: (id, token) => ipcRenderer.invoke('files:reveal', String(id).slice(0, 64), String(token).slice(0, 64)),
   renameWorkspace: (id, title) => ipcRenderer.invoke('ws:rename', String(id), String(title).slice(0, 400)),
   reorderWorkspace: (id, beforeId) => ipcRenderer.invoke('ws:reorder', String(id), beforeId === null || beforeId === undefined ? null : String(beforeId)),
   onCloseRequest: (cb) => { ipcRenderer.on('ui:close-request', () => cb()); },

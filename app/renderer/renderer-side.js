@@ -4,7 +4,8 @@
   function initRead(init) {
     if (colsStore) { try { readStore = Lib.readStoreStart(Lib.readParseStore(localStorage.getItem(Lib.READ_STORE_KEY))); } catch (x) { readStore = {}; } } // 스모크·가짜 화면(colsStore 거짓)에서는 읽지도 쓰지도 않는다
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
-    if (m === 'read' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
+    prevDevN = m === 'readfiles' && Number.isInteger(init.prevN) ? init.prevN : -1; // 시험 전용(readfiles): 목록을 받은 뒤 이 번호의 파일을 미리보기로 연다(-2 는 목록 보기)
+    if (m === 'read' || m === 'readfiles' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readlivedone' || m === 'readbusy' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
     readDevWait = m === 'readwait'; readDevLive = m === 'readlive'; readDevBusy = m === 'readbusy' || m === 'readstop'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
     applyReadLayout();
@@ -1679,3 +1680,147 @@
     } catch (e) { /* 다음 주기에 재시도 */ }
   }
 
+
+  // ---- 만든 파일 목록(오른쪽 패널)과 파일 미리보기 칸(app-shell R18) ----
+  // 목록의 출처는 훅 기록(main 의 files:list) 하나다. 렌더러는 작업 공간 id 와 토큰만 보내고, 글은 모두 textContent 로 그린다.
+  // @MX:ANCHOR [ui-files-preview] 만든 파일 목록과 미리보기 칸
+  // @MX:SPEC docs/specs/app-shell.md
+  // @MX:WARN html 은 sandbox(스크립트 없음) iframe 의 srcdoc 에 CSP 를 앞붙여서만 그린다. 미리보기 글을 HTML 문자열로 문서에 넣지 않는다
+  // @MX:REASON 파일 내용은 신뢰할 수 없다. 앱 문서에 넣으면 스크립트·바깥 연결이 열린다
+  const filesCard = $('files-card'); const filesListEl = $('files-list'); const filesMoreEl = $('files-more'); const filesNEl = $('files-n');
+  const prevEl = $('prev'); const prevBody = $('prev-body'); const prevNameEl = $('prev-name'); const prevSubEl = $('prev-sub');
+  const FILES_SHOW = 20; const FILES_TICK_MS = 2000;
+  let filesItems = []; let filesSig = ''; let filesMoreOpen = false; let filesBusy = false;
+  let prev = null; // { ws, tok, key, r, src, list, at }
+  let prevDevN = -1;
+  const fileCatLabel = (c) => T('files.cat.' + (Lib.FILE_CATS.includes(c) ? c : 'other'));
+  function fileRowEl(it) {
+    const b = el('button', 'file-row' + (it.gone ? ' gone' : '') + (prev && !prev.list && prev.tok === it.t ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'listitem');
+    const tx = el('span', 'file-txt'); const dir = el('span', 'file-dir'); const bd = el('bdi', '', (it.out ? T('files.out') + ' · ' : '') + String(it.dir)); dir.append(bd);
+    tx.append(el('span', 'file-name', String(it.name)), dir);
+    b.append(el('span', 'file-cat', fileCatLabel(it.cat)), tx, el('span', 'file-at', it.gone ? T('files.gone') : Lib.fileTimeLabel(it.at, Date.now())));
+    b.title = String(it.name);
+    b.setAttribute('aria-label', T('files.row.aria', { name: String(it.name), cat: fileCatLabel(it.cat), dir: String(it.dir) }));
+    b.addEventListener('click', () => { if (modalOpen() || !activeId) return; prevOpen(activeId, it.t); });
+    return b;
+  }
+  function renderFiles(force) {
+    const sig = JSON.stringify(filesItems) + '|' + filesMoreOpen + '|' + (prev ? prev.tok + (prev.list ? 'L' : '') : '');
+    if (!force && sig === filesSig) return; filesSig = sig;
+    filesCard.hidden = filesItems.length === 0;
+    filesNEl.textContent = filesItems.length ? String(filesItems.length) : '';
+    const shown = filesMoreOpen ? filesItems : filesItems.slice(0, FILES_SHOW);
+    filesListEl.replaceChildren(...shown.map(fileRowEl));
+    filesMoreEl.hidden = filesItems.length <= FILES_SHOW; filesMoreEl.textContent = filesMoreOpen ? T('files.less') : T('files.more', { n: filesItems.length - FILES_SHOW });
+    if (prev && prev.list) prevDrawList();
+  }
+  filesMoreEl.addEventListener('click', () => { filesMoreOpen = !filesMoreOpen; renderFiles(true); });
+  async function filesTick() {
+    if (filesBusy || document.hidden) return;
+    const id = activeId;
+    if (!id) { filesItems = []; renderFiles(); return; }
+    filesBusy = true; let r = null;
+    try { r = await window.maru.filesList(id); } catch (x) { r = null; } finally { filesBusy = false; }
+    if (id !== activeId) return;
+    filesItems = r && r.ok && Array.isArray(r.items) ? r.items.filter((x) => x && Lib.validOpenToken(x.t)) : [];
+    renderFiles();
+    if (prevDevN !== -1 && filesItems.length) { const n = prevDevN; prevDevN = -1; await prevOpen(id, filesItems[Math.max(0, n)].t); if (n === -2 && prev) { prev.list = true; prevDraw(false); renderFiles(true); } }
+  }
+  // 칸 배치: 기본 480px(창이 1280px 이하면 400px). 옆 칸(읽기 화면·터미널)이 360px 아래로 줄면 칸을 덮어 띄운다
+  function layoutPrev() {
+    if (prevEl.hidden) { colsEl.classList.remove('prev-on'); prevEl.classList.remove('over'); return; }
+    colsEl.classList.add('prev-on'); colsEl.style.setProperty('--prev-w', (window.innerWidth <= 1280 ? 400 : Lib.PREV_W_DEF) + 'px');
+    prevEl.classList.remove('over');
+    const main = !readEl.hidden ? readEl : termWrap; const mw = main.getBoundingClientRect().width;
+    if (mw < Lib.PREV_READ_MIN) {
+      const l = document.querySelector('.cols > .left'); const c = colsEl.getBoundingClientRect(); const lr = l && l.offsetParent ? l.getBoundingClientRect().right : c.left;
+      colsEl.style.setProperty('--prev-ol', Math.max(16, Math.round(lr - c.left + 16)) + 'px'); prevEl.classList.add('over');
+    }
+  }
+  new ResizeObserver(() => { if (!prevEl.hidden) layoutPrev(); }).observe(colsEl);
+  function prevHead(r) {
+    prevNameEl.textContent = r && r.name ? String(r.name) : ''; prevNameEl.classList.toggle('gone', !!(r && r.gone));
+    const bits = []; if (r && r.dir) bits.push((r.out ? T('files.out') + ' · ' : '') + String(r.dir)); if (r && Number.isFinite(r.size)) bits.push(Lib.fileSizeLabel(r.size));
+    if (prev && prev.at) bits.push(T('prev.reloaded', { t: Lib.fileTimeLabel(prev.at, Date.now()) }));
+    prevSubEl.textContent = bits.join(' · ');
+    $('prev-open').hidden = !(r && r.canOpen); $('prev-open').disabled = !!(r && r.gone); $('prev-reveal').disabled = !!(r && r.gone);
+    $('prev-tog').hidden = !(r && r.kind === 'html' && !prev.list);
+    $('prev-render').setAttribute('aria-pressed', String(!prev.src)); $('prev-source').setAttribute('aria-pressed', String(!!prev.src));
+    $('prev-list').setAttribute('aria-pressed', String(!!prev.list));
+  }
+  function prevCodeEl(text) { const w = el('div', 'read-code'); const pre = el('pre'); pre.textContent = String(text); w.append(pre); return w; }
+  function prevCard(r, whyKey) {
+    const c = el('div', 'prev-card'); c.append(el('p', 'prev-card-name', String(r.name || '')));
+    const meta = [fileCatLabel(r.cat)]; if (Number.isFinite(r.size)) meta.push(Lib.fileSizeLabel(r.size)); if (Number.isFinite(r.mtime)) meta.push(Lib.fileTimeLabel(r.mtime, Date.now()));
+    c.append(el('p', 'prev-card-meta', meta.join(' · ')), el('p', 'prev-card-why', T(whyKey)));
+    if (r.canOpen && !r.gone) { const b = el('button', 'btn', T('prev.open')); b.type = 'button'; b.addEventListener('click', prevOpenExt); c.append(b); }
+    return c;
+  }
+  function prevDrawList() {
+    prevBody.classList.add('list'); prevBody.replaceChildren();
+    if (!filesItems.length) { prevBody.append(el('p', 'prev-empty', T('prev.empty'))); return; }
+    const l = el('div', 'files-list'); l.setAttribute('role', 'list'); l.append(...filesItems.map(fileRowEl)); prevBody.append(l);
+  }
+  function prevDraw(keep) {
+    const p = prev; if (!p) return; const r = p.r || {};
+    prevHead(r);
+    if (p.list) { prevDrawList(); return; }
+    prevBody.classList.remove('list');
+    const top = keep ? prevBody.scrollTop : 0; const out = [];
+    if (r.cut) out.push(el('p', 'prev-cut', T('prev.cut', { n: Lib.fileSizeLabel(Lib.FILE_TEXT_MAX) })));
+    if (r.kind === 'gone') out.push(prevCard(r, 'prev.gone'));
+    else if (r.kind === 'card') out.push(prevCard(r, r.why === 'secret' ? 'prev.card.secret' : r.why === 'binary' ? 'prev.card.binary' : r.why === 'big' ? 'prev.card.big' : 'prev.card.other'));
+    else if (r.kind === 'img' && typeof r.data === 'string' && /^data:image\//.test(r.data)) { const im = el('img', 'prev-img'); im.alt = String(r.name || ''); im.src = r.data; out.push(im); }
+    else if (r.kind === 'md') {
+      const box = el('div', 'read-a'); const m = Lib.mdParse(String(r.text || '')); const ctx = { last: false, key: 'prev:' + p.tok, sess: p.ws, ans: 'prev', mmKeys: [] };
+      for (const b of Array.isArray(m.blocks) ? m.blocks : []) { try { readBlock(box, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }
+      out.push(box);
+    } else if (r.kind === 'csv') {
+      const cr = Lib.csvRows(String(r.text || ''), r.sep, Lib.FILE_CSV_ROWS); const rows = cr.rows;
+      if (cr.more) out.unshift(el('p', 'prev-cut', T('prev.cutrows', { n: Lib.FILE_CSV_ROWS })));
+      const wrap = el('div', 'read-tw'); wrap.tabIndex = 0; const tb = el('table', 'read-table prev-table');
+      if (rows.length) {
+        const th = el('thead'); const hr = el('tr'); for (const c of rows[0]) { const h = el('th', '', String(c)); h.scope = 'col'; hr.append(h); } th.append(hr); tb.append(th);
+        const bd = el('tbody'); for (const row of rows.slice(1)) { const tr = el('tr'); for (let k = 0; k < rows[0].length; k++) tr.append(el('td', '', String(row[k] === undefined ? '' : row[k]))); bd.append(tr); } tb.append(bd);
+      }
+      wrap.append(tb); out.push(wrap);
+    } else if (r.kind === 'html' && !p.src) {
+      const f = document.createElement('iframe'); f.className = 'prev-frame'; f.setAttribute('sandbox', ''); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = String(r.name || '');
+      f.srcdoc = Lib.fileHtmlDoc(String(r.text || '')); out.push(f);
+    } else out.push(prevCodeEl(r.text || ''));
+    prevBody.replaceChildren(...out);
+    if (keep) prevBody.scrollTop = top;
+  }
+  async function prevLoad(first) {
+    const p = prev; if (!p || (p.busy && !first)) return; // 칸마다 따로 센다: 앞 칸의 다시 읽기가 새 칸의 첫 읽기를 막지 않는다
+    p.busy = true; let r = null;
+    try { r = await window.maru.filesRead(p.ws, p.tok, first ? '' : p.key); } catch (x) { r = null; } finally { p.busy = false; }
+    if (prev !== p) return;
+    if (!r || !r.ok) { if (first) { prevClose(); readDropNote(T('prev.fail')); } return; }
+    if (r.same) return;
+    const reload = !first && !!p.key && r.key !== p.key; p.key = typeof r.key === 'string' ? r.key : ''; p.r = r; if (reload) p.at = Date.now();
+    prevDraw(!first);
+  }
+  async function prevOpen(id, tok) {
+    if (!id || !Lib.validOpenToken(tok)) return;
+    if (prev && prev.ws === id && prev.tok === tok && !prev.list) { try { prevBody.focus(); } catch (x) { /* 무시 */ } return; }
+    prev = { ws: id, tok, key: '', r: null, src: false, list: false, at: 0 };
+    prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren(el('p', 'prev-empty', T('prev.loading')));
+    layoutPrev(); renderFiles(true);
+    await prevLoad(true);
+    try { prevBody.focus({ preventScroll: true }); } catch (x) { /* 무시 */ }
+  }
+  function prevClose() { prev = null; prevEl.hidden = true; prevBody.replaceChildren(); layoutPrev(); renderFiles(true); }
+  async function prevOpenExt() { if (!prev) return; let r = null; try { r = await window.maru.filesOpen(prev.ws, prev.tok); } catch (x) { r = null; } if (!r || !r.ok) readDropNote(T('prev.fail')); }
+  $('prev-open').addEventListener('click', prevOpenExt);
+  $('prev-reveal').addEventListener('click', async () => { if (!prev) return; let r = null; try { r = await window.maru.filesReveal(prev.ws, prev.tok); } catch (x) { r = null; } if (!r || !r.ok) readDropNote(T('prev.fail')); });
+  $('prev-close').addEventListener('click', prevClose);
+  $('prev-list').addEventListener('click', () => { if (!prev) return; prev.list = !prev.list; if (prev.list) filesTick(); prevDraw(false); renderFiles(true); });
+  $('prev-render').addEventListener('click', () => { if (!prev || !prev.src) return; prev.src = false; prevDraw(false); });
+  $('prev-source').addEventListener('click', () => { if (!prev || prev.src) return; prev.src = true; prevDraw(false); });
+  prevEl.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.isComposing || modalOpen()) return; e.preventDefault(); e.stopPropagation(); prevClose(); });
+  window.addEventListener('resize', () => { if (!prevEl.hidden) layoutPrev(); });
+  let filesWs = null;
+  setInterval(() => { if (prev && prev.ws !== activeId) prevClose(); if (filesWs !== activeId) { filesWs = activeId; filesItems = []; renderFiles(); filesTick(); } }, 250); // 작업 공간이 바뀌면 바로 닫고 목록을 비운다(다른 작업 공간의 목록을 남기지 않는다)
+  setInterval(() => { filesTick(); if (prev && !prev.list && !document.hidden) prevLoad(false); }, FILES_TICK_MS);
+  setTimeout(filesTick, 300);

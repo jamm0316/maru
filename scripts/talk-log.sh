@@ -23,6 +23,8 @@
 #     300줄 또는 256KB 를 넘으면 앞에서부터 버려 250줄·200KB 이하로 줄인다. 잠금은 <세션 id>.act.lock(모드 600, 링크 거부, flock LOCK_EX|LOCK_NB 를 0.5초까지 재시도).
 #     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음. 30분 안의 끝난 Agent·Task 호출 줄은 32줄까지 남긴다). 잠금 파일은 지우지 않는다.
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
+#     post 에서 Write·Edit·MultiEdit·NotebookEdit 가 성공하고(잘린 입력·is_error·interrupted 아님) tool_input 의 file_path(NotebookEdit 는 notebook_path 도)가 1024자 이하의 제어·방향 제어 글자 없는 절대 경로면
+#     <session_id>.files.jsonl 에 {"v":1,"at":<초>,"tool":"Write","p":"/전체/경로"} 한 줄을 덧붙인다(서브에이전트 호출 포함). 64KB 를 넘으면 <session_id>.files.lock 을 잡고 같은 경로는 마지막 줄만, 최근 200개만 남긴다. user 동작은 비우지 않는다.
 #     post 에서 도구가 AskUserQuestion 이면 기록 파일 <session_id>.talk.jsonl 에 표지 한 줄도 덧붙인다(기록 파일이 있을 때만):
 #     {"v":1,"at":<초>,"role":"mark","kind":"ask","qa":[{"q":"<질문 300자까지>","a":"<고른 답 500자까지>"}]}   (질문 4개까지. 선택지 목록·설명은 쓰지 않는다)
 # 한 줄: {"v":1,"at":<epoch 초>,"role":"user"|"assistant","text":"<글>"[,"cut":true]}   (파일 모드 600)
@@ -490,11 +492,107 @@ try:
 except Exception:
     pass   # 표지를 못 써도 활동 기록은 그대로 쓴다
 
+def files_mark():
+    # 만든·고친 파일: Write·Edit·MultiEdit·NotebookEdit 가 성공한 post 면 전체 경로를 <session_id>.files.jsonl 에 한 줄 덧붙인다(읽기 화면의 만든 파일 목록).
+    # 크기가 64KB 를 넘으면 <session_id>.files.lock 을 잡고(0.5초, 못 잡으면 건너뜀) 같은 경로는 마지막 줄만, 가장 최근 200개만 남긴다. user 동작은 이 파일을 비우지 않는다.
+    if kind != "post" or trunc or tool not in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        return
+    r, ti = o.get("tool_response"), o.get("tool_input")
+    if isinstance(r, dict) and (r.get("is_error") is True or r.get("interrupted") is True):
+        return
+    if not isinstance(ti, dict):
+        return
+    p = ti.get("file_path")
+    if not isinstance(p, str) and tool == "NotebookEdit":
+        p = ti.get("notebook_path")
+    if not isinstance(p, str) or not p.startswith("/") or len(p) > 1024:
+        return
+    for c in p:
+        if unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp"):
+            return
+    fpath = os.path.join(dirpath, sid + ".files.jsonl")
+    line = (json.dumps({"v": 1, "at": int(time.time()), "tool": tool, "p": p}, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8", "replace")
+    fd = os.open(fpath, os.O_RDWR | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode):
+            return
+        os.fchmod(fd, 0o600)
+        if fst.st_size > 0 and os.pread(fd, 1, fst.st_size - 1) != b"\n":
+            line = b"\n" + line
+        os.write(fd, line)
+        size = fst.st_size + len(line)
+    finally:
+        os.close(fd)
+    if size <= 64 * 1024:
+        return
+    try:
+        lfd = os.open(os.path.join(dirpath, sid + ".files.lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError:
+        return
+    try:
+        if not stat.S_ISREG(os.fstat(lfd).st_mode):
+            return
+        os.fchmod(lfd, 0o600)
+        end = time.time() + 0.5
+        while True:
+            try:
+                fcntl.flock(lfd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() >= end:
+                    return
+                time.sleep(0.01)
+        if not stat.S_ISREG(os.lstat(fpath).st_mode):
+            return
+        rfd = os.open(fpath, os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            chunks = []
+            while True:
+                b = os.read(rfd, 1048576)
+                if not b:
+                    break
+                chunks.append(b)
+        finally:
+            os.close(rfd)
+        last = {}
+        for ln in b"".join(chunks).split(b"\n"):
+            if not ln:
+                continue
+            try:
+                e = json.loads(ln)
+                last[e["p"]] = ln
+            except Exception:
+                continue
+            last[e["p"]] = last.pop(e["p"])   # 같은 경로는 가장 뒤 위치로
+        keep = list(last.values())[-200:]
+        tmp = "%s.tmp.%d" % (fpath, os.getpid())
+        tfd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        try:
+            try:
+                write_all(tfd, b"\n".join(keep) + b"\n")
+            finally:
+                os.close(tfd)
+            os.replace(tmp, fpath)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    finally:
+        os.close(lfd)
+
 def write_all(fd, b):
     mv = memoryview(b)
     while len(mv):
         n = os.write(fd, mv)
         mv = mv[n:]
+
+try:
+    files_mark()
+except Exception:
+    pass   # 파일 목록을 못 써도 활동 기록은 그대로 쓴다
 
 def replace_with(content):
     tmp = "%s.tmp.%d" % (path, os.getpid())
