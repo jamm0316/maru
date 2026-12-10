@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+# @MX:NOTE 턴마다 쓰는 기억 검색기: BM25 점수식, 연결 보강, 문턱, 글자 예산, 색인 캐시
+# @MX:SPEC docs/specs/memory-loop.md
+"""기억 검색기. 표준 라이브러리만 쓰고 모델을 부르지 않는다.
+
+후보: 폐기되지 않은 기억 파일, 최근 14일 일지 줄, 범위 프로젝트의 결정 줄, 수신함 줄, 현재 폴더 지침 줄.
+점수: BM25 × 범위 × 종류 × 신선도 + 연결 보강. 문턱: 드문 낱말이 2단위 이상 겹친 후보만 남긴다.
+사용: recall.py query <기억폴더> <data> <ko|en> <MARU_PROJECT> <cwd> <질의...>   (사람이 읽는 결과)
+"""
+import datetime, hashlib, json, math, os, re, stat, sys, time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from textclean import strip_bad, neutralize_body, defang_angle, TAG_CHARS, SLUG_CHARS
+
+# @MX:ANCHOR [mem-recall] 검색기의 점수 계수·문턱·턴 예산·캐시 형식
+# @MX:SPEC docs/specs/memory-loop.md
+K1, B_LEN = 1.2, 0.75
+FIELD_W = 3.0                  # 이름·description·cues·색인 줄의 가중(본문은 1)
+PREV_W = 0.5                   # 직전 사용자 글의 질의 가중
+QUERY_CHARS = 2000
+RARE_FRAC, RARE_MIN = 0.10, 3  # 드문 낱말: 후보 문서 수의 10% 이하(작은 말뭉치에서는 3개 이하)
+FIELD_ONLY = False             # 문턱 단위를 이름·설명·단서에서만 센다(False 면 본문 포함)
+MIN_SCORE_K = 2.7            # 점수 하한 = 이 값 × ln(후보 수). 후보 1,700개에서 약 20. 문턱을 통과해도 이보다 낮으면 뺀다
+FLOOR_MIN_DOCS = 100           # 후보가 이보다 적으면 점수 하한을 쓰지 않는다
+MIN_UNITS = 2                # 겹친 드문 낱말 단위 수(이번 글에서 1 이상 포함)
+SCOPE_PROJECT, SCOPE_TAG, SCOPE_OTHER = 1.5, 1.2, 0.6
+KIND_W = {"feedback": 1.3, "decision": 1.3, "project": 1.0, "reference": 0.9}
+STALE_W = 0.7
+JOURNAL_HALF_DAYS = 7
+JOURNAL_DAYS = 14
+LINK_SEEDS, LINK_W = 3, 0.3
+TURN_ITEMS, TURN_CAP = 4, 1200
+DESC_CAP, HOW_CAP = 160, 300
+SESSION_CAP = 6000
+BODY_CAP = 4000
+MAX_FILE = 262144
+MAX_MEM_FILES = 600
+CACHE_VER = 3
+TAIL_DROP = False
+ONLY_RARE = True
+STRONG_FRAC = 0.015            # 겹친 낱말 중 하나는 후보 문서 수의 1.5% 이하(작은 말뭉치에서는 3개 이하)
+STOP = {"the", "and", "for", "with", "this", "that", "are", "you", "not", "use", "from", "have", "has", "but"}
+TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9][a-z0-9_./:\-]*")
+SPLIT_RE = re.compile(r"[_./:\-]+")
+LINK_RE = re.compile(r"\[\[([^\[\]\n|#]{1,80})(?:[|#][^\]\n]*)?\]\]")
+JHDR = re.compile(r"^## [0-9]{2}:[0-9]{2}")
+JITEM = re.compile(r"^- \[(한 일|결정|남은 일)\] \((10|[1-9])\) @([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + r"]{1,24}))? (.+)$")
+INBOX_RE = re.compile(r"^(?:@([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + r"]{1,24}))? )?(.{1,300})$")
+
+
+# ---- 글 → 낱말
+def tokens(text):
+    """(낱말, (묶음, 자리)) 목록. 한글은 2글자 조각(자리는 이어지는 번호), 영숫자는 통째와 구분자 조각(자리 0)."""
+    out = []
+    for g, m in enumerate(TOKEN_RE.finditer((text or "").lower())):
+        s = m.group(0)
+        if "가" <= s[0] <= "힣":
+            last = len(s) - 1 - (1 if TAIL_DROP and len(s) >= 3 else 0)   # 3글자 이상 낱말의 끝 조각은 조사가 붙은 것이 많아 뺀다
+            for i in range(last): out.append((s[i:i + 2], (g, i)))
+            continue
+        s = s.strip("._/:-")
+        parts = [p for p in SPLIT_RE.split(s) if len(p) >= 2 and p not in STOP and not (p.isdigit() and len(p) < 3)]
+        cand = []
+        if len(s) >= 2 and s not in STOP and not (s.isdigit() and len(s) < 3): cand.append(s)
+        if len(parts) > 1 or (parts and parts[0] != s): cand += [p for p in parts if p != s]
+        for t in cand: out.append((t, (g, -1)))
+    return out
+
+
+def count_terms(text, weight=1.0, into=None):
+    d = into if into is not None else {}
+    n = 0
+    for t, _p in tokens(text):
+        d[t] = d.get(t, 0.0) + weight
+        n += 1
+    return d, n
+
+
+# ---- 읽기
+def read_raw(path, limit=MAX_FILE):
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > limit: return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try: raw = os.read(fd, limit + 1)
+        finally: os.close(fd)
+        return "\n".join(strip_bad(l) for l in raw.decode("utf-8", "replace").replace("\r", "").split("\n"))
+    except OSError:
+        return None
+
+
+def parse_front(text):
+    """(머리말 딕셔너리, 본문). 없는 metadata 키(load·scope·cues)는 기본값으로 둔다."""
+    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": ""}
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---": return meta, text
+    end = None
+    for i in range(1, min(len(lines), 80)):
+        if lines[i].strip() == "---": end = i; break
+    if end is None: return meta, text
+    key = None
+    for l in lines[1:end]:
+        m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$", l)
+        if m:
+            key, val = m.group(1), m.group(2).strip()
+            if val[:1] in "\"'" and val[-1:] == val[:1] and len(val) >= 2: val = val[1:-1]
+            if key in ("tags", "cues"):
+                meta[key] = [x.strip().strip("\"'") for x in val.strip("[]").split(",") if x.strip()] if val.startswith("[") else []
+            elif key in meta: meta[key] = val
+            continue
+        m = re.match(r"^\s+-\s+(.+)$", l)
+        if m and key in ("tags", "cues"): meta[key].append(m.group(1).strip().strip("\"'"))
+    return meta, "\n".join(lines[end + 1:])
+
+
+def index_hooks(mem):
+    """MEMORY.md 의 `(파일.md)` 줄 → {파일: 줄의 설명 글}."""
+    out = {}
+    raw = read_raw(os.path.join(mem, "MEMORY.md")) or ""
+    for l in raw.split("\n"):
+        m = re.search(r"\[([^\]]*)\]\(([^()/\\\s]+\.md)\)\s*[—-]*\s*(.*)$", l)
+        if m and m.group(2) not in out: out[m.group(2)] = (m.group(1) + " " + m.group(3))[:300]
+    return out
+
+
+def mem_doc(mem, fname, hook):
+    path = os.path.join(mem, fname)
+    raw = read_raw(path)
+    if raw is None: return None
+    meta, body = parse_front(raw)
+    if meta["status"] == "deprecated": return None
+    name = meta["name"] or fname[:-3]
+    body = body[:BODY_CAP]
+    field = " ".join([name, meta["description"], " ".join(meta["cues"]), hook])
+    tf, n1 = count_terms(field, FIELD_W)
+    tf, n2 = count_terms(body, 1.0, tf)
+    how = ""
+    for l in body.split("\n"):
+        m = re.search(r"How to apply:?\*{0,2}:?\s*(.*)$", l)
+        if m and m.group(1).strip(): how = m.group(1).strip(); break
+    desc = meta["description"] or re.sub(r"^[^—]*—\s*", "", hook) or name
+    return {"id": "m:" + fname, "kind": "memory", "mtype": meta["type"], "name": name, "file": fname, "desc": desc[:DESC_CAP],
+            "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "stale": meta["stale_after"], "tf": tf,
+            "ft": sorted(count_terms(field)[0]), "dl": n1 * FIELD_W + n2, "links": sorted(set(LINK_RE.findall(body)))[:40]}
+
+
+def journal_docs(mem, day):
+    raw = read_raw(os.path.join(mem, "journal", day + ".md"))
+    out = []
+    for i, l in enumerate((raw or "").split("\n")):
+        m = JITEM.match(l)
+        if not m: continue
+        text = m.group(5)
+        tf, n = count_terms(text)
+        out.append({"id": "j:%s:%d" % (day, i), "kind": "journal", "mtype": "decision" if m.group(1) == "결정" else "journal",
+                    "name": "", "file": "journal/%s.md" % day, "desc": ("[%s] %s" % (m.group(1), neutralize_body(text)))[:DESC_CAP], "how": "",
+                    "tags": [], "scope": ("project:%s/%s" % (m.group(3), m.group(4))) if m.group(4) else "tag:" + m.group(3),
+                    "day": day, "tf": tf, "dl": float(n), "links": []})
+    return out
+
+
+# ---- 색인 캐시: 파일마다 (mtime_ns, size) 가 같으면 파싱 결과를 다시 쓴다
+def load_cache(path, mem):
+    try:
+        if os.lstat(path).st_size > 8 * MAX_FILE * 4: return {}
+        with open(path, "rb") as f: d = json.loads(f.read().decode("utf-8"))
+        if isinstance(d, dict) and d.get("v") == CACHE_VER and d.get("mem") == mem and isinstance(d.get("files"), dict): return d["files"]
+    except (OSError, ValueError, UnicodeDecodeError):
+        pass
+    return {}
+
+
+def save_cache(path, mem, files):
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f: json.dump({"v": CACHE_VER, "mem": mem, "files": files}, f, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def sig(path):
+    try:
+        st = os.lstat(path)
+        return [st.st_mtime_ns, st.st_size] if stat.S_ISREG(st.st_mode) else None
+    except OSError:
+        return None
+
+
+def file_docs(mem, cache_path, today):
+    """기억 파일과 최근 일지의 문서 목록. 바뀐 파일만 다시 파싱하고 캐시를 갱신한다."""
+    old = load_cache(cache_path, mem) if cache_path else {}
+    new, docs, dirty = {}, [], False
+    hooks = None
+    msig = sig(os.path.join(mem, "MEMORY.md"))
+    try: names = sorted(n for n in os.listdir(mem) if n.endswith(".md") and n != "MEMORY.md" and not n.startswith("."))[:MAX_MEM_FILES]
+    except OSError: names = []
+    work = [("m", n, os.path.join(mem, n)) for n in names]
+    for d in range(JOURNAL_DAYS):
+        day = (today - datetime.timedelta(days=d)).isoformat()
+        work.append(("j", day, os.path.join(mem, "journal", day + ".md")))
+    for kind, name, path in work:
+        s = sig(path)
+        if s is None: continue
+        key = kind + ":" + name
+        e = old.get(key)
+        # 기억 파일의 설명은 색인 줄(MEMORY.md)도 쓰므로 색인이 바뀌면 같이 다시 읽는다
+        if e and e.get("sig") == s and (kind == "j" or e.get("isig") == msig):
+            new[key] = e; docs += e["docs"]; continue
+        if kind == "m":
+            if hooks is None: hooks = index_hooks(mem)
+            d1 = mem_doc(mem, name, hooks.get(name, ""))
+            ds = [d1] if d1 else []
+        else:
+            ds = journal_docs(mem, name)
+        new[key] = {"sig": s, "isig": msig, "docs": ds}; docs += ds; dirty = True
+    if cache_path and (dirty or len(new) != len(old)): save_cache(cache_path, mem, new)
+    return docs
+
+
+def inbox_docs(data):
+    raw = read_raw(os.path.join(data, "state", "inbox.txt"), 65536)
+    out = []
+    for i, l in enumerate((raw or "").split("\n")[-200:]):
+        m = INBOX_RE.match(l.strip())
+        if not m or not l.strip(): continue
+        text = m.group(3)
+        tf, n = count_terms(text)
+        scope = ("project:%s/%s" % (m.group(1), m.group(2))) if m.group(2) else ("tag:" + m.group(1) if m.group(1) else "global")
+        out.append({"id": "i:" + hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()[:10], "kind": "inbox", "mtype": "decision", "name": "", "file": "inbox", "desc": neutralize_body(text)[:DESC_CAP],
+                    "how": "", "tags": [], "scope": scope, "tf": tf, "dl": float(n), "links": []})
+    return out
+
+
+def line_docs(kind, label, lines, scope, file, mtype):
+    out = []
+    for i, l in enumerate(lines):
+        if not l.strip(): continue
+        tf, n = count_terms(l)
+        out.append({"id": "%s:%s:%d" % (kind, file, i), "kind": kind, "mtype": mtype, "name": "", "file": file, "desc": neutralize_body(l)[:DESC_CAP], "how": "",
+                    "tags": [], "scope": scope, "label": label, "tf": tf, "dl": float(n), "links": []})
+    return out
+
+
+# ---- 점수
+def scope_mult(doc, tag, keys):
+    sc = doc.get("scope") or ""
+    if not sc:   # scope 키가 없는 기억: 태그가 맞으면 약간 올리고, 다르다고 내리지는 않는다
+        return SCOPE_TAG if tag and tag in doc.get("tags", []) else 1.0
+    if sc == "global": return 1.0
+    if not tag and not keys: return 1.0
+    k, _, v = sc.partition(":")
+    if k == "project": return SCOPE_PROJECT if v in keys else (SCOPE_TAG if tag and v.partition("/")[0] == tag else SCOPE_OTHER)
+    if k == "tag": return SCOPE_TAG if v == tag else SCOPE_OTHER
+    return 1.0
+
+
+def fresh_mult(doc, today):
+    if doc["kind"] == "journal":
+        try: age = (today - datetime.date.fromisoformat(doc["day"])).days
+        except ValueError: age = 0
+        return 0.5 ** (max(age, 0) / float(JOURNAL_HALF_DAYS))
+    st = doc.get("stale") or ""
+    if re.match(r"^\d{4}-\d{2}-\d{2}$", st) and st < today.isoformat(): return STALE_W
+    return 1.0
+
+
+def units_of(qtoks, matched):
+    """겹친 낱말을 사람이 세는 단위로 합친다: 이어진 한글 2글자 조각은 한 단위, 영숫자 식별자는 하나. [단위 글, ...]"""
+    units, last, seen = [], None, set()
+    for t, (g, i) in qtoks:
+        if t not in matched: last = None; continue
+        if i < 0:
+            if g not in seen: seen.add(g); units.append(t)
+            last = None
+            continue
+        if last == (g, i - 1) and units: units[-1] += t[-1]
+        else: units.append(t)
+        last = (g, i)
+    return units
+
+
+def search(docs, prompt, prev_prompt, tag, keys, today):
+    """점수순 후보 [(점수, 문서, 낱말 단위 목록)]. 문턱을 통과한 것만."""
+    q = {}
+    ctoks = tokens((prompt or "")[:QUERY_CHARS])
+    ptoks = tokens((prev_prompt or "")[:QUERY_CHARS]) if prev_prompt else []
+    for t, _ in ctoks: q[t] = max(q.get(t, 0.0), 1.0)
+    for t, _ in ptoks: q.setdefault(t, PREV_W)
+    if not q or not docs: return []
+    n = len(docs)
+    df = {}
+    for d in docs:
+        for t in d["tf"]: df[t] = df.get(t, 0) + 1
+    avg = sum(d["dl"] for d in docs) / n or 1.0
+    rare_lim = max(RARE_MIN, int(math.ceil(RARE_FRAC * n)))
+    rare = {t for t in q if 0 < df.get(t, 0) <= rare_lim}
+    strong_lim = max(RARE_MIN, int(math.ceil(STRONG_FRAC * n)))   # 이번 글의 겹친 낱말 중 하나는 더 드물어야 한다
+    strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
+    cur_rare = {t for t, _ in ctoks if t in rare}
+    if not cur_rare: return []
+    if ONLY_RARE: q = {t: w for t, w in q.items() if t in rare}   # 흔한 낱말은 점수에 넣지 않는다(조사·접속어가 점수를 쌓는 것을 막는다)
+    idf ={t: math.log(1.0 + (n - df[t] + 0.5) / (df[t] + 0.5)) for t in q if t in df}
+    scored = []
+    for d in docs:
+        tf = d["tf"]
+        bm, hit = 0.0, False
+        norm = K1 * (1 - B_LEN + B_LEN * d["dl"] / avg)
+        for t, w in q.items():
+            f = tf.get(t)
+            if not f: continue
+            hit = True
+            bm += w * idf[t] * f * (K1 + 1) / (f + norm)
+        if not hit: continue
+        mult = scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * fresh_mult(d, today)
+        ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
+        cu = units_of(ctoks, {t for t in cur_rare if t in ft})
+        pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []
+        scored.append({"bm": bm, "score": bm * mult, "doc": d, "cu": cu, "units": len(cu) + len(pu), "words": cu + pu, "pass": bool(cu) and len(cu) + len(pu) >= MIN_UNITS and any(t in ft for t in strong)})
+    scored.sort(key=lambda r: -r["score"])
+    # 연결 보강: 문턱을 통과한 상위 씨앗의 [[링크]] 이웃(양방향 1홉) 가운데 BM25 > 0 이고 이번 글과 드문 낱말을 하나 이상 나눈 것에 더한다
+    by_name = {}
+    for r in scored: by_name.setdefault(r["doc"].get("name") or "", r)
+    inc = {}
+    for r in scored:
+        for l in r["doc"].get("links", []): inc.setdefault(l, []).append(r["doc"].get("name") or "")
+    seeds = [r for r in scored if r["pass"]][:LINK_SEEDS]
+    for s in seeds:
+        sd = s["doc"]
+        nb = set(sd.get("links", [])) | set(inc.get(sd.get("name") or "", []))
+        bonus = LINK_W * s["score"] / (1.0 + math.log(max(len(nb), 1)))
+        for nm in nb:
+            r = by_name.get(nm)
+            if r is None or r is s or r["bm"] <= 0 or not r["cu"]: continue
+            r["score"] += bonus
+            if not r["pass"] and r["units"] >= 1: r["pass"] = True
+    floor = MIN_SCORE_K * math.log(n) if n >= FLOOR_MIN_DOCS else 0.0   # 점수 하한은 말뭉치 크기에 맞춘다(IDF 가 ln n 에 비례). 후보가 적으면 문턱만 쓴다
+    out = [r for r in scored if r["pass"] and r["score"] >= floor]
+    out.sort(key=lambda r: -r["score"])
+    return out
+
+
+# ---- 내보내기
+KIND_LABEL = {"memory": ("기억", "memory"), "journal": ("일지", "journal"), "decision": ("결정", "decision"), "inbox": ("수신함", "inbox"), "repo": ("저장소 지침", "repo guidance")}
+
+
+def render_item(r, mem, lang, with_how):
+    d = r["doc"]
+    ko = lang != "en"
+    lab = d.get("mtype") if d["kind"] == "memory" and d.get("mtype") else KIND_LABEL[d["kind"]][0 if ko else 1]
+    where = os.path.join(mem, d["file"]) if d["kind"] == "memory" else d["file"]
+    scope = (d.get("scope") or "global").replace("project:", "").replace("tag:", "")
+    words = ", ".join(list(dict.fromkeys(w[:20] for w in r["words"]))[:3])
+    head = "- [%s] %s — %s (%s: %s · %s %s)" % (lab, defang_angle(d["desc"]), defang_angle(where), "겹친 낱말" if ko else "matched", defang_angle(words), "범위" if ko else "scope", defang_angle(scope))
+    if with_how and d.get("how"): head += "\n  " + ("적용: " if ko else "apply: ") + neutralize_body(d["how"])[:HOW_CAP]
+    return head
+
+
+def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS):
+    """예산 안에서 고른 [(id, 글)]. 세션에서 이미 낸 것은 건너뛴다. feedback 1위만 How to apply 줄을 더한다."""
+    out, used, how_done = [], 0, False
+    for r in results:
+        if r["doc"]["id"] in shown: continue
+        wh = (not how_done) and r["doc"].get("mtype") == "feedback"
+        text = render_item(r, mem, lang, wh)
+        if used + len(text) + 1 > room:
+            if out: break
+            text = text[:max(room - 1, 0)]
+        out.append((r["doc"]["id"], text)); used += len(text) + 1
+        how_done = how_done or wh
+        if len(out) >= n: break
+    return out
+
+
+def candidates(mem, data, tag, decs, cwd, today):
+    cache = os.path.join(data, "state", "recall-cache.json") if data else ""
+    docs = file_docs(mem, cache, today)
+    docs += inbox_docs(data) if data else []
+    for k, ls in (decs or {}).items():
+        docs += line_docs("decision", "결정", ls, "project:" + k, "설계 문서 " + k, "decision")
+    if cwd:
+        for nm in ("CLAUDE.md", "AGENTS.md"):
+            raw = read_raw(os.path.join(cwd, nm), 65536)
+            if raw: docs += line_docs("repo", "저장소 지침", [neutralize_body(x) for x in raw.split("\n")[:600] if len(x.strip()) > 8], "global", nm, "")
+    return docs
+
+
+def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None):
+    today = today or datetime.date.today()
+    docs = candidates(mem, data, tag, decs, cwd, today)
+    return search(docs, prompt, prev_prompt, tag, list(keys), today)
+
+
+def main(argv):
+    try:
+        if len(argv) < 7 or argv[1] != "query": return 0
+        mem, data, lang, proj, cwd = argv[2:7]
+        text = " ".join(argv[7:])
+        import ctxdelta
+        tag = ctxdelta.scope_tag(mem, cwd, proj)
+        keys = ctxdelta.scope_keys(data, tag, proj) if tag else []
+        decs = {k: ctxdelta.decisions(data, k) for k in keys}
+        res = recall(mem, data, text, "", tag, keys, decs, cwd)
+        items = pick(res, mem, lang, (), 4000, 8)
+        if not items: print("관련 기억을 찾지 못했다." if lang != "en" else "No related memory found.")
+        for _i, t in items: print(t)
+    except BaseException as e:   # 도구 명령이므로 오류는 한 줄로 알리되 exit 0 은 지키지 않아도 된다
+        print("recall: " + type(e).__name__, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

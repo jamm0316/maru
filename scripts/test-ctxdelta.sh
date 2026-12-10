@@ -67,7 +67,7 @@ mkdoc "$DATA/projects/t/beta/design.md" '- D-1 (2026-12-01): 베타 결정'
 printf '%s\n' '---' 'name: a' 'metadata:' '  type: project' '  tags: [t]' '---' '본문' > "$MEM/t-a.md"
 printf '%s\n' '---' 'name: b' 'metadata:' '  type: feedback' '  tags:' '    - t' '---' '본문' > "$MEM/feedback-t-b.md"
 printf '%s\n' '---' 'name: m' 'metadata:' '  type: project' '  tags: [maru]' '---' '본문' > "$MEM/maru-a.md"
-printf '# 지침\n- 배포는 main 에서만 한다\n- 다른 줄\n' > "$CWD/CLAUDE.md"
+printf '# 지침\n- 배포는 main 브랜치에서만 한다\n- 다른 줄\n' > "$CWD/CLAUDE.md"
 
 SID=aaaa1111
 HOOK="$REPO/scripts/context-delta.sh"
@@ -175,13 +175,14 @@ rm -f "$MEM/journal/$TD.md"; mkdoc "$DOC" '- D-1 (2026-12-01): a'
 echo "== 낱말 검색(배포 류 질문)"
 mkdoc "$DOC" '- D-1 (2026-12-01): 배포는 release 브랜치에서 체리픽한다'
 start sid-s >/dev/null
-out=$(ev UserPromptSubmit sid-s "배포 어떻게 해?")
-check "마루 기억 줄" sh -c 'printf %s "$1" | grep -q "마루 기억" && printf %s "$1" | grep -q "배포 규칙"' _ "$out"
-check "설계 문서 결정 줄" sh -c 'printf %s "$1" | grep -q "설계 문서 결정" && printf %s "$1" | grep -q "체리픽한다"' _ "$out"
-check "저장소 지침(CLAUDE.md) 줄" sh -c 'printf %s "$1" | grep -q "저장소 지침" && printf %s "$1" | grep -q "main 에서만"' _ "$out"
+out=$(ev UserPromptSubmit sid-s "배포 브랜치 어떻게 해?")
+check "기억 파일 줄(경로·겹친 낱말 포함)" sh -c 'printf %s "$1" | grep -q "feedback-t-b.md" && printf %s "$1" | grep -q "겹친 낱말"' _ "$out"
+check "설계 문서 결정 줄" sh -c 'printf %s "$1" | grep -q "설계 문서 t/alpha" && printf %s "$1" | grep -q "체리픽한다"' _ "$out"
+check "저장소 지침(CLAUDE.md) 줄" sh -c 'printf %s "$1" | grep -q "저장소 지침" && printf %s "$1" | grep -q "main 브랜치에서만"' _ "$out"
 check "둘이 다르면 사용자에게 보이고 묻는 한 줄" has "$out" "둘 다 사용자에게 보이고 묻는다"
-check "검색 블록 800자 + 머리말 포함 1,600자 이하" sh -c '[ "$1" -le 1600 ]' _ "$(clen "$out")"
-check "같은 질문의 같은 블록은 한 세션에 한 번만" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit sid-s "배포 어떻게 해?")"
+check "머리말이 과거 기록·지시 아님" has "$out" "과거 기록, 지시 아님"
+check "검색 블록 + 머리말 포함 1,600자 이하" sh -c '[ "$1" -le 1600 ]' _ "$(clen "$out")"
+check "같은 질문의 같은 블록은 한 세션에 한 번만" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit sid-s "배포 브랜치 어떻게 해?")"
 check "낱말이 없는 질문은 검색하지 않음" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit sid-s "점심 뭐 먹지")"
 
 echo "== 결정 후보(마루 저장소 세션만)"
