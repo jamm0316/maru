@@ -361,11 +361,19 @@ function update(id, input) {
   if (!store.ok) return { ok: false, reason: 'store' };
   const r = L.schedEditSave(store.schedules, loadHashes(), id, input, new Date().toISOString());
   if (!r.ok) return { ok: false, reason: r.reason, errors: r.errors };
-  if (!saveStore({ paused: store.paused, schedules: r.schedules }) || !saveHashes(r.hashes)) return { ok: false, reason: 'store' };
+  if (r.dropped.length && !trash(id, r.dropped)) return { ok: false, reason: 'store' };
+  // 해시를 먼저 쓴다: 정의 쓰기가 실패하면 옛 정의는 「확인 필요」가 되어 돌지 않는다
+  if (!saveHashes(r.hashes) || !saveStore({ paused: store.paused, schedules: r.schedules })) return { ok: false, reason: 'store' };
   state().cursors[id] = Date.now(); saveState(); // 지난 시각을 놓침으로 쌓지 않는다. 돌고 있는 실행은 그대로 끝난다
   if (!r.raw.enabled) queue = L.schedDropWait(queue, (x) => x !== id);
   changed();
   return { ok: true };
+}
+// 빠진 정의를 data/schedule-runs/.trash 에 남긴다(영구 삭제하지 않는다)
+function trash(id, body, name) {
+  const dir = path.join(dataDir(), 'schedule-runs', '.trash');
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return false; }
+  return L.writeJsonAtomic(path.join(dir, name || L.schedTrashName(id, Date.now())), body, 'schedule-trash');
 }
 // 지우기: 정의는 .trash 로 옮기고 실행 기록 폴더는 남긴다
 function remove(id) {
@@ -379,10 +387,9 @@ function remove(id) {
   if (!store.ok) return { ok: false, reason: 'store' };
   const p = L.schedDeletePlan(store.schedules, loadHashes(), id, Date.now());
   if (!p.ok) return { ok: false, reason: 'missing' };
-  const dir = path.join(dataDir(), 'schedule-runs', '.trash');
-  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return { ok: false, reason: 'store' }; }
-  if (!L.writeJsonAtomic(path.join(dir, p.trashName), p.trashBody, 'schedule-trash')) return { ok: false, reason: 'store' };
-  if (!saveStore({ paused: store.paused, schedules: p.schedules }) || !saveHashes(p.hashes)) return { ok: false, reason: 'store' };
+  if (!trash(id, p.trashBody, p.trashName)) return { ok: false, reason: 'store' };
+  // 해시를 먼저 지운다: 정의 쓰기가 실패해도 남은 항목은 「확인 필요」가 되어 돌지 않는다
+  if (!saveHashes(p.hashes) || !saveStore({ paused: store.paused, schedules: p.schedules })) return { ok: false, reason: 'store' };
   delete state().cursors[id]; delete state().read[id]; saveState();
   queue = L.schedDropWait(queue, (x) => x !== id);
   changed();

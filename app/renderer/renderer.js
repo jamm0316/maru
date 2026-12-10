@@ -1311,8 +1311,8 @@
     return {
       title: $('se-t').value, criteria: $('se-c').value, days: seDays, enabled: $('se-enabled').checked,
       times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
-      sources: [...$('se-sources').children].map((r) => ({ company: val(r, 'company'), type: val(r, 'type'), url: val(r, 'url'), match: val(r, 'match') })),
-      links: [...$('se-links').children].map((r) => ({ company: val(r, 'company'), url: val(r, 'url') })),
+      sources: [...$('se-sources').children].map((r) => ({ company: val(r, 'company'), type: val(r, 'type'), url: val(r, 'url').trim(), match: val(r, 'match') })),
+      links: [...$('se-links').children].map((r) => ({ company: val(r, 'company'), url: val(r, 'url').trim() })),
     };
   }
   function seClearErrors() {
@@ -1352,6 +1352,7 @@
     for (const n of ['se-sources', 'se-links', 'se-times']) $(n).replaceChildren();
     f.sources.forEach(seAddSource); f.links.forEach(seAddLink); f.times.forEach(seAddTime); seSync();
     seClearErrors();
+    if (f.state === 'check') $('se-err').textContent = T('sched.edit.check'); // 승인 뒤 파일이 바뀐 정의: 저장하면 이 내용이 승인된다
     openModal($('dlg-schededit'), $('se-t'), { closable: () => !seBusy });
   }
   async function seSave() {

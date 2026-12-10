@@ -197,6 +197,7 @@ t('예약 편집 저장: 해시가 새 정의와 맞고, created 와 id 가 그�
   const r = L.schedEditSave([a, b, { ...a }], { 'a-one': old, 'b-two': L.schedHash(b) }, 'a-one', form({ enabled: false }), '2030-01-01T00:00:00.000Z');
   assert.strictEqual(r.ok, true);
   assert.deepStrictEqual(r.schedules.map((x) => x.id), ['a-one', 'b-two']);
+  assert.strictEqual(r.dropped.length, 1, '겹친 뒤쪽 항목은 버리지 않고 .trash 로 넘긴다');
   assert.strictEqual(r.raw.created, '2026-01-01T00:00:00.000Z');
   assert.strictEqual(r.raw.enabled, false);
   assert.notStrictEqual(r.hashes['a-one'], old);
@@ -214,6 +215,8 @@ t('예약 편집 창 채우기: 깨진 항목도 상한 안의 값으로 채운�
   const f = L.schedEditForm({ id: 'x', title: 5, times: ['9:00'], sources: [null, { company: 'A', type: 'rss', url: 'https://e.org/' }], enabled: true });
   assert.strictEqual(f.title, ''); assert.deepStrictEqual(f.times, ['09:00']); assert.strictEqual(f.sources[0].type, 'html'); assert.strictEqual(f.enabled, true);
   assert.strictEqual(L.schedEditForm(null).sources.length, 1);
+  assert.strictEqual(L.schedEditForm({ sources: [{ company: 'x', type: 'html', url: 'https://ex\u0430mple.com/jobs' }] }).sources[0].url, 'https://xn--exmple-4nf.com/jobs', '편집 창은 punycode 로 보인다');
+  { const st = stored(); const g2 = L.schedEditForm(st); g2.sources[0].url = ' ' + g2.sources[0].url + ' '; const t = L.schedEditCheck('fake-watch', g2, '2026-01-01T00:00:00.000Z'); assert.strictEqual(t.ok, true, '주소 앞뒤 빈칸은 다듬는다'); assert.strictEqual(t.def.sources[0].url, L.schedUrl(st.sources[0].url)); }
   const g = L.schedEditForm(stored());
   assert.strictEqual(L.schedEditCheck('fake-watch', g, '2026-01-01T00:00:00.000Z').ok, true, '저장된 정의를 채운 폼은 그대로 저장할 수 있다');
 });
@@ -222,7 +225,7 @@ t('예약 삭제 계획: id 를 파일과 해시에서 빼고 .trash 파일 이�
   const p = L.schedDeletePlan([a, b], { 'a-one': 'h1', 'b-two': 'h2' }, 'a-one', Date.UTC(2026, 0, 5, 3, 4, 5));
   assert.strictEqual(p.ok, true);
   assert.deepStrictEqual(p.schedules, [b]); assert.deepStrictEqual(p.hashes, { 'b-two': 'h2' });
-  assert.strictEqual(p.trashName, 'a-one-20260105T030405Z.json');
+  assert.match(p.trashName, /^a-one-20260105T030405Z-\d{3}\.json$/);
   assert.deepStrictEqual(p.trashBody, a);
   assert.strictEqual(L.schedDeletePlan([a], {}, 'nope', 1).ok, false);
   assert.strictEqual(L.schedDeletePlan([a], {}, '../x', 1).ok, false);

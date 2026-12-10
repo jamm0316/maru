@@ -319,7 +319,7 @@ function schedEditCheck(id, input, created) {
     a.forEach((r, i) => {
       if (!isObj(r)) { add(key + '.' + i, 'bad'); return; }
       const ec = schedLineErr(r.company, SCHED_COMPANY_MAX); if (ec) add(key + '.' + i + '.company', ec);
-      const eu = schedUrlErr(r.url); if (eu) add(key + '.' + i + '.url', eu);
+      const eu = schedUrlErr(typeof r.url === 'string' ? r.url.trim() : r.url); if (eu) add(key + '.' + i + '.url', eu);
       if (type) {
         if (!SCHED_TYPES.includes(r.type)) add(key + '.' + i + '.type', 'bad');
         if (r.match !== undefined && r.match !== '') { const em = schedLineErr(r.match, SCHED_MATCH_MAX); if (em) add(key + '.' + i + '.match', em); }
@@ -331,8 +331,8 @@ function schedEditCheck(id, input, created) {
   if (typeof input.enabled !== 'boolean') add('form', 'enabled');
   if (errors.length) return { ok: false, errors };
   const cand = { id, title: input.title, kind: 'jobs', days: input.days, times: input.times, criteria: input.criteria,
-    sources: input.sources.map((s) => { const o = { company: s.company, type: s.type, url: s.url }; if (s.match !== undefined && s.match !== '') o.match = s.match; return o; }),
-    links: input.links.map((l) => ({ company: l.company, url: l.url })), enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
+    sources: input.sources.map((s) => { const o = { company: s.company, type: s.type, url: s.url.trim() }; if (s.match !== undefined && s.match !== '') o.match = s.match; return o; }),
+    links: input.links.map((l) => ({ company: l.company, url: l.url.trim() })), enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
   const n = schedNormalize(cand, true);
   return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
 }
@@ -340,9 +340,11 @@ function schedEditCheck(id, input, created) {
 function schedEditForm(raw) {
   const o = isObj(raw) ? raw : {};
   const s = (v, max) => (typeof v === 'string' ? [...v].slice(0, max).join('') : '');
+  // 주소는 확인 창처럼 정규화한 모양(punycode)으로 보인다. 비슷하게 생긴 글자의 도메인을 그대로 승인하지 않게
+  const shown = (u) => (typeof u === 'string' && schedUrl(u.trim())) || u;
   const src = (Array.isArray(o.sources) ? o.sources : []).filter(isObj).slice(0, SCHED_SOURCES_MAX)
-    .map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), type: SCHED_TYPES.includes(x.type) ? x.type : 'html', url: s(x.url, SCHED_URL_MAX), match: s(x.match, SCHED_MATCH_MAX) }));
-  const lnk = (Array.isArray(o.links) ? o.links : []).filter(isObj).slice(0, SCHED_LINKS_MAX).map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), url: s(x.url, SCHED_URL_MAX) }));
+    .map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), type: SCHED_TYPES.includes(x.type) ? x.type : 'html', url: s(shown(x.url), SCHED_URL_MAX), match: s(x.match, SCHED_MATCH_MAX) }));
+  const lnk = (Array.isArray(o.links) ? o.links : []).filter(isObj).slice(0, SCHED_LINKS_MAX).map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), url: s(shown(x.url), SCHED_URL_MAX) }));
   const times = (Array.isArray(o.times) ? o.times : []).filter((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)).slice(0, SCHED_TIMES_MAX);
   return { title: s(o.title, SCHED_TITLE_MAX), criteria: s(o.criteria, SCHED_CRITERIA_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays',
     times: times.length ? times : ['09:00'], sources: src.length ? src : [{ company: '', type: 'html', url: '', match: '' }], links: lnk, enabled: o.enabled === true };
@@ -356,10 +358,11 @@ function schedEditSave(schedules, hashes, id, input, nowIso) {
   const created = typeof list[i].created === 'string' && Number.isFinite(Date.parse(list[i].created)) ? list[i].created : nowIso;
   const c = schedEditCheck(id, input, created);
   if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
+  const dropped = list.filter((r, k) => k !== i && isObj(r) && r.id === id); // 겹친 뒤쪽 항목은 .trash 로 남긴다
   const next = list.map((r, k) => (k === i ? c.def : r)).filter((r, k) => k === i || !(isObj(r) && r.id === id));
-  return { ok: true, raw: c.def, schedules: next, hashes: { ...(isObj(hashes) ? hashes : {}), [id]: schedHash(c.def) } };
+  return { ok: true, raw: c.def, schedules: next, dropped, hashes: { ...(isObj(hashes) ? hashes : {}), [id]: schedHash(c.def) } };
 }
-const schedTrashName = (id, ms) => id + '-' + schedRunStamp(ms) + '.json';
+const schedTrashName = (id, ms) => id + '-' + schedRunStamp(ms) + '-' + String(Math.floor(ms) % 1000).padStart(3, '0') + '.json';
 // 지우기 계획(순수). 빠진 정의는 .trash 에 남긴다. -> { ok: false } | { ok: true, schedules, hashes, trashName, trashBody }
 function schedDeletePlan(schedules, hashes, id, nowMs) {
   const list = Array.isArray(schedules) ? schedules : [];
