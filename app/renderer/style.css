@@ -1427,12 +1427,15 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .prev-wrap{flex:0 0 var(--prev-w,480px);min-width:0;display:flex;flex-direction:column;background:var(--panel);border:1px solid transparent;border-radius:12px;overflow:hidden;font-family:var(--sans);color:var(--ink)}
 .prev-wrap[hidden]{display:none}
 .prev-wrap.over{position:absolute;z-index:6;top:16px;bottom:16px;left:var(--prev-ol,16px);right:var(--prev-or,16px);width:auto}
-.prev-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line)}
-.prev-h{flex:1 1 160px;display:flex;flex-direction:column}
+.prev-top{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line)}
+.prev-top .read-x{flex:none;white-space:nowrap}
+.prev-h{flex:1 1 60px;min-width:0;display:flex;flex-direction:column}
 .prev-name{margin:0;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prev-name.gone{text-decoration:line-through;color:var(--mute)}
 .prev-sub{margin:0;font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .prev-tog{display:flex;gap:4px}
+.prev-tog[hidden]{display:none}
+.cols.prev-noright .right-col,.cols.prev-noright .col-handle.r{display:none}
 .prev-top .read-x[aria-pressed="true"]{background:var(--box2);border-color:var(--ink)}
 .prev-body{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 18px 24px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .prev-body:focus-visible{outline:none}

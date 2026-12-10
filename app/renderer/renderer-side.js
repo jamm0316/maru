@@ -1726,13 +1726,14 @@
     renderFiles();
     if (prevDevN !== -1 && filesItems.length) { const n = prevDevN; prevDevN = -1; await prevOpen(id, filesItems[Math.max(0, n)].t); if (n === -2 && prev) { prev.list = true; prevDraw(false); renderFiles(true); } }
   }
-  // 칸 배치: 기본 480px(창이 1280px 이하면 400px). 옆 칸(읽기 화면·터미널)이 360px 아래로 줄면 칸을 덮어 띄운다
+  // 칸 배치: 기본 480px(창이 1280px 이하면 400px). 옆 칸(읽기 화면·터미널)이 360px 아래로 줄면 오른쪽 패널을 숨기고, 그래도 모자라면 칸을 덮어 띄운다
   function layoutPrev() {
-    if (prevEl.hidden) { colsEl.classList.remove('prev-on'); prevEl.classList.remove('over'); return; }
+    if (prevEl.hidden) { colsEl.classList.remove('prev-on', 'prev-noright'); prevEl.classList.remove('over'); return; }
     colsEl.classList.add('prev-on'); colsEl.style.setProperty('--prev-w', (window.innerWidth <= 1280 ? 400 : Lib.PREV_W_DEF) + 'px');
-    prevEl.classList.remove('over');
-    const main = !readEl.hidden ? readEl : termWrap; const mw = main.getBoundingClientRect().width;
-    if (mw < Lib.PREV_READ_MIN) {
+    prevEl.classList.remove('over'); colsEl.classList.remove('prev-noright');
+    const main = !readEl.hidden ? readEl : termWrap; const mainW = () => main.getBoundingClientRect().width;
+    if (mainW() < Lib.PREV_READ_MIN) colsEl.classList.add('prev-noright'); // 먼저 오른쪽 패널을 접는다(같은 목록은 칸의 「목록」으로 본다)
+    if (mainW() < Lib.PREV_READ_MIN) {
       const l = document.querySelector('.cols > .left'); const c = colsEl.getBoundingClientRect(); const lr = l && l.offsetParent ? l.getBoundingClientRect().right : c.left;
       colsEl.style.setProperty('--prev-ol', Math.max(16, Math.round(lr - c.left + 16)) + 'px'); prevEl.classList.add('over');
     }
