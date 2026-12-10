@@ -24,6 +24,7 @@
 - R20. 새벽 정리가 성공하면 `status: deprecated` 이고 수정 시각이 14일 넘게 지난 기억을 한 번에 5개까지(오래된 것부터) `archive/` 로 옮기고 `MEMORY.md` 의 색인 줄을 지운다(비게 된 `##` 제목 줄도). 다른 기억이 `[[slug]]` 로 가리키면 옮기지 않는다. 자체 스냅샷·`mem_validate` 로 검증하고 실패하면 이 보관만 되돌린다. 삭제하지 않는다.
 - R21. 세션 시작 색인(session-context.sh)은 줄의 `(slug.md)` 기억 머리말(앞 8KB, 최대 300개, 100번째 파일에서 70ms 를 넘었으면 4KB)을 읽어 폐기 기억 줄을 빼고, 기한 지난 줄 끝에 ` (기한 지남 YYYY-MM-DD)`(영어 ` (stale since YYYY-MM-DD)`)를 붙인다. 오늘은 한국 시각. 머리말을 못 읽거나 깨졌으면 줄은 그대로 둔다. 머리말 아래에 "(기한 지남) 표시는 확인 없이 믿지 않는다" 한 줄을 둔다. 줄 순서와 상한(MEM_CAP·TOTAL_CAP)은 그대로다.
 - R22. 색인(`MEMORY.md`) 상한은 `MEM_INDEX_MAX`(25,600바이트)다. 회고·새벽 정리가 기억 검사(`mem_validate`) 실패로 되돌리면 `notify_rejected` 가 까닭 한 줄(120자 이하)을 넣어 한 번 알리고(`rejected.reflect`·`rejected.dream`), 다음 성공 때 다시 알릴 수 있게 지운다. 다른 까닭(모델 rc, 삭제 목록 거부 등)의 되돌림은 이 알림을 내지 않는다. 두 지시문은 현재 색인 바이트와 상한을 받고 설명 길이 상한(한국어판 30자, 영어판 60자이고 한국어로 쓰면 30자)·날짜 괄호와 이력 문장 금지를 지킨다. 새벽 정리는 색인이 `MEM_INDEX_SHRINK_AT`(80%)을 넘으면 줄·링크·제목은 두고 설명만 줄여 `MEM_INDEX_TARGET`(75%) 아래로 맞춘다. 성공 뒤에도 80%를 넘으면 로그에 남긴다.
+- R23. 회고·새벽 정리는 모델 호출 뒤 `mem_strip_verified` 앞에서 `mem_fold_sources` 로 metadata 의 여러 줄 `sources` 목록(`  sources:` 아래 `- 항목` 줄)을 한 줄 `[a, b]` 로 접는다. 항목이 비었거나 `,` `[` `]` 를 품으면 접지 않고 검사가 거부한다. 줄 끝(CRLF)은 유지한다. 접기가 오류로 끝나면 그 실행을 되돌린다(까닭 「sources 접기 실패」). 회고 지시문은 한 줄 목록 예시를 보인다.
 
 ## 흐름
 회고(세션 종료):
@@ -62,6 +63,7 @@
 | mem-validate | scripts/lib.sh | `mem_validate() {` | 색인과 기억 파일이 서로 맞는지 검사 |
 | mem-reject-notify | scripts/lib.sh | `notify_rejected() {` | 기억 검사 실패로 되돌렸을 때 까닭을 넣어 한 번 알림(R22) |
 | mem-meta | scripts/memmeta.py | `def check(` | metadata 새 키 5개 형식 검사, 신선도·신뢰 파생, 명령줄(check·strip-verified·archive·scan) |
+| mem-fold-sources | scripts/memmeta.py | `def fold_sources(lines):` | 여러 줄 `sources` 목록을 한 줄 `[a, b]` 로 접음(R23) |
 | mem-strip-verified | scripts/lib.sh | `mem_strip_verified() {` | 모델 호출 뒤 모델이 쓴 `verified` 를 지우거나 되돌림 |
 | mem-archive | scripts/lib.sh | `mem_archive_deprecated() {` | 폐기 14일 지난 기억을 `archive/` 로 옮기고 색인 줄을 지움 |
 | mem-migrate-okf | scripts/mem-migrate-okf.sh | `# @MX:ANCHOR [mem-migrate-okf]` | 기존 기억의 옛 `source:` 줄·`originSessionId`·만료 의심 글을 새 키(`sources`·`stale_after`)로 이전. 기본은 미리보기, `--apply` 일 때만 `lock.d`·스냅샷·`mem_validate`·이력 커밋("OKF 머리말 이전"). 변환은 `memmeta.py migrate` |

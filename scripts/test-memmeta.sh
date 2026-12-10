@@ -319,6 +319,39 @@ out=$(run_env REFLECT_FAKE_MODEL="$T/reflectmodel5.sh" REFLECT_ALLOW_FAKE=yes-i-
 check "T5 reflect: verified 만 없고 새 키 4개와 본문 유지" [ -f "$MEM/rfull.md" ] && ! grep -q verified "$MEM/rfull.md" && grep -q '  sources: \[session:aaaaaaaa, user:2026-12-09\]' "$MEM/rfull.md" && grep -q '  generated: reflect@2026-12-09' "$MEM/rfull.md" && grep -q '  status: stable' "$MEM/rfull.md" && grep -q '  stale_after: 2027-01-08' "$MEM/rfull.md" && grep -q '^새 본문$' "$MEM/rfull.md"
 check "T5 reflect: 설치 뒤 memmeta check 통과" "$PY" -I "$REPO/scripts/memmeta.py" check "$MEM"
 check "T5 reflect: 되돌림 없음" sh -c '! grep -q "되돌림" "$1"' _ "$DATA/logs/reflect.log"
+echo "== T7 여러 줄 sources 접기(R23)"
+chk() { local name=$1; shift; if eval "$1"; then ok "$name"; else bad "$name"; fi; }
+F7=$T/fold; rm -rf "$F7"; mkdir -p "$F7"
+printf '%s\n' '---' 'name: m' 'description: d' 'metadata:' '  type: feedback' '  sources:' '    - session:abcd1234' '    - "user:2026-12-10"' '  generated: reflect@2026-12-10' '---' '본문' > "$F7/m.md"
+printf '%s\n' '---' 'name: two' 'description: d' 'metadata:' '  type: user' '  sources:' '  - session:abcd1234' '---' '본문' > "$F7/two.md"
+printf '%s\n' '---' 'name: comma' 'description: d' 'metadata:' '  type: user' '  sources:' '    - session:ab,cd' '---' '본문' > "$F7/comma.md"
+printf '%s\n' '---' 'name: ok' 'description: d' 'metadata:' '  type: user' '  sources: [session:abcd1234]' '---' '본문' > "$F7/ok.md"
+printf '%s\r\n' '---' 'name: crlf' 'description: d' 'metadata:' '  type: user' '  sources:' '    - session:abcd1234' '---' '본문' > "$F7/crlf.md"
+cp "$F7/ok.md" "$T/ok.before"
+o=$("$PY" -I "$MM" fold-sources "$F7"); rc=$?
+chk "fold-sources 는 0 으로 끝나고 바꾼 파일만 냄" '[ "$rc" = 0 ] && [ "$(printf "%s\n" "$o" | sort | tr "\n" " ")" = "crlf.md m.md two.md " ]'
+chk "4칸 항목·따옴표 항목이 한 줄 목록으로" 'grep -qx "  sources: \[session:abcd1234, user:2026-12-10\]" "$F7/m.md" && grep -qx "  generated: reflect@2026-12-10" "$F7/m.md" && ! grep -q "^    - " "$F7/m.md"'
+chk "2칸 항목도 접음" 'grep -qx "  sources: \[session:abcd1234\]" "$F7/two.md"'
+chk "CRLF 줄 끝을 유지" 'grep -q "  sources: \[session:abcd1234\]$(printf "\r")$" "$F7/crlf.md"'
+chk "쉼표가 든 항목은 접지 않음(check 가 거부)" 'grep -q "^    - session:ab,cd" "$F7/comma.md"'
+check "이미 한 줄인 파일은 그대로" cmp -s "$F7/ok.md" "$T/ok.before"
+rm -f "$F7/comma.md"; check "접은 뒤 memmeta check 통과" sh -c 'printf "%s\n" "- [m](m.md) — x" "- [two](two.md) — x" "- [ok](ok.md) — x" "- [crlf](crlf.md) — x" > "$1/MEMORY.md"; "$2" -I "$3" check "$1"' _ "$F7" "$PY" "$MM"
+cat > "$T/reflectmodel7.sh" <<'EOS7'
+#!/bin/bash
+printf '%s\n' '---' 'name: rmulti' 'description: 여러 줄 출처' 'metadata:' '  type: feedback' '  sources:' '    - session:aaaaaaaa' '    - user:2026-12-10' '  generated: reflect@2026-12-10' '---' '본문' > "$FAKE_MEM/rmulti.md"
+printf '%s\n' '- [rmulti](rmulti.md) — 여러 줄 출처' >> "$FAKE_MEM/MEMORY.md"
+echo "변경 없음"
+exit 0
+EOS7
+chmod +x "$T/reflectmodel7.sh"
+reset3; : > "$DATA/logs/reflect.log"
+out=$(run_env REFLECT_FAKE_MODEL="$T/reflectmodel7.sh" REFLECT_ALLOW_FAKE=yes-i-am-testing FAKE_MEM="$MEM" -- bash "$REPO/scripts/reflect.sh" --run "$PROJ/-fake/$REFSID.jsonl" "$REFSID"); rc=$?
+chk "reflect: 모델이 여러 줄 sources 를 써도 되돌리지 않고 한 줄로 접어 설치" '[ "$rc" = 0 ] && grep -qx "  sources: \[session:aaaaaaaa, user:2026-12-10\]" "$MEM/rmulti.md" && ! grep -q "되돌림" "$DATA/logs/reflect.log" && grep -q "sources 한 줄로 접음: rmulti.md" "$DATA/logs/reflect.log"'
+R3=$T/repo3; rm -rf "$R3"; mkdir -p "$R3"; cp -Rp "$REPO/scripts" "$REPO/prompts" "$R3/"
+printf '%s\n' 'import sys' 'sys.exit(2)' > "$R3/scripts/memmeta.py"
+o=$(LIBRUN '_maru_lib=$1; mem_fold_sources "$2"; echo "rc=$?"' "$R3/scripts" "$F7")
+chk "fold-sources 가 오류면 mem_fold_sources 는 1 이고 로그를 남김" 'has "$o" "rc=1" && has "$o" "sources 접기 오류"'
+
 echo "== T6 세션 시작 색인(R21)"
 rm -rf "$MEM"; mkdir -p "$MEM/journal"
 mkfm() { printf -- '---\nname: %s\ndescription: d\nmetadata:\n%s---\nbody\n' "$1" "$2" > "$MEM/$1.md"; }
