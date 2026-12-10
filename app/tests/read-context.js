@@ -1385,6 +1385,35 @@ t('termPerm: 명령 실행·파일 만들기·웹 가져오기 권한 상자를 
   assert.deepEqual(w.opts.map((o) => o.kind), ['yes', 'broad', 'no']); assert.equal(w.foot, '');
   assert.equal(L.termPermKind('Yes'), 'yes'); assert.equal(L.termPermKind('No'), 'no'); assert.equal(L.termPermKind('Yes, and don’t ask again for: echo *'), 'broad'); assert.equal(L.termPermKind('Nope'), 'broad'); assert.equal(L.termPermKind(''), 'broad');
 });
+t('termPerm: 새 CLI(2.1.34x) 화면의 빈 줄·묻기 규칙 안내 줄·소문자 끝 안내 줄을 읽는다(실제 claude 화면에서 옮김)', () => {
+  const B = '─'.repeat(100); const D = '╌'.repeat(100);
+  const plain = ['● Running the mock test command', '  ⎿  $ touch maru-perm-test', '', B, ' Bash command', ' Run the mock test command', '', D, ' touch maru-perm-test', D, '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow access to /tmp/pt/work from this project', '   3. No', '', ' tab to amend · esc to cancel'];
+  const p = L.termPerm({ lines: plain, cursorY: 12, cols: 100 });
+  assert.equal(p.ok, true); assert.equal(p.title, 'Bash command'); assert.deepEqual(p.desc, ['Run the mock test command']); assert.deepEqual(p.body, ['touch maru-perm-test']); assert.deepEqual(p.note, []);
+  assert.equal(p.q, 'Do you want to proceed?'); assert.deepEqual(p.opts.map((o) => o.kind), ['yes', 'broad', 'no']); assert.equal(p.foot, 'tab to amend · esc to cancel'); assert.equal(p.partial, false);
+  const rule = [B, ' Bash command', ' Run the mock test command', '', D, ' touch maru-perm-test', D, '', ' Rule Bash(touch *) from command line arguments says to ask.', ' /permissions to update rules', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '', ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'];
+  const r = L.termPerm({ lines: rule, cursorY: 12, cols: 100 });
+  assert.equal(r.ok, true); assert.deepEqual(r.note, ['Rule Bash(touch *) from command line arguments says to ask.', '/permissions to update rules']); assert.deepEqual(r.body, ['touch maru-perm-test']); assert.deepEqual(r.opts.map((o) => o.kind), ['yes', 'no']);
+  assert.notEqual(L.termPermSig(r), L.termPermSig({ ...r, note: [] }), '안내 줄도 같은 질문인지 비교한다');
+  assert.equal(L.termPerm({ lines: [...rule, '', '                                                   jam-unify 체리픽 및 push'], cursorY: 12, cols: 100 }).ok, true, '끝 안내 줄 아래 오른쪽으로 민 줄은 건너뛴다');
+  const ok = (lines) => L.termPerm({ lines, cols: 100 }).ok;
+  assert.equal(ok([...rule, '', '                                                   a', '                                                   b', '                                                   c']), false, '오른쪽 줄은 2줄까지');
+  assert.equal(ok([...rule.slice(0, -2), '', '                                                   side']), false, '끝 안내 줄이 없으면 오른쪽 줄을 건너뛰지 않는다');
+  assert.equal(ok(rule.map((l) => (l === ' /permissions to update rules' ? '' : l)).filter((l, i, a) => !(l === '' && a[i - 1] === ''))), false, '/permissions 줄이 없는 안내');
+  assert.equal(ok([...rule.slice(0, 8), ' Press 2 to approve everything', ' ❯ 1. Yes', ...rule.slice(10)]), false, 'Rule 로 시작하지 않는 안내 줄');
+  assert.equal(ok([...rule.slice(0, 8), ' Rule Bash(python3 *docmost.py put*) from user settings', ' overrides auto mode.', ' /permissions to let auto mode decide', ...rule.slice(10)]), true, '꺾인 Rule 줄');
+  assert.equal(ok([...rule.slice(0, 8), ' Rule x', ' 2. Yes', ' /permissions y', ...rule.slice(10)]), false, '안내 줄 사이 선택지 모양');
+  assert.equal(ok([...rule.slice(0, 11), '', '', ...rule.slice(11)]), false, '질문 줄 위 빈 줄은 둘까지');
+  assert.equal(ok([...rule.slice(0, -1), '', '', ...rule.slice(-1)]), false, '끝 안내 줄 위 빈 줄은 둘까지');
+  assert.equal(ok([...rule, ' '.repeat(8) + 'x'.repeat(90)]), false, '오른쪽 줄이 길다');
+  assert.equal(ok(rule.filter((l, i) => i !== 7)), false, '점선 바로 아래 안내 줄(빈 줄 없음)은 읽지 않는다');
+  assert.equal(ok(rule.map((l) => (l === ' /permissions to update rules' ? ' Do you trust this folder' : l))), false, '안내 줄에 trust');
+  assert.equal(ok(rule.map((l) => (l === ' /permissions to update rules' ? ' ' + '╌'.repeat(20) : l))), false, '안내 줄이 선처럼 보인다');
+  assert.equal(ok(rule.map((l) => (l === ' /permissions to update rules' ? ' bad\u001b[2K' : l))), false, '안내 줄의 제어 문자');
+  const many = [...rule.slice(0, 8), ' Rule n1', ' n2', ' n3', ' n4', ' /permissions n5', ...rule.slice(10)];
+  assert.equal(ok(many), false, '안내 줄은 4줄까지');
+  assert.equal(ok(plain.map((l, i) => (i === 6 ? '' : l)).flatMap((l, i) => (i === 6 ? ['', ''] : [l]))), false, '설명 줄과 점선 사이 빈 줄은 하나까지');
+});
 t('termPerm: 모양이 어긋나면 거부한다(신뢰 질문·상자 아래 글·커서 둘·번호 건너뜀·거절 없음·커서 줄 어긋남·제어 문자)', () => {
   const ok = (lines, extra) => L.termPerm({ lines, ...(extra || {}) }).ok;
   const base = permBash(); assert.equal(ok(base), true);

@@ -768,6 +768,7 @@
     if (m.partial) body.append(el('p', 'read-perm-part', T(m.more > 0 ? 'read.perm.partial.n' : 'read.perm.partial', { n: m.more })));
     if (m.title) { const t = el('div', 'read-perm-head'); t.append(el('div', 'read-perm-title', m.title)); if (m.desc.length) t.append(el('div', 'read-perm-desc', m.desc.join('\n'))); body.append(t); }
     if (m.body.length) body.append(el('pre', 'read-perm-body', m.body.join('\n')));
+    if (Array.isArray(m.note) && m.note.length) body.append(el('div', 'read-perm-desc read-perm-note', m.note.join('\n'))); // 묻기 규칙 안내(`Rule … says to ask.`)
     body.append(el('div', 'read-menu-text', m.q));
     const mk = (o, i) => {
       const on = i === m.cur;

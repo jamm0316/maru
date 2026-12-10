@@ -1108,19 +1108,23 @@ function readSendRouteLock(c, stopOk) {
 // ---- 터미널의 권한 질문 상자: 읽기 화면이 카드로 그린다(R35) ----
 // 권한 질문 상자는 termMenu 가 읽지 않는다(번호 선택지·권한 문구를 거부한다). 이 판정만 권한 질문을 읽는다.
 // 상자 모양: 맨 위 ─ 가로줄, 제목 줄, 설명 줄들, ╌ 점선, 내용, ╌ 점선, `Do you want …?` 질문 줄, 번호 선택지(` ❯ 1. Yes`, 이어지는 줄은 6칸 들여쓰기), 끝 안내 줄(없을 수 있다). 상자 아래에는 아무것도 없다.
+// 새 CLI(2.1.34x, 실제 claude 화면으로 확인)는 설명 줄과 점선 사이, 닫는 점선과 질문 줄 사이, 선택지와 끝 안내 줄 사이에 빈 줄을 두고, 끝 안내 줄을 `tab to amend · esc to cancel` 로 쓴다.
+// 묻기 규칙이 걸리면 닫는 점선과 질문 줄 사이에 `Rule Bash(…) … says to ask.`·`/permissions to …` 안내 줄(note)이 빈 줄로 둘러싸여 들어간다. 끝 안내 줄 아래 오른쪽으로 민 짧은 줄(8칸 이상 들여쓰기, 2줄까지)은 상자 밖 표시로 보고 건너뛴다.
 // 내용이 길면 CLI 가 상자 윗부분을 잘라 내고 선택지 아래에 `↑ N more lines` 만 남긴다(전체 화면 모드에서는 위로 감긴 줄에도 남지 않는다. 실제 세션에서 확인). 그때는 partial 이다: 읽은 만큼만 돌려준다.
 const TERM_PERM_Q_RE = /^Do you want\b.{0,300}\?$/u;
 const TERM_PERM_RULE_RE = /^─{8,}$/u; const TERM_PERM_DASH_RE = /^╌{8,}$/u;
 const TERM_PERM_MORE_RE = /^ ↑ (\d{1,5}) more lines?$/u;
 const TERM_PERM_OPT_RE = /^ ([❯ ]) (\d)\. (\S.*)$/u; const TERM_PERM_CONT_RE = /^ {6}(\S.*)$/u;
-const TERM_PERM_OPTS_MAX = 6; const TERM_PERM_OPT_LINES = 8; const TERM_PERM_HEAD_MAX = 10; const TERM_PERM_BODY_MAX = 400;
+const TERM_PERM_OPTS_MAX = 6; const TERM_PERM_OPT_LINES = 8; const TERM_PERM_HEAD_MAX = 10; const TERM_PERM_BODY_MAX = 400; const TERM_PERM_NOTE_MAX = 4;
+const TERM_PERM_FOOT_RE = /^ (?:Esc to cancel\b|tab to amend\b.*\besc to cancel$)/u; const TERM_PERM_FOOT_NEW_RE = /^ tab to amend\b.*\besc to cancel$/u; const TERM_PERM_SIDE_RE = /^ {8,}\S/u; const TERM_PERM_SIDE_MAX = 60;
+const TERM_PERM_BLANK_MAX = 2; // 질문 줄 위·끝 안내 줄 위 빈 줄의 수 한도(새 CLI 는 하나)
 // 선택지 첫 줄로 답의 종류를 가른다: 'yes'(이번만 허용) | 'no'(거절) | 'broad'(그 밖의 모든 답. 다음부터 묻지 않게 하거나 모드를 바꾼다)
 function termPermKind(first) { return first === 'Yes' ? 'yes' : /^No(?:$|[,\s])/u.test(first) ? 'no' : 'broad'; }
 // @MX:ANCHOR [term-perm] 터미널 화면에서 권한 질문 상자를 읽는다
 // @MX:SPEC docs/specs/reading-view.md
 // @MX:WARN 모양이 조금이라도 어긋나면 { ok:false } 다. 넉넉하게 읽지 않는다
 // @MX:REASON 이 결과로 카드를 그리고 방향키와 Enter 를 쓴다. 잘못 읽으면 사용자가 본 것과 다른 답이 들어간다
-// snap = { lines, cursorY? } -> { ok:true, title, desc:[…], body:[…], q, opts:[{ n, lines:[…], kind }], cur, partial, more, foot } | { ok:false }. 예외를 던지지 않는다
+// snap = { lines, cursorY? } -> { ok:true, title, desc:[…], body:[…], note:[…], q, opts:[{ n, lines:[…], kind }], cur, partial, more, foot } | { ok:false }. 예외를 던지지 않는다
 function termPerm(snap) {
   const no = { ok: false };
   try {
@@ -1135,7 +1139,11 @@ function termPerm(snap) {
     while (f >= 0 && !src[f].trim()) f--;
     if (f < 3) return no;
     let e = f; let foot = ''; let more = 0;
-    if (/^ Esc to cancel\b/u.test(src[e])) { foot = src[e].trim(); e--; }
+    const side = (l) => TERM_PERM_SIDE_RE.test(l) && [...l.trim()].length <= TERM_PERM_SIDE_MAX;
+    const blanksDown = (k) => { let b = 0; while (k >= 0 && !src[k].trim()) { k--; b++; } return b > TERM_PERM_BLANK_MAX ? -1 : k; }; // 빈 줄을 건너뛴 자리. 한도를 넘으면 -1
+    for (let k = 0; k < 2 && e > 0 && side(src[e]); k++) { const u = blanksDown(e - 1); if (u < 0 || !(TERM_PERM_FOOT_NEW_RE.test(src[u]) || side(src[u]))) break; e = u; } // 새 끝 안내 줄 아래 오른쪽으로 민 짧은 줄(상자 밖)
+    if (TERM_PERM_SIDE_RE.test(src[e])) return no;
+    if (TERM_PERM_FOOT_RE.test(src[e])) { foot = src[e].trim(); e = blanksDown(e - 1); if (e < 0) return no; }
     const mm = TERM_PERM_MORE_RE.exec(src[e]);
     if (mm) { more = Number(mm[1]); e--; }
     while (e >= 0 && !src[e].trim()) e--;
@@ -1163,9 +1171,24 @@ function termPerm(snap) {
     if (qi < 1 || !/^ \S/u.test(src[qi])) return no;
     const q = src[qi].trim();
     if (!TERM_PERM_Q_RE.test(q) || /\btrust\b|remote control/iu.test(q) || q.replace(BAD_CHARS_G, '') !== q) return no;
-    if (!isDash(src[qi - 1])) return no;
     const clean = (l) => l.replace(/\t/g, ' ').replace(BAD_CHARS_G, '').replace(/\s+$/u, '');
-    const body = []; let partial = false; let j = qi - 2;
+    // 질문 줄 위: 빈 줄, (안내 줄들, 빈 줄), 닫는 점선. 안내 줄은 빈 줄로 둘러싸여 있을 때만 읽는다
+    let d = qi - 1; const note = [];
+    if (!isDash(src[d])) {
+      if (src[d] === undefined || src[d].trim()) return no;
+      d = blanksDown(d); if (d < 0) return no;
+      if (!isDash(src[d])) {
+        for (; d >= 0 && src[d].trim(); d--) {
+          if (isDash(src[d]) || ruleLike(src[d]) || !/^ \S/u.test(src[d]) || note.length >= TERM_PERM_NOTE_MAX || clean(src[d]).trim() !== src[d].trim()) return no;
+          note.unshift(src[d].trim());
+        }
+        d = blanksDown(d); if (d < 0) return no;
+        // 안내 줄은 `Rule …` 로 시작해 `/permissions …` 로 끝난다(사이는 꺾인 줄). 선택지처럼 보이는 줄이 있으면 읽지 않는다
+        if (note.length < 2 || !/^Rule \S/u.test(note[0]) || !/^\/permissions\b/u.test(note[note.length - 1]) || note.some((l) => /^(?:[❯›>]|\d+\.)/u.test(l)) || /\btrust\b|remote control/iu.test(note.join(' '))) return no;
+      }
+      if (d < 0 || !isDash(src[d]) || src[d + 1].trim()) return no;
+    }
+    const body = []; let partial = false; let j = d - 1;
     for (; j >= 0; j--) {
       if (isDash(src[j])) break;
       if (ruleLike(src[j]) || (src[j] !== '' && !/^ /u.test(src[j]))) return no;
@@ -1176,6 +1199,7 @@ function termPerm(snap) {
     let title = ''; const desc = [];
     if (!partial) {
       const head = []; let t = j - 1;
+      if (t >= 0 && !src[t].trim()) { t--; if (t >= 0 && !src[t].trim()) return no; } // 설명 줄과 점선 사이의 빈 줄 하나(새 CLI)
       for (; t >= 0; t--) {
         if (isRule(src[t])) break;
         if (ruleLike(src[t]) || !/^ \S/u.test(src[t]) || head.length >= TERM_PERM_HEAD_MAX) return no;
@@ -1198,13 +1222,13 @@ function termPerm(snap) {
       }
     }
     if (partial && more === 0) return no;
-    return { ok: true, title, desc, body: partial ? body.slice(-TERM_PERM_BODY_MAX) : body, q, opts: opts.map((o) => ({ n: o.n, lines: o.lines, kind: o.kind })), cur: opts.findIndex((o) => o.cur), partial, more, foot };
+    return { ok: true, title, desc, body: partial ? body.slice(-TERM_PERM_BODY_MAX) : body, note, q, opts: opts.map((o) => ({ n: o.n, lines: o.lines, kind: o.kind })), cur: opts.findIndex((o) => o.cur), partial, more, foot };
   } catch { return no; }
 }
 // 같은 권한 질문인지 비교하는 값. 선택 위치(cur)는 넣지 않는다
 function termPermSig(p) {
   if (!p || p.ok !== true || !Array.isArray(p.opts)) return '';
-  return [p.partial ? 'partial' : 'full', p.title, p.desc.join('\n'), p.body.join('\n'), p.q, p.opts.map((o) => o.n + '. ' + o.lines.join('\n')).join('\n')].join('\n\n');
+  return [p.partial ? 'partial' : 'full', p.title, p.desc.join('\n'), p.body.join('\n'), (Array.isArray(p.note) ? p.note : []).join('\n'), p.q, p.opts.map((o) => o.n + '. ' + o.lines.join('\n')).join('\n')].join('\n\n');
 }
 // 카드에서 그 선택지를 고를 수 있는가. 질문 전체를 읽지 못했으면(partial) 거절만 고를 수 있다
 function termPermCanPick(p, index) {
