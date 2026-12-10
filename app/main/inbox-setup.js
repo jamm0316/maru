@@ -368,7 +368,7 @@ ipcMain.handle('projects:detail', (e, key) => {
   if (!SYS.fromMain(e)) return null;
   const s = findProject(key);
   if (!s) return null;
-  const d = L.buildProjectDetail({ summary: s, registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, memories: projectMetas(), list: proj.list, today: todayStr() });
+  const d = L.buildProjectDetail({ summary: s, registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, memories: projectMetas(), list: proj.list, today: todayStr(), sorted: S.projUi.unsorted });
   if (d && Array.isArray(d.todos)) { // 눌러서 원래 세션으로 갈 수 있는 항목 표시(프롬프트가 있을 때)와 출처 힌트
     const src = OPEN.srcCache.get();
     d.todos = d.todos.map((t) => { const it = S.cache.todos[t.idx]; const h = it ? L.todoSrcHint(L.findTodoSrc(src, it)) : null; return { ...t, canOpen: !!(it && it.prompt), ...(h ? { src: h } : {}) }; });
@@ -391,7 +391,7 @@ ipcMain.handle('days:detail', (e, day) => {
     else { const r = SYS.calMonthGet(day.slice(0, 7)); events = { state: r.state, detail: dd.state, perm: !!(r.perm || dd.perm), items: r.state === 'ok' ? (r.events[day] || []) : [] }; }
   }
   const d = proj.diaries.get(day) || null;
-  return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState }), calendarOn: on, events };
+  return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState, sorted: S.projUi.unsorted }), calendarOn: on, events };
 });
 function commitProjState(next) {
   if (!next || !L.projectStateFits(next)) return { ok: false, reason: 'size' }; // 읽기 상한을 넘는 상태는 쓰지 않는다(다음 읽기에서 손상으로 치워지므로)
@@ -407,7 +407,7 @@ ipcMain.handle('projects:set-status', async (e, key, status) => {
   const s = SYS.fromMain(e) ? findProject(key) : null;
   if (!s || s.kind !== 'project' || (status !== 'open' && status !== 'done')) return { ok: false, reason: 'invalid' };
   ST.loadProjState(); // 파일을 직접 고친 경우를 반영
-  const pend = status === 'done' ? L.projectOpenTodos({ summary: s, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos }) : [];
+  const pend = status === 'done' ? L.projectOpenTodos({ summary: s, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted }) : [];
   if (!pend.length) return commitProjState(L.stateWithStatus(S.projState, s.key, status, todayStr()));
   if (projDoneAsking) return { ok: false, reason: 'busy' };
   projDoneAsking = true;
@@ -421,7 +421,7 @@ ipcMain.handle('projects:set-status', async (e, key, status) => {
     const t = nowSec();
     const nextState = L.stateWithStatus(S.projState, s2.key, 'done', todayStr());
     if (!nextState || !L.projectStateFits(nextState)) return { ok: false, reason: 'size' }; // 저장할 수 없는 상태면 표시를 쓰기 전에 거부한다
-    const entries = L.projectOpenTodos({ summary: s2, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos }).filter((p) => shownKeys.has(todoMarkId(p.item))).map((p) => L.makeTodoDone(p.item, 'skip', t)).filter(Boolean);
+    const entries = L.projectOpenTodos({ summary: s2, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted }).filter((p) => shownKeys.has(todoMarkId(p.item))).map((p) => L.makeTodoDone(p.item, 'skip', t)).filter(Boolean);
     if (PERSIST) ST.loadTodoDone();
     if (entries.length && !ST.commitTodoDone(L.addTodoDone(S.todoDone, entries, t))) return { ok: false, reason: 'save' };
     const r = commitProjState(nextState);
@@ -452,6 +452,25 @@ function commitProjUi(next) {
   S.projUi = v; ST.recomputeProjects();
   return { ok: true };
 }
+// 분류 안 된 작업 정리: key 는 '분류 안 됨' 묶음(태그), into 는 같은 카테고리의 열린 프로젝트 키 또는 ''(목록에서 빼기).
+// 일지·할 일 파일(셸 소유)은 고치지 않는다. 오늘까지의 기록을 옮기거나 빼는 규칙 하나를 data/project-ui.json 에 더한다. 빼기는 네이티브 창으로 먼저 묻는다.
+let projSortAsking = false;
+ipcMain.handle('projects:sort-unsorted', async (e, key, into) => {
+  const s = SYS.fromMain(e) ? findProject(key) : null;
+  if (!s || s.kind !== 'unclassified' || typeof into !== 'string' || (into && !L.canSortInto(proj.list, s.key, into))) return { ok: false, reason: 'invalid' };
+  if (!into) {
+    if (projSortAsking) return { ok: false, reason: 'busy' };
+    projSortAsking = true;
+    try {
+      const ans = await WS.box({ type: 'warning', buttons: [WS.tr('dlg.unsortedHide.ok'), WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: WS.tr('dlg.unsortedHide.title', { tag: s.tag }), detail: WS.tr('dlg.unsortedHide.detail') });
+      if (ans.response !== 0) return { ok: false, reason: 'cancel' };
+    } finally { projSortAsking = false; }
+    if (!findProject(key)) return { ok: false, reason: 'invalid' }; // 묻는 동안 사라졌으면
+  }
+  if (PERSIST) ST.loadProjUi();
+  const next = L.uiWithUnsorted(S.projUi, s.tag, todayStr(), into || null);
+  return next ? commitProjUi(next) : { ok: false, reason: 'rules' };
+});
 ipcMain.handle('projects:set-collapsed', (e, tag, on) => {
   if (!SYS.fromMain(e) || typeof on !== 'boolean' || typeof tag !== 'string' || !proj.list.some((x) => x.tag === tag)) return { ok: false, reason: 'invalid' };
   if (PERSIST) ST.loadProjUi(); // 파일을 직접 고친 경우를 반영
