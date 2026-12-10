@@ -145,7 +145,7 @@ function saveProfile(file, profile) {
 }
 
 // ---- 작업 공간(탭) ----
-const WS_MAX = 6;
+const WS_MAX = Infinity; // 작업 공간 개수 상한 없음(검사 자리는 남겨 두고, 값을 모르면(NaN 등) 막는다)
 const WS_TITLE_MAX = 40;
 const WS_PATH_MAX = 1024;
 const WS_FILE_MAX_BYTES = 32 * 1024;

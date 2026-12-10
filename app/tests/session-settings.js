@@ -632,7 +632,7 @@ t('decideChildRequest: 거부 경로마다 이유(이름·크기·오래됨·미
   assert.strictEqual(why({}, chReq({ prompt: '가'.repeat(4000) })), 'ok');
   assert.strictEqual(why({}, chReq({ project: '../x' })), 'project'); assert.strictEqual(why({}, chReq({ project: 'a b/c' })), 'project'); assert.strictEqual(why({}, chReq({ project: 5 })), 'project');
   assert.strictEqual(why({}, chReq({ project: 'zzz/none' })), 'project-unknown'); // 형식은 맞지만 레지스트리에 없다
-  assert.strictEqual(why({ childCount: () => 4 }), 'children-max'); assert.strictEqual(why({ childCount: () => 3 }), 'ok'); assert.strictEqual(why({ wsCount: L.WS_MAX }), 'ws-max'); assert.strictEqual(why({ wsCount: L.WS_MAX - 1 }), 'ok');
+  assert.strictEqual(why({ childCount: () => 50 }), 'ok'); assert.strictEqual(why({ childCount: () => NaN }), 'children-max'); assert.strictEqual(why({ wsCount: 50 }), 'ok'); assert.strictEqual(why({ wsCount: NaN }), 'ws-max'); // 개수 상한 없음, 모르면 막는다
   assert.strictEqual(why({ accepted: [CH_NOW - 10, CH_NOW - 20, CH_NOW - 30] }), 'rate'); assert.strictEqual(why({ accepted: [CH_NOW - 10, CH_NOW - 20, CH_NOW - 60000] }), 'ok'); // 1분 지난 것은 세지 않는다
   const day = (n, ago) => Array.from({ length: n }, (_, i) => CH_NOW - ago - i);
   assert.strictEqual(why({ launches: day(20, 3600000) }), 'budget'); assert.strictEqual(why({ launches: day(19, 3600000) }), 'ok'); assert.strictEqual(why({ launches: day(20, 24 * 3600000 + 1000) }), 'ok'); // 24시간이 지난 것은 세지 않는다
@@ -928,7 +928,7 @@ t('시작 직전 재확인(F3·D7): 앱 종료·창 안 보임·부모 없음·�
   const ok = { quitting: false, windowOk: true, parentAlive: true, children: 3, wsCount: 5, realNow: '/a', approvedReal: '/a' };
   assert.strictEqual(L.childLaunchCheck(ok), null);
   assert.strictEqual(L.childLaunchCheck({ ...ok, quitting: true }), 'busy'); assert.strictEqual(L.childLaunchCheck({ ...ok, windowOk: false }), 'busy'); assert.strictEqual(L.childLaunchCheck({ ...ok, parentAlive: false }), 'from');
-  assert.strictEqual(L.childLaunchCheck({ ...ok, children: 4 }), 'children-max'); assert.strictEqual(L.childLaunchCheck({ ...ok, wsCount: L.WS_MAX }), 'ws-max');
+  assert.strictEqual(L.childLaunchCheck({ ...ok, children: 50, wsCount: 50 }), null); assert.strictEqual(L.childLaunchCheck({ ...ok, children: NaN }), 'children-max'); assert.strictEqual(L.childLaunchCheck({ ...ok, wsCount: NaN }), 'ws-max');
   assert.strictEqual(L.childLaunchCheck({ ...ok, realNow: '/elsewhere' }), 'cwd'); assert.strictEqual(L.childLaunchCheck({ ...ok, realNow: null }), 'cwd'); assert.strictEqual(L.childLaunchCheck({}), 'busy');
   assert.strictEqual(L.childWindowReady({ destroyed: false, visible: true, minimized: false }), true); assert.strictEqual(L.childWindowReady({ destroyed: false, visible: false, minimized: false }), false);
   assert.strictEqual(L.childWindowReady({ destroyed: false, visible: true, minimized: true }), false); assert.strictEqual(L.childWindowReady({ destroyed: true, visible: true }), false); assert.strictEqual(L.childWindowReady({}), false);
@@ -1583,9 +1583,9 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
   t('subLimitCheck: 마루가 요청하는 경로와 같은 한도·순서(하위 수 → 작업 공간 수 → 분당 → 하루)', () => {
     const base = { childCount: 0, wsCount: 1, accepted: [], monoMs: 100000, launches: [], nowMs: 1.8e12 };
     assert.strictEqual(L.subLimitCheck(base), null);
-    assert.strictEqual(L.subLimitCheck({ ...base, childCount: L.CHILD_MAX }), 'children-max');
-    assert.strictEqual(L.subLimitCheck({ ...base, wsCount: L.WS_MAX }), 'ws-max');
-    assert.strictEqual(L.subLimitCheck({ ...base, childCount: L.CHILD_MAX, wsCount: L.WS_MAX }), 'children-max');
+    assert.strictEqual(L.subLimitCheck({ ...base, childCount: 50, wsCount: 50 }), null); // 개수 상한 없음
+    assert.strictEqual(L.subLimitCheck({ ...base, wsCount: NaN }), 'ws-max');
+    assert.strictEqual(L.subLimitCheck({ ...base, childCount: NaN, wsCount: NaN }), 'children-max');
     const acc = Array.from({ length: L.CHILD_RATE_MAX }, (_, i) => 100000 - i * 1000);
     assert.strictEqual(L.subLimitCheck({ ...base, accepted: acc }), 'rate');
     assert.strictEqual(L.subLimitCheck({ ...base, accepted: acc.map((x) => x - L.CHILD_RATE_MS) }), null); // 1분이 지나면 풀린다

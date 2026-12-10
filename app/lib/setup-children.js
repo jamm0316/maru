@@ -782,7 +782,7 @@ function firstMeetingBanner({ memories, probe, state, profile }) {
 
 // ======== 하위 세션: 마루가 다른 폴더의 세션을 열어 일을 맡긴다 ========
 // 요청 파일(<ROOT>/data/state/app/requests/<epoch-ms>-<8hex>.json)은 신뢰하지 않는 입력이다. 인증(mac)·판정·동의·예산·프롬프트 전달·보고 표시를 순수 함수(+주입한 fs)로 둔다.
-const CHILD_MAX = 4; // 앱 전체에서 동시에 열려 있는 하위 세션(부모가 둘이어도 합쳐서)
+const CHILD_MAX = Infinity; // 동시에 열려 있는 하위 세션 개수 상한 없음(남발은 아래 분·일 한도와 확인 창이 막는다)
 const CHILD_RATE_MAX = 3; const CHILD_RATE_MS = 60 * 1000; // 1분에 받아들이는 요청(동의 창 남발 방지)
 const CHILD_DAY_MAX = 20; const CHILD_DAY_MS = 24 * 3600 * 1000; // 24시간에 실제로 여는 하위 세션(재시작 뒤에도 유지)
 const REQ_MAX_BYTES = 16384; const REQ_STALE_MS = 60 * 1000; const REQ_FILES_PER_SCAN = 20; const REQ_FUTURE_MS = 2000;
@@ -1077,7 +1077,7 @@ function decideChildRequest(c) {
 function childLaunchCheck({ quitting, windowOk, parentAlive, children, wsCount, realNow, approvedReal }) {
   if (quitting === true || windowOk !== true) return 'busy';
   if (parentAlive !== true) return 'from';
-  if (!Number.isInteger(children) || children >= CHILD_MAX || !Number.isInteger(wsCount) || wsCount >= WS_MAX) return children >= CHILD_MAX ? 'children-max' : 'ws-max';
+  if (!Number.isInteger(children) || children >= CHILD_MAX || !Number.isInteger(wsCount) || wsCount >= WS_MAX) return !Number.isInteger(children) || children >= CHILD_MAX ? 'children-max' : 'ws-max';
   if (typeof realNow !== 'string' || realNow !== approvedReal) return 'cwd'; // 동의 뒤에 링크가 바뀌었다
   return null;
 }
