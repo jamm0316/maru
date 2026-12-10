@@ -50,3 +50,39 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Run ESLint
         run: npm run lint
+
+  # Tag and spec checks (scripts/test-mx.sh) and the dev-harness hook test. Fast and required.
+  harness:
+    name: test-mx + test-devcheck
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check @MX tags against docs/specs
+        run: bash scripts/test-mx.sh
+      - name: Test the dev-harness hook
+        run: bash scripts/test-devcheck.sh
+
+  # Every scripts/test-*.sh. Advisory for now: a failure does not fail the workflow.
+  # Make it required (remove continue-on-error) once it has run green on main.
+  scripts:
+    name: scripts/test-*.sh (advisory)
+    runs-on: macos-latest
+    timeout-minutes: 40
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run every scripts/test-*.sh
+        run: |
+          failed=""
+          for t in scripts/test-*.sh; do
+            echo "::group::$t"
+            if bash "$t"; then echo "PASS $t"; else echo "FAIL $t"; failed="$failed $t"; fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            echo "### scripts/test-*.sh failed:$failed" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "All scripts/test-*.sh passed" >> "$GITHUB_STEP_SUMMARY"
