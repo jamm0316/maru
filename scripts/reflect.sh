@@ -85,7 +85,7 @@ housekeeping() {
   find "$DIGESTS" -maxdepth 1 -type f -mtime +7 -delete 2>/dev/null
   find "$STATE" -maxdepth 1 -type f -mtime +60 -delete 2>/dev/null
   rotate_log "$LOG"
-  rm -f "${DKEYS:-}"   # 설계 문서 키 목록 임시 파일(어느 경로로 끝나도 지운다)
+  rm -f "${DKEYS:-}" "${INBOX_SNAP:-}"   # 설계 문서 키 목록·수신함 줄 임시 파일(어느 경로로 끝나도 지운다)
 }
 
 # 잠금(lib.sh): 다른 회고가 끝나길 최대 15분 기다리고, 못 얻으면 아무것도 건드리지 않고 종료
@@ -130,13 +130,15 @@ build_skills_view
 # PROJECT_DOCS: 이 세션이 다룬 프로젝트(MARU_PROJECT + 다이제스트에 키가 나오는 열린 프로젝트, 최대 3개)의 설계 문서 발췌(12KB 이하). 모델이 고칠 수 있는 키 목록은 DKEYS 에 둔다(apply_design_docs 가 이 목록에 있는 것만 설치).
 # 값 안의 {{키}} 가 다시 치환되지 않게 맨 뒤에 둔다.
 DKEYS=$STATE/design-keys.$$
+INBOX_SNAP=$STATE/inbox-snap.$$   # 회고에 넘긴 수신함 줄(성공하면 inbox_consume 이 수신함에서 뺀다)
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
 
 ---
 다이제스트 파일: $dg"
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
 TXN=$STATE/txn.reflect
+mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 txn_begin "$MEM" "$TXN" || { env_fail "[$short] 기억 폴더 스냅샷 실패 — 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; rm -rf "$STAGE"; exit 11; }
 before=$(mem_snap "$MEM")
 # cwd는 저장소 밖의 빈 전용 폴더(lib.sh 설명 참고): cwd 아래 읽기는 자동 허용되므로 넓은 곳에서 돌리면 읽기 제한이 무력화됨
@@ -173,6 +175,8 @@ elif ! apply_deletions "$MEM" "$STAGE/delete.txt"; then reason="삭제 목록 �
 elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모델이 journal/ 을 직접 건드림(일지는 journal.txt 로만 쓴다)"
 elif ! mem_fold_sources "$MEM"; then reason="sources 접기 실패"   # R23: 여러 줄 sources 를 한 줄로(검사 앞)
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
+elif ! mem_enforce_always "$MEM" "$TXN"; then reason="상시 규칙 정리 실패"   # R28: 근거 없는 always 는 scope 로
+elif ! mem_regen_short "$MEM" "$TXN"; then reason="MEMORY.md 줄이기 실패"   # 본 세션 색인은 코드가 만든다
 else reason=$(mem_validate "$MEM" "$before_n") || true; vfail=$reason   # 기억 검사 실패만 사용자에게 알린다
 fi
 if [ -n "$reason" ]; then
@@ -186,10 +190,12 @@ if [ -n "$reason" ]; then
   exit 11
 fi
 txn_end "$TXN"
+mem_note_always "$MEM"   # 상시 규칙 올림·내림을 다음 마루 세션 시작 알림에 남긴다
 fail_reset reflect
 notify_clear rejected.reflect
 backoff_reset "$sid"
 record_outcome reflect ok
+inbox_consume "$INBOX_SNAP"   # 이 실행이 본 수신함 줄은 기억으로 옮긴 것으로 보고 inbox-done.txt 로 보낸다
 
 # @MX:ANCHOR [mem-reflect-apply] 모델 산출물(제안·일지·할 일)을 셸이 설치하는 구역
 # @MX:SPEC docs/specs/memory-loop.md

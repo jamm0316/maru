@@ -84,7 +84,7 @@ acquire_lock() {
 mem_snap() { (cd "$1" 2>/dev/null && find . -type f -print0 | xargs -0 md5 -r 2>/dev/null | sort); }
 # 기억 본문 해시(journal/·diary/ 제외): dream 의 "기억이 바뀌었나" 표지용. 일지·하루 회고만 늘어난 것은 본문 변경으로 보지 않는다.
 # 기억 본문 = journal/·diary/ 밖의 *.md 파일(MEMORY.md 포함)만. .DS_Store 같은 부스러기 파일은 해시에 넣지 않는다.
-mem_body_hash() { mem_snap "$1" | grep -v -e ' \./journal/' -e ' \./diary/' | grep -E ' \./.*\.md$' | md5 -q; }
+mem_body_hash() { mem_snap "$1" | grep -v -e ' \./journal/' -e ' \./diary/' | grep -E ' \./(.*\.md|INDEX\.txt)$' | md5 -q; }
 # 일지에서 epoch 이후 덧붙은 중요도 8 이상 항목 수: journal_high_since <memdir> <epoch>. journal/ 최상위 날짜 파일(일반 파일)의
 # `## HH:MM …` 블록 시각(파일 날짜 + 시각, 로컬)이 epoch 보다 뒤인 블록의 `- [한 일|결정|남은 일] (8~10) …` 줄을 센다.
 # 읽는 데 실패하면 보수적으로 1("있음")을 출력한다.
@@ -170,19 +170,46 @@ txn_end() { rm -rf "$1" "$1.A" "$1.B"; }
 MEM_INDEX_MAX=25600
 MEM_INDEX_SHRINK_AT=$((MEM_INDEX_MAX * 80 / 100))
 MEM_INDEX_TARGET=$((MEM_INDEX_MAX * 75 / 100))
+# 전체 목록 파일: INDEX.txt 가 있으면 그것(본 세션 MEMORY.md 는 코드가 줄여 만든다), 없으면 옛 MEMORY.md.
+mem_index_file() { if [ -f "$1/INDEX.txt" ] && [ ! -L "$1/INDEX.txt" ]; then echo "$1/INDEX.txt"; else echo "$1/MEMORY.md"; fi; }
 # 색인 바이트 수: mem_index_bytes <memdir>. 파일이 없으면 0.
-mem_index_bytes() { if [ -f "$1/MEMORY.md" ]; then wc -c < "$1/MEMORY.md" | tr -d ' '; else echo 0; fi; }
+mem_index_bytes() { local f; f=$(mem_index_file "$1"); if [ -f "$f" ]; then wc -c < "$f" | tr -d ' '; else echo 0; fi; }
+# 모델 호출 앞: INDEX.txt 가 없으면 지금의 MEMORY.md 로 만든다(스냅샷에 들어가도록 txn_begin 앞에서 부른다).
+mem_index_prepare() { command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memindex.py" ] && python3 -I "$_maru_lib/memindex.py" prepare "$1" >/dev/null 2>&1; return 0; }
+# 모델 호출 뒤, mem_validate 앞: 본 세션이 싣는 MEMORY.md 를 상시 핵심과 maru 범위 줄만으로 다시 만든다. mem_regen_short <memdir> <snapdir>
+mem_regen_short() {
+  [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] || return 0
+  python3 -I "$_maru_lib/memindex.py" short "$1" >/dev/null 2>&1 || { type log >/dev/null 2>&1 && log "MEMORY.md 줄이기 오류"; return 1; }
+  txn_after "$1" "$2"
+  return 0
+}
+# 새벽 정리 전용, mem_validate 앞: 30일 안 쓰인 상시 규칙을 scope 로 내리고 90일 안 쓰인 cue 기억 목록을 갱신한다(memuse.py). mem_sweep_unused <memdir> <snapdir>
+mem_sweep_unused() {
+  local out
+  [ -f "$_maru_lib/memuse.py" ] || return 0
+  out=$(python3 -I "$_maru_lib/memuse.py" sweep "$1" "$MARU_DATA/state" 2>&1 >/dev/null) || { type log >/dev/null 2>&1 && log "망각 정리 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memuse: $l"; done; }
+  txn_after "$1" "$2"
+  return 0
+}
+# 실행이 성공으로 끝난 뒤: 상시 규칙의 올림·내림을 다음 마루 세션 시작 알림 파일에 적는다. 실패해도 일을 막지 않는다.
+mem_note_always() { [ -f "$_maru_lib/memuse.py" ] && mkdir -p "$MARU_DATA/state" && python3 -I "$_maru_lib/memuse.py" sync "$1" "$MARU_DATA/state" >/dev/null 2>&1; return 0; }
 
 # memory 폴더 검증. 문제가 있으면 이유를 한 줄 출력하고 1 반환.
 # mem_validate <memdir> <실행 전 파일 수(MEMORY.md 제외)>
 # @MX:ANCHOR [mem-validate] 색인과 기억 파일이 서로 맞는지 검사한다
 # @MX:SPEC docs/specs/memory-loop.md
 mem_validate() {
-  local mem=$1 before=$2 f n after name
+  local mem=$1 before=$2 f n after name idx idxname
+  idx=$(mem_index_file "$mem"); idxname=$(basename "$idx")
   [ -s "$mem/MEMORY.md" ] || { echo "MEMORY.md 없음/비어 있음"; return 1; }
-  [ "$(wc -l < "$mem/MEMORY.md" | tr -d ' ')" -le 200 ] || { echo "MEMORY.md 가 200줄 초과"; return 1; }
+  [ -s "$idx" ] || { echo "$idxname 없음/비어 있음"; return 1; }
+  if [ "$idxname" = INDEX.txt ] && head -n 1 "$mem/MEMORY.md" | grep -q '^# 마루 기억 — 자동 생성'; then   # 줄인 MEMORY.md(memindex.py)만
+    [ "$(wc -l < "$mem/MEMORY.md" | tr -d ' ')" -le 60 ] || { echo "MEMORY.md 가 60줄 초과"; return 1; }
+  fi
+  [ "$(wc -l < "$idx" | tr -d ' ')" -le 200 ] || { echo "$idxname 가 200줄 초과"; return 1; }
   n=$(mem_index_bytes "$mem")
-  [ "$n" -le "$MEM_INDEX_MAX" ] || { echo "MEMORY.md 가 25KB 초과(${n}/${MEM_INDEX_MAX}바이트)"; return 1; }
+  [ "$n" -le "$MEM_INDEX_MAX" ] || { echo "$idxname 가 25KB 초과(${n}/${MEM_INDEX_MAX}바이트)"; return 1; }
   after=0
   for f in "$mem"/*.md; do
     [ -e "$f" ] || continue
@@ -191,9 +218,9 @@ mem_validate() {
     [ -s "$f" ] || { echo "빈 파일: $name"; return 1; }
     awk 'NR==1{ if($0!="---") exit 1; next } /^---[[:space:]]*$/{exit (n?0:1)} /^name:/{n=1} END{exit (n?0:1)}' "$f" \
       || { echo "frontmatter(--- / name:) 없음: $name"; return 1; }
-    grep -qF "($name)" "$mem/MEMORY.md" || { echo "MEMORY.md에 없음: $name"; return 1; }
+    grep -qF "($name)" "$idx" || { echo "$idxname에 없음: $name"; return 1; }
   done
-  for n in $(grep -o '([a-z0-9][a-z0-9-]*\.md)' "$mem/MEMORY.md" | tr -d '()' | sort -u); do
+  for n in $(grep -o '([a-z0-9][a-z0-9-]*\.md)' "$idx" | tr -d '()' | sort -u); do
     [ -f "$mem/$n" ] || { echo "색인이 없는 파일을 가리킴: $n"; return 1; }
   done
   # 머리말 metadata 의 새 키 5개(sources 등) 형식 검사(R18). python3 가 없으면 건너뛴다.
@@ -216,6 +243,31 @@ mem_fold_sources() {
   out=$(python3 -I "$_maru_lib/memmeta.py" fold-sources "$1" 2>&1) || {
     type log >/dev/null 2>&1 && log "sources 접기 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
   [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
+  return 0
+}
+# 기억 수신함(data/state/inbox.txt): inbox_snapshot <파일> 은 회고에 넘길 줄(최대 20)을 그 파일에 쓰고 같은 글을 낸다. 비면 「(없음)」.
+# 회고가 성공한 뒤 inbox_consume <파일> 이 그 줄들을 수신함에서 빼 inbox-done.txt 로 옮긴다. 어떤 오류도 회고를 막지 않는다(항상 0).
+inbox_snapshot() {
+  local txt
+  txt=$(python3 -I "$_maru_lib/inbox.py" list "$MARU_DATA" 20 2>/dev/null) || txt=""
+  if [ -n "$txt" ]; then python3 -I "$_maru_lib/inbox.py" ids "$MARU_DATA" 20 > "$1" 2>/dev/null || : > "$1"; else : > "$1"; fi
+  [ -n "$txt" ] && printf '%s' "$txt" || printf '(없음)'
+  return 0
+}
+inbox_consume() {
+  [ -s "$1" ] && python3 -I "$_maru_lib/inbox.py" done "$MARU_DATA" "$1" >/dev/null 2>&1
+  rm -f "$1"
+  return 0
+}
+# 모델 호출 뒤, mem_validate 앞에서 부른다. 모델이 올린 `load: always` 가 사용자 발화 근거 없이 쓰였거나 15개·1,500자를 넘으면 scope 로 내린다.
+# mem_enforce_always <memdir> <snapdir>: 오류면 1. 로그는 호출 쪽 log().
+mem_enforce_always() {
+  local out
+  [ -f "$_maru_lib/memmeta.py" ] || return 0
+  out=$(python3 -I "$_maru_lib/memmeta.py" enforce-always "$1" 2>&1 >/dev/null) || {
+    type log >/dev/null 2>&1 && log "상시 규칙 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
+  txn_after "$1" "$2"
   return 0
 }
 # 모델 호출 뒤(txn_after 다음), mem_validate 앞에서 부른다(R19). 모델이 쓴 verified 를 지우거나 되돌린다.
@@ -421,8 +473,8 @@ apply_deletions() {
     if ! [[ "$name" =~ ^[a-z0-9][a-z0-9-]*\.md$ ]]; then log "삭제 거부(이름 형식): $name"; bad=1; continue; fi
     if [ -L "$mem/$name" ] || [ ! -f "$mem/$name" ]; then log "삭제 거부(일반 파일 아님/없음): $name"; bad=1; continue; fi
     stem=${name%.md}
-    if grep -qF -e "($name)" -e "$name" -e "[[$stem]]" "$mem/MEMORY.md" 2>/dev/null; then
-      log "삭제 거부(MEMORY.md에 아직 있음): $name"; bad=1; continue
+    if grep -qF -e "($name)" -e "$name" -e "[[$stem]]" "$(mem_index_file "$mem")" 2>/dev/null; then
+      log "삭제 거부(색인에 아직 있음): $name"; bad=1; continue
     fi
     other=$(grep -lF "[[$stem]]" "$mem"/*.md 2>/dev/null | grep -v "/$name$" | head -1)
     if [ -n "$other" ]; then log "삭제 거부(다른 기억 $(basename "$other")이 [[${stem}]] 링크): $name"; bad=1; continue; fi

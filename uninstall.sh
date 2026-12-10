@@ -34,7 +34,7 @@ say "$(T "SessionEnd·SessionStart·Stop·PreCompact 훅 제거" "Removing the S
 # @MX:ANCHOR [cli-uninstall-hooks] 훅 항목 제거
 # @MX:SPEC docs/specs/cli-install.md
 "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --match "$MARU_HOME/scripts/reflect.sh" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 제거 실패" "SessionEnd hook removal failed")"
-for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh" "UserPromptSubmit:context-delta.sh" "SessionStart:context-delta.sh"; do
+for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh" "UserPromptSubmit:context-delta.sh" "SessionStart:context-delta.sh" "PreToolUse:act-cue.sh"; do
   "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" --match "$MARU_HOME/scripts/${spec#*:}" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 훅 제거 실패" "${spec%%:*} hook removal failed")"
 done
 

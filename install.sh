@@ -101,6 +101,12 @@ for spec in "UserPromptSubmit:" "SessionStart:resume"; do
     --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 변경분 훅 등록 실패" "${spec%%:*} context-delta hook registration failed")"
 done
 
+# 행동 단서 훅: Bash 도구 호출 앞(PreToolUse)에서 push·merge·삭제·발신 명령이면 관련 기억 한 줄을 붙인다. 권한 판정은 내지 않는다.
+# @MX:ANCHOR [cli-hooks-actcue] 행동 단서 훅 1개(PreToolUse, matcher Bash)를 전역으로 등록한다
+# @MX:SPEC docs/specs/cli-install.md
+"${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event PreToolUse --matcher Bash --command "bash \"$MARU_HOME/scripts/act-cue.sh\"" \
+  --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "PreToolUse 행동 단서 훅 등록 실패" "PreToolUse act-cue hook registration failed")"
+
 say "$(T "launchd 작업 $LABEL (매일 03:30)" "launchd job $LABEL (daily 03:30)")"
 claude_path_note
 install_launchd "$LABEL" "$MARU_HOME/launchd/$LABEL.plist.template" "$PLIST" "${DRY:+1}" "$MARU_DATA/backups" || die "$(T "launchd 작업 $LABEL 설치 실패" "launchd job $LABEL install failed")"

@@ -1,0 +1,136 @@
+# @MX:NOTE 기억 수신함(data/state/inbox.txt): maru remember 가 한 줄씩 쌓고, 회고가 기억 파일로 옮긴 뒤 비운다
+# @MX:SPEC docs/specs/memory-loop.md
+"""기억 수신함. 표준 라이브러리만 쓴다.
+
+줄 형식(확정): `[@태그[/슬러그] ]문장`. 문장은 300자 이하 한 줄이다. 태그가 없으면 범위는 global 이다.
+검색기(recall.py)가 이 형식을 읽는다. 회고가 수신함 줄을 기억 파일로 옮긴 뒤 옮긴 줄을 inbox-done.txt 로 보낸다.
+
+  inbox.py add <data> <범위> <<< 문장   `태그`, `태그/슬러그` 또는 `-`(전역). 성공하면 저장한 줄을 낸다
+  inbox.py list <data> [최대 줄 수]      아직 옮기지 않은 줄(앞에서부터)
+  inbox.py ids <data> [최대 줄 수]       list 와 같은 줄의 원문 해시(sha1) 목록
+  inbox.py done <data> <줄 목록 파일>    목록에 있는 줄(원문 또는 ids 의 해시)을 수신함에서 빼 inbox-done.txt 로 옮긴다
+"""
+import hashlib
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from textclean import has_bad, looks_secret, valid_tag, valid_slug, neutralize_body, strip_bad, TAG_CHARS, SLUG_CHARS  # noqa: E402
+
+LINE_MAX = 300
+BOX_MAX_LINES = 200
+LINE_RE = re.compile(r"^(?:@([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + r"]{1,24}))? )?(.{1,300})$")
+
+
+def _paths(data):
+    st = os.path.join(data, "state")
+    return os.path.join(st, "inbox.txt"), os.path.join(st, "inbox-done.txt")
+
+
+def _read(path):
+    try:
+        if os.path.islink(path) or not os.path.isfile(path): return []
+        with open(path, "rb") as f: raw = f.read(262144)
+        return [l for l in raw.decode("utf-8", "replace").split("\n") if l.strip()]
+    except OSError:
+        return []
+
+
+def format_line(scope, text):
+    """검사를 통과하면 (줄, ''), 아니면 (None, 사유)."""
+    text = (text or "").strip()
+    if not text: return None, "문장이 비었습니다"
+    if "\n" in text or "\r" in text: return None, "문장은 한 줄이어야 합니다"
+    if has_bad(text): return None, "제어 문자가 있습니다"
+    if len(text) > LINE_MAX: return None, "%d자 이하여야 합니다(%d자)" % (LINE_MAX, len(text))
+    if looks_secret(text): return None, "비밀값처럼 보이는 글은 적지 않습니다"
+    prefix = ""
+    if scope and scope != "-":
+        tag, _, slug = scope.partition("/")
+        if not valid_tag(tag) or len(tag) > 12: return None, "태그 형식이 틀렸습니다"
+        if slug and (not valid_slug(slug) or len(slug) > 24): return None, "슬러그 형식이 틀렸습니다"
+        prefix = "@" + scope + " "
+    if text.startswith("@") and not prefix: return None, "범위는 첫 인자로 줍니다(문장은 @ 로 시작하지 않습니다)"
+    return prefix + text, ""
+
+
+def cmd_add(data, scope, text):
+    line, why = format_line(scope, text)
+    if line is None:
+        print("remember: " + why, file=sys.stderr); return 2
+    box, done = _paths(data)
+    os.makedirs(os.path.dirname(box), exist_ok=True)
+    if os.path.islink(box): print("remember: 수신함이 심볼릭 링크입니다", file=sys.stderr); return 2
+    cur = _read(box)
+    if line in cur:
+        print(line); return 0
+    if len(cur) >= BOX_MAX_LINES:
+        print("remember: 수신함이 가득 찼습니다(%d줄). 회고가 비운 뒤 다시 적습니다" % BOX_MAX_LINES, file=sys.stderr); return 3
+    with open(box, "a", encoding="utf-8") as f: f.write(line + "\n")
+    print(line)
+    return 0
+
+
+def valid_lines(data, limit=20):
+    """회고에 넘길 줄: 형식이 맞는 것만, 글은 무력화해서."""
+    out = []
+    for l in _read(_paths(data)[0]):
+        l = strip_bad(l.strip())
+        if LINE_RE.match(l): out.append(l)
+        if len(out) >= limit: break
+    return out
+
+
+def cmd_list(data, limit):
+    for l in valid_lines(data, limit):
+        m = LINE_RE.match(l)
+        head = l[: len(l) - len(m.group(3))]
+        print((head + neutralize_body(m.group(3))).replace("{{", "{ {").replace("}}", "} }"))
+    return 0
+
+
+def _sha(l):
+    return hashlib.sha1(l.encode("utf-8", "replace")).hexdigest()
+
+
+def cmd_ids(data, limit):
+    """회고에 넘긴 줄의 원문 해시(list 와 같은 줄, 같은 순서). done 이 이 해시로 지운다(다듬은 글과 비교하지 않는다)."""
+    n = 0
+    for l in _read(_paths(data)[0]):
+        if LINE_RE.match(strip_bad(l.strip())):
+            print(_sha(l)); n += 1
+        if n >= limit: break
+    return 0
+
+
+def cmd_done(data, listfile):
+    box, done = _paths(data)
+    take = set(_read(listfile))
+    if not take: return 0
+    cur = _read(box)
+    def hit(l): return l in take or _sha(l) in take
+    keep = [l for l in cur if not hit(l)]
+    moved = [l for l in cur if hit(l)]
+    if not moved: return 0
+    with open(done, "a", encoding="utf-8") as f: f.write("\n".join(moved) + "\n")
+    tmp = box + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f: f.write("".join(l + "\n" for l in keep))
+    os.replace(tmp, box)
+    return 0
+
+
+def main(argv):
+    try:
+        if len(argv) == 4 and argv[1] == "add": return cmd_add(argv[2], argv[3], sys.stdin.read(4096))
+        if len(argv) in (3, 4) and argv[1] == "list": return cmd_list(argv[2], int(argv[3]) if len(argv) == 4 else 20)
+        if len(argv) in (3, 4) and argv[1] == "ids": return cmd_ids(argv[2], int(argv[3]) if len(argv) == 4 else 20)
+        if len(argv) == 4 and argv[1] == "done": return cmd_done(argv[2], argv[3])
+    except (OSError, ValueError) as e:
+        print("inbox 오류: %s" % e, file=sys.stderr); return 2
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
