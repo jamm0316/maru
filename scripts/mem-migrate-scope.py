@@ -124,7 +124,7 @@ def plan_one(fname, raw, projects, mtime):
     new_desc = new_desc[:160].rstrip()
     return {"file": fname, "name": name, "type": typ, "scope": scope, "tags": tags, "desc": new_desc, "old_desc": meta["description"],
             "cues": make_cues(name, tags, new_desc, body, typ), "mtime": mtime, "stale": meta["stale_after"],
-            "verified": raw_has(raw, r"^  verified:\s*user@"), "user_src": raw_has(raw, r"^  sources:.*\buser:") and not raw_has(raw, r"^  sources:.*\binbox:"),
+            "verified": raw_has(raw, r"^  verified:\s*user@") and not raw_has(raw, r"^  sources:.*\binbox:"), "user_src": raw_has(raw, r"^  sources:.*\buser:") and not raw_has(raw, r"^  sources:.*\binbox:"),
             "has": {k: raw_has(raw, r"^  %s:" % k) for k in ("load", "scope", "cues")}}
 
 

@@ -17,7 +17,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,80}")
 MAX_FILES = 600
 # git 전역 옵션(-C 경로, -c 키=값, --git-dir 경로 등)은 건너뛰고 하위 명령을 본다
-GOPT = r"(?:-[Cc]\s+\S+\s+|--(?:git-dir|work-tree|namespace|super-prefix|config-env)\s+\S+\s+|-\S+\s+)*"
+# 갈래가 겹치지 않게 쓴다(겹치면 되돌이가 지수로 늘어난다): 값을 받는 옵션만 첫 갈래, 나머지는 그 이름을 뺀다
+_LONG = r"git-dir|work-tree|namespace|super-prefix|config-env"
+GOPT = (r"(?:(?:-[Cc]|--(?:" + _LONG + r"""))\s+(?:[^\s"']|"[^"]*"|'[^']*')+\s+"""
+        r"|-[^\s\-Cc]\S*\s+"
+        r"|--(?!(?:" + _LONG + r")\s)\S+\s+)*")
+MAX_CMD = 8000
 KINDS = (
     ("push", re.compile(r"(^|[;&|(\s])(git\s+" + GOPT + r"push|gh\s+pr\s+create)(\s|$)")),
     ("merge", re.compile(r"(^|[;&|(\s])(git\s+" + GOPT + r"merge|gh\s+pr\s+merge)(\s|$)")),
@@ -29,7 +34,8 @@ LABEL_EN = {"push": "push or PR creation", "merge": "merge", "delete": "delete",
 
 
 def classify(cmd):
-    return [k for k, rx in KINDS if rx.search(cmd or "")]
+    cmd = (cmd or "")[:MAX_CMD]
+    return [k for k, rx in KINDS if rx.search(cmd)]
 
 
 def resolve(home):

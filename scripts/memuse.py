@@ -85,6 +85,8 @@ def load_use(state):
         first = times[0]
         for a, b in zip(times, times[1:]):
             if b - a > GAP_DAYS * DAY: first = b
+        # 마지막 기록부터 지금까지도 끊긴 기간으로 본다(오래 세션을 열지 않은 경우): 믿을 수 있는 기록이 없다
+        if time.time() - times[-1] > GAP_DAYS * DAY: first = time.time()
     return first, used, seen
 
 

@@ -81,6 +81,12 @@ check "git -c 키=값 push 도 push 단서" has "$(AC "$(HOOK_IN s4b Bash 'git -
 check "git --git-dir=.. push 도 push 단서" has "$(AC "$(HOOK_IN s4c Bash 'git --git-dir=/x/.git push')")" "푸시는"
 check "git -C 경로 worktree remove 도 delete 단서" has "$(AC "$(HOOK_IN s4d Bash 'git -C /x worktree remove /x/wt')")" "휴지통"
 check "git -C 경로 status 는 0바이트" [ -z "$(AC "$(HOOK_IN s4e Bash 'git -C /x status')")" ]
+CL() { python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import actcue; print(",".join(actcue.classify(sys.argv[2])))' "$REPO/scripts" "$1"; }
+check "따옴표 안 공백 경로(git -C \"/a b\" push)도 push" [ "$(CL 'git -C "/a b" push')" = push ]
+check "따옴표 안 공백 값(-c k=\"ssh -i k\" push)도 push" [ "$(CL 'git -c core.sshCommand="ssh -i k" push')" = push ]
+T0=$(python3 -c 'import time; print(time.time())')
+CL "git $(printf -- '-c %.0s' $(seq 1 40))status; rm x" >/dev/null
+check "-c -c … 가 이어져도 되돌이로 멈추지 않음(1초 안)" python3 -c "import time,sys; sys.exit(0 if time.time()-$T0 < 1 else 1)"
 check "단서가 없는 명령(ls)은 0바이트" [ -z "$(AC "$(HOOK_IN s5 Bash 'ls -la')")" ]
 check "git status 는 0바이트" [ -z "$(AC "$(HOOK_IN s5 Bash 'git status')")" ]
 check "Bash 가 아닌 도구는 0바이트" [ -z "$(AC "$(HOOK_IN s6 Edit 'git push')")" ]
