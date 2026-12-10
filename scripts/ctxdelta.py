@@ -391,7 +391,7 @@ def write_relay_mark(data, sid, pairs):
     rec = {"v": 1, "at": int(time.time()), "role": "mark", "kind": "relay", "items": its[:8]}
     if len(its) > 8: rec["more"] = len(its) - 8
     line = (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW)
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)  # 바꿔치기된 FIFO 에서 막히지 않게
     try:
         if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, line)
     finally: os.close(fd)
