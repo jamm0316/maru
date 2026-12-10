@@ -743,7 +743,8 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   const ren = srcText('renderer/renderer.js'); assert.ok(ren.includes("if (hh && r === 'settling' && (hh.tries || 0) < 5) { hh.tries = (hh.tries || 0) + 1; hh.endAt = null;"), '가라앉기 거부는 맡은 채로 다섯 번까지 다시 보낸다');
   assert.strictEqual(L.readScreenBase({ ...base, bg: 3 }), null); assert.strictEqual(L.readScreenBase(null), 'nosession');
   assert.ok(main.includes("if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
-  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 1, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(미리 잠금은 lib 의 readSendRouteLock 이 본다)');
+  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 2, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(글과 슬래시 명령 두 길; 미리 잠금은 lib 의 readSendRouteLock 이 본다)');
+  assert.ok(main.includes("if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true });"), '슬래시 명령도 화면 확인 길로 보낸다. 맡아 둔 명령(auto)은 쓰던 글을 지우지 않는다');
 });
 t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는 그대로다(readCanSendForce·readForceOk)', () => {
   const T0 = 1700000000000;
@@ -765,11 +766,11 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   for (const k of ['read.input.force', 'read.input.force-screen', 'read.input.force-unsent', 'read.input.force-cleared']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
   const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   const rsc = main.slice(main.indexOf('async function readSendChecked'), main.indexOf('// ---- Esc 로 멈추기(read:stop)'));
-  const iState = rsc.indexOf("s0.box === 'filled'"); const iClear = rsc.indexOf('term.write(L.READ_STOP_CLEAR)'); const iEmpty = rsc.indexOf('if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: reasonScreen })'); const iPaste = rsc.indexOf('term.write(paste)');
+  const iState = rsc.indexOf("if (clear && s0 && s0.box === 'filled')"); const iClear = rsc.indexOf('term.write(L.READ_STOP_CLEAR)'); const iEmpty = rsc.indexOf('if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: reasonScreen })'); const iPaste = rsc.indexOf('term.write(paste)');
   assert.ok(iState > 0 && iState < iClear && iClear < iEmpty && iEmpty < iPaste, '상자에 글이 있을 때만 지우고, 빈 상자를 확인한 뒤에 붙여넣는다');
   assert.ok(!/await/.test(rsc.slice(iState, iClear)), '화면을 읽은 뒤 Ctrl+C 를 쓰기까지 기다리는 곳이 없다');
   assert.ok(rsc.includes("if (s0 && s0.key) return { ok: false, reason: 'busy' };") && rsc.includes('if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen };') && (rsc.match(/w\.ptyInN !== clearInN\) return \{ ok: false, reason: 'force-cleared' \}/g) || []).length === 2 && (rsc.match(/READ_STOP_CLEAR\)/g) || []).length === 2, 'Ctrl+C 는 한 번만 쓴다');
-  assert.ok(rsc.includes('const s0 = clear && snap ? L.stopScreenState(snap) : null;'), '지우기는 opts.clear 일 때만');
+  assert.ok(rsc.includes('const s0 = (clear || screen) && snap ? L.stopScreenState(snap) : null;') && rsc.includes("if (clear && s0 && s0.box === 'filled')"), '지우기는 opts.clear 일 때만, 화면 확인 길은 지우지 않아도 esc to interrupt 를 본다');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
   assert.strictEqual((h.match(/if \((?:L\.readForceOk\(scan, sc\)(?: && arg\.auto !== true)?|rt === 'force')\) return readSendChecked\(w, c\.text, \(cx\) => L\.readCanSendForce\(cx\), \{ clear: true/g) || []).length, 2, '우선 보내기는 화면을 확인하는 길로만 간다');
   assert.ok(h.indexOf("if (rt === 'force')") > h.indexOf('return readSendBusy(') && h.indexOf("if (rt === 'force')") < h.indexOf("const data = '\\x1b[200~'"), '확인 없이 쓰는 평소 길에는 섞이지 않는다');
@@ -777,8 +778,8 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, claudeUp: false }), { ...touched, claudeUp: false }), true, '시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다: 답변 기록이 있으면 넘긴다');
   assert.strictEqual(L.readForceOk(L.readCanSend({ ...touched, knownName: '' }), { ...touched, knownName: '' }), false, 'claude 이름을 기억하지 못했으면 넘기지 않는다');
   assert.strictEqual(L.readForceBase({ ...touched, claudeUp: false, bracketed: false }), 'nosession'); assert.strictEqual(L.readForceBase(null), 'nosession');
-  assert.ok(/const baseOf = screen \? L\.readScreenBase : clear \? L\.readForceBase : L\.readFirstBase;/.test(main), '슬래시 길은 readFirstBase 를 그대로 쓴다');
-  assert.ok(/ctx: screen \? L\.readScreenCtx\(readCtxOf\(w, n\)\) : clear \? \{ \.\.\.readCtxOf\(w, n\), claudeUp: true \} : readCtxOf\(w, n\)/.test(main), '붙여넣은 뒤 확인도 같은 공통 조건을 쓴다');
+  assert.ok(/const baseOf = screen \? L\.readScreenBase : clear \|\| upOk \? L\.readForceBase : L\.readFirstBase;/.test(main) && main.includes('if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true });'), '답변 직후 판정을 통과한 슬래시 명령은 claudeUp 을 보지 않는다(되살린 작업 공간)');
+  assert.ok(/ctx: screen \? L\.readScreenCtx\(readCtxOf\(w, n\)\) : clear \|\| upOk \? \{ \.\.\.readCtxOf\(w, n\), claudeUp: true \} : readCtxOf\(w, n\)/.test(main), '붙여넣은 뒤 확인도 같은 공통 조건을 쓴다');
   assert.ok(/const g = gate\(readCtxOf\(w, Date\.now\(\)\)\); if \(g\.ok\) \{ snap = sn; break; \} if \(g\.reason !== 'settling'\) return \{ ok: false, reason: 'force-cleared' \};/.test(main), '지운 뒤에는 출력이 조용해질 때까지 기다린다');
 });
 t('Finder에서 보기: 링크 폴더·없는 폴더·남의 폴더를 거부하고 렌더러가 준 경로를 쓰지 않는다(wsRevealVerdict)', () => {
