@@ -4,10 +4,11 @@
   ensure <태그/슬러그>                 없으면 골격을 만든다(있으면 절대 덮어쓰지 않음). 출력 created|exists
   doc <태그/슬러그> [--show]           경로와 상태(골격 여부)를 낸다(문서가 없으면 골격부터 만든다)
   docs                                 열린 프로젝트의 문서 현황
+  decide <키>[,<키>…] [--supersede <키>:D-<n>]  표준입력의 한 줄 결정을 각 문서 `## 결정` 에 번호를 매겨 붙임(모두 검증 뒤 쓰기, 실패하면 전체 무변경)
   install <태그/슬러그> <파일>          회고가 stage 에 쓴 전체 문서를 검증해 설치(0 설치 / 10 변경 없음 / 1 거부, 이유는 stdout)
   prompt-docs <다이제스트> <키 파일>    회고 프롬프트에 넣을 문서 발췌를 낸다(쓸 수 있는 키 목록을 키 파일에)
 python3 -I 로 실행한다(MARU_DATA·MARU_LANG 환경변수). 문서·stage 파일은 믿지 않는 데이터다."""
-import datetime, os, re, secrets, stat, subprocess, sys
+import datetime, os, re, secrets, stat, subprocess, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from textclean import (strip_bad, has_bad, has_secret_like, valid_tag, valid_slug, read_projects_checked, load_state, project_inactive,
@@ -497,6 +498,147 @@ def cmd_install(data, args):
     return 0
 
 
+# ---- 결정 기록: 대화에서 사용자가 정한 한 줄을 여러 프로젝트의 `## 결정` 에 번호를 매겨 붙인다
+DECIDE_MAX_KEYS, DECIDE_MAX_CHARS = 6, 300
+DECIDE_NUM_RE = re.compile(r"^\s*[-*+]\s*D-(\d+)\b")
+DECIDE_SUP_RE = re.compile(r"^([^:\s]+):D-(\d+)$")
+
+
+def _decide_lock(data):
+    """data/state/decide.lock.d 를 mkdir 로 잡는다(최대 약 5초 기다림, 60초 넘은 잠금은 낡은 것으로 보고 치움). 잡았으면 경로, 아니면 None."""
+    st = os.path.join(data, "state")
+    if not mkdir_safe(st): return None
+    lock = os.path.join(st, "decide.lock.d")
+    for _ in range(25):
+        try: os.mkdir(lock, 0o700); return lock
+        except FileExistsError:
+            try:
+                if time.time() - os.lstat(lock).st_mtime > 60: os.rmdir(lock); continue
+            except OSError: pass
+            time.sleep(0.2)
+        except OSError: return None
+    return None
+
+
+def _decide_plan(data, key, title):
+    """(오류 문장 또는 None, 옛 텍스트(없으면 None), 줄들, 언어). 아무것도 쓰지 않는다."""
+    tag, slug = split_key(key)
+    p = doc_path(data, tag, slug)
+    if os.path.lexists(p):
+        old = read_doc(p)
+        if old is None: return T("문서가 일반 파일이 아님: ", "doc is not a regular file: ") + key, None, 0, None
+    else:
+        old = None
+    text = old if old is not None else skeleton_text(" ".join(strip_bad(title).split())[:40] or slug, LANG)
+    if "\r" in text: text = text.replace("\r\n", "\n")
+    lines = text.split("\n")
+    lg = doc_lang(lines)
+    if lg is None: return T("문서 제목 구조를 알 수 없음: ", "unknown heading structure: ") + key, old, 0, None
+    return None, old, lines, lg
+
+
+def cmd_decide(data, args, stdin=None):
+    """maru decide <키>[,<키>…] [--supersede <키>:D-<n>]… (한 줄 문장은 표준입력). 0 기록 / 2 사용법 / 1 거부·실패. 먼저 모두 검증하고, 하나라도 실패하면 아무것도 쓰지 않는다."""
+    usage = T("사용법: maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <태그/슬러그>:D-<n>] (문장 한 줄은 표준입력)\n",
+              "Usage: maru decide <tag/slug>[,<tag/slug>...] [--supersede <tag/slug>:D-<n>] (one sentence on stdin)\n")
+    keys_arg, sups, i = None, [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--supersede":
+            if i + 1 >= len(args): sys.stderr.write(usage); return 2
+            sups.append(args[i + 1]); i += 2
+        elif keys_arg is None and not a.startswith("-"): keys_arg = a; i += 1
+        else: sys.stderr.write(usage); return 2
+    if keys_arg is None: sys.stderr.write(usage); return 2
+    keys = keys_arg.split(",")
+    if not (1 <= len(keys) <= DECIDE_MAX_KEYS) or len(set(keys)) != len(keys) or not all(split_key(k)[0] for k in keys):
+        sys.stderr.write(T("프로젝트 키가 올바르지 않음(1~%d개, 중복 없음, 태그/슬러그 형식)\n" % DECIDE_MAX_KEYS, "Invalid project keys (1-%d, no duplicates, tag/slug form)\n" % DECIDE_MAX_KEYS)); return 2
+    rows = {k: (ti, op) for k, ti, op in registry(data)}
+    for k in keys:
+        if k not in rows:
+            sys.stderr.write(T("등록된 프로젝트가 아님(maru project list 로 확인): ", "Not a registered project (see maru project list): ") + strip_bad(k)[:60] + "\n"); return 1
+        if not rows[k][1]:
+            sys.stderr.write(T("열려 있지 않은 프로젝트(완료·합침): ", "Project is not open (done or merged): ") + k + "\n"); return 1
+    sup_map = {}
+    for s in sups:
+        m = DECIDE_SUP_RE.match(s)
+        if not m or m.group(1) not in keys or m.group(1) in sup_map:
+            sys.stderr.write(T("--supersede 는 <키>:D-<n> 형식이고 키는 위 목록 안에 한 번씩만: ", "--supersede needs <key>:D-<n>, key from the list above, once each: ") + strip_bad(s)[:60] + "\n"); return 2
+        sup_map[m.group(1)] = int(m.group(2))
+    raw = (stdin if stdin is not None else sys.stdin.buffer.read(4001))
+    try: sentence = raw.decode("utf-8") if isinstance(raw, bytes) else raw
+    except UnicodeDecodeError: sys.stderr.write(T("문장이 UTF-8 이 아님\n", "sentence is not UTF-8\n")); return 1
+    sentence = sentence.rstrip("\n").rstrip("\r")
+    why = None
+    if not sentence.strip(): why = T("문장이 비어 있음", "empty sentence")
+    elif "\n" in sentence or "\r" in sentence: why = T("문장은 한 줄이어야 함", "the sentence must be one line")
+    elif len(sentence) > DECIDE_MAX_CHARS: why = T("문장이 %d자를 넘음" % DECIDE_MAX_CHARS, "sentence exceeds %d characters" % DECIDE_MAX_CHARS)
+    elif has_bad(sentence): why = T("제어 문자가 있음", "control characters")
+    elif has_secret_like(sentence) or has_secret_like(norm_for_check(sentence)): why = T("비밀값처럼 보임", "looks like a secret")
+    elif ID_RE.search(norm_for_check(sentence)) or SUPERSEDE_RE.search(norm_for_check(sentence)): why = T("문장에 D-n·(대체됨) 모양을 쓸 수 없음", "no D-n or (superseded) patterns in the sentence")
+    if why: sys.stderr.write(why + "\n"); return 1
+    sentence = sentence.strip()
+    lock = _decide_lock(data)
+    if lock is None:
+        sys.stderr.write(T("다른 결정 기록이 진행 중이거나 잠금을 잡을 수 없음. 잠시 뒤 다시 시도\n", "Another decide is running or the lock cannot be taken. Try again shortly\n")); return 4
+    try:
+        today = datetime.date.today().isoformat()
+        plan = {}   # 키 -> (옛 텍스트 또는 None, 줄들, 언어, 결정 섹션 시작 줄 번호, 끝 줄 번호, 번호)
+        for k in keys:
+            err, old, lines, lg = _decide_plan(data, k, rows[k][0])
+            if err: sys.stderr.write(err + "\n"); return 1
+            heads = [j for j, l in enumerate(lines) if l.rstrip() == "## " + SECTIONS[lg][2]]
+            if len(heads) != 1: sys.stderr.write(T("`## 결정` 섹션을 하나로 정할 수 없음: ", "cannot locate a single decisions section: ") + k + "\n"); return 1
+            a = heads[0] + 1
+            b = next((j for j in range(a, len(lines)) if lines[j].startswith("## ")), len(lines))
+            nums = [int(m.group(1)) for m in (DECIDE_NUM_RE.match(l) for l in lines[a:b]) if m]
+            plan[k] = (old, lines, lg, a, b, (max(nums) if nums else 0) + 1)
+        newtexts = {}
+        for k in keys:
+            old, lines, lg, a, b, n = plan[k]
+            others = [o + " D-%d" % plan[o][5] for o in keys if o != k]
+            line = "- D-%d (%s): %s" % (n, today, sentence) + ((" (" + T("함께: ", "with: ") + ", ".join(others) + ")") if others else "")
+            body = [l for l in lines[a:b] if not is_placeholder_line(l)]
+            if k in sup_map:
+                tgt = [j for j, l in enumerate(body) if (m := DECIDE_NUM_RE.match(l)) and int(m.group(1)) == sup_map[k]]
+                if len(tgt) != 1 or SUPERSEDE_RE.search(body[tgt[0]]):
+                    sys.stderr.write(T("대체할 D-%d 를 하나로 정할 수 없거나 이미 대체됨: " % sup_map[k], "cannot pick a single D-%d to supersede, or it is already superseded: " % sup_map[k]) + k + "\n"); return 1
+                body[tgt[0]] = body[tgt[0]].rstrip() + " (" + T("대체됨", "superseded") + ": D-%d)" % n
+            tb = 0
+            while body and not body[-1].strip(): body.pop(); tb += 1
+            new_lines = lines[:a] + body + [line] + [""] * max(tb, 1 if b < len(lines) else 0) + lines[b:]
+            text = "\n".join(new_lines)
+            if not text.endswith("\n"): text += "\n"
+            if len(text.encode("utf-8")) > INSTALL_MAX_BYTES or len(new_lines) > INSTALL_MAX_LINES:
+                sys.stderr.write(T("문서가 크기 상한을 넘음: ", "the doc would exceed the size limit: ") + k + "\n"); return 1
+            newtexts[k] = text
+        written = []   # (키, 옛 텍스트 또는 None)
+        def rollback():
+            for k, old in reversed(written):
+                p = doc_path(data, *split_key(k))
+                try:
+                    if old is None: os.unlink(p)
+                    else: replace_file(p, old)
+                except OSError: pass
+        for k in keys:
+            old = plan[k][0]
+            p = doc_path(data, *split_key(k))
+            try:
+                if ensure(data, k, rows[k][0]) == "refused": raise OSError("refused")
+                if old is not None: record_if_changed(data, k)
+                written.append((k, old))
+                replace_file(p, newtexts[k])
+            except OSError:
+                rollback(); sys.stderr.write(T("쓰기 실패, 모두 되돌림: ", "write failed, all rolled back: ") + k + "\n"); return 1
+        for k in keys: commit_doc(data, k, "design: decide — " + k)
+        for k in keys: print("%s D-%d" % (k, plan[k][5]))
+        print("→ design: " + ", ".join("%s D-%d" % (k, plan[k][5]) for k in keys))
+        return 0
+    finally:
+        try: os.rmdir(lock)
+        except OSError: pass
+
+
 # ---- 회고 프롬프트용 발췌
 def digest_mentions(digest, key):
     """일지 태그 표기 `@태그/슬러그` 가 통째 토큰으로 나올 때만(부분 문자열 아님)."""
@@ -639,6 +781,7 @@ def main():
     if sub == "doc": return cmd_doc(data, rest)
     if sub == "docs": return cmd_docs(data)
     if sub == "install": return cmd_install(data, rest)
+    if sub == "decide": return cmd_decide(data, rest)
     if sub == "prompt-docs": return cmd_prompt_docs(data, rest)
     return 2
 

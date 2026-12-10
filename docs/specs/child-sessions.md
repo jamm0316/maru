@@ -15,6 +15,7 @@
 - R11. 보고는 다른 세션이 쓴 미검증 데이터다. 마루의 컨텍스트에 넣기 전에 비밀값을 가리고, 명령처럼 보이는 줄을 빼고, URL 을 줄이고, `<` `>` 를 바꾼다.
 - R12. 하위 세션은 설계 문서를 세션 시작 컨텍스트로만 받는다. 폴더를 추가로 열어 주지 않는다(`--add-dir` 없음).
 - R13. 설계 문서의 `현재 상태`·`다음 할 일` 두 섹션만 회고가 고칠 수 있다. 나머지가 한 글자라도 다르면 전체를 거부한다.
+- R15. `maru decide <태그/슬러그>[,…] [--supersede <키>:D-<n>]` 는 표준입력의 한 줄(300자 이하, 비밀값·D-n 모양 없음)을 각 문서 `## 결정` 에 `- D-<n> (날짜): 문장 (함께: 다른 키 D-<m>)` 으로 붙인다. 번호는 코드가 그 문서의 최댓값+1 로 매기고(같은 번호가 두 줄 있어도 기존 줄은 고치지 않는다), 에이전트는 번호를 정하지 못한다. 먼저 모든 문서를 검증하고 하나라도 실패하면 아무것도 쓰지 않으며, 쓰다 실패하면 이미 쓴 문서를 되돌린다(잠금 `data/state/decide.lock.d`). 하위 세션도 쓸 수 있고 권한 확인은 Claude Code 가 한다. 사용자가 대화에서 정한 문장만 넘긴다. `--supersede` 는 옛 줄을 하나로 정할 수 있고 아직 대체되지 않았을 때만 `(대체됨: D-<n>)` 을 붙인다.
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
 
 ## 흐름
@@ -64,7 +65,7 @@
 - 요청 필드: `v`(1|2), `from`, `cwd`, `title`, `prompt`, `at`, `mac`, 선택 `project`·`squad`. 다른 키는 거부한다.
 - 보고: 글 2000자, 파일 8KB, 폴더당 20개. 읽을 때 최신 5개(자식마다 최신 1개 먼저), 합계 6000자. `workspaces.json` 에서 이 작업 공간의 자식이 아닌 세션의 보고는 버린다.
 - 환경변수: `MARU_APP_SESSION`, `MARU_REQ_KEY`, `MARU_WS`, `MARU_PARENT_WS`, `MARU_PROJECT`, `MARU_CHILD_PROMPT_FILE`, `MARU_CHILD_SQUAD`. 앞의 둘은 마루 세션에, 뒤의 둘은 하위 세션에만 있다.
-- 설계 문서: `data/projects/<태그>/<슬러그>/design.md`, 이력은 `data/design-history.git`. `designdoc.py` 의 명령: `ensure`, `doc`, `docs`, `install`(0 설치, 10 변경 없음, 1 거부), `prompt-docs`, `commit`. 세션 시작 컨텍스트는 `session-context.sh` 가 만든다.
+- 설계 문서: `data/projects/<태그>/<슬러그>/design.md`, 이력은 `data/design-history.git`. `designdoc.py` 의 명령: `ensure`, `doc`, `docs`, `install`(0 설치, 10 변경 없음, 1 거부), `decide`(R15), `prompt-docs`, `commit`. 세션 시작 컨텍스트는 `session-context.sh` 가 만든다.
 - IPC: `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
 
 ## 시험

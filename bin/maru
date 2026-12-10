@@ -43,6 +43,7 @@ maru — 개인 에이전트 마루 런처
   maru log [reflect|dream]   로그 마지막 줄 보기(기본 reflect)
   maru project list    열린 프로젝트 목록 / maru project add <태그> <슬러그> <제목>: 프로젝트 등록(인자 정확히 3개)
   maru project doc <태그/슬러그> [--show]   설계 문서 경로·상태(골격인지) / 내용 보기 / maru project docs: 열린 프로젝트의 문서 현황
+  maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <키>:D-<n>] <<'EOF'   사용자가 정한 결정 한 줄(300자 이하)을 설계 문서 `## 결정` 에 번호를 매겨 기록(여러 프로젝트면 한 번에, 하나라도 실패하면 전체 무변경)
   maru open <폴더> [--project <태그/슬러그>] [--title <제목>] [--squad <slug>]   앱에 하위 세션 열기를 요청(앱 작업 공간 안에서만; 브리핑은 표준입력; --squad 는 맡을 팀(처음 보는 폴더는 확인 창에서 사용자가 바꿀 수 있고, 연 적 있는 폴더는 그대로 적용됨))
   maru hist ...        기억 변경 이력(읽기 전용: log show diff status ls-files). maru hist design ...: 설계 문서 이력
   maru doctor          읽기 전용 점검
@@ -177,6 +178,11 @@ case "$cmd" in
       docs) [ $# -eq 0 ] || { echo "project docs" >&2; exit 2; }; project_docs; exit $? ;;
       *) echo "project: list | add <태그> <슬러그> <제목> | doc <태그/슬러그> [--show] | docs" >&2; exit 2 ;;
     esac ;;
+  decide)
+    # 사용자가 대화에서 정한 한 줄을 여러 프로젝트의 설계 문서 `## 결정` 에 번호를 매겨 붙인다(scripts/designdoc.py decide). 문장은 표준입력.
+    need_env
+    export MARU_DATA MARU_LANG
+    _design_py decide "$@"; exit $? ;;
   open)
     # 앱 작업 공간(MARU_APP_SESSION) 안에서만. 아무것도 직접 띄우지 않고 앱이 읽는 요청 파일만 쓴다(scripts/child.py).
     if ! [[ "${MARU_APP_SESSION:-}" =~ ^[A-Za-z0-9-]{8,64}$ ]]; then
