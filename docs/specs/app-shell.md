@@ -102,7 +102,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 |---|---|---|---|---|
 | busy | `run0`~`run7` | 8 | 각도 a1 이 45도 넘어갈 때마다 한 장(`DOG_RUN_N`=8) | `run0` |
 | waiting | `sit0`·`sit1`(앉아서 헥헥) | 2 | 150ms(`DOG_PANT_MS`, `DOG_SIT_N`=2) | `sit0` |
-| idle, turnEnded(입력 대기) | `wag0`·`wag1`(앉아서 꼬리 흔들기. 입을 덜 벌린 `sit1` 바탕이라 헥헥대는 waiting 과 박자·입 모양이 다르다) | 2 | 350ms(`DOG_WAG_MS`, `DOG_WAG_N`=2) | `wag0` |
+| idle, turnEnded(입력 대기) | `wag0`·`wag1`(앉아서 꼬리 흔들기. `sit1` 에서 혀·아래턱을 지워 입을 다문 모습이라 혀를 내밀고 헥헥대는 waiting 과 모양·박자가 다르다) | 2 | 350ms(`DOG_WAG_MS`, `DOG_WAG_N`=2) | `wag0` |
 | idle, turnEnded + 백그라운드 작업(`bg`>0) | `perk0`·`perk1`(같은 장에 귀를 쫑긋 세움: 늘어진 귀는 머리 위로 선 귀를 더하고, 코기는 선 귀를 2칸 더 세운다) | 2 | 350ms(같은 박자) | `perk0` |
 | exited·pending·unavailable·none·unknown | `sleep0`(엎드려 자기, 숨 없음), 불투명도 .35(`.core.still`) | 1 | 멈춤 | `sleep0` |
 

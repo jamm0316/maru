@@ -1303,6 +1303,7 @@ t('dogsprites.js: 입력 대기(wag)는 꼬리가 움직이고, 귀 쫑긋(perk)
     assert.strictEqual(S.frameOf(b, 'wag1'), w1, b + ' frameOf wag1'); assert.strictEqual(S.frameOf(b, 'perk0'), p0, b + ' frameOf perk0');
     assert.notDeepStrictEqual(w0, w1, b + ' wag0 과 wag1 은 다르다(꼬리)');
     assert.notDeepStrictEqual(w0, S.FRAMES[b].sit[0], b + ' wag0 은 헥헥 sit0 과 다르다');
+    assert.notDeepStrictEqual(w0, S.FRAMES[b].sit[1], b + ' wag0 은 혀를 지워 sit1 과도 다르다');
     for (const [w, p] of [[w0, p0], [w1, p1]]) {
       assert.ok(top(p) < top(w), b + ' perk 는 귀가 머리 위로 선다');
       assert.ok(count(p) > count(w), b + ' perk 는 wag 에 점을 더한다');
