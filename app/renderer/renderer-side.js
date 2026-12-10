@@ -691,6 +691,7 @@
     for (const n of document.querySelectorAll('[data-i18n-aria]')) n.setAttribute('aria-label', T(n.dataset.i18nAria));
     for (const n of document.querySelectorAll('[data-i18n-title]')) n.title = T(n.dataset.i18nTitle);
     updateUserChip();
+    refreshFoldLabels();
   }
 
   // ---- 패널 ----
@@ -743,6 +744,24 @@
   }
 
   let lastPanels = null;
+  // ---- 오른쪽 카드 접기: 카드 머리를 누르면 접히고 다시 누르면 펼쳐진다(화살표 없음). 접힘은 이 맥의 localStorage 에만(colsStore 일 때) ----
+  let sideFold = new Set();
+  if (colsStore) { try { sideFold = new Set(Lib.parseSideFold(localStorage.getItem(Lib.SIDE_FOLD_KEY))); } catch (x) { sideFold = new Set(); } }
+  function saveFold() { if (colsStore) { try { localStorage.setItem(Lib.SIDE_FOLD_KEY, JSON.stringify([...sideFold])); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } } }
+  function applyFold(card) {
+    const id = card.dataset.fold; const on = sideFold.has(id); const b = card.querySelector('.head .fold-b');
+    card.classList.toggle('folded', on);
+    if (b) b.setAttribute('aria-expanded', String(!on)); // 이름은 단추 글(카드 제목) 그대로. aria-label 을 붙이면 카드(aria-labelledby)의 이름까지 바뀐다
+  }
+  function setFold(id, on) { if (on) sideFold.add(id); else sideFold.delete(id); saveFold(); }
+  for (const card of document.querySelectorAll('.card[data-fold]')) {
+    const head = card.querySelector('.head'); const b = head && head.querySelector('.fold-b');
+    if (!b) continue;
+    b.addEventListener('click', (e) => { e.stopPropagation(); setFold(card.dataset.fold, !sideFold.has(card.dataset.fold)); applyFold(card); });
+    head.addEventListener('click', (e) => { if (e.target.closest('button, a, input, select, textarea')) return; b.click(); }); // 머리의 다른 단추(+ 등)는 그대로
+    applyFold(card);
+  }
+  function refreshFoldLabels() { for (const card of document.querySelectorAll('.card[data-fold]')) applyFold(card); } // 화면 문구를 다시 채운 뒤 상태를 맞춘다
   // 스쿼드 칸: 맨 위 "기본 팀"(마루 + scout/worker/expert) 아래에 스쿼드별 묶음(총괄 + 팀원). 서브에이전트가 돌면 agent_type 으로 줄을 찾아 움직인다.
   // 목록에 없는 종류(sq-… 포함)는 기본 팀 맨 아래 임시 줄. 마루 줄은 세션이 busy 일 때. (subs·squads 는 main 이 이미 검증했지만 형식을 다시 확인한다)
   const SQUAD_SLUG = /^[a-z0-9][a-z0-9-]{0,19}$/;
@@ -769,13 +788,24 @@
       const active = rows.some((x) => x.n > 0);
       return { q, rows, active, open: Lib.squadOpen(squadUser.get(q.slug), active) };
     });
-    const sig = JSON.stringify([base, groups.map((g) => [g.q, g.rows.map((x) => x.n), g.active, g.open]), lang]);
+    const baseActive = base.some((x) => x.n > 0); const baseOpen = !groups.length || !sideFold.has('squad-base'); // 기본 팀은 스쿼드가 있을 때만 이름표(=접기 단추)가 있다
+    const sig = JSON.stringify([base, groups.map((g) => [g.q, g.rows.map((x) => x.n), g.active, g.open]), lang, baseOpen]);
     if (sig === partySig) return;
     partySig = sig;
     const f = document.activeElement; const refocus = f && party.contains(f) && f.dataset.squad ? f.dataset.squad : null;
     party.replaceChildren();
-    if (groups.length) party.append(el('div', 'sq-base', T('squad.base')));
-    for (const { m, n } of base) party.append(partyRow(m.name || T('app.title'), m.roleKey ? T('role.' + m.roleKey) : '', m.model, n, m.lead ? 'lead' : '', !m.lead));
+    if (groups.length) {
+      const bh = el('button', 'sq-head sq-base-head'); bh.type = 'button'; bh.dataset.squad = '__base';
+      bh.setAttribute('aria-expanded', String(baseOpen)); bh.setAttribute('aria-controls', 'sq-body-base');
+      bh.setAttribute('aria-label', T('squad.base.aria', { n: base.length }) + (baseActive ? ' · ' + T('squad.head.active') : ''));
+      bh.append(el('span', 'sq-caret', baseOpen ? '▾' : '▸'), el('span', 'sq-name', T('squad.base')));
+      if (baseActive && !baseOpen) bh.append(el('span', 'sq-dot'));
+      bh.addEventListener('click', () => { setFold('squad-base', baseOpen); partySig = ''; renderParty(); });
+      party.append(bh);
+    }
+    const baseBox = groups.length ? el('div', 'sq-body stack gap10') : party; if (groups.length) baseBox.id = 'sq-body-base';
+    if (baseOpen) for (const { m, n } of base) baseBox.append(partyRow(m.name || T('app.title'), m.roleKey ? T('role.' + m.roleKey) : '', m.model, n, m.lead ? 'lead' : '', !m.lead));
+    if (groups.length && baseOpen) party.append(baseBox);
     for (const g of groups) {
       const grp = el('div', 'sq-group' + (g.active ? ' active' : '')); grp.dataset.slug = g.q.slug;
       const h = el('button', 'sq-head'); h.type = 'button'; h.dataset.squad = g.q.slug;
@@ -1179,7 +1209,7 @@
     const b = el('button', 'proj' + (it.key === detailKey ? ' on' : '')); b.type = 'button'; b.dataset.key = it.key; b.dataset.tag = it.tag;
     const name = projTitle(it);
     let cnt;
-    if (it.status === 'done') cnt = el('span', 'cnt', showTag ? it.tag + (it.doneAt ? ' · ' + it.doneAt.slice(5) : '') : (it.doneAt || '')); // 완료 목록은 카테고리 묶음 없이 한 줄씩: 어느 카테고리였는지와 끝낸 날(월-일)만 작게 붙인다
+    if (it.status === 'done') cnt = el('span', 'cnt', showTag ? it.tag + (it.doneAt ? ' · ' + it.doneAt.slice(5) : '') : (it.doneAt || '')); // showTag: 카테고리와 끝낸 날(월-일)을 작게 붙인다(완료는 지금 카테고리별로 묶어 그리므로 끝낸 날만 쓴다)
     else if (it.needsCheck) cnt = el('span', 'cnt check', T('proj.check'));
     else cnt = el('span', 'cnt', T('proj.todos', { n: it.openTodos }));
     const pr = el('span', 'pr'); pr.append(cnt); if (num) pr.append(kbdHint(num));
@@ -1241,9 +1271,15 @@
     tg.setAttribute('aria-label', T('proj.done.toggle', { n }) + ' — ' + T('proj.done.aria'));
     tg.setAttribute('aria-expanded', String(doneOpen && n > 0));
     const done = $('projects-done'); done.replaceChildren(); done.hidden = !doneOpen || n === 0;
-    if (!done.hidden) { // 진행 중 목록과 같은 카테고리 이름표를 또 그리면 카테고리가 둘로 나뉜 것처럼 보인다. 완료는 묶지 않고 끝낸 날짜순으로 한 줄씩
-      const flat = projView.done.flatMap((g) => g.items).sort((a, b) => ((a.doneAt || '') < (b.doneAt || '') ? 1 : (a.doneAt || '') > (b.doneAt || '') ? -1 : 0));
-      for (const it of flat) done.append(projRow(it, 0, false, true));
+    if (!done.hidden) { // 완료도 카테고리별로 묶는다(이름표는 접기 단추가 아닌 작은 머리글). 묶음 안은 끝낸 날짜 최신순
+      const byDone = (a, b) => ((a.doneAt || '') < (b.doneAt || '') ? 1 : (a.doneAt || '') > (b.doneAt || '') ? -1 : 0);
+      for (const g of projView.done) {
+        const grp = el('div', 'proj-group done'); grp.dataset.tag = g.tag;
+        const h = el('div', 'proj-cat static'); h.append(el('span', 'ct', g.tag), el('span', 'cn', '(' + g.items.length + ')'));
+        grp.append(h);
+        for (const it of [...g.items].sort(byDone)) grp.append(projRow(it, 0, false, false));
+        done.append(grp);
+      }
     }
     if (refocus) {
       let t = null;
@@ -1387,8 +1423,13 @@
   }
   function detailActions(d) {
     const acts = $('pd-actions'); acts.replaceChildren();
-    if (d.kind !== 'project') return;
     const btn = (label, fn, cls, k) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', fn); acts.append(b); return b; };
+    if (d.kind === 'unclassified') { // 분류 안 된 작업: 같은 카테고리의 프로젝트로 옮기거나 목록에서 뺀다(일지 파일은 그대로)
+      const sb = btn(T('proj.act.sort'), () => openProjDialog('sort'), 'primary', 'sort'); if (!(d.sortTargets || []).length) sb.title = T('proj.sort.none');
+      btn(T('proj.act.hide'), hideUnsorted, '', 'hide');
+      return;
+    }
+    if (d.kind !== 'project') return;
     btn(T('proj.act.continue'), doContinue, 'primary', 'continue');
     btn(T(d.status === 'done' ? 'proj.act.reopen' : 'proj.act.done'), () => setProjStatus(d.status === 'done' ? 'open' : 'done'), '', 'status');
     btn(T('proj.act.rename'), () => openProjDialog('rename'), '', 'rename');
@@ -1435,12 +1476,19 @@
   }
   $('pd-close').addEventListener('click', () => closeDetail(true));
   $('pd-suggest-btn').addEventListener('click', () => setProjStatus('done'));
-  function projErr(res) { return T(res && res.reason === 'save' ? 'proj.err.save' : res && res.reason === 'size' ? 'proj.err.size' : res && res.reason === 'busy' ? 'proj.err.busy' : res && res.reason === 'rollback' ? 'proj.err.rollback' : 'proj.err.invalid'); }
+  function projErr(res) { return T(res && res.reason === 'rules' ? 'proj.err.rules' : res && res.reason === 'save' ? 'proj.err.save' : res && res.reason === 'size' ? 'proj.err.size' : res && res.reason === 'busy' ? 'proj.err.busy' : res && res.reason === 'rollback' ? 'proj.err.rollback' : 'proj.err.invalid'); }
   async function setProjStatus(status) {
     if (!detail) return;
     let res = null; try { res = await window.maru.setProjectStatus(detail.key, status); } catch (x) { res = null; }
     $('pd-note').textContent = res && (res.ok || res.reason === 'cancel') ? '' : projErr(res); // 취소는 오류가 아니다
     await poll(); fetchDetail(false);
+  }
+  async function hideUnsorted() {
+    if (!detail || detail.kind !== 'unclassified') return;
+    let res = null; try { res = await window.maru.sortUnsorted(detail.key, ''); } catch (x) { res = null; }
+    if (res && res.reason === 'cancel') return;
+    if (!res || !res.ok) { $('pd-note').textContent = projErr(res); return; }
+    await poll(); fetchDetail(false); // 목록에서 빠졌으면 상세가 닫힌다
   }
   async function doContinue() {
     if (!detail) return;
@@ -1453,7 +1501,7 @@
   let pjMode = 'rename'; let pjPick = null; let pjBusy = false;
   function renderPjPick() {
     const seg = $('pj-pick'); seg.replaceChildren();
-    const targets = detail ? detail.mergeTargets : [];
+    const targets = pjTargets();
     targets.forEach((t, i) => {
       const on = pjPick === t.key;
       const b = el('button', 'seg-b' + (on ? ' on' : ''), t.title); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
@@ -1467,18 +1515,19 @@
       });
       seg.append(b);
     });
-    $('pj-ok').disabled = pjMode === 'merge' && pjPick === null;
+    $('pj-ok').disabled = pjMode !== 'rename' && pjPick === null;
   }
+  function pjTargets() { return !detail ? [] : pjMode === 'sort' ? (detail.sortTargets || []) : detail.mergeTargets; }
   function openProjDialog(mode) {
-    if (!detail || detail.kind !== 'project' || modalOpen()) return;
+    if (!detail || detail.kind !== (mode === 'sort' ? 'unclassified' : 'project') || modalOpen()) return;
     pjMode = mode; pjPick = null; pjBusy = false;
-    const rename = mode === 'rename';
-    $('pj-title').textContent = T(rename ? 'proj.rename.title' : 'proj.merge.title');
+    const rename = mode === 'rename'; const pre = mode === 'sort' ? 'proj.sort.' : 'proj.merge.';
+    $('pj-title').textContent = T(rename ? 'proj.rename.title' : pre + 'title');
     $('pj-name-wrap').hidden = !rename; $('pj-pick-wrap').hidden = rename;
-    const none = !rename && !detail.mergeTargets.length;
-    $('pj-hint').textContent = rename ? T('proj.rename.hint') : T(none ? 'proj.merge.none' : 'proj.merge.hint');
+    const none = !rename && !pjTargets().length;
+    $('pj-hint').textContent = rename ? T('proj.rename.hint') : T(pre + (none ? 'none' : 'hint'));
     $('pj-err').textContent = '';
-    $('pj-ok').textContent = T(rename ? 'common.save' : 'proj.merge.ok'); $('pj-ok').disabled = none;
+    $('pj-ok').textContent = T(rename ? 'common.save' : pre + 'ok'); $('pj-ok').disabled = none;
     if (rename) { $('pj-input').value = detail.title; } else renderPjPick();
     openModal($('dlg-proj'), rename ? $('pj-input') : ($('pj-pick').querySelector('.seg-b') || $('pj-cancel')), { closable: () => !pjBusy });
     if (rename) $('pj-input').select();
@@ -1494,11 +1543,11 @@
     } else {
       if (pjPick === null) return;
       pjBusy = true; $('pj-ok').disabled = true;
-      try { res = await window.maru.mergeProject(detail.key, pjPick); } catch (x) { res = null; }
+      try { res = pjMode === 'sort' ? await window.maru.sortUnsorted(detail.key, pjPick) : await window.maru.mergeProject(detail.key, pjPick); } catch (x) { res = null; }
     }
     pjBusy = false; $('pj-ok').disabled = false;
     if (!res || !res.ok) { $('pj-err').textContent = res && res.reason === 'title' ? T('proj.rename.err') : projErr(res); return; }
-    if (pjMode === 'merge') { detailKey = pjPick; detail = null; detailSig = ''; }
+    if (pjMode !== 'rename') { detailKey = pjPick; detail = null; detailSig = ''; } // 합치기·분류 뒤에는 모인 프로젝트의 상세로
     closeModal($('dlg-proj'));
     await poll(); fetchDetail(true);
   }

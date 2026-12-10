@@ -14,6 +14,8 @@
 - R10. 프로젝트 완료 판정은 모델이 하지 않는다. 사용자가 앱에서 누른다. 열린 할 일이 남은 프로젝트를 완료로 바꾸면 확인 창을 먼저 띄운다.
 - R11. 프로젝트를 다른 카테고리로 옮길 수 없다. 순서 바꾸기는 같은 묶음 안에서만 된다.
 - R12. 달력과 하루 보기는 읽기 전용이다. 일정은 메모리에만 두고 디스크에 쓰지 않는다. 설정에서 캘린더 접근을 끄면 읽지 않는다.
+- R14. 「분류 안 된 작업」 묶음(태그만 있는 기록·할 일)은 상세에서 같은 카테고리의 열린 프로젝트로 분류하거나 목록에서 뺄 수 있다. 앱은 일지·할 일 파일을 고치지 않는다. `data/project-ui.json` 의 `unsorted` 에 규칙 `{ at, into? }` 하나를 더한다(태그당 20개, at 오름차순, 같은 날이면 바꾼다). 기록은 날짜가 at 이하인 첫 규칙을 따르고, 할 일은 마지막 규칙을 따른다. into 가 없으면 프로젝트 목록과 상세에서 뺀다(하루 보기에는 태그 묶음으로 남는다). 옮길 프로젝트가 등록에서 사라진 규칙은 없는 것으로 본다(다시 정리할 수 있게). 빼기는 main 이 네이티브 창으로 먼저 묻는다. 판정은 `makeOwnerOf` 하나로 요약·상세·남은 일·하루 보기가 같이 쓴다.
+- R15. 완료 목록은 카테고리별로 묶고(머리글은 접기 단추가 아니다) 묶음 안은 끝낸 날 최신순이다.
 - R13. 앱의 「새 프로젝트」 단추(프로젝트 카드 머리의 +)는 프로젝트를 등록하지 않는다. 고정 문장(`proj.new.askLine`) 하나를 마루 작업 공간의 입력줄에 넘길 뿐이다. 읽기 화면이 켜져 있으면 입력창 위 띠로 남기고, 꺼져 있으면 터미널 입력줄에 붙여넣는다. Enter 는 보내지 않는다. 이름은 사용자가 이어 적고, 태그와 슬러그는 마루가 정해 `maru project add` 로 등록한다. 대상과 준비 조건은 「스쿼드 만들기」 요청과 같다(마루 작업 공간이 없거나 준비되지 않았으면 이유를 카드 아래에 보인다). 렌더러는 인자를 보내지 않는다. 채운 뒤의 안내(`proj.new.ok`, `proj.new.held`)는 8초 동안 보인다. 실패 안내는 4초다.
 
 ## 흐름
@@ -45,6 +47,8 @@
 | todo-panel-render | app/renderer/renderer-side.js | `if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));` | 할 일 패널을 그린다 |
 | todo-projects-build | app/lib/workspace-data.js | `function buildProjects(` | 프로젝트 요약(열림, 완료, 분류 안 됨) |
 | todo-cal-render | app/renderer/renderer.js | `function renderCal()` | 달력 카드를 그린다 |
+| (앵커 없음) | app/lib/workspace-data.js | `function makeOwnerOf(` | 기록·할 일이 속한 곳(프로젝트, 분류 안 됨, 뺌)을 정한다 |
+| (앵커 없음) | app/main/inbox-setup.js | `ipcMain.handle('projects:sort-unsorted'` | 분류 안 된 작업을 분류하거나 목록에서 뺀다 |
 
 ### 조심할 곳
 - `app/lib/todos-input.js` 의 `function titleKey(` 와 `scripts/textclean.py` 의 `def title_key(` — @MX:WARN 후보. 이유: 두 함수의 제목 정규형이 어긋나면 앱이 가린 항목을 셸이 되살린다. 완전히 같지는 않다(코드 주석이 "근사"라고 적음).
@@ -57,7 +61,7 @@
 - `data/projects.txt`(셸, 줄 `태그|슬러그|제목`), `data/project-state.json`(앱, `{ "<태그/슬러그>": { status, doneAt?, title?, mergedInto? } }`).
 - 일지 줄은 4칸 `kind|중요도|태그|문장`, 날짜 파일에는 `@태그/슬러그 문장` 으로 적힌다.
 - 환경 변수: `MARU_DATA`, `MARU_HOME`(CLI 가 data 폴더를 찾는다). 앱 시험용 `MARU_APP_UI=project|day`(지어낸 프로젝트·일지).
-- 주요 IPC: `panels:get`, `quest:fill`, `todos:open|retry-fill|mark|undo`, `projects:detail|set-status|rename|merge|set-collapsed|reorder|continue`, `days:month|detail`.
+- 주요 IPC: `panels:get`, `quest:fill`, `todos:open|retry-fill|mark|undo`, `projects:detail|set-status|rename|merge|set-collapsed|reorder|continue|sort-unsorted`, `days:month|detail`.
 
 ## 시험
 - `bash scripts/test-todos.sh` 는 임시 폴더에서만 돈다(실제 홈과 `data/` 를 건드리지 않고, 진짜 claude 를 부르지 않는다). 보는 것: `apply_todos` 검증·무해화·정렬·7개 상한·merge 규칙·12줄 상한, `maru todo`, 완료 표시 거르기, 출처 세션 파일, 태그 일지와 기억 색인, 일지 보관, `dream.sh` 의 순서와 변조 검사, 프로젝트 레지스트리(`apply_projects`, `maru project list|add`, 200개 상한), 셸과 앱 파서 교차 검증(node).

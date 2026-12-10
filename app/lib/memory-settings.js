@@ -14,7 +14,7 @@ const {
 } = isNode ? require('./read-display') : globalThis.MaruLibParts;
 const {
   MEMV_FILES_MAX, MEM_FILE_RE, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_DIR_SCAN_MAX, parseMemoryFile, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX,
-  MEMV_TAG_EDGES_MAX, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, memvCut, MEMV_QUERY_MAX, projectRoot, PROJ_LOG_MAX, canMerge, relatedMemories, validDay,
+  MEMV_TAG_EDGES_MAX, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, memvCut, MEMV_QUERY_MAX, projectRoot, PROJ_LOG_MAX, canMerge, canSortInto, makeOwnerOf, relatedMemories, validDay,
   parseYm, hasOwn,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
 
@@ -430,35 +430,30 @@ function filterMemories(items, query, tag, texts) {
 }
 
 // 그 프로젝트(또는 분류 안 됨 묶음)에 속한 남은 일 -> [{ item, idx }] (idx = todos 배열 안의 위치)
-function projectOpenTodos({ summary, registry, state, todos }) {
-  const st = state || {};
-  const regKeys = new Set((registry || []).map((r) => r.key));
-  const ownerOf = (key) => { const r = projectRoot(st, key); return regKeys.has(r) ? r : (regKeys.has(key) ? key : null); };
-  const mineTodo = (t) => (summary.kind === 'project'
-    ? !!t.project && ownerOf(t.project) === summary.key
-    : t.tag === summary.tag && !(t.project && ownerOf(t.project)));
+function projectOpenTodos({ summary, registry, state, todos, sorted }) {
+  const ownerOf = makeOwnerOf(registry, state, sorted);
+  const want = summary.kind === 'project' ? summary.key : summary.tag;
+  const mineTodo = (t) => ownerOf(t.tag, t.project && t.project.startsWith(t.tag + '/') ? t.project.slice(t.tag.length + 1) : null, null) === want;
   const out = [];
   (Array.isArray(todos) ? todos : []).forEach((t, idx) => { if (mineTodo(t)) out.push({ item: t, idx }); });
   return out;
 }
 // 상세(요청 시): 요약 + 남은 일 + 작업 기록(최신 날짜 먼저, 최대 200) + 관련 기억 + 합치기 후보. 모두 원시 값(문자열·숫자)만.
-function buildProjectDetail({ summary, registry, entries, state, todos, memories, list, today }) {
-  const st = state || {};
-  const regKeys = new Set((registry || []).map((r) => r.key));
-  const ownerOf = (key) => { const r = projectRoot(st, key); return regKeys.has(r) ? r : (regKeys.has(key) ? key : null); };
-  const mine = (e) => (summary.kind === 'project'
-    ? !!e.slug && ownerOf(e.tag + '/' + e.slug) === summary.key
-    : e.tag === summary.tag && !(e.slug && ownerOf(e.tag + '/' + e.slug)));
+function buildProjectDetail({ summary, registry, entries, state, todos, memories, list, today, sorted }) {
+  const ownerOf = makeOwnerOf(registry, state, sorted);
+  const want = summary.kind === 'project' ? summary.key : summary.tag;
+  const mine = (e) => ownerOf(e.tag, e.slug, e.day) === want;
   const log = (entries || []).filter(mine)
     .sort((a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : a.time !== b.time ? (a.time < b.time ? 1 : -1) : a.seq - b.seq))
     .slice(0, PROJ_LOG_MAX).map((e) => ({ day: e.day, kind: e.kind, text: e.text }));
-  const open = projectOpenTodos({ summary, registry, state, todos }).map(({ item: t, idx }) => ({ title: t.title, importance: t.importance, idx, shown: todoKey(t), markable: todoMarkable(t) })).sort((a, b) => b.importance - a.importance || a.idx - b.idx);
+  const open = projectOpenTodos({ summary, registry, state, todos, sorted }).map(({ item: t, idx }) => ({ title: t.title, importance: t.importance, idx, shown: todoKey(t), markable: todoMarkable(t) })).sort((a, b) => b.importance - a.importance || a.idx - b.idx);
   const mergeTargets = summary.kind === 'project' && summary.status === 'open'
     ? (list || []).filter((x) => canMerge(list, summary.key, x.key)).map((x) => ({ key: x.key, title: x.title })) : [];
+  const sortTargets = summary.kind === 'unclassified' ? (list || []).filter((x) => canSortInto(list, summary.key, x.key)).map((x) => ({ key: x.key, title: x.title })) : []; // 분류 안 됨 -> 같은 카테고리의 열린 프로젝트
   return {
     key: summary.key, kind: summary.kind, tag: summary.tag, title: summary.title, status: summary.status, doneAt: summary.doneAt,
     lastDay: summary.lastDay, records: summary.records, needsCheck: summary.needsCheck,
-    todos: open, log, memories: relatedMemories(memories, summary.tag), mergeTargets,
+    todos: open, log, memories: relatedMemories(memories, summary.tag), mergeTargets, sortTargets,
   };
 }
 

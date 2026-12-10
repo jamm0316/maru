@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('maru', {
   setProjectStatus: (key, status) => ipcRenderer.invoke('projects:set-status', String(key).slice(0, 40), String(status).slice(0, 8)),
   renameProject: (key, title) => ipcRenderer.invoke('projects:rename', String(key).slice(0, 40), String(title).slice(0, 400)),
   mergeProject: (key, into) => ipcRenderer.invoke('projects:merge', String(key).slice(0, 40), String(into).slice(0, 40)),
+  sortUnsorted: (key, into) => ipcRenderer.invoke('projects:sort-unsorted', String(key).slice(0, 40), String(into || '').slice(0, 40)),
   continueProject: (id, key, shown) => ipcRenderer.invoke('projects:continue', String(id), String(key).slice(0, 40), String(shown).slice(0, 200)),
   // 달력 카드·하루 보기(읽기 전용): 'YYYY-MM' / 'YYYY-MM-DD' 문자열만 싣는다. main 이 다시 검증한다.
   getMonthDays: (ym) => ipcRenderer.invoke('days:month', String(ym).slice(0, 7)),

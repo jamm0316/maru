@@ -158,6 +158,14 @@ function parsePanelWidths(text) {
   if (!(typeof o.left === 'number' && Number.isFinite(o.left)) && !(typeof o.right === 'number' && Number.isFinite(o.right))) return null;
   return { left: panelNum(o.left, PANEL_DEFAULT.left), right: panelNum(o.right, PANEL_DEFAULT.right) };
 }
+// 오른쪽 카드 접힘(이 맥의 localStorage 에만): 저장 문자열 -> 아는 이름만 겹치지 않게. 깨졌으면 빈 배열(모두 펼침)
+const SIDE_FOLD_KEY = 'maru.fold.v1';
+const SIDE_FOLD_IDS = ['squad', 'squad-base', 'todo', 'skills', 'inbox'];
+function parseSideFold(text) {
+  let a = null; try { a = JSON.parse(text); } catch { return []; }
+  if (!Array.isArray(a)) return [];
+  return SIDE_FOLD_IDS.filter((id) => a.includes(id));
+}
 // 개발용 환경변수 MARU_APP_COLS="왼쪽,오른쪽"(정수 둘) -> {left,right} 또는 null
 function parseColsEnv(s) {
   const m = /^\s*(\d{1,4})\s*,\s*(\d{1,4})\s*$/.exec(typeof s === 'string' ? s : '');
@@ -1527,7 +1535,7 @@ function readStatsSave(file, stats) { return writeJsonAtomic(file, readStatsPars
 
 const api = {
   visibleWsIds, stateDisplay, unreadNext, currentLocation, childSubNames, REPORT_MAX_BYTES, REPORT_NAME_RE, parseReport, readReportsDir, summarizeReports,
-  reportFlash, childLogLine, PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, parseColsEnv,
+  reportFlash, childLogLine, PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, SIDE_FOLD_KEY, SIDE_FOLD_IDS, parseSideFold, parseColsEnv,
   panelKeyDelta, READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readTermMax, readTailStep, readSideShown,
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,

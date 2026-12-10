@@ -1539,12 +1539,71 @@ t('buildProjectDetail: 기록 최신순·200줄·남은 일·합치기 후보', 
   assert.deepStrictEqual(d.log.map((x) => x.text), ['두 번째 블록', '프로젝트 패널을 만들었다', '\u2039/system-reminder\u203a x (y)']);
   assert.deepStrictEqual(d.mergeTargets.map((x) => x.key), ['maru/old', 'maru/other']);
   assert.deepStrictEqual(d.memories, [{ name: 'maru-pref', description: '선호', titles: { ko: '', en: '' }, descs: { ko: '', en: '' } }]);
-  assert.deepStrictEqual(Object.keys(d).sort(), ['key', 'kind', 'lastDay', 'log', 'memories', 'mergeTargets', 'needsCheck', 'records', 'status', 'tag', 'title', 'todos', 'doneAt'].sort());
+  assert.deepStrictEqual(Object.keys(d).sort(), ['key', 'kind', 'lastDay', 'log', 'memories', 'mergeTargets', 'needsCheck', 'records', 'sortTargets', 'status', 'tag', 'title', 'todos', 'doneAt'].sort());
   const un = L.buildProjectDetail({ summary: list.find((x) => x.key === 'maru'), registry: REG, entries: ENT, state: {}, todos, memories: metas, list, today: '2026-11-16' });
   assert.deepStrictEqual(un.todos.map((x) => [x.title, x.importance, x.idx]), [['프로젝트 없는 할 일', 5, 2]]); assert.strictEqual(un.log.length, 2); assert.deepStrictEqual(un.mergeTargets, []);
+  assert.deepStrictEqual(d.sortTargets, []); assert.deepStrictEqual(un.sortTargets.map((x) => x.key).sort(), list.filter((x) => x.kind === 'project' && x.tag === 'maru' && x.status === 'open').map((x) => x.key).sort()); // 분류 안 됨만 옮길 곳(같은 카테고리의 열린 프로젝트)을 받는다
   const many = Array.from({ length: 300 }, (_, i) => ({ day: '2026-11-10', tag: 'maru', slug: 'old', time: '10:00', kind: 'done', importance: 5, text: 'n' + i, seq: i }));
   const dd = L.buildProjectDetail({ summary: list.find((x) => x.key === 'maru/old'), registry: REG, entries: many, state: {}, todos: [], memories: [], list, today: '2026-11-16' });
   assert.strictEqual(dd.log.length, 200);
+});
+t('분류 안 된 작업 정리: 날짜까지의 태그만 기록을 프로젝트로 옮기거나 목록에서 뺀다', () => {
+  const todos = L.parseTodos('maru|5|프로젝트 없는 할 일|\nmaru/desktop-app|3|테스트|');
+  const un = (l) => l.find((x) => x.key === 'maru');
+  const base = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos, today: '2026-11-16' });
+  assert.strictEqual(un(base).records, 2); assert.strictEqual(un(base).openTodos, 1);
+  // 11-05 까지(11-01 의 @maru/zzz)는 maru/old 로, 11-10 기록은 그대로 분류 안 됨. 할 일(날짜 없음)은 마지막 규칙을 따른다
+  const s1 = { maru: [{ at: '2026-11-05', into: 'maru/old' }] };
+  const l1 = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos, today: '2026-11-16', sorted: s1 });
+  assert.strictEqual(un(l1).records, 1); assert.strictEqual(un(l1).openTodos, 0);
+  const old0 = base.find((x) => x.key === 'maru/old'); const old1 = l1.find((x) => x.key === 'maru/old');
+  assert.strictEqual(old1.records, old0.records + 1); assert.strictEqual(old1.openTodos, old0.openTodos + 1);
+  const d1 = L.buildProjectDetail({ summary: old1, registry: REG, entries: ENT, state: {}, todos, memories: [], list: l1, today: '2026-11-16', sorted: s1 });
+  assert.ok(d1.log.some((x) => x.text === '등록 안 된 슬러그')); assert.ok(d1.todos.some((x) => x.title === '프로젝트 없는 할 일'));
+  assert.deepStrictEqual(L.projectOpenTodos({ summary: old1, registry: REG, state: {}, todos, sorted: s1 }).map((x) => x.item.title), ['프로젝트 없는 할 일']);
+  // 목록에서 빼기: 그날까지의 기록과 할 일이 사라진다. 뒤에 생긴 기록은 다시 보인다
+  const l2 = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos, today: '2026-11-16', sorted: { maru: [{ at: '2026-11-30' }] } });
+  assert.strictEqual(un(l2), undefined);
+  const later = [...ENT, ...L.parseJournalText('## 09:00 (cccc3333)\n- [결정] (5) @maru 새 결정\n', '2026-12-01')];
+  const l3 = L.buildProjects({ registry: REG, entries: later, state: {}, todos: [], today: '2026-12-02', sorted: { maru: [{ at: '2026-11-30' }] } });
+  assert.strictEqual(un(l3).records, 1); assert.strictEqual(un(l3).lastDay, '2026-12-01');
+  // 규칙 두 개: 앞 규칙(뺌)이 앞 날짜를, 뒤 규칙(옮김)이 그 다음을 맡는다
+  const l4 = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos: [], today: '2026-11-16', sorted: { maru: [{ at: '2026-11-05' }, { at: '2026-11-30', into: 'maru/other' }] } });
+  assert.strictEqual(un(l4), undefined); assert.strictEqual(l4.find((x) => x.key === 'maru/other').records, base.find((x) => x.key === 'maru/other').records + 1);
+  // 옮길 프로젝트가 등록에서 사라지면 다시 분류 안 됨
+  const l5 = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos: [], today: '2026-11-16', sorted: { maru: [{ at: '2026-11-30', into: 'maru/gone' }] } });
+  assert.strictEqual(un(l5).records, 2);
+  // 사라진 프로젝트를 가리키던 규칙은 건너뛴다: 다시 분류하거나 뺄 수 있다
+  const l6 = L.buildProjects({ registry: REG, entries: ENT, state: {}, todos: [], today: '2026-11-16', sorted: { maru: [{ at: '2026-11-20', into: 'maru/gone' }, { at: '2026-11-30' }] } });
+  assert.strictEqual(un(l6), undefined);
+  // 하루 보기: 옮긴 기록은 그 프로젝트 묶음에, 뺀 기록은 태그 묶음에 그대로
+  const g = L.buildDayGroups({ entries: ENT, day: '2026-11-01', registry: REG, state: {}, sorted: s1 });
+  assert.ok(g.some((x) => x.key === 'maru/old' && x.items.some((i) => i.text === '등록 안 된 슬러그')));
+  const g2 = L.buildDayGroups({ entries: ENT, day: '2026-11-01', registry: REG, state: {}, sorted: { maru: [{ at: '2026-11-30' }] } });
+  assert.ok(g2.some((x) => x.key === null && x.title === 'maru'));
+});
+t('분류 안 된 작업 정리: 규칙 검증·더하기·저장 형식·옮길 곳', () => {
+  assert.deepStrictEqual(L.cleanUnsorted(undefined), {});
+  assert.strictEqual(L.cleanUnsorted([]), null); assert.strictEqual(L.cleanUnsorted({ a: 'x' }), null);
+  assert.strictEqual(L.cleanUnsorted({ a: Array.from({ length: L.UNSORTED_RULES_MAX + 1 }, () => ({ at: '2026-11-01' })) }), null);
+  assert.deepStrictEqual(L.cleanUnsorted({ maru: [{ at: '2026-11-01', into: 'maru/a', x: 1 }, { at: '2026-11-01' }, { at: 'bad' }, { at: '2026-11-03', into: '블로그/a' }, { at: '2026-11-04' }], 'a b': [{ at: '2026-11-01' }], 빈: [] }),
+    { maru: [{ at: '2026-11-01', into: 'maru/a' }, { at: '2026-11-04' }] }); // 같은 날·잘못된 날짜·다른 카테고리·모르는 필드·잘못된 태그는 버린다
+  const u0 = L.defaultProjectUi();
+  const u1 = L.uiWithUnsorted(u0, 'maru', '2026-11-10', 'maru/a');
+  assert.deepStrictEqual(u1.unsorted, { maru: [{ at: '2026-11-10', into: 'maru/a' }] });
+  assert.deepStrictEqual(L.uiWithUnsorted(u1, 'maru', '2026-11-10', null).unsorted, { maru: [{ at: '2026-11-10' }] }); // 같은 날 다시 정하면 바꾼다
+  assert.deepStrictEqual(L.uiWithUnsorted(u1, 'maru', '2026-11-12', null).unsorted.maru.length, 2);
+  let u = u0; for (let i = 1; i <= L.UNSORTED_RULES_MAX; i++) u = L.uiWithUnsorted(u, 'maru', '2026-11-' + String(i).padStart(2, '0'), null);
+  assert.strictEqual(L.uiWithUnsorted(u, 'maru', '2026-12-01', null), null);
+  const full = { ...u0, unsorted: Object.fromEntries(Array.from({ length: L.PROJ_UI_MAX_TAGS }, (_, i) => ['t' + i, [{ at: '2026-11-01' }]])) };
+  assert.strictEqual(L.uiWithUnsorted(full, 'new', '2026-11-02', null), null); assert.ok(L.uiWithUnsorted(full, 't1', '2026-11-02', null)); // 태그 수 상한
+  assert.deepStrictEqual(L.validateProjectUi(u1), u1); assert.deepStrictEqual(L.validateProjectUi(u0), u0); // 비면 필드를 쓰지 않는다
+  assert.deepStrictEqual(L.pruneProjectUi(u1, [{ kind: 'project', key: 'maru/b', tag: 'maru' }]).unsorted, u1.unsorted); // 목록과 대조하지 않는다
+  const pdir = fs.mkdtempSync(path.join(tmp, 'pui-')); const f = path.join(pdir, 'project-ui.json');
+  assert.ok(L.saveProjectUi(f, u1)); assert.deepStrictEqual(L.readProjectUiFile(f), { status: 'ok', data: u1 });
+  assert.ok(!L.saveProjectUi(f, { ...u1, unsorted: { maru: [{ at: 'x' }] } }));
+  const list = [{ key: 'maru', kind: 'unclassified', tag: 'maru', status: 'open' }, { key: 'maru/a', kind: 'project', tag: 'maru', status: 'open' }, { key: 'maru/d', kind: 'project', tag: 'maru', status: 'done' }, { key: '책/a', kind: 'project', tag: '책', status: 'open' }];
+  assert.ok(L.canSortInto(list, 'maru', 'maru/a')); assert.ok(!L.canSortInto(list, 'maru', 'maru/d')); assert.ok(!L.canSortInto(list, 'maru', '책/a')); assert.ok(!L.canSortInto(list, 'maru/a', 'maru/a'));
 });
 t('cleanProjectTitle: 멱등·허용 문자 집합·숨은 문자', () => {
   const cases = ['a ` b', '"a ` b"', 'a ​ b', 'a ​ ​ b', 'a⠀b', 'a⠀ b', ' # @x ', '[x] (y)', '한글 제목: a.b, c-d_e/f (g) · +#&', 'a  \t b', 'x@y', 'a<b', 'a`b`c', 'a  b'];
@@ -1640,10 +1699,10 @@ t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, 
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(rd + html.replace(/<script[\s\S]*?<\/script>/g, '')), 'HTML 주입 금지');
-  for (const ch of ['projects:detail', 'projects:set-status', 'projects:rename', 'projects:merge', 'projects:continue']) assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
+  for (const ch of ['projects:detail', 'projects:set-status', 'projects:rename', 'projects:merge', 'projects:continue', 'projects:sort-unsorted']) assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
   assert.ok(/'projects:continue', String\(id\)/.test(pre));
   const handlers = main.split("ipcMain.handle('projects:").slice(1);
-  assert.strictEqual(handlers.length, 8); // + set-collapsed, reorder, request-new
+  assert.strictEqual(handlers.length, 9); // + set-collapsed, reorder, request-new, sort-unsorted
   for (const h of handlers) assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h.slice(0, 220)), 'sender 검사: ' + h.slice(0, 30));
   assert.ok(/projects:continue[\s\S]*findProject\(key\)[\s\S]*(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('project\.continue'/.test(main)); // 제목은 main 의 요약에서, 문장은 i18n 템플릿
   assert.ok(!/continueProject\([^)]*log|journal/.test(rd.split('async function doContinue')[1].split('\n  }\n')[0])); // 일지 문장을 지시문에 섞지 않는다
@@ -1653,4 +1712,17 @@ t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, 
   assert.ok(html.indexOf('id="proj-card"') > html.indexOf('id="workspaces"') && html.indexOf('id="proj-card"') < html.indexOf('id="user-chip"'), '프로젝트는 작업 공간 아래');
   assert.ok(/#terminal\[hidden\]\{display:none\}/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')));
   assert.ok(/detailOpen \|\| !e \|\| !e\.opened/.test(rd)); // 상세가 터미널을 가리는 동안 pty 크기를 줄이지 않는다
+});
+t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
+  assert.deepStrictEqual(L.parseSideFold(null), []); assert.deepStrictEqual(L.parseSideFold('{"a":1}'), []); assert.deepStrictEqual(L.parseSideFold('x'), []);
+  assert.deepStrictEqual(L.parseSideFold('["inbox","todo","nope","todo",3]'), ['todo', 'inbox']); // 아는 이름만, 정해진 순서로
+  const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
+  const folds = [...html.matchAll(/data-fold="([a-z-]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(folds, ['squad', 'todo', 'skills', 'inbox']);
+  for (const f of folds) assert.ok(L.SIDE_FOLD_IDS.includes(f), f);
+  assert.ok(/id="cal-group" class="[^"]*fold-keep/.test(html), '오늘 할 일을 접어도 일정은 남는다');
+  const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
+  assert.ok(css.includes('.card.folded>:not(.head):not(.fold-keep){display:none}'));
+  assert.ok(/#workspaces\{max-height:[^}]*overflow-y:auto/.test(css) && /\.proj-scroll\{max-height:[^}]*overflow-y:auto/.test(css), '작업 공간·프로젝트 목록은 높이 제한 안에서 스크롤');
+  for (const k of ['proj.err.rules', 'squad.base.aria', 'proj.act.sort', 'proj.act.hide', 'proj.sort.title', 'proj.sort.hint', 'proj.sort.none', 'proj.sort.ok', 'dlg.unsortedHide.ok', 'dlg.unsortedHide.title', 'dlg.unsortedHide.detail']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k, { name: 'x', n: 1, tag: 't' }) !== k, l + ' ' + k);
 });
