@@ -1425,7 +1425,7 @@
     const acts = $('pd-actions'); acts.replaceChildren();
     const btn = (label, fn, cls, k) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', fn); acts.append(b); return b; };
     if (d.kind === 'unclassified') { // 분류 안 된 작업: 마루가 기록마다 맞는 프로젝트를 찾아 나누거나(분류 안 된 작업 전체), 이 묶음을 목록에서 뺀다(일지 파일은 그대로)
-      const ab = btn(T('proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip');
+      const ab = btn(T(askSortBusy ? 'proj.sortAsk.running' : 'proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip'); ab.classList.add('pj-ask-sort'); ab.disabled = askSortBusy;
       btn(T('proj.act.hide'), hideUnsorted, '', 'hide');
       return;
     }
@@ -1483,18 +1483,28 @@
     $('pd-note').textContent = res && (res.ok || res.reason === 'cancel') ? '' : projErr(res); // 취소는 오류가 아니다
     await poll(); fetchDetail(false);
   }
-  // 마루에게 분류 맡기기: main 이 목록 파일을 쓰고 마루 입력줄(읽기 화면이면 입력창 위 띠)에 고정 문장을 채운다. Enter 는 사용자가
+  // 마루에게 분류 맡기기: 단추 한 번으로 main 이 뒤에서 분류를 돌리고(마루 대화·입력줄은 그대로), 끝나면 proj:sorted 로 결과가 온다. 도는 동안 단추는 「분류하는 중…」으로 멈춘다
   let askSortBusy = false;
+  function sortBtnState() {
+    document.querySelectorAll('.pj-ask-sort').forEach((b) => { b.disabled = askSortBusy; b.textContent = T(askSortBusy ? 'proj.sortAsk.running' : 'proj.act.askSort'); });
+  }
   async function askMaruSort() {
     if (askSortBusy || modalOpen()) return;
-    askSortBusy = true;
+    askSortBusy = true; sortBtnState();
     let res = null; try { res = await window.maru.askMaruSort(); } catch (x) { res = null; }
-    askSortBusy = false;
-    if (res && res.ok) { closeDetail(false); await syncWs(); if (res.held === true) readTa.focus(); else focusTerm(); projNote(T(res.held === true ? 'proj.sortAsk.held' : 'proj.sortAsk.ok', { n: res.n | 0 }), 8000); return; }
+    if (res && res.ok) { sortNote(T('proj.sortAsk.started', { n: res.n | 0 }), SORT_NOTE_MS); return; }
+    askSortBusy = res && res.reason === 'running'; sortBtnState();
     const reason = res && typeof res.reason === 'string' ? res.reason : 'fail';
-    $('pd-note').textContent = T(reason === 'empty' ? 'proj.sortAsk.empty' : reason === 'save' ? 'proj.err.save' : ['no-maru', 'not-ready', 'agent-busy', 'busy'].includes(reason) ? 'proj.new.err.' + reason : reason === 'no-term' ? 'proj.new.err.not-ready' : 'proj.new.err.fail');
+    sortNote(T(reason === 'empty' ? 'proj.sortAsk.empty' : reason === 'save' ? 'proj.err.save' : reason === 'running' ? 'proj.sortAsk.running' : 'proj.sortAsk.fail'), 10000);
   }
-  window.maru.onProjSorted((r) => { projNote(r.ok ? T('proj.sortAsk.done', { m: r.moved | 0, h: r.hidden | 0, s: r.skipped | 0 }) : T('proj.sortAsk.bad'), 10000); poll(); });
+  function sortNote(msg, ms) { projNote(msg, ms); if (detail && detail.kind === 'unclassified') $('pd-note').textContent = msg; } // 상세가 열려 있으면 그 안에도 보인다
+  const SORT_NOTE_MS = 330000; // main 의 실행 제한(5분)보다 조금 길게: 결과가 오면 바로 바뀐다
+  window.maru.onProjSorted((r) => {
+    askSortBusy = false; sortBtnState();
+    const k = r.ok ? ((r.added | 0) > 0 ? 'proj.sortAsk.doneNew' : 'proj.sortAsk.done') : r.reason === 'claude' ? 'proj.sortAsk.noClaude' : r.reason === 'none' ? 'proj.sortAsk.none' : r.reason === 'run' ? 'proj.sortAsk.fail' : 'proj.sortAsk.bad';
+    sortNote(T(k, { m: r.moved | 0, h: r.hidden | 0, s: r.skipped | 0, p: r.added | 0 }), 15000);
+    poll().then(() => { if (detail) fetchDetail(false); }); // 다 나눴으면 상세가 닫힌다
+  });
   async function hideUnsorted() {
     if (!detail || detail.kind !== 'unclassified') return;
     let res = null; try { res = await window.maru.sortUnsorted(detail.key, ''); } catch (x) { res = null; }

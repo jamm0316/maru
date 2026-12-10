@@ -7,7 +7,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Added
-- Projects: "Let Maru sort these" on an unsorted group. Maru reads each unsorted record and puts it into the project it fits. The app checks the answer before it applies it.
+- Projects: "Let Maru sort these" on an unsorted group. Maru reads each unsorted record and puts it into the project it fits. One press runs it in the background, without touching the chat or the input line. The app checks the answer before it applies it.
 
 ### Added
 - Projects: an unsorted group can be sorted into an open project of the same category, or removed from the list. Journal files stay as they are.
