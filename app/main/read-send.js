@@ -281,7 +281,7 @@ async function readSendChecked(w, text, gate, opts) {
     const c1 = readCtxOf(w, Date.now());
     const p1 = gate(c1); if (!p1.ok) return failPre(p1); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
     if (baseOf(c1)) return failPre({ ok: false, reason: reasonBase });
-    const paste = '\x1b[200~' + text + '\x1b[201~';
+    const paste = plain ? '\x1b[200~' + text + '\x1b[201~' : L.slashPaste(text); // 슬래시 명령은 첫 줄을 따로 넣는다(R8)
     const pasteAt = Date.now();
     WS.markIn(w, 'read');
     try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
@@ -435,7 +435,7 @@ async function readSendStopped(w, text, slash) {
     if (!s0 || s0.box !== 'empty' || s0.key) return { ok: false, reason: reasonScreen }; // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
     const p1 = gate(Date.now()); if (!p1.ok) return p1;
-    const paste = '\x1b[200~' + text + '\x1b[201~';
+    const paste = slash ? L.slashPaste(text) : '\x1b[200~' + text + '\x1b[201~'; // 슬래시 명령은 첫 줄을 따로 넣는다(R8)
     const pasteAt = Date.now();
     WS.markIn(w, 'read');
     try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
@@ -585,8 +585,7 @@ ipcMain.handle('read:send', async (e, arg) => {
   const c = L.readCleanSend(arg.text);
   if (!c.ok) return c;
   const slash = L.slashPathLike(c.text, cmdItemsOf(w)) ? null : L.slashCmdOf(c.text);
-  if (slash) { // 슬래시 명령: 한 줄만. 이름이 이 작업 공간의 명령 목록(main 이 구한 것)에 정확히 있을 때만 보낸다(허용 목록). 없으면 아무것도 쓰지 않고 거부. 화면을 확인하며 보내는 길로
-    if (c.text.includes('\n')) return { ok: false, reason: 'invalid' };
+  if (slash) { // 슬래시 명령: 여러 줄도 보낸다(둘째 줄부터는 인자, 붙여넣기는 L.slashPaste). 이름이 이 작업 공간의 명령 목록(main 이 구한 것)에 정확히 있을 때만 보낸다(허용 목록). 없으면 아무것도 쓰지 않고 거부. 화면을 확인하며 보내는 길로
     const word = /^\/(\S+)/.exec(c.text); // 첫 낱말 전체가 이름과 같아야 한다(`/clear/x` 거부)
     const modelPick = L.readModelCmd(c.text) !== null; // 모델 바꾸기(R46): `/model <별칭>` 한 줄만 목록 밖에서 받는다. 인자 없는 `/model`(선택 창)은 그대로 막는다
     if (!word || word[1].toLowerCase() !== slash || (!modelPick && !L.slashAllowed(slash, cmdItemsOf(w)))) return { ok: false, reason: 'slash-term' };

@@ -1151,6 +1151,7 @@ function promptBoxCheck(snap, text) {
     const oneLine = tl.length === 1;
     if (/^\[Pastedtext#\d+/.test(inner) && (!oneLine || Array.from(text).length >= PB_FOLD_MIN)) return { ok: true, why: 'folded' }; // 접힘 표시는 여러 줄이거나 800자 이상인 글에만
     if (oneLine) return inner === pbNoWs(text) ? { ok: true, why: 'same' } : no('mismatch'); // 한 줄 글: 공백을 뺀 전체가 같아야 한다(상자 안 줄바꿈은 이어 붙여 비교)
+    if (inner.startsWith(l1) && /^\[Pastedtext#\d+/.test(inner.slice(l1.length))) return { ok: true, why: 'folded' }; // 첫 줄 뒤에 접힌 나머지(슬래시 명령은 첫 줄을 따로 넣는다, slashPaste R8)
     const pre = Array.from(l1).length < 8 ? l1 + pbNoWs(tl[1]) : l1; // 여러 줄 글: 첫 줄 전체(8자 미만이면 둘째 줄까지)로 시작해야 한다
     return inner.startsWith(pre) ? { ok: true, why: 'prefix' } : no('mismatch');
   } catch { return no('shape'); }
