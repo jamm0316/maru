@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 렌더러 작업 공간 띠(#rail) 펼침·접힘 부분(renderer-side.js 다음, renderer.js 앞에 실린다)
 // @MX:SPEC docs/specs/app-shell.md
-  let railSaved = 'open'; let railPeek = false; let railStore = false; let railOvTimer = null; let railPeekWs = null; // railSaved: 저장값(maru.rail.v1). railPeek: 좁은 창(1100px 이하)에서 사용자가 지금 펼쳤는가(저장하지 않는다)
+  let railSaved = 'open'; let railPeek = false; let railStore = false; let railOvTimer = null; let railOpenTimer = null; let railPeekWs = null; // railSaved: 저장값(maru.rail.v1). railPeek: 좁은 창(1100px 이하)에서 사용자가 지금 펼쳤는가(저장하지 않는다)
   const wsRows = () => [...$('workspaces').querySelectorAll('.ws')]; // 묶음(.ws-grp) 안의 줄까지 화면 순서로
   const railExpanded = () => $('rail').classList.contains('open');
   function railPaint() {
@@ -13,7 +13,10 @@
   // @MX:SPEC docs/specs/app-shell.md
   function railApply() {
     const mode = Lib.railMode(window.innerWidth, railSaved, railPeek);
-    $('rail').classList.toggle('open', mode !== 'closed');
+    const rl = $('rail'); const opening = mode !== 'closed' && !rl.classList.contains('open');
+    rl.classList.toggle('open', mode !== 'closed');
+    if (opening) { rl.classList.add('opening'); clearTimeout(railOpenTimer); railOpenTimer = setTimeout(() => rl.classList.remove('opening'), 260); } // 이름 서서히 보이기는 펼치는 순간에만(목록을 다시 그릴 때 깜빡이지 않게)
+    else if (mode === 'closed') { clearTimeout(railOpenTimer); rl.classList.remove('opening'); }
     const app = $('app'); clearTimeout(railOvTimer);
     if (mode === 'overlay') app.classList.add('rail-ov');
     else if (app.classList.contains('rail-ov')) { // 층을 닫을 때: 폭이 줄어드는 동안은 층으로 남겨 무대를 밀지 않는다

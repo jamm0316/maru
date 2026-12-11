@@ -1698,13 +1698,13 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail .ws-grp .ws:hover:not(.active) .ws-main{background:var(--box2)}
 .rail.open{width:224px;align-items:stretch}
 .rail.open .rail-top{flex-direction:row;gap:10px;margin:0 8px 12px;padding:0 6px}
-.rail.open .rail-word{display:block;flex:1 1 auto;min-width:0;font-size:15px;font-weight:700;color:var(--ink);animation:rnIn 120ms 60ms both}
+.rail.open .rail-word{display:block;flex:1 1 auto;min-width:0;font-size:15px;font-weight:700;color:var(--ink)}
 .rail.open #workspaces{padding:0 8px;align-items:stretch}
 .rail.open .ws-grp{width:100%;border-radius:12px;align-items:stretch}
 .rail.open .ws{justify-content:flex-start}
 .rail.open .ws .ws-main.ws-main{width:100%;max-width:100%;height:36px;padding:0 6px;gap:10px;justify-content:flex-start;border-radius:8px}
 .rail.open .ws.kid .ws-main.ws-main{height:32px;padding-left:18px}
-.rail.open .ws-main .rn{display:block;flex:1 1 auto;min-width:0;font-size:13px;color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:rnIn 120ms 60ms both}
+.rail.open .ws-main .rn{display:block;flex:1 1 auto;min-width:0;font-size:13px;color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail.open .ws.unread .ws-main .rn{font-weight:600}
 .rail.open .ws-main:hover>.kbd,.rail.open .ws-main:focus-visible>.kbd{display:block;flex:none;font-size:11px;color:var(--mute);border:0;padding:0}
 .rail.open .ws-badge{left:auto;right:6px;bottom:auto;top:50%;transform:translateY(-50%)}
@@ -1724,7 +1724,8 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .app.rail-ov::before{content:'';flex:none;width:64px}
 .app.rail-ov>.rail{position:absolute;left:0;top:0;bottom:0;z-index:8;background:var(--panel);box-shadow:var(--shadow-1)}
 @keyframes rnIn{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){.rail{transition:none}.rail.open .rn,.rail.open .rail-word{animation:none}}
+.rail.open.opening .rail-word,.rail.open.opening .ws-main .rn,.rail.open.opening .rail-btn .rb-l{animation:rnIn 120ms 60ms both} /* 띠를 펼치는 순간에만 이름을 서서히 보인다. 늘 걸어 두면 작업 공간 목록을 다시 그릴 때마다(전환·상태 변화) 새 행의 이름이 60ms 숨었다 나타나 깜빡인다 */
+@media (prefers-reduced-motion:reduce){.rail{transition:none}.rail.open.opening .ws-main .rn,.rail.open.opening .rail-word,.rail.open.opening .rail-btn .rb-l{animation:none}}
 .wg.hl{border-color:var(--ink)}
 .center{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;min-height:0}
 .head56{height:56px;flex:none;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 24px;border-bottom:1px solid var(--line);min-width:0}
@@ -1890,5 +1891,5 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail.open>#ws-add{margin-top:6px}
 .rail.open>#ws-add .rb-i,.rail.open>#ws-past svg{flex:none;width:28px;font-size:18px}
 .rail.open>#ws-past svg{height:16px}
-.rail.open .rail-btn .rb-l{display:block;flex:1 1 auto;min-width:0;font-size:13px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;animation:rnIn 120ms 60ms both}
+.rail.open .rail-btn .rb-l{display:block;flex:1 1 auto;min-width:0;font-size:13px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail.open>#ws-add:hover:not(:disabled),.rail.open>#ws-past:hover{color:var(--ink)}

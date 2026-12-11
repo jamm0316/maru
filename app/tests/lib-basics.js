@@ -1787,6 +1787,12 @@ t('새 시작 화면: startVisible 판정, startExamples 목록, 문구 짝, 화
   const rd = srcText('renderer/renderer.js'); assert.ok(/readTa\.value = T\(ex\.key\); readFitTa\(\); readSendNow\(\)/.test(rd), '예시는 입력창에 넣고 같은 보내기 함수를 부른다');
   assert.ok(!/wgUserOpen/.test(rd) && /const wgShownNow = \(id\) => !!\(wgRes\[id\] && wgRes\[id\]\.open\);/.test(rd) && /wgShownNow\(d\.id\)/.test(rd), '시작 화면에서도 저장된 위젯을 숨기지 않는다');
 });
+t('띠 이름 서서히 보이기는 펼치는 순간에만(전환 때 깜빡임 없음)', () => {
+  const css = srcText('renderer/style.css'); const rail = srcText('renderer/renderer-rail.js');
+  for (const m of css.matchAll(/([^{}]*)\{[^{}]*animation:rnIn[^{}]*\}/g)) for (const sel of m[1].split(',')) assert.ok(/\.rail\.open\.opening /.test(sel.trim()), '늘 걸린 rnIn: ' + sel.trim());
+  assert.ok(/animation:rnIn/.test(css));
+  assert.ok(/rl\.classList\.add\('opening'\)/.test(rail) && /rl\.classList\.remove\('opening'\)/.test(rail));
+});
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
   const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');
   const uiList = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main); // 패키징 빌드에서는 무시
