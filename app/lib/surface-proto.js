@@ -3,6 +3,14 @@
 // @MX:SPEC docs/specs/live-surface.md
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
+// 기존 화면 블록(surface-talk)의 한도·정규화 함수를 그대로 쓴다. surface-talk 는 이 파일보다 앞 순서다
+const {
+  SURF_STAT_LABEL_MAX, SURF_STAT_VALUE_MAX, SURF_STAT_NOTE_MAX, SURF_KV_KEY_MAX, SURF_KV_VALUE_MAX, SURF_BAR_TEXT_MAX,
+  SURF_CARD_TITLE_MAX, SURF_CARD_DESC_MAX, SURF_CARD_TAG_MAX, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX,
+  SURF_NOTE_TEXT_MAX, SURF_WARN_COND_MAX, SURF_TABLES_MAX, SURF_TABLE_COLS, SURF_TABLE_ROWS, SURF_CELL_MAX, SURF_TITLE_MAX,
+  SURF_UNIT_MAX, SURF_PTS_MAX, SURF_PTS_MIN, SURF_NUMTEXT_MAX, SURF_NUM_ABS_MAX, SURF_RANGE_MAX, SURF_STRIP_MAX,
+  SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX, SURF_LABELS_MAX, surfNum, surfIcon, surfTrend, surfCheckState, surfAxis, surfLabelIdx,
+} = isNode ? require('./surface-talk') : globalThis.MaruLibParts;
 
 const SURFP_ID_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 const SURFP_LINE_MAX = 65536; // 한 줄 상한(문자 수)
@@ -15,7 +23,14 @@ const SURFP_LABEL_MAX = 80;
 const SURFP_NOTE_MAX = 120;
 const SURFP_TEXT_MAX = 300;
 const SURFP_STATES = ['wait', 'run', 'ok', 'fail', 'skip'];
-const SURFP_KINDS = ['steps', 'note'];
+const SURFP_KINDS = ['steps', 'note', 'stat', 'kv', 'bar', 'card', 'check', 'warn', 'table', 'chart', 'range', 'strip'];
+const SURFP_GRAPHS_MAX = 3; // 서피스당 그래프(chart)
+const SURFP_LIST_KINDS = ['check', 'range', 'strip']; // 항목 목록 부품(patch 는 부품id.항목id)
+// patch 가 바꾸는 필드(얕게). 목록 부품은 항목 필드. table·chart 는 patch 대신 put 으로 통째 교체한다
+const SURFP_SET_FIELDS = {
+  stat: ['value', 'note', 'trend', 'label'], kv: ['value', 'label'], bar: ['value', 'max', 'label'], card: ['title', 'desc', 'tag'], warn: ['text', 'cond'],
+  check: ['state', 'label', 'why'], range: ['label', 'low', 'high', 'icon'], strip: ['head', 'value', 'small', 'icon'],
+};
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 // 글자 한도(UTF-16): 공백을 줄이고 max 로 자른다. 서로게이트 쌍을 가르지 않는다.
@@ -58,12 +73,138 @@ function surfOpParse(line) {
   return null;
 }
 
+// 글 칸: 문자열과 유한한 수만 받는다(수는 글로 바꾼다). 나머지는 빈 글
+function surfpTxt(v, max) { return typeof v === 'number' && Number.isFinite(v) ? surfpFit(String(v), max) : surfpFit(v, max); }
+// 수 칸: 수 또는 엄격한 십진수 글(surfNum 과 같은 규칙, 절댓값 1e12 이하). 아니면 NaN
+function surfpNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && Math.abs(v) <= SURF_NUM_ABS_MAX ? (v === 0 ? 0 : v) : NaN;
+  return surfNum(v);
+}
+// 길면 끝에 … 를 붙여 max 를 넘지 않게(strip 값)
+function surfpDots(v, max) {
+  const s = surfpTxt(v, 100000);
+  return s.length <= max ? s : surfpFit(s, max - 1) + '…';
+}
+
+// 목록 부품(check·range·strip)의 항목 하나를 정리한다(id·필수 칸이 틀리면 null). patch 도 이 함수로 다시 정리한다
+function surfpItem(kind, it) {
+  if (!isObj(it) || !idOk(it.id)) return null;
+  if (kind === 'check') {
+    const state = surfCheckState(it.state); const label = surfpFit(it.label, SURF_CHECK_ITEM_MAX);
+    if (!state || !label) return null;
+    const o = { id: it.id, state, label }; const why = surfpFit(it.why, SURF_CHECK_BASIS_MAX);
+    if (why) o.why = why;
+    return o;
+  }
+  if (kind === 'range') {
+    const label = surfpFit(it.label, SURF_STAT_LABEL_MAX); const low = surfpNum(it.low); const high = surfpNum(it.high);
+    if (!label || Number.isNaN(low) || Number.isNaN(high)) return null;
+    const o = { id: it.id, label, low, high }; const ic = surfIcon(it.icon);
+    if (ic) o.icon = ic;
+    return o;
+  }
+  const head = surfpFit(it.head, SURF_STAT_LABEL_MAX); const value = surfpDots(it.value, SURF_STRIP_VALUE_MAX);
+  if (!head || !value) return null;
+  const o = { id: it.id, head, value }; const small = surfpFit(it.small, SURF_STRIP_SUB_MAX); const ic = surfIcon(it.icon);
+  if (small) o.small = small;
+  if (ic) o.icon = ic;
+  return o;
+}
+
+// 단일 값 부품 정리(stat·kv·bar·card·warn). 필수 칸이 비거나 틀리면 null
+function surfpSingle(p) {
+  const o = { id: p.id, t: p.t };
+  if (p.t === 'stat') {
+    const label = surfpTxt(p.label, SURF_STAT_LABEL_MAX); const value = surfpTxt(p.value, SURF_STAT_VALUE_MAX);
+    if (!label || !value) return null;
+    o.label = label; o.value = value;
+    const note = surfpTxt(p.note, SURF_STAT_NOTE_MAX); const tr = surfTrend(p.trend);
+    if (note) o.note = note;
+    if (tr) o.trend = tr;
+  } else if (p.t === 'kv') {
+    const label = surfpTxt(p.label, SURF_KV_KEY_MAX); const value = surfpTxt(p.value, SURF_KV_VALUE_MAX);
+    if (!label || !value) return null;
+    o.label = label; o.value = value;
+  } else if (p.t === 'bar') {
+    const label = surfpTxt(p.label, SURF_STAT_LABEL_MAX); const value = surfpNum(p.value); const max = surfpNum(p.max);
+    if (!label || Number.isNaN(value) || Number.isNaN(max) || !(max > 0)) return null;
+    o.label = label; o.value = Math.min(Math.max(value, 0), max); o.max = max;
+  } else if (p.t === 'card') {
+    const title = surfpTxt(p.title, SURF_CARD_TITLE_MAX);
+    if (!title) return null;
+    o.title = title;
+    const desc = surfpTxt(p.desc, SURF_CARD_DESC_MAX); const tag = surfpTxt(p.tag, SURF_CARD_TAG_MAX);
+    if (desc) o.desc = desc;
+    if (tag) o.tag = tag;
+  } else {
+    const text = surfpTxt(p.text, SURF_NOTE_TEXT_MAX);
+    if (!text) return null;
+    o.text = text;
+    const cond = surfpTxt(p.cond, SURF_WARN_COND_MAX);
+    if (cond) o.cond = cond;
+  }
+  return o;
+}
+
+function surfpTable(p, store) {
+  if (!Array.isArray(p.head) || !p.head.length || !Array.isArray(p.rows)) return null;
+  const head = p.head.slice(0, SURF_TABLE_COLS).map((c) => surfpTxt(c, SURF_CELL_MAX));
+  if (!head.some(Boolean)) return null;
+  if (p.head.length > SURF_TABLE_COLS || p.rows.length > SURF_TABLE_ROWS) store.dropped += 1;
+  const rows = [];
+  for (const r of p.rows.slice(0, SURF_TABLE_ROWS)) {
+    if (!Array.isArray(r)) { store.dropped += 1; continue; }
+    rows.push(head.map((_, k) => surfpTxt(r[k], SURF_CELL_MAX)));
+  }
+  const o = { id: p.id, t: 'table', head, rows };
+  const title = surfpFit(p.title, SURF_TITLE_MAX);
+  if (title) o.title = title;
+  if (Array.isArray(p.align)) {
+    const al = head.map((_, k) => (p.align[k] === 'left' || p.align[k] === 'right' || p.align[k] === 'center' ? p.align[k] : null));
+    if (al.some(Boolean)) o.align = al;
+  }
+  return o;
+}
+
+// 그래프: 점의 값이 수가 아니면 글로 남기고, 그리는 쪽(surfLiveView)이 표로 대신 그린다(surface-block R9)
+function surfpChart(p, store) {
+  if ((p.kind !== 'line' && p.kind !== 'bars') || !Array.isArray(p.points)) return null;
+  if (p.points.length > SURF_PTS_MAX) store.dropped += 1;
+  const points = [];
+  for (const q of p.points.slice(0, SURF_PTS_MAX)) {
+    const label = isObj(q) ? surfpFit(q.label, SURF_STAT_LABEL_MAX) : '';
+    if (!label) { store.dropped += 1; continue; }
+    const n = surfpNum(q.value);
+    points.push({ label, value: Number.isNaN(n) ? surfpTxt(q.value, SURF_NUMTEXT_MAX) : n });
+  }
+  if (!points.length) return null;
+  const o = { id: p.id, t: 'chart', kind: p.kind, points };
+  const title = surfpFit(p.title, SURF_TITLE_MAX); const unit = surfpFit(p.unit, SURF_UNIT_MAX);
+  if (title) o.title = title;
+  if (unit) o.unit = unit;
+  return o;
+}
+
 // 부품 하나를 정리한다(모르는 종류·id 형식 오류면 null). 항목 위반은 dropped 로 센다.
 function surfpPart(p, store) {
   if (!isObj(p) || !idOk(p.id)) return null;
   if (p.t === 'note') {
     const text = surfpFit(p.text, SURFP_TEXT_MAX);
     return text ? { id: p.id, t: 'note', text } : null;
+  }
+  if (p.t === 'stat' || p.t === 'kv' || p.t === 'bar' || p.t === 'card' || p.t === 'warn') return surfpSingle(p);
+  if (p.t === 'table') return surfpTable(p, store);
+  if (p.t === 'chart') return surfpChart(p, store);
+  if (SURFP_LIST_KINDS.includes(p.t)) {
+    if (!Array.isArray(p.items)) return null;
+    const max = p.t === 'check' ? SURF_CHECKS_MAX : p.t === 'range' ? SURF_RANGE_MAX : SURF_STRIP_MAX;
+    const list = []; const seen = new Set();
+    for (const raw of p.items) {
+      const it = surfpItem(p.t, raw);
+      if (!it || seen.has(it.id) || list.length >= max) { store.dropped += 1; continue; }
+      seen.add(it.id); list.push(it);
+    }
+    return list.length ? { id: p.id, t: p.t, items: list } : null;
   }
   if (p.t !== 'steps' || !Array.isArray(p.items)) return null;
   const items = [];
@@ -94,6 +235,8 @@ function surfpPut(store, op) {
   for (const raw of op.parts) {
     const p = surfpPart(raw, store);
     if (!p) { store.dropped += 1; continue; }
+    const cap = p.t === 'chart' ? SURFP_GRAPHS_MAX : p.t === 'table' ? SURF_TABLES_MAX : 0; // 그래프 3, 표 12 (같은 id 를 바꾸는 것은 세지 않는다)
+    if (cap && parts.filter((x) => x.t === p.t && x.id !== p.id).length >= cap) { store.dropped += 1; continue; }
     const at = parts.findIndex((x) => x.id === p.id);
     if (at >= 0) parts[at] = p;
     else if (parts.length >= SURFP_PARTS_MAX) { store.dropped += 1; continue; }
@@ -111,7 +254,7 @@ function surfpPut(store, op) {
 function surfpPatch(store, op) {
   const sf = store.surfaces.find((x) => x.s === op.s);
   if (!sf) { store.dropped += 1; return false; }
-  const parts = sf.parts.map((p) => (p.t === 'steps' ? Object.assign({}, p, { items: p.items.map((i) => Object.assign({}, i)) }) : Object.assign({}, p)));
+  const parts = sf.parts.map((p) => (Array.isArray(p.items) ? Object.assign({}, p, { items: p.items.map((i) => Object.assign({}, i)) }) : Object.assign({}, p)));
   let changed = false;
   for (const pt of op.patches.slice(0, SURFP_PATCHES_MAX)) {
     if (!isObj(pt) || typeof pt.id !== 'string' || !isObj(pt.set)) { store.dropped += 1; continue; }
@@ -120,6 +263,22 @@ function surfpPatch(store, op) {
     const part = parts.find((x) => x.id === ids[0]);
     if (!part) { store.dropped += 1; continue; }
     const set = pt.set;
+    if (SURFP_SET_FIELDS[part.t]) { // 새 부품: 허용 필드만 얕게 바꾼 뒤 다시 정리한다. 틀리면 그 patch 항목만 버린다
+      const pick = {}; for (const f of SURFP_SET_FIELDS[part.t]) if (Object.prototype.hasOwnProperty.call(set, f)) pick[f] = set[f];
+      if (!Object.keys(pick).length) { store.dropped += 1; continue; } // 허용 필드가 하나도 없다
+      if (ids.length === 2) {
+        const at = SURFP_LIST_KINDS.includes(part.t) ? part.items.findIndex((x) => x.id === ids[1]) : -1;
+        const ni = at >= 0 ? surfpItem(part.t, Object.assign({}, part.items[at], pick)) : null;
+        if (!ni) { store.dropped += 1; continue; }
+        part.items[at] = ni; changed = true;
+      } else {
+        const np = SURFP_LIST_KINDS.includes(part.t) ? null : surfpSingle(Object.assign({}, part, pick));
+        if (!np) { store.dropped += 1; continue; }
+        parts[parts.indexOf(part)] = np; changed = true;
+      }
+      continue;
+    }
+    if (part.t === 'table' || part.t === 'chart') { store.dropped += 1; continue; } // 통째 교체는 put 으로
     if (ids.length === 2) {
       const it = part.t === 'steps' ? part.items.find((x) => x.id === ids[1]) : null;
       if (!it) { store.dropped += 1; continue; }
@@ -217,9 +376,56 @@ function surfFreeze(snap) {
   return out;
 }
 
+const surfpCell = (v) => (v ? [{ s: 'text', v }] : []);
+// @MX:ANCHOR [surfp-view] 정리된 JSON 부품을 기존 화면 블록(surfaceParse)이 내는 부품 객체로 바꾼다(어댑터). 렌더러가 readSurfPart 를 그대로 쓰게 한다
+// @MX:SPEC docs/specs/live-surface.md
+// steps·note 와 모르는 종류는 null(렌더러가 따로 그린다). 부품마다 독립이라 stat 하나는 stats 묶음 하나, 연달은 부품을 합치지 않는다
+function surfLiveView(p) {
+  if (!isObj(p) || !idOk(p.id)) return null;
+  const t = p.t;
+  if (t === 'stat') {
+    const it = { label: p.label, value: p.value, note: p.note || '' };
+    if (surfTrend(p.trend)) it.trend = surfTrend(p.trend);
+    return { t: 'stats', items: [it] };
+  }
+  if (t === 'kv') return { t: 'kv', items: [{ k: p.label, v: p.value }] };
+  if (t === 'bar') {
+    if (!(p.max > 0) || !Number.isFinite(p.value)) return null;
+    return { t: 'bars', items: [{ label: p.label, value: Math.min(Math.max(p.value, 0), p.max), max: p.max, text: surfpFit(String(p.value) + '/' + String(p.max), SURF_BAR_TEXT_MAX) }] };
+  }
+  if (t === 'card') return { t: 'cards', items: [{ title: p.title, desc: p.desc || '', tag: p.tag || '' }] };
+  if (t === 'warn') { const o = { t: 'note', kind: 'warn', text: p.text }; if (p.cond) o.cond = p.cond; return o; }
+  if (t === 'check') return Array.isArray(p.items) && p.items.length ? { t: 'checks', items: p.items.map((i) => ({ state: i.state, item: i.label, basis: i.why || '' })) } : null;
+  if (t === 'strip') return Array.isArray(p.items) && p.items.length ? { t: 'strips', items: p.items.map((i) => ({ head: i.head, value: i.value, sub: i.small || '', icon: i.icon || '' })) } : null;
+  if (t === 'range') {
+    if (!Array.isArray(p.items) || !p.items.length) return null;
+    const items = p.items.map((i) => {
+      const sw = i.low > i.high; const lo = sw ? i.high : i.low; const hi = sw ? i.low : i.high;
+      return { name: i.label, low: lo, high: hi, lowText: surfpFit(String(lo), SURF_NUMTEXT_MAX), highText: surfpFit(String(hi), SURF_NUMTEXT_MAX), icon: i.icon || '' };
+    });
+    return { t: 'ranges', items, min: Math.min(...items.map((x) => x.low)), max: Math.max(...items.map((x) => x.high)) };
+  }
+  if (t === 'table') {
+    if (!Array.isArray(p.head) || !Array.isArray(p.rows)) return null;
+    const o = { t: 'table', title: p.title || '', align: p.head.map((_, k) => (Array.isArray(p.align) && p.align[k]) || null), head: p.head.map(surfpCell), rows: p.rows.map((r) => p.head.map((_, k) => surfpCell(r[k]))) };
+    return o;
+  }
+  if (t === 'chart') {
+    if (!Array.isArray(p.points) || !p.points.length) return null;
+    const title = p.title || ''; const unit = p.unit || '';
+    const nums = p.points.map((q) => q.value);
+    if (p.points.length >= SURF_PTS_MIN && nums.every((n) => typeof n === 'number' && Number.isFinite(n))) { // 값이 모두 수일 때만 그래프. 아니면 같은 데이터를 표로(R9)
+      const points = p.points.map((q) => ({ name: q.label, value: q.value, text: surfpFit(String(q.value), SURF_NUMTEXT_MAX) }));
+      return { t: 'chart', kind: p.kind, title, unit, points, axis: surfAxis(nums, p.kind === 'bars'), labels: surfLabelIdx(points.length, SURF_LABELS_MAX) };
+    }
+    return { t: 'chart', kind: p.kind, title, unit, fallback: true, rows: p.points.map((q) => [q.label, surfpFit(String(q.value), SURF_CELL_MAX)]) };
+  }
+  return null;
+}
+
 const api = {
-  SURFP_ID_RE, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS,
-  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze,
+  SURFP_ID_RE, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
+  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfLiveView,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

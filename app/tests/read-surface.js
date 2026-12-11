@@ -1887,3 +1887,91 @@ t('surfOpsOf: 글에 "hello" 가 든 put 은 경계가 아니다. 모르는 부�
   assert.strictEqual(st.surfaces.length, 0);
   assert.strictEqual(st.dropped, 1);
 });
+// ---- 살아 있는 읽기 화면 2단계: 기존 화면 블록 부품(stat·kv·bar·card·check·warn·table·chart·range·strip) ----
+const LP = (st, parts, s) => L.surfApply(st, { op: 'put', s: s || 'a', at: 1, parts });
+t('surfLiveView: JSON 부품이 surfaceParse 가 내는 같은 부품 객체가 된다(어댑터)', () => {
+  const st = { surfaces: [], dropped: 0 };
+  LP(st, [{ id: 's', t: 'stat', label: '시험', value: '3', note: 'n', trend: 'up' }, { id: 'k', t: 'kv', label: '키', value: '값' }, { id: 'b', t: 'bar', label: 'x', value: 3, max: 10 },
+    { id: 'c', t: 'card', title: '제목', desc: '설명', tag: '안전' }, { id: 'ck', t: 'check', items: [{ id: 'i', state: 'ok', label: '항목', why: '근거' }] }, { id: 'w', t: 'warn', text: '결과', cond: '조건' },
+    { id: 't', t: 'table', title: 'T', head: ['a', 'b'], rows: [['1', '2']], align: [null, 'right'] }, { id: 'g', t: 'chart', kind: 'line', title: 'T', unit: '초', points: [{ label: 'a', value: 1 }, { label: 'b', value: 2.5 }] },
+    { id: 'r', t: 'range', items: [{ id: 'i', label: 'x', low: 5, high: 2, icon: 'sun' }] }, { id: 'p', t: 'strip', items: [{ id: 'i', head: '머리', value: '값', small: '작게', icon: 'star' }] }]);
+  assert.strictEqual(st.surfaces[0].parts.length, 10); assert.strictEqual(st.dropped, 0);
+  const src = ['stat: 시험 | 3 | n | up', 'kv: 키 | 값', 'bar: x | 3/10', 'card: 제목 | 설명 | 안전', 'check: ok | 항목 | 근거', 'warn: 결과 | 조건', 'table: T', '| a | b |', '|---|--:|', '| 1 | 2 |',
+    'line: T | 초', '- a | 1', '- b | 2.5', 'range: x | 5 | 2 | sun', 'strip: 머리 | 값 | 작게 | star'].join('\n');
+  const want = L.surfaceParse(src).parts;
+  assert.deepStrictEqual(st.surfaces[0].parts.map((p) => L.surfLiveView(p)), want);
+  assert.strictEqual(L.surfLiveView({ id: 'n', t: 'note', text: 'x' }), null); assert.strictEqual(L.surfLiveView({ id: 'n', t: 'steps', items: [] }), null);
+});
+t('새 부품 정규화: 필수 칸이 비면 버리고, 글자·개수 한도는 기존 블록과 같다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  LP(st, [{ id: 'a', t: 'stat', label: 'x' }, { id: 'b', t: 'bar', label: 'x', value: 1, max: 0 }, { id: 'c', t: 'check', items: [{ id: 'i', state: 'maybe', label: 'x' }] }, { id: 'd', t: 'range', items: [{ id: 'i', label: 'x', low: 'a', high: 2 }] },
+    { id: 'e', t: 'table', head: [], rows: [] }, { id: 'f', t: 'chart', kind: 'pie', points: [{ label: 'a', value: 1 }] }, { id: 'g', t: 'warn', text: '' }, { id: 'h', t: 'card' }]);
+  assert.strictEqual(st.surfaces.length, 0, '하나도 못 만들면 서피스도 없다'); assert.strictEqual(st.dropped >= 8, true);
+  const s2 = { surfaces: [], dropped: 0 };
+  LP(s2, [{ id: 'a', t: 'stat', label: 'ㄱ'.repeat(40), value: 'v'.repeat(30), note: 'n'.repeat(60), trend: 'sideways' }, { id: 'k', t: 'kv', label: 'k'.repeat(40), value: 'v'.repeat(300) }, { id: 'c', t: 'card', title: 't'.repeat(50), desc: 'd'.repeat(200), tag: 'g'.repeat(30) },
+    { id: 'w', t: 'warn', text: 'w'.repeat(400), cond: 'c'.repeat(200) }, { id: 'b', t: 'bar', label: 'x', value: 15, max: 10 }, { id: 'p', t: 'strip', items: [{ id: 'i', head: 'h', value: 'v'.repeat(80), small: 's'.repeat(200), icon: 'nope' }] }]);
+  const P = Object.fromEntries(s2.surfaces[0].parts.map((p) => [p.id, p]));
+  assert.deepStrictEqual([P.a.label.length, P.a.value.length, P.a.note.length, 'trend' in P.a], [30, 20, 40, false]);
+  assert.deepStrictEqual([P.k.label.length, P.k.value.length], [30, 200]); assert.deepStrictEqual([P.c.title.length, P.c.desc.length, P.c.tag.length], [40, 160, 24]);
+  assert.deepStrictEqual([P.w.text.length, P.w.cond.length], [300, 120]); assert.strictEqual(P.b.value, 10, '막대 값은 0~max 로 맞춘다');
+  assert.strictEqual(P.p.items[0].value.length, 60); assert.ok(P.p.items[0].value.endsWith('…')); assert.strictEqual(P.p.items[0].small.length, 120); assert.ok(!('icon' in P.p.items[0]), '목록 밖 아이콘은 뺀다');
+  const s3 = { surfaces: [], dropped: 0 };
+  LP(s3, [{ id: 'c', t: 'check', items: Array.from({ length: 45 }, (_, i) => ({ id: 'i' + i, state: 'ok', label: 'L' })) }, { id: 'r', t: 'range', items: Array.from({ length: 45 }, (_, i) => ({ id: 'i' + i, label: 'L', low: 0, high: 1 })) },
+    { id: 't', t: 'table', head: Array.from({ length: 10 }, (_, i) => 'h' + i), rows: Array.from({ length: 120 }, () => ['x']) }]);
+  assert.deepStrictEqual(s3.surfaces[0].parts.map((p) => (p.items ? p.items.length : p.rows.length)), [40, 40, 100]); assert.strictEqual(s3.surfaces[0].parts[2].head.length, 8);
+  assert.strictEqual(s3.dropped, 5 + 5 + 1);
+});
+t('그래프: 서피스당 3개, 값이 수가 아니거나 점이 모자라면 표로 대신 그린다(R9)', () => {
+  const st = { surfaces: [], dropped: 0 }; const pts = (v) => v.map((x, i) => ({ label: 'p' + i, value: x }));
+  LP(st, [1, 2, 3, 4].map((n) => ({ id: 'g' + n, t: 'chart', kind: n % 2 ? 'line' : 'bars', title: 'T', points: pts([1, 2]) })));
+  assert.deepStrictEqual(st.surfaces[0].parts.map((p) => p.id), ['g1', 'g2', 'g3']); assert.strictEqual(st.dropped, 1);
+  LP(st, [{ id: 'g1', t: 'chart', kind: 'bars', title: 'T2', points: pts([4, 5]) }]); assert.strictEqual(st.surfaces[0].parts.length, 3, '같은 id 교체는 개수를 늘리지 않는다');
+  const v = (p) => L.surfLiveView(p);
+  assert.ok(v({ id: 'a', t: 'chart', kind: 'line', points: pts([1, 2]) }).axis);
+  const f = v({ id: 'a', t: 'chart', kind: 'line', title: 'T', points: pts([1, 'abc']) }); assert.strictEqual(f.fallback, true); assert.deepStrictEqual(f.rows, [['p0', '1'], ['p1', 'abc']]);
+  assert.strictEqual(v({ id: 'a', t: 'chart', kind: 'line', points: pts([1]) }).fallback, true, '점 하나');
+  assert.strictEqual(v({ id: 'a', t: 'chart', kind: 'line', points: pts(['1,5', '2']) }).fallback, true, '쉼표 숫자');
+  const s2 = { surfaces: [], dropped: 0 }; LP(s2, [{ id: 'g', t: 'chart', kind: 'line', points: pts(['3', 1e13, 2]) }]);
+  assert.deepStrictEqual(s2.surfaces[0].parts[0].points.map((q) => q.value), [3, '10000000000000', 2].map((x, i) => (i === 1 ? s2.surfaces[0].parts[0].points[1].value : x)));
+  assert.strictEqual(L.surfLiveView(s2.surfaces[0].parts[0]).fallback, true, '1e12 넘는 값');
+  const s3 = { surfaces: [], dropped: 0 }; LP(s3, Array.from({ length: 14 }, (_, i) => ({ id: 't' + i, t: 'table', head: ['a'], rows: [] })));
+  assert.strictEqual(s3.surfaces[0].parts.length, 12, '표는 12개');
+});
+t('surfApply patch: 단일 값 부품은 허용 필드만 얕게, 바꾼 뒤 다시 정리한다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  LP(st, [{ id: 's', t: 'stat', label: '시험', value: '3', note: 'n', trend: 'up' }, { id: 'k', t: 'kv', label: 'a', value: 'b' }, { id: 'b', t: 'bar', label: 'x', value: 3, max: 10 }, { id: 'c', t: 'card', title: 't', desc: 'd', tag: 'g' }, { id: 'w', t: 'warn', text: 'w', cond: 'c' }]);
+  const patch = (patches) => L.surfApply(st, { op: 'patch', s: 'a', at: 2, patches });
+  assert.strictEqual(patch([{ id: 's', set: { value: 7, note: '', trend: 'down', t: 'kv', id: 'z', extra: 1 } }, { id: 'k', set: { value: '값' } }, { id: 'b', set: { value: 99 } }, { id: 'c', set: { desc: '', tag: 'new' } }, { id: 'w', set: { text: '새 글', cond: '' } }]), true);
+  const P = Object.fromEntries(st.surfaces[0].parts.map((p) => [p.id, p]));
+  assert.deepStrictEqual(P.s, { id: 's', t: 'stat', label: '시험', value: '7', trend: 'down' }); assert.strictEqual(P.k.value, '값'); assert.strictEqual(P.b.value, 10);
+  assert.deepStrictEqual(P.c, { id: 'c', t: 'card', title: 't', tag: 'new' }); assert.deepStrictEqual(P.w, { id: 'w', t: 'warn', text: '새 글' });
+  const before = JSON.stringify(st.surfaces); const d0 = st.dropped;
+  assert.strictEqual(patch([{ id: 's', set: { value: '' } }, { id: 'b', set: { max: 0 } }, { id: 'k', set: { label: '' } }, { id: 's', set: { zzz: 1 } }]), false, '틀린 값·없는 필드는 상태를 바꾸지 않는다');
+  assert.strictEqual(JSON.stringify(st.surfaces), before); assert.strictEqual(st.dropped - d0, 4);
+});
+t('surfApply patch: 목록 부품은 부품id.항목id 로 항목 필드를, table·chart 는 patch 로 못 바꾼다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  LP(st, [{ id: 'ck', t: 'check', items: [{ id: 'a', state: 'no', label: '문법', why: '아직' }, { id: 'b', state: 'ok', label: '시험' }] }, { id: 'r', t: 'range', items: [{ id: 'x', label: '서울', low: 1, high: 5, icon: 'sun' }] },
+    { id: 'p', t: 'strip', items: [{ id: 'h', head: '머리', value: '값', small: '작게' }] }, { id: 't', t: 'table', head: ['a'], rows: [['1']] }, { id: 'g', t: 'chart', kind: 'line', title: 'T', points: [{ label: 'a', value: 1 }, { label: 'b', value: 2 }] }]);
+  const patch = (patches) => L.surfApply(st, { op: 'patch', s: 'a', at: 2, patches });
+  assert.strictEqual(patch([{ id: 'ck.a', set: { state: 'ok', why: '', id: 'zz' } }, { id: 'r.x', set: { high: 9, icon: '' } }, { id: 'p.h', set: { value: '새 값', small: '' } }]), true);
+  const P = Object.fromEntries(st.surfaces[0].parts.map((p) => [p.id, p]));
+  assert.deepStrictEqual(P.ck.items[0], { id: 'a', state: 'ok', label: '문법' }); assert.strictEqual(P.ck.items[1].state, 'ok'); assert.deepStrictEqual(P.r.items[0], { id: 'x', label: '서울', low: 1, high: 9 }); assert.deepStrictEqual(P.p.items[0], { id: 'h', head: '머리', value: '새 값' });
+  const before = JSON.stringify(st.surfaces);
+  assert.strictEqual(patch([{ id: 'ck.a', set: { state: 'bogus' } }, { id: 'ck.zz', set: { state: 'ok' } }, { id: 'ck', set: { items: [] } }, { id: 'r.x', set: { low: 'abc' } }, { id: 't', set: { rows: [] } }, { id: 'g', set: { title: 'x' } }, { id: 't.a', set: { head: ['z'] } }]), false);
+  assert.strictEqual(JSON.stringify(st.surfaces), before);
+  assert.strictEqual(LP(st, [{ id: 't', t: 'table', head: ['a', 'b'], rows: [['1', '2']] }]), true, 'put 으로 통째 교체'); assert.strictEqual(st.surfaces[0].parts.find((p) => p.id === 't').rows[0].length, 2);
+});
+t('surfFreeze: steps 만 바꾸고 새 부품은 그대로 둔다', () => {
+  const snap = { surfaces: [] }; LP(snap, [stepsPart([{ id: 'a', label: 'A', state: 'run' }]), { id: 'ck', t: 'check', items: [{ id: 'i', state: 'no', label: 'x' }] }, { id: 's', t: 'stat', label: 'a', value: '1' }, { id: 'g', t: 'chart', kind: 'line', points: [{ label: 'a', value: 1 }] }]);
+  const f = L.surfFreeze(snap);
+  assert.strictEqual(f.surfaces[0].parts[0].items[0].state, 'unk'); assert.deepStrictEqual(f.surfaces[0].parts.slice(1), snap.surfaces[0].parts.slice(1)); assert.strictEqual(snap.surfaces[0].parts[0].items[0].state, 'run');
+});
+t('새 부품 연결(원문 검사): 렌더러는 readSurfPart 를 다시 쓰고 종류를 키에 넣으며, 개발 화면에 stat·table·chart·check 가 든다', () => {
+  const src = srcText('renderer/renderer-read.js'); const a = src.indexOf('function readLiveFill('); const b = src.indexOf('function readLiveRootFor(');
+  const fill = src.slice(a, b); assert.ok(fill.includes('Lib.surfLiveView(p)') && fill.includes('readSurfPart(d, v') && fill.includes("'p:' + p.t + ':' + p.id") && fill.includes('JSON.stringify(p)'));
+  assert.ok(!fill.includes('innerHTML'));
+  const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function fakeSurfOut('), ms.indexOf('live-surf-main'));
+  for (const k of ["t: 'stat'", "t: 'table'", "t: 'chart'", "t: 'check'"]) assert.ok(f.includes(k), k);
+  assert.ok(L.SURFP_KINDS.length === 12 && L.SURFP_GRAPHS_MAX === 3);
+});

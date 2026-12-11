@@ -15,24 +15,67 @@ LINE_MAX = 65536
 FILE_MAX = 1048576
 PARTS_MAX = 40
 PATCHES_MAX = 40
-KINDS = ("steps", "note")
+KINDS = ("steps", "note", "stat", "kv", "bar", "card", "check", "warn", "table", "chart", "range", "strip")
 STATES = ("wait", "run", "ok", "fail", "skip")
+# 새 부품의 글 칸 상한(앱 app/lib/surface-talk.js 의 SURF_* 와 같은 값). (최대 글자, 필수 여부)
+TEXT_LIM = {
+    "stat": {"label": (30, True), "value": (20, True), "note": (40, False)},
+    "kv": {"label": (30, True), "value": (200, True)},
+    "bar": {"label": (30, True)},
+    "card": {"title": (40, True), "desc": (160, False), "tag": (24, False)},
+    "warn": {"text": (300, True), "cond": (120, False)},
+}
+LIST_ITEM = {  # 목록 부품: (항목 상한, 항목의 글 칸, 항목의 수 칸)
+    "check": (40, {"label": (60, True), "why": (120, False)}, ()),
+    "range": (40, {"label": (30, True)}, ("low", "high")),
+    "strip": (40, {"head": (30, True), "value": (60, True), "small": (120, False)}, ()),
+}
+NUM_TEXT = {"strip": ("value",)}  # 목록 항목에서 수도 받는 글 칸(앱 surfpDots). 나머지는 글만
+TRENDS = ("up", "down", "flat", "warn")
+ICONS = ("sun", "cloud", "rain", "snow", "storm", "wind", "fog", "moon", "up", "down", "flat", "check", "warn",
+         "clock", "calendar", "money", "home", "user", "file", "star")  # 앱 SURF_ICONS 와 같다
+TABLE_COLS = 8
+TABLE_ROWS = 100
+CELL_MAX = 200
+CHART_PTS = 60
+TITLE_MAX = 60
+UNIT_MAX = 12
+POINT_LABEL_MAX = 30
+CHARTS_MAX = 3
+TABLES_MAX = 12
+# patch 필드 이름별 글자 상한(앱에서 그 필드의 상한 중 가장 큰 값). 부품 종류를 서버가 모르므로 이름으로 본다
+PATCH_LIMITS = {
+    "state": 8, "value": 200, "note": 120, "trend": 8, "label": 80, "max": 30, "title": 60, "desc": 160, "tag": 24,
+    "text": 300, "cond": 120, "why": 120, "low": 30, "high": 30, "icon": 8, "head": 30, "small": 120,
+}
+CHECK_STATES = ("ok", "no", "skip")
+PATCH_FIELDS = {  # patch 가 바꾸는 필드(앱과 같다). table·chart 는 put 으로 통째 교체
+    "stat": ("value", "note", "trend", "label"), "kv": ("value", "label"), "bar": ("value", "max", "label"),
+    "card": ("title", "desc", "tag"), "warn": ("text", "cond"),
+}
 ITEMS_MAX = 40
 KEEP_MAX = 524288   # 갈아엎을 때 남기는 최근 op 꼬리(바이트). 갈아엎은 뒤의 patch 가 앞의 put 을 잃지 않게
 HELLO_DONE = False  # 이 서버 프로세스가 이 파일에 hello 를 썼는가(다시 띄운 서버는 첫 쓰기에 새 hello 를 쓴다)
 
 PUT_DESC = (
-    "Show or update a live progress panel in the Maru reading view. Use it when a task has 3 or more steps: "
+    "Show or update a live panel in the Maru reading view. Use it when a task has 3 or more steps: "
     "call once at the start with a steps part (items with id, label, state wait|run|ok|fail|skip), "
     "then update with surface_patch at each step's start and end (batch changes into one call), "
     "and before the final answer settle every remaining step as ok, fail or skip. "
-    "Parts are upserted by id (new ids go last). Part kinds: steps{id,t:'steps',title?,items:[{id,label,state,note?}]}, note{id,t:'note',text}. "
+    "Parts are upserted by id (new ids go last). Kinds: "
+    "steps{title?,items:[{id,label,state,note?}]}, note{text}, stat{label,value,note?,trend?:up|down|flat|warn}, kv{label,value}, "
+    "bar{label,value,max}, card{title,desc?,tag?}, check{items:[{id,state:ok|no|skip,label,why?}]}, warn{text,cond?}, "
+    "table{title?,head:[..],rows:[[..]],align?}, chart{kind:line|bars,title,unit?,points:[{label,value}]}, "
+    "range{items:[{id,label,low,high,icon?}]}, strip{items:[{id,head,value,small?,icon?}]}; every part has id and t. "
+    "Numbers or tables that change during work: put them first, then fix with surface_patch. "
     "Ids match [a-z0-9][a-z0-9_-]{0,31}."
 )
 PATCH_DESC = (
-    "Change parts of a surface made with surface_put, several at once. Each patch is {id, set}. "
-    "id is a part id or 'partid.itemid'. For a step item set state/note/label; for a steps part set title; for a note part set text. "
-    "Send all changes of one moment in a single call."
+    "Change parts made with surface_put, several at once; each patch is {id, set}. "
+    "id is a part id or 'partid.itemid'. steps item: state/note/label; steps: title; note: text; "
+    "stat: value/note/trend/label; kv: value/label; bar: value/max/label; card: title/desc/tag; warn: text/cond; "
+    "check item: state/label/why; range item: label/low/high/icon; strip item: head/value/small/icon. "
+    "table and chart cannot be patched: put the whole part again. One call per moment."
 )
 TOOLS = [
     {
@@ -81,6 +124,125 @@ def state_dir():
     return d
 
 
+def is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= 1e12 and v == v
+
+
+def ulen(s):
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def norm(v):
+    """앱 surfpFit 처럼 공백을 하나로 줄이고 앞뒤를 지운 글."""
+    return " ".join(str(v).split())
+
+
+def finite(v):
+    return not isinstance(v, float) or (v == v and abs(v) != float("inf"))
+
+
+def text_ok(v):
+    return isinstance(v, (str, int, float)) and not isinstance(v, bool) and finite(v)
+
+
+def check_text(v, mx, req, what, num=False):
+    """글 칸 하나. 글(num 이면 수도)만 받고, 공백을 지운 글이 비면(필수) 거부, mx(UTF-16 단위)를 넘으면 거부."""
+    ok = isinstance(v, str) or (num and text_ok(v))
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return "%s is required" % what if req else None
+    if not ok:
+        return "%s must be %s" % (what, "text or number" if num else "text")
+    n = norm(v)
+    if not n:
+        return "%s is required" % what if req else None
+    if ulen(n) > mx:
+        return "%s must be at most %d chars" % (what, mx)
+    return None
+
+
+def check_fields(o, lim, where, numf=None):
+    for f, (mx, req) in lim.items():
+        err = check_text(o.get(f), mx, req, "%s %s" % (where, f), numf is None or f in numf)
+        if err:
+            return err
+    return None
+
+
+def check_enum(v, allowed, what):
+    """trend·icon: 없으면 통과, 있으면 글이고 허용 목록 안(앱처럼 앞뒤 공백·대소문자 무시)."""
+    if v is None or v == "":
+        return None
+    if not isinstance(v, str) or v.strip().lower() not in allowed:
+        return "%s must be one of %s" % (what, "|".join(allowed))
+    return None
+
+
+def check_new_part(p):
+    """steps·note 밖의 부품 형식을 가볍게 확인한다(앱이 다시 정리한다). 문제가 있으면 문자열."""
+    t = p["t"]
+    if t in TEXT_LIM:
+        err = check_fields(p, TEXT_LIM[t], t)
+        if err:
+            return err
+        if t == "stat":
+            err = check_enum(p.get("trend"), TRENDS, "stat trend")
+            if err:
+                return err
+        if t == "bar" and not (is_num(p.get("value")) and is_num(p.get("max")) and p["max"] > 0):
+            return "bar needs numeric value and max > 0"
+        return None
+    if t in LIST_ITEM:
+        mx, lim, nums = LIST_ITEM[t]
+        items = p.get("items")
+        if not isinstance(items, list) or not items or len(items) > mx:
+            return "%s needs 1 to %d items" % (t, mx)
+        seen = set()
+        for it in items:
+            if not isinstance(it, dict) or not isinstance(it.get("id"), str) or not ID_RE.match(it["id"]):
+                return "bad item id"
+            if it["id"] in seen:
+                return "duplicate item id " + it["id"]
+            seen.add(it["id"])
+            err = check_fields(it, lim, t + " item", NUM_TEXT.get(t, ()))
+            if err:
+                return err
+            if t in ("range", "strip"):
+                err = check_enum(it.get("icon"), ICONS, t + " item icon")
+                if err:
+                    return err
+            if t == "check" and it.get("state") not in CHECK_STATES:
+                return "check state must be one of " + "|".join(CHECK_STATES)
+            for f in nums:
+                if not is_num(it.get(f)):
+                    return "%s item %s must be a number" % (t, f)
+        return None
+    if t == "table":
+        head, rows = p.get("head"), p.get("rows")
+        if not isinstance(head, list) or not head or len(head) > TABLE_COLS:
+            return "table head must be 1 to %d columns" % TABLE_COLS
+        if not isinstance(rows, list) or len(rows) > TABLE_ROWS or not all(isinstance(r, list) for r in rows):
+            return "table rows must be at most %d lists" % TABLE_ROWS
+        for c in head + [c for r in rows for c in r]:
+            if not text_ok(c) or ulen(norm(c)) > CELL_MAX:
+                return "table cells must be text of at most %d chars" % CELL_MAX
+        if not any(norm(c) for c in head):
+            return "table head must have at least one non-empty column"
+        return check_text(p.get("title"), TITLE_MAX, False, "table title")
+    pts = p.get("points")  # chart
+    if p.get("kind") not in ("line", "bars"):
+        return "chart kind must be line or bars"
+    if not isinstance(pts, list) or not pts or len(pts) > CHART_PTS:
+        return "chart needs 1 to %d points" % CHART_PTS
+    for q in pts:
+        if not isinstance(q, dict):
+            return "chart point must be an object"
+        err = check_text(q.get("label"), POINT_LABEL_MAX, True, "chart point label")
+        if err:
+            return err
+    err = check_text(p.get("title"), TITLE_MAX, False, "chart title")
+    return err or check_text(p.get("unit"), UNIT_MAX, False, "chart unit")
+
+
 def check_args(name, a):
     """형식만 가볍게 확인한다. 문제가 있으면 문자열(오류), 없으면 None."""
     if not isinstance(a, dict):
@@ -94,12 +256,23 @@ def check_args(name, a):
         parts = a.get("parts")
         if not isinstance(parts, list) or len(parts) > PARTS_MAX:
             return "parts must be a list of at most %d" % PARTS_MAX
+        kinds_seen = {"chart": set(), "table": set()}
         for p in parts:
             if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not ID_RE.match(p["id"]):
                 return "bad part id"
             if p.get("t") not in KINDS:
-                return "unknown part kind (use steps or note)"
-            if p["t"] == "steps":
+                return "unknown part kind (use " + ", ".join(KINDS) + ")"
+            if p["t"] in kinds_seen:
+                kinds_seen[p["t"]].add(p["id"])
+                if len(kinds_seen["chart"]) > CHARTS_MAX:
+                    return "a surface has at most %d charts" % CHARTS_MAX
+                if len(kinds_seen["table"]) > TABLES_MAX:
+                    return "a surface has at most %d tables" % TABLES_MAX
+            if p["t"] not in ("steps", "note"):
+                err = check_new_part(p)
+                if err:
+                    return err
+            elif p["t"] == "steps":
                 if not isinstance(p.get("items"), list):
                     return "steps needs items"
                 for it in p["items"]:
@@ -124,8 +297,16 @@ def check_args(name, a):
         ids = x["id"].split(".")
         if len(ids) > 2 or not all(ID_RE.match(i) for i in ids):
             return "bad patch id"
-        if "state" in x["set"] and x["set"]["state"] not in STATES:
-            return "state must be one of " + "|".join(STATES)
+        if "state" in x["set"] and x["set"]["state"] not in STATES + CHECK_STATES:
+            return "state must be one of " + "|".join(STATES) + " (check: ok|no|skip)"
+        known = [f for f in x["set"] if f in PATCH_LIMITS]
+        if not known:
+            return "set has no known field (" + ", ".join(sorted(PATCH_LIMITS)) + ")"
+        for f in known:
+            v = x["set"][f]
+            if isinstance(v, str) or (text_ok(v) and not isinstance(v, str)):
+                if ulen(norm(v)) > PATCH_LIMITS[f]:
+                    return "%s must be at most %d chars" % (f, PATCH_LIMITS[f])
     return None
 
 
