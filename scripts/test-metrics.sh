@@ -36,6 +36,9 @@ w(P+"/-proj-a/a.jsonl",[ss(t1,"s1",100),ss(t1,"s1",200),u(t1,"전에 말했잖�
 # 세션 b: 첫날, 기억을 안 읽음, 압축 뒤 주입은 세지 않음, 훅 블록 속 낱말은 세지 않음
 w(P+"/-proj-a/b.jsonl",[ss(t1,"s2",400),ss(t1,"s3",9999,"compact"),u(t1,"<system-reminder>까먹 말했잖아</system-reminder>좋아"),tool(t1,{"command":"ls"})])
 # 세션 c: 둘째 날, 도구 결과만 있는 user 줄은 사용자 글이 아님
+# 회고 작업 폴더(--exclude 로 뺌)와 답글 인용 속 낱말
+os.makedirs(P+"/-w-work",exist_ok=True); w(P+"/-w-work/r.jsonl",[u(t1,"까먹 까먹")])
+w(P+"/-proj-a/d.jsonl",[u(t1,"<reply-to>말했잖아</reply-to>그래")])
 w(P+"/-proj-a/c.jsonl",[{"type":"user","timestamp":t2,"message":{"content":[{"type":"tool_result","content":"까먹"}]}},u(t2,"고마워")])
 # 제외 폴더(헤드리스·시험 세션)
 w(P+"/-private-tmp-x/z.jsonl",[u(t1,"까먹 까먹")])
@@ -47,7 +50,7 @@ W=$T/w; git init -q "$W"; (cd "$W" && for m in "design: decide — a/b" "design:
   git push -q "$D/design-history.git" HEAD:main 2>/dev/null)
 # 회고 로그: 둘째 날 놓친 결정 3줄(본 로그 2 + 돌려 쓴 로그 1)
 printf '%s 10:00:00 결정 후보: ok 새 2줄 → 전체 2줄(버린 줄 0)\n%s 11:00:00 결정 후보 없음: x\n' $D2 $D2 > "$D/logs/reflect.log"
-printf '%s 09:00:00 결정 후보: ok 새 1줄 → 전체 1줄(버린 줄 0)\n' $D2 > "$D/logs/dream.log.1"
+printf '%s 09:00:00 [dream] 결정 후보: ok 새 1줄 → 전체 1줄(버린 줄 0)\n' $D2 > "$D/logs/dream.log.1"
 # 반응: 둘째 날 👍 두 답, 그중 하나는 뒤에 지움 / 😂 는 세지 않음
 ms=$(python3 -c 'import datetime,sys;print(int(datetime.datetime(*map(int,sys.argv[1].split("-")),12).timestamp()*1000))' $D2)
 U=11111111-1111-4111-8111-111111111111
@@ -55,18 +58,19 @@ printf '{"t":%s,"sid":"%s","at":1,"on":1,"e":"👍"}\n{"t":%s,"sid":"%s","at":2,
   $ms $U $ms $U $ms $U $ms $U > "$D/state/feedback.jsonl"
 
 echo "== 수집"
-out=$($PY collect --data "$D" --projects "$P" --since $D1 --today 2026-12-04); rc=$?
+out=$($PY collect --data "$D" --projects "$P" --since $D1 --today 2026-12-04 --exclude /w/work); rc=$?
 check "rc=0, 3일 기록" [ $rc -eq 0 -a "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 3 ]
 row() { grep "\"d\": \"$1\"" "$D/state/metrics.jsonl"; }
 val() { row "$1" | python3 -c 'import json,sys;v=json.load(sys.stdin)[sys.argv[1]];print("null" if v is None else v)' "$2"; }
-check "첫날 세션 2개(제외 폴더 빼고)" [ "$(val $D1 sessions)" = 2 ]
-check "첫날 기억 안 연 세션 1개, 50%" [ "$(val $D1 no_mem_read)" = 1 -a "$(val $D1 no_mem_read_pct)" = 50 ]
+check "첫날 세션 3개(제외 폴더·작업 폴더 빼고)" [ "$(val $D1 sessions)" = 3 ]
+check "첫날 기억 안 연 세션 2개, 67%" [ "$(val $D1 no_mem_read)" = 2 -a "$(val $D1 no_mem_read_pct)" = 67 ]
 check "첫날 시작 주입 중앙값: startup 묶음(300, 400) → 350, 압축 주입은 제외" [ "$(val $D1 start_inject_chars_median)" = 350 ]
-check "첫날 지적 2번(훅 블록·제외 폴더 제외)" [ "$(val $D1 corrections)" = 2 ]
+check "첫날 지적 2번(훅 블록·답글 인용·제외 폴더 제외)" [ "$(val $D1 corrections)" = 2 ]
 check "첫날 같은 턴 결정 2번" [ "$(val $D1 decide_same_turn)" = 2 ]
 check "둘째 날 세션 1개, 도구 결과 속 낱말은 지적 아님" [ "$(val $D2 sessions)" = 1 -a "$(val $D2 corrections)" = 0 ]
 check "둘째 날 놓친 결정 3줄(.1 로그 포함)" [ "$(val $D2 missed_decisions)" = 3 ]
 check "둘째 날 👍 1개(지운 반응·😂 제외)" [ "$(val $D2 thumbs_up)" = 1 ]
+check "원자료가 시작되기 전 날은 null(첫날 놓친 결정·👍), 뒤 날은 0" [ "$(val $D1 missed_decisions)" = null -a "$(val $D1 thumbs_up)" = null -a "$(val $D3 thumbs_up)" = 0 -a "$(val $D3 decide_same_turn)" = 0 ]
 check "셋째 날은 세션 없음, 비율은 null" [ "$(val $D3 sessions)" = 0 -a "$(val $D3 no_mem_read_pct)" = null ]
 check "대화 문장이 남지 않음" sh -c '! grep -q "ZQX\|까먹\|말했" "$1"' _ "$D/state/metrics.jsonl"
 check "파일 권한 600" [ "$(stat -f %Lp "$D/state/metrics.jsonl")" = 600 ]
@@ -85,6 +89,17 @@ out=$($PY collect --data "$D" --projects "$P" --today 2026-12-20)
 check "끝 날짜(12-06)까지만 잼" [ "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 6 ]
 check "마지막 줄이 12-06" sh -c 'tail -1 "$1" | grep -q "\"d\": \"2026-12-06\""' _ "$D/state/metrics.jsonl"
 
+echo "== 날짜가 깨진 줄·미래 날짜 줄"
+D7=$T/d7; mkdir -p "$D7/state"; printf '{"d": "bad"}\n{"d": "2099-01-01"}\n' > "$D7/state/metrics.jsonl"
+$PY collect --data "$D7" --projects "$P" --since $D1 --today 2026-12-02 >/dev/null 2>&1; rc=$?
+check "깨진 날짜·미래 줄은 버리고 계속 잼" [ $rc -eq 0 -a "$(wc -l < "$D7/state/metrics.jsonl" | tr -d ' ')" = 1 ]
+$PY collect --data "$D7" --projects "$P" --today 2026-12-04 >/dev/null 2>&1
+check "다음 날에도 이어서 잼" [ "$(wc -l < "$D7/state/metrics.jsonl" | tr -d ' ')" = 3 ]
+D6=$T/d6; mkdir -p "$D6/state"
+$PY collect --data "$D6" --projects "$P" --today 2026-12-02 --exclude /w/work >/dev/null 2>&1
+check "처음 실행은 대화 기록의 가장 이른 시각(파일 수정 시각 아님)부터" sh -c 'head -1 "$1" | grep -q "\"d\": \"2026-12-01\""' _ "$D6/state/metrics.jsonl"
+check "원자료가 없으면 결정·반응 지표는 null" [ "$(grep -c '"decide_same_turn": null' "$D6/state/metrics.jsonl")" = 1 ]
+
 echo "== 보기·사용법·이상한 파일"
 check "show 가 머리줄과 6줄" [ "$($PY show --data "$D" | wc -l | tr -d ' ')" = 7 ]
 $PY collect --data "$D" >/dev/null 2>&1; check "projects 없으면 rc=2" [ $? -eq 2 ]
@@ -94,6 +109,6 @@ $PY collect --data "$D9" --projects "$P" --since $D1 --today 2026-12-02 >/dev/nu
 D8=$T/d8; mkdir -p "$D8/state"; echo '{"d": "깨짐' > "$D8/state/metrics.jsonl"
 $PY collect --data "$D8" --projects "$P" --since $D1 --today 2026-12-02 >/dev/null 2>&1
 check "깨진 줄은 버리고 새로 셈" [ "$(wc -l < "$D8/state/metrics.jsonl" | tr -d ' ')" = 1 ]
-check "dream.sh 가 수집기를 부름" grep -q 'metrics.py" collect' "$REPO/scripts/dream.sh"
+check "dream.sh 가 수집기를 부르고 작업 폴더를 뺌" grep -q 'metrics.py" collect .*--exclude "$MARU_WORK"' "$REPO/scripts/dream.sh"
 
 [ $FAIL -eq 0 ] && echo "test-metrics: OK ($N 항목)" || { echo "test-metrics: FAIL $FAIL / $N"; exit 1; }

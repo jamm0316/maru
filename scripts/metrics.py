@@ -13,6 +13,7 @@
 - 새벽 정리(dream.sh)가 부른다. 실패해도 새벽 정리에는 영향이 없다.
 """
 import datetime
+import signal
 import glob
 import json
 import os
@@ -30,11 +31,12 @@ CORRECTION_RE = re.compile(
     r"기억해\s*(?:달라|두라|놓으라|주라)고|기억하라고|기억\s*(?:못\s*하|못했|안\s*나|안\s*했)|"
     r"(?:전에|이미|아까|지난번에?)\s*(?:말했|얘기했|정했|알려줬)|말했잖|했잖아|알려줬잖|까먹|또\s*같은\s*(?:실수|문제)"
 )
-BLOCK_RE = re.compile(r"<(system-reminder|maru-[a-z-]+|coordinator-relay|local-command-[a-z]+|command-[a-z]+)\b.*?</\1>", re.S)
+BLOCK_RE = re.compile(r"<(system-reminder|maru-[a-z-]+|coordinator-relay|reply-to|local-command-[a-z]+|command-[a-z]+)\b.*?</\1>", re.S)
 MEM_READ_RE = re.compile(r"/memory/|maru recall|recall\.py|MEMORY\.md|INDEX\.txt")
 POSITIVE = {"👍", "❤️", "🎉", "🙏"}
 SKIP_DIR_RE = re.compile(r"-private-|maru-work|maru-test|askq-test")
-CAND_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2} 결정 후보: ok 새 (\d+)줄")
+CAND_RE = re.compile(r"^(\d{4}-\d{2}-\d{2}) \d{2}:\d{2}:\d{2} (?:\[\w+\] )?결정 후보(?:: ok 새 (\d+)줄| 없음)")
+TIME_LIMIT = 600  # 초. 넘으면 아무것도 쓰지 않고 끝낸다(새벽 정리를 오래 붙잡지 않게)
 
 
 def local_day(ts):
@@ -63,11 +65,20 @@ def user_text(o):
     return BLOCK_RE.sub("", c).strip()
 
 
-def scan_transcripts(projects, want):
+def skip_dir(name, extra):
+    return bool(SKIP_DIR_RE.search(name)) or any(name == e or name.startswith(e + "-") for e in extra)
+
+
+def proj_name(path):
+    """Claude Code 가 대화 기록 폴더 이름을 만드는 방식(/ 와 . 을 - 로)."""
+    return re.sub(r"[/.]", "-", os.path.abspath(path))
+
+
+def scan_transcripts(projects, want, extra=()):
     """날짜 -> {sessions, no_mem, inject[], corrections}. want 는 셀 날짜 집합."""
     out = {d: {"sessions": 0, "no_mem": 0, "inject": [], "corrections": 0} for d in want}
     for f in glob.glob(os.path.join(projects, "*", "*.jsonl")):
-        if SKIP_DIR_RE.search(os.path.basename(os.path.dirname(f))):
+        if skip_dir(os.path.basename(os.path.dirname(f)), extra):
             continue
         try:
             st = os.lstat(f)
@@ -125,22 +136,27 @@ def count_decides(data, want):
     out = {d: 0 for d in want}
     git_dir = os.path.join(data, "design-history.git")
     if not os.path.isdir(git_dir):
-        return out
+        return _before_null(out, None)
     try:
         r = subprocess.run(["git", "--git-dir", git_dir, "log", "--format=%ad %s", "--date=short"],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
-        return out
-    for line in r.stdout.splitlines():
-        d, _, s = line.partition(" ")
-        if d in out and s.startswith("design: decide"):
+        return _before_null(out, None)
+    days = [l.partition(" ")[0] for l in r.stdout.splitlines() if l.partition(" ")[2].startswith("design: decide")]
+    for d in days:
+        if d in out:
             out[d] += 1
-    return out
+    return _before_null(out, min(days) if days else None)
+
+
+def _before_null(out, first):
+    """원자료가 시작되기 전 날(또는 원자료가 없으면 모든 날)은 0 대신 null(잴 수 없음)."""
+    return {d: (None if first is None or d < first else v) for d, v in out.items()}
 
 
 def count_candidates(data, want):
     """회고·새벽 정리가 뒤늦게 찾은 결정 후보 수(놓친 결정). 로그는 돌려 쓴 .1 까지 읽는다."""
-    out = {d: 0 for d in want}
+    out, first = {d: 0 for d in want}, None
     for name in ("reflect.log", "dream.log"):
         for p in (os.path.join(data, "logs", name), os.path.join(data, "logs", name + ".1")):
             try:
@@ -150,9 +166,12 @@ def count_candidates(data, want):
             with fh:
                 for line in fh:
                     m = CAND_RE.match(line)
-                    if m and m.group(1) in out:
+                    if not m:
+                        continue
+                    first = m.group(1) if first is None or m.group(1) < first else first
+                    if m.group(1) in out and m.group(2):
                         out[m.group(1)] += int(m.group(2))
-    return out
+    return _before_null(out, first)
 
 
 def count_thumbs(data, want):
@@ -171,21 +190,26 @@ def count_thumbs(data, want):
                 except (ValueError, KeyError, TypeError):
                     continue
     out = {d: 0 for d in want}
+    days = [d for d in (local_day(t) for _, t in last.values()) if d]
     for e, t in last.values():
         d = local_day(t)
         if e in POSITIVE and d in out:
             out[d] += 1
-    return out
+    return _before_null(out, min(days) if days else None)
 
 
-def read_rows(path):
+def read_rows(path, today=None):
+    """날짜로 읽히지 않는 줄과 오늘 이후의 줄은 버린다(다음 수집이 다시 센다)."""
     rows = []
     try:
         with open(path, encoding="utf-8") as fh:
             for line in fh:
                 try:
                     o = json.loads(line)
-                    if isinstance(o, dict) and isinstance(o.get("d"), str):
+                    if not isinstance(o, dict) or not isinstance(o.get("d"), str):
+                        continue
+                    dd = datetime.date.fromisoformat(o["d"])
+                    if today is None or dd < today:
                         rows.append(o)
                 except ValueError:
                     continue
@@ -211,19 +235,34 @@ def write_rows(path, rows):
         raise
 
 
-def earliest_day(projects):
+def earliest_day(projects, extra=()):
+    """대화 기록 파일마다 처음 나오는 시각 가운데 가장 이른 날."""
     best = None
     for f in glob.glob(os.path.join(projects, "*", "*.jsonl")):
+        if skip_dir(os.path.basename(os.path.dirname(f)), extra):
+            continue
         try:
-            d = datetime.datetime.fromtimestamp(os.lstat(f).st_mtime).date()
+            if not stat.S_ISREG(os.lstat(f).st_mode):
+                continue
+            with open(f, "rb") as fh:
+                for n, raw in enumerate(fh):
+                    if n > 50 or len(raw) > MAX_LINE:
+                        break
+                    try:
+                        d = local_day(json.loads(raw).get("timestamp"))
+                    except (ValueError, AttributeError):
+                        continue
+                    if d:
+                        dd = datetime.date.fromisoformat(d)
+                        best = dd if best is None or dd < best else best
+                        break
         except OSError:
             continue
-        best = d if best is None or d < best else best
     return best
 
 
 def cmd_collect(args):
-    opt = {"--data": None, "--projects": None, "--since": None, "--today": None}
+    opt = {"--data": None, "--projects": None, "--since": None, "--today": None, "--exclude": None}
     i = 0
     while i < len(args):
         if args[i] not in opt or i + 1 >= len(args):
@@ -249,13 +288,14 @@ def cmd_collect(args):
             until = datetime.date.fromisoformat(fh.read().strip())
     except (OSError, ValueError):
         pass
-    rows = read_rows(path)
+    extra = (proj_name(opt["--exclude"]),) if opt["--exclude"] else ()
+    rows = read_rows(path, today)
     have = {r["d"] for r in rows}
     end = today - datetime.timedelta(days=1)
     if until and until < end:
         end = until
     if since is None:
-        since = (max(datetime.date.fromisoformat(d) for d in have) + datetime.timedelta(days=1)) if have else earliest_day(projects)
+        since = (max(datetime.date.fromisoformat(d) for d in have) + datetime.timedelta(days=1)) if have else earliest_day(projects, extra)
     if since is None or since > end:
         print("metrics: 새로 셀 날 없음"); return 0
     want, d = set(), since
@@ -265,7 +305,13 @@ def cmd_collect(args):
         d += datetime.timedelta(days=1)
     if not want:
         print("metrics: 새로 셀 날 없음"); return 0
-    tr = scan_transcripts(projects, want)
+    signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError()))
+    signal.alarm(TIME_LIMIT)
+    try:
+        tr = scan_transcripts(projects, want, extra)
+    except TimeoutError:
+        sys.stderr.write("metrics: %d초 초과, 기록하지 않음\n" % TIME_LIMIT); return 1
+    signal.alarm(0)
     dec, cand, thumbs = count_decides(data, want), count_candidates(data, want), count_thumbs(data, want)
     for d in sorted(want):
         t = tr[d]

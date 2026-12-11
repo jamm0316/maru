@@ -49,8 +49,9 @@ log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시
 
 # @MX:ANCHOR [mem-metrics-daily] 기억 개선 지표: 어제까지 빠진 날을 metrics.jsonl 에 한 줄씩 붙인다(R44). 실패해도 정리는 계속한다
 # @MX:SPEC docs/specs/memory-loop.md
-mres=$(python3 -I "$MARU_HOME/scripts/metrics.py" collect --data "$MARU_DATA" --projects "$PROJECTS" 2>&1 | tail -1) \
-  && log "${mres:0:200}" || log "metrics 실패(정리는 계속): ${mres:0:200}"
+mres=$(python3 -I "$MARU_HOME/scripts/metrics.py" collect --data "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" 2>&1); mrc=$?
+mres=$(printf '%s' "$mres" | tail -1)
+if [ $mrc -eq 0 ]; then log "${mres:0:200}"; else log "metrics 실패 rc=$mrc(정리는 계속): ${mres:0:200}"; fi
 
 # @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
 # @MX:SPEC docs/specs/memory-loop.md
