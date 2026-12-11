@@ -15,7 +15,7 @@
 --pos:#5FCB8A;--neg:#F27B7B;--warn:#E8B33C;--data:#4FC3CF;
 --dog-gold:#D9A85E;--dog-tan:#B8794A;--dog-brown:#6B4732;--dog-silver:#B3AFAA;--dog-white:#EAE5DC;
 --dog-run:#B9B9BF;
---dog-ink:#22180F;
+--dog-ink:#22180F;--dog-eye:var(--bg);
 --dog-bg-golden:#C3CCE2;--dog-bg-corgi:#BACDD3;--dog-bg-beagle:#B8B1CB;--dog-bg-poodle:#DBD3BE;--dog-bg-maltese:#DBBEC9;
 --shade:#000000;--on-shade:#FFFFFF;
 /* 기억 종류 색(기억 보기): 보라(사용자) + 연두·파랑·연보라 */
@@ -24,14 +24,23 @@
 --sans:-apple-system,BlinkMacSystemFont,system-ui,'SF Pro Text','Apple SD Gothic Neo',sans-serif;
 --serif:'Noto Serif KR','Nanum Myeongjo','New York','Iowan Old Style',Georgia,AppleMyungjo,serif;--mono:var(--sans)}
 /* 화이트 모드: 같은 변수의 화이트 값. 색 값은 이 블록과 위 :root 에만 둔다 */
-:root[data-theme="light"]{--bg:#FFFFFF;--panel:#F7F7FA;--box:#F0EFF4;--box2:#E7E6EE;--line:#E4E3EA;--line2:#D2D0DC;--ink:#17161C;--soft:#3F3D4A;--mute:#5E5C6B;--sel:#DEDCE8;
+:root[data-theme="light"]{--bg:#FFFFFF;--panel:#FAFAFA;--box:#F4F4F4;--box2:#EBEBEB;--line:#EAEAEA;--line2:#D4D4D4;--ink:#171717;--soft:#404040;--mute:#5C5C5C;--sel:#E0E0E0;
 --accent:#6D28D9;--accent2:#5B21B6;--on-accent:#FFFFFF;--accent-a:#6D28D91A;--on-warn:#FFFFFF;
 --or:#B4400A;--or2:#9A3412;
---shadow-1:0 1px 2px #1716201A,0 12px 32px #17162026;--shadow-2:0 2px 4px #1716201F,0 24px 48px #17162033;
---term-sel:#17161C38;
+--shadow-1:0 1px 2px #0000000A,0 8px 24px #00000014;--shadow-2:0 2px 4px #0000000F,0 16px 40px #0000001F;
+--term-sel:#17171738;
 --pos:#166534;--neg:#B91C1C;--warn:#8A6100;--data:#0E7490;
---dog-run:#6B6B76;
---mt-feedback:#2E7D32;--mt-project:#1D6FB8;--mt-reference:#B03A7E}
+--dog-run:#8A8A8A;
+--mt-feedback:#2E7D32;--mt-project:#1D6FB8;--mt-reference:#B03A7E;
+--dog-eye:#1F1A17}
+/* 화이트: 판은 바탕 밝기 대신 선으로 가르고, 위 막대 칩은 면 대신 선 */
+[data-theme="light"] .card,[data-theme="light"] .read-wrap{border-color:var(--line)}
+[data-theme="light"] .wg{box-shadow:none}
+[data-theme="light"] .wg.drag{box-shadow:var(--shadow-2)}
+[data-theme="light"] .wg-shelf .chip{background:transparent;border-color:var(--line2)}
+[data-theme="light"] .wg-shelf .chip:hover{background:var(--box)}
+[data-theme="light"] .wg-shelf .chip[aria-pressed=true]{background:var(--sel);border-color:var(--line2)}
+
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-weight:400;font-variant-numeric:tabular-nums}
 .app{height:100vh;display:flex;flex-direction:row;min-height:0}
