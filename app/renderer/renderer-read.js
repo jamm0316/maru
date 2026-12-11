@@ -526,17 +526,26 @@
     li.append(tx);
     return li;
   }
+  // 처음 놓이는 부품의 짜임 연출(live-surface.md R9): 실제 자리에 점선 윤곽과 실제 크기 「W × H」를 240ms 먼저 보이고, 내용이 320ms 에 걸쳐 채워지며 윤곽이 사라진다. 부품마다 40ms 씩 늦추되 300ms 까지. 움직임을 줄인 설정이면 윤곽 없이 바로 놓는다
+  function readLiveDraft(m, i) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dd = 240 + Math.min(i * 40, 300); m.classList.add('read-live-draft'); m.style.setProperty('--dd', dd + 'ms');
+    const ol = el('span', 'read-live-ol'); ol.setAttribute('aria-hidden', 'true'); const lab = el('span', ''); ol.append(lab); m.append(ol);
+    requestAnimationFrame(() => { const r = m.getBoundingClientRect(); if (r.width > 0) lab.textContent = Math.round(r.width) + ' × ' + Math.round(r.height); });
+    let gone = false; const end = () => { if (gone) return; gone = true; ol.remove(); m.classList.remove('read-live-draft'); m.style.removeProperty('--dd'); };
+    ol.addEventListener('animationend', end); ol.addEventListener('animationcancel', end); setTimeout(end, dd + 900); // 화면 밖이라 애니메이션이 안 끝나도 걷는다
+  }
   // 키 붙은 자식을 맞춘다: 직렬화 값(sig)이 그대로인 노드는 건드리지 않고, 바뀐 노드만 새로 만들어 바꾼다. 컨테이너(kids)는 노드를 두고 안쪽만 맞춘다
   function readLiveSync(parent, want, fade) {
     const have = new Map(); for (const c of Array.from(parent.children)) if (c._lk) have.set(c._lk, c);
-    const out = [];
+    const out = []; let drafts = 0; const inDraft = !!(parent.closest && parent.closest('.read-live-draft')); // 윤곽은 부품(p:)에만. 서피스 틀(s:)은 연출 없이, 그 밖의 새 노드(제목·항목)는 떠오름. 연출 중인 부품 안은 부품과 함께 채워진다
     for (const w of want) {
       let n = have.get(w.key);
       if (n && w.kids) w.kids(n);
-      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (fade && !n && m.classList) m.classList.add('read-live-in'); if (w.kids) w.kids(m); n = m; } // 갱신 중에 처음 놓이는 부품은 짜임 연출 한 번(live-surface.md R9). 있던 노드 교체는 아이콘 페이드만
+      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (w.kids) w.kids(m); if (fade && !inDraft && !n && m.classList) { if (w.key.startsWith('p:')) readLiveDraft(m, drafts++); else if (!w.key.startsWith('s:')) m.classList.add('read-live-in'); } n = m; } // 갱신 중에 처음 놓이는 부품은 윤곽 → 채움 한 번(live-surface.md R9). 있던 노드 교체는 아이콘 페이드만
       out.push(n);
     }
-    const keep = new Set(out); for (const c of Array.from(parent.children)) if (!keep.has(c)) c.remove();
+    const keep = new Set(out); for (const c of Array.from(parent.children)) if (!keep.has(c) && !c.classList.contains('read-live-ol')) c.remove(); // 윤곽(연출 중)은 남긴다
     let cur = parent.firstChild;
     for (const n of out) { if (n === cur) cur = cur.nextSibling; else parent.insertBefore(n, cur); }
   }
