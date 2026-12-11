@@ -19,8 +19,12 @@ const {
   cleanDisplay,
 } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const {
-  readCleanSend, talkUserSys, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, readCanSend, readForceOk, readScreenOk, readCanSendFirst, readCanSendScreen,
-  promptBoxCheck, readFirstBase, readCanSendForce, readForceBase, readScreenBase, readScreenCtx,
+  promptBoxCheck, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig,
+  termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, slashPickName,
+} = isNode ? require('./cc-screen') : globalThis.MaruLibParts;
+const {
+  readCleanSend, talkUserSys, readCanSend, readForceOk, readScreenOk, readCanSendFirst, readCanSendScreen,
+  readFirstBase, readCanSendForce, readForceBase, readScreenBase, readScreenCtx,
 } = isNode ? require('./list-send') : globalThis.MaruLibParts;
 
 // ---- 마크다운 해석(읽기 화면용). 글 -> 블록 목록. 렌더러는 textContent 로만 그리므로 이스케이프하지 않는다 ----
@@ -1015,98 +1019,7 @@ function actAgents(subs, items) {
   } catch { return []; }
 }
 
-// ---- 터미널 미리보기: 터미널 화면에서 입력줄 상자 위의 마지막 줄들 ----
-const TERM_PEEK_DEFAULT = 8; const TERM_PEEK_MAX = 20; const TERM_PEEK_LINE = 200;
-// snap = { lines:[문자열], cursorY, rows } (promptBoxCheck 가 받는 모양의 일부) -> { lines:[문자열] }. 예외를 던지지 않는다
-function termPeek(snap, maxLines) {
-  try {
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return { lines: [] };
-    const src = snap.lines;
-    if (src.length < 1 || src.length > PB_MAX_LINES) return { lines: [] };
-    for (const s of src) if (typeof s !== 'string') return { lines: [] };
-    const max = Number.isInteger(maxLines) && maxLines >= 1 ? Math.min(maxLines, TERM_PEEK_MAX) : TERM_PEEK_DEFAULT;
-    let end = src.length; // 이 줄 앞까지가 후보
-    for (let b = src.length - 1; b > 0; b--) {
-      if (!isPromptBorder(src[b])) continue;
-      let a = -1; for (let i = b - 1; i >= 0; i--) if (isPromptBorder(src[i])) { a = i; break; }
-      if (a >= 0 && b - a - 1 >= 1 && b - a - 1 <= PB_BOX_MAX) { end = a; break; }
-    }
-    const out = [];
-    for (let i = end - 1; i >= 0 && out.length < max; i--) {
-      const l = src[i].slice(0, PB_MAX_LINE).replace(/\t/g, ' ').replace(BAD_CHARS_G, '').trimEnd();
-      const c = [...l].slice(0, TERM_PEEK_LINE).join('').trimEnd();
-      if (!c) { if (!out.length || out[out.length - 1] === '') continue; out.push(''); } else out.push(c);
-    }
-    out.reverse();
-    while (out.length && out[0] === '') out.shift();
-    return { lines: out };
-  } catch { return { lines: [] }; }
-}
-
-// ---- 터미널의 선택 창(❯ 표시가 붙은 목록): 읽기 화면이 카드로 그린다 ----
-const TERM_PERM_RE = /do you want|don['’]t ask again|allow|proceed|permission|trust/i;
-const TERM_MENU_HEAD_MAX = 12; const TERM_MENU_HEAD_LINE = 200; const TERM_MENU_OPT_LINE = 120;
-// snap = { lines:[문자열], … } -> { ok:true, head:[문자열], opts:[문자열], cur, foot } | { ok:false }. 예외를 던지지 않는다
-function termMenu(snap) {
-  const no = { ok: false };
-  try {
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no;
-    const src = snap.lines;
-    if (src.length < 1 || src.length > PB_MAX_LINES) return no;
-    for (const s of src) if (typeof s !== 'string' || s.length > PB_MAX_LINE) return no;
-    let f = src.length - 1;
-    while (f >= 0 && !src[f].trim()) f--;
-    if (f < 1 || !src[f].trim().startsWith('Enter to confirm')) return no;
-    let end = f - 1;
-    while (end >= 0 && !src[end].trim()) end--;
-    if (end < 0) return no;
-    let start = end;
-    while (start > 0 && src[start - 1].trim()) start--;
-    const n = end - start + 1;
-    if (n < 2 || n > 9) return no;
-    let cur = -1; let col = -1;
-    for (let i = start; i <= end; i++) {
-      const m = /^(\s*)❯\s+(\S)/u.exec(src[i]);
-      if (!m) continue;
-      if (cur >= 0) return no;
-      cur = i - start; col = src[i].length - src[i].replace(/^\s*❯\s+/u, '').length;
-    }
-    if (cur < 0) return no;
-    const opts = [];
-    for (let i = start; i <= end; i++) {
-      const raw = src[i];
-      let text;
-      if (i - start === cur) text = raw.replace(/^\s*❯\s+/u, '');
-      else {
-        if (!/^\s/.test(raw)) return no;
-        const lead = raw.length - raw.replace(/^\s+/, '').length;
-        if (lead !== col) return no;
-        text = raw.slice(lead);
-      }
-      text = text.replace(/[\s]+$/, '');
-      if (!text || [...text].length > TERM_MENU_OPT_LINE || /^[(（[]?\s*[0-9０-９]/.test(text) || TERM_PERM_RE.test(text)) return no;
-      if (text.replace(BAD_CHARS_G, '') !== text) return no;
-      opts.push(text);
-    }
-    if (new Set(opts).size !== opts.length) return no;
-    for (let i = start; i <= f; i++) if (isPromptBorder(src[i])) return no;
-    for (let i = end + 1; i < src.length; i++) if (isPromptBorder(src[i])) return no;
-    let top = -1;
-    for (let i = start - 1; i >= 0; i--) if (isPromptBorder(src[i])) { top = i; break; }
-    if (top < 0 || /[╰╯╭╮│]/.test(src[top])) return no;
-    const head = [];
-    for (let i = top + 1; i < start; i++) {
-      const l = src[i].replace(/\t/g, ' ').replace(BAD_CHARS_G, '').trim();
-      head.push([...l].slice(0, TERM_MENU_HEAD_LINE).join('').trim());
-    }
-    while (head.length && head[0] === '') head.shift();
-    while (head.length && head[head.length - 1] === '') head.pop();
-    if (head.length < 1 || head.length > TERM_MENU_HEAD_MAX || head.some((l) => TERM_PERM_RE.test(l))) return no;
-    return { ok: true, head, opts, cur, foot: src[f].replace(BAD_CHARS_G, '').trim() };
-  } catch { return no; }
-}
-// 같은 선택 창인지 비교하는 값
-function termMenuSig(m) { return m && Array.isArray(m.opts) && Array.isArray(m.head) ? m.head.join('\n') + '\n\n' + m.opts.join('\n') : ''; }
+// 터미널 미리보기(termPeek)·선택 창(termMenu)·권한 질문(termPerm)·평점(termSurvey)은 cc-screen.js 에 있다(session-adapter R1)
 
 // ---- 읽기 화면의 보통 글이 갈 길 하나를 고른다(순수). 보내기(read:send)와 미리 잠금(작업 공간 목록의 sr)이 같이 쓴다 ----
 // c = readCtxOf 의 값, stopOk = Esc 로 멈춘 턴이 아직 유효한가(stopValid).
@@ -1130,172 +1043,6 @@ function readSendRouteLock(c, stopOk) {
   return r.can.reason === 'nosession' && !(c && c.hooked === true) ? 'nohook' : r.can.reason;
 }
 
-// ---- 터미널의 권한 질문 상자: 읽기 화면이 카드로 그린다(R35) ----
-// 권한 질문 상자는 termMenu 가 읽지 않는다(번호 선택지·권한 문구를 거부한다). 이 판정만 권한 질문을 읽는다.
-// 상자 모양: 맨 위 ─ 가로줄, 제목 줄, 설명 줄들, ╌ 점선, 내용, ╌ 점선, `Do you want …?` 질문 줄, 번호 선택지(` ❯ 1. Yes`, 이어지는 줄은 6칸 들여쓰기), 끝 안내 줄(없을 수 있다). 상자 아래에는 아무것도 없다.
-// 새 CLI(2.1.34x, 실제 claude 화면으로 확인)는 설명 줄과 점선 사이, 닫는 점선과 질문 줄 사이, 선택지와 끝 안내 줄 사이에 빈 줄을 두고, 끝 안내 줄을 `tab to amend · esc to cancel` 로 쓴다.
-// 묻기 규칙이 걸리면 닫는 점선과 질문 줄 사이에 `Rule Bash(…) … says to ask.`·`/permissions to …` 안내 줄(note)이 빈 줄로 둘러싸여 들어간다. 끝 안내 줄 아래 오른쪽으로 민 짧은 줄(8칸 이상 들여쓰기, 2줄까지)은 상자 밖 표시로 보고 건너뛴다.
-// 내용이 길면 CLI 가 상자 윗부분을 잘라 내고 선택지 아래에 `↑ N more lines` 만 남긴다(전체 화면 모드에서는 위로 감긴 줄에도 남지 않는다. 실제 세션에서 확인). 그때는 partial 이다: 읽은 만큼만 돌려준다.
-const TERM_PERM_Q_RE = /^Do you want\b.{0,300}\?$/u;
-const TERM_PERM_RULE_RE = /^─{8,}$/u; const TERM_PERM_DASH_RE = /^╌{8,}$/u;
-const TERM_PERM_MORE_RE = /^ ↑ (\d{1,5}) more lines?$/u;
-const TERM_PERM_OPT_RE = /^ ([❯ ]) (\d)\. (\S.*)$/u; const TERM_PERM_CONT_RE = /^ {6}(\S.*)$/u;
-const TERM_PERM_OPTS_MAX = 6; const TERM_PERM_OPT_LINES = 8; const TERM_PERM_HEAD_MAX = 10; const TERM_PERM_BODY_MAX = 400; const TERM_PERM_NOTE_MAX = 4;
-const TERM_PERM_FOOT_RE = /^ (?:Esc to cancel\b|tab to amend\b.*\besc to cancel$)/u; const TERM_PERM_FOOT_NEW_RE = /^ tab to amend\b.*\besc to cancel$/u; const TERM_PERM_SIDE_RE = /^ {8,}\S/u; const TERM_PERM_SIDE_MAX = 60;
-const TERM_PERM_BLANK_MAX = 2; // 질문 줄 위·끝 안내 줄 위 빈 줄의 수 한도(새 CLI 는 하나)
-// 선택지 첫 줄로 답의 종류를 가른다: 'yes'(이번만 허용) | 'no'(거절) | 'broad'(그 밖의 모든 답. 다음부터 묻지 않게 하거나 모드를 바꾼다)
-function termPermKind(first) { return first === 'Yes' ? 'yes' : /^No(?:$|[,\s])/u.test(first) ? 'no' : 'broad'; }
-// @MX:ANCHOR [term-perm] 터미널 화면에서 권한 질문 상자를 읽는다
-// @MX:SPEC docs/specs/reading-view.md
-// @MX:WARN 모양이 조금이라도 어긋나면 { ok:false } 다. 넉넉하게 읽지 않는다
-// @MX:REASON 이 결과로 카드를 그리고 방향키와 Enter 를 쓴다. 잘못 읽으면 사용자가 본 것과 다른 답이 들어간다
-// snap = { lines, cursorY? } -> { ok:true, title, desc:[…], body:[…], note:[…], q, opts:[{ n, lines:[…], kind }], cur, partial, more, foot } | { ok:false }. 예외를 던지지 않는다
-function termPerm(snap) {
-  const no = { ok: false };
-  try {
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no;
-    const view = snap.lines;
-    if (view.length < 4 || view.length > PB_MAX_LINES) return no;
-    for (const s of view) if (typeof s !== 'string' || s.length > PB_MAX_LINE) return no;
-    const src = view; const cols = Number.isInteger(snap.cols) && snap.cols >= 8 ? snap.cols : 0;
-    const isRule = (l) => TERM_PERM_RULE_RE.test(l) && (cols === 0 || l.length === cols); const isDash = (l) => TERM_PERM_DASH_RE.test(l) && (cols === 0 || l.length === cols); // 가로줄·점선은 0번 칸에서 시작해 폭 전체를 채운 줄만 인정한다
-    const ruleLike = (l) => /^[─╌━┄┈╍═-]{4,}$/u.test(l.trim()); // 내용·머리 안에 선처럼 보이는 줄이 있으면 읽지 않는다(내용 안의 가짜 머리를 진짜 머리로 읽지 않게)
-    let f = src.length - 1;
-    while (f >= 0 && !src[f].trim()) f--;
-    if (f < 3) return no;
-    let e = f; let foot = ''; let more = 0;
-    const side = (l) => TERM_PERM_SIDE_RE.test(l) && [...l.trim()].length <= TERM_PERM_SIDE_MAX;
-    const blanksDown = (k) => { let b = 0; while (k >= 0 && !src[k].trim()) { k--; b++; } return b > TERM_PERM_BLANK_MAX ? -1 : k; }; // 빈 줄을 건너뛴 자리. 한도를 넘으면 -1
-    for (let k = 0; k < 2 && e > 0 && side(src[e]); k++) { const u = blanksDown(e - 1); if (u < 0 || !(TERM_PERM_FOOT_NEW_RE.test(src[u]) || side(src[u]))) break; e = u; } // 새 끝 안내 줄 아래 오른쪽으로 민 짧은 줄(상자 밖)
-    if (TERM_PERM_SIDE_RE.test(src[e])) return no;
-    if (TERM_PERM_FOOT_RE.test(src[e])) { foot = src[e].trim(); e = blanksDown(e - 1); if (e < 0) return no; }
-    const mm = TERM_PERM_MORE_RE.exec(src[e]);
-    if (mm) { more = Number(mm[1]); e--; }
-    while (e >= 0 && !src[e].trim()) e--;
-    const opts = []; let pend = []; let i = e; let curRow = -1;
-    for (; i >= 0; i--) {
-      const o = TERM_PERM_OPT_RE.exec(src[i]);
-      if (o) {
-        if (pend.length + 1 > TERM_PERM_OPT_LINES) return no;
-        const text = [o[3].replace(/\s+$/u, ''), ...pend]; pend = [];
-        if (o[1] === '❯') { if (curRow >= 0) return no; curRow = i; }
-        opts.unshift({ n: Number(o[2]), lines: text, kind: text.length > 1 && termPermKind(text[0]) === 'yes' ? 'broad' : termPermKind(text[0]), cur: o[1] === '❯' });
-        if (opts.length > TERM_PERM_OPTS_MAX) return no;
-        continue;
-      }
-      const c = TERM_PERM_CONT_RE.exec(src[i]);
-      if (c) { pend.unshift(c[1].replace(/\s+$/u, '')); continue; }
-      break;
-    }
-    if (pend.length || opts.length < 2 || curRow < 0) return no;
-    for (let k = 0; k < opts.length; k++) if (opts[k].n !== k + 1) return no;
-    for (const o of opts) for (const l of o.lines) if (l.replace(BAD_CHARS_G, '') !== l) return no;
-    if (!opts.some((o) => o.kind === 'no')) return no;
-    if (typeof snap.cursorY === 'number' && snap.cursorY !== curRow) return no;
-    const qi = i;
-    if (qi < 1 || !/^ \S/u.test(src[qi])) return no;
-    const q = src[qi].trim();
-    if (!TERM_PERM_Q_RE.test(q) || /\btrust\b|remote control/iu.test(q) || q.replace(BAD_CHARS_G, '') !== q) return no;
-    const clean = (l) => l.replace(/\t/g, ' ').replace(BAD_CHARS_G, '').replace(/\s+$/u, '');
-    // 질문 줄 위: 빈 줄, (안내 줄들, 빈 줄), 닫는 점선. 안내 줄은 빈 줄로 둘러싸여 있을 때만 읽는다
-    let d = qi - 1; const note = [];
-    if (!isDash(src[d])) {
-      if (src[d] === undefined || src[d].trim()) return no;
-      d = blanksDown(d); if (d < 0) return no;
-      if (!isDash(src[d])) {
-        for (; d >= 0 && src[d].trim(); d--) {
-          if (isDash(src[d]) || ruleLike(src[d]) || !/^ \S/u.test(src[d]) || note.length >= TERM_PERM_NOTE_MAX || clean(src[d]).trim() !== src[d].trim()) return no;
-          note.unshift(src[d].trim());
-        }
-        d = blanksDown(d); if (d < 0) return no;
-        // 안내 줄은 `Rule …` 로 시작해 `/permissions …` 로 끝난다(사이는 꺾인 줄). 선택지처럼 보이는 줄이 있으면 읽지 않는다
-        if (note.length < 2 || !/^Rule \S/u.test(note[0]) || !/^\/permissions\b/u.test(note[note.length - 1]) || note.some((l) => /^(?:[❯›>]|\d+\.)/u.test(l)) || /\btrust\b|remote control/iu.test(note.join(' '))) return no;
-      }
-      if (d < 0 || !isDash(src[d]) || src[d + 1].trim()) return no;
-    }
-    const body = []; let partial = false; let j = d - 1;
-    for (; j >= 0; j--) {
-      if (isDash(src[j])) break;
-      if (ruleLike(src[j]) || (src[j] !== '' && !/^ /u.test(src[j]))) return no;
-      body.unshift(clean(src[j]).replace(/^ (?:│ ?)?/u, ''));
-      if (body.length > TERM_PERM_BODY_MAX) { partial = true; break; }
-    }
-    if (j < 0) partial = true;
-    let title = ''; const desc = [];
-    if (!partial) {
-      const head = []; let t = j - 1;
-      if (t >= 0 && !src[t].trim()) { t--; if (t >= 0 && !src[t].trim()) return no; } // 설명 줄과 점선 사이의 빈 줄 하나(새 CLI)
-      for (; t >= 0; t--) {
-        if (isRule(src[t])) break;
-        if (ruleLike(src[t]) || !/^ \S/u.test(src[t]) || head.length >= TERM_PERM_HEAD_MAX) return no;
-        head.unshift(clean(src[t]).trim());
-      }
-      if (t < 0) partial = true;
-      if (!partial) {
-        if (head.length < 1) return no;
-        title = head[0].split(/\s{3,}/u)[0].trim();
-        if (!title || [...title].length > 80 || /\btrust\b|remote control/iu.test(title)) return no;
-        // Tip 줄은 설명에 넣지 않는다. 낱말 단위로 꺾인 다음 줄(앞줄 끝에 그 줄의 첫 낱말이 들어갈 자리가 없었던 줄)도 Tip 의 일부로 보고 뺀다
-        let tip = false;
-        for (let k = 1; k < head.length; k++) {
-          const wrapped = tip && cols > 0 && 1 + [...head[k - 1]].length + 1 + [...head[k].split(/\s/u)[0]].length > cols;
-          tip = /^Tip:/u.test(head[k]) || wrapped;
-          if (!tip) desc.push([...head[k]].slice(0, TERM_MENU_HEAD_LINE).join(''));
-        }
-        if (more > 0) return no;
-        for (let u = t - 1; u >= 0; u--) if (/^╌{8,}$/u.test(src[u].trim())) return no; // 맨 위 가로줄 위에 점선이 또 있다: 지금 읽은 머리가 다른 상자의 내용 안에 있을 수 있다
-      }
-    }
-    if (partial && more === 0) return no;
-    return { ok: true, title, desc, body: partial ? body.slice(-TERM_PERM_BODY_MAX) : body, note, q, opts: opts.map((o) => ({ n: o.n, lines: o.lines, kind: o.kind })), cur: opts.findIndex((o) => o.cur), partial, more, foot };
-  } catch { return no; }
-}
-// 같은 권한 질문인지 비교하는 값. 선택 위치(cur)는 넣지 않는다
-function termPermSig(p) {
-  if (!p || p.ok !== true || !Array.isArray(p.opts)) return '';
-  return [p.partial ? 'partial' : 'full', p.title, p.desc.join('\n'), p.body.join('\n'), (Array.isArray(p.note) ? p.note : []).join('\n'), p.q, p.opts.map((o) => o.n + '. ' + o.lines.join('\n')).join('\n')].join('\n\n');
-}
-// 카드에서 그 선택지를 고를 수 있는가. 질문 전체를 읽지 못했으면(partial) 거절만 고를 수 있다
-function termPermCanPick(p, index) {
-  if (!p || p.ok !== true || !Number.isInteger(index) || index < 0 || index >= p.opts.length) return false;
-  return p.partial !== true || p.opts[index].kind === 'no';
-}
-
-// ---- 터미널의 평점 질문(입력줄 상자 위의 `1: Bad  2: Fine` 줄): 읽기 화면이 카드로 그린다 ----
-// snap -> { ok:true, q, opts:[{ key, label }], sig } | { ok:false }. promptBoxCheck 가 survey 로 막는 화면에서만 읽는다. 예외를 던지지 않는다
-function termSurvey(snap) {
-  const no = { ok: false };
-  try {
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines) || !Array.isArray(snap.plain)) return no;
-    const pb = promptBoxCheck(snap);
-    if (pb.ok || pb.why !== 'survey') return no;
-    const src = snap.lines;
-    let at = -1; let opts = null;
-    for (let i = 0; i < src.length; i++) {
-      const t = src[i].replace(/^[\s│]+/, '').replace(/[\s│]+$/, '');
-      const m = t.match(/(?:^|\s)\d+:\s/g);
-      if (!m || m.length < 2) continue;
-      const parts = t.split(/\s{2,}/);
-      const got = [];
-      for (const p of parts) {
-        const mm = /^(\d): (\S(?:.*\S)?)$/u.exec(p);
-        if (!mm || [...mm[2]].length > 24 || /[0-9:]/.test(mm[2])) { got.length = 0; break; }
-        got.push({ key: mm[1], label: mm[2] });
-      }
-      if (got.length < 2 || got.length > 6 || new Set(got.map((o) => o.key)).size !== got.length) return no;
-      if (at >= 0) return no;
-      at = i; opts = got;
-    }
-    if (at < 1) return no;
-    const q = src[at - 1].replace(/^[\s│]+/, '').replace(/^●\s*/, '').replace(BAD_CHARS_G, '').trim();
-    if (!q || [...q].length > 200 || TERM_PERM_RE.test(q) || TERM_PERM_RE.test(opts.map((o) => o.label).join(' '))) return no;
-    const lines2 = src.slice(); const plain2 = snap.plain.slice();
-    lines2[at] = ''; lines2[at - 1] = ''; plain2[at] = ''; plain2[at - 1] = '';
-    const r = promptBoxCheck({ ...snap, lines: lines2, plain: plain2 });
-    if (!(r.ok === true && r.why === 'empty')) return no;
-    return { ok: true, q, opts, sig: q + '\n' + opts.map((o) => o.key + ':' + o.label).join('\n') };
-  } catch { return no; }
-}
 
 // ---- 활동 상자(읽기 화면 3부)의 순수 함수 ----
 // 걸린 시간(밀리초) -> { key, params }. 1초 미만 "0.3초", 1분 미만 "12초", 1시간 미만 "1분 5초", 그 위 "1시간 2분". 잘못된 값은 0초
@@ -1790,9 +1537,8 @@ function promptBoxSlash(snap, text) {
     while (z > 0 && typeof L0[z - 1] === 'string' && L0[z - 1].trim() !== '') z--;
     const lines = L0.slice(); let seen = false; let seenZone = false;
     const pickOf = (s) => {
-      if (typeof s !== 'string' || !/^[\s│]*[❯>][  ]*\//.test(s)) return null;
-      const m = /^[\s│]*[❯>][  ]+\/([A-Za-z0-9][A-Za-z0-9:_-]{0,63})(?=\s|$)/.exec(s);
-      return m && m[1].toLowerCase() === name ? 'same' : 'other';
+      const n = slashPickName(s); if (n === null) return null;
+      return n === name ? 'same' : 'other';
     };
     for (let i = z; i < L0.length; i++) {
       if (i >= a && i <= b) continue;

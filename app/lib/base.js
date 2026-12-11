@@ -4,6 +4,15 @@
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
 
+// 제어문자, bidi, zero-width, 보이지 않는 서식·채움 문자, Tags, 변형 선택자, 한글 채움, 미할당·사설·서로게이트(u 플래그)
+const BAD_SRC = '[' + [
+  '\\u0000-\\u001F', '\\u007F-\\u009F', '\\u00AD', '\\u034F', '\\u061C', '\\u115F', '\\u1160', '\\u17B4', '\\u17B5', '\\u180B-\\u180F',
+  '\\u200B-\\u200F', '\\u2028-\\u202E', '\\u2060-\\u206F', '\\u2800', '\\u3164', '\\uFE00-\\uFE0F', '\\uFEFF', '\\uFFA0',
+  '\\uFFF9-\\uFFFB', '\\u{E0000}-\\u{E007F}', '\\u{E0100}-\\u{E01EF}', '\\p{Cf}', '\\p{Co}', '\\p{Cn}', '\\p{Cs}',
+].join('') + ']';
+const BAD_CHARS = new RegExp(BAD_SRC, 'u');
+const BAD_CHARS_G = new RegExp(BAD_SRC, 'gu');
+
 // 기록(transcript) 경로: 절대 경로, .jsonl, 제어문자 없음, 1024자 이하
 function validTranscriptPath(p) {
   return typeof p === 'string' && p.startsWith('/') && p.endsWith('.jsonl') && [...p].length <= 1024 && !/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/.test(p);
@@ -119,7 +128,7 @@ const validBreed = (b) => typeof b === 'string' && DOG_SUB.includes(b);
 const api = {
   DOG_SUB, validBreed,
   validTranscriptPath, SQUAD_SLUG_RE, isPlainObject, writeTextAtomic, workspaceDirOk, PROJ_KEY_RE, isProjectKey, projectSlug, LOG_AT_RE, logAtMs,
-  plausibleLogAt, hierarchyOrder, READ_SEND_MAX, readPasteNorm, readPasteJoin, talkLine,
+  plausibleLogAt, hierarchyOrder, READ_SEND_MAX, readPasteNorm, readPasteJoin, talkLine, BAD_SRC, BAD_CHARS, BAD_CHARS_G,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
