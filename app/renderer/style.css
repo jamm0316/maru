@@ -26,10 +26,10 @@
 /* 화이트 모드: 같은 변수의 화이트 값. 색 값은 이 블록과 위 :root 에만 둔다 */
 :root[data-theme="light"]{--bg:#FFFFFF;--panel:#FAFAFA;--box:#F4F4F4;--box2:#EBEBEB;--line:#EAEAEA;--line2:#D4D4D4;--ink:#171717;--soft:#404040;--mute:#5C5C5C;--sel:#E0E0E0;
 --accent:#6D28D9;--accent2:#5B21B6;--on-accent:#FFFFFF;--accent-a:#6D28D91A;--on-warn:#FFFFFF;
---or:#B4400A;--or2:#9A3412;
+--or:#DD4F0A;--or2:#C2410C;
 --shadow-1:0 1px 2px #0000000A,0 8px 24px #00000014;--shadow-2:0 2px 4px #0000000F,0 16px 40px #0000001F;
 --term-sel:#17171738;
---pos:#166534;--neg:#B91C1C;--warn:#8A6100;--data:#0E7490;
+--pos:#15803D;--neg:#DC2626;--warn:#A16A00;--data:#107D98;
 --dog-run:#8A8A8A;
 --mt-feedback:#2E7D32;--mt-project:#1D6FB8;--mt-reference:#B03A7E;
 --dog-eye:#1F1A17}
