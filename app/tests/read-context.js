@@ -738,9 +738,9 @@ t('이미지 붙이기 연결(소스 검사)', () => {
 // ---- 컨텍스트 사용량 ----
 t('ctxParse: 정상·틀린 v·범위 밖 pct·문자열 숫자·size 없음·긴 글·깨진 JSON', () => {
   const j = (o) => JSON.stringify(o);
-  assert.deepStrictEqual(L.ctxParse(j({ v: 1, at: 1800000000000, pct: 42.5, size: 1000000, extra: 'x' })), { at: 1800000000000, pct: 42.5, size: 1000000 });
-  assert.deepStrictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 0 })), { at: 5, pct: 0, size: null });
-  assert.deepStrictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 100, size: 200000 }) + '\n'), { at: 5, pct: 100, size: 200000 });
+  assert.deepStrictEqual(L.ctxParse(j({ v: 1, at: 1800000000000, pct: 42.5, size: 1000000, extra: 'x' })), { at: 1800000000000, pct: 42.5, size: 1000000, tok: null });
+  assert.deepStrictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 0 })), { at: 5, pct: 0, size: null, tok: null });
+  assert.deepStrictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 100, size: 200000 }) + '\n'), { at: 5, pct: 100, size: 200000, tok: null });
   for (const bad of [{ v: 2, at: 5, pct: 1 }, { v: '1', at: 5, pct: 1 }, { at: 5, pct: 1 }, { v: 1, at: 0, pct: 1 }, { v: 1, at: -1, pct: 1 }, { v: 1, pct: 1 }, { v: 1, at: 5, pct: -0.1 }, { v: 1, at: 5, pct: 100.1 }, { v: 1, at: 5, pct: '42' }, { v: 1, at: '5', pct: 1 }, { v: 1, at: 5 }]) assert.strictEqual(L.ctxParse(j(bad)), null, j(bad));
   for (const s of ['0', '1e999', '"1e9"']) assert.strictEqual(L.ctxParse(s), null);
   for (const sz of [0, -1, 1.5, '200000', 100000001, null]) assert.strictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 1, size: sz })).size, null);
@@ -752,7 +752,7 @@ t('ctxView: 미래 시각·pty 시작 전 파일·경계 69.5·70·89.4·90', ()
   const N = 1800000000000; const mk = (pct, at = N - 1000, size = 200000) => ({ at, pct, size });
   assert.strictEqual(L.ctxView(null, { now: N }), null);
   assert.strictEqual(L.ctxView(mk(10, N + 5001), { now: N }), null);
-  assert.deepStrictEqual(L.ctxView(mk(10, N + 5000), { now: N }), { pct: 10, level: 'low', size: 200000 });
+  assert.deepStrictEqual(L.ctxView(mk(10, N + 5000), { now: N }), { pct: 10, level: 'low', size: 200000, tok: null });
   assert.strictEqual(L.ctxView(mk(10, N - 5000), { now: N, startAt: N - 3000 }), null);
   assert.ok(L.ctxView(mk(10, N - 3500), { now: N, startAt: N - 3000 }));
   assert.ok(L.ctxView(mk(10, N - 5000), { now: N, startAt: NaN }));
@@ -767,6 +767,34 @@ t('ctxView: 미래 시각·pty 시작 전 파일·경계 69.5·70·89.4·90', ()
   assert.deepStrictEqual([lv(100).pct, lv(100).level], [100, 'high']);
   assert.strictEqual(L.ctxView({ at: N, pct: 5 }, { now: N }).size, null);
 });
+t('ctxParse: tok 은 0 이상 정수만 받는다', () => {
+  const j = (o) => JSON.stringify(o);
+  assert.strictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 21, size: 1000000, tok: 83422 })).tok, 83422);
+  assert.strictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 0, tok: 0 })).tok, 0);
+  for (const tk of [-1, 1.5, '83422', 100000001, null, true]) assert.strictEqual(L.ctxParse(j({ v: 1, at: 5, pct: 1, size: 1000000, tok: tk })).tok, null, String(tk));
+});
+t('ctxView: 토큰과 창 크기가 있으면 실제 비율(토큰/창), 색은 기록된 비율(압축까지)', () => {
+  const N = 1800000000000;
+  // 압축 직후 실측: 83,422 토큰, 상태줄 비율 21%(자동 압축 창 약 40만 기준), 창 1M -> 8%
+  const v = L.ctxView({ at: N, pct: 21, size: 1000000, tok: 83422 }, { now: N });
+  assert.deepStrictEqual(v, { pct: 8, level: 'low', size: 1000000, tok: 83422 });
+  assert.ok(Math.abs(v.pct / 100 * v.size - v.tok) <= v.size / 100, '표시 비율 × 창 크기 = 실제 토큰(±1%)');
+  assert.deepStrictEqual(L.ctxView({ at: N, pct: 92, size: 1000000, tok: 368000 }, { now: N }), { pct: 37, level: 'high', size: 1000000, tok: 368000 });
+  assert.deepStrictEqual(L.ctxView({ at: N, pct: 75, size: 200000, tok: 150000 }, { now: N }), { pct: 75, level: 'mid', size: 200000, tok: 150000 });
+  assert.deepStrictEqual(L.ctxView({ at: N, pct: 0, size: 1000000, tok: 0 }, { now: N }), { pct: 0, level: 'low', size: 1000000, tok: 0 });
+  assert.strictEqual(L.ctxView({ at: N, pct: 50, size: 1000, tok: 5000 }, { now: N }).pct, 100);
+  // 토큰이나 창 크기가 없으면 지금처럼 기록된 비율만
+  assert.deepStrictEqual(L.ctxView({ at: N, pct: 21, size: 1000000, tok: null }, { now: N }), { pct: 21, level: 'low', size: 1000000, tok: null });
+  assert.deepStrictEqual(L.ctxView({ at: N, pct: 21, size: null, tok: 83422 }, { now: N }), { pct: 21, level: 'low', size: null, tok: null });
+  assert.deepStrictEqual(L.ctxView({ at: N, pct: 21, size: 1000000 }, { now: N }), { pct: 21, level: 'low', size: 1000000, tok: null });
+});
+t('ctxTokLabel: 1000 미만은 그대로, 이상은 K·M', () => {
+  assert.strictEqual(L.ctxTokLabel(83422), '83K');
+  assert.strictEqual(L.ctxTokLabel(999), '999');
+  assert.strictEqual(L.ctxTokLabel(0), '0');
+  assert.strictEqual(L.ctxTokLabel(1234567), '1.2M');
+  for (const v of [-1, 1.5, null, undefined, NaN, '83422']) assert.strictEqual(L.ctxTokLabel(v), '');
+});
 t('ctxSizeLabel: 1M·200K·천 단위 반올림·1000 미만', () => {
   assert.strictEqual(L.ctxSizeLabel(1000000), '1M');
   assert.strictEqual(L.ctxSizeLabel(200000), '200K');
@@ -780,7 +808,7 @@ t('main: ctxOf 는 스모크·개발 모드에서 디스크를 읽지 않고, �
   assert.ok(i > 0 && body.indexOf('SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK') > 0 && body.indexOf('SMOKE || TEST_UI') < body.indexOf('readRegular(') && body.indexOf('SMOKE || TEST_UI') < body.indexOf('ctxFile(w)'));
   assert.ok(body.includes('isSymbolicLink()') && body.includes('ls.isFile()') && body.includes('SESS_MAX_BYTES') && body.includes('mtimeMs') && body.includes('!app.isPackaged'));
   assert.ok(main.includes("name.endsWith('.sess') || name.endsWith('.ctx')") && main.includes("replace(/\\.json$/, '.ctx')"));
-  assert.ok(main.includes('ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt })') && main.includes("sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at") && main.includes('res = await readTalk(w, key)') && main.includes('return { ...res, ctx, git, model, live, surf }') && main.includes('ST.readLiveReactOf(w, last.at * 1000)'));
+  assert.ok(main.includes('ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt })') && main.includes("sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at") && main.includes("pct: 0, level: 'low', tok: ctx.tok === null ? null : 0") && main.includes('res = await readTalk(w, key)') && main.includes('return { ...res, ctx, git, model, live, surf }') && main.includes('ST.readLiveReactOf(w, last.at * 1000)'));
 });
 // ---- 세션 시작 표지·슬래시 명령 ----
 t('sessParse: 다섯 source·잘못된 값·깨진 JSON', () => {

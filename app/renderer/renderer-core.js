@@ -490,12 +490,13 @@
   function renderReadCtx(c) { // 컨텍스트 사용량: 값이 없으면 숨긴다. 같은 값이면 DOM 을 건드리지 않는다
     const ok = c && typeof c === 'object' && Number.isFinite(c.pct) && (c.level === 'low' || c.level === 'mid' || c.level === 'high');
     const sz = ok && Number.isFinite(c.size) ? Lib.ctxSizeLabel(c.size) : '';
-    const sig = ok ? lang + '|' + c.pct + '|' + c.level + '|' + sz : '';
+    const tk = sz && Number.isInteger(c.tok) ? Lib.ctxTokLabel(c.tok) : ''; // 실제 입력 토큰(창 크기가 있을 때만: 「83K / 1M」)
+    const sig = ok ? lang + '|' + c.pct + '|' + c.level + '|' + sz + '|' + tk : '';
     if (sig === readCtxSig) return;
     readCtxSig = sig;
     if (!ok) { readCtxEl.hidden = true; return; }
     const pct = Math.min(100, Math.max(0, Math.round(c.pct)));
-    readCtxT.textContent = T('read.ctx.label', { pct }) + (sz ? ' · ' + sz : '');
+    readCtxT.textContent = T('read.ctx.label', { pct }) + (sz ? ' · ' + (tk ? tk + ' / ' : '') + sz : '');
     readCtxFill.style.width = pct + '%';
     readCtxEl.className = 'read-ctx ' + c.level;
     readCtxEl.setAttribute('aria-label', T('read.ctx.aria', { pct }));

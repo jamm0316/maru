@@ -21,7 +21,7 @@ const P = isNode
     require('./lib/schedules'))
   : globalThis.MaruLibParts;
 const {
-  busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
+  busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
   SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName,
   slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK, SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE,
   SLASH_DESC_MAX, slashEntryParse, slashCmdOf, slashPaste, promptBoxSlash, READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE,
@@ -127,7 +127,7 @@ const {
 
 const api = {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
-  ctxParse, ctxView, ctxSizeLabel,
+  ctxParse, ctxView, ctxSizeLabel, ctxTokLabel,
   SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, slashPaste, promptBoxSlash, READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
   ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, busyUpCtx, stopUpCtx, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE,
   CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, REPORT_NAME_RE, REPORT_MAX_BYTES, cleanPromptText, validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile, saveBudgetFile, APPROVED_MAX, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove, CFG_UNREADABLE, dirStamp, isMaruRootTree, childConsentNeeded, autoOpenSquad, decideChildRequest, childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, consentView, consentChoice, squadChoices, cleanSquadAsk, SQUAD_ASK_MAX, childReasonKey, childReasonCode, reqDirOk, takeChildRequests, purgeChildRequests,

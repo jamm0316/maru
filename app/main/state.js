@@ -185,7 +185,7 @@ function ctxOf(w) {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) { // 개발용·스모크 모드는 실제 디스크를 읽지 않는다. 읽기 화면 개발용 모드만 가짜 값을 준다
     if (!(TEST_UI && TEST_UI.startsWith('read'))) return null;
     const pct = !app.isPackaged && Number.isFinite(FAKE_CTX_ENV) && FAKE_CTX_ENV >= 0 && FAKE_CTX_ENV <= 100 ? FAKE_CTX_ENV : 42;
-    return { at: Date.now(), pct, size: 1000000 };
+    return { at: Date.now(), pct, size: 1000000, tok: Math.round(pct * 10000) };
   }
   const f = ctxFile(w); if (!f) return null;
   let r = null;
