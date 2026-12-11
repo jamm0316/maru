@@ -55,7 +55,8 @@
 - R41. 행동 단서(`act:*`)는 기억의 설명(지킬 사실 한 문장)이 그 행동을 말할 때만 붙인다. 이전 스크립트는 How to apply 를 보지 않고, 회고 지시문은 지나가듯 나온 낱말로 붙이지 않게 한다.
 - R42. 변경분 훅(`ctxdelta.py`)이 세션에 실제로 넣은 항목(`compose` 가 돌려준 목록) 중 결정·기억 바뀜·일지 결정·결정 후보 넷이 하나 이상이고 상태 파일이 있었을 때(resume 전체 덤프·색인 줄·검색 블록만 있는 턴은 제외), `data/state/app/<session_id>.talk.jsonl` 이 이미 있으면(앱이 띄운 세션) 표지 한 줄 `{"v":1,"at":<초>,"role":"mark","kind":"relay","items":[{"k":"decision|memory|journal|candidate","t":"…"}],"more":n}` 을 `O_WRONLY|O_APPEND|O_NOFOLLOW`, 정규 파일 확인 뒤 한 번의 write 로 덧붙인다. 파일이 없거나 64MB 를 넘으면 하지 않는다(줄이기는 `talk-log.sh` 몫). `items` 는 8개까지(넘는 수는 `more`), `t` 는 `neutralize_body`·`defang_angle` 을 거친 한 줄 200자 이하이며 결정 후보는 안내 머리 없이 문장만 쓴다. 어떤 오류도 삼키고 훅의 출력과 종료 코드 0 은 그대로다.
 - R43. 회고·새벽 정리의 실패 알림(`fail_bump`·`notify_fail`)은 실패를 종류로 나눈다. `env`(도구 실행 불가·기억 폴더 계산 실패)와 `auth`(모델이 0 아닌 값으로 끝나고 출력이 `AUTH_ERR_RE` 와 맞음; 시간 초과 142 는 제외)는 첫 실패에서, 그 밖은 2번째 연속 실패에서 한 번 알린다. 알림 표지(`fail.<이름>.notified`)에는 알린 종류를 적고, `env`·`auth` 는 앞서 다른 종류로 알렸어도 한 번 더 알린다. 로그인 만료 문구(`claude auth login`)는 `auth` 일 때만 쓰고, 마지막 결과 코드는 `login` 이다. 기억 검사 거부(`rejected`)는 횟수만 세고 `notify_fail` 을 내지 않는다(R22 의 `notify_rejected` 가 까닭을 알린다). 그 밖의 실패 알림은 되돌림 까닭 한 줄(120자 이하)과 로그 위치를 보인다.
-- R44. 새벽 정리(`dream.sh`)는 시작 직후 `metrics.py collect` 로 어제까지 빠진 날의 기억 개선 지표를 `data/state/metrics.jsonl` 에 하루 한 줄씩 붙인다: 사용자 글이 있는 세션 수, 기억을 한 번도 열지 않은 세션 비율, 시작 훅 주입 글자 수 중앙값(startup·clear), 「기억하라 했잖아」류 지적 수, 같은 턴에 적힌 결정 수(`design: decide` 커밋), 회고가 찾은 놓친 결정 수, 긍정 반응 수. 숫자만 남기고 문장은 남기지 않는다. 이미 있는 날은 다시 쓰지 않고, 처음에는 대화 기록의 가장 이른 날부터 소급한다. `data/state/metrics-until` 의 날짜 뒤로는 재지 않는다. 원자료(설계 문서 이력의 decide 커밋, 회고 로그의 결정 후보 줄, 반응 기록)가 시작되기 전 날은 0 이 아니라 null(잴 수 없음)로 적는다. 날짜로 읽히지 않는 줄과 오늘 이후 줄은 버린다. 회고 작업 폴더(`MARU_WORK`)의 대화 기록은 세지 않는다. 수집은 600초를 넘으면 아무것도 쓰지 않고 끝나며, 실패는 로그 한 줄만 남기고 정리를 막지 않는다.
+- R44. 기억 보기의 「말로 고치기」는 `scripts/mem-edit.sh edit <파일.md>`(지시는 표준입력, 2000자 이하)다. 회고와 같은 잠금 `lock.d`(못 얻으면 12)·스냅샷·검사 순서(sources 접기 → verified 정리 → 상시 규칙 → `MEMORY.md` 줄이기 → `mem_validate`)를 쓴다. 모델(`sonnet`, 180초)은 기억 폴더를 읽고, 고르는 파일과 색인 파일만 고칠 수 있다. 바뀐 경로가 그 파일 밖이거나 색인 변경이 `(<파일>)` 줄 밖이면 되돌린다(11). 바뀐 것이 없으면 10. 성공하면 이력 저장소에 `mem-edit:` 로 커밋하고 직전 1건의 되돌리기 자료를 `data/state/mem-edit/` 에 둔다. `undo` 는 그 뒤 파일·색인이 다시 바뀌지 않았을 때만 되돌린다. 앱(`memories:edit`·`memories:undo`)은 slug 를 main 의 기억 목록과 대조하고 한 번에 하나만 돌린다.
+- R45. 새벽 정리(`dream.sh`)는 시작 직후 `metrics.py collect` 로 어제까지 빠진 날의 기억 개선 지표를 `data/state/metrics.jsonl` 에 하루 한 줄씩 붙인다: 사용자 글이 있는 세션 수, 기억을 한 번도 열지 않은 세션 비율, 시작 훅 주입 글자 수 중앙값(startup·clear), 「기억하라 했잖아」류 지적 수, 같은 턴에 적힌 결정 수(`design: decide` 커밋), 회고가 찾은 놓친 결정 수, 긍정 반응 수. 숫자만 남기고 문장은 남기지 않는다. 이미 있는 날은 다시 쓰지 않고, 처음에는 대화 기록의 가장 이른 날부터 소급한다. `data/state/metrics-until` 의 날짜 뒤로는 재지 않는다. 원자료(설계 문서 이력의 decide 커밋, 회고 로그의 결정 후보 줄, 반응 기록)가 시작되기 전 날은 0 이 아니라 null(잴 수 없음)로 적는다. 날짜로 읽히지 않는 줄과 오늘 이후 줄은 버린다. 회고 작업 폴더(`MARU_WORK`)의 대화 기록은 세지 않는다. 수집은 600초를 넘으면 아무것도 쓰지 않고 끝나며, 실패는 로그 한 줄만 남기고 정리를 막지 않는다.
 
 ## 흐름
 회고(세션 종료):
@@ -85,7 +86,7 @@
 | mem-reflect-run | scripts/reflect.sh | `# ---- 실행 모드` | 백오프·잠금·다이제스트·게이트·모델 호출·검증의 본류 |
 | mem-reflect-apply | scripts/reflect.sh | `# staging -> skill-proposals/` | 모델 산출물(제안·일지·할 일)을 셸이 설치하는 구역 |
 | mem-dream-sweep | scripts/dream.sh | `# ---- a. Sweep: SessionEnd가 안 울린 세션 회고` | 놓친 세션을 골라 회고를 부른다 |
-| mem-metrics-daily | scripts/dream.sh | `metrics.py collect` | 기억 개선 지표를 하루 한 줄씩 쌓는다(R44) |
+| mem-metrics-daily | scripts/dream.sh | `metrics.py collect` | 기억 개선 지표를 하루 한 줄씩 쌓는다(R45) |
 | mem-dream-consolidate | scripts/dream.sh | `# ---- b. Consolidate:` | 모델 호출이 필요한지 판정하고 기억을 정리한다 |
 | mem-journal-tick | scripts/journal-tick.sh | `INTERVAL=1800` | 세션 도중 회고를 30분 간격으로 띄운다 |
 | mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
@@ -108,11 +109,15 @@
 | mem-apply-journal | scripts/lib.sh | `apply_journal() {` | 일지 줄 검증·무해화·날짜 파일에 덧붙임 |
 | mem-apply-diary | scripts/lib.sh | `apply_diary() {` | 하루 회고 파일 검증·설치(날짜 선택은 `diary_days_text`) |
 | mem-usage-gate | scripts/lib.sh | `usage_gate() {` | `data/usage.json` 으로 모델 호출 여부 판정 |
+| mem-edit-ipc | app/main/inbox-setup.js | `// @MX:ANCHOR [mem-edit-ipc]` | 말로 고치기 IPC: slug 대조, `mem-edit.sh` 실행, 전/후 글 |
+| mem-edit-ui | app/renderer/memview.js | `// @MX:ANCHOR [mem-edit-ui]` | 기억 보기 아래 입력창, 결과 줄·바뀐 줄·되돌리기 |
+| mem-edit-diff | app/lib/memory-settings.js | `// @MX:ANCHOR [mem-edit-diff]` | 전/후 글에서 바뀐 줄만 뽑기(줄 단위 LCS, 상한) |
 | mem-textclean | scripts/textclean.py | `def neutralize_body(s):` | 모델이 쓴 글에서 제어 문자·태그 흉내를 지운다 |
 
 ### 조심할 곳 (@MX:WARN)
 | 파일 | 붙일 자리 | 이유 |
 |---|---|---|
+| scripts/mem-edit.sh | `claude -p --model "$MODEL"` | 고치기 허용은 고른 파일과 색인뿐이다. 넓히면 사용자가 고르지 않은 기억까지 바뀐다 |
 | scripts/reflect.sh | `claude -p "$prompt" --model "$MODEL"` | `--allowedTools` 목록을 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다 |
 | scripts/dream.sh | `claude -p "$prompt" --model "$MODEL"` | 같은 이유. dream 은 읽기 허용도 기억 폴더로만 좁혀 있다 |
 | scripts/journal-tick.sh | `[ -n "${AGENT_REFLECTING:-}" ] && exit 0` | 지우면 회고가 띄운 `claude -p` 의 Stop 훅이 다시 회고를 띄워 무한 반복한다 |
@@ -122,24 +127,23 @@
 ## 파일과 데이터
 - 기억 폴더(프로젝트 폴더 아래 `memory/`): `MEMORY.md`, 기억 `*.md`, `journal/YYYY-MM-DD.md`, `journal/archive/`, `archive/`(폐기된 기억), `diary/YYYY-MM-DD.md`.
 - `data/state/`: `<sid>.lines`, `<sid>.swept`, `<sid>.backoff`, `tick.<sid>`, `last.reflect`, `last.dream`(`epoch|결과|코드|until`), `dream.marker`, `lock.d`, `dream.lock.d`, `fail.*`.
-- `data/digests/`(7일 뒤 삭제), `data/stage/`, `data/skill-proposals/`, `data/squad-proposals/`, `data/history.git`, `data/logs/reflect.log`, `data/logs/dream.log`.
+- `data/digests/`(7일 뒤 삭제), `data/stage/`, `data/skill-proposals/`, `data/squad-proposals/`, `data/history.git`, `data/logs/reflect.log`, `data/logs/dream.log`, `data/logs/mem-edit.log`, `data/state/mem-edit/`(직전 고침의 되돌리기 자료).
 - 환경 변수: `REFLECT_MODEL`, `REFLECT_TIMEOUT`, `DREAM_MODEL`, `DREAM_TIMEOUT`, `DREAM_MAX_SWEEP`, `MARU_SWEEP_HOURS`(1~720), `MARU_USAGE_GATE_5H`, `MARU_USAGE_GATE_7D`, `MARU_LANG`.
 - 내부 표지: `MARU_SWEEP`, `MARU_TICK_RUN`, `MARU_TICK_PRECOMPACT`.
-- 시험 훅: `REFLECT_FAKE_MODEL`, `DREAM_FAKE_MODEL` 은 `*_ALLOW_FAKE=yes-i-am-testing` 이 함께 있을 때만 `claude` 를 대신한다.
+- 시험 훅: `REFLECT_FAKE_MODEL`, `DREAM_FAKE_MODEL`, `MEMEDIT_FAKE_MODEL` 은 `*_ALLOW_FAKE=yes-i-am-testing` 이 함께 있을 때만 `claude` 를 대신한다.
 - 글 정리 `textclean.py`: `strip_bad`, `safe_text`, `neutralize_body`, `looks_secret` 등. `lib.sh` 의 `python3 -I` 블록과 `session-context.sh`, `squads.py` 가 가져다 쓴다.
 
 ## 시험
 - `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
 - `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보 줄, 훅 등록.
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
-- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
-- `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
+- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`. `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
 - `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
 - `scripts/test-act.sh`: R33~R36(행동 단서 훅의 걸러내기·한 번만·권한 판정 없음·지연, 줄인 `MEMORY.md`·`INDEX.txt`, `mem_validate` 의 색인 대상, 주입 기록·망각·알림 한 줄, 시작 블록 범위 feedback 전부, 설치·해제).
 - `scripts/test-sections.sh`: R37(절 파일 형식·CLAUDE.md 요지·단서별 주입·한 번만·상한과 보류·SessionStart 초기화·폴더 밖 무주입·영어·심볼릭 링크 거부·act-cue 명령 단서·배포 경로)와 R38(짧은 지시는 직전 글로 채우고 맞장구는 채우지 않음).
 - `scripts/test-store.sh`: 시작 블록(핵심 묶음·범위 색인·상한·옛 형식 폴백), `maru remember` 검증과 수신함 이동, 이전 스크립트 미리보기.
-- `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금.
-- `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
+- `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
+- `scripts/test-memedit.sh`: R44(입력 거부, 고치기·되돌리기, 색인 줄, 허용 밖 변경·머리말 깨짐 되돌림, 모델 실패, 변경 없음, verified 제거, 잠금).
 - 모두 가짜 모델 훅을 쓴다. 실제 `claude` 의 권한 허용 목록이 `Write` 를 어떻게 처리하는지는 시험이 못 본다.
 
 ## 이력

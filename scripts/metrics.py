@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # @MX:NOTE 기억 개선 지표를 날짜마다 한 줄씩 쌓는 수집기(대화 기록·설계 문서 이력·회고 로그·반응 기록에서 숫자만 센다)
 # @MX:SPEC docs/specs/memory-loop.md
-"""기억 개선 지표를 날짜마다 한 줄씩 쌓는다(R44). 숫자만 남기고 대화 문장은 남기지 않는다.
+"""기억 개선 지표를 날짜마다 한 줄씩 쌓는다(R45). 숫자만 남기고 대화 문장은 남기지 않는다.
 
 쓰기:  metrics.py collect --data <MARU_DATA> --projects <대화 기록 폴더> [--since YYYY-MM-DD] [--today YYYY-MM-DD]
 보기:  metrics.py show --data <MARU_DATA>

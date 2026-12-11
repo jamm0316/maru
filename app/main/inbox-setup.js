@@ -485,6 +485,60 @@ ipcMain.handle('memories:list', (e) => {
   if (TEST_UI === 'memory' || TEST_UI === 'memgraph' || TEST_UI === 'memtoast' || TEST_UI === 'memupd') { if (!fakeMemCache) fakeMemCache = fakeMemories(); return { items: fakeMemCache, skipped: 0 }; }
   return memListCache.get();
 });
+// @MX:ANCHOR [mem-edit-ipc] 기억 보기 「말로 고치기」: 고른 기억 1건을 scripts/mem-edit.sh 로 고치고 직전 1건을 되돌린다
+// @MX:SPEC docs/specs/memory-loop.md
+// 화면은 slug 와 지시만 보낸다. main 이 지금 기억 목록에 있는 slug 인지 대조하고 파일 이름을 만든다(경로는 화면에서 오지 않는다).
+// 한 번에 하나만 돈다. 결과는 { ok, code, msg, before, after } (before/after 는 그 기억 파일의 글, 바뀐 줄을 보이는 데 쓴다).
+const MEMEDIT_TIMEOUT_MS = 300 * 1000; // 스크립트의 모델 한도(180초) + 잠금 기다림(최대 25초) + 검사보다 넉넉히. 넘으면 프로세스 묶음에 TERM(스크립트의 EXIT 가 되돌린다)
+let memEditBusy = false;
+function memEditFile(slug) {
+  if (typeof slug !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(slug)) return null;
+  return `${slug}.md`;
+}
+function memEditRead(md, f) { try { const r = L.readRegular(path.join(md, f), L.MEMV_FILE_MAX_BYTES, false); return r && !r.truncated ? r.text : null; } catch { return null; } }
+function memEditFake(mode, slug, text) { // 시험 화면(MARU_APP_UI=memory): 가짜 목록의 본문만 바꾼다(파일·모델 없음)
+  if (!fakeMemCache) fakeMemCache = fakeMemories();
+  const m = fakeMemCache.find((x) => x.slug === slug); if (!m) return { ok: false, code: 2, msg: 'unknown' };
+  const before = m.body || '';
+  if (mode === 'undo') { if (typeof m.prevBody !== 'string') return { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.noUndo') }; m.body = m.prevBody; delete m.prevBody; return { ok: true, code: 0, msg: I18N.t(S.lang, 'mem.edit.undone'), before, after: m.body }; }
+  m.prevBody = before; m.body = `${before.replace(/\n+$/, '')}\n${text.split('\n')[0].slice(0, 80)}`;
+  return { ok: true, code: 0, msg: I18N.t(S.lang, 'mem.edit.fakeDone'), before, after: m.body };
+}
+async function memEditRun(mode, slug, text) {
+  if (memEditBusy) return { ok: false, code: 12, msg: I18N.t(S.lang, 'mem.edit.busy') };
+  if (TEST_UI) return TEST_UI === 'memory' || TEST_UI === 'memgraph' ? memEditFake(mode, slug, text) : { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.fail') }; // 시험 화면은 실제 data 를 쓰지 않는다
+  const f = memEditFile(slug); const md = ST.memDir();
+  if (!f || !md || !ROOT || !PERSIST) return { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.fail') };
+  memEditBusy = true; // 목록을 기다리는 동안 들어온 두 번째 요청도 막는다
+  try {
+    const cur = await memListCache.get();
+    if (!cur || !Array.isArray(cur.items) || !cur.items.some((m) => m.slug === slug)) return { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.gone') };
+    const before = memEditRead(md, f);
+    const r = await new Promise((resolve) => {
+      let out = ''; let done = false; let child = null;
+      const fin = (code) => { if (done) return; done = true; clearTimeout(timer); try { if (code === -1 && child && child.pid) process.kill(-child.pid, 'SIGTERM'); } catch { /* 끝남 */ } resolve({ code, out }); }; // 묶음째 TERM: 모델도 멈추고 스크립트의 EXIT 가 되돌린다
+      const timer = setTimeout(() => fin(-1), MEMEDIT_TIMEOUT_MS);
+      try {
+        child = require('child_process').spawn('/bin/bash', [path.join(ROOT, 'scripts', 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: SYS.childEnv(true), detached: true });
+        child.stdout.on('data', (d) => { if (out.length < 8192) out += d.toString('utf8'); });
+        child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
+        child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
+        child.stdin.end(mode === 'edit' ? text : '');
+      } catch { fin(-2); }
+    });
+    memListCache.reset(); memMetasCache.reset();
+    const after = memEditRead(md, f);
+    const last = r.out.split('\n').map((s) => s.trim()).filter(Boolean).pop() || '';
+    const msg = r.code === -1 ? I18N.t(S.lang, 'mem.edit.timeout') : r.code === -2 ? I18N.t(S.lang, 'mem.edit.fail') : L.memvLine(last, 240);
+    return { ok: r.code === 0, code: r.code, msg, before, after };
+  } finally { memEditBusy = false; }
+}
+ipcMain.handle('memories:edit', (e, slug, text) => {
+  if (!SYS.fromMain(e) || typeof text !== 'string') return { ok: false, code: 2, msg: '' };
+  const t = text.trim(); if (!t || t.length > 2000) return { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.tooLong') };
+  return memEditRun('edit', slug, t);
+});
+ipcMain.handle('memories:undo', (e, slug) => (SYS.fromMain(e) ? memEditRun('undo', slug, '') : { ok: false, code: 2, msg: '' }));
 // 기억의 출처 'url:' 항목을 바깥 브라우저로 연다. https 만, main 이 읽은 기억 목록에 있는 출처만(화면이 임의 주소를 보낼 수 없다).
 ipcMain.handle('memories:open-url', (e, src) => {
   if (!SYS.fromMain(e) || typeof src !== 'string' || src.length > 200) return false;
