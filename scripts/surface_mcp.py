@@ -68,7 +68,15 @@ PUT_DESC = (
     "table{title?,head:[..],rows:[[..]],align?}, chart{kind:line|bars,title,unit?,points:[{label,value}]}, "
     "range{items:[{id,label,low,high,icon?}]}, strip{items:[{id,head,value,small?,icon?}]}; every part has id and t. "
     "Numbers or tables that change during work: put them first, then fix with surface_patch. "
-    "Ids match [a-z0-9][a-z0-9_-]{0,31}."
+    "Ids match [a-z0-9][a-z0-9_-]{0,31}. "
+    "Templates: instead of (or before) parts, pass template + data and the server expands it into standard parts; "
+    "one template per call, array fields are fixed-order rows, trailing ? fields may be left off. "
+    "progress{steps:[[label,state?,note?]],bar?:[label,value,max],note?,warn?} -> parts steps,bar,note,warn; "
+    "compare{head:[..],rows:[[..]],pick?:[title,desc?,tag?],warn?} -> table,pick(card),warn; "
+    "status{stats:[[label,value,note?,trend?]],bars?:[[label,value,max]],checks?:[[label,state,why?]],warn?} "
+    "-> st1..,b1..,check,warn. "
+    "In plain parts, list items may also be rows: steps [id,label,state?,note?], check [id,state,label,why?], "
+    "range [id,label,low,high,icon?], strip [id,head,value,small?,icon?]."
 )
 PATCH_DESC = (
     "Change parts made with surface_put, several at once; each patch is {id, set}. "
@@ -87,8 +95,10 @@ TOOLS = [
                 "s": {"type": "string", "description": "surface id, e.g. main"},
                 "title": {"type": "string"},
                 "parts": {"type": "array", "items": {"type": "object"}},
+                "template": {"type": "string", "enum": ["progress", "compare", "status"]},
+                "data": {"type": "object"},
             },
-            "required": ["s", "parts"],
+            "required": ["s"],
         },
     },
     {
@@ -243,6 +253,137 @@ def check_new_part(p):
     return err or check_text(p.get("unit"), UNIT_MAX, False, "chart unit")
 
 
+ROW_FIELDS = {  # R23: 목록 부품 항목의 줄 배열 칸 순서(앞의 nreq 칸은 필수)
+    "steps": (("id", "label", "state", "note"), 2),
+    "check": (("id", "state", "label", "why"), 3),
+    "range": (("id", "label", "low", "high", "icon"), 4),
+    "strip": (("id", "head", "value", "small", "icon"), 3),
+}
+TEMPLATES = ("progress", "compare", "status")
+
+
+def row_obj(row, names, nreq, what):
+    """줄 배열 하나를 객체로. (객체, 오류). 칸이 넘치거나 필수 칸이 비면 오류, 빈(None) 칸은 뺀다."""
+    if not isinstance(row, list):
+        return None, "%s must be an array" % what
+    if len(row) > len(names):
+        return None, "%s has at most %d fields (%s)" % (what, len(names), ",".join(names))
+    if len(row) < nreq or any(v is None for v in row[:nreq]):
+        return None, "%s needs %s" % (what, ",".join(names[:nreq]))
+    return {n: v for n, v in zip(names, row) if v is not None}, None
+
+
+# @MX:ANCHOR [surf-mcp-rows] R23 일반 parts 의 목록 부품 항목(줄 배열)을 객체로 바꾼다. 파일에는 객체만 쓴다
+# @MX:SPEC docs/specs/live-surface.md
+def rows_to_items(p):
+    """부품 하나의 items 안 줄 배열을 객체로 바꾼다(제자리). 오류 글 또는 None."""
+    spec = ROW_FIELDS.get(p.get("t"))
+    items = p.get("items")
+    if not spec or not isinstance(items, list):
+        return None
+    out = []
+    for it in items:
+        if isinstance(it, list):
+            it, err = row_obj(it, spec[0], spec[1], p["t"] + " item")
+            if err:
+                return err
+        out.append(it)
+    p["items"] = out
+    return None
+
+
+def tpl_rows(data, key, names, nreq, what, required=False):
+    """템플릿 data 의 줄 배열 목록 하나를 객체 목록으로. (목록, 오류)."""
+    v = data.get(key)
+    if v is None:
+        return ([], "%s is required" % what) if required else ([], None)
+    if not isinstance(v, list) or (required and not v):
+        return [], "%s must be a non-empty array of rows" % what
+    out = []
+    for r in v:
+        o, err = row_obj(r, names, nreq, what + " row")
+        if err:
+            return [], err
+        out.append(o)
+    return out, None
+
+
+def tpl_warn(data):
+    """warn: 글, 또는 [text, cond?]. (부품 또는 None, 오류)."""
+    w = data.get("warn")
+    if w is None:
+        return None, None
+    if isinstance(w, str):
+        w = [w]
+    o, err = row_obj(w, ("text", "cond"), 1, "warn")
+    return (dict(o, id="warn", t="warn"), None) if not err else (None, err)
+
+
+# @MX:ANCHOR [surf-mcp-template] R22 템플릿(progress·compare·status)을 표준 부품 목록으로 펼친다. 파일에는 펼친 부품만 남는다
+# @MX:SPEC docs/specs/live-surface.md
+def expand_template(tpl, data):
+    """(부품 목록, 오류). 펼친 부품의 칸 검사는 check_args 의 부품 검사가 한다."""
+    if tpl not in TEMPLATES:
+        return None, "unknown template (use " + ", ".join(TEMPLATES) + ")"
+    if not isinstance(data, dict):
+        return None, "template needs data (object)"
+    parts = []
+    if tpl == "progress":
+        rows, err = tpl_rows(data, "steps", ("label", "state", "note"), 1, "steps", True)
+        if err:
+            return None, err
+        items = []
+        for i, r in enumerate(rows):
+            r["id"] = "s%d" % (i + 1)
+            r.setdefault("state", "wait")
+            items.append(r)
+        parts.append({"id": "steps", "t": "steps", "items": items})
+        if data.get("bar") is not None:
+            o, err = row_obj(data["bar"], ("label", "value", "max"), 3, "bar")
+            if err:
+                return None, err
+            parts.append(dict(o, id="bar", t="bar"))
+        if data.get("note") is not None:
+            parts.append({"id": "note", "t": "note", "text": data["note"]})
+    elif tpl == "compare":
+        if not isinstance(data.get("head"), list) or not isinstance(data.get("rows"), list):
+            return None, "compare needs head (array) and rows (array of arrays)"
+        parts.append({"id": "table", "t": "table", "head": data["head"], "rows": data["rows"]})
+        if data.get("pick") is not None:
+            o, err = row_obj(data["pick"], ("title", "desc", "tag"), 1, "pick")
+            if err:
+                return None, err
+            parts.append(dict(o, id="pick", t="card"))
+    else:
+        stats, err = tpl_rows(data, "stats", ("label", "value", "note", "trend"), 2, "stats", True)
+        if err:
+            return None, err
+        for i, r in enumerate(stats):
+            parts.append(dict(r, id="st%d" % (i + 1), t="stat"))
+        bars, err = tpl_rows(data, "bars", ("label", "value", "max"), 3, "bars")
+        if err:
+            return None, err
+        for i, r in enumerate(bars):
+            parts.append(dict(r, id="b%d" % (i + 1), t="bar"))
+        checks, err = tpl_rows(data, "checks", ("label", "state", "why"), 2, "checks")
+        if err:
+            return None, err
+        if checks:
+            items = []
+            for i, r in enumerate(checks):
+                it = {"id": "c%d" % (i + 1), "state": r["state"], "label": r["label"]}
+                if "why" in r:
+                    it["why"] = r["why"]
+                items.append(it)
+            parts.append({"id": "check", "t": "check", "items": items})
+    w, err = tpl_warn(data)
+    if err:
+        return None, err
+    if w:
+        parts.append(w)
+    return parts, None
+
+
 def check_args(name, a):
     """형식만 가볍게 확인한다. 문제가 있으면 문자열(오류), 없으면 None."""
     if not isinstance(a, dict):
@@ -254,12 +395,32 @@ def check_args(name, a):
         if "title" in a and not isinstance(a["title"], str):
             return "title must be a string"
         parts = a.get("parts")
+        if "template" in a or "data" in a:
+            if "template" not in a:
+                return "data needs template"
+            if parts is not None and not isinstance(parts, list):
+                return "parts must be a list of at most %d" % PARTS_MAX
+            tparts, err = expand_template(a.get("template"), a.get("data"))
+            if err:
+                return err
+            tids = {p["id"] for p in tparts}
+            if any(isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"] in tids for p in (parts or [])):
+                return "part id collides with a template part id"
+            parts = tparts + (parts or [])
+            a["parts"] = parts
+            for k in ("template", "data"):
+                a.pop(k, None)
+        elif parts is None:
+            return "parts or template is required"
         if not isinstance(parts, list) or len(parts) > PARTS_MAX:
             return "parts must be a list of at most %d" % PARTS_MAX
         kinds_seen = {"chart": set(), "table": set()}
         for p in parts:
             if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not ID_RE.match(p["id"]):
                 return "bad part id"
+            err = rows_to_items(p)
+            if err:
+                return err
             if p.get("t") not in KINDS:
                 return "unknown part kind (use " + ", ".join(KINDS) + ")"
             if p["t"] in kinds_seen:
@@ -280,13 +441,18 @@ def check_args(name, a):
                         return "bad item id"
                 if len(p["items"]) > ITEMS_MAX:
                     return "steps has at most %d items" % ITEMS_MAX
+                if len({it["id"] for it in p["items"]}) != len(p["items"]):
+                    return "steps item ids must be unique"
                 for it in p["items"]:
-                    if not isinstance(it.get("label"), str) or len(it["label"]) > 80:
-                        return "item label must be a string of at most 80 chars"
+                    err = check_text(it.get("label"), 80, True, "item label") or check_text(it.get("note"), 120, False, "item note")
+                    if err:
+                        return err
                     if it.get("state", "wait") not in STATES:
                         return "item state must be one of " + "|".join(STATES)
-            elif not isinstance(p.get("text"), str):
-                return "note needs text"
+            else:
+                err = check_text(p.get("text"), 300, True, "note text")
+                if err:
+                    return err
         return None
     pt = a.get("patches")
     if not isinstance(pt, list) or len(pt) > PATCHES_MAX:

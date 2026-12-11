@@ -181,7 +181,7 @@ async function openTodoFlow(item, text, choice) {
     S.activeId = w.id; WS.wsChanged(true);
     const rr = await fillWhenReady(w, text, true);
     if (!rr.ok && w.resumeFailed && wss.get(w.id) === w) { // 이어 열기 실패("No conversation found" 등): 이 탭은 닫고 "원래 세션을 열 수 없음" 경로로
-      const tsid = ST.talkSid(w); WS.killPty(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); const idx = wsOrder().findIndex((x) => x.id === w.id); wss.delete(w.id);
+      const tsid = ST.talkSid(w); WS.killPty(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); const idx = wsOrder().findIndex((x) => x.id === w.id); wss.delete(w.id); require('./read-send').surfWatchDrop(w.id);
       if (S.activeId === w.id) { const rest = wsOrder(); S.activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; const nx = wsOf(S.activeId); if (nx) nx.noAsk = false; } // activate() 를 거치지 않고 활성이 된 작업 공간도 표시를 지운다
       WS.wsChanged(true);
       return fillNewSession(text, 'no-transcript', false);

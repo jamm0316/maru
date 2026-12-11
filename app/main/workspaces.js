@@ -460,7 +460,7 @@ async function closeWorkspace(id) {
     OPEN.pastRemember(w);
     const tsid = ST.talkSid(w); killPty(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); dropPromptFile(w);
     const idx = wsOrder().findIndex((x) => x.id === id);
-    wss.delete(id); reportSum.delete(id); ST.pasteForgetWs(id);
+    wss.delete(id); reportSum.delete(id); ST.pasteForgetWs(id); READ.surfWatchDrop(id);
     for (const k of wss.values()) if (k.parentId === id) k.parentId = null; // 부모를 닫아도 하위 세션은 닫지 않는다: 최상위가 되고 프로젝트 이름표는 남는다
     if (S.activeId === id) { const rest = wsOrder(); S.activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; const nx = wsOf(S.activeId); if (nx) nx.noAsk = false; } // activate() 를 거치지 않고 활성이 된 작업 공간도 표시를 지운다
     wsChanged(true);

@@ -1975,3 +1975,13 @@ t('새 부품 연결(원문 검사): 렌더러는 readSurfPart 를 다시 쓰고
   for (const k of ["t: 'stat'", "t: 'table'", "t: 'chart'", "t: 'check'"]) assert.ok(f.includes(k), k);
   assert.ok(L.SURFP_KINDS.length === 12 && L.SURFP_GRAPHS_MAX === 3);
 });
+t('R24 바로 그리기 연결(원문 검사): main 은 폴더를 fs.watch 로 지켜 80ms 묶음으로 surf:changed 를 보내고, preload·렌더러가 readTick 을 부른다', () => {
+  const ms = srcText('main/read-send.js'); const a = ms.indexOf('function surfWatchEnsure('); const w = ms.slice(a, ms.indexOf('live-surf-main'));
+  assert.ok(w.includes('fs.watch(dir') && w.includes("'.surf.jsonl'") && w.includes("send('surf:changed', w.id)") && w.includes('}, 80)') && w.includes('old.sid === w.sessionId'));
+  const rs = ms.slice(ms.indexOf('async function readSurfOf('), ms.indexOf('@MX:ANCHOR [read-talk-get]'));
+  assert.ok(rs.indexOf('surfWatchEnsure(w, dir)') > rs.indexOf('FAKE_TALK') && rs.indexOf('surfWatchEnsure(w, dir)') > rs.indexOf('SMOKE'), '시험 모드에서는 걸지 않는다');
+  assert.ok(srcText('main/workspaces.js').includes('READ.surfWatchDrop(id)') && srcText('main/open-past.js').includes('surfWatchDrop(w.id)'), '작업 공간을 닫으면 푼다');
+  assert.ok(fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8').includes("ipcRenderer.on('surf:changed'"));
+  const rr = srcText('renderer/renderer-read.js'); const f = rr.slice(rr.indexOf('function readSurfChanged('), rr.indexOf("$('read-toggle')"));
+  assert.ok(f.includes('id !== activeId') && f.includes('!readCurOn') && f.includes('readSurfAgain = true') && f.includes('readTick()') && f.includes('onSurfChanged(readSurfChanged)'));
+});
