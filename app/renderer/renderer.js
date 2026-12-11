@@ -87,6 +87,7 @@
     m.append(tg);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
+    m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
     if (profile) m.append(item(T('menu.firstMeeting'), 'menuitem', startMeet));
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
@@ -1127,9 +1128,11 @@
   }
 
   // ---- 첫 만남 배너·시작 ----
+  function startToggle() { startOffNow = !startOffNow; if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } startSync(); }
+  function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || startShown; } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
-    $('meet-banner').hidden = !(r && r.show) || su.open;
+    startMeetShow = !!(r && r.show); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
     const nt = $('ws-cnote'); // 하위 세션 알림이 먼저 떠 있었으면 띠가 나중에 보여도 띠 아래로 내린다
     if (nt && !nt.hidden && !$('meet-banner').hidden) nt.style.top = Math.round(Lib.cnoteTop(parseFloat(nt.style.top) || 0, $('meet-banner').getBoundingClientRect(), 8)) + 'px';
   }
@@ -1146,7 +1149,7 @@
     flashNote(T(reason === 'not-maru' ? 'meet.note.not-maru' : reason === 'setup' ? 'meet.note.setup' : reason === 'not-ready' || reason === 'no-term' || reason === 'shell' ? 'meet.note.not-ready' : 'meet.note.fail') + (reason === 'not-ready' ? why : ''));
   }
   $('meet-start').addEventListener('click', startMeet);
-  $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } $('meet-banner').hidden = true; });
+  $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
   window.maru.onMeet(() => { if (profile && !su.open) startMeet(); });
 
   // ---- 시작 ----

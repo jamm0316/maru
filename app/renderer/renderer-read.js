@@ -785,7 +785,37 @@
     if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && (res.reason === 'no-transcript' || res.reason === 'no-folder') ? 'gone' : 'fail';
     if (readCurId === id) readRender();
   }
+  // ---- 새 시작 화면(reading-view R51): 대화 0개일 때 읽기 입력창을 가운데로 모으고 예시를 보인다. 입력창은 그대로 쓴다 ----
+  let startShown = false; let startOffNow = false; let startMeetShow = false; let startExSig = ''; const startSent = new Set();
+  const startSet = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+  function startPick(ex) { // 예시 단추: 바로 보낸다(입력창에 넣고 같은 보내기 함수를 부른다). 첫 만남은 기존 startMeet 길
+    if (ex.meet) { startMeet(); return; }
+    if (readSending || readTa.value.trim() !== '' || readAtts.length > 0 || readPasteCards().length > 0) { readTa.focus(); return; } // 쓰던 글이 있으면 덮어쓰지 않는다
+    readTa.value = T(ex.key); readFitTa(); readSendNow();
+  }
+  function startFill() {
+    startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
+    const exs = Lib.startExamples(startMeetShow); const sig = lang + '|' + exs.map((x) => x.key).join(',');
+    if (sig === startExSig) return;
+    startExSig = sig; const g = $('read-start-grid'); g.replaceChildren();
+    for (const ex of exs) {
+      const b = el('button', 'read-start-btn'); b.type = 'button';
+      const ic = el('span', 'read-start-ic', ex.icon); ic.setAttribute('aria-hidden', 'true');
+      b.append(ic, el('span', 'read-start-bt', T(ex.key))); b.addEventListener('click', () => startPick(ex)); g.append(b);
+    }
+  }
+  function startSync() { // 멱등: 보일지 다시 정한다. 바뀔 때만 클래스·첫 만남 띠·위젯을 맞춘다
+    const w = wsList.find((x) => x.id === readCurId);
+    const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId;
+    const on = !readEl.hidden && !!readCurId && readCurId === activeId && Lib.startVisible({ items: readItems, loaded: readLoaded, kid: !!(w && w.parentId), off: startOffNow, cleared: readPrevClear() || hold || startSent.has(readCurId) });
+    if (on) startFill();
+    if (on === startShown) return;
+    startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; $('read-start-ex').hidden = !on;
+    if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
+    readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
+  }
   function readRender() {
+    startSync();
     const hidden = readEl.hidden; // 숨은 동안은 크기가 0 이라 스크롤을 셈하지 않는다(다시 보일 때 readRestoreScroll 이 위치를 되돌린다)
     const near = hidden ? false : readNearBottom(); const top = hidden ? 0 : readBody.scrollTop; const force = readForceBottom || readTail || Date.now() < readSentUntil;
     const frag = []; // 새 목록의 자식들. 그림이 든 지난 답변 항목은 기존 노드 그대로 들어온다
@@ -797,9 +827,10 @@
         pb.addEventListener('click', readPrevOpen);
         f.append(el('p', 'read-empty', T('read.cleared')), el('p', '', T('read.first')), pb);
         if (readPrevErr && readPrevErrId === readCurId) { const pe = el('p', 'read-prev-err', T('read.prev.' + readPrevErr)); pe.setAttribute('role', 'alert'); f.append(pe); }
-      } else f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring')));
-      frag.push(f);
+      } else if (!startShown && !startSent.has(readCurId)) f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring'))); // 시작 화면이 보이거나 첫 글을 막 보냈으면 이 안내는 없다
+      if (f.firstChild) frag.push(f);
     }
+    if (readItems.length) startSent.delete(readCurId); // 보낸 글이 기록에 올라왔다: 표지는 할 일을 다 했다
     let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
     readItems.forEach((it, idx) => { try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ } });
@@ -1595,7 +1626,7 @@
     if (res && res.ok === true) {
       { const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id)); if (rest.length) readPastes.set(id, rest); else readPastes.delete(id); if (id === readCurId) { readPasteOpenId = null; readPasteSig = ''; } if (readNoteKey === 'pastebusy') readNoteKey = ''; } // 보내기에 성공하면 보낸 카드를 지운다(거부되면 카드와 입력창 글은 그대로)
       if (reply && readReplies.get(id) === reply) { readReplies.delete(id); readReplySig = ''; } // 보낸 답글의 인용 줄을 지운다(거부되면 그대로)
-      readSentScroll(id);
+      readSentScroll(id); startSent.add(id); startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다
       if (tokens.length) { // 보낸 첨부의 표시를 비운다(파일은 main 이 남긴다)
         if (id === activeId && id === readCurId) { readAtts = readAtts.filter((a) => !tokens.includes(a.token)); readAttKey = ''; }
         else { const sv = readAttSaved.get(id); if (sv) { const rest = sv.filter((a) => !tokens.includes(a.token)); if (rest.length) readAttSaved.set(id, rest); else readAttSaved.delete(id); } }

@@ -46,10 +46,10 @@ const fakeInbox = () => {
     seen: ago(60 * 5),
   };
 };
-const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout'; // layout(화면 배치 캡처)는 승인 1건만 보인다
+const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 'start'; // layout(화면 배치 캡처)와 start(새 시작 화면)는 승인 1건만 보인다
 function inboxView() {
   const f = INBOX_FAKE ? fakeInbox() : null;
-  if (f && TEST_UI === 'layout') f.approvals = f.approvals.slice(0, 1);
+  if (f && (TEST_UI === 'layout' || TEST_UI === 'start')) f.approvals = f.approvals.slice(0, 1);
   const m = L.markUnseen(f ? f.notifs : S.cache.notifs, f ? f.seen : inboxSeen);
   return { approvals: f ? f.approvals : inbox.approvals, notifications: m.list, unseen: m.unseen };
 }
@@ -772,6 +772,7 @@ ipcMain.handle('setup:finish', (e) => (SYS.fromMain(e) && !SETUP_FAKE && ROOT &&
 // 첫 만남: 기억 파일이 0개이고 metAt·dismissedAt 이 없을 때만 배너
 ipcMain.handle('meet:get', async (e) => {
   if (!SYS.fromMain(e)) return { show: false };
+  if (TEST_UI === 'start') return { show: true }; // 시험 전용(MARU_APP_UI=start): 첫 만남 미완료
   if (SETUP_FAKE) return { show: false };
   if (!ROOT || !S.profile || !S.setupState) return { show: false };
   const probe = L.probeMemoryDir(ST.memDir()); // 읽지 못한 것(링크·권한)은 "비어 있음"으로 보지 않는다

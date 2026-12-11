@@ -157,6 +157,11 @@
       <div class="read-drop" id="read-drop" aria-hidden="true" hidden><span class="read-drop-msg" id="read-drop-msg"></span></div>
       <div class="read-body" id="read-body" role="log" aria-live="off" tabindex="0" data-i18n-aria="read.log.aria" aria-label="질문과 답변">
         <div class="read-col">
+          <section class="read-start" id="read-start" data-i18n-aria="start.aria" aria-label="새 시작 화면" hidden>
+            <canvas class="read-start-dog" id="read-start-dog" width="56" height="40" aria-hidden="true"></canvas>
+            <h3 class="read-start-t" id="read-start-t"></h3>
+            <p class="read-start-s" id="read-start-s"></p>
+          </section>
           <div class="read-list" id="read-list"></div>
           <p class="read-compacted" id="read-compacted" hidden></p>
           <div class="read-status" id="read-status" role="status" hidden></div>
@@ -189,6 +194,10 @@
               <button type="button" id="read-stop" class="btn read-stop" data-i18n="read.stop" data-i18n-aria="read.stop.aria" aria-label="작업 중단" hidden>중단</button>
               <button type="button" id="read-send" class="btn read-send" data-i18n="read.send" data-i18n-aria="read.send.aria" aria-label="보내기">보내기</button>
             </div>
+          </div>
+          <div class="read-start-ex" id="read-start-ex" hidden>
+            <div class="read-start-grid" id="read-start-grid" role="group" data-i18n-aria="start.ex.aria" aria-label="예시"></div>
+            <p class="read-start-note" id="read-start-note"></p>
           </div>
           <div class="read-ended" id="read-ended" role="group" aria-labelledby="read-ended-title" hidden>
             <p class="read-ended-title" id="read-ended-title" data-i18n="read.ended.title">세션이 끝났습니다.</p>

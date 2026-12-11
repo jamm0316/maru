@@ -20,6 +20,8 @@
   ];
   const WG_ORDER = WG_DEFS.map((d) => d.id);
   let wgLayout = Lib.layoutDefaults(); let wgStore = false; let wgGut = null; let wgRes = {}; let wgDrag = null; let wgNoteTimer = null;
+  const wgUserOpen = new Set(); // 이번 실행에서 사용자가 편 위젯: 새 시작 화면(reading-view R51) 동안은 이것만 보인다
+  const wgShownNow = (id) => !!(wgRes[id] && wgRes[id].open) && (!startShown || wgUserOpen.has(id));
   let wgLayer = null; let wgDropCol = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
   function wgSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_KEY, JSON.stringify(wgLayout)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
   const wgSvg = (d, w, h, fill) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', String(w)); s.setAttribute('height', String(h)); s.setAttribute('viewBox', '0 0 ' + w + ' ' + h); s.setAttribute('aria-hidden', 'true'); for (const c of d) { const n = document.createElementNS('http://www.w3.org/2000/svg', c.t); for (const k of Object.keys(c.a)) n.setAttribute(k, c.a[k]); s.append(n); } if (fill) s.setAttribute('fill', fill); return s; };
@@ -41,7 +43,9 @@
   function wgToggle(id) {
     if (!wgGut) return;
     const s = wgLayout.w[id]; const r = wgRes[id];
-    if (r && r.open) { s.open = false; wgSave(); wgPass(); return; }
+    if (startShown && r && r.open && !wgUserOpen.has(id)) { wgUserOpen.add(id); wgPass(); return; } // 시작 화면에서 가려진 위젯은 칩을 누르면 편다(저장값 open 은 그대로)
+    if (r && r.open) { wgUserOpen.delete(id); s.open = false; wgSave(); wgPass(); return; }
+    wgUserOpen.add(id);
     const others = wgRects(id); const f = Lib.layoutFit(s, wgGut);
     if (f.fits && !Lib.layoutClash(f.rect, others, Lib.LAYOUT_GRID)) { s.open = true; wgSave(); wgPass(); return; }
     const free = Lib.layoutFindFree({ w: s.w, h: s.h }, others, wgGut); // 저장된 자리가 겹치거나 여백에 안 들어가면 오른쪽→왼쪽 여백 위에서부터 빈자리를 찾는다
@@ -113,12 +117,12 @@
     const prevOpen = !$('prev').hidden;
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
-      const show = !!(x && x.open && x.rect) && !(prevOpen && x.side === 'R'); // 미리보기 칸이 열려 있는 동안 오른쪽 여백의 위젯은 숨긴다
+      const show = !!(x && x.open && x.rect) && !(prevOpen && x.side === 'R') && wgShownNow(d.id); // 시작 화면이면 사용자가 편 것만. 미리보기 칸이 열려 있는 동안 오른쪽 여백의 위젯은 숨긴다
       const dragging = wgDrag && wgDrag.id === d.id;
       if (!dragging) { e.sh.hidden = !show; if (show) { const q = x.rect; Object.assign(e.sh.style, { left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' }); } }
       if (show && !wgWasOpen.get(d.id)) { e.sh.classList.remove('enter'); void e.sh.offsetWidth; e.sh.classList.add('enter'); }
       wgWasOpen.set(d.id, show);
-      const c = wgChips.get(d.id); c.chip.setAttribute('aria-pressed', String(!!(x && x.open)));
+      const c = wgChips.get(d.id); c.chip.setAttribute('aria-pressed', String(wgShownNow(d.id)));
     }
     wgLabels();
   }
@@ -190,7 +194,7 @@
     if (init && init.uiOpen === 'layout') wgLayout.w.todo.open = true; // 시험 전용(MARU_APP_UI=layout): 기본 배치에 위젯 하나를 더 펼친다
     wgBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
     $('read-appr').addEventListener('click', () => {
-      if (!(wgRes.inbox && wgRes.inbox.open)) wgToggle('inbox');
+      if (!wgShownNow('inbox')) wgToggle('inbox');
       const r = wgRes.inbox; if (!(r && r.open)) return; // 빈자리가 없어 펴지지 않았다(알림은 wgToggle 이 띄운다)
       if (!$('prev').hidden && r.side === 'R') { prevClose(); wgPass(); } // 미리보기 칸이 열려 있으면 오른쪽 여백의 위젯이 숨으므로 미리보기 칸을 닫는다
       const sh = wgEls.get('inbox').sh; if (sh.hidden) return;

@@ -187,7 +187,21 @@ function layoutLoad(raw) {
   return def;
 }
 
+const START_KEY = 'maru.start.v1';
+// @MX:ANCHOR [start-visible] 새 시작 화면을 보일지 판정한다(대화 0개, 하위 세션·/clear 뒤·끔·첫 글 보낸 뒤는 제외)
+// @MX:SPEC docs/specs/reading-view.md
+function startVisible(o) {
+  const x = o && typeof o === 'object' ? o : {};
+  return x.loaded === true && Array.isArray(x.items) && x.items.length === 0 && x.kid !== true && x.off !== true && x.cleared !== true;
+}
+function startOff(raw) { return raw === 'off'; }
+function startExamples(meetShow) { // 고정 목록. 첫 만남이 보일 상황이면 맨 앞이 「나를 소개하기」이고 나머지 3개
+  const ex = [{ key: 'start.ex.1', icon: '📅' }, { key: 'start.ex.2', icon: '📂' }, { key: 'start.ex.3', icon: '🔎' }, { key: 'start.ex.4', icon: '✍️' }];
+  return meetShow === true ? [{ key: 'start.ex.meet', icon: '🐾', meet: true }, ...ex.slice(0, 3)] : ex;
+}
+
 const api = {
+  START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_GRID, LAYOUT_PAD, LAYOUT_MIN_W, LAYOUT_MIN_H, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_IDS, layoutSnap, layoutColW, layoutGutters, layoutSide,
   layoutClash, layoutInside, layoutPlaceDrop, layoutNudge, cnoteTop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,
 };
