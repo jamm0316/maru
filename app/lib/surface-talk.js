@@ -1381,7 +1381,7 @@ function actLiveFrom(items, conv) {
 // @MX:ANCHOR [act-build-phase] 골격의 단계 판정(30초·15초·2분, 도는 도구가 있으면 조용함 아님)
 // @MX:SPEC docs/specs/reading-view.md
 const BUILD_LONG_MS = 30000; const BUILD_QUIET_MS = 15000; const BUILD_QUIET_LONG_MS = 120000;
-const BUILD_MARKS_MAX = 4; const BUILD_AMB_MAX = 3; const BUILD_COLS = 8; const BUILD_ROWS = 3; const BUILD_MARK_NAME_MAX = 18; // 캔버스 칸(가로 8 × 세로 3)과 한 번에 두는 신호 표지·앰비언트 점 수
+const BUILD_MARKS_MAX = 4; const BUILD_AMB_MAX = 14; const BUILD_AMB_PER_TICK = 4; const BUILD_COLS = 8; const BUILD_ROWS = 3; const BUILD_MARK_NAME_MAX = 18; // 캔버스 칸(가로 8 × 세로 3)과 한 번에 두는 신호 표지·앰비언트 점 수
 function buildPhase(o) {
   const no = { long: false, quiet: false, quietLong: false, quietSec: 0 };
   if (!o || typeof o !== 'object' || !Number.isFinite(o.now)) return no;
@@ -1921,7 +1921,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildMarkText, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, BUILD_MARKS_MAX, BUILD_AMB_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildMarkText, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, BUILD_MARKS_MAX, BUILD_AMB_MAX, BUILD_AMB_PER_TICK, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,

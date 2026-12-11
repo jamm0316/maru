@@ -1423,10 +1423,18 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-build-dots i:nth-child(2){transform:translateY(-3px)}
 .read-build-line{width:36px;border-top:1px dashed var(--mute)}
 .read-build-lab{font:10px/1 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute);letter-spacing:.02em}
-.read-build-amb{width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:var(--mute);opacity:0;animation:read-build-amb 2.4s ease-in-out 1}
+.read-build-amb{width:2px;height:2px;margin:-1px 0 0 -1px;border-radius:50%;background:var(--soft);opacity:0;animation:read-build-amb 2s ease-in-out 1 both}
+.read-build-amb.big{width:3px;height:3px;margin:-1.5px 0 0 -1.5px}
 .read-build-amb.rt{margin:-1.5px -1.5px 0 0}
 @keyframes read-build-mark-in{from{opacity:0}to{opacity:1}}
-@keyframes read-build-amb{0%,100%{opacity:0}50%{opacity:.35}}
+@keyframes read-build-amb{0%,100%{opacity:0;transform:scale(.6)}45%{opacity:.75;transform:scale(1.25)}60%{opacity:.5;transform:scale(1)}}
+.read-reveal{position:relative;overflow:hidden;isolation:isolate}
+.read-reveal-grid{position:absolute;inset:0;pointer-events:none;border-radius:8px;background-color:color-mix(in srgb,var(--box) 70%,transparent);background-image:radial-gradient(circle,var(--line2) 1px,transparent 1.3px);background-size:12px 12px;background-position:6px 6px;z-index:-1;transition:opacity 500ms ease}
+.read-reveal-grid.out{opacity:0}
+.read-reveal .rv-b{opacity:0}
+.read-reveal .rv-b.rv-in{animation:read-live-in 380ms cubic-bezier(.2,.8,.2,1) both}
+.read-reveal-ol{position:absolute;pointer-events:none;border:1px dashed var(--mute);border-radius:6px;opacity:0;transition:opacity 220ms ease}
+.read-reveal-ol.on{opacity:.8}
 .read-live-in{animation:read-live-in 320ms cubic-bezier(.2,.8,.2,1)}
 @keyframes read-live-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .read-live-draft{position:relative}
@@ -1434,7 +1442,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-live-ol{position:absolute;inset:0;border:1px dashed var(--mute);border-radius:inherit;pointer-events:none;opacity:0;animation:read-live-ol calc(var(--dd,240ms) + 320ms) linear 1 both}
 .read-live-ol>span{position:absolute;top:3px;left:5px;font:10px/1 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute)}
 @keyframes read-live-ol{0%{opacity:0}12%{opacity:1}55%{opacity:1}100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.read-build{transition:none}.read-build-mark,.read-build-mark.out{animation:none;transition:none}.read-build-amb{display:none}.read-live-in,.read-live-draft>:not(.read-live-ol){animation:none}.read-live-ol{display:none}}
+@media (prefers-reduced-motion:reduce){.read-build{transition:none}.read-build-mark,.read-build-mark.out{animation:none;transition:none}.read-build-amb{display:none}.read-live-in,.read-live-draft>:not(.read-live-ol){animation:none}.read-live-ol{display:none}.read-reveal-grid,.read-reveal-ol{display:none}.read-reveal .rv-b{opacity:1;animation:none}}
 .read-act-sumwrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0;max-width:100%}
 .read-act-sum{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;cursor:pointer}
 .read-act-sum:hover{color:var(--soft)}
