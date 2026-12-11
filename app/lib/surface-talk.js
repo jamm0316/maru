@@ -1381,7 +1381,7 @@ function actLiveFrom(items, conv) {
 // @MX:ANCHOR [act-build-phase] 골격의 단계 판정(30초·15초·2분, 도는 도구가 있으면 조용함 아님)
 // @MX:SPEC docs/specs/reading-view.md
 const BUILD_LONG_MS = 30000; const BUILD_QUIET_MS = 15000; const BUILD_QUIET_LONG_MS = 120000;
-const BUILD_MARKS_MAX = 4; const BUILD_AMB_MAX = 14; const BUILD_AMB_PER_TICK = 4; const BUILD_COLS = 8; const BUILD_ROWS = 3; const BUILD_MARK_NAME_MAX = 18; // 캔버스 칸(가로 8 × 세로 3)과 한 번에 두는 신호 표지·앰비언트 점 수
+const BUILD_MARKS_MAX = 4; const BUILD_COLS = 8; const BUILD_ROWS = 3; const BUILD_MARK_NAME_MAX = 18; // 캔버스 칸(가로 8 × 세로 3)과 한 번에 두는 신호 표지·앰비언트 점 수
 function buildPhase(o) {
   const no = { long: false, quiet: false, quietLong: false, quietSec: 0 };
   if (!o || typeof o !== 'object' || !Number.isFinite(o.now)) return no;
@@ -1390,16 +1390,6 @@ function buildPhase(o) {
   const idle = sig > 0 ? o.now - sig : 0;
   const quiet = o.running !== true && sig > 0 && idle > BUILD_QUIET_MS;
   return { long, quiet, quietLong: quiet && idle > BUILD_QUIET_LONG_MS, quietSec: quiet ? Math.floor(idle / 1000) : 0 };
-}
-// 신호 표지(.read-build-mark)의 치수 글: 끝난 도구 이름(mcp 도구는 마지막 이름, 18자에서 자름)과 턴 시작부터의 경과 「t+12.4s」. 경로·인자는 넣지 않는다
-//   it = actParse 항목(tool, at ms, ms), turnAt = 턴 시작 ms(모르면 null). 이름이 없으면 빈 글(표지는 점·선만)
-function buildMarkText(it, turnAt) {
-  if (!it || typeof it.tool !== 'string' || !it.tool) return '';
-  let name = it.tool; if (name.startsWith('mcp__')) { const seg = name.split('__').filter(Boolean); name = seg[seg.length - 1] || name; }
-  name = Array.from(name); name = name.length > BUILD_MARK_NAME_MAX ? name.slice(0, BUILD_MARK_NAME_MAX - 1).join('') + '…' : name.join('');
-  const end = Number.isFinite(it.at) ? it.at + (Number.isFinite(it.ms) && it.ms > 0 ? it.ms : 0) : NaN;
-  if (!Number.isFinite(turnAt) || !Number.isFinite(end) || end < turnAt) return name;
-  return name + ' · t+' + ((end - turnAt) / 1000).toFixed(1) + 's';
 }
 // 캔버스 칸 하나를 고른다: busy(이미 쓰는 칸 번호들)를 피해 무작위로. 빈 칸이 없으면 -1. rnd 는 [0,1) 를 돌려주는 함수(시험에서 바꿔 넣는다)
 function buildCellPick(busy, rnd) {
@@ -1921,7 +1911,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildMarkText, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, BUILD_MARKS_MAX, BUILD_AMB_MAX, BUILD_AMB_PER_TICK, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,

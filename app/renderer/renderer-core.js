@@ -611,13 +611,13 @@
   const readActT = el('span', 'read-act-t'); const readActEl2 = el('span', 'read-act-el'); const readActRows = el('div', 'read-act-rows-host');
   const readActN = el('span', 'read-act-n'); const readActQuiet = el('span', 'read-act-quiet'); const readActLong = el('p', 'read-act-long'); readActLong.hidden = true; // 도구 수(30초 넘으면) / 마지막 활동 / 오래 걸림 안내
   const readBuildSr = el('span', 'sr-only'); readBuildSr.setAttribute('aria-live', 'polite'); readBuildSr.setAttribute('aria-atomic', 'true'); // 단계 문구(도구 N번·조용함·오래 걸림)가 바뀔 때만 글을 바꾼다. 매초 바뀌는 「N초 전」·시간은 넣지 않는다
-  // @MX:ANCHOR [read-build] 작업 중 칸의 설계도 캔버스: 점 격자 위에 신호가 올 때만 표지(점·점선·도구 이름 · t+경과)를 놓고, 그 사이에는 흐린 점만 깜빡인다(거짓 진행 금지, reading-view.md R33)
+  // @MX:ANCHOR [read-build] 작업 중 칸의 점 캔버스: 촘촘한 점 격자 위로 물결이 흐르고(살아 있음), 신호가 올 때만 점 파문이 퍼진다. 글은 내지 않는다(reading-view.md R33)
   // @MX:SPEC docs/specs/reading-view.md
   const readBuildEl = el('div', 'read-build'); readBuildEl.setAttribute('aria-hidden', 'true');
-  const readBuildMarks = []; const readBuildAmbs = []; // 놓인 신호 표지 {node, cell, timers} / 깜빡이는 흐린 점 {node, cell}
+  const readBuildMarks = []; // 신호 파문 {node, cell, timers}. 물결(흐르는 점)은 CSS(::before·::after)만 쓴다
   let readActFold = Lib.buildSigFold(null); let readLiveFold = Lib.buildSigFold(null); // 신호 기준값(작업 공간을 옮길 때 새로 잡는다. 처음 받은 값은 기준선일 뿐 신호가 아니다)
   let readActLastSignal = 0; let readLiveChangedAt = 0; // main 이 stat 으로 알린 대화 기록의 마지막 변화(ms) / 살아 있는 서피스가 마지막으로 바뀐 시각(ms, readLiveSet 이 적는다)
-  let readBuildDone = 0; let readBuildSig = null; let readBuildTurn = null; let readBuildPhaseKey = ''; // 지난번에 본 끝난 도구 수 / 지난 신호 서명 / 어느 턴의 캔버스인가 / 지난 단계
+  let readBuildSig = null; let readBuildTurn = null; let readBuildPhaseKey = ''; // 지난번에 본 끝난 도구 수 / 지난 신호 서명 / 어느 턴의 캔버스인가 / 지난 단계
   readActEl.append(el('div', 'read-act-head', ''), readActLong, readActRows, readBuildEl, readBuildSr); readActEl.firstChild.append(readActT, readActEl2, readActN, readActQuiet);
   readList.after(readActEl);
   // ---- 작업 중인 에이전트(R44): 활동 상자 아래 한 줄 머리 + 에이전트마다 한 줄(이름·종류·지금 하는 일·지난 시간). 세션이 쉬어도 백그라운드 에이전트가 돌면 보인다 ----
@@ -814,43 +814,23 @@
   }
   // ---- 설계도 캔버스(.read-build, R33): 터미널 글을 그리지 않는다. 선·글 표지는 일이 실제로 움직였다는 신호가 올 때만 놓인다 ----
   const readCalmMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  function readBuildCellPos(node, cell) { // 칸 번호 → 캔버스 안 자리(%). 오른쪽 두 칸은 글이 잘리지 않게 오른쪽 기준으로 놓는다
-    const col = cell % Lib.BUILD_COLS; const row = Math.floor(cell / Lib.BUILD_COLS); const rt = col >= Lib.BUILD_COLS - 2;
-    node.classList.toggle('rt', rt); node.style.top = ((row + 0.5) / Lib.BUILD_ROWS * 100).toFixed(2) + '%';
-    if (rt) { node.style.right = ((Lib.BUILD_COLS - col - 0.5) / Lib.BUILD_COLS * 100).toFixed(2) + '%'; node.style.left = ''; } else { node.style.left = ((col + 0.5) / Lib.BUILD_COLS * 100).toFixed(2) + '%'; node.style.right = ''; }
-  }
   function readBuildMarkDrop(m) { for (const t of m.timers) clearTimeout(t); m.node.remove(); const i = readBuildMarks.indexOf(m); if (i >= 0) readBuildMarks.splice(i, 1); }
-  function readBuildClear() { // 표지와 흐린 점을 모두 걷는다(턴이 바뀜·조용함·숨김)
+  function readBuildClear() { // 파문을 모두 걷는다(턴이 바뀜·조용함·숨김)
     for (const m of readBuildMarks.slice()) readBuildMarkDrop(m);
-    for (const a of readBuildAmbs.splice(0)) a.node.remove();
   }
   function readBuildReset() { // 턴이 바뀌거나 상자가 꺼질 때: 표지·단계·글을 처음으로
-    readBuildClear(); readBuildDone = 0; readBuildSig = null; readBuildTurn = null; readBuildPhaseKey = '';
+    readBuildClear(); readBuildSig = null; readBuildTurn = null; readBuildPhaseKey = '';
     readBuildEl.classList.remove('quiet', 'long'); readBuildEl.hidden = false;
     readActN.textContent = ''; readActQuiet.textContent = ''; readActLong.hidden = true; readBuildSr.textContent = '';
   }
-  function readBuildSignal(label) { // 신호가 왔다: 빈 칸에 표지 하나(점 3개·점선·치수 글). 2.5초 머물고 0.6초에 걸쳐 사라진다. 4개를 넘으면 가장 오래된 것을 걷는다
-    if (readBuildEl.hidden) return; // 조용하던 중의 신호도 표지를 놓는다(같은 틱에서 단계가 조용함을 푼다)
+  function readBuildSignal() { // 신호가 왔다: 빈 칸에서 점이 동그랗게 퍼지는 파문 하나(글 없음, 1.6초). 4개를 넘으면 가장 오래된 것을 걷는다
+    if (readBuildEl.hidden || readCalmMotion()) return; // 조용하던 중의 신호도 파문을 놓는다(같은 틱에서 단계가 조용함을 푼다)
     while (readBuildMarks.length >= Lib.BUILD_MARKS_MAX) readBuildMarkDrop(readBuildMarks[0]);
-    for (const a of readBuildAmbs.splice(0)) a.node.remove(); // 표지와 흐린 점이 한 자리에 겹치지 않게 앰비언트는 새로 깐다
     const cell = Lib.buildCellPick(readBuildMarks.map((m) => m.cell)); if (cell < 0) return;
-    const node = el('div', 'read-build-mark'); const dots = el('span', 'read-build-dots'); dots.append(el('i'), el('i'), el('i'));
-    node.append(dots, el('span', 'read-build-line')); if (label) node.append(el('span', 'read-build-lab', label));
-    readBuildCellPos(node, cell); readBuildEl.append(node);
-    const m = { node, cell, timers: [] }; readBuildMarks.push(m);
-    m.timers.push(setTimeout(() => node.classList.add('out'), 2700), setTimeout(() => readBuildMarkDrop(m), 3300));
-  }
-  function readBuildAmbient() { // 매초: 일이 이어지는 동안 빈 칸에 흐린 점을 몇 개씩 반짝인다(선·글 없음, BUILD_AMB_MAX 까지). 조용함·숨김·움직임을 줄인 설정에서는 하지 않는다
-    if (readBuildEl.hidden || readBuildEl.classList.contains('quiet') || readCalmMotion()) return;
-    for (let k = 0; k < Lib.BUILD_AMB_PER_TICK && readBuildAmbs.length < Lib.BUILD_AMB_MAX; k++) {
-      const cell = Lib.buildCellPick(readBuildMarks.map((m) => m.cell).concat(readBuildAmbs.map((a) => a.cell))); if (cell < 0) return;
-      const node = el('span', 'read-build-amb' + (Math.random() < 0.3 ? ' big' : '')); readBuildCellPos(node, cell);
-      node.style.translate = Math.round((Math.random() - 0.5) * 40) + 'px ' + Math.round((Math.random() - 0.5) * 30) + 'px'; // 칸 안에서 조금씩 흩는다
-      node.style.animationDuration = (1.4 + Math.random() * 1.2).toFixed(2) + 's'; node.style.animationDelay = Math.round(Math.random() * 600) + 'ms';
-      const a = { node, cell }; readBuildAmbs.push(a); readBuildEl.append(node);
-      const done = () => { node.remove(); const i = readBuildAmbs.indexOf(a); if (i >= 0) readBuildAmbs.splice(i, 1); };
-      node.addEventListener('animationend', done); node.addEventListener('animationcancel', done);
-    }
+    const node = el('span', 'read-build-ripple'); const col = cell % Lib.BUILD_COLS; const row = Math.floor(cell / Lib.BUILD_COLS); // 캔버스 전체를 덮는 밝은 점 층에 둥근 고리 마스크를 씌워 퍼지게 한다(점이 격자에 맞는다)
+    node.style.setProperty('--rx', ((col + 0.5) / Lib.BUILD_COLS * 100).toFixed(2) + '%'); node.style.setProperty('--ry', ((row + 0.5) / Lib.BUILD_ROWS * 100).toFixed(2) + '%');
+    readBuildEl.append(node); const m = { node, cell, timers: [] }; readBuildMarks.push(m);
+    m.timers.push(setTimeout(() => readBuildMarkDrop(m), 1700));
   }
   function readBuildTick() { // 활동 상자가 보일 때 매초와 활동을 받을 때마다. 블록은 신호 서명이 바뀔 때만 건드리고, 매초는 글자만 바꾼다
     if (readActEl.hidden) return;
@@ -862,12 +842,8 @@
     const calm = readUx() === 'waiting' || readSessSrc() === 'precompact'; // 권한·질문 대기와 압축 중에는 골격도 조용함 글도 내지 않는다
     const sigAt = Math.max(base, info.last, readActLastSignal >= base ? readActLastSignal : 0, readLiveChangedAt >= base ? readLiveChangedAt : 0);
     const sig = [mine.length, info.done, readActFold.n, readLiveFold.n].join('|'); // 기준선을 지난 뒤의 변화만 센다
-    if (readBuildSig === null) { readBuildSig = sig; readBuildDone = info.done; } // 처음 본 상태는 기준선일 뿐 신호가 아니다(표지를 놓지 않는다)
-    else if (sig !== readBuildSig) { // 끝난 도구가 늘었으면 가장 늦게 끝난 도구의 이름 · 경과를 단다. 다른 신호(화면 갱신·기록 변화)는 점·선만
-      readBuildSig = sig; let label = '';
-      if (info.done > readBuildDone) { let best = null; for (const it of mine) if (it && it.done && Number.isFinite(it.at) && (!best || it.at + (it.ms || 0) >= best.at + (best.ms || 0))) best = it; label = Lib.buildMarkText(best, from !== null ? from : (base || null)); }
-      readBuildDone = info.done; readBuildSignal(label);
-    }
+    if (readBuildSig === null) { readBuildSig = sig; } // 처음 본 상태는 기준선일 뿐 신호가 아니다(표지를 놓지 않는다)
+    else if (sig !== readBuildSig) { readBuildSig = sig; readBuildSignal(); } // 신호마다 파문 하나(도구 이름·시간 글은 내지 않는다)
     const ph = calm ? { long: false, quiet: false, quietLong: false, quietSec: 0 } : Lib.buildPhase({ now, turnAt: from !== null ? from : (base || null), lastSignalAt: sigAt, running: info.running });
     const hide = calm || hasSurf; const key = [hide ? 1 : 0, ph.long ? 1 : 0, ph.quiet ? 1 : 0, ph.quietLong ? 1 : 0, lang].join('');
     if (key !== readBuildPhaseKey) { // 단계의 경계를 넘을 때만 클래스와 줄을 바꾼다
@@ -883,7 +859,6 @@
     const nt = ph.long && mine.length ? T('read.act.tools', { n: mine.length }) : ''; if (readActN.textContent !== nt) readActN.textContent = nt;
     const qt = ph.quiet ? T('read.act.quiet', { t: readActDurText(ph.quietSec * 1000) }) : ''; if (readActQuiet.textContent !== qt) readActQuiet.textContent = qt;
     if (!readBuildEl.hidden && !readActEl.hidden) { const now = Date.now(); const keep = readRevealArm && readRevealArm.id === readCurId && now - readRevealArm.at < 3000; readRevealArm = { id: readCurId, at: now, since: keep ? readRevealArm.since : now, h: readBuildEl.offsetHeight }; } // 답변이 오면 이 캔버스 높이에서 짜이기 시작한다(live-surface.md R21)
-    readBuildAmbient();
   }
   // ---- 터미널의 선택 창 카드: 터미널 화면의 ❯ 선택 창을 Lib.termMenu 로 읽어 카드로 그린다. 터미널에서 온 글은 textContent 로만 넣는다.
   // 선택지를 누르면 main(read:menu-pick)이 화면을 다시 확인하고 방향키와 Enter 만 쓴다. 권한 확인 창은 termMenu 가 거른다 ----
