@@ -11,7 +11,7 @@ const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
   markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, addWorkspace, initWorkspaces, claudeFound, derivedState,
-  trackUnread, activate, showWindow, newWorkspaceFlow, closeWorkspace, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
+  trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, createNewWorkspace, closeWorkspace, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
   createWindow
 });
 const ST = require('./state');
@@ -235,7 +235,7 @@ function saveWsNow(opts) {
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, noAsk: w.noAsk === true })), S.activeId, on);
+  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true })), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
@@ -258,7 +258,7 @@ function addWorkspace(cwd, title, fx, unavailable, extra) {
   const x = extra || {};
   const id = L.validWsId(x.id) && !wss.has(x.id) ? x.id : crypto.randomBytes(8).toString('hex');
   const w = { id, cwd, title: L.uniqueTitle(L.managedWsTitle(title || L.workspaceTitle(cwd, tr('ws.untitled')), cwd, MANAGED && ROOT ? [ROOT, realOrNull(ROOT)] : [], tr('app.title')), [...wss.values()].map((o) => o.title)), term: null, sessionId: null, bracketed: false, seqTail: '', lastOutputAt: 0, exited: false, unavailable: !!unavailable, fx: fx || null,
-    parentId: L.validWsId(x.parentId) ? x.parentId : null, project: L.isProjectKey(x.project) ? x.project : null, origin: x.origin === 'child' || L.validWsId(x.parentId) ? 'child' : null, squad: (x.origin === 'child' || L.validWsId(x.parentId)) && typeof x.squad === 'string' && /^[a-z0-9][a-z0-9-]{0,19}$/.test(x.squad) ? x.squad : null, by: (x.origin === 'child' || L.validWsId(x.parentId)) && x.by === 'user' ? 'user' : null, cwdReal: realOrNull(cwd), inRoot: false, isRoot: false, reqKey: null };
+    parentId: L.validWsId(x.parentId) ? x.parentId : null, project: L.isProjectKey(x.project) ? x.project : null, origin: x.origin === 'child' || L.validWsId(x.parentId) ? 'child' : null, squad: (x.origin === 'child' || L.validWsId(x.parentId)) && typeof x.squad === 'string' && /^[a-z0-9][a-z0-9-]{0,19}$/.test(x.squad) ? x.squad : null, by: (x.origin === 'child' || L.validWsId(x.parentId)) && x.by === 'user' ? 'user' : null, breed: L.validBreed(x.breed) ? x.breed : null, cwdReal: realOrNull(cwd), inRoot: false, isRoot: false, reqKey: null };
   w.inRoot = insideRoot(w.cwdReal); const rr = realOrNull(ROOT); w.isRoot = !!rr && w.cwdReal === rr; // isRoot: 저장소 루트 폴더(마루 세션 후보)
   wss.set(id, w);
   return w;
@@ -317,7 +317,7 @@ function initWorkspaces() {
     else if (r.status === 'ok' && r.data.list.length) {
       const dec = restoreDecisions(r.data);
       const made = r.data.list.map((e, i) => { // 폴더가 없어도 버리지 않는다. 하위 세션 관계·프로젝트 이름표도 되살린다(프롬프트 파일은 다시 만들지 않는다)
-        const w = addWorkspace(e.cwd, e.title, null, e.unavailable, { id: e.id, parentId: e.parentId, project: e.project, origin: e.origin, squad: e.squad, by: e.by });
+        const w = addWorkspace(e.cwd, e.title, null, e.unavailable, { id: e.id, parentId: e.parentId, project: e.project, origin: e.origin, squad: e.squad, by: e.by, breed: e.breed });
         if (e.noAsk === true) w.noAsk = true; // 「확인 없이 열림」 표시는 앱을 다시 켜도 남는다(그 작업 공간을 활성화할 때까지)
         const d = dec[i];
         if (d && d.action === 'resume') { w.pendingResume = d.sid; w.claudeSid = d.sid; w.claudeSidAt = e.claudeSidAt; w.startNote = 'resumed'; } // 알림·입력 없이 실행만: spawnPty 가 --resume 을 붙인다
@@ -360,7 +360,7 @@ const wsView = () => {
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
     const ux = w.ask && w.id !== S.activeId ? 'waiting' : derivedState(w, state); // 다른 작업 공간에서 질문 카드가 기다리고 있다: 목록에 확인 필요로 보인다(열면 카드가 뜬다)
-    const v = { id: w.id, title: w.title, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, prevClear: !!w.prevSid && !!w.prevClearSid && w.id === S.activeId, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
+    const v = { id: w.id, title: w.title, breed: w.breed || null, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, prevClear: !!w.prevSid && !!w.prevClearSid && w.id === S.activeId, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
       sess: w.id === S.activeId && w.term ? ST.sessView(w, now) : null, // 살아 있는 세션 시작 표지의 { source, at }(활성 작업 공간만; 아니면 null)
       sub: !w.fx && L.maruEligible(w), // 사용자가 이 작업 공간 아래에 하위 세션을 직접 열 수 있다(마루가 요청한 하위 세션의 부모와 같은 자격)
       parentId: o.depth === 1 ? w.parentId : null, depth: o.depth, project: w.project || null, team: L.teamChip(w.squad, FAKE_SQ_UI ? fakeSquads() : S.squads), loc: L.currentLocation({ recCwd: rec && rec.cwd, cwd: w.cwd, cwdReal: w.cwdReal }),
@@ -410,10 +410,14 @@ function showWindow() {
 }
 const box = (opts) => (S.win && !S.win.isDestroyed() ? dialog.showMessageBox(S.win, opts) : dialog.showMessageBox(opts));
 
-async function newWorkspaceFlow() {
-  if (S.picking) return { ok: false, reason: 'busy' };
-  const tooMany = () => box({ type: 'info', buttons: [tr('common.confirm')], noLink: true, message: tr('dlg.max.title', { n: L.WS_MAX }), detail: tr('dlg.max.detail') });
-  if (wss.size >= L.WS_MAX) { showWindow(); await tooMany(); return { ok: false, reason: 'max' }; }
+// 새 작업 공간: 메뉴(⌘T)·트레이·띠 단추는 렌더러의 「새 작업 공간」 창을 연다. 창에서 폴더를 고르면(pickNewFolder) main 이 경로를 검증해
+// 짧게 사는 표(token)로만 렌더러에 알리고, 「만들기」(createNewWorkspace)는 그 표와 이름·강아지만 받는다. 렌더러는 경로를 보내지 않는다(R1)
+function newWorkspaceFlow() { showWindow(); sendToRenderer('ui:open-new-ws'); return { ok: true }; }
+const NEW_DRAFT_MS = 10 * 60 * 1000;
+let newDraft = null; // { token, real, at } 하나뿐: 다시 고르면 바뀐다
+async function pickNewFolder() {
+  if (S.picking || S.closing || S.quitAsking) return { ok: false, reason: 'busy' };
+  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
   S.picking = true;
   try {
     showWindow();
@@ -421,12 +425,24 @@ async function newWorkspaceFlow() {
     const r = S.win && !S.win.isDestroyed() ? await dialog.showOpenDialog(S.win, opts) : await dialog.showOpenDialog(opts);
     if (r.canceled || !Array.isArray(r.filePaths) || r.filePaths.length !== 1) return { ok: false, reason: 'cancel' };
     let real = null; try { real = fs.realpathSync(r.filePaths[0]); } catch { real = null; }
-    if (!real || !dirOk(real)) { await box({ type: 'warning', buttons: [tr('common.confirm')], noLink: true, message: tr('dlg.dir.title'), detail: tr('dlg.dir.detail') }); return { ok: false, reason: 'dir' }; }
-    if (wss.size >= L.WS_MAX) { await tooMany(); return { ok: false, reason: 'max' }; }
-    S.activeId = addWorkspace(real).id;
-    wsChanged(true);
-    return { ok: true };
+    if (!real || !dirOk(real)) return { ok: false, reason: 'dir' };
+    newDraft = { token: crypto.randomBytes(16).toString('hex'), real, at: Date.now() };
+    return { ok: true, token: newDraft.token, display: L.shortenPath(real, os.homedir(), 48), name: L.workspaceTitle(real, tr('ws.untitled')) };
   } finally { S.picking = false; }
+}
+function createNewWorkspace(p) {
+  const o = p && typeof p === 'object' ? p : {};
+  const d = newDraft;
+  if (!d || typeof o.token !== 'string' || o.token !== d.token || Date.now() - d.at > NEW_DRAFT_MS) return { ok: false, reason: 'expired' };
+  if (S.picking || S.closing || S.quitAsking) return { ok: false, reason: 'busy' };
+  if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
+  if (!dirOk(d.real)) { newDraft = null; return { ok: false, reason: 'dir' }; }
+  const title = L.cleanWsTitle(typeof o.title === 'string' ? o.title : '') || null; // 비우면 폴더 이름
+  if (o.breed !== null && o.breed !== undefined && !L.validBreed(o.breed)) return { ok: false, reason: 'invalid' };
+  newDraft = null;
+  S.activeId = addWorkspace(d.real, title, null, false, { breed: o.breed || null }).id;
+  wsChanged(true);
+  return { ok: true };
 }
 
 async function closeWorkspace(id) {

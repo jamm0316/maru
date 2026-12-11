@@ -487,6 +487,25 @@
   </div>
 </div>
 
+<!-- 모달: 새 작업 공간(폴더·이름·강아지) / 강아지 바꾸기(강아지 줄만) -->
+<div class="backdrop" id="dlg-newws" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="nw-title" aria-describedby="nw-under">
+    <h2 class="dlg-title serif" id="nw-title"></h2>
+    <div class="hint" id="nw-under"></div>
+    <div class="field" id="nw-folder-f"><span class="lbl" id="nw-folder-k"></span>
+      <div class="sb-folder"><button type="button" class="btn" id="nw-pick" aria-describedby="nw-path"></button><span class="cs-path sb-path" id="nw-path"></span></div></div>
+    <label class="field" id="nw-name-f"><span class="lbl" id="nw-name-k"></span>
+      <input id="nw-name" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label>
+    <div class="field"><span class="lbl" id="nw-dog-k"></span>
+      <div class="nw-dogs" id="nw-dogs" role="radiogroup" aria-labelledby="nw-dog-k" aria-describedby="nw-dog-hint"></div>
+      <div class="hint" id="nw-dog-hint"></div></div>
+    <div class="dlg-foot">
+      <div class="err" id="nw-err" role="alert"></div>
+      <div class="dlg-foot-row"><span class="hint dlg-kbd" id="nw-kbd"></span><div class="btn-row"><button type="button" class="btn ghost" id="nw-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn primary" id="nw-ok"></button></div></div>
+    </div>
+  </div>
+</div>
+
 <!-- 모달: 프로젝트 이름 바꾸기 / 합치기 -->
 <div class="backdrop" id="dlg-proj" hidden>
   <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="pj-title">

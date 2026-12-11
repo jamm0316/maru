@@ -1196,7 +1196,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   const rv = rd.split('async function wsRevealNow(id)')[1].split('\n  }')[0];
   assert.ok(/window\.maru\.revealWorkspace\(id\)/.test(rv) && /T\(Lib\.wsRevealFailKey\(\)\)/.test(rv) && !/cwd|path/.test(rv));
   assert.strictEqual(L.wsRevealFailKey(), 'ws.reveal.fail');
-  assert.ok(/mk\('rename', T\('ws\.menu\.rename'\)[^\n]*\n\s*mk\('reveal', T\('ws\.reveal'\)/.test(rd), '메뉴에서는 이름 변경 다음');
+  assert.ok(/mk\('rename', T\('ws\.menu\.rename'\)[^\n]*\n(\s*\.\.\.\(w\.sub !== true \? \[mk\('breed'[^\n]*\n)?\s*mk\('reveal', T\('ws\.reveal'\)/.test(rd), '메뉴에서는 이름 변경 다음');
   // 모델: 훅 기록에서만, textContent 로만
   const mo = main.split('function readModelOf(w)')[1].split('\n}')[0];
   assert.ok(/readAgentState\(w\)/.test(mo) && /L\.readModelLabel\(/.test(mo) && /transcriptModel\(tp\)/.test(mo) && !/projectModel|lastTranscript/.test(mo), '훅 기록의 값과 훅 기록이 가리키는 대화 기록만 쓴다');
