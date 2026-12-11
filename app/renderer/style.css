@@ -1433,7 +1433,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-reveal-grid{position:absolute;inset:0;pointer-events:none;border-radius:8px;background-color:color-mix(in srgb,var(--box) 70%,transparent);background-image:radial-gradient(circle,var(--line2) 1px,transparent 1.3px);background-size:12px 12px;background-position:6px 6px;z-index:-1;transition:opacity 500ms ease}
 .read-reveal-grid.out{opacity:0}
 .read-reveal .rv-b{opacity:0}
-.read-reveal .rv-b.rv-in{animation:read-live-in 380ms cubic-bezier(.2,.8,.2,1) both}
+.read-reveal .rv-b.rv-in{animation:read-live-in 440ms cubic-bezier(.2,.8,.2,1) both}
 .read-reveal-ol{position:absolute;pointer-events:none;border:1px dashed var(--mute);border-radius:6px;opacity:0;transition:opacity 220ms ease}
 .read-reveal-ol.on{opacity:.8}
 .read-live-in{animation:read-live-in 320ms cubic-bezier(.2,.8,.2,1)}

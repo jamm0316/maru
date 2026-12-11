@@ -755,7 +755,7 @@
     readBgFetch();
   }
   // ---- 답변 짜임(live-surface.md R21): 작업 중 캔버스가 보이던 턴의 답변이 오면 한 번에 놓지 않는다(레퍼런스: A2UI Playground) ----
-  //   ① 캔버스 높이에서 답변의 실제 높이까지 점 격자 상자가 아래로 커지고 ② 커지는 끝이 닿는 블록마다 점선 윤곽이 먼저 놓이고 ③ 다 커지면 위에서부터 블록이 차례로 채워진다
+  //   ① 캔버스 높이에서 답변의 실제 높이까지(0.7~1.2초) 점 격자 상자가 아래로 커지고 ② 커지는 끝이 닿는 블록마다 점선 윤곽이 먼저 놓이고 ③ 다 커지면 위에서부터 블록이 차례로 채워진다
   let readRevealArm = null; // { id, at, h }: 작업 중 캔버스가 보이던 작업 공간·시각·높이(renderer-core 의 readBuildTick 이 적는다)
   let readRevealLastKey = null; let readRevealLastId = null; let readRevealing = null; // 지난 렌더의 마지막 답변 key / 그 작업 공간 / 짜이는 중 { key, node, timers, raf, skipped }
   function readRevealStop(redraw) {
@@ -785,7 +785,7 @@
     for (const c of Array.from(box.children)) { if (c.offsetHeight > 220 && c.children.length > 1 && c.children.length <= 30) { for (const k of Array.from(c.children)) add(k); } else add(c); } // 큰 블록(화면 블록 등)은 한 단계 안의 부품으로
     if (!blocks.length) return;
     const wr = wrap.getBoundingClientRect(); const start = Math.max(24, Math.min(Number(fromH) || 160, H - 1));
-    const G = Math.round(Math.min(900, Math.max(420, 300 + (H - start) * 0.4))); // 커지는 시간: 높이에 맞춰 0.42~0.9초
+    const G = Math.round(Math.min(1200, Math.max(700, 450 + (H - start) * 0.6))); // 커지는 시간: 높이에 맞춰 0.7~1.2초
     const geo = blocks.map((b) => { const r = b.getBoundingClientRect(); return { b, top: r.top - wr.top, left: r.left - wr.left, w: r.width, h: r.height }; });
     const r = { key, node: wrap, timers: [], raf: 0, skipped: false, pinned: false }; readRevealing = r;
     wrap.classList.add('read-reveal'); const grid = el('div', 'read-reveal-grid'); grid.setAttribute('aria-hidden', 'true'); wrap.append(grid);
@@ -793,14 +793,14 @@
     geo.forEach((g, i) => {
       g.b.classList.add('rv-b');
       const reach = Math.round(G * Math.min(1, Math.max(0, (g.top + Math.min(g.h, 24) - start) / Math.max(1, H - start)))); // 커지는 아래 끝이 블록 머리에 닿는 때
-      const fill = G + T0 + Math.min(i * 60, 900);
+      const fill = G + T0 + Math.min(i * 90, 1200);
       const ol = el('span', 'read-reveal-ol'); ol.setAttribute('aria-hidden', 'true');
       ol.style.top = g.top + 'px'; ol.style.left = g.left + 'px'; ol.style.width = g.w + 'px'; ol.style.height = g.h + 'px'; wrap.append(ol);
       r.timers.push(setTimeout(() => ol.classList.add('on'), reach), setTimeout(() => { g.b.classList.add('rv-in'); ol.classList.remove('on'); }, fill));
-      endT = Math.max(endT, fill + 380);
+      endT = Math.max(endT, fill + 460);
     });
     wrap.style.height = start + 'px'; void wrap.offsetHeight; // 캔버스 높이에서 시작
-    wrap.style.transition = 'height ' + G + 'ms cubic-bezier(.2,.8,.2,1)'; wrap.style.height = H + 'px';
+    wrap.style.transition = 'height ' + G + 'ms cubic-bezier(.45,.05,.25,1)'; // 처음부터 튀어 오르지 않게 천천히 시작해 고르게 커진다 wrap.style.height = H + 'px';
     r.timers.push(setTimeout(() => grid.classList.add('out'), G + T0), setTimeout(() => readRevealStop(true), endT));
     let follow = readNearBottom(); let setTo = null; const t1 = performance.now() + G + 60;
     const step = () => { // 커지는 끝을 따라 내려가되 답변 머리가 화면 위에 닿으면 멈춘다(긴 답은 처음부터 읽게). 사용자가 스크롤을 움직이면 따라가지 않는다
