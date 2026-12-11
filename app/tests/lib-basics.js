@@ -1247,10 +1247,10 @@ t('작업 공간·트레이 i18n 키가 ko·en 모두 있고 비어 있지 않�
 });
 t('main.js 가 쓰는 작업 공간 IPC 채널이 preload 와 맞는다', () => {
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
-  for (const ch of ['pty:start', 'pty:restart', 'pty:write', 'pty:resize', 'quest:fill', 'ws:get', 'ws:activate', 'ws:new', 'ws:close', 'ws:rename', 'ws:reorder']) {
+  for (const ch of ['pty:start', 'pty:restart', 'pty:write', 'pty:resize', 'quest:fill', 'ws:get', 'ws:activate', 'ws:new-pick', 'ws:new-create', 'ws:breed', 'ws:close', 'ws:rename', 'ws:reorder']) {
     assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch);
   }
-  for (const ch of ['pty:start', 'pty:restart', 'pty:write', 'pty:resize', 'ws:activate', 'ws:close', 'ws:rename', 'ws:reorder']) assert.ok(new RegExp("'" + ch + "', String\\(id\\)").test(pre), 'id 를 싣는지: ' + ch);
+  for (const ch of ['pty:start', 'pty:restart', 'pty:write', 'pty:resize', 'ws:activate', 'ws:close', 'ws:rename', 'ws:reorder', 'ws:breed']) assert.ok(new RegExp("'" + ch + "', String\\(id\\)").test(pre), 'id 를 싣는지: ' + ch);
   assert.ok(/'quest:fill', String\(id\)/.test(pre));
 });
 

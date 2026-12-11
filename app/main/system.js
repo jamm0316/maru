@@ -526,7 +526,18 @@ ipcMain.handle('ws:resume-prev', async (e, id) => {
   return { ok: true, mode: 'resuming' };
 });
 ipcMain.handle('ws:activate', (e, id) => { if (!wsFrom(e, id)) return false; WS.activate(id); return true; });
-ipcMain.handle('ws:new', (e) => (fromMain(e) ? WS.newWorkspaceFlow() : { ok: false, reason: 'invalid' })); // 경로는 렌더러가 주지 않는다(main 의 폴더 선택창)
+
+ipcMain.handle('ws:new-pick', (e) => (fromMain(e) ? WS.pickNewFolder() : { ok: false, reason: 'invalid' })); // 새 작업 공간 창의 「폴더 고르기」: 표시용 문자열과 표(token)만 돌려준다
+ipcMain.handle('ws:new-create', (e, p) => (fromMain(e) ? WS.createNewWorkspace(p) : { ok: false, reason: 'invalid' })); // 표·이름·강아지만 받는다(경로 없음)
+// 작업 공간 강아지 바꾸기: 고를 수 있는 네 종류만 받는다. 메인(골든)은 화면에서 늘 골든이라 저장만 되고 보이지 않는다
+ipcMain.handle('ws:breed', (e, id, breed) => {
+  const w = wsFrom(e, id);
+  if (!w || !L.validBreed(breed)) return { ok: false, reason: 'invalid' };
+  if (w.breed === breed) return { ok: true };
+  w.breed = breed;
+  WS.wsChanged(true);
+  return { ok: true };
+});
 ipcMain.handle('ws:close', (e, id) => (wsFrom(e, id) ? WS.closeWorkspace(id) : { ok: false, reason: 'invalid' }));
 // 작업 공간 이름 변경: 제목은 main 이 다시 무해화·40자 상한을 적용하고(비면 거부, 기존 제목 유지), 다른 작업 공간과 겹치면 " 2" 를 붙인다(자기 자신의 현재 제목은 겹침 대상이 아니다)
 // 작업 공간 폴더를 Finder 에서 보인다. 렌더러는 작업 공간 id 만 보낸다(경로는 main 이 가진 w.cwd). pty 에는 아무것도 쓰지 않는다

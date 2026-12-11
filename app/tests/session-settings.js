@@ -1674,7 +1674,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     assert.ok(/if \(text && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeWrapper\(\)\) file = L\.writeChildPromptFile/.test(lc) && /L\.childBriefPlan\(\{ hasFile: !!file, text \}\)/.test(lc) && /plan\.pasteNow/.test(lc));
     assert.ok(/by \}\);\n/.test(lc) || /squad: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeWrapper\(\) \? squad : null, by \}/.test(lc), 'by 를 작업 공간 기록에 남긴다');
     assert.ok(/by: \(x\.origin === 'child' \|\| L\.validWsId\(x\.parentId\)\) && x\.by === 'user' \? 'user' : null/.test(main), 'addWorkspace 가 하위 세션일 때만 by 를 받는다');
-    assert.ok(/by: e\.by \}\)/.test(main) && /squad: w\.squad, by: w\.by, noAsk: w\.noAsk === true \}/.test(main), '복원·저장 양쪽에 by');
+    assert.ok(/by: e\.by(, breed: e\.breed)? \}\)/.test(main) && /squad: w\.squad, by: w\.by, (breed: w\.breed, )?noAsk: w\.noAsk === true \}/.test(main), '복원·저장 양쪽에 by');
   });
 }
 

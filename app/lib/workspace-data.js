@@ -4,7 +4,7 @@
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
 const {
-  writeTextAtomic, SQUAD_SLUG_RE, isProjectKey,
+  writeTextAtomic, SQUAD_SLUG_RE, isProjectKey, DOG_SUB, validBreed,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
 const {
   cleanQuestText, hasBadChars, validSessionUuid, validWsId, TODO_TAG_RE, PROJ_SLUG_RE, BAD_CHARS_G,
@@ -213,6 +213,7 @@ function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle } = {}) 
     if (isProjectKey(e.project)) entry.project = e.project; // 하위 세션의 프로젝트 이름표(부모가 닫혀도 남는다)
     if (e.origin === 'child' && typeof e.squad === 'string' && SQUAD_SLUG_RE.test(e.squad)) entry.squad = e.squad; // 하위 세션이 맡은 팀(다시 열 때 같은 팀으로; 없어진 팀이면 래퍼가 무시하고 팀 없이 연다)
     if (e.origin === 'child' && e.by === 'user') entry.by = 'user'; // 사용자가 직접 연 하위 세션(마루가 요청한 것과 구분). 그 밖의 값은 버린다
+    if (validBreed(e.breed)) entry.breed = e.breed; // 사용자가 고른 강아지(없으면 id 로 계산). 모르는 값은 버린다
     if (e.origin === 'child' && e.noAsk === true) entry.noAsk = true; // 「확인 없이 열림」 표시(사용자가 그 작업 공간을 활성화할 때까지). 불리언 true 만 받는다
     rawIds.push(validWsId(e.id) ? e.id : null); rawParents.push(validWsId(e.parentId) ? e.parentId : null);
     out.list.push(entry);
@@ -336,13 +337,24 @@ function ringView(st) {
   };
 }
 
-// 강아지 얼굴: 작업 공간 id(16자리 hex)에서 종류를 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 늘 골든
-const DOG_SUB = ['poodle', 'maltese', 'corgi', 'beagle'];
+// 강아지 얼굴: 사용자가 고른 종류(w.breed)가 있으면 그것, 없으면 작업 공간 id(16자리 hex)에서 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 늘 골든
 function dogBreed(w) {
   if (w && w.sub === true) return 'golden';
+  if (w && validBreed(w.breed)) return w.breed;
   const id = w && typeof w.id === 'string' ? w.id : '';
   if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
   return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
+}
+// 새 작업 공간 창에서 미리 골라 둘 종류: 지금 띠에 보이는 강아지(메인 제외) 중 가장 적게 쓰인 종류, 같으면 DOG_SUB 순서로 앞의 것.
+// counts 는 화면에 "쓰는 중 n" 으로 보인다
+function breedCounts(list) {
+  const counts = Object.fromEntries(DOG_SUB.map((b) => [b, 0]));
+  for (const w of Array.isArray(list) ? list : []) { if (!w || w.sub === true) continue; const b = dogBreed(w); if (b in counts) counts[b] += 1; }
+  return counts;
+}
+function freeBreed(list) {
+  const c = breedCounts(list);
+  return DOG_SUB.reduce((best, b) => (c[b] < c[best] ? b : best), DOG_SUB[0]);
 }
 // STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded(입력 대기)는 앉아서 꼬리 흔들기(350ms 마다 2장, 헥헥거리는 waiting 과 달리 혀 없이 입을 다문다), 그중 백그라운드 작업(bg>0)이 돌면 귀를 쫑긋 세우고 꼬리 흔들기(같은 박자), 나머지(exited·pending·unavailable·unknown·none)는 숨 없이 엎드려 자기(한 장).
 // 동작 줄이기(stepRing 이 t=0, a1=0 을 돌려준다)는 run0·sit0·wag0(백그라운드 작업 중이면 perk0) 이 된다
@@ -1250,7 +1262,7 @@ const api = {
   readRegular, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
   workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
-  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, DOG_SUB, dogBreed,
+  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, dogBreed, breedCounts, freeBreed,
   DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_WAG_N, DOG_PANT_MS, DOG_BREATH_MS, DOG_WAG_MS, dogPose, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,

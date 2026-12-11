@@ -17,7 +17,10 @@ contextBridge.exposeInMainWorld('maru', {
   onPtyRestart: (cb) => { ipcRenderer.on('pty:restart-request', (_e, id) => cb(String(id))); },
   getWorkspaces: () => ipcRenderer.invoke('ws:get'),
   activateWorkspace: (id) => ipcRenderer.invoke('ws:activate', String(id)),
-  newWorkspace: () => ipcRenderer.invoke('ws:new'),
+  newWsPick: () => ipcRenderer.invoke('ws:new-pick'), // main 이 폴더 선택창을 연다. 돌려받는 것은 표시용 문자열·폴더 이름·표(token)
+  newWsCreate: (o) => ipcRenderer.invoke('ws:new-create', { token: String(o && o.token).slice(0, 64), title: String(o && o.title).slice(0, 400), breed: o && typeof o.breed === 'string' ? o.breed.slice(0, 16) : null }),
+  setWsBreed: (id, breed) => ipcRenderer.invoke('ws:breed', String(id), String(breed).slice(0, 16)),
+  onOpenNewWs: (cb) => { ipcRenderer.on('ui:open-new-ws', () => cb()); },
   pastList: () => ipcRenderer.invoke('past:list'),
   pastOpen: (sid) => ipcRenderer.invoke('past:open', String(sid).slice(0, 64)),
   pastPick: () => ipcRenderer.invoke('past:pick'),

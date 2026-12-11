@@ -113,7 +113,11 @@ function talkLine(line) {
   return { role, at, text: lost ? '' : text, cut, lost };
 }
 
+// 작업 공간 띠의 강아지 중 사용자가 고를 수 있는 종류(골든은 메인 전용이라 고를 수 없다). 저장(workspacesToSave)·복원·화면이 같은 목록을 쓴다
+const DOG_SUB = ['poodle', 'maltese', 'corgi', 'beagle'];
+const validBreed = (b) => typeof b === 'string' && DOG_SUB.includes(b);
 const api = {
+  DOG_SUB, validBreed,
   validTranscriptPath, SQUAD_SLUG_RE, isPlainObject, writeTextAtomic, workspaceDirOk, PROJ_KEY_RE, isProjectKey, projectSlug, LOG_AT_RE, logAtMs,
   plausibleLogAt, hierarchyOrder, READ_SEND_MAX, readPasteNorm, readPasteJoin, talkLine,
 };
