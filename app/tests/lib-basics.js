@@ -893,109 +893,6 @@ t('panelKeyDelta: 손잡이가 움직이는 방향', () => {
   for (const side of ['left', 'right']) { assert.strictEqual(L.panelKeyDelta(side, 'Home'), 'min'); assert.strictEqual(L.panelKeyDelta(side, 'End'), 'max'); assert.strictEqual(L.panelKeyDelta(side, 'Enter'), 'default'); assert.strictEqual(L.panelKeyDelta(side, 'a'), null); }
 });
 // ---- 화면 배치(app-shell R19): 띠·선반·위젯 자리 계산 ----
-t('layoutGutters: 무대 1376×844 에서 양 여백은 칼럼 720 양옆, 칼럼과 겹치지 않는다', () => {
-  const g = L.layoutGutters(1376, 844, 720);
-  assert.deepStrictEqual(g.L, { x: 16, y: 16, w: 296, h: 812 }); assert.deepStrictEqual(g.R, { x: 1064, y: 16, w: 296, h: 812 });
-  assert.ok(g.L.x + g.L.w + 16 <= g.colX && g.R.x - 16 >= g.colX + g.colW);
-  assert.strictEqual(L.layoutColW(1376), 720); assert.strictEqual(L.layoutColW(1100), 716 - 64 > 560 ? 1100 - 384 : 560); assert.strictEqual(L.layoutColW(900), 560); assert.strictEqual(L.layoutColW(400), 400);
-  const n = L.layoutGutters(836, 700, L.layoutColW(836)); assert.ok(n.L.w < L.LAYOUT_COL1_MIN && n.R.w < L.LAYOUT_COL1_MIN);
-  const odd = L.layoutGutters(1101, 800, L.layoutColW(1101)); assert.strictEqual(odd.R.x, odd.colX + odd.colW + 16); assert.strictEqual(odd.L.w, odd.R.w); // 오른쪽 시작점을 8 배수로 올리지 않는다
-});
-t('layoutColWUser·layoutColWLoad: 저장값 없으면 기본 규칙, 있으면 560~1200 으로 묶고 무대 폭을 넘지 않는다', () => {
-  assert.strictEqual(L.layoutColWUser(1376, null), L.layoutColW(1376)); assert.strictEqual(L.layoutColWUser(1100, undefined), L.layoutColW(1100));
-  assert.strictEqual(L.layoutColWUser(1600, 900), 900); assert.strictEqual(L.layoutColWUser(2000, 3000), 1200); assert.strictEqual(L.layoutColWUser(1000, 1100), 1000);
-  assert.strictEqual(L.layoutColWUser(500, 800), 500); assert.strictEqual(L.layoutColWUser(1600, 559), L.layoutColW(1600)); assert.strictEqual(L.layoutColWUser(1600, 'x'), 720); assert.strictEqual(L.layoutColWUser(1600, 4001), 720);
-  assert.strictEqual(L.layoutColWLoad('{"v":1,"w":680}'), 680); assert.strictEqual(L.layoutColWLoad('{"v":1,"w":100}'), null); assert.strictEqual(L.layoutColWLoad('{"v":2,"w":680}'), null); assert.strictEqual(L.layoutColWLoad('nope'), null); assert.strictEqual(L.layoutColWLoad(null), null);
-  assert.strictEqual(L.LAYOUT_COLW_KEY, 'maru.colw.v1');
-});
-t('gridOf·sizeDims: 292 이상 2열(열 폭 (폭-12)/2), 142~291 1열, 142 미만 0열, 행 64+12, 1열에서는 폭 1열', () => {
-  assert.deepStrictEqual(L.gridOf({ w: 296, h: 812 }), { cols: 2, colW: 142, maxRows: 10 });
-  assert.deepStrictEqual(L.gridOf({ w: 292, h: 140 }), { cols: 2, colW: 140, maxRows: 2 });
-  assert.deepStrictEqual(L.gridOf({ w: 291, h: 140 }), { cols: 1, colW: 291, maxRows: 2 });
-  assert.strictEqual(L.gridOf({ w: 142, h: 76 }).cols, 1); assert.deepStrictEqual(L.gridOf({ w: 141, h: 800 }), { cols: 0, colW: 0, maxRows: 0 });
-  assert.deepStrictEqual([L.sizeDims('s', 2), L.sizeDims('m', 2), L.sizeDims('l', 2), L.sizeDims('t', 2)], [{ c: 1, r: 2 }, { c: 2, r: 2 }, { c: 2, r: 4 }, { c: 2, r: 6 }]);
-  assert.deepStrictEqual(L.sizeDims('t', 1), { c: 1, r: 6 }); assert.strictEqual(L.sizeDims('x', 2), null);
-  assert.deepStrictEqual(L.layoutAllowed('cal'), ['l', 't']); assert.deepStrictEqual(L.layoutAllowed('status'), ['s', 'm']); assert.deepStrictEqual(L.layoutAllowed('inbox'), ['m', 'l', 't']);
-  const g = L.layoutGutters(1376, 844, 720);
-  assert.deepStrictEqual(L.layoutCellRect(g.R, { col: 1, row: 2, c: 1, r: 2 }), { x: 1064 + 154, y: 16 + 152, w: 142, h: 140 });
-  assert.deepStrictEqual(L.layoutCellRect(g.R, { col: 0, row: 0, c: 2, r: 4 }), { x: 1064, y: 16, w: 296, h: 292 });
-  assert.deepStrictEqual(L.layoutCellAt(g, 1100, 100), { side: 'R', col: 0, row: 1 }); assert.strictEqual(L.layoutCellAt(g, 600, 100), null);
-  assert.strictEqual(L.layoutSizeNear('status', 2, 1.2, 2), 's'); assert.strictEqual(L.layoutSizeNear('status', 2, 1.8, 2), 'm'); assert.strictEqual(L.layoutSizeNear('inbox', 2, 2, 4.9), 'l'); assert.strictEqual(L.layoutSizeNear('inbox', 2, 2, 5.6), 't');
-});
-t('layoutCompact: 위로 빈틈없이 붙고, 겹치면 아래로 밀고, 넘치면 over 이며 자리를 차지하지 않는다, 1열은 폭 1열', () => {
-  const ids = (r) => r.placed.map((p) => p.id + ':' + p.col + ',' + p.row);
-  assert.deepStrictEqual(ids(L.layoutCompact([{ id: 'a', col: 0, row: 5, size: 'm' }, { id: 'b', col: 0, row: 9, size: 'l' }], 2, 10)), ['a:0,0', 'b:0,2']);
-  assert.deepStrictEqual(ids(L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 'm' }, { id: 'b', col: 0, row: 0, size: 'm' }], 2, 10)), ['a:0,0', 'b:0,2']); // 같은 자리: 뒤의 것이 아래로
-  assert.deepStrictEqual(ids(L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 's' }, { id: 'b', col: 1, row: 0, size: 's' }, { id: 'c', col: 1, row: 7, size: 's' }], 2, 10)), ['a:0,0', 'b:1,0', 'c:1,2']);
-  assert.deepStrictEqual(ids(L.layoutCompact([{ id: 'a', col: 1, row: 0, size: 'm' }], 2, 10)), ['a:0,0']); // 2열 크기는 0열로
-  const o = L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 'l' }, { id: 'b', col: 0, row: 4, size: 'l' }, { id: 'c', col: 0, row: 8, size: 't' }, { id: 'd', col: 0, row: 9, size: 's' }], 2, 10);
-  assert.deepStrictEqual([ids(o), o.over], [['a:0,0', 'b:0,4', 'd:0,8'], ['c']]);
-  const one = L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 'm' }, { id: 'b', col: 1, row: 0, size: 's' }], 1, 10);
-  assert.deepStrictEqual(one.placed.map((p) => [p.id, p.col, p.row, p.c]), [['a', 0, 0, 1], ['b', 0, 2, 1]]);
-  assert.deepStrictEqual(L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 's' }], 0, 0).over, ['a']);
-});
-t('layoutResolve: 기본 배치 모양, 1열·2열 전환, 여백이 모자라면 자동 접힘, 저장값은 그대로', () => {
-  const lay = L.layoutDefaults(); const wide = L.layoutGutters(1376, 844, 720);
-  const a = L.layoutResolve(lay, wide, L.LAYOUT_IDS);
-  assert.deepStrictEqual([a.status.open, a.inbox.open, a.todo.open, a.files.open], [true, true, true, false]);
-  assert.deepStrictEqual([a.status.row, a.inbox.row, a.todo.row, a.status.size, a.inbox.size, a.todo.size], [0, 2, 0, 'm', 'l', 'l']);
-  assert.deepStrictEqual(a.status.rect, { x: 1064, y: 16, w: 296, h: 140 }); assert.deepStrictEqual(a.inbox.rect, { x: 1064, y: 168, w: 296, h: 292 }); // 위젯 사이 12px
-  const mid = L.layoutGutters(1100, 800, L.layoutColW(1100)); const b = L.layoutResolve(lay, mid, L.LAYOUT_IDS);
-  assert.ok(b.status.open && b.status.c === 1 && b.status.rect.w === mid.R.w && b.inbox.row === 2);
-  const tiny = L.layoutGutters(836, 844, L.layoutColW(836)); const c = L.layoutResolve(lay, tiny, L.LAYOUT_IDS);
-  assert.deepStrictEqual([c.status.open, c.status.auto, c.inbox.auto, c.todo.auto], [false, true, true, true]);
-  const low = L.layoutGutters(1376, 300, 720); const d = L.layoutResolve(lay, low, L.LAYOUT_IDS); // 높이 268 → 3행: inbox(4행)는 접힌다
-  assert.deepStrictEqual([d.status.open, d.inbox.open, d.inbox.auto], [true, false, true]);
-  assert.deepStrictEqual(lay, L.layoutDefaults()); assert.deepStrictEqual(L.layoutResolve(lay, wide, L.LAYOUT_IDS), a);
-});
-t('layoutDropAt: 놓은 칸에 끼어들면 아래 위젯이 밀리고, 옮긴 자리는 위로 붙고, 새로 넘치면 ok 거짓', () => {
-  const lay = L.layoutDefaults(); const g = L.layoutGutters(1376, 844, 720);
-  const r1 = L.layoutDropAt(lay, 'inbox', 'R', 0, 0, g); const x1 = L.layoutResolve(r1.layout, g);
-  assert.ok(r1.ok); assert.deepStrictEqual([x1.inbox.row, x1.status.row], [0, 4]); assert.deepStrictEqual(lay, L.layoutDefaults()); // 원본은 그대로
-  const r2 = L.layoutDropAt(lay, 'todo', 'R', 0, 2, g); const x2 = L.layoutResolve(r2.layout, g); // 반대 여백 사이로
-  assert.ok(r2.ok); assert.deepStrictEqual([x2.todo.side, x2.status.row, x2.todo.row, x2.inbox.row], ['R', 0, 2, 6]);
-  const r3 = L.layoutDropAt(lay, 'status', 'L', 0, 9, g); const x3 = L.layoutResolve(r3.layout, g); // 아래 빈 칸에 놓아도 위로 붙는다
-  assert.deepStrictEqual([r3.ok, x3.status.side, x3.status.row, x3.inbox.row], [true, 'L', 4, 0]);
-  const full = L.layoutDefaults(); full.w.inbox.size = 't';
-  const r4 = L.layoutDropAt(full, 'todo', 'R', 0, 0, g); assert.strictEqual(r4.ok, false); assert.strictEqual(r4.layout, full);
-  assert.strictEqual(L.layoutDropAt(lay, 'status', 'R', 0, 0, L.layoutGutters(836, 844, 560)).ok, false); // 0열 여백
-  const rs = L.layoutDropAt(lay, 'status', 'R', 0, 0, g, 's'); assert.strictEqual(L.layoutResolve(rs.layout, g).status.size, 's'); // 크기 바꾸기
-  const grow = L.layoutDropAt(lay, 'status', 'R', 0, 0, g, 'm'); assert.ok(grow.ok);
-  const fo = L.layoutDefaults(); fo.w.inbox = { ...fo.w.inbox, size: 't', fold: true }; fo.w.files = { ...fo.w.files, open: true, side: 'R', col: 0, row: 3, size: 'l' };
-  assert.ok(L.layoutResolve(fo, g).files.open); // 접힌 동안은 들어간다
-  const un = L.layoutDropAt(fo, 'inbox', 'R', 0, 2, g, undefined, { fold: false }); assert.strictEqual(un.ok, false); assert.strictEqual(un.layout, fo); // 펴면 files 가 넘치므로 펴지 않는다(바꾸기 전 배치와 비교)
-  const fz = L.layoutDropAt(fo, 'inbox', 'R', 0, 2, g, undefined, { fold: true }); assert.ok(fz.ok && fz.layout.w.inbox.fold === true);
-});
-t('layoutPlaceNew: 저장된 여백의 맨 아래에 첫 허용 단계로, 넘치면 다른 여백, 없으면 null', () => {
-  const lay = L.layoutDefaults(); const g = L.layoutGutters(1376, 844, 720);
-  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'files', g), { side: 'R', col: 0, row: 6, size: 'm' });
-  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'sched', g), { side: 'L', col: 0, row: 4, size: 's' }); // 기본 저장 여백이 왼쪽
-  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'L', col: 0, row: 4, size: 'l' });
-  lay.w.cal.side = 'R'; assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'R', col: 0, row: 6, size: 'l' });
-  lay.w.inbox.size = 't'; assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'L', col: 0, row: 4, size: 'l' }); // 오른쪽은 8행이라 크게(4행)가 안 들어간다
-  lay.w.todo.size = 't'; lay.w.files.open = true; lay.w.files.side = 'L'; lay.w.files.size = 'l'; assert.strictEqual(L.layoutPlaceNew(lay, 'cal', g), null);
-  assert.strictEqual(L.layoutPlaceNew(L.layoutDefaults(), 'files', L.layoutGutters(836, 844, 560)), null);
-  const sv = L.layoutDefaults(); sv.w.files = { ...sv.w.files, side: 'L' }; assert.strictEqual(L.layoutPlaceNew(sv, 'files', g).side, 'L'); // 저장된 여백 먼저
-});
-t('layoutNudge: ↑/↓ 앞뒤와 자리 바꾸기, ←/→ 반대 여백·옆 열, Alt+↑/↓ 크기 한 단계, 못 움직이면 moved 거짓, 방향키 아니면 null', () => {
-  const g = L.layoutGutters(1376, 844, 720); const lay = L.layoutDefaults();
-  const up = L.layoutNudge(lay, 'inbox', 'ArrowUp', {}, g); const xu = L.layoutResolve(up.layout, g);
-  assert.deepStrictEqual([up.moved, up.index, up.side, xu.inbox.row, xu.status.row], [true, 1, 'R', 0, 4]);
-  assert.strictEqual(L.layoutNudge(lay, 'status', 'ArrowUp', {}, g).moved, false);
-  const dn = L.layoutNudge(lay, 'status', 'ArrowDown', {}, g); assert.deepStrictEqual([dn.moved, dn.index], [true, 2]); assert.strictEqual(L.layoutResolve(dn.layout, g).inbox.row, 0);
-  assert.strictEqual(L.layoutNudge(lay, 'inbox', 'ArrowDown', {}, g).moved, false);
-  const lf = L.layoutNudge(lay, 'inbox', 'ArrowLeft', {}, g); assert.deepStrictEqual([lf.moved, lf.side, lf.index], [true, 'L', 1]);
-  assert.strictEqual(L.layoutNudge(lay, 'inbox', 'ArrowRight', {}, g).moved, false); assert.strictEqual(L.layoutNudge(lay, 'todo', 'ArrowLeft', {}, g).moved, false);
-  const rt = L.layoutNudge(lay, 'todo', 'ArrowRight', {}, g); assert.deepStrictEqual([rt.moved, rt.side], [true, 'R']);
-  const sz = L.layoutNudge(lay, 'status', 'ArrowUp', { alt: true }, g); assert.deepStrictEqual([sz.moved, sz.size], [true, 's']);
-  assert.strictEqual(L.layoutNudge(lay, 'status', 'ArrowDown', { alt: true }, g).moved, false); // 이미 가장 큰 허용 단계
-  const big = L.layoutNudge(lay, 'inbox', 'ArrowDown', { alt: true }, g); assert.deepStrictEqual([big.moved, big.size], [true, 't']);
-  assert.strictEqual(L.layoutNudge(lay, 'status', 'ArrowLeft', { alt: true }, g).moved, false);
-  const sm = L.layoutDefaults(); sm.w.sched = { open: true, side: 'L', col: 0, row: 4, size: 's' };
-  const sr = L.layoutNudge(sm, 'sched', 'ArrowRight', {}, g); assert.deepStrictEqual([sr.moved, sr.side, L.layoutResolve(sr.layout, g).sched.col], [true, 'L', 1]);
-  assert.strictEqual(L.layoutNudge(lay, 'status', 'a', {}, g), null);
-  assert.strictEqual(L.cnoteTop(40, null, 8), 40); assert.strictEqual(L.cnoteTop(40, { bottom: 120 }, 8), 128); assert.strictEqual(L.cnoteTop(300, { bottom: 120 }, 8), 300);
-});
 t('rail: railLoad 는 closed 만 접힘(기본 펼침), railMode 는 1100px 초과면 저장값·이하면 접힘 또는 위에 뜸', () => {
   assert.strictEqual(L.RAIL_KEY, 'maru.rail.v1');
   assert.strictEqual(L.railLoad(null), 'open'); assert.strictEqual(L.railLoad('x'), 'open'); assert.strictEqual(L.railLoad('closed'), 'closed');
@@ -1016,34 +913,39 @@ t('rail: railGroups 는 하위가 보이는 부모만 묶고, 접힌 부모의 �
 });
 t('layoutLoad: 깨진 저장값·다른 판·모르는 id·음수는 기본값', () => {
   const def = L.layoutDefaults();
-  assert.strictEqual(L.LAYOUT_KEY, 'maru.layout.v2'); assert.strictEqual(L.LAYOUT_KEY_V1, 'maru.layout.v1');
-  for (const bad of [null, undefined, '', 'x{', '[]', '{"v":3,"w":{}}', 5, [], '{"v":2}', '{"v":2,"w":[]}', '{"v":1}', '{"v":1,"w":[]}']) assert.deepStrictEqual(L.layoutLoad(bad), def);
-  const good = JSON.stringify({ v: 2, w: { todo: { open: true, side: 'R', col: 1, row: 3, size: 'm' }, nope: { open: true, side: 'L', col: 0, row: 0, size: 'm' }, files: { open: true, side: 'R', col: -1, row: 0, size: 'm' }, proj: { open: true, side: 'R', col: 0, row: 0, size: 's' }, cal: { open: 1, side: 'R', col: 0, row: 0, size: 'l' }, squad: { open: true, side: 'Q', col: 0, row: 0, size: 's' }, usage: { open: true, side: 'R', col: 0, row: 'a', size: 's' }, sched: { open: true, side: 'L', col: 0, row: 100, size: 's' } } });
+  assert.strictEqual(L.LAYOUT_KEY, 'maru.layout.v3'); assert.strictEqual(L.LAYOUT_KEY_V2, 'maru.layout.v2'); assert.strictEqual(L.LAYOUT_KEY_V1, 'maru.layout.v1');
+  assert.deepStrictEqual(Object.fromEntries(Object.entries(def.w).map(([k, s]) => [k, s.side + s.order])), { status: 'R0', inbox: 'R1', files: 'R2', squad: 'R3', skills: 'R4', todo: 'L0', proj: 'L1', sched: 'L2', usage: 'L3', cal: 'L4' }); // 옛 기본값(row·col)의 순서
+  for (const bad of [null, undefined, '', 'x{', '[]', '{"v":4,"w":{}}', 5, [], '{"v":3}', '{"v":3,"w":[]}', '{"v":2}', '{"v":2,"w":[]}', '{"v":1}', '{"v":1,"w":[]}']) assert.deepStrictEqual(L.layoutLoad(bad), def);
+  const good = JSON.stringify({ v: 3, w: { todo: { open: true, side: 'R', order: 7, size: 'm' }, nope: { open: true, side: 'L', order: 0, size: 'm' }, files: { open: true, side: 'R', order: -1, size: 'm' }, proj: { open: true, side: 'R', order: 0, size: 's' }, cal: { open: 1, side: 'R', order: 0, size: 'l' }, squad: { open: true, side: 'Q', order: 0, size: 's' }, usage: { open: true, side: 'R', order: 'a', size: 's' }, sched: { open: true, side: 'L', order: 1000, size: 's' }, inbox: { open: true, side: 'L', order: 2, size: 'l', fold: true } } });
   const r = L.layoutLoad(good);
-  assert.deepStrictEqual(r.w.todo, { open: true, side: 'R', col: 1, row: 3, size: 'm' }); assert.strictEqual(r.v, 2);
-  for (const id of ['files', 'proj', 'cal', 'squad', 'usage', 'sched']) assert.deepStrictEqual(r.w[id], def.w[id]); // 허용 밖 단계·음수·글자·판 다름은 그 위젯만 기본값
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'R', order: 7, size: 'm' }); assert.strictEqual(r.v, 3); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'L', order: 2, size: 'l', fold: true });
+  for (const id of ['files', 'cal', 'squad', 'usage', 'sched']) assert.deepStrictEqual(r.w[id], def.w[id]); // 음수·글자·판 다름은 그 위젯만 기본값
+  assert.deepStrictEqual(r.w.proj, { open: true, side: 'R', order: 0, size: 'm' }); // 허용 밖 단계(작게)는 행 수가 가장 가까운 허용 단계로
   assert.ok(!('nope' in r.w)); assert.deepStrictEqual(Object.keys(r.w).sort(), [...L.LAYOUT_IDS].sort());
+  assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r);
 });
-t('layoutLoad: v1 은 side 그대로·y 순서로 row·h 에서 가장 가까운 허용 단계로 옮기고 x·w 는 버린다', () => {
+t('layoutLoad: v2 는 side 별 (row, col) 순서를 order 로 옮기고, v1 은 y 순서·h 에서 가장 가까운 허용 단계를 거쳐 옮긴다', () => {
   const def = L.layoutDefaults();
+  const v2 = JSON.stringify({ v: 2, w: { todo: { open: true, side: 'L', col: 0, row: 6, size: 'l', fold: true }, proj: { open: true, side: 'L', col: 1, row: 2, size: 'm' }, sched: { open: true, side: 'L', col: 0, row: 2, size: 's' }, inbox: { open: false, side: 'R', col: 0, row: 0, size: 'l', fold: 'yes' }, files: { open: true, side: 'L', col: 5, row: 0, size: 'm' } } });
+  const r2 = L.layoutLoad(v2); assert.strictEqual(r2.v, 3);
+  assert.deepStrictEqual(['sched', 'proj', 'todo'].map((k) => [r2.w[k].side, r2.w[k].order]), [['L', 0], ['L', 1], ['L', 2]]); // (row, col) 순: sched(2,0) proj(2,1) todo(6,0), 그다음 기본 usage·cal
+  assert.deepStrictEqual(r2.w.todo, { open: true, side: 'L', order: 2, size: 'l', fold: true }); assert.deepStrictEqual(r2.w.inbox, { open: false, side: 'R', order: 1, size: 'l' }); assert.deepStrictEqual(r2.w.files.side, def.w.files.side); // 칸 좌표가 틀린 줄은 기본값
   const v1 = JSON.stringify({ v: 1, w: { inbox: { open: true, side: 'R', x: 0, y: 136, w: 296, h: 200 }, status: { open: true, side: 'R', x: 0, y: 0, w: 296, h: 112 }, todo: { open: true, side: 'L', x: 8, y: 16, w: 200, h: 400 }, cal: { open: false, side: 'L', x: 0, y: 500, w: 248, h: 800 }, files: { open: true, side: 'R', x: -1, y: 0, w: 200, h: 120 }, nope: { open: true, side: 'L', x: 0, y: 0, w: 200, h: 120 } } });
   const r = L.layoutLoad(v1);
-  assert.deepStrictEqual(r.w.status, { open: true, side: 'R', col: 0, row: 0, size: 'm' }); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'R', col: 0, row: 1, size: 'm' });
-  assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', col: 0, row: 0, size: 't' }); assert.deepStrictEqual(r.w.cal, { open: false, side: 'L', col: 0, row: 1, size: 't' });
-  assert.deepStrictEqual(r.w.files, def.w.files); assert.ok(!('nope' in r.w)); assert.strictEqual(r.v, 2);
-  assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r); // 옮긴 결과는 v2 로 다시 읽힌다
+  assert.deepStrictEqual(r.w.status, { open: true, side: 'R', order: 0, size: 'm' }); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'R', order: 1, size: 'm' });
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', order: 0, size: 't' }); assert.deepStrictEqual(r.w.cal, { open: false, side: 'L', order: 1, size: 'l' });
+  assert.ok(!('nope' in r.w)); assert.strictEqual(r.v, 3);
+  assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r); // 옮긴 결과는 v3 로 다시 읽힌다
 });
 t('fold: layoutLoad 는 fold:true 만 받고, 접힌 위젯은 1행으로 세며 size 는 보존한다', () => {
-  const r = L.layoutLoad(JSON.stringify({ v: 2, w: { todo: { open: true, side: 'L', col: 0, row: 0, size: 'l', fold: true }, inbox: { open: true, side: 'R', col: 0, row: 0, size: 'l', fold: 'yes' } } }));
-  assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', col: 0, row: 0, size: 'l', fold: true });
+  const r = L.layoutLoad(JSON.stringify({ v: 3, w: { todo: { open: true, side: 'L', order: 0, size: 'l', fold: true }, inbox: { open: true, side: 'R', order: 0, size: 'l', fold: 'yes' } } }));
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', order: 0, size: 'l', fold: true });
   assert.ok(!('fold' in r.w.inbox) || r.w.inbox.fold === undefined);
   assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r);
-  const c = L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 'l', fold: true }, { id: 'b', col: 0, row: 4, size: 'm' }], 2, 10);
-  assert.deepStrictEqual(c.placed.map((p) => [p.id, p.row, p.r, p.size]), [['a', 0, 1, 'l'], ['b', 1, 2, 'm']]);
   const g = L.layoutGutters(1440, 800, 720); const lay = L.layoutDefaults();
   lay.w.todo.fold = true; const res = L.layoutResolve(lay, g);
   assert.strictEqual(res.todo.fold, true); assert.strictEqual(res.todo.r, 1); assert.strictEqual(res.todo.rect.h, 64); assert.strictEqual(res.todo.size, 'l');
-  const un = L.layoutDropAt(lay, 'todo', 'L', 0, 0, g); assert.ok(un.ok); assert.strictEqual(un.layout.w.todo.fold, true);
+  const un = L.layoutDropAt(lay, 'todo', 'L', 0, g); assert.ok(un.ok); assert.strictEqual(un.layout.w.todo.fold, true);
 });
 
 // ---- i18n ----

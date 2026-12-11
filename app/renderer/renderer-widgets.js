@@ -3,7 +3,7 @@
 // @MX:SPEC docs/specs/app-shell.md
   // ---- 위젯과 칩 선반(app-shell R19) ----
   // 카드 열 개(status·inbox·todo·files·proj·sched·cal·squad·skills·usage)는 무대의 양옆 여백에 놓이는 위젯이다. 접히면 머리줄 오른쪽의 칩이다.
-  // 자리 판정은 모두 lib 의 layout 순수 함수가 한다(칸 격자·세로 압축·밀려남). 여기는 DOM 과 포인터만 다룬다. 저장은 localStorage maru.layout.v2(v1 은 한 번 읽어 옮긴다. 시험 모드에서는 저장·읽기 없음).
+  // 자리 판정은 모두 lib 의 layout 순수 함수가 한다(칸 격자·세로 압축·밀려남). 여기는 DOM 과 포인터만 다룬다. 저장은 localStorage maru.layout.v3(v2·v1 은 한 번 읽어 옮긴다. 시험 모드에서는 저장·읽기 없음).
   // @MX:ANCHOR [wg-layout] 위젯 열 개의 정의와 배치 상태
   // @MX:SPEC docs/specs/app-shell.md
   // @MX:REASON 대화 칼럼(읽기 화면·터미널·입력창)을 덮지 않는 것과 위젯끼리 겹치지 않는 것은 칸 격자 규칙(a)(b)다. 자리 계산을 이 함수 밖에서 하지 않는다.
@@ -19,13 +19,12 @@
     { id: 'skills', src: 'skills-card', title: () => T('skills.title'), list: 'skills' },
     { id: 'usage', src: 'usage', title: () => T('wg.title.usage') },
   ];
-  const WG_ORDER = WG_DEFS.map((d) => d.id);
   let wgLayout = Lib.layoutDefaults(); let wgStore = false; let wgGut = null; let wgRes = {}; let wgDrag = null; let wgNoteTimer = null;
   const wgUserOpen = new Set(); // 이번 실행에서 사용자가 편 위젯: 새 시작 화면(reading-view R51) 동안은 이것만 보인다
   const wgShownNow = (id) => !!(wgRes[id] && wgRes[id].open) && (!startShown || wgUserOpen.has(id));
   let wgLayer = null; let wgPh = null; let wgPhL = null; let wgCells = null; let wgMenu = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
-  const wgEff = () => { const lay = { v: 2, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; } return lay; }; // 내용이 없는 위젯은 닫힌 것으로 본다
-  function wgAdopt(lay) { for (const d of WG_DEFS) { const n = lay.w[d.id]; const o = wgLayout.w[d.id]; if (n) wgLayout.w[d.id] = { side: n.side, col: n.col, row: n.row, size: n.size, open: o.open, ...(n.fold === true ? { fold: true } : {}) }; } } // 압축 결과를 저장값에 옮긴다(open 은 그대로, fold 는 결과를 따른다)
+  const wgEff = () => { const lay = { v: 3, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; } return lay; }; // 내용이 없는 위젯은 닫힌 것으로 본다
+  function wgAdopt(lay) { for (const d of WG_DEFS) { const n = lay.w[d.id]; const o = wgLayout.w[d.id]; if (n) wgLayout.w[d.id] = { side: n.side, order: n.order, size: n.size, open: o.open, ...(n.fold === true ? { fold: true } : {}) }; } } // 압축 결과를 저장값에 옮긴다(open 은 그대로, fold 는 결과를 따른다)
   function wgSay(msg) { wgLive.textContent = ''; setTimeout(() => { wgLive.textContent = msg; }, 30); } // 같은 글이 이어져도 읽히도록 비웠다 다시 채운다
   const wgSizeText = (s, cols) => { const d = Lib.sizeDims(s, cols); return T('wg.size.' + s) + ' ' + d.c + '×' + d.r; };
   function wgSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_KEY, JSON.stringify(wgLayout)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
@@ -49,21 +48,19 @@
     if (startShown && r && r.open && !wgUserOpen.has(id)) { wgUserOpen.add(id); wgPass(); return; } // 시작 화면에서 가려진 위젯은 칩을 누르면 편다(저장값 open 은 그대로)
     if (r && r.open) { wgUserOpen.delete(id); s.open = false; wgSave(); wgPass(); return; }
     wgUserOpen.add(id);
-    const back = Lib.layoutDropAt(wgEff(), id, s.side, s.col, s.row, wgGut, s.size); // 저장된 자리·크기(접힘 포함)로 먼저 돌려 놓는다
-    if (back.ok) { s.open = true; wgAdopt(back.layout); wgSave(); wgPass(); return; }
-    const at = Lib.layoutPlaceNew(wgEff(), id, wgGut); // 자리가 없으면: 저장된 여백의 압축 결과 맨 아래에 첫 허용 단계로, 넘치면 다른 여백
+    const at = Lib.layoutPlaceNew(wgEff(), id, wgGut); // 저장된 자리·크기(접힘 포함)로 먼저, 안 되면 저장된 영역의 맨 끝에 첫 허용 단계로, 넘치면 다른 영역
     if (!at) { wgFlashNote(T('wg.nospace')); return; } // 저장값은 바꾸지 않는다(자동 접힘 위젯은 창이 넓어지면 원래 자리로 펴져야 한다)
-    wgLayout.w[id] = { open: true, side: at.side, col: at.col, row: at.row, size: at.size }; wgSave(); wgPass();
+    s.open = true; wgAdopt(at.layout); wgSave(); wgPass();
   }
   function wgFold(id, want) { // 제목을 누르면 그 자리에서 접고(머리줄 한 줄) 다시 누르면 편다. 펴서 아래가 넘치면 펴지 않는다
     const x = wgRes[id]; if (wgDrag || !wgGut || !x || !x.open) return false;
     const lay = wgEff(); const cur = lay.w[id]; const to = typeof want === 'boolean' ? want : cur.fold !== true;
     if ((cur.fold === true) === to) return true;
-    const r = Lib.layoutDropAt(lay, id, x.side, x.col, x.row, wgGut, undefined, { fold: to });
+    const r = Lib.layoutDropAt(lay, id, x.side, x.index, wgGut, undefined, { fold: to });
     if (!r.ok) { wgFlashNote(T('wg.nofit')); return false; }
     wgAdopt(r.layout); wgSave(); wgPass(); return true;
   }
-  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwUser = null; colwSave(); wgPass(); } // 칼럼 폭(maru.colw.v1)도 함께 기본값으로 // v2 를 기본값으로 덮어쓴다(지우면 v1 이 다시 옮겨진다)
+  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v3 기본값으로 덮어쓴다(지우면 v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v2 를 지운다). 띠 상태는 그대로
   function wgBuild() {
     wgLayer = el('div', 'wg-layer'); wgLayer.id = 'wg-layer';
     wgCells = el('div', 'wg-cells'); wgCells.setAttribute('aria-hidden', 'true'); // 끄는 동안만 칸 윤곽이 든다
@@ -127,17 +124,18 @@
     if (!wgLayer) return;
     const r = colsEl.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return;
     if (wgDrag && (wgDrag.sw !== Math.floor(r.width) || wgDrag.sh !== Math.floor(r.height))) { wgUp(null, true); return; } // 끄는 중에 창 크기가 바뀌면 끌기를 취소하고 원래 자리로 되돌린다(wgUp 이 다시 맞춘다)
-    const colW = Lib.layoutColWUser(r.width, colwUser); colsEl.style.setProperty('--col-w', colW + 'px');
-    wgGut = Lib.layoutGutters(r.width, r.height, colW); colwSync(colW, r.width);
-    wgRes = Lib.layoutResolve(wgDrag ? wgDrag.cand : wgEff(), wgGut, WG_ORDER); // 끄는 중에는 놓을 자리를 가정한 배치(다른 위젯이 밀려난 모양)
+    const colW = Lib.layoutColW(r.width, colwPos, colwR); colsEl.style.setProperty('--col-w', colW + 'px');
+    wgGut = Lib.layoutGutters(r.width, r.height, colW, colwPos); colsEl.style.setProperty('--col-x', wgGut.colX + 'px'); colwSync(colW, r.width);
+    wgRes = Lib.layoutResolve(wgDrag ? wgDrag.cand : wgEff(), wgGut); // 끄는 중에는 놓을 자리를 가정한 배치(다른 위젯이 밀려난 모양)
     const prevOpen = !$('prev').hidden;
+    colsEl.classList.toggle('prev-left', wgGut.pos === 'R');
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
-      const show = !!(x && x.open && x.rect) && !(prevOpen && x.side === 'R') && wgShownNow(d.id); // 시작 화면이면 사용자가 편 것만. 미리보기 칸이 열려 있는 동안 오른쪽 여백의 위젯은 숨긴다
+      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R')) && wgShownNow(d.id); // 시작 화면이면 사용자가 편 것만. 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
-        if (show) { const q = x.rect; if (fresh) e.sh.style.transition = 'none'; Object.assign(e.sh.style, { width: q.w + 'px', height: q.h + 'px', transform: 'translate(' + q.x + 'px,' + q.y + 'px)' }); e.sh.dataset.size = x.size; e.sh.dataset.cols = String(x.c); e.sh.classList.toggle('fold', x.fold === true); wgSet(e.ttl, 'aria-expanded', String(x.fold !== true)); if (fresh) { void e.sh.offsetWidth; e.sh.style.transition = ''; } }
+        if (show) { const q = x.rect; if (fresh) e.sh.style.transition = 'none'; Object.assign(e.sh.style, { width: q.w + 'px', height: q.h + 'px', transform: 'translate(' + q.x + 'px,' + q.y + 'px)' }); e.sh.dataset.size = x.size; e.sh.dataset.cols = String(x.c); { const one = Lib.layoutSizeSteps(d.id, Lib.gridOf(wgGut[x.side]).cols).length < 2; if (e.rz.hidden !== one) e.rz.hidden = one; } e.sh.classList.toggle('fold', x.fold === true); wgSet(e.ttl, 'aria-expanded', String(x.fold !== true)); if (fresh) { void e.sh.offsetWidth; e.sh.style.transition = ''; } }
       }
       if (show && !wgWasOpen.get(d.id)) { e.sh.classList.remove('enter'); void e.sh.offsetWidth; e.sh.classList.add('enter'); }
       wgWasOpen.set(d.id, show);
@@ -162,9 +160,11 @@
     const x = wgRes[id]; if (wgDrag || modalOpen() || !wgGut || !x || !x.open) return;
     wgMenuClose();
     const d = WG_DEFS.find((q) => q.id === id); const m = el('div', 'pop menu wg-menu'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T('wg.size.menu', { title: d.title() }));
-    for (const s of Lib.layoutAllowed(id)) {
-      const b = el('button', 'mi' + (s === x.size ? ' on' : ''), wgSizeText(s, Lib.gridOf(wgGut[x.side]).cols)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(s === x.size));
-      b.addEventListener('click', () => { wgMenuClose(); wgSetSize(id, s); }); m.append(b);
+    const mcols = Lib.gridOf(wgGut[x.side]).cols; const cur = Lib.layoutSizeRep(id, x.size, mcols);
+    if (Lib.layoutSizeSteps(id, mcols).length < 2) return; // 고를 단계가 하나뿐이면 메뉴를 열지 않는다
+    for (const s of Lib.layoutSizeSteps(id, mcols)) { // 1열이면 모양이 같은 단계는 하나로 합친다
+      const b = el('button', 'mi' + (s === cur ? ' on' : ''), wgSizeText(s, mcols)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(s === cur));
+      b.addEventListener('click', () => { wgMenuClose(); if (s !== cur) wgSetSize(id, s); }); m.append(b); // 같은 모양이면 저장값을 바꾸지 않는다
     }
     document.body.append(m); wgMenu = m;
     m.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - m.offsetHeight - 8)) + 'px';
@@ -173,7 +173,7 @@
   }
   function wgSetSize(id, size) {
     const x = wgRes[id]; if (!x || !x.open) return;
-    const r = Lib.layoutDropAt(wgEff(), id, x.side, x.col, x.row, wgGut, size, { fold: false }); // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
+    const r = Lib.layoutDropAt(wgEff(), id, x.side, x.index, wgGut, size, { fold: false }); // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
     if (!r.ok) { wgFlashNote(T('wg.nofit')); return; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgSay(T('wg.kbd.sized', { size: T('wg.size.' + size) }));
   }
@@ -185,7 +185,7 @@
     const ent = wgEls.get(id);
     wgMenuClose();
     const sr = colsEl.getBoundingClientRect(); const lay = wgEff();
-    wgDrag = { id, mode, pid: e.pointerId, from: { ...x.rect }, pin: { side: x.side, col: x.col, row: x.row }, off: { x: e.clientX - sr.left - x.rect.x, y: e.clientY - sr.top - x.rect.y }, base: lay, cand: lay, key: '', full: false, h, sw: wgGut.stageW, sh: wgGut.stageH };
+    wgDrag = { id, mode, pid: e.pointerId, from: { ...x.rect }, pin: { side: x.side, index: x.index }, off: { x: e.clientX - sr.left - x.rect.x, y: e.clientY - sr.top - x.rect.y }, base: lay, cand: lay, key: '', full: false, h, sw: wgGut.stageW, sh: wgGut.stageH };
     colsEl.classList.add('wg-dragging'); ent.sh.classList.remove('settle'); if (mode === 'move') ent.sh.classList.add('drag');
     const cells = document.createDocumentFragment(); // 끄는 동안 여백의 칸 윤곽
     for (const side of ['L', 'R']) { const gr = Lib.gridOf(wgGut[side]); for (let r = 0; r < gr.maxRows; r++) for (let c = 0; c < gr.cols; c++) { const q = Lib.layoutCellRect(wgGut[side], { col: c, row: r, c: 1, r: 1 }); const n = el('div', 'wg-cell'); Object.assign(n.style, { left: q.x + 'px', top: q.y + 'px', width: q.w + 'px', height: q.h + 'px' }); cells.append(n); } }
@@ -214,13 +214,14 @@
       const f = d.from; const ent = wgEls.get(d.id); // 떠 있는 위젯은 포인터를 따라간다(무대 안으로 제한)
       ent.sh.style.transform = 'translate(' + Math.max(0, Math.min(px - d.off.x, wgGut.stageW - f.w)) + 'px,' + Math.max(0, Math.min(py - d.off.y, wgGut.stageH - f.h)) + 'px)';
       const cell = Lib.layoutCellAt(wgGut, px, py); // 포인터가 있는 여백·칸. 칼럼 위이면 null
-      req = cell ? cell.side + cell.col + ',' + cell.row : 'col';
-      if (req !== d.key && cell) r = Lib.layoutDropAt(d.base, d.id, cell.side, cell.col, cell.row, wgGut);
+      const at = cell ? Lib.layoutInsertAt(d.base, d.id, wgGut, cell.side, px, py) : -1; // 포인터 아래 칸으로 정한 삽입 순번
+      req = cell ? cell.side + at : 'col';
+      if (req !== d.key && cell) r = Lib.layoutDropAt(d.base, d.id, cell.side, at, wgGut);
     } else {
       const cur = wgRes[d.id]; const gr = Lib.gridOf(wgGut[d.pin.side]);
       const size = cur && cur.rect ? Lib.layoutSizeNear(d.id, gr.cols, (px - cur.rect.x + Lib.LAYOUT_GAP) / (gr.colW + Lib.LAYOUT_GAP), (py - cur.rect.y + Lib.LAYOUT_GAP) / (Lib.LAYOUT_ROW_H + Lib.LAYOUT_GAP)) : null; // 허용 단계 중 포인터에 가장 가까운 것
       req = String(size);
-      if (size && req !== d.key) r = Lib.layoutDropAt(d.base, d.id, d.pin.side, d.pin.col, d.pin.row, wgGut, size);
+      if (size && req !== d.key) r = Lib.layoutDropAt(d.base, d.id, d.pin.side, d.pin.index, wgGut, size);
     }
     if (req === d.key) return;
     d.key = req;
@@ -251,24 +252,27 @@
     const st = a ? T('agent.' + stateKey(a.ux || a.state)) + model : '';
     if ($('head-name').textContent !== nm) $('head-name').textContent = nm; if ($('head-state').textContent !== st) $('head-state').textContent = st;
   }
-  function wgRefresh() { if (!wgLayer) return; wgLabels(); wgApprSync(); headSync(); const sig = JSON.stringify(WG_DEFS.map((d) => [wgEls.get(d.id) ? wgEls.get(d.id).src.hidden : 0])) + $('prev').hidden; if (sig !== wgSig) { wgSig = sig; wgPass(); } }
+  function wgRefresh() { if (!wgLayer) return; wgLabels(); colposLabels(); wgApprSync(); headSync(); const sig = JSON.stringify(WG_DEFS.map((d) => [wgEls.get(d.id) ? wgEls.get(d.id).src.hidden : 0])) + $('prev').hidden; if (sig !== wgSig) { wgSig = sig; wgPass(); } }
   function wgTick() { wgRefresh(); }
-  // @MX:ANCHOR [colw-handle] 대화 칼럼 양 가장자리 폭 손잡이: 끌기·키보드·초기화·저장(maru.colw.v1)
+  // @MX:ANCHOR [colw-handle] 대화 칼럼 위치(L·C·R)와 위젯 영역 쪽 가장자리 폭 손잡이: 끌기·키보드·초기화·저장(maru.colw.v2)
   // @MX:SPEC docs/specs/app-shell.md
-  let colwUser = null; let colwDrag = null; let colwRaf = 0; let colwPill = null; let colwPillA = null; let colwPillB = null; const colwHs = {};
+  let colwPos = 'C'; let colwR = null; let colwDrag = null; let colwRaf = 0; let colwPill = null; let colwPillA = null; let colwPillB = null; const colwHs = {};
   const COLW_MIN = Lib.LAYOUT_COL_MIN; const COLW_SNAP = 8;
-  const colwMax = (sw) => Math.max(COLW_MIN, Math.min(Lib.LAYOUT_COLW_USER_MAX, Math.floor(sw)));
+  const colwMax = (sw) => Math.max(COLW_MIN, Math.min(Lib.LAYOUT_COL_MAX, Math.floor(sw)));
   const colwStage = () => colsEl.getBoundingClientRect().width;
-  function colwSave() { if (!wgStore) return; try { if (colwUser == null) localStorage.removeItem(Lib.LAYOUT_COLW_KEY); else localStorage.setItem(Lib.LAYOUT_COLW_KEY, JSON.stringify({ v: 1, w: colwUser })); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
-  function colwApply(w, sw, snap) { // 원하는 폭을 범위 안으로 묶는다. 기본값과 같으면 저장값을 비운다(snap: 기본값 ±8px 이면 달라붙는다)
-    const def = Lib.layoutColW(sw); let v = Math.round(Math.max(COLW_MIN, Math.min(colwMax(sw), w)));
+  const areaCols = () => (wgGut ? Math.max(Lib.gridOf(wgGut.L).cols, Lib.gridOf(wgGut.R).cols) : 0); // 위젯 영역의 열 수(영역 둘이 같으면 그 값)
+  const colwEdge = (side) => colwPos === 'C' || (colwPos === 'L' ? side === 'R' : side === 'L'); // 폭 손잡이는 위젯 영역 쪽 가장자리에만(가운데면 둘, 왼쪽·오른쪽이면 하나)
+  function colwSave() { if (!wgStore) return; try { if (colwPos === 'C' && colwR == null) localStorage.removeItem(Lib.LAYOUT_COLW_KEY); else localStorage.setItem(Lib.LAYOUT_COLW_KEY, Lib.layoutColSerialize(colwPos, colwR)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
+  function colwApply(w, sw, snap) { // 원하는 폭을 범위 안으로 묶어 무대 폭 대비 비율 r 로 저장한다. 자동 폭과 같으면 r 을 비운다(snap: 자동 폭 ±8px 이면 달라붙는다)
+    const def = Lib.layoutColAuto(sw, colwPos); let v = Math.round(Math.max(COLW_MIN, Math.min(colwMax(sw), w)));
     if (snap && Math.abs(v - def) <= COLW_SNAP) v = def;
-    colwUser = v === def ? null : v;
+    colwR = v === def ? null : Math.round(v / sw * 10000) / 10000;
   }
   function colwSync(colW, sw) { // 손잡이 자리·값. 위젯을 끄는 중이거나 무대가 560 보다 좁으면 숨긴다
     if (!colwHs.L) return;
-    const show = sw >= COLW_MIN && !wgDrag; const max = colwMax(sw); const t = T('colw.title');
+    const max = colwMax(sw); const t = T('colw.title');
     for (const side of ['L', 'R']) {
+      const show = sw >= COLW_MIN && !wgDrag && colwEdge(side);
       const h = colwHs[side]; if (h.hidden === show) h.hidden = !show; if (!show) continue;
       h.style.left = (side === 'L' ? wgGut.colX - 8 : wgGut.colX + colW) + 'px'; // 칼럼 바깥에 둔다(칼럼 안 스크롤바를 덮지 않게)
       wgSet(h, 'aria-valuenow', String(colW)); wgSet(h, 'aria-valuemin', String(COLW_MIN)); wgSet(h, 'aria-valuemax', String(max)); wgSet(h, 'aria-label', t); wgSet(h, 'title', t);
@@ -276,8 +280,8 @@
   }
   function colwPillSync() {
     const d = colwDrag; if (!d || !wgGut) return;
-    const w = Lib.layoutColWUser(d.sw, colwUser); const cols = Lib.gridOf(wgGut.L).cols;
-    colwPillA.textContent = w + 'px' + (w === Lib.layoutColW(d.sw) ? ' · ' + T('colw.default') : '');
+    const w = Lib.layoutColW(d.sw, colwPos, colwR); const cols = areaCols();
+    colwPillA.textContent = w + 'px' + (w === Lib.layoutColAuto(d.sw, colwPos) ? ' · ' + T('colw.default') : ''); // 기본 판정은 자동 폭 기준
     const sub = cols !== d.cols0 ? (cols === 0 ? T('colw.chips') : T('colw.cols', { a: d.cols0, b: cols })) : '';
     colwPillB.textContent = sub; colwPillB.hidden = !sub;
   }
@@ -286,7 +290,7 @@
   function colwEnd(commit) {
     const d = colwDrag; if (!d) return;
     colwDrag = null; cancelAnimationFrame(colwRaf); colwRaf = 0;
-    if (commit && d.want != null) { colwApply(d.want, d.sw, true); colwSave(); } else colwUser = d.user0; // Esc 는 끌기 전 폭으로
+    if (commit && d.want != null) { colwApply(d.want, d.sw, true); colwSave(); } else colwR = d.r0; // Esc 는 끌기 전 폭으로
     document.body.classList.remove('col-drag'); colwHs[d.side].classList.remove('active'); colwPill.hidden = true;
     document.removeEventListener('keydown', colwKey, true); wgPass();
   }
@@ -300,36 +304,114 @@
       h.addEventListener('pointerdown', (e) => {
         if (e.button !== 0 || colwDrag || wgDrag || modalOpen()) return;
         e.preventDefault(); const sw = colwStage();
-        colwDrag = { side, pid: e.pointerId, x0: e.clientX, w0: Lib.layoutColWUser(sw, colwUser), user0: colwUser, sw, cols0: wgGut ? Lib.gridOf(wgGut.L).cols : 0, want: null };
+        colwDrag = { side, pid: e.pointerId, x0: e.clientX, w0: Lib.layoutColW(sw, colwPos, colwR), r0: colwR, sw, cols0: areaCols(), want: null };
         document.body.classList.add('col-drag'); h.classList.add('active'); colwPill.hidden = false; colwPillSync();
         try { h.setPointerCapture(e.pointerId); } catch (x) { /* 무시 */ }
         document.addEventListener('keydown', colwKey, true);
       });
       h.addEventListener('pointermove', (e) => {
         const d = colwDrag; if (!d || d.pid !== e.pointerId) return;
-        d.want = d.w0 + 2 * (e.clientX - d.x0) * (side === 'L' ? -1 : 1); if (!colwRaf) colwRaf = requestAnimationFrame(colwFrame); // 가장자리가 포인터를 따라가도록 양쪽이 같이 움직인다
+        d.want = d.w0 + (colwPos === 'C' ? 2 : 1) * (e.clientX - d.x0) * (side === 'L' ? -1 : 1); if (!colwRaf) colwRaf = requestAnimationFrame(colwFrame); // 가운데면 가장자리가 포인터를 따라가도록 양쪽이 같이 움직인다. 왼쪽·오른쪽이면 한쪽만
       });
       h.addEventListener('pointerup', (e) => { if (colwDrag && colwDrag.pid === e.pointerId) colwEnd(true); });
       h.addEventListener('pointercancel', (e) => { if (colwDrag && colwDrag.pid === e.pointerId) colwEnd(false); });
       h.addEventListener('lostpointercapture', (e) => { if (colwDrag && colwDrag.pid === e.pointerId) colwEnd(true); });
-      h.addEventListener('dblclick', (e) => { e.preventDefault(); if (modalOpen()) return; colwUser = null; colwSave(); wgPass(); });
+      h.addEventListener('dblclick', (e) => { e.preventDefault(); if (modalOpen()) return; colwR = null; colwSave(); wgPass(); });
       h.addEventListener('keydown', (e) => {
         if (modalOpen() || colwDrag || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         const k = Lib.panelKeyDelta('left', e.key, e.shiftKey); if (k === null) return; // 손잡이가 움직이는 방향 기준: 왼쪽 손잡이는 ←, 오른쪽은 → 가 넓힌다
         e.preventDefault(); e.stopPropagation();
-        const sw = colwStage(); const cur = Lib.layoutColWUser(sw, colwUser);
-        if (k === 'default') colwUser = null; else colwApply(k === 'min' ? COLW_MIN : k === 'max' ? colwMax(sw) : cur + (side === 'L' ? -k : k), sw, false);
+        const sw = colwStage(); const cur = Lib.layoutColW(sw, colwPos, colwR);
+        if (k === 'default') colwR = null; else colwApply(k === 'min' ? COLW_MIN : k === 'max' ? colwMax(sw) : cur + (side === 'L' ? -k : k), sw, false);
         colwSave(); wgPass();
       });
     }
   }
-  function wgInit(init) {
-    wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1 은 읽지 않는다(지우지도 않는다)
-    if (wgStore) { // v2 가 없으면 v1 을 한 번 읽어 옮긴다(v1 키는 지우지 않는다)
-      try { const v2 = localStorage.getItem(Lib.LAYOUT_KEY); const raw = v2 != null ? v2 : localStorage.getItem(Lib.LAYOUT_KEY_V1); wgLayout = Lib.layoutLoad(raw); if (v2 == null && raw != null) wgSave(); } catch (x) { wgLayout = Lib.layoutDefaults(); }
+  // ---- 대화 칼럼 옮기기(R19 (3)): 읽기 화면 머리의 손잡이(끌기·←/→)와 머리줄 「배치」 팝오버 ----
+  let colposDrag = null; let colposLayer = null; let colposGrip = null; let layBtn = null; let layPop = null; const colposPhs = {}; const layPosBs = {};
+  const colposName = (k) => T('colpos.' + k);
+  const colposIcon = (k) => wgSvg([{ t: 'rect', a: { x: 0.5, y: 0.5, width: 17, height: 13, rx: 3, fill: 'none', stroke: 'currentColor' } }, { t: 'rect', a: { x: { L: 3, C: 6, R: 9 }[k], y: 3, width: 6, height: 8, rx: 1, fill: 'currentColor' } }], 18, 14);
+  function colposSet(pos, say) { if (pos === colwPos) return; colwPos = pos; colwSave(); wgPass(); layPopSync(); if (say) wgSay(T('colpos.say', { pos: colposName(pos) })); }
+  function colposEnd(commit) {
+    const d = colposDrag; if (!d) return;
+    colposDrag = null; try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
+    colposLayer.hidden = true; document.removeEventListener('keydown', colposKey, true);
+    if (commit && d.over) colposSet(d.over, true);
+  }
+  function colposKey(e) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); colposEnd(false); } }
+  function colposMove(e) { // 무대를 셋으로 나눈 놓을 자리 중 포인터 아래 것을 채운다
+    const d = colposDrag; if (!d || e.pointerId !== d.pid) return;
+    const sr = colsEl.getBoundingClientRect(); const pos = Lib.LAYOUT_POS[Math.max(0, Math.min(2, Math.floor((e.clientX - sr.left) / (sr.width / 3))))];
+    if (pos !== d.over) { d.over = pos; for (const k of Lib.LAYOUT_POS) colposPhs[k].classList.toggle('hit', k === pos); }
+  }
+  function layPopSync() {
+    if (!layPop) return;
+    wgSet(layPop, 'aria-label', T('lay.btn.aria')); layPop.querySelector('.lay-pos').setAttribute('aria-label', T('lay.pos.aria'));
+    for (const k of Lib.LAYOUT_POS) { const b = layPosBs[k]; wgSet(b, 'aria-label', colposName(k)); wgSet(b, 'aria-checked', String(k === colwPos)); b.tabIndex = k === colwPos ? 0 : -1; }
+    layPop.querySelector('.lay-reset').textContent = T('wg.reset'); layPop.querySelector('.lay-note').textContent = T('lay.note');
+  }
+  function layPopClose() { if (!layPop || layPop.hidden) return; layPop.hidden = true; layBtn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', layPopAway, true); document.removeEventListener('keydown', layPopKey, true); layPop.removeEventListener('focusout', layPopOut); }
+  function layPopAway(e) { if (!layPop.contains(e.target) && !layBtn.contains(e.target)) layPopClose(); }
+  function layPopKey(e) { if (e.key === 'Escape') { e.stopPropagation(); e.stopImmediatePropagation(); layPopClose(); layBtn.focus(); } }
+  function layPopOut(e) { const t = e.relatedTarget; if (!t || (!layPop.contains(t) && !layBtn.contains(t))) layPopClose(); }
+  function layPopOpen() {
+    if (!layPop.hidden) { layPopClose(); return; }
+    layPopSync(); layPop.hidden = false; layBtn.setAttribute('aria-expanded', 'true');
+    const r = layBtn.getBoundingClientRect(); layPop.style.top = (r.bottom + 6) + 'px'; layPop.style.left = Math.max(8, Math.min(r.right - layPop.offsetWidth, window.innerWidth - layPop.offsetWidth - 8)) + 'px';
+    document.addEventListener('pointerdown', layPopAway, true); document.addEventListener('keydown', layPopKey, true); layPop.addEventListener('focusout', layPopOut);
+    layPosBs[colwPos].focus();
+  }
+  function colposBuild() {
+    colposLayer = el('div', 'colpos-layer'); colposLayer.hidden = true; colposLayer.setAttribute('aria-hidden', 'true');
+    for (const k of Lib.LAYOUT_POS) { const p = el('div', 'colpos-ph'); p.append(el('span', 'colpos-l', colposName(k))); colposPhs[k] = p; colposLayer.append(p); }
+    colsEl.append(colposLayer);
+    colposGrip = el('button', 'colpos-grip'); colposGrip.type = 'button'; // 6점 손잡이(.wg-grip 과 같은 모양)
+    colposGrip.append(wgSvg([2, 6].flatMap((cx) => [2, 6, 10].map((cy) => ({ t: 'circle', a: { cx, cy, r: 1.2 } }))), 8, 12, 'currentColor'));
+    const top = document.querySelector('#read .read-top'); if (top) top.prepend(colposGrip);
+    colposGrip.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || colposDrag || wgDrag || colwDrag || modalOpen()) return;
+      e.preventDefault(); const h = e.currentTarget; try { h.setPointerCapture(e.pointerId); } catch (z) { /* 무시 */ }
+      colposDrag = { pid: e.pointerId, h, over: colwPos }; for (const k of Lib.LAYOUT_POS) colposPhs[k].classList.toggle('hit', k === colwPos);
+      colposLayer.hidden = false; document.addEventListener('keydown', colposKey, true);
+    });
+    colposGrip.addEventListener('pointermove', colposMove);
+    colposGrip.addEventListener('pointerup', (e) => { if (colposDrag && colposDrag.pid === e.pointerId) colposEnd(true); });
+    colposGrip.addEventListener('pointercancel', (e) => { if (colposDrag && colposDrag.pid === e.pointerId) colposEnd(false); });
+    colposGrip.addEventListener('lostpointercapture', (e) => { if (colposDrag && colposDrag.pid === e.pointerId) colposEnd(false); });
+    colposGrip.addEventListener('keydown', (e) => { // ←/→ 로 L·C·R 이동
+      if (modalOpen() || colposDrag || wgDrag || colwDrag || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      e.preventDefault(); e.stopPropagation(); const i = Lib.LAYOUT_POS.indexOf(colwPos) + (e.key === 'ArrowLeft' ? -1 : 1);
+      if (i >= 0 && i < 3) colposSet(Lib.LAYOUT_POS[i], true);
+    });
+    layBtn = el('button', 'lay-btn'); layBtn.id = 'lay-btn'; layBtn.type = 'button'; layBtn.setAttribute('aria-haspopup', 'dialog'); layBtn.setAttribute('aria-expanded', 'false');
+    layBtn.append(wgSvg([{ t: 'rect', a: { x: 0.5, y: 0.5, width: 13, height: 13, rx: 3, fill: 'none', stroke: 'currentColor' } }, { t: 'path', a: { d: 'M5 1v12M5 7h8', stroke: 'currentColor', fill: 'none' } }], 14, 14));
+    $('wg-shelf').before(layBtn); layBtn.addEventListener('click', layPopOpen);
+    layPop = el('div', 'pop lay-pop'); layPop.hidden = true; layPop.setAttribute('role', 'dialog');
+    const grp = el('div', 'lay-pos'); grp.setAttribute('role', 'radiogroup');
+    for (const k of Lib.LAYOUT_POS) {
+      const b = el('button', 'lay-pos-b'); b.type = 'button'; b.setAttribute('role', 'radio'); b.append(colposIcon(k)); layPosBs[k] = b; grp.append(b);
+      b.addEventListener('click', () => colposSet(k, true));
+      b.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const i = Math.max(0, Math.min(2, Lib.LAYOUT_POS.indexOf(k) + (e.key === 'ArrowLeft' ? -1 : 1))); colposSet(Lib.LAYOUT_POS[i], true); layPosBs[Lib.LAYOUT_POS[i]].focus(); });
     }
-    if (wgStore) { try { colwUser = Lib.layoutColWLoad(localStorage.getItem(Lib.LAYOUT_COLW_KEY)); } catch (x) { colwUser = null; } }
-    wgBuild(); colwBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
+    const reset = el('button', 'mi lay-reset'); reset.type = 'button'; reset.addEventListener('click', () => { layPopClose(); wgReset(); });
+    layPop.append(grp, el('div', 'sep'), reset, el('div', 'lay-note')); document.body.append(layPop); layPopSync();
+  }
+  let colposSig = '';
+  function colposLabels() { // 문구가 바뀔 때 손잡이·단추·놓을 자리 이름을 다시 쓴다
+    if (!colposGrip) return;
+    const sig = T('colpos.grip.aria') + colwPos; if (sig === colposSig) return; colposSig = sig;
+    const g = T('colpos.grip.aria'); wgSet(colposGrip, 'aria-label', g); wgSet(colposGrip, 'title', g); wgSet(colposGrip, 'aria-description', T('colpos.kbd.hint'));
+    const b = T('lay.btn.aria'); wgSet(layBtn, 'aria-label', b); wgSet(layBtn, 'title', b);
+    for (const k of Lib.LAYOUT_POS) colposPhs[k].firstChild.textContent = colposName(k);
+    layPopSync();
+  }
+  function wgInit(init) {
+    wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1·maru.colw.v1 은 읽지 않는다(지우지도 않는다)
+    if (wgStore) { // v3 가 없으면 v2, 그것도 없으면 v1 을 한 번 읽어 옮긴다(옛 키는 지우지 않는다)
+      try { const v3 = localStorage.getItem(Lib.LAYOUT_KEY); const v2 = localStorage.getItem(Lib.LAYOUT_KEY_V2); const raw = v3 != null ? v3 : v2 != null ? v2 : localStorage.getItem(Lib.LAYOUT_KEY_V1); wgLayout = Lib.layoutLoad(raw); if (v3 == null && raw != null) wgSave(); } catch (x) { wgLayout = Lib.layoutDefaults(); }
+      try { const c = Lib.layoutColLoad(localStorage.getItem(Lib.LAYOUT_COLW_KEY)); colwPos = c.pos; colwR = c.r; } catch (x) { /* 기본: 가운데·자동 폭 */ }
+    } else if (init && Lib.LAYOUT_POS.includes(init.colPos)) colwPos = init.colPos; // 시험 전용(MARU_APP_COLPOS): 저장하지 않는다
+    wgBuild(); colwBuild(); colposBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
     $('read-appr').addEventListener('click', () => {
       if (!wgShownNow('inbox')) wgToggle('inbox');
       const r = wgRes.inbox; if (!(r && r.open)) return; // 빈자리가 없어 펴지지 않았다(알림은 wgToggle 이 띄운다)
