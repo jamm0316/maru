@@ -96,6 +96,13 @@ t('readCanSendFirst: 통과 하나, 조건을 하나씩 뒤집으면 거부', ()
   for (const v of [null, undefined, 5, 'x', [], true]) assert.deepStrictEqual(L.readCanSendFirst(v), { ok: false, reason: 'nosession' });
   assert.doesNotThrow(() => L.readCanSendFirst({ get hasTerm() { throw new Error('x'); } }));
 });
+t('promptBoxCheck: 상자에서 멀리 위에 있는 지난 답변의 「1: …, 2: …」·「> 1.」 글은 막지 않고, 상자 가까이의 설문·선택지는 막는다', () => {
+  const B = '─'.repeat(40);
+  const mk = (top, near) => { const lines = [...top, ...Array(8).fill('본문'), ...near, B, '> ', B, '  ? for shortcuts']; return { lines, plain: lines.slice(), cursorX: 2, cursorY: lines.length - 3, rows: lines.length, cols: 80 }; };
+  assert.strictEqual(L.promptBoxCheck(mk(['1단계 1: 조사 2: 정리', '> 1. 인용된 목록'], [])).ok, true, '먼 위쪽 글');
+  assert.strictEqual(L.promptBoxCheck(mk([], ['How is Claude doing? 1: Bad 2: Fine 3: Good'])).ok, false, '상자 바로 위 설문');
+  assert.strictEqual(L.promptBoxCheck(mk([], ['❯ 1. Yes'])).ok, false, '상자 바로 위 선택지');
+});
 t('promptBoxCheck 사전 확인: 빈 입력줄 상자만 통과', () => {
   const B = '─'.repeat(40);
   const mk = (lines, cursorY, extra) => ({ lines, plain: lines.slice(), cursorX: 2, cursorY, rows: lines.length, cols: 80, ...extra });
