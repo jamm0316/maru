@@ -4,6 +4,7 @@
 // 시험 러너와 공유 도우미는 tests/helpers.js, 시험은 주제별로 tests/ 아래 파일에 있다. 아래 순서가 원래 test.js 의 순서다(동기 시험은 순서대로 돈다).
 const { finish } = require('./tests/helpers');
 require('./tests/lib-basics');
+require('./tests/lib-layout');
 require('./tests/projects-memory');
 require('./tests/session-settings');
 require('./tests/read-surface');
