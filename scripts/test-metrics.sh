@@ -44,7 +44,7 @@ w(P+"/-proj-a/c.jsonl",[{"type":"user","timestamp":t2,"message":{"content":[{"ty
 w(P+"/-private-tmp-x/z.jsonl",[u(t1,"까먹 까먹")])
 EOF
 # 설계 문서 이력: 첫날 decide 2번, 다른 커밋 1번
-git init -q --bare "$D/design-history.git"
+git init -q --bare -b trunk "$D/design-history.git"
 W=$T/w; git init -q "$W"; (cd "$W" && for m in "design: decide — a/b" "design: decide — a/c" "design: record a/b"; do
   GIT_AUTHOR_DATE="${D1}T12:00:00" GIT_COMMITTER_DATE="${D1}T12:00:00" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done
   git push -q "$D/design-history.git" HEAD:main 2>/dev/null)
@@ -73,7 +73,7 @@ check "둘째 날 👍 1개(지운 반응·😂 제외)" [ "$(val $D2 thumbs_up)
 check "원자료가 시작되기 전 날은 null(첫날 놓친 결정·👍), 뒤 날은 0" [ "$(val $D1 missed_decisions)" = null -a "$(val $D1 thumbs_up)" = null -a "$(val $D3 thumbs_up)" = 0 -a "$(val $D3 decide_same_turn)" = 0 ]
 check "셋째 날은 세션 없음, 비율은 null" [ "$(val $D3 sessions)" = 0 -a "$(val $D3 no_mem_read_pct)" = null ]
 check "대화 문장이 남지 않음" sh -c '! grep -q "ZQX\|까먹\|말했" "$1"' _ "$D/state/metrics.jsonl"
-check "파일 권한 600" [ "$(stat -f %Lp "$D/state/metrics.jsonl")" = 600 ]
+check "파일 권한 600" [ "$(python3 -c 'import os,sys;print(oct(os.stat(sys.argv[1]).st_mode & 0o777)[2:])' "$D/state/metrics.jsonl")" = 600 ]
 
 echo "== 이미 있는 날은 다시 쓰지 않음"
 cp "$D/state/metrics.jsonl" "$T/before"

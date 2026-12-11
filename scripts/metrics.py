@@ -138,7 +138,7 @@ def count_decides(data, want):
     if not os.path.isdir(git_dir):
         return _before_null(out, None)
     try:
-        r = subprocess.run(["git", "--git-dir", git_dir, "log", "--format=%ad %s", "--date=short"],
+        r = subprocess.run(["git", "--git-dir", git_dir, "log", "--all", "--format=%ad %s", "--date=short"],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):
         return _before_null(out, None)
