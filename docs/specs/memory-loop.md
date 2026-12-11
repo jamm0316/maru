@@ -57,6 +57,7 @@
 - R43. 회고·새벽 정리의 실패 알림(`fail_bump`·`notify_fail`)은 실패를 종류로 나눈다. `env`(도구 실행 불가·기억 폴더 계산 실패)와 `auth`(모델이 0 아닌 값으로 끝나고 출력이 `AUTH_ERR_RE` 와 맞음; 시간 초과 142 는 제외)는 첫 실패에서, 그 밖은 2번째 연속 실패에서 한 번 알린다. 알림 표지(`fail.<이름>.notified`)에는 알린 종류를 적고, `env`·`auth` 는 앞서 다른 종류로 알렸어도 한 번 더 알린다. 로그인 만료 문구(`claude auth login`)는 `auth` 일 때만 쓰고, 마지막 결과 코드는 `login` 이다. 기억 검사 거부(`rejected`)는 횟수만 세고 `notify_fail` 을 내지 않는다(R22 의 `notify_rejected` 가 까닭을 알린다). 그 밖의 실패 알림은 되돌림 까닭 한 줄(120자 이하)과 로그 위치를 보인다.
 - R44. 기억 보기의 「말로 고치기」는 `scripts/mem-edit.sh edit <파일.md>`(지시는 표준입력, 2000자 이하)다. 회고와 같은 잠금 `lock.d`(못 얻으면 12)·스냅샷·검사 순서(sources 접기 → verified 정리 → 상시 규칙 → `MEMORY.md` 줄이기 → `mem_validate`)를 쓴다. 모델(`sonnet`, 180초)은 기억 폴더를 읽고, 고르는 파일과 색인 파일만 고칠 수 있다. 바뀐 경로가 그 파일 밖이거나 색인 변경이 `(<파일>)` 줄 밖이면 되돌린다(11). 바뀐 것이 없으면 10(지시가 질문이면 모델은 고치지 않고 `답:` 으로 시작하는 답을 내고, 화면은 그것을 「답」으로 보인다). 사전 검사에 걸리면 13 과 그 까닭을 낸다. 성공하면 이력 저장소에 `mem-edit:` 로 커밋하고 직전 1건의 되돌리기 자료를 `data/state/mem-edit/` 에 둔다. `undo` 는 그 뒤 파일·색인이 다시 바뀌지 않았을 때만 되돌린다. 앱(`memories:edit`·`memories:undo`)은 slug 를 main 의 기억 목록과 대조하고 한 번에 하나만 돌린다.
 - R45. 회고(`reflect.sh`, 사전 검사 앞)·새벽 정리(`dream.sh`, 스냅샷 앞)·말로 고치기(`mem-edit.sh`, 사전 검사 앞)는 잠금을 쥔 채 `mem_reconcile`(`memindex.py reconcile`, 모델 없음)로 전체 목록 `INDEX.txt` 를 기억 파일에 맞춘다. 대화 세션이 기억 파일을 직접 만들고 `INDEX.txt` 에 적지 않으면 사전 검사가 「INDEX.txt에 없음」으로 실패해 회고가 고쳐질 때까지 건너뛰기 때문이다. 있던 줄은 그대로 두고, 빠진 파일은 머리말로 줄을 만들어 끝에 더하고(줄 수·25KB 상한을 넘기면 더하지 않는다), `- [제목](없는.md)` 꼴 포인터 줄만 뺀다. 고치기의 `undo` 는 맞추지 않고 색인에서 그 기억의 줄만 되돌린다. `INDEX.txt` 가 없거나 링크면 하지 않는다. 바꾼 것은 이력 저장소에 `reconcile:` 로 커밋한다.
+- R46. 새벽 정리(`dream.sh`)는 시작 직후 `metrics.py collect` 로 어제까지 빠진 날의 기억 개선 지표를 `data/state/metrics.jsonl` 에 하루 한 줄씩 붙인다: 사용자 글이 있는 세션 수, 기억을 한 번도 열지 않은 세션 비율, 시작 훅 주입 글자 수 중앙값(startup·clear), 「기억하라 했잖아」류 지적 수, 같은 턴에 적힌 결정 수(`design: decide` 커밋), 회고가 찾은 놓친 결정 수, 긍정 반응 수. 숫자만 남기고 문장은 남기지 않는다. 이미 있는 날은 다시 쓰지 않고, 처음에는 대화 기록의 가장 이른 날부터 소급한다. `data/state/metrics-until` 의 날짜 뒤로는 재지 않는다. 원자료(설계 문서 이력의 decide 커밋, 회고 로그의 결정 후보 줄, 반응 기록)가 시작되기 전 날은 0 이 아니라 null(잴 수 없음)로 적는다. 날짜로 읽히지 않는 줄과 오늘 이후 줄은 버린다. 회고 작업 폴더(`MARU_WORK`)의 대화 기록은 세지 않는다. 수집은 600초를 넘으면 아무것도 쓰지 않고 끝나며, 실패는 로그 한 줄만 남기고 정리를 막지 않는다.
 
 ## 흐름
 회고(세션 종료):
@@ -86,6 +87,7 @@
 | mem-reflect-run | scripts/reflect.sh | `# ---- 실행 모드` | 백오프·잠금·다이제스트·게이트·모델 호출·검증의 본류 |
 | mem-reflect-apply | scripts/reflect.sh | `# staging -> skill-proposals/` | 모델 산출물(제안·일지·할 일)을 셸이 설치하는 구역 |
 | mem-dream-sweep | scripts/dream.sh | `# ---- a. Sweep: SessionEnd가 안 울린 세션 회고` | 놓친 세션을 골라 회고를 부른다 |
+| mem-metrics-daily | scripts/dream.sh | `metrics.py collect` | 기억 개선 지표를 하루 한 줄씩 쌓는다(R46) |
 | mem-dream-consolidate | scripts/dream.sh | `# ---- b. Consolidate:` | 모델 호출이 필요한지 판정하고 기억을 정리한다 |
 | mem-journal-tick | scripts/journal-tick.sh | `INTERVAL=1800` | 세션 도중 회고를 30분 간격으로 띄운다 |
 | mem-session-context | scripts/session-context.sh | `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` | 세션 시작 컨텍스트의 크기 상한과 출력 구성 |
@@ -136,8 +138,7 @@
 - `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
 - `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보 줄, 훅 등록.
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
-- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
-- `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도. `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
+- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`. `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도. `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
 - `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
 - `scripts/test-act.sh`: R33~R36(행동 단서 훅의 걸러내기·한 번만·권한 판정 없음·지연, 줄인 `MEMORY.md`·`INDEX.txt`, `mem_validate` 의 색인 대상, 주입 기록·망각·알림 한 줄, 시작 블록 범위 feedback 전부, 설치·해제).
 - `scripts/test-sections.sh`: R37(절 파일 형식·CLAUDE.md 요지·단서별 주입·한 번만·상한과 보류·SessionStart 초기화·폴더 밖 무주입·영어·심볼릭 링크 거부·act-cue 명령 단서·배포 경로)와 R38(짧은 지시는 직전 글로 채우고 맞장구는 채우지 않음).
