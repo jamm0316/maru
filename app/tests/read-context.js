@@ -504,8 +504,8 @@ t('읽기 화면 배치·단추 안전: 접힘 때 카드 열, Enter 반복, 보
   const src = srcText('renderer/renderer.js');
   const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   const mainSrc = srcText('main.js');
-  assert.ok(src.includes('Lib.readSideShown(') && src.includes("classList.toggle('read-side'"));
-  assert.ok(css.includes('.cols.read-on:not(.read-side) .right-col'));
+  assert.ok(src.includes("classList.toggle('read-side'") && src.includes('const narrow = true;'), '새 배치에서는 터미널이 늘 접힌 띠이고 칼럼을 덮는 것은 「터미널 열기」뿐이다');
+  assert.ok(css.includes('.cols.stage>.read-wrap,.cols.stage>.term-wrap{flex:0 0 auto;width:var(--col-w)'));
   const kd = src.indexOf("readTa.addEventListener('keydown'"); const kb = src.slice(kd, kd + 1800); // 추천 글 Tab 처리가 앞에 들어와 창을 넓혔다
   assert.ok(kb.includes('e.repeat') && kb.includes('readFillHeld') && kb.includes('< 500'));
   assert.ok(src.includes("readSurfHold = true") && src.includes('!readSurfHold'));
@@ -1262,13 +1262,15 @@ const colorExceptions = [];
 const colorOk = (file, where, value) => colorExceptions.some((e) => e.file === file && e.where === where && e.value === value);
 t('배색: style.css 의 :root 는 파일 맨 앞(첫 일반 규칙보다 앞)에만 있고, 그 밖의 규칙에는 직접 쓴 #색·rgb(·hsl( 이 없다', () => {
   const rules = paletteRules(paletteCss());
-  const firstNon = rules.findIndex((r) => r.sel !== ':root' && !r.sel.startsWith('@font-face'));
+  const isRoot = (s) => s === ':root' || s === ':root[data-theme="light"]';
+  const firstNon = rules.findIndex((r) => !isRoot(r.sel) && !r.sel.startsWith('@font-face'));
   assert.ok(firstNon > 0);
-  assert.ok(rules.slice(0, firstNon).every((r) => r.sel === ':root' || r.sel.startsWith('@font-face')));
+  assert.ok(rules.slice(0, firstNon).every((r) => isRoot(r.sel) || r.sel.startsWith('@font-face')));
   assert.ok(rules.filter((r, i) => i >= firstNon && /:root/.test(r.sel)).length === 0, ':root 는 맨 앞에만 둔다');
+  assert.deepStrictEqual(rules.filter((r) => isRoot(r.sel)).map((r) => r.sel), [':root', ':root[data-theme="light"]'], '색 블록은 블랙(:root)과 화이트 둘뿐');
   const hits = [];
   for (const r of rules) {
-    if (r.sel === ':root' || r.sel.startsWith('@font-face')) continue;
+    if (isRoot(r.sel) || r.sel.startsWith('@font-face')) continue;
     for (const m of r.body.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g)) if (!colorOk('style.css', r.sel, m[0])) hits.push(r.sel + ' ' + m[0]);
   }
   assert.deepStrictEqual(hits, [], '직접 쓴 색: ' + hits.join(' / '));
@@ -1401,7 +1403,7 @@ t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레�
       assert.ok(f.join('').includes('x'), b + ' ' + i + ' 가 비어 있다');
     }
   }
-  assert.deepStrictEqual(css.match(/--dog-run[\w-]*(?=:)/g), ['--dog-run'], 'style.css 의 --dog-run 변수는 하나');
+  assert.deepStrictEqual(css.match(/--dog-run[\w-]*(?=:)/g), ['--dog-run', '--dog-run'], 'style.css 의 --dog-run 변수는 하나(블랙 :root 와 화이트 블록에 한 번씩)');
 });
 t('style.css: STATUS 그림은 원 없이 112x80 이고 땅선 하나이며 still 이 그림과 땅선에 .35 를 준다', () => {
   const css = paletteRead('style.css');
@@ -1568,33 +1570,40 @@ t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방
     for (const lang of ['ko', 'en']) { const v = I.STR[lang][k]; assert.ok(typeof v === 'string' && v !== '' && !/Claude/.test(v), lang + ' ' + k); }
   }
 });
-t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
-  const allow = new Set([
-    '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send',
-    '.ws .sb.busy', '.ws .sb.waiting', '.ws .sb.waiting::after', '.ws.unread .dog', '.sched-row.unread .sched-mark', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
-    '.upd-cta', '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev',
-    '.read-status.wait', '.read-input-note.wait', ':root', '.read-menu.perm',
-    '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after' // 질문 카드에서 고른 선택지(사용자가 정했다)
+t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」 선택자에만, 보라(--accent·--accent2)는 허용 목록에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
+  const allowOr = new Set([
+    '.ws .sb.waiting', '.ws .sb.waiting::after', '.read-more.wait::after', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
+    '.read-status.wait', '.read-input-note.wait', '.read-menu.perm', '.sched-row.unread .sched-mark',
+    '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
+    '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
+  ]);
+  const allowAccent = new Set([
+    '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop',
+    '.ws.unread .dog', '.chip.unread', '.ws .sb.busy', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
+    '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk'
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
   const bad = [];
   for (const r of paletteRules(paletteCss())) {
-    if (!/var\(--or2?\)/.test(r.body)) continue;
-    if (r.parent === '@keyframes breathe') continue;
+    const usesOr = /var\(--or2?\)/.test(r.body); const usesAcc = /var\(--accent2?\)/.test(r.body) || /var\(--on-accent\)/.test(r.body);
+    if (!usesOr && !usesAcc) continue;
     for (const s0 of r.sel.split(',')) {
       const s = s0.trim();
       const focus = /:focus-visible$/.test(s) && !noFocus.some((p) => s.startsWith(p));
-      if (!allow.has(s) && !focus) bad.push(s);
+      if (usesOr && !allowOr.has(s)) bad.push('주황 ' + s);
+      if (usesAcc && !allowAccent.has(s) && !focus && !/^@keyframes/.test(r.parent || '')) bad.push('보라 ' + s);
     }
-    if (r.sel === ':root') assert.ok(r.body.replace(/--mt-user:var\(--or\)/, '').indexOf('var(--or') < 0, ':root 에서는 --mt-user 만 주황');
+    if (r.sel === ':root') assert.ok(r.body.replace(/--mt-user:var\(--accent\)/, '').indexOf('var(--or') < 0, ':root 에서는 --mt-user 만 보라');
   }
-  assert.deepStrictEqual(bad, [], '허용 목록 밖의 주황: ' + bad.join(' / '));
+  assert.deepStrictEqual(bad, [], '허용 목록 밖의 주황·보라: ' + bad.join(' / '));
+  // 선택·호버·펼침은 보라가 아니라 바탕 사다리다: 상태 선택자에 보라 변수가 없다
+  assert.ok(!/\.(?:sel|active|on|open)\b[^{]*\{[^}]*var\(--accent/.test(paletteCss().replace(/\.(?:cal-d\.sel\.today)[^{]*\{[^}]*\}/g, '')), '선택·펼침 상태에 보라를 쓰지 않는다');
   assert.ok(!/\.u-fill[^{]*\{[^}]*var\(--or/.test(paletteCss()), '사용량 막대는 주황이 아니다');
   assert.ok(!/\.read-surf-fold-h:focus-visible\{[^}]*var\(--or/.test(paletteCss()) && !/\.read-sb:focus-visible\{[^}]*var\(--or/.test(paletteCss()));
-  // index.html: 주황 변수를 쓰는 요소는 로고(cx 67.5)뿐
-  const tags = paletteRead('index.html').match(/<[^>]*var\(--or2?\)[^>]*>/g) || [];
-  assert.ok(tags.length >= 3);
-  const stray = tags.filter((tg) => !/cx="67\.5"/.test(tg));
+  // index.html: 보라·주황 변수를 직접 쓰는 요소가 없다
+  assert.ok(!/var\(--or2?\)/.test(paletteRead('index.html')), 'index.html 에 주황 변수 없음');
+  const tags = paletteRead('index.html').match(/<[^>]*var\(--accent2?\)[^>]*>/g) || [];
+  const stray = tags; // 새 배치(R19)의 로고는 CSS(.rail-logo)라 index.html 에는 보라 변수를 쓰는 요소가 없다
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
   const dogRule = paletteRules(paletteCss()).find((r) => r.sel === '.ws .dog');
   assert.ok(dogRule && /overflow:hidden/.test(dogRule.body) && !/outline/.test(dogRule.body), '.ws .dog: 털을 자르는 overflow:hidden 이 있고 outline 은 없다');
@@ -1602,7 +1611,7 @@ t('배색: 주황(--or·--or2)은 허용 목록의 선택자에만 쓰고, 사�
 t('배색: 상태 표지 .ws .sb — 상태 9개마다 규칙이 있고, busy 는 고리(border)·waiting 은 채움(background)으로 모양이 다르며, 키프레임에 색이 없다', () => {
   const css = paletteCss(); const rules = paletteRules(css);
   for (const k of ['busy', 'waiting', 'idle', 'turnEnded', 'exited', 'unavailable', 'pending', 'unknown', 'none']) assert.ok(rules.some((r) => r.sel === '.ws .sb.' + k), '.ws .sb.' + k);
-  assert.ok(/border:2px solid var\(--or\)/.test(rules.find((r) => r.sel === '.ws .sb.busy').body), 'busy 는 고리');
+  assert.ok(/border:2px solid var\(--accent2?\)/.test(rules.find((r) => r.sel === '.ws .sb.busy').body), 'busy 는 고리');
   assert.ok(/background:var\(--or\)/.test(rules.find((r) => r.sel === '.ws .sb.waiting').body), 'waiting 은 채운 원');
   assert.ok(!/\.ws \.dog\.(busy|waiting|idle|turnEnded|exited|unavailable|pending|unknown|none)\b/.test(css) && !/dogbeat/.test(css), '낡은 얼굴 테두리 규칙이 없다');
   assert.ok(/el\('span', 'sb ' \+ k\)/.test(srcText('renderer/renderer.js')), 'renderer 가 sb 표지를 만든다');
@@ -1611,12 +1620,13 @@ t('배색: 상태 표지 .ws .sb — 상태 9개마다 규칙이 있고, busy �
     assert.ok(m && !/var\(|#[0-9A-Fa-f]{3}|rgb|color-mix/.test(m[0]), n + ' 키프레임에 색이 없다');
   }
 });
-t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 얼굴 둘레의 줄 바탕색 틈과 --or 고리이고 점을 그리지 않는다', () => {
+t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 얼굴 둘레의 줄 바탕색 틈과 --accent2 고리(주황 아님)이고 점을 그리지 않는다', () => {
   const css = paletteCss();
   assert.ok(/\.ws\.active\{[^}]*inset 2px 0 0 var\(--ink\)/.test(css), '선택된 줄의 왼쪽 막대');
-  assert.ok(/\.ws\.unread \.dog\{box-shadow:0 0 0 2px var\(--rowbg\),0 0 0 4px var\(--or\)\}/.test(css), '안 읽음 고리: 틈 2px + --or 2px');
+  assert.ok(/\.ws\.unread \.dog\{box-shadow:0 0 0 2px var\(--rowbg\),0 0 0 4px var\(--accent2\)\}/.test(css), '안 읽음 고리: 틈 2px + --accent2 2px');
+  assert.ok(/\.chip\.unread\{box-shadow:0 0 0 2px var\(--accent2\)\}/.test(css) && !/\.ws\.unread[^{]*\{[^}]*var\(--or/.test(css), '칩의 안 읽음도 --accent2 고리, 주황 점(.cdot)은 승인 대기에만');
   assert.ok(!/\.ws[^{]*\.ud\b/.test(css), '예전 6px 점 규칙이 없다');
-  for (const r of paletteRules(css)) if (/\.ws\.unread/.test(r.sel)) assert.ok(!/border|background/.test(r.body) && (r.sel === '.ws.unread .dog' || !/var\(--or2?\)/.test(r.body)), '안 읽음 줄은 테두리·바탕을 쓰지 않고 주황은 얼굴 고리에만 쓴다: ' + r.sel);
+  for (const r of paletteRules(css)) if (/\.ws\.unread/.test(r.sel)) assert.ok(!/border|background/.test(r.body) && !/var\(--or2?\)/.test(r.body), '안 읽음 줄은 테두리·바탕·주황을 쓰지 않는다: ' + r.sel);
   const js = srcText('renderer/renderer.js');
   assert.ok(!/el\('span', 'ud'\)/.test(js), '안 읽음 점을 그리지 않는다');
 });
@@ -1647,12 +1657,42 @@ t('배색: 터미널 색(termTheme)은 :root 변수에서 읽고, 창 바탕색(
   const ren = srcText('renderer/renderer.js');
   const main = srcText('main.js');
   const a = ren.indexOf('function termTheme()'); const blk = ren.slice(a, a + 400);
-  for (const v of ['--panel', '--ink', '--or', '--term-sel']) { assert.ok(blk.includes("cssVar('" + v + "')"), v); assert.ok(new RegExp('[{;\\s]' + v + ':').test(css), v + ' 정의'); }
+  for (const v of ['--panel', '--ink', '--accent2', '--term-sel']) { assert.ok(blk.includes("cssVar('" + v + "')"), v); assert.ok(new RegExp('[{;\\s]' + v + ':').test(css), v + ' 정의'); }
   assert.ok(/theme: termTheme\(\)/.test(ren));
   const bg = (css.match(/:root\{--bg:(#[0-9A-Fa-f]{6});/) || [])[1];
   const win = (main.match(/const WIN_BG = '(#[0-9A-Fa-f]{6})';/) || [])[1];
   assert.ok(bg && win && bg.toLowerCase() === win.toLowerCase(), '--bg ' + bg + ' / WIN_BG ' + win);
-  assert.ok(main.includes('backgroundColor: WIN_BG'));
+  assert.ok(main.includes('backgroundColor: nativeTheme.shouldUseDarkColors ? WIN_BG : WIN_BG_LIGHT'));
+  const lbg = (css.match(/:root\[data-theme="light"\]\{--bg:(#[0-9A-Fa-f]{6});/) || [])[1];
+  const lwin = (main.match(/const WIN_BG_LIGHT = '(#[0-9A-Fa-f]{6})';/) || [])[1];
+  assert.ok(lbg && lwin && lbg.toLowerCase() === lwin.toLowerCase(), '화이트 --bg ' + lbg + ' / WIN_BG_LIGHT ' + lwin);
+  assert.ok(/ipcMain\.on\('win:theme'[\s\S]{0,200}mode !== 'dark' && mode !== 'light'/.test(main), 'main 이 모드 문자열을 검사한다');
+  assert.ok(/setWinTheme: \(mode\) => ipcRenderer\.send\('win:theme', mode === 'light' \? 'light' : 'dark'\)/.test(fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8')));
+});
+t('배색: 화면 모드 — theme-boot.js 가 첫 그림 전에 data-theme 을 정하고, applyTheme 이 터미널 테마·창 바탕색을 다시 맞춘다', () => {
+  const html = paletteRead('index.html'); const boot = paletteRead('theme-boot.js'); const ren = srcText('renderer/renderer.js');
+  assert.ok(html.indexOf('theme-boot.js') > 0 && html.indexOf('theme-boot.js') < html.indexOf('<body>'), 'head 에서 싣는다');
+  assert.ok(boot.includes("'maru.theme.v1'") && boot.includes('prefers-color-scheme: light') && boot.includes("setAttribute('data-theme'"));
+  const a = ren.indexOf('function applyTheme('); const blk = ren.slice(a, a + 700);
+  assert.ok(/THEME_KEY = 'maru\.theme\.v1'/.test(ren) && blk.includes('e.term.options.theme = termTheme()') && blk.includes('window.maru.setWinTheme(r)'));
+  assert.ok(/for \(const k of \['system', 'dark', 'light'\]\)[^\n]*applyTheme\(k, true\)/.test(ren), '사용자 칩 메뉴에 세 항목');
+  assert.ok(/init\.uiTheme === 'dark' \|\| init\.uiTheme === 'light'/.test(ren) && /MARU_APP_THEME/.test(srcText('main.js')) && /!app\.isPackaged && \['dark', 'light'\]\.includes\(process\.env\.MARU_APP_THEME\)/.test(srcText('main.js')), '시험 모드 환경 변수는 개발 실행에서만');
+});
+t('배색: 두 모드(블랙·화이트) 모두 본문 4.5:1, 보조 3:1 이상이고 --sel 사다리가 맞다', () => {
+  const css = paletteRead('style.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const blocks = { dark: css.slice(css.indexOf(':root{'), css.indexOf('}', css.indexOf(':root{'))), light: css.slice(css.indexOf(':root[data-theme="light"]{'), css.indexOf('}', css.indexOf(':root[data-theme="light"]{'))) };
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lum = (c) => { const [r, g, b] = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const x = lum(rgb(a)); const y = lum(rgb(b)); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  for (const m of ['dark', 'light']) {
+    const v = (n) => { const x = blocks[m].match(new RegExp('[{;\\s]' + n + ':(#[0-9A-Fa-f]{6})(?:[0-9A-Fa-f]{2})?[;}]')); assert.ok(x, m + ' ' + n); return x[1]; };
+    for (const bgn of ['--bg', '--panel', '--box', '--box2', '--sel']) {
+      for (const n of ['--ink', '--soft', '--mute', '--accent2', '--or2', '--pos', '--neg', '--warn', '--data']) assert.ok(ratio(v(n), v(bgn)) >= (n === '--ink' || n === '--soft' || n === '--mute' ? 4.5 : 3), m + ' ' + n + ' / ' + bgn + ' ' + ratio(v(n), v(bgn)).toFixed(2));
+      if (bgn !== '--sel') assert.ok(ratio(v('--accent'), v(bgn)) >= 3, m + ' --accent / ' + bgn + ' (채움은 --sel 위에 두지 않는다. 포커스 고리는 --accent2)');
+    }
+    assert.ok(ratio(v('--on-accent'), v('--accent')) >= 4.5, m + ' 보라 채움 위의 글자 ' + ratio(v('--on-accent'), v('--accent')).toFixed(2));
+    assert.ok(ratio(v('--ink'), v('--panel')) >= 4.5);
+  }
 });
 
 t('readCanSend: 짧은 턴 예외는 답변 기록 뒤의 입력에 쓰이지 않는다 / 보조 단추 움직임 보고는 입력이다', () => {

@@ -11,7 +11,7 @@
 - `lib.js`: `lib/` 의 파일을 모아 내보내는 진입점. `require('./lib')` 와 렌더러의 `window.MaruLib` 가 이 객체다. `lib/` 에 파일을 더하면 `lib.js` 의 `require` 목록, `renderer/index.html` 의 script 태그, `tests/helpers.js` 의 `LIB_PARTS` 에 같은 순서로 넣는다.
 - `main.js`: 파일·프로세스·IPC. 렌더러가 보낸 값은 여기서 다시 확인한다.
 - `preload.js`: 렌더러가 부를 수 있는 IPC 의 전부.
-- `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다. 화면 코드는 `renderer-core.js`, `renderer-read.js`, `renderer-side.js`, `renderer.js` 네 파일이다. `index.html` 의 script 태그가 이 순서로 싣는다.
+- `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다. 화면 코드는 `renderer-core.js`, `renderer-read.js`, `renderer-widgets.js`, `renderer-side.js`, `renderer.js` 다섯 파일이다. `index.html` 의 script 태그가 이 순서로 싣는다.
 - `i18n.js`: 화면 문구. 한국어와 영어를 같이 넣는다.
 
 ## 규칙

@@ -217,12 +217,12 @@ t('usage i18n ko/en 키 일치 + 하단 띠 마크업', () => {
   const ks = (l) => Object.keys(I.STR[l]).filter((k) => k.startsWith('usage.')).sort();
   assert.deepStrictEqual(ks('ko'), ks('en')); assert.ok(ks('ko').length >= 13);
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  assert.ok(/<footer class="usage" id="usage" role="group"[^>]*aria-label="[^"]+"[^>]*hidden>/.test(html), '띠는 처음엔 hidden');
+  assert.ok(/<section class="usage" id="usage" role="group"[^>]*aria-label="[^"]+"[^>]*hidden>/.test(html), '사용량은 처음엔 hidden(데이터가 있을 때만 위젯 usage 의 칩이 보인다)');
   assert.ok(html.indexOf('id="cols"') < html.indexOf('id="usage"') && html.indexOf('id="usage"') < html.indexOf('id="setup"'), '.cols 다음, 대화상자 앞');
   const rdj = srcText('renderer/renderer.js');
   assert.ok(/const \{ usage: \w+, \.\.\.rest \} = p;[^]*?const key = JSON\.stringify\(rest\);/.test(rdj) && !/JSON\.stringify\(p\)/.test(rdj.slice(rdj.indexOf('async function poll()'), rdj.indexOf('async function poll()') + 600)), 'usage 는 패널 키에서 제외');
   assert.strictEqual((html.match(/role="meter"/g) || []).length, 2);
-  assert.ok(!/aria-live/.test(html.slice(html.indexOf('id="usage"'), html.indexOf('</footer>'))));
+  assert.ok(!/aria-live/.test(html.slice(html.indexOf('id="usage"'), html.indexOf('</section>', html.indexOf('id="usage"')))));
 });
 
 // ---- mdParse ----

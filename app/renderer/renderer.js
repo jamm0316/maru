@@ -81,6 +81,14 @@
     g.append(item(T('lang.ko'), 'menuitemradio', () => setLang('ko'), lang === 'ko'), item(T('lang.en'), 'menuitemradio', () => setLang('en'), lang === 'en'));
     m.append(g);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    const tg = el('div', 'grp'); tg.setAttribute('role', 'group'); tg.setAttribute('aria-label', T('menu.theme'));
+    tg.append(el('div', 'mlabel', T('menu.theme')));
+    const tm = themeMode();
+    for (const k of ['system', 'dark', 'light']) tg.append(item(T('theme.' + k), 'menuitemradio', () => applyTheme(k, true), tm === k));
+    m.append(tg);
+    m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
+    m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
     if (profile) m.append(item(T('menu.firstMeeting'), 'menuitem', startMeet));
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
@@ -1122,9 +1130,13 @@
   }
 
   // ---- 첫 만남 배너·시작 ----
+  function startToggle() { startOffNow = !startOffNow; if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } readRender(); } // readRender 가 startSync 를 부르고 빈 화면 안내도 다시 그린다
+  function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || startShown; } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
-    $('meet-banner').hidden = !(r && r.show) || su.open;
+    startMeetShow = !!(r && r.show); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
+    const nt = $('ws-cnote'); // 하위 세션 알림이 먼저 떠 있었으면 띠가 나중에 보여도 띠 아래로 내린다
+    if (nt && !nt.hidden && !$('meet-banner').hidden) nt.style.top = Math.round(Lib.cnoteTop(parseFloat(nt.style.top) || 0, $('meet-banner').getBoundingClientRect(), 8)) + 'px';
   }
   let meetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게
   async function startMeet() {
@@ -1139,7 +1151,7 @@
     flashNote(T(reason === 'not-maru' ? 'meet.note.not-maru' : reason === 'setup' ? 'meet.note.setup' : reason === 'not-ready' || reason === 'no-term' || reason === 'shell' ? 'meet.note.not-ready' : 'meet.note.fail') + (reason === 'not-ready' ? why : ''));
   }
   $('meet-start').addEventListener('click', startMeet);
-  $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } $('meet-banner').hidden = true; });
+  $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
   window.maru.onMeet(() => { if (profile && !su.open) startMeet(); });
 
   // ---- 시작 ----
@@ -1401,12 +1413,14 @@
       if (I18N.isLang(init.uiLang)) lang = init.uiLang; // 시험 전용(MARU_APP_LANG, 개발 실행 + MARU_APP_UI=memory|memgraph): 프로필·설정은 바꾸지 않고 화면 언어만
       if (init.uiUnsorted === true) unsortedOpen = true; // 시험 전용(MARU_APP_UNSORTED=open)
       if (init.uiDoneOpen === true) doneOpen = true; // 시험 전용(MARU_APP_DONE=open)
+      if (init.uiTheme === 'dark' || init.uiTheme === 'light') themeDev = init.uiTheme; // 시험 전용(MARU_APP_THEME): 저장하지 않고 이번 실행 모드만
     }
+    applyTheme(themeDev || themeMode(), false);
     applyStatic();
     initCols(init); initRead(init);
     if (homeNotice) { $('home-warn').textContent = T('home.warn.' + homeNotice); $('home-warn').hidden = false; }
     renderBusy('none');
-    tickClock(); setInterval(tickClock, 15000);
+    wgInit(init); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
     if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);

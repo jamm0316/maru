@@ -777,10 +777,9 @@ t('머리줄 업그레이드 단추 정적 검사', () => {
   assert.strictEqual(html.split('id="upgrade-btn"').length, 2);
   const tag = /<button[^>]*id="upgrade-btn"[^>]*>/.exec(html)[0];
   for (const s of ['class="upd-cta"', ' hidden', 'aria-controls="pop-update"', 'aria-haspopup="dialog"']) assert.ok(tag.includes(s), s);
-  const iBtn = html.indexOf('id="upgrade-btn"'); const iNav = html.indexOf('<nav class="left"');
-  assert.ok(html.indexOf('id="mem-open"') < iBtn && iBtn < iNav);
-  const nav = html.slice(iNav, html.indexOf('</nav>', iNav));
-  assert.ok(!nav.includes('upgrade-btn') && !nav.includes('class="upgrade"'));
+  const iBtn = html.indexOf('id="upgrade-btn"'); const iNav = html.indexOf('<nav class="rail"');
+  assert.ok(iNav >= 0 && html.indexOf('id="mem-open"') < iBtn && iBtn > iNav && iBtn < html.indexOf('</nav>', iNav), '업데이트 단추는 작업 공간 띠 아래(기억 보기 단추 다음)에 있다');
+  assert.ok(!html.includes('class="upgrade"'));
   const rule = /\.upd-cta\{([^}]*)\}/.exec(css);
   assert.ok(rule && !/background:var\(--or\)/.test(rule[1]));
   assert.ok(css.includes('.upd-cta[hidden]{display:none}'));
@@ -893,11 +892,90 @@ t('panelKeyDelta: 손잡이가 움직이는 방향', () => {
   assert.strictEqual(L.panelKeyDelta('right', 'ArrowLeft', true), 64);
   for (const side of ['left', 'right']) { assert.strictEqual(L.panelKeyDelta(side, 'Home'), 'min'); assert.strictEqual(L.panelKeyDelta(side, 'End'), 'max'); assert.strictEqual(L.panelKeyDelta(side, 'Enter'), 'default'); assert.strictEqual(L.panelKeyDelta(side, 'a'), null); }
 });
-t('패널 기본값이 style.css 와 같다 + 손잡이 마크업', () => {
-  const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8'); const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  assert.ok(css.includes('--left-w:' + L.PANEL_DEFAULT.left + 'px;--right-w:' + L.PANEL_DEFAULT.right + 'px'));
-  assert.ok(/\.left\{flex:0 0 var\(--left-w\)/.test(css) && /\.right-col\{flex:0 0 var\(--right-w\)/.test(css));
-  for (const id of ['col-l', 'col-r']) assert.ok(new RegExp('id="' + id + '" role="separator" aria-orientation="vertical" tabindex="0"').test(html));
+// ---- 화면 배치(app-shell R19): 띠·선반·위젯 자리 계산 ----
+t('layoutGutters: 무대 1376×844 에서 양 여백은 칼럼 720 양옆, 칼럼과 겹치지 않는다', () => {
+  const g = L.layoutGutters(1376, 844, 720);
+  assert.deepStrictEqual(g.L, { x: 16, y: 16, w: 296, h: 812 }); assert.deepStrictEqual(g.R, { x: 1064, y: 16, w: 296, h: 812 });
+  assert.ok(g.L.x + g.L.w + 16 <= g.colX && g.R.x - 16 >= g.colX + g.colW);
+  assert.strictEqual(L.layoutColW(1376), 720); assert.strictEqual(L.layoutColW(1100), 716 - 64 > 560 ? 1100 - 384 : 560); assert.strictEqual(L.layoutColW(900), 560); assert.strictEqual(L.layoutColW(400), 400);
+  const n = L.layoutGutters(836, 700, L.layoutColW(836)); assert.ok(n.L.w < L.LAYOUT_MIN_W && n.R.w < L.LAYOUT_MIN_W);
+});
+t('layoutClash: 사이 8px 이상이면 겹치지 않는다', () => {
+  const a = { x: 0, y: 0, w: 100, h: 100 };
+  assert.strictEqual(L.layoutClash({ x: 108, y: 0, w: 50, h: 50 }, [a], 8), false); assert.strictEqual(L.layoutClash({ x: 107, y: 0, w: 50, h: 50 }, [a], 8), true);
+  assert.strictEqual(L.layoutClash({ x: 0, y: 108, w: 50, h: 50 }, [a], 8), false); assert.strictEqual(L.layoutClash({ x: 10, y: 10, w: 5, h: 5 }, [a], 8), true); assert.strictEqual(L.layoutClash(a, [], 8), false);
+});
+t('layoutSnap·layoutPlaceDrop: 8px 격자, 칼럼에 놓으면 원래 자리, 겹치면 원래 자리, 크기 최소·최대', () => {
+  const g = L.layoutGutters(1376, 844, 720); const from = { x: 1064, y: 16, w: 296, h: 112 };
+  assert.strictEqual(L.layoutSnap(13), 16); assert.strictEqual(L.layoutSnap(11), 8);
+  const ok = L.layoutPlaceDrop({ x: 1075, y: 203, w: 250, h: 130, from }, [], g);
+  assert.deepStrictEqual([ok.x % 8, ok.y % 8, ok.w % 8, ok.h % 8, ok.moved, ok.side], [0, 0, 0, 0, true, 'R']);
+  const inCol = L.layoutPlaceDrop({ x: 500, y: 100, w: 296, h: 112, from }, [], g); // 중심이 칼럼 위: 끌기 전 자리로 돌아간다
+  assert.deepStrictEqual([inCol.x, inCol.y, inCol.w, inCol.h, inCol.moved], [1064, 16, 296, 112, false]);
+  const other = { x: 1064, y: 140, w: 296, h: 200 };
+  const hit = L.layoutPlaceDrop({ x: 1064, y: 150, w: 296, h: 112, from }, [other], g); assert.deepStrictEqual([hit.x, hit.y, hit.w, hit.h, hit.moved], [1064, 16, 296, 112, false]);
+  const big = L.layoutPlaceDrop({ x: 1064, y: 16, w: 900, h: 9000, from }, [], g); assert.ok(big.w <= g.R.w && big.h <= g.R.h);
+  const small = L.layoutPlaceDrop({ x: 1064, y: 16, w: 40, h: 10, from }, [], g); assert.deepStrictEqual([small.w, small.h], [160, 96]);
+  for (const r of [ok, inCol, big, small]) assert.ok(L.layoutInside(r, g[r.side]));
+});
+t('layoutNudge: 방향키 8px(Shift 32px), Alt 는 크기 8px, 겹치면 안 움직이고 방향키 아니면 null, cnoteTop 은 띠 아래', () => {
+  const g = L.layoutGutters(1376, 844, 720); const from = { x: 1064, y: 96, w: 296, h: 112 };
+  const dn = L.layoutNudge(from, 'ArrowDown', {}, [], g); assert.deepStrictEqual([dn.x, dn.y, dn.moved], [1064, 104, true]);
+  const sh = L.layoutNudge(from, 'ArrowUp', { shift: true }, [], g); assert.deepStrictEqual([sh.y, sh.moved], [64, true]);
+  const sz = L.layoutNudge(from, 'ArrowDown', { alt: true }, [], g); assert.deepStrictEqual([sz.x, sz.y, sz.w, sz.h, sz.moved], [1064, 96, 296, 120, true]);
+  const shr = L.layoutNudge({ ...from, w: 160 }, 'ArrowLeft', { alt: true }, [], g); assert.strictEqual(shr.w, 160); assert.strictEqual(shr.moved, false);
+  const edge = L.layoutNudge({ x: 1064, y: g.R.y, w: 296, h: 112 }, 'ArrowUp', {}, [], g); assert.strictEqual(edge.moved, false);
+  const other = { x: 1064, y: 240, w: 296, h: 100 };
+  assert.strictEqual(L.layoutNudge(from, 'ArrowDown', {}, [other], g).moved, true);
+  assert.strictEqual(L.layoutNudge({ ...from, y: 120 }, 'ArrowDown', { shift: true }, [other], g).moved, false);
+  const toCol = L.layoutNudge({ x: g.R.x, y: 100, w: 160, h: 112 }, 'ArrowLeft', { shift: true }, [], g); assert.strictEqual(toCol.x >= g.R.x || toCol.moved === false, true);
+  assert.strictEqual(L.layoutNudge(from, 'a', {}, [], g), null);
+  assert.strictEqual(L.cnoteTop(40, null, 8), 40); assert.strictEqual(L.cnoteTop(40, { bottom: 120 }, 8), 128); assert.strictEqual(L.cnoteTop(300, { bottom: 120 }, 8), 300);
+});
+t('layout: 1101px 무대에서도 여백·놓기·맞춤 결과가 8px 격자 위에 있고 여백 안에 머문다', () => {
+  const g = L.layoutGutters(1101, 800, L.layoutColW(1101)); // 칼럼 717, 오른쪽 여백 시작 925 → 928
+  assert.strictEqual(g.R.x % 8, 0); assert.strictEqual(g.L.x % 8, 0);
+  assert.strictEqual(g.R.x + g.R.w, 1085); // 오른쪽 끝(무대 - 16)은 그대로. 폭이 최소(160) 아래로 줄어 펼칠 수 없다
+  assert.strictEqual(L.layoutFit({ side: 'R', x: 0, y: 0, w: 160, h: 96 }, g).fits, false);
+  const wide = L.layoutGutters(1180, 800, L.layoutColW(1180)); assert.ok(wide.R.w >= 160); assert.strictEqual(wide.R.x % 8, 0);
+  const from = { x: wide.R.x, y: 16, w: 160, h: 96 };
+  const d = L.layoutPlaceDrop({ x: wide.R.x + 21, y: 203, w: 163, h: 100, from }, [], wide);
+  assert.ok(d.moved && d.x % 8 === 0 && d.y % 8 === 0 && d.w % 8 === 0 && d.h % 8 === 0 && L.layoutInside(d, wide[d.side]));
+  const f = L.layoutFit({ side: 'R', x: 9999, y: 9999, w: 9999, h: 9999 }, wide);
+  assert.ok(f.fits && [f.rect.x, f.rect.y, f.rect.w, f.rect.h].every((v) => v % 8 === 0) && L.layoutInside(f.rect, wide.R));
+});
+t('layoutFindFree: 오른쪽 여백 위에서부터 8px 씩, 없으면 왼쪽, 둘 다 없으면 null', () => {
+  const g = L.layoutGutters(1376, 844, 720);
+  assert.deepStrictEqual(L.layoutFindFree({ w: 296, h: 112 }, [], g), { x: 1064, y: 16, w: 296, h: 112, side: 'R' });
+  const first = { x: 1064, y: 16, w: 296, h: 112 };
+  const r = L.layoutFindFree({ w: 296, h: 112 }, [first], g); assert.deepStrictEqual([r.x, r.y], [1064, 136]);
+  const fullR = { x: 1064, y: 16, w: 296, h: 812 };
+  const l = L.layoutFindFree({ w: 296, h: 112 }, [fullR], g); assert.strictEqual(l.side, 'L');
+  assert.strictEqual(L.layoutFindFree({ w: 296, h: 112 }, [fullR, { x: 16, y: 16, w: 296, h: 812 }], g), null);
+  assert.strictEqual(L.layoutFindFree({ w: 296, h: 112 }, [], L.layoutGutters(836, 700, 560)), null);
+});
+t('layoutFit·layoutResolve: 창이 줄면 자동 접힘, 저장값은 그대로, 넓어지면 원래 자리', () => {
+  const lay = L.layoutDefaults(); const wide = L.layoutGutters(1376, 844, 720);
+  const a = L.layoutResolve(lay, wide, L.LAYOUT_IDS);
+  assert.deepStrictEqual([a.status.open, a.inbox.open, a.todo.open], [true, true, false]);
+  assert.ok(!L.layoutClash(a.status.rect, [a.inbox.rect], 8) && a.inbox.rect.y >= a.status.rect.y + a.status.rect.h + 8);
+  const mid = L.layoutGutters(1216, 844, L.layoutColW(1216)); const b = L.layoutResolve(lay, mid, L.LAYOUT_IDS);
+  assert.ok(b.status.open && b.status.rect.w <= mid.R.w && L.layoutInside(b.status.rect, mid.R));
+  const tiny = L.layoutGutters(836, 844, L.layoutColW(836)); const c = L.layoutResolve(lay, tiny, L.LAYOUT_IDS);
+  assert.deepStrictEqual([c.status.open, c.status.auto, c.inbox.open, c.inbox.auto, c.todo.auto], [false, true, false, true, false]);
+  assert.deepStrictEqual(lay, L.layoutDefaults()); // 저장된 값은 건드리지 않는다
+  assert.deepStrictEqual(L.layoutResolve(lay, wide, L.LAYOUT_IDS), a);
+  const lay2 = L.layoutDefaults(); lay2.w.todo = { open: true, side: 'R', x: 0, y: 0, w: 296, h: 112 }; // status 와 같은 자리: 뒤의 것이 접힌다
+  const d = L.layoutResolve(lay2, wide, ['status', 'todo']); assert.deepStrictEqual([d.status.open, d.todo.open, d.todo.auto], [true, false, true]);
+});
+t('layoutLoad: 깨진 저장값·다른 판·모르는 id·음수는 기본값', () => {
+  const def = L.layoutDefaults();
+  for (const bad of [null, undefined, '', 'x{', '[]', '{"v":2,"w":{}}', 5, [], '{"v":1}', '{"v":1,"w":[]}']) assert.deepStrictEqual(L.layoutLoad(bad), def);
+  const good = JSON.stringify({ v: 1, w: { todo: { open: true, side: 'L', x: 8, y: 16, w: 200, h: 120 }, nope: { open: true, side: 'L', x: 0, y: 0, w: 200, h: 120 }, files: { open: true, side: 'R', x: -1, y: 0, w: 200, h: 120 }, proj: { open: true, side: 'R', x: 'a', y: 0, w: 200, h: 120 }, cal: { open: 1, side: 'R', x: 0, y: 0, w: 200, h: 120 }, squad: { open: true, side: 'Q', x: 0, y: 0, w: 200, h: 120 }, usage: { open: true, side: 'R', x: 0, y: 0, w: 10, h: 120 } } });
+  const r = L.layoutLoad(good);
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', x: 8, y: 16, w: 200, h: 120 });
+  for (const id of ['files', 'proj', 'cal', 'squad', 'usage']) assert.deepStrictEqual(r.w[id], def.w[id]);
+  assert.ok(!('nope' in r.w)); assert.deepStrictEqual(Object.keys(r.w).sort(), [...L.LAYOUT_IDS].sort());
 });
 
 // ---- i18n ----
@@ -921,7 +999,7 @@ t('i18n t(): 치환·복수·대체', () => {
   assert.strictEqual(I.t('ko', 'growth.left', { n: 1 }), '성장도 · 기억 1개');
   assert.strictEqual(I.t('xx', 'app.title'), '마루');
   assert.strictEqual(I.t('en', 'no.such.key'), 'no.such.key');
-  assert.strictEqual(I.t('en', 'batt', {}), 'Battery {p}%');
+  assert.strictEqual(I.t('en', 'wg.appr', {}), '{n} pending approval(s) · {first}');
   assert.strictEqual(I.t('en', '__proto__'), '__proto__');
 });
 t('화면이 쓰는 키가 표에 모두 있다', () => {
@@ -1212,7 +1290,7 @@ t('LOGO 도안: 135 타일, 지정한 반지름·선 굵기, 헤더 SVG 와 일�
   const tray = L.logoShapesSvg('#000000', 'tray');
   assert.ok(!tray.includes('stroke-dasharray') && (tray.match(/<circle/g) || []).length === 2); // 고리 + 점만
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  assert.ok(html.includes(L.logoShapesSvg('var(--or)', 'mark')), '헤더 SVG 가 도안과 다름(색은 --or 변수)');
+  assert.ok(/<span class="rail-logo"[^>]*>m<\/span>/.test(html) && /\.rail-logo\{[^}]*background:var\(--accent\);color:var\(--on-accent\)/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')), '화면의 로고는 띠 위의 「m」(--accent 채움, --on-accent 글자). 도안(LOGO)은 앱 아이콘·트레이용');
   assert.ok(mark.includes(L.LOGO.color));
 });
 const runRing = (st, ms, mode, step = 16) => { let s = st; for (let t0 = 0; t0 < ms; t0 += step) s = L.stepRing(s, step, mode); return s; };
@@ -1719,6 +1797,22 @@ t('journal·memory 읽기: 기억 폴더가 링크여도 둘 다 읽지 않는�
   const link = path.join(tmp, 'lk-link'); fs.symlinkSync(real, link);
   assert.deepStrictEqual(L.readJournalEntries(link), []); assert.deepStrictEqual(L.readMemoryMetas(link), []);
 });
+t('새 시작 화면: startVisible 판정, startExamples 목록, 문구 짝, 화면 시험 모드 start', () => {
+  const ok = { items: [], loaded: true, kid: false, off: false, cleared: false };
+  assert.strictEqual(L.startVisible(ok), true);
+  for (const k of [{ items: [{}] }, { loaded: false }, { kid: true }, { off: true }, { cleared: true }, { items: null }]) assert.strictEqual(L.startVisible({ ...ok, ...k }), false, JSON.stringify(k));
+  assert.strictEqual(L.startVisible(null), false); assert.strictEqual(L.startVisible({}), false);
+  assert.strictEqual(L.startOff('off'), true); assert.strictEqual(L.startOff('on'), false); assert.strictEqual(L.startOff(null), false);
+  assert.strictEqual(L.START_KEY, 'maru.start.v1');
+  const a = L.startExamples(false); const b = L.startExamples(true);
+  assert.deepStrictEqual(a.map((x) => x.icon), ['📅', '📂', '🔎', '✍️']); assert.ok(a.every((x) => !x.meet));
+  assert.strictEqual(b.length, 4); assert.strictEqual(b[0].meet, true); assert.strictEqual(b[0].icon, '🐾'); assert.deepStrictEqual(b.slice(1).map((x) => x.key), a.slice(0, 3).map((x) => x.key));
+  for (const lg of I.LANGS) for (const k of ['start.aria', 'start.title', 'start.sub', 'start.note', 'start.ex.aria', 'start.ex.meet', 'menu.start.on', 'menu.start.off', ...a.map((x) => x.key)]) assert.ok(I.STR[lg][k], lg + ':' + k);
+  const main = srcText('main.js'); const ui = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main);
+  assert.ok(ui && ui[1].includes("'start'")); assert.ok(/TEST_UI === 'start'\) return \{ show: true \}/.test(main));
+  const rd = srcText('renderer/renderer.js'); assert.ok(/readTa\.value = T\(ex\.key\); readFitTa\(\); readSendNow\(\)/.test(rd), '예시는 입력창에 넣고 같은 보내기 함수를 부른다');
+  assert.ok(/startShown && r && r\.open && !wgUserOpen\.has\(id\)/.test(rd) && /wgShownNow\(d\.id\)/.test(rd));
+});
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
   const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');
   const uiList = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main); // 패키징 빌드에서는 무시
@@ -1754,7 +1848,7 @@ t('프로젝트 화면·IPC 정적 검사: textContent 만, preload 좁은 API, 
   assert.ok(/function (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt[\s\S]*cleanQuestText[\s\S]*isSafeQuestStart[\s\S]*bracketed[\s\S]*\\x1b\[200~/.test(main)); // 할 일과 같은 안전장치(붙여넣기 모드, Enter 없음)
   assert.ok(main.indexOf("return OPEN.deliverPrompt(w, item.prompt)") > 0);
   assert.ok(html.indexOf('id="party"') > html.indexOf('id="core"') && html.indexOf('id="party"') < html.indexOf('id="quests"'), '파티는 오른쪽 상태 링 아래');
-  assert.ok(html.indexOf('id="proj-card"') > html.indexOf('id="workspaces"') && html.indexOf('id="proj-card"') < html.indexOf('id="user-chip"'), '프로젝트는 작업 공간 아래');
+  assert.ok(html.indexOf('id="proj-card"') > html.indexOf('id="cols"') && html.indexOf('id="workspaces"') < html.indexOf('id="cols"') && html.includes('data-wg-id') === false, '프로젝트는 무대의 위젯(proj), 작업 공간은 왼쪽 띠');
   assert.ok(/#terminal\[hidden\]\{display:none\}/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')));
   assert.ok(/detailOpen \|\| !e \|\| !e\.opened/.test(rd)); // 상세가 터미널을 가리는 동안 pty 크기를 줄이지 않는다
 });

@@ -46,8 +46,10 @@ const fakeInbox = () => {
     seen: ago(60 * 5),
   };
 };
+const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 'start'; // layout(화면 배치 캡처)와 start(새 시작 화면)는 승인 1건만 보인다
 function inboxView() {
-  const f = TEST_UI === 'inbox' ? fakeInbox() : null;
+  const f = INBOX_FAKE ? fakeInbox() : null;
+  if (f && (TEST_UI === 'layout' || TEST_UI === 'start')) f.approvals = f.approvals.slice(0, 1);
   const m = L.markUnseen(f ? f.notifs : S.cache.notifs, f ? f.seen : inboxSeen);
   return { approvals: f ? f.approvals : inbox.approvals, notifications: m.list, unseen: m.unseen };
 }
@@ -56,7 +58,7 @@ ipcMain.handle('inbox:mark-seen', (e) => {
   if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
   const now = Date.now();
   const at = L.seenToStore(S.cache.notifs, now); // min(가장 최근 알림 시각, 지금): 미래 시각이 기준으로 박히지 않게 한다
-  if (TEST_UI === 'inbox' || !at || at <= inboxSeen) return { ok: true };
+  if (INBOX_FAKE || !at || at <= inboxSeen) return { ok: true };
   if (PERSIST && !L.saveInboxSeen(inboxSeenFile(), at)) return { ok: false, reason: 'save' };
   inboxSeen = at;
   return { ok: true };
@@ -97,7 +99,7 @@ const approvalOfSquad = (x) => {
 };
 let inboxRefreshing = false; let inboxRefreshAgain = false;
 async function refreshInbox(again) { // again: 동작이 끝난 뒤 호출 — 이미 도는 중이면 끝난 뒤 한 번 더 돈다(처리한 항목이 남아 있지 않게)
-  if (!ROOT || TEST_UI === 'inbox') return;
+  if (!ROOT || INBOX_FAKE) return;
   if (inboxRefreshing) { if (again) inboxRefreshAgain = true; return; }
   inboxRefreshing = true;
   try {
@@ -129,7 +131,7 @@ const currentApproval = (kind, slug) => {
 };
 ipcMain.handle('inbox:detail', async (e, kind, slug) => {
   if (!SYS.fromMain(e)) return null;
-  if (TEST_UI === 'inbox') {
+  if (INBOX_FAKE) {
     const a = fakeInbox().approvals.find((x) => x.kind === kind && x.slug === slug);
     if (!a) return null;
     return { kind, slug, name: a.name, description: a.description, files: [{ name: a.kind === 'squad' ? 'squad.md' : 'SKILL.md', size: 120 }], skipped: 0,
@@ -148,7 +150,7 @@ ipcMain.handle('inbox:detail', async (e, kind, slug) => {
 });
 let inboxActing = false; // 확인 창이 떠 있거나 설치·거절을 하는 동안은 다른 동작을 받지 않는다
 async function inboxAction(e, fn) {
-  if (!SYS.fromMain(e) || TEST_UI === 'inbox') return { ok: false, reason: 'invalid' };
+  if (!SYS.fromMain(e) || INBOX_FAKE) return { ok: false, reason: 'invalid' };
   if (inboxActing) return { ok: false, reason: 'busy' };
   inboxActing = true;
   try { return await fn(); } finally { inboxActing = false; refreshInbox(true); }
@@ -770,6 +772,7 @@ ipcMain.handle('setup:finish', (e) => (SYS.fromMain(e) && !SETUP_FAKE && ROOT &&
 // 첫 만남: 기억 파일이 0개이고 metAt·dismissedAt 이 없을 때만 배너
 ipcMain.handle('meet:get', async (e) => {
   if (!SYS.fromMain(e)) return { show: false };
+  if (TEST_UI === 'start') return { show: true }; // 시험 전용(MARU_APP_UI=start): 첫 만남 미완료
   if (SETUP_FAKE) return { show: false };
   if (!ROOT || !S.profile || !S.setupState) return { show: false };
   const probe = L.probeMemoryDir(ST.memDir()); // 읽지 못한 것(링크·권한)은 "비어 있음"으로 보지 않는다
@@ -832,6 +835,7 @@ ipcMain.handle('meet:start', async (e, id) => {
 ipcMain.handle('profile:get', (e) => (SYS.fromMain(e) ? {
   cols: DEV_COLS, colsStore: !SMOKE && !TEST_UI && !TEST_FX && !DEV_COLS, uiUnsorted: !app.isPackaged && process.env.MARU_APP_UNSORTED === 'open', uiDoneOpen: !app.isPackaged && process.env.MARU_APP_DONE === 'open', uiDay: FAKE_DAY ? fakeDayStr(FAKE_DAY_OFF) : null, uiDayOpen: FAKE_DAY && !app.isPackaged && process.env.MARU_APP_DAY_OPEN === '1',
   homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
+  uiTheme: !app.isPackaged && ['dark', 'light'].includes(process.env.MARU_APP_THEME) ? process.env.MARU_APP_THEME : null,
   uiLang: !app.isPackaged && (TEST_UI === 'memory' || TEST_UI === 'memgraph') && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : null, uiLangSwitch: !app.isPackaged && TEST_UI === 'memgraph' && I18N.isLang(process.env.MARU_APP_LANGSWITCH) ? process.env.MARU_APP_LANGSWITCH : null, uiMemZoom: !app.isPackaged && TEST_UI === 'memgraph' && Number(process.env.MARU_APP_MEMZOOM) >= 0.5 && Number(process.env.MARU_APP_MEMZOOM) <= 6 ? Number(process.env.MARU_APP_MEMZOOM) : 0, uiMemSel: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMSEL === '1', uiMemHover: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMHOVER === '1',
 } : null));
 // patch: { name?: string, lang?: 'ko'|'en' } 만 허용. 이름은 main 이 다시 정리·검증한다. 첫 저장에는 name 이 필요하다.
