@@ -72,7 +72,7 @@
     });
     return cp;
   }
-  function mmColors() { const o = {}; for (const k of Lib.MERMAID_COLOR_KEYS) o[k] = cssVar('--' + k); return Lib.mermaidColors(o); }
+  function mmColors() { const o = {}; for (const k of Lib.MERMAID_COLOR_KEYS) o[k] = cssVar(k === 'or' ? '--accent' : '--' + k); return Lib.mermaidColors(o); }
   function readMermaid(b, key) {
     const text = b.text;
     const old = key ? mmBoxes.get(key) : null;
@@ -785,7 +785,38 @@
     if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && (res.reason === 'no-transcript' || res.reason === 'no-folder') ? 'gone' : 'fail';
     if (readCurId === id) readRender();
   }
+  // ---- 새 시작 화면(reading-view R51): 대화 0개일 때 읽기 입력창을 가운데로 모으고 예시를 보인다. 입력창은 그대로 쓴다 ----
+  let startShown = false; let startOffNow = false; let startMeetShow = false; let startExSig = ''; const startSent = new Map(); const startSentHas = (id) => startSent.has(id) && Date.now() - startSent.get(id) < 15000; // 첫 글을 보낸 시각. 15초 안에 기록이 안 오면(기록에 안 남는 명령 등) 다시 시작 화면
+  const startSet = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+  function startPick(ex) { // 예시 단추: 바로 보낸다(입력창에 넣고 같은 보내기 함수를 부른다). 첫 만남은 기존 startMeet 길
+    if (ex.meet) { startMeet(); return; }
+    if (readSending || readTa.value.trim() !== '' || readAtts.length > 0 || readPasteCards().length > 0) { readTa.focus(); return; } // 쓰던 글이 있으면 덮어쓰지 않는다
+    readTa.value = T(ex.key); readFitTa(); readSendNow();
+  }
+  function startFill() {
+    startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
+    const exs = Lib.startExamples(startMeetShow); const sig = lang + '|' + exs.map((x) => x.key).join(',');
+    if (sig === startExSig) return;
+    startExSig = sig; const g = $('read-start-grid'); g.replaceChildren();
+    for (const ex of exs) {
+      const b = el('button', 'read-start-btn'); b.type = 'button';
+      const ic = el('span', 'read-start-ic', ex.icon); ic.setAttribute('aria-hidden', 'true');
+      b.append(ic, el('span', 'read-start-bt', T(ex.key))); b.addEventListener('click', () => startPick(ex)); g.append(b);
+    }
+  }
+  function startSync() { // 멱등: 보일지 다시 정한다. 바뀔 때만 클래스·첫 만남 띠·위젯을 맞춘다. 부모가 없어진 하위 세션은 띠처럼 최상위로 본다
+    if (!readLoaded && !readEl.hidden && readCurId === activeId) return; // 기록을 불러오는 동안은 지금 상태를 둔다(빈 작업 공간끼리 오갈 때 꺼졌다 켜지는 깜빡임을 막는다)
+    const w = wsList.find((x) => x.id === readCurId);
+    const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId;
+    const on = !readEl.hidden && !!readCurId && readCurId === activeId && Lib.startVisible({ items: readItems, loaded: readLoaded, kid: !!(w && w.parentId && wsList.some((x) => x.id === w.parentId)), off: startOffNow, cleared: readPrevClear() || hold || startSentHas(readCurId) });
+    if (on) startFill();
+    if (on === startShown) return;
+    startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; $('read-start-ex').hidden = !on;
+    if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
+    readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
+  }
   function readRender() {
+    startSync();
     const hidden = readEl.hidden; // 숨은 동안은 크기가 0 이라 스크롤을 셈하지 않는다(다시 보일 때 readRestoreScroll 이 위치를 되돌린다)
     const near = hidden ? false : readNearBottom(); const top = hidden ? 0 : readBody.scrollTop; const force = readForceBottom || readTail || Date.now() < readSentUntil;
     const frag = []; // 새 목록의 자식들. 그림이 든 지난 답변 항목은 기존 노드 그대로 들어온다
@@ -797,9 +828,10 @@
         pb.addEventListener('click', readPrevOpen);
         f.append(el('p', 'read-empty', T('read.cleared')), el('p', '', T('read.first')), pb);
         if (readPrevErr && readPrevErrId === readCurId) { const pe = el('p', 'read-prev-err', T('read.prev.' + readPrevErr)); pe.setAttribute('role', 'alert'); f.append(pe); }
-      } else f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring')));
-      frag.push(f);
+      } else if (!startShown && !startSentHas(readCurId)) f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring'))); // 시작 화면이 보이거나 첫 글을 막 보냈으면 이 안내는 없다
+      if (f.firstChild) frag.push(f);
     }
+    if (readItems.length) startSent.delete(readCurId); // 보낸 글이 기록에 올라왔다: 표지는 할 일을 다 했다
     let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
     readItems.forEach((it, idx) => { try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ } });
@@ -847,6 +879,34 @@
     } catch (x) { /* 읽기 화면 오류가 앱을 멈추지 않게 한다 */ }
   }
   $('read-toggle').addEventListener('click', () => { if (modalOpen() || !activeId) return; const on = readSt(activeId).on !== true; readSet({ on }, true); if (on) window.maru.readMark('on'); if (!on) focusTerm(); });
+  // 읽기 화면 머리의 ⋯ 메뉴(Finder에서 보기·터미널 열기·닫기): Esc·바깥 누름·항목 선택으로 닫고 화살표로 옮긴다. 동작은 각 단추 그대로
+  let readMoreWs = null; // 메뉴를 연 작업 공간
+  function readMoreClose(refocus) {
+    const m = $('read-more-menu'); const b = $('read-more'); if (m.hidden) return;
+    m.hidden = true; b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus();
+  }
+  function readMoreOpen() {
+    const m = $('read-more-menu'); const b = $('read-more'); if (modalOpen()) return;
+    m.hidden = false; b.setAttribute('aria-expanded', 'true'); readMoreWs = activeId;
+    const r = b.getBoundingClientRect(); const mw = m.getBoundingClientRect().width;
+    m.style.top = Math.round(r.bottom + 4) + 'px'; m.style.left = Math.max(8, Math.round(r.right - mw)) + 'px';
+    const first = m.querySelector('[role=menuitem]'); if (first) first.focus();
+  }
+  $('read-more').addEventListener('click', () => { if ($('read-more-menu').hidden) readMoreOpen(); else readMoreClose(true); });
+  $('read-more').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && $('read-more-menu').hidden) { e.preventDefault(); readMoreOpen(); } });
+  $('read-more-menu').addEventListener('click', (e) => readMoreClose(!!(e.target.closest && e.target.closest('#read-reveal')))); // Finder에서 보기는 포커스를 옮기지 않으니 ⋯ 단추로 돌려준다
+  setInterval(() => { if (!$('read-more-menu').hidden && (readMoreWs !== activeId || !$('read-more').offsetParent)) readMoreClose(false); }, 250); // 작업 공간이 바뀌거나 읽기 화면이 꺼지면 닫는다
+  $('read-more-menu').addEventListener('keydown', (e) => {
+    const items = [...$('read-more-menu').querySelectorAll('[role=menuitem]')]; const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
+    else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); readMoreClose(true); }
+    else if (e.key === 'Tab') { readMoreClose(false); }
+  });
+  document.addEventListener('mousedown', (e) => { const t = e.target; if (!$('read-more-menu').hidden && !$('read-more-menu').contains(t) && t !== $('read-more')) readMoreClose(false); }, true);
+  window.addEventListener('resize', () => readMoreClose(false));
   $('read-close').addEventListener('click', () => { if (modalOpen() || !activeId) return; readSet({ on: false }, true); focusTerm(); });
   function readExpandTerm() {
     if (Lib.readIsNarrow(window.innerWidth)) { readTermOver = true; applyReadLayout(); } else readSet({ rail: false }, true); // 좁은 창에서는 저장 없이 읽기 영역을 덮는다
@@ -1567,7 +1627,7 @@
     if (res && res.ok === true) {
       { const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id)); if (rest.length) readPastes.set(id, rest); else readPastes.delete(id); if (id === readCurId) { readPasteOpenId = null; readPasteSig = ''; } if (readNoteKey === 'pastebusy') readNoteKey = ''; } // 보내기에 성공하면 보낸 카드를 지운다(거부되면 카드와 입력창 글은 그대로)
       if (reply && readReplies.get(id) === reply) { readReplies.delete(id); readReplySig = ''; } // 보낸 답글의 인용 줄을 지운다(거부되면 그대로)
-      readSentScroll(id);
+      readSentScroll(id); startSent.set(id, Date.now()); startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다
       if (tokens.length) { // 보낸 첨부의 표시를 비운다(파일은 main 이 남긴다)
         if (id === activeId && id === readCurId) { readAtts = readAtts.filter((a) => !tokens.includes(a.token)); readAttKey = ''; }
         else { const sv = readAttSaved.get(id); if (sv) { const rest = sv.filter((a) => !tokens.includes(a.token)); if (rest.length) readAttSaved.set(id, rest); else readAttSaved.delete(id); } }

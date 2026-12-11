@@ -1255,6 +1255,13 @@ t('2순위 문구: 맥락 가져오기, 작업 공간과 홈 폴더, 기억 빈 
   assert.ok(/\.mem-open\{flex:none;padding:5px 12px\}/.test(css) && /\.btn\.ghost\.mem-open\{color:var\(--ink\)\}/.test(css), '기억 보기 단추는 13px, 글자 --ink');
   assert.ok(/\.proj-toggle\{[^}]*font-size:13px;color:var\(--soft\)/.test(css) && /\.mv-empty \.hint\{font-size:13px\}/.test(css));
 });
+t('목록 줄 완료 단추(R17): 남은 일 0 인 열린 줄에만 만들고, 확인 없이 완료로 보내며 되돌리기를 6초 둔다(원문 검사)', () => {
+  const side = srcText('renderer/renderer-side.js'); const css = srcText('renderer/style.css');
+  assert.ok(/it\.status === 'open' && \(it\.needsCheck \|\| it\.openTodos === 0\)/.test(side) && /el\('button', 'proj-done'\)/.test(side));
+  assert.ok(/setProjectStatus\(key, 'done'\)/.test(side) && /setProjectStatus\(key, 'open'\)/.test(side) && /modalOpen\(\) \|\| Date\.now\(\) < doneRowUntil/.test(side));
+  assert.ok(/\.proj-row:hover \.proj-done,\.proj-row:focus-within \.proj-done\{opacity:1/.test(css) && /\.proj-done\{[^}]*border:1px solid var\(--line2\);border-radius:6px/.test(css));
+  for (const k of ['proj.doneRow', 'proj.doneRow.aria', 'proj.doneRow.moved']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+});
 t('작업 중 대기열: 명령은 넣지 않고 이유를 알린다. 이미지는 글과 같이 넣는다(readBusyBlock)', () => {
   assert.strictEqual(L.readBusyBlock('/compact', 0), 'busycmd'); assert.strictEqual(L.readBusyBlock('  /clear', 2), 'busycmd', '명령이 먼저다');
   assert.strictEqual(L.readBusyBlock('글', 1), ''); assert.strictEqual(L.readBusyBlock('', 3), ''); assert.strictEqual(L.readBusyBlock('글 / 글', 0), ''); assert.strictEqual(L.readBusyBlock('', 0), ''); assert.strictEqual(L.readBusyBlock(null, 0), '');
@@ -1316,7 +1323,7 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.ok(!/hasAsk/.test(ren) && !/ws\.ask/.test(ren + main), '활성이 아닌 작업 공간에는 질문이 뜨지 않으므로 목록의 질문 알약은 없다');
   assert.ok(/white-space:pre-wrap/.test(css.slice(css.indexOf('.read-ask-qt{'), css.indexOf('.read-ask-qt{') + 160)) && /readAskLeftShow\(\) \? T\('read\.ask\.left'\)/.test(ren), '질문 글 줄바꿈은 pre-wrap, 카드가 사라진 안내는 상태 줄');
   const askCss = css.slice(css.indexOf('.read-ask{'), css.indexOf('.read-ask-av{') + 80);
-  assert.ok(askCss.length > 500 && (askCss.match(/var\(--or\)/g) || []).length === 3 && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--or\)/.test(askCss) && !/--or2/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|16|18|20)px/.test(askCss) && (askCss.match(/font-size:15px/g) || []).length === 1 && /\.read-ask-qt\{font-size:15px;font-weight:700;/.test(askCss) && /\.read-ask-q:not\(:only-child\) \.read-ask-qt::before\{content:counter\(askq\) '\. ';color:var\(--mute\)/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px(질문 글만 읽기 화면 소제목과 같은 15px 굵게, 질문이 둘 이상이면 번호), 단추는 --ink 테두리');
+  assert.ok(askCss.length > 500 && !/var\(--or/.test(askCss) && !/var\(--accent/.test(askCss) && /\.read-ask-opt\.on,\.read-ask-oth\.on\{border-color:var\(--soft\)/.test(askCss) && !/--warn/.test(askCss) && !/font-size:(11|13|16|18|20)px/.test(askCss) && (askCss.match(/font-size:15px/g) || []).length === 1 && /\.read-ask-qt\{font-size:15px;font-weight:700;/.test(askCss) && /\.read-ask-q:not\(:only-child\) \.read-ask-qt::before\{content:counter\(askq\) '\. ';color:var\(--mute\)/.test(askCss) && /\.read-ask-send\{border-color:var\(--ink\)/.test(askCss), '주황은 고른 선택지 세 곳에만, --warn 없음, 글자는 12·14px(질문 글만 읽기 화면 소제목과 같은 15px 굵게, 질문이 둘 이상이면 번호), 단추는 --ink 테두리');
   { // 선택 규칙(순수): 다시 누르면 풀림, 직접 입력은 글이 없어도 골라짐, 글이 있어야 보낼 수 있음
     const s0 = { labels: [], other: '', otherOn: false };
     const a1 = L.askPickStep(s0, false, 'opt', 1); assert.deepStrictEqual(a1, { labels: [1], other: '', otherOn: false });

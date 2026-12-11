@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 메인 프로세스 조각: pty, 작업 공간 관리, 세션 이어 가기, 종료, 트레이, 프로필·언어. main.js 가 읽어 들인다(app/main/)
 // @MX:SPEC docs/specs/app-shell.md
-const { app, BrowserWindow, Menu, Tray, nativeImage, systemPreferences, dialog } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, systemPreferences, dialog, ipcMain, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -642,13 +642,19 @@ function buildMenu() {
 // @MX:SPEC docs/specs/ui-theme.md
 // @MX:WARN 이 값을 style.css 의 --bg 와 따로 바꾸지 않는다
 // @MX:REASON 어긋나면 창을 열 때 바탕이 번쩍인다(시험이 비교한다)
-const WIN_BG = '#0B0B0C';
+const WIN_BG = '#0A0A0D';
+// 화이트 모드의 창 바탕색: :root[data-theme="light"] 의 --bg 와 같아야 한다
+const WIN_BG_LIGHT = '#FFFFFF';
+ipcMain.on('win:theme', (e, mode) => {
+  if (!SYS.fromMain(e) || (mode !== 'dark' && mode !== 'light')) return;
+  if (S.win && !S.win.isDestroyed()) S.win.setBackgroundColor(mode === 'light' ? WIN_BG_LIGHT : WIN_BG);
+});
 // @MX:ANCHOR [shell-window] 창과 보안 옵션을 만들고 렌더러를 복구한다(닫기는 숨기기)
 // @MX:SPEC docs/specs/app-shell.md
 function createWindow() {
   S.win = new BrowserWindow({
     width: DEV_W || 1440, height: DEV_H || 900, minWidth: 900, minHeight: 560,
-    backgroundColor: WIN_BG, title: tr('app.title'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? WIN_BG : WIN_BG_LIGHT, title: tr('app.title'),
     webPreferences: {
       preload: path.join(APP_DIR, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
