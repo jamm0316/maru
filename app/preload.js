@@ -81,6 +81,9 @@ contextBridge.exposeInMainWorld('maru', {
   getDayDetail: (day) => ipcRenderer.invoke('days:detail', String(day).slice(0, 10)),
   // 기억 보기(읽기 전용): 인자 없음. main 이 읽어 정리한 목록만 받는다.
   getMemories: () => ipcRenderer.invoke('memories:list'),
+  // 기억 「말로 고치기」: slug 와 지시(2000자 안쪽)만 보낸다. main 이 목록·이름을 다시 확인하고 scripts/mem-edit.sh 로 고친다
+  editMemory: (slug, text) => ipcRenderer.invoke('memories:edit', String(slug).slice(0, 80), String(text).slice(0, 2001)),
+  undoMemoryEdit: (slug) => ipcRenderer.invoke('memories:undo', String(slug).slice(0, 80)),
   openMemorySource: (src) => ipcRenderer.invoke('memories:open-url', String(src).slice(0, 200)), // 기억 출처 'url:' 항목 하나. main 이 https 와 자기 목록을 다시 확인한다
   onMemNew: (cb) => { ipcRenderer.on('mem:new', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 기억 파일이 새로 생겼다(제목·종류·slug)
   onMemUpd: (cb) => { ipcRenderer.on('mem:upd', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 있던 기억 파일이 고쳐졌다(제목·종류·slug, 최근 것이 앞)
