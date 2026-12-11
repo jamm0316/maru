@@ -1564,6 +1564,7 @@ t('작업 공간을 옮겨도 읽기 화면이 비었다 나타나지 않는다(
   assert.ok(lay.indexOf('readSnapSave(readCurId)') >= 0 && lay.indexOf('readSnapSave(readCurId)') < lay.indexOf('readReset()'), '비우기 전에 맡긴다');
   assert.ok(lay.indexOf('snapBack = readSnapLoad(id)') > lay.indexOf('readReset()'), '비운 뒤 되살린다');
   assert.ok(/if \(snapBack\) \{ readRender\(\);/.test(lay), '같은 틱에 다시 그린다(빈 칼럼이 그려지지 않는다)');
+  assert.ok(/act: \{ key: readActKey, items: readActItems, more: readActMore, sum: readActSumKey \}/.test(src) && /readActKey = s\.act\.key; readActItems = s\.act\.items;/.test(src), '활동 기록(요약 칸)도 되살린다');
   const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));
   assert.ok(/readFetching = false;/.test(reset), '떠난 작업 공간의 받기가 새 작업 공간의 첫 받기를 막지 않는다');
   assert.ok(/finally \{ if \(my === readSeq\) readFetching = false; \}/.test(src));

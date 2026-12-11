@@ -584,10 +584,11 @@
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
   readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });
-  function readSnapSave(id) { if (id && readLoaded) readSnaps.set(id, { key: readKey, items: readItems, marks: readMarks, more: readMore, live: readLive, head: readHead, exp: [...readExpanded], notes: [...readNoteOpen] }); }
+  function readSnapSave(id) { if (id && readLoaded) readSnaps.set(id, { key: readKey, items: readItems, marks: readMarks, more: readMore, live: readLive, head: readHead, exp: [...readExpanded], notes: [...readNoteOpen], act: { key: readActKey, items: readActItems, more: readActMore, sum: readActSumKey } }); } // 활동 기록도 맡긴다: 끝난 턴의 요약 칸과 작업 중 상자가 돌아올 때 비지 않게
   function readSnapLoad(id) { // readReset 바로 뒤에 부른다. 맡겨 둔 것이 있으면 참
     const s = id ? readSnaps.get(id) : null; if (!s) return false;
     readKey = s.key; readItems = s.items; readMarks = s.marks; readMore = s.more; readLive = s.live; readLoaded = true; readActQ = Lib.readLastQKey(s.items);
+    readActKey = s.act.key; readActItems = s.act.items; readActMore = s.act.more; readActSumKey = s.act.sum; // readActClear 가 세대를 올린 뒤라 떠나기 전의 늦은 답은 버려진다
     for (const k of s.exp) readExpanded.add(k);
     for (const k of s.notes) readNoteOpen.add(k);
     if (s.head) { readHead = s.head; renderReadCtx(s.head.ctx); renderReadGit(s.head.git); renderReadModel(s.head.model); }
