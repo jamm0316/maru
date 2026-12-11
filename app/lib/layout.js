@@ -5,7 +5,8 @@
 const isNode = typeof module !== 'undefined' && module.exports;
 const { hierarchyOrder } = isNode ? require('./base') : globalThis.MaruLibParts;
 
-const LAYOUT_KEY = 'maru.layout.v3';
+const LAYOUT_KEY = 'maru.layout.v4';
+const LAYOUT_KEY_V3 = 'maru.layout.v3'; // 옛 저장(읽기만 한다. 지우지 않는다)
 const LAYOUT_KEY_V2 = 'maru.layout.v2'; // 옛 저장(읽기만 한다. 지우지 않는다)
 const LAYOUT_KEY_V1 = 'maru.layout.v1'; // 더 옛 저장(읽기만 한다. 지우지 않는다)
 const LAYOUT_PAD = 16; // 무대 가장자리·대화 칼럼과 위젯 사이
@@ -156,31 +157,35 @@ function layoutSizeNear(id, cols, wCells, hRows) {
   return best;
 }
 
-// @MX:ANCHOR [layout-flow] 순서대로 첫 맞는 자리에 흘려 놓는다(위→아래, 왼→오른 훑기)
+// @MX:ANCHOR [layout-flow] 순서를 지켜 흘려 놓는다(iOS 홈 화면식): 기준점은 앞 위젯의 왼쪽 위 칸, 그 칸이나 읽기 순서로 뒤인 칸 중 처음 맞는 칸
 // @MX:SPEC docs/specs/app-shell.md
-// items: [{ id, size, fold? }](한 영역 것, order 순. fold 가 true 이면 높이 1행). cols·maxRows 는 gridOf 결과.
+// items: [{ id, size, fold? }](한 영역 것, 흐름 순서. fold 가 true 이면 높이 1행). cols·maxRows 는 gridOf 결과.
+// 기준점보다 앞의 빈칸은 비워 두고 뒤의 빈칸은 쓴다. 넘친(over) 위젯은 기준점을 옮기지 않는다.
 // 반환: { placed: [{ id, size, col, row, c, r }], over: [넘친 id] }. 높이가 넘치는 위젯은 over(자리를 차지하지 않는다).
 function layoutFlow(items, cols, maxRows, colW) {
-  const occ = []; const placed = []; const over = [];
+  const occ = []; const placed = []; const over = []; let anchor = { row: 0, col: 0 };
   const free = (row, col, c, r) => { for (let y = row; y < row + r; y++) for (let x = col; x < col + c; x++) if (occ[y] && occ[y][x]) return false; return true; };
   for (const it of items || []) {
     const d = sizeDims(it.size, cols) || { c: 1, r: 2 };
     const c = Math.min(d.c, Math.max(1, cols)); const r = it.fold === true ? 1 : d.r; let at = null;
-    for (let row = 0; cols > 0 && !at && row + r <= maxRows; row++) for (let col = 0; !at && col + c <= cols; col++) if (free(row, col, c, r)) at = { row, col };
+    for (let row = anchor.row; cols > 0 && !at && row + r <= maxRows; row++) for (let col = row === anchor.row ? anchor.col : 0; !at && col + c <= cols; col++) if (free(row, col, c, r)) at = { row, col };
     if (!at || (it.id === 'cal' && c === 1 && isNum(colW) && colW < LAYOUT_CAL_MIN_W)) { over.push(it.id); continue; } // 달력은 1열 폭이 224 보다 좁으면 칩으로 접는다
     for (let y = at.row; y < at.row + r; y++) { occ[y] = occ[y] || []; for (let x = at.col; x < at.col + c; x++) occ[y][x] = true; }
-    placed.push({ id: it.id, size: it.size, col: at.col, row: at.row, c, r });
+    placed.push({ id: it.id, size: it.size, col: at.col, row: at.row, c, r }); anchor = at;
   }
   return { placed, over };
 }
 
-// 영역마다 열린 위젯 id 를 order 순으로(같으면 LAYOUT_IDS 순). 영역이 하나로 합쳐졌으면(gutters.merged) L 쪽 위젯 먼저, 그다음 R 쪽 위젯이 그 영역에 흐른다. skipId 는 뺀다
-function areaIds(layout, gutters, skipId) {
+// 모든 위젯 id(닫힌 것 포함)를 공통 order 순으로(같으면 LAYOUT_IDS 순). skipId 는 뺀다
+function orderedIds(layout, skipId) {
   const w = (layout && layout.w) || {};
-  const bySide = (side) => LAYOUT_IDS.filter((id) => id !== skipId && w[id] && w[id].open === true && w[id].side === side)
-    .sort((a, b) => w[a].order - w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b));
-  if (!gutters || !gutters.merged) return { L: bySide('L'), R: bySide('R') };
-  return { L: [], R: [], [gutters.merged]: [...bySide('L'), ...bySide('R')] };
+  return LAYOUT_IDS.filter((id) => id !== skipId && w[id]).sort((a, b) => w[a].order - w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b));
+}
+// 영역마다 열린 위젯 id 를 공통 order 순으로. 영역이 하나로 합쳐졌으면(gutters.merged) side 와 무관하게 공통 순서로 그 영역에 흐른다. skipId 는 뺀다
+function areaIds(layout, gutters, skipId) {
+  const w = (layout && layout.w) || {}; const open = orderedIds(layout, skipId).filter((id) => w[id].open === true);
+  if (!gutters || !gutters.merged) return { L: open.filter((id) => w[id].side === 'L'), R: open.filter((id) => w[id].side === 'R') };
+  return { L: [], R: [], [gutters.merged]: open };
 }
 const flowItems = (layout, ids) => ids.map((id) => ({ id, size: layout.w[id].size, fold: layout.w[id].fold === true }));
 
@@ -213,26 +218,22 @@ function layoutInsertAt(layout, id, gutters, side, px, py) {
   return n;
 }
 
-// 영역 side 의 흐름에 id 를 index 번째(id 를 뺀 위젯들 사이)로 끼워 넣은 새 배치. 영역의 열린 위젯 order 를 다시 매기고, id 의 side 를 정한다.
-// 영역이 합쳐졌으면 옮긴 위젯만 side 를 바꾸고(순서가 지켜지는 쪽, 지금 쪽이 맞으면 그대로) 나머지 side 는 유지한다.
+// 영역 side 의 흐름에 id 를 index 번째(id 를 뺀 위젯들 사이)로 끼운 새 배치. 공통 순서에서 놓은 자리 바로 앞 위젯 뒤(앞 위젯이 없으면 영역의 첫 위젯 앞, 영역이 비면 맨 끝)에 넣고 모든 위젯 order 를 다시 매긴다.
+// 영역이 합쳐졌으면 side 는 그대로, 아니면 side 를 그 영역으로 바꾼다.
 function layoutInsert(layout, id, gutters, side, index, size, extra) {
-  const cur = layout.w[id]; const before = areaIds(layout, gutters, id)[side]; const gr = gridOf(gutters[side]);
+  const cur = layout.w[id]; const area = gutters.merged || side; const before = areaIds(layout, gutters, id)[area]; const gr = gridOf(gutters[area]);
   const f = layoutFlow(flowItems(layout, before), gr.cols, gr.maxRows, gr.colW);
-  const at = clamp(toInt(index), 0, f.placed.length);
-  const pos = at >= f.placed.length ? before.length : before.indexOf(f.placed[at].id); // 넘친 위젯은 원래 자리에 둔다
-  const list = [...before.slice(0, pos), id, ...before.slice(pos)];
-  const next = { ...layout, w: { ...layout.w } };
-  let own = side;
-  if (gutters.merged) { const nL = before.filter((k) => layout.w[k].side === 'L').length; const okL = pos <= nL; const okR = pos >= nL; own = cur.side === 'L' && okL ? 'L' : cur.side === 'R' && okR ? 'R' : okL ? 'L' : 'R'; }
-  next.w[id] = { ...cur, ...(extra || {}), open: true, side: own, size: size && SIZE_CELLS[size] ? size : cur.size };
-  for (const sd of ['L', 'R']) {
-    const open = list.filter((k) => next.w[k].side === sd); // 닫힌 위젯은 바로 앞 열린 위젯에 붙여 상대 순서를 지킨다
-    const closed = LAYOUT_IDS.filter((k) => k !== id && layout.w[k] && layout.w[k].open !== true && layout.w[k].side === sd).sort((a, b) => layout.w[a].order - layout.w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b));
-    const oldOpen = areaIds(layout, { merged: null }, id)[sd]; const trail = {}; const lead = [];
-    for (const k of closed) { const prev = oldOpen.filter((o) => layout.w[o].order < layout.w[k].order || (layout.w[o].order === layout.w[k].order && LAYOUT_IDS.indexOf(o) < LAYOUT_IDS.indexOf(k))).pop(); if (prev && open.includes(prev)) (trail[prev] = trail[prev] || []).push(k); else lead.push(k); }
-    const seq = [...lead]; for (const k of open) seq.push(k, ...(trail[k] || []));
-    seq.forEach((k, i) => { next.w[k] = { ...next.w[k], order: i }; });
+  const at = clamp(toInt(index), 0, f.placed.length); const all = orderedIds(layout, id);
+  let pos = all.length;
+  if (before.length) {
+    if (at >= f.placed.length) pos = all.indexOf(before[before.length - 1]) + 1; // 넘친 위젯은 원래 자리에 둔다
+    else if (at === 0) pos = all.indexOf(before[0]);
+    else pos = all.indexOf(f.placed[at - 1].id) + 1;
   }
+  const list = [...all.slice(0, pos), id, ...all.slice(pos)];
+  const next = { ...layout, w: { ...layout.w } };
+  next.w[id] = { ...cur, ...(extra || {}), open: true, side: gutters.merged ? cur.side : side, size: size && SIZE_CELLS[size] ? size : cur.size };
+  list.forEach((k, i) => { next.w[k] = { ...next.w[k], order: i }; });
   return next;
 }
 
@@ -262,8 +263,8 @@ function layoutPlaceNew(layout, id, gutters) {
   const tries = [{ ...cur, open: true }];
   const regions = gutters.merged ? [gutters.merged] : cur.side === 'L' ? ['L', 'R'] : ['R', 'L'];
   for (const reg of regions) {
-    const side = gutters.merged ? cur.side : reg; // 합쳐진 영역은 저장된 side 를 유지한다(L 먼저 R 다음으로 흐른다)
-    const top = LAYOUT_IDS.filter((k) => k !== id && layout.w[k] && layout.w[k].side === side).reduce((m, k) => Math.max(m, layout.w[k].order), -1);
+    const side = gutters.merged ? cur.side : reg; // 합쳐진 영역은 저장된 side 를 유지한다(공통 순서로 흐른다)
+    const top = LAYOUT_IDS.filter((k) => k !== id && layout.w[k]).reduce((m, k) => Math.max(m, layout.w[k].order), -1);
     tries.push({ open: true, side, order: top + 1, size: layoutAllowed(id)[0] });
   }
   for (const w of tries) {
@@ -319,7 +320,15 @@ function layoutV2ToV3(o) {
   return { v: 3, w };
 }
 const layoutDefaultsV2 = () => { const w = {}; for (const id of LAYOUT_IDS) w[id] = Object.assign({}, LAYOUT_DEFAULT_W[id]); return { v: 2, w }; };
-const layoutDefaults = () => layoutV2ToV3(layoutDefaultsV2());
+// v3(side 별 order)를 v4(공통 order)로: L 영역 위젯들(order 순) 다음에 R 영역 위젯들. 옛 합친 영역의 이음 순서와 같아 첫 화면이 그대로다. 닫힌 위젯도 같이 센다
+function layoutV3ToV4(o) {
+  const w = {}; const rank = (s) => (s === 'L' ? 0 : 1);
+  LAYOUT_IDS.slice().sort((a, b) => rank(o.w[a].side) - rank(o.w[b].side) || o.w[a].order - o.w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b))
+    .forEach((id, order) => { w[id] = { ...o.w[id], order }; });
+  return { v: 4, w };
+}
+const layoutDefaultsV3 = () => layoutV2ToV3(layoutDefaultsV2());
+const layoutDefaults = () => layoutV3ToV4(layoutDefaultsV3());
 
 // 옛 v1 높이(px)에서 가장 가까운 허용 단계. 높이가 같으면 칸이 더 큰 쪽
 function sizeFromH(id, h) {
@@ -365,15 +374,15 @@ function layoutCheckV2(o) {
   return def;
 }
 
-// 저장된 글(또는 객체)을 검증한다. v3 가 아니면 v2·v1 을 옮기고, 읽기 실패·판 다름이면 기본값. 모르는 id·모양이 틀린 줄은 버리고 그 위젯만 기본값.
+// 저장된 글(또는 객체)을 검증한다. v4 가 아니면 v3·v2·v1 을 옮기고, 읽기 실패·판 다름이면 기본값. 모르는 id·모양이 틀린 줄은 버리고 그 위젯만 기본값.
 function layoutLoad(raw) {
   let o = raw;
   if (typeof raw === 'string') { try { o = JSON.parse(raw); } catch (x) { return layoutDefaults(); } }
   if (!o || typeof o !== 'object' || Array.isArray(o) || !o.w || typeof o.w !== 'object' || Array.isArray(o.w)) return layoutDefaults();
-  if (o.v === 1) return layoutV2ToV3(layoutFromV1(o));
-  if (o.v === 2) return layoutV2ToV3(layoutCheckV2(o));
-  const def = layoutDefaults();
-  if (o.v !== 3) return def;
+  if (o.v === 1) return layoutV3ToV4(layoutV2ToV3(layoutFromV1(o)));
+  if (o.v === 2) return layoutV3ToV4(layoutV2ToV3(layoutCheckV2(o)));
+  if (o.v !== 3 && o.v !== 4) return layoutDefaults();
+  const def = o.v === 3 ? layoutDefaultsV3() : layoutDefaults();
   for (const id of LAYOUT_IDS) {
     if (!Object.prototype.hasOwnProperty.call(o.w, id)) continue;
     const s = o.w[id];
@@ -384,7 +393,7 @@ function layoutLoad(raw) {
     def.w[id] = { open: s.open, side: s.side, order: s.order, size: fixed };
     if (s.fold === true) def.w[id].fold = true;
   }
-  return def;
+  return o.v === 3 ? layoutV3ToV4(def) : def;
 }
 
 const START_KEY = 'maru.start.v1';
@@ -431,7 +440,7 @@ function railSignal(items) {
 const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
-  LAYOUT_KEY, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
+  LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
   layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
 };
