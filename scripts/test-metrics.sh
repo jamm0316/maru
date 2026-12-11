@@ -1,0 +1,99 @@
+#!/bin/bash
+# @MX:NOTE 기억 개선 지표 수집기(metrics.py)의 회귀 시험
+# @MX:SPEC docs/specs/memory-loop.md
+# 시험: 지표 값, 소급, 이미 있는 날은 다시 쓰지 않음, metrics-until, 문장이 남지 않음, 제외 폴더, 사용법
+# 실제 홈·data/·~/.claude 는 건드리지 않는다: 모든 경로를 mktemp 폴더로 준다.
+set -u
+REPO=$(cd "$(dirname "$0")/.." && pwd -P)
+REAL_HOME=${HOME:-}
+T=$(mktemp -d 2>/dev/null) || { echo "mktemp 실패" >&2; exit 1; }
+T=$(cd "$T" && pwd -P)
+case "$T" in ""|/|"$REAL_HOME"|"$REAL_HOME"/*|"$REPO"|"$REPO"/*) echo "임시 경로가 아님: $T — 종료" >&2; exit 1;; esac
+trap 'case "$T" in /*/*) rm -rf "$T";; esac' EXIT
+
+FAIL=0; N=0
+ok()   { N=$((N+1)); echo "  ok   $*"; }
+bad()  { N=$((N+1)); FAIL=$((FAIL+1)); echo "  FAIL $*"; }
+check() { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
+
+PY="python3 -I $REPO/scripts/metrics.py"
+D=$T/data; P=$T/projects
+mkdir -p "$D/state" "$D/logs" "$P/-proj-a" "$P/-private-tmp-x"
+
+# 대화 기록: 낮 12시(로컬)는 어느 시간대에서도 같은 날이다
+ts() { python3 -c 'import datetime,sys;print(datetime.datetime(*map(int,sys.argv[1].split("-")),12).astimezone(datetime.timezone.utc).isoformat().replace("+00:00","Z"))' "$1"; }
+D1=2026-12-01; D2=2026-12-02; D3=2026-12-03
+t1=$(ts $D1); t2=$(ts $D2)
+python3 - "$P" "$t1" "$t2" <<'EOF'
+import json,sys,os
+P,t1,t2=sys.argv[1:]
+def u(ts,text): return {"type":"user","timestamp":ts,"message":{"role":"user","content":text}}
+def tool(ts,inp): return {"type":"assistant","timestamp":ts,"message":{"content":[{"type":"tool_use","name":"Bash","input":inp}]}}
+def ss(ts,tid,n,kind="startup"): return {"type":"attachment","timestamp":ts,"attachment":{"type":"hook_success","hookEvent":"SessionStart","hookName":"SessionStart:"+kind,"toolUseID":tid,"content":"x"*n}}
+w=lambda f,rows: open(f,"w").write("".join(json.dumps(r,ensure_ascii=False)+"\n" for r in rows))
+# 세션 a: 첫날, 기억을 읽고, 지적 2번, 시작 주입 100+200
+w(P+"/-proj-a/a.jsonl",[ss(t1,"s1",100),ss(t1,"s1",200),u(t1,"전에 말했잖아 비밀문장ZQX"),u(t1,"또 까먹었네"),tool(t1,{"command":"cat ~/.claude/projects/x/memory/a.md"})])
+# 세션 b: 첫날, 기억을 안 읽음, 압축 뒤 주입은 세지 않음, 훅 블록 속 낱말은 세지 않음
+w(P+"/-proj-a/b.jsonl",[ss(t1,"s2",400),ss(t1,"s3",9999,"compact"),u(t1,"<system-reminder>까먹 말했잖아</system-reminder>좋아"),tool(t1,{"command":"ls"})])
+# 세션 c: 둘째 날, 도구 결과만 있는 user 줄은 사용자 글이 아님
+w(P+"/-proj-a/c.jsonl",[{"type":"user","timestamp":t2,"message":{"content":[{"type":"tool_result","content":"까먹"}]}},u(t2,"고마워")])
+# 제외 폴더(헤드리스·시험 세션)
+w(P+"/-private-tmp-x/z.jsonl",[u(t1,"까먹 까먹")])
+EOF
+# 설계 문서 이력: 첫날 decide 2번, 다른 커밋 1번
+git init -q --bare "$D/design-history.git"
+W=$T/w; git init -q "$W"; (cd "$W" && for m in "design: decide — a/b" "design: decide — a/c" "design: record a/b"; do
+  GIT_AUTHOR_DATE="${D1}T12:00:00" GIT_COMMITTER_DATE="${D1}T12:00:00" git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "$m"; done
+  git push -q "$D/design-history.git" HEAD:main 2>/dev/null)
+# 회고 로그: 둘째 날 놓친 결정 3줄(본 로그 2 + 돌려 쓴 로그 1)
+printf '%s 10:00:00 결정 후보: ok 새 2줄 → 전체 2줄(버린 줄 0)\n%s 11:00:00 결정 후보 없음: x\n' $D2 $D2 > "$D/logs/reflect.log"
+printf '%s 09:00:00 결정 후보: ok 새 1줄 → 전체 1줄(버린 줄 0)\n' $D2 > "$D/logs/dream.log.1"
+# 반응: 둘째 날 👍 두 답, 그중 하나는 뒤에 지움 / 😂 는 세지 않음
+ms=$(python3 -c 'import datetime,sys;print(int(datetime.datetime(*map(int,sys.argv[1].split("-")),12).timestamp()*1000))' $D2)
+U=11111111-1111-4111-8111-111111111111
+printf '{"t":%s,"sid":"%s","at":1,"on":1,"e":"👍"}\n{"t":%s,"sid":"%s","at":2,"on":1,"e":"👍"}\n{"t":%s,"sid":"%s","at":2,"on":0,"e":""}\n{"t":%s,"sid":"%s","at":3,"on":1,"e":"😂"}\n' \
+  $ms $U $ms $U $ms $U $ms $U > "$D/state/feedback.jsonl"
+
+echo "== 수집"
+out=$($PY collect --data "$D" --projects "$P" --since $D1 --today 2026-12-04); rc=$?
+check "rc=0, 3일 기록" [ $rc -eq 0 -a "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 3 ]
+row() { grep "\"d\": \"$1\"" "$D/state/metrics.jsonl"; }
+val() { row "$1" | python3 -c 'import json,sys;v=json.load(sys.stdin)[sys.argv[1]];print("null" if v is None else v)' "$2"; }
+check "첫날 세션 2개(제외 폴더 빼고)" [ "$(val $D1 sessions)" = 2 ]
+check "첫날 기억 안 연 세션 1개, 50%" [ "$(val $D1 no_mem_read)" = 1 -a "$(val $D1 no_mem_read_pct)" = 50 ]
+check "첫날 시작 주입 중앙값: startup 묶음(300, 400) → 350, 압축 주입은 제외" [ "$(val $D1 start_inject_chars_median)" = 350 ]
+check "첫날 지적 2번(훅 블록·제외 폴더 제외)" [ "$(val $D1 corrections)" = 2 ]
+check "첫날 같은 턴 결정 2번" [ "$(val $D1 decide_same_turn)" = 2 ]
+check "둘째 날 세션 1개, 도구 결과 속 낱말은 지적 아님" [ "$(val $D2 sessions)" = 1 -a "$(val $D2 corrections)" = 0 ]
+check "둘째 날 놓친 결정 3줄(.1 로그 포함)" [ "$(val $D2 missed_decisions)" = 3 ]
+check "둘째 날 👍 1개(지운 반응·😂 제외)" [ "$(val $D2 thumbs_up)" = 1 ]
+check "셋째 날은 세션 없음, 비율은 null" [ "$(val $D3 sessions)" = 0 -a "$(val $D3 no_mem_read_pct)" = null ]
+check "대화 문장이 남지 않음" sh -c '! grep -q "ZQX\|까먹\|말했" "$1"' _ "$D/state/metrics.jsonl"
+check "파일 권한 600" [ "$(stat -f %Lp "$D/state/metrics.jsonl")" = 600 ]
+
+echo "== 이미 있는 날은 다시 쓰지 않음"
+cp "$D/state/metrics.jsonl" "$T/before"
+out=$($PY collect --data "$D" --projects "$P" --today 2026-12-04); rc=$?
+check "다시 돌리면 새로 셀 날 없음, 파일 그대로" [ $rc -eq 0 -a "$out" = "metrics: 새로 셀 날 없음" ]
+check "파일 내용 같음" cmp -s "$T/before" "$D/state/metrics.jsonl"
+out=$($PY collect --data "$D" --projects "$P" --today 2026-12-06)
+check "이틀 뒤에는 빠진 이틀만 붙임" [ "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 5 ]
+
+echo "== metrics-until"
+echo 2026-12-06 > "$D/state/metrics-until"
+out=$($PY collect --data "$D" --projects "$P" --today 2026-12-20)
+check "끝 날짜(12-06)까지만 잼" [ "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 6 ]
+check "마지막 줄이 12-06" sh -c 'tail -1 "$1" | grep -q "\"d\": \"2026-12-06\""' _ "$D/state/metrics.jsonl"
+
+echo "== 보기·사용법·이상한 파일"
+check "show 가 머리줄과 6줄" [ "$($PY show --data "$D" | wc -l | tr -d ' ')" = 7 ]
+$PY collect --data "$D" >/dev/null 2>&1; check "projects 없으면 rc=2" [ $? -eq 2 ]
+$PY collect --data "$D" --projects "$P" --today 12/04 >/dev/null 2>&1; check "날짜 형식 틀리면 rc=2" [ $? -eq 2 ]
+D9=$T/d9; mkdir -p "$D9/state"; ln -s /etc/hosts "$D9/state/metrics.jsonl"
+$PY collect --data "$D9" --projects "$P" --since $D1 --today 2026-12-02 >/dev/null 2>&1; check "metrics.jsonl 이 링크면 거부(rc=1)" [ $? -eq 1 ]
+D8=$T/d8; mkdir -p "$D8/state"; echo '{"d": "깨짐' > "$D8/state/metrics.jsonl"
+$PY collect --data "$D8" --projects "$P" --since $D1 --today 2026-12-02 >/dev/null 2>&1
+check "깨진 줄은 버리고 새로 셈" [ "$(wc -l < "$D8/state/metrics.jsonl" | tr -d ' ')" = 1 ]
+check "dream.sh 가 수집기를 부름" grep -q 'metrics.py" collect' "$REPO/scripts/dream.sh"
+
+[ $FAIL -eq 0 ] && echo "test-metrics: OK ($N 항목)" || { echo "test-metrics: FAIL $FAIL / $N"; exit 1; }

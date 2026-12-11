@@ -47,6 +47,11 @@ acquire_lock "$DLOCK" 1 || { log "이미 실행 중 — 종료"; exit 0; }
 trap 'rm -rf "$DLOCK"; rotate_log "$LOG"' EXIT
 log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시간)"
 
+# @MX:ANCHOR [mem-metrics-daily] 기억 개선 지표: 어제까지 빠진 날을 metrics.jsonl 에 한 줄씩 붙인다(R44). 실패해도 정리는 계속한다
+# @MX:SPEC docs/specs/memory-loop.md
+mres=$(python3 -I "$MARU_HOME/scripts/metrics.py" collect --data "$MARU_DATA" --projects "$PROJECTS" 2>&1 | tail -1) \
+  && log "${mres:0:200}" || log "metrics 실패(정리는 계속): ${mres:0:200}"
+
 # @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
 # @MX:SPEC docs/specs/memory-loop.md
 # ---- a. Sweep: SessionEnd가 안 울린 세션 회고
