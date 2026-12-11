@@ -397,7 +397,15 @@ body.mod .kbd{display:inline-block}
 .proj-note{min-height:0}
 .proj-note:empty{display:none}
 .proj{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:34px;padding:6px 10px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--ink);font:inherit;font-size:13px;text-align:left;cursor:pointer}
-.proj:hover:not(.on),.proj:focus-visible{border-color:transparent;background:var(--box);outline:none}
+.proj:hover:not(.on),.proj-row:hover .proj:not(.on),.proj:focus-visible{border-color:transparent;background:var(--box);outline:none}
+.proj-row{position:relative}
+.proj-done{position:absolute;right:10px;top:50%;transform:translateY(-50%);height:22px;padding:0 8px;font:inherit;font-size:11px;color:var(--soft);background:transparent;border:1px solid var(--line2);border-radius:6px;opacity:0;pointer-events:none;cursor:pointer;white-space:nowrap}
+.proj-row:hover .proj-done,.proj-row:focus-within .proj-done{opacity:1;pointer-events:auto}
+.proj-row:hover:has(.proj-done) .proj .pr,.proj-row:focus-within:has(.proj-done) .proj .pr{visibility:hidden}
+.proj-done:hover{border-color:var(--mute);color:var(--ink);background:var(--box2)}
+.proj-done:focus-visible{outline:none;border-color:var(--mute);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 30%,transparent)}
+body.mod .proj-row .proj-done,.proj-row:has(.dragging) .proj-done{opacity:0;pointer-events:none}
+body.mod .proj-row:hover:has(.proj-done) .proj .pr,.proj-row:has(.dragging):has(.proj-done) .proj .pr{visibility:visible}
 .proj.on{background:var(--sel);border-color:var(--line2)}
 .proj .pt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .proj .pt{flex:1}
@@ -839,6 +847,8 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-pick{width:26px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;font-size:15px;line-height:1;cursor:pointer}
 .read-pick:hover,.read-pick:focus-visible{background:var(--box2);outline:none}
 .read-q-reply{display:flex;align-items:center;gap:6px;max-width:80%;min-width:0;color:var(--mute);font-size:12px} /* 답글로 보낸 글: 인용 한 줄(R43) */
+.read-q-xs{max-width:80%;min-width:0;color:var(--mute);font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* 다른 세션이 보낸 지시: 말풍선 위 한 줄(R52) */
+.read-item.q.xs .read-q{background:var(--accent-a);border-color:var(--accent-a)}
 .read-q-reply-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .read-reply{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 6px 6px 10px;border-radius:8px;background:var(--box2);color:var(--soft);font-size:13px}
 .read-reply[hidden]{display:none}

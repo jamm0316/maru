@@ -86,7 +86,7 @@
 - 자세한 규칙(기억 파일 쓰는 법, 프로젝트 등록의 세부, 알려진 한계)은 `회고`, `기억 파일`, `일지`, `maru project add` 같은 낱말이 나오면 자동으로 붙는다. 자동으로 붙은 내용이 없으면 `prompts/sections/learning-loop.md` 를 읽는다.
 
 ## 이 저장소를 고칠 때
-- 코드를 고칠 때는 `docs/specs/README.md` 의 도메인 표에서 명세 한 개를 고르고, `grep -n '@MX:ANCHOR'` 로 찾은 줄 주변만 읽는다. 구현은 `dev-impl`, 독립 검토는 `dev-review`, 위치 찾기는 `dev-scout` 에 맡긴다. 화면 모양·배색을 바꾸는 일은 `design-lead`(총괄)에게 맡긴다. 총괄이 `dev-scout`(조사) → `design-advisor`(판정) → `dev-impl`(작업) 순서로 부른다. 새 기능의 범위·동작을 정하는 일은 `plan-lead`(총괄)에게 맡긴다. 총괄이 `dev-scout`(조사) → `plan-advisor`(판정) 순서로 부른다. (명세와 이 에이전트들은 소스 저장소에만 있다. 없으면 이 줄은 무시한다.)
+- 코드를 고칠 때는 `docs/specs/README.md` 의 도메인 표에서 명세 한 개를 고르고, `grep -n '@MX:ANCHOR'` 로 찾은 줄 주변만 읽는다. 구현은 `dev-impl`, 독립 검토는 `dev-review`, 위치 찾기는 `dev-scout` 에 맡긴다. 화면 모양·배색을 바꾸는 일은 `design-lead`(총괄)에게 맡긴다. 총괄이 `ref-check`(레퍼런스)·`dev-scout`(조사) → `design-advisor`(판정) → `dev-impl`(작업) 순서로 부른다. 새 기능의 범위·동작을 정하는 일은 `plan-lead`(총괄)에게 맡긴다. 총괄이 `ref-check`(레퍼런스)·`dev-scout`(조사) → `plan-advisor`(판정) 순서로 부른다. 세 팀(기획·디자인·마케팅) 모두 레퍼런스 체크를 먼저 하고, 맞는 레퍼런스가 없을 때만 새 안을 만든다. (명세와 이 에이전트들은 소스 저장소에만 있다. 없으면 이 줄은 무시한다.)
 - 코드(`scripts/`, `prompts/`, `launchd/`, 설치 스크립트)와 개인 데이터(`data/`)를 섞지 않는다. 사용자 이름·경로·기억을 추적 파일에 쓰지 않는다.
 - 원격 저장소에 push 하지 않는다(사용자가 명시하기 전까지).
 

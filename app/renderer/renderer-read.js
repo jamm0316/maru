@@ -704,6 +704,11 @@
       const wrap = el('div', 'read-item q'); const full = typeof it.text === 'string' ? it.text : ''; wrap.dataset.q = String(it.at) + ':' + readHash(full);
       const parts = Lib.readUserParts(full); const text = parts.text; // 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent
       const nums = Lib.readUserImgNums(text).filter((n) => readImgGet(it.at, n) !== false); // 기록에 없다고 확인된 그림은 그리지 않는다
+      if (parts.xs) { // 다른 세션(마루·총괄)이 보낸 지시: 겉 태그는 그리지 않고 말풍선 위에 「마루의 지시」 한 줄(R52)
+        wrap.classList.add('xs');
+        const xh = el('div', 'read-q-xs', parts.xs.from ? T('read.xs.from', { name: parts.xs.from }) : T('read.xs.head'));
+        xh.title = T('read.xs.note'); wrap.append(xh);
+      }
       if (parts.reply) { // 답글로 보낸 글: 인용한 말풍선의 글을 말풍선 위에 한 줄로(R43)
         const rq = el('div', 'read-q-reply'); rq.title = Lib.readReplyQuote(parts.reply).slice(0, 600);
         rq.append(surfSvgIcon(READ_ACT_ICON_D.reply, 'read-act-ic'), el('span', 'read-q-reply-t', Lib.readReplyShow(parts.reply)));
@@ -735,7 +740,7 @@
       if (it.cut === true) wrap.append(el('p', 'read-note', T('read.cut')));
       const nx = readItems[idx + 1]; // 바로 다음 답변이 단 마루의 반응은 이 질문 아래에 보인다
       const mr = nx && nx.role === 'assistant' && typeof nx.react === 'string' ? nx.react : (!nx && idx === readItems.length - 1 ? readLive : ''); // 답이 끝나기 전에는 대화 기록에서 찾은 반응(readLive)
-      wrap.append(readBarEl(readCurId + '|q:' + wrap.dataset.q, full, mr, text || parts.pastes.map((p) => p.text).join('\n\n')));
+      wrap.append(readBarEl(readCurId + '|q:' + wrap.dataset.q, parts.xs ? parts.xs.raw : full, mr, text || parts.pastes.map((p) => p.text).join('\n\n')));
       if (idx === readItems.length - 1) wrap.append(readSumSlot()); // 마지막 질문이 중단됐으면 그 아래에 접힌 요약 한 줄
       return wrap;
     }

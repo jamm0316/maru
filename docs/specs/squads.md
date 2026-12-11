@@ -76,7 +76,7 @@
 - 명령: `squads.py json|meta|list|catalog [--json]|use <slug>...|--none|--default|session-agent <slug>|check [--json] <폴더>|install <폴더> [--replace] [--ack-warnings] [--expect-digest <sha256>]|remove [--proposal] <slug>|propose <폴더>`. `maru squad` 는 이 중 `list|catalog|use|check|install|remove` 만 연다.
 - 환경 변수: `MARU_DATA`, `MARU_LANG`, `MARU_SQUADS_BUILTIN`, `MARU_SQUADS_BUILTIN_EN`, `MARU_SQUAD_PROPOSALS`, `MARU_SKILLS_DIR`(시험용 위치 바꾸기), `MARU_NO_SQUADS`, `MARU_CHILD_SQUAD`.
 - 언어는 `MARU_LANG` > `data/profile.json` 의 `lang` > ko 순으로 정한다(`lib.sh` 와 같은 규칙).
-- 내장: `dev`(총괄 + `explore`, `impl`, `review`), `research`(총괄 + `search`, `verify`), `plan`(총괄 + `survey`, `advise`), `design`(총괄 + `survey`, `advise`, `build`), `marketing`(총괄 + `market`, `strategy`, `copy`, `check`), `sales`(총괄 + `prospect`, `deal`, `pitch`), `analysis`(총괄 + `explore`, `analyze`, `review`), `writing`(총괄 + `research`, `draft`, `edit`), `biz`(총괄 + `market`, `numbers`, `verify`, `advise`). 기본 켜짐은 앞의 네 개다.
+- 내장: `dev`(총괄 + `explore`, `impl`, `review`), `research`(총괄 + `search`, `verify`), `plan`(총괄 + `ref`, `survey`, `advise`), `design`(총괄 + `ref`, `survey`, `advise`, `build`), `marketing`(총괄 + `ref`, `market`, `strategy`, `copy`, `check`), `sales`(총괄 + `prospect`, `deal`, `pitch`), `analysis`(총괄 + `explore`, `analyze`, `review`), `writing`(총괄 + `research`, `draft`, `edit`), `biz`(총괄 + `market`, `numbers`, `verify`, `advise`). 기본 켜짐은 앞의 네 개다.
 
 ## 시험
 - `scripts/test-squads.sh`: JSON 모양, 이름 규칙, 거부 사례, 개인 우선, 96KB 상한, 위험 신호, `install`·`remove`·`propose`, `maru-claude.sh` 의 `--agents`·`--agent` 배선(가짜 `claude` 가 인자만 기록), 내장 스쿼드 검증, `reflect.sh` 의 제안 처리.
