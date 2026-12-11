@@ -96,7 +96,7 @@
 |---|---|
 | 답을 기다림 | .ws .sb.waiting, .ws .sb.waiting::after, .read-term-btn.wait(.read-term-dot 포함) |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
-| 안 읽음(얼굴 둘레, 줄 바탕색 틈 2px 밖의 2px --accent2 고리. 사용자가 정했다) | .ws.unread .dog |
+| 안 읽음(얼굴 둘레, 줄 바탕색 틈 2px 밖의 2px --or 고리. 디자인팀 투표 3:0, 2026-12-11) | .ws.unread .dog |
 | 승인 대기 | .read-menu.perm |
 
 예외: 답변 화면의 단추(.read-sb)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 보라 대신 --soft 를 쓴다.
