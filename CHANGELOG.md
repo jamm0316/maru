@@ -6,7 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-Planned as 1.6.0. Maru becomes something you hand work to and talk with, not a dashboard to watch.
+## [1.6.0] - 2026-12-11
+
+Maru becomes something you hand work to and talk with, not a dashboard to watch.
 
 ### Added
 - New layout: the conversation sits in the middle of the window, and everything else becomes widgets beside it. Drag a widget between others, change its size, or fold it into a chip. The chat can sit left, center or right, and it grows when the window grows. "Reset layout" in the user menu puts it all back.
@@ -259,7 +261,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/jamm0316/maru/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/jamm0316/maru/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/jamm0316/maru/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/jamm0316/maru/compare/v1.2.0...v1.3.0
