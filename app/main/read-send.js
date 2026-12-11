@@ -383,6 +383,21 @@ function screenFailLog(reason, why, snap) {
     fs.appendFileSync(f, head + '\n' + ls.map((x) => '  | ' + x).join('\n') + '\n', { mode: 0o600 });
   } catch { /* 기록 실패는 보내기 결과에 영향을 주지 않는다 */ }
 }
+// 답변 짜임(live-surface.md R21)의 판정을 data/logs/reveal.log 에 한 줄씩 남긴다(맥 실제 앱에서 짜임이 왜 안 걸렸는지 보기 위해). 렌더러가 보낸 글은 정해진 낱말·숫자만 남긴다. 시험·가짜 모드는 쓰지 않는다. 50KB 넘으면 .1 로 돌린다
+let revealLogMin = 0; let revealLogN = 0;
+ipcMain.on('read:diag', (e, line) => {
+  if (!SYS.fromMain(e) || typeof line !== 'string' || !ROOT || !PERSIST || TEST_UI || FAKE_TALK) return;
+  const now = Date.now(); const m = Math.floor(now / 60000); if (m !== revealLogMin) { revealLogMin = m; revealLogN = 0; } if (++revealLogN > 30) return; // 1분에 30줄까지
+  const safe = line.slice(0, 160).replace(/[^\w .=:-]/g, '?');
+  try {
+    const dir = path.join(ROOT, 'data', 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const f = path.join(dir, 'reveal.log');
+    let st = null; try { st = fs.lstatSync(f); } catch { st = null; }
+    if (st && !st.isFile()) return;
+    if (st && st.size > 50000) fs.renameSync(f, f + '.1');
+    fs.appendFileSync(f, new Date(now).toISOString() + ' ' + safe + '\n', { mode: 0o600 });
+  } catch { /* 기록 실패는 화면에 영향을 주지 않는다 */ }
+});
 // 코드 블록의 복사 단추: 발신 창을 확인하고 글(20만 자 이하)만 클립보드에 쓴다
 // 사용자가 답변에 반응을 달거나 뗐다(reading-view R47): data/state/feedback.jsonl 에 한 줄 덧붙인다. 세션 id 는 main 이 가진 값만 쓴다. 넘치면 .1 로 한 번 돌린다
 ipcMain.handle('read:react', (e, id, at, emoji) => {

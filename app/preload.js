@@ -127,6 +127,7 @@ contextBridge.exposeInMainWorld('maru', {
     return ipcRenderer.invoke('read:send', a);
   },
   readSendQueued: (id) => ipcRenderer.invoke('read:send-queued', String(id).slice(0, 64)), // 이미 대기열에 있는 글을 지금 보낸다(R49, Ctrl+X Ctrl+S 만). 판정은 main 이 한다
+  readDiag: (line) => ipcRenderer.send('read:diag', String(line).slice(0, 200)), // 답변 짜임 판정 한 줄을 data/logs/reveal.log 에 남긴다(live-surface.md R21)
   readReact: (id, at, emoji) => ipcRenderer.invoke('read:react', id, at, emoji), // 사용자가 답변에 단 반응을 회고용 기록에 남긴다(reading-view R47)
   readCopy: (text) => ipcRenderer.invoke('read:copy', typeof text === 'string' ? text.slice(0, 200000) : ''), // 코드 블록의 복사 단추: 글을 클립보드에 넣는다
   readRestart: (id, mode) => ipcRenderer.invoke('read:restart', { id: String(id).slice(0, 64), mode: mode === 'resume' ? 'resume' : mode === 'new' ? 'new' : '' }), // 읽기 화면: 세션이 끝난 뒤 다시 시작. 세션 id 는 보내지 않는다(main 이 가진 값만 쓴다)

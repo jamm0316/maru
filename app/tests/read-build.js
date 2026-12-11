@@ -14,6 +14,17 @@ t('buildPhase: 30초 넘으면 long, 도는 도구가 없고 신호가 15초 넘
   assert.strictEqual(p({ lastSignalAt: 0 }).quiet, false); // 신호를 모르면 조용하다고 하지 않는다
   for (const v of [null, undefined, 5, {}, { now: NaN }]) assert.deepStrictEqual(L.buildPhase(v), { long: false, quiet: false, quietLong: false, quietSec: 0 });
 });
+t('revealSeenStep·revealVerdict: 캔버스를 본 시간을 질문(턴)별로 모으고, 1.5초 넘게 본 그 턴의 답변만 짠다(R21)', () => {
+  let s = null; s = L.revealSeenStep(s, 'w', '100', 0, 160); assert.strictEqual(s.ms, 0); assert.strictEqual(s.h, 160);
+  assert.strictEqual(L.revealVerdict(s, 'w', '100', 100), 'short');
+  s = L.revealSeenStep(s, 'w', '100', 1000, 0); s = L.revealSeenStep(s, 'w', '100', 2000, 150); assert.strictEqual(s.ms, 2000); assert.strictEqual(s.h, 150);
+  assert.strictEqual(L.revealVerdict(s, 'w', '100', 9000), 'ok', '마지막으로 본 뒤 7초가 지나도 같은 턴이면 짠다(훅이 늦게 써도)');
+  assert.strictEqual(L.revealVerdict(s, 'w', '100', 2000 + L.REVEAL_STALE_MS + 1), 'stale');
+  assert.strictEqual(L.revealVerdict(s, 'x', '100', 2500), 'other-ws'); assert.strictEqual(L.revealVerdict(s, 'w', '200', 2500), 'other-turn'); assert.strictEqual(L.revealVerdict(null, 'w', '100', 0), 'unseen');
+  const g = L.revealSeenStep(L.revealSeenStep(null, 'w', '1', 0, 160), 'w', '1', 60000, 0); assert.strictEqual(g.ms, 2000, '숨었다 다시 보인 틈은 2초까지만 센다');
+  assert.strictEqual(L.revealSeenStep(s, 'w', '300', 3000, 160).ms, 0, '새 질문이면 처음부터');
+  assert.strictEqual(L.revealSeenStep(s, '', '100', 3000, 1), s, '작업 공간·질문을 모르면 그대로');
+});
 t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으면 -1. 파문 4 상한', () => {
   const all = L.BUILD_COLS * L.BUILD_ROWS; assert.strictEqual(all, 24);
   assert.strictEqual(L.buildCellPick([], () => 0), 0);
@@ -69,10 +80,12 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   const rv = srcText('renderer/renderer-read.js') + srcText('renderer/renderer-core.js');
   assert.ok(/function readRevealCheck\(hidden\)/.test(rv) && rv.includes("readRevealCheck(false);") && rv.includes("readRevealCheck(true); return;"), '답변 짜임은 렌더 끝에서만 판정한다(live-surface.md R21)');
   assert.ok(/if \(readRevealLastId !== readCurId\) \{[^\n]*return; \}/.test(rv), '작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다');
-  assert.ok(/arm\.id !== readCurId \|\| Date\.now\(\) - arm\.at > 5000 \|\| arm\.at - arm\.since < 1500\) return;/.test(rv), '캔버스를 본 적이 없는 답변은 그대로 놓는다');
+  assert.ok(rv.includes("const verdict = Lib.revealVerdict(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now())") && rv.includes("if (verdict !== 'ok')"), '캔버스를 이 턴에 본 적이 없는 답변은 그대로 놓는다(턴으로 묶는다)');
+  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
   assert.ok(rv.includes("readRevealing.key === ik && readRevealing.node.parentNode === readList"), '짜이는 중에는 같은 답변 노드를 둔다');
-  assert.ok(core.includes('readRevealArm = { id: readCurId, at: now, since: keep ? readRevealArm.since : now, h: readBuildEl.offsetHeight }'), '캔버스가 보일 때 높이를 적는다');
-  assert.ok(core.includes('function readReset() { readRevealStop(false);') && /if \(!wrap\.isConnected\) \{ readRevealStop\(false\); return; \}/.test(core), '작업 공간을 옮기거나 노드가 떼어지면 멈춘다');
+  assert.ok(core.includes("if (!readBuildEl.hidden && !readActEl.hidden && document.visibilityState === 'visible') readRevealSeen = Lib.revealSeenStep(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now(), readBuildEl.offsetHeight);"), '캔버스가 보이는 동안 그 질문의 시간과 높이를 모은다');
+  assert.ok(srcText('preload.js').includes("readDiag: (line) => ipcRenderer.send('read:diag'") && srcText('main/read-send.js').includes("ipcMain.on('read:diag'") && srcText('main/read-send.js').includes("'reveal.log'"), '짜임 판정을 reveal.log 에 남긴다');
+  assert.ok(core.includes('function readReset() { readRevealStop(false); readRevealPend = null; readRevealLastId = null; readRevealSeen = null;') && core.includes("if (!wrap.isConnected) { readRevealStop(false, 'detached'); return; }"), '작업 공간을 옮기거나 노드가 떼어지면 멈춘다');
   assert.ok(/wrap\.style\.transition = 'height ' \+ G \+ 'ms [^']*'; wrap\.style\.height = H \+ 'px';/.test(core), '캔버스 높이에서 실제 높이로 커진다');
   assert.ok(rv.includes('n.dataset.ik === key') && rv.includes('wrap.dataset.ik = ik'), '그 답변의 노드에만 건다');
   assert.ok(/\.read-reveal-grid,\.read-reveal-ol\{display:none\}/.test(css), '움직임을 줄이면 격자·윤곽 없음');
