@@ -225,7 +225,7 @@
     if (req === d.key) return;
     d.key = req;
     const full = !r || !r.ok; // 자리가 모자라거나 칼럼 위: 마지막으로 가능했던 자리에 머문다
-    if (full !== d.full) { d.full = full; if (full) { wgSay(T('wg.nofit')); if (r) wgFlashNote(T('wg.nofit')); } // 칼럼 위(r 없음)는 알리지 않고, 자리가 모자랄 때만 보이게 알린다 }
+    if (full !== d.full) { d.full = full; if (full) { wgSay(T('wg.nofit')); if (r) wgFlashNote(T('wg.nofit')); } } // 칼럼 위(r 없음)는 보이게 알리지 않고, 자리가 모자랄 때만 안내를 띄운다
     if (r && r.ok) { d.cand = r.layout; wgPass(); }
   }
   function wgUp(e, cancel) {
