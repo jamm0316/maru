@@ -162,10 +162,10 @@ SQ() { run_env "$@" -- "$REAL_PY" -I "$REPO/scripts/squads.py" "${SQARGS[@]}"; }
 SQARGS=(json); JEN=$(SQ MARU_LANG=en); JKO=$(SQ MARU_LANG=ko)
 checkall "en: 영어 머리말·영어 총괄 본문, 한국어 머리말 없음" has "$JEN" 'Squad fixed rules' '&&' has "$JEN" 'End of fixed rules' '&&' has "$JEN" 'You are the development squad lead' '&&' hasnt "$JEN" '스쿼드 고정 규칙' '&&' hasnt "$JEN" '너는 개발 스쿼드 총괄이다'
 checkall "ko: 한국어 머리말·본문 그대로, 영어 머리말 없음" has "$JKO" '스쿼드 고정 규칙' '&&' has "$JKO" '너는 개발 스쿼드 총괄이다' '&&' hasnt "$JKO" 'Squad fixed rules'
-check "에이전트 이름 집합이 ko/en 에서 동일(총괄·팀원 14 + 세션 진입점 4)" "$REAL_PY" -I -c '
+check "에이전트 이름 집합이 ko/en 에서 동일(총괄·팀원 16 + 세션 진입점 4)" "$REAL_PY" -I -c '
 import json, sys
 a, b = json.loads(sys.argv[1]), json.loads(sys.argv[2])
-sys.exit(0 if sorted(a) == sorted(b) and len(a) == 18 and sum(k.endswith("-session") for k in a) == 4 else 1)' "$JEN" "$JKO"
+sys.exit(0 if sorted(a) == sorted(b) and len(a) == 20 and sum(k.endswith("-session") for k in a) == 4 else 1)' "$JEN" "$JKO"
 check "en JSON 도 96KB 이하" [ "${#JEN}" -lt 98304 ]
 # 영어 변형이 없는 slug 는 한국어 내장을 그대로 쓴다
 mkdir -p "$T/b/onlyko" "$T/b-en/dev"

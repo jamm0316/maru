@@ -804,7 +804,7 @@ exit 0
 EOS
 chmod +x "$T/stub/claude"
 WR=$R/scripts/maru-claude.sh; SO=$T/argv.out
-wrap_in() { local d=$1; shift; rm -f "$SO" "$SO.sv"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
+wrap_in() { local d=$1; shift; rm -f "$SO" "$SO.sv"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
 # $1 = talk 훅이 있어야 하는지(yes|no). UserPromptSubmit·Stop 에만 있고, 상태 훅은 그대로 첫 항목.
 talk_check() { "$REAL_PY" -I -c '
 import json, shlex, sys
@@ -840,7 +840,7 @@ wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "저장소 밖(공�
 check "나머지 상태 훅은 그대로 8종" "$REAL_PY" -I -c '
 import json,sys
 a=[x.decode() for x in open(sys.argv[1],"rb").read().split(b"\0")[:-1]]
-d=json.loads(a[1]); assert sorted(d["hooks"])==sorted(["UserPromptSubmit","PreToolUse","PostToolUse","Stop","StopFailure","Notification","SubagentStart","SubagentStop","SessionStart","PreCompact"])
+d=json.loads(a[1]); assert sorted(d["hooks"])==sorted(["UserPromptSubmit","PreToolUse","PostToolUse","Stop","StopFailure","Notification","SubagentStart","SubagentStop","SessionStart","PreCompact","PreModelSwitch"])
 assert all("talk-log" not in x["command"] for x in d["hooks"]["StopFailure"][0]["hooks"])' "$SO"
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_TALK_LOG=1; check "MARU_NO_TALK_LOG=1: talk-log 훅이 빠지고 상태 훅은 남음" talk_check no
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_NO_TALK_LOG=0; check "MARU_NO_TALK_LOG=0: 붙음" talk_check yes
@@ -884,7 +884,7 @@ rm -f "$SP"; mkdir "$SP"; wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; 
 rmdir "$SP"; rm -f "$SP.bak"; cp "$REPO/prompts/read-surface.md" "$SP"
 # 사용자가 넘긴 인자: wrap_in 은 "$@" 를 환경 앞부분에 쓰므로 여기서는 직접 실행한다
 WA_ENV=
-wrap_args() { local d=$1; shift; rm -f "$SO" "$SO.sv"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" MARU_APP_SESSION=outside-12345 $WA_ENV bash "$WR" "$@" ) >/dev/null 2>&1; }
+wrap_args() { local d=$1; shift; rm -f "$SO" "$SO.sv"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$SO" MARU_APP_SESSION=outside-12345 $WA_ENV bash "$WR" "$@" ) >/dev/null 2>&1; }
 # claude 가 받은 MARU_SURFACE 값(없으면 UNSET)
 sv_is() { [ "$(cat "$SO.sv" 2>/dev/null)" = "$1" ]; }
 wrap_args "$T/out side" --append-system-prompt "내 지시"; checkall "사용자가 --append-system-prompt 를 줌: 한 번만(사용자 값) 나옴" [ "$(sp_count)" = 1 ] '&&' [ "$(sp_value)" = "내 지시" ]

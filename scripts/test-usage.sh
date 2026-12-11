@@ -131,7 +131,7 @@ exit 0
 EOS
 chmod +x "$T/stub/claude"
 WR=$R/scripts/maru-claude.sh; SO=$T/argv.out
-wrap_in() { local d=$1; shift; rm -f "$SO"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
+wrap_in() { local d=$1; shift; rm -f "$SO"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
 settings_check() { "$REAL_PY" -I -c '
 import json, shlex, sys
 a = [x.decode() for x in open(sys.argv[1], "rb").read().split(b"\0")[:-1]]
@@ -140,9 +140,9 @@ d = json.loads(a[1])
 sl = d["statusLine"]
 assert sl["type"] == "command" and shlex.split(sl["command"]) == [sys.argv[2]], sl
 assert (sys.argv[3] == "hooks") == ("hooks" in d), sorted(d)
-if "hooks" in d: assert len(d["hooks"]) == 10
+if "hooks" in d: assert len(d["hooks"]) == 11
 ' "$SO" "$R/scripts/usage-status.sh" "$1"; }
-wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "저장소 밖(공백 폴더): 유효한 JSON, statusLine + 훅 10종" settings_check hooks
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345; check "저장소 밖(공백 폴더): 유효한 JSON, statusLine + 훅 11종" settings_check hooks
 wrap_in "$R" MARU_APP_SESSION=inroot-12345; check "저장소 루트: 유효한 JSON, statusLine 만(훅 없음)" settings_check none
 mkdir -p "$R/sub"; wrap_in "$R/sub" MARU_APP_SESSION=insub-12345; check "저장소 하위 폴더: statusLine + 훅" settings_check hooks
 wrap_in "$R" ; check "MARU_APP_SESSION 없음: 인자 없음" [ ! -s "$SO" ]

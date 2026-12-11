@@ -547,7 +547,7 @@ exit 0
 EOS
 chmod +x "$T/stub/claude"
 WR=$R/scripts/maru-claude.sh; SO=$T/argv.out
-wrap_in() { local d=$1; shift; rm -f "$SO" "$SO.ask" "$SO.pub"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
+wrap_in() { local d=$1; shift; rm -f "$SO" "$SO.ask" "$SO.pub"; ( cd "$d" && env -i HOME="$T/home" PATH="$T/stub:$BASEPATH" MARU_PATH_PREFIX= MARU_TOOL_DIRS="$PYDIR" MARU_DATA="$R/data" MARU_HOME="$R" MARU_NO_SQUADS=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$SO" "$@" bash "$WR" ) >/dev/null 2>&1; }
 ask_env() { [ "$(cat "$SO.ask" 2>/dev/null)" = "$1" ]; }
 pub_env() { [ "$(cat "$SO.pub" 2>/dev/null)" = "$1" ]; }
 no_ask_hook() { ! tr '\0' '\n' < "$SO" | grep -q ask-hook; }
