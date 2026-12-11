@@ -6,9 +6,9 @@ English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
 **Many agents. One conversation.**
 
-Maru is a chief of staff for your agents. It hands the work out, remembers who did what, and answers you as one. It is a macOS desktop app (Electron, with shell and Python scripts underneath) that runs Claude Code, so it works on the Claude subscription you already have. No extra API keys.
+Maru is a personal assistant you hand work to. Tell it what you need in plain words, and it hands the work to the right agents, remembers who did what, and brings it back sorted. It is a macOS desktop app (Electron, with shell and Python scripts underneath) that runs Claude Code, so it works on the Claude subscription you already have. No extra API keys. You don't need to know the terminal.
 
-[![Maru in use, a short film. Click to play.](site/assets/poster.png)](site/assets/maru-promo.mp4)
+![The Maru window: one conversation in the middle, widgets at the sides.](site/assets/screens/home-dark-en.webp)
 
 ## Try saying
 
@@ -20,10 +20,22 @@ Maru is a chief of staff for your agents. It hands the work out, remembers who d
 
 ## What you get
 
+- **Just say it. Watch it take shape.** An empty workspace opens with one input box and a few examples to press. While Maru works, the answer builds up in front of you, and the files it made open right in the app.
 - **You talk to one. It handles the rest.** Give Maru the job. With your go-ahead, it opens a session for the project under itself. The session does the work and reports back, and Maru answers you as one, with a single question when a judgment call is yours.
 - **Ask once. It's there.** "What did we decide about the release notes?" Maru answers with the decision, the day and the project. No digging through old sessions.
 - **Start every morning already caught up.** Todos, projects and yesterday's journal are filled in before you type a word, from every folder you worked in.
 - **It gets better at your work.** When you do the same thing a third time, Maru offers to turn it into a skill. You approve, and next time it takes one line.
+
+## What's new in 1.6
+
+- **The conversation is the center.** The chat sits in the middle of the window. Workspaces, todos, projects, squads and the rest become widgets beside it. Move them, resize them, or fold them into chips.
+- **A start screen for the first sentence.** An empty workspace shows a greeting, a large input box and four example requests. Press one and it goes out at once.
+- **See the work take shape.** While Maru works, the answer screen builds up part by part on a blueprint canvas.
+- **Files you can open.** The files Maru made are listed in one place, with a preview for Markdown, CSV, PDF and Office files.
+- **Fix a memory by talking.** Pick a memory and tell Maru how to change it. You can undo it.
+- **Black and white.** Black with deep purple, or a neutral gray white mode. Follow the system or pick one.
+
+The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it works
 
@@ -149,6 +161,8 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 ## Docs
 
 The full operator manual is [docs/manual.md](docs/manual.md). A [Korean version](docs/manual.ko.md) is also available. It covers the CLI (`maru doctor`, `maru status` and others), settings, squads, the optional Telegram bridge, and the permission model.
+
+Design notes and research behind Maru (the 1.6 layout, the live reading view, the memory structure and others) are on the [wiki](https://github.com/jamm0316/maru/wiki).
 
 ## Contributing
 
