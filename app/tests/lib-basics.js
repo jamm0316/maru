@@ -1785,7 +1785,7 @@ t('새 시작 화면: startVisible 판정, startExamples 목록, 문구 짝, 화
   const main = srcText('main.js'); const ui = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main);
   assert.ok(ui && ui[1].includes("'start'")); assert.ok(/TEST_UI === 'start'\) return \{ show: true \}/.test(main));
   const rd = srcText('renderer/renderer.js'); assert.ok(/readTa\.value = T\(ex\.key\); readFitTa\(\); readSendNow\(\)/.test(rd), '예시는 입력창에 넣고 같은 보내기 함수를 부른다');
-  assert.ok(/startShown && r && r\.open && !wgUserOpen\.has\(id\)/.test(rd) && /wgShownNow\(d\.id\)/.test(rd));
+  assert.ok(!/wgUserOpen/.test(rd) && /const wgShownNow = \(id\) => !!\(wgRes\[id\] && wgRes\[id\]\.open\);/.test(rd) && /wgShownNow\(d\.id\)/.test(rd), '시작 화면에서도 저장된 위젯을 숨기지 않는다');
 });
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
   const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');

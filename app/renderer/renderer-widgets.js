@@ -20,8 +20,7 @@
     { id: 'usage', src: 'usage', title: () => T('wg.title.usage') },
   ];
   let wgLayout = Lib.layoutDefaults(); let wgStore = false; let wgGut = null; let wgRes = {}; let wgDrag = null; let wgNoteTimer = null;
-  const wgUserOpen = new Set(); // 이번 실행에서 사용자가 편 위젯: 새 시작 화면(reading-view R51) 동안은 이것만 보인다
-  const wgShownNow = (id) => !!(wgRes[id] && wgRes[id].open) && (!startShown || wgUserOpen.has(id));
+  const wgShownNow = (id) => !!(wgRes[id] && wgRes[id].open); // 새 시작 화면(reading-view R51)에서도 저장된 배치대로 보인다(작업 공간을 새로 만들어도 위젯이 사라지지 않는다)
   const wgScroll = { L: 0, R: 0 }; const wgScrollMax = { L: 0, R: 0 }; const wgScrollEnd = { L: 0, R: 0 }; const wgBars = {}; let wgScrollT = 0; // 영역별 세로 스크롤(위젯이 영역 높이를 넘치면 아래로 이어지고 휠로 내린다)
   let wgLayer = null; let wgPh = null; let wgPhL = null; let wgCells = null; let wgMenu = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
   const wgEff = () => { const lay = { v: 3, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; } return lay; }; // 내용이 없는 위젯은 닫힌 것으로 본다
@@ -46,9 +45,7 @@
   function wgToggle(id) {
     if (!wgGut) return;
     const s = wgLayout.w[id]; const r = wgRes[id];
-    if (startShown && r && r.open && !wgUserOpen.has(id)) { wgUserOpen.add(id); wgPass(); return; } // 시작 화면에서 가려진 위젯은 칩을 누르면 편다(저장값 open 은 그대로)
-    if (r && r.open) { wgUserOpen.delete(id); s.open = false; wgSave(); wgPass(); return; }
-    wgUserOpen.add(id);
+    if (r && r.open) { s.open = false; wgSave(); wgPass(); return; }
     const at = Lib.layoutPlaceNew(wgEff(), id, wgGut); // 저장된 자리·크기(접힘 포함)로 먼저, 안 되면 저장된 영역의 맨 끝에 첫 허용 단계로, 넘치면 다른 영역
     if (!at) { wgFlashNote(T('wg.nospace')); return; } // 저장값은 바꾸지 않는다(자동 접힘 위젯은 창이 넓어지면 원래 자리로 펴져야 한다)
     s.open = true; wgAdopt(at.layout); wgSave(); wgPass(); wgReveal(id); // 영역 아래 끝에 놓였으면 보이게 내린다
@@ -179,7 +176,7 @@
     colsEl.classList.toggle('prev-left', wgGut.pos === 'R');
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
-      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R')) && wgShownNow(d.id); // 시작 화면이면 사용자가 편 것만. 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
+      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R')) && wgShownNow(d.id); // 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
