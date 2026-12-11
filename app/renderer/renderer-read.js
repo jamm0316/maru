@@ -533,7 +533,7 @@
     for (const w of want) {
       let n = have.get(w.key);
       if (n && w.kids) w.kids(n);
-      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (w.kids) w.kids(m); n = m; }
+      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (fade && !n && m.classList) m.classList.add('read-live-in'); if (w.kids) w.kids(m); n = m; } // 갱신 중에 처음 놓이는 부품은 짜임 연출 한 번(live-surface.md R9). 있던 노드 교체는 아이콘 페이드만
       out.push(n);
     }
     const keep = new Set(out); for (const c of Array.from(parent.children)) if (!keep.has(c)) c.remove();
@@ -585,16 +585,18 @@
   function readLiveTurnEl(at) { // readRender 가 그 턴의 자리에 넣을 상자(없으면 null)
     const t = readLiveSurf.find((x) => x.at === at);
     if (!t) return null;
-    const r = readLiveRootFor(at); readLiveFill(r, t.snap, false, at); return r;
+    const r = readLiveRootFor(at); const fresh = readLiveFresh.delete(at); readLiveFill(r, t.snap, fresh, at); return r; // 새 턴의 첫 서피스는 짜임 연출(fresh). 처음 연 화면은 연출 없이
   }
+  const readLiveFresh = new Set(); // 이미 열려 있던 화면에 새로 생긴 턴의 질문 시각(readRender 가 그릴 때 한 번 쓰고 비운다)
   function readLiveSet(raw) { // talk:get 의 surf 를 받는다. 턴 목록이 같으면 상자 안만 맞추고, 달라지면 readRender 로 자리를 다시 정한다
     const arr = Array.isArray(raw) ? raw.filter((x) => x && typeof x === 'object' && Number.isFinite(x.at) && x.snap && Array.isArray(x.snap.surfaces)).slice(-20) : [];
     const sig = JSON.stringify(arr);
     if (sig === readLiveSig) return;
     const sameTurns = arr.length === readLiveSurf.length && arr.every((x, i) => x.at === readLiveSurf[i].at) && arr.every((x) => { const r = readLiveRoots.get(x.at); return r && r.isConnected; });
     const near = readEl.hidden ? false : readNearBottom();
-    readLiveSig = sig; readLiveSurf = arr;
-    if (!sameTurns) { readRender(); return; }
+    const prevFold = readLiveFold; readLiveFold = Lib.buildSigFold(readLiveFold, sig); // 처음 받은 값은 기준선: 신호로 세지 않고 시각도 올리지 않는다
+    const prevSurf = readLiveSurf; readLiveSig = sig; readLiveSurf = arr; if (readLiveFold.n !== prevFold.n) readLiveChangedAt = Date.now(); // 서피스가 바뀐 것도 일이 움직인 신호다(작업 중 칸의 조용함 판정)
+    if (!sameTurns) { readLiveFresh.clear(); if (prevFold.base) for (const x of arr) if (!prevSurf.some((q) => q.at === x.at)) readLiveFresh.add(x.at); readRender(); readLiveFresh.clear(); return; }
     for (const x of arr) { try { readLiveFill(readLiveRoots.get(x.at), x.snap, true, x.at); } catch (e) { /* 이 턴만 건너뛴다 */ } }
     if (near) readBody.scrollTop = readBody.scrollHeight;
   }
