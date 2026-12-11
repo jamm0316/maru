@@ -55,7 +55,8 @@
 - R41. 행동 단서(`act:*`)는 기억의 설명(지킬 사실 한 문장)이 그 행동을 말할 때만 붙인다. 이전 스크립트는 How to apply 를 보지 않고, 회고 지시문은 지나가듯 나온 낱말로 붙이지 않게 한다.
 - R42. 변경분 훅(`ctxdelta.py`)이 세션에 실제로 넣은 항목(`compose` 가 돌려준 목록) 중 결정·기억 바뀜·일지 결정·결정 후보 넷이 하나 이상이고 상태 파일이 있었을 때(resume 전체 덤프·색인 줄·검색 블록만 있는 턴은 제외), `data/state/app/<session_id>.talk.jsonl` 이 이미 있으면(앱이 띄운 세션) 표지 한 줄 `{"v":1,"at":<초>,"role":"mark","kind":"relay","items":[{"k":"decision|memory|journal|candidate","t":"…"}],"more":n}` 을 `O_WRONLY|O_APPEND|O_NOFOLLOW`, 정규 파일 확인 뒤 한 번의 write 로 덧붙인다. 파일이 없거나 64MB 를 넘으면 하지 않는다(줄이기는 `talk-log.sh` 몫). `items` 는 8개까지(넘는 수는 `more`), `t` 는 `neutralize_body`·`defang_angle` 을 거친 한 줄 200자 이하이며 결정 후보는 안내 머리 없이 문장만 쓴다. 어떤 오류도 삼키고 훅의 출력과 종료 코드 0 은 그대로다.
 - R43. 회고·새벽 정리의 실패 알림(`fail_bump`·`notify_fail`)은 실패를 종류로 나눈다. `env`(도구 실행 불가·기억 폴더 계산 실패)와 `auth`(모델이 0 아닌 값으로 끝나고 출력이 `AUTH_ERR_RE` 와 맞음; 시간 초과 142 는 제외)는 첫 실패에서, 그 밖은 2번째 연속 실패에서 한 번 알린다. 알림 표지(`fail.<이름>.notified`)에는 알린 종류를 적고, `env`·`auth` 는 앞서 다른 종류로 알렸어도 한 번 더 알린다. 로그인 만료 문구(`claude auth login`)는 `auth` 일 때만 쓰고, 마지막 결과 코드는 `login` 이다. 기억 검사 거부(`rejected`)는 횟수만 세고 `notify_fail` 을 내지 않는다(R22 의 `notify_rejected` 가 까닭을 알린다). 그 밖의 실패 알림은 되돌림 까닭 한 줄(120자 이하)과 로그 위치를 보인다.
-- R44. 기억 보기의 「말로 고치기」는 `scripts/mem-edit.sh edit <파일.md>`(지시는 표준입력, 2000자 이하)다. 회고와 같은 잠금 `lock.d`(못 얻으면 12)·스냅샷·검사 순서(sources 접기 → verified 정리 → 상시 규칙 → `MEMORY.md` 줄이기 → `mem_validate`)를 쓴다. 모델(`sonnet`, 180초)은 기억 폴더를 읽고, 고르는 파일과 색인 파일만 고칠 수 있다. 바뀐 경로가 그 파일 밖이거나 색인 변경이 `(<파일>)` 줄 밖이면 되돌린다(11). 바뀐 것이 없으면 10. 성공하면 이력 저장소에 `mem-edit:` 로 커밋하고 직전 1건의 되돌리기 자료를 `data/state/mem-edit/` 에 둔다. `undo` 는 그 뒤 파일·색인이 다시 바뀌지 않았을 때만 되돌린다. 앱(`memories:edit`·`memories:undo`)은 slug 를 main 의 기억 목록과 대조하고 한 번에 하나만 돌린다.
+- R44. 기억 보기의 「말로 고치기」는 `scripts/mem-edit.sh edit <파일.md>`(지시는 표준입력, 2000자 이하)다. 회고와 같은 잠금 `lock.d`(못 얻으면 12)·스냅샷·검사 순서(sources 접기 → verified 정리 → 상시 규칙 → `MEMORY.md` 줄이기 → `mem_validate`)를 쓴다. 모델(`sonnet`, 180초)은 기억 폴더를 읽고, 고르는 파일과 색인 파일만 고칠 수 있다. 바뀐 경로가 그 파일 밖이거나 색인 변경이 `(<파일>)` 줄 밖이면 되돌린다(11). 바뀐 것이 없으면 10(지시가 질문이면 모델은 고치지 않고 `답:` 으로 시작하는 답을 내고, 화면은 그것을 「답」으로 보인다). 사전 검사에 걸리면 13 과 그 까닭을 낸다. 성공하면 이력 저장소에 `mem-edit:` 로 커밋하고 직전 1건의 되돌리기 자료를 `data/state/mem-edit/` 에 둔다. `undo` 는 그 뒤 파일·색인이 다시 바뀌지 않았을 때만 되돌린다. 앱(`memories:edit`·`memories:undo`)은 slug 를 main 의 기억 목록과 대조하고 한 번에 하나만 돌린다.
+- R45. 회고(`reflect.sh`, 사전 검사 앞)·새벽 정리(`dream.sh`, 스냅샷 앞)·말로 고치기(`mem-edit.sh`, 사전 검사 앞)는 잠금을 쥔 채 `mem_reconcile`(`memindex.py reconcile`, 모델 없음)로 전체 목록 `INDEX.txt` 를 기억 파일에 맞춘다. 대화 세션이 기억 파일을 직접 만들고 `INDEX.txt` 에 적지 않으면 사전 검사가 「INDEX.txt에 없음」으로 실패해 회고가 고쳐질 때까지 건너뛰기 때문이다. 있던 줄은 그대로 두고, 빠진 파일은 머리말로 줄을 만들어 끝에 더하고(줄 수·25KB 상한을 넘기면 더하지 않는다), `- [제목](없는.md)` 꼴 포인터 줄만 뺀다. 고치기의 `undo` 는 맞추지 않고 색인에서 그 기억의 줄만 되돌린다. `INDEX.txt` 가 없거나 링크면 하지 않는다. 바꾼 것은 이력 저장소에 `reconcile:` 로 커밋한다.
 
 ## 흐름
 회고(세션 종료):
@@ -107,6 +108,7 @@
 | mem-apply-journal | scripts/lib.sh | `apply_journal() {` | 일지 줄 검증·무해화·날짜 파일에 덧붙임 |
 | mem-apply-diary | scripts/lib.sh | `apply_diary() {` | 하루 회고 파일 검증·설치(날짜 선택은 `diary_days_text`) |
 | mem-usage-gate | scripts/lib.sh | `usage_gate() {` | `data/usage.json` 으로 모델 호출 여부 판정 |
+| mem-reconcile | scripts/lib.sh | `mem_reconcile() {` | 세션이 직접 만든·지운 기억 파일을 `INDEX.txt` 에 맞춘다(R45) |
 | mem-edit-ipc | app/main/inbox-setup.js | `// @MX:ANCHOR [mem-edit-ipc]` | 말로 고치기 IPC: slug 대조, `mem-edit.sh` 실행, 전/후 글 |
 | mem-edit-ui | app/renderer/memview.js | `// @MX:ANCHOR [mem-edit-ui]` | 기억 보기 아래 입력창, 결과 줄·바뀐 줄·되돌리기 |
 | mem-edit-diff | app/lib/memory-settings.js | `// @MX:ANCHOR [mem-edit-diff]` | 전/후 글에서 바뀐 줄만 뽑기(줄 단위 LCS, 상한) |
@@ -126,8 +128,7 @@
 - 기억 폴더(프로젝트 폴더 아래 `memory/`): `MEMORY.md`, 기억 `*.md`, `journal/YYYY-MM-DD.md`, `journal/archive/`, `archive/`(폐기된 기억), `diary/YYYY-MM-DD.md`.
 - `data/state/`: `<sid>.lines`, `<sid>.swept`, `<sid>.backoff`, `tick.<sid>`, `last.reflect`, `last.dream`(`epoch|결과|코드|until`), `dream.marker`, `lock.d`, `dream.lock.d`, `fail.*`.
 - `data/digests/`(7일 뒤 삭제), `data/stage/`, `data/skill-proposals/`, `data/squad-proposals/`, `data/history.git`, `data/logs/reflect.log`, `data/logs/dream.log`, `data/logs/mem-edit.log`, `data/state/mem-edit/`(직전 고침의 되돌리기 자료).
-- 환경 변수: `REFLECT_MODEL`, `REFLECT_TIMEOUT`, `DREAM_MODEL`, `DREAM_TIMEOUT`, `DREAM_MAX_SWEEP`, `MARU_SWEEP_HOURS`(1~720), `MARU_USAGE_GATE_5H`, `MARU_USAGE_GATE_7D`, `MARU_LANG`.
-- 내부 표지: `MARU_SWEEP`, `MARU_TICK_RUN`, `MARU_TICK_PRECOMPACT`.
+- 환경 변수: `REFLECT_MODEL`, `REFLECT_TIMEOUT`, `DREAM_MODEL`, `DREAM_TIMEOUT`, `DREAM_MAX_SWEEP`, `MARU_SWEEP_HOURS`(1~720), `MARU_USAGE_GATE_5H`, `MARU_USAGE_GATE_7D`, `MARU_LANG`. 내부 표지: `MARU_SWEEP`, `MARU_TICK_RUN`, `MARU_TICK_PRECOMPACT`.
 - 시험 훅: `REFLECT_FAKE_MODEL`, `DREAM_FAKE_MODEL`, `MEMEDIT_FAKE_MODEL` 은 `*_ALLOW_FAKE=yes-i-am-testing` 이 함께 있을 때만 `claude` 를 대신한다.
 - 글 정리 `textclean.py`: `strip_bad`, `safe_text`, `neutralize_body`, `looks_secret` 등. `lib.sh` 의 `python3 -I` 블록과 `session-context.sh`, `squads.py` 가 가져다 쓴다.
 
@@ -136,14 +137,12 @@
 - `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보 줄, 훅 등록.
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
 - `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`.
-- `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도.
+- `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도. `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
 - `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
 - `scripts/test-act.sh`: R33~R36(행동 단서 훅의 걸러내기·한 번만·권한 판정 없음·지연, 줄인 `MEMORY.md`·`INDEX.txt`, `mem_validate` 의 색인 대상, 주입 기록·망각·알림 한 줄, 시작 블록 범위 feedback 전부, 설치·해제).
 - `scripts/test-sections.sh`: R37(절 파일 형식·CLAUDE.md 요지·단서별 주입·한 번만·상한과 보류·SessionStart 초기화·폴더 밖 무주입·영어·심볼릭 링크 거부·act-cue 명령 단서·배포 경로)와 R38(짧은 지시는 직전 글로 채우고 맞장구는 채우지 않음).
 - `scripts/test-store.sh`: 시작 블록(핵심 묶음·범위 색인·상한·옛 형식 폴백), `maru remember` 검증과 수신함 이동, 이전 스크립트 미리보기.
-- `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금.
-- `scripts/test-memedit.sh`: R44(입력 거부, 고치기·되돌리기, 색인 줄, 허용 밖 변경·머리말 깨짐 되돌림, 모델 실패, 변경 없음, verified 제거, 잠금).
-- `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
+- `scripts/test-memedit.sh`: R44·R45(색인 맞춤, 사전 검사 까닭, 질문에 답, 입력 거부, 고치기·되돌리기, 색인 줄, 허용 밖 변경·머리말 깨짐 되돌림, 모델 실패, 변경 없음, verified 제거, 잠금).
 - 모두 가짜 모델 훅을 쓴다. 실제 `claude` 의 권한 허용 목록이 `Write` 를 어떻게 처리하는지는 시험이 못 본다.
 
 ## 이력

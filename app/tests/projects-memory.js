@@ -944,7 +944,7 @@ t('memories:edit/undo: 보낸 창 확인, slug 는 목록과 대조, 스크립�
   const mv = fs.readFileSync(path.join(APP_DIR, 'renderer', 'memview.js'), 'utf8');
   const ui = mv.slice(mv.indexOf('// @MX:ANCHOR [mem-edit-ui]'), mv.indexOf('// ---- 선택 ----'));
   assert.ok(ui.length > 0 && !/innerHTML|insertAdjacentHTML/.test(ui), '결과는 textContent(el)로만 그린다');
-  for (const k of ['mem.editable', 'mem.edit.ph', 'mem.edit.go', 'mem.edit.running', 'mem.edit.hint', 'mem.edit.done', 'mem.edit.none', 'mem.edit.failed', 'mem.edit.undo', 'mem.edit.more', 'mem.edit.diff', 'mem.edit.busy', 'mem.edit.gone', 'mem.edit.timeout', 'mem.edit.fail', 'mem.edit.noUndo', 'mem.edit.undone', 'mem.edit.tooLong', 'mem.edit.undoneSt']) {
+  for (const k of ['mem.editable', 'mem.edit.ph', 'mem.edit.go', 'mem.edit.running', 'mem.edit.hint', 'mem.edit.done', 'mem.edit.none', 'mem.edit.failed', 'mem.edit.undo', 'mem.edit.more', 'mem.edit.diff', 'mem.edit.busy', 'mem.edit.gone', 'mem.edit.timeout', 'mem.edit.fail', 'mem.edit.noUndo', 'mem.edit.undone', 'mem.edit.tooLong', 'mem.edit.undoneSt', 'mem.edit.answer']) {
     for (const lang of ['ko', 'en']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, `${lang} ${k}`);
   }
 });
