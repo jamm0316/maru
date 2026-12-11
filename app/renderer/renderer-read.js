@@ -526,17 +526,29 @@
     li.append(tx);
     return li;
   }
+  // 처음 놓이는 부품의 짜임 연출(live-surface.md R9): 실제 자리에 점선 윤곽과 실제 크기 「W × H」를 240ms 먼저 보이고, 내용이 320ms 에 걸쳐 채워지며 윤곽이 사라진다. 부품마다 40ms 씩 늦추되 300ms 까지. 움직임을 줄인 설정이면 윤곽 없이 바로 놓는다
+  let readLiveDraftN = 0; // 한 번 채울 때 처음 놓이는 부품의 순번(서피스가 여럿이어도 40ms 씩 이어진다)
+  function readLiveDraft(m, i) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dd = 240 + Math.min(i * 40, 300); m.classList.add('read-live-draft');
+    for (const c of Array.from(m.childNodes)) if (c.nodeType === 3 && c.textContent.trim()) { const sp = el('span', '', c.textContent); m.replaceChild(sp, c); } // 글만 있는 부품(note 등)도 떠오르게 글을 감싼다
+    for (const c of m.querySelectorAll('.read-live-in')) c.classList.remove('read-live-in'); // 안쪽 노드는 부품과 함께 채워진다 m.style.setProperty('--dd', dd + 'ms');
+    const ol = el('span', 'read-live-ol'); ol.setAttribute('aria-hidden', 'true'); const lab = el('span', ''); ol.append(lab); m.append(ol);
+    requestAnimationFrame(() => { const r = m.getBoundingClientRect(); if (r.width > 0) lab.textContent = Math.round(r.width) + ' × ' + Math.round(r.height); });
+    let gone = false; const end = () => { if (gone) return; gone = true; ol.remove(); m.classList.remove('read-live-draft'); m.style.removeProperty('--dd'); };
+    ol.addEventListener('animationend', end); ol.addEventListener('animationcancel', end); setTimeout(end, dd + 900); // 화면 밖이라 애니메이션이 안 끝나도 걷는다
+  }
   // 키 붙은 자식을 맞춘다: 직렬화 값(sig)이 그대로인 노드는 건드리지 않고, 바뀐 노드만 새로 만들어 바꾼다. 컨테이너(kids)는 노드를 두고 안쪽만 맞춘다
   function readLiveSync(parent, want, fade) {
     const have = new Map(); for (const c of Array.from(parent.children)) if (c._lk) have.set(c._lk, c);
-    const out = [];
+    const out = []; const inDraft = !!(parent.closest && parent.closest('.read-live-draft')); // 윤곽은 부품(p:)에만. 서피스 틀(s:)은 연출 없이, 그 밖의 새 노드(제목·항목)는 떠오름. 연출 중인 부품 안은 부품과 함께 채워진다
     for (const w of want) {
       let n = have.get(w.key);
       if (n && w.kids) w.kids(n);
-      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (fade && !n && m.classList) m.classList.add('read-live-in'); if (w.kids) w.kids(m); n = m; } // 갱신 중에 처음 놓이는 부품은 짜임 연출 한 번(live-surface.md R9). 있던 노드 교체는 아이콘 페이드만
+      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (w.kids) w.kids(m); if (fade && !inDraft && !n && m.classList) { if (w.key.startsWith('p:')) readLiveDraft(m, readLiveDraftN++); else if (!w.key.startsWith('s:')) m.classList.add('read-live-in'); } n = m; } // 갱신 중에 처음 놓이는 부품은 윤곽 → 채움 한 번(live-surface.md R9). 있던 노드 교체는 아이콘 페이드만
       out.push(n);
     }
-    const keep = new Set(out); for (const c of Array.from(parent.children)) if (!keep.has(c)) c.remove();
+    const keep = new Set(out); for (const c of Array.from(parent.children)) if (!keep.has(c) && !c.classList.contains('read-live-ol')) c.remove(); // 윤곽(연출 중)은 남긴다
     let cur = parent.firstChild;
     for (const n of out) { if (n === cur) cur = cur.nextSibling; else parent.insertBefore(n, cur); }
   }
@@ -544,6 +556,7 @@
   // @MX:SPEC docs/specs/live-surface.md
   const readLiveChkSeen = new Set(); // 살아 있는 서피스의 check 는 처음 그릴 때 한 번 펼친다(진행 상황이 보이게). 사용자가 접으면 그대로 둔다
   function readLiveFill(root, snap, fade, at) {
+    readLiveDraftN = 0;
     const surfs = snap && Array.isArray(snap.surfaces) ? snap.surfaces : [];
     const wantS = surfs.map((sf) => ({
       key: 's:' + sf.s, sig: 'c',
@@ -558,9 +571,9 @@
               make: () => { const d = el('div', 'read-live-steps'); return d; },
               kids: (pn) => {
                 if (!pn._k) { pn._k = true; pn.append(el('p', 'read-live-pt'), el('ul', 'read-live-list')); }
-                const tt = pn.firstChild; if (tt.textContent !== (p.title || '')) tt.textContent = p.title || '';
+                const tt = pn.querySelector(':scope > .read-live-pt'); if (tt.textContent !== (p.title || '')) tt.textContent = p.title || '';
                 tt.hidden = !p.title;
-                const ul = pn.lastChild; ul.setAttribute('role', 'list');
+                const ul = pn.querySelector(':scope > .read-live-list'); ul.setAttribute('role', 'list');
                 readLiveSync(ul, (Array.isArray(p.items) ? p.items : []).map((it) => ({ key: 'i:' + it.id, sig: JSON.stringify([it.state, it.label, it.note || '']), make: (f) => readLiveItemEl(it, f) })), fade);
               },
             });
