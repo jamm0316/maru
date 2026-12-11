@@ -266,7 +266,7 @@ t('읽기 화면 파일 놓기: 경로 글·받는 상태·분류·끼워 넣기
   const mainSrc = srcText('main.js'); const renSrc = srcText('renderer/renderer.js');
   const h = mainSrc.slice(mainSrc.indexOf("ipcMain.handle('read:drop-paths'"), mainSrc.indexOf("// ---- 원격 제어(Remote Control) 토글"));
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h) && /w\.id === S\.activeId/.test(h) && /w\.readOn === true/.test(h) && /!!w\.term/.test(h) && /lstatSync/.test(h) && /L\.readDropGate\(/.test(h) && /readDropStamps/.test(h), '판정은 순수 함수(readDropGate)가 하고 main 은 lstat 만 한다');
-  assert.ok(!/term\.write|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
+  assert.ok(!/term\.write|TUI\.write|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn|draft|buildDropPaste|buildDropText/.test(h), '터미널에 쓰지 않는다');
   assert.ok(renSrc.includes('window.maru.readDropPaths(id, others)') && renSrc.includes('Lib.readDropInsert(') && renSrc.includes('window.maru.readPasteBytes(id, new Uint8Array(await file.arrayBuffer()))'));
   assert.ok(/document\.execCommand\('insertText', false, r\.put\)/.test(renSrc) && /setRangeText\(r\.put, r\.at, r\.at/.test(renSrc) && /readDropPut\(r\); readNoteKey/.test(renSrc), '넣기는 되돌리기 기록에 남는 길');
   assert.ok(/im\.draggable = false/.test(renSrc) && /readEl\.addEventListener\('dragstart'/.test(renSrc));

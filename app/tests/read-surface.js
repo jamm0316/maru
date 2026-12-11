@@ -83,7 +83,7 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   assert.ok(main.includes("const RC_COMMAND = '\\x1b[200~/remote-control\\x1b[201~\\r';"), '고정 문장');
   const fn = main.slice(main.indexOf('function rcToggle('), main.indexOf("ipcMain.handle('rc:toggle'"));
   const snd = main.slice(main.indexOf('function rcSend('), main.indexOf('let rcConfirming'));
-  assert.strictEqual((snd.match(/term\.write\(/g) || []).length, 1); assert.ok(snd.includes('w.term.write(RC_COMMAND)') && snd.includes("markIn(w, 'rc')"));
+  assert.strictEqual((snd.match(/TUI\.write\(/g) || []).length, 1); assert.ok(snd.includes("TUI.write(w, RC_COMMAND, 'rc')"));
   assert.strictEqual((fn.match(/term\.write\(/g) || []).length, 0, 'rcToggle 는 rcSend 로만 쓴다'); assert.strictEqual((fn.match(/rcSend\(/g) || []).length, 2, '보통 길과 승인된 길');
   assert.ok(/L\.rcCanSend\(/.test(fn) && /L\.rcCanSendConfirmed\(/.test(fn) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('rc\.confirm\.title'\)/.test(fn) && !/setTimeout/.test(fn), '확인 창 한 번, 시간 제한 없음');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?trackRc\(\);/.test(main) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?sendToRenderer\('ui:rc-fail', w\.id\)/.test(main) && /L\.rcOnFailed\(/.test(main));
@@ -161,7 +161,7 @@ t('입력 출처: touched 문구는 출처에 따라 나뉘고 판정은 출처�
   assert.ok(/원격 단추가 터미널에 \/remote-control 을 보냈습니다/.test(I.STR.ko['read.input.touched-rc']) && /「터미널 열기」/.test(I.STR.ko['read.input.touched-rc']));
   for (const k of ['rc.confirm.title', 'rc.confirm.detail', 'rc.confirm.ok', 'rc.note.failed']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   const main = srcText('main.js');
-  for (const s of ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub', 'read', 'user', 'boot']) assert.ok(main.includes("markIn(w, '" + s + "')"), '출처 ' + s);
+  for (const s of ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub', 'read', 'user', 'boot']) assert.ok(main.includes("markIn(w, '" + s + "')") || new RegExp("TUI\\.write\\(w, [^\\n]*?, '" + s + "'(?:, term)?\\)").test(main), '출처 ' + s);
   assert.ok(!/ptyInSrc/.test(L.readCanSend.toString()) && !/ptyInSrc|\bsrc\b/.test(srcText('main.js').slice(main.indexOf('function readCtxOf('), main.indexOf('function readCtxOf(') + 2500).replace(/\/\/.*/g, '').replace(/Src/g, '')), '출처는 판정 입력에 들어가지 않는다');
 });
 t('첫 만남 시작 성공: 터미널을 열고 포커스, 안내 문구는 터미널 입력줄', () => {
