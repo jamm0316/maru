@@ -74,14 +74,15 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws{--rowbg:var(--panel)}
 .ws:hover:not(.active){--rowbg:var(--box)}
 .ws.active{--rowbg:var(--sel)}
-/* 안 읽음: 얼굴 둘레에 줄 바탕색 틈 2px, 그 밖에 --or 고리 2px (사용자가 정했다). 틈은 --rowbg 라서 호버·선택에서도 줄 바탕과 같다 */
-.ws.unread .dog{box-shadow:0 0 0 2px var(--rowbg),0 0 0 4px var(--accent2)}
+/* 안 읽음: 얼굴 둘레에 줄 바탕색 틈 2px, 그 밖에 --or 고리 2px (디자인팀 투표 3:0, 2026-12-11). 틈은 --rowbg 라서 호버·선택에서도 줄 바탕과 같다.
+   쉬는 상태(idle)는 점을 그리지 않는다: 늘 떠 있는 초록 점이 알림처럼 읽혀 안 읽음 고리를 가렸다. 턴 끝남은 --mute 과녁(상태일 뿐, 확인 신호는 고리가 맡는다) */
+.ws.unread .dog{box-shadow:0 0 0 2px var(--rowbg),0 0 0 4px var(--or)}
 .ws .sb{position:absolute;right:-4px;bottom:-4px;z-index:1;box-sizing:border-box;width:10px;height:10px;border-radius:50%;background:var(--rowbg);box-shadow:0 0 0 2px var(--rowbg);pointer-events:none}
 .ws .sb.busy{border:2px solid var(--accent2);border-right-color:transparent;animation:sbspin 1.2s linear infinite}
 .ws .sb.waiting{background:var(--or)}
 .ws .sb.waiting::after{content:'';position:absolute;inset:-5px;border-radius:50%;background:color-mix(in srgb,var(--or) 40%,transparent);z-index:-1;animation:sbpulse 1s ease-in-out infinite}
-.ws .sb.idle{background:var(--pos)}
-.ws .sb.turnEnded{background:radial-gradient(circle,var(--pos) 0 2px,var(--rowbg) 2px 3px,var(--pos) 3px)}
+.ws .sb.idle{display:none}
+.ws .sb.turnEnded{background:radial-gradient(circle,var(--mute) 0 2px,var(--rowbg) 2px 3px,var(--mute) 3px)}
 .ws .sb.exited{border-radius:2px;background:var(--neg)}
 .ws .sb.unavailable{border:1.5px solid var(--neg);background:linear-gradient(135deg,transparent 40%,var(--neg) 40% 60%,transparent 60%),var(--rowbg)}
 .ws .sb.pending{border:1.5px solid var(--mute)}
@@ -1658,7 +1659,7 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .chip .cn{color:var(--mute);font-variant-numeric:tabular-nums}
 .chip .cdot{position:absolute;top:-1px;right:-1px;width:7px;height:7px;border-radius:4px;background:var(--or);border:2px solid var(--bg);box-sizing:content-box}
 .chip .cdot[hidden]{display:none}
-.chip.unread{box-shadow:0 0 0 2px var(--accent2)}
+.chip.unread{box-shadow:0 0 0 2px var(--or)}
 .chip.auto{opacity:.7}
 .lay-btn{flex:none;width:28px;height:28px;box-sizing:border-box;padding:0;border:0;border-radius:10px;background:var(--box);color:var(--soft);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .lay-btn:hover,.lay-btn[aria-expanded=true]{background:var(--box2)}
