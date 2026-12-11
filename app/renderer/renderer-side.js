@@ -1304,7 +1304,8 @@
     return wrap;
   }
   let doneRowUntil = 0; let doneRowBusy = false;
-  // 목록 줄에서 바로 완료로 옮긴다. 확인은 없다(그 사이 할 일이 생기면 main 이 확인 창을 띄운다)
+  // @MX:ANCHOR [todo-proj-done-row] 목록 줄에서 바로 완료로 옮긴다. 확인은 없다(그 사이 할 일이 생기면 main 이 확인 창을 띄운다)
+  // @MX:SPEC docs/specs/todos.md
   async function doneFromRow(key, btn) {
     if (doneRowBusy || modalOpen() || Date.now() < doneRowUntil) return; // 답을 기다리는 동안 다시 눌러도 한 번만 보낸다
     const rows = [...$('projects').querySelectorAll('.proj')]; const i = rows.findIndex((x) => x.dataset.key === key);
