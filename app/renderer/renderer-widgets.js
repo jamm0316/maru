@@ -70,7 +70,7 @@
     wgLive = el('div', 'sr-only'); wgLive.setAttribute('aria-live', 'polite'); wgLive.setAttribute('role', 'status'); // 키보드·끌기 알림
     for (const a of ['L', 'R']) { wgBars[a] = el('div', 'wg-sbar'); wgBars[a].hidden = true; wgBars[a].setAttribute('aria-hidden', 'true'); }
     wgLayer.append(wgCells, wgPh, wgNote, wgLive, wgBars.L, wgBars.R);
-    wgLayer.addEventListener('wheel', wgWheel, { passive: false });
+    colsEl.addEventListener('wheel', wgWheel, { passive: false }); // 위젯 위와 위젯 사이 빈 곳 모두(레이어는 포인터를 받지 않으므로 무대에서 받는다)
     wgLayer.addEventListener('focusin', (e) => { const sh = e.target && e.target.closest ? e.target.closest('.wg') : null; if (sh && !wgDrag && e.target.matches(':focus-visible')) wgReveal(sh.id.replace(/^wg-/, '')); }); // 키보드 포커스만(마우스로 누를 때 위젯이 움직이면 첫 누름이 헛돈다)
     for (const d of WG_DEFS) {
       const src = wgSrcOf(d); if (!src) continue;
@@ -124,9 +124,16 @@
   }
   function wgWheel(e) { // 위젯 위에서 휠: 위젯 안 내용이 그 방향으로 더 스크롤되면 그쪽이 먼저, 아니면 영역을 스크롤
     if (wgDrag || e.ctrlKey || !wgGut) return;
-    const sh = e.target && e.target.closest ? e.target.closest('.wg') : null; if (!sh) return;
-    const id = sh.id.replace(/^wg-/, ''); const x = wgRes[id]; if (!x || !x.open) return;
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; if (!dy) return;
+    const sh = e.target && e.target.closest ? e.target.closest('.wg') : null;
+    if (!sh) { // 위젯 사이·아래 빈 곳(배경): 포인터가 있는 위젯 영역을 스크롤한다. 대화 칼럼·미리보기 칸·손잡이 위는 건드리지 않는다
+      if (e.target && e.target.closest && e.target.closest('.read-wrap, #prev, .col-handle, .wg-menu')) return;
+      const r = colsEl.getBoundingClientRect(); const a = wgSideAt(e.clientX - r.left); const g = a && wgGut[a]; const py = e.clientY - r.top;
+      if (!g || g.w <= 0 || py < g.y - 16 || py > g.y + g.h + 16 || !$('prev').hidden) return;
+      if (wgScrollBy(a, dy)) e.preventDefault();
+      return;
+    }
+    const id = sh.id.replace(/^wg-/, ''); const x = wgRes[id]; if (!x || !x.open) return;
     const b = wgEls.get(id) && wgEls.get(id).body;
     if (b && b.contains(e.target) && (dy > 0 ? b.scrollHeight - b.scrollTop - b.clientHeight > 1 : b.scrollTop > 0)) return;
     if (wgScrollBy(x.side, dy)) e.preventDefault();
