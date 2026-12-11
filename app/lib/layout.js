@@ -14,6 +14,7 @@ const LAYOUT_GAP = 12; // 위젯 사이
 const LAYOUT_ROW_H = 64; // 행 높이(행 사이는 LAYOUT_GAP)
 const LAYOUT_COL_W1 = 142; // 위젯 한 열의 최소 폭. 영역 안쪽 폭이 이보다 좁으면 그 영역의 위젯은 모두 칩
 const LAYOUT_COLS_MAX = 3; // 위젯 영역의 최대 열 수
+const LAYOUT_ROWS_MAX = 120; // 한 영역에서 흐를 수 있는 행 수(위젯 10개가 모두 가장 커도 남는다)
 const LAYOUT_COL_MAX = 910; // 대화 칼럼 최대 폭: .read-col 860 + .read-body 안쪽 여백 24×2 + 테두리 2
 const LAYOUT_COL_MIN = 560;
 const LAYOUT_CAL_MIN_W = 224; // 달력이 1열 폭으로 그려질 때 필요한 최소 폭(px)
@@ -87,14 +88,15 @@ function layoutGutters(stageW, stageH, colW, pos) {
 
 // @MX:ANCHOR [layout-grid] 영역의 열 수·열 폭·행 수
 // @MX:SPEC docs/specs/app-shell.md
-// 영역 안쪽 폭 w 에서 n열 = w ≥ n×142 + (n-1)×12 인 최대 n(1~3). 142 미만이면 0열(그 영역의 위젯은 모두 칩). 열 폭 = (w - 12(n-1))/n. 행은 64px + 사이 12px.
+// 행은 높이와 관계없이 LAYOUT_ROWS_MAX 까지 흐른다(영역이 스크롤된다). 영역 안쪽 폭 w 에서 n열 = w ≥ n×142 + (n-1)×12 인 최대 n(1~3). 142 미만이면 0열(그 영역의 위젯은 모두 칩). 열 폭 = (w - 12(n-1))/n. 행은 64px + 사이 12px.
 function gridOf(rect) {
   const w = rect && isNum(rect.w) ? rect.w : 0; const h = rect && isNum(rect.h) ? rect.h : 0;
   let cols = 0;
   for (let n = 1; n <= LAYOUT_COLS_MAX; n++) if (w >= n * LAYOUT_COL_W1 + (n - 1) * LAYOUT_GAP) cols = n;
   const colW = cols ? (w - LAYOUT_GAP * (cols - 1)) / cols : 0;
-  const maxRows = cols ? Math.max(0, Math.floor((h + LAYOUT_GAP) / (LAYOUT_ROW_H + LAYOUT_GAP))) : 0;
-  return { cols, colW, maxRows };
+  const viewRows = cols ? Math.max(0, Math.floor((h + LAYOUT_GAP) / (LAYOUT_ROW_H + LAYOUT_GAP))) : 0; // 영역 높이에 보이는 행 수
+  const maxRows = cols ? LAYOUT_ROWS_MAX : 0; // 흐름은 아래로 계속 이어진다(넘치면 영역이 세로로 스크롤된다)
+  return { cols, colW, maxRows, viewRows };
 }
 
 // 크기 단계의 칸 수. cols 가 1 이하이면 폭은 1열로 줄인다. 모르는 단계는 null
@@ -452,7 +454,7 @@ function railSignal(items) {
 const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
-  LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
+  LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_ROWS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
   layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
 };

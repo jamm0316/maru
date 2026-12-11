@@ -529,7 +529,7 @@ async function memEditRun(mode, slug, text) {
     memListCache.reset(); memMetasCache.reset();
     const after = memEditRead(md, f);
     const last = r.out.split('\n').map((s) => s.trim()).filter(Boolean).pop() || '';
-    const msg = r.code === -1 ? I18N.t(S.lang, 'mem.edit.timeout') : r.code === -2 ? I18N.t(S.lang, 'mem.edit.fail') : L.memvLine(last, 240);
+    const msg = r.code === -1 ? I18N.t(S.lang, 'mem.edit.timeout') : r.code === -2 ? I18N.t(S.lang, 'mem.edit.fail') : L.memvLine(last, 420); // 질문의 답은 300자 안쪽 한 줄로 온다
     return { ok: r.code === 0, code: r.code, msg, before, after };
   } finally { memEditBusy = false; }
 }

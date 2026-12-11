@@ -47,6 +47,12 @@ acquire_lock "$DLOCK" 1 || { log "이미 실행 중 — 종료"; exit 0; }
 trap 'rm -rf "$DLOCK"; rotate_log "$LOG"' EXIT
 log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시간)"
 
+# @MX:ANCHOR [mem-metrics-daily] 기억 개선 지표: 어제까지 빠진 날을 metrics.jsonl 에 한 줄씩 붙인다(R46). 실패해도 정리는 계속한다
+# @MX:SPEC docs/specs/memory-loop.md
+mres=$(python3 -I "$MARU_HOME/scripts/metrics.py" collect --data "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" 2>&1); mrc=$?
+mres=$(printf '%s' "$mres" | tail -1)
+if [ $mrc -eq 0 ]; then log "${mres:0:200}"; else log "metrics 실패 rc=$mrc(정리는 계속): ${mres:0:200}"; fi
+
 # @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
 # @MX:SPEC docs/specs/memory-loop.md
 # ---- a. Sweep: SessionEnd가 안 울린 세션 회고
@@ -116,6 +122,7 @@ trap 'rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 기록되는 일지 블록 시각과 비교하므로 한 분 앞)
 TXN=$STATE/txn.dream
+mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45, 스냅샷 앞: 모델이 실패해 되돌려도 남는다)
 mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 DIARY_DAYS=$(diary_days_text)   # 하루 회고를 맡길 날짜(셸이 고른다, 최대 2개)

@@ -63,6 +63,7 @@ case "${FAKE_ACT:-}" in
   break) sed -i.bak '/^name:/d' "$FAKE_FILE"; rm -f "$FAKE_FILE.bak"; echo "머리말 깨짐";;
   verified) sed -i.bak 's/^metadata:$/metadata:\n  verified: user@2026-01-01/' "$FAKE_FILE"; rm -f "$FAKE_FILE.bak"; echo "verified 씀";;
   none) echo "뜻이 모호해 고치지 않았습니다";;
+  answer) echo "답: 본문에 [[slug]] 링크가 없어서 가리키는 기억이 없습니다.";;
   slow) printf '%s\n' '느린 줄' >> "$FAKE_FILE"; sleep 30; echo "늦음";;
   fail) echo "boom"; exit 1;;
 esac
@@ -150,6 +151,58 @@ out=$(run edit note.md "고쳐" FAKE_ACT=fail); rc=$?; check "모델 실패 rc=1
 out=$(run edit note.md "고쳐" FAKE_ACT=none); rc=$?; check "변경 없음 rc=10" [ $rc = 10 ]; check "변경 없음: 모델의 까닭을 낸다" has "$out" "뜻이 모호해"
 out=$(run edit note.md "고쳐" FAKE_ACT=verified); rc=$?
 check "모델이 쓴 verified 는 지운다(R19)" sh -c '! grep -q "verified:" "$1"' _ "$MEM/note.md"
+
+echo "== 세션이 직접 만든 기억(INDEX.txt 에 없음)은 맞춘 뒤 고친다(R45)"
+reset_mem
+printf '%s\n' '- [노트](note.md) — 시험용 기억' '- [다른](other.md) — 다른 기억' '- [지운](gone.md) — 세션이 지운 기억' > "$MEM/INDEX.txt"
+printf '%s\n' '# 마루 기억 — 자동 생성. 직접 고치지 않는다(전체 목록은 INDEX.txt, 찾기는 `maru recall <말>`)' '- [노트](note.md) — 시험용 기억' > "$MEM/MEMORY.md"
+printf '%s\n' '---' 'name: session-made' 'description: 세션이 직접 쓴 기억' 'metadata:' '  type: feedback' '---' '본문' > "$MEM/session-made.md"
+out=$(run edit note.md "더해" FAKE_ACT=body); rc=$?
+check "어긋난 색인이어도 고치기 rc=0" [ $rc = 0 ]
+check "INDEX.txt 에 세션이 만든 기억 줄이 생김" grep -q '(session-made.md)' "$MEM/INDEX.txt"
+check "INDEX.txt 에서 없는 파일 줄을 뺌" sh -c '! grep -q "(gone.md)" "$1"' _ "$MEM/INDEX.txt"
+check "맞춘 것을 이력에 커밋" sh -c 'GIT_DIR="$1/history.git" "$2" log --oneline 2>/dev/null | grep -q "reconcile:"' _ "$DATA" "$REAL_GIT"
+check "로그에 맞춘 파일" grep -q '색인 맞춤: add session-made.md' "$DATA/logs/mem-edit.log"
+check "reflect.sh 는 사전 검사 앞에서 맞춘다" sh -c 'a=$(grep -n "^mem_reconcile" "$1/scripts/reflect.sh" | cut -d: -f1); b=$(grep -n "pre=\$(mem_validate" "$1/scripts/reflect.sh" | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]' _ "$REPO"
+check "dream.sh 는 스냅샷 앞에서 맞춘다" sh -c 'a=$(grep -n "^mem_reconcile" "$1/scripts/dream.sh" | cut -d: -f1); b=$(grep -n "^txn_begin" "$1/scripts/dream.sh" | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]' _ "$REPO"
+
+echo "== 맞추기는 다른 줄을 건드리지 않는다"
+reset_mem
+printf '%s\n' '## 상시' '- [노트](note.md) — 시험용 기억' '## 일' '- [노트 다시](note.md) — 둘째 줄' '메모: 형식은 (README.md) 참고' '- [다른](other.md) — 다른 기억' > "$MEM/INDEX.txt"
+printf '%s\n' '---' 'name: s2' 'description: 새' 'metadata:' '  type: user' '---' 'x' > "$MEM/s2.md"
+"$REAL_PY" -I "$REPO/scripts/memindex.py" reconcile "$MEM" >/dev/null
+check "같은 파일의 둘째 줄을 둔다" grep -q '노트 다시' "$MEM/INDEX.txt"
+check "산문 줄을 둔다" grep -q '(README.md) 참고' "$MEM/INDEX.txt"
+check "제목 줄을 둔다" grep -q '^## 일$' "$MEM/INDEX.txt"
+check "빠진 파일을 끝에 더한다" sh -c '[ "$(tail -n 1 "$1")" != "" ] && tail -n 1 "$1" | grep -q "(s2.md)"' _ "$MEM/INDEX.txt"
+o2=$("$REAL_PY" -I "$REPO/scripts/memindex.py" reconcile "$MEM"); check "맞은 뒤 다시 돌리면 아무것도 안 함" [ -z "$o2" ]
+"$REAL_PY" -c 'import sys
+open(sys.argv[1],"a").write("".join("- [채움%d](note.md) — x\n" % i for i in range(200)))' "$MEM/INDEX.txt"
+printf '%s\n' '---' 'name: s3' 'description: 새' '---' 'x' > "$MEM/s3.md"
+o3=$("$REAL_PY" -I "$REPO/scripts/memindex.py" reconcile "$MEM"); check "상한을 넘기면 더하지 않음(skip-cap)" has "$o3" "skip-cap s3.md"
+
+echo "== 되돌리기는 다른 색인 줄이 바뀌어도 된다"
+reset_mem
+printf '%s\n' '- [노트](note.md) — 시험용 기억' '- [다른](other.md) — 다른 기억' > "$MEM/INDEX.txt"
+out=$(run edit note.md "설명" FAKE_ACT=desc)
+printf '%s\n' '- [세션](sess.md) — 세션이 더한 줄' >> "$MEM/INDEX.txt"; printf '%s\n' '---' 'name: sess' '---' 'x' > "$MEM/sess.md"
+out=$(run undo note.md ""); rc=$?
+check "다른 줄이 더해져도 되돌리기 rc=0" [ $rc = 0 ]
+check "그 기억의 색인 줄만 원래대로" grep -q '(note.md) — 시험용 기억' "$MEM/INDEX.txt"
+check "세션이 더한 줄은 남는다" grep -q '(sess.md)' "$MEM/INDEX.txt"
+
+echo "== 사전 검사 실패는 까닭을 낸다"
+reset_mem; printf '%s\n' '머리말 없음' > "$MEM/bad.md"; printf '%s\n' '- [나쁨](bad.md) — x' >> "$MEM/MEMORY.md"
+out=$(run edit note.md "더해" FAKE_ACT=body); rc=$?
+check "검사 실패 rc=13" [ $rc = 13 ]
+check "까닭(어느 파일, 무엇)을 보인다" has "$out" "bad.md"
+
+echo "== 질문에는 답만 한다"
+reset_mem
+out=$(run edit note.md "연결된 기억이 없는 건가?" FAKE_ACT=answer); rc=$?
+check "질문 rc=10(바꾼 것 없음)" [ $rc = 10 ]
+check "답을 그대로 낸다" has "$out" "답: 본문에 [[slug]] 링크가 없어서"
+check "프롬프트에 질문이면 답만 하라는 규칙" grep -q '질문이면' "$T/prompt.txt"
 
 echo "== 중단(앱의 시간 초과 TERM)"
 reset_mem; before=$(snap)
