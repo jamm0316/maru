@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  askKeyPair, askPubHexNow, askSign, askUnlinkFile, askonDrop, askCleanFiles, askReadReq, askWriteAns, askPoll
+  askKeyPair, askPubHexNow, askSign, askUnlinkFile, askonDrop, askCleanFiles, askReadReq, askWriteAns, askPoll, askAncestorWalk
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, wsOrder, STATE_DIR } = ST;
