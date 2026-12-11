@@ -21,7 +21,7 @@ t('buildMarkText: 도구 이름(mcp 는 끝 이름, 18자)과 턴 시작부터 �
   assert.strictEqual(L.buildMarkText({ tool: 'Bash', at: 1000 }, 5000), 'Bash'); // 턴 시작보다 앞이면 시간 없이
   for (const v of [null, {}, { tool: '' }, { tool: 5 }]) assert.strictEqual(L.buildMarkText(v, 0), '');
 });
-t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으면 -1. 표지 4·흐린 점 3 상한', () => {
+t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으면 -1. 표지 4·흐린 점 14 상한', () => {
   const all = L.BUILD_COLS * L.BUILD_ROWS; assert.strictEqual(all, 24);
   assert.strictEqual(L.buildCellPick([], () => 0), 0);
   assert.strictEqual(L.buildCellPick([0, 1], () => 0), 2);
@@ -29,7 +29,7 @@ t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으
   assert.strictEqual(L.buildCellPick(Array.from({ length: all }, (_, i) => i), () => 0), -1);
   assert.strictEqual(L.buildCellPick(null, () => NaN), 0);
   for (let i = 0; i < 50; i++) { const c = L.buildCellPick([3, 4, 5]); assert.ok(c >= 0 && c < all && ![3, 4, 5].includes(c)); }
-  assert.strictEqual(L.BUILD_MARKS_MAX, 4); assert.strictEqual(L.BUILD_AMB_MAX, 3);
+  assert.strictEqual(L.BUILD_MARKS_MAX, 4); assert.strictEqual(L.BUILD_AMB_MAX, 14); assert.strictEqual(L.BUILD_AMB_PER_TICK, 4);
 });
 t('buildItemsInfo: 끝난 수·도는 도구·마지막 신호(시작 또는 시작+걸린 시간)', () => {
   assert.deepStrictEqual(L.buildItemsInfo(null), { done: 0, running: false, last: 0 });
@@ -75,5 +75,15 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(srcText('renderer/renderer-read.js').includes('readLiveFresh'), '새 턴 첫 서피스 연출');
   assert.ok(core.includes('res.lastSignalAt'), 'act:get 의 lastSignalAt 을 받는다');
   assert.ok(srcText('main/read-send.js').includes('lastSignalAt') && srcText('main/state.js').includes('function readSignalAtOf'));
+  const rv = srcText('renderer/renderer-read.js') + srcText('renderer/renderer-core.js');
+  assert.ok(/function readRevealCheck\(hidden\)/.test(rv) && rv.includes("readRevealCheck(false);") && rv.includes("readRevealCheck(true); return;"), '답변 짜임은 렌더 끝에서만 판정한다(live-surface.md R21)');
+  assert.ok(/if \(readRevealLastId !== readCurId\) \{[^\n]*return; \}/.test(rv), '작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다');
+  assert.ok(/arm\.id !== readCurId \|\| Date\.now\(\) - arm\.at > 5000 \|\| arm\.at - arm\.since < 1500\) return;/.test(rv), '캔버스를 본 적이 없는 답변은 그대로 놓는다');
+  assert.ok(rv.includes("readRevealing.key === ik && readRevealing.node.parentNode === readList"), '짜이는 중에는 같은 답변 노드를 둔다');
+  assert.ok(core.includes('readRevealArm = { id: readCurId, at: now, since: keep ? readRevealArm.since : now, h: readBuildEl.offsetHeight }'), '캔버스가 보일 때 높이를 적는다');
+  assert.ok(core.includes('function readReset() { readRevealStop(false);') && /if \(!wrap\.isConnected\) \{ readRevealStop\(false\); return; \}/.test(core), '작업 공간을 옮기거나 노드가 떼어지면 멈춘다');
+  assert.ok(/wrap\.style\.transition = 'height ' \+ G \+ 'ms [^']*'; wrap\.style\.height = H \+ 'px';/.test(core), '캔버스 높이에서 실제 높이로 커진다');
+  assert.ok(rv.includes('n.dataset.ik === key') && rv.includes('wrap.dataset.ik = ik'), '그 답변의 노드에만 건다');
+  assert.ok(/\.read-reveal-grid,\.read-reveal-ol\{display:none\}/.test(css), '움직임을 줄이면 격자·윤곽 없음');
   for (const k of ['read.act.tools', 'read.act.quiet', 'read.act.long']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k, { n: 2, t: '5s' }), k + ' ' + lg);
 });

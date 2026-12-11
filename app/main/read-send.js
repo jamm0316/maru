@@ -1104,7 +1104,7 @@ function fakeTalkRes() {
 const talkInflight = new Map(); // 작업 공간 id -> { sid, job }: 진행 중인 읽기. 같은 세션 값의 겹친 호출만 한 번 읽는 것을 나눠 쓴다(job 은 호출자와 무관한 { key, res } 를 돌려준다)
 async function readTalk(w, key) {
   const empty = { key: '', items: [], more: false };
-  if (FAKE_TALK) { const f = fakeTalkRes(); return key === f.key ? { key: f.key, same: true } : f; }
+  if (FAKE_TALK) { const f = fakeBuildDone() || fakeTalkRes(); return key === f.key ? { key: f.key, same: true } : f; }
   const sid = ST.talkSid(w); const file = talkFileOf(sid); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
   const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more, marks: Array.isArray(res.marks) ? res.marks : [] }); // 호출자마다 자기 key 로 판정
   try {
@@ -1348,7 +1348,21 @@ function fakeActRes() { // 시험 전용(MARU_APP_UI=readlive): 가상 활동 6�
   return fakeAct;
 }
 // 시험 전용(MARU_APP_UI=readlive MARU_APP_BUILD=1): 조립 골격 재생. 약 2.5초마다 끝난 도구가 하나씩 늘다가 7개에서 멈춘다(그 뒤로 신호가 없다: 15초 뒤 조용함, 2분 뒤 오래 걸림). 데이터는 모두 가상이다
-const FAKE_BUILD = FAKE_TALK && TEST_UI === 'readlive' && process.env.MARU_APP_BUILD === '1'; const FAKE_BUILD_T0 = Date.now(); const FAKE_BUILD_STEP = 2500; const FAKE_BUILD_N = 7;
+const FAKE_BUILD = FAKE_TALK && TEST_UI === 'readlive' && (process.env.MARU_APP_BUILD === '1' || process.env.MARU_APP_BUILD === '2'); const FAKE_BUILD_T0 = Date.now(); const FAKE_BUILD_STEP = 2500; const FAKE_BUILD_N = 7;
+// 시험 전용(MARU_APP_BUILD=2): 도구 7개가 끝나고 약 4초 뒤 화면 블록이 든 답변이 와서 턴이 끝난다(답변 짜임, live-surface.md R21). 데이터는 모두 가상이다
+let fakeBuildAns = null;
+function fakeBuildDone() {
+  if (!(FAKE_TALK && TEST_UI === 'readlive' && process.env.MARU_APP_BUILD === '2') || Date.now() - FAKE_BUILD_T0 < FAKE_BUILD_STEP * FAKE_BUILD_N + 4000) return null;
+  if (fakeBuildAns) return fakeBuildAns;
+  const base = fakeTalkRes(); const at = Math.floor(Date.now() / 1000);
+  const fence = (lines) => '```maru-surface\n' + lines.join('\n') + '\n```\n';
+  const text = '둘째 구역을 모두 확인했습니다. 결과를 화면으로 정리했습니다.\n\n' + fence(['title: 둘째 구역 확인 결과', 'stat: 항목 | 7 | 모두 확인', 'stat: 통과 | 6', 'stat: 확인 필요 | 1 | 다시 보기 | warn',
+    'section: 항목별 결과', 'card: 설정 파일 | 새 항목이 들어 있습니다. | 통과', 'card: 캐시 | 오래된 값이 하나 남아 있습니다. | 확인 필요',
+    'bar: 확인 진행 | 7 / 7', 'table: 세부', '| 항목 | 결과 |', '|---|---|', '| 첫째 | 통과 |', '| 둘째 | 통과 |', '| 셋째 | 확인 필요 |', 'note: 모두 가상 데이터입니다.']) + '\n남은 하나는 캐시를 비운 뒤 다시 보면 됩니다.';
+  const r = L.talkParse(JSON.stringify({ v: 1, at, role: 'assistant', text }));
+  fakeBuildAns = { key: 'fake-done', items: base.items.concat(r.items), more: base.more };
+  return fakeBuildAns;
+}
 const fakeBuildCount = () => Math.min(FAKE_BUILD_N, Math.floor((Date.now() - FAKE_BUILD_T0) / FAKE_BUILD_STEP));
 function fakeBuildRes(key) {
   const n = fakeBuildCount(); const k = 'fakebuild' + n;
