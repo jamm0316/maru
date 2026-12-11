@@ -211,6 +211,32 @@ if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE:-}" != 1 ]; then
     esac
   fi
 fi
+# 살아 있는 읽기 화면(maru-surf/1): 화면 블록 지시문과 같은 조건(surf_want=1)에서만 마루 전용 MCP 서버 "maru" 를 `--mcp-config` 로 붙인다.
+# 서버는 scripts/surface_mcp.py(python3 표준 라이브러리만). 도구 두 개는 `--settings` 의 permissions.allow 에 넣는다(저장소 루트 세션은 .claude/settings.json 에 이미 있다).
+# MARU_NO_SURFACE_MCP=1 이거나 python3 를 못 찾거나 서버 파일이 보통 파일이 아니면 붙이지 않고 그대로 실행한다.
+# @MX:ANCHOR [surf-mcp-wire] 앱 세션에 surface MCP 서버를 붙이고 도구 허용을 더한다
+# @MX:SPEC docs/specs/live-surface.md
+mcpa=()
+if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE_MCP:-}" != 1 ] && [ -f "$SCRIPTS/surface_mcp.py" ] && [ ! -L "$SCRIPTS/surface_mcp.py" ]; then
+  mpy=$(find_py)
+  if [ -n "$mpy" ] && "$mpy" -I -c pass >/dev/null 2>&1 </dev/null; then
+    mj=$("$mpy" -I -c '
+import json, sys
+print(json.dumps({"mcpServers": {"maru": {"command": sys.argv[1], "args": ["-I", sys.argv[2]], "env": {"MARU_APP_SESSION": sys.argv[3], "MARU_SURF_DIR": sys.argv[4]}}}}, separators=(",", ":")))
+' "$mpy" "$SCRIPTS/surface_mcp.py" "$MARU_APP_SESSION" "${SCRIPTS%/*}/data/state/app" 2>/dev/null) || mj=""
+    case "$mj" in '{"mcpServers":{"maru":'*)
+      mcpa=(--mcp-config "$mj")
+      if [ "${#sset[@]}" -ge 2 ]; then
+        case "${sset[1]}" in
+          '{"hooks":{'*'}'|'{"statusLine":{'*'}') sset[1]="${sset[1]%\}},\"permissions\":{\"allow\":[\"mcp__maru__surface_put\",\"mcp__maru__surface_patch\"]}}" ;;
+          *) mcpa=() ;;
+        esac
+      fi ;;
+    esac
+  fi
+fi
+# --mcp-config 는 값을 여럿 받는 인자라 뒤에 플래그가 없으면 사용자 인자(프롬프트)를 설정으로 삼킨다. --settings·--append-system-prompt 가 뒤따를 때만 붙인다
+[ "${#mcpa[@]}" -gt 0 ] && [ "${#sset[@]}" -eq 0 ] && [ "${#sysp[@]}" -eq 0 ] && mcpa=()
 # 저장소 루트 세션: 질문 훅은 .claude/settings.json 에서 온다. 훅이 동작하도록 MARU_ASK=1 만 넘긴다
 [ -n "$ask_root" ] && export MARU_ASK=1
 # 앱이 pty 환경에 넣은 MARU_ASK_PUB(답 서명 검증용 공개 모듈러스)는 건드리지 않고 그대로 넘긴다. MARU_ASK 를 내보내지 않는 실행에서는 쓸 곳이 없으므로 지운다.
@@ -224,6 +250,6 @@ fi
 # @MX:ANCHOR [shell-wrapper-script] 스쿼드와 훅을 붙여 claude 를 exec 하는 끝줄
 # @MX:SPEC docs/specs/app-shell.md
 case "$json" in
-  "{\"sq-"*) exec claude --agents "$json" ${agent[@]+"${agent[@]}"} ${sset[@]+"${sset[@]}"} ${sysp[@]+"${sysp[@]}"} "$@" ${post[@]+"${post[@]}"} ;;
+  "{\"sq-"*) exec claude --agents "$json" ${agent[@]+"${agent[@]}"} ${mcpa[@]+"${mcpa[@]}"} ${sset[@]+"${sset[@]}"} ${sysp[@]+"${sysp[@]}"} "$@" ${post[@]+"${post[@]}"} ;;
 esac
-exec claude ${sset[@]+"${sset[@]}"} ${sysp[@]+"${sysp[@]}"} "$@" ${post[@]+"${post[@]}"}
+exec claude ${mcpa[@]+"${mcpa[@]}"} ${sset[@]+"${sset[@]}"} ${sysp[@]+"${sysp[@]}"} "$@" ${post[@]+"${post[@]}"}

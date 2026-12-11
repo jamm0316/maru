@@ -780,7 +780,7 @@ t('main: ctxOf 는 스모크·개발 모드에서 디스크를 읽지 않고, �
   assert.ok(i > 0 && body.indexOf('SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK') > 0 && body.indexOf('SMOKE || TEST_UI') < body.indexOf('readRegular(') && body.indexOf('SMOKE || TEST_UI') < body.indexOf('ctxFile(w)'));
   assert.ok(body.includes('isSymbolicLink()') && body.includes('ls.isFile()') && body.includes('SESS_MAX_BYTES') && body.includes('mtimeMs') && body.includes('!app.isPackaged'));
   assert.ok(main.includes("name.endsWith('.sess') || name.endsWith('.ctx')") && main.includes("replace(/\\.json$/, '.ctx')"));
-  assert.ok(main.includes('ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt })') && main.includes("sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at") && main.includes('res = await readTalk(w, key)') && main.includes('return { ...res, ctx, git, model, live }') && main.includes('ST.readLiveReactOf(w, last.at * 1000)'));
+  assert.ok(main.includes('ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt })') && main.includes("sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at") && main.includes('res = await readTalk(w, key)') && main.includes('return { ...res, ctx, git, model, live, surf }') && main.includes('ST.readLiveReactOf(w, last.at * 1000)'));
 });
 // ---- 세션 시작 표지·슬래시 명령 ----
 t('sessParse: 다섯 source·잘못된 값·깨진 JSON', () => {
@@ -1582,11 +1582,11 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.ws .sb.waiting', '.ws .sb.waiting::after', '.read-more.wait::after', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
     '.read-status.wait', '.read-input-note.wait', '.read-menu.perm', '.sched-row.unread .sched-mark',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
-    '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
+    '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
   ]);
   const allowAccent = new Set([
     '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
-    '.ws.unread .dog', '.chip.unread', '.ws .sb.busy', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
+    '.ws .sb.busy', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk'
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
@@ -1627,13 +1627,14 @@ t('배색: 상태 표지 .ws .sb — 상태 9개마다 규칙이 있고, busy �
     assert.ok(m && !/var\(|#[0-9A-Fa-f]{3}|rgb|color-mix/.test(m[0]), n + ' 키프레임에 색이 없다');
   }
 });
-t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 얼굴 둘레의 줄 바탕색 틈과 --accent2 고리(주황 아님)이고 점을 그리지 않는다', () => {
+t('배색: 작업 공간 목록 — 선택은 왼쪽 2px --ink 막대, 안 읽음은 얼굴 둘레의 줄 바탕색 틈과 --or 고리(디자인팀 투표)이고 점을 그리지 않으며, 쉬는 상태는 초록 점을 그리지 않는다', () => {
   const css = paletteCss();
   assert.ok(/\.ws\.active\{[^}]*inset 2px 0 0 var\(--ink\)/.test(css), '선택된 줄의 왼쪽 막대');
-  assert.ok(/\.ws\.unread \.dog\{box-shadow:0 0 0 2px var\(--rowbg\),0 0 0 4px var\(--accent2\)\}/.test(css), '안 읽음 고리: 틈 2px + --accent2 2px');
-  assert.ok(/\.chip\.unread\{box-shadow:0 0 0 2px var\(--accent2\)\}/.test(css) && !/\.ws\.unread[^{]*\{[^}]*var\(--or/.test(css), '칩의 안 읽음도 --accent2 고리, 주황 점(.cdot)은 승인 대기에만');
+  assert.ok(/\.ws\.unread \.dog\{box-shadow:0 0 0 2px var\(--rowbg\),0 0 0 4px var\(--or\)\}/.test(css), '안 읽음 고리: 틈 2px + --or 2px');
+  assert.ok(/\.chip\.unread\{box-shadow:0 0 0 2px var\(--or\)\}/.test(css), '칩의 안 읽음도 --or 고리');
+  assert.ok(/\.ws \.sb\.idle\{display:none\}/.test(css) && !/\.ws \.sb\.(idle|turnEnded)\{[^}]*var\(--pos\)/.test(css), '쉬는 상태·턴 끝남은 초록을 쓰지 않는다');
   assert.ok(!/\.ws[^{]*\.ud\b/.test(css), '예전 6px 점 규칙이 없다');
-  for (const r of paletteRules(css)) if (/\.ws\.unread/.test(r.sel)) assert.ok(!/border|background/.test(r.body) && !/var\(--or2?\)/.test(r.body), '안 읽음 줄은 테두리·바탕·주황을 쓰지 않는다: ' + r.sel);
+  for (const r of paletteRules(css)) if (/\.ws\.unread/.test(r.sel)) assert.ok(!/border|background/.test(r.body), '안 읽음 줄은 테두리·바탕을 쓰지 않는다: ' + r.sel);
   const js = srcText('renderer/renderer.js');
   assert.ok(!/el\('span', 'ud'\)/.test(js), '안 읽음 점을 그리지 않는다');
 });

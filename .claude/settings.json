@@ -57,7 +57,9 @@
       "Bash(bin/maru project list)",
       "Bash(./bin/maru project list)",
       "Bash(bin/maru project add *)",
-      "Bash(./bin/maru project add *)"
+      "Bash(./bin/maru project add *)",
+      "mcp__maru__surface_put",
+      "mcp__maru__surface_patch"
     ]
   },
   "hooks": {
