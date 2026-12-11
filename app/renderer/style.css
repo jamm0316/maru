@@ -1729,7 +1729,7 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .wg-rz:hover,.wg-rz:focus-visible{opacity:1}
 .wg-rz svg{display:block;pointer-events:none}
 [hidden].wg-rz,.wg-rz[hidden]{display:none}
-.wg[data-size=s] .wg-c{display:none}
+.wg[data-cols="1"] .wg-c{display:none}
 .wg[data-cols="1"]>.wg-body>.card.core{flex-direction:column;align-items:center;justify-content:center;gap:0;height:100%;box-sizing:border-box;padding:0}
 .wg[data-cols="1"]>.wg-body>.card.core>.col{display:none}
 .wg[data-cols="1"]>.wg-body .core-fig,.wg[data-cols="1"]>.wg-body #core-dog{width:112px;height:80px}

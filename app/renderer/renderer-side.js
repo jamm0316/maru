@@ -877,7 +877,7 @@
     party.replaceChildren();
     { // 작은 모양(1열)에서만 보이는 한 줄 요약: 작업 중인 스쿼드, 없으면 첫 스쿼드, 스쿼드가 없으면 기본 팀
       const pick = groups.find((g) => g.active) || groups[0];
-      const sum = el('div', 'party-sum' + (pick && pick.active ? ' active' : '')); const sname = pick ? pick.q.name : T('squad.base'); const sn = pick ? Math.max(0, pick.rows.length - 1) : base.length;
+      const sum = el('div', 'party-sum' + (pick && pick.active ? ' active' : '')); const sname = pick ? pick.q.name : T('squad.base'); const sn = pick ? pick.rows.length : base.length; // 총괄·마루를 포함한 인원
       sum.append(el('span', 'party-sum-n', sname), el('span', 'party-sum-c', T('squad.count', { n: sn })));
       party.append(sum);
     }

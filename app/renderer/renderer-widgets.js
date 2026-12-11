@@ -161,9 +161,10 @@
     wgMenuClose();
     const d = WG_DEFS.find((q) => q.id === id); const m = el('div', 'pop menu wg-menu'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T('wg.size.menu', { title: d.title() }));
     const mcols = Lib.gridOf(wgGut[x.side]).cols; const cur = Lib.layoutSizeRep(id, x.size, mcols);
+    if (Lib.layoutSizeSteps(id, mcols).length < 2) return; // 고를 단계가 하나뿐이면 메뉴를 열지 않는다
     for (const s of Lib.layoutSizeSteps(id, mcols)) { // 1열이면 모양이 같은 단계는 하나로 합친다
       const b = el('button', 'mi' + (s === cur ? ' on' : ''), wgSizeText(s, mcols)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(s === cur));
-      b.addEventListener('click', () => { wgMenuClose(); wgSetSize(id, s); }); m.append(b);
+      b.addEventListener('click', () => { wgMenuClose(); if (s !== cur) wgSetSize(id, s); }); m.append(b); // 같은 모양이면 저장값을 바꾸지 않는다
     }
     document.body.append(m); wgMenu = m;
     m.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - m.offsetHeight - 8)) + 'px';
