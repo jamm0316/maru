@@ -24,6 +24,7 @@
     if (!r || !Array.isArray(r.list) || my !== wsSeq) return; // 더 새 요청이 있으면 버린다
     const prev = activeId;
     const ids = new Set(r.list.map((w) => w.id));
+    readSnapPrune(ids);
     for (const w of r.list) { // 앱을 다시 켜며 이어 열었거나(또는 새로 시작한) 탭: 활성이 됐을 때 한 번만 알린다(백그라운드 탭은 처음 보일 때)
       if (!['resumed', 'moved', 'old', 'other', 'failed'].includes(w.note) || w.id !== r.active || shownWsNotes.has(w.id + w.note)) continue;
       shownWsNotes.add(w.id + w.note);

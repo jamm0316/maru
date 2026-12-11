@@ -1553,6 +1553,22 @@ t('readTailStep: 맨 아래면 keep, 올렸으면 release, 조금 올렸으면 h
   assert.strictEqual(L.readTailStep(null, { top: 0, h: 900, ch: 500 }), 'pin');
   for (const v of [null, undefined, {}, { top: NaN, h: 1, ch: 1 }, { top: 1, h: 1 }]) assert.strictEqual(L.readTailStep(p, v), 'keep');
 });
+t('readLastQKey: 마지막 사용자 질문의 시각 글, 없거나 시각이 틀리면 빈 글', () => {
+  assert.strictEqual(L.readLastQKey([{ role: 'user', at: 10 }, { role: 'assistant', at: 11 }, { role: 'user', at: 12 }, { role: 'assistant', at: 13 }]), '12');
+  assert.strictEqual(L.readLastQKey([{ role: 'user', at: 10 }, { role: 'user', at: NaN }]), ''); // 마지막 질문의 시각을 모르면 앞 질문으로 넘어가지 않는다
+  for (const v of [null, undefined, 'x', [], [{ role: 'assistant', at: 1 }], [null, 3]]) assert.strictEqual(L.readLastQKey(v), '');
+});
+t('작업 공간을 옮겨도 읽기 화면이 비었다 나타나지 않는다(R53): 떠날 때 맡기고, 돌아오면 같은 틱에 그린다', () => {
+  const src = srcText('renderer/renderer.js');
+  const lay = src.slice(src.indexOf('function applyReadLayout()'), src.indexOf('function readRestoreScroll()'));
+  assert.ok(lay.indexOf('readSnapSave(readCurId)') >= 0 && lay.indexOf('readSnapSave(readCurId)') < lay.indexOf('readReset()'), '비우기 전에 맡긴다');
+  assert.ok(lay.indexOf('snapBack = readSnapLoad(id)') > lay.indexOf('readReset()'), '비운 뒤 되살린다');
+  assert.ok(/if \(snapBack\) \{ readRender\(\);/.test(lay), '같은 틱에 다시 그린다(빈 칼럼이 그려지지 않는다)');
+  const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));
+  assert.ok(/readFetching = false;/.test(reset), '떠난 작업 공간의 받기가 새 작업 공간의 첫 받기를 막지 않는다');
+  assert.ok(/finally \{ if \(my === readSeq\) readFetching = false; \}/.test(src));
+  assert.ok(/const ids = new Set\(r\.list\.map\(\(w\) => w\.id\)\);\n\s+readSnapPrune\(ids\);/.test(src), '닫힌 작업 공간의 기록은 버린다');
+});
 t('끝 따라가기: 작업 공간에 들어오면 켜고, 목록 높이가 바뀌면 다시 맞추고, 판정은 lib 에 둔다', () => {
   const src = srcText('renderer/renderer.js');
   const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));

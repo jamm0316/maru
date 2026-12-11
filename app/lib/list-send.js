@@ -211,6 +211,12 @@ function readTailStep(prev, now) {
   if (now.top < prev.top && now.h >= prev.h) return 'hold';
   return 'pin';
 }
+// 대화 항목에서 마지막 사용자 질문의 시각 글(활동 상자의 열쇠). 없으면 ''. 받아 온 기록과 작업 공간별로 맡겨 둔 기록(reading-view R53)이 같이 쓴다
+function readLastQKey(items) {
+  if (!Array.isArray(items)) return '';
+  for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it && it.role === 'user') return Number.isFinite(it.at) ? String(it.at) : ''; }
+  return '';
+}
 // 터미널이 접혔을 때(자리를 차지하지 않는다) 오른쪽 카드 열을 같이 보일 수 있나: 창 - 여백 2개 - 간격 2개 - 왼쪽 열 - 오른쪽 열 이 읽기 영역 최소 폭 이상이어야 한다
 // 오른쪽 열 폭은 화면에 적용된 값(clampPanelWidths 의 right)을 받는다. 창 너비를 모르면 보이지 않는다
 function readSideShown(viewportWidth, leftWidth, rightWidth) {
@@ -1584,7 +1590,7 @@ function readStatsSave(file, stats) { return writeJsonAtomic(file, readStatsPars
 const api = {
   visibleWsIds, stateDisplay, unreadNext, currentLocation, childSubNames, REPORT_MAX_BYTES, REPORT_NAME_RE, parseReport, readReportsDir, summarizeReports,
   reportFlash, childLogLine, PANEL_DEFAULT, PANEL_RANGE, PANEL_CENTER_MIN, PANEL_STORE_KEY, panelRange, clampPanelWidths, parsePanelWidths, SIDE_FOLD_KEY, SIDE_FOLD_IDS, parseSideFold, parseColsEnv,
-  panelKeyDelta, READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readTermMax, readTailStep, readSideShown,
+  panelKeyDelta, READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readTermMax, readTailStep, readLastQKey, readSideShown,
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, transcriptImageOf,

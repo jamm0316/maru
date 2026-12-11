@@ -864,9 +864,9 @@
       if (!activeId || readCurId !== activeId || !readCurOn || readFetching || detailOpen) return; // 상세 화면이 열려 읽기 배치가 풀린 동안은 받지 않는다
       const id = activeId; const my = readSeq; readFetching = true;
       let res = null;
-      try { res = await window.maru.talkGet(id, readKey); } catch (x) { res = null; } finally { readFetching = false; }
+      try { res = await window.maru.talkGet(id, readKey); } catch (x) { res = null; } finally { if (my === readSeq) readFetching = false; } // 떠난 작업 공간의 늦은 답이 새 작업 공간의 받기를 풀지 않게
       if (my !== readSeq || id !== activeId || !readCurOn) return; // 그 사이 작업 공간이 바뀌었거나 꺼졌다
-      if (res && typeof res === 'object') { renderReadCtx(res.ctx); renderReadGit(res.git); renderReadModel(res.model); } // 대화가 그대로여도 사용량과 브랜치는 매번 다시 그린다(같은 값이면 DOM 은 그대로)
+      if (res && typeof res === 'object') { readHead = { ctx: res.ctx, git: res.git, model: res.model }; renderReadCtx(res.ctx); renderReadGit(res.git); renderReadModel(res.model); } // 대화가 그대로여도 사용량과 브랜치는 매번 다시 그린다(같은 값이면 DOM 은 그대로)
       const lv = res && typeof res === 'object' && typeof res.live === 'string' && Lib.readReactValid(res.live) ? res.live : ''; // 답이 끝나기 전의 마루 반응(R42)
       if (res && typeof res === 'object' && res.same === true && lv !== readLive) { readLive = lv; readRender(); return; }
       readLive = lv;
@@ -874,8 +874,7 @@
       if (readLoaded && res.key === '' && readKey === '' && !res.items.length && !readItems.length) return; // 빈 대화가 그대로면 다시 그리지 않는다(첫 메시지 안내의 단추가 매초 바뀌지 않게)
       readMarks = Array.isArray(res.marks) ? res.marks.filter((m) => m && typeof m === 'object' && Number.isFinite(m.at)).slice(-50) : [];
       readKey = res.key; readItems = res.items; readMore = res.more === true; readLoaded = true;
-      let lq = null; for (let i = readItems.length - 1; i >= 0; i--) if (readItems[i] && readItems[i].role === 'user') { lq = readItems[i]; break; }
-      const qk = lq && Number.isFinite(lq.at) ? String(lq.at) : ''; // 새 질문이 생겼다: 받아 둔 활동 목록과 키를 비우고 이 틱에서 바로 다시 받는다
+      const qk = Lib.readLastQKey(readItems); // 새 질문이 생겼다: 받아 둔 활동 목록과 키를 비우고 이 틱에서 바로 다시 받는다
       let reAct = false;
       if (qk !== '' && readActQ !== '' && qk !== readActQ) { readActGen++; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActSig = ''; readActOpen = false; readSumOpen = false; reAct = true; }
       if (qk !== '') readActQ = qk;
