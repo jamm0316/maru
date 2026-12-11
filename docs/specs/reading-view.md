@@ -85,7 +85,7 @@
 | 채울 글 띠 | 최대 `READ_FILL_MAX`(3)개. "채우기"는 `read:fill-take`, "버리기"는 `read:fill-drop`. 첨부가 있으면 채우지 않는다. 입력창에 글이 있으면 그 뒤에 덧붙인다(`readFillAppend`, 단추 글은 「뒤에 덧붙이기」). 합친 글이 `READ_SEND_MAX` 를 넘으면 붙이지 않는다 |
 | 붙여넣기 카드 | 여러 줄이거나 800자 이상이면 접는다. 카드 최대 5개. 보낼 때 카드 글마다 위아래에 `<PASTEDn>` 줄을 넣는다(`readPasteSend`, n 은 붙여넣은 순서). 이름 줄까지 합친 길이가 16000자 이하. 슬래시로 시작하면 카드를 막는다(`readPasteCmdBlock`) |
 | 파일 끌어다 놓기 | 경로 1~10개. 경로마다 큰따옴표로 감싼다(`buildDropMessage`). 10초에 20번까지. 이미지는 첨부 길로 간다. 거부 안내는 읽기 입력창 아래에도 4초 보인다(`readDropNote`) |
-| 컨텍스트 사용량 | 상태줄 명령(`scripts/usage-status.sh`)이 `<sid>.ctx` 에 `{v,at,pct,size}` 를 쓴다. `ctxView` 가 70% 이상 mid, 90% 이상 high |
+| 컨텍스트 사용량 | 상태줄 명령(`scripts/usage-status.sh`)이 `<sid>.ctx` 에 `{v,at,pct,size,tok}` 를 쓴다(`tok` 은 `total_input_tokens`). `pct`(`used_percentage`)는 Claude Code v2.1.336부터 자동 압축 창 기준이라, `ctxView` 는 `tok`·`size` 가 있으면 `tok/size` 를 보이고(「8% · 83K / 1M」) 없으면 `pct` 만 보인다. 색은 `pct` 로 가른다: 70 이상 mid, 90 이상 high(압축이 가까움) |
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |

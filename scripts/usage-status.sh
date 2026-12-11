@@ -5,7 +5,7 @@
 #   표준입력(statusLine JSON)의 rate_limits.five_hour / seven_day 의 used_percentage(0~100)·resets_at(epoch 초)만 뽑는다. 숫자만 받고 나머지는 저장하지 않는다.
 #   저장 형식: {"v":1,"at":<지금 epoch 초>,"five_hour":{"pct":39,"resets_at":1790000000},"seven_day":{...}}  (창이 없으면 그 키는 없다)
 #   rate_limits 가 없거나 형식이 틀리면 기존 파일을 덮어쓰지 않는다. 토큰·키체인·네트워크는 쓰지 않는다.
-#   앱이 띄운 세션이면 context_window 의 사용 비율과 창 크기도 data/state/app/<MARU_APP_SESSION>.ctx 에 쓴다(아래 "컨텍스트 사용량").
+#   앱이 띄운 세션이면 context_window 의 사용 비율·창 크기·입력 토큰도 data/state/app/<MARU_APP_SESSION>.ctx 에 쓴다(아래 "컨텍스트 사용량").
 # 병합: 쓰기 전에 기존 usage.json 과 창별로 합친다(여러 세션이 한 파일을 공유한다). resets_at 이 더 늦은 쪽이 이기고, 같으면 pct 가 높은 쪽, 들어온 창이 없으면 기존 창을 둔다.
 #   이미 지난 resets_at 을 가진 기존 창은 더 새로운 들어온 창을 이기지 못한다. 합친 결과가 기존과 같으면(들어온 값이 아무것도 앞서지 못하면) 파일을 건드리지 않는다(at 도 그대로).
 #   한계: 모든 세션이 data/usage.json 하나를 공유하므로, 작업 공간마다 다른 계정으로 로그인해 있으면 수치가 섞인다.
@@ -107,6 +107,9 @@ try:
             r = {"v": 1, "at": int(time.time() * 1000), "pct": round(min(100.0, max(0.0, p)), 1)}
             if num(sz) and 0 < sz <= 100000000:
                 r["size"] = int(sz)
+            tk = cw.get("total_input_tokens")
+            if num(tk) and tk == int(tk) and 0 <= tk <= 100000000 and not (tk == 0 and p > 0):
+                r["tok"] = int(tk)
             ctx = json.dumps(r, separators=(",", ":"))
 except Exception:
     ctx = ""
@@ -117,7 +120,9 @@ print(ctx)
 body=$(printf '%s\n' "$out" | sed -n 1p); cmd=$(printf '%s\n' "$out" | sed -n 2p); ctx=$(printf '%s\n' "$out" | sed -n 3p)
 
 # 컨텍스트 사용량: 앱이 띄운 세션(MARU_APP_SESSION 이 형식에 맞을 때)만 data/state/app/<그 값>.ctx 에 한 줄로 바꿔 쓴다(읽기 화면의 입력창 아래 표시용).
-#   담는 값은 숫자뿐이다: 쓴 시각(ms), 사용 비율(0~100), 창 크기(토큰). 대화 내용·경로·세션 id 는 쓰지 않는다. 폴더는 만들지 않는다(앱이 만든 것만 쓴다).
+#   담는 값은 숫자뿐이다: 쓴 시각(ms), 사용 비율(0~100), 창 크기(토큰), 실제 입력 토큰(total_input_tokens).
+#   사용 비율(used_percentage)은 Claude Code v2.1.336부터 자동 압축 창 기준이라 창 크기와 분모가 다르다. 앱은 tok/size 로 실제 비율을 다시 낸다.
+#   토큰이 0인데 비율이 0보다 크면(압축 직후 다음 응답 전) tok 을 빼고 비율만 둔다. 대화 내용·경로·세션 id 는 쓰지 않는다. 폴더는 만들지 않는다(앱이 만든 것만 쓴다).
 sid=${MARU_APP_SESSION:-}
 case "$sid" in ''|*[!A-Za-z0-9-]*) sid="" ;; esac
 if [ -n "$sid" ] && { [ "${#sid}" -lt 8 ] || [ "${#sid}" -gt 64 ]; }; then sid=""; fi

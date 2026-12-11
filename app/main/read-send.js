@@ -1226,7 +1226,7 @@ ipcMain.handle('talk:get', async (e, arg) => {
   const w = arg && typeof arg === 'object' ? SYS.wsFrom(e, arg.id) : null;
   if (!w) return empty;
   const key = typeof arg.key === 'string' && arg.key.length <= 160 ? arg.key : '';
-  let ctx = null; try { const c0 = ST.ctxOf(w); ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt }); const sl = ctx ? ST.sessLive(w) : null; if (ctx && sl && sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at) ctx = { ...ctx, pct: 0, level: 'low' }; } catch { ctx = null; } // /clear 뒤 새 값이 오기 전에는 앞 대화의 값을 보이지 않는다 // 컨텍스트 사용량: 대화가 그대로(same)여도 매번 같이 준다
+  let ctx = null; try { const c0 = ST.ctxOf(w); ctx = L.ctxView(c0, { now: Date.now(), startAt: w.ptyStartAt }); const sl = ctx ? ST.sessLive(w) : null; if (ctx && sl && sl.source === 'clear' && Number.isFinite(sl.at) && sl.at > c0.at) ctx = { ...ctx, pct: 0, level: 'low', tok: ctx.tok === null ? null : 0 }; } catch { ctx = null; } // /clear 뒤 새 값이 오기 전에는 앞 대화의 값을 보이지 않는다 // 컨텍스트 사용량: 대화가 그대로(same)여도 매번 같이 준다
   let git = null; try { git = ST.gitOf(w); } catch { git = null; } // 세션이 있는 폴더의 git 브랜치(없으면 null: 화면이 숨긴다)
   let model = ''; try { model = ST.readModelOf(w); } catch { model = ''; } // 모델 표시(없으면 빈 글: 화면이 숨긴다)
   let res; try { res = await readTalk(w, key); } catch { return { ...empty, ctx, git, model }; }

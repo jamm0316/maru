@@ -171,7 +171,11 @@ rm -f "$R/data/state/app/"*.hooked
 # ---- 컨텍스트 사용량(.ctx): 앱 세션만, 숫자만, 앱이 만든 폴더에만 ----
 CD=$R/data/state/app; rm -rf "$R/data/state"; mkdir -p "$CD"
 us '{"context_window":{"used_percentage":42.56,"context_window_size":1000000,"total_input_tokens":5}}' MARU_APP_SESSION=ctxsess-0001 >/dev/null
-check "ctx: 사용 비율과 창 크기를 한 줄로 씀" "$REAL_PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert set(d)=={"v","at","pct","size"} and d["pct"]==42.6 and d["size"]==1000000 and d["at"]>1e12, d' "$CD/ctxsess-0001.ctx"
+check "ctx: 사용 비율·창 크기·입력 토큰을 한 줄로 씀" "$REAL_PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert set(d)=={"v","at","pct","size","tok"} and d["pct"]==42.6 and d["size"]==1000000 and d["tok"]==5 and d["at"]>1e12, d' "$CD/ctxsess-0001.ctx"
+us '{"context_window":{"used_percentage":21,"context_window_size":1000000,"total_input_tokens":0}}' MARU_APP_SESSION=ctxsess-0005 >/dev/null
+check "ctx: 토큰 0인데 비율이 있으면(압축 직후) 토큰은 빼고 비율만" "$REAL_PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "tok" not in d and d["pct"]==21, d' "$CD/ctxsess-0005.ctx"
+us '{"context_window":{"used_percentage":21,"context_window_size":1000000,"total_input_tokens":"83422"}}' MARU_APP_SESSION=ctxsess-0006 >/dev/null
+check "ctx: 토큰이 숫자가 아니면 빼고 씀" "$REAL_PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert "tok" not in d and d["pct"]==21, d' "$CD/ctxsess-0006.ctx"
 us '{"context_window":{"used_percentage":null,"total_input_tokens":0,"context_window_size":200000}}' MARU_APP_SESSION=ctxsess-0001 >/dev/null
 check "ctx: 새 세션(값 없음·토큰 0)은 0으로 바꿔 씀" "$REAL_PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["pct"]==0 and d["size"]==200000, d' "$CD/ctxsess-0001.ctx"
 cp "$CD/ctxsess-0001.ctx" "$T/ctx.before"

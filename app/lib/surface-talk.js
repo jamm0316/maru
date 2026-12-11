@@ -1446,7 +1446,8 @@ const CTX_TEXT_MAX = 4096; // 이보다 긴 글은 읽지 않는다
 const CTX_SIZE_MAX = 100000000; // 창 크기 상한(토큰)
 const CTX_FUTURE_MS = 5000; // 기록 시각이 지금보다 이만큼 넘게 뒤면 버린다
 const CTX_START_SLACK_MS = 1000; // pty 시작보다 이만큼 넘게 앞선 기록은 앞 세션의 것이다
-// 글(한 줄 JSON) -> { at(밀리초), pct(0~100), size(정수 또는 null) } | null
+// 글(한 줄 JSON) -> { at(밀리초), pct(0~100), size(정수 또는 null), tok(실제 입력 토큰 정수 또는 null) } | null
+// pct 는 Claude Code 의 used_percentage 다. v2.1.336부터 자동 압축 창 기준이라 size 와 분모가 다르다(실제 비율은 ctxView 가 tok/size 로 낸다)
 function ctxParse(text) {
   if (typeof text !== 'string' || text.length > CTX_TEXT_MAX) return null;
   let o; try { o = JSON.parse(text); } catch { return null; }
@@ -1454,9 +1455,12 @@ function ctxParse(text) {
   if (typeof o.at !== 'number' || !Number.isFinite(o.at) || o.at <= 0) return null;
   if (typeof o.pct !== 'number' || !Number.isFinite(o.pct) || o.pct < 0 || o.pct > 100) return null;
   const size = Number.isInteger(o.size) && o.size >= 1 && o.size <= CTX_SIZE_MAX ? o.size : null;
-  return { at: o.at, pct: o.pct, size };
+  const tok = Number.isInteger(o.tok) && o.tok >= 0 && o.tok <= CTX_SIZE_MAX ? o.tok : null;
+  return { at: o.at, pct: o.pct, size, tok };
 }
-// 읽은 값 -> 화면 값 { pct(정수), level('low'|'mid'|'high'), size } | null. 미래 시각·pty 시작 전 기록(앞 세션의 낡은 파일)은 null
+// 읽은 값 -> 화면 값 { pct(정수), level('low'|'mid'|'high'), size, tok } | null. 미래 시각·pty 시작 전 기록(앞 세션의 낡은 파일)은 null
+// pct: tok 과 size 가 둘 다 있으면 tok/size(창 크기 기준 실제 비율), 없으면 기록된 비율 그대로
+// level: 기록된 비율(자동 압축까지 얼마나 찼는지)로 가른다. 색은 압축이 가까움을 알리는 표지다
 // @MX:ANCHOR [read-ctx-view] 컨텍스트 사용량을 화면 값으로 바꾼다
 // @MX:SPEC docs/specs/reading-view.md
 function ctxView(ctx, opts) {
@@ -1466,9 +1470,17 @@ function ctxView(ctx, opts) {
   if (!Number.isFinite(ctx.at) || !Number.isFinite(ctx.pct)) return null;
   if (ctx.at > now + CTX_FUTURE_MS) return null;
   if (Number.isFinite(startAt) && ctx.at < startAt - CTX_START_SLACK_MS) return null;
-  const pct = Math.min(100, Math.max(0, Math.round(ctx.pct)));
-  const level = pct >= 90 ? 'high' : pct >= 70 ? 'mid' : 'low'; // 화면에 보이는 정수로 가른다(69.5 는 70% 로 보이므로 mid)
-  return { pct, level, size: Number.isInteger(ctx.size) ? ctx.size : null };
+  const size = Number.isInteger(ctx.size) && ctx.size >= 1 ? ctx.size : null;
+  const tok = Number.isInteger(ctx.tok) && ctx.tok >= 0 ? ctx.tok : null;
+  const raw = Math.min(100, Math.max(0, Math.round(ctx.pct)));
+  const level = raw >= 90 ? 'high' : raw >= 70 ? 'mid' : 'low'; // 기록된 비율의 정수로 가른다(69.5 는 70 이므로 mid)
+  const pct = size !== null && tok !== null ? Math.min(100, Math.max(0, Math.round(tok * 100 / size))) : raw;
+  return { pct, level, size, tok: size !== null ? tok : null };
+}
+// 실제 입력 토큰 -> '83K' | '1.2M' | '512' | ''(정수가 아니면)
+function ctxTokLabel(tok) {
+  if (!Number.isInteger(tok) || tok < 0) return '';
+  return tok < 1000 ? String(tok) : ctxSizeLabel(tok);
 }
 // 창 크기(토큰) -> '1M' | '200K' | '123K' | ''
 function ctxSizeLabel(size) {
@@ -1845,7 +1857,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
