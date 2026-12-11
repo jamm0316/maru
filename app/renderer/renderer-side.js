@@ -1291,7 +1291,47 @@
     if (num) b.setAttribute('aria-keyshortcuts', 'Meta+' + num);
     if (canDrag && it.kind === 'project') { b.draggable = true; b.dataset.drag = 'proj'; } // 분류 안 된 작업 줄은 끌 수 없다
     b.addEventListener('click', () => openDetail(it.key));
-    return b;
+    if (!(canDrag && it.kind === 'project')) return b;
+    const wrap = el('div', 'proj-row'); wrap.append(b);
+    if (it.status === 'open' && (it.needsCheck || it.openTodos === 0)) { // 남은 일이 없는 열린 줄만 바로 완료로 옮길 수 있다
+      const d = el('button', 'proj-done'); d.type = 'button'; d.dataset.doneKey = it.key;
+      const ck = el('span', '', '✓'); ck.setAttribute('aria-hidden', 'true');
+      d.append(ck, document.createTextNode(' ' + T('proj.doneRow')));
+      d.setAttribute('aria-label', T('proj.doneRow.aria', { title: name }));
+      d.addEventListener('click', () => doneFromRow(it.key, d));
+      wrap.append(d);
+    }
+    return wrap;
+  }
+  let doneRowUntil = 0; let doneRowBusy = false;
+  // 목록 줄에서 바로 완료로 옮긴다. 확인은 없다(그 사이 할 일이 생기면 main 이 확인 창을 띄운다)
+  async function doneFromRow(key, btn) {
+    if (doneRowBusy || modalOpen() || Date.now() < doneRowUntil) return; // 답을 기다리는 동안 다시 눌러도 한 번만 보낸다
+    const rows = [...$('projects').querySelectorAll('.proj')]; const i = rows.findIndex((x) => x.dataset.key === key);
+    const nx = i >= 0 ? (rows[i + 1] || rows[i - 1]) : null; const nextKey = nx ? nx.dataset.key : null;
+    const had = document.activeElement === btn;
+    doneRowBusy = true;
+    let res = null; try { res = await window.maru.setProjectStatus(key, 'done'); } catch (x) { res = null; }
+    doneRowBusy = false; doneRowUntil = Date.now() + 500;
+    if (res && res.reason === 'cancel') return; // 취소는 오류가 아니다
+    if (!res || !res.ok) { projNote(projErr(res)); await poll(); return; }
+    await poll();
+    if (detailOpen && detailKey === key) fetchDetail(false); // 상세는 닫지 않고 「다시 열기」가 보이게 다시 그린다
+    if (had && nextKey) { const t = [...$('projects').querySelectorAll('.proj')].find((x) => x.dataset.key === nextKey); if (t) t.focus(); }
+    doneRowNote(key);
+  }
+  function doneRowNote(key) {
+    const n = $('proj-note'); clearTimeout(projNoteTimer);
+    const undo = el('button', 'note-undo', T('todo.undo')); undo.type = 'button';
+    undo.addEventListener('click', async () => {
+      let res = null; try { res = await window.maru.setProjectStatus(key, 'open'); } catch (x) { res = null; }
+      clearTimeout(projNoteTimer); n.replaceChildren();
+      if (!res || !res.ok) projNote(projErr(res));
+      await poll();
+      if (detailOpen && detailKey === key) fetchDetail(false);
+    });
+    n.replaceChildren(el('span', '', T('proj.doneRow.moved') + ' · '), undo);
+    projNoteTimer = setTimeout(() => { n.replaceChildren(); }, 6000);
   }
   // 카테고리 소제목 = 접기·펼치기 버튼(aria-expanded). 접히면 (줄 수)를 붙인다
   function catHead(g, sec, closed) {
@@ -1401,10 +1441,11 @@
       if (after) { let s = g.nextElementSibling; while (s && s.dataset.tag === dragState.id) s = s.nextElementSibling; beforeId = s ? s.dataset.tag : null; }
       return { el: g, after, beforeId };
     }
+    const rowOf = (n) => (n && n.classList.contains('proj-row') ? n.querySelector('.proj') : n);
     const row = t.closest('.proj'); if (!row || !$('projects').contains(row) || row.dataset.tag !== dragState.tag || row.dataset.key === dragState.id) return null; // 다른 카테고리로는 못 옮긴다
     const r = row.getBoundingClientRect(); const after = e.clientY >= r.top + r.height / 2;
     let beforeId = row.dataset.key;
-    if (after) { let s = row.nextElementSibling; while (s && s.dataset.key === dragState.id) s = s.nextElementSibling; beforeId = s ? s.dataset.key : null; }
+    if (after) { const w = row.parentElement && row.parentElement.classList.contains('proj-row') ? row.parentElement : row; let s = rowOf(w.nextElementSibling); while (s && s.dataset.key === dragState.id) s = rowOf(s.parentElement.classList.contains('proj-row') ? s.parentElement.nextElementSibling : s.nextElementSibling); beforeId = s ? s.dataset.key : null; }
     return { el: row, after, beforeId };
   }
   const projBox = $('projects');

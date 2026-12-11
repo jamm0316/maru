@@ -21,6 +21,7 @@
 3. 터미널을 만들 때(`createTerm`) `termTheme()` 이 `--panel`, `--ink`, `--accent`(커서), `--term-sel` 을 읽어 xterm 테마를 만든다.
 4. 사용자가 언어를 바꾸면 `setLang` 이 `profile:set` 으로 저장하고 `relabel()` 이 화면 글을 다시 채운다. main 은 메뉴와 트레이를 다시 만든다.
 5. main 의 대화 상자와 메뉴는 `tr(key, params)` 로 같은 표를 쓴다.
+6. 목록 줄의 호버 동작 단추(`.proj-done`)는 --line2 실선 테두리에 6px 모서리, 상태 알약은 점선이다.
 
 ## 색을 쓰는 자리
 허용 목록은 `docs/plans/palette.md` §3 이 정한다. 시험이 선택자 단위로 검사한다. 요약:
