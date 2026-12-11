@@ -44,7 +44,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .growth{display:flex;align-items:center;gap:14px;flex:1 1 360px;min-width:0}
 .lv{font-weight:700;font-size:15px;color:var(--on-accent);background:var(--accent);border-radius:6px;padding:4px 10px;white-space:nowrap}
 .growth-body{flex:1 1 auto;min-width:120px;display:flex;flex-direction:column;gap:6px}
-.growth-row{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.growth-head{display:flex;align-items:center}
 .bar{height:8px;background:var(--box2);border-radius:4px;overflow:hidden}
 .bar-fill{height:8px;width:0;background:var(--accent);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 60%,transparent);transition:width .4s}
 .sys{display:flex;align-items:center;gap:18px;font-size:13px;color:var(--soft);flex-wrap:wrap}
@@ -254,15 +254,15 @@ button.todo:hover,button.todo:focus-visible{background:var(--box2);outline:none}
 .warn{margin:12px 16px 0;padding:10px 14px;border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--warn);font-size:13px}
 .warn[hidden]{display:none}
 /* 한글 단어 중간 줄바꿈 방지(긴 영문·경로는 anywhere 로 줄바꿈) */
-.card,.quest,.todo,.todo .body,.brief,.status-sub,.empty,.ws,.party-row,.sq-head,.growth-row,.warn,.proj-detail{word-break:keep-all;overflow-wrap:anywhere}
+.card,.quest,.todo,.todo .body,.brief,.status-sub,.empty,.ws,.party-row,.sq-head,.growth-head,.warn,.proj-detail{word-break:keep-all;overflow-wrap:anywhere}
 .quest .num,.brief .at,.lv,.chip{flex:none;white-space:nowrap;overflow-wrap:normal}
 
 .core.waiting{border-color:var(--line2)}
 .core.waiting .status-main{color:var(--ink);animation:pulse 1s ease-in-out infinite}
 
 /* 영문: 단어 단위로 줄바꿈(한글 keep-all 규칙은 ko 에만 의미가 있다) */
-html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en"] .todo .body,html[lang="en"] .brief,html[lang="en"] .status-sub,html[lang="en"] .empty,html[lang="en"] .ws,html[lang="en"] .party-row,html[lang="en"] .growth-row,html[lang="en"] .warn,html[lang="en"] .proj-detail,html[lang="en"] .dialog,html[lang="en"] .pop{word-break:normal;overflow-wrap:break-word}
-.growth-row>span{min-width:0}
+html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en"] .todo .body,html[lang="en"] .brief,html[lang="en"] .status-sub,html[lang="en"] .empty,html[lang="en"] .ws,html[lang="en"] .party-row,html[lang="en"] .growth-head,html[lang="en"] .warn,html[lang="en"] .proj-detail,html[lang="en"] .dialog,html[lang="en"] .pop{word-break:normal;overflow-wrap:break-word}
+.growth-head>span{min-width:0}
 .sys-item,.sub{overflow-wrap:anywhere}
 
 /* 사용자 칩 */
@@ -1562,8 +1562,9 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail-sp{flex:1 1 0;min-height:0}
 .rail .growth{flex:none;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rail .lv{font-size:10px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:5px}
-.rail .growth-body{min-width:0;width:28px;gap:0;flex:none}
-.rail .growth-row{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rail .growth-body{min-width:0;width:auto;gap:6px;flex:none;align-items:center}
+.rail .growth-head{display:flex;align-items:center;gap:6px;min-width:0;cursor:default}
+.rail .growth-mem,.rail .growth-next{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rail .bar{height:3px;width:28px;border-radius:2px}
 .rail .bar-fill{height:3px;box-shadow:none}
 .rail .upd-cta{padding:0;width:32px;height:32px;justify-content:center;border-radius:10px}
@@ -1625,10 +1626,10 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail.open .ws-badge{left:auto;right:6px;bottom:auto;top:50%;transform:translateY(-50%)}
 .rail.open>.rail-btn{align-self:flex-start;margin-left:12px}
 .rail.open .growth{align-items:stretch;padding:0 12px}
-.rail.open .lv{align-self:flex-start}
-.rail.open .growth-body{width:auto}
-.rail.open .growth-row{position:static;width:auto;height:auto;clip:auto;overflow:hidden;font-size:11px;gap:8px}
-.rail.open .growth-row>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail.open .growth-body{width:auto;align-items:stretch}
+.rail.open .growth-mem,.rail.open .growth-next{position:static;width:auto;height:auto;clip:auto;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;cursor:default}
+.rail.open .growth-mem{color:var(--soft)}
+.rail.open .growth-next{color:var(--mute)}
 .rail.open .bar{width:100%}
 .rail.open .growth .rail-btn{align-self:flex-start}
 .rail.open .upd-cta{width:auto;height:auto;padding:4px 12px;border-radius:999px;align-self:flex-start}

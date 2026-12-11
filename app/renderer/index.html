@@ -85,10 +85,10 @@
     <button type="button" class="rail-btn ws-past" id="ws-past" aria-haspopup="dialog" data-i18n-aria="past.open.aria" data-i18n-title="past.open.aria" aria-label="지난 대화 이어 열기" title="지난 대화 이어 열기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
     <span class="rail-sp"></span>
     <div class="growth">
-      <span class="lv" id="lv">LV 1</span>
-      <div class="growth-body">
-        <div class="growth-row"><span id="growth-left">성장도 · 기억 0개</span><span id="growth-right"></span></div>
-        <div class="bar"><div class="bar-fill" id="bar"></div></div>
+      <div class="growth-body" id="growth">
+        <div class="growth-head"><span class="lv" id="lv" aria-hidden="true">LV 1</span><span class="growth-mem" id="growth-mem" aria-hidden="true">기억 0개</span></div>
+        <div class="bar" id="growth-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria="growth.label" aria-label="성장도"><div class="bar-fill" id="bar"></div></div>
+        <div class="growth-next" id="growth-next" aria-hidden="true"></div>
       </div>
       <button type="button" class="rail-btn mem-open" id="mem-open" data-i18n-aria="mem.open.aria" data-i18n-title="mem.open.aria" aria-label="기억 보기 열기" title="기억 보기 열기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M9 8h6"/></svg></button>
       <button type="button" class="upd-cta" id="upgrade-btn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-update" data-i18n-aria="upd.cta.aria" aria-label="새 버전이 있습니다. 업그레이드 열기"><svg class="upd-cta-ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg><span data-i18n="upd.cta">업그레이드</span></button>

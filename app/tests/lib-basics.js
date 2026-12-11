@@ -964,9 +964,13 @@ t('i18n 표 완전성(ko·en 키 일치, 자리표시자 일치)', () => {
   assert.ok(!/[가-힣]/.test(Object.entries(I.STR.en).filter(([k]) => !k.startsWith('lang.')).map(([, v]) => [].concat(v).join(' ')).join(' ')), '영어 표에 한글이 남음');
 });
 t('i18n t(): 치환·복수·대체', () => {
-  assert.strictEqual(I.t('en', 'growth.left', { n: 1 }), 'Growth · 1 memory');
-  assert.strictEqual(I.t('en', 'growth.left', { n: 2 }), 'Growth · 2 memories');
-  assert.strictEqual(I.t('ko', 'growth.left', { n: 1 }), '성장도 · 기억 1개');
+  assert.strictEqual(I.t('en', 'growth.mem', { n: 1 }), '1 memory');
+  assert.strictEqual(I.t('en', 'growth.mem', { n: 2 }), '2 memories');
+  assert.strictEqual(I.t('ko', 'growth.mem', { n: 1 }), '기억 1개');
+  assert.strictEqual(I.t('ko', 'growth.next', { n: 6 }), '다음 레벨까지 6개');
+  assert.strictEqual(I.t('en', 'growth.next', { n: 6 }), '6 more to next level');
+  assert.strictEqual(I.t('en', 'growth.text', { l: 3, n: 1, r: 9 }), 'LV 3 · 1 memory · 9 more to next level');
+  assert.strictEqual(I.t('ko', 'growth.text', { l: 3, n: 14, r: 6 }), 'LV 3 · 기억 14개 · 다음 레벨까지 6개');
   assert.strictEqual(I.t('xx', 'app.title'), '마루');
   assert.strictEqual(I.t('en', 'no.such.key'), 'no.such.key');
   assert.strictEqual(I.t('en', 'wg.appr', {}), '{n} pending approval(s) · {first}');

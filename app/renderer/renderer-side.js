@@ -1005,10 +1005,15 @@
     lastPanels = p;
     if (p.inbox) memUpdCheck(p.inbox.notifications);
     $('root-missing').hidden = !p.rootMissing || su.open;
+    const lvPct = Math.round(p.level.ratio * 100);
+    const lvText = T('growth.text', { l: p.level.level, n: p.level.memories, r: p.level.toNext });
     $('lv').textContent = 'LV ' + p.level.level;
-    $('growth-left').textContent = T('growth.left', { n: p.level.memories });
-    $('growth-right').textContent = T('growth.right', { n: p.level.toNext });
-    $('bar').style.width = Math.round(p.level.ratio * 100) + '%';
+    $('growth-mem').textContent = T('growth.mem', { n: p.level.memories });
+    $('growth-next').textContent = T('growth.next', { n: p.level.toNext });
+    $('bar').style.width = lvPct + '%';
+    $('growth-bar').setAttribute('aria-valuenow', String(lvPct));
+    $('growth-bar').setAttribute('aria-valuetext', lvText);
+    $('growth').title = lvText;
     wgRefresh();
     const cta = Lib.updCtaView(!$('upgrade-btn').hidden, p.updateAvailable === true, updOpen && updAnchor === 'top');
     $('upgrade-btn').hidden = !cta.show;
