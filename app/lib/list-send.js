@@ -532,8 +532,34 @@ function readReplyShow(raw) {
   const cs = [...t];
   return cs.length > READ_REPLY_SHOW_MAX ? cs.slice(0, READ_REPLY_SHOW_MAX).join('').trimEnd() + '…' : t;
 }
-// 사용자 말풍선의 글 나누기: 붙여넣은 글 카드(pastes)와 답글 인용(reply, 있을 때만)을 떼고 남은 글(text)
+// ---- 다른 세션이 보낸 지시(R52): Claude Code 는 세션끼리 보낸 글을 <cross-session-message from=… from-name=…> 로 감싸 사용자 줄로 넣는다(순수 함수) ----
+// 글이 여는 줄로 시작하고 (있다면) 닫는 줄로 끝나는 한 덩이일 때만 { from: 보낸 세션 이름('' 가능), text: 안쪽 글 }. 아니면 null
+const READ_XS_OPEN_RE = /^<cross-session-message(\s[^>]*)?>[ \t]*\n/;
+const READ_XS_CLOSE_RE = /\n?[ \t]*<\/cross-session-message>$/;
+const READ_XS_NAME_MAX = 80;
+function readXsAttr(attrs, name) {
+  const m = new RegExp('(?:^|\\s)' + name + '="([^"]*)"').exec(attrs || '');
+  if (!m) return '';
+  return m[1].replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim(); // 양방향 제어 문자는 지운다
+}
+// @MX:ANCHOR [read-xs-split] 다른 세션이 보낸 지시의 겉 태그를 떼어 낸다
+// @MX:SPEC docs/specs/reading-view.md
+function readXsSplit(raw) {
+  const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n').trim() : '';
+  const o = READ_XS_OPEN_RE.exec(src);
+  if (!o) return null;
+  const rest = src.slice(o[0].length); const c = READ_XS_CLOSE_RE.exec(rest); // 긴 글이 기록에서 잘리면(TALK_USER_MAX) 닫는 줄이 없을 수 있다: 그때는 끝까지가 안쪽 글
+  const text = (c ? rest.slice(0, c.index) : rest.replace(/\n[ \t]*<\/?c?r?o?s?s?-?s?e?s?s?i?o?n?-?m?e?s?s?a?g?e?$/, '')).trim(); // 닫는 줄이 중간에서 끊긴 조각도 걷는다
+  if (text === '' || /<\/?cross-session-message[\s>]/.test(text)) return null; // 비었거나 여러 덩이면 건드리지 않는다
+  const cs = [...readXsAttr(o[1], 'from-name')];
+  return { from: cs.length > READ_XS_NAME_MAX ? cs.slice(0, READ_XS_NAME_MAX).join('') + '…' : cs.join(''), text };
+}
+// 사용자 말풍선의 글 나누기: 붙여넣은 글 카드(pastes), 답글 인용(reply), 다른 세션의 지시 표지(xs: { from })를 있을 때만 떼고 남은 글(text)
 function readUserParts(raw, inner) {
+  if (inner !== true) {
+    const x = readXsSplit(raw);
+    if (x) { const r = readUserParts(x.text); return Object.assign({}, r, { xs: { from: x.from, raw: x.text } }); } // raw: 복사할 안쪽 원문
+  }
   const r = readUserPartsIn(raw, inner);
   if (inner === true) return r;
   const s = readReplySplit(r.text);
@@ -1562,7 +1588,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, readXsSplit, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

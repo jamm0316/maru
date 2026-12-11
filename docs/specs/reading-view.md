@@ -55,6 +55,7 @@
 - R49. 작업 중에 대기열에 넣은 글이 남아 있는 동안(이 작업 공간 터미널 화면에 `ctrl+x ctrl+s to send now` 대기열 줄이 보이는 동안) 대화 목록 맨 끝에 그 글(점선 말풍선, 대화 기록이 이미 그렸으면 생략)과 「지금 바로 보내기」 단추를 보인다. 입력창이 비어 있으면 placeholder 와 안내 줄이 Cmd+Enter(다른 운영체제는 Ctrl+Enter)로 지금 보낼 수 있음을 알리고, 빈 입력창의 그 키는 단추와 같다. 단추·키는 `read:send-queued` 를 부르고 main 은 새 글을 쓰지 않고 화면(입력 상자 비어 있음 + 대기열 줄)을 받은 같은 틱에서 `queuedNowVerdict` 가 send 일 때만 Ctrl+X Ctrl+S 를 쓴다. 확인 창(waiting)·턴 끝남(gone)·입력줄에 쓰다 만 글(box)이면 쓰지 않고 이유를 알린다.
 - R50. 승인 띠: 승인함에 대기 항목이 1개 이상이면 읽기 입력창 바로 위(`#read-appr`)에 한 줄 「승인 대기 N건 · 첫 항목 요약 · 보기」를 보인다(`--panel` 바탕, 1px `--line`, 6px `--or` 점, 「보기」 `--or2`). 닫기 단추는 없다. 누르면 inbox 위젯을 펴고(펴져 있으면 그 위젯을 강조하고 스크롤. 위젯이 오른쪽 여백에 있고 미리보기 칸이 열려 있으면 미리보기 칸을 닫아 위젯이 보이게 한다), 승인 처리는 위젯 안에서 한다(app-shell R19). 첫 항목 요약은 승인함이 준 이름·slug 를 `textContent` 로만 넣는다.
 - R51. 새 시작 화면: 읽기 화면에서 이 작업 공간의 대화가 0개이면(`startVisible`: 기록을 받았고 비었고, 하위 세션·`/clear` 뒤·끔·첫 글을 막 보낸 뒤가 아님) `#read` 에 `.start` 를 달아 입력창(`#read-ta` 그대로, 보내기 규칙 `readCanSend*` 는 바뀌지 않는다)을 세로 가운데로 모으고 크게 보인다(96px·16px 글·둥근 16px). 위에 강아지 얼굴·제목·부제, 아래에 예시 4개(격자 2열)와 안내를 둔다. 예시 단추는 입력창에 글을 넣고 같은 보내기 함수(`readSendNow`)를 불러 바로 보낸다(못 보내면 글이 입력창에 남고 기존 안내가 뜬다. 쓰던 글·첨부가 있으면 덮지 않고 입력창에 초점만). 발신·삭제·결제·설정 변경 예시는 두지 않는다. 첫 만남 띠가 보일 상황이면 맨 앞 예시가 「나를 소개하기」(`startMeet` 길)이고 나머지는 3개(`startExamples`). 시작 화면이 보이는 동안 첫 만남 띠는 숨고 펼친 위젯은 숨는다(칩 선반·점은 남고, 칩이나 승인 띠 「보기」를 누르면 그 위젯만 이번 실행 동안 편다. `maru.layout.v1` 의 `open` 은 그대로). 첫 글 보내기가 성공하면 사라진다. 사용자 메뉴 「시작 화면 보이기」가 `maru.start.v1`(`off`)에 저장된다(시험 모드는 저장하지 않는다). 시험 화면 `MARU_APP_UI=start`.
+- R52. 다른 세션이 보낸 지시: 사용자 글 전체가 Claude Code 의 `<cross-session-message from=… from-name=…>` 한 덩이(여는 줄로 시작, 닫는 줄로 끝남. 기록에서 잘려 닫는 줄이 없으면 끝까지)이면 겉 태그를 그리지 않고(`readXsSplit`), 안쪽 글만 말풍선에 그린다. 말풍선 위에 「마루의 지시 · <from-name>」 한 줄(`.read-q-xs`, 이름이 없으면 「마루의 지시」, 80자에서 자름)을 두고 말풍선 배경과 테두리를 `--accent-a` 로 바꿔 사용자가 직접 쓴 글과 구분한다. 복사는 겉 태그만 뗀 안쪽 원문, 답글은 안쪽 글을 쓴다. 이름의 양방향 제어 문자는 지운다. 덩이가 여럿이거나 안쪽이 비면 그대로 둔다. 이름은 textContent 로만 그린다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -113,6 +114,7 @@
 | term-perm | app/lib/surface-talk.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
 | read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R42). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
 | read-reply-quote | app/lib/list-send.js | `function readReplyQuote(` | 답글 인용을 정리한다(R43). `readReplySend` 가 `<reply-to>` 로 감싸고 `readReplySplit` 이 떼어 낸다. 렌더러의 `renderReadReply` 가 입력창 위 인용 줄을 그린다 |
+| read-xs-split | app/lib/list-send.js | `function readXsSplit(` | 다른 세션이 보낸 지시의 겉 태그를 떼고 보낸 세션 이름을 뽑는다(R52). `readUserParts` 가 `xs` 로 돌려주고 `readItemEl` 이 말풍선 위 한 줄로 그린다 |
 | read-talk-note | app/lib/list-send.js | `function talkUserNote(` | 알림 줄의 이름·한 줄·본문을 뽑는다(R37). `talkNoteNames` 가 같은 id 의 끝남 알림에서 설명을 찾고 `talkNoteReportIds` 가 보고가 온 id 를 센다. 렌더러는 `readNoteEl` 이 그린다. |
 | read-act-agents | app/lib/surface-talk.js | `function actAgents(` | 작업 중인 에이전트 줄을 만든다(R44). main 의 `agents:get` 이 `readSubList` 와 활동 기록으로 부르고 렌더러는 `readBgRender` 가 그린다. MCP 이름은 `actMcpName`. |
 | read-perm-pick | app/main/ask.js | `ipcMain.handle('read:perm-pick'` | 사용자가 권한 질문 카드에서 고른 답을 터미널의 권한 질문 상자에 넣는다(R35) |

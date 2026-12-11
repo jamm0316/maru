@@ -504,6 +504,26 @@ t('talkParse 정상 왕복: 질문은 글 그대로, 답변은 블록', () => {
   assert.ok(r.items[1].blocks.length >= 2);
   assert.strictEqual(r.items[1].text, undefined);
 });
+t('readXsSplit·readUserParts: 다른 세션이 보낸 지시의 겉 태그를 떼고 보낸 이름을 xs 로 돌려준다(R52)', () => {
+  const raw = '<cross-session-message from="uds:/tmp/cc-socks/38371.sock" from-name="iam-unify 체리픽 및 push" from-mode="prompting">\n사용자 요청: 시험 방법을 설명해 두세요.\n1. 첫째\n</cross-session-message>';
+  assert.deepStrictEqual(L.readXsSplit(raw), { from: 'iam-unify 체리픽 및 push', text: '사용자 요청: 시험 방법을 설명해 두세요.\n1. 첫째' });
+  const p = L.readUserParts(raw);
+  assert.strictEqual(p.text, '사용자 요청: 시험 방법을 설명해 두세요.\n1. 첫째');
+  assert.deepStrictEqual(p.xs, { from: 'iam-unify 체리픽 및 push', raw: '사용자 요청: 시험 방법을 설명해 두세요.\n1. 첫째' });
+  assert.ok(!('xs' in L.readUserParts('그냥 글')));
+  assert.strictEqual(L.readXsSplit('앞 글\n' + raw), null); // 글 중간의 태그는 건드리지 않는다
+  assert.strictEqual(L.readXsSplit('<cross-session-message from="x">\n\n</cross-session-message>'), null); // 빈 안쪽
+  assert.strictEqual(L.readXsSplit(raw + '\n' + raw), null); // 여러 덩이
+  assert.deepStrictEqual(L.readXsSplit('<cross-session-message from="x">\n잘린 글'), { from: '', text: '잘린 글' }); // 기록에서 잘려 닫는 줄이 없을 때
+  assert.deepStrictEqual(L.readXsSplit('<cross-session-message from-name="n">\nbody\n</cross-sess'), { from: 'n', text: 'body' }); // 닫는 줄이 끊긴 조각
+  assert.strictEqual(L.readXsSplit('<cross-session-message from-name="a\u202eb">\nx').from, 'ab'); // 양방향 제어 문자
+  assert.strictEqual(L.readXsSplit('<cross-session-message from-name="a &amp; &quot;b&quot;">\nx\n</cross-session-message>').from, 'a & "b"');
+  assert.strictEqual([...L.readXsSplit('<cross-session-message from-name="' + '가'.repeat(200) + '">\nx\n</cross-session-message>').from].length, 81);
+  const r = L.readUserParts('<cross-session-message from-name="m">\n' + L.readReplySend('인용', '본문') + '\n</cross-session-message>'); // 안쪽 글은 평소처럼 가른다
+  assert.deepStrictEqual([r.text, r.reply, r.xs.from], ['본문', '인용', 'm']);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-read.js'), 'utf8');
+  assert.ok(src.includes("el('div', 'read-q-xs'") && src.includes('parts.xs ? parts.xs.raw : full'));
+});
 t('readReplySend·readReplySplit: 인용을 <reply-to> 줄로 감싸고, 말풍선에서는 떼어 낸다(R43)', () => {
   const out = L.readReplySend('  앞 글\r\n둘째 줄 ', '내 답');
   assert.strictEqual(out, '<reply-to>\n앞 글\n둘째 줄\n</reply-to>\n\n내 답');

@@ -847,6 +847,8 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-pick{width:26px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;font-size:15px;line-height:1;cursor:pointer}
 .read-pick:hover,.read-pick:focus-visible{background:var(--box2);outline:none}
 .read-q-reply{display:flex;align-items:center;gap:6px;max-width:80%;min-width:0;color:var(--mute);font-size:12px} /* 답글로 보낸 글: 인용 한 줄(R43) */
+.read-q-xs{max-width:80%;min-width:0;color:var(--mute);font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* 다른 세션이 보낸 지시: 말풍선 위 한 줄(R52) */
+.read-item.q.xs .read-q{background:var(--accent-a);border-color:var(--accent-a)}
 .read-q-reply-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .read-reply{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 6px 6px 10px;border-radius:8px;background:var(--box2);color:var(--soft);font-size:13px}
 .read-reply[hidden]{display:none}
