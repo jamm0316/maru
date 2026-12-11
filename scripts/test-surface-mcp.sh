@@ -46,6 +46,63 @@ done
 case "$(badcall surface_patch '{"s":"main","patches":[{"id":"a.b.c","set":{}}]}')" in *'"isError":true'*) ok "patch 거부: 나쁜 id" ;; *) bad "patch 나쁜 id" ;; esac
 chk "거부된 호출은 아무것도 쓰지 않는다" "$(wc -c < "$F")" "$before"
 
+# 새 부품 종류: 형식이 틀리면 거부(아무것도 쓰지 않음), 맞으면 ok
+for a in \
+  '{"s":"main","parts":[{"id":"a","t":"stat","label":"x"}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"stat","label":"x","value":"123456789012345678901"}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"bar","label":"x","value":1,"max":0}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"check","items":[{"id":"i","state":"maybe","label":"x"}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"range","items":[{"id":"i","label":"x","low":"a","high":2}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"table","head":[],"rows":[]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"chart","kind":"pie","points":[{"label":"a","value":1}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"strip","items":[]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"warn"}]}'; do
+  case "$(badcall surface_put "$a")" in *'"isError":true'*) ok "새 종류 거부: ${a:0:70}" ;; *) bad "새 종류 거부: $a" ;; esac
+done
+chk "형식 틀린 새 종류는 아무것도 쓰지 않는다" "$(wc -c < "$F")" "$before"
+# R20: 앱이 조용히 버릴 입력은 서버가 거부한다
+X61=$(printf 'x%.0s' $(seq 1 61)); X201=$(printf 'x%.0s' $(seq 1 201)); EM16=$(printf '😀%.0s' $(seq 1 16))
+ch() { printf '{"id":"c%s","t":"chart","kind":"line","points":[{"label":"a","value":1}]}' "$1"; }
+for a in \
+  '{"s":"main","parts":[{"id":"a","t":"check","items":[{"id":"i","state":"ok","label":5}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"check","items":[{"id":"i","state":"ok","label":"x","why":7}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"strip","items":[{"id":"i","head":3,"value":"v"}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"range","items":[{"id":"i","label":9,"low":1,"high":2}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"chart","kind":"line","title":5,"points":[{"label":"a","value":1}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"table","title":5,"head":["h"],"rows":[]}]}' \
+  "{\"s\":\"main\",\"parts\":[{\"id\":\"a\",\"t\":\"chart\",\"kind\":\"line\",\"points\":[{\"label\":\"$EM16\",\"value\":1}]}]}" \
+  '{"s":"main","parts":[{"id":"a","t":"check","items":[{"id":"i","state":"ok","label":"   "}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"kv","label":" ","value":"b"}]}' \
+  "{\"s\":\"main\",\"parts\":[{\"id\":\"a\",\"t\":\"chart\",\"kind\":\"line\",\"title\":\"$X61\",\"points\":[{\"label\":\"a\",\"value\":1}]}]}" \
+  '{"s":"main","parts":[{"id":"a","t":"chart","kind":"line","unit":"1234567890123","points":[{"label":"a","value":1}]}]}' \
+  "{\"s\":\"main\",\"parts\":[$(ch 1),$(ch 2),$(ch 3),$(ch 4)]}" \
+  '{"s":"main","parts":[{"id":"a","t":"table","head":[" ",""],"rows":[]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"stat","label":"x","value":"1","trend":"sideways"}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"stat","label":"x","value":"1","trend":3}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"range","items":[{"id":"i","label":"x","low":1,"high":2,"icon":"rocket"}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"strip","items":[{"id":"i","head":"h","value":"v","icon":"rocket"}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"strip","items":[{"id":"i","head":"h","value":"v"},{"id":"i","head":"h2","value":"v2"}]}]}' \
+  '{"s":"main","parts":[{"id":"a","t":"check","items":[{"id":"i","state":"ok","label":"x"},{"id":"i","state":"no","label":"y"}]}]}'; do
+  case "$(badcall surface_put "$a")" in *'"isError":true'*) ok "R20 거부: ${a:0:70}" ;; *) bad "R20 거부: $a" ;; esac
+done
+case "$(badcall surface_put "{\"s\":\"main\",\"parts\":[{\"id\":\"a\",\"t\":\"table\",\"head\":[\"h\"],\"rows\":[[\"$X201\"]]}]}")" in *'"isError":true'*) ok "R20 거부: 표 칸 200자 넘음" ;; *) bad "R20 표 칸" ;; esac
+for a in \
+  "{\"s\":\"main\",\"patches\":[{\"id\":\"s1\",\"set\":{\"value\":\"$X201\"}}]}" \
+  "{\"s\":\"main\",\"patches\":[{\"id\":\"s1\",\"set\":{\"note\":\"$EM16$EM16$EM16$EM16$EM16$EM16$EM16\"}}]}" \
+  '{"s":"main","patches":[{"id":"s1","set":{"colour":"red"}}]}' \
+  '{"s":"main","patches":[{"id":"s1","set":{}}]}'; do
+  case "$(badcall surface_patch "$a")" in *'"isError":true'*) ok "R20 patch 거부: ${a:0:70}" ;; *) bad "R20 patch 거부: $a" ;; esac
+done
+chk "R20 거부된 호출은 아무것도 쓰지 않는다" "$(wc -c < "$F")" "$before"
+okcall=$(badcall surface_put "{\"s\":\"main\",\"parts\":[{\"id\":\"a\",\"t\":\"stat\",\"label\":\"x\",\"value\":3,\"trend\":\"flat\"},{\"id\":\"b\",\"t\":\"strip\",\"items\":[{\"id\":\"i\",\"head\":\"h\",\"value\":5,\"icon\":\"sun\"}]},{\"id\":\"c\",\"t\":\"chart\",\"kind\":\"line\",\"title\":\"t\",\"unit\":\"u\",\"points\":[{\"label\":\"a\",\"value\":1}]}]}")
+case "$okcall" in *'"text":"ok"'*) ok "R20 수 값 칸·flat·icon 은 받는다" ;; *) bad "R20 정상: $okcall" ;; esac
+before=$(wc -c < "$F")
+good='{"s":"main","parts":[{"id":"s1","t":"stat","label":"시험","value":"3","trend":"up"},{"id":"k1","t":"kv","label":"a","value":"b"},{"id":"b1","t":"bar","label":"x","value":3,"max":10},{"id":"c1","t":"card","title":"t","tag":"ok"},{"id":"ck","t":"check","items":[{"id":"i","state":"ok","label":"x"}]},{"id":"w1","t":"warn","text":"w"},{"id":"t1","t":"table","head":["a","b"],"rows":[["1","2"]]},{"id":"g1","t":"chart","kind":"line","title":"t","points":[{"label":"a","value":1},{"label":"b","value":2}]},{"id":"r1","t":"range","items":[{"id":"i","label":"x","low":1,"high":2}]},{"id":"p1","t":"strip","items":[{"id":"i","head":"h","value":"v"}]}]}'
+case "$(badcall surface_put "$good")" in *'"text":"ok"'*) ok "새 종류 열 가지 put 은 ok" ;; *) bad "새 종류 put" ;; esac
+case "$(badcall surface_patch '{"s":"main","patches":[{"id":"s1","set":{"value":"4"}},{"id":"ck.i","set":{"state":"no"}}]}')" in *'"text":"ok"'*) ok "새 종류 patch 는 ok" ;; *) bad "새 종류 patch" ;; esac
+"$PY" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import surface_mcp as m; assert len(m.PUT_DESC) + len(m.PATCH_DESC) < 2048 and "put" in m.PUT_DESC and "chart" in m.PUT_DESC' "$REPO/scripts" 2>/dev/null && ok "도구 설명 2KB 안쪽, 부품 목록 포함" || bad "도구 설명 크기"
+before=$(wc -c < "$F")
+
 # 환경이 없으면 오류
 case "$(printf '%s\n' "$put" | MARU_SURF_DIR=$D env -u MARU_APP_SESSION "$PY" -I "$SRV")" in *'"isError":true'*) ok "세션 환경 없으면 오류" ;; *) bad "세션 환경 없음" ;; esac
 

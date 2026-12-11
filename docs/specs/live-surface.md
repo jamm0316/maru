@@ -1,5 +1,5 @@
 # 살아 있는 읽기 화면 (maru-surf/1)
-에이전트가 마루 전용 MCP 도구로 id 붙은 「단계」 부품을 내보내고, 같은 id 로 상태를 고치면 읽기 화면이 그 부품만 바꿔 그린다. Claude Code 기록 형식에 묶이지 않은 마루 자체 규칙이다. 1단계 부품은 `steps` 와 `note` 둘이다.
+에이전트가 마루 전용 MCP 도구로 id 붙은 「단계」 부품을 내보내고, 같은 id 로 상태를 고치면 읽기 화면이 그 부품만 바꿔 그린다. Claude Code 기록 형식에 묶이지 않은 마루 자체 규칙이다. 부품은 `steps`·`note` 와, 기존 화면 블록(`surface-block.md`)의 부품 열 가지(`stat`·`kv`·`bar`·`card`·`check`·`warn`·`table`·`chart`·`range`·`strip`)다.
 
 ## 약속
 - R1. 에이전트의 출력은 op 한 줄 JSON(`v:1`)을 `data/state/app/<MARU_APP_SESSION>.surf.jsonl` 에 덧붙이는 것뿐이다. 앱이 이 파일을 읽어 그린다. 대화 기록(`talk.jsonl`)과 섞지 않는다.
@@ -8,7 +8,7 @@
 - R4. 앱은 일반 파일, 내 소유, 링크 아님, 1MB 이하일 때만 읽는다. 마지막 hello 의 pid 가 그 작업 공간 pty 의 후손일 때만 믿는다(`askAncestorWalk`, `ask-hook.md` R7 과 같은 확인). 결과는 hello 마다 한 번만 확인해 기억한다.
 - R5. 판정은 엔진 무관 순수 함수(`app/lib/surface-proto.js`)에 둔다. id 규칙은 `[a-z0-9][a-z0-9_-]{0,31}`(서피스 s, 부품, 항목 모두), 한 줄 상한 64KB.
 - R6. 실패한 op 는 서피스를 바꾸지 않는다(`dropped` 만 센다). 한도: 서피스 8개/턴, 부품 40개/서피스, steps 항목 40개, patch 40개/호출. 넘친 것은 버리고 `dropped` 를 센다. 글자 한도는 UTF-16 단위(label 80, note 120, text 300, title 60).
-- R7. 부품 종류는 `steps` 와 `note` 뿐이다. 다른 종류는 버린다. patch 가 바꾸는 필드는 steps 항목의 `state`·`note`·`label`, steps 부품의 `title`, note 의 `text` 뿐이다. 그 밖의 필드는 무시한다.
+- R7. 부품 종류는 아래 부품 표의 열두 가지뿐이다(`SURFP_KINDS`). 다른 종류(choice·next·section·text 포함)는 버린다. steps·note 의 patch 는 steps 항목의 `state`·`note`·`label`, steps 부품의 `title`, note 의 `text` 만 바꾸고 그 밖의 필드는 무시한다. 새 부품의 patch 는 R15.
 - R8. 턴은 질문 항목 시각 ~ 다음 질문 항목 시각이다. 알림 줄(`sys`)은 경계가 아니고, 앞 턴에 답변 항목이 아직 없으면 그 뒤 질문(작업 중에 끼워 보낸 글)도 경계가 아니다(진행 중인 서피스가 굳지 않게). 그 창의 op 만 적용한다(`surfBuild`). 끝난 턴(답변 항목이 있거나 다음 질문이 있음)은 `surfFreeze` 로 `wait`·`run` 항목을 `unk`(확인 안 됨)로 바꾼다. 신호 없이 `ok` 로 바꾸지 않는다(거짓 체크 금지).
 - R9. 읽기 화면은 서피스를 그 턴 답변 뒤(진행 중인 턴이면 마지막 대화 아래, 작업 중 표시 위)에 그린다. 출처 표지 「에이전트가 만든 화면」과 강조 규칙(`surface-block.md` R4·R12·R13)을 따른다. 상태색은 아이콘·글자에만 쓴다.
 - R10. 갱신은 부분 교체다. 부품·항목 DOM 에 키를 달고, 항목별 직렬화 값이 바뀐 노드만 바꾼다. 목록 전체를 다시 그리지 않는다(스크롤이 튀지 않는다). 상태 아이콘만 150ms 로 나타나고, `prefers-reduced-motion` 이면 없다.
@@ -16,6 +16,13 @@
 - R13. 글에 `"hello"` 가 든 put·patch 는 경계가 아니다(op 종류가 hello 인 줄만). 부품이 하나도 들지 않고 title 도 없는 put 은 새 서피스를 만들지 않는다. 같은 id 의 부품 종류가 바뀌면 DOM 을 새로 만든다(키에 종류를 넣는다).
 - R14. surf 파일은 상태 파일과 함께 지운다(`removeStateFile`: pty 를 다시 띄울 때·작업 공간을 닫을 때, `cleanOldStateFiles`: 오래된 것). 알려진 한계: 세션 값(`MARU_APP_SESSION`)이 pty 마다 새로 정해지므로 앱이나 pty 를 다시 띄우면 지난 턴의 서피스는 남지 않는다. 다시 띄운 뒤에도 남기려면 Stop 훅이 굳은 스냅숏을 대화 기록에 표지로 적는 일이 필요하다(다음 단계).
 - R12. 서버는 화면 블록 지시문을 붙이는 세션(`surf_want=1`)에만 `--mcp-config` 로 붙는다. `MARU_NO_SURFACE_MCP=1` 이면 붙이지 않는다. 지시문 `prompts/read-surface.md` 는 건드리지 않는다(5000바이트 한도). 사용법은 도구 설명에 있다.
+
+- R15. 새 부품의 patch 는 허용 필드만 얕게 바꾼다: stat `value`·`note`·`trend`·`label`, kv `value`·`label`, bar `value`·`max`·`label`, card `title`·`desc`·`tag`, warn `text`·`cond`. 목록 부품은 `부품id.항목id` 로 항목 필드를 바꾼다: check `state`·`label`·`why`, range `label`·`low`·`high`·`icon`, strip `head`·`value`·`small`·`icon`. 바꾼 뒤 그 부품(항목)을 put 과 같은 함수로 다시 정리하고, 틀리면 그 patch 항목만 버린다(`dropped`, 부품은 그대로). 허용 필드가 하나도 없거나 빈 값으로 필수 칸을 지우려는 것도 같다. 선택 칸(stat note·trend, card desc·tag, warn cond, check why, strip small·icon, range icon)은 빈 글로 지운다. table·chart 는 patch 하지 못한다(버린다). 같은 id 로 put 해서 통째 바꾼다.
+- R16. 글자·개수 한도는 기존 블록의 `SURF_*` 상수를 그대로 쓴다(stat 이름 30·값 20·설명 40, kv 이름 30·값 200, bar 이름 30, card 40·160·24, warn 300·조건 120, check 항목 60·근거 120·40개, range·strip 항목 40개·이름/머리 30, strip 값 60(넘으면 `…`)·작은 글 120, table 8열·100행·칸 200, chart 점 60·이름 30·단위 12·제목 60). 수는 `surfNum` 규칙(맨 십진수, 절댓값 1e12 이하, 수 값도 받는다)이다. bar 는 `max>0` 이고 값은 0~max 로 맞춘다. 서피스당 chart 3개, table 12개(같은 id 교체는 세지 않는다). 부품 안 항목 id 가 겹치거나 틀린 항목은 버리고 `dropped` 를 센다. 항목이 하나도 안 남은 목록 부품, 필수 칸이 빈 부품은 버린다.
+- R17. 그래프 값(chart `points[].value`)이 수가 아니거나 점이 2개 미만이면 부품은 글 값 그대로 저장하고, 그릴 때 기존처럼 같은 데이터의 표(이름·값)로 대신 그린다(`surface-block.md` R9). 그래프로 그릴 때의 눈금·이름표는 `surfAxis`·`surfLabelIdx` 이다.
+- R18. 새 부품은 `surfLiveView`(`surf-view`)가 `surfaceParse` 가 내는 같은 부품 객체로 바꾸고, 렌더러가 `readSurfPart` 로 그린다(새 디자인 없음). 부품 하나가 묶음 하나다: stat 하나는 `stats` 묶음 하나, 연달은 같은 종류를 합치지 않는다. 대신 서피스 상자는 줄바꿈 가로 배치이고 stat 부품(`t-stat`)만 150~240px 폭으로 나란히 놓이며 다른 부품은 한 줄을 다 쓴다. check 는 기존 블록처럼 모아 끝으로 접지 않고 쓴 자리에 그대로 그린다. 접는 머리줄 「확인」 한 줄은 기존 모양이지만, 진행 상황이 보이게 처음 그릴 때 한 번 펼친다(`readLiveChkSeen`). 사용자가 접으면 그대로 두고, 열림 상태는 서피스·부품 id 로 기억한다. 부품 노드의 키는 `p:<종류>:<id>`, 서명은 정리된 부품의 직렬화다: 바뀐 부품만 `readSurfPart` 로 새로 만들어 바꾼다(항목 단위 교체는 하지 않는다). 상태 아이콘 150ms 나타남은 steps 만.
+- R19. `surfFreeze` 는 steps 의 wait·run 만 unk 로 바꾼다. 새 부품은 그대로다(값을 신호 없이 바꾸지 않는다).
+- R20. 서버는 새 부품도 앱과 같은 상한으로 형식을 확인해 틀리면 오류를 돌려주고 쓰지 않는다(글 칸이 상한을 넘으면 앱은 자르지만 서버는 거부한다). 원칙: 앱이 조용히 버릴 입력은 서버가 오류로 돌려줘 에이전트가 실패를 알 수 있게 한다. 서버가 확인하는 것: 글 칸은 글만(수를 받는 칸은 앱과 같다: stat·kv·bar·card·warn 의 칸, table 칸, strip value) / 글자 수는 UTF-16 단위, 공백을 줄인 뒤 센다 / 필수 칸은 공백만이면 거부 / chart title 60·unit 12·점 이름 30, table title 60 / 한 호출 안의 chart 3개·table 12개 이하 / table 머리 칸이 모두 비면 거부 / stat trend 는 up·down·flat·warn, range·strip icon 은 앱의 SURF_ICONS 목록 / 목록 부품 안 항목 id 중복 거부 / patch 는 필드 이름별 상한(앱의 그 이름 상한 중 가장 큰 값)을 넘으면 거부하고 알려진 필드가 하나도 없는 set 은 거부(부품 종류는 서버가 모르므로 이름으로 본다). 도구 설명(영어)은 두 개 합쳐 2KB 안쪽이다.
 
 ## 흐름
 1. `maru-claude.sh` 가 서버 "maru" 를 `--mcp-config` 로 붙이고 도구 둘을 `permissions.allow` 에 넣는다.
@@ -36,6 +43,16 @@
 |---|---|
 | steps | `{id,t:"steps",title?,items:[{id,label,state,note?}]}`, state: wait·run·ok·fail·skip(화면에서는 굳은 항목에 unk 가 더해진다) |
 | note | `{id,t:"note",text}` |
+| stat | `{id,t:"stat",label,value,note?,trend?}` trend: up·down·flat·warn |
+| kv | `{id,t:"kv",label,value}` |
+| bar | `{id,t:"bar",label,value,max}` 화면 글은 `값/max` |
+| card | `{id,t:"card",title,desc?,tag?}` 태그가 상태 낱말이면 상태 아이콘(`surfTagKind`) |
+| check | `{id,t:"check",items:[{id,state,label,why?}]}` state: ok·no·skip |
+| warn | `{id,t:"warn",text,cond?}` |
+| table | `{id,t:"table",title?,head:[글],rows:[[글]],align?:[left\|right\|center\|null]}` 머리 칸 수에 맞춘다. patch 안 됨 |
+| chart | `{id,t:"chart",kind:"line"\|"bars",title?,unit?,points:[{label,value}]}` patch 안 됨 |
+| range | `{id,t:"range",items:[{id,label,low,high,icon?}]}` low>high 면 맞바꾼다 |
+| strip | `{id,t:"strip",items:[{id,head,value,small?,icon?}]}` 아이콘은 `SURF_ICONS` 의 20개만 |
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -46,6 +63,7 @@
 | surfp-apply | app/lib/surface-proto.js | `function surfApply(store, op) {` | put·patch 적용, 실패 op 는 무변경 |
 | surfp-build | app/lib/surface-proto.js | `function surfBuild(src, sinceMs, untilMs) {` | 시각 창의 스냅숏 |
 | surfp-freeze | app/lib/surface-proto.js | `function surfFreeze(snap) {` | 끝난 턴을 unk 로 굳힌다 |
+| surfp-view | app/lib/surface-proto.js | `function surfLiveView(p) {` | 새 부품을 기존 화면 블록의 부품 객체로 바꾼다(어댑터) |
 | live-surf-main | app/main/read-send.js | `async function readSurfOf(w, items) {` | 파일 읽기·pid 조상 확인·턴별 스냅숏 |
 | live-surf-fill | app/renderer/renderer-read.js | `function readLiveFill(root, snap, fade) {` | 키별 부분 교체로 그린다 |
 
@@ -58,11 +76,11 @@
 ## 파일과 데이터
 - 파일: `data/state/app/<MARU_APP_SESSION>.surf.jsonl`. 환경 변수 `MARU_APP_SESSION`, `MARU_SURF_DIR`(상태 폴더, 래퍼가 넣는다), `MARU_NO_SURFACE_MCP=1`(끔).
 - 허용 도구: `mcp__maru__surface_put`, `mcp__maru__surface_patch`(`.claude/settings.json` 과 래퍼의 `--settings`).
-- 개발 화면: `MARU_APP_UI=readsurflive`(끝난 턴 하나는 확인 안 됨으로 굳고, 진행 중인 턴은 시간에 따라 빌드·시험이 바뀐다. 가상 데이터).
+- 개발 화면: `MARU_APP_UI=readsurflive`(끝난 턴 하나는 확인 안 됨으로 굳고, 진행 중인 턴은 시간에 따라 빌드·시험이 바뀌고 stat 값, check 항목이 바뀐다. table·chart 도 든다. 가상 데이터).
 - IPC: `talk:get` 응답의 `surf`.
 
 ## 시험
-- `app/tests/read-surface.js`: 검증 거부, upsert 순서, 항목 패치, 실패 op 무변경, 상한, 시각 창, freeze, 연결(원문 검사).
+- `app/tests/read-surface.js`: 검증 거부, upsert 순서, 항목 패치, 실패 op 무변경, 상한, 시각 창, freeze, 연결(원문 검사). 새 부품: 어댑터가 `surfaceParse` 와 같은 객체를 내는지, 종류별 정규화·한도, patch(단일·항목·거부), 그래프 3개와 표 대체, freeze 가 steps 만 바꿈.
 - `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선.
 - 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
 
