@@ -215,3 +215,11 @@ t('layoutLoad: v3(side 별 order)는 L 영역 다음 R 영역의 공통 order �
   const ord = L.LAYOUT_IDS.slice().sort((a, b) => r.w[a].order - r.w[b].order); assert.ok(ord.indexOf('cal') < ord.indexOf('todo') && ord.indexOf('todo') < ord.indexOf('status'));
   assert.deepStrictEqual(ord.map((k) => r.w[k].order), ord.map((k, i) => i)); assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r);
 });
+t('layoutUnfold: 저장 크기로 펴면 넘칠 때 더 작은 허용 단계로 줄여서 펴고, 가장 작은 단계도 넘치면 ok 거짓', () => {
+  const g0 = L.layoutGutters(1376, 1000, 720); const lay = L.layoutDefaults(); const x = L.layoutResolve(lay, g0).inbox;
+  const f = L.layoutDropAt(lay, 'inbox', x.side, x.index, g0, undefined, { fold: true }); assert.ok(f.ok); // 큰 창에서 접고 창을 줄인 상황
+  const at = (h) => { const g = L.layoutGutters(1376, h, 720); const y = L.layoutResolve(f.layout, g).inbox; return { g, y, plain: L.layoutDropAt(f.layout, 'inbox', y.side, y.index, g, undefined, { fold: false }), u: L.layoutUnfold(f.layout, 'inbox', y.side, y.index, g) }; };
+  const a = at(420); assert.strictEqual(a.plain.ok, false); assert.ok(a.u.ok); assert.strictEqual(a.u.size, 'm'); assert.strictEqual(a.u.layout.w.inbox.fold, false); // l 은 넘치니 m 으로
+  const b = at(700); assert.ok(b.plain.ok); assert.strictEqual(b.u.size, 'l'); // 자리가 있으면 저장 크기 그대로
+  const c = at(300); assert.strictEqual(c.u.ok, false); // m 도 넘치면 펴지 않는다
+});

@@ -256,6 +256,16 @@ function layoutDropAt(layout, id, side, index, gutters, size, extra) {
   return { layout: next, ok: true, side: me.side, index: me.index, size: me.size };
 }
 
+// 접힌 위젯을 펼 때: 저장된 크기로 먼저, 넘치면 더 작은 허용 단계로 차례로 줄여 본다. 모두 넘치면 ok:false.
+function layoutUnfold(layout, id, side, index, gutters) {
+  const cur = layout && layout.w && layout.w[id]; if (!cur) return { layout, ok: false };
+  const all = layoutAllowed(id); const at = all.indexOf(cur.size);
+  const sizes = [undefined, ...all.slice(0, at < 0 ? all.length : at).reverse()];
+  let last = null;
+  for (const size of sizes) { last = layoutDropAt(layout, id, side, index, gutters, size, { fold: false }); if (last.ok) return last; }
+  return last;
+}
+
 // 칩을 눌러 펼칠 때: 저장된 자리·크기로 먼저, 안 되면 저장된 영역의 맨 끝에 첫 허용 단계로, 넘치면 다른 영역. 없으면 null.
 // 반환: { layout: 펼친 새 배치, side, size }. 원본은 바꾸지 않는다.
 function layoutPlaceNew(layout, id, gutters) {
@@ -443,7 +453,7 @@ const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
-  layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutPlaceNew,
+  layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
 };
 if (isNode) module.exports = api;

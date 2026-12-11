@@ -41,7 +41,7 @@
     const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
     return !!ib && Number(ib.unseen) > 0;
   }
-  function wgFlashNote(msg) { wgNote.textContent = msg; wgNote.hidden = false; clearTimeout(wgNoteTimer); wgNoteTimer = setTimeout(() => { wgNote.hidden = true; }, 3500); }
+  function wgFlashNote(msg, id) { const q = id && wgRes[id] && wgRes[id].rect; wgNote.style.cssText = q ? 'top:' + (q.y + 8) + 'px;left:' + (q.x + 8) + 'px;right:auto;max-width:' + Math.max(120, q.w - 16) + 'px' : ''; wgNote.textContent = msg; wgNote.hidden = false; clearTimeout(wgNoteTimer); wgNoteTimer = setTimeout(() => { wgNote.hidden = true; }, 3500); }
   function wgToggle(id) {
     if (!wgGut) return;
     const s = wgLayout.w[id]; const r = wgRes[id];
@@ -56,8 +56,8 @@
     const x = wgRes[id]; if (wgDrag || !wgGut || !x || !x.open) return false;
     const lay = wgEff(); const cur = lay.w[id]; const to = typeof want === 'boolean' ? want : cur.fold !== true;
     if ((cur.fold === true) === to) return true;
-    const r = Lib.layoutDropAt(lay, id, x.side, x.index, wgGut, undefined, { fold: to });
-    if (!r.ok) { wgFlashNote(T('wg.nofit')); return false; }
+    const r = to ? Lib.layoutDropAt(lay, id, x.side, x.index, wgGut, undefined, { fold: true }) : Lib.layoutUnfold(lay, id, x.side, x.index, wgGut); // 펼 때 저장 크기가 넘치면 작은 단계로 줄여서 편다
+    if (!r.ok) { wgFlashNote(T('wg.nospace'), id); return false; }
     wgAdopt(r.layout); wgSave(); wgPass(); return true;
   }
   function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v4 기본값으로 덮어쓴다(지우면 v3·v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v2 를 지운다). 띠 상태는 그대로
@@ -174,7 +174,7 @@
   function wgSetSize(id, size) {
     const x = wgRes[id]; if (!x || !x.open) return;
     const r = Lib.layoutDropAt(wgEff(), id, x.side, x.index, wgGut, size, { fold: false }); // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
-    if (!r.ok) { wgFlashNote(T('wg.nofit')); return; }
+    if (!r.ok) { wgFlashNote(T('wg.nofit'), id); return; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgSay(T('wg.kbd.sized', { size: T('wg.size.' + size) }));
   }
   function wgDown(id, mode, e) {
