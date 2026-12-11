@@ -918,7 +918,7 @@ t('layoutLoad: 깨진 저장값·다른 판·모르는 id·음수는 기본값',
   for (const bad of [null, undefined, '', 'x{', '[]', '{"v":5,"w":{}}', 5, [], '{"v":3}', '{"v":3,"w":[]}', '{"v":2}', '{"v":2,"w":[]}', '{"v":1}', '{"v":1,"w":[]}']) assert.deepStrictEqual(L.layoutLoad(bad), def);
   const good = JSON.stringify({ v: 4, w: { todo: { open: true, side: 'R', order: 7, size: 'm' }, nope: { open: true, side: 'L', order: 0, size: 'm' }, files: { open: true, side: 'R', order: -1, size: 'm' }, proj: { open: true, side: 'R', order: 0, size: 's' }, cal: { open: 1, side: 'R', order: 0, size: 'l' }, squad: { open: true, side: 'Q', order: 0, size: 's' }, usage: { open: true, side: 'R', order: 'a', size: 's' }, sched: { open: true, side: 'L', order: 1000, size: 's' }, inbox: { open: true, side: 'L', order: 2, size: 'l', fold: true } } });
   const r = L.layoutLoad(good);
-  assert.deepStrictEqual(r.w.todo, { open: true, side: 'R', order: 7, size: 'm' }); assert.strictEqual(r.v, 4); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'L', order: 2, size: 'l', fold: true });
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'R', order: 6, size: 'm' }); assert.deepStrictEqual(Object.values(r.w).map((x) => x.order).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); assert.strictEqual(r.v, 4); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'L', order: 2, size: 'l', fold: true }); // 읽을 때 겹친 order 를 0부터 다시 매긴다
   for (const id of ['files', 'cal', 'squad', 'usage', 'sched']) assert.deepStrictEqual(r.w[id], def.w[id]); // 음수·글자·판 다름은 그 위젯만 기본값
   assert.deepStrictEqual(r.w.proj, { open: true, side: 'R', order: 0, size: 'm' }); // 허용 밖 단계(작게)는 행 수가 가장 가까운 허용 단계로
   assert.ok(!('nope' in r.w)); assert.deepStrictEqual(Object.keys(r.w).sort(), [...L.LAYOUT_IDS].sort());
