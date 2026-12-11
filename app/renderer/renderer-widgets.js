@@ -41,7 +41,7 @@
     const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
     return !!ib && Number(ib.unseen) > 0;
   }
-  function wgFlashNote(msg) { wgNote.textContent = msg; wgNote.hidden = false; clearTimeout(wgNoteTimer); wgNoteTimer = setTimeout(() => { wgNote.hidden = true; }, 3500); }
+  function wgFlashNote(msg, id) { const q = id && wgRes[id] && wgRes[id].rect; wgNote.style.cssText = q ? 'top:' + (q.y + 8) + 'px;left:' + (q.x + 8) + 'px;right:auto;max-width:' + Math.max(120, q.w - 16) + 'px' : ''; wgNote.textContent = msg; wgNote.hidden = false; clearTimeout(wgNoteTimer); wgNoteTimer = setTimeout(() => { wgNote.hidden = true; }, 3500); }
   function wgToggle(id) {
     if (!wgGut) return;
     const s = wgLayout.w[id]; const r = wgRes[id];
@@ -56,11 +56,11 @@
     const x = wgRes[id]; if (wgDrag || !wgGut || !x || !x.open) return false;
     const lay = wgEff(); const cur = lay.w[id]; const to = typeof want === 'boolean' ? want : cur.fold !== true;
     if ((cur.fold === true) === to) return true;
-    const r = Lib.layoutDropAt(lay, id, x.side, x.index, wgGut, undefined, { fold: to });
-    if (!r.ok) { wgFlashNote(T('wg.nofit')); return false; }
+    const r = to ? Lib.layoutDropAt(lay, id, x.side, x.index, wgGut, undefined, { fold: true }) : Lib.layoutUnfold(lay, id, x.side, x.index, wgGut); // 펼 때 저장 크기가 넘치면 작은 단계로 줄여서 편다
+    if (!r.ok) { wgFlashNote(T('wg.nospace'), id); return false; }
     wgAdopt(r.layout); wgSave(); wgPass(); return true;
   }
-  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v3 기본값으로 덮어쓴다(지우면 v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v2 를 지운다). 띠 상태는 그대로
+  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v4 기본값으로 덮어쓴다(지우면 v3·v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v2 를 지운다). 띠 상태는 그대로
   function wgBuild() {
     wgLayer = el('div', 'wg-layer'); wgLayer.id = 'wg-layer';
     wgCells = el('div', 'wg-cells'); wgCells.setAttribute('aria-hidden', 'true'); // 끄는 동안만 칸 윤곽이 든다
@@ -174,7 +174,7 @@
   function wgSetSize(id, size) {
     const x = wgRes[id]; if (!x || !x.open) return;
     const r = Lib.layoutDropAt(wgEff(), id, x.side, x.index, wgGut, size, { fold: false }); // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
-    if (!r.ok) { wgFlashNote(T('wg.nofit')); return; }
+    if (!r.ok) { wgFlashNote(T('wg.nofit'), id); return; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgSay(T('wg.kbd.sized', { size: T('wg.size.' + size) }));
   }
   function wgDown(id, mode, e) {
@@ -214,6 +214,8 @@
       const f = d.from; const ent = wgEls.get(d.id); // 떠 있는 위젯은 포인터를 따라간다(무대 안으로 제한)
       ent.sh.style.transform = 'translate(' + Math.max(0, Math.min(px - d.off.x, wgGut.stageW - f.w)) + 'px,' + Math.max(0, Math.min(py - d.off.y, wgGut.stageH - f.h)) + 'px)';
       const cell = Lib.layoutCellAt(wgGut, px, py); // 포인터가 있는 여백·칸. 칼럼 위이면 null
+      const ph = wgRes[d.id] && wgRes[d.id].rect; // 놓을 자리 표시(.wg-ph) 위에서는 순번을 바꾸지 않는다(깜빡임 방지)
+      if (cell && ph && px >= ph.x && px <= ph.x + ph.w && py >= ph.y && py <= ph.y + ph.h) { d.full = false; return; }
       const at = cell ? Lib.layoutInsertAt(d.base, d.id, wgGut, cell.side, px, py) : -1; // 포인터 아래 칸으로 정한 삽입 순번
       req = cell ? cell.side + at : 'col';
       if (req !== d.key && cell) r = Lib.layoutDropAt(d.base, d.id, cell.side, at, wgGut);
@@ -334,7 +336,7 @@
   function colposSet(pos, say) { if (pos === colwPos) return; colwPos = pos; colwSave(); wgPass(); layPopSync(); if (say) wgSay(T('colpos.say', { pos: colposName(pos) })); }
   function colposEnd(commit) {
     const d = colposDrag; if (!d) return;
-    colposDrag = null; try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
+    colposDrag = null; d.h.classList.remove('active'); try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
     colposLayer.hidden = true; document.removeEventListener('keydown', colposKey, true);
     if (commit && d.over) colposSet(d.over, true);
   }
@@ -371,7 +373,7 @@
     colposGrip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || colposDrag || wgDrag || colwDrag || modalOpen()) return;
       e.preventDefault(); const h = e.currentTarget; try { h.setPointerCapture(e.pointerId); } catch (z) { /* 무시 */ }
-      colposDrag = { pid: e.pointerId, h, over: colwPos }; for (const k of Lib.LAYOUT_POS) colposPhs[k].classList.toggle('hit', k === colwPos);
+      colposDrag = { pid: e.pointerId, h, over: colwPos }; h.classList.add('active'); for (const k of Lib.LAYOUT_POS) colposPhs[k].classList.toggle('hit', k === colwPos);
       colposLayer.hidden = false; document.addEventListener('keydown', colposKey, true);
     });
     colposGrip.addEventListener('pointermove', colposMove);
@@ -408,7 +410,7 @@
   function wgInit(init) {
     wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1·maru.colw.v1 은 읽지 않는다(지우지도 않는다)
     if (wgStore) { // v3 가 없으면 v2, 그것도 없으면 v1 을 한 번 읽어 옮긴다(옛 키는 지우지 않는다)
-      try { const v3 = localStorage.getItem(Lib.LAYOUT_KEY); const v2 = localStorage.getItem(Lib.LAYOUT_KEY_V2); const raw = v3 != null ? v3 : v2 != null ? v2 : localStorage.getItem(Lib.LAYOUT_KEY_V1); wgLayout = Lib.layoutLoad(raw); if (v3 == null && raw != null) wgSave(); } catch (x) { wgLayout = Lib.layoutDefaults(); }
+      try { const v4 = localStorage.getItem(Lib.LAYOUT_KEY); const v3 = localStorage.getItem(Lib.LAYOUT_KEY_V3); const v2 = localStorage.getItem(Lib.LAYOUT_KEY_V2); const raw = v4 != null ? v4 : v3 != null ? v3 : v2 != null ? v2 : localStorage.getItem(Lib.LAYOUT_KEY_V1); wgLayout = Lib.layoutLoad(raw); if (v4 == null && raw != null) wgSave(); } catch (x) { wgLayout = Lib.layoutDefaults(); }
       try { const c = Lib.layoutColLoad(localStorage.getItem(Lib.LAYOUT_COLW_KEY)); colwPos = c.pos; colwR = c.r; } catch (x) { /* 기본: 가운데·자동 폭 */ }
     } else if (init && Lib.LAYOUT_POS.includes(init.colPos)) colwPos = init.colPos; // 시험 전용(MARU_APP_COLPOS): 저장하지 않는다
     wgBuild(); colwBuild(); colposBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);

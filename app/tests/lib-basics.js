@@ -913,12 +913,12 @@ t('rail: railGroups 는 하위가 보이는 부모만 묶고, 접힌 부모의 �
 });
 t('layoutLoad: 깨진 저장값·다른 판·모르는 id·음수는 기본값', () => {
   const def = L.layoutDefaults();
-  assert.strictEqual(L.LAYOUT_KEY, 'maru.layout.v3'); assert.strictEqual(L.LAYOUT_KEY_V2, 'maru.layout.v2'); assert.strictEqual(L.LAYOUT_KEY_V1, 'maru.layout.v1');
-  assert.deepStrictEqual(Object.fromEntries(Object.entries(def.w).map(([k, s]) => [k, s.side + s.order])), { status: 'R0', inbox: 'R1', files: 'R2', squad: 'R3', skills: 'R4', todo: 'L0', proj: 'L1', sched: 'L2', usage: 'L3', cal: 'L4' }); // 옛 기본값(row·col)의 순서
-  for (const bad of [null, undefined, '', 'x{', '[]', '{"v":4,"w":{}}', 5, [], '{"v":3}', '{"v":3,"w":[]}', '{"v":2}', '{"v":2,"w":[]}', '{"v":1}', '{"v":1,"w":[]}']) assert.deepStrictEqual(L.layoutLoad(bad), def);
-  const good = JSON.stringify({ v: 3, w: { todo: { open: true, side: 'R', order: 7, size: 'm' }, nope: { open: true, side: 'L', order: 0, size: 'm' }, files: { open: true, side: 'R', order: -1, size: 'm' }, proj: { open: true, side: 'R', order: 0, size: 's' }, cal: { open: 1, side: 'R', order: 0, size: 'l' }, squad: { open: true, side: 'Q', order: 0, size: 's' }, usage: { open: true, side: 'R', order: 'a', size: 's' }, sched: { open: true, side: 'L', order: 1000, size: 's' }, inbox: { open: true, side: 'L', order: 2, size: 'l', fold: true } } });
+  assert.strictEqual(L.LAYOUT_KEY, 'maru.layout.v4'); assert.strictEqual(L.LAYOUT_KEY_V3, 'maru.layout.v3'); assert.strictEqual(L.LAYOUT_KEY_V2, 'maru.layout.v2'); assert.strictEqual(L.LAYOUT_KEY_V1, 'maru.layout.v1');
+  assert.deepStrictEqual(Object.fromEntries(Object.entries(def.w).map(([k, s]) => [k, s.side + s.order])), { todo: 'L0', proj: 'L1', sched: 'L2', usage: 'L3', cal: 'L4', status: 'R5', inbox: 'R6', files: 'R7', squad: 'R8', skills: 'R9' }); // 공통 순서: L 영역 위젯들 다음에 R 영역 위젯들
+  for (const bad of [null, undefined, '', 'x{', '[]', '{"v":5,"w":{}}', 5, [], '{"v":3}', '{"v":3,"w":[]}', '{"v":2}', '{"v":2,"w":[]}', '{"v":1}', '{"v":1,"w":[]}']) assert.deepStrictEqual(L.layoutLoad(bad), def);
+  const good = JSON.stringify({ v: 4, w: { todo: { open: true, side: 'R', order: 7, size: 'm' }, nope: { open: true, side: 'L', order: 0, size: 'm' }, files: { open: true, side: 'R', order: -1, size: 'm' }, proj: { open: true, side: 'R', order: 0, size: 's' }, cal: { open: 1, side: 'R', order: 0, size: 'l' }, squad: { open: true, side: 'Q', order: 0, size: 's' }, usage: { open: true, side: 'R', order: 'a', size: 's' }, sched: { open: true, side: 'L', order: 1000, size: 's' }, inbox: { open: true, side: 'L', order: 2, size: 'l', fold: true } } });
   const r = L.layoutLoad(good);
-  assert.deepStrictEqual(r.w.todo, { open: true, side: 'R', order: 7, size: 'm' }); assert.strictEqual(r.v, 3); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'L', order: 2, size: 'l', fold: true });
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'R', order: 6, size: 'm' }); assert.deepStrictEqual(Object.values(r.w).map((x) => x.order).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); assert.strictEqual(r.v, 4); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'L', order: 1, size: 'l', fold: true }); // 읽을 때 겹친 order 를 0부터 다시 매긴다
   for (const id of ['files', 'cal', 'squad', 'usage', 'sched']) assert.deepStrictEqual(r.w[id], def.w[id]); // 음수·글자·판 다름은 그 위젯만 기본값
   assert.deepStrictEqual(r.w.proj, { open: true, side: 'R', order: 0, size: 'm' }); // 허용 밖 단계(작게)는 행 수가 가장 가까운 허용 단계로
   assert.ok(!('nope' in r.w)); assert.deepStrictEqual(Object.keys(r.w).sort(), [...L.LAYOUT_IDS].sort());
@@ -927,15 +927,15 @@ t('layoutLoad: 깨진 저장값·다른 판·모르는 id·음수는 기본값',
 t('layoutLoad: v2 는 side 별 (row, col) 순서를 order 로 옮기고, v1 은 y 순서·h 에서 가장 가까운 허용 단계를 거쳐 옮긴다', () => {
   const def = L.layoutDefaults();
   const v2 = JSON.stringify({ v: 2, w: { todo: { open: true, side: 'L', col: 0, row: 6, size: 'l', fold: true }, proj: { open: true, side: 'L', col: 1, row: 2, size: 'm' }, sched: { open: true, side: 'L', col: 0, row: 2, size: 's' }, inbox: { open: false, side: 'R', col: 0, row: 0, size: 'l', fold: 'yes' }, files: { open: true, side: 'L', col: 5, row: 0, size: 'm' } } });
-  const r2 = L.layoutLoad(v2); assert.strictEqual(r2.v, 3);
+  const r2 = L.layoutLoad(v2); assert.strictEqual(r2.v, 4);
   assert.deepStrictEqual(['sched', 'proj', 'todo'].map((k) => [r2.w[k].side, r2.w[k].order]), [['L', 0], ['L', 1], ['L', 2]]); // (row, col) 순: sched(2,0) proj(2,1) todo(6,0), 그다음 기본 usage·cal
-  assert.deepStrictEqual(r2.w.todo, { open: true, side: 'L', order: 2, size: 'l', fold: true }); assert.deepStrictEqual(r2.w.inbox, { open: false, side: 'R', order: 1, size: 'l' }); assert.deepStrictEqual(r2.w.files.side, def.w.files.side); // 칸 좌표가 틀린 줄은 기본값
+  assert.deepStrictEqual(r2.w.todo, { open: true, side: 'L', order: 2, size: 'l', fold: true }); assert.deepStrictEqual(r2.w.inbox, { open: false, side: 'R', order: 6, size: 'l' }); assert.deepStrictEqual(r2.w.files.side, def.w.files.side); // 칸 좌표가 틀린 줄은 기본값
   const v1 = JSON.stringify({ v: 1, w: { inbox: { open: true, side: 'R', x: 0, y: 136, w: 296, h: 200 }, status: { open: true, side: 'R', x: 0, y: 0, w: 296, h: 112 }, todo: { open: true, side: 'L', x: 8, y: 16, w: 200, h: 400 }, cal: { open: false, side: 'L', x: 0, y: 500, w: 248, h: 800 }, files: { open: true, side: 'R', x: -1, y: 0, w: 200, h: 120 }, nope: { open: true, side: 'L', x: 0, y: 0, w: 200, h: 120 } } });
   const r = L.layoutLoad(v1);
-  assert.deepStrictEqual(r.w.status, { open: true, side: 'R', order: 0, size: 'm' }); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'R', order: 1, size: 'm' });
+  assert.deepStrictEqual(r.w.status, { open: true, side: 'R', order: 5, size: 'm' }); assert.deepStrictEqual(r.w.inbox, { open: true, side: 'R', order: 6, size: 'm' });
   assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', order: 0, size: 't' }); assert.deepStrictEqual(r.w.cal, { open: false, side: 'L', order: 1, size: 'l' });
-  assert.ok(!('nope' in r.w)); assert.strictEqual(r.v, 3);
-  assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r); // 옮긴 결과는 v3 로 다시 읽힌다
+  assert.ok(!('nope' in r.w)); assert.strictEqual(r.v, 4);
+  assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r); // 옮긴 결과는 v4 로 다시 읽힌다
 });
 t('fold: layoutLoad 는 fold:true 만 받고, 접힌 위젯은 1행으로 세며 size 는 보존한다', () => {
   const r = L.layoutLoad(JSON.stringify({ v: 3, w: { todo: { open: true, side: 'L', order: 0, size: 'l', fold: true }, inbox: { open: true, side: 'R', order: 0, size: 'l', fold: 'yes' } } }));
