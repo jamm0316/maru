@@ -167,8 +167,12 @@ if [ -n "$reason" ]; then
   txn_restore "$MEM" "$TXN"
   log "되돌림(변경 폐기, 커밋·삭제 없음): $reason"
   [ -n "$vfail" ] && notify_rejected dream "$vfail"
-  fail_bump dream
-  fcode=other; [ $rc -eq 142 ] && fcode=timeout
+  # 실패 종류(R43): 기억 검사 거부는 횟수만 세고, 로그인 문구는 모델 출력에 인증 실패 문구가 있을 때만 낸다
+  fkind=""; [ -n "$vfail" ] && fkind=rejected
+  [ $rc -ne 0 ] && [ $rc -ne 142 ] && is_auth_error "$out" && fkind=auth
+  nreason=$reason; [ $rc -eq 142 ] && nreason="모델 ${CLAUDE_TIMEOUT}초 초과"
+  fail_bump dream "$fkind" "$nreason"
+  fcode=other; [ $rc -eq 142 ] && fcode=timeout; [ "$fkind" = auth ] && fcode=login
   record_outcome dream fail "$fcode"
 else
   # 모델의 journal/ 변조 검사가 끝난 뒤에 셸이 오래된 일지를 archive/ 로 옮긴다(검사에 걸리지 않는 순서). 보관 뒤 스냅샷으로 마커를 기록한다.

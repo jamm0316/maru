@@ -214,6 +214,26 @@ out=$(dream_run)
 check "새벽 정리: 성공하면 알림 표지가 풀림" [ ! -e "$ST/rejected.dream.notified" ]
 reset_all; out=$(dream_run FAKE_RC=1)
 check "새벽 정리: 모델 rc 실패는 이 알림을 내지 않음" [ ! -e "$ST/rejected.dream.notified" ]
+
+echo "== 실패 알림의 종류(R43): 로그인 문구는 인증 오류일 때만"
+reset_all; SID=$(mk_session 20); out=$(reflect_run "$SID" FAKE_BLOAT=1); SID2=$(mk_session 21); out=$(reflect_run "$SID2" FAKE_BLOAT=1)
+chk "회고: 기억 검사 거부가 2번 이어져도 로그인 알림 없음(횟수는 셈)" '[ "$(cat "$ST/fail.reflect")" = 2 ] && [ ! -e "$ST/fail.reflect.notified" ] && ! grep -q "claude auth login" "$NOTIFY" && [ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ]'
+reset_all; SID=$(mk_session 22); out=$(reflect_run "$SID" FAKE_RC=1); SID2=$(mk_session 23); out=$(reflect_run "$SID2" FAKE_RC=1)
+chk "회고: 그 밖의 실패는 2번째에 까닭과 로그 위치를 알림" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ] && grep -qF "회고가 연속 실패했습니다: 모델 rc=1 (로그: data/logs/reflect.log)" "$NOTIFY" && ! grep -q "claude auth login" "$NOTIFY"'
+reset_all; SID=$(mk_session 24); out=$(reflect_run "$SID" FAKE_RC=1 "FAKE_OUT=Invalid API key · Please run /login")
+chk "회고: 인증 오류 출력이면 첫 실패에서 로그인 알림, last.reflect=login" 'grep -q "회고 모델이 인증 오류로 끝났습니다.*claude auth login" "$NOTIFY" && printf "%s" "$(last_of reflect)" | grep -Eq "^[0-9]+\|fail\|login\|$"'
+reset_all; SID=$(mk_session 25); out=$(reflect_run "$SID" FAKE_RC=0 "FAKE_OUT=Please run /login" FAKE_BLOAT=1)
+chk "회고: 모델이 정상 종료했으면 출력에 그 문구가 있어도 로그인 알림 없음" '! grep -q "claude auth login" "$NOTIFY"'
+reset_all; out=$(dream_run FAKE_RC=1 "FAKE_OUT=OAuth token has expired")
+chk "새벽 정리: 인증 오류 출력이면 로그인 알림, last.dream=login" 'grep -q "새벽 정리 모델이 인증 오류로 끝났습니다" "$NOTIFY" && printf "%s" "$(last_of dream)" | grep -Eq "^[0-9]+\|fail\|login\|$"'
+reset_all; out=$(dream_run FAKE_BLOAT=1); out=$(dream_run FAKE_BLOAT=1)
+chk "새벽 정리: 기억 검사 거부 반복에 로그인 알림 없음" '[ "$(cat "$ST/fail.dream")" = 2 ] && ! grep -q "claude auth login" "$NOTIFY"'
+reset_all; SID=$(mk_session 26); out=$(reflect_run "$SID" FAKE_RC=1); SID2=$(mk_session 27); out=$(reflect_run "$SID2" FAKE_RC=1); SID3=$(mk_session 28); out=$(reflect_run "$SID3" FAKE_RC=1 "FAKE_OUT=Not logged in")
+chk "회고: 그 밖의 연속 실패를 알린 뒤에 온 인증 오류도 로그인 알림" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 2 ] && grep -q "claude auth login" "$NOTIFY"'
+SID4=$(mk_session 29); out=$(reflect_run "$SID4" FAKE_RC=1 "FAKE_OUT=Not logged in")
+chk "회고: 인증 오류가 이어지면 로그인 알림은 한 번만" '[ "$(grep -c "claude auth login" "$NOTIFY")" = 1 ]'
+reset_all; SID=$(mk_session 30); out=$(reflect_run "$SID" FAKE_RC=142 "FAKE_OUT=Please run /login"); SID2=$(mk_session 31); out=$(reflect_run "$SID2" FAKE_RC=142)
+chk "회고: 시간 초과(142)는 출력에 인증 문구가 있어도 timeout, 알림에 초과 문구" '! grep -q "claude auth login" "$NOTIFY" && grep -q "모델 [0-9]*초 초과" "$NOTIFY" && printf "%s" "$(last_of reflect)" | grep -Eq "^[0-9]+\|fail\|timeout\|$"'
 reset_all; awk 'BEGIN{for(i=0;i<90;i++){printf "## 채움%03d ",i; for(j=0;j<80;j++) printf "가"; printf "\n"}}' >> "$MEM/MEMORY.md"
 out=$(dream_run)
 check "새벽 정리: 성공 뒤에도 80% 를 넘으면 로그에 남김" grep -q "색인 크기 [0-9]*바이트 — 줄이기 기준(20480) 초과가 남음" "$DATA/logs/dream.log"

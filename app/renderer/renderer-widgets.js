@@ -2,9 +2,9 @@
 // @MX:NOTE 렌더러 위젯·칩 선반 부분(renderer-read.js 다음, renderer-side.js 앞에 실린다)
 // @MX:SPEC docs/specs/app-shell.md
   // ---- 위젯과 칩 선반(app-shell R19) ----
-  // 카드 아홉 개(status·inbox·todo·files·proj·cal·squad·skills·usage)는 무대의 양옆 여백에 놓이는 위젯이다. 접히면 머리줄 오른쪽의 칩이다.
+  // 카드 열 개(status·inbox·todo·files·proj·sched·cal·squad·skills·usage)는 무대의 양옆 여백에 놓이는 위젯이다. 접히면 머리줄 오른쪽의 칩이다.
   // 자리 판정은 모두 lib 의 layout 순수 함수가 한다. 여기는 DOM 과 포인터만 다룬다. 저장은 localStorage maru.layout.v1(시험 모드에서는 저장·읽기 없음).
-  // @MX:ANCHOR [wg-layout] 위젯 아홉 개의 정의와 배치 상태
+  // @MX:ANCHOR [wg-layout] 위젯 열 개의 정의와 배치 상태
   // @MX:SPEC docs/specs/app-shell.md
   // @MX:REASON 대화 칼럼(읽기 화면·터미널·입력창)을 덮지 않는 것과 위젯끼리 겹치지 않는 것은 놓을 자리 규칙(a)(b)다. 자리 계산을 이 함수 밖에서 하지 않는다.
   const WG_DEFS = [
@@ -13,6 +13,7 @@
     { id: 'todo', src: 'todo-card', title: () => T('todo.title'), list: 'quests' },
     { id: 'files', src: 'files-card', title: () => T('files.title'), list: 'files-list' },
     { id: 'proj', src: 'proj-card', title: () => T('proj.eyebrow'), list: 'projects' },
+    { id: 'sched', src: 'sched-card', title: () => T('sched.eyebrow'), list: 'sched-list' },
     { id: 'cal', src: 'cal-card', title: () => T('wg.title.cal') },
     { id: 'squad', src: 'squad-card', title: () => T('squad.eyebrow'), list: 'party' },
     { id: 'skills', src: 'skills-card', title: () => T('skills.title'), list: 'skills' },

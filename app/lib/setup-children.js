@@ -1095,6 +1095,16 @@ function consentAnswer(pending, token, answer, nowMs) {
   if (answer !== 'open' && answer !== 'cancel') return { result: 'invalid' };
   return { result: answer };
 }
+// 확인 창은 한 칸이다(하위 세션·예약이 같이 쓴다). shown: 지금 떠 있는 { kind: 'child'|'sched', token } | null. child·sched: 답을 기다리는 토큰 | null
+// 떠 있는 종류는 다른 종류가 밀어내지 않는다. 비면 하위 세션이 먼저다
+function consentSlot(shown, child, sched) {
+  const tok = { child: child || null, sched: sched || null };
+  const kind = shown && tok[shown.kind] ? shown.kind : tok.child ? 'child' : tok.sched ? 'sched' : null;
+  return kind ? { kind, token: tok[kind] } : null;
+}
+// 창이 새로 열리거나 내용이 바뀐 직후에는 승인하지 못한다(앞 창을 누르려던 클릭이 다음 요청을 승인하지 않게)
+const CONSENT_ARM_MS = 1000;
+function consentArmed(shownAtMs, nowMs) { return Number.isFinite(shownAtMs) && nowMs - shownAtMs >= CONSENT_ARM_MS; }
 const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start'];
 function childReasonCode(reason) { return CHILD_REASONS.includes(reason) ? reason : 'shape'; }
 function childReasonKey(reason) { return 'child.reject.' + childReasonCode(reason); }
@@ -1109,7 +1119,7 @@ function rmEntry(fsx, f) { // 링크·일반 파일은 지우고 폴더·특수 
 }
 // -> { dirOk, items: [{ name, text|null, size, mtimeMs, reason? }] }. 이름 규칙에 맞는 항목만 본다. 미래 mtime(> now+2초)·일반 파일이 아닌 것은 지우고 건너뛴다.
 // 쓰는 중(settleMs 안)인 것은 다음으로 미룬다. 20개 상한은 거른 뒤에 적용. handled: 이미 가져간 이름(메모리, 최대 500)
-function takeChildRequests({ dir, fsx, uid, rand, handled, nowMs, settleMs = 150, limit = REQ_FILES_PER_SCAN }) {
+function takeChildRequests({ dir, fsx, uid, rand, handled, nowMs, settleMs = 150, limit = REQ_FILES_PER_SCAN, maxBytes = REQ_MAX_BYTES }) {
   const path = require('path');
   if (!reqDirOk(dir, fsx, uid)) return { dirOk: false, items: [] };
   let names = [];
@@ -1135,10 +1145,10 @@ function takeChildRequests({ dir, fsx, uid, rand, handled, nowMs, settleMs = 150
     try {
       const st = fsx.lstatSync(mine);
       item.size = st.size; item.mtimeMs = st.mtimeMs;
-      if (st.isFile() && st.uid === uid && st.size <= REQ_MAX_BYTES) {
-        const r = readRegular(mine, REQ_MAX_BYTES, false);
+      if (st.isFile() && st.uid === uid && st.size <= maxBytes) {
+        const r = readRegular(mine, maxBytes, false);
         if (r && !r.truncated) { item.text = r.text; delete item.reason; }
-      } else if (st.size > REQ_MAX_BYTES) item.reason = 'size';
+      } else if (st.size > maxBytes) item.reason = 'size';
     } catch { /* 위 기본값 */ }
     rmEntry(fsx, mine); // 가져간 임시 파일은 쓰고 나면 반드시 지운다
     items.push(item);
@@ -1386,7 +1396,7 @@ const api = {
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
-  childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
+  childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,

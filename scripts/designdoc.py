@@ -537,6 +537,15 @@ def _decide_plan(data, key, title):
     return None, old, lines, lg
 
 
+def _decide_hint(rest, sups):
+    """거부 뒤 안내 한 줄: 아무 문서도 바꾸지 않았고, 거부된 키를 뺀 나머지로 같은 문장을 다시 적을 수 있다."""
+    sys.stderr.write(T("아무 문서도 바꾸지 않았다(여러 문서에 한꺼번에 적거나 하나도 적지 않는다).\n", "No doc was changed (all docs are written together or none).\n"))
+    if not rest: return
+    sup = "".join(" --supersede " + s for s in sups if s.split(":", 1)[0] in rest)
+    sys.stderr.write(T("거부된 키를 빼고 다시 적으려면(사용자에게 알린 뒤): maru decide %s%s  (같은 문장을 표준입력으로)\n",
+                       "To record it without the rejected keys (after telling the user): maru decide %s%s  (same sentence on stdin)\n") % (",".join(rest), sup))
+
+
 def cmd_decide(data, args, stdin=None):
     """maru decide <키>[,<키>…] [--supersede <키>:D-<n>]… (한 줄 문장은 표준입력). 0 기록 / 2 사용법 / 1 거부·실패. 먼저 모두 검증하고, 하나라도 실패하면 아무것도 쓰지 않는다."""
     usage = T("사용법: maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <태그/슬러그>:D-<n>] (문장 한 줄은 표준입력)\n",
@@ -554,11 +563,16 @@ def cmd_decide(data, args, stdin=None):
     if not (1 <= len(keys) <= DECIDE_MAX_KEYS) or len(set(keys)) != len(keys) or not all(split_key(k)[0] for k in keys):
         sys.stderr.write(T("프로젝트 키가 올바르지 않음(1~%d개, 중복 없음, 태그/슬러그 형식)\n" % DECIDE_MAX_KEYS, "Invalid project keys (1-%d, no duplicates, tag/slug form)\n" % DECIDE_MAX_KEYS)); return 2
     rows = {k: (ti, op) for k, ti, op in registry(data)}
+    # 거부된 키를 모두 밝히고, 나머지 키로 다시 적는 길을 알린다(여러 문서에 한꺼번에 적는 원칙은 그대로: 아무것도 쓰지 않는다)
+    bad = []
     for k in keys:
         if k not in rows:
-            sys.stderr.write(T("등록된 프로젝트가 아님(maru project list 로 확인): ", "Not a registered project (see maru project list): ") + strip_bad(k)[:60] + "\n"); return 1
-        if not rows[k][1]:
-            sys.stderr.write(T("열려 있지 않은 프로젝트(완료·합침): ", "Project is not open (done or merged): ") + k + "\n"); return 1
+            bad.append(T("등록된 프로젝트가 아님(maru project list 로 확인): ", "Not a registered project (see maru project list): ") + strip_bad(k)[:60])
+        elif not rows[k][1]:
+            bad.append(T("열려 있지 않은 프로젝트(완료·합침): ", "Project is not open (done or merged): ") + k)
+    if bad:
+        for b in bad: sys.stderr.write(b + "\n")
+        _decide_hint([k for k in keys if k in rows and rows[k][1]], sups); return 1
     sup_map = {}
     for s in sups:
         m = DECIDE_SUP_RE.match(s)
@@ -586,7 +600,7 @@ def cmd_decide(data, args, stdin=None):
         plan = {}   # 키 -> (옛 텍스트 또는 None, 줄들, 언어, 결정 섹션 시작 줄 번호, 끝 줄 번호, 번호)
         for k in keys:
             err, old, lines, lg = _decide_plan(data, k, rows[k][0])
-            if err: sys.stderr.write(err + "\n"); return 1
+            if err: sys.stderr.write(err + "\n"); _decide_hint([o for o in keys if o != k], sups); return 1
             heads = [j for j, l in enumerate(lines) if l.rstrip() == "## " + SECTIONS[lg][2]]
             if len(heads) != 1: sys.stderr.write(T("`## 결정` 섹션을 하나로 정할 수 없음: ", "cannot locate a single decisions section: ") + k + "\n"); return 1
             a = heads[0] + 1

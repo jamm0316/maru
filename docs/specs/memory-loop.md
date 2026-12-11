@@ -54,6 +54,7 @@
 - R40. 기억 머리말의 사용자 신호 키 `confirmed`(1~999 정수)와 `last_confirmed`(날짜), 출처 `react:YYYY-MM-DD` 를 검사한다. 상시 규칙의 사용자 근거(`enforce-always`)는 `react:<날짜>` 가 `data/state/feedback.jsonl`(과 돌린 `.1`)에 그날(UTC 또는 한국 날짜) 지금도 달려 있는 긍정 반응이 있을 때만 인정한다(`MARU_FEEDBACK`, 답마다 마지막 줄). 이 근거는 `user:` 출처보다 강하지 않다(파일은 같은 사용자 권한의 세션도 쓸 수 있다). 사용자가 그날 반응을 단 적이 없으면 막는 데까지만 한다. 검색기는 `confirmed` 2 이상이고 `last_confirmed` 가 60일 안인 기억의 점수를 확인 1번에 10%, 최대 30% 올린다.
 - R41. 행동 단서(`act:*`)는 기억의 설명(지킬 사실 한 문장)이 그 행동을 말할 때만 붙인다. 이전 스크립트는 How to apply 를 보지 않고, 회고 지시문은 지나가듯 나온 낱말로 붙이지 않게 한다.
 - R42. 변경분 훅(`ctxdelta.py`)이 세션에 실제로 넣은 항목(`compose` 가 돌려준 목록) 중 결정·기억 바뀜·일지 결정·결정 후보 넷이 하나 이상이고 상태 파일이 있었을 때(resume 전체 덤프·색인 줄·검색 블록만 있는 턴은 제외), `data/state/app/<session_id>.talk.jsonl` 이 이미 있으면(앱이 띄운 세션) 표지 한 줄 `{"v":1,"at":<초>,"role":"mark","kind":"relay","items":[{"k":"decision|memory|journal|candidate","t":"…"}],"more":n}` 을 `O_WRONLY|O_APPEND|O_NOFOLLOW`, 정규 파일 확인 뒤 한 번의 write 로 덧붙인다. 파일이 없거나 64MB 를 넘으면 하지 않는다(줄이기는 `talk-log.sh` 몫). `items` 는 8개까지(넘는 수는 `more`), `t` 는 `neutralize_body`·`defang_angle` 을 거친 한 줄 200자 이하이며 결정 후보는 안내 머리 없이 문장만 쓴다. 어떤 오류도 삼키고 훅의 출력과 종료 코드 0 은 그대로다.
+- R43. 회고·새벽 정리의 실패 알림(`fail_bump`·`notify_fail`)은 실패를 종류로 나눈다. `env`(도구 실행 불가·기억 폴더 계산 실패)와 `auth`(모델이 0 아닌 값으로 끝나고 출력이 `AUTH_ERR_RE` 와 맞음; 시간 초과 142 는 제외)는 첫 실패에서, 그 밖은 2번째 연속 실패에서 한 번 알린다. 알림 표지(`fail.<이름>.notified`)에는 알린 종류를 적고, `env`·`auth` 는 앞서 다른 종류로 알렸어도 한 번 더 알린다. 로그인 만료 문구(`claude auth login`)는 `auth` 일 때만 쓰고, 마지막 결과 코드는 `login` 이다. 기억 검사 거부(`rejected`)는 횟수만 세고 `notify_fail` 을 내지 않는다(R22 의 `notify_rejected` 가 까닭을 알린다). 그 밖의 실패 알림은 되돌림 까닭 한 줄(120자 이하)과 로그 위치를 보인다.
 
 ## 흐름
 회고(세션 종료):
@@ -96,6 +97,7 @@
 | mem-txn | scripts/lib.sh | `txn_begin() {` | 기억 폴더 스냅샷과 되돌림(`txn_restore`) |
 | mem-validate | scripts/lib.sh | `mem_validate() {` | 색인과 기억 파일이 서로 맞는지 검사 |
 | mem-reject-notify | scripts/lib.sh | `notify_rejected() {` | 기억 검사 실패로 되돌렸을 때 까닭을 넣어 한 번 알림(R22) |
+| mem-fail-notify | scripts/lib.sh | `notify_fail() {` | 실패 종류(env·auth·rejected·그 밖)별 알림 문구와 문턱(R42) |
 | mem-meta | scripts/memmeta.py | `def check(` | metadata 새 키 5개 형식 검사, 신선도·신뢰 파생, 명령줄(check·strip-verified·archive·scan) |
 | mem-fold-sources | scripts/memmeta.py | `def fold_sources(lines):` | 여러 줄 `sources` 목록을 한 줄 `[a, b]` 로 접음(R23) |
 | mem-strip-verified | scripts/lib.sh | `mem_strip_verified() {` | 모델 호출 뒤 모델이 쓴 `verified` 를 지우거나 되돌림 |

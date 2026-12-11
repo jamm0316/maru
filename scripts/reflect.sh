@@ -185,9 +185,13 @@ if [ -n "$reason" ]; then
   txn_restore "$MEM" "$TXN"; txn_end "$TXN"; rm -rf "$STAGE"; rm -f "$DKEYS"
   log "[$short] 되돌림(변경 폐기, 커밋 없음): $reason"
   [ -n "$vfail" ] && notify_rejected reflect "$vfail"
-  fail_bump reflect   # 검증 거부도 실패로 센다
+  # 실패 종류(R43): 기억 검사 거부는 횟수만 세고, 로그인 문구는 모델 출력에 인증 실패 문구가 있을 때만 낸다
+  fkind=""; [ -n "$vfail" ] && fkind=rejected
+  [ $rc -ne 0 ] && [ $rc -ne 142 ] && is_auth_error "$out" && fkind=auth
+  nreason=$reason; [ $rc -eq 142 ] && nreason="모델 ${CLAUDE_TIMEOUT}초 초과"
+  fail_bump reflect "$fkind" "$nreason"   # 검증 거부도 실패로 센다
   backoff_bump "$sid"   # 세션별 연속 실패(2회째부터 백오프)
-  fcode=other; [ $rc -eq 142 ] && fcode=timeout
+  fcode=other; [ $rc -eq 142 ] && fcode=timeout; [ "$fkind" = auth ] && fcode=login
   record_outcome reflect fail "$fcode"
   exit 11
 fi

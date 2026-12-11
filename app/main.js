@@ -16,6 +16,7 @@ require('./main/read-send');
 require('./main/files');
 const KIDS = require('./main/children');
 const INBOX = require('./main/inbox-setup');
+const SCHED = require('./main/schedules');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
@@ -63,6 +64,7 @@ app.whenReady().then(() => {
   WS.initWorkspaces();
   if (PERSIST) KIDS.loadChildStores(); // 하위 세션 통로가 꺼져 있어도 앱 소유 파일은 한 번 읽는다(읽기 전에는 setApproved 가 파일을 쓰지 않는다)
   KIDS.startChildChannel(); // 요청 폴더 감시·보고 읽기(저장소가 있고 저장 모드일 때만)
+  SCHED.startScheduler(); // 예약 타이머·등록 요청(저장 모드일 때만)
   WS.createWindow();
   WS.createTray();
   ST.refresh();

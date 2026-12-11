@@ -1,0 +1,457 @@
+'use strict';
+// @MX:NOTE 예약 실행(예약기): 1분 타이머, 대기열, 실행기 실행, 등록 요청과 확인 창, 화면용 IPC
+// @MX:SPEC docs/specs/schedules.md
+// 판정(정의 검사, 승인 해시, 놓침 계산, 대기열, 실행 기록 파싱)은 lib/schedules.js 에 있고 여기는 파일·프로세스·IPC 만 맡는다.
+const { app, ipcMain, shell, powerMonitor } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const L = require('../lib');
+// 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
+Object.assign(module.exports, {
+  startScheduler, current
+});
+const ST = require('./state');
+const { S, ROOT, TEST_UI, PERSIST } = ST;
+
+const FAKE = !app.isPackaged && ['sched', 'schedcard', 'schedconsent', 'schededit', 'schededit-err'].includes(TEST_UI); // 시험 전용: 지어낸 예약(디스크를 읽지 않는다)
+const channelOn = () => PERSIST && !!ROOT && !TEST_UI;
+const uid = () => process.getuid();
+const rand = () => crypto.randomBytes(6).toString('hex');
+const TICK_MS = 60 * 1000;
+const REQ_SCAN_MS = 2000;
+const CONSENT_MS = 10 * 60 * 1000;
+const FEEDBACK_MAX = 500;
+
+// ---- 파일 위치 ----
+const dataDir = () => path.join(ROOT, 'data');
+const storeFile = () => path.join(dataDir(), 'schedules.json');
+const runsDir = (id) => path.join(dataDir(), 'schedule-runs', id); // id 는 L.SCHED_ID_RE 를 통과한 값만 넣는다
+const reqDir = () => path.join(dataDir(), 'state', 'app', 'schedule-requests');
+const approvedFile = () => path.join(app.getPath('userData'), 'schedule-approved.json'); // 승인 해시: 저장소 밖
+const stateFile = () => path.join(app.getPath('userData'), 'schedule-state.json'); // 타이머 커서와 읽은 시각
+
+function readJson(file, max) {
+  const r = L.readRegular(file, max, false);
+  if (!r || r.truncated) return null;
+  try { return JSON.parse(r.text); } catch { return null; }
+}
+// -> { ok, paused, schedules }. 파일이 없으면 빈 저장소, 깨졌으면 ok: false(덮어쓰지 않는다)
+function loadStore() {
+  let present = true; try { fs.lstatSync(storeFile()); } catch { present = false; }
+  if (!present) return { ok: true, paused: false, schedules: [] };
+  const r = L.readRegular(storeFile(), L.SCHED_STORE_MAX_BYTES, false);
+  return r && !r.truncated ? L.schedParseStore(r.text) : { ok: false };
+}
+const saveStore = (st) => L.writeJsonAtomic(storeFile(), { version: 1, paused: st.paused, schedules: st.schedules }, 'schedules');
+function loadHashes() {
+  const o = readJson(approvedFile(), 64 * 1024);
+  return o && o.version === 1 && o.hashes && typeof o.hashes === 'object' ? o.hashes : {};
+}
+const saveHashes = (hashes) => L.writeJsonAtomic(approvedFile(), { version: 1, hashes }, 'schedule-approved');
+let appState = null; // { version, cursors, read }
+function state() {
+  if (!appState) {
+    const o = readJson(stateFile(), 64 * 1024);
+    appState = { version: 1, cursors: o && o.cursors && typeof o.cursors === 'object' ? o.cursors : {}, read: o && o.read && typeof o.read === 'object' ? o.read : {} };
+  }
+  return appState;
+}
+const saveState = () => L.writeJsonAtomic(stateFile(), state(), 'schedule-state');
+const entries = (store) => (store.ok ? L.schedEntries(store.schedules, loadHashes()) : []);
+const entryOf = (id) => (typeof id === 'string' && L.SCHED_ID_RE.test(id) ? entries(loadStore()).find((e) => e.id === id) || null : null);
+
+// ---- 실행 기록 읽기(폴더 수정 시각이 같으면 앞에서 읽은 것) ----
+const runCache = new Map(); // id -> { stamp, runs }
+function runsOf(id) {
+  let stamp = 0; try { stamp = fs.statSync(runsDir(id)).mtimeMs; } catch { return []; }
+  const c = runCache.get(id);
+  if (c && c.stamp === stamp) return c.runs;
+  const runs = L.schedReadRuns(runsDir(id), fs);
+  runCache.set(id, { stamp, runs });
+  return runs;
+}
+function writeRecord(id, record) {
+  const name = L.schedWriteRun(runsDir(id), record, Date.parse(record.due || record.ended), fs, rand());
+  runCache.delete(id);
+  if (name) appWritten.add(id + '/' + name);
+  changed();
+}
+const appWritten = new Set(); // 앱이 쓴 기록(실행기가 기록을 남겼는지 볼 때 뺀다)
+function changed() { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:changed'); }
+function note(kind, params) { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:note', { kind, ...(params || {}) }); }
+
+// ---- 대기열과 실행기 ----
+let queue = L.schedQueueNew();
+let job = null; // 돌고 있는 실행: { id, due, child, timer }
+function request(id, due) {
+  const r = L.schedEnqueue(queue, { id, due });
+  queue = r.q;
+  if (r.result === 'skipped') { writeRecord(id, L.schedRecord('skipped', due, Date.now())); return; }
+  if (r.result === 'start') startJob(queue.running);
+  changed();
+}
+function advance() {
+  job = null;
+  const r = L.schedAdvance(queue);
+  queue = r.q;
+  if (r.job) startJob(r.job);
+  changed();
+}
+function runNames(id) { try { return new Set(fs.readdirSync(runsDir(id))); } catch { return new Set(); } }
+async function startJob(next) {
+  const { id, due } = next;
+  const mine = { id, due, child: null, timer: null };
+  job = mine;
+  let done = false; // 이 실행의 마무리(advance)는 한 번만
+  const startedAt = Date.now();
+  const fail = (status, errors) => { // 마무리: 기록을 남기고 대기열을 넘긴다. 기록이 실패해도 대기열은 풀린다
+    if (done) return;
+    done = true;
+    clearTimeout(mine.timer);
+    try { if (status) writeRecord(id, L.schedRecord(status, due, Date.now(), startedAt, errors)); } finally { advance(); }
+  };
+  try {
+    const claude = await SYS.resolveClaude();
+    // 기다리는 동안 파일이 바뀌었을 수 있다: 시작 직전에 승인·멈춤·꺼짐을 다시 본다
+    const store = loadStore();
+    const e = entries(store).find((x) => x.id === id);
+    if (S.quitting || store.paused || !e || !e.ready || !e.raw.enabled) { fail(null); return; }
+    const py = ST.pythonBin();
+    const script = path.join(ROOT, 'scripts', 'schedule_run.py');
+    if (!py || !SYS.isFileSafe(script)) { fail('blocked', [py ? 'runner not found' : 'python3 not found']); return; }
+    const before = runNames(id);
+    // MARU_SCHEDULE_DEF: 승인 해시를 확인한 바로 그 항목. 실행기가 파일을 다시 읽는 사이에 바뀐 내용이 돌지 않는다
+    const env = { ...SYS.childEnv(true), MARU_DATA: dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
+    if (claude) env.MARU_CLAUDE_BIN = claude;
+    let timedOut = false;
+    const finish = (code) => {
+      if (done) return;
+      runCache.delete(id);
+      const wrote = [...runNames(id)].some((n) => n.endsWith('.json') && !n.startsWith('.') && !before.has(n) && !appWritten.has(id + '/' + n));
+      if (timedOut) fail('timeout');
+      else if (!wrote && L.schedExitStatus(code)) fail(L.schedExitStatus(code), ['runner exit ' + code]);
+      else fail(null);
+    };
+    const child = spawn(py, ['-I', script, id], { cwd: ROOT, env, stdio: 'ignore', detached: true }); // detached: 시간이 넘으면 그룹째 죽여 모델 프로세스도 남기지 않는다
+    child.on('error', () => finish(null));
+    child.on('exit', (code) => finish(code));
+    mine.child = child;
+    const killGroup = (sig) => { try { process.kill(-child.pid, sig); } catch { /* 이미 끝남 */ } };
+    mine.timer = setTimeout(() => {
+      timedOut = true;
+      killGroup('SIGTERM');
+      setTimeout(() => { if (!done) killGroup('SIGKILL'); }, 3000).unref();
+    }, L.SCHED_RUN_TIMEOUT_MS);
+    changed();
+  } catch (err) {
+    // 실행기가 이미 떴으면 그 종료가 마무리한다(여기서 넘기면 동시에 둘이 돈다)
+    if (!mine.child) fail('blocked', [L.cleanDisplay('runner start failed: ' + (err && err.message), 200)]);
+  }
+}
+
+// ---- 타이머 ----
+// @MX:ANCHOR [sched-tick] 1분마다 예정 시각을 판정해 실행·놓침을 정한다
+// @MX:SPEC docs/specs/schedules.md
+function tick() {
+  if (!channelOn() || S.quitting) return;
+  const store = loadStore();
+  if (!store.ok) return;
+  const list = entries(store).map((e) => ({ id: e.id, def: e.def, active: !store.paused && e.ready && e.raw.enabled === true }));
+  const plan = L.schedPlanTick(list, state().cursors, Date.now());
+  state().cursors = plan.cursors;
+  saveState();
+  const live = new Set(list.filter((x) => x.active).map((x) => x.id));
+  queue = L.schedDropWait(queue, (id) => live.has(id));
+  for (const m of plan.missed) writeRecord(m.id, L.schedRecord('missed', m.due, Date.now()));
+  for (const r of plan.runs) request(r.id, r.due);
+}
+
+// ---- 등록 요청(maru schedule add) 과 확인 창 ----
+let consent = null; // { view, pending, def, timer }
+const handled = new Set();
+const windowReady = () => !!S.win && !S.win.isDestroyed() && S.win.isVisible() && !S.win.isMinimized();
+function consentView(def, replace) {
+  return {
+    replace, id: def.id, title: def.title, days: def.days, times: def.times, next: L.schedNextDue(def, Date.now()),
+    sources: def.sources, links: def.links, criteria: def.criteria,
+  };
+}
+function offer(def, replace) {
+  const token = crypto.randomBytes(16).toString('hex');
+  const c = { def, pending: { token, expiresAt: Date.now() + CONSENT_MS, used: false }, view: { token, ...consentView(def, replace) }, timer: null };
+  c.timer = setTimeout(() => endConsent(c), CONSENT_MS);
+  c.timer.unref();
+  consent = c;
+  changed();
+}
+function endConsent(c) {
+  if (consent !== c) return;
+  clearTimeout(c.timer); c.pending.used = true; consent = null; changed();
+}
+function handleRequest(item) {
+  const nowMs = Date.now();
+  if (item.text === null) { note('invalid', { reason: item.reason || 'file' }); return; }
+  if (nowMs - Number(item.name.slice(0, 13)) > L.SCHED_REQ_STALE_MS) { note('stale'); return; }
+  let o = null; try { o = JSON.parse(item.text); } catch { o = null; }
+  const n = L.schedNormalize(o, false);
+  if (!n.ok) { note('invalid', { reason: n.reason }); return; }
+  const store = loadStore();
+  if (!store.ok) { note('store'); return; }
+  const replace = store.schedules.some((r) => r && r.id === n.def.id);
+  if (!replace && store.schedules.length >= L.SCHED_MAX) { note('full'); return; }
+  offer(n.def, replace);
+}
+function scanRequests() {
+  if (consent || !channelOn() || S.quitting || !windowReady()) return;
+  try {
+    const r = L.takeChildRequests({ dir: reqDir(), fsx: fs, uid: uid(), rand, handled, nowMs: Date.now(), limit: 1, maxBytes: L.SCHED_REQ_MAX_BYTES });
+    for (const it of r.items) handleRequest(it);
+  } catch { /* 다음 훑기에 */ }
+}
+// 「등록」: 파일에 정의를 쓰고 그 해시를 앱 설정 폴더에 남긴다. -> 성공 여부
+// @MX:ANCHOR [sched-register] 확인 창의 「등록」만 schedules.json 과 승인 해시를 쓴다
+// @MX:SPEC docs/specs/schedules.md
+function register(def) {
+  const store = loadStore();
+  if (!store.ok) return false;
+  const i = store.schedules.findIndex((r) => r && r.id === def.id);
+  if (i < 0 && store.schedules.length >= L.SCHED_MAX) return false;
+  const created = i >= 0 && typeof store.schedules[i].created === 'string' ? store.schedules[i].created : new Date().toISOString();
+  const raw = { ...def, enabled: true, created };
+  const list = store.schedules.filter((r) => !r || r.id !== def.id);
+  list.splice(i >= 0 ? i : list.length, 0, raw);
+  if (!saveStore({ paused: store.paused, schedules: list })) return false;
+  if (!saveHashes({ ...loadHashes(), [def.id]: L.schedHash(raw) })) return false;
+  state().cursors[def.id] = Date.now(); saveState();
+  return true;
+}
+
+// ---- 화면용 ----
+const FAKE_NOW = () => Date.now();
+function fakeDefs() {
+  return [
+    { id: 'robot-jobs', title: '로봇 분야 새 공고', kind: 'jobs', days: 'weekdays', times: ['09:00', '18:00'], criteria: '백엔드 또는 인프라 직무를 우선합니다.\n원격 근무가 되면 가산합니다.\n영업·마케팅 직무는 맞지 않음으로 판정합니다.',
+      sources: [{ company: 'Example Robotics', type: 'lever', url: 'https://api.lever.co/v0/postings/example-robotics?mode=json' }, { company: 'Sample Cloud', type: 'html', url: 'https://careers.example.org/jobs', match: '/jobs/' }, { company: 'Placeholder Labs', type: 'sitemap', url: 'https://placeholder.example.net/sitemap.xml', match: '/careers/' }],
+      links: [{ company: 'Example Foods', url: 'https://example.com/careers' }, { company: 'Sample Games', url: 'https://example.net/recruit' }] },
+    { id: 'design-jobs', title: '디자인 직군 공고 모음', kind: 'jobs', days: 'daily', times: ['08:30'], criteria: '제품 디자인.', sources: [{ company: 'Sample Cloud', type: 'html', url: 'https://careers.example.org/design' }], links: [] },
+    { id: 'old-watch', title: '직접 고친 예약', kind: 'jobs', days: 'daily', times: ['12:00'], criteria: '시험', sources: [{ company: 'Example Foods', type: 'html', url: 'https://example.com/jobs' }], links: [] },
+  ];
+}
+let fakePaused = false;
+const fakeNotFit = new Set();
+function fakeRuns(id) {
+  const now = FAKE_NOW(); const h = 3600000;
+  const item = (company, title, grade, isNew, slug) => ({ company, title, url: 'https://careers.example.org/jobs/' + slug, grade, reasons: grade === '맞지않음' ? ['영업 직무입니다.', '개발 업무가 없습니다.'] : ['요구 기술이 판정 기준과 겹칩니다.', '원격 근무가 가능하다고 적혀 있습니다.'], isNew });
+  const run = (status, ago, items, errors, pending) => ({ name: 'f' + ago, status, at: now - ago * h, due: now - ago * h, started: now - ago * h, ended: now - ago * h, pending: pending || 0, items: items || [], errors: errors || [] });
+  if (id !== 'robot-jobs') return id === 'design-jobs' ? [run('fetch_failed', 5, [], ['careers.example.org: HTTP 500'])] : [];
+  return [
+    run('ok', 2, [item('Sample Cloud', 'Backend Engineer, Platform', '상', true, '101'), item('Example Robotics', 'Infrastructure Engineer (Remote)', '중', true, '102'), item('Placeholder Labs', 'Account Executive', '맞지않음', true, '103')], [], 4),
+    run('skipped', 11), run('missed', 26), run('timeout', 35), run('blocked', 50, [], ['placeholder.example.net: robots.txt 가 막음']),
+    run('ok', 59, [item('Example Robotics', 'Software Engineer, Tools', '하', true, '090')]),
+  ];
+}
+function viewItem(e, store) {
+  const runs = FAKE ? fakeRuns(e.id) : runsOf(e.id);
+  const last = runs[0] || null;
+  const enabled = FAKE ? fakeEnabledOf(e.id) : e.raw.enabled === true;
+  const running = job && job.id === e.id ? 'running' : queue.wait.some((j) => j.id === e.id) ? 'queued' : null;
+  const readAt = FAKE ? (e.id === 'robot-jobs' ? 0 : Infinity) : Number(state().read[e.id]) || 0;
+  return {
+    id: e.id, title: e.def ? e.def.title : L.cleanDisplay(e.raw && e.raw.title, 60) || e.id, enabled, state: e.ready ? (enabled ? 'ok' : 'off') : 'check',
+    running, next: e.ready && enabled && !store.paused ? L.schedNextDue(e.def, Date.now()) : null,
+    last: last ? { status: last.status, at: last.at } : null, unread: !!last && last.at > readAt,
+  };
+}
+let fakeList = null; // 편집·삭제를 메모리 안에서 흉내 낸다(디스크는 건드리지 않는다)
+const fakeEnabled = new Map(); const fakeEdited = new Set();
+const fakeDefsNow = () => (fakeList || (fakeList = fakeDefs()));
+function fakeStore() {
+  return { paused: fakePaused, entries: fakeDefsNow().map((def) => ({ id: def.id, def, raw: { ...def, enabled: fakeEnabledOf(def.id) }, ready: def.id !== 'old-watch' || fakeEdited.has(def.id) })) };
+}
+const fakeEnabledOf = (id) => (fakeEnabled.has(id) ? fakeEnabled.get(id) : id !== 'design-jobs');
+function current() {
+  if (FAKE) return fakeStore();
+  if (!ROOT || ST.FAKE_PROJ || ST.SMOKE) return { paused: false, entries: [] };
+  const store = loadStore();
+  return { paused: store.ok && store.paused, entries: entries(store) };
+}
+function view() {
+  const c = current();
+  const c0 = FAKE && TEST_UI === 'schedconsent' && !fakeAnswered ? { token: 'fake', ...consentView(fakeDefs()[0], false) } : consent ? consent.view : null;
+  return { paused: c.paused, items: c.entries.map((e) => viewItem(e, c)), consent: c0 };
+}
+let fakeAnswered = false;
+function feedbackOf(id) {
+  if (FAKE) return Object.fromEntries([...fakeNotFit].map((u) => [u, { verdict: 'not_fit' }]));
+  const o = readJson(path.join(runsDir(id), 'feedback.json'), L.SCHED_STORE_MAX_BYTES);
+  return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+}
+function detail(id) {
+  const c = current();
+  const e = c.entries.find((x) => x.id === id);
+  if (!e) return null;
+  const runs = FAKE ? fakeRuns(e.id) : runsOf(e.id);
+  const v = viewItem(e, c);
+  return {
+    ...v, paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def ? e.def.links : [],
+    items: L.schedMergeRuns(runs, feedbackOf(e.id)),
+    pending: runs.find((r) => r.status === 'ok') ? runs.find((r) => r.status === 'ok').pending : 0,
+    runs: runs.map((r) => ({ status: r.status, at: r.at, errors: r.errors })),
+  };
+}
+// 상세를 열면 읽음
+function markRead(id) {
+  if (FAKE || !channelOn()) return;
+  const runs = runsOf(id);
+  if (!runs.length || state().read[id] >= runs[0].at) return;
+  state().read[id] = runs[0].at; saveState(); changed();
+}
+// 화면이 열 수 있는 주소는 그 예약의 「직접 확인」 링크와 결과 항목의 https 주소뿐이다
+function openable(id, url) {
+  const d = detail(id);
+  const safe = L.schedUrl(url);
+  return !!d && !!safe && (d.links.some((l) => l.url === safe) || d.items.some((i) => i.url === safe)) ? safe : null;
+}
+function setPaused(on) {
+  if (FAKE) { fakePaused = on; changed(); return true; }
+  if (!channelOn()) return false;
+  const store = loadStore();
+  if (!store.ok || !saveStore({ paused: on, schedules: store.schedules })) return false;
+  for (const id of entries(store).map((e) => e.id)) state().cursors[id] = Date.now(); // 멈춘 동안의 예정 시각은 기록하지 않는다
+  saveState();
+  if (on) queue = L.schedDropWait(queue, () => false);
+  changed();
+  return true;
+}
+function setEnabled(id, on) {
+  if (FAKE) { fakeEnabled.set(id, on); changed(); return true; }
+  if (!channelOn()) return false;
+  const store = loadStore();
+  const e = entries(store).find((x) => x.id === id);
+  if (!store.ok || !e || !e.ready) return false;
+  const list = store.schedules.map((r) => (r === e.raw ? { ...r, enabled: on } : r));
+  if (!saveStore({ paused: store.paused, schedules: list })) return false;
+  state().cursors[id] = Date.now(); saveState();
+  if (!on) queue = L.schedDropWait(queue, (x) => x !== id);
+  changed();
+  return true;
+}
+// 편집 창에 채울 정의. 「확인 필요」 항목도 있는 만큼 채운다
+function editGet(id) {
+  const e = current().entries.find((x) => x.id === id);
+  return e ? { id, ...L.schedEditForm(FAKE ? { ...e.raw, enabled: fakeEnabledOf(id) } : e.raw), state: e.ready ? 'ok' : 'check' } : null;
+}
+// 편집 창의 「변경사항 저장」: 사용자가 직접 누른 저장은 승인이다. 확인 창 없이 정의와 승인 해시를 쓴다.
+// @MX:ANCHOR [sched-update] 편집 창 저장만 사용자의 승인으로 정의·해시를 바꾼다(등록과 같은 검사, id 불변)
+// @MX:SPEC docs/specs/schedules.md
+function update(id, input) {
+  if (FAKE) {
+    const i = fakeDefsNow().findIndex((d) => d.id === id);
+    if (i < 0) return { ok: false, reason: 'missing' };
+    const c = L.schedEditCheck(id, input, new Date().toISOString());
+    if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
+    const { enabled, created, ...def } = c.def; // eslint-disable-line no-unused-vars
+    fakeList[i] = def; fakeEnabled.set(id, enabled); fakeEdited.add(id); changed();
+    return { ok: true };
+  }
+  if (!channelOn()) return { ok: false, reason: 'store' };
+  const store = loadStore();
+  if (!store.ok) return { ok: false, reason: 'store' };
+  const r = L.schedEditSave(store.schedules, loadHashes(), id, input, new Date().toISOString());
+  if (!r.ok) return { ok: false, reason: r.reason, errors: r.errors };
+  if (r.dropped.length && !trash(id, r.dropped)) return { ok: false, reason: 'store' };
+  // 해시를 먼저 쓴다: 정의 쓰기가 실패하면 옛 정의는 「확인 필요」가 되어 돌지 않는다
+  if (!saveHashes(r.hashes) || !saveStore({ paused: store.paused, schedules: r.schedules })) return { ok: false, reason: 'store' };
+  state().cursors[id] = Date.now(); saveState(); // 지난 시각을 놓침으로 쌓지 않는다. 돌고 있는 실행은 그대로 끝난다
+  if (!r.raw.enabled) queue = L.schedDropWait(queue, (x) => x !== id);
+  changed();
+  return { ok: true };
+}
+// 빠진 정의를 data/schedule-runs/.trash 에 남긴다(영구 삭제하지 않는다)
+function trash(id, body, name) {
+  const dir = path.join(dataDir(), 'schedule-runs', '.trash');
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { return false; }
+  return L.writeJsonAtomic(path.join(dir, name || L.schedTrashName(id, Date.now())), body, 'schedule-trash');
+}
+// 지우기: 정의는 .trash 로 옮기고 실행 기록 폴더는 남긴다
+function remove(id) {
+  if (FAKE) {
+    const n = fakeDefsNow().length; fakeList = fakeList.filter((d) => d.id !== id);
+    if (fakeList.length === n) return { ok: false, reason: 'missing' };
+    changed(); return { ok: true };
+  }
+  if (!channelOn()) return { ok: false, reason: 'store' };
+  const store = loadStore();
+  if (!store.ok) return { ok: false, reason: 'store' };
+  const p = L.schedDeletePlan(store.schedules, loadHashes(), id, Date.now());
+  if (!p.ok) return { ok: false, reason: 'missing' };
+  if (!trash(id, p.trashBody, p.trashName)) return { ok: false, reason: 'store' };
+  // 해시를 먼저 지운다: 정의 쓰기가 실패해도 남은 항목은 「확인 필요」가 되어 돌지 않는다
+  if (!saveHashes(p.hashes) || !saveStore({ paused: store.paused, schedules: p.schedules })) return { ok: false, reason: 'store' };
+  delete state().cursors[id]; delete state().read[id]; saveState();
+  queue = L.schedDropWait(queue, (x) => x !== id);
+  changed();
+  return { ok: true };
+}
+function setNotFit(id, url, on) {
+  const safe = openable(id, url);
+  if (!safe) return false;
+  if (FAKE) { if (on) fakeNotFit.add(safe); else fakeNotFit.delete(safe); return true; }
+  if (!channelOn() || !entryOf(id)) return false;
+  const fb = feedbackOf(id);
+  delete fb[safe];
+  if (on) fb[safe] = { verdict: 'not_fit', at: new Date().toISOString() };
+  const kept = Object.fromEntries(Object.entries(fb).slice(-FEEDBACK_MAX));
+  fs.mkdirSync(runsDir(id), { recursive: true, mode: 0o700 });
+  return L.writeJsonAtomic(path.join(runsDir(id), 'feedback.json'), kept, 'feedback');
+}
+
+// ---- IPC: 렌더러의 값(id, url, 토큰)은 여기서 다시 확인한다 ----
+const okId = (id) => typeof id === 'string' && L.SCHED_ID_RE.test(id);
+ipcMain.handle('schedules:get', (e) => (SYS.fromMain(e) ? view() : null));
+ipcMain.handle('schedules:detail', (e, id) => {
+  if (!SYS.fromMain(e) || !okId(id)) return null;
+  const d = detail(id);
+  if (d) markRead(id);
+  return d;
+});
+ipcMain.handle('schedules:edit-get', (e, id) => (SYS.fromMain(e) && okId(id) ? editGet(id) : null));
+ipcMain.handle('schedules:update', (e, id, def) => (SYS.fromMain(e) && okId(id) ? update(id, def) : { ok: false, reason: 'denied' }));
+ipcMain.handle('schedules:delete', (e, id) => (SYS.fromMain(e) && okId(id) ? remove(id) : { ok: false, reason: 'denied' }));
+ipcMain.handle('schedules:set-paused', (e, on) => ({ ok: SYS.fromMain(e) && typeof on === 'boolean' && setPaused(on) }));
+ipcMain.handle('schedules:set-enabled', (e, id, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof on === 'boolean' && setEnabled(id, on) }));
+ipcMain.handle('schedules:not-fit', (e, id, url, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof url === 'string' && typeof on === 'boolean' && setNotFit(id, url, on) }));
+ipcMain.handle('schedules:open', (e, id, url) => {
+  if (!SYS.fromMain(e) || !okId(id) || typeof url !== 'string') return false;
+  const safe = openable(id, url);
+  if (!safe) return false;
+  if (!FAKE) shell.openExternal(safe).catch(() => { /* 열기 실패는 무시 */ });
+  return true;
+});
+ipcMain.handle('schedules:answer', (e, token, answer) => {
+  if (!SYS.fromMain(e)) return { ok: false };
+  if (FAKE) { fakeAnswered = true; changed(); return { ok: true }; }
+  const c = consent;
+  const r = L.consentAnswer(c && c.pending, token, answer, Date.now());
+  if (r.result === 'invalid') return { ok: false };
+  endConsent(c);
+  if (r.result === 'cancel') return { ok: true };
+  const ok = register(c.def);
+  note(ok ? 'saved' : 'store');
+  changed();
+  return { ok };
+});
+
+function startScheduler() {
+  if (!channelOn()) return;
+  try { fs.mkdirSync(reqDir(), { recursive: true, mode: 0o700 }); } catch { /* 없으면 훑기의 폴더 검사에서 무시된다 */ }
+  setInterval(scanRequests, REQ_SCAN_MS).unref();
+  setInterval(tick, TICK_MS).unref();
+  powerMonitor.on('resume', tick); // 잠자기에서 깨면 바로 판정한다
+  setTimeout(tick, 5000).unref();
+}
+
+// 다른 파일 가져오기: 위의 내보내기가 끝난 뒤에 읽는다(순환)
+const SYS = require('./system');
