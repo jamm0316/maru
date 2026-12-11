@@ -16,6 +16,7 @@ Planned as 1.6.0. Maru becomes something you hand work to and talk with, not a d
 - Files: see the files Maru made, and preview Markdown, CSV, HTML, PDF and Office documents inside the app.
 - Memory view: pick a memory and tell Maru in words how to change it. You can undo it.
 - Projects: "Let Maru sort these" files unsorted records into the projects they fit, with one press and again after the nightly tidy-up.
+- New workspace window: pick the folder, the name and the dog in one window. The dog tells your workspaces apart when the rail is folded, and "Change dog" switches it later.
 
 ### Changed
 - The left rail shows workspaces as icons and opens to show names.

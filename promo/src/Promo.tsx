@@ -4,32 +4,24 @@ import { linearTiming, TransitionSeries } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { COPY, Lang } from "./copy";
 import { SCENES, TRANSITION } from "./timing";
-import { IntroScene } from "./scenes/Intro";
-import { TalkScene } from "./scenes/Talk";
-import { ThreadScene } from "./scenes/Thread";
-import { HowScene } from "./scenes/How";
-import { MorningScene } from "./scenes/Morning";
+import { StartScene } from "./scenes/Start";
+import { DelegateScene } from "./scenes/Delegate";
+import { LiveScene } from "./scenes/Live";
+import { FileScene } from "./scenes/File";
+import { MemoryScene } from "./scenes/Memory";
 import { CloseScene } from "./scenes/Close";
-import { P } from "./ui/theme";
+import { C } from "./theme";
 
-export type PromoProps = { lang: Lang; short?: boolean };
+export type PromoProps = { lang: Lang };
+const els = { start: StartScene, delegate: DelegateScene, live: LiveScene, file: FileScene, memory: MemoryScene, close: CloseScene };
 
-export const Promo: React.FC<PromoProps> = ({ lang, short }) => {
+export const Promo: React.FC<PromoProps> = ({ lang }) => {
   const t = COPY[lang];
-  const tr = (k: string) => (
-    <TransitionSeries.Transition key={k} presentation={fade()} timing={linearTiming({ durationInFrames: TRANSITION, easing: Easing.inOut(Easing.ease) })} />
-  );
-  const seq = (k: keyof typeof SCENES, el: React.ReactNode) => (
-    <TransitionSeries.Sequence key={k} durationInFrames={SCENES[k]}>{el}</TransitionSeries.Sequence>
-  );
-  const parts: React.ReactNode[] = [seq("intro", <IntroScene t={t} />), tr("a"), seq("talk", <TalkScene t={t} />), tr("b")];
-  if (!short) {
-    parts.push(seq("thread", <ThreadScene t={t} />), tr("t"), seq("layers", <HowScene t={t} />), tr("c"), seq("morning", <MorningScene t={t} />), tr("d"));
-  }
-  parts.push(seq("close", <CloseScene t={t} />));
-  return (
-    <AbsoluteFill style={{ background: P.paper }}>
-      <TransitionSeries>{parts}</TransitionSeries>
-    </AbsoluteFill>
-  );
+  const parts: React.ReactNode[] = [];
+  (Object.keys(SCENES) as (keyof typeof SCENES)[]).forEach((k, i) => {
+    const E = els[k];
+    if (i > 0) parts.push(<TransitionSeries.Transition key={`t${k}`} presentation={fade()} timing={linearTiming({ durationInFrames: TRANSITION, easing: Easing.inOut(Easing.ease) })} />);
+    parts.push(<TransitionSeries.Sequence key={k} durationInFrames={SCENES[k]}><E t={t} /></TransitionSeries.Sequence>);
+  });
+  return <AbsoluteFill style={{ background: C.bg }}><TransitionSeries>{parts}</TransitionSeries></AbsoluteFill>;
 };

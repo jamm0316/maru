@@ -13,7 +13,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://jamm0316.github.io/maru/assets/poster.png">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=13">
+<link rel="stylesheet" href="styles.css?v=14">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -130,8 +130,19 @@
     <noscript><div class="noscript"><p><strong>Many agents. One conversation.</strong></p><p>Maru is a chief of staff for your agents. Hand work off and get it back sorted. What you decide carries into the next session.</p><p class="mono">macOS 15 or later · Apple Silicon · Claude Code installed · a Claude subscription</p></div></noscript>
   </div>
   <div class="wrap wrap-wide">
-    <figure class="shot shot-hero">
-      <img data-i18n-attr="src:shot.home.src;alt:shot.home.alt" width="2000" height="1250" decoding="async">
+    <figure class="film shot-hero">
+      <div class="film-frame" id="film">
+        <div class="film-ph" aria-hidden="true">
+          <img src="assets/logo.svg" alt="" width="72" height="72">
+          <span data-i18n="video.placeholder"></span>
+        </div>
+        <video id="promo" muted loop playsinline autoplay preload="metadata" data-i18n-attr="aria-label:video.label"></video>
+        <button type="button" class="film-btn" id="film-btn" aria-pressed="false" disabled>
+          <svg class="i-pause" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"/><rect x="9.5" y="2" width="3.5" height="12" rx="1"/></svg>
+          <svg class="i-play" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>
+          <span id="film-btn-t" data-i18n="video.pause"></span>
+        </button>
+      </div>
     </figure>
   </div>
   <div class="wrap wrap-wide demo">
@@ -149,9 +160,16 @@
         <div class="dm">
           <div class="dm-bar"><i></i><i></i><i></i><span class="dm-title">Maru</span><span class="dm-ex" data-i18n="demo.example"></span></div>
           <div class="dm-body" id="dm-body">
-            <div class="dm-left"><p class="dm-h" data-i18n="demo.ws"></p><ul class="dm-list" id="dm-ws"></ul></div>
-            <div class="dm-main"><p class="dm-sum" id="dm-sum"></p><div class="dm-flow" id="dm-flow"></div></div>
-            <div class="dm-right"><p class="dm-h"><span data-i18n="demo.squads"></span><span class="dm-plus" id="dm-plus" aria-hidden="true">+</span></p><ul class="dm-list" id="dm-sq"></ul></div>
+            <div class="dm-left"><ul class="dm-list" id="dm-ws"></ul></div>
+            <div class="dm-center">
+              <div class="dm-shelf" id="dm-shelf"></div>
+              <div class="dm-main"><p class="dm-sum" id="dm-sum"></p><div class="dm-flow" id="dm-flow"></div></div>
+              <div class="dm-input" aria-hidden="true"><span class="dm-ph" data-i18n="demo.input"></span><span class="dm-send" data-i18n="demo.send"></span></div>
+            </div>
+            <div class="dm-right">
+              <div class="dm-wg"><p class="dm-h"><span data-i18n="demo.squads"></span><span class="dm-plus" id="dm-plus" aria-hidden="true">+</span></p><ul class="dm-list" id="dm-sq"></ul></div>
+              <div class="dm-wg" id="dm-st"></div>
+            </div>
           </div>
         </div>
         <div class="demo-steps">

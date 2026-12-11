@@ -4,19 +4,15 @@
   "private": true,
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts MaruPromo out/maru-promo.mp4 --codec=h264 --crf=18",
-    "render:ko": "remotion render src/index.ts MaruPromoKo out/maru-promo-ko.mp4 --codec=h264 --crf=18",
-    "stills": "mkdir -p out/stills && for i in 1a:50 1b:136 2a:190 2b:250 3a:382 3c:460 3d:518 3b:584 4:752 5:918 6:1054 7:1235; do remotion still src/index.ts MaruPromo out/stills/scene-${i%%:*}.png --frame=${i##*:}; done",
-    "stills:ko": "mkdir -p out/stills && for i in 2b:250 3c:460 3b:584 4:752 7:1235; do remotion still src/index.ts MaruPromoKo out/stills/ko-scene-${i%%:*}.png --frame=${i##*:}; done",
-    "render:short": "remotion render src/index.ts MaruPromoShort out/maru-promo-short.mp4 --codec=h264 --crf=18",
-    "render:shorts:ko": "remotion render src/index.ts MaruShortsKo out/maru-shorts-ko.mp4 --codec=h264 --crf=18",
-    "render:shorts:en": "remotion render src/index.ts MaruShortsEn out/maru-shorts-en.mp4 --codec=h264 --crf=18",
-    "stills:shorts": "mkdir -p out/stills && for i in 12 100 150 172 230 262 300 340 410 480 520 580 640 700 775 884; do remotion still src/index.ts MaruShortsKo out/stills/shorts-ko-$i.png --frame=$i; done && for i in 150 230 480 775 884; do remotion still src/index.ts MaruShortsEn out/stills/shorts-en-$i.png --frame=$i; done",
-    "poster": "remotion still src/index.ts MaruPromo out/poster.png --frame=584 && remotion still src/index.ts MaruPromoKo out/poster-ko.png --frame=584"
+    "render": "remotion render src/index.ts MaruPromo out/maru-promo.mp4 --codec=h264 --crf=22",
+    "render:ko": "remotion render src/index.ts MaruPromoKo out/maru-promo-ko.mp4 --codec=h264 --crf=22",
+    "poster": "remotion still src/index.ts MaruPromo out/poster.png --frame=780 && remotion still src/index.ts MaruPromoKo out/poster-ko.png --frame=780"
   },
   "dependencies": {
-    "@remotion/transitions": "4.0.290",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/noto-sans-kr": "^5.3.2",
     "@remotion/cli": "4.0.290",
+    "@remotion/transitions": "4.0.290",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "remotion": "4.0.290"

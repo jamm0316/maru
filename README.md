@@ -33,6 +33,7 @@ Maru is a personal assistant you hand work to. Tell it what you need in plain wo
 - **See the work take shape.** While Maru works, the answer screen builds up part by part on a blueprint canvas.
 - **Files you can open.** The files Maru made are listed in one place, with a preview for Markdown, CSV, PDF and Office files.
 - **Fix a memory by talking.** Pick a memory and tell Maru how to change it. You can undo it.
+- **Pick a dog for each workspace.** A new workspace opens in one window where you pick the folder, the name and the dog, so you can tell workspaces apart at a glance.
 - **Black and white.** Black with deep purple, or a neutral gray white mode. Follow the system or pick one.
 
 The full list is in [CHANGELOG.md](CHANGELOG.md).
