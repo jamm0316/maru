@@ -1128,7 +1128,7 @@
   }
 
   // ---- 첫 만남 배너·시작 ----
-  function startToggle() { startOffNow = !startOffNow; if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } startSync(); }
+  function startToggle() { startOffNow = !startOffNow; if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } readRender(); } // readRender 가 startSync 를 부르고 빈 화면 안내도 다시 그린다
   function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || startShown; } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
