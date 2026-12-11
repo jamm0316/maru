@@ -620,6 +620,7 @@ function buildMenu() {
       { type: 'separator' },
       { label: tr('menu.nextWs'), accelerator: 'CmdOrCtrl+Shift+]', click: () => activateOffset(1) },
       { label: tr('menu.prevWs'), accelerator: 'CmdOrCtrl+Shift+[', click: () => activateOffset(-1) },
+      { label: tr('menu.rail'), accelerator: 'CmdOrCtrl+\\', click: () => { sendToRenderer('ui:rail-toggle'); } }, // 작업 공간 띠 펼치기/접기(렌더러가 단추와 같은 처리)
       { type: 'separator' },
       ...goto,
     ] },

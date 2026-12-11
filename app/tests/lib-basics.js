@@ -932,6 +932,24 @@ t('layoutNudge: 방향키 8px(Shift 32px), Alt 는 크기 8px, 겹치면 안 움
   assert.strictEqual(L.layoutNudge(from, 'a', {}, [], g), null);
   assert.strictEqual(L.cnoteTop(40, null, 8), 40); assert.strictEqual(L.cnoteTop(40, { bottom: 120 }, 8), 128); assert.strictEqual(L.cnoteTop(300, { bottom: 120 }, 8), 300);
 });
+t('rail: railLoad 는 closed 만 접힘(기본 펼침), railMode 는 1100px 초과면 저장값·이하면 접힘 또는 위에 뜸', () => {
+  assert.strictEqual(L.RAIL_KEY, 'maru.rail.v1');
+  assert.strictEqual(L.railLoad(null), 'open'); assert.strictEqual(L.railLoad('x'), 'open'); assert.strictEqual(L.railLoad('closed'), 'closed');
+  assert.strictEqual(L.railMode(1440, 'open', false), 'open'); assert.strictEqual(L.railMode(1440, 'closed', true), 'closed');
+  assert.strictEqual(L.railMode(1101, 'open', false), 'open'); assert.strictEqual(L.railMode(1100, 'open', false), 'closed');
+  assert.strictEqual(L.railMode(900, 'open', true), 'overlay'); assert.strictEqual(L.railMode(900, 'closed', true), 'overlay'); assert.strictEqual(L.railMode(NaN, 'open', false), 'closed');
+});
+t('rail: railGroups 는 하위가 보이는 부모만 묶고, 접힌 부모의 하위는 숨기되 활성은 보인다. railSignal 은 대기가 안 읽음보다 앞선다', () => {
+  const ws = [{ id: 'a' }, { id: 'b', parentId: 'a' }, { id: 'c', parentId: 'a' }, { id: 'd' }, { id: 'e', parentId: 'd' }];
+  const g = L.railGroups(ws, [], 'a');
+  assert.deepStrictEqual(g.map((x) => [x.id, x.kids, x.hidden, x.boxed]), [['a', ['b', 'c'], [], true], ['d', ['e'], [], true]]);
+  const h = L.railGroups(ws, ['a'], 'x');
+  assert.deepStrictEqual(h.map((x) => [x.id, x.kids, x.hidden, x.boxed]), [['a', [], ['b', 'c'], false], ['d', ['e'], [], true]]);
+  const k = L.railGroups(ws, ['a'], 'c')[0]; assert.deepStrictEqual([k.kids, k.hidden, k.boxed], [['c'], ['b'], true]);
+  assert.strictEqual(L.railGroups([{ id: 'z' }], [], null)[0].boxed, false);
+  assert.strictEqual(L.railSignal([{ unread: true }, { ux: 'waiting' }]), 'waiting');
+  assert.strictEqual(L.railSignal([{ state: 'idle', unread: true }]), 'unread'); assert.strictEqual(L.railSignal([{ ux: 'busy' }]), ''); assert.strictEqual(L.railSignal(null), '');
+});
 t('layout: 1101px 무대에서도 여백·놓기·맞춤 결과가 8px 격자 위에 있고 여백 안에 머문다', () => {
   const g = L.layoutGutters(1101, 800, L.layoutColW(1101)); // 칼럼 717, 오른쪽 여백 시작 925 → 928
   assert.strictEqual(g.R.x % 8, 0); assert.strictEqual(g.L.x % 8, 0);

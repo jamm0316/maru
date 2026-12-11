@@ -1614,7 +1614,7 @@ t('배색: 상태 표지 .ws .sb — 상태 9개마다 규칙이 있고, busy �
   assert.ok(/border:2px solid var\(--accent2?\)/.test(rules.find((r) => r.sel === '.ws .sb.busy').body), 'busy 는 고리');
   assert.ok(/background:var\(--or\)/.test(rules.find((r) => r.sel === '.ws .sb.waiting').body), 'waiting 은 채운 원');
   assert.ok(!/\.ws \.dog\.(busy|waiting|idle|turnEnded|exited|unavailable|pending|unknown|none)\b/.test(css) && !/dogbeat/.test(css), '낡은 얼굴 테두리 규칙이 없다');
-  assert.ok(/el\('span', 'sb ' \+ k\)/.test(srcText('renderer/renderer.js')), 'renderer 가 sb 표지를 만든다');
+  assert.ok(/el\('span', 'sb ' \+ (k|sbk)\)/.test(srcText('renderer/renderer.js')), 'renderer 가 sb 표지를 만든다');
   for (const n of ['sbspin', 'sbpulse']) {
     const m = css.match(new RegExp('@keyframes ' + n + '\\{(?:[^{}]|\\{[^}]*\\})*\\}'));
     assert.ok(m && !/var\(|#[0-9A-Fa-f]{3}|rgb|color-mix/.test(m[0]), n + ' 키프레임에 색이 없다');

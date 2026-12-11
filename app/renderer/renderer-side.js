@@ -113,7 +113,7 @@
     ed.ending = true;
     const value = ed.input ? ed.input.value : ed.orig;
     wsEdit = null; wsKey = null; renderWs();
-    const focusRow = () => { const r = [...$('workspaces').children].find((n) => n.dataset.id === ed.id); const t = r && r.querySelector('.ws-main'); if (t) t.focus(); else focusTerm(); };
+    const focusRow = () => { const r = wsRows().find((n) => n.dataset.id === ed.id); const t = r && r.querySelector('.ws-main'); if (t) t.focus(); else focusTerm(); };
     if (refocus) focusRow();
     if (commit && value !== ed.orig) {
       let res = null; try { res = await window.maru.renameWorkspace(ed.id, value); } catch (x) { res = null; }
@@ -129,7 +129,7 @@
     m.el.remove();
     if (refocus) { // 열기 전에 포커스가 있던 곳으로(터미널에서 우클릭했으면 터미널로). 그 요소가 다시 그려져 사라졌으면 그 행으로
       if (m.prev && m.prev.isConnected && m.prev !== document.body) { m.prev.focus(); return; }
-      const r = [...$('workspaces').children].find((n) => n.dataset.id === m.id); const t = r && r.querySelector('.ws-main'); if (t) t.focus(); else focusTerm();
+      const r = wsRows().find((n) => n.dataset.id === m.id); const t = r && r.querySelector('.ws-main'); if (t) t.focus(); else focusTerm();
     }
   }
   function openWsMenu(id, x, y) {
@@ -157,7 +157,7 @@
         closeWsMenu(false);
         let r = null; try { r = await window.maru.closeWorkspace(id); } catch (e) { r = null; }
         await syncWs();
-        if (!r || !r.ok) { const row = [...$('workspaces').children].find((n) => n.dataset.id === id); const t = row && row.querySelector('.ws-main'); if (t) t.focus(); } // 취소했으면 원래 행으로
+        if (!r || !r.ok) { const row = wsRows().find((n) => n.dataset.id === id); const t = row && row.querySelector('.ws-main'); if (t) t.focus(); } // 취소했으면 원래 행으로
       }),
     );
     menu.addEventListener('keydown', (e) => {
@@ -190,8 +190,8 @@
   });
   // 시험 전용(MARU_APP_UI=wsmenu|wsrename): 둘째 행의 메뉴를 열거나 이름 편집을 연 채로 둔다(화면 확인용)
   function openWsDev(mode) {
-    if (mode === 'wsdrag') { const mark = () => { const rs = $('workspaces').children; if (rs[1]) rs[1].classList.add('grip-on'); const t = rs[3] || rs[rs.length - 1]; if (t && t !== rs[1]) t.classList.add('drop-before'); }; mark(); new MutationObserver(mark).observe($('workspaces'), { childList: true }); return; } // 시험 전용: 둘째 행에 끌기 손잡이, 넷째 행 위에 놓을 자리 선(목록을 다시 그려도 유지)
-    const row = $('workspaces').children[1]; if (!row) return;
+    if (mode === 'wsdrag') { const mark = () => { const rs = wsRows(); if (rs[1]) rs[1].classList.add('grip-on'); const t = rs[3] || rs[rs.length - 1]; if (t && t !== rs[1]) t.classList.add('drop-before'); }; mark(); new MutationObserver(mark).observe($('workspaces'), { childList: true }); return; } // 시험 전용: 둘째 행에 끌기 손잡이, 넷째 행 위에 놓을 자리 선(목록을 다시 그려도 유지)
+    const row = wsRows()[1]; if (!row) return;
     if (mode === 'wsmenu') { const b = row.getBoundingClientRect(); openWsMenu(row.dataset.id, b.left + 40, b.top + 30); } else startWsEdit(row.dataset.id);
   }
   // ---- 작업 공간 순서 바꾸기: 끌어 놓기 + ⌥↑/⌥↓. 같은 형제 묶음(최상위끼리·한 부모의 자식끼리)만. 검증은 main(L.reorderWs). 프로젝트 끌기·파일 놓기와는 자체 타입·상태로 분리 ----
@@ -261,13 +261,13 @@
     const up = e.key === 'ArrowUp';
     if (up ? i === 0 : i === ids.length - 1) return;
     const before = up ? ids[i - 1] : (ids[i + 2] === undefined ? null : ids[i + 2]);
-    doWsReorder(id, before).then(() => { const r = [...wsBox.children].find((n) => n.dataset.id === id); const b = r && r.querySelector('.ws-main'); if (b) b.focus(); });
+    doWsReorder(id, before).then(() => { const r = wsRows().find((n) => n.dataset.id === id); const b = r && r.querySelector('.ws-main'); if (b) b.focus(); });
   });
   // 띠 아이콘 이름 말풍선: 마우스를 올리면 300ms 뒤, 키보드 포커스는 바로 오른쪽에 뜬다. 글은 textContent, 읽어 주는 글은 aria-label 이 맡는다
   let wsTipTimer = null; let wsTipFor = null;
   function wsTipHide() { clearTimeout(wsTipTimer); wsTipTimer = null; wsTipFor = null; const t = $('ws-tip'); if (t) t.hidden = true; }
   function wsTipShow(btn) {
-    if (!btn || !btn.isConnected || !btn.dataset.tip || modalOpen() || wsDrag || wsEdit || wsMenu) return;
+    if (!btn || !btn.isConnected || !btn.dataset.tip || modalOpen() || wsDrag || wsEdit || wsMenu || railExpanded()) return; // 펼친 띠에는 이름이 보이므로 말풍선을 띄우지 않는다
     let t = $('ws-tip');
     if (!t) { t = el('div', 'ws-tip'); t.id = 'ws-tip'; t.setAttribute('role', 'tooltip'); t.setAttribute('aria-hidden', 'true'); t.hidden = true; document.body.append(t); }
     t.textContent = btn.dataset.tip; t.hidden = false; wsTipFor = btn;
@@ -306,11 +306,16 @@
     const grp = new Map(Lib.hierarchyOrder(wsList).map((x) => [x.id, x.depth === 1 ? x.parentId : '']));
     const lastOf = new Map(); for (const w of wsList) if (w.parentId) lastOf.set(w.parentId, w.id);
     let cnoteNew = null;
+    const rg = new Map(Lib.railGroups(wsList, wsCollapsedIds, activeId).map((g) => [g.id, g])); const grpEls = new Map(); // 묶음(app-shell R19 (1)): 보이는 하위가 있는 부모와 그 하위를 .ws-grp 하나에 담는다
     for (const w of wsList) {
       const kid = !!w.parentId && titleOf.has(w.parentId);
       if (kid && wsCollapsedIds.includes(w.parentId) && w.id !== activeId) continue; // 접힌 부모의 하위 세션은 숨긴다(활성이면 보인다)
       const on = w.id === activeId; const ux = w.ux || w.state; const k = stateKey(ux);
-      const row = el('div', 'ws' + (on ? ' active' : '') + (w.sub === true ? ' hassub' : '') + (kid ? ' kid' + (lastOf.get(w.parentId) === w.id ? ' last' : '') : '') + (w.flash ? ' flash' : '') + (w.unread ? ' unread' : '')); row.dataset.id = w.id; row.setAttribute('role', 'listitem');
+      const hid = rg.has(w.id) ? rg.get(w.id).hidden : []; // 접혀 숨은 하위 세션의 신호를 부모 아이콘에 올린다(대기가 안 읽음보다 앞선다)
+      const hsig = hid.length ? Lib.railSignal(wsList.filter((x) => hid.includes(x.id))) : '';
+      const sbk = hsig === 'waiting' ? 'waiting' : k; // 상태 점의 모양. 글·읽어 주는 상태는 부모 자신의 k 그대로
+      const unr = !!w.unread || hsig === 'unread';
+      const row = el('div', 'ws' +(on ? ' active' : '') + (w.sub === true ? ' hassub' : '') + (kid ? ' kid' + (lastOf.get(w.parentId) === w.id ? ' last' : '') : '') + (w.flash ? ' flash' : '') + (unr ? ' unread' : '')); row.dataset.id = w.id; row.setAttribute('role', 'listitem');
       row.dataset.group = grp.get(w.id) || ''; // 형제 묶음(최상위 '' / 부모 id)
       if (!wsEdit) row.draggable = true; // 이름을 바꾸는 중에는 끌 수 없다(띠에서는 끌어 순서를 바꾼다. 접기·펼치기는 우클릭 메뉴)
       const editing = !!wsEdit && wsEdit.id === w.id;
@@ -348,10 +353,12 @@
       const dsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); dsv.setAttribute('viewBox', '0 0 24 24'); dsv.setAttribute('focusable', 'false');
       const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w)); dg.dataset.breed = Lib.dogBreed(w);
       dsv.append(dus); dg.append(dsv); dw.append(dg);
-      const sb = el('span', 'sb ' + k); sb.setAttribute('aria-hidden', 'true'); dw.append(sb);
+      const sb = el('span', 'sb ' + sbk); sb.setAttribute('aria-hidden', 'true'); dw.append(sb);
       if (w.noask === true) { const nk = el('span', 'na'); nk.setAttribute('aria-hidden', 'true'); dw.append(nk); } // 아이콘 왼쪽 위 작은 표지(--warn)
       if (!editing && lastOf.has(w.id)) main.setAttribute('aria-expanded', String(!wsCollapsedIds.includes(w.id))); // 하위가 있는 부모: 접힘 상태를 보조기기에 알린다
-      main.append(dw); if (editing) main.append(c); // 띠에는 아이콘만 둔다. 이름·상태·마지막 말은 title·aria-label 로 읽힌다(이름 편집 중에만 입력칸이 있는 c 를 붙인다)
+      if (hsig && !editing) main.setAttribute('aria-label', main.getAttribute('aria-label') + ' · ' + T('ws.kids.signal.aria', { n: hid.length }));
+      main.append(dw); if (editing) main.append(c); else { const rn = el('span', 'rn', w.title); rn.setAttribute('aria-hidden', 'true'); main.append(rn); if (num) main.append(kbdHint(num)); } // 펼친 띠의 이름·⌘숫자(접힌 띠에서는 CSS 가 숨긴다)
+      // 띠에는 아이콘만 둔다. 이름·상태·마지막 말은 title·aria-label 로 읽힌다(이름 편집 중에만 입력칸이 있는 c 를 붙인다)
       if (!editing) {
         main.dataset.tip = w.title + ' · ' + T('agent.' + k); // 이름 말풍선(#ws-tip)의 글. title 속성은 쓰지 않는다(브라우저 말풍선과 겹침): 풀이는 aria-label 에 있다
         if (ux === 'unknown') main.setAttribute('aria-label', main.getAttribute('aria-label') + ' — ' + T('agent.unknown.sub'));
@@ -365,16 +372,18 @@
         bd.addEventListener('click', (ev) => { ev.stopPropagation(); if (repOpenId === w.id) closeReports(true); else openReports(w.id, bd); });
         row.append(bd);
       }
-      box.append(row);
+      if (kid && grpEls.has(w.parentId)) grpEls.get(w.parentId).append(row);
+      else if (rg.has(w.id) && rg.get(w.id).boxed) { const gb = el('div', 'ws-grp'); gb.setAttribute('role', 'none'); gb.append(row); box.append(gb); grpEls.set(w.id, gb); }
+      else box.append(row);
     }
     if (cnoteNew) { // 하위 세션 알림: 띠 옆에 잠깐 뜬다(role=status, 글은 textContent)
-      const r = [...box.children].find((n) => n.dataset.id === cnoteNew.id);
+      const r = wsRows().find((n) => n.dataset.id === cnoteNew.id);
       let nt = $('ws-cnote');
       if (!nt) { nt = el('div', 'ws-cnote'); nt.id = 'ws-cnote'; nt.setAttribute('role', 'status'); nt.hidden = true; document.body.append(nt); }
       if (r) { const q = r.getBoundingClientRect(); nt.style.left = Math.round(q.right + 8) + 'px'; nt.style.top = Math.round(Lib.cnoteTop(q.top, ($('meet-banner').hidden ? null : $('meet-banner').getBoundingClientRect()), 8)) + 'px'; nt.textContent = cnoteNew.text; nt.hidden = false; clearTimeout(wsCnoteTimer); wsCnoteTimer = setTimeout(() => { nt.hidden = true; }, 8000); }
     }
     if (refocus) {
-      const r = [...box.children].find((n) => n.dataset.id === refocus.id);
+      const r = wsRows().find((n) => n.dataset.id === refocus.id);
       const t = r && r.querySelector(refocus.b ? '.ws-badge' : '.ws-main');
       if (t) t.focus();
     }
@@ -594,7 +603,7 @@
   function closeSubDialog() { closeModal($('dlg-sub')); }
   function focusSubButton(parentId) { // 닫은 뒤(목록을 다시 그린 뒤) 그 부모 줄의 하위 세션 버튼으로, 줄이 없으면 터미널로
     if (modalOpen()) return;
-    const row = [...$('workspaces').children].find((n) => n.dataset && n.dataset.id === parentId); const b = row && row.querySelector('.ws-main'); // 띠에는 하위 단추가 없다(메뉴 항목): 부모 줄의 아이콘으로 돌아간다
+    const row = wsRows().find((n) => n.dataset && n.dataset.id === parentId); const b = row && row.querySelector('.ws-main'); // 띠에는 하위 단추가 없다(메뉴 항목): 부모 줄의 아이콘으로 돌아간다
     if (b) b.focus(); else focusTerm();
   }
   function sbParentGone() { // 대화상자가 열린 사이 부모 작업 공간이 사라지면 닫는다
@@ -782,6 +791,7 @@
     for (const n of document.querySelectorAll('[data-i18n-title]')) n.title = T(n.dataset.i18nTitle);
     updateUserChip();
     refreshFoldLabels();
+    railPaint();
   }
 
   // ---- 패널 ----

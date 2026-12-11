@@ -3,6 +3,7 @@
 // @MX:SPEC docs/specs/app-shell.md
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
+const { hierarchyOrder } = isNode ? require('./base') : globalThis.MaruLibParts;
 
 const LAYOUT_KEY = 'maru.layout.v1';
 const LAYOUT_GRID = 8; // 격자와 위젯 사이 간격
@@ -201,7 +202,36 @@ function startExamples(meetShow) { // 고정 목록. 첫 만남이 보일 상황
   return meetShow === true ? [{ key: 'start.ex.meet', icon: '🐾', meet: true }, ...ex.slice(0, 3)] : ex;
 }
 
+// ---- 작업 공간 띠(#rail) 펼침·접힘과 묶음(app-shell R19 (1)). 순수 판정 ----
+const RAIL_KEY = 'maru.rail.v1';
+const RAIL_NARROW_W = 1100; // 이 폭 이하에서는 펼친 띠가 무대를 밀지 않고 위에 뜬다
+const railLoad = (raw) => (raw === 'closed' ? 'closed' : 'open'); // 저장값. 없거나 낯선 값은 펼침(새·기존 사용자 모두)
+// width: 창 폭, saved: 'open'|'closed', peek: 좁은 창에서 사용자가 지금 펼쳤는가. -> 'open'(밀어냄) | 'closed' | 'overlay'(위에 뜸)
+function railMode(width, saved, peek) {
+  if (!(Number.isFinite(width) && width > RAIL_NARROW_W)) return peek === true ? 'overlay' : 'closed';
+  return saved === 'closed' ? 'closed' : 'open';
+}
+// list: 작업 공간 [{ id, parentId? }]. 부모와 보이는 하위 세션을 한 묶음으로 나눈다(순서는 hierarchyOrder).
+// 접힌 부모(collapsedIds)의 하위 세션은 숨기되 활성인 것은 보인다. -> [{ id, kids: [보이는 하위 id], hidden: [숨은 하위 id], boxed: 보이는 하위가 있는가 }]
+function railGroups(list, collapsedIds, activeId) {
+  const closed = new Set(Array.isArray(collapsedIds) ? collapsedIds : []);
+  const out = [];
+  for (const x of hierarchyOrder(list)) {
+    if (x.depth === 0) { out.push({ id: x.id, kids: [], hidden: [], boxed: false }); continue; }
+    const g = out[out.length - 1];
+    if (closed.has(g.id) && x.id !== activeId) g.hidden.push(x.id); else { g.kids.push(x.id); g.boxed = true; }
+  }
+  return out;
+}
+// 숨은 하위 세션들이 부모 아이콘에 올릴 신호. 대기가 안 읽음보다 앞선다. items: [{ ux?, state?, unread? }] -> 'waiting'|'unread'|''
+function railSignal(items) {
+  const a = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (a.some((w) => (w.ux || w.state) === 'waiting')) return 'waiting';
+  return a.some((w) => w.unread === true) ? 'unread' : '';
+}
+
 const api = {
+  RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_GRID, LAYOUT_PAD, LAYOUT_MIN_W, LAYOUT_MIN_H, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_IDS, layoutSnap, layoutColW, layoutGutters, layoutSide,
   layoutClash, layoutInside, layoutPlaceDrop, layoutNudge, cnoteTop, layoutFindFree, layoutFit, layoutResolve, layoutDefaults, layoutLoad,

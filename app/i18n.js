@@ -264,6 +264,7 @@ const ko = {
   'upd.repoBehind': '마루 저장소에도 받을 변경이 있습니다', 'upd.pull': '저장소 업데이트', 'upd.pullDone': '저장소 업데이트: {m}',
   // 작업 공간·트레이
   'agent.exited': '종료됨', 'agent.exited.sub': '터미널이 끝났습니다. Cmd+Shift+R 로 다시 시작하세요',
+  'rail.open.aria': '작업 공간 띠 펼치기', 'rail.close.aria': '작업 공간 띠 접기', 'menu.rail.open': '작업 공간 띠 펼치기', 'menu.rail.close': '작업 공간 띠 접기', 'menu.rail': '작업 공간 띠 펼치기/접기', 'ws.kids.signal.aria': '접힌 하위 세션 {n}개 중에 확인할 것이 있음',
   'ws.add': '새 작업 공간', 'ws.add.aria': '새 작업 공간 열기', 'ws.close.aria': '{title} 닫기', 'ws.menu.aria': '{title} 작업 공간 메뉴', 'ws.menu.rename': '이름 변경', 'ws.reveal': 'Finder에서 보기', 'ws.reveal.aria': '{title} 폴더를 Finder에서 보기', 'ws.reveal.fail': '작업 공간의 폴더를 Finder에서 열 수 없습니다.', 'ws.menu.remove': '제거', 'ws.menu.forget': '이 폴더는 열 때마다 확인', 'ws.rename.aria': '작업 공간 이름(Enter 확정, Esc 취소)', 'ws.rename.err': '이름은 1~40자여야 합니다. 이름을 바꾸지 않았습니다.', 'ws.rename.fail': '이름을 바꾸지 못했습니다.', 'ws.row.aria': '{title}, {path}, {state}', 'ws.unread.aria': '새 답변', 'ws.moved': '{title}: {total}개 중 {pos}번째로 옮겼습니다', 'ws.err.move': '옮기지 못했습니다. 목록이 바뀌었을 수 있습니다.',
   'ws.empty': '열린 작업 공간이 없습니다', 'ws.empty.hint': '작업 공간 = 폴더 하나에서 도는 Claude 세션입니다. 어느 폴더든 열 수 있습니다.', 'ws.new': '새 작업 공간',
   'term.fail': '[터미널을 시작하지 못했습니다. 폴더를 확인해 주세요]',
@@ -652,6 +653,7 @@ const en = {
   'upd.finish.installed': 'Update installed (version {v})', 'upd.finish.rolledBack': 'The update had a problem and was rolled back to the previous version', 'upd.finish.failed': "The update couldn't be completed", 'upd.install': 'Install and restart', 'upd.installFail': "Couldn't install the update",
   'upd.repoBehind': 'The Maru repository has new changes too', 'upd.pull': 'Update repository', 'upd.pullDone': 'Repository update: {m}',
   'agent.exited': 'Exited', 'agent.exited.sub': 'The terminal has ended. Restart it with Cmd+Shift+R',
+  'rail.open.aria': 'Expand workspace rail', 'rail.close.aria': 'Collapse workspace rail', 'menu.rail.open': 'Expand workspace rail', 'menu.rail.close': 'Collapse workspace rail', 'menu.rail': 'Toggle Workspace Rail', 'ws.kids.signal.aria': 'Something needs attention in {n} collapsed sub-sessions',
   'ws.add': 'New workspace', 'ws.add.aria': 'Open a new workspace', 'ws.close.aria': 'Close {title}', 'ws.menu.aria': 'Workspace menu for {title}', 'ws.menu.rename': 'Rename', 'ws.reveal': 'Show in Finder', 'ws.reveal.aria': 'Show the {title} folder in Finder', 'ws.reveal.fail': 'Cannot show the workspace folder in Finder.', 'ws.menu.remove': 'Remove', 'ws.menu.forget': 'Ask every time for this folder', 'ws.rename.aria': 'Workspace name (Enter to confirm, Esc to cancel)', 'ws.rename.err': 'The name must be 1-40 characters. The name was not changed.', 'ws.rename.fail': "Couldn't rename the workspace.", 'ws.row.aria': '{title}, {path}, {state}', 'ws.unread.aria': 'New reply', 'ws.moved': '{title}: moved to position {pos} of {total}', 'ws.err.move': "Couldn't move it. The list may have changed.",
   'ws.empty': 'No workspaces are open', 'ws.empty.hint': 'A workspace is a Claude session in one folder. Open any folder.', 'ws.new': 'New workspace',
   'term.fail': "[Couldn't start the terminal. Check the folder]",

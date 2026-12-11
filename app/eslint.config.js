@@ -8,7 +8,7 @@ const globals = require('globals');
 // The renderer is split into script tags that share one global scope (index.html loads them in this order).
 // Each file gets the top-level names of the other files as globals, so no-undef still finds typos.
 // no-redeclare with builtinGlobals finds a name that two files both declare (a second let/const stops the page).
-const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-widgets.js', 'renderer/renderer-side.js', 'renderer/renderer.js'];
+const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-widgets.js', 'renderer/renderer-side.js', 'renderer/renderer-rail.js', 'renderer/renderer.js'];
 function topLevelNames(file) {
   const espree = require('espree');
   const src = require('fs').readFileSync(require('path').join(__dirname, file), 'utf8');
