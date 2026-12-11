@@ -313,7 +313,16 @@
               <div class="mv-legend" id="mv-legend" role="group" data-i18n-aria="mem.legend.aria" aria-label="범례"></div>
             </div>
           </div>
-          <aside class="mv-detail" id="mv-detail" data-i18n-aria="mem.detail.aria" aria-label="기억 내용"></aside>
+          <div class="mv-side">
+            <aside class="mv-detail" id="mv-detail" data-i18n-aria="mem.detail.aria" aria-label="기억 내용"></aside>
+            <form class="mv-edit" id="mv-edit" hidden>
+              <div class="mv-edit-res" id="mv-edit-res" role="status" hidden></div>
+              <div class="mv-edit-box">
+                <textarea id="mv-edit-in" class="mv-edit-in" rows="2" maxlength="2000" spellcheck="false" data-i18n-aria="mem.edit.aria" aria-label="이 기억을 말로 고치기" placeholder="이 기억을 어떻게 고칠까요?"></textarea>
+                <div class="mv-edit-row"><span class="hint mv-edit-hint" data-i18n="mem.edit.hint"></span><button type="submit" class="btn primary" id="mv-edit-go" data-i18n="mem.edit.go" disabled>고치기</button></div>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
       <section id="day-view" class="proj-detail day-view" role="region" aria-labelledby="dv-title" hidden>

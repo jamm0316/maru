@@ -15,7 +15,7 @@ const {
 const {
   MEMV_FILES_MAX, MEM_FILE_RE, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_DIR_SCAN_MAX, parseMemoryFile, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX,
   MEMV_TAG_EDGES_MAX, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, memvCut, MEMV_QUERY_MAX, projectRoot, PROJ_LOG_MAX, canMerge, canSortInto, makeOwnerOf, entryId, todoId, relatedMemories, validDay,
-  parseYm, hasOwn,
+  parseYm, hasOwn, memvLine,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
 
 // OKF 머리말 값(parseMemoryFile 이 이미 걸렀다)을 화면용으로 복사한다. 없으면 빈 값.
@@ -882,7 +882,35 @@ function calChooseReader(i) {
   return 'helper';
 }
 
+// @MX:ANCHOR [mem-edit-diff] 기억 「말로 고치기」 뒤 바뀐 줄(전/후)을 만든다
+// @MX:SPEC docs/specs/memory-loop.md
+// memEditDiff(전, 후, 최대 줄) -> { rows: [{ k: '-'|'+', s }], more }. 같은 줄은 빼고 바뀐 줄만 차례대로 낸다(줄 단위 LCS).
+// 줄이 많으면(각 400줄 넘음) 앞뒤 같은 부분만 깎아 비교한다. 각 줄은 memvLine 으로 무해화한다.
+const MEM_EDIT_DIFF_MAX = 40;
+function memEditDiff(before, after, max) {
+  const lim = Number.isInteger(max) && max > 0 ? max : MEM_EDIT_DIFF_MAX;
+  const a = String(before == null ? '' : before).replace(/\r\n?/g, '\n').split('\n');
+  const b = String(after == null ? '' : after).replace(/\r\n?/g, '\n').split('\n');
+  let p = 0; while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  let q = 0; while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  const x = a.slice(p, a.length - q); const y = b.slice(p, b.length - q);
+  const out = [];
+  if (x.length > 400 || y.length > 400) { x.forEach((s) => out.push({ k: '-', s })); y.forEach((s) => out.push({ k: '+', s })); }
+  else {
+    const n = x.length; const m = y.length; const L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+    let i = 0; let j = 0;
+    while (i < n || j < m) {
+      if (i < n && j < m && x[i] === y[j]) { i++; j++; }
+      else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) out.push({ k: '-', s: x[i++] }); // 같으면 뺀 줄을 먼저(전 → 후 순서)
+      else out.push({ k: '+', s: y[j++] });
+    }
+  }
+  return { rows: out.slice(0, lim).map((r) => ({ k: r.k, s: memvLine(r.s, 300) })), more: Math.max(0, out.length - lim) };
+}
+
 const api = {
+  memEditDiff, MEM_EDIT_DIFF_MAX,
   memFreshness, memTrust, seoulToday, memSourceUrl, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
   graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, MEM_UPD_WINDOW_MS, memUpdPick, memToastView,

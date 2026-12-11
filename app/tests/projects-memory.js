@@ -917,6 +917,37 @@ t('seoulToday: 한국 시각 날짜(UTC 15시에 하루 넘어감)', () => {
   assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 31, 15, 0, 0)), '2027-01-01');
   assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(L.seoulToday()));
 });
+t('memEditDiff: 바뀐 줄만 차례대로, 같은 줄은 뺀다, 상한과 나머지 수', () => {
+  const r = L.memEditDiff('---\nname: a\n---\n하나\n둘\n셋', '---\nname: a\n---\n하나\n둘!\n셋\n넷');
+  assert.deepStrictEqual(r.rows, [{ k: '-', s: '둘' }, { k: '+', s: '둘!' }, { k: '+', s: '넷' }]);
+  assert.strictEqual(r.more, 0);
+  assert.deepStrictEqual(L.memEditDiff('같음', '같음').rows, []);
+  assert.deepStrictEqual(L.memEditDiff('a\r\nb', 'a\nb').rows, []);
+  const big = L.memEditDiff('', Array.from({ length: 50 }, (_, i) => 'x' + i).join('\n'), 10);
+  assert.strictEqual(big.rows.length, 10); assert.ok(big.more >= 40);
+  assert.ok(!/\u202e/.test(L.memEditDiff('a', 'a\n\u202e악성').rows.map((x) => x.s).join('')), '줄은 무해화한다');
+  const huge = L.memEditDiff(Array(500).fill('a').join('\n'), Array(500).fill('b').join('\n'), 5000);
+  assert.strictEqual(huge.rows.length, 1000);
+});
+t('memories:edit/undo: 보낸 창 확인, slug 는 목록과 대조, 스크립트는 고정 argv, 한 번에 하나, 렌더러는 textContent 만', () => {
+  const src = srcText('main.js'); const h = src.slice(src.indexOf('// @MX:ANCHOR [mem-edit-ipc]'), src.indexOf("// 기억의 출처 'url:' 항목을"));
+  assert.ok(h.length > 0, 'mem-edit 처리기를 찾는다');
+  assert.ok(/ipcMain\.handle\('memories:edit', \(e, slug, text\) => \{\s*if \(!SYS\.fromMain\(e\)/.test(h));
+  assert.ok(/ipcMain\.handle\('memories:undo', \(e, slug\) => \(SYS\.fromMain\(e\)/.test(h));
+  assert.ok(h.includes("cur.items.some((m) => m.slug === slug)"), 'slug 는 main 의 기억 목록에 있어야 한다');
+  assert.ok(h.includes("/^[a-z0-9][a-z0-9_-]{0,79}$/"), 'slug 이름 규칙');
+  assert.ok(h.includes("spawn('/bin/bash', [path.join(ROOT, 'scripts', 'mem-edit.sh'), mode, f]"), '셸 문자열 없이 고정 argv');
+  assert.ok(h.includes('if (memEditBusy) return'), '한 번에 하나');
+  assert.ok(h.includes('t.length > 2000'), '지시 길이 상한');
+  const pre = srcText('preload.js');
+  assert.ok(pre.includes("editMemory: (slug, text) => ipcRenderer.invoke('memories:edit'") && pre.includes("undoMemoryEdit: (slug) => ipcRenderer.invoke('memories:undo'"));
+  const mv = fs.readFileSync(path.join(APP_DIR, 'renderer', 'memview.js'), 'utf8');
+  const ui = mv.slice(mv.indexOf('// @MX:ANCHOR [mem-edit-ui]'), mv.indexOf('// ---- 선택 ----'));
+  assert.ok(ui.length > 0 && !/innerHTML|insertAdjacentHTML/.test(ui), '결과는 textContent(el)로만 그린다');
+  for (const k of ['mem.editable', 'mem.edit.ph', 'mem.edit.go', 'mem.edit.running', 'mem.edit.hint', 'mem.edit.done', 'mem.edit.none', 'mem.edit.failed', 'mem.edit.undo', 'mem.edit.more', 'mem.edit.diff', 'mem.edit.busy', 'mem.edit.gone', 'mem.edit.timeout', 'mem.edit.fail', 'mem.edit.noUndo', 'mem.edit.undone', 'mem.edit.tooLong']) {
+    for (const lang of ['ko', 'en']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, `${lang} ${k}`);
+  }
+});
 t('memories:open-url: 보낸 창·길이·https·main 이 가진 기억 목록의 출처를 모두 확인한 뒤에만 연다', () => {
   const src = srcText('main.js'); const h = src.slice(src.indexOf("ipcMain.handle('memories:open-url'"), src.indexOf("ipcMain.handle('projects:detail'"));
   assert.ok(h.length > 0 && h.length < 1500, 'open-url 처리기를 찾는다');

@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 기억 보기 화면(목록과 그래프, 읽기 전용)을 그린다
+// @MX:NOTE 기억 보기 화면(목록과 그래프)을 그린다. 고른 기억 1건은 아래 입력창에 말로 적어 고친다(main 의 memories:edit)
 // @MX:SPEC docs/specs/memory-loop.md
 // 기억 보기(읽기 전용): 가운데 영역에 목록·그래프 두 가지 보기를 그린다.
 // 기억의 이름·본문은 신뢰할 수 없는 글이므로 모든 글자는 textContent / SVG 글자 노드로만 넣는다(HTML 문자열 조립 없음).
@@ -25,6 +25,7 @@
     let live = []; let wx = []; let wy = []; let moved = new Set(); let raf = 0; let lastT = 0; let clock = 0; let entryMs = 0; let lbo = -1; let dragNode = false; let hoverT = 0; let spreadT = 0; let scl = 1; let topK = -1; let blurred = false; let skipTick = false; let accDt = 0; let lfs = 11; let boxes = []; let lastFit = null; // lfs: 이름 글자 크기(viewBox 단위)
     let nodeEls = []; let edgeEls = []; let rowEls = new Map(); let hoverI = -1;
     let hideDep = true; // 폐기 숨기기(기본 켬, 저장하지 않는다: 기억 보기를 열 때마다 켠 채로 시작한다)
+    let editBusy = false; let editRes = null; let editFor = ''; // 말로 고치기: 도는 중인가 / 마지막 결과 { slug, ok, code, msg, diff, undo }
     let svgBuilt = false; let searchTimer = 0; let texts = []; let focusKey = ''; let focusVal = null;
     const svg = $('mv-svg');
     const svgEl = (tagName, cls) => { const e = document.createElementNS(NS, tagName); if (cls) e.setAttribute('class', cls); return e; };
@@ -135,11 +136,11 @@
       $('mv-empty-t').textContent = failed ? T('mem.loadfail') : T('mem.empty');
       $('mv-empty-h').textContent = failed ? '' : T('mem.empty.hint');
       $('mv-count').textContent = T('mem.count', { n: items.length });
-      $('mv-note').textContent = skipped > 0 ? T('mem.skipped', { n: skipped }) : T('mem.readonly');
+      $('mv-note').textContent = skipped > 0 ? T('mem.skipped', { n: skipped }) : T('mem.editable');
       document.querySelectorAll('#mv-q').forEach((q) => { q.placeholder = T('mem.search'); });
       $('mv-tag').closest('.mv-tools').hidden = empty;
       $('mv-mode').hidden = empty;
-      if (empty || !loaded) { $('mv-detail').replaceChildren(); return; }
+      if (empty || !loaded) { $('mv-detail').replaceChildren(); renderEdit(); return; }
       tagOptions();
       $('mv-list').hidden = mode !== 'list'; $('mv-graph').hidden = mode !== 'graph';
       if (mode === 'list') { stopLoop(); renderList(); } else renderGraph();
@@ -184,6 +185,7 @@
     function renderDetail() {
       const box = $('mv-detail'); box.replaceChildren();
       const m = selId ? byId.get(selId) : null;
+      renderEdit();
       if (!m) { box.append(el('div', 'hint', T('mem.pick'))); return; }
       const type = typeOf(m);
       const dm = disp(m);
@@ -221,6 +223,52 @@
         if (!bs.length) lk.append(el('span', 'empty', T('mem.link.none'))); else lk.append(...bs);
         box.append(lk);
       }
+    }
+
+    // ---- 말로 고치기: 고른 기억 1건. 한 번에 하나만 보낸다. 결과(요약·바뀐 줄·되돌리기)는 그 기억을 고른 동안만 보인다 ----
+    // @MX:ANCHOR [mem-edit-ui] 기억 보기의 「말로 고치기」 입력창과 결과
+    // @MX:SPEC docs/specs/memory-loop.md
+    function renderEdit() {
+      const m = selId && loaded ? byId.get(selId) : null;
+      const form = $('mv-edit'); form.hidden = !m;
+      const inp = $('mv-edit-in'); if (m && m.slug !== editFor && !editBusy) { editFor = m.slug; inp.value = ''; } // 다른 기억을 고르면 적던 지시를 비운다(엉뚱한 기억에 보내지 않게)
+      inp.placeholder = T('mem.edit.ph'); inp.disabled = editBusy;
+      const go = $('mv-edit-go'); go.disabled = editBusy || !inp.value.trim(); go.textContent = T(editBusy ? 'mem.edit.running' : 'mem.edit.go');
+      form.classList.toggle('busy', editBusy);
+      const box = $('mv-edit-res'); box.replaceChildren();
+      const r = m && editRes && editRes.slug === m.slug ? editRes : null;
+      box.hidden = !r; if (!r) return;
+      box.classList.toggle('bad', !r.ok && r.code !== 10);
+      const head = el('div', 'mv-edit-msg');
+      head.append(el('span', 'mv-edit-st', T(r.ok ? 'mem.edit.done' : r.code === 10 ? 'mem.edit.none' : 'mem.edit.failed')));
+      if (r.msg) head.append(el('span', 'mv-edit-sum', r.msg));
+      if (r.undo) { const u = el('button', 'btn ghost mv-edit-undo', T('mem.edit.undo')); u.type = 'button'; u.disabled = editBusy; u.addEventListener('click', () => runEdit('undo')); head.append(u); }
+      box.append(head);
+      if (r.diff && r.diff.rows.length) {
+        const d = el('div', 'mv-diff'); d.setAttribute('aria-label', T('mem.edit.diff'));
+        for (const row of r.diff.rows) { const ln = el('div', 'mv-diff-ln ' + (row.k === '+' ? 'add' : 'del'), (row.k === '+' ? '+ ' : '- ') + row.s); ln.title = T(row.k === '+' ? 'mem.edit.added' : 'mem.edit.removed'); d.append(ln); }
+        if (r.diff.more > 0) d.append(el('div', 'mv-diff-more', T('mem.edit.more', { n: r.diff.more })));
+        box.append(d);
+      }
+    }
+    async function runEdit(kind) {
+      const m = selId ? byId.get(selId) : null; if (!m || editBusy) return;
+      const text = $('mv-edit-in').value.trim();
+      if (kind === 'edit' && !text) return;
+      const slug = m.slug; editBusy = true; renderEdit();
+      let r = null;
+      try { r = kind === 'undo' ? await window.maru.undoMemoryEdit(slug) : await window.maru.editMemory(slug, text); } catch (x) { r = null; }
+      editBusy = false;
+      if (!r) r = { ok: false, code: -2, msg: T('mem.edit.fail') };
+      const diff = r.ok && typeof r.before === 'string' && typeof r.after === 'string' ? Lib.memEditDiff(r.before, r.after) : null;
+      editRes = { slug, ok: !!r.ok, code: r.code, msg: typeof r.msg === 'string' ? r.msg : '', diff, undo: !!r.ok && kind === 'edit' };
+      if (r.ok && kind === 'edit') $('mv-edit-in').value = '';
+      if (!open) return;
+      if (r.ok || r.code === 2) { // 새 목록을 받는다. 고르던 기억이 그대로면 그 자리에 다시 그리고, 그 사이 다른 기억을 골랐으면 그 선택을 둔다
+        const was = selId; await load(); if (!open) return;
+        const cur = selId ? byId.get(selId) : null;
+        if (was === selId && cur && cur.slug !== slug) { const n = items.find((x) => x.slug === slug); if (n) select(n.id); } else renderEdit();
+      } else renderEdit();
     }
 
     // ---- 선택 ----
@@ -520,6 +568,12 @@
       else if (t.dataset.tag) setTag(t.dataset.tag === tag ? '' : t.dataset.tag);
     });
     $('mv-q').addEventListener('input', (e) => queueQuery(e.target.value.slice(0, 100)));
+    $('mv-edit').addEventListener('submit', (e) => { e.preventDefault(); runEdit('edit'); });
+    $('mv-edit-in').addEventListener('input', () => { $('mv-edit-go').disabled = editBusy || !$('mv-edit-in').value.trim(); });
+    $('mv-edit-in').addEventListener('keydown', (e) => { // Enter 보내기, Shift+Enter 줄바꿈. 한글 조합 중 Enter 는 보내지 않는다. Esc 가 기억 보기를 닫지 않게 여기서 멈춘다
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); runEdit('edit'); }
+      else if (e.key === 'Escape' && $('mv-edit-in').value) { e.stopPropagation(); $('mv-edit-in').value = ''; $('mv-edit-go').disabled = true; }
+    });
     $('mv-tag').addEventListener('change', (e) => setTag(e.target.value));
     $('mv-hidedep').addEventListener('change', (e) => { hideDep = !!e.target.checked; if (mode === 'list') renderList(); });
     $('mv-mode').addEventListener('click', (e) => { const b = e.target.closest ? e.target.closest('[data-mode]') : null; if (b) setMode(b.dataset.mode); });
@@ -533,7 +587,7 @@
       isOpen: () => open,
       // 열기: 처음 보는 방식은 목록(initialMode 는 시험 전용). 자료는 열 때마다 새로 받는다.
       show(initialMode) {
-        open = true; $('mem-view').hidden = false; selId = null; query = ''; tag = ''; $('mv-q').value = ''; clearTimeout(searchTimer); hideDep = true; $('mv-hidedep').checked = true;
+        open = true; $('mem-view').hidden = false; selId = null; editRes = null; editFor = ''; $('mv-edit-in').value = ''; query = ''; tag = ''; $('mv-q').value = ''; clearTimeout(searchTimer); hideDep = true; $('mv-hidedep').checked = true;
         loaded = false; setMode(initialMode === 'graph' ? 'graph' : 'list');
         return load();
       },
