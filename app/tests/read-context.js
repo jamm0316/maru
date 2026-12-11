@@ -1369,7 +1369,7 @@ t('freeBreed·breedCounts: 메인을 빼고 세어 가장 적게 쓰인 종류(�
   assert.strictEqual(L.freeBreed([{ breed: 'poodle' }, { breed: 'maltese' }, { breed: 'corgi' }, { breed: 'beagle' }, { breed: 'poodle' }]), 'maltese');
 });
 t('새 작업 공간 창: preload·IPC 가 이어져 있고 경로를 보내지 않으며, 띠·메뉴(⌘T)·트레이가 같은 창을 연다(원문 검사)', () => {
-  const pre = srcText('preload.js'); const sys = srcText('main/system.js'); const ws = srcText('main/workspaces.js'); const rd = srcText('renderer/renderer-side.js');
+  const pre = srcText('preload.js'); const sys = srcText('main/system.js'); const ws = srcText('main/workspaces.js'); const rd = srcText('renderer/renderer-side.js') + srcText('renderer/renderer-newws.js');
   for (const ch of ['ws:new-pick', 'ws:new-create', 'ws:breed']) { assert.ok(pre.includes("'" + ch + "'"), 'preload ' + ch); assert.ok(sys.includes("ipcMain.handle('" + ch + "'"), 'main ' + ch); }
   assert.ok(/newWsCreate: \(o\) => ipcRenderer\.invoke\('ws:new-create', \{ token: [^\n]*title: [^\n]*breed: [^\n]*\}\)/.test(pre) && !/newWsCreate[^\n]*cwd/.test(pre), '만들기는 표·이름·강아지만');
   assert.ok(/function newWorkspaceFlow\(\) \{ showWindow\(\); sendToRenderer\('ui:open-new-ws'\)/.test(ws), '메뉴·트레이는 창을 연다');
