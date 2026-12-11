@@ -1810,7 +1810,7 @@ t('새 시작 화면: startVisible 판정, startExamples 목록, 문구 짝, 화
   for (const lg of I.LANGS) for (const k of ['start.aria', 'start.title', 'start.sub', 'start.note', 'start.ex.aria', 'start.ex.meet', 'menu.start.on', 'menu.start.off', ...a.map((x) => x.key)]) assert.ok(I.STR[lg][k], lg + ':' + k);
   const main = srcText('main.js'); const ui = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main);
   assert.ok(ui && ui[1].includes("'start'")); assert.ok(/TEST_UI === 'start'\) return \{ show: true \}/.test(main));
-  const rd = srcText('renderer/renderer.js'); assert.ok(!/startPick[\s\S]{0,400}readTa\.value = T\(ex\.key\); readFitTa\(\); readSendNow\(\)/.test('') && /readTa\.value = T\(ex\.key\); readFitTa\(\); readSendNow\(\)/.test(rd), '예시는 입력창에 넣고 같은 보내기 함수를 부른다');
+  const rd = srcText('renderer/renderer.js'); assert.ok(/readTa\.value = T\(ex\.key\); readFitTa\(\); readSendNow\(\)/.test(rd), '예시는 입력창에 넣고 같은 보내기 함수를 부른다');
   assert.ok(/startShown && r && r\.open && !wgUserOpen\.has\(id\)/.test(rd) && /wgShownNow\(d\.id\)/.test(rd));
 });
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {

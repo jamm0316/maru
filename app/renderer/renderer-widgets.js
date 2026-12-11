@@ -37,7 +37,7 @@
     const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
     return !!ib && Number(ib.unseen) > 0;
   }
-  function wgRects(exceptId) { const o = []; for (const id of WG_ORDER) { const r = wgRes[id]; if (id !== exceptId && r && r.open && r.rect) o.push(r.rect); } return o; }
+  function wgRects(exceptId) { const o = []; for (const id of WG_ORDER) { const r = wgRes[id]; if (id !== exceptId && r && r.rect && wgShownNow(id)) o.push(r.rect); } return o; } // 시작 화면에 가려진 위젯 자리는 비어 있는 것으로 본다
   function wgRel(id, rect, side) { const g = wgGut[side]; wgLayout.w[id] = { open: true, side, x: Math.max(0, rect.x - g.x), y: Math.max(0, rect.y - g.y), w: rect.w, h: rect.h }; }
   function wgFlashNote(msg) { wgNote.textContent = msg; wgNote.hidden = false; clearTimeout(wgNoteTimer); wgNoteTimer = setTimeout(() => { wgNote.hidden = true; }, 3500); }
   function wgToggle(id) {
