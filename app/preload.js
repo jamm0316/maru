@@ -117,6 +117,8 @@ contextBridge.exposeInMainWorld('maru', {
   getReports: (id) => ipcRenderer.invoke('reports:get', String(id)),
   // 읽기 화면의 대화 기록: 작업 공간 id 와 마지막으로 받은 판 표시(key)만 싣는다. 경로는 main 이 정한다
   talkGet: (id, key) => ipcRenderer.invoke('talk:get', { id: String(id).slice(0, 64), key: typeof key === 'string' ? key.slice(0, 64) : '' }),
+  // 살아 있는 화면(live-surface R24): surf 파일이 바뀌었다는 알림. 작업 공간 id 만 온다
+  onSurfChanged: (cb) => { ipcRenderer.on('surf:changed', (_e, id) => cb(String(id).slice(0, 64))); },
   // 읽기 화면의 작업 중인 에이전트(R44): 작업 공간 id 만 싣는다
   agentsGet: (id) => ipcRenderer.invoke('agents:get', String(id).slice(0, 64)),
   // 읽기 화면의 활동 기록(턴 도중의 도구 호출): talkGet 과 같은 모양의 인자. 경로는 main 이 정한다

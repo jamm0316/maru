@@ -22,9 +22,16 @@
 - R17. 그래프 값(chart `points[].value`)이 수가 아니거나 점이 2개 미만이면 부품은 글 값 그대로 저장하고, 그릴 때 기존처럼 같은 데이터의 표(이름·값)로 대신 그린다(`surface-block.md` R9). 그래프로 그릴 때의 눈금·이름표는 `surfAxis`·`surfLabelIdx` 이다.
 - R18. 새 부품은 `surfLiveView`(`surf-view`)가 `surfaceParse` 가 내는 같은 부품 객체로 바꾸고, 렌더러가 `readSurfPart` 로 그린다(새 디자인 없음). 부품 하나가 묶음 하나다: stat 하나는 `stats` 묶음 하나, 연달은 같은 종류를 합치지 않는다. 대신 서피스 상자는 줄바꿈 가로 배치이고 stat 부품(`t-stat`)만 150~240px 폭으로 나란히 놓이며 다른 부품은 한 줄을 다 쓴다. check 는 기존 블록처럼 모아 끝으로 접지 않고 쓴 자리에 그대로 그린다. 접는 머리줄 「확인」 한 줄은 기존 모양이지만, 진행 상황이 보이게 처음 그릴 때 한 번 펼친다(`readLiveChkSeen`). 사용자가 접으면 그대로 두고, 열림 상태는 서피스·부품 id 로 기억한다. 부품 노드의 키는 `p:<종류>:<id>`, 서명은 정리된 부품의 직렬화다: 바뀐 부품만 `readSurfPart` 로 새로 만들어 바꾼다(항목 단위 교체는 하지 않는다). 상태 아이콘 150ms 나타남은 steps 만.
 - R19. `surfFreeze` 는 steps 의 wait·run 만 unk 로 바꾼다. 새 부품은 그대로다(값을 신호 없이 바꾸지 않는다).
-- R20. 서버는 새 부품도 앱과 같은 상한으로 형식을 확인해 틀리면 오류를 돌려주고 쓰지 않는다(글 칸이 상한을 넘으면 앱은 자르지만 서버는 거부한다). 원칙: 앱이 조용히 버릴 입력은 서버가 오류로 돌려줘 에이전트가 실패를 알 수 있게 한다. 서버가 확인하는 것: 글 칸은 글만(수를 받는 칸은 앱과 같다: stat·kv·bar·card·warn 의 칸, table 칸, strip value) / 글자 수는 UTF-16 단위, 공백을 줄인 뒤 센다 / 필수 칸은 공백만이면 거부 / chart title 60·unit 12·점 이름 30, table title 60 / 한 호출 안의 chart 3개·table 12개 이하 / table 머리 칸이 모두 비면 거부 / stat trend 는 up·down·flat·warn, range·strip icon 은 앱의 SURF_ICONS 목록 / 목록 부품 안 항목 id 중복 거부 / patch 는 필드 이름별 상한(앱의 그 이름 상한 중 가장 큰 값)을 넘으면 거부하고 알려진 필드가 하나도 없는 set 은 거부(부품 종류는 서버가 모르므로 이름으로 본다). 도구 설명(영어)은 두 개 합쳐 2KB 안쪽이다.
+- R20. 서버는 새 부품도 앱과 같은 상한으로 형식을 확인해 틀리면 오류를 돌려주고 쓰지 않는다(글 칸이 상한을 넘으면 앱은 자르지만 서버는 거부한다). 원칙: 앱이 조용히 버릴 입력은 서버가 오류로 돌려줘 에이전트가 실패를 알 수 있게 한다. 서버가 확인하는 것: 글 칸은 글만(수를 받는 칸은 앱과 같다: stat·kv·bar·card·warn 의 칸, table 칸, strip value) / 글자 수는 UTF-16 단위, 공백을 줄인 뒤 센다 / 필수 칸은 공백만이면 거부 / chart title 60·unit 12·점 이름 30, table title 60 / 한 호출 안의 chart 3개·table 12개 이하 / table 머리 칸이 모두 비면 거부 / stat trend 는 up·down·flat·warn, range·strip icon 은 앱의 SURF_ICONS 목록 / 목록 부품 안 항목 id 중복 거부 / patch 는 필드 이름별 상한(앱의 그 이름 상한 중 가장 큰 값)을 넘으면 거부하고 알려진 필드가 하나도 없는 set 은 거부(부품 종류는 서버가 모르므로 이름으로 본다). 도구 설명(영어)은 두 개 합쳐 2.6KB 안쪽이다(템플릿 R22 로 2KB 에서 늘림).
 - R21. 답변 짜임(reading-view.md R33 의 캔버스와 이어짐): 작업 중 캔버스(R33)를 그 질문의 턴 동안 모아서 1.5초 넘게 실제로 보았으면(시각 창이 아니라 턴으로 묶는다. 마지막으로 본 뒤 30초 안, 틱 사이 틈은 2초까지만 센다, `revealSeenStep`·`revealVerdict`) 그 턴의 답변이 오면 한 번에 놓지 않는다(레퍼런스: A2UI Playground). ① 답변 항목이 캔버스 높이에서 실제 높이까지 천천히 시작해 고르게 아래로 커진다(0.7~1.2초, 높이에 비례). 점 격자 바탕이 함께 깔린다(`.read-reveal-grid`, 내용 뒤). ② 커지는 아래 끝이 블록 머리에 닿을 때 그 블록 자리에 점선 윤곽(`.read-reveal-ol`)이 놓인다. 블록은 답변 본문의 자식이고, 220px 넘는 큰 블록(화면 블록 등)은 한 단계 안의 부품으로 나눈다(30개까지). ③ 다 커지면 위에서부터 블록이 90ms 씩(합계 1.2초까지) 차례로 떠오르며(440ms) 윤곽이 사라지고 격자가 걷힌다. 맨 아래를 보고 있었으면 커지는 끝을 따라 내려가되 답변 머리가 화면 위에 닿으면 멈춘다(긴 답은 처음부터 읽게). 사용자가 그동안 스크롤을 움직이면 따라가지 않는다. 짜이는 동안 같은 답변의 다시 그리기는 그 노드를 두고, 끝나면 건너뛴 갱신을 한 번 그린다(`readRevealing`). 작업 공간을 옮기거나 처음 그릴 때(옮기면 짜이던 것도 멈춘다), 지난 기록, 반응만 단 답변, 캔버스를 본 적이 없는 답변, 움직임을 줄인 설정에서는 짜지 않는다.
 - R21a. 답변 노드가 판정한 렌더에 없으면(반응만 먼저 온 답변 등) 4초까지 다음 렌더에서 다시 찾는다. 짤지의 판정(start·skip 까닭·cut 까닭·error)은 `data/logs/reveal.log` 에 한 줄씩 남긴다(`read:diag`, 정해진 낱말·숫자만, 1분 30줄, 50KB 넘으면 .1, 시험·가짜 모드는 쓰지 않음).
+- R22. 템플릿(서버가 펼친다): `surface_put` 은 `parts` 대신(또는 함께) `template`·`data` 를 받는다. 서버가 템플릿을 표준 부품으로 펼쳐 보통 put op 로 쓴다. 파일과 앱에는 펼친 부품만 남고 템플릿 이름은 남지 않는다(앱은 바뀌지 않는다, 새 부품의 짜임 연출 R9 가 그대로 걸린다). 레퍼런스: A2UI Playground 의 「미리 만든 화면 고르기 + 데이터 채우기」(Express 를 서버가 JSON 으로 컴파일하는 자리와 같다). Express 같은 DSL 은 들이지 않는다. 템플릿은 셋이다(줄 배열 칸 순서 고정, 모자란 뒤 칸은 선택 칸이 빈 것):
+  - `progress` `{steps:[[label,state?,note?]], bar?:[label,value,max], note?, warn?}` → steps 부품 `steps`(항목 id `s1`,`s2`…, state 없으면 wait), bar `bar`, note `note`, warn `warn`.
+  - `compare` `{head:[글], rows:[[글]], pick?:[title,desc?,tag?], warn?}` → table `table`, card `pick`, warn `warn`.
+  - `status` `{stats:[[label,value,note?,trend?]], bars?:[[label,value,max]], checks?:[[label,state,why?]], warn?}` → stat `st1`…, bar `b1`…, check `check`(항목 id `c1`…), warn `warn`.
+  템플릿은 한 호출에 하나다. `parts` 와 섞으면 템플릿 부품을 먼저 두고 parts 를 뒤에 붙인다. 펼친 부품의 id 가 parts 의 id 와 겹치거나 합계가 40 을 넘으면 오류다. 펼친 결과는 R20 의 검사를 그대로 받는다. 모르는 템플릿·필수 칸 없음·줄 배열이 아님·칸이 넘침은 오류다. 같은 서피스에 같은 템플릿을 다시 넣으면 같은 id 로 바뀐다(put 의 upsert). 이번에 빠진 선택 부품(예: 지난번의 warn)은 남는다. 일정(schedule)·날씨 같은 템플릿, id 접두어, 사용자 정의 템플릿은 넣지 않는다(쓰임이 쌓이면 다시 본다).
+- R23. 줄 배열 항목: 일반 `parts` 의 목록 부품 항목은 객체 대신 줄 배열도 받는다. 서버가 객체로 바꿔 쓴다. 칸 순서: steps `[id,label,state?,note?]`, check `[id,state,label,why?]`, range `[id,label,low,high,icon?]`, strip `[id,head,value,small?,icon?]`. 칸 수가 넘치면 오류다. 앱은 객체만 받는다(파일에는 객체만 쓰인다).
+- R24. 바로 그리기: main 은 작업 공간의 surf 파일을 `fs.watch` 로 지켜본다. 바뀌면(80ms 묶음) 렌더러에 `surf:changed` 를 보내고, 렌더러는 그 작업 공간이 활성이고 읽기 화면이 켜져 있으면 1초 poll 을 기다리지 않고 `readTick` 을 한 번 부른다(받는 중이면 끝난 뒤 한 번). 감시는 작업 공간이 닫히거나 세션이 바뀌면 푼다. 감시를 못 걸면(폴더 없음 등) 그 세션 동안 다시 걸지 않고 1초 poll 만 쓴다. 감시는 받기를 앞당길 뿐이고 파일 확인(R4)은 그대로다.
 
 ## 흐름
 1. `maru-claude.sh` 가 서버 "maru" 를 `--mcp-config` 로 붙이고 도구 둘을 `permissions.allow` 에 넣는다.
@@ -66,6 +73,10 @@
 | surfp-build | app/lib/surface-proto.js | `function surfBuild(src, sinceMs, untilMs) {` | 시각 창의 스냅숏 |
 | surfp-freeze | app/lib/surface-proto.js | `function surfFreeze(snap) {` | 끝난 턴을 unk 로 굳힌다 |
 | surfp-view | app/lib/surface-proto.js | `function surfLiveView(p) {` | 새 부품을 기존 화면 블록의 부품 객체로 바꾼다(어댑터) |
+| surf-mcp-template | scripts/surface_mcp.py | `def expand_template(tpl, data):` | R22 템플릿을 표준 부품으로 펼친다 |
+| surf-mcp-rows | scripts/surface_mcp.py | `def rows_to_items(p):` | R23 줄 배열 항목을 객체로 바꾼다 |
+| live-surf-watch | app/main/read-send.js | `function surfWatchEnsure(w, dir) {` | R24 폴더 감시, 80ms 묶음으로 surf:changed |
+| live-surf-changed | app/renderer/renderer-read.js | `function readSurfChanged(id) {` | R24 알림을 받으면 readTick |
 | live-surf-main | app/main/read-send.js | `async function readSurfOf(w, items) {` | 파일 읽기·pid 조상 확인·턴별 스냅숏 |
 | live-surf-fill | app/renderer/renderer-read.js | `function readLiveFill(root, snap, fade) {` | 키별 부분 교체로 그린다 |
 
@@ -83,7 +94,8 @@
 
 ## 시험
 - `app/tests/read-surface.js`: 검증 거부, upsert 순서, 항목 패치, 실패 op 무변경, 상한, 시각 창, freeze, 연결(원문 검사). 새 부품: 어댑터가 `surfaceParse` 와 같은 객체를 내는지, 종류별 정규화·한도, patch(단일·항목·거부), 그래프 3개와 표 대체, freeze 가 steps 만 바꿈.
-- `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선.
+- `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선, 템플릿 셋 펼침·섞기·id 겹침·모르는 템플릿·필수 칸·칸 넘침(R22), 줄 배열 항목 변환(R23), 도구 설명 2.6KB.
+- `node app/tests/read-surface.js` 의 「R24 바로 그리기 연결」: surf:changed 배선 원문 검사(실제 fs.watch 동작은 시험하지 않음).
 - 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
 
 ## 이력

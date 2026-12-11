@@ -1011,8 +1011,19 @@
       if (qk !== '') readActQ = qk;
       readRender(); renderReadStatus(); // 마지막 항목이 바뀌었다: 활동 상자와 작업 중 줄을 다시 정한다
       if (reAct) readActFetch();
-    } catch (x) { /* 읽기 화면 오류가 앱을 멈추지 않게 한다 */ }
+    } catch (x) { /* 읽기 화면 오류가 앱을 멈추지 않게 한다 */ } finally {
+      if (readSurfAgain && !readFetching) { readSurfAgain = false; readTick(); } // 받는 중에 surf:changed 가 왔으면 끝난 뒤 한 번 더
+    }
   }
+  // @MX:ANCHOR [live-surf-changed] R24 main 의 surf:changed 를 받으면 1초 poll 을 기다리지 않고 readTick 을 부른다(활성이고 읽기 화면이 켜졌을 때만, 받는 중이면 끝난 뒤 한 번)
+  // @MX:SPEC docs/specs/live-surface.md
+  let readSurfAgain = false;
+  function readSurfChanged(id) {
+    if (!id || id !== activeId || !readCurOn) return;
+    if (readFetching) { readSurfAgain = true; return; }
+    readTick();
+  }
+  if (window.maru && typeof window.maru.onSurfChanged === 'function') window.maru.onSurfChanged(readSurfChanged);
   $('read-toggle').addEventListener('click', () => { if (modalOpen() || !activeId) return; const on = readSt(activeId).on !== true; readSet({ on }, true); if (on) window.maru.readMark('on'); if (!on) focusTerm(); });
   // 읽기 화면 머리의 ⋯ 메뉴(Finder에서 보기·터미널 열기·닫기): Esc·바깥 누름·항목 선택으로 닫고 화살표로 옮긴다. 동작은 각 단추 그대로
   let readMoreWs = null; // 메뉴를 연 작업 공간

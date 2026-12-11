@@ -100,7 +100,43 @@ before=$(wc -c < "$F")
 good='{"s":"main","parts":[{"id":"s1","t":"stat","label":"시험","value":"3","trend":"up"},{"id":"k1","t":"kv","label":"a","value":"b"},{"id":"b1","t":"bar","label":"x","value":3,"max":10},{"id":"c1","t":"card","title":"t","tag":"ok"},{"id":"ck","t":"check","items":[{"id":"i","state":"ok","label":"x"}]},{"id":"w1","t":"warn","text":"w"},{"id":"t1","t":"table","head":["a","b"],"rows":[["1","2"]]},{"id":"g1","t":"chart","kind":"line","title":"t","points":[{"label":"a","value":1},{"label":"b","value":2}]},{"id":"r1","t":"range","items":[{"id":"i","label":"x","low":1,"high":2}]},{"id":"p1","t":"strip","items":[{"id":"i","head":"h","value":"v"}]}]}'
 case "$(badcall surface_put "$good")" in *'"text":"ok"'*) ok "새 종류 열 가지 put 은 ok" ;; *) bad "새 종류 put" ;; esac
 case "$(badcall surface_patch '{"s":"main","patches":[{"id":"s1","set":{"value":"4"}},{"id":"ck.i","set":{"state":"no"}}]}')" in *'"text":"ok"'*) ok "새 종류 patch 는 ok" ;; *) bad "새 종류 patch" ;; esac
-"$PY" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import surface_mcp as m; assert len(m.PUT_DESC) + len(m.PATCH_DESC) < 2048 and "put" in m.PUT_DESC and "chart" in m.PUT_DESC' "$REPO/scripts" 2>/dev/null && ok "도구 설명 2KB 안쪽, 부품 목록 포함" || bad "도구 설명 크기"
+"$PY" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import surface_mcp as m; assert len(m.PUT_DESC) + len(m.PATCH_DESC) < 2600 and "put" in m.PUT_DESC and "chart" in m.PUT_DESC and "progress" in m.PUT_DESC' "$REPO/scripts" 2>/dev/null && ok "도구 설명 2.6KB 안쪽, 부품 목록·템플릿 포함" || bad "도구 설명 크기"
+before=$(wc -c < "$F")
+
+# R22 템플릿·R23 줄 배열: 펼친 결과는 파일 줄의 부품 id:종류 (항목 id 포함)
+SESS=tpltest-0001; TF=$D/$SESS.surf.jsonl
+lastparts() { tail -1 "$TF" | "$PY" -I -c '
+import json,sys
+o=json.loads(sys.stdin.read()); assert "template" not in o and "data" not in o
+print(" ".join(p["id"]+":"+p["t"]+(("("+",".join(i["id"] for i in p["items"])+")") if "items" in p else "") for p in o["parts"]))'; }
+tcall() { badcall surface_put "$1"; }
+tok() { case "$(tcall "$2")" in *'"text":"ok"'*) chk "$1" "$(lastparts)" "$3" ;; *) bad "$1: 거부됨" ;; esac; }
+terr() { case "$(tcall "$2")" in *'"isError":true'*) ok "$1" ;; *) bad "$1: 받아들여짐" ;; esac; }
+tok "progress 펼침" '{"s":"main","template":"progress","data":{"steps":[["a","run"],["b"],["c","ok","n"]],"bar":["x",1,4],"note":"hi","warn":"w"}}' "steps:steps(s1,s2,s3) bar:bar note:note warn:warn"
+case "$(tail -1 "$TF")" in *'{"label":"b","id":"s2","state":"wait"}'*) ok "progress 의 state 빠진 줄은 wait" ;; *) bad "wait 기본값: $(tail -1 "$TF")" ;; esac
+tok "compare 펼침" '{"s":"main","template":"compare","data":{"head":["a","b"],"rows":[["1","2"]],"pick":["t","d","g"],"warn":"w"}}' "table:table pick:card warn:warn"
+tok "status 펼침" '{"s":"main","template":"status","data":{"stats":[["a","1"],["b","2","n","up"]],"bars":[["x",1,2]],"checks":[["k","ok","why"],["m","no"]],"warn":"w"}}' "st1:stat st2:stat b1:bar check:check(c1,c2) warn:warn"
+tok "템플릿 + parts 섞기(템플릿 먼저)" '{"s":"main","template":"progress","data":{"steps":[["a"]]},"parts":[{"id":"k1","t":"kv","label":"a","value":"b"}]}' "steps:steps(s1) k1:kv"
+terr "템플릿과 parts id 겹침 거부" '{"s":"main","template":"progress","data":{"steps":[["a"]]},"parts":[{"id":"steps","t":"note","text":"x"}]}'
+terr "템플릿 + parts 합계 40 초과 거부" "$("$PY" -I -c 'import json; print(json.dumps({"s":"main","template":"status","data":{"stats":[["a","1"]]*20},"parts":[{"id":"k%d"%i,"t":"kv","label":"a","value":"b"} for i in range(21)]}))')"
+terr "모르는 템플릿 거부" '{"s":"main","template":"weather","data":{}}'
+terr "빈 단계 이름 거부(앱이 버릴 입력)" '{"s":"main","template":"progress","data":{"steps":[["  "]]}}'
+terr "빈 note 거부" '{"s":"main","template":"progress","data":{"steps":[["a"]],"note":"  "}}'
+terr "steps 항목 id 중복 거부" '{"s":"main","parts":[{"id":"k","t":"steps","items":[["a","x"],["a","y"]]}]}'
+terr "해시 안 되는 parts id 도 오류 결과(내부 오류 아님)" '{"s":"main","template":"progress","data":{"steps":[["a"]]},"parts":[{"id":["x"],"t":"note","text":"y"}]}'
+terr "필수 칸 없음 거부(steps)" '{"s":"main","template":"progress","data":{}}'
+terr "필수 칸 없음 거부(줄의 label)" '{"s":"main","template":"progress","data":{"steps":[[]]}}'
+terr "줄이 배열이 아니면 거부" '{"s":"main","template":"progress","data":{"steps":["a"]}}'
+terr "줄 칸 넘침 거부" '{"s":"main","template":"progress","data":{"steps":[["a","ok","n","extra"]]}}'
+terr "펼친 부품도 R20 검사(상태)" '{"s":"main","template":"progress","data":{"steps":[["a","bogus"]]}}'
+terr "펼친 부품도 R20 검사(bar max)" '{"s":"main","template":"progress","data":{"steps":[["a"]],"bar":["x",1,0]}}'
+terr "data 없는 template 거부" '{"s":"main","template":"progress"}'
+terr "parts 도 template 도 없으면 거부" '{"s":"main","title":"x"}'
+tok "줄 배열 항목 변환" '{"s":"main","parts":[{"id":"p","t":"steps","items":[["a","A","run","n"],{"id":"b","label":"B"}]},{"id":"c","t":"check","items":[["i","ok","L","w"]]},{"id":"r","t":"range","items":[["i","L",1,2,"sun"]]},{"id":"s","t":"strip","items":[["i","H","V","sm","sun"]]}]}' "p:steps(a,b) c:check(i) r:range(i) s:strip(i)"
+case "$(tail -1 "$TF")" in *'"label":"L","why":"w"'*'"label":"L","low":1,"high":2,"icon":"sun"'*) ok "줄 배열 항목은 객체로 쓰인다" ;; *) bad "항목 객체 변환: $(tail -1 "$TF")" ;; esac
+terr "줄 배열 항목 칸 넘침 거부" '{"s":"main","parts":[{"id":"c","t":"check","items":[["i","ok","L","w","x"]]}]}'
+terr "줄 배열 항목 필수 칸 모자람 거부" '{"s":"main","parts":[{"id":"r","t":"range","items":[["i","L",1]]}]}'
+unset SESS
 before=$(wc -c < "$F")
 
 # 환경이 없으면 오류

@@ -1200,6 +1200,35 @@ function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어
   if (el > 7000) lines.push(patch('main', u2 + 3, [{ id: 'plan.test', set: { state: 'fail', note: '2개 실패' } }, { id: 'plan.lint', set: { state: 'skip' } }, { id: 'done', set: { value: '118', note: '2개 실패', trend: 'warn' } }, { id: 'chk.lint', set: { state: 'ok', why: '오류 없음' } }]));
   return surfOut(L.surfOpsOf(lines.join('\n')), items);
 }
+// @MX:ANCHOR [live-surf-watch] R24 작업 공간의 surf 파일 변경을 폴더 감시로 알아(80ms 묶음) 렌더러에 surf:changed 를 보낸다. 세션이 바뀌면 다시 걸고 작업 공간이 닫히면 푼다
+// @MX:SPEC docs/specs/live-surface.md
+const surfWatches = new Map(); // 작업 공간 id -> { sid, watcher, timer }
+function surfWatchDrop(id) {
+  const e = surfWatches.get(id); if (!e) return;
+  surfWatches.delete(id);
+  try { clearTimeout(e.timer); } catch { /* 무시 */ }
+  try { if (e.watcher) e.watcher.close(); } catch { /* 무시 */ }
+}
+function surfWatchEnsure(w, dir) {
+  const old = surfWatches.get(w.id);
+  if (old && old.sid === w.sessionId) return; // 같은 세션이면 그대로(못 건 것도 다시 시도하지 않는다: 1초 poll 만 쓴다)
+  surfWatchDrop(w.id);
+  const e = { sid: w.sessionId, watcher: null, timer: null };
+  surfWatches.set(w.id, e);
+  const name = w.sessionId + '.surf.jsonl';
+  try {
+    e.watcher = fs.watch(dir, { persistent: false }, (_ev, fname) => { // 파일이 아직 없을 수 있어 폴더를 본다
+      if (String(fname || '') !== name) return;
+      if (wss.get(w.id) !== w) { surfWatchDrop(w.id); return; }
+      if (e.timer) return;
+      e.timer = setTimeout(() => {
+        e.timer = null;
+        try { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('surf:changed', w.id); } catch { /* 무시 */ }
+      }, 80);
+    });
+    e.watcher.on('error', () => surfWatchDrop(w.id));
+  } catch { e.watcher = null; }
+}
 // @MX:ANCHOR [live-surf-main] 작업 공간의 surf 파일을 안전하게 읽고(링크·소유·크기·pid 조상 확인) 턴마다 스냅숏을 만든다
 // @MX:SPEC docs/specs/live-surface.md
 // @MX:WARN 첫 줄 hello 의 pid 가 그 작업 공간 pty 의 후손일 때만 믿는다
@@ -1210,6 +1239,7 @@ async function readSurfOf(w, items) {
     if (FAKE_TALK) return fakeSurfOut(items);
     if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || !ROOT || !w.term || !L.isSessionId(w.sessionId)) return [];
     const dir = STATE_DIR(); const file = path.join(dir, w.sessionId + '.surf.jsonl');
+    surfWatchEnsure(w, dir);
     const ds = await fs.promises.lstat(dir); if (!ds.isDirectory()) return [];
     const ls = await fs.promises.lstat(file); // 없으면 던진다
     const me = typeof process.getuid === 'function' ? process.getuid() : null;
@@ -1502,5 +1532,5 @@ ipcMain.handle('ws:set-collapsed', (e, id, on) => {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  sleepMs
+  sleepMs, surfWatchDrop
 });
