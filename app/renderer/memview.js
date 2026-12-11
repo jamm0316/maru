@@ -240,7 +240,7 @@
       box.hidden = !r; if (!r) return;
       box.classList.toggle('bad', !r.ok && r.code !== 10);
       const head = el('div', 'mv-edit-msg');
-      head.append(el('span', 'mv-edit-st', T(r.ok ? 'mem.edit.done' : r.code === 10 ? 'mem.edit.none' : 'mem.edit.failed')));
+      head.append(el('span', 'mv-edit-st', T(r.ok ? (r.kind === 'undo' ? 'mem.edit.undoneSt' : 'mem.edit.done') : r.code === 10 ? 'mem.edit.none' : 'mem.edit.failed')));
       if (r.msg) head.append(el('span', 'mv-edit-sum', r.msg));
       if (r.undo) { const u = el('button', 'btn ghost mv-edit-undo', T('mem.edit.undo')); u.type = 'button'; u.disabled = editBusy; u.addEventListener('click', () => runEdit('undo')); head.append(u); }
       box.append(head);
@@ -261,7 +261,7 @@
       editBusy = false;
       if (!r) r = { ok: false, code: -2, msg: T('mem.edit.fail') };
       const diff = r.ok && typeof r.before === 'string' && typeof r.after === 'string' ? Lib.memEditDiff(r.before, r.after) : null;
-      editRes = { slug, ok: !!r.ok, code: r.code, msg: typeof r.msg === 'string' ? r.msg : '', diff, undo: !!r.ok && kind === 'edit' };
+      editRes = { slug, kind, ok: !!r.ok, code: r.code, msg: typeof r.msg === 'string' ? r.msg : '', diff, undo: !!r.ok && kind === 'edit' };
       if (r.ok && kind === 'edit') $('mv-edit-in').value = '';
       if (!open) return;
       if (r.ok || r.code === 2) { // 새 목록을 받는다. 고르던 기억이 그대로면 그 자리에 다시 그리고, 그 사이 다른 기억을 골랐으면 그 선택을 둔다
