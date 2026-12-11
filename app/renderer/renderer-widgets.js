@@ -351,7 +351,7 @@
   function layPopClose() { if (!layPop || layPop.hidden) return; layPop.hidden = true; layBtn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', layPopAway, true); document.removeEventListener('keydown', layPopKey, true); layPop.removeEventListener('focusout', layPopOut); }
   function layPopAway(e) { if (!layPop.contains(e.target) && !layBtn.contains(e.target)) layPopClose(); }
   function layPopKey(e) { if (e.key === 'Escape') { e.stopPropagation(); e.stopImmediatePropagation(); layPopClose(); layBtn.focus(); } }
-  function layPopOut(e) { const t = e.relatedTarget; if (t && !layPop.contains(t) && !layBtn.contains(t)) layPopClose(); }
+  function layPopOut(e) { const t = e.relatedTarget; if (!t || (!layPop.contains(t) && !layBtn.contains(t))) layPopClose(); }
   function layPopOpen() {
     if (!layPop.hidden) { layPopClose(); return; }
     layPopSync(); layPop.hidden = false; layBtn.setAttribute('aria-expanded', 'true');
