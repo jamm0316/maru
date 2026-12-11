@@ -61,7 +61,7 @@
     if (!r.ok) { wgFlashNote(T('wg.nospace'), id); return false; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgReveal(id); return true;
   }
-  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v4 기본값으로 덮어쓴다(지우면 v3·v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v2 를 지운다). 띠 상태는 그대로
+  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v4 기본값으로 덮어쓴다(지우면 v3·v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v3 를 지운다). 띠 상태는 그대로
   function wgBuild() {
     wgLayer = el('div', 'wg-layer'); wgLayer.id = 'wg-layer';
     wgCells = el('div', 'wg-cells'); wgCells.setAttribute('aria-hidden', 'true'); // 끄는 동안만 칸 윤곽이 든다
@@ -307,19 +307,19 @@
   }
   function wgRefresh() { if (!wgLayer) return; wgLabels(); colposLabels(); wgApprSync(); headSync(); const sig = JSON.stringify(WG_DEFS.map((d) => [wgEls.get(d.id) ? wgEls.get(d.id).src.hidden : 0])) + $('prev').hidden; if (sig !== wgSig) { wgSig = sig; wgPass(); } }
   function wgTick() { wgRefresh(); }
-  // @MX:ANCHOR [colw-handle] 대화 칼럼 위치(L·C·R)와 위젯 영역 쪽 가장자리 폭 손잡이: 끌기·키보드·초기화·저장(maru.colw.v2)
+  // @MX:ANCHOR [colw-handle] 대화 칼럼 위치(L·C·R)와 위젯 영역 쪽 가장자리 폭 손잡이: 끌기·키보드·초기화·저장(maru.colw.v3)
   // @MX:SPEC docs/specs/app-shell.md
   let colwPos = 'C'; let colwR = null; let colwDrag = null; let colwRaf = 0; let colwPill = null; let colwPillA = null; let colwPillB = null; const colwHs = {};
-  const COLW_MIN = Lib.LAYOUT_COL_MIN; const COLW_SNAP = 8;
-  const colwMax = (sw) => Math.max(COLW_MIN, Math.min(Lib.LAYOUT_COL_MAX, Math.floor(sw)));
+  const COLW_MIN = Lib.LAYOUT_COL_MIN;
+  const colwMax = (sw) => Lib.layoutColW(sw, colwPos, 1); // 위젯 1열일 때 칼럼이 가장 넓다
+  const colwN = () => colwR || Math.max(1, areaCols()); // colwR: 고른 위젯 열 수 1~3(null 이면 자동: 대화가 910 이상 남는 가장 많은 열)
+  const colwPick = (n, sw) => { while (n > 1 && Lib.layoutColW(sw, colwPos, n) === Lib.layoutColW(sw, colwPos, n - 1)) n--; colwR = Lib.layoutColW(sw, colwPos, n) === Lib.layoutColAuto(sw, colwPos) ? null : n; }; // 들어가지 않는 열 수는 들어가는 만큼으로, 자동과 같은 폭이면 비운다
   const colwStage = () => colsEl.getBoundingClientRect().width;
   const areaCols = () => (wgGut ? Math.max(Lib.gridOf(wgGut.L).cols, Lib.gridOf(wgGut.R).cols) : 0); // 위젯 영역의 열 수(영역 둘이 같으면 그 값)
   const colwEdge = (side) => colwPos === 'C' || (colwPos === 'L' ? side === 'R' : side === 'L'); // 폭 손잡이는 위젯 영역 쪽 가장자리에만(가운데면 둘, 왼쪽·오른쪽이면 하나)
-  function colwSave() { if (!wgStore) return; try { if (colwPos === 'C' && colwR == null) localStorage.removeItem(Lib.LAYOUT_COLW_KEY); else localStorage.setItem(Lib.LAYOUT_COLW_KEY, Lib.layoutColSerialize(colwPos, colwR)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
-  function colwApply(w, sw, snap) { // 원하는 폭을 범위 안으로 묶어 무대 폭 대비 비율 r 로 저장한다. 자동 폭과 같으면 r 을 비운다(snap: 자동 폭 ±8px 이면 달라붙는다)
-    const def = Lib.layoutColAuto(sw, colwPos); let v = Math.round(Math.max(COLW_MIN, Math.min(colwMax(sw), w)));
-    if (snap && Math.abs(v - def) <= COLW_SNAP) v = def;
-    colwR = v === def ? null : Math.round(v / sw * 10000) / 10000;
+  function colwSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_COLW_KEY, Lib.layoutColSerialize(colwPos, colwR)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
+  function colwApply(w, sw) { // 원하는 칼럼 폭에 가장 가까운 위젯 열 수(1~3)로 맞춘다. 기본(2열)이면 비운다
+    colwPick(Lib.layoutColNFor(sw, colwPos, w), sw);
   }
   function colwSync(colW, sw) { // 손잡이 자리·값. 위젯을 끄는 중이거나 무대가 560 보다 좁으면 숨긴다
     if (!colwHs.L) return;
@@ -333,17 +333,17 @@
   }
   function colwPillSync() {
     const d = colwDrag; if (!d || !wgGut) return;
-    const w = Lib.layoutColW(d.sw, colwPos, colwR); const cols = areaCols();
-    colwPillA.textContent = w + 'px' + (w === Lib.layoutColAuto(d.sw, colwPos) ? ' · ' + T('colw.default') : ''); // 기본 판정은 자동 폭 기준
-    const sub = cols !== d.cols0 ? (cols === 0 ? T('colw.chips') : T('colw.cols', { a: d.cols0, b: cols })) : '';
+    const cols = areaCols();
+    colwPillA.textContent = T('colw.n', { n: colwN() }) + (colwR == null ? ' · ' + T('colw.default') : ''); // 「위젯 2열 · 기본」
+    const sub = cols === 0 ? T('colw.chips') : cols < colwN() ? T('colw.cols', { a: colwN(), b: cols }) : '';
     colwPillB.textContent = sub; colwPillB.hidden = !sub;
   }
   // 끄는 중 창 크기가 바뀌면 끌기를 취소한다(위젯 끌기와 같게)
-  function colwFrame() { colwRaf = 0; const d = colwDrag; if (!d || d.want == null) return; if (wgGut && wgGut.stageW !== Math.floor(d.sw)) { colwEnd(false); wgPass(); return; } colwApply(d.want, d.sw, true); wgPass(); colwPillSync(); } // 끄는 동안 위젯 배치는 프레임마다 한 번 다시 맞춘다
+  function colwFrame() { colwRaf = 0; const d = colwDrag; if (!d || d.want == null) return; if (wgGut && wgGut.stageW !== Math.floor(d.sw)) { colwEnd(false); wgPass(); return; } colwApply(d.want, d.sw); wgPass(); colwPillSync(); } // 끄는 동안 위젯 배치는 프레임마다 한 번 다시 맞춘다
   function colwEnd(commit) {
     const d = colwDrag; if (!d) return;
     colwDrag = null; cancelAnimationFrame(colwRaf); colwRaf = 0;
-    if (commit && d.want != null) { colwApply(d.want, d.sw, true); colwSave(); } else colwR = d.r0; // Esc 는 끌기 전 폭으로
+    if (commit && d.want != null) { colwApply(d.want, d.sw); colwSave(); } else colwR = d.r0; // Esc 는 끌기 전 폭으로
     document.body.classList.remove('col-drag'); colwHs[d.side].classList.remove('active'); colwPill.hidden = true;
     document.removeEventListener('keydown', colwKey, true); wgPass();
   }
@@ -374,8 +374,9 @@
         if (modalOpen() || colwDrag || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         const k = Lib.panelKeyDelta('left', e.key, e.shiftKey); if (k === null) return; // 손잡이가 움직이는 방향 기준: 왼쪽 손잡이는 ←, 오른쪽은 → 가 넓힌다
         e.preventDefault(); e.stopPropagation();
-        const sw = colwStage(); const cur = Lib.layoutColW(sw, colwPos, colwR);
-        if (k === 'default') colwR = null; else colwApply(k === 'min' ? COLW_MIN : k === 'max' ? colwMax(sw) : cur + (side === 'L' ? -k : k), sw, false);
+        const wider = k === 'max' || (typeof k === 'number' && (side === 'L' ? -k : k) > 0); // 칼럼을 넓히는 쪽이면 위젯 열을 줄인다
+        const sw = colwStage();
+        if (k === 'default') colwR = null; else colwPick(k === 'min' ? Lib.LAYOUT_COLS_MAX : k === 'max' ? 1 : Math.max(1, Math.min(Lib.LAYOUT_COLS_MAX, colwN() + (wider ? -1 : 1))), sw);
         colwSave(); wgPass();
       });
     }
@@ -462,7 +463,7 @@
     wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1·maru.colw.v1 은 읽지 않는다(지우지도 않는다)
     if (wgStore) { // v3 가 없으면 v2, 그것도 없으면 v1 을 한 번 읽어 옮긴다(옛 키는 지우지 않는다)
       try { const v4 = localStorage.getItem(Lib.LAYOUT_KEY); const v3 = localStorage.getItem(Lib.LAYOUT_KEY_V3); const v2 = localStorage.getItem(Lib.LAYOUT_KEY_V2); const raw = v4 != null ? v4 : v3 != null ? v3 : v2 != null ? v2 : localStorage.getItem(Lib.LAYOUT_KEY_V1); wgLayout = Lib.layoutLoad(raw); if (v4 == null && raw != null) wgSave(); } catch (x) { wgLayout = Lib.layoutDefaults(); }
-      try { const c = Lib.layoutColLoad(localStorage.getItem(Lib.LAYOUT_COLW_KEY)); colwPos = c.pos; colwR = c.r; } catch (x) { /* 기본: 가운데·자동 폭 */ }
+      try { const c = Lib.layoutColLoad(localStorage.getItem(Lib.LAYOUT_COLW_KEY), localStorage.getItem(Lib.LAYOUT_COLW_KEY_V2)); colwPos = c.pos; colwR = c.n; } catch (x) { /* 기본: 가운데·자동 폭 */ }
     } else if (init && Lib.LAYOUT_POS.includes(init.colPos)) colwPos = init.colPos; // 시험 전용(MARU_APP_COLPOS): 저장하지 않는다
     wgBuild(); colwBuild(); colposBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
     $('read-appr').addEventListener('click', () => {

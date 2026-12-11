@@ -12,10 +12,11 @@ const LAYOUT_KEY_V1 = 'maru.layout.v1'; // 더 옛 저장(읽기만 한다. 지�
 const LAYOUT_PAD = 16; // 무대 가장자리·대화 칼럼과 위젯 사이
 const LAYOUT_GAP = 12; // 위젯 사이
 const LAYOUT_ROW_H = 64; // 행 높이(행 사이는 LAYOUT_GAP)
-const LAYOUT_COL_W1 = 142; // 위젯 한 열의 최소 폭. 영역 안쪽 폭이 이보다 좁으면 그 영역의 위젯은 모두 칩
+const LAYOUT_COL_W1 = 176; // 위젯 한 열의 폭(고정). 영역 안쪽 폭이 이보다 좁으면 그 영역의 위젯은 모두 칩
 const LAYOUT_COLS_MAX = 3; // 위젯 영역의 최대 열 수
 const LAYOUT_ROWS_MAX = 120; // 한 영역에서 흐를 수 있는 행 수(위젯 10개가 모두 가장 커도 남는다)
-const LAYOUT_COL_MAX = 910; // 대화 칼럼 최대 폭: .read-col 860 + .read-body 안쪽 여백 24×2 + 테두리 2
+const LAYOUT_COLS_DEF = 2; // 자동일 때 위젯 영역의 최대 열 수
+const LAYOUT_COL_MAX = 910; // 무대 크기를 모를 때의 칼럼 폭. 대화 칼럼 최대 폭: .read-col 860 + .read-body 안쪽 여백 24×2 + 테두리 2
 const LAYOUT_COL_MIN = 560;
 const LAYOUT_CAL_MIN_W = 224; // 달력이 1열 폭으로 그려질 때 필요한 최소 폭(px)
 const LAYOUT_POS = ['L', 'C', 'R']; // 대화 칼럼 위치: 왼쪽·가운데·오른쪽
@@ -45,29 +46,38 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toInt = (v) => (isNum(v) ? Math.round(v) : 0);
 const posOf = (p) => (LAYOUT_POS.includes(p) ? p : 'C');
 
-// 자동 칼럼 폭: 910 에서 시작해 위젯 영역마다 1열(안쪽 142 + 바깥 32)이 남도록 560 까지 줄인다. 왼쪽·오른쪽 자리는 영역 하나이고 칼럼 쪽 바깥 16 이 더 든다. 무대가 560 보다 좁으면 무대 전체
-function layoutColAuto(stageW, pos) {
+// 위젯 한 열은 176 으로 고정이고, 위젯 영역은 n열의 폭만 가진다. 대화 칼럼은 남는 폭을 모두 가진다(상한 없음).
+// n: 사용자가 고른 1~3, 없으면 자동(대화가 910 이상 남는 가장 많은 열, 2→1).
+// 칼럼이 560 보다 좁아지면 n 을 하나씩 줄이고, 1열도 안 되면 0열(위젯은 칩)로 칼럼이 무대를 거의 다 쓴다. 무대가 560 보다 좁으면 무대 폭.
+const layoutAreaW = (n) => (n > 0 ? n * LAYOUT_COL_W1 + (n - 1) * LAYOUT_GAP : 0);
+const layoutColNOk = (n) => Number.isInteger(n) && n >= 1 && n <= LAYOUT_COLS_MAX;
+const colFor = (sw, pos, n) => (posOf(pos) === 'C' ? sw - 2 * (layoutAreaW(n) + 2 * LAYOUT_PAD) : sw - (layoutAreaW(n) + 2 * LAYOUT_PAD) - LAYOUT_PAD);
+function layoutColW(stageW, pos, n) {
   if (!isNum(stageW) || stageW <= 0) return LAYOUT_COL_MAX;
-  const one = posOf(pos) !== 'C';
-  const want = clamp(stageW - (one ? LAYOUT_COL_W1 + 3 * LAYOUT_PAD : 2 * (LAYOUT_COL_W1 + 2 * LAYOUT_PAD)), LAYOUT_COL_MIN, LAYOUT_COL_MAX);
-  return Math.min(want, Math.floor(stageW));
+  const sw = Math.floor(stageW);
+  if (!layoutColNOk(n)) for (let m = LAYOUT_COLS_DEF; m >= 1; m--) { const cw = colFor(sw, pos, m); if (cw >= LAYOUT_COL_MAX) return cw; } // 자동: 대화가 910 이상 남는 가장 많은 열(2→1)
+  for (let m = layoutColNOk(n) ? n : 1; m >= 1; m--) { const cw = colFor(sw, pos, m); if (cw >= LAYOUT_COL_MIN) return cw; }
+  return Math.min(sw, Math.max(LAYOUT_COL_MIN, colFor(sw, pos, 0)));
+}
+const layoutColAuto = (stageW, pos) => layoutColW(stageW, pos, null);
+// 원하는 칼럼 폭 w 에 가장 가까운 열 수(1~3). 끌기·키보드가 쓴다. 같으면 열이 많은 쪽(칼럼이 좁은 쪽)
+function layoutColNFor(stageW, pos, w) {
+  const sw = isNum(stageW) ? Math.floor(stageW) : 0; let best = LAYOUT_COLS_DEF; let bd = Infinity;
+  for (let m = LAYOUT_COLS_MAX; m >= 1; m--) { const cw = colFor(sw, pos, m); if (m > 1 && cw < LAYOUT_COL_MIN) continue; const d = Math.abs(cw - w); if (d < bd) { bd = d; best = m; } } // 들어가지 않는 열 수는 고르지 않는다
+  return best;
 }
 
-// 실제 칼럼 폭. 사용자가 정한 비율 r(0~1, 무대 폭 대비)이 있으면 clamp(r×무대 폭, 560, 910), 없으면 자동 규칙. 무대 폭을 넘지 않는다
-const layoutColROk = (r) => isNum(r) && r > 0 && r <= 1;
-function layoutColW(stageW, pos, r) {
-  if (!layoutColROk(r)) return layoutColAuto(stageW, pos);
-  if (!isNum(stageW) || stageW <= 0) return LAYOUT_COL_MAX;
-  return Math.min(clamp(Math.round(r * stageW), LAYOUT_COL_MIN, LAYOUT_COL_MAX), Math.floor(stageW));
+// 칼럼 위치·위젯 열 수 저장(maru.colw.v3). 글 {"v":3,"pos":"L","n":2} → { pos, n }(n 은 1~3 또는 null=자동 2열).
+// v3 이 없으면 옛 v2({"v":2,"pos","r"})에서 pos 만 가져온다(비율 r 은 새 규칙에서 뜻이 없다). 읽기 실패면 { pos:'C', n:null }
+const LAYOUT_COLW_KEY = 'maru.colw.v3';
+const LAYOUT_COLW_KEY_V2 = 'maru.colw.v2';
+function layoutColLoad(raw, rawV2) {
+  const def = { pos: 'C', n: null };
+  if (raw != null && raw !== '') { try { const o = JSON.parse(raw); if (o && o.v === 3) return { pos: posOf(o.pos), n: layoutColNOk(o.n) ? o.n : null }; } catch (x) { /* 기본 */ } return def; } // v3 이 있으면 깨져도 v2 로 가지 않는다
+  try { const o = JSON.parse(rawV2); if (o && o.v === 2) return { pos: posOf(o.pos), n: null }; } catch (x) { /* 기본 */ }
+  return def;
 }
-
-// 칼럼 위치·폭 저장(maru.colw.v2). 글 {"v":2,"pos":"L","r":0.6} → { pos, r }. 읽기 실패·판 다름이면 { pos:'C', r:null }. 옛 v1 은 읽지 않는다
-const LAYOUT_COLW_KEY = 'maru.colw.v2';
-function layoutColLoad(raw) {
-  const def = { pos: 'C', r: null };
-  try { const o = JSON.parse(raw); if (!o || o.v !== 2) return def; return { pos: posOf(o.pos), r: layoutColROk(o.r) ? o.r : null }; } catch (x) { return def; }
-}
-const layoutColSerialize = (pos, r) => JSON.stringify({ v: 2, pos: posOf(pos), r: layoutColROk(r) ? r : null });
+const layoutColSerialize = (pos, n) => JSON.stringify({ v: 3, pos: posOf(pos), n: layoutColNOk(n) ? n : null });
 
 // @MX:ANCHOR [layout-gutters] 대화 칼럼과 위젯 영역 사각형(위젯은 여기에만 놓인다)
 // @MX:SPEC docs/specs/app-shell.md
@@ -88,7 +98,7 @@ function layoutGutters(stageW, stageH, colW, pos) {
 
 // @MX:ANCHOR [layout-grid] 영역의 열 수·열 폭·행 수
 // @MX:SPEC docs/specs/app-shell.md
-// 행은 높이와 관계없이 LAYOUT_ROWS_MAX 까지 흐른다(영역이 스크롤된다). 영역 안쪽 폭 w 에서 n열 = w ≥ n×142 + (n-1)×12 인 최대 n(1~3). 142 미만이면 0열(그 영역의 위젯은 모두 칩). 열 폭 = (w - 12(n-1))/n. 행은 64px + 사이 12px.
+// 행은 높이와 관계없이 LAYOUT_ROWS_MAX 까지 흐른다(영역이 스크롤된다). 영역 안쪽 폭 w 에서 n열 = w ≥ n×176 + (n-1)×12 인 최대 n(1~3). 176 미만이면 0열(그 영역의 위젯은 모두 칩). 열 폭 = (w - 12(n-1))/n. 행은 64px + 사이 12px.
 function gridOf(rect) {
   const w = rect && isNum(rect.w) ? rect.w : 0; const h = rect && isNum(rect.h) ? rect.h : 0;
   let cols = 0;
@@ -455,7 +465,7 @@ const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_ROWS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
-  layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
+  layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
 };
 if (isNode) module.exports = api;
