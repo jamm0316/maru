@@ -128,9 +128,10 @@
     wgGut = Lib.layoutGutters(r.width, r.height, colW, colwPos); colsEl.style.setProperty('--col-x', wgGut.colX + 'px'); colwSync(colW, r.width);
     wgRes = Lib.layoutResolve(wgDrag ? wgDrag.cand : wgEff(), wgGut); // 끄는 중에는 놓을 자리를 가정한 배치(다른 위젯이 밀려난 모양)
     const prevOpen = !$('prev').hidden;
+    colsEl.classList.toggle('prev-left', wgGut.pos === 'R');
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
-      const show = !!(x && x.open && x.rect) && !(prevOpen && x.side === 'R') && wgShownNow(d.id); // 시작 화면이면 사용자가 편 것만. 미리보기 칸이 열려 있는 동안 오른쪽 여백의 위젯은 숨긴다
+      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R')) && wgShownNow(d.id); // 시작 화면이면 사용자가 편 것만. 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
@@ -347,14 +348,15 @@
     for (const k of Lib.LAYOUT_POS) { const b = layPosBs[k]; wgSet(b, 'aria-label', colposName(k)); wgSet(b, 'aria-checked', String(k === colwPos)); b.tabIndex = k === colwPos ? 0 : -1; }
     layPop.querySelector('.lay-reset').textContent = T('wg.reset'); layPop.querySelector('.lay-note').textContent = T('lay.note');
   }
-  function layPopClose() { if (!layPop || layPop.hidden) return; layPop.hidden = true; layBtn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', layPopAway, true); document.removeEventListener('keydown', layPopKey, true); }
+  function layPopClose() { if (!layPop || layPop.hidden) return; layPop.hidden = true; layBtn.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', layPopAway, true); document.removeEventListener('keydown', layPopKey, true); layPop.removeEventListener('focusout', layPopOut); }
   function layPopAway(e) { if (!layPop.contains(e.target) && !layBtn.contains(e.target)) layPopClose(); }
-  function layPopKey(e) { if (e.key === 'Escape') { e.stopPropagation(); layPopClose(); layBtn.focus(); } }
+  function layPopKey(e) { if (e.key === 'Escape') { e.stopPropagation(); e.stopImmediatePropagation(); layPopClose(); layBtn.focus(); } }
+  function layPopOut(e) { const t = e.relatedTarget; if (t && !layPop.contains(t) && !layBtn.contains(t)) layPopClose(); }
   function layPopOpen() {
     if (!layPop.hidden) { layPopClose(); return; }
     layPopSync(); layPop.hidden = false; layBtn.setAttribute('aria-expanded', 'true');
     const r = layBtn.getBoundingClientRect(); layPop.style.top = (r.bottom + 6) + 'px'; layPop.style.left = Math.max(8, Math.min(r.right - layPop.offsetWidth, window.innerWidth - layPop.offsetWidth - 8)) + 'px';
-    document.addEventListener('pointerdown', layPopAway, true); document.addEventListener('keydown', layPopKey, true);
+    document.addEventListener('pointerdown', layPopAway, true); document.addEventListener('keydown', layPopKey, true); layPop.addEventListener('focusout', layPopOut);
     layPosBs[colwPos].focus();
   }
   function colposBuild() {
@@ -373,8 +375,9 @@
     colposGrip.addEventListener('pointermove', colposMove);
     colposGrip.addEventListener('pointerup', (e) => { if (colposDrag && colposDrag.pid === e.pointerId) colposEnd(true); });
     colposGrip.addEventListener('pointercancel', (e) => { if (colposDrag && colposDrag.pid === e.pointerId) colposEnd(false); });
+    colposGrip.addEventListener('lostpointercapture', (e) => { if (colposDrag && colposDrag.pid === e.pointerId) colposEnd(false); });
     colposGrip.addEventListener('keydown', (e) => { // ←/→ 로 L·C·R 이동
-      if (modalOpen() || colposDrag || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+      if (modalOpen() || colposDrag || wgDrag || colwDrag || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
       e.preventDefault(); e.stopPropagation(); const i = Lib.LAYOUT_POS.indexOf(colwPos) + (e.key === 'ArrowLeft' ? -1 : 1);
       if (i >= 0 && i < 3) colposSet(Lib.LAYOUT_POS[i], true);
     });

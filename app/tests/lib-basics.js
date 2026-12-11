@@ -995,6 +995,22 @@ t('layoutInsertAt: 포인터 아래 위젯의 앞·뒤, 빈 칸이면 그 칸 �
   assert.strictEqual(L.layoutInsertAt(lay, 'status', L.layoutGutters(836, 844, 560), 'R', 700, 100), 0); // 0열 영역
   const s = L.layoutDefaults(); s.w.squad = { ...s.w.squad, open: true, order: 2 }; s.w.skills = { ...s.w.skills, open: true, order: 3 }; const g3 = L.layoutGutters(2560, 844, 910); // 3열: 작은 위젯 둘이 한 줄
   assert.deepStrictEqual([1771, 2200, 2300, 2500].map((x) => L.layoutInsertAt(s, 'status', g3, 'R', x, 30)), [0, 1, 1, 2]); // inbox 왼쪽 반·오른쪽 반, squad 왼쪽 반·오른쪽 반(squad 는 inbox 오른쪽 한 열)
+  const g2 = L.layoutGutters(1500, 844, 720); const q = L.layoutDefaults(); // 2열: s, m, s(접힘) — 접힌 셋째가 첫 줄 빈 곳에 놓인다
+  for (const k of ['todo', 'status', 'inbox']) q.w[k] = { ...q.w[k], open: false };
+  q.w.sched = { ...q.w.sched, open: true, side: 'R', order: 0, size: 's' }; q.w.proj = { ...q.w.proj, open: true, side: 'R', order: 1, size: 'm' }; q.w.usage = { ...q.w.usage, open: true, side: 'R', order: 2, size: 's', fold: true };
+  const rr = L.layoutResolve(q, g2); assert.deepStrictEqual([rr.sched.row, rr.proj.row, rr.usage.row, rr.usage.col], [0, 2, 0, 1]);
+  const cw = (g2.R.w - 16) / 2; assert.strictEqual(L.layoutInsertAt(q, 'status', g2, 'R', g2.R.x + cw + 30 + 8, g2.R.y + 58 + 8 + 10), 3); // 접힌 셋째 아래 빈 칸: 읽기 순서로 앞선 것 중 가장 뒤 순번의 다음
+});
+t('layoutInsert: 닫힌 위젯도 같은 side 면 상대 순서를 지켜 order 가 겹치지 않는다', () => {
+  const g = L.layoutGutters(1376, 844, 720); const lay = L.layoutDefaults();
+  const r = L.layoutDropAt(lay, 'todo', 'R', 1, g); assert.ok(r.ok);
+  for (const sd of ['L', 'R']) { const os = Object.keys(r.layout.w).filter((k) => r.layout.w[k].side === sd).map((k) => r.layout.w[k].order); assert.strictEqual(new Set(os).size, os.length); }
+  const w = r.layout.w; assert.ok(w.proj.order < w.sched.order && w.sched.order < w.usage.order && w.usage.order < w.cal.order); // 닫힌 L 쪽 위젯의 상대 순서
+  assert.ok(w.status.order < w.todo.order && w.todo.order < w.inbox.order && w.inbox.order < w.files.order);
+});
+t('layoutPlaceNew: 합쳐진 영역에서 다시 켤 때 저장된 side 를 유지', () => {
+  const gm = L.layoutGutters(1376, 844, 910, 'L'); const lay = L.layoutDefaults(); lay.w.inbox.size = 't'; lay.w.sched.size = 't'; // 저장된 크기가 안 들어가 맨 끝에 첫 허용 단계로 놓는 길
+  const f = L.layoutPlaceNew(lay, 'sched', gm); assert.ok(f); assert.deepStrictEqual([f.layout.w.sched.side, f.layout.w.sched.size], ['L', 's']);
 });
 t('layoutPlaceNew: 저장된 자리로, 안 들어가면 저장된 영역의 맨 끝에 첫 허용 단계로, 넘치면 다른 영역, 없으면 null', () => {
   const lay = L.layoutDefaults(); const g = L.layoutGutters(1376, 844, 720);

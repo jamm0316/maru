@@ -181,7 +181,8 @@ function layoutInsertAt(layout, id, gutters, side, px, py) {
     const q = layoutCellRect(g, f.placed[i]);
     if (px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) return (f.placed[i].c < gr.cols ? px < q.x + q.w / 2 : py < q.y + q.h / 2) ? i : i + 1;
   }
-  return f.placed.filter((p) => p.row < row || (p.row === row && p.col < col)).length;
+  let n = 0; f.placed.forEach((p, i) => { if (p.row < row || (p.row === row && p.col < col)) n = i + 1; }); // 흐름이 실제로 놓은 자리 기준: 읽기 순서로 앞선 위젯 중 가장 뒤 순번의 다음
+  return n;
 }
 
 // 영역 side 의 흐름에 id 를 index 번째(id 를 뺀 위젯들 사이)로 끼워 넣은 새 배치. 영역의 열린 위젯 order 를 다시 매기고, id 의 side 를 정한다.
@@ -196,7 +197,14 @@ function layoutInsert(layout, id, gutters, side, index, size, extra) {
   let own = side;
   if (gutters.merged) { const nL = before.filter((k) => layout.w[k].side === 'L').length; const okL = pos <= nL; const okR = pos >= nL; own = cur.side === 'L' && okL ? 'L' : cur.side === 'R' && okR ? 'R' : okL ? 'L' : 'R'; }
   next.w[id] = { ...cur, ...(extra || {}), open: true, side: own, size: size && SIZE_CELLS[size] ? size : cur.size };
-  for (const sd of ['L', 'R']) list.filter((k) => next.w[k].side === sd).forEach((k, i) => { next.w[k] = { ...next.w[k], order: i }; });
+  for (const sd of ['L', 'R']) {
+    const open = list.filter((k) => next.w[k].side === sd); // 닫힌 위젯은 바로 앞 열린 위젯에 붙여 상대 순서를 지킨다
+    const closed = LAYOUT_IDS.filter((k) => k !== id && layout.w[k] && layout.w[k].open !== true && layout.w[k].side === sd).sort((a, b) => layout.w[a].order - layout.w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b));
+    const oldOpen = areaIds(layout, { merged: null }, id)[sd]; const trail = {}; const lead = [];
+    for (const k of closed) { const prev = oldOpen.filter((o) => layout.w[o].order < layout.w[k].order || (layout.w[o].order === layout.w[k].order && LAYOUT_IDS.indexOf(o) < LAYOUT_IDS.indexOf(k))).pop(); if (prev && open.includes(prev)) (trail[prev] = trail[prev] || []).push(k); else lead.push(k); }
+    const seq = [...lead]; for (const k of open) seq.push(k, ...(trail[k] || []));
+    seq.forEach((k, i) => { next.w[k] = { ...next.w[k], order: i }; });
+  }
   return next;
 }
 
@@ -226,7 +234,7 @@ function layoutPlaceNew(layout, id, gutters) {
   const tries = [{ ...cur, open: true }];
   const regions = gutters.merged ? [gutters.merged] : cur.side === 'L' ? ['L', 'R'] : ['R', 'L'];
   for (const reg of regions) {
-    const side = gutters.merged ? 'R' : reg; // 합쳐진 영역은 R 쪽 끝이 흐름의 맨 끝이다
+    const side = gutters.merged ? cur.side : reg; // 합쳐진 영역은 저장된 side 를 유지한다(L 먼저 R 다음으로 흐른다)
     const top = LAYOUT_IDS.filter((k) => k !== id && layout.w[k] && layout.w[k].side === side).reduce((m, k) => Math.max(m, layout.w[k].order), -1);
     tries.push({ open: true, side, order: top + 1, size: layoutAllowed(id)[0] });
   }
