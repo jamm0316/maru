@@ -759,7 +759,7 @@ t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는
   for (const k of ['read.input.force', 'read.input.force-screen', 'read.input.force-unsent', 'read.input.force-cleared']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
   const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   const rsc = main.slice(main.indexOf('async function readSendChecked'), main.indexOf('// ---- Esc 로 멈추기(read:stop)'));
-  const iState = rsc.indexOf("if (clear && s0 && s0.box === 'filled')"); const iClear = rsc.indexOf('term.write(L.READ_STOP_CLEAR)'); const iEmpty = rsc.indexOf('if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: reasonScreen })'); const iPaste = rsc.indexOf('term.write(paste)');
+  const iState = rsc.indexOf("if (clear && s0 && s0.box === 'filled')"); const iClear = rsc.indexOf('term.write(L.READ_STOP_CLEAR)'); const iEmpty = rsc.indexOf('const pbv = L.promptBoxCheck(snap); if (!pbv.ok)'); const iPaste = rsc.indexOf('term.write(paste)');
   assert.ok(iState > 0 && iState < iClear && iClear < iEmpty && iEmpty < iPaste, '상자에 글이 있을 때만 지우고, 빈 상자를 확인한 뒤에 붙여넣는다');
   assert.ok(!/await/.test(rsc.slice(iState, iClear)), '화면을 읽은 뒤 Ctrl+C 를 쓰기까지 기다리는 곳이 없다');
   assert.ok(rsc.includes("if (s0 && s0.key) return { ok: false, reason: 'busy' };") && rsc.includes('if (w.ptyInN !== inN0) return { ok: false, reason: reasonScreen };') && (rsc.match(/w\.ptyInN !== clearInN\) return \{ ok: false, reason: 'force-cleared' \}/g) || []).length === 2 && (rsc.match(/READ_STOP_CLEAR\)/g) || []).length === 2, 'Ctrl+C 는 한 번만 쓴다');

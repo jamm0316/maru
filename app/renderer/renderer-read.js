@@ -909,14 +909,14 @@
   window.addEventListener('resize', () => readMoreClose(false));
   $('read-close').addEventListener('click', () => { if (modalOpen() || !activeId) return; readSet({ on: false }, true); focusTerm(); });
   function readExpandTerm() {
-    if (Lib.readIsNarrow(window.innerWidth)) { readTermOver = true; applyReadLayout(); } else readSet({ rail: false }, true); // 좁은 창에서는 저장 없이 읽기 영역을 덮는다
+    readTermOver = true; applyReadLayout(); // 1.6 배치는 늘 한 칼럼(applyReadLayout 의 narrow): 창 폭과 상관없이 터미널이 대화 칼럼을 덮는다(저장하지 않는다). 예전의 넓은 창 길(rail:false)은 이 배치에서 다시 접혀 열리지 않았다
     doFit(); focusTerm();
   }
   // 앱이 터미널에 글을 보낸 직후, 사용자가 터미널의 질문을 볼 수 있게 한다: 읽기 화면에서 터미널이 접혀 있으면 열고, 포커스는 터미널에 둔다
   function termOpenFocus() { if (readTermFolded) readExpandTerm(); else focusTerm(); }
   $('read-term').addEventListener('click', () => { // 접혀 있으면 열고(포커스는 터미널), 열려 있으면 접는다(포커스는 입력창: applyReadLayout 도 옮기지만 단추에 남은 포커스를 확실히 걷는다)
     if (modalOpen()) return;
-    if (readTermFolded) readExpandTerm(); else { readSet({ rail: true }, true); focusTerm(); }
+    if (readTermFolded) readExpandTerm(); else { readTermOver = false; applyReadLayout(); focusTerm(); } // 덮은 터미널을 걷고 읽기 화면으로 돌아간다
   });
   async function wsRevealNow(id) { // Finder에서 보기: 작업 공간 id 만 보낸다(경로는 main 이 그 작업 공간에서 구한다). 거부되면 정해진 문구 하나로 알린다
     if (typeof id !== 'string' || !id) return;

@@ -108,7 +108,7 @@ async function readSendFirst(w, text) {
     const p0 = firstReasonOf(L.readCanSendFirst(readCtxOf(w, Date.now())));
     if (!p0.ok) return p0;
     const snap = await readSnapOf(w);
-    if (!L.promptBoxCheck(snap).ok) return { ok: false, reason: 'first-screen' }; // 아무것도 쓰지 않았다
+    const pbf = L.promptBoxCheck(snap); if (!pbf.ok) { screenFailLog('first-screen', pbf.why, snap); return { ok: false, reason: 'first-screen' }; } // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
     const p1 = firstReasonOf(L.readCanSendFirst(readCtxOf(w, Date.now()))); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
     if (!p1.ok) return p1;
@@ -316,7 +316,7 @@ async function readSendChecked(w, text, gate, opts) {
       }
     }
     const failPre = (r) => (cleared ? { ok: false, reason: 'force-cleared' } : r); // 지운 뒤의 거부는 지웠다는 사실을 알린다(Ctrl+C 한 번만 썼다)
-    if (!L.promptBoxCheck(snap).ok) return failPre({ ok: false, reason: reasonScreen }); // 아무것도 쓰지 않았다
+    const pbv = L.promptBoxCheck(snap); if (!pbv.ok) { screenFailLog(reasonScreen, pbv.why, snap); return failPre({ ok: false, reason: reasonScreen }); } // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return failPre({ ok: false, reason: 'invalid' });
     const c1 = readCtxOf(w, Date.now());
     const p1 = gate(c1); if (!p1.ok) return failPre(p1); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
@@ -367,6 +367,20 @@ function talkLastUserTextOf(w) { // 대화 기록 꼬리의 마지막 줄이 use
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
     return got === len ? L.talkLastUserText(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
+}
+// 읽기 화면 보내기가 화면 판정으로 거부되면 까닭과 화면 아래 12줄을 data/logs/read-send.log 에 남긴다(맥 실제 화면에서 원인을 찾기 위해). 시험·가짜 모드는 쓰지 않는다. 200KB 넘으면 .1 로 돌린다
+function screenFailLog(reason, why, snap) {
+  if (!ROOT || !PERSIST || TEST_UI || FAKE_TALK) return;
+  try {
+    const dir = path.join(ROOT, 'data', 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const f = path.join(dir, 'read-send.log');
+    let st = null; try { st = fs.lstatSync(f); } catch { st = null; }
+    if (st && !st.isFile()) return;
+    if (st && st.size > 200000) fs.renameSync(f, f + '.1');
+    const ls = snap && Array.isArray(snap.lines) ? snap.lines.slice(-12).map((x) => String(x).slice(0, 200)) : [];
+    const head = `${new Date().toISOString()} ${reason} why=${why || '?'} cur=${snap ? snap.cursorX + ',' + snap.cursorY : '?'} size=${snap ? snap.cols + 'x' + snap.rows : '?'} lines=${snap && snap.lines ? snap.lines.length : 0}`;
+    fs.appendFileSync(f, head + '\n' + ls.map((x) => '  | ' + x).join('\n') + '\n', { mode: 0o600 });
+  } catch { /* 기록 실패는 보내기 결과에 영향을 주지 않는다 */ }
 }
 // 코드 블록의 복사 단추: 발신 창을 확인하고 글(20만 자 이하)만 클립보드에 쓴다
 // 사용자가 답변에 반응을 달거나 뗐다(reading-view R47): data/state/feedback.jsonl 에 한 줄 덧붙인다. 세션 id 는 main 이 가진 값만 쓴다. 넘치면 .1 로 한 번 돌린다
