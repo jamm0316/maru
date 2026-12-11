@@ -17,6 +17,7 @@
 |---|---|---|---|
 | 읽기 화면(대화 기록, 보내기 규칙, 입력창) | [reading-view.md](reading-view.md) | `app/`, `scripts/talk-log.sh` | `app/tests/*.js`, `scripts/test-talk.sh` |
 | 답변 화면 블록(maru-surface) | [surface-block.md](surface-block.md) | `app/lib/`, `app/renderer/`, `prompts/read-surface.md` | `app/tests/*.js` |
+| 살아 있는 읽기 화면(단계 목록, maru-surf/1) | [live-surface.md](live-surface.md) | `scripts/surface_mcp.py`, `app/lib/surface-proto.js`, `app/renderer/` | `scripts/test-surface-mcp.sh`, `app/tests/*.js` |
 | 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/tests/*.js` |
 | 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/tests/*.js` |
 | 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/main/*.js`, `app/preload.js`, `app/updater.js` | `app/tests/*.js` |

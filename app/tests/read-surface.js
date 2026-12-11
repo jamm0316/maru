@@ -1553,6 +1553,23 @@ t('readTailStep: 맨 아래면 keep, 올렸으면 release, 조금 올렸으면 h
   assert.strictEqual(L.readTailStep(null, { top: 0, h: 900, ch: 500 }), 'pin');
   for (const v of [null, undefined, {}, { top: NaN, h: 1, ch: 1 }, { top: 1, h: 1 }]) assert.strictEqual(L.readTailStep(p, v), 'keep');
 });
+t('readLastQKey: 마지막 사용자 질문의 시각 글, 없거나 시각이 틀리면 빈 글', () => {
+  assert.strictEqual(L.readLastQKey([{ role: 'user', at: 10 }, { role: 'assistant', at: 11 }, { role: 'user', at: 12 }, { role: 'assistant', at: 13 }]), '12');
+  assert.strictEqual(L.readLastQKey([{ role: 'user', at: 10 }, { role: 'user', at: NaN }]), ''); // 마지막 질문의 시각을 모르면 앞 질문으로 넘어가지 않는다
+  for (const v of [null, undefined, 'x', [], [{ role: 'assistant', at: 1 }], [null, 3]]) assert.strictEqual(L.readLastQKey(v), '');
+});
+t('작업 공간을 옮겨도 읽기 화면이 비었다 나타나지 않는다(R53): 떠날 때 맡기고, 돌아오면 같은 틱에 그린다', () => {
+  const src = srcText('renderer/renderer.js');
+  const lay = src.slice(src.indexOf('function applyReadLayout()'), src.indexOf('function readRestoreScroll()'));
+  assert.ok(lay.indexOf('readSnapSave(readCurId)') >= 0 && lay.indexOf('readSnapSave(readCurId)') < lay.indexOf('readReset()'), '비우기 전에 맡긴다');
+  assert.ok(lay.indexOf('snapBack = readSnapLoad(id)') > lay.indexOf('readReset()'), '비운 뒤 되살린다');
+  assert.ok(/if \(snapBack\) \{ readRender\(\);/.test(lay), '같은 틱에 다시 그린다(빈 칼럼이 그려지지 않는다)');
+  assert.ok(/act: \{ key: readActKey, items: readActItems, more: readActMore, sum: readActSumKey \}/.test(src) && /readActKey = s\.act\.key; readActItems = s\.act\.items;/.test(src), '활동 기록(요약 칸)도 되살린다');
+  const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));
+  assert.ok(/readFetching = false;/.test(reset), '떠난 작업 공간의 받기가 새 작업 공간의 첫 받기를 막지 않는다');
+  assert.ok(/finally \{ if \(my === readSeq\) readFetching = false; \}/.test(src));
+  assert.ok(/const ids = new Set\(r\.list\.map\(\(w\) => w\.id\)\);\n\s+readSnapPrune\(ids\);/.test(src), '닫힌 작업 공간의 기록은 버린다');
+});
 t('끝 따라가기: 작업 공간에 들어오면 켜고, 목록 높이가 바뀌면 다시 맞추고, 판정은 lib 에 둔다', () => {
   const src = srcText('renderer/renderer.js');
   const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));
@@ -1766,4 +1783,107 @@ t('isClaudeFront: 허용 목록(ssh·python3·vim·tmux·셸·빈 값은 거부,
   assert.strictEqual(L.isClaudeFront('zsh', 'zsh'), false); // 셸은 기억한 이름이어도 거부
   assert.strictEqual(L.isClaudeFront('claude', 'zsh'), true); // 셸 이름은 기억으로 치지 않는다(허용 목록으로)
   assert.strictEqual(L.isClaudeFront('ssh', 'zsh'), false);
+});
+// ---- 살아 있는 읽기 화면(maru-surf/1): surfOpParse·surfApply·surfBuild·surfFreeze ----
+const SJ = (o) => JSON.stringify(Object.assign({ v: 1, at: 1000 }, o));
+const stepsPart = (items) => ({ id: 'plan', t: 'steps', title: '작업', items });
+t('surfOpParse: 정상 put·patch·hello 는 통과, 나쁜 id·큰 줄·모르는 op·깨진 JSON 은 null', () => {
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'put', s: 'main', parts: [] })).op, 'put');
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'patch', s: 'main', patches: [] })).op, 'patch');
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'hello', pid: 42 })).pid, 42);
+  for (const s of ['Main', '', '-a', 'a b', 'a'.repeat(33), 5, undefined]) assert.strictEqual(L.surfOpParse(SJ({ op: 'put', s, parts: [] })), null, String(s));
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'put', s: 'main', parts: [], pad: 'x'.repeat(70000) })), null);
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'drop', s: 'main' })), null);
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'hello', pid: 0 })), null);
+  assert.strictEqual(L.surfOpParse(JSON.stringify({ v: 2, op: 'put', s: 'a', at: 1, parts: [] })), null);
+  assert.strictEqual(L.surfOpParse(SJ({ op: 'put', s: 'a', at: 'x', parts: [] })), null);
+  for (const x of ['', '{', '[]', 'null', 7, null]) assert.strictEqual(L.surfOpParse(x), null);
+});
+t('surfApply: put 은 id 기준 upsert, 새 id 는 끝에, 모르는 종류는 버리고 센다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  const put = (parts, extra) => L.surfApply(st, Object.assign({ v: 1, op: 'put', s: 'main', at: 1, parts }, extra || {}));
+  assert.strictEqual(put([stepsPart([{ id: 'build', label: '빌드', state: 'run' }]), { id: 'n1', t: 'note', text: '메모' }], { title: '제목' }), true);
+  assert.deepStrictEqual(st.surfaces[0].parts.map((p) => p.id), ['plan', 'n1']);
+  put([{ id: 'n2', t: 'note', text: '둘' }, { id: 'n1', t: 'note', text: '바뀜' }, { id: 'x', t: 'chart' }]);
+  assert.deepStrictEqual(st.surfaces[0].parts.map((p) => p.id), ['plan', 'n1', 'n2']);
+  assert.strictEqual(st.surfaces[0].parts[1].text, '바뀜');
+  assert.strictEqual(st.surfaces[0].title, '제목');
+  assert.strictEqual(st.dropped, 1);
+});
+t('surfApply: 글자 한도(label 80, note 120, text 300)와 항목 id 중복·잘못된 state', () => {
+  const st = { surfaces: [], dropped: 0 };
+  L.surfApply(st, { op: 'put', s: 'a', parts: [stepsPart([{ id: 'x', label: 'ㄱ'.repeat(100), state: 'ok', note: 'n'.repeat(200) }, { id: 'x', label: 'dup', state: 'ok' }, { id: 'y', label: 'bad', state: 'done' }]), { id: 'n', t: 'note', text: 't'.repeat(400) }] });
+  const [sp, np] = st.surfaces[0].parts;
+  assert.strictEqual(sp.items.length, 1); assert.strictEqual(sp.items[0].label.length, 80); assert.strictEqual(sp.items[0].note.length, 120);
+  assert.strictEqual(np.text.length, 300); assert.strictEqual(st.dropped, 2);
+});
+t('surfApply: patch 는 항목·부품 제목·note 글만 바꾸고 다른 필드는 무시한다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  L.surfApply(st, { op: 'put', s: 'a', parts: [stepsPart([{ id: 'b', label: '빌드', state: 'run' }, { id: 't', label: '시험', state: 'wait' }]), { id: 'n', t: 'note', text: '하나' }] });
+  const ok = L.surfApply(st, { op: 'patch', s: 'a', patches: [{ id: 'plan.b', set: { state: 'ok', note: '3초', t: 'note', id: 'zz' } }, { id: 'plan', set: { title: '새 제목', items: [] } }, { id: 'n', set: { text: '둘' } }] });
+  assert.strictEqual(ok, true);
+  const [sp, np] = st.surfaces[0].parts;
+  assert.deepStrictEqual(sp.items[0], { id: 'b', label: '빌드', state: 'ok', note: '3초' });
+  assert.strictEqual(sp.items[1].state, 'wait'); assert.strictEqual(sp.title, '새 제목'); assert.strictEqual(sp.items.length, 2); assert.strictEqual(np.text, '둘');
+});
+t('surfApply: 실패한 op 는 서피스를 바꾸지 않는다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  L.surfApply(st, { op: 'put', s: 'a', parts: [stepsPart([{ id: 'b', label: '빌드', state: 'run' }])] });
+  const before = JSON.stringify(st.surfaces);
+  assert.strictEqual(L.surfApply(st, { op: 'patch', s: 'nope', patches: [{ id: 'plan.b', set: { state: 'ok' } }] }), false);
+  assert.strictEqual(L.surfApply(st, { op: 'patch', s: 'a', patches: [{ id: 'plan.zz', set: { state: 'ok' } }, { id: 'plan.b', set: { state: 'bogus' } }] }), false);
+  assert.strictEqual(L.surfApply(st, { op: 'put', s: 'a', parts: 'x' }), false);
+  assert.strictEqual(L.surfApply(st, null), false);
+  assert.strictEqual(JSON.stringify(st.surfaces), before);
+});
+t('surfApply: 상한(서피스 8, 부품 40, 항목 40)을 넘으면 버리고 dropped 로 센다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  for (let i = 0; i < 10; i++) L.surfApply(st, { op: 'put', s: 's' + i, title: 'T', parts: [] });
+  assert.strictEqual(st.surfaces.length, 8);
+  assert.strictEqual(st.dropped, 2);
+  const s2 = { surfaces: [], dropped: 0 };
+  L.surfApply(s2, { op: 'put', s: 'a', parts: Array.from({ length: 45 }, (_, i) => ({ id: 'n' + i, t: 'note', text: 'x' })) });
+  assert.strictEqual(s2.surfaces[0].parts.length, 40); assert.strictEqual(s2.dropped, 5);
+  const s3 = { surfaces: [], dropped: 0 };
+  L.surfApply(s3, { op: 'put', s: 'a', parts: [stepsPart(Array.from({ length: 50 }, (_, i) => ({ id: 'i' + i, label: 'L', state: 'wait' })))] });
+  assert.strictEqual(s3.surfaces[0].parts[0].items.length, 40); assert.strictEqual(s3.dropped, 10);
+});
+t('surfBuild: 마지막 hello 뒤 줄 중 시각 창 [since, until) 의 op 만 순서대로 적용한다', () => {
+  const lines = [SJ({ op: 'hello', pid: 9, at: 1 }), SJ({ op: 'put', s: 'old', at: 5, parts: [] }), SJ({ op: 'hello', pid: 9, at: 10 }),
+    SJ({ op: 'put', s: 'a', at: 100, parts: [stepsPart([{ id: 'b', label: '빌드', state: 'run' }])] }),
+    'garbage', SJ({ op: 'patch', s: 'a', at: 200, patches: [{ id: 'plan.b', set: { state: 'ok' } }] }),
+    SJ({ op: 'patch', s: 'a', at: 300, patches: [{ id: 'plan.b', set: { state: 'fail' } }] })];
+  const text = lines.join('\n') + '\n';
+  assert.strictEqual(L.surfBuild(text, 0, 300).surfaces[0].parts[0].items[0].state, 'ok');
+  assert.strictEqual(L.surfBuild(text, 0, 301).surfaces[0].parts[0].items[0].state, 'fail');
+  assert.deepStrictEqual(L.surfBuild(text, 150, 1000).surfaces, [], '창 앞의 put 이 없으면 패치는 실패');
+  assert.deepStrictEqual(L.surfBuild(text, 0, 1000).surfaces.map((x) => x.s), ['a'], 'hello 앞의 old 는 없다');
+  assert.deepStrictEqual(L.surfBuild(null, 0, 9).surfaces, []);
+  assert.strictEqual(L.surfHelloOf(text).pid, 9);
+});
+t('surfFreeze: wait·run 은 unk 로(ok 로 바꾸지 않는다), 원본은 그대로', () => {
+  const snap = { surfaces: [{ s: 'a', title: '', parts: [stepsPart([{ id: 'a', label: 'A', state: 'wait' }, { id: 'b', label: 'B', state: 'run' }, { id: 'c', label: 'C', state: 'ok' }, { id: 'd', label: 'D', state: 'fail' }, { id: 'e', label: 'E', state: 'skip' }]), { id: 'n', t: 'note', text: 'x' }] }], dropped: 3 };
+  const f = L.surfFreeze(snap);
+  assert.deepStrictEqual(f.surfaces[0].parts[0].items.map((i) => i.state), ['unk', 'unk', 'ok', 'fail', 'skip']);
+  assert.deepStrictEqual(snap.surfaces[0].parts[0].items.map((i) => i.state), ['wait', 'run', 'ok', 'fail', 'skip']);
+  assert.strictEqual(f.dropped, 3); assert.strictEqual(f.surfaces[0].parts[1].text, 'x');
+});
+t('살아 있는 화면 연결(원문 검사): 문구 둘 언어, textContent 만, 색 변수만, 개발 모드, 조상 확인, 등록 순서', () => {
+  const src = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8'); const mainSrc = srcText('main.js');
+  for (const k of ['read.live.state.wait', 'read.live.state.run', 'read.live.state.ok', 'read.live.state.fail', 'read.live.state.skip', 'read.live.state.unk', 'read.live.unk']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  const a = src.indexOf('let readLiveSurf ='); const b = src.indexOf('function readBlock('); assert.ok(a > 0 && b > a);
+  const blk = src.slice(a, b); assert.ok(!blk.includes('innerHTML') && !blk.includes('insertAdjacentHTML') && !blk.includes('eval('));
+  const live = css.slice(css.indexOf('.read-live-body{'), css.indexOf('@keyframes read-live-fade')); assert.ok(live.length > 100 && !/#[0-9a-fA-F]{3,6}\b|rgb\(|rgba\(/.test(live), '색은 변수만');
+  assert.ok(/prefers-reduced-motion:reduce\)\{\.read-live-ic\.fade\{animation:none\}/.test(css));
+  assert.ok(mainSrc.includes("TEST_UI === 'readsurflive'") && src.includes("m === 'readsurflive'"));
+  assert.ok(mainSrc.includes('ASK.askAncestorWalk(hello.pid, target)') && mainSrc.includes('O_NOFOLLOW') && mainSrc.includes('SURF_FILE_MAX'));
+  const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
+  assert.ok(html.indexOf('surface-talk.js') < html.indexOf('surface-proto.js') && html.indexOf('surface-proto.js') < html.indexOf('layout.js'));
+});
+t('surfOpsOf: 글에 "hello" 가 든 put 은 경계가 아니다. 모르는 부품만 든 put 은 새 서피스를 만들지 않는다', () => {
+  const lines = [SJ({ op: 'hello', pid: 7 }), SJ({ op: 'put', s: 'main', parts: [{ id: 'a', t: 'steps', items: [{ id: 'b', label: '빌드', state: 'run' }] }] }), SJ({ op: 'put', s: 'main', parts: [{ id: 'n', t: 'note', text: 'hello' }] })];
+  assert.strictEqual(L.surfOpsOf(lines.join('\n')).length, 2);
+  const st = L.surfBuild([L.surfOpParse(SJ({ op: 'put', s: 'x', parts: [{ id: 'q', t: 'bogus' }] }))], 0, Infinity);
+  assert.strictEqual(st.surfaces.length, 0);
+  assert.strictEqual(st.dropped, 1);
 });

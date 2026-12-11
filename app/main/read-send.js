@@ -17,6 +17,7 @@ const SYS = require('./system');
 const OPEN = require('./open-past');
 const KIDS = require('./children');
 const INBOX = require('./inbox-setup');
+const ASK = require('./ask');
 
 // ---- 읽기 화면 입력창: 글을 붙여넣기로 감싸 넣고 Enter 를 보낸다 ----
 // 렌더러의 판단을 믿지 않는다. 순서: 보낸 창·작업 공간 -> 글 정리(L.readCleanSend) -> 세션 검사(L.readCanSend: Claude 가 앞에 있고(포그라운드 이름 허용 목록) 훅의 원래 기록이 idle 이고 그 시각에 assistant 줄이 있고 그 뒤 터미널 입력이 없고 백그라운드 작업이 없고 출력이 조용하고 입력줄이 비어 있을 때만) -> 500ms 빈도 제한 -> 쓰기.
@@ -1074,6 +1075,11 @@ function fakeTalkRes() {
     ].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
+  if (!fakeTalk && TEST_UI === 'readsurflive') { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
+    const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
+    const r = L.talkParse([row(0, 'user', '가상 구역을 점검해 줘.'), row(1, 'assistant', '점검을 마쳤습니다. 가상 구역 두 곳을 확인했습니다.'), row(2, 'user', '이어서 빌드하고 시험까지 돌려 줘.')].join('\n'));
+    fakeTalk = { key: 'fake', items: r.items, more: r.more };
+  }
   if (!fakeTalk && (TEST_UI === 'readlive' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop')) { // readbusy·readstop 도 같은 가짜 대화(작업 중) // 시험 전용: 마지막 항목이 답 없는 질문인 대화(턴 도중). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(1, 'assistant', '## 점검 목록\n\n- 첫째 구역\n- 둘째 구역\n'), row(2, 'user', '둘째 구역의 항목을 하나씩 확인하고 결과를 알려 줘.')].join('\n'));
@@ -1126,6 +1132,93 @@ async function readTalk(w, key) {
     try { const r = await job; return r ? answer(r.key, r.res) : empty; } finally { if (talkInflight.get(w.id) === rec) talkInflight.delete(w.id); }
   } catch { return empty; } // 파일 없음·읽기 실패
 }
+// ---- 살아 있는 읽기 화면(maru-surf/1, docs/specs/live-surface.md): <MARU_APP_SESSION>.surf.jsonl 을 읽어 턴마다 서피스 스냅숏을 만든다 ----
+const SURF_FILE_MAX = 1 << 20;
+const SURF_TURNS_MAX = 20;
+const surfCache = new Map(); // 작업 공간 id -> { sid, mtime, size, tkey, out }
+// 턴 목록: 질문 항목마다 [그 질문 시각, 다음 질문 시각) 의 창과 끝났는지(답변 항목이 있거나 다음 질문이 있음)
+function surfTurnsOf(items) {
+  const turns = []; const us = [];
+  // 턴 경계: 사용자가 쓴 질문만(알림 줄 sys 는 빼고). 앞 턴에 답변이 아직 없으면 끼워 넣은 글로 보고 경계로 삼지 않는다(진행 중인 서피스가 굳지 않게)
+  items.forEach((it, i) => {
+    if (!it || it.role !== 'user' || it.sys || !Number.isFinite(it.at)) return;
+    if (us.length && !items.slice(us[us.length - 1] + 1, i).some((x) => x && x.role === 'assistant')) return;
+    us.push(i);
+  });
+  us.forEach((i, k) => {
+    const j = k + 1 < us.length ? us[k + 1] : items.length;
+    const done = k + 1 < us.length || items.slice(i + 1, j).some((x) => x && x.role === 'assistant');
+    turns.push({ at: items[i].at, since: items[i].at * 1000, until: k + 1 < us.length ? items[j].at * 1000 : Infinity, done });
+  });
+  return turns.slice(-SURF_TURNS_MAX);
+}
+function surfOut(ops, items) {
+  const out = [];
+  for (const t of surfTurnsOf(items)) {
+    let snap = L.surfBuild(ops, t.since, t.until);
+    if (!snap.surfaces.length) continue;
+    if (t.done) snap = L.surfFreeze(snap);
+    out.push({ at: t.at, snap });
+  }
+  return out;
+}
+let fakeSurfT0 = 0;
+function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어낸 op 열을 시간에 맞춰 재생한다. 디스크를 읽지 않는다
+  if (TEST_UI !== 'readsurflive') return [];
+  if (!fakeSurfT0) fakeSurfT0 = Date.now();
+  const el = Date.now() - fakeSurfT0;
+  const us = items.filter((x) => x && x.role === 'user');
+  if (us.length < 2) return [];
+  const u1 = us[0].at * 1000; const u2 = us[1].at * 1000;
+  const put = (s, at, parts, title) => JSON.stringify({ v: 1, op: 'put', s, at, title, parts });
+  const patch = (s, at, patches) => JSON.stringify({ v: 1, op: 'patch', s, at, patches });
+  const steps1 = [{ id: 'build', label: '빌드', state: 'run' }, { id: 'test', label: '시험', state: 'wait' }, { id: 'ship', label: '배포 준비', state: 'wait' }];
+  const lines = [JSON.stringify({ v: 1, op: 'hello', pid: 1, at: u1 }), put('main', u1 + 1000, [{ id: 'plan', t: 'steps', title: '이전 작업', items: steps1 }], '가상 점검'), patch('main', u1 + 2000, [{ id: 'plan.build', set: { state: 'ok', note: '12초' } }, { id: 'plan.test', set: { state: 'run' } }])];
+  const steps2 = [{ id: 'build', label: '빌드', state: 'run' }, { id: 'test', label: '시험', state: 'wait' }, { id: 'lint', label: '문법 검사', state: 'wait' }, { id: 'ship', label: '배포 준비', state: 'wait' }];
+  lines.push(put('main', u2 + 1, [{ id: 'plan', t: 'steps', title: '작업 단계', items: steps2 }, { id: 'n1', t: 'note', text: '시험은 가상 데이터로만 돕니다.' }], '가상 작업'));
+  if (el > 3000) lines.push(patch('main', u2 + 2, [{ id: 'plan.build', set: { state: 'ok', note: '12초' } }, { id: 'plan.test', set: { state: 'run' } }]));
+  if (el > 7000) lines.push(patch('main', u2 + 3, [{ id: 'plan.test', set: { state: 'fail', note: '2개 실패' } }, { id: 'plan.lint', set: { state: 'skip' } }]));
+  return surfOut(L.surfOpsOf(lines.join('\n')), items);
+}
+// @MX:ANCHOR [live-surf-main] 작업 공간의 surf 파일을 안전하게 읽고(링크·소유·크기·pid 조상 확인) 턴마다 스냅숏을 만든다
+// @MX:SPEC docs/specs/live-surface.md
+// @MX:WARN 첫 줄 hello 의 pid 가 그 작업 공간 pty 의 후손일 때만 믿는다
+// @MX:REASON 확인하지 않으면 같은 계정의 다른 프로세스가 쓴 파일이 에이전트가 만든 화면으로 보인다
+async function readSurfOf(w, items) {
+  try {
+    if (!w || !Array.isArray(items) || !items.length) return [];
+    if (FAKE_TALK) return fakeSurfOut(items);
+    if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || !ROOT || !w.term || !L.isSessionId(w.sessionId)) return [];
+    const dir = STATE_DIR(); const file = path.join(dir, w.sessionId + '.surf.jsonl');
+    const ds = await fs.promises.lstat(dir); if (!ds.isDirectory()) return [];
+    const ls = await fs.promises.lstat(file); // 없으면 던진다
+    const me = typeof process.getuid === 'function' ? process.getuid() : null;
+    if (!ls.isFile() || ls.size > SURF_FILE_MAX || (me !== null && ls.uid !== me)) return [];
+    const last = items[items.length - 1];
+    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0);
+    const c = surfCache.get(w.id);
+    if (c && c.sid === w.sessionId && c.mtime === ls.mtimeMs && c.size === ls.size && c.tkey === tkey) return c.out;
+    let text = '';
+    const fh = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    try {
+      const st = await fh.stat();
+      if (!st.isFile() || st.size > SURF_FILE_MAX || (me !== null && st.uid !== me)) return [];
+      text = await fh.readFile({ encoding: 'utf8' });
+    } finally { try { await fh.close(); } catch { /* 무시 */ } }
+    const hello = L.surfHelloOf(text);
+    let out = [];
+    if (hello) {
+      const target = w.term.pid; const vk = hello.pid + ':' + hello.at;
+      const v = w.surfVerify;
+      let ok;
+      if (v && v.key === vk && v.target === target) ok = v.ok;
+      else { ok = await ASK.askAncestorWalk(hello.pid, target); w.surfVerify = { key: vk, target, ok }; } // hello 마다 한 번만 확인한다
+      if (ok) out = surfOut(L.surfOpsOf(text), items);
+    }
+    if (wss.get(w.id) === w) surfCache.set(w.id, { sid: w.sessionId, mtime: ls.mtimeMs, size: ls.size, tkey, out });
+    return out;
+  } catch { return []; } // 파일 없음·읽기 실패
+}
 // @MX:ANCHOR [read-talk-get] 기록 파일을 읽어 렌더러에 넘긴다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('talk:get', async (e, arg) => {
@@ -1144,7 +1237,12 @@ ipcMain.handle('talk:get', async (e, arg) => {
     const last = items && items.length ? items[items.length - 1] : null;
     if (last && last.role === 'user' && Number.isFinite(last.at)) live = ST.readLiveReactOf(w, last.at * 1000);
   } catch { live = ''; }
-  return { ...res, ctx, git, model, live };
+  let surf = []; // 살아 있는 화면: 대화가 그대로(same)여도 표 위의 항목으로 매번 만든다(파일 mtime·크기로 캐시)
+  try {
+    const c = talkCache.get(w.id); const items = Array.isArray(res.items) ? res.items : (c && c.key === res.key ? c.res.items : (FAKE_TALK && fakeTalk ? fakeTalk.items : null));
+    if (items) surf = await readSurfOf(w, items);
+  } catch { surf = []; }
+  return { ...res, ctx, git, model, live, surf };
 });
 // ---- 사용자 말풍선의 그림(읽기 화면): 훅 기록이 가리키는 대화 기록(.jsonl)에서 그림 n 을 찾아 PNG data: 글로 돌려준다 ----
 // 렌더러는 작업 공간 id·그림 번호·말풍선 시각·크기 종류만 준다(경로는 받지 않는다). 대화 기록은 ~/.claude/projects 아래의 보통 .jsonl 파일일 때만 읽는다

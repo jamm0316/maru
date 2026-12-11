@@ -403,6 +403,8 @@
   let readFillSig = ''; let readFillBusy = false; const readOnSent = new Map(); // 채울 글 띠: 그린 내용의 표지 / 채우기·버리기 요청 중 / main 에 알린 읽기 화면 켜짐(작업 공간 id -> 불리언)
   let readKey = ''; let readSeq = 0; let readFetching = false; let readLoaded = false; let readItems = []; let readLive = ''; let readMarks = []; let readMore = false; let readForceBottom = true;
   const readExpanded = new Set(); // 펼쳐 둔 긴 질문(at:글 해시)
+  // 작업 공간별로 받아 둔 대화(reading-view R53): 떠날 때 맡기고, 돌아오면 같은 틱에 그린 뒤 바뀐 것만 받는다. 비우고 다시 받으면 그 사이 칼럼이 비어 깜빡인다
+  const readSnaps = new Map(); let readHead = null; // 작업 공간 id -> 받아 둔 기록 / 지금 머리줄에 그린 사용량·브랜치·모델
   const readNoteOpen = new Set(); // 펼쳐 둔 알림 줄(at:글 해시, R37)
   let readTail = true; let readTailAt = null; // 끝 따라가기: 작업 공간에 들어온 뒤 사용자가 위로 올리기 전까지 참. 높이가 늦게 늘면 맨 아래를 다시 맞춘다 / 마지막으로 맞춘 자리({ top, h })
   let readSaved = null; // 읽기 영역을 숨기기 직전의 스크롤({ id, near, top }). 다시 보일 때 되돌린다(숨은 동안은 스크롤 값이 0 이 된다)
@@ -577,11 +579,22 @@
     readGitEl.title = txt + ' — ' + T('read.git.title', { detached: v.detached ? T('read.git.detached') : '' });
     readGitEl.hidden = false;
   }
-  function readReset() { renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readKey = ''; readItems = []; readLive = ''; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); startSync(); }
+  function readReset() { readHead = null; renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readFetching = false; readKey = ''; readItems = []; readLive = ''; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); startSync(); }
   const readNearBottom = () => readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 80;
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
   readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });
+  function readSnapSave(id) { if (id && readLoaded) readSnaps.set(id, { key: readKey, items: readItems, marks: readMarks, more: readMore, live: readLive, head: readHead, exp: [...readExpanded], notes: [...readNoteOpen], act: { key: readActKey, items: readActItems, more: readActMore, sum: readActSumKey } }); } // 활동 기록도 맡긴다: 끝난 턴의 요약 칸과 작업 중 상자가 돌아올 때 비지 않게
+  function readSnapLoad(id) { // readReset 바로 뒤에 부른다. 맡겨 둔 것이 있으면 참
+    const s = id ? readSnaps.get(id) : null; if (!s) return false;
+    readKey = s.key; readItems = s.items; readMarks = s.marks; readMore = s.more; readLive = s.live; readLoaded = true; readActQ = Lib.readLastQKey(s.items);
+    readActKey = s.act.key; readActItems = s.act.items; readActMore = s.act.more; readActSumKey = s.act.sum; // readActClear 가 세대를 올린 뒤라 떠나기 전의 늦은 답은 버려진다
+    for (const k of s.exp) readExpanded.add(k);
+    for (const k of s.notes) readNoteOpen.add(k);
+    if (s.head) { readHead = s.head; renderReadCtx(s.head.ctx); renderReadGit(s.head.git); renderReadModel(s.head.model); }
+    return true;
+  }
+  function readSnapPrune(ids) { for (const k of [...readSnaps.keys()]) if (!ids.has(k)) readSnaps.delete(k); } // 닫힌 작업 공간의 것은 버린다
   const readTailNow = () => ({ top: readBody.scrollTop, h: readBody.scrollHeight, ch: readBody.clientHeight });
   function readTailPin() { if (readEl.hidden) return; readBody.scrollTop = readBody.scrollHeight; readTailAt = readTailNow(); }
   readBody.addEventListener('scroll', () => { // 사용자가 위로 올리면(휠·키보드·스크롤 막대) 끝 따라가기를 푼다. 판정은 Lib.readTailStep
@@ -1061,7 +1074,8 @@
   function applyReadLayout() { // 멱등: 켜짐·상세·창 폭·터미널 접힘이 바뀔 때마다 부른다
     const id = activeId; const st = id ? readSt(id) : null; const wantOn = !!st && st.on === true;
     const idChanged = id !== readCurId; const wasFolded = readTermFolded;
-    if (idChanged || wantOn !== readCurOn) { if (idChanged) { readDraftSwap(readCurId, id); readMenuHide(); } readCurId = id; readCurOn = wantOn; readTermOver = false; readReset(); if (wantOn) readTick(); } //작업 공간이 바뀌었거나 켜고 꺼졌다: 받아 둔 것을 비우고 새로 받는다
+    let snapBack = false; // 맡겨 둔 기록을 되살렸다: 이 함수 끝(배치를 맞춘 뒤)에서 같은 틱에 그린다
+    if (idChanged || wantOn !== readCurOn) { if (readCurOn) readSnapSave(readCurId); if (idChanged) { readDraftSwap(readCurId, id); readMenuHide(); } readCurId = id; readCurOn = wantOn; readTermOver = false; readReset(); if (wantOn) { snapBack = readSnapLoad(id); readTick(); } } // 작업 공간이 바뀌었거나 켜고 꺼졌다: 지금 것을 맡기고 비운 뒤, 맡겨 둔 것이 있으면 바로 그리고 바뀐 것만 새로 받는다
     const on = wantOn && !detailOpen; const narrow = true; // 새 배치: 읽기 화면과 터미널은 가운데 대화 칼럼 한 자리를 번갈아 쓴다(터미널은 접힌 띠 + 「터미널 열기」로 칼럼을 덮는다)
     if (!on || !narrow) readTermOver = false;
     readNotify(); // 켜고 끌 때·활성 작업 공간이 바뀔 때·터미널이 읽기 영역을 덮거나 걷힐 때 main 에 알린다(덮힌 동안은 거짓: 띠가 가려지므로 터미널에 쓰는 동작으로 돌아간다)
@@ -1087,6 +1101,7 @@
     }
     const sig = [on, railed, over, eff, narrow, side].join();
     if (sig !== readSig) { readSig = sig; requestAnimationFrame(() => { placeReadHandle(); doFit(); readFoldPass(); }); } // 터미널 크기가 바뀌었다: xterm 을 다시 맞춘다(접힌 동안은 doFitNow 가 막는다)
+    if (snapBack) { readRender(); renderReadStatus(); } // 빈 칼럼이 한 번도 그려지지 않게 비운 틱 안에서 다시 채운다
   }
   window.addEventListener('resize', () => {
     readResizing = true; clearTimeout(readResizeTimer); readResizeTimer = setTimeout(() => { readResizing = false; readFoldPass(); }, 150); // 크기를 바꾸는 동안은 질문 접힘을 재지 않고 멈춘 뒤 한 번만 잰다
