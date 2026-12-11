@@ -1397,12 +1397,33 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-act-row.is-err .read-act-s{color:var(--ink)}
 .read-act-sumd .read-act-s{white-space:normal;overflow-wrap:anywhere}
 .read-act-ms{color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;opacity:.75}
-/* 터미널 미리보기: 점선 상자 대신 세로선 아래의 흐린 글. 위쪽이 옅어지며 사라진다 */
-.read-peek{margin-left:5px;padding:2px 0 2px 15px;border-left:1px solid var(--line);min-width:0}
-.read-peek[hidden]{display:none}
-.read-peek-l{display:flex;align-items:center;gap:6px;margin:0 0 4px;font-size:11px;color:var(--mute)}
-.read-peek-l::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--soft);animation:pulse 1.4s ease-in-out infinite}
-.read-peek-pre{margin:0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--box) 50%,transparent);font:11.5px/1.55 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute);white-space:pre;overflow:hidden;text-overflow:clip;-webkit-mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px);mask-image:linear-gradient(to bottom,transparent 0,var(--ink) 28px)}
+.read-act-n,.read-act-quiet{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read-act-n:not(:empty)::before,.read-act-quiet:not(:empty)::before{content:"·";margin-right:8px;color:var(--line2)}
+.read-act-long{margin:0;font-size:12px;color:var(--soft)}
+.read-act-long[hidden]{display:none}
+/* 조립 골격: 터미널 글 대신 화면이 한 칸씩 짜이는 모양. 신호가 올 때만 블록이 놓인다(색은 바탕 사다리만) */
+.read-build{position:relative;margin-left:5px;padding:4px 0 4px 15px;border-left:1px solid var(--line);max-width:320px;overflow:hidden;display:flex;flex-direction:column;gap:8px;transition:opacity 400ms ease}
+.read-build[hidden]{display:none}
+.read-build-row{display:flex;gap:6px;min-width:0}
+.read-build-row.r-lines{flex-direction:column;gap:6px}
+.read-build-b{background:var(--box);border-radius:4px;opacity:0;transform:translateY(4px) scaleX(.7);transform-origin:left}
+.read-build-b.on{opacity:1;transform:none;background:var(--box2);transition:opacity 240ms cubic-bezier(.2,.8,.2,1),transform 240ms cubic-bezier(.2,.8,.2,1)}
+.read-build-b.new{box-shadow:inset 0 0 0 1px var(--line2)}
+.r-title .read-build-b{width:55%;height:8px}
+.r-tiles .read-build-b{flex:1 1 0;height:26px}
+.r-lines .read-build-b{height:5px}
+.r-lines .b4{width:100%}
+.r-lines .b5{width:92%}
+.r-lines .b6{width:78%}
+.r-lines .b7{width:60%}
+.read-build::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;opacity:0;pointer-events:none;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--ink) 6%,transparent),transparent)}
+.read-build.sweep::after{opacity:1;animation:read-build-sweep 900ms ease-in-out 1}
+.read-build.quiet{opacity:.5}
+.read-build.quiet::after{animation:none;opacity:0}
+@keyframes read-build-sweep{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.read-live-in{animation:read-live-in 320ms cubic-bezier(.2,.8,.2,1)}
+@keyframes read-live-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.read-build,.read-build-b,.read-build-b.on{transition:none}.read-build-b.on{opacity:1;transform:none}.read-build.sweep::after{animation:none;opacity:0}.read-live-in{animation:none}}
 .read-act-sumwrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0;max-width:100%}
 .read-act-sum{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;cursor:pointer}
 .read-act-sum:hover{color:var(--soft)}

@@ -10,7 +10,7 @@ const { pathToFileURL } = require('url');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf, readLiveReactOf,
+  safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf, readLiveReactOf, readSignalAtOf,
   readAgentState, wsState, pasteDirReady, pasteForget, pasteForgetWs, cleanOldStateFiles, cleanOldPastes, memDir, loadProjState, loadProjUi, recomputeProjects,
   fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper,
   panels
@@ -391,6 +391,26 @@ function readLiveReactOf(w, sinceMs) {
     return react;
   } catch { return ''; }
 }
+// 작업 중 칸의 마지막 신호(reading-view.md R33): 훅 기록이 가리키는 대화 기록(transcript)의 mtime(ms). stat 만 하고 읽지 않는다. 모르면 0
+function readSignalAtOf(w) {
+  if (!w || !w.term) return 0;
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return 0; // 개발용·스모크 모드는 디스크를 읽지 않는다
+  try {
+    const rec = readAgentState(w); const tp = rec && rec.transcript ? rec.transcript : (w.lastTranscript || null);
+    if (!tp) return 0;
+    const projDir = path.join(SYS.claudeDir(), 'projects'); const c = signalRealCache.get(w.id);
+    let real;
+    if (c && c.tp === tp && c.projDir === projDir) real = c.real; // 같은 경로면 realpath 를 다시 풀지 않는다(1초마다 두 번 하지 않게)
+    else {
+      real = fs.realpathSync(tp);
+      if (!L.pathInside(real, fs.realpathSync(projDir)) || !real.endsWith('.jsonl')) { signalRealCache.delete(w.id); return 0; }
+      signalRealCache.set(w.id, { tp, projDir, real });
+    }
+    const st = fs.statSync(real);
+    return st.isFile() && Number.isFinite(st.mtimeMs) ? Math.floor(st.mtimeMs) : 0;
+  } catch { signalRealCache.delete(w.id); return 0; } // 파일이 사라졌거나 못 읽으면 캐시를 버리고 다음에 다시 푼다
+}
+const signalRealCache = new Map(); // 작업 공간 id -> { tp, projDir, real }
 // 읽기 화면의 모델 표시(reading-view.md R29): 훅 기록의 model 값 -> 훅 기록이 가리키는 대화 기록(transcript)의 마지막 답변 모델 순으로 쓴다. 실제 훅 기록(Stop·UserPromptSubmit)에는 model 이 없어 둘째 길이 주로 쓰인다. 프로젝트 설정값은 쓰지 않는다. 둘 다 없으면 이 pty 에서 마지막으로 본 값을 쓴다(pty 를 새로 띄우면 지운다)
 function readModelOf(w) {
   if (!w || !w.term) return '';

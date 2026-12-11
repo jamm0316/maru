@@ -1375,6 +1375,56 @@ function actLiveFrom(items, conv) {
   for (const it of mine) if (lo === null || it.at < lo) lo = it.at;
   return lo;
 }
+// 작업 중 칸의 조립 골격(.read-build)이 어느 단계인가(reading-view.md R33). 경계를 넘을 때만 화면 클래스를 바꾸게 값만 돌려준다.
+//   o = { now, turnAt(턴 시작 ms, 모르면 null), lastSignalAt(마지막 신호 ms, 모르면 0), running(끝나지 않은 도구가 있는가) }
+//   long: 턴이 30초를 넘었다(머리에 시간·도구 수). quiet: 도는 도구가 없고 신호가 15초 넘게 없다. quietLong: 2분 넘게 없다. quietSec: 조용한 지 몇 초(조용하지 않으면 0)
+// @MX:ANCHOR [act-build-phase] 골격의 단계 판정(30초·15초·2분, 도는 도구가 있으면 조용함 아님)
+// @MX:SPEC docs/specs/reading-view.md
+const BUILD_LONG_MS = 30000; const BUILD_QUIET_MS = 15000; const BUILD_QUIET_LONG_MS = 120000; const BUILD_BLOCKS = 8;
+function buildPhase(o) {
+  const no = { long: false, quiet: false, quietLong: false, quietSec: 0 };
+  if (!o || typeof o !== 'object' || !Number.isFinite(o.now)) return no;
+  const long = Number.isFinite(o.turnAt) && o.now - o.turnAt > BUILD_LONG_MS;
+  const sig = Number.isFinite(o.lastSignalAt) && o.lastSignalAt > 0 ? o.lastSignalAt : 0;
+  const idle = sig > 0 ? o.now - sig : 0;
+  const quiet = o.running !== true && sig > 0 && idle > BUILD_QUIET_MS;
+  return { long, quiet, quietLong: quiet && idle > BUILD_QUIET_LONG_MS, quietSec: quiet ? Math.floor(idle / 1000) : 0 };
+}
+// 신호가 왔을 때 골격을 어떻게 바꿀지. on = 지금 차 있는 블록 수. 덜 찼으면 다음 블록 하나, 다 찼으면 훑기 한 번
+function buildStep(on) {
+  const n = Number.isInteger(on) && on >= 0 ? Math.min(on, BUILD_BLOCKS) : 0;
+  return n < BUILD_BLOCKS ? { on: n + 1, idx: n, sweep: false } : { on: BUILD_BLOCKS, idx: -1, sweep: true };
+}
+// 끝난 도구가 몇 개인가와 도는 도구가 있는지, 마지막 신호 시각(ms)을 활동 항목들에서 구한다. items: actParse 항목(at ms, done, ms)
+function buildItemsInfo(items) {
+  let done = 0; let running = false; let last = 0;
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || !Number.isFinite(it.at)) continue;
+    let end = it.at;
+    if (it.done) { done++; if (Number.isFinite(it.ms) && it.ms > 0) end = it.at + it.ms; } else running = true;
+    if (end > last) last = end;
+  }
+  return { done, running, last };
+}
+// 신호 기준값 접기. 작업 공간을 옮기면 st 를 새로 만들고(buildSigFold(null)), 처음 받은 값은 기준선으로만 삼는다(n 이 늘지 않는다). 그 뒤 값이 바뀔 때만 n 이 는다
+function buildSigFold(st, v) {
+  const s = st && typeof st === 'object' ? st : { v: null, base: false, n: 0 };
+  if (v === undefined || v === null || (typeof v === 'number' && !Number.isFinite(v))) return s;
+  if (!s.base) return { v, base: true, n: 0 };
+  return v !== s.v ? { v, base: true, n: s.n + 1 } : s;
+}
+// 지금 진행 중인 턴에 살아 있는 서피스가 있는가. 마지막 항목이 답변이면 답변 뒤에 다시 일하는 중이라 이전 턴 서피스는 치지 않는다. surfAts = 서피스가 있는 턴들의 질문 시각
+function buildHasSurf(items, surfAts) {
+  const arr = Array.isArray(items) ? items : []; const last = arr[arr.length - 1];
+  if (!last || last.role === 'assistant' || !Array.isArray(surfAts)) return false;
+  for (let i = arr.length - 1; i >= 0; i--) { const x = arr[i]; if (x && x.role === 'user' && Number.isFinite(x.at)) return surfAts.includes(x.at); }
+  return false;
+}
+// 스크린 리더에 알릴 단계: 0 없음(숨김 포함) 1 오래 걸림(도구 수) 2 조용함 3 아주 오래. 바뀔 때만 글을 바꾸게 한다(시간은 넣지 않는다)
+function buildStage(ph, hide) {
+  if (hide || !ph) return 0;
+  return ph.quietLong ? 3 : ph.quiet ? 2 : ph.long ? 1 : 0;
+}
 // 대화 끝에 어떤 요약을 낼지. last = 대화의 마지막 항목, live = 작업 중 상자가 보이는가.
 //   'none'    상자가 보이는 동안은 요약을 내지 않는다(같은 활동이 두 번 보이지 않게). 항목이 없을 때도.
 //   'turn'    마지막 항목이 답변이다: 그 턴의 요약.
@@ -1857,7 +1907,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildStep, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, BUILD_BLOCKS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,

@@ -603,16 +603,23 @@
     const now = readTailNow(); const step = Lib.readTailStep(readTailAt, now);
     if (step === 'release') { readTail = false; readTailAt = null; readSentUntil = 0; } else if (step === 'pin') readTailPin(); else if (step === 'keep') readTailAt = now;
   }, { passive: true });
-  // ---- 턴 도중의 실시간 표시(3부): 활동 상자(.read-act)·터미널 미리보기(.read-peek)·턴이 끝난 뒤의 한 줄 요약(.read-act-sum). 글은 모두 el()·textContent 로만 넣는다 ----
+  // ---- 턴 도중의 실시간 표시(3부): 활동 상자(.read-act)·조립 골격(.read-build)·턴이 끝난 뒤의 한 줄 요약(.read-act-sum). 글은 모두 el()·textContent 로만 넣는다 ----
   const READ_ACT_KINDS = ['cmd', 'read', 'edit', 'find', 'web', 'agent'];
   let readActKey = ''; let readActItems = []; let readActMore = 0; let readActFetching = false; let readActSumKey = null; // 받아 둔 활동 기록 / 요약용으로 한 번 받은 대화 key
   let readActOpen = false; let readSumOpen = false; let readActSig = ''; // 앞의 활동을 펼쳤나(상자) / 요약을 펼쳤나 / 그린 줄 목록의 표지
-  let readPeekTimer = null; let readPeekTxt = '';
   const readActEl = el('div', 'read-act'); readActEl.hidden = true; readActEl.setAttribute('role', 'group');
   const readActT = el('span', 'read-act-t'); const readActEl2 = el('span', 'read-act-el'); const readActRows = el('div', 'read-act-rows-host');
-  const readPeekEl = el('div', 'read-peek'); readPeekEl.hidden = true; const readPeekPre = el('pre', 'read-peek-pre'); readPeekPre.setAttribute('aria-hidden', 'true');
-  readActEl.append(el('div', 'read-act-head', ''), readActRows, readPeekEl); readActEl.firstChild.append(readActT, readActEl2);
-  readPeekEl.append(el('p', 'read-peek-l'), readPeekPre);
+  const readActN = el('span', 'read-act-n'); const readActQuiet = el('span', 'read-act-quiet'); const readActLong = el('p', 'read-act-long'); readActLong.hidden = true; // 도구 수(30초 넘으면) / 마지막 활동 / 오래 걸림 안내
+  const readBuildSr = el('span', 'sr-only'); readBuildSr.setAttribute('aria-live', 'polite'); readBuildSr.setAttribute('aria-atomic', 'true'); // 단계 문구(도구 N번·조용함·오래 걸림)가 바뀔 때만 글을 바꾼다. 매초 바뀌는 「N초 전」·시간은 넣지 않는다
+  // @MX:ANCHOR [read-build] 작업 중 칸의 조립 골격: 블록 8개를 한 번 만들고 신호가 올 때만 클래스를 바꾼다(거짓 활동 금지, reading-view.md R33)
+  // @MX:SPEC docs/specs/reading-view.md
+  const readBuildEl = el('div', 'read-build'); readBuildEl.setAttribute('aria-hidden', 'true'); const readBuildBlocks = [];
+  { const row = (cls, n) => { const r = el('div', 'read-build-row ' + cls); for (let i = 0; i < n; i++) { const b = el('div', 'read-build-b b' + readBuildBlocks.length); readBuildBlocks.push(b); r.append(b); } readBuildEl.append(r); }; row('r-title', 1); row('r-tiles', 3); row('r-lines', 4); }
+  for (const ev of ['animationend', 'animationcancel']) readBuildEl.addEventListener(ev, () => readBuildEl.classList.remove('sweep')); // 훑는 빛(::after)이 끝나거나 취소되면 뗀다
+  let readActFold = Lib.buildSigFold(null); let readLiveFold = Lib.buildSigFold(null); // 신호 기준값(작업 공간을 옮길 때 새로 잡는다. 처음 받은 값은 기준선일 뿐 신호가 아니다)
+  let readActLastSignal = 0; let readLiveChangedAt = 0; // main 이 stat 으로 알린 대화 기록의 마지막 변화(ms) / 살아 있는 서피스가 마지막으로 바뀐 시각(ms, readLiveSet 이 적는다)
+  let readBuildOn = 0; let readBuildSig = null; let readBuildTurn = null; let readBuildNewTimer = null; let readBuildPhaseKey = ''; let readBuildSeenAt = 0; // 차 있는 블록 수 / 지난 신호 서명 / 어느 턴의 골격인가 / .new 를 떼는 타이머 / 지난 단계 / 신호를 처음 본 시각
+  readActEl.append(el('div', 'read-act-head', ''), readActLong, readActRows, readBuildEl, readBuildSr); readActEl.firstChild.append(readActT, readActEl2, readActN, readActQuiet);
   readList.after(readActEl);
   // ---- 작업 중인 에이전트(R44): 활동 상자 아래 한 줄 머리 + 에이전트마다 한 줄(이름·종류·지금 하는 일·지난 시간). 세션이 쉬어도 백그라운드 에이전트가 돌면 보인다 ----
   const readBgEl = el('div', 'read-bg'); readBgEl.hidden = true; readBgEl.setAttribute('role', 'group');
@@ -656,7 +663,7 @@
   function readFollow(fn) { const near = !readEl.hidden && readNearBottom(); const h0 = readBody.scrollHeight; fn(); if (near && !readEl.hidden && readBody.scrollHeight !== h0) readBody.scrollTop = readBody.scrollHeight; } // 맨 아래 근처를 보고 있을 때만 자란 만큼 따라간다(위로 올려 읽는 중이면 건드리지 않는다)
   const readActDurText = (ms) => { const d = Lib.actDur(ms); return T(d.key, d.params); };
   let readActQ = ''; let readActGen = 0; // 대화의 마지막 질문 시각(바뀌면 받아 둔 활동을 비운다) / 받기 세대(비운 뒤 늦게 온 옛 응답을 버린다)
-  function readActClear() { readActGen++; readActQ = ''; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActOpen = false; readSumOpen = false; readActSig = ''; readPeekTxt = ''; readActRows.replaceChildren(); readActEl.hidden = true; readPeekEl.hidden = true; readPeekPre.textContent = ''; }
+  function readActClear() { readActGen++; readActQ = ''; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActOpen = false; readSumOpen = false; readActSig = ''; readActRows.replaceChildren(); readActEl.hidden = true; readBuildReset(); readActLastSignal = 0; readLiveChangedAt = 0; readActFold = Lib.buildSigFold(null); readLiveFold = Lib.buildSigFold(null); }
   function readActLive() { // 활동 상자를 보이는가: 읽기 화면이 켜져 있고 세션이 작업 중·답 대기. 마지막 항목이 답변이어도 보인다(답변 뒤에 질문 없이 다시 일한다). 판정은 Lib.actLiveShow
     if (!readCurOn || detailOpen || !readItems.length) return false;
     return Lib.actLiveShow(readItems, readUx(), Date.now());
@@ -687,15 +694,15 @@
     if (readActEl.hidden) return;
     { const from = Lib.actLiveFrom(readActItems, readItems); const t = from === null ? '' : readActDurText(Math.max(0, Date.now() - from)); if (readActEl2.textContent !== t) readActEl2.textContent = t; } // 머리의 지난 시간: 마지막 항목이 질문이면 질문부터, 답변이면 그 뒤 첫 활동부터 센다(모르면 비운다)
     for (const n of readActEl.querySelectorAll('.read-act-ms[data-at]')) { const at = Number(n.dataset.at); if (Number.isFinite(at)) { const t = readActDurText(Date.now() - at); if (n.textContent !== t) n.textContent = t; } }
+    readBuildTick();
   }
   function readActRender(follow) { // 멱등. 보일 때만 그리고, 줄 목록은 활동 key·펼침이 바뀔 때만 다시 만든다
     const live = readActLive(); const ux = readUx();
     const apply = () => {
-      if (!live) { const was = !readActEl.hidden; if (was) { readActEl.hidden = true; readActSig = ''; } readActOpen = false; if (was) readSumRefresh(); return; } // 상자가 꺼지는 순간 요약 칸을 다시 만든다(턴이 끝났는데 대화 key 가 그대로면 다시 그리지 않으므로)
+      if (!live) { const was = !readActEl.hidden; if (was) { readActEl.hidden = true; readActSig = ''; readBuildReset(); } readActOpen = false; if (was) readSumRefresh(); return; } // 상자가 꺼지는 순간 요약 칸을 다시 만든다(턴이 끝났는데 대화 key 가 그대로면 다시 그리지 않으므로)
       const shown = readActEl.hidden; readActEl.hidden = false; readActEl.setAttribute('aria-label', T('read.act.aria'));
       if (shown) readSumRefresh(); // 상자가 켜지는 순간에도 요약 칸을 다시 만든다(답변 뒤에 다시 일할 때 그 답변의 요약 줄을 거둔다)
       const tt = T('read.act.busy'); if (readActT.textContent !== tt) readActT.textContent = tt; // 답 대기일 때도 머리는 "작업 중"이다(답 대기 안내는 아래 상태 줄 하나만)
-      readPeekEl.firstChild.textContent = T('read.peek');
       const mine = readActLiveItems(); const sig = readActKey + '|' + mine.length + '|' + (readActOpen ? 1 : 0) + '|' + readActMore + '|' + lang;
       if (sig !== readActSig) {
         readActSig = sig; readActRows.replaceChildren();
@@ -711,6 +718,7 @@
     try { res = await window.maru.actGet(id, readActKey); } catch (x) { res = null; } finally { if (gen === readActGen) readActFetching = false; }
     if (my !== readSeq || gen !== readActGen || id !== activeId || !readCurOn) return;
     if (!res || typeof res !== 'object' || typeof res.key !== 'string') return;
+    if (Number.isFinite(res.lastSignalAt) && res.lastSignalAt >= 0) { readActLastSignal = res.lastSignalAt; readActFold = Lib.buildSigFold(readActFold, res.lastSignalAt); } // 처음 받은 값은 기준선
     if (!readActLive()) readActSumKey = forKey; // 요약용으로는 대화 key 마다 한 번만 받는다(턴이 끝난 뒤에는 활동이 바뀌지 않는다)
     if (res.same === true || !Array.isArray(res.items)) return;
     readActKey = res.key; readActItems = res.items; readActMore = Number.isInteger(res.more) && res.more > 0 ? res.more : 0;
@@ -747,18 +755,49 @@
     readActClock();
     readBgFetch();
   }
-  function readPeekWant() { return readCurOn && !readEl.hidden && readTermFolded && !readActEl.hidden; } // 터미널이 띠로 접혔고(좁은 창에서 터미널이 덮은 동안은 읽기 영역이 숨는다) 활동 상자가 보일 때만
-  function readPeekTick() {
-    if (!readPeekWant()) { readPeekSync(); return; }
-    let lines = []; const e = terms.get(readCurId);
-    if (e && e.term) { try { const term = e.term; lines = Lib.termPeek({ lines: termScreenLines(term), cursorY: term.buffer.active.cursorY, rows: term.rows }, 8).lines; } catch (x) { lines = []; } }
-    const txt = lines.join('\n'); if (txt === readPeekTxt) return; // 같으면 DOM 을 건드리지 않는다
-    readPeekTxt = txt; readFollow(() => { readPeekPre.textContent = txt; readPeekEl.hidden = txt === '' || !readMenuEl.hidden; });
+  // ---- 조립 골격(.read-build, R33): 터미널 글을 그리지 않는다. 일이 실제로 움직였다는 신호가 올 때만 블록이 하나씩 놓인다 ----
+  function readBuildReset() { // 턴이 바뀌거나 상자가 꺼질 때: 블록·단계·글을 처음으로
+    if (readBuildNewTimer) { clearTimeout(readBuildNewTimer); readBuildNewTimer = null; }
+    readBuildOn = 0; readBuildSig = null; readBuildTurn = null; readBuildPhaseKey = '';
+    for (const b of readBuildBlocks) b.classList.remove('on', 'new');
+    readBuildEl.classList.remove('sweep', 'quiet', 'long'); readBuildEl.hidden = false;
+    readActN.textContent = ''; readActQuiet.textContent = ''; readActLong.hidden = true; readBuildSr.textContent = '';
   }
-  function readPeekSync() { // 타이머를 켜고 끈다. renderReadStatus·applyReadLayout 이 지나갈 때마다 부른다
-    if (readPeekWant()) { if (!readPeekTimer) { readPeekTimer = setInterval(readPeekTick, 500); readPeekTick(); } return; }
-    if (readPeekTimer) { clearInterval(readPeekTimer); readPeekTimer = null; }
-    if (readPeekTxt !== '' || !readPeekEl.hidden) { readPeekTxt = ''; readPeekPre.textContent = ''; readPeekEl.hidden = true; }
+  function readBuildSignal() { // 신호가 왔다: 덜 찬 블록 하나(.on.new) 또는 다 찼으면 훑기 한 번. 훑기는 이미 돌고 있거나 조용하거나 숨었거나 움직임을 줄인 설정이면 하지 않는다
+    const st = Lib.buildStep(readBuildOn); const calmMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (st.sweep) { if (!calmMotion && !readBuildEl.hidden && !readBuildEl.classList.contains('quiet') && !readBuildEl.classList.contains('sweep')) readBuildEl.classList.add('sweep'); return; }
+    for (const b of readBuildBlocks) b.classList.remove('new');
+    const b = readBuildBlocks[st.idx]; b.classList.add('on'); if (!calmMotion) b.classList.add('new'); readBuildOn = st.on;
+    if (readBuildNewTimer) clearTimeout(readBuildNewTimer);
+    readBuildNewTimer = setTimeout(() => { readBuildNewTimer = null; b.classList.remove('new'); }, 600);
+  }
+  function readBuildTick() { // 활동 상자가 보일 때 매초와 활동을 받을 때마다. 블록은 신호 서명이 바뀔 때만 건드리고, 매초는 글자만 바꾼다
+    if (readActEl.hidden) return;
+    const last = readItems[readItems.length - 1]; const tk = last ? String(last.role) + ':' + String(last.at) : '';
+    if (tk !== readBuildTurn) { readBuildReset(); readBuildTurn = tk; }
+    const mine = readActLiveItems(); const info = Lib.buildItemsInfo(mine); const now = Date.now();
+    const from = Lib.actLiveFrom(readActItems, readItems); const base = from !== null ? from : (last && Number.isFinite(last.at) ? last.at * 1000 : 0);
+    const hasSurf = Lib.buildHasSurf(readItems, readLiveSurf.map((x) => x.at)); // 지금 진행 중인 턴에 살아 있는 서피스가 있으면 진짜 화면이 그 자리에서 짜인다(마지막이 답변이면 이전 턴 것은 치지 않는다)
+    const calm = readUx() === 'waiting' || readSessSrc() === 'precompact'; // 권한·질문 대기와 압축 중에는 골격도 조용함 글도 내지 않는다
+    const sigAt = Math.max(base, info.last, readActLastSignal >= base ? readActLastSignal : 0, readLiveChangedAt >= base ? readLiveChangedAt : 0);
+    const sig = [mine.length, info.done, readActFold.n, readLiveFold.n].join('|'); // 기준선을 지난 뒤의 변화만 센다
+    if (readBuildSig === null) { // 처음 본 상태: 이미 있는 활동만큼 조용히 채운다
+      readBuildSig = sig; for (let i = 0; i < Math.min(mine.length, Lib.BUILD_BLOCKS); i++) { readBuildBlocks[i].classList.add('on'); readBuildOn = i + 1; }
+    } else if (sig !== readBuildSig) { readBuildSig = sig; readBuildSignal(); }
+    const ph = calm ? { long: false, quiet: false, quietLong: false, quietSec: 0 } : Lib.buildPhase({ now, turnAt: from !== null ? from : (base || null), lastSignalAt: sigAt, running: info.running });
+    const hide = calm || hasSurf; const key = [hide ? 1 : 0, ph.long ? 1 : 0, ph.quiet ? 1 : 0, ph.quietLong ? 1 : 0, lang].join('');
+    if (key !== readBuildPhaseKey) { // 단계의 경계를 넘을 때만 클래스와 줄을 바꾼다
+      readBuildPhaseKey = key;
+      readFollow(() => {
+        readBuildEl.hidden = hide; if (hide) readBuildEl.classList.remove('sweep');
+        readBuildEl.classList.toggle('quiet', ph.quiet); readBuildEl.classList.toggle('long', ph.quietLong);
+        readActLong.hidden = !ph.quietLong; if (ph.quietLong) readActLong.textContent = T('read.act.long');
+        const stg = Lib.buildStage(ph, hide); // 스크린 리더용 문구는 단계가 바뀔 때만(시간 없음)
+        readBuildSr.textContent = stg === 3 ? T('read.act.long') : stg === 2 ? T('read.act.quietsr') : stg === 1 ? T('read.act.tools', { n: mine.length }) : '';
+      });
+    }
+    const nt = ph.long && mine.length ? T('read.act.tools', { n: mine.length }) : ''; if (readActN.textContent !== nt) readActN.textContent = nt;
+    const qt = ph.quiet ? T('read.act.quiet', { t: readActDurText(ph.quietSec * 1000) }) : ''; if (readActQuiet.textContent !== qt) readActQuiet.textContent = qt;
   }
   // ---- 터미널의 선택 창 카드: 터미널 화면의 ❯ 선택 창을 Lib.termMenu 로 읽어 카드로 그린다. 터미널에서 온 글은 textContent 로만 넣는다.
   // 선택지를 누르면 main(read:menu-pick)이 화면을 다시 확인하고 방향키와 Enter 만 쓴다. 권한 확인 창은 termMenu 가 거른다 ----
@@ -858,7 +897,7 @@
   function readMenuHide() {
     const was = !readMenuEl.hidden; const wasPerm = was && !!(readMenuRefs && readMenuRefs.perm);
     readMenuKey = ''; readMenuErr = ''; readMenuRefs = null; readMenuBusy = false; readMenuBusyId = '';
-    if (was) { readMenuEl.replaceChildren(); readMenuEl.hidden = true; readPeekTxt = null; } // 미리보기를 다시 그리게 한다
+    if (was) { readMenuEl.replaceChildren(); readMenuEl.hidden = true; }
     if (wasPerm) renderReadInput(); // 권한 카드가 사라지면 입력창 안내도 그때 거둔다
   }
   function readMenuTick() {
@@ -868,7 +907,7 @@
     const key = m.kind + '\u0001' + m.sig + '\u0001' + (m.kind === 'menu' ? m.cur + '\u0001' + m.head.join('\n') : m.kind === 'perm' ? String(m.cur) : '');
     if (key === readMenuKey && !readMenuEl.hidden) { readMenuPaint(); return; } // 같으면 DOM 을 건드리지 않는다
     readMenuKey = key;
-    readFollow(() => { readMenuBuild(m); readMenuEl.hidden = false; readPeekEl.hidden = true; });
+    readFollow(() => { readMenuBuild(m); readMenuEl.hidden = false; });
     if (m.kind === 'perm') renderReadInput(); // 입력창 안내를 바로 카드에 맞춘다(다음 갱신까지 「터미널에서 답하세요」가 남지 않게)
   }
   function readMenuSync() { // 타이머를 켜고 끈다. renderReadStatus 가 지나갈 때마다 부른다
@@ -1048,7 +1087,7 @@
     if (was !== readStatusEl.hidden && near && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; // 맨 아래를 보고 있었으면 새 줄까지 따라간다
     const stripAlert = readTermFolded && (readNoteKey === 'first-screen' || readNoteKey === 'first-unsent' || readNoteKey === 'img-screen' || readNoteKey === 'img-unsent' || readNoteKey === 'slash-screen' || readNoteKey === 'slash-unsent' || readNoteKey === 'busy-screen' || readNoteKey === 'busy-unsent' || readNoteKey === 'stop-send-screen' || readNoteKey === 'stop-send-unsent' || readNoteKey === 'force-screen' || readNoteKey === 'force-unsent' || readNoteKey === 'force-cleared'); // 첫 메시지·이미지 길이 거부했다: 접힌 터미널 안에 확인 창이 있을 수 있다
     readTermBtnPaint(Lib.readTermWait(readTermFolded, wait, stripAlert)); // 접힌 터미널에 답할 것이 있으면 「터미널 열기」 단추에 주황 점을 단다(펼치지는 않는다)
-    readPeekSync(); readMenuSync();
+    readMenuSync();
     renderReadInput();
   }
   function placeReadHandle() {

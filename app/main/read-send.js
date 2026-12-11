@@ -1081,7 +1081,7 @@ function fakeTalkRes() {
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
   if (!fakeTalk && (TEST_UI === 'readlive' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop')) { // readbusy·readstop 도 같은 가짜 대화(작업 중) // 시험 전용: 마지막 항목이 답 없는 질문인 대화(턴 도중). 데이터는 모두 가상이다
-    const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
+    const t0 = Math.floor(Date.now() / 1000) - (FAKE_BUILD ? 122 : 600); const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text }); // FAKE_BUILD: 마지막 질문이 방금 보낸 것으로 보인다
     const r = L.talkParse([row(0, 'user', '가상 구역의 점검 목록을 만들어 줘.'), row(1, 'assistant', '## 점검 목록\n\n- 첫째 구역\n- 둘째 구역\n'), row(2, 'user', '둘째 구역의 항목을 하나씩 확인하고 결과를 알려 줘.')].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
@@ -1346,9 +1346,21 @@ function fakeActRes() { // 시험 전용(MARU_APP_UI=readlive): 가상 활동 6�
   }
   return fakeAct;
 }
+// 시험 전용(MARU_APP_UI=readlive MARU_APP_BUILD=1): 조립 골격 재생. 약 2.5초마다 끝난 도구가 하나씩 늘다가 7개에서 멈춘다(그 뒤로 신호가 없다: 15초 뒤 조용함, 2분 뒤 오래 걸림). 데이터는 모두 가상이다
+const FAKE_BUILD = FAKE_TALK && TEST_UI === 'readlive' && process.env.MARU_APP_BUILD === '1'; const FAKE_BUILD_T0 = Date.now(); const FAKE_BUILD_STEP = 2500; const FAKE_BUILD_N = 7;
+const fakeBuildCount = () => Math.min(FAKE_BUILD_N, Math.floor((Date.now() - FAKE_BUILD_T0) / FAKE_BUILD_STEP));
+function fakeBuildRes(key) {
+  const n = fakeBuildCount(); const k = 'fakebuild' + n;
+  if (key === k) return { key: k, same: true };
+  const lines = []; const tools = ['Read', 'Grep', 'Bash', 'Read', 'Edit', 'Bash', 'Read'];
+  for (let i = 0; i < n; i++) { const at = Math.floor((FAKE_BUILD_T0 + i * FAKE_BUILD_STEP) / 1000); lines.push(JSON.stringify({ v: 1, at, k: 'pre', id: 'b' + i, tool: tools[i], sum: 'sample/항목' + i })); lines.push(JSON.stringify({ v: 1, at, k: 'post', id: 'b' + i, tool: tools[i], ms: 300 })); }
+  const r = L.actParse(lines.join('\n'), { main: true }); return { key: k, items: r.items, more: r.more };
+}
+const fakeBuildSignalAt = () => FAKE_BUILD_T0 + Math.max(0, fakeBuildCount() - 1) * FAKE_BUILD_STEP;
 const actInflight = new Map(); // 작업 공간 id -> { sid, job }
 async function readAct(w, key) {
   const empty = { key: '', items: [], more: 0 };
+  if (FAKE_BUILD) return fakeBuildRes(key);
   if (FAKE_TALK && TEST_UI === 'readlivedone') { // 시험 전용: 마지막 질문(t0+100) 뒤의 활동 7개(모두 끝남)
     if (!fakeAct) {
       const t0 = Math.floor(Date.now() / 1000) - 300 + 105; const tools = ['Read', 'Grep', 'Bash', 'Read', 'Edit', 'Bash', 'Read']; const lines = [];
@@ -1428,7 +1440,7 @@ ipcMain.handle('act:get', async (e, arg) => {
   const w = arg && typeof arg === 'object' ? SYS.wsFrom(e, arg.id) : null;
   if (!w) return empty;
   const key = typeof arg.key === 'string' && arg.key.length <= 160 ? arg.key : '';
-  try { return await readAct(w, key); } catch { return empty; }
+  try { const r = await readAct(w, key); return { ...r, lastSignalAt: FAKE_BUILD ? fakeBuildSignalAt() : ST.readSignalAtOf(w) }; } catch { return empty; }
 });
 ipcMain.handle('reports:get', async (e, id) => {
   const w = SYS.wsFrom(e, id);
