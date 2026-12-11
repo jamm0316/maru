@@ -277,7 +277,7 @@
     const box = $('workspaces'); const pick = (e) => (e.target && e.target.closest ? e.target.closest('.ws-main') : null);
     box.addEventListener('mouseover', (e) => { const b = pick(e); if (!b || b === wsTipFor) return; wsTipHide(); wsTipTimer = setTimeout(() => wsTipShow(b), 300); });
     box.addEventListener('mouseout', (e) => { const b = pick(e); if (b && !b.contains(e.relatedTarget)) wsTipHide(); });
-    box.addEventListener('focusin', (e) => { const b = pick(e); if (b) { wsTipHide(); wsTipShow(b); } });
+    box.addEventListener('focusin', (e) => { const b = pick(e); if (b && b.matches(':focus-visible')) { wsTipHide(); wsTipShow(b); } }); // 마우스로 누른 포커스는 띄우지 않는다(호버 300ms 규칙)
     box.addEventListener('focusout', wsTipHide);
     box.addEventListener('mousedown', wsTipHide); box.addEventListener('contextmenu', wsTipHide); box.addEventListener('dragstart', wsTipHide); box.addEventListener('scroll', wsTipHide);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') wsTipHide(); }, true);
@@ -286,10 +286,10 @@
   const wsCnoteSeen = new Map(); let wsCnoteTimer = null; // 이미 알린 하위 세션 알림(작업 공간 id -> 글). 같은 알림을 다시 그릴 때마다 띄우지 않는다
   function renderWs() {
     if (wsDrag) { wsDragPend = true; return; } // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag 가 그린다)
-    if (wsTipFor && !(document.activeElement && document.activeElement === wsTipFor)) wsTipHide(); // 행을 새로 그리면 마우스 말풍선은 거둔다(포커스 말풍선은 refocus 가 다시 띄운다)
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
     const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate()]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
     if (key === wsKey) return;
+    if (wsTipFor && !(document.activeElement && document.activeElement === wsTipFor)) wsTipHide(); // 행을 실제로 새로 그릴 때만 마우스 말풍선은 거둔다(포커스 말풍선은 refocus 가 다시 띄운다)
     if (wsEdit && wsEdit.composing) return; // 한글 조합 중에는 입력칸을 바꿔 끼우지 않는다(조합이 끊긴다). wsKey 를 갱신하지 않았으니 다음 주기에 다시 그린다
     wsKey = key;
     const box = $('workspaces');

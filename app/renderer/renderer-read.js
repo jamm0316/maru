@@ -848,20 +848,22 @@
   }
   $('read-toggle').addEventListener('click', () => { if (modalOpen() || !activeId) return; const on = readSt(activeId).on !== true; readSet({ on }, true); if (on) window.maru.readMark('on'); if (!on) focusTerm(); });
   // 읽기 화면 머리의 ⋯ 메뉴(Finder에서 보기·터미널 열기·닫기): Esc·바깥 누름·항목 선택으로 닫고 화살표로 옮긴다. 동작은 각 단추 그대로
+  let readMoreWs = null; // 메뉴를 연 작업 공간
   function readMoreClose(refocus) {
     const m = $('read-more-menu'); const b = $('read-more'); if (m.hidden) return;
     m.hidden = true; b.setAttribute('aria-expanded', 'false'); if (refocus) b.focus();
   }
   function readMoreOpen() {
     const m = $('read-more-menu'); const b = $('read-more'); if (modalOpen()) return;
-    m.hidden = false; b.setAttribute('aria-expanded', 'true');
+    m.hidden = false; b.setAttribute('aria-expanded', 'true'); readMoreWs = activeId;
     const r = b.getBoundingClientRect(); const mw = m.getBoundingClientRect().width;
     m.style.top = Math.round(r.bottom + 4) + 'px'; m.style.left = Math.max(8, Math.round(r.right - mw)) + 'px';
     const first = m.querySelector('[role=menuitem]'); if (first) first.focus();
   }
   $('read-more').addEventListener('click', () => { if ($('read-more-menu').hidden) readMoreOpen(); else readMoreClose(true); });
   $('read-more').addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' && $('read-more-menu').hidden) { e.preventDefault(); readMoreOpen(); } });
-  $('read-more-menu').addEventListener('click', () => readMoreClose(false));
+  $('read-more-menu').addEventListener('click', (e) => readMoreClose(!!(e.target.closest && e.target.closest('#read-reveal')))); // Finder에서 보기는 포커스를 옮기지 않으니 ⋯ 단추로 돌려준다
+  setInterval(() => { if (!$('read-more-menu').hidden && (readMoreWs !== activeId || !$('read-more').offsetParent)) readMoreClose(false); }, 250); // 작업 공간이 바뀌거나 읽기 화면이 꺼지면 닫는다
   $('read-more-menu').addEventListener('keydown', (e) => {
     const items = [...$('read-more-menu').querySelectorAll('[role=menuitem]')]; const i = items.indexOf(document.activeElement);
     if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
