@@ -470,12 +470,15 @@
       k += step;
     }
   }
+  function readSurfSrcHead() { // 출처 표지가 든 머리(답변 블록과 살아 있는 화면이 같이 쓴다)
+    const head = el('div', 'read-surf-head'); head.append(el('p', 'read-surf-src', T('read.surf.src'))); return head;
+  }
   // @MX:ANCHOR [surf-render] 부품 목록을 DOM 으로 그리는 입구
   // @MX:SPEC docs/specs/surface-block.md
   function readSurface(host, b, ctx) {
     const box = el('div', 'read-surf'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', T('read.surf.aria'));
     { // 출처 표지는 한 번만: 블록 맨 위 왼쪽, 제목 위. 화면 읽기 프로그램에는 상자의 aria-label 이 전한다
-      const head = el('div', 'read-surf-head'); const src = el('p', 'read-surf-src', T('read.surf.src')); head.append(src);
+      const head = readSurfSrcHead();
       if (typeof b.title === 'string' && b.title) head.append(el('h3', 'read-surf-title', b.title)); box.append(head);
     }
     if (typeof b.sub === 'string' && b.sub) { const sp = el('p', 'read-surf-sub'); if (Lib.validOpenToken(b.subO)) sp.append(readPathBtn(b.sub, b.subO)); else sp.textContent = b.sub; box.append(sp); } // 경로 글 하나뿐인 sub 는 미리보기 단추(main 이 토큰을 붙였을 때만)
@@ -493,6 +496,103 @@
     if (nx.length) { const w = el('div', 'read-surf-nextw'); w.append(el('p', 'read-surf-next-l', T('read.surf.nextnote'))); const r = el('div', 'read-surf-next'); for (const s of nx) r.append(readSurfBtn(s, 'nx', ctx.last)); w.append(r); box.append(w); }
     host.append(box);
     if (ctx.last && ctx.key && !readSurfSeen.has(ctx.key)) { if (readSurfSeen.size > 500) readSurfSeen.clear(); readSurfSeen.add(ctx.key); window.maru.readMark('surf'); } // 그린 횟수(답변마다 한 번, 내용은 보내지 않는다)
+  }
+  // ---- 살아 있는 화면(maru-surf/1, docs/specs/live-surface.md): main 이 턴마다 보낸 서피스를 부품·항목 키로 맞춰 그린다. 글은 textContent 로만 ----
+  let readLiveSurf = []; // main 이 보낸 턴별 서피스 [{ at(그 턴의 질문 시각), snap }]
+  let readLiveSig = ''; // 마지막으로 그린 내용의 직렬화(같으면 아무것도 하지 않는다)
+  const readLiveRoots = new Map(); // 질문 시각 -> 그 턴의 상자(readRender 가 같은 노드를 다시 쓴다)
+  const LIVE_STATES = ['wait', 'run', 'ok', 'fail', 'skip', 'unk'];
+  const LIVE_UNK_D = 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z';
+  function readLiveIcon(state, fade) {
+    const w = el('span', 'read-live-ic' + (fade ? ' fade' : '')); w.setAttribute('aria-hidden', 'true');
+    let ic = null;
+    if (state === 'run') ic = el('span', 'read-live-ring');
+    else if (state === 'ok') ic = surfIcon('check', 'st-ok');
+    else if (state === 'fail') ic = surfIcon('warn', 'st-neg');
+    else if (state === 'skip') ic = surfIcon('flat', 'st-skip');
+    else if (state === 'unk') ic = surfSvgIcon(LIVE_UNK_D, 'st-no');
+    else ic = surfIcon('clock', 'st-wait');
+    if (ic) w.append(ic);
+    return w;
+  }
+  function readLiveItemEl(it, fade) {
+    const st = LIVE_STATES.includes(it.state) ? it.state : 'wait';
+    const li = el('li', 'read-live-it st-' + st);
+    li.setAttribute('aria-label', String(it.label) + ', ' + T('read.live.state.' + st));
+    li.append(readLiveIcon(st, fade));
+    const tx = el('span', 'read-live-tx'); tx.append(el('span', 'read-live-lb', String(it.label)));
+    if (typeof it.note === 'string' && it.note) tx.append(el('span', 'read-live-nt', it.note));
+    if (st === 'unk') tx.append(el('span', 'read-live-nt', T('read.live.unk')));
+    li.append(tx);
+    return li;
+  }
+  // 키 붙은 자식을 맞춘다: 직렬화 값(sig)이 그대로인 노드는 건드리지 않고, 바뀐 노드만 새로 만들어 바꾼다. 컨테이너(kids)는 노드를 두고 안쪽만 맞춘다
+  function readLiveSync(parent, want, fade) {
+    const have = new Map(); for (const c of Array.from(parent.children)) if (c._lk) have.set(c._lk, c);
+    const out = [];
+    for (const w of want) {
+      let n = have.get(w.key);
+      if (n && w.kids) w.kids(n);
+      else if (!n || n._ls !== w.sig) { const m = w.make(fade && !!n); m._lk = w.key; m._ls = w.sig; if (w.kids) w.kids(m); n = m; }
+      out.push(n);
+    }
+    const keep = new Set(out); for (const c of Array.from(parent.children)) if (!keep.has(c)) c.remove();
+    let cur = parent.firstChild;
+    for (const n of out) { if (n === cur) cur = cur.nextSibling; else parent.insertBefore(n, cur); }
+  }
+  // @MX:ANCHOR [live-surf-fill] 한 턴의 서피스를 부품·항목 키로 맞춰 그린다(바뀐 항목만 교체)
+  // @MX:SPEC docs/specs/live-surface.md
+  function readLiveFill(root, snap, fade) {
+    const surfs = snap && Array.isArray(snap.surfaces) ? snap.surfaces : [];
+    const wantS = surfs.map((sf) => ({
+      key: 's:' + sf.s, sig: 'c',
+      make: () => el('div', 'read-live-s'),
+      kids: (sn) => {
+        const wp = [];
+        if (sf.title) wp.push({ key: 'title', sig: sf.title, make: () => el('h3', 'read-live-title', sf.title) });
+        for (const p of Array.isArray(sf.parts) ? sf.parts : []) {
+          if (p.t === 'steps') {
+            wp.push({
+              key: 'p:' + p.t + ':' + p.id, sig: 'c',
+              make: () => { const d = el('div', 'read-live-steps'); return d; },
+              kids: (pn) => {
+                if (!pn._k) { pn._k = true; pn.append(el('p', 'read-live-pt'), el('ul', 'read-live-list')); }
+                const tt = pn.firstChild; if (tt.textContent !== (p.title || '')) tt.textContent = p.title || '';
+                tt.hidden = !p.title;
+                const ul = pn.lastChild; ul.setAttribute('role', 'list');
+                readLiveSync(ul, (Array.isArray(p.items) ? p.items : []).map((it) => ({ key: 'i:' + it.id, sig: JSON.stringify([it.state, it.label, it.note || '']), make: (f) => readLiveItemEl(it, f) })), fade);
+              },
+            });
+          } else if (p.t === 'note') {
+            wp.push({ key: 'p:' + p.t + ':' + p.id, sig: p.text, make: () => el('p', 'read-live-note', p.text) });
+          }
+        }
+        readLiveSync(sn, wp, fade);
+      },
+    }));
+    if (!root._k) { root._k = true; root.append(readSurfSrcHead(), el('div', 'read-live-body')); }
+    readLiveSync(root.lastChild, wantS, fade);
+  }
+  function readLiveRootFor(at) {
+    let r = readLiveRoots.get(at);
+    if (!r) { r = el('div', 'read-surf read-live'); r.setAttribute('role', 'group'); r.setAttribute('aria-label', T('read.surf.aria')); readLiveRoots.set(at, r); }
+    return r;
+  }
+  function readLiveTurnEl(at) { // readRender 가 그 턴의 자리에 넣을 상자(없으면 null)
+    const t = readLiveSurf.find((x) => x.at === at);
+    if (!t) return null;
+    const r = readLiveRootFor(at); readLiveFill(r, t.snap, false); return r;
+  }
+  function readLiveSet(raw) { // talk:get 의 surf 를 받는다. 턴 목록이 같으면 상자 안만 맞추고, 달라지면 readRender 로 자리를 다시 정한다
+    const arr = Array.isArray(raw) ? raw.filter((x) => x && typeof x === 'object' && Number.isFinite(x.at) && x.snap && Array.isArray(x.snap.surfaces)).slice(-20) : [];
+    const sig = JSON.stringify(arr);
+    if (sig === readLiveSig) return;
+    const sameTurns = arr.length === readLiveSurf.length && arr.every((x, i) => x.at === readLiveSurf[i].at) && arr.every((x) => { const r = readLiveRoots.get(x.at); return r && r.isConnected; });
+    const near = readEl.hidden ? false : readNearBottom();
+    readLiveSig = sig; readLiveSurf = arr;
+    if (!sameTurns) { readRender(); return; }
+    for (const x of arr) { try { readLiveFill(readLiveRoots.get(x.at), x.snap, true); } catch (e) { /* 이 턴만 건너뛴다 */ } }
+    if (near) readBody.scrollTop = readBody.scrollHeight;
   }
   function readBlock(host, b, ctx) {
     if (!b || typeof b !== 'object') return;
@@ -839,7 +939,16 @@
     if (readItems.length) startSent.delete(readCurId); // 보낸 글이 기록에 올라왔다: 표지는 할 일을 다 했다
     let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
-    readItems.forEach((it, idx) => { try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ } });
+    let liveAt = null; // 살아 있는 화면: 그 턴의 마지막 항목 뒤(진행 중인 턴이면 마지막 대화 아래)에 서피스 상자를 둔다
+    readItems.forEach((it, idx) => {
+      try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ }
+      try {
+        if (it && it.role === 'user' && Number.isFinite(it.at)) liveAt = it.at;
+        const nx = readItems[idx + 1];
+        if (liveAt !== null && (!nx || nx.role === 'user')) { const ln = readLiveTurnEl(liveAt); if (ln) frag.push(ln); }
+      } catch (x) { /* 서피스 상자만 건너뛴다 */ }
+    });
+    for (const k of Array.from(readLiveRoots.keys())) if (!readLiveSurf.some((q) => q.at === k)) readLiveRoots.delete(k);
     putMarks(null);
     if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R49)
     if (readActLive()) readSumOpen = false; // 다음 질문이 작업 중이면 요약은 사라지고 펼침도 잊는다
@@ -867,6 +976,7 @@
       try { res = await window.maru.talkGet(id, readKey); } catch (x) { res = null; } finally { readFetching = false; }
       if (my !== readSeq || id !== activeId || !readCurOn) return; // 그 사이 작업 공간이 바뀌었거나 꺼졌다
       if (res && typeof res === 'object') { renderReadCtx(res.ctx); renderReadGit(res.git); renderReadModel(res.model); } // 대화가 그대로여도 사용량과 브랜치는 매번 다시 그린다(같은 값이면 DOM 은 그대로)
+      if (res && typeof res === 'object' && Array.isArray(res.surf)) { try { readLiveSet(res.surf); } catch (x) { /* 살아 있는 화면만 건너뛴다 */ } } // 살아 있는 화면(live-surface.md): 대화가 그대로여도 매번 받는다
       const lv = res && typeof res === 'object' && typeof res.live === 'string' && Lib.readReactValid(res.live) ? res.live : ''; // 답이 끝나기 전의 마루 반응(R42)
       if (res && typeof res === 'object' && res.same === true && lv !== readLive) { readLive = lv; readRender(); return; }
       readLive = lv;
