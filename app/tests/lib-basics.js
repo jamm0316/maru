@@ -901,6 +901,13 @@ t('layoutGutters: 무대 1376×844 에서 양 여백은 칼럼 720 양옆, 칼�
   const n = L.layoutGutters(836, 700, L.layoutColW(836)); assert.ok(n.L.w < L.LAYOUT_COL1_MIN && n.R.w < L.LAYOUT_COL1_MIN);
   const odd = L.layoutGutters(1101, 800, L.layoutColW(1101)); assert.strictEqual(odd.R.x, odd.colX + odd.colW + 16); assert.strictEqual(odd.L.w, odd.R.w); // 오른쪽 시작점을 8 배수로 올리지 않는다
 });
+t('layoutColWUser·layoutColWLoad: 저장값 없으면 기본 규칙, 있으면 560~1200 으로 묶고 무대 폭을 넘지 않는다', () => {
+  assert.strictEqual(L.layoutColWUser(1376, null), L.layoutColW(1376)); assert.strictEqual(L.layoutColWUser(1100, undefined), L.layoutColW(1100));
+  assert.strictEqual(L.layoutColWUser(1600, 900), 900); assert.strictEqual(L.layoutColWUser(2000, 3000), 1200); assert.strictEqual(L.layoutColWUser(1000, 1100), 1000);
+  assert.strictEqual(L.layoutColWUser(500, 800), 500); assert.strictEqual(L.layoutColWUser(1600, 559), L.layoutColW(1600)); assert.strictEqual(L.layoutColWUser(1600, 'x'), 720); assert.strictEqual(L.layoutColWUser(1600, 4001), 720);
+  assert.strictEqual(L.layoutColWLoad('{"v":1,"w":680}'), 680); assert.strictEqual(L.layoutColWLoad('{"v":1,"w":100}'), null); assert.strictEqual(L.layoutColWLoad('{"v":2,"w":680}'), null); assert.strictEqual(L.layoutColWLoad('nope'), null); assert.strictEqual(L.layoutColWLoad(null), null);
+  assert.strictEqual(L.LAYOUT_COLW_KEY, 'maru.colw.v1');
+});
 t('gridOf·sizeDims: 292 이상 2열(열 폭 (폭-12)/2), 142~291 1열, 142 미만 0열, 행 64+12, 1열에서는 폭 1열', () => {
   assert.deepStrictEqual(L.gridOf({ w: 296, h: 812 }), { cols: 2, colW: 142, maxRows: 10 });
   assert.deepStrictEqual(L.gridOf({ w: 292, h: 140 }), { cols: 2, colW: 140, maxRows: 2 });

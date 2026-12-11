@@ -46,6 +46,20 @@ function layoutColW(stageW) {
   return Math.min(want, Math.floor(stageW));
 }
 
+// 사용자가 끌어 정한 칼럼 폭. 저장값(560~4000 의 숫자)이 없으면 layoutColW 그대로, 있으면 560~1200 으로 묶고 무대 폭을 넘지 않는다
+const LAYOUT_COLW_KEY = 'maru.colw.v1';
+const LAYOUT_COLW_USER_MAX = 1200;
+const layoutColWOk = (w) => isNum(w) && w >= LAYOUT_COL_MIN && w <= 4000;
+function layoutColWUser(stageW, saved) {
+  if (!layoutColWOk(saved)) return layoutColW(stageW);
+  const want = clamp(Math.round(saved), LAYOUT_COL_MIN, LAYOUT_COLW_USER_MAX);
+  return isNum(stageW) && stageW > 0 ? Math.min(want, Math.floor(stageW)) : want;
+}
+// 저장 글 {"v":1,"w":px} → 폭(px) 또는 null
+function layoutColWLoad(raw) {
+  try { const o = JSON.parse(raw); return o && o.v === 1 && layoutColWOk(o.w) ? Math.round(o.w) : null; } catch (x) { return null; }
+}
+
 // @MX:ANCHOR [layout-gutters] 대화 칼럼 양옆 여백 사각형(위젯은 여기에만 놓인다)
 // @MX:SPEC docs/specs/app-shell.md
 // 대화 칼럼(가운데)을 뺀 양쪽 여백의 사각형(무대 좌표). 바깥 여백과 칼럼 쪽 여백은 모두 16px 로 같다.
@@ -335,7 +349,7 @@ const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL2_MIN, LAYOUT_COL1_MIN, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
-  layoutColW, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutCellRect, layoutCellAt, layoutSizeNear, layoutCompact, layoutResolve, layoutDropAt, layoutPlaceNew,
+  layoutColW, layoutColWUser, layoutColWLoad, LAYOUT_COLW_KEY, LAYOUT_COLW_USER_MAX, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutCellRect, layoutCellAt, layoutSizeNear, layoutCompact, layoutResolve, layoutDropAt, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
 };
 if (isNode) module.exports = api;

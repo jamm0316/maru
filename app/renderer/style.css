@@ -766,10 +766,21 @@ html[lang="en"] #dlg-sub .hint{word-break:normal}
 .dlg-foot-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dlg-kbd{font-size:11px;color:var(--mute)}
 
-/* 좌우 패널 너비 손잡이: 열 사이 간격(16px) 가운데 8px. 평소엔 거의 안 보이고 올리면·포커스·끌 때 주황 선 */
+/* 좌우 패널 너비 손잡이: 열 사이 간격(16px) 가운데 8px. 평소엔 거의 안 보이고 올리면·포커스·끌 때 선(올리면 --mute, 포커스 --accent2) */
 .col-handle{position:fixed;width:8px;z-index:5;cursor:col-resize;touch-action:none;outline:none}
 .col-handle::after{content:'';position:absolute;top:0;bottom:0;left:3px;width:2px;border-radius:1px;background:var(--mute);opacity:0;transition:opacity .12s}
 .col-handle:hover::after,.col-handle:focus-visible::after,.col-handle.active::after{opacity:.85}
+/* 대화 칼럼 폭 손잡이(양 가장자리, 무대 안): 잡히는 곳 8px·선 2px·위아래 16px 띄움. 평소 투명, 올리면 --mute, 끌면 --soft, 키보드 포커스 --accent2 */
+.colw-handle{position:absolute;top:16px;bottom:16px;width:8px;z-index:5;cursor:col-resize;touch-action:none;outline:none;color:var(--mute)}
+.colw-handle[hidden],.cols.wg-dragging .colw-handle{display:none}
+.colw-handle::after{content:'';position:absolute;top:0;bottom:0;left:3px;width:2px;border-radius:1px;background:currentColor;opacity:0;transition:opacity .12s}
+.colw-handle:hover::after{opacity:.85;transition-delay:.15s}
+.colw-handle.active{color:var(--soft)}
+.colw-handle.active::after,.colw-handle:focus-visible::after{opacity:1;transition-delay:0s}
+.colw-handle:focus-visible{color:var(--accent2)}
+.colw-pill{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:7;pointer-events:none;background:var(--box2);color:var(--ink);font-size:12px;line-height:1.4;padding:6px 12px;border-radius:999px;box-shadow:var(--shadow-1);text-align:center;white-space:nowrap}
+.colw-pill[hidden],.colw-pill .b[hidden]{display:none}
+.colw-pill .b{color:var(--mute)}
 body.col-drag,body.col-drag *{cursor:col-resize!important;user-select:none!important;-webkit-user-select:none!important}
 body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 
