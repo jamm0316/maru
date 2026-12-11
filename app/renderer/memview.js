@@ -240,8 +240,11 @@
       box.hidden = !r; if (!r) return;
       box.classList.toggle('bad', !r.ok && r.code !== 10);
       const head = el('div', 'mv-edit-msg');
-      head.append(el('span', 'mv-edit-st', T(r.ok ? (r.kind === 'undo' ? 'mem.edit.undoneSt' : 'mem.edit.done') : r.code === 10 ? 'mem.edit.none' : 'mem.edit.failed')));
-      if (r.msg) head.append(el('span', 'mv-edit-sum', r.msg));
+      const ans = !r.ok && r.code === 10 ? /^\s*(답|Answer)\s*[:：]\s*/i.exec(r.msg) : null; // 질문이었으면 모델이 「답:」으로 시작한다: 바꾼 것 없음 대신 답으로 보인다
+      box.classList.toggle('answer', !!ans);
+      head.append(el('span', 'mv-edit-st', T(r.ok ? (r.kind === 'undo' ? 'mem.edit.undoneSt' : 'mem.edit.done') : ans ? 'mem.edit.answer' : r.code === 10 ? 'mem.edit.none' : 'mem.edit.failed')));
+      const sum = ans ? r.msg.slice(ans[0].length) : r.msg;
+      if (sum) head.append(el('span', 'mv-edit-sum', sum));
       if (r.undo) { const u = el('button', 'btn ghost mv-edit-undo', T('mem.edit.undo')); u.type = 'button'; u.disabled = editBusy; u.addEventListener('click', () => runEdit('undo')); head.append(u); }
       box.append(head);
       if (r.diff && r.diff.rows.length) {
