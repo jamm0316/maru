@@ -41,6 +41,7 @@
   }
 
   function setVideo() {
+    if (!video) return;
     var src = lang === 'ko' ? 'assets/maru-promo-ko.mp4' : 'assets/maru-promo.mp4';
     var poster = lang === 'ko' ? 'assets/poster-ko.png' : 'assets/poster.png';
     if (video.getAttribute('data-src') === src) return;
@@ -56,6 +57,7 @@
   }
 
   function syncBtn() {
+    if (!video) return;
     var paused = video.paused;
     btn.setAttribute('aria-pressed', paused ? 'true' : 'false');
     btn.classList.toggle('is-paused', paused);
@@ -97,6 +99,7 @@
     });
   });
 
+  if (video) {
   video.addEventListener('loadedmetadata', function () { ready = true; film.classList.add('is-ready'); btn.disabled = false; syncBtn(); });
   video.addEventListener('loadeddata', function () { ready = true; film.classList.add('is-ready'); btn.disabled = false; syncBtn(); });
   video.addEventListener('error', function () { ready = false; film.classList.remove('is-ready'); btn.disabled = true; });
@@ -107,6 +110,7 @@
     if (video.paused) { userPaused = false; var p = video.play(); if (p && p.catch) p.catch(function () {}); } else { userPaused = true; video.pause(); }
   });
   if (reduced) video.removeAttribute('autoplay');
+  }
 
   // Try-it strip: type and erase example prompts.
   var tryEl = document.getElementById('try-text'), tryTimer = null, tryRun = 0;
