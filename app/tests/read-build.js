@@ -89,5 +89,6 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(/wrap\.style\.transition = 'height ' \+ G \+ 'ms [^']*'; wrap\.style\.height = H \+ 'px';/.test(core), '캔버스 높이에서 실제 높이로 커진다');
   assert.ok(rv.includes('n.dataset.ik === key') && rv.includes('wrap.dataset.ik = ik'), '그 답변의 노드에만 건다');
   assert.ok(/\.read-reveal-grid,\.read-reveal-ol\{display:none\}/.test(css), '움직임을 줄이면 격자·윤곽 없음');
+  for (const r of ['.read-reveal{position:relative;overflow:hidden;', '.read-reveal .rv-b{opacity:0}', '.read-reveal .rv-b.rv-in{animation:read-live-in ', '.read-reveal-ol.on{opacity:', '.read-reveal-grid.out{opacity:0}']) assert.ok(css.split('\n').some((l) => l.startsWith(r)), '짜임 모양 규칙이 있다(PR 62 에서 지워져 실제 앱에서 한 번에 놓였다): ' + r);
   for (const k of ['read.act.tools', 'read.act.quiet', 'read.act.long']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k, { n: 2, t: '5s' }), k + ' ' + lg);
 });

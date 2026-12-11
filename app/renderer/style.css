@@ -1429,6 +1429,13 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-live-ol{position:absolute;inset:0;border:1px dashed var(--mute);border-radius:inherit;pointer-events:none;opacity:0;animation:read-live-ol calc(var(--dd,240ms) + 320ms) linear 1 both}
 .read-live-ol>span{position:absolute;top:3px;left:5px;font:10px/1 ui-monospace,'SF Mono',Menlo,monospace;color:var(--mute)}
 @keyframes read-live-ol{0%{opacity:0}12%{opacity:1}55%{opacity:1}100%{opacity:0}}
+.read-reveal{position:relative;overflow:hidden;isolation:isolate}
+.read-reveal-grid{position:absolute;inset:0;pointer-events:none;border-radius:8px;background-color:color-mix(in srgb,var(--box) 70%,transparent);background-image:radial-gradient(circle,var(--line2) 1px,transparent 1.3px);background-size:12px 12px;background-position:6px 6px;z-index:-1;transition:opacity 500ms ease}
+.read-reveal-grid.out{opacity:0}
+.read-reveal .rv-b{opacity:0}
+.read-reveal .rv-b.rv-in{animation:read-live-in 440ms cubic-bezier(.2,.8,.2,1) both}
+.read-reveal-ol{position:absolute;pointer-events:none;border:1px dashed var(--mute);border-radius:6px;opacity:0;transition:opacity 220ms ease}
+.read-reveal-ol.on{opacity:.8}
 @media (prefers-reduced-motion:reduce){.read-build{transition:none}.read-build::before,.read-build::after,.read-build-ripple{display:none}.read-live-in,.read-live-draft>:not(.read-live-ol){animation:none}.read-live-ol{display:none}.read-reveal-grid,.read-reveal-ol{display:none}.read-reveal .rv-b{opacity:1;animation:none}}
 .read-act-sumwrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0;max-width:100%}
 .read-act-sum{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;cursor:pointer}
