@@ -1130,6 +1130,8 @@
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
     $('meet-banner').hidden = !(r && r.show) || su.open;
+    const nt = $('ws-cnote'); // 하위 세션 알림이 먼저 떠 있었으면 띠가 나중에 보여도 띠 아래로 내린다
+    if (nt && !nt.hidden && !$('meet-banner').hidden) nt.style.top = Math.round(Lib.cnoteTop(parseFloat(nt.style.top) || 0, $('meet-banner').getBoundingClientRect(), 8)) + 'px';
   }
   let meetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게
   async function startMeet() {

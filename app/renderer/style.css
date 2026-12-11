@@ -1502,6 +1502,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .rail .ws{width:100%;min-height:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;justify-content:center;align-items:center}
 .rail .ws.active,.rail .ws:hover:not(.active){background:transparent;border-color:transparent;box-shadow:none}
 .rail .ws-main{flex:none;width:40px;height:40px;padding:0;gap:0;justify-content:center;border-radius:10px;position:relative}
+.rail .ws.hassub .ws-main,.rail .ws-main.ws-main{flex:none;width:40px;padding:0} /* 좁은 창·낮은 창의 목록용 여백(.ws.hassub 의 padding-right 등)이 띠 아이콘을 넓히지 않게 */
 .rail .ws:hover:not(.active) .ws-main{background:var(--box)}
 .rail .ws.active .ws-main{background:var(--sel);box-shadow:inset 2px 0 0 var(--ink)}
 .rail .ws .dog{width:28px;height:28px}
