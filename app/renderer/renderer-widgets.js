@@ -135,7 +135,7 @@
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
-        if (show) { const q = x.rect; if (fresh) e.sh.style.transition = 'none'; Object.assign(e.sh.style, { width: q.w + 'px', height: q.h + 'px', transform: 'translate(' + q.x + 'px,' + q.y + 'px)' }); e.sh.dataset.size = x.size; e.sh.dataset.cols = String(x.c); e.sh.classList.toggle('fold', x.fold === true); wgSet(e.ttl, 'aria-expanded', String(x.fold !== true)); if (fresh) { void e.sh.offsetWidth; e.sh.style.transition = ''; } }
+        if (show) { const q = x.rect; if (fresh) e.sh.style.transition = 'none'; Object.assign(e.sh.style, { width: q.w + 'px', height: q.h + 'px', transform: 'translate(' + q.x + 'px,' + q.y + 'px)' }); e.sh.dataset.size = x.size; e.sh.dataset.cols = String(x.c); { const one = Lib.layoutSizeSteps(d.id, Lib.gridOf(wgGut[x.side]).cols).length < 2; if (e.rz.hidden !== one) e.rz.hidden = one; } e.sh.classList.toggle('fold', x.fold === true); wgSet(e.ttl, 'aria-expanded', String(x.fold !== true)); if (fresh) { void e.sh.offsetWidth; e.sh.style.transition = ''; } }
       }
       if (show && !wgWasOpen.get(d.id)) { e.sh.classList.remove('enter'); void e.sh.offsetWidth; e.sh.classList.add('enter'); }
       wgWasOpen.set(d.id, show);
@@ -160,8 +160,9 @@
     const x = wgRes[id]; if (wgDrag || modalOpen() || !wgGut || !x || !x.open) return;
     wgMenuClose();
     const d = WG_DEFS.find((q) => q.id === id); const m = el('div', 'pop menu wg-menu'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T('wg.size.menu', { title: d.title() }));
-    for (const s of Lib.layoutAllowed(id)) {
-      const b = el('button', 'mi' + (s === x.size ? ' on' : ''), wgSizeText(s, Lib.gridOf(wgGut[x.side]).cols)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(s === x.size));
+    const mcols = Lib.gridOf(wgGut[x.side]).cols; const cur = Lib.layoutSizeRep(id, x.size, mcols);
+    for (const s of Lib.layoutSizeSteps(id, mcols)) { // 1열이면 모양이 같은 단계는 하나로 합친다
+      const b = el('button', 'mi' + (s === cur ? ' on' : ''), wgSizeText(s, mcols)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(s === cur));
       b.addEventListener('click', () => { wgMenuClose(); wgSetSize(id, s); }); m.append(b);
     }
     document.body.append(m); wgMenu = m;

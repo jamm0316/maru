@@ -1181,13 +1181,14 @@
     $('sched-paused').hidden = !schedView.paused;
     const list = $('sched-list'); const had = list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
     list.replaceChildren();
+    const pickIt = schedView.items.filter((q) => q.next && !q.running && q.state !== 'off' && q.state !== 'check').sort((x, y) => x.next - y.next)[0] || schedView.items[0]; // 작은 모양에서 보일 다음 예약 하나
     for (const it of schedView.items) {
-      const wrap = el('div'); wrap.setAttribute('role', 'listitem');
+      const wrap = el('div', it === pickIt ? 'sched-pick' : ''); wrap.setAttribute('role', 'listitem');
       const b = el('button', 'sched-row' + (it.unread ? ' unread' : '')); b.type = 'button'; b.dataset.id = it.id;
       if (it.id === openId) b.setAttribute('aria-current', 'true');
       const mark = el('span', 'sched-mark', it.state === 'check' ? '!' : it.last ? SCHED_MARK[it.last.status] : '·'); mark.setAttribute('aria-hidden', 'true');
       const main = el('span', 'sched-main'); main.append(el('span', 'sched-title', it.title), el('span', 'sched-sub', schedSub(it)));
-      b.append(mark, main);
+      b.append(mark, main, el('span', 'sched-one', (it.next ? schedDate(it.next) + ' ' : '') + it.title));
       if (it.unread) b.append(el('span', 'sr-only', T('sched.unread')));
       b.addEventListener('click', () => openSchedDetail(it.id));
       wrap.append(b); list.append(wrap);

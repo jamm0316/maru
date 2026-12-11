@@ -15,13 +15,14 @@ const LAYOUT_COL_W1 = 142; // 위젯 한 열의 최소 폭. 영역 안쪽 폭이
 const LAYOUT_COLS_MAX = 3; // 위젯 영역의 최대 열 수
 const LAYOUT_COL_MAX = 910; // 대화 칼럼 최대 폭: .read-col 860 + .read-body 안쪽 여백 24×2 + 테두리 2
 const LAYOUT_COL_MIN = 560;
+const LAYOUT_CAL_MIN_W = 224; // 달력이 1열 폭으로 그려질 때 필요한 최소 폭(px)
 const LAYOUT_POS = ['L', 'C', 'R']; // 대화 칼럼 위치: 왼쪽·가운데·오른쪽
 const LAYOUT_IDS = ['status', 'inbox', 'todo', 'files', 'proj', 'sched', 'cal', 'squad', 'skills', 'usage'];
 const LAYOUT_SIZES = ['s', 'm', 'l', 't']; // 작게 1×2, 보통 2×2, 크게 2×4, 길게 2×6 (열×행)
 const SIZE_CELLS = { s: [1, 2], m: [2, 2], l: [2, 4], t: [2, 6] };
 const LAYOUT_ALLOWED = {
   status: ['s', 'm'], inbox: ['m', 'l', 't'], todo: ['m', 'l', 't'], files: ['m', 'l', 't'], proj: ['m', 'l', 't'],
-  sched: ['s', 'm'], cal: ['l', 't'], squad: ['s', 'm'], skills: ['s', 'm'], usage: ['s', 'm'],
+  sched: ['s', 'm'], cal: ['l'], squad: ['s', 'm'], skills: ['m', 'l'], usage: ['s', 'm'],
 };
 // 옛 v2 형식(칸 좌표)의 기본값. v3 기본값은 이것을 (side 별 row·col 순서) 순서로 바꾼 것이다
 const LAYOUT_DEFAULT_W = {
@@ -33,7 +34,7 @@ const LAYOUT_DEFAULT_W = {
   sched: { open: false, side: 'L', col: 0, row: 6, size: 's' }, // 예약(scheduled-actions): 예약이 있을 때만 칩이 보인다
   cal: { open: false, side: 'L', col: 0, row: 8, size: 'l' },
   squad: { open: false, side: 'R', col: 0, row: 8, size: 's' },
-  skills: { open: false, side: 'R', col: 1, row: 8, size: 's' },
+  skills: { open: false, side: 'R', col: 1, row: 8, size: 'm' },
   usage: { open: false, side: 'L', col: 1, row: 6, size: 's' },
 };
 
@@ -103,6 +104,33 @@ function sizeDims(size, cols) {
 
 const layoutAllowed = (id) => (LAYOUT_ALLOWED[id] || LAYOUT_SIZES).slice();
 
+// 저장된 단계가 허용 밖이면 행 수가 가장 가까운 허용 단계로(같으면 큰 쪽). 모르는 단계는 null
+function layoutSizeFix(id, size) {
+  const d = SIZE_CELLS[size]; if (!d) return null;
+  const al = layoutAllowed(id); if (al.includes(size)) return size;
+  let best = null;
+  for (const s of al) {
+    const dist = Math.abs(SIZE_CELLS[s][1] - d[1]);
+    if (best === null || dist < best.dist || (dist === best.dist && SIZE_CELLS[s][0] * SIZE_CELLS[s][1] > SIZE_CELLS[best.s][0] * SIZE_CELLS[best.s][1])) best = { s, dist };
+  }
+  return best ? best.s : null;
+}
+
+// 열 수 cols 에서 모양(칸 수)이 같은 단계를 하나로 합친 목록(앞 단계가 대표). 1열이면 s(1×2)와 m(1×2)이 합쳐진다
+function layoutSizeSteps(id, cols) {
+  const seen = new Set(); const out = [];
+  for (const s of layoutAllowed(id)) {
+    const d = sizeDims(s, cols); const key = d.c + 'x' + d.r;
+    if (!seen.has(key)) { seen.add(key); out.push(s); }
+  }
+  return out;
+}
+// size 와 모양이 같은 합친 목록의 대표 단계
+function layoutSizeRep(id, size, cols) {
+  const d = sizeDims(size, cols); if (!d) return size;
+  return layoutSizeSteps(id, cols).find((s) => { const q = sizeDims(s, cols); return q.c === d.c && q.r === d.r; }) || size;
+}
+
 // 칸 좌표의 사각형(무대 좌표). p = { col, row, c, r }, g = 영역 사각형
 function layoutCellRect(g, p) {
   const gr = gridOf(g);
@@ -121,7 +149,7 @@ function layoutCellAt(gutters, px, py) {
 // 크기 바꾸기: 칸 단위로 잰 폭·높이(wCells, hRows: 위젯 왼쪽 위에서 포인터까지)에 가장 가까운 허용 단계. 같으면 앞 단계
 function layoutSizeNear(id, cols, wCells, hRows) {
   let best = null; let bd = Infinity;
-  for (const s of layoutAllowed(id)) {
+  for (const s of layoutSizeSteps(id, cols)) {
     const d = sizeDims(s, cols); const dist = (d.c - wCells) * (d.c - wCells) + (d.r - hRows) * (d.r - hRows);
     if (dist < bd - 1e-9) { bd = dist; best = s; }
   }
@@ -132,14 +160,14 @@ function layoutSizeNear(id, cols, wCells, hRows) {
 // @MX:SPEC docs/specs/app-shell.md
 // items: [{ id, size, fold? }](한 영역 것, order 순. fold 가 true 이면 높이 1행). cols·maxRows 는 gridOf 결과.
 // 반환: { placed: [{ id, size, col, row, c, r }], over: [넘친 id] }. 높이가 넘치는 위젯은 over(자리를 차지하지 않는다).
-function layoutFlow(items, cols, maxRows) {
+function layoutFlow(items, cols, maxRows, colW) {
   const occ = []; const placed = []; const over = [];
   const free = (row, col, c, r) => { for (let y = row; y < row + r; y++) for (let x = col; x < col + c; x++) if (occ[y] && occ[y][x]) return false; return true; };
   for (const it of items || []) {
     const d = sizeDims(it.size, cols) || { c: 1, r: 2 };
     const c = Math.min(d.c, Math.max(1, cols)); const r = it.fold === true ? 1 : d.r; let at = null;
     for (let row = 0; cols > 0 && !at && row + r <= maxRows; row++) for (let col = 0; !at && col + c <= cols; col++) if (free(row, col, c, r)) at = { row, col };
-    if (!at) { over.push(it.id); continue; }
+    if (!at || (it.id === 'cal' && c === 1 && isNum(colW) && colW < LAYOUT_CAL_MIN_W)) { over.push(it.id); continue; } // 달력은 1열 폭이 224 보다 좁으면 칩으로 접는다
     for (let y = at.row; y < at.row + r; y++) { occ[y] = occ[y] || []; for (let x = at.col; x < at.col + c; x++) occ[y][x] = true; }
     placed.push({ id: it.id, size: it.size, col: at.col, row: at.row, c, r });
   }
@@ -165,7 +193,7 @@ function layoutResolve(layout, gutters) {
     if (s && !s.open) out[id] = { open: false, auto: false, side: s.side, rect: null };
   }
   for (const side of ['L', 'R']) {
-    const g = gridOf(gutters[side]); const res = layoutFlow(flowItems(layout, ar[side]), g.cols, g.maxRows);
+    const g = gridOf(gutters[side]); const res = layoutFlow(flowItems(layout, ar[side]), g.cols, g.maxRows, g.colW);
     res.placed.forEach((p, index) => { out[p.id] = { open: true, auto: false, side, index, col: p.col, row: p.row, c: p.c, r: p.r, size: p.size, fold: layout.w[p.id].fold === true, rect: layoutCellRect(gutters[side], p) }; });
     for (const id of res.over) out[id] = { open: false, auto: true, side, rect: null };
   }
@@ -175,7 +203,7 @@ function layoutResolve(layout, gutters) {
 // 끌 때 놓을 순번: 영역 side 에서 id 를 뺀 흐름 위의 포인터 (px, py)(무대 좌표) 아래 위젯 앞이나 뒤, 빈 칸이면 그 칸보다 앞에 놓인 위젯 수. 0 이상 placed 수(id 제외) 이하
 function layoutInsertAt(layout, id, gutters, side, px, py) {
   const g = gutters[side]; const gr = gridOf(g); if (!gr.cols) return 0;
-  const ids = areaIds(layout, gutters, id)[side]; const f = layoutFlow(flowItems(layout, ids), gr.cols, gr.maxRows);
+  const ids = areaIds(layout, gutters, id)[side]; const f = layoutFlow(flowItems(layout, ids), gr.cols, gr.maxRows, gr.colW);
   const col = clamp(Math.floor((px - g.x) / (gr.colW + LAYOUT_GAP)), 0, gr.cols - 1); const row = Math.max(0, Math.floor((py - g.y) / (LAYOUT_ROW_H + LAYOUT_GAP)));
   for (let i = 0; i < f.placed.length; i++) {
     const q = layoutCellRect(g, f.placed[i]);
@@ -189,7 +217,7 @@ function layoutInsertAt(layout, id, gutters, side, px, py) {
 // 영역이 합쳐졌으면 옮긴 위젯만 side 를 바꾸고(순서가 지켜지는 쪽, 지금 쪽이 맞으면 그대로) 나머지 side 는 유지한다.
 function layoutInsert(layout, id, gutters, side, index, size, extra) {
   const cur = layout.w[id]; const before = areaIds(layout, gutters, id)[side]; const gr = gridOf(gutters[side]);
-  const f = layoutFlow(flowItems(layout, before), gr.cols, gr.maxRows);
+  const f = layoutFlow(flowItems(layout, before), gr.cols, gr.maxRows, gr.colW);
   const at = clamp(toInt(index), 0, f.placed.length);
   const pos = at >= f.placed.length ? before.length : before.indexOf(f.placed[at].id); // 넘친 위젯은 원래 자리에 둔다
   const list = [...before.slice(0, pos), id, ...before.slice(pos)];
@@ -259,7 +287,7 @@ function layoutNudge(layout, id, key, mods, gutters) {
   let to;
   if (mods && mods.alt) {
     if (!dir[1]) return stay;
-    const al = layoutAllowed(id); const k = al.indexOf(me.size) + dir[1];
+    const cols = gridOf(gutters[me.side]).cols; const al = layoutSizeSteps(id, cols); const k = al.indexOf(layoutSizeRep(id, me.size, cols)) + dir[1];
     if (k < 0 || k >= al.length) return stay;
     to = { side: me.side, index: me.index, size: al[k] };
   } else if (dir[1]) {
@@ -328,9 +356,10 @@ function layoutCheckV2(o) {
     if (!Object.prototype.hasOwnProperty.call(o.w, id)) continue;
     const s = o.w[id];
     if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
-    if (typeof s.open !== 'boolean' || (s.side !== 'L' && s.side !== 'R') || !layoutAllowed(id).includes(s.size)) continue;
+    const fixed = layoutSizeFix(id, s.size);
+    if (typeof s.open !== 'boolean' || (s.side !== 'L' && s.side !== 'R') || !fixed) continue;
     if (!Number.isInteger(s.col) || !Number.isInteger(s.row) || s.col < 0 || s.col > 1 || s.row < 0 || s.row > 99) continue;
-    def.w[id] = { open: s.open, side: s.side, col: s.col, row: s.row, size: s.size };
+    def.w[id] = { open: s.open, side: s.side, col: s.col, row: s.row, size: fixed };
     if (s.fold === true) def.w[id].fold = true; // 제목을 눌러 접은 위젯(머리줄 한 줄, 격자 1행). size 는 그대로 둔다
   }
   return def;
@@ -349,9 +378,10 @@ function layoutLoad(raw) {
     if (!Object.prototype.hasOwnProperty.call(o.w, id)) continue;
     const s = o.w[id];
     if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
-    if (typeof s.open !== 'boolean' || (s.side !== 'L' && s.side !== 'R') || !layoutAllowed(id).includes(s.size)) continue;
+    const fixed = layoutSizeFix(id, s.size);
+    if (typeof s.open !== 'boolean' || (s.side !== 'L' && s.side !== 'R') || !fixed) continue;
     if (!Number.isInteger(s.order) || s.order < 0 || s.order > 999) continue;
-    def.w[id] = { open: s.open, side: s.side, order: s.order, size: s.size };
+    def.w[id] = { open: s.open, side: s.side, order: s.order, size: fixed };
     if (s.fold === true) def.w[id].fold = true;
   }
   return def;
@@ -402,7 +432,7 @@ const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
-  layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutPlaceNew,
+  layoutColAuto, layoutColW, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
 };
 if (isNode) module.exports = api;
