@@ -25,7 +25,7 @@
   const wgShownNow = (id) => !!(wgRes[id] && wgRes[id].open) && (!startShown || wgUserOpen.has(id));
   let wgLayer = null; let wgPh = null; let wgPhL = null; let wgCells = null; let wgMenu = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
   const wgEff = () => { const lay = { v: 2, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; } return lay; }; // 내용이 없는 위젯은 닫힌 것으로 본다
-  function wgAdopt(lay) { for (const d of WG_DEFS) { const n = lay.w[d.id]; const o = wgLayout.w[d.id]; if (n) wgLayout.w[d.id] = { side: n.side, col: n.col, row: n.row, size: n.size, open: o.open }; } } // 압축 결과를 저장값에 옮긴다(open 은 그대로)
+  function wgAdopt(lay) { for (const d of WG_DEFS) { const n = lay.w[d.id]; const o = wgLayout.w[d.id]; if (n) wgLayout.w[d.id] = { side: n.side, col: n.col, row: n.row, size: n.size, open: o.open, ...(n.fold === true ? { fold: true } : {}) }; } } // 압축 결과를 저장값에 옮긴다(open 은 그대로, fold 는 결과를 따른다)
   function wgSay(msg) { wgLive.textContent = ''; setTimeout(() => { wgLive.textContent = msg; }, 30); } // 같은 글이 이어져도 읽히도록 비웠다 다시 채운다
   const wgSizeText = (s, cols) => { const d = Lib.sizeDims(s, cols); return T('wg.size.' + s) + ' ' + d.c + '×' + d.r; };
   function wgSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_KEY, JSON.stringify(wgLayout)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
@@ -49,9 +49,20 @@
     if (startShown && r && r.open && !wgUserOpen.has(id)) { wgUserOpen.add(id); wgPass(); return; } // 시작 화면에서 가려진 위젯은 칩을 누르면 편다(저장값 open 은 그대로)
     if (r && r.open) { wgUserOpen.delete(id); s.open = false; wgSave(); wgPass(); return; }
     wgUserOpen.add(id);
-    const at = Lib.layoutPlaceNew(wgEff(), id, wgGut); // 저장된 여백의 압축 결과 맨 아래에 첫 허용 단계로, 넘치면 다른 여백
+    const back = Lib.layoutDropAt(wgEff(), id, s.side, s.col, s.row, wgGut, s.size); // 저장된 자리·크기(접힘 포함)로 먼저 돌려 놓는다
+    if (back.ok) { s.open = true; wgAdopt(back.layout); wgSave(); wgPass(); return; }
+    const at = Lib.layoutPlaceNew(wgEff(), id, wgGut); // 자리가 없으면: 저장된 여백의 압축 결과 맨 아래에 첫 허용 단계로, 넘치면 다른 여백
     if (!at) { wgFlashNote(T('wg.nospace')); return; } // 저장값은 바꾸지 않는다(자동 접힘 위젯은 창이 넓어지면 원래 자리로 펴져야 한다)
     wgLayout.w[id] = { open: true, side: at.side, col: at.col, row: at.row, size: at.size }; wgSave(); wgPass();
+  }
+  function wgFold(id, want) { // 제목을 누르면 그 자리에서 접고(머리줄 한 줄) 다시 누르면 편다. 펴서 아래가 넘치면 펴지 않는다
+    const x = wgRes[id]; if (wgDrag || !wgGut || !x || !x.open) return false;
+    const lay = wgEff(); const cur = lay.w[id]; const to = typeof want === 'boolean' ? want : cur.fold !== true;
+    if ((cur.fold === true) === to) return true;
+    lay.w[id] = { ...cur, fold: to };
+    const r = Lib.layoutDropAt(lay, id, x.side, x.col, x.row, wgGut);
+    if (!r.ok) { wgFlashNote(T('wg.nofit')); return false; }
+    wgAdopt(r.layout); wgSave(); wgPass(); return true;
   }
   function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); wgPass(); } // v2 를 기본값으로 덮어쓴다(지우면 v1 이 다시 옮겨진다)
   function wgBuild() {
@@ -65,21 +76,21 @@
       const src = wgSrcOf(d); if (!src) continue;
       const sh = el('section', 'wg'); sh.id = 'wg-' + d.id; sh.setAttribute('role', 'region'); sh.hidden = true;
       const head = el('div', 'wg-h');
-      const grip = wgSvg([{ t: 'circle', a: { cx: 2, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 10, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 10, r: 1.2 } }], 8, 12, 'var(--mute)'); grip.setAttribute('class', 'wg-grip');
+      const grip = el('button', 'wg-grip'); grip.type = 'button'; // 옮기기 손잡이(점 6개). 위젯을 옮기는 것은 이것뿐이다
+      grip.append(wgSvg([{ t: 'circle', a: { cx: 2, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 10, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 10, r: 1.2 } }], 8, 12, 'currentColor'));
       const dot = el('span', 'wg-dot'); dot.hidden = true; dot.setAttribute('aria-hidden', 'true');
-      const ttl = el('h2', 'wg-t'); const cnt = el('span', 'wg-c'); const x = el('button', 'wg-x'); x.type = 'button';
-      x.append(wgSvg([{ t: 'path', a: { d: 'M2 6h8', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', fill: 'none' } }], 12, 12));
-      x.addEventListener('pointerdown', (e) => e.stopPropagation());
-      x.addEventListener('click', () => wgToggle(d.id));
-      head.append(grip, dot, ttl, cnt, x);
-      const body = el('div', 'wg-body'); body.append(src);
+      const ttl = el('button', 'wg-t'); ttl.type = 'button'; ttl.setAttribute('aria-expanded', 'true'); ttl.setAttribute('aria-controls', 'wg-body-' + d.id); // 제목을 누르면 접고 편다
+      ttl.addEventListener('click', () => wgFold(d.id));
+      const cnt = el('span', 'wg-c');
+      head.append(grip, dot, ttl, cnt);
+      const body = el('div', 'wg-body'); body.id = 'wg-body-' + d.id; body.append(src);
       const rz = el('span', 'wg-rz'); rz.setAttribute('aria-hidden', 'true');
       rz.append(wgSvg([{ t: 'path', a: { d: 'M13 6L6 13M13 10l-3 3', stroke: 'var(--mute)', 'stroke-width': 1.5, 'stroke-linecap': 'round', fill: 'none' } }], 16, 16));
-      head.tabIndex = 0; head.setAttribute('aria-description', T('wg.kbd.hint')); head.addEventListener('keydown', (e) => wgKey(d.id, e));
-      head.addEventListener('pointerdown', (e) => wgDown(d.id, 'move', e)); rz.addEventListener('pointerdown', (e) => wgDown(d.id, 'size', e));
+      grip.addEventListener('keydown', (e) => wgKey(d.id, e));
+      grip.addEventListener('pointerdown', (e) => wgDown(d.id, 'move', e)); rz.addEventListener('pointerdown', (e) => wgDown(d.id, 'size', e));
       head.addEventListener('contextmenu', (e) => wgMenuOpen(d.id, e));
       sh.append(head, body, rz); wgLayer.append(sh);
-      wgEls.set(d.id, { sh, dot, ttl, cnt, x, src, body }); body.addEventListener('scroll', () => wgFade(d.id), { passive: true });
+      wgEls.set(d.id, { sh, dot, ttl, cnt, grip, src, body, rz }); body.addEventListener('scroll', () => wgFade(d.id), { passive: true });
       const chip = el('button', 'chip'); chip.type = 'button'; chip.setAttribute('aria-pressed', 'false'); chip.dataset.wg = d.id;
       const cl = el('span', 'cl'); const cn = el('span', 'cn'); const cd = el('span', 'cdot'); cd.hidden = true; cd.setAttribute('aria-hidden', 'true');
       chip.append(cl, cn, cd); chip.addEventListener('click', () => wgToggle(d.id));
@@ -99,8 +110,7 @@
       if (e.ttl.textContent !== t) e.ttl.textContent = t;
       const ns = n > 0 ? String(n) : ''; if (e.cnt.textContent !== ns) e.cnt.textContent = ns;
       wgSet(e.sh, 'aria-label', t + (n > 0 ? ' ' + n : '')); // 매초 불리므로 값이 바뀔 때만 쓴다
-      wgSet(e.x.parentNode, 'aria-description', T('wg.kbd.hint'));
-      const xl = T('wg.fold.aria', { title: t }); wgSet(e.x, 'aria-label', xl); wgSet(e.x, 'title', xl);
+      const gl = T('wg.grip.aria'); wgSet(e.grip, 'aria-label', gl); wgSet(e.grip, 'title', gl); wgSet(e.grip, 'aria-description', T('wg.kbd.hint'));
       if (e.dot.hidden !== !at) e.dot.hidden = !at;
       wgFade(d.id);
       if (c.cl.textContent !== t) c.cl.textContent = t;
@@ -128,7 +138,7 @@
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
-        if (show) { const q = x.rect; if (fresh) e.sh.style.transition = 'none'; Object.assign(e.sh.style, { width: q.w + 'px', height: q.h + 'px', transform: 'translate(' + q.x + 'px,' + q.y + 'px)' }); e.sh.dataset.size = x.size; e.sh.dataset.cols = String(x.c); if (fresh) { void e.sh.offsetWidth; e.sh.style.transition = ''; } }
+        if (show) { const q = x.rect; if (fresh) e.sh.style.transition = 'none'; Object.assign(e.sh.style, { width: q.w + 'px', height: q.h + 'px', transform: 'translate(' + q.x + 'px,' + q.y + 'px)' }); e.sh.dataset.size = x.size; e.sh.dataset.cols = String(x.c); e.sh.classList.toggle('fold', x.fold === true); wgSet(e.ttl, 'aria-expanded', String(x.fold !== true)); if (fresh) { void e.sh.offsetWidth; e.sh.style.transition = ''; } }
       }
       if (show && !wgWasOpen.get(d.id)) { e.sh.classList.remove('enter'); void e.sh.offsetWidth; e.sh.classList.add('enter'); }
       wgWasOpen.set(d.id, show);
@@ -164,7 +174,8 @@
   }
   function wgSetSize(id, size) {
     const x = wgRes[id]; if (!x || !x.open) return;
-    const r = Lib.layoutDropAt(wgEff(), id, x.side, x.col, x.row, wgGut, size);
+    const lay = wgEff(); lay.w[id] = { ...lay.w[id], fold: false }; // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
+    const r = Lib.layoutDropAt(lay, id, x.side, x.col, x.row, wgGut, size);
     if (!r.ok) { wgFlashNote(T('wg.nofit')); return; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgSay(T('wg.kbd.sized', { size: T('wg.size.' + size) }));
   }

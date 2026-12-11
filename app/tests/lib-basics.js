@@ -1020,6 +1020,18 @@ t('layoutLoad: v1 은 side 그대로·y 순서로 row·h 에서 가장 가까운
   assert.deepStrictEqual(r.w.files, def.w.files); assert.ok(!('nope' in r.w)); assert.strictEqual(r.v, 2);
   assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r); // 옮긴 결과는 v2 로 다시 읽힌다
 });
+t('fold: layoutLoad 는 fold:true 만 받고, 접힌 위젯은 1행으로 세며 size 는 보존한다', () => {
+  const r = L.layoutLoad(JSON.stringify({ v: 2, w: { todo: { open: true, side: 'L', col: 0, row: 0, size: 'l', fold: true }, inbox: { open: true, side: 'R', col: 0, row: 0, size: 'l', fold: 'yes' } } }));
+  assert.deepStrictEqual(r.w.todo, { open: true, side: 'L', col: 0, row: 0, size: 'l', fold: true });
+  assert.ok(!('fold' in r.w.inbox) || r.w.inbox.fold === undefined);
+  assert.deepStrictEqual(L.layoutLoad(JSON.stringify(r)), r);
+  const c = L.layoutCompact([{ id: 'a', col: 0, row: 0, size: 'l', fold: true }, { id: 'b', col: 0, row: 4, size: 'm' }], 2, 10);
+  assert.deepStrictEqual(c.placed.map((p) => [p.id, p.row, p.r, p.size]), [['a', 0, 1, 'l'], ['b', 1, 2, 'm']]);
+  const g = L.layoutGutters(1440, 800, 720); const lay = L.layoutDefaults();
+  lay.w.todo.fold = true; const res = L.layoutResolve(lay, g);
+  assert.strictEqual(res.todo.fold, true); assert.strictEqual(res.todo.r, 1); assert.strictEqual(res.todo.rect.h, 64); assert.strictEqual(res.todo.size, 'l');
+  const un = L.layoutDropAt(lay, 'todo', 'L', 0, 0, g); assert.ok(un.ok); assert.strictEqual(un.layout.w.todo.fold, true);
+});
 
 // ---- i18n ----
 t('i18n 표 완전성(ko·en 키 일치, 자리표시자 일치)', () => {

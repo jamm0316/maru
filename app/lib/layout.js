@@ -109,12 +109,12 @@ function layoutSizeNear(id, cols, wCells, hRows) {
 
 // @MX:ANCHOR [layout-compact] 세로 압축: 위젯을 위로 빈틈없이 붙인다(같은 열에 겹치면 아래로 민다)
 // @MX:SPEC docs/specs/app-shell.md
-// items: [{ id, col, row, size }](한 여백 것). cols·maxRows 는 gridOf 결과. pinId 가 있으면 그 위젯을 제 자리에 먼저 두고 나머지가 피한다.
+// items: [{ id, col, row, size, fold? }](한 여백 것. fold 가 true 이면 높이 1행으로 센다). cols·maxRows 는 gridOf 결과. pinId 가 있으면 그 위젯을 제 자리에 먼저 두고 나머지가 피한다.
 // 반환: { placed: [{ id, size, col, row, c, r }], over: [넘친 id] }. 여백 높이를 넘는 위젯은 over(자리를 차지하지 않는다).
 function layoutCompact(items, cols, maxRows, pinId) {
   const list = (items || []).map((it, i) => {
     const d = sizeDims(it.size, cols) || { c: 1, r: 2 };
-    return { id: it.id, size: it.size, c: d.c, r: d.r, col: clamp(toInt(it.col), 0, Math.max(0, cols - d.c)), row: Math.max(0, toInt(it.row)), i };
+    return { id: it.id, size: it.size, c: d.c, r: it.fold === true ? 1 : d.r, col: clamp(toInt(it.col), 0, Math.max(0, cols - d.c)), row: Math.max(0, toInt(it.row)), i };
   });
   list.sort((a, b) => (a.id === pinId ? -1 : b.id === pinId ? 1 : 0) || a.row - b.row || a.col - b.col || a.i - b.i);
   const placed = []; const over = [];
@@ -134,7 +134,7 @@ function layoutCompact(items, cols, maxRows, pinId) {
 
 const sideItems = (layout, side, order, skipId) => (order || LAYOUT_IDS)
   .filter((id) => id !== skipId && layout && layout.w && layout.w[id] && layout.w[id].open === true && layout.w[id].side === side)
-  .map((id) => ({ id, col: layout.w[id].col, row: layout.w[id].row, size: layout.w[id].size }));
+  .map((id) => ({ id, col: layout.w[id].col, row: layout.w[id].row, size: layout.w[id].size, fold: layout.w[id].fold === true }));
 const gridsOf = (gutters) => ({ L: gridOf(gutters.L), R: gridOf(gutters.R) });
 
 // 저장된 배치 전체를 지금 여백에 푼다(여백마다 세로 압축). 여백에 안 들어가면 자동 접힘(auto)이다.
@@ -147,7 +147,7 @@ function layoutResolve(layout, gutters, order) {
   }
   for (const side of ['L', 'R']) {
     const g = gr[side]; const res = layoutCompact(sideItems(layout, side, order), g.cols, g.maxRows);
-    for (const p of res.placed) out[p.id] = { open: true, auto: false, side, col: p.col, row: p.row, c: p.c, r: p.r, size: p.size, rect: layoutCellRect(gutters[side], p) };
+    for (const p of res.placed) out[p.id] = { open: true, auto: false, side, col: p.col, row: p.row, c: p.c, r: p.r, size: p.size, fold: layout.w[p.id].fold === true, rect: layoutCellRect(gutters[side], p) };
     for (const id of res.over) out[id] = { open: false, auto: true, side, rect: null };
   }
   return out;
@@ -283,6 +283,7 @@ function layoutLoad(raw) {
     if (typeof s.open !== 'boolean' || (s.side !== 'L' && s.side !== 'R') || !layoutAllowed(id).includes(s.size)) continue;
     if (!Number.isInteger(s.col) || !Number.isInteger(s.row) || s.col < 0 || s.col > 1 || s.row < 0 || s.row > 99) continue;
     def.w[id] = { open: s.open, side: s.side, col: s.col, row: s.row, size: s.size };
+    if (s.fold === true) def.w[id].fold = true; // 제목을 눌러 접은 위젯(머리줄 한 줄, 격자 1행). size 는 그대로 둔다
   }
   return def;
 }
