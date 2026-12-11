@@ -163,7 +163,7 @@
   var ROLES = ['dev', 'mkt', 'pm', 'res'], NSTEP = 5;
   var dRole = 0, dStep = 0, dWidth = 0;
   var dm = {};
-  ['body', 'flow', 'ws', 'sq', 'plus', 'sum', 'dots', 'prog', 'live', 'take', 'panel'].forEach(function (k) { dm[k] = document.getElementById('dm-' + k); });
+  ['body', 'flow', 'ws', 'sq', 'plus', 'sum', 'shelf', 'st', 'dots', 'prog', 'live', 'take', 'panel'].forEach(function (k) { dm[k] = document.getElementById('dm-' + k); });
   var dTabs = document.querySelectorAll('.demo-tabs [role="tab"]');
 
   function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -171,7 +171,8 @@
   var WHO = { me: 'demo.me', maru: 'demo.maru', sess: 'demo.sess' };
   function msg(f, who, key) {
     var p = el('p', 'dm-msg dm-' + who);
-    p.appendChild(el('span', 'dm-who', t(WHO[who])));
+    p.appendChild(el('span', 'sr-only', t(WHO[who]) + ': '));
+    if (who === 'sess') p.appendChild(el('span', 'dm-who', t(WHO[who])));
     p.appendChild(el('span', 'dm-txt', t(key)));
     f.appendChild(p);
   }
@@ -390,15 +391,26 @@
     var D = DATA[ROLES[dRole]], s = D.steps[dStep], sub = subOf(s);
     clear(dm.flow); s.flow(dm.flow);
     clear(dm.ws);
-    var m = el('li', 'dm-row' + (sub.length ? '' : ' on')); m.appendChild(dog('golden', 'idle')); m.appendChild(el('span', 'dm-rn', t('demo.maru'))); dm.ws.appendChild(m);
+    var m = el('li', 'dm-row' + (sub.length ? '' : ' on')); m.title = t('demo.maru'); m.appendChild(dog('golden', 'idle')); m.appendChild(el('span', 'sr-only', t('demo.maru') + ', ' + t('demo.idle'))); dm.ws.appendChild(m);
     sub.forEach(function (r, ri) {
-      var li = el('li', 'dm-row dm-child'), b = el('div', 'dm-rb');
+      var li = el('li', 'dm-row'); li.title = t(r[0]);
       li.appendChild(dog(BREEDS[ri % BREEDS.length], BADGE[r[2]], r[2] === SS_R));
-      b.appendChild(el('span', 'dm-rn', t(r[0])));
-      if (r[1]) b.appendChild(el('span', 'dm-chip', t(r[1])));
-      b.appendChild(el('span', 'dm-rs', t(r[2])));
-      li.appendChild(b); dm.ws.appendChild(li);
+      li.appendChild(el('span', 'sr-only', t(r[0]) + (r[1] ? ' (' + t(r[1]) + ')' : '') + ', ' + t(r[2])));
+      dm.ws.appendChild(li);
     });
+    // chip shelf: short chips; the inbox chip gets the orange ring while something awaits approval
+    clear(dm.shelf);
+    var pend = s.hl && s.hl[1] === 'demo.pending';
+    [['demo.chip.status', ''], ['demo.chip.inbox', pend ? '1' : ''], ['demo.chip.todo', '3'], ['demo.squads', String(D.sq.length)]].forEach(function (c, ci) {
+      var ch = el('span', 'dm-tchip' + (ci === 1 && pend ? ' attn' : ''), t(c[0]));
+      if (c[1]) ch.appendChild(el('b', null, c[1]));
+      dm.shelf.appendChild(ch);
+    });
+    // STATUS widget
+    clear(dm.st);
+    var busy = sub.some(function (r) { return r[2] === SS_W; });
+    dm.st.appendChild(el('p', 'dm-h', t('demo.chip.status')));
+    var sr = el('div', 'dm-strow'); sr.appendChild(dog('golden', busy ? 'busy' : 'idle')); sr.appendChild(el('span', 'dm-sqs', t(busy ? 'demo.working' : 'demo.idle'))); dm.st.appendChild(sr);
     clear(dm.sq);
     var n = s.sq || D.sq.length;
     for (var i = 0; i < n; i++) {
