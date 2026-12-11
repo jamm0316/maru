@@ -1259,7 +1259,8 @@ t('목록 줄 완료 단추(R17): 남은 일 0 인 열린 줄에만 만들고, �
   const side = srcText('renderer/renderer-side.js'); const css = srcText('renderer/style.css');
   assert.ok(/it\.status === 'open' && \(it\.needsCheck \|\| it\.openTodos === 0\)/.test(side) && /el\('button', 'proj-done'\)/.test(side));
   assert.ok(/setProjectStatus\(key, 'done'\)/.test(side) && /setProjectStatus\(key, 'open'\)/.test(side) && /modalOpen\(\) \|\| Date\.now\(\) < doneRowUntil/.test(side));
-  assert.ok(/\.proj-row:hover \.proj-done,\.proj-row:focus-within \.proj-done\{opacity:1/.test(css) && /\.proj-done\{[^}]*border:1px solid var\(--line2\);border-radius:6px/.test(css));
+  assert.ok(/\.proj-row:hover \.proj-done,\.proj-row:has\(:focus-visible\) \.proj-done\{opacity:1/.test(css) && /\.proj-done\{[^}]*border:1px solid var\(--line2\);border-radius:6px/.test(css));
+  assert.ok(/const had = document\.activeElement === btn && btn\.matches\(':focus-visible'\)/.test(side), '마우스로 누른 뒤에는 다음 줄로 포커스를 옮기지 않는다(그 줄의 완료 단추가 남지 않게)');
   for (const k of ['proj.doneRow', 'proj.doneRow.aria', 'proj.doneRow.moved']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
 });
 t('작업 중 대기열: 명령은 넣지 않고 이유를 알린다. 이미지는 글과 같이 넣는다(readBusyBlock)', () => {
