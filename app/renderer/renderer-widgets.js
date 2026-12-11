@@ -59,8 +59,7 @@
     const x = wgRes[id]; if (wgDrag || !wgGut || !x || !x.open) return false;
     const lay = wgEff(); const cur = lay.w[id]; const to = typeof want === 'boolean' ? want : cur.fold !== true;
     if ((cur.fold === true) === to) return true;
-    lay.w[id] = { ...cur, fold: to };
-    const r = Lib.layoutDropAt(lay, id, x.side, x.col, x.row, wgGut);
+    const r = Lib.layoutDropAt(lay, id, x.side, x.col, x.row, wgGut, undefined, { fold: to });
     if (!r.ok) { wgFlashNote(T('wg.nofit')); return false; }
     wgAdopt(r.layout); wgSave(); wgPass(); return true;
   }
@@ -174,8 +173,7 @@
   }
   function wgSetSize(id, size) {
     const x = wgRes[id]; if (!x || !x.open) return;
-    const lay = wgEff(); lay.w[id] = { ...lay.w[id], fold: false }; // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
-    const r = Lib.layoutDropAt(lay, id, x.side, x.col, x.row, wgGut, size);
+    const r = Lib.layoutDropAt(wgEff(), id, x.side, x.col, x.row, wgGut, size, { fold: false }); // 접힌 위젯은 크기를 고르면 펴면서 그 크기로
     if (!r.ok) { wgFlashNote(T('wg.nofit')); return; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgSay(T('wg.kbd.sized', { size: T('wg.size.' + size) }));
   }
@@ -194,7 +192,7 @@
     wgCells.replaceChildren(cells);
     wgPhSync();
     const mv = (ev) => wgMove(ev); const up = (ev) => wgUp(ev, false); const cancel = (ev) => wgUp(ev, true);
-    wgDrag.off = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', cancel); h.removeEventListener('lostpointercapture', cancel); };
+    wgDrag.unbind = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', cancel); h.removeEventListener('lostpointercapture', cancel); };
     h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', cancel); h.addEventListener('lostpointercapture', cancel);
   }
   function wgKey(id, e) { // 펼친 위젯 머리줄에서 ↑/↓ 앞뒤 위젯과 자리 바꾸기, ←/→ 반대 여백(2열이면 옆 열), Alt+↑/↓ 크기 한 단계(layoutNudge, 저장은 끌기와 같다)
@@ -232,7 +230,7 @@
   }
   function wgUp(e, cancel) {
     const d = wgDrag; if (!d || (e && e.pointerId !== d.pid)) return;
-    wgDrag = null; d.off(); try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
+    wgDrag = null; d.unbind(); try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
     colsEl.classList.remove('wg-dragging'); wgCells.replaceChildren(); wgPh.hidden = true;
     const ent = wgEls.get(d.id); ent.sh.classList.remove('drag');
     if (!cancel) { wgAdopt(d.cand); wgSave(); }

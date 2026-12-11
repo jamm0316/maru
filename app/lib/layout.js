@@ -157,16 +157,17 @@ function layoutResolve(layout, gutters, order) {
 // @MX:SPEC docs/specs/app-shell.md
 // 위젯 id 를 side 의 (col, row) 에 둔다(size 가 있으면 그 단계로). 놓인 자리에 겹친 위젯은 아래로 밀리고 빈틈은 위로 붙는다.
 // 반환: { layout: 새 배치(원본은 그대로), ok: 끌던 위젯이 놓이고 새로 넘치는 위젯이 없는가, side, col, row, size }. ok 가 거짓이면 layout 은 원본이다.
-function layoutDropAt(layout, id, side, col, row, gutters, size) {
+function layoutDropAt(layout, id, side, col, row, gutters, size, extra) { // extra: 끌던 위젯에 함께 바꿀 값(예: { fold }). 넘침 비교는 바꾸기 전 배치와 한다
   const cur = layout && layout.w && layout.w[id];
   if (!cur || (side !== 'L' && side !== 'R')) return { layout, ok: false, side, col, row, size };
   const sz = size && SIZE_CELLS[size] ? size : cur.size; const gr = gridsOf(gutters);
   const before = layoutResolve(layout, gutters);
   const next = { ...layout, w: { ...layout.w } };
-  next.w[id] = { ...cur, open: true, side, col: toInt(col), row: Math.max(0, toInt(row)), size: sz };
+  next.w[id] = { ...cur, ...(extra || {}), open: true, side, col: toInt(col), row: Math.max(0, toInt(row)), size: sz };
   for (const sd of ['L', 'R']) { // 1) 끌던 위젯을 제 자리에 먼저 두고 나머지가 피한다
     const g = gr[sd]; const res = layoutCompact(sideItems(next, sd), g.cols, g.maxRows, sd === side ? id : undefined);
     for (const p of res.placed) next.w[p.id] = { ...next.w[p.id], col: p.col, row: p.row };
+    for (const o of res.over) if (o !== id) next.w[o] = { ...next.w[o], row: g.maxRows }; // 넘친 위젯은 옛 행이 압축 순서를 흔들지 않게 맨 아래로
   }
   const fin = layoutResolve(next, gutters); // 2) 다시 위로 붙인다
   for (const k of Object.keys(fin)) if (fin[k].open) next.w[k] = { ...next.w[k], col: fin[k].col, row: fin[k].row };
@@ -175,11 +176,12 @@ function layoutDropAt(layout, id, side, col, row, gutters, size) {
   return { layout: next, ok: true, side: me.side, col: me.col, row: me.row, size: me.size };
 }
 
-// 칩을 눌러 펼칠 때(R19 (5)): 오른쪽 여백부터, 그 여백 압축 결과 맨 아래에 첫 허용 단계로 붙인다. 넘치면 다른 여백. 없으면 null.
+// 칩을 눌러 펼칠 때(R19 (5)): 저장된 여백부터(없으면 오른쪽), 그 여백 압축 결과 맨 아래에 첫 허용 단계로 붙인다. 넘치면 다른 여백. 없으면 null.
 // 반환: { side, col, row, size }(저장값에 쓸 자리). layout 은 바꾸지 않는다.
 function layoutPlaceNew(layout, id, gutters) {
   const size = layoutAllowed(id)[0]; const gr = gridsOf(gutters);
-  for (const side of ['R', 'L']) {
+  const saved = layout && layout.w && layout.w[id] && layout.w[id].side;
+  for (const side of saved === 'L' ? ['L', 'R'] : ['R', 'L']) { // 저장된 여백 먼저
     const g = gr[side]; const d = sizeDims(size, g.cols); if (!g.cols || !d) continue;
     const { placed } = layoutCompact(sideItems(layout, side, null, id), g.cols, g.maxRows);
     let best = null;

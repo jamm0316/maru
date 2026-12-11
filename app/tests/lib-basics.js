@@ -954,15 +954,21 @@ t('layoutDropAt: 놓은 칸에 끼어들면 아래 위젯이 밀리고, 옮긴 �
   assert.strictEqual(L.layoutDropAt(lay, 'status', 'R', 0, 0, L.layoutGutters(836, 844, 560)).ok, false); // 0열 여백
   const rs = L.layoutDropAt(lay, 'status', 'R', 0, 0, g, 's'); assert.strictEqual(L.layoutResolve(rs.layout, g).status.size, 's'); // 크기 바꾸기
   const grow = L.layoutDropAt(lay, 'status', 'R', 0, 0, g, 'm'); assert.ok(grow.ok);
+  const fo = L.layoutDefaults(); fo.w.inbox = { ...fo.w.inbox, size: 't', fold: true }; fo.w.files = { ...fo.w.files, open: true, side: 'R', col: 0, row: 3, size: 'l' };
+  assert.ok(L.layoutResolve(fo, g).files.open); // 접힌 동안은 들어간다
+  const un = L.layoutDropAt(fo, 'inbox', 'R', 0, 2, g, undefined, { fold: false }); assert.strictEqual(un.ok, false); assert.strictEqual(un.layout, fo); // 펴면 files 가 넘치므로 펴지 않는다(바꾸기 전 배치와 비교)
+  const fz = L.layoutDropAt(fo, 'inbox', 'R', 0, 2, g, undefined, { fold: true }); assert.ok(fz.ok && fz.layout.w.inbox.fold === true);
 });
 t('layoutPlaceNew: 저장된 여백의 맨 아래에 첫 허용 단계로, 넘치면 다른 여백, 없으면 null', () => {
   const lay = L.layoutDefaults(); const g = L.layoutGutters(1376, 844, 720);
   assert.deepStrictEqual(L.layoutPlaceNew(lay, 'files', g), { side: 'R', col: 0, row: 6, size: 'm' });
-  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'sched', g), { side: 'R', col: 0, row: 6, size: 's' });
-  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'R', col: 0, row: 6, size: 'l' });
+  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'sched', g), { side: 'L', col: 0, row: 4, size: 's' }); // 기본 저장 여백이 왼쪽
+  assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'L', col: 0, row: 4, size: 'l' });
+  lay.w.cal.side = 'R'; assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'R', col: 0, row: 6, size: 'l' });
   lay.w.inbox.size = 't'; assert.deepStrictEqual(L.layoutPlaceNew(lay, 'cal', g), { side: 'L', col: 0, row: 4, size: 'l' }); // 오른쪽은 8행이라 크게(4행)가 안 들어간다
   lay.w.todo.size = 't'; lay.w.files.open = true; lay.w.files.side = 'L'; lay.w.files.size = 'l'; assert.strictEqual(L.layoutPlaceNew(lay, 'cal', g), null);
   assert.strictEqual(L.layoutPlaceNew(L.layoutDefaults(), 'files', L.layoutGutters(836, 844, 560)), null);
+  const sv = L.layoutDefaults(); sv.w.files = { ...sv.w.files, side: 'L' }; assert.strictEqual(L.layoutPlaceNew(sv, 'files', g).side, 'L'); // 저장된 여백 먼저
 });
 t('layoutNudge: ↑/↓ 앞뒤와 자리 바꾸기, ←/→ 반대 여백·옆 열, Alt+↑/↓ 크기 한 단계, 못 움직이면 moved 거짓, 방향키 아니면 null', () => {
   const g = L.layoutGutters(1376, 844, 720); const lay = L.layoutDefaults();
