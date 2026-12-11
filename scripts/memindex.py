@@ -7,6 +7,7 @@
 
 명령:
   memindex.py prepare <기억 폴더>  INDEX.txt 가 없으면 지금의 MEMORY.md 를 복사해 만든다(모델 호출 앞)
+  memindex.py reconcile <기억 폴더>  세션이 직접 만들거나 지운 기억 파일을 INDEX.txt 에 맞춘다(사전 검사 앞, 모델 없음)
   memindex.py short   <기억 폴더>  MEMORY.md 를 다시 만든다(모델 호출 뒤, 검사 앞). 머리말에 load 가 하나도 없는 옛 폴더면 건드리지 않는다
 """
 import os
@@ -142,10 +143,50 @@ def short(mem):
     return True
 
 
+INDEX_MAX_LINES, INDEX_MAX_BYTES = 200, 25600   # lib.sh mem_validate 의 상한과 같다
+POINTER = re.compile(r"^\s*- \[[^\]]*\]\(([^()/]+\.md)\)")
+
+
+def reconcile(mem):
+    """세션이 기억 파일을 직접 만들거나 지워 전체 목록(INDEX.txt)과 어긋났으면 맞춘다(모델 호출 없음, 회고·고치기의 사전 검사 앞).
+    가장 작게 고친다: 다른 줄(제목·산문·같은 파일의 둘째 줄)은 손대지 않고, 빠진 파일은 끝에 한 줄씩 더하고,
+    `- [제목](없는.md)` 꼴 포인터 줄만 뺀다. 더하면 상한(줄 수·바이트)을 넘는 파일은 더하지 않는다(사전 검사가 까닭을 낸다).
+    INDEX.txt 가 없거나 링크면 아무것도 하지 않는다(옛 형식 폴더). 바뀐 것을 'add|drop|skip-cap <파일>' 줄로 낸다."""
+    idx = os.path.join(mem, "INDEX.txt")
+    if not os.path.isfile(idx) or os.path.islink(idx): return []
+    with open(idx, encoding="utf-8") as f: lines = f.read().split("\n")
+    while lines and lines[-1] == "": lines.pop()
+    files = md_files(mem); fset = set(files)
+    changes, out = [], []
+    for l in lines:
+        m = POINTER.match(l)
+        if m and m.group(1) not in fset: changes.append("drop " + m.group(1)); continue
+        out.append(l)
+    text = "\n".join(out)
+    ents = None
+    for n in files:
+        if "(%s)" % n in text: continue
+        if ents is None: ents = {e["file"]: e for e in (startmem.load_entries(mem, "0000-00-00") or [])}
+        e = ents.get(n)
+        ti = defang_angle(e["title_ko"])[:TITLE_CHARS].replace("]", ")").replace("[", "(") if e else n[:-3]
+        line = "- [%s](%s) — %s" % (ti, n, defang_angle(e["desc"])[:SCOPE_DESC * 2] if e else n[:-3])
+        if len(out) + 1 > INDEX_MAX_LINES or len(("\n".join(out + [line]) + "\n").encode("utf-8")) > INDEX_MAX_BYTES:
+            changes.append("skip-cap " + n); continue
+        out.append(line); text += "\n" + line; changes.append("add " + n)
+    if any(not c.startswith("skip-cap ") for c in changes):
+        tmp = idx + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: f.write("\n".join(out) + "\n")
+        os.replace(tmp, idx)
+    return changes
+
+
 def main(argv):
     try:
         if len(argv) == 3 and argv[1] == "prepare": prepare(argv[2]); return 0
         if len(argv) == 3 and argv[1] == "short": short(argv[2]); return 0
+        if len(argv) == 3 and argv[1] == "reconcile":
+            for c in reconcile(argv[2]): print(c)
+            return 0
     except Exception as e:
         print("memindex: " + type(e).__name__ + ": " + str(e)[:100], file=sys.stderr)
         return 1

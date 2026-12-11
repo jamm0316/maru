@@ -45,11 +45,13 @@ PENDING=""   # 스냅샷 뒤 아직 끝맺지 않았으면 1: 신호(앱의 시�
 trap '[ -n "$PENDING" ] && { txn_after "$MEM" "$TXN"; txn_restore "$MEM" "$TXN"; log "[$f] 중단되어 되돌림"; }; txn_end "$TXN"; rm -rf "$LOCK"' EXIT
 trap 'exit 143' TERM INT HUP
 
+[ "$mode" = edit ] && mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45). undo 는 그 기억의 줄만 되돌리므로 하지 않는다
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 if ! pre=$(mem_validate "$MEM" "$before_n"); then
   log "[$f] 기억 폴더 검사 실패 — 건너뜀: $pre"
-  say "$(T "기억 폴더가 서로 맞지 않아 고치지 않았습니다. 터미널에서 maru doctor 로 확인하세요." "The memory folder is inconsistent, so nothing was changed. Run maru doctor to check.")"; exit 13
+  say "$(T "기억 폴더 검사에 걸려 고치지 않았습니다: " "The memory folder failed its check, so nothing was changed: ")$pre"; exit 13
 fi
+lhash() { grep -F "($f)" "$1" 2>/dev/null | md5 -q 2>/dev/null; }   # 색인에서 이 기억을 가리키는 줄만의 해시(다른 줄의 변경은 되돌리기를 막지 않는다)
 fhash() { local h; h=$(md5 -q "$1" 2>/dev/null); [ -n "$h" ] && printf '%s' "$h" || printf 'x-%s' "$RANDOM$RANDOM"; }   # 실패하면 무엇과도 맞지 않는 값
 # 바뀐 경로(./이름)를 한 줄씩: 스냅샷 A 와 B 의 차이
 changed_paths() { comm -3 "$TXN.A" "$TXN.B" | sed 's/^[[:space:]]*[0-9a-f]\{32\} //' | sort -u; }
@@ -64,6 +66,28 @@ for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).ge
     if op == "equal": continue
     old, new = a[i1:i2], b[j1:j2]
     if len(old) != len(new) or any(key not in x for x in old + new): sys.exit(1)
+PY
+}
+# 되돌리기: 옛 색인의 「(파일)」 줄들로 지금 색인의 「(파일)」 줄들을 바꾼다(첫 자리에 넣고 나머지는 뺀다). 다른 줄은 그대로. idx_put_lines <옛> <지금> <파일>
+idx_put_lines() {
+  python3 -I - "$1" "$2" "$3" <<'PY'
+import os, sys
+old = open(sys.argv[1], encoding="utf-8").read().split("\n")
+cur = open(sys.argv[2], encoding="utf-8").read().split("\n")
+key = "(" + sys.argv[3] + ")"
+want = [l for l in old if key in l]
+out, put = [], False
+for l in cur:
+    if key in l:
+        if not put: out.extend(want); put = True
+        continue
+    out.append(l)
+if not put:
+    while out and out[-1] == "": out.pop()
+    out.extend(want); out.append("")
+tmp = sys.argv[2] + ".tmp"
+open(tmp, "w", encoding="utf-8").write("\n".join(out))
+os.replace(tmp, sys.argv[2])
 PY
 }
 # 검사 단계: 회고와 같은 순서(R23 → R19 → R29 → 색인 줄이기 → mem_validate). 실패하면 까닭을 내고 1
@@ -89,13 +113,13 @@ if [ "$mode" = undo ]; then
   last=$(cat "$EDIR/last" 2>/dev/null)
   read -r lf lh lih <<< "$last"
   if [ "$lf" != "$f" ] || [ ! -f "$EDIR/prev/$f" ]; then say "$(T "되돌릴 직전 고침이 없습니다." "There is no recent edit to undo.")"; exit 2; fi
-  if [ -z "$lh" ] || [ "$(fhash "$MEM/$f")" != "$lh" ] || { [ -f "$EDIR/prev/$IDX" ] && [ "$(fhash "$MEM/$IDX")" != "$lih" ]; }; then
+  if [ -z "$lh" ] || [ "$(fhash "$MEM/$f")" != "$lh" ] || { [ -f "$EDIR/prev/$IDX" ] && [ "$(lhash "$MEM/$IDX")" != "$lih" ]; }; then
     say "$(T "그 뒤에 기억이 다시 바뀌어 되돌리지 않았습니다." "The memory changed again since then, so it was not undone.")"; exit 2
   fi
   txn_begin "$MEM" "$TXN" || { say "$(T "기억 폴더 스냅샷에 실패했습니다." "Could not snapshot the memory folder.")"; exit 69; }
   PENDING=1
   reason=""
-  cp -p "$EDIR/prev/$f" "$MEM/$f" && { [ ! -f "$EDIR/prev/$IDX" ] || cp -p "$EDIR/prev/$IDX" "$MEM/$IDX"; } || reason=$(T "복사 실패" "copy failed")
+  cp -p "$EDIR/prev/$f" "$MEM/$f" && { [ ! -f "$EDIR/prev/$IDX" ] || idx_put_lines "$EDIR/prev/$IDX" "$MEM/$IDX" "$f"; } || reason=$(T "복사 실패" "copy failed")
   txn_after "$MEM" "$TXN"
   [ -n "$reason" ] || reason=$(post_checks)
   if [ -n "$reason" ]; then
@@ -133,7 +157,7 @@ out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
 fi
 rc=$?
 txn_after "$MEM" "$TXN"
-summary=$(printf '%s\n' "$out" | grep -v '^Warning: this sign-in' | grep -v '^[[:space:]]*$' | tail -n 1 | python3 -I -c 'import sys;print(sys.stdin.read().strip()[:200])')
+summary=$(printf '%s\n' "$out" | grep -v '^Warning: this sign-in' | grep -v '^[[:space:]]*$' | tail -n 6 | python3 -I -c 'import sys;print(" ".join(sys.stdin.read().split())[:400])')   # 질문의 답은 몇 줄일 수 있다: 한 줄로 이어 400자
 log "[$f] claude 종료 rc=$rc"
 
 reason=""
@@ -159,7 +183,7 @@ fi
 rm -rf "$EDIR"; mkdir -p "$EDIR/prev" && chmod 700 "$EDIR"
 PENDING=""   # 여기부터는 고친 것을 남긴다(되돌리기 자료·커밋이 실패해도 고침은 유효하다)
 if cp -p "$TXN/$f" "$EDIR/prev/$f" && { ! changed_paths | grep -qx "./$IDX" || cp -p "$TXN/$IDX" "$EDIR/prev/$IDX"; }; then
-  printf '%s %s %s\n' "$f" "$(fhash "$MEM/$f")" "$(fhash "$MEM/$IDX")" > "$EDIR/last"
+  printf '%s %s %s\n' "$f" "$(fhash "$MEM/$f")" "$(lhash "$MEM/$IDX")" > "$EDIR/last"
 else rm -rf "$EDIR"; fi
 commit_hist "mem-edit: $f — ${summary:-$(T "사용자 지시로 고침" "edited on request")}"
 mem_note_always "$MEM"

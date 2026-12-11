@@ -176,6 +176,20 @@ mem_index_file() { if [ -f "$1/INDEX.txt" ] && [ ! -L "$1/INDEX.txt" ]; then ech
 mem_index_bytes() { local f; f=$(mem_index_file "$1"); if [ -f "$f" ]; then wc -c < "$f" | tr -d ' '; else echo 0; fi; }
 # 모델 호출 앞: INDEX.txt 가 없으면 지금의 MEMORY.md 로 만든다(스냅샷에 들어가도록 txn_begin 앞에서 부른다).
 mem_index_prepare() { command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memindex.py" ] && python3 -I "$_maru_lib/memindex.py" prepare "$1" >/dev/null 2>&1; return 0; }
+# 사전 검사 앞(잠금 lock.d 를 쥔 채): 대화 세션이 기억 파일을 직접 만들거나 지우면 전체 목록 INDEX.txt 가 어긋나고,
+# 그러면 사전 검사(mem_validate)가 실패해 회고·고치기가 고쳐질 때까지 계속 건너뛴다. 코드로 INDEX.txt 만 맞춘다(R45).
+# 맞춘 것은 이력 저장소에 커밋한다. 오류는 로그만 남기고 0(사전 검사가 그대로 판정한다).
+# @MX:ANCHOR [mem-reconcile] 세션이 직접 만든·지운 기억 파일을 INDEX.txt 에 맞춘다
+# @MX:SPEC docs/specs/memory-loop.md
+mem_reconcile() {
+  local out l
+  [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] && [ ! -L "$1/INDEX.txt" ] || return 0
+  out=$(python3 -I "$_maru_lib/memindex.py" reconcile "$1" 2>&1) || { type log >/dev/null 2>&1 && log "색인 맞추기 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
+  [ -n "$out" ] || return 0
+  printf '%s\n' "$out" | while IFS= read -r l; do type log >/dev/null 2>&1 && log "색인 맞춤: $l"; done
+  hist_git add -A -- "$1/INDEX.txt" >/dev/null 2>&1 && { hist_git diff --cached --quiet -- "$1/INDEX.txt" 2>/dev/null || hist_git commit -q -m "reconcile: INDEX.txt 를 기억 파일에 맞춤" -- "$1/INDEX.txt" >/dev/null 2>&1; }
+  return 0
+}
 # 모델 호출 뒤, mem_validate 앞: 본 세션이 싣는 MEMORY.md 를 상시 핵심과 maru 범위 줄만으로 다시 만든다. mem_regen_short <memdir> <snapdir>
 mem_regen_short() {
   [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] || return 0

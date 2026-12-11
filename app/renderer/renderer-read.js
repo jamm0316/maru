@@ -542,7 +542,8 @@
   }
   // @MX:ANCHOR [live-surf-fill] 한 턴의 서피스를 부품·항목 키로 맞춰 그린다(바뀐 항목만 교체)
   // @MX:SPEC docs/specs/live-surface.md
-  function readLiveFill(root, snap, fade) {
+  const readLiveChkSeen = new Set(); // 살아 있는 서피스의 check 는 처음 그릴 때 한 번 펼친다(진행 상황이 보이게). 사용자가 접으면 그대로 둔다
+  function readLiveFill(root, snap, fade, at) {
     const surfs = snap && Array.isArray(snap.surfaces) ? snap.surfaces : [];
     const wantS = surfs.map((sf) => ({
       key: 's:' + sf.s, sig: 'c',
@@ -565,6 +566,9 @@
             });
           } else if (p.t === 'note') {
             wp.push({ key: 'p:' + p.t + ':' + p.id, sig: p.text, make: () => el('p', 'read-live-note', p.text) });
+          } else {
+            const v = Lib.surfLiveView(p); // 기존 화면 블록의 부품 객체로 바꿔 readSurfPart 가 그린다(같은 모양). 직렬화가 바뀐 부품만 새로 만든다
+            if (v) wp.push({ key: 'p:' + p.t + ':' + p.id, sig: JSON.stringify(p), make: () => { const d = el('div', 'read-live-p t-' + p.t); const k = 'live:' + String(at) + ':' + sf.s + ':' + p.id; if (p.t === 'check' && !readLiveChkSeen.has(k)) { readLiveChkSeen.add(k); readSurfOpen.add(k + '#chk'); } try { readSurfPart(d, v, false, { last: false, key: k }); } catch (x) { /* 이 부품만 건너뛴다 */ } return d; } });
           }
         }
         readLiveSync(sn, wp, fade);
@@ -581,7 +585,7 @@
   function readLiveTurnEl(at) { // readRender 가 그 턴의 자리에 넣을 상자(없으면 null)
     const t = readLiveSurf.find((x) => x.at === at);
     if (!t) return null;
-    const r = readLiveRootFor(at); readLiveFill(r, t.snap, false); return r;
+    const r = readLiveRootFor(at); readLiveFill(r, t.snap, false, at); return r;
   }
   function readLiveSet(raw) { // talk:get 의 surf 를 받는다. 턴 목록이 같으면 상자 안만 맞추고, 달라지면 readRender 로 자리를 다시 정한다
     const arr = Array.isArray(raw) ? raw.filter((x) => x && typeof x === 'object' && Number.isFinite(x.at) && x.snap && Array.isArray(x.snap.surfaces)).slice(-20) : [];
@@ -591,7 +595,7 @@
     const near = readEl.hidden ? false : readNearBottom();
     readLiveSig = sig; readLiveSurf = arr;
     if (!sameTurns) { readRender(); return; }
-    for (const x of arr) { try { readLiveFill(readLiveRoots.get(x.at), x.snap, true); } catch (e) { /* 이 턴만 건너뛴다 */ } }
+    for (const x of arr) { try { readLiveFill(readLiveRoots.get(x.at), x.snap, true, x.at); } catch (e) { /* 이 턴만 건너뛴다 */ } }
     if (near) readBody.scrollTop = readBody.scrollHeight;
   }
   function readBlock(host, b, ctx) {

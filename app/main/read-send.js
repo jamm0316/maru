@@ -1175,9 +1175,13 @@ function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어
   const steps1 = [{ id: 'build', label: '빌드', state: 'run' }, { id: 'test', label: '시험', state: 'wait' }, { id: 'ship', label: '배포 준비', state: 'wait' }];
   const lines = [JSON.stringify({ v: 1, op: 'hello', pid: 1, at: u1 }), put('main', u1 + 1000, [{ id: 'plan', t: 'steps', title: '이전 작업', items: steps1 }], '가상 점검'), patch('main', u1 + 2000, [{ id: 'plan.build', set: { state: 'ok', note: '12초' } }, { id: 'plan.test', set: { state: 'run' } }])];
   const steps2 = [{ id: 'build', label: '빌드', state: 'run' }, { id: 'test', label: '시험', state: 'wait' }, { id: 'lint', label: '문법 검사', state: 'wait' }, { id: 'ship', label: '배포 준비', state: 'wait' }];
-  lines.push(put('main', u2 + 1, [{ id: 'plan', t: 'steps', title: '작업 단계', items: steps2 }, { id: 'n1', t: 'note', text: '시험은 가상 데이터로만 돕니다.' }], '가상 작업'));
-  if (el > 3000) lines.push(patch('main', u2 + 2, [{ id: 'plan.build', set: { state: 'ok', note: '12초' } }, { id: 'plan.test', set: { state: 'run' } }]));
-  if (el > 7000) lines.push(patch('main', u2 + 3, [{ id: 'plan.test', set: { state: 'fail', note: '2개 실패' } }, { id: 'plan.lint', set: { state: 'skip' } }]));
+  lines.push(put('main', u2 + 1, [{ id: 'plan', t: 'steps', title: '작업 단계', items: steps2 }, { id: 'n1', t: 'note', text: '시험은 가상 데이터로만 돕니다.' },
+    { id: 'done', t: 'stat', label: '통과한 시험', value: '0', note: '목표 120', trend: 'flat' },
+    { id: 'tbl', t: 'table', title: '파일별 시간', head: ['파일', '초'], rows: [['a.js', '1.2'], ['b.js', '3.4']], align: [null, 'right'] },
+    { id: 'ch', t: 'chart', kind: 'line', title: '시험 시간', unit: '초', points: [{ label: '1', value: 4 }, { label: '2', value: 3 }, { label: '3', value: 5 }] },
+    { id: 'chk', t: 'check', items: [{ id: 'lint', state: 'no', label: '문법 검사', why: '아직 안 돌렸습니다' }, { id: 'sec', state: 'skip', label: '보안 점검' }] }], '가상 작업'));
+  if (el > 3000) lines.push(patch('main', u2 + 2, [{ id: 'plan.build', set: { state: 'ok', note: '12초' } }, { id: 'plan.test', set: { state: 'run' } }, { id: 'done', set: { value: '64', trend: 'up' } }]));
+  if (el > 7000) lines.push(patch('main', u2 + 3, [{ id: 'plan.test', set: { state: 'fail', note: '2개 실패' } }, { id: 'plan.lint', set: { state: 'skip' } }, { id: 'done', set: { value: '118', note: '2개 실패', trend: 'warn' } }, { id: 'chk.lint', set: { state: 'ok', why: '오류 없음' } }]));
   return surfOut(L.surfOpsOf(lines.join('\n')), items);
 }
 // @MX:ANCHOR [live-surf-main] 작업 공간의 surf 파일을 안전하게 읽고(링크·소유·크기·pid 조상 확인) 턴마다 스냅숏을 만든다
