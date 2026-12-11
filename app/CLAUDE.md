@@ -4,14 +4,14 @@
 
 ## 찾는 법
 - `docs/specs/README.md` 의 도메인 표 → 명세 한 개 → `grep -n '@MX:ANCHOR' <파일>` → 그 줄 주변만 읽는다.
-- `main.js`, `renderer/renderer*.js`(네 파일), `tests/*.js`(주제별 여섯 파일, 각각 1,600줄 안팎) 는 통째로 읽지 않는다. `main.js` 는 4천 줄이 넘는다. `lib/` 의 파일도 필요한 줄만 읽는다.
+- `main.js`, `renderer/renderer*.js`(여섯 파일), `tests/*.js`(주제별 여섯 파일, 각각 1,600줄 안팎) 는 통째로 읽지 않는다. `main.js` 는 4천 줄이 넘는다. `lib/` 의 파일도 필요한 줄만 읽는다.
 
 ## 파일의 역할
 - `lib/*.js`: 순수 함수(판정, 파싱, 모양 만들기). 주제별 파일 8개다. 한 파일은 자기보다 앞 순서의 파일만 쓴다(순서는 `lib.js` 의 `require` 목록). 새 함수는 그 파일 끝의 `api` 와 `lib.js` 의 이름 목록 두 곳에 넣는다.
 - `lib.js`: `lib/` 의 파일을 모아 내보내는 진입점. `require('./lib')` 와 렌더러의 `window.MaruLib` 가 이 객체다. `lib/` 에 파일을 더하면 `lib.js` 의 `require` 목록, `renderer/index.html` 의 script 태그, `tests/helpers.js` 의 `LIB_PARTS` 에 같은 순서로 넣는다.
 - `main.js`: 파일·프로세스·IPC. 렌더러가 보낸 값은 여기서 다시 확인한다.
 - `preload.js`: 렌더러가 부를 수 있는 IPC 의 전부.
-- `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다. 화면 코드는 `renderer-core.js`, `renderer-read.js`, `renderer-widgets.js`, `renderer-side.js`, `renderer.js` 다섯 파일이다. `index.html` 의 script 태그가 이 순서로 싣는다.
+- `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다. 화면 코드는 `renderer-core.js`, `renderer-read.js`, `renderer-widgets.js`, `renderer-side.js`, `renderer-rail.js`, `renderer.js` 여섯 파일이다. `index.html` 의 script 태그가 이 순서로 싣는다.
 - `i18n.js`: 화면 문구. 한국어와 영어를 같이 넣는다.
 
 ## 규칙

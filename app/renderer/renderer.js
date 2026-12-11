@@ -87,6 +87,7 @@
     for (const k of ['system', 'dark', 'light']) tg.append(item(T('theme.' + k), 'menuitemradio', () => applyTheme(k, true), tm === k));
     m.append(tg);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    m.append(item(T(railExpanded() ? 'menu.rail.close' : 'menu.rail.open'), 'menuitem', railToggle)); // 작업 공간 띠 펼치기/접기(app-shell R19 (1))
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
@@ -1420,7 +1421,7 @@
     initCols(init); initRead(init);
     if (homeNotice) { $('home-warn').textContent = T('home.warn.' + homeNotice); $('home-warn').hidden = false; }
     renderBusy('none');
-    wgInit(init); setInterval(wgTick, 1000);
+    wgInit(init); railInit(init); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
     if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);

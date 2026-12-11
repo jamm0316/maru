@@ -87,7 +87,7 @@
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
 | 입력 커서·터미널 커서 | .read-ta 의 caret-color, renderer-core.js 의 termTheme(--accent) |
 | 대화 본문의 링크처럼 보이는 글 | .read-path(--accent2 + 밑줄) |
-| 놓일 자리 채움 | .read-drop(--accent-a) |
+| 놓일 자리 채움 | .read-drop(--accent-a), .wg-ph(위젯을 끌 때 놓일 칸: --accent-a 채움 + 1px dashed --accent2) |
 | 기억 종류 색 | --mt-user |
 
 주황(--or, --or2): 「답을 기다림·안 읽음·승인 대기」 표지만.
@@ -96,7 +96,7 @@
 |---|---|
 | 답을 기다림 | .ws .sb.waiting, .ws .sb.waiting::after, .read-term-btn.wait(.read-term-dot 포함) |
 | 대기 문구(--or2) | .read-status.wait, .read-input-note.wait |
-| 안 읽음(얼굴 둘레, 줄 바탕색 틈 2px 밖의 2px --or 고리. 사용자가 정했다) | .ws.unread .dog |
+| 안 읽음(얼굴 둘레, 줄 바탕색 틈 2px 밖의 2px --accent2 고리. 사용자가 정했다) | .ws.unread .dog |
 | 승인 대기 | .read-menu.perm |
 
 예외: 답변 화면의 단추(.read-sb)와 접는 머리줄(.read-surf-fold-h)의 포커스 고리는 에이전트가 만든 화면이라 보라 대신 --soft 를 쓴다.

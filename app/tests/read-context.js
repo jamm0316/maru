@@ -1585,7 +1585,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
   ]);
   const allowAccent = new Set([
-    '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop',
+    '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph',
     '.ws.unread .dog', '.chip.unread', '.ws .sb.busy', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk'
   ]);
@@ -1621,7 +1621,7 @@ t('배색: 상태 표지 .ws .sb — 상태 9개마다 규칙이 있고, busy �
   assert.ok(/border:2px solid var\(--accent2?\)/.test(rules.find((r) => r.sel === '.ws .sb.busy').body), 'busy 는 고리');
   assert.ok(/background:var\(--or\)/.test(rules.find((r) => r.sel === '.ws .sb.waiting').body), 'waiting 은 채운 원');
   assert.ok(!/\.ws \.dog\.(busy|waiting|idle|turnEnded|exited|unavailable|pending|unknown|none)\b/.test(css) && !/dogbeat/.test(css), '낡은 얼굴 테두리 규칙이 없다');
-  assert.ok(/el\('span', 'sb ' \+ k\)/.test(srcText('renderer/renderer.js')), 'renderer 가 sb 표지를 만든다');
+  assert.ok(/el\('span', 'sb ' \+ (k|sbk)\)/.test(srcText('renderer/renderer.js')), 'renderer 가 sb 표지를 만든다');
   for (const n of ['sbspin', 'sbpulse']) {
     const m = css.match(new RegExp('@keyframes ' + n + '\\{(?:[^{}]|\\{[^}]*\\})*\\}'));
     assert.ok(m && !/var\(|#[0-9A-Fa-f]{3}|rgb|color-mix/.test(m[0]), n + ' 키프레임에 색이 없다');
