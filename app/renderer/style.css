@@ -1843,3 +1843,6 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .wg-grip,.colpos-grip{opacity:0;transition:opacity .12s,color .12s}
 .wg:hover .wg-grip,.wg.drag .wg-grip,.wg-grip:focus-visible,.read-wrap:hover .colpos-grip,.colpos-grip:focus-visible,.colpos-grip.active,body.colpos-drag .colpos-grip{opacity:1}
 @media (hover:none){.wg-grip,.colpos-grip{opacity:1}}
+.wg-layer.scrolling .wg{transition:none}
+.wg-sbar{position:absolute;left:0;top:0;width:4px;border-radius:2px;background:var(--line2);pointer-events:none}
+.wg-sbar[hidden]{display:none}
