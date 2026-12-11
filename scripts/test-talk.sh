@@ -1031,17 +1031,17 @@ tx = lambda s: dict(type="text", text=s)
 rows = [u("옛 질문"), a(tx("<!-- maru-react: 🎉 -->\n옛 답")), u("새 질문"), a(tx("<!-- maru-react: 🫡 -->")), a(dict(type="tool_use", id="x", name="Bash", input={})),
         u([dict(type="tool_result", tool_use_id="x", content="ok")]), u("<cmd>", isMeta=True), a(tx("끝났어요"))]
 open(sys.argv[1], "w", encoding="utf-8").write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")' "$TR"
-tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$TR','last_assistant_message':'끝났어요'}")"
+J=$(pj "{'session_id':'$SID','transcript_path':'$TR','last_assistant_message':'끝났어요'}"); tl assistant "$J"  # macOS bash 3.2 는 "$( … "{a,b}" … )" 안에서 중괄호를 펼친다
 check "표지가 없는 최종 답변: 이번 턴의 첫 표지(🫡)를 첫 줄에 붙임" [ "$(q 'lines[-1]["text"]')" = "<!-- maru-react: 🫡 -->"$'\n''끝났어요' ]
-tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$TR','last_assistant_message':'<!-- maru-react: 👍 -->\nx'}")"
+J=$(pj "{'session_id':'$SID','transcript_path':'$TR','last_assistant_message':'<!-- maru-react: 👍 -->\nx'}"); tl assistant "$J"
 check "최종 답변에 표지가 있으면 그대로" [ "$(q 'lines[-1]["text"]')" = "<!-- maru-react: 👍 -->"$'\n''x' ]
 head -3 "$TR" > "$T/tr2.jsonl"
-tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$T/tr2.jsonl','last_assistant_message':'답'}")"
+J=$(pj "{'session_id':'$SID','transcript_path':'$T/tr2.jsonl','last_assistant_message':'답'}"); tl assistant "$J"
 check "새 질문 뒤에 표지가 없으면 지난 턴의 표지를 쓰지 않음" [ "$(q 'lines[-1]["text"]')" = "답" ]
-tl assistant "$(pj "{'session_id':'$SID','transcript_path':'relative.jsonl','last_assistant_message':'상대'}")"
+J=$(pj "{'session_id':'$SID','transcript_path':'relative.jsonl','last_assistant_message':'상대'}"); tl assistant "$J"
 check "대화 기록 경로가 절대 경로가 아니면 보지 않음" [ "$(q 'lines[-1]["text"]')" = "상대" ]
 ln -s "$TR" "$T/trlink.jsonl"
-tl assistant "$(pj "{'session_id':'$SID','transcript_path':'$T/trlink.jsonl','last_assistant_message':'링크'}")"
+J=$(pj "{'session_id':'$SID','transcript_path':'$T/trlink.jsonl','last_assistant_message':'링크'}"); tl assistant "$J"
 check "대화 기록이 심볼릭 링크이면 보지 않음" [ "$(q 'lines[-1]["text"]')" = "링크" ]
 clean
 

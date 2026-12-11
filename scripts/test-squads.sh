@@ -316,7 +316,7 @@ mksquad "$B/q"; rm "$B/q/lead.md"; rm -f "$T/claude.args"
 run_env -- bash "$REPO/scripts/maru-claude.sh" >/dev/null
 checkall "스쿼드가 모두 거부돼도 마루는 뜸" [ -f "$T/claude.args" ] '&&' [ ! -s "$T/claude.args" ]
 rm -rf "$B"/*; mksquad "$B/q"; rm -f "$T/claude.args"
-env -i HOME="$FAKE_HOME" PATH="$T/nopy" MARU_TOOL_DIRS= MARU_DATA="$DATA" PROJECTS="$PROJ" MARU_SQUADS_BUILTIN="$B" FAKE_OUT="$T/claude.args" "$T/nopy/bash" "$REPO/scripts/maru-claude.sh" -p hi >/dev/null 2>&1
+env -i HOME="$FAKE_HOME" PATH="$T/nopy" MARU_PATH_PREFIX= MARU_TOOL_DIRS= MARU_DATA="$DATA" PROJECTS="$PROJ" MARU_SQUADS_BUILTIN="$B" FAKE_OUT="$T/claude.args" "$T/nopy/bash" "$REPO/scripts/maru-claude.sh" -p hi >/dev/null 2>&1
 check "python3 가 없으면 스쿼드 없이 그냥 실행" [ "$(cat "$T/claude.args" 2>/dev/null | tr '\n' ' ')" = "-p hi " ]
 rm -f "$T/claude.args"
 run_env MARU_NO_SQUADS=1 -- bash "$REPO/scripts/maru-claude.sh" -p hi >/dev/null
