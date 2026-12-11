@@ -270,7 +270,7 @@
     const show = sw >= COLW_MIN && !wgDrag; const max = colwMax(sw); const t = T('colw.title');
     for (const side of ['L', 'R']) {
       const h = colwHs[side]; if (h.hidden === show) h.hidden = !show; if (!show) continue;
-      h.style.left = (side === 'L' ? wgGut.colX : wgGut.colX + colW) - 4 + 'px';
+      h.style.left = (side === 'L' ? wgGut.colX - 8 : wgGut.colX + colW) + 'px'; // 칼럼 바깥에 둔다(칼럼 안 스크롤바를 덮지 않게)
       wgSet(h, 'aria-valuenow', String(colW)); wgSet(h, 'aria-valuemin', String(COLW_MIN)); wgSet(h, 'aria-valuemax', String(max)); wgSet(h, 'aria-label', t); wgSet(h, 'title', t);
     }
   }
@@ -278,10 +278,11 @@
     const d = colwDrag; if (!d || !wgGut) return;
     const w = Lib.layoutColWUser(d.sw, colwUser); const cols = Lib.gridOf(wgGut.L).cols;
     colwPillA.textContent = w + 'px' + (w === Lib.layoutColW(d.sw) ? ' · ' + T('colw.default') : '');
-    const sub = cols < d.cols0 ? (cols === 0 ? T('colw.chips') : T('colw.cols', { a: d.cols0, b: cols })) : '';
+    const sub = cols !== d.cols0 ? (cols === 0 ? T('colw.chips') : T('colw.cols', { a: d.cols0, b: cols })) : '';
     colwPillB.textContent = sub; colwPillB.hidden = !sub;
   }
-  function colwFrame() { colwRaf = 0; const d = colwDrag; if (!d || d.want == null) return; colwApply(d.want, d.sw, true); wgPass(); colwPillSync(); } // 끄는 동안 위젯 배치는 프레임마다 한 번 다시 맞춘다
+  // 끄는 중 창 크기가 바뀌면 끌기를 취소한다(위젯 끌기와 같게)
+  function colwFrame() { colwRaf = 0; const d = colwDrag; if (!d || d.want == null) return; if (wgGut && wgGut.stageW !== Math.floor(d.sw)) { colwEnd(false); wgPass(); return; } colwApply(d.want, d.sw, true); wgPass(); colwPillSync(); } // 끄는 동안 위젯 배치는 프레임마다 한 번 다시 맞춘다
   function colwEnd(commit) {
     const d = colwDrag; if (!d) return;
     colwDrag = null; cancelAnimationFrame(colwRaf); colwRaf = 0;
