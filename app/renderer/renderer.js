@@ -789,7 +789,10 @@
   $('cal-prev').addEventListener('click', () => { const n = Lib.shiftYm(calYm, -1); if (n) setCalMonth(n); });
   $('cal-next').addEventListener('click', () => { const n = Lib.shiftYm(calYm, 1); if (n) setCalMonth(n); });
   $('cal-today').addEventListener('click', () => {
-    const t = (calData ? calData.today : todayStr()); setCalMonth(t.slice(0, 7));
+    const t = (calData ? calData.today : todayStr());
+    // 하루 보기가 열려 있으면 그 보기와 선택도 오늘로 옮긴다(달만 바꾸면 이미 이번 달일 때 아무 일도 안 일어난다). 포커스는 누른 단추에 둔다
+    if (detailOpen && detailMode === 'day') { if (dayKey !== t) showDay(t, 'keep'); return; }
+    setCalMonth(t.slice(0, 7));
     const b = $('cal-grid').querySelector('[data-day="' + t + '"]'); if (b) b.focus();
   });
   // 방향키: 날짜 칸 사이 이동(좌우 하루, 상하 한 주, Home/End 달의 처음·끝). 달 밖으로는 나가지 않는다
