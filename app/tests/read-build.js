@@ -14,14 +14,7 @@ t('buildPhase: 30초 넘으면 long, 도는 도구가 없고 신호가 15초 넘
   assert.strictEqual(p({ lastSignalAt: 0 }).quiet, false); // 신호를 모르면 조용하다고 하지 않는다
   for (const v of [null, undefined, 5, {}, { now: NaN }]) assert.deepStrictEqual(L.buildPhase(v), { long: false, quiet: false, quietLong: false, quietSec: 0 });
 });
-t('buildMarkText: 도구 이름(mcp 는 끝 이름, 18자)과 턴 시작부터 경과 t+N.Ns, 인자는 넣지 않는다', () => {
-  assert.strictEqual(L.buildMarkText({ tool: 'Read', at: 10000, ms: 2400 }, 0), 'Read · t+12.4s');
-  assert.strictEqual(L.buildMarkText({ tool: 'mcp__maru__surface_put', at: 5000, ms: null }, 4000), 'surface_put · t+1.0s');
-  assert.strictEqual(L.buildMarkText({ tool: 'AVeryLongToolNameThatGoesOn', at: 1, ms: 0 }, null), 'AVeryLongToolName…');
-  assert.strictEqual(L.buildMarkText({ tool: 'Bash', at: 1000 }, 5000), 'Bash'); // 턴 시작보다 앞이면 시간 없이
-  for (const v of [null, {}, { tool: '' }, { tool: 5 }]) assert.strictEqual(L.buildMarkText(v, 0), '');
-});
-t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으면 -1. 표지 4·흐린 점 14 상한', () => {
+t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으면 -1. 파문 4 상한', () => {
   const all = L.BUILD_COLS * L.BUILD_ROWS; assert.strictEqual(all, 24);
   assert.strictEqual(L.buildCellPick([], () => 0), 0);
   assert.strictEqual(L.buildCellPick([0, 1], () => 0), 2);
@@ -29,7 +22,7 @@ t('buildCellPick: 쓰는 칸을 피해 무작위로 고르고, 빈 칸이 없으
   assert.strictEqual(L.buildCellPick(Array.from({ length: all }, (_, i) => i), () => 0), -1);
   assert.strictEqual(L.buildCellPick(null, () => NaN), 0);
   for (let i = 0; i < 50; i++) { const c = L.buildCellPick([3, 4, 5]); assert.ok(c >= 0 && c < all && ![3, 4, 5].includes(c)); }
-  assert.strictEqual(L.BUILD_MARKS_MAX, 4); assert.strictEqual(L.BUILD_AMB_MAX, 14); assert.strictEqual(L.BUILD_AMB_PER_TICK, 4);
+  assert.strictEqual(L.BUILD_MARKS_MAX, 4); assert.strictEqual(L.buildMarkText, undefined); // 글 표지는 없다
 });
 t('buildItemsInfo: 끝난 수·도는 도구·마지막 신호(시작 또는 시작+걸린 시간)', () => {
   assert.deepStrictEqual(L.buildItemsInfo(null), { done: 0, running: false, last: 0 });
@@ -66,11 +59,9 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(core.includes("el('div', 'read-build')") && core.includes("setAttribute('aria-hidden', 'true')"));
   assert.ok(!/readActT\.setAttribute\('aria-live'/.test(core), '머리(시간이 도는 줄)에는 aria-live 를 달지 않는다');
   assert.ok(/readBuildSr\.setAttribute\('aria-live', 'polite'\)/.test(core) && core.includes("el('span', 'sr-only')") && core.includes('Lib.buildStage('), '숨긴 별도 노드가 단계가 바뀔 때만 알린다');
-  assert.ok(/addEventListener\('animationcancel'/.test(core), '흐린 점은 끝·취소 둘 다에서 걷는다');
   assert.ok(/readBuildEl\.hidden = hide; if \(hide \|\| ph\.quiet\) readBuildClear\(\)/.test(core), '숨기거나 조용해지면 표지·흐린 점을 걷는다');
-  assert.ok(/readBuildAmbient\(\) \{[^\n]*\n\s*if \(readBuildEl\.hidden \|\| readBuildEl\.classList\.contains\('quiet'\) \|\| readCalmMotion\(\)/.test(core), '흐린 점은 조용함·숨김·움직임 줄임에서 멈춘다');
   const rd = srcText('renderer/renderer-read.js'); assert.ok(/function readLiveDraft\(m, i\) \{\n\s*if \(window\.matchMedia && window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;/.test(rd), '움직임을 줄이면 윤곽 단계를 건너뛴다');
-  assert.ok(/@media \(prefers-reduced-motion:reduce\)\{[^\n]*\.read-build-amb\{display:none\}[^\n]*\.read-live-ol\{display:none\}/.test(css));
+  assert.ok(/@media \(prefers-reduced-motion:reduce\)\{[^\n]*\.read-build::before,\.read-build::after,\.read-build-ripple\{display:none\}[^\n]*\.read-live-ol\{display:none\}/.test(css));
   assert.ok(srcText('main/state.js').includes('signalRealCache'), 'realpath 캐시');
   assert.ok(srcText('renderer/renderer-read.js').includes('readLiveFresh'), '새 턴 첫 서피스 연출');
   assert.ok(core.includes('res.lastSignalAt'), 'act:get 의 lastSignalAt 을 받는다');
