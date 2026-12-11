@@ -9,6 +9,8 @@ T=$(cd "$T" && pwd -P)
 case "$T" in ""|/|"${HOME:-/nonexistent}"|"${HOME:-/nonexistent}"/*|"$REPO"|"$REPO"/*) echo "임시 경로가 아님 — 종료" >&2; exit 1;; esac
 trap 'case "$T" in /*/*) rm -rf "$T";; esac' EXIT
 FAIL=0; N=0
+# 앞서 돈 다른 시험이 남긴 __pycache__(python3 -I 는 PYTHONDONTWRITEBYTECODE 를 무시한다)를 치우고, past-talks.sh 가 새로 만들지 않는지만 본다
+rm -rf "$REPO/scripts/__pycache__"
 ok()   { N=$((N+1)); echo "  ok   $*"; }
 bad()  { N=$((N+1)); FAIL=$((FAIL+1)); echo "  FAIL $*"; }
 has()  { if printf '%s' "$1" | grep -qF -- "$2"; then ok "$3"; else bad "$3"; fi; }

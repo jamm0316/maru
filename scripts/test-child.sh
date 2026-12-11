@@ -91,7 +91,8 @@ check "settings.json: PreToolUse·PostToolUse 는 agent-state.sh busy 가 먼저
 import json, sys
 h = json.load(open(sys.argv[1]))["hooks"]
 # PreToolUse 에는 matcher AskUserQuestion 인 질문 훅 항목이 하나 더 있다(docs/plans/ask-hook.md)
-ok = all([x["command"] for x in h[k][0]["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/agent-state.sh busy", "\"$CLAUDE_PROJECT_DIR\"/scripts/talk-log.sh " + a] and "matcher" not in h[k][0] and len(h[k]) == n for k, a, n in (("PreToolUse", "pre", 2), ("PostToolUse", "post", 1)))
+ok = all([x["command"] for x in h[k][0]["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/agent-state.sh busy", "\"$CLAUDE_PROJECT_DIR\"/scripts/talk-log.sh " + a] and "matcher" not in h[k][0] and len(h[k]) == n for k, a, n in (("PreToolUse", "pre", 2), ("PostToolUse", "post", 2)))
+ok = ok and h["PostToolUse"][1]["matcher"] == "Write|Edit|MultiEdit" and [x["command"] for x in h["PostToolUse"][1]["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/dev-check.sh edit"]
 ok = ok and h["PreToolUse"][1]["matcher"] == "AskUserQuestion" and [x["command"] for x in h["PreToolUse"][1]["hooks"]] == ["\"$CLAUDE_PROJECT_DIR\"/scripts/ask-hook.sh"]
 sys.exit(0 if ok else 1)' "$REPO/.claude/settings.json"
 check "추적 파일에 개인 절대 경로가 없음(신규 파일)" sh -c '! grep -l "/Users[/]" "$1"/scripts/child.py "$1"/scripts/designdoc.py "$1"/scripts/child-reports.sh "$1"/scripts/test-child.sh >/dev/null 2>&1' _ "$REPO"
@@ -259,7 +260,7 @@ NOTICE='마루가 맡긴 지시를 읽지 못했습니다. 사용자에게 알�
 PD=$DATA/state/app/prompts
 mkdir -p "$PD" "$DATA/projects/t/alpha"; chmod 700 "$PD"
 STUB_OUT=$T/argv.out
-wrap() { rm -f "$STUB_OUT" "$STUB_OUT.env"; run_env MARU_NO_SQUADS=1 STUB_OUT="$STUB_OUT" "$@" -- bash "$WR" ${WARGS[@]+"${WARGS[@]}"}; }
+wrap() { rm -f "$STUB_OUT" "$STUB_OUT.env"; run_env MARU_NO_SQUADS=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$STUB_OUT" "$@" -- bash "$WR" ${WARGS[@]+"${WARGS[@]}"}; }
 argv_json() { "$REAL_PY" -I -c '
 import json, sys
 raw = open(sys.argv[1], "rb").read()
@@ -373,7 +374,7 @@ rm -f "$PD/pen.txt"
 # ============================================================== Part C: 보고(쓰기)
 echo "== maru-claude.sh: 마루 폴더 밖 세션의 상태 훅(--settings)"
 OUTD="$T/out side"; mkdir -p "$OUTD"
-wrap_in() { local d=$1; shift; rm -f "$STUB_OUT" "$STUB_OUT.env"; ( cd "$d" && run_env MARU_NO_SQUADS=1 MARU_NO_SURFACE=1 STUB_OUT="$STUB_OUT" "$@" -- bash "$WR" ${WARGS[@]+"${WARGS[@]}"} ); }
+wrap_in() { local d=$1; shift; rm -f "$STUB_OUT" "$STUB_OUT.env"; ( cd "$d" && run_env MARU_NO_SQUADS=1 MARU_NO_SURFACE=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$STUB_OUT" "$@" -- bash "$WR" ${WARGS[@]+"${WARGS[@]}"} ); }
 hooks_ok() { "$REAL_PY" -I -c '
 import json, shlex, sys
 raw = open(sys.argv[1], "rb").read().split(b"\0")[:-1]
@@ -386,7 +387,11 @@ for k, act in (("SessionStart", "start"), ("PreCompact", "compact")):
     assert len(h[k]) == 1 and len(h[k][0]["hooks"]) == 1, h[k]
     t = h[k][0]["hooks"][0]
     assert shlex.split(t["command"]) == [sys.argv[2].replace("agent-state.sh", "talk-log.sh"), act] and t["timeout"] == 5 and t["type"] == "command", t
-assert set(h) - {"SessionStart", "PreCompact"} == set(want), sorted(h)
+# PreModelSwitch 에는 모델 바꾸기 확인을 앱 카드로 받는 질문 훅(ask-hook.sh, timeout 600) 하나가 든다
+m = h["PreModelSwitch"]
+assert len(m) == 1 and len(m[0]["hooks"]) == 1 and "matcher" not in m[0], m
+assert shlex.split(m[0]["hooks"][0]["command"]) == [sys.argv[2].replace("agent-state.sh", "ask-hook.sh")] and m[0]["hooks"][0]["timeout"] == 600 and m[0]["hooks"][0]["type"] == "command", m
+assert set(h) - {"SessionStart", "PreCompact", "PreModelSwitch"} == set(want), sorted(h)
 for k, v in want.items():
     # UserPromptSubmit·Stop·PreToolUse·PostToolUse 에는 상태 훅 뒤에 기록 훅(talk-log.sh, timeout 5)이 하나 더 붙는다
     extra = {"UserPromptSubmit": "user", "Stop": "assistant", "PreToolUse": "pre", "PostToolUse": "post"}.get(k)
@@ -437,7 +442,7 @@ WARGS=(); mkprompt 'hello' ph.txt; wrap_in "$OUTD" MARU_APP_SESSION=outside-1234
 check "초기 프롬프트와 함께: --settings 가 앞, -- <프롬프트> 가 맨 뒤" hooks_ok -- hello
 # 저장소 경로에 공백·따옴표·$·백틱이 있어도 훅 명령이 그 경로 그대로 인용된다
 R2="$T/we'ird \$x \`y\` \"q\" repo"; mkdir -p "$R2"; cp -R "$R/scripts" "$R2/scripts"
-rm -f "$STUB_OUT"; ( cd "$OUTD" && run_env MARU_NO_SQUADS=1 STUB_OUT="$STUB_OUT" MARU_APP_SESSION=outside-12345 -- bash "$R2/scripts/maru-claude.sh" ) >/dev/null
+rm -f "$STUB_OUT"; ( cd "$OUTD" && run_env MARU_NO_SQUADS=1 MARU_NO_SURFACE_MCP=1 STUB_OUT="$STUB_OUT" MARU_APP_SESSION=outside-12345 -- bash "$R2/scripts/maru-claude.sh" ) >/dev/null
 R_SAVE=$R; R=$R2; check "특수문자가 든 저장소 경로도 안전하게 인용" hooks_ok; R=$R_SAVE
 qcmd=$("$REAL_PY" -I -c 'import json,sys; a=open(sys.argv[1],"rb").read().split(b"\0"); print(json.loads(a[1])["hooks"]["Stop"][0]["hooks"][0]["command"])' "$STUB_OUT")
 ( cd "$OUTD" && printf '{}' | run_env MARU_APP_SESSION=outside-12345 -- bash -c "$qcmd" ) >/dev/null
