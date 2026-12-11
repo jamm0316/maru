@@ -800,7 +800,7 @@
       endT = Math.max(endT, fill + 460);
     });
     wrap.style.height = start + 'px'; void wrap.offsetHeight; // 캔버스 높이에서 시작
-    wrap.style.transition = 'height ' + G + 'ms cubic-bezier(.45,.05,.25,1)'; // 처음부터 튀어 오르지 않게 천천히 시작해 고르게 커진다 wrap.style.height = H + 'px';
+    wrap.style.transition = 'height ' + G + 'ms cubic-bezier(.45,.05,.25,1)'; wrap.style.height = H + 'px'; // 처음부터 튀어 오르지 않게 천천히 시작해 고르게 커진다
     r.timers.push(setTimeout(() => grid.classList.add('out'), G + T0), setTimeout(() => readRevealStop(true), endT));
     let follow = readNearBottom(); let setTo = null; const t1 = performance.now() + G + 60;
     const step = () => { // 커지는 끝을 따라 내려가되 답변 머리가 화면 위에 닿으면 멈춘다(긴 답은 처음부터 읽게). 사용자가 스크롤을 움직이면 따라가지 않는다
