@@ -1181,6 +1181,7 @@ function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어
     { id: 'ch', t: 'chart', kind: 'line', title: '시험 시간', unit: '초', points: [{ label: '1', value: 4 }, { label: '2', value: 3 }, { label: '3', value: 5 }] },
     { id: 'chk', t: 'check', items: [{ id: 'lint', state: 'no', label: '문법 검사', why: '아직 안 돌렸습니다' }, { id: 'sec', state: 'skip', label: '보안 점검' }] }], '가상 작업'));
   if (el > 3000) lines.push(patch('main', u2 + 2, [{ id: 'plan.build', set: { state: 'ok', note: '12초' } }, { id: 'plan.test', set: { state: 'run' } }, { id: 'done', set: { value: '64', trend: 'up' } }]));
+  if (el > 5000) lines.push(put('side', u2 + 4, [{ id: 'cov', t: 'stat', label: '덮은 줄', value: '82%', trend: 'up' }, { id: 'nx', t: 'card', title: '다음 할 일', desc: '실패한 시험 2개를 고칩니다' }, { id: 'n2', t: 'note', text: '새 부품은 윤곽이 먼저 그려집니다.' }], '중간 결과')); // 중간에 새 서피스가 놓이는 연출(윤곽 → 채움)
   if (el > 7000) lines.push(patch('main', u2 + 3, [{ id: 'plan.test', set: { state: 'fail', note: '2개 실패' } }, { id: 'plan.lint', set: { state: 'skip' } }, { id: 'done', set: { value: '118', note: '2개 실패', trend: 'warn' } }, { id: 'chk.lint', set: { state: 'ok', why: '오류 없음' } }]));
   return surfOut(L.surfOpsOf(lines.join('\n')), items);
 }
