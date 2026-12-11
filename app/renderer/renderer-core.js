@@ -580,7 +580,7 @@
     readGitEl.title = txt + ' — ' + T('read.git.title', { detached: v.detached ? T('read.git.detached') : '' });
     readGitEl.hidden = false;
   }
-  function readReset() { readRevealStop(false); readHead = null; renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readFetching = false; readKey = ''; readItems = []; readLive = ''; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); startSync(); }
+  function readReset() { readRevealStop(false); readRevealPend = null; readRevealLastId = null; readRevealSeen = null; readHead = null; renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readFetching = false; readKey = ''; readItems = []; readLive = ''; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); startSync(); }
   const readNearBottom = () => readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 80;
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
@@ -756,34 +756,50 @@
   }
   // ---- 답변 짜임(live-surface.md R21): 작업 중 캔버스가 보이던 턴의 답변이 오면 한 번에 놓지 않는다(레퍼런스: A2UI Playground) ----
   //   ① 캔버스 높이에서 답변의 실제 높이까지(0.7~1.2초) 점 격자 상자가 아래로 커지고 ② 커지는 끝이 닿는 블록마다 점선 윤곽이 먼저 놓이고 ③ 다 커지면 위에서부터 블록이 차례로 채워진다
-  let readRevealArm = null; // { id, at, h }: 작업 중 캔버스가 보이던 작업 공간·시각·높이(renderer-core 의 readBuildTick 이 적는다)
-  let readRevealLastKey = null; let readRevealLastId = null; let readRevealing = null; // 지난 렌더의 마지막 답변 key / 그 작업 공간 / 짜이는 중 { key, node, timers, raf, skipped }
-  function readRevealStop(redraw) {
+  let readRevealSeen = null; // { id, q, ms, last, h }: 이 질문(q) 동안 작업 중 캔버스가 실제로 보인 시간·높이(readBuildTick 이 매초 모은다). 턴으로 묶어 시각 창에 기대지 않는다
+  let readRevealLastKey = null; let readRevealLastId = null; let readRevealing = null; let readRevealPend = null; // 지난 렌더의 마지막 답변 key / 그 작업 공간 / 짜이는 중 { key, node, timers, raf, skipped } / 노드를 기다리는 답변 { key, h, until }
+  function readRevealLog(what, extra) { try { if (window.maru && window.maru.readDiag) window.maru.readDiag('reveal ' + what + (extra ? ' ' + extra : '')); } catch (x) { /* 진단 기록은 화면에 영향을 주지 않는다 */ } } // 맥 실제 앱에서 짜임이 왜 안 걸렸는지 data/logs/reveal.log 에 남긴다
+  function readRevealStop(redraw, why) {
     const r = readRevealing; if (!r) return; readRevealing = null;
+    if (why) readRevealLog('cut', why); // 다 짜이기 전에 끊겼다
     for (const t of r.timers) clearTimeout(t); if (r.raf) cancelAnimationFrame(r.raf);
     const n = r.node; n.classList.remove('read-reveal'); n.style.height = ''; n.style.transition = '';
     for (const x of n.querySelectorAll('.read-reveal-grid,.read-reveal-ol')) x.remove();
     for (const b of n.querySelectorAll('.rv-b')) b.classList.remove('rv-b', 'rv-in');
     if (redraw && r.skipped) { const st = readBody.scrollTop; readRender(); if (r.pinned) readBody.scrollTop = st; } // 짜이는 동안 건너뛴 갱신(반응 등)을 한 번 그린다. 답변 머리에 멈춰 있었으면 그 자리를 지킨다
   }
+  function readRevealTry(key, h) { // 그 답변의 노드를 찾아 짠다. 노드가 아직 없으면(반응만 먼저 온 답변 등) false
+    let wrap = null; for (const n of readList.children) if (n.dataset && n.dataset.ik === key) wrap = n;
+    if (!wrap || !wrap.querySelector(':scope > .read-a')) return false;
+    try { const why = readReveal(wrap, key, h); readRevealLog(why || 'start', 'h=' + Math.round(h)); } catch (x) { readRevealStop(false); readRevealLog('error', x && typeof x.name === 'string' ? x.name.slice(0, 40) : 'unknown'); }
+    return true;
+  }
   function readRevealCheck(hidden) {
     const lastIt = readItems[readItems.length - 1];
     const key = lastIt && lastIt.role === 'assistant' && Number.isFinite(lastIt.at) ? readCurId + ':' + String(lastIt.at) : null;
-    if (readRevealLastId !== readCurId) { readRevealStop(false); readRevealLastId = readCurId; readRevealLastKey = key; readRevealArm = null; return; } // 작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다
-    if (key === readRevealLastKey) return;
-    readRevealStop(false); readRevealLastKey = key; const arm = readRevealArm; readRevealArm = null;
-    if (hidden || !key || !arm || arm.id !== readCurId || Date.now() - arm.at > 5000 || arm.at - arm.since < 1500) return; // 캔버스를 1.5초 넘게 실제로 본 턴만(작업 공간에 돌아온 직후의 스냅숏은 아니다) // 캔버스를 본 적이 없는 답변(지난 기록·바로 끝난 턴)은 그대로 놓는다
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let wrap = null; for (const n of readList.children) if (n.dataset && n.dataset.ik === key) wrap = n; // 그 답변의 노드만(반응만 단 답변은 노드가 없다)
-    if (wrap) { try { readReveal(wrap, key, arm.h); } catch (x) { readRevealStop(false); } }
+    if (readRevealLastId !== readCurId) { readRevealStop(false); readRevealLastId = readCurId; readRevealLastKey = key; readRevealPend = null; return; } // 작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다
+    if (key === readRevealLastKey) { // 같은 답변: 노드를 기다리던 중이면 다시 찾는다(4초까지)
+      const p = readRevealPend; if (!p || p.key !== key || hidden) return;
+      if (Date.now() > p.until) { readRevealPend = null; readRevealLog('skip', 'no-node'); return; }
+      if (readRevealTry(key, p.h)) readRevealPend = null;
+      return;
+    }
+    readRevealStop(false, readRevealing ? 'next-answer' : ''); readRevealLastKey = key; readRevealPend = null;
+    if (!key) return; // 질문이 왔다: 모은 시간은 그 질문의 턴에서 새로 센다(readBuildTick)
+    const verdict = Lib.revealVerdict(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now()); const seen = readRevealSeen;
+    if (verdict !== 'ok') { if (verdict !== 'unseen' && verdict !== 'other-turn') readRevealLog('skip', verdict); return; } // 캔버스를 1.5초 넘게 본 적이 없는 답변(지난 기록·바로 끝난 턴·돌아온 직후)은 그대로 놓는다
+    readRevealSeen = null; // 이 턴의 짜임은 한 번만
+    if (hidden) { readRevealLog('skip', 'hidden'); return; }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { readRevealLog('skip', 'reduced-motion'); return; }
+    if (!readRevealTry(key, seen.h)) readRevealPend = { key, h: seen.h, until: Date.now() + 4000 };
   }
   function readReveal(wrap, key, fromH) {
     readRevealStop(false);
-    const box = wrap.querySelector(':scope > .read-a'); if (!box) return;
-    const H = wrap.offsetHeight; if (H < 48) return;
+    const box = wrap.querySelector(':scope > .read-a'); if (!box) return 'skip no-box';
+    const H = wrap.offsetHeight; if (H < 48) return 'skip small';
     const blocks = []; const add = (n) => { if (blocks.length < 30 && n.offsetHeight > 0) blocks.push(n); };
     for (const c of Array.from(box.children)) { if (c.offsetHeight > 220 && c.children.length > 1 && c.children.length <= 30) { for (const k of Array.from(c.children)) add(k); } else add(c); } // 큰 블록(화면 블록 등)은 한 단계 안의 부품으로
-    if (!blocks.length) return;
+    if (!blocks.length) return 'skip no-blocks';
     const wr = wrap.getBoundingClientRect(); const start = Math.max(24, Math.min(Number(fromH) || 160, H - 1));
     const G = Math.round(Math.min(1200, Math.max(700, 450 + (H - start) * 0.6))); // 커지는 시간: 높이에 맞춰 0.7~1.2초
     const geo = blocks.map((b) => { const r = b.getBoundingClientRect(); return { b, top: r.top - wr.top, left: r.left - wr.left, w: r.width, h: r.height }; });
@@ -805,7 +821,7 @@
     let follow = readNearBottom(); let setTo = null; const t1 = performance.now() + G + 60;
     const step = () => { // 커지는 끝을 따라 내려가되 답변 머리가 화면 위에 닿으면 멈춘다(긴 답은 처음부터 읽게). 사용자가 스크롤을 움직이면 따라가지 않는다
       if (readRevealing !== r) return;
-      if (!wrap.isConnected) { readRevealStop(false); return; }
+      if (!wrap.isConnected) { readRevealStop(false, 'detached'); return; }
       if (follow && setTo !== null && Math.abs(readBody.scrollTop - setTo) > 2) follow = false;
       if (follow) { const head = readBody.scrollTop + (wrap.getBoundingClientRect().top - readBody.getBoundingClientRect().top) - 8; const max = readBody.scrollHeight - readBody.clientHeight; if (head < max) r.pinned = true; readBody.scrollTop = Math.min(max, head); setTo = readBody.scrollTop; }
       if (performance.now() < t1) r.raf = requestAnimationFrame(step); else r.raf = 0;
@@ -858,7 +874,7 @@
     }
     const nt = ph.long && mine.length ? T('read.act.tools', { n: mine.length }) : ''; if (readActN.textContent !== nt) readActN.textContent = nt;
     const qt = ph.quiet ? T('read.act.quiet', { t: readActDurText(ph.quietSec * 1000) }) : ''; if (readActQuiet.textContent !== qt) readActQuiet.textContent = qt;
-    if (!readBuildEl.hidden && !readActEl.hidden) { const now = Date.now(); const keep = readRevealArm && readRevealArm.id === readCurId && now - readRevealArm.at < 3000; readRevealArm = { id: readCurId, at: now, since: keep ? readRevealArm.since : now, h: readBuildEl.offsetHeight }; } // 답변이 오면 이 캔버스 높이에서 짜이기 시작한다(live-surface.md R21)
+    if (!readBuildEl.hidden && !readActEl.hidden && document.visibilityState === 'visible') readRevealSeen = Lib.revealSeenStep(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now(), readBuildEl.offsetHeight); // 답변 짜임(R21): 이 질문 동안 캔버스가 보인 시간과 그 높이를 모은다
   }
   // ---- 터미널의 선택 창 카드: 터미널 화면의 ❯ 선택 창을 Lib.termMenu 로 읽어 카드로 그린다. 터미널에서 온 글은 textContent 로만 넣는다.
   // 선택지를 누르면 main(read:menu-pick)이 화면을 다시 확인하고 방향키와 Enter 만 쓴다. 권한 확인 창은 termMenu 가 거른다 ----
