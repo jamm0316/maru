@@ -615,7 +615,7 @@
   // @MX:SPEC docs/specs/reading-view.md
   const readBuildEl = el('div', 'read-build'); readBuildEl.setAttribute('aria-hidden', 'true');
   const readBuildMarks = []; const readBuildAmbs = []; // 놓인 신호 표지 {node, cell, timers} / 깜빡이는 흐린 점 {node, cell}
-let readActFold = Lib.buildSigFold(null); let readLiveFold = Lib.buildSigFold(null); // 신호 기준값(작업 공간을 옮길 때 새로 잡는다. 처음 받은 값은 기준선일 뿐 신호가 아니다)
+  let readActFold = Lib.buildSigFold(null); let readLiveFold = Lib.buildSigFold(null); // 신호 기준값(작업 공간을 옮길 때 새로 잡는다. 처음 받은 값은 기준선일 뿐 신호가 아니다)
   let readActLastSignal = 0; let readLiveChangedAt = 0; // main 이 stat 으로 알린 대화 기록의 마지막 변화(ms) / 살아 있는 서피스가 마지막으로 바뀐 시각(ms, readLiveSet 이 적는다)
   let readBuildDone = 0; let readBuildSig = null; let readBuildTurn = null; let readBuildPhaseKey = ''; // 지난번에 본 끝난 도구 수 / 지난 신호 서명 / 어느 턴의 캔버스인가 / 지난 단계
   readActEl.append(el('div', 'read-act-head', ''), readActLong, readActRows, readBuildEl, readBuildSr); readActEl.firstChild.append(readActT, readActEl2, readActN, readActQuiet);
@@ -772,7 +772,7 @@ let readActFold = Lib.buildSigFold(null); let readLiveFold = Lib.buildSigFold(nu
     readActN.textContent = ''; readActQuiet.textContent = ''; readActLong.hidden = true; readBuildSr.textContent = '';
   }
   function readBuildSignal(label) { // 신호가 왔다: 빈 칸에 표지 하나(점 3개·점선·치수 글). 2.5초 머물고 0.6초에 걸쳐 사라진다. 4개를 넘으면 가장 오래된 것을 걷는다
-    if (readBuildEl.hidden || readBuildEl.classList.contains('quiet')) return;
+    if (readBuildEl.hidden) return; // 조용하던 중의 신호도 표지를 놓는다(같은 틱에서 단계가 조용함을 푼다)
     while (readBuildMarks.length >= Lib.BUILD_MARKS_MAX) readBuildMarkDrop(readBuildMarks[0]);
     for (const a of readBuildAmbs.splice(0)) a.node.remove(); // 표지와 흐린 점이 한 자리에 겹치지 않게 앰비언트는 새로 깐다
     const cell = Lib.buildCellPick(readBuildMarks.map((m) => m.cell)); if (cell < 0) return;
