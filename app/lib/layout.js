@@ -393,7 +393,9 @@ function layoutLoad(raw) {
     def.w[id] = { open: s.open, side: s.side, order: s.order, size: fixed };
     if (s.fold === true) def.w[id].fold = true;
   }
-  return o.v === 3 ? layoutV3ToV4(def) : def;
+  if (o.v === 3) return layoutV3ToV4(def);
+  [...LAYOUT_IDS].sort((a, b) => def.w[a].order - def.w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b)).forEach((id, i) => { def.w[id] = { ...def.w[id], order: i }; }); // 겹친 order 는 읽을 때 0부터 다시 매긴다
+  return def;
 }
 
 const START_KEY = 'maru.start.v1';

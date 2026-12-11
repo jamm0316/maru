@@ -215,7 +215,7 @@
       ent.sh.style.transform = 'translate(' + Math.max(0, Math.min(px - d.off.x, wgGut.stageW - f.w)) + 'px,' + Math.max(0, Math.min(py - d.off.y, wgGut.stageH - f.h)) + 'px)';
       const cell = Lib.layoutCellAt(wgGut, px, py); // 포인터가 있는 여백·칸. 칼럼 위이면 null
       const ph = wgRes[d.id] && wgRes[d.id].rect; // 놓을 자리 표시(.wg-ph) 위에서는 순번을 바꾸지 않는다(깜빡임 방지)
-      if (cell && ph && px >= ph.x && px <= ph.x + ph.w && py >= ph.y && py <= ph.y + ph.h) return;
+      if (cell && ph && px >= ph.x && px <= ph.x + ph.w && py >= ph.y && py <= ph.y + ph.h) { d.full = false; return; }
       const at = cell ? Lib.layoutInsertAt(d.base, d.id, wgGut, cell.side, px, py) : -1; // 포인터 아래 칸으로 정한 삽입 순번
       req = cell ? cell.side + at : 'col';
       if (req !== d.key && cell) r = Lib.layoutDropAt(d.base, d.id, cell.side, at, wgGut);
@@ -336,7 +336,7 @@
   function colposSet(pos, say) { if (pos === colwPos) return; colwPos = pos; colwSave(); wgPass(); layPopSync(); if (say) wgSay(T('colpos.say', { pos: colposName(pos) })); }
   function colposEnd(commit) {
     const d = colposDrag; if (!d) return;
-    colposDrag = null; try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
+    colposDrag = null; d.h.classList.remove('active'); try { if (d.h.hasPointerCapture(d.pid)) d.h.releasePointerCapture(d.pid); } catch (z) { /* 무시 */ }
     colposLayer.hidden = true; document.removeEventListener('keydown', colposKey, true);
     if (commit && d.over) colposSet(d.over, true);
   }
@@ -373,7 +373,7 @@
     colposGrip.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || colposDrag || wgDrag || colwDrag || modalOpen()) return;
       e.preventDefault(); const h = e.currentTarget; try { h.setPointerCapture(e.pointerId); } catch (z) { /* 무시 */ }
-      colposDrag = { pid: e.pointerId, h, over: colwPos }; for (const k of Lib.LAYOUT_POS) colposPhs[k].classList.toggle('hit', k === colwPos);
+      colposDrag = { pid: e.pointerId, h, over: colwPos }; h.classList.add('active'); for (const k of Lib.LAYOUT_POS) colposPhs[k].classList.toggle('hit', k === colwPos);
       colposLayer.hidden = false; document.addEventListener('keydown', colposKey, true);
     });
     colposGrip.addEventListener('pointermove', colposMove);

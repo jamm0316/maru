@@ -1793,3 +1793,7 @@ textarea.se-in{resize:vertical;line-height:1.5}
 @media (prefers-reduced-motion:reduce){.read-wrap.start .read-start,.read-wrap.start .read-start-ex{animation-name:startfade}@keyframes startfade{from{opacity:0}to{opacity:1}}}
 /* 스킬 칩: 좁은 위젯(1열)에서도 칩이 본문 밖으로 넘치지 않게 줄임표로 자른다 */
 #skills .chip{display:inline-block;line-height:26px;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 6점 손잡이(위젯·읽기 화면)는 그 상자에 마우스를 올리거나 키보드로 고를 때, 끄는 동안에만 보인다. 자리는 그대로 두어 제목이 움직이지 않게 한다 */
+.wg-grip,.colpos-grip{opacity:0;transition:opacity .12s,color .12s}
+.wg:hover .wg-grip,.wg.drag .wg-grip,.wg-grip:focus-visible,.read-wrap:hover .colpos-grip,.colpos-grip:focus-visible,.colpos-grip.active,body.colpos-drag .colpos-grip{opacity:1}
+@media (hover:none){.wg-grip,.colpos-grip{opacity:1}}
