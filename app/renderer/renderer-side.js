@@ -1320,7 +1320,7 @@
     if (doneRowBusy || modalOpen() || Date.now() < doneRowUntil) return; // 답을 기다리는 동안 다시 눌러도 한 번만 보낸다
     const rows = [...$('projects').querySelectorAll('.proj')]; const i = rows.findIndex((x) => x.dataset.key === key);
     const nx = i >= 0 ? (rows[i + 1] || rows[i - 1]) : null; const nextKey = nx ? nx.dataset.key : null;
-    const had = document.activeElement === btn;
+    const had = document.activeElement === btn && btn.matches(':focus-visible'); // 키보드로 눌렀을 때만 다음 줄로 포커스를 옮긴다(마우스로 누른 뒤 옮기면 그 줄의 단추가 남는다)
     doneRowBusy = true;
     let res = null; try { res = await window.maru.setProjectStatus(key, 'done'); } catch (x) { res = null; }
     doneRowBusy = false; doneRowUntil = Date.now() + 500;
