@@ -872,7 +872,7 @@
         const kept = mmKeep.get(ik);
         if (kept && kept.sig === sig && kept.node.parentNode === readList) { mmKeepUsed.add(ik); for (const k of kept.keys) mmUsed.add(k); return kept.node; }
       }
-      const wrap = el('div', 'read-item'); const box = el('div', 'read-a');
+      const wrap = el('div', 'read-item'); wrap.dataset.ik = ik; const box = el('div', 'read-a');
       if (last) wrap.append(readSumSlot()); // 마지막 답변 위: 그 턴의 활동 한 줄 요약
       const ctx = { last, key: ik, sess: readCurId, ans: String(it.at), mmKeys: [] }; // 단추는 대화의 마지막 항목인 답변에서만 누를 수 있다
       for (const b of Array.isArray(it.blocks) ? it.blocks : []) { try { readBlock(box, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }

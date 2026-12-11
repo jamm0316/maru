@@ -78,9 +78,11 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   const rv = srcText('renderer/renderer-read.js') + srcText('renderer/renderer-core.js');
   assert.ok(/function readRevealCheck\(hidden\)/.test(rv) && rv.includes("readRevealCheck(false);") && rv.includes("readRevealCheck(true); return;"), '답변 짜임은 렌더 끝에서만 판정한다(live-surface.md R21)');
   assert.ok(/if \(readRevealLastId !== readCurId\) \{[^\n]*return; \}/.test(rv), '작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다');
-  assert.ok(/arm\.id !== readCurId \|\| Date\.now\(\) - arm\.at > 5000\) return;/.test(rv), '캔버스를 본 적이 없는 답변은 그대로 놓는다');
+  assert.ok(/arm\.id !== readCurId \|\| Date\.now\(\) - arm\.at > 5000 \|\| arm\.at - arm\.since < 1500\) return;/.test(rv), '캔버스를 본 적이 없는 답변은 그대로 놓는다');
   assert.ok(rv.includes("readRevealing.key === ik && readRevealing.node.parentNode === readList"), '짜이는 중에는 같은 답변 노드를 둔다');
-  assert.ok(core.includes('readRevealArm = { id: readCurId, at: Date.now(), h: readBuildEl.offsetHeight }'), '캔버스가 보일 때 높이를 적는다');
+  assert.ok(core.includes('readRevealArm = { id: readCurId, at: now, since: keep ? readRevealArm.since : now, h: readBuildEl.offsetHeight }'), '캔버스가 보일 때 높이를 적는다');
+  assert.ok(core.includes('function readReset() { readRevealStop(false);') && /if \(!wrap\.isConnected\) \{ readRevealStop\(false\); return; \}/.test(core), '작업 공간을 옮기거나 노드가 떼어지면 멈춘다');
+  assert.ok(rv.includes('n.dataset.ik === key') && rv.includes('wrap.dataset.ik = ik'), '그 답변의 노드에만 건다');
   assert.ok(/\.read-reveal-grid,\.read-reveal-ol\{display:none\}/.test(css), '움직임을 줄이면 격자·윤곽 없음');
   for (const k of ['read.act.tools', 'read.act.quiet', 'read.act.long']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k, { n: 2, t: '5s' }), k + ' ' + lg);
 });
