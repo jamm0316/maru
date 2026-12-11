@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 렌더러 작업 공간 띠(#rail) 펼침·접힘 부분(renderer-side.js 다음, renderer.js 앞에 실린다)
 // @MX:SPEC docs/specs/app-shell.md
-  let railSaved = 'open'; let railPeek = false; let railStore = false; // railSaved: 저장값(maru.rail.v1). railPeek: 좁은 창(1100px 이하)에서 사용자가 지금 펼쳤는가(저장하지 않는다)
+  let railSaved = 'open'; let railPeek = false; let railStore = false; let railOvTimer = null; let railPeekWs = null; // railSaved: 저장값(maru.rail.v1). railPeek: 좁은 창(1100px 이하)에서 사용자가 지금 펼쳤는가(저장하지 않는다)
   const wsRows = () => [...$('workspaces').querySelectorAll('.ws')]; // 묶음(.ws-grp) 안의 줄까지 화면 순서로
   const railExpanded = () => $('rail').classList.contains('open');
   function railPaint() {
@@ -14,7 +14,13 @@
   function railApply() {
     const mode = Lib.railMode(window.innerWidth, railSaved, railPeek);
     $('rail').classList.toggle('open', mode !== 'closed');
-    $('app').classList.toggle('rail-ov', mode === 'overlay');
+    const app = $('app'); clearTimeout(railOvTimer);
+    if (mode === 'overlay') app.classList.add('rail-ov');
+    else if (app.classList.contains('rail-ov')) { // 층을 닫을 때: 폭이 줄어드는 동안은 층으로 남겨 무대를 밀지 않는다
+      const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200;
+      railOvTimer = setTimeout(() => { app.classList.remove('rail-ov'); wgPass(); }, ms);
+    }
+    if (mode === 'overlay') railPeekWs = activeId;
     railPaint(); wsTipHide();
     wgPass(); // 무대 폭이 바뀐다: 위젯 자리를 다시 맞춘다(전환이 끝난 뒤에 한 번 더)
   }
@@ -34,7 +40,8 @@
     rail.addEventListener('transitionend', (e) => { if (e.target === rail && e.propertyName === 'width') wgPass(); });
     window.addEventListener('resize', () => { if (window.innerWidth > Lib.RAIL_NARROW_W) railPeek = false; railApply(); });
     $('workspaces').addEventListener('click', (e) => { if (railPeek && e.target.closest && e.target.closest('.ws-main')) { railPeek = false; railApply(); } }); // 작업 공간을 고르면 층을 닫는다
-    document.addEventListener('mousedown', (e) => { if (railPeek && !rail.contains(e.target)) { railPeek = false; railApply(); } });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && railPeek && !e.defaultPrevented) { railPeek = false; railApply(); $('rail-tog').focus(); } });
+    document.addEventListener('mousedown', (e) => { if (railPeek && !rail.contains(e.target) && !(e.target.closest && e.target.closest('#user-menu'))) { railPeek = false; railApply(); } }); // 사용자 메뉴의 「띠 접기」는 click 의 railToggle 이 맡는다
+    setInterval(() => { if (railPeek && activeId !== railPeekWs) { railPeek = false; railApply(); } }, 250); // ⌘숫자 등으로 작업 공간이 바뀌어도 층을 닫는다
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && railPeek && !e.defaultPrevented && $('user-menu').hidden) { railPeek = false; railApply(); $('rail-tog').focus(); } });
     railApply();
   }
