@@ -112,7 +112,7 @@
 | read-mermaid | app/lib/read-display.js | `function mermaidDrawVerdict(` | mermaid 블록을 그릴지 정하고(lib), 격리 프레임에 그리게 한다(renderer, frame) |
 | read-user-parts | app/lib/list-send.js | `function readUserParts(` | 사용자 글에서 붙여넣은 글을 가른다 |
 | read-can-send-screen | app/lib/list-send.js | `function readCanSendScreen(` | 화면을 확인하며 보내는 길의 진입 판정 |
-| term-perm | app/lib/surface-talk.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
+| term-perm | app/lib/cc-screen.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
 | read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R42). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
 | read-reply-quote | app/lib/list-send.js | `function readReplyQuote(` | 답글 인용을 정리한다(R43). `readReplySend` 가 `<reply-to>` 로 감싸고 `readReplySplit` 이 떼어 낸다. 렌더러의 `renderReadReply` 가 입력창 위 인용 줄을 그린다 |
 | read-xs-split | app/lib/list-send.js | `function readXsSplit(` | 다른 세션이 보낸 지시의 겉 태그를 떼고 보낸 세션 이름을 뽑는다(R52). `readUserParts` 가 `xs` 로 돌려주고 `readItemEl` 이 말풍선 위 한 줄로 그린다 |

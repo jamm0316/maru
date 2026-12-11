@@ -7,8 +7,11 @@ const {
   isProjectKey, READ_SEND_MAX, readPasteNorm, readPasteJoin, talkLine,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
 const {
-  hasBadChars, validStableId, BAD_CHARS_G, cleanQuestText, isSafeQuestStart, isShellProcessName, READY_QUIET_MS, isPromptBorder,
+  hasBadChars, validStableId, BAD_CHARS_G, cleanQuestText, isSafeQuestStart, isShellProcessName, READY_QUIET_MS,
 } = isNode ? require('./todos-input') : globalThis.MaruLibParts;
+const {
+  PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, pbNoWs, promptBoxCheck, promptGhostRaw, promptBoxImages, queueKeyShown, stopKeyShown, stopKeyAnywhere, stopScreenState,
+} = isNode ? require('./cc-screen') : globalThis.MaruLibParts;
 const {
   validRecCwd, SUB_TYPE_RE,
 } = isNode ? require('./read-display') : globalThis.MaruLibParts;
@@ -1124,70 +1127,6 @@ function readCanSendFirst(c) {
     return { ok: true };
   } catch { return { ok: false, reason: 'nosession' }; }
 }
-// 화면 판정(순수). snap = { lines:[문자열], plain:[문자열], cursorX, cursorY, rows, cols }. plain 은 lines 와 같은 줄 수이고 흐린 글자(안내 글) 칸을 공백으로 바꾼 글이다.
-// 경계선·커서·선택 창 흔적은 lines 로, 비어 있음과 글 비교는 plain 으로 본다. text 가 없으면 사전 확인(상자 안이 비어 있고 커서가 입력줄 표시 줄에 있어야 한다), 있으면 사후 확인(붙여넣은 글이 상자 안에 보여야 한다) -> { ok, why }
-const PB_MAX_LINES = 1000; const PB_MAX_LINE = 2000; const PB_BOX_MAX = 30; const PB_TRACE_ABOVE = 6; const PB_FOLD_MIN = 800;
-const pbNoWs = (s) => s.replace(/\s+/g, '');
-// 상자 밖의 선택 창 흔적: 커서 표시가 붙은 번호 선택지, 숫자+쌍점 줄이 둘 이상 이어진 설문. 이유 문자열 또는 null(promptBoxCheck·promptBoxImages 가 같이 쓴다)
-function pbOutsideTrace(lines, a, b) {
-  let run = 0;
-  for (let i = Math.max(0, a - PB_TRACE_ABOVE); i < lines.length; i++) { // 상자 위로는 가까운 몇 줄만 본다: 설문·선택지는 상자 바로 위나 아래에 뜬다. 화면 위쪽의 지난 답변 글(「1단계: …, 2단계: …」)이 막지 않게
-    if (i >= a && i <= b) { run = 0; continue; }
-    const t = lines[i].replace(/^[\s│]+/, '');
-    if (/^[❯>]\s*\d+\s*[.)]/.test(t)) return 'choice';
-    if ((t.match(/(?:^|\s)\d+:\s/g) || []).length >= 2) return 'survey'; // 한 줄에 `숫자: ` 가 둘 이상
-    if (/^\d+:\s/.test(t)) { run++; if (run >= 2) return 'survey'; } else run = 0;
-  }
-  return null;
-}
-function promptBoxCheck(snap, text) {
-  const no = (why) => ({ ok: false, why });
-  try {
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no('shape');
-    const { lines, cursorX, cursorY, rows, cols } = snap;
-    if (lines.length < 1 || lines.length > PB_MAX_LINES) return no('size');
-    if (!Number.isInteger(cursorX) || cursorX < 0 || !Number.isInteger(cursorY) || cursorY < 0 || cursorY >= lines.length) return no('shape');
-    if (!Number.isInteger(rows) || rows < 1 || !Number.isInteger(cols) || cols < 1) return no('shape');
-    for (const s of lines) { if (typeof s !== 'string') return no('shape'); if (s.length > PB_MAX_LINE) return no('size'); }
-    const plain = snap.plain; // 흐린 글자 칸을 공백으로 바꾼 같은 줄들. 비어 있음·글 비교는 이것으로 본다(안내 글은 흐리고 입력된 글은 흐리지 않다)
-    if (!Array.isArray(plain) || plain.length !== lines.length) return no('plain');
-    for (const s of plain) { if (typeof s !== 'string') return no('shape'); if (s.length > PB_MAX_LINE) return no('size'); }
-    const post = text !== undefined && text !== null;
-    if (post && typeof text !== 'string') return no('shape');
-    if (isPromptBorder(lines[cursorY])) return no('cursor');
-    let a = -1; let b = -1;
-    for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(lines[i])) { a = i; break; }
-    for (let i = cursorY + 1; i < lines.length; i++) if (isPromptBorder(lines[i])) { b = i; break; }
-    if (a < 0 || b < 0) return no('border');
-    if (b - a - 1 > PB_BOX_MAX || b - a - 1 < 1) return no('border');
-    // 입력줄 표시: 위 경계선 바로 다음 줄이 > 또는 ❯ 로 시작한다(앞의 공백·│ 는 허용)
-    const first = lines[a + 1].replace(/^[\s│]+/, '');
-    if (!(first.startsWith('>') || first.startsWith('❯'))) return no('marker');
-    if (first.length > 1 && !/[  ]/.test(first[1])) return no('marker'); // 표시 뒤는 공백(U+00A0 포함)이거나 줄 끝
-    if (!post) { // 사전 확인: 상자 안은 정확히 한 줄이고, 커서는 입력줄 표시 바로 뒤(표시 칸 + 1 또는 + 2)에 있다
-      if (b - a - 1 !== 1) return no('box');
-      if (cursorY !== a + 1) return no('cursor');
-      const col = lines[a + 1].length - first.length; // 표시 앞은 공백·│ 뿐(한 칸 글자)이라 글자 위치가 칸 위치다
-      if (cursorX !== col + 1 && cursorX !== col + 2) return no('cursor');
-    }
-    const trace = pbOutsideTrace(lines, a, b); if (trace) return no(trace);
-    const parts = [];
-    for (let i = a + 1; i < b; i++) {
-      let t = plain[i].replace(/^[\s│]+/, '');
-      if (i === a + 1) t = (t.startsWith('>') || t.startsWith('❯')) ? t.slice(1) : '?' + t; // 입력줄 표시(plain 에 없으면 글이 남은 것으로 본다)
-      parts.push(t.replace(/[\s│]+$/, ''));
-    }
-    const inner = pbNoWs(parts.join('\n'));
-    if (!post) return inner === '' ? { ok: true, why: 'empty' } : no('notempty');
-    const tl = text.split('\n'); const l1 = pbNoWs(tl[0]); if (!l1) return no('text');
-    const oneLine = tl.length === 1;
-    if (/^\[Pastedtext#\d+/.test(inner) && (!oneLine || Array.from(text).length >= PB_FOLD_MIN)) return { ok: true, why: 'folded' }; // 접힘 표시는 여러 줄이거나 800자 이상인 글에만
-    if (oneLine) return inner === pbNoWs(text) ? { ok: true, why: 'same' } : no('mismatch'); // 한 줄 글: 공백을 뺀 전체가 같아야 한다(상자 안 줄바꿈은 이어 붙여 비교)
-    if (inner.startsWith(l1) && /^\[Pastedtext#\d+/.test(inner.slice(l1.length))) return { ok: true, why: 'folded' }; // 첫 줄 뒤에 접힌 나머지(슬래시 명령은 첫 줄을 따로 넣는다, slashPaste R8)
-    const pre = Array.from(l1).length < 8 ? l1 + pbNoWs(tl[1]) : l1; // 여러 줄 글: 첫 줄 전체(8자 미만이면 둘째 줄까지)로 시작해야 한다
-    return inner.startsWith(pre) ? { ok: true, why: 'prefix' } : no('mismatch');
-  } catch { return no('shape'); }
-}
 // 터미널 입력 상자에 흐리게 뜬 추천 글(순수). snap 은 promptBoxCheck 가 받는 것과 같다 -> 문자열(없으면 ''). 예외를 던지지 않는다.
 // promptBoxCheck 사전 확인(상자가 한 줄이고 plain 에서 비어 있으며 커서가 입력줄 표시 줄에 있다)이 통과할 때만 본다.
 // 입력줄(커서 줄)의 lines 글에서 표시(❯ 또는 >)와 그 뒤 공백(U+00A0 포함)을 뗀 나머지가 후보다. plain 의 같은 자리는 비어 있다(= 전부 흐린 글자였다).
@@ -1195,66 +1134,14 @@ function promptBoxCheck(snap, text) {
 const GHOST_MAX = 200;
 function promptGhost(snap) {
   try {
-    if (!promptBoxCheck(snap).ok) return '';
-    const { lines, plain, cursorY } = snap;
-    const first = lines[cursorY].replace(/^[\s│]+/, '');
-    if (!(first.startsWith('>') || first.startsWith('❯'))) return '';
-    const rest = first.slice(1).replace(/[\s│]+$/, '').replace(/^[\s  ]+/, '');
+    const rest = promptGhostRaw(snap);
     if (rest === '') return '';
-    const pl = plain[cursorY].replace(/^[\s│]+/, ''); // 표지 뒤가 모두 비어 있어야 한다(흐리지 않은 글이 있으면 쓰던 글이다)
-    if (pbNoWs((pl.startsWith('>') || pl.startsWith('❯')) ? pl.slice(1) : '?' + pl).replace(/│/g, '') !== '') return '';
     const c = readCleanSend(rest); if (!c.ok) return '';
     const t = c.text.replace(/\s+/g, ' ').trim();
     if (t === '' || t.length > GHOST_MAX) return '';
     if (t.startsWith('Try "') || t.startsWith('Press up') || '!/#'.includes(t[0])) return '';
     return t;
   } catch { return ''; }
-}
-// 이미지 붙이기용 화면 판정(순수). 상자 안 글(plain, 공백 제외)이 `[Image #N]` 표시 count 개로만 이뤄졌는지(text 가 있으면 표시 count 개 + 글인지) 본다.
-// 경계선·커서(상자 안)·상자 밖 선택 창 흔적은 promptBoxCheck 와 같다. 글 비교 규칙도 promptBoxCheck 의 사후 확인과 같다 -> { ok, why }
-const PB_IMG_ONE = /^\[Image#\d+\]/;
-function promptBoxImages(snap, count, text) {
-  const no = (why) => ({ ok: false, why });
-  try {
-    if (!Number.isInteger(count) || count < 1 || count > 20) return no('count');
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no('shape');
-    const { lines, cursorX, cursorY, rows, cols } = snap;
-    if (lines.length < 1 || lines.length > PB_MAX_LINES) return no('size');
-    if (!Number.isInteger(cursorX) || cursorX < 0 || !Number.isInteger(cursorY) || cursorY < 0 || cursorY >= lines.length) return no('shape');
-    if (!Number.isInteger(rows) || rows < 1 || !Number.isInteger(cols) || cols < 1) return no('shape');
-    for (const s of lines) { if (typeof s !== 'string') return no('shape'); if (s.length > PB_MAX_LINE) return no('size'); }
-    const plain = snap.plain;
-    if (!Array.isArray(plain) || plain.length !== lines.length) return no('plain');
-    for (const s of plain) { if (typeof s !== 'string') return no('shape'); if (s.length > PB_MAX_LINE) return no('size'); }
-    if (text !== undefined && text !== null && typeof text !== 'string') return no('shape');
-    const hasText = typeof text === 'string' && text !== '';
-    if (isPromptBorder(lines[cursorY])) return no('cursor');
-    let a = -1; let b = -1;
-    for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(lines[i])) { a = i; break; }
-    for (let i = cursorY + 1; i < lines.length; i++) if (isPromptBorder(lines[i])) { b = i; break; }
-    if (a < 0 || b < 0) return no('border');
-    if (b - a - 1 > PB_BOX_MAX || b - a - 1 < 1) return no('border');
-    const first = lines[a + 1].replace(/^[\s│]+/, '');
-    if (!(first.startsWith('>') || first.startsWith('❯'))) return no('marker');
-    if (first.length > 1 && !/[  ]/.test(first[1])) return no('marker');
-    const trace =pbOutsideTrace(lines, a, b); if (trace) return no(trace);
-    const parts = [];
-    for (let i = a + 1; i < b; i++) {
-      let t = plain[i].replace(/^[\s│]+/, '');
-      if (i === a + 1) t = (t.startsWith('>') || t.startsWith('❯')) ? t.slice(1) : '?' + t;
-      parts.push(t.replace(/[\s│]+$/, ''));
-    }
-    let rest = pbNoWs(parts.join('\n')); let k = 0;
-    for (let m = PB_IMG_ONE.exec(rest); m; m = PB_IMG_ONE.exec(rest)) { k++; rest = rest.slice(m[0].length); }
-    if (k !== count) return no('count');
-    if (!hasText) return rest === '' ? { ok: true, why: 'images' } : no('extra');
-    const tl = text.split('\n'); const l1 = pbNoWs(tl[0]); if (!l1) return no('text');
-    const oneLine = tl.length === 1;
-    if (/^\[Pastedtext#\d+/.test(rest) && (!oneLine || Array.from(text).length >= PB_FOLD_MIN)) return { ok: true, why: 'folded' };
-    if (oneLine) return rest === pbNoWs(text) ? { ok: true, why: 'same' } : no('mismatch');
-    const pre = Array.from(l1).length < 8 ? l1 + pbNoWs(tl[1]) : l1;
-    return rest.startsWith(pre) ? { ok: true, why: 'prefix' } : no('mismatch');
-  } catch { return no('shape'); }
 }
 // 붙여넣은 뒤 Enter 를 보낼지 가리는 판단(순수). s = { elapsedMs, now, pasteAt, lastOutputAt, boxOk, ctx(readCtxOf 와 같은 모양), sameWs, sameTerm, ptyInN, firstPasteInN, snapAt(그 화면을 요청하기 직전 시각; 출력은 그보다 먼저여야 한다) }
 // -> { act:'send' } | { act:'wait' } | { act:'fail', why }. 실패 조건(작업 공간·pty 바뀜, 붙여넣기 뒤 다른 입력, 세션 조건 깨짐)이 먼저, 그다음 준비 여부, 마지막에 시간 초과
@@ -1337,13 +1224,8 @@ function busySendVerdict(s) {
     return { act: 'wait' };
   } catch { return { act: 'stop', why: 'shape' }; }
 }
-// 화면 글(lines)에 지금 보내기 키 안내(`ctrl+x ctrl+s`)가 있는가
-const QUEUE_LINE_RE = /^\s*⎿\s+Queued\b.{0,40}ctrl\+x ctrl\+s to send now\s*$/; // 대기열 표시 줄의 모양 그대로일 때만(대화 글에 든 같은 낱말은 맞지 않는다)
 // 작업 중 길로 보내기에는 위험한 글: 아주 짧거나 숫자·y·n 뿐이면 선택 창의 단축키로 읽힐 수 있다
 function busyTextRisky(text) { const t = typeof text === 'string' ? text.trim() : ''; return t.length <= 3 || /^[\s0-9yYnN.]+$/.test(t); }
-function queueKeyShown(lines) {
-  try { return Array.isArray(lines) && lines.length <= PB_MAX_LINES && lines.some((l) => typeof l === 'string' && l.length <= PB_MAX_LINE && QUEUE_LINE_RE.test(l)); } catch { return false; }
-}
 // 대기열에 넣은 뒤 지금 보내기 키를 쓸지 가리는 판단(순수). s = { elapsedMs, boxOk(promptBoxCheck(snap) 결과), keyShown(queueKeyShown), ctx, sameWs, sameTerm, ptyInN, queuedInN }
 // 상태가 busy 가 아니게 되면(턴이 끝나 대기열의 글이 자동으로 갔다) 키를 쓰지 않는다 -> { act:'send' } | { act:'wait' } | { act:'stop', why }
 function nowSendVerdict(s) {
@@ -1383,61 +1265,8 @@ function queuedNowVerdict(s) {
 
 // ---- 읽기 화면 Esc 로 멈추기와 멈춘 뒤 보내기 ----
 // 원칙: 앱은 권한 확인 창·선택 창에 사용자 대신 답하지 않는다(그 창에서 Esc 는 거절이다). 확신이 없으면 \x1b 을 쓰지 않는다. 아래 함수는 모두 순수이고 예외를 던지지 않으며, 애매하면 거부한다
-const STOP_KEY_RE = /esc to interrupt/i; const STOP_KEY_ABOVE = 10; const STOP_KEY_BELOW = 6; // 입력 상자 위 10줄·아래 6줄 안의 줄만 본다(대화 글의 같은 낱말을 줄이려는 거름)
 const READ_STOP_WAIT_MS = 2000; const READ_STOP_POLL_MS = 50; const READ_STOP_GAP_MS = 1000; const READ_STOP_SNAP_MS = 60;
 const READ_STOP_ESC = '\x1b'; const READ_STOP_CLEAR = '\x03'; // Esc 한 번 / Ctrl+C 한 번(상자에 글이 있을 때 전부 비운다)
-// 화면 줄(lines)에서 상자 경계선(a: 위, b: 아래 줄 번호) 밖 가까운 줄에 `esc to interrupt` 가 있는가
-function stopKeyShown(lines, a, b) {
-  try {
-    if (!Array.isArray(lines) || lines.length > PB_MAX_LINES || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= a || b >= lines.length) return false;
-    for (let i = Math.max(0, a - STOP_KEY_ABOVE); i <= Math.min(lines.length - 1, b + STOP_KEY_BELOW); i++) {
-      if (i >= a && i <= b) continue;
-      const s = lines[i];
-      if (typeof s === 'string' && s.length <= PB_MAX_LINE && STOP_KEY_RE.test(s)) return true;
-    }
-    return false;
-  } catch { return false; }
-}
-// 화면 줄(lines)의 상자 밖 모든 줄(가까운 줄만이 아니다)에 `esc to interrupt` 가 있는가. 멈춤 확인("사라졌다")이 쓴다
-function stopKeyAnywhere(lines, a, b) {
-  try {
-    if (!Array.isArray(lines) || lines.length > PB_MAX_LINES || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b <= a || b >= lines.length) return true; // 모르면 있는 것으로 본다
-    for (let i = 0; i < lines.length; i++) {
-      if (i >= a && i <= b) continue;
-      const s = lines[i];
-      if (typeof s !== 'string' || s.length > PB_MAX_LINE || STOP_KEY_RE.test(s)) return true;
-    }
-    return false;
-  } catch { return true; }
-}
-// 화면 사진의 멈추기용 판독 -> { box: 'none'|'empty'|'filled', key, any }. key 는 상자 가까운 줄만 본 값(멈추기 전 "보인다"), any 는 상자 밖 모든 줄을 본 값(멈춤 확인 "사라졌다"). empty 는 promptBoxCheck(snap).ok 와 같다(상자가 비고 커서가 입력줄). filled 는 상자 안에 흐리지 않은 글이 있다. 그 밖(상자를 못 찾음·선택 창 흔적·모양 이상)은 { box:'none', key:false } (any 없음)
-function stopScreenState(snap) {
-  const none = { box: 'none', key: false };
-  try {
-    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines) || !Array.isArray(snap.plain) || snap.plain.length !== snap.lines.length) return none;
-    const { lines, plain, cursorY } = snap;
-    if (lines.length < 1 || lines.length > PB_MAX_LINES || !Number.isInteger(cursorY) || cursorY < 0 || cursorY >= lines.length) return none;
-    for (let i = 0; i < lines.length; i++) if (typeof lines[i] !== 'string' || typeof plain[i] !== 'string' || lines[i].length > PB_MAX_LINE || plain[i].length > PB_MAX_LINE) return none;
-    if (isPromptBorder(lines[cursorY])) return none;
-    let a = -1; let b = -1;
-    for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(lines[i])) { a = i; break; }
-    for (let i = cursorY + 1; i < lines.length; i++) if (isPromptBorder(lines[i])) { b = i; break; }
-    if (a < 0 || b < 0 || b - a - 1 > PB_BOX_MAX || b - a - 1 < 1) return none;
-    const first = lines[a + 1].replace(/^[\s│]+/, '');
-    if (!(first.startsWith('>') || first.startsWith('❯'))) return none;
-    if (pbOutsideTrace(lines, a, b)) return none;
-    const key = stopKeyShown(lines, a, b); const any = stopKeyAnywhere(lines, a, b);
-    if (promptBoxCheck(snap).ok) return { box: 'empty', key, any };
-    for (let i = a + 1; i < b; i++) if (/^[❯>]\s*\d+\s*[.)]/.test(lines[i].replace(/^[\s│]+/, ''))) return none; // 상자 안에 커서 표시가 붙은 번호 선택지가 있다: 입력줄이 아니라 선택 창일 수 있다. 쓰던 글로 보지 않는다(지우는 Ctrl+C 를 쓰지 않게)
-    const parts = [];
-    for (let i = a + 1; i < b; i++) {
-      let t = plain[i].replace(/^[\s│]+/, '');
-      if (i === a + 1) t = (t.startsWith('>') || t.startsWith('❯')) ? t.slice(1) : '?' + t;
-      parts.push(t.replace(/[\s│]+$/, ''));
-    }
-    return pbNoWs(parts.join('\n')) !== '' ? { box: 'filled', key, any } : none;
-  } catch { return none; }
-}
 // 멈추기를 시작해도 되는가(순수). c = readCtxBusy 와 같은 값(openPreAge·precompact 포함) -> { ok:true } | { ok:false, reason }
 // 이유: nosession·notclaude·waiting·not-busy(표시와 원래 기록이 모두 busy 가 아님·대화 압축 중)·first·busy-noact(활동 기록 못 읽음)·busy-tool(열린 도구 호출이 3초보다 새것)
 // @MX:ANCHOR [read-stop-verdict] Esc 멈춤을 해도 되는지 판정한다

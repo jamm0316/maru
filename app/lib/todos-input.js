@@ -5,8 +5,11 @@
 const isNode = typeof module !== 'undefined' && module.exports;
 const {
   PROJ_KEY_RE, isPlainObject, writeTextAtomic, projectSlug, validTranscriptPath, workspaceDirOk, SQUAD_SLUG_RE, isProjectKey, hierarchyOrder, READ_SEND_MAX,
-  readPasteJoin, validBreed,
+  readPasteJoin, validBreed, BAD_CHARS, BAD_CHARS_G,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
+const {
+  isPromptBorder, promptEdgeRows,
+} = isNode ? require('./cc-screen') : globalThis.MaruLibParts;
 
 const MEMORIES_PER_LEVEL = 50;
 const QUEST_MAX_CHARS = 120;
@@ -15,15 +18,7 @@ const LOG_TAIL_BYTES = 64 * 1024;
 const BRIEFING_MAX = 4;
 const NAME_MAX = 64;
 
-// 제어문자, bidi, zero-width, 보이지 않는 서식·채움 문자, Tags, 변형 선택자, 한글 채움, 미할당·사설·서로게이트(u 플래그)
-const BAD_SRC = '[' + [
-  '\\u0000-\\u001F', '\\u007F-\\u009F', '\\u00AD', '\\u034F', '\\u061C', '\\u115F', '\\u1160', '\\u17B4', '\\u17B5', '\\u180B-\\u180F',
-  '\\u200B-\\u200F', '\\u2028-\\u202E', '\\u2060-\\u206F', '\\u2800', '\\u3164', '\\uFE00-\\uFE0F', '\\uFEFF', '\\uFFA0',
-  '\\uFFF9-\\uFFFB', '\\u{E0000}-\\u{E007F}', '\\u{E0100}-\\u{E01EF}', '\\p{Cf}', '\\p{Co}', '\\p{Cn}', '\\p{Cs}',
-].join('') + ']';
-const BAD_CHARS = new RegExp(BAD_SRC, 'u');
-const BAD_CHARS_G = new RegExp(BAD_SRC, 'gu');
-
+// BAD_SRC·BAD_CHARS·BAD_CHARS_G 는 base.js 에 있다(cc-screen 이 base 만 쓰도록 옮겼다)
 function hasBadChars(s) { return BAD_CHARS.test(s); }
 
 function levelInfo(memoryFiles, per = MEMORIES_PER_LEVEL) {
@@ -595,19 +590,6 @@ function isLineNavKey(e, altScreen, claudeUi) {
 // Cmd+↑/↓(다른 보조키 없음): 입력란 전체의 맨 앞 / 맨 끝. 조합 중·alternate screen 규칙은 Cmd+←/→ 와 같다.
 function isBufNavKey(e, altScreen, claudeUi) {
   return (!altScreen || !!claudeUi) && !!e && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !!e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.isComposing && e.keyCode !== 229;
-}
-// Claude Code 입력란의 위·아래 경계선(─ 가 이어진 줄. 옛 모양의 ╭╰ 도 받는다)
-function isPromptBorder(s) { return typeof s === 'string' && /^[╭╰]?─{8,}/.test(s.trim()); }
-// 화면 줄(lines)과 커서 줄(cursorY)로, 커서에서 입력란 첫 줄(up) 또는 마지막 줄까지 몇 줄인지 센다.
-// Claude Code 에는 입력 전체의 맨 앞·끝으로 가는 키가 없고, 첫 줄에서 ↑ 를 더 누르면 이전 입력 이력으로 넘어간다. 그래서 줄 수를 정확히 세어 그만큼만 보낸다.
-// 커서가 입력란 안(위·아래 모두 경계선이 보임)이 아니면 0: 그때는 줄 안에서만 움직인다.
-function promptEdgeRows(lines, cursorY, up) {
-  if (!Array.isArray(lines) || !Number.isInteger(cursorY) || cursorY < 0 || cursorY >= lines.length || isPromptBorder(lines[cursorY])) return 0;
-  let a = -1; let b = -1;
-  for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(lines[i])) { a = i; break; }
-  for (let i = cursorY + 1; i < lines.length; i++) if (isPromptBorder(lines[i])) { b = i; break; }
-  if (a < 0 || b < 0) return 0;
-  return up ? cursorY - a - 1 : b - cursorY - 1;
 }
 // 맨 앞: ↑ 를 rows 번 보낸 뒤 Ctrl+A. 맨 끝: ↓ 를 rows 번 보낸 뒤 Ctrl+E. appCursor: 터미널이 application cursor keys 모드인지
 function bufNavSeq(up, rows, appCursor) {
