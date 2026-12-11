@@ -1094,12 +1094,12 @@ function readCanSendFirst(c) {
 }
 // 화면 판정(순수). snap = { lines:[문자열], plain:[문자열], cursorX, cursorY, rows, cols }. plain 은 lines 와 같은 줄 수이고 흐린 글자(안내 글) 칸을 공백으로 바꾼 글이다.
 // 경계선·커서·선택 창 흔적은 lines 로, 비어 있음과 글 비교는 plain 으로 본다. text 가 없으면 사전 확인(상자 안이 비어 있고 커서가 입력줄 표시 줄에 있어야 한다), 있으면 사후 확인(붙여넣은 글이 상자 안에 보여야 한다) -> { ok, why }
-const PB_MAX_LINES = 1000; const PB_MAX_LINE = 2000; const PB_BOX_MAX = 30; const PB_FOLD_MIN = 800;
+const PB_MAX_LINES = 1000; const PB_MAX_LINE = 2000; const PB_BOX_MAX = 30; const PB_TRACE_ABOVE = 6; const PB_FOLD_MIN = 800;
 const pbNoWs = (s) => s.replace(/\s+/g, '');
 // 상자 밖의 선택 창 흔적: 커서 표시가 붙은 번호 선택지, 숫자+쌍점 줄이 둘 이상 이어진 설문. 이유 문자열 또는 null(promptBoxCheck·promptBoxImages 가 같이 쓴다)
 function pbOutsideTrace(lines, a, b) {
   let run = 0;
-  for (let i = 0; i < lines.length; i++) {
+  for (let i = Math.max(0, a - PB_TRACE_ABOVE); i < lines.length; i++) { // 상자 위로는 가까운 몇 줄만 본다: 설문·선택지는 상자 바로 위나 아래에 뜬다. 화면 위쪽의 지난 답변 글(「1단계: …, 2단계: …」)이 막지 않게
     if (i >= a && i <= b) { run = 0; continue; }
     const t = lines[i].replace(/^[\s│]+/, '');
     if (/^[❯>]\s*\d+\s*[.)]/.test(t)) return 'choice';
