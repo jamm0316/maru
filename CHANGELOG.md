@@ -6,16 +6,21 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-### Added
-- Projects: "Let Maru sort these" on an unsorted group. Maru reads each unsorted record and puts it into the project it fits. One press runs it in the background until nothing is left, and it also runs once a day after the nightly tidy-up, without touching the chat or the input line. The app checks the answer before it applies it.
+Planned as 1.6.0. Maru becomes something you hand work to and talk with, not a dashboard to watch.
 
 ### Added
-- Projects: an unsorted group can be sorted into an open project of the same category, or removed from the list. Journal files stay as they are.
-- Click the title line of the Squads, Today's tasks, Skills learned or Inbox card to fold it. A folded Today's tasks card still shows calendar events. The default team in the Squads card folds too.
+- New layout: the conversation sits in the middle of the window, and everything else becomes widgets beside it. Drag a widget between others, change its size, or fold it into a chip. The chat can sit left, center or right, and it grows when the window grows. "Reset layout" in the user menu puts it all back.
+- Black and white modes with a new palette: black with deep purple, and a neutral gray white mode. Pick System, Black or White from the user menu.
+- New start screen: an empty workspace shows a greeting, a large input box and four example requests. Press an example and it goes out at once.
+- Live reading view: while Maru works, the answer screen builds up in front of you on a blueprint canvas, part by part.
+- Files: see the files Maru made, and preview Markdown, CSV, HTML, PDF and Office documents inside the app.
+- Memory view: pick a memory and tell Maru in words how to change it. You can undo it.
+- Projects: "Let Maru sort these" files unsorted records into the projects they fit, with one press and again after the nightly tidy-up.
 
 ### Changed
-- The workspace and project lists scroll inside a fixed height.
-- Finished projects are grouped by category.
+- The left rail shows workspaces as icons and opens to show names.
+- No limit on the number of workspaces and child sessions.
+- The context gauge shows the real share of the model's window and the token count.
 
 ## [1.5.0] - 2026-12-09
 
