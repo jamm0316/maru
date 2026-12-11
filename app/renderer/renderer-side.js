@@ -875,6 +875,12 @@
     partySig = sig;
     const f = document.activeElement; const refocus = f && party.contains(f) && f.dataset.squad ? f.dataset.squad : null;
     party.replaceChildren();
+    { // 작은 모양(1열)에서만 보이는 한 줄 요약: 작업 중인 스쿼드, 없으면 첫 스쿼드, 스쿼드가 없으면 기본 팀
+      const pick = groups.find((g) => g.active) || groups[0];
+      const sum = el('div', 'party-sum' + (pick && pick.active ? ' active' : '')); const sname = pick ? pick.q.name : T('squad.base'); const sn = pick ? pick.rows.length : base.length; // 총괄·마루를 포함한 인원
+      sum.append(el('span', 'party-sum-n', sname), el('span', 'party-sum-c', T('squad.count', { n: sn })));
+      party.append(sum);
+    }
     if (groups.length) {
       const bh = el('button', 'sq-head sq-base-head'); bh.type = 'button'; bh.dataset.squad = '__base';
       bh.setAttribute('aria-expanded', String(baseOpen)); bh.setAttribute('aria-controls', 'sq-body-base');
@@ -1749,6 +1755,7 @@
     $('status-main').textContent = known ? T('agent.' + ux) : T(sx.key, sx.params);
     $('status-sub').textContent = known ? T('agent.' + ux + '.sub') : T('agent.' + k + '.sub');
     $('core').setAttribute('aria-label', T('core.aria', { s: T(sx.key, sx.params) }));
+    $('core').setAttribute('title', T(sx.key, sx.params)); // 작은 모양에서는 글을 숨기므로 상태 글은 title 로 남긴다
   }
 
   // 하단 플랜 사용량 띠: 렌더되는 값(문구·퍼센트·단계)이 바뀔 때만 DOM 을 건드린다

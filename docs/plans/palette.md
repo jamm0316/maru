@@ -87,7 +87,7 @@
 | 키보드 포커스 고리 | :focus-visible 의 outline 과 box-shadow |
 | 입력 커서·터미널 커서 | .read-ta 의 caret-color, renderer-core.js 의 termTheme(--accent) |
 | 대화 본문의 링크처럼 보이는 글 | .read-path(--accent2 + 밑줄) |
-| 놓일 자리 채움 | .read-drop(--accent-a), .wg-ph(위젯을 끌 때 놓일 칸: --accent-a 채움 + 1px dashed --accent2) |
+| 놓일 자리 채움 | .read-drop(--accent-a), .wg-ph(위젯을 끌 때 놓일 칸: --accent-a 채움 + 1px dashed --accent2), .colpos-ph.hit(대화 칼럼을 끌 때 포인터 아래 놓일 자리: 같은 규칙) |
 | 기억 종류 색 | --mt-user |
 
 주황(--or, --or2): 「답을 기다림·안 읽음·승인 대기」 표지만.
