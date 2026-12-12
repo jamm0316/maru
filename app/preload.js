@@ -96,6 +96,14 @@ contextBridge.exposeInMainWorld('maru', {
   inboxReject: (kind, slug) => ipcRenderer.invoke('inbox:reject', String(kind).slice(0, 8), String(slug).slice(0, 48)),
   inboxRequestSkill: (id, slug) => ipcRenderer.invoke('inbox:request-skill', String(id), String(slug).slice(0, 48)),
   inboxMarkSeen: () => ipcRenderer.invoke('inbox:mark-seen'),
+  // 사용자 위젯(widgets): id 문자열·digest·불리언만 싣는다. 위젯 화면의 글은 싣지 않는다. 설치·거절·빼기는 main 이 네이티브 확인 창을 띄운다
+  widgetsList: () => ipcRenderer.invoke('widgets:list'),
+  widgetData: (id, force) => ipcRenderer.invoke('widgets:data', String(id).slice(0, 48), force === true),
+  widgetDetail: (id) => ipcRenderer.invoke('widgets:detail', String(id).slice(0, 48)),
+  widgetInstall: (id, digest) => ipcRenderer.invoke('widgets:install', String(id).slice(0, 48), typeof digest === 'string' ? digest.slice(0, 80) : ''),
+  widgetReject: (id) => ipcRenderer.invoke('widgets:reject', String(id).slice(0, 48)),
+  widgetRemove: (id) => ipcRenderer.invoke('widgets:remove', String(id).slice(0, 48)),
+  onWidgetsChanged: (cb) => { ipcRenderer.on('widgets:changed', () => cb()); },
   // 순서·접힘: 종류·키·태그·불리언만 싣는다. main 이 자기 목록과 대조하고 다른 카테고리로의 이동은 거부한다.
   setCategoryCollapsed: (tag, on) => ipcRenderer.invoke('projects:set-collapsed', String(tag).slice(0, 12), on === true),
   reorderProject: (kind, id, before) => ipcRenderer.invoke('projects:reorder', String(kind).slice(0, 8), String(id).slice(0, 40), before === null || before === undefined ? null : String(before).slice(0, 40)),

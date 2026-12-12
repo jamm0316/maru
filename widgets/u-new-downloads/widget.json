@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "id": "u-new-downloads",
+  "name": "받은 파일의 새 파일",
+  "description": "받은 파일 폴더에 최근 들어온 파일 이름을 보여 준다. 파일 내용은 읽지 않는다.",
+  "size": "m",
+  "refresh": 300,
+  "sources": {
+    "files": { "type": "dir", "path": "~/Downloads", "limit": 8 }
+  },
+  "options": { "fresh_hours": 24 },
+  "sample": {
+    "files": {
+      "total": 3,
+      "items": [
+        { "name": "견적서_12월.pdf", "mtime": 1765500000000, "size": 182000, "dir": false },
+        { "name": "스크린샷 2026-12-11.png", "mtime": 1765400000000, "size": 912000, "dir": false },
+        { "name": "release-notes", "mtime": 1765000000000, "size": 0, "dir": true }
+      ]
+    }
+  }
+}

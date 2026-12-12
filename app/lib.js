@@ -19,7 +19,8 @@ const P = isNode
     require('./lib/surface-talk'),
     require('./lib/surface-proto'),
     require('./lib/layout'),
-    require('./lib/schedules'))
+    require('./lib/schedules'),
+    require('./lib/widgets'))
   : globalThis.MaruLibParts;
 const {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
@@ -124,6 +125,9 @@ const {
   layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad, RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   SCHED_ID_RE, SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS, SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick, schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns, schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName, CC_SCREEN, promptGhostRaw, slashPickName,
+  WIDGET_ID_RE, WIDGET_FILES, WIDGET_FILE_MAX, WIDGET_SIZES, WIDGET_MARU_KEYS, WIDGET_THEME_TOKENS, WIDGET_FRAME_CSP, WIDGET_FORCE_MS, WIDGET_MAX, WIDGET_REFRESH_MIN,
+  validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
+  widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
 } = P;
 
 const api = {
@@ -176,6 +180,9 @@ const api = {
   layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad, RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
   SCHED_ID_RE, SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS, SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick, schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns, schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName, CC_SCREEN, promptGhostRaw, slashPickName,
+  WIDGET_ID_RE, WIDGET_FILES, WIDGET_FILE_MAX, WIDGET_SIZES, WIDGET_MARU_KEYS, WIDGET_THEME_TOKENS, WIDGET_FRAME_CSP, WIDGET_FORCE_MS, WIDGET_MAX, WIDGET_REFRESH_MIN,
+  validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
+  widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출

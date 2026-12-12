@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>D-day</title></head>
+<body>
+<div id="mw-root"></div>
+<script>
+const W = window.maruWidget;
+const dayMs = 86400000;
+const toUtc = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; };
+W.onData((data, opt) => {
+  const today = data.today && toUtc(data.today.date);
+  const target = toUtc(opt.date);
+  if (!Number.isFinite(today) || !Number.isFinite(target)) { W.show(W.state('error', '날짜를 읽지 못했다')); return; }
+  const n = Math.round((target - today) / dayMs);
+  const big = n > 0 ? 'D-' + n : n === 0 ? 'D-DAY' : 'D+' + (-n);
+  W.show(W.big(big, opt.label || '출시일', opt.date));
+});
+</script>
+</body>
+</html>

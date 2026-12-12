@@ -17,6 +17,7 @@ require('./main/files');
 const KIDS = require('./main/children');
 const INBOX = require('./main/inbox-setup');
 const SCHED = require('./main/schedules');
+const WIDGETS = require('./main/widgets');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
@@ -38,6 +39,7 @@ const MM_FRAME_FILES = {
   'pdf:vendor/pdfjs/pdf.worker.min.js': { file: path.join(__dirname, 'renderer', 'vendor', 'pdfjs', 'pdf.worker.min.js'), type: 'text/javascript; charset=utf-8', csp: false },
 };
 async function handleMermaidFrame(request) {
+  if (WIDGETS.frameAllowed(request.url)) return WIDGETS.handleWidgetFrame(request); // 사용자 위젯 프레임(maru-mm://wg/…, widgets R6)
   if (request.method !== 'GET') return new Response('', { status: 405, headers: { Allow: 'GET' } });
   const key = L.mermaidFrameKey(request.url) || L.pdfFrameKey(request.url); // PDF 프레임(maru-mm://pdf/…)도 정해진 주소만(app-shell R18)
   const ent = key ? MM_FRAME_FILES[key] : null;

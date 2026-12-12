@@ -1518,7 +1518,7 @@ t('mermaid 재사용·테두리·표지·링크 차단·크기 상한: 소스 �
   // 3: 프레임 안 링크 속성을 지우고 클릭을 막는다. main 은 하위 프레임 이동을 전용 주소만 허용한다
   assert.ok(/removeAttribute\('href'\)/.test(fj) && /removeAttribute\('xlink:href'\)/.test(fj) && /removeAttribute\('target'\)/.test(fj) && /stripLinks\(\);/.test(fj));
   assert.ok(/addEventListener\('click', function \(ev\)[\s\S]*closest\('a'\)\) ev\.preventDefault\(\);[\s\S]*\}, true\)/.test(fj), 'capture 단계 click 수신기');
-  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html' && e\.url !== 'maru-mm:\/\/pdf\/index\.html' && e\.url !== 'about:srcdoc'\) e\.preventDefault\(\); \}/.test(main), '하위 프레임은 mermaid 전용 주소와 미리보기 srcdoc 만');
+  assert.ok(/'will-frame-navigate', \(e\) => \{ if \(e\.isMainFrame\) return; if \(e\.url !== 'maru-mm:\/\/frame\/index\.html' && e\.url !== 'maru-mm:\/\/pdf\/index\.html' && e\.url !== 'about:srcdoc' && !\(L\.widgetFrameKey\(e\.url\) \|\| \{\}\)\.id\) e\.preventDefault\(\); else if \(L\.widgetFrameKey\(e\.url\) && e\.frame && L\.widgetFrameKey\(String\(e\.frame\.url \|\| ''\)\)\) e\.preventDefault\(\); \}/.test(main), '하위 프레임은 mermaid 전용 주소·미리보기 srcdoc·사용자 위젯 주소만(위젯 프레임이 다른 위젯 주소로 옮겨 가지 못한다)');
   assert.ok(/'will-navigate', \(e\) => e\.preventDefault\(\)/.test(main), '최상위 이동 처리는 그대로');
   // 5: 원래 크기보다 커지지 않는다
   assert.ok(/flowchart: \{ htmlLabels: false, useMaxWidth: false \}/.test(fj) && /sequence: \{ useMaxWidth: false \}/.test(fj) && /capSize\(sv\)/.test(fj) && /svg\.style\.maxWidth = '100%'/.test(fj));
