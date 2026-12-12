@@ -8,7 +8,7 @@
 #     rc: 환경변수 CLAUDE_CODE_BRIDGE_SESSION_ID(원격 제어가 연결된 동안 Claude Code 가 훅에 넣는다)가 `^[A-Za-z0-9_-]{1,128}$` 이면 true. 값 자체는 저장하지 않는다. 없으면 필드도 없다(연결 아님).
 #   sub-start|sub-stop: <id>.subs/<agent_id> 파일(내용: agent_type 한 줄)을 만들고 지운다(동시 실행 경쟁을 피하려고 파일 하나씩)
 # 표준입력(훅 JSON)에서는 위 필드(transcript_path, model, agent_id, agent_type)만 형식 검증 뒤에 뽑고 나머지는 저장하지 않는다.
-# MARU_APP_SESSION 이 없거나 형식이 틀리면 아무것도 하지 않는다(앱 밖 세션·cmux 영향 없음). 항상 exit 0.
+# MARU_APP_SESSION 이 없거나 형식이 틀리면 아무것도 하지 않는다(앱 밖 세션 영향 없음). 항상 exit 0.
 # JSON 파싱에는 python3 를 쓴다(/usr/bin 의 고장난 셔임을 피해 폴백 디렉터리를 먼저 본다). 없으면 추가 필드 없이 건너뛴다.
 state=${1:-}
 id=${MARU_APP_SESSION:-}

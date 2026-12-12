@@ -1,9 +1,9 @@
 #!/bin/bash
-# @MX:NOTE install.sh·uninstall.sh 의 선택 옵션(--with-cli, --with-cmux) 함수 모음(source 전용)
+# @MX:NOTE install.sh·uninstall.sh 의 선택 옵션(--with-cli, 정리용 uninstall --with-cmux) 함수 모음(source 전용)
 # @MX:SPEC docs/specs/cli-install.md
-# install.sh / uninstall.sh 의 선택 옵션(--with-cli, --with-cmux) 함수 모음 (source 전용, bash 3.2 호환).
+# install.sh / uninstall.sh 의 선택 옵션(--with-cli, 정리용 uninstall --with-cmux) 함수 모음 (source 전용, bash 3.2 호환).
 # 호출 전에 ROOT(저장소, bin/maru 가 실행 가능해야 함), DRY(빈 값 또는 --dry-run), BACKUPS(백업 폴더), ORIG_PATH(lib.sh 가 PATH 를 바꾸기 전 값)가 있어야 한다.
-# 시험용 주입: MARU_BIN_DIR(링크 폴더), XDG_CONFIG_HOME, MARU_CMUX_APP(기본 /Applications/cmux.app).
+# 시험용 주입: MARU_BIN_DIR(링크 폴더), XDG_CONFIG_HOME.
 
 _opt_py() { python3 -I "$ROOT/scripts/maru_config.py" "$@"; }
 
@@ -113,42 +113,10 @@ uninstall_cli() {
   if [ -n "${DRY:-}" ]; then echo "  (dry-run) rm $link"; else rm -f "$link" && echo "  삭제: $link"; fi
 }
 
-_opt_cmux_found() {
-  [ -e "${MARU_CMUX_APP:-/Applications/cmux.app}" ] || command -v cmux >/dev/null 2>&1
-}
 _opt_dock_file() { printf '%s/cmux/dock.json' "${XDG_CONFIG_HOME:-$HOME/.config}"; }
 
-_opt_dock_snippet() {
-  echo "  직접 합치려면 dock.json 의 controls 배열에 아래 항목을 추가하세요(자동 병합은 하지 않습니다):"
-  _opt_py dock-gen --dir "$ROOT" | sed -n '/^    {/,/^    }/p' | sed 's/^/    /'
-}
-
-# @MX:ANCHOR [cli-optional-cmux] --with-cmux 의 dock.json 쓰기 규칙
+# @MX:ANCHOR [cli-uninstall-cmux] 예전 --with-cmux 로 설치된 dock.json 정리 규칙(설치 옵션은 없앴다)
 # @MX:SPEC docs/specs/cli-install.md
-install_cmux() {
-  local f st st2 tmp
-  _opt_root_ok || return 1
-  if ! _opt_cmux_found; then echo "  cmux 를 찾지 못함(${MARU_CMUX_APP:-/Applications/cmux.app} 도, cmux 명령도 없음) — 건너뜀"; return 0; fi
-  f=$(_opt_dock_file); st=$(_opt_py dock-check --file "$f" --dir "$ROOT") || { echo "  dock 판정 실패 — 건너뜀" >&2; return 0; }
-  case "$st" in
-    same) echo "  이미 설치됨(내용 동일): $f";;
-    missing|legacy)
-      if [ "$st" = legacy ]; then echo "  maru 가 만든 기존 설정(저장소 경로 하드코딩 형식)을 현재 저장소 경로로 갱신: $f"; fi
-      if [ -n "${DRY:-}" ]; then echo "  (dry-run) $f 작성(command 는 $ROOT/bin/maru 기준)"; return 0; fi
-      if [ "$st" = legacy ]; then _opt_backup "$f" || return 1; fi
-      mkdir -p "$(dirname "$f")" 2>/dev/null || { echo "  경고: $(dirname "$f") 를 만들 수 없어 중단" >&2; return 1; }
-      tmp=$(mktemp "$(dirname "$f")/.dock.XXXXXX" 2>/dev/null) || { echo "  경고: 임시 파일을 만들 수 없어 중단" >&2; return 1; }
-      if ! _opt_py dock-gen --dir "$ROOT" > "$tmp" || ! chmod 644 "$tmp"; then rm -f "$tmp"; echo "  경고: 내용 생성 실패 — 중단" >&2; return 1; fi
-      st2=$(_opt_py dock-check --file "$f" --dir "$ROOT") || st2=""
-      if [ "$st2" != "$st" ]; then rm -f "$tmp"; echo "  경고: 검사 후 $f 가 바뀌어 중단" >&2; return 1; fi
-      if mv -f "$tmp" "$f"; then echo "  작성: $f"; else rm -f "$tmp"; echo "  경고: $f 작성 실패" >&2; return 1; fi;;
-    *)
-      if [ -L "$f" ]; then echo "  $f 가 심볼릭 링크(dotfiles 관리 등)라 수정하지 않음"
-      else echo "  $f 가 이미 있고 maru 가 만든 것이 아니어서 수정하지 않음"; fi
-      _opt_dock_snippet;;
-  esac
-}
-
 uninstall_cmux() {
   local f st st2
   _opt_root_ok || return 1

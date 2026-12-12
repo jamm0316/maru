@@ -1,7 +1,7 @@
 #!/bin/bash
-# @MX:NOTE 선택 옵션(--with-cli, --with-cmux)과 dock-check 의 회귀 시험
+# @MX:NOTE 선택 옵션(--with-cli, 정리용 uninstall --with-cmux)과 dock-check 의 회귀 시험
 # @MX:SPEC docs/specs/cli-install.md
-# scripts/optional.sh(--with-cli, --with-cmux)와 maru_config.py dock-check 회귀 시험. 0=통과 1=실패.
+# scripts/optional.sh(--with-cli, 정리용 uninstall --with-cmux)와 maru_config.py dock-check 회귀 시험. 0=통과 1=실패.
 # 실제 홈은 쓰지 않는다: 시작 시 HOME/XDG_CONFIG_HOME/MARU_* 를 mktemp 폴더로 강제하고, 임시 경로가 아니면 즉시 종료한다.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -11,9 +11,9 @@ T=$(cd "$T" && pwd -P)
 case "$T" in ""|/|"$REAL_HOME"|"$REAL_HOME"/*|"$REPO"|"$REPO"/*) echo "임시 경로가 아님: $T — 종료" >&2; exit 1;; esac
 [ -d "$T" ] && [ -w "$T" ] || { echo "임시 폴더 이상 — 종료" >&2; exit 1; }
 trap 'case "$T" in /*/*) rm -rf "$T";; esac' EXIT
-export HOME=$T/home XDG_CONFIG_HOME=$T/home/.config MARU_DATA=$T/data MARU_BIN_DIR=$T/bin MARU_CMUX_APP=$T/cmux.app
+export HOME=$T/home XDG_CONFIG_HOME=$T/home/.config MARU_DATA=$T/data MARU_BIN_DIR=$T/bin
 unset MARU_HOME CLAUDE_CONFIG_DIR
-mkdir -p "$HOME" "$MARU_DATA" "$T/cmux.app"
+mkdir -p "$HOME" "$MARU_DATA"
 ROOT=$REPO; DRY=""; BACKUPS=$MARU_DATA/backups; ORIG_PATH=$PATH
 # python3/git 가 Xcode 라이선스 미동의 등으로 실패하는 맥에서도 시험이 돌도록 lib.sh 의 도구 해석(폴백)만 쓴다.
 # (PATH 앞 접두는 비우고, 기억 폴더는 위에서 강제한 임시 HOME 아래로 계산된다)
@@ -28,55 +28,43 @@ bad()  { N=$((N+1)); FAIL=$((FAIL+1)); echo "  FAIL $*"; }
 check() { local name=$1; shift; if "$@"; then ok "$name"; else bad "$name"; fi; }
 DOCK=$XDG_CONFIG_HOME/cmux/dock.json
 reset() { chmod -R u+w "$T/home" "$T/data" "$T/bin" "$T/x" 2>/dev/null; rm -rf "$T/home/.config" "$T/data/backups" "$T/bin" "$T/x" "$T/victim"*; ROOT=$REPO; DRY=""; export MARU_BIN_DIR=$T/bin; }
-gen() { _opt_py dock-gen --dir "$REPO"; }
+# maru 가 예전에 설치하던 dock.json 내용(dock-check 의 same 판정 기준과 같은 JSON)
+gen() { printf '{"controls":[{"id":"maru-ui","title":"maru","command":"%s ui"}]}\n' "'$REPO/bin/maru'"; }
 cnt() { find "$1" -mindepth 1 2>/dev/null | wc -l | tr -d ' '; }
 
-echo "== cmux: 새 설치 / 재실행 / 사용자 파일 / dry-run"
-reset
-out=$(install_cmux 2>&1); check "새 설치로 dock.json 생성" [ "$(cat "$DOCK" 2>/dev/null)" = "$(gen)" ]
-check "임시 파일 잔여 없음" [ "$(ls -A "$(dirname "$DOCK")" | wc -l | tr -d ' ')" = 1 ]
-out=$(install_cmux 2>&1); check "재실행은 이미 설치됨" sh -c 'echo "$1" | grep -q "이미 설치됨"' _ "$out"
-echo '{"controls":[{"id":"mine"}]}' > "$DOCK"; before=$(cat "$DOCK")
-install_cmux >/dev/null 2>&1; check "사용자 파일 보존" [ "$(cat "$DOCK")" = "$before" ]
-reset; DRY=--dry-run; install_cmux >/dev/null 2>&1; check "dry-run 은 파일을 만들지 않음" [ ! -e "$DOCK" ]
-DRY=""; install_cmux >/dev/null 2>&1; DRY=--dry-run; uninstall_cmux >/dev/null 2>&1
+echo "== cmux 정리(uninstall --with-cmux): 삭제 / dry-run / 사용자 파일 / legacy"
+reset; mkdir -p "$(dirname "$DOCK")"; gen > "$DOCK"
+check "gen 내용은 dock-check 가 same 으로 판정" [ "$(_opt_py dock-check --file "$DOCK" --dir "$REPO")" = same ]
+DRY=--dry-run; uninstall_cmux >/dev/null 2>&1
 check "uninstall dry-run 은 파일 유지" [ -f "$DOCK" ]; check "uninstall dry-run 은 백업 안 만듦" [ ! -e "$BACKUPS" ]
 DRY=""; uninstall_cmux >/dev/null 2>&1
 check "uninstall 이 삭제" [ ! -e "$DOCK" ]; check "uninstall 백업 생성" [ "$(cnt "$BACKUPS")" = 1 ]
+out=$(uninstall_cmux 2>&1); check "파일이 없으면 없음 안내" sh -c 'echo "$1" | grep -q "없음"' _ "$out"
 echo '{"controls":[{"id":"mine"}]}' > "$DOCK"; uninstall_cmux >/dev/null 2>&1; check "uninstall 은 사용자 파일 보존" [ -f "$DOCK" ]
 reset; ln -sfn "$REPO" "$HOME/maru"; mkdir -p "$(dirname "$DOCK")"
 printf '{"controls":[{"id":"maru-ui","title":"maru","command":"\\"$HOME/maru/bin/maru\\" ui"}]}' > "$DOCK"
-install_cmux >/dev/null 2>&1; check "legacy 형식은 갱신 + 백업" [ "$(cat "$DOCK")" = "$(gen)" ] && [ "$(cnt "$BACKUPS")" = 1 ]
+uninstall_cmux >/dev/null 2>&1; check "legacy 형식도 삭제 + 백업" [ ! -e "$DOCK" ] && [ "$(cnt "$BACKUPS")" = 1 ]
+rm -f "$HOME/maru"
 
-echo "== cmux: tmp 링크 공격 / 링크 dock.json / 백업 실패"
-reset; mkdir -p "$(dirname "$DOCK")"; echo victim > "$T/victim"; ln -s "$T/victim" "$(dirname "$DOCK")/dock.json.maru-tmp"
-install_cmux >/dev/null 2>&1
-check "tmp 링크 공격: victim 불변" [ "$(cat "$T/victim")" = victim ]; check "dock.json 이 일반 파일" [ -f "$DOCK" ] && [ ! -L "$DOCK" ]
+echo "== cmux 정리: 링크 dock.json / 설정 폴더 링크 / 백업 실패"
 reset; mkdir -p "$(dirname "$DOCK")"; ln -s "$T/nonexistent" "$DOCK"
-install_cmux >/dev/null 2>&1; uninstall_cmux >/dev/null 2>&1
+uninstall_cmux >/dev/null 2>&1
 check "끊어진 링크 유지" [ -L "$DOCK" ] && [ "$(readlink "$DOCK")" = "$T/nonexistent" ] && [ ! -e "$T/nonexistent" ]
 reset; mkdir -p "$(dirname "$DOCK")"; gen > "$T/real.json"; ln -s "$T/real.json" "$DOCK"
-install_cmux >/dev/null 2>&1; uninstall_cmux >/dev/null 2>&1
+uninstall_cmux >/dev/null 2>&1
 check "유효한 링크(same 내용)도 그대로" [ -L "$DOCK" ] && [ -f "$T/real.json" ] && [ ! -e "$BACKUPS" ]
 rm -f "$T/real.json"
-reset; mkdir -p "$T/dot/cmux" "$HOME/.config"; ln -s "$T/dot/cmux" "$HOME/.config/cmux"
-install_cmux >/dev/null 2>&1; check "설정 폴더가 링크여도 설치 허용" [ -f "$T/dot/cmux/dock.json" ] && [ ! -L "$T/dot/cmux/dock.json" ]
+reset; mkdir -p "$T/dot/cmux" "$HOME/.config"; ln -s "$T/dot/cmux" "$HOME/.config/cmux"; gen > "$T/dot/cmux/dock.json"
 uninstall_cmux >/dev/null 2>&1; check "설정 폴더 링크: uninstall 도 동작" [ ! -e "$T/dot/cmux/dock.json" ]
 rm -rf "$T/dot"
 reset; mkdir -p "$(dirname "$DOCK")" "$MARU_DATA"; gen > "$DOCK"; : > "$MARU_DATA/backups"   # 백업 경로가 파일 -> mkdir 실패
 before=$(cat "$DOCK"); uninstall_cmux >/dev/null 2>&1; rc=$?
 check "백업 실패면 uninstall 삭제 안 함(return 1)" [ -f "$DOCK" ] && [ "$(cat "$DOCK")" = "$before" ] && [ "$rc" = 1 ]
-printf '{"controls":[{"id":"maru-ui","title":"maru","command":"\\"$HOME/maru/bin/maru\\" ui"}]}' > "$DOCK"; ln -sfn "$REPO" "$HOME/maru"; before=$(cat "$DOCK")
-install_cmux >/dev/null 2>&1; rc=$?
-check "백업 실패면 install 갱신 안 함(return 1)" [ "$(cat "$DOCK")" = "$before" ] && [ "$rc" = 1 ]
-rm -f "$MARU_DATA/backups" "$HOME/maru"
+rm -f "$MARU_DATA/backups"
 reset; mkdir -p "$(dirname "$DOCK")" "$MARU_DATA/backups"; gen > "$DOCK"; chmod 500 "$MARU_DATA/backups"
 if [ -w "$MARU_DATA/backups" ]; then ok "(읽기 전용 폴더 시험 생략: root)"; else
-  before=$(cat "$DOCK"); uninstall_cmux >/dev/null 2>&1; rc=$?
+  uninstall_cmux >/dev/null 2>&1; rc=$?
   check "백업 폴더 읽기 전용이면 삭제 안 됨" [ -f "$DOCK" ] && [ "$rc" = 1 ]
-  printf '{"controls":[{"id":"maru-ui","title":"maru","command":"\\"$HOME/maru/bin/maru\\" ui"}]}' > "$DOCK"; ln -sfn "$REPO" "$HOME/maru"; before=$(cat "$DOCK")
-  install_cmux >/dev/null 2>&1; check "백업 폴더 읽기 전용이면 갱신 안 됨" [ "$(cat "$DOCK")" = "$before" ]
-  rm -f "$HOME/maru"
 fi
 chmod -R u+w "$MARU_DATA" 2>/dev/null
 
@@ -121,9 +109,8 @@ for R in "" "$T/nonexist" "$T/emptyroot" relative; do
   ROOT=$R; rc=0
   install_cli >/dev/null 2>&1 || rc=$?; r1=$rc
   uninstall_cli >/dev/null 2>&1; r2=$?
-  install_cmux >/dev/null 2>&1; r3=$?
-  uninstall_cmux >/dev/null 2>&1; r4=$?
-  check "ROOT='$R' 4개 함수 모두 return 1" [ "$r1$r2$r3$r4" = 1111 ]
+  uninstall_cmux >/dev/null 2>&1; r3=$?
+  check "ROOT='$R' 3개 함수 모두 return 1" [ "$r1$r2$r3" = 111 ]
 done
 ROOT=; install_cli >/dev/null 2>&1
 check "빈 루트면 아무것도 안 만듦" [ ! -e "$T/bin" ] && [ ! -e "$DOCK" ] && [ ! -e /bin/maru ]
