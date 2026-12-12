@@ -81,7 +81,7 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(/function readRevealCheck\(hidden\)/.test(rv) && rv.includes("readRevealCheck(false);") && rv.includes("readRevealCheck(true); return;"), '답변 짜임은 렌더 끝에서만 판정한다(live-surface.md R21)');
   assert.ok(/if \(readRevealLastId !== readCurId\) \{[^\n]*return; \}/.test(rv), '작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다');
   assert.ok(rv.includes("const verdict = Lib.revealVerdict(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now())") && rv.includes("if (verdict !== 'ok')"), '캔버스를 이 턴에 본 적이 없는 답변은 그대로 놓는다(턴으로 묶는다)');
-  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, snap, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h, p.snap)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
+  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h, null)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
   assert.ok(rv.includes("readRevealing.key === ik && readRevealing.node.parentNode === readList"), '짜이는 중에는 같은 답변 노드를 둔다');
   assert.ok(core.includes("if (!readBuildEl.hidden && !readActEl.hidden && document.visibilityState === 'visible') readRevealSeen = Lib.revealSeenStep(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now(), readBuildEl.offsetHeight);"), '캔버스가 보이는 동안 그 질문의 시간과 높이를 모은다');
   assert.ok(srcText('preload.js').includes("readDiag: (line) => ipcRenderer.send('read:diag'") && srcText('main/read-send.js').includes("ipcMain.on('read:diag'") && srcText('main/read-send.js').includes("'reveal.log'"), '짜임 판정을 reveal.log 에 남긴다');
@@ -107,4 +107,8 @@ t('revealWavePhase·revealHandoffScroll·revealGridBox: 캔버스 자리와 물�
   assert.ok(css.includes('.read-build::before,.read-reveal-grid.hand::before{') && css.includes('.read-build::after,.read-reveal-grid.hand::after{'), '물결 규칙은 캔버스와 한 곳을 쓴다');
   assert.ok(css.includes('.read-reveal-grid.hand.out{opacity:.3}') && css.includes('animation-play-state:paused'), 'G 에 바깥 격자를 흐리고 물결을 멈춘다');
   assert.ok(core.includes('readBuildEl.getAnimations({ subtree: true })') && core.includes('Lib.revealHandoffScroll(') && core.includes('Lib.revealGridBox('), '캔버스 자리·물결 시점을 잰다');
+  const rd = srcText('renderer/renderer-read.js'); const iSnap = rd.indexOf('readRevealSnapNow = readRevealSnap();'); const iAct = rd.indexOf('readActRender(false); // 활동 상자를 보일지');
+  assert.ok(iSnap > 0 && iAct > iSnap, '상자를 숨기기(readActRender) 전에 캔버스를 잰다');
+  assert.ok(core.includes('readRevealTry(key, p.h, null)') && !/readRevealPend = \{[^}]*snap/.test(core), '노드를 기다렸다 다시 찾을 때는 잰 값을 쓰지 않는다(오래된 자리·물결 시점)');
+  assert.ok(/n\.style\.height = ''; n\.style\.transition = ''; n\.style\.transform = ''/.test(core) || (core.includes("n.style.transform = ''")), '짜임이 끊기면 transform 을 걷는다');
 });

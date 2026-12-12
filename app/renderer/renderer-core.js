@@ -795,7 +795,7 @@
     if (key === readRevealLastKey) { // 같은 답변: 노드를 기다리던 중이면 다시 찾는다(4초까지)
       const p = readRevealPend; if (!p || p.key !== key || hidden) return;
       if (Date.now() > p.until) { readRevealPend = null; readRevealLog('skip', 'no-node'); return; }
-      if (readRevealTry(key, p.h, p.snap)) readRevealPend = null;
+      if (readRevealTry(key, p.h, null)) readRevealPend = null; // 다시 찾을 때는 캔버스가 이미 숨었다: 잰 값을 쓰지 않고 옛 동작으로(R21b)
       return;
     }
     readRevealStop(false, readRevealing ? 'next-answer' : ''); readRevealLastKey = key; readRevealPend = null;
@@ -806,7 +806,7 @@
     if (hidden) { readRevealLog('skip', 'hidden'); return; }
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { readRevealLog('skip', 'reduced-motion'); return; }
     const snap = readRevealSnapNow && readRevealSnapNow.id === readCurId ? readRevealSnapNow : null;
-    if (!readRevealTry(key, seen.h, snap)) readRevealPend = { key, h: seen.h, snap, until: Date.now() + 4000 };
+    if (!readRevealTry(key, seen.h, snap)) readRevealPend = { key, h: seen.h, until: Date.now() + 4000 };
   }
   function readReveal(wrap, key, from) { // from: 캔버스 높이(숫자, 옛 동작) 또는 readRevealSnap() 값(격자 넘김)
     readRevealStop(false);
@@ -853,8 +853,13 @@
       if (readRevealing !== r) return;
       if (!wrap.isConnected) { readRevealStop(false, 'detached'); return; }
       if (follow && setTo !== null && Math.abs(readBody.scrollTop - setTo) > 2) follow = false;
-      if (setTo === null && hz) setTo = readBody.scrollTop; // 넘김 보정은 사용자 스크롤이 아니다
-      if (follow) { const head = readBody.scrollTop + (wrap.getBoundingClientRect().top - readBody.getBoundingClientRect().top) - 8; const max = readBody.scrollHeight - readBody.clientHeight; if (head < max) r.pinned = true; readBody.scrollTop = Math.min(max, head); setTo = readBody.scrollTop; }
+      if (follow) {
+        const wr2 = wrap.getBoundingClientRect(); const br = readBody.getBoundingClientRect(); const st = readBody.scrollTop;
+        const head = st + (wr2.top - br.top) - 8; const max = readBody.scrollHeight - readBody.clientHeight; if (head < max) r.pinned = true;
+        // 넘김(hz)이면 캔버스 자리에서 아래로 커지게 둔다: 커지는 끝이 화면 아래에 닿을 때만 내려가고, 머리가 위에 닿으면 멈춘다. 옛 동작은 끝을 바로 따라간다
+        const to = hz ? Math.min(head, Math.max(st, st + (wr2.bottom - br.bottom))) : head;
+        readBody.scrollTop = Math.max(0, Math.min(max, to)); setTo = readBody.scrollTop;
+      }
       if (performance.now() < t1) r.raf = requestAnimationFrame(step); else r.raf = 0;
     };
     r.raf = requestAnimationFrame(step);
