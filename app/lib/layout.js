@@ -21,6 +21,10 @@ const LAYOUT_COL_MIN = 560;
 const LAYOUT_CAL_MIN_W = 224; // 달력이 1열 폭으로 그려질 때 필요한 최소 폭(px)
 const LAYOUT_POS = ['L', 'C', 'R']; // 대화 칼럼 위치: 왼쪽·가운데·오른쪽
 const LAYOUT_IDS = ['status', 'inbox', 'todo', 'files', 'proj', 'sched', 'cal', 'squad', 'skills', 'usage'];
+// 사용자 위젯(widgets.md): id 는 u- 로 시작한다. 배치에는 설치된 것만 앱이 더하고(layoutAddUser), 빠진 것은 뺀다(layoutKeepUser)
+const LAYOUT_USER_RE = /^u-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const isUserId = (id) => typeof id === 'string' && id.length <= 40 && LAYOUT_USER_RE.test(id);
+const LAYOUT_USER_SIZES = ['s', 'm', 'l'];
 const LAYOUT_SIZES = ['s', 'm', 'l', 't']; // 작게 1×2, 보통 2×2, 크게 2×4, 길게 2×6 (열×행)
 const SIZE_CELLS = { s: [1, 2], m: [2, 2], l: [2, 4], t: [2, 6] };
 const LAYOUT_ALLOWED = {
@@ -115,7 +119,7 @@ function sizeDims(size, cols) {
   return { c: cols >= 2 ? d[0] : 1, r: d[1] };
 }
 
-const layoutAllowed = (id) => (LAYOUT_ALLOWED[id] || LAYOUT_SIZES).slice();
+const layoutAllowed = (id) => (LAYOUT_ALLOWED[id] || (isUserId(id) ? LAYOUT_USER_SIZES : LAYOUT_SIZES)).slice();
 
 // 저장된 단계가 허용 밖이면 행 수가 가장 가까운 허용 단계로(같으면 큰 쪽). 모르는 단계는 null
 function layoutSizeFix(id, size) {
@@ -188,10 +192,12 @@ function layoutFlow(items, cols, maxRows, colW) {
   return { placed, over };
 }
 
-// 모든 위젯 id(닫힌 것 포함)를 공통 order 순으로(같으면 LAYOUT_IDS 순). skipId 는 뺀다
+// 배치에 든 위젯 id: 기본 열 개 다음에 사용자 위젯(이름 순)
+const idsOf = (layout) => { const w = (layout && layout.w) || {}; return [...LAYOUT_IDS, ...Object.keys(w).filter(isUserId).sort()]; };
+// 모든 위젯 id(닫힌 것 포함)를 공통 order 순으로(같으면 idsOf 순). skipId 는 뺀다
 function orderedIds(layout, skipId) {
-  const w = (layout && layout.w) || {};
-  return LAYOUT_IDS.filter((id) => id !== skipId && w[id]).sort((a, b) => w[a].order - w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b));
+  const w = (layout && layout.w) || {}; const ids = idsOf(layout);
+  return ids.filter((id) => id !== skipId && w[id]).sort((a, b) => w[a].order - w[b].order || ids.indexOf(a) - ids.indexOf(b));
 }
 // 영역마다 열린 위젯 id 를 공통 order 순으로. 영역이 하나로 합쳐졌으면(gutters.merged) side 와 무관하게 공통 순서로 그 영역에 흐른다. skipId 는 뺀다
 function areaIds(layout, gutters, skipId) {
@@ -205,7 +211,7 @@ const flowItems = (layout, ids) => ids.map((id) => ({ id, size: layout.w[id].siz
 // 돌려주는 값: { <id>: { open: 펼쳐 보이는가, auto: 자리 없어 접혔는가, side: 그려지는 영역, index: 영역 안 순번(0부터), col, row, c, r, size, fold, rect } }(접힌 것은 rect 가 null)
 function layoutResolve(layout, gutters) {
   const out = {}; const ar = areaIds(layout, gutters);
-  for (const id of LAYOUT_IDS) {
+  for (const id of idsOf(layout)) {
     const s = layout && layout.w && layout.w[id];
     if (s && !s.open) out[id] = { open: false, auto: false, side: s.side, rect: null };
   }
@@ -286,7 +292,7 @@ function layoutPlaceNew(layout, id, gutters) {
   const regions = gutters.merged ? [gutters.merged] : cur.side === 'L' ? ['L', 'R'] : ['R', 'L'];
   for (const reg of regions) {
     const side = gutters.merged ? cur.side : reg; // 합쳐진 영역은 저장된 side 를 유지한다(공통 순서로 흐른다)
-    const top = LAYOUT_IDS.filter((k) => k !== id && layout.w[k]).reduce((m, k) => Math.max(m, layout.w[k].order), -1);
+    const top = idsOf(layout).filter((k) => k !== id && layout.w[k]).reduce((m, k) => Math.max(m, layout.w[k].order), -1);
     tries.push({ open: true, side, order: top + 1, size: layoutAllowed(id)[0] });
   }
   for (const w of tries) {
@@ -405,7 +411,7 @@ function layoutLoad(raw) {
   if (o.v === 2) return layoutV3ToV4(layoutV2ToV3(layoutCheckV2(o)));
   if (o.v !== 3 && o.v !== 4) return layoutDefaults();
   const def = o.v === 3 ? layoutDefaultsV3() : layoutDefaults();
-  for (const id of LAYOUT_IDS) {
+  for (const id of o.v === 4 ? [...LAYOUT_IDS, ...Object.keys(o.w).filter(isUserId).sort().slice(0, 24)] : LAYOUT_IDS) {
     if (!Object.prototype.hasOwnProperty.call(o.w, id)) continue;
     const s = o.w[id];
     if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
@@ -416,8 +422,21 @@ function layoutLoad(raw) {
     if (s.fold === true) def.w[id].fold = true;
   }
   if (o.v === 3) return layoutV3ToV4(def);
-  [...LAYOUT_IDS].sort((a, b) => def.w[a].order - def.w[b].order || LAYOUT_IDS.indexOf(a) - LAYOUT_IDS.indexOf(b)).forEach((id, i) => { def.w[id] = { ...def.w[id], order: i }; }); // 겹친 order 는 읽을 때 0부터 다시 매긴다
+  const all = idsOf(def); all.sort((a, b) => def.w[a].order - def.w[b].order || idsOf(def).indexOf(a) - idsOf(def).indexOf(b)).forEach((id, i) => { def.w[id] = { ...def.w[id], order: i }; }); // 겹친 order 는 읽을 때 0부터 다시 매긴다
   return def;
+}
+
+// 설치된 사용자 위젯을 배치에 더한다(이미 있으면 그대로). 닫힌 채 오른쪽 맨 끝 순서로. 원본은 바꾸지 않는다
+function layoutAddUser(layout, id, size) {
+  if (!isUserId(id) || (layout.w && layout.w[id])) return layout;
+  const top = idsOf(layout).filter((k) => layout.w[k]).reduce((m, k) => Math.max(m, layout.w[k].order), -1);
+  return { ...layout, w: { ...layout.w, [id]: { open: false, side: 'R', order: top + 1, size: LAYOUT_USER_SIZES.includes(size) ? size : 'm' } } };
+}
+// keep 에 없는 사용자 위젯을 배치에서 뺀다(빼낸 위젯·다른 맥에서 옮겨 온 배치)
+function layoutKeepUser(layout, keep) {
+  const k = new Set(Array.isArray(keep) ? keep : []); const w = {};
+  for (const [id, v] of Object.entries(layout.w || {})) if (!isUserId(id) || k.has(id)) w[id] = v;
+  return { ...layout, w };
 }
 
 const START_KEY = 'maru.start.v1';
@@ -466,7 +485,7 @@ const api = {
   START_KEY, startVisible, startOff, startExamples,
   LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_ROWS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
   layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
-  layoutNudge, cnoteTop, layoutDefaults, layoutLoad,
+  layoutNudge, cnoteTop, layoutDefaults, layoutLoad, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

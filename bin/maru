@@ -47,6 +47,8 @@ maru — 개인 에이전트 마루 런처
   maru remember [<태그[/슬러그]>|-] <<'EOF'   사용자가 기억해 달라고 한 한 줄(300자 이하)을 수신함에 바로 적는다(검색기가 바로 읽고 회고가 기억 파일로 옮김)
   maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <키>:D-<n>] <<'EOF'   사용자가 정한 결정 한 줄(300자 이하)을 설계 문서 `## 결정` 에 번호를 매겨 기록(여러 프로젝트면 한 번에, 하나라도 실패하면 전체 무변경)
   maru open <폴더> [--project <태그/슬러그>] [--title <제목>] [--squad <slug>]   앱에 하위 세션 열기를 요청(앱 작업 공간 안에서만; 브리핑은 표준입력; --squad 는 맡을 팀(처음 보는 폴더는 확인 창에서 사용자가 바꿀 수 있고, 연 적 있는 폴더는 그대로 적용됨))
+  maru widget check [--json] <폴더>             위젯 꾸러미 검사(data/widget-proposals/<id>; 통과하면 앱 승인함에서 미리 보고 승인)
+  maru widget list | examples | propose --example <id>   설치된 위젯 / 예시 꾸러미 / 예시를 제안함에 복사
   maru schedule add|list   예약 공고 수집 등록 요청(JSON 은 표준입력; 앱의 확인 창에서 「등록」을 눌러야 생김) / 예약 목록(읽기만 함)
   maru hist ...        기억 변경 이력(읽기 전용: log show diff status ls-files). maru hist design ...: 설계 문서 이력
   maru doctor          읽기 전용 점검
@@ -182,6 +184,15 @@ case "$cmd" in
     # @MX:ANCHOR [squad-cli] maru squad 하위 명령을 squads.py 로 넘긴다
     # @MX:SPEC docs/specs/squads.md
     exec python3 -I "$MARU_HOME/scripts/squads.py" "$sub" "$@" ;;
+  widget)
+    # 검사·목록·예시 제안만 한다. 설치와 출처 허가는 앱의 「알림과 승인함」에서 사용자가 한다(scripts/widgets.py)
+    # @MX:ANCHOR [widget-cli] maru widget 하위 명령을 widgets.py 로 넘긴다
+    # @MX:SPEC docs/specs/widgets.md
+    need_env
+    export MARU_DATA MARU_LANG
+    sub=${1:-}; [ $# -gt 0 ] && shift
+    case "$sub" in check|list|examples|propose) ;; *) echo "widget: check [--json] <폴더> | list | examples | propose --example <id>" >&2; exit 2 ;; esac
+    exec python3 -I "$MARU_HOME/scripts/widgets.py" "$sub" "$@" ;;
   project)
     need_env
     export MARU_DATA

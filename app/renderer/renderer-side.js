@@ -1132,7 +1132,7 @@
   const inboxStateKey = (st) => 'inbox.state.' + (['ok', 'risk', 'invalid', 'unknown'].includes(st) ? st : 'unknown');
   function approvalRow(a) {
     const row = el('div', 'apv'); row.dataset.kind = a.kind; row.dataset.slug = a.slug;
-    const top = el('div', 'apv-top'); top.append(el('span', 'apv-kind', T('inbox.kind.' + (a.kind === 'squad' ? 'squad' : 'skill'))), el('span', 'apv-name', a.name));
+    const top = el('div', 'apv-top'); top.append(el('span', 'apv-kind', T('inbox.kind.' + (a.kind === 'squad' || a.kind === 'widget' ? a.kind : 'skill'))), el('span', 'apv-name', a.name));
     row.append(top);
     if (a.description) row.append(el('div', 'apv-desc', a.description));
     const meta = el('div', 'apv-meta');
@@ -1141,7 +1141,7 @@
       const cls = a.state === 'risk' ? 'risk' : a.state === 'ok' ? '' : 'bad';
       meta.append(el('span', cls, T(inboxStateKey(a.state))));
       if (a.builtin) meta.append(el('span', 'risk', T('inbox.builtin')));
-    } else if (a.name !== a.slug) meta.append(el('span', '', a.slug));
+    } else if (a.kind === 'widget') meta.append(el('span', a.state === 'ok' ? '' : 'bad', T(inboxStateKey(a.state)))); else if (a.name !== a.slug) meta.append(el('span', '', a.slug));
     row.append(meta);
     const acts = el('div', 'apv-acts');
     const btn = (k, cls, fn, disabled) => {
@@ -1151,8 +1151,9 @@
     btn('view', '', () => openInboxDetail(a.kind, a.slug));
     // 위험 신호·내장 이름 충돌이 있으면 설치 버튼을 주된 색으로 두지 않는다
     if (a.kind === 'squad') btn('install', a.state === 'risk' || a.builtin ? '' : 'primary', () => inboxInstall(a.slug, a.digest), a.state === 'invalid' || a.state === 'unknown' || !a.digest);
+    else if (a.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(a.slug, a.digest), a.state !== 'ok' || !a.digest); // 설치 전에 출처 허가를 확인 창에서 받는다(main)
     else btn('request', 'primary', () => inboxRequestSkill(a.slug), a.invalid);
-    btn('reject', 'ghost', () => inboxReject(a.kind, a.slug));
+    btn('reject', 'ghost', () => (a.kind === 'widget' ? widgetRejectRun(a.slug) : inboxReject(a.kind, a.slug)));
     row.append(acts);
     return row;
   }
@@ -1223,7 +1224,7 @@
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal(); // 고른 날 강조·aria-pressed 를 바로 지운다
     renderInboxDetail(true);
-    let d = null; try { d = await window.maru.inboxDetail(kind, slug); } catch (x) { d = null; }
+    let d = null; try { d = await inboxDetailOf(kind, slug); } catch (x) { d = null; }
     if (my !== inboxDetSeq || !detailOpen || detailMode !== 'inbox') return;
     if (!d || d.kind !== kind || d.slug !== slug) { closeDetail(true); inboxNote(T('inbox.err.invalid')); return; }
     inboxDet = d; renderInboxDetail(true);
@@ -1231,7 +1232,7 @@
   async function reloadInboxDetail() { // 열어 둔 상세를 새로 받아 다시 그린다(알림 문구는 그대로 둔다)
     if (!inboxDet) return;
     const { kind, slug } = inboxDet; const my = ++inboxDetSeq;
-    let d = null; try { d = await window.maru.inboxDetail(kind, slug); } catch (x) { d = null; }
+    let d = null; try { d = await inboxDetailOf(kind, slug); } catch (x) { d = null; }
     if (my !== inboxDetSeq || !detailOpen || detailMode !== 'inbox') return;
     if (!d || d.kind !== kind || d.slug !== slug) { closeDetail(true); return; }
     inboxDet = d; renderInboxDetail(false);
@@ -1240,24 +1241,25 @@
     const ib = lastPanels && lastPanels.inbox; if (!ib || !inboxDet || inboxDet.loading) return;
     const row = ib.approvals.find((a) => a.kind === inboxDet.kind && a.slug === inboxDet.slug);
     if (!row) { closeDetail(true); return; }
-    if (row.digest && inboxDet.check && inboxDet.check.digest !== row.digest && !inboxReloading) { inboxReloading = true; try { await reloadInboxDetail(); } finally { inboxReloading = false; } }
+    const shown = inboxDet.kind === 'widget' ? inboxDet.digest : inboxDet.check && inboxDet.check.digest; if (row.digest && shown !== undefined && shown !== row.digest && !inboxReloading) { inboxReloading = true; try { await reloadInboxDetail(); } finally { inboxReloading = false; } }
   }
   function renderInboxDetail(focusTitle) {
     const d = inboxDet; if (!d) return;
     const f = document.activeElement; const had = f && $('id-actions').contains(f) ? f.dataset.k : null;
     const ib = lastPanels && lastPanels.inbox; const row = ib && ib.approvals.find((a) => a.kind === d.kind && a.slug === d.slug);
     $('inbox-detail').setAttribute('aria-label', T('inbox.detail.aria'));
-    $('id-kind').textContent = T('inbox.kind.' + (d.kind === 'squad' ? 'squad' : 'skill'));
+    $('id-kind').textContent = T('inbox.kind.' + (d.kind === 'squad' || d.kind === 'widget' ? d.kind : 'skill'));
     $('id-title').textContent = d.name || d.slug;
     $('id-desc').textContent = d.description || '';
-    const st = $('id-state'); const cs = d.check ? d.check.state : null; st.hidden = !cs; st.className = 'pill' + (cs === 'ok' ? ' ok' : cs === 'risk' ? ' need' : ' unknown'); if (cs) st.textContent = T(inboxStateKey(cs));
+    const st = $('id-state'); const cs = d.kind === 'widget' ? (d.loading ? null : d.state) : d.check ? d.check.state : null; st.hidden = !cs; st.className = 'pill' + (cs === 'ok' ? ' ok' : cs === 'risk' ? ' need' : ' unknown'); if (cs) st.textContent = T(inboxStateKey(cs));
     const acts = $('id-actions'); acts.replaceChildren();
     const btn = (k, cls, fn, disabled) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), T('inbox.act.' + k)); b.type = 'button'; b.dataset.k = k; b.disabled = !!disabled; b.addEventListener('click', fn); acts.append(b); };
     if (d.kind === 'squad') btn('install', cs === 'risk' || (d.check && d.check.existsBuiltin) ? '' : 'primary', () => inboxInstall(d.slug, d.check ? d.check.digest : ''), !d.check || cs === 'invalid' || cs === 'unknown' || !d.check.digest);
+    else if (d.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(d.slug, d.digest), !!d.loading || d.state !== 'ok' || !d.digest);
     else btn('request', 'primary', () => inboxRequestSkill(d.slug), !!(row && row.invalid));
-    btn('reject', 'ghost', () => inboxReject(d.kind, d.slug), !!d.loading);
+    btn('reject', 'ghost', () => (d.kind === 'widget' ? widgetRejectRun(d.slug) : inboxReject(d.kind, d.slug)), !!d.loading);
     const body = $('id-body'); body.replaceChildren();
-    if (!d.loading) {
+    if (!d.loading && d.kind === 'widget') { renderWidgetDetail(d, body); } else if (!d.loading) {
       if (d.check) {
         body.append(el('h3', 'pd-h', T('inbox.sec.check')));
         const c = d.check;

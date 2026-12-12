@@ -51,7 +51,8 @@ function inboxView() {
   const f = INBOX_FAKE ? fakeInbox() : null;
   if (f && (TEST_UI === 'layout' || TEST_UI === 'start')) f.approvals = f.approvals.slice(0, 1);
   const m = L.markUnseen(f ? f.notifs : S.cache.notifs, f ? f.seen : inboxSeen);
-  return { approvals: f ? f.approvals : inbox.approvals, notifications: m.list, unseen: m.unseen };
+  let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
+  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw], notifications: m.list, unseen: m.unseen };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
 ipcMain.handle('inbox:mark-seen', (e) => {

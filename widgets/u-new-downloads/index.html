@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>새 파일</title></head>
+<body>
+<div id="mw-root"></div>
+<script>
+const W = window.maruWidget;
+const ago = (ms, now) => { const m = Math.max(0, Math.round((now - ms) / 60000)); return m < 60 ? m + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+const kb = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+W.onData((data, opt, at) => {
+  const f = data.files;
+  if (!f || f.error) { W.show(W.state('error', '폴더를 읽지 못했다')); return; }
+  const items = Array.isArray(f.items) ? f.items : [];
+  if (!items.length) { W.show(W.state('empty', '받은 파일이 없다')); return; }
+  const now = at || Math.max(...items.map((x) => x.mtime)) + 3600000; // 미리보기(at 0)는 표본의 가장 새 파일 한 시간 뒤를 지금으로 본다
+  const hours = Number(opt.fresh_hours) || 24;
+  const fresh = items.filter((x) => now - x.mtime < hours * 3600000).length;
+  const rows = items.map((x) => W.row(x.name, x.dir ? '폴더' : kb(x.size), ago(x.mtime, now)));
+  W.show(W.big(String(fresh), hours + '시간 안에 들어온 파일'), W.list(rows));
+});
+</script>
+</body>
+</html>

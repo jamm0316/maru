@@ -1458,7 +1458,7 @@
     suUnfinished = !!(sg && sg.unfinished);
     if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
     else if (init && init.uiOpen === 'welcome') { openNameDialog('onboard'); showWelcome('하나'); } // 시험 전용(MARU_APP_UI=welcome): 저장 없이 환영 단계를 연다
-    else if (init && /^sched/.test(init.uiOpen || '')) { /* 시험 전용(MARU_APP_UI=sched|schedcard|schedconsent): 이름 창 없이 지어낸 예약만 보인다 */ }
+    else if (init && /^(sched|widgets)/.test(init.uiOpen || '')) { /* 시험 전용(MARU_APP_UI=sched|schedcard|schedconsent): 이름 창 없이 지어낸 예약만 보인다 */ }
     else if (!profile) openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
@@ -1474,6 +1474,8 @@
         if (init.uiOpen === 'schededit-err') { $('se-t').value = ''; $('se-sources').firstChild.querySelector('[data-f="url"] .se-in').value = 'http://careers.example.org/jobs'; return seSave(); }
       });
     }
+    if (init && init.uiOpen === 'widgets') setTimeout(() => { for (const id of ['u-release-dday', 'u-new-downloads']) if (!wgShownNow(id)) wgToggle(id); }, 1500); // 시험 전용(MARU_APP_UI=widgets): 예시 위젯 둘을 펼친다
+    if (init && init.uiOpen === 'widgetsappr') setTimeout(() => openInboxDetail('widget', 'u-new-downloads'), 1500); // 시험 전용(widgetsappr): 위젯 제안 상세(미리보기)를 연다
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다
     if (init && init.uiOpen === 'memupd') { memUpdList = [{ at: Date.now() - 240000, item: { slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } } }]; memUpdShow(0); } // 시험 전용(MARU_APP_UI=memupd): 회고 완료 알림(사라지지 않는다)
     if (init && init.uiOpen === 'memgraph' && (init.uiMemZoom || init.uiMemSel || init.uiMemHover)) setTimeout(() => memView.devPose({ zoom: Number(init.uiMemZoom) || 0, sel: init.uiMemSel === true, hover: init.uiMemHover === true }), 600); if (init && init.uiOpen === 'inbox') { setNotifsOpen(true); $('inbox').scrollIntoView({ block: 'end' }); } if (init && (init.uiOpen === 'wsmenu' || init.uiOpen === 'wsrename' || init.uiOpen === 'wsdrag')) openWsDev(init.uiOpen); }); // 시험 전용(MARU_APP_UI=project): 화면 확인용으로 상세를 연 채 둔다

@@ -22,7 +22,7 @@
   let wgLayout = Lib.layoutDefaults(); let wgStore = false; let wgGut = null; let wgRes = {}; let wgDrag = null; let wgNoteTimer = null;
   const wgShownNow = (id) => !!(wgRes[id] && wgRes[id].open); // 새 시작 화면(reading-view R51)에서도 저장된 배치대로 보인다(작업 공간을 새로 만들어도 위젯이 사라지지 않는다)
   const wgScroll = { L: 0, R: 0 }; const wgScrollMax = { L: 0, R: 0 }; const wgScrollEnd = { L: 0, R: 0 }; const wgBars = {}; let wgScrollT = 0; // 영역별 세로 스크롤(위젯이 영역 높이를 넘치면 아래로 이어지고 휠로 내린다)
-  let wgLayer = null; let wgPh = null; let wgPhL = null; let wgCells = null; let wgMenu = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
+  let wgAddChip = null; let wgLayer = null; let wgPh = null; let wgPhL = null; let wgCells = null; let wgMenu = null; let wgNote = null; let wgLive = null; let wgSig = ''; const wgEls = new Map(); const wgChips = new Map(); const wgWasOpen = new Map();
   const wgEff = () => { const lay = { v: 3, w: {} }; for (const d of WG_DEFS) { const s = wgLayout.w[d.id]; const e = wgEls.get(d.id); lay.w[d.id] = e && e.src.hidden ? { ...s, open: false } : s; } return lay; }; // 내용이 없는 위젯은 닫힌 것으로 본다
   function wgAdopt(lay) { for (const d of WG_DEFS) { const n = lay.w[d.id]; const o = wgLayout.w[d.id]; if (n) wgLayout.w[d.id] = { side: n.side, order: n.order, size: n.size, open: o.open, ...(n.fold === true ? { fold: true } : {}) }; } } // 압축 결과를 저장값에 옮긴다(open 은 그대로, fold 는 결과를 따른다)
   function wgSay(msg) { wgLive.textContent = ''; setTimeout(() => { wgLive.textContent = msg; }, 30); } // 같은 글이 이어져도 읽히도록 비웠다 다시 채운다
@@ -58,7 +58,32 @@
     if (!r.ok) { wgFlashNote(T('wg.nospace'), id); return false; }
     wgAdopt(r.layout); wgSave(); wgPass(); wgReveal(id); return true;
   }
-  function wgReset() { wgLayout = Lib.layoutDefaults(); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v4 기본값으로 덮어쓴다(지우면 v3·v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v3 를 지운다). 띠 상태는 그대로
+  function wgReset() { wgLayout = Lib.layoutDefaults(); for (const d of WG_DEFS) if (d.user) wgLayout = Lib.layoutAddUser(wgLayout, d.id, d.size); wgSave(); colwPos = 'C'; colwR = null; colwSave(); wgPass(); } // 위젯은 v4 기본값으로 덮어쓴다(지우면 v3·v2·v1 이 다시 옮겨진다). 칼럼은 가운데·자동 폭으로(maru.colw.v3 를 지운다). 띠 상태는 그대로
+  function wgMake(d) { // 위젯 하나의 틀(머리줄·몸통·크기 손잡이)과 칩을 만든다. 사용자 위젯도 같은 틀을 쓴다(widgets R9)
+    const src = wgSrcOf(d); if (!src) return;
+    const sh = el('section', 'wg'); sh.id = 'wg-' + d.id; sh.setAttribute('role', 'region'); sh.hidden = true;
+    const head = el('div', 'wg-h');
+    const grip = el('button', 'wg-grip'); grip.type = 'button'; // 옮기기 손잡이(점 6개). 위젯을 옮기는 것은 이것뿐이다
+    grip.append(wgSvg([{ t: 'circle', a: { cx: 2, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 10, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 10, r: 1.2 } }], 8, 12, 'currentColor'));
+    const dot = el('span', 'wg-dot'); dot.hidden = true; dot.setAttribute('aria-hidden', 'true');
+    const ttl = el('button', 'wg-t'); ttl.type = 'button'; ttl.setAttribute('aria-expanded', 'true'); ttl.setAttribute('aria-controls', 'wg-body-' + d.id); // 제목을 누르면 접고 편다
+    ttl.addEventListener('click', () => wgFold(d.id));
+    const cnt = el('span', 'wg-c');
+    head.append(grip, dot, ttl, cnt);
+    const body = el('div', 'wg-body'); body.id = 'wg-body-' + d.id; body.append(src);
+    const rz = el('span', 'wg-rz'); rz.setAttribute('aria-hidden', 'true');
+    rz.append(wgSvg([{ t: 'path', a: { d: 'M13 6L6 13M13 10l-3 3', stroke: 'var(--mute)', 'stroke-width': 1.5, 'stroke-linecap': 'round', fill: 'none' } }], 16, 16));
+    grip.addEventListener('keydown', (e) => wgKey(d.id, e));
+    grip.addEventListener('pointerdown', (e) => wgDown(d.id, 'move', e)); rz.addEventListener('pointerdown', (e) => wgDown(d.id, 'size', e));
+    head.addEventListener('contextmenu', (e) => wgMenuOpen(d.id, e));
+    sh.append(head, body, rz); wgLayer.append(sh); if (d.user) sh.classList.add('wg-user');
+    wgEls.set(d.id, { sh, dot, ttl, cnt, grip, src, body, rz }); body.addEventListener('scroll', () => wgFade(d.id), { passive: true });
+    const chip = el('button', 'chip'); chip.type = 'button'; chip.setAttribute('aria-pressed', 'false'); chip.dataset.wg = d.id;
+    const cl = el('span', 'cl'); const cn = el('span', 'cn'); const cd = el('span', 'cdot'); cd.hidden = true; cd.setAttribute('aria-hidden', 'true');
+    chip.append(cl, cn, cd); chip.addEventListener('click', () => wgToggle(d.id));
+    $('wg-shelf').insertBefore(chip, wgAddChip); wgChips.set(d.id, { chip, cl, cn, cd }); // 「+ 위젯」 칩은 늘 맨 끝
+  
+  }
   function wgBuild() {
     wgLayer = el('div', 'wg-layer'); wgLayer.id = 'wg-layer';
     wgCells = el('div', 'wg-cells'); wgCells.setAttribute('aria-hidden', 'true'); // 끄는 동안만 칸 윤곽이 든다
@@ -69,30 +94,9 @@
     wgLayer.append(wgCells, wgPh, wgNote, wgLive, wgBars.L, wgBars.R);
     colsEl.addEventListener('wheel', wgWheel, { passive: false }); // 위젯 위와 위젯 사이 빈 곳 모두(레이어는 포인터를 받지 않으므로 무대에서 받는다)
     wgLayer.addEventListener('focusin', (e) => { const sh = e.target && e.target.closest ? e.target.closest('.wg') : null; if (sh && !wgDrag && e.target.matches(':focus-visible')) wgReveal(sh.id.replace(/^wg-/, '')); }); // 키보드 포커스만(마우스로 누를 때 위젯이 움직이면 첫 누름이 헛돈다)
-    for (const d of WG_DEFS) {
-      const src = wgSrcOf(d); if (!src) continue;
-      const sh = el('section', 'wg'); sh.id = 'wg-' + d.id; sh.setAttribute('role', 'region'); sh.hidden = true;
-      const head = el('div', 'wg-h');
-      const grip = el('button', 'wg-grip'); grip.type = 'button'; // 옮기기 손잡이(점 6개). 위젯을 옮기는 것은 이것뿐이다
-      grip.append(wgSvg([{ t: 'circle', a: { cx: 2, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 2, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 6, r: 1.2 } }, { t: 'circle', a: { cx: 2, cy: 10, r: 1.2 } }, { t: 'circle', a: { cx: 6, cy: 10, r: 1.2 } }], 8, 12, 'currentColor'));
-      const dot = el('span', 'wg-dot'); dot.hidden = true; dot.setAttribute('aria-hidden', 'true');
-      const ttl = el('button', 'wg-t'); ttl.type = 'button'; ttl.setAttribute('aria-expanded', 'true'); ttl.setAttribute('aria-controls', 'wg-body-' + d.id); // 제목을 누르면 접고 편다
-      ttl.addEventListener('click', () => wgFold(d.id));
-      const cnt = el('span', 'wg-c');
-      head.append(grip, dot, ttl, cnt);
-      const body = el('div', 'wg-body'); body.id = 'wg-body-' + d.id; body.append(src);
-      const rz = el('span', 'wg-rz'); rz.setAttribute('aria-hidden', 'true');
-      rz.append(wgSvg([{ t: 'path', a: { d: 'M13 6L6 13M13 10l-3 3', stroke: 'var(--mute)', 'stroke-width': 1.5, 'stroke-linecap': 'round', fill: 'none' } }], 16, 16));
-      grip.addEventListener('keydown', (e) => wgKey(d.id, e));
-      grip.addEventListener('pointerdown', (e) => wgDown(d.id, 'move', e)); rz.addEventListener('pointerdown', (e) => wgDown(d.id, 'size', e));
-      head.addEventListener('contextmenu', (e) => wgMenuOpen(d.id, e));
-      sh.append(head, body, rz); wgLayer.append(sh);
-      wgEls.set(d.id, { sh, dot, ttl, cnt, grip, src, body, rz }); body.addEventListener('scroll', () => wgFade(d.id), { passive: true });
-      const chip = el('button', 'chip'); chip.type = 'button'; chip.setAttribute('aria-pressed', 'false'); chip.dataset.wg = d.id;
-      const cl = el('span', 'cl'); const cn = el('span', 'cn'); const cd = el('span', 'cdot'); cd.hidden = true; cd.setAttribute('aria-hidden', 'true');
-      chip.append(cl, cn, cd); chip.addEventListener('click', () => wgToggle(d.id));
-      $('wg-shelf').append(chip); wgChips.set(d.id, { chip, cl, cn, cd });
-    }
+    wgAddChip = el('button', 'chip wg-add'); wgAddChip.type = 'button'; wgAddChip.id = 'wg-add'; wgAddChip.addEventListener('click', uwAskNew); // 점선 「+ 위젯」(widgets R11)
+    $('wg-shelf').append(wgAddChip);
+    for (const d of WG_DEFS) wgMake(d);
     colsEl.append(wgLayer);
   }
   const wgSy = (x) => (x && wgScroll[x.side]) || 0; // 그 위젯이 놓인 영역의 스크롤 양
@@ -145,6 +149,7 @@
     const more = e.body.scrollHeight - e.body.scrollTop - e.body.clientHeight > 2; if (e.sh.classList.contains('more') !== more) e.sh.classList.toggle('more', more);
   }
   function wgLabels() { // 제목·개수·표지(문구가 바뀌거나 내용이 바뀔 때)
+    if (wgAddChip) { const t = T('uw.add'); if (wgAddChip.textContent !== t) wgAddChip.textContent = t; wgSet(wgAddChip, 'aria-label', T('uw.add.aria')); wgSet(wgAddChip, 'title', T('uw.add.aria')); }
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); const c = wgChips.get(d.id); if (!e) continue;
       const t = d.title(); const n = d.list ? wgCountOf(d) : 0; const at = wgAttn(d); const un = wgUnseen(d); const r = wgRes[d.id]; const auto = !!(r && r.auto);
@@ -208,11 +213,12 @@
     wgMenuClose();
     const d = WG_DEFS.find((q) => q.id === id); const m = el('div', 'pop menu wg-menu'); m.setAttribute('role', 'menu'); m.setAttribute('aria-label', T('wg.size.menu', { title: d.title() }));
     const mcols = Lib.gridOf(wgGut[x.side]).cols; const cur = Lib.layoutSizeRep(id, x.size, mcols);
-    if (Lib.layoutSizeSteps(id, mcols).length < 2) return; // 고를 단계가 하나뿐이면 메뉴를 열지 않는다
+    if (Lib.layoutSizeSteps(id, mcols).length < 2 && !d.user) return; // 고를 단계가 하나뿐이면 메뉴를 열지 않는다(사용자 위젯은 「위젯 빼기」가 있다)
     for (const s of Lib.layoutSizeSteps(id, mcols)) { // 1열이면 모양이 같은 단계는 하나로 합친다
       const b = el('button', 'mi' + (s === cur ? ' on' : ''), wgSizeText(s, mcols)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(s === cur));
       b.addEventListener('click', () => { wgMenuClose(); if (s !== cur) wgSetSize(id, s); }); m.append(b); // 같은 모양이면 저장값을 바꾸지 않는다
     }
+    if (d.user) { const b = el('button', 'mi', T('uw.act.remove')); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.addEventListener('click', () => { wgMenuClose(); uwRemove(id); }); m.append(b); }
     document.body.append(m); wgMenu = m;
     m.style.left = Math.max(8, Math.min(ev.clientX, window.innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(ev.clientY, window.innerHeight - m.offsetHeight - 8)) + 'px';
     document.addEventListener('pointerdown', wgMenuAway, true); document.addEventListener('keydown', wgMenuKey, true);
@@ -456,6 +462,88 @@
     for (const k of Lib.LAYOUT_POS) colposPhs[k].firstChild.textContent = colposName(k);
     layPopSync();
   }
+  // ---- 사용자 위젯(widgets.md): 칩 선반의 사용자 위젯. 몸통은 격리 프레임(sandbox allow-scripts, 불투명 출처)이고, 데이터는 main 이 읽어 메시지로 넘긴다 ----
+  // @MX:ANCHOR [uw-host] 사용자 위젯 프레임을 만들고 정해진 메시지만 주고받는다
+  // @MX:SPEC docs/specs/widgets.md
+  // @MX:REASON 프레임이 보낸 메시지는 ready·resize·refresh 만 받는다(widgetMsgIn). 위젯 글은 세션 입력·프롬프트·main 으로 가지 않는다
+  const uwFrames = new Map(); // iframe -> { onReady(f), onRefresh(f), at }
+  const uwThemeVars = () => { const cs = getComputedStyle(document.documentElement); const v = {}; for (const k of Lib.WIDGET_THEME_TOKENS) v[k] = cs.getPropertyValue(k).trim(); return v; };
+  function uwPost(f, m) { try { if (f.isConnected && f.contentWindow) f.contentWindow.postMessage(m, '*'); } catch (x) { /* 프레임이 사라졌다 */ } }
+  function uwTheme(f) { uwPost(f, { t: 'theme', vars: uwThemeVars(), light: document.documentElement.dataset.theme === 'light' }); }
+  function uwFrame(url, title, onReady, onRefresh) {
+    const f = document.createElement('iframe'); f.className = 'uw-frame'; f.setAttribute('sandbox', 'allow-scripts'); f.setAttribute('referrerpolicy', 'no-referrer'); f.title = title; f.src = url;
+    uwFrames.set(f, { onReady, onRefresh, at: 0 }); return f;
+  }
+  // 위젯 제안 상세(widgets R8): 읽을 것(출처)·갱신 주기·검사 결과와 표본 데이터로 그린 미리보기. 글은 모두 textContent
+  function renderWidgetDetail(d, body) {
+    body.append(el('h3', 'pd-h', T('uw.sec.sources')));
+    const ul = el('ul', 'id-list'); for (const x of d.sources || []) ul.append(el('li', '', x.name + ': ' + x.text)); body.append(ul);
+    body.append(el('div', 'pd-meta', T('uw.meta', { refresh: Math.round((d.refresh || 0) / 60), size: T('wg.size.' + (d.size || 'm')) })));
+    body.append(el('div', 'hint', T('uw.approve.note')));
+    if (d.errors && d.errors.length) { body.append(el('h3', 'pd-h', T('uw.sec.errors'))); const ue = el('ul', 'id-list risk'); for (const x of d.errors) ue.append(el('li', '', x)); body.append(ue); }
+    if (!d.frame) return;
+    body.append(el('h3', 'pd-h', T('uw.sec.preview')));
+    const box = el('div', 'uw-prev'); box.dataset.size = d.size || 'm';
+    const sample = d.sample || {}; const opts = d.options || {};
+    const f = uwFrame(d.frame, d.name || d.slug, (fr) => uwPost(fr, { t: 'data', data: sample, options: opts, at: 0 }), null); // 미리보기는 표본 데이터만(출처를 읽지 않는다). at 0 은 「표본 시각」
+    box.append(el('div', 'uw-prev-h', d.name || d.slug), f); body.append(box, el('div', 'hint', T('uw.preview.note')));
+  }
+  window.addEventListener('message', (ev) => {
+    for (const [f, x] of uwFrames) {
+      if (!f.isConnected) { uwFrames.delete(f); continue; }
+      if (ev.source !== f.contentWindow) continue;
+      const m = Lib.widgetMsgIn(ev.data); if (!m) return;
+      if (m.t === 'ready') { uwTheme(f); x.onReady(f); } else if (m.t === 'resize') { const h = Math.max(32, m.h) + 'px'; if (f.style.height !== h) f.style.height = h; } else if (m.t === 'refresh' && x.onRefresh) x.onRefresh(f);
+      return;
+    }
+  });
+  new MutationObserver(() => { for (const f of uwFrames.keys()) uwTheme(f); }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  async function uwLoad(id, f, force) { // main 이 갱신 주기 안에서는 저장해 둔 값을 준다(모델을 부르지 않는다)
+    let r = null; try { r = await window.maru.widgetData(id, force === true); } catch (x) { r = null; }
+    const x = uwFrames.get(f); if (!x || !f.isConnected) return;
+    if (!r || !r.data) { uwPost(f, { t: 'data', data: {}, options: {}, at: 0 }); return; }
+    if (r.at === x.at && !force) return; x.at = r.at;
+    uwPost(f, { t: 'data', data: r.data, options: r.options || {}, at: r.at });
+  }
+  let uwSig = '';
+  function uwRemoveDef(id) {
+    const i = WG_DEFS.findIndex((d) => d.id === id && d.user); if (i < 0) return;
+    const e = wgEls.get(id); if (e) { for (const f of e.body.querySelectorAll('iframe')) uwFrames.delete(f); e.sh.remove(); }
+    const c = wgChips.get(id); if (c) c.chip.remove();
+    wgEls.delete(id); wgChips.delete(id); wgWasOpen.delete(id); WG_DEFS.splice(i, 1);
+  }
+  // 승인함의 위젯 행·상세가 부르는 도우미(inboxRun 은 renderer-side.js 에 있고 누를 때 부른다)
+  const widgetInstallRun = (id, digest) => inboxRun(() => window.maru.widgetInstall(id, digest || ''), (r) => T('uw.ok.install', { name: r.name || id }), id);
+  const widgetRejectRun = (id) => inboxRun(() => window.maru.widgetReject(id), () => T('inbox.ok.reject'), id);
+  const inboxDetailOf = async (kind, slug) => { if (kind !== 'widget') return window.maru.inboxDetail(kind, slug); const d = await window.maru.widgetDetail(slug); return d && { ...d, kind: 'widget', slug: d.id }; };
+  async function uwSync() { // 설치·승인된 위젯 목록을 받아 칩과 틀을 맞춘다(바뀐 것만)
+    let list = null; try { list = await window.maru.widgetsList(); } catch (x) { list = null; }
+    if (!Array.isArray(list) || !wgLayer) return; // 읽기 실패는 「없음」이 아니다: 배치를 지우지 않는다
+    list = list.filter((w) => w && Lib.validWidgetId(w.id) && typeof w.name === 'string').slice(0, Lib.WIDGET_MAX);
+    const sig = JSON.stringify(list.map((w) => [w.id, w.digest, w.name, w.size])); if (sig === uwSig) return; uwSig = sig;
+    for (const d of WG_DEFS.filter((q) => q.user && !list.some((w) => w.id === q.id && w.digest === q.digest))) uwRemoveDef(d.id);
+    for (const w of list) {
+      if (WG_DEFS.some((d) => d.id === w.id)) continue;
+      const src = el('div', 'uw-src'); src.id = 'uw-src-' + w.id;
+      const f = uwFrame(Lib.widgetFrameUrl(w.id, w.digest, false), w.name, (fr) => uwLoad(w.id, fr, false), (fr) => uwLoad(w.id, fr, true));
+      src.append(f); document.body.append(src); // wgMake 가 몸통으로 옮긴다
+      const d = { id: w.id, src: src.id, title: () => w.name, user: true, digest: w.digest, size: w.size, refresh: w.refresh };
+      WG_DEFS.push(d); wgMake(d); wgLayout = Lib.layoutAddUser(wgLayout, w.id, w.size);
+    }
+    wgLayout = Lib.layoutKeepUser(wgLayout, list.map((w) => w.id)); wgSave(); wgPass(); wgRefresh();
+  }
+  setInterval(() => { // 펼쳐 보이는 위젯만 30초마다 묻는다(main 이 갱신 주기를 지킨다)
+    for (const d of WG_DEFS) { if (!d.user || !wgShownNow(d.id)) continue; const e = wgEls.get(d.id); const f = e && e.body.querySelector('iframe'); if (f) uwLoad(d.id, f, false); }
+  }, 30000);
+  async function uwRemove(id) {
+    let r = null; try { r = await window.maru.widgetRemove(id); } catch (x) { r = null; }
+    if (r && r.ok) { uwSig = ''; await uwSync(); wgFlashNote(T('uw.ok.remove')); } else if (!(r && r.reason === 'cancel')) wgFlashNote(T('uw.err.' + (r && ['busy', 'trash'].includes(r.reason) ? r.reason : 'invalid')));
+  }
+  function uwAskNew() { // 입력창에 요청 문장의 앞부분만 채운다(보내지 않는다). 사용자가 무엇을 보일지 이어 쓴다
+    if (typeof readTa === 'undefined' || !readTa || readEl.hidden) { wgFlashNote(T('uw.add.noread')); return; }
+    if (readTa.value.trim() === '') { readTa.value = T('uw.add.prompt'); readFitTa(); }
+    readTa.focus(); const n = readTa.value.length; readTa.setSelectionRange(n, n);
+  }
   function wgInit(init) {
     wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1·maru.colw.v1 은 읽지 않는다(지우지도 않는다)
     if (wgStore) { // v3 가 없으면 v2, 그것도 없으면 v1 을 한 번 읽어 옮긴다(옛 키는 지우지 않는다)
@@ -471,5 +559,6 @@
       sh.classList.add('hl'); sh.scrollIntoView({ block: 'nearest' }); setTimeout(() => sh.classList.remove('hl'), 1200);
     });
     wgPass(); wgRefresh();
+    uwSync(); window.maru.onWidgetsChanged(() => { uwSync(); });
   }
   function refreshFoldLabels() { wgRefresh(); } // 화면 문구를 다시 채운 뒤 제목·칩 글을 다시 채운다

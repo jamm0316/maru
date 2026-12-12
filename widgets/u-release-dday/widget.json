@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "id": "u-release-dday",
+  "name": "출시일 D-day",
+  "description": "정해 둔 출시일까지 남은 날을 크게 보여 준다.",
+  "size": "s",
+  "refresh": 3600,
+  "sources": {
+    "today": { "type": "maru", "key": "today" }
+  },
+  "options": { "date": "2027-01-15", "label": "마루 1.7 출시" },
+  "sample": { "today": { "date": "2026-12-12", "weekday": 6 } }
+}
