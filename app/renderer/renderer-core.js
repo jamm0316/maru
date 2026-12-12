@@ -763,15 +763,29 @@
     const r = readRevealing; if (!r) return; readRevealing = null;
     if (why) readRevealLog('cut', why); // 다 짜이기 전에 끊겼다
     for (const t of r.timers) clearTimeout(t); if (r.raf) cancelAnimationFrame(r.raf);
-    const n = r.node; n.classList.remove('read-reveal'); n.style.height = ''; n.style.transition = '';
+    const n = r.node; n.classList.remove('read-reveal'); n.style.height = ''; n.style.transition = ''; n.style.transform = '';
     for (const x of n.querySelectorAll('.read-reveal-grid,.read-reveal-ol')) x.remove();
     for (const b of n.querySelectorAll('.rv-b')) b.classList.remove('rv-b', 'rv-in');
     if (redraw && r.skipped) { const st = readBody.scrollTop; readRender(); if (r.pinned) readBody.scrollTop = st; } // 짜이는 동안 건너뛴 갱신(반응 등)을 한 번 그린다. 답변 머리에 멈춰 있었으면 그 자리를 지킨다
   }
-  function readRevealTry(key, h) { // 그 답변의 노드를 찾아 짠다. 노드가 아직 없으면(반응만 먼저 온 답변 등) false
+  let readRevealSnapNow = null; // 목록을 고치기 직전(readRender)에 잰 캔버스 자리·물결 시점. 상자가 숨기 전에 재야 한다
+  function readRevealSnap() { // 캔버스가 보이면 { id, top, left, width, height, p1, p2 }, 아니면 null (live-surface.md R21 격자 넘김)
+    if (readBuildEl.hidden || readActEl.hidden || readEl.hidden || document.visibilityState !== 'visible') return null;
+    const r = readBuildEl.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;
+    let p1 = 0; let p2 = 0;
+    try {
+      for (const a of readBuildEl.getAnimations({ subtree: true })) {
+        const pe = a.effect && a.effect.pseudoElement; const per = pe === '::before' ? 2800 : pe === '::after' ? 4100 : 0; if (!per) continue;
+        if (!a.effect.getComputedTiming || a.effect.getComputedTiming().duration !== per) continue; // 조용함(9초 주기)이면 이어받지 않는다
+        const ph = Lib.revealWavePhase(a.currentTime, per); if (pe === '::before') p1 = ph; else p2 = ph;
+      }
+    } catch (x) { p1 = 0; p2 = 0; } // 물결 시점을 못 읽으면 0
+    return { id: readCurId, top: r.top, left: r.left, width: r.width, height: r.height, p1, p2 };
+  }
+  function readRevealTry(key, h, snap) { // 그 답변의 노드를 찾아 짠다. 노드가 아직 없으면(반응만 먼저 온 답변 등) false
     let wrap = null; for (const n of readList.children) if (n.dataset && n.dataset.ik === key) wrap = n;
     if (!wrap || !wrap.querySelector(':scope > .read-a')) return false;
-    try { const why = readReveal(wrap, key, h); readRevealLog(why || 'start', 'h=' + Math.round(h)); } catch (x) { readRevealStop(false); readRevealLog('error', x && typeof x.name === 'string' ? x.name.slice(0, 40) : 'unknown'); }
+    try { const why = readReveal(wrap, key, snap || h); readRevealLog(why || 'start', 'h=' + Math.round(snap ? snap.height : h) + (snap ? ' hand' : '')); } catch (x) { readRevealStop(false); readRevealLog('error', x && typeof x.name === 'string' ? x.name.slice(0, 40) : 'unknown'); }
     return true;
   }
   function readRevealCheck(hidden) {
@@ -781,7 +795,7 @@
     if (key === readRevealLastKey) { // 같은 답변: 노드를 기다리던 중이면 다시 찾는다(4초까지)
       const p = readRevealPend; if (!p || p.key !== key || hidden) return;
       if (Date.now() > p.until) { readRevealPend = null; readRevealLog('skip', 'no-node'); return; }
-      if (readRevealTry(key, p.h)) readRevealPend = null;
+      if (readRevealTry(key, p.h, p.snap)) readRevealPend = null;
       return;
     }
     readRevealStop(false, readRevealing ? 'next-answer' : ''); readRevealLastKey = key; readRevealPend = null;
@@ -791,10 +805,12 @@
     readRevealSeen = null; // 이 턴의 짜임은 한 번만
     if (hidden) { readRevealLog('skip', 'hidden'); return; }
     if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { readRevealLog('skip', 'reduced-motion'); return; }
-    if (!readRevealTry(key, seen.h)) readRevealPend = { key, h: seen.h, until: Date.now() + 4000 };
+    const snap = readRevealSnapNow && readRevealSnapNow.id === readCurId ? readRevealSnapNow : null;
+    if (!readRevealTry(key, seen.h, snap)) readRevealPend = { key, h: seen.h, snap, until: Date.now() + 4000 };
   }
-  function readReveal(wrap, key, fromH) {
+  function readReveal(wrap, key, from) { // from: 캔버스 높이(숫자, 옛 동작) 또는 readRevealSnap() 값(격자 넘김)
     readRevealStop(false);
+    const snap = from && typeof from === 'object' ? from : null; const fromH = snap ? snap.height : from;
     const box = wrap.querySelector(':scope > .read-a'); if (!box) return 'skip no-box';
     const H = wrap.offsetHeight; if (H < 48) return 'skip small';
     const blocks = []; const add = (n) => { if (blocks.length < 30 && n.offsetHeight > 0) blocks.push(n); };
@@ -804,25 +820,40 @@
     const G = Math.round(Math.min(1200, Math.max(700, 450 + (H - start) * 0.6))); // 커지는 시간: 높이에 맞춰 0.7~1.2초
     const geo = blocks.map((b) => { const r = b.getBoundingClientRect(); return { b, top: r.top - wr.top, left: r.left - wr.left, w: r.width, h: r.height }; });
     const r = { key, node: wrap, timers: [], raf: 0, skipped: false, pinned: false }; readRevealing = r;
-    wrap.classList.add('read-reveal'); const grid = el('div', 'read-reveal-grid'); grid.setAttribute('aria-hidden', 'true'); wrap.append(grid);
+    wrap.classList.add('read-reveal'); const grid = el('div', snap ? 'read-reveal-grid hand' : 'read-reveal-grid'); grid.setAttribute('aria-hidden', 'true'); wrap.append(grid);
+    if (snap) { grid.style.setProperty('--rv-p1', snap.p1 + 'ms'); grid.style.setProperty('--rv-p2', snap.p2 + 'ms'); } // 물결을 캔버스가 멈춘 시점에서 잇는다
     const T0 = 120; let endT = 0;
     geo.forEach((g, i) => {
       g.b.classList.add('rv-b');
       const reach = Math.round(G * Math.min(1, Math.max(0, (g.top + Math.min(g.h, 24) - start) / Math.max(1, H - start)))); // 커지는 아래 끝이 블록 머리에 닿는 때
       const fill = G + T0 + Math.min(i * 90, 1200);
       const ol = el('span', 'read-reveal-ol'); ol.setAttribute('aria-hidden', 'true');
+      if (snap) ol.classList.add('dots'); // 바깥 격자가 흐려져도 블록 자리는 점으로 남는다
       ol.style.top = g.top + 'px'; ol.style.left = g.left + 'px'; ol.style.width = g.w + 'px'; ol.style.height = g.h + 'px'; wrap.append(ol);
       r.timers.push(setTimeout(() => ol.classList.add('on'), reach), setTimeout(() => { g.b.classList.add('rv-in'); ol.classList.remove('on'); }, fill));
       endT = Math.max(endT, fill + 460);
     });
     wrap.style.height = start + 'px'; void wrap.offsetHeight; // 캔버스 높이에서 시작
     wrap.style.transition = 'height ' + G + 'ms cubic-bezier(.45,.05,.25,1)'; wrap.style.height = H + 'px'; // 처음부터 튀어 오르지 않게 천천히 시작해 고르게 커진다
-    r.timers.push(setTimeout(() => grid.classList.add('out'), G + T0), setTimeout(() => readRevealStop(true), endT));
+    let hz = null; // 격자 넘김: 답변 노드 위쪽을 캔버스가 있던 화면 자리에 맞춘다(스크롤 한 번, 막혀 남는 차이는 translateY 로 G 동안 0 으로)
+    if (snap) {
+      const wt = wrap.getBoundingClientRect(); const sc = readBody.scrollTop;
+      hz = Lib.revealHandoffScroll(snap.top, wt.top, sc, readBody.scrollHeight - readBody.clientHeight);
+      if (hz.scrollTo !== sc) readBody.scrollTop = hz.scrollTo;
+      if (hz.residual) { wrap.style.transform = 'translateY(' + (-hz.residual) + 'px)'; }
+      const gb = Lib.revealGridBox(snap.left, snap.width, wt.left, wt.width);
+      if (gb) { grid.style.right = 'auto'; grid.style.left = gb.left + 'px'; grid.style.width = gb.width + 'px'; }
+      void wrap.offsetHeight;
+      if (hz.residual) { wrap.style.transition += ', transform ' + G + 'ms cubic-bezier(.45,.05,.25,1)'; wrap.style.transform = 'translateY(0)'; }
+      if (gb) { grid.style.transition = 'left ' + G + 'ms cubic-bezier(.45,.05,.25,1), width ' + G + 'ms cubic-bezier(.45,.05,.25,1), opacity 300ms ease'; grid.style.left = '0px'; grid.style.width = wt.width + 'px'; }
+    }
+    r.timers.push(setTimeout(() => grid.classList.add('out'), G + T0), setTimeout(() => grid.classList.add('gone'), Math.max(G + T0 + 300, endT - 460)), setTimeout(() => readRevealStop(true), endT));
     let follow = readNearBottom(); let setTo = null; const t1 = performance.now() + G + 60;
     const step = () => { // 커지는 끝을 따라 내려가되 답변 머리가 화면 위에 닿으면 멈춘다(긴 답은 처음부터 읽게). 사용자가 스크롤을 움직이면 따라가지 않는다
       if (readRevealing !== r) return;
       if (!wrap.isConnected) { readRevealStop(false, 'detached'); return; }
       if (follow && setTo !== null && Math.abs(readBody.scrollTop - setTo) > 2) follow = false;
+      if (setTo === null && hz) setTo = readBody.scrollTop; // 넘김 보정은 사용자 스크롤이 아니다
       if (follow) { const head = readBody.scrollTop + (wrap.getBoundingClientRect().top - readBody.getBoundingClientRect().top) - 8; const max = readBody.scrollHeight - readBody.clientHeight; if (head < max) r.pinned = true; readBody.scrollTop = Math.min(max, head); setTo = readBody.scrollTop; }
       if (performance.now() < t1) r.raf = requestAnimationFrame(step); else r.raf = 0;
     };

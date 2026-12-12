@@ -972,6 +972,7 @@
     putMarks(null);
     if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R49)
     if (readActLive()) readSumOpen = false; // 다음 질문이 작업 중이면 요약은 사라지고 펼침도 잊는다
+    readRevealSnapNow = readRevealSnap(); // 목록을 고치고 상자를 숨기기 전에 캔버스 자리·물결 시점을 잰다(답변 짜임이 이어받는다, R21)
     const keepSet = new Set(frag); // 통째로 바꾸지 않고 맞춘다: 쓰지 않는 노드만 떼고, 이미 제자리에 있는 노드는 건드리지 않는다(떼었다 붙이면 iframe 이 다시 실린다)
     for (const c of Array.from(readList.children)) if (!keepSet.has(c)) c.remove();
     let cur = readList.firstChild;

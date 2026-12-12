@@ -81,7 +81,7 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(/function readRevealCheck\(hidden\)/.test(rv) && rv.includes("readRevealCheck(false);") && rv.includes("readRevealCheck(true); return;"), '답변 짜임은 렌더 끝에서만 판정한다(live-surface.md R21)');
   assert.ok(/if \(readRevealLastId !== readCurId\) \{[^\n]*return; \}/.test(rv), '작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다');
   assert.ok(rv.includes("const verdict = Lib.revealVerdict(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now())") && rv.includes("if (verdict !== 'ok')"), '캔버스를 이 턴에 본 적이 없는 답변은 그대로 놓는다(턴으로 묶는다)');
-  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
+  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, snap, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h, p.snap)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
   assert.ok(rv.includes("readRevealing.key === ik && readRevealing.node.parentNode === readList"), '짜이는 중에는 같은 답변 노드를 둔다');
   assert.ok(core.includes("if (!readBuildEl.hidden && !readActEl.hidden && document.visibilityState === 'visible') readRevealSeen = Lib.revealSeenStep(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now(), readBuildEl.offsetHeight);"), '캔버스가 보이는 동안 그 질문의 시간과 높이를 모은다');
   assert.ok(srcText('preload.js').includes("readDiag: (line) => ipcRenderer.send('read:diag'") && srcText('main/read-send.js').includes("ipcMain.on('read:diag'") && srcText('main/read-send.js').includes("'reveal.log'"), '짜임 판정을 reveal.log 에 남긴다');
@@ -91,4 +91,20 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(/\.read-reveal-grid,\.read-reveal-ol\{display:none\}/.test(css), '움직임을 줄이면 격자·윤곽 없음');
   for (const r of ['.read-reveal{position:relative;overflow:hidden;', '.read-reveal .rv-b{opacity:0}', '.read-reveal .rv-b.rv-in{animation:read-live-in ', '.read-reveal-ol.on{opacity:', '.read-reveal-grid.out{opacity:0}']) assert.ok(css.split('\n').some((l) => l.startsWith(r)), '짜임 모양 규칙이 있다(PR 62 에서 지워져 실제 앱에서 한 번에 놓였다): ' + r);
   for (const k of ['read.act.tools', 'read.act.quiet', 'read.act.long']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k, { n: 2, t: '5s' }), k + ' ' + lg);
+});
+t('revealWavePhase·revealHandoffScroll·revealGridBox: 캔버스 자리와 물결을 답변 격자가 이어받는다(R21)', () => {
+  assert.strictEqual(L.revealWavePhase(7000, 2800), 1400); assert.strictEqual(L.revealWavePhase(7000, 4100), 2900);
+  for (const [c, p] of [[NaN, 2800], [-1, 2800], [100, 0], [null, 2800], [100, NaN]]) assert.strictEqual(L.revealWavePhase(c, p), 0, '못 읽으면 0');
+  assert.deepStrictEqual(L.revealHandoffScroll(300, 340, 100, 900), { scrollTo: 140, residual: 0 }, '스크롤 한 번으로 맞춘다');
+  assert.deepStrictEqual(L.revealHandoffScroll(300, 340, 895, 900), { scrollTo: 900, residual: 35 }, '끝에 막히면 남는 차이를 돌려준다(답변 노드가 더 아래)');
+  assert.deepStrictEqual(L.revealHandoffScroll(300, 260, 10, 900), { scrollTo: 0, residual: -30 }, '위쪽에 막힘');
+  assert.deepStrictEqual(L.revealHandoffScroll(NaN, 260, 10, 900), { scrollTo: 10, residual: 0 });
+  assert.strictEqual(L.revealGridBox(40, 700, 40.4, 700.5), null, '같으면 손대지 않는다');
+  assert.deepStrictEqual(L.revealGridBox(24, 760, 60, 700), { left: -36, width: 760 });
+  assert.strictEqual(L.revealGridBox(24, 0, 60, 700), null);
+  const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8'); const core = srcText('renderer/renderer-core.js');
+  assert.ok(css.includes('.read-reveal-grid.hand{') && /\.read-reveal-grid\.hand\{[^}]*\.9px,transparent 1\.2px[^}]*background-size:8px 8px/.test(css) && /\.read-reveal-grid\.hand\{[^}]*var\(--box\)/.test(css), '격자 규격은 캔버스와 같다(8px 간격 .9px, 바탕 --box)');
+  assert.ok(css.includes('.read-build::before,.read-reveal-grid.hand::before{') && css.includes('.read-build::after,.read-reveal-grid.hand::after{'), '물결 규칙은 캔버스와 한 곳을 쓴다');
+  assert.ok(css.includes('.read-reveal-grid.hand.out{opacity:.3}') && css.includes('animation-play-state:paused'), 'G 에 바깥 격자를 흐리고 물결을 멈춘다');
+  assert.ok(core.includes('readBuildEl.getAnimations({ subtree: true })') && core.includes('Lib.revealHandoffScroll(') && core.includes('Lib.revealGridBox('), '캔버스 자리·물결 시점을 잰다');
 });
