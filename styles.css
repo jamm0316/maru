@@ -77,8 +77,7 @@ a{color:inherit}
 .noscript .mono{font-size:13.5px;color:var(--muted)}
 
 /* sections */
-.sec{padding:clamp(64px,9vw,120px) 0;border-top:1px solid var(--line)}
-.label{font-size:12.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:26px}
+.sec{padding:clamp(56px,10vw,120px) 0;border-top:1px solid var(--line)}
 .h2{font:600 clamp(30px,4.2vw,48px)/1.12 var(--serif);letter-spacing:-.03em;margin:0 0 28px;text-wrap:balance}
 :lang(ko) .h2{line-height:1.25;word-break:keep-all}
 .body{color:var(--ink);margin-top:20px}
@@ -107,7 +106,7 @@ a{color:inherit}
 @media(max-width:520px){.mem-row{gap:14px}.mem-card{padding:16px}.mem-night{flex-wrap:wrap;gap:8px 12px;padding-left:0}.mem-night p{flex-basis:100%;padding-left:36px}.mem-moon{margin-left:0}}
 
 /* features */
-.feats{margin-top:20px}
+.feats{margin-top:clamp(48px,6vw,72px)}
 .feat{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,5vw,64px);align-items:center;padding:clamp(32px,5vw,56px) 0;border-top:1px solid var(--line)}
 .feat:first-of-type{border-top:0}
 .feat:nth-of-type(even) .feat-text{order:2}
@@ -459,6 +458,10 @@ details p{padding:0 40px 22px 0;color:var(--text2);font-size:17px}
 .shots{display:grid;gap:28px}
 .shot-cap{font-size:15px;color:var(--muted);margin-top:12px}
 .shot-hero{margin:clamp(8px,2vw,24px) 0 clamp(56px,8vw,96px)}
+.hero .req{margin-top:0}
+.hero-mock{margin:clamp(32px,4vw,48px) 0 0}
+.hero-mock .mock-body{min-height:0}
+.hero-mock .mock-note{margin-top:12px}
 .feats16{display:grid;gap:clamp(56px,8vw,104px);margin-top:clamp(32px,5vw,56px)}
 .f16{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
 .f16-r{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}
