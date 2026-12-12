@@ -130,7 +130,7 @@ npm start
 ./install.sh
 ```
 
-可选参数：`--with-cli` 把 `bin/maru` 链接到 `~/.local/bin`（或 `$MARU_BIN_DIR`）；`--with-cmux` 安装 cmux Dock 配置；`--with-telegram` 为可选的 Telegram 接入注册一个登录任务（`com.maru.telegram`），且只有完成一次性设置后才会注册（见手册）。三者默认都关闭。
+可选参数：`--with-cli` 把 `bin/maru` 链接到 `~/.local/bin`（或 `$MARU_BIN_DIR`）；`--with-telegram` 为可选的 Telegram 接入注册一个登录任务（`com.maru.telegram`），且只有完成一次性设置后才会注册（见手册）。两者默认都关闭。
 
 ## 它会改动你机器上的什么
 

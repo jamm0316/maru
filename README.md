@@ -130,7 +130,7 @@ From the repository folder, preview first, then install. Running it again is saf
 ./install.sh
 ```
 
-Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN_DIR`); `--with-cmux` installs a cmux Dock config; `--with-telegram` registers a login job (`com.maru.telegram`) for the optional Telegram bridge, and only after its one-time setup is done (see the manual). All are off by default.
+Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN_DIR`); `--with-telegram` registers a login job (`com.maru.telegram`) for the optional Telegram bridge, and only after its one-time setup is done (see the manual). All are off by default.
 
 ## What it changes on your machine
 

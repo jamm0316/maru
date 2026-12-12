@@ -1,9 +1,0 @@
-{
-  "controls": [
-    {
-      "id": "maru-ui",
-      "title": "maru",
-      "command": "\"$HOME/maru/bin/maru\" ui"
-    }
-  ]
-}

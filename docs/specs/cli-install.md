@@ -10,7 +10,7 @@
 - R6. `~/.claude/CLAUDE.md` 의 maru 블록은 `<!-- maru:begin -->` 와 `<!-- maru:end -->` 사이만 쓰고 지운다. 블록 밖은 건드리지 않는다.
 - R7. `uninstall.sh` 는 훅, `com.maru.dream`, `com.maru.telegram`(텔레그램 세션 중지 포함), CLAUDE.md 블록, `.maru` 표식이 있는 전역 `recall`·`korean-plain-writing`, 저장소용 홈 접근 설정, 빈 작업 폴더만 지운다. `data/` 와 기억 폴더는 남긴다.
 - R8. `--with-cli` 는 `bin/maru` 를 `$MARU_BIN_DIR`(기본 `~/.local/bin`)에 심볼릭 링크한다. 시스템 폴더, `..` 포함 경로, 이미 있는 다른 `maru` 는 건드리지 않고 건너뛴다. sudo 와 셸 설정 수정은 없다.
-- R9. `--with-cmux` 는 `dock.json` 이 없거나 maru 가 만든 것일 때만 쓴다. 심볼릭 링크이거나 사용자가 만든 파일이면 수정하지 않고 붙일 JSON 조각만 보인다. 갱신·삭제 전에 백업이 실패하면 중단한다.
+- R9. (설치 옵션 `--with-cmux` 는 없앴다.) `uninstall.sh --with-cmux` 는 예전에 설치된 `dock.json` 이 maru 가 만든 것일 때만 백업한 뒤 지운다. 심볼릭 링크이거나 사용자가 만든 파일이면 건드리지 않는다. 백업이 실패하면 중단한다.
 - R10. `--with-telegram` 은 `telegram.sh check-access` 를 통과해야 등록한다. 플러그인 설치와 페어링은 사용자가 한다.
 - R11. `telegram.sh` 는 비밀값 파일(`.env`)을 읽지 않는다. `access.json` 에서는 `dmPolicy`, `allowFrom` 개수, `groups` 개수만 읽는다.
 - R12. `telegram.sh start --unattended` 는 정책이 `allowlist`, 허용 발신자 1명 이상, 허용 그룹 0개일 때만 시작한다. 권한 모드는 `default|acceptEdits|plan|auto` 만 받는다. 1시간 안의 자동 재시작은 `MARU_TELEGRAM_MAX_RESTARTS`(기본 5)회까지다.
@@ -39,7 +39,7 @@
 3. 훅 4개 등록(일지 훅 구역에 변경분 훅 2개가 더해진다: UserPromptSubmit, SessionStart `resume`), `com.maru.dream`(매일 03:30) 등록.
 4. `--with-telegram` 이면 `com.maru.telegram` 등록.
 5. 전역 `recall` 스킬 복사(`.maru` 표식). 설치 언어가 한국어일 때만(`MARU_LANG` 이 `en` 이 아닐 때) `korean-plain-writing` 도 같은 규칙으로 복사한다(표식 없는 기존 폴더는 건너뜀). 저장소용 `settings.local.json`, CLAUDE.md 블록 갱신. 한국어 블록 끝에는 `korean-plain-writing` 스킬을 가리키는 글쓰기 규칙 여덟 줄이 붙고, 영어 블록에는 없다.
-6. `--with-cli`, `--with-cmux` 처리.
+6. `--with-cli` 처리.
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -53,7 +53,7 @@
 | cli-uninstall-hooks | uninstall.sh | `hook-remove --settings` | 훅 항목 제거 |
 | cli-launchd-install | scripts/launchd.sh | `install_launchd() {` | 렌더·검증·교체·복원 순서의 plist 설치 |
 | cli-optional-cli | scripts/optional.sh | `install_cli() {` | `--with-cli` 링크 생성 규칙 |
-| cli-optional-cmux | scripts/optional.sh | `install_cmux() {` | `--with-cmux` 의 `dock.json` 쓰기 규칙 |
+| cli-uninstall-cmux | scripts/optional.sh | `uninstall_cmux() {` | 예전 `--with-cmux` 로 설치된 `dock.json` 정리 규칙 |
 | cli-status-lastrun | scripts/maru-status.sh | `last_run() {` | 로그에서 마지막 회고·정리 결과를 읽는다 |
 | cli-usage-status | scripts/usage-status.sh | `# 1행: 쓸 본문(없으면 빈 줄), 2행: 통과시킬 사용자 명령(없으면 빈 줄)` | `usage.json` 병합과 `statusLine` 통과 |
 | cli-agent-state | scripts/agent-state.sh | `sub-stop) ;; *) exit 0 ;; esac` | 앱 세션 상태 파일 쓰기의 입구 |
@@ -74,7 +74,7 @@
 ## 파일과 데이터
 - 설치가 쓰는 곳: `~/.claude/settings.json`, `~/.claude/CLAUDE.md`, `~/.claude/skills/recall/`, `~/.claude/skills/korean-plain-writing/`(한국어 설치만), `~/Library/LaunchAgents/com.maru.dream.plist`(`com.maru.telegram.plist`), 저장소의 `.claude/settings.local.json`, `data/backups/`.
 - 템플릿: `launchd/com.maru.dream.plist.template`, `launchd/com.maru.telegram.plist.template`. 자리표시자 `{{MARU_HOME}}`, `{{MARU_DATA}}`, `{{HOME}}`, `{{CLAUDE_CONFIG_ENV}}`, `{{CLAUDE_BIN_DIR}}`. `claude` 폴더가 표준 폴더 밖이면 PATH 맨 뒤에 덧붙인다.
-- `scripts/maru_config.py`: `hook-add`, `hook-remove`, `claude-md`, `claude-md-remove`, `local-settings`, `local-settings-remove`, `dock-gen`, `dock-check`.
+- `scripts/maru_config.py`: `hook-add`, `hook-remove`, `claude-md`, `claude-md-remove`, `local-settings`, `local-settings-remove`, `dock-check`(정리용).
 - 웹 한 줄 설치 `site/install.sh` 는 릴리스 dmg 를 SHA-256 으로 확인해 앱을 복사한다.
 - 상태 파일: `data/usage.json`, `data/state/app/<id>.json`, `<id>.subs/`, `<id>.ctx`, `<id>.hooked`, `data/state/telegram.restarts`, `telegram.stop`.
 - 환경 변수: `MARU_HOME`, `MARU_DATA`, `MARU_LANG`, `MARU_BIN_DIR`, `MARU_TOOL_DIRS`, `MARU_PATH_PREFIX`, `MARU_APP_BUNDLE`, `MARU_NO_USAGE_STATUS`, `MARU_USAGE_PASS`, `MARU_TELEGRAM_SESSION`, `MARU_TELEGRAM_PERMISSION_MODE`, `MARU_TELEGRAM_MAX_RESTARTS`. 시험용: `MARU_LAUNCHCTL`, `MARU_PLUTIL`, `MARU_PLIST_RENDER`.
@@ -82,7 +82,7 @@
 
 ## 시험
 - `scripts/test-env.sh`: 도구 폴백, 기억 폴더 검증, plist 렌더 실패 시 보존, `agent-state.sh`, plist PATH.
-- `scripts/test-optional.sh`: `--with-cli`, `--with-cmux`, `dock-check`. `scripts/test-install-web.sh`: `site/install.sh`.
+- `scripts/test-optional.sh`: `--with-cli`, 정리용 `uninstall --with-cmux`, `dock-check`. `scripts/test-install-web.sh`: `site/install.sh`.
 - `scripts/test-lang.sh`: `MARU_LANG` 해석, `install.sh --dry-run` 의 영어 블록. `scripts/test-usage.sh`: `usage-status.sh` 와 `--settings` 배선.
 - 시험이 못 보는 것: 실제 `launchctl`, `telegram.sh` 전체(전용 시험 없음), `maru status` 의 `claude auth status` 호출.
 

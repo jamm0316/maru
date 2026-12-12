@@ -2,23 +2,21 @@
 # @MX:NOTE 마루 설치: 요구사항 확인, 훅·launchd·CLAUDE.md 블록 등록(여러 번 실행해도 안전)
 # @MX:SPEC docs/specs/cli-install.md
 # 마루 설치. 여러 번 실행해도 안전하다(멱등). 하는 일을 모두 화면에 출력한다.
-# 사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli] [--with-cmux]
+# 사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli]
 #   --dry-run: 설정 파일·launchd 는 건드리지 않고 할 일만 출력
 #   --with-telegram: 로그인 때 텔레그램 상시 세션을 시작하는 LaunchAgent(com.maru.telegram)도 등록(기본 꺼짐)
 #   --with-cli: bin/maru 를 $MARU_BIN_DIR(기본 ~/.local/bin)에 심볼릭 링크(sudo·시스템 폴더 안 씀, 셸 설정 안 건드림)
-#   --with-cmux: cmux Dock 설정을 ${XDG_CONFIG_HOME:-~/.config}/cmux/dock.json 에 설치(없을 때만/maru 가 만든 것만 갱신)
 set -u
 # T <한국어> <영어>: MARU_LANG 이 en 이면 영어, 아니면 한국어 문구(호출 시점에 읽는다)
 T() { if [ "${MARU_LANG:-ko}" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 ORIG_PATH=$PATH
-DRY=""; TG=""; CLI=""; CMUX=""
+DRY=""; TG=""; CLI=""
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY="--dry-run";;
     --with-telegram) TG=1;;
     --with-cli) CLI=1;;
-    --with-cmux) CMUX=1;;
-    *) echo "알 수 없는 옵션: $a (사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli] [--with-cmux])" >&2; exit 2;;
+    *) echo "알 수 없는 옵션: $a (사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli])" >&2; exit 2;;
   esac
 done
 ROOT=$(cd "$(dirname "$0")" && pwd -P)
@@ -188,10 +186,9 @@ fi
 "${CFG[@]}" claude-md --file "$CLAUDE_DIR/CLAUDE.md" --block-file "$blk" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || { rm -f "$blk"; die "$(T "~/.claude/CLAUDE.md 블록 갱신 실패" "~/.claude/CLAUDE.md block update failed")"; }
 rm -f "$blk"
 
-if [ -n "$CLI" ] || [ -n "$CMUX" ]; then
+if [ -n "$CLI" ]; then
   . "$ROOT/scripts/optional.sh"; BACKUPS=$MARU_DATA/backups
   [ -z "$CLI" ] || { say "$(T "maru 명령 링크 (--with-cli)" "maru command link (--with-cli)")"; install_cli || die "$(T "maru 명령 링크 실패" "maru command link failed")"; }
-  [ -z "$CMUX" ] || { say "$(T "cmux Dock 설정 (--with-cmux)" "cmux Dock settings (--with-cmux)")"; install_cmux || die "$(T "cmux Dock 설정 실패" "cmux Dock settings failed")"; }
 fi
 
 say "$(T "끝" "Done")"

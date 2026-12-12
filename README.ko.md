@@ -130,7 +130,7 @@ npm start
 ./install.sh
 ```
 
-선택 옵션: `--with-cli`는 `bin/maru`를 `~/.local/bin`(또는 `$MARU_BIN_DIR`)에 링크하고, `--with-cmux`는 cmux Dock 설정을 설치합니다. `--with-telegram`은 선택 기능인 텔레그램 연동용 로그인 작업(`com.maru.telegram`)을 등록하며, 1회 설정을 마친 뒤에만 등록됩니다(설명서 참고). 모두 기본값은 꺼짐입니다.
+선택 옵션: `--with-cli`는 `bin/maru`를 `~/.local/bin`(또는 `$MARU_BIN_DIR`)에 링크합니다. `--with-telegram`은 선택 기능인 텔레그램 연동용 로그인 작업(`com.maru.telegram`)을 등록하며, 1회 설정을 마친 뒤에만 등록됩니다(설명서 참고). 모두 기본값은 꺼짐입니다.
 
 ## 내 컴퓨터에서 바뀌는 것
 
