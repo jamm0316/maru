@@ -252,8 +252,8 @@
         <label class="tog sd-tog"><input type="checkbox" role="switch" id="sd-enabled"><span data-i18n="sched.enabled">이 예약 켜기</span></label>
         <div class="pd-note" id="sd-note" role="status"></div>
         <div class="pd-body">
-          <h3 class="pd-h" data-i18n="sched.sec.links">직접 확인</h3><div id="sd-links" class="chips"></div>
-          <h3 class="pd-h" data-i18n="sched.sec.items">결과</h3><div id="sd-items" class="stack gap8"></div>
+          <h3 class="pd-h" id="sd-links-h" data-i18n="sched.sec.links">직접 확인</h3><div id="sd-links" class="chips"></div>
+          <h3 class="pd-h" id="sd-items-h" data-i18n="sched.sec.items">결과</h3><div id="sd-items" class="stack gap8"></div>
           <h3 class="pd-h" data-i18n="sched.sec.runs">실행 기록</h3><div id="sd-runs" class="pd-log"></div>
         </div>
       </section>
@@ -588,9 +588,10 @@
     <h2 class="dlg-title serif" id="se-title" data-i18n="sched.edit.title">예약 편집</h2>
     <div class="se-body">
       <div class="field"><label class="lbl" for="se-t" data-i18n="sched.edit.f.title">제목</label><input type="text" id="se-t" class="se-in" autocomplete="off" spellcheck="false"><span class="se-e" id="se-e-title" role="alert"></span></div>
-      <div class="field"><label class="lbl" for="se-c" data-i18n="sched.edit.f.criteria">판정 기준</label><textarea id="se-c" class="se-in" rows="6" spellcheck="false"></textarea><div class="se-meta"><span class="se-e" id="se-e-criteria" role="alert"></span><span class="hint" id="se-count"></span></div></div>
-      <div class="field"><span class="lbl" id="se-l-src" data-i18n="sched.edit.f.sources">받는 주소</span><div class="stack gap8" id="se-sources" role="group" aria-labelledby="se-l-src"></div><span class="se-e" id="se-e-sources" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-src" data-i18n="sched.edit.add.src">주소 추가</button></div>
-      <div class="field"><span class="lbl" id="se-l-lnk" data-i18n="sched.edit.f.links">직접 확인 링크</span><div class="stack gap8" id="se-links" role="group" aria-labelledby="se-l-lnk"></div><span class="se-e" id="se-e-links" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-lnk" data-i18n="sched.edit.add.lnk">링크 추가</button></div>
+      <div class="field" id="se-f-crit"><label class="lbl" for="se-c" data-i18n="sched.edit.f.criteria">판정 기준</label><textarea id="se-c" class="se-in" rows="6" spellcheck="false"></textarea><div class="se-meta"><span class="se-e" id="se-e-criteria" role="alert"></span><span class="hint" id="se-count"></span></div></div>
+      <div class="field" id="se-f-src"><span class="lbl" id="se-l-src" data-i18n="sched.edit.f.sources">받는 주소</span><div class="stack gap8" id="se-sources" role="group" aria-labelledby="se-l-src"></div><span class="se-e" id="se-e-sources" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-src" data-i18n="sched.edit.add.src">주소 추가</button></div>
+      <div class="field" id="se-f-lnk"><span class="lbl" id="se-l-lnk" data-i18n="sched.edit.f.links">직접 확인 링크</span><div class="stack gap8" id="se-links" role="group" aria-labelledby="se-l-lnk"></div><span class="se-e" id="se-e-links" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-lnk" data-i18n="sched.edit.add.lnk">링크 추가</button></div>
+      <div class="field" id="se-f-inputs" hidden><span class="lbl" id="se-l-in" data-i18n="sched.edit.f.inputs">읽을 것</span><div class="se-inputs" id="se-inputs" role="group" aria-labelledby="se-l-in"></div><span class="hint" data-i18n="sched.edit.inputs.hint">이 맥의 파일만 읽습니다. 바깥에 접속하지 않습니다.</span><span class="se-e" id="se-e-inputs" role="alert"></span></div>
       <div class="field"><span class="lbl" id="se-l-trg" data-i18n="sched.edit.f.trigger">트리거</span>
         <div class="seg" id="se-days" role="group" aria-labelledby="se-l-trg"><button type="button" class="seg-b" data-days="weekdays" data-i18n="sched.edit.days.weekdays">평일마다</button><button type="button" class="seg-b" data-days="daily" data-i18n="sched.edit.days.daily">매일</button></div>
         <div class="se-times" id="se-times"></div><span class="se-e" id="se-e-times" role="alert"></span><button type="button" class="btn ghost se-add" id="se-add-time" data-i18n="sched.edit.add.time">시각 추가</button></div>

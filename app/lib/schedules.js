@@ -32,6 +32,15 @@ const SCHED_ITEMS_MAX = 60;
 const SCHED_RUN_NAME_RE = /^(\d{8}T\d{6}Z)(?:-(\d{1,3}))?\.json$/;
 const SCHED_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'criteria', 'sources', 'links'];
 const SCHED_STORED_KEYS = [...SCHED_REQUEST_KEYS, 'enabled', 'created'];
+// 아침 요약(kind: "brief"): 공고 대신 로컬 파일만 읽는다. 순서는 고정(저장할 때 이 순서로 맞춘다)
+const SCHED_KINDS = ['jobs', 'brief'];
+const BRIEF_INPUTS = ['todos', 'journal', 'reports', 'inbox', 'schedules', 'decisions'];
+const BRIEF_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'inputs'];
+const BRIEF_STORED_KEYS = [...BRIEF_REQUEST_KEYS, 'enabled', 'created'];
+const BRIEF_DEFAULT_DAYS = 'weekdays';
+const BRIEF_DEFAULT_TIMES = ['08:30'];
+const BRIEF_VERDICTS = ['알림', '보류'];
+const BRIEF_SOURCE_MAX = 20; const BRIEF_TEXT_MAX = 300; const BRIEF_REASON_MAX = 200;
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
@@ -54,6 +63,7 @@ function schedLine(s, max) {
 // -> { ok: true, def } | { ok: false, reason }
 function schedNormalize(o, stored) {
   const bad = (reason) => ({ ok: false, reason });
+  if (isObj(o) && o.kind === 'brief') return briefNormalize(o, stored);
   if (!isObj(o) || !onlyKeys(o, stored ? SCHED_STORED_KEYS : SCHED_REQUEST_KEYS)) return bad('shape');
   if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
   const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
@@ -83,6 +93,34 @@ function schedNormalize(o, stored) {
     links.push({ company, url });
   }
   const def = { id: o.id, title, kind: 'jobs', days: o.days, times: [...o.times].sort(), criteria, sources, links };
+  if (stored) {
+    if (typeof o.enabled !== 'boolean') return bad('enabled');
+    if (typeof o.created !== 'string' || !Number.isFinite(Date.parse(o.created))) return bad('created');
+    def.enabled = o.enabled; def.created = o.created;
+  }
+  return { ok: true, def };
+}
+// 읽을 범위 검사: 1~6개, 겹침 없음, 아는 이름만. -> 고정 순서로 맞춘 배열 | null
+function briefInputs(v) {
+  if (!Array.isArray(v) || v.length < 1 || v.length > BRIEF_INPUTS.length || new Set(v).size !== v.length || !v.every((x) => BRIEF_INPUTS.includes(x))) return null;
+  return BRIEF_INPUTS.filter((x) => v.includes(x));
+}
+const timesOk = (t) => Array.isArray(t) && t.length >= 1 && t.length <= SCHED_TIMES_MAX && t.every((x) => typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x)) && new Set(t).size === t.length;
+// @MX:ANCHOR [brief-normalize] 아침 요약 정의 검사. sources·links·criteria 대신 inputs 만 가진다
+// @MX:SPEC docs/specs/brief.md
+// 등록 요청에서 days·times·inputs 를 빼면 평일 08:30, 읽을 범위 전부로 채운다. 저장된 항목은 모든 칸이 있어야 한다
+function briefNormalize(o, stored) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (!onlyKeys(o, stored ? BRIEF_STORED_KEYS : BRIEF_REQUEST_KEYS)) return bad('shape');
+  if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
+  const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
+  const days = o.days === undefined && !stored ? BRIEF_DEFAULT_DAYS : o.days;
+  if (days !== 'daily' && days !== 'weekdays') return bad('days');
+  const times = o.times === undefined && !stored ? BRIEF_DEFAULT_TIMES : o.times;
+  if (!timesOk(times)) return bad('times');
+  const inputs = briefInputs(o.inputs === undefined && !stored ? BRIEF_INPUTS : o.inputs);
+  if (!inputs) return bad('inputs');
+  const def = { id: o.id, title, kind: 'brief', days, times: [...times].sort(), inputs };
   if (stored) {
     if (typeof o.enabled !== 'boolean') return bad('enabled');
     if (typeof o.created !== 'string' || !Number.isFinite(Date.parse(o.created))) return bad('created');
@@ -194,6 +232,7 @@ const isoOrNull = (s) => (typeof s === 'string' && s.length <= 40 && Number.isFi
 function schedParseRun(text) {
   let o; try { o = JSON.parse(text); } catch { return null; }
   if (!isObj(o) || !SCHED_STATUSES.includes(o.status)) return null;
+  if (o.kind === 'brief') return briefParseRun(o);
   const items = [];
   for (const it of Array.isArray(o.items) ? o.items.slice(0, SCHED_ITEMS_MAX) : []) {
     if (!isObj(it) || !SCHED_GRADES.includes(it.grade)) continue;
@@ -204,6 +243,25 @@ function schedParseRun(text) {
   const errors = (Array.isArray(o.errors) ? o.errors : []).slice(0, 5).map((e) => cleanDisplay(e, 200)).filter(Boolean);
   const pending = Number.isSafeInteger(o.pending) && o.pending > 0 ? Math.min(o.pending, 100000) : 0;
   return { status: o.status, due: isoOrNull(o.due), started: isoOrNull(o.started), ended: isoOrNull(o.ended), pending, items, errors };
+}
+// 아침 요약 실행 기록. 항목 글은 로컬 파일(하위 세션 보고 포함)과 모델에서 왔으니 믿지 않는다.
+// -> { kind: 'brief', status, due, started, ended, pending: 0, items: [{ source, text, verdict, reason, isNew }], errors }
+function briefParseRun(o) {
+  const items = [];
+  for (const it of Array.isArray(o.items) ? o.items.slice(0, SCHED_ITEMS_MAX) : []) {
+    if (!isObj(it) || !BRIEF_VERDICTS.includes(it.verdict) || !BRIEF_INPUTS.includes(it.source)) continue;
+    const text = cleanDisplay(it.text, BRIEF_TEXT_MAX);
+    if (!text) continue;
+    items.push({ source: it.source, text, verdict: it.verdict, reason: cleanDisplay(it.reason, BRIEF_REASON_MAX), isNew: it.new === true });
+  }
+  const errors = (Array.isArray(o.errors) ? o.errors : []).slice(0, 5).map((e) => cleanDisplay(e, 200)).filter(Boolean);
+  return { kind: 'brief', status: o.status, due: isoOrNull(o.due), started: isoOrNull(o.started), ended: isoOrNull(o.ended), pending: 0, items, errors };
+}
+// 상세에 보일 아침 요약 항목: 가장 최근 ok 실행의 것만(날마다 새로 고르는 목록이라 합치지 않는다). 알림이 앞
+function briefLatestItems(runs) {
+  const last = (Array.isArray(runs) ? runs : []).find((r) => r && r.kind === 'brief' && r.status === 'ok');
+  if (!last) return [];
+  return last.items.map((x, i) => [x, i]).sort((a, b) => BRIEF_VERDICTS.indexOf(a[0].verdict) - BRIEF_VERDICTS.indexOf(b[0].verdict) || a[1] - b[1]).map((p) => p[0]);
 }
 // 파일 이름 비교: 시각 도장, 그다음 접미사 번호('-2' 가 접미사 없는 것보다 뒤)
 function schedNameCmp(a, b) {
@@ -298,10 +356,11 @@ function schedUrlErr(u) {
 // @MX:ANCHOR [sched-edit-check] 편집 저장도 등록과 같은 정의 검사를 거친다(칸별 오류 경로를 돌려준다)
 // @MX:SPEC docs/specs/schedules.md
 // path: 'title' | 'criteria' | 'days' | 'times' | 'times.N' | 'sources' | 'sources.N.company|type|url|match' | 'links' | 'links.N.company|url' | 'form'
-function schedEditCheck(id, input, created) {
+function schedEditCheck(id, input, created, kind) {
   const errors = []; const add = (path, reason) => errors.push({ path, reason });
   if (typeof id !== 'string' || !SCHED_ID_RE.test(id)) return { ok: false, errors: [{ path: 'form', reason: 'id' }] };
   if (!isObj(input)) return { ok: false, errors: [{ path: 'form', reason: 'shape' }] };
+  if (kind === 'brief') return briefEditCheck(id, input, created);
   const e1 = schedLineErr(input.title, SCHED_TITLE_MAX); if (e1) add('title', e1);
   if (input.days !== 'daily' && input.days !== 'weekdays') add('days', 'bad');
   if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
@@ -336,6 +395,24 @@ function schedEditCheck(id, input, created) {
   const n = schedNormalize(cand, true);
   return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
 }
+// 아침 요약의 편집 값 검사. path: 'title' | 'days' | 'times' | 'times.N' | 'inputs' | 'form'
+function briefEditCheck(id, input, created) {
+  const errors = []; const add = (path, reason) => errors.push({ path, reason });
+  const e1 = schedLineErr(input.title, SCHED_TITLE_MAX); if (e1) add('title', e1);
+  if (input.days !== 'daily' && input.days !== 'weekdays') add('days', 'bad');
+  if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
+  else input.times.forEach((t, i) => {
+    if (typeof t !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) add('times.' + i, 'bad');
+    else if (input.times.indexOf(t) !== i) add('times.' + i, 'dup');
+  });
+  if (!Array.isArray(input.inputs) || !input.inputs.length) add('inputs', 'empty');
+  else if (!briefInputs(input.inputs)) add('inputs', 'bad');
+  if (typeof input.enabled !== 'boolean') add('form', 'enabled');
+  if (errors.length) return { ok: false, errors };
+  const cand = { id, title: input.title, kind: 'brief', days: input.days, times: input.times, inputs: input.inputs, enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
+  const n = schedNormalize(cand, true);
+  return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
+}
 // 편집 창에 채울 값. 형식이 틀어진 항목(「확인 필요」)도 있는 만큼 채운다. 글은 상한까지만 자른다.
 function schedEditForm(raw) {
   const o = isObj(raw) ? raw : {};
@@ -346,7 +423,11 @@ function schedEditForm(raw) {
     .map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), type: SCHED_TYPES.includes(x.type) ? x.type : 'html', url: s(shown(x.url), SCHED_URL_MAX), match: s(x.match, SCHED_MATCH_MAX) }));
   const lnk = (Array.isArray(o.links) ? o.links : []).filter(isObj).slice(0, SCHED_LINKS_MAX).map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), url: s(shown(x.url), SCHED_URL_MAX) }));
   const times = (Array.isArray(o.times) ? o.times : []).filter((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)).slice(0, SCHED_TIMES_MAX);
-  return { title: s(o.title, SCHED_TITLE_MAX), criteria: s(o.criteria, SCHED_CRITERIA_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays',
+  if (o.kind === 'brief') {
+    const inputs = Array.isArray(o.inputs) ? BRIEF_INPUTS.filter((x) => o.inputs.includes(x)) : [];
+    return { kind: 'brief', title: s(o.title, SCHED_TITLE_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays', times: times.length ? times : [...BRIEF_DEFAULT_TIMES], inputs, enabled: o.enabled === true };
+  }
+  return { kind: 'jobs', title: s(o.title, SCHED_TITLE_MAX), criteria: s(o.criteria, SCHED_CRITERIA_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays',
     times: times.length ? times : ['09:00'], sources: src.length ? src : [{ company: '', type: 'html', url: '', match: '' }], links: lnk, enabled: o.enabled === true };
 }
 // 저장 계획(순수). schedules: 파일의 항목들, hashes: 승인 해시. 같은 id 가 겹쳐 있으면 첫 자리에 하나만 남긴다.
@@ -356,7 +437,7 @@ function schedEditSave(schedules, hashes, id, input, nowIso) {
   const i = list.findIndex((r) => isObj(r) && r.id === id);
   if (i < 0) return { ok: false, reason: 'missing' };
   const created = typeof list[i].created === 'string' && Number.isFinite(Date.parse(list[i].created)) ? list[i].created : nowIso;
-  const c = schedEditCheck(id, input, created);
+  const c = schedEditCheck(id, input, created, list[i].kind === 'brief' ? 'brief' : 'jobs'); // kind 는 파일의 것을 쓴다(편집으로 바뀌지 않는다)
   if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
   const dropped = list.filter((r, k) => k !== i && isObj(r) && r.id === id); // 겹친 뒤쪽 항목은 .trash 로 남긴다
   const next = list.map((r, k) => (k === i ? c.def : r)).filter((r, k) => k === i || !(isObj(r) && r.id === id));
@@ -374,6 +455,7 @@ function schedDeletePlan(schedules, hashes, id, nowMs) {
 
 const api = {
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
+  SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
   SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
   schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns,

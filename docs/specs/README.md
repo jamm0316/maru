@@ -28,6 +28,7 @@
 | 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |
 | 설치, 명령줄, 상태 표시, 원격 | [cli-install.md](cli-install.md) | `bin/maru`, `install.sh`, `scripts/launchd.sh` | `scripts/test-env.sh`, `scripts/test-install-web.sh`, `scripts/test-optional.sh`, `scripts/test-usage.sh`, `scripts/test-lang.sh` |
 | 예약 실행(공고 수집) | [schedules.md](schedules.md) | `scripts/schedule_run.py`, `scripts/schedule_cli.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-schedule.sh`, `app/tests/*.js` |
+| 아침 요약(예약 종류 brief) | [brief.md](brief.md) | `scripts/brief_run.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-brief.sh`, `app/tests/schedules.js` |
 
 ## 명세 한 개의 모양
 
