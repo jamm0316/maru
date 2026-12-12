@@ -291,9 +291,9 @@ t('queuedNowVerdict: 이미 대기열에 있는 글을 지금 보낼지 가리�
   // main: 화면을 받은 같은 틱에서 판정하고 Ctrl+X Ctrl+S 만 쓴다(새 글은 쓰지 않는다)
   const rs = srcText('main/read-send.js'); const i0 = rs.indexOf('async function readSendQueuedNow('); const i1 = rs.indexOf("ipcMain.handle('read:send-queued'", i0);
   assert.ok(i0 > 0 && i1 > i0); const body = rs.slice(i0, i1);
-  const vq = body.indexOf('L.queuedNowVerdict('); const kw = body.indexOf('term.write(L.READ_NOW_KEY)');
+  const vq = body.indexOf('L.queuedNowVerdict('); const kw = body.indexOf('TUI.write(w, L.READ_NOW_KEY');
   assert.ok(vq > body.indexOf('await readSnapOf(w)') && kw > vq && body.indexOf('await', vq) > kw, '판정과 쓰기 사이에 await 가 없다');
-  assert.strictEqual(body.split('term.write(').length - 1, 1, '쓰는 곳은 지금 보내기 키 한 곳뿐');
+  assert.strictEqual(body.split('TUI.write(').length - 1, 1, '쓰는 곳은 지금 보내기 키 한 곳뿐');
   // 렌더러: 단추, 빈 입력창의 Cmd/Ctrl+Enter, 입력창 안내
   const ren = srcText('renderer/renderer-read.js');
   assert.ok(ren.includes("T(readQueueSending ? 'read.queue.sending' : 'read.queue.now')") && ren.includes('window.maru.readSendQueued(id)'));
@@ -330,16 +330,16 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   assert.strictEqual(crypto.createHash('sha1').update(sig).digest('hex'), '1e28a952668b78d5d6235b20e68b2b328518ee07', 'readCanSend 본문이 바뀌었다'); // 기존 판정은 고치지 않는다
   const s0 = main.indexOf('async function readSendBusy('); assert.ok(s0 > 0);
   const body = main.slice(s0, main.indexOf('\n}\n', s0));
-  const pbc = body.indexOf('L.promptBoxCheck(snap)'); const can = body.indexOf('L.readCanSendBusy('); const paste = body.indexOf('term.write(paste)');
-  assert.ok(can > 0 && can < pbc && pbc > 0 && paste > pbc && body.indexOf('term.write(') === paste, '사전 판정·사전 화면 확인이 붙여넣기보다 앞이다');
+  const pbc = body.indexOf('L.promptBoxCheck(snap)'); const can = body.indexOf('L.readCanSendBusy('); const paste = body.indexOf('TUI.write(w, paste');
+  assert.ok(can > 0 && can < pbc && pbc > 0 && paste > pbc && body.indexOf('TUI.write(') === paste, '사전 판정·사전 화면 확인이 붙여넣기보다 앞이다');
   const p1 = body.indexOf('L.readCanSendBusy(', can + 5); assert.ok(p1 > pbc && p1 < paste, '쓰기 직전 재판정');
-  const cr = [...body.matchAll(/term\.write\('\\r'\)/g)].map((m) => m.index); assert.strictEqual(cr.length, 1);
+  const cr = [...body.matchAll(/TUI\.write\(w, '\\r'/g)].map((m) => m.index); assert.strictEqual(cr.length, 1);
   const vd = body.indexOf('L.busySendVerdict('); const gate = body.indexOf("v.act !== 'send'");
   assert.ok(vd > paste && gate > vd && cr[0] > gate, '\\r 은 send 판정 뒤에만');
   assert.ok(body.indexOf('L.promptBoxCheck(sn, text)') > paste && body.indexOf('L.promptBoxCheck(sn, text)') < vd && body.indexOf('readCtxBusy(w, n)') > body.indexOf('L.promptBoxCheck(sn, text)'));
   assert.ok(/ptyInN: w\.ptyInN, pasteInN/.test(body));
   const loop = body.slice(body.indexOf('const sn = live ?'), cr[0]); assert.ok(!/await /.test(loop.slice(loop.indexOf('\n') + 1)), '화면을 받은 뒤 \\r 까지 await 가 없다');
-  const kw = body.indexOf('term.write(L.READ_NOW_KEY)'); assert.ok(kw > cr[0]); assert.strictEqual((body.match(/READ_NOW_KEY/g) || []).length, 1);
+  const kw = body.indexOf('TUI.write(w, L.READ_NOW_KEY'); assert.ok(kw > cr[0]); assert.strictEqual((body.match(/READ_NOW_KEY/g) || []).length, 1);
   const nv = body.indexOf('L.nowSendVerdict('); assert.ok(nv > cr[0] && nv < kw && body.indexOf('L.queueKeyShown(sn.lines)') > 0 && body.indexOf('L.queueKeyShown(sn.lines)') < nv && body.indexOf('L.promptBoxCheck(sn).ok', cr[0]) > 0);
   const loop2 = body.slice(body.lastIndexOf('const sn = live ?'), kw); assert.ok(!/await /.test(loop2.slice(loop2.indexOf('\n') + 1)), '화면을 받은 뒤 키까지 await 가 없다');
   assert.ok(body.includes("'busy-screen'") && body.includes("'busy-unsent'") && body.includes('if (w.readFirstBusy)') && body.includes('READ_SEND_GAP_MS'));
@@ -371,8 +371,8 @@ t('첫 메시지 길 연결: 사전 확인 → 붙여넣기 → 판정 → Enter
   const src = srcText('main.js');
   const s0 = src.indexOf('async function readSendFirst('); assert.ok(s0 > 0);
   const body = src.slice(s0, src.indexOf('\n}\n', s0));
-  const pre = body.indexOf('L.promptBoxCheck('); const paste = body.indexOf('term.write(paste)'); assert.ok(pre > 0 && paste > pre, '첫 붙여넣기는 사전 확인 뒤'); assert.strictEqual(body.indexOf('term.write('), paste, '사전 확인 전에 쓰는 것이 없다');
-  const cr = [...body.matchAll(/term\.write\('\\r'\)/g)].map((m) => m.index); assert.strictEqual(cr.length, 1);
+  const pre = body.indexOf('L.promptBoxCheck('); const paste = body.indexOf('TUI.write(w, paste'); assert.ok(pre > 0 && paste > pre, '첫 붙여넣기는 사전 확인 뒤'); assert.strictEqual(body.indexOf('TUI.write('), paste, '사전 확인 전에 쓰는 것이 없다');
+  const cr = [...body.matchAll(/TUI\.write\(w, '\\r'/g)].map((m) => m.index); assert.strictEqual(cr.length, 1);
   const verdict = body.indexOf('L.firstSendVerdict('); const gate = body.indexOf("v.act !== 'send'"); assert.ok(verdict > paste && gate > verdict && cr[0] > gate, 'Enter 는 send 판정 뒤에만');
   const last = body.indexOf('w.lastOutputAt < snapAt'); assert.ok(last > gate && last < cr[0], 'Enter 직전에 출력이 snapAt 보다 먼저인지 다시 본다');
   assert.ok(/const snapAt = Date\.now\(\);[^\n]*\n\s*const boxOk = live \? L\.promptBoxCheck\(await readSnapOf\(w\), text\)/.test(body), 'snapAt 은 화면을 요청하기 직전');
@@ -398,7 +398,7 @@ t('isPassiveTermInput: 자동 응답과 단추 없는 움직임 보고만 true',
   assert.strictEqual(L.isPassiveTermInput('\x1b[<35;10;20M\x1b[<'), false);
   assert.strictEqual(L.isPassiveTermInput('\x1b[\x1b[<35;1;1MI'), false); // 보고를 빼고 남은 조각이 이어 붙어 응답이 되면 안 된다
   const src = srcText('main.js');
-  assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'user'\)/.test(src));
+  assert.ok(/if \(L\.isPassiveTermInput\(data\)\) TUI\.writeRaw\(w, data\); else TUI\.write\(w, data, 'user'\)/.test(src));
   assert.ok(/firstReasonOf\(L\.readCanSendFirst\(cx\)\)/.test(src) && /reason: 'first-touched'/.test(src) && /talkUserAt:/.test(src) && /L\.talkLastTwo/.test(src)); // sr 연결
   assert.strictEqual(L.draftStep(false, mv(35)), false); assert.strictEqual(L.draftStep(true, mv(35)), true); // 움직임 보고는 쓰던 글 판정을 바꾸지 않는다
   const R = srcText('renderer/renderer.js');
@@ -455,11 +455,14 @@ t('읽기 입력창: pty 에 쓰는 모든 자리가 markIn 을 부른다', () =
   const src = srcText('main.js');
   const lines = src.split('\n'); const writes = [];
   lines.forEach((l, i) => { if (/\b(w\.term|self)\.write\(/.test(l) && !/^\s*\/\//.test(l)) writes.push(l + (i > 0 ? lines[i - 1] : '')); }); // 쓰는 줄과 바로 앞 줄
-  assert.ok(writes.length >= 10, 'pty 쓰기 줄 수 ' + writes.length);
-  for (const l of writes) assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, '[a-z]+'\)/.test(l) || /write\(cmd\)/.test(l), l.trim().slice(0, 80)); // 시작 명령(write(cmd))은 바로 앞 줄에서 markIn
+  assert.ok(writes.length >= 3, 'pty 쓰기 줄 수 ' + writes.length);
+  for (const l of writes) assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, '[a-z]+'\)/.test(l) || /write\(cmd\)/.test(l) || /markIn\(w, src\)/.test(l) || /function writeRaw\(/.test(l), l.trim().slice(0, 80)); // 시작 명령(write(cmd))은 바로 앞 줄에서 markIn. TUI.write 는 안에서 markIn(w, src), writeRaw 는 입력으로 세지 않는 자동 응답만(R8)
+  const tuiCalls = src.replace(/\/\/.*/g, '').match(/\bTUI\.write\(/g) || [];
+  assert.ok(tuiCalls.length >= 20 && tuiCalls.length === (src.match(/\bTUI\.write\(w, [^\n]*?, '[a-z]+'(?:, term)?\)/g) || []).length, 'TUI.write 는 모두 출처 이름을 넘긴다');
+  assert.strictEqual((src.match(/\bTUI\.writeRaw\(/g) || []).length, 1, 'markIn 없이 쓰는 곳은 pty:write 의 자동 응답 한 곳');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'boot'\); w\.watchProc = true|w\.watchProc = true; w\.sawUp = false; (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'boot'\);/.test(src));
   assert.ok(!/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w\)/.test(src.replace(/\/\/.*/g, '')), '출처 이름 없는 markIn 호출이 없다');
-  assert.ok(/if \(!L\.isPassiveTermInput\(data\)\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'user'\)/.test(src)); // pty:write 는 자동 응답·움직임 보고만 뺀다
+  assert.ok(/if \(L\.isPassiveTermInput\(data\)\) TUI\.writeRaw\(w, data\); else TUI\.write\(w, data, 'user'\)/.test(src)); // pty:write 는 자동 응답·움직임 보고만 뺀다
 });
 t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   const mainSrc = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
@@ -702,12 +705,12 @@ t('이미지 붙이기 연결(소스 검사)', () => {
   // readSendImages: Enter 는 한 번, 마지막 확인(firstSendVerdict) 뒤에
   const imgs = fn('async function readSendImages(', '\n}\n');
   // Enter 는 길마다 한 번: 작업 중(대기열) 길은 busySendVerdict 뒤, 나머지는 firstSendVerdict 뒤
-  const crs = [...imgs.matchAll(/term\.write\('\\r'\)/g)].map((m) => m.index); assert.strictEqual(crs.length, 2);
+  const crs = [...imgs.matchAll(/TUI\.write\(w, '\\r'/g)].map((m) => m.index); assert.strictEqual(crs.length, 2);
   const bv = imgs.indexOf('L.busySendVerdict('); const fv = imgs.indexOf('L.firstSendVerdict(');
   assert.ok(bv > 0 && crs[0] > bv && crs[0] > imgs.indexOf("v.act !== 'send'", bv) && crs[0] < fv);
   assert.ok(crs[1] > fv && crs[1] > imgs.indexOf("v.act !== 'send'", fv) && crs[1] > imgs.indexOf('w.lastOutputAt < snapAt'));
   const bl = imgs.slice(imgs.indexOf('let sn = live ? await readSnapOf(w) : null;', imgs.indexOf("if (mode === 'busy') { // 대기열")), crs[0]); assert.ok(!/await /.test(bl.slice(bl.indexOf('\n') + 1)), '화면을 받은 뒤 \\r 까지 await 가 없다');
-  const kw = imgs.indexOf('term.write(L.READ_NOW_KEY)'); assert.ok(kw > imgs.indexOf('L.nowSendVerdict(') && kw > crs[0] && kw < fv);
+  const kw = imgs.indexOf('TUI.write(w, L.READ_NOW_KEY'); assert.ok(kw > imgs.indexOf('L.nowSendVerdict(') && kw > crs[0] && kw < fv);
   assert.ok(imgs.includes("if (mode === 'stopped') w.stopOkAt = 0;") && imgs.includes('w.stopInN = w.ptyInN'));
   assert.ok(imgs.includes('L.promptBoxCheck(snap)') && imgs.includes('L.promptBoxImages(') && imgs.includes('readSendPlanImg(w)') && imgs.includes('w.readFirstBusy = true') && imgs.includes('finally { w.readFirstBusy = false; }'));
   assert.ok(imgs.indexOf('readSendPlanImg(w)') < imgs.indexOf('L.promptBoxCheck(snap)') && imgs.indexOf('const g1 = gate()') > imgs.indexOf('L.promptBoxCheck(snap)'));
@@ -1123,7 +1126,7 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   const i0 = main.indexOf("ipcMain.handle('read:send'"); const h = main.slice(i0, main.indexOf('// ---- 읽기 화면 입력창: 이미지 붙이기', i0));
   const iBlock = h.indexOf('L.slashAllowed(slash, cmdItemsOf(w))'); const iWrite = h.indexOf('readSendChecked(w');
-  assert.ok(iBlock > 0 && iWrite > iBlock && h.indexOf("reason: 'slash-term'") > 0 && h.indexOf("reason: 'slash-term'") < h.indexOf("WS.markIn(w, 'read')") && !h.includes('L.SLASH_BLOCK'));
+  assert.ok(iBlock > 0 && iWrite > iBlock && h.indexOf("reason: 'slash-term'") > 0 && h.indexOf("reason: 'slash-term'") < h.indexOf("TUI.write(w, ") && !h.includes('L.SLASH_BLOCK'));
   assert.ok(h.indexOf('cmdItemsOf(w)') < h.indexOf('if (SMOKE || FAKE_READ_SEND) return { ok: true };')); // 허용 목록 판정이 가짜 성공보다 앞이다
   const rsc = main.slice(main.indexOf('async function readSendChecked'), main.indexOf('// ---- 입력창의 명령 목록'));
   assert.ok(!rsc.includes("'slash-term'") && (rsc.match(/'slash-nosession'/g) || []).length === 1 && (rsc.match(/reason: reasonBase/g) || []).length === 3 && rsc.includes("const reasonBase = plain ? 'nosession' : 'slash-nosession';") && rsc.includes('plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok') && !rsc.includes('L.promptBoxCheck(await readSnapOf(w), text)'));
@@ -1621,11 +1624,11 @@ t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방
   const a = src.indexOf("ipcMain.handle('read:perm-pick'"); const b = src.indexOf('\n});', a);
   assert.ok(a > 0 && b > a); const h = src.slice(a, b);
   assert.ok(/function permPickBlock\(w, term\) \{[\s\S]{0,600}if \(cx\.hooked !== true\) return 'nosession';\s*if \(cx\.rawState !== 'waiting'\) return 'perm-notready';/.test(src));
-  const writes = h.match(/term\.write\([^)]*\)/g) || [];
-  assert.deepEqual(writes, ['term.write(keys)', "term.write('\\r')"]);
+  const writes = h.match(/TUI\.write\([^)]*\)/g) || [];
+  assert.deepEqual(writes, ["TUI.write(w, keys, 'choice', term)", "TUI.write(w, '\\r', 'choice', term)"]);
   assert.ok(h.includes("(diff > 0 ? '\\x1b[B' : '\\x1b[A').repeat(Math.abs(diff))"));
   assert.ok(h.includes('L.termPermSig(p) === sig && L.termPermCanPick(p, index)'));
-  assert.ok(/const st = await permSettle\(w, term, expectN,[^\n]*\n\s*if \(!st\) return[^\n]*\n\s*if \(permPickBlock\(w, term\) \|\| w\.ptyInN !== expectN \|\| w\.lastOutputAt !== st\.mark\) return[^\n]*\n\s*(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?markIn\(w, 'choice'\);\n\s*try \{ term\.write\('\\r'\); \}/.test(h));
+  assert.ok(/const st = await permSettle\(w, term, expectN,[^\n]*\n\s*if \(!st\) return[^\n]*\n\s*if \(permPickBlock\(w, term\) \|\| w\.ptyInN !== expectN \|\| w\.lastOutputAt !== st\.mark\) return[^\n]*\n\s*try \{ TUI\.write\(w, '\\r', 'choice', term\); \}/.test(h));
   assert.ok(h.includes("if (p0.opts[index].kind === 'no') w.escAt = Date.now();"), '거절한 뒤에는 끊긴 턴으로 다룬다');
   assert.ok(src.includes("rawState: rec ? (rec.state === 'waiting' && L.escInterrupted(rec, w.escAt, now) ? 'busy' : rec.state) : null"), '끊긴 뒤 남은 waiting 기록은 끊긴 턴(busy)으로 읽는다');
   assert.equal(L.escInterrupted({ state: 'waiting', atMs: 1000 }, 2000, 2000 + L.ESC_IDLE_MS), true); assert.equal(L.escInterrupted({ state: 'waiting', atMs: 3000 }, 2000, 9000000), false, '거절 뒤에 온 새 답 대기는 그대로 답 대기다');
@@ -1923,7 +1926,7 @@ t('read:send 는 `/model <별칭>` 만 명령 목록 밖에서 받고, 작업 �
   const rr = srcText('renderer/renderer-read.js');
   assert.ok(/if \(readCmdHoldTry\(\)\) return;/.test(rr));
   const send = rr.slice(rr.indexOf('async function readCmdSend('), rr.indexOf('function readCmdTick('));
-  assert.ok(/window\.maru\.readSend\(id, text, undefined, undefined, auto === true\)/.test(send) && !/readSendBusy|term\.write/.test(send), '맡아 둔 명령은 평소 길(read:send)로만 보낸다');
+  assert.ok(/window\.maru\.readSend\(id, text, undefined, undefined, auto === true\)/.test(send) && !/readSendBusy|term\.write|TUI\.write/.test(send), '맡아 둔 명령은 평소 길(read:send)로만 보낸다');
   for (const k of ['read.hold.tag.busy', 'read.input.cmdhold', 'read.input.cmdheld', 'read.input.modelheld', 'read.input.cmdexit', 'read.input.cmdmax', 'read.input.cmdgiveup', 'read.model.foot', 'read.model.list', 'read.model.pend']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k) !== k, l + ' ' + k);
   for (const a of L.READ_MODEL_ALIASES) for (const l of ['ko', 'en']) assert.ok(I.t(l, 'read.model.d.' + a) !== 'read.model.d.' + a);
 });

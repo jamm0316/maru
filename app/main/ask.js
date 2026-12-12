@@ -14,6 +14,7 @@ const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, wsOrder, STATE_DIR } = ST;
 const WS = require('./workspaces');
 const SYS = require('./system');
+const TUI = require('./session-tui');
 const OPEN = require('./open-past');
 const READ = require('./read-send');
 
@@ -265,9 +266,8 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
       const keys = (diff > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(diff));
       if (w.ptyInN !== n0) return { ok: false, reason: 'menu-gone' };
       const t0 = Date.now();
-      WS.markIn(w, 'choice');
-      expectN = w.ptyInN;
-      try { term.write(keys); } catch { return { ok: false, reason: 'nosession' }; }
+      try { TUI.write(w, keys, 'choice', term); } catch { return { ok: false, reason: 'nosession' }; }
+      expectN = w.ptyInN; // 쓰기(markIn 포함) 바로 뒤 값
       for (;;) {
         await READ.sleepMs(L.READ_FIRST_POLL_MS);
         if (w.ptyInN !== expectN || menuPickBlock(w, term)) return { ok: false, reason: 'menu-moved' };
@@ -280,8 +280,7 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
     const st = await menuSettle(w, term, expectN, ok);
     if (!st) return { ok: false, reason: 'menu-moved' };
     if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'menu-moved' };
-    WS.markIn(w, 'choice');
-    try { term.write('\r'); } catch { return { ok: false, reason: 'menu-moved' }; }
+    try { TUI.write(w, '\r', 'choice', term); } catch { return { ok: false, reason: 'menu-moved' }; }
     return { ok: true };
   } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
 });
@@ -335,9 +334,8 @@ ipcMain.handle('read:perm-pick', async (e, id, index, sig) => {
       const keys = (diff > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(diff));
       if (w.ptyInN !== n0) return { ok: false, reason: 'perm-gone' };
       const t0 = Date.now();
-      WS.markIn(w, 'choice');
-      expectN = w.ptyInN;
-      try { term.write(keys); } catch { return { ok: false, reason: 'nosession' }; }
+      try { TUI.write(w, keys, 'choice', term); } catch { return { ok: false, reason: 'nosession' }; }
+      expectN = w.ptyInN; // 쓰기(markIn 포함) 바로 뒤 값
       for (;;) {
         await READ.sleepMs(L.READ_FIRST_POLL_MS);
         if (w.ptyInN !== expectN || permPickBlock(w, term)) return { ok: false, reason: 'perm-moved' };
@@ -348,8 +346,7 @@ ipcMain.handle('read:perm-pick', async (e, id, index, sig) => {
     const st = await permSettle(w, term, expectN, (s) => !!same(s, index));
     if (!st) return { ok: false, reason: 'perm-moved' };
     if (permPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'perm-moved' };
-    WS.markIn(w, 'choice');
-    try { term.write('\r'); } catch { return { ok: false, reason: 'perm-moved' }; }
+    try { TUI.write(w, '\r', 'choice', term); } catch { return { ok: false, reason: 'perm-moved' }; }
     if (p0.opts[index].kind === 'no') w.escAt = Date.now(); // 거절은 턴을 끊는다. 훅은 이때 기록을 고치지 않아 waiting 이 남는다: Esc 로 끊은 턴과 같게 다룬다(escInterrupted)
     return { ok: true };
   } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
@@ -374,8 +371,7 @@ ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
     const st = await menuSettle(w, term, expectN, ok);
     if (!st) return { ok: false, reason: 'survey-gone' };
     if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'survey-gone' };
-    WS.markIn(w, 'rate');
-    try { term.write(key); } catch { return { ok: false, reason: 'nosession' }; }
+    try { TUI.write(w, key, 'rate', term); } catch { return { ok: false, reason: 'nosession' }; }
     const t0 = Date.now();
     for (;;) {
       await READ.sleepMs(L.READ_FIRST_POLL_MS);

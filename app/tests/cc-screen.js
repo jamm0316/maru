@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE Claude Code 터미널 화면 견본 회귀 시험(session-adapter R7). Claude Code 를 올린 뒤 이 시험이 깨지면 화면 모양이 바뀐 것이다.
 // @MX:SPEC docs/specs/session-adapter.md
-const { assert, L, t, srcText, PERM_B, PERM_D, permBash } = require('./helpers');
+const { assert, L, t, srcText, fs, path, APP_DIR, PERM_B, PERM_D, permBash } = require('./helpers');
 const CC = require('../lib/cc-screen');
 
 const RULE = '─'.repeat(48);
@@ -97,4 +97,20 @@ t('cc-screen: 슬래시 후보 줄, 추천 글 날 글, 입력란 끝까지 줄 
   assert.strictEqual(L.promptEdgeRows(box, 2, false), 2);
   assert.strictEqual(L.promptEdgeRows(box, 1, true), 0);
   assert.strictEqual(L.promptEdgeRows(box, 0, true), 0);
+});
+
+// 세션 어댑터 R8~R9: main 은 electron 을 require 하므로 불러오지 않고 소스만 검사한다
+const mainFiles = () => fs.readdirSync(path.join(APP_DIR, 'main')).filter((f) => f.endsWith('.js'));
+t('session-adapter R8: workspaces.js·session-tui.js 밖의 main 파일은 .term.write( 를 부르지 않는다', () => {
+  const others = mainFiles().filter((f) => f !== 'workspaces.js' && f !== 'session-tui.js');
+  assert.ok(others.length >= 8 && mainFiles().includes('session-tui.js'));
+  // 로컬 변수로 받아 쓰는 모양(const term = w.term; term.write(…))도 막는다
+  for (const f of others) assert.ok(!/(\.term|\b[A-Za-z_$]*[tT]erm)\.write\(/.test(fs.readFileSync(path.join(APP_DIR, 'main', f), 'utf8')), f + ' 에 터미널 직접 쓰기가 있다');
+});
+t('session-adapter R9: read:snap-req 는 session-tui.js 에만 있고, 어댑터 id 는 claude-code-tui 다', () => {
+  const has = mainFiles().filter((f) => fs.readFileSync(path.join(APP_DIR, 'main', f), 'utf8').includes('read:snap-req'));
+  assert.deepStrictEqual(has, ['session-tui.js']);
+  const tui = srcText('main/session-tui.js');
+  assert.ok(/const TUI_ADAPTER = \{ id: 'claude-code-tui' \};/.test(tui));
+  assert.ok(/Object\.assign\(module\.exports, \{[^}]*\bTUI_ADAPTER\b[^}]*\bwrite\b[^}]*\bsnapshot\b[^}]*\bstate\b/.test(tui));
 });

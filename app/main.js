@@ -10,6 +10,7 @@ const ST = require('./main/state');
 const { S, found, ROOT, SMOKE, REFRESH_MS, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wsOrder } = ST;
 const ASK = require('./main/ask');
 const WS = require('./main/workspaces');
+require('./main/session-tui');
 const SYS = require('./main/system');
 require('./main/open-past');
 require('./main/read-send');

@@ -9,6 +9,10 @@
 - R5. 판정(보내도 되는지, 멈춰도 되는지 같은 `readCanSend*`, `stopVerdict`)은 제자리에 둔다. 판정은 이 모듈의 읽기 결과를 받아 쓴다.
 - R6. `CC_SCREEN` 은 어댑터 서술자다: `id` 는 `claude-code-tui`, `checked` 는 화면 견본을 맞춘 Claude Code 판(문자열). 견본을 새 판으로 바꾸면 이 값도 바꾼다.
 - R7. 회귀 견본: `app/tests/cc-screen.js` 가 실제 화면 모양의 견본(권한 상자 옛·새 모양, 선택 창, 평점 질문, 빈·글 있는·접힌·이미지 입력줄 상자, 작업 중 표시, 대기열 표시)을 이 모듈의 읽기 함수 전부에 넣고 기대 값을 맞춘다. Claude Code 를 올린 뒤 이 시험이 깨지면 화면 모양이 바뀐 것이다.
+- R8. main 에서 세션(pty)에 닿는 길은 `app/main/session-tui.js`(어댑터 `claude-code-tui`) 하나다. 세션에 쓰기는 `TUI.write(w, data, src, term?)` 만 쓴다. 이 함수가 `WS.markIn(w, src)` 를 부른 뒤 `(term || w.term).write(data)` 를 한다. `term` 은 부르는 쪽이 앞서 확인해 둔 같은 터미널에 쓰고 싶을 때 넘긴다. 사용자 입력으로 세지 않는 터미널 자동 응답(`pty:write` 의 passive 입력)만 `TUI.writeRaw(w, data)`(markIn 없음)로 쓴다. `workspaces.js`(pty 를 만들고 끄는 곳)와 `session-tui.js` 밖의 main 파일은 `w.term.write` 를 부르지 않는다.
+- R9. 화면 스냅숏 요청(`read:snap-req` → `read:snap`)은 `TUI.snapshot(w)` 하나로 한다. 돌려주는 모양(lines, plain, cursorX, cursorY, rows, cols)과 300ms 시간 한도는 옮기기 전과 같다.
+- R10. 어댑터는 세션 상태(busy·idle·waiting 등)를 `TUI.state(w)` 로 낸다. 지금은 `state.js` 의 `wsState` 를 그대로 부른다. 기존 호출부(`wsState` 를 직접 부르는 곳)를 옮기는 일은 다음 단계다.
+- R11. 어댑터 약속의 이름은 다음 어댑터(Agent SDK)도 같은 뜻으로 채울 수 있게 둔다: `id`, `write`, `snapshot`, `state`. 화면이 없는 어댑터는 `snapshot` 이 null 을 돌려준다. 이 판의 동작은 바뀌지 않는다.
 
 ## 흐름
 1. 렌더러가 xterm 버퍼에서 화면 줄을 뽑는다(`termScreenLines`). main 은 pty 출력으로 스냅숏을 만든다(`readSnapOf`).
@@ -20,10 +24,12 @@
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | cc-screen | app/lib/cc-screen.js | `const CC_SCREEN =` | 어댑터 서술자와 화면 읽기 함수 모음의 시작 |
+| session-tui | app/main/session-tui.js | `const TUI_ADAPTER =` | main 이 세션에 쓰고 화면을 읽고 상태를 보는 한 곳(R8~R11) |
 
 ## 파일과 데이터
 - `app/lib/cc-screen.js`: 화면 읽기 함수와 상수.
-- `app/tests/cc-screen.js`: 회귀 견본 시험.
+- `app/main/session-tui.js`: main 쪽 세션 어댑터(터미널).
+- `app/tests/cc-screen.js`: 회귀 견본 시험과 R8·R9 소스 검사.
 
 ## 시험
 - `cd app && node test.js`: 견본 화면 회귀(R7)와 기존 판별 시험.

@@ -15,6 +15,7 @@ const { S, ROOT, SMOKE, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, ws
 const ASK = require('./ask');
 const WS = require('./workspaces');
 const SYS = require('./system');
+const TUI = require('./session-tui');
 const INBOX = require('./inbox-setup');
 
 // ---- 할 일 클릭 -> 원래 세션으로 이동 + 입력줄에 채우기(Enter 는 보내지 않는다) ----
@@ -425,7 +426,7 @@ function writePrompt(w, raw) {
   const text = L.cleanQuestText(raw);
   if (!text || !L.isSafeQuestStart(text)) return { ok: false, reason: 'unsafe-start' };
   if (!w.bracketed) return { ok: false, reason: 'not-ready' }; // 붙여넣기 모드가 꺼진 상태(선택 메뉴 등)에서는 쓰지 않는다. 셸 프롬프트도 켜져 있어 claude 입력줄인지까지는 가리지 못한다
-  WS.markIn(w, 'sub'); w.term.write('\x1b[200~' + text + '\x1b[201~'); // 붙여넣기로 감싸 Enter 없이 입력줄에만
+  TUI.write(w, '\x1b[200~' + text + '\x1b[201~', 'sub'); // 붙여넣기로 감싸 Enter 없이 입력줄에만
   w.typedN = (w.typedN || 0) + 1; w.draft = true;
   return { ok: true };
 }
@@ -518,7 +519,7 @@ ipcMain.handle('files:drop', (e, id, paths) => {
   if (shellFront(w)) return { ok: false, reason: 'shell' };
   const text = L.buildDropPaste(paths);
   if (!text) return { ok: false, reason: 'invalid' };
-  WS.markIn(w, 'drop'); w.term.write(text); w.draft = true; // Enter 는 보내지 않는다
+  TUI.write(w, text, 'drop'); w.draft = true; // Enter 는 보내지 않는다
   return { ok: true };
 });
 

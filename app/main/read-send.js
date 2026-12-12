@@ -18,6 +18,7 @@ const OPEN = require('./open-past');
 const KIDS = require('./children');
 const INBOX = require('./inbox-setup');
 const ASK = require('./ask');
+const TUI = require('./session-tui');
 
 // ---- 읽기 화면 입력창: 글을 붙여넣기로 감싸 넣고 Enter 를 보낸다 ----
 // 렌더러의 판단을 믿지 않는다. 순서: 보낸 창·작업 공간 -> 글 정리(L.readCleanSend) -> 세션 검사(L.readCanSend: Claude 가 앞에 있고(포그라운드 이름 허용 목록) 훅의 원래 기록이 idle 이고 그 시각에 assistant 줄이 있고 그 뒤 터미널 입력이 없고 백그라운드 작업이 없고 출력이 조용하고 입력줄이 비어 있을 때만) -> 500ms 빈도 제한 -> 쓰기.
@@ -76,24 +77,7 @@ function readCtxBase(w, now) {
     launchInAt: Number.isFinite(w.launchInAt) ? w.launchInAt : 0, claudeUpAt: Number.isFinite(w.claudeUpAt) ? w.claudeUpAt : 0, claudeUp: w.claudeUp === true, now }; // 뒤 셋은 첫 메시지 길(L.readCanSendFirst)만 쓴다
 }
 // 첫 메시지 길의 화면 읽기: 렌더러에 그 작업 공간 xterm 의 보이는 화면을 요청한다(nonce 가 맞는 답만 받는다). 300ms 안에 답이 없으면 null. 판정은 main 이 L.promptBoxCheck 로 한다
-const snapWait = new Map(); // nonce -> { id, res, timer }
-function readSnapOf(w) {
-  return new Promise((res) => {
-    if (!S.win || S.win.isDestroyed()) { res(null); return; }
-    const nonce = crypto.randomBytes(12).toString('hex');
-    const timer = setTimeout(() => { snapWait.delete(nonce); res(null); }, 300);
-    snapWait.set(nonce, { id: w.id, res, timer });
-    try { S.win.webContents.send('read:snap-req', w.id, nonce); } catch { clearTimeout(timer); snapWait.delete(nonce); res(null); }
-  });
-}
-ipcMain.on('read:snap', (e, id, nonce, snap) => {
-  if (!SYS.fromMain(e) || typeof nonce !== 'string') return;
-  const p = snapWait.get(nonce);
-  if (!p || p.id !== id) return;
-  snapWait.delete(nonce); clearTimeout(p.timer);
-  const strs = (a) => Array.isArray(a) && a.length <= 1000 && a.every((s) => typeof s === 'string' && s.length <= 2000); // lib 의 PB_MAX_LINES·PB_MAX_LINE 과 같은 제한
-  p.res(snap && typeof snap === 'object' && strs(snap.lines) && strs(snap.plain) && snap.plain.length === snap.lines.length ? snap : null); // plain(흐린 글자를 공백으로 바꾼 같은 줄들)이 lines 와 줄 수가 다르면 실패
-});
+function readSnapOf(w) { return TUI.snapshot(w); } // 요청·답 처리는 session-tui.js(R9)
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 // 첫 메시지(훅 기록이 아직 없는 세션)를 입력창으로 보낸다. 붙여넣기만 쓰고 화면에서 글이 상자 안에 보이는 것을 확인한 뒤에야 Enter 를 보낸다.
 // 반환: { ok:true } | { ok:false, reason }. 이유 first-screen(화면 사전 확인 실패: 아무것도 쓰지 않았다), first-unsent(글은 넣었지만 Enter 는 보내지 않았다), 그 밖에는 L.readCanSendFirst 의 이유
@@ -115,8 +99,7 @@ async function readSendFirst(w, text) {
     if (!p1.ok) return p1;
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
-    WS.markIn(w, 'read');
-    try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
+    try { TUI.write(w, paste, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
     const t0 = Date.now();
     for (;;) {
@@ -129,8 +112,7 @@ async function readSendFirst(w, text) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'first-unsent' }; // 붙여넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'first-unsent' }; // Enter 직전에 한 번 더: 그 화면을 요청한 뒤로 출력이 없어야 한다
-      WS.markIn(w, 'read');
-      try { term.write('\r'); } catch { return { ok: false, reason: 'first-unsent' }; }
+      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'first-unsent' }; }
       const data = paste + '\r';
       ST.bumpReadStat('sent');
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
@@ -186,8 +168,7 @@ async function readSendBusy(w, text, opts) {
     if (!p1.ok) return busyReasonOf(p1);
     const paste = '\x1b[200~' + text + '\x1b[201~';
     const pasteAt = Date.now();
-    WS.markIn(w, 'read');
-    try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
+    try { TUI.write(w, paste, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = L.draftStep(w.draft, paste); w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1; // 붙여넣기는 초안이 있는 것으로 센다
     const pasteInN = w.ptyInN;
     const t0 = Date.now();
@@ -203,8 +184,7 @@ async function readSendBusy(w, text, opts) {
       const v = L.busySendVerdict({ elapsedMs: n - t0, boxOk, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, pasteInN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'busy-unsent' }; // 붙여넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
-      WS.markIn(w, 'read');
-      try { term.write('\r'); } catch { return { ok: false, reason: 'busy-unsent' }; }
+      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'busy-unsent' }; }
       break;
     }
     const queuedInN = w.ptyInN;
@@ -226,8 +206,7 @@ async function readSendBusy(w, text, opts) {
       const v = L.nowSendVerdict({ elapsedMs: n - t1, boxOk, keyShown, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, queuedInN });
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: true, queued: true, now: false }; // 글은 대기열에 있다. 키는 쓰지 않았다
-      WS.markIn(w, 'read');
-      try { term.write(L.READ_NOW_KEY); } catch { return { ok: true, queued: true, now: false }; }
+      try { TUI.write(w, L.READ_NOW_KEY, 'read', term); } catch { return { ok: true, queued: true, now: false }; }
       return { ok: true, queued: true, now: true };
     }
   } finally { w.readFirstBusy = false; }
@@ -258,8 +237,7 @@ async function readSendQueuedNow(w) {
       const v = L.queuedNowVerdict({ elapsedMs: n - t0, boxOk, keyShown, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term });
       if (v.act === 'stop') return { ok: false, reason: v.why };
       if (v.act === 'send') {
-        WS.markIn(w, 'read');
-        try { term.write(L.READ_NOW_KEY); } catch { return { ok: false, reason: 'nosession' }; }
+        try { TUI.write(w, L.READ_NOW_KEY, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
         w.readSendAt = n;
         return { ok: true };
       }
@@ -303,8 +281,7 @@ async function readSendChecked(w, text, gate, opts) {
       const cc = readCtxOf(w, Date.now()); // 입력 횟수는 위에서 화면을 받은 직후에 확인했고, 그 뒤로 기다리는 곳이 없다
       const pc = gate(cc); if (!pc.ok) return pc;
       if (baseOf(cc)) return { ok: false, reason: reasonBase };
-      WS.markIn(w, 'read');
-      try { term.write(L.READ_STOP_CLEAR); } catch { return { ok: false, reason: 'nosession' }; }
+      try { TUI.write(w, L.READ_STOP_CLEAR, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
       w.draft = L.draftStep(w.draft, L.READ_STOP_CLEAR);
       const clearInN = w.ptyInN; const tc = Date.now(); snap = null; cleared = true;
       for (;;) {
@@ -324,8 +301,7 @@ async function readSendChecked(w, text, gate, opts) {
     if (baseOf(c1)) return failPre({ ok: false, reason: reasonBase });
     const paste = plain ? '\x1b[200~' + text + '\x1b[201~' : L.slashPaste(text); // 슬래시 명령은 첫 줄을 따로 넣는다(R8)
     const pasteAt = Date.now();
-    WS.markIn(w, 'read');
-    try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
+    try { TUI.write(w, paste, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
     const t0 = Date.now();
     for (;;) {
@@ -339,8 +315,7 @@ async function readSendChecked(w, text, gate, opts) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
-      WS.markIn(w, 'read');
-      try { term.write('\r'); } catch { return { ok: false, reason: reasonUnsent }; }
+      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: reasonUnsent }; }
       const data = paste + '\r';
       ST.bumpReadStat('sent');
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
@@ -463,8 +438,7 @@ ipcMain.handle('read:stop', async (e, id, inputClean) => { // inputClean: 렌더
     if (!p1.ok) return { ok: false, reason: p1.reason };
     if (L.queueKeyShown(sn.lines)) return { ok: false, reason: 'stop-queued' }; // 쓰기 직전에도 같은 화면으로 다시 본다
     w.stopOkAt = 0; // 새 멈춤을 확인하기 전까지 앞의 멈춤 정보는 쓰지 않는다
-    WS.markIn(w, 'stop');
-    try { term.write(L.READ_STOP_ESC); } catch { return { ok: false, reason: 'nosession' }; }
+    try { TUI.write(w, L.READ_STOP_ESC, 'stop', term); } catch { return { ok: false, reason: 'nosession' }; }
     const writeInN = w.ptyInN; const t0 = Date.now();
     let box = ''; let snap = null;
     for (;;) {
@@ -488,8 +462,7 @@ ipcMain.handle('read:stop', async (e, id, inputClean) => { // inputClean: 렌더
     const txt = talkLastUserTextOf(w);
     const leftover = () => { if (w.term === term) { confirm(writeInN); w.draft = true; } return { ok: true, reason: 'stop-draft' }; }; // 멈추기는 성공했고 터미널 입력줄에 글이 남았다(보내기는 draft 로 막힌다)
     if (!clean || !txt || !L.stopClearOk(snap, txt)) return leftover(); // 입력창이 비어 있지 않거나, 글이 "같다"고 확인되지 않으면 Ctrl+C 를 쓰지 않는다
-    WS.markIn(w, 'stop');
-    try { term.write(L.READ_STOP_CLEAR); } catch { return leftover(); }
+    try { TUI.write(w, L.READ_STOP_CLEAR, 'stop', term); } catch { return leftover(); }
     const clearInN = w.ptyInN; const t1 = Date.now();
     // Ctrl+C 를 쓴 뒤에는 확인이 어떻게 끝나든 글을 돌려준다(글이 사라지지 않게). 비워졌다고 확인하지 못했으면 터미널에 글이 남았을 수 있어 draft 로 막는다
     const cleared = (emptied) => { if (w.term === term) { confirm(clearInN); if (!emptied) w.draft = true; } return { ok: true, restored: txt }; };
@@ -524,8 +497,7 @@ async function readSendStopped(w, text, slash) {
     const p1 = gate(Date.now()); if (!p1.ok) return p1;
     const paste = slash ? L.slashPaste(text) : '\x1b[200~' + text + '\x1b[201~'; // 슬래시 명령은 첫 줄을 따로 넣는다(R8)
     const pasteAt = Date.now();
-    WS.markIn(w, 'read');
-    try { term.write(paste); } catch { return { ok: false, reason: 'nosession' }; }
+    try { TUI.write(w, paste, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
     w.stopInN = w.ptyInN; // 앱 자신의 붙여넣기는 멈춤을 깨지 않는다(다른 입력은 아래 firstSendVerdict 가 본다)
     w.draft = true; w.firstPasteInAt = w.ptyInAt; w.firstPasteInN = w.ptyInN; w.readSendAt = pasteAt; w.typedN = (w.typedN || 0) + 1;
     const t0 = Date.now();
@@ -539,8 +511,7 @@ async function readSendStopped(w, text, slash) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: reasonUnsent }; // 넣은 글은 지우지 않는다. w.draft 는 참이라 다음 보내기는 draft 로 막힌다
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
-      WS.markIn(w, 'read');
-      try { term.write('\r'); } catch { return { ok: false, reason: reasonUnsent }; }
+      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: reasonUnsent }; }
       w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
       const data = paste + '\r';
       ST.bumpReadStat('sent');
@@ -703,8 +674,8 @@ ipcMain.handle('read:send', async (e, arg) => {
   }
   if (now - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   const data = '\x1b[200~' + c.text + '\x1b[201~\r';
-  WS.markIn(w, 'read'); // 읽기 입력도 터미널 입력이다: 다음 답변(새 idle 기록 + 새 assistant 줄)이 올 때까지 다시 보낼 수 없다(쓰기가 실패해도 적는다: 안전한 쪽)
-  try { w.term.write(data); } catch { return { ok: false, reason: 'nosession' }; }
+  // 읽기 입력도 터미널 입력이다: 다음 답변(새 idle 기록 + 새 assistant 줄)이 올 때까지 다시 보낼 수 없다(쓰기가 실패해도 적는다: 안전한 쪽). TUI.write 가 먼저 markIn 을 한다
+  try { TUI.write(w, data, 'read'); } catch { return { ok: false, reason: 'nosession' }; }
   w.readSendAt = now;
   ST.bumpReadStat('sent');
   w.typedN = (w.typedN || 0) + 1;
@@ -866,8 +837,7 @@ async function readSendImages(w, text, paths, opts) {
     if (s0 && s0.box === 'filled') { // 읽기 화면의 글이 우선이다: 입력줄에 쓰던 글을 지운다(readSendChecked 와 같은 순서)
       if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
       const pc = gate(); if (!pc.ok) return pc;
-      WS.markIn(w, 'read');
-      try { term.write(L.READ_STOP_CLEAR); } catch { return { ok: false, reason: 'nosession' }; }
+      try { TUI.write(w, L.READ_STOP_CLEAR, 'read', term); } catch { return { ok: false, reason: 'nosession' }; }
       w.draft = L.draftStep(w.draft, L.READ_STOP_CLEAR);
       const clearInN = w.ptyInN; const tc = Date.now(); snap = null; cleared = true;
       for (;;) {
@@ -906,16 +876,16 @@ async function readSendImages(w, text, paths, opts) {
       if (!pastePathOk(p)) return k === 0 ? failPre({ ok: false, reason: 'invalid' }) : { ok: false, reason: unsent };
       if (k > 0 && !stillOk()) return { ok: false, reason: unsent };
       const pasted = '\x1b[200~' + p + '\x1b[201~';
-      lastAt = Date.now(); WS.markIn(w, 'read');
-      try { term.write(pasted); } catch { return k === 0 ? failPre({ ok: false, reason: 'nosession' }) : { ok: false, reason: unsent }; }
+      lastAt = Date.now();
+      try { TUI.write(w, pasted, 'read', term); } catch { return k === 0 ? failPre({ ok: false, reason: 'nosession' }) : { ok: false, reason: unsent }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; wrote(); k++; // 붙여넣기는 초안이 있는 것으로 센다
       if (!(await waitBox(k, undefined, 2000))) return { ok: false, reason: unsent };
     }
     if (text) {
       if (!stillOk()) return { ok: false, reason: unsent };
       const pasted = '\x1b[200~' + text + '\x1b[201~';
-      lastAt = Date.now(); WS.markIn(w, 'read');
-      try { term.write(pasted); } catch { return { ok: false, reason: unsent }; }
+      lastAt = Date.now();
+      try { TUI.write(w, pasted, 'read', term); } catch { return { ok: false, reason: unsent }; }
       w.draft = L.draftStep(w.draft, pasted); w.readSendAt = lastAt; wrote();
       if (!(await waitBox(k, text, L.READ_FIRST_WAIT_MS))) return { ok: false, reason: unsent };
     }
@@ -940,8 +910,7 @@ async function readSendImages(w, text, paths, opts) {
         const v = L.busySendVerdict({ elapsedMs: n - t0, boxOk, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, pasteInN: lastN });
         if (v.act === 'wait') continue;
         if (v.act !== 'send') return { ok: false, reason: 'busy-unsent' };
-        WS.markIn(w, 'read');
-        try { term.write('\r'); } catch { return { ok: false, reason: 'busy-unsent' }; }
+        try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'busy-unsent' }; }
         break;
       }
       done();
@@ -961,8 +930,7 @@ async function readSendImages(w, text, paths, opts) {
         const v = L.nowSendVerdict({ elapsedMs: n - t1, boxOk, keyShown, ctx: readCtxBusy(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, queuedInN });
         if (v.act === 'wait') continue;
         if (v.act !== 'send') return { ok: true, queued: true, now: false }; // 대기열에 있다. 키는 쓰지 않았다
-        WS.markIn(w, 'read');
-        try { term.write(L.READ_NOW_KEY); } catch { return { ok: true, queued: true, now: false }; }
+        try { TUI.write(w, L.READ_NOW_KEY, 'read', term); } catch { return { ok: true, queued: true, now: false }; }
         return { ok: true, queued: true, now: true };
       }
     }
@@ -980,8 +948,7 @@ async function readSendImages(w, text, paths, opts) {
       if (v.act === 'wait') continue;
       if (v.act !== 'send') return { ok: false, reason: 'img-unsent' };
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: 'img-unsent' };
-      WS.markIn(w, 'read');
-      try { term.write('\r'); } catch { return { ok: false, reason: 'img-unsent' }; }
+      try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: 'img-unsent' }; }
       if (mode === 'stopped') w.stopOkAt = 0; // 새 턴이 시작된다: 멈춤 정보는 끝났다
       break;
     }

@@ -11,7 +11,7 @@ const LIB_PARTS = ['base', 'cc-screen', 'todos-input', 'read-display', 'workspac
 // renderer/renderer.js 도 script 태그 5개로 나뉘었다. index.html 의 로드 순서대로 이어 붙인다. 파일이 없으면 오류를 낸다.
 const RENDERER_PARTS = ['renderer/renderer-core.js', 'renderer/renderer-read.js', 'renderer/renderer-widgets.js', 'renderer/renderer-side.js', 'renderer/renderer-newws.js', 'renderer/renderer-rail.js', 'renderer/renderer.js'];
 // main.js 도 app/main/ 의 조각으로 나뉜다. 조각을 main.js 가 읽어 들이는 순서로 이어 붙이고 끝에 main.js 를 붙인다.
-const MAIN_PARTS = ['state', 'ask', 'workspaces', 'system', 'open-past', 'read-send', 'files', 'children', 'inbox-setup', 'schedules', 'widgets'];
+const MAIN_PARTS = ['state', 'ask', 'workspaces', 'session-tui', 'system', 'open-past', 'read-send', 'files', 'children', 'inbox-setup', 'schedules', 'widgets'];
 const srcText = (rel) => (rel === 'lib.js' ? [...LIB_PARTS.map((n) => 'lib/' + n + '.js'), 'lib.js'] : rel === 'main.js' ? [...MAIN_PARTS.map((n) => 'main/' + n + '.js'), 'main.js'] : rel === 'renderer/renderer.js' ? RENDERER_PARTS : [rel]).map((f) => fs.readFileSync(path.join(APP_DIR, f), 'utf8')).join('\n');
 const pending = []; // 비동기 시험: 모든 동기 시험이 끝난 뒤 차례로 돈다
 function ta(name, fn) { pending.push(async () => { try { await fn(); n++; console.log('ok   ' + name); } catch (e) { console.log('FAIL ' + name + '\n  ' + e.message); process.exitCode = 1; } }); }
