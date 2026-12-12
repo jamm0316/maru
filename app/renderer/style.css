@@ -1608,6 +1608,13 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .se-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .se-foot-r{display:flex;gap:8px}
 .se-del{color:var(--neg)}
+.se-body .field[hidden],#sd-links[hidden]{display:none}
+.se-inputs{display:flex;flex-wrap:wrap;gap:6px 14px}
+.se-inputs .tog{font-size:13px}
+.sd-src{font-size:12px;color:var(--soft)}
+.sd-text{font-size:14px;color:var(--ink);line-height:1.55;overflow-wrap:anywhere}
+.sd-item.hold .sd-text{color:var(--soft)}
+.sd-reason{margin:0;font-size:13px;color:var(--soft);line-height:1.6;overflow-wrap:anywhere}
 /* ---- 만든 파일 목록(오른쪽 패널)과 파일 미리보기 칸(app-shell R18). 상자 없이, 색은 :root 변수만 ---- */
 .files-list{display:flex;flex-direction:column;gap:2px}
 .file-row{display:grid;grid-template-columns:3em minmax(0,1fr) auto;gap:8px;align-items:center;min-height:40px;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;width:100%}

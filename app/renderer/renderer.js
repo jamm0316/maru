@@ -1240,12 +1240,26 @@
     $('sd-meta').textContent = meta.join(' · ');
     const cb = $('sd-enabled'); cb.checked = d.enabled; cb.disabled = d.state === 'check';
     if (d.state === 'check') $('sd-note').textContent = T('sched.check.note');
+    const brief = d.kind === 'brief';
+    $('sd-links-h').hidden = brief; $('sd-links').hidden = brief; // 아침 요약은 링크가 없다
+    $('sd-items-h').textContent = T(brief ? 'sched.brief.sec' : 'sched.sec.items');
     const links = $('sd-links'); links.replaceChildren();
     if (!d.links.length) links.append(el('span', 'empty', T('sched.links.none')));
     for (const l of d.links) links.append(schedLinkButton(d.id, l.url, l.company + ' ↗', 'chip sd-chip'));
     const box = $('sd-items'); box.replaceChildren();
-    if (!d.items.length) box.append(el('div', 'empty', T('sched.items.none')));
-    d.items.forEach((it, i) => {
+    if (!d.items.length) box.append(el('div', 'empty', T(brief ? 'sched.brief.none' : 'sched.items.none')));
+    if (brief) {
+      // 아침 요약: 알림·보류 표, 출처, 항목 글, 근거 한 줄. 글은 로컬 파일과 모델에서 왔으니 textContent 로만 그린다. 링크·「맞지 않음」은 없다
+      for (const it of d.items) {
+        const row = el('div', 'sd-item' + (it.verdict === '알림' ? '' : ' hold'));
+        const top = el('div', 'sd-top');
+        if (it.verdict === '알림') { const dot = el('span', 'sd-new', '●'); dot.setAttribute('aria-hidden', 'true'); top.append(dot); }
+        top.append(el('span', 'pill sd-grade', T(it.verdict === '알림' ? 'sched.brief.tell' : 'sched.brief.hold')), el('span', 'sd-src', T('sched.in.' + it.source)));
+        row.append(top, el('div', 'sd-text', it.text));
+        if (it.reason) row.append(el('p', 'sd-reason', it.reason));
+        box.append(row);
+      }
+    } else d.items.forEach((it, i) => {
       const row = el('div', 'sd-item' + (it.notFit ? ' notfit' : ''));
       const top = el('div', 'sd-top');
       if (it.isNew) { const dot = el('span', 'sd-new', '●'); dot.setAttribute('aria-hidden', 'true'); top.append(dot, el('span', 'sr-only', T('sched.new'))); }
@@ -1323,8 +1337,14 @@
   }
   function seSetDays(d) { seDays = d; for (const b of $('se-days').children) { const on = b.dataset.days === d; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
   function seCount() { $('se-count').textContent = T('sched.edit.count', { n: [...$('se-c').value].length, max: 2000 }); }
+  let seKind = 'jobs';
   function seCollect() {
     const val = (row, f) => row.querySelector('[data-f="' + f + '"] .se-in').value;
+    if (seKind === 'brief') return {
+      title: $('se-t').value, days: seDays, enabled: $('se-enabled').checked,
+      times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
+      inputs: [...$('se-inputs').querySelectorAll('input:checked')].map((c) => c.value),
+    };
     return {
       title: $('se-t').value, criteria: $('se-c').value, days: seDays, enabled: $('se-enabled').checked,
       times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
@@ -1350,6 +1370,7 @@
       else if (k === 'days') out = $('se-e-times');
       else if (k === 'times' && idx !== undefined) { const c = $('se-times').children[Number(idx)]; if (c) { input = c.querySelector('.se-in'); out = c.querySelector('.se-e'); } }
       else if (k === 'times') out = $('se-e-times');
+      else if (k === 'inputs') { out = $('se-e-inputs'); input = $('se-inputs').querySelector('input'); }
       else if ((k === 'sources' || k === 'links') && f !== undefined) { const r = $(k === 'sources' ? 'se-sources' : 'se-links').children[Number(idx)]; const c = r && r.querySelector('[data-f="' + f + '"]'); if (c) { input = c.querySelector('.se-in'); out = c.querySelector('.se-e'); } }
       else if (k === 'sources' || k === 'links') out = $('se-e-' + k);
       if (!out) out = $('se-err');
@@ -1365,9 +1386,16 @@
     let f = null; try { f = await window.maru.scheduleEditGet(id); } catch (x) { f = null; }
     if (!f || id !== schedOpenId) { $('sd-note').textContent = T('sched.fail'); return; }
     seId = id; seBusy = false; $('se-save').disabled = false; $('se-del').disabled = false;
-    $('se-t').value = f.title; $('se-c').value = f.criteria; $('se-enabled').checked = f.enabled; seCount(); seSetDays(f.days);
-    for (const n of ['se-sources', 'se-links', 'se-times']) $(n).replaceChildren();
-    f.sources.forEach(seAddSource); f.links.forEach(seAddLink); f.times.forEach(seAddTime); seSync();
+    seKind = f.kind === 'brief' ? 'brief' : 'jobs';
+    for (const n of ['se-f-crit', 'se-f-src', 'se-f-lnk']) $(n).hidden = seKind === 'brief'; // 아침 요약은 판정 기준·주소가 없고 읽을 것만 고른다
+    $('se-f-inputs').hidden = seKind !== 'brief';
+    $('se-t').value = f.title; $('se-c').value = f.criteria || ''; $('se-enabled').checked = f.enabled; seCount(); seSetDays(f.days);
+    for (const n of ['se-sources', 'se-links', 'se-times', 'se-inputs']) $(n).replaceChildren();
+    if (seKind === 'brief') for (const k of Lib.BRIEF_INPUTS) {
+      const lab = el('label', 'tog'); const cb = el('input'); cb.type = 'checkbox'; cb.value = k; cb.checked = f.inputs.includes(k);
+      lab.append(cb, el('span', '', T('sched.in.' + k))); $('se-inputs').append(lab);
+    }
+    (f.sources || []).forEach(seAddSource); (f.links || []).forEach(seAddLink); f.times.forEach(seAddTime); seSync();
     seClearErrors();
     if (f.state === 'check') $('se-err').textContent = T('sched.edit.check'); // 승인 뒤 파일이 바뀐 정의: 저장하면 이 내용이 승인된다
     openModal($('dlg-schededit'), $('se-t'), { closable: () => !seBusy });
@@ -1440,6 +1468,7 @@
     syncWs().then(poll).then(() => { if (init && init.uiOpen === 'subnew') { const m = wsList.find((w) => w.sub === true); if (m) openSub(m.id, true); } if (init && init.uiOpen === 'project') openFirstProject(); if (init && init.uiOpen === 'day' && typeof init.uiDay === 'string') { devDayOpen = init.uiDayOpen === true; showDay(init.uiDay, 'title'); } if (init && (init.uiOpen === 'memory' || init.uiOpen === 'memgraph')) openMemory(init.uiOpen === 'memgraph' ? 'graph' : 'list'); if (init && init.uiOpen === 'memgraph' && I18N.isLang(init.uiLangSwitch)) setTimeout(() => { lang = init.uiLangSwitch; relabel(); }, 1500); // 시험 전용(MARU_APP_LANGSWITCH): 저장 없이 언어를 바꿔 relabel 경로를 확인
     if (init && init.uiOpen === 'memtoast') memToastShow([{ slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } }, { slug: 'recipe-import-script', type: 'project', name: 'Recipe import script', titles: { ko: '', en: '' } }], 0); // 시험 전용: 지어낸 기억 알림(사라지지 않는다)
     if (init && init.uiOpen === 'sched') syncSched().then(() => openSchedDetail('robot-jobs')); // 시험 전용: 지어낸 예약의 상세를 연 채로 둔다
+    if (init && (init.uiOpen === 'schedbrief' || init.uiOpen === 'schedbrief-edit')) syncSched().then(() => openSchedDetail('morning-brief')).then(() => { if (init.uiOpen === 'schedbrief-edit') return openSchedEdit(); }); // 시험 전용: 지어낸 아침 요약의 상세(와 편집 창)
     if (init && (init.uiOpen === 'schededit' || init.uiOpen === 'schededit-err')) { // 시험 전용: 상세 위에 편집 창을 연다. -err 는 제목을 비우고 http 주소를 넣어 저장해 본다
       syncSched().then(() => openSchedDetail('robot-jobs')).then(() => openSchedEdit()).then(() => {
         if (init.uiOpen === 'schededit-err') { $('se-t').value = ''; $('se-sources').firstChild.querySelector('[data-f="url"] .se-in').value = 'http://careers.example.org/jobs'; return seSave(); }

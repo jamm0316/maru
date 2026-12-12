@@ -758,17 +758,27 @@ class JudgeError(Exception):
     pass
 
 
-def parse_judgement(stdout, count):
-    """{n: (grade, [근거, 근거])}. 정한 모양이 아니면 JudgeError."""
+def model_result(stdout):
+    """claude -p --output-format json 의 바깥 JSON 에서 답 글을 꺼낸다. 오류·도구 사용·출력 없음이면 JudgeError.
+    아침 요약 실행기(brief_run.py)도 쓴다."""
     try:
         outer = json.loads(stdout)
-        if not isinstance(outer, dict) or outer.get("is_error"):
-            raise JudgeError(T("모델이 오류를 돌려줌", "model returned an error"))
-        if outer.get("permission_denials"):
-            raise JudgeError(T("모델이 도구를 쓰려 함", "model tried to use a tool"))
-        text = outer.get("result")
-        if not isinstance(text, str):
-            raise JudgeError(T("모델 출력이 없음", "no model output"))
+    except (ValueError, RecursionError):
+        raise JudgeError(T("모델 출력이 JSON 이 아님", "model output is not JSON"))
+    if not isinstance(outer, dict) or outer.get("is_error"):
+        raise JudgeError(T("모델이 오류를 돌려줌", "model returned an error"))
+    if outer.get("permission_denials"):
+        raise JudgeError(T("모델이 도구를 쓰려 함", "model tried to use a tool"))
+    text = outer.get("result")
+    if not isinstance(text, str):
+        raise JudgeError(T("모델 출력이 없음", "no model output"))
+    return text
+
+
+def parse_judgement(stdout, count):
+    """{n: (grade, [근거, 근거])}. 정한 모양이 아니면 JudgeError."""
+    text = model_result(stdout)
+    try:
         # 코드 블록 하나로 감싼 답은 벗긴다. 앞뒤에 다른 글이 있으면 받지 않는다.
         fenced = re.match(r"^```(?:json)?\s*\n(.*)\n```$", text.strip(), re.S)
         data = json.loads(fenced.group(1) if fenced else text)
@@ -798,6 +808,12 @@ def parse_judgement(stdout, count):
 def judge(criteria, items, timeout):
     rows = [{"n": i, "company": it["company"], "title": it["title"], "body": it["body"]} for i, it in enumerate(items, 1)]
     prompt = PROMPT % (criteria, json.dumps(rows, ensure_ascii=False))
+    return parse_judgement(run_model(prompt, timeout), len(items))
+
+
+def run_model(prompt, timeout):
+    """도구·MCP·설정 없이 빈 임시 폴더에서 claude -p 를 한 번 부른다(R7). 표준출력 글 | RunTimeout | JudgeError.
+    아침 요약 실행기(brief_run.py)도 쓴다."""
     args = [claude_bin(), "-p", "--tools", "", "--strict-mcp-config", "--permission-mode", "dontAsk",
             "--no-session-persistence", "--setting-sources", "", "--output-format", "json", "--model", "sonnet"]
     env = dict(os.environ, AGENT_REFLECTING="1")
@@ -812,7 +828,7 @@ def judge(criteria, items, timeout):
             raise JudgeError(T("claude 를 실행하지 못함", "cannot run claude"))
     if done.returncode != 0:
         raise JudgeError(T("claude 가 실패함(코드 %d)", "claude failed (code %d)") % done.returncode)
-    return parse_judgement(done.stdout.decode("utf-8", "replace"), len(items))
+    return done.stdout.decode("utf-8", "replace")
 
 
 # ---- 정의 ----

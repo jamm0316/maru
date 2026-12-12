@@ -15,7 +15,7 @@ Object.assign(module.exports, {
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 
-const FAKE = !app.isPackaged && ['sched', 'schedcard', 'schedconsent', 'schededit', 'schededit-err'].includes(TEST_UI); // 시험 전용: 지어낸 예약(디스크를 읽지 않는다)
+const FAKE = !app.isPackaged && ['sched', 'schedcard', 'schedconsent', 'schededit', 'schededit-err', 'schedbrief', 'schedbrief-edit', 'schedbrief-consent'].includes(TEST_UI); // 시험 전용: 지어낸 예약(디스크를 읽지 않는다)
 const channelOn = () => PERSIST && !!ROOT && !TEST_UI;
 const uid = () => process.getuid();
 const rand = () => crypto.randomBytes(6).toString('hex');
@@ -119,7 +119,8 @@ async function startJob(next) {
     const e = entries(store).find((x) => x.id === id);
     if (S.quitting || store.paused || !e || !e.ready || !e.raw.enabled) { fail(null); return; }
     const py = ST.pythonBin();
-    const script = path.join(ROOT, 'scripts', 'schedule_run.py');
+    // 종류가 실행기를 고른다: 공고 수집은 schedule_run.py, 아침 요약은 brief_run.py(로컬 파일만 읽는다, docs/specs/brief.md)
+    const script = path.join(ROOT, 'scripts', e.def.kind === 'brief' ? 'brief_run.py' : 'schedule_run.py');
     if (!py || !SYS.isFileSafe(script)) { fail('blocked', [py ? 'runner not found' : 'python3 not found']); return; }
     const before = runNames(id);
     // MARU_SCHEDULE_DEF: 승인 해시를 확인한 바로 그 항목. 실행기가 파일을 다시 읽는 사이에 바뀐 내용이 돌지 않는다
@@ -173,9 +174,10 @@ let consent = null; // { view, pending, def, timer }
 const handled = new Set();
 const windowReady = () => !!S.win && !S.win.isDestroyed() && S.win.isVisible() && !S.win.isMinimized();
 function consentView(def, replace) {
+  const brief = def.kind === 'brief';
   return {
-    replace, id: def.id, title: def.title, days: def.days, times: def.times, next: L.schedNextDue(def, Date.now()),
-    sources: def.sources, links: def.links, criteria: def.criteria,
+    replace, id: def.id, title: def.title, kind: brief ? 'brief' : 'jobs', days: def.days, times: def.times, next: L.schedNextDue(def, Date.now()),
+    sources: brief ? [] : def.sources, links: brief ? [] : def.links, criteria: brief ? '' : def.criteria, inputs: brief ? def.inputs : [],
   };
 }
 function offer(def, replace) {
@@ -237,6 +239,7 @@ function fakeDefs() {
       links: [{ company: 'Example Foods', url: 'https://example.com/careers' }, { company: 'Sample Games', url: 'https://example.net/recruit' }] },
     { id: 'design-jobs', title: '디자인 직군 공고 모음', kind: 'jobs', days: 'daily', times: ['08:30'], criteria: '제품 디자인.', sources: [{ company: 'Sample Cloud', type: 'html', url: 'https://careers.example.org/design' }], links: [] },
     { id: 'old-watch', title: '직접 고친 예약', kind: 'jobs', days: 'daily', times: ['12:00'], criteria: '시험', sources: [{ company: 'Example Foods', type: 'html', url: 'https://example.com/jobs' }], links: [] },
+    { id: 'morning-brief', title: '아침 요약', kind: 'brief', days: 'weekdays', times: ['08:30'], inputs: L.BRIEF_INPUTS.slice() },
   ];
 }
 let fakePaused = false;
@@ -245,6 +248,16 @@ function fakeRuns(id) {
   const now = FAKE_NOW(); const h = 3600000;
   const item = (company, title, grade, isNew, slug) => ({ company, title, url: 'https://careers.example.org/jobs/' + slug, grade, reasons: grade === '맞지않음' ? ['영업 직무입니다.', '개발 업무가 없습니다.'] : ['요구 기술이 판정 기준과 겹칩니다.', '원격 근무가 가능하다고 적혀 있습니다.'], isNew });
   const run = (status, ago, items, errors, pending) => ({ name: 'f' + ago, status, at: now - ago * h, due: now - ago * h, started: now - ago * h, ended: now - ago * h, pending: pending || 0, items: items || [], errors: errors || [] });
+  if (id === 'morning-brief') {
+    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true });
+    return [
+      { ...run('ok', 1, [b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
+        b('todos', '[career] 지원서 초안 정리 (중요도 8, 마감 금요일)', '알림', '마감이 사흘 남아 지금 알려야 제때 닿는다'),
+        b('journal', '[남은 일] 예시 프로젝트의 설계 문서 검토는 아직 하지 않았다', '보류', ''),
+        b('inbox', '@maru 커피는 디카페인으로', '보류', '')]), kind: 'brief' },
+      { ...run('skipped', 25, [], ['사용량 기준 five_hour 92>=90']), kind: 'brief' },
+    ];
+  }
   if (id !== 'robot-jobs') return id === 'design-jobs' ? [run('fetch_failed', 5, [], ['careers.example.org: HTTP 500'])] : [];
   return [
     run('ok', 2, [item('Sample Cloud', 'Backend Engineer, Platform', '상', true, '101'), item('Example Robotics', 'Infrastructure Engineer (Remote)', '중', true, '102'), item('Placeholder Labs', 'Account Executive', '맞지않음', true, '103')], [], 4),
@@ -279,7 +292,8 @@ function current() {
 }
 function view() {
   const c = current();
-  const c0 = FAKE && TEST_UI === 'schedconsent' && !fakeAnswered ? { token: 'fake', ...consentView(fakeDefs()[0], false) } : consent ? consent.view : null;
+  const fakeConsent = TEST_UI === 'schedconsent' ? fakeDefs()[0] : TEST_UI === 'schedbrief-consent' ? fakeDefs()[3] : null;
+  const c0 = FAKE && fakeConsent && !fakeAnswered ? { token: 'fake', ...consentView(fakeConsent, false) } : consent ? consent.view : null;
   return { paused: c.paused, items: c.entries.map((e) => viewItem(e, c)), consent: c0 };
 }
 let fakeAnswered = false;
@@ -294,9 +308,11 @@ function detail(id) {
   if (!e) return null;
   const runs = FAKE ? fakeRuns(e.id) : runsOf(e.id);
   const v = viewItem(e, c);
+  const brief = !!e.def && e.def.kind === 'brief';
   return {
-    ...v, paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def ? e.def.links : [],
-    items: L.schedMergeRuns(runs, feedbackOf(e.id)),
+    ...v, kind: brief ? 'brief' : 'jobs', inputs: brief ? e.def.inputs : [],
+    paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def && !brief ? e.def.links : [],
+    items: brief ? L.briefLatestItems(runs) : L.schedMergeRuns(runs, feedbackOf(e.id)),
     pending: runs.find((r) => r.status === 'ok') ? runs.find((r) => r.status === 'ok').pending : 0,
     runs: runs.map((r) => ({ status: r.status, at: r.at, errors: r.errors })),
   };
@@ -350,7 +366,7 @@ function update(id, input) {
   if (FAKE) {
     const i = fakeDefsNow().findIndex((d) => d.id === id);
     if (i < 0) return { ok: false, reason: 'missing' };
-    const c = L.schedEditCheck(id, input, new Date().toISOString());
+    const c = L.schedEditCheck(id, input, new Date().toISOString(), fakeList[i].kind);
     if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
     const { enabled, created, ...def } = c.def; // eslint-disable-line no-unused-vars
     fakeList[i] = def; fakeEnabled.set(id, enabled); fakeEdited.add(id); changed();

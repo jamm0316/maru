@@ -238,3 +238,79 @@ t('예약 편집: IPC 와 preload 가 이어져 있고 렌더러는 alert/confir
   for (const ch of ['schedules:edit-get', 'schedules:update', 'schedules:delete']) assert.ok(p.includes("'" + ch + "'"), ch);
   assert.ok(m.includes('L.schedEditSave(') && m.includes('L.schedDeletePlan('));
 });
+
+// ---- 아침 요약(kind: "brief", docs/specs/brief.md) ----
+const breq = (over) => Object.assign({ id: 'morning', title: '아침 요약', kind: 'brief' }, over || {});
+const bstored = (over) => Object.assign({}, L.schedNormalize(breq(), false).def, { enabled: true, created: '2026-01-01T00:00:00.000Z' }, over || {});
+t('아침 요약 정의: 빠진 칸은 평일 08:30·읽을 범위 전부로 채우고, 공고 칸은 받지 않는다', () => {
+  const ok = L.schedNormalize(breq(), false);
+  assert.strictEqual(ok.ok, true);
+  assert.deepStrictEqual(ok.def, { id: 'morning', title: '아침 요약', kind: 'brief', days: 'weekdays', times: ['08:30'], inputs: L.BRIEF_INPUTS });
+  const own = L.schedNormalize(breq({ days: 'daily', times: ['21:00', '07:00'], inputs: ['inbox', 'todos'] }), false).def;
+  assert.deepStrictEqual(own.times, ['07:00', '21:00']);
+  assert.deepStrictEqual(own.inputs, ['todos', 'inbox'], '읽을 범위는 고정 순서로 맞춘다');
+  const why = (over, stored) => L.schedNormalize(stored ? bstored(over) : breq(over), !!stored).reason;
+  for (const k of ['criteria', 'sources', 'links']) assert.strictEqual(why({ [k]: k === 'criteria' ? 'x' : [] }), 'shape', k);
+  for (const inputs of [[], ['todos', 'todos'], ['mail'], ['github'], 'todos', Array(7).fill('todos')]) assert.strictEqual(why({ inputs }), 'inputs', JSON.stringify(inputs));
+  assert.strictEqual(why({ days: 'weekly' }), 'days');
+  assert.strictEqual(why({ times: ['8:30'] }), 'times');
+  assert.strictEqual(why({ title: '' }), 'title');
+  assert.strictEqual(why({ id: '../x' }), 'id');
+  assert.strictEqual(why({ enabled: true }), 'shape', '요청에는 enabled 가 없다');
+  assert.strictEqual(L.schedNormalize(bstored(), true).ok, true);
+  for (const k of ['days', 'times', 'inputs']) { const s = bstored(); delete s[k]; assert.strictEqual(L.schedNormalize(s, true).ok, false, '저장된 항목은 ' + k + ' 를 채우지 않는다'); }
+  assert.strictEqual(why({ kind: 'mail' }), 'kind', '모르는 종류');
+});
+t('아침 요약 승인 해시와 판정: jobs 와 같은 해시·시각 판정을 쓴다', () => {
+  const b = bstored();
+  const e = L.schedEntries([b, { ...b, id: 'other', inputs: ['todos', 'zzz'] }], { morning: L.schedHash(b), other: 'x' });
+  assert.strictEqual(e[0].ready, true); assert.strictEqual(e[1].ready, false);
+  assert.strictEqual(L.schedEntries([{ ...b, extra: 1 }], { morning: L.schedHash({ ...b, extra: 1 }) })[0].ready, false, '더한 키가 있으면 형식 오류');
+  assert.notStrictEqual(L.schedHash({ ...b, inputs: ['todos'] }), L.schedHash(b), '읽을 범위를 바꾸면 해시가 바뀐다');
+  const plan = L.schedPlanTick([{ id: 'morning', def: e[0].def, active: true }], { morning: at(5, 8, 29) }, at(5, 8, 31));
+  assert.deepStrictEqual(plan.runs.map((r) => r.id), ['morning'], '월요일 08:30 은 돈다');
+  assert.strictEqual(L.schedPlanTick([{ id: 'morning', def: e[0].def, active: true }], { morning: at(3, 8, 29) }, at(3, 8, 31)).runs.length, 0, '토요일은 돌지 않는다');
+});
+t('아침 요약 실행 기록: 알림·보류만 받고, 모르는 출처·빈 글은 버리며, 상세는 최근 ok 실행만 알림 먼저', () => {
+  const rec = (status, items) => JSON.stringify({ kind: 'brief', status, due: null, started: '2026-01-05T08:30:00Z', ended: '2026-01-05T08:31:00Z', pending: 9, items, errors: ['e‮x'] });
+  const r = L.schedParseRun(rec('ok', [
+    { source: 'todos', text: '보류 항목', verdict: '보류', reason: '', new: true },
+    { source: 'reports', text: '알림 항목\n두 줄', verdict: '알림', reason: '오늘 마감', new: true },
+    { source: 'github', text: 'x', verdict: '알림', reason: '' },
+    { source: 'todos', text: '  ', verdict: '알림', reason: '' },
+    { source: 'todos', text: 'y', verdict: '상', reason: '' },
+  ]));
+  assert.strictEqual(r.kind, 'brief'); assert.strictEqual(r.pending, 0); assert.strictEqual(r.items.length, 2);
+  assert.ok(!/\n/.test(r.items[1].text));
+  assert.ok(!r.errors[0].includes('‮'));
+  const old = L.schedParseRun(rec('ok', [{ source: 'inbox', text: '어제 것', verdict: '알림', reason: '' }]));
+  const fail = L.schedParseRun(rec('judge_failed', []));
+  const items = L.briefLatestItems([fail, r, old]);
+  assert.deepStrictEqual(items.map((x) => x.verdict), ['알림', '보류']);
+  assert.ok(!items.some((x) => x.text === '어제 것'));
+  assert.deepStrictEqual(L.briefLatestItems([fail]), []);
+  assert.strictEqual(L.schedParseRun(JSON.stringify({ status: 'ok', items: [{ source: 'todos', text: 'x', verdict: '알림' }] })).items.length, 0, 'kind 가 없으면 공고 기록으로 읽는다');
+});
+t('아침 요약 편집: 읽을 범위 칸을 검사하고, kind 는 파일의 것을 쓴다', () => {
+  const b = bstored();
+  const f = L.schedEditForm(b);
+  assert.deepStrictEqual(f, { kind: 'brief', title: '아침 요약', days: 'weekdays', times: ['08:30'], inputs: L.BRIEF_INPUTS, enabled: true });
+  assert.strictEqual(L.schedEditCheck('morning', f, b.created, 'brief').ok, true);
+  const paths = (over) => { const c = L.schedEditCheck('morning', { ...f, ...over }, b.created, 'brief'); return c.ok ? [] : c.errors.map((x) => x.path + ':' + x.reason); };
+  assert.deepStrictEqual(paths({ inputs: [] }), ['inputs:empty']);
+  assert.deepStrictEqual(paths({ inputs: ['todos', 'mail'] }), ['inputs:bad']);
+  assert.deepStrictEqual(paths({ times: ['08:30', '08:30'], title: '' }), ['title:empty', 'times.1:dup']);
+  const r = L.schedEditSave([b], { morning: L.schedHash(b) }, 'morning', { ...f, inputs: ['journal'], criteria: 'x', sources: [] }, 'x');
+  assert.strictEqual(r.ok, true);
+  assert.deepStrictEqual(r.raw.inputs, ['journal']); assert.strictEqual(r.raw.kind, 'brief'); assert.ok(!('criteria' in r.raw) && !('sources' in r.raw), '공고 칸은 저장하지 않는다');
+  assert.strictEqual(r.hashes.morning, L.schedHash(r.raw));
+  const j = stored({ id: 'jobs-one' });
+  assert.strictEqual(L.schedEditSave([j], {}, 'jobs-one', f, 'x').ok, false, 'jobs 예약을 brief 값으로 바꿀 수 없다');
+});
+t('아침 요약: main 이 종류로 실행기를 고르고, 확인 창·CLI 가 brief 를 안다(원문 검사)', () => {
+  const m = fs.readFileSync(path.join(APP_DIR, 'main', 'schedules.js'), 'utf8');
+  assert.ok(m.includes("'brief_run.py'") && m.includes("'schedule_run.py'"));
+  const cli = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'schedule_cli.py'), 'utf8');
+  assert.ok(cli.includes('"brief"'));
+  for (const k of L.BRIEF_INPUTS) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'sched.in.' + k) !== 'sched.in.' + k, lg + ' ' + k);
+});
