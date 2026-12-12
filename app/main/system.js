@@ -19,6 +19,7 @@ const WS = require('./workspaces');
 const OPEN = require('./open-past');
 const READ = require('./read-send');
 const KIDS = require('./children');
+const TUI = require('./session-tui');
 const INBOX = require('./inbox-setup');
 
 // ---- 자식 프로세스 (고정 argv, 셸 문자열 보간 없음) ----
@@ -474,8 +475,8 @@ ipcMain.on('pty:write', (e, id, data) => {
   if (L.isUserInput(data)) w.typedN = (w.typedN || 0) + 1; // 터미널이 스스로 보내는 응답은 입력으로 세지 않는다
   if (L.shouldDropPrev({ data, typedN: w.typedN || 0, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); } // 새 세션에서 첫 프롬프트를 보냈다
   w.draft = L.draftStep(w.draft, data); // 입력줄에 보내지 않은 글이 있을 것 같은가(원격 토글이 쓰던 글을 건드리지 않게)
-  if (!L.isPassiveTermInput(data)) WS.markIn(w, 'user'); // 터미널의 자동 응답(포커스·커서 위치·장치 속성·상태 보고·시작 질문의 답)과 단추 없는 마우스 움직임 보고만 입력이 아니다. 조금이라도 다르면 입력(isUserInput 은 방향키까지 응답으로 봐서 쓰지 않는다)
-  w.term.write(data);
+  // 터미널의 자동 응답(포커스·커서 위치·장치 속성·상태 보고·시작 질문의 답)과 단추 없는 마우스 움직임 보고만 입력이 아니다(writeRaw). 조금이라도 다르면 입력(isUserInput 은 방향키까지 응답으로 봐서 쓰지 않는다)
+  if (L.isPassiveTermInput(data)) TUI.writeRaw(w, data); else TUI.write(w, data, 'user');
 });
 // 터미널 Esc 로 끊은 턴의 직전 글. 대화 기록은 Esc 시각마다 한 번만 읽는다(1초 폴링마다 읽지 않는다)
 function escBackOf(w, now) {
@@ -663,7 +664,7 @@ function sendCtxOf(w, now) {
 }
 // 문장을 쓴다(RC_COMMAND 고정 문장뿐). asked: 이번 요청의 방향
 function rcSend(w, now, asked) {
-  WS.markIn(w, 'rc'); w.term.write(RC_COMMAND); // 원격 토글도 터미널 입력이다: 읽기 입력창은 다음 답변이 끝날 때까지 잠긴다
+  TUI.write(w, RC_COMMAND, 'rc'); // 원격 토글도 터미널 입력이다: 읽기 입력창은 다음 답변이 끝날 때까지 잠긴다
   // typedN 은 올리지 않는다: 이 문장은 사용자가 쓴 첫 프롬프트가 아니라서 shouldDropPrev(이전 세션 포인터 버리기)·sessionUuidOf(이어 열기 uuid 신뢰)가 달라지면 안 된다
   w.rcAsked = asked; w.rcAskedAt = now; w.draft = false;
   WS.wsChanged(false);

@@ -14,6 +14,7 @@ const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;
 const WS = require('./workspaces');
 const SYS = require('./system');
+const TUI = require('./session-tui');
 const OPEN = require('./open-past');
 const READ = require('./read-send');
 
@@ -208,7 +209,7 @@ async function prefillChild(w, prompt) {
     if (d.do === 'stash') { note('prefill'); return; }
     if (d.do === 'fill') {
       if (!w.term || OPEN.shellFront(w) || !w.bracketed) { note('prefill'); return; }
-      WS.markIn(w, 'sub'); w.term.write('\x1b[200~' + text + '\x1b[201~'); w.typedN = (w.typedN || 0) + 1; w.draft = true; // 붙여넣기로 감싸 Enter 없이 입력줄에만(ESC 는 이미 걸러졌다)
+      TUI.write(w, '\x1b[200~' + text + '\x1b[201~', 'sub'); w.typedN = (w.typedN || 0) + 1; w.draft = true; // 붙여넣기로 감싸 Enter 없이 입력줄에만(ESC 는 이미 걸러졌다)
       return;
     }
     await OPEN.delay(OPEN.READY_POLL_MS);

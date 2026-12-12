@@ -15,6 +15,7 @@ const ST = require('./state');
 const { S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, TEST_FX, PERSIST, wsOf, wsOrder, proj, memMetasCache, todayStr, projStateFile, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, DEV_COLS } = ST;
 const WS = require('./workspaces');
 const SYS = require('./system');
+const TUI = require('./session-tui');
 const OPEN = require('./open-past');
 const KIDS = require('./children');
 
@@ -881,7 +882,7 @@ ipcMain.handle('meet:start', async (e, id) => {
     const facts = await meetFacts(); // 비동기 일은 여기까지. 아래 판정과 쓰기 사이에는 await 가 없다
     const g = await meetGateWait(id, w, term0, facts); // 성공하면 바로 아래 쓰기까지 await 가 없다
     if (!g.ok) return { ok: false, reason: g.reason, why: g.why };
-    WS.markIn(w, 'meet'); w.term.write(paste); w.draft = true; // Enter 는 보내지 않는다
+    TUI.write(w, paste, 'meet'); w.draft = true; // Enter 는 보내지 않는다
     if (S.setupState && !S.setupState.metAt) saveSetup({ metAt: nowIso() });
     return { ok: true };
   } finally { meetBusy = false; }
