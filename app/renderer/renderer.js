@@ -90,6 +90,7 @@
     m.append(item(T(railExpanded() ? 'menu.rail.close' : 'menu.rail.open'), 'menuitem', railToggle)); // 작업 공간 띠 펼치기/접기(app-shell R19 (1))
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
+    if (tipsMenuShown()) { m.append(item(T('menu.tips'), 'menuitem', tipsGuideOpen)); m.append(item(T(tipsState && tipsState.off ? 'menu.tips.off' : 'menu.tips.on'), 'menuitem', tipsToggle)); } // 사용법 안내(tips.md)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
     if (profile) { m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); m.append(item(T('menu.reset'), 'menuitem', startReset)); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); } // 앞뒤 구분선으로 떼고 색은 칠하지 않는다
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
@@ -928,14 +929,15 @@
   $('dv-next').addEventListener('click', () => { const n = Lib.shiftDay(dayKey, 1); if (n) showDay(n, 'keep'); });
 
   // ---- 기억 보기: 터미널 자리를 차지하는 읽기 전용 화면(목록·그래프) ----
-  memView = window.MaruMemView.create({ T, $, el, Lib, onClose: () => closeDetail(true), lang: () => lang });
+  memView = window.MaruMemView.create({ T, $, el, Lib, onClose: () => closeDetail(true), lang: () => lang, onEdit: () => tipsUsed('memfix') });
   function openMemory(initialMode) {
     if (detailOpen && detailMode === 'memory') return;
+    tipsUsed('mem'); // 기억 보기를 열었다(기능 소개: 이미 쓴 기능은 소개하지 않는다)
     detailMode = 'memory'; inboxDet = null; inboxDetSeq++; dayKey = null; daySeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; detailOpen = true;
     renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
-    return memView.show(initialMode).then(() => $('mv-title').focus());
+    return memView.show(initialMode).then(() => { $('mv-title').focus(); tipsEval(); });
   }
   // ---- 기억 알림(토스트): 기억 파일이 새로 생기면 가운데 영역 위쪽에 한 줄로 알린다 ----
   let memToastItems = []; let memToastT = 0; let memToastHover = false;

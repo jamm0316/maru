@@ -1,0 +1,179 @@
+'use strict';
+// @MX:NOTE 렌더러 기능 소개 부분(시점별 사용법 안내): 말풍선 그리기, 고르기 요청, 「사용법 안내…」 창(renderer-newws.js 다음, renderer-rail.js 앞에 실린다)
+// @MX:SPEC docs/specs/tips.md
+  // ---- 기능 소개 ----
+  // 무엇을 띄울지는 main 이 고른다(tips:pick, 판정은 lib/tips.js). 여기는 사실(개수·화면 상태)을 모아 보내고, 고른 소개를 그린다
+  // 소개마다: dir 말풍선이 놓이는 쪽, sel 가리킬 요소(앞에서부터 보이는 것), 그 밖의 놓는 법(alignBottom·flipNear·xOff)
+  const TIP_CFG = {
+    mem: { dir: 'right', sel: ['#mem-open'], alignBottom: true },
+    memfix: { dir: 'above', sel: ['#mv-edit', '#mv-title'] },
+    level: { dir: 'right', sel: ['.growth-head'] },
+    todo: { dir: 'below', sel: ['#todo-card .title'] },
+    proj: { dir: 'below', sel: ['.proj-row'], flipNear: 160 },
+    newchat: { dir: 'right', sel: ['#ws-add'] },
+    reply: { dir: 'above', sel: ['#read-list .read-a'], xOff: 24 },
+  };
+  const TIP_GAP = 15; const TIP_EDGE = 8; // 가리킬 요소와의 간격 / 창 끝에서 떨어지는 거리
+  let tipsState = null; // { enabled, off, seen } (main 의 tips:get). null 이면 아직 모른다
+  let tipEl = null; let tipShownId = null; let tipBusy = false;
+  const tipSent = new Map(); // 작업 공간 id -> 이 앱 실행 동안 보낸 글 수(저장하지 않는다. 답글 소개의 조건)
+  function tipTarget(id) {
+    const c = TIP_CFG[id]; if (!c) return null;
+    for (const s of c.sel) {
+      const nodes = [...document.querySelectorAll(s)];
+      const n = id === 'reply' ? nodes[nodes.length - 1] : nodes[0];
+      if (n && n.getClientRects().length > 0 && n.offsetWidth > 0) return n;
+    }
+    return null;
+  }
+  // @MX:ANCHOR [tips-bubble] 기능 소개 말풍선의 자리 잡기: 꼬리 방향, 창 끝 8px 안, 자리가 없으면 반대쪽으로 뒤집기
+  // @MX:SPEC docs/specs/tips.md
+  // 말풍선을 가리킬 요소 옆에 놓는다. 자리가 없으면 반대쪽으로 뒤집고, 창 끝 8px 안에는 놓지 않는다
+  function tipPlace(t, id) {
+    const c = TIP_CFG[id]; const target = tipTarget(id);
+    if (!target) return false;
+    const W = window.innerWidth; const H = window.innerHeight; const w = t.offsetWidth; const h = t.offsetHeight;
+    const r = target.getBoundingClientRect();
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
+    const room = {
+      right: r.right + TIP_GAP + w <= W - TIP_EDGE,
+      left: r.left - TIP_GAP - w >= TIP_EDGE,
+      below: r.bottom + TIP_GAP + h <= H - TIP_EDGE && !(c.flipNear && H - r.bottom < c.flipNear),
+      above: r.top - TIP_GAP - h >= TIP_EDGE,
+    };
+    const opp = { right: 'left', left: 'right', below: 'above', above: 'below' };
+    let dir = c.dir;
+    if (!room[dir] && room[opp[dir]]) dir = opp[dir];
+    const cx = (r.left + r.right) / 2; const cy = (r.top + r.bottom) / 2;
+    let x; let y; let tail;
+    if (dir === 'right' || dir === 'left') {
+      x = dir === 'right' ? r.right + TIP_GAP : r.left - TIP_GAP - w;
+      y = clamp(c.alignBottom ? r.bottom - h : cy - h / 2, TIP_EDGE, H - TIP_EDGE - h);
+      tail = clamp(cy - y, 14, h - 14);
+    } else {
+      y = dir === 'below' ? r.bottom + TIP_GAP : r.top - TIP_GAP - h;
+      x = clamp(c.xOff != null ? cx - c.xOff : cx - w / 2, TIP_EDGE, W - TIP_EDGE - w);
+      tail = clamp(cx - x, 14, w - 14);
+    }
+    t.classList.remove('d-right', 'd-left', 'd-below', 'd-above'); t.classList.add('d-' + dir);
+    t.style.setProperty('--t', tail + 'px');
+    t.style.left = Math.round(x) + 'px'; t.style.top = Math.round(y) + 'px';
+    return true;
+  }
+  function tipHide() {
+    if (tipEl) tipEl.remove();
+    tipEl = null; tipShownId = null;
+  }
+  // 「알겠어요」: 본 것으로 적고 닫는다 / 「다음에」: 닫기만 한다(보인 횟수는 띄울 때 이미 적었다)
+  function tipOkClick() { const id = tipShownId; tipHide(); if (id) window.maru.tipsOk(id).catch(() => { /* 무시 */ }); }
+  function tipShow(id) {
+    if (!TIP_CFG[id]) return false;
+    tipHide();
+    const t = el('div', 'tip feat');
+    t.setAttribute('role', 'dialog'); t.setAttribute('aria-modal', 'false'); t.setAttribute('aria-labelledby', 'tip-title'); t.setAttribute('aria-live', 'polite');
+    const tt = el('div', 'tt', T('tip.' + id + '.t')); tt.id = 'tip-title';
+    const act = el('div', 'tact');
+    const ok = el('button', 'btn sm', T('tip.ok')); ok.type = 'button'; ok.addEventListener('click', tipOkClick);
+    const later = el('button', 'btn sm no', T('tip.later')); later.type = 'button'; later.addEventListener('click', tipHide);
+    act.append(ok, later);
+    t.append(tt, el('div', 'tb', T('tip.' + id + '.b')), act);
+    t.style.visibility = 'hidden'; t.style.left = '0px'; t.style.top = '0px';
+    document.body.append(t);
+    if (!tipPlace(t, id)) { t.remove(); return false; }
+    t.style.visibility = '';
+    tipEl = t; tipShownId = id;
+    return true;
+  }
+  async function tipsLoad() {
+    let r; try { r = await window.maru.tipsGet(); } catch (x) { r = null; }
+    tipsState = r && typeof r === 'object' ? { enabled: r.enabled === true, off: r.off === true, seen: r.seen && typeof r.seen === 'object' ? r.seen : {} } : { enabled: false, off: false, seen: {} };
+    return tipsState;
+  }
+  // 화면의 사실: 개수는 마지막 패널 값, 대화의 사실은 지금 보는 작업 공간 것
+  function tipsFacts() {
+    const p = typeof lastPanels !== 'undefined' ? lastPanels : null;
+    const targets = {}; for (const id of Lib.TIP_IDS) targets[id] = !!tipTarget(id);
+    return {
+      memories: p && p.level ? p.level.memories : 0,
+      level: p && p.level ? p.level.level : 1,
+      todos: p && Array.isArray(p.todos) ? p.todos.length : 0,
+      projects: p && Array.isArray(p.projects) ? p.projects.length : 0,
+      replyCount: activeId ? (tipSent.get(activeId) || 0) : 0,
+      precompact: !!activeId && readSessSrc() === 'precompact',
+      memViewOpen: detailOpen && detailMode === 'memory',
+      targets,
+    };
+  }
+  // 다른 안내와 겹치면 미룬다: 확인·입력 창, 메뉴, 첫 만남·첫 설정, 질문·권한 카드, 업데이트 창, 마루가 답을 쓰는 중
+  function tipsBlockers() {
+    const ux = activeId ? readUx() : '';
+    return {
+      modal: modalOpen() || menuOpen,
+      meeting: su.open || startMeetShow || !$('meet-banner').hidden,
+      ask: ux === 'waiting' || !!readAskId,
+      update: updOpen,
+      busy: ux === 'busy',
+    };
+  }
+  async function tipsEval() {
+    if (tipBusy) return;
+    if (tipEl) { const b = tipsBlockers(); if (b.modal || !tipTarget(tipShownId)) tipHide(); else tipPlace(tipEl, tipShownId); return; }
+    tipBusy = true;
+    try {
+      if (!tipsState) await tipsLoad();
+      if (!tipsState.enabled || tipsState.off) return;
+      let r = null; try { r = await window.maru.tipsPick(tipsFacts(), tipsBlockers()); } catch (x) { r = null; }
+      if (r && typeof r.id === 'string') tipShow(r.id);
+    } finally { tipBusy = false; }
+  }
+  // 그 기능을 썼다: 그 소개가 떠 있으면 닫고 본 것으로 적는다. 아니면 쓴 기능으로만 적는다(조건을 채울 때 소개 없이 본 것이 된다)
+  function tipsUsed(id) {
+    if (!TIP_CFG[id]) return;
+    if (tipShownId === id) tipOkClick();
+    window.maru.tipsUsed(id).catch(() => { /* 무시 */ });
+  }
+  function tipsNoteSend(id, withReply) {
+    if (!id) return;
+    tipSent.set(id, (tipSent.get(id) || 0) + 1);
+    if (withReply) tipsUsed('reply');
+  }
+  window.addEventListener('resize', () => { if (tipEl && !tipPlace(tipEl, tipShownId)) tipHide(); });
+
+  // ---- 사용법 안내 창(메뉴 「사용법 안내…」): 소개 전부를 보이고 「보기」는 그 자리에 띄운다. 하루 개수에 세지 않는다(pick 을 거치지 않는다) ----
+  const tgEl = () => $('dlg-tips');
+  function tipsBlockedText(id) {
+    if (id === 'proj' && !(typeof lastPanels !== 'undefined' && lastPanels && Array.isArray(lastPanels.projects) && lastPanels.projects.length > 0)) return T('tipg.blocked.proj');
+    if (id === 'reply' && !tipTarget('reply')) return T('tipg.blocked.reply');
+    return '';
+  }
+  async function tipsGuideShow(id) {
+    closeModal(tgEl());
+    if (id === 'memfix') { try { await openMemory('list'); } catch (x) { /* 무시 */ } }
+    tipShow(id);
+  }
+  async function tipsGuideOpen() {
+    if (modalOpen()) return;
+    const st = await tipsLoad();
+    const list = $('tg-list'); list.replaceChildren();
+    for (const id of Lib.TIP_IDS) {
+      const seen = !!st.seen[id]; const why = tipsBlockedText(id);
+      const row = el('div', 'gd-row' + (id === 'memfix' ? ' sub' : ''));
+      const mk = el('span', 'gd-mk'); if (seen) mk.append(el('span', null, '✓')); else mk.append(el('i'));
+      mk.append(el('span', 'sr-only', T(seen ? 'tipg.seen' : 'tipg.unseen')));
+      const desc = why || T('tip.' + id + '.b');
+      const dd = el('span', 'gd-d', desc); dd.title = desc;
+      const tx = el('div', 'gd-tx'); tx.append(el('span', 'gd-n', T('tip.' + id + '.t')), dd);
+      const b = el('button', 'btn sm', T('tipg.show')); b.type = 'button'; b.disabled = why !== ''; b.addEventListener('click', () => tipsGuideShow(id));
+      row.append(mk, tx, b); list.append(row);
+    }
+    if (st.off) list.append(el('p', 'hint', T('tipg.off')));
+    tipHide();
+    openModal(tgEl(), $('tg-close'));
+  }
+  $('tg-close').addEventListener('click', () => closeModal(tgEl()));
+  async function tipsToggle() {
+    if (!tipsState) await tipsLoad();
+    let r; try { r = await window.maru.tipsSetOff(!tipsState.off); } catch (x) { r = null; }
+    if (r && r.ok === true) { tipsState.off = r.off === true; if (tipsState.off) tipHide(); }
+  }
+  const tipsMenuShown = () => !tipsState || tipsState.enabled;
