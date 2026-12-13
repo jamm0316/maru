@@ -1178,7 +1178,7 @@ t('trayMenuModel: ko·en 라벨 모델', () => {
   assert.deepStrictEqual(ko.filter((m) => m.type === 'workspace').map((m) => m.checked), [false, true, false]);
   assert.deepStrictEqual(ko.filter((m) => m.type === 'action').map((m) => m.id), ['show', 'new', 'settings', 'quit']);
   const en = L.trayMenuModel({ workspaces, activeId: 'a', todos: [], t: trE });
-  assert.deepStrictEqual(en.map((m) => m.label || ''), ['Working 1 · Needs you 1 · Exited 1', 'blog · Working', 'maru · Needs you', 'notes 2 · Exited', '', 'Show Window', 'New Workspace…', 'Settings…', 'Quit']);
+  assert.deepStrictEqual(en.map((m) => m.label || ''), ['Working 1 · Needs you 1 · Exited 1', 'blog · Working', 'maru · Needs you', 'notes 2 · Exited', '', 'Show Window', 'New Chat…', 'Settings…', 'Quit']);
   const empty = L.trayMenuModel({ workspaces: [], todos: undefined, t: trK });
   assert.deepStrictEqual(empty.map((m) => m.label || ''), ['열린 작업 공간 없음', '', '창 열기', '새 채팅…', '설정…', '종료']);
 });

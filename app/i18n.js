@@ -793,7 +793,7 @@ const en = {
   'past.err.invalid': "Can't open this conversation.", 'past.err.stale': 'The list changed. Close this window and open it again.', 'past.err.busy-ui': 'Close the other window and click again.',
   'past.err.max': 'All workspaces are in use. Close one and click again.', 'past.err.not-ready': "Can't start a session right now.",
   'past.err.dir': "Can't open this folder. Pick another one.", 'past.err.no-folder': "This conversation's folder is gone, so it can't be opened.", 'past.err.no-transcript': "This conversation's record is gone, so it can't be opened.",
-  'menu.workspace': 'Workspace', 'menu.newWs': 'New Workspace…', 'menu.closeWs': 'Close Workspace', 'menu.nextWs': 'Next Workspace', 'menu.prevWs': 'Previous Workspace', 'menu.gotoWs': 'Workspace {n}',
+  'menu.workspace': 'Workspace', 'menu.newWs': 'New Chat…', 'menu.closeWs': 'Close Workspace', 'menu.nextWs': 'Next Workspace', 'menu.prevWs': 'Previous Workspace', 'menu.gotoWs': 'Workspace {n}',
   'dlg.pick.title': 'Choose a folder to open as a workspace', 'dlg.pick.ok': 'Open',
   'dlg.max.title': 'You can open up to {n} workspaces', 'dlg.max.detail': 'Close one you are not using first.',
   'dlg.dir.title': "This folder can't be opened", 'dlg.dir.detail': 'Only existing folders owned by the current user can be opened.',
@@ -831,7 +831,7 @@ const en = {
   'day.sec.events': 'Events', 'day.events.loading': 'Reading…', 'day.events.fail': "Couldn't read events", 'day.events.perm': 'Calendar access is not allowed. In System Settings > Privacy & Security > Calendars, allow Maru.', 'day.events.none': 'No events',
   'day.sec.records': 'Records', 'day.notag': 'No tag', 'day.group.n': ['{n} item', '{n} items'], 'day.all.collapse': 'Collapse all', 'day.all.expand': 'Expand all', 'day.ev.cal': 'Calendar', 'day.ev.loc': 'Location', 'day.ev.notes': 'Notes', 'day.empty': 'Nothing recorded on this day.',
   'project.continue': 'Let\'s continue the "{title}" project. Start by sorting out what is left.',
-  'tray.none': 'No workspaces open', 'tray.tip': 'Maru', 'tray.open': 'Show Window', 'tray.new': 'New Workspace…', 'tray.settings': 'Settings…', 'tray.quit': 'Quit',
+  'tray.none': 'No workspaces open', 'tray.tip': 'Maru', 'tray.open': 'Show Window', 'tray.new': 'New Chat…', 'tray.settings': 'Settings…', 'tray.quit': 'Quit',
   // ---- child sessions (work handed off by Maru) ----
   'consent.title': 'Maru wants to open a new child session', 'consent.folder': 'Folder', 'consent.what': 'Project · title', 'consent.brief': 'Full brief', 'consent.go': "Pressing Open starts the session right away with this brief. That folder's own settings and hooks will run in it.",
   'consent.paste': "Pressing Open only places this brief in the input line; you must press Enter yourself to start. That folder's own settings and hooks will run in it.", 'consent.count': '{n} chars · {m} lines', 'consent.scroll': 'The brief continues below', 'consent.open': 'Open', 'consent.cancel': 'Cancel',
