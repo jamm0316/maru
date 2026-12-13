@@ -427,6 +427,18 @@ record_outcome() {
   if printf '%s|%s|%s|%s\n' "$(date +%s)" "$res" "$code" "$utl" > "$tmp" 2>/dev/null; then mv -f "$tmp" "$f" 2>/dev/null || rm -f "$tmp"; else rm -f "$tmp"; fi
   return 0
 }
+# reset_blocks <transcript>: 앱의 「처음부터 다시 시작」 시각($STATE/reset-at, epoch 초)보다 먼저 만들어진 대화 기록이면 0(회고하지 않는다)
+# 시각 파일이 없거나 읽을 수 없거나 기록의 생성 시각을 모르면 1(막지 않는다)
+reset_blocks() {
+  local f=$STATE/reset-at at birth
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  at=$(head -c 20 "$f" 2>/dev/null | tr -d '[:space:]')
+  [[ "$at" =~ ^[0-9]{9,11}$ ]] || return 1
+  birth=$(stat -f %B "$1" 2>/dev/null)
+  [[ "$birth" =~ ^[0-9]+$ ]] && [ "$birth" -gt 0 ] || birth=$(stat -c %W "$1" 2>/dev/null)
+  [[ "$birth" =~ ^[0-9]+$ ]] && [ "$birth" -gt 0 ] || return 1
+  [ "$birth" -lt "$at" ]
+}
 # last_outcome_is <이름> <결과> <코드>: 마지막 결과 파일이 그 결과·코드면 0
 last_outcome_is() {
   local f=$STATE/last.$1 line r c

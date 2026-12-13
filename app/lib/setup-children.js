@@ -785,6 +785,136 @@ function memoryFresh({ memories, probe }) {
   return probe === 'ok' && !!memories && Array.isArray(memories.items) && memories.items.length === 0 && (memories.skipped | 0) === 0 && memories.failed !== true;
 }
 
+// ---- 처음부터 다시 시작(초기화, app-shell R59): 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮긴다. 파일 쓰기는 main 이 한다 ----
+// 옮길 항목: 기억 폴더, data/profile.json, todos.txt, todo-done.txt, suggestions.txt, skill-proposals, squad-proposals. data/state·홈 설치본·연결·위젯·일정·프로젝트는 남긴다
+const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals']];
+// 휴지통 폴더 이름에 붙는 시각. 콜론은 Finder 에서 슬래시로 보이므로 쓰지 않는다
+function resetStamp(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + '.' + pad2(d.getMinutes()); }
+// 받침이 있으면 「을」, 없으면 「를」을 붙인다(한글이 아닌 끝 글자는 읽는 소리를 알 수 없으므로 「을(를)」)
+function koEulReul(s) {
+  const c = String(s).trim().slice(-1).charCodeAt(0);
+  if (!(c >= 0xAC00 && c <= 0xD7A3)) return s + '을(를)';
+  return s + ((c - 0xAC00) % 28 === 0 ? '를' : '을');
+}
+// 확인 창 본문의 {items}: 이름은 늘 넣고, 개수가 0인 항목은 뺀다. 한국어는 목적격 조사까지 붙인다
+function resetItemsText(lang, { mems, todos, props }) {
+  const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  if (lang === 'en') return ['your name', n(mems) ? 'memories (' + n(mems) + ')' : '', n(todos) ? 'to-dos (' + n(todos) + ')' : '', n(props) ? 'suggestions (' + n(props) + ')' : ''].filter(Boolean).join(', ');
+  return koEulReul(['이름', n(mems) ? '기억 ' + n(mems) + '개' : '', n(todos) ? '할 일 ' + n(todos) + '개' : '', n(props) ? '제안 ' + n(props) + '개' : ''].filter(Boolean).join(', '));
+}
+const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
+function resetLabel(lang, key) { const l = RESET_LABELS[key]; return l ? l[lang === 'en' ? 1 : 0] : String(key); }
+// 되돌리지 못한 항목의 줄: 「라벨: 원래 자리」(홈 폴더는 ~ 로 줄인다)
+function resetStuckLines(lang, plan, stuck, home) {
+  const short = (p) => (home && p.startsWith(home + '/') ? '~' + p.slice(home.length) : p);
+  return (plan.items || []).filter((it) => stuck.includes(it.key)).map((it) => resetLabel(lang, it.key) + ': ' + short(it.from));
+}
+// 막을 때 { ok: false, reason: 'no-root'|'dev' }. 패키지 앱은 관리형 홈에서만 한다. 개발 실행은 홈·기억 폴더·앱 데이터가 모두 임시 폴더 아래일 때만 한다
+function resetAllowed({ packaged, managed, root, claudeDir, userData, tmpRoots }) {
+  const path = require('path');
+  if (typeof root !== 'string' || !root) return { ok: false, reason: 'no-root' };
+  if (packaged) return { ok: true }; // 패키지 앱은 관리형 홈(~/.maru)과 개발 checkout 홈(~/maru) 모두 허용한다(사용자 결정 D-7)
+  const under = (p) => typeof p === 'string' && path.isAbsolute(p) && (tmpRoots || []).some((t) => typeof t === 'string' && t && (p === t || p.startsWith(t.endsWith(path.sep) ? t : t + path.sep)));
+  return managed && under(root) && under(claudeDir) && under(userData) ? { ok: true } : { ok: false, reason: 'dev' };
+}
+// -> { dir, items: [{ key, from, to }] }. exists(경로) 가 참인 것만 담는다. memDir 이 null 이면 기억 폴더는 뺀다
+function resetPlan({ memDir, dataDir, trashRoot, now, exists }) {
+  const path = require('path');
+  const dir = path.join(trashRoot, '마루 초기화 ' + resetStamp(now));
+  const items = [];
+  for (const [key, rel] of RESET_ITEMS) {
+    const from = key === 'memory' ? memDir : path.join(dataDir, rel);
+    if (!from || !exists(from)) continue;
+    items.push({ key, from, to: path.join(dir, key === 'memory' ? 'memory' : rel) });
+  }
+  return { dir, items };
+}
+// io = { mkdir(dir), rename(from, to), exists?(경로), rmdir?(dir) }(실패하면 던진다). mkdir 은 재귀 없이 새 폴더만 만든다(이미 있으면 EEXIST)
+// 휴지통 폴더를 만들고(이미 있으면 이름 뒤에 「 2」「 3」… 을 붙여 RESET_DIR_TRIES 번까지 다시 만든다) 하나씩 옮기며, 하나라도 실패하면 옮긴 것을 거꾸로 제자리에 돌려 놓는다
+// 옮기기 전마다 대상 경로가 없는지 본다(io.exists). 있으면 덮지 않고 EEXIST 실패로 되돌린다
+// 고른 폴더 이름은 plan.dir 과 plan.items[].to 에 다시 적는다(호출한 쪽이 실제 이름을 쓰게)
+// 모두 되돌린 실패(stuck 이 비었을 때)에는 만든 휴지통 폴더를 io.rmdir 로 지운다(비어 있을 때만 지워지는 rmdir)
+// after: 모두 옮긴 뒤에 부르는 함수(setup.json 쓰기). 던지거나 false 를 돌려주면 failed 'setup' 으로 보고 같이 되돌린다
+// -> { ok: true, moved: [key] } | { ok: false, failed: key, rolledBack: [key], stuck: [key] }(stuck: 되돌리지 못한 항목)
+const RESET_DIR_TRIES = 20;
+function resetRun(plan, io, after) {
+  const path = require('path');
+  const codeOf = (e) => (e && typeof e.code === 'string' && /^[A-Z0-9_]{2,20}$/.test(e.code) ? e.code : 'UNKNOWN');
+  const base = plan.dir; let made = false; let lastCode = 'UNKNOWN';
+  for (let n = 1; n <= RESET_DIR_TRIES && !made; n++) {
+    const dir = n === 1 ? base : base + ' ' + n;
+    try { io.mkdir(dir); made = true; plan.dir = dir; } catch (e) { lastCode = codeOf(e); if (lastCode !== 'EEXIST') break; }
+  }
+  if (!made) { plan.dir = base; return { ok: false, failed: 'trash', code: lastCode, rolledBack: [], stuck: [] }; }
+  if (plan.dir !== base) for (const it of plan.items) it.to = path.join(plan.dir, path.relative(base, it.to));
+  const moved = [];
+  const undo = (failed, code) => {
+    const rolledBack = []; const stuck = [];
+    for (const m of moved.slice().reverse()) { try { io.rename(m.to, m.from); rolledBack.push(m.key); } catch { stuck.push(m.key); } }
+    if (!stuck.length && typeof io.rmdir === 'function') { try { io.rmdir(plan.dir); } catch { /* 비어 있지 않거나 이미 없다 */ } }
+    return { ok: false, failed, code, rolledBack, stuck };
+  };
+  for (const it of plan.items) {
+    try {
+      if (typeof io.exists === 'function' && io.exists(it.to)) { const err = new Error('exists'); err.code = 'EEXIST'; throw err; }
+      io.rename(it.from, it.to); moved.push(it);
+    } catch (e) { return undo(it.key, codeOf(e)); }
+  }
+  if (typeof after === 'function') { let good = false; let code = 'UNKNOWN'; try { good = after() !== false; } catch (e) { good = false; code = codeOf(e); } if (!good) return undo('setup', code); }
+  return { ok: true, moved: moved.map((m) => m.key) };
+}
+// 첫 만남 표시(metAt·dismissedAt)만 비운다. homeAt·connect·doneAt 은 남긴다(homeAt 을 비우면 홈을 다시 깔고 한 번 더 다시 시작한다)
+function resetSetupState(st) { const b = st || defaultSetupState(); return { ...b, metAt: null, dismissedAt: null }; }
+// 초기화 시각 파일(data/state/reset-at)의 내용: epoch 초 한 줄. scripts/lib.sh reset_blocks 가 읽는다
+function resetAtText(ms) { return Math.ceil(ms / 1000) + '\n'; } // 올림: 초기화 직전 같은 초에 만든 대화도 이전으로 친다
+// 회고가 이 대화를 건너뛰는가: 대화 기록이 초기화 시각보다 먼저 만들어졌으면 참(scripts/lib.sh reset_blocks 와 같은 판정)
+function resetBlocksReflect({ resetAtSec, startedAtSec }) {
+  return Number.isFinite(resetAtSec) && resetAtSec > 0 && Number.isFinite(startedAtSec) && startedAtSec > 0 && startedAtSec < resetAtSec;
+}
+// 앱을 다시 켤 때 이어 열기 결정(decideRestore 의 결과)에서, 초기화 이전에 만든 대화 기록의 세션을 새로 시작으로 바꾼다(옛 기억이 담긴 맥락이 돌아오지 않게)
+// 이어 열기(sid)와 「원래 세션 열기」 포인터(prev) 둘 다 본다. birthSecOf(sid, cwd) 는 대화 기록 파일의 생성 시각(초). 모르면 막지 않는다
+function resetBlocksRestore(decisions, entries, { resetAtSec, birthSecOf }) {
+  if (!Array.isArray(decisions)) return [];
+  if (!(Number.isFinite(resetAtSec) && resetAtSec > 0) || typeof birthSecOf !== 'function') return decisions;
+  return decisions.map((d, i) => {
+    const sid = d && (d.action === 'resume' ? d.sid : d.prev);
+    if (!sid) return d;
+    let born = NaN; try { born = birthSecOf(sid, entries && entries[i] ? entries[i].cwd : ''); } catch { born = NaN; }
+    return resetBlocksReflect({ resetAtSec, startedAtSec: born }) ? { action: 'fresh', prev: null, reason: 'reset' } : d;
+  });
+}
+// ---- 초기화 중 기억 쓰기 잠금: scripts/lib.sh acquire_lock 과 같은 경로($STATE/lock.d)·같은 오래된 잠금 규칙. 기다리지 않고 한 번에 정한다
+// 오래된 잠금 = (2시간 넘음) 또는 (pid 가 죽음) 또는 (pid 없이 1분 넘은 빈 잠금). 오래된 잠금은 고유 이름으로 옮긴 뒤 지운다
+// io = { mkdir(dir), writePid(dir, pid), readPid(dir) -> 글, ageMin(dir) -> 분, alive(pid) -> 참·거짓, rename(a, b), rmrf(p), rand() }
+// -> { ok: true } | { ok: false, reason: 'held'|'error' }
+function resetLockTry({ lockDir, pid, io }) {
+  for (let pass = 0; pass < 5; pass++) {
+    let made = false;
+    try { io.mkdir(lockDir); made = true; io.writePid(lockDir, pid); return { ok: true }; } catch (e) {
+      if (made) { try { io.rmrf(lockDir); } catch { /* 무시 */ } return { ok: false, reason: 'error' }; } // pid 를 못 쓴 빈 잠금을 남기지 않는다
+      if (!(e && e.code === 'EEXIST')) return { ok: false, reason: 'error' };
+    }
+    let opid = ''; try { opid = String(io.readPid(lockDir) || '').trim(); } catch { opid = ''; }
+    let age = 0; try { age = io.ageMin(lockDir); } catch { continue; } // 그 사이 풀렸으면 다시 시도(lib.sh 와 같게)
+    let stale = false;
+    if (age > 120) stale = true;
+    else if (opid) stale = !/^\d+$/.test(opid) || !io.alive(Number(opid));
+    else if (age > 1) stale = true;
+    if (!stale) return { ok: false, reason: 'held' };
+    const d = lockDir + '.stale.' + pid + '.' + io.rand();
+    try { io.rename(lockDir, d); } catch { continue; }
+    let dpid = ''; let dage = 0; try { dpid = String(io.readPid(d) || '').trim(); dage = io.ageMin(d); } catch { dpid = ''; }
+    if (dpid === opid || dage > 120) { try { io.rmrf(d); } catch { /* 무시 */ } } else { try { io.rename(d, lockDir); } catch { try { io.rmrf(d); } catch { /* 무시 */ } } }
+  }
+  return { ok: false, reason: 'held' };
+}
+// 내가 쥔 잠금만 푼다(pid 가 내 것일 때)
+function resetLockRelease({ lockDir, pid, io }) {
+  let opid = ''; try { opid = String(io.readPid(lockDir) || '').trim(); } catch { return false; }
+  if (opid !== String(pid)) return false;
+  try { io.rmrf(lockDir); return true; } catch { return false; }
+}
+
 // ======== 하위 세션: 마루가 다른 폴더의 세션을 열어 일을 맡긴다 ========
 // 요청 파일(<ROOT>/data/state/app/requests/<epoch-ms>-<8hex>.json)은 신뢰하지 않는 입력이다. 인증(mac)·판정·동의·예산·프롬프트 전달·보고 표시를 순수 함수(+주입한 fs)로 둔다.
 const CHILD_MAX = Infinity; // 동시에 열려 있는 하위 세션 개수 상한 없음(남발은 아래 분·일 한도와 확인 창이 막는다)
@@ -1405,6 +1535,7 @@ const api = {
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,
+  koEulReul, resetItemsText, resetLabel, resetStuckLines, resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect, resetBlocksRestore, resetLockTry, resetLockRelease,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
