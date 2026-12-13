@@ -650,7 +650,7 @@ function buildMenu() {
     { label: tr('set.title'), submenu: [{
       label: tr('menu.openSettings'), accelerator: 'CmdOrCtrl+,',
       click: () => { sendToRenderer('ui:open-settings'); },
-    }, ...(ROOT ? [{ label: tr('menu.firstMeeting'), click: () => { sendToRenderer('ui:meet'); } }] : [])] },
+    }, ...(ROOT ? [{ label: tr('menu.reset'), click: () => { sendToRenderer('ui:reset'); } }] : [])] },
     { role: 'window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
   ]));
 }

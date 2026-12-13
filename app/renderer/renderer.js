@@ -91,7 +91,7 @@
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
-    if (profile) m.append(item(T('menu.firstMeeting'), 'menuitem', startMeet));
+    if (profile) m.append(item(T('menu.reset'), 'menuitem', startReset));
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.upgrade'), 'menuitem', () => openUpdate('menu')));
@@ -1195,7 +1195,17 @@
   }
   $('meet-start').addEventListener('click', startMeet);
   $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
-  window.maru.onMeet(() => { if (profile && !su.open) startMeet(); });
+  let resetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게(main 의 resetBusy 와 함께)
+  async function startReset() { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다
+    if (modalOpen() || resetPending) return;
+    resetPending = true;
+    let r = null; try { r = await window.maru.resetStart(); } catch (e) { r = null; } finally { resetPending = false; }
+    if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } flashNote(T('reset.note.go')); return; }
+    const reason = r && r.reason;
+    if (reason === 'cancel' || reason === 'busy' || reason === 'invalid') return;
+    flashNote(T(reason === 'dev' ? 'reset.note.dev' : reason === 'no-root' ? 'reset.note.no-root' : 'reset.note.fail'));
+  }
+  window.maru.onReset(() => { if (profile && !su.open) startReset(); });
 
   // ---- 시작 ----
   // ---- 예약: 왼쪽 열 카드와 가운데 상세. 바깥에서 온 글(공고 제목·근거·오류)은 textContent 로만, 링크는 main 이 다시 검사해 연다 ----

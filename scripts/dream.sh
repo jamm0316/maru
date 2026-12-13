@@ -66,6 +66,7 @@ while IFS= read -r f; do
   found=$((found+1))
   sid=$(basename "$f" .jsonl)
   if ! [[ "$sid" =~ ^[0-9a-fA-F-]{36}$ ]]; then skipped=$((skipped+1)); continue; fi
+  if reset_blocks "$f"; then skipped=$((skipped+1)); continue; fi   # 앱의 「처음부터 다시 시작」 이전 대화는 회고하지 않는다(lib.sh reset_blocks)
   total=$(wc -l < "$f" | tr -d ' ')
   done_l=$(cat "$STATE/$sid.lines" 2>/dev/null); [[ "$done_l" =~ ^[0-9]+$ ]] || done_l=0
   done_s=$(cat "$STATE/$sid.swept" 2>/dev/null); [[ "$done_s" =~ ^[0-9]+$ ]] || done_s=0

@@ -888,6 +888,50 @@ ipcMain.handle('meet:start', async (e, id) => {
     return { ok: true };
   } finally { meetBusy = false; }
 });
+let resetBusy = false; // 확인 창·옮기기가 진행 중이면 두 번째 요청은 무시
+const resetTrashRoot = () => (!app.isPackaged && process.env.MARU_APP_TRASH && path.isAbsolute(process.env.MARU_APP_TRASH) ? process.env.MARU_APP_TRASH : path.join(os.homedir(), '.Trash')); // 개발 실행의 시험용 휴지통 위치
+const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+const dirCount = (d) => { try { return fs.readdirSync(d).filter((n) => !n.startsWith('.')).length; } catch { return 0; } };
+// @MX:ANCHOR [shell-reset-start] 「처음부터 다시 시작」: 확인 1번 → 휴지통 폴더로 옮기기(실패하면 되돌리기) → setup.json 두 칸 비우기 → 앱 다시 시작
+// @MX:SPEC docs/specs/app-reset.md
+// @MX:WARN 옮기기는 data/ 와 기억 폴더의 사용자 파일을 건드린다. 확인 창 없이, 휴지통 이동 말고 지우기로, 실패 때 되돌리기 없이 바꾸지 않는다
+// @MX:REASON 기억·이름은 되살릴 길이 휴지통뿐이다. 시험은 임시 폴더(MARU_APP_USERDATA, MARU_APP_MANAGED_HOME, CLAUDE_CONFIG_DIR, MARU_APP_TRASH)만 쓴다
+ipcMain.handle('reset:start', async (e) => {
+  if (!SYS.fromMain(e) || !ROOT || SETUP_FAKE || TEST_UI || SMOKE) return { ok: false, reason: 'invalid' };
+  if (resetBusy || meetBusy || homeBusy) return { ok: false, reason: 'busy' };
+  resetBusy = true; let keepBusy = false;
+  try {
+    const tmp = [os.tmpdir(), '/tmp', '/private/tmp'].map(realOr);
+    const allow = L.resetAllowed({ packaged: app.isPackaged, managed: MANAGED, root: realOr(ROOT), claudeDir: realOr(SYS.claudeDir()), userData: realOr(app.getPath('userData')), tmpRoots: tmp });
+    if (!allow.ok) return { ok: false, reason: allow.reason };
+    const dataDir = path.join(ROOT, 'data');
+    const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
+    const mkPlan = () => L.resetPlan({ memDir: ST.memDir(), dataDir, trashRoot: resetTrashRoot(), now: new Date(), exists });
+    let mems = 0; try { mems = (await memListCache.get()).items.length; } catch { mems = 0; }
+    const todos = S.cache && Array.isArray(S.cache.todos) ? S.cache.todos.length : 0;
+    const props = dirCount(path.join(dataDir, 'skill-proposals')) + dirCount(path.join(dataDir, 'squad-proposals'));
+    const ans = await WS.box({ type: 'warning', buttons: [WS.tr('common.cancel'), WS.tr('reset.ok')], defaultId: 0, cancelId: 0, noLink: true, message: WS.tr('reset.title'), detail: WS.tr('reset.detail', { mems, todos, props, time: L.resetStamp(new Date()) }) });
+    if (ans.response !== 1) return { ok: false, reason: 'cancel' };
+    const plan = mkPlan(); // 확인 창이 떠 있던 동안 바뀐 것을 반영한다
+    const sfile = path.join(dataDir, 'setup.json');
+    const stateDir = path.join(dataDir, 'state'); const rfile = path.join(stateDir, 'reset-at');
+    let prevAt = null; try { prevAt = fs.readFileSync(rfile, 'utf8'); } catch { prevAt = null; }
+    const restoreAt = () => { try { if (prevAt === null) fs.rmSync(rfile, { force: true }); else fs.writeFileSync(rfile, prevAt); } catch { /* 무시 */ } };
+    const io = { mkdir: (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), rename: (a, b) => fs.renameSync(a, b) };
+    try { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(rfile, L.resetAtText(Date.now())); } catch { restoreAt(); return { ok: false, reason: 'fail', failed: 'state' }; } // 회고가 이전 대화를 건너뛰는 기준 시각. 이것이 없으면 옮기지 않는다
+    const prev = L.loadSetupState(sfile) || L.deriveSetupState({ marker: L.readMarker(ROOT), profile: S.profile }) || L.defaultSetupState();
+    const r =L.resetRun(plan, io, () => L.saveSetupState(sfile, L.resetSetupState(prev)));
+    if (!r.ok) {
+      restoreAt();
+      const failed = r.failed === 'trash' ? WS.tr('reset.item.trash') : r.failed === 'setup' ? 'setup.json' : r.failed;
+      await WS.box({ type: 'error', buttons: [WS.tr('common.confirm')], noLink: true, message: WS.tr('reset.fail.title'), detail: WS.tr('reset.fail.detail', { item: failed, result: r.stuck.length ? WS.tr('reset.fail.stuck', { items: r.stuck.join(', ') }) : WS.tr('reset.fail.back') }) });
+      return { ok: false, reason: 'fail', failed: r.failed };
+    }
+    keepBusy = true; // 앱이 다시 시작될 때까지 다른 요청을 받지 않는다
+    setTimeout(() => { S.quitting = true; WS.cleanup(); app.relaunch(); app.exit(0); }, 600);
+    return { ok: true, relaunch: true };
+  } finally { if (!keepBusy) resetBusy = false; }
+});
 ipcMain.handle('profile:get', (e) => (SYS.fromMain(e) ? {
   colPos: !app.isPackaged && ['L', 'C', 'R'].includes(process.env.MARU_APP_COLPOS) ? process.env.MARU_APP_COLPOS : null, cols: DEV_COLS, colsStore: !SMOKE && !TEST_UI && !TEST_FX && !DEV_COLS, uiUnsorted: !app.isPackaged && process.env.MARU_APP_UNSORTED === 'open', uiDoneOpen: !app.isPackaged && process.env.MARU_APP_DONE === 'open', uiDay: FAKE_DAY ? fakeDayStr(FAKE_DAY_OFF) : null, uiDayOpen: FAKE_DAY && !app.isPackaged && process.env.MARU_APP_DAY_OPEN === '1',
   homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)

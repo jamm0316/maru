@@ -785,6 +785,57 @@ function memoryFresh({ memories, probe }) {
   return probe === 'ok' && !!memories && Array.isArray(memories.items) && memories.items.length === 0 && (memories.skipped | 0) === 0 && memories.failed !== true;
 }
 
+// ---- 처음부터 다시 시작(초기화, app-shell R59): 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮긴다. 파일 쓰기는 main 이 한다 ----
+// 옮길 항목: 기억 폴더, data/profile.json, todos.txt, todo-done.txt, suggestions.txt, skill-proposals, squad-proposals. data/state·홈 설치본·연결·위젯·일정·프로젝트는 남긴다
+const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals']];
+// 휴지통 폴더 이름에 붙는 시각. 콜론은 Finder 에서 슬래시로 보이므로 쓰지 않는다
+function resetStamp(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + '.' + pad2(d.getMinutes()) + '.' + pad2(d.getSeconds()); }
+// 막을 때 { ok: false, reason: 'no-root'|'dev' }. 패키지 앱은 관리형 홈에서만 한다. 개발 실행은 홈·기억 폴더·앱 데이터가 모두 임시 폴더 아래일 때만 한다
+function resetAllowed({ packaged, managed, root, claudeDir, userData, tmpRoots }) {
+  const path = require('path');
+  if (typeof root !== 'string' || !root) return { ok: false, reason: 'no-root' };
+  if (packaged) return managed ? { ok: true } : { ok: false, reason: 'dev' };
+  const under = (p) => typeof p === 'string' && path.isAbsolute(p) && (tmpRoots || []).some((t) => typeof t === 'string' && t && (p === t || p.startsWith(t.endsWith(path.sep) ? t : t + path.sep)));
+  return managed && under(root) && under(claudeDir) && under(userData) ? { ok: true } : { ok: false, reason: 'dev' };
+}
+// -> { dir, items: [{ key, from, to }] }. exists(경로) 가 참인 것만 담는다. memDir 이 null 이면 기억 폴더는 뺀다
+function resetPlan({ memDir, dataDir, trashRoot, now, exists }) {
+  const path = require('path');
+  const dir = path.join(trashRoot, '마루 초기화 ' + resetStamp(now));
+  const items = [];
+  for (const [key, rel] of RESET_ITEMS) {
+    const from = key === 'memory' ? memDir : path.join(dataDir, rel);
+    if (!from || !exists(from)) continue;
+    items.push({ key, from, to: path.join(dir, key === 'memory' ? 'memory' : rel) });
+  }
+  return { dir, items };
+}
+// io = { mkdir(dir), rename(from, to) }(실패하면 던진다). 휴지통 폴더를 만들고 하나씩 옮기며, 하나라도 실패하면 옮긴 것을 거꾸로 제자리에 돌려 놓는다
+// after: 모두 옮긴 뒤에 부르는 함수(setup.json 쓰기). 던지거나 false 를 돌려주면 failed 'setup' 으로 보고 같이 되돌린다
+// -> { ok: true, moved: [key] } | { ok: false, failed: key, rolledBack: [key], stuck: [key] }(stuck: 되돌리지 못한 항목)
+function resetRun(plan, io, after) {
+  try { io.mkdir(plan.dir); } catch { return { ok: false, failed: 'trash', rolledBack: [], stuck: [] }; }
+  const moved = [];
+  const undo = (failed) => {
+    const rolledBack = []; const stuck = [];
+    for (const m of moved.slice().reverse()) { try { io.rename(m.to, m.from); rolledBack.push(m.key); } catch { stuck.push(m.key); } }
+    return { ok: false, failed, rolledBack, stuck };
+  };
+  for (const it of plan.items) {
+    try { io.rename(it.from, it.to); moved.push(it); } catch { return undo(it.key); }
+  }
+  if (typeof after === 'function') { let good = false; try { good = after() !== false; } catch { good = false; } if (!good) return undo('setup'); }
+  return { ok: true, moved: moved.map((m) => m.key) };
+}
+// 첫 만남 표시(metAt·dismissedAt)만 비운다. homeAt·connect·doneAt 은 남긴다(homeAt 을 비우면 홈을 다시 깔고 한 번 더 다시 시작한다)
+function resetSetupState(st) { const b = st || defaultSetupState(); return { ...b, metAt: null, dismissedAt: null }; }
+// 초기화 시각 파일(data/state/reset-at)의 내용: epoch 초 한 줄. scripts/lib.sh reset_blocks 가 읽는다
+function resetAtText(ms) { return Math.floor(ms / 1000) + '\n'; }
+// 회고가 이 대화를 건너뛰는가: 대화 기록이 초기화 시각보다 먼저 만들어졌으면 참(scripts/lib.sh reset_blocks 와 같은 판정)
+function resetBlocksReflect({ resetAtSec, startedAtSec }) {
+  return Number.isFinite(resetAtSec) && resetAtSec > 0 && Number.isFinite(startedAtSec) && startedAtSec > 0 && startedAtSec < resetAtSec;
+}
+
 // ======== 하위 세션: 마루가 다른 폴더의 세션을 열어 일을 맡긴다 ========
 // 요청 파일(<ROOT>/data/state/app/requests/<epoch-ms>-<8hex>.json)은 신뢰하지 않는 입력이다. 인증(mac)·판정·동의·예산·프롬프트 전달·보고 표시를 순수 함수(+주입한 fs)로 둔다.
 const CHILD_MAX = Infinity; // 동시에 열려 있는 하위 세션 개수 상한 없음(남발은 아래 분·일 한도와 확인 창이 막는다)
@@ -1405,6 +1456,7 @@ const api = {
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,
+  resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

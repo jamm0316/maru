@@ -60,6 +60,7 @@ if [ "${1:-}" != "--run" ]; then
   rtp=$(resolve_tp "$tp"); rrc=$?
   if [ $rrc -eq 2 ]; then env_fail "[${sid:0:8}] python3 실행 실패로 transcript 경로를 확인하지 못함"; exit 0; fi
   if [ $rrc -ne 0 ]; then log "[${sid:0:8}] transcript_path 부적합 — 무시"; exit 0; fi
+  if reset_blocks "$rtp"; then log "[${sid:0:8}] 처음부터 다시 시작 이전 대화 — 회고하지 않음"; exit 0; fi
   nohup bash "$0" --run "$rtp" "$sid" >> "$LOG" 2>&1 </dev/null &
   exit 0
 fi
@@ -74,6 +75,7 @@ OUTCOME_TAG="[$short] "
 tp=$(resolve_tp "$2"); rrc=$?
 if [ $rrc -eq 2 ]; then env_fail "[$short] python3 실행 실패로 transcript 경로를 확인하지 못함 — 재시도 대상"; exit 11; fi
 [ $rrc -eq 0 ] || { log "[$short] transcript 부적합(projects/ 밖이거나 일반 파일 아님)"; record_outcome reflect skip other; exit 10; }
+if reset_blocks "$tp"; then log "[$short] 처음부터 다시 시작 이전 대화 — 회고하지 않음"; record_outcome reflect skip reset; exit 10; fi
 # 세션별 백오프: 연속 실패 2회째부터 다음 시도를 미룬다(lib.sh backoff_*). PreCompact 는 막지 않는다.
 bypass=""; { [ -n "${MARU_TICK_PRECOMPACT:-}" ] || [ -n "${MARU_SWEEP:-}" ]; } && bypass=1
 if [ -z "$bypass" ] && bo=$(backoff_until "$sid"); then
