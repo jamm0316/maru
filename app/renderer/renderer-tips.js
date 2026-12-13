@@ -66,7 +66,7 @@
   }
   // 「알겠어요」: 본 것으로 적고 닫는다 / 「다음에」: 닫기만 한다(보인 횟수는 띄울 때 이미 적었다)
   function tipOkClick() { const id = tipShownId; tipHide(); if (id) window.maru.tipsOk(id).catch(() => { /* 무시 */ }); }
-  function tipShow(id) {
+  function featTipShow(id) {
     if (!TIP_CFG[id]) return false;
     tipHide();
     const t = el('div', 'tip feat');
@@ -123,7 +123,7 @@
       if (!tipsState) await tipsLoad();
       if (!tipsState.enabled || tipsState.off) return;
       let r = null; try { r = await window.maru.tipsPick(tipsFacts(), tipsBlockers()); } catch (x) { r = null; }
-      if (r && typeof r.id === 'string') tipShow(r.id);
+      if (r && typeof r.id === 'string') featTipShow(r.id);
     } finally { tipBusy = false; }
   }
   // 그 기능을 썼다: 그 소개가 떠 있으면 닫고 본 것으로 적는다. 아니면 쓴 기능으로만 적는다(조건을 채울 때 소개 없이 본 것이 된다)
@@ -149,7 +149,7 @@
   async function tipsGuideShow(id) {
     closeModal(tgEl());
     if (id === 'memfix') { try { await openMemory('list'); } catch (x) { /* 무시 */ } }
-    tipShow(id);
+    featTipShow(id);
   }
   async function tipsGuideOpen() {
     if (modalOpen()) return;
