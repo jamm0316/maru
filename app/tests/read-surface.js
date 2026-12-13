@@ -164,9 +164,10 @@ t('입력 출처: touched 문구는 출처에 따라 나뉘고 판정은 출처�
   for (const s of ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub', 'read', 'user', 'boot']) assert.ok(main.includes("markIn(w, '" + s + "')") || new RegExp("TUI\\.write\\(w, [^\\n]*?, '" + s + "'(?:, term)?\\)").test(main), '출처 ' + s);
   assert.ok(!/ptyInSrc/.test(L.readCanSend.toString()) && !/ptyInSrc|\bsrc\b/.test(srcText('main.js').slice(main.indexOf('function readCtxOf('), main.indexOf('function readCtxOf(') + 2500).replace(/\/\/.*/g, '').replace(/Src/g, '')), '출처는 판정 입력에 들어가지 않는다');
 });
-t('첫 만남 시작 성공: 터미널을 열고 포커스, 안내 문구는 터미널 입력줄', () => {
+t('첫 만남 입구(1.6.3): 「나를 소개하기」는 첫 만남 창을 열고, 창의 「마루에게 보내기」가 평소의 보내기 길(readSend)로 보낸다. 예전 채우기 문구는 남아 있다', () => {
   const rd = srcText('renderer/renderer.js'); const I = require('../i18n.js');
-  assert.ok(/if \(r && r\.ok\) \{ flashNote\(T\('meet\.note\.ok'\)\); refreshMeet\(\); termOpenFocus\(\); return; \}/.test(rd));
+  assert.ok(/\$\('meet-start'\)\.addEventListener\('click', \(\) => openMeet\(\)\)/.test(rd) && !/async function startMeet\b/.test(rd));
+  assert.ok(/window\.maru\.readSend\(activeId, text\)/.test(rd) && /Lib\.meetPrompt\(mt\.ans, T, /.test(rd));
   assert.ok(/function termOpenFocus\(\) \{ if \(readTermFolded\) readExpandTerm\(\); else focusTerm\(\); \}/.test(rd));
   assert.strictEqual(I.STR.ko['meet.note.ok'], '터미널 입력줄에 "/first-meeting" 을 채웠습니다. 터미널에서 Enter 를 누르면 시작해요.');
   assert.ok(I.STR.en['meet.note.ok'].includes('terminal input line') && /터미널 입력줄/.test(I.STR.ko['meet.confirm.detail']) && I.STR.en['meet.confirm.detail'].includes('terminal input line'));

@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 메인 프로세스 조각: 자식 프로세스, 설정 점검, install.sh, 캘린더, 업그레이드, 공통 IPC, 답변 속 경로 열기, 파일 끼워 넣기, 원격 제어. main.js 가 읽어 들인다(app/main/)
 // @MX:SPEC docs/specs/app-shell.md
-const { app, ipcMain, systemPreferences, shell, dialog } = require('electron');
+const { app, ipcMain, systemPreferences, shell, dialog, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -258,7 +258,8 @@ let installPreviewHash = null; // 미리보기 때 install.sh 의 sha256
 let installPreviewCount = 0;
 const hashInstall = () => { try { return crypto.createHash('sha256').update(fs.readFileSync(installSh())).digest('hex'); } catch { return null; } };
 let installBusy = false;
-const installEnv = async () => { await resolveClaude(); return { ...childEnv(true), MARU_LANG: WS.curLang(), MARU_HOME: ROOT }; }; // install.sh 에 언어와 홈을 알린다(claude 폴더가 PATH 맨 앞)
+// install.sh 에 언어와 홈을 알린다(claude 폴더가 PATH 맨 앞). MARU_CLAUDE_THEME 은 Claude Code 화면 테마(theme 키)가 비어 있을 때만 쓰는 기본값으로, 앱 화면이 어두우면 dark 아니면 light 다
+const installEnv = async () => { await resolveClaude(); return { ...childEnv(true), MARU_LANG: WS.curLang(), MARU_HOME: ROOT, MARU_CLAUDE_THEME: nativeTheme.shouldUseDarkColors ? 'dark' : 'light' }; };
 const installSh = () => (ROOT ? path.join(ROOT, 'install.sh') : null);
 async function previewInstall() {
   if (!ROOT || !isFileSafe(installSh())) return { ok: false, reason: 'noInstall' };

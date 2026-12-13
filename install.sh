@@ -81,6 +81,13 @@ say "$(T "SessionEnd 훅 등록 (~/.claude/settings.json)" "Registering the Sess
 "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --command "bash \"$MARU_HOME/scripts/reflect.sh\"" \
   --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 등록 실패" "SessionEnd hook registration failed")"
 
+# 앱(첫 설정)이 MARU_CLAUDE_THEME 을 줄 때만: Claude Code 첫 실행의 테마 고르기 화면을 건너뛰도록 theme 키를 기본값으로 적는다. 이미 값이 있으면 건드리지 않는다
+if [ -n "${MARU_CLAUDE_THEME:-}" ]; then
+  say "$(T "Claude Code 화면 테마 기본값 (~/.claude/settings.json, 비어 있을 때만)" "Claude Code screen theme default (~/.claude/settings.json, only when empty)")"
+  "${CFG[@]}" theme-default --settings "$CLAUDE_DIR/settings.json" --theme "$MARU_CLAUDE_THEME" \
+    --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "화면 테마 기본값 설정 실패" "Setting the screen theme default failed")"
+fi
+
 say "$(T "일지 훅 등록: SessionStart(최근 일지 로드) · Stop/PreCompact(세션 도중 일지)" "Registering journal hooks: SessionStart (load recent journal) · Stop/PreCompact (mid-session journal)")"
 # @MX:ANCHOR [cli-hooks-register] 일지 훅 3개(SessionStart·Stop·PreCompact)를 등록한다
 # @MX:SPEC docs/specs/cli-install.md

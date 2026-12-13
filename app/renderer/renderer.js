@@ -3,7 +3,7 @@
 // @MX:SPEC docs/specs/reading-view.md
   // ---- 언어 전환(즉시, 저장은 프로필이 있을 때만) ----
   function relabel() {
-    applyStatic();
+    applyStatic(); onboardRelabel();
     if (lastPanels) renderStatic(lastPanels);
     wsKey = null; renderWs();
     if (readCurOn) { readRender(); renderReadStatus(); } // 읽기 화면의 안내 문구도 새 언어로
@@ -77,6 +77,7 @@
     // 묶음(구분선으로만 가른다, user-menu R1): 설정 마무리 · 이름 / 언어 / 화면 / 화면 줄들 / 연결과 관리 / 업데이트
     if (suUnfinished) { m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false))); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); }
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
+    if (profile && !meetMet) m.append(item(T('menu.meet'), 'menuitem', () => openMeet())); // 첫 만남 창으로 답을 보낸 적이 없을 때만(나중에 눌렀어도 여기서 다시 연다)
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     const g = el('div', 'grp'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', T('menu.language'));
     g.append(el('div', 'mlabel', T('menu.language')));
@@ -280,7 +281,8 @@
     profile = res.profile; lang = profile.lang;
     relabel();
     refreshMeet(); /* 이름을 저장하면 첫 만남 띠 판정을 바로 다시 한다(30초 주기를 기다리지 않게) */
-    if (nameMode === 'onboard' && showWelcome(profile.name)) return; // 닫기는 환영 단계의 단추·Enter·Esc 가 한다
+    if (nameMode === 'onboard' && homeManaged) { closeModal($('dlg-name')); openMeet(); return; } // 마루 폴더가 이미 있는데 프로필이 없던 시작(처음부터 다시 시작 뒤): 환영은 첫 만남 창을 보낸 뒤에 뜬다
+    if (nameMode === 'onboard' && showWelcome(profile.name)) return; // 닫기는 환영 단계의 단추·Enter·Esc 가 한다(마루 폴더가 없는 개발 저장소)
     closeModal($('dlg-name'));
   }
   $('name-ok').addEventListener('click', submitName);
@@ -1136,166 +1138,16 @@
   $('mem-open').addEventListener('click', () => openMemory('list'));
 
   // ---- 첫 설정(덮개) ----
-  const SU_STEPS = ['lang', 'prereq', 'home', 'connect', 'done'];
-  const su = { blocked: null, open: false, step: 'lang', name: '', prereq: null, checking: false, busy: false, err: '', later: false, fake: false, authOk: null, termBusy: false, termLock: false, termHint: false, auto: false, lastAt: 0 };
   let suUnfinished = false;
   let homeManaged = false; let homeNotice = null; let resetNote = null;
-  function suOpen(step, fake, blocked) {
-    su.open = true; su.step = step; su.err = ''; su.busy = false; su.later = false; su.fake = !!fake; su.blocked = blocked || null;
-    if (!su.name && profile) su.name = profile.name;
-    $('setup').hidden = false; $('root-missing').hidden = true; $('meet-banner').hidden = true;
-    syncModalState();
-    renderSetup(true);
-    if (step === 'prereq') suCheck(); else if (step === 'done') suAuth();
-  }
-  function suClose() { su.open = false; $('setup').hidden = true; syncModalState(); focusTerm(); refreshMeet(); }
-  function suGo(step) { su.step = step; su.err = ''; su.termHint = false; renderSetup(true); if (step === 'prereq') suCheck(); else if (step === 'done') suAuth(); }
-  // 마지막 단계: 로그인 상태를 다시 읽어(앱이 다시 시작돼 이전 점검 결과가 없다) 로그인 전이면 그렇게 말한다
-  async function suAuth() {
-    su.authOk = null; let r = null; try { r = await window.maru.setupPrereqs(); } catch (e) { r = null; }
-    const a = r && Array.isArray(r.list) ? r.list.find((x) => x.id === 'auth') : null; su.authOk = a && a.status === 'ok' ? true : a && a.status === 'need' ? false : null; // 읽지 못한 것(unknown)은 안내하지 않는다
-    if (su.step === 'done' && su.open) renderSetup(false);
-  }
-  // auto: 창으로 돌아왔을 때의 자동 재확인. 목록을 비우지 않고(깜박임 없이) 결과만 바꾼다
-  async function suCheck(auto, force) {
-    su.checking = true; su.auto = auto === true; su.lastAt = Date.now(); su.err = '';
-    if (!su.auto) su.prereq = null;
-    renderSetup(false);
-    let r = null; try { r = await window.maru.setupPrereqs(force === true); } catch (e) { r = null; }
-    su.checking = false; su.termLock = false; su.lastAt = Date.now(); // 결과가 오면 터미널 단추를 다시 쓸 수 있다
-    if (r && Array.isArray(r.list)) { su.prereq = r; su.err = ''; } else if (!su.auto) { su.prereq = null; su.err = T('su.prereq.failed'); }
-    su.auto = false;
-    if (su.step === 'prereq') renderSetup(false);
-  }
-  // 터미널 단추: main 이 명령을 정하고 확인 창에서 보여 준다(렌더러는 종류만 보낸다)
-  async function suTerm(kind) {
-    if (su.termBusy || su.termLock) return;
-    if (su.fake) { su.err = T('setup.term.err.invalid'); renderSetup(false); return; }
-    su.termBusy = true; su.err = ''; renderSetup(false);
-    let r = null; try { r = await window.maru.setupTerminal(kind, lang); } catch (e) { r = null; }
-    su.termBusy = false; su.lastAt = Date.now(); // 확인 창을 닫고 돌아온 포커스로 바로 다시 확인하지 않게
-    const reason = r && r.reason;
-    if (r && r.ok) { su.termHint = true; su.termLock = true; } // 다음 확인 결과가 올 때까지 두 번째 터미널을 열지 못하게
-    else if (reason !== 'cancelled') su.err = T(['invalid', 'prereq', 'write', 'launch'].includes(reason) ? 'setup.term.err.' + reason : 'setup.term.err.launch');
-    renderSetup(false);
-  }
-  // 아직 못 갖춘 행이 있는가(로그인처럼 막지 않는 행도 포함)
-  const suPending = () => !!(su.prereq && su.prereq.list.some((x) => x.status === 'missing' || x.status === 'need'));
-  // 창으로 돌아오면(포커스) 못 갖춘 도구가 있을 때 다시 확인한다: 1.5초 안 중복·확인 중에는 건너뜀
-  window.addEventListener('focus', () => {
-    if (su.open && su.step === 'prereq' && !su.checking && !su.fake && su.prereq && suPending() && Date.now() - su.lastAt >= 1500) suCheck(true);
-  });
-  function suSeg() {
-    const seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', T('ob.lang'));
-    for (const l of I18N.LANGS) {
-      const b = el('button', 'seg-b' + (lang === l ? ' on' : ''), T('lang.' + l)); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(lang === l));
-      b.addEventListener('click', () => { setLang(l); });
-      seg.append(b);
-    }
-    return seg;
-  }
-  function suBtn(label, cls, fn, disabled) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.disabled = !!disabled; b.addEventListener('click', fn); return b; }
-  function renderSetup(focusFirst) {
-    const cur = SU_STEPS.indexOf(su.step);
-    const ol = $('su-steps'); ol.replaceChildren();
-    SU_STEPS.forEach((k, i) => {
-      const st = i < cur ? 'done' : i === cur ? 'current' : 'pending';
-      const li = el('li', st); if (st === 'current') li.setAttribute('aria-current', 'step');
-      li.append(el('span', '', (i + 1) + '. ' + T('su.step.' + k)), el('span', 'st', T('su.state.' + st)));
-      ol.append(li);
-    });
-    const body = $('su-body'); body.replaceChildren();
-    const row = el('div', 'btn-row');
-    const err = () => { const e = el('div', 'su-err', su.err); e.setAttribute('role', 'alert'); return e; };
-    if (su.step === 'lang') {
-      body.append(el('h2', '', T('su.step.lang')), el('p', '', T('su.lang.hint')), suSeg());
-      const lab = el('label', 'field'); lab.append(el('span', 'lbl', T('ob.name.label')));
-      const inp = el('input'); inp.type = 'text'; inp.maxLength = 40; inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = su.name; inp.id = 'su-name';
-      inp.addEventListener('input', () => { su.name = inp.value; });
-      lab.append(inp); body.append(lab, el('div', 'hint', T('ob.name.hint')), err());
-      const next = () => { const n = Lib.cleanName(su.name); if (!n) { su.err = T('su.err.name'); renderSetup(false); $('su-name').focus(); return; } su.name = n; suGo('prereq'); };
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); next(); } });
-      row.append(suBtn(T('su.next'), 'primary', next));
-    } else if (su.step === 'prereq') {
-      body.append(el('h2', '', T('su.step.prereq')), el('p', '', T('su.prereq.intro')));
-      const list = el('div', 'su-list');
-      if (su.checking && !su.prereq) list.append(el('p', '', T('su.prereq.checking')));
-      const claudeSt = ((su.prereq && su.prereq.list.find((y) => y.id === 'claude')) || {}).status;
-      for (const x of (su.prereq && su.prereq.list) || []) {
-        const r = el('div', 'su-row'); const rt = el('div', 'rt');
-        rt.append(el('span', '', T('prereq.name.' + x.id) + (x.detail ? ' ' + x.detail : '')), el('span', 'pill ' + (x.status === 'ok' ? 'ok' : x.status === 'unknown' ? 'unknown' : 'need'), T('prereq.status.' + x.status)));
-        r.append(rt);
-        if (x.how) r.append(el('div', 'how', T(x.how)));
-        const acts = [];
-        if (x.id === 'claude' && x.status === 'missing') acts.push(suBtn(T('setup.term.install'), 'primary', () => suTerm('install-claude'), su.termBusy || su.termLock), suBtn(T('setup.term.guide'), 'ghost', () => { window.maru.setupOpenGuide().catch(() => {}); }));
-        else if (x.id === 'claude' && x.status === 'need') acts.push(suBtn(T('setup.term.guide'), 'ghost', () => { window.maru.setupOpenGuide().catch(() => {}); }));
-        else if (x.id === 'auth' && x.status !== 'ok' && claudeSt === 'ok') acts.push(suBtn(T('setup.term.login'), 'primary', () => suTerm('login'), su.termBusy || su.termLock));
-        if (acts.length) { const a = el('div', 'su-act'); a.append(...acts); r.append(a); }
-        list.append(r);
-      }
-      body.append(list);
-      if (su.termHint && suPending()) body.append(el('div', 'hint', T('setup.term.hint')));
-      const lst = (su.prereq && su.prereq.list) || [];
-      const au = lst.find((x) => x.id === 'auth'); const cl = lst.find((x) => x.id === 'claude');
-      if (au && au.status === 'need' && cl && cl.status === 'ok') body.append(el('div', 'hint', T('su.prereq.authNote'))); // 막지는 않는다(API 키 등 다른 방법도 있다)
-      if (su.prereq && !su.prereq.ready) body.append(el('div', 'hint', T('su.prereq.blocked'))); // ready 는 auth 를 보지 않는다: 필수 도구가 빠졌을 때만
-      body.append(err());
-      row.append(suBtn(T('su.back'), 'ghost', () => suGo('lang')), suBtn(T('su.prereq.recheck'), '', () => suCheck(false, true), su.checking && !su.auto), suBtn(T('su.next'), 'primary', () => suGo('home'), (su.checking && !su.auto) || !(su.prereq && su.prereq.ready)));
-    } else if (su.step === 'home') {
-      body.append(el('h2', '', T('su.home.title')));
-      const ul = el('ul'); for (const k of ['su.home.l1', 'su.home.l2', 'su.home.l3', 'su.home.l4']) ul.append(el('li', '', T(k)));
-      body.append(ul);
-      if (su.busy) { const w = el('p', '', T('su.home.working')); w.setAttribute('role', 'status'); body.append(w); }
-      body.append(err());
-      if (su.blocked) body.insertBefore(el('div', 'su-err', T('su.err.' + su.blocked)), row);
-      row.append(suBtn(T('su.back'), 'ghost', () => suGo('prereq'), su.busy), suBtn(T('su.home.create'), 'primary', suCreateHome, su.busy || !!su.blocked));
-    } else if (su.step === 'connect') {
-      body.append(el('h2', '', T('su.connect.title')), el('p', '', T('su.connect.intro')), el('p', 'hint', T('su.connect.laterNote')), err());
-      row.append(suBtn(T('su.connect.later'), 'ghost', suLater, su.busy), suBtn(T('su.connect.preview'), 'primary', suConnect, su.busy));
-    } else {
-      body.append(el('h2', '', T('su.done.title')), el('p', '', T('su.done.textMeet')), el('p', 'hint', T('su.done.textHome')));
-      if (su.authOk === false) body.append(el('div', 'hint', T('su.done.authCheck')));
-      if (su.later) body.append(el('p', 'hint', T('su.done.later')));
-      row.append(suBtn(T('su.done.skip'), 'ghost', () => suFinish(false)), suBtn(T('su.done.meet'), 'primary', () => suFinish(true)));
-    }
-    body.append(row);
-    if (focusFirst) { const f = body.querySelector('input, .btn.primary'); if (f) f.focus(); }
-  }
-  async function suCreateHome() {
-    if (su.busy || su.fake) return;
-    su.busy = true; su.err = ''; renderSetup(false);
-    let r = null; try { r = await window.maru.setupCreateHome(su.name, lang); } catch (e) { r = null; }
-    if (r && r.ok) return; // 앱이 곧 다시 시작된다(홈이 생기면 첫 설정은 연결 단계부터 이어진다)
-    su.busy = false;
-    const reason = r && r.reason;
-    su.err = reason === 'cancelled' ? '' : T(['exists', 'invalid', 'save', 'not-managed', 'home-symlink', 'home-owner', 'home-mode', 'payload-missing', 'prereq'].includes(reason) ? 'su.err.' + reason : reason === 'name' ? 'su.err.name' : 'su.err.other');
-    renderSetup(false);
-  }
-  async function suConnect() {
-    if (su.busy || su.fake) return;
-    su.busy = true; renderSetup(false);
-    let ok = false; try { ok = await installDialogs(() => {}); } catch (e) { ok = false; }
-    su.busy = false;
-    if (ok) { suUnfinished = false; suGo('done'); } else { su.err = ''; renderSetup(false); }
-  }
-  async function suLater() {
-    if (su.fake) return;
-    try { await window.maru.setupConnectLater(); } catch (e) { /* 다음 실행에서 다시 보인다 */ }
-    su.later = true; suGo('done'); su.later = true; renderSetup(false);
-  }
-  async function suFinish(meet) {
-    if (su.fake) return;
-    try { await window.maru.setupFinish(); } catch (e) { /* 무시 */ }
-    suClose();
-    if (meet) startMeet();
-  }
+  // 첫 설정 덮개(4단계)와 첫 만남 창은 renderer-onboard.js 에 있다
 
   // ---- 첫 만남 배너·시작 ----
   // ---- 시작 화면 예시와 직군별 예시(reading-view R51·R54). startSync 는 renderer-read.js ----
   let roleSt = { role: null, seen: false, closed: false }; let roleFresh = false; let roleEdit = false; let roleLast = ''; let startExVis = true; // 저장값, 새 사용자인가(meet:get), 직군 칩을 다시 보이는 중, 마지막으로 채운 예시 글
   function roleSet(p) { roleSt = { ...roleSt, ...p }; if (colsStore) { try { localStorage.setItem(Lib.ROLE_KEY, Lib.roleSerialize(roleSt)); } catch (x) { /* 무시 */ } } startExSig = ''; startSync(); } // 시험 모드(colsStore 거짓)는 저장하지 않는다
-  function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 기존 startMeet 길
-    if (ex.meet) { startMeet(); return; }
+  function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 첫 만남 창을 연다
+    if (ex.meet) { openMeet(); return; }
     const busy = readSending || readAtts.length > 0 || readPasteCards().length > 0;
     if (Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill') { roleLast = T(ex.key); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); } // 쓰던 글·첨부가 있으면 덮어쓰지 않고 초점만
     readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
@@ -1334,23 +1186,11 @@
   function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || (startShown && startExVis); } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
-    startMeetShow = !!(r && r.show); roleFresh = !!(r && r.fresh === true); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
+    startMeetShow = !!(r && r.show); roleFresh = !!(r && r.fresh === true); meetMet = !!(r && r.met === true); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
     const nt = $('ws-cnote'); // 하위 세션 알림이 먼저 떠 있었으면 띠가 나중에 보여도 띠 아래로 내린다
     if (nt && !nt.hidden && !$('meet-banner').hidden) nt.style.top = Math.round(Lib.cnoteTop(parseFloat(nt.style.top) || 0, $('meet-banner').getBoundingClientRect(), 8)) + 'px';
   }
-  let meetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게
-  async function startMeet() {
-    if (!activeId || modalOpen() || meetPending) return;
-    meetPending = true; $('meet-start').disabled = true;
-    let r = null; try { r = await window.maru.meetStart(activeId); } catch (e) { r = null; } finally { meetPending = false; $('meet-start').disabled = false; }
-    if (r && r.reason === 'busy') return;
-    if (r && r.ok) { flashNote(T('meet.note.ok')); refreshMeet(); termOpenFocus(); return; }
-    const reason = r && r.reason;
-    if (reason === 'cancel') return;
-    const why = r && ['bracketed', 'claude-up', 'quiet'].includes(r.why) ? ' (' + T('meet.why.' + r.why) + ')' : ''; // 어느 조건에서 기다리는지(진단)
-    flashNote(T(reason === 'not-maru' ? 'meet.note.not-maru' : reason === 'setup' ? 'meet.note.setup' : reason === 'not-ready' || reason === 'no-term' || reason === 'shell' ? 'meet.note.not-ready' : 'meet.note.fail') + (reason === 'not-ready' ? why : ''));
-  }
-  $('meet-start').addEventListener('click', startMeet);
+  $('meet-start').addEventListener('click', () => openMeet()); // 「나를 소개하기」 입구는 첫 만남 창이다(renderer-onboard.js). 예전 /first-meeting 채우기 길은 쓰지 않는다
   $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
   let resetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게(main 의 resetBusy 와 함께)
   async function startReset(fromSettings) { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다. fromSettings: 설정 창 안의 「위험」 칸에서 누른 것(설정 창이 열려 있어도 된다)
@@ -1667,10 +1507,12 @@
     wgInit(init); railInit(init); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
-    if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
+    const route = Lib.onboardRoute({ needed: !!(sg && sg.needed), profile }); // 무엇을 열지는 이 함수 하나가 정한다(예전 else if 사슬은 설정 덮개가 열리면 이름 창과 환영을 막았다)
+    if (init && typeof init.uiOnboard === 'string') onboardDev(init.uiOnboard); // 시험 전용(MARU_APP_UI=onboard, MARU_APP_ONBOARD=1~8|welcome|tip|account…): 저장·전송 없이 새 흐름의 한 화면만 연다
+    else if (route === 'setup') suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
     else if (init && init.uiOpen === 'welcome') { openNameDialog('onboard'); showWelcome('하나'); } // 시험 전용(MARU_APP_UI=welcome): 저장 없이 환영 단계를 연다
     else if (init && /^(sched|widgets)/.test(init.uiOpen || '')) { /* 시험 전용(MARU_APP_UI=sched|schedcard|schedconsent): 이름 창 없이 지어낸 예약만 보인다 */ }
-    else if (!profile) openNameDialog('onboard');
+    else if (route === 'name') openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
     else if (init && init.uiOpen === 'update') openUpdate('menu');

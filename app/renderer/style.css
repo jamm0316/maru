@@ -2012,6 +2012,67 @@ body>.uw-src{display:none}
 .uw-prev[data-size="s"]{width:176px}
 .uw-prev-h{font-size:12px;font-weight:600;color:var(--soft);margin-bottom:6px}
 
+/* 설치부터 첫 만남까지의 새 흐름(1.6.3): 설정 덮개 4단계, 첫 만남 창, 말풍선 .tip. 값은 시안(onboarding-163)에서 옮겼다 */
+.btn.sm{height:26px;padding:0 10px;font-size:12px}
+.su-box{background:var(--box);border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;color:var(--soft)}
+.su-auto{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.su-path{background:var(--box);border-radius:8px;padding:10px 12px;font-family:'SF Mono',Menlo,monospace;font-size:12px;color:var(--ink)}
+.su-det{font-size:12px;color:var(--mute)}
+.su-det summary{cursor:pointer}
+.su-det .out{margin:6px 0 0;font-family:'SF Mono',Menlo,monospace;font-size:12px;line-height:1.5;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--box);border-radius:8px;padding:10px;user-select:text;-webkit-user-select:text}
+.su-row .rs{display:flex;gap:10px;align-items:center;color:var(--soft)}
+.su-row .rt{min-height:26px}
+.cmd{display:flex;gap:8px;align-items:center;justify-content:space-between;background:var(--box);border-radius:8px;padding:8px 10px;font-family:'SF Mono',Menlo,monospace;font-size:12px;color:var(--ink)}
+.cmd code{user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
+.tstep{display:flex;flex-direction:column;gap:8px}
+.tstep .btn-row{justify-content:flex-start;position:static;padding:0}
+.spin{flex:none;width:14px;height:14px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--mute);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ic{flex:none;width:14px;height:14px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;line-height:1;font-weight:700}
+.ic.ring{border:1.5px solid var(--mute);border-radius:50%}
+.ic.ok{color:var(--pos)}
+.ic.bad{color:var(--neg)}
+.qm{flex:none;width:18px;height:18px;border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--mute);font-size:11px;line-height:1;cursor:pointer;padding:0}
+.qm:hover,.qm:focus-visible{border-color:var(--mute);outline:none}
+.txtb{background:transparent;border:0;padding:4px 6px;font:inherit;font-size:12px;color:var(--mute);cursor:pointer;border-radius:6px}
+.txtb:hover{color:var(--ink)}
+.txtb:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.swap{animation:swap .15s ease-out 1}
+@keyframes swap{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.swap,.spin{animation:none}}
+/* 첫 만남 창 */
+.dialog.fm{width:520px;padding:24px;gap:16px}
+.fm-head{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mute)}
+.fm-head .sp,.fm-foot .sp{flex:1}
+.pg{display:flex;gap:4px}
+.pg i{display:block;width:24px;height:3px;border-radius:2px;background:var(--line2)}
+.pg i.past{background:var(--soft)}
+.pg i.cur{background:var(--ink)}
+.fm-body{display:flex;flex-direction:column;gap:12px}
+.fm-body h2{margin:0;font-size:18px;font-family:var(--serif);color:var(--ink)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opt{display:flex;align-items:center;gap:8px;height:40px;border-radius:8px;padding:0 12px;font:inherit;font-size:13px;text-align:left;color:var(--ink);background:var(--box);border:1px solid var(--line2);cursor:pointer}
+.opt:hover{background:var(--box2)}
+.opt.on{background:var(--box2);border-color:var(--soft);font-weight:600}
+.opt:focus-visible,.opt input:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.opt.oth{cursor:default}
+.opt.oth input{flex:1;min-width:0;font:inherit;font-size:13px;color:var(--ink);background:transparent;border:0;padding:0}
+.opt.oth .ck{cursor:pointer}
+.fm-foot{display:flex;align-items:center;gap:8px}
+.cnrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:44px;padding:8px 12px;border-radius:8px;background:var(--box);font-size:13px;color:var(--ink)}
+.cnrow .nmw{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cnrow .nmw .hint{font-size:12px;color:var(--mute);line-height:1.5}
+.cnrow .rs{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:12px}
+.cnrow .bad{flex-basis:100%;color:var(--neg);font-size:12px}
+.cnrow .cn-note{flex-basis:100%;font-size:12px;line-height:1.5;color:var(--mute)}
+.cnrow .cn-note code{font-family:var(--mono);background:var(--box2);border-radius:4px;padding:0 4px}
+.cnrow .cn-mute{flex-basis:100%;color:var(--mute);font-size:12px}
+.sm-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:var(--box)}
+.sm-row .tx{flex:1;min-width:0}
+.sm-row .q{font-size:12px;color:var(--mute)}
+.sm-row .a{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.sm-row .a.skip{color:var(--mute)}
+/* 말풍선 .tip: 첫 만남 안내와 기능 소개가 한 부품을 쓴다. .tip.pin 은 신뢰 질문 자리에 붙여 두는 것(단추 없음) */
 /* 기능 소개 말풍선 .tip(.feat 은 제목과 「알겠어요」·「다음에」가 있는 것)과 사용법 안내 창(tips.md) */
 .tip{position:fixed;z-index:45;max-width:280px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.5;color:var(--ink);background:var(--box2);border:1px solid var(--line2);box-shadow:var(--shadow-1)}
 .tip::before{content:'';position:absolute;width:10px;height:10px;background:var(--box2);border:0 solid var(--line2)}

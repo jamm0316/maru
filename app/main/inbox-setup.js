@@ -773,7 +773,7 @@ async function checkPrereqs(force) {
 let prereqRun = null; // 점검이 겹쳐 돌지 않게 같은 약속을 나눠 쓴다
 const FAKE_CLAUDE = ['missing', 'broken'].includes(process.env.MARU_APP_SETUP_CLAUDE) ? process.env.MARU_APP_SETUP_CLAUDE : 'ok'; // 시험 전용: claude 없음·고장 화면
 const FAKE_PREREQS = L.modelPrereqs({ macos: true, macosVersion: '15.2', claude: FAKE_CLAUDE, auth: { loggedIn: false }, git: 'ok', python3: 'ok', jq: FAKE_CLAUDE === 'ok' ? 'missing' : 'ok', perl: 'ok' });
-const SETUP_STEPS = ['lang', 'prereq', 'home', 'connect', 'done'];
+const SETUP_STEPS = ['lang', 'account', 'prereq', 'home', 'connect', 'done']; // prereq·done 은 옛 이름(각각 account·connect 로 읽는다)
 ipcMain.handle('setup:get', (e) => {
   if (!SYS.fromMain(e)) return null;
   if (SETUP_FAKE) { const st = SETUP_STEPS.includes(process.env.MARU_APP_SETUP_STEP) ? process.env.MARU_APP_SETUP_STEP : 'prereq'; return { needed: true, stage: st === 'connect' || st === 'done' ? 'connect' : 'welcome', step: st, unfinished: false, fake: true }; }
@@ -832,6 +832,30 @@ async function setupTerminal(kind, lang, launch = openTerminalApp) {
   } catch { return { ok: false, reason: 'launch' }; } finally { setupTermBusy = false; }
 }
 ipcMain.handle('setup:terminal', (e, kind, lang) => (SYS.fromMain(e) ? setupTerminal(typeof kind === 'string' ? kind : '', lang) : { ok: false, reason: 'invalid' }));
+// ---- 첫 설정 2단계(1.6.3): 터미널 창 없이 설치·로그인 ----
+// 설치는 고정 명령(curl | bash), 로그인은 claude auth login 을 자식 프로세스로 돌린다. 브라우저 승인은 사용자가 한다. 끝나면 { ok, output(끝 1500자) }.
+// 실패하면 렌더러가 「터미널로 하기」 화면을 보인다(허용 확인 → 다시 시도 → 명령 두 줄 복사). 입력은 종류(enum)뿐이다.
+let setupRunBusy = false;
+ipcMain.handle('setup:run', async (e, kind) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return { ok: false, reason: 'invalid' };
+  if (setupRunBusy) return { ok: false, reason: 'busy' };
+  setupRunBusy = true;
+  try {
+    const bin = kind === 'login' ? await SYS.resolveClaude() : null;
+    const spec = L.setupRunSpec(kind, bin);
+    if (!spec) return { ok: false, reason: kind === 'login' ? 'prereq' : 'invalid' };
+    const r = await SYS.exec(spec.file, spec.args, { timeout: spec.timeoutMs, maxBuffer: 1 << 20, cwd: os.homedir(), env: SYS.childEnv(true) });
+    if (kind === 'install-claude') await SYS.resolveClaude(true); // 새로 깔린 claude 를 찾는다
+    const output = L.cleanBlock(r.stdout + (r.stderr ? '\n' + r.stderr : '')).slice(-1500);
+    return { ok: !r.err, output };
+  } catch { return { ok: false, reason: 'launch' }; } finally { setupRunBusy = false; }
+});
+// 「터미널로 하기」 화면의 복사 단추: 고정 명령 문자열만 클립보드에 넣는다(종류 enum)
+ipcMain.handle('setup:copy-cmd', async (e, kind) => {
+  if (!SYS.fromMain(e) || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return false;
+  clipboard.writeText(kind === 'login' ? 'claude auth login' : L.SETUP_INSTALL_CMD);
+  return true;
+});
 ipcMain.handle('setup:open-guide', (e) => { if (!SYS.fromMain(e)) return false; shell.openExternal(CLAUDE_GUIDE_URL).catch(() => { /* 열기 실패는 무시 */ }); return true; });
 let homeBusy = false;
 // 홈 만들기: 입력(이름·언어)은 main 이 다시 검증한다. 네이티브 확인 뒤 payload 를 풀고 프로필·상태를 저장한 다음 앱을 다시 띄운다(ROOT 가 모듈 상수라서 가장 단순하고 안정적인 방법).
@@ -873,9 +897,31 @@ ipcMain.handle('meet:get', async (e) => {
   if (!ROOT || !S.profile || !S.setupState) return { show: false, fresh: false };
   const probe = L.probeMemoryDir(ST.memDir()); // 읽지 못한 것(링크·권한)은 "비어 있음"으로 보지 않는다
   const memories = probe === 'ok' ? await memListCache.get() : null;
-  return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }), fresh: L.memoryFresh({ memories, probe }) }; // fresh: 기억 0개·건너뛴 0개(직군별 예시, R54)
+  return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }), fresh: L.memoryFresh({ memories, probe }), met: !!S.setupState.metAt }; // fresh: 기억 0개·건너뛴 0개(직군별 예시, R54). met: 첫 만남 창으로 답을 보낸 적이 있다(사용자 메뉴 「나를 소개하기」는 met 이 거짓일 때만)
 });
 ipcMain.handle('meet:dismiss', (e) => (SYS.fromMain(e) && S.setupState ? { ok: S.setupState.dismissedAt ? true : saveSetup({ dismissedAt: nowIso() }) } : { ok: false }));
+// 첫 만남 창에서 「마루에게 보내기」가 성공한 뒤: metAt 을 적는다(나중에 눌러 둔 dismissedAt 은 지운다)
+ipcMain.handle('meet:done', (e) => (SYS.fromMain(e) && S.setupState && !SETUP_FAKE ? { ok: S.setupState.metAt ? true : saveSetup({ metAt: nowIso(), dismissedAt: null }) } : { ok: false }));
+// ---- 첫 만남 창 7번: 도구 연결 ----
+// Notion: claude mcp add 만 한다(사용자 범위, 고정 인자). 로그인 승인은 새 채팅의 /mcp 에서 사용자가 한다(claude mcp login 은 터미널이 아니면 되지 않는 것을 확인했다)
+let notionBusy = false;
+ipcMain.handle('connect:notion', async (e) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || notionBusy) return { ok: false, reason: notionBusy ? 'busy' : 'invalid' };
+  notionBusy = true;
+  try {
+    const bin = await SYS.resolveClaude();
+    if (!bin) return { ok: false, reason: 'prereq' };
+    const r = await SYS.exec(bin, L.NOTION_MCP_ARGS, { timeout: 30000, cwd: os.homedir(), env: SYS.childEnv(true) });
+    const out = r.stdout + '\n' + r.stderr;
+    return { ok: !r.err || /already exists/i.test(out) }; // 이미 있으면 된 것으로 본다
+  } catch { return { ok: false, reason: 'launch' }; } finally { notionBusy = false; }
+});
+// Gmail·Google 캘린더: claude.ai 연결 화면을 기본 브라우저로 연다(고정 주소). blocked: API 키·토큰으로 로그인한 환경이면 연결을 CLI 가 불러오지 않는다
+ipcMain.handle('connect:claudeai-info', (e) => (SYS.fromMain(e) ? { blocked: L.claudeAiBlocked(process.env) } : null));
+ipcMain.handle('connect:claudeai-open', async (e) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || L.claudeAiBlocked(process.env)) return { ok: false };
+  try { await shell.openExternal(L.CLAUDE_AI_CONNECT_URL); return { ok: true }; } catch { return { ok: false }; }
+});
 // 첫 만남 준비 판단: 비동기 사실 모으기(설정 파일·auth status)와 동기 판정(meetGate)을 나눈다. 판정은 lib.js firstMeetingGate(순수)
 const claudeConfigJson = () => (process.env.CLAUDE_CONFIG_DIR && path.isAbsolute(process.env.CLAUDE_CONFIG_DIR) ? path.join(process.env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json'));
 const CLAUDE_CFG_MAX = 4 << 20; // 설정 파일 읽기 상한(넘으면 모름). readRegular 는 O_NOFOLLOW 로 연다
@@ -1016,7 +1062,7 @@ ipcMain.handle('reset:start', async (e) => {
 });
 ipcMain.handle('profile:get', (e) => (SYS.fromMain(e) ? {
   colPos: !app.isPackaged && ['L', 'C', 'R'].includes(process.env.MARU_APP_COLPOS) ? process.env.MARU_APP_COLPOS : null, cols: DEV_COLS, colsStore: !SMOKE && !TEST_UI && !TEST_FX && !DEV_COLS, uiUnsorted: !app.isPackaged && process.env.MARU_APP_UNSORTED === 'open', uiDoneOpen: !app.isPackaged && process.env.MARU_APP_DONE === 'open', uiDay: FAKE_DAY ? fakeDayStr(FAKE_DAY_OFF) : null, uiDayOpen: FAKE_DAY && !app.isPackaged && process.env.MARU_APP_DAY_OPEN === '1',
-  resetNote: !SETUP_FAKE && ROOT && !S.profile ? resetNoteTime() : null, homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
+  resetNote: !SETUP_FAKE && ROOT && !S.profile ? resetNoteTime() : null, homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, uiOnboard: TEST_UI === 'onboard' ? (process.env.MARU_APP_ONBOARD || '1') : null, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
   uiTheme: !app.isPackaged && ['dark', 'light'].includes(process.env.MARU_APP_THEME) ? process.env.MARU_APP_THEME : null,
   uiLang: !app.isPackaged && (TEST_UI === 'memory' || TEST_UI === 'memgraph') && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : null, uiLangSwitch: !app.isPackaged && TEST_UI === 'memgraph' && I18N.isLang(process.env.MARU_APP_LANGSWITCH) ? process.env.MARU_APP_LANGSWITCH : null, uiMemZoom: !app.isPackaged && TEST_UI === 'memgraph' && Number(process.env.MARU_APP_MEMZOOM) >= 0.5 && Number(process.env.MARU_APP_MEMZOOM) <= 6 ? Number(process.env.MARU_APP_MEMZOOM) : 0, uiMemSel: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMSEL === '1', uiMemHover: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMHOVER === '1',
 } : null));

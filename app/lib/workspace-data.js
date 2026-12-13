@@ -44,11 +44,12 @@ function cleanName(s) {
 
 // 환영 단계: 첫 실행(onboard)의 이름 저장 직후에만 있다. rename 이거나 이름이 비면 null.
 // t(key, params) 는 렌더러의 T. 이름은 cleanName 을 거친 글자 그대로 넣는다(문구 안의 {·< 도 글자로 남는다).
+// mode 'meet': 첫 만남 창에서 「마루에게 보내기」를 누른 직후(1.6.3). 본문이 「마루가 방금 들은 내용을 기억에 적고 있어요」로 다르다.
 function welcomeView(mode, name, t) {
-  if (mode !== 'onboard' || typeof t !== 'function') return null;
+  if ((mode !== 'onboard' && mode !== 'meet') || typeof t !== 'function') return null;
   const n = cleanName(name);
   if (!n) return null;
-  return { name: n, title: t('ob.welcome.title', { name: n }), body: t('ob.welcome.body', { name: n }), ok: t('ob.welcome.ok') };
+  return { name: n, title: t('ob.welcome.title', { name: n }), body: t(mode === 'meet' ? 'meet.welcome.body' : 'ob.welcome.body', { name: n }), ok: t('ob.welcome.ok') };
 }
 
 // 환영 단계의 효과(색종이·팡파레·달리는 강아지). 판단은 모두 여기 순수 함수에 둔다. 난수 rand 는 0 이상 1 미만을 돌려주는 함수를 인자로 받는다.
