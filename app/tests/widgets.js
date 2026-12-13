@@ -209,7 +209,11 @@ t('위젯 만들기 창 연결: 칩이 창을 열고, IPC·미리 불러오기·
   const mw = fs.readFileSync(path.join(APP_DIR, 'main', 'widgets.js'), 'utf8');
   const i18n = require(path.join(APP_DIR, 'i18n.js'));
   assert.ok(/wgAddChip\.addEventListener\('click', uwAskNew\)/.test(rw) && /openModal\(\$\('dlg-wgen'\)/.test(rw));
-  for (const id of ['dlg-wgen', 'wgn-text', 'wgn-make', 'wgn-view', 'wgn-apply', 'wgn-cancel', 'wgn-restart', 'wgn-chips', 'wgn-err']) assert.ok(html.includes(`id="${id}"`), id);
+  const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
+  assert.ok(/\.wgen-ask \.sn-chips\[hidden\]\{display:none\}/.test(css), '초안 뒤 예시 칩이 숨는다(.sn-chips 의 display 가 hidden 을 덮지 않게)');
+  assert.ok(/mk\.classList\.toggle\('primary', !wgn\.draft\)/.test(rw), '보라 채움 단추는 하나');
+  assert.ok(/wgnAsk\(wgnClose\)/.test(rw) && /wgnAsk\(wgnRestartNow\)/.test(rw), '버리기 전에 묻는다');
+  for (const id of ['wgn-confirm', 'wgn-confirm-yes', 'wgn-confirm-no', 'dlg-wgen', 'wgn-text', 'wgn-make', 'wgn-view', 'wgn-apply', 'wgn-cancel', 'wgn-restart', 'wgn-chips', 'wgn-err']) assert.ok(html.includes(`id="${id}"`), id);
   for (const [k, ch] of [['widgetGen', 'widgets:gen'], ['widgetGenCancel', 'widgets:gen-cancel'], ['widgetGenDiscard', 'widgets:gen-discard']]) { assert.ok(pre.includes(k + ':') && pre.includes(`'${ch}'`), k); assert.ok(mw.includes(`ipcMain.handle('${ch}'`), ch); }
   assert.ok(/'--tools', ''/.test(mw.slice(mw.indexOf('function runGenModel'))), '도구 없음');
   assert.ok(/pending\.filter\(\(x\) => !drafts\.has\(x\.slug\)\)/.test(mw), '초안은 승인함에 올리지 않는다');
