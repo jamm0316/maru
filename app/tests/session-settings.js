@@ -1414,9 +1414,9 @@ t('firstMeetingGate: 첫 설정 중·셸·준비 전에는 채우지 않는다',
   assert.strictEqual(L.firstMeetingGate({ ...ok, quietMs: 100 }).reason, 'not-ready');
   assert.strictEqual(L.firstMeetingGate(null).reason, 'no-term');
 });
-t('첫 만남 안내문이 ko·en 모두 있고 렌더러가 setup 사유를 쓴다', () => {
+t('첫 만남 안내문이 ko·en 모두 있고 main 의 meet:start 가 setup 사유를 돌려준다(렌더러의 채우기 길은 1.6.3 에서 첫 만남 창으로 바뀌었다)', () => {
   for (const lang of ['ko', 'en']) assert.ok(I.t(lang, 'meet.note.setup').length > 10);
-  assert.ok(/reason === 'setup' \? 'meet.note.setup'/.test(srcText('renderer/renderer.js')));
+  assert.ok(/ipcMain\.handle\('meet:start'/.test(srcText('main.js')) && /reason: 'setup'|g0\.reason|g\.reason/.test(srcText('main.js')));
 });
 t('managedWsTitle: 관리형 홈의 기본/".maru" 제목만 제품 이름으로', () => {
   const roots = ['/h/.maru', '/real/h/.maru'];

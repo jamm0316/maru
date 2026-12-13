@@ -245,6 +245,7 @@
   // 활성 작업 공간만 시작한다(복원된 나머지는 처음 열 때). 사용 불가(폴더 없음)는 시작하지 않고 한 번 알린다.
   function ensureStarted(e) {
     if (!e || e.started || e.starting || e.failed) return;
+    if (su.open && !su.fake) return; // 첫 설정 덮개가 열려 있는 동안은 첫 세션을 열지 않는다(연결을 마친 뒤 열려야 Claude Code 첫 화면의 테마 고르기가 없다). suClose 가 다시 부른다
     const w = wsList.find((x) => x.id === e.id);
     if (!w) return;
     if (w.state === 'unavailable') {

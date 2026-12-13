@@ -4,6 +4,7 @@
 """install.sh / uninstall.sh 가 쓰는 설정 편집기. 사용자 설정 파일을 최소한으로만 고친다.
 사용: maru_config.py <명령> [옵션]   (모든 명령은 --dry-run 지원: 바꿀 내용만 출력)
   hook-add     --settings F --command CMD [--event E] [--matcher M] [--backup-dir D]   (E 기본 SessionEnd; SessionStart/Stop/PreCompact 등)
+  theme-default --settings F --theme dark|light [--backup-dir D]   (settings.json 의 theme 키가 비어 있을 때만 적는다)
   hook-remove  --settings F --match S [--event E] [--backup-dir D]
   claude-md    --file F --block-file B [--backup-dir D]       (maru 블록만 추가/교체. 블록 밖은 건드리지 않는다)
   claude-md-remove --file F [--backup-dir D]
@@ -83,6 +84,21 @@ def cmd_hook_add(a):
     if a.matcher: grp = {"matcher": a.matcher, **grp}
     d.setdefault("hooks", {}).setdefault(ev, []).append(grp)
     print(T(f"  {ev} 훅 등록: {a.command}", f"  {ev} hook registered: {a.command}"))
+    if a.dry_run: return
+    backup(a.settings, a.backup_dir, False)
+    atomic_write(a.settings, dump_json(d, ind, nl))
+
+
+def cmd_theme_default(a):
+    """Claude Code 화면 테마(settings.json 의 theme 키)가 비어 있을 때만 기본값을 적는다. 이미 값이 있으면 건드리지 않는다.
+    theme 만 문서(settings 참고 문서)에 근거가 있어 쓴다. 첫 실행 완료 같은 근거 없는 키는 쓰지 않는다."""
+    if a.theme not in ("dark", "light"):
+        print(T("  화면 테마: dark 나 light 만 쓸 수 있어요(변경 없음)", "  Screen theme: only dark or light is allowed (no change)")); return
+    d, ind, nl = load_json(a.settings)
+    if not isinstance(d, dict) or d.get("theme") not in (None, ""):
+        print(T("  화면 테마(theme): 이미 정해져 있어요(변경 없음)", "  Screen theme (theme): already set (no change)")); return
+    d["theme"] = a.theme
+    print(T(f"  화면 테마(theme) 기본값: {a.theme}", f"  Screen theme (theme) default: {a.theme}"))
     if a.dry_run: return
     backup(a.settings, a.backup_dir, False)
     atomic_write(a.settings, dump_json(d, ind, nl))
@@ -193,11 +209,11 @@ def cmd_dock_check(a):
 
 p = argparse.ArgumentParser()
 p.add_argument("cmd")
-for o in ("settings", "command", "match", "file", "block-file", "dir", "backup-dir", "event", "matcher"):
+for o in ("settings", "command", "match", "file", "block-file", "dir", "backup-dir", "event", "matcher", "theme"):
     p.add_argument("--" + o)
 p.add_argument("--dry-run", action="store_true")
 a = p.parse_args()
-{"hook-add": cmd_hook_add, "hook-remove": cmd_hook_remove, "claude-md": cmd_claude_md,
+{"hook-add": cmd_hook_add, "theme-default": cmd_theme_default, "hook-remove": cmd_hook_remove, "claude-md": cmd_claude_md,
  "claude-md-remove": cmd_claude_md_remove, "local-settings": cmd_local_settings,
  "local-settings-remove": cmd_local_settings_remove,
  "dock-check": cmd_dock_check}[a.cmd](a)

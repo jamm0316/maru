@@ -211,6 +211,12 @@ contextBridge.exposeInMainWorld('maru', {
   setupPrereqs: (force) => ipcRenderer.invoke('setup:prereqs', force === true),
   setupTerminal: (kind, lang) => ipcRenderer.invoke('setup:terminal', String(kind).slice(0, 20), String(lang).slice(0, 8)), // 명령은 main 이 정한다: 종류(enum)와 안내 언어만
   setupOpenGuide: () => ipcRenderer.invoke('setup:open-guide'),
+  setupRun: (kind) => ipcRenderer.invoke('setup:run', String(kind).slice(0, 20)), // 터미널 창 없이 설치·로그인(종류 enum 만)
+  setupCopyCmd: (kind) => ipcRenderer.invoke('setup:copy-cmd', String(kind).slice(0, 20)),
+  meetDone: () => ipcRenderer.invoke('meet:done'),
+  connectNotion: () => ipcRenderer.invoke('connect:notion'),
+  connectClaudeAiInfo: () => ipcRenderer.invoke('connect:claudeai-info'),
+  connectClaudeAiOpen: () => ipcRenderer.invoke('connect:claudeai-open'),
   setupCreateHome: (name, lang) => ipcRenderer.invoke('setup:create-home', { name: String(name).slice(0, 200), lang: String(lang).slice(0, 8) }),
   setupConnectLater: () => ipcRenderer.invoke('setup:connect-later'),
   setupFinish: () => ipcRenderer.invoke('setup:finish'),
