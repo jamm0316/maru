@@ -4,7 +4,7 @@
   // ---- 새 작업 공간 창(폴더·이름·강아지) / 강아지 바꾸기(같은 창, 강아지 줄만) ----
   // 경로는 main 이 가진다: 폴더 고르기는 표시용 문자열·폴더 이름·표(token)만 돌려주고, 만들기는 표·이름·강아지만 보낸다
   let nwDefault = false; // 지금 표가 기본 폴더(마루 폴더)의 것인가
-  let nwMode = 'new'; let nwToken = null; let nwBusy = false; let nwBreed = null; let nwId = null; let nwAutoName = '';
+  let nwMode = 'new'; let nwToken = null; let nwBusy = false; let nwBreed = null; let nwId = null; let nwAutoName = ''; let nwOpening = false;
   function nwDogFace(b) {
     const dg = el('span', 'dog'); dg.dataset.breed = b; dg.setAttribute('aria-hidden', 'true');
     const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('focusable', 'false');
@@ -63,9 +63,9 @@
   }
   async function openNewWs() {
     if (modalOpen() || nwBusy) return;
-    nwBusy = true; // 기본 폴더를 받는 동안 다른 창과 겹치지 않게 한다
+    nwBusy = true; nwOpening = true; // 기본 폴더를 받는 동안 다른 창과 겹치지 않게 한다
     const d = await nwGetDefault();
-    nwBusy = false;
+    nwBusy = false; nwOpening = false;
     if (modalOpen()) return;
     nwMode = 'new'; nwToken = null; nwId = null; nwAutoName = ''; nwDefault = false;
     nwBreed = Lib.freeBreed(wsList); // 띠에서 가장 적게 쓰인 강아지를 미리 골라 둔다
@@ -129,4 +129,4 @@
     if (e.target === $('nw-cancel') || e.target === $('nw-pick') || e.target === $('nw-ok')) return;
     e.preventDefault(); submitNewWs();
   });
-  window.maru.onOpenNewWs(() => { if (modalOpen() || nwBusy) { flashNote(T('nw.err.busy')); return; } openNewWs(); }); // 앱 메뉴 ⌘T·트레이 「새 작업 공간」
+  window.maru.onOpenNewWs(() => { if (nwOpening) return; if (modalOpen() || nwBusy) { flashNote(T('nw.err.busy')); return; } openNewWs(); }); // 열리는 중의 두 번째 누름은 알림 없이 무시한다. // 앱 메뉴 ⌘T·트레이 「새 작업 공간」
