@@ -764,6 +764,20 @@ def squad_digest(sq):
     return h.hexdigest()
 
 
+def installed_clash(slug, name):
+    """이미 설치된 스쿼드와 겹치는지 -> (slug 가 개인에 있음, slug 가 내장에 있음, 다른 slug 의 설치된 스쿼드와 이름이 같음).
+    겹치는 제안은 설치할 수 없거나(앱은 덮어쓰지 않는다) 같은 팀이 둘이 되므로 알리지 않는다."""
+    personal = os.path.lexists(os.path.join(PERSONAL_DIR, slug))
+    builtin = os.path.isdir(os.path.join(BUILTIN_DIR, slug)) or (LANG == "en" and os.path.isdir(os.path.join(BUILTIN_EN_DIR, slug)))
+    key = (name or "").strip().casefold()
+    same_name = False
+    if key:
+        b_ok, _ = scan_builtins()
+        p_ok, _ = scan_dir(PERSONAL_DIR, "개인")
+        same_name = any(s != slug and (sq.get("name") or "").strip().casefold() == key for s, sq in list(b_ok.items()) + list(p_ok.items()))
+    return personal, builtin, same_name
+
+
 def check_json(path, slug):
     """check --json: 한 줄 JSON(앱용). 통과 0 / 거부 1. 문자열은 모두 제어·서식 문자를 지운 짧은 텍스트."""
     st = lambda v, n=200: textclean.safe_text(v, n)
@@ -776,9 +790,8 @@ def check_json(path, slug):
            "lead": {"model": sq["lead"]["model"], "tools": list(sq["lead"]["tools"])},
            "members": [{"role": m["role"], "model": m["model"], "tools": list(m["tools"]), "skills": list(m["skills"])} for m in sq["members"]],
            "warns": [st(w) for w in sq["warns"]], "risks": [st(r) for r in sq["risks"]],
-           "existsPersonal": os.path.lexists(os.path.join(PERSONAL_DIR, slug)),
-           "existsBuiltin": os.path.isdir(os.path.join(BUILTIN_DIR, slug)) or (LANG == "en" and os.path.isdir(os.path.join(BUILTIN_EN_DIR, slug))),
            "digest": squad_digest(sq)}
+    out["existsPersonal"], out["existsBuiltin"], out["existsName"] = installed_clash(slug, sq["name"])
     print(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
     return 0
 
@@ -967,6 +980,10 @@ def cmd_propose(args):
     slug = folder_slug(args[0])
     try:
         sq = load_squad(args[0], slug)
+        personal, builtin, same_name = installed_clash(slug, sq["name"])
+        if personal: raise Reject("같은 slug 의 개인 스쿼드가 이미 설치돼 있음")
+        if builtin: raise Reject("같은 slug 의 내장 스쿼드가 이미 있음")
+        if same_name: raise Reject("같은 이름의 스쿼드가 이미 설치돼 있음")
         ensure_dir(PROPOSAL_DIR)
         existing = [n for n in os.listdir(PROPOSAL_DIR) if not n.startswith(".") and os.path.isdir(os.path.join(PROPOSAL_DIR, n))]
         if len(existing) >= PROPOSALS_MAX: raise Reject("제안함이 가득 참(%d개)" % PROPOSALS_MAX)

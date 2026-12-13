@@ -788,6 +788,24 @@ t('inbox: 스킬 설치 요청 문장은 고정 템플릿 + 검증된 slug 뿐�
   assert.strictEqual(I.t('ko', 'inbox.skillRequest', { slug: 'abc' }), 'skill-proposals 의 abc 스킬 제안을 검토하고 설치해 줘');
 });
 const sqCheck = (o) => JSON.stringify({ ok: true, slug: 'team', name: '팀', description: '설명', lead: { model: 'sonnet', tools: ['Agent', 'Read'] }, members: [{ role: 'a', model: 'haiku', tools: ['Read'] }, { role: 'b', model: 'sonnet', tools: ['Read', 'Grep'] }], warns: ['경고'], risks: [], existsPersonal: false, existsBuiltin: false, digest: 'a'.repeat(64), ...o });
+t('inbox: parseSquadCheck 의 existsName 은 없으면 false, 불리언이 아니면 거부', () => {
+  assert.strictEqual(L.parseSquadCheck(sqCheck({}), 'team').existsName, false); // 예전 squads.py 출력(필드 없음)
+  assert.strictEqual(L.parseSquadCheck(sqCheck({ existsName: true }), 'team').existsName, true);
+  assert.strictEqual(L.parseSquadCheck(sqCheck({ existsName: 'yes' }), 'team'), null);
+});
+t('inbox: skillInstalledState 는 설치된 SKILL.md 와 바이트가 같을 때만 same', () => {
+  const base = fs.mkdtempSync(path.join(tmp, 'sk-inst-'));
+  const mk = (rel, text) => { fs.mkdirSync(path.join(base, rel), { recursive: true }); if (text !== null) fs.writeFileSync(path.join(base, rel, 'SKILL.md'), text); return path.join(base, rel); };
+  const prop = mk('prop/a', '---\nname: a\n---\n절차\n');
+  assert.strictEqual(L.skillInstalledState(prop, path.join(base, 'inst/none')), 'none');
+  assert.strictEqual(L.skillInstalledState(prop, mk('inst/same', '---\nname: a\n---\n절차\n')), 'same');
+  assert.strictEqual(L.skillInstalledState(prop, mk('inst/diff', '---\nname: a\n---\n고친 절차\n')), 'diff');
+  assert.strictEqual(L.skillInstalledState(prop, mk('inst/empty', null)), 'diff'); // 폴더만 있고 SKILL.md 가 없으면 비교하지 않고 알린다
+  fs.symlinkSync(path.join(base, 'inst/same'), path.join(base, 'inst/linked'));
+  assert.strictEqual(L.skillInstalledState(prop, path.join(base, 'inst/linked')), 'same'); // 링크로 설치된 스킬 폴더도 비교한다
+  fs.writeFileSync(path.join(base, 'inst/file'), 'x');
+  assert.strictEqual(L.skillInstalledState(prop, path.join(base, 'inst/file')), 'none');
+});
 t('inbox: parseSquadCheck 는 형식을 엄격히 검증한다', () => {
   const c = L.parseSquadCheck(sqCheck({}), 'team');
   assert.deepStrictEqual([c.ok, c.name, c.members.length, c.risks, c.existsPersonal, c.digest.length], [true, '팀', 2, [], false, 64]);

@@ -12,7 +12,7 @@ const L = require('../lib');
 Object.assign(module.exports, {
   safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf, readLiveReactOf, readSignalAtOf,
   readAgentState, wsState, pasteDirReady, pasteForget, pasteForgetWs, cleanOldStateFiles, cleanOldPastes, memDir, loadProjState, loadProjUi, recomputeProjects,
-  fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper,
+  fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper, userSkillsDir,
   panels
 });
 
@@ -634,6 +634,7 @@ function readRegular(file, maxBytes, fromEnd) { return L.readRegular(file, maxBy
 const readHead = (f, n) => readRegular(f, n, false);
 const readTail = (f, n) => readRegular(f, n, true);
 
+function userSkillsDir() { return path.join(os.homedir(), '.claude', 'skills'); } // 사용자 전역 스킬 폴더(읽기만 한다)
 function skillDirs(dir) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true })
@@ -667,7 +668,7 @@ async function refresh() {
       todosRaw: L.resolveTodos(todoRes, sug), // todos.txt 우선, 없거나 유효 항목이 없으면 suggestions.txt. 화면·번호·⌘목록은 완료 표시를 걸러 낸 todos 를 쓴다
       todos: [],
       skills: L.mergeSkillNames(
-        skillDirs(path.join(os.homedir(), '.claude', 'skills')),
+        skillDirs(userSkillsDir()),
         skillDirs(path.join(ROOT, '.claude', 'skills')),
       ),
       notifs: L.mergeBriefing(logs, L.INBOX_NOTIF_MAX),

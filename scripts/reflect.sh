@@ -223,6 +223,8 @@ for d in "$STAGE"/*; do
   f="$d/SKILL.md"
   if [ -L "$f" ] || [ ! -f "$f" ]; then log "[$short] 스킬 제안 '$n' 거부(SKILL.md가 일반 파일 아님)"; continue; fi
   if [ "$(stat -f %z "$f")" -gt 102400 ]; then log "[$short] 스킬 제안 '$n' 거부(100KB 초과)"; continue; fi
+  # 설치된 스킬과 글자 하나 다르지 않은 제안은 알려도 할 일이 없다: 제안함에 두지 않는다(고친 줄이 있는 수정안만 둔다)
+  if [ -f "$SKILLS/$n/SKILL.md" ] && cmp -s "$f" "$SKILLS/$n/SKILL.md"; then log "[$short] 스킬 제안 '$n' 거부(설치된 스킬과 같음)"; continue; fi
   if [ -d "$SKILLS/$n" ]; then exist="이미 있음 — 기존 스킬의 수정 제안"; else exist="없음 — 새 스킬 제안"; fi
   mkdir -p "$PROPOSALS/$n" || continue
   # 아직 검토되지 않은 같은 이름의 제안이 있으면 덮어쓰기 전에 보관한다(회고는 대기 중인 제안을 읽지 못해 앞선 수정이 새 제안에 빠질 수 있다)

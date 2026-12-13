@@ -111,17 +111,39 @@ async function refreshInbox(again) { // again: 동작이 끝난 뒤 호출 — �
     } while (inboxRefreshAgain);
   } finally { inboxRefreshing = false; }
 }
+// 이미 설치된 것과 겹치는 제안은 승인함에 올리지 않는다: 앱은 설치된 스쿼드를 덮어쓰지 않으므로 알려도 「이미 설치돼 있습니다」로 막힐 뿐이다.
+// 스쿼드: 같은 slug 의 개인·내장 폴더가 있거나, 검사 결과가 slug·이름 겹침을 말하면 숨기고 제안을 휴지 폴더(squads-trash)로 옮긴다(영구 삭제 아님).
+// 스킬: 설치된 SKILL.md 와 바이트가 같으면 숨기고 앱 휴지 폴더로 옮긴다. 다르면 「수정안」으로 표시해 올린다.
+const builtinSquadExists = (slug) => [path.join(ROOT, 'squads', slug), path.join(ROOT, 'squads-en', slug)].some((p) => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } });
+// 설치된 스쿼드 목록(개인·내장 폴더 이름)이 바뀌면 이름 겹침 판정이 낡으므로 검사 캐시를 비운다
+let installedSquadsSig = '';
+const squadsSigNow = () => ['data/squads', 'squads', 'squads-en'].map((d) => { try { return fs.readdirSync(path.join(ROOT, d)).sort().join(','); } catch { return ''; } }).join('|');
+const squadClash = (slug) => {
+  if (personalSquadExists(slug) || builtinSquadExists(slug)) return true;
+  const e = inbox.checks.get(slug); const c = e ? e.c : null;
+  return !!(c && c.ok && (c.existsPersonal || c.existsBuiltin || c.existsName));
+};
+const installedSkillDir = (slug) => path.join(ST.userSkillsDir(), slug); // 읽기만 한다(비교용)
 async function refreshInboxOnce() {
   const uid = process.getuid();
+  const isig = squadsSigNow();
+  if (isig !== installedSquadsSig) { installedSquadsSig = isig; inbox.checks.clear(); }
   const sq = L.listProposals('squad', proposalBase('squad'), uid);
-  const sk = L.listProposals('skill', proposalBase('skill'), uid);
-  const view = () => [...sq.map(approvalOfSquad), ...sk.map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, invalid: x.invalid === true }))];
+  const sk = L.listProposals('skill', proposalBase('skill'), uid).map((x) => ({ ...x, installed: L.skillInstalledState(path.join(proposalBase('skill'), x.slug), installedSkillDir(x.slug)) }));
+  const checked = (slug) => { const e = inbox.checks.get(slug); return !!e && e.c !== undefined; }; // 검사 전에는 이름 겹침을 모르므로 올리지 않는다(실패(null)면 올린다)
+  const view = () => [...sq.filter((x) => checked(x.slug) && !squadClash(x.slug)).map(approvalOfSquad),
+    ...sk.filter((x) => x.installed !== 'same').map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, invalid: x.invalid === true, revision: x.installed === 'diff' }))];
   inbox.approvals = view();
   for (const x of sq) {
+    if (personalSquadExists(x.slug) || builtinSquadExists(x.slug)) continue; // 검사할 것 없이 겹친다
     const e = inbox.checks.get(x.slug);
     if (e && e.sig === x.sig && (e.c !== null || Date.now() - e.at < CHECK_RETRY_MS)) continue;
     await checkCached(x.slug, x.sig);
     inbox.approvals = view();
+  }
+  if (!inboxActing) { // 확인 창·설치 중에는 옮기지 않는다(다음 갱신에서)
+    for (const x of sq) if (squadClash(x.slug)) await squadsCli(['remove', '--proposal', x.slug]);
+    for (const x of sk) if (x.installed === 'same' && L.skillInstalledState(path.join(proposalBase('skill'), x.slug), installedSkillDir(x.slug)) === 'same') L.trashProposalDir(proposalBase('skill'), skillTrashDir(), x.slug, uid);
   }
   for (const k of [...inbox.checks.keys()]) if (!sq.some((x) => x.slug === k)) inbox.checks.delete(k);
   inbox.approvals = view();
