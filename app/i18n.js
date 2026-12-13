@@ -415,7 +415,7 @@ const ko = {
   'child.reject.children-max': '하위 세션이 이미 {n}개', 'child.reject.ws-max': '작업 공간이 가득 참', 'child.reject.rate': '요청이 너무 잦음', 'child.reject.dir': '요청 폴더가 안전하지 않음', 'child.reject.file': '요청 파일이 안전하지 않음', 'child.reject.trust-cancel': '새 폴더 열기를 취소함', 'child.reject.busy': '다른 확인이 진행 중', 'child.reject.start': '세션을 시작하지 못함',
   'agent.unknown': '상태 알 수 없음', 'agent.unknown.sub': '이 폴더에는 상태 훅이 없어 작업 중인지 알 수 없습니다', 'agent.turnEnded': '턴 끝남', 'agent.turnEnded.sub': '하위 세션이 한 턴을 마치고 보고했습니다',
   'ws.loc': '→ {name}', 'ws.sub': '서브에이전트 {names}', 'ws.kid.rep': '보고 {time}',
-  'ws.collapse.aria': '{title} 하위 세션 접기', 'ws.expand.aria': '{title} 하위 세션 펼치기', 'ws.kids.n': '하위 {n}',
+  'ws.collapse.aria': '{title} 하위 세션 접기', 'ws.expand.aria': '{title} 하위 세션 펼치기', 'ws.kids.n': '하위 {n}', 'ws.fold.aria': '{title} 하위 세션 접기', 'ws.unfold.aria': '{title} 하위 세션 펼치기', 'ws.kids.folded': '하위 세션 {n}개 접힘',
   'ws.reports': '보고 {n}', 'ws.reports.aria': '읽지 않은 보고 {n}개 보기',
   'rep.empty.text': '(내용 없음)', 'rep.title': '하위 세션 보고', 'rep.hint': '마루에게 다음 말을 걸면 자동으로 전달됩니다', 'rep.unknown': '알 수 없는 세션', 'rep.empty': '읽지 않은 보고가 없습니다', 'rep.bg': '백그라운드 {n}',
   // ---- 예약 ----
@@ -850,7 +850,7 @@ const en = {
   'child.reject.children-max': 'already {n} child sessions', 'child.reject.ws-max': 'workspaces are full', 'child.reject.rate': 'too many requests', 'child.reject.dir': 'request folder is not safe', 'child.reject.file': 'request file is not safe', 'child.reject.trust-cancel': 'you cancelled opening the new folder', 'child.reject.busy': 'another confirmation is open', 'child.reject.start': "couldn't start the session",
   'agent.unknown': 'State unknown', 'agent.unknown.sub': 'This folder has no state hooks, so it is unknown whether it is working', 'agent.turnEnded': 'Turn ended', 'agent.turnEnded.sub': 'The child session finished a turn and reported',
   'ws.loc': '→ {name}', 'ws.sub': 'sub-agents {names}', 'ws.kid.rep': 'report {time}',
-  'ws.collapse.aria': 'Collapse child sessions of {title}', 'ws.expand.aria': 'Expand child sessions of {title}', 'ws.kids.n': '{n} child',
+  'ws.collapse.aria': 'Collapse child sessions of {title}', 'ws.expand.aria': 'Expand child sessions of {title}', 'ws.kids.n': '{n} child', 'ws.fold.aria': 'Collapse child sessions of {title}', 'ws.unfold.aria': 'Expand child sessions of {title}', 'ws.kids.folded': '{n} child sessions collapsed',
   'ws.reports': 'Reports {n}', 'ws.reports.aria': 'Show {n} unread reports',
   'rep.empty.text': '(no content)', 'rep.title': 'Child session reports', 'rep.hint': 'They are passed to Maru automatically the next time you talk to it', 'rep.unknown': 'Unknown session', 'rep.empty': 'No unread reports', 'rep.bg': 'background {n}',
   // ---- schedules ----
