@@ -46,13 +46,18 @@
     const ph = document.createElementNS('http://www.w3.org/2000/svg', 'path'); ph.setAttribute('d', 'M3.5 2L7 5L3.5 8'); sv.append(ph); fb.append(sv);
     fb.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      if (fb.dataset.busy) return; // 저장이 끝나 다시 그려지기 전의 두 번째 누름은 무시한다
+      fb.dataset.busy = '1';
       const now = wsCollapsedIds.includes(w.id);
       fb.setAttribute('aria-expanded', String(now));
       wsFoldSet(w.id, !now);
     });
     fb.addEventListener('keydown', (ev) => wsFoldKey(ev, w.id));
-    fb.addEventListener('dragstart', (ev) => ev.preventDefault());
-    fb.addEventListener('mousedown', () => { row.draggable = false; document.addEventListener('mouseup', () => { if (!wsEdit) row.draggable = true; }, { once: true }); }); // 단추에서 시작한 누름은 줄 끌기가 되지 않는다
+    fb.addEventListener('mousedown', () => { // 단추에서 시작한 누름은 줄 끌기가 되지 않는다. 창 밖에서 떼도(blur) 되돌린다
+      row.draggable = false;
+      const back = () => { document.removeEventListener('mouseup', back); window.removeEventListener('blur', back); if (!wsEdit) row.draggable = true; };
+      document.addEventListener('mouseup', back); window.addEventListener('blur', back);
+    });
     main.addEventListener('keydown', (ev) => { if (ev.target === main) wsFoldKey(ev, w.id); });
     if (closed && kids > 0) { const ft = T('ws.kids.folded', { n: kids }); main.dataset.fold = ft; main.setAttribute('aria-label', main.getAttribute('aria-label') + ' · ' + ft); }
     row.append(fb);

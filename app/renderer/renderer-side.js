@@ -767,7 +767,7 @@
   $('term-empty-new').addEventListener('click', newWs);
   $('workspaces').addEventListener('keydown', (e) => {
     if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || e.altKey || e.defaultPrevented) return; // ⌥↑/⌥↓ 는 순서 변경이 처리한다
-    const items = [...$('workspaces').querySelectorAll('.ws-main')]; const i = items.indexOf(document.activeElement);
+    const items = [...$('workspaces').querySelectorAll('.ws-main')]; const ae = document.activeElement; const i = items.indexOf(ae && ae.classList.contains('ws-fold') ? ae.parentElement.querySelector('.ws-main') : ae); // 접기 단추에서도 같은 줄 기준으로 옮긴다
     if (i < 0) return;
     e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
   });
