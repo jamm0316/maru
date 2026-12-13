@@ -28,6 +28,10 @@
     "node-pty": "^1.1.0"
   },
   "author": "maru",
+  "maru": {
+    "updateRepo": "jamm0316/maru",
+    "updatePublicKey": "BLo1A5tUNnW/XHjfsgTp9/WVcxmy+07GoNLY/rkuyPE="
+  },
   "build": {
     "appId": "com.maru.app",
     "productName": "Maru",
