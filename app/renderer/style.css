@@ -1248,8 +1248,18 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-git-i{flex:none}
 .read-git-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .read-git:not([hidden]) ~ .read-ctx,.read-model-w:not([hidden]) + .read-ctx{margin-left:0}
-.read-model-w{flex:none;position:relative;margin-left:auto;display:inline-flex}
+.read-model-w{flex:none;margin-left:auto;display:inline-flex;align-items:center}
 .read-model-w[hidden]{display:none}
+.read-model-p{position:relative;display:inline-flex}
+.rc-toggle.read-ac{margin-left:4px;padding:0 6px;min-height:20px;font-size:12px}
+.read-sep{flex:none;width:1px;height:12px;margin:0 8px;background:var(--line)}
+.read-clear{display:inline-flex;align-items:center;min-height:20px;padding:0 4px;border:0;border-radius:6px;background:transparent;color:var(--mute);font:inherit;font-size:12px;line-height:1.5;white-space:nowrap;cursor:pointer}
+.read-clear:hover:not([aria-disabled="true"]){color:var(--ink);background:var(--box2)}
+.read-clear:focus{outline:none}
+.read-clear:focus-visible{box-shadow:0 0 0 1px var(--mute)}
+.read-clear[aria-disabled="true"]{opacity:.5;cursor:default}
+.btn.danger{background:transparent;border-color:var(--neg);color:var(--neg)}
+.btn.danger:hover:not(:disabled){background:var(--box2);border-color:var(--neg)}
 .read-git:not([hidden]) + .read-model-w{margin-left:0}
 .read-model{display:inline-flex;align-items:center;gap:3px;min-height:20px;margin:-1px 0;padding:0 4px;border:0;border-radius:6px;background:transparent;color:var(--mute);font:inherit;font-size:12px;line-height:1.5;white-space:nowrap;cursor:pointer}
 .read-model:hover:not(:disabled),.read-model[aria-expanded="true"]{color:var(--ink);background:var(--box2)}

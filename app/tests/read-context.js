@@ -1934,3 +1934,49 @@ t('read:send 는 `/model <별칭>` 만 명령 목록 밖에서 받고, 작업 �
   for (const k of ['read.hold.tag.busy', 'read.input.cmdhold', 'read.input.cmdheld', 'read.input.modelheld', 'read.input.cmdexit', 'read.input.cmdmax', 'read.input.cmdgiveup', 'read.model.foot', 'read.model.list', 'read.model.pend']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k) !== k, l + ' ' + k);
   for (const a of L.READ_MODEL_ALIASES) for (const l of ['ko', 'en']) assert.ok(I.t(l, 'read.model.d.' + a) !== 'read.model.d.' + a);
 });
+t('autoCompactStep: 55% 경계·쉬는 5초·쓰던 글·압축 중·한 번만·40% 재무장', () => {
+  const T = 1700000000000; const size = 200000;
+  const c = (p) => ({ on: true, tok: 110000, size, ux: 'idle', draft: false, precompact: false, stale: false, ...p });
+  const step = (st, p, at) => L.autoCompactStep(st, c(p), at);
+  const s0 = step(null, {}, T); // 처음 쉬는 것을 본 때: 아직 보내지 않는다(5초를 기다린다)
+  assert.strictEqual(s0.send, false); assert.strictEqual(s0.st.idleAt, T);
+  assert.strictEqual(step(s0.st, {}, T + 4999).send, false);
+  const s1 = step(s0.st, {}, T + 5000); assert.strictEqual(s1.send, true); assert.strictEqual(s1.st.sent, true);
+  assert.strictEqual(step(s1.st, {}, T + 9000).send, false, '한 번 보낸 뒤에는 보내지 않는다');
+  assert.strictEqual(step(s1.st, { tok: 90000 }, T + 9000).send, false, '40% 위에서는 다시 열리지 않는다');
+  const re = step(s1.st, { tok: 70000 }, T + 9000); assert.strictEqual(re.st.sent, false, '40% 밑으로 내려가면 다시 연다');
+  assert.strictEqual(step(re.st, {}, T + 20000).send, true); // 다시 연 뒤 55% 를 넘으면 쉰 시간(idleAt)이 이어져 바로 보낼 수 있다
+  const ready = { idleAt: T, sent: false };
+  assert.strictEqual(L.autoCompactStep(ready, c({ tok: 109999 }), T + 6000).send, false, '54.99% 는 보내지 않는다');
+  assert.strictEqual(L.autoCompactStep(ready, c({ tok: 110000 }), T + 6000).send, true, '55% 는 보낸다');
+  for (const p of [{ on: false }, { on: undefined }, { tok: null }, { size: null }, { size: 0 }, { ux: 'busy' }, { ux: 'waiting' }, { draft: true }, { precompact: true }, { stale: true }])
+    assert.strictEqual(L.autoCompactStep(ready, c(p), T + 6000).send, false, JSON.stringify(p));
+  assert.strictEqual(L.autoCompactStep({ idleAt: T, sent: false }, c({ ux: 'busy' }), T + 6000).st.idleAt, null, '쉬지 않으면 쉰 시각을 지운다');
+  assert.strictEqual(L.autoCompactStep(null, null, T).send, false);
+  assert.strictEqual(L.AUTO_COMPACT_PCT, 55); assert.strictEqual(L.AUTO_COMPACT_REARM_PCT, 40);
+  assert.strictEqual(L.autoCompactOn(null), true); assert.strictEqual(L.autoCompactOn({}), true);
+  assert.strictEqual(L.autoCompactOn({ autoCompact: false }), false); assert.strictEqual(L.autoCompactOn({ autoCompact: true }), true);
+  const prof = { name: '가', lang: 'ko', calendar: false, createdAt: '2026-01-01T00:00:00.000Z' };
+  assert.strictEqual(L.validateProfile({ ...prof, autoCompact: false }).autoCompact, false);
+  assert.strictEqual('autoCompact' in L.validateProfile({ ...prof, autoCompact: 'x' }), false);
+});
+t('chatClearBlock: 일하는 중·압축 중·쓰던 글은 끄고 이유를 낸다', () => {
+  const ok = { ux: 'idle', comp: false, lock: '', draft: false };
+  assert.strictEqual(L.chatClearBlock(ok), '');
+  for (const p of [{ ux: 'busy' }, { ux: 'waiting' }, { comp: true }, { lock: 'busy' }, { lock: 'wait' }, { lock: 'settling' }]) assert.strictEqual(L.chatClearBlock({ ...ok, ...p }), 'busy', JSON.stringify(p));
+  for (const p of [{ draft: true }, { lock: 'draft' }, { lock: 'touched' }, { lock: 'first-touched' }]) assert.strictEqual(L.chatClearBlock({ ...ok, ...p }), 'draft', JSON.stringify(p));
+  for (const p of [{ lock: 'ended' }, { lock: 'shell' }, { lock: 'notclaude' }]) assert.strictEqual(L.chatClearBlock({ ...ok, ...p }), 'off', JSON.stringify(p));
+  assert.strictEqual(L.chatClearBlock({ ...ok, ux: 'busy', draft: true }), 'busy'); assert.strictEqual(L.chatClearBlock(null), 'off');
+});
+t('자동 압축·대화 지우기: 보내는 글은 /compact·/clear 한 줄, 문구는 두 언어, 규칙 예외 한 줄', () => {
+  const rd = srcText('main/read-send.js'); const tick = rd.slice(rd.indexOf('async function autoCompactTick('), rd.indexOf('// 다른 파일이 쓰는 상수'));
+  assert.ok(/readSendChecked\(w, '\/compact', \(cx\) => L\.readCanSend\(cx\), \{ upOk: true \}\)/.test(tick) && !/term\.write|TUI\.write|pty\.write/.test(tick));
+  assert.ok(/ctx\.tok/.test(tick) && !/\.pct\b/.test(tick), '세는 값은 tok/size 다');
+  assert.ok(/READ\.autoCompactTick\(\)/.test(srcText('main.js')));
+  const core = srcText('renderer/renderer-core.js'); assert.ok(/window\.maru\.readSend\(id, '\/clear'\)/.test(core) && /openModal\(\$\('dlg-clear'\)/.test(core));
+  const html = fs.readFileSync(path.join(APP_DIR, 'renderer/index.html'), 'utf8');
+  assert.ok(/id="clr-ok" data-i18n="clear.ok"/.test(html) && /class="btn danger" id="clr-ok"/.test(html) && !/class="[^"]*danger[^"]*" id="clr-cancel"/.test(html) && !/class="read-clear[^"]*danger/.test(html));
+  for (const k of ['read.ac', 'read.ac.tip', 'read.clear', 'read.clear.tip', 'read.clear.busy', 'read.clear.draft', 'read.clear.off', 'read.clear.fail', 'clear.title', 'clear.body', 'clear.ok']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k) !== k, l + ' ' + k);
+  assert.ok(!/\d/.test(I.t('ko', 'read.ac.tip')) && !/\d/.test(I.t('en', 'read.ac.tip')), '툴팁에 숫자를 쓰지 않는다');
+  assert.ok(/R46\. 자동 압축/.test(fs.readFileSync(path.join(APP_DIR, 'CLAUDE.md'), 'utf8')));
+});

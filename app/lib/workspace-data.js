@@ -125,6 +125,7 @@ function validateProfile(o) {
   const out = { name: o.name, lang: o.lang, calendar: o.calendar, createdAt: o.createdAt };
   if (typeof o.resumeSessions === 'boolean') out.resumeSessions = o.resumeSessions; // 선택 항목(없으면 켜짐). 예전 앱은 모르는 필드를 무시한다
   if (typeof o.wsPreview === 'boolean') out.wsPreview = o.wsPreview; // 선택 항목(없으면 켜짐): 작업 공간 목록의 마지막 말
+  if (typeof o.autoCompact === 'boolean') out.autoCompact = o.autoCompact; // 선택 항목(없으면 켜짐): 대화가 길어지면 자동으로 /compact 를 보낸다(L.autoCompactOn)
   return out;
 }
 const resumeSessionsOn = (profile) => !(profile && profile.resumeSessions === false);

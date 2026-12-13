@@ -1497,7 +1497,29 @@ ipcMain.handle('ws:set-collapsed', (e, id, on) => {
   return setWsCollapsed([...set]);
 });
 
+// 자동 압축(1.6.3): 1초 주기(main.js)가 활성 작업 공간 하나를 본다. 판정은 L.autoCompactStep(순수), 보내기는 슬래시 명령과 같은 길(L.readCanSend 를 통과하고 화면을 확인하며 보낸다)
+// 보내는 글은 `/compact` 한 줄뿐이다(app/CLAUDE.md 의 pty 규칙 예외). 활성 작업 공간만 본다: 화면 확인이 그 작업 공간의 터미널 화면을 읽기 때문이다
+const SESS_STALE_SRC = ['clear', 'compact', 'precompact'];
+async function autoCompactTick() {
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK || !ROOT) return;
+  const w = wss.get(S.activeId);
+  if (!w || !w.term || S.picking || S.closing || S.quitAsking || S.restarting) return;
+  const now = Date.now();
+  let c0 = null; let ctx = null;
+  try { c0 = ST.ctxOf(w); ctx = L.ctxView(c0, { now, startAt: w.ptyStartAt }); } catch { ctx = null; }
+  const sp = ST.sessPeek(w);
+  const stale = !!sp && SESS_STALE_SRC.includes(sp.source) && !!c0 && Number.isFinite(sp.at) && sp.at > c0.at; // /clear·압축 뒤 새 값이 오기 전의 값은 앞 대화의 것이다
+  const sc = readCtxOf(w, now);
+  const step = L.autoCompactStep(w.autoCompactSt, { on: L.autoCompactOn(S.profile), tok: ctx ? ctx.tok : null, size: ctx ? ctx.size : null, ux: sc.ux, draft: sc.dirty === true, precompact: !!sp && sp.source === 'precompact', stale }, now);
+  if (!step.send) { w.autoCompactSt = step.st; return; }
+  if (!L.readCanSend(sc).ok) { w.autoCompactSt = { ...step.st, sent: false }; return; } // 평소의 보내기 판정이 막으면 보내지 않고 다음 주기에 다시 본다
+  w.autoCompactSt = step.st;
+  let res = null;
+  try { res = await readSendChecked(w, '/compact', (cx) => L.readCanSend(cx), { upOk: true }); } catch { res = null; }
+  if (res && (res.reason === 'rate' || res.reason === 'busy')) w.autoCompactSt = { ...step.st, sent: false }; // 아무것도 쓰지 않고 거부됐다: 다음 주기에 다시 본다(보냈다 실패한 경우는 반복하지 않는다)
+}
+
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  sleepMs, surfWatchDrop
+  sleepMs, surfWatchDrop, autoCompactTick
 });

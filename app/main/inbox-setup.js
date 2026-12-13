@@ -976,7 +976,7 @@ ipcMain.handle('profile:set', (e, patch) => {
   if ('lang' in patch) { if (!I18N.isLang(patch.lang)) return { ok: false, reason: 'invalid' }; lang = patch.lang; }
   if (!name) return { ok: false, reason: 'name' };
   if (!ROOT) return { ok: false, reason: 'save' };
-  const next = { ...(S.profile && typeof S.profile.resumeSessions === 'boolean' ? { resumeSessions: S.profile.resumeSessions } : {}), ...(S.profile && typeof S.profile.wsPreview === 'boolean' ? { wsPreview: S.profile.wsPreview } : {}), name, lang, calendar: S.profile ? S.profile.calendar : false, createdAt: S.profile ? S.profile.createdAt : new Date().toISOString() };
+  const next = { ...(S.profile && typeof S.profile.resumeSessions === 'boolean' ? { resumeSessions: S.profile.resumeSessions } : {}), ...(S.profile && typeof S.profile.wsPreview === 'boolean' ? { wsPreview: S.profile.wsPreview } : {}), ...(S.profile && typeof S.profile.autoCompact === 'boolean' ? { autoCompact: S.profile.autoCompact } : {}), name, lang, calendar: S.profile ? S.profile.calendar : false, createdAt: S.profile ? S.profile.createdAt : new Date().toISOString() };
   if (!L.saveProfile(WS.profilePath(), next)) return { ok: false, reason: 'save' };
   if (!S.profile) { try { fs.rmSync(path.join(ROOT, 'data', 'state', 'reset-note'), { force: true }); } catch { /* 무시 */ } } // 이름을 새로 정했으면 초기화 안내는 한 번 보인 것이다
   const langChanged = !!S.profile && S.profile.lang !== lang;
@@ -1040,6 +1040,14 @@ ipcMain.handle('wspv:set', (e, on) => { // 작업 공간 목록에 마지막 말
   if (!L.saveProfile(WS.profilePath(), next)) return { ok: false };
   S.profile = next; WS.wsChanged(false);
   return { ok: true };
+});
+ipcMain.handle('autocompact:get', (e) => (SYS.fromMain(e) ? L.autoCompactOn(S.profile) : true)); // 읽기 화면의 「자동 압축」 토글 값. profile.json 의 선택 항목 autoCompact(없으면 켜짐)
+ipcMain.handle('autocompact:set', (e, on) => {
+  if (!SYS.fromMain(e) || typeof on !== 'boolean' || !S.profile || !ROOT) return { ok: false };
+  const next = { ...S.profile, autoCompact: on };
+  if (!L.saveProfile(WS.profilePath(), next)) return { ok: false };
+  S.profile = next;
+  return { ok: true, on };
 });
 ipcMain.handle('settings:get', async (e, recheckCalendar) => (SYS.fromMain(e) ? { rows: await SYS.settingsRows(recheckCalendar === true) } : null));
 ipcMain.handle('settings:open-pane', (e, key) => SYS.fromMain(e) && SYS.openSettingsPane(key));
