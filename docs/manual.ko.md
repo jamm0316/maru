@@ -162,6 +162,7 @@ scripts/telegram.sh stop                 # claude·bun 폴러·caffeinate 까지
 - 해석 순서: 환경변수 `MARU_LANG`(정확히 `ko` 또는 `en`) > `$MARU_DATA/profile.json` 의 `lang`(앱이 사용자의 선택을 여기에 씁니다) > `ko`. 로캘(`LANG`)은 보지 않습니다(launchd 처럼 `LANG` 이 없는 환경에서 기존 한국어 사용자가 바뀌지 않게). CLI 만 쓰는 사용자가 영어를 고르려면 `data/maru.conf` 에 `MARU_LANG=${MARU_LANG:-en}` 한 줄을 둡니다. `lib.sh` 의 `MARU_LANG` 으로 노출됩니다.
 - en 이면 회고·정리 프롬프트(`prompts/*.en.md`), 세션 시작 컨텍스트(영어 한 줄 포함), 영어 내장 스쿼드(`squads-en/`)와 코드가 붙이는 고정 머리말, `install.sh`·`uninstall.sh` 의 화면 출력(`== ` 구역 제목 형식과 `(dry-run)` 표지는 그대로)과 전역 CLAUDE.md 블록이 영어입니다. 기계가 읽는 표지(일지 종류 `done|decision|todo`, 날짜 파일의 `[한 일]`/`[결정]`/`[남은 일]`, 요약의 `No changes`/`변경 없음`, `Promoted:`/`승격:`, 각종 `|` 형식)는 언어와 무관하게 그대로입니다. 개인 스쿼드(`data/squads`)는 번역하지 않습니다.
 - 새 사용자는 `/first-meeting` 스킬로 짧은 인터뷰를 거쳐 첫 기억을 만들 수 있습니다(저장 전에 계획을 보여 주고 승인을 받습니다).
+- 처음부터 다시 하려면 사용자 메뉴의 「처음부터 다시 시작…」을 누릅니다. 한 번 확인하면 이름·기억·할 일·제안을 휴지통의 「마루 초기화 <시각>」 폴더로 옮기고 이름 단계부터 다시 시작합니다. 휴지통을 비우기 전에는 되살릴 수 있고, 위젯·일정·프로젝트·스쿼드·연결 설정은 남습니다.
 - `MARU_HOME` 은 git 저장소가 아니어도 됩니다(예: 복사한 `~/.maru`). 개인 이력 저장소는 `data/history.git` 로 따로 있습니다.
 
 ## 코드 작업 방식

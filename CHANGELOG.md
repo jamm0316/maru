@@ -17,6 +17,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Examples no longer send at once. Pressing one fills the input box, and you press Enter to send it.
 - The working area folds the list of what Maru did into one line that changes with each step. Press it to open the list. If a step failed, the line shows "Errors N".
 - Loading animation: when the answer arrives, the working wave carries on into the answer without a break.
+- "Redo first meeting" is now "Start Over…". After one confirmation, Maru moves your name, memories, to-dos and suggestions to a "Maru reset" folder in the Trash, then restarts from the name step. You can restore them from the Trash. Widgets, schedules, projects, squads and connections stay. Conversations from before the reset are not reflected into memory and are not resumed.
 
 ### Removed
 - cmux integration: the install option, the Dock file and the cmux folder are gone. `uninstall.sh --with-cmux` stays to clean up an old install.
