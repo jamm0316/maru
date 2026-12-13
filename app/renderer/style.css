@@ -1912,7 +1912,7 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .read-start-role-b:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 .read-start-roles{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
 .read-start-mini[hidden]{display:none}
-.read-start-mini{order:1;display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.read-start-mini{order:1;display:flex;align-items:center;gap:6px;margin:4px -4px 0;padding:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none} /* 안 여백 4px: 포커스 고리(2px+띄움 2px)가 잘리지 않게 */
 .read-start-mini::-webkit-scrollbar{display:none}
 .read-start-chip{flex:none;height:28px;max-width:240px;padding:0 12px;border:1px solid transparent;border-radius:999px;background:var(--box);color:var(--soft);font:inherit;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .read-start-chip:hover{background:var(--box2)}

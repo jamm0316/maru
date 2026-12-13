@@ -1149,8 +1149,8 @@
   function startFill() {
     startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
     const mode = Lib.startMode({ fresh: roleFresh, state: roleSt }); const role = roleSt.role;
-    if ((mode !== 'none') !== startExVis) { startExVis = mode !== 'none'; meetBannerSync(); } /* 예시를 닫아 아무것도 없으면 첫 만남 띠를 다시 보인다 */
-    const all = mode === 'default' ? Lib.startExamples(startMeetShow) : Lib.roleExamples(role, startMeetShow); const exs = mode === 'mini' ? all.slice(0, 3) : all;
+    const exVis = mode === 'grid' || mode === 'default'; if (exVis !== startExVis) { startExVis = exVis; meetBannerSync(); } /* 큰 격자만 「나를 소개하기」를 품는다. 작은 칩·닫힘이면 첫 만남 띠를 보인다 */
+    const all = mode === 'default' ? Lib.startExamples(startMeetShow) : Lib.roleExamples(role, startMeetShow && mode !== 'mini'); const exs = mode === 'mini' ? all.slice(0, 3) : all;
     const chips = mode === 'grid' && (!role || roleEdit); const line = mode === 'grid' && !!role && !roleEdit;
     const sig = [lang, mode, role, chips, line, exs.map((x) => x.key).join(',')].join('|');
     if (sig === startExSig) return;
