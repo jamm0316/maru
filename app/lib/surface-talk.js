@@ -1212,7 +1212,7 @@ function buildStage(ph, hide) {
   if (hide || !ph) return 0;
   return ph.quietLong ? 3 : ph.quiet ? 2 : ph.long ? 1 : 0;
 }
-// 활동 상자 머리 한 줄의 단계(R33): o = { wait(확인 대기·압축 중), ph(buildPhase 의 값), n(이번 턴 도구 수) }.
+// 활동 상자 머리 한 줄의 단계(R33): o = { wait(확인 대기만. 압축 중은 캔버스만 숨기고 머리 글은 그대로), ph(buildPhase 의 값), n(이번 턴 도구 수) }.
 // -> { kind: 'wait'|'long'|'quiet'|'work'|'think', n, sec }. 확인 대기가 가장 앞이고, 그다음 오래 걸림·조용함·일하는 중·생각하는 중 순서다
 function actHead(o) {
   const ph = o && o.ph && typeof o.ph === 'object' ? o.ph : {}; const n = o && Number.isInteger(o.n) && o.n > 0 ? o.n : 0;

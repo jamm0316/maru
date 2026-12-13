@@ -625,7 +625,7 @@
     readActExpanded = on === true; readActEl.classList.toggle('is-open', readActExpanded); readActHead.setAttribute('aria-expanded', String(readActExpanded)); readActStepsPaint();
   }
   function readActStepsPaint() { const n = readActLiveItems().length; const t = readActExpanded ? T('read.act.steps.close') : n > 0 ? T('read.act.steps', { n }) : ''; if (readActSteps.textContent !== t) readActSteps.textContent = t; readActSteps.hidden = !readActExpanded && n === 0; }
-  const readActHeadToggle = () => { if (modalOpen()) return; readFollow(() => readActSetExpanded(!readActExpanded)); };
+  const readActHeadToggle = () => { if (modalOpen()) return; const sel = window.getSelection && window.getSelection(); if (sel && !sel.isCollapsed && readActHead.contains(sel.anchorNode)) return; // 머리 글을 끌어 고른 click 은 펼침으로 치지 않는다 readFollow(() => readActSetExpanded(!readActExpanded)); };
   readActHead.addEventListener('click', readActHeadToggle);
   readActHead.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readActHeadToggle(); } });
   readList.after(readActEl);
