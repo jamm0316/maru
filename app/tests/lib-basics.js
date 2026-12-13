@@ -778,7 +778,7 @@ t('머리줄 업그레이드 단추 정적 검사', () => {
   const tag = /<button[^>]*id="upgrade-btn"[^>]*>/.exec(html)[0];
   for (const s of ['class="upd-cta"', ' hidden', 'aria-controls="pop-update"', 'aria-haspopup="dialog"']) assert.ok(tag.includes(s), s);
   const iBtn = html.indexOf('id="upgrade-btn"'); const iNav = html.indexOf('<nav class="rail"');
-  assert.ok(iNav >= 0 && html.indexOf('id="mem-open"') < iBtn && iBtn > iNav && iBtn < html.indexOf('</nav>', iNav), '업데이트 단추는 작업 공간 띠 아래(기억 보기 단추 다음)에 있다');
+  assert.ok(iNav >= 0 && html.indexOf('id="mem-open"') < iBtn && iBtn > iNav && iBtn < html.indexOf('</nav>', iNav), '업데이트 단추는 작업 공간 띠 아래(성장도 단추(#mem-open) 다음)에 있다');
   assert.ok(!html.includes('class="upgrade"'));
   const rule = /\.upd-cta\{([^}]*)\}/.exec(css);
   assert.ok(rule && !/background:var\(--or\)/.test(rule[1]));

@@ -1020,9 +1020,7 @@
     $('growth-mem').textContent = T('growth.mem', { n: p.level.memories });
     $('growth-next').textContent = T('growth.next', { n: p.level.toNext });
     $('bar').style.width = lvPct + '%';
-    $('growth-bar').setAttribute('aria-valuenow', String(lvPct));
-    $('growth-bar').setAttribute('aria-valuetext', lvText);
-    $('growth').title = lvText;
+    const lab = T('mem.open.aria') + ' · ' + lvText; $('mem-open').setAttribute('aria-label', lab); $('mem-open').title = lab;
     wgRefresh();
     const cta = Lib.updCtaView(!$('upgrade-btn').hidden, p.updateAvailable === true, updOpen && updAnchor === 'top');
     $('upgrade-btn').hidden = !cta.show;
