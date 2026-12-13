@@ -339,6 +339,37 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .btn:disabled{opacity:.5;cursor:default}
 .btn.primary:disabled{background:transparent;border-color:var(--line2);color:var(--mute);font-weight:400;opacity:1}
 .btn[hidden]{display:none}
+.btn.danger{background:transparent;border-color:var(--neg);color:var(--neg)}
+.btn.danger:hover:not(:disabled),.btn.danger:focus-visible{background:var(--box2);border-color:var(--neg)}
+.btn.on{border-color:var(--mute)}
+/* 사용자 메뉴: 승인함 줄의 대기 수 알약(중립색) */
+.mi:has(.pill-n){display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pill-n{min-width:18px;height:16px;padding:0 5px;border-radius:8px;background:var(--box2);color:var(--soft);font-size:11px;line-height:16px;text-align:center}
+.mi:hover .pill-n,.mi:focus-visible .pill-n{background:var(--line2)}
+/* 설정 창 「위험」 칸 */
+.danger-sec{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.danger-sec h3{margin:0;font-size:12px;font-weight:600;color:var(--mute)}
+.danger-sec .sd{font-size:12px;color:var(--mute);line-height:1.5}
+/* MCP 연결 창: 상태 알약 */
+.pill.mcp-connected{color:var(--pos);border-color:color-mix(in srgb,var(--pos) 40%,transparent);background:color-mix(in srgb,var(--pos) 12%,transparent)}
+.pill.mcp-auth,.pill.mcp-pending{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.pill.mcp-failed{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:color-mix(in srgb,var(--neg) 12%,transparent)}
+.pill.mcp-off,.pill.mcp-unknown{color:var(--soft);border-color:var(--line2);border-style:dashed;background:transparent}
+#mcp-rows .empty{padding:16px 4px}
+#mcp-note{min-height:1.2em}
+/* 스킬 「수정」: 고칠 점 칸, 다시 검사, 이전 판과 차이 */
+.rv-form,.rv-check,.rv-diff{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.rv-text{font:inherit;font-size:13px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;resize:vertical}
+.rv-text:focus-visible,.rv-sel:focus-visible{outline:none;border-color:var(--accent2)}
+.rv-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rv-sel{font:inherit;font-size:12px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:4px 8px}
+.rv-file{font-size:12px;color:var(--soft);font-weight:600}
+.rv-lines{font-family:var(--mono);font-size:12px;line-height:1.55;background:var(--box);border-radius:8px;padding:8px 10px;overflow:auto;max-height:260px}
+.rv-lines:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--accent2)}
+.rv-ln{white-space:pre-wrap;color:var(--soft)}
+.rv-ln.add{color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,transparent)}
+.rv-ln.del{color:var(--neg);background:color-mix(in srgb,var(--neg) 12%,transparent)}
+.rv-ln.gap{color:var(--mute)}
 .rows{display:flex;flex-direction:column;gap:8px}
 .srow.cdirs{margin-left:18px}
 .cd-list{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto}

@@ -218,7 +218,9 @@ t('초기화 연결: 메뉴·IPC·미리 불러오기·문구가 이어진다', 
   assert.ok(/ipcMain\.handle\('reset:start'/.test(main) && /resetStart: \(\) => ipcRenderer\.invoke\('reset:start'\)/.test(pre));
   assert.ok(main.includes("sendToRenderer('ui:reset')") && pre.includes("'ui:reset'") && rd.includes('window.maru.onReset'));
   assert.ok(!main.includes('menu.firstMeeting') && !rd.includes('menu.firstMeeting') && !main.includes("'ui:meet'"));
-  assert.ok(rd.includes("T('menu.reset'), 'menuitem', startReset"));
+  assert.ok(!rd.includes("T('menu.reset'), 'menuitem'"), '사용자 메뉴에는 처음부터 다시 시작이 없다(user-menu R3)');
+  assert.ok(rd.includes("b.addEventListener('click', () => startReset(true))") && rd.includes("T('set.danger.title')") && rd.includes('if (profile) box.append(dangerBlock())'), '설정 창 위험 칸에 단추가 있다(user-menu R4)');
+  assert.ok(srcText('renderer/style.css').includes('.btn.danger{') && srcText('main/workspaces.js').includes('menu.reset'), '위험 단추 모양과 앱 메뉴 항목');
   for (const lang of ['ko', 'en']) for (const k of ['menu.reset', 'reset.title', 'reset.detail', 'reset.ok', 'reset.failA.title', 'reset.failA.detail', 'reset.failB.title', 'reset.failB.detail', 'reset.failB.open', 'reset.failB.close', 'reset.busy.title', 'reset.busy.text', 'reset.nameNote', 'reset.note.dev']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
   const h = main.slice(main.indexOf("ipcMain.handle('reset:start'"));
   assert.ok(h.indexOf('defaultId: 1, cancelId: 1') > 0 && h.indexOf('defaultId: 1, cancelId: 1') < h.indexOf('L.resetRun'), '기본 단추는 취소(두 번째)');
