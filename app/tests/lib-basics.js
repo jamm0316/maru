@@ -1037,6 +1037,17 @@ t('작업 공간 우클릭 메뉴·이름 변경 문구가 ko·en 모두 있고 
   for (const m of rd.matchAll(/T\('(ws\.(?:menu|rename)\.[\w.]+)'/g)) assert.ok(I.STR.ko[m[1]] && I.STR.en[m[1]], m[1]);
   assert.ok(/e\.isComposing \|\| e\.keyCode === 229/.test(rd) && /maxLength = Lib\.WS_TITLE_MAX/.test(rd) && /role', 'menu'/.test(rd));
 });
+t('newWsDefault: 마루 폴더 기본값(ROOT 없음·검사 실패는 null, 관리 홈은 제품 이름)', () => {
+  const base = { realpath: (p) => p, dirOk: () => true, home: '/h/a', managed: false, product: '마루', untitled: '작업 공간' };
+  assert.strictEqual(L.newWsDefault(null, base), null);
+  assert.strictEqual(L.newWsDefault('', base), null);
+  assert.strictEqual(L.newWsDefault('/h/a/maru', { ...base, dirOk: () => false }), null);
+  assert.strictEqual(L.newWsDefault('/h/a/maru', { ...base, realpath: () => { throw new Error('x'); } }), null);
+  assert.deepStrictEqual(L.newWsDefault('/h/a/maru', base), { real: '/h/a/maru', display: '~/maru', name: 'maru' });
+  assert.strictEqual(L.newWsDefault('/h/a/.maru', { ...base, managed: true }).name, '마루');
+  assert.strictEqual(L.newWsDefault('/h/a/.maru', base).name, '.maru');
+  assert.strictEqual(L.newWsDefault('/link', { ...base, managed: true, realpath: () => '/h/a/.maru' }).name, '마루');
+});
 t('workspaceTitle·uniqueTitle 번호 매기기', () => {
   assert.strictEqual(L.workspaceTitle('/h/a/blog'), 'blog');
   assert.strictEqual(L.workspaceTitle('/h/a/blog/'), 'blog');

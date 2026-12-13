@@ -11,7 +11,7 @@ const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
   markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, addWorkspace, initWorkspaces, claudeFound, derivedState,
-  trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, createNewWorkspace, closeWorkspace, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
+  trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
   createWindow
 });
 const ST = require('./state');
@@ -437,6 +437,13 @@ async function pickNewFolder() {
     newDraft = { token: crypto.randomBytes(16).toString('hex'), real, at: Date.now() };
     return { ok: true, token: newDraft.token, display: L.shortenPath(real, os.homedir(), 48), name: L.workspaceTitle(real, tr('ws.untitled')) };
   } finally { S.picking = false; }
+}
+// 창을 'new' 모드로 열 때 렌더러가 부른다(인자 없음): 마루 폴더(ROOT)를 검사해 표를 만든다. 없거나 검사에 실패하면 { ok: false } 이고 빈 칸이다
+function newFolderDefault() {
+  const d = L.newWsDefault(ROOT, { realpath: fs.realpathSync, dirOk, home: os.homedir(), managed: MANAGED, product: tr('app.title'), untitled: tr('ws.untitled') });
+  if (!d) return { ok: false, reason: 'none' };
+  newDraft = { token: crypto.randomBytes(16).toString('hex'), real: d.real, at: Date.now() };
+  return { ok: true, token: newDraft.token, display: d.display, name: d.name };
 }
 function createNewWorkspace(p) {
   const o = p && typeof p === 'object' ? p : {};

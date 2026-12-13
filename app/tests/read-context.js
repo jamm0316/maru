@@ -1374,14 +1374,17 @@ t('freeBreed·breedCounts: 고르지 않은 메인(골든)은 빼고 세어 가�
 });
 t('새 작업 공간 창: preload·IPC 가 이어져 있고 경로를 보내지 않으며, 띠·메뉴(⌘T)·트레이가 같은 창을 연다(원문 검사)', () => {
   const pre = srcText('preload.js'); const sys = srcText('main/system.js'); const ws = srcText('main/workspaces.js'); const rd = srcText('renderer/renderer-side.js') + srcText('renderer/renderer-newws.js');
-  for (const ch of ['ws:new-pick', 'ws:new-create', 'ws:breed']) { assert.ok(pre.includes("'" + ch + "'"), 'preload ' + ch); assert.ok(sys.includes("ipcMain.handle('" + ch + "'"), 'main ' + ch); }
+  for (const ch of ['ws:new-pick', 'ws:new-default', 'ws:new-create', 'ws:breed']) { assert.ok(pre.includes("'" + ch + "'"), 'preload ' + ch); assert.ok(sys.includes("ipcMain.handle('" + ch + "'"), 'main ' + ch); }
   assert.ok(/newWsCreate: \(o\) => ipcRenderer\.invoke\('ws:new-create', \{ token: [^\n]*title: [^\n]*breed: [^\n]*\}\)/.test(pre) && !/newWsCreate[^\n]*cwd/.test(pre), '만들기는 표·이름·강아지만');
+  assert.ok(/newWsDefault: \(\) => ipcRenderer\.invoke\('ws:new-default'\)/.test(pre), '기본 폴더는 인자 없이 부른다');
+  assert.ok(rd.includes('window.maru.newWsDefault()'), '렌더러가 기본값을 받는다');
+  assert.ok(/ipcMain\.handle\('ws:new-default', \(e\) => \(fromMain\(e\)/.test(sys) && !/ws:new-default', \(e, /.test(sys), 'main 은 인자를 받지 않는다');
   assert.ok(/function newWorkspaceFlow\(\) \{ showWindow\(\); sendToRenderer\('ui:open-new-ws'\)/.test(ws), '메뉴·트레이는 창을 연다');
   assert.ok(/L\.validBreed\(breed\)/.test(sys) && /!L\.validBreed\(o\.breed\)/.test(ws), 'main 이 강아지를 다시 검증');
   assert.ok(/function newWs\(\) \{ openNewWs\(\); \}/.test(rd) && /onOpenNewWs\(/.test(rd), '띠 단추·메뉴가 같은 창');
   const html = srcText('renderer/index.html');
-  for (const k of ['dlg-newws', 'nw-pick', 'nw-path', 'nw-name', 'nw-dogs', 'nw-ok', 'nw-cancel', 'nw-err']) assert.ok(html.includes('id="' + k + '"'), k);
-  for (const k of ['nw.title', 'nw.ok', 'breed.title', 'ws.menu.breed', 'dog.poodle', 'dog.maltese', 'dog.corgi', 'dog.beagle']) for (const lang of ['ko', 'en']) assert.ok(typeof I.STR[lang][k] === 'string' && I.STR[lang][k], lang + ' ' + k);
+  for (const k of ['dlg-newws', 'nw-pick', 'nw-path', 'nw-name', 'nw-dogs', 'nw-ok', 'nw-cancel', 'nw-err', 'nw-folder-hint']) assert.ok(html.includes('id="' + k + '"'), k);
+  for (const k of ['nw.title', 'nw.ok', 'nw.folder.default', 'breed.title', 'ws.menu.breed', 'dog.poodle', 'dog.maltese', 'dog.corgi', 'dog.beagle']) for (const lang of ['ko', 'en']) assert.ok(typeof I.STR[lang][k] === 'string' && I.STR[lang][k], lang + ' ' + k);
 });
 t('dogPose: busy 는 달리고, waiting 은 앉아 헥헥대고, idle·turnEnded 는 앉아 꼬리를 흔들고, 나머지는 멈춘 채 자며, reduced 면 첫 장이다', () => {
   assert.strictEqual(L.DOG_RUN_N, 8);

@@ -161,6 +161,15 @@ function managedWsTitle(title, cwd, roots, product) {
   const isRoot = typeof cwd === 'string' && Array.isArray(roots) && roots.some((r) => typeof r === 'string' && r && r.replace(/\/+$/, '') === cwd.replace(/\/+$/, ''));
   return isRoot && typeof product === 'string' && product && (!title || title === '.maru') ? product : title;
 }
+// 새 작업 공간 창의 기본 폴더(마루 폴더): root 가 없거나 realpath·dirOk 검사에 실패하면 null(빈 칸). 아니면 { real, display, name }
+// 관리형 홈이면 이름은 ".maru" 대신 제품 이름. o = { realpath, dirOk, home, managed, product, untitled }
+function newWsDefault(root, o) {
+  if (typeof root !== 'string' || !root || !o || typeof o.realpath !== 'function' || typeof o.dirOk !== 'function') return null;
+  let real = null; try { real = o.realpath(root); } catch { real = null; }
+  if (typeof real !== 'string' || !real || !o.dirOk(real)) return null;
+  const name = managedWsTitle(workspaceTitle(real, o.untitled), real, o.managed ? [root, real] : [], o.product);
+  return { real, display: shortenPath(real, o.home, 48), name };
+}
 // 사용자가 직접 정한 제목: 무해화 -> 40자(코드포인트) 상한 -> 앞뒤 공백 제거. 비면 ''(거부). 문자열이 아니면 ''
 function cleanWsTitle(s) {
   if (typeof s !== 'string') return '';
@@ -1261,7 +1270,7 @@ function parseMemoryFile(text, slug, modifiedMs) {
 const api = {
   readRegular, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
-  workspaceTitle, managedWsTitle, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
+  workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
   workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, dogBreed, breedCounts, freeBreed,
   DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_WAG_N, DOG_PANT_MS, DOG_BREATH_MS, DOG_WAG_MS, dogPose, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,

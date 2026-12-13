@@ -3,6 +3,7 @@
 // @MX:SPEC docs/specs/app-shell.md
   // ---- 새 작업 공간 창(폴더·이름·강아지) / 강아지 바꾸기(같은 창, 강아지 줄만) ----
   // 경로는 main 이 가진다: 폴더 고르기는 표시용 문자열·폴더 이름·표(token)만 돌려주고, 만들기는 표·이름·강아지만 보낸다
+  let nwDefault = false; // 지금 표가 기본 폴더(마루 폴더)의 것인가
   let nwMode = 'new'; let nwToken = null; let nwBusy = false; let nwBreed = null; let nwId = null; let nwAutoName = '';
   function nwDogFace(b) {
     const dg = el('span', 'dog'); dg.dataset.breed = b; dg.setAttribute('aria-hidden', 'true');
@@ -47,15 +48,31 @@
     $('nw-dog-k').textContent = T('nw.dog'); $('nw-dog-hint').textContent = mode === 'breed' ? '' : T('nw.dog.hint'); $('nw-dog-hint').hidden = mode === 'breed';
     $('nw-ok').textContent = T(mode === 'breed' ? 'breed.ok' : 'nw.ok'); $('nw-kbd').textContent = T(mode === 'breed' ? 'breed.kbd' : 'nw.kbd');
     $('nw-folder-f').hidden = mode === 'breed'; $('nw-name-f').hidden = mode === 'breed';
+    $('nw-folder-hint').textContent = T('nw.folder.default'); $('nw-folder-hint').hidden = true;
     $('nw-err').textContent = ''; $('nw-ok').disabled = false; $('nw-pick').disabled = false;
   }
-  function openNewWs() {
+  async function nwGetDefault() { // 마루 폴더 기본값: 경로 없이 표시용 문자열·이름·표만 받는다. 없으면 null
+    let r = null; try { r = await window.maru.newWsDefault(); } catch (x) { r = null; }
+    return r && r.ok && typeof r.token === 'string' && typeof r.display === 'string' ? r : null;
+  }
+  function nwApplyDefault(d) {
+    nwToken = d.token; nwDefault = true; nwSetFolder(d.display); $('nw-folder-hint').hidden = false;
+    const name = typeof d.name === 'string' ? d.name : '';
+    if (!$('nw-name').value.trim() || $('nw-name').value === nwAutoName) $('nw-name').value = name; // 사용자가 직접 쓴 이름은 덮지 않는다
+    nwAutoName = name;
+  }
+  async function openNewWs() {
     if (modalOpen() || nwBusy) return;
-    nwMode = 'new'; nwToken = null; nwId = null; nwAutoName = '';
+    nwBusy = true; // 기본 폴더를 받는 동안 다른 창과 겹치지 않게 한다
+    const d = await nwGetDefault();
+    nwBusy = false;
+    if (modalOpen()) return;
+    nwMode = 'new'; nwToken = null; nwId = null; nwAutoName = ''; nwDefault = false;
     nwBreed = Lib.freeBreed(wsList); // 띠에서 가장 적게 쓰인 강아지를 미리 골라 둔다
     nwFill('new'); $('nw-under').textContent = T('nw.under'); $('nw-name').value = ''; nwSetFolder('');
+    if (d) nwApplyDefault(d);
     nwPaintDogs(Lib.breedCounts(wsList));
-    openModal($('dlg-newws'), $('nw-pick'), { closable: () => !nwBusy });
+    openModal($('dlg-newws'), d ? $('nw-ok') : $('nw-pick'), { closable: () => !nwBusy });
   }
   function openBreed(id) {
     const w = wsList.find((x) => x.id === id);
@@ -72,7 +89,7 @@
     let r = null; try { r = await window.maru.newWsPick(); } catch (x) { r = null; }
     nwBusy = false; $('nw-pick').disabled = false;
     if (r && r.ok && typeof r.token === 'string' && typeof r.display === 'string') {
-      nwToken = r.token; nwSetFolder(r.display);
+      nwToken = r.token; nwDefault = false; nwSetFolder(r.display); $('nw-folder-hint').hidden = true;
       const name = typeof r.name === 'string' ? r.name : '';
       if (!$('nw-name').value.trim() || $('nw-name').value === nwAutoName) $('nw-name').value = name; // 사용자가 직접 쓴 이름은 덮지 않는다
       nwAutoName = name;
@@ -92,11 +109,16 @@
     }
     if (!nwToken) { $('nw-err').textContent = T('nw.err.nofolder'); $('nw-pick').focus(); return; }
     nwBusy = true; $('nw-ok').disabled = true; $('nw-err').textContent = '';
-    let res = null; try { res = await window.maru.newWsCreate({ token: nwToken, title: $('nw-name').value, breed: nwBreed }); } catch (x) { res = null; }
+    const send = async () => { try { return await window.maru.newWsCreate({ token: nwToken, title: $('nw-name').value, breed: nwBreed }); } catch (x) { return null; } };
+    let res = await send();
+    if (res && res.reason === 'expired' && nwDefault) { // 기본 폴더 표가 만료되면 기본값을 한 번 다시 받아 조용히 한 번 더 보낸다
+      const d = await nwGetDefault();
+      if (d) { nwToken = d.token; res = await send(); }
+    }
     nwBusy = false; $('nw-ok').disabled = false;
     if (res && res.ok) { nwToken = null; closeModal($('dlg-newws')); await syncWs(); focusTerm(); return; }
     const reason = res && typeof res.reason === 'string' ? res.reason : 'fail';
-    if (reason === 'expired' || reason === 'dir') { nwToken = null; nwSetFolder(''); $('nw-pick').focus(); }
+    if (reason === 'expired' || reason === 'dir') { nwToken = null; nwDefault = false; nwSetFolder(''); $('nw-folder-hint').hidden = true; $('nw-pick').focus(); }
     $('nw-err').textContent = T('nw.err.' + (['expired', 'dir', 'busy', 'max'].includes(reason) ? reason : 'fail'));
   }
   $('nw-pick').addEventListener('click', pickNewWsFolder);

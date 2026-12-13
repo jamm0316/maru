@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('maru', {
   getWorkspaces: () => ipcRenderer.invoke('ws:get'),
   activateWorkspace: (id) => ipcRenderer.invoke('ws:activate', String(id)),
   newWsPick: () => ipcRenderer.invoke('ws:new-pick'), // main 이 폴더 선택창을 연다. 돌려받는 것은 표시용 문자열·폴더 이름·표(token)
+  newWsDefault: () => ipcRenderer.invoke('ws:new-default'), // 인자 없음: main 이 마루 폴더를 검사해 표시용 문자열·이름·표(token)만 돌려준다
   newWsCreate: (o) => ipcRenderer.invoke('ws:new-create', { token: String(o && o.token).slice(0, 64), title: String(o && o.title).slice(0, 400), breed: o && typeof o.breed === 'string' ? o.breed.slice(0, 16) : null }),
   setWsBreed: (id, breed) => ipcRenderer.invoke('ws:breed', String(id), String(breed).slice(0, 16)),
   onOpenNewWs: (cb) => { ipcRenderer.on('ui:open-new-ws', () => cb()); },

@@ -529,6 +529,7 @@ ipcMain.handle('ws:resume-prev', async (e, id) => {
 ipcMain.handle('ws:activate', (e, id) => { if (!wsFrom(e, id)) return false; WS.activate(id); return true; });
 
 ipcMain.handle('ws:new-pick', (e) => (fromMain(e) ? WS.pickNewFolder() : { ok: false, reason: 'invalid' })); // 새 작업 공간 창의 「폴더 고르기」: 표시용 문자열과 표(token)만 돌려준다
+ipcMain.handle('ws:new-default', (e) => (fromMain(e) ? WS.newFolderDefault() : { ok: false, reason: 'invalid' })); // 'new' 모드로 열 때만: 마루 폴더를 검사해 표를 만든다(인자 없음)
 ipcMain.handle('ws:new-create', (e, p) => (fromMain(e) ? WS.createNewWorkspace(p) : { ok: false, reason: 'invalid' })); // 표·이름·강아지만 받는다(경로 없음)
 // 작업 공간 강아지 바꾸기: 고를 수 있는 네 종류만 받는다. 마루 작업 공간도 고른 종류로 보인다(고르지 않았으면 골든)
 ipcMain.handle('ws:breed', (e, id, breed) => {

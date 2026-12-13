@@ -302,7 +302,7 @@ const ko = {
   // 작업 공간·트레이
   'agent.exited': '종료됨', 'agent.exited.sub': '터미널이 끝났습니다. Cmd+Shift+R 로 다시 시작하세요',
   'rail.open.aria': '작업 공간 띠 펼치기', 'rail.close.aria': '작업 공간 띠 접기', 'menu.rail.open': '작업 공간 띠 펼치기', 'menu.rail.close': '작업 공간 띠 접기', 'menu.rail': '작업 공간 띠 펼치기/접기', 'ws.kids.signal.aria': '접힌 하위 세션 {n}개 중에 확인할 것이 있음',
-  'nw.title': '새 작업 공간', 'nw.under': '어떤 일을 맡길지 강아지로 구분해 두면, 띠를 접어도 한눈에 찾을 수 있어요.', 'nw.folder': '폴더', 'nw.pick': '폴더 고르기…', 'nw.repick': '바꾸기…', 'nw.folder.none': '아직 고르지 않았습니다',
+  'nw.title': '새 작업 공간', 'nw.under': '어떤 일을 맡길지 강아지로 구분해 두면, 띠를 접어도 한눈에 찾을 수 있어요.', 'nw.folder': '폴더', 'nw.pick': '폴더 고르기…', 'nw.repick': '바꾸기…', 'nw.folder.none': '아직 고르지 않았습니다', 'nw.folder.default': '마루 폴더입니다. 다른 프로젝트에서 일하려면 「바꾸기…」로 고르세요.',
   'nw.name': '이름', 'nw.name.ph': '폴더를 고르면 폴더 이름이 들어갑니다', 'nw.dog': '강아지', 'nw.dog.hint': '나중에 작업 공간 메뉴의 「강아지 바꾸기」에서 바꿀 수 있어요.', 'nw.used': '쓰는 중 {n}', 'nw.ok': '만들기', 'nw.kbd': 'Enter 만들기 · Esc 닫기',
   'nw.err.nofolder': '폴더를 먼저 골라 주세요.', 'nw.err.dir': '이 폴더는 쓸 수 없습니다. 다른 폴더를 골라 주세요.', 'nw.err.expired': '폴더 선택이 만료됐습니다. 다시 골라 주세요.', 'nw.err.busy': '다른 창이 열려 있습니다. 잠시 뒤 다시 해 주세요.', 'nw.err.fail': '만들지 못했습니다. 다시 해 주세요.', 'nw.err.max': '작업 공간을 더 열 수 없습니다. 하나를 닫은 뒤 다시 해 주세요.',
   'breed.title': '강아지 바꾸기', 'breed.under': '{title} 의 강아지를 고릅니다.', 'breed.ok': '저장', 'breed.kbd': 'Enter 저장 · Esc 닫기', 'breed.fail': '바꾸지 못했습니다. 다시 해 주세요.', 'ws.menu.breed': '강아지 바꾸기',
@@ -737,7 +737,7 @@ const en = {
   'upd.repoBehind': 'The Maru repository has new changes too', 'upd.pull': 'Update repository', 'upd.pullDone': 'Repository update: {m}',
   'agent.exited': 'Exited', 'agent.exited.sub': 'The terminal has ended. Restart it with Cmd+Shift+R',
   'rail.open.aria': 'Expand workspace rail', 'rail.close.aria': 'Collapse workspace rail', 'menu.rail.open': 'Expand workspace rail', 'menu.rail.close': 'Collapse workspace rail', 'menu.rail': 'Toggle Workspace Rail', 'ws.kids.signal.aria': 'Something needs attention in {n} collapsed sub-sessions',
-  'nw.title': 'New workspace', 'nw.under': 'Give each kind of work its own dog, and you can spot it even with the rail folded.', 'nw.folder': 'Folder', 'nw.pick': 'Choose folder…', 'nw.repick': 'Change…', 'nw.folder.none': 'Not chosen yet',
+  'nw.title': 'New workspace', 'nw.under': 'Give each kind of work its own dog, and you can spot it even with the rail folded.', 'nw.folder': 'Folder', 'nw.pick': 'Choose folder…', 'nw.repick': 'Change…', 'nw.folder.none': 'Not chosen yet', 'nw.folder.default': 'This is the Maru folder. To work in another project, choose one with “Change…”.',
   'nw.name': 'Name', 'nw.name.ph': 'Filled with the folder name once you choose one', 'nw.dog': 'Dog', 'nw.dog.hint': 'You can change it later with “Change dog” in the workspace menu.', 'nw.used': 'in use {n}', 'nw.ok': 'Create', 'nw.kbd': 'Enter to create · Esc to close',
   'nw.err.nofolder': 'Choose a folder first.', 'nw.err.dir': 'This folder can’t be used. Choose another one.', 'nw.err.expired': 'The folder choice expired. Choose it again.', 'nw.err.busy': 'Another window is open. Try again in a moment.', 'nw.err.fail': 'Couldn’t create it. Try again.', 'nw.err.max': 'No more workspaces can be opened. Close one and try again.',
   'breed.title': 'Change dog', 'breed.under': 'Choose the dog for {title}.', 'breed.ok': 'Save', 'breed.kbd': 'Enter to save · Esc to close', 'breed.fail': 'Couldn’t change it. Try again.', 'ws.menu.breed': 'Change dog',
