@@ -6,14 +6,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-### Changed
-- The "New workspace" button, menu item and window are now called "New chat". The feature is the same: it opens a new session.
-
 ## [1.6.2] - 2026-12-13
 
 ### Added
 - Workspace rail: a parent row with sub-sessions has a small arrow in front of its dog. Press it, or press ← and →, to fold and unfold its sub-sessions. Maru remembers the folded state. In the icon-only rail a thin bar marks a folded parent.
-- New workspace window: the folder starts filled in with the Maru folder, and the name with the folder name. A line under the folder says how to pick another project. Press Enter once to create it, or press "Change…" to choose another folder.
+- New chat window: the folder starts filled in with the Maru folder, and the name with the folder name. A line under the folder says how to pick another project. Press Enter once to create it, or press "Change…" to choose another folder.
+
+### Changed
+- The "New workspace" button, menu item and window are now called "New chat". The feature is the same: it opens a new session.
+- Memory view: the whole growth block on the rail (level, memory count, bar and next-level text) is now the button that opens the memory view. The separate button under it is gone. In the wide rail a small book icon marks it, and the block stays highlighted while the memory view is open.
 
 ### Fixed
 - A Maru workspace now shows the dog you picked for it. Before, every workspace in the Maru folder showed the golden retriever whatever you picked. "Change dog" is now in the menu of Maru workspaces too. A Maru workspace with no picked dog stays golden.

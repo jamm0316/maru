@@ -11,7 +11,7 @@
 VERSION="1.6.2"
 DMG_NAME="Maru-1.6.2-arm64.dmg"
 DMG_URL="https://github.com/jamm0316/maru/releases/download/v1.6.2/Maru-1.6.2-arm64.dmg"
-DMG_SHA256="26cca0578b21893734de74b6ae43d1055da3ac171513ff44970905e1f7994396"
+DMG_SHA256="f72b5c70d0598019f2f6e2b1caa4035a10037b0502ad78d822741848c26320fd"
 
 # Test-only environment overrides (not for normal use):
 #   MARU_INSTALL_DIR, MARU_DMG_URL, MARU_DMG_SHA256, MARU_NO_OPEN=1, MARU_YES=1,
