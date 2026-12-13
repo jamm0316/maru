@@ -1506,6 +1506,7 @@
   function renderReadInput() {
     if (readLoaded && !readItems.length && readPrevClear() !== readPrevShown) { if (!readPrevClear()) readPrevErr = ''; readRender(); } // 빈 화면의 「이전 대화 다시 열기」를 작업 공간 목록의 값에 맞춘다
     const lock = readLock(); const wait = lock === 'wait';
+    renderReadCtl(false); // 모델 선택 줄의 대화 지우기 단추: 일하는 중·쓰던 글이 있으면 끈다
     const holdMode = readHoldMode(); // 압축 중: 잠금 안내 대신 "압축이 끝난 뒤 보낸다" 안내를 보이고 Enter 는 글을 맡아 둔다
     const lockKey = holdMode ? (readHoldWhy() === 'ready' ? 'readyhold' : 'comphold') : lock;
     const bsend = lock === '' && readBusySend(); // 작업 중이지만 대기열에 넣을 수 있다

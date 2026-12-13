@@ -13,7 +13,7 @@ const WS = require('./main/workspaces');
 require('./main/session-tui');
 const SYS = require('./main/system');
 require('./main/open-past');
-require('./main/read-send');
+const READ = require('./main/read-send');
 require('./main/files');
 const KIDS = require('./main/children');
 const INBOX = require('./main/inbox-setup');
@@ -81,6 +81,7 @@ app.whenReady().then(() => {
     ASK.askPoll(); // 질문 카드: askon 유지(10초마다 mtime)와 질문 요청 읽기
     WS.trackUnread();
     SYS.trackRc();
+    READ.autoCompactTick().catch(() => {}); // 자동 압축: 조건이 맞으면 /compact 한 줄(app/CLAUDE.md 의 예외, R46)
     WS.refreshTray();
   }, 1000).unref();
   if (!SMOKE && !FAKE_PROJ) { SYS.readCalendar(); setInterval(SYS.readCalendar, 15 * 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다

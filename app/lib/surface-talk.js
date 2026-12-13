@@ -1616,6 +1616,31 @@ function readModelPending(want, label, now) {
   if (want.alias === 'default') return false; // 기본값이 무엇으로 풀리는지 모른다: 기다림 표시를 하지 않는다
   return l !== want.alias;
 }
+// 자동 압축(1.6.3): 대화가 모델 창의 55% 를 넘으면 앱이 쉬는 틈에 `/compact` 한 줄을 보낸다(순수 판정).
+// 세는 값은 tok/size(모델 창 기준)다. ctx.pct(used_percentage)는 분모가 Claude Code 의 자동 압축 창이라 쓰지 않는다
+const AUTO_COMPACT_PCT = 55; const AUTO_COMPACT_REARM_PCT = 40; const AUTO_COMPACT_IDLE_MS = 5000;
+const autoCompactOn = (profile) => !(profile && profile.autoCompact === false); // 값이 없으면 켜짐
+// c = { on, tok, size, ux, draft, precompact, stale }, st = { idleAt(쉬기 시작한 시각 또는 null), sent(이번 대화에서 이미 보냈다) } -> { st, send }
+// 보내는 조건은 모두 맞을 때 한 번이다: 토글 켜짐, tok/size >= 55%, ux 가 idle, 쓰던 글 없음, 쉰 지 5초, 압축 중 표지 없음, tok·size 있음, 값이 낡지 않음.
+// 한 번 보낸 뒤에는 tok/size 가 40% 밑으로 내려가야 다시 보낸다(실패해 그대로면 반복하지 않는다)
+function autoCompactStep(st, c, now) {
+  const prev = st && typeof st === 'object' ? st : {};
+  const ok = !!c && Number.isFinite(c.tok) && Number.isFinite(c.size) && c.size > 0 && c.stale !== true;
+  const pct = ok ? c.tok * 100 / c.size : null;
+  const sent = prev.sent === true && !(pct !== null && pct < AUTO_COMPACT_REARM_PCT);
+  const idle = !!c && c.ux === 'idle';
+  const idleAt = idle ? (Number.isFinite(prev.idleAt) ? prev.idleAt : now) : null;
+  const due = !!c && c.on === true && !sent && pct !== null && pct >= AUTO_COMPACT_PCT && idle && c.draft !== true && c.precompact !== true && now - idleAt >= AUTO_COMPACT_IDLE_MS;
+  return { st: { idleAt, sent: sent || due }, send: due };
+}
+// 대화 지우기 단추를 끌 이유(순수): '' (누를 수 있다) | 'busy'(마루가 일하는 중·압축 중) | 'draft'(쓰던 글) | 'off'(그 밖에 보낼 수 없다)
+// c = { ux, comp(압축 중 표지), lock(readLock 의 값), draft(입력창에 글이나 첨부가 있다) }
+function chatClearBlock(c) {
+  if (!c || typeof c !== 'object') return 'off';
+  if (c.ux === 'busy' || c.ux === 'waiting' || c.comp === true || c.lock === 'busy' || c.lock === 'wait' || c.lock === 'settling') return 'busy';
+  if (c.draft === true || c.lock === 'draft' || c.lock === 'touched' || c.lock === 'first-touched') return 'draft';
+  return c.lock === '' ? '' : 'off';
+}
 // 모델 바꾸기 확인 카드(ask-hook.sh 의 PreModelSwitch, id 가 model- 로 시작)에 보낸 답이 바꾸기를 거절했는가(순수). 첫 선택지(바꾸기)만 고른 answer 만 허락이다.
 // 거절(취소·직접 입력·대화로 답하기)이면 렌더러가 기다림 표시(readModelWant)를 지운다. 터미널로 넘긴 답(terminal)은 결과를 모르므로 거짓
 function readModelAskKept(askId, action, picks) {
@@ -1708,7 +1733,7 @@ const api = {
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
-  READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
+  READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, AUTO_COMPACT_PCT, AUTO_COMPACT_REARM_PCT, AUTO_COMPACT_IDLE_MS, autoCompactOn, autoCompactStep, chatClearBlock, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

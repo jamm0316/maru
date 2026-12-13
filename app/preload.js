@@ -189,6 +189,8 @@ contextBridge.exposeInMainWorld('maru', {
   answerSchedule: (token, answer) => ipcRenderer.invoke('schedules:answer', String(token).slice(0, 64), answer === 'open' ? 'open' : 'cancel'),
   onSchedulesChanged: (cb) => { ipcRenderer.on('schedules:changed', () => cb()); },
   onScheduleNote: (cb) => { ipcRenderer.on('schedules:note', (_e, n) => cb(n && typeof n === 'object' ? n : {})); },
+  getAutoCompact: () => ipcRenderer.invoke('autocompact:get'), // 읽기 화면: 자동 압축 토글의 값(없으면 켜짐)
+  setAutoCompact: (on) => ipcRenderer.invoke('autocompact:set', on === true), // 읽기 화면: 자동 압축 토글 저장
   setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
   childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }

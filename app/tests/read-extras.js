@@ -1182,7 +1182,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.ok(at('read-ta') > 0 && at('read-stop') > at('read-ta') && at('read-send') > at('read-stop'), '중단은 보내기 왼쪽');
   assert.ok(at('read-wait-term') > at('read-input-note') && at('read-git') > at('read-wait-term'), '터미널에서 답하기는 입력창 아래 안내 옆');
   assert.ok(at('read-model') > at('read-git') && at('read-ctx') > at('read-model'), '모델 표시는 컨텍스트 표시 왼쪽');
-  assert.ok(/<span class="read-model-w" id="read-model-w" hidden><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models">/.test(html) && /<ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden><\/ul>/.test(html), '모델 표시는 목록을 여는 단추다(R46)');
+  assert.ok(/<span class="read-model-w" id="read-model-w" hidden><span class="read-model-p"><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models">/.test(html) && /<ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden><\/ul>/.test(html), '모델 표시는 목록을 여는 단추다(R46)');
   assert.ok(/id="read-stop"[^>]*hidden/.test(html) && /id="read-wait-term"[^>]*hidden/.test(html), '두 단추는 숨긴 채 시작한다');
   // 중단: read:stop 길 하나만. preload·main 에 새 중단 IPC 가 없다
   assert.strictEqual((pre.match(/invoke\('read:stop'/g) || []).length, 1); assert.strictEqual((main.match(/ipcMain\.handle\('read:stop'/g) || []).length, 1);

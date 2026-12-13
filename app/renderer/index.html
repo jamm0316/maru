@@ -223,7 +223,7 @@
             <p class="read-input-note" id="read-input-note" role="status" hidden></p>
             <button type="button" id="read-wait-term" class="btn ghost read-x read-wait-term" data-i18n="read.wait.term" hidden>터미널에서 답하기</button>
             <span class="read-git" id="read-git" role="img" data-i18n-aria="read.git.aria" aria-label="git 브랜치" hidden><svg class="read-git-i" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="5.5" r="1.8"/><path d="M4 5.3v5.4M12 7.3c0 2.6-3 2.4-7 3.6"/></svg><span class="read-git-t" id="read-git-t"></span></span>
-            <span class="read-model-w" id="read-model-w" hidden><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models"><span class="read-model-t" id="read-model-t"></span><svg class="read-model-c" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3l2.5 2.5L6.5 3"/></svg></button><ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden></ul></span>
+            <span class="read-model-w" id="read-model-w" hidden><span class="read-model-p"><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models"><span class="read-model-t" id="read-model-t"></span><svg class="read-model-c" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3l2.5 2.5L6.5 3"/></svg></button><ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden></ul></span><button type="button" class="rc-toggle read-ac" id="read-ac" role="switch" aria-checked="true"><span class="rc-track" aria-hidden="true"><span class="rc-thumb"></span></span><span id="read-ac-t" data-i18n="read.ac">자동 압축</span></button><span class="read-sep" aria-hidden="true"></span><button type="button" class="read-clear" id="read-clear" data-i18n="read.clear">대화 지우기</button></span>
             <span class="read-ctx" id="read-ctx" role="img" data-i18n-title="ctx.title" title="이 세션이 쓴 입력 토큰과 컨텍스트 창 전체에 대한 비율입니다. 색은 자동 압축까지 얼마나 찼는지를 따릅니다. 값은 Claude Code 상태줄이 알려 준 것입니다." hidden><span class="read-ctx-bar" aria-hidden="true"><span class="read-ctx-fill" id="read-ctx-fill"></span></span><span class="read-ctx-t" id="read-ctx-t"></span></span>
           </div>
         </div>
@@ -532,6 +532,14 @@
 </div>
 
 <!-- 모달: 붙여넣은 글 보기(읽기 전용) -->
+<!-- 모달: 대화 지우기 확인(읽기 화면의 「대화 지우기」 단추) -->
+<div class="backdrop" id="dlg-clear" hidden>
+  <div class="dialog narrow" role="alertdialog" aria-modal="true" aria-labelledby="clr-title" aria-describedby="clr-body">
+    <h2 class="dlg-title serif" id="clr-title" data-i18n="clear.title">이 대화를 지울까요?</h2>
+    <p class="dlg-body" id="clr-body" data-i18n="clear.body">대화 내용은 되돌릴 수 없어요. 기억 파일은 남아 있어요.</p>
+    <div class="btn-row"><button type="button" class="btn ghost" id="clr-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn danger" id="clr-ok" data-i18n="clear.ok">지우기</button></div>
+  </div>
+</div>
 <div class="backdrop" id="dlg-readpaste" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rp-title">
     <div class="past-head"><h2 class="dlg-title serif" id="rp-title"></h2><button type="button" class="btn ghost" id="rp-close" data-i18n="common.close">닫기</button></div>
