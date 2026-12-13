@@ -35,6 +35,15 @@
     });
   }
 
+  // 버전 표시: copy.js 의 다운로드 파일 이름(Maru-<버전>-arm64.dmg)에서 읽는다. 릴리스 때 그 이름만 바꾸면 따라 바뀐다
+  function applyVersion() {
+    var m = /Maru-(\d+\.\d+\.\d+)-/.exec(LINKS.download || '');
+    document.querySelectorAll('[data-version]').forEach(function (el) {
+      if (m) { el.textContent = 'v' + m[1]; el.hidden = false; } else { el.hidden = true; }
+    });
+  }
+  applyVersion();
+
   function apply() {
     root.setAttribute('lang', lang);
     document.title = t('meta.title');
