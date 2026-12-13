@@ -418,7 +418,7 @@ function showWindow() {
 }
 const box = (opts) => (S.win && !S.win.isDestroyed() ? dialog.showMessageBox(S.win, opts) : dialog.showMessageBox(opts));
 
-// 새 작업 공간: 메뉴(⌘T)·트레이·띠 단추는 렌더러의 「새 작업 공간」 창을 연다. 창에서 폴더를 고르면(pickNewFolder) main 이 경로를 검증해
+// 새 작업 공간: 메뉴(⌘T)·트레이·띠 단추는 렌더러의 「새 채팅」 창을 연다. 창에서 폴더를 고르면(pickNewFolder) main 이 경로를 검증해
 // 짧게 사는 표(token)로만 렌더러에 알리고, 「만들기」(createNewWorkspace)는 그 표와 이름·강아지만 받는다. 렌더러는 경로를 보내지 않는다(R1)
 function newWorkspaceFlow() { showWindow(); sendToRenderer('ui:open-new-ws'); return { ok: true }; }
 const NEW_DRAFT_MS = 10 * 60 * 1000;

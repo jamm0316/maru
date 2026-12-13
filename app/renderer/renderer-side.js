@@ -700,7 +700,7 @@
   $('sn-cancel').addEventListener('click', () => { if (!snBusy) closeModal($('dlg-squadnew')); });
   $('sn-text').addEventListener('input', snCount);
   $('sn-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitSquadNew(); } }); // Enter 는 줄바꿈(어차피 공백으로 바뀐다), 제출은 Cmd/Ctrl+Enter
-  function newWs() { openNewWs(); } // 앱 안의 「새 작업 공간」 창(폴더·이름·강아지)
+  function newWs() { openNewWs(); } // 앱 안의 「새 채팅」 창(폴더·이름·강아지)
   $('ws-add').addEventListener('click', newWs);
   // ---- 지난 대화 창 ----
   // 줄은 main 이 준 값으로만 그린다(글은 textContent). 누르면 세션 uuid 만 보낸다. 폴더는 main 이 다시 찾는다
