@@ -193,10 +193,10 @@ t('resetSetupState 는 metAt·dismissedAt 만 비운다', () => {
   assert.ok(L.validateSetupState(r));
   assert.deepStrictEqual(L.resetSetupState(null), L.defaultSetupState());
 });
-t('resetAllowed: 패키지 앱은 관리형 홈만, 개발 실행은 모두 임시 폴더일 때만', () => {
+t('resetAllowed: 패키지 앱은 관리형 홈과 ~/maru 홈, 개발 실행은 모두 임시 폴더일 때만', () => {
   const base = { root: '/tmp/a/home', claudeDir: '/tmp/a/claude', userData: '/tmp/a/ud', tmpRoots: ['/tmp'] };
   assert.deepStrictEqual(L.resetAllowed({ ...base, packaged: true, managed: true, root: '/Users/x/.maru' }), { ok: true });
-  assert.strictEqual(L.resetAllowed({ ...base, packaged: true, managed: false }).reason, 'dev');
+  assert.deepStrictEqual(L.resetAllowed({ ...base, packaged: true, managed: false, root: '/Users/x/maru' }), { ok: true }, '패키지 앱은 ~/maru 홈에서도 된다(D-7)');
   assert.deepStrictEqual(L.resetAllowed({ ...base, packaged: false, managed: true }), { ok: true });
   assert.strictEqual(L.resetAllowed({ ...base, packaged: false, managed: true, root: '/Users/x/.maru' }).reason, 'dev');
   assert.strictEqual(L.resetAllowed({ ...base, packaged: false, managed: true, claudeDir: '/Users/x/.claude' }).reason, 'dev');

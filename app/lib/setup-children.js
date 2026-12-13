@@ -813,7 +813,7 @@ function resetStuckLines(lang, plan, stuck, home) {
 function resetAllowed({ packaged, managed, root, claudeDir, userData, tmpRoots }) {
   const path = require('path');
   if (typeof root !== 'string' || !root) return { ok: false, reason: 'no-root' };
-  if (packaged) return managed ? { ok: true } : { ok: false, reason: 'dev' };
+  if (packaged) return { ok: true }; // 패키지 앱은 관리형 홈(~/.maru)과 개발 checkout 홈(~/maru) 모두 허용한다(사용자 결정 D-7)
   const under = (p) => typeof p === 'string' && path.isAbsolute(p) && (tmpRoots || []).some((t) => typeof t === 'string' && t && (p === t || p.startsWith(t.endsWith(path.sep) ? t : t + path.sep)));
   return managed && under(root) && under(claudeDir) && under(userData) ? { ok: true } : { ok: false, reason: 'dev' };
 }
