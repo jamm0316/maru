@@ -599,7 +599,7 @@
     if ([...text].length > WGN_MAX) { $('wgn-err').textContent = T('uw.gen.err.long'); return; }
     const my = wgnSeq(); wgn.busy = true; $('wgn-err').textContent = ''; wgnWait(); wgnLabels();
     let r = null; try { r = await window.maru.widgetGen(text, wgn.draft); } catch (x) { r = null; }
-    if (my !== wgn.seq) return; // 창을 닫았거나 다시 시작했다
+    if (my !== wgn.seq) { const late = r && r.ok && r.detail && r.detail.id; if (late && late !== wgn.draft) window.maru.widgetGenDiscard(late).catch(() => {}); return; } // 창을 닫았거나 다시 시작했다: 늦게 온 새 초안은 치운다
     wgn.busy = false;
     if (r && r.ok && r.detail) {
       const d = r.detail; wgn.draft = d.id; wgn.ok = d.state === 'ok' && !!d.frame; wgn.digest = wgn.ok ? d.digest : '';

@@ -232,7 +232,7 @@ const WIDGET_GEN_REQ_MAX = 1000; // 사용자 요청 글자 상한
 // @MX:ANCHOR [widget-gen-prompt] 위젯 만들기 창의 모델 입력
 // @MX:SPEC docs/specs/widgets.md
 function buildWidgetGenPrompt(instructions, req, prev, errors, lang) {
-  const esc = (s) => String(s || '').replace(/<\/(request|current|errors)/gi, '<\\/$1');
+  const esc = (s) => String(s || '').replace(/<\/(request|current|errors|widget-json|widget-html)/gi, '<\\/$1');
   let out = `${String(instructions || '').trim()}\n\n<lang>${lang === 'en' ? 'en' : 'ko'}</lang>\n\n<request>\n${esc(req).slice(0, WIDGET_GEN_REQ_MAX * 2)}\n</request>\n`;
   if (prev && typeof prev.json === 'string' && typeof prev.html === 'string') out += `\n<current>\n<widget-json>\n${esc(prev.json)}\n</widget-json>\n<widget-html>\n${esc(prev.html)}\n</widget-html>\n</current>\n`;
   if (Array.isArray(errors) && errors.length) out += `\n<errors>\n${esc(errors.slice(0, 20).map((e) => '- ' + String(e).slice(0, 200)).join('\n'))}\n</errors>\n`;

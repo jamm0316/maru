@@ -89,7 +89,9 @@ let fakeGen = false; // 시험 화면 widgetgen: 만들기를 누른 뒤에만 �
 const drafts = new Set(); // 위젯 만들기 창이 만든 제안 id: 승인함에 올리지 않는다(창을 닫으면 휴지 폴더로, 앱이 그사이 꺼지면 다음 실행부터 승인함에 보인다)
 function approvals() { return FAKE ? (TEST_UI === 'widgetsappr' ? FAKE_PENDING() : []) : pending.filter((x) => !drafts.has(x.slug)).map((x) => { const o = { ...x }; delete o.sig; return o; }); }
 const pendingAll = () => (FAKE ? (/^widgetgen/.test(TEST_UI || '') ? (fakeGen ? FAKE_PENDING() : []) : approvals()) : pending); // 상세·미리보기 프레임이 찾는 목록(초안 포함)
-async function refreshWidgets() {
+let refreshQ = Promise.resolve(); // 갱신을 한 줄로 세운다: 늦게 끝난 낡은 갱신이 pending 을 덮지 않게
+function refreshWidgets() { const p = refreshQ.then(refreshOnce, refreshOnce); refreshQ = p.catch(() => {}); return p; }
+async function refreshOnce() {
   if (FAKE) { if (!installed.length) installed = scanInstalled(); return; }
   if (!ROOT) return;
   const was = JSON.stringify(installedView());
@@ -105,7 +107,7 @@ async function refreshWidgets() {
     next.push({ kind: 'widget', slug: id, name: def ? def.name : id, description: def ? def.description : '', state: !c ? 'unknown' : c.ok && def ? 'ok' : 'invalid', digest: c && c.ok && def ? c.digest : '', sig });
   }
   for (const k of [...checks.keys()]) if (!ids.includes(k)) checks.delete(k);
-  for (const k of [...drafts]) if (!ids.includes(k)) drafts.delete(k);
+  const nowIds = idDirs(proposalsDir()); for (const k of [...drafts]) if (!nowIds.includes(k)) drafts.delete(k); // 검사를 기다리는 사이 새로 쓴 초안을 지우지 않게 지금 목록으로 본다
   pending = next;
 }
 
@@ -269,7 +271,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // text: 요청(1~1000자). draftId: 고칠 초안(이 창이 만든 것만). -> { ok, detail } | { ok:false, reason }
 ipcMain.handle('widgets:gen', async (e, text, draftId) => {
   if (!SYS.fromMain(e) || typeof text !== 'string') return { ok: false, reason: 'invalid' };
-  const req = text.trim(); if (!req || req.length > L.WIDGET_GEN_REQ_MAX) return { ok: false, reason: 'long' };
+  const req = text.trim(); if (!req || [...req].length > L.WIDGET_GEN_REQ_MAX) return { ok: false, reason: 'long' };
   if (genBusy) return { ok: false, reason: 'busy' };
   if (/^widgetgen/.test(TEST_UI || '')) { genBusy = true; try { await sleep(900); fakeGen = true; return { ok: true, detail: detailOf('u-new-downloads') }; } finally { genBusy = false; } }
   if (FAKE || !ROOT) return { ok: false, reason: 'invalid' };
@@ -282,13 +284,14 @@ ipcMain.handle('widgets:gen', async (e, text, draftId) => {
     let prev = draftId ? draftTexts(draftId) : null; let errs = []; let id = draftId || null; let wrote = false;
     for (let i = 0; i < GEN_TRIES; i++) {
       const r = await runGenModel(bin, L.buildWidgetGenPrompt(ins.text, req, prev, errs, WS.curLang()));
-      if (genCancel) return { ok: false, reason: 'cancel' };
+      if (genCancel) break; // 아래에서 이번에 새로 만든 초안을 치우고 cancel 을 돌려준다
       if (r.code !== 0) return { ok: false, reason: r.code === -1 ? 'timeout' : 'run' };
       const first = L.parseWidgetGenOutput(r.out, 'u-tmp');
       if (!first) { errs = [WS.tr('uw.gen.model.format')]; continue; }
       if (!id) { const taken = new Set([...idDirs(proposalsDir()), ...idDirs(installedDir()), ...installed.map((w) => w.id)]); id = L.widgetGenId(first.name, taken, Date.now()); }
-      const pkg = L.parseWidgetGenOutput(r.out, id);
-      if (!writeDraft(id, pkg)) return { ok: false, reason: 'store' };
+      const pkg = L.parseWidgetGenOutput(r.out, id); // 실제 id 가 더 길어 8KB 를 넘으면 null
+      if (!pkg) { errs = [WS.tr('uw.gen.model.format')]; continue; }
+      if (!writeDraft(id, pkg)) { if (!draftId) trashMove(path.join(proposalsDir(), id), proposalTrash(), id); return { ok: false, reason: 'store' }; } // 반쯤 쓴 새 폴더는 승인함에 남기지 않는다
       drafts.add(id); wrote = true;
       const c = await checkProposal(id); checks.delete(id); // refreshWidgets 가 다시 검사해 pending 에 digest 를 싣는다
       if (genCancel || (c && c.ok)) break;
@@ -298,6 +301,7 @@ ipcMain.handle('widgets:gen', async (e, text, draftId) => {
     if (genCancel) { if (!draftId && id && drafts.has(id)) { drafts.delete(id); checks.delete(id); trashMove(path.join(proposalsDir(), id), proposalTrash(), id); } return { ok: false, reason: 'cancel' }; } // 검사 중에 멈췄으면 이번에 새로 만든 초안을 치운다
     if (!wrote) return { ok: false, reason: 'format' };
     await refreshWidgets();
+    if (genCancel) { if (!draftId && drafts.has(id)) { drafts.delete(id); checks.delete(id); trashMove(path.join(proposalsDir(), id), proposalTrash(), id); } return { ok: false, reason: 'cancel' }; }
     const d = detailOf(id); return d ? { ok: true, detail: d } : { ok: false, reason: 'run' };
   } finally { genBusy = false; genCancel = false; }
 });

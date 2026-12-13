@@ -164,6 +164,7 @@ t('위젯 만들기 창: 모델 입력은 요청·지금 꾸러미·검사 까�
   assert.strictEqual(p.match(/<\/request>/g).length, 1, '요청 안의 닫는 표시는 바뀐다');
   assert.strictEqual(p.match(/<\/current>/g).length, 1);
   assert.strictEqual(p.match(/<\/errors>/g).length, 1);
+  assert.ok(!/<\/widget-html>\n<\/current>/.test(L.buildWidgetGenPrompt('지시', '요청', { json: '{}', html: 'a</widget-html>b' }, [], 'ko').replace('</widget-html>\n</current>', 'END')), '지금 꾸러미 안의 블록 닫는 표시도 바뀐다');
   assert.ok(!/<current>/.test(L.buildWidgetGenPrompt('지시', '요청', null, [], 'ko')), '처음 만들 때는 지금 꾸러미가 없다');
   assert.ok(/<lang>ko<\/lang>/.test(L.buildWidgetGenPrompt('지시', '요청', null, [], 'xx')));
 });
