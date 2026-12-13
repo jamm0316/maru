@@ -109,6 +109,77 @@ t('resetRun: 실제 임시 폴더에서 옮기고, 실패 때 제자리로 돌�
   assert.strictEqual(fs.readFileSync(path.join(good.dir, 'memory', 'a.md'), 'utf8'), 'm');
 });
 
+const realIo = () => ({ mkdir: (d) => fs.mkdirSync(d), rename: (a, b) => fs.renameSync(a, b), exists: (p) => fs.existsSync(p), rmdir: (d) => fs.rmdirSync(d) });
+t('resetRun: 같은 분에 두 번 해도 앞서 옮긴 것을 덮지 않고 「 2」 폴더를 만든다', () => {
+  const root = fs.mkdtempSync(path.join(tmp, 'reset-'));
+  const data = path.join(root, 'data'); const trash = path.join(root, 'trash'); fs.mkdirSync(data); fs.mkdirSync(trash);
+  const planNow = () => L.resetPlan({ memDir: null, dataDir: data, trashRoot: trash, now: NOW, exists: (p) => fs.existsSync(p) });
+  fs.writeFileSync(path.join(data, 'profile.json'), 'first');
+  const p1 = planNow(); assert.strictEqual(L.resetRun(p1, realIo()).ok, true);
+  fs.writeFileSync(path.join(data, 'profile.json'), 'second');
+  const p2 = planNow(); const r2 = L.resetRun(p2, realIo());
+  assert.strictEqual(r2.ok, true); assert.strictEqual(path.basename(p2.dir), '마루 초기화 2026-12-13 09.05 2');
+  assert.strictEqual(fs.readFileSync(path.join(p1.dir, 'profile.json'), 'utf8'), 'first');
+  assert.strictEqual(fs.readFileSync(path.join(p2.dir, 'profile.json'), 'utf8'), 'second');
+  assert.strictEqual(path.dirname(p2.items[0].to), p2.dir);
+});
+t('resetRun: 번호가 상한까지 차면 휴지통 실패로 끝낸다', () => {
+  const p = planOf(ALL); let n = 0;
+  const r = L.resetRun(p, { mkdir() { n++; const e = new Error('x'); e.code = 'EEXIST'; throw e; }, rename() { throw new Error('no'); } });
+  assert.deepStrictEqual([r.ok, r.failed, r.code, n], [false, 'trash', 'EEXIST', 20]);
+});
+t('resetRun: 대상이 이미 있으면 덮지 않고 되돌린다, 되돌린 뒤 빈 휴지통 폴더는 지운다', () => {
+  const root = fs.mkdtempSync(path.join(tmp, 'reset-'));
+  const data = path.join(root, 'data'); const trash = path.join(root, 'trash'); fs.mkdirSync(data); fs.mkdirSync(trash);
+  fs.writeFileSync(path.join(data, 'profile.json'), 'p'); fs.writeFileSync(path.join(data, 'todos.txt'), 't');
+  const p = L.resetPlan({ memDir: null, dataDir: data, trashRoot: trash, now: NOW, exists: (x) => fs.existsSync(x) });
+  const todo = p.items.find((x) => x.key === 'todos'); const io = realIo();
+  const inner = { ...io, exists: (x) => x === todo.to };
+  const r = L.resetRun(p, inner);
+  assert.deepStrictEqual([r.ok, r.failed, r.code, r.rolledBack, r.stuck], [false, 'todos', 'EEXIST', ['profile'], []]);
+  assert.ok(fs.existsSync(path.join(data, 'profile.json')) && fs.existsSync(path.join(data, 'todos.txt')));
+  assert.ok(!fs.existsSync(p.dir), '비어 있는 휴지통 폴더는 지운다');
+  const keep = L.resetPlan({ memDir: null, dataDir: data, trashRoot: trash, now: new Date(NOW.getTime() + 120000), exists: (x) => fs.existsSync(x) });
+  const r3 = L.resetRun(keep, { ...io, rename(a, b) { if (a === keep.items[1].from) throw new Error('x'); fs.renameSync(a, b); }, exists: () => false });
+  assert.strictEqual(r3.ok, false); assert.ok(!fs.existsSync(keep.dir));
+  const stuckPlan = L.resetPlan({ memDir: null, dataDir: data, trashRoot: trash, now: new Date(NOW.getTime() + 240000), exists: (x) => fs.existsSync(x) });
+  const r4 = L.resetRun(stuckPlan, { ...io, rename(a, b) { if (a === stuckPlan.items[1].from || a === stuckPlan.items[0].to) throw new Error('x'); fs.renameSync(a, b); } });
+  assert.deepStrictEqual(r4.stuck, ['profile']); assert.ok(fs.existsSync(stuckPlan.dir), '되돌리지 못했으면 폴더를 남긴다');
+});
+const lockIo = () => ({
+  mkdir: (d) => fs.mkdirSync(d), writePid: (d, pid) => fs.writeFileSync(path.join(d, 'pid'), pid + '\n'), readPid: (d) => fs.readFileSync(path.join(d, 'pid'), 'utf8'),
+  ageMin: (d) => (Date.now() - fs.lstatSync(d).mtimeMs) / 60000, alive: (pid) => pid === 4242, rename: (a, b) => fs.renameSync(a, b), rmrf: (p) => fs.rmSync(p, { recursive: true, force: true }), rand: () => 7,
+});
+t('resetLockTry: lib.sh 의 lock.d 와 같은 규칙(살아 있는 잠금은 못 얻고, 죽은·오래된 잠금은 넘겨받는다)', () => {
+  const root = fs.mkdtempSync(path.join(tmp, 'lock-')); const lockDir = path.join(root, 'lock.d'); const io = lockIo();
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: true });
+  assert.strictEqual(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8').trim(), '100');
+  assert.strictEqual(L.resetLockRelease({ lockDir, pid: 999, io }), false); assert.ok(fs.existsSync(lockDir), '남의 잠금은 풀지 않는다');
+  assert.strictEqual(L.resetLockRelease({ lockDir, pid: 100, io }), true); assert.ok(!fs.existsSync(lockDir));
+  fs.mkdirSync(lockDir); fs.writeFileSync(path.join(lockDir, 'pid'), '4242\n');
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: false, reason: 'held' });
+  assert.strictEqual(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8').trim(), '4242');
+  fs.writeFileSync(path.join(lockDir, 'pid'), '31337\n');
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: true }, 'pid 가 죽었으면 넘겨받는다');
+  assert.ok(!fs.existsSync(lockDir + '.stale.100.7'));
+  L.resetLockRelease({ lockDir, pid: 100, io });
+  fs.mkdirSync(lockDir); const old = new Date(Date.now() - 121 * 60000); fs.writeFileSync(path.join(lockDir, 'pid'), '4242\n'); fs.utimesSync(lockDir, old, old);
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: true }, '2시간 넘은 잠금은 pid 가 살아 있어도 넘겨받는다');
+  L.resetLockRelease({ lockDir, pid: 100, io });
+  fs.mkdirSync(lockDir);
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: false, reason: 'held' }, 'pid 없는 새 빈 잠금은 아직 쥔 것으로 본다');
+  const oldEmpty = new Date(Date.now() - 2 * 60000); fs.utimesSync(lockDir, oldEmpty, oldEmpty);
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: true }, 'pid 없이 1분 넘은 빈 잠금은 넘겨받는다');
+  assert.deepStrictEqual(L.resetLockTry({ lockDir: path.join(root, 'none', 'lock.d'), pid: 100, io }), { ok: false, reason: 'error' });
+});
+t('resetBlocksRestore: 초기화 이전 대화 기록의 세션은 이어 열지 않고 새로 시작한다', () => {
+  const dec = [{ action: 'resume', sid: 'a' }, { action: 'resume', sid: 'b' }, { action: 'fresh', prev: 'c', note: 'old' }, { action: 'fresh', prev: null, reason: 'none' }, { action: 'resume', sid: 'd' }];
+  const born = { a: 50, b: 150, c: 40, d: NaN };
+  const ctx = { resetAtSec: 100, birthSecOf: (sid) => born[sid] };
+  assert.deepStrictEqual(L.resetBlocksRestore(dec, [], ctx), [{ action: 'fresh', prev: null, reason: 'reset' }, dec[1], { action: 'fresh', prev: null, reason: 'reset' }, dec[3], dec[4]]);
+  assert.deepStrictEqual(L.resetBlocksRestore(dec, [], { resetAtSec: NaN, birthSecOf: ctx.birthSecOf }), dec);
+  assert.deepStrictEqual(L.resetBlocksRestore(dec, [], { resetAtSec: 100, birthSecOf() { throw new Error('x'); } }), dec);
+});
 t('resetSetupState 는 metAt·dismissedAt 만 비운다', () => {
   const st = { v: 1, homeAt: '2026-01-01T00:00:00.000Z', connect: 'later', doneAt: '2026-01-02T00:00:00.000Z', metAt: '2026-01-03T00:00:00.000Z', dismissedAt: '2026-01-04T00:00:00.000Z' };
   const r = L.resetSetupState(st);
@@ -149,5 +220,9 @@ t('초기화 연결: 메뉴·IPC·미리 불러오기·문구가 이어진다', 
   assert.ok(srcText('renderer/index.html').includes('id="name-reset-note"') && srcText('renderer/index.html').includes('role="status"'));
   assert.ok(I.t('ko', 'reset.detail', { items: 'A', time: 'B' }).includes('「마루 초기화 B」') && I.t('en', 'menu.reset') === 'Start Over…');
   assert.ok(h.indexOf("fs.writeFileSync(rfile, L.resetAtText") < h.indexOf('L.resetRun('), 'reset-at 을 먼저 쓴다');
-  assert.ok(!/rmSync|unlinkSync|rmdirSync/.test(h.slice(0, h.indexOf("ipcMain.handle('profile:get'")).replace(/fs\.rmSync\((rfile|nfile|path\.join\(ROOT, 'data', 'state', 'reset-note'\))[^;]*;/g, '')), '휴지통 이동 말고 지우지 않는다(reset-at·reset-note 되돌리기만 예외)');
+  assert.ok(!/rmSync|unlinkSync|rmdirSync/.test(h.slice(0, h.indexOf("ipcMain.handle('profile:get'")).replace(/fs\.rmSync\((rfile|nfile|path\.join\(ROOT, 'data', 'state', 'reset-note'\))[^;]*;/g, '').replace('rmdir: (d) => fs.rmdirSync(d)', '')), '휴지통 이동 말고 지우지 않는다(reset-at·reset-note 되돌리기와 빈 휴지통 폴더 rmdir 만 예외)');
+  assert.ok(h.includes('L.resetLockTry(') && h.indexOf('L.resetLockTry(') < h.indexOf("fs.writeFileSync(rfile, L.resetAtText") && h.includes('L.resetLockRelease(') && h.includes("path.join(stateDir, 'lock.d')"), '기억 쓰기 잠금을 쥔 뒤에만 옮긴다');
+  assert.ok(h.includes('time: L.resetStamp(stamp)') && h.includes('now: stamp'), '확인 창과 폴더 이름이 같은 시각');
+  for (const lang of ['ko', 'en']) for (const k of ['reset.locked.title', 'reset.locked.detail']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
+  assert.ok(srcText('main/workspaces.js').includes('L.resetBlocksRestore('), '다시 켤 때 초기화 이전 세션은 이어 열지 않는다');
 });

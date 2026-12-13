@@ -829,20 +829,36 @@ function resetPlan({ memDir, dataDir, trashRoot, now, exists }) {
   }
   return { dir, items };
 }
-// io = { mkdir(dir), rename(from, to) }(실패하면 던진다). 휴지통 폴더를 만들고 하나씩 옮기며, 하나라도 실패하면 옮긴 것을 거꾸로 제자리에 돌려 놓는다
+// io = { mkdir(dir), rename(from, to), exists?(경로), rmdir?(dir) }(실패하면 던진다). mkdir 은 재귀 없이 새 폴더만 만든다(이미 있으면 EEXIST)
+// 휴지통 폴더를 만들고(이미 있으면 이름 뒤에 「 2」「 3」… 을 붙여 RESET_DIR_TRIES 번까지 다시 만든다) 하나씩 옮기며, 하나라도 실패하면 옮긴 것을 거꾸로 제자리에 돌려 놓는다
+// 옮기기 전마다 대상 경로가 없는지 본다(io.exists). 있으면 덮지 않고 EEXIST 실패로 되돌린다
+// 고른 폴더 이름은 plan.dir 과 plan.items[].to 에 다시 적는다(호출한 쪽이 실제 이름을 쓰게)
+// 모두 되돌린 실패(stuck 이 비었을 때)에는 만든 휴지통 폴더를 io.rmdir 로 지운다(비어 있을 때만 지워지는 rmdir)
 // after: 모두 옮긴 뒤에 부르는 함수(setup.json 쓰기). 던지거나 false 를 돌려주면 failed 'setup' 으로 보고 같이 되돌린다
 // -> { ok: true, moved: [key] } | { ok: false, failed: key, rolledBack: [key], stuck: [key] }(stuck: 되돌리지 못한 항목)
+const RESET_DIR_TRIES = 20;
 function resetRun(plan, io, after) {
+  const path = require('path');
   const codeOf = (e) => (e && typeof e.code === 'string' && /^[A-Z0-9_]{2,20}$/.test(e.code) ? e.code : 'UNKNOWN');
-  try { io.mkdir(plan.dir); } catch (e) { return { ok: false, failed: 'trash', code: codeOf(e), rolledBack: [], stuck: [] }; }
+  const base = plan.dir; let made = false; let lastCode = 'UNKNOWN';
+  for (let n = 1; n <= RESET_DIR_TRIES && !made; n++) {
+    const dir = n === 1 ? base : base + ' ' + n;
+    try { io.mkdir(dir); made = true; plan.dir = dir; } catch (e) { lastCode = codeOf(e); if (lastCode !== 'EEXIST') break; }
+  }
+  if (!made) { plan.dir = base; return { ok: false, failed: 'trash', code: lastCode, rolledBack: [], stuck: [] }; }
+  if (plan.dir !== base) for (const it of plan.items) it.to = path.join(plan.dir, path.relative(base, it.to));
   const moved = [];
   const undo = (failed, code) => {
     const rolledBack = []; const stuck = [];
     for (const m of moved.slice().reverse()) { try { io.rename(m.to, m.from); rolledBack.push(m.key); } catch { stuck.push(m.key); } }
+    if (!stuck.length && typeof io.rmdir === 'function') { try { io.rmdir(plan.dir); } catch { /* 비어 있지 않거나 이미 없다 */ } }
     return { ok: false, failed, code, rolledBack, stuck };
   };
   for (const it of plan.items) {
-    try { io.rename(it.from, it.to); moved.push(it); } catch (e) { return undo(it.key, codeOf(e)); }
+    try {
+      if (typeof io.exists === 'function' && io.exists(it.to)) { const err = new Error('exists'); err.code = 'EEXIST'; throw err; }
+      io.rename(it.from, it.to); moved.push(it);
+    } catch (e) { return undo(it.key, codeOf(e)); }
   }
   if (typeof after === 'function') { let good = false; let code = 'UNKNOWN'; try { good = after() !== false; } catch (e) { good = false; code = codeOf(e); } if (!good) return undo('setup', code); }
   return { ok: true, moved: moved.map((m) => m.key) };
@@ -854,6 +870,45 @@ function resetAtText(ms) { return Math.floor(ms / 1000) + '\n'; }
 // 회고가 이 대화를 건너뛰는가: 대화 기록이 초기화 시각보다 먼저 만들어졌으면 참(scripts/lib.sh reset_blocks 와 같은 판정)
 function resetBlocksReflect({ resetAtSec, startedAtSec }) {
   return Number.isFinite(resetAtSec) && resetAtSec > 0 && Number.isFinite(startedAtSec) && startedAtSec > 0 && startedAtSec < resetAtSec;
+}
+// 앱을 다시 켤 때 이어 열기 결정(decideRestore 의 결과)에서, 초기화 이전에 만든 대화 기록의 세션을 새로 시작으로 바꾼다(옛 기억이 담긴 맥락이 돌아오지 않게)
+// 이어 열기(sid)와 「원래 세션 열기」 포인터(prev) 둘 다 본다. birthSecOf(sid, cwd) 는 대화 기록 파일의 생성 시각(초). 모르면 막지 않는다
+function resetBlocksRestore(decisions, entries, { resetAtSec, birthSecOf }) {
+  if (!Array.isArray(decisions)) return [];
+  if (!(Number.isFinite(resetAtSec) && resetAtSec > 0) || typeof birthSecOf !== 'function') return decisions;
+  return decisions.map((d, i) => {
+    const sid = d && (d.action === 'resume' ? d.sid : d.prev);
+    if (!sid) return d;
+    let born = NaN; try { born = birthSecOf(sid, entries && entries[i] ? entries[i].cwd : ''); } catch { born = NaN; }
+    return resetBlocksReflect({ resetAtSec, startedAtSec: born }) ? { action: 'fresh', prev: null, reason: 'reset' } : d;
+  });
+}
+// ---- 초기화 중 기억 쓰기 잠금: scripts/lib.sh acquire_lock 과 같은 경로($STATE/lock.d)·같은 오래된 잠금 규칙. 기다리지 않고 한 번에 정한다
+// 오래된 잠금 = (2시간 넘음) 또는 (pid 가 죽음) 또는 (pid 없이 1분 넘은 빈 잠금). 오래된 잠금은 고유 이름으로 옮긴 뒤 지운다
+// io = { mkdir(dir), writePid(dir, pid), readPid(dir) -> 글, ageMin(dir) -> 분, alive(pid) -> 참·거짓, rename(a, b), rmrf(p), rand() }
+// -> { ok: true } | { ok: false, reason: 'held'|'error' }
+function resetLockTry({ lockDir, pid, io }) {
+  for (let pass = 0; pass < 5; pass++) {
+    try { io.mkdir(lockDir); io.writePid(lockDir, pid); return { ok: true }; } catch (e) { if (!(e && e.code === 'EEXIST')) return { ok: false, reason: 'error' }; }
+    let opid = ''; try { opid = String(io.readPid(lockDir) || '').trim(); } catch { opid = ''; }
+    let age = 0; try { age = io.ageMin(lockDir); } catch { return { ok: false, reason: 'error' }; }
+    let stale = false;
+    if (age > 120) stale = true;
+    else if (opid) stale = !/^\d+$/.test(opid) || !io.alive(Number(opid));
+    else if (age > 1) stale = true;
+    if (!stale) return { ok: false, reason: 'held' };
+    const d = lockDir + '.stale.' + pid + '.' + io.rand();
+    try { io.rename(lockDir, d); } catch { continue; }
+    let dpid = ''; let dage = 0; try { dpid = String(io.readPid(d) || '').trim(); dage = io.ageMin(d); } catch { dpid = ''; }
+    if (dpid === opid || dage > 120) { try { io.rmrf(d); } catch { /* 무시 */ } } else { try { io.rename(d, lockDir); } catch { try { io.rmrf(d); } catch { /* 무시 */ } } }
+  }
+  return { ok: false, reason: 'held' };
+}
+// 내가 쥔 잠금만 푼다(pid 가 내 것일 때)
+function resetLockRelease({ lockDir, pid, io }) {
+  let opid = ''; try { opid = String(io.readPid(lockDir) || '').trim(); } catch { return false; }
+  if (opid !== String(pid)) return false;
+  try { io.rmrf(lockDir); return true; } catch { return false; }
 }
 
 // ======== 하위 세션: 마루가 다른 폴더의 세션을 열어 일을 맡긴다 ========
@@ -1476,7 +1531,7 @@ const api = {
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,
-  koEulReul, resetItemsText, resetLabel, resetStuckLines, resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect,
+  koEulReul, resetItemsText, resetLabel, resetStuckLines, resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect, resetBlocksRestore, resetLockTry, resetLockRelease,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

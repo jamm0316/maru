@@ -1203,7 +1203,7 @@
     let r = null; try { r = await window.maru.resetStart(); } catch (e) { r = null; } finally { resetPending = false; }
     if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } return; }
     const reason = r && r.reason;
-    if (reason === 'cancel' || reason === 'busy' || reason === 'invalid') return;
+    if (reason === 'cancel' || reason === 'busy' || reason === 'invalid' || reason === 'locked') return;
     flashNote(T(reason === 'dev' ? 'reset.note.dev' : reason === 'no-root' ? 'reset.note.no-root' : 'reset.note.fail'));
   }
   window.maru.onReset(() => { if (profile && !su.open) startReset(); });
@@ -1495,7 +1495,7 @@
       version = init.version || '';
       profile = init.profile || null;
       homeManaged = init.managed === true;
-      resetNote = typeof init.resetNote === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}$/.test(init.resetNote) ? init.resetNote : null;
+      resetNote = typeof init.resetNote === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}( \d{1,2})?$/.test(init.resetNote) ? init.resetNote : null;
       homeNotice = init.homeNotice ==='failed' || init.homeNotice === 'newer' ? init.homeNotice : null;
       lang = I18N.isLang(profile && profile.lang) ? profile.lang : (I18N.isLang(init.defaultLang) ? init.defaultLang : 'ko');
       if (I18N.isLang(init.uiLang)) lang = init.uiLang; // 시험 전용(MARU_APP_LANG, 개발 실행 + MARU_APP_UI=memory|memgraph): 프로필·설정은 바꾸지 않고 화면 언어만

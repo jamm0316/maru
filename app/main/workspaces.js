@@ -206,7 +206,15 @@ function restoreDecisions(data) {
   const aliveAtMs = L.pickAliveAt(readAliveMs(), data.aliveAt, wsMtime); // 알려진 것 중 가장 새 시각(없으면 NaN → 시각 비교를 하지 않는다)
   const mode = L.startupMode({ cleanExit: data.cleanExit === true, aliveAtMs, nowMs: Date.now() });
   startupInfo = { mode };
-  return L.decideRestore(data.list, { enabled: resumeActive(), otherInstance: mode === 'other-instance', projectsDir: path.join(SYS.claudeDir(), 'projects'), nowMs: Date.now(), uid: process.getuid(), aliveAtMs, fs: { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p) } });
+  const projectsDir = path.join(SYS.claudeDir(), 'projects');
+  const dec = L.decideRestore(data.list, { enabled: resumeActive(), otherInstance: mode === 'other-instance', projectsDir, nowMs: Date.now(), uid: process.getuid(), aliveAtMs, fs: { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p) } });
+  let resetAtSec = NaN; try { resetAtSec = Number(fs.readFileSync(path.join(ROOT, 'data', 'state', 'reset-at'), 'utf8').trim()); } catch { /* 초기화한 적 없음 */ }
+  const birthSecOf = (sid, cwd) => { // 대화 기록 파일의 생성 시각(초). 실제 경로와 적힌 경로를 차례로 본다
+    let real = cwd; try { real = fs.realpathSync(cwd); } catch { /* 폴더가 없으면 적힌 대로 */ }
+    for (const c of [real, cwd]) { try { return fs.lstatSync(L.transcriptFileFor(projectsDir, c, sid)).birthtimeMs / 1000; } catch { /* 다음 후보 */ } }
+    return NaN;
+  };
+  return L.resetBlocksRestore(dec, data.list, { resetAtSec, birthSecOf }); // 초기화 이전의 대화 기록은 이어 열지 않고 새로 시작한다(app-reset R9)
 }
 // 훅(maru 폴더)이 알려 주는 transcript_path 가 앱이 아는 uuid 와 다르면(/clear·/resume 을 탭 안에서 썼다) 그것으로 바꾼다. 상태 파일 몇 개만 읽는다(폴더를 훑지 않는다). 바뀐 게 있으면 true
 function syncHookSids() {
