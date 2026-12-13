@@ -583,7 +583,7 @@ t('parseTodos 안전하지 않은 프롬프트 시작은 비움', () => {
   assert.strictEqual(L.parseTodos('a|5|/title|')[0].title, '/title'); // 제목은 영향 없음
 });
 t('fillNoticeKey 사유별 키·문구', () => {
-  const rs = ['stale', 'no-prompt', 'unsafe-start', 'not-ready', 'no-term', 'inactive', 'invalid'];
+  const rs = ['stale', 'no-prompt', 'unsafe-start', 'not-ready', 'no-term', 'inactive', 'invalid', 'draft', 'busy'];
   const msgs = rs.map((r) => I.t('ko', L.fillNoticeKey(r)));
   assert.strictEqual(new Set(msgs).size, rs.length);
   assert.strictEqual(L.fillNoticeKey('???'), 'fill.invalid');

@@ -81,7 +81,7 @@ say "$(T "SessionEnd 훅 등록 (~/.claude/settings.json)" "Registering the Sess
 "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --command "bash \"$MARU_HOME/scripts/reflect.sh\"" \
   --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 등록 실패" "SessionEnd hook registration failed")"
 
-# 앱(첫 설정)이 MARU_CLAUDE_THEME 을 줄 때만: Claude Code 첫 실행의 테마 고르기 화면을 건너뛰도록 theme 키를 기본값으로 적는다. 이미 값이 있으면 건드리지 않는다
+# 앱은 설치를 돌릴 때마다 MARU_CLAUDE_THEME 을 준다(첫 설정만이 아니다). 값이 있으면 이 단계가 돌지만, settings.json 의 theme 키가 비어 있을 때만 적는다. 이미 값이 있으면 건드리지 않는다. 적으면 Claude Code 첫 실행의 테마 고르기 화면을 건너뛴다
 if [ -n "${MARU_CLAUDE_THEME:-}" ]; then
   say "$(T "Claude Code 화면 테마 기본값 (~/.claude/settings.json, 비어 있을 때만)" "Claude Code screen theme default (~/.claude/settings.json, only when empty)")"
   "${CFG[@]}" theme-default --settings "$CLAUDE_DIR/settings.json" --theme "$MARU_CLAUDE_THEME" \

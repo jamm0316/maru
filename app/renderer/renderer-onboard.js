@@ -19,7 +19,7 @@
   }
   // 물음표 단추(?): 올리거나 초점을 주면 위에 말풍선이 뜬다
   function qmButton(text) {
-    const b = el('button', 'qm', '?'); b.type = 'button'; b.setAttribute('aria-label', text);
+    const b = el('button', 'qm', '?'); b.type = 'button'; b.setAttribute('aria-label', text); b.dataset.k = 'qm:' + text.slice(0, 24);
     let tip = null;
     const on = () => { if (!tip) tip = tipShow({ target: b, dir: 'above', body: text, hov: true }); };
     const off = () => { if (tip) { tip.remove(); tip = null; } };
@@ -27,7 +27,7 @@
     return b;
   }
   const obGlyph = (k) => (k === 'spin' ? Object.assign(el('span', 'spin'), { role: 'img' }) : k === 'ok' ? el('span', 'ic ok', '✓') : k === 'bad' ? el('span', 'ic bad', '!') : el('span', 'ic ring'));
-  const obBtn = (label, cls, fn, disabled) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.disabled = !!disabled; b.addEventListener('click', fn); return b; };
+  const obBtn = (label, cls, fn, disabled) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.k = label; b.disabled = !!disabled; b.addEventListener('click', fn); return b; };
 
   // ---- 첫 설정 덮개: 언어와 이름 → Claude 계정 → 마루 폴더 → Claude Code 연결 ----
   const SU_STEPS = Lib.ONBOARD_STEPS;
@@ -66,7 +66,7 @@
       if (su.claude === 'ok') su.fail = su.fail === 'install' ? null : su.fail;
       if (su.auth === 'ok') su.fail = su.fail === 'login' ? null : su.fail;
     }
-    if (su.open && su.step === 'account') renderSetup(false);
+    if (su.open && su.step === 'account' && (force === true || su.sig !== Lib.accountSig(su))) renderSetup(false); // 2초 점검은 상태 서명이 바뀐 때만 다시 그린다
   }
   async function acctRun(kind) { // kind: 'install-claude' | 'login'
     if (su.run || su.fake) return;
@@ -75,7 +75,7 @@
     su.run = null;
     await acctCheck(true);
     const okNow = kind === 'login' ? su.auth === 'ok' : su.claude === 'ok';
-    if (!okNow) { su.fail = kind === 'login' ? 'login' : 'install'; su.failOut = r && typeof r.output === 'string' ? r.output : ''; }
+    if (!okNow && !(r && r.reason === 'cancelled')) { su.fail = kind === 'login' ? 'login' : 'install'; su.failOut = r && typeof r.output === 'string' ? r.output : ''; }
     if (su.open && su.step === 'account') renderSetup(false);
   }
   // 「터미널 열기」: main 이 명령을 정하고 확인 창에서 보여 준다(렌더러는 종류만 보낸다)
@@ -109,6 +109,9 @@
   }
   function renderSetup(focusFirst) {
     const hadName = document.activeElement && document.activeElement.id === 'su-name';
+    const ae = document.activeElement; const keepK = ae && ae.dataset && ae.dataset.k && $('su-body') && $('su-body').contains(ae) ? ae.dataset.k : ''; // 초점이 있던 단추를 키로 기억했다가 그린 뒤 다시 준다
+    document.querySelectorAll('.tip.hov').forEach((n) => n.remove()); // 「?」 말풍선은 단추와 함께 사라지므로 남기지 않는다
+    su.sig = Lib.accountSig(su);
     const cur = SU_STEPS.indexOf(su.step);
     const ol = $('su-steps'); ol.replaceChildren();
     SU_STEPS.forEach((k, i) => {
@@ -127,6 +130,7 @@
     else suRenderConnect(body, row, err);
     body.append(row);
     if (hadName && $('su-name')) { const n = $('su-name'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
+    else if (keepK) { const f = [...body.querySelectorAll('[data-k]')].find((n) => n.dataset.k === keepK && !n.disabled); if (f) f.focus(); else if (focusFirst) { const g = body.querySelector('input, .btn.primary:not(:disabled), .btn'); if (g) g.focus(); } }
     else if (focusFirst) { const f = body.querySelector('input, .btn.primary:not(:disabled), .btn'); if (f) f.focus(); }
   }
   function suRenderLang(body, row, err) {

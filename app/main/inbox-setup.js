@@ -838,13 +838,15 @@ ipcMain.handle('setup:terminal', (e, kind, lang) => (SYS.fromMain(e) ? setupTerm
 let setupRunBusy = false;
 ipcMain.handle('setup:run', async (e, kind) => {
   if (!SYS.fromMain(e) || SETUP_FAKE || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return { ok: false, reason: 'invalid' };
+  if (!L.setupRunAllowed(S.setupState)) return { ok: false, reason: 'invalid' }; // 첫 설정이 끝난 뒤에는 받지 않는다
   if (setupRunBusy) return { ok: false, reason: 'busy' };
   setupRunBusy = true;
   try {
     const bin = kind === 'login' ? await SYS.resolveClaude() : null;
     const spec = L.setupRunSpec(kind, bin);
     if (!spec) return { ok: false, reason: kind === 'login' ? 'prereq' : 'invalid' };
-    const r = await SYS.exec(spec.file, spec.args, { timeout: spec.timeoutMs, maxBuffer: 1 << 20, cwd: os.homedir(), env: SYS.childEnv(true) });
+    if (kind === 'install-claude' && !(await confirmBox(WS.tr('setup.run.confirmTitle'), WS.tr('setup.run.confirmInstall') + '\n\n' + L.SETUP_INSTALL_CMD, WS.tr('setup.run.install')))) return { ok: false, reason: 'cancelled' }; // 내려받은 스크립트를 돌리므로 main 이 확인 창을 한 번 거친다
+    const r = await SYS.exec(spec.file, spec.args, { timeout: spec.timeoutMs, maxBuffer: 1 << 20, cwd: os.homedir(), env: SYS.childEnv(true), closeStdin: true }); // 자식에게 TTY 가 없으므로 입력 대기에 묶이지 않게 stdin 을 닫는다
     if (kind === 'install-claude') await SYS.resolveClaude(true); // 새로 깔린 claude 를 찾는다
     const output = L.cleanBlock(r.stdout + (r.stderr ? '\n' + r.stderr : '')).slice(-1500);
     return { ok: !r.err, output };
@@ -976,12 +978,17 @@ ipcMain.handle('meet:start', async (e, id) => {
 });
 // MCP 창의 「/mcp 열기」: 고정 문장 /mcp 만 입력줄에 채운다(Enter·끄기·다시 연결·로그인은 사용자가 Claude Code 안에서). 활성 작업 공간 어디서나 된다.
 // 준비 조건은 첫 만남과 같다(pty 있음, 셸이 전경이 아님, 붙여넣기 모드, 출력이 잠잠함). 앱은 MCP 설정을 바꾸지 않는다.
+let mcpFillBusy = false; // 확인·기다림이 겹치지 않게 한 번에 하나만 받는다
 ipcMain.handle('mcp:fill', async (e, id) => {
   const w = SYS.wsFrom(e, id);
   if (!w) return { ok: false, reason: 'invalid' };
   if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  if (mcpFillBusy) return { ok: false, reason: 'busy' };
+  if (w.draft === true || w.readTaDraft === true) return { ok: false, reason: 'draft' }; // 쓰던 글이 있으면 덧붙이지 않는다
   const paste = L.mcpFillPaste(L.MCP_FILL_TEXT);
   if (!paste) return { ok: false, reason: 'invalid' };
+  mcpFillBusy = true;
+  try {
   const gate = () => L.firstMeetingGate({ hasTerm: !!w.term, procName: OPEN.termProc(w), bracketed: w.bracketed === true, awaitClaude: w.awaitClaude === true, claudeUp: WS.claudeUpNow(w), quietMs: Date.now() - (w.lastOutputAt || 0), onboarded: true, hookState: true, loggedIn: true });
   let g = gate();
   for (let i = 0; i < 3 && !g.ok && g.reason === 'not-ready' && g.why === 'quiet'; i++) { await OPEN.delay(350); g = gate(); }
@@ -989,6 +996,7 @@ ipcMain.handle('mcp:fill', async (e, id) => {
   if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' };
   TUI.write(w, paste, 'mcp'); w.draft = true; // Enter 는 보내지 않는다
   return { ok: true };
+  } finally { mcpFillBusy = false; }
 });
 let resetBusy = false; // 확인 창·옮기기가 진행 중이면 두 번째 요청은 무시
 const resetTrashRoot = () => (!app.isPackaged && process.env.MARU_APP_TRASH && path.isAbsolute(process.env.MARU_APP_TRASH) ? process.env.MARU_APP_TRASH : path.join(os.homedir(), '.Trash')); // 개발 실행의 시험용 휴지통 위치

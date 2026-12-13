@@ -299,6 +299,7 @@
       const show = (o) => {
         $('cf-title').textContent = o.title || ''; $('cf-note').textContent = o.note || '';
         $('cf-out').textContent = o.out || ''; $('cf-out').hidden = !o.out;
+        $('cf-more').hidden = !o.more; $('cf-more').open = false; $('cf-more-s').textContent = T('upd.more'); $('cf-more-out').textContent = o.more || ''; // 영어 원문 오류 같은 것은 접힌 「자세히」에만 둔다
       };
       show(opts);
       $('cf-ok').hidden = !opts.onConfirm; $('cf-ok').disabled = false; $('cf-ok').textContent = opts.okLabel || T('common.confirm');
@@ -497,7 +498,10 @@
   $('mcp-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); });
   $('mcp-refresh').addEventListener('click', () => loadMcp());
   $('mcp-fill').addEventListener('click', async () => {
+    const fb = $('mcp-fill'); if (fb.disabled) return;
+    fb.disabled = true; // 기다리는 동안 끈다(main 도 같은 요청을 한 번만 받는다)
     let r = null; try { r = await window.maru.mcpFill(activeId || ''); } catch (e) { r = null; }
+    fb.disabled = false;
     if (r && r.ok) { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); flashNote(T('mcp.filled')); return; } // 창을 닫아야 입력줄이 보인다
     mcpNote = T(r && r.reason ? Lib.fillNoticeKey(r.reason) : 'mcp.err.fill'); renderMcp();
   });
@@ -631,13 +635,31 @@
     updPhase = 'idle';
     if (!r || !r.ok) { updMsg = T('upd.downloadFail') + (r && r.message ? ' · ' + r.message : ''); renderUpdate(); return; }
     closeUpdate(false);
+    const working = () => Lib.anySessionWorking(wsList); // 일하는 중 판정은 대화 지우기 단추와 같다(L.chatClearBlock)
+    const busyNow = working();
     await askConfirm({
-      title: T('upd.installTitle'), note: T('upd.installWarn') + '\n' + T('upd.permWarn'), okLabel: T('upd.install'),
+      title: T('upd.installTitle'), note: (busyNow ? T('upd.installBusy') : T('upd.installWarn')) + '\n' + T('upd.permWarn'),
+      okLabel: busyNow ? T('upd.installWhenDone') : T('upd.install'), cancelLabel: busyNow ? T('upd.later') : undefined,
       onConfirm: async () => {
-        const x = await window.maru.updateInstall();
-        return x && x.ok ? { title: T('upd.install'), note: '', out: '' } : { title: T('upd.installFail'), note: x && x.message ? x.message : '', out: '' };
+        if (working()) { updWaitStart(); return { title: T('upd.waitTitle'), note: T('upd.waitNote'), out: '' }; } // 누르는 사이에 일이 시작됐어도 바로 닫지 않는다
+        return await updInstallNow();
       },
     });
+  }
+  async function updInstallNow() {
+    const x = await window.maru.updateInstall();
+    return x && x.ok ? { title: T('upd.install'), note: '', out: '' } : { title: T('upd.installFail'), note: T('upd.installFailNote'), out: '', more: x && x.message ? x.message : '' };
+  }
+  let updWaitTimer = 0;
+  function updWaitStart() { // 모든 대화가 쉴 때까지 1.5초마다 보고, 쉬면 설치하고 다시 시작한다. 기다리는 동안 띠 문구를 보인다
+    if (updWaitTimer) return;
+    const tick = async () => {
+      if (Lib.anySessionWorking(wsList)) { flashNote(T('upd.waitBand')); return; }
+      clearInterval(updWaitTimer); updWaitTimer = 0; flashNote('');
+      const r = await updInstallNow();
+      if (r.title === T('upd.installFail')) flashNote(r.note);
+    };
+    updWaitTimer = setInterval(tick, 1500); flashNote(T('upd.waitBand'));
   }
   async function doPull() {
     let r = null; try { r = await window.maru.updatePull(); } catch (e) { r = null; }

@@ -109,7 +109,7 @@
     const ux = activeId ? readUx() : '';
     return {
       modal: modalOpen() || menuOpen,
-      meeting: su.open || startMeetShow || !$('meet-banner').hidden,
+      meeting: su.open || startMeetShow || !$('meet-banner').hidden || ob.armed || !!ob.tip, // 첫 만남의 신뢰 질문 말풍선이 떠 있는 동안도 막는다
       ask: ux === 'waiting' || !!readAskId,
       update: updOpen,
       busy: ux === 'busy',

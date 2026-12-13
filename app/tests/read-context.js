@@ -1980,3 +1980,14 @@ t('자동 압축·대화 지우기: 보내는 글은 /compact·/clear 한 줄, �
   assert.ok(!/\d/.test(I.t('ko', 'read.ac.tip')) && !/\d/.test(I.t('en', 'read.ac.tip')), '툴팁에 숫자를 쓰지 않는다');
   assert.ok(/R46\. 자동 압축/.test(fs.readFileSync(path.join(APP_DIR, 'CLAUDE.md'), 'utf8')));
 });
+t('autoCompactDraft: 터미널 입력줄이나 읽기 화면 입력창에 쓰던 글이 있으면 참', () => {
+  assert.strictEqual(L.autoCompactDraft({ dirty: false }, { draft: false }), false);
+  assert.strictEqual(L.autoCompactDraft({ dirty: true }, {}), true);
+  assert.strictEqual(L.autoCompactDraft({ dirty: false }, { draft: true }), true);
+  assert.strictEqual(L.autoCompactDraft({ dirty: false }, { readTaDraft: true }), true, '읽기 화면 입력창의 글');
+  assert.strictEqual(L.autoCompactDraft(null, null), false);
+  const c = (p) => ({ on: true, tok: 150000, size: 200000, ux: 'idle', draft: false, precompact: false, stale: false, ...p });
+  assert.strictEqual(L.autoCompactStep({ idleAt: 0, sent: false }, c({ draft: L.autoCompactDraft({}, { readTaDraft: true }) }), 6000).send, false, '쓰던 글이 있으면 보내지 않는다');
+  const core = srcText('renderer/renderer-core.js'); const pre = srcText('preload.js'); const op = srcText('main/open-past.js');
+  assert.ok(/readTaDraft\(activeId, dv\)/.test(core) && /read:ta-draft/.test(pre) && /read:ta-draft/.test(op), '렌더러가 값이 바뀔 때 main 에 알린다');
+});

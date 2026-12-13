@@ -556,17 +556,18 @@
     if (typeof readCmdModelPick === 'function') readCmdModelPick(alias);
   }
   // 자동 압축 토글과 대화 지우기 단추(1.6.3): 모델 선택 줄에 둔다. 토글 값은 profile.json 의 autoCompact(없으면 켜짐, 앱 전체 하나), 보내는 일은 main 이 한다(L.autoCompactStep)
-  const readAcEl = $('read-ac'); const readClearEl = $('read-clear'); let readAcOn = true; let readClearSig = '';
+  const readAcEl = $('read-ac'); const readClearEl = $('read-clear'); let readAcOn = true; let readClearSig = ''; let readDraftSent = '';
   window.maru.getAutoCompact().then((on) => { readAcOn = on !== false; renderReadCtl(true); }).catch(() => {});
   function renderReadCtl(force) { // 토글 값과 지우기 단추의 끌 이유를 그린다. renderReadInput 이 입력·상태가 바뀔 때마다 부른다
     if (typeof readLock !== 'function') return;
+    try { const dv = readCurOn && (readTa.value.trim() !== '' || readAtts.length > 0); const dk = activeId + '|' + dv; if (dk !== readDraftSent) { readDraftSent = dk; window.maru.readTaDraft(activeId, dv); } } catch (x) { /* 무시 */ } // 바뀔 때만 main 에 알린다(자동 압축용)
     const w = wsList.find((x) => x.id === activeId); const ux = w ? (w.st === true ? 'idle' : (w.ux || w.state)) : '';
     let why = 'off';
     try { if (readCurOn) why = Lib.chatClearBlock({ ux, comp: readSessSrc() === 'precompact', lock: readLock(), draft: readTa.value.trim() !== '' || readAtts.length > 0 }); } catch (x) { why = 'off'; } // 뒤 파일의 값이 아직 없으면(처음 그리기 전) 끈 채로 둔다
     const sig = lang + '|' + readAcOn + '|' + why;
     if (sig === readClearSig && force !== true) return;
     readClearSig = sig;
-    readAcEl.setAttribute('aria-checked', String(readAcOn)); readAcEl.title = T('read.ac.tip');
+    readAcEl.setAttribute('aria-checked', String(readAcOn)); readAcEl.title = T('read.ac.tip', { pct: Lib.AUTO_COMPACT_PCT });
     const tip = why === 'busy' ? T('read.clear.busy') : why === 'draft' ? T('read.clear.draft') : why === 'off' ? T('read.clear.off') : T('read.clear.tip');
     readClearEl.setAttribute('aria-disabled', String(why !== '')); readClearEl.title = tip; readClearEl.setAttribute('aria-label', why === '' ? T('read.clear') : T('read.clear') + '. ' + tip);
   }

@@ -1510,7 +1510,7 @@ async function autoCompactTick() {
   const sp = ST.sessPeek(w);
   const stale = !!sp && SESS_STALE_SRC.includes(sp.source) && !!c0 && Number.isFinite(sp.at) && sp.at > c0.at; // /clear·압축 뒤 새 값이 오기 전의 값은 앞 대화의 것이다
   const sc = readCtxOf(w, now);
-  const step = L.autoCompactStep(w.autoCompactSt, { on: L.autoCompactOn(S.profile), tok: ctx ? ctx.tok : null, size: ctx ? ctx.size : null, ux: sc.ux, draft: sc.dirty === true, precompact: !!sp && sp.source === 'precompact', stale }, now);
+  const step = L.autoCompactStep(w.autoCompactSt, { on: L.autoCompactOn(S.profile), tok: ctx ? ctx.tok : null, size: ctx ? ctx.size : null, ux: sc.ux, draft: L.autoCompactDraft(sc, w), precompact: !!sp && sp.source === 'precompact', stale }, now);
   if (!step.send) { w.autoCompactSt = step.st; return; }
   if (!L.readCanSend(sc).ok) { w.autoCompactSt = { ...step.st, sent: false }; return; } // 평소의 보내기 판정이 막으면 보내지 않고 다음 주기에 다시 본다
   w.autoCompactSt = step.st;

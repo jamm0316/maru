@@ -162,6 +162,7 @@ contextBridge.exposeInMainWorld('maru', {
   readSnap: (id, nonce, snap) => ipcRenderer.send('read:snap', String(id).slice(0, 64), String(nonce).slice(0, 64), snap),
   readMark: (kind) => ipcRenderer.send('read:mark', kind === 'on' || kind === 'surf' || kind === 'fill' ? kind : ''), // 읽기 화면을 단추로 켰다·화면 블록을 그렸다·단추로 입력창을 채웠다는 표지(횟수만 센다)
   readOn: (id, on) => ipcRenderer.send('read:on', String(id).slice(0, 64), on === true), // 읽기 화면이 켜졌는지(불리언만). main 이 앱이 만든 글을 터미널 대신 띠로 보낼지 정한다
+  readTaDraft: (id, on) => ipcRenderer.send('read:ta-draft', String(id).slice(0, 64), on === true), // 읽기 화면 입력창에 글·첨부가 있는지(불리언만). 자동 압축이 쓰던 글을 덮지 않게 한다
   readImg: (id, n, at, big) => ipcRenderer.invoke('read:img', { id: String(id).slice(0, 64), n: Number(n) | 0, at: Number(at) || 0, big: big === true }), // 말풍선의 그림: 번호·시각만 보낸다. 대화 기록은 main 이 찾는다
   readFillTake: (id, fid) => ipcRenderer.invoke('read:fill-take', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "채우기": id 만 보낸다. main 이 대기열에서 빼면서 자기가 가진 글을 돌려준다
   readFillDrop: (id, fid) => ipcRenderer.invoke('read:fill-drop', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "버리기"

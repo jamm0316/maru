@@ -33,11 +33,14 @@ function childEnv(withClaude) {
   return env;
 }
 // -> { err, code, stdout, stderr } (실패해도 reject 하지 않는다)
-function exec(file, args, opts = {}) {
+// opts.closeStdin: 참이면 자식의 stdin 을 바로 닫는다(TTY 없는 자식이 입력을 기다리며 멈추지 않게)
+function exec(file, args, o = {}) {
+  const { closeStdin, ...opts } = o;
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: 10000, maxBuffer: 1 << 20, killSignal: 'SIGKILL', env: childEnv(), cwd: ROOT || os.homedir(), ...opts }, (err, stdout, stderr) => {
+    const ch = execFile(file, args, { timeout: 10000, maxBuffer: 1 << 20, killSignal: 'SIGKILL', env: childEnv(), cwd: ROOT || os.homedir(), ...opts }, (err, stdout, stderr) => {
       resolve({ err: err || null, code: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
+    if (closeStdin === true && ch && ch.stdin) { try { ch.stdin.on('error', () => {}); ch.stdin.end(); } catch { /* 이미 닫힘 */ } }
   });
 }
 const withTimeout = (p, ms, fallback) => Promise.race([p, new Promise((r) => setTimeout(() => r(fallback), ms).unref())]);

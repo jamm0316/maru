@@ -185,3 +185,47 @@ t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () 
   for (const lang of ['ko', 'en']) for (const k of keys) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
   assert.ok(I.t('ko', 'inbox.act.revise') === '수정' && I.t('ko', 'inbox.act.revert') === '이전 판으로 되돌리기');
 });
+t('skillRevert 실패 경로: 남은 임시 폴더는 휴지 폴더로 치우고, 복사가 실패하면 임시 폴더를 휴지 폴더로 옮긴다', () => {
+  const s = setup('revert-fail');
+  L.skillSnapshot(s.base, s.hist, s.trash, 'demo-skill', UID);
+  fs.writeFileSync(s.file, SKILL('고친 판\n'));
+  // 앞 시도가 남긴 임시 폴더가 있어도 치우고 진행한다
+  const left = path.join(s.base, '.revert-demo-skill'); fs.mkdirSync(left); fs.writeFileSync(path.join(left, 'x.md'), '남은 것');
+  assert.deepStrictEqual(L.skillRevert(s.base, s.hist, s.trash, 'demo-skill', 1, UID), { ok: true });
+  assert.ok(!fs.existsSync(left) && fs.readdirSync(s.trash).some((n) => /^demo-skill-revert-left-/.test(n)), '남은 임시 폴더가 휴지 폴더에 있다');
+  assert.strictEqual(fs.readFileSync(s.file, 'utf8'), SKILL());
+  // 이전판 파일을 읽을 수 없으면 복사가 중간에 실패한다: 지금 판은 그대로, 임시 폴더는 휴지 폴더로
+  const s2 = setup('revert-fail2');
+  L.skillSnapshot(s2.base, s2.hist, s2.trash, 'demo-skill', UID);
+  fs.writeFileSync(s2.file, SKILL('고친 판\n'));
+  const hf = path.join(s2.hist, 'demo-skill', '1', 'SKILL.md'); fs.chmodSync(hf, 0);
+  try {
+    assert.deepStrictEqual(L.skillRevert(s2.base, s2.hist, s2.trash, 'demo-skill', 1, UID), { ok: false, reason: 'save' });
+  } finally { fs.chmodSync(hf, 0o600); }
+  assert.strictEqual(fs.readFileSync(s2.file, 'utf8'), SKILL('고친 판\n'), '지금 판은 그대로다');
+  assert.ok(!fs.readdirSync(s2.base).some((n) => n.startsWith('.revert-')), '임시 폴더가 남지 않는다');
+  assert.ok(fs.readdirSync(s2.trash).some((n) => /^demo-skill-revert-tmp-/.test(n)), '임시 폴더는 지우지 않고 휴지 폴더에 있다');
+});
+t('skillSnapshot 실패 경로: 복사가 중간에 실패하면 반쯤 찬 보관 폴더를 휴지 폴더로 옮긴다', () => {
+  const s = setup('snap-fail');
+  fs.chmodSync(s.file, 0);
+  try {
+    assert.deepStrictEqual(L.skillSnapshot(s.base, s.hist, s.trash, 'demo-skill', UID), { ok: false, reason: 'save' });
+  } finally { fs.chmodSync(s.file, 0o600); }
+  assert.deepStrictEqual(L.skillHistoryList(s.hist, 'demo-skill', UID), [], '반쯤 찬 보관본이 목록에 남지 않는다');
+  assert.ok(fs.readdirSync(s.trash).some((n) => /^demo-skill-v1-partial-/.test(n)), '휴지 폴더에 있다');
+});
+t('설치하고 다시 시작: 일하는 중이면 미루고, 권한 안내에 위치를 적는다', () => {
+  assert.strictEqual(L.anySessionWorking([{ ux: 'idle' }, { ux: 'busy' }]), true);
+  assert.strictEqual(L.anySessionWorking([{ ux: 'waiting' }]), true);
+  assert.strictEqual(L.anySessionWorking([{ ux: 'busy', st: true }, { state: 'idle' }]), false, 'st 가 참이면 쉬는 것으로 본다(대화 지우기 단추와 같다)');
+  assert.strictEqual(L.anySessionWorking([]), false); assert.strictEqual(L.anySessionWorking(null), false);
+  for (const l of ['ko', 'en']) {
+    const p = I.t(l, 'upd.permWarn');
+    assert.ok(!/Developer ID/.test(p) && /→/.test(p), l + ' 낱말을 풀어 쓰고 위치를 적는다');
+    for (const k of ['upd.installWhenDone', 'upd.later', 'upd.waitBand', 'upd.more', 'fill.draft', 'fill.busy', 'setup.run.confirmInstall']) assert.ok(I.t(l, k) !== k, l + ' ' + k);
+  }
+  const r = srcText('renderer/renderer.js'); const h = srcText('renderer/index.html');
+  assert.ok(/anySessionWorking\(wsList\)/.test(r) && /id="cf-more"/.test(h), '렌더러가 판정을 쓰고 영어 원문은 접힌 자세히에 둔다');
+  for (const k of ['ctx.title', 'read.ac.tip']) for (const l of ['ko', 'en']) assert.ok(!/토큰|컨텍스트 창|상태줄|token|status line|context window/i.test(I.t(l, k)), l + ' ' + k + ' 쉬운 말');
+});

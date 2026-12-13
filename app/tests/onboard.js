@@ -204,3 +204,18 @@ t('maru_config.py theme-default: 비어 있을 때만 적고, 값이 있으면 �
   const f3 = path.join(dir, 's3.json'); fs.writeFileSync(f3, '{}\n'); run(f3, 'rainbow'); assert.ok(!('theme' in JSON.parse(fs.readFileSync(f3, 'utf8'))));
   assert.ok(/MARU_CLAUDE_THEME/.test(fs.readFileSync(path.join(path.dirname(APP_DIR), 'install.sh'), 'utf8')));
 });
+t('accountSig·setupRunAllowed: 같은 상태는 같은 서명, 첫 설정이 끝나면 setup:run 을 받지 않는다', () => {
+  const a = { claude: 'ok', auth: 'need', others: [{ id: 'jq', status: 'missing' }], run: null, fail: null, ready: false };
+  assert.strictEqual(L.accountSig(a), L.accountSig({ ...a, others: [{ id: 'jq', status: 'missing', detail: 'x' }] }));
+  for (const p of [{ claude: 'missing' }, { auth: 'ok' }, { others: [] }, { run: 'login' }, { fail: 'login' }, { ready: true }]) assert.notStrictEqual(L.accountSig(a), L.accountSig({ ...a, ...p }), JSON.stringify(p));
+  assert.strictEqual(L.setupRunAllowed(null), true);
+  assert.strictEqual(L.setupRunAllowed({ homeAt: 'x' }), true);
+  assert.strictEqual(L.setupRunAllowed({ doneAt: '2026-12-01T00:00:00Z' }), false);
+  const m = srcText('main/inbox-setup.js'); const sys = srcText('main/system.js'); const rn = srcText('renderer/renderer-onboard.js');
+  assert.ok(/setupRunAllowed\(S\.setupState\)/.test(m) && /closeStdin: true/.test(m) && /closeStdin/.test(sys), 'main 이 판정·stdin 닫기를 쓴다');
+  assert.ok(/kind === 'install-claude' && !\(await confirmBox/.test(m), '설치는 main 확인 창을 거친다');
+  assert.ok(/\.tip\.hov/.test(rn) && /dataset\.k/.test(rn) && /accountSig/.test(rn), '말풍선 정리·초점 복원·서명 비교');
+  assert.ok(/ob\.armed/.test(srcText('renderer/renderer-tips.js')), '기능 소개는 신뢰 질문 말풍선이 떠 있을 때 막힌다');
+  assert.ok(/mcpFillBusy/.test(m) && /reason: 'draft'/.test(m));
+  assert.ok(/mcpFillPaste, parseOnboarded/.test(srcText('lib.js')));
+});

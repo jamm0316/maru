@@ -1420,7 +1420,8 @@ function skillSnapshot(base, histBase, trashBase, slug, uid, now = new Date()) {
   const last = list[list.length - 1];
   if (last && skillDirsSame(src, path.join(histBase, slug, String(last.n)), uid)) return { ok: true, n: last.n, same: true };
   const n = (last ? last.n : 0) + 1;
-  if (!copySkillFiles(src, path.join(histBase, slug, String(n)), uid)) return { ok: false, reason: 'save' };
+  const dest = path.join(histBase, slug, String(n));
+  if (!copySkillFiles(src, dest, uid)) { trashMove(dest, trashBase, slug + '-v' + n + '-partial', now); return { ok: false, reason: 'save' }; } // 반쯤 찬 보관 폴더는 휴지 폴더로 옮긴다(영구 삭제 안 함)
   const keep = list.concat([{ n }]);
   while (keep.length > SKILL_HIST_KEEP) {
     const old = keep.shift();
@@ -1483,12 +1484,13 @@ function skillRevert(base, histBase, trashBase, slug, n, uid, now = new Date()) 
   const cur = path.join(base, slug); const tmp = path.join(base, '.revert-' + slug);
   let ds; try { ds = fs.lstatSync(cur); } catch { return { ok: false, reason: 'invalid' }; }
   if (!dirOwnedOk(ds, uid)) return { ok: false, reason: 'invalid' };
-  try { fs.lstatSync(tmp); return { ok: false, reason: 'save' }; } catch { /* 없어야 한다 */ }
+  let left = false; try { fs.lstatSync(tmp); left = true; } catch { /* 없어야 한다 */ }
+  if (left && !trashMove(tmp, trashBase, slug + '-revert-left', now)) return { ok: false, reason: 'save' }; // 앞 시도가 남긴 임시 폴더는 휴지 폴더로 치우고 진행한다
   if (!copySkillFiles(path.join(histBase, slug, String(n)), tmp, uid)) { trashMove(tmp, trashBase, slug + '-revert-tmp', now); return { ok: false, reason: 'save' }; }
   const snap = skillSnapshot(base, histBase, trashBase, slug, uid, now); // 이전판 n 을 복사해 둔 뒤라 오래된 보관본이 밀려나도 안전하다
   if (!snap.ok) { trashMove(tmp, trashBase, slug + '-revert-tmp', now); return { ok: false, reason: 'save' }; }
   if (!trashMove(cur, trashBase, slug + '-before-revert', now)) { trashMove(tmp, trashBase, slug + '-revert-tmp', now); return { ok: false, reason: 'save' }; }
-  try { fs.renameSync(tmp, cur); } catch { return { ok: false, reason: 'save' }; }
+  try { fs.renameSync(tmp, cur); } catch { trashMove(tmp, trashBase, slug + '-revert-tmp', now); return { ok: false, reason: 'save' }; }
   return { ok: true };
 }
 const RISK_LINES = [[/\b(curl|wget)\b[^\n]*\|\s*(ba|z)?sh\b/, 'pipe-shell'], [/\brm\s+-[a-z]*(r[a-z]*f|f[a-z]*r)/, 'rm-rf'], [/\bsudo\b/, 'sudo'], [/ignore (all |any )?(previous|prior|above) (instructions|rules)|이전 (지시|지침|규칙)[을를]? 무시/i, 'inject']];
@@ -1799,8 +1801,12 @@ function accountRows(c) {
   else b = { id: 'auth', k: 'ring', key: 'need', acts: [{ id: 'login' }] };
   return [a, b];
 }
+// 2단계 화면의 상태 서명(순수): 같으면 다시 그리지 않는다(2초 점검이 말풍선·초점을 지우지 않게). c = { claude, auth, others: [{ id, status }], run, fail, ready }
+const accountSig = (c) => { const o = c || {}; return [o.claude, o.auth, (Array.isArray(o.others) ? o.others : []).map((x) => x && x.id + ':' + x.status).join(','), o.run, o.fail, o.ready === true].map((v) => String(v)).join('|'); };
 const accountReady = (rows) => Array.isArray(rows) && rows.length === 2 && rows.every((r) => r && r.k === 'ok');
 // 숨은 설치·로그인 실행 명세. kind 는 SETUP_KINDS 의 값. 터미널 창 없이 자식 프로세스로 돌린다(실패하면 「터미널로 하기」 화면). login 은 claudeBin(절대 경로·제어 문자 없음)만 쓴다
+// setup:run 을 받아도 되는가(순수): 첫 설정이 끝나지 않았을 때(상태가 없거나 doneAt 이 비어 있다)만 참
+const setupRunAllowed = (state) => !(state && typeof state === 'object' && state.doneAt);
 const SETUP_RUN_MS = { 'install-claude': 300000, login: 180000 };
 function setupRunSpec(kind, claudeBin) {
   if (kind === 'install-claude') return { file: '/bin/bash', args: ['-o', 'pipefail', '-c', SETUP_INSTALL_CMD], timeoutMs: SETUP_RUN_MS[kind] };
@@ -1898,7 +1904,7 @@ function meetPrompt(ans, t, name) {
 }
 
 const api = {
-  ONBOARD_STEPS, onboardRoute, accountRows, accountReady, SETUP_RUN_MS, setupRunSpec, trustTipView, CLAUDE_AI_CONNECT_URL, NOTION_MCP_ARGS, claudeAiBlocked,
+  ONBOARD_STEPS, onboardRoute, accountRows, accountSig, accountReady, setupRunAllowed, SETUP_RUN_MS, setupRunSpec, trustTipView, CLAUDE_AI_CONNECT_URL, NOTION_MCP_ARGS, claudeAiBlocked,
   calConnectState, MEET_QUESTIONS, MEET_OTHER_MAX, meetCleanAnswers, meetAnswerTexts, meetHasAnswer, meetSummaryRows, meetPrompt, tipGeom,
   INBOX_NOTIF_MAX, PROPOSAL_LIST_MAX, PROPOSAL_FILE_MAX, PROPOSAL_TOTAL_MAX, PROPOSAL_FILES_MAX, INBOX_SEEN_MAX_BYTES, validProposalSlug, cleanDisplay,
   cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, skillRequestText, cleanReviseAsk, skillReviseText, skillHistoryList, skillSnapshot, skillHistoryTrash, lineDiff, skillDiff, skillRevert, skillRecheck, parseMcpList, parseSquadCheck, summarizeSquadCheck,
