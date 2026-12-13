@@ -272,6 +272,7 @@
     if (!res || !res.ok) { $('name-err').textContent = T(res && res.reason === 'name' ? 'ob.err.name' : 'ob.err.save'); return; }
     profile = res.profile; lang = profile.lang;
     relabel();
+    refreshMeet(); /* 이름을 저장하면 첫 만남 띠 판정을 바로 다시 한다(30초 주기를 기다리지 않게) */
     if (nameMode === 'onboard' && showWelcome(profile.name)) return; // 닫기는 환영 단계의 단추·Enter·Esc 가 한다
     closeModal($('dlg-name'));
   }
