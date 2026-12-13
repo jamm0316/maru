@@ -499,6 +499,14 @@
 </div>
 
 <!-- 모달: 새 채팅(폴더·이름·강아지) / 강아지 바꾸기(강아지 줄만) -->
+<div class="backdrop" id="dlg-tips" hidden>
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="tg-title">
+    <h2 class="dlg-title serif" id="tg-title" data-i18n="tipg.title">사용법 안내</h2>
+    <p class="hint" id="tg-hint" data-i18n="tipg.hint">「보기」를 누르면 그 자리에 다시 띄워요.</p>
+    <div class="gd-list" id="tg-list"></div>
+    <div class="btn-row"><button type="button" class="btn ghost" id="tg-close" data-i18n="common.close">닫기</button></div>
+  </div>
+</div>
 <div class="backdrop" id="dlg-newws" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="nw-title" aria-describedby="nw-under">
     <h2 class="dlg-title serif" id="nw-title"></h2>
@@ -644,6 +652,7 @@
 <script src="../lib/layout.js"></script>
 <script src="../lib/schedules.js"></script>
 <script src="../lib/widgets.js"></script>
+<script src="../lib/tips.js"></script>
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>
@@ -653,6 +662,7 @@
 <script src="renderer-widgets.js"></script>
 <script src="renderer-side.js"></script>
 <script src="renderer-newws.js"></script>
+<script src="renderer-tips.js"></script>
 <script src="renderer-rail.js"></script>
 <script src="renderer.js"></script>
 </body>

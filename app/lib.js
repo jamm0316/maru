@@ -20,7 +20,8 @@ const P = isNode
     require('./lib/surface-proto'),
     require('./lib/layout'),
     require('./lib/schedules'),
-    require('./lib/widgets'))
+    require('./lib/widgets'),
+    require('./lib/tips'))
   : globalThis.MaruLibParts;
 const {
   busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
@@ -129,6 +130,7 @@ const {
   WIDGET_ID_RE, WIDGET_FILES, WIDGET_FILE_MAX, WIDGET_SIZES, WIDGET_MARU_KEYS, WIDGET_THEME_TOKENS, WIDGET_FRAME_CSP, WIDGET_FORCE_MS, WIDGET_MAX, WIDGET_REFRESH_MIN,
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
+  TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState,
 } = P;
 
 const api = {
@@ -185,6 +187,7 @@ const api = {
   WIDGET_ID_RE, WIDGET_FILES, WIDGET_FILE_MAX, WIDGET_SIZES, WIDGET_MARU_KEYS, WIDGET_THEME_TOKENS, WIDGET_FRAME_CSP, WIDGET_FORCE_MS, WIDGET_MAX, WIDGET_REFRESH_MIN,
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
+  TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출

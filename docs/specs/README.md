@@ -31,6 +31,7 @@
 | 예약 실행(공고 수집) | [schedules.md](schedules.md) | `scripts/schedule_run.py`, `scripts/schedule_cli.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-schedule.sh`, `app/tests/*.js` |
 | 아침 요약(예약 종류 brief) | [brief.md](brief.md) | `scripts/brief_run.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-brief.sh`, `app/tests/schedules.js` |
 | 사용자 위젯(말로 만드는 위젯) | [widgets.md](widgets.md) | `scripts/widgets.py`, `app/lib/widgets.js`, `app/main/widgets.js`, `app/renderer/renderer-widgets.js`, `widgets/` | `scripts/test-widgets.sh`, `app/tests/widgets.js` |
+| 기능 소개(시점별 사용법 안내) | [tips.md](tips.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 
 ## 명세 한 개의 모양
 

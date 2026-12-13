@@ -1022,6 +1022,7 @@
     $('bar').style.width = lvPct + '%';
     const lab = T('mem.open.aria') + ' · ' + lvText; $('mem-open').setAttribute('aria-label', lab); $('mem-open').title = lab;
     wgRefresh();
+    tipsEval(); // 기능 소개: 패널 값이 바뀔 때마다 띄울 소개가 있는지 본다(고르는 일은 main)
     const cta = Lib.updCtaView(!$('upgrade-btn').hidden, p.updateAvailable === true, updOpen && updAnchor === 'top');
     $('upgrade-btn').hidden = !cta.show;
     if (cta.announce) $('upd-live').textContent = T('upd.cta.live');

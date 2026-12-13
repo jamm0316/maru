@@ -1972,3 +1972,27 @@ body>.uw-src{display:none}
 .uw-prev{width:364px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:4px 0 6px}
 .uw-prev[data-size="s"]{width:176px}
 .uw-prev-h{font-size:12px;font-weight:600;color:var(--soft);margin-bottom:6px}
+
+/* 기능 소개 말풍선 .tip(.feat 은 제목과 「알겠어요」·「다음에」가 있는 것)과 사용법 안내 창(tips.md) */
+.tip{position:fixed;z-index:45;max-width:280px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.5;color:var(--ink);background:var(--box2);border:1px solid var(--line2);box-shadow:var(--shadow-1)}
+.tip::before{content:'';position:absolute;width:10px;height:10px;background:var(--box2);border:0 solid var(--line2)}
+.tip.d-right::before{left:-6px;top:calc(var(--t) - 5px);border-width:1px 0 0 1px;transform:rotate(-45deg)}
+.tip.d-left::before{right:-6px;top:calc(var(--t) - 5px);border-width:0 1px 1px 0;transform:rotate(-45deg)}
+.tip.d-below::before{top:-6px;left:calc(var(--t) - 5px);border-width:1px 0 0 1px;transform:rotate(45deg)}
+.tip.d-above::before{bottom:-6px;left:calc(var(--t) - 5px);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.tip .tt{font-size:13px;font-weight:600;color:var(--ink)}
+.tip .tb{font-size:12.5px;line-height:1.5;color:var(--soft);margin-top:4px}
+.tip .tact{display:flex;justify-content:flex-end;gap:6px;margin-top:10px}
+.tip .btn.sm,.gd-row .btn.sm{height:26px;padding:0 12px}
+.tip .btn.no{border-color:transparent;color:var(--mute)}
+.tip.pin{z-index:95}
+.tip.hov{pointer-events:none;z-index:96}
+.gd-list{display:flex;flex-direction:column;gap:8px}
+.gd-row{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px;border-radius:8px}
+.gd-row:hover{background:var(--box2)}
+.gd-row.sub{margin-left:16px}
+.gd-mk{flex:none;width:14px;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--soft)}
+.gd-mk i{display:block;width:8px;height:8px;border-radius:50%;border:1px solid var(--mute)}
+.gd-tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.gd-n{font-size:13px;color:var(--ink)}
+.gd-d{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

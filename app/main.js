@@ -19,6 +19,7 @@ const KIDS = require('./main/children');
 const INBOX = require('./main/inbox-setup');
 const SCHED = require('./main/schedules');
 const WIDGETS = require('./main/widgets');
+require('./main/tips');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
