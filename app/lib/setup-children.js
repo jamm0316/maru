@@ -782,7 +782,7 @@ function firstMeetingBanner({ memories, probe, state, profile }) {
 // 새 사용자인가(직군별 예시용, reading-view R54): 기억 폴더가 없거나, 읽었고 기억 파일 0개이고 건너뛴 파일 0개. 읽지 못한 것은 새 사용자로 보지 않는다
 function memoryFresh({ memories, probe }) {
   if (probe === 'missing') return true;
-  return probe === 'ok' && !!memories && Array.isArray(memories.items) && memories.items.length === 0 && (memories.skipped | 0) === 0;
+  return probe === 'ok' && !!memories && Array.isArray(memories.items) && memories.items.length === 0 && (memories.skipped | 0) === 0 && memories.failed !== true;
 }
 
 // ======== 하위 세션: 마루가 다른 폴더의 세션을 열어 일을 맡긴다 ========

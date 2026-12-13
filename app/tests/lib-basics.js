@@ -1807,7 +1807,7 @@ t('직군별 예시: roleLoad·roleExamples·startMode·startFillVerdict·memory
   assert.strictEqual(L.startFillVerdict({ value: '예시 글', last: '예시 글' }), 'fill'); assert.strictEqual(L.startFillVerdict({ value: '예시 글 고침', last: '예시 글' }), 'focus');
   assert.strictEqual(L.startFillVerdict({ value: '내가 쓴 글', last: '' }), 'focus'); assert.strictEqual(L.startFillVerdict({ value: '', busy: true }), 'focus'); assert.strictEqual(L.startFillVerdict(null), 'fill');
   assert.strictEqual(L.memoryFresh({ memories: { items: [], skipped: 0 }, probe: 'ok' }), true); assert.strictEqual(L.memoryFresh({ memories: null, probe: 'missing' }), true);
-  assert.strictEqual(L.memoryFresh({ memories: { items: [{}], skipped: 0 }, probe: 'ok' }), false); assert.strictEqual(L.memoryFresh({ memories: { items: [], skipped: 1 }, probe: 'ok' }), false);
+  assert.strictEqual(L.memoryFresh({ memories: { items: [{}], skipped: 0 }, probe: 'ok' }), false); assert.strictEqual(L.memoryFresh({ memories: { items: [], skipped: 1 }, probe: 'ok' }), false); assert.strictEqual(L.memoryFresh({ memories: { items: [], skipped: 0, failed: true }, probe: 'ok' }), false); // 읽다 실패
   assert.strictEqual(L.memoryFresh({ memories: null, probe: 'unreadable' }), false); assert.strictEqual(L.memoryFresh({ memories: null, probe: 'ok' }), false);
   const keys = ['start.roles.aria', 'start.role.change', 'start.role.mini', 'start.close']; for (const id of L.ROLE_IDS) keys.push('start.role.' + id, 'start.role.for.' + id);
   for (const id of L.ROLE_IDS) if (id !== 'other') for (const e of L.roleExamples(id, false)) keys.push(e.key);

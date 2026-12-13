@@ -1135,7 +1135,7 @@
 
   // ---- 첫 만남 배너·시작 ----
   // ---- 시작 화면 예시와 직군별 예시(reading-view R51·R54). startSync 는 renderer-read.js ----
-  let roleSt = { role: null, seen: false, closed: false }; let roleFresh = false; let roleEdit = false; let roleLast = ''; // 저장값, 새 사용자인가(meet:get), 직군 칩을 다시 보이는 중, 마지막으로 채운 예시 글
+  let roleSt = { role: null, seen: false, closed: false }; let roleFresh = false; let roleEdit = false; let roleLast = ''; let startExVis = true; // 저장값, 새 사용자인가(meet:get), 직군 칩을 다시 보이는 중, 마지막으로 채운 예시 글
   function roleSet(p) { roleSt = { ...roleSt, ...p }; if (colsStore) { try { localStorage.setItem(Lib.ROLE_KEY, Lib.roleSerialize(roleSt)); } catch (x) { /* 무시 */ } } startExSig = ''; startSync(); } // 시험 모드(colsStore 거짓)는 저장하지 않는다
   function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 기존 startMeet 길
     if (ex.meet) { startMeet(); return; }
@@ -1149,6 +1149,7 @@
   function startFill() {
     startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
     const mode = Lib.startMode({ fresh: roleFresh, state: roleSt }); const role = roleSt.role;
+    if ((mode !== 'none') !== startExVis) { startExVis = mode !== 'none'; meetBannerSync(); } /* 예시를 닫아 아무것도 없으면 첫 만남 띠를 다시 보인다 */
     const all = mode === 'default' ? Lib.startExamples(startMeetShow) : Lib.roleExamples(role, startMeetShow); const exs = mode === 'mini' ? all.slice(0, 3) : all;
     const chips = mode === 'grid' && (!role || roleEdit); const line = mode === 'grid' && !!role && !roleEdit;
     const sig = [lang, mode, role, chips, line, exs.map((x) => x.key).join(',')].join('|');
@@ -1173,7 +1174,7 @@
     }
   }
   function startToggle() { startOffNow = !startOffNow; if (!startOffNow && roleSt.closed) roleSet({ closed: false }); if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } readRender(); } // readRender 가 startSync 를 부르고 빈 화면 안내도 다시 그린다
-  function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || startShown; } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
+  function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || (startShown && startExVis); } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
     startMeetShow = !!(r && r.show); roleFresh = !!(r && r.fresh === true); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
