@@ -142,7 +142,7 @@
     const mk = (cls, label, fn) => { const b = el('button', 'mi', label); b.type = 'button'; b.setAttribute('role', 'menuitem'); b.dataset.k = cls; b.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); return b; };
     menu.append(
       mk('rename', T('ws.menu.rename'), () => startWsEdit(id)),
-      ...(w.sub !== true ? [mk('breed', T('ws.menu.breed'), () => { closeWsMenu(false); openBreed(id); })] : []), // 메인(골든)은 늘 골든이라 메뉴에 없다
+      mk('breed', T('ws.menu.breed'), () => { closeWsMenu(false); openBreed(id); }), // 마루 작업 공간도 바꿀 수 있다(D-8)
       mk('reveal', T('ws.reveal'), () => { closeWsMenu(true); wsRevealNow(id); }),
       ...(w.sub === true ? [mk('sub', T('sub.open.aria'), () => { closeWsMenu(false); openSub(id, false); })] : []), // 이 마루 작업 공간 아래에 하위 세션을 직접 연다(띠의 + 는 그대로 새 작업 공간)
       ...(wsList.some((x) => x.parentId === id) ? [mk('fold', T(wsCollapsedIds.includes(id) ? 'ws.expand.aria' : 'ws.collapse.aria', { title: w.title }), async () => {

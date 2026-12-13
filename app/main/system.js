@@ -530,7 +530,7 @@ ipcMain.handle('ws:activate', (e, id) => { if (!wsFrom(e, id)) return false; WS.
 
 ipcMain.handle('ws:new-pick', (e) => (fromMain(e) ? WS.pickNewFolder() : { ok: false, reason: 'invalid' })); // 새 작업 공간 창의 「폴더 고르기」: 표시용 문자열과 표(token)만 돌려준다
 ipcMain.handle('ws:new-create', (e, p) => (fromMain(e) ? WS.createNewWorkspace(p) : { ok: false, reason: 'invalid' })); // 표·이름·강아지만 받는다(경로 없음)
-// 작업 공간 강아지 바꾸기: 고를 수 있는 네 종류만 받는다. 메인(골든)은 화면에서 늘 골든이라 저장만 되고 보이지 않는다
+// 작업 공간 강아지 바꾸기: 고를 수 있는 네 종류만 받는다. 마루 작업 공간도 고른 종류로 보인다(고르지 않았으면 골든)
 ipcMain.handle('ws:breed', (e, id, breed) => {
   const w = wsFrom(e, id);
   if (!w || !L.validBreed(breed)) return { ok: false, reason: 'invalid' };

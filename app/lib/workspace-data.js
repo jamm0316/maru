@@ -337,10 +337,10 @@ function ringView(st) {
   };
 }
 
-// 강아지 얼굴: 사용자가 고른 종류(w.breed)가 있으면 그것, 없으면 작업 공간 id(16자리 hex)에서 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 늘 골든
+// 강아지 얼굴: 사용자가 고른 종류(w.breed)가 있으면 그것, 없으면 작업 공간 id(16자리 hex)에서 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 고른 종류가 없을 때만 골든
 function dogBreed(w) {
+  if (w && validBreed(w.breed)) return w.breed; // 마루 작업 공간도 새 작업 공간 창·「강아지 바꾸기」에서 고른 종류를 따른다(D-8)
   if (w && w.sub === true) return 'golden';
-  if (w && validBreed(w.breed)) return w.breed;
   const id = w && typeof w.id === 'string' ? w.id : '';
   if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
   return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
@@ -349,7 +349,7 @@ function dogBreed(w) {
 // counts 는 화면에 "쓰는 중 n" 으로 보인다
 function breedCounts(list) {
   const counts = Object.fromEntries(DOG_SUB.map((b) => [b, 0]));
-  for (const w of Array.isArray(list) ? list : []) { if (!w || w.sub === true) continue; const b = dogBreed(w); if (b in counts) counts[b] += 1; }
+  for (const w of Array.isArray(list) ? list : []) { if (!w || (w.sub === true && !validBreed(w.breed))) continue; const b = dogBreed(w); if (b in counts) counts[b] += 1; }
   return counts;
 }
 function freeBreed(list) {

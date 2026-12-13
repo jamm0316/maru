@@ -1349,10 +1349,11 @@ t('dogBreed: 같은 id 는 같은 종류, 메인은 골든, 잘못된 id 는 푸
   assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), L.DOG_SUB[1]);
   for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_SUB[i]);
 });
-t('고른 강아지: breed 가 있으면 그것(메인은 그래도 골든), 모르는 값은 id 계산, 저장·복원을 거쳐도 남는다', () => {
+t('고른 강아지: breed 가 있으면 그것(마루 작업 공간도, 고르지 않았으면 골든), 모르는 값은 id 계산, 저장·복원을 거쳐도 남는다', () => {
   const id = '0000000000000000';
   assert.strictEqual(L.dogBreed({ id, breed: 'beagle' }), 'beagle');
-  assert.strictEqual(L.dogBreed({ id, breed: 'beagle', sub: true }), 'golden');
+  assert.strictEqual(L.dogBreed({ id, breed: 'beagle', sub: true }), 'beagle'); assert.strictEqual(L.dogBreed({ id, sub: true }), 'golden'); assert.strictEqual(L.dogBreed({ id, breed: 'husky', sub: true }), 'golden');
+  assert.strictEqual(L.breedCounts([{ id, sub: true }, { id, sub: true, breed: 'poodle' }]).poodle, 1); // 고른 마루 작업 공간은 「쓰는 중」에 센다
   assert.strictEqual(L.dogBreed({ id, breed: 'golden' }), L.DOG_SUB[0]); // 골든은 고를 수 없다
   assert.strictEqual(L.dogBreed({ id, breed: 'husky' }), L.DOG_SUB[0]);
   assert.ok(!L.validBreed('golden') && !L.validBreed(null) && L.validBreed('corgi'));
@@ -1363,11 +1364,11 @@ t('고른 강아지: breed 가 있으면 그것(메인은 그래도 골든), 모
   const bad = L.normalizeWorkspaces({ workspaces: [{ cwd: '/tmp/a', title: 'a', breed: '<x>' }] }, { exists: () => true });
   assert.ok(!('breed' in bad.list[0]));
 });
-t('freeBreed·breedCounts: 메인을 빼고 세어 가장 적게 쓰인 종류(같으면 앞의 것)', () => {
+t('freeBreed·breedCounts: 고르지 않은 메인(골든)은 빼고 세어 가장 적게 쓰인 종류(같으면 앞의 것)', () => {
   assert.strictEqual(L.freeBreed([]), 'poodle');
   assert.strictEqual(L.freeBreed(null), 'poodle');
-  const list = [{ id: 'a', breed: 'poodle' }, { id: 'b', breed: 'maltese' }, { id: 'c', breed: 'poodle', sub: true }];
-  assert.deepStrictEqual(L.breedCounts(list), { poodle: 1, maltese: 1, corgi: 0, beagle: 0 });
+  const list = [{ id: 'a', breed: 'poodle' }, { id: 'b', breed: 'maltese' }, { id: 'c', breed: 'poodle', sub: true }, { id: 'd', sub: true }];
+  assert.deepStrictEqual(L.breedCounts(list), { poodle: 2, maltese: 1, corgi: 0, beagle: 0 });
   assert.strictEqual(L.freeBreed(list), 'corgi');
   assert.strictEqual(L.freeBreed([{ breed: 'poodle' }, { breed: 'maltese' }, { breed: 'corgi' }, { breed: 'beagle' }, { breed: 'poodle' }]), 'maltese');
 });
