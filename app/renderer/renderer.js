@@ -1134,11 +1134,50 @@
   }
 
   // ---- 첫 만남 배너·시작 ----
-  function startToggle() { startOffNow = !startOffNow; if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } readRender(); } // readRender 가 startSync 를 부르고 빈 화면 안내도 다시 그린다
-  function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || startShown; } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
+  // ---- 시작 화면 예시와 직군별 예시(reading-view R51·R54). startSync 는 renderer-read.js ----
+  let roleSt = { role: null, seen: false, closed: false }; let roleFresh = false; let roleEdit = false; let roleLast = ''; let startExVis = true; // 저장값, 새 사용자인가(meet:get), 직군 칩을 다시 보이는 중, 마지막으로 채운 예시 글
+  function roleSet(p) { roleSt = { ...roleSt, ...p }; if (colsStore) { try { localStorage.setItem(Lib.ROLE_KEY, Lib.roleSerialize(roleSt)); } catch (x) { /* 무시 */ } } startExSig = ''; startSync(); } // 시험 모드(colsStore 거짓)는 저장하지 않는다
+  function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 기존 startMeet 길
+    if (ex.meet) { startMeet(); return; }
+    const busy = readSending || readAtts.length > 0 || readPasteCards().length > 0;
+    if (Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill') { roleLast = T(ex.key); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); } // 쓰던 글·첨부가 있으면 덮어쓰지 않고 초점만
+    readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
+  }
+  function startExBtn(ex, cls) {
+    const b = el('button', cls); b.type = 'button'; b.addEventListener('click', () => startPick(ex)); return b;
+  }
+  function startFill() {
+    startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
+    const mode = Lib.startMode({ fresh: roleFresh, state: roleSt }); const role = roleSt.role;
+    const exVis = mode === 'grid' || mode === 'default'; if (exVis !== startExVis) { startExVis = exVis; meetBannerSync(); } /* 큰 격자만 「나를 소개하기」를 품는다. 작은 칩·닫힘이면 첫 만남 띠를 보인다 */
+    const all = mode === 'default' ? Lib.startExamples(startMeetShow) : Lib.roleExamples(role, startMeetShow && mode !== 'mini'); const exs = mode === 'mini' ? all.slice(0, 3) : all;
+    const chips = mode === 'grid' && (!role || roleEdit); const line = mode === 'grid' && !!role && !roleEdit;
+    const sig = [lang, mode, role, chips, line, exs.map((x) => x.key).join(',')].join('|');
+    if (sig === startExSig) return;
+    startExSig = sig; const ex = $('read-start-ex'); const mini = $('read-start-mini'); const g = $('read-start-grid'); g.replaceChildren(); mini.replaceChildren();
+    ex.hidden = !(mode === 'default' || mode === 'grid'); mini.hidden = mode !== 'mini';
+    const rs = $('read-start-roles'); rs.replaceChildren(); rs.hidden = !chips;
+    if (chips) for (const id of Lib.ROLE_IDS) { const c = el('button', 'read-start-chip', T('start.role.' + id)); c.type = 'button'; c.setAttribute('aria-pressed', String(id === role)); c.addEventListener('click', () => { roleEdit = false; roleSet({ role: id }); }); rs.append(c); }
+    const rl = $('read-start-role'); rl.replaceChildren(); rl.hidden = !line;
+    if (line) { const cb = el('button', 'read-start-role-b', T('start.role.change')); cb.type = 'button'; cb.addEventListener('click', () => { roleEdit = true; startExSig = ''; startSync(); const f = $('read-start-roles').querySelector('[aria-pressed=true]'); if (f) f.focus(); }); rl.append(T('start.role.for.' + role) + ' · ', cb); }
+    if (mode === 'mini') {
+      mini.setAttribute('aria-label', !role || role === 'other' ? T('start.role.for.other') : T('start.role.mini', { role: T('start.role.' + role) }));
+      for (const x of exs) { const c = startExBtn(x, 'read-start-chip'); c.textContent = T(x.key); c.title = T(x.key); mini.append(c); }
+      const xb = el('button', 'read-start-x', '×'); xb.type = 'button'; xb.setAttribute('aria-label', T('start.close')); xb.title = T('start.close');
+      xb.addEventListener('click', () => { roleSet({ closed: true, seen: true }); readTa.focus(); }); mini.append(xb);
+      return;
+    }
+    for (const x of exs) {
+      const b = startExBtn(x, 'read-start-btn');
+      const ic = el('span', 'read-start-ic', x.icon); ic.setAttribute('aria-hidden', 'true');
+      b.append(ic, el('span', 'read-start-bt', T(x.key))); g.append(b);
+    }
+  }
+  function startToggle() { startOffNow = !startOffNow; if (!startOffNow && roleSt.closed) roleSet({ closed: false }); if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } readRender(); } // readRender 가 startSync 를 부르고 빈 화면 안내도 다시 그린다
+  function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || (startShown && startExVis); } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
-    startMeetShow = !!(r && r.show); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
+    startMeetShow = !!(r && r.show); roleFresh = !!(r && r.fresh === true); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
     const nt = $('ws-cnote'); // 하위 세션 알림이 먼저 떠 있었으면 띠가 나중에 보여도 띠 아래로 내린다
     if (nt && !nt.hidden && !$('meet-banner').hidden) nt.style.top = Math.round(Lib.cnoteTop(parseFloat(nt.style.top) || 0, $('meet-banner').getBoundingClientRect(), 8)) + 'px';
   }

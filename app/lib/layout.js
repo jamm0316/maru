@@ -452,6 +452,38 @@ function startExamples(meetShow) { // 고정 목록. 첫 만남이 보일 상황
   return meetShow === true ? [{ key: 'start.ex.meet', icon: '🐾', meet: true }, ...ex.slice(0, 3)] : ex;
 }
 
+// ---- 직군별 예시 문항(reading-view R54). 순수 판정 ----
+const ROLE_KEY = 'maru.role.v1';
+const ROLE_IDS = ['dev', 'design', 'pm', 'marketing', 'sales', 'data', 'content', 'research', 'other'];
+const ROLE_ICONS = ['◉', '✓', '☰'];
+// 저장값 {role, seen, closed}. 깨졌거나 낯선 값은 직군 없음·본 적 없음·닫지 않음
+function roleLoad(raw) {
+  let o = null; try { o = typeof raw === 'string' ? JSON.parse(raw) : null; } catch (e) { o = null; }
+  const x = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  return { role: typeof x.role === 'string' && ROLE_IDS.includes(x.role) ? x.role : null, seen: x.seen === true, closed: x.closed === true };
+}
+function roleSerialize(s) { const x = roleLoad(JSON.stringify(s)); return JSON.stringify({ role: x.role, seen: x.seen, closed: x.closed }); }
+// 직군 → 예시 목록. 모르거나 기타이면 기본 예시(startExamples). 직군 예시는 3개이고 첫 만남이 보일 상황이면 맨 앞에 「나를 소개하기」
+function roleExamples(role, meetShow) {
+  if (typeof role !== 'string' || role === 'other' || !ROLE_IDS.includes(role)) return startExamples(meetShow);
+  const ex = ROLE_ICONS.map((icon, i) => ({ key: 'start.r.' + role + '.' + (i + 1), icon }));
+  return meetShow === true ? [{ key: 'start.ex.meet', icon: '🐾', meet: true }, ...ex] : ex;
+}
+// 시작 화면의 예시 표시 방식. fresh 가 참이 아니면(기억이 있거나 모름) 지금의 기본 격자('default'). 새 사용자: 닫았으면 'none', 처음이면 큰 격자 'grid', 본 뒤는 작은 칩 'mini'
+function startMode(o) {
+  const x = o && typeof o === 'object' ? o : {};
+  if (x.fresh !== true) return 'default';
+  const s = roleLoad(JSON.stringify(x.state || {}));
+  return s.closed ? 'none' : s.seen ? 'mini' : 'grid';
+}
+// 예시를 눌렀을 때: 입력창이 비었거나 마지막으로 채운 예시 글 그대로이고 첨부·붙여넣은 글·보내는 중이 없으면 'fill', 아니면 초점만 'focus'
+function startFillVerdict(o) {
+  const x = o && typeof o === 'object' ? o : {};
+  if (x.busy === true) return 'focus';
+  const v = typeof x.value === 'string' ? x.value : '';
+  return v.trim() === '' || (typeof x.last === 'string' && x.last !== '' && v === x.last) ? 'fill' : 'focus';
+}
+
 // ---- 작업 공간 띠(#rail) 펼침·접힘과 묶음(app-shell R19 (1)). 순수 판정 ----
 const RAIL_KEY = 'maru.rail.v1';
 const RAIL_NARROW_W = 1100; // 이 폭 이하에서는 펼친 띠가 무대를 밀지 않고 위에 뜬다
@@ -482,7 +514,7 @@ function railSignal(items) {
 
 const api = {
   RAIL_KEY, RAIL_NARROW_W, railLoad, railMode, railGroups, railSignal,
-  START_KEY, startVisible, startOff, startExamples,
+  START_KEY, startVisible, startOff, startExamples, ROLE_KEY, ROLE_IDS, roleLoad, roleSerialize, roleExamples, startMode, startFillVerdict,
   LAYOUT_KEY, LAYOUT_KEY_V3, LAYOUT_KEY_V2, LAYOUT_KEY_V1, LAYOUT_PAD, LAYOUT_GAP, LAYOUT_ROW_H, LAYOUT_COL_W1, LAYOUT_COLS_MAX, LAYOUT_ROWS_MAX, LAYOUT_COL_MAX, LAYOUT_COL_MIN, LAYOUT_POS, LAYOUT_IDS, LAYOUT_SIZES, LAYOUT_ALLOWED,
   layoutColAuto, layoutColW, layoutColNFor, layoutAreaW, LAYOUT_COLS_DEF, layoutColLoad, layoutColSerialize, LAYOUT_COLW_KEY, LAYOUT_COLW_KEY_V2, layoutGutters, gridOf, sizeDims, layoutAllowed, layoutSizeFix, layoutSizeSteps, layoutSizeRep, layoutCellRect, layoutCellAt, layoutSizeNear, layoutFlow, layoutResolve, layoutInsertAt, layoutDropAt, layoutUnfold, layoutPlaceNew,
   layoutNudge, cnoteTop, layoutDefaults, layoutLoad, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,

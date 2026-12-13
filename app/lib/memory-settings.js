@@ -130,7 +130,7 @@ async function readMemoryFiles(memDir, limits) {
         if (MEM_FILE_RE.test(n)) names.push(n); else if (n.endsWith('.md')) skipped++;
       }
     } finally { try { await dir.close(); } catch { /* 이미 닫힘 */ } }
-  } catch { return empty; }
+  } catch (e) { return e && e.code === 'ENOENT' ? empty : { ...empty, failed: true }; } // 읽다 실패한 것은 표시해 새 사용자로 보지 않게 한다(memoryFresh)
   const files = []; let total = 0;
   for (const n of names.sort()) {
     if (files.length >= lim.files) { skipped++; continue; }
