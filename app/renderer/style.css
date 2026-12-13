@@ -52,10 +52,15 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .sub{font-size:12px;color:var(--mute)}
 .growth{display:flex;align-items:center;gap:14px;flex:1 1 360px;min-width:0}
 .lv{font-weight:700;font-size:15px;color:var(--on-accent);background:var(--accent);border-radius:6px;padding:4px 10px;white-space:nowrap}
+.growth-btn{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:transparent;color:inherit;font:inherit;padding:6px;border-radius:10px;cursor:pointer;text-align:left}
+.growth-btn:hover{background:var(--box)}
+.growth-btn[aria-current="page"]{background:var(--sel)}
+.growth-btn:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
 .growth-body{flex:1 1 auto;min-width:120px;display:flex;flex-direction:column;gap:6px}
 .growth-head{display:flex;align-items:center}
-.bar{height:8px;background:var(--box2);border-radius:4px;overflow:hidden}
-.bar-fill{height:8px;width:0;background:var(--accent);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 60%,transparent);transition:width .4s}
+.growth-go{display:none}
+.bar{display:flex;height:8px;background:var(--box2);border-radius:4px;overflow:hidden}
+.bar-fill{display:block;height:8px;width:0;background:var(--accent);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 60%,transparent);transition:width .4s}
 .sys{display:flex;align-items:center;gap:18px;font-size:13px;color:var(--soft);flex-wrap:wrap}
 .sys-item{display:flex;align-items:center;gap:6px}
 .clock{font-family:var(--mono);color:var(--ink)}
@@ -557,8 +562,6 @@ body.mod .proj-row:hover:has(.proj-done) .proj .pr,.proj-row:has(.dragging):has(
 .note-undo:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 30%,transparent);border-radius:3px}
 
 /* 기억 보기(읽기 전용): 가운데 영역을 차지하는 목록·그래프 두 가지 보기. 종류 색은 앱 팔레트(주황·연두) + 차분한 파랑·보라 */
-.mem-open{flex:none;padding:5px 12px}
-.btn.ghost.mem-open{color:var(--ink)}
 /* 새 판 알림 단추(머리줄): 새 판이 있을 때만 보인다. 주황은 테두리·글자만(채움은 LV 표지 자리) */
 .upd-cta{flex:none;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;font-weight:600;color:var(--accent2);background:transparent;border:1px solid var(--accent);border-radius:999px;padding:4px 12px 4px 10px;cursor:pointer;white-space:nowrap}
 .upd-cta[hidden]{display:none}
@@ -1684,7 +1687,9 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail .growth{flex:none;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
 .rail .lv{font-size:10px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:5px}
 .rail .growth-body{min-width:0;width:auto;gap:6px;flex:none;align-items:center}
-.rail .growth-head{display:flex;align-items:center;gap:6px;min-width:0;cursor:default}
+.rail .growth-head{display:flex;align-items:center;gap:6px;min-width:0}
+.rail .growth-btn{width:48px;padding:6px 0}
+.rail:not(.open) .growth-go{display:none}
 .rail .growth-mem,.rail .growth-next{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .rail .bar{height:3px;width:28px;border-radius:2px}
 .rail .bar-fill{height:3px;box-shadow:none}
@@ -1756,13 +1761,15 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail.open .ws-main:hover>.kbd,.rail.open .ws-main:focus-visible>.kbd{display:block;flex:none;font-size:11px;color:var(--mute);border:0;padding:0}
 .rail.open .ws-badge{left:auto;right:6px;bottom:auto;top:50%;transform:translateY(-50%)}
 .rail.open>.rail-btn{align-self:flex-start;margin-left:12px}
-.rail.open .growth{align-items:stretch;padding:0 12px}
+.rail.open .growth{align-items:stretch;padding:0 6px}
+.rail.open .growth-btn{width:100%;align-items:stretch;padding:6px}
+.rail.open .growth-go{display:flex;margin-left:auto;flex:none;color:var(--mute)}
+.rail.open .growth-btn:hover .growth-go,.rail.open .growth-btn:focus-visible .growth-go{color:var(--ink)}
 .rail.open .growth-body{width:auto;align-items:stretch}
-.rail.open .growth-mem,.rail.open .growth-next{position:static;width:auto;height:auto;clip:auto;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;cursor:default}
-.rail.open .growth-mem{color:var(--soft)}
+.rail.open .growth-mem,.rail.open .growth-next{position:static;width:auto;height:auto;clip:auto;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.rail.open .growth-mem{flex:1 1 auto;color:var(--soft)}
 .rail.open .growth-next{color:var(--mute)}
 .rail.open .bar{width:100%}
-.rail.open .growth .rail-btn{align-self:flex-start}
 .rail.open .upd-cta{width:auto;height:auto;padding:4px 12px;border-radius:999px;align-self:flex-start}
 .rail.open .upd-cta span{display:inline}
 .rail.open .userbar{margin:4px 8px 0;justify-content:flex-start}

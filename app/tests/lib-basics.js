@@ -778,7 +778,7 @@ t('머리줄 업그레이드 단추 정적 검사', () => {
   const tag = /<button[^>]*id="upgrade-btn"[^>]*>/.exec(html)[0];
   for (const s of ['class="upd-cta"', ' hidden', 'aria-controls="pop-update"', 'aria-haspopup="dialog"']) assert.ok(tag.includes(s), s);
   const iBtn = html.indexOf('id="upgrade-btn"'); const iNav = html.indexOf('<nav class="rail"');
-  assert.ok(iNav >= 0 && html.indexOf('id="mem-open"') < iBtn && iBtn > iNav && iBtn < html.indexOf('</nav>', iNav), '업데이트 단추는 작업 공간 띠 아래(기억 보기 단추 다음)에 있다');
+  assert.ok(iNav >= 0 && html.indexOf('id="mem-open"') < iBtn && iBtn > iNav && iBtn < html.indexOf('</nav>', iNav), '업데이트 단추는 작업 공간 띠 아래(성장도 단추(#mem-open) 다음)에 있다');
   assert.ok(!html.includes('class="upgrade"'));
   const rule = /\.upd-cta\{([^}]*)\}/.exec(css);
   assert.ok(rule && !/background:var\(--or\)/.test(rule[1]));
@@ -1171,16 +1171,16 @@ t('trayMenuModel: ko·en 라벨 모델', () => {
   assert.deepStrictEqual(ko.map((m) => [m.type, m.label || '']), [
     ['header', '작업 중 1 · 확인 필요 1 · 종료됨 1'], ['workspace', 'blog · 작업 중'], ['workspace', 'maru · 확인 필요'], ['workspace', 'notes 2 · 종료됨'],
     ['separator', ''], ['todo', '글 초안 점검'], ['todo', '병원 예약'], ['todo', '영수증'], ['separator', ''],
-    ['action', '창 열기'], ['action', '새 작업 공간…'], ['action', '설정…'], ['action', '종료'],
+    ['action', '창 열기'], ['action', '새 채팅…'], ['action', '설정…'], ['action', '종료'],
   ]);
   assert.strictEqual(ko[0].enabled, false);
   assert.ok(ko.filter((m) => m.type === 'todo').every((m) => m.enabled === false));
   assert.deepStrictEqual(ko.filter((m) => m.type === 'workspace').map((m) => m.checked), [false, true, false]);
   assert.deepStrictEqual(ko.filter((m) => m.type === 'action').map((m) => m.id), ['show', 'new', 'settings', 'quit']);
   const en = L.trayMenuModel({ workspaces, activeId: 'a', todos: [], t: trE });
-  assert.deepStrictEqual(en.map((m) => m.label || ''), ['Working 1 · Needs you 1 · Exited 1', 'blog · Working', 'maru · Needs you', 'notes 2 · Exited', '', 'Show Window', 'New Workspace…', 'Settings…', 'Quit']);
+  assert.deepStrictEqual(en.map((m) => m.label || ''), ['Working 1 · Needs you 1 · Exited 1', 'blog · Working', 'maru · Needs you', 'notes 2 · Exited', '', 'Show Window', 'New Chat…', 'Settings…', 'Quit']);
   const empty = L.trayMenuModel({ workspaces: [], todos: undefined, t: trK });
-  assert.deepStrictEqual(empty.map((m) => m.label || ''), ['열린 작업 공간 없음', '', '창 열기', '새 작업 공간…', '설정…', '종료']);
+  assert.deepStrictEqual(empty.map((m) => m.label || ''), ['열린 작업 공간 없음', '', '창 열기', '새 채팅…', '설정…', '종료']);
 });
 t('trayIconPath: 개발·패키징 경로', () => {
   assert.strictEqual(L.trayIconPath({ isPackaged: false, resourcesPath: '/R', appDir: '/A' }), '/A/build/trayTemplate.png');

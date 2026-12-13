@@ -590,11 +590,11 @@
       isOpen: () => open,
       // 열기: 처음 보는 방식은 목록(initialMode 는 시험 전용). 자료는 열 때마다 새로 받는다.
       show(initialMode) {
-        open = true; $('mem-view').hidden = false; selId = null; editRes = null; editFor = ''; $('mv-edit-in').value = ''; query = ''; tag = ''; $('mv-q').value = ''; clearTimeout(searchTimer); hideDep = true; $('mv-hidedep').checked = true;
+        open = true; $('mem-view').hidden = false; $('mem-open').setAttribute('aria-current', 'page'); selId = null; editRes = null; editFor = ''; $('mv-edit-in').value = ''; query = ''; tag = ''; $('mv-q').value = ''; clearTimeout(searchTimer); hideDep = true; $('mv-hidedep').checked = true;
         loaded = false; setMode(initialMode === 'graph' ? 'graph' : 'list');
         return load();
       },
-      hide() { open = false; stopLoop(); resetDrag(); clearTimeout(spreadT); spreadT = 0; clearTimeout(hoverT); hoverT = 0; hoverI = -1; clearTimeout(searchTimer); $('mem-view').hidden = true; hideTip(); },
+      hide() { open = false; stopLoop(); resetDrag(); clearTimeout(spreadT); spreadT = 0; clearTimeout(hoverT); hoverT = 0; hoverI = -1; clearTimeout(searchTimer); $('mem-view').hidden = true; $('mem-open').removeAttribute('aria-current'); hideTip(); },
       clearSearch,
       selectSlug(slug) { const m = items.find((x) => x.slug === slug); if (m) select(m.id, { scroll: true }); return !!m; }, // 기억 알림의 「기억 보러가기」
       // 언어를 바꾸면 이름 글자와 상자 크기를 새로 만든다(위치는 그대로, 한 번짜리 배치는 다시 돌리지 않는다)
