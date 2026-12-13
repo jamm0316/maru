@@ -6,6 +6,21 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-13
+
+### Added
+- Start screen: an empty workspace shows job chips. Pick a job and see three example requests for it. After the first run the examples shrink to a small chip row under the input box, and you can close it. Only new users with no memories see them.
+- Morning brief schedule: Maru can read local files at a set time and tell you up to three things worth your attention. It does not repeat the same item within seven days.
+- Widgets by talking: ask for a widget in words, and Maru writes a widget package for you to preview and approve in "Alerts and approvals". Approved widgets sit on the chip shelf in an isolated frame.
+
+### Changed
+- Examples no longer send at once. Pressing one fills the input box, and you press Enter to send it.
+- The working area folds the list of what Maru did into one line that changes with each step. Press it to open the list. If a step failed, the line shows "Errors N".
+- Loading animation: when the answer arrives, the working wave carries on into the answer without a break.
+
+### Removed
+- cmux integration: the install option, the Dock file and the cmux folder are gone. `uninstall.sh --with-cmux` stays to clean up an old install.
+
 ## [1.6.0] - 2026-12-11
 
 Maru becomes something you hand work to and talk with, not a dashboard to watch.
@@ -261,7 +276,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/jamm0316/maru/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/jamm0316/maru/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/jamm0316/maru/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/jamm0316/maru/compare/v1.3.0...v1.4.0

@@ -29,7 +29,7 @@ Maru is a personal assistant you hand work to. Tell it what you need in plain wo
 ## What's new in 1.6
 
 - **The conversation is the center.** The chat sits in the middle of the window. Workspaces, todos, projects, squads and the rest become widgets beside it. Move them, resize them, or fold them into chips.
-- **A start screen for the first sentence.** An empty workspace shows a greeting, a large input box and four example requests. Press one and it goes out at once.
+- **A start screen for the first sentence.** An empty workspace shows a greeting, a large input box and four example requests. Pick a job and Maru shows three examples for it. Press one and it fills the input box. Nothing is sent until you press Enter.
 - **See the work take shape.** While Maru works, the answer screen builds up part by part on a blueprint canvas.
 - **Files you can open.** The files Maru made are listed in one place, with a preview for Markdown, CSV, PDF and Office files.
 - **Fix a memory by talking.** Pick a memory and tell Maru how to change it. You can undo it.
