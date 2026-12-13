@@ -31,5 +31,6 @@ Maru follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A relea
 4. Build the app with `cd app && MARU_SIGN_IDENTITY="Maru Self-Signed" npm run dist`. The fixed signing identity keeps the macOS permissions after an update. See [Code signing](CONTRIBUTING.md#code-signing).
 5. Run `bash site/set-release.sh app/dist/Maru-<version>-arm64.dmg <version>`. Then update the download file name in `site/copy.js`.
 6. Commit the changes and push to `main`. Check that CI passes.
-7. Run `gh release create v<version> app/dist/Maru-<version>-arm64.dmg --notes-file docs/releases/v<version>.md`.
-8. Copy the contents of `site/` to the root of the `gh-pages` branch, commit, and push. The landing page is served from that branch.
+7. Sign the update files with `bash app/scripts/sign-release.sh app/dist/Maru-<version>-arm64.dmg`. The script reads the private key from `MARU_UPDATE_KEY` (default `~/.maru-release/update-signing-key.pem`, mode 600) and writes `SHA256SUMS` and `SHA256SUMS.sig` next to the dmg. It checks the signature against `maru.updatePublicKey` in `app/package.json` and fails if they do not match. Keep a backup of the private key outside the repository, for example in a password manager. Without it, no later release can update installed apps.
+8. Run `gh release create v<version> app/dist/Maru-<version>-arm64.dmg app/dist/SHA256SUMS app/dist/SHA256SUMS.sig --notes-file docs/releases/v<version>.md`. The app installs an update only when all three files are in the release.
+9. Copy the contents of `site/` to the root of the `gh-pages` branch, commit, and push. The landing page is served from that branch.

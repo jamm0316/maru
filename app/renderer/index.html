@@ -223,7 +223,7 @@
             <p class="read-input-note" id="read-input-note" role="status" hidden></p>
             <button type="button" id="read-wait-term" class="btn ghost read-x read-wait-term" data-i18n="read.wait.term" hidden>터미널에서 답하기</button>
             <span class="read-git" id="read-git" role="img" data-i18n-aria="read.git.aria" aria-label="git 브랜치" hidden><svg class="read-git-i" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="5.5" r="1.8"/><path d="M4 5.3v5.4M12 7.3c0 2.6-3 2.4-7 3.6"/></svg><span class="read-git-t" id="read-git-t"></span></span>
-            <span class="read-model-w" id="read-model-w" hidden><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models"><span class="read-model-t" id="read-model-t"></span><svg class="read-model-c" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3l2.5 2.5L6.5 3"/></svg></button><ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden></ul></span>
+            <span class="read-model-w" id="read-model-w" hidden><span class="read-model-p"><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models"><span class="read-model-t" id="read-model-t"></span><svg class="read-model-c" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3l2.5 2.5L6.5 3"/></svg></button><ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden></ul></span><button type="button" class="rc-toggle read-ac" id="read-ac" role="switch" aria-checked="true"><span class="rc-track" aria-hidden="true"><span class="rc-thumb"></span></span><span id="read-ac-t" data-i18n="read.ac">자동 압축</span></button><span class="read-sep" aria-hidden="true"></span><button type="button" class="read-clear" id="read-clear" data-i18n="read.clear">대화 지우기</button></span>
             <span class="read-ctx" id="read-ctx" role="img" data-i18n-title="ctx.title" title="이 세션이 쓴 입력 토큰과 컨텍스트 창 전체에 대한 비율입니다. 색은 자동 압축까지 얼마나 찼는지를 따릅니다. 값은 Claude Code 상태줄이 알려 준 것입니다." hidden><span class="read-ctx-bar" aria-hidden="true"><span class="read-ctx-fill" id="read-ctx-fill"></span></span><span class="read-ctx-t" id="read-ctx-t"></span></span>
           </div>
         </div>
@@ -428,6 +428,9 @@
   <div class="btn-row" id="upd-actions"></div>
 </div>
 
+<!-- 첫 만남 창(8화면): 내용은 renderer-onboard.js 가 그린다 -->
+<div class="backdrop" id="dlg-meet" hidden></div>
+
 <!-- 모달: 첫 실행 / 이름 바꾸기 -->
 <div class="backdrop" id="dlg-name" hidden>
   <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="name-title" aria-describedby="name-welcome">
@@ -499,6 +502,14 @@
 </div>
 
 <!-- 모달: 새 채팅(폴더·이름·강아지) / 강아지 바꾸기(강아지 줄만) -->
+<div class="backdrop" id="dlg-tips" hidden>
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="tg-title">
+    <h2 class="dlg-title serif" id="tg-title" data-i18n="tipg.title">사용법 안내</h2>
+    <p class="hint" id="tg-hint" data-i18n="tipg.hint">「보기」를 누르면 그 자리에 다시 띄워요.</p>
+    <div class="gd-list" id="tg-list"></div>
+    <div class="btn-row"><button type="button" class="btn ghost" id="tg-close" data-i18n="common.close">닫기</button></div>
+  </div>
+</div>
 <div class="backdrop" id="dlg-newws" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="nw-title" aria-describedby="nw-under">
     <h2 class="dlg-title serif" id="nw-title"></h2>
@@ -532,6 +543,14 @@
 </div>
 
 <!-- 모달: 붙여넣은 글 보기(읽기 전용) -->
+<!-- 모달: 대화 지우기 확인(읽기 화면의 「대화 지우기」 단추) -->
+<div class="backdrop" id="dlg-clear" hidden>
+  <div class="dialog narrow" role="alertdialog" aria-modal="true" aria-labelledby="clr-title" aria-describedby="clr-body">
+    <h2 class="dlg-title serif" id="clr-title" data-i18n="clear.title">이 대화를 지울까요?</h2>
+    <p class="dlg-body" id="clr-body" data-i18n="clear.body">대화 내용은 되돌릴 수 없어요. 기억 파일은 남아 있어요.</p>
+    <div class="btn-row"><button type="button" class="btn ghost" id="clr-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn danger" id="clr-ok" data-i18n="clear.ok">지우기</button></div>
+  </div>
+</div>
 <div class="backdrop" id="dlg-readpaste" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rp-title">
     <div class="past-head"><h2 class="dlg-title serif" id="rp-title"></h2><button type="button" class="btn ghost" id="rp-close" data-i18n="common.close">닫기</button></div>
@@ -594,6 +613,18 @@
   </div>
 </div>
 
+<!-- 모달: MCP 연결 관리(읽기 전용 목록, 내용은 renderer.js 가 채운다). 끄기·다시 연결은 「/mcp 열기」로 입력줄에 /mcp 를 채워 Claude Code 안에서 한다 -->
+<div class="backdrop" id="dlg-mcp" hidden>
+  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
+    <div class="dlg-head"><h2 class="dlg-title serif" id="mcp-title" data-i18n="mcp.title">MCP 연결</h2>
+      <div class="btn-row"><button type="button" class="btn" id="mcp-refresh" data-i18n="mcp.refresh">새로 고침</button><button type="button" class="btn" id="mcp-fill" data-i18n="mcp.fill">/mcp 열기</button><button type="button" class="btn ghost" id="mcp-close" data-i18n="common.close">닫기</button></div></div>
+    <div class="hint" id="mcp-sub" data-i18n="mcp.sub">Claude Code 에 연결된 서버예요. 이 창에서는 보기만 해요.</div>
+    <div class="rows" id="mcp-rows" role="list" aria-live="polite"></div>
+    <div class="hint" id="mcp-note" role="status"></div>
+    <div class="foot" id="mcp-foot" data-i18n="mcp.foot">끄기·다시 연결·로그인은 「/mcp 열기」를 누른 뒤 Enter 를 눌러 Claude Code 안에서 해요. 열린 세션은 /mcp 로 다시 연결하거나 다시 열어야 적용돼요.</div>
+  </div>
+</div>
+
 <!-- 모달: 예약 편집(내용은 renderer.js 가 채운다). 확인 모달보다 앞에 둔다(지우기 확인이 위에 뜬다) -->
 <div class="backdrop" id="dlg-schededit" hidden>
   <div class="dialog wide se-dlg" role="dialog" aria-modal="true" aria-labelledby="se-title">
@@ -621,6 +652,7 @@
     <h2 class="dlg-title serif" id="cf-title"></h2>
     <div class="hint" id="cf-note"></div>
     <pre class="out" id="cf-out" tabindex="0"></pre>
+    <details id="cf-more" hidden><summary id="cf-more-s"></summary><pre class="out" id="cf-more-out" tabindex="0"></pre></details>
     <div class="btn-row"><button type="button" class="btn ghost" id="cf-cancel"></button><button type="button" class="btn primary" id="cf-ok"></button></div>
   </div>
 </div>
@@ -644,6 +676,7 @@
 <script src="../lib/layout.js"></script>
 <script src="../lib/schedules.js"></script>
 <script src="../lib/widgets.js"></script>
+<script src="../lib/tips.js"></script>
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>
@@ -653,7 +686,9 @@
 <script src="renderer-widgets.js"></script>
 <script src="renderer-side.js"></script>
 <script src="renderer-newws.js"></script>
+<script src="renderer-tips.js"></script>
 <script src="renderer-rail.js"></script>
+<script src="renderer-onboard.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

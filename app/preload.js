@@ -96,6 +96,11 @@ contextBridge.exposeInMainWorld('maru', {
   inboxInstallSquad: (slug, digest) => ipcRenderer.invoke('inbox:install-squad', String(slug).slice(0, 48), typeof digest === 'string' ? digest.slice(0, 80) : ''), // digest: 화면에 보인 검증 결과의 것(main 이 64 hex 와 새 검사 결과를 대조한다)
   inboxReject: (kind, slug) => ipcRenderer.invoke('inbox:reject', String(kind).slice(0, 8), String(slug).slice(0, 48)),
   inboxRequestSkill: (id, slug) => ipcRenderer.invoke('inbox:request-skill', String(id), String(slug).slice(0, 48)),
+  inboxReviseSkill: (id, slug, ask) => ipcRenderer.invoke('inbox:revise-skill', String(id), String(slug).slice(0, 48), String(ask).slice(0, 1200)), // 고칠 점 글은 main 이 다시 정리한다
+  inboxSkillDiff: (slug, n) => ipcRenderer.invoke('inbox:skill-diff', String(slug).slice(0, 48), Number(n)),
+  inboxRevertSkill: (slug, n) => ipcRenderer.invoke('inbox:revert-skill', String(slug).slice(0, 48), Number(n)),
+  mcpList: () => ipcRenderer.invoke('mcp:list'),
+  mcpFill: (id) => ipcRenderer.invoke('mcp:fill', String(id)),
   inboxMarkSeen: () => ipcRenderer.invoke('inbox:mark-seen'),
   // 사용자 위젯(widgets): id 문자열·digest·불리언만 싣는다. 위젯 화면의 글은 싣지 않는다. 설치·거절·빼기는 main 이 네이티브 확인 창을 띄운다
   widgetsList: () => ipcRenderer.invoke('widgets:list'),
@@ -157,6 +162,7 @@ contextBridge.exposeInMainWorld('maru', {
   readSnap: (id, nonce, snap) => ipcRenderer.send('read:snap', String(id).slice(0, 64), String(nonce).slice(0, 64), snap),
   readMark: (kind) => ipcRenderer.send('read:mark', kind === 'on' || kind === 'surf' || kind === 'fill' ? kind : ''), // 읽기 화면을 단추로 켰다·화면 블록을 그렸다·단추로 입력창을 채웠다는 표지(횟수만 센다)
   readOn: (id, on) => ipcRenderer.send('read:on', String(id).slice(0, 64), on === true), // 읽기 화면이 켜졌는지(불리언만). main 이 앱이 만든 글을 터미널 대신 띠로 보낼지 정한다
+  readTaDraft: (id, on) => ipcRenderer.send('read:ta-draft', String(id).slice(0, 64), on === true), // 읽기 화면 입력창에 글·첨부가 있는지(불리언만). 자동 압축이 쓰던 글을 덮지 않게 한다
   readImg: (id, n, at, big) => ipcRenderer.invoke('read:img', { id: String(id).slice(0, 64), n: Number(n) | 0, at: Number(at) || 0, big: big === true }), // 말풍선의 그림: 번호·시각만 보낸다. 대화 기록은 main 이 찾는다
   readFillTake: (id, fid) => ipcRenderer.invoke('read:fill-take', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "채우기": id 만 보낸다. main 이 대기열에서 빼면서 자기가 가진 글을 돌려준다
   readFillDrop: (id, fid) => ipcRenderer.invoke('read:fill-drop', String(id).slice(0, 64), String(fid).slice(0, 40)), // 띠의 "버리기"
@@ -189,6 +195,8 @@ contextBridge.exposeInMainWorld('maru', {
   answerSchedule: (token, answer) => ipcRenderer.invoke('schedules:answer', String(token).slice(0, 64), answer === 'open' ? 'open' : 'cancel'),
   onSchedulesChanged: (cb) => { ipcRenderer.on('schedules:changed', () => cb()); },
   onScheduleNote: (cb) => { ipcRenderer.on('schedules:note', (_e, n) => cb(n && typeof n === 'object' ? n : {})); },
+  getAutoCompact: () => ipcRenderer.invoke('autocompact:get'), // 읽기 화면: 자동 압축 토글의 값(없으면 켜짐)
+  setAutoCompact: (on) => ipcRenderer.invoke('autocompact:set', on === true), // 읽기 화면: 자동 압축 토글 저장
   setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
   childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }
@@ -211,10 +219,21 @@ contextBridge.exposeInMainWorld('maru', {
   setupPrereqs: (force) => ipcRenderer.invoke('setup:prereqs', force === true),
   setupTerminal: (kind, lang) => ipcRenderer.invoke('setup:terminal', String(kind).slice(0, 20), String(lang).slice(0, 8)), // 명령은 main 이 정한다: 종류(enum)와 안내 언어만
   setupOpenGuide: () => ipcRenderer.invoke('setup:open-guide'),
+  setupRun: (kind) => ipcRenderer.invoke('setup:run', String(kind).slice(0, 20)), // 터미널 창 없이 설치·로그인(종류 enum 만)
+  setupCopyCmd: (kind) => ipcRenderer.invoke('setup:copy-cmd', String(kind).slice(0, 20)),
+  meetDone: () => ipcRenderer.invoke('meet:done'),
+  connectNotion: () => ipcRenderer.invoke('connect:notion'),
+  connectClaudeAiInfo: () => ipcRenderer.invoke('connect:claudeai-info'),
+  connectClaudeAiOpen: () => ipcRenderer.invoke('connect:claudeai-open'),
   setupCreateHome: (name, lang) => ipcRenderer.invoke('setup:create-home', { name: String(name).slice(0, 200), lang: String(lang).slice(0, 8) }),
   setupConnectLater: () => ipcRenderer.invoke('setup:connect-later'),
   setupFinish: () => ipcRenderer.invoke('setup:finish'),
   meetGet: () => ipcRenderer.invoke('meet:get'),
+  tipsGet: () => ipcRenderer.invoke('tips:get'),
+  tipsPick: (facts, blockers) => ipcRenderer.invoke('tips:pick', facts, blockers),
+  tipsOk: (id) => ipcRenderer.invoke('tips:ok', id),
+  tipsUsed: (id) => ipcRenderer.invoke('tips:used', id),
+  tipsSetOff: (off) => ipcRenderer.invoke('tips:set-off', off),
   meetStart: (id) => ipcRenderer.invoke('meet:start', String(id)),
   meetDismiss: () => ipcRenderer.invoke('meet:dismiss'),
   resetStart: () => ipcRenderer.invoke('reset:start'),

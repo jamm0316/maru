@@ -19,6 +19,7 @@
 - R15. `agent-state.sh` 는 `MARU_APP_SESSION` 이 없거나 형식이 틀리면 아무것도 하지 않는다. 항상 exit 0 이다. 상태 파일은 임시 파일과 `mv` 로 원자적으로 쓴다.
 - R16. `T <한국어> <영어>` 는 `MARU_LANG=en` 일 때만 영어를 낸다. `MARU_LANG` 은 환경 변수(`ko|en` 정확히) > `data/profile.json` 의 `lang` > `ko` 순이고 로캘은 보지 않는다.
 - R17. 훅과 상태 스크립트(`agent-state.sh`, `ask-hook.sh`, `talk-log.sh`, `usage-status.sh`, `maru-claude.sh` 의 `find_py`)는 `python3` 후보에서 `/usr/bin` 을 뺀다. 코드 주석의 이유는 "개발 도구(CLT)가 없는 맥에서 `/usr/bin/python3` 가 설치 창을 띄우는 셔임이기 때문"이다.
+- R19. 앱이 `MARU_CLAUDE_THEME`(dark·light)를 주면 `install.sh` 가 `maru_config.py theme-default` 로 `~/.claude/settings.json` 의 `theme` 를 비어 있을 때만 적는다(백업 먼저, `--dry-run` 존중). 값이 있으면 건드리지 않고 다른 키는 쓰지 않는다.
 - R18. `lib.sh` 는 `python3` 와 `git` 를 실제로 실행해 본다. 실패하면 `MARU_TOOL_DIRS`(기본 CLT `usr/bin`, `/opt/homebrew/bin`, `/usr/local/bin`)에서 동작하는 것을 PATH 앞에 둔다. 없으면 exit 69(soft 모드는 return 1)다.
 
 ## 흐름

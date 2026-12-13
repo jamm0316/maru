@@ -3,7 +3,7 @@
 // @MX:SPEC docs/specs/reading-view.md
   // ---- 언어 전환(즉시, 저장은 프로필이 있을 때만) ----
   function relabel() {
-    applyStatic();
+    applyStatic(); onboardRelabel();
     if (lastPanels) renderStatic(lastPanels);
     wsKey = null; renderWs();
     if (readCurOn) { readRender(); renderReadStatus(); } // 읽기 화면의 안내 문구도 새 언어로
@@ -74,7 +74,10 @@
       b.addEventListener('click', () => { closeMenu(false); fn(); });
       return b;
     };
-    m.append(item(T('menu.settings'), 'menuitem', openSettings));
+    // 묶음(구분선으로만 가른다, user-menu R1): 설정 마무리 · 이름 / 언어 / 화면 / 화면 줄들 / 연결과 관리 / 업데이트
+    if (suUnfinished) { m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false))); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); }
+    m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
+    if (profile && !meetMet) m.append(item(T('menu.meet'), 'menuitem', () => openMeet())); // 첫 만남 창으로 답을 보낸 적이 없을 때만(나중에 눌렀어도 여기서 다시 연다)
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     const g = el('div', 'grp'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', T('menu.language'));
     g.append(el('div', 'mlabel', T('menu.language')));
@@ -90,9 +93,14 @@
     m.append(item(T(railExpanded() ? 'menu.rail.close' : 'menu.rail.open'), 'menuitem', railToggle)); // 작업 공간 띠 펼치기/접기(app-shell R19 (1))
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
-    m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
-    if (profile) { m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); m.append(item(T('menu.reset'), 'menuitem', startReset)); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); } // 앞뒤 구분선으로 떼고 색은 칠하지 않는다
-    if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
+    if (tipsMenuShown()) { m.append(item(T('menu.tips'), 'menuitem', tipsGuideOpen)); m.append(item(T(tipsState && tipsState.off ? 'menu.tips.off' : 'menu.tips.on'), 'menuitem', tipsToggle)); } // 사용법 안내(tips.md): 「화면」 묶음의 끝
+    m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    m.append(item(T('menu.settings'), 'menuitem', openSettings));
+    m.append(item(T('menu.mcp'), 'menuitem', openMcp));
+    const nAppr = lastPanels && lastPanels.inbox ? lastPanels.inbox.approvals.length : 0;
+    const inboxItem = item(T('menu.inbox'), 'menuitem', openInboxCard);
+    if (nAppr > 0) { inboxItem.append(el('span', 'pill-n', String(nAppr))); inboxItem.setAttribute('aria-label', T('menu.inbox.aria', { n: nAppr })); }
+    m.append(inboxItem);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.upgrade'), 'menuitem', () => openUpdate('menu')));
     const v = el('div', 'mi ver', T('menu.version', { v: version || '-' })); v.setAttribute('role', 'menuitem'); v.setAttribute('aria-disabled', 'true'); v.tabIndex = -1;
@@ -273,7 +281,8 @@
     profile = res.profile; lang = profile.lang;
     relabel();
     refreshMeet(); /* 이름을 저장하면 첫 만남 띠 판정을 바로 다시 한다(30초 주기를 기다리지 않게) */
-    if (nameMode === 'onboard' && showWelcome(profile.name)) return; // 닫기는 환영 단계의 단추·Enter·Esc 가 한다
+    if (nameMode === 'onboard' && homeManaged) { closeModal($('dlg-name')); openMeet(); return; } // 마루 폴더가 이미 있는데 프로필이 없던 시작(처음부터 다시 시작 뒤): 환영은 첫 만남 창을 보낸 뒤에 뜬다
+    if (nameMode === 'onboard' && showWelcome(profile.name)) return; // 닫기는 환영 단계의 단추·Enter·Esc 가 한다(마루 폴더가 없는 개발 저장소)
     closeModal($('dlg-name'));
   }
   $('name-ok').addEventListener('click', submitName);
@@ -290,6 +299,7 @@
       const show = (o) => {
         $('cf-title').textContent = o.title || ''; $('cf-note').textContent = o.note || '';
         $('cf-out').textContent = o.out || ''; $('cf-out').hidden = !o.out;
+        $('cf-more').hidden = !o.more; $('cf-more').open = false; $('cf-more-s').textContent = T('upd.more'); $('cf-more-out').textContent = o.more || ''; // 영어 원문 오류 같은 것은 접힌 「자세히」에만 둔다
       };
       show(opts);
       $('cf-ok').hidden = !opts.onConfirm; $('cf-ok').disabled = false; $('cf-ok').textContent = opts.okLabel || T('common.confirm');
@@ -361,6 +371,17 @@
     }
     return box;
   }
+  function dangerBlock() { // 설정 맨 아래 「위험」 칸(user-menu R4). 동작은 앱 메뉴의 「처음부터 다시 시작」과 같다(app-reset)
+    const sec = el('div', 'danger-sec'); sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', T('set.danger.title'));
+    sec.append(el('h3', '', T('set.danger.title')));
+    const row = el('div', 'srow'); row.setAttribute('role', 'listitem');
+    const left = el('div', 'sl'); left.append(el('div', 'sd', T('set.danger.reset.desc')));
+    const right = el('div', 'sr');
+    const b = el('button', 'btn danger', T('menu.reset')); b.type = 'button'; b.dataset.k = 'reset';
+    b.addEventListener('click', () => startReset(true));
+    right.append(b); row.append(left, right); sec.append(row);
+    return sec;
+  }
   function renderSettings() {
     const box = $('set-rows');
     const hadFocus = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
@@ -397,6 +418,7 @@
       row.append(left, right); box.append(row);
       if (r.id === 'autochild') box.append(childDirsBlock());
     }
+    if (profile) box.append(dangerBlock());
     if (hadFocus) { const n = box.querySelector('[data-k="' + hadFocus + '"]'); if (n && !n.disabled) n.focus(); }
   }
   async function rowAction(r) {
@@ -437,6 +459,144 @@
   $('set-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-settings')); if (m) m.close(); });
   $('set-recheck').addEventListener('click', () => loadSettings(true));
 
+  // ---- MCP 연결 창(읽기 전용, user-menu R5~R8) ----
+  // 목록은 main 의 readMcpList 가 `claude mcp list` 출력에서 읽는다(이름·종류·명령 이름이나 호스트·상태만 온다). 끄기·다시 연결·로그인은 앱이 하지 않는다: 「/mcp 열기」는 입력줄에 /mcp 만 채운다.
+  let mcpLoading = false; let mcpData = null; let mcpNote = '';
+  function openMcp() {
+    if (modalOpen() || su.open) return;
+    openModal($('dlg-mcp'), $('mcp-close'), { close: () => { closeModal($('dlg-mcp')); mcpData = null; mcpNote = ''; } });
+    mcpData = null; mcpNote = ''; renderMcp(); loadMcp();
+  }
+  async function loadMcp() {
+    if (mcpLoading) return;
+    mcpLoading = true; renderMcp();
+    let r = null; try { r = await window.maru.mcpList(); } catch (e) { r = null; }
+    mcpLoading = false;
+    if ($('dlg-mcp').hidden) return;
+    mcpData = r && r.ok && Array.isArray(r.servers) ? r : { ok: false, reason: r && r.reason === 'no-claude' ? 'no-claude' : 'fail' };
+    renderMcp();
+  }
+  function renderMcp() {
+    const box = $('mcp-rows'); box.replaceChildren();
+    $('mcp-refresh').disabled = mcpLoading;
+    $('mcp-note').textContent = mcpNote;
+    if (mcpLoading || !mcpData) { box.append(el('div', 'empty', T('mcp.loading'))); return; }
+    if (!mcpData.ok) { box.append(el('div', 'empty', T(mcpData.reason === 'no-claude' ? 'mcp.err.noClaude' : 'mcp.err.fail'))); return; }
+    if (!mcpData.servers.length) { box.append(el('div', 'empty', T('mcp.empty'))); return; }
+    for (const s of mcpData.servers) { // 글은 모두 textContent 로만(이름·호스트는 바깥에서 온 값)
+      const row = el('div', 'srow mcp-row'); row.setAttribute('role', 'listitem');
+      const left = el('div', 'sl');
+      left.append(el('div', 'sn', s.name));
+      const kind = ['stdio', 'http', 'sse'].includes(s.kind) ? s.kind : 'stdio';
+      left.append(el('div', 'sd', T('mcp.kind.' + kind) + (s.target ? ' · ' + s.target : '')));
+      const right = el('div', 'sr');
+      const st = ['connected', 'auth', 'failed', 'pending', 'off'].includes(s.status) ? s.status : 'unknown';
+      right.append(el('span', 'pill mcp-' + st, T('mcp.status.' + st)));
+      row.append(left, right); box.append(row);
+    }
+  }
+  $('mcp-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); });
+  $('mcp-refresh').addEventListener('click', () => loadMcp());
+  $('mcp-fill').addEventListener('click', async () => {
+    const fb = $('mcp-fill'); if (fb.disabled) return;
+    fb.disabled = true; // 기다리는 동안 끈다(main 도 같은 요청을 한 번만 받는다)
+    let r = null; try { r = await window.maru.mcpFill(activeId || ''); } catch (e) { r = null; }
+    fb.disabled = false;
+    if (r && r.ok) { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); flashNote(T('mcp.filled')); return; } // 창을 닫아야 입력줄이 보인다
+    mcpNote = T(r && r.reason ? Lib.fillNoticeKey(r.reason) : 'mcp.err.fill'); renderMcp();
+  });
+
+  function openInboxCard() { // 사용자 메뉴의 「승인함」: 접혀 있으면 펴고, 카드를 보이는 곳으로 가져와 첫 승인 줄(없으면 제목)에 초점을 둔다
+    const fold = document.querySelector('#inbox .fold-b');
+    if (fold && fold.getAttribute('aria-expanded') === 'false') fold.click();
+    const card = $('inbox'); if (card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
+    const target = $('inbox-approvals').querySelector('button') || fold || $('inbox-toggle');
+    if (target) target.focus();
+  }
+
+  // ---- 스킬 「수정」 화면(user-menu R9~R16) ----
+  // 고칠 점을 말로 쓰면 main 이 지금 판을 이전판으로 보관하고 입력줄에 고정 문장을 채운다(Enter 는 사용자). 고치는 일은 에이전트가 제안 폴더 안에서만 한다.
+  // 승인함 상세(renderer-side.js 의 renderInboxDetail)가 renderSkillExtras 를 부른다. 글은 모두 textContent 로만 그린다.
+  let reviseOpen = false; let reviseDraft = ''; let histSel = 0; let histKey = ''; let histDiff = null;
+  const inboxRevise = (slug, ask) => inboxRun(() => window.maru.inboxReviseSkill(activeId || '', slug, ask), (r) => { const m = T(r && r.held ? 'inbox.ok.revise.held' : 'inbox.ok.revise'); inboxNote(m, 12000); return m; }, slug);
+  async function loadSkillDiff(slug, n, sig) {
+    const key = slug + ':' + n + ':' + sig;
+    if (histKey === key) return;
+    histKey = key; histDiff = null;
+    let r = null; try { r = await window.maru.inboxSkillDiff(slug, n); } catch (x) { r = null; }
+    if (histKey !== key || !inboxDet || inboxDet.slug !== slug || !detailOpen || detailMode !== 'inbox') return;
+    histDiff = { key, res: r && r.ok ? r : { ok: false } };
+    renderInboxDetail(false);
+  }
+  async function revertSkillTo(slug, n) { // 지금 판을 보관하고 이전판 n 으로 되돌린다(확인 창은 main). 성공해도 상세를 닫지 않고 새 내용을 보인다
+    if (inboxBusy) return; inboxBusy = true;
+    let res = null; try { res = await window.maru.inboxRevertSkill(slug, n); } catch (x) { res = null; }
+    inboxBusy = false;
+    const note = $('id-note');
+    if (res && res.ok) { note.textContent = T('inbox.ok.revert'); histSel = 0; histKey = ''; histDiff = null; await poll(); await reloadInboxDetail(); }
+    else if (!(res && res.reason === 'cancel')) note.textContent = inboxResultText(res, slug);
+  }
+  function reviseForm(d) {
+    const box = el('div', 'rv-form'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', T('inbox.revise.title'));
+    box.append(el('h3', 'pd-h', T('inbox.revise.title')));
+    const lab = el('label', 'hint', T('inbox.revise.label')); lab.htmlFor = 'rv-text';
+    const ta = el('textarea', 'rv-text'); ta.id = 'rv-text'; ta.rows = 3; ta.maxLength = 500; ta.value = reviseDraft; ta.placeholder = T('inbox.revise.ph');
+    const go = el('button', 'btn primary', T('inbox.revise.go')); go.type = 'button'; go.disabled = !ta.value.trim();
+    ta.addEventListener('input', () => { reviseDraft = ta.value; go.disabled = !ta.value.trim(); });
+    go.addEventListener('click', () => inboxRevise(d.slug, reviseDraft));
+    const cancel = el('button', 'btn ghost', T('common.cancel')); cancel.type = 'button';
+    cancel.addEventListener('click', () => { reviseOpen = false; renderInboxDetail(false); });
+    const row = el('div', 'btn-row'); row.append(cancel, go);
+    box.append(lab, ta, row, el('div', 'hint', T('inbox.revise.note')));
+    return box;
+  }
+  function recheckBlock(c) { // 수정한 스킬을 다시 검사한 결과. 앱은 설치를 막지 않고 알리기만 한다
+    const box = el('div', 'rv-check');
+    box.append(el('h3', 'pd-h', T('inbox.recheck.title')));
+    if (!c.recommend) { const p = el('span', 'pill need', T('inbox.recheck.notrec')); p.setAttribute('role', 'status'); box.append(p); }
+    const items = [...c.problems.map((x) => ({ code: x })), ...c.risks, ...c.warns];
+    if (!items.length) box.append(el('div', 'hint', T('inbox.recheck.ok')));
+    else { const ul = el('ul', 'id-list' + (c.recommend ? '' : ' risk')); for (const it of items) ul.append(el('li', '', T('inbox.recheck.' + it.code, { file: it.file || '' }))); box.append(ul); }
+    return box;
+  }
+  function diffBlock(d, sel) {
+    const box = el('div', 'rv-diff');
+    box.append(el('h3', 'pd-h', T('inbox.hist.title')));
+    const bar = el('div', 'rv-bar');
+    const lab = el('label', 'hint', T('inbox.hist.pick')); lab.htmlFor = 'rv-sel';
+    const select = el('select', 'rv-sel'); select.id = 'rv-sel';
+    for (const h of [...d.history].reverse()) { const o = el('option', '', T('inbox.hist.ver', { n: h.n, at: agoText(h.at) })); o.value = String(h.n); o.selected = h.n === sel; select.append(o); }
+    select.addEventListener('change', () => { histSel = Number(select.value); renderInboxDetail(false); });
+    const rv = el('button', 'btn', T('inbox.act.revert')); rv.type = 'button'; rv.dataset.k = 'revert';
+    rv.setAttribute('aria-label', T('inbox.hist.revert.aria', { n: sel }));
+    rv.addEventListener('click', () => revertSkillTo(d.slug, sel));
+    bar.append(lab, select, rv); box.append(bar);
+    const res = histDiff && histDiff.key === d.slug + ':' + sel + ':' + d.sig ? histDiff.res : null;
+    if (!res) box.append(el('div', 'hint', T('inbox.hist.loading')));
+    else if (!res.ok) box.append(el('div', 'hint', T('inbox.hist.fail')));
+    else if (!res.files.length) box.append(el('div', 'hint', T('inbox.hist.same')));
+    else for (const f of res.files) {
+      box.append(el('div', 'rv-file', T('inbox.hist.file.' + f.status, { name: f.name, add: f.added, del: f.removed })));
+      if (f.tooBig) { box.append(el('div', 'hint', T('inbox.hist.big'))); continue; }
+      const pre = el('div', 'rv-lines'); pre.tabIndex = 0; pre.setAttribute('role', 'group'); pre.setAttribute('aria-label', f.name);
+      for (const l of f.lines) {
+        const cls = l.k === '+' ? 'add' : l.k === '-' ? 'del' : l.k === '~' ? 'gap' : '';
+        pre.append(el('div', 'rv-ln' + (cls ? ' ' + cls : ''), l.k === '~' ? '…' : (l.k === ' ' ? '  ' : l.k + ' ') + l.s));
+      }
+      box.append(pre);
+    }
+    return box;
+  }
+  function renderSkillExtras(d, body) {
+    if (reviseOpen) body.prepend(reviseForm(d));
+    if (d.recheck) body.append(recheckBlock(d.recheck));
+    if (Array.isArray(d.history) && d.history.length) {
+      const sel = d.history.some((h) => h.n === histSel) ? histSel : d.history[d.history.length - 1].n;
+      body.append(diffBlock(d, sel));
+      loadSkillDiff(d.slug, sel, d.sig || '');
+    }
+  }
+
   // ---- 업그레이드 패널 ----
   let updAnchor = 'top';
   let updNotice = null; let updOpen = false; let updView = null; let updPhase = 'idle'; let updMsg = ''; let updPct = 0;
@@ -475,13 +635,31 @@
     updPhase = 'idle';
     if (!r || !r.ok) { updMsg = T('upd.downloadFail') + (r && r.message ? ' · ' + r.message : ''); renderUpdate(); return; }
     closeUpdate(false);
+    const working = () => Lib.anySessionWorking(wsList); // 일하는 중 판정은 대화 지우기 단추와 같다(L.chatClearBlock)
+    const busyNow = working();
     await askConfirm({
-      title: T('upd.installTitle'), note: T('upd.installWarn') + '\n' + T('upd.permWarn'), okLabel: T('upd.install'),
+      title: T('upd.installTitle'), note: (busyNow ? T('upd.installBusy') : T('upd.installWarn')) + '\n' + T('upd.permWarn'),
+      okLabel: busyNow ? T('upd.installWhenDone') : T('upd.install'), cancelLabel: busyNow ? T('upd.later') : undefined,
       onConfirm: async () => {
-        const x = await window.maru.updateInstall();
-        return x && x.ok ? { title: T('upd.install'), note: '', out: '' } : { title: T('upd.installFail'), note: x && x.message ? x.message : '', out: '' };
+        if (working()) { updWaitStart(); return { title: T('upd.waitTitle'), note: T('upd.waitNote'), out: '' }; } // 누르는 사이에 일이 시작됐어도 바로 닫지 않는다
+        return await updInstallNow();
       },
     });
+  }
+  async function updInstallNow() {
+    const x = await window.maru.updateInstall();
+    return x && x.ok ? { title: T('upd.install'), note: '', out: '' } : { title: T('upd.installFail'), note: T('upd.installFailNote'), out: '', more: x && x.message ? x.message : '' };
+  }
+  let updWaitTimer = 0;
+  function updWaitStart() { // 모든 대화가 쉴 때까지 1.5초마다 보고, 쉬면 설치하고 다시 시작한다. 기다리는 동안 띠 문구를 보인다
+    if (updWaitTimer) return;
+    const tick = async () => {
+      if (Lib.anySessionWorking(wsList)) { flashNote(T('upd.waitBand')); return; }
+      clearInterval(updWaitTimer); updWaitTimer = 0; flashNote('');
+      const r = await updInstallNow();
+      if (r.title === T('upd.installFail')) flashNote(r.note);
+    };
+    updWaitTimer = setInterval(tick, 1500); flashNote(T('upd.waitBand'));
   }
   async function doPull() {
     let r = null; try { r = await window.maru.updatePull(); } catch (e) { r = null; }
@@ -928,14 +1106,15 @@
   $('dv-next').addEventListener('click', () => { const n = Lib.shiftDay(dayKey, 1); if (n) showDay(n, 'keep'); });
 
   // ---- 기억 보기: 터미널 자리를 차지하는 읽기 전용 화면(목록·그래프) ----
-  memView = window.MaruMemView.create({ T, $, el, Lib, onClose: () => closeDetail(true), lang: () => lang });
+  memView = window.MaruMemView.create({ T, $, el, Lib, onClose: () => closeDetail(true), lang: () => lang, onEdit: () => tipsUsed('memfix') });
   function openMemory(initialMode) {
     if (detailOpen && detailMode === 'memory') return;
+    tipsUsed('mem'); // 기억 보기를 열었다(기능 소개: 이미 쓴 기능은 소개하지 않는다)
     detailMode = 'memory'; inboxDet = null; inboxDetSeq++; dayKey = null; daySeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; detailOpen = true;
     renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
-    return memView.show(initialMode).then(() => $('mv-title').focus());
+    return memView.show(initialMode).then(() => { $('mv-title').focus(); tipsEval(); });
   }
   // ---- 기억 알림(토스트): 기억 파일이 새로 생기면 가운데 영역 위쪽에 한 줄로 알린다 ----
   let memToastItems = []; let memToastT = 0; let memToastHover = false;
@@ -981,166 +1160,16 @@
   $('mem-open').addEventListener('click', () => openMemory('list'));
 
   // ---- 첫 설정(덮개) ----
-  const SU_STEPS = ['lang', 'prereq', 'home', 'connect', 'done'];
-  const su = { blocked: null, open: false, step: 'lang', name: '', prereq: null, checking: false, busy: false, err: '', later: false, fake: false, authOk: null, termBusy: false, termLock: false, termHint: false, auto: false, lastAt: 0 };
   let suUnfinished = false;
   let homeManaged = false; let homeNotice = null; let resetNote = null;
-  function suOpen(step, fake, blocked) {
-    su.open = true; su.step = step; su.err = ''; su.busy = false; su.later = false; su.fake = !!fake; su.blocked = blocked || null;
-    if (!su.name && profile) su.name = profile.name;
-    $('setup').hidden = false; $('root-missing').hidden = true; $('meet-banner').hidden = true;
-    syncModalState();
-    renderSetup(true);
-    if (step === 'prereq') suCheck(); else if (step === 'done') suAuth();
-  }
-  function suClose() { su.open = false; $('setup').hidden = true; syncModalState(); focusTerm(); refreshMeet(); }
-  function suGo(step) { su.step = step; su.err = ''; su.termHint = false; renderSetup(true); if (step === 'prereq') suCheck(); else if (step === 'done') suAuth(); }
-  // 마지막 단계: 로그인 상태를 다시 읽어(앱이 다시 시작돼 이전 점검 결과가 없다) 로그인 전이면 그렇게 말한다
-  async function suAuth() {
-    su.authOk = null; let r = null; try { r = await window.maru.setupPrereqs(); } catch (e) { r = null; }
-    const a = r && Array.isArray(r.list) ? r.list.find((x) => x.id === 'auth') : null; su.authOk = a && a.status === 'ok' ? true : a && a.status === 'need' ? false : null; // 읽지 못한 것(unknown)은 안내하지 않는다
-    if (su.step === 'done' && su.open) renderSetup(false);
-  }
-  // auto: 창으로 돌아왔을 때의 자동 재확인. 목록을 비우지 않고(깜박임 없이) 결과만 바꾼다
-  async function suCheck(auto, force) {
-    su.checking = true; su.auto = auto === true; su.lastAt = Date.now(); su.err = '';
-    if (!su.auto) su.prereq = null;
-    renderSetup(false);
-    let r = null; try { r = await window.maru.setupPrereqs(force === true); } catch (e) { r = null; }
-    su.checking = false; su.termLock = false; su.lastAt = Date.now(); // 결과가 오면 터미널 단추를 다시 쓸 수 있다
-    if (r && Array.isArray(r.list)) { su.prereq = r; su.err = ''; } else if (!su.auto) { su.prereq = null; su.err = T('su.prereq.failed'); }
-    su.auto = false;
-    if (su.step === 'prereq') renderSetup(false);
-  }
-  // 터미널 단추: main 이 명령을 정하고 확인 창에서 보여 준다(렌더러는 종류만 보낸다)
-  async function suTerm(kind) {
-    if (su.termBusy || su.termLock) return;
-    if (su.fake) { su.err = T('setup.term.err.invalid'); renderSetup(false); return; }
-    su.termBusy = true; su.err = ''; renderSetup(false);
-    let r = null; try { r = await window.maru.setupTerminal(kind, lang); } catch (e) { r = null; }
-    su.termBusy = false; su.lastAt = Date.now(); // 확인 창을 닫고 돌아온 포커스로 바로 다시 확인하지 않게
-    const reason = r && r.reason;
-    if (r && r.ok) { su.termHint = true; su.termLock = true; } // 다음 확인 결과가 올 때까지 두 번째 터미널을 열지 못하게
-    else if (reason !== 'cancelled') su.err = T(['invalid', 'prereq', 'write', 'launch'].includes(reason) ? 'setup.term.err.' + reason : 'setup.term.err.launch');
-    renderSetup(false);
-  }
-  // 아직 못 갖춘 행이 있는가(로그인처럼 막지 않는 행도 포함)
-  const suPending = () => !!(su.prereq && su.prereq.list.some((x) => x.status === 'missing' || x.status === 'need'));
-  // 창으로 돌아오면(포커스) 못 갖춘 도구가 있을 때 다시 확인한다: 1.5초 안 중복·확인 중에는 건너뜀
-  window.addEventListener('focus', () => {
-    if (su.open && su.step === 'prereq' && !su.checking && !su.fake && su.prereq && suPending() && Date.now() - su.lastAt >= 1500) suCheck(true);
-  });
-  function suSeg() {
-    const seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', T('ob.lang'));
-    for (const l of I18N.LANGS) {
-      const b = el('button', 'seg-b' + (lang === l ? ' on' : ''), T('lang.' + l)); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(lang === l));
-      b.addEventListener('click', () => { setLang(l); });
-      seg.append(b);
-    }
-    return seg;
-  }
-  function suBtn(label, cls, fn, disabled) { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.disabled = !!disabled; b.addEventListener('click', fn); return b; }
-  function renderSetup(focusFirst) {
-    const cur = SU_STEPS.indexOf(su.step);
-    const ol = $('su-steps'); ol.replaceChildren();
-    SU_STEPS.forEach((k, i) => {
-      const st = i < cur ? 'done' : i === cur ? 'current' : 'pending';
-      const li = el('li', st); if (st === 'current') li.setAttribute('aria-current', 'step');
-      li.append(el('span', '', (i + 1) + '. ' + T('su.step.' + k)), el('span', 'st', T('su.state.' + st)));
-      ol.append(li);
-    });
-    const body = $('su-body'); body.replaceChildren();
-    const row = el('div', 'btn-row');
-    const err = () => { const e = el('div', 'su-err', su.err); e.setAttribute('role', 'alert'); return e; };
-    if (su.step === 'lang') {
-      body.append(el('h2', '', T('su.step.lang')), el('p', '', T('su.lang.hint')), suSeg());
-      const lab = el('label', 'field'); lab.append(el('span', 'lbl', T('ob.name.label')));
-      const inp = el('input'); inp.type = 'text'; inp.maxLength = 40; inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = su.name; inp.id = 'su-name';
-      inp.addEventListener('input', () => { su.name = inp.value; });
-      lab.append(inp); body.append(lab, el('div', 'hint', T('ob.name.hint')), err());
-      const next = () => { const n = Lib.cleanName(su.name); if (!n) { su.err = T('su.err.name'); renderSetup(false); $('su-name').focus(); return; } su.name = n; suGo('prereq'); };
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); next(); } });
-      row.append(suBtn(T('su.next'), 'primary', next));
-    } else if (su.step === 'prereq') {
-      body.append(el('h2', '', T('su.step.prereq')), el('p', '', T('su.prereq.intro')));
-      const list = el('div', 'su-list');
-      if (su.checking && !su.prereq) list.append(el('p', '', T('su.prereq.checking')));
-      const claudeSt = ((su.prereq && su.prereq.list.find((y) => y.id === 'claude')) || {}).status;
-      for (const x of (su.prereq && su.prereq.list) || []) {
-        const r = el('div', 'su-row'); const rt = el('div', 'rt');
-        rt.append(el('span', '', T('prereq.name.' + x.id) + (x.detail ? ' ' + x.detail : '')), el('span', 'pill ' + (x.status === 'ok' ? 'ok' : x.status === 'unknown' ? 'unknown' : 'need'), T('prereq.status.' + x.status)));
-        r.append(rt);
-        if (x.how) r.append(el('div', 'how', T(x.how)));
-        const acts = [];
-        if (x.id === 'claude' && x.status === 'missing') acts.push(suBtn(T('setup.term.install'), 'primary', () => suTerm('install-claude'), su.termBusy || su.termLock), suBtn(T('setup.term.guide'), 'ghost', () => { window.maru.setupOpenGuide().catch(() => {}); }));
-        else if (x.id === 'claude' && x.status === 'need') acts.push(suBtn(T('setup.term.guide'), 'ghost', () => { window.maru.setupOpenGuide().catch(() => {}); }));
-        else if (x.id === 'auth' && x.status !== 'ok' && claudeSt === 'ok') acts.push(suBtn(T('setup.term.login'), 'primary', () => suTerm('login'), su.termBusy || su.termLock));
-        if (acts.length) { const a = el('div', 'su-act'); a.append(...acts); r.append(a); }
-        list.append(r);
-      }
-      body.append(list);
-      if (su.termHint && suPending()) body.append(el('div', 'hint', T('setup.term.hint')));
-      const lst = (su.prereq && su.prereq.list) || [];
-      const au = lst.find((x) => x.id === 'auth'); const cl = lst.find((x) => x.id === 'claude');
-      if (au && au.status === 'need' && cl && cl.status === 'ok') body.append(el('div', 'hint', T('su.prereq.authNote'))); // 막지는 않는다(API 키 등 다른 방법도 있다)
-      if (su.prereq && !su.prereq.ready) body.append(el('div', 'hint', T('su.prereq.blocked'))); // ready 는 auth 를 보지 않는다: 필수 도구가 빠졌을 때만
-      body.append(err());
-      row.append(suBtn(T('su.back'), 'ghost', () => suGo('lang')), suBtn(T('su.prereq.recheck'), '', () => suCheck(false, true), su.checking && !su.auto), suBtn(T('su.next'), 'primary', () => suGo('home'), (su.checking && !su.auto) || !(su.prereq && su.prereq.ready)));
-    } else if (su.step === 'home') {
-      body.append(el('h2', '', T('su.home.title')));
-      const ul = el('ul'); for (const k of ['su.home.l1', 'su.home.l2', 'su.home.l3', 'su.home.l4']) ul.append(el('li', '', T(k)));
-      body.append(ul);
-      if (su.busy) { const w = el('p', '', T('su.home.working')); w.setAttribute('role', 'status'); body.append(w); }
-      body.append(err());
-      if (su.blocked) body.insertBefore(el('div', 'su-err', T('su.err.' + su.blocked)), row);
-      row.append(suBtn(T('su.back'), 'ghost', () => suGo('prereq'), su.busy), suBtn(T('su.home.create'), 'primary', suCreateHome, su.busy || !!su.blocked));
-    } else if (su.step === 'connect') {
-      body.append(el('h2', '', T('su.connect.title')), el('p', '', T('su.connect.intro')), el('p', 'hint', T('su.connect.laterNote')), err());
-      row.append(suBtn(T('su.connect.later'), 'ghost', suLater, su.busy), suBtn(T('su.connect.preview'), 'primary', suConnect, su.busy));
-    } else {
-      body.append(el('h2', '', T('su.done.title')), el('p', '', T('su.done.textMeet')), el('p', 'hint', T('su.done.textHome')));
-      if (su.authOk === false) body.append(el('div', 'hint', T('su.done.authCheck')));
-      if (su.later) body.append(el('p', 'hint', T('su.done.later')));
-      row.append(suBtn(T('su.done.skip'), 'ghost', () => suFinish(false)), suBtn(T('su.done.meet'), 'primary', () => suFinish(true)));
-    }
-    body.append(row);
-    if (focusFirst) { const f = body.querySelector('input, .btn.primary'); if (f) f.focus(); }
-  }
-  async function suCreateHome() {
-    if (su.busy || su.fake) return;
-    su.busy = true; su.err = ''; renderSetup(false);
-    let r = null; try { r = await window.maru.setupCreateHome(su.name, lang); } catch (e) { r = null; }
-    if (r && r.ok) return; // 앱이 곧 다시 시작된다(홈이 생기면 첫 설정은 연결 단계부터 이어진다)
-    su.busy = false;
-    const reason = r && r.reason;
-    su.err = reason === 'cancelled' ? '' : T(['exists', 'invalid', 'save', 'not-managed', 'home-symlink', 'home-owner', 'home-mode', 'payload-missing', 'prereq'].includes(reason) ? 'su.err.' + reason : reason === 'name' ? 'su.err.name' : 'su.err.other');
-    renderSetup(false);
-  }
-  async function suConnect() {
-    if (su.busy || su.fake) return;
-    su.busy = true; renderSetup(false);
-    let ok = false; try { ok = await installDialogs(() => {}); } catch (e) { ok = false; }
-    su.busy = false;
-    if (ok) { suUnfinished = false; suGo('done'); } else { su.err = ''; renderSetup(false); }
-  }
-  async function suLater() {
-    if (su.fake) return;
-    try { await window.maru.setupConnectLater(); } catch (e) { /* 다음 실행에서 다시 보인다 */ }
-    su.later = true; suGo('done'); su.later = true; renderSetup(false);
-  }
-  async function suFinish(meet) {
-    if (su.fake) return;
-    try { await window.maru.setupFinish(); } catch (e) { /* 무시 */ }
-    suClose();
-    if (meet) startMeet();
-  }
+  // 첫 설정 덮개(4단계)와 첫 만남 창은 renderer-onboard.js 에 있다
 
   // ---- 첫 만남 배너·시작 ----
   // ---- 시작 화면 예시와 직군별 예시(reading-view R51·R54). startSync 는 renderer-read.js ----
   let roleSt = { role: null, seen: false, closed: false }; let roleFresh = false; let roleEdit = false; let roleLast = ''; let startExVis = true; // 저장값, 새 사용자인가(meet:get), 직군 칩을 다시 보이는 중, 마지막으로 채운 예시 글
   function roleSet(p) { roleSt = { ...roleSt, ...p }; if (colsStore) { try { localStorage.setItem(Lib.ROLE_KEY, Lib.roleSerialize(roleSt)); } catch (x) { /* 무시 */ } } startExSig = ''; startSync(); } // 시험 모드(colsStore 거짓)는 저장하지 않는다
-  function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 기존 startMeet 길
-    if (ex.meet) { startMeet(); return; }
+  function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 첫 만남 창을 연다
+    if (ex.meet) { openMeet(); return; }
     const busy = readSending || readAtts.length > 0 || readPasteCards().length > 0;
     if (Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill') { roleLast = T(ex.key); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); } // 쓰던 글·첨부가 있으면 덮어쓰지 않고 초점만
     readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
@@ -1179,27 +1208,15 @@
   function meetBannerSync() { $('meet-banner').hidden = !startMeetShow || su.open || (startShown && startExVis); } // 시작 화면이 보이는 동안은 숨기고, 사라지면 원래 조건대로
   async function refreshMeet() {
     let r = null; try { r = await window.maru.meetGet(); } catch (e) { r = null; }
-    startMeetShow = !!(r && r.show); roleFresh = !!(r && r.fresh === true); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
+    startMeetShow = !!(r && r.show); roleFresh = !!(r && r.fresh === true); meetMet = !!(r && r.met === true); meetBannerSync(); startSync(); // 시작 화면의 첫 예시도 같은 판정을 따른다
     const nt = $('ws-cnote'); // 하위 세션 알림이 먼저 떠 있었으면 띠가 나중에 보여도 띠 아래로 내린다
     if (nt && !nt.hidden && !$('meet-banner').hidden) nt.style.top = Math.round(Lib.cnoteTop(parseFloat(nt.style.top) || 0, $('meet-banner').getBoundingClientRect(), 8)) + 'px';
   }
-  let meetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게
-  async function startMeet() {
-    if (!activeId || modalOpen() || meetPending) return;
-    meetPending = true; $('meet-start').disabled = true;
-    let r = null; try { r = await window.maru.meetStart(activeId); } catch (e) { r = null; } finally { meetPending = false; $('meet-start').disabled = false; }
-    if (r && r.reason === 'busy') return;
-    if (r && r.ok) { flashNote(T('meet.note.ok')); refreshMeet(); termOpenFocus(); return; }
-    const reason = r && r.reason;
-    if (reason === 'cancel') return;
-    const why = r && ['bracketed', 'claude-up', 'quiet'].includes(r.why) ? ' (' + T('meet.why.' + r.why) + ')' : ''; // 어느 조건에서 기다리는지(진단)
-    flashNote(T(reason === 'not-maru' ? 'meet.note.not-maru' : reason === 'setup' ? 'meet.note.setup' : reason === 'not-ready' || reason === 'no-term' || reason === 'shell' ? 'meet.note.not-ready' : 'meet.note.fail') + (reason === 'not-ready' ? why : ''));
-  }
-  $('meet-start').addEventListener('click', startMeet);
+  $('meet-start').addEventListener('click', () => openMeet()); // 「나를 소개하기」 입구는 첫 만남 창이다(renderer-onboard.js). 예전 /first-meeting 채우기 길은 쓰지 않는다
   $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
   let resetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게(main 의 resetBusy 와 함께)
-  async function startReset() { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다
-    if (modalOpen() || resetPending) return;
+  async function startReset(fromSettings) { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다. fromSettings: 설정 창 안의 「위험」 칸에서 누른 것(설정 창이 열려 있어도 된다)
+    if ((fromSettings !== true && modalOpen()) || resetPending) return;
     resetPending = true;
     let r = null; try { r = await window.maru.resetStart(); } catch (e) { r = null; } finally { resetPending = false; }
     if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } return; }
@@ -1512,10 +1529,12 @@
     wgInit(init); railInit(init); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
-    if (sg && sg.needed) suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
+    const route = Lib.onboardRoute({ needed: !!(sg && sg.needed), profile }); // 무엇을 열지는 이 함수 하나가 정한다(예전 else if 사슬은 설정 덮개가 열리면 이름 창과 환영을 막았다)
+    if (init && typeof init.uiOnboard === 'string') onboardDev(init.uiOnboard); // 시험 전용(MARU_APP_UI=onboard, MARU_APP_ONBOARD=1~8|welcome|tip|account…): 저장·전송 없이 새 흐름의 한 화면만 연다
+    else if (route === 'setup') suOpen(sg.fake ? sg.step : sg.stage === 'connect' ? 'connect' : 'lang', sg.fake, sg.blocked);
     else if (init && init.uiOpen === 'welcome') { openNameDialog('onboard'); showWelcome('하나'); } // 시험 전용(MARU_APP_UI=welcome): 저장 없이 환영 단계를 연다
     else if (init && /^(sched|widgets)/.test(init.uiOpen || '')) { /* 시험 전용(MARU_APP_UI=sched|schedcard|schedconsent): 이름 창 없이 지어낸 예약만 보인다 */ }
-    else if (!profile) openNameDialog('onboard');
+    else if (route === 'name') openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
     else if (init && init.uiOpen === 'update') openUpdate('menu');

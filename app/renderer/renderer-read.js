@@ -1506,6 +1506,7 @@
   function renderReadInput() {
     if (readLoaded && !readItems.length && readPrevClear() !== readPrevShown) { if (!readPrevClear()) readPrevErr = ''; readRender(); } // 빈 화면의 「이전 대화 다시 열기」를 작업 공간 목록의 값에 맞춘다
     const lock = readLock(); const wait = lock === 'wait';
+    renderReadCtl(false); // 모델 선택 줄의 대화 지우기 단추: 일하는 중·쓰던 글이 있으면 끈다
     const holdMode = readHoldMode(); // 압축 중: 잠금 안내 대신 "압축이 끝난 뒤 보낸다" 안내를 보이고 Enter 는 글을 맡아 둔다
     const lockKey = holdMode ? (readHoldWhy() === 'ready' ? 'readyhold' : 'comphold') : lock;
     const bsend = lock === '' && readBusySend(); // 작업 중이지만 대기열에 넣을 수 있다
@@ -1753,6 +1754,7 @@
     if (res && res.ok === true) {
       { const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id)); if (rest.length) readPastes.set(id, rest); else readPastes.delete(id); if (id === readCurId) { readPasteOpenId = null; readPasteSig = ''; } if (readNoteKey === 'pastebusy') readNoteKey = ''; } // 보내기에 성공하면 보낸 카드를 지운다(거부되면 카드와 입력창 글은 그대로)
       if (reply && readReplies.get(id) === reply) { readReplies.delete(id); readReplySig = ''; } // 보낸 답글의 인용 줄을 지운다(거부되면 그대로)
+      tipsNoteSend(id, !!reply); // 기능 소개: 이 대화에서 보낸 글 수와 답글 사용
       readSentScroll(id); startSent.set(id, Date.now()); if (!roleSt.seen) roleSet({ seen: true }); startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다
       if (tokens.length) { // 보낸 첨부의 표시를 비운다(파일은 main 이 남긴다)
         if (id === activeId && id === readCurId) { readAtts = readAtts.filter((a) => !tokens.includes(a.token)); readAttKey = ''; }
