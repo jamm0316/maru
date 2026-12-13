@@ -22,6 +22,7 @@ const KIDS = require('./children');
 // ---- 알림과 승인함: 승인 대기(스쿼드·스킬 제안) + 알림(dream·reflect 로그 이벤트). 제안 폴더·로그는 모두 믿지 않는다(lib.js 가 엄격히 훑는다) ----
 const proposalBase = (kind) => (ROOT ? path.join(ROOT, 'data', kind === 'squad' ? 'squad-proposals' : 'skill-proposals') : null);
 const skillTrashDir = () => path.join(ROOT, 'data', 'skill-proposals-trash'); // 앱 소유 휴지 폴더(영구 삭제 아님)
+const skillHistDir = () => path.join(ROOT, 'data', 'skill-proposals-history'); // 「수정」 전 이전판(slug 마다 최대 5개, user-menu R10)
 const inboxSeenFile = () => path.join(ROOT, 'data', 'inbox-seen.json');
 let inboxSeen = '';
 function loadInboxSeen() {
@@ -115,7 +116,7 @@ async function refreshInboxOnce() {
   const uid = process.getuid();
   const sq = L.listProposals('squad', proposalBase('squad'), uid);
   const sk = L.listProposals('skill', proposalBase('skill'), uid);
-  const view = () => [...sq.map(approvalOfSquad), ...sk.map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, invalid: x.invalid === true }))];
+  const view = () => [...sq.map(approvalOfSquad), ...sk.map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, sig: x.sig, invalid: x.invalid === true }))]; // sig: 제안 파일의 이름·크기·시각 요약. 수정으로 바뀌면 열어 둔 상세를 다시 받는 기준이다
   inbox.approvals = view();
   for (const x of sq) {
     const e = inbox.checks.get(x.slug);
@@ -148,7 +149,13 @@ ipcMain.handle('inbox:detail', async (e, kind, slug) => {
     const c = await checkCached(slug, it.sig); // 목록과 같은 검증(진행 중이면 그것을 기다린다)을 쓴다. 설치 때는 main 이 따로 새로 검사한다
     check = { state: checkState(c), reason: c && !c.ok ? c.reason : '', warns: c && c.ok ? c.warns : [], risks: c && c.ok ? c.risks : [], existsPersonal: !!(c && c.ok && c.existsPersonal), existsBuiltin: !!(c && c.ok && c.existsBuiltin), digest: c && c.ok ? c.digest : '', summary: c && c.ok ? L.summarizeSquadCheck(c) : null };
   }
-  return { kind, slug, name: it.name, description: it.description, ...d, check };
+  const skillExtra = kind === 'skill' ? { sig: it.sig, history: L.skillHistoryList(skillHistDir(), slug, process.getuid()).map((h) => ({ n: h.n, at: fmtLogAt(new Date(h.at)) })), recheck: L.skillRecheck(proposalBase('skill'), slug, process.getuid()) } : {};
+  return { kind, slug, name: it.name, description: it.description, ...d, check, ...skillExtra };
+});
+// 스킬 「수정」: 지금 판과 이전판 n 의 차이(읽기 전용). 렌더러는 {slug, n} 만 보내고 main 이 폴더를 다시 훑는다.
+ipcMain.handle('inbox:skill-diff', (e, slug, n) => {
+  if (!SYS.fromMain(e) || INBOX_FAKE || !ROOT || !currentApproval('skill', slug) || !Number.isInteger(n)) return { ok: false };
+  return L.skillDiff(proposalBase('skill'), skillHistDir(), slug, n, process.getuid());
 });
 let inboxActing = false; // 확인 창이 떠 있거나 설치·거절을 하는 동안은 다른 동작을 받지 않는다
 async function inboxAction(e, fn) {
@@ -194,7 +201,9 @@ ipcMain.handle('inbox:reject', (e, kind, slug) => inboxAction(e, async () => {
   if (!currentApproval(kind, slug)) return { ok: false, reason: 'invalid' };
   if (isSquad) { const r = await squadsCli(['remove', '--proposal', slug]); return r && r.code === 0 ? { ok: true } : { ok: false, reason: 'trash' }; }
   const r = L.trashProposalDir(proposalBase('skill'), skillTrashDir(), slug, process.getuid());
-  return r.ok ? { ok: true } : { ok: false, reason: r.reason === 'missing' ? 'invalid' : 'trash' };
+  if (!r.ok) return { ok: false, reason: r.reason === 'missing' ? 'invalid' : 'trash' };
+  if (!L.skillHistoryTrash(skillHistDir(), skillTrashDir(), slug, process.getuid())) return { ok: false, reason: 'trash' }; // 이전판 폴더도 휴지 폴더로(지우지 않는다)
+  return { ok: true };
 }));
 // 스킬 "설치 요청": 앱은 아무것도 복사하지 않는다. 고정 문장(slug 뿐)을 활성 마루 작업 공간의 입력줄에 채운다(Enter 는 보내지 않는다. projects:continue 와 같다).
 const isMaruWs = (w) => { try { return !!ROOT && fs.realpathSync(w.cwd) === fs.realpathSync(ROOT); } catch { return false; } };
@@ -212,6 +221,37 @@ ipcMain.handle('inbox:request-skill', (e, id, slug) => inboxAction(e, async () =
   if (!(await confirmBox(WS.tr('dlg.skRequest.title', { slug }), WS.tr('dlg.skRequest.detail', { text }), WS.tr('inbox.act.request')))) return { ok: false, reason: 'cancel' };
   if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' }; // 묻는 동안 바뀌었을 수 있다
   return OPEN.deliverPrompt(w, text);
+}));
+// 스킬 「수정」: 사용자가 쓴 고칠 점을 고정 문장에 끼워 입력줄에 채운다(Enter 는 사용자). 앱은 스킬을 고치지 않고, 채우기 전에 지금 판을 이전판으로 보관만 한다.
+// 고치는 일은 에이전트가 제안 폴더 안에서만 한다(문장이 그렇게 시킨다). 설치는 여전히 「설치 요청」과 사용자 승인 뒤에만 한다.
+// @MX:ANCHOR [inbox-revise-skill] 스킬 「수정」 요청: 이전판 보관 + 고정 문장 채우기
+// @MX:SPEC docs/specs/user-menu.md
+// @MX:WARN 이 길에서 ~/.claude/skills 에 쓰거나 스킬 파일을 앱이 직접 고치지 않는다. 보관은 data/skill-proposals-history 에만 한다
+// @MX:REASON 설치는 사용자 승인 뒤에만 한다는 약속(memory-loop R7)이 깨진다
+ipcMain.handle('inbox:revise-skill', (e, id, slug, ask) => inboxAction(e, async () => {
+  const w = SYS.wsFrom(e, id);
+  const it = w ? currentApproval('skill', slug) : null;
+  if (!w || !it || it.invalid) return { ok: false, reason: 'invalid' };
+  const text = L.skillReviseText(WS.tr, slug, ask);
+  if (!text) return { ok: false, reason: 'invalid' };
+  if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  if (!isMaruWs(w)) return { ok: false, reason: 'not-maru' };
+  if (!w.term) return { ok: false, reason: 'no-term' };
+  if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' };
+  const snap = L.skillSnapshot(proposalBase('skill'), skillHistDir(), skillTrashDir(), slug, process.getuid());
+  if (!snap.ok) return { ok: false, reason: snap.reason === 'invalid' ? 'invalid' : 'save' };
+  if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  const r = OPEN.deliverPrompt(w, text);
+  return r.ok ? { ok: true, held: r.held === true } : r;
+}));
+// 이전 판으로 되돌리기: 확인 창 뒤, 지금 판도 이전판으로 보관하고 휴지 폴더로 옮긴 다음 복사한다(되돌리기도 되돌릴 수 있다).
+ipcMain.handle('inbox:revert-skill', (e, slug, n) => inboxAction(e, async () => {
+  const it = currentApproval('skill', slug);
+  if (!it || !Number.isInteger(n) || !L.skillHistoryList(skillHistDir(), slug, process.getuid()).some((h) => h.n === n)) return { ok: false, reason: 'invalid' };
+  if (!(await confirmBox(WS.tr('dlg.skRevert.title', { name: it.name }), WS.tr('dlg.skRevert.detail', { n }), WS.tr('inbox.act.revert')))) return { ok: false, reason: 'cancel' };
+  if (!currentApproval('skill', slug)) return { ok: false, reason: 'invalid' };
+  const r = L.skillRevert(proposalBase('skill'), skillHistDir(), skillTrashDir(), slug, n, process.getuid());
+  return r.ok ? { ok: true } : { ok: false, reason: r.reason === 'invalid' ? 'invalid' : 'save' };
 }));
 // "스쿼드 만들기" 요청: 앱은 스쿼드 파일을 쓰지 않는다. 사용자가 적은 일(정리·검사를 통과한 한 줄)을 고정 문장에 끼워 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
 // 대상은 마루 세션(저장소 루트, 하위 세션 아님)이고 준비 조건은 스킬 "설치 요청" 과 같다: pty 가 있고, 셸이 전경이 아니고, 붙여넣기 모드(bracketed)가 켜져 있다. 렌더러는 글만 준다(작업 공간 id·경로는 받지 않는다)
@@ -887,6 +927,22 @@ ipcMain.handle('meet:start', async (e, id) => {
     if (S.setupState && !S.setupState.metAt) saveSetup({ metAt: nowIso() });
     return { ok: true };
   } finally { meetBusy = false; }
+});
+// MCP 창의 「/mcp 열기」: 고정 문장 /mcp 만 입력줄에 채운다(Enter·끄기·다시 연결·로그인은 사용자가 Claude Code 안에서). 활성 작업 공간 어디서나 된다.
+// 준비 조건은 첫 만남과 같다(pty 있음, 셸이 전경이 아님, 붙여넣기 모드, 출력이 잠잠함). 앱은 MCP 설정을 바꾸지 않는다.
+ipcMain.handle('mcp:fill', async (e, id) => {
+  const w = SYS.wsFrom(e, id);
+  if (!w) return { ok: false, reason: 'invalid' };
+  if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  const paste = L.mcpFillPaste(L.MCP_FILL_TEXT);
+  if (!paste) return { ok: false, reason: 'invalid' };
+  const gate = () => L.firstMeetingGate({ hasTerm: !!w.term, procName: OPEN.termProc(w), bracketed: w.bracketed === true, awaitClaude: w.awaitClaude === true, claudeUp: WS.claudeUpNow(w), quietMs: Date.now() - (w.lastOutputAt || 0), onboarded: true, hookState: true, loggedIn: true });
+  let g = gate();
+  for (let i = 0; i < 3 && !g.ok && g.reason === 'not-ready' && g.why === 'quiet'; i++) { await OPEN.delay(350); g = gate(); }
+  if (!g.ok) return { ok: false, reason: g.reason, why: g.why };
+  if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  TUI.write(w, paste, 'mcp'); w.draft = true; // Enter 는 보내지 않는다
+  return { ok: true };
 });
 let resetBusy = false; // 확인 창·옮기기가 진행 중이면 두 번째 요청은 무시
 const resetTrashRoot = () => (!app.isPackaged && process.env.MARU_APP_TRASH && path.isAbsolute(process.env.MARU_APP_TRASH) ? process.env.MARU_APP_TRASH : path.join(os.homedir(), '.Trash')); // 개발 실행의 시험용 휴지통 위치

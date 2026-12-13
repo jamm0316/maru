@@ -96,7 +96,7 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   assert.ok(/ipcMain\.handle\('rc:toggle', \(e, id\) => \{\n  const w = (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\);/.test(main), '발신자·작업 공간 검사');
   assert.ok(/rc: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?rcViewOf\(w, rec, now\)/.test(main) && /L\.rcScan\(w\.rcTail, d\)/.test(main) && /L\.draftStep\(w\.draft, data\)/.test(main));
   assert.strictEqual((main.match(/rcReset\(w\)/g) || []).length >= 6, true, 'pty 가 새로 뜨거나 끝나는 모든 자리에서 초기화');
-  assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 9, '프로그램이 입력줄에 채우는 아홉 자리(writePrompt·files:drop·prefillChild·첫 만남·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked·멈춘 뒤 보내기 readSendStopped·멈추기에서 글이 남은 경우 read:stop·Ctrl+C 뒤 비워졌다고 확인하지 못한 경우 read:stop)');
+  assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 10, '프로그램이 입력줄에 채우는 열 자리(writePrompt·files:drop·prefillChild·첫 만남·MCP 창의 /mcp 열기 mcp:fill·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked·멈춘 뒤 보내기 readSendStopped·멈추기에서 글이 남은 경우 read:stop·Ctrl+C 뒤 비워졌다고 확인하지 못한 경우 read:stop)');
   const mi = main.slice(main.indexOf("label: tr('menu.rc')"), main.indexOf("label: tr('menu.rc')") + 260);
   assert.ok(/label: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('menu\.rc'\)/.test(main) && !/accelerator/.test(mi.split('click')[0]), '메뉴에 단축키 없음');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?sendToRenderer\('ui:rc-toggle'\)/.test(mi) && !/rcToggle\(/.test(mi), '메뉴는 렌더러의 같은 처리를 거친다(main 이 직접 부르지 않는다)');

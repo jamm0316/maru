@@ -74,7 +74,9 @@
       b.addEventListener('click', () => { closeMenu(false); fn(); });
       return b;
     };
-    m.append(item(T('menu.settings'), 'menuitem', openSettings));
+    // 묶음(구분선으로만 가른다, user-menu R1): 설정 마무리 · 이름 / 언어 / 화면 / 화면 줄들 / 연결과 관리 / 업데이트
+    if (suUnfinished) { m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false))); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); }
+    m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     const g = el('div', 'grp'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', T('menu.language'));
     g.append(el('div', 'mlabel', T('menu.language')));
@@ -90,9 +92,14 @@
     m.append(item(T(railExpanded() ? 'menu.rail.close' : 'menu.rail.open'), 'menuitem', railToggle)); // 작업 공간 띠 펼치기/접기(app-shell R19 (1))
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
-    m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
-    if (profile) { m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); m.append(item(T('menu.reset'), 'menuitem', startReset)); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); } // 앞뒤 구분선으로 떼고 색은 칠하지 않는다
-    if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
+    // 기능 소개 팀(maru/tips-163)이 여기에 「사용법 안내…」와 「사용법 안내: 켬/끔」 두 줄을 더한다(「화면」 묶음의 끝). 이 팀은 비워 둔다.
+    m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
+    m.append(item(T('menu.settings'), 'menuitem', openSettings));
+    m.append(item(T('menu.mcp'), 'menuitem', openMcp));
+    const nAppr = lastPanels && lastPanels.inbox ? lastPanels.inbox.approvals.length : 0;
+    const inboxItem = item(T('menu.inbox'), 'menuitem', openInboxCard);
+    if (nAppr > 0) { inboxItem.append(el('span', 'pill-n', String(nAppr))); inboxItem.setAttribute('aria-label', T('menu.inbox.aria', { n: nAppr })); }
+    m.append(inboxItem);
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.upgrade'), 'menuitem', () => openUpdate('menu')));
     const v = el('div', 'mi ver', T('menu.version', { v: version || '-' })); v.setAttribute('role', 'menuitem'); v.setAttribute('aria-disabled', 'true'); v.tabIndex = -1;
@@ -361,6 +368,17 @@
     }
     return box;
   }
+  function dangerBlock() { // 설정 맨 아래 「위험」 칸(user-menu R4). 동작은 앱 메뉴의 「처음부터 다시 시작」과 같다(app-reset)
+    const sec = el('div', 'danger-sec'); sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', T('set.danger.title'));
+    sec.append(el('h3', '', T('set.danger.title')));
+    const row = el('div', 'srow'); row.setAttribute('role', 'listitem');
+    const left = el('div', 'sl'); left.append(el('div', 'sd', T('set.danger.reset.desc')));
+    const right = el('div', 'sr');
+    const b = el('button', 'btn danger', T('menu.reset')); b.type = 'button'; b.dataset.k = 'reset';
+    b.addEventListener('click', () => startReset(true));
+    right.append(b); row.append(left, right); sec.append(row);
+    return sec;
+  }
   function renderSettings() {
     const box = $('set-rows');
     const hadFocus = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
@@ -397,6 +415,7 @@
       row.append(left, right); box.append(row);
       if (r.id === 'autochild') box.append(childDirsBlock());
     }
+    if (profile) box.append(dangerBlock());
     if (hadFocus) { const n = box.querySelector('[data-k="' + hadFocus + '"]'); if (n && !n.disabled) n.focus(); }
   }
   async function rowAction(r) {
@@ -436,6 +455,141 @@
   }
   $('set-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-settings')); if (m) m.close(); });
   $('set-recheck').addEventListener('click', () => loadSettings(true));
+
+  // ---- MCP 연결 창(읽기 전용, user-menu R5~R8) ----
+  // 목록은 main 의 readMcpList 가 `claude mcp list` 출력에서 읽는다(이름·종류·명령 이름이나 호스트·상태만 온다). 끄기·다시 연결·로그인은 앱이 하지 않는다: 「/mcp 열기」는 입력줄에 /mcp 만 채운다.
+  let mcpLoading = false; let mcpData = null; let mcpNote = '';
+  function openMcp() {
+    if (modalOpen() || su.open) return;
+    openModal($('dlg-mcp'), $('mcp-close'), { close: () => { closeModal($('dlg-mcp')); mcpData = null; mcpNote = ''; } });
+    mcpData = null; mcpNote = ''; renderMcp(); loadMcp();
+  }
+  async function loadMcp() {
+    if (mcpLoading) return;
+    mcpLoading = true; renderMcp();
+    let r = null; try { r = await window.maru.mcpList(); } catch (e) { r = null; }
+    mcpLoading = false;
+    if ($('dlg-mcp').hidden) return;
+    mcpData = r && r.ok && Array.isArray(r.servers) ? r : { ok: false, reason: r && r.reason === 'no-claude' ? 'no-claude' : 'fail' };
+    renderMcp();
+  }
+  function renderMcp() {
+    const box = $('mcp-rows'); box.replaceChildren();
+    $('mcp-refresh').disabled = mcpLoading;
+    $('mcp-note').textContent = mcpNote;
+    if (mcpLoading || !mcpData) { box.append(el('div', 'empty', T('mcp.loading'))); return; }
+    if (!mcpData.ok) { box.append(el('div', 'empty', T(mcpData.reason === 'no-claude' ? 'mcp.err.noClaude' : 'mcp.err.fail'))); return; }
+    if (!mcpData.servers.length) { box.append(el('div', 'empty', T('mcp.empty'))); return; }
+    for (const s of mcpData.servers) { // 글은 모두 textContent 로만(이름·호스트는 바깥에서 온 값)
+      const row = el('div', 'srow mcp-row'); row.setAttribute('role', 'listitem');
+      const left = el('div', 'sl');
+      left.append(el('div', 'sn', s.name));
+      const kind = ['stdio', 'http', 'sse'].includes(s.kind) ? s.kind : 'stdio';
+      left.append(el('div', 'sd', T('mcp.kind.' + kind) + (s.target ? ' · ' + s.target : '')));
+      const right = el('div', 'sr');
+      const st = ['connected', 'auth', 'failed', 'pending', 'off'].includes(s.status) ? s.status : 'unknown';
+      right.append(el('span', 'pill mcp-' + st, T('mcp.status.' + st)));
+      row.append(left, right); box.append(row);
+    }
+  }
+  $('mcp-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); });
+  $('mcp-refresh').addEventListener('click', () => loadMcp());
+  $('mcp-fill').addEventListener('click', async () => {
+    let r = null; try { r = await window.maru.mcpFill(activeId || ''); } catch (e) { r = null; }
+    if (r && r.ok) { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); flashNote(T('mcp.filled')); return; } // 창을 닫아야 입력줄이 보인다
+    mcpNote = T(r && r.reason ? Lib.fillNoticeKey(r.reason) : 'mcp.err.fill'); renderMcp();
+  });
+
+  function openInboxCard() { // 사용자 메뉴의 「승인함」: 접혀 있으면 펴고, 카드를 보이는 곳으로 가져와 첫 승인 줄(없으면 제목)에 초점을 둔다
+    const fold = document.querySelector('#inbox .fold-b');
+    if (fold && fold.getAttribute('aria-expanded') === 'false') fold.click();
+    const card = $('inbox'); if (card.scrollIntoView) card.scrollIntoView({ block: 'nearest' });
+    const target = $('inbox-approvals').querySelector('button') || fold || $('inbox-toggle');
+    if (target) target.focus();
+  }
+
+  // ---- 스킬 「수정」 화면(user-menu R9~R16) ----
+  // 고칠 점을 말로 쓰면 main 이 지금 판을 이전판으로 보관하고 입력줄에 고정 문장을 채운다(Enter 는 사용자). 고치는 일은 에이전트가 제안 폴더 안에서만 한다.
+  // 승인함 상세(renderer-side.js 의 renderInboxDetail)가 renderSkillExtras 를 부른다. 글은 모두 textContent 로만 그린다.
+  let reviseOpen = false; let reviseDraft = ''; let histSel = 0; let histKey = ''; let histDiff = null;
+  const inboxRevise = (slug, ask) => inboxRun(() => window.maru.inboxReviseSkill(activeId || '', slug, ask), (r) => { const m = T(r && r.held ? 'inbox.ok.revise.held' : 'inbox.ok.revise'); inboxNote(m, 12000); return m; }, slug);
+  async function loadSkillDiff(slug, n, sig) {
+    const key = slug + ':' + n + ':' + sig;
+    if (histKey === key) return;
+    histKey = key; histDiff = null;
+    let r = null; try { r = await window.maru.inboxSkillDiff(slug, n); } catch (x) { r = null; }
+    if (histKey !== key || !inboxDet || inboxDet.slug !== slug || !detailOpen || detailMode !== 'inbox') return;
+    histDiff = { key, res: r && r.ok ? r : { ok: false } };
+    renderInboxDetail(false);
+  }
+  async function revertSkillTo(slug, n) { // 지금 판을 보관하고 이전판 n 으로 되돌린다(확인 창은 main). 성공해도 상세를 닫지 않고 새 내용을 보인다
+    if (inboxBusy) return; inboxBusy = true;
+    let res = null; try { res = await window.maru.inboxRevertSkill(slug, n); } catch (x) { res = null; }
+    inboxBusy = false;
+    const note = $('id-note');
+    if (res && res.ok) { note.textContent = T('inbox.ok.revert'); histSel = 0; histKey = ''; histDiff = null; await poll(); await reloadInboxDetail(); }
+    else if (!(res && res.reason === 'cancel')) note.textContent = inboxResultText(res, slug);
+  }
+  function reviseForm(d) {
+    const box = el('div', 'rv-form'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', T('inbox.revise.title'));
+    box.append(el('h3', 'pd-h', T('inbox.revise.title')));
+    const lab = el('label', 'hint', T('inbox.revise.label')); lab.htmlFor = 'rv-text';
+    const ta = el('textarea', 'rv-text'); ta.id = 'rv-text'; ta.rows = 3; ta.maxLength = 500; ta.value = reviseDraft; ta.placeholder = T('inbox.revise.ph');
+    const go = el('button', 'btn primary', T('inbox.revise.go')); go.type = 'button'; go.disabled = !ta.value.trim();
+    ta.addEventListener('input', () => { reviseDraft = ta.value; go.disabled = !ta.value.trim(); });
+    go.addEventListener('click', () => inboxRevise(d.slug, reviseDraft));
+    const cancel = el('button', 'btn ghost', T('common.cancel')); cancel.type = 'button';
+    cancel.addEventListener('click', () => { reviseOpen = false; renderInboxDetail(false); });
+    const row = el('div', 'btn-row'); row.append(cancel, go);
+    box.append(lab, ta, row, el('div', 'hint', T('inbox.revise.note')));
+    return box;
+  }
+  function recheckBlock(c) { // 수정한 스킬을 다시 검사한 결과. 앱은 설치를 막지 않고 알리기만 한다
+    const box = el('div', 'rv-check');
+    box.append(el('h3', 'pd-h', T('inbox.recheck.title')));
+    if (!c.recommend) { const p = el('span', 'pill need', T('inbox.recheck.notrec')); p.setAttribute('role', 'status'); box.append(p); }
+    const items = [...c.problems.map((x) => ({ code: x })), ...c.risks, ...c.warns];
+    if (!items.length) box.append(el('div', 'hint', T('inbox.recheck.ok')));
+    else { const ul = el('ul', 'id-list' + (c.recommend ? '' : ' risk')); for (const it of items) ul.append(el('li', '', T('inbox.recheck.' + it.code, { file: it.file || '' }))); box.append(ul); }
+    return box;
+  }
+  function diffBlock(d, sel) {
+    const box = el('div', 'rv-diff');
+    box.append(el('h3', 'pd-h', T('inbox.hist.title')));
+    const bar = el('div', 'rv-bar');
+    const lab = el('label', 'hint', T('inbox.hist.pick')); lab.htmlFor = 'rv-sel';
+    const select = el('select', 'rv-sel'); select.id = 'rv-sel';
+    for (const h of [...d.history].reverse()) { const o = el('option', '', T('inbox.hist.ver', { n: h.n, at: agoText(h.at) })); o.value = String(h.n); o.selected = h.n === sel; select.append(o); }
+    select.addEventListener('change', () => { histSel = Number(select.value); renderInboxDetail(false); });
+    const rv = el('button', 'btn', T('inbox.act.revert')); rv.type = 'button'; rv.dataset.k = 'revert';
+    rv.setAttribute('aria-label', T('inbox.hist.revert.aria', { n: sel }));
+    rv.addEventListener('click', () => revertSkillTo(d.slug, sel));
+    bar.append(lab, select, rv); box.append(bar);
+    const res = histDiff && histDiff.key === d.slug + ':' + sel + ':' + d.sig ? histDiff.res : null;
+    if (!res) box.append(el('div', 'hint', T('inbox.hist.loading')));
+    else if (!res.ok) box.append(el('div', 'hint', T('inbox.hist.fail')));
+    else if (!res.files.length) box.append(el('div', 'hint', T('inbox.hist.same')));
+    else for (const f of res.files) {
+      box.append(el('div', 'rv-file', T('inbox.hist.file.' + f.status, { name: f.name, add: f.added, del: f.removed })));
+      if (f.tooBig) { box.append(el('div', 'hint', T('inbox.hist.big'))); continue; }
+      const pre = el('div', 'rv-lines'); pre.tabIndex = 0; pre.setAttribute('role', 'group'); pre.setAttribute('aria-label', f.name);
+      for (const l of f.lines) {
+        const cls = l.k === '+' ? 'add' : l.k === '-' ? 'del' : l.k === '~' ? 'gap' : '';
+        pre.append(el('div', 'rv-ln' + (cls ? ' ' + cls : ''), l.k === '~' ? '…' : (l.k === ' ' ? '  ' : l.k + ' ') + l.s));
+      }
+      box.append(pre);
+    }
+    return box;
+  }
+  function renderSkillExtras(d, body) {
+    if (reviseOpen) body.prepend(reviseForm(d));
+    if (d.recheck) body.append(recheckBlock(d.recheck));
+    if (Array.isArray(d.history) && d.history.length) {
+      const sel = d.history.some((h) => h.n === histSel) ? histSel : d.history[d.history.length - 1].n;
+      body.append(diffBlock(d, sel));
+      loadSkillDiff(d.slug, sel, d.sig || '');
+    }
+  }
 
   // ---- 업그레이드 패널 ----
   let updAnchor = 'top';
@@ -1198,8 +1352,8 @@
   $('meet-start').addEventListener('click', startMeet);
   $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
   let resetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게(main 의 resetBusy 와 함께)
-  async function startReset() { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다
-    if (modalOpen() || resetPending) return;
+  async function startReset(fromSettings) { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다. fromSettings: 설정 창 안의 「위험」 칸에서 누른 것(설정 창이 열려 있어도 된다)
+    if ((fromSettings !== true && modalOpen()) || resetPending) return;
     resetPending = true;
     let r = null; try { r = await window.maru.resetStart(); } catch (e) { r = null; } finally { resetPending = false; }
     if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } return; }

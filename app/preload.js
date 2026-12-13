@@ -96,6 +96,11 @@ contextBridge.exposeInMainWorld('maru', {
   inboxInstallSquad: (slug, digest) => ipcRenderer.invoke('inbox:install-squad', String(slug).slice(0, 48), typeof digest === 'string' ? digest.slice(0, 80) : ''), // digest: 화면에 보인 검증 결과의 것(main 이 64 hex 와 새 검사 결과를 대조한다)
   inboxReject: (kind, slug) => ipcRenderer.invoke('inbox:reject', String(kind).slice(0, 8), String(slug).slice(0, 48)),
   inboxRequestSkill: (id, slug) => ipcRenderer.invoke('inbox:request-skill', String(id), String(slug).slice(0, 48)),
+  inboxReviseSkill: (id, slug, ask) => ipcRenderer.invoke('inbox:revise-skill', String(id), String(slug).slice(0, 48), String(ask).slice(0, 1200)), // 고칠 점 글은 main 이 다시 정리한다
+  inboxSkillDiff: (slug, n) => ipcRenderer.invoke('inbox:skill-diff', String(slug).slice(0, 48), Number(n)),
+  inboxRevertSkill: (slug, n) => ipcRenderer.invoke('inbox:revert-skill', String(slug).slice(0, 48), Number(n)),
+  mcpList: () => ipcRenderer.invoke('mcp:list'),
+  mcpFill: (id) => ipcRenderer.invoke('mcp:fill', String(id)),
   inboxMarkSeen: () => ipcRenderer.invoke('inbox:mark-seen'),
   // 사용자 위젯(widgets): id 문자열·digest·불리언만 싣는다. 위젯 화면의 글은 싣지 않는다. 설치·거절·빼기는 main 이 네이티브 확인 창을 띄운다
   widgetsList: () => ipcRenderer.invoke('widgets:list'),

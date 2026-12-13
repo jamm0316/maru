@@ -1,5 +1,5 @@
 # 처음부터 다시 시작(초기화)
-사용자 메뉴와 앱 메뉴의 「처음부터 다시 시작」은 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮기고 앱을 다시 시작한다. 옛 「첫 만남 다시 하기」(`/first-meeting` 붙여넣기)를 바꾼 것이다. 새 사용자에게 보이는 첫 만남 띠(`meet:start`)는 그대로 둔다. 앱 뼈대 규칙은 [app-shell.md](app-shell.md) 를 따른다.
+설정 창 맨 아래 「위험」 칸과 앱 메뉴의 「처음부터 다시 시작」은(사용자 메뉴에는 없다. [user-menu.md](user-menu.md) R3·R4) 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮기고 앱을 다시 시작한다. 옛 「첫 만남 다시 하기」(`/first-meeting` 붙여넣기)를 바꾼 것이다. 새 사용자에게 보이는 첫 만남 띠(`meet:start`)는 그대로 둔다. 앱 뼈대 규칙은 [app-shell.md](app-shell.md) 를 따른다.
 
 ## 약속
 - R1. 옮길 것: 기억 폴더(`CLAUDE_CONFIG_DIR` 를 따르는 `memDir`), `data/profile.json`, `todos.txt`, `todo-done.txt`, `suggestions.txt`, `skill-proposals/`, `squad-proposals/`. 휴지통(`~/.Trash`)의 「마루 초기화 <시각>」 폴더 하나로 `rename` 한다. 영구 삭제는 하지 않는다. 있는 항목만 옮긴다. 휴지통 폴더는 재귀 없이 새로 만든다. 같은 분에 이미 있으면(`EEXIST`) 이름 뒤에 「 2」「 3」… 을 붙여 20번까지 다시 만들고, 넘으면 실패로 끝낸다(앞서 옮긴 것을 덮지 않는다). 옮기기 전마다 대상 경로가 없는지 보고, 있으면 덮지 않고 `EEXIST` 실패로 되돌린다.
@@ -14,7 +14,7 @@
 - R10. 기억 쓰기 잠금: 확인 뒤 `data/state/lock.d`(`scripts/lib.sh` 의 `acquire_lock` 과 같은 경로)를 얻어야 옮긴다. 오래된 잠금 규칙도 같다(2시간 넘음, pid 가 죽음, pid 없이 1분 넘은 빈 잠금은 넘겨받는다). 기다리지 않고 한 번만 시도한다. 얻지 못하면(`held`) 아무것도 옮기지 않고 「마루가 기억을 정리하는 중입니다」 안내창(`reset.locked.*`, 단추 「확인」)을 띄운다. 잠금은 옮기기와 `setup.json` 쓰기가 끝나면(성공·실패 모두) 푼다. 내 pid 가 아닌 잠금은 풀지 않는다(`resetLockTry`, `resetLockRelease`). 회고(`reflect.sh`)는 잠금을 기다리는 사이 초기화될 수 있으므로 잠금을 쥔 뒤 `reset_blocks` 를 한 번 더 본다. 앱이 잠금 디렉터리를 만들고 pid 를 쓰지 못하면 그 빈 잠금을 지우고, 나이를 보기 전에 풀린 잠금은 다시 시도한다. `reset-at` 은 초 단위로 올림해 적는다.
 
 ## 흐름
-1. 메뉴 → 렌더러 `startReset` → `maru.resetStart()` → main `reset:start`.
+1. 설정 창 「위험」 칸(`startReset(true)`) 또는 앱 메뉴(`ui:reset`) → 렌더러 `startReset` → `maru.resetStart()` → main `reset:start`.
 2. main 이 `resetAllowed` 로 허용 여부를 보고, 개수를 세어 확인 창을 띄운다.
 3. 확인하면 `resetPlan` 이 옮길 목록을 만들고 `reset-at` 을 쓴다.
 4. `resetRun` 이 폴더를 만들고 항목을 옮기며 마지막에 `resetSetupState` 로 `setup.json` 을 쓴다.

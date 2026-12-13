@@ -594,6 +594,18 @@
   </div>
 </div>
 
+<!-- 모달: MCP 연결 관리(읽기 전용 목록, 내용은 renderer.js 가 채운다). 끄기·다시 연결은 「/mcp 열기」로 입력줄에 /mcp 를 채워 Claude Code 안에서 한다 -->
+<div class="backdrop" id="dlg-mcp" hidden>
+  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
+    <div class="dlg-head"><h2 class="dlg-title serif" id="mcp-title" data-i18n="mcp.title">MCP 연결</h2>
+      <div class="btn-row"><button type="button" class="btn" id="mcp-refresh" data-i18n="mcp.refresh">새로 고침</button><button type="button" class="btn" id="mcp-fill" data-i18n="mcp.fill">/mcp 열기</button><button type="button" class="btn ghost" id="mcp-close" data-i18n="common.close">닫기</button></div></div>
+    <div class="hint" id="mcp-sub" data-i18n="mcp.sub">Claude Code 에 연결된 서버예요. 이 창에서는 보기만 해요.</div>
+    <div class="rows" id="mcp-rows" role="list" aria-live="polite"></div>
+    <div class="hint" id="mcp-note" role="status"></div>
+    <div class="foot" id="mcp-foot" data-i18n="mcp.foot">끄기·다시 연결·로그인은 「/mcp 열기」를 누른 뒤 Enter 를 눌러 Claude Code 안에서 해요. 열린 세션은 /mcp 로 다시 연결하거나 다시 열어야 적용돼요.</div>
+  </div>
+</div>
+
 <!-- 모달: 예약 편집(내용은 renderer.js 가 채운다). 확인 모달보다 앞에 둔다(지우기 확인이 위에 뜬다) -->
 <div class="backdrop" id="dlg-schededit" hidden>
   <div class="dialog wide se-dlg" role="dialog" aria-modal="true" aria-labelledby="se-title">

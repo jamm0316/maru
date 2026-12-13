@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
   childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar,
-  checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
+  readMcpList, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
 const { APP_DIR, S, ROOT, MANAGED, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, wss, wsOf, wsOrder, INDEX_URL } = ST;
@@ -105,6 +105,26 @@ async function checkAuth() {
   if (a.state === 'soon') return row('auth', 'need', 'auth.soon', { plan: a.plan, date: a.expiresAt, days: a.daysLeft }, 'copyLogin');
   return a.expiresAt ? row('auth', 'ok', 'auth.ok', { plan: a.plan, date: a.expiresAt }) : row('auth', 'ok', 'auth.okNoDate', { plan: a.plan });
 }
+
+// @MX:ANCHOR [mcp-read-list] 연결된 MCP 서버 목록을 읽는 하나뿐인 함수. 사용자 메뉴의 MCP 창과 첫 만남 연결 화면이 같이 쓴다
+// @MX:SPEC docs/specs/user-menu.md
+// @MX:WARN ~/.claude.json 이나 .mcp.json 을 직접 열어 파싱하지 않는다. `claude mcp list` 출력만 읽는다
+// @MX:REASON 그 파일에는 토큰·환경 변수·헤더가 들어 있다. 출력에서도 명령 이름과 주소의 호스트만 남기고 나머지는 L.parseMcpList 가 버린다
+// 읽기 전용이다(추가·삭제·끄기는 앱이 하지 않는다). 겹쳐 부르면 진행 중인 한 번을 나눠 쓴다.
+// -> { ok: true, servers: [{ name, kind: 'stdio' | 'http' | 'sse', target, status }] } | { ok: false, reason: 'no-claude' | 'fail' }
+let mcpReading = null;
+function readMcpList() {
+  if (mcpReading) return mcpReading;
+  mcpReading = (async () => {
+    const bin = await resolveClaude();
+    if (!bin) return { ok: false, reason: 'no-claude' };
+    const r = await exec(bin, ['mcp', 'list'], { timeout: 45000, maxBuffer: 256 * 1024, cwd: os.homedir(), env: childEnv(true) });
+    const servers = L.parseMcpList(r.stdout);
+    return r.code !== 0 && !servers.length ? { ok: false, reason: 'fail' } : { ok: true, servers };
+  })().catch(() => ({ ok: false, reason: 'fail' })).finally(() => { mcpReading = null; });
+  return mcpReading;
+}
+ipcMain.handle('mcp:list', (e) => (fromMain(e) ? readMcpList() : { ok: false, reason: 'invalid' }));
 
 function checkHome() {
   if (S.homeNotice === 'failed') return row('home', 'need', 'home.failed');
