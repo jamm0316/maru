@@ -1400,8 +1400,15 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-act-head{display:flex;justify-content:flex-start;align-items:center;gap:8px;min-width:0}
 .read-act-head::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--line2);border-top-color:var(--ink);animation:sbspin .9s linear infinite}
 .read-act-t{color:var(--soft);font-weight:500}
-.read-act-el{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.read-act-el:not(:empty)::before{content:"·";margin-right:8px;color:var(--line2)}
+.read-act-head{cursor:pointer;border-radius:4px}
+.read-act-head:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.read-act-err{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read-act-err:empty,.read-act-steps:empty{display:none}
+.read-act-steps{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:12px;white-space:nowrap}
+.read-act-steps::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.read-act.is-open .read-act-steps::before{transform:rotate(45deg)}
+.read-act-head:hover .read-act-steps{color:var(--soft)}
+.read-act:not(.is-open) .read-act-rows-host{display:none}
 .read-act-rows-host{margin-left:5px;padding-left:15px;border-left:1px solid var(--line);min-width:0}
 .read-act-rows-host:empty{display:none}
 .read-act-list{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -1426,16 +1433,12 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-act-row.is-err .read-act-s{color:var(--ink)}
 .read-act-sumd .read-act-s{white-space:normal;overflow-wrap:anywhere}
 .read-act-ms{color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;opacity:.75}
-.read-act-n,.read-act-quiet{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.read-act-n:not(:empty)::before,.read-act-quiet:not(:empty)::before{content:"·";margin-right:8px;color:var(--line2)}
-.read-act-long{margin:0;font-size:12px;color:var(--soft)}
-.read-act-long[hidden]{display:none}
 /* 조립 골격: 터미널 글 대신 화면이 한 칸씩 짜이는 모양. 신호가 올 때만 블록이 놓인다(색은 바탕 사다리만) */
 .read-build{position:relative;height:160px;margin:6px 0 2px;border-radius:8px;overflow:hidden;background-color:var(--box);background-image:radial-gradient(circle,var(--line2) .9px,transparent 1.2px);background-size:8px 8px;background-position:4px 4px;transition:opacity 400ms ease}
 .read-build[hidden]{display:none}
-.read-build::before,.read-build::after,.read-build-ripple{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,var(--soft) 1px,transparent 1.4px);background-size:8px 8px;background-position:4px 4px}
-.read-build::before{-webkit-mask-image:linear-gradient(105deg,transparent 30%,black 46%,black 50%,transparent 66%);mask-image:linear-gradient(105deg,transparent 30%,black 46%,black 50%,transparent 66%);-webkit-mask-size:300% 100%;mask-size:300% 100%;opacity:.85;animation:read-build-wave 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
-.read-build::after{-webkit-mask-image:linear-gradient(75deg,transparent 38%,black 50%,transparent 62%);mask-image:linear-gradient(75deg,transparent 38%,black 50%,transparent 62%);-webkit-mask-size:260% 100%;mask-size:260% 100%;opacity:.45;animation:read-build-wave 4.1s cubic-bezier(.45,.05,.55,.95) -1.6s infinite}
+.read-build::before,.read-build::after,.read-build-ripple,.read-reveal-grid.hand::before,.read-reveal-grid.hand::after{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle,var(--soft) 1px,transparent 1.4px);background-size:8px 8px;background-position:4px 4px}
+.read-build::before,.read-reveal-grid.hand::before{-webkit-mask-image:linear-gradient(105deg,transparent 30%,black 46%,black 50%,transparent 66%);mask-image:linear-gradient(105deg,transparent 30%,black 46%,black 50%,transparent 66%);-webkit-mask-size:300% 100%;mask-size:300% 100%;opacity:.85;animation:read-build-wave 2.8s cubic-bezier(.45,.05,.55,.95) infinite}
+.read-build::after,.read-reveal-grid.hand::after{-webkit-mask-image:linear-gradient(75deg,transparent 38%,black 50%,transparent 62%);mask-image:linear-gradient(75deg,transparent 38%,black 50%,transparent 62%);-webkit-mask-size:260% 100%;mask-size:260% 100%;opacity:.45;animation:read-build-wave 4.1s cubic-bezier(.45,.05,.55,.95) -1.6s infinite}
 .read-build.quiet{opacity:.5}
 .read-build.quiet::before,.read-build.quiet::after{animation-duration:9s,9s;opacity:.3}
 @property --rr{syntax:'<length>';inherits:false;initial-value:0px}
@@ -1451,7 +1454,14 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 @keyframes read-live-ol{0%{opacity:0}12%{opacity:1}55%{opacity:1}100%{opacity:0}}
 .read-reveal{position:relative;overflow:hidden;isolation:isolate}
 .read-reveal-grid{position:absolute;inset:0;pointer-events:none;border-radius:8px;background-color:color-mix(in srgb,var(--box) 70%,transparent);background-image:radial-gradient(circle,var(--line2) 1px,transparent 1.3px);background-size:12px 12px;background-position:6px 6px;z-index:-1;transition:opacity 500ms ease}
+.read-reveal-grid.hand{overflow:hidden;background-color:var(--box);background-image:radial-gradient(circle,var(--line2) .9px,transparent 1.2px);background-size:8px 8px;background-position:4px 4px;transition:opacity 300ms ease}
+.read-reveal-grid.hand::before{animation-delay:calc(0s - var(--rv-p1,0ms))}
+.read-reveal-grid.hand::after{animation-delay:calc(-1.6s - var(--rv-p2,0ms))}
 .read-reveal-grid.out{opacity:0}
+.read-reveal-grid.hand.out{opacity:.3}
+.read-reveal-grid.hand.out::before,.read-reveal-grid.hand.out::after{animation-play-state:paused}
+.read-reveal-grid.hand.out.gone{opacity:0}
+.read-reveal-ol.dots{background-color:var(--box);background-image:radial-gradient(circle,var(--line2) .9px,transparent 1.2px);background-size:8px 8px;background-position:4px 4px}
 .read-reveal .rv-b{opacity:0}
 .read-reveal .rv-b.rv-in{animation:read-live-in 440ms cubic-bezier(.2,.8,.2,1) both}
 .read-reveal-ol{position:absolute;pointer-events:none;border:1px dashed var(--mute);border-radius:6px;opacity:0;transition:opacity 220ms ease}

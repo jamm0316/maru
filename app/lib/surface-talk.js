@@ -1181,6 +1181,24 @@ function revealSeenStep(seen, id, q, now, h) {
   const add = same && Number.isFinite(seen.last) ? Math.max(0, Math.min(REVEAL_SEEN_GAP_MS, now - seen.last)) : 0;
   return { id, q, ms: (same ? seen.ms : 0) + add, last: now, h: Number.isFinite(h) && h > 0 ? h : (same ? seen.h : 0) };
 }
+// 캔버스 → 답변 격자 넘김(live-surface.md R21). 물결 진행 시점: 애니메이션 currentTime 을 주기로 나눈 나머지(ms). 못 읽으면 0
+function revealWavePhase(currentTime, period) {
+  if (!Number.isFinite(currentTime) || currentTime < 0 || !Number.isFinite(period) || period <= 0) return 0;
+  return Math.round(currentTime % period);
+}
+// 답변 노드 위쪽(wrapTop)을 캔버스가 있던 화면 위쪽(snapTop)에 맞추는 스크롤 보정. 스크롤 끝에 막혀 남는 차이(residual, 양수면 답변 노드가 더 아래)는 translateY 로 준다
+function revealHandoffScroll(snapTop, wrapTop, scrollTop, maxScroll) {
+  if (![snapTop, wrapTop, scrollTop, maxScroll].every(Number.isFinite)) return { scrollTo: Number.isFinite(scrollTop) ? scrollTop : 0, residual: 0 };
+  const delta = wrapTop - snapTop; const to = Math.min(Math.max(0, maxScroll), Math.max(0, scrollTop + delta));
+  const residual = delta - (to - scrollTop);
+  return { scrollTo: to, residual: Math.abs(residual) < 0.5 ? 0 : residual };
+}
+// 격자의 시작 가로 위치·폭(답변 노드 기준). 캔버스와 1px 안쪽으로 같으면 null(손대지 않는다)
+function revealGridBox(snapLeft, snapWidth, wrapLeft, wrapWidth) {
+  if (![snapLeft, snapWidth, wrapLeft, wrapWidth].every(Number.isFinite) || snapWidth <= 0) return null;
+  if (Math.abs(snapLeft - wrapLeft) < 1 && Math.abs(snapWidth - wrapWidth) < 1) return null;
+  return { left: snapLeft - wrapLeft, width: snapWidth };
+}
 // 새 답변이 왔을 때 짤지: 'ok' 또는 건너뛰는 까닭(진단 기록용)
 function revealVerdict(seen, id, q, now) {
   if (!seen) return 'unseen';
@@ -1194,6 +1212,17 @@ function buildStage(ph, hide) {
   if (hide || !ph) return 0;
   return ph.quietLong ? 3 : ph.quiet ? 2 : ph.long ? 1 : 0;
 }
+// 활동 상자 머리 한 줄의 단계(R33): o = { wait(확인 대기만. 압축 중은 캔버스만 숨기고 머리 글은 그대로), ph(buildPhase 의 값), n(이번 턴 도구 수) }.
+// -> { kind: 'wait'|'long'|'quiet'|'work'|'think', n, sec }. 확인 대기가 가장 앞이고, 그다음 오래 걸림·조용함·일하는 중·생각하는 중 순서다
+function actHead(o) {
+  const ph = o && o.ph && typeof o.ph === 'object' ? o.ph : {}; const n = o && Number.isInteger(o.n) && o.n > 0 ? o.n : 0;
+  if (o && o.wait === true) return { kind: 'wait', n, sec: 0 };
+  if (ph.quietLong) return { kind: 'long', n, sec: ph.quietSec || 0 };
+  if (ph.quiet) return { kind: 'quiet', n, sec: ph.quietSec || 0 };
+  return { kind: n > 0 ? 'work' : 'think', n, sec: 0 };
+}
+// 이번 턴 활동 중 오류 줄(err)의 수
+function actErrCount(items) { let c = 0; if (Array.isArray(items)) for (const it of items) if (it && it.err) c++; return c; }
 // 대화 끝에 어떤 요약을 낼지. last = 대화의 마지막 항목, live = 작업 중 상자가 보이는가.
 //   'none'    상자가 보이는 동안은 요약을 내지 않는다(같은 활동이 두 번 보이지 않게). 항목이 없을 때도.
 //   'turn'    마지막 항목이 답변이다: 그 턴의 요약.
@@ -1675,7 +1704,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, revealSeenStep, revealVerdict, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,

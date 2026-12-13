@@ -64,6 +64,30 @@ t('buildStage: 숨김 0, 오래 1, 조용 2, 아주 오래 3', () => {
   assert.strictEqual(L.buildStage(p({ long: true, quiet: true }), false), 2); assert.strictEqual(L.buildStage(p({ quiet: true, quietLong: true }), false), 3);
   assert.strictEqual(L.buildStage(p({ quietLong: true }), true), 0); assert.strictEqual(L.buildStage(null, false), 0);
 });
+t('actHead: 확인 대기 > 오래 걸림 > 조용함 > 일하는 중 > 생각하는 중', () => {
+  const ph = (o) => ({ long: false, quiet: false, quietLong: false, quietSec: 0, ...o });
+  assert.strictEqual(L.actHead({ ph: ph({}), n: 0 }).kind, 'think');
+  assert.deepStrictEqual(L.actHead({ ph: ph({}), n: 3 }), { kind: 'work', n: 3, sec: 0 });
+  assert.deepStrictEqual(L.actHead({ ph: ph({ quiet: true, quietSec: 20 }), n: 3 }), { kind: 'quiet', n: 3, sec: 20 });
+  assert.strictEqual(L.actHead({ ph: ph({ quiet: true, quietLong: true, quietSec: 130 }), n: 3 }).kind, 'long');
+  assert.strictEqual(L.actHead({ wait: true, ph: ph({ quiet: true }), n: 3 }).kind, 'wait');
+  assert.strictEqual(L.actHead(null).kind, 'think');
+  assert.strictEqual(L.actErrCount([{ err: true }, { done: true }, null, { err: 1 }]), 2); assert.strictEqual(L.actErrCount(undefined), 0);
+});
+t('활동 상자 머리(C안): 문구 키 한영 짝·머리 누르기·aria-expanded·턴이 바뀌면 접힘·오류 N(원문 검사)', () => {
+  const core = srcText('renderer/renderer-core.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
+  for (const k of ['think', 'work', 'quiet', 'wait']) for (const lg of ['ko', 'en']) assert.ok(I.STR[lg]['read.act.head.' + k], k + ' ' + lg);
+  for (const k of ['read.act.err', 'read.act.steps', 'read.act.steps.close']) for (const lg of ['ko', 'en']) assert.ok(I.STR[lg][k], k + ' ' + lg);
+  assert.strictEqual(I.STR.ko['read.act.head.think'], '생각하는 중'); assert.strictEqual(I.STR.ko['read.act.head.wait'], '확인을 기다려요');
+  assert.strictEqual(I.STR.ko['read.act.head.work'].replace('{n}', '4'), '일하는 중 · 도구 4번'); assert.strictEqual(I.STR.ko['read.act.head.quiet'].replace('{t}', '4초'), '잠깐 조용해요 · 4초 전');
+  assert.ok(!/read\.act\.busy/.test(core), '머리에 「작업 중」을 쓰지 않는다');
+  assert.ok(core.includes("readActHead.setAttribute('role', 'button')") && core.includes('readActHead.tabIndex = 0') && /e\.key === 'Enter' \|\| e\.key === ' '/.test(core), '키보드로 누른다');
+  assert.ok(core.includes("setAttribute('aria-expanded', String(readActExpanded))"), 'aria-expanded 를 맞춘다');
+  assert.ok(/function readBuildReset\(\)[^}]*readActSetExpanded\(false\)/.test(core) && /readActOpen = false; readActSetExpanded\(false\)/.test(core), '턴이 바뀌거나 상자가 꺼지면 접는다(저장하지 않는다)');
+  assert.ok(core.includes("T('read.act.err', { n: ec })") && core.includes('readSumErrText(turn)'), '머리와 요약 줄에 오류 N');
+  assert.ok(/\.read-act:not\(\.is-open\) \.read-act-rows-host\{display:none\}/.test(css), '목록은 평소 접힌다');
+  assert.ok(/\.read-act-err\{color:var\(--mute\)/.test(css), '오류 글은 경고색이 아니다');
+});
 t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신호 연결이 있다(원문 검사)', () => {
   const core = srcText('renderer/renderer-core.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   assert.ok(!/readPeek|read-peek|read\.peek/.test(core + css + fs.readFileSync(path.join(APP_DIR, 'i18n.js'), 'utf8')), '미리보기 흔적이 없다');
@@ -81,7 +105,7 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(/function readRevealCheck\(hidden\)/.test(rv) && rv.includes("readRevealCheck(false);") && rv.includes("readRevealCheck(true); return;"), '답변 짜임은 렌더 끝에서만 판정한다(live-surface.md R21)');
   assert.ok(/if \(readRevealLastId !== readCurId\) \{[^\n]*return; \}/.test(rv), '작업 공간을 옮기거나 처음 그릴 때는 짜지 않는다');
   assert.ok(rv.includes("const verdict = Lib.revealVerdict(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now())") && rv.includes("if (verdict !== 'ok')"), '캔버스를 이 턴에 본 적이 없는 답변은 그대로 놓는다(턴으로 묶는다)');
-  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
+  assert.ok(rv.includes('readRevealPend = { key, h: seen.h, until: Date.now() + 4000 }') && rv.includes('if (readRevealTry(key, p.h, null)) readRevealPend = null;'), '노드가 늦게 생기는 답변은 4초까지 다시 찾는다');
   assert.ok(rv.includes("readRevealing.key === ik && readRevealing.node.parentNode === readList"), '짜이는 중에는 같은 답변 노드를 둔다');
   assert.ok(core.includes("if (!readBuildEl.hidden && !readActEl.hidden && document.visibilityState === 'visible') readRevealSeen = Lib.revealSeenStep(readRevealSeen, readCurId, Lib.readLastQKey(readItems), Date.now(), readBuildEl.offsetHeight);"), '캔버스가 보이는 동안 그 질문의 시간과 높이를 모은다');
   assert.ok(srcText('preload.js').includes("readDiag: (line) => ipcRenderer.send('read:diag'") && srcText('main/read-send.js').includes("ipcMain.on('read:diag'") && srcText('main/read-send.js').includes("'reveal.log'"), '짜임 판정을 reveal.log 에 남긴다');
@@ -91,4 +115,24 @@ t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신
   assert.ok(/\.read-reveal-grid,\.read-reveal-ol\{display:none\}/.test(css), '움직임을 줄이면 격자·윤곽 없음');
   for (const r of ['.read-reveal{position:relative;overflow:hidden;', '.read-reveal .rv-b{opacity:0}', '.read-reveal .rv-b.rv-in{animation:read-live-in ', '.read-reveal-ol.on{opacity:', '.read-reveal-grid.out{opacity:0}']) assert.ok(css.split('\n').some((l) => l.startsWith(r)), '짜임 모양 규칙이 있다(PR 62 에서 지워져 실제 앱에서 한 번에 놓였다): ' + r);
   for (const k of ['read.act.tools', 'read.act.quiet', 'read.act.long']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k, { n: 2, t: '5s' }), k + ' ' + lg);
+});
+t('revealWavePhase·revealHandoffScroll·revealGridBox: 캔버스 자리와 물결을 답변 격자가 이어받는다(R21)', () => {
+  assert.strictEqual(L.revealWavePhase(7000, 2800), 1400); assert.strictEqual(L.revealWavePhase(7000, 4100), 2900);
+  for (const [c, p] of [[NaN, 2800], [-1, 2800], [100, 0], [null, 2800], [100, NaN]]) assert.strictEqual(L.revealWavePhase(c, p), 0, '못 읽으면 0');
+  assert.deepStrictEqual(L.revealHandoffScroll(300, 340, 100, 900), { scrollTo: 140, residual: 0 }, '스크롤 한 번으로 맞춘다');
+  assert.deepStrictEqual(L.revealHandoffScroll(300, 340, 895, 900), { scrollTo: 900, residual: 35 }, '끝에 막히면 남는 차이를 돌려준다(답변 노드가 더 아래)');
+  assert.deepStrictEqual(L.revealHandoffScroll(300, 260, 10, 900), { scrollTo: 0, residual: -30 }, '위쪽에 막힘');
+  assert.deepStrictEqual(L.revealHandoffScroll(NaN, 260, 10, 900), { scrollTo: 10, residual: 0 });
+  assert.strictEqual(L.revealGridBox(40, 700, 40.4, 700.5), null, '같으면 손대지 않는다');
+  assert.deepStrictEqual(L.revealGridBox(24, 760, 60, 700), { left: -36, width: 760 });
+  assert.strictEqual(L.revealGridBox(24, 0, 60, 700), null);
+  const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8'); const core = srcText('renderer/renderer-core.js');
+  assert.ok(css.includes('.read-reveal-grid.hand{') && /\.read-reveal-grid\.hand\{[^}]*\.9px,transparent 1\.2px[^}]*background-size:8px 8px/.test(css) && /\.read-reveal-grid\.hand\{[^}]*var\(--box\)/.test(css), '격자 규격은 캔버스와 같다(8px 간격 .9px, 바탕 --box)');
+  assert.ok(css.includes('.read-build::before,.read-reveal-grid.hand::before{') && css.includes('.read-build::after,.read-reveal-grid.hand::after{'), '물결 규칙은 캔버스와 한 곳을 쓴다');
+  assert.ok(css.includes('.read-reveal-grid.hand.out{opacity:.3}') && css.includes('animation-play-state:paused'), 'G 에 바깥 격자를 흐리고 물결을 멈춘다');
+  assert.ok(core.includes('readBuildEl.getAnimations({ subtree: true })') && core.includes('Lib.revealHandoffScroll(') && core.includes('Lib.revealGridBox('), '캔버스 자리·물결 시점을 잰다');
+  const rd = srcText('renderer/renderer-read.js'); const iSnap = rd.indexOf('readRevealSnapNow = readRevealSnap();'); const iAct = rd.indexOf('readActRender(false); // 활동 상자를 보일지');
+  assert.ok(iSnap > 0 && iAct > iSnap, '상자를 숨기기(readActRender) 전에 캔버스를 잰다');
+  assert.ok(core.includes('readRevealTry(key, p.h, null)') && !/readRevealPend = \{[^}]*snap/.test(core), '노드를 기다렸다 다시 찾을 때는 잰 값을 쓰지 않는다(오래된 자리·물결 시점)');
+  assert.ok(/n\.style\.height = ''; n\.style\.transition = ''; n\.style\.transform = ''/.test(core) || (core.includes("n.style.transform = ''")), '짜임이 끊기면 transform 을 걷는다');
 });

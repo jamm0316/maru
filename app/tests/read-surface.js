@@ -1650,7 +1650,7 @@ t('활동 상자: 마지막 항목이 답변이어도 작업 중이면 보인다
   assert.ok(/busy && !boxOn \? T\('read\.busy'\)/.test(src));
   const sn = src.slice(src.indexOf('function readSumNode()'), src.indexOf('function readActPoll()'));
   assert.ok(sn.includes('const kind = Lib.actSumKind(readItems[readItems.length - 1], readActLive());') && sn.includes("if (kind === 'turn') {") && sn.includes("if (kind === 'aborted' && readActAborted()) {") && !sn.includes('if (readActLastAssistant())'));
-  assert.ok(src.includes("readActOpen = false; if (was) readSumRefresh(); return; }"));
+  assert.ok(src.includes("readActOpen = false; readActSetExpanded(false); if (was) readSumRefresh(); return; }"));
   assert.ok(src.includes('const shown = readActEl.hidden; readActEl.hidden = false;') && src.includes('if (shown) readSumRefresh();'));
 });
 t('readIsNarrow: 1100px 이하만 좁다, 모르면 좁지 않다', () => {
