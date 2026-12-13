@@ -262,6 +262,7 @@ details p{padding:0 40px 22px 0;color:var(--text2);font-size:17px}
 /* one-line install */
 .install{margin:32px 0 0;scroll-margin-top:84px}
 .install-label{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--or-deep);margin-bottom:10px}
+.install-ver{margin-left:10px;padding:1px 7px;border:1px solid var(--line2);border-radius:999px;letter-spacing:.04em;text-transform:none;color:var(--ink)}
 .cmd{display:flex;align-items:stretch;min-width:0;max-width:100%;background:var(--d-bg);border:1px solid var(--d-line);border-radius:12px;color:var(--d-ink);box-shadow:0 18px 40px -22px rgba(0,0,0,.6);overflow:hidden}
 .cmd-pr{flex:none;padding:14px 0 14px 16px;color:var(--or);font-size:15px;line-height:1.5;user-select:none;-webkit-user-select:none}
 .cmd-text{flex:1;min-width:0;display:block;overflow-x:auto;white-space:nowrap;padding:14px 16px 14px 10px;font:400 15px/1.5 var(--mono);color:var(--d-ink)}
