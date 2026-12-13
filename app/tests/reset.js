@@ -171,6 +171,12 @@ t('resetLockTry: lib.sh 의 lock.d 와 같은 규칙(살아 있는 잠금은 못
   const oldEmpty = new Date(Date.now() - 2 * 60000); fs.utimesSync(lockDir, oldEmpty, oldEmpty);
   assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io }), { ok: true }, 'pid 없이 1분 넘은 빈 잠금은 넘겨받는다');
   assert.deepStrictEqual(L.resetLockTry({ lockDir: path.join(root, 'none', 'lock.d'), pid: 100, io }), { ok: false, reason: 'error' });
+  L.resetLockRelease({ lockDir, pid: 100, io });
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io: { ...io, writePid() { throw new Error('disk'); } } }), { ok: false, reason: 'error' });
+  assert.ok(!fs.existsSync(lockDir), 'pid 를 못 쓰면 빈 잠금을 남기지 않는다');
+  fs.mkdirSync(lockDir); fs.writeFileSync(path.join(lockDir, 'pid'), '4242\n'); let gone = 0;
+  assert.deepStrictEqual(L.resetLockTry({ lockDir, pid: 100, io: { ...io, ageMin(d) { if (!gone++) { fs.rmSync(d, { recursive: true }); throw new Error('ENOENT'); } return io.ageMin(d); } } }), { ok: true }, '나이를 보기 전에 풀린 잠금은 다시 시도해 얻는다');
+  L.resetLockRelease({ lockDir, pid: 100, io });
 });
 t('resetBlocksRestore: 초기화 이전 대화 기록의 세션은 이어 열지 않고 새로 시작한다', () => {
   const dec = [{ action: 'resume', sid: 'a' }, { action: 'resume', sid: 'b' }, { action: 'fresh', prev: 'c', note: 'old' }, { action: 'fresh', prev: null, reason: 'none' }, { action: 'resume', sid: 'd' }];
@@ -200,7 +206,7 @@ t('resetAllowed: 패키지 앱은 관리형 홈만, 개발 실행은 모두 임�
   assert.strictEqual(L.resetAllowed({ ...base, packaged: true, managed: true, root: '' }).reason, 'no-root');
 });
 t('resetAtText 와 resetBlocksReflect', () => {
-  assert.strictEqual(L.resetAtText(1781600123456), '1781600123\n');
+  assert.strictEqual(L.resetAtText(1781600123456), '1781600124\n'); assert.strictEqual(L.resetAtText(1781600123000), '1781600123\n');
   assert.strictEqual(L.resetBlocksReflect({ resetAtSec: 100, startedAtSec: 99 }), true);
   assert.strictEqual(L.resetBlocksReflect({ resetAtSec: 100, startedAtSec: 100 }), false);
   assert.strictEqual(L.resetBlocksReflect({ resetAtSec: 100, startedAtSec: 101 }), false);

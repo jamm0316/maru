@@ -94,6 +94,8 @@ housekeeping() {
 LOCK=$STATE/lock.d
 acquire_lock "$LOCK" 180 || { log "[$short] 잠금 실패 — 종료"; record_outcome reflect skip lock; exit 12; }
 trap 'housekeeping; rm -rf "$LOCK"' EXIT
+# 잠금을 기다리는 사이 앱이 「처음부터 다시 시작」 했을 수 있다: 잠금을 쥔 뒤 한 번 더 본다
+if reset_blocks "$tp"; then log "[$short] 잠금 대기 중 처음부터 다시 시작됨 — 회고하지 않음"; record_outcome reflect skip reset; exit 10; fi
 
 # 진행 상태: 이미 다이제스트한 transcript 줄 수
 LINES_FILE=$STATE/$sid.lines

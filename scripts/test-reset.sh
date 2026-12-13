@@ -43,6 +43,7 @@ rm -f "$STATE/reset-at"
 
 check "reflect.sh 훅·실행 모드가 reset_blocks 를 부른다" bash -c '[ "$(grep -c "reset_blocks" "$1")" -ge 2 ]' _ "$REPO/scripts/reflect.sh"
 check "dream.sh 의 놓친 세션 훑기가 reset_blocks 를 부른다" grep -q 'reset_blocks "\$f"' "$REPO/scripts/dream.sh"
+check "reflect.sh: 잠금을 쥔 뒤에 reset_blocks 를 한 번 더 본다" bash -c 'awk "/acquire_lock \"\\\$LOCK\"/{a=NR} /reset_blocks/{if(a&&NR>a)b=1} END{exit !b}" "$1/scripts/reflect.sh"' _ "$REPO"
 check "bash -n lib.sh reflect.sh dream.sh" bash -c 'bash -n "$1/scripts/lib.sh" && bash -n "$1/scripts/reflect.sh" && bash -n "$1/scripts/dream.sh"' _ "$REPO"
 
 # reflect.sh --run: 초기화 시각 이전 기록은 모델을 부르지 않고 10 으로 끝난다(claude 는 PATH 에 없어도 된다)

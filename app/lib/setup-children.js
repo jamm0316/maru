@@ -866,7 +866,7 @@ function resetRun(plan, io, after) {
 // 첫 만남 표시(metAt·dismissedAt)만 비운다. homeAt·connect·doneAt 은 남긴다(homeAt 을 비우면 홈을 다시 깔고 한 번 더 다시 시작한다)
 function resetSetupState(st) { const b = st || defaultSetupState(); return { ...b, metAt: null, dismissedAt: null }; }
 // 초기화 시각 파일(data/state/reset-at)의 내용: epoch 초 한 줄. scripts/lib.sh reset_blocks 가 읽는다
-function resetAtText(ms) { return Math.floor(ms / 1000) + '\n'; }
+function resetAtText(ms) { return Math.ceil(ms / 1000) + '\n'; } // 올림: 초기화 직전 같은 초에 만든 대화도 이전으로 친다
 // 회고가 이 대화를 건너뛰는가: 대화 기록이 초기화 시각보다 먼저 만들어졌으면 참(scripts/lib.sh reset_blocks 와 같은 판정)
 function resetBlocksReflect({ resetAtSec, startedAtSec }) {
   return Number.isFinite(resetAtSec) && resetAtSec > 0 && Number.isFinite(startedAtSec) && startedAtSec > 0 && startedAtSec < resetAtSec;
@@ -889,9 +889,13 @@ function resetBlocksRestore(decisions, entries, { resetAtSec, birthSecOf }) {
 // -> { ok: true } | { ok: false, reason: 'held'|'error' }
 function resetLockTry({ lockDir, pid, io }) {
   for (let pass = 0; pass < 5; pass++) {
-    try { io.mkdir(lockDir); io.writePid(lockDir, pid); return { ok: true }; } catch (e) { if (!(e && e.code === 'EEXIST')) return { ok: false, reason: 'error' }; }
+    let made = false;
+    try { io.mkdir(lockDir); made = true; io.writePid(lockDir, pid); return { ok: true }; } catch (e) {
+      if (made) { try { io.rmrf(lockDir); } catch { /* 무시 */ } return { ok: false, reason: 'error' }; } // pid 를 못 쓴 빈 잠금을 남기지 않는다
+      if (!(e && e.code === 'EEXIST')) return { ok: false, reason: 'error' };
+    }
     let opid = ''; try { opid = String(io.readPid(lockDir) || '').trim(); } catch { opid = ''; }
-    let age = 0; try { age = io.ageMin(lockDir); } catch { return { ok: false, reason: 'error' }; }
+    let age = 0; try { age = io.ageMin(lockDir); } catch { continue; } // 그 사이 풀렸으면 다시 시도(lib.sh 와 같게)
     let stale = false;
     if (age > 120) stale = true;
     else if (opid) stale = !/^\d+$/.test(opid) || !io.alive(Number(opid));

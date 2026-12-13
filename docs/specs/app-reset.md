@@ -11,7 +11,7 @@
 - R7. 회고 차단: `scripts/lib.sh` 의 `reset_blocks` 는 `data/state/reset-at` 이 있고 대화 기록 파일의 생성 시각이 그보다 이르면 참이다. `reflect.sh`(훅 모드·실행 모드)와 `dream.sh` 의 놓친 세션 훑기는 그런 기록을 회고하지 않는다. 시각 파일이 없거나 생성 시각을 알 수 없으면 막지 않는다. 초기화 전에 만든 대화 기록을 이어 쓰면 그 대화는 계속 회고하지 않는다.
 - R8. 막는 곳: 패키지 앱은 관리형 홈(`~/.maru`)에서만 한다. 개발 실행은 홈·`CLAUDE_CONFIG_DIR`·`MARU_APP_USERDATA` 가 모두 임시 폴더 아래일 때만 한다(`resetAllowed`). 개발 실행의 휴지통 위치는 `MARU_APP_TRASH`(절대 경로)로 바꾼다.
 - R9. 다시 시작한 뒤 옛 세션을 이어 열지 않는다. 앱이 켜질 때 `restoreDecisions`(app/main/workspaces.js)가 `decideRestore` 결과에서, 대화 기록(`<projects>/<slug>/<sid>.jsonl`)의 생성 시각이 `reset-at` 보다 이른 세션을 새로 시작으로 바꾼다(`resetBlocksRestore`). 「원래 세션 열기」 포인터(`prev`)도 같다. 작업 공간 목록·폴더·`workspaces.json` 은 건드리지 않는다. 생성 시각을 모르면 막지 않는다. 초기화 뒤에 만든 새 세션은 생성 시각이 `reset-at` 보다 늦어 평소처럼 이어 열린다.
-- R10. 기억 쓰기 잠금: 확인 뒤 `data/state/lock.d`(`scripts/lib.sh` 의 `acquire_lock` 과 같은 경로)를 얻어야 옮긴다. 오래된 잠금 규칙도 같다(2시간 넘음, pid 가 죽음, pid 없이 1분 넘은 빈 잠금은 넘겨받는다). 기다리지 않고 한 번만 시도한다. 얻지 못하면(`held`) 아무것도 옮기지 않고 「마루가 기억을 정리하는 중입니다」 안내창(`reset.locked.*`, 단추 「확인」)을 띄운다. 잠금은 옮기기와 `setup.json` 쓰기가 끝나면(성공·실패 모두) 푼다. 내 pid 가 아닌 잠금은 풀지 않는다(`resetLockTry`, `resetLockRelease`).
+- R10. 기억 쓰기 잠금: 확인 뒤 `data/state/lock.d`(`scripts/lib.sh` 의 `acquire_lock` 과 같은 경로)를 얻어야 옮긴다. 오래된 잠금 규칙도 같다(2시간 넘음, pid 가 죽음, pid 없이 1분 넘은 빈 잠금은 넘겨받는다). 기다리지 않고 한 번만 시도한다. 얻지 못하면(`held`) 아무것도 옮기지 않고 「마루가 기억을 정리하는 중입니다」 안내창(`reset.locked.*`, 단추 「확인」)을 띄운다. 잠금은 옮기기와 `setup.json` 쓰기가 끝나면(성공·실패 모두) 푼다. 내 pid 가 아닌 잠금은 풀지 않는다(`resetLockTry`, `resetLockRelease`). 회고(`reflect.sh`)는 잠금을 기다리는 사이 초기화될 수 있으므로 잠금을 쥔 뒤 `reset_blocks` 를 한 번 더 본다. 앱이 잠금 디렉터리를 만들고 pid 를 쓰지 못하면 그 빈 잠금을 지우고, 나이를 보기 전에 풀린 잠금은 다시 시도한다. `reset-at` 은 초 단위로 올림해 적는다.
 
 ## 흐름
 1. 메뉴 → 렌더러 `startReset` → `maru.resetStart()` → main `reset:start`.
