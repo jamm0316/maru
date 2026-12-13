@@ -467,6 +467,28 @@
   </div>
 </div>
 
+<!-- 모달: 위젯 만들기(widgets R16~R19). 요청 → 만들기 → 표본 데이터로 그린 미리보기 → 적용(확인 창) → 화면 빈자리에 펼침 -->
+<div class="backdrop" id="dlg-wgen" hidden>
+  <div class="dialog wide wgen" role="dialog" aria-modal="true" aria-labelledby="wgn-title" aria-describedby="wgn-under">
+    <h2 class="dlg-title serif" id="wgn-title"></h2>
+    <div class="hint" id="wgn-under"></div>
+    <div class="wgen-body">
+      <div class="wgen-ask">
+        <label class="field"><span class="lbl" id="wgn-label" for="wgn-text"></span>
+          <textarea id="wgn-text" rows="5" maxlength="1000" spellcheck="false" aria-describedby="wgn-count wgn-err"></textarea></label>
+        <div class="wgen-ask-row"><span class="hint" id="wgn-count"></span><button type="button" class="btn primary" id="wgn-make"></button></div>
+        <div class="sn-chips" id="wgn-chips" role="group"></div>
+        <button type="button" class="btn ghost wgen-restart" id="wgn-restart" hidden></button>
+      </div>
+      <div class="wgen-view" id="wgn-view" aria-live="polite"></div>
+    </div>
+    <div class="dlg-foot">
+      <div class="err" id="wgn-err" role="alert"></div>
+      <div class="dlg-foot-row"><span class="hint" id="wgn-note"></span><div class="btn-row"><button type="button" class="btn ghost" id="wgn-cancel" data-i18n="common.cancel">취소</button><button type="button" class="btn primary" id="wgn-apply" disabled></button></div></div>
+    </div>
+  </div>
+</div>
+
 <!-- 모달: 하위 세션 직접 열기(마루 작업 공간 아래). 폴더는 main 의 선택창으로만 고른다 -->
 <div class="backdrop" id="dlg-sub" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="sb-title" aria-describedby="sb-under">

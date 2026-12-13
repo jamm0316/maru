@@ -12,7 +12,7 @@ const WS = require('./workspaces');
 const SYS = require('./system');
 
 // 시험 전용(MARU_APP_UI=widgets·widgetsappr): 저장소의 예시 꾸러미를 설치된 것처럼(승인 기록 없이) 보이고 표본 데이터를 쓴다
-const FAKE = TEST_UI === 'widgets' || TEST_UI === 'widgetsappr';
+const FAKE = TEST_UI === 'widgets' || TEST_UI === 'widgetsappr' || TEST_UI === 'widgetgen'; // widgetgen: 위젯 만들기 창(모델 없이 예시 꾸러미로 답한다)
 const exampleDir = () => path.join(APP_DIR, '..', 'widgets');
 const dataDir = () => path.join(ROOT, 'data');
 const proposalsDir = () => path.join(dataDir(), 'widget-proposals');
@@ -42,7 +42,7 @@ const pkgDef = (dir, id, blobs) => L.parseWidgetManifest(blobs['widget.json'].to
 let installed = []; // [{ id, name, description, size, refresh, digest, def }]
 function scanInstalled() {
   if (FAKE) {
-    const ids = TEST_UI === 'widgetsappr' ? ['u-release-dday'] : ['u-release-dday', 'u-new-downloads'];
+    const ids = TEST_UI === 'widgetsappr' || TEST_UI === 'widgetgen' ? ['u-release-dday'] : ['u-release-dday', 'u-new-downloads'];
     return ids.map((id) => { const r = L.readWidgetPackage(path.join(exampleDir(), id)); if (r.error) return null; const def = pkgDef(null, id, r.blobs); return def && { id, name: def.name, description: def.description, size: def.size, refresh: def.refresh, digest: L.widgetDigest(r.blobs), def }; }).filter(Boolean);
   }
   if (!ROOT) return [];
@@ -85,7 +85,10 @@ async function checkProposal(id) { // 캐시 없이 새로 검사
 }
 const sigOf = (dir) => { try { return fs.readdirSync(dir).sort().map((n) => { const st = fs.lstatSync(path.join(dir, n)); return n + ':' + st.size + ':' + st.mtimeMs; }).join('|'); } catch { return ''; } };
 const FAKE_PENDING = () => { const r = L.readWidgetPackage(path.join(exampleDir(), 'u-new-downloads')); const def = !r.error && pkgDef(null, 'u-new-downloads', r.blobs); return def ? [{ kind: 'widget', slug: def.id, name: def.name, description: def.description, state: 'ok', digest: L.widgetDigest(r.blobs) }] : []; };
-function approvals() { return FAKE ? (TEST_UI === 'widgetsappr' ? FAKE_PENDING() : []) : pending.map((x) => { const o = { ...x }; delete o.sig; return o; }); }
+let fakeGen = false; // 시험 화면 widgetgen: 만들기를 누른 뒤에만 예시 제안이 「초안」으로 있다
+const drafts = new Set(); // 위젯 만들기 창이 만든 제안 id: 승인함에 올리지 않는다(창을 닫으면 휴지 폴더로, 앱이 그사이 꺼지면 다음 실행부터 승인함에 보인다)
+function approvals() { return FAKE ? (TEST_UI === 'widgetsappr' ? FAKE_PENDING() : []) : pending.filter((x) => !drafts.has(x.slug)).map((x) => { const o = { ...x }; delete o.sig; return o; }); }
+const pendingAll = () => (FAKE ? (TEST_UI === 'widgetgen' ? (fakeGen ? FAKE_PENDING() : []) : approvals()) : pending); // 상세·미리보기 프레임이 찾는 목록(초안 포함)
 async function refreshWidgets() {
   if (FAKE) { if (!installed.length) installed = scanInstalled(); return; }
   if (!ROOT) return;
@@ -102,6 +105,7 @@ async function refreshWidgets() {
     next.push({ kind: 'widget', slug: id, name: def ? def.name : id, description: def ? def.description : '', state: !c ? 'unknown' : c.ok && def ? 'ok' : 'invalid', digest: c && c.ok && def ? c.digest : '', sig });
   }
   for (const k of [...checks.keys()]) if (!ids.includes(k)) checks.delete(k);
+  for (const k of [...drafts]) if (!ids.includes(k)) drafts.delete(k);
   pending = next;
 }
 
@@ -146,7 +150,7 @@ async function handleWidgetFrame(request) {
     const r = L.readWidgetPackage(path.join(FAKE ? exampleDir() : installedDir(), k.id)); if (r.error || L.widgetDigest(r.blobs) !== w.digest) return new Response('', { status: 404 });
     blobs = r.blobs;
   } else {
-    const p = FAKE ? approvals().find((x) => x.slug === k.id) : pending.find((x) => x.slug === k.id && x.state === 'ok');
+    const p = FAKE ? pendingAll().find((x) => x.slug === k.id) : pending.find((x) => x.slug === k.id && x.state === 'ok');
     if (!p) return new Response('', { status: 404 });
     const r = L.readWidgetPackage(path.join(FAKE ? exampleDir() : proposalsDir(), k.id)); if (r.error || L.widgetDigest(r.blobs) !== p.digest) return new Response('', { status: 404 });
     blobs = r.blobs;
@@ -162,9 +166,8 @@ ipcMain.handle('widgets:data', (e, id, force) => {
   const w = installed.find((x) => x.id === id); const r = widgetData(id, force === true);
   return r && { data: r.data, options: w.def.options, at: r.at };
 });
-ipcMain.handle('widgets:detail', (e, id) => {
-  if (!SYS.fromMain(e) || !L.validWidgetId(id)) return null;
-  const p = approvals().find((x) => x.slug === id); if (!p) return null;
+function detailOf(id) {
+  const p = pendingAll().find((x) => x.slug === id); if (!p) return null;
   const r = L.readWidgetPackage(path.join(FAKE ? exampleDir() : proposalsDir(), id));
   const same = !r.error && (FAKE || L.widgetDigest(r.blobs) === p.digest); // 출처 목록은 digest 를 만든 바이트와 같은 바이트로만 보인다
   const def = same && pkgDef(null, id, r.blobs);
@@ -176,7 +179,8 @@ ipcMain.handle('widgets:detail', (e, id) => {
     sample: def ? def.sample : {}, options: def ? def.options : {},
     frame: p.state === 'ok' && def ? L.widgetFrameUrl(id, p.digest, true) : '',
   };
-});
+}
+ipcMain.handle('widgets:detail', (e, id) => (SYS.fromMain(e) && L.validWidgetId(id) ? detailOf(id) : null));
 let acting = false;
 async function act(e, fn) {
   if (!SYS.fromMain(e) || FAKE) return { ok: false, reason: 'invalid' };
@@ -189,7 +193,7 @@ const trashMove = (src, base, id) => { try { fs.mkdirSync(base, { recursive: tru
 // shownDigest: 사용자가 미리 본 제안의 digest. 새 검사와 같고, 확인 창에서 출처를 보고 「설치」를 누를 때만 설치하며, 승인은 그 digest 에 묶인다
 // @MX:ANCHOR [widget-approve] 출처 허가를 확인 창에서 받고 승인 digest 를 기록한다
 // @MX:SPEC docs/specs/widgets.md
-ipcMain.handle('widgets:install', (e, id, shownDigest) => act(e, async () => {
+ipcMain.handle('widgets:install', (e, id, shownDigest) => (TEST_UI === 'widgetgen' && fakeGen && id === 'u-new-downloads' && SYS.fromMain(e) ? fakeInstall(id) : act(e, async () => {
   if (!L.validWidgetId(id) || typeof shownDigest !== 'string' || !/^[0-9a-f]{64}$/.test(shownDigest)) return { ok: false, reason: 'invalid' };
   if (!pending.some((x) => x.slug === id)) return { ok: false, reason: 'invalid' };
   if (installed.length >= L.WIDGET_MAX) return { ok: false, reason: 'full' };
@@ -206,9 +210,14 @@ ipcMain.handle('widgets:install', (e, id, shownDigest) => act(e, async () => {
   if (!ins.ok) return ins;
   const ap = loadApprovals(); ap[id] = { digest: c.digest, at: Date.now() };
   if (!saveApprovals(ap)) { trashMove(path.join(installedDir(), id), installedTrash(), id); return { ok: false, reason: 'store' }; }
-  trashMove(dir, proposalTrash(), id);
+  trashMove(dir, proposalTrash(), id); drafts.delete(id);
   return { ok: true, name: def.name };
-}));
+})));
+function fakeInstall(id) { // 시험 화면 widgetgen: 확인 창·파일 없이 예시를 설치된 것처럼 붙인다
+  const r = L.readWidgetPackage(path.join(exampleDir(), id)); const def = !r.error && pkgDef(null, id, r.blobs); if (!def) return { ok: false, reason: 'invalid' };
+  fakeGen = false; installed.push({ id, name: def.name, description: def.description, size: def.size, refresh: def.refresh, digest: L.widgetDigest(r.blobs), def });
+  WS.sendToRenderer('widgets:changed'); return { ok: true, name: def.name };
+}
 ipcMain.handle('widgets:reject', (e, id) => act(e, async () => {
   const p = L.validWidgetId(id) && pending.find((x) => x.slug === id); if (!p) return { ok: false, reason: 'invalid' };
   if (!(await confirmBox(WS.tr('dlg.reject.title', { name: p.name }), WS.tr('uw.dlg.reject.detail'), WS.tr('inbox.act.reject')))) return { ok: false, reason: 'cancel' };
@@ -221,4 +230,85 @@ ipcMain.handle('widgets:remove', (e, id) => act(e, async () => {
   const ap = loadApprovals(); delete ap[id]; saveApprovals(ap); dataCache.delete(id);
   return { ok: true };
 }));
+// ---- 위젯 만들기 창(widgets R16~R19): 요청 → 화면 없는 모델(도구 없음)이 꾸러미 글을 낸다 → 앱이 초안 폴더에 쓰고 검사 → 창에 미리보기 ----
+// @MX:WARN 아래 claude -p 에 도구를 주지 않는다(--tools ""). 모델은 두 블록의 글만 내고, 파일은 앱이 정한 초안 폴더에만 쓴다
+// @MX:REASON 요청 글은 사용자가 쓴 것이지만 붙여 넣은 글이 섞일 수 있다. 도구를 주면 그 글이 파일·명령을 시킬 수 있다
+const GEN_TIMEOUT_MS = 240000;
+const GEN_OUT_MAX = 160 * 1024;
+const GEN_TRIES = 2; // 검사에 걸리면 까닭을 주고 한 번 더 쓰게 한다
+let genBusy = false; let genChild = null; let genCancel = false;
+function runGenModel(bin, prompt) {
+  return new Promise((resolve) => {
+    let out = ''; let done = false; let child = null;
+    const fin = (code) => { if (done) return; done = true; clearTimeout(timer); genChild = null; try { child && child.exitCode === null && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ } resolve({ code, out }); };
+    const timer = setTimeout(() => fin(-1), GEN_TIMEOUT_MS);
+    try {
+      const work = path.join(require('os').homedir(), '.maru-work'); // 저장소 밖 빈 폴더: 마루 저장소의 CLAUDE.md 를 싣지 않는다
+      fs.mkdirSync(work, { recursive: true, mode: 0o700 });
+      child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+        { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
+      genChild = child;
+      child.stdout.on('data', (d) => { if (out.length < GEN_OUT_MAX) out += d.toString('utf8'); });
+      child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
+      child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
+      child.stdin.end(prompt);
+    } catch { fin(-2); }
+  });
+}
+function draftTexts(id) { const r = L.readWidgetPackage(path.join(proposalsDir(), id)); return r.error ? null : { json: r.blobs['widget.json'].toString('utf8'), html: r.blobs['index.html'].toString('utf8') }; }
+function writeDraft(id, pkg) {
+  const dir = path.join(proposalsDir(), id);
+  try {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const st = fs.lstatSync(dir); if (!st.isDirectory() || st.isSymbolicLink()) return false;
+    for (const [n, t] of [['widget.json', pkg.json], ['index.html', pkg.html]]) { const f = path.join(dir, n); try { fs.unlinkSync(f); } catch { /* 없음 */ } fs.writeFileSync(f, t, { mode: 0o600, flag: 'wx' }); } // wx: 그사이 놓인 링크를 따라 쓰지 않는다
+    return true;
+  } catch { return false; }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// text: 요청(1~1000자). draftId: 고칠 초안(이 창이 만든 것만). -> { ok, detail } | { ok:false, reason }
+ipcMain.handle('widgets:gen', async (e, text, draftId) => {
+  if (!SYS.fromMain(e) || typeof text !== 'string') return { ok: false, reason: 'invalid' };
+  const req = text.trim(); if (!req || req.length > L.WIDGET_GEN_REQ_MAX) return { ok: false, reason: 'long' };
+  if (genBusy) return { ok: false, reason: 'busy' };
+  if (TEST_UI === 'widgetgen') { genBusy = true; try { await sleep(900); fakeGen = true; return { ok: true, detail: detailOf('u-new-downloads') }; } finally { genBusy = false; } }
+  if (FAKE || !ROOT) return { ok: false, reason: 'invalid' };
+  if (draftId != null && !(L.validWidgetId(draftId) && drafts.has(draftId))) return { ok: false, reason: 'invalid' };
+  if (installed.length >= L.WIDGET_MAX) return { ok: false, reason: 'full' };
+  genBusy = true; genCancel = false;
+  try {
+    const bin = await SYS.resolveClaude(); if (!bin) return { ok: false, reason: 'claude' };
+    const ins = L.readRegular(path.join(ROOT, 'prompts', 'widget-gen.md'), 64 * 1024, false); if (!ins || ins.truncated) return { ok: false, reason: 'run' };
+    let prev = draftId ? draftTexts(draftId) : null; let errs = []; let id = draftId || null; let wrote = false;
+    for (let i = 0; i < GEN_TRIES; i++) {
+      const r = await runGenModel(bin, L.buildWidgetGenPrompt(ins.text, req, prev, errs, WS.curLang()));
+      if (genCancel) return { ok: false, reason: 'cancel' };
+      if (r.code !== 0) return { ok: false, reason: r.code === -1 ? 'timeout' : 'run' };
+      const first = L.parseWidgetGenOutput(r.out, 'u-tmp');
+      if (!first) { errs = [WS.tr('uw.gen.model.format')]; continue; }
+      if (!id) { const taken = new Set([...idDirs(proposalsDir()), ...idDirs(installedDir()), ...installed.map((w) => w.id)]); id = L.widgetGenId(first.name, taken, Date.now()); }
+      const pkg = L.parseWidgetGenOutput(r.out, id);
+      if (!writeDraft(id, pkg)) return { ok: false, reason: 'store' };
+      drafts.add(id); wrote = true;
+      const c = await checkProposal(id); checks.delete(id); // refreshWidgets 가 다시 검사해 pending 에 digest 를 싣는다
+      if (genCancel || (c && c.ok)) break;
+      errs = c ? c.errors : []; prev = { json: pkg.json, html: pkg.html };
+      if (!c) break;
+    }
+    if (genCancel) { if (!draftId && id && drafts.has(id)) { drafts.delete(id); checks.delete(id); trashMove(path.join(proposalsDir(), id), proposalTrash(), id); } return { ok: false, reason: 'cancel' }; } // 검사 중에 멈췄으면 이번에 새로 만든 초안을 치운다
+    if (!wrote) return { ok: false, reason: 'format' };
+    await refreshWidgets();
+    const d = detailOf(id); return d ? { ok: true, detail: d } : { ok: false, reason: 'run' };
+  } finally { genBusy = false; genCancel = false; }
+});
+ipcMain.handle('widgets:gen-cancel', (e) => { if (!SYS.fromMain(e)) return false; if (genBusy) { genCancel = true; try { genChild && genChild.kill('SIGKILL'); } catch { /* 끝남 */ } } return true; });
+// 창을 닫거나 처음부터 다시 만들 때: 그 창이 만든 초안만 휴지 폴더로 옮긴다(확인 창 없음, 영구 삭제 아님)
+ipcMain.handle('widgets:gen-discard', (e, id) => {
+  if (!SYS.fromMain(e) || !L.validWidgetId(id)) return false;
+  if (TEST_UI === 'widgetgen') { fakeGen = false; return true; }
+  if (!drafts.has(id)) return false;
+  drafts.delete(id); checks.delete(id);
+  const ok = trashMove(path.join(proposalsDir(), id), proposalTrash(), id);
+  refreshWidgets().catch(() => {}); return ok;
+});
 if (PERSIST || FAKE) { refreshWidgets(); setInterval(() => { refreshWidgets().catch(() => {}); }, 5000).unref(); }

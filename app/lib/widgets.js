@@ -226,7 +226,48 @@ function readWidgetSources(def, ctx) {
   return out;
 }
 
+// ---- 위젯 만들기 창(widgets R16~R19): 화면 없는 모델(도구 없음)이 낸 글에서 꾸러미 두 파일을 뽑는다 ----
+const WIDGET_GEN_REQ_MAX = 1000; // 사용자 요청 글자 상한
+// 모델에게 줄 글: 지시문 + 요청(+ 고칠 때 지금 꾸러미와 검사 결과). 요청·꾸러미 글은 데이터 블록에 넣고 블록을 닫는 글자는 바꾼다
+// @MX:ANCHOR [widget-gen-prompt] 위젯 만들기 창의 모델 입력
+// @MX:SPEC docs/specs/widgets.md
+function buildWidgetGenPrompt(instructions, req, prev, errors, lang) {
+  const esc = (s) => String(s || '').replace(/<\/(request|current|errors)/gi, '<\\/$1');
+  let out = `${String(instructions || '').trim()}\n\n<lang>${lang === 'en' ? 'en' : 'ko'}</lang>\n\n<request>\n${esc(req).slice(0, WIDGET_GEN_REQ_MAX * 2)}\n</request>\n`;
+  if (prev && typeof prev.json === 'string' && typeof prev.html === 'string') out += `\n<current>\n<widget-json>\n${esc(prev.json)}\n</widget-json>\n<widget-html>\n${esc(prev.html)}\n</widget-html>\n</current>\n`;
+  if (Array.isArray(errors) && errors.length) out += `\n<errors>\n${esc(errors.slice(0, 20).map((e) => '- ' + String(e).slice(0, 200)).join('\n'))}\n</errors>\n`;
+  return out;
+}
+// 모델 출력 → { json, html, name } 또는 null. id 는 앱이 정한다(모델이 쓴 id 를 덮는다). 블록이 하나라도 없거나 상한을 넘으면 null
+// @MX:ANCHOR [widget-gen-parse] 모델 출력에서 꾸러미 두 파일을 뽑는다
+// @MX:SPEC docs/specs/widgets.md
+function parseWidgetGenOutput(text, id) {
+  if (typeof text !== 'string' || !validWidgetId(id)) return null;
+  const pick = (tag) => { const m = text.match(new RegExp(`<${tag}>\\s*\\n([\\s\\S]*?)\\n\\s*</${tag}>`)); return m ? m[1].replace(/^```[a-z]*\n|\n```$/g, '') : null; };
+  const j = pick('widget-json'); const h = pick('widget-html');
+  if (j == null || h == null || !h.trim()) return null;
+  let o; try { o = JSON.parse(j); } catch { return null; }
+  if (!plainObj(o)) return null;
+  o.id = id; o.v = 1;
+  const json = JSON.stringify(o, null, 2) + '\n'; const html = h.replace(/\s*$/, '\n');
+  const bl = (s) => new TextEncoder().encode(s).length;
+  if (bl(json) > WIDGET_FILE_MAX['widget.json'] || bl(html) > WIDGET_FILE_MAX['index.html']) return null;
+  return { json, html, name: typeof o.name === 'string' ? o.name.slice(0, 40) : '' };
+}
+// 새 위젯 id: 이름에서 영문·숫자만 따고, 없으면 u-w-<시각>. taken 에 있으면 끝에 -2, -3 …
+function widgetGenId(name, taken, now) {
+  const has = (x) => taken && (taken instanceof Set ? taken.has(x) : taken.includes(x));
+  const words = String(name || '').toLowerCase().match(/[a-z0-9]+/g) || [];
+  let base = 'u-' + (words.length ? words.join('-') : 'w-' + Number(now || Date.now()).toString(36));
+  if (base.length > 34) base = base.slice(0, 34).replace(/-+$/, '');
+  if (!validWidgetId(base)) base = 'u-w-' + Number(now || Date.now()).toString(36);
+  if (!has(base)) return base;
+  for (let i = 2; i < 100; i++) if (!has(base + '-' + i)) return base + '-' + i;
+  return 'u-w-' + Number(now || Date.now()).toString(36);
+}
+
 const api = {
+  WIDGET_GEN_REQ_MAX, buildWidgetGenPrompt, parseWidgetGenOutput, widgetGenId,
   WIDGET_ID_RE, WIDGET_FILES, WIDGET_FILE_MAX, WIDGET_SIZES, WIDGET_MARU_KEYS, WIDGET_THEME_TOKENS, WIDGET_FRAME_CSP, WIDGET_FORCE_MS, WIDGET_MAX, WIDGET_REFRESH_MIN,
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources,
