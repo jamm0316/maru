@@ -63,4 +63,27 @@ function main() {
   process.stdout.write('만들었습니다: ' + path.join(dir, 'SHA256SUMS') + ', ' + path.join(dir, 'SHA256SUMS.sig') + '\n');
 }
 
-main();
+// 예전 하위 명령(keygen, sign)도 함수로 남긴다. updater.test.js 가 이 둘로 시험용 키를 만든다.
+function keygen(privPath) {
+  if (!privPath) throw new Error('개인키 경로가 필요함');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  // wx: 이미 있으면 실패(덮어쓰기 거부), 0600
+  fs.writeFileSync(privPath, privateKey.export({ type: 'pkcs8', format: 'pem' }), { flag: 'wx', mode: 0o600 });
+  return publicKey.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64');
+}
+
+function sign(privPath, sumsPath, outPath) {
+  if (!privPath || !sumsPath) throw new Error('개인키와 SHA256SUMS 경로가 필요함');
+  const st = fs.statSync(privPath);
+  if (st.mode & 0o077) throw new Error('개인키 권한이 너무 넓음(chmod 600 필요)');
+  const key = crypto.createPrivateKey(fs.readFileSync(privPath));
+  if (key.asymmetricKeyType !== 'ed25519') throw new Error('Ed25519 키가 아님');
+  const sig = crypto.sign(null, fs.readFileSync(sumsPath), key).toString('base64');
+  const out = outPath || sumsPath + '.sig';
+  fs.writeFileSync(out, sig + '\n');
+  return out;
+}
+
+module.exports = { keygen, sign };
+
+if (require.main === module) main();
