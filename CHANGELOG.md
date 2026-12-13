@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- The "New workspace" button, menu item and window are now called "New chat". The feature is the same: it opens a new session.
+
 ## [1.6.2] - 2026-12-13
 
 ### Added
