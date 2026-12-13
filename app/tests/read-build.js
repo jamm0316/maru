@@ -64,6 +64,30 @@ t('buildStage: 숨김 0, 오래 1, 조용 2, 아주 오래 3', () => {
   assert.strictEqual(L.buildStage(p({ long: true, quiet: true }), false), 2); assert.strictEqual(L.buildStage(p({ quiet: true, quietLong: true }), false), 3);
   assert.strictEqual(L.buildStage(p({ quietLong: true }), true), 0); assert.strictEqual(L.buildStage(null, false), 0);
 });
+t('actHead: 확인 대기 > 오래 걸림 > 조용함 > 일하는 중 > 생각하는 중', () => {
+  const ph = (o) => ({ long: false, quiet: false, quietLong: false, quietSec: 0, ...o });
+  assert.strictEqual(L.actHead({ ph: ph({}), n: 0 }).kind, 'think');
+  assert.deepStrictEqual(L.actHead({ ph: ph({}), n: 3 }), { kind: 'work', n: 3, sec: 0 });
+  assert.deepStrictEqual(L.actHead({ ph: ph({ quiet: true, quietSec: 20 }), n: 3 }), { kind: 'quiet', n: 3, sec: 20 });
+  assert.strictEqual(L.actHead({ ph: ph({ quiet: true, quietLong: true, quietSec: 130 }), n: 3 }).kind, 'long');
+  assert.strictEqual(L.actHead({ wait: true, ph: ph({ quiet: true }), n: 3 }).kind, 'wait');
+  assert.strictEqual(L.actHead(null).kind, 'think');
+  assert.strictEqual(L.actErrCount([{ err: true }, { done: true }, null, { err: 1 }]), 2); assert.strictEqual(L.actErrCount(undefined), 0);
+});
+t('활동 상자 머리(C안): 문구 키 한영 짝·머리 누르기·aria-expanded·턴이 바뀌면 접힘·오류 N(원문 검사)', () => {
+  const core = srcText('renderer/renderer-core.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
+  for (const k of ['think', 'work', 'quiet', 'wait']) for (const lg of ['ko', 'en']) assert.ok(I.STR[lg]['read.act.head.' + k], k + ' ' + lg);
+  for (const k of ['read.act.err', 'read.act.steps', 'read.act.steps.close']) for (const lg of ['ko', 'en']) assert.ok(I.STR[lg][k], k + ' ' + lg);
+  assert.strictEqual(I.STR.ko['read.act.head.think'], '생각하는 중'); assert.strictEqual(I.STR.ko['read.act.head.wait'], '확인을 기다려요');
+  assert.strictEqual(I.STR.ko['read.act.head.work'].replace('{n}', '4'), '일하는 중 · 도구 4번'); assert.strictEqual(I.STR.ko['read.act.head.quiet'].replace('{t}', '4초'), '잠깐 조용해요 · 4초 전');
+  assert.ok(!/read\.act\.busy/.test(core), '머리에 「작업 중」을 쓰지 않는다');
+  assert.ok(core.includes("readActHead.setAttribute('role', 'button')") && core.includes('readActHead.tabIndex = 0') && /e\.key === 'Enter' \|\| e\.key === ' '/.test(core), '키보드로 누른다');
+  assert.ok(core.includes("setAttribute('aria-expanded', String(readActExpanded))"), 'aria-expanded 를 맞춘다');
+  assert.ok(/function readBuildReset\(\)[^}]*readActSetExpanded\(false\)/.test(core) && /readActOpen = false; readActSetExpanded\(false\)/.test(core), '턴이 바뀌거나 상자가 꺼지면 접는다(저장하지 않는다)');
+  assert.ok(core.includes("T('read.act.err', { n: ec })") && core.includes('readSumErrText(turn)'), '머리와 요약 줄에 오류 N');
+  assert.ok(/\.read-act:not\(\.is-open\) \.read-act-rows-host\{display:none\}/.test(css), '목록은 평소 접힌다');
+  assert.ok(/\.read-act-err\{color:var\(--mute\)/.test(css), '오류 글은 경고색이 아니다');
+});
 t('작업 중 칸: 터미널 미리보기를 그리지 않고 조립 골격·신호 연결이 있다(원문 검사)', () => {
   const core = srcText('renderer/renderer-core.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   assert.ok(!/readPeek|read-peek|read\.peek/.test(core + css + fs.readFileSync(path.join(APP_DIR, 'i18n.js'), 'utf8')), '미리보기 흔적이 없다');

@@ -1400,8 +1400,15 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-act-head{display:flex;justify-content:flex-start;align-items:center;gap:8px;min-width:0}
 .read-act-head::before{content:"";flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--line2);border-top-color:var(--ink);animation:sbspin .9s linear infinite}
 .read-act-t{color:var(--soft);font-weight:500}
-.read-act-el{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.read-act-el:not(:empty)::before{content:"·";margin-right:8px;color:var(--line2)}
+.read-act-head{cursor:pointer;border-radius:4px}
+.read-act-head:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.read-act-err{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.read-act-err:empty,.read-act-steps:empty{display:none}
+.read-act-steps{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--mute);font-size:12px;white-space:nowrap}
+.read-act-steps::before{content:"";width:5px;height:5px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.read-act.is-open .read-act-steps::before{transform:rotate(45deg)}
+.read-act-head:hover .read-act-steps{color:var(--soft)}
+.read-act:not(.is-open) .read-act-rows-host{display:none}
 .read-act-rows-host{margin-left:5px;padding-left:15px;border-left:1px solid var(--line);min-width:0}
 .read-act-rows-host:empty{display:none}
 .read-act-list{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -1426,10 +1433,6 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-act-row.is-err .read-act-s{color:var(--ink)}
 .read-act-sumd .read-act-s{white-space:normal;overflow-wrap:anywhere}
 .read-act-ms{color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;opacity:.75}
-.read-act-n,.read-act-quiet{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
-.read-act-n:not(:empty)::before,.read-act-quiet:not(:empty)::before{content:"·";margin-right:8px;color:var(--line2)}
-.read-act-long{margin:0;font-size:12px;color:var(--soft)}
-.read-act-long[hidden]{display:none}
 /* 조립 골격: 터미널 글 대신 화면이 한 칸씩 짜이는 모양. 신호가 올 때만 블록이 놓인다(색은 바탕 사다리만) */
 .read-build{position:relative;height:160px;margin:6px 0 2px;border-radius:8px;overflow:hidden;background-color:var(--box);background-image:radial-gradient(circle,var(--line2) .9px,transparent 1.2px);background-size:8px 8px;background-position:4px 4px;transition:opacity 400ms ease}
 .read-build[hidden]{display:none}
