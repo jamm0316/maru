@@ -1289,8 +1289,6 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-clear:focus{outline:none}
 .read-clear:focus-visible{box-shadow:0 0 0 1px var(--mute)}
 .read-clear[aria-disabled="true"]{opacity:.5;cursor:default}
-.btn.danger{background:transparent;border-color:var(--neg);color:var(--neg)}
-.btn.danger:hover:not(:disabled){background:var(--box2);border-color:var(--neg)}
 .read-git:not([hidden]) + .read-model-w{margin-left:0}
 .read-model{display:inline-flex;align-items:center;gap:3px;min-height:20px;margin:-1px 0;padding:0 4px;border:0;border-radius:6px;background:transparent;color:var(--mute);font:inherit;font-size:12px;line-height:1.5;white-space:nowrap;cursor:pointer}
 .read-model:hover:not(:disabled),.read-model[aria-expanded="true"]{color:var(--ink);background:var(--box2)}

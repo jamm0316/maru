@@ -149,7 +149,7 @@ t('사용자 메뉴: 묶음 순서와 승인함 줄, 처음부터 다시 시작 
   const rd = srcText('renderer/renderer.js');
   const a = rd.indexOf('function buildMenu()'); const b = rd.indexOf('function openMenu()');
   const m = rd.slice(a, b);
-  const order = ["T('menu.finishSetup')", "T('menu.rename')", "T('menu.language')", "T('menu.theme')", "'menu.rail.close'", "T('wg.reset')", "'menu.start.off'", '기능 소개 팀', "T('menu.settings')", "T('menu.mcp')", "T('menu.inbox')", "T('menu.upgrade')", "T('menu.version'"];
+  const order = ["T('menu.finishSetup')", "T('menu.rename')", "T('menu.language')", "T('menu.theme')", "'menu.rail.close'", "T('wg.reset')", "'menu.start.off'", "T('menu.tips')", "T('menu.settings')", "T('menu.mcp')", "T('menu.inbox')", "T('menu.upgrade')", "T('menu.version'"];
   let at = -1;
   for (const k of order) { const i = m.indexOf(k); assert.ok(i > at, k + ' 가 앞 항목 뒤에 있어야 한다'); at = i; }
   assert.ok(!m.includes('menu.reset') && !m.includes('startReset'));
