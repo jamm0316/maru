@@ -779,6 +779,11 @@ function firstMeetingBanner({ memories, probe, state, profile }) {
   const st = state || defaultSetupState();
   return !st.metAt && !st.dismissedAt;
 }
+// 새 사용자인가(직군별 예시용, reading-view R54): 기억 폴더가 없거나, 읽었고 기억 파일 0개이고 건너뛴 파일 0개. 읽지 못한 것은 새 사용자로 보지 않는다
+function memoryFresh({ memories, probe }) {
+  if (probe === 'missing') return true;
+  return probe === 'ok' && !!memories && Array.isArray(memories.items) && memories.items.length === 0 && (memories.skipped | 0) === 0;
+}
 
 // ======== 하위 세션: 마루가 다른 폴더의 세션을 열어 일을 맡긴다 ========
 // 요청 파일(<ROOT>/data/state/app/requests/<epoch-ms>-<8hex>.json)은 신뢰하지 않는 입력이다. 인증(mac)·판정·동의·예산·프롬프트 전달·보고 표시를 순수 함수(+주입한 fs)로 둔다.
@@ -1392,7 +1397,7 @@ const api = {
   syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, probeMemoryDir, defaultSetupState,
   validateSetupState, parseSetupState, loadSetupState, saveSetupState, deriveSetupState, mergeProfile, setupStage, setupUnfinished, PREREQ_IDS, childPath,
   findInPath, modelPrereqs, prereqsReady, nvmVersionDirs, claudeCandidates, CLAUDE_PROBE_CMD, parseClaudeProbe, SETUP_INSTALL_CMD, SETUP_KINDS, setupCommand,
-  buildSetupScript, firstMeetingBanner, CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, cleanPromptText,
+  buildSetupScript, firstMeetingBanner, memoryFresh,CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, cleanPromptText,
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,

@@ -827,13 +827,13 @@ ipcMain.handle('setup:connect-later', (e) => (SYS.fromMain(e) && !SETUP_FAKE && 
 ipcMain.handle('setup:finish', (e) => (SYS.fromMain(e) && !SETUP_FAKE && ROOT && MANAGED && S.setupState ? { ok: S.setupState.doneAt ? true : saveSetup({ doneAt: nowIso() }) } : { ok: false }));
 // 첫 만남: 기억 파일이 0개이고 metAt·dismissedAt 이 없을 때만 배너
 ipcMain.handle('meet:get', async (e) => {
-  if (!SYS.fromMain(e)) return { show: false };
-  if (TEST_UI === 'start') return { show: true }; // 시험 전용(MARU_APP_UI=start): 첫 만남 미완료
-  if (SETUP_FAKE) return { show: false };
-  if (!ROOT || !S.profile || !S.setupState) return { show: false };
+  if (!SYS.fromMain(e)) return { show: false, fresh: false };
+  if (TEST_UI === 'start') return { show: true, fresh: true }; // 시험 전용(MARU_APP_UI=start): 첫 만남 미완료
+  if (SETUP_FAKE) return { show: false, fresh: false };
+  if (!ROOT || !S.profile || !S.setupState) return { show: false, fresh: false };
   const probe = L.probeMemoryDir(ST.memDir()); // 읽지 못한 것(링크·권한)은 "비어 있음"으로 보지 않는다
   const memories = probe === 'ok' ? await memListCache.get() : null;
-  return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }) };
+  return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }), fresh: L.memoryFresh({ memories, probe }) }; // fresh: 기억 0개·건너뛴 0개(직군별 예시, R54)
 });
 ipcMain.handle('meet:dismiss', (e) => (SYS.fromMain(e) && S.setupState ? { ok: S.setupState.dismissedAt ? true : saveSetup({ dismissedAt: nowIso() }) } : { ok: false }));
 // 첫 만남 준비 판단: 비동기 사실 모으기(설정 파일·auth status)와 동기 판정(meetGate)을 나눈다. 판정은 lib.js firstMeetingGate(순수)

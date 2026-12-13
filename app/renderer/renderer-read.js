@@ -913,22 +913,7 @@
   // ---- 새 시작 화면(reading-view R51): 대화 0개일 때 읽기 입력창을 가운데로 모으고 예시를 보인다. 입력창은 그대로 쓴다 ----
   let startShown = false; let startOffNow = false; let startMeetShow = false; let startExSig = ''; const startSent = new Map(); const startSentHas = (id) => startSent.has(id) && Date.now() - startSent.get(id) < 15000; // 첫 글을 보낸 시각. 15초 안에 기록이 안 오면(기록에 안 남는 명령 등) 다시 시작 화면
   const startSet = (n, v) => { if (n.textContent !== v) n.textContent = v; };
-  function startPick(ex) { // 예시 단추: 바로 보낸다(입력창에 넣고 같은 보내기 함수를 부른다). 첫 만남은 기존 startMeet 길
-    if (ex.meet) { startMeet(); return; }
-    if (readSending || readTa.value.trim() !== '' || readAtts.length > 0 || readPasteCards().length > 0) { readTa.focus(); return; } // 쓰던 글이 있으면 덮어쓰지 않는다
-    readTa.value = T(ex.key); readFitTa(); readSendNow();
-  }
-  function startFill() {
-    startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
-    const exs = Lib.startExamples(startMeetShow); const sig = lang + '|' + exs.map((x) => x.key).join(',');
-    if (sig === startExSig) return;
-    startExSig = sig; const g = $('read-start-grid'); g.replaceChildren();
-    for (const ex of exs) {
-      const b = el('button', 'read-start-btn'); b.type = 'button';
-      const ic = el('span', 'read-start-ic', ex.icon); ic.setAttribute('aria-hidden', 'true');
-      b.append(ic, el('span', 'read-start-bt', T(ex.key))); b.addEventListener('click', () => startPick(ex)); g.append(b);
-    }
-  }
+  // startFill·startPick·roleSet 은 renderer.js 에 있다(직군별 예시, R54)
   function startSync() { // 멱등: 보일지 다시 정한다. 바뀔 때만 클래스·첫 만남 띠·위젯을 맞춘다. 부모가 없어진 하위 세션은 띠처럼 최상위로 본다
     if (!readLoaded && !readEl.hidden && readCurId === activeId) return; // 기록을 불러오는 동안은 지금 상태를 둔다(빈 작업 공간끼리 오갈 때 꺼졌다 켜지는 깜빡임을 막는다)
     const w = wsList.find((x) => x.id === readCurId);
@@ -936,7 +921,7 @@
     const on = !readEl.hidden && !!readCurId && readCurId === activeId && Lib.startVisible({ items: readItems, loaded: readLoaded, kid: !!(w && w.parentId && wsList.some((x) => x.id === w.parentId)), off: startOffNow, cleared: readPrevClear() || hold || startSentHas(readCurId) });
     if (on) startFill();
     if (on === startShown) return;
-    startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; $('read-start-ex').hidden = !on;
+    startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; if (!on) { $('read-start-ex').hidden = true; $('read-start-mini').hidden = true; startExSig = ''; } // 켜진 동안의 예시 칸·작은 칩 줄은 startFill 이 정한다
     if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
     readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
   }
@@ -1768,7 +1753,7 @@
     if (res && res.ok === true) {
       { const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id)); if (rest.length) readPastes.set(id, rest); else readPastes.delete(id); if (id === readCurId) { readPasteOpenId = null; readPasteSig = ''; } if (readNoteKey === 'pastebusy') readNoteKey = ''; } // 보내기에 성공하면 보낸 카드를 지운다(거부되면 카드와 입력창 글은 그대로)
       if (reply && readReplies.get(id) === reply) { readReplies.delete(id); readReplySig = ''; } // 보낸 답글의 인용 줄을 지운다(거부되면 그대로)
-      readSentScroll(id); startSent.set(id, Date.now()); startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다
+      readSentScroll(id); startSent.set(id, Date.now()); if (!roleSt.seen) roleSet({ seen: true }); startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다
       if (tokens.length) { // 보낸 첨부의 표시를 비운다(파일은 main 이 남긴다)
         if (id === activeId && id === readCurId) { readAtts = readAtts.filter((a) => !tokens.includes(a.token)); readAttKey = ''; }
         else { const sv = readAttSaved.get(id); if (sv) { const rest = sv.filter((a) => !tokens.includes(a.token)); if (rest.length) readAttSaved.set(id, rest); else readAttSaved.delete(id); } }
