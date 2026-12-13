@@ -8,10 +8,34 @@ const NOW = new Date(2026, 11, 13, 9, 5, 7);
 const planOf = (have) => L.resetPlan({ memDir: '/h/.claude/projects/x/memory', dataDir: '/r/data', trashRoot: '/t', now: NOW, exists: (p) => have.includes(p) });
 const ALL = ['/h/.claude/projects/x/memory', '/r/data/profile.json', '/r/data/todos.txt', '/r/data/todo-done.txt', '/r/data/suggestions.txt', '/r/data/skill-proposals', '/r/data/squad-proposals'];
 
-t('resetStamp 은 콜론 없이 시각을 쓴다', () => { assert.strictEqual(L.resetStamp(NOW), '2026-12-13 09.05.07'); });
+t('resetStamp 은 콜론 없이 분까지 쓴다', () => { assert.strictEqual(L.resetStamp(NOW), '2026-12-13 09.05'); });
+t('koEulReul: 받침에 따라 을·를, 한글이 아니면 을(를)', () => {
+  assert.strictEqual(L.koEulReul('이름'), '이름을'); assert.strictEqual(L.koEulReul('이름, 기억 3개'), '이름, 기억 3개를');
+  assert.strictEqual(L.koEulReul('이름, 할 일 2개'), '이름, 할 일 2개를'); assert.strictEqual(L.koEulReul('제안'), '제안을');
+  assert.strictEqual(L.koEulReul('abc'), 'abc을(를)'); assert.strictEqual(L.koEulReul(''), '을(를)');
+});
+t('resetItemsText: 개수 0인 항목은 빼고 이름은 늘 넣는다', () => {
+  assert.strictEqual(L.resetItemsText('ko', { mems: 3, todos: 2, props: 1 }), '이름, 기억 3개, 할 일 2개, 제안 1개를');
+  assert.strictEqual(L.resetItemsText('ko', { mems: 0, todos: 2, props: 0 }), '이름, 할 일 2개를');
+  assert.strictEqual(L.resetItemsText('ko', { mems: 0, todos: 0, props: 0 }), '이름을');
+  assert.strictEqual(L.resetItemsText('en', { mems: 3, todos: 0, props: 1 }), 'your name, memories (3), suggestions (1)');
+  assert.strictEqual(L.resetItemsText('en', { mems: NaN, todos: -1 }), 'your name');
+});
+t('resetLabel·resetStuckLines: 되돌리지 못한 항목의 원래 자리', () => {
+  const p = planOf(ALL);
+  assert.strictEqual(L.resetLabel('ko', 'todos'), '할 일'); assert.strictEqual(L.resetLabel('en', 'trash'), 'Trash folder'); assert.strictEqual(L.resetLabel('ko', 'zzz'), 'zzz');
+  assert.deepStrictEqual(L.resetStuckLines('ko', p, ['profile', 'memory'], '/h'), ['기억 폴더: ~/.claude/projects/x/memory', '이름(프로필): /r/data/profile.json']);
+});
+t('resetRun: 오류 코드를 보고한다(알 수 없으면 UNKNOWN)', () => {
+  const mk = (e) => ({ mkdir() {}, rename(a) { if (a === '/r/data/todos.txt') throw e; } });
+  const err = Object.assign(new Error('x'), { code: 'EXDEV' });
+  assert.strictEqual(L.resetRun(planOf(ALL), mk(err)).code, 'EXDEV');
+  assert.strictEqual(L.resetRun(planOf(ALL), mk(new Error('x'))).code, 'UNKNOWN');
+  assert.strictEqual(L.resetRun(planOf(ALL), { mkdir() { throw err; }, rename() {} }).code, 'EXDEV');
+});
 t('resetPlan 은 있는 항목만 휴지통 폴더 하나 아래로 잡는다', () => {
   const p = planOf(ALL);
-  assert.strictEqual(p.dir, '/t/마루 초기화 2026-12-13 09.05.07');
+  assert.strictEqual(p.dir, '/t/마루 초기화 2026-12-13 09.05');
   assert.deepStrictEqual(p.items.map((x) => x.key), ['memory', 'profile', 'todos', 'todoDone', 'suggestions', 'skillProposals', 'squadProposals']);
   assert.ok(p.items.every((x) => x.to.startsWith(p.dir + '/')));
   assert.deepStrictEqual(planOf(['/r/data/todos.txt']).items.map((x) => x.key), ['todos']);
@@ -118,9 +142,12 @@ t('초기화 연결: 메뉴·IPC·미리 불러오기·문구가 이어진다', 
   assert.ok(main.includes("sendToRenderer('ui:reset')") && pre.includes("'ui:reset'") && rd.includes('window.maru.onReset'));
   assert.ok(!main.includes('menu.firstMeeting') && !rd.includes('menu.firstMeeting') && !main.includes("'ui:meet'"));
   assert.ok(rd.includes("T('menu.reset'), 'menuitem', startReset"));
-  for (const lang of ['ko', 'en']) for (const k of ['menu.reset', 'reset.title', 'reset.detail', 'reset.ok', 'reset.fail.title', 'reset.fail.detail', 'reset.fail.back', 'reset.fail.stuck', 'reset.note.dev']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
+  for (const lang of ['ko', 'en']) for (const k of ['menu.reset', 'reset.title', 'reset.detail', 'reset.ok', 'reset.failA.title', 'reset.failA.detail', 'reset.failB.title', 'reset.failB.detail', 'reset.failB.open', 'reset.failB.close', 'reset.busy.title', 'reset.busy.text', 'reset.nameNote', 'reset.note.dev']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
   const h = main.slice(main.indexOf("ipcMain.handle('reset:start'"));
-  assert.ok(h.indexOf('defaultId: 0') > 0 && h.indexOf('defaultId: 0') < h.indexOf('L.resetRun'), '기본 단추는 취소');
+  assert.ok(h.indexOf('defaultId: 1, cancelId: 1') > 0 && h.indexOf('defaultId: 1, cancelId: 1') < h.indexOf('L.resetRun'), '기본 단추는 취소(두 번째)');
+  assert.ok(h.includes("ui:reset-busy") && h.includes('shell.showItemInFolder(plan.dir)') && pre.includes("'ui:reset-busy'") && rd.includes('onResetBusy'));
+  assert.ok(srcText('renderer/index.html').includes('id="name-reset-note"') && srcText('renderer/index.html').includes('role="status"'));
+  assert.ok(I.t('ko', 'reset.detail', { items: 'A', time: 'B' }).includes('「마루 초기화 B」') && I.t('en', 'menu.reset') === 'Start Over…');
   assert.ok(h.indexOf("fs.writeFileSync(rfile, L.resetAtText") < h.indexOf('L.resetRun('), 'reset-at 을 먼저 쓴다');
-  assert.ok(!/rmSync|unlinkSync|rmdirSync/.test(h.slice(0, h.indexOf("ipcMain.handle('profile:get'")).replace(/fs\.rmSync\(rfile[^;]*;/, '')), '휴지통 이동 말고 지우지 않는다(reset-at 되돌리기만 예외)');
+  assert.ok(!/rmSync|unlinkSync|rmdirSync/.test(h.slice(0, h.indexOf("ipcMain.handle('profile:get'")).replace(/fs\.rmSync\((rfile|nfile|path\.join\(ROOT, 'data', 'state', 'reset-note'\))[^;]*;/g, '')), '휴지통 이동 말고 지우지 않는다(reset-at·reset-note 되돌리기만 예외)');
 });

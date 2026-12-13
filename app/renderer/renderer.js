@@ -91,7 +91,7 @@
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
     m.append(item(T('menu.rename'), 'menuitem', () => openNameDialog('rename')));
-    if (profile) m.append(item(T('menu.reset'), 'menuitem', startReset));
+    if (profile) { m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); m.append(item(T('menu.reset'), 'menuitem', startReset)); m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator'); } // 앞뒤 구분선으로 떼고 색은 칠하지 않는다
     if (suUnfinished) m.append(item(T('menu.finishSetup'), 'menuitem', () => suOpen('connect', false)));
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.upgrade'), 'menuitem', () => openUpdate('menu')));
@@ -255,6 +255,7 @@
     $('name-lang-wrap').hidden = !onboard;
     $('name-input').value = onboard ? '' : (profile ? profile.name : '');
     $('name-err').textContent = '';
+    $('name-reset-note').hidden = !(onboard && resetNote); $('name-reset-note').textContent = onboard && resetNote ? T('reset.nameNote', { time: resetNote }) : ''; // 초기화 직후 첫 실행에만
     fillNameDialog(); renderLangSeg();
     openModal($('dlg-name'), $('name-input'), { closable: () => (!onboard && !nameBusy) || !!nameWelcome });
     $('name-input').select();
@@ -982,7 +983,7 @@
   const SU_STEPS = ['lang', 'prereq', 'home', 'connect', 'done'];
   const su = { blocked: null, open: false, step: 'lang', name: '', prereq: null, checking: false, busy: false, err: '', later: false, fake: false, authOk: null, termBusy: false, termLock: false, termHint: false, auto: false, lastAt: 0 };
   let suUnfinished = false;
-  let homeManaged = false; let homeNotice = null;
+  let homeManaged = false; let homeNotice = null; let resetNote = null;
   function suOpen(step, fake, blocked) {
     su.open = true; su.step = step; su.err = ''; su.busy = false; su.later = false; su.fake = !!fake; su.blocked = blocked || null;
     if (!su.name && profile) su.name = profile.name;
@@ -1200,12 +1201,16 @@
     if (modalOpen() || resetPending) return;
     resetPending = true;
     let r = null; try { r = await window.maru.resetStart(); } catch (e) { r = null; } finally { resetPending = false; }
-    if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } flashNote(T('reset.note.go')); return; }
+    if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } return; }
     const reason = r && r.reason;
     if (reason === 'cancel' || reason === 'busy' || reason === 'invalid') return;
     flashNote(T(reason === 'dev' ? 'reset.note.dev' : reason === 'no-root' ? 'reset.note.no-root' : 'reset.note.fail'));
   }
   window.maru.onReset(() => { if (profile && !su.open) startReset(); });
+  window.maru.onResetBusy((on) => { // 다시 시작 중 표시(단추 없음). 실패하면 main 이 먼저 닫고 실패 창을 띄운다
+    $('reset-busy-title').textContent = T('reset.busy.title'); $('reset-busy-text').textContent = T('reset.busy.text');
+    $('dlg-reset-busy').hidden = !on;
+  });
 
   // ---- 시작 ----
   // ---- 예약: 왼쪽 열 카드와 가운데 상세. 바깥에서 온 글(공고 제목·근거·오류)은 textContent 로만, 링크는 main 이 다시 검사해 연다 ----
@@ -1490,7 +1495,8 @@
       version = init.version || '';
       profile = init.profile || null;
       homeManaged = init.managed === true;
-      homeNotice = init.homeNotice === 'failed' || init.homeNotice === 'newer' ? init.homeNotice : null;
+      resetNote = typeof init.resetNote === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}$/.test(init.resetNote) ? init.resetNote : null;
+      homeNotice = init.homeNotice ==='failed' || init.homeNotice === 'newer' ? init.homeNotice : null;
       lang = I18N.isLang(profile && profile.lang) ? profile.lang : (I18N.isLang(init.defaultLang) ? init.defaultLang : 'ko');
       if (I18N.isLang(init.uiLang)) lang = init.uiLang; // 시험 전용(MARU_APP_LANG, 개발 실행 + MARU_APP_UI=memory|memgraph): 프로필·설정은 바꾸지 않고 화면 언어만
       if (init.uiUnsorted === true) unsortedOpen = true; // 시험 전용(MARU_APP_UNSORTED=open)

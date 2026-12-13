@@ -789,7 +789,26 @@ function memoryFresh({ memories, probe }) {
 // 옮길 항목: 기억 폴더, data/profile.json, todos.txt, todo-done.txt, suggestions.txt, skill-proposals, squad-proposals. data/state·홈 설치본·연결·위젯·일정·프로젝트는 남긴다
 const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals']];
 // 휴지통 폴더 이름에 붙는 시각. 콜론은 Finder 에서 슬래시로 보이므로 쓰지 않는다
-function resetStamp(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + '.' + pad2(d.getMinutes()) + '.' + pad2(d.getSeconds()); }
+function resetStamp(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + '.' + pad2(d.getMinutes()); }
+// 받침이 있으면 「을」, 없으면 「를」을 붙인다(한글이 아닌 끝 글자는 읽는 소리를 알 수 없으므로 「을(를)」)
+function koEulReul(s) {
+  const c = String(s).trim().slice(-1).charCodeAt(0);
+  if (!(c >= 0xAC00 && c <= 0xD7A3)) return s + '을(를)';
+  return s + ((c - 0xAC00) % 28 === 0 ? '를' : '을');
+}
+// 확인 창 본문의 {items}: 이름은 늘 넣고, 개수가 0인 항목은 뺀다. 한국어는 목적격 조사까지 붙인다
+function resetItemsText(lang, { mems, todos, props }) {
+  const n = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+  if (lang === 'en') return ['your name', n(mems) ? 'memories (' + n(mems) + ')' : '', n(todos) ? 'to-dos (' + n(todos) + ')' : '', n(props) ? 'suggestions (' + n(props) + ')' : ''].filter(Boolean).join(', ');
+  return koEulReul(['이름', n(mems) ? '기억 ' + n(mems) + '개' : '', n(todos) ? '할 일 ' + n(todos) + '개' : '', n(props) ? '제안 ' + n(props) + '개' : ''].filter(Boolean).join(', '));
+}
+const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
+function resetLabel(lang, key) { const l = RESET_LABELS[key]; return l ? l[lang === 'en' ? 1 : 0] : String(key); }
+// 되돌리지 못한 항목의 줄: 「라벨: 원래 자리」(홈 폴더는 ~ 로 줄인다)
+function resetStuckLines(lang, plan, stuck, home) {
+  const short = (p) => (home && p.startsWith(home + '/') ? '~' + p.slice(home.length) : p);
+  return (plan.items || []).filter((it) => stuck.includes(it.key)).map((it) => resetLabel(lang, it.key) + ': ' + short(it.from));
+}
 // 막을 때 { ok: false, reason: 'no-root'|'dev' }. 패키지 앱은 관리형 홈에서만 한다. 개발 실행은 홈·기억 폴더·앱 데이터가 모두 임시 폴더 아래일 때만 한다
 function resetAllowed({ packaged, managed, root, claudeDir, userData, tmpRoots }) {
   const path = require('path');
@@ -814,17 +833,18 @@ function resetPlan({ memDir, dataDir, trashRoot, now, exists }) {
 // after: 모두 옮긴 뒤에 부르는 함수(setup.json 쓰기). 던지거나 false 를 돌려주면 failed 'setup' 으로 보고 같이 되돌린다
 // -> { ok: true, moved: [key] } | { ok: false, failed: key, rolledBack: [key], stuck: [key] }(stuck: 되돌리지 못한 항목)
 function resetRun(plan, io, after) {
-  try { io.mkdir(plan.dir); } catch { return { ok: false, failed: 'trash', rolledBack: [], stuck: [] }; }
+  const codeOf = (e) => (e && typeof e.code === 'string' && /^[A-Z0-9_]{2,20}$/.test(e.code) ? e.code : 'UNKNOWN');
+  try { io.mkdir(plan.dir); } catch (e) { return { ok: false, failed: 'trash', code: codeOf(e), rolledBack: [], stuck: [] }; }
   const moved = [];
-  const undo = (failed) => {
+  const undo = (failed, code) => {
     const rolledBack = []; const stuck = [];
     for (const m of moved.slice().reverse()) { try { io.rename(m.to, m.from); rolledBack.push(m.key); } catch { stuck.push(m.key); } }
-    return { ok: false, failed, rolledBack, stuck };
+    return { ok: false, failed, code, rolledBack, stuck };
   };
   for (const it of plan.items) {
-    try { io.rename(it.from, it.to); moved.push(it); } catch { return undo(it.key); }
+    try { io.rename(it.from, it.to); moved.push(it); } catch (e) { return undo(it.key, codeOf(e)); }
   }
-  if (typeof after === 'function') { let good = false; try { good = after() !== false; } catch { good = false; } if (!good) return undo('setup'); }
+  if (typeof after === 'function') { let good = false; let code = 'UNKNOWN'; try { good = after() !== false; } catch (e) { good = false; code = codeOf(e); } if (!good) return undo('setup', code); }
   return { ok: true, moved: moved.map((m) => m.key) };
 }
 // 첫 만남 표시(metAt·dismissedAt)만 비운다. homeAt·connect·doneAt 은 남긴다(homeAt 을 비우면 홈을 다시 깔고 한 번 더 다시 시작한다)
@@ -1456,7 +1476,7 @@ const api = {
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,
-  resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect,
+  koEulReul, resetItemsText, resetLabel, resetStuckLines, resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

@@ -218,5 +218,6 @@ contextBridge.exposeInMainWorld('maru', {
   meetDismiss: () => ipcRenderer.invoke('meet:dismiss'),
   resetStart: () => ipcRenderer.invoke('reset:start'),
   onReset: (cb) => { ipcRenderer.on('ui:reset', () => cb()); },
+  onResetBusy: (cb) => { ipcRenderer.on('ui:reset-busy', (_e, on) => cb(on === true)); },
   onOpenSettings: (cb) => { ipcRenderer.on('ui:open-settings', () => cb()); },
 });

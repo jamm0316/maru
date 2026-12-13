@@ -891,6 +891,7 @@ ipcMain.handle('meet:start', async (e, id) => {
 let resetBusy = false; // 확인 창·옮기기가 진행 중이면 두 번째 요청은 무시
 const resetTrashRoot = () => (!app.isPackaged && process.env.MARU_APP_TRASH && path.isAbsolute(process.env.MARU_APP_TRASH) ? process.env.MARU_APP_TRASH : path.join(os.homedir(), '.Trash')); // 개발 실행의 시험용 휴지통 위치
 const realOr = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+const resetNoteTime = () => { try { const s = fs.readFileSync(path.join(ROOT, 'data', 'state', 'reset-note'), 'utf8').trim(); return /^\d{4}-\d{2}-\d{2} \d{2}\.\d{2}$/.test(s) ? s : null; } catch { return null; } }; // 초기화 직후 첫 이름 창 안내에 쓸 시각
 const dirCount = (d) => { try { return fs.readdirSync(d).filter((n) => !n.startsWith('.')).length; } catch { return 0; } };
 // @MX:ANCHOR [shell-reset-start] 「처음부터 다시 시작」: 확인 1번 → 휴지통 폴더로 옮기기(실패하면 되돌리기) → setup.json 두 칸 비우기 → 앱 다시 시작
 // @MX:SPEC docs/specs/app-reset.md
@@ -908,10 +909,12 @@ ipcMain.handle('reset:start', async (e) => {
     const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
     const mkPlan = () => L.resetPlan({ memDir: ST.memDir(), dataDir, trashRoot: resetTrashRoot(), now: new Date(), exists });
     let mems = 0; try { mems = (await memListCache.get()).items.length; } catch { mems = 0; }
-    const todos = S.cache && Array.isArray(S.cache.todos) ? S.cache.todos.length : 0;
-    const props = dirCount(path.join(dataDir, 'skill-proposals')) + dirCount(path.join(dataDir, 'squad-proposals'));
-    const ans = await WS.box({ type: 'warning', buttons: [WS.tr('common.cancel'), WS.tr('reset.ok')], defaultId: 0, cancelId: 0, noLink: true, message: WS.tr('reset.title'), detail: WS.tr('reset.detail', { mems, todos, props, time: L.resetStamp(new Date()) }) });
-    if (ans.response !== 1) return { ok: false, reason: 'cancel' };
+    const readText = (f) => { try { return fs.readFileSync(f, 'utf8').slice(0, L.SUGGESTIONS_MAX_BYTES); } catch { return ''; } };
+    const todos = L.resolveTodos({ text: readText(path.join(dataDir, 'todos.txt')), truncated: false }, null).length; // todos.txt 항목만 센다(todo-done.txt 는 옮기되 세지 않는다)
+    const props = L.parseSuggestions(readText(path.join(dataDir, 'suggestions.txt')), false).length + dirCount(path.join(dataDir, 'skill-proposals')) + dirCount(path.join(dataDir, 'squad-proposals'));
+    const lg = WS.curLang();
+    const ans = await WS.box({ type: 'warning', buttons: [WS.tr('reset.ok'), WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: WS.tr('reset.title'), detail: WS.tr('reset.detail', { items: L.resetItemsText(lg, { mems, todos, props }), time: L.resetStamp(new Date()) }) });
+    if (ans.response !== 0) return { ok: false, reason: 'cancel' };
     const plan = mkPlan(); // 확인 창이 떠 있던 동안 바뀐 것을 반영한다
     const sfile = path.join(dataDir, 'setup.json');
     const stateDir = path.join(dataDir, 'state'); const rfile = path.join(stateDir, 'reset-at');
@@ -920,12 +923,20 @@ ipcMain.handle('reset:start', async (e) => {
     const io = { mkdir: (d) => fs.mkdirSync(d, { recursive: true, mode: 0o700 }), rename: (a, b) => fs.renameSync(a, b) };
     try { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(rfile, L.resetAtText(Date.now())); } catch { restoreAt(); return { ok: false, reason: 'fail', failed: 'state' }; } // 회고가 이전 대화를 건너뛰는 기준 시각. 이것이 없으면 옮기지 않는다
     const prev = L.loadSetupState(sfile) || L.deriveSetupState({ marker: L.readMarker(ROOT), profile: S.profile }) || L.defaultSetupState();
-    const r =L.resetRun(plan, io, () => L.saveSetupState(sfile, L.resetSetupState(prev)));
+    const nfile = path.join(stateDir, 'reset-note'); // 이름 창 안내용: 휴지통 폴더 이름의 시각. 이름을 새로 저장하면 지운다(profile:set)
+    WS.sendToRenderer('ui:reset-busy', true);
+    const r = L.resetRun(plan, io, () => { fs.writeFileSync(nfile, path.basename(plan.dir).replace(/^마루 초기화 /, '') + '\n'); return L.saveSetupState(sfile, L.resetSetupState(prev)); });
     if (!r.ok) {
-      restoreAt();
-      const failed = r.failed === 'trash' ? WS.tr('reset.item.trash') : r.failed === 'setup' ? 'setup.json' : r.failed;
-      await WS.box({ type: 'error', buttons: [WS.tr('common.confirm')], noLink: true, message: WS.tr('reset.fail.title'), detail: WS.tr('reset.fail.detail', { item: failed, result: r.stuck.length ? WS.tr('reset.fail.stuck', { items: r.stuck.join(', ') }) : WS.tr('reset.fail.back') }) });
-      return { ok: false, reason: 'fail', failed: r.failed };
+      restoreAt(); try { fs.rmSync(nfile, { force: true }); } catch { /* 무시 */ }
+      WS.sendToRenderer('ui:reset-busy', false);
+      if (r.stuck.length) {
+        const lines = L.resetStuckLines(lg, plan, r.stuck, os.homedir()).join('\n');
+        const ans2 = await WS.box({ type: 'error', buttons: [WS.tr('reset.failB.open'), WS.tr('reset.failB.close')], defaultId: 0, cancelId: 1, noLink: true, message: WS.tr('reset.failB.title'), detail: WS.tr('reset.failB.detail', { lines, code: r.code }) });
+        if (ans2.response === 0) { try { shell.showItemInFolder(plan.dir); } catch { /* 무시 */ } } // 폴더를 보여 주기만 한다(열거나 옮기지 않는다)
+      } else {
+        await WS.box({ type: 'warning', buttons: [WS.tr('common.confirm')], defaultId: 0, noLink: true, message: WS.tr('reset.failA.title'), detail: WS.tr('reset.failA.detail', { item: L.resetLabel(lg, r.failed), code: r.code }) });
+      }
+      return { ok: false, reason: 'fail', failed: r.failed, code: r.code };
     }
     keepBusy = true; // 앱이 다시 시작될 때까지 다른 요청을 받지 않는다
     setTimeout(() => { S.quitting = true; WS.cleanup(); app.relaunch(); app.exit(0); }, 600);
@@ -934,7 +945,7 @@ ipcMain.handle('reset:start', async (e) => {
 });
 ipcMain.handle('profile:get', (e) => (SYS.fromMain(e) ? {
   colPos: !app.isPackaged && ['L', 'C', 'R'].includes(process.env.MARU_APP_COLPOS) ? process.env.MARU_APP_COLPOS : null, cols: DEV_COLS, colsStore: !SMOKE && !TEST_UI && !TEST_FX && !DEV_COLS, uiUnsorted: !app.isPackaged && process.env.MARU_APP_UNSORTED === 'open', uiDoneOpen: !app.isPackaged && process.env.MARU_APP_DONE === 'open', uiDay: FAKE_DAY ? fakeDayStr(FAKE_DAY_OFF) : null, uiDayOpen: FAKE_DAY && !app.isPackaged && process.env.MARU_APP_DAY_OPEN === '1',
-  homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
+  resetNote: !SETUP_FAKE && ROOT && !S.profile ? resetNoteTime() : null, homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
   uiTheme: !app.isPackaged && ['dark', 'light'].includes(process.env.MARU_APP_THEME) ? process.env.MARU_APP_THEME : null,
   uiLang: !app.isPackaged && (TEST_UI === 'memory' || TEST_UI === 'memgraph') && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : null, uiLangSwitch: !app.isPackaged && TEST_UI === 'memgraph' && I18N.isLang(process.env.MARU_APP_LANGSWITCH) ? process.env.MARU_APP_LANGSWITCH : null, uiMemZoom: !app.isPackaged && TEST_UI === 'memgraph' && Number(process.env.MARU_APP_MEMZOOM) >= 0.5 && Number(process.env.MARU_APP_MEMZOOM) <= 6 ? Number(process.env.MARU_APP_MEMZOOM) : 0, uiMemSel: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMSEL === '1', uiMemHover: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMHOVER === '1',
 } : null));
@@ -952,6 +963,7 @@ ipcMain.handle('profile:set', (e, patch) => {
   if (!ROOT) return { ok: false, reason: 'save' };
   const next = { ...(S.profile && typeof S.profile.resumeSessions === 'boolean' ? { resumeSessions: S.profile.resumeSessions } : {}), ...(S.profile && typeof S.profile.wsPreview === 'boolean' ? { wsPreview: S.profile.wsPreview } : {}), name, lang, calendar: S.profile ? S.profile.calendar : false, createdAt: S.profile ? S.profile.createdAt : new Date().toISOString() };
   if (!L.saveProfile(WS.profilePath(), next)) return { ok: false, reason: 'save' };
+  if (!S.profile) { try { fs.rmSync(path.join(ROOT, 'data', 'state', 'reset-note'), { force: true }); } catch { /* 무시 */ } } // 이름을 새로 정했으면 초기화 안내는 한 번 보인 것이다
   const langChanged = !!S.profile && S.profile.lang !== lang;
   S.profile = next; WS.buildMenu(); WS.refreshTray(true);
   let claudeMd = null; // 관리형 홈에서 언어가 바뀌면 CLAUDE.md 만 다시 쓴다(새 세션부터 적용)
