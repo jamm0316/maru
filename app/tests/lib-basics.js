@@ -1037,6 +1037,17 @@ t('작업 공간 우클릭 메뉴·이름 변경 문구가 ko·en 모두 있고 
   for (const m of rd.matchAll(/T\('(ws\.(?:menu|rename)\.[\w.]+)'/g)) assert.ok(I.STR.ko[m[1]] && I.STR.en[m[1]], m[1]);
   assert.ok(/e\.isComposing \|\| e\.keyCode === 229/.test(rd) && /maxLength = Lib\.WS_TITLE_MAX/.test(rd) && /role', 'menu'/.test(rd));
 });
+t('newWsDefault: 마루 폴더 기본값(ROOT 없음·검사 실패는 null, 관리 홈은 제품 이름)', () => {
+  const base = { realpath: (p) => p, dirOk: () => true, home: '/h/a', managed: false, product: '마루', untitled: '작업 공간' };
+  assert.strictEqual(L.newWsDefault(null, base), null);
+  assert.strictEqual(L.newWsDefault('', base), null);
+  assert.strictEqual(L.newWsDefault('/h/a/maru', { ...base, dirOk: () => false }), null);
+  assert.strictEqual(L.newWsDefault('/h/a/maru', { ...base, realpath: () => { throw new Error('x'); } }), null);
+  assert.deepStrictEqual(L.newWsDefault('/h/a/maru', base), { real: '/h/a/maru', display: '~/maru', name: 'maru' });
+  assert.strictEqual(L.newWsDefault('/h/a/.maru', { ...base, managed: true }).name, '마루');
+  assert.strictEqual(L.newWsDefault('/h/a/.maru', base).name, '.maru');
+  assert.strictEqual(L.newWsDefault('/link', { ...base, managed: true, realpath: () => '/h/a/.maru' }).name, '마루');
+});
 t('workspaceTitle·uniqueTitle 번호 매기기', () => {
   assert.strictEqual(L.workspaceTitle('/h/a/blog'), 'blog');
   assert.strictEqual(L.workspaceTitle('/h/a/blog/'), 'blog');
@@ -1822,6 +1833,19 @@ t('띠 이름 서서히 보이기는 펼치는 순간에만(전환 때 깜빡임
   for (const m of css.matchAll(/([^{}]*)\{[^{}]*animation:rnIn[^{}]*\}/g)) for (const sel of m[1].split(',')) assert.ok(/\.rail\.open\.opening /.test(sel.trim()), '늘 걸린 rnIn: ' + sel.trim());
   assert.ok(/animation:rnIn/.test(css));
   assert.ok(/rl\.classList\.add\('opening'\)/.test(rail) && /rl\.classList\.remove\('opening'\)/.test(rail));
+});
+t('하위 세션 접기 단추(.ws-fold): 단추·aria·키·setWsCollapsed 연결과 문구 한영 짝(원문 검사)', () => {
+  const rail = srcText('renderer/renderer-rail.js'); const side = srcText('renderer/renderer-side.js'); const css = srcText('renderer/style.css');
+  assert.ok(/el\('button', 'ws-fold'\)/.test(rail) && /fb\.type = 'button'/.test(rail), '단추 요소');
+  assert.ok(/fb\.setAttribute\('aria-expanded'/.test(rail) && /ws\.fold\.aria/.test(rail) && /ws\.unfold\.aria/.test(rail), '단추에 aria-expanded·aria-label');
+  assert.ok(!/main\.setAttribute\('aria-expanded'/.test(side), '.ws-main 에는 aria-expanded 를 두지 않는다');
+  assert.ok(/lastOf\.has\(w\.id\)\) wsFoldAttach\(/.test(side), '하위가 있는 부모에만');
+  assert.ok(/setWsCollapsed\(id, collapsed\)/.test(rail) && /ev\.stopPropagation\(\)/.test(rail), '저장값 연결·전환 막기');
+  assert.ok(/ArrowRight' && closed/.test(rail) && /ArrowLeft' && !closed/.test(rail), '→ 는 접힘일 때만, ← 는 펼침일 때만');
+  assert.ok(/fb\.addEventListener\('keydown'/.test(rail) && /main\.addEventListener\('keydown'/.test(rail), '단추와 .ws-main 모두 키를 받는다');
+  assert.ok(/\.rail:not\(\.open\) \.ws-fold\{display:none\}/.test(css) && /\.rail:not\(\.open\) \.ws\.folded \.ws-main::after/.test(css), '접힌 띠: 단추 숨김·2px 막대');
+  assert.ok(!css.includes('.ws-chev'), '쓰지 않는 .ws-chev 규칙은 지웠다');
+  for (const lg of I.LANGS) for (const k of ['ws.fold.aria', 'ws.unfold.aria', 'ws.kids.folded']) assert.ok(I.STR[lg][k], lg + ' ' + k);
 });
 t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
   const main = srcText('main.js'); const rd = srcText('renderer/renderer.js');

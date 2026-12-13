@@ -27,6 +27,41 @@
     railPaint(); wsTipHide();
     wgPass(); // 무대 폭이 바뀐다: 위젯 자리를 다시 맞춘다(전환이 끝난 뒤에 한 번 더)
   }
+  // 하위 세션 접기 단추(app-shell R19 (1)): 펼친 띠에서 하위가 있는 부모 줄의 얼굴 앞. 우클릭 메뉴의 접기와 같은 저장값(setWsCollapsed)을 쓴다
+  async function wsFoldSet(id, collapsed) {
+    try { await window.maru.setWsCollapsed(id, collapsed); } catch (x) { /* 무시 */ }
+    await syncWs();
+  }
+  function wsFoldKey(ev, id) { // → 는 접힘일 때만 펼치고 ← 는 펼침일 때만 접는다(부모 .ws-main 과 단추가 함께 쓴다)
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
+    const closed = wsCollapsedIds.includes(id);
+    if ((ev.key === 'ArrowRight' && closed) || (ev.key === 'ArrowLeft' && !closed)) { ev.preventDefault(); ev.stopPropagation(); wsFoldSet(id, !closed); }
+  }
+  function wsFoldAttach(row, main, w, kids) {
+    const closed = wsCollapsedIds.includes(w.id);
+    if (closed) row.classList.add('folded');
+    const fb = el('button', 'ws-fold'); fb.type = 'button'; fb.setAttribute('aria-expanded', String(!closed));
+    fb.setAttribute('aria-label', T(closed ? 'ws.unfold.aria' : 'ws.fold.aria', { title: w.title }));
+    const sv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); sv.setAttribute('viewBox', '0 0 10 10'); sv.setAttribute('aria-hidden', 'true'); sv.setAttribute('focusable', 'false');
+    const ph = document.createElementNS('http://www.w3.org/2000/svg', 'path'); ph.setAttribute('d', 'M3.5 2L7 5L3.5 8'); sv.append(ph); fb.append(sv);
+    fb.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (fb.dataset.busy) return; // 저장이 끝나 다시 그려지기 전의 두 번째 누름은 무시한다
+      fb.dataset.busy = '1';
+      const now = wsCollapsedIds.includes(w.id);
+      fb.setAttribute('aria-expanded', String(now));
+      wsFoldSet(w.id, !now);
+    });
+    fb.addEventListener('keydown', (ev) => wsFoldKey(ev, w.id));
+    fb.addEventListener('mousedown', () => { // 단추에서 시작한 누름은 줄 끌기가 되지 않는다. 창 밖에서 떼도(blur) 되돌린다
+      row.draggable = false;
+      const back = () => { document.removeEventListener('mouseup', back); window.removeEventListener('blur', back); if (!wsEdit) row.draggable = true; };
+      document.addEventListener('mouseup', back); window.addEventListener('blur', back);
+    });
+    main.addEventListener('keydown', (ev) => { if (ev.target === main) wsFoldKey(ev, w.id); });
+    if (closed && kids > 0) { const ft = T('ws.kids.folded', { n: kids }); main.dataset.fold = ft; main.setAttribute('aria-label', main.getAttribute('aria-label') + ' · ' + ft); }
+    row.append(fb);
+  }
   function railToggle() {
     if (window.innerWidth > Lib.RAIL_NARROW_W) {
       railSaved = railSaved === 'open' ? 'closed' : 'open'; railPeek = false;

@@ -720,8 +720,6 @@ button.mv-tg{cursor:pointer}button.mv-tg:hover,button.mv-tg:focus-visible,.mv-tg
 .ws:hover .ws-sub,.ws:focus-within .ws-sub,.ws.active .ws-sub{opacity:1}
 .ws-sub:hover,.ws-sub:focus-visible{border-color:var(--mute);color:var(--ink);outline:none}
 .ws-sub:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 30%,transparent)}
-.ws-chev{flex:none;width:18px;align-self:stretch;margin-left:2px;border:0;background:transparent;color:var(--soft);font:inherit;font-size:13px;cursor:pointer;padding:0}
-.ws-chev:hover{color:var(--ink)}.ws-chev:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px;border-radius:6px}
 .ws-badge{flex:none;align-self:center;margin-right:6px;padding:2px 8px;border-radius:10px;border:1px solid var(--line2);background:var(--box2);color:var(--ink);font:inherit;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap}
 .ws-badge:hover,.ws-badge:focus-visible{background:var(--line2);outline:none}
 .ws-badge:focus-visible{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 40%,transparent)}
@@ -1743,6 +1741,16 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail.open .ws{justify-content:flex-start}
 .rail.open .ws .ws-main.ws-main{width:100%;max-width:100%;height:36px;padding:0 6px;gap:10px;justify-content:flex-start;border-radius:8px}
 .rail.open .ws.kid .ws-main.ws-main{height:32px;padding-left:18px}
+.ws-fold{position:absolute;left:0;top:0;z-index:1;width:20px;height:36px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ws-fold svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform 120ms cubic-bezier(.2,0,0,1)}
+.ws-fold[aria-expanded=true] svg{transform:rotate(90deg)}
+.ws-fold:hover{color:var(--ink);background:var(--box2)}
+.ws-fold:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px}
+.rail.open .ws:has(>.ws-fold:hover):not(.active){background:transparent}
+.rail:not(.open) .ws-fold{display:none}
+.rail.open .ws:not(.kid) .ws-main.ws-main{padding-left:22px}
+.rail.open .ws.kid .ws-main.ws-main{padding-left:34px}
+.rail:not(.open) .ws.folded .ws-main::after{content:'';position:absolute;left:10px;right:10px;bottom:-3px;height:2px;border-radius:1px;background:var(--mute);pointer-events:none}
 .rail.open .ws-main .rn{display:block;flex:1 1 auto;min-width:0;font-size:13px;color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail.open .ws.unread .ws-main .rn{font-weight:600}
 .rail.open .ws-main:hover>.kbd,.rail.open .ws-main:focus-visible>.kbd{display:block;flex:none;font-size:11px;color:var(--mute);border:0;padding:0}
