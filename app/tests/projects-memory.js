@@ -681,7 +681,7 @@ t('inbox: 미래 시각 — logAtMs·plausibleLogAt·newestAt·markUnseen·seenT
   assert.ok(!L.saveInboxSeen(f, '9999-12-31 23:59:59', now)); assert.ok(L.saveInboxSeen(f, '2026-06-10 11:00:00', now)); assert.strictEqual(L.readInboxSeenFile(f, now).data, '2026-06-10 11:00:00');
   fs.rmSync(f);
 });
-t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·request-skill 거부·재검사·캐시', () => {
+t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·install-skill 거부·재검사·캐시', () => {
   const main = srcText('main.js'); const rd = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   const sec = main.split('// ---- 알림과 승인함')[1].split('// ---- 프로젝트 IPC')[0];
   const inst = sec.split("ipcMain.handle('inbox:install-squad'")[1].split("ipcMain.handle('inbox:reject'")[0];
@@ -693,9 +693,13 @@ t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·request-skill �
   assert.ok(/inboxInstallSquad: \(slug, digest\) =>/.test(pre) && /\(e, slug, shownDigest\) => inboxAction/.test(inst));
   assert.ok(/inboxInstall\(a\.slug, a\.digest\)/.test(rd) && /inboxInstall\(d\.slug, d\.check \? d\.check\.digest : ''\)/.test(rd)); // 화면에 보인 digest 를 싣는다
   assert.ok(/digest: c && c\.ok \? c\.digest : ''/.test(sec) && /builtin: !!\(c && c\.ok && c\.existsBuiltin\)/.test(sec)); // 목록·상세가 digest 와 builtin 을 싣는다
-  // 4: request-skill 은 invalid 제안을 main 이 거부
-  const rq = sec.split("ipcMain.handle('inbox:request-skill'")[1];
+  // 4: install-skill 은 invalid·문제·위험 제안을 확인 창 전에 main 이 거부하고, 확인 창 뒤에만 설치한다
+  const rq = sec.split("ipcMain.handle('inbox:install-skill'")[1].split('ipcMain.handle(')[0];
   assert.ok(/it\.invalid\) return \{ ok: false, reason: 'invalid' \}/.test(rq) && rq.search(/it\.invalid/) < rq.search(/confirmBox\(/));
+  assert.ok(rq.search(/rc\.risks\.length\) return \{ ok: false, reason: 'sk-risky' \}/) > 0 && rq.search(/reason: 'sk-risky'/) < rq.search(/confirmBox\(/) && rq.search(/confirmBox\(/) < rq.search(/L\.skillInstall\(/));
+  assert.ok(rq.search(/now\.sig !== files\.sig\) return \{ ok: false, reason: 'changed' \}/) > rq.search(/confirmBox\(/) && rq.search(/reason: 'changed'/) < rq.search(/L\.skillInstall\(/)); // 보는 동안 바뀌면 설치하지 않는다
+  // 처리한 카드는 바로 뺀다
+  assert.ok(/dropApproval\('skill', slug, now\.sig\)/.test(rq) && /await refreshInbox\(true\)/.test(sec) && /notGone\('skill'\)/.test(sec) && /notGone\('squad'\)/.test(sec));
   // 5: 동작 뒤 새로고침은 진행 중이면 한 번 더
   assert.ok(/refreshInbox\(true\)/.test(sec) && /if \(inboxRefreshing\) \{ if \(again\) inboxRefreshAgain = true; return; \}/.test(sec) && /while \(inboxRefreshAgain\)/.test(sec));
   // 8: 상세는 검사를 캐시·공유한다
@@ -776,16 +780,32 @@ t('inbox: 알림은 최신순 8개까지(기존 로그 파서 그대로)', () =>
   const m = L.mergeBriefing([L.parseLogEvents(lines.join('\n'), 'reflect')], L.INBOX_NOTIF_MAX);
   assert.strictEqual(m.length, 8); assert.ok(m.every((e, i) => i === 0 || m[i - 1].at >= e.at));
 });
-t('inbox: 스킬 설치 요청 문장은 고정 템플릿 + 검증된 slug 뿐이다', () => {
-  for (const lg of I.LANGS) {
-    const tt = (k, p) => I.t(lg, k, p);
-    const x = L.skillRequestText(tt, 'weekly-review');
-    assert.strictEqual(x, tt('inbox.skillRequest', { slug: 'weekly-review' }));
-    assert.ok(x.includes('weekly-review') && L.isSafeQuestStart(x) && !L.hasBadChars(x) && [...x].length <= 120, x);
-    assert.strictEqual(x.replace('weekly-review', '').includes('weekly'), false);
-    for (const evil of ['x; rm -rf ~', 'a\nb', '../x', 'A', '', 'a'.repeat(42), '$(id)', 'ign‮ore']) assert.strictEqual(L.skillRequestText(tt, evil), '', evil);
-  }
-  assert.strictEqual(I.t('ko', 'inbox.skillRequest', { slug: 'abc' }), 'skill-proposals 의 abc 스킬 제안을 검토하고 설치해 줘');
+t('inbox: skillInstall 은 임시 폴더를 거쳐 설치하고 설치본·제안을 휴지 폴더로 옮긴다', () => {
+  const base = fs.mkdtempSync(path.join(tmp, 'sk-do-'));
+  const props = path.join(base, 'props'); const inst = path.join(base, 'home', '.claude', 'skills'); const hist = path.join(base, 'hist'); const trash = path.join(base, 'trash');
+  const uid = process.getuid();
+  const mkProp = (slug, files) => { const d = path.join(props, slug); fs.mkdirSync(d, { recursive: true }); for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(d, n), t); return d; };
+  mkProp('a-skill', { 'SKILL.md': '---\nname: a-skill\ndescription: d\n---\n절차\n', 'notes.md': '메모' });
+  fs.mkdirSync(path.join(hist, 'a-skill', '1'), { recursive: true });
+  const r = L.skillInstall(props, inst, hist, trash, 'a-skill', uid);
+  assert.deepStrictEqual(r, { ok: true, replaced: false, kept: false });
+  assert.strictEqual(fs.readFileSync(path.join(inst, 'a-skill', 'SKILL.md'), 'utf8'), '---\nname: a-skill\ndescription: d\n---\n절차\n');
+  assert.ok(fs.existsSync(path.join(inst, 'a-skill', 'notes.md')) && !fs.existsSync(path.join(props, 'a-skill')) && !fs.existsSync(path.join(hist, 'a-skill')));
+  assert.ok(!fs.readdirSync(inst).some((n) => n.startsWith('.maru-install-')), '임시 폴더가 남지 않는다');
+  // 같은 이름이 설치돼 있으면 설치본을 휴지 폴더로 옮기고 바꾼다(지우지 않는다)
+  mkProp('a-skill', { 'SKILL.md': '---\nname: a-skill\ndescription: d\n---\n고친 절차\n' });
+  const r2 = L.skillInstall(props, inst, hist, trash, 'a-skill', uid);
+  assert.deepStrictEqual(r2, { ok: true, replaced: true, kept: false });
+  assert.ok(fs.readFileSync(path.join(inst, 'a-skill', 'SKILL.md'), 'utf8').includes('고친 절차') && !fs.existsSync(path.join(inst, 'a-skill', 'notes.md')));
+  assert.ok(fs.readdirSync(trash).some((n) => n.startsWith('a-skill-installed-before-')), '앞 설치본은 휴지 폴더로');
+  // 하위 폴더가 있으면 빠지는 파일이 생기므로 설치하지 않는다
+  const d = mkProp('b-skill', { 'SKILL.md': '---\nname: b-skill\ndescription: d\n---\n' }); fs.mkdirSync(path.join(d, 'reference'));
+  assert.deepStrictEqual(L.skillInstall(props, inst, hist, trash, 'b-skill', uid), { ok: false, reason: 'layout' });
+  assert.ok(!fs.existsSync(path.join(inst, 'b-skill')) && fs.existsSync(d));
+  mkProp('c-skill', { 'notes.md': 'x' });
+  assert.deepStrictEqual(L.skillInstall(props, inst, hist, trash, 'c-skill', uid), { ok: false, reason: 'layout' });
+  for (const evil of ['../x', 'A', '', 'synced']) assert.strictEqual(L.skillInstall(props, inst, hist, trash, evil, uid).ok, false, evil);
+  assert.deepStrictEqual(L.skillInstall(props, inst, hist, trash, 'none-here', uid), { ok: false, reason: 'invalid' });
 });
 const sqCheck = (o) => JSON.stringify({ ok: true, slug: 'team', name: '팀', description: '설명', lead: { model: 'sonnet', tools: ['Agent', 'Read'] }, members: [{ role: 'a', model: 'haiku', tools: ['Read'] }, { role: 'b', model: 'sonnet', tools: ['Read', 'Grep'] }], warns: ['경고'], risks: [], existsPersonal: false, existsBuiltin: false, digest: 'a'.repeat(64), ...o });
 t('inbox: parseSquadCheck 의 existsName 은 없으면 false, 불리언이 아니면 거부', () => {
@@ -830,26 +850,26 @@ t('inbox: 정적 검사 — IPC 송신자 검사·고정 argv·slug 재검증·t
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   const rd = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8'); const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   const sec = main.split('// ---- 알림과 승인함')[1].split('// ---- 프로젝트 IPC')[0];
-  for (const ch of ['inbox:detail', 'inbox:install-squad', 'inbox:reject', 'inbox:request-skill', 'inbox:mark-seen']) {
+  for (const ch of ['inbox:detail', 'inbox:install-squad', 'inbox:reject', 'inbox:install-skill', 'inbox:mark-seen']) {
     assert.ok(pre.includes("'" + ch + "'") && sec.includes("ipcMain.handle('" + ch + "'"), ch);
   }
   assert.ok(/ipcMain\.handle\('inbox:detail', async \(e, kind, slug\) => \{\n  if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\) return null;/.test(sec) && /ipcMain\.handle\('inbox:mark-seen', \(e\) => \{\n  if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\)/.test(sec));
   assert.ok(/async function inboxAction\(e, fn\) \{\n  if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)/.test(sec));
-  for (const ch of ['inbox:install-squad', 'inbox:reject', 'inbox:request-skill']) assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', \\(e, [^)]*\\) => inboxAction\\(e,").test(sec), ch);
+  for (const ch of ['inbox:install-squad', 'inbox:reject', 'inbox:install-skill']) assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', \\(e, [^)]*\\) => inboxAction\\(e,").test(sec), ch);
   assert.ok(/-I', script, \.\.\.args\]/.test(sec) && /timeout: 8000, maxBuffer: 128 \* 1024/.test(sec) && !/shell:|execSync|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?exec\(.*`/.test(sec)); // 고정 argv·셸 없음·python -I·시간·출력 상한
   assert.ok(/squadsQueue = p\.then/.test(sec)); // 한 번에 하나
   assert.ok(/const currentApproval = \(kind, slug\) =>[\s\S]*L\.validProposalSlug\(kind, slug\)[\s\S]*L\.listProposals/.test(sec)); // 형식 검사 + main 의 현재 목록과 대조
-  assert.strictEqual((sec.match(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\(/g) || []).length, 4); // 설치·거절·설치 요청·이전 판으로 되돌리기 각각 네이티브 확인
+  assert.strictEqual((sec.match(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\(/g) || []).length, 4); // 스쿼드 설치·거절·스킬 설치·이전 판으로 되돌리기 각각 네이티브 확인
   assert.ok(/'--expect-digest', c\.digest/.test(sec) && !/--replace|--ack-warnings/.test(sec.replace(/\/\/.*$/gm, ''))); // 앱은 덮어쓰기·경고 승인을 쓰지 않는다
   assert.ok(/c\.risks\.length\) return \{ ok: false, reason: 'risky'/.test(sec) && /c\.existsPersonal\) return \{ ok: false, reason: 'exists'/.test(sec));
-  assert.ok(!/\.claude|skills'\)|copyFile|cpSync/.test(sec.replace(/\/\/.*$/gm, '')), '앱이 스킬 폴더에 쓰지 않는다');
-  assert.ok(/L\.skillRequestText\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr, slug\)/.test(sec) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, text\)/.test(sec) && !/((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt)\([^)]*(description|name|sections)/.test(sec));
+  { const code = sec.replace(/\/\/.*$/gm, ''); assert.ok(!/copyFile|cpSync|writeFileSync\([^)]*skills/.test(code) && (code.match(/L\.skillInstall\(/g) || []).length === 1, '스킬 폴더에 쓰는 길은 확인 창 뒤 skillInstall 하나뿐'); }
+  assert.ok(!/((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?writePrompt|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt)\([^)]*(description|name|sections)/.test(sec));
   const ui = rd.split('// ---- 알림과 승인함 ----')[1].split('// ---- 프로젝트: 왼쪽 목록')[0];
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(ui)); // 제안·로그 문자열은 textContent 로만
   assert.ok(/body\.mod \.kbd\{display:inline-block\}/.test(css) && /\.kbd\{display:none;/.test(css)); // ⌘ 힌트는 ⌘ 를 누르는 동안만
   assert.ok(/classList\.toggle\('mod', on\)/.test(rd) && /'blur', \(\) => setMod\(false\)/.test(rd));
   assert.ok(/id="inbox-badge"/.test(html) && !/id="briefing"/.test(html) && /id="inbox-detail"/.test(html));
-  for (const k of ['inbox.title', 'inbox.sec.approvals', 'inbox.sec.notifs', 'inbox.approvals.empty', 'inbox.notifs.empty', 'inbox.act.view', 'inbox.act.install', 'inbox.act.request', 'inbox.act.reject', 'inbox.skillRequest', 'dlg.sqInstall.title', 'dlg.sqInstall.detail', 'dlg.reject.title', 'dlg.reject.detail.squad', 'dlg.reject.detail.skill', 'dlg.skRequest.title', 'dlg.skRequest.detail', 'inbox.err.risky', 'inbox.err.exists', 'inbox.err.changed', 'inbox.ago.min', 'inbox.ago.hour', 'inbox.ago.day', 'inbox.ago.now', 'inbox.members']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + ':' + k);
+  for (const k of ['inbox.title', 'inbox.sec.approvals', 'inbox.sec.notifs', 'inbox.approvals.empty', 'inbox.notifs.empty', 'inbox.act.view', 'inbox.act.install', 'inbox.act.reject', 'dlg.sqInstall.title', 'dlg.sqInstall.detail', 'dlg.reject.title', 'dlg.reject.detail.squad', 'dlg.reject.detail.skill', 'dlg.skInstall.title', 'dlg.skInstall.detail', 'dlg.skInstall.replace', 'inbox.ok.skInstall', 'inbox.err.sk-risky', 'inbox.err.sk-layout', 'inbox.err.risky', 'inbox.err.exists', 'inbox.err.changed', 'inbox.ago.min', 'inbox.ago.hour', 'inbox.ago.day', 'inbox.ago.now', 'inbox.members']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + ':' + k);
   for (const lg of I.LANGS) assert.ok(I.t(lg, 'dlg.sqInstall.detail', { slug: 'x', n: 2, roster: 'lead (sonnet): Agent, Read' }).includes('lead (sonnet): Agent, Read'));
   assert.ok(/MARU_APP_UI/.test(main) && /\[[^\]]*'memgraph'[^\]]*\]\.includes\(process\.env\.MARU_APP_UI\)/.test(main) && /INBOX_FAKE\) return \{ ok: false, reason: 'invalid' \}/.test(sec) && /const INBOX_FAKE = TEST_UI === 'inbox' \|\| TEST_UI === 'layout'/.test(sec)); // 시험 모드는 동작을 하지 않는다
 });
