@@ -1928,6 +1928,13 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .read-start-btn:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 .read-start-ic{flex:none;font-size:16px}
 .read-start-bt{flex:1 1 auto;min-width:0}
+.read-start-prev[hidden]{display:none}
+.read-start-prev{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 8px;margin:4px 0 0;font-size:12px;color:var(--mute)}
+.read-start-prev-b{padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--soft);font:inherit;cursor:pointer}
+.read-start-prev-b:hover:not([aria-disabled=true]){background:var(--box);border-color:var(--line2);color:var(--ink)}
+.read-start-prev-b:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.read-start-prev-b[aria-disabled=true]{opacity:.6;cursor:default}
+.read-start-prev .read-prev-err{flex-basis:100%;margin:0;color:var(--neg)}
 .read-start-note{margin:12px 0 0;font-size:11px;color:var(--mute);text-align:center}
 .read-start-role[hidden],.read-start-roles[hidden]{display:none}
 .read-start-role{margin:0 0 8px;font-size:12px;font-weight:500;color:var(--mute);text-align:left}
