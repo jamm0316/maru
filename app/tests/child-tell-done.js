@@ -146,3 +146,53 @@ t('child R22: report-write 가 브랜치를 담고, ws list 는 보고의 브랜
   const parsed = L.parseReport(fs.readFileSync(path.join(rd, rep[0]), 'utf8'));
   assert.ok(parsed && parsed.from === K1, '앱의 보고 해석이 branch 키를 받아들인다');
 });
+
+t('wakeDue: 켜짐·pty·보낼 수 있음·초안 없음·새 보고가 3초 지남·간격·1시간 상한(R26)', () => {
+  const base = { on: true, hasTerm: true, canSend: true, draft: false, newestAt: NOW - 5000, wokeFor: 0, lastWakeAt: 0, recent: [], nowMs: NOW };
+  assert.ok(L.wakeDue(base));
+  assert.ok(!L.wakeDue({ ...base, on: false }), '꺼짐');
+  assert.ok(!L.wakeDue({ ...base, hasTerm: false }), 'pty 없음: 새로 띄우지 않는다');
+  assert.ok(!L.wakeDue({ ...base, canSend: false }), '일하는 중');
+  assert.ok(!L.wakeDue({ ...base, draft: true }), '사용자 초안');
+  assert.ok(!L.wakeDue({ ...base, newestAt: 0 }), '안 읽은 보고 없음');
+  assert.ok(!L.wakeDue({ ...base, newestAt: NOW - 1000 }), '3초 묶기');
+  assert.ok(!L.wakeDue({ ...base, wokeFor: NOW - 5000 }), '이미 이 보고로 깨움');
+  assert.ok(L.wakeDue({ ...base, wokeFor: NOW - 9000 }), '더 새 보고');
+  assert.ok(!L.wakeDue({ ...base, lastWakeAt: NOW - 10000 }), '20초 간격');
+  assert.ok(!L.wakeDue({ ...base, recent: Array.from({ length: L.WAKE_HOUR_MAX }, (_, i) => NOW - 60000 * (i + 1)) }), '1시간 상한');
+  assert.ok(L.wakeDue({ ...base, recent: Array.from({ length: L.WAKE_HOUR_MAX }, () => NOW - 3700 * 1000) }), '한 시간 넘은 것은 세지 않는다');
+  assert.ok(!L.wakeDue(null));
+});
+t('wakeText: 고정 문장이고 읽기 화면이 알림 줄로 알아본다(R26)', () => {
+  for (const lang of ['ko', 'en']) {
+    const s = L.wakeText(lang); assert.ok(s.length > 20 && !s.includes('\n'));
+    assert.strictEqual(L.talkUserSys(s), 'wake'); assert.strictEqual(L.talkUserNote(s), null);
+  }
+  assert.strictEqual(L.wakeText('xx'), L.wakeText('ko'));
+  assert.strictEqual(L.talkUserSys('마루 자동 알림 이라고 썼어'), null, '사용자가 쓴 글은 그대로');
+});
+t('autoDoneDue: 10분 조용·질문/백그라운드/대기/입력/보고 없음·보는 중이면 안 됨(R27)', () => {
+  const w = { parentId: ME, toldAt: NOW - 3600e3 };
+  const r = { at: NOW - L.AUTO_DONE_IDLE_MS - 1000, bg: 0, surf: '' };
+  const base = { on: true, w, state: 'idle', report: r, ask: false, active: false, nowMs: NOW };
+  assert.ok(L.autoDoneDue(base));
+  assert.ok(!L.autoDoneDue({ ...base, on: false }), '꺼짐');
+  assert.ok(!L.autoDoneDue({ ...base, active: true }), '보고 있는 세션');
+  assert.ok(!L.autoDoneDue({ ...base, state: 'busy' })); assert.ok(!L.autoDoneDue({ ...base, state: 'waiting' })); assert.ok(!L.autoDoneDue({ ...base, state: 'exited' }));
+  assert.ok(!L.autoDoneDue({ ...base, ask: true }), '질문을 남김');
+  assert.ok(!L.autoDoneDue({ ...base, report: { ...r, bg: 1 } }), '백그라운드 일');
+  assert.ok(!L.autoDoneDue({ ...base, report: null }), '보고 없음');
+  assert.ok(!L.autoDoneDue({ ...base, report: { ...r, at: NOW - 60000 } }), '10분 전');
+  assert.ok(!L.autoDoneDue({ ...base, w: { ...w, ptyInAt: r.at + 1 } }), '보고 뒤 입력');
+  assert.ok(!L.autoDoneDue({ ...base, w: { ...w, tellQueue: [{ text: 'x', at: NOW }] } }), '대기 지시');
+  assert.ok(!L.autoDoneDue({ ...base, w: { toldAt: 0 } }), '하위 세션 아님');
+  assert.ok(!L.autoDoneDue({ ...base, w: { ...w, done: true } }), '이미 완료');
+});
+t('child-approved.json: autoWake·autoDone 은 없으면 켜짐, 끈 값은 저장 왕복', () => {
+  const v = L.validateApproved({ version: 2, auto: true, dirs: [] }); assert.strictEqual(v.autoWake, true); assert.strictEqual(v.autoDone, true);
+  const v2 = L.validateApproved({ version: 2, auto: true, autoWake: false, autoDone: false, dirs: [] }); assert.strictEqual(v2.autoWake, false); assert.strictEqual(v2.autoDone, false);
+  const d = fs.mkdtempSync(path.join(tmp, 'ap-')); const f = path.join(d, 'child-approved.json');
+  assert.strictEqual(L.readApprovedFile(f).autoWake, true, '파일 없음');
+  L.saveApprovedFile(f, { auto: true, anyDir: true, autoWake: false, autoDone: true, list: [] });
+  const r = L.readApprovedFile(f); assert.strictEqual(r.autoWake, false); assert.strictEqual(r.autoDone, true); assert.strictEqual(r.anyDir, true);
+});

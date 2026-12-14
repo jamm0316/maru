@@ -192,6 +192,14 @@ function checkAnyChild() { // 처음 보는 폴더도 확인 없이 열기. 위 
   const on = S.approved.auto && S.approved.anyDir === true;
   return row('anychild', on ? 'ok' : 'optional', on ? 'anychild.on' : 'anychild.off', null, null, { toggle: { on, available: S.approved.auto === true, kind: 'anychild' } });
 }
+function checkAutoWake() { // 하위 세션 보고가 오면 쉬고 있는 마루를 깨운다(child R26)
+  const on = S.approved.autoWake !== false;
+  return row('autowake', on ? 'ok' : 'optional', on ? 'autowake.on' : 'autowake.off', null, null, { toggle: { on, available: true, kind: 'autowake' } });
+}
+function checkAutoDone() { // 일을 마치고 조용해진 하위 세션을 완료로 옮긴다(child R27)
+  const on = S.approved.autoDone !== false;
+  return row('autodone', on ? 'ok' : 'optional', on ? 'autodone.on' : 'autodone.off', null, null, { toggle: { on, available: true, kind: 'autodone' } });
+}
 function checkSchedules() { // 「예약 모두 멈춤」: 켜져 있으면(paused) 어떤 예약도 돌지 않는다
   const on = require('./schedules').current().paused;
   return row('sched', on ? 'optional' : 'ok', on ? 'sched.set.on' : 'sched.set.off', null, null, { toggle: { on, available: !!ROOT, kind: 'sched' } });
@@ -246,7 +254,7 @@ async function settingsRows(recheckCalendar) {
   return Promise.all([
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
-    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
+    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
     guard('sched', checkSchedules, 1000),
   ]);
 }

@@ -650,7 +650,7 @@ t('예산(24시간 20개)·기록·파일: 굴러가는 창, 재시작 뒤 유�
 t('연 적 있는 폴더: 파일 읽기·쓰기·검증, 200개 한도, 깨진 파일, 제어 문자', () => {
   const dir = fs.mkdtempSync(path.join(tmp, 'appr-')); const f = path.join(dir, 'child-approved.json'); const n = 1.8e12;
   const S = { dev: '16777231', ino: '12345', cfg: 'a'.repeat(64) }; const E = (real, at, x) => ({ real, ...S, ...(x || {}), at });
-  assert.deepStrictEqual(L.readApprovedFile(f), { status: 'missing', auto: true, anyDir: true, noticed: false, list: [] }, '파일이 없으면 auto 켜짐·빈 목록');
+  assert.deepStrictEqual(L.readApprovedFile(f), { status: 'missing', auto: true, anyDir: true, autoWake: true, autoDone: true, noticed: false, list: [] }, '파일이 없으면 auto 켜짐·빈 목록');
   let l = []; l = L.approvedAdd(l, { real: '/Users/x/a', ...S }, n); l = L.approvedAdd(l, { real: '/Users/x/b', ...S }, n + 1);
   assert.deepStrictEqual(l, [E('/Users/x/a', n), E('/Users/x/b', n + 1)]);
   assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/a', ...S }, n + 2).map((x) => x.real), ['/Users/x/b', '/Users/x/a'], '이미 있으면 맨 뒤로(겹치지 않는다)');
@@ -658,16 +658,16 @@ t('연 적 있는 폴더: 파일 읽기·쓰기·검증, 200개 한도, 깨진 �
   for (const bad of ['relative/dir', '/Users/x/../y', '/Users/x/a\nb', '/Users/x/c/']) assert.deepStrictEqual(L.approvedAdd(l, { real: bad, ...S }, n), l, bad);
   assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/c', ...S, cfg: 'zz' }, n), l, '틀린 cfg'); assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/c', ...S, dev: 5 }, n), l, '틀린 dev');
   assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/é', ...S }, n), l, 'NFC 가 아니면 버린다');
-  assert.ok(L.saveApprovedFile(f, { auto: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, anyDir: true, noticed: false, list: l }); assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
+  assert.ok(L.saveApprovedFile(f, { auto: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, anyDir: true, autoWake: true, autoDone: true, noticed: false, list: l }); assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { version: 2, auto: true, anyDir: true, dirs: l });
-  assert.ok(L.saveApprovedFile(f, { auto: false, noticed: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: false, anyDir: true, noticed: true, list: l }, 'auto 꺼짐·noticed 를 저장한다');
+  assert.ok(L.saveApprovedFile(f, { auto: false, noticed: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: false, anyDir: true, autoWake: true, autoDone: true, noticed: true, list: l }, 'auto 꺼짐·noticed 를 저장한다');
   assert.deepStrictEqual(L.approvedRemove(l, '/Users/x/a'), [E('/Users/x/b', n + 1)]); assert.deepStrictEqual(L.approvedRemove(l, '/Users/x'), l);
   let big = []; for (let i = 0; i < 230; i++) big = L.approvedAdd(big, { real: '/Users/x/d' + i, ...S }, n + i);
   assert.strictEqual(big.length, L.APPROVED_MAX); assert.strictEqual(L.APPROVED_MAX, 200); assert.strictEqual(big[0].real, '/Users/x/d30'); assert.strictEqual(big[199].real, '/Users/x/d229'); assert.ok(!L.approvedHas(big, '/Users/x/d29'), '넘으면 오래된 것부터 버린다');
   assert.ok(L.saveApprovedFile(f, { auto: true, list: big })); assert.strictEqual(L.readApprovedFile(f).list.length, 200);
-  const corrupt = { status: 'corrupt', auto: false, anyDir: false, noticed: false, list: [] };
+  const corrupt = { status: 'corrupt', auto: false, anyDir: false, autoWake: true, autoDone: true, noticed: false, list: [] };
   for (const bad of ['{', '[]', 'null', '{"version":3,"auto":true,"dirs":[]}', '{"version":2,"dirs":[]}', '{"version":2,"auto":"yes","dirs":[]}', '{"version":2,"auto":true,"dirs":"x"}', '{"version":1,"dirs":"x"}', JSON.stringify({ version: 2, auto: true, dirs: Array.from({ length: 401 }, (_, i) => E('/a/' + i, n)) })]) { fs.writeFileSync(f, bad); assert.deepStrictEqual(L.readApprovedFile(f), corrupt, bad.slice(0, 30)); } // 깨졌으면 auto 꺼짐·빈 목록(모든 폴더가 처음 보는 폴더)
-  fs.writeFileSync(f, JSON.stringify({ version: 1, dirs: [{ real: '/ok/a', at: n }] })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, anyDir: true, noticed: false, list: [] }, 'version 1: 목록을 버리고 auto 켜짐');
+  fs.writeFileSync(f, JSON.stringify({ version: 1, dirs: [{ real: '/ok/a', at: n }] })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, anyDir: true, autoWake: true, autoDone: true, noticed: false, list: [] }, 'version 1: 목록을 버리고 auto 켜짐');
   fs.writeFileSync(f, JSON.stringify({ version: 1, auto: false, dirs: [] })); assert.strictEqual(L.readApprovedFile(f).auto, true, 'version 1 은 auto 필드를 믿지 않는다');
   const mixed = L.validateApproved({ version: 2, auto: true, dirs: [E('/ok/a', n), E('/ok/a', n + 1), E('/bad\u0007x', n), E('/bad/‮x', n), E('rel', n), E('/x/./y', n), E('/x//y', n), E('/ok/b', 'x'), E('/ok/c', 5), E(5, n), E('/ok/f', n, { dev: 'x' }), E('/ok/g', n, { ino: '' }), E('/ok/h', n, { cfg: 'unreadable' }), null, 'z', E('/ok/d', n + 3)] });
   assert.deepStrictEqual(mixed.list, [E('/ok/a', n), E('/ok/h', n, { cfg: 'unreadable' }), E('/ok/d', n + 3)], '틀린 항목만 버리고 나머지는 남긴다');
