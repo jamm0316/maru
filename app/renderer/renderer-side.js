@@ -1192,8 +1192,7 @@
     if (r === 'rejected') return T('inbox.err.rejected', { detail: res.detail || '' });
     if (r === 'check-failed') return T('inbox.err.check');
     if (r === 'install-failed') return T('inbox.err.install');
-    if (r === 'sk-problem' || r === 'sk-risky' || r === 'sk-layout') return T('inbox.err.' + r);
-    if (['exists', 'changed', 'builtin', 'trash', 'save', 'busy', 'not-maru'].includes(r)) return T('inbox.err.' + r);
+    if (['exists', 'changed', 'builtin', 'trash', 'save', 'busy', 'not-maru', 'sk-problem', 'sk-risky', 'sk-layout'].includes(r)) return T('inbox.err.' + r);
     if (['stale', 'no-prompt', 'unsafe-start', 'not-ready', 'no-term', 'inactive', 'shell'].includes(r)) return T(Lib.fillNoticeKey(r));
     return T('inbox.err.invalid');
   }
