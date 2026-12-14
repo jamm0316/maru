@@ -8,6 +8,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [1.7.2] - 2026-12-14
 
+### Added
+- Trick of the day: once a day, after Maru finishes its first reply, a card under that reply introduces one thing Maru can do that you have not tried yet, in a fixed order of seven. "Try it" fills an example into the input box without sending it, "Later" brings the same trick back tomorrow, and the Usage tips window lists all seven. It follows the same on/off switch as Usage tips and shares the one-per-day limit with the tip bubbles.
+
 ### Changed
 - Notifications and approvals: the skill button is now "Install". The app installs the skill right after you confirm, instead of filling a request into the input box for Maru. It does not install a skill with risk signals or with subfolders, and says why.
 

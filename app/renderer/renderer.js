@@ -1172,6 +1172,7 @@
   function roleSet(p) { roleSt = { ...roleSt, ...p }; if (colsStore) { try { localStorage.setItem(Lib.ROLE_KEY, Lib.roleSerialize(roleSt)); } catch (x) { /* 무시 */ } } startExSig = ''; startSync(); } // 시험 모드(colsStore 거짓)는 저장하지 않는다
   function startPick(ex) { // 예시 단추: 입력창에 채우고 바로 보낸다(단추 한 번에 실행, R54). 첫 만남은 첫 만남 창을 연다
     if (ex.meet) { openMeet(); return; }
+    if (ex.trick) { trickTry(ex.trick); return; } // 오늘의 재주 단추는 채우기만 한다(보내지 않는다, tricks.md R9·R11)
     const busy = readSending || readAtts.length > 0 || readPasteCards().length > 0;
     const fill = Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill'; // 쓰던 글·첨부가 있으면 덮어쓰지도 보내지도 않고 초점만
     if (fill) { roleLast = T(ex.key); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); }
@@ -1185,7 +1186,7 @@
     startSet($('read-start-t'), T('start.title')); startSet($('read-start-s'), T('start.sub')); startSet($('read-start-note'), T('start.note'));
     const mode = Lib.startMode({ fresh: roleFresh, state: roleSt }); const role = roleSt.role;
     const exVis = mode === 'grid' || mode === 'default'; if (exVis !== startExVis) { startExVis = exVis; meetBannerSync(); } /* 큰 격자만 「나를 소개하기」를 품는다. 작은 칩·닫힘이면 첫 만남 띠를 보인다 */
-    const all = mode === 'default' ? Lib.startExamples(startMeetShow) : Lib.roleExamples(role, startMeetShow && mode !== 'mini'); const exs = mode === 'mini' ? all.slice(0, 3) : all;
+    const base = mode === 'default' ? Lib.startExamples(startMeetShow) : Lib.roleExamples(role, startMeetShow && mode !== 'mini'); const tx = trickStartEx(); const all = tx ? [tx, ...base] : base; /* 오늘의 재주 단추는 맨 앞(tricks.md R11) */ const exs = mode === 'mini' ? all.slice(0, 3) : all;
     const chips = mode === 'grid' && (!role || roleEdit); const line = mode === 'grid' && !!role && !roleEdit;
     const sig = [lang, mode, role, chips, line, exs.map((x) => x.key).join(',')].join('|');
     if (sig === startExSig) return;
@@ -1197,7 +1198,7 @@
     if (line) { const cb = el('button', 'read-start-role-b', T('start.role.change')); cb.type = 'button'; cb.addEventListener('click', () => { roleEdit = true; startExSig = ''; startSync(); const f = $('read-start-roles').querySelector('[aria-pressed=true]'); if (f) f.focus(); }); rl.append(T('start.role.for.' + role) + ' · ', cb); }
     if (mode === 'mini') {
       mini.setAttribute('aria-label', !role || role === 'other' ? T('start.role.for.other') : T('start.role.mini', { role: T('start.role.' + role) }));
-      for (const x of exs) { const c = startExBtn(x, 'read-start-chip'); c.textContent = T(x.key); c.title = T(x.key); mini.append(c); }
+      for (const x of exs) { const c = startExBtn(x, 'read-start-chip'); c.textContent = T(x.key); c.title = T(x.key); if (x.trick) c.append(el('span', 'read-start-today', T('trick.today'))); mini.append(c); }
       const xb = el('button', 'read-start-x', '×'); xb.type = 'button'; xb.setAttribute('aria-label', T('start.close')); xb.title = T('start.close');
       xb.addEventListener('click', () => { roleSet({ closed: true, seen: true }); readTa.focus(); }); mini.append(xb);
       return;
@@ -1205,7 +1206,7 @@
     for (const x of exs) {
       const b = startExBtn(x, 'read-start-btn');
       const ic = el('span', 'read-start-ic', x.icon); ic.setAttribute('aria-hidden', 'true');
-      b.append(ic, el('span', 'read-start-bt', T(x.key))); g.append(b);
+      b.append(ic, el('span', 'read-start-bt', T(x.key))); if (x.trick) b.append(el('span', 'read-start-today', T('trick.today'))); g.append(b);
     }
   }
   function startToggle() { startOffNow = !startOffNow; if (!startOffNow && roleSt.closed) roleSet({ closed: false }); if (colsStore) { try { localStorage.setItem(Lib.START_KEY, startOffNow ? 'off' : 'on'); } catch (x) { /* 무시 */ } } readRender(); } // readRender 가 startSync 를 부르고 빈 화면 안내도 다시 그린다
