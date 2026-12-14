@@ -782,6 +782,7 @@
   }
   function readItemEl(it, idx) {
     if (!it || typeof it !== 'object') return null;
+    if (it.role === 'user' && it.sys === 'wake') return kidNoteEl(it, { name: '', at: '', head: T('read.wake.head'), body: '' }); // 앱이 보고로 마루를 깨운 고정 문장: 말풍선 대신 한 줄(child R26)
     if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent' || it.sys === 'idle')) return it.sys === 'idle' ? kidNoteEl(it) : readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
     if (it.role === 'user' && !it.sys && !readCurIsKid()) { const xn = Lib.talkXsNote(it.text); if (xn) return kidNoteEl(it, xn); } // 총괄에 들어온 세션 간 글은 하위 세션 보고 줄(child R23)
     if (it.role === 'user') {
@@ -1647,7 +1648,7 @@
   function readQueueEl() {
     const mine = readQueuedMine.get(readCurId) || (readDevQueue ? { text: T('read.queue.devtext'), at: 0 } : null);
     const wrap = el('div', 'read-queue'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', T('read.queue.aria'));
-    let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && it.sys !== 'task' && it.sys !== 'agent' && it.sys !== 'idle') { lastUser = it; break; } }
+    let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && it.sys !== 'task' && it.sys !== 'agent' && it.sys !== 'idle' && it.sys !== 'wake') { lastUser = it; break; } }
     const shownText = (t) => (typeof t === 'string' ? Lib.readUserImgHide(Lib.readUserParts(t).text) : '').trim();
     const dup = !!mine && !!lastUser && Number.isFinite(lastUser.at) && lastUser.at * 1000 >= mine.at - 2000 && shownText(lastUser.text) === mine.text.trim(); // 대화 기록이 이미 그 글을 말풍선으로 그렸다: 단추만 둔다
     const txt = mine ? mine.text.trim() : '';

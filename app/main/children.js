@@ -30,7 +30,7 @@ function loadChildStores() {
   const b =L.readBudgetFile(budgetFile()); if (b.status === 'corrupt' && PERSIST) L.backupCorruptFile(budgetFile());
   budget = { list: b.list };
   const a = L.readApprovedFile(approvedFile());
-  S.approved = { auto: a.auto, anyDir: a.anyDir, noticed: a.noticed, list: a.list }; // 깨졌으면 auto 꺼짐·빈 목록
+  S.approved = { auto: a.auto, anyDir: a.anyDir, autoWake: a.autoWake, autoDone: a.autoDone, noticed: a.noticed, list: a.list }; // 깨졌으면 auto 꺼짐·빈 목록
   if (a.status === 'corrupt' && PERSIST) { L.backupCorruptFile(approvedFile()); L.saveApprovedFile(approvedFile(), S.approved); } // 손상 파일을 치운 뒤 "꺼짐" 을 새 파일로 남긴다(그대로 두면 다음 실행에서 파일이 없어 켜짐이 된다)
 }
 function setBudget(list) { budget = { list }; if (PERSIST) L.saveBudgetFile(budgetFile(), list); }
@@ -303,6 +303,42 @@ function pumpTells() {
   }
 }
 
+// ---- 자동 깨움(R26): 안 읽은 하위 세션 보고가 있고 마루가 쉬고 있으면 고정 문장 하나를 보내 턴을 연다. 보고 글은 UserPromptSubmit 훅(child-reports.sh)이 미검증 데이터로 붙인다 ----
+// 마루 입력줄에 Enter 를 누르는 길은 이것 하나다(R14 의 예외). 보내는 글은 앱의 고정 문장뿐이고, 사용자 초안이 있거나 일하는 중이면 기다린다
+function maybeWake(w, newestAt) {
+  const now = Date.now();
+  if (newestAt > 0 && newestAt <= (w.wokeFor || 0)) return; // 이미 이 보고로 깨웠다(가장 흔한 경우: 상태를 읽지 않는다)
+  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: !!w.term && tellCanSend(w), draft: w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
+    lastWakeAt: w.lastWakeAt, recent: w.wakeRecent, nowMs: now })) return;
+  const data = '\x1b[200~' + L.wakeText(WS.curLang()) + '\x1b[201~\r'; // 고정 문장 + Enter
+  try { TUI.write(w, data, 'wake'); } catch { return; }
+  w.typedN = (w.typedN || 0) + 1; w.draft = L.draftStep(w.draft, data); w.readSendAt = now;
+  w.wokeFor = newestAt; w.lastWakeAt = now; w.wakeRecent = [...(Array.isArray(w.wakeRecent) ? w.wakeRecent : []).filter((t) => now - t < 3600 * 1000), now].slice(-L.WAKE_HOUR_MAX);
+  childLog('woke', 'reports', w.id);
+}
+// ---- 자동 완료(R27): 마지막 보고 뒤 10분 동안 아무 입력이 없고, 질문·백그라운드 일·대기 지시가 없는 하위 세션을 완료로 옮긴다(30초마다). 지금 보는 세션은 옮기지 않는다 ----
+let autoDoneBusy = false;
+async function autoDoneSweep() {
+  if (!ROOT || autoDoneBusy || S.quitting || S.approved.autoDone === false) return;
+  autoDoneBusy = true;
+  try {
+    const kids = wsOrder().filter((w) => w.parentId && w.done !== true && !w.fx && w.term);
+    const byParent = new Map(); const uid = process.getuid(); const now = Date.now(); const asked = kidAskedList();
+    for (const w of kids) {
+      if (!byParent.has(w.parentId)) {
+        const latest = new Map(); const base = path.join(STATE_DIR(), 'reports', w.parentId);
+        for (const dir of [base, path.join(base, 'read')]) for (const r of await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: now })) { const b = latest.get(r.from); if (!b || r.at > b.at) latest.set(r.from, r); } // 「답함」 표지가 최신이면 답을 받아 다시 일할 차례다(autoDoneDue 가 거부)
+        byParent.set(w.parentId, latest);
+      }
+      const r = byParent.get(w.parentId).get(w.id); if (!r || wsOf(w.id) !== w) continue;
+      const ask = !!r.surf && !asked.includes(r.name) && !!L.kidAskOf(r.surf);
+      if (!L.autoDoneDue({ on: S.approved.autoDone !== false, w, state: ST.wsState(w), report: r, ask, active: S.activeId === w.id, nowMs: Date.now() })) continue;
+      const d = await markDone(w.id, { inAt: Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) });
+      if (d.ok) { w.autoDone = true; childLog('done', 'auto', w.id); const par = wsOf(w.parentId); if (par) setChildNote(par, { kind: 'auto-done', title: w.title }); }
+    }
+  } catch { /* 다음 번에 */ } finally { autoDoneBusy = false; }
+}
+
 // ---- 완료: 하위 세션의 pty 를 끊고 띠 아래 「완료」 묶음으로 옮긴다. 원래 대화(claudeSid)는 남겨 다시 열면 이어 연다 ----
 // 마지막 보고 한 건을 요약으로 남긴다(보고 폴더는 20개만 남기므로). 읽은 보고(read/)와 아직 안 읽은 보고를 모두 본다
 async function lastReportOf(w) {
@@ -316,7 +352,7 @@ async function lastReportOf(w) {
 }
 // @MX:ANCHOR [child-done] 완료로 옮기기: pty 를 끊고 대화 id·마지막 보고를 남긴다
 // @MX:SPEC docs/specs/child-sessions.md
-async function markDone(id) {
+async function markDone(id, auto) { // auto: 자동 완료(R27)의 { inAt: 판정 때의 마지막 입력 시각 }
   const w = wsOf(id);
   if (!w || w.fx) return { ok: false, reason: 'invalid' };
   const busy = () => !L.doneAllowed(w, ST.wsState(w)) || (Array.isArray(w.tellQueue) && w.tellQueue.length > 0); // 보낼 이어 지시가 남아 있으면 완료하지 않는다(말없이 버리지 않는다)
@@ -324,7 +360,8 @@ async function markDone(id) {
   const told0 = w.toldAt || 0;
   const rep = await lastReportOf(w);
   if (wsOf(id) !== w) return { ok: false, reason: 'invalid' };
-  if (busy() || (w.toldAt || 0) !== told0) return { ok: false, reason: 'busy' }; // 보고를 읽는 사이 이어 지시가 왔다: 방금 보낸 일을 끊지 않는다
+  if (busy() || (w.toldAt || 0) !== told0) return { ok: false, reason: 'busy' };
+  if (auto && (S.activeId === id || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) !== auto.inAt)) return { ok: false, reason: 'busy' }; // 판정 뒤 사용자가 그 세션을 골랐거나 입력했다 // 보고를 읽는 사이 이어 지시가 왔다: 방금 보낸 일을 끊지 않는다
   const sid = w.term ? OPEN.wsSessionUuid(w) : null; if (L.validSessionUuid(sid) && sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); } // 탭 안에서 /resume·/clear 했으면 마지막 세션으로
   WS.killPty(w); w.exited = false; w.tellQueue = [];
   w.done = true; w.doneAt = Date.now(); w.finalReport = rep;
@@ -336,7 +373,7 @@ async function markDone(id) {
 function unmarkDone(id, activate) {
   const w = wsOf(id);
   if (!w || w.done !== true) return { ok: false, reason: 'invalid' };
-  w.done = false; w.doneAt = null; // finalReport 는 남긴다(다음 완료 때 바뀐다)
+  w.done = false; w.doneAt = null; w.autoDone = false; // finalReport 는 남긴다(다음 완료 때 바뀐다)
   if (activate) WS.activate(id);
   WS.wsChanged(true);
   return { ok: true };
@@ -572,6 +609,7 @@ async function refreshReports() {
       const list = await L.readReportsDir({ dir: path.join(STATE_DIR(), 'reports', w.id), fsp: fs.promises, uid, nowMs: Date.now() });
       if (wss.get(w.id) !== w) continue;
       const sum = L.summarizeReports(list, kids);
+      maybeWake(w, list.reduce((m, r) => (r && !r.answered && Number.isFinite(r.at) && r.at > m ? r.at : m), 0));
       const prev = reportSum.has(w.id) ? reportSum.get(w.id) : { count: 0, items: [], lastAt: {} };
       reportSum.set(w.id, sum);
       const now = Date.now();
@@ -594,6 +632,7 @@ function startChildChannel() {
     scanChildRequests(); refreshReports(); pumpTells();
   }, 2000).unref();
   sweepDone(); setInterval(sweepDone, 3600 * 1000).unref();
+  setInterval(() => { if (S.win && !S.win.isDestroyed()) autoDoneSweep(); }, 30 * 1000).unref();
 }
 
 // 다른 파일이 쓰는 상수
