@@ -203,6 +203,12 @@ check "같은 결정이 검색 블록으로 다시 안 나옴" hasnt "$d2" "감�
 "$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-dd","hook_event_name":"SessionStart","source":"compact","cwd":sys.argv[1]}))' "$CWD" | run_env MARU_PROJECT=t/alpha -- bash "$REPO/scripts/session-context.sh" >/dev/null
 d3=$(ev UserPromptSubmit sid-dd "감마델타 배포 금요일 다시")
 check "압축 뒤에도 보여 준 기록이 남아 다시 안 나옴" hasnt "$d3" "감마델타 배포는 금요일에만"
+LONGD="감마델타 배포 규칙 $(printf '가나다라 %.0s' $(seq 1 40))"
+mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-13): 감마델타 배포는 금요일에만 한다' "- D-3 (2026-12-13): $LONGD 끝부분 하나"
+ev UserPromptSubmit sid-dd "y" >/dev/null
+mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-13): 감마델타 배포는 금요일에만 한다' "- D-3 (2026-12-13): $LONGD 끝부분 둘"
+d4=$(ev UserPromptSubmit sid-dd "z")
+check "보여 준 긴 결정 줄의 끝부분만 고쳐도 다시 나옴" has "$d4" "끝부분 둘"
 mkdoc "$DOC" '- D-1 (2026-12-01): a'
 
 echo "== 낱말 검색(배포 류 질문)"
