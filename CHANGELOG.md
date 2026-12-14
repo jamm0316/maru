@@ -8,7 +8,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [1.7.1] - 2026-12-14
 
+### Added
+- Sub-sessions: when a sub-session finishes, Maru passes on its report right away instead of waiting for your next message. A sub-session that has been quiet for 10 minutes after its last report, with no open question or waiting work, moves to "Done" on its own. You can undo it. Both are on by default and can be turned off in settings.
+
+### Changed
+- A sub-session's question now shows as a full card at the bottom of the conversation, with wide buttons, instead of a small band above the input box.
+- A report from a sub-session shows as a folded "sub-session report" line in Maru's conversation. Press it to read the whole report. The report window shows it as plain text.
+- Maru no longer reads another project's code itself. It hands questions that need the code to that project's sub-session, or asks you first.
+
 ### Fixed
+- A follow-up for a sub-session that was brought back after restarting the app now reaches it. If it cannot be delivered yet, Maru shows it as waiting and says why.
+- A sub-session brought back after a restart, or given a follow-up, answers in the app's language even if the earlier conversation was in English.
 - After you type `/clear` in the input box, the new start screen shows at once. Before, a "The conversation was cleared" notice with the "Reopen the previous conversation" button showed for about 15 seconds first.
 
 ## [1.7.0] - 2026-12-14
