@@ -112,6 +112,7 @@
 | read-comp-hold | app/lib/list-send.js | `function compHoldVerdict(s) {` | 압축 중 맡아 둔 글을 보낼지 판정한다 |
 | read-mermaid | app/lib/read-display.js | `function mermaidDrawVerdict(` | mermaid 블록을 그릴지 정하고(lib), 격리 프레임에 그리게 한다(renderer, frame) |
 | read-user-parts | app/lib/list-send.js | `function readUserParts(` | 사용자 글에서 붙여넣은 글을 가른다 |
+| read-user-img-hide | app/lib/list-send.js | `function readUserImgHide(` | 말풍선 글에서 그림 표시를 숨긴다 |
 | read-can-send-screen | app/lib/list-send.js | `function readCanSendScreen(` | 화면을 확인하며 보내는 길의 진입 판정 |
 | term-perm | app/lib/cc-screen.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
 | read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R42). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
