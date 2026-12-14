@@ -72,3 +72,16 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
+t('reportPlainText: 보고 창은 화면 블록 원문 대신 읽을 수 있는 줄을 보인다', () => {
+  const src = '끝냈어요.\n\n```maru-surface\ntitle: 커밋했어요\nstat: 시험 | 218 | 실패 0 | up\ncheck: no | 슬랙 본문 | 시험 없음\nwarn: 푸시 안 함 | 확인 뒤\nsection: 근거 | closed\nkv: 브랜치 | feature/x\nchoice: 어떻게 할까요?\n- push 해 줘\n- 그대로 둬\n```';
+  assert.strictEqual(L.reportPlainText(src), '끝냈어요.\n\n커밋했어요\n시험: 218 (실패 0)\n✗ 슬랙 본문 (시험 없음)\n⚠ 푸시 안 함 (확인 뒤)\n[근거]\n브랜치: feature/x\n어떻게 할까요?\n· push 해 줘\n· 그대로 둬');
+  assert.ok(!/maru-surface|```/.test(L.reportPlainText('a\n```maru-surface\ntitle: 닫히지 않음')), '닫히지 않은 블록도 원문을 보이지 않는다');
+  assert.strictEqual(L.reportPlainText('그냥 글\n```js\nx: 1\n```'), '그냥 글\n```js\nx: 1\n```', '다른 코드 블록은 그대로');
+  assert.strictEqual(L.reportPlainText(null), '');
+  assert.strictEqual(L.reportPlainText('a\n```maru-surface'), 'a', '여는 줄로 끝나도 원문을 보이지 않는다');
+  const nested = '````md\n```maru-surface\ntitle: x\n```\n````\n끝';
+  assert.strictEqual(L.reportPlainText(nested), nested, '다른 코드 블록 안의 예시는 그대로');
+  assert.strictEqual(L.reportPlainText('```maru-surface-x\ntitle: y\n```'), '```maru-surface-x\ntitle: y\n```', '언어 이름이 정확히 같을 때만');
+  const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
+  assert.ok(rs.includes('text: L.reportPlainText(x.text)'), '보고 창으로 가는 글에 쓴다');
+});

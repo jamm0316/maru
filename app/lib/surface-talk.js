@@ -709,6 +709,40 @@ function kidAskOf(surf) {
   if (c.options.length < SURF_CHOICE_MIN || !c.options.every(ok)) return null;
   return { q: KID_ASK_REDACT_RE.test(c.q) ? '' : String(c.q || ''), opts: c.options.slice() };
 }
+// 하위 세션 보고 창(child-sessions R23): 보고 글 속 maru-surface 블록 원문을 사람이 읽을 줄로 바꾼다(순수). 화면 블록을 그리지 않는 곳이라
+// 「키: 칸 | 칸」 원문 대신 제목·수치·확인·위험·선택지를 평문 줄로 보인다. 모르는 키는 키를 떼고 칸을 「 · 」로 잇는다. 닫히지 않은 블록도 같은 규칙으로 바꾼다. 다른 코드 블록 안의 예시는 그대로 둔다
+const REPORT_CHECK_MARK = { ok: '✓', no: '✗', skip: '–' };
+// @MX:ANCHOR [report-plain] 하위 세션 보고의 화면 블록 원문을 평문 줄로 바꾼다
+// @MX:SPEC docs/specs/child-sessions.md
+function reportPlainText(text) {
+  if (typeof text !== 'string' || !text.includes('maru-surface')) return typeof text === 'string' ? text : '';
+  const cells = (v) => v.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim());
+  const line = (raw) => {
+    const t = raw.trim(); if (!t) return null;
+    if (/^- /.test(t)) return '· ' + cells(t.slice(2)).filter(Boolean).join(' · ');
+    if (/^\|/.test(t)) return /^\|[\s:|-]+\|?$/.test(t) ? null : cells(t.replace(/^\||\|$/g, '')).filter(Boolean).join(' · ');
+    const m = /^([a-z]+):\s*(.*)$/.exec(t); if (!m) return t;
+    const k = m[1]; const c = cells(m[2]);
+    if (k === 'title' || k === 'sub' || k === 'note' || k === 'next' || k === 'choice') return c.join(' ');
+    if (k === 'stat') return c[0] + ': ' + (c[1] || '') + (c[2] ? ' (' + c[2] + ')' : '');
+    if (k === 'kv' || k === 'bar') return c[0] + ': ' + (c[1] || '');
+    if (k === 'check') return (REPORT_CHECK_MARK[c[0]] || '·') + ' ' + (c[1] || '') + (c[2] ? ' (' + c[2] + ')' : '');
+    if (k === 'warn') return '⚠ ' + c[0] + (c[1] ? ' (' + c[1] + ')' : '');
+    if (k === 'section') return '[' + c[0] + ']';
+    return c.filter((x) => x && x !== 'closed').join(' · ');
+  };
+  // 줄 단위로 본다: 다른 코드 블록(``` 셋 이상) 안은 그대로 두고, 그 밖에서 정확히 ```maru-surface 로 연 블록만 바꾼다(맨 바깥 블록만, child.py 와 같은 규칙)
+  const out = []; let fence = ''; let surf = false;
+  for (const raw of text.split('\n')) {
+    const t = raw.trim();
+    if (surf) { if (t === '```') surf = false; else { const v = line(raw); if (v !== null) out.push(v); } continue; }
+    if (fence) { out.push(raw); if (t.startsWith(fence) && !t.slice(fence.length).replace(/`/g, '').trim()) fence = ''; continue; }
+    if (t === '```maru-surface') { surf = true; continue; }
+    const f = /^(`{3,})/.exec(t); if (f) fence = f[1];
+    out.push(raw);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}
 // 답변 블록 중 언어 이름이 정확히 maru-surface 인 코드 블록의 마지막 하나를 화면 블록으로 바꾼다(제자리). 잘린 코드 블록이거나 부품이 없으면 그대로 둔다
 // 닫는 펜스가 없는 블록(open)은 화면으로 바꾸지 않는다. 답변의 mdParse 결과가 잘렸으면(mdTruncated) 어떤 블록도 바꾸지 않는다(뒤가 잘려 선택지가 반쪽일 수 있다)
 // @MX:ANCHOR [surf-talk-surface] 답변의 마지막 블록을 화면 블록으로 바꾼다
@@ -1782,7 +1816,7 @@ const api = {
   SURF_NUM_ABS_MAX, SURF_NUMTEXT_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX,
   SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_TRENDS, surfStatCols, surfCardCols, SURF_ICONS, surfNum, surfIcon, surfTrend, surfFmt, surfAxis,
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
-  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
+  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,

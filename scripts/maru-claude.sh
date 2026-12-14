@@ -121,6 +121,11 @@ if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
     spy=$(find_py)
     [ -n "$spy" ] && ! "$spy" -I -c pass >/dev/null 2>&1 </dev/null && spy=""   # 실제로 돌아가는 python3 만 쓴다(안 돌면 붙이지 않는다: 사용자의 statusLine 을 가리지 않게)
     sj=""
+    # 답하는 언어(Claude Code 의 language 설정): 마루 언어(MARU_LANG → profile.json → ko)를 넣는다. 하위 세션은 영어 프로젝트 문서·명령 파일 속에서 돌고,
+    # 이어 연 세션(--resume)은 앞 대화가 영어면 시작 문맥의 언어 줄만으로는 영어로 흐른다. 사용자가 설정 파일에 language 를 정해 두었으면 넣지 않는다(아래 python)
+    slang=${MARU_LANG:-}
+    case "$slang" in ko|en) ;; *) slang=""; [ -n "$spy" ] && slang=$(MARU_DATA="${MARU_DATA:-$sroot/data}" "$spy" -I "$SCRIPTS/child.py" lang 2>/dev/null </dev/null) ;; esac
+    case "$slang" in ko|en) ;; *) slang=ko ;; esac
     [ -n "$spy" ] && sj=$("$spy" -I -c '
 import json, shlex, sys
 d = {}
@@ -164,8 +169,24 @@ if sys.argv[2]:
             if isinstance(pd, int) and not isinstance(pd, bool) and 0 <= pd <= 20:
                 d["statusLine"]["padding"] = pd
             break
+# language: 붙일 JSON 이 있을 때만(맨 뒤 키라 아래 case 의 앞머리 검사는 그대로). 사용자 설정(현재 폴더의 .claude/settings.local.json, settings.json, 사용자 설정)에 language 가 있으면 그것을 따른다
+if d and sys.argv[5] in ("ko", "en"):
+    import os
+    cd = os.environ.get("CLAUDE_CONFIG_DIR", "")
+    cd = cd if cd.startswith("/") else os.path.join(os.path.expanduser("~"), ".claude")
+    here = os.getcwd(); own = False
+    for f in (os.path.join(here, ".claude", "settings.local.json"), os.path.join(here, ".claude", "settings.json"), os.path.join(cd, "settings.json")):
+        try:
+            with open(f, "rb") as fh:
+                v = json.loads(fh.read(1048576)).get("language")
+        except Exception:
+            continue
+        if isinstance(v, str) and v.strip():
+            own = True; break
+    if not own:
+        d["language"] = "korean" if sys.argv[5] == "ko" else "english"
 print(json.dumps(d, separators=(",", ":")))
-' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" 2>/dev/null) || sj=""
+' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" 2>/dev/null) || sj=""
     case "$sj" in
       '{"hooks":{'*|'{"statusLine":{'*)
         sset=(--settings "$sj")
