@@ -104,6 +104,10 @@ contextBridge.exposeInMainWorld('maru', {
   widgetInstall: (id, digest) => ipcRenderer.invoke('widgets:install', String(id).slice(0, 48), typeof digest === 'string' ? digest.slice(0, 80) : ''),
   widgetReject: (id) => ipcRenderer.invoke('widgets:reject', String(id).slice(0, 48)),
   widgetRemove: (id) => ipcRenderer.invoke('widgets:remove', String(id).slice(0, 48)),
+  // 위젯 만들기 창: 요청 글(1000자 안)과 고칠 초안 id 만 싣는다. 모델·파일·검사는 main 이 한다
+  widgetGen: (text, draftId) => ipcRenderer.invoke('widgets:gen', String(text).slice(0, 1200), typeof draftId === 'string' ? draftId.slice(0, 48) : null),
+  widgetGenCancel: () => ipcRenderer.invoke('widgets:gen-cancel'),
+  widgetGenDiscard: (id) => ipcRenderer.invoke('widgets:gen-discard', String(id).slice(0, 48)),
   onWidgetsChanged: (cb) => { ipcRenderer.on('widgets:changed', () => cb()); },
   // 순서·접힘: 종류·키·태그·불리언만 싣는다. main 이 자기 목록과 대조하고 다른 카테고리로의 이동은 거부한다.
   setCategoryCollapsed: (tag, on) => ipcRenderer.invoke('projects:set-collapsed', String(tag).slice(0, 12), on === true),

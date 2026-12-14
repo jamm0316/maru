@@ -539,11 +539,127 @@
     let r = null; try { r = await window.maru.widgetRemove(id); } catch (x) { r = null; }
     if (r && r.ok) { uwSig = ''; await uwSync(); wgFlashNote(T('uw.ok.remove')); } else if (!(r && r.reason === 'cancel')) wgFlashNote(T('uw.err.' + (r && ['busy', 'trash'].includes(r.reason) ? r.reason : 'invalid')));
   }
-  function uwAskNew() { // 입력창에 요청 문장의 앞부분만 채운다(보내지 않는다). 사용자가 무엇을 보일지 이어 쓴다
-    if (typeof readTa === 'undefined' || !readTa || readEl.hidden) { wgFlashNote(T('uw.add.noread')); return; }
-    if (readTa.value.trim() === '') { readTa.value = T('uw.add.prompt'); readFitTa(); }
-    readTa.focus(); const n = readTa.value.length; readTa.setSelectionRange(n, n);
+  // ---- 위젯 만들기 창(widgets R16~R19): 요청 → 만들기(main 이 화면 없는 모델로 초안을 쓰고 검사) → 표본 데이터 미리보기 → 적용(확인 창) → 빈자리에 펼침 ----
+  // @MX:ANCHOR [uw-gen-modal] 「+ 위젯」이 여는 만들기 창
+  // @MX:SPEC docs/specs/widgets.md
+  const WGN_MAX = 1000;
+  const wgn = { busy: false, draft: null, digest: '', ok: false, seq: 0 };
+  const wgnSeq = () => ++wgn.seq; // 창을 닫거나 처음부터 다시 하면 늦게 온 답을 버린다
+  function wgnCount() {
+    const n = [...$('wgn-text').value].length; const near = n >= WGN_MAX * 0.9; const c = $('wgn-count');
+    c.textContent = (near ? '! ' : '') + T('uw.gen.count', { n, m: WGN_MAX }); c.classList.toggle('near', near); // 거의 찼을 때만 색과 모양을 함께 바꾼다
+    if (!wgn.busy) $('wgn-make').disabled = !$('wgn-text').value.trim();
   }
+  function wgnLabels() {
+    $('wgn-label').textContent = T(wgn.draft ? 'uw.gen.label2' : 'uw.gen.label');
+    const mk = $('wgn-make'); mk.textContent = T(wgn.draft ? 'uw.gen.fix' : 'uw.gen.make');
+    mk.classList.toggle('primary', !wgn.draft); // 보라 채움 단추는 한 창에 하나: 초안이 생기면 「적용」만
+    $('wgn-chips').hidden = !!wgn.draft; $('wgn-restart').hidden = !wgn.draft;
+    $('wgn-apply').disabled = wgn.busy || !wgn.ok; mk.disabled = wgn.busy || !$('wgn-text').value.trim(); $('wgn-text').disabled = wgn.busy; $('wgn-restart').disabled = wgn.busy;
+  }
+  function wgnEmpty() { wgnStopTick(); const v = $('wgn-view'); v.classList.remove('has'); v.replaceChildren(el('div', 'wgen-empty', T('uw.gen.empty'))); }
+  let wgnTick = null;
+  function wgnStopTick() { if (wgnTick) { clearInterval(wgnTick); wgnTick = null; } }
+  function wgnWait() {
+    const v = $('wgn-view'); v.classList.remove('has'); wgnStopTick();
+    const w = el('div', 'wgen-wait'); const dots = el('div', 'wgen-dots'); dots.append(el('i'), el('i'), el('i'));
+    const stop = el('button', 'btn ghost', T('uw.gen.stop')); stop.type = 'button'; stop.addEventListener('click', () => { window.maru.widgetGenCancel(); });
+    const time = el('div', 'wgen-time', '0:00'); const slow = el('div', 'wgen-slow'); slow.hidden = true; const t0 = Date.now();
+    wgnTick = setInterval(() => { // 경과 시간만 보인다(결과가 한 번에 오므로 단계 문구는 넣지 않는다)
+      if (!time.isConnected) { wgnStopTick(); return; }
+      const sec = Math.floor((Date.now() - t0) / 1000); time.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+      if (sec >= 90 && slow.hidden) { slow.textContent = T('uw.gen.slow'); slow.hidden = false; }
+    }, 1000);
+    w.append(dots, el('div', '', T('uw.gen.wait')), time, slow, stop); v.replaceChildren(w);
+  }
+  function wgnShow(d) { // 미리보기는 표본 데이터만(출처를 읽지 않는다, R8). 글은 모두 textContent
+    const v = $('wgn-view'); v.classList.add('has'); v.replaceChildren(); wgnStopTick();
+    if (d.errors && d.errors.length) { v.append(el('div', 'wgen-k', T('uw.sec.errors'))); const ue = el('ul', 'wgen-src risk'); for (const x of d.errors) ue.append(el('li', '', x)); v.append(ue); } // 걸린 점을 맨 위에
+    if (d.frame) {
+      const box = el('div', 'uw-prev'); box.dataset.size = d.size || 'm';
+      const f = uwFrame(d.frame, d.name || d.id, (fr) => uwPost(fr, { t: 'data', data: d.sample || {}, options: d.options || {}, at: 0 }), null);
+      box.append(el('div', 'uw-prev-h', d.name || d.id), f); v.append(box, el('div', 'hint wgen-sample', T('uw.gen.sample'))); // 표본임을 미리보기 바로 아래에
+    }
+    if (d.description) v.append(el('div', 'hint', d.description));
+    v.append(el('div', 'wgen-k', T('uw.sec.sources')));
+    const ul = el('ul', 'wgen-src'); for (const x of d.sources || []) ul.append(el('li', '', x.name + ': ' + x.text)); v.append(ul);
+    if (d.refresh) v.append(el('div', 'hint', T('uw.meta', { refresh: Math.max(1, Math.round(d.refresh / 60)), size: T('wg.size.' + (d.size || 'm')) })));
+    if (window.matchMedia('(max-width: 760px)').matches) v.scrollIntoView({ block: 'nearest' }); // 좁은 폭: 미리보기가 입력 아래에 있다
+  }
+  function wgnDiscard() { const id = wgn.draft; wgn.draft = null; wgn.digest = ''; wgn.ok = false; if (id) window.maru.widgetGenDiscard(id).catch(() => {}); }
+  function uwAskNew() {
+    if (modalOpen()) return;
+    wgnSeq(); wgn.busy = false; wgn.draft = null; wgn.digest = ''; wgn.ok = false;
+    $('wgn-title').textContent = T('uw.gen.title'); $('wgn-under').textContent = T('uw.gen.under'); $('wgn-apply').textContent = T('uw.gen.apply'); $('wgn-restart').textContent = T('uw.gen.restart');
+    $('wgn-text').value = ''; $('wgn-err').textContent = ''; wgnCount();
+    const chips = $('wgn-chips'); chips.replaceChildren(); chips.setAttribute('aria-label', T('uw.gen.ex.aria'));
+    for (const k of ['uw.gen.ex1', 'uw.gen.ex2', 'uw.gen.ex3']) {
+      const c = el('button', 'sn-chip', T(k)); c.type = 'button';
+      c.addEventListener('click', () => { $('wgn-text').value = T(k); wgnCount(); $('wgn-err').textContent = ''; $('wgn-text').focus(); });
+      chips.append(c);
+    }
+    wgnEmpty(); wgnLabels();
+    $('wgn-confirm').hidden = true; wgnAskThen = null;
+    openModal($('dlg-wgen'), $('wgn-text'), { close: () => { if (!$('wgn-confirm').hidden) wgnAskDone(false); else wgnAsk(wgnClose); } }); // Esc: 묻는 줄이 열려 있으면 그것만 닫는다
+  }
+  function wgnAsk(then) { // 만든 위젯이나 만드는 중인 것이 있으면 버리기 전에 창 안에서 한 번 묻는다
+    if (!wgn.draft && !wgn.busy) { then(); return; }
+    const q = $('wgn-confirm'); q.hidden = false; $('wgn-confirm-t').textContent = T('uw.gen.discard.q');
+    $('wgn-confirm-no').textContent = T('uw.gen.discard.no'); $('wgn-confirm-yes').textContent = T('uw.gen.discard.yes');
+    wgnAskThen = then; $('wgn-confirm-no').focus();
+  }
+  let wgnAskThen = null;
+  function wgnAskDone(yes) { const f = wgnAskThen; wgnAskThen = null; $('wgn-confirm').hidden = true; if (yes && f) f(); else $('wgn-text').focus(); }
+  function wgnClose() { // 만드는 중이면 멈추고, 적용하지 않은 초안은 휴지 폴더로(main 이 이 창이 만든 것만 옮긴다)
+    wgnAskThen = null; $('wgn-confirm').hidden = true; wgnStopTick();
+    wgnSeq(); if (wgn.busy) window.maru.widgetGenCancel();
+    wgn.busy = false; wgnDiscard(); $('wgn-view').replaceChildren(); closeModal($('dlg-wgen'));
+  }
+  async function wgnMake() {
+    if (wgn.busy) return;
+    const text = $('wgn-text').value.trim();
+    if (!text) { $('wgn-err').textContent = T('uw.gen.err.empty'); $('wgn-text').focus(); return; }
+    if ([...text].length > WGN_MAX) { $('wgn-err').textContent = T('uw.gen.err.long'); return; }
+    const my = wgnSeq(); wgn.busy = true; $('wgn-err').textContent = ''; wgnWait(); wgnLabels();
+    let r = null; try { r = await window.maru.widgetGen(text, wgn.draft); } catch (x) { r = null; }
+    if (my !== wgn.seq) { const late = r && r.ok && r.detail && r.detail.id; if (late && late !== wgn.draft) window.maru.widgetGenDiscard(late).catch(() => {}); return; } // 창을 닫았거나 다시 시작했다: 늦게 온 새 초안은 치운다
+    wgn.busy = false;
+    if (r && r.ok && r.detail) {
+      const d = r.detail; wgn.draft = d.id; wgn.ok = d.state === 'ok' && !!d.frame; wgn.digest = wgn.ok ? d.digest : '';
+      wgnShow(d); $('wgn-text').value = ''; wgnCount();
+      if (!wgn.ok) $('wgn-err').textContent = T('uw.gen.checked');
+    } else {
+      const why = r && typeof r.reason === 'string' ? r.reason : 'run';
+      if (why !== 'cancel') $('wgn-err').textContent = T('uw.gen.err.' + (['busy', 'long', 'full', 'claude', 'timeout', 'format', 'store', 'invalid'].includes(why) ? why : 'run'));
+      if (wgn.draft) { const d = await window.maru.widgetDetail(wgn.draft).catch(() => null); if (my === wgn.seq && d) wgnShow(d); else if (my === wgn.seq) wgnEmpty(); } else wgnEmpty();
+    }
+    wgnLabels(); $('wgn-text').focus();
+  }
+  function wgnRestart() { if (wgn.busy) return; wgnAsk(wgnRestartNow); }
+  function wgnRestartNow() { wgnSeq(); wgnDiscard(); $('wgn-err').textContent = ''; wgnEmpty(); wgnLabels(); $('wgn-text').focus(); }
+  async function wgnApply() {
+    if (wgn.busy || !wgn.ok || !wgn.draft) return;
+    const id = wgn.draft; wgn.busy = true; wgnLabels();
+    let r = null; try { r = await window.maru.widgetInstall(id, wgn.digest); } catch (x) { r = null; }
+    wgn.busy = false;
+    if (!(r && r.ok)) { // 확인 창에서 취소했으면 창에 그대로 남는다
+      if (!(r && r.reason === 'cancel')) $('wgn-err').textContent = r && r.reason === 'full' ? T('uw.gen.err.full') : r && r.reason === 'store' ? T('uw.gen.err.store') : inboxResultText(r, id);
+      wgnLabels(); return;
+    }
+    wgn.draft = null; wgnSeq(); $('wgn-view').replaceChildren(); closeModal($('dlg-wgen'));
+    uwSig = ''; await uwSync();
+    const at = wgRes[id]; if (!(at && at.open) && wgLayout.w[id]) wgToggle(id); // 빈자리에 펼친다(자리가 없으면 칩으로 남는다)
+    const now = wgRes[id]; wgFlashNote(T(now && now.open ? 'uw.gen.ok.placed' : 'uw.gen.ok.chip', { name: r.name || id }));
+    const e = now && now.open && wgEls.get(id); if (e && !e.sh.hidden) { wgReveal(id); e.sh.classList.add('hl'); setTimeout(() => e.sh.classList.remove('hl'), 1600); } // 놓인 자리를 잠깐 강조(승인 대기 띠가 위젯을 가리킬 때와 같은 방식)
+  }
+  $('wgn-make').addEventListener('click', wgnMake);
+  $('wgn-apply').addEventListener('click', wgnApply);
+  $('wgn-restart').addEventListener('click', wgnRestart);
+  $('wgn-cancel').addEventListener('click', () => wgnAsk(wgnClose));
+  $('wgn-confirm-no').addEventListener('click', () => wgnAskDone(false));
+  $('wgn-confirm-yes').addEventListener('click', () => wgnAskDone(true));
+  $('wgn-text').addEventListener('input', () => { wgnCount(); $('wgn-err').textContent = ''; });
+  $('wgn-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); wgnMake(); } });
   function wgInit(init) {
     wgStore = !!(init && init.colsStore === true); // 시험 모드(R9)에서는 읽지도 쓰지도 않는다. 옛 키 maru.cols.v1·maru.fold.v1·maru.colw.v1 은 읽지 않는다(지우지도 않는다)
     if (wgStore) { // v3 가 없으면 v2, 그것도 없으면 v1 을 한 번 읽어 옮긴다(옛 키는 지우지 않는다)

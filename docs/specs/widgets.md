@@ -1,5 +1,5 @@
 # 사용자 위젯(말로 만드는 위젯) 1차
-사용자가 「~ 보여 주는 위젯 만들어 줘」라고 하면 에이전트가 위젯 꾸러미를 제안 폴더에 쓴다. 사용자는 앱의 「알림과 승인함」에서 미리 보고 승인한다. 승인한 위젯은 칩 선반에 붙는다. 데이터는 앱(main)이 읽고, 갱신할 때 모델을 부르지 않는다.
+사용자는 「+ 위젯」 칩이 여는 만들기 창에 원하는 위젯을 적고, 창 안에서 만들어진 모습을 본 뒤 「적용」으로 화면 빈자리에 붙인다. 대화에서 「~ 보여 주는 위젯 만들어 줘」라고 하면 에이전트가 꾸러미를 제안 폴더에 쓰고, 사용자는 「알림과 승인함」에서 미리 보고 승인한다. 승인한 위젯은 칩 선반에 붙는다. 데이터는 앱(main)이 읽고, 갱신할 때 모델을 부르지 않는다.
 
 ## 약속
 - R1. 꾸러미는 `<id>/widget.json` 과 `<id>/index.html` 두 파일뿐이다. id 는 `u-` 로 시작하는 소문자·숫자·하이픈이고 40자 안이다. 폴더 이름과 `widget.json` 의 id 가 같다. 크기 상한은 widget.json 8KB, index.html 48KB 다.
@@ -23,15 +23,19 @@
   4. 앱이 같은 digest 의 바이트만 `data/widgets/<id>/` 에 쓴다(이미 있으면 쓰지 않는다).
   5. 앱이 승인 digest 를 앱 사용자 데이터 폴더의 `widget-approved.json` 에 쓰고, 제안을 휴지 폴더로 옮긴다.
 - R10. 앱은 승인 기록이 있고 지금 바이트의 digest 가 같은 위젯만 칩 선반에 붙인다(12개까지). 승인 뒤 바뀐 꾸러미는 붙이지 않는다. 프레임 응답 때도 digest 를 다시 본다.
-- R11. 칩 선반 맨 끝에 점선 「+ 위젯」 칩이 있다. 누르면 대화 입력창이 비었을 때만 요청 문장의 앞부분을 채운다. 보내지 않는다.
+- R11. 칩 선반 맨 끝에 점선 「+ 위젯」 칩이 있다. 누르면 위젯 만들기 창(R16~R19)이 열린다. 대화 입력창은 건드리지 않는다.
 - R12. 데이터는 main 이 읽는다. `refresh` 안에서는 저장한 값을 준다. `refresh` 메시지는 10초 안에 다시 읽지 않는다. 화면은 펼친 위젯만 30초마다 묻는다. 갱신할 때 모델·네트워크를 쓰지 않는다.
 - R13. 틀(머리줄·테두리·크기 손잡이·접기)은 다른 위젯과 같다. 몸통은 투명 바탕이다. 앱 런타임이 부품을 준다: 큰 숫자, 목록 줄, 작은 막대, 표, 비었음·불러오는 중·오류.
 - R14. 위젯 빼기는 머리줄 오른쪽 클릭 메뉴의 「위젯 빼기」와 확인 창으로만 한다. 꾸러미를 `data/widgets-trash/` 로 옮기고 승인을 지운다. 거절은 제안을 `data/widget-proposals-trash/` 로 옮긴다. 영구 삭제는 하지 않는다.
+- R16. 만들기 창: 왼쪽은 요청 입력(1000자 안)·예시 셋·「만들기」, 오른쪽은 미리보기 무대다. 만든 뒤에는 입력이 「고칠 점」으로 바뀌고 「고치기」는 같은 초안을 고친다. 「처음부터 다시」는 초안을 치운다. 「적용」은 검사를 통과한 초안에만 켜진다. 보라 채움 단추는 하나다(초안 전에는 「만들기」, 뒤에는 「적용」). 만드는 동안 경과 시간을 보이고 90초가 넘으면 짧게 다시 적기를 권한다. 「표본 데이터로 그린 모습」 안내는 미리보기 바로 아래, 검사에서 걸린 것은 미리보기 칸 맨 위에 둔다.
+- R17. 「만들기」는 main 이 화면 없는 `claude -p`(sonnet, 도구 없음 `--tools ""`, 저장소 밖 `~/.maru-work`, `AGENT_REFLECTING=1`)에 `prompts/widget-gen.md` 와 요청을 준다. 모델은 `<widget-json>`·`<widget-html>` 두 블록만 낸다. id 는 앱이 정한다(이름의 영문·숫자, 겹치면 번호). 앱이 `data/widget-proposals/<id>/` 에 쓰고 검사기를 돌린다. 걸리면 까닭을 주고 한 번 더 쓰게 한다. 한 번에 하나만 돌고 240초에서 멈춘다.
+- R18. 초안이 있거나 만드는 중에 「취소」·Esc·「처음부터 다시」를 누르면 창 안에서 「만든 위젯을 버릴까요?」를 한 번 묻는다. 초안은 그 창이 만든 동안 승인함에 올리지 않는다. 미리보기는 R8 과 같이 표본 데이터로만 그린다. 창을 닫거나(만드는 중이면 멈춘다) 처음부터 다시 하면 초안을 `data/widget-proposals-trash/` 로 옮긴다. 앱이 그사이 꺼지면 다음 실행부터 승인함의 제안으로 보인다.
+- R19. 「적용」은 R9 의 설치(검사·digest 비교·읽을 것 확인 창)를 그대로 거친다. 설치되면 창을 닫고 그 위젯을 배치의 빈자리에 펼치고, 보이게 스크롤한 뒤 잠깐 강조한다. 자리가 없으면 칩으로 남기고 그렇게 알린다. 확인 창에서 취소하면 창에 그대로 남는다.
 - R15. 위젯은 한 벌(전역)이다. 자리·크기는 다른 위젯과 같은 배치 저장(`maru.layout.v4`)에 들어간다. 빠진 위젯의 자리는 배치에서 지운다.
 - R16. 같은 id 가 `data/widgets/` 에 이미 있으면 `widget check` 가 거부하고(`installed`), 앱 승인함에도 올리지 않는다(앱은 덮어쓰지 않아 설치할 수 없다).
 
 ## 흐름
-1. 사용자가 말로 부탁한다(「+ 위젯」 칩이 입력창에 앞부분을 채운다).
+1. 사용자가 「+ 위젯」 창에서 요청을 적고 「만들기」를 누른다. main 이 모델로 초안을 쓰고 검사해 창에 미리보기를 보인다. 「적용」 → 확인 창 → 설치 → 빈자리에 펼침(R16~R19). 아래 2~5는 대화로 부탁한 때다.
 2. 에이전트가 `widget-create` 스킬로 꾸러미를 제안 폴더에 쓰고 `maru widget check` 를 돌린다.
 3. 앱이 5초마다 제안 폴더를 훑어 검사기를 돌린다(파일이 바뀌지 않았으면 다시 돌리지 않는다). 승인함에 행이 생긴다.
 4. 사용자가 「보기」로 미리 보고 「설치」를 누른다. 확인 창에서 읽을 것을 보고 다시 「설치」를 누른다.
@@ -50,6 +54,9 @@
 | widget-read-sources | app/lib/widgets.js | `function readWidgetSources(def, ctx) {` | 출처 읽기 |
 | widget-approve | app/main/widgets.js | `ipcMain.handle('widgets:install', …` | 출처 허가 확인 창과 승인 기록 |
 | uw-host | app/renderer/renderer-widgets.js | `const uwFrames = new Map();` | 프레임 만들기와 메시지 판정 |
+| uw-gen-modal | app/renderer/renderer-widgets.js | `const WGN_MAX = 1000;` | 만들기 창(만들기·고치기·적용·닫기) |
+| widget-gen-prompt | app/lib/widgets.js | `function buildWidgetGenPrompt(` | 만들기 창의 모델 입력 |
+| widget-gen-parse | app/lib/widgets.js | `function parseWidgetGenOutput(text, id) {` | 모델 출력에서 두 파일 뽑기 |
 
 ## 파일과 데이터
 - `data/widget-proposals/<id>/`: 제안. `data/widget-proposals-trash/<id>-<ms>/`: 거절했거나 설치한 제안.
@@ -58,15 +65,16 @@
 - digest: `index.html`, `widget.json` 순으로 `이름\0길이\0바이트` 를 이어 sha256.
 - 저장소 `widgets/<id>/`: 예시 꾸러미 두 개(`u-release-dday` 출시일 D-day, `u-new-downloads` 받은 파일 폴더의 새 파일).
 - 명령: `maru widget check [--json] <폴더> | list | examples | propose --example <id>`. 끝 코드: 0 통과, 1 거부, 2 쓰임 오류.
-- IPC: `widgets:list`, `widgets:data`, `widgets:detail`, `widgets:install`, `widgets:reject`, `widgets:remove`. main 이 보내는 알림은 `widgets:changed`.
+- IPC: `widgets:list`, `widgets:data`, `widgets:detail`, `widgets:install`, `widgets:reject`, `widgets:remove`, `widgets:gen`, `widgets:gen-cancel`, `widgets:gen-discard`.
+- 만들기 창 지시문: `prompts/widget-gen.md`. main 이 보내는 알림은 `widgets:changed`.
 - 앱 런타임: `app/renderer/widget-runtime.js`·`widget-runtime.css`(`maru-mm://wg/_rt/…`).
 - 스킬: `.claude/skills/widget-create/SKILL.md`(마루 폴더에서 도는 세션).
 
 ## 시험
 - `bash scripts/test-widgets.sh`: 검사기 규칙(id·파일·출처·경로·바깥 연결·API·색·토큰), digest, `propose`, 예시 두 개 통과.
 - `cd app && node test.js`(`app/tests/widgets.js`): 경로 규칙, widget.json 읽기, 검사기와 같은 digest, 설치와 승인 digest, 프레임 주소·CSP, 메시지 판정, 출처 읽기(링크·숨은 이름), 배치의 사용자 위젯.
-- 화면: `MARU_APP_UI=widgets` 는 예시 둘을 설치된 것처럼 펼친다. `widgetsappr` 는 제안 하나의 상세(미리보기)를 연다. 둘 다 승인 기록 없이 저장소의 예시와 표본 데이터를 쓴다.
-- 시험이 못 보는 것: 실제 승인함의 확인 창 누르기, 맥 권한 창(받은 파일 폴더 접근), 실제 세션에서 스킬이 쓴 꾸러미의 품질, 격리 프레임 안에서 WebRTC·하위 창이 실제로 막히는지.
+- 화면: `MARU_APP_UI=widgets` 는 예시 둘을 설치된 것처럼 펼친다. `widgetsappr` 는 제안 하나의 상세(미리보기)를 연다. `widgetgen` 은 모델 없이 「만들기」에 예시 `u-new-downloads` 로 답하고, 「적용」은 확인 창 없이 설치된 것처럼 붙인다. 모두 승인 기록 없이 저장소의 예시와 표본 데이터를 쓴다.
+- 시험이 못 보는 것: 실제 모델이 만든 꾸러미의 품질과 걸리는 비율, 실제 승인함의 확인 창 누르기, 맥 권한 창(받은 파일 폴더 접근), 실제 세션에서 스킬이 쓴 꾸러미의 품질, 격리 프레임 안에서 WebRTC·하위 창이 실제로 막히는지.
 
 ## 알려진 한계
 - 검사기는 글자 규칙이라 문자열 이어 붙이기 같은 표기는 놓친다. 막는 기준은 sandbox·CSP·런타임이다. `window[0]` 같은 하위 창 번호 접근은 런타임이 막지 못한다.
