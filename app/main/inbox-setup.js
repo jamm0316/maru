@@ -33,7 +33,13 @@ function loadInboxSeen() {
 }
 // checks: slug -> { sig, at, c, p } — c: 검증 결과(undefined=실행 중, null=실행·형식 실패), p: 그 Promise.
 // 제안 파일이 바뀌지 않았으면(sig 같음) 검증을 다시 돌리지 않고, 실행 중이면 같은 Promise 를 나눠 쓴다(목록·상세가 같은 검증을 공유).
-const inbox = { approvals: [], checks: new Map() };
+const inbox = { approvals: [], checks: new Map(), gone: new Map() }; // gone: 'kind:slug' -> 처리한 제안의 sig. 갱신이 늦거나 겹쳐도 처리한 카드가 다시 뜨지 않게 거른다
+// 설치·거절을 마친 제안을 승인함에서 바로 뺀다(같은 sig 일 때만: 같은 이름의 새 제안은 다시 뜬다)
+function dropApproval(kind, slug, sig) {
+  inbox.gone.set(kind + ':' + slug, sig || '');
+  inbox.approvals = inbox.approvals.filter((x) => !(x.kind === kind && x.slug === slug));
+}
+const notGone = (kind) => (x) => { const g = inbox.gone.get(kind + ':' + x.slug); return g === undefined || (g !== '' && g !== x.sig); };
 const fmtLogAt = L.fmtLogAt;
 // 시험 전용(MARU_APP_UI=inbox): 가짜 승인·알림. 동작 버튼은 아무것도 하지 않는다.
 const fakeInbox = () => {
@@ -132,8 +138,9 @@ async function refreshInboxOnce() {
   const sq = L.listProposals('squad', proposalBase('squad'), uid);
   const sk = L.listProposals('skill', proposalBase('skill'), uid).map((x) => ({ ...x, installed: L.skillInstalledState(path.join(proposalBase('skill'), x.slug), installedSkillDir(x.slug)) }));
   const checked = (slug) => { const e = inbox.checks.get(slug); return !!e && e.c !== undefined; }; // 검사 전에는 이름 겹침을 모르므로 올리지 않는다(실패(null)면 올린다)
-  const view = () => [...sq.filter((x) => checked(x.slug) && !squadClash(x.slug)).map(approvalOfSquad),
-    ...sk.filter((x) => x.installed !== 'same').map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, sig: x.sig, invalid: x.invalid === true, revision: x.installed === 'diff' }))]; // sig: 제안 파일의 이름·크기·시각 요약. 수정으로 바뀌면 열어 둔 상세를 다시 받는 기준이다
+  for (const [k] of inbox.gone) { const [kd, sl] = k.split(':'); if (!(kd === 'squad' ? sq : sk).some((x) => x.slug === sl)) inbox.gone.delete(k); } // 폴더가 사라졌으면 더 거를 것이 없다
+  const view = () => [...sq.filter(notGone('squad')).filter((x) => checked(x.slug) && !squadClash(x.slug)).map(approvalOfSquad),
+    ...sk.filter(notGone('skill')).filter((x) => x.installed !== 'same').map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, sig: x.sig, invalid: x.invalid === true, revision: x.installed === 'diff' }))]; // sig: 제안 파일의 이름·크기·시각 요약. 수정으로 바뀌면 열어 둔 상세를 다시 받는 기준이다
   inbox.approvals = view();
   for (const x of sq) {
     if (personalSquadExists(x.slug) || builtinSquadExists(x.slug)) continue; // 검사할 것 없이 겹친다
@@ -184,7 +191,7 @@ async function inboxAction(e, fn) {
   if (!SYS.fromMain(e) || INBOX_FAKE) return { ok: false, reason: 'invalid' };
   if (inboxActing) return { ok: false, reason: 'busy' };
   inboxActing = true;
-  try { return await fn(); } finally { inboxActing = false; refreshInbox(true); }
+  try { return await fn(); } finally { inboxActing = false; await refreshInbox(true); } // 렌더러가 결과 뒤에 바로 다시 받으므로 목록을 새로 만든 뒤 돌려준다
 }
 const confirmBox = async (message, detail, okLabel) => (await WS.box({ type: 'warning', buttons: [okLabel, WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message, detail })).response === 0;
 const personalSquadExists = (slug) => { try { const st = fs.lstatSync(path.join(ROOT, 'data', 'squads', slug)); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
@@ -211,6 +218,7 @@ ipcMain.handle('inbox:install-squad', (e, slug, shownDigest) => inboxAction(e, a
   // 시간 초과·비정상 종료여도 설치가 이미 끝났을 수 있다: 개인 스쿼드 폴더가 생겼는지 다시 보고 그대로 알린다(없던 폴더였음을 위에서 확인했다)
   if (r.code !== 0 && !personalSquadExists(slug)) return { ok: false, reason: 'install-failed' };
   const rm = await squadsCli(['remove', '--proposal', slug]);
+  dropApproval('squad', slug, '');
   ST.refreshSquads();
   return { ok: true, name: c.name, removed: !!rm && rm.code === 0 };
 }));
@@ -221,28 +229,39 @@ ipcMain.handle('inbox:reject', (e, kind, slug) => inboxAction(e, async () => {
   const yes = await confirmBox(WS.tr('dlg.reject.title', { name: it.name }), WS.tr(isSquad ? 'dlg.reject.detail.squad' : 'dlg.reject.detail.skill'), WS.tr('inbox.act.reject'));
   if (!yes) return { ok: false, reason: 'cancel' };
   if (!currentApproval(kind, slug)) return { ok: false, reason: 'invalid' };
-  if (isSquad) { const r = await squadsCli(['remove', '--proposal', slug]); return r && r.code === 0 ? { ok: true } : { ok: false, reason: 'trash' }; }
+  if (isSquad) { const r = await squadsCli(['remove', '--proposal', slug]); if (r && r.code === 0) { dropApproval('squad', slug, ''); return { ok: true }; } return { ok: false, reason: 'trash' }; }
   const r = L.trashProposalDir(proposalBase('skill'), skillTrashDir(), slug, process.getuid());
   if (!r.ok) return { ok: false, reason: r.reason === 'missing' ? 'invalid' : 'trash' };
+  dropApproval('skill', slug, ''); // 제안 폴더는 이미 휴지 폴더로 갔다
   if (!L.skillHistoryTrash(skillHistDir(), skillTrashDir(), slug, process.getuid())) return { ok: false, reason: 'trash' }; // 이전판 폴더도 휴지 폴더로(지우지 않는다)
   return { ok: true };
 }));
-// 스킬 "설치 요청": 앱은 아무것도 복사하지 않는다. 고정 문장(slug 뿐)을 활성 마루 작업 공간의 입력줄에 채운다(Enter 는 보내지 않는다. projects:continue 와 같다).
+// 스킬 「설치」: 앱이 바로 설치한다(프롬프트를 거치지 않는다). 다시 검사(skillRecheck)에서 문제·위험이 있으면 설치하지 않고, 주의는 확인 창에 적는다.
+// 확인 창에서 「설치」를 눌러야 ~/.claude/skills/<slug> 에 쓴다(memory-loop R7 의 사용자 승인). 확인하는 동안 제안이 바뀌면(sig) 설치하지 않는다.
+// @MX:ANCHOR [inbox-install-skill] 스킬 「설치」: 검사 → 확인 창 → skillInstall(임시 폴더 → rename, 설치본·제안은 휴지 폴더로)
+// @MX:SPEC docs/specs/user-menu.md
 const isMaruWs = (w) => { try { return !!ROOT && fs.realpathSync(w.cwd) === fs.realpathSync(ROOT); } catch { return false; } };
-ipcMain.handle('inbox:request-skill', (e, id, slug) => inboxAction(e, async () => {
-  const w = SYS.wsFrom(e, id);
-  const it = w ? currentApproval('skill', slug) : null;
-  if (!w || !it || it.invalid) return { ok: false, reason: 'invalid' }; // SKILL.md 를 읽을 수 없는 제안은 버튼 상태와 무관하게 main 이 거부한다
-  if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
-  if (!isMaruWs(w)) return { ok: false, reason: 'not-maru' };
-  if (!w.term) return { ok: false, reason: 'no-term' };
-  // 붙여넣기 모드(bracketed)는 claude 입력줄뿐 아니라 셸 프롬프트도 켠다. state 파일(첫 질문 뒤에야 생김)로도 "claude 가 떴다"를 확정할 수 없어 구분하지 못한다 — 확인 창에서 사용자에게 알린다.
-  if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' }; // 읽기 화면이 켜져 있으면 터미널에 쓰지 않으므로 붙여넣기 모드를 따지지 않는다
-  const text = L.skillRequestText(WS.tr, slug);
-  if (!text) return { ok: false, reason: 'invalid' };
-  if (!(await confirmBox(WS.tr('dlg.skRequest.title', { slug }), WS.tr('dlg.skRequest.detail', { text }), WS.tr('inbox.act.request')))) return { ok: false, reason: 'cancel' };
-  if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' }; // 묻는 동안 바뀌었을 수 있다
-  return OPEN.deliverPrompt(w, text);
+ipcMain.handle('inbox:install-skill', (e, slug) => inboxAction(e, async () => {
+  const it = currentApproval('skill', slug);
+  if (!it || it.invalid) return { ok: false, reason: 'invalid' };
+  const rc = L.skillRecheck(proposalBase('skill'), slug, process.getuid());
+  if (rc.problems.length) return { ok: false, reason: 'sk-problem' };
+  if (rc.risks.length) return { ok: false, reason: 'sk-risky' };
+  const files = L.listProposals('skill', proposalBase('skill'), process.getuid()).find((x) => x.slug === slug);
+  const warnLines = rc.warns.map((w) => WS.tr('dlg.skInstall.warn.' + (typeof w === 'string' ? w : w.code), { file: typeof w === 'string' ? '' : w.file }));
+  const revision = L.skillInstalledState(path.join(proposalBase('skill'), slug), installedSkillDir(slug)) !== 'none';
+  const detail = WS.tr('dlg.skInstall.detail', { dest: '~/.claude/skills/' + slug })
+    + (revision ? '\n\n' + WS.tr('dlg.skInstall.replace') : '')
+    + (warnLines.length ? '\n\n' + WS.tr('dlg.skInstall.warns') + '\n' + warnLines.map((x) => '· ' + x).join('\n') : '');
+  if (!(await confirmBox(WS.tr('dlg.skInstall.title', { name: it.name }), detail, WS.tr('inbox.act.install')))) return { ok: false, reason: 'cancel' };
+  const now = currentApproval('skill', slug);
+  if (!now) return { ok: false, reason: 'invalid' };
+  if (!files || now.sig !== files.sig) return { ok: false, reason: 'changed' }; // 확인 창을 보는 동안 제안 파일이 바뀌었다
+  const r = L.skillInstall(proposalBase('skill'), ST.userSkillsDir(), skillHistDir(), skillTrashDir(), slug, process.getuid());
+  if (!r.ok) return { ok: false, reason: r.reason === 'layout' ? 'sk-layout' : r.reason === 'invalid' ? 'invalid' : 'install-failed' };
+  dropApproval('skill', slug, now.sig);
+  ST.refresh().catch(() => { /* 스킬 목록은 다음 갱신에서 */ });
+  return { ok: true, name: it.name, replaced: r.replaced, removed: !r.kept };
 }));
 // 스킬 「수정」: 사용자가 쓴 고칠 점을 고정 문장에 끼워 입력줄에 채운다(Enter 는 사용자). 앱은 스킬을 고치지 않고, 채우기 전에 지금 판을 이전판으로 보관만 한다.
 // 고치는 일은 에이전트가 제안 폴더 안에서만 한다(문장이 그렇게 시킨다). 설치는 여전히 「설치 요청」과 사용자 승인 뒤에만 한다.

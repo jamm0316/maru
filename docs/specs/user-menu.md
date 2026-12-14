@@ -1,4 +1,4 @@
-# 사용자 메뉴, MCP 연결 창, 스킬 「수정」
+# 사용자 메뉴, MCP 연결 창, 스킬 「수정」·「설치」
 사용자 이름을 누르면 뜨는 메뉴의 묶음, 읽기 전용 MCP 연결 창, 승인함의 스킬 「수정」(말로 고치기·이전판·되돌리기)을 다룬다. 「처음부터 다시 시작」의 동작은 [app-reset.md](app-reset.md) 가 정한다.
 
 ## 약속
@@ -12,12 +12,16 @@
 - R8. 상태는 연결됨·인증 필요·연결 실패·승인 대기·꺼짐·알 수 없음 여섯 가지다. 범위(local·project·user)와 마지막 오류 글은 `claude mcp list` 가 주지 않아 보이지 않는다. 「/mcp 열기」는 고정 문장 `/mcp` 만 입력줄에 채운다(Enter 는 사용자). 열린 세션은 `/mcp` 로 다시 연결하거나 다시 열어야 바뀐 연결이 적용된다는 안내를 창에 쓴다.
 - R9. 스킬 「수정」: 사용자가 고칠 점을 쓰면(1~500자, 비밀처럼 보이면 거부) main 이 지금 판을 이전판으로 보관하고 고정 문장(`inbox.skillRevise`)을 입력줄에 채운다. Enter 는 사용자가 누른다. 앱은 스킬 파일을 고치지 않는다.
 - R10. 이전판은 `data/skill-proposals-history/<slug>/<n>/` 에 일반 파일만 복사한다(하위 폴더·링크는 제안 목록과 같은 규칙으로 건너뛴다). slug 마다 5개를 둔다. 마지막 보관본과 내용이 같으면 새로 만들지 않는다. 5개를 넘는 가장 오래된 것은 `data/skill-proposals-trash/` 로 옮긴다.
-- R11. 고치는 일은 에이전트가 `data/skill-proposals/<slug>/` 안에서만 한다. 문장이 그렇게 시키고 `~/.claude/skills` 에는 쓰지 않는다. 설치는 여전히 「설치 요청」과 사용자 승인 뒤에만 한다(memory-loop R7).
+- R11. 고치는 일은 에이전트가 `data/skill-proposals/<slug>/` 안에서만 한다. 문장이 그렇게 시키고 `~/.claude/skills` 에는 쓰지 않는다. 설치는 R17 의 「설치」 확인 창 뒤에만 한다(memory-loop R7).
 - R12. 제안 파일이 바뀌면(`sig` 가 달라지면) 열어 둔 상세를 다시 받아, 가장 최근 이전판과의 차이와 다시 검사 결과를 보인다.
 - R13. 차이 보기는 파일마다 줄 단위(앞뒤 2줄만 남김)로 보이고, 이전판은 `<select>` 로 고른다. 파일 하나가 400줄을 넘으면 줄 수만 알린다.
-- R14. 다시 검사(`L.skillRecheck`): SKILL.md 읽기·name·description·이름 규칙·바로가기·크기 문제는 알린다. 바깥 주소·명령 줄·실행 파일은 주의로 알린다. 내려받아 실행하는 줄·강제 삭제·sudo·이전 지시 무시 문장은 위험이고 「설치 권하지 않음」을 붙인다. 앱은 「설치 요청」을 막지 않는다.
+- R14. 다시 검사(`L.skillRecheck`): SKILL.md 읽기·name·description·이름 규칙·바로가기·크기 문제는 알린다. 바깥 주소·명령 줄·실행 파일은 주의로 알린다. 내려받아 실행하는 줄·강제 삭제·sudo·이전 지시 무시 문장은 위험이고 「설치 권하지 않음」을 붙인다. 문제나 위험이 있으면 「설치」는 확인 창 전에 거부한다(R18). 주의는 확인 창에 적는다.
 - R15. 「이전 판으로 되돌리기」: 확인 창 뒤, 이전판 n 을 임시 폴더에 복사하고 지금 판을 이전판으로 보관한 다음 지금 폴더를 휴지 폴더로 옮기고 임시 폴더를 제자리에 둔다. 되돌리기도 되돌릴 수 있다. 시작할 때 앞 시도가 남긴 `.revert-<slug>` 가 있으면 휴지 폴더로 치우고 진행한다. 중간에 실패하면 만든 임시 폴더와 반쯤 찬 이전판 폴더를 휴지 폴더로 옮긴다(영구 삭제 없음).
 - R16. 스킬을 거절하면 제안 폴더와 같이 `data/skill-proposals-history/<slug>/` 도 휴지 폴더로 옮긴다. 영구 삭제는 하지 않는다.
+- R17. 스킬 「설치」: 승인함 스킬 줄과 상세의 「설치」는 프롬프트를 거치지 않는다. main `inbox:install-skill` 이 다시 검사 → 네이티브 확인 창(설치 자리 `~/.claude/skills/<slug>`, 같은 이름이 설치돼 있으면 바꾼다는 말, 주의 목록) → `L.skillInstall` 순서로 설치하고 결과 한 줄만 승인함에 알린다.
+- R18. 다시 검사에서 문제(`problems`)가 있으면 `sk-problem`, 위험(`risks`)이 있으면 `sk-risky` 로 확인 창 전에 거부한다. 확인 창을 보는 동안 제안 `sig` 가 바뀌면 `changed` 로 설치하지 않는다.
+- R19. `skillInstall` 은 제안 폴더의 일반 파일만 `~/.claude/skills/.maru-install-<slug>` 에 복사한 뒤 rename 한다. 하위 폴더·링크·이름 규칙 밖 파일·크기 초과가 있거나 SKILL.md 가 없으면 `layout` 으로 설치하지 않는다. 같은 이름의 설치본은 `data/skill-proposals-trash/` 로 옮긴다(영구 삭제 없음). 설치 뒤 제안 폴더와 이전판 폴더도 휴지 폴더로 옮긴다.
+- R20. 설치·거절을 마친 제안은 main 이 승인함 목록에서 바로 뺀다(`dropApproval`, 같은 sig 동안 다시 올리지 않음). `inboxAction` 은 목록을 새로 만든 뒤 결과를 돌려준다. 그래서 렌더러가 결과 뒤에 받는 목록에 처리한 카드가 없다.
 
 ## 흐름
 1. 메뉴 → `buildMenu`(renderer.js) → 「MCP 연결」 → `openMcp` → `maru.mcpList()` → main `mcp:list` → `readMcpList`.
@@ -31,11 +35,12 @@
 |---|---|---|---|
 | mcp-read-list | app/main/system.js | `let mcpReading = null;` | `claude mcp list` 출력으로 연결 목록을 만든다(읽기 전용) |
 | inbox-revise-skill | app/main/inbox-setup.js | `ipcMain.handle('inbox:revise-skill'` | 이전판 보관 뒤 고정 문장을 입력줄에 채운다 |
+| inbox-install-skill | app/main/inbox-setup.js | `ipcMain.handle('inbox:install-skill'` | 다시 검사 → 확인 창 → `skillInstall` 로 바로 설치한다 |
 
 ## 파일과 데이터
-- 순수 함수(`app/lib/skill-revise.js`): `parseMcpList`, `cleanReviseAsk`, `skillReviseText`, `skillHistoryList`, `skillSnapshot`, `skillDiff`, `lineDiff`, `skillRevert`, `skillHistoryTrash`, `skillRecheck`. `mcpFillPaste` 는 `app/lib/setup-children.js` 에 있다.
-- 쓰는 폴더: `data/skill-proposals-history/<slug>/<n>/`, `data/skill-proposals-trash/`(옮기기만).
-- IPC: `mcp:list`, `mcp:fill`, `inbox:revise-skill`, `inbox:skill-diff`, `inbox:revert-skill`. 렌더러에는 `maru.mcpList` 등으로만 열려 있다.
+- 순수 함수(`app/lib/skill-revise.js`): `parseMcpList`, `cleanReviseAsk`, `skillReviseText`, `skillHistoryList`, `skillSnapshot`, `skillDiff`, `lineDiff`, `skillRevert`, `skillHistoryTrash`, `skillRecheck`, `skillInstall`. `mcpFillPaste` 는 `app/lib/setup-children.js` 에 있다.
+- 쓰는 폴더: `data/skill-proposals-history/<slug>/<n>/`, `data/skill-proposals-trash/`(옮기기만), `~/.claude/skills/<slug>/`(R17 확인 창 뒤에만).
+- IPC: `mcp:list`, `mcp:fill`, `inbox:revise-skill`, `inbox:skill-diff`, `inbox:revert-skill`, `inbox:install-skill`. 렌더러에는 `maru.mcpList` 등으로만 열려 있다.
 
 ## 시험
 - `cd app && node test.js`: `parseMcpList`(비밀값 버리기·상태·종류), 이전판 보관·5개 한도·휴지 폴더 이동·되돌리기·차이·다시 검사(임시 폴더), 메뉴·위험 칸·IPC·문구 연결 정적 검사.

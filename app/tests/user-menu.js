@@ -168,7 +168,7 @@ t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () 
   assert.ok(fill.includes('L.mcpFillPaste(L.MCP_FILL_TEXT)') && !fill.includes("'\\r'") && !/\\r|\\n/.test(fill.replace(/\/\/.*$/gm, '')), 'Enter 를 보내지 않는다');
   const rev = main.slice(main.indexOf("ipcMain.handle('inbox:revise-skill'"), main.indexOf("ipcMain.handle('inbox:revert-skill'"));
   assert.ok(rev.includes('L.skillSnapshot(') && rev.includes('OPEN.deliverPrompt(w, text)') && !/\.claude\/skills'|writeFileSync|copyFileSync/.test(rev.replace(/\/\/.*$/gm, '')), '수정은 보관과 채우기뿐');
-  const rej = main.slice(main.indexOf("ipcMain.handle('inbox:reject'"), main.indexOf("ipcMain.handle('inbox:request-skill'"));
+  const rej = main.slice(main.indexOf("ipcMain.handle('inbox:reject'"), main.indexOf("ipcMain.handle('inbox:install-skill'"));
   assert.ok(rej.includes('L.skillHistoryTrash('), '거절하면 이전판도 휴지 폴더로');
   assert.ok(rd.includes("$('mcp-fill').addEventListener") && rd.includes('Lib.fillNoticeKey'));
   const html = srcText('renderer/index.html');

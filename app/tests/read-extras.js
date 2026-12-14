@@ -442,7 +442,7 @@ t('채울 글 띠: main·렌더러·preload·문구 연결(원문 검사)', () =
   assert.ok(!/innerHTML|insertAdjacentHTML/.test(rf) && rf.includes("el('span', 'read-fill-text', f.text)"));
   assert.ok(ren.includes("readNoteKey = 'fillatt'") && ren.includes('readFillHeld = readEnterDown'));
   assert.ok(/'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu'/.test(main) && /FAKE_TALK = [^\n]*'readfill'/.test(main) && /FAKE_READ_SEND = [^\n]*'readfill'/.test(main) && ren.includes("m === 'readfill'"));
-  const keys = ['read.fill.aria', 'read.fill.tag', 'read.fill.go', 'read.fill.append', 'read.fill.drop', 'read.input.fillfull', 'read.input.fillstale', 'todo.open.held', 'squadnew.note.held', 'inbox.ok.request.held', 'child.note.held'];
+  const keys = ['read.fill.aria', 'read.fill.tag', 'read.fill.go', 'read.fill.append', 'read.fill.drop', 'read.input.fillfull', 'read.input.fillstale', 'todo.open.held', 'squadnew.note.held', 'child.note.held'];
   for (const lg of I.LANGS) for (const k of keys) { const s = I.STR[lg][k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude|마루|Maru/i.test(s), lg + ':' + k); }
   assert.strictEqual(I.STR.ko['read.fill.tag'], '앱이 만든 글'); assert.strictEqual(I.STR.ko['read.fill.go'], '입력창에 채우기'); assert.strictEqual(I.STR.ko['read.fill.append'], '뒤에 덧붙이기'); assert.strictEqual(I.STR.ko['read.fill.drop'], '버리기');
 });
@@ -513,9 +513,6 @@ t('띠·카드 보강: 터미널 길은 예전 검사를 그대로 하고, 읽�
   // 다시 채우기: 읽기 화면이 아닐 때만 일하는 중 거부(agent-busy)
   const rf = part("ipcMain.handle('todos:retry-fill'", '// 할 일 완료/안 함');
   assert.ok(/const held = w\.readOn === true/.test(rf) && /if \(!held && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?agentBusy\(w\)\) return \{ ok: true, filled: false, reason: 'agent-busy' \}/.test(rf) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?deliverPrompt\(w, p\.text\)/.test(rf) && rf.indexOf('const held') < rf.indexOf('deliverPrompt'));
-  // 스킬 설치 요청: 터미널 길은 붙여넣기 모드를 따진다
-  const sk = part("ipcMain.handle('inbox:request-skill'", '// "스쿼드 만들기" 요청');
-  assert.ok(sk.includes("if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' }") && sk.includes('deliverPrompt(w, text)') && sk.indexOf('confirmBox') < sk.indexOf('deliverPrompt(w, text)'));
   // sub:open 알림: 읽기 화면이면 일하는 중이어도 띠, 아니면 예전 조건(bracketed·agentBusy·squadAsking)
   assert.ok(main.includes('else if (line && par.term && par.bracketed && !OPEN.agentBusy(par) && !S.squadAsking) notified = OPEN.writePrompt(par, line).ok;'));
   // 좁은 창: 덮힌 동안은 거짓으로 알리고, 덮힘이 바뀌는 자리(applyReadLayout)에서 알린다

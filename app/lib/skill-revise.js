@@ -214,6 +214,39 @@ function skillRecheck(base, slug, uid) {
   return out;
 }
 
+// 스킬 「설치」(앱이 바로 한다, user-menu R17~R20): 제안 폴더의 일반 파일을 ~/.claude/skills/<slug> 로 옮겨 놓는다.
+// 임시 폴더에 다 복사한 뒤 rename 하므로 반쯤 찬 스킬이 보이지 않는다. 같은 이름의 설치본이 있으면 휴지 폴더로 옮긴다(영구 삭제 없음).
+// 하위 폴더·링크·이름 규칙 밖 파일·크기 초과가 있으면 빠지는 파일이 생기므로 설치하지 않는다(layout).
+// 성공하면 제안 폴더와 이전판 폴더를 휴지 폴더로 옮긴다(제안 폴더를 못 옮겨도 설치는 끝난 것이므로 kept 로 알린다).
+// -> { ok: true, replaced, kept } | { ok: false, reason: 'invalid' | 'layout' | 'install' }
+function skillInstall(base, installedRoot, histBase, trashBase, slug, uid, now = new Date()) {
+  const fs = require('fs'); const path = require('path');
+  if (!validProposalSlug('skill', slug)) return { ok: false, reason: 'invalid' };
+  const src = path.join(base, slug);
+  let ds; try { ds = fs.lstatSync(src); } catch { return { ok: false, reason: 'invalid' }; }
+  if (!dirOwnedOk(ds, uid)) return { ok: false, reason: 'invalid' };
+  const sc = scanProposalDir(src, { uid });
+  if (sc.skipped || sc.overflow || !sc.files.some((f) => f.name === 'SKILL.md') || sc.files.some((f) => f.size > PROPOSAL_SKILL_FILE_MAX)) return { ok: false, reason: 'layout' };
+  // 설치 폴더(~/.claude/skills)는 없으면 만든다. 있으면 링크가 아닌 진짜 폴더여야 한다(소유자는 따지지 않는다: 사용자 홈의 폴더다)
+  let rs = null; try { rs = fs.lstatSync(installedRoot); } catch { /* 없음 */ }
+  if (!rs) { try { fs.mkdirSync(installedRoot, { recursive: true, mode: 0o755 }); } catch { return { ok: false, reason: 'install' }; } }
+  else if (!rs.isDirectory() || rs.isSymbolicLink()) return { ok: false, reason: 'install' };
+  const dest = path.join(installedRoot, slug); const tmp = path.join(installedRoot, '.maru-install-' + slug);
+  let left = false; try { fs.lstatSync(tmp); left = true; } catch { /* 없어야 한다 */ }
+  if (left && !trashMove(tmp, trashBase, slug + '-install-left', now)) return { ok: false, reason: 'install' };
+  if (!copySkillFiles(src, tmp, uid)) { trashMove(tmp, trashBase, slug + '-install-tmp', now); return { ok: false, reason: 'install' }; }
+  try { fs.chmodSync(tmp, 0o755); } catch { /* 권한은 그대로 둬도 된다 */ }
+  let replaced = false; let old = null; try { old = fs.lstatSync(dest); } catch { /* 없음 */ }
+  if (old) {
+    if (!trashMove(dest, trashBase, slug + '-installed-before', now)) { trashMove(tmp, trashBase, slug + '-install-tmp', now); return { ok: false, reason: 'install' }; }
+    replaced = true;
+  }
+  try { fs.renameSync(tmp, dest); } catch { trashMove(tmp, trashBase, slug + '-install-tmp', now); return { ok: false, reason: 'install' }; }
+  const kept = !trashMove(src, trashBase, slug + '-installed', now);
+  if (!kept) skillHistoryTrash(histBase, trashBase, slug, uid, now); // 이전판 폴더를 못 옮겨도 승인함에는 다시 뜨지 않는다
+  return { ok: true, replaced, kept };
+}
+
 // ---- MCP 연결 목록: `claude mcp list` 출력 한 줄씩 읽기 (docs/specs/user-menu.md R5~R8) ----
 // 줄 모양: `<이름>: <명령 또는 주소> [(SSE|HTTP)] - <표시> <상태 글>`. 이름에 `:` 이 들어갈 수 있어 첫 `: ` 에서 나눈다.
 // 비밀값 규칙: 명령은 실행 파일 이름만, 주소는 호스트만 남긴다. 인자·환경 변수·헤더·쿼리는 읽은 즉시 버린다.
@@ -258,7 +291,7 @@ function parseMcpList(text) {
 }
 
 const api = {
-  cleanReviseAsk, skillReviseText, skillHistoryList, skillSnapshot, skillHistoryTrash, lineDiff, skillDiff, skillRevert, skillRecheck, parseMcpList,
+  cleanReviseAsk, skillReviseText, skillHistoryList, skillSnapshot, skillHistoryTrash, lineDiff, skillDiff, skillRevert, skillRecheck, skillInstall, parseMcpList,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

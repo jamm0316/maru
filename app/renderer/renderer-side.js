@@ -1151,7 +1151,7 @@
     // 위험 신호·내장 이름 충돌이 있으면 설치 버튼을 주된 색으로 두지 않는다
     if (a.kind === 'squad') btn('install', a.state === 'risk' || a.builtin ? '' : 'primary', () => inboxInstall(a.slug, a.digest), a.state === 'invalid' || a.state === 'unknown' || !a.digest);
     else if (a.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(a.slug, a.digest), a.state !== 'ok' || !a.digest); // 설치 전에 출처 허가를 확인 창에서 받는다(main)
-    else { btn('request', 'primary', () => inboxRequestSkill(a.slug), a.invalid); btn('revise', '', () => openInboxDetail('skill', a.slug, true), a.invalid); }
+    else { btn('install', 'primary', () => inboxInstallSkill(a.slug), a.invalid); btn('revise', '', () => openInboxDetail('skill', a.slug, true), a.invalid); }
     btn('reject', 'ghost', () => (a.kind === 'widget' ? widgetRejectRun(a.slug) : inboxReject(a.kind, a.slug)));
     row.append(acts);
     return row;
@@ -1192,6 +1192,7 @@
     if (r === 'rejected') return T('inbox.err.rejected', { detail: res.detail || '' });
     if (r === 'check-failed') return T('inbox.err.check');
     if (r === 'install-failed') return T('inbox.err.install');
+    if (r === 'sk-problem' || r === 'sk-risky' || r === 'sk-layout') return T('inbox.err.' + r);
     if (['exists', 'changed', 'builtin', 'trash', 'save', 'busy', 'not-maru'].includes(r)) return T('inbox.err.' + r);
     if (['stale', 'no-prompt', 'unsafe-start', 'not-ready', 'no-term', 'inactive', 'shell'].includes(r)) return T(Lib.fillNoticeKey(r));
     return T('inbox.err.invalid');
@@ -1212,7 +1213,7 @@
   // digest: 지금 화면(행 또는 상세)에 보이는 검증 결과의 것. main 이 새로 돌린 검사와 같을 때만 설치 확인으로 간다.
   const inboxInstall = (slug, digest) => inboxRun(() => window.maru.inboxInstallSquad(slug, digest || ''), (r) => T(r.removed === false ? 'inbox.ok.installKeep' : 'inbox.ok.install', { name: r.name || slug }), slug);
   const inboxReject = (kind, slug) => inboxRun(() => window.maru.inboxReject(kind, slug), () => T('inbox.ok.reject'), slug);
-  const inboxRequestSkill = (slug) => inboxRun(() => window.maru.inboxRequestSkill(activeId || '', slug), (r) => T(r && r.held === true ? 'inbox.ok.request.held' : 'inbox.ok.request'), slug);
+  const inboxInstallSkill = (slug) => inboxRun(() => window.maru.inboxInstallSkill(slug), (r) => T(r.removed === false ? 'inbox.ok.skInstallKeep' : 'inbox.ok.skInstall', { name: r.name || slug }), slug);
 
   // 상세(읽기 전용): 터미널 자리에 보인다. 본문은 <pre> 에 textContent 로만.
   async function openInboxDetail(kind, slug, withRevise) {
@@ -1256,7 +1257,7 @@
     const btn = (k, cls, fn, disabled) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), T('inbox.act.' + k)); b.type = 'button'; b.dataset.k = k; b.disabled = !!disabled; b.addEventListener('click', fn); acts.append(b); };
     if (d.kind === 'squad') btn('install', cs === 'risk' || (d.check && d.check.existsBuiltin) ? '' : 'primary', () => inboxInstall(d.slug, d.check ? d.check.digest : ''), !d.check || cs === 'invalid' || cs === 'unknown' || !d.check.digest);
     else if (d.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(d.slug, d.digest), !!d.loading || d.state !== 'ok' || !d.digest);
-    else { btn('request', 'primary', () => inboxRequestSkill(d.slug), !!(row && row.invalid)); btn('revise', reviseOpen ? 'on' : '', () => { reviseOpen = !reviseOpen; renderInboxDetail(false); if (reviseOpen) { const t = $('rv-text'); if (t) t.focus(); } }, !!(row && row.invalid) || !!d.loading); }
+    else { btn('install', 'primary', () => inboxInstallSkill(d.slug), !!(row && row.invalid)); btn('revise', reviseOpen ? 'on' : '', () => { reviseOpen = !reviseOpen; renderInboxDetail(false); if (reviseOpen) { const t = $('rv-text'); if (t) t.focus(); } }, !!(row && row.invalid) || !!d.loading); }
     btn('reject', 'ghost', () => (d.kind === 'widget' ? widgetRejectRun(d.slug) : inboxReject(d.kind, d.slug)), !!d.loading);
     const body = $('id-body'); body.replaceChildren();
     if (!d.loading && d.kind === 'widget') { renderWidgetDetail(d, body); } else if (!d.loading) {

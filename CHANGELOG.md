@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-14
+
+### Changed
+- Notifications and approvals: the skill button is now "Install". The app installs the skill right after you confirm, instead of filling a request into the input box for Maru. It does not install a skill with risk signals or with subfolders, and says why.
+
+### Fixed
+- Notifications and approvals: a card goes away as soon as you install or reject it. Before, it could stay for a while, or stay after the skill was installed.
+
 ## [1.7.1] - 2026-12-14
 
 ### Fixed
@@ -326,7 +334,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/jamm0316/maru/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/jamm0316/maru/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/jamm0316/maru/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/jamm0316/maru/compare/v1.6.1...v1.6.2
