@@ -411,7 +411,7 @@ function surfFoldLen(parts, k) {
   let j = k + 1; while (j < parts.length && !surfFoldEnd(parts[j])) j++;
   return j - k - 1;
 }
-const SURF_KEYS = new Set(['title', 'sub', 'section', 'check', 'card', 'stat', 'bar', 'kv', 'note', 'warn', 'table', 'choice', 'next', 'line', 'bars', 'range', 'strip']);
+const SURF_KEYS = new Set(['title', 'sub', 'section', 'check', 'card', 'stat', 'bar', 'kv', 'note', 'warn', 'table', 'choice', 'next', 'line', 'bars', 'range', 'strip', 'project']);
 const SURF_KEY_RE = /^ {0,4}([a-z]+) *:(.*)$/; // 앞 공백 4칸 이하, 콜론 앞 공백을 받는다
 const SURF_OPT_RE = /^[ \t]*[-*][ \t]+(.*)$/;
 const SURF_LSEP_RE = new RegExp('^[\\n\\r\\u2028\\u2029]$'); // 줄 구분 글자 하나
@@ -420,6 +420,35 @@ const SURF_CMD_RE =/^[!\/#]/; // 정리한 뒤 맨 앞이 이 글자인 글은 �
 const SURF_NUM = '[0-9]+(?:\\.[0-9]+)?';
 const SURF_FRAC_RE = new RegExp('^(' + SURF_NUM + ')[ \\t]*/[ \\t]*(' + SURF_NUM + ')$');
 const SURF_PCT_RE = new RegExp('^(' + SURF_NUM + ')[ \\t]*%$');
+// ---- Project 로 보내기(project: 줄). 앱은 입력창에 `/send-to-project [링크] 전할 말` 을 채우기만 한다. Enter 와 Claude Code 확인 창의 「보내기」는 사용자가 누른다 ----
+const SEND_PROJECT_NAME_MAX = 60; const SEND_PROJECT_MSG_MAX = 1500;
+const SEND_PROJECT_LINK_RE = /^https:\/\/claude\.ai\/code\/project\/[A-Za-z0-9_-]{6,80}$/; // claude.ai/code 의 Project 링크만. 다른 주소·쿼리·조각은 받지 않는다
+// 비밀값처럼 보이는 글(키·토큰·비밀번호). 걸리면 채우지 않는다. 모든 비밀을 잡지는 못한다: 모델 지시문의 규칙(비밀값을 넣지 않는다)이 먼저다
+const SEND_PROJECT_SECRET_RES = [
+  /\bsk-[A-Za-z0-9_-]{16,}/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bgithub_pat_[A-Za-z0-9_]{20,}/, /\bxox[abposr]-[A-Za-z0-9-]{10,}/, /\bAKIA[0-9A-Z]{16}\b/,
+  /\bAIza[0-9A-Za-z_-]{30,}/, /\bglpat-[A-Za-z0-9_-]{16,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./,
+  /\b[sr]k_(?:live|test)_[A-Za-z0-9]{16,}/, /\bnpm_[A-Za-z0-9]{30,}/, /\bBearer\s+[A-Za-z0-9._~+\/-]{20,}/,
+  /(?:password|passwd|pwd|secret|token|api[_-]?key|비밀번호|비번|암호|패스워드|토큰)\s*(?:[:=]|은|는|이|가)?\s*(?=\S*[0-9])(?=\S*[A-Za-z])\S{6,}/i, // 값에 글자와 숫자가 섞였을 때만(「토큰: 사용량」 같은 말은 아니다)
+];
+function sendProjectSecret(s) { return typeof s === 'string' && SEND_PROJECT_SECRET_RES.some((re) => re.test(s)); }
+// 링크(빈 글이면 없음)와 전할 말 -> { ok:true, cmd } | { ok:false, reason }. 이유: empty(전할 말 없음), long(1500자 초과), link(허용하지 않는 링크), secret(비밀값 모양), cmd(전할 말이 명령 모양)
+// @MX:ANCHOR [send-project-cmd] Project 로 보낼 명령 글을 만든다(파서와 렌더러의 채우기가 같이 쓴다)
+// @MX:SPEC docs/specs/surface-block.md
+function sendProjectCmd(link, msg) {
+  try {
+    const l = typeof link === 'string' ? link.trim() : '';
+    if (l && !SEND_PROJECT_LINK_RE.test(l)) return { ok: false, reason: 'link' };
+    const c = readCleanSend(typeof msg === 'string' ? msg : '');
+    if (!c.ok) return { ok: false, reason: 'empty' };
+    const m = c.text.replace(/\s+/g, ' ').trim(); // 한 줄로: 둘째 줄부터는 명령의 다른 인자로 읽힐 수 있다
+    if (!m) return { ok: false, reason: 'empty' };
+    if (m.length > SEND_PROJECT_MSG_MAX) return { ok: false, reason: 'long' };
+    if (SURF_CMD_RE.test(m)) return { ok: false, reason: 'cmd' };
+    if (sendProjectSecret(m)) return { ok: false, reason: 'secret' };
+    if (!l && /^https?:\/\//i.test(m)) return { ok: false, reason: 'link' }; // 링크 칸이 비면 전할 말 첫머리의 주소가 대상으로 읽힌다
+    return { ok: true, cmd: '/send-to-project ' + (l ? l + ' ' : '') + m };
+  } catch { return { ok: false, reason: 'empty' }; }
+}
 // 칸 나누기: | 로 나누고 \| 는 글자 |. 칸 앞뒤 공백은 지운다
 function surfCells(s) {
   const cells = []; let cur = '';
@@ -471,7 +500,7 @@ function surfaceParse(text) {
       if (v) parts.push({ t: 'text', text: v });
     };
     const flush = (to) => { if (lost) { for (let k = from; k < to; k++) if (lines[k].trim()) addText(lines[k]); } lost = false; from = to; };
-    const cnt = { checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, tables: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveChoice = false;
+    const cnt = { projects: 0, checks: 0, stats: 0, bars: 0, kv: 0, notes: 0, sections: 0, cards: 0, graphs: 0, tables: 0, rangeGroups: 0, stripGroups: 0 }; let haveTitle = false; let haveSub = false; let haveChoice = false;
     const group = (kind, item) => { const l = parts[parts.length - 1]; if (l && l.t === kind) l.items.push(item); else parts.push({ t: kind, items: [item] }); };
     let i = 0;
     while (i < lines.length) {
@@ -620,6 +649,17 @@ function surfaceParse(text) {
         if (tailCut && i >= lines.length) { toText(); continue; } // 제한이 선택지 줄 바로 뒤나 중간을 잘랐을 수 있다
         if (opts.some((o) => SURF_CMD_RE.test(o))) { toText(); continue; }
         haveChoice = true; parts.push({ t: 'choice', q: fit(rest, SURF_QUESTION_MAX), options: opts });
+      } else if (key === 'project') {
+        // project: 이름 | 전할 말 | 링크(선택). 한 블록에 하나. 만들 수 없으면(비밀값·긴 글·잘못된 링크) 단추 없이 이유만 그린다
+        const c = surfCells(rest); const msg = full(c[1] || '');
+        if (!c[0] || !msg) addText(line);
+        else if (cnt.projects >= 1) lost = true;
+        else {
+          cnt.projects++; extra(c, 3);
+          const r = sendProjectCmd(c[2] || '', msg);
+          parts.push(r.ok ? { t: 'project', name: fit(c[0], SEND_PROJECT_NAME_MAX), msg, link: (c[2] || '').trim(), cmd: r.cmd }
+            : { t: 'project', name: fit(c[0], SEND_PROJECT_NAME_MAX), msg: '', link: '', cmd: '', bad: r.reason });
+        }
       } else if (key === 'next') {
         const v = full(rest);
         if (!v) { if (rest.trim()) addText(rest); continue; }
@@ -1394,7 +1434,7 @@ function sessCtx(ctx, sess, o) {
 // ---- 입력창의 슬래시 명령 ----
 // 알려진 내장 명령(clear·compact 만 뺀다). 이 이름은 목록에서 빼고 입력창에서 보내지 않는다
 const SLASH_BLOCK = new Set(['model', 'config', 'settings', 'resume', 'permissions', 'allowed-tools', 'login', 'logout', 'mcp', 'agents', 'hooks', 'memory', 'plugin', 'status', 'help', 'doctor', 'vim', 'theme', 'terminal-setup', 'ide', 'quit', 'export', 'rewind', 'add-dir', 'bashes', 'tasks', 'output-style', 'privacy-settings', 'install-github-app', 'feedback', 'bug', 'upgrade', 'usage', 'sandbox', 'statusline', 'keybindings', 'color', 'rename', 'copy', 'stats', 'mobile', 'desktop', 'release-notes', 'remote-env', 'migrate-installer', 'plan', 'fast', 'effort', 'reset', 'new', 'context', 'cost', 'init', 'review', 'pr-comments', 'security-review', 'todos', 'skills', 'btw', 'loop', 'schedule']);
-const SLASH_BASE = ['clear', 'compact', 'exit']; // 내장 중에서 입력창이 보내는 것
+const SLASH_BASE = ['clear', 'compact', 'exit', 'send-to-project']; // 내장 중에서 입력창이 보내는 것. send-to-project 는 사용자가 Enter 를 친 턴에서만 동작하고 자체 확인 창이 있다(surface-block.md S-project)
 const SLASH_NAME_RE = /^[a-z0-9][a-z0-9:_-]{0,63}$/;
 // 디스크에서 읽은 스킬·명령의 이름을 목록에 넣어도 되는가: 알려진 내장 명령·clear·compact 와 겹치면 안 된다
 function slashDiskOk(name) { return typeof name === 'string' && SLASH_NAME_RE.test(name) && !SLASH_BLOCK.has(name) && !SLASH_BASE.includes(name); }
@@ -1626,7 +1666,7 @@ function readModelAskKept(askId, action, picks) {
   return !(p && Array.isArray(p.labels) && p.labels.length === 1 && p.labels[0] === 0 && !p.other);
 }
 // 작업 중에 쓴 슬래시 명령을 맡아 둔 목록에 더한다(순수). list = 맡아 둔 명령 글의 배열, items = 이 작업 공간의 명령 목록
-// -> { ok:true, list } | { ok:false, reason }. 이유: invalid(슬래시 명령이 아님), cmdexit(/exit 은 맡지 않는다), slash-unknown(목록에 없는 이름), cmdmax(다섯 개까지)
+// -> { ok:true, list } | { ok:false, reason }. 이유: invalid(슬래시 명령이 아님), cmdexit(/exit 은 맡지 않는다), cmdprj(/send-to-project 도 맡지 않는다), slash-unknown(목록에 없는 이름), cmdmax(다섯 개까지)
 // 이름 규칙은 보내기(R8)와 같다(slashAllowed). `/model <별칭>` 은 목록 밖이지만 받는다(R46). 보낼 때 main 이 같은 검사를 다시 한다
 const READ_CMD_HOLD_MAX = 5;
 function cmdHoldAdd(list, text, items) {
@@ -1637,6 +1677,7 @@ function cmdHoldAdd(list, text, items) {
       const name = slashCmdOf(c.text); const word = /^\/(\S+)/.exec(c.text);
       if (!name || !word || word[1].toLowerCase() !== name) return { ok: false, reason: 'invalid' };
       if (name === 'exit') return { ok: false, reason: 'cmdexit' };
+      if (name === 'send-to-project') return { ok: false, reason: 'cmdprj' }; // 사용자가 Enter 를 친 그 턴에서 보내야 한다: 맡아 두었다가 앱이 대신 보내지 않는다
       if (!slashAllowed(name, items)) return { ok: false, reason: 'slash-unknown' };
     }
     if (cur.length >= READ_CMD_HOLD_MAX) return { ok: false, reason: 'cmdmax' };
@@ -1699,7 +1740,7 @@ const api = {
   SURF_NUM_ABS_MAX, SURF_NUMTEXT_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX,
   SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_TRENDS, surfStatCols, surfCardCols, SURF_ICONS, surfNum, surfIcon, surfTrend, surfFmt, surfAxis,
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
-  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse,
+  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,

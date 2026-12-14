@@ -428,6 +428,20 @@
       const w = el('div', 'read-surf-ch'); w.append(el('p', 'read-surf-q', String(p.q)));
       const o = el('div', 'read-surf-opts' + (Lib.surfChoiceRow(p.options) ? ' row' : '')); for (const s of Array.isArray(p.options) ? p.options : []) if (typeof s === 'string' && s) o.append(readSurfBtn(s, 'opt', last));
       w.append(o); box.append(w);
+    } else if (p.t === 'project') {
+      // Project 로 보내기(surface-block.md): 채울 명령 글을 그대로 보이고, 단추는 입력창에 채우기만 한다. Enter 와 Claude Code 확인 창의 「보내기」는 사용자가 누른다
+      const w = el('div', 'read-surf-ch read-surf-prj'); w.append(el('p', 'read-surf-q', T('read.surf.prj.title', { name: String(p.name) })));
+      const r = typeof p.cmd === 'string' && p.cmd ? Lib.sendProjectCmd(String(p.link || ''), String(p.msg || '')) : null;
+      if (!r || !r.ok || r.cmd !== p.cmd) { w.append(el('p', 'read-surf-prj-bad', T('read.surf.prj.bad.' + (['secret', 'long', 'link', 'cmd'].includes(p.bad) ? p.bad : 'empty')))); box.append(w); return; }
+      w.append(el('code', 'read-surf-prj-c', r.cmd));
+      const b = el('button', 'read-sb opt'); b.type = 'button'; b.dataset.last = last ? '1' : '0'; b.disabled = true; // 켜짐 여부는 readSurfRefresh 가 맞춘다
+      b.append(el('span', 'read-sb-t', T('read.surf.prj.fill')), surfSvgIcon(SURF_FILL_D)); b.addEventListener('click', () => readSurfFill(b, r.cmd));
+      w.append(b, el('p', 'read-surf-next-l', T('read.surf.prj.hint'))); box.append(w);
+      // 방금 온 마지막 답변이고 입력창이 비어 있으면 한 번만 저절로 채운다(답변마다 한 번, 3분 안). 아니면 단추로 채운다
+      const at = Number(ctx && ctx.ans); const k = ctx && ctx.key ? ctx.key : '';
+      if (last && k && !readPrjAuto.has(k) && Number.isFinite(at) && Math.abs(Date.now() / 1000 - at) < 180) {
+        setTimeout(() => { if (!b.isConnected || readPrjAuto.has(k) || readTa.value.trim() !== '') return; readSurfRefresh(); readSurfFill(b, r.cmd); if (readTa.value === r.cmd) { if (readPrjAuto.size > 200) readPrjAuto.clear(); readPrjAuto.add(k); } }, 0); // 실제로 채웠을 때만 표시한다: 그 순간 잠겨 있었으면 다음에 그릴 때 다시 해 본다
+      }
     } else if (p.t === 'section') {
       const h = el('div', 'read-surf-sec'); h.append(el('span', 'read-surf-sec-t', String(p.title))); if (p.desc) h.append(el('span', 'read-surf-sec-d', String(p.desc))); box.append(h); // 머리일 뿐 뒤의 부품을 감싸지 않는다
     } else if (p.t === 'cards') {
@@ -437,6 +451,7 @@
       box.append(g);
     } else if (p.t === 'text') box.append(el('p', '', String(p.text)));
   }
+  const readPrjAuto = new Set(); // Project 로 보내기 글을 저절로 채운 답변(key). 같은 답변을 다시 그려도 다시 채우지 않는다
   const readSurfOpen = new Set(); // 펼친 closed 구역(답변 key + '#' + 부품 번호). 같은 답변을 다시 그려도 유지한다
   const readSurfDevOpen = new Set(); // 시험 전용(readsurfsteopen): 첫 closed 구역을 펼쳐 둔 답변
   // @MX:ANCHOR [surf-fold] closed 구역의 접는 머리줄과 몸통을 만든다
@@ -1107,7 +1122,7 @@
     return !!w && w.st !== true && (w.ux || w.state) === 'busy' && w.bs === true;
   }
   const readIsMac = () => /Mac/i.test((typeof navigator === 'object' && (navigator.platform || navigator.userAgent)) || '');
-  const READ_ALERT_KEYS = ['replycmd', 'replylong', 'askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup', 'cmdheld', 'modelheld', 'cmdexit', 'cmdmax', 'cmdgiveup', 'queuesent', 'queuegone', 'queuebox', 'queueunsure']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
+  const READ_ALERT_KEYS = ['replycmd', 'replylong', 'askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup', 'cmdheld', 'modelheld', 'cmdexit', 'cmdprj', 'cmdmax', 'cmdgiveup', 'queuesent', 'queuegone', 'queuebox', 'queueunsure']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
   function readFitTa() { // 내용에 따라 1줄에서 8줄까지 늘어난다. 숨어 있으면(크기 0) 건너뛴다
     if (readEl.hidden) return;
     readTa.style.height = 'auto';
