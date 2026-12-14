@@ -19,8 +19,7 @@
   let wsCollapsedIds = []; // 접어 둔 부모 작업 공간의 고정 id(main 이 화면 상태 파일에 저장)
   async function syncWs() {
     const my = ++wsSeq;
-    let r = null;
-    try { r = await window.maru.getWorkspaces(); } catch (x) { r = null; }
+    let r = null; try { r = await window.maru.getWorkspaces(); } catch (x) { r = null; }
     if (!r || !Array.isArray(r.list) || my !== wsSeq) return; doneList = r.list.filter((w) => w && w.done === true); r.list = r.list.filter((w) => !(w && w.done === true)); // 완료한 하위 세션은 작업 공간 목록·터미널에서 빼고 「완료」 묶음에만 그린다
     const prev = activeId;
     const ids = new Set(r.list.map((w) => w.id));
