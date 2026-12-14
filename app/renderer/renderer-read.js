@@ -922,7 +922,7 @@
     if (on) startFill();
     if (on === startShown) return;
     startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; if (!on) { $('read-start-ex').hidden = true; $('read-start-mini').hidden = true; startExSig = ''; } // 켜진 동안의 예시 칸·작은 칩 줄은 startFill 이 정한다
-    if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
+    if (on) sdogStart(); else sdogStop();
     readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
   }
   function readRender() {

@@ -1431,6 +1431,67 @@ t('dogsprites.js: 입력 대기(wag)는 꼬리가 움직이고, 귀 쫑긋(perk)
     }
   }
 });
+t('시작 화면 강아지 고르기(startDogPick): 꽃·밥·공 3, 똥 1 의 비중이고 직전 행동은 빼며 똥은 5분에 한 번까지', () => {
+  assert.deepStrictEqual(L.SDOG_ACTS, [['flower', 3], ['food', 3], ['ball', 3], ['poop', 1]]);
+  assert.strictEqual(L.startDogPick(null, null, 0, () => 0), 'flower');
+  assert.strictEqual(L.startDogPick(null, null, 0, () => 0.95), 'poop'); // 9/10 뒤는 똥
+  assert.strictEqual(L.startDogPick('flower', null, 0, () => 0), 'food');
+  const now = 10 * 60 * 1000;
+  assert.strictEqual(L.startDogPick(null, now - 60000, now, () => 0.99), 'ball'); // 1분 전에 쌌으면 똥은 후보가 아니다
+  assert.strictEqual(L.startDogPick(null, now - L.SDOG_POOP_GAP_MS, now, () => 0.99), 'poop');
+  assert.strictEqual(L.startDogPick('poop', null, 0, () => 0.99), 'ball');
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const c = { flower: 0, food: 0, ball: 0, poop: 0 }; let prev = null;
+  for (let i = 0; i < 4000; i++) { const k = L.startDogPick(prev, null, 0, rnd); assert.notStrictEqual(k, prev); c[k]++; prev = k; }
+  assert.ok(c.poop > 100 && c.poop < c.flower / 2, JSON.stringify(c));
+  assert.strictEqual(L.startDogPick(null, null, 0, () => NaN), 'flower'); // 이상한 난수는 0
+});
+t('시작 화면 강아지 계획(startDogPlan): 모든 칸이 무대 안이고, 행동이 끝나면 소품을 치우며, 똥은 한 번 떨어진다', () => {
+  let seed = 11; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const xmax = L.SDOG_W - L.SDOG_DOG_W; const S = require('../renderer/dogsprites.js');
+  for (const x0 of [0, 40, 92, 150, xmax]) for (const flip of [false, true]) for (const k of ['flower', 'food', 'ball', 'poop', 'rest', 'sleep']) {
+    const p = L.startDogPlan(k, { x: x0, flip }, rnd);
+    assert.ok(p.length > 0 && p.length < 400, k + ' ' + p.length);
+    for (const f of p) {
+      assert.ok(Number.isInteger(f.x) && f.x >= 0 && f.x <= xmax, k + ' x ' + f.x);
+      assert.ok(typeof f.pose === 'string' && S.frameOf('golden', f.pose).length === 40, f.pose);
+      assert.ok(Number.isInteger(f.dy) && f.dy <= 1 && f.dy >= -12, k + ' dy ' + f.dy);
+      for (const q of f.props) assert.ok(S.PROPS[q.k] && (q.mouth === true || (q.x > -S.PROPS[q.k][0].length && q.x < L.SDOG_W)), k + ' prop ' + JSON.stringify(q));
+    }
+    assert.deepStrictEqual(p[p.length - 1].props, [], k + ' 끝에는 소품이 없다');
+    assert.strictEqual(p.filter((f) => f.drop !== undefined).length, k === 'poop' ? 1 : 0, k);
+    if (k === 'flower') assert.ok(p.some((f) => f.pose === 'sniff0') && p.some((f) => f.pose === 'sniff1'), k);
+    if (k === 'food') assert.ok(p.some((f) => f.pose === 'eat0') && p.some((f) => f.props.some((q) => q.k === 'bowl0')), k);
+    if (k === 'poop') { const v = new Set(p.map((f) => f.pose)); assert.ok(v.has('squat') && v.has('turn0') && v.has('turn1') && v.has('turn2'), k + ' 8방향'); }
+    if (k === 'ball') { assert.ok(p.some((f) => f.props.some((q) => q.y > 0)) && p.some((f) => f.props.some((q) => q.k === 'ballsq')), '공이 통통 튀고 땅에서 납작해진다'); assert.ok(p.some((f) => f.dy <= -6), '점프'); assert.ok(p.some((f) => f.props.some((q) => q.mouth)), '입에 문다'); assert.ok(p.some((f) => f.pose === 'bow0'), '놀자 자세'); assert.ok(!p.some((f) => /^perk/.test(f.pose)), '귀 쫑긋(다른 종처럼 보임)은 쓰지 않는다'); }
+    if (k !== 'rest' && k !== 'sleep') { const runs = p.filter((f, i) => i > 0 && /^run/.test(f.pose) && /^run/.test(p[i - 1].pose)).map((f, i, a) => Math.abs(f.x - p[p.indexOf(f) - 1].x)); if (runs.length) assert.ok(Math.max(...runs) >= 4, k + ' 달리기 최고 속도 ' + Math.max(...runs)); }
+  }
+  const r = L.startDogPlan('rest', { x: 10 }, () => 0); assert.strictEqual(r.length, 40); assert.ok(r.every((f) => /^sit[01]$/.test(f.pose)));
+  assert.strictEqual(L.startDogPlan('rest', { x: 10 }, () => 0.999).length, 120);
+  assert.deepStrictEqual(L.startDogPlan('nope', { x: 10 }, () => 0).map((f) => f.pose), r.map((f) => f.pose)); // 모르는 행동은 쉼
+  assert.ok(L.startDogPlan('sleep', {}, () => 0).every((f) => /^sleep[01]$/.test(f.pose) && f.x === Math.round(xmax / 2)));
+});
+t('시작 화면 강아지 그림: 골든의 sniff·eat·bow·turn·squat 은 서기와 다르고 다른 종류는 서기로 대신한다. 무대 캔버스·동작 줄이기·입력 중 멈춤(원문 검사)', () => {
+  const S = require('../renderer/dogsprites.js');
+  for (const p of ['sniff0', 'sniff1', 'eat0', 'eat1', 'bow0', 'bow1', 'turn0', 'turn1', 'turn2', 'squat']) { assert.notDeepStrictEqual(S.frameOf('golden', p), S.FRAMES.golden.stand[0], p); assert.strictEqual(S.frameOf('golden', p).every((r) => r.length === 56), true); assert.strictEqual(S.frameOf('corgi', p), S.FRAMES.corgi.stand[0]); }
+  assert.notDeepStrictEqual(S.frameOf('golden', 'sniff0'), S.frameOf('golden', 'sniff1'));
+  for (const p of ['sniff0', 'eat0', 'turn1']) { let n = 0; for (const r of S.frameOf('golden', p)) n += r.split('x').length - 1; let m = 0; for (const r of S.frameOf('golden', 'stand0')) m += r.split('x').length - 1; assert.ok(n > m * 0.4 && n < m * 1.2, p + ' 몸 크기 ' + n + '/' + m); } // 목을 늘이거나 몸을 줄이지 않는다
+  for (const [k, rows] of Object.entries(S.PROPS)) assert.ok(rows.every((r) => r.length === rows[0].length && /^[.x]+$/.test(r)), k);
+  const html = srcText('renderer/index.html'); assert.ok(/id="read-start-dog" width="240" height="40"/.test(html));
+  assert.ok(html.indexOf('renderer-startdog.js') > html.indexOf('renderer-core.js') && html.indexOf('renderer-startdog.js') < html.indexOf('renderer-read.js'));
+  const sd = srcText('renderer/renderer-startdog.js');
+  assert.ok(/prefers-reduced-motion: reduce/.test(sd) && /pose: 'wag0'/.test(sd), '동작 줄이기면 wag0 한 장');
+  assert.ok(/readTa\.value !== ''/.test(sd) && /SDOG_TYPE_HOLD_MS/.test(sd) && /pose: 'sit0'/.test(sd), '입력 중이면 sit0');
+  assert.ok(/document\.hidden/.test(sd) && /clearTimeout/.test(sd));
+  assert.ok(/sdogStart\(\); else sdogStop\(\)/.test(srcText('renderer/renderer-read.js')));
+  // 캔버스에 칠하는 칸 수: 강아지 + 소품 + 똥
+  const calls = []; const ctx = { canvas: { width: 240, height: 40 }, clearRect() {}, fillRect(x, y) { calls.push([x, y]); }, set fillStyle(v) { this._f = v; } };
+  S.paintStage(ctx, 'golden', { x: 0, flip: false, pose: 'stand0', props: [{ k: 'ball', x: 200 }] }, 100, (n) => n);
+  const dogN = S.FRAMES.golden.stand[0].join('').split('x').length - 1; const ballN = S.PROPS.ball.join('').split('x').length - 1; const poopN = S.PROPS.poop.join('').split('x').length - 1;
+  assert.strictEqual(calls.length, dogN + ballN + poopN);
+  assert.ok(calls.every(([x, y]) => x >= 0 && x < 240 && y >= 0 && y < 40));
+  calls.length = 0; S.paintStage(ctx, 'golden', { x: 0, flip: true, pose: 'stand0', props: [] }, null, (n) => n); assert.strictEqual(calls.length, dogN);
+});
 t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STATUS 는 canvas 를 쓴다', () => {
   const h = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   for (const b of ['golden', 'poodle', 'maltese', 'corgi', 'beagle']) assert.ok(h.includes('id="dog-' + b + '"'), 'dog-' + b);
