@@ -93,6 +93,13 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws.unread .dog{box-shadow:0 0 0 2px var(--rowbg),0 0 0 4px var(--or)}
 .ws .sb{position:absolute;right:-4px;bottom:-4px;z-index:1;box-sizing:border-box;width:10px;height:10px;border-radius:50%;background:var(--rowbg);box-shadow:0 0 0 2px var(--rowbg);pointer-events:none}
 .ws .sb.busy{border:2px solid var(--accent2);border-right-color:transparent;animation:sbspin 1.2s linear infinite}
+.ws .sb.busy{display:none}
+/* 작업 중: 얼굴 둘레(안 읽음 고리와 같은 띠)를 보라 호 180°(진한 머리 60° + 옅어지는 꼬리)가 돈다. 고정 고리=안 읽음, 움직이는 호=작업 중. 회전은 transform 만 쓰고, 0.4초 늦게 나타나 짧은 깜박임을 막는다 */
+.ws .ring{position:absolute;inset:-4px;border-radius:12px;padding:2px;overflow:hidden;pointer-events:none;z-index:1;-webkit-mask:linear-gradient(black 0 0) content-box exclude,linear-gradient(black 0 0);mask:linear-gradient(black 0 0) content-box exclude,linear-gradient(black 0 0);-webkit-mask-composite:xor;opacity:0;animation:ringin .2s .4s forwards}
+.ws .ring::before{content:'';position:absolute;inset:-30%;background:conic-gradient(transparent 0 180deg,color-mix(in srgb,var(--accent2) 0%,transparent) 180deg,var(--accent2) 300deg 360deg);animation:ringspin 1.6s linear infinite}
+@keyframes ringspin{to{transform:rotate(1turn)}}
+@keyframes ringin{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.ws .ring{display:none}.ws .sb.busy{display:block}}
 .ws .sb.waiting{background:var(--or)}
 .ws .sb.waiting::after{content:'';position:absolute;inset:-5px;border-radius:50%;background:color-mix(in srgb,var(--or) 40%,transparent);z-index:-1;animation:sbpulse 1s ease-in-out infinite}
 .ws .sb.idle{display:none}
@@ -405,7 +412,7 @@ body.mod .kbd{display:inline-block}
 .ws .l2 .ws-rc{margin-right:6px}
 .ws .l2 .kbd{margin-left:6px}
 .left{container-type:inline-size;container-name:left}
-@container left (max-width:219px){.ws .pv{display:none}.ws .dog{width:22px;height:22px;border-radius:7px}.ws .sb{width:8px;height:8px;right:-3px;bottom:-3px}.ws .sb.busy{border-width:1.5px}.ws .sb.waiting::after{inset:-4px}}
+@container left (max-width:219px){.ws .pv{display:none}.ws .dog{width:22px;height:22px;border-radius:7px}.ws .sb{width:8px;height:8px;right:-3px;bottom:-3px}.ws .sb.busy{border-width:1.5px}.ws .ring{inset:-3px;border-radius:10px;padding:1.5px}.ws .sb.waiting::after{inset:-4px}}
 .dragging{opacity:.45}
 .drop-before{box-shadow:0 -3px 0 0 var(--ink)}
 .drop-after{box-shadow:0 3px 0 0 var(--ink)}
