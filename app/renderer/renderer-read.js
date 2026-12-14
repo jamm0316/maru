@@ -610,10 +610,24 @@
     const d = el('details', 'read-relay'); d.open = readRelayOpen.has(key);
     d.append(el('summary', 'read-relay-h', T('read.relay.head', { n: items.length + (Number.isInteger(m.more) && m.more > 0 ? m.more : 0) })));
     d.append(el('div', 'read-relay-note', T('read.relay.note')));
-    for (const x of items) d.append(el('div', 'read-relay-row', T('read.relay.k.' + x.k) + ' · ' + String(x.t)));
+    for (const x of items) d.append(x.k === 'search' ? readRelaySearchRow(x) : el('div', 'read-relay-row', T('read.relay.k.' + x.k) + ' · ' + String(x.t)));
     if (Number.isInteger(m.more) && m.more > 0) d.append(el('div', 'read-relay-row', T('read.relay.more', { n: m.more })));
     d.addEventListener('toggle', () => { if (d.open) readRelayOpen.add(key); else readRelayOpen.delete(key); if (readRelayOpen.size > 200) readRelayOpen.clear(); });
     return d;
+  }
+  const readRelayMarked = new Set(); // 「도움 안 됨」을 누른 내용 열쇠(다시 그려도 눌린 상태로)
+  function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위와 「도움 안 됨」 단추. 글은 textContent 로만
+    const row = el('div', 'read-relay-row');
+    row.append(el('span', '', T('read.relay.k.search') + ' · ' + String(x.t)));
+    const meta = [x.w && x.w.length ? T('read.relay.words', { w: x.w.join(', ') }) : '', x.s || ''].filter(Boolean).join(' · ');
+    if (meta) row.append(el('span', 'read-relay-meta', ' (' + meta + ')'));
+    if (x.id) {
+      const done = readRelayMarked.has(x.id);
+      const b = el('button', 'read-relay-no', T(done ? 'read.relay.unhelpfulDone' : 'read.relay.unhelpful')); b.type = 'button'; b.disabled = done; b.setAttribute('aria-label', T('read.relay.unhelpfulAria'));
+      b.addEventListener('click', async () => { b.disabled = true; let r = null; try { r = await window.maru.readRelayUnhelpful(x.id); } catch { r = null; } if (r && r.ok) { readRelayMarked.add(x.id); b.textContent = T('read.relay.unhelpfulDone'); } else b.disabled = false; });
+      row.append(b);
+    }
+    return row;
   }
   function readMarkEl(m) { // 압축이 일어난 자리의 구분 줄(훅이 기록 파일에 남긴 표지). 글은 textContent 로만 그린다
     if (m && m.kind === 'ask' && Array.isArray(m.qa)) return readAskedEl(m);

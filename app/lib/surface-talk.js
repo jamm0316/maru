@@ -758,7 +758,7 @@ function talkSurface(blocks, mdTruncated) {
   if (s.ok && !s.truncated) blocks[at] = { t: 'surface', title: s.title, sub: s.sub, parts: s.parts, next: s.next, truncated: false }; // 뒤를 읽지 못한 블록은 바꾸지 않는다: 코드 블록이 원문을 다 보인다
 }
 const TALK_ASK_QA_MAX = 4; const TALK_ASK_Q_MAX = 300; const TALK_ASK_A_MAX = 500; // 답한 질문 표지(kind ask)의 상한
-const TALK_RELAY_MAX = 8; const TALK_RELAY_T_MAX = 120; const TALK_RELAY_KINDS = ['decision', 'memory', 'journal', 'candidate']; // 전달 표지(kind relay)의 상한
+const TALK_RELAY_MAX = 8; const TALK_RELAY_T_MAX = 120; const TALK_RELAY_KINDS = ['decision', 'memory', 'journal', 'candidate', 'search']; // 전달 표지(kind relay)의 상한
 const TALK_MARKS_MAX = 50; // 돌려줄 구분 표지 수(최근 것)
 // 기록 파일에서 role 이 mark 인 줄 -> [{ at, kind:'compact', trigger:'manual'|'auto' }] (오래된 것부터, 최대 50개). 모르는 kind·at 이 수가 아닌 줄은 버린다
 // 기록 글에서 압축 표시 줄(role mark)을 뺀다(순수). 마지막 줄 판정(talkLastTwo)에 넘기기 전에 쓴다: 표시 줄은 대화 줄이 아니므로 "마지막 사용자 글"·"마지막 줄의 역할"을 바꾸면 안 된다
@@ -842,7 +842,14 @@ function talkMarks(lines) {
         if (!x || typeof x !== 'object' || typeof x.k !== 'string' || !TALK_RELAY_KINDS.includes(x.k) || typeof x.t !== 'string') continue;
         const cps = [...cleanQuestText(x.t.slice(0, 4000).replace(/\s+/g, ' ')).trim()];
         const s = (cps.length > TALK_RELAY_T_MAX ? cps.slice(0, TALK_RELAY_T_MAX - 1).join('') + '…' : cps.join('')).trim();
-        if (s) items.push({ k: x.k, t: s });
+        if (!s) continue;
+        const it = { k: x.k, t: s };
+        if (x.k === 'search') { // 검색 항목: 겹친 낱말(3개, 20자)·범위(40자)·내용 열쇠(12자, 「도움 안 됨」 표시용)
+          it.w = Array.isArray(x.w) ? x.w.filter((w) => typeof w === 'string').slice(0, 3).map((w) => cleanQuestText(w.replace(/\s+/g, ' ')).trim().slice(0, 20)).filter(Boolean) : [];
+          it.s = typeof x.s === 'string' ? cleanQuestText(x.s).trim().slice(0, 40) : '';
+          it.id = typeof x.id === 'string' && /^[0-9a-f]{12}$/.test(x.id) ? x.id : '';
+        }
+        items.push(it);
       }
       const more = has('more') && Number.isInteger(o.more) && o.more > 0 && o.more < 100000 ? o.more : 0;
       if (items.length) out.push({ at: o.at, kind: 'relay', items, more });

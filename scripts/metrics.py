@@ -5,6 +5,7 @@
 
 쓰기:  metrics.py collect --data <MARU_DATA> --projects <대화 기록 폴더> [--since YYYY-MM-DD] [--today YYYY-MM-DD]
 보기:  metrics.py show --data <MARU_DATA>
+주간:  metrics.py relay --data <MARU_DATA> --from YYYY-MM-DD --to YYYY-MM-DD (전달 지표 합계 JSON)
 
 - 결과 파일: <data>/state/metrics.jsonl. 한 줄에 하루: {"d","v","sessions",...}.
 - 어제까지의 날 가운데 아직 없는 날만 계산해 붙인다(이미 있는 날은 다시 쓰지 않는다).
@@ -261,6 +262,117 @@ def earliest_day(projects, extra=()):
     return best
 
 
+WORD_RE = re.compile(r"[가-힣]{2,}|[A-Za-z][A-Za-z0-9_.-]{2,}|\d{3,}")
+
+
+def _item_words(it):
+    """전달 항목이 쓰였는지 볼 낱말: 글에서 긴 낱말 3개. 검색 항목의 겹친 낱말(w)은 사용자 글에서 온 것이라 뺀다."""
+    w = {x for x in (it.get("w") or []) if isinstance(x, str)}
+    ws = sorted({x for x in WORD_RE.findall(str(it.get("t") or "")) if x not in w}, key=lambda x: (-len(x), x))
+    return ws[:3]
+
+
+def _later_text(projects, sid, after):
+    """그 세션 대화 기록에서 after(초) 뒤, 다음 사용자 글 전까지(그 턴) 마루의 글과 도구 입력을 이어 붙인다."""
+    parts = []
+    for f in glob.glob(os.path.join(projects, "*", sid + ".jsonl")):
+        try:
+            if not stat.S_ISREG(os.lstat(f).st_mode):
+                continue
+            fh = open(f, "rb")
+        except OSError:
+            continue
+        with fh:
+            for raw in fh:
+                if len(raw) > MAX_LINE:
+                    continue
+                try:
+                    o = json.loads(raw)
+                    ts = datetime.datetime.fromisoformat(str(o.get("timestamp")).replace("Z", "+00:00")).timestamp()
+                except (ValueError, TypeError, AttributeError):
+                    continue
+                if ts < after or o.get("isSidechain"):
+                    continue
+                if o.get("type") == "user" and user_text(o) and ts > after + 2:
+                    break  # 다음 턴
+                if o.get("type") != "assistant":
+                    continue
+                for b in (o.get("message") or {}).get("content") or []:
+                    if isinstance(b, dict):
+                        parts.append(b.get("text") or json.dumps(b.get("input") or "", ensure_ascii=False))
+    return "\n".join(parts)
+
+
+def count_relay(data, projects, want):
+    """「마루가 전한 내용」 표지(talk.jsonl 의 kind:relay)에서 날짜마다 전달 수·종류·같은 세션 반복·쓰인 듯한 항목·「도움 안 됨」을 센다.
+    쓰임은 대리 지표다: 항목 글의 긴 낱말 3개 중 2개(하나뿐이면 1개)가 그 턴의 마루 글·도구 입력에 나오면 쓰인 것으로 본다."""
+    out = {d: {"turns": 0, "items": 0, "kind": {}, "repeat": 0, "used": 0, "unhelpful": 0} for d in want}
+    for f in glob.glob(os.path.join(data, "state", "app", "*.talk.jsonl")):
+        sid = os.path.basename(f)[:-len(".talk.jsonl")]
+        try:
+            if not stat.S_ISREG(os.lstat(f).st_mode):
+                continue
+            fh = open(f, "rb")
+        except OSError:
+            continue
+        seen, later = set(), None
+        with fh:
+            for raw in fh:
+                if b'"relay"' not in raw or len(raw) > MAX_LINE:
+                    continue
+                try:
+                    o = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(o, dict) or o.get("role") != "mark" or o.get("kind") != "relay":
+                    continue
+                at = o.get("at")
+                try:
+                    d = datetime.datetime.fromtimestamp(float(at)).date().isoformat()
+                except (TypeError, ValueError, OverflowError, OSError):
+                    continue
+                items = [x for x in (o.get("items") or []) if isinstance(x, dict)]
+                if d not in out or not items:
+                    for x in items:
+                        seen.add(str(x.get("t")))
+                    continue
+                r = out[d]
+                r["turns"] += 1
+                if later is None:
+                    later = {}
+                txt = later.get(at)
+                if txt is None:
+                    txt = later[at] = _later_text(projects, sid, float(at))
+                for x in items:
+                    k = str(x.get("k") or "?")[:12]
+                    t = str(x.get("t"))
+                    r["items"] += 1
+                    r["kind"][k] = r["kind"].get(k, 0) + 1
+                    if t in seen:
+                        r["repeat"] += 1
+                    seen.add(t)
+                    ws = _item_words(x)
+                    if ws and sum(1 for w in ws if w in txt) >= min(2, len(ws)):
+                        r["used"] += 1
+    fb = os.path.join(data, "state", "recall-feedback.jsonl")
+    try:
+        st = os.lstat(fb)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > (1 << 20):
+            raise OSError
+        with open(fb, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    o = json.loads(line)
+                    d = datetime.datetime.fromtimestamp(float(o["t"])).date().isoformat()
+                except (ValueError, KeyError, TypeError, OverflowError, OSError):
+                    continue
+                if o.get("v") == "no" and d in out:
+                    out[d]["unhelpful"] += 1
+    except OSError:
+        pass
+    return out
+
+
 def cmd_collect(args):
     opt = {"--data": None, "--projects": None, "--since": None, "--today": None, "--exclude": None}
     i = 0
@@ -313,6 +425,12 @@ def cmd_collect(args):
         sys.stderr.write("metrics: %d초 초과, 기록하지 않음\n" % TIME_LIMIT); return 1
     signal.alarm(0)
     dec, cand, thumbs = count_decides(data, want), count_candidates(data, want), count_thumbs(data, want)
+    try:
+        signal.alarm(TIME_LIMIT)
+        relay = count_relay(data, projects, want)
+    except TimeoutError:
+        relay = {}
+    signal.alarm(0)
     for d in sorted(want):
         t = tr[d]
         rows.append({
@@ -326,8 +444,42 @@ def cmd_collect(args):
             "missed_decisions": cand[d],
             "thumbs_up": thumbs[d],
         })
+        rl = relay.get(d)
+        if rl and (rl["turns"] or rl["unhelpful"]):
+            rows[-1].update({"relay_turns": rl["turns"], "relay_items": rl["items"], "relay_kind": rl["kind"],
+                             "relay_repeat": rl["repeat"], "relay_used": rl["used"], "relay_unhelpful": rl["unhelpful"]})
     write_rows(path, rows)
     print("metrics: %d일 기록 (%s ~ %s)" % (len(want), min(want), max(want)))
+    return 0
+
+
+def cmd_relay(args):
+    """--data D --from YYYY-MM-DD --to YYYY-MM-DD: 그 기간의 전달 지표를 합쳐 JSON 한 줄로 낸다(주간 보고용)."""
+    opt = {"--data": None, "--from": None, "--to": None}
+    i = 0
+    while i < len(args):
+        if args[i] not in opt or i + 1 >= len(args):
+            sys.stderr.write(__doc__); return 2
+        opt[args[i]] = args[i + 1]; i += 2
+    if not all(opt.values()):
+        sys.stderr.write(__doc__); return 2
+    tot = {"days": 0, "relay_turns": 0, "relay_items": 0, "relay_repeat": 0, "relay_used": 0, "relay_unhelpful": 0, "kind": {}}
+    for r in read_rows(os.path.join(opt["--data"], "state", "metrics.jsonl")):
+        if not (opt["--from"] <= r["d"] <= opt["--to"]):
+            continue
+        tot["days"] += 1
+        num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
+        for k in ("relay_turns", "relay_items", "relay_repeat", "relay_used", "relay_unhelpful"):
+            tot[k] += num(r.get(k))
+        kd = r.get("relay_kind")
+        for k, n in (kd.items() if isinstance(kd, dict) else ()):
+            tot["kind"][str(k)[:12]] = tot["kind"].get(str(k)[:12], 0) + num(n)
+    n = tot["relay_items"]
+    pct = lambda x: round(100 * x / n, 1) if n else None
+    tot["used_pct"] = pct(tot["relay_used"])
+    tot["repeat_pct"] = pct(tot["relay_repeat"])
+    tot["candidate_pct"] = pct(tot["kind"].get("candidate", 0))
+    print(json.dumps(dict(tot, **{"from": opt["--from"], "to": opt["--to"]}), ensure_ascii=False, sort_keys=True))
     return 0
 
 
@@ -347,6 +499,8 @@ def main(argv):
         sys.stderr.write(__doc__); return 2
     if argv[0] == "collect":
         return cmd_collect(argv[1:])
+    if argv[0] == "relay":
+        return cmd_relay(argv[1:])
     if argv[0] == "show":
         return cmd_show(argv[1:])
     sys.stderr.write(__doc__); return 2

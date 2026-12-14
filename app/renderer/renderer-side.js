@@ -1130,7 +1130,7 @@
   const inboxStateKey = (st) => 'inbox.state.' + (['ok', 'risk', 'invalid', 'unknown'].includes(st) ? st : 'unknown');
   function approvalRow(a) {
     const row = el('div', 'apv'); row.dataset.kind = a.kind; row.dataset.slug = a.slug;
-    const top = el('div', 'apv-top'); top.append(el('span', 'apv-kind', T('inbox.kind.' + (a.kind === 'squad' || a.kind === 'widget' ? a.kind : 'skill'))), el('span', 'apv-name', a.name));
+    const top = el('div', 'apv-top'); top.append(el('span', 'apv-kind', T('inbox.kind.' + (['squad', 'widget', 'decision'].includes(a.kind) ? a.kind : 'skill'))), el('span', 'apv-name', a.name));
     row.append(top);
     if (a.description) row.append(el('div', 'apv-desc', a.description));
     const meta = el('div', 'apv-meta');
@@ -1139,7 +1139,7 @@
       const cls = a.state === 'risk' ? 'risk' : a.state === 'ok' ? '' : 'bad';
       meta.append(el('span', cls, T(inboxStateKey(a.state))));
       if (a.builtin) meta.append(el('span', 'risk', T('inbox.builtin')));
-    } else if (a.kind === 'widget') meta.append(el('span', a.state === 'ok' ? '' : 'bad', T(inboxStateKey(a.state)))); else if (a.name !== a.slug) meta.append(el('span', '', a.slug));
+    } else if (a.kind === 'widget') meta.append(el('span', a.state === 'ok' ? '' : 'bad', T(inboxStateKey(a.state)))); else if (a.kind === 'skill' && a.name !== a.slug) meta.append(el('span', '', a.slug));
     if (a.kind === 'skill' && a.revision) meta.append(el('span', '', T('inbox.revision'))); // 같은 이름의 스킬이 이미 설치돼 있고 내용이 다르다(같으면 main 이 올리지 않는다)
     row.append(meta);
     const acts = el('div', 'apv-acts');
@@ -1147,12 +1147,13 @@
       const b = el('button', 'btn' + (cls ? ' ' + cls : ''), T('inbox.act.' + k)); b.type = 'button'; b.dataset.act = k; b.disabled = !!disabled;
       b.setAttribute('aria-label', T('inbox.act.aria', { act: T('inbox.act.' + k), name: a.name })); b.addEventListener('click', fn); acts.append(b);
     };
-    btn('view', '', () => openInboxDetail(a.kind, a.slug));
+    if (a.kind !== 'decision') btn('view', '', () => openInboxDetail(a.kind, a.slug));
     // 위험 신호·내장 이름 충돌이 있으면 설치 버튼을 주된 색으로 두지 않는다
     if (a.kind === 'squad') btn('install', a.state === 'risk' || a.builtin ? '' : 'primary', () => inboxInstall(a.slug, a.digest), a.state === 'invalid' || a.state === 'unknown' || !a.digest);
     else if (a.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(a.slug, a.digest), a.state !== 'ok' || !a.digest); // 설치 전에 출처 허가를 확인 창에서 받는다(main)
+    else if (a.kind === 'decision') btn('decide', 'primary', () => inboxRun(() => window.maru.inboxCandidate('accept', a.slug), () => T('inbox.ok.decide'), a.slug)); // 결정 후보: 설계 문서에 maru decide 로 적는다
     else { btn('install', 'primary', () => inboxInstallSkill(a.slug), a.invalid); btn('revise', '', () => openInboxDetail('skill', a.slug, true), a.invalid); }
-    btn('reject', 'ghost', () => (a.kind === 'widget' ? widgetRejectRun(a.slug) : inboxReject(a.kind, a.slug)));
+    btn('reject', 'ghost', () => (a.kind === 'widget' ? widgetRejectRun(a.slug) : a.kind === 'decision' ? inboxRun(() => window.maru.inboxCandidate('reject', a.slug), () => T('inbox.ok.candReject'), a.slug) : inboxReject(a.kind, a.slug)));
     row.append(acts);
     return row;
   }
@@ -1213,7 +1214,6 @@
   const inboxInstall = (slug, digest) => inboxRun(() => window.maru.inboxInstallSquad(slug, digest || ''), (r) => T(r.removed === false ? 'inbox.ok.installKeep' : 'inbox.ok.install', { name: r.name || slug }), slug);
   const inboxReject = (kind, slug) => inboxRun(() => window.maru.inboxReject(kind, slug), () => T('inbox.ok.reject'), slug);
   const inboxInstallSkill = (slug) => inboxRun(() => window.maru.inboxInstallSkill(slug), (r) => T(r.removed === false ? 'inbox.ok.skInstallKeep' : 'inbox.ok.skInstall', { name: r.name || slug }), slug);
-
   // 상세(읽기 전용): 터미널 자리에 보인다. 본문은 <pre> 에 textContent 로만.
   async function openInboxDetail(kind, slug, withRevise) {
     reviseOpen = withRevise === true; reviseDraft = ''; histSel = 0; histKey = ''; histDiff = null; detailMode = 'inbox'; detailOpen = true; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;

@@ -57,6 +57,12 @@ U=11111111-1111-4111-8111-111111111111
 printf '{"t":%s,"sid":"%s","at":1,"on":1,"e":"👍"}\n{"t":%s,"sid":"%s","at":2,"on":1,"e":"👍"}\n{"t":%s,"sid":"%s","at":2,"on":0,"e":""}\n{"t":%s,"sid":"%s","at":3,"on":1,"e":"😂"}\n' \
   $ms $U $ms $U $ms $U $ms $U > "$D/state/feedback.jsonl"
 
+# 전달 표지: 첫날 세션 a 에 두 턴(검색 1 + 후보 1, 같은 후보 다시 1). 검색 항목 낱말은 뒤 도구 입력에 나온다
+sec=$(python3 -c 'import datetime,sys;print(int(datetime.datetime(*map(int,sys.argv[1].split("-")),12).timestamp()))' $D1)
+mkdir -p "$D/state/app"
+printf '{"v":1,"at":%s,"role":"mark","kind":"relay","items":[{"k":"search","t":"memory a.md 기억","w":["기억"]},{"k":"candidate","t":"후보 문장 하나"}]}\n{"role":"user","text":"x"}\n{"v":1,"at":%s,"role":"mark","kind":"relay","items":[{"k":"candidate","t":"후보 문장 하나"}]}\n' $sec $sec > "$D/state/app/a.talk.jsonl"
+printf '{"t":%s,"k":"0123456789ab","v":"no"}\n' $sec > "$D/state/recall-feedback.jsonl"
+
 echo "== 수집"
 out=$($PY collect --data "$D" --projects "$P" --since $D1 --today 2026-12-04 --exclude /w/work); rc=$?
 check "rc=0, 3일 기록" [ $rc -eq 0 -a "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 3 ]
@@ -69,6 +75,10 @@ check "첫날 지적 2번(훅 블록·답글 인용·제외 폴더 제외)" [ "$
 check "첫날 같은 턴 결정 2번" [ "$(val $D1 decide_same_turn)" = 2 ]
 check "둘째 날 세션 1개, 도구 결과 속 낱말은 지적 아님" [ "$(val $D2 sessions)" = 1 -a "$(val $D2 corrections)" = 0 ]
 check "둘째 날 놓친 결정 3줄(.1 로그 포함)" [ "$(val $D2 missed_decisions)" = 3 ]
+check "전달: 첫날 2턴·3항목·반복 1·쓰임 1·도움 안 됨 1" [ "$(val $D1 relay_turns)/$(val $D1 relay_items)/$(val $D1 relay_repeat)/$(val $D1 relay_used)/$(val $D1 relay_unhelpful)" = 2/3/1/1/1 ]
+check "전달이 없는 날은 relay 칸 없음" [ -z "$(row $D2 | grep relay_)" ]
+wk=$($PY relay --data "$D" --from $D1 --to $D3)
+check "주간 합계: 쓰임 33.3%, 후보 66.7%, 반복 33.3%" python3 -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(not(o["used_pct"]==33.3 and o["candidate_pct"]==66.7 and o["repeat_pct"]==33.3 and o["days"]==3))' "$wk"
 check "둘째 날 👍 1개(지운 반응·😂 제외)" [ "$(val $D2 thumbs_up)" = 1 ]
 check "원자료가 시작되기 전 날은 null(첫날 놓친 결정·👍), 뒤 날은 0" [ "$(val $D1 missed_decisions)" = null -a "$(val $D1 thumbs_up)" = null -a "$(val $D3 thumbs_up)" = 0 -a "$(val $D3 decide_same_turn)" = 0 ]
 check "셋째 날은 세션 없음, 비율은 null" [ "$(val $D3 sessions)" = 0 -a "$(val $D3 no_mem_read_pct)" = null ]

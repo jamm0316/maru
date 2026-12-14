@@ -60,7 +60,8 @@ function inboxView() {
   if (f && (TEST_UI === 'layout' || TEST_UI === 'start')) f.approvals = f.approvals.slice(0, 1);
   const m = L.markUnseen(f ? f.notifs : S.cache.notifs, f ? f.seen : inboxSeen);
   let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
-  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw], notifications: m.list, unseen: m.unseen };
+  let dc = []; try { dc = require('./candidates').approvals(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
+  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
 ipcMain.handle('inbox:mark-seen', (e) => {
@@ -132,6 +133,7 @@ const squadClash = (slug) => {
 };
 const installedSkillDir = (slug) => path.join(ST.userSkillsDir(), slug); // 읽기만 한다(비교용)
 async function refreshInboxOnce() {
+  try { await require('./candidates').refresh(); } catch { /* 결정 후보는 다음 갱신에서 */ }
   const uid = process.getuid();
   const isig = squadsSigNow();
   if (isig !== installedSquadsSig) { installedSquadsSig = isig; inbox.checks.clear(); }

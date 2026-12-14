@@ -30,6 +30,8 @@ SCOPE_PROJECT, SCOPE_TAG, SCOPE_OTHER = 1.5, 1.2, 0.6
 KIND_W = {"feedback": 1.3, "decision": 1.3, "project": 1.0, "reference": 0.9}
 STALE_W = 0.7
 CONFIRM_STEP, CONFIRM_CAP, CONFIRM_DAYS = 0.1, 3, 60   # 사용자가 2번 넘게 확인한 규칙(R40): 최근 60일 안이면 확인 1번에 10%, 최대 30% 올린다
+UNHELP_W, UNHELP_MAX, UNHELP_DAYS = 0.5, 3, 90   # 「도움 안 됨」 한 번마다 0.5배(3번까지), 90일 지난 표시는 버린다
+FEEDBACK_FILE = "recall-feedback.jsonl"
 DECAY_W = 0.8                  # 90일 동안 주입도 열람도 없는 cue 기억(새벽 정리가 mem-decay.txt 에 적는다)
 JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
@@ -269,6 +271,30 @@ def line_docs(kind, label, lines, scope, file, mtype):
     return out
 
 
+def content_key(scope, desc):
+    """한 줄의 내용 열쇠(12자): 범위와 desc(160자)의 공백을 하나로 한 것. 「이미 보여 줌」(ctxdelta)과 「도움 안 됨」 표시가 같이 쓴다."""
+    import hashlib
+    s = (scope or "") + "|" + re.sub(r"\s+", " ", desc or "").strip()
+    return hashlib.sha1(s.encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def unhelpful(data, now=None):
+    """data/state/recall-feedback.jsonl 의 「도움 안 됨」 표시 → {내용 열쇠: 횟수}. 90일 안, 끝 2,000줄만. 못 읽으면 빈 사전."""
+    out = {}
+    raw = read_raw(os.path.join(data, "state", FEEDBACK_FILE), 1 << 20)  # 앱(candidates.js)의 상한과 같다 if data else None
+    if not raw: return out
+    now = now or time.time()
+    for l in raw.split("\n")[-2000:]:
+        try: d = json.loads(l)
+        except ValueError: continue
+        if not isinstance(d, dict) or d.get("v") != "no": continue
+        k, t = d.get("k"), d.get("t")
+        if not (isinstance(k, str) and re.match(r"^[0-9a-f]{12}$", k) and isinstance(t, (int, float))): continue
+        if now - t > UNHELP_DAYS * 86400: continue
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
 # ---- 점수
 def scope_mult(doc, tag, keys):
     sc = doc.get("scope") or ""
@@ -352,7 +378,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
             hit = True
             bm += w * idf[t] * f * (K1 + 1) / (f + norm)
         if not hit: continue
-        mult = scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * d.get("decay", 1.0) * fresh_mult(d, today)
+        mult = UNHELP_W ** min(d.get("unhelp", 0), UNHELP_MAX) * scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * d.get("decay", 1.0) * fresh_mult(d, today)
         ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
         cu = units_of(ctoks, {t for t in cur_rare if t in ft})
         pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []
@@ -424,12 +450,17 @@ def candidates(mem, data, tag, decs, cwd, today):
         except Exception:
             pass
     docs += inbox_docs(data) if data else []
+    marks = unhelpful(data) if data else {}
     for k, ls in (decs or {}).items():
         docs += line_docs("decision", "결정", ls, "project:" + k, "설계 문서 " + k, "decision")
     if cwd:
         for nm in ("CLAUDE.md", "AGENTS.md"):
             raw = read_raw(os.path.join(cwd, nm), 65536)
             if raw: docs += line_docs("repo", "저장소 지침", [neutralize_body(x) for x in raw.split("\n")[:600] if len(x.strip()) > 8], "global", nm, "")
+    if marks:
+        for d in docs:
+            n = marks.get(content_key(d.get("scope"), d.get("desc", "")))
+            if n: d["unhelp"] = n
     return docs
 
 

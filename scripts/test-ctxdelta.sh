@@ -224,16 +224,13 @@ check "검색 블록 + 머리말 포함 1,600자 이하" sh -c '[ "$1" -le 1600 
 check "같은 질문의 같은 블록은 한 세션에 한 번만" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit sid-s "배포 브랜치 어떻게 해?")"
 check "낱말이 없는 질문은 검색하지 않음" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit sid-s "점심 뭐 먹지")"
 
-echo "== 결정 후보(마루 저장소 세션만)"
+echo "== 결정 후보는 대화에 넣지 않음(승인함에서 처리)"
 printf '%s\n' 't/alpha|후보 결정 한 줄' '형식이 틀린 줄' > "$DATA/state/decision-candidates.txt"
 out=$("$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-c","hook_event_name":"SessionStart","cwd":sys.argv[1]}))' "$REPO" | run_env -- bash "$REPO/scripts/session-context.sh")
 "$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-c","hook_event_name":"UserPromptSubmit","cwd":sys.argv[1],"prompt":"x"}))' "$REPO" | run_env -- bash "$HOOK" > "$T/c1.txt"
 c1=$(cat "$T/c1.txt")
-check "후보 줄이 마루 저장소 세션에 나옴" has "$c1" "후보 결정 한 줄"
-check "형식이 틀린 후보 줄은 안 나옴" hasnt "$c1" "형식이 틀린 줄"
-check "다른 폴더 세션에는 후보가 안 나옴" hasnt "$(ev UserPromptSubmit sid-s "x")" "후보 결정 한 줄"
-c2=$("$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-c","hook_event_name":"UserPromptSubmit","cwd":sys.argv[1],"prompt":"x"}))' "$REPO" | run_env -- bash "$HOOK")
-check "후보 줄은 한 번만" [ -z "$c2" ]
+check "마루 저장소 세션에도 후보 줄이 안 나옴" hasnt "$c1" "후보 결정 한 줄"
+check "다른 폴더 세션에도 후보가 안 나옴" hasnt "$(ev UserPromptSubmit sid-s "x")" "후보 결정 한 줄"
 rm -f "$DATA/state/decision-candidates.txt"
 
 echo "== 앱 읽기 화면용 전달 표지(R42)"
@@ -257,10 +254,14 @@ mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-2 (2026-12-02): 새 <b>결
 ev UserPromptSubmit sid-r3 "x" >/dev/null
 rl3=$(grep '"kind":"relay"' "$APPD/sid-r3.talk.jsonl" | tail -1)
 check "항목은 8개까지, 넘는 수는 more" sh -c '"$1" -I -c "import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if len(o[\"items\"])==8 and o.get(\"more\",0)>=3 else 1)" "$2"' _ "$REAL_PY" "$rl3"
-# 검색 블록만 있는 턴(바뀐 것 없음)은 표지를 남기지 않는다
+# 검색 블록만 있는 턴도 표지에 검색 항목(겹친 낱말·범위·열쇠)을 남긴다. 아무것도 넣지 않은 턴은 표지 없음
 before=$(wc -c < "$APPD/sid-r3.talk.jsonl")
-ev UserPromptSubmit sid-r3 "배포 브랜치" >/dev/null
-check "바뀐 것이 없으면 표지 없음" [ "$(wc -c < "$APPD/sid-r3.talk.jsonl")" = "$before" ]
+ev UserPromptSubmit sid-r3 "점심 뭐 먹지" >/dev/null
+check "아무것도 넣지 않은 턴은 표지 없음" [ "$(wc -c < "$APPD/sid-r3.talk.jsonl")" = "$before" ]
+ev UserPromptSubmit sid-r3 "배포 브랜치 어떻게 해?" >/dev/null
+rs=$(grep '"kind":"relay"' "$APPD/sid-r3.talk.jsonl" | tail -1)
+check "검색 항목이 표지에 들어감(겹친 낱말·범위·12자 열쇠)" "$REAL_PY" -I -c 'import json,re,sys;o=json.loads(sys.argv[1]);s=[x for x in o["items"] if x["k"]=="search"];sys.exit(0 if s and all(re.match(r"^[0-9a-f]{12}$",x["id"]) and x["w"] and "s" in x for x in s) else 1)' "$rs"
+check "검색 항목 글에 < > 가 없음" hasnt "$rs" "<"
 # 쓰기 실패(기록 파일이 폴더)에도 훅은 종료 코드 0 과 출력을 지킨다
 start sid-r4 >/dev/null; mkdir "$APPD/sid-r4.talk.jsonl"
 mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-99 (2026-12-12): 쓰기실패 시험'
