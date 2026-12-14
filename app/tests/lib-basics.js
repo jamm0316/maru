@@ -1797,7 +1797,7 @@ t('새 시작 화면: startVisible 판정, startExamples 목록, 문구 짝, 화
   assert.ok(ui && ui[1].includes("'start'")); assert.ok(/TEST_UI === 'start'\) return \{ show: true, fresh: true \}/.test(main));
   const rd = srcText('renderer/renderer.js'); const pk = /function startPick\(ex\) \{[\s\S]*?\n  \}/.exec(rd);
   assert.ok(pk && /readTa\.value = roleLast; readNoteKey = ''; readFitTa\(\)/.test(pk[0]) && /if \(fill\) readSendNow\(\)/.test(pk[0]), '예시는 입력창에 채운 뒤 바로 보낸다(쓰던 글이 있으면 보내지 않는다)');
-  const rr = srcText('renderer/renderer-read.js'); // /clear 뒤에도 시작 화면이 보이고, 이전 대화 다시 열기는 그 안에 따로 있다
+  const rr = srcText('renderer/renderer-read.js') + srcText('renderer/renderer-startdog.js'); // /clear 뒤에도 시작 화면이 보이고, 이전 대화 다시 열기는 그 안에 따로 있다
   assert.ok(/cleared: \(hold && !startShown\) \|\| startSentHas\(readCurId\)/.test(rr) && /function readPrevSync\(\)/.test(rr) && /'read-start-prev-b'/.test(rr), '/clear 뒤 시작 화면과 다시 열기 줄');
   assert.ok(srcText('renderer/index.html').includes('id="read-start-prev"'), '#read-start-prev');
   assert.ok(!/wgUserOpen/.test(rd) && /const wgShownNow = \(id\) => !!\(wgRes\[id\] && wgRes\[id\]\.open\);/.test(rd) && /wgShownNow\(d\.id\)/.test(rd), '시작 화면에서도 저장된 위젯을 숨기지 않는다');

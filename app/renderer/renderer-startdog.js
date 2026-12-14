@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 렌더러 시작 화면 강아지 무대(renderer-core.js 다음, renderer-read.js 앞에 실린다). 고르기·계획은 lib/workspace-data.js startDogPick·startDogPlan, 그림은 dogsprites.js paintStage
+// @MX:NOTE 렌더러 시작 화면 보조: 강아지 무대와 /clear 뒤 「이전 대화 다시 열기」 줄(renderer-core.js 다음, renderer-read.js 앞에 실린다. 함수는 실행 때 renderer-read.js 의 상태를 읽는다). 고르기·계획은 lib/workspace-data.js startDogPick·startDogPlan, 그림은 dogsprites.js paintStage
 // @MX:SPEC docs/specs/reading-view.md
 // ---- 시작 화면 강아지 무대(reading-view R51a): lib startDogPick·startDogPlan 이 정한 칸을 SDOG_TICK_MS(100ms) 마다 그리기만 한다 ----
 // 동작 줄이기면 타이머 없이 wag0 한 장. 입력창에 글이 있거나 마지막 입력 뒤 5초 안이면 sit0 으로 멈춘다(소품은 남긴다).
@@ -49,3 +49,27 @@ function sdogStop() {
 readTa.addEventListener('input', () => { sdog.lastKey = Date.now(); sdog.lastInput = sdog.lastKey; });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && sdog.on && !sdog.t && !(sdogMq && sdogMq.matches)) { sdog.kind = ''; sdog.plan = []; sdogTick(); } });
 if (sdogMq && sdogMq.addEventListener) sdogMq.addEventListener('change', () => { if (sdog.on) { sdogStop(); sdogStart(); } });
+// ---- /clear 뒤 「이전 대화 다시 열기」(reading-view R51) ----
+async function readPrevOpen() {
+  if (readPrevBusy || modalOpen()) return;
+  const id = readCurId; if (!id || id !== activeId) return;
+  readPrevBusy = true; readPrevErr = ''; readPrevErrId = id; readRender();
+  let res = null; try { res = await window.maru.resumePrevious(id); } catch (x) { res = null; }
+  readPrevBusy = false;
+  if (res && res.ok === true) { readPrevHoldUntil = Date.now() + 3000; readPrevHoldId = id; setTimeout(() => { if (readCurId === id) readRender(); }, 3100); } // 이전 대화가 실릴 때까지 평소 빈 화면 문구로 바뀌지 않게 잠깐 붙든다
+  if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && (res.reason === 'no-transcript' || res.reason === 'no-folder') ? 'gone' : 'fail';
+  if (readCurId === id) readRender();
+}
+let readPrevSig = ''; // 시작 화면 안의 「대화를 비웠습니다 · 이전 대화 다시 열기」 줄. 바뀔 때만 다시 만든다(초점이 매초 날아가지 않게)
+function readPrevSync() {
+  const box = $('read-start-prev'); const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId; const on = startShown && readLoaded && !readItems.length && (readPrevClear() || hold);
+  readPrevShown = readPrevClear() && readLoaded && !readItems.length;
+  const err = on && readPrevErr && readPrevErrId === readCurId ? readPrevErr : '';
+  const sig = on ? [lang, readCurId, readPrevBusy || hold, err].join('|') : '';
+  if (sig === readPrevSig) return;
+  const refocus = box.contains(document.activeElement); readPrevSig = sig; box.replaceChildren(); box.hidden = !on; if (!on) return;
+  const pb = el('button', 'read-start-prev-b', '↩ ' + T('read.prev.open')); pb.type = 'button'; if (readPrevBusy || hold) pb.setAttribute('aria-disabled', 'true'); pb.addEventListener('click', () => { if (!hold) readPrevOpen(); }); // disabled 대신 aria-disabled: 키보드 초점을 잃지 않는다(readPrevOpen 이 여는 중에는 다시 열지 않는다)
+  box.append(el('span', '', T('read.cleared')), pb);
+  if (err) { const pe = el('p', 'read-prev-err', T('read.prev.' + err)); pe.setAttribute('role', 'alert'); box.append(pe); }
+  if (refocus) pb.focus(); // 다시 만든 단추로 초점을 옮긴다
+}
