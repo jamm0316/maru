@@ -709,7 +709,7 @@ function kidAskOf(surf) {
   if (c.options.length < SURF_CHOICE_MIN || !c.options.every(ok)) return null;
   return { q: KID_ASK_REDACT_RE.test(c.q) ? '' : String(c.q || ''), opts: c.options.slice() };
 }
-// 하위 세션 보고 창(child-sessions R23): 보고 글 속 maru-surface 블록 원문을 사람이 읽을 줄로 바꾼다(순수). 화면 블록을 그리지 않는 곳이라
+// 하위 세션 보고 창(child-sessions R24): 보고 글 속 maru-surface 블록 원문을 사람이 읽을 줄로 바꾼다(순수). 화면 블록을 그리지 않는 곳이라
 // 「키: 칸 | 칸」 원문 대신 제목·수치·확인·위험·선택지를 평문 줄로 보인다. 모르는 키는 키를 떼고 칸을 「 · 」로 잇는다. 닫히지 않은 블록도 같은 규칙으로 바꾼다. 다른 코드 블록 안의 예시는 그대로 둔다
 const REPORT_CHECK_MARK = { ok: '✓', no: '✗', skip: '–' };
 // @MX:ANCHOR [report-plain] 하위 세션 보고의 화면 블록 원문을 평문 줄로 바꾼다
