@@ -484,7 +484,7 @@ function startDogPlan(kind, st, rand) {
     push('bow0', 3); // 놀자 자세로 엉덩이를 든 채 기다림(예비 동작)
     // 달려가 덮친다: 공 앞 20px 에서 점프, 포물선으로 날아 공을 문다
     const jumpAt = fromRight ? bx - 51 - 14 : bx + 5 - 4 + 14;
-    runTo(jumpAt, 7);
+    runTo(jumpAt, 7); flip = !fromRight; // 공 쪽 경계 근처에서 출발해 뒤로 물러났어도 공을 보고 뛴다
     const land = fromRight ? bx - 48 : bx + 2;
     const n = 6; const sx = x;
     for (let i = 1; i <= n; i++) { const t = i / n; x = sdogClamp(Math.round(sx + (land - sx) * t)); dy = -Math.round(4 * 9 * t * (1 - t)); push(i <= 2 ? 'run0' : i <= 4 ? 'run4' : 'run0'); }

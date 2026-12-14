@@ -24,10 +24,10 @@ function sdogTick() {
   const typing = readTa.value !== '' || now - sdog.lastKey < Lib.SDOG_TYPE_HOLD_MS;
   if (typing) {
     sdog.lastInput = now;
-    const f = Object.assign({}, sdog.cur || { x: Math.round((Lib.SDOG_W - Lib.SDOG_DOG_W) / 2), flip: false, props: [] }, { pose: 'sit0' });
+    const f = Object.assign({}, sdog.cur || { x: Math.round((Lib.SDOG_W - Lib.SDOG_DOG_W) / 2), flip: false, props: [] }, { pose: 'sit0', dy: 0 });
     sdog.kind = ''; sdog.plan = []; sdogDraw(f);
   } else {
-    if (sdog.i >= sdog.plan.length) sdogNext(now);
+    if (sdog.i >= sdog.plan.length) { try { sdogNext(now); } catch (x) { sdog.kind = ''; sdog.plan = []; } } // 계획이 실패해도 타이머는 이어 돈다
     const f = sdog.plan[sdog.i++];
     if (f) {
       if (Number.isFinite(f.drop)) { sdog.poopX = f.drop; sdog.poopUntil = now + Lib.SDOG_POOP_KEEP_MS; sdog.lastPoopAt = now; }
