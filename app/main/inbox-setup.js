@@ -377,7 +377,7 @@ async function sortInBackground(first) {
     if (r.code !== 0) { err = 'run'; break; }
     const o = L.parseSortOutput(r.out, new Set(snap.items.map((x) => x.tag)));
     for (const a of o.adds) { // 셸이 검증·잠금·기록한다(인자 정확히 셋, 고정 argv). 이미 있는 프로젝트면 거부되고 그 키는 그대로 쓴다
-      const x = await SYS.exec(path.join(ROOT, 'bin', 'maru'), ['project', 'add', a.tag, a.slug, a.title], { timeout: 30000 });
+      const x = await SYS.exec(path.join(ROOT, 'bin', 'maru'), ['project', 'add', a.tag, a.slug, a.title], { timeout: 30000, env: { ...SYS.childEnv(), MARU_PROJECT_LOCK_TRIES: '5' } }); // 뒤에서 도는 분류는 잠금을 25초 안쪽 기다려 이 차례에 등록한다(대화 세션은 기다리지 않는다, child R29)
       if (x.code === 0) tot.added++;
     }
     const ans = path.join(sortDir(), 'answer.txt'); const tmp = `${ans}.tmp`;

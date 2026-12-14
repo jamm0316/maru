@@ -1227,6 +1227,12 @@ t('입력창: Enter 줄바꿈 잡기(beforeinput)와 이미지 붙이기 바이�
   const sv = main.slice(main.indexOf('function pasteImageSave('), main.indexOf("ipcMain.handle('read:paste-drop'"));
   assert.ok(sv.includes('img.toPNG()') && sv.includes('writeFileSync(file, buf,') && sv.includes("flag: 'wx'") && sv.includes('mode: 0o600') && sv.includes('resize({ height: 144 })') && sv.includes('400000') && sv.includes('PASTE_PIXELS_MAX'));
   assert.ok(pre.includes('readPasteBytes') && pre.includes("ipcRenderer.invoke('read:paste-bytes'") && pre.includes('instanceof Uint8Array'));
+  // 큰 이미지(2026-12-14): 입구 50MB·1억 픽셀, 저장 전 긴 변 2576px 로 줄이고, 3.75MB 넘으면 JPEG 로. 입구 세 곳의 상한이 같다
+  assert.ok(main.includes('const PASTE_PIXELS_MAX = 100000000;') && main.includes('const PASTE_EDGE_MAX = 2576;') && main.includes('const PASTE_OUT_MAX = Math.floor(3.75 * 1024 * 1024);'));
+  assert.ok(sv.indexOf('> PASTE_EDGE_MAX') < sv.indexOf('img.toPNG()') && sv.includes("quality: 'best'") && sv.includes('img.toJPEG(q)') && sv.includes("ext = 'jpg'") && sv.includes('buf.length > PASTE_OUT_MAX') && sv.includes("'.' + ext"));
+  { const stj = fs.readFileSync(path.join(APP_DIR, 'main', 'state.js'), 'utf8'); assert.ok(stj.includes('const PASTE_MAX_BYTES = 50 * 1024 * 1024;'));
+    const re = new RegExp(stj.match(/const PASTE_NAME_RE = \/(.+)\/;/)[1]); assert.ok(re.test('a'.repeat(32) + '.png') && re.test('0'.repeat(32) + '.jpg') && !re.test('0'.repeat(32) + '.jpeg') && !re.test('0'.repeat(32) + '.png.sh')); }
+  assert.ok(pre.includes('bytes.length > 50 * 1024 * 1024'));
   const meta = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8').match(/Content-Security-Policy"[^>]*/)[0];
   assert.ok(/img-src 'self' data:/.test(meta) && !meta.includes('blob:')); // CSP 는 그대로다
   assert.ok(css.includes('.read-att-th img') && css.includes('height:72px') && css.includes('max-width:128px'));

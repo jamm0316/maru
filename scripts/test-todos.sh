@@ -785,12 +785,19 @@ o=$(MPA add cap p7 '또'); rc=$?; checkall "상한이어도 이미 있는 키는
 cp "$T/preg.keep" "$PD/projects.txt"
 # 회고와 같은 잠금(state/lock.d)
 mkdir "$PD/state/lock.d"; echo $$ > "$PD/state/lock.d/pid"
-o=$(MPA add maru locked1 '잠금'); rc=$?
-checkall "회고 잠금을 잡고 있으면 add 는 쓰지 않고 rc 4(대기 1회)" [ $rc = 4 ] '&&' cmp -s "$PREG" "$T/preg.keep" '&&' has "$o" "회고" '&&' [ -d "$PD/state/lock.d" ]
-o=$(MPA list); checkall "list 는 잠금과 무관" has "$o" "maru/blog"
+t0=$(date +%s); o=$(MPA add maru locked1 '잠금'); rc=$?; t1=$(date +%s)
+checkall "회고 잠금을 잡고 있으면 기다리지 않고 대기 파일에 남긴 뒤 rc 5(child R29)" [ $rc = 5 ] '&&' [ $((t1 - t0)) -lt 3 ] '&&' cmp -s "$PREG" "$T/preg.keep" '&&' has "$o" "등록 대기" '&&' has "$o" "--project 없이" '&&' [ -d "$PD/state/lock.d" ]
+checkall "대기 파일 한 개, 권한 600" [ "$(ls "$PD/state/projects-pending" | wc -l | tr -d ' ')" = 1 ] '&&' [ "$(stat -c %a "$PD/state/projects-pending"/*.txt 2>/dev/null || stat -f %Lp "$PD/state/projects-pending"/*.txt)" = 600 ]
+o=$(MPA add maru locked1 '잠금'); rc=$?; checkall "같은 키를 다시 넣어도 대기 파일은 하나" [ $rc = 5 ] '&&' [ "$(ls "$PD/state/projects-pending" | wc -l | tr -d ' ')" = 1 ]
+o=$(MP MARU_LANG=en -- "$REPO/bin/maru" project add maru locked2 'Two'); rc=$?; checkall "대기 en 메시지" [ $rc = 5 ] '&&' has "$o" "Registration queued"
+o=$(MPA list); checkall "list 는 잠금과 무관하고 대기 줄을 보인다" has "$o" "maru/blog" '&&' has "$o" "(등록 대기) maru/locked1 — 잠금"
 rm -rf "$PD/state/lock.d"
 o=$(MPA add maru unlocked1 '잠금 풀림'); rc=$?
 checkall "잠금이 풀리면 등록되고 add 가 잠금을 남기지 않음" [ $rc = 0 ] '&&' [ ! -e "$PD/state/lock.d" ] '&&' has "$(cat "$PREG")" "maru|unlocked1|잠금 풀림"
+checkall "잠금을 잡은 add 가 대기 줄도 합치고 대기 파일을 지움" has "$(cat "$PREG")" "maru|locked1|잠금" '&&' has "$(cat "$PREG")" "maru|locked2|Two" '&&' [ -z "$(ls "$PD/state/projects-pending" 2>/dev/null)" ]
+mkdir "$PD/state/lock.d"; echo $$ > "$PD/state/lock.d/pid"; o=$(MPA add maru viaapply '회고가 합침'); rm -rf "$PD/state/lock.d"
+run_env MARU_HOME="$REPO" MARU_DATA="$PD" MARU_STATE="$PD/state" -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { :; }; apply_projects "$2"' _ "$REPO" "$T/none.txt"
+checkall "apply_projects(회고·정리)가 대기 줄을 합침" has "$(cat "$PREG")" "maru|viaapply|회고가 합침" '&&' [ -z "$(ls "$PD/state/projects-pending" 2>/dev/null)" ]
 # add 가 도는 동안 잠금을 잡고 있었는지: 잠금 디렉터리가 없을 때 시작해 병합 중에 존재해야 한다 → python3 래퍼가 그 순간을 기록
 mkdir -p "$T/spy"; printf '%s\n' '#!/bin/sh' "[ -d \"$PD/state/lock.d\" ] && echo held >> \"$T/spy/held\"" "exec \"$REAL_PY\" \"\$@\"" > "$T/spy/python3"; chmod +x "$T/spy/python3"
 rm -f "$T/spy/held"
