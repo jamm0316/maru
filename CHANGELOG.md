@@ -13,6 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 - Notifications and approvals: a card goes away as soon as you install or reject it. Before, it could stay for a while, or stay after the skill was installed.
+- Reading view: images over 10MB can now be attached (up to 50MB). Maru shrinks a large image to the size Claude reads before it sends it, so high-resolution photos and screenshots go through.
 
 ## [1.7.1] - 2026-12-14
 

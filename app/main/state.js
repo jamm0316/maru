@@ -441,9 +441,10 @@ function wsState(w) {
   }
   return w.exited ? 'exited' : 'pending';
 }
-// ---- 읽기 화면 입력창의 붙여넣은 이미지: main 이 클립보드에서 직접 읽어 STATE_DIR/paste/<hex>.png 로 쓴다. 렌더러는 경로를 모르고 표(token)만 가진다 ----
-const PASTE_NAME_RE = /^[0-9a-f]{32}\.png$/;
-const PASTE_MAX_BYTES = 10 * 1024 * 1024; const PASTE_PER_WS = 12; // 한 번에 붙이는 수(READ_ATT_MAX)보다 조금 크게: 보내는 중인 표가 잠깐 겹친다
+// ---- 읽기 화면 입력창의 붙여넣은 이미지: main 이 클립보드에서 직접 읽어 STATE_DIR/paste/<hex>.png(사진처럼 크면 .jpg) 로 쓴다. 렌더러는 경로를 모르고 표(token)만 가진다 ----
+const PASTE_NAME_RE = /^[0-9a-f]{32}\.(?:png|jpg)$/;
+// 받는 원본 바이트 상한. 요즘 사진·화면 캡처는 해상도가 높아 10MB 를 쉽게 넘는다. 저장할 때 줄여 다시 인코딩하므로(PASTE_OUT_MAX) 입구는 넉넉히 둔다
+const PASTE_MAX_BYTES = 50 * 1024 * 1024; const PASTE_PER_WS = 12; // 한 번에 붙이는 수(READ_ATT_MAX)보다 조금 크게: 보내는 중인 표가 잠깐 겹친다
 const pasteTokens = new Map(); // token -> { path(실제 파일 경로; 가짜 모드는 null), wsId, at }
 const pasteDir = () => path.join(STATE_DIR(), 'paste');
 // 폴더를 준비한다(없으면 모드 700; 링크·폴더가 아니면 null). 경로 또는 null
@@ -488,7 +489,7 @@ function cleanOldStateFiles() {
   } catch { /* 디렉터리 없음 */ }
   cleanOldPastes();
 }
-function cleanOldPastes() { // 붙여넣은 이미지: 이름이 <32자 hex>.png 이고 24시간 넘은 일반 파일만(링크는 건드리지 않는다). 시작 때와 6시간마다
+function cleanOldPastes() { // 붙여넣은 이미지: 이름이 <32자 hex>.png·.jpg 이고 24시간 넘은 일반 파일만(링크는 건드리지 않는다). 시작 때와 6시간마다
   if (!ROOT) return;
   try {
     const pd = pasteDir();
