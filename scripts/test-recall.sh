@@ -106,9 +106,10 @@ check("같은 질문은 같은 기억을 다시 내지 않음", "feedback-releas
 check("빈 글은 0바이트", ev("좋아") == "")
 w(os.path.join(mem, "journal", today + ".md"), "# j\n\n## 10:00 t (aaaa1111)\n- [결정] (7) @t/alpha 정산 배치는 새벽 세 시에 돌리기로 정했다\n- [결정] (6) @t/alpha 알림 문구는 두 문장으로 쓰기로 정했다 <b>x</b>\n")
 out = ev("좋아")
-check("일지의 새 [결정] 줄이 다음 턴 변경분에 들어옴", "알림 문구는 두 문장" in out, out)
-check("기준선에 있던 [결정] 줄은 안 내고 < > 는 무력화", "정산 배치" not in out and "<b>" not in out, out)
-check("한 번만", "알림 문구" not in ev("좋아"))
+check("일지의 새 [결정] 줄은 범위로 밀어넣지 않음(회고 추론, 관련도로만)", "알림 문구" not in out and "정산 배치" not in out, out)
+out = ev("알림 문구 몇 문장으로 쓰기로 했지?")
+check("글과 겹치면 일지 [결정] 줄이 검색으로 들어오고 < > 는 무력화", "알림 문구는 두 문장" in out and "<b>" not in out, out)
+check("한 번만", "알림 문구는 두 문장" not in ev("알림 문구 몇 문장으로 쓰기로 했지?"))
 
 print("== 깨진 입력")
 for bad in (b"", b"garbage", b"{\"session_id\": 5}", b"[1,2]"):

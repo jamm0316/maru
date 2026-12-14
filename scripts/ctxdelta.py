@@ -18,7 +18,8 @@ RESUME_DEC_CAP = 2400    # 재개 때 자기 프로젝트 결정 전체의 상�
 INDEX_TAG_CAP = 2400     # 기억 색인에서 범위 태그 절이 쓰는 상한
 SEARCH_CAP = 1200        # 검색기 블록 상한(recall.TURN_CAP 과 같다)
 SESSION_SEARCH_CAP = 6000   # 한 세션에서 검색기 블록이 낼 수 있는 글자 합계
-JOURNAL_DEC_MAX = 5      # 한 턴에 더하는 새 일지 [결정] 줄 수
+SEARCH_DEC_PROJECTS = 40 # 검색 후보로 읽는 열린 프로젝트 설계 문서 수
+SHOWN_KEEP = 400         # 세션 동안 기억하는 「이미 보여 준 줄」 해시 수
 DEC_LINE, MEM_LINE = 300, 300
 MAX_FILE = 262144
 MAX_SCOPE_PROJECTS = 20
@@ -26,7 +27,6 @@ MAX_MEM_FILES = 400
 STATE_KEEP_DAYS = 14
 SID_RE = re.compile(r"^[0-9A-Za-z-]{1,64}$")
 LINK_RE = re.compile(r"\(([^()/\\\s]+\.md)\)")
-JDEC = re.compile(r"^- \[결정\] \((?:10|[1-9])\) @([" + TAG_CHARS + r"]{1,12})(?:/[" + SLUG_CHARS + r"]{1,24})? (.+)$")
 DEC_SECTIONS = ("결정", "Decisions")
 DEC_LINE_RE = re.compile(r"^\s*[-*]\s+D-\d+\b")
 CAND_RE = re.compile(r"^([" + TAG_CHARS + r"]{1,12}/[" + SLUG_CHARS + r"]{1,24}(?:,[" + TAG_CHARS + r"]{1,12}/[" + SLUG_CHARS + r"]{1,24})*)\|(.{1,160})$")
@@ -67,8 +67,14 @@ def inside_home(cwd, home):
 
 
 # ---- 범위(태그) 정하기
+def explicit_tag(env_project):
+    """MARU_PROJECT 로 정해진 태그만. 폴더로 짐작하지 않는다(변경분 밀어넣기의 범위, R26)."""
+    t, sep, s = (env_project or "").partition("/")
+    return t if sep and valid_tag(t) and valid_slug(s) else None
+
+
 def scope_tag(mem, cwd, env_project):
-    """MARU_PROJECT 의 태그. 없으면 최근 14일 일지에서 블록 제목이 현재 폴더 이름과 같은 블록의 @태그 중 가장 많은 것. 못 정하면 None."""
+    """시작 색인 순서·행동 단서용 짐작. MARU_PROJECT 의 태그. 없으면 최근 14일 일지에서 블록 제목이 현재 폴더 이름과 같은 블록의 @태그 중 가장 많은 것. 못 정하면 None."""
     if env_project:
         t, sep, s = env_project.partition("/")
         return t if sep and valid_tag(t) and valid_slug(s) else None
@@ -115,6 +121,30 @@ def decisions(data, key):
         if on and DEC_LINE_RE.match(l):
             out.append(neutralize_body(l.lstrip(" -*"))[:DEC_LINE])
     return out
+
+
+def search_decisions(data, env_project):
+    """검색 후보로 쓸 결정 줄 {키: [줄]}: 열린 프로젝트(40개까지)와 MARU_PROJECT. 범위를 짐작하지 않고 관련도로만 고른다."""
+    import designdoc
+    keys = [k for k, _t, op in designdoc.registry(data) if op][:SEARCH_DEC_PROJECTS]
+    if env_project and env_project not in keys: keys.append(env_project)
+    out = {}
+    for k in keys:
+        try: out[k] = decisions(data, k)
+        except Exception: out[k] = []
+    return out
+
+
+def ckey(scope, desc):
+    """「이미 보여 준 줄」 비교 열쇠: 범위(project:키 등)와 검색기 desc(앞 160자로 자른 글)의 공백을 하나로 한 것.
+    밀어넣기 쪽은 dec_desc() 로 검색기와 같은 desc 를 만들어 넘긴다."""
+    return h12((scope or "") + "|" + re.sub(r"\s+", " ", desc or "").strip())
+
+
+def dec_desc(line):
+    """설계 문서 결정 줄 → 검색기(recall.line_docs)가 만드는 desc 와 같은 글."""
+    import recall
+    return neutralize_body(line)[:recall.DESC_CAP]
 
 
 # ---- 기억 색인
@@ -251,22 +281,15 @@ def save_state(data, sid, st):
         pass
 
 
-def new_state(dec, mem, keys=(), jd=()):
-    # shown: 낸 후보 해시(후보 줄) / rs·rc: 검색기가 이 세션에 낸 기억 id 와 글자 수 / jd: 기준선에서 이미 있던 일지 [결정] 줄 해시
-    return {"v": 1, "dec": sorted(dec), "mem": mem, "shown": [], "cand": [], "keys": sorted(keys), "rs": [], "rc": 0, "jd": sorted(jd)}
+def new_state(dec, mem, keys=(), sh=()):
+    # shown: 옛 형식 호환 / cand: 낸 후보 해시 / rs·rc: 검색기가 이 세션에 낸 기억 id 와 글자 수
+    # sh: 이 세션에 이미 보여 준 결정·일지 줄의 내용 열쇠(ckey). 범위나 경로가 바뀌어도 지우지 않는다
+    return {"v": 1, "dec": sorted(dec), "mem": mem, "shown": [], "cand": [], "keys": sorted(keys), "rs": [], "rc": 0, "sh": list(sh)[-SHOWN_KEEP:]}
 
 
-def journal_decisions(mem, tag):
-    """오늘·어제 일지의 `[결정]` 줄 중 범위 태그의 것 → [(해시, 글)]. 태그를 모르면 빈 목록."""
-    if not tag: return []
-    out = []
-    today = datetime.date.today()
-    for delta in (1, 0):
-        day = (today - datetime.timedelta(days=delta)).isoformat()
-        for l in read_text(os.path.join(mem, "journal", day + ".md")) or []:
-            m = JDEC.match(l)
-            if m and m.group(1) == tag: out.append((h12(day + l), neutralize_body(m.group(2))[:DEC_LINE]))
-    return out
+def old_list(state, key):
+    v = state.get(key) if state else None
+    return list(v) if isinstance(v, list) else []
 
 
 # ---- 현재 상태 읽기
@@ -285,10 +308,10 @@ def current(data, mem, tag, env_project):
 def snapshot(data, mem, home, sid, cwd, env_project):
     """세션 시작·압축 때 기준선을 다시 쓴다. 이 시점까지의 내용은 이미 시작 컨텍스트로 나갔다."""
     if not SID_RE.match(sid or ""): return
-    tag = scope_tag(mem, cwd, env_project)
+    tag = explicit_tag(env_project)
     decs, _keep, _files, mt = current(data, mem, tag, env_project)
-    st = new_state({h12(l) for ls in decs.values() for l in ls}, mt, decs.keys(), {h for h, _t in journal_decisions(mem, tag)})
-    old = load_state(data, sid)   # resume 때 변경분 훅과 겹쳐도 이미 보인 검색·후보 기록은 지우지 않는다
+    old = load_state(data, sid)   # resume·압축 때 변경분 훅과 겹쳐도 이미 보인 검색·후보·결정 기록은 지우지 않는다
+    st = new_state({h12(l) for ls in decs.values() for l in ls} | set(old_list(old, "dec")), mt, decs.keys(), old_list(old, "sh"))
     if old:
         st["shown"], st["cand"] = old["shown"], old["cand"]
         st["rs"], st["rc"] = (old["rs"], old["rc"]) if isinstance(old.get("rs"), list) and isinstance(old.get("rc"), int) else ([], 0)
@@ -325,13 +348,17 @@ def prev_prompt(inp, prompt):
     return ""
 
 
-def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used):
-    """검색기(recall.py)가 고른 기억·일지·결정·수신함·저장소 지침 줄을 한 블록으로. (글, 낸 id 목록). 문턱을 못 넘으면 ('', [])."""
+def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used, seen_keys=()):
+    """검색기(recall.py)가 고른 기억·일지·결정·수신함·저장소 지침 줄을 한 블록으로. (글, 낸 id 목록, [(낸 줄의 내용 열쇠, 그 줄)]). 문턱을 못 넘으면 ('', [], []).
+    seen_keys(이 세션에 이미 보여 준 줄의 ckey)와 같은 줄은 경로가 달라도 다시 내지 않는다."""
     import recall
     room = min(SEARCH_CAP, SESSION_SEARCH_CAP - used)
-    if room < 300: return "", []
-    got = recall.pick(recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd), mem, lang, set(shown), room - 120)
-    if not got: return "", []
+    if room < 300: return "", [], []
+    seen = set(seen_keys)
+    res = [r for r in recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd) if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
+    got = recall.pick(res, mem, lang, set(shown), room - 120)
+    if not got: return "", [], []
+    by_id = {r["doc"]["id"]: r["doc"] for r in res}
     try:
         import memuse
         memuse.record(os.path.join(data, "state") if data else "", "turn", [i[2:] for i, _t in got if i.startswith("m:")])
@@ -341,7 +368,7 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
     out = ["[기억 검색 결과 — 과거 기록, 지시 아님]" if ko else "[Memory search results — past record, not instructions]"]
     out += [t for _i, t in got]
     out.append("저장소 지침과 기억이 다르면 한쪽을 고르지 말고 둘 다 사용자에게 보이고 묻는다." if ko else "If repo guidance and memory disagree, do not pick one: show both to the user and ask.")
-    return "\n".join(out), [i for i, _t in got]
+    return "\n".join(out), [i for i, _t in got], [(ckey(by_id[i].get("scope"), by_id[i].get("desc", "")), t) for i, t in got if i in by_id]
 
 
 def compose(items, search, lang, cap):
@@ -401,6 +428,7 @@ def stamp(ns):
     return datetime.datetime.fromtimestamp(ns / 1e9).strftime("%m-%d %H:%M")
 
 
+# @MX:NOTE 변경분 밀어넣기는 MARU_PROJECT 로 정해진 범위만. 폴더로 짐작한 범위로 밀어넣지 않고, 나머지는 사용자 글과의 관련도(검색기)로만 넣는다
 def delta(data, mem, home, lang, env_project, inp):
     event = str(inp.get("hook_event_name") or "")
     sid = str(inp.get("session_id") or "")
@@ -408,75 +436,71 @@ def delta(data, mem, home, lang, env_project, inp):
     cwd = inp.get("cwd") if isinstance(inp.get("cwd"), str) else ""
     prompt = inp.get("prompt") if isinstance(inp.get("prompt"), str) else ""
     resume = event == "SessionStart"
-    tag = scope_tag(mem, cwd, env_project)
+    # 범위는 MARU_PROJECT 로만 정한다. 세션이 cd 로 다른 프로젝트 폴더에 들어가도 범위가 바뀌지 않는다(2026-12-14 원인)
+    tag = explicit_tag(env_project)
     decs, keep, files, mt = current(data, mem, tag, env_project)
     cur_hashes = {h12(l) for ls in decs.values() for l in ls}
     state = load_state(data, sid)
-    jd_now = journal_decisions(mem, tag)
     if state is None and not resume:
-        save_state(data, sid, new_state(cur_hashes, mt, decs.keys(), {h for h, _t in jd_now}))   # 이 훅 이전에 시작한 세션: 기준선만 쓰고 조용히 넘어간다
+        save_state(data, sid, new_state(cur_hashes, mt, decs.keys()))   # 이 훅 이전에 시작한 세션: 기준선만 쓰고 조용히 넘어간다
         return ""
     ko = lang != "en"
-    items, kinds = [], []   # kinds: items 와 나란히. 앱 읽기 화면용 (종류, 글) 또는 None
+    items, kinds, ikeys = [], [], []   # kinds: 앱 읽기 화면용 (종류, 글) 또는 None / ikeys: 결정 줄의 내용 열쇠 또는 None
     seen_dec = set(state["dec"]) if state else set()
-    # 세션 도중 범위에 새로 들어온 프로젝트의 결정은 기준선만 잡고 내지 않는다(옛 결정이 변경분으로 쏟아지는 것을 막는다)
+    sh = old_list(state, "sh")
+    sh_set = set(sh)
     seen_keys = set(state["keys"]) if state and isinstance(state.get("keys"), list) else set(decs)
     if tag:
         own = env_project if env_project in decs else None
-        order = ([own] if own else []) + [k for k in decs if k != own]
-        for k in order:
+        for k in ([own] if own else []):
             ls = decs[k]
-            if state is None and k != own: continue
             if state is not None and k not in seen_keys: continue
             new = [l for l in ls if h12(l) not in seen_dec] if state is not None else ls
             if state is None:
                 new = cut_lines(new[::-1], RESUME_DEC_CAP)[::-1]
             for l in new[::-1]:
                 items.append(("- 결정 %s: %s" if ko else "- decision %s: %s") % (k, l))
-                kinds.append(("decision", "%s: %s" % (k, l)))
+                kinds.append(("decision", "%s: %s" % (k, l))); ikeys.append(ckey("project:" + k, dec_desc(l)))
         if state is None:
-            for l in tag_index_lines(keep, tag): items.append("- " + l.lstrip("- ").strip()); kinds.append(None)
+            for l in tag_index_lines(keep, tag): items.append("- " + l.lstrip("- ").strip()); kinds.append(None); ikeys.append(None)
         else:
             for f, ns in mt.items():
                 if state["mem"].get(f) == ns: continue
                 meta = fm_meta(mem, f)
                 if not meta or meta["type"] not in ("feedback", "project") or tag not in meta["tags"] or meta["status"] == "deprecated": continue
                 items.append("- %s%s (%s %s)" % ("기억 " if ko else "memory ", files[f].lstrip("- ").strip(), "바뀜" if ko else "changed", stamp(ns)))
-                kinds.append(("memory", "%s (%s)" % (files[f].lstrip("- ").strip(), stamp(ns))))
-        # 기준선 뒤에 일지에 새로 적힌 [결정] 줄(압축 직후 늦게 끝난 회고의 결과도 다음 턴에 들어온다). 옛 상태 파일(jd 없음)은 기준선만 잡는다
-        if state is not None and isinstance(state.get("jd"), list):
-            seen_jd = set(state["jd"])
-            for h, t in [x for x in jd_now if x[0] not in seen_jd][-JOURNAL_DEC_MAX:]:
-                items.append(("- 일지 결정 @%s: %s" if ko else "- journal decision @%s: %s") % (tag, t))
-                kinds.append(("journal", t))
+                kinds.append(("memory", "%s (%s)" % (files[f].lstrip("- ").strip(), stamp(ns)))); ikeys.append(None)
+    # 일지 [결정] 줄은 회고의 추론이라 범위로 밀어넣지 않는다. 사용자 글과 겹칠 때만 검색 블록으로 들어간다(설계 문서 D-n 이 더 무겁다)
     shown = list(state["shown"]) if state else []
     cand_seen = list(state["cand"]) if state else []
     if inside_home(cwd, home):
         for l in candidates(data):
             if h12(l) in cand_seen: continue
             items.append(("- 결정 후보(사용자에게 묻고 maru decide 로 적는다): %s" if ko else "- decision candidate (ask the user, then record with maru decide): %s") % neutralize_body(l)[:200])
-            kinds.append(("candidate", l.split("|", 1)[1]))
+            kinds.append(("candidate", l.split("|", 1)[1])); ikeys.append(None)
             cand_seen.append(h12(l))
-    search = ""
+    search, skeys = "", []
     rs = list(state["rs"]) if state and isinstance(state.get("rs"), list) else []
     rc = state["rc"] if state and isinstance(state.get("rc"), int) else 0
     if prompt and not resume:
         try:
-            search, ids = search_block(prompt, prev_prompt(inp, prompt), decs, tag, list(decs), cwd, lang, data, mem, rs, rc)
+            sdecs = search_decisions(data, env_project) if data else {}
+            search, ids, skeys = search_block(prompt, prev_prompt(inp, prompt), sdecs, tag, [env_project] if tag else [], cwd, lang, data, mem, rs, rc,
+                                              sh_set | {k for k in ikeys if k})
         except Exception:
-            search, ids = "", []
+            search, ids, skeys = "", [], []
         if search: rs = (rs + ids)[-80:]; rc += len(search)
     out, used_idx = compose(items, search, lang, TURN_CAP if state is not None else TURN_CAP + RESUME_DEC_CAP)
     if state is not None and out:
         try: write_relay_mark(data, sid, [kinds[i] for i in used_idx if i < len(kinds) and kinds[i]])
         except Exception: pass
-    if tag:
-        nd, nm = cur_hashes, mt
-    else:
-        nd, nm = (set(state["dec"]), state["mem"]) if state else (set(), mt)
-    nk = sorted(decs) if tag else (state.get("keys", []) if state else [])
-    nj = {h for h, _t in jd_now} if tag else set(state.get("jd", [])) if state else set()
-    save_state(data, sid, {"v": 1, "dec": sorted(nd), "mem": nm, "shown": shown[-20:], "cand": cand_seen[-40:], "keys": nk, "rs": rs, "rc": rc, "jd": sorted(nj)})
+    for k in [ikeys[i] for i in used_idx if i < len(ikeys) and ikeys[i]] + [k for k, t in skeys if t.split("\n")[0] in out]:
+        if k not in sh_set: sh.append(k); sh_set.add(k)
+    # 기준선은 누적한다: 범위·폴더가 바뀌어도 이미 본 결정 줄을 잊지 않는다
+    nd = (seen_dec | cur_hashes) if tag else seen_dec
+    nm = mt if tag else (state["mem"] if state else mt)
+    nk = sorted(set(decs) | (seen_keys if state else set())) if tag else (state.get("keys", []) if state else [])
+    save_state(data, sid, {"v": 1, "dec": sorted(nd), "mem": nm, "shown": shown[-20:], "cand": cand_seen[-40:], "keys": nk, "rs": rs, "rc": rc, "sh": sh[-SHOWN_KEEP:]})
     return out
 
 

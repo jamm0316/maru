@@ -169,8 +169,47 @@ out=$(evn sid-late UserPromptSubmit)
 check "범위가 새로 생긴 턴에 옛 결정을 내지 않음" hasnt "$out" "D-1"
 mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-10): 새 결정'
 out=$(evn sid-late UserPromptSubmit)
-check "그 뒤 새 결정만 나옴" sh -c 'printf %s "$1" | grep -q "D-2" && ! printf %s "$1" | grep -q "D-1 "' _ "$out"
+check "MARU_PROJECT 가 없으면 폴더로 짐작한 범위의 새 결정도 밀어넣지 않음" hasnt "$out" "D-2"
 rm -f "$MEM/journal/$TD.md"; mkdoc "$DOC" '- D-1 (2026-12-01): a'
+
+echo "== 폴더를 옮겨 다니는 세션(2026-12-14 사고 재현)"
+# 마루 폴더에서 시작한 세션이 다른 프로젝트 워크트리로 cd 한다. 일지 블록 제목은 그때그때의 폴더 이름이다.
+mkdir -p "$T/work/wt-x"
+printf '# %s 일지\n\n## 09:00 proj (abcd0001)\n- [한 일] (5) @t 시험 작업\n- [결정] (7) @t 알파판 출시 여부는 시험판을 써 본 뒤 정한다\n- [결정] (7) @t 텔레그램 알림은 없앤다\n\n## 10:00 wt-x (abcd0001)\n- [한 일] (5) @q 다른 회사 작업\n- [결정] (8) @q 큐피알 푸시는 로컬 시험 뒤에 정한다\n' "$TD" > "$MEM/journal/$TD.md"
+evc() { "$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":sys.argv[1],"hook_event_name":"UserPromptSubmit","cwd":sys.argv[2],"prompt":sys.argv[3]}))' "$1" "$2" "$3" | run_env -- bash "$HOOK"; }
+"$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-mv","hook_event_name":"SessionStart","cwd":sys.argv[1]}))' "$CWD" | run_env -- bash "$REPO/scripts/session-context.sh" >/dev/null
+mkdir -p "$DATA/state/app"; : > "$DATA/state/app/sid-mv.talk.jsonl"
+o1=$(evc sid-mv "$T/work/wt-x" "커밋하고 체리픽한 뒤 알려줘")
+o2=$(evc sid-mv "$CWD" "커밋하고 체리픽한 뒤 알려줘")
+o3=$(evc sid-mv "$T/work/wt-x" "임베딩 차원 숫자를 맞추면 되지?")
+check "폴더가 바뀌어도 일지 결정을 밀어넣지 않음" sh -c '! printf %s "$1$2$3" | grep -q "일지 결정"' _ "$o1" "$o2" "$o3"
+check "관련 없는 다른 프로젝트 결정(텔레그램·출시)이 안 들어감" sh -c '! printf %s "$1$2$3" | grep -q "텔레그램\|출시 여부"' _ "$o1" "$o2" "$o3"
+check "전달 표지에 일지 결정이 없음" sh -c '! grep -q "\"k\":\"journal\"" "$1"' _ "$DATA/state/app/sid-mv.talk.jsonl"
+o4=$(evc sid-mv "$CWD" "큐피알 푸시는 언제 해?")
+check "글과 겹치는 일지 결정은 검색으로 들어감" has "$o4" "큐피알 푸시는 로컬 시험 뒤에"
+o5=$(evc sid-mv "$T/work/wt-x" "큐피알 푸시 다시 확인")
+check "한 번 보여 준 일지 결정은 폴더가 바뀌어도 다시 안 나옴" hasnt "$o5" "큐피알 푸시는 로컬 시험 뒤에"
+o6=$(evc sid-mv "$CWD" "베타 결정 내용이 뭐였지?")
+check "MARU_PROJECT 없이도 열린 프로젝트의 설계 문서 결정을 관련도로 찾음" has "$o6" "베타"
+rm -f "$MEM/journal/$TD.md"
+
+echo "== 밀어넣은 결정은 검색으로 다시 안 나옴"
+start sid-dd >/dev/null
+mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-13): 감마델타 배포는 금요일에만 한다'
+d1=$(ev UserPromptSubmit sid-dd "x")
+check "새 결정이 밀어넣기로 한 번 나옴" has "$d1" "감마델타 배포는 금요일에만"
+d2=$(ev UserPromptSubmit sid-dd "감마델타 배포 금요일 맞지?")
+check "같은 결정이 검색 블록으로 다시 안 나옴" hasnt "$d2" "감마델타 배포는 금요일에만"
+"$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-dd","hook_event_name":"SessionStart","source":"compact","cwd":sys.argv[1]}))' "$CWD" | run_env MARU_PROJECT=t/alpha -- bash "$REPO/scripts/session-context.sh" >/dev/null
+d3=$(ev UserPromptSubmit sid-dd "감마델타 배포 금요일 다시")
+check "압축 뒤에도 보여 준 기록이 남아 다시 안 나옴" hasnt "$d3" "감마델타 배포는 금요일에만"
+LONGD="감마델타 배포 규칙 $(printf '가나다라 %.0s' $(seq 1 40))"
+mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-13): 감마델타 배포는 금요일에만 한다' "- D-3 (2026-12-13): $LONGD 끝부분 하나"
+ev UserPromptSubmit sid-dd "y" >/dev/null
+mkdoc "$DOC" '- D-1 (2026-12-01): a' '- D-2 (2026-12-13): 감마델타 배포는 금요일에만 한다' "- D-3 (2026-12-13): $LONGD 끝부분 둘"
+d4=$(ev UserPromptSubmit sid-dd "z")
+check "보여 준 긴 결정 줄의 끝부분만 고쳐도 다시 나옴" has "$d4" "끝부분 둘"
+mkdoc "$DOC" '- D-1 (2026-12-01): a'
 
 echo "== 낱말 검색(배포 류 질문)"
 mkdoc "$DOC" '- D-1 (2026-12-01): 배포는 release 브랜치에서 체리픽한다'
