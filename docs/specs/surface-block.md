@@ -18,11 +18,12 @@
   - 지시문 `prompts/read-surface.md` 의 개수 안내(구역 6 등)는 보기 좋은 화면을 위한 권고다. 앱의 한도가 아니다.
 - R8. 한 부품이 잘못돼도 그 부품만 건너뛴다. 블록 전체가 깨지지 않는다.
 - R9. 그래프 값은 맨 숫자(`-?숫자(.숫자)?`, 절댓값 1e12 이하)만 받는다. 하나라도 틀리면 그래프 대신 같은 데이터의 표로 그린다.
-- R10. 지시문 `prompts/read-surface.md` 는 1~6144바이트일 때만 붙는다. 현재 크기는 4982바이트이고 시험은 5000바이트 이하를 요구한다(마지막 줄은 이모지 반응 지시, reading-view.md R42). 흐름·구조·순서 그림은 `mermaid` 코드 블록으로 그리라고 지시문에 적는다(글자 그림 금지).
+- R10. 지시문 `prompts/read-surface.md` 는 1~6144바이트일 때만 붙는다. 현재 크기는 4993바이트이고 시험은 5000바이트 이하를 요구한다(마지막 줄은 이모지 반응 지시, reading-view.md R42). 흐름·구조·순서 그림은 `mermaid` 코드 블록으로 그리라고 지시문에 적는다(글자 그림 금지).
 - R11. 지시문이 `--system-prompt*` 나 `--append-system-prompt*` 인자와 겹치면 붙이지 않는다.
 - R12. 강조는 4단계다(L1 결론, L2 행동·판단, L3 근거, L4 보조). 단계는 크기보다 글자색(`--ink`·`--soft`·`--mute`)과 바탕 유무로 가른다. 바탕(`--box`)은 자료 상자(stat·card·그래프·표)만 쓰고 note·warn 은 바탕이 없다.
 - R13. 상태색은 아이콘·짧은 글자·2px 선에만 쓰고 면에는 쓰지 않는다. warn 은 왼쪽 2px `--warn` 선 + 아이콘 + `--ink` 본문이다. stat 증감은 `--soft` 와 화살표이고, stat 주의는 설명 줄에만 `--warn` 과 아이콘을 쓴다. check no 는 `--soft` 점선 원이다.
 - R14. 지시문은 stat 4개 이하, warn 2줄 이하를 권한다. 파서 한도는 그대로 둔다(더 넓다).
+- R15. `project` 줄은 입력창에 `/send-to-project [링크] 전할 말` 을 채우기만 한다(R5 와 같은 채우기, 보내기 IPC 없음). 링크는 `https://claude.ai/code/project/<영숫자·_·->` 만, 전할 말은 한 줄 1500자 이하이고 명령 모양(!, /, #)이나 비밀값 모양(`sendProjectSecret`)이면 단추 없이 이유만 그린다. 렌더러는 채우기 전에 `sendProjectCmd` 로 다시 만들어 같은지 본다. 링크 칸이 비면 `http` 로 시작하는 전할 말은 받지 않는다. 방금(3분 안) 온 마지막 답변이고 입력창이 비어 있으면 한 번만 저절로 채운다(실제로 채웠을 때만 한 번으로 센다). 작업 중에 Enter 를 눌러도 맡아 두지 않는다(`cmdHoldAdd` 의 `cmdprj`). Enter 와 Claude Code 확인 창의 「보내기」는 사용자가 누른다.
 
 ## 흐름
 1. 앱 세션을 띄울 때 `scripts/maru-claude.sh` 가 지시문 파일을 검사해 `--append-system-prompt` 로 붙인다. 붙였을 때만 `MARU_SURFACE=1` 을 넘긴다.
@@ -53,6 +54,7 @@
 | strip | `머리 \| 값 \| 작은 글 \| 아이콘` | 연달은 12줄이 한 묶음, 묶음 2개. 머리 30, 값 60(넘으면 끝에 `…`), 작은 글 120자. 작은 글이 12자를 넘거나 값이 20자를 넘는 칸이 있으면 줄 목록으로 그린다(`surfStripsList`) |
 | choice | `choice: 질문` 뒤에 `- 선택지` | 2~5개. 선택지 120, 질문 300자 |
 | next | `next: 글` | 3줄. 120자 |
+| project | `project: 이름 \| 전할 말 \| 링크(선택)` | 블록에 1개. 이름 60자, 전할 말 1500자(R15) |
 
 - 블록 전체: 2000줄, 200000자(`SURF_LINES_MAX`, `SURF_CHARS_MAX`). 답변을 일부만 그리지 않도록 크게 잡았다. 그래프는 3개까지.
 - 연달은 `card`, `check`, `warn`, `range`, `strip` 줄은 한 묶음이다.
@@ -68,6 +70,7 @@
 | surf-limits | app/lib/surface-talk.js | `const SURF_LINES_MAX = 2000;` | 블록·부품 한도 상수가 모인 구역의 시작 |
 | surf-icons | app/lib/surface-talk.js | `const SURF_ICONS = new Set(` | 아이콘 허용 목록 |
 | surf-num | app/lib/surface-talk.js | `function surfNum(s) {` | 그래프 숫자의 엄격한 해석 |
+| send-project-cmd | app/lib/surface-talk.js | `function sendProjectCmd(link, msg) {` | Project 로 보낼 명령 글을 만들고 검사한다(R15) |
 | surf-axis | app/lib/surface-talk.js | `function surfAxis(values, zeroBase) {` | 그래프 눈금을 정한다 |
 | surf-parse | app/lib/surface-talk.js | `function surfaceParse(text) {` | 블록 글을 부품 목록으로 바꾸는 파서 |
 | surf-talk-surface | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |
