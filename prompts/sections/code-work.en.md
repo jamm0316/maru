@@ -12,7 +12,8 @@ The numbers in this section are defaults. User preferences (memory) and approach
   5. **Big work in that folder**: if it is long work in one project (the "big" criterion below), tell the user in one line before starting that "it is better to open a workspace (an app tab) or session in that project folder — then that project's guidance, skills, agents, and permission settings load as originally intended, and Maru's squads and memory come along". Small edits are done in place after the entry procedure.
   - Only for projects without guidance, use the criteria below and the dev squad (`dev`) as defaults.
 - **Size** (estimate before starting, and raise it if it grows while working):
-  - Small — 1–2 files, roughly 50 lines or fewer, no design decisions → Maru does it directly.
+  - (A lead session hands work to a child session whatever its size (CLAUDE.md delegation principles). Size only decides whether to pass `--squad dev`: pass it for Big. The tiers below apply inside the child session.)
+  - Small — 1–2 files, roughly 50 lines or fewer, no design decisions → do it directly.
   - Medium — 3–8 files, one feature flow, a little judgment during implementation → default team (`worker` implements, and Maru runs and checks it directly).
   - Big — any one of: several flows / 9 or more files / can be split in parallel / public contract change (API, schema, CLI, file format) / spans more than a day → dev squad.
 - **Risk** (regardless of size): if it touches authentication/authorization, payments, data deletion/migration, public API/schema changes, or check/CI settings, attach an independent review. Give the reviewer only the changed code and the requirements, not the implementer's conclusions, and a re-review is done by a new reviewer.

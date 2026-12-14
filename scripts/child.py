@@ -11,7 +11,7 @@ state/app/ 아래(요청·프롬프트·보고·workspaces.json)의 data 폴더�
 이 스크립트 기준 상대 경로(…/scripts/../data)로 구한다(MARU_DATA 를 쓰지 않는다). 프로젝트 목록·설계 문서는 MARU_DATA 기준.
 참고: MARU_REQ_KEY(요청 서명 키)는 같은 macOS 사용자 안에서는 비밀이 아니다(같은 사용자의 다른 프로세스가 환경을 읽을 수 있다). 서명은 우연·다른 경로의 요청을 걸러 낼 뿐이고,
 진짜 관문은 앱이 매번 사용자에게 브리핑 전체를 보여 주고 받는 동의다."""
-import hashlib, hmac, json, os, re, secrets, stat, sys, time
+import hashlib, hmac, json, os, re, secrets, stat, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -385,6 +385,7 @@ def cmd_report_write(data, args):
     if not KEY_RE.fullmatch(proj): proj = None   # 모르면 키를 뺀다
     cwd = o.get("cwd") if isinstance(o.get("cwd"), str) and o.get("cwd") else cwd_env
     name = " ".join(strip_bad(os.path.basename(cwd.rstrip("/"))).split())[:40]
+    branch = git_branch(cwd)   # maru ws list 가 「이 일을 하던 세션」을 브랜치로 찾게 한다(child R22)
     now_ms = int(time.time() * 1000)
 
     def build(t):
@@ -392,6 +393,7 @@ def cmd_report_write(data, args):
         if surf: d["surf"] = surf
         if proj: d["project"] = proj
         if name: d["cwd_name"] = name
+        if branch: d["branch"] = branch
         return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     body = build(text)
     if len(body.encode("utf-8")) > REPORT_FILE_MAX and surf:
@@ -407,6 +409,21 @@ def cmd_report_write(data, args):
         return 0
     prune_by_mtime(d, REPORT_KEEP)
     return 0
+
+
+BRANCH_RE = re.compile(r"[A-Za-z0-9._/+-]{1,80}")
+
+
+def git_branch(path):
+    """path 가 git 작업 트리면 지금 브랜치 이름, 아니면(분리된 HEAD·git 없음·1초 넘김) ''. 이름은 안전한 글자만 받는다."""
+    if not isinstance(path, str) or not path or not os.path.isdir(path): return ""
+    try:
+        r = subprocess.run(["git", "-C", path, "branch", "--show-current"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=1, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    b = r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
+    return b if BRANCH_RE.fullmatch(b) else ""
 
 
 def last_surface_block(text):
@@ -538,6 +555,33 @@ def _when(ms):
     except (TypeError, ValueError, OverflowError, OSError): return "-"
 
 
+def _kid_branches(me):
+    """reports/<me> 와 그 read/ 에서 하위 세션(from)마다 가장 최근 보고의 branch. {작업 공간 id: 브랜치}. 링크·남의 파일은 건너뛴다."""
+    out, best = {}, {}
+    for sub in ([], ["read"]):
+        try:
+            if not walk_no_symlinks(APP_DATA, ["state", "app", "reports", me] + sub): continue
+        except OSError:
+            continue
+        d = os.path.join(APP_DATA, "state", "app", "reports", me, *sub)
+        for n in report_names(d)[::-1][:READ_SCAN]:
+            m = REPORT_NAME.fullmatch(n); at = int(m.group(1)); frm = m.group(2)
+            if best.get(frm, -1) >= at: continue
+            p = os.path.join(d, n)
+            try:
+                st = os.lstat(p)
+                if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_size > REPORT_FILE_MAX: continue
+                fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try: o = json.loads(os.read(fd, REPORT_FILE_MAX + 1).decode("utf-8"))
+                finally: os.close(fd)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(o, dict) or o.get("from") != frm or o.get("answered") is not None: continue   # 「답함」 표지는 하위 세션의 보고가 아니다
+            b = o.get("branch")
+            best[frm] = at; out[frm] = b if isinstance(b, str) and BRANCH_RE.fullmatch(b) else ""
+    return out
+
+
 def cmd_ws_list(data, args):
     env = _maru_env()
     if not env:
@@ -550,16 +594,21 @@ def cmd_ws_list(data, args):
     kids = [e for e in items if e.get("parentId") == env[2] and isinstance(e.get("id"), str) and WSID_RE.fullmatch(e["id"])]
     if not kids:
         print(T("하위 세션이 없습니다.", "No child sessions.")); return 0
-    print(T("id\t상태\t제목\t폴더\t프로젝트\t마지막", "id\tstate\ttitle\tfolder\tproject\tlast"))
+    branches = _kid_branches(env[2])
+    print(T("id\t상태\t제목\t폴더\t브랜치\t프로젝트\t마지막", "id\tstate\ttitle\tfolder\tbranch\tproject\tlast"))
     for e in kids:
         title = " ".join(strip_bad(str(e.get("title") or "")).split())[:TITLE_MAX] or "-"
         folder = strip_bad(os.path.basename(str(e.get("cwd") or "").rstrip("/")))[:60] or "-"
         proj = e.get("project") if isinstance(e.get("project"), str) and KEY_RE.fullmatch(e.get("project")) else "-"
         done = e.get("done") is True
         last = e.get("doneAt") if done else e.get("claudeSidAt")
-        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open"), title, folder, proj, _when(last) if last else "-"]))
-    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 제목만 보고 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
-            "(To send: maru tell <id> with the instruction on stdin. If the title is ambiguous or more than one matches, ask the user instead of sending)"))
+        br = branches.get(e["id"]) or ""   # 그 세션이 마지막 턴을 끝낸 곳의 브랜치. 보고가 없으면 폴더의 지금 브랜치에 (폴더)를 붙인다
+        if not br:
+            fb = git_branch(str(e.get("cwd") or ""))
+            br = fb + T(" (폴더)", " (folder)") if fb else "-"
+        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open"), title, folder, br, proj, _when(last) if last else "-"]))
+    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
+            "(To send: maru tell <id> with the instruction on stdin. Work that continues the same PR, branch or ticket goes to that session. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
     return 0
 
 

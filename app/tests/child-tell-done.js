@@ -109,3 +109,30 @@ t('완료 세션: 렌더러에는 목록째 넘기고(완료 구역이 그린다
   assert.ok(/const visibleWsIds = \(\) => L\.visibleWsIds\(L\.hierarchyOrder\(\[\.\.\.wss\.values\(\)\]\.filter\(\(w\) => w\.done !== true\)\)/.test(ws), '번호에서는 뺀다');
   assert.ok(/function activateOffset\(d\) \{\n  const order = wsOrder\(\)\.filter\(\(w\) => w\.done !== true\)/.test(ws), '다음·이전 이동에서는 뺀다');
 });
+t('child R22: report-write 가 브랜치를 담고, ws list 는 보고의 브랜치 → 폴더 브랜치(폴더) → - 순으로 보인다', () => {
+  const root = fs.mkdtempSync(path.join(tmp, 'wsbr-')); const data = path.join(root, 'data'); fs.mkdirSync(data, { mode: 0o700 });
+  const repo = path.join(root, 'repo'); const plain = path.join(root, 'plain'); fs.mkdirSync(repo); fs.mkdirSync(plain);
+  const g = (...a) => cp.execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
+  g('init', '-q'); g('checkout', '-q', '-b', 'claude/folder-br');
+  const K1 = 'aaaaaaaaaaaaaaa1', K2 = 'aaaaaaaaaaaaaaa2', K3 = 'aaaaaaaaaaaaaaa3';
+  fs.writeFileSync(path.join(data, 'workspaces.json'), JSON.stringify([
+    { id: K1, parentId: ME, title: '보고 있음', cwd: repo }, { id: K2, parentId: ME, title: '보고 없음', cwd: repo }, { id: K3, parentId: ME, title: '깃 아님', cwd: plain }]));
+  // 시험 안에서만 APP_DATA 를 바꾸고 report-write 로 보고를 쓴 뒤(그때의 브랜치를 담는다) 브랜치를 바꾸고 ws-list 를 부른다
+  const py = [
+    'import sys, os, io, json, subprocess; sys.path.insert(0, sys.argv[1]); import child; child.APP_DATA = sys.argv[2]',
+    'repo = sys.argv[3]; os.environ.update(MARU_PARENT_WS=sys.argv[4], MARU_WS=sys.argv[5])',
+    'sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps({"hook_event_name": "Stop", "cwd": repo, "last_assistant_message": "끝"}).encode()))',
+    'child.cmd_report_write(sys.argv[2], ["/nonexistent", repo])',
+    'subprocess.run(["git", "-C", repo, "checkout", "-q", "-b", "claude/later"], check=True)',
+    'os.environ.update(MARU_APP_SESSION="' + SESS + '", MARU_REQ_KEY="' + KEY + '", MARU_WS=sys.argv[4])',
+    'child.cmd_ws_list(sys.argv[2], [])'].join('\n');
+  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), data, repo, ME, K1], { encoding: 'utf8' });
+  const rows = Object.fromEntries(out.trim().split('\n').map((l) => l.split('\t')).filter((c) => c.length === 7).map((c) => [c[0], c]));
+  assert.deepStrictEqual(rows.id.slice(0, 5), ['id', '상태', '제목', '폴더', '브랜치']);
+  assert.strictEqual(rows[K1][4], 'claude/folder-br', '보고를 쓸 때의 브랜치');
+  assert.strictEqual(rows[K2][4], 'claude/later (폴더)', '보고가 없으면 폴더의 지금 브랜치');
+  assert.strictEqual(rows[K3][4], '-');
+  const rep = fs.readdirSync(path.join(data, 'state', 'app', 'reports', ME)).filter((n) => n.endsWith('.json'));
+  const parsed = L.parseReport(fs.readFileSync(path.join(data, 'state', 'app', 'reports', ME, rep[0]), 'utf8'));
+  assert.ok(parsed && parsed.from === K1, '앱의 보고 해석이 branch 키를 받아들인다');
+});
