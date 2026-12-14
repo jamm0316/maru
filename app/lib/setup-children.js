@@ -178,11 +178,6 @@ function trashProposalDir(base, trashBase, slug, uid, now = new Date()) {
   } catch { return { ok: false, reason: 'trash' }; }
 }
 
-// 스킬 설치 요청 문장: 고정 템플릿(t 는 i18n 의 inbox.skillRequest) + 검증을 통과한 slug 뿐이다(제안 내용은 섞지 않는다). slug 가 틀리면 ''.
-function skillRequestText(t, slug) {
-  return validProposalSlug('skill', slug) ? String(t('inbox.skillRequest', { slug })) : '';
-}
-
 // squads.py check --json 한 줄 -> 엄격 검증한 요약(문자열은 다시 정리). 형식이 어긋나면 null. expectSlug 와 다르면 null.
 const SQUAD_CHECK_MAX_BYTES = 32768;
 const SQUAD_TOOLS_OK = ['Read', 'Grep', 'Glob', 'Bash', 'Edit', 'Write', 'WebFetch', 'WebSearch', 'Agent', 'Skill', 'TodoWrite', 'NotebookEdit'];
@@ -1813,7 +1808,7 @@ const api = {
   ONBOARD_STEPS, onboardRoute, accountRows, accountSig, accountReady, setupRunAllowed, SETUP_RUN_MS, setupRunSpec, trustTipView, CLAUDE_AI_CONNECT_URL, NOTION_MCP_ARGS, claudeAiBlocked,
   calConnectState, MEET_QUESTIONS, MEET_OTHER_MAX, meetCleanAnswers, meetAnswerTexts, meetHasAnswer, meetSummaryRows, meetPrompt, tipGeom,
   INBOX_NOTIF_MAX, PROPOSAL_LIST_MAX, PROPOSAL_FILE_MAX, PROPOSAL_TOTAL_MAX, PROPOSAL_FILES_MAX, INBOX_SEEN_MAX_BYTES, validProposalSlug, cleanDisplay,
-  cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, PROPOSAL_SLUG_RE, PROPOSAL_SKILL_FILE_MAX, dirOwnedOk, skillInstalledState, skillRequestText, parseSquadCheck, summarizeSquadCheck,
+  cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, PROPOSAL_SLUG_RE, PROPOSAL_SKILL_FILE_MAX, dirOwnedOk, skillInstalledState, parseSquadCheck, summarizeSquadCheck,
   fmtLogAt, validateInboxSeen, parseInboxSeen, readInboxSeenFile, saveInboxSeen, markUnseen, relativeAgo, newestAt, seenToStore, MANAGED_MARKER, SYNC_MARKER,
   FIRST_MEETING_TEXT, safeManifestPath, parseMarker, readMarker, readSyncing, cmpVersion, readPayloadVersion, scanPayload, homeStatus, cleanStaleTmp,
   syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, MCP_FILL_TEXT, mcpFillPaste, probeMemoryDir, defaultSetupState,

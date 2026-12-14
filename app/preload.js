@@ -99,7 +99,7 @@ contextBridge.exposeInMainWorld('maru', {
   inboxDetail: (kind, slug) => ipcRenderer.invoke('inbox:detail', String(kind).slice(0, 8), String(slug).slice(0, 48)),
   inboxInstallSquad: (slug, digest) => ipcRenderer.invoke('inbox:install-squad', String(slug).slice(0, 48), typeof digest === 'string' ? digest.slice(0, 80) : ''), // digest: 화면에 보인 검증 결과의 것(main 이 64 hex 와 새 검사 결과를 대조한다)
   inboxReject: (kind, slug) => ipcRenderer.invoke('inbox:reject', String(kind).slice(0, 8), String(slug).slice(0, 48)),
-  inboxRequestSkill: (id, slug) => ipcRenderer.invoke('inbox:request-skill', String(id), String(slug).slice(0, 48)),
+  inboxInstallSkill: (slug) => ipcRenderer.invoke('inbox:install-skill', String(slug).slice(0, 48)),
   inboxReviseSkill: (id, slug, ask) => ipcRenderer.invoke('inbox:revise-skill', String(id), String(slug).slice(0, 48), String(ask).slice(0, 1200)), // 고칠 점 글은 main 이 다시 정리한다
   inboxSkillDiff: (slug, n) => ipcRenderer.invoke('inbox:skill-diff', String(slug).slice(0, 48), Number(n)),
   inboxRevertSkill: (slug, n) => ipcRenderer.invoke('inbox:revert-skill', String(slug).slice(0, 48), Number(n)),
