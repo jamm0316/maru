@@ -93,3 +93,11 @@ t('child R23 연결: 하위가 아닌 작업 공간에서 세션 간 글은 하�
   assert.ok(/function readCurIsKid\(\) \{ const cur = \[\.\.\.wsList, \.\.\.doneList\]\.find\(\(x\) => x && x\.id === readCurId\); return !!\(cur && cur\.parentId\); \}/.test(kd), '완료한 하위 세션도 하위로 본다');
   assert.ok(/function kidNoteEl\(it, pre\) \{[^\n]*\n\s*const n = pre \|\| Lib\.talkIdleNote/.test(kd));
 });
+t('child R21 카드: 작업 공간을 옮기면 이전 카드를 바로 치우고, 보내는 중인 단추는 다시 그려도 꺼 둔다(소스 점검)', () => {
+  const core = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-core.js'), 'utf8');
+  const kd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
+  assert.ok(/function readReset\(\) \{[^\n]*if \(typeof kidAskClear === 'function'\) kidAskClear\(\); \}/.test(core));
+  assert.ok(/function kidAskClear\(\) \{ kidAskSeq\+\+; kidAskList = \[\];[^\n]*box\.hidden = true;/.test(kd));
+  assert.ok(kd.includes("b.disabled = kidAskBusy.has(it.id);") && kd.includes('const near = !readEl.hidden && readNearBottom();'));
+  assert.ok(!/kidAskOpen/.test(kd), '접는 띠는 없다');
+});

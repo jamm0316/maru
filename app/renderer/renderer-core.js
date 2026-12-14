@@ -613,7 +613,7 @@
     readGitEl.title = txt + ' — ' + T('read.git.title', { detached: v.detached ? T('read.git.detached') : '' });
     readGitEl.hidden = false;
   }
-  function readReset() { readRevealStop(false); readRevealPend = null; readRevealLastId = null; readRevealSeen = null; readHead = null; renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readFetching = false; readKey = ''; readItems = []; readLive = ''; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); startSync(); }
+  function readReset() { readRevealStop(false); readRevealPend = null; readRevealLastId = null; readRevealSeen = null; readHead = null; renderReadCtx(null); renderReadGit(null); renderReadModel(''); readSeq++; readFetching = false; readKey = ''; readItems = []; readLive = ''; readMarks = []; readMore = false; readLoaded = false; readExpanded.clear(); readNoteOpen.clear(); readForceBottom = true; readTail = true; readTailAt = null; readSaved = null; readSurfHold = false; readMmDropAll(); readList.replaceChildren(); readActClear(); readBgClear(); startSync(); if (typeof kidAskClear === 'function') kidAskClear(); }
   const readNearBottom = () => readBody.scrollHeight - readBody.scrollTop - readBody.clientHeight <= 80;
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
