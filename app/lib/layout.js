@@ -440,7 +440,7 @@ function layoutKeepUser(layout, keep) {
 }
 
 const START_KEY = 'maru.start.v1';
-// @MX:ANCHOR [start-visible] 새 시작 화면을 보일지 판정한다(대화 0개, 하위 세션·/clear 뒤·끔·첫 글 보낸 뒤는 제외)
+// @MX:ANCHOR [start-visible] 새 시작 화면을 보일지 판정한다(대화 0개, 하위 세션·끔·첫 글 보낸 뒤·이전 대화를 다시 여는 중(cleared)은 제외. /clear 뒤는 보인다)
 // @MX:SPEC docs/specs/reading-view.md
 function startVisible(o) {
   const x = o && typeof o === 'object' ? o : {};

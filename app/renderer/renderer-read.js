@@ -428,6 +428,20 @@
       const w = el('div', 'read-surf-ch'); w.append(el('p', 'read-surf-q', String(p.q)));
       const o = el('div', 'read-surf-opts' + (Lib.surfChoiceRow(p.options) ? ' row' : '')); for (const s of Array.isArray(p.options) ? p.options : []) if (typeof s === 'string' && s) o.append(readSurfBtn(s, 'opt', last));
       w.append(o); box.append(w);
+    } else if (p.t === 'project') {
+      // Project 로 보내기(surface-block.md): 채울 명령 글을 그대로 보이고, 단추는 입력창에 채우기만 한다. Enter 와 Claude Code 확인 창의 「보내기」는 사용자가 누른다
+      const w = el('div', 'read-surf-ch read-surf-prj'); w.append(el('p', 'read-surf-q', T('read.surf.prj.title', { name: String(p.name) })));
+      const r = typeof p.cmd === 'string' && p.cmd ? Lib.sendProjectCmd(String(p.link || ''), String(p.msg || '')) : null;
+      if (!r || !r.ok || r.cmd !== p.cmd) { w.append(el('p', 'read-surf-prj-bad', T('read.surf.prj.bad.' + (['secret', 'long', 'link', 'cmd'].includes(p.bad) ? p.bad : 'empty')))); box.append(w); return; }
+      w.append(el('code', 'read-surf-prj-c', r.cmd));
+      const b = el('button', 'read-sb opt'); b.type = 'button'; b.dataset.last = last ? '1' : '0'; b.disabled = true; // 켜짐 여부는 readSurfRefresh 가 맞춘다
+      b.append(el('span', 'read-sb-t', T('read.surf.prj.fill')), surfSvgIcon(SURF_FILL_D)); b.addEventListener('click', () => readSurfFill(b, r.cmd));
+      w.append(b, el('p', 'read-surf-next-l', T('read.surf.prj.hint'))); box.append(w);
+      // 방금 온 마지막 답변이고 입력창이 비어 있으면 한 번만 저절로 채운다(답변마다 한 번, 3분 안). 아니면 단추로 채운다
+      const at = Number(ctx && ctx.ans); const k = ctx && ctx.key ? ctx.key : '';
+      if (last && k && !readPrjAuto.has(k) && Number.isFinite(at) && Math.abs(Date.now() / 1000 - at) < 180) {
+        setTimeout(() => { if (!b.isConnected || readPrjAuto.has(k) || readTa.value.trim() !== '') return; readSurfRefresh(); readSurfFill(b, r.cmd); if (readTa.value === r.cmd) { if (readPrjAuto.size > 200) readPrjAuto.clear(); readPrjAuto.add(k); } }, 0); // 실제로 채웠을 때만 표시한다: 그 순간 잠겨 있었으면 다음에 그릴 때 다시 해 본다
+      }
     } else if (p.t === 'section') {
       const h = el('div', 'read-surf-sec'); h.append(el('span', 'read-surf-sec-t', String(p.title))); if (p.desc) h.append(el('span', 'read-surf-sec-d', String(p.desc))); box.append(h); // 머리일 뿐 뒤의 부품을 감싸지 않는다
     } else if (p.t === 'cards') {
@@ -437,6 +451,7 @@
       box.append(g);
     } else if (p.t === 'text') box.append(el('p', '', String(p.text)));
   }
+  const readPrjAuto = new Set(); // Project 로 보내기 글을 저절로 채운 답변(key). 같은 답변을 다시 그려도 다시 채우지 않는다
   const readSurfOpen = new Set(); // 펼친 closed 구역(답변 key + '#' + 부품 번호). 같은 답변을 다시 그려도 유지한다
   const readSurfDevOpen = new Set(); // 시험 전용(readsurfsteopen): 첫 closed 구역을 펼쳐 둔 답변
   // @MX:ANCHOR [surf-fold] closed 구역의 접는 머리줄과 몸통을 만든다
@@ -910,6 +925,19 @@
     if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && (res.reason === 'no-transcript' || res.reason === 'no-folder') ? 'gone' : 'fail';
     if (readCurId === id) readRender();
   }
+  let readPrevSig = ''; // 시작 화면 안의 「대화를 비웠습니다 · 이전 대화 다시 열기」 줄. 바뀔 때만 다시 만든다(초점이 매초 날아가지 않게)
+  function readPrevSync() {
+    const box = $('read-start-prev'); const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId; const on = startShown && readLoaded && !readItems.length && (readPrevClear() || hold);
+    readPrevShown = readPrevClear() && readLoaded && !readItems.length;
+    const err = on && readPrevErr && readPrevErrId === readCurId ? readPrevErr : '';
+    const sig = on ? [lang, readCurId, readPrevBusy || hold, err].join('|') : '';
+    if (sig === readPrevSig) return;
+    const refocus = box.contains(document.activeElement); readPrevSig = sig; box.replaceChildren(); box.hidden = !on; if (!on) return;
+    const pb = el('button', 'read-start-prev-b', '↩ ' + T('read.prev.open')); pb.type = 'button'; if (readPrevBusy || hold) pb.setAttribute('aria-disabled', 'true'); pb.addEventListener('click', () => { if (!hold) readPrevOpen(); }); // disabled 대신 aria-disabled: 키보드 초점을 잃지 않는다(readPrevOpen 이 여는 중에는 다시 열지 않는다)
+    box.append(el('span', '', T('read.cleared')), pb);
+    if (err) { const pe = el('p', 'read-prev-err', T('read.prev.' + err)); pe.setAttribute('role', 'alert'); box.append(pe); }
+    if (refocus) pb.focus(); // 다시 만든 단추로 초점을 옮긴다
+  }
   // ---- 새 시작 화면(reading-view R51): 대화 0개일 때 읽기 입력창을 가운데로 모으고 예시를 보인다. 입력창은 그대로 쓴다 ----
   let startShown = false; let startOffNow = false; let startMeetShow = false; let startExSig = ''; const startSent = new Map(); const startSentHas = (id) => startSent.has(id) && Date.now() - startSent.get(id) < 15000; // 첫 글을 보낸 시각. 15초 안에 기록이 안 오면(기록에 안 남는 명령 등) 다시 시작 화면
   const startSet = (n, v) => { if (n.textContent !== v) n.textContent = v; };
@@ -918,12 +946,13 @@
     if (!readLoaded && !readEl.hidden && readCurId === activeId) return; // 기록을 불러오는 동안은 지금 상태를 둔다(빈 작업 공간끼리 오갈 때 꺼졌다 켜지는 깜빡임을 막는다)
     const w = wsList.find((x) => x.id === readCurId);
     const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId;
-    const on = !readEl.hidden && !!readCurId && readCurId === activeId && Lib.startVisible({ items: readItems, loaded: readLoaded, kid: !!(w && w.parentId && wsList.some((x) => x.id === w.parentId)), off: startOffNow, cleared: readPrevClear() || hold || startSentHas(readCurId) });
+    const on = !readEl.hidden && !!readCurId && readCurId === activeId && Lib.startVisible({ items: readItems, loaded: readLoaded, kid: !!(w && w.parentId && wsList.some((x) => x.id === w.parentId)), off: startOffNow, cleared: (hold && !startShown) || startSentHas(readCurId) }); // /clear 뒤에도 시작 화면을 보이고 「이전 대화 다시 열기」는 그 안에 따로 둔다(readPrevSync). 다시 여는 중에는 지금 모습을 붙든다
     if (on) startFill();
     if (on === startShown) return;
     startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; if (!on) { $('read-start-ex').hidden = true; $('read-start-mini').hidden = true; startExSig = ''; } // 켜진 동안의 예시 칸·작은 칩 줄은 startFill 이 정한다
     if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
     readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
+    if (readLoaded && !readItems.length && (readPrevClear() || hold)) queueMicrotask(readRender); // readRender 밖에서 바뀌었을 때도 다시 열기 줄과 빈 화면 안내를 맞춘다
   }
   function readRender() {
     startSync();
@@ -933,7 +962,7 @@
     if (readMore) frag.push(el('p', 'read-old', T('read.old')));
     if (!readItems.length && readLoaded) { // 대화가 비었다: 앱 자체 안내. 첫 메시지도 아래 입력창으로 보낸다(화면 확인 길, R34)
       const f = el('div', 'read-first'); const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId; const pc = readPrevClear() || hold; readPrevShown = readPrevClear();
-      if (pc) { // /clear 뒤: 새 대화에 첫 글을 보내기 전까지 이전 대화를 다시 열 수 있다
+      if (pc && startShown) { /* 시작 화면 안의 한 줄(readPrevSync)이 맡는다 */ } else if (pc) { // /clear 뒤(시작 화면을 껐을 때): 새 대화에 첫 글을 보내기 전까지 이전 대화를 다시 열 수 있다
         const pb = el('button', 'btn read-prev-btn', T('read.prev.open')); pb.type = 'button'; pb.disabled = readPrevBusy || hold;
         pb.addEventListener('click', readPrevOpen);
         f.append(el('p', 'read-empty', T('read.cleared')), el('p', '', T('read.first')), pb);
@@ -941,6 +970,7 @@
       } else if (!startShown && !startSentHas(readCurId)) f.append(el('p', 'read-empty', T('read.empty')), el('p', '', T('read.first')), el('p', 'read-bring', T('read.bring'))); // 시작 화면이 보이거나 첫 글을 막 보냈으면 이 안내는 없다
       if (f.firstChild) frag.push(f);
     }
+    readPrevSync();
     if (readItems.length) startSent.delete(readCurId); // 보낸 글이 기록에 올라왔다: 표지는 할 일을 다 했다
     let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
@@ -1107,7 +1137,7 @@
     return !!w && w.st !== true && (w.ux || w.state) === 'busy' && w.bs === true;
   }
   const readIsMac = () => /Mac/i.test((typeof navigator === 'object' && (navigator.platform || navigator.userAgent)) || '');
-  const READ_ALERT_KEYS = ['replycmd', 'replylong', 'askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup', 'cmdheld', 'modelheld', 'cmdexit', 'cmdmax', 'cmdgiveup', 'queuesent', 'queuegone', 'queuebox', 'queueunsure']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
+  const READ_ALERT_KEYS = ['replycmd', 'replylong', 'askesc', 'fillfull', 'fillstale', 'fillnow', 'fillmoved', 'pastemax', 'pastelong', 'pastecmd', 'pastecmd2', 'pastebusy', 'unfoldlong', 'droplong', 'sendlong', 'first-screen', 'first-unsent', 'img-screen', 'img-unsent', 'slash-screen', 'slash-unsent', 'busy-screen', 'busy-unsent', 'stop-screen', 'stop-draft', 'stop-unsure', 'stop-send-screen', 'stop-send-unsent', 'force-screen', 'force-unsent', 'force-cleared', 'holdblock', 'readyblock', 'holdlong', 'holdgiveup', 'cmdheld', 'modelheld', 'cmdexit', 'cmdprj', 'cmdmax', 'cmdgiveup', 'queuesent', 'queuegone', 'queuebox', 'queueunsure']; // 터미널 확인을 권하는 거부 이유(멈추기 실패·멈췄는지 모름·터미널에 글이 남음 포함)
   function readFitTa() { // 내용에 따라 1줄에서 8줄까지 늘어난다. 숨어 있으면(크기 0) 건너뛴다
     if (readEl.hidden) return;
     readTa.style.height = 'auto';
