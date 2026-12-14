@@ -833,7 +833,7 @@
   }
   function readItemEl(it, idx) {
     if (!it || typeof it !== 'object') return null;
-    if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent')) return readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
+    if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent' || it.sys === 'idle')) return it.sys === 'idle' ? kidNoteEl(it) : readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
     if (it.role === 'user') {
       const wrap = el('div', 'read-item q'); const full = typeof it.text === 'string' ? it.text : ''; wrap.dataset.q = String(it.at) + ':' + readHash(full);
       const parts = Lib.readUserParts(full); const text = parts.text; // 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent
@@ -1719,7 +1719,7 @@
   function readQueueEl() {
     const mine = readQueuedMine.get(readCurId) || (readDevQueue ? { text: T('read.queue.devtext'), at: 0 } : null);
     const wrap = el('div', 'read-queue'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', T('read.queue.aria'));
-    let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && it.sys !== 'task' && it.sys !== 'agent') { lastUser = it; break; } }
+    let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && !it.sys) { lastUser = it; break; } }
     const shownText = (t) => (typeof t === 'string' ? Lib.readUserParts(t).text : '').trim();
     const dup = !!mine && !!lastUser && Number.isFinite(lastUser.at) && lastUser.at * 1000 >= mine.at - 2000 && shownText(lastUser.text) === mine.text.trim(); // 대화 기록이 이미 그 글을 말풍선으로 그렸다: 단추만 둔다
     const txt = mine ? mine.text.trim() : '';

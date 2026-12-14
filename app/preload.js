@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('maru', {
   pastPick: () => ipcRenderer.invoke('past:pick'),
   onOpenPast: (cb) => { ipcRenderer.on('ui:open-past', () => cb()); },
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
+  kidAsks: (parentId) => ipcRenderer.invoke('kidask:list', String(parentId)), // 하위 세션이 남긴, 아직 답하지 않은 질문
+  kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx)), // 그 하위 세션에만 선택지를 보낸다
   markDone: (id) => ipcRenderer.invoke('ws:done', String(id)),
   unmarkDone: (id, activate) => ipcRenderer.invoke('ws:undone', String(id), activate === true),
   revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),

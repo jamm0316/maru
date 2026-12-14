@@ -31,6 +31,8 @@ RATE_N, RATE_SEC = 3, 60
 PROMPT_FILE_MAX = 16384
 REPORT_TEXT_MAX = 2000
 REPORT_FILE_MAX = 8192
+REPORT_SURF_MAX = 2500   # 보고에 따로 담는 마지막 maru-surface 블록(선택지를 총괄 화면에서 답하려고). 넘으면 담지 않는다
+SURF_BLOCK_RE = re.compile(r"(?m)^```maru-surface[ \t]*\n([\s\S]*?)\n```[ \t]*$")
 REPORT_KEEP = 20
 TAIL_BYTES = 512 * 1024
 READ_KEEP = 20
@@ -373,6 +375,8 @@ def cmd_report_write(data, args):
         tp = o.get("transcript_path")
         text = last_assistant_text(tp if isinstance(tp, str) else "", projects_root)
     text = redact_secrets(text, T("[비밀값 가림]", "[secret redacted]"))   # 쓸 때 가린다(읽을 때 한 번 더 가린다)
+    surfs = SURF_BLOCK_RE.findall(text)   # 자르기 전에 마지막 화면 블록을 따로 담는다(앱이 선택지를 다시 해석한다. 마루의 컨텍스트에는 넣지 않는다)
+    surf = surfs[-1] if surfs and len(surfs[-1]) <= REPORT_SURF_MAX else ""
     if len(text) > REPORT_TEXT_MAX: text = text[:REPORT_TEXT_MAX - 1].rstrip() + "…"
     bg = _bg_count(o)
     if bg > 0 and not text: return 0
@@ -384,10 +388,13 @@ def cmd_report_write(data, args):
 
     def build(t):
         d = {"v": 1, "from": child, "at": now_ms, "bg": bg, "text": t}
+        if surf: d["surf"] = surf
         if proj: d["project"] = proj
         if name: d["cwd_name"] = name
         return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     body = build(text)
+    if len(body.encode("utf-8")) > REPORT_FILE_MAX and surf:
+        surf = ""; body = build(text)   # 넘치면 화면 블록부터 뺀다
     while len(body.encode("utf-8")) > REPORT_FILE_MAX and text:
         text = text[:max(0, len(text) - 100)].rstrip(); body = build(text)
     if len(body.encode("utf-8")) > REPORT_FILE_MAX: return 0
@@ -626,7 +633,12 @@ def cmd_reports_read(data, args):
         label = proj if isinstance(proj, str) and KEY_RE.fullmatch(proj) else ""
         cw = o.get("cwd_name") if isinstance(o.get("cwd_name"), str) else ""
         bg = o.get("bg") if isinstance(o.get("bg"), int) and not isinstance(o.get("bg"), bool) and 0 <= o["bg"] <= 99 else 0
-        cand.append((n, at, label, neutralize_report(" ".join(strip_bad(cw).split()), 40), bg, o["text"], frm))
+        text = o["text"]
+        ans = o.get("answered")   # 앱이 남긴 표지: 사용자가 마루 화면의 질문 띠에서 이 세션의 질문에 답했다(글은 앱이 하위 세션의 보고에서 뽑은 것이라 미검증)
+        if isinstance(ans, dict) and isinstance(ans.get("q"), str) and isinstance(ans.get("a"), str):
+            text = T("(앱 표지) 사용자가 마루 화면에서 이 세션의 질문 «%s» 에 «%s» 로 답해 그 세션에 보냈다. 같은 질문을 다시 묻지 않는다." % (ans["q"][:300], ans["a"][:120]),
+                     "(app note) The user answered this session's question «%s» with «%s» from Maru's screen; it was sent to that session. Do not ask it again." % (ans["q"][:300], ans["a"][:120]))
+        cand.append((n, at, label, neutralize_report(" ".join(strip_bad(cw).split()), 40), bg, text, frm))
     # cand 는 최신순. 5개 넘게 안 읽은 게 있으면 자식마다 최신 1개를 먼저 고르고 모자라면 최신순으로 채운다(나머지는 건너뛰고 개수를 알린다).
     chosen = cand
     skipped = 0

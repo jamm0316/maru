@@ -248,7 +248,7 @@ async function lastReportOf(w) {
   const base = path.join(STATE_DIR(), 'reports', w.parentId); const uid = process.getuid(); let best = null;
   for (const dir of [base, path.join(base, 'read')]) {
     const list = await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: Date.now() });
-    for (const r of list) if (r.from === w.id && (!best || r.at > best.at)) best = r;
+    for (const r of list) if (r.from === w.id && !r.answered && (!best || r.at > best.at)) best = r;
   }
   return best ? L.doneReportText(best.text) : '';
 }
@@ -289,6 +289,63 @@ function sweepDone() {
   }
   if (changed) WS.wsChanged(true);
 }
+// ---- 하위 세션 질문(R21): 마루 화면의 입력창 위 띠에서 하위 세션이 남긴 선택지에 답한다. 누르면 확인 없이 그 세션에만 보낸다(사용자 결정 2026-12-14) ----
+// 선택지는 보고 파일의 화면 블록을 main 이 다시 해석해 정한다. 렌더러는 (보고 이름, 번호)만 보낸다
+const KID_ASK_TTL_MS = 24 * 3600 * 1000; const KID_ASKED_MAX = 50;
+const kidAskedFile = () => path.join(app.getPath('userData'), 'child-asked.json'); // 답한 보고 이름(같은 질문에 두 번 보내지 않는다)
+let kidAsked = null;
+function kidAskedList() {
+  if (kidAsked) return kidAsked;
+  try { const o = JSON.parse(fs.readFileSync(kidAskedFile(), 'utf8')); kidAsked = Array.isArray(o) ? o.filter((x) => typeof x === 'string' && x.length <= 120).slice(-KID_ASKED_MAX) : []; } catch { kidAsked = []; }
+  return kidAsked;
+}
+function kidAskedAdd(name) {
+  kidAsked = [...kidAskedList().filter((x) => x !== name), name].slice(-KID_ASKED_MAX);
+  if (PERSIST) { const f = kidAskedFile(); const tmp = f + '.' + crypto.randomBytes(4).toString('hex'); try { fs.writeFileSync(tmp, JSON.stringify(kidAsked), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, f); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } } }
+}
+// @MX:ANCHOR [child-asks] 마루 작업 공간의 하위 세션들이 남긴, 아직 답하지 않은 질문
+// @MX:SPEC docs/specs/child-sessions.md
+async function kidAsks(parentId) {
+  if (!ROOT || !wsOf(parentId)) return [];
+  const kids = wsOrder().filter((w) => w.parentId === parentId && w.done !== true && !w.fx);
+  if (!kids.length) return [];
+  const base = path.join(STATE_DIR(), 'reports', parentId); const uid = process.getuid(); const now = Date.now(); const latest = new Map();
+  for (const dir of [base, path.join(base, 'read')]) {
+    for (const r of await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: now })) { const b = latest.get(r.from); if (!b || r.at > b.at) latest.set(r.from, r); }
+  }
+  const asked = kidAskedList(); const out = [];
+  for (const w of kids) {
+    const r = latest.get(w.id); // 하위 세션마다 최신 보고 하나만 본다. 그 뒤 새 보고·이어 지시·사용자 입력(일하는 중)이 있으면 지난 질문이다
+    if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || (w.toldAt || 0) > r.at) continue;
+    if (w.term && !tellCanSend(w)) continue;
+    const q = L.kidAskOf(r.surf); if (!q) continue;
+    out.push({ id: r.name, ws: w.id, title: w.title, q: q.q, opts: q.opts, at: r.at });
+  }
+  return out;
+}
+// 답을 보낸 뒤 마루가 다음 입력 때 알 수 있게 그 하위 세션 이름으로 「답함」 표지를 보고 폴더에 남긴다(보고로 세지 않는다)
+function kidAnsweredNote(parentId, w, q, a) {
+  const dir = path.join(STATE_DIR(), 'reports', parentId); const now = Date.now();
+  const f = path.join(dir, now + '-' + w.id + '.json'); const tmp = f + '.tmp' + crypto.randomBytes(4).toString('hex');
+  try { fs.writeFileSync(tmp, JSON.stringify({ v: 1, from: w.id, at: now, bg: 0, text: '', answered: { q: String(q).slice(0, 300), a: String(a).slice(0, 120) } }), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, f); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } }
+}
+async function kidAnswer(parentId, id, idx) {
+  if (typeof id !== 'string' || !Number.isInteger(idx) || S.quitting) return { ok: false, reason: 'invalid' };
+  const it = (await kidAsks(parentId)).find((x) => x.id === id);
+  const w = it ? wsOf(it.ws) : null;
+  if (!it || !w || w.parentId !== parentId) return { ok: false, reason: 'gone' };
+  const opt = it.opts[idx]; if (typeof opt !== 'string') return { ok: false, reason: 'invalid' };
+  if (kidAskedList().includes(id)) return { ok: false, reason: 'gone' }; // 기다리는 사이 다른 누름이 먼저 보냈다
+  kidAskedAdd(id); // 보내기 전에 적는다: 두 번 눌러도 한 번만 간다
+  const r = tellDeliver(w, opt); // 선택지 글 그대로(마루 머리말 없이). 끊겼으면 원래 대화로 이어 연다
+  if (r === 'refused' || r === 'full') return { ok: false, reason: 'refused' };
+  w.toldAt = Date.now(); kidAnsweredNote(parentId, w, it.q, opt);
+  childLog('told', 'ask-' + r, id); const par = wsOf(parentId); if (par) setChildNote(par, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title });
+  WS.wsChanged(true);
+  return { ok: true, text: opt };
+}
+ipcMain.handle('kidask:list', async (e, parentId) => (SYS.wsFrom(e, parentId) ? { ok: true, list: await kidAsks(parentId) } : { ok: false }));
+ipcMain.handle('kidask:answer', (e, parentId, id, idx) => (SYS.wsFrom(e, parentId) ? kidAnswer(parentId, id, idx) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('ws:done', (e, id) => (SYS.wsFrom(e, id) ? markDone(id) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('ws:undone', (e, id, activate) => (SYS.wsFrom(e, id) ? unmarkDone(id, activate === true) : { ok: false, reason: 'invalid' }));
 

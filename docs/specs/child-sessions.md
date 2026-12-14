@@ -21,6 +21,7 @@
 - R18. 대상을 못 찾거나 후보가 둘 이상이면 마루는 보내지 않고 사용자에게 묻는다(지침 몫, `maru ws list` 가 후보를 보인다). `child.py tell` 은 `workspaces.json` 에서 그 id 가 이 마루의 하위 세션인지 먼저 본다.
 - R19. 「완료」는 하위 세션에만 있다. 일하는 중이거나 확인을 기다리면 못 한다. 완료하면 pty 를 끊고 `done`·`doneAt`·`claudeSid`·마지막 보고(`finalReport`, 2000자)를 남기며 띠 아래 「완료」 묶음(프로젝트 → 폴더 → 기타, 묶음마다 최신 5개)으로 옮긴다. 6초 안에 되돌릴 수 있다. 완료 줄을 누르거나 이어 지시를 받으면 다시 연다. 완료 30일 뒤에는 작업 공간에서 빼고 지난 대화로 넘긴다.
 - R20. 앱을 다시 켤 때 2일 넘게 쉰 세션을 새 대화로 시작하는 규칙(`decideRestore`)은 하위 세션에 적용하지 않는다.
+- R21. 하위 세션 질문 띠: 하위 세션 보고에 마지막 `maru-surface` 블록이 따로 담긴다(`surf`, 2500자, 자르기 전에 뽑음). 마루 작업 공간의 읽기 화면 입력창 위(승인 띠 아래, `#read-kidq`)에 하위 세션마다 최신 보고 하나의 선택지를 「하위 세션 질문 N건 · <제목> · 답하기」로 보인다(`kidAsks`, 3초마다 묻는다). 보이지 않는 때: 그 뒤 새 보고·이어 지시가 있음, 하위 세션이 일하는 중이거나 입력줄에 글이 있음, 완료됨, 24시간 지남, 이미 답함. 선택지는 main 이 보고 파일을 다시 읽어 `kidAskOf` 로 다시 뽑는다. 명령처럼 보이는 글·비밀값 가림 표시·정리하면 바뀌는 글·120자 초과가 하나라도 있으면 묶음을 버린다. 렌더러는 (보고 이름, 번호)만 보낸다. 누르면 확인 없이(사용자 결정 2026-12-14) 그 선택지 글을 머리말 없이 그 하위 세션에만 보낸다(R17 의 길). 보내기 전에 보고 이름을 `child-asked.json`(앱 사용자 데이터, 최근 50개)에 적어 두 번 보내지 않는다. 보낸 뒤 「답함 · 제목: 글」을 5초 보이고, 보고 폴더에 「답함」 표지(`answered`, 글 없음)를 남겨 마루가 다음 입력 때 「사용자가 답함」 한 줄을 받는다. 이 표지는 보고 수에 넣지 않는다. 하위 세션 자기 화면의 선택지(surface-block R5)는 그대로 채우기만 한다.
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
 
 ## 흐름
@@ -57,6 +58,8 @@
 | child-tell | scripts/child.py | `def cmd_tell(data, args):` | 대상 확인 후 이어 지시 요청 파일 쓰기 |
 | child-tell-decide | app/lib/setup-children.js | `function decideTellRequest(c) {` | 이어 지시를 받을지 판정한다(순수) |
 | child-done-rules | app/lib/setup-children.js | `function doneAllowed(` | 완료 가능 여부, 30일 만료, 완료 묶음 |
+| child-asks | app/main/children.js | `async function kidAsks(parentId) {` | 아직 답하지 않은 하위 세션 질문(R21) |
+| child-ask-of | app/lib/surface-talk.js | `function kidAskOf(surf) {` | 보고의 화면 블록에서 답할 수 있는 질문(순수) |
 | child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
 | child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
@@ -80,10 +83,11 @@
 - 보고: 글 2000자, 파일 8KB, 폴더당 20개. 읽을 때 최신 5개(자식마다 최신 1개 먼저), 합계 6000자. `workspaces.json` 에서 이 작업 공간의 자식이 아닌 세션의 보고는 버린다.
 - 환경변수: `MARU_APP_SESSION`, `MARU_REQ_KEY`, `MARU_WS`, `MARU_PARENT_WS`, `MARU_PROJECT`, `MARU_CHILD_PROMPT_FILE`, `MARU_CHILD_SQUAD`. 앞의 둘은 마루 세션에, 뒤의 둘은 하위 세션에만 있다.
 - 설계 문서: `data/projects/<태그>/<슬러그>/design.md`, 이력은 `data/design-history.git`. `designdoc.py` 의 명령: `ensure`, `doc`, `docs`, `install`(0 설치, 10 변경 없음, 1 거부), `decide`(R15), `prompt-docs`, `commit`. 세션 시작 컨텍스트는 `session-context.sh` 가 만든다.
-- IPC: `anychild:set`(preload `setAnyChild`), `ws:done`, `ws:undone`(preload `markDone`·`unmarkDone`), `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
+- IPC: `kidask:list`, `kidask:answer`(preload `kidAsks`·`kidAnswer`), `anychild:set`(preload `setAnyChild`), `ws:done`, `ws:undone`(preload `markDone`·`unmarkDone`), `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
 
 ## 시험
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
+- `app/tests/child-ask.js`: 보고 줄 해석, 질문 뽑기, 보고 파일의 surf·answered, child.py 의 블록 담기, 연결.
 - `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지)·전달 길, 완료 묶음·만료, 저장 왕복, 2일 규칙 제외.
 - `app/tests/*.js`: 요청 판정, 서명, 건너뛰기 판정, 목록 파일, 폴더 값, 팀 적용, 「+ 하위」 순수 함수.
 - 시험이 못 보는 것: 실제 마루 요청에서 실제 `claude` 시작까지의 끝, 앱 재시작 뒤 목록 읽기, 설정 화면의 실제 모습, 「마루에게 알리기」의 실제 전달. 확인하지 못함.
