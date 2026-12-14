@@ -1711,7 +1711,7 @@
       { const rest = (readPastes.get(id) || []).filter((c) => !cardIds.includes(c.id)); if (rest.length) readPastes.set(id, rest); else readPastes.delete(id); if (id === readCurId) { readPasteOpenId = null; readPasteSig = ''; } if (readNoteKey === 'pastebusy') readNoteKey = ''; } // 보내기에 성공하면 보낸 카드를 지운다(거부되면 카드와 입력창 글은 그대로)
       if (reply && readReplies.get(id) === reply) { readReplies.delete(id); readReplySig = ''; } // 보낸 답글의 인용 줄을 지운다(거부되면 그대로)
       tipsNoteSend(id, !!reply); // 기능 소개: 이 대화에서 보낸 글 수와 답글 사용
-      readSentScroll(id); startSent.set(id, Date.now()); if (!roleSt.seen) roleSet({ seen: true }); startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다
+      readSentScroll(id); if (!/^\s*\/(clear|reset|new)\s*$/i.test(raw)) { startSent.set(id, Date.now()); if (!roleSt.seen) roleSet({ seen: true }); } startSync(); // 첫 글 보내기가 성공하면 시작 화면은 그 순간 사라진다. /clear(별칭 /reset·/new)는 첫 글이 아니다: 표지를 달면 15초 동안 예전 빈 화면 안내가 보인다
       if (tokens.length) { // 보낸 첨부의 표시를 비운다(파일은 main 이 남긴다)
         if (id === activeId && id === readCurId) { readAtts = readAtts.filter((a) => !tokens.includes(a.token)); readAttKey = ''; }
         else { const sv = readAttSaved.get(id); if (sv) { const rest = sv.filter((a) => !tokens.includes(a.token)); if (rest.length) readAttSaved.set(id, rest); else readAttSaved.delete(id); } }
