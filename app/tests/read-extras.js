@@ -738,6 +738,16 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   assert.ok(main.includes("if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
   assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 2, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(글과 슬래시 명령 두 길; 미리 잠금은 lib 의 readSendRouteLock 이 본다)');
   assert.ok(main.includes("if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true });"), '슬래시 명령도 화면 확인 길로 보낸다. 맡아 둔 명령(auto)은 쓰던 글을 지우지 않는다');
+  { // /compact·/clear 뒤 되살린 작업 공간(claudeUp 거짓)의 슬래시 명령(`/model opus` 등): 첫 메시지 길이 nosession 으로 막으므로 화면 확인 길로 가야 한다(보통 글과 같은 판정)
+    const T1 = 1700000000000; const st = T1 - 600000;
+    const cx = { ...base, claudeUp: false, rawState: 'idle', recAt: T1, ux: 'idle', inN: 7, startAt: st };
+    const sc = L.sessCtx(cx, { at: T1 + 5000, sid: 'x', source: 'compact' }, { startAt: st, sessInN: 7, now: T1 + 6000 });
+    assert.strictEqual(sc.ux, 'none'); assert.strictEqual(sc.rawState, null);
+    assert.strictEqual(L.readCanSend(sc).reason, 'first'); assert.strictEqual(L.readCanSendFirst(sc).reason, 'nosession', '되살린 작업 공간은 첫 메시지 길이 받지 못한다');
+    assert.strictEqual(L.readSendRoute(sc, false).route, 'screen', '압축 뒤에는 화면 확인 길');
+    assert.ok(main.includes("if (L.readSendRoute(sc, false).route === 'first') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)));"), '슬래시 명령의 첫 메시지 길도 readSendRoute 가 고른다');
+    assert.ok(!main.includes("if (scan.reason === 'first' && sc.rawState == null && sc.ux === 'none') return readSendChecked("), '첫 메시지 꼴이라고 무조건 첫 메시지 길로 보내지 않는다');
+  }
 });
 t('읽기 화면 우선 보내기: touched·draft 만 풀고 나머지 거부는 그대로다(readCanSendForce·readForceOk)', () => {
   const T0 = 1700000000000;

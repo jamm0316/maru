@@ -652,7 +652,7 @@ ipcMain.handle('read:send', async (e, arg) => {
     const sc = readCtxOf(w, Date.now());
     const scan = L.readCanSend(sc);
     if (scan.ok) return readSendChecked(w, c.text, (cx) => L.readCanSend(cx), { upOk: true });
-    if (scan.reason === 'first' && sc.rawState == null && sc.ux === 'none') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx)));
+    if (L.readSendRoute(sc, false).route === 'first') return readSendChecked(w, c.text, (cx) => firstReasonOf(L.readCanSendFirst(cx))); // 첫 메시지 길은 그 길이 받을 수 있을 때만 먼저다(보통 글과 같은 판정). /compact·/clear 뒤(표지가 문맥을 첫 메시지 꼴로 바꾼다) 되살린 작업 공간은 claudeUp 이 거짓이라 그 길이 nosession 으로 막는다: 그때는 아래 화면 확인 길로 간다
     if (L.stopValid(sc, stopInfoOf(w))) return readSendStopped(w, c.text, true); // Esc 로 멈춘 턴이 아직 유효하면 화면을 확인하며 보내는 길로(허용 목록 검사는 위에서 끝났다)
     if (L.readForceOk(scan, sc) && arg.auto !== true) return readSendChecked(w, c.text, (cx) => L.readCanSendForce(cx), { clear: true }); // 읽기 화면 우선 보내기: 답변 뒤 터미널 입력·쓰던 글이 있어도 화면을 확인하고 보낸다. 맡아 둔 명령을 앱이 보낼 때(auto, R45)는 사용자가 터미널에 쓰던 글을 지우지 않으려고 이 길로 가지 않는다
     if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true }); // 화면 확인 길(R34)을 슬래시 명령에도: 백그라운드 에이전트만 남은 때·끊긴 턴·시작 전에도 빈 입력줄 상자를 화면에서 확인하고 보낸다. 맡아 둔 명령(auto, R45)은 쓰던 글을 지우지 않고, 상자에 글이 있으면 보내지 않는다
