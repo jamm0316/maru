@@ -144,9 +144,7 @@
 - IPC(`app/preload.js`): `talk:get`, `read:send`, `read:menu-pick`, `read:survey-pick`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
 
 ## 시험
-- `app/tests/*.js`: 순수 판정 함수(보내기 세 길, 멈춤, 슬래시, 카드, 채우기, 끌어다 놓기, 컨텍스트)와 세 판정 함수의 본문 해시.
-- `scripts/test-talk.sh`: 훅의 기록 형식, 줄이기, 거부 조건.
-- 시험이 못 보는 것: 실제 claude 화면과의 맞물림(출력 가라앉음 판정, 붙여넣기 모드). 확인하지 못함.
+- `app/tests/*.js`: 순수 판정 함수(보내기 세 길, 멈춤, 슬래시, 카드, 채우기, 끌어다 놓기, 컨텍스트)와 세 판정 함수의 본문 해시. `scripts/test-talk.sh`: 훅의 기록 형식, 줄이기, 거부 조건. 시험이 못 보는 것: 실제 claude 화면과의 맞물림(출력 가라앉음 판정, 붙여넣기 모드). 확인하지 못함.
 
 ## 이력
 docs/plans/surface-panel.md §1~§24, §28. R53: 작업 공간 전환 깜빡임(2026-12-11). 원인은 전환마다 `readReset` 이 목록을 비우고 비동기 `talk:get` 이 올 때까지 빈 칼럼이 그려진 것.

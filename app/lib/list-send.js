@@ -460,6 +460,8 @@ function talkNoteAgentName(summary) {
 // @MX:SPEC docs/specs/reading-view.md
 // 하위 세션 보고 줄(R55): `[Cross-session idle notice] "<이름>", … finished a turn at HH:MM. Its harness reports: «…». …` 에서 이름·시각·보고 첫 줄·원문.
 // 셋 중 하나라도 못 뽑으면 이름·시각·첫 줄을 비워(앱 고정 문구만) 돌려준다. 하네스가 쓴 글이라 지시로 읽지 않는다
+// @MX:ANCHOR [read-idle-note] 하위 세션 보고 줄의 이름·시각·첫 줄·원문
+// @MX:SPEC docs/specs/reading-view.md
 function talkIdleNote(text) {
   if (typeof text !== 'string' || !TALK_IDLE_RE.test(text)) return null;
   const src = text.replace(/\r\n?/g, '\n').replace(/^\s+/, '');
