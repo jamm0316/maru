@@ -236,12 +236,19 @@ function skillInstall(base, installedRoot, histBase, trashBase, slug, uid, now =
   if (left && !trashMove(tmp, trashBase, slug + '-install-left', now)) return { ok: false, reason: 'install' };
   if (!copySkillFiles(src, tmp, uid)) { trashMove(tmp, trashBase, slug + '-install-tmp', now); return { ok: false, reason: 'install' }; }
   try { fs.chmodSync(tmp, 0o755); } catch { /* 권한은 그대로 둬도 된다 */ }
-  let replaced = false; let old = null; try { old = fs.lstatSync(dest); } catch { /* 없음 */ }
+  let replaced = false; let trashedOld = null; let old = null; try { old = fs.lstatSync(dest); } catch { /* 없음 */ }
   if (old) {
+    const before = new Set((() => { try { return fs.readdirSync(trashBase); } catch { return []; } })());
     if (!trashMove(dest, trashBase, slug + '-installed-before', now)) { trashMove(tmp, trashBase, slug + '-install-tmp', now); return { ok: false, reason: 'install' }; }
     replaced = true;
+    const moved = fs.readdirSync(trashBase).find((n) => !before.has(n) && n.startsWith(slug + '-installed-before-'));
+    trashedOld = moved ? path.join(trashBase, moved) : null;
   }
-  try { fs.renameSync(tmp, dest); } catch { trashMove(tmp, trashBase, slug + '-install-tmp', now); return { ok: false, reason: 'install' }; }
+  try { fs.renameSync(tmp, dest); } catch {
+    trashMove(tmp, trashBase, slug + '-install-tmp', now);
+    if (replaced && trashedOld) { try { fs.renameSync(trashedOld, dest); } catch { /* 앞 설치본은 휴지 폴더에 남는다(지우지 않음) */ } } // 앞 설치본을 제자리로 되돌린다
+    return { ok: false, reason: 'install' };
+  }
   const kept = !trashMove(src, trashBase, slug + '-installed', now);
   if (!kept) skillHistoryTrash(histBase, trashBase, slug, uid, now); // 이전판 폴더를 못 옮겨도 승인함에는 다시 뜨지 않는다
   return { ok: true, replaced, kept };

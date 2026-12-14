@@ -218,7 +218,7 @@ ipcMain.handle('inbox:install-squad', (e, slug, shownDigest) => inboxAction(e, a
   // 시간 초과·비정상 종료여도 설치가 이미 끝났을 수 있다: 개인 스쿼드 폴더가 생겼는지 다시 보고 그대로 알린다(없던 폴더였음을 위에서 확인했다)
   if (r.code !== 0 && !personalSquadExists(slug)) return { ok: false, reason: 'install-failed' };
   const rm = await squadsCli(['remove', '--proposal', slug]);
-  dropApproval('squad', slug, '');
+  dropApproval('squad', slug, ''); // 설치된 스쿼드와 겹치는 제안은 어차피 올리지 않는다
   ST.refreshSquads();
   return { ok: true, name: c.name, removed: !!rm && rm.code === 0 };
 }));
@@ -229,10 +229,10 @@ ipcMain.handle('inbox:reject', (e, kind, slug) => inboxAction(e, async () => {
   const yes = await confirmBox(WS.tr('dlg.reject.title', { name: it.name }), WS.tr(isSquad ? 'dlg.reject.detail.squad' : 'dlg.reject.detail.skill'), WS.tr('inbox.act.reject'));
   if (!yes) return { ok: false, reason: 'cancel' };
   if (!currentApproval(kind, slug)) return { ok: false, reason: 'invalid' };
-  if (isSquad) { const r = await squadsCli(['remove', '--proposal', slug]); if (r && r.code === 0) { dropApproval('squad', slug, ''); return { ok: true }; } return { ok: false, reason: 'trash' }; }
+  if (isSquad) { const r = await squadsCli(['remove', '--proposal', slug]); if (r && r.code === 0) { dropApproval('squad', slug, it.sig); return { ok: true }; } return { ok: false, reason: 'trash' }; }
   const r = L.trashProposalDir(proposalBase('skill'), skillTrashDir(), slug, process.getuid());
   if (!r.ok) return { ok: false, reason: r.reason === 'missing' ? 'invalid' : 'trash' };
-  dropApproval('skill', slug, ''); // 제안 폴더는 이미 휴지 폴더로 갔다
+  dropApproval('skill', slug, it.sig); // 제안 폴더는 이미 휴지 폴더로 갔다(같은 이름의 새 제안은 sig 가 달라 다시 뜬다)
   if (!L.skillHistoryTrash(skillHistDir(), skillTrashDir(), slug, process.getuid())) return { ok: false, reason: 'trash' }; // 이전판 폴더도 휴지 폴더로(지우지 않는다)
   return { ok: true };
 }));
@@ -244,10 +244,10 @@ const isMaruWs = (w) => { try { return !!ROOT && fs.realpathSync(w.cwd) === fs.r
 ipcMain.handle('inbox:install-skill', (e, slug) => inboxAction(e, async () => {
   const it = currentApproval('skill', slug);
   if (!it || it.invalid) return { ok: false, reason: 'invalid' };
+  const files = it; // 검사보다 먼저 잡은 sig: 검사한 뒤·확인 창을 보는 동안 바뀌면 아래에서 거부한다
   const rc = L.skillRecheck(proposalBase('skill'), slug, process.getuid());
   if (rc.problems.length) return { ok: false, reason: 'sk-problem' };
   if (rc.risks.length) return { ok: false, reason: 'sk-risky' };
-  const files = L.listProposals('skill', proposalBase('skill'), process.getuid()).find((x) => x.slug === slug);
   const warnLines = rc.warns.map((w) => WS.tr('dlg.skInstall.warn.' + (typeof w === 'string' ? w : w.code), { file: typeof w === 'string' ? '' : w.file }));
   const revision = L.skillInstalledState(path.join(proposalBase('skill'), slug), installedSkillDir(slug)) !== 'none';
   const detail = WS.tr('dlg.skInstall.detail', { dest: '~/.claude/skills/' + slug })

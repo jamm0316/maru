@@ -21,7 +21,7 @@
 - R17. 스킬 「설치」: 승인함 스킬 줄과 상세의 「설치」는 프롬프트를 거치지 않는다. main `inbox:install-skill` 이 다시 검사 → 네이티브 확인 창(설치 자리 `~/.claude/skills/<slug>`, 같은 이름이 설치돼 있으면 바꾼다는 말, 주의 목록) → `L.skillInstall` 순서로 설치하고 결과 한 줄만 승인함에 알린다.
 - R18. 다시 검사에서 문제(`problems`)가 있으면 `sk-problem`, 위험(`risks`)이 있으면 `sk-risky` 로 확인 창 전에 거부한다. 확인 창을 보는 동안 제안 `sig` 가 바뀌면 `changed` 로 설치하지 않는다.
 - R19. `skillInstall` 은 제안 폴더의 일반 파일만 `~/.claude/skills/.maru-install-<slug>` 에 복사한 뒤 rename 한다. 하위 폴더·링크·이름 규칙 밖 파일·크기 초과가 있거나 SKILL.md 가 없으면 `layout` 으로 설치하지 않는다. 같은 이름의 설치본은 `data/skill-proposals-trash/` 로 옮긴다(영구 삭제 없음). 설치 뒤 제안 폴더와 이전판 폴더도 휴지 폴더로 옮긴다.
-- R20. 설치·거절을 마친 제안은 main 이 승인함 목록에서 바로 뺀다(`dropApproval`, 같은 sig 동안 다시 올리지 않음). `inboxAction` 은 목록을 새로 만든 뒤 결과를 돌려준다. 그래서 렌더러가 결과 뒤에 받는 목록에 처리한 카드가 없다.
+- R20. 설치·거절을 마친 제안은 main 이 승인함 목록에서 바로 뺀다(`dropApproval`, 같은 sig 동안 다시 올리지 않음. 설치 확인 뒤 교체가 실패하면 앞 설치본을 제자리로 되돌린다). `inboxAction` 은 목록을 새로 만든 뒤 결과를 돌려준다. 그래서 렌더러가 결과 뒤에 받는 목록에 처리한 카드가 없다.
 
 ## 흐름
 1. 메뉴 → `buildMenu`(renderer.js) → 「MCP 연결」 → `openMcp` → `maru.mcpList()` → main `mcp:list` → `readMcpList`.
