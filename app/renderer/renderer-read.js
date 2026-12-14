@@ -785,8 +785,8 @@
     if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent' || it.sys === 'idle')) return it.sys === 'idle' ? kidNoteEl(it) : readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
     if (it.role === 'user') {
       const wrap = el('div', 'read-item q'); const full = typeof it.text === 'string' ? it.text : ''; wrap.dataset.q = String(it.at) + ':' + readHash(full);
-      const parts = Lib.readUserParts(full); const text = parts.text; // 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent
-      const nums = Lib.readUserImgNums(text).filter((n) => readImgGet(it.at, n) !== false); // 기록에 없다고 확인된 그림은 그리지 않는다
+      const parts = Lib.readUserParts(full); const text = Lib.readUserImgHide(parts.text); // [Image #N] 표시는 그리지 않는다. 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent
+      const nums = Lib.readUserImgNums(parts.text).filter((n) => readImgGet(it.at, n) !== false); // 기록에 없다고 확인된 그림은 그리지 않는다
       if (parts.xs) { // 다른 세션(마루·총괄)이 보낸 지시: 겉 태그는 그리지 않고 말풍선 위에 「마루의 지시」 한 줄(R52)
         wrap.classList.add('xs');
         const xh = el('div', 'read-q-xs', parts.xs.from ? T('read.xs.from', { name: parts.xs.from }) : T('read.xs.head'));
@@ -864,29 +864,6 @@
   }
   let readPrevShown = false; let readPrevBusy = false; let readPrevErr = ''; let readPrevErrId = ''; let readPrevHoldUntil = 0; let readPrevHoldId = ''; // 빈 화면의 「이전 대화 다시 열기」: 지금 그려진 상태, 여는 중, 실패 문구 키
   const readPrevClear = () => { const w = wsList.find((x) => x.id === readCurId); return !!w && w.prevClear === true && readCurId === activeId; };
-  async function readPrevOpen() {
-    if (readPrevBusy || modalOpen()) return;
-    const id = readCurId; if (!id || id !== activeId) return;
-    readPrevBusy = true; readPrevErr = ''; readPrevErrId = id; readRender();
-    let res = null; try { res = await window.maru.resumePrevious(id); } catch (x) { res = null; }
-    readPrevBusy = false;
-    if (res && res.ok === true) { readPrevHoldUntil = Date.now() + 3000; readPrevHoldId = id; setTimeout(() => { if (readCurId === id) readRender(); }, 3100); } // 이전 대화가 실릴 때까지 평소 빈 화면 문구로 바뀌지 않게 잠깐 붙든다
-    if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && (res.reason === 'no-transcript' || res.reason === 'no-folder') ? 'gone' : 'fail';
-    if (readCurId === id) readRender();
-  }
-  let readPrevSig = ''; // 시작 화면 안의 「대화를 비웠습니다 · 이전 대화 다시 열기」 줄. 바뀔 때만 다시 만든다(초점이 매초 날아가지 않게)
-  function readPrevSync() {
-    const box = $('read-start-prev'); const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId; const on = startShown && readLoaded && !readItems.length && (readPrevClear() || hold);
-    readPrevShown = readPrevClear() && readLoaded && !readItems.length;
-    const err = on && readPrevErr && readPrevErrId === readCurId ? readPrevErr : '';
-    const sig = on ? [lang, readCurId, readPrevBusy || hold, err].join('|') : '';
-    if (sig === readPrevSig) return;
-    const refocus = box.contains(document.activeElement); readPrevSig = sig; box.replaceChildren(); box.hidden = !on; if (!on) return;
-    const pb = el('button', 'read-start-prev-b', '↩ ' + T('read.prev.open')); pb.type = 'button'; if (readPrevBusy || hold) pb.setAttribute('aria-disabled', 'true'); pb.addEventListener('click', () => { if (!hold) readPrevOpen(); }); // disabled 대신 aria-disabled: 키보드 초점을 잃지 않는다(readPrevOpen 이 여는 중에는 다시 열지 않는다)
-    box.append(el('span', '', T('read.cleared')), pb);
-    if (err) { const pe = el('p', 'read-prev-err', T('read.prev.' + err)); pe.setAttribute('role', 'alert'); box.append(pe); }
-    if (refocus) pb.focus(); // 다시 만든 단추로 초점을 옮긴다
-  }
   // ---- 새 시작 화면(reading-view R51): 대화 0개일 때 읽기 입력창을 가운데로 모으고 예시를 보인다. 입력창은 그대로 쓴다 ----
   let startShown = false; let startOffNow = false; let startMeetShow = false; let startExSig = ''; const startSent = new Map(); const startSentHas = (id) => startSent.has(id) && Date.now() - startSent.get(id) < 15000; // 첫 글을 보낸 시각. 15초 안에 기록이 안 오면(기록에 안 남는 명령 등) 다시 시작 화면
   const startSet = (n, v) => { if (n.textContent !== v) n.textContent = v; };
@@ -899,7 +876,7 @@
     if (on) startFill();
     if (on === startShown) return;
     startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; if (!on) { $('read-start-ex').hidden = true; $('read-start-mini').hidden = true; startExSig = ''; } // 켜진 동안의 예시 칸·작은 칩 줄은 startFill 이 정한다
-    if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
+    if (on) sdogStart(); else sdogStop();
     readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
     if (readLoaded && !readItems.length && (readPrevClear() || hold)) queueMicrotask(readRender); // readRender 밖에서 바뀌었을 때도 다시 열기 줄과 빈 화면 안내를 맞춘다
   }
@@ -1668,8 +1645,8 @@
   function readQueueEl() {
     const mine = readQueuedMine.get(readCurId) || (readDevQueue ? { text: T('read.queue.devtext'), at: 0 } : null);
     const wrap = el('div', 'read-queue'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', T('read.queue.aria'));
-    let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && !it.sys) { lastUser = it; break; } }
-    const shownText = (t) => (typeof t === 'string' ? Lib.readUserParts(t).text : '').trim();
+    let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && it.sys !== 'task' && it.sys !== 'agent' && it.sys !== 'idle') { lastUser = it; break; } }
+    const shownText = (t) => (typeof t === 'string' ? Lib.readUserImgHide(Lib.readUserParts(t).text) : '').trim();
     const dup = !!mine && !!lastUser && Number.isFinite(lastUser.at) && lastUser.at * 1000 >= mine.at - 2000 && shownText(lastUser.text) === mine.text.trim(); // 대화 기록이 이미 그 글을 말풍선으로 그렸다: 단추만 둔다
     const txt = mine ? mine.text.trim() : '';
     if (dup) wrap.classList.add('dup');

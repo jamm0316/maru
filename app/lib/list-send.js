@@ -363,6 +363,24 @@ const READ_PASTE_OPEN_RE = /^<(?:(PASTED[1-9][0-9]?)|pasted_content(?: id="([0-9
 const READ_ATT_MAX = 10; // 읽기 입력창에 한 번에 붙이는 이미지 수. 렌더러·preload·main 이 같은 값을 쓴다(preload 는 숫자를 따로 적는다)
 const READ_USER_IMG_MAX = 10; const READ_IMG_DATA_MAX = 14 * 1024 * 1024; const READ_IMG_AT_SLACK = 600; const READ_IMG_URL_MAX = 6 * 1024 * 1024;
 const READ_IMG_MEDIA = ['image/png', 'image/jpeg'];
+const READ_IMG_MARK_RE = /\[Image #[1-9][0-9]{0,4}\]/g;
+// 그림 표시가 감싼 덩이의 여는 줄 앞에 붙어 있으면([Image #1] <pasted_content id="…">) 표시와 여는 줄을 두 줄로 나눈다
+function readImgLineSplit(lines) {
+  const out = [];
+  for (const l of lines) {
+    const m = /^((?:\[Image #[1-9][0-9]{0,4}\][ \t]*)+)(<pasted_content(?: id="[0-9a-f]{1,16}")?>)$/.exec(l);
+    if (m) out.push(m[1].trim(), m[2]); else out.push(l);
+  }
+  return out;
+}
+// 말풍선에 그릴 글: [Image #N] 표시는 터미널에서만 쓰는 것이라 지운다(그림은 말풍선 위에 따로 그린다). 표시 뒤의 공백 하나도 같이 지우고, 빈 줄로 남으면 줄째 없앤다
+// @MX:ANCHOR [read-user-img-hide] 말풍선 글에서 그림 표시를 숨긴다
+// @MX:SPEC docs/specs/reading-view.md
+function readUserImgHide(text) {
+  if (typeof text !== 'string' || text.indexOf('[Image #') < 0) return typeof text === 'string' ? text : '';
+  return text.split('\n').map((l) => { const t = l.replace(/\[Image #[1-9][0-9]{0,4}\][ \t]?/g, ''); return t !== l && t.trim() === '' ? null : t; })
+    .filter((l) => l !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 function readUserImgNums(raw) {
   const out = []; if (typeof raw !== 'string' || raw.indexOf('[Image #') < 0) return out;
   const re = /\[Image #([1-9][0-9]{0,4})\]/g; let m;
@@ -596,7 +614,7 @@ function readUserParts(raw, inner) {
 function readUserPartsIn(raw, inner) {
   const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n') : '';
   if (src.indexOf('<') < 0) return { text: src, pastes: [] };
-  const lines = src.split('\n'); const keep = []; const pastes = [];
+  const lines = inner === true ? src.split('\n') : readImgLineSplit(src.split('\n')); const keep = []; const pastes = [];
   for (let i = 0; i < lines.length; i++) {
     const m = pastes.length < READ_USER_PASTE_MAX ? READ_PASTE_OPEN_RE.exec(lines[i]) : null;
     if (!m || (inner === true && !m[1])) { keep.push(lines[i]); continue; }
@@ -611,8 +629,10 @@ function readUserPartsIn(raw, inner) {
     i = j;
   }
   if (!pastes.length) return { text: src, pastes: [] };
-  const rest = keep.join('\n').trim();
-  if (inner !== true && rest === '' && pastes.length === 1 && pastes[0].wrap) { const r = readUserPartsIn(pastes[0].text, true); return { text: r.text.trim(), pastes: r.pastes }; }
+  const rest = keep.join('\n').trim(); const imgs = rest.match(READ_IMG_MARK_RE) || []; // 그림을 붙여 보내면 Claude Code 가 감싼 덩이 앞에 [Image #N] 표시가 남는다
+  if (inner !== true && rest.replace(READ_IMG_MARK_RE, '').trim() === '' && pastes.length === 1 && pastes[0].wrap) {
+    const r = readUserPartsIn(pastes[0].text, true); return { text: (imgs.join(' ') + '\n' + r.text).trim(), pastes: r.pastes }; // 표시는 남겨 그림 번호를 뽑게 한다(그릴 때 readUserImgHide 가 숨긴다)
+  }
   for (const p of pastes) delete p.wrap;
   return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), pastes };
 }
@@ -1441,7 +1461,7 @@ const api = {
   panelKeyDelta, READ_TERM_DEFAULT, READ_TERM_MIN, READ_MAIN_MIN, READ_STORE_KEY, READ_STORE_MAX, readIsNarrow, readTermMax, readTailStep, readLastQKey, readSideShown,
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
-  READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, transcriptImageOf,
+  READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
   transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, readXsSplit, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,

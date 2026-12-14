@@ -1014,7 +1014,7 @@ t('purgeChildRequests: 시작 때 남은 요청·임시 파일은 처리하지 �
 t('프롬프트 전달 파일: 머리말(ko/en)+빈 줄+프롬프트, 폴더 700·파일 600, 16KB 상한, 임시 파일 흔적 없음, 오래된 것만 정리', () => {
   const dir = path.join(tmp, 'prompts'); const uid = process.getuid();
   const text = L.childPromptText('ko', '설계 문서를 읽어 주세요\n두 번째 줄');
-  assert.ok(text.startsWith('[마루가 맡긴 일] 이 세션은 총괄 에이전트 마루가 이 프로젝트의 일을 맡기려고 열었습니다. 아래가 맡긴 내용입니다. 설계 문서가 있으면 먼저 읽고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요.\n\n설계 문서를'));
+  assert.ok(text.startsWith('[마루가 맡긴 일] 이 세션은 총괄 에이전트 마루가 이 프로젝트의 일을 맡기려고 열었습니다. 아래가 맡긴 내용입니다. 설계 문서가 있으면 먼저 읽고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요. 답과 보고는 한국어로 쓰세요.\n\n설계 문서를'));
   assert.ok(L.childPromptText('en', 'x').startsWith('[Task from Maru] ')); assert.ok(L.childPromptText('xx', 'x').startsWith('[마루가')); assert.strictEqual(L.childPromptText('ko', '  \u0007 '), '');
   const f = L.writeChildPromptFile({ dir, text, rand: () => '0123456789abcdef', fsx: fs, uid });
   assert.strictEqual(f, path.join(dir, '0123456789abcdef.txt')); assert.strictEqual(fs.readFileSync(f, 'utf8'), text);

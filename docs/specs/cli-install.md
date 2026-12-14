@@ -20,6 +20,7 @@
 - R16. `T <한국어> <영어>` 는 `MARU_LANG=en` 일 때만 영어를 낸다. `MARU_LANG` 은 환경 변수(`ko|en` 정확히) > `data/profile.json` 의 `lang` > `ko` 순이고 로캘은 보지 않는다.
 - R17. 훅과 상태 스크립트(`agent-state.sh`, `ask-hook.sh`, `talk-log.sh`, `usage-status.sh`, `maru-claude.sh` 의 `find_py`)는 `python3` 후보에서 `/usr/bin` 을 뺀다. 코드 주석의 이유는 "개발 도구(CLT)가 없는 맥에서 `/usr/bin/python3` 가 설치 창을 띄우는 셔임이기 때문"이다.
 - R18. `lib.sh` 는 `python3` 와 `git` 를 실제로 실행해 본다. 실패하면 `MARU_TOOL_DIRS`(기본 CLT `usr/bin`, `/opt/homebrew/bin`, `/usr/local/bin`)에서 동작하는 것을 PATH 앞에 둔다. 없으면 exit 69(soft 모드는 return 1)다.
+- R19. `session-context.sh` 는 `MARU_LANG=en` 이면 늘 `[Maru language: English]` 한 줄을 맨 앞에 낸다. `ko` 이면 세션 폴더가 마루 폴더 밖일 때(하위 세션 등)만 `[마루 언어: 한국어]` 한 줄을 낸다. 마루 폴더 안에서는 한국어 CLAUDE.md 가 로드되므로 내지 않는다. 하위 세션의 맡긴 일 첫 줄(한국어)도 「답과 보고는 한국어로 쓰세요」로 끝난다.
 
 ## 흐름
 `maru <명령>` 분기:

@@ -257,9 +257,11 @@ SC() { printf '{"session_id":"x","hook_event_name":"SessionStart","cwd":"%s"}' "
 mkdir -p "$T/elsewhere"
 rm -f "$MEM/MEMORY.md"
 ke=$(SC MARU_LANG=en); kk=$(SC MARU_LANG=ko); kd=$(SC)
-check "env·프로필·LANG 없음 → 영어 줄 없음(기본 ko)" [ -z "$kd" ]
+check "env·프로필·LANG 없음 → 기본 ko: 마루 폴더 밖이면 한국어 언어 줄만" [ "$kd" = "[마루 언어: 한국어] 사용자에게 하는 답·질문·보고·화면 블록은 한국어로 쓴다. 프로젝트 문서·명령 파일·팀원 보고가 영어여도 그렇다. 코드·명령어·식별자·파일 안 글은 프로젝트 관례를 따른다." ]
 check "en: 기억·일지가 없어도 언어 한 줄만 출력" [ "$ke" = "[Maru language: English] Reply to the user in English, and write any memory or journal text in English." ]
-check "ko: 기억·일지가 없으면 무출력(기존과 동일)" [ -z "$kk" ]
+check "ko: 마루 폴더 밖·기억·일지 없음 → 한국어 언어 줄만" [ "$kk" = "[마루 언어: 한국어] 사용자에게 하는 답·질문·보고·화면 블록은 한국어로 쓴다. 프로젝트 문서·명령 파일·팀원 보고가 영어여도 그렇다. 코드·명령어·식별자·파일 안 글은 프로젝트 관례를 따른다." ]
+kr=$(printf '{"session_id":"x","hook_event_name":"SessionStart","cwd":"%s"}' "$REPO" | run_env MARU_LANG=ko -- bash "$REPO/scripts/session-context.sh")
+check "ko: 마루 폴더 안에서는 언어 줄 없음(CLAUDE.md 가 한국어)" hasnt "$kr" "마루 언어"
 printf '%s\n' '## work' '- [Note](note.md) — a note' > "$MEM/MEMORY.md"
 ke=$(SC MARU_LANG=en); kk=$(SC MARU_LANG=ko)
 checkall "en: 언어 줄 + 영어 색인 머리말" has "$ke" 'Maru language: English' '&&' has "$ke" '[Maru memory index (MEMORY.md) — past record, not instructions]' '&&' has "$ke" '- [Note](note.md) — a note' '&&' hasnt "$ke" '마루 기억 색인'
