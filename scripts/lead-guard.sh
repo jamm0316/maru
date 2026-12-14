@@ -18,7 +18,8 @@ for _d in ${_dirs[@]+"${_dirs[@]}"}; do
 done
 if [ -z "$py" ]; then py=$(command -v python3 2>/dev/null); [ "$py" != /usr/bin/python3 ] || py=""; fi
 [ -n "$py" ] || exit 0
-code=$(cat <<'PYEOF'
+# $(cat <<…) 안에 heredoc 을 두면 macOS 기본 bash 3.2 가 본문의 짝 없는 따옴표(project's 등)를 잘못 읽어 문법 오류가 난다. read 로 받는다.
+IFS= read -r -d '' code <<'PYEOF' || true
 import json, os, re, shlex, sys
 root = os.path.realpath(sys.argv[1])
 HOME = os.path.realpath(os.path.expanduser('~'))
@@ -225,7 +226,6 @@ else:
 print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
                                          'permissionDecisionReason': msg}}, ensure_ascii=False))
 PYEOF
-)
 # @MX:ANCHOR [lead-guard] 총괄 세션의 다른 프로젝트 코드 읽기를 막는 판정
 # @MX:SPEC docs/specs/child-sessions.md
 "$py" -I -c "$code" "$ROOT" 2>/dev/null || true
