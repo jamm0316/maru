@@ -102,3 +102,10 @@ t('연결: maru tell·ws list 분기, 앱의 v=3 처리·완료 IPC·미리 불�
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
+t('완료 세션: 렌더러에는 목록째 넘기고(완료 구역이 그린다), 번호·다음·이전 이동에서만 뺀다(소스 점검)', () => {
+  const ws = fs.readFileSync(path.join(APP_DIR, 'main', 'workspaces.js'), 'utf8');
+  const view = ws.slice(ws.indexOf('const wsView = '), ws.indexOf('const wsView = ') + 400);
+  assert.ok(view.includes('L.hierarchyOrder([...wss.values()])') && !/done !== true/.test(view.slice(0, 200)), 'wsView 는 완료 항목을 거르지 않는다');
+  assert.ok(/const visibleWsIds = \(\) => L\.visibleWsIds\(L\.hierarchyOrder\(\[\.\.\.wss\.values\(\)\]\.filter\(\(w\) => w\.done !== true\)\)/.test(ws), '번호에서는 뺀다');
+  assert.ok(/function activateOffset\(d\) \{\n  const order = wsOrder\(\)\.filter\(\(w\) => w\.done !== true\)/.test(ws), '다음·이전 이동에서는 뺀다');
+});

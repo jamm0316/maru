@@ -365,7 +365,7 @@ function derivedState(w, state) {
 }
 const wsView = () => {
   const now = Date.now();
-  return L.hierarchyOrder([...wss.values()].filter((w) => w.done !== true)).map((o) => {
+  return L.hierarchyOrder([...wss.values()]).map((o) => {
     const w = wss.get(o.id); const state = ST.wsState(w); const rec = ST.readAgentState(w);
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
@@ -613,7 +613,7 @@ const curLang = () => (S.profile ? S.profile.lang : L.defaultLang(app.getLocale(
 const tr = (k, p) => I18N.t(curLang(), k, p);
 // ⌘1~9: 왼쪽 패널 순서(작업 공간들, 이어서 보이는 프로젝트 줄). 렌더러의 번호 힌트와 같은 L.numberTargets 를 쓴다.
 const wsCollapsed = () => (S.projUi && Array.isArray(S.projUi.wsCollapsed) ? S.projUi.wsCollapsed : []); // 접어 둔 부모의 고정 id
-const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder([...wss.values()]), wsCollapsed(), S.activeId); // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
+const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder([...wss.values()].filter((w) => w.done !== true)), wsCollapsed(), S.activeId); // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
 const gotoTargets = () => L.numberTargets(visibleWsIds(), L.visibleProjectKeys(proj.view.open, proj.view.collapsed));
 function gotoLabel(n, t) {
   if (!t) return tr('menu.gotoNone', { n });

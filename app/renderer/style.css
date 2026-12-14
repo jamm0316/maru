@@ -2014,7 +2014,7 @@ body>.uw-src{display:none}
 .done-grp-h{height:24px;padding:0 8px 0 18px;font-size:11px;font-weight:600;color:var(--mute)}
 .done-sec-h:hover,.done-grp-h:hover{background:var(--box);color:var(--ink)}
 .done-sec-h:focus-visible,.done-grp-h:focus-visible,.done-row:focus-visible,.done-more:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px}
-.done-chev{flex:none;width:10px;font-size:9px;line-height:1;color:var(--mute);transition:transform .12s}
+.done-chev{flex:none;width:12px;font-size:11px;line-height:1;color:var(--mute);transition:transform .12s}
 .done-sec-h[aria-expanded=true] .done-chev,.done-grp-h[aria-expanded=true] .done-chev{transform:rotate(90deg)}
 .done-n{flex:none;font-size:11px;font-weight:500;color:var(--soft);background:var(--box2);border-radius:8px;padding:0 6px;line-height:16px}
 .done-gl{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
