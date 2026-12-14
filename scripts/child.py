@@ -356,6 +356,37 @@ def clean_text(s):
     return t.strip()
 
 
+# 하위 세션이 답 끝에 다는 일 목록 표지(child R30): `<!-- maru-tasks: [{"task":"…","state":"done|open","note":"…"}] -->` 한 줄.
+# 답의 마지막 줄일 때만 읽고 그 줄을 보고 글에서 뗀다. 모양이 틀리면 목록 없음(None): 앱이 자동 완료 전에 모델 판정으로 대신한다
+TASKS_LINE_RE = re.compile(r"[ \t]*<!--[ \t]*maru-tasks:[ \t]*(.*?)[ \t]*-->[ \t]*")
+TASKS_MAX = 12
+TASK_TEXT_MAX = 80
+
+
+def take_tasks(text):
+    """(표지 줄을 뗀 글, 일 목록 또는 None). 표지는 답의 마지막 비지 않은 줄일 때만 읽는다(옮겨 적은 표지·코드 블록 속 예시를 쓰지 않는다).
+    항목: {"task", "state"(done|open)[, "note"]}. 비밀값은 가린 뒤 80자로 자른다."""
+    lines = text.rstrip().split("\n")
+    m = TASKS_LINE_RE.fullmatch(lines[-1]) if lines else None
+    if not m: return text, None
+    text = "\n".join(lines[:-1]).rstrip()
+    try: arr = json.loads(m.group(1))
+    except ValueError: return text, None
+    if not isinstance(arr, list) or not arr or len(arr) > TASKS_MAX: return text, None
+    red = lambda v: redact_secrets(" ".join(strip_bad(v).split()), T("[비밀값 가림]", "[secret redacted]"))[:TASK_TEXT_MAX].strip()
+    out = []
+    for e in arr:
+        if not isinstance(e, dict): return text, None
+        t, st, n = e.get("task"), e.get("state"), e.get("note", "")
+        if not isinstance(t, str) or st not in ("done", "open") or not isinstance(n, str): return text, None
+        t = red(t); n = red(n)
+        if not t: return text, None
+        d = {"task": t, "state": st}
+        if n: d["note"] = n
+        out.append(d)
+    return text, out
+
+
 # @MX:ANCHOR [child-report-write] 보고 파일을 쓰고 20개만 남긴다
 # @MX:SPEC docs/specs/child-sessions.md
 def cmd_report_write(data, args):
@@ -375,6 +406,7 @@ def cmd_report_write(data, args):
     else:
         tp = o.get("transcript_path")
         text = last_assistant_text(tp if isinstance(tp, str) else "", projects_root)
+    text, tasks = take_tasks(text)
     text = redact_secrets(text, T("[비밀값 가림]", "[secret redacted]"))   # 쓸 때 가린다(읽을 때 한 번 더 가린다)
     surf = last_surface_block(text)   # 자르기 전에 마지막 화면 블록을 따로 담는다(앱이 선택지를 다시 해석한다. 마루의 컨텍스트에는 넣지 않는다)
     if len(surf) > REPORT_SURF_MAX: surf = ""
@@ -394,12 +426,15 @@ def cmd_report_write(data, args):
         if proj: d["project"] = proj
         if name: d["cwd_name"] = name
         if branch: d["branch"] = branch
+        if tasks: d["tasks"] = tasks
         return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     body = build(text)
     if len(body.encode("utf-8")) > REPORT_FILE_MAX and surf:
         surf = ""; body = build(text)   # 넘치면 화면 블록부터 뺀다
     while len(body.encode("utf-8")) > REPORT_FILE_MAX and text:
         text = text[:max(0, len(text) - 100)].rstrip(); body = build(text)
+    if len(body.encode("utf-8")) > REPORT_FILE_MAX and tasks:
+        tasks = None; body = build(text)   # 글을 다 줄여도 넘치면 일 목록을 뺀다(앱이 모델 판정으로 대신한다)
     if len(body.encode("utf-8")) > REPORT_FILE_MAX: return 0
     d = app_dir("reports", parent)
     if not d: return 0

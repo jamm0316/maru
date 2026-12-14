@@ -1323,8 +1323,18 @@ function wakeDue(c) {
 }
 // ---- 자동 완료(R27): 일을 마치고 조용해진 하위 세션을 완료 묶음으로 옮긴다(완료는 되돌릴 수 있다, R19) ----
 const AUTO_DONE_IDLE_MS = 10 * 60 * 1000; // 마지막 보고 뒤 이만큼 아무 입력이 없으면 완료로 본다
-// c: { on, w(작업 공간), state(wsState), report({ at, bg, surf, answered } 최신 보고), ask(그 보고에 답할 질문이 있나), active(지금 보는 작업 공간인가), nowMs }
+// c: { on, w(작업 공간), state(wsState), report({ at, bg, surf, answered, tasks? } 최신 보고), ask(그 보고에 답할 질문이 있나), active(지금 보는 작업 공간인가), nowMs,
+//      judge(보고에 일 목록이 없을 때 모델이 대화를 읽고 만든 목록, R30. 없거나 실패면 null) }
+// 조용함(autoDoneQuiet)에 더해, 그 세션이 맡은 일이 모두 done 이어야 완료다(R30). 목록이 없고 판정도 없으면 완료하지 않는다
 function autoDoneDue(c) {
+  if (!autoDoneQuiet(c)) return false;
+  return tasksAllDone(Array.isArray(c.report.tasks) ? c.report.tasks : c.judge);
+}
+// 일 목록이 1개 이상이고 모두 done 인가(child R30). 목록이 아니거나 비었으면 false(모르면 완료하지 않는다)
+function tasksAllDone(tasks) {
+  return Array.isArray(tasks) && tasks.length > 0 && tasks.every((t) => t && t.state === 'done');
+}
+function autoDoneQuiet(c) {
   if (!c || c.on !== true || c.active === true || !doneAllowed(c.w, c.state) || c.state !== 'idle') return false;
   const w = c.w; const r = c.report;
   if (w.fx || (Array.isArray(w.tellQueue) && w.tellQueue.length > 0)) return false;
@@ -1819,7 +1829,7 @@ const api = {
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
   childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest,
-  parseTellRequest, decideTellRequest, tellRoute, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
+  parseTellRequest, decideTellRequest, tellRoute, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,

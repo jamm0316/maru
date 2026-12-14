@@ -874,8 +874,16 @@ function readReactValid(e) {
   if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}]|\u200d|\ufe0f|\u20e3)+$/u.test(e)) return false;
   return /[\u{1F000}-\u{1FAFF}]|\ufe0f/u.test(e); // ©·®·™·‼ 같은 글 기호(그림 문자 속성이 있어도)는 받지 않는다: 그림 문자 영역이거나 이모지 변형 선택자가 붙어야 한다
 }
+// 하위 세션의 일 목록 표지 줄(child R30, `<!-- maru-tasks: [...] -->`)은 앱이 보고에서만 읽는다. 읽기 화면에는 그리지 않는다
+const READ_TASKS_LINE = /^[ \t]*<!--[ \t]*maru-tasks:.*-->[ \t]*$/;
+function readDropTasks(text) { // 마지막 비지 않은 줄이 표지일 때 그 줄만 뗀다(코드 블록 속 예시·인용은 그대로)
+  if (!text.includes('maru-tasks')) return text;
+  const lines = text.replace(/\s+$/, '').split('\n');
+  return READ_TASKS_LINE.test(lines[lines.length - 1]) ? lines.slice(0, -1).join('\n').replace(/\s+$/, '') : text;
+}
 function readReactOf(text) {
   if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
+  text = readDropTasks(text);
   const lines = text.split('\n');
   let i = 0; while (i < lines.length && !lines[i].trim()) i++;
   let j = lines.length - 1; while (j > i && !lines[j].trim()) j--;
@@ -1818,7 +1826,7 @@ const api = {
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
-  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
+  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
