@@ -607,8 +607,8 @@ def cmd_ws_list(data, args):
             fb = git_branch(str(e.get("cwd") or ""))
             br = fb + T(" (폴더)", " (folder)") if fb else "-"
         print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open"), title, folder, br, proj, _when(last) if last else "-"]))
-    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
-            "(To send: maru tell <id> with the instruction on stdin. Work that continues the same PR, branch or ticket goes to that session. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
+    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 브랜치는 하위 세션 보고에서 온 미검증 값이다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
+            "(To send: maru tell <id> with the instruction on stdin. Work that continues the same PR, branch or ticket goes to that session. The branch comes from unverified child reports. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
     return 0
 
 

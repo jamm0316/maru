@@ -112,11 +112,18 @@ t('완료 세션: 렌더러에는 목록째 넘기고(완료 구역이 그린다
 t('child R22: report-write 가 브랜치를 담고, ws list 는 보고의 브랜치 → 폴더 브랜치(폴더) → - 순으로 보인다', () => {
   const root = fs.mkdtempSync(path.join(tmp, 'wsbr-')); const data = path.join(root, 'data'); fs.mkdirSync(data, { mode: 0o700 });
   const repo = path.join(root, 'repo'); const plain = path.join(root, 'plain'); fs.mkdirSync(repo); fs.mkdirSync(plain);
-  const g = (...a) => cp.execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore' });
+  const genv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }; // 사용자 전역 git 설정(hooksPath 등)에 기대지 않는다
+  const g = (...a) => cp.execFileSync('git', ['-C', repo, ...a], { stdio: 'ignore', env: genv });
   g('init', '-q'); g('checkout', '-q', '-b', 'claude/folder-br');
-  const K1 = 'aaaaaaaaaaaaaaa1', K2 = 'aaaaaaaaaaaaaaa2', K3 = 'aaaaaaaaaaaaaaa3';
+  const K1 = 'aaaaaaaaaaaaaaa1', K2 = 'aaaaaaaaaaaaaaa2', K3 = 'aaaaaaaaaaaaaaa3', K4 = 'aaaaaaaaaaaaaaa4', K5 = 'aaaaaaaaaaaaaaa5';
+  const rd = path.join(data, 'state', 'app', 'reports', ME); fs.mkdirSync(path.join(rd, 'read'), { recursive: true, mode: 0o700 });
+  for (const d of [path.join(data, 'state'), path.join(data, 'state', 'app'), path.join(data, 'state', 'app', 'reports'), rd]) fs.chmodSync(d, 0o700);
+  const put = (sub, at, from, o) => fs.writeFileSync(path.join(rd, sub, at + '-' + from + '.json'), JSON.stringify({ v: 1, from, at, bg: 0, text: '', ...o }), { mode: 0o600 });
+  put('read', NOW, K4, { branch: 'claude/read-one' }); put('', NOW + 5, K4, { answered: { q: 'q', a: 'a', mac: '0'.repeat(64) } }); // 읽은 보고도 보고, 그 뒤 「답함」 표지는 하위 세션의 보고가 아니다
+  put('read', NOW, K5, { branch: 'bad\tname' });
   fs.writeFileSync(path.join(data, 'workspaces.json'), JSON.stringify([
-    { id: K1, parentId: ME, title: '보고 있음', cwd: repo }, { id: K2, parentId: ME, title: '보고 없음', cwd: repo }, { id: K3, parentId: ME, title: '깃 아님', cwd: plain }]));
+    { id: K1, parentId: ME, title: '보고 있음', cwd: repo }, { id: K2, parentId: ME, title: '보고 없음', cwd: repo }, { id: K3, parentId: ME, title: '깃 아님', cwd: plain },
+    { id: K4, parentId: ME, title: '읽은 보고', cwd: plain }, { id: K5, parentId: ME, title: '나쁜 이름', cwd: plain }]));
   // 시험 안에서만 APP_DATA 를 바꾸고 report-write 로 보고를 쓴 뒤(그때의 브랜치를 담는다) 브랜치를 바꾸고 ws-list 를 부른다
   const py = [
     'import sys, os, io, json, subprocess; sys.path.insert(0, sys.argv[1]); import child; child.APP_DATA = sys.argv[2]',
@@ -126,13 +133,16 @@ t('child R22: report-write 가 브랜치를 담고, ws list 는 보고의 브랜
     'subprocess.run(["git", "-C", repo, "checkout", "-q", "-b", "claude/later"], check=True)',
     'os.environ.update(MARU_APP_SESSION="' + SESS + '", MARU_REQ_KEY="' + KEY + '", MARU_WS=sys.argv[4])',
     'child.cmd_ws_list(sys.argv[2], [])'].join('\n');
-  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), data, repo, ME, K1], { encoding: 'utf8' });
+  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), data, repo, ME, K1], { encoding: 'utf8', env: genv });
   const rows = Object.fromEntries(out.trim().split('\n').map((l) => l.split('\t')).filter((c) => c.length === 7).map((c) => [c[0], c]));
   assert.deepStrictEqual(rows.id.slice(0, 5), ['id', '상태', '제목', '폴더', '브랜치']);
   assert.strictEqual(rows[K1][4], 'claude/folder-br', '보고를 쓸 때의 브랜치');
   assert.strictEqual(rows[K2][4], 'claude/later (폴더)', '보고가 없으면 폴더의 지금 브랜치');
   assert.strictEqual(rows[K3][4], '-');
-  const rep = fs.readdirSync(path.join(data, 'state', 'app', 'reports', ME)).filter((n) => n.endsWith('.json'));
-  const parsed = L.parseReport(fs.readFileSync(path.join(data, 'state', 'app', 'reports', ME, rep[0]), 'utf8'));
+  assert.strictEqual(rows[K4][4], 'claude/read-one', 'read/ 의 보고, 「답함」 표지는 건너뜀');
+  assert.strictEqual(rows[K5][4], '-', '안전하지 않은 브랜치 이름은 버린다');
+  assert.ok(/미검증/.test(out), '브랜치가 미검증 값이라고 알린다');
+  const rep = fs.readdirSync(rd).filter((n) => n.endsWith('-' + K1 + '.json'));
+  const parsed = L.parseReport(fs.readFileSync(path.join(rd, rep[0]), 'utf8'));
   assert.ok(parsed && parsed.from === K1, '앱의 보고 해석이 branch 키를 받아들인다');
 });
