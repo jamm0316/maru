@@ -16,7 +16,7 @@
   const SEARCH_DEBOUNCE_MS = 120;
   const SPREAD_DEBOUNCE_MS = 180; // 크기를 바꾸는 동안은 퍼뜨리기를 미루고 마지막 변화 뒤에 한 번만 한다
 
-  function create({ T, $, el, Lib, onClose, lang }) {
+  function create({ T, $, el, Lib, onClose, lang, onEdit }) {
     let items = []; let byId = new Map(); let idxOf = new Map();
     let skipped = 0; let loaded = false; let failed = false; let seq = 0;
     let mode = 'list'; let query = ''; let tag = ''; let selId = null; let open = false;
@@ -259,6 +259,7 @@
       const text = $('mv-edit-in').value.trim();
       if (kind === 'edit' && !text) return;
       const slug = m.slug; editBusy = true; renderEdit();
+      if (kind === 'edit' && typeof onEdit === 'function') onEdit(); // 「말로 고치기」를 썼다(기능 소개가 이를 안다)
       let r = null;
       try { r = kind === 'undo' ? await window.maru.undoMemoryEdit(slug) : await window.maru.editMemory(slug, text); } catch (x) { r = null; }
       editBusy = false;

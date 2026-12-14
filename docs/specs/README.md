@@ -23,6 +23,7 @@
 | 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/tests/*.js` |
 | 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/main/*.js`, `app/preload.js`, `app/updater.js` | `app/tests/*.js` |
 | 처음부터 다시 시작(초기화) | [app-reset.md](app-reset.md) | `app/main/inbox-setup.js`, `app/lib/setup-children.js`, `scripts/lib.sh` | `app/tests/*.js`, `scripts/test-reset.sh` |
+| 사용자 메뉴, MCP 연결 창, 스킬 「수정」 | [user-menu.md](user-menu.md) | `app/renderer/renderer.js`, `app/renderer/renderer-side.js`, `app/main/system.js`, `app/main/inbox-setup.js`, `app/lib/setup-children.js` | `app/tests/*.js` |
 | 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |
 | 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
 | 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
@@ -31,6 +32,7 @@
 | 예약 실행(공고 수집) | [schedules.md](schedules.md) | `scripts/schedule_run.py`, `scripts/schedule_cli.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-schedule.sh`, `app/tests/*.js` |
 | 아침 요약(예약 종류 brief) | [brief.md](brief.md) | `scripts/brief_run.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-brief.sh`, `app/tests/schedules.js` |
 | 사용자 위젯(말로 만드는 위젯) | [widgets.md](widgets.md) | `scripts/widgets.py`, `app/lib/widgets.js`, `app/main/widgets.js`, `app/renderer/renderer-widgets.js`, `widgets/` | `scripts/test-widgets.sh`, `app/tests/widgets.js` |
+| 기능 소개(시점별 사용법 안내) | [tips.md](tips.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 
 ## 명세 한 개의 모양
 

@@ -551,7 +551,7 @@ function decideRestore(entries, ctx) {
 }
 
 // 채우기 거부 사유 -> 문구 키(문구는 i18n.js 의 'fill.<사유>')
-const FILL_REASONS = ['stale', 'no-prompt', 'unsafe-start', 'not-ready', 'no-term', 'inactive', 'invalid', 'shell'];
+const FILL_REASONS = ['stale', 'no-prompt', 'unsafe-start', 'not-ready', 'no-term', 'inactive', 'invalid', 'shell', 'draft', 'busy'];
 function fillNoticeKey(reason) { return 'fill.' + (FILL_REASONS.includes(reason) ? reason : 'invalid'); }
 
 // pty 에 써 넣을 문장 정리: 개행·\r·제어문자·보이지 않는 문자 제거

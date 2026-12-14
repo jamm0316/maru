@@ -1022,7 +1022,7 @@
     $('growth-next').textContent = T('growth.next', { n: p.level.toNext });
     $('bar').style.width = lvPct + '%';
     const lab = T('mem.open.aria') + ' · ' + lvText; $('mem-open').setAttribute('aria-label', lab); $('mem-open').title = lab;
-    wgRefresh();
+    wgRefresh(); tipsEval(); // 위젯을 다시 그리고, 기능 소개는 패널 값이 바뀔 때마다 띄울 소개가 있는지 본다(고르는 일은 main)
     const cta = Lib.updCtaView(!$('upgrade-btn').hidden, p.updateAvailable === true, updOpen && updAnchor === 'top');
     $('upgrade-btn').hidden = !cta.show;
     if (cta.announce) $('upd-live').textContent = T('upd.cta.live');
@@ -1030,7 +1030,6 @@
     $('user-chip').setAttribute('aria-label', T(updNotice ? 'user.chip.aria.notice' : 'user.chip.aria'));
 
     renderParty();
-
     // 일정(opt-in, 읽기 전용): 오늘 → 내일
     const cg = $('cal-group'); cg.replaceChildren();
     const evs = Array.isArray(p.calendar) ? p.calendar : [];
@@ -1152,7 +1151,7 @@
     // 위험 신호·내장 이름 충돌이 있으면 설치 버튼을 주된 색으로 두지 않는다
     if (a.kind === 'squad') btn('install', a.state === 'risk' || a.builtin ? '' : 'primary', () => inboxInstall(a.slug, a.digest), a.state === 'invalid' || a.state === 'unknown' || !a.digest);
     else if (a.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(a.slug, a.digest), a.state !== 'ok' || !a.digest); // 설치 전에 출처 허가를 확인 창에서 받는다(main)
-    else btn('request', 'primary', () => inboxRequestSkill(a.slug), a.invalid);
+    else { btn('request', 'primary', () => inboxRequestSkill(a.slug), a.invalid); btn('revise', '', () => openInboxDetail('skill', a.slug, true), a.invalid); }
     btn('reject', 'ghost', () => (a.kind === 'widget' ? widgetRejectRun(a.slug) : inboxReject(a.kind, a.slug)));
     row.append(acts);
     return row;
@@ -1216,8 +1215,8 @@
   const inboxRequestSkill = (slug) => inboxRun(() => window.maru.inboxRequestSkill(activeId || '', slug), (r) => T(r && r.held === true ? 'inbox.ok.request.held' : 'inbox.ok.request'), slug);
 
   // 상세(읽기 전용): 터미널 자리에 보인다. 본문은 <pre> 에 textContent 로만.
-  async function openInboxDetail(kind, slug) {
-    detailMode = 'inbox'; detailOpen = true; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;
+  async function openInboxDetail(kind, slug, withRevise) {
+    reviseOpen = withRevise === true; reviseDraft = ''; histSel = 0; histKey = ''; histDiff = null; detailMode = 'inbox'; detailOpen = true; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;
     inboxDet = { kind, slug, loading: true }; const my = ++inboxDetSeq;
     renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = false; $('day-view').hidden = true; if (memView) memView.hide();
     $('id-note').textContent = '';
@@ -1241,6 +1240,7 @@
     const ib = lastPanels && lastPanels.inbox; if (!ib || !inboxDet || inboxDet.loading) return;
     const row = ib.approvals.find((a) => a.kind === inboxDet.kind && a.slug === inboxDet.slug);
     if (!row) { closeDetail(true); return; }
+    if (inboxDet.kind === 'skill' && row.sig && inboxDet.sig !== undefined && row.sig !== inboxDet.sig && !inboxReloading) { inboxReloading = true; try { await reloadInboxDetail(); } finally { inboxReloading = false; } return; } // 스킬 파일이 바뀌었다(수정 결과): 새 내용과 차이를 다시 받는다
     const shown = inboxDet.kind === 'widget' ? inboxDet.digest : inboxDet.check && inboxDet.check.digest; if (row.digest && shown !== undefined && shown !== row.digest && !inboxReloading) { inboxReloading = true; try { await reloadInboxDetail(); } finally { inboxReloading = false; } }
   }
   function renderInboxDetail(focusTitle) {
@@ -1256,7 +1256,7 @@
     const btn = (k, cls, fn, disabled) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), T('inbox.act.' + k)); b.type = 'button'; b.dataset.k = k; b.disabled = !!disabled; b.addEventListener('click', fn); acts.append(b); };
     if (d.kind === 'squad') btn('install', cs === 'risk' || (d.check && d.check.existsBuiltin) ? '' : 'primary', () => inboxInstall(d.slug, d.check ? d.check.digest : ''), !d.check || cs === 'invalid' || cs === 'unknown' || !d.check.digest);
     else if (d.kind === 'widget') btn('install', 'primary', () => widgetInstallRun(d.slug, d.digest), !!d.loading || d.state !== 'ok' || !d.digest);
-    else btn('request', 'primary', () => inboxRequestSkill(d.slug), !!(row && row.invalid));
+    else { btn('request', 'primary', () => inboxRequestSkill(d.slug), !!(row && row.invalid)); btn('revise', reviseOpen ? 'on' : '', () => { reviseOpen = !reviseOpen; renderInboxDetail(false); if (reviseOpen) { const t = $('rv-text'); if (t) t.focus(); } }, !!(row && row.invalid) || !!d.loading); }
     btn('reject', 'ghost', () => (d.kind === 'widget' ? widgetRejectRun(d.slug) : inboxReject(d.kind, d.slug)), !!d.loading);
     const body = $('id-body'); body.replaceChildren();
     if (!d.loading && d.kind === 'widget') { renderWidgetDetail(d, body); } else if (!d.loading) {
@@ -1274,6 +1274,7 @@
         }
       }
       if (row && row.invalid) body.append(el('div', 'pd-note', T('inbox.invalid.skill')));
+      if (d.kind === 'skill' && !(row && row.invalid)) renderSkillExtras(d, body);
       for (const s of d.sections) {
         body.append(el('h3', 'pd-h', s.name));
         if (s.text) { const pre = el('pre', 'id-pre', s.text); pre.tabIndex = 0; body.append(pre); }
@@ -1824,7 +1825,6 @@
       }
     } catch (e) { /* 다음 주기에 재시도 */ }
   }
-
 
   // ---- 만든 파일 목록(오른쪽 패널)과 파일 미리보기 칸(app-shell R18) ----
   // 목록의 출처는 훅 기록(main 의 files:list) 하나다. 렌더러는 작업 공간 id 와 토큰만 보내고, 글은 모두 textContent 로 그린다.

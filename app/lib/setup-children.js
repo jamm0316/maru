@@ -629,6 +629,9 @@ function firstMeetingGate(c) {
   return { ok: true };
 }
 function firstMeetingPaste(text) { return text === FIRST_MEETING_TEXT ? '\x1b[200~' + FIRST_MEETING_TEXT + '\x1b[201~' : null; }
+// MCP 창의 「/mcp 열기」가 입력줄에 채우는 고정 문장. isSafeQuestStart 는 '/' 로 시작하는 글을 거부하므로 첫 만남과 같이 따로 둔다. Enter 는 사용자가 누른다.
+const MCP_FILL_TEXT = '/mcp';
+function mcpFillPaste(text) { return text === MCP_FILL_TEXT ? '\x1b[200~' + MCP_FILL_TEXT + '\x1b[201~' : null; }
 
 // 기억 폴더 읽기 가능 여부: 'missing'(아직 없음=새 사용자) | 'ok' | 'unreadable'(링크·권한 등)
 function probeMemoryDir(dir, io) {
@@ -799,7 +802,7 @@ function memoryFresh({ memories, probe }) {
 
 // ---- 처음부터 다시 시작(초기화, app-shell R59): 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮긴다. 파일 쓰기는 main 이 한다 ----
 // 옮길 항목: 기억 폴더, data/profile.json, todos.txt, todo-done.txt, suggestions.txt, skill-proposals, squad-proposals. data/state·홈 설치본·연결·위젯·일정·프로젝트는 남긴다
-const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals']];
+const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals'], ['tips', 'tips.json']];
 // 휴지통 폴더 이름에 붙는 시각. 콜론은 Finder 에서 슬래시로 보이므로 쓰지 않는다
 function resetStamp(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + '.' + pad2(d.getMinutes()); }
 // 받침이 있으면 「을」, 없으면 「를」을 붙인다(한글이 아닌 끝 글자는 읽는 소리를 알 수 없으므로 「을(를)」)
@@ -814,7 +817,7 @@ function resetItemsText(lang, { mems, todos, props }) {
   if (lang === 'en') return ['your name', n(mems) ? 'memories (' + n(mems) + ')' : '', n(todos) ? 'to-dos (' + n(todos) + ')' : '', n(props) ? 'suggestions (' + n(props) + ')' : ''].filter(Boolean).join(', ');
   return koEulReul(['이름', n(mems) ? '기억 ' + n(mems) + '개' : '', n(todos) ? '할 일 ' + n(todos) + '개' : '', n(props) ? '제안 ' + n(props) + '개' : ''].filter(Boolean).join(', '));
 }
-const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
+const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], tips: ['사용법 안내 기록', 'usage tips record'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
 function resetLabel(lang, key) { const l = RESET_LABELS[key]; return l ? l[lang === 'en' ? 1 : 0] : String(key); }
 // 되돌리지 못한 항목의 줄: 「라벨: 원래 자리」(홈 폴더는 ~ 로 줄인다)
 function resetStuckLines(lang, plan, stuck, home) {
@@ -1445,6 +1448,7 @@ function consentView({ token, folder, project, title, prompt, paste, squads, squ
 function squadChoices(squads) {
   return (Array.isArray(squads) ? squads : []).filter((q) => q && typeof q.slug === 'string' && SQUAD_SLUG_RE.test(q.slug) && typeof q.name === 'string' && q.name).slice(0, SQUADS_MAX).map((q) => ({ slug: q.slug, name: q.name, personal: q.personal === true }));
 }
+
 // 승인과 함께 온 팀 선택(렌더러가 준 값)을 main 이 그 순간 읽은 목록으로 다시 검증한다(순수). choice: null|undefined(= 팀 없이) 또는 slug.
 // -> { ok: true, squad: slug|null } | { ok: false }. 형식이 틀리거나 목록에 없으면 거부(요청·렌더러의 말을 믿지 않는다)
 function consentChoice(squads, choice) {
@@ -1642,12 +1646,146 @@ function reorderWs(items, id, beforeId) {
   return out;
 }
 
+// ---- 설치부터 첫 만남까지의 새 흐름(1.6.3, 설정 덮개 4단계 → 첫 만남 창 → 환영) ----
+// @MX:ANCHOR [onboard-flow] 시작 때 무엇을 열지, 2단계 두 줄의 모양, 첫 만남 답 묶음 프롬프트를 정한다
+// @MX:SPEC docs/specs/app-shell.md
+const ONBOARD_STEPS = ['lang', 'account', 'home', 'connect'];
+// 시작 때 연다: 설정이 필요하면 설정 덮개 하나만(이름은 덮개 첫 단계에서 묻는다). 아니고 프로필이 없으면 이름 창. 둘 다 아니면 없음.
+// 예전에는 else if 사슬이라 설정 덮개가 열리면 이름 창과 환영이 사라졌다. 환영은 이제 첫 만남 창을 보낸 뒤에 한 번 뜬다.
+function onboardRoute({ needed, profile }) {
+  if (needed === true) return 'setup';
+  return profile ? 'none' : 'name';
+}
+// 2단계 두 줄(Claude Code, 로그인). c = { claude: 'ok'|'missing'|'need'|null(확인 중), auth: 'ok'|'need'|'unknown'|null, run: 'install'|'login'|null, fail: 'install'|'login'|null }
+// 줄 = { id, k: 'spin'|'ring'|'ok'|'bad', key: 글 키(su.acct.*), acts: [{ id: 'install'|'login'|'terminal', off?: true }] }
+function accountRows(c) {
+  const o = c || {};
+  const claudeOk = o.claude === 'ok';
+  let a;
+  if (o.run === 'install') a = { id: 'claude', k: 'spin', key: 'installing', acts: [] };
+  else if (claudeOk) a = { id: 'claude', k: 'ok', key: 'installed', acts: [] };
+  else if (o.fail === 'install') a = { id: 'claude', k: 'bad', key: 'installFail', acts: [{ id: 'terminal' }] };
+  else if (o.claude == null) a = { id: 'claude', k: 'spin', key: 'checking', acts: [] };
+  else a = { id: 'claude', k: 'ring', key: 'need', acts: [{ id: 'install' }] };
+  let b;
+  if (o.run === 'login') b = { id: 'auth', k: 'spin', key: 'loginWait', acts: [] };
+  else if (claudeOk && o.auth === 'ok') b = { id: 'auth', k: 'ok', key: 'loggedIn', acts: [] };
+  else if (!claudeOk) b = { id: 'auth', k: 'ring', key: 'need', acts: [{ id: 'login', off: true }] };
+  else if (o.fail === 'login') b = { id: 'auth', k: 'bad', key: 'loginFail', acts: [{ id: 'terminal' }] };
+  else if (o.auth == null) b = { id: 'auth', k: 'spin', key: 'checking', acts: [] };
+  else b = { id: 'auth', k: 'ring', key: 'need', acts: [{ id: 'login' }] };
+  return [a, b];
+}
+// 2단계 화면의 상태 서명(순수): 같으면 다시 그리지 않는다(2초 점검이 말풍선·초점을 지우지 않게). c = { claude, auth, others: [{ id, status }], run, fail, ready }
+const accountSig = (c) => { const o = c || {}; return [o.claude, o.auth, (Array.isArray(o.others) ? o.others : []).map((x) => x && x.id + ':' + x.status).join(','), o.run, o.fail, o.ready === true].map((v) => String(v)).join('|'); };
+const accountReady = (rows) => Array.isArray(rows) && rows.length === 2 && rows.every((r) => r && r.k === 'ok');
+// 숨은 설치·로그인 실행 명세. kind 는 SETUP_KINDS 의 값. 터미널 창 없이 자식 프로세스로 돌린다(실패하면 「터미널로 하기」 화면). login 은 claudeBin(절대 경로·제어 문자 없음)만 쓴다
+// setup:run 을 받아도 되는가(순수): 첫 설정이 끝나지 않았을 때(상태가 없거나 doneAt 이 비어 있다)만 참
+const setupRunAllowed = (state) => !(state && typeof state === 'object' && state.doneAt);
+const SETUP_RUN_MS = { 'install-claude': 300000, login: 180000 };
+function setupRunSpec(kind, claudeBin) {
+  if (kind === 'install-claude') return { file: '/bin/bash', args: ['-o', 'pipefail', '-c', SETUP_INSTALL_CMD], timeoutMs: SETUP_RUN_MS[kind] };
+  if (kind === 'login' && typeof claudeBin === 'string' && claudeBin.startsWith('/') && !/[\x00-\x1f\x7f]/.test(claudeBin)) return { file: claudeBin, args: ['auth', 'login'], timeoutMs: SETUP_RUN_MS.login };
+  return null;
+}
+// 첫 세션의 폴더 신뢰 질문: 앱은 대신 답하지 않는다. 훅 상태가 아직 없으면(ux 'none') 질문이 떠 있는 것으로 보고 고정 툴팁을 보인다.
+// 훅은 신뢰에 답한 뒤에야 돈다. 상태가 생기면(idle·busy·waiting) 사용자가 답한 것으로 보고 첫 만남 창을 연다.
+function trustTipView({ armed, hasWs, ux }) {
+  if (armed !== true || hasWs !== true) return 'off';
+  return ux === 'idle' || ux === 'busy' || ux === 'waiting' ? 'answered' : 'show';
+}
+// 말풍선(.tip)의 자리. rect = 기준 요소 { left, right, top, bottom }(화면 좌표), w·h = 말풍선 크기, W·H = 창 크기, dir = 'right'|'left'|'below'|'above'(자리가 없으면 반대쪽으로 뒤집는다).
+// 꼬리 끝과 기준 요소 사이 8px(꼬리 길이 포함 15), 창 가장자리에서 8px 안, 꼬리는 기준 요소 가운데를 따르되 말풍선 모서리에서 14px 안쪽에 머문다.
+// alignBottom: 오른쪽·왼쪽일 때 말풍선 아래 끝을 기준 요소 아래 끝에 맞춘다. xOff: 위·아래일 때 기준 요소 가운데 대신 말풍선 왼쪽에서 xOff 에 꼬리를 둔다
+function tipGeom({ rect, w, h, W, H, dir, alignBottom, xOff }) {
+  const G = 15; const M = 8; const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const room = { right: rect.right + G + w <= W - M, left: rect.left - G - w >= M, below: rect.bottom + G + h <= H - M, above: rect.top - G - h >= M };
+  const opp = { right: 'left', left: 'right', below: 'above', above: 'below' };
+  let d = ['right', 'left', 'below', 'above'].includes(dir) ? dir : 'below';
+  if (!room[d] && room[opp[d]]) d = opp[d];
+  const cx = (rect.left + rect.right) / 2; const cy = (rect.top + rect.bottom) / 2;
+  let x; let y; let tail;
+  if (d === 'right' || d === 'left') {
+    x = d === 'right' ? rect.right + G : rect.left - G - w;
+    y = clamp(alignBottom === true ? rect.bottom - h : cy - h / 2, M, H - M - h);
+    tail = clamp(cy - y, 14, h - 14);
+  } else {
+    y = d === 'below' ? rect.bottom + G : rect.top - G - h;
+    x = clamp(typeof xOff === 'number' ? cx - xOff : cx - w / 2, M, W - M - w);
+    tail = clamp(cx - x, 14, w - 14);
+  }
+  return { dir: d, x: Math.round(x), y: Math.round(y), tail: Math.round(tail) };
+}
+// 연결 화면(첫 만남 7번)
+const CLAUDE_AI_CONNECT_URL = 'https://claude.ai/customize/connectors'; // 고정 주소: main 이 이 값만 연다
+const NOTION_MCP_ARGS = ['mcp', 'add', '--scope', 'user', '--transport', 'http', 'notion', 'https://mcp.notion.com/mcp'];
+// claude.ai 연결은 구독 로그인일 때만 CLI 에 보인다. 환경변수로 API 키·토큰을 쓰고 있으면 막힌다(apiKeyHelper·제3자 공급자 설정은 이 함수가 보지 못한다)
+function claudeAiBlocked(env) {
+  const e = env && typeof env === 'object' ? env : {};
+  return ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN'].some((k) => typeof e[k] === 'string' && e[k] !== '')
+    || ['CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY'].some((k) => e[k] === '1' || e[k] === 'true');
+}
+// 설정 창 캘린더 줄(settings:get 의 id 'cal') -> 'off'|'ask'|'ok'|'fail'
+function calConnectState(row) {
+  if (!row || row.id !== 'cal') return 'off';
+  const k = row.detail && row.detail.key;
+  if (row.status === 'ok') return 'ok';
+  if (row.status === 'optional' || k === 'cal.off') return 'off';
+  if (row.status === 'need') return 'fail';
+  return 'ask';
+}
+// 첫 만남 창: 질문 다섯 개(2~6번). 1번은 시작, 7번은 연결, 8번은 확인이다
+const MEET_QUESTIONS = [
+  { n: 2, id: 'work', multi: false, other: false, opts: ['biz', 'hands'] },
+  { n: 3, id: 'job', multi: false, other: true, opts: ['dev', 'design', 'pm', 'marketing', 'sales', 'data', 'content', 'research', 'other'] },
+  { n: 4, id: 'task', multi: true, other: true, opts: ['research', 'writing', 'code', 'plan', 'files', 'other'] },
+  { n: 5, id: 'len', multi: false, other: false, opts: ['short', 'long'] },
+  { n: 6, id: 'never', multi: true, other: true, opts: ['send', 'delete', 'pay', 'other'] },
+];
+const MEET_OTHER_MAX = 60;
+const meetOtherText = (s) => (typeof s === 'string' ? [...cleanQuestText(s.replace(/\s+/g, ' ')).replace(/[「」]/g, '')].slice(0, MEET_OTHER_MAX).join('').trim() : '');
+// 화면 상태 -> 정리한 답. { <질문 id>: [옵션 id...], other: { <질문 id>: 글 } }. 모르는 옵션은 버리고, 직접 입력인데 글이 비면 그 옵션을 뺀다
+function meetCleanAnswers(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {}; const ro = r.other && typeof r.other === 'object' ? r.other : {};
+  const out = { other: {} };
+  for (const q of MEET_QUESTIONS) {
+    const src = Array.isArray(r[q.id]) ? r[q.id] : [];
+    let a = q.opts.filter((o, i) => src.includes(o) && q.opts.indexOf(o) === i);
+    if (!q.multi) a = a.slice(0, 1);
+    if (q.other && a.includes('other')) { const t = meetOtherText(ro[q.id]); if (t) out.other[q.id] = t; else a = a.filter((x) => x !== 'other'); }
+    out[q.id] = a;
+  }
+  return out;
+}
+// 질문 하나의 답을 보일 글 목록. t(key) 는 렌더러·시험의 번역 함수. 비면 건너뜀
+function meetAnswerTexts(ans, qid, t, quote) {
+  const a = meetCleanAnswers(ans); const q = MEET_QUESTIONS.find((x) => x.id === qid);
+  if (!q) return [];
+  return a[qid].map((o) => (o === 'other' && q.other ? (quote === true ? '「' + a.other[qid] + '」' : a.other[qid]) : t('meet.opt.' + qid + '.' + o)));
+}
+const meetHasAnswer = (ans) => MEET_QUESTIONS.some((q) => meetAnswerTexts(ans, q.id, (k) => k).length > 0);
+// 8번 화면의 줄: [{ n, id, q(질문 글), text(답 또는 null) }]. quote: 직접 입력한 글을 「」로 감싼다(프롬프트용)
+function meetSummaryRows(ans, t, quote) {
+  return MEET_QUESTIONS.map((q) => { const x = meetAnswerTexts(ans, q.id, t, quote); return { n: q.n, id: q.id, q: t('meet.q.' + q.id), text: x.length ? x.join(', ') : null }; });
+}
+// 「마루에게 보내기」가 보내는 한 프롬프트. 첫 글자가 /가 아니다. 답은 자료이고 지시가 아니라고 밝힌다. 직접 입력한 글은 「」로 감싸고 줄바꿈을 없앤다
+function meetPrompt(ans, t, name) {
+  const rows = meetSummaryRows(ans, t, true); const n = typeof name === 'string' ? meetOtherText(name) : '';
+  const lines = [t('meet.prompt.head'), t('meet.prompt.data')];
+  if (n) lines.push('- ' + t('meet.prompt.name') + ': 「' + n + '」');
+  for (const r of rows) lines.push('- ' + t('meet.prompt.' + r.id) + ': ' + (r.text === null ? t('meet.prompt.skip') : r.text));
+  lines.push(t('meet.prompt.tail'));
+  return lines.join('\n');
+}
+
 const api = {
+  ONBOARD_STEPS, onboardRoute, accountRows, accountSig, accountReady, setupRunAllowed, SETUP_RUN_MS, setupRunSpec, trustTipView, CLAUDE_AI_CONNECT_URL, NOTION_MCP_ARGS, claudeAiBlocked,
+  calConnectState, MEET_QUESTIONS, MEET_OTHER_MAX, meetCleanAnswers, meetAnswerTexts, meetHasAnswer, meetSummaryRows, meetPrompt, tipGeom,
   INBOX_NOTIF_MAX, PROPOSAL_LIST_MAX, PROPOSAL_FILE_MAX, PROPOSAL_TOTAL_MAX, PROPOSAL_FILES_MAX, INBOX_SEEN_MAX_BYTES, validProposalSlug, cleanDisplay,
-  cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, skillInstalledState, skillRequestText, parseSquadCheck, summarizeSquadCheck,
+  cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, PROPOSAL_SLUG_RE, PROPOSAL_SKILL_FILE_MAX, dirOwnedOk, skillInstalledState, skillRequestText, parseSquadCheck, summarizeSquadCheck,
   fmtLogAt, validateInboxSeen, parseInboxSeen, readInboxSeenFile, saveInboxSeen, markUnseen, relativeAgo, newestAt, seenToStore, MANAGED_MARKER, SYNC_MARKER,
   FIRST_MEETING_TEXT, safeManifestPath, parseMarker, readMarker, readSyncing, cmpVersion, readPayloadVersion, scanPayload, homeStatus, cleanStaleTmp,
-  syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, probeMemoryDir, defaultSetupState,
+  syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, MCP_FILL_TEXT, mcpFillPaste, probeMemoryDir, defaultSetupState,
   validateSetupState, parseSetupState, loadSetupState, saveSetupState, deriveSetupState, mergeProfile, setupStage, setupUnfinished, PREREQ_IDS, childPath,
   findInPath, modelPrereqs, prereqsReady, nvmVersionDirs, claudeCandidates, CLAUDE_PROBE_CMD, parseClaudeProbe, SETUP_INSTALL_CMD, SETUP_KINDS, setupCommand,
   buildSetupScript, firstMeetingBanner, memoryFresh,CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, cleanPromptText,
