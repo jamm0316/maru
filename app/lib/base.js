@@ -122,11 +122,13 @@ function talkLine(line) {
   return { role, at, text: lost ? '' : text, cut, lost };
 }
 
-// 작업 공간 띠의 강아지 중 사용자가 고를 수 있는 종류(골든은 메인 전용이라 고를 수 없다). 저장(workspacesToSave)·복원·화면이 같은 목록을 쓴다
-const DOG_SUB = ['poodle', 'maltese', 'corgi', 'beagle'];
+// 작업 공간 띠의 강아지 중 사용자가 고를 수 있는 종류. 저장(workspacesToSave)·복원·화면이 같은 목록을 쓴다. 골든(리트리버)은 고르지 않은 마루 작업 공간의 기본값이기도 하다
+// DOG_HASH 는 고른 종류가 없는 작업 공간의 id 계산용(예전 넷 그대로 둬서 이미 있는 작업 공간의 강아지가 바뀌지 않게 한다)
+const DOG_HASH = ['poodle', 'maltese', 'corgi', 'beagle'];
+const DOG_SUB = [...DOG_HASH, 'golden'];
 const validBreed = (b) => typeof b === 'string' && DOG_SUB.includes(b);
 const api = {
-  DOG_SUB, validBreed,
+  DOG_SUB, DOG_HASH, validBreed,
   validTranscriptPath, SQUAD_SLUG_RE, isPlainObject, writeTextAtomic, workspaceDirOk, PROJ_KEY_RE, isProjectKey, projectSlug, LOG_AT_RE, logAtMs,
   plausibleLogAt, hierarchyOrder, READ_SEND_MAX, readPasteNorm, readPasteJoin, talkLine, BAD_SRC, BAD_CHARS, BAD_CHARS_G,
 };

@@ -864,29 +864,6 @@
   }
   let readPrevShown = false; let readPrevBusy = false; let readPrevErr = ''; let readPrevErrId = ''; let readPrevHoldUntil = 0; let readPrevHoldId = ''; // 빈 화면의 「이전 대화 다시 열기」: 지금 그려진 상태, 여는 중, 실패 문구 키
   const readPrevClear = () => { const w = wsList.find((x) => x.id === readCurId); return !!w && w.prevClear === true && readCurId === activeId; };
-  async function readPrevOpen() {
-    if (readPrevBusy || modalOpen()) return;
-    const id = readCurId; if (!id || id !== activeId) return;
-    readPrevBusy = true; readPrevErr = ''; readPrevErrId = id; readRender();
-    let res = null; try { res = await window.maru.resumePrevious(id); } catch (x) { res = null; }
-    readPrevBusy = false;
-    if (res && res.ok === true) { readPrevHoldUntil = Date.now() + 3000; readPrevHoldId = id; setTimeout(() => { if (readCurId === id) readRender(); }, 3100); } // 이전 대화가 실릴 때까지 평소 빈 화면 문구로 바뀌지 않게 잠깐 붙든다
-    if (!(res && res.ok === true) && !(res && res.reason === 'cancel')) readPrevErr = res && (res.reason === 'no-transcript' || res.reason === 'no-folder') ? 'gone' : 'fail';
-    if (readCurId === id) readRender();
-  }
-  let readPrevSig = ''; // 시작 화면 안의 「대화를 비웠습니다 · 이전 대화 다시 열기」 줄. 바뀔 때만 다시 만든다(초점이 매초 날아가지 않게)
-  function readPrevSync() {
-    const box = $('read-start-prev'); const hold = Date.now() < readPrevHoldUntil && readCurId === readPrevHoldId; const on = startShown && readLoaded && !readItems.length && (readPrevClear() || hold);
-    readPrevShown = readPrevClear() && readLoaded && !readItems.length;
-    const err = on && readPrevErr && readPrevErrId === readCurId ? readPrevErr : '';
-    const sig = on ? [lang, readCurId, readPrevBusy || hold, err].join('|') : '';
-    if (sig === readPrevSig) return;
-    const refocus = box.contains(document.activeElement); readPrevSig = sig; box.replaceChildren(); box.hidden = !on; if (!on) return;
-    const pb = el('button', 'read-start-prev-b', '↩ ' + T('read.prev.open')); pb.type = 'button'; if (readPrevBusy || hold) pb.setAttribute('aria-disabled', 'true'); pb.addEventListener('click', () => { if (!hold) readPrevOpen(); }); // disabled 대신 aria-disabled: 키보드 초점을 잃지 않는다(readPrevOpen 이 여는 중에는 다시 열지 않는다)
-    box.append(el('span', '', T('read.cleared')), pb);
-    if (err) { const pe = el('p', 'read-prev-err', T('read.prev.' + err)); pe.setAttribute('role', 'alert'); box.append(pe); }
-    if (refocus) pb.focus(); // 다시 만든 단추로 초점을 옮긴다
-  }
   // ---- 새 시작 화면(reading-view R51): 대화 0개일 때 읽기 입력창을 가운데로 모으고 예시를 보인다. 입력창은 그대로 쓴다 ----
   let startShown = false; let startOffNow = false; let startMeetShow = false; let startExSig = ''; const startSent = new Map(); const startSentHas = (id) => startSent.has(id) && Date.now() - startSent.get(id) < 15000; // 첫 글을 보낸 시각. 15초 안에 기록이 안 오면(기록에 안 남는 명령 등) 다시 시작 화면
   const startSet = (n, v) => { if (n.textContent !== v) n.textContent = v; };
@@ -899,7 +876,7 @@
     if (on) startFill();
     if (on === startShown) return;
     startShown = on; readEl.classList.toggle('start', on); $('read-start').hidden = !on; if (!on) { $('read-start-ex').hidden = true; $('read-start-mini').hidden = true; startExSig = ''; } // 켜진 동안의 예시 칸·작은 칩 줄은 startFill 이 정한다
-    if (on) { try { window.MaruDogSprites.paint($('read-start-dog').getContext('2d'), 'golden', 'wag0', dogColorOf); } catch (x) { /* 그림만 건너뛴다 */ } }
+    if (on) sdogStart(); else sdogStop();
     readFitTa(); meetBannerSync(); if (typeof wgPass === 'function') wgPass();
     if (readLoaded && !readItems.length && (readPrevClear() || hold)) queueMicrotask(readRender); // readRender 밖에서 바뀌었을 때도 다시 열기 줄과 빈 화면 안내를 맞춘다
   }
