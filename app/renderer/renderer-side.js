@@ -355,6 +355,7 @@
       const dsv = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); dsv.setAttribute('viewBox', '0 0 24 24'); dsv.setAttribute('focusable', 'false');
       const dus = document.createElementNS('http://www.w3.org/2000/svg', 'use'); dus.setAttribute('href', '#dog-' + Lib.dogBreed(w)); dg.dataset.breed = Lib.dogBreed(w);
       dsv.append(dus); dg.append(dsv); dw.append(dg);
+      if (sbk === 'busy') { const rg = el('span', 'ring'); rg.setAttribute('aria-hidden', 'true'); dw.append(rg); } // 작업 중: 얼굴 둘레를 도는 보라 빛줄기(움직임 줄이기에서는 숨기고 모서리 배지를 쓴다)
       const sb = el('span', 'sb ' + sbk); sb.setAttribute('aria-hidden', 'true'); dw.append(sb);
       if (w.noask === true) { const nk = el('span', 'na'); nk.setAttribute('aria-hidden', 'true'); dw.append(nk); } // 아이콘 왼쪽 위 작은 표지(--warn)
       if (!editing && lastOf.has(w.id)) wsFoldAttach(row, main, w, wsList.filter((x) => x.parentId === w.id).length); // 하위가 있는 부모: 접기 단추(aria-expanded 는 단추에 둔다). main 은 아직 row 에 붙기 전이라 단추가 앞에 놓인다
