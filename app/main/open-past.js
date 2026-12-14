@@ -451,6 +451,12 @@ ipcMain.on('read:on', (e, id, on) => {
   w.readOn = on;
   if (changed) ASK.askPoll(); // 읽기 화면을 끄면 askon 을 바로 지운다
 });
+// 읽기 화면 입력창에 글이나 첨부가 있는지(렌더러 -> main): 불리언만 받는다. 자동 압축이 쓰던 글을 덮지 않도록 w.readTaDraft 에 둔다(R46)
+ipcMain.on('read:ta-draft', (e, id, on) => {
+  const w = SYS.wsFrom(e, id);
+  if (!w || typeof on !== 'boolean') return;
+  w.readTaDraft = on;
+});
 // 질문 카드의 답 보내기 / 터미널에서 답하기. 렌더러는 번호만 보낸다(label 글자는 쓰지 않는다): main 이 자기가 읽은 요청에서 label 을 찾아 값을 만든다.
 // 순서: 보낸 창·작업 공간 -> 활성 -> 네이티브 창 없음 -> 지금 살아 있는 요청과 askId 일치 -> 시간 -> (answer) 번호·직접 입력 검증과 값 만들기 -> 세션 id·요청 파일이 아직 같은지 다시 확인 -> 답 파일 쓰기(임시 + rename, 모드 600) -> askId 닫기. 같은 요청에는 두 번 쓰지 않는다
 // @MX:ANCHOR [ask-answer-ipc] 카드의 답을 받아 검증하고 서명해 쓴다

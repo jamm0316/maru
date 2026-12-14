@@ -839,7 +839,7 @@ t('inbox: 정적 검사 — IPC 송신자 검사·고정 argv·slug 재검증·t
   assert.ok(/-I', script, \.\.\.args\]/.test(sec) && /timeout: 8000, maxBuffer: 128 \* 1024/.test(sec) && !/shell:|execSync|(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?exec\(.*`/.test(sec)); // 고정 argv·셸 없음·python -I·시간·출력 상한
   assert.ok(/squadsQueue = p\.then/.test(sec)); // 한 번에 하나
   assert.ok(/const currentApproval = \(kind, slug\) =>[\s\S]*L\.validProposalSlug\(kind, slug\)[\s\S]*L\.listProposals/.test(sec)); // 형식 검사 + main 의 현재 목록과 대조
-  assert.strictEqual((sec.match(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\(/g) || []).length, 3); // 설치·거절·설치 요청 각각 네이티브 확인
+  assert.strictEqual((sec.match(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\(/g) || []).length, 4); // 설치·거절·설치 요청·이전 판으로 되돌리기 각각 네이티브 확인
   assert.ok(/'--expect-digest', c\.digest/.test(sec) && !/--replace|--ack-warnings/.test(sec.replace(/\/\/.*$/gm, ''))); // 앱은 덮어쓰기·경고 승인을 쓰지 않는다
   assert.ok(/c\.risks\.length\) return \{ ok: false, reason: 'risky'/.test(sec) && /c\.existsPersonal\) return \{ ok: false, reason: 'exists'/.test(sec));
   assert.ok(!/\.claude|skills'\)|copyFile|cpSync/.test(sec.replace(/\/\/.*$/gm, '')), '앱이 스킬 폴더에 쓰지 않는다');

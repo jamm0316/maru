@@ -245,6 +245,7 @@
   // 활성 작업 공간만 시작한다(복원된 나머지는 처음 열 때). 사용 불가(폴더 없음)는 시작하지 않고 한 번 알린다.
   function ensureStarted(e) {
     if (!e || e.started || e.starting || e.failed) return;
+    if (su.open && !su.fake) return; // 첫 설정 덮개가 열려 있는 동안은 첫 세션을 열지 않는다(연결을 마친 뒤 열려야 Claude Code 첫 화면의 테마 고르기가 없다). suClose 가 다시 부른다
     const w = wsList.find((x) => x.id === e.id);
     if (!w) return;
     if (w.state === 'unavailable') {
@@ -554,6 +555,38 @@
     if (alias === (readModelName || '').toLowerCase() && !readModelWant.has(readCurId)) return; // 이미 그 모델이다
     if (typeof readCmdModelPick === 'function') readCmdModelPick(alias);
   }
+  // 자동 압축 토글과 대화 지우기 단추(1.6.3): 모델 선택 줄에 둔다. 토글 값은 profile.json 의 autoCompact(없으면 켜짐, 앱 전체 하나), 보내는 일은 main 이 한다(L.autoCompactStep)
+  const readAcEl = $('read-ac'); const readClearEl = $('read-clear'); let readAcOn = true; let readClearSig = ''; let readDraftSent = '';
+  window.maru.getAutoCompact().then((on) => { readAcOn = on !== false; renderReadCtl(true); }).catch(() => {});
+  function renderReadCtl(force) { // 토글 값과 지우기 단추의 끌 이유를 그린다. renderReadInput 이 입력·상태가 바뀔 때마다 부른다
+    if (typeof readLock !== 'function') return;
+    try { const dv = readCurOn && (readTa.value.trim() !== '' || readAtts.length > 0); const dk = activeId + '|' + dv; if (dk !== readDraftSent) { readDraftSent = dk; window.maru.readTaDraft(activeId, dv); } } catch (x) { /* 무시 */ } // 바뀔 때만 main 에 알린다(자동 압축용)
+    const w = wsList.find((x) => x.id === activeId); const ux = w ? (w.st === true ? 'idle' : (w.ux || w.state)) : '';
+    let why = 'off';
+    try { if (readCurOn) why = Lib.chatClearBlock({ ux, comp: readSessSrc() === 'precompact', lock: readLock(), draft: readTa.value.trim() !== '' || readAtts.length > 0 }); } catch (x) { why = 'off'; } // 뒤 파일의 값이 아직 없으면(처음 그리기 전) 끈 채로 둔다
+    const sig = lang + '|' + readAcOn + '|' + why;
+    if (sig === readClearSig && force !== true) return;
+    readClearSig = sig;
+    readAcEl.setAttribute('aria-checked', String(readAcOn)); readAcEl.title = T('read.ac.tip', { pct: Lib.AUTO_COMPACT_PCT });
+    const tip = why === 'busy' ? T('read.clear.busy') : why === 'draft' ? T('read.clear.draft') : why === 'off' ? T('read.clear.off') : T('read.clear.tip');
+    readClearEl.setAttribute('aria-disabled', String(why !== '')); readClearEl.title = tip; readClearEl.setAttribute('aria-label', why === '' ? T('read.clear') : T('read.clear') + '. ' + tip);
+  }
+  readAcEl.addEventListener('click', () => {
+    const want = !readAcOn; readAcOn = want; renderReadCtl(true);
+    window.maru.setAutoCompact(want).then((r) => { if (!r || r.ok !== true) { readAcOn = !want; renderReadCtl(true); } }).catch(() => { readAcOn = !want; renderReadCtl(true); });
+  });
+  readClearEl.addEventListener('click', () => {
+    if (readClearEl.getAttribute('aria-disabled') === 'true') return;
+    openModal($('dlg-clear'), $('clr-cancel'), { close: () => closeModal($('dlg-clear')) });
+  });
+  $('clr-cancel').addEventListener('click', () => closeModal($('dlg-clear')));
+  $('clr-ok').addEventListener('click', async () => {
+    const id = readCurId; closeModal($('dlg-clear'));
+    if (!id || id !== activeId) return;
+    let res = null; try { res = await window.maru.readSend(id, '/clear'); } catch (x) { res = null; } // 평소의 슬래시 명령 길: main 이 보낼 수 있는 때인지 다시 확인한다
+    if (!res || res.ok !== true) { if (typeof readDropNote === 'function') readDropNote(T('read.clear.fail')); }
+    else { readModelSig = ''; readClearSig = ''; renderReadCtl(true); }
+  });
   readModelEl.addEventListener('click', () => { if (readModelsEl.hidden) readModelOpen(); else readModelClose(true); });
   readModelEl.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); readModelOpen(); } });
   readModelsEl.addEventListener('keydown', (e) => {

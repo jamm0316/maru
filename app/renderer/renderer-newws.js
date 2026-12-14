@@ -63,6 +63,7 @@
   }
   async function openNewWs() {
     if (modalOpen() || nwBusy) return;
+    tipsUsed('newchat'); // 새 채팅을 열었다(기능 소개)
     nwBusy = true; nwOpening = true; // 기본 폴더를 받는 동안 다른 창과 겹치지 않게 한다
     const d = await nwGetDefault();
     nwBusy = false; nwOpening = false;

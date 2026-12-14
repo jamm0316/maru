@@ -96,7 +96,7 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   assert.ok(/ipcMain\.handle\('rc:toggle', \(e, id\) => \{\n  const w = (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\);/.test(main), '발신자·작업 공간 검사');
   assert.ok(/rc: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?rcViewOf\(w, rec, now\)/.test(main) && /L\.rcScan\(w\.rcTail, d\)/.test(main) && /L\.draftStep\(w\.draft, data\)/.test(main));
   assert.strictEqual((main.match(/rcReset\(w\)/g) || []).length >= 6, true, 'pty 가 새로 뜨거나 끝나는 모든 자리에서 초기화');
-  assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 9, '프로그램이 입력줄에 채우는 아홉 자리(writePrompt·files:drop·prefillChild·첫 만남·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked·멈춘 뒤 보내기 readSendStopped·멈추기에서 글이 남은 경우 read:stop·Ctrl+C 뒤 비워졌다고 확인하지 못한 경우 read:stop)');
+  assert.strictEqual((main.match(/w\.draft = true/g) || []).length, 10, '프로그램이 입력줄에 채우는 열 자리(writePrompt·files:drop·prefillChild·첫 만남·MCP 창의 /mcp 열기 mcp:fill·입력창 첫 메시지 길 readSendFirst·슬래시 명령 길 readSendChecked·멈춘 뒤 보내기 readSendStopped·멈추기에서 글이 남은 경우 read:stop·Ctrl+C 뒤 비워졌다고 확인하지 못한 경우 read:stop)');
   const mi = main.slice(main.indexOf("label: tr('menu.rc')"), main.indexOf("label: tr('menu.rc')") + 260);
   assert.ok(/label: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('menu\.rc'\)/.test(main) && !/accelerator/.test(mi.split('click')[0]), '메뉴에 단축키 없음');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?sendToRenderer\('ui:rc-toggle'\)/.test(mi) && !/rcToggle\(/.test(mi), '메뉴는 렌더러의 같은 처리를 거친다(main 이 직접 부르지 않는다)');
@@ -164,9 +164,10 @@ t('입력 출처: touched 문구는 출처에 따라 나뉘고 판정은 출처�
   for (const s of ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub', 'read', 'user', 'boot']) assert.ok(main.includes("markIn(w, '" + s + "')") || new RegExp("TUI\\.write\\(w, [^\\n]*?, '" + s + "'(?:, term)?\\)").test(main), '출처 ' + s);
   assert.ok(!/ptyInSrc/.test(L.readCanSend.toString()) && !/ptyInSrc|\bsrc\b/.test(srcText('main.js').slice(main.indexOf('function readCtxOf('), main.indexOf('function readCtxOf(') + 2500).replace(/\/\/.*/g, '').replace(/Src/g, '')), '출처는 판정 입력에 들어가지 않는다');
 });
-t('첫 만남 시작 성공: 터미널을 열고 포커스, 안내 문구는 터미널 입력줄', () => {
+t('첫 만남 입구(1.6.3): 「나를 소개하기」는 첫 만남 창을 열고, 창의 「마루에게 보내기」가 평소의 보내기 길(readSend)로 보낸다. 예전 채우기 문구는 남아 있다', () => {
   const rd = srcText('renderer/renderer.js'); const I = require('../i18n.js');
-  assert.ok(/if \(r && r\.ok\) \{ flashNote\(T\('meet\.note\.ok'\)\); refreshMeet\(\); termOpenFocus\(\); return; \}/.test(rd));
+  assert.ok(/\$\('meet-start'\)\.addEventListener\('click', \(\) => openMeet\(\)\)/.test(rd) && !/async function startMeet\b/.test(rd));
+  assert.ok(/window\.maru\.readSend\(activeId, text\)/.test(rd) && /Lib\.meetPrompt\(mt\.ans, T, /.test(rd));
   assert.ok(/function termOpenFocus\(\) \{ if \(readTermFolded\) readExpandTerm\(\); else focusTerm\(\); \}/.test(rd));
   assert.strictEqual(I.STR.ko['meet.note.ok'], '터미널 입력줄에 "/first-meeting" 을 채웠습니다. 터미널에서 Enter 를 누르면 시작해요.');
   assert.ok(I.STR.en['meet.note.ok'].includes('terminal input line') && /터미널 입력줄/.test(I.STR.ko['meet.confirm.detail']) && I.STR.en['meet.confirm.detail'].includes('terminal input line'));

@@ -1203,7 +1203,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.ok(at('read-ta') > 0 && at('read-stop') > at('read-ta') && at('read-send') > at('read-stop'), '중단은 보내기 왼쪽');
   assert.ok(at('read-wait-term') > at('read-input-note') && at('read-git') > at('read-wait-term'), '터미널에서 답하기는 입력창 아래 안내 옆');
   assert.ok(at('read-model') > at('read-git') && at('read-ctx') > at('read-model'), '모델 표시는 컨텍스트 표시 왼쪽');
-  assert.ok(/<span class="read-model-w" id="read-model-w" hidden><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models">/.test(html) && /<ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden><\/ul>/.test(html), '모델 표시는 목록을 여는 단추다(R46)');
+  assert.ok(/<span class="read-model-w" id="read-model-w" hidden><span class="read-model-p"><button type="button" class="read-model" id="read-model" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-models">/.test(html) && /<ul class="read-models" id="read-models" role="listbox" tabindex="-1" hidden><\/ul>/.test(html), '모델 표시는 목록을 여는 단추다(R46)');
   assert.ok(/id="read-stop"[^>]*hidden/.test(html) && /id="read-wait-term"[^>]*hidden/.test(html), '두 단추는 숨긴 채 시작한다');
   // 중단: read:stop 길 하나만. preload·main 에 새 중단 IPC 가 없다
   assert.strictEqual((pre.match(/invoke\('read:stop'/g) || []).length, 1); assert.strictEqual((main.match(/ipcMain\.handle\('read:stop'/g) || []).length, 1);
@@ -1272,7 +1272,7 @@ t('2순위 문구: 맥락 가져오기, 작업 공간과 홈 폴더, 기억 빈 
   assert.ok(/홈 폴더\(~\)/.test(I.STR.ko['su.connect.intro']) && /home folder/.test(I.STR.en['su.connect.intro']));
   const fs = require('fs'); const path = require('path'); const rd = (f) => fs.readFileSync(path.join(APP_DIR, f), 'utf8');
   const css = rd('renderer/style.css'); const ren = srcText('renderer/renderer.js'); const html = rd('renderer/index.html');
-  assert.ok(/el\('p', 'read-bring', T\('read\.bring'\)\)/.test(ren) && /data-i18n="ws\.empty\.hint"/.test(html) && /el\('p', 'hint', T\('su\.done\.textHome'\)\)/.test(ren));
+  assert.ok(/el\('p', 'read-bring', T\('read\.bring'\)\)/.test(ren) && /data-i18n="ws\.empty\.hint"/.test(html));
   assert.ok(css.includes('.growth-btn:hover{background:var(--box)}') && css.includes('.rail:not(.open) .growth-go{display:none}') && !css.includes('.mem-open{'), '기억 보기 단추는 성장도 덩어리 전체(.growth-btn)');
   const gb = html.match(/<button[^>]*id="mem-open"[^>]*>[\s\S]*?<\/button>/);
   assert.ok(gb && /class="growth-btn"/.test(gb[0]) && gb[0].includes('id="growth-bar"') && !gb[0].includes('<div') && !gb[0].includes('role="progressbar"'), '#mem-open 은 button.growth-btn, 안에 막대, div·progressbar 없음');

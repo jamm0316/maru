@@ -22,6 +22,7 @@ const KIDS = require('./children');
 // ---- 알림과 승인함: 승인 대기(스쿼드·스킬 제안) + 알림(dream·reflect 로그 이벤트). 제안 폴더·로그는 모두 믿지 않는다(lib.js 가 엄격히 훑는다) ----
 const proposalBase = (kind) => (ROOT ? path.join(ROOT, 'data', kind === 'squad' ? 'squad-proposals' : 'skill-proposals') : null);
 const skillTrashDir = () => path.join(ROOT, 'data', 'skill-proposals-trash'); // 앱 소유 휴지 폴더(영구 삭제 아님)
+const skillHistDir = () => path.join(ROOT, 'data', 'skill-proposals-history'); // 「수정」 전 이전판(slug 마다 최대 5개, user-menu R10)
 const inboxSeenFile = () => path.join(ROOT, 'data', 'inbox-seen.json');
 let inboxSeen = '';
 function loadInboxSeen() {
@@ -132,7 +133,7 @@ async function refreshInboxOnce() {
   const sk = L.listProposals('skill', proposalBase('skill'), uid).map((x) => ({ ...x, installed: L.skillInstalledState(path.join(proposalBase('skill'), x.slug), installedSkillDir(x.slug)) }));
   const checked = (slug) => { const e = inbox.checks.get(slug); return !!e && e.c !== undefined; }; // 검사 전에는 이름 겹침을 모르므로 올리지 않는다(실패(null)면 올린다)
   const view = () => [...sq.filter((x) => checked(x.slug) && !squadClash(x.slug)).map(approvalOfSquad),
-    ...sk.filter((x) => x.installed !== 'same').map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, invalid: x.invalid === true, revision: x.installed === 'diff' }))];
+    ...sk.filter((x) => x.installed !== 'same').map((x) => ({ kind: 'skill', slug: x.slug, name: x.name, description: x.description, sig: x.sig, invalid: x.invalid === true, revision: x.installed === 'diff' }))]; // sig: 제안 파일의 이름·크기·시각 요약. 수정으로 바뀌면 열어 둔 상세를 다시 받는 기준이다
   inbox.approvals = view();
   for (const x of sq) {
     if (personalSquadExists(x.slug) || builtinSquadExists(x.slug)) continue; // 검사할 것 없이 겹친다
@@ -170,7 +171,13 @@ ipcMain.handle('inbox:detail', async (e, kind, slug) => {
     const c = await checkCached(slug, it.sig); // 목록과 같은 검증(진행 중이면 그것을 기다린다)을 쓴다. 설치 때는 main 이 따로 새로 검사한다
     check = { state: checkState(c), reason: c && !c.ok ? c.reason : '', warns: c && c.ok ? c.warns : [], risks: c && c.ok ? c.risks : [], existsPersonal: !!(c && c.ok && c.existsPersonal), existsBuiltin: !!(c && c.ok && c.existsBuiltin), digest: c && c.ok ? c.digest : '', summary: c && c.ok ? L.summarizeSquadCheck(c) : null };
   }
-  return { kind, slug, name: it.name, description: it.description, ...d, check };
+  const skillExtra = kind === 'skill' ? { sig: it.sig, history: L.skillHistoryList(skillHistDir(), slug, process.getuid()).map((h) => ({ n: h.n, at: fmtLogAt(new Date(h.at)) })), recheck: L.skillRecheck(proposalBase('skill'), slug, process.getuid()) } : {};
+  return { kind, slug, name: it.name, description: it.description, ...d, check, ...skillExtra };
+});
+// 스킬 「수정」: 지금 판과 이전판 n 의 차이(읽기 전용). 렌더러는 {slug, n} 만 보내고 main 이 폴더를 다시 훑는다.
+ipcMain.handle('inbox:skill-diff', (e, slug, n) => {
+  if (!SYS.fromMain(e) || INBOX_FAKE || !ROOT || !currentApproval('skill', slug) || !Number.isInteger(n)) return { ok: false };
+  return L.skillDiff(proposalBase('skill'), skillHistDir(), slug, n, process.getuid());
 });
 let inboxActing = false; // 확인 창이 떠 있거나 설치·거절을 하는 동안은 다른 동작을 받지 않는다
 async function inboxAction(e, fn) {
@@ -216,7 +223,9 @@ ipcMain.handle('inbox:reject', (e, kind, slug) => inboxAction(e, async () => {
   if (!currentApproval(kind, slug)) return { ok: false, reason: 'invalid' };
   if (isSquad) { const r = await squadsCli(['remove', '--proposal', slug]); return r && r.code === 0 ? { ok: true } : { ok: false, reason: 'trash' }; }
   const r = L.trashProposalDir(proposalBase('skill'), skillTrashDir(), slug, process.getuid());
-  return r.ok ? { ok: true } : { ok: false, reason: r.reason === 'missing' ? 'invalid' : 'trash' };
+  if (!r.ok) return { ok: false, reason: r.reason === 'missing' ? 'invalid' : 'trash' };
+  if (!L.skillHistoryTrash(skillHistDir(), skillTrashDir(), slug, process.getuid())) return { ok: false, reason: 'trash' }; // 이전판 폴더도 휴지 폴더로(지우지 않는다)
+  return { ok: true };
 }));
 // 스킬 "설치 요청": 앱은 아무것도 복사하지 않는다. 고정 문장(slug 뿐)을 활성 마루 작업 공간의 입력줄에 채운다(Enter 는 보내지 않는다. projects:continue 와 같다).
 const isMaruWs = (w) => { try { return !!ROOT && fs.realpathSync(w.cwd) === fs.realpathSync(ROOT); } catch { return false; } };
@@ -234,6 +243,37 @@ ipcMain.handle('inbox:request-skill', (e, id, slug) => inboxAction(e, async () =
   if (!(await confirmBox(WS.tr('dlg.skRequest.title', { slug }), WS.tr('dlg.skRequest.detail', { text }), WS.tr('inbox.act.request')))) return { ok: false, reason: 'cancel' };
   if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' }; // 묻는 동안 바뀌었을 수 있다
   return OPEN.deliverPrompt(w, text);
+}));
+// 스킬 「수정」: 사용자가 쓴 고칠 점을 고정 문장에 끼워 입력줄에 채운다(Enter 는 사용자). 앱은 스킬을 고치지 않고, 채우기 전에 지금 판을 이전판으로 보관만 한다.
+// 고치는 일은 에이전트가 제안 폴더 안에서만 한다(문장이 그렇게 시킨다). 설치는 여전히 「설치 요청」과 사용자 승인 뒤에만 한다.
+// @MX:ANCHOR [inbox-revise-skill] 스킬 「수정」 요청: 이전판 보관 + 고정 문장 채우기
+// @MX:SPEC docs/specs/user-menu.md
+// @MX:WARN 이 길에서 ~/.claude/skills 에 쓰거나 스킬 파일을 앱이 직접 고치지 않는다. 보관은 data/skill-proposals-history 에만 한다
+// @MX:REASON 설치는 사용자 승인 뒤에만 한다는 약속(memory-loop R7)이 깨진다
+ipcMain.handle('inbox:revise-skill', (e, id, slug, ask) => inboxAction(e, async () => {
+  const w = SYS.wsFrom(e, id);
+  const it = w ? currentApproval('skill', slug) : null;
+  if (!w || !it || it.invalid) return { ok: false, reason: 'invalid' };
+  const text = L.skillReviseText(WS.tr, slug, ask);
+  if (!text) return { ok: false, reason: 'invalid' };
+  if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  if (!isMaruWs(w)) return { ok: false, reason: 'not-maru' };
+  if (!w.term) return { ok: false, reason: 'no-term' };
+  if (!w.bracketed && w.readOn !== true) return { ok: false, reason: 'not-ready' };
+  const snap = L.skillSnapshot(proposalBase('skill'), skillHistDir(), skillTrashDir(), slug, process.getuid());
+  if (!snap.ok) return { ok: false, reason: snap.reason === 'invalid' ? 'invalid' : 'save' };
+  if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  const r = OPEN.deliverPrompt(w, text);
+  return r.ok ? { ok: true, held: r.held === true } : r;
+}));
+// 이전 판으로 되돌리기: 확인 창 뒤, 지금 판도 이전판으로 보관하고 휴지 폴더로 옮긴 다음 복사한다(되돌리기도 되돌릴 수 있다).
+ipcMain.handle('inbox:revert-skill', (e, slug, n) => inboxAction(e, async () => {
+  const it = currentApproval('skill', slug);
+  if (!it || !Number.isInteger(n) || !L.skillHistoryList(skillHistDir(), slug, process.getuid()).some((h) => h.n === n)) return { ok: false, reason: 'invalid' };
+  if (!(await confirmBox(WS.tr('dlg.skRevert.title', { name: it.name }), WS.tr('dlg.skRevert.detail', { n }), WS.tr('inbox.act.revert')))) return { ok: false, reason: 'cancel' };
+  if (!currentApproval('skill', slug)) return { ok: false, reason: 'invalid' };
+  const r = L.skillRevert(proposalBase('skill'), skillHistDir(), skillTrashDir(), slug, n, process.getuid());
+  return r.ok ? { ok: true } : { ok: false, reason: r.reason === 'invalid' ? 'invalid' : 'save' };
 }));
 // "스쿼드 만들기" 요청: 앱은 스쿼드 파일을 쓰지 않는다. 사용자가 적은 일(정리·검사를 통과한 한 줄)을 고정 문장에 끼워 마루 작업 공간의 입력줄에 채울 뿐이다(Enter 는 보내지 않는다).
 // 대상은 마루 세션(저장소 루트, 하위 세션 아님)이고 준비 조건은 스킬 "설치 요청" 과 같다: pty 가 있고, 셸이 전경이 아니고, 붙여넣기 모드(bracketed)가 켜져 있다. 렌더러는 글만 준다(작업 공간 id·경로는 받지 않는다)
@@ -755,7 +795,7 @@ async function checkPrereqs(force) {
 let prereqRun = null; // 점검이 겹쳐 돌지 않게 같은 약속을 나눠 쓴다
 const FAKE_CLAUDE = ['missing', 'broken'].includes(process.env.MARU_APP_SETUP_CLAUDE) ? process.env.MARU_APP_SETUP_CLAUDE : 'ok'; // 시험 전용: claude 없음·고장 화면
 const FAKE_PREREQS = L.modelPrereqs({ macos: true, macosVersion: '15.2', claude: FAKE_CLAUDE, auth: { loggedIn: false }, git: 'ok', python3: 'ok', jq: FAKE_CLAUDE === 'ok' ? 'missing' : 'ok', perl: 'ok' });
-const SETUP_STEPS = ['lang', 'prereq', 'home', 'connect', 'done'];
+const SETUP_STEPS = ['lang', 'account', 'prereq', 'home', 'connect', 'done']; // prereq·done 은 옛 이름(각각 account·connect 로 읽는다)
 ipcMain.handle('setup:get', (e) => {
   if (!SYS.fromMain(e)) return null;
   if (SETUP_FAKE) { const st = SETUP_STEPS.includes(process.env.MARU_APP_SETUP_STEP) ? process.env.MARU_APP_SETUP_STEP : 'prereq'; return { needed: true, stage: st === 'connect' || st === 'done' ? 'connect' : 'welcome', step: st, unfinished: false, fake: true }; }
@@ -814,6 +854,32 @@ async function setupTerminal(kind, lang, launch = openTerminalApp) {
   } catch { return { ok: false, reason: 'launch' }; } finally { setupTermBusy = false; }
 }
 ipcMain.handle('setup:terminal', (e, kind, lang) => (SYS.fromMain(e) ? setupTerminal(typeof kind === 'string' ? kind : '', lang) : { ok: false, reason: 'invalid' }));
+// ---- 첫 설정 2단계(1.6.3): 터미널 창 없이 설치·로그인 ----
+// 설치는 고정 명령(curl | bash), 로그인은 claude auth login 을 자식 프로세스로 돌린다. 브라우저 승인은 사용자가 한다. 끝나면 { ok, output(끝 1500자) }.
+// 실패하면 렌더러가 「터미널로 하기」 화면을 보인다(허용 확인 → 다시 시도 → 명령 두 줄 복사). 입력은 종류(enum)뿐이다.
+let setupRunBusy = false;
+ipcMain.handle('setup:run', async (e, kind) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return { ok: false, reason: 'invalid' };
+  if (!L.setupRunAllowed(S.setupState)) return { ok: false, reason: 'invalid' }; // 첫 설정이 끝난 뒤에는 받지 않는다
+  if (setupRunBusy) return { ok: false, reason: 'busy' };
+  setupRunBusy = true;
+  try {
+    const bin = kind === 'login' ? await SYS.resolveClaude() : null;
+    const spec = L.setupRunSpec(kind, bin);
+    if (!spec) return { ok: false, reason: kind === 'login' ? 'prereq' : 'invalid' };
+    if (kind === 'install-claude' && !(await confirmBox(WS.tr('setup.run.confirmTitle'), WS.tr('setup.run.confirmInstall') + '\n\n' + L.SETUP_INSTALL_CMD, WS.tr('setup.run.install')))) return { ok: false, reason: 'cancelled' }; // 내려받은 스크립트를 돌리므로 main 이 확인 창을 한 번 거친다
+    const r = await SYS.exec(spec.file, spec.args, { timeout: spec.timeoutMs, maxBuffer: 1 << 20, cwd: os.homedir(), env: SYS.childEnv(true), closeStdin: true }); // 자식에게 TTY 가 없으므로 입력 대기에 묶이지 않게 stdin 을 닫는다
+    if (kind === 'install-claude') await SYS.resolveClaude(true); // 새로 깔린 claude 를 찾는다
+    const output = L.cleanBlock(r.stdout + (r.stderr ? '\n' + r.stderr : '')).slice(-1500);
+    return { ok: !r.err, output };
+  } catch { return { ok: false, reason: 'launch' }; } finally { setupRunBusy = false; }
+});
+// 「터미널로 하기」 화면의 복사 단추: 고정 명령 문자열만 클립보드에 넣는다(종류 enum)
+ipcMain.handle('setup:copy-cmd', async (e, kind) => {
+  if (!SYS.fromMain(e) || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return false;
+  clipboard.writeText(kind === 'login' ? 'claude auth login' : L.SETUP_INSTALL_CMD);
+  return true;
+});
 ipcMain.handle('setup:open-guide', (e) => { if (!SYS.fromMain(e)) return false; shell.openExternal(CLAUDE_GUIDE_URL).catch(() => { /* 열기 실패는 무시 */ }); return true; });
 let homeBusy = false;
 // 홈 만들기: 입력(이름·언어)은 main 이 다시 검증한다. 네이티브 확인 뒤 payload 를 풀고 프로필·상태를 저장한 다음 앱을 다시 띄운다(ROOT 가 모듈 상수라서 가장 단순하고 안정적인 방법).
@@ -855,9 +921,31 @@ ipcMain.handle('meet:get', async (e) => {
   if (!ROOT || !S.profile || !S.setupState) return { show: false, fresh: false };
   const probe = L.probeMemoryDir(ST.memDir()); // 읽지 못한 것(링크·권한)은 "비어 있음"으로 보지 않는다
   const memories = probe === 'ok' ? await memListCache.get() : null;
-  return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }), fresh: L.memoryFresh({ memories, probe }) }; // fresh: 기억 0개·건너뛴 0개(직군별 예시, R54)
+  return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }), fresh: L.memoryFresh({ memories, probe }), met: !!S.setupState.metAt }; // fresh: 기억 0개·건너뛴 0개(직군별 예시, R54). met: 첫 만남 창으로 답을 보낸 적이 있다(사용자 메뉴 「나를 소개하기」는 met 이 거짓일 때만)
 });
 ipcMain.handle('meet:dismiss', (e) => (SYS.fromMain(e) && S.setupState ? { ok: S.setupState.dismissedAt ? true : saveSetup({ dismissedAt: nowIso() }) } : { ok: false }));
+// 첫 만남 창에서 「마루에게 보내기」가 성공한 뒤: metAt 을 적는다(나중에 눌러 둔 dismissedAt 은 지운다)
+ipcMain.handle('meet:done', (e) => (SYS.fromMain(e) && S.setupState && !SETUP_FAKE ? { ok: S.setupState.metAt ? true : saveSetup({ metAt: nowIso(), dismissedAt: null }) } : { ok: false }));
+// ---- 첫 만남 창 7번: 도구 연결 ----
+// Notion: claude mcp add 만 한다(사용자 범위, 고정 인자). 로그인 승인은 새 채팅의 /mcp 에서 사용자가 한다(claude mcp login 은 터미널이 아니면 되지 않는 것을 확인했다)
+let notionBusy = false;
+ipcMain.handle('connect:notion', async (e) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || notionBusy) return { ok: false, reason: notionBusy ? 'busy' : 'invalid' };
+  notionBusy = true;
+  try {
+    const bin = await SYS.resolveClaude();
+    if (!bin) return { ok: false, reason: 'prereq' };
+    const r = await SYS.exec(bin, L.NOTION_MCP_ARGS, { timeout: 30000, cwd: os.homedir(), env: SYS.childEnv(true) });
+    const out = r.stdout + '\n' + r.stderr;
+    return { ok: !r.err || /already exists/i.test(out) }; // 이미 있으면 된 것으로 본다
+  } catch { return { ok: false, reason: 'launch' }; } finally { notionBusy = false; }
+});
+// Gmail·Google 캘린더: claude.ai 연결 화면을 기본 브라우저로 연다(고정 주소). blocked: API 키·토큰으로 로그인한 환경이면 연결을 CLI 가 불러오지 않는다
+ipcMain.handle('connect:claudeai-info', (e) => (SYS.fromMain(e) ? { blocked: L.claudeAiBlocked(process.env) } : null));
+ipcMain.handle('connect:claudeai-open', async (e) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || L.claudeAiBlocked(process.env)) return { ok: false };
+  try { await shell.openExternal(L.CLAUDE_AI_CONNECT_URL); return { ok: true }; } catch { return { ok: false }; }
+});
 // 첫 만남 준비 판단: 비동기 사실 모으기(설정 파일·auth status)와 동기 판정(meetGate)을 나눈다. 판정은 lib.js firstMeetingGate(순수)
 const claudeConfigJson = () => (process.env.CLAUDE_CONFIG_DIR && path.isAbsolute(process.env.CLAUDE_CONFIG_DIR) ? path.join(process.env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json'));
 const CLAUDE_CFG_MAX = 4 << 20; // 설정 파일 읽기 상한(넘으면 모름). readRegular 는 O_NOFOLLOW 로 연다
@@ -909,6 +997,28 @@ ipcMain.handle('meet:start', async (e, id) => {
     if (S.setupState && !S.setupState.metAt) saveSetup({ metAt: nowIso() });
     return { ok: true };
   } finally { meetBusy = false; }
+});
+// MCP 창의 「/mcp 열기」: 고정 문장 /mcp 만 입력줄에 채운다(Enter·끄기·다시 연결·로그인은 사용자가 Claude Code 안에서). 활성 작업 공간 어디서나 된다.
+// 준비 조건은 첫 만남과 같다(pty 있음, 셸이 전경이 아님, 붙여넣기 모드, 출력이 잠잠함). 앱은 MCP 설정을 바꾸지 않는다.
+let mcpFillBusy = false; // 확인·기다림이 겹치지 않게 한 번에 하나만 받는다
+ipcMain.handle('mcp:fill', async (e, id) => {
+  const w = SYS.wsFrom(e, id);
+  if (!w) return { ok: false, reason: 'invalid' };
+  if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  if (mcpFillBusy) return { ok: false, reason: 'busy' };
+  if (w.draft === true || w.readTaDraft === true) return { ok: false, reason: 'draft' }; // 쓰던 글이 있으면 덧붙이지 않는다
+  const paste = L.mcpFillPaste(L.MCP_FILL_TEXT);
+  if (!paste) return { ok: false, reason: 'invalid' };
+  mcpFillBusy = true;
+  try {
+  const gate = () => L.firstMeetingGate({ hasTerm: !!w.term, procName: OPEN.termProc(w), bracketed: w.bracketed === true, awaitClaude: w.awaitClaude === true, claudeUp: WS.claudeUpNow(w), quietMs: Date.now() - (w.lastOutputAt || 0), onboarded: true, hookState: true, loggedIn: true });
+  let g = gate();
+  for (let i = 0; i < 3 && !g.ok && g.reason === 'not-ready' && g.why === 'quiet'; i++) { await OPEN.delay(350); g = gate(); }
+  if (!g.ok) return { ok: false, reason: g.reason, why: g.why };
+  if (wsOf(id) !== w || w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  TUI.write(w, paste, 'mcp'); w.draft = true; // Enter 는 보내지 않는다
+  return { ok: true };
+  } finally { mcpFillBusy = false; }
 });
 let resetBusy = false; // 확인 창·옮기기가 진행 중이면 두 번째 요청은 무시
 const resetTrashRoot = () => (!app.isPackaged && process.env.MARU_APP_TRASH && path.isAbsolute(process.env.MARU_APP_TRASH) ? process.env.MARU_APP_TRASH : path.join(os.homedir(), '.Trash')); // 개발 실행의 시험용 휴지통 위치
@@ -982,7 +1092,7 @@ ipcMain.handle('reset:start', async (e) => {
 });
 ipcMain.handle('profile:get', (e) => (SYS.fromMain(e) ? {
   colPos: !app.isPackaged && ['L', 'C', 'R'].includes(process.env.MARU_APP_COLPOS) ? process.env.MARU_APP_COLPOS : null, cols: DEV_COLS, colsStore: !SMOKE && !TEST_UI && !TEST_FX && !DEV_COLS, uiUnsorted: !app.isPackaged && process.env.MARU_APP_UNSORTED === 'open', uiDoneOpen: !app.isPackaged && process.env.MARU_APP_DONE === 'open', uiDay: FAKE_DAY ? fakeDayStr(FAKE_DAY_OFF) : null, uiDayOpen: FAKE_DAY && !app.isPackaged && process.env.MARU_APP_DAY_OPEN === '1',
-  resetNote: !SETUP_FAKE && ROOT && !S.profile ? resetNoteTime() : null, homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
+  resetNote: !SETUP_FAKE && ROOT && !S.profile ? resetNoteTime() : null, homeNotice: S.homeNotice, managed: MANAGED, profile: SETUP_FAKE ? null : S.profile, defaultLang: SETUP_FAKE && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : L.defaultLang(app.getLocale()), version: VERSION, uiOpen: TEST_UI, uiOnboard: TEST_UI === 'onboard' ? (process.env.MARU_APP_ONBOARD || '1') : null, prevN: TEST_UI === 'readfiles' ? Math.max(-2, Math.min(9, parseInt(process.env.MARU_APP_PREV_N || '0', 10) || 0)) : -1, // 시험 전용(readfiles): 미리보기로 열 목록 번호(-2 는 목록 보기)
   uiTheme: !app.isPackaged && ['dark', 'light'].includes(process.env.MARU_APP_THEME) ? process.env.MARU_APP_THEME : null,
   uiLang: !app.isPackaged && (TEST_UI === 'memory' || TEST_UI === 'memgraph') && I18N.isLang(process.env.MARU_APP_LANG) ? process.env.MARU_APP_LANG : null, uiLangSwitch: !app.isPackaged && TEST_UI === 'memgraph' && I18N.isLang(process.env.MARU_APP_LANGSWITCH) ? process.env.MARU_APP_LANGSWITCH : null, uiMemZoom: !app.isPackaged && TEST_UI === 'memgraph' && Number(process.env.MARU_APP_MEMZOOM) >= 0.5 && Number(process.env.MARU_APP_MEMZOOM) <= 6 ? Number(process.env.MARU_APP_MEMZOOM) : 0, uiMemSel: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMSEL === '1', uiMemHover: !app.isPackaged && TEST_UI === 'memgraph' && process.env.MARU_APP_MEMHOVER === '1',
 } : null));
@@ -998,7 +1108,7 @@ ipcMain.handle('profile:set', (e, patch) => {
   if ('lang' in patch) { if (!I18N.isLang(patch.lang)) return { ok: false, reason: 'invalid' }; lang = patch.lang; }
   if (!name) return { ok: false, reason: 'name' };
   if (!ROOT) return { ok: false, reason: 'save' };
-  const next = { ...(S.profile && typeof S.profile.resumeSessions === 'boolean' ? { resumeSessions: S.profile.resumeSessions } : {}), ...(S.profile && typeof S.profile.wsPreview === 'boolean' ? { wsPreview: S.profile.wsPreview } : {}), name, lang, calendar: S.profile ? S.profile.calendar : false, createdAt: S.profile ? S.profile.createdAt : new Date().toISOString() };
+  const next = { ...(S.profile && typeof S.profile.resumeSessions === 'boolean' ? { resumeSessions: S.profile.resumeSessions } : {}), ...(S.profile && typeof S.profile.wsPreview === 'boolean' ? { wsPreview: S.profile.wsPreview } : {}), ...(S.profile && typeof S.profile.autoCompact === 'boolean' ? { autoCompact: S.profile.autoCompact } : {}), name, lang, calendar: S.profile ? S.profile.calendar : false, createdAt: S.profile ? S.profile.createdAt : new Date().toISOString() };
   if (!L.saveProfile(WS.profilePath(), next)) return { ok: false, reason: 'save' };
   if (!S.profile) { try { fs.rmSync(path.join(ROOT, 'data', 'state', 'reset-note'), { force: true }); } catch { /* 무시 */ } } // 이름을 새로 정했으면 초기화 안내는 한 번 보인 것이다
   const langChanged = !!S.profile && S.profile.lang !== lang;
@@ -1067,6 +1177,14 @@ ipcMain.handle('wspv:set', (e, on) => { // 작업 공간 목록에 마지막 말
   if (!L.saveProfile(WS.profilePath(), next)) return { ok: false };
   S.profile = next; WS.wsChanged(false);
   return { ok: true };
+});
+ipcMain.handle('autocompact:get', (e) => (SYS.fromMain(e) ? L.autoCompactOn(S.profile) : true)); // 읽기 화면의 「자동 압축」 토글 값. profile.json 의 선택 항목 autoCompact(없으면 켜짐)
+ipcMain.handle('autocompact:set', (e, on) => {
+  if (!SYS.fromMain(e) || typeof on !== 'boolean' || !S.profile || !ROOT) return { ok: false };
+  const next = { ...S.profile, autoCompact: on };
+  if (!L.saveProfile(WS.profilePath(), next)) return { ok: false };
+  S.profile = next;
+  return { ok: true, on };
 });
 ipcMain.handle('settings:get', async (e, recheckCalendar) => (SYS.fromMain(e) ? { rows: await SYS.settingsRows(recheckCalendar === true) } : null));
 ipcMain.handle('settings:open-pane', (e, key) => SYS.fromMain(e) && SYS.openSettingsPane(key));

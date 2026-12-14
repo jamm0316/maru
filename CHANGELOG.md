@@ -16,11 +16,20 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Widget window: "+ Widget" opens a window. Describe the widget, see it drawn with sample data, change it in words, and press "Apply" to place it in a free spot.
 - Send to a Claude Project by talking: ask Maru to pass something to a claude.ai Project, and the input box fills with the command. You press Enter and confirm.
 - Start screen: the dog sniffs flowers, eats, plays with a ball and does other things now and then while it waits. The golden retriever is now one of the dogs you can pick for a new chat.
+- First setup: a setup cover walks through four steps: language and name, account, the Maru folder, and connections. When Claude Code asks whether to trust the Maru folder, a bubble explains the question. Maru never answers it for you.
+- First meeting: a window asks five short questions: your side of the work, what you do, what you want help with, how answers should come, and what Maru must never do without asking. It can also connect Calendar, Notion, and Gmail with Google Calendar. "Introduce yourself" in the user menu opens it again.
+- Usage tips: Maru shows a short tip for a feature when you reach it, one at a time. Turn them on or off in the user menu, or open "Usage tips…" to read them all.
+- User menu: items are grouped. New lines open "MCP connections" (a read-only list of your MCP servers) and the inbox with its count.
+- Skill "Edit" in the approval window: Maru keeps the last five versions of a skill. You can see what changed, check it again, or go back to an earlier version.
+- Auto-compact: a switch runs `/compact` once when the conversation passes 55% of the context window. It does not run while you have a draft.
+- "Clear chat" button: clears the conversation after a confirmation window. It is off while Maru works or while you have a draft.
+- In-app updates: Maru checks for a new version, downloads it, checks its signature, and installs it. If a conversation is working, "Restart when done" installs once every conversation is idle.
 
 ### Changed
 - The "working" sign on the rail is a purple light that runs around the dog's face, instead of a small spinner in the corner.
 - After `/clear` the new start screen shows. The way back to the last conversation is a line under the greeting. An example on the start screen sends at once.
 - "Alerts and approvals" no longer offers a squad, skill or widget that is already installed. A skill that changed is offered as an update.
+- "Start over" moved to a "Danger zone" at the bottom of the settings window.
 
 ### Fixed
 - Text you typed next to pasted text no longer folds into the "pasted text" card when you also attach a picture. The `[Image #N]` mark no longer shows in your message.

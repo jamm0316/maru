@@ -1,0 +1,112 @@
+'use strict';
+// @MX:NOTE 기능 소개(시점별 사용법 안내) 판정. 어떤 소개를 지금 띄울지 고르는 순수 함수와 <홈>/data/tips.json 의 모양·읽기·쓰기. Part of the lib module: Node loads it through app/lib.js.
+// @MX:SPEC docs/specs/tips.md
+(function () {
+const isNode = typeof module !== 'undefined' && module.exports;
+const { readRegular, writeJsonAtomic } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
+
+// 소개 일곱 개. 배열 순서가 우선순위다(조건을 채운 소개가 여럿이면 앞의 것 하나만 띄운다). memfix 는 mem 의 다음 단계다
+const TIP_IDS = ['mem', 'memfix', 'level', 'todo', 'proj', 'newchat', 'reply'];
+const TIP_MEM_AT = 10; // 기억 보기 소개: 기억 개수
+const TIP_REPLY_AT = 5; // 답글 소개: 한 대화에서 보낸 메시지 수
+const TIP_SHOWN_MAX = 3; // 이 횟수만큼 보이면 본 것으로 적는다
+const TIP_GRACE_MS = 24 * 60 * 60 * 1000; // 첫 만남을 마치거나 닫은 뒤 띄우지 않는 시간
+const TIPS_MAX_BYTES = 4096;
+
+function defaultTipsState() { return { v: 1, off: false, seen: {}, shown: {}, used: {}, lastShownAt: null }; }
+const isoOrNull = (s) => (typeof s === 'string' && s.length <= 40 && /^\d{4}-\d{2}-\d{2}T/.test(s) && Number.isFinite(Date.parse(s)) ? s : null);
+const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+// 상태 파일의 값 -> 검증한 상태|null. 알 수 없는 키와 알 수 없는 소개 이름은 버린다. 값이 나쁜 칸은 기본값으로 둔다
+function validateTipsState(o) {
+  if (!plain(o) || o.v !== 1) return null;
+  const out = defaultTipsState();
+  out.off = o.off === true;
+  for (const id of TIP_IDS) {
+    if (plain(o.seen)) { const t = isoOrNull(o.seen[id]); if (t) out.seen[id] = t; }
+    if (plain(o.used)) { const t = isoOrNull(o.used[id]); if (t) out.used[id] = t; }
+    if (plain(o.shown) && Number.isInteger(o.shown[id]) && o.shown[id] > 0) out.shown[id] = Math.min(o.shown[id], 99);
+  }
+  out.lastShownAt = isoOrNull(o.lastShownAt);
+  return out;
+}
+function parseTipsState(res) {
+  if (!res || res.truncated || typeof res.text !== 'string') return null;
+  try { return validateTipsState(JSON.parse(res.text)); } catch { return null; }
+}
+function loadTipsState(file) { return parseTipsState(readRegular(file, TIPS_MAX_BYTES, false)); } // 없거나 망가졌으면 null(부르는 쪽이 기본값을 쓴다)
+function saveTipsState(file, st) { const v = validateTipsState(st); return v ? writeJsonAtomic(file, v, 'tips') : false; }
+
+const localDay = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+// 소개의 조건을 채웠는가. facts: { memories, level, todos, projects, precompact, replyCount, memViewOpen }
+function tipCond(id, facts, state) {
+  const f = facts || {};
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  if (id === 'mem') return n(f.memories) >= TIP_MEM_AT;
+  if (id === 'memfix') return !!state.seen.mem && f.memViewOpen === true;
+  if (id === 'level') return n(f.level) >= 2;
+  if (id === 'todo') return n(f.todos) >= 1;
+  if (id === 'proj') return n(f.projects) >= 1;
+  if (id === 'newchat') return f.precompact === true;
+  if (id === 'reply') return n(f.replyCount) >= TIP_REPLY_AT;
+  return false;
+}
+// @MX:ANCHOR [tips-pick] 지금 띄울 기능 소개 하나를 고르는 판정(순수). 피로 규칙(첫 설정·첫 만남 유예·하루 1개·겹침)이 여기에 있다
+// @MX:SPEC docs/specs/tips.md
+// 지금 띄울 소개를 고른다(순수).
+// now: 지금 시각(ms). state: 검증한 tips 상태. facts: tipCond 가 읽는 값 + managed(관리형 홈인가), setup({ doneAt, metAt, dismissedAt }), targets({ id: 가리킬 요소가 보이는가 }).
+// blockers: { meeting, modal, ask, update, busy } 하나라도 참이면 미룬다.
+// -> { id: 소개 이름|null, mark: [이미 쓴 기능이라 본 것으로 적을 이름] }
+function pickTip({ now, state, facts, blockers }) {
+  const none = { id: null, mark: [] };
+  const st = validateTipsState(state) || defaultTipsState();
+  const f = facts || {}; const b = blockers || {};
+  if (st.off || f.managed !== true || !Number.isFinite(now)) return none; // 개발용 홈(관리형이 아님)은 저장하지 못해 같은 소개가 되풀이되므로 띄우지 않는다
+  const setup = f.setup || {};
+  if (!isoOrNull(setup.doneAt)) return none; // 첫 설정이 끝나기 전
+  const metEnd = Math.max(Date.parse(isoOrNull(setup.metAt) || '') || 0, Date.parse(isoOrNull(setup.dismissedAt) || '') || 0);
+  if (metEnd && now - metEnd < TIP_GRACE_MS) return none; // 첫 만남을 마치거나 닫은 뒤 24시간
+  const mark = [];
+  for (const id of TIP_IDS) if (!st.seen[id] && st.used[id] && tipCond(id, f, st)) mark.push(id); // 이미 쓴 기능은 소개하지 않고 본 것으로 적는다
+  if (b.meeting || b.modal || b.ask || b.update || b.busy) return { id: null, mark };
+  const last = Date.parse(st.lastShownAt || '');
+  if (Number.isFinite(last) && localDay(last) === localDay(now)) return { id: null, mark }; // 하루에 하나
+  const targets = f.targets || {};
+  for (const id of TIP_IDS) {
+    if (st.seen[id] || mark.includes(id) || (st.shown[id] || 0) >= TIP_SHOWN_MAX) continue;
+    if (!tipCond(id, f, st) || targets[id] === false) continue;
+    return { id, mark };
+  }
+  return { id: null, mark };
+}
+// 소개를 띄웠다고 적은 새 상태(순수). 세 번째로 보이면 본 것으로 적는다
+function tipShownState(state, id, now) {
+  const st = validateTipsState(state) || defaultTipsState();
+  if (!TIP_IDS.includes(id)) return st;
+  const at = new Date(now).toISOString();
+  const n = (st.shown[id] || 0) + 1;
+  const next = { ...st, shown: { ...st.shown, [id]: n }, lastShownAt: at };
+  if (n >= TIP_SHOWN_MAX) next.seen = { ...st.seen, [id]: at };
+  return validateTipsState(next);
+}
+// 본 것으로 적은 새 상태(순수). 이미 적었으면 그대로
+function tipSeenState(state, ids, now) {
+  const st = validateTipsState(state) || defaultTipsState();
+  const at = new Date(now).toISOString();
+  const seen = { ...st.seen };
+  for (const id of ids) if (TIP_IDS.includes(id) && !seen[id]) seen[id] = at;
+  return validateTipsState({ ...st, seen });
+}
+// 쓴 기능으로 적은 새 상태(순수)
+function tipUsedState(state, id, now) {
+  const st = validateTipsState(state) || defaultTipsState();
+  if (!TIP_IDS.includes(id) || st.used[id]) return st;
+  return validateTipsState({ ...st, used: { ...st.used, [id]: new Date(now).toISOString() } });
+}
+
+const api = {
+  TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState,
+  pickTip, tipShownState, tipSeenState, tipUsedState,
+};
+if (isNode) module.exports = api;
+else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
+})();

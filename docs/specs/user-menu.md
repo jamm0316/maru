@@ -1,0 +1,45 @@
+# 사용자 메뉴, MCP 연결 창, 스킬 「수정」
+사용자 이름을 누르면 뜨는 메뉴의 묶음, 읽기 전용 MCP 연결 창, 승인함의 스킬 「수정」(말로 고치기·이전판·되돌리기)을 다룬다. 「처음부터 다시 시작」의 동작은 [app-reset.md](app-reset.md) 가 정한다.
+
+## 약속
+- R1. 사용자 메뉴는 구분선으로만 묶는다. 순서: (미완료일 때) 설정 마무리 / 이름 바꾸기, 나를 소개하기(`menu.meet`, 프로필이 있고 첫 만남 창으로 답을 보낸 적이 없을 때만, 이름 바꾸기와 같은 묶음) / 언어 / 화면(시스템·블랙·화이트) / 화면 줄(띠 펼치기·접기, 화면 배치 처음대로, 시작 화면 보이기, 그 아래에 기능 소개 팀이 더하는 「사용법 안내」 줄) / 설정, MCP 연결, 승인함 / 업그레이드 확인, 버전(비활성).
+- R2. 「승인함」 줄은 승인 대기가 1건 이상일 때만 중립색 알약(`.pill-n`)으로 건수를 보인다. 누르면 알림과 승인함 카드를 펴고 보이는 곳으로 옮긴다. 승인함에서 아무것도 하지 않는다.
+- R3. 사용자 메뉴에는 「처음부터 다시 시작」이 없다. 앱 메뉴(`workspaces.js`)의 같은 항목은 그대로다.
+- R4. 설정 창 맨 아래 「위험」 칸에 「처음부터 다시 시작…」 단추(`.btn.danger`, `--neg` 테두리)와 한 줄 설명을 둔다. 프로필이 있을 때만 보인다. 누르면 설정 창을 열어 둔 채 `startReset(true)` 로 app-reset R1~R10 과 같은 확인 창과 옮기기가 돈다.
+- R5. MCP 연결 창은 읽기 전용이다. 앱은 MCP 서버를 추가·삭제·끄기·다시 연결·로그인하지 않는다.
+- R6. 목록은 main 의 `readMcpList`(`app/main/system.js`) 하나가 `claude mcp list` 출력만 읽어 만든다. `~/.claude.json`, `.mcp.json` 은 열지 않는다. 겹쳐 부르면 진행 중인 한 번을 나눠 쓴다. 첫 만남 연결 화면도 이 함수를 쓴다.
+- R7. 비밀값 규칙: `L.parseMcpList` 가 명령은 실행 파일 이름 하나, 주소는 호스트 하나만 남기고 인자·환경 변수·헤더·쿼리를 버린다. 이름의 토큰 모양 글은 가린다. 화면에는 `textContent` 로만 그린다.
+- R8. 상태는 연결됨·인증 필요·연결 실패·승인 대기·꺼짐·알 수 없음 여섯 가지다. 범위(local·project·user)와 마지막 오류 글은 `claude mcp list` 가 주지 않아 보이지 않는다. 「/mcp 열기」는 고정 문장 `/mcp` 만 입력줄에 채운다(Enter 는 사용자). 열린 세션은 `/mcp` 로 다시 연결하거나 다시 열어야 바뀐 연결이 적용된다는 안내를 창에 쓴다.
+- R9. 스킬 「수정」: 사용자가 고칠 점을 쓰면(1~500자, 비밀처럼 보이면 거부) main 이 지금 판을 이전판으로 보관하고 고정 문장(`inbox.skillRevise`)을 입력줄에 채운다. Enter 는 사용자가 누른다. 앱은 스킬 파일을 고치지 않는다.
+- R10. 이전판은 `data/skill-proposals-history/<slug>/<n>/` 에 일반 파일만 복사한다(하위 폴더·링크는 제안 목록과 같은 규칙으로 건너뛴다). slug 마다 5개를 둔다. 마지막 보관본과 내용이 같으면 새로 만들지 않는다. 5개를 넘는 가장 오래된 것은 `data/skill-proposals-trash/` 로 옮긴다.
+- R11. 고치는 일은 에이전트가 `data/skill-proposals/<slug>/` 안에서만 한다. 문장이 그렇게 시키고 `~/.claude/skills` 에는 쓰지 않는다. 설치는 여전히 「설치 요청」과 사용자 승인 뒤에만 한다(memory-loop R7).
+- R12. 제안 파일이 바뀌면(`sig` 가 달라지면) 열어 둔 상세를 다시 받아, 가장 최근 이전판과의 차이와 다시 검사 결과를 보인다.
+- R13. 차이 보기는 파일마다 줄 단위(앞뒤 2줄만 남김)로 보이고, 이전판은 `<select>` 로 고른다. 파일 하나가 400줄을 넘으면 줄 수만 알린다.
+- R14. 다시 검사(`L.skillRecheck`): SKILL.md 읽기·name·description·이름 규칙·바로가기·크기 문제는 알린다. 바깥 주소·명령 줄·실행 파일은 주의로 알린다. 내려받아 실행하는 줄·강제 삭제·sudo·이전 지시 무시 문장은 위험이고 「설치 권하지 않음」을 붙인다. 앱은 「설치 요청」을 막지 않는다.
+- R15. 「이전 판으로 되돌리기」: 확인 창 뒤, 이전판 n 을 임시 폴더에 복사하고 지금 판을 이전판으로 보관한 다음 지금 폴더를 휴지 폴더로 옮기고 임시 폴더를 제자리에 둔다. 되돌리기도 되돌릴 수 있다. 시작할 때 앞 시도가 남긴 `.revert-<slug>` 가 있으면 휴지 폴더로 치우고 진행한다. 중간에 실패하면 만든 임시 폴더와 반쯤 찬 이전판 폴더를 휴지 폴더로 옮긴다(영구 삭제 없음).
+- R16. 스킬을 거절하면 제안 폴더와 같이 `data/skill-proposals-history/<slug>/` 도 휴지 폴더로 옮긴다. 영구 삭제는 하지 않는다.
+
+## 흐름
+1. 메뉴 → `buildMenu`(renderer.js) → 「MCP 연결」 → `openMcp` → `maru.mcpList()` → main `mcp:list` → `readMcpList`.
+2. 「/mcp 열기」 → `maru.mcpFill(id)` → main `mcp:fill`(활성 작업 공간, 첫 만남과 같은 준비 조건) → 입력줄에 `/mcp`. 한 번에 하나만 받고(`busy`), 터미널 입력줄이나 읽기 화면 입력창에 쓰던 글이 있으면 `draft` 로 거절한다. 렌더러 단추는 기다리는 동안 꺼 둔다.
+3. 승인함 스킬 줄의 「수정」 → 상세의 고칠 점 칸 → `maru.inboxReviseSkill` → main `inbox:revise-skill`(`skillSnapshot` → `deliverPrompt`).
+4. 에이전트가 제안 폴더를 고치면 승인함이 `sig` 변화를 알고 상세를 다시 받는다(`inbox:detail` 이 `history`·`recheck` 를 함께 준다).
+5. 차이는 `inbox:skill-diff`, 되돌리기는 `inbox:revert-skill`.
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| mcp-read-list | app/main/system.js | `let mcpReading = null;` | `claude mcp list` 출력으로 연결 목록을 만든다(읽기 전용) |
+| inbox-revise-skill | app/main/inbox-setup.js | `ipcMain.handle('inbox:revise-skill'` | 이전판 보관 뒤 고정 문장을 입력줄에 채운다 |
+
+## 파일과 데이터
+- 순수 함수(`app/lib/skill-revise.js`): `parseMcpList`, `cleanReviseAsk`, `skillReviseText`, `skillHistoryList`, `skillSnapshot`, `skillDiff`, `lineDiff`, `skillRevert`, `skillHistoryTrash`, `skillRecheck`. `mcpFillPaste` 는 `app/lib/setup-children.js` 에 있다.
+- 쓰는 폴더: `data/skill-proposals-history/<slug>/<n>/`, `data/skill-proposals-trash/`(옮기기만).
+- IPC: `mcp:list`, `mcp:fill`, `inbox:revise-skill`, `inbox:skill-diff`, `inbox:revert-skill`. 렌더러에는 `maru.mcpList` 등으로만 열려 있다.
+
+## 시험
+- `cd app && node test.js`: `parseMcpList`(비밀값 버리기·상태·종류), 이전판 보관·5개 한도·휴지 폴더 이동·되돌리기·차이·다시 검사(임시 폴더), 메뉴·위험 칸·IPC·문구 연결 정적 검사.
+- 시험이 못 보는 것: 실제 `claude mcp list` 출력, 읽기 화면에서 `/mcp` 채우기, 화면 모양. 직접 열어서 본다.
+
+## 이력
+- 구조안은 1.6.3 사용자 메뉴 작업 기록에 있다(`docs/plans/` 에는 없다).
