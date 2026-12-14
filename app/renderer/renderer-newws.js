@@ -77,7 +77,7 @@
   function openBreed(id) {
     const w = wsList.find((x) => x.id === id);
     if (!w || modalOpen() || nwBusy) return;
-    nwMode = 'breed'; nwId = id; nwToken = null; nwBreed = Lib.validBreed(Lib.dogBreed(w)) ? Lib.dogBreed(w) : Lib.freeBreed(wsList.filter((x) => x.id !== id)); // 고르지 않은 마루 작업 공간(골든)은 넷 중 가장 적게 쓰인 것을 미리 고른다
+    nwMode = 'breed'; nwId = id; nwToken = null; nwBreed = Lib.validBreed(Lib.dogBreed(w)) ? Lib.dogBreed(w) : Lib.freeBreed(wsList.filter((x) => x.id !== id)); // 지금 보이는 강아지를 미리 고른다(고르지 않은 마루 작업 공간은 골든)
     nwFill('breed'); $('nw-under').textContent = T('breed.under', { title: String(w.title || '') });
     nwPaintDogs(Lib.breedCounts(wsList.filter((x) => x.id !== id)));
     nwSetFolder(''); $('nw-ok').classList.add('primary');

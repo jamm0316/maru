@@ -1341,22 +1341,24 @@ t('배색: index.html·renderer.js·memview.js 에 직접 쓴 #색(3·4·6·8자
 t('dogBreed: 같은 id 는 같은 종류, 메인은 골든, 잘못된 id 는 푸들', () => {
   const id = '0123456789abcdef';
   assert.strictEqual(L.dogBreed({ id }), L.dogBreed({ id }));
-  assert.ok(L.DOG_SUB.includes(L.dogBreed({ id })));
+  assert.ok(L.DOG_HASH.includes(L.dogBreed({ id })));
   assert.strictEqual(L.dogBreed({ id, sub: true }), 'golden');
   assert.strictEqual(L.dogBreed({ id: 'xyz' }), 'poodle');
   assert.strictEqual(L.dogBreed({}), 'poodle');
   assert.strictEqual(L.dogBreed(null), 'poodle');
-  assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), L.DOG_SUB[1]);
-  for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_SUB[i]);
+  assert.strictEqual(L.dogBreed({ id: '00000000' + '00000001' }), 'maltese');
+  assert.deepStrictEqual(L.DOG_HASH, ['poodle', 'maltese', 'corgi', 'beagle']); // id 계산은 예전 넷 그대로(이미 있는 작업 공간의 강아지가 바뀌지 않는다)
+  for (let i = 0; i < 4; i++) assert.strictEqual(L.dogBreed({ id: '00000000' + '0000000' + i }), L.DOG_HASH[i]);
 });
 t('고른 강아지: breed 가 있으면 그것(마루 작업 공간도, 고르지 않았으면 골든), 모르는 값은 id 계산, 저장·복원을 거쳐도 남는다', () => {
   const id = '0000000000000000';
   assert.strictEqual(L.dogBreed({ id, breed: 'beagle' }), 'beagle');
   assert.strictEqual(L.dogBreed({ id, breed: 'beagle', sub: true }), 'beagle'); assert.strictEqual(L.dogBreed({ id, sub: true }), 'golden'); assert.strictEqual(L.dogBreed({ id, breed: 'husky', sub: true }), 'golden');
   assert.strictEqual(L.breedCounts([{ id, sub: true }, { id, sub: true, breed: 'poodle' }]).poodle, 1); // 고른 마루 작업 공간은 「쓰는 중」에 센다
-  assert.strictEqual(L.dogBreed({ id, breed: 'golden' }), L.DOG_SUB[0]); // 골든은 고를 수 없다
-  assert.strictEqual(L.dogBreed({ id, breed: 'husky' }), L.DOG_SUB[0]);
-  assert.ok(!L.validBreed('golden') && !L.validBreed(null) && L.validBreed('corgi'));
+  assert.strictEqual(L.dogBreed({ id, breed: 'golden' }), 'golden'); // 리트리버(골든)도 고를 수 있다
+  assert.strictEqual(L.dogBreed({ id, breed: 'husky' }), 'poodle');
+  assert.ok(L.validBreed('golden') && !L.validBreed(null) && L.validBreed('corgi') && !L.validBreed('husky'));
+  assert.strictEqual(L.DOG_SUB[L.DOG_SUB.length - 1], 'golden'); // 미리 고르기에서 동점이면 맨 뒤
   const keep = L.workspacesToSave([{ id, cwd: '/tmp/a', title: 'a', breed: 'corgi' }, { id: '0000000000000001', cwd: '/tmp/b', title: 'b', breed: 'husky' }], id);
   assert.strictEqual(keep.list[0].breed, 'corgi'); assert.ok(!('breed' in keep.list[1]));
   const n = L.normalizeWorkspaces(JSON.parse(L.workspacesJson(keep.list, 0)), { exists: () => true });
@@ -1364,13 +1366,14 @@ t('고른 강아지: breed 가 있으면 그것(마루 작업 공간도, 고르�
   const bad = L.normalizeWorkspaces({ workspaces: [{ cwd: '/tmp/a', title: 'a', breed: '<x>' }] }, { exists: () => true });
   assert.ok(!('breed' in bad.list[0]));
 });
-t('freeBreed·breedCounts: 고르지 않은 메인(골든)은 빼고 세어 가장 적게 쓰인 종류(같으면 앞의 것)', () => {
+t('freeBreed·breedCounts: 고르지 않은 메인은 골든으로 세어 가장 적게 쓰인 종류(같으면 앞의 것, 골든은 맨 뒤)', () => {
   assert.strictEqual(L.freeBreed([]), 'poodle');
   assert.strictEqual(L.freeBreed(null), 'poodle');
   const list = [{ id: 'a', breed: 'poodle' }, { id: 'b', breed: 'maltese' }, { id: 'c', breed: 'poodle', sub: true }, { id: 'd', sub: true }];
-  assert.deepStrictEqual(L.breedCounts(list), { poodle: 2, maltese: 1, corgi: 0, beagle: 0 });
+  assert.deepStrictEqual(L.breedCounts(list), { poodle: 2, maltese: 1, corgi: 0, beagle: 0, golden: 1 });
   assert.strictEqual(L.freeBreed(list), 'corgi');
-  assert.strictEqual(L.freeBreed([{ breed: 'poodle' }, { breed: 'maltese' }, { breed: 'corgi' }, { breed: 'beagle' }, { breed: 'poodle' }]), 'maltese');
+  assert.strictEqual(L.freeBreed([{ breed: 'poodle' }, { breed: 'maltese' }, { breed: 'corgi' }, { breed: 'beagle' }, { breed: 'poodle' }]), 'golden');
+  assert.strictEqual(L.freeBreed([{ breed: 'poodle' }, { breed: 'maltese' }, { breed: 'corgi' }, { breed: 'beagle' }, { id: 'm', sub: true }]), 'poodle'); // 메인이 골든을 쓰는 중
 });
 t('새 채팅 창(newws): preload·IPC 가 이어져 있고 경로를 보내지 않으며, 띠·메뉴(⌘T)·트레이가 같은 창을 연다(원문 검사)', () => {
   const pre = srcText('preload.js'); const sys = srcText('main/system.js'); const ws = srcText('main/workspaces.js'); const rd = srcText('renderer/renderer-side.js') + srcText('renderer/renderer-newws.js');
@@ -1384,7 +1387,7 @@ t('새 채팅 창(newws): preload·IPC 가 이어져 있고 경로를 보내지 
   assert.ok(/function newWs\(\) \{ openNewWs\(\); \}/.test(rd) && /onOpenNewWs\(/.test(rd), '띠 단추·메뉴가 같은 창');
   const html = srcText('renderer/index.html');
   for (const k of ['dlg-newws', 'nw-pick', 'nw-path', 'nw-name', 'nw-dogs', 'nw-ok', 'nw-cancel', 'nw-err', 'nw-folder-hint']) assert.ok(html.includes('id="' + k + '"'), k);
-  for (const k of ['nw.title', 'nw.ok', 'nw.folder.default', 'breed.title', 'ws.menu.breed', 'dog.poodle', 'dog.maltese', 'dog.corgi', 'dog.beagle']) for (const lang of ['ko', 'en']) assert.ok(typeof I.STR[lang][k] === 'string' && I.STR[lang][k], lang + ' ' + k);
+  for (const k of ['nw.title', 'nw.ok', 'nw.folder.default', 'breed.title', 'ws.menu.breed', 'dog.poodle', 'dog.maltese', 'dog.corgi', 'dog.beagle', 'dog.golden']) for (const lang of ['ko', 'en']) assert.ok(typeof I.STR[lang][k] === 'string' && I.STR[lang][k], lang + ' ' + k);
 });
 t('dogPose: busy 는 달리고, waiting 은 앉아 헥헥대고, idle·turnEnded 는 앉아 꼬리를 흔들고, 나머지는 멈춘 채 자며, reduced 면 첫 장이다', () => {
   assert.strictEqual(L.DOG_RUN_N, 8);

@@ -4,7 +4,7 @@
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
 const {
-  writeTextAtomic, SQUAD_SLUG_RE, isProjectKey, DOG_SUB, validBreed,
+  writeTextAtomic, SQUAD_SLUG_RE, isProjectKey, DOG_SUB, DOG_HASH, validBreed,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
 const {
   cleanQuestText, hasBadChars, validSessionUuid, validWsId, TODO_TAG_RE, PROJ_SLUG_RE, BAD_CHARS_G,
@@ -351,14 +351,14 @@ function dogBreed(w) {
   if (w && validBreed(w.breed)) return w.breed; // 마루 작업 공간도 새 작업 공간 창·「강아지 바꾸기」에서 고른 종류를 따른다(D-8)
   if (w && w.sub === true) return 'golden';
   const id = w && typeof w.id === 'string' ? w.id : '';
-  if (!/^[0-9a-f]{16}$/.test(id)) return DOG_SUB[0];
-  return DOG_SUB[parseInt(id.slice(8), 16) % DOG_SUB.length];
+  if (!/^[0-9a-f]{16}$/.test(id)) return DOG_HASH[0];
+  return DOG_HASH[parseInt(id.slice(8), 16) % DOG_HASH.length];
 }
-// 새 작업 공간 창에서 미리 골라 둘 종류: 지금 띠에 보이는 강아지(메인 제외) 중 가장 적게 쓰인 종류, 같으면 DOG_SUB 순서로 앞의 것.
+// 새 작업 공간 창에서 미리 골라 둘 종류: 지금 띠에 보이는 강아지(고르지 않은 메인은 골든으로 센다) 중 가장 적게 쓰인 종류, 같으면 DOG_SUB 순서로 앞의 것(골든은 맨 뒤).
 // counts 는 화면에 "쓰는 중 n" 으로 보인다
 function breedCounts(list) {
   const counts = Object.fromEntries(DOG_SUB.map((b) => [b, 0]));
-  for (const w of Array.isArray(list) ? list : []) { if (!w || (w.sub === true && !validBreed(w.breed))) continue; const b = dogBreed(w); if (b in counts) counts[b] += 1; }
+  for (const w of Array.isArray(list) ? list : []) { if (!w) continue; const b = dogBreed(w); if (b in counts) counts[b] += 1; }
   return counts;
 }
 function freeBreed(list) {
