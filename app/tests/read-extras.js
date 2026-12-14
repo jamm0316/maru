@@ -812,6 +812,17 @@ t('사용자 말풍선: 짝이 맞는 붙여넣기 표지만 가르고 나머지
   const idc = L.readUserParts('앞\n<pasted_content id="ab12">\n본문\n</pasted_content>\n뒤'); assert.strictEqual(idc.pastes.length, 0); assert.ok(idc.text.includes('<pasted_content id="ab12">')); // id 가 있으면 같은 id 로만 닫는다
   const two = L.readUserParts('<pasted_content id="a1">\nx\n</pasted_content id="a1">\n<pasted_content id="b2">\ny\n</pasted_content id="b2">'); assert.strictEqual(two.pastes.length, 2); assert.strictEqual(two.text, '');
   assert.strictEqual(L.readUserParts('<PASTED1>\nz\n</PASTED1>\n이 그림 [Image #1] 을 봐').text, '이 그림 [Image #1] 을 봐'); // [Image #N] 표시는 지우지 않는다
+  { // 그림을 붙여 보낸 글: Claude Code 가 감싼 덩이 앞에 [Image #N] 이 남아도 겉을 벗겨 카드와 사용자가 친 글을 나눈다
+    const inside = '<PASTED1>\n첫 줄\n둘째 줄\n</PASTED1>\n\n이거 전에 고쳤나?';
+    for (const raw of ['[Image #10]\n<pasted_content id="9c">\n' + inside + '\n</pasted_content id="9c">', '[Image #10] <pasted_content id="9c">\n' + inside + '\n</pasted_content id="9c">', '[Image #10] [Image #11]\n\n<pasted_content>\n' + inside + '\n</pasted_content>']) {
+      const r = L.readUserParts(raw); assert.deepStrictEqual(r.pastes.map((p) => p.text), ['첫 줄\n둘째 줄'], raw);
+      assert.strictEqual(L.readUserImgHide(r.text), '이거 전에 고쳤나?', raw); assert.ok(L.readUserImgNums(r.text).includes(10), raw);
+    }
+    const kept = L.readUserParts('[Image #1] 앞 글\n<pasted_content id="9c">\na\nb\n</pasted_content id="9c">'); assert.strictEqual(kept.pastes.length, 1); assert.strictEqual(kept.text, '[Image #1] 앞 글'); // 다른 글이 있으면 덩이를 카드로 둔다(전과 같다)
+    assert.strictEqual(L.readUserImgHide('[Image #9]그리고 프론트한테는'), '그리고 프론트한테는'); assert.strictEqual(L.readUserImgHide('[Image #10]'), '');
+    assert.strictEqual(L.readUserImgHide('[Image #1] [Image #2] 이 그림\n[Image #3]\n둘째'), '이 그림\n둘째'); assert.strictEqual(L.readUserImgHide('글 [Image #0] [Image x]'), '글 [Image #0] [Image x]');
+    assert.strictEqual(L.readUserImgHide(null), ''); assert.strictEqual(L.readUserImgHide('그림 없음'), '그림 없음');
+  }
   for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'read.qpaste.label1') !== 'read.qpaste.label1' && !/lines/.test(I.t(lg, 'read.qpaste.label1')));
   assert.deepStrictEqual(L.readUserParts(null), { text: '', pastes: [] }); assert.strictEqual(L.readUserParts('a\r\nb').text, 'a\nb');
   const rd = srcText('renderer/renderer.js'); const seg = rd.slice(rd.indexOf('function openReadPaste'), rd.indexOf("if (it.lost === true)"));
@@ -849,7 +860,7 @@ t('사용자 말풍선의 그림: 번호 뽑기, 대화 기록 줄에서 그림 
   assert.ok(/READ_THUMB_RE\.test\(res\.url\)/.test(seg) && !/innerHTML/.test(seg) && /im\.src = url/.test(seg));
   assert.ok(/res\.url\.length <= Lib\.READ_IMG_URL_MAX/.test(seg) && /Lib\.readImgNoKeep\(/.test(seg) && !/'listitem'/.test(seg)); // 길이 상한, 「없음」 만료, 단추의 역할을 덮어쓰지 않는다
   assert.ok(/openModal\(\$\('dlg-readimg'\), \$\('ri-close'\), \{ close: closeReadImg \}\)/.test(rd) && /openModal\(\$\('dlg-readpaste'\), \$\('rp-close'\), \{ close: closeReadPaste \}\)/.test(rd)); // Esc 도 같은 정리 길로 닫는다
-  assert.ok(/Lib\.readUserImgNums\(text\)/.test(rd));
+  assert.ok(/Lib\.readUserImgNums\(parts\.text\)/.test(rd)); assert.ok(/const text = Lib\.readUserImgHide\(parts\.text\)/.test(rd)); // 번호는 표시가 남은 글에서 뽑고, 그리는 글에서는 표시를 숨긴다
   for (const k of ['read.qimg.aria', 'read.qimg.title', 'read.qimg.fail']) for (const lg of ['ko', 'en']) { assert.ok(I.t(lg, k) !== k); assert.ok(!/Claude/.test(I.t(lg, k))); }
 });
 t('지난 대화: 닫은 대화 기록은 세션 id·폴더·제목·시각만 담고 꼴이 틀리면 버린다(pastRecOk·pastParse·pastPut·pastJson)', () => {
