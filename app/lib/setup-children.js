@@ -1414,11 +1414,11 @@ function subNoticeLine(tr, title, folder) {
 
 // ---- 프롬프트 전달: 셸에 글을 쓰지 않고 파일로 건넨다(래퍼가 읽고 지운다) ----
 const CHILD_HEADER = {
-  ko: '[마루가 맡긴 일] 이 세션은 총괄 에이전트 마루가 이 프로젝트의 일을 맡기려고 열었습니다. 아래가 맡긴 내용입니다. 설계 문서가 있으면 먼저 읽고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요.',
+  ko: '[마루가 맡긴 일] 이 세션은 총괄 에이전트 마루가 이 프로젝트의 일을 맡기려고 열었습니다. 아래가 맡긴 내용입니다. 설계 문서가 있으면 먼저 읽고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요. 답과 보고는 한국어로 쓰세요.',
   en: '[Task from Maru] This session was opened by Maru, the coordinating agent, to hand off work on this project. Below is what was handed over. If there is a design document, read it first, and when you finish, briefly report what you did and what remains.',
 };
 const CHILD_HEADER_USER = { // 사용자가 직접 연 하위 세션의 머리말(마루가 연 것이 아니므로 그렇게 말하지 않는다)
-  ko: '[사용자가 맡긴 일] 이 세션은 사용자가 마루에서 직접 연 하위 세션입니다. 아래가 맡긴 내용입니다. 설계 문서가 있으면 먼저 읽고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요.',
+  ko: '[사용자가 맡긴 일] 이 세션은 사용자가 마루에서 직접 연 하위 세션입니다. 아래가 맡긴 내용입니다. 설계 문서가 있으면 먼저 읽고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요. 답과 보고는 한국어로 쓰세요.',
   en: '[Task from the user] This session was opened by the user directly from Maru as a child session. Below is what was handed over. If there is a design document, read it first, and when you finish, briefly report what you did and what remains.',
 };
 const PROMPT_FILE_MAX = 16384; const PROMPT_STALE_MS = 5 * 60 * 1000;
