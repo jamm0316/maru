@@ -72,3 +72,21 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
+t('talkXsNote(child R23): 총괄에 세션 간 글로 들어온 보고를 보고 줄 모양으로, 한 덩이가 아니면 null', () => {
+  const raw = '<cross-session-message from="s1" from-name="notification-filter-57">\n\nD-28 실패 로그 수정을 커밋했다: 7d483dff8\n- 실패 이벤트 행: …\n</cross-session-message>';
+  const n = L.talkXsNote(raw);
+  assert.deepStrictEqual([n.name, n.at, n.head], ['notification-filter-57', '', 'D-28 실패 로그 수정을 커밋했다: 7d483dff8']);
+  assert.ok(n.body.startsWith('D-28') && n.body.includes('- 실패 이벤트 행') && !n.body.includes('cross-session'));
+  assert.strictEqual(L.talkXsNote('그냥 사용자 글'), null);
+  assert.strictEqual(L.talkXsNote(raw + '\n' + raw), null);
+  assert.strictEqual(L.talkXsNote('<cross-session-message>\n본문\n</cross-session-message>').name, '');
+});
+t('child R23 연결: 하위가 아닌 작업 공간에서 세션 간 글은 하위 세션 보고 줄로, 하위 세션에서는 「마루의 지시」 그대로(소스 점검)', () => {
+  const rd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-read.js'), 'utf8');
+  const kd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
+  const i = rd.indexOf('function readItemEl('); const body = rd.slice(i, i + 900);
+  assert.ok(/if \(it\.role === 'user' && !it\.sys && !readCurIsKid\(\)\) \{ const xn = Lib\.talkXsNote\(it\.text\); if \(xn\) return kidNoteEl\(it, xn\); \}/.test(body));
+  assert.ok(body.indexOf('readCurIsKid()') < body.indexOf("const wrap = el('div', 'read-item q')"), '말풍선을 만들기 전에 가른다');
+  assert.ok(/function readCurIsKid\(\) \{ const cur = \[\.\.\.wsList, \.\.\.doneList\]\.find\(\(x\) => x && x\.id === readCurId\); return !!\(cur && cur\.parentId\); \}/.test(kd), '완료한 하위 세션도 하위로 본다');
+  assert.ok(/function kidNoteEl\(it, pre\) \{[^\n]*\n\s*const n = pre \|\| Lib\.talkIdleNote/.test(kd));
+});
