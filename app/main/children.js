@@ -30,7 +30,7 @@ function loadChildStores() {
   const b =L.readBudgetFile(budgetFile()); if (b.status === 'corrupt' && PERSIST) L.backupCorruptFile(budgetFile());
   budget = { list: b.list };
   const a = L.readApprovedFile(approvedFile());
-  S.approved = { auto: a.auto, noticed: a.noticed, list: a.list }; // 깨졌으면 auto 꺼짐·빈 목록
+  S.approved = { auto: a.auto, anyDir: a.anyDir, noticed: a.noticed, list: a.list }; // 깨졌으면 auto 꺼짐·빈 목록
   if (a.status === 'corrupt' && PERSIST) { L.backupCorruptFile(approvedFile()); L.saveApprovedFile(approvedFile(), S.approved); } // 손상 파일을 치운 뒤 "꺼짐" 을 새 파일로 남긴다(그대로 두면 다음 실행에서 파일이 없어 켜짐이 된다)
 }
 function setBudget(list) { budget = { list }; if (PERSIST) L.saveBudgetFile(budgetFile(), list); }
@@ -148,7 +148,7 @@ async function handleChildRequest(item) {
   const realNow = realDir(d.req.cwd);
   const keyNow = approvalReal(d.real); // 목록의 열쇠(NFC 실제 경로)와 그 폴더의 지금 값. 실제로 열 폴더(d.real) 하나에서 모두 구한다. 확인 창을 띄우기 전에 구해 두고 「열기」 뒤 목록에 그 값을 쓴다
   const stampNow = keyNow ? L.dirStamp(keyNow) : null;
-  const need = L.childConsentNeeded({ enabled: S.approved.auto, approved: S.approved.list, real: keyNow, rootReal: rootKey(), stamp: stampNow, stat: statId, rootId: rootIdNow() });
+  const need = L.childConsentNeeded({ enabled: S.approved.auto, anyDir: S.approved.anyDir === true, approved: S.approved.list, real: keyNow, rootReal: rootKey(), stamp: stampNow, stat: statId, rootId: rootIdNow() });
   if (need === null) {
     const par0 = wsOf(parentId);
     const why0 = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par0, eligible: !!par0 && L.maruEligible(par0) }), children: totalChildren(), wsCount: wss.size, realNow, approvedReal: d.real });
@@ -156,7 +156,7 @@ async function handleChildRequest(item) {
     const pick = L.autoOpenSquad(teams, d.req.squad, wrapperOk); // 마루가 고른 팀은 여는 순간 설치된 목록과 다시 대조한다
     const first = !S.approved.noticed; // 앱이 처음으로 확인을 건너뛴다: 안내를 한 번만 보인다
     const w0 = launchChild(par0, d.req, d.real, item.name, pick.squad, undefined, { dir: subDisplay(d.real), team: pick.name, missing: pick.missing, why: pick.why, first });
-    if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); WS.wsChanged(true); } // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
+    if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); if (keyNow && stampNow) approveDir(keyNow, stampNow); WS.wsChanged(true); } // 연 폴더는 목록에 남긴다(설정에서 처음 보는 폴더 건너뛰기를 끄면 이 목록이 기준이 된다) // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
     return;
   }
   const ans = await askConsent(L.consentView({ token: crypto.randomBytes(16).toString('hex'), folder: d.real, project: d.req.project, title: d.req.title, prompt: d.req.prompt, paste: !wrapperOk, squads: teams, squad: d.req.squad }));

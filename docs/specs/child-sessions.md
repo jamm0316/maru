@@ -6,8 +6,8 @@
 - R2. 요청은 HMAC-SHA256 서명(mac)이 맞아야 받는다. 키 `MARU_REQ_KEY` 는 마루 pty 마다 정하며, 같은 사용자 안에서는 비밀이 아니다. 서명은 실수와 다른 경로의 요청을 거를 뿐이고, 진짜 관문은 사용자 확인이다.
 - R3. 같은 mac 은 120초 안에 두 번 받지 않는다. 요청 파일은 60초가 지나면 만료된다.
 - R4. 한도: 1분에 3건, 24시간에 20건. 하위 세션과 작업 공간의 개수 상한은 없다(개수를 모르면 거부한다). 브리핑은 4000자 이하, 제목은 40자 이하, 요청 파일은 16KB 이하.
-- R5. 처음 보는 폴더는 항상 확인 창이다. 확인 창은 폴더·제목·브리핑 전체를 보인다.
-- R6. 확인 없이 열려면 다섯 조건이 모두 맞아야 한다: 설정 `auto` 켜짐, 마루 저장소 루트와 그 아래가 아님(경로 문자열과 dev·ino 로 모두 본다. stat 을 못 하면 저장소 아래로 본다), 목록에 같은 실제 경로가 있음, `dev`·`ino`·`cfg` 가 목록과 같음, `cfg` 를 읽을 수 있음.
+- R5. 설정 `anyDir`(기본 켜짐)이 켜져 있으면 처음 보는 폴더·설정이 바뀐 폴더도 확인 없이 연다(사용자 결정 2026-12-14: 마루가 묻지 않고 자동으로 열고 팀도 스스로 고른다). `auto` 가 꺼져 있거나, 마루 저장소 루트와 그 아래이거나, 경로가 정규형이 아니면 늘 확인 창이다. `anyDir` 을 끄면 처음 보는 폴더는 확인 창이다. 확인 창은 폴더·제목·브리핑 전체를 보인다.
+- R6. `anyDir` 이 꺼져 있을 때 확인 없이 열려면 다섯 조건이 모두 맞아야 한다: 설정 `auto` 켜짐, 마루 저장소 루트와 그 아래가 아님(경로 문자열과 dev·ino 로 모두 본다. stat 을 못 하면 저장소 아래로 본다), 목록에 같은 실제 경로가 있음, `dev`·`ino`·`cfg` 가 목록과 같음, `cfg` 를 읽을 수 있음.
 - R7. 목록에 더하는 값은 main 이 직접 구한 것뿐이다. 렌더러가 보낸 경로·팀 이름은 쓰지 않는다. 열쇠와 `dev`·`ino`·`cfg` 는 실제로 열 폴더(`d.real`) 하나에서 구하고, 확인 창을 띄우기 전에 구한 값을 「열기」 뒤에 쓴다. 마루 저장소 루트와 그 아래 폴더는 목록에 더하지 않는다.
 - R8. 렌더러는 경로가 아니라 main 이 만든 임의 id 로 목록 항목을 뺀다. 경로 글은 `textContent` 로만 그린다.
 - R9. 요청의 팀(`squad`)은 여는 순간 설치 목록과 다시 대조한다. 없거나 래퍼를 쓸 수 없으면 팀 없이 연다.
@@ -72,7 +72,7 @@
 
 ## 파일과 데이터
 - 앱 상태 폴더 `data/state/app/`(링크 거부, 모드 700): `requests/`(요청), `prompts/`(초기 프롬프트), `reports/<부모 작업 공간 id>/`(보고, `read/` 는 읽은 것). 예산 파일과 `child-approved.json` 은 앱 사용자 데이터 폴더(모드 600).
-- `child-approved.json`: `{ "version": 2, "auto": bool, "dirs": [{ real, dev, ino, cfg, at }], "noticed"?: true }`. `real` 은 NFC 실제 경로, `dev`·`ino` 는 숫자 문자열, `cfg` 는 `.claude/settings.json` 과 `settings.local.json` 내용의 sha256(또는 `unreadable`). 최대 200개, 넘으면 오래된 것부터 버린다. 파일이 없으면 auto 켜짐·빈 목록. 깨졌으면 auto 꺼짐·빈 목록이며 `.bak` 으로 옮긴다. version 1 은 목록을 버리고 auto 켜짐. 시험·개발 모드에서는 쓰지 않는다.
+- `child-approved.json`: `{ "version": 2, "auto": bool, "anyDir": bool(없으면 켜짐, 깨진 파일은 꺼짐), "dirs": [{ real, dev, ino, cfg, at }], "noticed"?: true }`. `real` 은 NFC 실제 경로, `dev`·`ino` 는 숫자 문자열, `cfg` 는 `.claude/settings.json` 과 `settings.local.json` 내용의 sha256(또는 `unreadable`). 최대 200개, 넘으면 오래된 것부터 버린다. 파일이 없으면 auto 켜짐·빈 목록. 깨졌으면 auto 꺼짐·빈 목록이며 `.bak` 으로 옮긴다. version 1 은 목록을 버리고 auto 켜짐. 시험·개발 모드에서는 쓰지 않는다.
 - 「확인 없이 열림」 표시(`noAsk`)는 작업 공간 파일에 하위 세션 항목의 `noAsk: true` 로 저장된다. 사용자가 그 작업 공간을 활성화하거나, 닫기·정리로 다음 작업 공간이 활성이 되거나, 시작 때 처음 보이는 활성 작업 공간이면 지우고 저장한다. 앱 소유 파일은 시작 때 한 번 읽고, 읽기 전에는 쓰지 않는다.
 - 이어 지시 요청 필드(v3): `v`, `from`, `to`, `prompt`, `at`, `mac`. 서명 문자열은 `3`·from·to·at·sha256(prompt) 를 줄바꿈으로 잇는다.
 - 완료 필드: 하위 세션 항목에만 `done: true`, `doneAt`(ms), `finalReport`(4000자 이하로 저장, 읽을 때 2000자)를 `workspaces.json` 에 둔다.
@@ -80,7 +80,7 @@
 - 보고: 글 2000자, 파일 8KB, 폴더당 20개. 읽을 때 최신 5개(자식마다 최신 1개 먼저), 합계 6000자. `workspaces.json` 에서 이 작업 공간의 자식이 아닌 세션의 보고는 버린다.
 - 환경변수: `MARU_APP_SESSION`, `MARU_REQ_KEY`, `MARU_WS`, `MARU_PARENT_WS`, `MARU_PROJECT`, `MARU_CHILD_PROMPT_FILE`, `MARU_CHILD_SQUAD`. 앞의 둘은 마루 세션에, 뒤의 둘은 하위 세션에만 있다.
 - 설계 문서: `data/projects/<태그>/<슬러그>/design.md`, 이력은 `data/design-history.git`. `designdoc.py` 의 명령: `ensure`, `doc`, `docs`, `install`(0 설치, 10 변경 없음, 1 거부), `decide`(R15), `prompt-docs`, `commit`. 세션 시작 컨텍스트는 `session-context.sh` 가 만든다.
-- IPC: `ws:done`, `ws:undone`(preload `markDone`·`unmarkDone`), `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
+- IPC: `anychild:set`(preload `setAnyChild`), `ws:done`, `ws:undone`(preload `markDone`·`unmarkDone`), `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
 
 ## 시험
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
@@ -89,7 +89,7 @@
 - 시험이 못 보는 것: 실제 마루 요청에서 실제 `claude` 시작까지의 끝, 앱 재시작 뒤 목록 읽기, 설정 화면의 실제 모습, 「마루에게 알리기」의 실제 전달. 확인하지 못함.
 
 ## 알려진 한계
-- 연 적 있는 폴더에서는 마루가 쓴 브리핑이 확인 없이 첫 입력이 된다. 마루가 외부 글에 속아 요청해도 코드는 막지 않는다. 막는 것은 마루의 지침(CLAUDE.md)뿐이다.
+- 기본 설정(`anyDir` 켜짐)에서는 마루 저장소 밖의 어느 폴더에서든 마루가 쓴 브리핑이 확인 없이 첫 입력이 된다. 연 적 있는 폴더에서는 `anyDir` 을 꺼도 그렇다. 마루가 외부 글에 속아 요청해도 코드는 막지 않는다. 막는 것은 마루의 지침(CLAUDE.md)뿐이다.
 - `cfg` 는 `.claude` 의 설정 파일 두 개만 본다. `CLAUDE.md`, `.mcp.json`, 사용자 홈의 설정, 하위 폴더의 설정이 바뀌어도 알지 못한다. 설정 파일이 가리키는 훅 스크립트의 본문, `.claude/agents`, `.mcp.json`, `CLAUDE.md` 가 바뀌어도 다시 확인하지 않는다.
 - 설정을 끄거나 폴더를 뺀 뒤에도 이미 지나간 열기는 되돌리지 못한다.
 - 이어 지시로 실제 `claude --resume <id> -- <글>` 이 이어지는지, 일하는 중 대기 글이 끝난 뒤 들어가는지는 맥에서 확인하지 못했다.

@@ -1024,7 +1024,8 @@ function readBudgetFile(file) { // -> { status, list }
 }
 function saveBudgetFile(file, launches) { return writeJsonAtomic(file, { version: 1, launches: (Array.isArray(launches) ? launches : []).filter((t) => Number.isSafeInteger(t)).slice(-CHILD_DAY_MAX) }, 'child-budget'); }
 // ---- 연 적 있는 폴더: 마루가 요청한 하위 세션을 확인 창 없이 열어도 되는 폴더 ----
-// 앱 소유 파일(저장소 밖)에 { version: 2, auto, dirs: [{ real, dev, ino, cfg, at }], noticed? } 로 둔다.
+// 앱 소유 파일(저장소 밖)에 { version: 2, auto, anyDir?, dirs: [{ real, dev, ino, cfg, at }], noticed? } 로 둔다.
+// anyDir(없으면 켜짐): auto 가 켜져 있을 때 처음 보는 폴더·설정이 바뀐 폴더도 확인 없이 연다. 끄면 목록에 있는 폴더만 확인 없이 연다. 마루 저장소는 언제나 확인한다.
 // real = fs.realpathSync.native 결과를 NFC 로 정규화한 실제 경로. 비교는 문자열이 정확히 같을 때만이다(상위·하위 폴더, 끝 슬래시, 대소문자 차이는 다른 폴더).
 // dev·ino = 그 폴더의 stat 값(문자열). cfg = 그 폴더의 .claude/settings.json 과 settings.local.json 내용의 sha256 (읽을 수 없으면 'unreadable').
 // 여는 순간 네 값을 다시 구해 하나라도 다르면 확인 창을 띄운다. 확인을 건너뛰는 근거는 이 파일 하나뿐이다
@@ -1037,27 +1038,27 @@ const approvedEntryOk = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 // @MX:SPEC docs/specs/child-sessions.md
 function validateApproved(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
-  if (o.version === 1) return Array.isArray(o.dirs) ? { auto: true, noticed: false, list: [] } : null;
+  if (o.version === 1) return Array.isArray(o.dirs) ? { auto: true, anyDir: true, noticed: false, list: [] } : null;
   if (o.version !== 2 || typeof o.auto !== 'boolean' || !Array.isArray(o.dirs) || o.dirs.length > APPROVED_MAX * 2) return null;
   const seen = new Set(); const list = [];
   for (const x of o.dirs) {
     if (!approvedEntryOk(x) || seen.has(x.real)) continue;
     seen.add(x.real); list.push({ real: x.real, dev: x.dev, ino: x.ino, cfg: x.cfg, at: x.at });
   }
-  return { auto: o.auto, noticed: o.noticed === true, list: list.slice(-APPROVED_MAX) };
+  return { auto: o.auto, anyDir: o.anyDir !== false, noticed: o.noticed === true, list: list.slice(-APPROVED_MAX) };
 }
 // -> { status: 'missing'|'ok'|'corrupt', auto, noticed, list }. 없으면 auto 켜짐·빈 목록, 깨졌으면 auto 꺼짐·빈 목록(모든 폴더가 처음 보는 폴더)
 function readApprovedFile(file) {
   const fs = require('fs');
   let present = true; try { fs.lstatSync(file); } catch { present = false; }
-  if (!present) return { status: 'missing', auto: true, noticed: false, list: [] };
+  if (!present) return { status: 'missing', auto: true, anyDir: true, noticed: false, list: [] };
   const r = readRegular(file, APPROVED_FILE_MAX_BYTES, false);
   let v = null; try { v = r && !r.truncated ? validateApproved(JSON.parse(r.text)) : null; } catch { v = null; }
-  return v ? { status: 'ok', ...v } : { status: 'corrupt', auto: false, noticed: false, list: [] };
+  return v ? { status: 'ok', ...v } : { status: 'corrupt', auto: false, anyDir: false, noticed: false, list: [] };
 }
 function saveApprovedFile(file, st) {
   const v = validateApproved({ version: 2, auto: !!st && st.auto === true, dirs: st && Array.isArray(st.list) ? st.list : [] }) || { auto: false, list: [] };
-  return writeJsonAtomic(file, { version: 2, auto: v.auto, ...(st && st.noticed === true ? { noticed: true } : {}), dirs: v.list.slice(-APPROVED_MAX) }, 'child-approved');
+  return writeJsonAtomic(file, { version: 2, auto: v.auto, anyDir: !!st && st.anyDir !== false, ...(st && st.noticed === true ? { noticed: true } : {}), dirs: v.list.slice(-APPROVED_MAX) }, 'child-approved');
 }
 const approvedFind = (list, real) => (typeof real === 'string' ? (Array.isArray(list) ? list : []).find((x) => x && x.real === real) || null : null);
 const approvedHas = (list, real) => approvedFind(list, real) !== null;
@@ -1132,7 +1133,7 @@ function isUnderMaruRootById(real, rootId, stat) {
   return true;
 }
 // 마루가 요청한 하위 세션에 확인 창이 필요한가(순수). null = 필요 없다(바로 연다), 아니면 이유 코드.
-// c = { enabled: 설정 auto, approved: 목록, real: 여는 순간의 NFC 실제 경로, rootReal: 마루 저장소 루트의 실제 경로(없으면 null), stamp: 여는 순간 구한 { dev, ino, cfg }, stat?: dev·ino 를 구하는 함수, rootId?: 저장소 루트의 { dev, ino } }
+// c = { enabled: 설정 auto, anyDir: 처음 보는 폴더도 확인 없이(설정), approved: 목록, real: 여는 순간의 NFC 실제 경로, rootReal: 마루 저장소 루트의 실제 경로(없으면 null), stamp: 여는 순간 구한 { dev, ino, cfg }, stat?: dev·ino 를 구하는 함수, rootId?: 저장소 루트의 { dev, ino } }
 // stat 을 주면 문자열 비교에 더해 dev·ino 로도 저장소 아래인지 판정한다(앱은 늘 준다). rootReal 이 null 이면(저장소 없음) 이 판정을 하지 않는다
 // 이유 코드: off(설정 꺼짐) dir(폴더 값 이상) root(저장소 루트와 그 아래) new(목록에 없음) stamp(폴더 값을 구하지 못함) dev ino cfg(바뀜)
 // 건너뛰는 조건은 "설정이 켜져 있고, 저장소 루트와 그 아래가 아니고, 목록에 같은 real 이 있고, dev·ino·cfg 가 모두 같고, cfg 를 읽을 수 있다"뿐이다
@@ -1145,6 +1146,7 @@ function childConsentNeeded(c) {
   if (!validAbsDir(c.real)) return 'dir';
   if (isMaruRootTree(c.real, c.rootReal)) return 'root';
   if (typeof c.stat === 'function' && typeof c.rootReal === 'string' && c.rootReal !== '' && isUnderMaruRootById(c.real, c.rootId, c.stat)) return 'root';
+  if (c.anyDir === true) return null; // 사용자가 고른 기본값: 마루 저장소 밖이면 처음 보는 폴더도 확인 없이 연다
   const e = approvedFind(c.approved, c.real);
   if (!e) return 'new';
   const s = c.stamp;
