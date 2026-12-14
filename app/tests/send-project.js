@@ -36,7 +36,8 @@ t('/send-to-project: 입력창이 보내는 내장 명령, 렌더러는 채우�
   assert.strictEqual(L.slashAllowed('send-to-project', [{ name: 'send-to-project', kind: 'skill' }]), false, '기본 명령은 builtin 항목만');
   assert.strictEqual(L.cmdHoldAdd([], '/send-to-project 전해 줘', items).reason, 'cmdprj', '작업 중에 맡아 두었다가 앱이 대신 보내지 않는다');
   const rs = srcText('main/read-send.js'); assert.strictEqual((rs.match(/\{ name: 'send-to-project', desc: '', kind: 'builtin' \}/g) || []).length, 3, '명령 목록 세 곳');
-  const rr = srcText('renderer/renderer-read.js'); const i = rr.indexOf("p.t === 'project'"); assert.ok(i > 0); const seg = rr.slice(i, rr.indexOf("p.t === 'section'", i));
+  const rd = srcText('renderer/renderer-read.js'); assert.ok(/p\.t === 'project'\) \{\n\s*readSurfProject\(box, p, last, ctx\);/.test(rd), '읽기 화면이 부품을 넘긴다');
+  const rr = srcText('renderer/renderer-fill.js'); const i = rr.indexOf('function readSurfProject('); assert.ok(i > 0); const seg = rr.slice(i);
   assert.ok(seg.includes('Lib.sendProjectCmd(') && seg.includes('readSurfFill(b, r.cmd)') && !/innerHTML|readSend\(|maru\.readSend/.test(seg), '다시 만들어 맞춰 보고, 채우기만 한다');
   for (const k of ['title', 'fill', 'hint', 'bad.secret', 'bad.long', 'bad.link', 'bad.cmd', 'bad.empty']) assert.ok(I.STR.ko['read.surf.prj.' + k] && I.STR.en['read.surf.prj.' + k], k);
   assert.ok(I.STR.ko['read.input.cmdprj'] && I.STR.en['read.input.cmdprj']);
