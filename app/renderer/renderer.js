@@ -1139,11 +1139,13 @@
   // ---- 시작 화면 예시와 직군별 예시(reading-view R51·R54). startSync 는 renderer-read.js ----
   let roleSt = { role: null, seen: false, closed: false }; let roleFresh = false; let roleEdit = false; let roleLast = ''; let startExVis = true; // 저장값, 새 사용자인가(meet:get), 직군 칩을 다시 보이는 중, 마지막으로 채운 예시 글
   function roleSet(p) { roleSt = { ...roleSt, ...p }; if (colsStore) { try { localStorage.setItem(Lib.ROLE_KEY, Lib.roleSerialize(roleSt)); } catch (x) { /* 무시 */ } } startExSig = ''; startSync(); } // 시험 모드(colsStore 거짓)는 저장하지 않는다
-  function startPick(ex) { // 예시 단추: 입력창에 채우기만 한다(보내지 않는다, R54). 첫 만남은 기존 startMeet 길
+  function startPick(ex) { // 예시 단추: 입력창에 채우고 바로 보낸다(단추 한 번에 실행, R54). 첫 만남은 기존 startMeet 길
     if (ex.meet) { startMeet(); return; }
     const busy = readSending || readAtts.length > 0 || readPasteCards().length > 0;
-    if (Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill') { roleLast = T(ex.key); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); } // 쓰던 글·첨부가 있으면 덮어쓰지 않고 초점만
+    const fill = Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill'; // 쓰던 글·첨부가 있으면 덮어쓰지도 보내지도 않고 초점만
+    if (fill) { roleLast = T(ex.key); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); }
     readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
+    if (fill) readSendNow(); // 보내기가 막히면(잠김 등) 글은 입력창에 남는다
   }
   function startExBtn(ex, cls) {
     const b = el('button', cls); b.type = 'button'; b.addEventListener('click', () => startPick(ex)); return b;
