@@ -26,6 +26,14 @@ Maru is a personal assistant you hand work to. Tell it what you need in plain wo
 - **Start every morning already caught up.** Todos, projects and yesterday's journal are filled in before you type a word, from every folder you worked in.
 - **It gets better at your work.** When you do the same thing a third time, Maru offers to turn it into a skill. You approve, and next time it takes one line.
 
+## What's new in 1.7
+
+- **One job, one sub-session.** Maru talks, looks things up and hands out work. Sub-sessions do the writing, building and testing. A follow-up goes to the same sub-session, so it does not start over.
+- **Done sessions fold away.** Press "Done" on a sub-session and it moves to a "Done" section at the bottom of the rail, grouped by project.
+- **Reports and questions in one line.** A sub-session's report folds into one line. When it needs you to choose, its question appears above the input box.
+- **Make a widget in a window.** Describe it, see it with sample data, and press "Apply".
+- **A dog that plays.** The start screen dog sniffs flowers, eats and chases a ball. The golden retriever joins the dogs you can pick.
+
 ## What's new in 1.6
 
 - **The conversation is the center.** The chat sits in the middle of the window. Workspaces, todos, projects, squads and the rest become widgets beside it. Move them, resize them, or fold them into chips.
