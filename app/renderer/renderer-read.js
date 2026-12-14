@@ -783,6 +783,7 @@
   function readItemEl(it, idx) {
     if (!it || typeof it !== 'object') return null;
     if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent' || it.sys === 'idle')) return it.sys === 'idle' ? kidNoteEl(it) : readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
+    if (it.role === 'user' && !it.sys && !readCurIsKid()) { const xn = Lib.talkXsNote(it.text); if (xn) return kidNoteEl(it, xn); } // 총괄에 들어온 세션 간 글은 하위 세션 보고 줄(child R23)
     if (it.role === 'user') {
       const wrap = el('div', 'read-item q'); const full = typeof it.text === 'string' ? it.text : ''; wrap.dataset.q = String(it.at) + ':' + readHash(full);
       const parts = Lib.readUserParts(full); const text = Lib.readUserImgHide(parts.text); // [Image #N] 표시는 그리지 않는다. 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent

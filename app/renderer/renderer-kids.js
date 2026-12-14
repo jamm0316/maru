@@ -2,8 +2,8 @@
 // @MX:NOTE 렌더러 하위 세션 알림: 읽기 화면의 「하위 세션 보고」 줄(reading-view R55)과 입력창 위 「하위 세션 질문」 띠(child-sessions R21). renderer-read.js 다음에 실린다
 // @MX:SPEC docs/specs/child-sessions.md
   // ---- 하위 세션 보고 줄: Claude Code 의 [Cross-session idle notice] 사용자 기록을 말풍선 대신 한 줄로. 누르면 원문을 펼친다(하네스 글이라 지시로 읽지 않는다) ----
-  function kidNoteEl(it) {
-    const n = Lib.talkIdleNote(typeof it.text === 'string' ? it.text : '');
+  function kidNoteEl(it, pre) { // pre: 이미 뽑은 보고(총괄에 세션 간 글로 들어온 보고, child R23)
+    const n = pre || Lib.talkIdleNote(typeof it.text === 'string' ? it.text : '');
     const w = el('div', 'read-note-wrap is-kid'); const key = String(it.at) + ':' + readHash(String(it.text || ''));
     const row = el('button', 'read-note-h can'); row.type = 'button';
     row.append(el('span', 'read-note-l', n && n.name ? T('read.kid.note.named', { name: n.name }) : T('read.kid.note')));
@@ -29,6 +29,9 @@
     row.addEventListener('click', () => { if (modalOpen()) return; if (readNoteOpen.has(key)) readNoteOpen.delete(key); else readNoteOpen.add(key); fill(); });
     fill(); w.append(body); return w;
   }
+
+  // 지금 보는 작업 공간이 하위 세션인가(세션 간 글이 「마루의 지시」인지 「하위 세션 보고」인지 가른다, child R23)
+  function readCurIsKid() { const cur = [...wsList, ...doneList].find((x) => x && x.id === readCurId); return !!(cur && cur.parentId); }
 
   // ---- 하위 세션 질문 띠: 마루 작업 공간의 하위 세션이 남긴 선택지. 누르면 확인 없이 그 세션에만 보낸다(main 이 보고를 다시 읽어 글을 정한다) ----
   let kidAskList = []; let kidAskOpen = false; let kidAskSeq = 0; let kidAskSig = '';

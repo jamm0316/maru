@@ -600,6 +600,15 @@ function readXsSplit(raw) {
   const cs = [...readXsAttr(o[1], 'from-name')];
   return { from: cs.length > READ_XS_NAME_MAX ? cs.slice(0, READ_XS_NAME_MAX).join('') + '…' : cs.join(''), text };
 }
+// 하위 세션이 총괄에 보낸 글(child R23): 총괄(하위가 아닌) 작업 공간에 <cross-session-message> 로 들어온 글은 「마루의 지시」가 아니라 하위 세션 보고다.
+// 보고 줄(R55)과 같은 모양 { name, at: '', head, body } 로 돌려준다. 한 덩이가 아니면 null. 어느 쪽 작업 공간인지는 화면이 정한다
+// @MX:ANCHOR [read-xs-kid-note] 총괄에 들어온 세션 간 글을 보고 줄 모양으로
+// @MX:SPEC docs/specs/child-sessions.md
+function talkXsNote(text) {
+  const x = readXsSplit(text); if (!x) return null;
+  const first = x.text.split('\n').find((l) => l.trim()) || '';
+  return { name: x.from, at: '', head: talkNoteLine(first, TALK_NOTE_HEAD_MAX), body: talkNoteBody(x.text) };
+}
 // 사용자 말풍선의 글 나누기: 붙여넣은 글 카드(pastes), 답글 인용(reply), 다른 세션의 지시 표지(xs: { from })를 있을 때만 떼고 남은 글(text)
 function readUserParts(raw, inner) {
   if (inner !== true) {
@@ -1462,7 +1471,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, readXsSplit, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
