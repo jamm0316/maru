@@ -1,6 +1,6 @@
 // All page strings. Keys are referenced from index.html via data-i18n.
 // Set the two links below when the download and the repository are public.
-window.MARU_LINKS = { download: "https://github.com/jamm0316/maru/releases/latest/download/Maru-1.6.2-arm64.dmg", github: "https://github.com/jamm0316/maru" };
+window.MARU_LINKS = { download: "https://github.com/jamm0316/maru/releases/latest/download/Maru-1.7.0-arm64.dmg", github: "https://github.com/jamm0316/maru" };
 
 window.MARU_COPY = {
   en: {
@@ -97,7 +97,7 @@ window.MARU_COPY = {
     "s6.dmg.4": "Confirm with your password or Touch ID.",
     "s6.dmg.alt": "Or remove the quarantine mark in Terminal:",
     "s6.req": "macOS 15 or later · Apple Silicon · Claude Code installed · a Claude subscription",
-    "s6.rel": "What's new in 1.6",
+    "s6.rel": "What's new in 1.7",
 
     "faq.h2": "Questions, answered plainly.",
     "faq.q1": "Is this another notes app?",
@@ -216,7 +216,7 @@ window.MARU_COPY = {
     "s6.dmg.4": "암호 또는 Touch ID로 확인합니다.",
     "s6.dmg.alt": "또는 터미널에서 격리 표시를 지웁니다.",
     "s6.req": "macOS 15 이상 · Apple Silicon · Claude Code 설치 · Claude 구독",
-    "s6.rel": "1.6에서 바뀐 것 보기",
+    "s6.rel": "1.7에서 바뀐 것 보기",
 
     "faq.h2": "궁금한 점",
     "faq.q1": "또 하나의 메모 앱인가요?",
