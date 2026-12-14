@@ -32,7 +32,8 @@ PROMPT_FILE_MAX = 16384
 REPORT_TEXT_MAX = 2000
 REPORT_FILE_MAX = 8192
 REPORT_SURF_MAX = 2500   # 보고에 따로 담는 마지막 maru-surface 블록(선택지를 총괄 화면에서 답하려고). 넘으면 담지 않는다
-SURF_BLOCK_RE = re.compile(r"(?m)^```maru-surface[ \t]*\n([\s\S]*?)\n```[ \t]*$")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$")
+FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 REPORT_KEEP = 20
 TAIL_BYTES = 512 * 1024
 READ_KEEP = 20
@@ -375,8 +376,8 @@ def cmd_report_write(data, args):
         tp = o.get("transcript_path")
         text = last_assistant_text(tp if isinstance(tp, str) else "", projects_root)
     text = redact_secrets(text, T("[비밀값 가림]", "[secret redacted]"))   # 쓸 때 가린다(읽을 때 한 번 더 가린다)
-    surfs = SURF_BLOCK_RE.findall(text)   # 자르기 전에 마지막 화면 블록을 따로 담는다(앱이 선택지를 다시 해석한다. 마루의 컨텍스트에는 넣지 않는다)
-    surf = surfs[-1] if surfs and len(surfs[-1]) <= REPORT_SURF_MAX else ""
+    surf = last_surface_block(text)   # 자르기 전에 마지막 화면 블록을 따로 담는다(앱이 선택지를 다시 해석한다. 마루의 컨텍스트에는 넣지 않는다)
+    if len(surf) > REPORT_SURF_MAX: surf = ""
     if len(text) > REPORT_TEXT_MAX: text = text[:REPORT_TEXT_MAX - 1].rstrip() + "…"
     bg = _bg_count(o)
     if bg > 0 and not text: return 0
@@ -406,6 +407,28 @@ def cmd_report_write(data, args):
         return 0
     prune_by_mtime(d, REPORT_KEEP)
     return 0
+
+
+def last_surface_block(text):
+    """맨 바깥 펜스 블록만 보고 마지막 maru-surface 블록의 글을 돌려준다(앱의 talkSurface 와 같은 뜻). 그 블록이 닫히지 않았으면 ''.
+    더 긴 펜스(```` 등) 안에 예시로 든 블록은 고르지 않고, 닫히지 않은 마지막 블록 앞의 블록으로 물러나지 않는다."""
+    lines = text.split("\n"); last = None; i = 0
+    while i < len(lines):
+        m = FENCE_RE.match(lines[i])
+        if not m: i += 1; continue
+        fence, lang = m.group(1), m.group(2); body = []; i += 1; closed = False
+        while i < len(lines):
+            c = FENCE_CLOSE_RE.match(lines[i])
+            if c and c.group(1)[0] == fence[0] and len(c.group(1)) >= len(fence): closed = True; i += 1; break
+            body.append(lines[i]); i += 1
+        if lang == "maru-surface": last = "\n".join(body) if closed else ""
+    return last or ""
+
+
+def answer_mac(key_hex, frm, at, q, a):
+    """앱이 남기는 「답함」 표지의 서명(앱의 kidAnswerMac 과 같다): HMAC-SHA256(키, "A"·from·at·sha256(q\na)). 키는 마루 pty 의 MARU_REQ_KEY."""
+    msg = "\n".join(["A", frm, str(at), hashlib.sha256((q + "\n" + a).encode("utf-8")).hexdigest()])
+    return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 REPORT_NAME = re.compile(r"([0-9]{10,14})-([A-Za-z0-9_-]{4,64})\.json")
@@ -635,7 +658,12 @@ def cmd_reports_read(data, args):
         bg = o.get("bg") if isinstance(o.get("bg"), int) and not isinstance(o.get("bg"), bool) and 0 <= o["bg"] <= 99 else 0
         text = o["text"]
         ans = o.get("answered")   # 앱이 남긴 표지: 사용자가 마루 화면의 질문 띠에서 이 세션의 질문에 답했다(글은 앱이 하위 세션의 보고에서 뽑은 것이라 미검증)
-        if isinstance(ans, dict) and isinstance(ans.get("q"), str) and isinstance(ans.get("a"), str):
+        key = os.environ.get("MARU_REQ_KEY", "")
+        if ans is not None and not (isinstance(ans, dict) and isinstance(ans.get("q"), str) and isinstance(ans.get("a"), str) and isinstance(ans.get("mac"), str)
+                                    and re.fullmatch(r"[0-9a-f]{64}", key) and isinstance(o.get("at"), int)
+                                    and hmac.compare_digest(ans["mac"], answer_mac(key, frm, o["at"], ans["q"], ans["a"]))):
+            bad.append(n); continue   # 앱이 이 마루의 키로 서명한 표지만 믿는다(하위 세션이 흉내 낼 수 없다). 아니면 읽은 곳으로 옮기기만 한다
+        if ans is not None:
             text = T("(앱 표지) 사용자가 마루 화면에서 이 세션의 질문 «%s» 에 «%s» 로 답해 그 세션에 보냈다. 같은 질문을 다시 묻지 않는다." % (ans["q"][:300], ans["a"][:120]),
                      "(app note) The user answered this session's question «%s» with «%s» from Maru's screen; it was sent to that session. Do not ask it again." % (ans["q"][:300], ans["a"][:120]))
         cand.append((n, at, label, neutralize_report(" ".join(strip_bad(cw).split()), 40), bg, text, frm))

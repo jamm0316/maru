@@ -231,13 +231,15 @@ function pumpTells() {
     const parent = wsOf(w.parentId);
     if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다
       const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
-      if (tellDeliver(w, head.text) === 'refused' && parent) setChildNote(parent, { kind: 'refused', reason: 'tell-gone' });
+      const r0 = tellDeliver(w, head.text);
+      if (r0 === 'refused' && parent) setChildNote(parent, { kind: 'refused', reason: 'tell-gone' });
+      else if (r0 !== 'refused' && head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a);
       continue;
     }
     if (now - w.tellQueue[0].at > L.TELL_WAIT_MS) { w.tellQueue = w.tellQueue.slice(1); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); continue; }
     if (!tellCanSend(w) || w.draft === true) continue;
     const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
-    if (tellWrite(w, head.text) && parent) setChildNote(parent, { kind: 'told', title: w.title });
+    if (tellWrite(w, head.text)) { if (parent) setChildNote(parent, { kind: 'told', title: w.title }); if (head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a); }
   }
 }
 
@@ -316,7 +318,7 @@ async function kidAsks(parentId) {
   const asked = kidAskedList(); const out = [];
   for (const w of kids) {
     const r = latest.get(w.id); // 하위 세션마다 최신 보고 하나만 본다. 그 뒤 새 보고·이어 지시·사용자 입력(일하는 중)이 있으면 지난 질문이다
-    if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || (w.toldAt || 0) > r.at) continue;
+    if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) > r.at) continue; // 보고 뒤에 그 세션에 무엇이든 입력했으면(직접 답함 포함) 지난 질문
     if (w.term && !tellCanSend(w)) continue;
     const q = L.kidAskOf(r.surf); if (!q) continue;
     out.push({ id: r.name, ws: w.id, title: w.title, q: q.q, opts: q.opts, at: r.at });
@@ -325,9 +327,12 @@ async function kidAsks(parentId) {
 }
 // 답을 보낸 뒤 마루가 다음 입력 때 알 수 있게 그 하위 세션 이름으로 「답함」 표지를 보고 폴더에 남긴다(보고로 세지 않는다)
 function kidAnsweredNote(parentId, w, q, a) {
-  const dir = path.join(STATE_DIR(), 'reports', parentId); const now = Date.now();
-  const f = path.join(dir, now + '-' + w.id + '.json'); const tmp = f + '.tmp' + crypto.randomBytes(4).toString('hex');
-  try { fs.writeFileSync(tmp, JSON.stringify({ v: 1, from: w.id, at: now, bg: 0, text: '', answered: { q: String(q).slice(0, 300), a: String(a).slice(0, 120) } }), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, f); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } }
+  const par = wsOf(parentId); if (!par || typeof par.reqKey !== 'string' || !/^[0-9a-f]{64}$/.test(par.reqKey)) return; // 마루 pty 의 키로 서명한다(키가 없으면 남기지 않는다)
+  const dir = path.join(STATE_DIR(), 'reports', parentId); let now = Date.now(); let f = '';
+  for (let k = 0; k < 5; k++, now++) { f = path.join(dir, now + '-' + w.id + '.json'); if (!fs.existsSync(f)) break; } // 같은 밀리초의 실제 보고를 덮어쓰지 않는다
+  const qq = String(q).slice(0, 300); const aa = String(a).slice(0, 120); const tmp = f + '.tmp' + crypto.randomBytes(4).toString('hex');
+  const body = { v: 1, from: w.id, at: now, bg: 0, text: '', answered: { q: qq, a: aa, mac: L.kidAnswerMac(par.reqKey, w.id, now, qq, aa) } };
+  try { fs.writeFileSync(tmp, JSON.stringify(body), { mode: 0o600, flag: 'wx' }); if (!fs.existsSync(f)) fs.renameSync(tmp, f); else fs.unlinkSync(tmp); } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } }
 }
 async function kidAnswer(parentId, id, idx) {
   if (typeof id !== 'string' || !Number.isInteger(idx) || S.quitting) return { ok: false, reason: 'invalid' };
@@ -338,8 +343,9 @@ async function kidAnswer(parentId, id, idx) {
   if (kidAskedList().includes(id)) return { ok: false, reason: 'gone' }; // 기다리는 사이 다른 누름이 먼저 보냈다
   kidAskedAdd(id); // 보내기 전에 적는다: 두 번 눌러도 한 번만 간다
   const r = tellDeliver(w, opt); // 선택지 글 그대로(마루 머리말 없이). 끊겼으면 원래 대화로 이어 연다
-  if (r === 'refused' || r === 'full') return { ok: false, reason: 'refused' };
-  w.toldAt = Date.now(); kidAnsweredNote(parentId, w, it.q, opt);
+  if (r === 'refused' || r === 'full') { kidAsked = kidAskedList().filter((x) => x !== id); return { ok: false, reason: 'refused' }; } // 못 보냈으면 다시 누를 수 있게 둔다
+  w.toldAt = Date.now();
+  if (r === 'queued') { const q = w.tellQueue[w.tellQueue.length - 1]; if (q) q.ans = { parentId, q: it.q, a: opt }; } else kidAnsweredNote(parentId, w, it.q, opt); // 대기한 답은 실제로 보낼 때 표지를 남긴다
   childLog('told', 'ask-' + r, id); const par = wsOf(parentId); if (par) setChildNote(par, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title });
   WS.wsChanged(true);
   return { ok: true, text: opt };

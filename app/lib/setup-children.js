@@ -1238,6 +1238,12 @@ function tellMacMessage(f) {
   return ['3', f.from, f.to, String(f.at), sha].join('\n');
 }
 function tellMac(keyHex, f) { return require('crypto').createHmac('sha256', Buffer.from(keyHex, 'hex')).update(tellMacMessage(f), 'utf8').digest('hex'); }
+// 「답함」 표지의 서명(child.py answer_mac 과 같다): HMAC-SHA256(마루 pty 의 키, "A"·from·at·sha256(q\na)). 마루의 보고 읽기가 이 서명이 맞는 표지만 믿는다
+function kidAnswerMac(keyHex, frm, at, q, a) {
+  const c = require('crypto');
+  const msg = ['A', String(frm), String(at), c.createHash('sha256').update(String(q) + '\n' + String(a), 'utf8').digest('hex')].join('\n');
+  return c.createHmac('sha256', Buffer.from(keyHex, 'hex')).update(msg, 'utf8').digest('hex');
+}
 function tellMacOk(keyHex, f) {
   if (typeof keyHex !== 'string' || !REQ_KEY_RE.test(keyHex) || !f || typeof f.mac !== 'string' || !REQ_KEY_RE.test(f.mac)) return false;
   const a = Buffer.from(tellMac(keyHex, f), 'hex'); const b = Buffer.from(f.mac, 'hex');
@@ -1648,7 +1654,7 @@ const api = {
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
-  childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, tellMacOk, isTellRequest,
+  childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest,
   parseTellRequest, decideTellRequest, tellRoute, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,

@@ -65,7 +65,7 @@
     if (modalOpen()) return;
     for (const b of row.querySelectorAll('button')) b.disabled = true; // 두 번 누르지 못하게 바로 끈다(main 도 같은 질문에 한 번만 보낸다)
     let r = null; try { r = await window.maru.kidAnswer(readCurId, it.id, i); } catch (x) { r = null; }
-    kidAskSent.set(it.id, { label: r && r.ok ? T('read.kidq.sent', { title: it.title, text: String(r.text || '') }) : T('read.kidq.fail', { title: it.title }), until: Date.now() + 5000 });
+    kidAskSent.set(it.id, { label: r && r.ok ? T('read.kidq.sent', { title: it.title, text: String(r.text || '') }) : T(r && r.reason === 'gone' ? 'read.kidq.gone' : 'read.kidq.fail', { title: it.title }), until: Date.now() + 5000 });
     kidAskList = kidAskList.filter((x) => x.id !== it.id); kidAskSig = ''; kidAskRender();
     setTimeout(() => { kidAskSig = ''; kidAskRender(); }, 5100);
   }
