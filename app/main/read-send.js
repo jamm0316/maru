@@ -688,7 +688,10 @@ ipcMain.handle('read:send', async (e, arg) => {
 // ---- 읽기 화면 입력창: 이미지 붙이기 ----
 // 클립보드의 이미지를 main 이 직접 읽어 파일로 쓰고 표(token)만 돌려준다. 경로는 렌더러에 주지 않는다
 const FAKE_IMG = !!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK); // 시험 전용: 어떤 개발용 화면 모드에서도 실제 클립보드·디스크·세션 쓰기를 건드리지 않는다
-const PASTE_PIXELS_MAX = 40000000; const PASTE_TOTAL_MAX = 48;
+const PASTE_PIXELS_MAX = 100000000; // 풀기 전 픽셀 수 상한(1억: 1억 화소 폰 사진까지)
+// Claude 는 긴 변 2576px(고해상도 모델) 넘는 그림을 어차피 줄여 읽고, 한 장 크기 한도도 있다(API 10MB base64, Bedrock 5MB base64).
+// 그래서 저장 전에 긴 변을 PASTE_EDGE_MAX 로 줄이고, 파일은 PASTE_OUT_MAX(5MB base64 안쪽) 이하로 맞춘다
+const PASTE_EDGE_MAX = 2576; const PASTE_OUT_MAX = Math.floor(3.75 * 1024 * 1024); const PASTE_TOTAL_MAX = 48;
 const PASTE_TOKEN_MS = 24 * 3600 * 1000;
 function pastePurgeOld() { const now = Date.now(); for (const [k, v] of [...pasteTokens]) if (!v || !Number.isFinite(v.at) || now - v.at > PASTE_TOKEN_MS) ST.pasteForget(k); } // 파일을 지우는 기한(24시간)과 같다. 렌더러가 잃어버린 표가 상한을 계속 채우지 않게 한다
 const pasteBusy = new Set(); // 진행 중인 붙여넣기 요청이 있는 작업 공간 id
@@ -740,16 +743,25 @@ function pasteFake(w) { // 개발용 가짜 응답: 클립보드도 디스크도
   pasteTokens.set(token, { path: null, wsId: w.id, at: Date.now() });
   return { ok: true, token, w: 64, h: 48, bytes: 1234, thumb: FAKE_THUMB };
 }
-function pasteImageSave(w, img) { // 두 길(클립보드·바이트)이 같이 쓴다: 픽셀 수 검사 -> PNG 로 다시 인코딩 -> 크기 검사 -> wx·0600 저장 -> 표 발급
+function pasteImageSave(w, img) { // 두 길(클립보드·바이트)이 같이 쓴다: 픽셀 수 검사 -> 긴 변 줄이기 -> PNG(크면 JPEG) 로 다시 인코딩 -> 크기 검사 -> wx·0600 저장 -> 표 발급
   let buf = null; let size = null;
   try { size = img.getSize(); } catch { return { ok: false, reason: 'noimage' }; }
   if (!size || !Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width * size.height > PASTE_PIXELS_MAX) return { ok: false, reason: 'toobig' }; // 인코딩 전에 픽셀 수로 먼저 거른다
+  if (Math.max(size.width, size.height) > PASTE_EDGE_MAX) { // 긴 변을 줄인다(비율 유지). 모델이 읽는 해상도는 그대로다
+    try { img = size.width >= size.height ? img.resize({ width: PASTE_EDGE_MAX, quality: 'best' }) : img.resize({ height: PASTE_EDGE_MAX, quality: 'best' }); size = img.getSize(); } catch { return { ok: false, reason: 'noimage' }; }
+  }
+  let ext = 'png';
   try { buf = img.toPNG(); } catch { return { ok: false, reason: 'noimage' }; }
   if (!buf || !buf.length) return { ok: false, reason: 'noimage' };
-  if (buf.length > PASTE_MAX_BYTES) return { ok: false, reason: 'toobig' };
+  for (const q of [90, 80, 70]) { // PNG 가 크면(사진) JPEG 로 다시 인코딩한다
+    if (buf.length <= PASTE_OUT_MAX) break;
+    try { buf = img.toJPEG(q); ext = 'jpg'; } catch { return { ok: false, reason: 'noimage' }; }
+    if (!buf || !buf.length) return { ok: false, reason: 'noimage' };
+  }
+  if (buf.length > PASTE_OUT_MAX) return { ok: false, reason: 'toobig' };
   const dir = ST.pasteDirReady();
   if (!dir) return { ok: false, reason: 'invalid' };
-  const file = path.join(dir, crypto.randomBytes(16).toString('hex') + '.png');
+  const file = path.join(dir, crypto.randomBytes(16).toString('hex') + '.' + ext);
   try { fs.writeFileSync(file, buf, { flag: 'wx', mode: 0o600 }); } catch { return { ok: false, reason: 'invalid' }; }
   const token = crypto.randomBytes(16).toString('hex');
   pasteTokens.set(token, { path: file, wsId: w.id, at: Date.now() });

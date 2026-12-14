@@ -756,8 +756,10 @@
     let bmp = null;
     try {
       bmp = await createImageBitmap(file);
-      if (!(bmp.width > 0 && bmp.height > 0) || bmp.width * bmp.height > 40000000) return null;
-      const cv = new OffscreenCanvas(bmp.width, bmp.height); cv.getContext('2d').drawImage(bmp, 0, 0);
+      if (!(bmp.width > 0 && bmp.height > 0) || bmp.width * bmp.height > 100000000) return null; // main 의 PASTE_PIXELS_MAX 와 같다
+      const k = Math.min(1, 2576 / Math.max(bmp.width, bmp.height)); // main 의 PASTE_EDGE_MAX 처럼 긴 변을 줄여 PNG 가 커지지 않게 한다
+      const cw = Math.max(1, Math.round(bmp.width * k)); const ch = Math.max(1, Math.round(bmp.height * k));
+      const cv = new OffscreenCanvas(cw, ch); cv.getContext('2d').drawImage(bmp, 0, 0, cw, ch);
       const blob = await cv.convertToBlob({ type: 'image/png' });
       if (!blob || !(blob.size > 0) || blob.size > READ_PASTE_MAX) return null;
       return new Uint8Array(await blob.arrayBuffer());
