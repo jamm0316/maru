@@ -243,7 +243,7 @@ function saveWsNow(opts) {
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport })), S.activeId, on);
+  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog })), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
@@ -378,6 +378,7 @@ const wsView = () => {
       cnote: w.childNote && now - w.childNote.at < CNOTE_MS ? { kind: w.childNote.kind, reason: w.childNote.reason || null, title: w.childNote.title || null, dir: w.childNote.dir || null, team: w.childNote.team || null, missing: w.childNote.missing || null, why: w.childNote.why || null, first: w.childNote.first === true } : null,
       trusted: !!w.parentId && w.origin === 'child' && !w.fx && !w.isRoot && !!w.cwdReal && S.approved.auto && L.approvedHas(S.approved.list, w.cwdReal.normalize('NFC')), // 하위 세션 줄의 메뉴 "열 때마다 확인"을 보일지: 이 폴더가 연 적 있는 폴더 목록에 있고 설정이 켜져 있을 때(목록에서 빼면 false)
       kidOf: !!w.parentId || w.origin === 'child', done: w.done === true, doneAt: w.done === true && Number.isFinite(w.doneAt) ? w.doneAt : null, doneNote: w.done === true && typeof w.finalReport === 'string' ? Array.from(w.finalReport).slice(0, 300).join('') : '', // 완료 묶음(띠 아래)과 「완료」 단추
+      tq: Array.isArray(w.tellQueue) && w.tellQueue.length ? { n: w.tellQueue.length, why: L.TELL_WHYS.includes(w.tellQueue[0].why) ? w.tellQueue[0].why : 'checking' } : null, // 기다리는 이어 지시 수와 맨 앞의 까닭(줄에 「지시 대기」로 보인다)
       noask: w.noAsk === true, // 확인 없이 열린 작업 공간 알약(사용자가 그 작업 공간을 한 번 선택하면 사라진다)
       subs: w.parentId ? L.childSubNames(ST.readSubs(w)) : [], unread: !!w.unread, rc: SYS.rcViewOf(w, rec, now),
       ...READ.talkViewOf(w), comp: (() => { const sp = w.term ? ST.sessPeek(w) : null; return !!sp && sp.source === 'precompact' && now - sp.at <= L.SESS_PRECOMPACT_MAX_MS; })(), // 목록 줄의 마지막 말·시각, 대화 압축 중(sessView 와 같은 120초 규칙; 보내기 판정은 이 값을 쓰지 않는다)

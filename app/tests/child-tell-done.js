@@ -47,6 +47,77 @@ t('tellPromptText 는 고정 머리말 + 정리한 지시, tellRoute 는 pty 없
   assert.strictEqual(L.tellRoute({ hasTerm: true, canSend: false, queued: 1 }), 'queue');
   assert.strictEqual(L.tellRoute({ hasTerm: true, canSend: false, queued: L.TELL_QUEUE_MAX }), 'full');
 });
+// 앱을 다시 켜며 --resume 으로 되살린 하위 세션(2026-12-14 맥 실측: 되살린 뒤 턴이 없어 그 pty 의 훅 상태 기록이 없고, sess 표지 source=resume, claudeUp 거짓)
+const RESTORED = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', hooked: true, ux: 'none', rawState: null, recAt: NaN, bg: 0, bracketed: true, quietMs: 5000, dirty: false,
+  talkRole: 'assistant', talkAt: NOW - 4e8, inAt: NOW - 1000, startAt: NOW - 60000, claudeUp: false, claudeUpAt: 0, inN: 1, launchInN: 1, now: NOW };
+// 되살린 뒤 한 턴을 끝낸 하위 세션: 이 pty 가 뜬 뒤의 idle 기록과 답변 줄이 있다. claudeUp 은 여전히 거짓이다
+const RESTORED_TURN = { ...RESTORED, ux: 'idle', rawState: 'idle', recAt: NOW - 30000, talkAt: NOW - 30000, inAt: NOW - 50000 };
+t('재현: 되살린 하위 세션에 예전 판정(claudeUp && readCanSend)은 이어 지시를 영영 보내지 못한다', () => {
+  const oldCanSend = (c) => c.claudeUp === true && L.readCanSend(c).ok === true; // 고치기 전 children.js tellCanSend 의 판정
+  assert.strictEqual(oldCanSend(RESTORED), false);
+  assert.strictEqual(L.readCanSend(RESTORED).reason, 'first', '턴이 없으면 claudeUp 과 별개로 first 로도 막힌다');
+  assert.strictEqual(oldCanSend(RESTORED_TURN), false, '턴을 끝낸 뒤에도 claudeUp 이 거짓이라 막혔다');
+  assert.strictEqual(L.readCanSend(RESTORED_TURN).ok, true, '읽기 화면의 보통 보내기는 이 상태에서 보낸다');
+});
+t('tellPath: 되살린 세션은 바로(턴 뒤) 또는 화면 확인 뒤(턴 전) 넣고, 확인 창·작업 중·쓰던 글·끊긴 턴은 까닭과 함께 기다린다', () => {
+  assert.deepStrictEqual(L.tellPath(RESTORED_TURN), { path: 'direct' });
+  assert.deepStrictEqual(L.tellPath(RESTORED), { path: 'screen' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, claudeUp: true }), { path: 'screen' }, 'claudeUp 은 판정에 쓰지 않는다');
+  // 유지할 조건: 권한 확인 창, 일하는 중, 입력줄에 쓰던 글
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED_TURN, ux: 'waiting', rawState: 'waiting' }), { path: 'wait', why: 'waiting' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, ux: 'waiting', rawState: 'waiting' }), { path: 'wait', why: 'waiting' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED_TURN, ux: 'busy', rawState: 'busy' }), { path: 'wait', why: 'busy' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, ux: 'busy' }), { path: 'wait', why: 'busy' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED_TURN, bg: 2 }), { path: 'wait', why: 'busy' }, '백그라운드 작업이 남으면 다음 턴이 스스로 시작할 수 있다');
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, bg: 2 }), { path: 'wait', why: 'busy' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED_TURN, dirty: true }), { path: 'wait', why: 'draft' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED_TURN, inAt: NOW - 1000 }), { path: 'wait', why: 'draft' }, '답변 뒤 터미널 입력(touched)도 쓰던 글로 본다');
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED_TURN, rawState: 'busy', ux: 'idle' }), { path: 'wait', why: 'failed' }, '끊긴 턴은 화면 확인 길로 풀지 않는다');
+  // Claude 가 앞에 없거나 상태를 모르면 보내지 않는다
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, procName: 'zsh' }), { path: 'wait', why: 'nosession' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, hooked: false }), { path: 'wait', why: 'nosession' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, bracketed: false }), { path: 'wait', why: 'nosession' });
+  assert.deepStrictEqual(L.tellPath({ ...RESTORED, quietMs: 10 }), { path: 'wait', why: 'settling' });
+  assert.deepStrictEqual(L.tellPath(null), { path: 'wait', why: 'nosession' });
+  for (const c of [RESTORED, RESTORED_TURN, { ...RESTORED, dirty: true }, { ...RESTORED, ux: 'busy' }, {}]) { const p = L.tellPath(c); assert.ok(p.path !== 'wait' || L.TELL_WHYS.includes(p.why)); }
+  const I = require(path.join(APP_DIR, 'i18n.js'));
+  for (const w of L.TELL_WHYS) for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg]['tell.why.' + w] === 'string', lg + ' tell.why.' + w);
+  for (const k of ['ws.tell.wait', 'child.reject.tell-unsent']) for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
+  assert.ok(I.STR.ko['child.note.tell-queued'].includes('{why}') && I.STR.en['child.note.tell-queued'].includes('{why}'));
+  assert.strictEqual(L.childReasonCode('tell-unsent'), 'tell-unsent');
+});
+t('연결: 이어 지시는 claudeUp 을 보지 않고 tellPath 로 고르며, 화면 확인 길은 활성 작업 공간이 아니어도 쓴다', () => {
+  const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(!kids.includes('tellCanSend'), '예전 판정(claudeUp 요구)이 남지 않는다');
+  assert.ok(kids.includes('L.tellPath(READ.readCtxOf(w, Date.now()))'));
+  assert.ok(kids.includes("READ.readSendChecked(w, head.text, (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true })"), '쓰던 글을 지우지 않는다(clear 없음)');
+  const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
+  assert.ok(rs.includes('const wsOk = () => (tell || w.id === S.activeId) && !S.picking'));
+});
+t('이어 지시 결과 기록(tellLog): 하위 세션에만 최근 5개를 저장하고, 모양이 틀린 항목은 버린다', () => {
+  const log = [1, 2, 3, 4, 5, 6].map((i) => ({ at: NOW + i, r: 'queued', why: 'busy' }));
+  const save = L.workspacesToSave([{ id: ME, cwd: '/h/m', title: 'm', tellLog: log }, { id: KID, cwd: '/h/k', title: 'k', parentId: ME, origin: 'child', tellLog: [...log, { at: 'x', r: 'sent' }, { at: NOW + 9, r: 'bogus' }, { at: NOW + 10, r: 'sent', why: 'Bad Why' }] }], ME);
+  assert.ok(!('tellLog' in save.list[0]), '최상위 작업 공간에는 붙지 않는다');
+  assert.deepStrictEqual(save.list[1].tellLog.map((x) => x.at), [NOW + 3, NOW + 4, NOW + 5, NOW + 6, NOW + 10]);
+  assert.deepStrictEqual(save.list[1].tellLog[4], { at: NOW + 10, r: 'sent' });
+});
+t('child.py: tell 이 앱이 적은 결과(대기와 까닭)를 읽고, ws list 상태 열에 지시 대기를 붙인다', () => {
+  const data = fs.mkdtempSync(path.join(tmp, 'tell-res-')); const K2 = '2222222222222222';
+  fs.writeFileSync(path.join(data, 'workspaces.json'), JSON.stringify({ version: 1, active: 0, workspaces: [
+    { id: KID, parentId: ME, title: '대기', cwd: data, tellLog: [{ at: NOW, r: 'queued', why: 'busy' }, { at: NOW + 1, r: 'queued', why: 'screen' }] },
+    { id: K2, parentId: ME, title: '보냄', cwd: data, tellLog: [{ at: NOW, r: 'sent' }] }] }));
+  const py = [
+    'import sys, os, json; sys.path.insert(0, sys.argv[1]); import child; child.APP_DATA = sys.argv[2]; at = int(sys.argv[3])',
+    'print(json.dumps([child._tell_result(sys.argv[4], at + 1, 0.1), child._tell_result(sys.argv[5], at, 0.1), child._tell_result(sys.argv[5], at + 7, 0.1)]))',
+    'print(child._tell_waiting(child._ws_items()[0])); print(child._tell_waiting(child._ws_items()[1]) == "")'].join('\n');
+  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), data, String(NOW), KID, K2], { encoding: 'utf8', env: { ...process.env, MARU_LANG: 'ko' } }).trim().split('\n');
+  assert.deepStrictEqual(JSON.parse(out[0]), [{ at: NOW + 1, r: 'queued', why: 'screen' }, { at: NOW, r: 'sent' }, null]);
+  assert.strictEqual(out[1], " · 지시 대기 2(세션이 일하는 중)", "까닭은 맨 앞 지시의 것");
+  assert.strictEqual(out[2], 'True');
+  const src = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
+  const I = require(path.join(APP_DIR, 'i18n.js'));
+  for (const w of L.TELL_WHYS) assert.ok(src.includes('"' + w + '": ("' + I.STR.ko['tell.why.' + w] + '", "' + I.STR.en['tell.why.' + w] + '")'), 'child.py 의 까닭 문구가 앱과 같다: ' + w);
+});
 t('child.py tell 의 서명은 앱의 tellMac 과 같다(같은 입력 → 같은 값)', () => {
   const py = 'import sys; sys.path.insert(0, sys.argv[1]); import child; print(child.tell_mac(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]))';
   const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), KEY, SESS, KID, String(NOW), '지시 ✓ 줄\n둘'], { encoding: 'utf8' }).trim();

@@ -606,7 +606,7 @@ def cmd_ws_list(data, args):
         if not br:
             fb = git_branch(str(e.get("cwd") or ""))
             br = fb + T(" (폴더)", " (folder)") if fb else "-"
-        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open"), title, folder, br, proj, _when(last) if last else "-"]))
+        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open") + _tell_waiting(e), title, folder, br, proj, _when(last) if last else "-"]))
     print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 브랜치는 하위 세션 보고에서 온 미검증 값이다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
             "(To send: maru tell <id> with the instruction on stdin. Work that continues the same PR, branch or ticket goes to that session. The branch comes from unverified child reports. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
     return 0
@@ -661,8 +661,72 @@ def cmd_tell(data, args):
     except OSError:
         say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
     title = " ".join(strip_bad(str(hit[0].get("title") or "")).split())[:TITLE_MAX]
-    print(T("이어 지시를 보냈습니다: ", "Follow-up sent: ") + "%s (%s). " % (title, to) + T("멈춘 세션이면 앱이 원래 대화로 이어 열고, 일하는 중이면 끝난 뒤에 넣습니다.", "If the session is stopped the app reopens the original conversation; if it is working the app sends it when the turn ends."))
+    res = _tell_result(to, now_ms)
+    head = "%s (%s). " % (title, to)
+    r, why = (res or {}).get("r"), (res or {}).get("why")
+    if r == "sent":
+        print(T("이어 지시를 넣었습니다: ", "Follow-up delivered: ") + head)
+    elif r == "spawned":
+        print(T("이어 지시를 보냈습니다: ", "Follow-up sent: ") + head + T("멈춘 세션이라 앱이 원래 대화로 이어 열며 첫 입력으로 넣습니다.", "The session was stopped, so the app reopens the original conversation with it as the first input."))
+    elif r == "queued" and why == "checking":
+        print(T("이어 지시를 넣는 중입니다: ", "Follow-up is being delivered: ") + head + T("앱이 하위 세션 화면에서 빈 입력줄을 확인한 뒤 넣습니다. 결과는 maru ws list 의 상태 열에 보입니다.", "The app sends it after it confirms an empty input line on the child screen. See the state column of maru ws list."))
+    elif r == "queued":
+        print(T("이어 지시가 대기 중입니다(아직 넣지 않음): ", "Follow-up is WAITING (not delivered yet): ") + head + T("까닭: ", "Reason: ") + _tell_why(why) + ". "
+              + T("앱이 30분 동안 기다렸다 넣을 수 있을 때 넣고, 못 넣으면 버립니다(앱을 끄면 사라집니다). 사용자에게 대기 중이라고 알려 주세요.", "The app retries for 30 minutes and drops it if it still cannot send (it is lost if the app quits). Tell the user it is waiting."))
+    elif r == "unsent":
+        print(T("이어 지시를 입력줄에 넣었지만 Enter 를 보내지 못했습니다: ", "Follow-up was typed into the input line but Enter was NOT sent: ") + head + T("하위 세션 입력줄에 글이 남아 있습니다. 다시 보내지 말고 사용자에게 알려 주세요.", "The text is still in the child input line. Do not resend; tell the user."))
+        return 4
+    elif r in ("full", "refused", "timeout"):
+        print(T("이어 지시를 넣지 못했습니다: ", "Follow-up NOT delivered: ") + head + T("대기가 가득 찼거나 세션을 다시 열지 못했습니다. 사용자에게 알려 주세요.", "The wait queue is full or the session could not be reopened. Tell the user."))
+        return 4
+    else:
+        print(T("이어 지시 요청을 남겼습니다: ", "Follow-up request written: ") + head + T("앱이 아직 처리 결과를 적지 않았습니다(앱이 꺼져 있을 수 있음). maru ws list 로 확인하세요.", "The app has not recorded a result yet (it may not be running). Check with maru ws list."))
     return 0
+
+
+TELL_WHY_TEXT = {
+    "busy": ("세션이 일하는 중", "the session is working"),
+    "waiting": ("권한 확인 창이 떠 있음", "a permission prompt is open"),
+    "draft": ("입력줄에 쓰던 글이 있음", "there is unsent text in the input line"),
+    "failed": ("지난 턴이 끊김", "the last turn was interrupted"),
+    "settling": ("화면이 아직 바뀌는 중", "the screen is still changing"),
+    "screen": ("입력줄을 화면에서 확인하지 못함", "could not confirm the input line on screen"),
+    "nosession": ("Claude 화면이 아님", "Claude is not on screen"),
+    "checking": ("화면을 확인하며 넣는 중", "checking the screen before sending"),
+}
+
+
+def _tell_why(why):
+    t = TELL_WHY_TEXT.get(why if isinstance(why, str) else "")
+    return T(t[0], t[1]) if t else T("알 수 없음", "unknown")
+
+
+def _tell_entry(to, at):
+    """workspaces.json 의 그 하위 세션 tellLog 에서 요청 시각 at 의 결과 {r, why} (없으면 None)."""
+    for e in _ws_items() or []:
+        if e.get("id") != to: continue
+        for x in e.get("tellLog") or []:
+            if isinstance(x, dict) and x.get("at") == at and isinstance(x.get("r"), str): return x
+    return None
+
+
+def _tell_result(to, at, wait_s=4.0):
+    """앱이 요청을 처리하고 결과를 workspaces.json 에 적을 때까지 잠깐 기다린다. 화면을 확인하며 넣는 중(checking)이면 더 기다린다. 끝내 없으면 마지막으로 본 값(또는 None)."""
+    end = time.monotonic() + wait_s; last = None
+    while True:
+        last = _tell_entry(to, at) or last
+        if last and not (last.get("r") == "queued" and last.get("why") == "checking"): return last
+        if time.monotonic() >= end: return last
+        time.sleep(0.2)
+
+
+def _tell_waiting(e):
+    """ws list 상태 열에 붙일 대기 표시: tellLog 에서 아직 대기(queued)인 것의 수와 마지막 까닭."""
+    log = [x for x in (e.get("tellLog") or []) if isinstance(x, dict)]
+    q = sorted([x for x in log if x.get("r") == "queued" and isinstance(x.get("at"), int)], key=lambda x: x["at"])
+    out = T(" · 지시 대기 %d(%s)", " · follow-up waiting %d (%s)") % (len(q), _tell_why(q[0].get("why"))) if q else ""   # 까닭은 맨 앞(가장 먼저 보낸) 지시의 것
+    if any(x.get("r") == "unsent" for x in log): out += T(" · 입력줄에 넣고 Enter 못 보냄", " · typed but Enter not sent")
+    return out
 
 
 # @MX:ANCHOR [child-reports-read] 보고를 무력화해 블록으로 내고 읽은 곳으로 옮긴다

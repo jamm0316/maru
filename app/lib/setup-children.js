@@ -1366,7 +1366,7 @@ function consentSlot(shown, child, sched) {
 // 창이 새로 열리거나 내용이 바뀐 직후에는 승인하지 못한다(앞 창을 누르려던 클릭이 다음 요청을 승인하지 않게)
 const CONSENT_ARM_MS = 1000;
 function consentArmed(shownAtMs, nowMs) { return Number.isFinite(shownAtMs) && nowMs - shownAtMs >= CONSENT_ARM_MS; }
-const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start', 'tell-target', 'tell-gone', 'tell-full', 'tell-timeout'];
+const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start', 'tell-target', 'tell-gone', 'tell-full', 'tell-timeout', 'tell-unsent'];
 function childReasonCode(reason) { return CHILD_REASONS.includes(reason) ? reason : 'shape'; }
 function childReasonKey(reason) { return 'child.reject.' + childReasonCode(reason); }
 

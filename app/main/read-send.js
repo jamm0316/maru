@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  talkViewOf, readCtxOf, readSnapOf, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
+  talkViewOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, reportSum, STATE_DIR, talkFileOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir } = ST;
@@ -258,13 +258,14 @@ ipcMain.handle('read:send-queued', async (e, id) => {
 async function readSendChecked(w, text, gate, opts) {
   const plain = !!(opts && opts.plain === true); const clear = !!(opts && opts.clear === true);
   const screen = !!(opts && opts.screen === true); // 화면 확인 길(R34): 공통 조건에서 claudeUp 과 백그라운드 작업 수를 보지 않는다(L.readScreenBase 의 설명)
+  const tell = !!(opts && opts.tell === true); // 하위 세션 이어 지시(children.js tellScreen): 활성 작업 공간이 아니어도 보낸다. 읽기 화면 통계에 세지 않는다
   const upOk = !!(opts && opts.upOk === true); // 답변 직후 판정(L.readCanSend)이 통과한 슬래시 명령: 이 pty 가 뜬 뒤의 Stop 기록과 답변 줄이 claude 가 떠 있었다는 근거다(R26 과 같은 까닭). 시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다
   const baseOf = screen ? L.readScreenBase : clear || upOk ? L.readForceBase : L.readFirstBase; // 우선 보내기는 claudeUp 을 보지 않는다(L.readForceBase 의 설명)
   const reasonBase = plain ? 'nosession' : 'slash-nosession'; const reasonScreen = plain ? 'force-screen' : 'slash-screen'; const reasonUnsent = plain ? 'force-unsent' : 'slash-unsent';
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
-  const wsOk = () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = () => (tell || w.id === S.activeId) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };
@@ -317,7 +318,7 @@ async function readSendChecked(w, text, gate, opts) {
       if (!(w.lastOutputAt < snapAt)) return { ok: false, reason: reasonUnsent };
       try { TUI.write(w, '\r', 'read', term); } catch { return { ok: false, reason: reasonUnsent }; }
       const data = paste + '\r';
-      ST.bumpReadStat('sent');
+      if (!tell) ST.bumpReadStat('sent');
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
       w.draft = L.draftStep(w.draft, data);
       return { ok: true };
