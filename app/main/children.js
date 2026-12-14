@@ -308,7 +308,7 @@ function pumpTells() {
 function maybeWake(w, newestAt) {
   const now = Date.now();
   if (newestAt > 0 && newestAt <= (w.wokeFor || 0)) return; // 이미 이 보고로 깨웠다(가장 흔한 경우: 상태를 읽지 않는다)
-  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: !!w.term && tellCanSend(w), draft: w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
+  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: !!w.term && tellPathOf(w).path === 'direct', draft: w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
     lastWakeAt: w.lastWakeAt, recent: w.wakeRecent, nowMs: now })) return;
   const data = '\x1b[200~' + L.wakeText(WS.curLang()) + '\x1b[201~\r'; // 고정 문장 + Enter
   try { TUI.write(w, data, 'wake'); } catch { return; }
