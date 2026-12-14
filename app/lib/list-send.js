@@ -607,7 +607,7 @@ function readXsSplit(raw) {
 function talkXsNote(text) {
   const x = readXsSplit(text); if (!x) return null;
   const first = x.text.split('\n').find((l) => l.trim()) || '';
-  return { name: x.from ? talkNoteLine(x.from, 80) : '', at: '', head: talkNoteLine(first, TALK_NOTE_HEAD_MAX), body: talkNoteBody(x.text) };
+  return { name: x.from, at: '', head: talkNoteLine(first, TALK_NOTE_HEAD_MAX), body: talkNoteBody(x.text) };
 }
 // 사용자 말풍선의 글 나누기: 붙여넣은 글 카드(pastes), 답글 인용(reply), 다른 세션의 지시 표지(xs: { from })를 있을 때만 떼고 남은 글(text)
 function readUserParts(raw, inner) {

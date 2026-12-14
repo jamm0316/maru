@@ -80,6 +80,7 @@ t('talkXsNote(child R23): 총괄에 세션 간 글로 들어온 보고를 보고
   assert.strictEqual(L.talkXsNote('그냥 사용자 글'), null);
   assert.strictEqual(L.talkXsNote(raw + '\n' + raw), null);
   assert.strictEqual(L.talkXsNote('<cross-session-message>\n본문\n</cross-session-message>').name, '');
+  assert.strictEqual(L.talkXsNote('<cross-session-message from-name="a__b">\n본문\n</cross-session-message>').name, 'a__b', '이름은 마크다운 표지를 걷지 않는다(세션 열기 단추의 제목 비교)');
 });
 t('child R23 연결: 하위가 아닌 작업 공간에서 세션 간 글은 하위 세션 보고 줄로, 하위 세션에서는 「마루의 지시」 그대로(소스 점검)', () => {
   const rd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-read.js'), 'utf8');
