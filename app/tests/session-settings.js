@@ -758,7 +758,7 @@ t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경�
   assert.ok(/setApproved\(\{ noticed: true \}\)/.test(h), '첫 안내는 noticed 로 한 번만');
   for (const k of ['childdirs.title', 'childdirs.empty', 'childdirs.remove', 'childdirs.remove.aria', 'childdirs.clear', 'ws.noask', 'ws.noask.tip', 'child.note.auto.first']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.ok(/\.dlg-scroll\{[^}]*min-height:[1-9]/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')), '.dlg-scroll 에 최소 높이');
-  assert.ok(h.lastIndexOf('approveDir') > h.indexOf('askConsent') && /if \(ans\.answer !== 'open'\)[^\n]*return;/.test(h), '취소는 더하지 않는다');
+  assert.ok(h.indexOf('approveDir') > h.indexOf('askConsent') && /if \(ans\.answer !== 'open'\)[^\n]*return;/.test(h), '취소는 더하지 않는다');
   assert.ok(/ipcMain\.handle\('child:forget-dir'/.test(m) && /forgetChildDir/.test(pre) && /forgetChildDir\(id\)/.test(r) && !/forgetChildDir\([^)]*(path|cwd|real)/.test(r), '렌더러는 작업 공간 id 만 보낸다');
   assert.ok(/ipcMain\.handle\('autochild:set'/.test(m) && /setAutoChild/.test(pre));
   const s = m.slice(m.indexOf("ipcMain.handle('sub:open'"), m.indexOf('let reqScanning'));
@@ -829,7 +829,7 @@ t('작업 공간 저장: noAsk 는 하위 세션의 true 만 저장하고 불리
   assert.ok(/if \(nx\) nx\.noAsk = false/.test(cw), '닫아서 다음 작업 공간이 활성이 될 때');
   const rs = m.slice(m.indexOf("if (!rr.ok && w.resumeFailed"), m.indexOf("return { mode: 'resumed'"));
   assert.ok(/if \(nx\) nx\.noAsk = false/.test(rs), '이어 열기 실패로 닫을 때');
-  assert.ok(/w0\.noAsk = true; if \(first\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?setApproved\(\{ noticed: true \}\); (?:if \(keyNow && stampNow\) approveDir\(keyNow, stampNow\); )?(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsChanged\(true\)/.test(m), '켠 뒤 바로 저장');
+  assert.ok(/w0\.noAsk = true; if \(first\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?setApproved\(\{ noticed: true \}\); (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsChanged\(true\)/.test(m), '켠 뒤 바로 저장');
 });
 t('동의 창 토큰: 한 번만 쓰고, 다른 토큰·만료·다른 답은 invalid, 보이는 값은 전체 내용', () => {
   const p = { token: 'ab12cd34ab12cd34ab12cd34ab12cd34', expiresAt: 1000, used: false };

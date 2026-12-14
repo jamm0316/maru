@@ -365,7 +365,7 @@ function derivedState(w, state) {
 }
 const wsView = () => {
   const now = Date.now();
-  return L.hierarchyOrder([...wss.values()]).map((o) => {
+  return L.hierarchyOrder([...wss.values()].filter((w) => w.done !== true)).map((o) => {
     const w = wss.get(o.id); const state = ST.wsState(w); const rec = ST.readAgentState(w);
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
@@ -407,9 +407,10 @@ function trackUnread() {
   if (changed) wsChanged(false); // 저장하지 않는다(메모리 상태)
 }
 function clearUnread() { const w = wsOf(S.activeId); if (w && w.unread && looking(w)) { w.unread = false; wsChanged(false); } }
-function activate(id) { if (!wsOf(id) || id === S.activeId) return; S.activeId = id; const w = wsOf(id); if (w && w.noAsk) w.noAsk = false; clearUnread(); wsChanged('active'); } // 확인 없이 열린 작업 공간은 사용자가 한 번 선택하면 알약을 지운다
+function activate(id) { if (!wsOf(id) || id === S.activeId) return; S.activeId = id; const w = wsOf(id); if (w && w.noAsk) w.noAsk = false; if (w && w.done === true) { w.done = false; w.doneAt = null; } // 완료 세션을 고르면 다시 연다(완료 줄을 누른 것과 같다)
+  clearUnread(); wsChanged('active'); } // 확인 없이 열린 작업 공간은 사용자가 한 번 선택하면 알약을 지운다
 function activateOffset(d) {
-  const order = wsOrder(); if (order.length < 2) return;
+  const order = wsOrder().filter((w) => w.done !== true); if (order.length < 2) return; // 완료 묶음은 다음·이전 이동에서 뺀다
   const i = order.findIndex((w) => w.id === S.activeId);
   activate(order[(i + d + order.length) % order.length].id);
 }

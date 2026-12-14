@@ -156,7 +156,7 @@ async function handleChildRequest(item) {
     const pick = L.autoOpenSquad(teams, d.req.squad, wrapperOk); // 마루가 고른 팀은 여는 순간 설치된 목록과 다시 대조한다
     const first = !S.approved.noticed; // 앱이 처음으로 확인을 건너뛴다: 안내를 한 번만 보인다
     const w0 = launchChild(par0, d.req, d.real, item.name, pick.squad, undefined, { dir: subDisplay(d.real), team: pick.name, missing: pick.missing, why: pick.why, first });
-    if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); if (keyNow && stampNow) approveDir(keyNow, stampNow); WS.wsChanged(true); } // 연 폴더는 목록에 남긴다(설정에서 처음 보는 폴더 건너뛰기를 끄면 이 목록이 기준이 된다) // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
+    if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); WS.wsChanged(true); } // 확인 없이 연 폴더는 목록에 더하지 않는다(설정을 끄면 처음 보는 폴더는 다시 확인한다) // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
     return;
   }
   const ans = await askConsent(L.consentView({ token: crypto.randomBytes(16).toString('hex'), folder: d.real, project: d.req.project, title: d.req.title, prompt: d.req.prompt, paste: !wrapperOk, squads: teams, squad: d.req.squad }));
@@ -186,8 +186,8 @@ function handleTellRequest(item) {
   const w = wsOf(d.req.to); const parent = wsOf(d.parentId);
   if (!w || !parent) { refuseChild('tell-target', item.name, d.parentId); return; }
   const text = L.tellPromptText(WS.curLang(), d.req.prompt);
-  if (w.done === true) { w.done = false; w.doneAt = null; } // 완료한 세션에 다시 맡긴다: 완료 묶음에서 작업 공간 목록으로 되돌린다
   const r = tellDeliver(w, text);
+  if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
   childLog(r === 'refused' ? 'refused' : 'told', r, item.name);
   if (r === 'full') { refuseChild('tell-full', item.name, d.parentId); return; }
   if (r === 'refused') { refuseChild('tell-gone', item.name, d.parentId); return; }
@@ -197,7 +197,7 @@ function handleTellRequest(item) {
 // -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'
 function tellDeliver(w, text) {
   if (!w.term) {
-    if (!ST.claudeWrapper() || !WS.claudeFound()) return 'refused';
+    if (S.quitting || !ST.claudeWrapper() || !WS.claudeFound()) return 'refused'; // 앱이 끝나는 중에는 새 pty 를 띄우지 않는다
     const file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
     if (!file) return 'refused';
     WS.dropPromptFile(w); // 이전에 남은 전달 파일이 있으면 치운다
@@ -224,6 +224,7 @@ function tellWrite(w, text) {
 }
 // 기다리는 이어 지시를 보낸다(2초마다): 하나씩, 보낼 수 있을 때만. 30분이 지나면 버리고 마루에게 알린다
 function pumpTells() {
+  if (S.quitting) return;
   for (const w of wsOrder()) {
     if (!Array.isArray(w.tellQueue) || !w.tellQueue.length) continue;
     const now = Date.now();
@@ -256,9 +257,12 @@ async function lastReportOf(w) {
 async function markDone(id) {
   const w = wsOf(id);
   if (!w || w.fx) return { ok: false, reason: 'invalid' };
-  if (!L.doneAllowed(w, ST.wsState(w))) return { ok: false, reason: w.done === true ? 'invalid' : 'busy' };
+  const busy = () => !L.doneAllowed(w, ST.wsState(w)) || (Array.isArray(w.tellQueue) && w.tellQueue.length > 0); // 보낼 이어 지시가 남아 있으면 완료하지 않는다(말없이 버리지 않는다)
+  if (busy()) return { ok: false, reason: w.done === true ? 'invalid' : 'busy' };
+  const told0 = w.toldAt || 0;
   const rep = await lastReportOf(w);
   if (wsOf(id) !== w) return { ok: false, reason: 'invalid' };
+  if (busy() || (w.toldAt || 0) !== told0) return { ok: false, reason: 'busy' }; // 보고를 읽는 사이 이어 지시가 왔다: 방금 보낸 일을 끊지 않는다
   const sid = w.term ? OPEN.wsSessionUuid(w) : null; if (L.validSessionUuid(sid) && sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); } // 탭 안에서 /resume·/clear 했으면 마지막 세션으로
   WS.killPty(w); w.exited = false; w.tellQueue = [];
   w.done = true; w.doneAt = Date.now(); w.finalReport = rep;
@@ -279,9 +283,9 @@ function unmarkDone(id, activate) {
 function sweepDone() {
   let changed = false;
   for (const w of wsOrder()) {
-    if (w.done !== true || !L.doneExpired(w, Date.now()) || w.term) continue;
-    OPEN.pastRemember(w); ST.removeTalkFile(w, ST.talkSid(w)); WS.dropPromptFile(w);
-    wss.delete(w.id); reportSum.delete(w.id); changed = true;
+    if (w.done !== true || !L.doneExpired(w, Date.now()) || w.term || w.id === S.activeId) continue;
+    OPEN.pastRemember(w); const tsid = ST.talkSid(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); WS.dropPromptFile(w); // 닫기(closeWorkspace)와 같은 정리
+    wss.delete(w.id); reportSum.delete(w.id); ST.pasteForgetWs(w.id); READ.surfWatchDrop(w.id); changed = true;
   }
   if (changed) WS.wsChanged(true);
 }
