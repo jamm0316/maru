@@ -10,6 +10,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 - Notifications and approvals: the skill button is now "Install". The app installs the skill right after you confirm, instead of filling a request into the input box for Maru. It does not install a skill with risk signals or with subfolders, and says why.
+- Decision candidates no longer go into your conversations. They wait in Notifications and approvals, where you can make one a decision or reject it. Candidates that are already decisions are dropped.
+- "Maru passed along" now also shows the memories Maru found for your message, with the words that matched. You can press "Not helpful" on one, and Maru brings it up less often.
 
 ### Fixed
 - Notifications and approvals: a card goes away as soon as you install or reject it. Before, it could stay for a while, or stay after the skill was installed.

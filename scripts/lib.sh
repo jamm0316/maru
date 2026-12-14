@@ -849,7 +849,7 @@ apply_projects() {
 # 회고가 쓴 `태그/슬러그[,…]|문장` 줄을 검증해 $STATE/decision-candidates.txt 에 쌓는다. 설계 문서의 `## 결정` 은 고치지 않는다(마루 세션이 사용자에게 묻고 maru decide 로 적는다).
 # 검증: 일반 파일·8KB 이하·UTF-8 / 줄은 정확히 2칸 / 앞 칸은 쉼표로 나눈 1~5개의 `태그/슬러그`, 모두 data/projects.txt 에 등록돼 있어야 한다 /
 # 문장은 160자 이하 한 줄, `#`·`@`·`<`·백틱으로 시작하지 않는다 / 제어·서식 문자나 비밀값 모양이 든 줄은 거부(고쳐 쓰지 않는다).
-# 상한: 실행당 3줄, 파일 전체 10줄(가득 차면 새 줄을 버린다). 같은 줄은 한 번만. 항상 0 을 반환한다(실패는 로그만).
+# 상한: 실행당 3줄, 파일 전체 10줄(가득 차면 새 줄을 버린다). 같은 줄은 한 번만. 승인함에서 처리한 줄(decision-candidates-done.txt)은 다시 올리지 않는다. 항상 0 을 반환한다(실패는 로그만).
 apply_decision_candidates() {
   local src=$1 dst="$STATE/decision-candidates.txt" res
   [ -e "$src" ] || [ -L "$src" ] || return 0
@@ -873,6 +873,13 @@ try:
         with open(dst, "rb") as f: cur = [l for l in f.read().decode("utf-8").split("\n") if l]
 except (OSError, UnicodeDecodeError):
     cur = []
+done = set()   # 승인함에서 이미 처리한(적은·버린·이미 결정에 있던) 줄은 다시 올리지 않는다(scripts/candidates.py)
+try:
+    dn = os.path.join(os.path.dirname(dst), "decision-candidates-done.txt")
+    if os.path.isfile(dn) and not os.path.islink(dn) and os.path.getsize(dn) <= 262144:
+        with open(dn, "rb") as f: done = {l.split("\t", 1)[1] for l in f.read().decode("utf-8").split("\n") if "\t" in l}
+except (OSError, UnicodeDecodeError):
+    done = set()
 added, dropped = [], 0
 for line in text.split("\n"):
     line = line.rstrip("\r").strip(" ")
@@ -888,7 +895,7 @@ for line in text.split("\n"):
         if not (valid_tag(tag) and valid_slug(slug) and k in reg): okk = False
     if not okk or not sent or len(sent) > SENT_MAX or sent[0] in "#@<" + chr(96): dropped += 1; continue
     out = ",".join(keys) + "|" + sent
-    if out in cur or out in added: continue
+    if out in cur or out in added or out in done: continue
     if len(added) >= RUN_MAX or len(cur) + len(added) >= FILE_MAX: dropped += 1; continue
     added.append(out)
 if not added: print("유효한 새 줄 없음(버린 줄 %d)" % dropped); sys.exit(1)
