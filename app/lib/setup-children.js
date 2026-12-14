@@ -1232,7 +1232,7 @@ const TELL_KEYS = ['v', 'from', 'to', 'prompt', 'at', 'mac'];
 const TELL_RATE_MAX = 6; const TELL_DAY_MAX = 60; // 1분에 받는 이어 지시, 24시간에 받는 이어 지시(앱 메모리 안)
 const TELL_QUEUE_MAX = 3; const TELL_WAIT_MS = 30 * 60 * 1000; // 하위 세션이 일하는 중이면 기다리는 지시 수와 기다리는 시간
 const TELL_HEADER = {
-  ko: '[마루의 이어 지시] 총괄 에이전트 마루가 이 세션에 이어서 맡기는 일입니다. 앞의 맥락을 이어 받아 하고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요.',
+  ko: '[마루의 이어 지시] 총괄 에이전트 마루가 이 세션에 이어서 맡기는 일입니다. 앞의 맥락을 이어 받아 하고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요. 앞 대화가 영어였어도 답과 보고는 한국어로 쓰세요.',
   en: '[Follow-up from Maru] Maru, the coordinating agent, is handing this session more work. Continue from the earlier context, and when you finish, briefly report what you did and what remains.',
 };
 function tellPromptText(lang, prompt) { const p = cleanPromptText(prompt); return p ? (TELL_HEADER[lang] || TELL_HEADER.ko) + '\n\n' + p : ''; }

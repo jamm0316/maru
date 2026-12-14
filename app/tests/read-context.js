@@ -1714,7 +1714,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.ws .sb.waiting', '.ws .sb.waiting::after', '.read-more.wait::after', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
     '.read-status.wait', '.read-input-note.wait', '.read-menu.perm', '.sched-row.unread .sched-mark',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
-    '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go', '.read-kidq-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
+    '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
   ]);
   const allowAccent = new Set([
     '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',

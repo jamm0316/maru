@@ -66,9 +66,51 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
   assert.ok(pre.includes("kidAsks: (parentId) => ipcRenderer.invoke('kidask:list'") && pre.includes("kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx))"));
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   assert.ok(html.includes('id="read-kidq"') && html.indexOf('renderer-kids.js') > html.indexOf('renderer-read.js'));
+  const body = html.slice(html.indexOf('id="read-body"'), html.indexOf('class="read-input-wrap"'));
+  assert.ok(body.indexOf('id="read-kidq"') > body.indexOf('id="read-ask"'), '하위 세션 질문은 입력창 위 띠가 아니라 대화 맨 아래, 마루의 질문 카드 다음에 있다(사용자 요청 2026-12-14)');
   const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
   assert.ok(!/innerHTML/.test(rk), 'textContent 로만 그린다');
-  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.head', 'read.kidq.go', 'read.kidq.fold', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
+  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.title', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
+});
+t('talkXsNote(child R23): 총괄에 세션 간 글로 들어온 보고를 보고 줄 모양으로, 한 덩이가 아니면 null', () => {
+  const raw = '<cross-session-message from="s1" from-name="notification-filter-57">\n\nD-28 실패 로그 수정을 커밋했다: 7d483dff8\n- 실패 이벤트 행: …\n</cross-session-message>';
+  const n = L.talkXsNote(raw);
+  assert.deepStrictEqual([n.name, n.at, n.head], ['notification-filter-57', '', 'D-28 실패 로그 수정을 커밋했다: 7d483dff8']);
+  assert.ok(n.body.startsWith('D-28') && n.body.includes('- 실패 이벤트 행') && !n.body.includes('cross-session'));
+  assert.strictEqual(L.talkXsNote('그냥 사용자 글'), null);
+  assert.strictEqual(L.talkXsNote(raw + '\n' + raw), null);
+  assert.strictEqual(L.talkXsNote('<cross-session-message>\n본문\n</cross-session-message>').name, '');
+  assert.strictEqual(L.talkXsNote('<cross-session-message from-name="a__b">\n본문\n</cross-session-message>').name, 'a__b', '이름은 마크다운 표지를 걷지 않는다(세션 열기 단추의 제목 비교)');
+});
+t('child R23 연결: 하위가 아닌 작업 공간에서 세션 간 글은 하위 세션 보고 줄로, 하위 세션에서는 「마루의 지시」 그대로(소스 점검)', () => {
+  const rd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-read.js'), 'utf8');
+  const kd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
+  const i = rd.indexOf('function readItemEl('); const body = rd.slice(i, i + 900);
+  assert.ok(/if \(it\.role === 'user' && !it\.sys && !readCurIsKid\(\)\) \{ const xn = Lib\.talkXsNote\(it\.text\); if \(xn\) return kidNoteEl\(it, xn\); \}/.test(body));
+  assert.ok(body.indexOf('readCurIsKid()') < body.indexOf("const wrap = el('div', 'read-item q')"), '말풍선을 만들기 전에 가른다');
+  assert.ok(/function readCurIsKid\(\) \{ const cur = \[\.\.\.wsList, \.\.\.doneList\]\.find\(\(x\) => x && x\.id === readCurId\); return !!\(cur && cur\.parentId\); \}/.test(kd), '완료한 하위 세션도 하위로 본다');
+  assert.ok(/function kidNoteEl\(it, pre\) \{[^\n]*\n\s*const n = pre \|\| Lib\.talkIdleNote/.test(kd));
+});
+t('child R21 카드: 작업 공간을 옮기면 이전 카드를 바로 치우고, 보내는 중인 단추는 다시 그려도 꺼 둔다(소스 점검)', () => {
+  const core = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-core.js'), 'utf8');
+  const kd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
+  assert.ok(/function readReset\(\) \{[^\n]*if \(typeof kidAskClear === 'function'\) kidAskClear\(\); \}/.test(core));
+  assert.ok(/function kidAskClear\(\) \{ kidAskSeq\+\+; kidAskList = \[\];[^\n]*box\.hidden = true;/.test(kd));
+  assert.ok(kd.includes("b.disabled = kidAskBusy.has(it.id);") && kd.includes('const near = !readEl.hidden && readNearBottom();'));
+  assert.ok(!/kidAskOpen/.test(kd), '접는 띠는 없다');
+});
+t('reportPlainText: 보고 창은 화면 블록 원문 대신 읽을 수 있는 줄을 보인다', () => {
+  const src = '끝냈어요.\n\n```maru-surface\ntitle: 커밋했어요\nstat: 시험 | 218 | 실패 0 | up\ncheck: no | 슬랙 본문 | 시험 없음\nwarn: 푸시 안 함 | 확인 뒤\nsection: 근거 | closed\nkv: 브랜치 | feature/x\nchoice: 어떻게 할까요?\n- push 해 줘\n- 그대로 둬\n```';
+  assert.strictEqual(L.reportPlainText(src), '끝냈어요.\n\n커밋했어요\n시험: 218 (실패 0)\n✗ 슬랙 본문 (시험 없음)\n⚠ 푸시 안 함 (확인 뒤)\n[근거]\n브랜치: feature/x\n어떻게 할까요?\n· push 해 줘\n· 그대로 둬');
+  assert.ok(!/maru-surface|```/.test(L.reportPlainText('a\n```maru-surface\ntitle: 닫히지 않음')), '닫히지 않은 블록도 원문을 보이지 않는다');
+  assert.strictEqual(L.reportPlainText('그냥 글\n```js\nx: 1\n```'), '그냥 글\n```js\nx: 1\n```', '다른 코드 블록은 그대로');
+  assert.strictEqual(L.reportPlainText(null), '');
+  assert.strictEqual(L.reportPlainText('a\n```maru-surface'), 'a', '여는 줄로 끝나도 원문을 보이지 않는다');
+  const nested = '````md\n```maru-surface\ntitle: x\n```\n````\n끝';
+  assert.strictEqual(L.reportPlainText(nested), nested, '다른 코드 블록 안의 예시는 그대로');
+  assert.strictEqual(L.reportPlainText('```maru-surface-x\ntitle: y\n```'), '```maru-surface-x\ntitle: y\n```', '언어 이름이 정확히 같을 때만');
+  const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
+  assert.ok(rs.includes('text: L.reportPlainText(x.text)'), '보고 창으로 가는 글에 쓴다');
 });

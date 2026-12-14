@@ -21,7 +21,7 @@ Maru is a personal assistant you hand work to. Tell it what you need in plain wo
 ## What you get
 
 - **Just say it. Watch it take shape.** An empty workspace opens with one input box and a few examples to press. While Maru works, the answer builds up in front of you, and the files it made open right in the app.
-- **You talk to one. It handles the rest.** Give Maru the job. With your go-ahead, it opens a session for the project under itself. The session does the work and reports back, and Maru answers you as one, with a single question when a judgment call is yours.
+- **You talk to one. It handles the rest.** Give Maru the job. It opens a session for the project under itself. The session does the work and reports back, and Maru answers you as one, with a single question when a judgment call is yours.
 - **Ask once. It's there.** "What did we decide about the release notes?" Maru answers with the decision, the day and the project. No digging through old sessions.
 - **Start every morning already caught up.** Todos, projects and yesterday's journal are filled in before you type a word, from every folder you worked in.
 - **It gets better at your work.** When you do the same thing a third time, Maru offers to turn it into a skill. You approve, and next time it takes one line.
@@ -61,7 +61,7 @@ Every night at 03:30 a scheduled job tidies up: duplicates merge, what mattered 
 
 **A calendar to look back through.** Pick a day in the app and see what was done, decided and left open, grouped by project. The nightly job also writes a short daily note for recent days (at most two per run), built only from that day's journal lines. If you turn on Calendar access, that day's events are shown beside it; they are kept in memory and never saved to disk.
 
-**Project sessions and reports.** Maru can open a session in a project folder under itself and hand it a briefing. Before it opens, a confirmation window shows exactly what will be handed over, and the session starts only when you click **Open**. Each time the session finishes a turn, it leaves a report, and Maru passes it on to you on your next message. Reports are treated as unverified data, not as instructions.
+**Project sessions and reports.** Maru can open a session in a project folder under itself and hand it a briefing. By default it opens the session without asking and picks the squad itself. The Maru folder always shows a confirmation window first, and you can turn the window back on for every folder, or only for folders Maru has not seen, in settings. Each time the session finishes a turn, it leaves a report, and Maru passes it on to you on your next message. Reports are treated as unverified data, not as instructions.
 
 **Move between sessions in one window.** The list on the left shows Maru and the project sessions, each with a dog face: a golden retriever for Maru, and a poodle, maltese, corgi or beagle for each project session (the breed follows the session id, so it stays the same after a restart). A mark at the lower right of the face shows the status, by color and by shape. A session with an answer you have not looked at yet gets a white dot at the upper right of the face, which clears when you open it, and the selected row has a white bar on its left edge. In the STATUS area, a pixel dog shows the state by pose: running while at work, sitting and panting when it needs your check, sitting and wagging its tail when it waits for input (with ears perked up while background tasks run), and asleep and faded when the session has ended or sends no signal. When a new version exists, an orange **Upgrade** button appears in the top bar, right of "Memory". The app checks at launch and every 6 hours. The update signing key is not set yet, so for now the button appears only when the repository is behind its remote. Drag a session to reorder it, and drag a panel edge to resize it. ⌘⇧↑/↓ moves to the session above or below, ⌘⇧←/→ collapses or expands a group, and ⌘↑/↓ jumps to the start or end of what you are typing. Typing `->`, `<-` or `<->` in the prompt turns it into →, ← or ↔.
 
@@ -157,7 +157,7 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 
 ## Trust and limits
 
-- **Every session Maru asks for needs your click.** Maru never opens a session on its own. A confirmation window shows what will be handed over, and nothing starts until you click Open. You can also open a session under Maru yourself from the app. It is not a fully autonomous system.
+- **You choose how much Maru opens on its own.** By default Maru opens sub-sessions without a confirmation window, except in the Maru folder. Turn the setting off and a confirmation window shows what will be handed over, and nothing starts until you click Open. You can also open a session under Maru yourself from the app. It is not a fully autonomous system.
 - **The dmg is self-signed and not notarized.** See "First launch on macOS" above.
 - **Not a secret between sessions.** Requests between Maru and its sessions carry a signature, but within the same macOS user account that key is not a secret. The confirmation window is the real safeguard, not the signature.
 - **Nothing installs on its own.** Maru proposes skills; you approve them.
