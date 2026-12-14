@@ -62,6 +62,9 @@ jobs:
         run: bash scripts/test-mx.sh
       - name: Test the dev-harness hook
         run: bash scripts/test-devcheck.sh
+      # Hooks run as #!/bin/bash, which is bash 3.2 on macOS. A syntax error there blocks every tool call.
+      - name: Syntax-check hook scripts with the system bash
+        run: for f in scripts/*.sh; do /bin/bash -n "$f" || { echo "::error file=$f::/bin/bash -n failed"; exit 1; }; done
 
   # Every scripts/test-*.sh. Advisory for now: a failure does not fail the workflow.
   # Make it required (remove continue-on-error) once it has run green on main.
