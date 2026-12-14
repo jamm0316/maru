@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
   childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar,
-  readMcpList, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
+  readMcpList, checkUpdates, checkTelegram, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
 const { APP_DIR, S, ROOT, MANAGED, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, wss, wsOf, wsOrder, INDEX_URL } = ST;

@@ -924,7 +924,9 @@
         const nx = readItems[idx + 1];
         if (liveAt !== null && (!nx || nx.role === 'user')) { const ln = readLiveTurnEl(liveAt); if (ln) frag.push(ln); }
       } catch (x) { /* 서피스 상자만 건너뛴다 */ }
+      try { trickSlot(frag, it, liveAt, readItems[idx + 1]); } catch (x) { /* 재주 카드만 건너뛴다 */ }
     });
+    try { trickSlot(frag, null); } catch (x) { /* 재주 카드만 건너뛴다 */ } // 오늘의 재주 카드(tricks.md R10): 붙인 답 아래에 같은 노드를 다시 둔다
     for (const k of Array.from(readLiveRoots.keys())) if (!readLiveSurf.some((q) => q.at === k)) readLiveRoots.delete(k);
     putMarks(null);
     if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R49)
@@ -948,7 +950,7 @@
   }
   async function readTick() { // 1초 poll 에서 부른다. 켜진 활성 작업 공간에 대해서만 받는다
     try {
-      renderReadStatus(); readActPoll(); readQueueTick();
+      renderReadStatus(); readActPoll(); readQueueTick(); trickWatch();
       if (!activeId || readCurId !== activeId || !readCurOn || readFetching || detailOpen) return; // 상세 화면이 열려 읽기 배치가 풀린 동안은 받지 않는다
       const id = activeId; const my = readSeq; readFetching = true;
       let res = null;

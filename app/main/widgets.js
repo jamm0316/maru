@@ -5,7 +5,7 @@ const { app, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { approvals, refreshWidgets, handleWidgetFrame, frameAllowed });
+Object.assign(module.exports, { approvals, refreshWidgets, handleWidgetFrame, frameAllowed, installedCount: () => installed.length });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, APP_DIR } = ST;
 const WS = require('./workspaces');

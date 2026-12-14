@@ -14,7 +14,7 @@
 --term-sel:#F2F1F747;
 --pos:#5FCB8A;--neg:#F27B7B;--warn:#E8B33C;--data:#4FC3CF;
 --dog-gold:#D9A85E;--dog-tan:#B8794A;--dog-brown:#6B4732;--dog-silver:#B3AFAA;--dog-white:#EAE5DC;
---dog-run:#B9B9BF;
+--dog-run:#B9B9BF;--trick-gold:var(--dog-gold);
 --dog-ink:#22180F;--dog-eye:var(--bg);
 --dog-bg-golden:#C3CCE2;--dog-bg-corgi:#BACDD3;--dog-bg-beagle:#B8B1CB;--dog-bg-poodle:#DBD3BE;--dog-bg-maltese:#DBBEC9;
 --shade:#000000;--on-shade:#FFFFFF;
@@ -30,7 +30,7 @@
 --shadow-1:0 1px 2px #0000000A,0 8px 24px #00000014;--shadow-2:0 2px 4px #0000000F,0 16px 40px #0000001F;
 --term-sel:#17171738;
 --pos:#15803D;--neg:#DC2626;--warn:#A16A00;--data:#107D98;
---dog-run:#8A8A8A;
+--dog-run:#8A8A8A;--trick-gold:#8A5A10;
 --mt-feedback:#2E7D32;--mt-project:#1D6FB8;--mt-reference:#B03A7E;
 --dog-eye:#1F1A17}
 /* 화이트: 판은 바탕 밝기 대신 선으로 가르고, 위 막대 칩은 면 대신 선 */
@@ -2199,6 +2199,26 @@ body>.uw-src{display:none}
 .tip .btn.no{border-color:transparent;color:var(--mute)}
 .tip.pin{z-index:95}
 .tip.hov{pointer-events:none;z-index:96}
+/* 오늘의 재주 카드(tricks.md): 읽기 화면 답 아래의 앱 카드. 금색은 --trick-gold(라이트에서는 더 어두운 금색) */
+.trick-card{align-self:flex-start;width:100%;max-width:520px;margin:8px 0;padding:12px 14px;border:1px solid var(--line2);border-radius:12px;background:var(--box);color:var(--ink);font-size:13px;line-height:1.5}
+.trick-label{font-size:11px;font-weight:600;color:var(--trick-gold)}
+.trick-t{margin-top:2px;font-size:14px;font-weight:600;color:var(--ink)}
+.trick-d{margin-top:2px;font-size:12.5px;color:var(--soft)}
+.trick-dots{display:flex;align-items:center;margin:12px 0 4px}
+.trick-dots .tl{flex:1 1 0;min-width:6px;height:2px;background:var(--line2)}
+.trick-dots .tl.on{background:var(--trick-gold)}
+.trick-dots .td{flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;box-sizing:border-box}
+.trick-dots .td.past{width:14px;height:14px;background:var(--trick-gold);color:var(--on-warn);font-size:9px;font-weight:700;line-height:1}
+.trick-dots .td.today{width:24px;height:24px;border:2px solid var(--trick-gold);background:var(--box);font-size:12px;line-height:1}
+.trick-dots .td.rest{width:8px;height:8px;background:var(--mute)}
+.trick-act{display:flex;align-items:center;gap:6px;margin-top:8px}
+.trick-act .btn.sm{height:26px;padding:0 12px}
+.trick-act .btn.no{border-color:transparent;color:var(--mute)}
+.trick-n{margin-left:auto;font-size:11px;color:var(--mute)}
+.trick-card.collapsed .trick-d,.trick-card.collapsed .trick-dots,.trick-card.collapsed .trick-act .btn{display:none}
+.trick-card.collapsed .trick-act{margin-top:2px}
+.read-start-today{flex:none;margin-left:6px;padding:0 6px;border-radius:999px;border:1px solid var(--trick-gold);color:var(--trick-gold);font-size:10px;font-weight:600;line-height:16px}
+.gd-sec{margin:12px 0 4px 6px;font-size:12px;font-weight:600;color:var(--trick-gold)}
 .gd-list{display:flex;flex-direction:column;gap:8px}
 .gd-row{display:flex;align-items:center;gap:8px;height:40px;padding:0 6px;border-radius:8px}
 .gd-row:hover{background:var(--box2)}

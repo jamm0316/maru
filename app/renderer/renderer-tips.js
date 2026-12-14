@@ -86,7 +86,9 @@
   }
   async function tipsLoad() {
     let r; try { r = await window.maru.tipsGet(); } catch (x) { r = null; }
-    tipsState = r && typeof r === 'object' ? { enabled: r.enabled === true, off: r.off === true, seen: r.seen && typeof r.seen === 'object' ? r.seen : {} } : { enabled: false, off: false, seen: {} };
+    const tk = r && r.trick && typeof r.trick === 'object' ? r.trick : {};
+    const obj = (o) => (o && typeof o === 'object' ? o : {});
+    tipsState = r && typeof r === 'object' ? { enabled: r.enabled === true, off: r.off === true, seen: obj(r.seen), trick: { seen: obj(tk.seen), used: obj(tk.used) } } : { enabled: false, off: false, seen: {}, trick: { seen: {}, used: {} } };
     return tipsState;
   }
   // 화면의 사실: 개수는 마지막 패널 값, 대화의 사실은 지금 보는 작업 공간 것
@@ -116,6 +118,7 @@
     };
   }
   async function tipsEval() {
+    if (typeof startShown !== 'undefined' && startShown) trickStartEval(); // 시작 화면이 보이면 오늘의 재주 단추를 정한다(tricks.md R11)
     if (tipBusy) return;
     if (tipEl) { const b = tipsBlockers(); if (b.modal || !tipTarget(tipShownId)) tipHide(); else tipPlace(tipEl, tipShownId); return; }
     tipBusy = true;
@@ -166,6 +169,7 @@
       const b = el('button', 'btn sm', T('tipg.show')); b.type = 'button'; b.disabled = why !== ''; b.addEventListener('click', () => tipsGuideShow(id));
       row.append(mk, tx, b); list.append(row);
     }
+    trickGuideRows(list, st);
     if (st.off) list.append(el('p', 'hint', T('tipg.off')));
     tipHide();
     openModal(tgEl(), $('tg-close'));
@@ -177,3 +181,133 @@
     if (r && r.ok === true) { tipsState.off = r.off === true; if (tipsState.off) tipHide(); }
   }
   const tipsMenuShown = () => !tipsState || tipsState.enabled;
+
+  // ---- 오늘의 재주(docs/specs/tricks.md): 하루에 하나, 그날 첫 답이 끝나면 그 답 아래에 카드를 붙인다. 고르는 일은 main(tips:trick) ----
+  let trickToday = null; // { id, again, n, dots, last }: 오늘의 칸(시작 화면의 단추가 쓴다). null 이면 정해지지 않았다
+  let trickCur = null; // 붙인 카드: { id, ws, turn(그 턴 사용자 말의 시각), el }. 이 앱 실행 동안만 있다(대화 기록에 남지 않는다)
+  let trickBusy = false; let trickAskAt = 0;
+  const trickUx = new Map(); // 작업 공간 id -> 지난번 ux(작업 중에서 쉬는 중으로 바뀐 때를 알아본다)
+  const trickIdOk = (id) => typeof id === 'string' && Lib.TRICK_IDS.includes(id);
+  // @MX:ANCHOR [trick-card] 오늘의 재주 카드와 점 줄 그리기(접근성 라벨 role=img, 색은 변수만)
+  // @MX:SPEC docs/specs/tricks.md
+  function trickDotsEl(dots, n) {
+    const d = el('div', 'trick-dots'); d.setAttribute('role', 'img'); d.setAttribute('aria-label', T('trick.aria', { n }));
+    dots.forEach((s, i) => {
+      if (i > 0) d.append(el('span', 'tl' + (dots[i - 1] === 'past' ? ' on' : '')));
+      const c = el('span', 'td ' + s); c.setAttribute('aria-hidden', 'true');
+      if (s === 'past') c.textContent = '✓'; else if (s === 'today') c.textContent = '🐾';
+      d.append(c);
+    });
+    return d;
+  }
+  function trickCard(r) {
+    const c = el('div', 'trick-card'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', T('trick.label'));
+    c.append(el('div', 'trick-label', T('trick.label')), el('div', 'trick-t', T('trick.' + r.id + '.t')));
+    c.append(el('div', 'trick-d', r.last ? T('trick.finale') : T('trick.eg', { text: T('trick.' + r.id + '.ex') })));
+    c.append(trickDotsEl(r.dots, r.n));
+    const act = el('div', 'trick-act');
+    const ok = el('button', 'btn sm', T('trick.try')); ok.type = 'button'; ok.addEventListener('click', () => trickTry(r.id));
+    const later = el('button', 'btn sm no', T('trick.later')); later.type = 'button'; later.addEventListener('click', () => trickLater(r.id));
+    act.append(ok, later, el('span', 'trick-n', T('trick.n', { n: r.n })));
+    c.append(act);
+    return c;
+  }
+  // 입력창에 예시 문장을 채우고 초점을 준다(보내지 않는다). 쓰던 글·첨부가 있으면 덮지 않고 초점만 준다
+  function trickFill(id) {
+    if (typeof readTa === 'undefined' || !activeId || readEl.hidden) return false;
+    const busy = readSending || readAtts.length > 0 || readPasteCards().length > 0;
+    if (Lib.startFillVerdict({ value: readTa.value, last: roleLast, busy }) === 'fill') { roleLast = T('trick.' + id + '.ex'); readTa.value = roleLast; readNoteKey = ''; readFitTa(); renderReadInput(); }
+    readTa.focus(); const n = readTa.value.length; try { readTa.setSelectionRange(n, n); } catch (x) { /* 무시 */ }
+    return true;
+  }
+  // 「해 보기」(카드·시작 화면 단추·사용법 안내 창): 채우고, 씀으로 적고, 카드는 접는다
+  function trickTry(id) {
+    if (!trickIdOk(id)) return;
+    closeModal(tgEl());
+    trickFill(id);
+    window.maru.tipsTrickUsed(id).catch(() => { /* 무시 */ });
+    if (tipsState && tipsState.trick) tipsState.trick.used[id] = new Date().toISOString();
+    if (trickCur && trickCur.id === id) trickCur.el.classList.add('collapsed');
+    if (trickToday && trickToday.id === id) { trickToday = null; startExSig = ''; startSync(); }
+  }
+  // 「다음에」: 봄을 되돌려 내일 같은 칸을 다시 보인다. 카드는 닫는다
+  function trickLater(id) {
+    if (!trickIdOk(id)) return;
+    window.maru.tipsTrickLater(id).catch(() => { /* 무시 */ });
+    if (tipsState && tipsState.trick) delete tipsState.trick.seen[id];
+    if (trickCur && trickCur.id === id) { trickCur.el.remove(); trickCur = null; }
+    if (trickToday && trickToday.id === id) { trickToday = null; startExSig = ''; startSync(); }
+  }
+  // readRender 가 부른다: 카드를 붙인 답 바로 아래에 같은 노드를 다시 둔다(다시 그려도 사라지지 않고 접힘도 그대로). it 이 null 이면 목록 끝
+  // 카드는 붙인 턴(그 턴 사용자 말의 시각 turn)의 마지막 항목 아래에 둔다. 사용자 말의 시각은 살아 있는 답이 기록으로 바뀌어도 그대로다
+  function trickSlot(frag, it, turnAt, nx) {
+    if (!trickCur || trickCur.ws !== readCurId || frag.includes(trickCur.el)) return;
+    if (it) { if (trickCur.turn !== null && turnAt === trickCur.turn && (!nx || nx.role === 'user')) frag.push(trickCur.el); return; }
+    frag.push(trickCur.el); // 그 턴을 못 찾으면 맨 아래
+  }
+  function trickAttach(r) {
+    if (trickCur || !activeId || readCurId !== activeId || readEl.hidden) return false;
+    let turn = null;
+    for (let i = readItems.length - 1; i >= 0; i--) { const x = readItems[i]; if (x && x.role === 'user' && Number.isFinite(x.at)) { turn = x.at; break; } }
+    trickCur = { id: r.id, ws: activeId, turn, el: trickCard(r) };
+    readRender();
+    return true;
+  }
+  const trickClean = (r) => ({ id: r.id, again: r.again === true, n: Number.isInteger(r.n) ? Math.max(1, Math.min(r.n, 7)) : 1, dots: Array.isArray(r.dots) && r.dots.length === 7 ? r.dots.map((s) => (s === 'past' || s === 'today' ? s : 'rest')) : Lib.TRICK_IDS.map((x) => (x === r.id ? 'today' : 'rest')), last: r.last === true, fake: r.fake === true });
+  const trickDayKey = () => { const d = new Date(); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+  let trickDay = trickDayKey();
+  // 날짜가 바뀌면 어제의 카드와 시작 단추를 거둔다(오늘의 칸을 새로 정한다)
+  function trickRollDay() {
+    const k = trickDayKey(); if (k === trickDay) return;
+    trickDay = k; trickToday = null; trickAskAt = 0; startExSig = '';
+    if (trickCur) { trickCur.el.remove(); trickCur = null; if (!readEl.hidden) readRender(); }
+    startSync();
+  }
+  // kind 'start': 시작 화면 단추만 정한다(peek: main 은 봄으로 적지 않는다). 'turn': 답이 끝났을 때 main 이 고르고 봄으로 적으면 카드를 붙인다
+  async function trickEval(kind) {
+    if (trickBusy) return;
+    trickBusy = true;
+    try {
+      trickRollDay();
+      if (!tipsState) await tipsLoad();
+      if (!tipsState.enabled || tipsState.off) return;
+      const peek = kind === 'start';
+      let r = null;
+      try { const x = await window.maru.tipsTrick(tipsFacts(), tipsBlockers(), { peek }); if (x && trickIdOk(x.id)) r = trickClean(x); } catch (e) { r = null; }
+      if (!r) return;
+      if (!trickToday || trickToday.id !== r.id) { trickToday = r; startExSig = ''; startSync(); }
+      if ((r.fake || (!peek && !r.again)) && !trickCur) trickAttach(r); // 시험 모드(MARU_APP_UI=trick)는 바로 붙인다
+    } finally { trickBusy = false; }
+  }
+  function trickStartEval() { // 시작 화면이 보일 때: 30초에 한 번까지만 묻는다
+    trickRollDay();
+    if (trickToday || Date.now() - trickAskAt < 30000) return;
+    trickAskAt = Date.now(); trickEval('start');
+  }
+  // readTick 이 매초 부른다: 작업 중이던 세션이 쉬는 중으로 바뀐 순간(답이 끝나 기다리는 때) 한 번 판정한다
+  function trickWatch() {
+    if (!activeId) return;
+    const ux = readUx(); const prev = trickUx.get(activeId); trickUx.set(activeId, ux);
+    if (prev === 'busy' && ux === 'idle') trickEval('turn');
+  }
+  // 시작 화면 예시 줄 맨 앞에 더할 단추(없으면 null)
+  function trickStartEx() {
+    if (!trickToday || (tipsState && tipsState.trick && tipsState.trick.used[trickToday.id])) return null;
+    return { key: 'trick.' + trickToday.id + '.ex', icon: '🐾', trick: trickToday.id };
+  }
+  // 사용법 안내 창의 「오늘의 재주」 구역: 일곱 개를 모두 보인다(봄·씀은 ✓). 이 창의 「해 보기」는 하루 한도에 세지 않는다(pick 을 거치지 않는다)
+  function trickGuideRows(list, st) {
+    list.append(el('h3', 'gd-sec', T('trick.label')));
+    const tk = st.trick || { seen: {}, used: {} };
+    for (const id of Lib.TRICK_IDS) {
+      const done = !!tk.seen[id] || !!tk.used[id];
+      const row = el('div', 'gd-row');
+      const mk = el('span', 'gd-mk'); if (done) mk.append(el('span', null, '✓')); else mk.append(el('i'));
+      mk.append(el('span', 'sr-only', T(done ? 'tipg.seen' : 'tipg.unseen')));
+      const desc = T('trick.eg', { text: T('trick.' + id + '.ex') });
+      const dd = el('span', 'gd-d', desc); dd.title = desc;
+      const tx = el('div', 'gd-tx'); tx.append(el('span', 'gd-n', T('trick.' + id + '.t')), dd);
+      const b = el('button', 'btn sm', T('trick.try')); b.type = 'button'; b.addEventListener('click', () => trickTry(id));
+      row.append(mk, tx, b); list.append(row);
+    }
+  }
