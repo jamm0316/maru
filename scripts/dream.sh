@@ -98,7 +98,7 @@ if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] &
   # 모델 출력에 기대지 않는 정리만 한다: 일지 완료 표시 반영·오래된 일지 보관(기억 쓰기 잠금 아래에서)
   RLOCK=$STATE/lock.d
   acquire_lock "$RLOCK" 180 || { log "reflect 잠금 실패 — 일지 정리 건너뜀"; record_outcome dream skip lock; exit 0; }
-  trap 'rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
+  trap 'merge_pending_projects; rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
   apply_todo_marks
   archive_journal 14
   hist_git add -A -- "$MEM" >> "$LOG" 2>&1
@@ -119,7 +119,7 @@ fi
 # 기억 쓰기는 reflect와 같은 잠금을 쥐고 한다(최대 15분 대기)
 RLOCK=$STATE/lock.d
 acquire_lock "$RLOCK" 180 || { log "reflect 잠금 실패 — 정리 건너뜀"; record_outcome dream skip lock; exit 0; }
-trap 'rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
+trap 'merge_pending_projects; rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT   # 잠금을 놓기 전에 등록 대기를 합친다(child R29)
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 기록되는 일지 블록 시각과 비교하므로 한 분 앞)
 TXN=$STATE/txn.dream

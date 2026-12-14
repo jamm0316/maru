@@ -11,6 +11,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - Notifications and approvals: the skill button is now "Install". The app installs the skill right after you confirm, instead of filling a request into the input box for Maru. It does not install a skill with risk signals or with subfolders, and says why.
 
+- Sub-sessions: Maru opens the sub-session right away even while memory is being updated. Before, it first tried to register a new project and waited for the memory lock, so handing work over could take several minutes. A registration that cannot be written yet is queued and added when the update ends.
+
 ### Fixed
 - Notifications and approvals: a card goes away as soon as you install or reject it. Before, it could stay for a while, or stay after the skill was installed.
 

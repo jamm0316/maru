@@ -833,8 +833,27 @@ PY
   else rm -f "$tmp" "$addf"; _PROJ_RES=${res:-반영 실패}; return 1; fi
 }
 
+# ---- 등록 대기(child R29): maru project add 가 잠금을 바로 못 잡으면 한 줄을 $STATE/projects-pending/ 에 남기고 끝낸다.
+# 잠금(lock.d)을 쥔 쪽(회고·새벽 정리의 apply_projects, 다음 project add)이 같은 병합 본체로 합치고 지운다. 링크·일반 파일 아닌 것은 지우기만 한다.
+PROJECTS_PENDING_MAX=20
+projects_pending_dir() { printf '%s\n' "$STATE/projects-pending"; }
+merge_pending_projects() {
+  local d f n=0
+  d=$(projects_pending_dir); [ -d "$d" ] && [ ! -L "$d" ] || return 0
+  for f in "$d"/*.txt; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+      _projects_merge "$f"
+      if [ $? -eq 2 ]; then type log >/dev/null 2>&1 && log "등록 대기 남김(환경 실패): $_PROJ_RES"; continue; fi   # 다음 잠금 때 다시
+      n=$((n+1)); type log >/dev/null 2>&1 && log "등록 대기 합침: $_PROJ_RES"
+    fi
+    rm -f "$f"
+  done
+  return 0
+}
 apply_projects() {
   local src=$1
+  merge_pending_projects                          # 잠금을 쥔 채 불린다: 앞서 잠금을 못 잡아 남긴 등록부터 합친다
   [ -e "$src" ] || [ -L "$src" ] || return 0     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
   _projects_merge "$src"
   case $? in
@@ -904,13 +923,22 @@ PY
 
 # ---- maru project list | add <태그> <슬러그> <제목>
 # add 는 한 줄짜리 stage 를 만들어 위 병합 본체에 넘긴다(검증·중복·상한 규칙은 apply_projects 와 같다). 회고와 같은 잠금($STATE/lock.d)을 잡고 쓴다.
-# 종료 코드: 0 등록함 또는 이미 있음 / 2 입력 거부(형식·제어문자·비밀값 모양) / 3 열린 프로젝트 상한 / 4 잠금 못 잡음(회고가 기억을 갱신 중) / 1 그 밖의 실패.
-# 환경변수 MARU_PROJECT_LOCK_TRIES(1~12, 기본 6; 5초 간격)로 잠금 대기 횟수를 줄일 수 있다.
+# 종료 코드: 0 등록함 또는 이미 있음 / 5 등록 대기(잠금을 바로 못 잡아 대기 파일에 남김, child R29) / 2 입력 거부(형식·제어문자·비밀값 모양) / 3 열린 프로젝트 상한 / 4 대기도 못 남김 / 1 그 밖의 실패.
+# 잠금은 기다리지 않는다(한 번만 시도). 환경변수 MARU_PROJECT_LOCK_TRIES(1~12, 기본 1; 5초 간격)로 늘릴 수 있다.
 project_list() {
-  local out
+  local out pd f line
   out=$(open_projects_text)
   [ "$out" = "(없음)" ] && out=$(T "(없음)" "(none)")
   printf '%s\n' "$out"
+  pd=$(projects_pending_dir)
+  [ -d "$pd" ] && [ ! -L "$pd" ] || return 0
+  for f in "$pd"/*.txt; do   # 등록 대기(child R29): 아직 합치지 않은 줄. 입력 검사를 거친 줄이지만 제어 문자는 다시 걷는다
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    IFS= read -r line < "$f" || [ -n "$line" ] || continue
+    line=$(printf '%s' "$line" | tr -d '\000-\037\177'); line=${line:0:160}
+    printf '%s\n' "$(T "(등록 대기) " "(queued) ")${line%%|*}/$(printf '%s' "$line" | cut -d'|' -f2) — $(printf '%s' "$line" | cut -d'|' -f3-)"
+  done
+  return 0
 }
 project_add() {
   local tag=${1-} slug=${2-} title=${3-} a stage tries lock rc last
@@ -925,16 +953,37 @@ project_add() {
   done
   stage=$(mktemp "${TMPDIR:-/tmp}/maru-project.XXXXXX" 2>/dev/null) || { T "등록 실패: 임시 파일을 만들 수 없음" "Failed: cannot create a temporary file" >&2; echo >&2; return 1; }
   printf '%s|%s|%s\n' "$tag" "$slug" "$title" > "$stage" || { rm -f "$stage"; return 1; }
-  tries=${MARU_PROJECT_LOCK_TRIES:-6}
-  case "$tries" in ''|*[!0-9]*) tries=6;; esac
+  tries=${MARU_PROJECT_LOCK_TRIES:-1}
+  case "$tries" in ''|*[!0-9]*) tries=1;; esac
   [ "$tries" -ge 1 ] || tries=1; [ "$tries" -le 12 ] || tries=12
   lock=$STATE/lock.d
   mkdir -p "$STATE" 2>/dev/null
   if ! acquire_lock "$lock" "$tries"; then
-    rm -f "$stage"
-    T "등록 보류: 다른 회고가 기억을 갱신 중입니다. 잠시 뒤 다시 시도하세요" "Not registered: a reflection is updating memory right now. Try again shortly" >&2; echo >&2
+    # 회고·정리가 잠금을 쥐고 있다: 기다리지 않고 대기 파일로 남긴다(그쪽이 합친다). 같은 태그/슬러그가 이미 대기 중이면 새로 남기지 않는다
+    local pd pf n
+    pd=$(projects_pending_dir)
+    if mkdir -p "$pd" 2>/dev/null && [ -d "$pd" ] && [ ! -L "$pd" ] && chmod 700 "$pd" 2>/dev/null; then
+      local dup="" l
+      for pf in "$pd"/*.txt; do [ -f "$pf" ] && [ ! -L "$pf" ] || continue; l=""; IFS= read -r l < "$pf"; case "$l" in "${tag}|${slug}|"*) dup=1;; esac; done
+      if [ -n "$dup" ]; then rm -f "$stage"; n=0
+      else
+        n=$(find "$pd" -maxdepth 1 -name '*.txt' -type f 2>/dev/null | wc -l | tr -d ' ')
+        if [ "${n:-0}" -lt "$PROJECTS_PENDING_MAX" ]; then
+          pf="$pd/$(date +%s)-$$-$RANDOM.txt"
+          # 같은 폴더의 숨은 임시 파일에 쓴 뒤 이름만 바꾼다(합치는 쪽이 반쯤 쓴 파일을 읽지 않게; *.txt 만 읽는다)
+          if (umask 077; cat "$stage" > "$pd/.tmp.$$") 2>/dev/null && mv "$pd/.tmp.$$" "$pf" 2>/dev/null; then n=0; else n=-1; fi
+          rm -f "$stage" "$pd/.tmp.$$"
+        else rm -f "$stage"; n=-1; fi
+      fi
+      if [ "$n" = 0 ]; then
+        printf '%s\n' "$(T "등록 대기: " "Registration queued: ")${tag}/${slug}$(T " — 회고가 기억을 고치는 중이라 끝나면 합칩니다. 다시 시도하지 말고, 하위 세션은 지금 --project 없이 여세요." " — memory is being updated, it is merged when that ends. Do not retry; open the sub-session now without --project.")"
+        return 5
+      fi
+    else rm -f "$stage"; fi
+    T "등록 보류: 다른 회고가 기억을 갱신 중이고 대기 파일도 남기지 못했습니다. 다시 시도하지 말고 하위 세션부터 여세요" "Not registered: memory is being updated and the registration could not be queued. Do not retry; open the sub-session first" >&2; echo >&2
     return 4
   fi
+  merge_pending_projects
   _projects_merge "$stage"; rc=$?
   last=$(tail -n 1 "$MARU_DATA/projects.txt" 2>/dev/null)
   rm -rf "$lock"; rm -f "$stage"

@@ -93,7 +93,7 @@ housekeeping() {
 # 잠금(lib.sh): 다른 회고가 끝나길 최대 15분 기다리고, 못 얻으면 아무것도 건드리지 않고 종료
 LOCK=$STATE/lock.d
 acquire_lock "$LOCK" 180 || { log "[$short] 잠금 실패 — 종료"; record_outcome reflect skip lock; exit 12; }
-trap 'housekeeping; rm -rf "$LOCK"' EXIT
+trap 'housekeeping; merge_pending_projects; rm -rf "$LOCK"' EXIT   # 어느 길로 끝나도 잠금을 놓기 전에 등록 대기를 합친다(child R29)
 # 잠금을 기다리는 사이 앱이 「처음부터 다시 시작」 했을 수 있다: 잠금을 쥔 뒤 한 번 더 본다
 if reset_blocks "$tp"; then log "[$short] 잠금 대기 중 처음부터 다시 시작됨 — 회고하지 않음"; record_outcome reflect skip reset; exit 10; fi
 
