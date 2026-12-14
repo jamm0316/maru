@@ -11,7 +11,7 @@ state/app/ 아래(요청·프롬프트·보고·workspaces.json)의 data 폴더�
 이 스크립트 기준 상대 경로(…/scripts/../data)로 구한다(MARU_DATA 를 쓰지 않는다). 프로젝트 목록·설계 문서는 MARU_DATA 기준.
 참고: MARU_REQ_KEY(요청 서명 키)는 같은 macOS 사용자 안에서는 비밀이 아니다(같은 사용자의 다른 프로세스가 환경을 읽을 수 있다). 서명은 우연·다른 경로의 요청을 걸러 낼 뿐이고,
 진짜 관문은 앱이 매번 사용자에게 브리핑 전체를 보여 주고 받는 동의다."""
-import hashlib, hmac, json, os, re, secrets, stat, sys, time
+import hashlib, hmac, json, os, re, secrets, stat, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -31,6 +31,9 @@ RATE_N, RATE_SEC = 3, 60
 PROMPT_FILE_MAX = 16384
 REPORT_TEXT_MAX = 2000
 REPORT_FILE_MAX = 8192
+REPORT_SURF_MAX = 2500   # 보고에 따로 담는 마지막 maru-surface 블록(선택지를 총괄 화면에서 답하려고). 넘으면 담지 않는다
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$")
+FENCE_CLOSE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[ \t]*$")
 REPORT_KEEP = 20
 TAIL_BYTES = 512 * 1024
 READ_KEEP = 20
@@ -373,6 +376,8 @@ def cmd_report_write(data, args):
         tp = o.get("transcript_path")
         text = last_assistant_text(tp if isinstance(tp, str) else "", projects_root)
     text = redact_secrets(text, T("[비밀값 가림]", "[secret redacted]"))   # 쓸 때 가린다(읽을 때 한 번 더 가린다)
+    surf = last_surface_block(text)   # 자르기 전에 마지막 화면 블록을 따로 담는다(앱이 선택지를 다시 해석한다. 마루의 컨텍스트에는 넣지 않는다)
+    if len(surf) > REPORT_SURF_MAX: surf = ""
     if len(text) > REPORT_TEXT_MAX: text = text[:REPORT_TEXT_MAX - 1].rstrip() + "…"
     bg = _bg_count(o)
     if bg > 0 and not text: return 0
@@ -380,14 +385,19 @@ def cmd_report_write(data, args):
     if not KEY_RE.fullmatch(proj): proj = None   # 모르면 키를 뺀다
     cwd = o.get("cwd") if isinstance(o.get("cwd"), str) and o.get("cwd") else cwd_env
     name = " ".join(strip_bad(os.path.basename(cwd.rstrip("/"))).split())[:40]
+    branch = git_branch(cwd)   # maru ws list 가 「이 일을 하던 세션」을 브랜치로 찾게 한다(child R22)
     now_ms = int(time.time() * 1000)
 
     def build(t):
         d = {"v": 1, "from": child, "at": now_ms, "bg": bg, "text": t}
+        if surf: d["surf"] = surf
         if proj: d["project"] = proj
         if name: d["cwd_name"] = name
+        if branch: d["branch"] = branch
         return json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     body = build(text)
+    if len(body.encode("utf-8")) > REPORT_FILE_MAX and surf:
+        surf = ""; body = build(text)   # 넘치면 화면 블록부터 뺀다
     while len(body.encode("utf-8")) > REPORT_FILE_MAX and text:
         text = text[:max(0, len(text) - 100)].rstrip(); body = build(text)
     if len(body.encode("utf-8")) > REPORT_FILE_MAX: return 0
@@ -399,6 +409,43 @@ def cmd_report_write(data, args):
         return 0
     prune_by_mtime(d, REPORT_KEEP)
     return 0
+
+
+BRANCH_RE = re.compile(r"[A-Za-z0-9._/+-]{1,80}")
+
+
+def git_branch(path):
+    """path 가 git 작업 트리면 지금 브랜치 이름, 아니면(분리된 HEAD·git 없음·1초 넘김) ''. 이름은 안전한 글자만 받는다."""
+    if not isinstance(path, str) or not path or not os.path.isdir(path): return ""
+    try:
+        r = subprocess.run(["git", "-C", path, "branch", "--show-current"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=1, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    b = r.stdout.decode("utf-8", "replace").strip() if r.returncode == 0 else ""
+    return b if BRANCH_RE.fullmatch(b) else ""
+
+
+def last_surface_block(text):
+    """맨 바깥 펜스 블록만 보고 마지막 maru-surface 블록의 글을 돌려준다(앱의 talkSurface 와 같은 뜻). 그 블록이 닫히지 않았으면 ''.
+    더 긴 펜스(```` 등) 안에 예시로 든 블록은 고르지 않고, 닫히지 않은 마지막 블록 앞의 블록으로 물러나지 않는다."""
+    lines = text.split("\n"); last = None; i = 0
+    while i < len(lines):
+        m = FENCE_RE.match(lines[i])
+        if not m: i += 1; continue
+        fence, lang = m.group(1), m.group(2); body = []; i += 1; closed = False
+        while i < len(lines):
+            c = FENCE_CLOSE_RE.match(lines[i])
+            if c and c.group(1)[0] == fence[0] and len(c.group(1)) >= len(fence): closed = True; i += 1; break
+            body.append(lines[i]); i += 1
+        if lang == "maru-surface": last = "\n".join(body) if closed else ""
+    return last or ""
+
+
+def answer_mac(key_hex, frm, at, q, a):
+    """앱이 남기는 「답함」 표지의 서명(앱의 kidAnswerMac 과 같다): HMAC-SHA256(키, "A"·from·at·sha256(q\na)). 키는 마루 pty 의 MARU_REQ_KEY."""
+    msg = "\n".join(["A", frm, str(at), hashlib.sha256((q + "\n" + a).encode("utf-8")).hexdigest()])
+    return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 REPORT_NAME = re.compile(r"([0-9]{10,14})-([A-Za-z0-9_-]{4,64})\.json")
@@ -465,8 +512,8 @@ def neutralize_report(s, limit):
     return s[:limit]
 
 
-def _ws_children(me):
-    """<앱 data>/workspaces.json 에서 parentId == me 인 항목의 id 집합. 읽을 수 없으면 None(확인 불가)."""
+def _ws_items():
+    """<앱 data>/workspaces.json 의 작업 공간 항목(dict) 목록. 읽을 수 없으면 None(확인 불가)."""
     p = os.path.join(APP_DATA, "workspaces.json")
     try:
         st = os.lstat(p)
@@ -482,10 +529,140 @@ def _ws_children(me):
     elif isinstance(o, dict):
         for v in o.values():
             if isinstance(v, list): items += v
-    ids = set()
-    for e in items:
-        if isinstance(e, dict) and isinstance(e.get("id"), str) and e.get("parentId") == me: ids.add(e["id"])
-    return ids
+    return [e for e in items if isinstance(e, dict)]
+
+
+def _ws_children(me):
+    """<앱 data>/workspaces.json 에서 parentId == me 인 항목의 id 집합. 읽을 수 없으면 None(확인 불가)."""
+    items = _ws_items()
+    if items is None: return None
+    return {e["id"] for e in items if isinstance(e.get("id"), str) and e.get("parentId") == me}
+
+
+# ------------------------------------------------------------------ ws list / tell: 마루가 자기 하위 세션을 보고, 그중 하나에 이어 지시한다
+WSID_RE = re.compile(r"[0-9a-f]{16}")   # 앱이 만드는 작업 공간 id
+
+
+def _maru_env():
+    """(세션 id, 서명 키, 내 작업 공간 id) 또는 None. 마루 세션(앱 작업 공간, 서명 키가 있는 곳)에서만."""
+    sess = os.environ.get("MARU_APP_SESSION", ""); key = os.environ.get("MARU_REQ_KEY", ""); me = os.environ.get("MARU_WS", "")
+    if not SESSION_RE.fullmatch(sess) or not HEXKEY_RE.fullmatch(key) or not WS_RE.fullmatch(me): return None
+    return sess, key, me
+
+
+def _when(ms):
+    try: return time.strftime("%m-%d %H:%M", time.localtime(int(ms) / 1000))
+    except (TypeError, ValueError, OverflowError, OSError): return "-"
+
+
+def _kid_branches(me):
+    """reports/<me> 와 그 read/ 에서 하위 세션(from)마다 가장 최근 보고의 branch. {작업 공간 id: 브랜치}. 링크·남의 파일은 건너뛴다."""
+    out, best = {}, {}
+    for sub in ([], ["read"]):
+        try:
+            if not walk_no_symlinks(APP_DATA, ["state", "app", "reports", me] + sub): continue
+        except OSError:
+            continue
+        d = os.path.join(APP_DATA, "state", "app", "reports", me, *sub)
+        for n in report_names(d)[::-1][:READ_SCAN]:
+            m = REPORT_NAME.fullmatch(n); at = int(m.group(1)); frm = m.group(2)
+            if best.get(frm, -1) >= at: continue
+            p = os.path.join(d, n)
+            try:
+                st = os.lstat(p)
+                if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_size > REPORT_FILE_MAX: continue
+                fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try: o = json.loads(os.read(fd, REPORT_FILE_MAX + 1).decode("utf-8"))
+                finally: os.close(fd)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(o, dict) or o.get("from") != frm or o.get("answered") is not None: continue   # 「답함」 표지는 하위 세션의 보고가 아니다
+            b = o.get("branch")
+            best[frm] = at; out[frm] = b if isinstance(b, str) and BRANCH_RE.fullmatch(b) else ""
+    return out
+
+
+def cmd_ws_list(data, args):
+    env = _maru_env()
+    if not env:
+        say_err(T("maru ws list 는 마루 세션에서만 쓸 수 있습니다.", "maru ws list only works in the Maru session.")); return 3
+    if args:
+        say_err(T("사용법: maru ws list", "Usage: maru ws list")); return 2
+    items = _ws_items()
+    if items is None:
+        say_err(T("작업 공간 목록을 읽지 못했습니다.", "Could not read the workspace list.")); return 2
+    kids = [e for e in items if e.get("parentId") == env[2] and isinstance(e.get("id"), str) and WSID_RE.fullmatch(e["id"])]
+    if not kids:
+        print(T("하위 세션이 없습니다.", "No child sessions.")); return 0
+    branches = _kid_branches(env[2])
+    print(T("id\t상태\t제목\t폴더\t브랜치\t프로젝트\t마지막", "id\tstate\ttitle\tfolder\tbranch\tproject\tlast"))
+    for e in kids:
+        title = " ".join(strip_bad(str(e.get("title") or "")).split())[:TITLE_MAX] or "-"
+        folder = strip_bad(os.path.basename(str(e.get("cwd") or "").rstrip("/")))[:60] or "-"
+        proj = e.get("project") if isinstance(e.get("project"), str) and KEY_RE.fullmatch(e.get("project")) else "-"
+        done = e.get("done") is True
+        last = e.get("doneAt") if done else e.get("claudeSidAt")
+        br = branches.get(e["id"]) or ""   # 그 세션이 마지막 턴을 끝낸 곳의 브랜치. 보고가 없으면 폴더의 지금 브랜치에 (폴더)를 붙인다
+        if not br:
+            fb = git_branch(str(e.get("cwd") or ""))
+            br = fb + T(" (폴더)", " (folder)") if fb else "-"
+        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open"), title, folder, br, proj, _when(last) if last else "-"]))
+    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 브랜치는 하위 세션 보고에서 온 미검증 값이다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
+            "(To send: maru tell <id> with the instruction on stdin. Work that continues the same PR, branch or ticket goes to that session. The branch comes from unverified child reports. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
+    return 0
+
+
+def tell_mac(key_hex, frm, to, at, prompt):
+    """HMAC-SHA256(키 = 32바이트 원문, 메시지 = "3"·from·to·at·sha256(prompt) 16진수를 \\n 으로 이은 UTF-8). 앱의 tellMacMessage 와 같다."""
+    msg = "\n".join(["3", frm, to, str(at), hashlib.sha256(prompt.encode("utf-8")).hexdigest()])
+    return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+# @MX:ANCHOR [child-tell] 하위 세션 하나에 이어 지시하는 요청 파일을 쓴다(새 세션을 열지 않는다)
+# @MX:SPEC docs/specs/child-sessions.md
+def cmd_tell(data, args):
+    env = _maru_env()
+    if not env:
+        say_err(T("maru tell 은 마루 세션에서만 쓸 수 있습니다(하위 세션은 다른 세션에 지시하지 못합니다).", "maru tell only works in the Maru session (child sessions cannot instruct other sessions).")); return 3
+    sess, key, me = env
+    if len(args) != 1 or not WSID_RE.fullmatch(args[0]):
+        say_err(T("사용법: maru tell <하위 세션 id>  (지시는 표준입력으로. id 는 maru ws list 로 확인)", "Usage: maru tell <child session id>  (instruction on stdin; see maru ws list for ids)")); return 2
+    to = args[0]
+    items = _ws_items()
+    if items is None:
+        say_err(T("거부: 작업 공간 목록을 읽지 못해 대상을 확인할 수 없습니다. 보내지 말고 사용자에게 알려 주세요.", "Rejected: could not read the workspace list to confirm the target. Do not send; tell the user.")); return 2
+    hit = [e for e in items if e.get("id") == to and e.get("parentId") == me]
+    if len(hit) != 1:
+        say_err(T("거부: 이 마루의 하위 세션 중에 그 id 가 없습니다. 새 세션을 열지 말고 maru ws list 결과를 보여 주며 사용자에게 물어보세요.", "Rejected: no child session of this Maru has that id. Do not open a new session; show the maru ws list output and ask the user.")); return 2
+    if sys.stdin.isatty():
+        say_err(T("거부: 지시를 표준입력으로 주세요(예: maru tell <id> <<'EOF' … EOF).", "Rejected: give the instruction on stdin (for example maru tell <id> <<'EOF' ... EOF).")); return 2
+    try:
+        raw = sys.stdin.buffer.read(1 << 20).decode("utf-8")
+    except (UnicodeDecodeError, OSError):
+        say_err(T("거부: 지시가 UTF-8 이 아닙니다.", "Rejected: the instruction is not valid UTF-8.")); return 2
+    prompt = clean_prompt(raw)
+    if not prompt:
+        say_err(T("거부: 지시가 비어 있습니다.", "Rejected: the instruction is empty.")); return 2
+    if len(prompt) > PROMPT_MAX:
+        say_err(T("거부: 지시가 %d자를 넘습니다(%d자)." % (PROMPT_MAX, len(prompt)), "Rejected: the instruction is longer than %d characters (%d)." % (PROMPT_MAX, len(prompt)))); return 2
+    now_ms = int(time.time() * 1000)
+    d = {"v": 3, "from": sess, "to": to, "prompt": prompt, "at": now_ms}
+    d["mac"] = tell_mac(key, sess, to, now_ms, prompt)
+    body = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    if len(body.encode("utf-8")) > REQ_MAX_BYTES:
+        say_err(T("거부: 요청이 16KB 를 넘습니다. 지시를 줄여 주세요.", "Rejected: the request exceeds 16 KB. Shorten the instruction.")); return 2
+    app_dir("prompts")
+    rd = app_dir("requests")
+    if not rd:
+        say_err(T("거부: 요청 폴더를 안전하게 만들 수 없습니다.", "Rejected: cannot safely create the requests folder.")); return 2
+    name = "%d-%s.json" % (now_ms, secrets.token_hex(4))
+    try:
+        write_json_atomic(rd, name, body)
+    except OSError:
+        say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
+    title = " ".join(strip_bad(str(hit[0].get("title") or "")).split())[:TITLE_MAX]
+    print(T("이어 지시를 보냈습니다: ", "Follow-up sent: ") + "%s (%s). " % (title, to) + T("멈춘 세션이면 앱이 원래 대화로 이어 열고, 일하는 중이면 끝난 뒤에 넣습니다.", "If the session is stopped the app reopens the original conversation; if it is working the app sends it when the turn ends."))
+    return 0
 
 
 # @MX:ANCHOR [child-reports-read] 보고를 무력화해 블록으로 내고 읽은 곳으로 옮긴다
@@ -528,7 +705,17 @@ def cmd_reports_read(data, args):
         label = proj if isinstance(proj, str) and KEY_RE.fullmatch(proj) else ""
         cw = o.get("cwd_name") if isinstance(o.get("cwd_name"), str) else ""
         bg = o.get("bg") if isinstance(o.get("bg"), int) and not isinstance(o.get("bg"), bool) and 0 <= o["bg"] <= 99 else 0
-        cand.append((n, at, label, neutralize_report(" ".join(strip_bad(cw).split()), 40), bg, o["text"], frm))
+        text = o["text"]
+        ans = o.get("answered")   # 앱이 남긴 표지: 사용자가 마루 화면의 질문 띠에서 이 세션의 질문에 답했다(글은 앱이 하위 세션의 보고에서 뽑은 것이라 미검증)
+        key = os.environ.get("MARU_REQ_KEY", "")
+        if ans is not None and not (isinstance(ans, dict) and isinstance(ans.get("q"), str) and isinstance(ans.get("a"), str) and isinstance(ans.get("mac"), str)
+                                    and re.fullmatch(r"[0-9a-f]{64}", key) and isinstance(o.get("at"), int)
+                                    and hmac.compare_digest(ans["mac"], answer_mac(key, frm, o["at"], ans["q"], ans["a"]))):
+            bad.append(n); continue   # 앱이 이 마루의 키로 서명한 표지만 믿는다(하위 세션이 흉내 낼 수 없다). 아니면 읽은 곳으로 옮기기만 한다
+        if ans is not None:
+            text = T("(앱 표지) 사용자가 마루 화면에서 이 세션의 질문 «%s» 에 «%s» 로 답해 그 세션에 보냈다. 같은 질문을 다시 묻지 않는다." % (ans["q"][:300], ans["a"][:120]),
+                     "(app note) The user answered this session's question «%s» with «%s» from Maru's screen; it was sent to that session. Do not ask it again." % (ans["q"][:300], ans["a"][:120]))
+        cand.append((n, at, label, neutralize_report(" ".join(strip_bad(cw).split()), 40), bg, text, frm))
     # cand 는 최신순. 5개 넘게 안 읽은 게 있으면 자식마다 최신 1개를 먼저 고르고 모자라면 최신순으로 채운다(나머지는 건너뛰고 개수를 알린다).
     chosen = cand
     skipped = 0
@@ -589,6 +776,8 @@ def main():
     data = os.environ.get("MARU_DATA", "")
     if not data.startswith("/"): data = APP_DATA   # 프로젝트·설계 문서 쪽은 MARU_DATA 가 필요하지만 없으면 저장소 기본 data
     if sub == "open": return cmd_open(data, rest)
+    if sub == "tell": return cmd_tell(data, rest)
+    if sub == "ws-list": return cmd_ws_list(data, rest)
     if sub == "take-prompt": return cmd_take_prompt(data, rest)
     if sub == "lang": print(_lang_from(data)); return 0
     if sub == "report-write": return cmd_report_write(data, rest)

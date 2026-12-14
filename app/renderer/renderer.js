@@ -382,12 +382,12 @@
         cb.addEventListener('change', async () => {
           cb.disabled = true; const want = cb.checked;
           const kind = r.toggle.kind;
-          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'wspv' ? window.maru.setWsPreview(want) : kind === 'sched' ? window.maru.setSchedulesPaused(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
+          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'anychild' ? window.maru.setAnyChild(want) : kind === 'wspv' ? window.maru.setWsPreview(want) : kind === 'sched' ? window.maru.setSchedulesPaused(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
           if (kind === 'sched') syncSched();
-          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'wspv' && kind !== 'sched') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
+          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'anychild' && kind !== 'wspv' && kind !== 'sched') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
           setLoading = false; loadSettings(false);
         });
-        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : r.toggle.kind === 'sched' ? 'sched.toggle' : 'cal.toggle'))); right.append(lab);
+        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'anychild' ? 'anychild.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : r.toggle.kind === 'sched' ? 'sched.toggle' : 'cal.toggle'))); right.append(lab);
       }
       if (r.action) {
         const b = el('button', 'btn', T('act.' + r.action)); b.type = 'button'; b.dataset.k = r.id; b.disabled = setLoading;
@@ -395,7 +395,7 @@
         right.append(b);
       }
       row.append(left, right); box.append(row);
-      if (r.id === 'autochild') box.append(childDirsBlock());
+      if (r.id === 'anychild') box.append(childDirsBlock());
     }
     if (hadFocus) { const n = box.querySelector('[data-k="' + hadFocus + '"]'); if (n && !n.disabled) n.focus(); }
   }

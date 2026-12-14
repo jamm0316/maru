@@ -696,6 +696,19 @@ function talkSame(callerKey, key) { return typeof callerKey === 'string' && call
 function talkCleanText(s) {
   return s.replace(/\r\n/g, '\n').replace(BAD_CHARS_G, (c) => (c === '\t' || c === '\n' ? c : c === ' ' || c === ' ' ? '\n' : ''));
 }
+// 하위 세션 질문(child-sessions R21): 보고 파일에 따로 담긴 마지막 maru-surface 블록에서 선택지 묶음을 뽑는다(순수). 보고는 미검증 데이터라
+// 단추로 쓸 수 없는 선택지(비밀값 가림 표시, 명령처럼 보이는 글, 정리하면 바뀌는 글, 120자 초과)가 하나라도 있으면 묶음을 통째로 버린다 -> { q, opts } | null
+const KID_ASK_REDACT_RE = /\[(?:비밀값 가림|secret redacted)\]/;
+// @MX:ANCHOR [child-ask-of] 하위 세션 보고의 화면 블록에서 답할 수 있는 질문을 뽑는다
+// @MX:SPEC docs/specs/child-sessions.md
+function kidAskOf(surf) {
+  if (typeof surf !== 'string' || !surf.trim() || surf.length > 2500) return null;
+  const s = surfaceParse(surf); if (!s.ok || s.truncated) return null;
+  const c = s.parts.find((p) => p && p.t === 'choice'); if (!c || !Array.isArray(c.options)) return null;
+  const ok = (o) => { const r = readCleanSend(o); return typeof o === 'string' && r.ok && r.text === o && o.length <= SURF_OPTION_MAX && !SURF_CMD_RE.test(o) && !KID_ASK_REDACT_RE.test(o); };
+  if (c.options.length < SURF_CHOICE_MIN || !c.options.every(ok)) return null;
+  return { q: KID_ASK_REDACT_RE.test(c.q) ? '' : String(c.q || ''), opts: c.options.slice() };
+}
 // 답변 블록 중 언어 이름이 정확히 maru-surface 인 코드 블록의 마지막 하나를 화면 블록으로 바꾼다(제자리). 잘린 코드 블록이거나 부품이 없으면 그대로 둔다
 // 닫는 펜스가 없는 블록(open)은 화면으로 바꾸지 않는다. 답변의 mdParse 결과가 잘렸으면(mdTruncated) 어떤 블록도 바꾸지 않는다(뒤가 잘려 선택지가 반쪽일 수 있다)
 // @MX:ANCHOR [surf-talk-surface] 답변의 마지막 블록을 화면 블록으로 바꾼다
@@ -1740,7 +1753,7 @@ const api = {
   SURF_NUM_ABS_MAX, SURF_NUMTEXT_MAX, SURF_LABELS_MAX, SURF_RANGE_MAX, SURF_RANGE_GROUPS_MAX, SURF_STRIP_MAX, SURF_STRIP_GROUPS_MAX, SURF_STRIP_SUB_MAX, SURF_STRIP_VALUE_MAX,
   SURF_STRIP_LIST_SUB, SURF_STRIP_LIST_VALUE, SURF_TRENDS, surfStatCols, surfCardCols, SURF_ICONS, surfNum, surfIcon, surfTrend, surfFmt, surfAxis,
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
-  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
+  surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,

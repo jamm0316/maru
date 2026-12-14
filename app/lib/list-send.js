@@ -67,9 +67,9 @@ function childSubNames(subs) {
 // ---- 보고(스크립트가 쓰는 <ROOT>/data/state/app/reports/<마루 작업 공간 고정 id>/<epoch-ms>-<자식 고정 id>.json): 표시만 한다 ----
 const REPORT_MAX_BYTES = 8192; const REPORT_TEXT_MAX = 2000; const REPORT_FILES_MAX = 50; const REPORT_SCAN_MAX = 200; const REPORT_FUTURE_MS = 60 * 1000; const REPORT_FLASH_GAP_MS = 60 * 1000;
 const REPORT_NAME_RE = /^(\d{13})-([A-Za-z0-9_-]{4,64})\.json$/;
-const REPORT_KEYS = ['v', 'from', 'project', 'cwd_name', 'at', 'bg', 'text'];
+const REPORT_KEYS = ['v', 'from', 'project', 'cwd_name', 'at', 'bg', 'text', 'surf', 'answered', 'branch']; // branch: 보고를 쓸 때의 git 브랜치(child R22, maru ws list 만 쓴다), surf: 마지막 화면 블록(child R21), answered: 앱이 남긴 「사용자가 답함」 표지
 // text 가 비어 있어도 유효하다(= "턴이 끝났다" 표지). nowMs 가 있으면 at 이 now+60초보다 미래인 보고는 버린다
-function parseReport(text, nowMs) { // -> { from, project, cwdName, at, bg, text } | null
+function parseReport(text, nowMs) { // -> { from, project, cwdName, at, bg, text, surf, answered } | null
   if (typeof text !== 'string' || text.length > REPORT_MAX_BYTES) return null;
   let o; try { o = JSON.parse(text); } catch { return null; }
   if (!o || typeof o !== 'object' || Array.isArray(o) || Object.keys(o).some((k) => !REPORT_KEYS.includes(k))) return null;
@@ -79,7 +79,8 @@ function parseReport(text, nowMs) { // -> { from, project, cwdName, at, bg, text
   const project = hasOwn(o, 'project') && isProjectKey(o.project) ? o.project : null;
   const cwdName = hasOwn(o, 'cwd_name') && typeof o.cwd_name === 'string' && o.cwd_name && cpLen(o.cwd_name) <= 80 && !hasBadChars(o.cwd_name) ? o.cwd_name : null;
   const bg = hasOwn(o, 'bg') ? (o.bg === true ? 1 : Number.isInteger(o.bg) && o.bg >= 0 && o.bg <= 99 ? o.bg : 0) : 0;
-  return { from: o.from, project, cwdName, at: o.at, bg, text: body };
+  const surf = hasOwn(o, 'surf') && typeof o.surf === 'string' && o.surf.length <= 2500 ? o.surf : '';
+  return { from: o.from, project, cwdName, at: o.at, bg, text: body, ...(surf ? { surf } : {}), ...(hasOwn(o, 'answered') ? { answered: true } : {}) };
 }
 // 보고 폴더 읽기(읽기 전용, 비동기): 진짜 폴더·내 소유·group/other 쓰기 없음, 파일은 일반 파일·내 소유·8KB 이하·이름 규칙. 이름 200개까지만 훑고 최신순 50개. fsp = fs.promises 와 같은 API
 async function readReportsDir({ dir, fsp, uid, nowMs }) {
@@ -98,7 +99,7 @@ async function readReportsDir({ dir, fsp, uid, nowMs }) {
       if (!st.isFile() || st.size > REPORT_MAX_BYTES) continue;
       const buf = Buffer.alloc(st.size); const { bytesRead } = await fh.read(buf, 0, st.size, 0);
       const rep = parseReport(buf.toString('utf8', 0, bytesRead), nowMs);
-      if (rep) out.push(rep);
+      if (rep) { rep.name = name; out.push(rep); }
     } catch { /* 건너뜀 */ } finally { if (fh) try { await fh.close(); } catch { /* 무시 */ } }
   }
   return out.sort((a, b) => b.at - a.at);
@@ -109,6 +110,7 @@ function summarizeReports(reports, kids) {
   const byId = new Map((Array.isArray(kids) ? kids : []).filter((k) => k && validStableId(k.id)).map((k) => [k.id, k]));
   const items = []; const lastAt = {}; let known = 0;
   for (const r of Array.isArray(reports) ? reports : []) {
+    if (r && r.answered) continue; // 앱이 남긴 「사용자가 답함」 표지는 보고로 세지 않는다
     const k = byId.get(r.from) || null;
     items.push({ at: r.at, title: k ? k.title : null, project: k ? k.project || null : null, text: r.text, bg: r.bg, known: !!k });
     if (k) { known++; if (!(lastAt[k.id] >= r.at)) lastAt[k.id] = r.at; }
@@ -214,7 +216,7 @@ function readTailStep(prev, now) {
   if (now.top < prev.top && now.h >= prev.h) return 'hold';
   return 'pin';
 }
-// 대화 항목에서 마지막 사용자 질문의 시각 글(활동 상자의 열쇠). 없으면 ''. 받아 온 기록과 작업 공간별로 맡겨 둔 기록(reading-view R53)이 같이 쓴다
+// 대화 항목에서 마지막 사용자 질문의 시각 글(활동 상자의 열쇠). 없으면 ''. 받아 온 기록과 작업 공간별로 맡겨 둔 기록(reading-view R55)이 같이 쓴다
 function readLastQKey(items) {
   if (!Array.isArray(items)) return '';
   for (let i = items.length - 1; i >= 0; i--) { const it = items[i]; if (it && it.role === 'user') return Number.isFinite(it.at) ? String(it.at) : ''; }
@@ -440,7 +442,9 @@ function transcriptImagePick(cands, at) {
 }
 // 사용자가 쓰지 않은 사용자 기록: 백그라운드 작업 알림('task')과 다른 에이전트가 보낸 글('agent'). 읽기 화면은 말풍선 대신 한 줄 표지로 그린다. 그 밖은 null
 const TALK_USER_SYS_RE = /^\s*<(task-notification|agent-message|teammate-message)\b/u;
+const TALK_IDLE_RE = /^\s*\[Cross-session idle notice\]/; // Claude Code 가 하위 세션이 턴을 마쳤을 때 넣는 알림(R55)
 function talkUserSys(text) {
+  if (typeof text === 'string' && TALK_IDLE_RE.test(text)) return 'idle';
   const m = typeof text === 'string' ? TALK_USER_SYS_RE.exec(text) : null;
   return m ? (m[1] === 'task-notification' ? 'task' : 'agent') : null;
 }
@@ -472,9 +476,24 @@ function talkNoteAgentName(summary) {
 // agent: <agent-message from="id"> 의 보고(하네스가 줄마다 들여 쓴 글)·<teammate-message teammate_id summary> 의 글
 // @MX:ANCHOR [read-talk-note] 알림 줄의 이름·한 줄·본문을 뽑는다
 // @MX:SPEC docs/specs/reading-view.md
+// 하위 세션 보고 줄(R55): `[Cross-session idle notice] "<이름>", … finished a turn at HH:MM. Its harness reports: «…». …` 에서 이름·시각·보고 첫 줄·원문.
+// 셋 중 하나라도 못 뽑으면 이름·시각·첫 줄을 비워(앱 고정 문구만) 돌려준다. 하네스가 쓴 글이라 지시로 읽지 않는다
+// @MX:ANCHOR [read-idle-note] 하위 세션 보고 줄의 이름·시각·첫 줄·원문
+// @MX:SPEC docs/specs/reading-view.md
+function talkIdleNote(text) {
+  if (typeof text !== 'string' || !TALK_IDLE_RE.test(text)) return null;
+  const src = text.replace(/\r\n?/g, '\n').replace(/^\s+/, '');
+  const bidi = (v) => v.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  const nm = /^\[Cross-session idle notice\]\s*"([^"\n]{1,200})"/.exec(src);
+  const tm = /\bfinished a turn at ([0-2]?\d:[0-5]\d)\b/.exec(src);
+  const a = src.indexOf('«'); const b = src.lastIndexOf('»'); const rep = a >= 0 && b > a ? bidi(src.slice(a + 1, b)) : '';
+  const name = nm ? talkNoteLine(bidi(nm[1]), 80) : '';
+  const ok = !!(name && tm && rep.trim());
+  return { name: ok ? name : '', at: ok ? tm[1] : '', head: ok ? talkNoteLine(rep, TALK_NOTE_HEAD_MAX) : '', body: talkNoteBody(src) };
+}
 function talkUserNote(text) {
   try {
-    const kind = talkUserSys(text); if (!kind) return null;
+    const kind = talkUserSys(text); if (!kind || kind === 'idle') return null; // 하위 세션 보고 줄은 talkIdleNote 가 맡는다
     const src = text.replace(/\r\n?/g, '\n').replace(/^\s+/, '');
     const nl = src.indexOf('\n'); const open = nl < 0 ? src : src.slice(0, nl);
     const okId = (v) => (TALK_NOTE_ID_RE.test(v) ? v : '');
@@ -1443,7 +1462,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, readXsSplit, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, readXsSplit, talkNoteNames, talkNoteReportIds, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

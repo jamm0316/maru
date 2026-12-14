@@ -58,6 +58,7 @@
 - R52. 다른 세션이 보낸 지시: 사용자 글 전체가 Claude Code 의 `<cross-session-message from=… from-name=…>` 한 덩이(여는 줄로 시작, 닫는 줄로 끝남. 기록에서 잘려 닫는 줄이 없으면 끝까지)이면 겉 태그를 그리지 않고(`readXsSplit`), 안쪽 글만 말풍선에 그린다. 말풍선 위에 「마루의 지시 · <from-name>」 한 줄(`.read-q-xs`, 이름이 없으면 「마루의 지시」, 80자에서 자름)을 두고 말풍선 배경과 테두리를 `--accent-a` 로 바꿔 사용자가 직접 쓴 글과 구분한다. 복사는 겉 태그만 뗀 안쪽 원문, 답글은 안쪽 글을 쓴다. 이름의 양방향 제어 문자는 지운다. 덩이가 여럿이거나 안쪽이 비면 그대로 둔다. 이름은 textContent 로만 그린다.
 - R53. 작업 공간을 옮길 때 읽기 화면이 비었다 다시 차지 않는다. 떠나는 작업 공간의 받아 둔 기록(열쇠·항목·표지·머리줄의 사용량·브랜치·모델·펼친 질문과 알림 줄·활동 기록과 요약 열쇠)을 렌더러 메모리에 맡기고(`readSnapSave`), 돌아오면 비운 같은 틱에 되살려 그린 뒤(`readSnapLoad`, `applyReadLayout` 끝의 `readRender`) 맡긴 열쇠로 `talk:get` 을 불러 바뀐 것만 받는다. 스크롤은 예전처럼 맨 아래(끝 따라가기)로 간다. 처음 여는 작업 공간은 예전처럼 받은 뒤 그린다. 떠난 작업 공간의 늦은 답은 새 작업 공간의 첫 받기를 막지 않는다(`readFetching` 을 비울 때 풀고, 같은 차례의 답만 푼다). 닫힌 작업 공간의 것은 목록을 받을 때 버린다(`readSnapPrune`). 디스크에 쓰지 않는다.
 - R54. 직군별 예시 문항: 시작 화면(R51)의 예시는 `#read-ta` 에 글을 채운 뒤 `readFitTa`, 초점은 입력창, 커서는 글 끝으로 두고 바로 `readSendNow` 로 보낸다(보내기가 막히면 글은 입력창에 남는다). 입력창이 비었거나 마지막으로 채운 예시 글 그대로일 때만 덮고 보내며(`startFillVerdict`), 사용자가 쓰거나 고친 글·첨부·붙여넣은 글 카드·보내는 중이면 덮지도 보내지도 않고 초점만 준다. 「나를 소개하기」는 그대로 `startMeet` 길이다. 직군 예시는 새 사용자에게만 보인다: `meet:get` 응답의 `fresh` 가 참(기억 폴더가 없거나, 읽었고 기억 파일 0개·건너뛴 파일 0개, `memoryFresh`)일 때다. `fresh` 가 거짓(기억이 있음·읽지 못함·아직 모름)이면 직군 칩과 직군 예시 없이 R51 의 기본 예시 격자를 지금처럼 보인다. 직군 9개(개발, 디자인, 기획·PM, 마케팅, 영업, 데이터 분석, 콘텐츠·글쓰기, 리서치, 기타)는 직군마다 예시 3개이고(`roleExamples`) 직군을 모르거나 기타이면 기본 예시다. 직군은 localStorage `maru.role.v1` 의 `{role, seen, closed}`(`roleLoad`)에 두고 시험 모드(`colsStore` 거짓)에서는 저장하지 않는다. 표시 방식(`startMode`): 처음(`seen` 없음)은 R51 격자 위에 직군 칩 줄(`.read-start-roles`, 고른 칩 `aria-pressed=true`)을 두고, 고르면 격자 글이 그 직군 예시로 바뀌며 칩 줄 대신 「개발자에게 추천 · 바꾸기」 한 줄(`.read-start-role`)을 보인다(바꾸기를 누르면 칩 줄이 다시 나온다). 첫 글 보내기가 성공하면 `seen` 을 기록한다. `seen` 이 있으면 시작 화면(강아지·제목·가운데 입력창)은 두고 큰 격자 대신 입력창 바로 아래에 한 줄 칩 3개와 닫기 단추(`.read-start-mini`, `.read-start-x`, aria-label 「예시 닫기」)를 보인다. 작은 칩 줄에는 「나를 소개하기」를 넣지 않고 직군 예시만 두며, 작은 칩 줄이나 닫힌 상태에서는 첫 만남 띠를 보인다(큰 격자일 때만 숨긴다). 기억 폴더를 읽다 실패하면 새 사용자로 보지 않는다. 닫기는 `closed`·`seen` 을 기록하고 모든 작업 공간에서 예시를 숨긴다. 메뉴 「시작 화면 보이기」를 끔→켬으로 바꾸면 `closed` 를 지운다. 첫 만남 띠가 보일 상황이면 「나를 소개하기」가 첫 칸이고 직군 예시는 3개다.
+- R55. 하위 세션 보고 줄: 사용자 기록이 `[Cross-session idle notice]` 로 시작하면(Claude Code 가 하위 세션이 턴을 마칠 때 넣는 알림, `talkUserSys` 가 `idle`) 말풍선으로 그리지 않고 한 줄 「하위 세션 보고 · <이름> · HH:MM · <보고 첫 줄>」을 그린다(`talkIdleNote`, `kidNoteEl`). 이름은 첫 따옴표 안(80자, 양방향 제어 문자 지움), 시각은 `finished a turn at HH:MM`, 보고는 «…» 안이다. 셋 중 하나라도 못 뽑으면 「하위 세션 보고」만 보인다. 누르면 원문 전체를 펼친다(R37 과 같은 20000자, mdParse, 지시로 읽지 않음). 이 마루의 하위 세션 가운데 제목이 이름과 정확히 같은 것이 하나면 「세션 열기」 단추를 둔다. 답 단추는 없다(질문은 child-sessions R21 의 띠가 맡는다). 턴 판정·「다시 보내기」에서는 R37 줄처럼 사용자 글로 치지 않는다.
 
 ## 흐름
 1. 훅(`user`: 질문 제출, `assistant`: 응답 끝)이 `data/state/app/<sid>.talk.jsonl` 에 한 줄을 덧붙인다.
@@ -117,6 +118,7 @@
 | term-perm | app/lib/cc-screen.js | `function termPerm(` | 터미널 화면에서 권한 질문 상자를 읽는다 |
 | read-react | app/lib/surface-talk.js | `function readReactOf(` | 답변의 반응 표지 줄을 떼고 이모지를 꺼낸다(R42). 렌더러의 `readBarEl` 이 복사·반응 줄을 그린다 |
 | read-reply-quote | app/lib/list-send.js | `function readReplyQuote(` | 답글 인용을 정리한다(R43). `readReplySend` 가 `<reply-to>` 로 감싸고 `readReplySplit` 이 떼어 낸다. 렌더러의 `renderReadReply` 가 입력창 위 인용 줄을 그린다 |
+| read-idle-note | app/lib/list-send.js | `function talkIdleNote(` | 하위 세션 보고 줄의 이름·시각·첫 줄·원문(R55). 렌더러는 `renderer-kids.js` 의 `kidNoteEl` |
 | read-xs-split | app/lib/list-send.js | `function readXsSplit(` | 다른 세션이 보낸 지시의 겉 태그를 떼고 보낸 세션 이름을 뽑는다(R52). `readUserParts` 가 `xs` 로 돌려주고 `readItemEl` 이 말풍선 위 한 줄로 그린다 |
 | read-talk-note | app/lib/list-send.js | `function talkUserNote(` | 알림 줄의 이름·한 줄·본문을 뽑는다(R37). `talkNoteNames` 가 같은 id 의 끝남 알림에서 설명을 찾고 `talkNoteReportIds` 가 보고가 온 id 를 센다. 렌더러는 `readNoteEl` 이 그린다. |
 | read-act-agents | app/lib/surface-talk.js | `function actAgents(` | 작업 중인 에이전트 줄을 만든다(R44). main 의 `agents:get` 이 `readSubList` 와 활동 기록으로 부르고 렌더러는 `readBgRender` 가 그린다. MCP 이름은 `actMcpName`. |
@@ -138,12 +140,10 @@
 | 활동 기록 줄이기 | scripts/talk-log.sh | `def shrink():` | 잠금을 잡고 읽어 오래된 줄을 버린다. 잠금 규칙을 어기면 동시에 쓰는 훅끼리 줄이 깨진다 |
 
 ## 파일과 데이터
-- `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다.
-- 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
+- `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다. 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
 - IPC(`app/preload.js`): `talk:get`, `read:send`, `read:menu-pick`, `read:survey-pick`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
 
 ## 시험
 - `app/tests/*.js`: 순수 판정 함수(보내기 세 길, 멈춤, 슬래시, 카드, 채우기, 끌어다 놓기, 컨텍스트)와 세 판정 함수의 본문 해시. `scripts/test-talk.sh`: 훅의 기록 형식, 줄이기, 거부 조건. 시험이 못 보는 것: 실제 claude 화면과의 맞물림(출력 가라앉음 판정, 붙여넣기 모드). 확인하지 못함.
-
 ## 이력
 docs/plans/surface-panel.md §1~§24, §28. R53: 작업 공간 전환 깜빡임(2026-12-11). 원인은 전환마다 `readReset` 이 목록을 비우고 비동기 `talk:get` 이 올 때까지 빈 칼럼이 그려진 것.

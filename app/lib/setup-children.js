@@ -1024,7 +1024,8 @@ function readBudgetFile(file) { // -> { status, list }
 }
 function saveBudgetFile(file, launches) { return writeJsonAtomic(file, { version: 1, launches: (Array.isArray(launches) ? launches : []).filter((t) => Number.isSafeInteger(t)).slice(-CHILD_DAY_MAX) }, 'child-budget'); }
 // ---- 연 적 있는 폴더: 마루가 요청한 하위 세션을 확인 창 없이 열어도 되는 폴더 ----
-// 앱 소유 파일(저장소 밖)에 { version: 2, auto, dirs: [{ real, dev, ino, cfg, at }], noticed? } 로 둔다.
+// 앱 소유 파일(저장소 밖)에 { version: 2, auto, anyDir?, dirs: [{ real, dev, ino, cfg, at }], noticed? } 로 둔다.
+// anyDir(없으면 켜짐): auto 가 켜져 있을 때 처음 보는 폴더·설정이 바뀐 폴더도 확인 없이 연다. 끄면 목록에 있는 폴더만 확인 없이 연다. 마루 저장소는 언제나 확인한다.
 // real = fs.realpathSync.native 결과를 NFC 로 정규화한 실제 경로. 비교는 문자열이 정확히 같을 때만이다(상위·하위 폴더, 끝 슬래시, 대소문자 차이는 다른 폴더).
 // dev·ino = 그 폴더의 stat 값(문자열). cfg = 그 폴더의 .claude/settings.json 과 settings.local.json 내용의 sha256 (읽을 수 없으면 'unreadable').
 // 여는 순간 네 값을 다시 구해 하나라도 다르면 확인 창을 띄운다. 확인을 건너뛰는 근거는 이 파일 하나뿐이다
@@ -1037,27 +1038,27 @@ const approvedEntryOk = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 // @MX:SPEC docs/specs/child-sessions.md
 function validateApproved(o) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
-  if (o.version === 1) return Array.isArray(o.dirs) ? { auto: true, noticed: false, list: [] } : null;
+  if (o.version === 1) return Array.isArray(o.dirs) ? { auto: true, anyDir: true, noticed: false, list: [] } : null;
   if (o.version !== 2 || typeof o.auto !== 'boolean' || !Array.isArray(o.dirs) || o.dirs.length > APPROVED_MAX * 2) return null;
   const seen = new Set(); const list = [];
   for (const x of o.dirs) {
     if (!approvedEntryOk(x) || seen.has(x.real)) continue;
     seen.add(x.real); list.push({ real: x.real, dev: x.dev, ino: x.ino, cfg: x.cfg, at: x.at });
   }
-  return { auto: o.auto, noticed: o.noticed === true, list: list.slice(-APPROVED_MAX) };
+  return { auto: o.auto, anyDir: o.anyDir !== false, noticed: o.noticed === true, list: list.slice(-APPROVED_MAX) };
 }
 // -> { status: 'missing'|'ok'|'corrupt', auto, noticed, list }. 없으면 auto 켜짐·빈 목록, 깨졌으면 auto 꺼짐·빈 목록(모든 폴더가 처음 보는 폴더)
 function readApprovedFile(file) {
   const fs = require('fs');
   let present = true; try { fs.lstatSync(file); } catch { present = false; }
-  if (!present) return { status: 'missing', auto: true, noticed: false, list: [] };
+  if (!present) return { status: 'missing', auto: true, anyDir: true, noticed: false, list: [] };
   const r = readRegular(file, APPROVED_FILE_MAX_BYTES, false);
   let v = null; try { v = r && !r.truncated ? validateApproved(JSON.parse(r.text)) : null; } catch { v = null; }
-  return v ? { status: 'ok', ...v } : { status: 'corrupt', auto: false, noticed: false, list: [] };
+  return v ? { status: 'ok', ...v } : { status: 'corrupt', auto: false, anyDir: false, noticed: false, list: [] };
 }
 function saveApprovedFile(file, st) {
   const v = validateApproved({ version: 2, auto: !!st && st.auto === true, dirs: st && Array.isArray(st.list) ? st.list : [] }) || { auto: false, list: [] };
-  return writeJsonAtomic(file, { version: 2, auto: v.auto, ...(st && st.noticed === true ? { noticed: true } : {}), dirs: v.list.slice(-APPROVED_MAX) }, 'child-approved');
+  return writeJsonAtomic(file, { version: 2, auto: v.auto, anyDir: !!st && st.anyDir !== false, ...(st && st.noticed === true ? { noticed: true } : {}), dirs: v.list.slice(-APPROVED_MAX) }, 'child-approved');
 }
 const approvedFind = (list, real) => (typeof real === 'string' ? (Array.isArray(list) ? list : []).find((x) => x && x.real === real) || null : null);
 const approvedHas = (list, real) => approvedFind(list, real) !== null;
@@ -1132,7 +1133,7 @@ function isUnderMaruRootById(real, rootId, stat) {
   return true;
 }
 // 마루가 요청한 하위 세션에 확인 창이 필요한가(순수). null = 필요 없다(바로 연다), 아니면 이유 코드.
-// c = { enabled: 설정 auto, approved: 목록, real: 여는 순간의 NFC 실제 경로, rootReal: 마루 저장소 루트의 실제 경로(없으면 null), stamp: 여는 순간 구한 { dev, ino, cfg }, stat?: dev·ino 를 구하는 함수, rootId?: 저장소 루트의 { dev, ino } }
+// c = { enabled: 설정 auto, anyDir: 처음 보는 폴더도 확인 없이(설정), approved: 목록, real: 여는 순간의 NFC 실제 경로, rootReal: 마루 저장소 루트의 실제 경로(없으면 null), stamp: 여는 순간 구한 { dev, ino, cfg }, stat?: dev·ino 를 구하는 함수, rootId?: 저장소 루트의 { dev, ino } }
 // stat 을 주면 문자열 비교에 더해 dev·ino 로도 저장소 아래인지 판정한다(앱은 늘 준다). rootReal 이 null 이면(저장소 없음) 이 판정을 하지 않는다
 // 이유 코드: off(설정 꺼짐) dir(폴더 값 이상) root(저장소 루트와 그 아래) new(목록에 없음) stamp(폴더 값을 구하지 못함) dev ino cfg(바뀜)
 // 건너뛰는 조건은 "설정이 켜져 있고, 저장소 루트와 그 아래가 아니고, 목록에 같은 real 이 있고, dev·ino·cfg 가 모두 같고, cfg 를 읽을 수 있다"뿐이다
@@ -1145,6 +1146,7 @@ function childConsentNeeded(c) {
   if (!validAbsDir(c.real)) return 'dir';
   if (isMaruRootTree(c.real, c.rootReal)) return 'root';
   if (typeof c.stat === 'function' && typeof c.rootReal === 'string' && c.rootReal !== '' && isUnderMaruRootById(c.real, c.rootId, c.stat)) return 'root';
+  if (c.anyDir === true) return null; // 사용자가 고른 기본값: 마루 저장소 밖이면 처음 보는 폴더도 확인 없이 연다
   const e = approvedFind(c.approved, c.real);
   if (!e) return 'new';
   const s = c.stamp;
@@ -1220,6 +1222,115 @@ function decideChildRequest(c) {
   if (!budgetOk(c.launches, c.nowMs)) return bad2('budget');
   return { ok: true, req, real, parentId: who.id, mac: p.raw.mac };
 }
+// ---- 이어 지시(maru tell, v=3): 마루가 자기 하위 세션 하나에 글을 보낸다. 새 세션을 열지 않는다 ----
+// 요청 파일은 maru open 과 같은 폴더·이름·서명 키를 쓴다. 본문 키는 v(3)·from·to(하위 세션의 작업 공간 id)·prompt·at·mac 뿐이다.
+// mac 메시지 = "3\nfrom\nto\nat\nsha256(prompt)". 받는 쪽 판정(decideTellRequest)은 요청자 검사(마루 세션, 깊이 1)와 대상이 그 마루의 하위 세션인지를 본다
+const TELL_KEYS = ['v', 'from', 'to', 'prompt', 'at', 'mac'];
+const TELL_RATE_MAX = 6; const TELL_DAY_MAX = 60; // 1분에 받는 이어 지시, 24시간에 받는 이어 지시(앱 메모리 안)
+const TELL_QUEUE_MAX = 3; const TELL_WAIT_MS = 30 * 60 * 1000; // 하위 세션이 일하는 중이면 기다리는 지시 수와 기다리는 시간
+const TELL_HEADER = {
+  ko: '[마루의 이어 지시] 총괄 에이전트 마루가 이 세션에 이어서 맡기는 일입니다. 앞의 맥락을 이어 받아 하고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요.',
+  en: '[Follow-up from Maru] Maru, the coordinating agent, is handing this session more work. Continue from the earlier context, and when you finish, briefly report what you did and what remains.',
+};
+function tellPromptText(lang, prompt) { const p = cleanPromptText(prompt); return p ? (TELL_HEADER[lang] || TELL_HEADER.ko) + '\n\n' + p : ''; }
+function tellMacMessage(f) {
+  const sha = require('crypto').createHash('sha256').update(String(f.prompt), 'utf8').digest('hex');
+  return ['3', f.from, f.to, String(f.at), sha].join('\n');
+}
+function tellMac(keyHex, f) { return require('crypto').createHmac('sha256', Buffer.from(keyHex, 'hex')).update(tellMacMessage(f), 'utf8').digest('hex'); }
+// 「답함」 표지의 서명(child.py answer_mac 과 같다): HMAC-SHA256(마루 pty 의 키, "A"·from·at·sha256(q\na)). 마루의 보고 읽기가 이 서명이 맞는 표지만 믿는다
+function kidAnswerMac(keyHex, frm, at, q, a) {
+  const c = require('crypto');
+  const msg = ['A', String(frm), String(at), c.createHash('sha256').update(String(q) + '\n' + String(a), 'utf8').digest('hex')].join('\n');
+  return c.createHmac('sha256', Buffer.from(keyHex, 'hex')).update(msg, 'utf8').digest('hex');
+}
+function tellMacOk(keyHex, f) {
+  if (typeof keyHex !== 'string' || !REQ_KEY_RE.test(keyHex) || !f || typeof f.mac !== 'string' || !REQ_KEY_RE.test(f.mac)) return false;
+  const a = Buffer.from(tellMac(keyHex, f), 'hex'); const b = Buffer.from(f.mac, 'hex');
+  return a.length === b.length && require('crypto').timingSafeEqual(a, b);
+}
+// 요청 본문이 이어 지시(v=3)인가: 모양만 본다(판정은 parseTellRequest). JSON 이 아니면 거짓
+function isTellRequest(text) { try { const o = JSON.parse(text); return !!o && typeof o === 'object' && !Array.isArray(o) && o.v === 3; } catch { return false; } }
+function parseTellRequest(text) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (typeof text !== 'string' || text.length > REQ_MAX_BYTES) return bad('size');
+  let o; try { o = JSON.parse(text); } catch { return bad('json'); }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return bad('shape');
+  const keys = Object.keys(o);
+  if (keys.length !== TELL_KEYS.length || !TELL_KEYS.every((k) => hasOwn(o, k))) return bad('shape');
+  if (o.v !== 3) return bad('version');
+  if (!isSessionId(o.from) || !validWsId(o.to)) return bad('shape');
+  if (typeof o.mac !== 'string' || !REQ_KEY_RE.test(o.mac)) return bad('auth');
+  const prompt = cleanPromptText(o.prompt);
+  if (typeof o.prompt !== 'string' || !prompt || cpLen(prompt) > REQ_PROMPT_MAX) return bad('prompt');
+  if (Buffer.byteLength(tellPromptText('ko', prompt), 'utf8') > PROMPT_FILE_MAX || Buffer.byteLength(tellPromptText('en', prompt), 'utf8') > PROMPT_FILE_MAX) return bad('prompt-size');
+  if (!Number.isSafeInteger(o.at) || o.at < 1e12 || o.at > 1e14) return bad('shape');
+  return { ok: true, req: { from: o.from, to: o.to, prompt, at: o.at }, raw: { from: o.from, to: o.to, at: o.at, prompt: o.prompt, mac: o.mac } };
+}
+// 이어 지시를 받을지(순수). c: { name, size, mtimeMs, text, nowMs, monoMs, requester(from), target(id) -> { parentId, unavailable }|null, accepted(단조 ms 배열), day(벽시계 ms 배열), seen }
+//  -> { ok: true, req, parentId, mac } | { ok: false, reason, parentId? }
+// @MX:ANCHOR [child-tell-decide] 이어 지시 요청을 받을지 판정한다(순수)
+// @MX:SPEC docs/specs/child-sessions.md
+function decideTellRequest(c) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (!c || typeof c.name !== 'string' || !REQ_NAME_RE.test(c.name)) return bad('name');
+  if (!Number.isFinite(c.size) || c.size < 1 || c.size > REQ_MAX_BYTES) return bad('size');
+  if (!Number.isFinite(c.nowMs) || !Number.isFinite(c.mtimeMs) || c.nowMs - c.mtimeMs > REQ_STALE_MS || c.mtimeMs - c.nowMs > REQ_FUTURE_MS) return bad('stale');
+  const p = parseTellRequest(c.text);
+  if (!p.ok) return bad(p.reason);
+  const req = p.req;
+  if (c.nowMs - req.at > REQ_STALE_MS || req.at - c.nowMs > REQ_FUTURE_MS) return bad('stale');
+  const who = typeof c.requester === 'function' ? c.requester(req.from) : null;
+  if (!who || typeof who.id !== 'string') return bad('from');
+  if (who.running !== true) return bad('not-claude');
+  if (who.child === true) return bad('child'); // 하위 세션은 다른 세션에 지시하지 못한다(깊이 1)
+  if (who.maru !== true) return bad('not-maru');
+  if (!tellMacOk(who.key, p.raw)) return bad('auth');
+  const bad2 = (reason) => ({ ok: false, reason, parentId: who.id });
+  if (macSeen(c.seen, p.raw.mac, c.nowMs)) return bad2('replay');
+  const t = typeof c.target === 'function' ? c.target(req.to) : null;
+  if (!t || t.parentId !== who.id) return bad2('tell-target'); // 그 마루의 하위 세션만 받는다(다른 작업 공간·없는 id)
+  if (t.unavailable === true) return bad2('tell-gone');
+  const mono = Number.isFinite(c.monoMs) ? c.monoMs : c.nowMs;
+  if ((Array.isArray(c.accepted) ? c.accepted : []).filter((x) => Number.isFinite(x) && mono - x >= 0 && mono - x < CHILD_RATE_MS).length >= TELL_RATE_MAX) return bad2('rate');
+  if ((Array.isArray(c.day) ? c.day : []).filter((x) => Number.isFinite(x) && c.nowMs - Math.min(x, c.nowMs) < CHILD_DAY_MS).length >= TELL_DAY_MAX) return bad2('budget');
+  return { ok: true, req, parentId: who.id, mac: p.raw.mac };
+}
+// 하위 세션에 이어 지시를 어떻게 건넬지(순수). c: { hasTerm, claudeUp, canSend(boolean: 지금 입력줄로 보내도 되나), busy(boolean), draft, queued(대기 수) }
+//  -> 'spawn'(pty 가 없다: 원래 대화로 이어 열며 첫 입력으로) | 'send'(지금 보낸다) | 'queue'(끝날 때까지 기다린다) | 'full'(대기가 찼다)
+function tellRoute(c) {
+  if (!c || c.hasTerm !== true) return 'spawn';
+  if (c.canSend === true && c.draft !== true) return 'send';
+  return Number.isInteger(c.queued) && c.queued >= TELL_QUEUE_MAX ? 'full' : 'queue';
+}
+
+// ---- 완료한 하위 세션(띠 아래 「완료」 묶음) ----
+const DONE_KEEP_MS = 30 * 24 * 3600 * 1000; // Claude Code 의 cleanupPeriodDays 기본값(30일)과 맞춘다: 그 뒤에는 원래 대화가 지워질 수 있다
+const DONE_GROUP_SHOW = 5; const DONE_REPORT_MAX = 2000;
+// 완료 표시를 붙일 수 있나: 하위 세션(이었던 것)이고 지금 일하는 중·답을 기다리는 중이 아니어야 한다
+// @MX:ANCHOR [child-done-rules] 완료로 옮길 수 있는지, 30일 만료, 완료 묶음 나누기
+// @MX:SPEC docs/specs/child-sessions.md
+function doneAllowed(w, state) { return !!w && (!!w.parentId || w.origin === 'child') && w.done !== true && state !== 'busy' && state !== 'waiting'; }
+// 30일이 지났나(마지막 활동 기준 = 완료 시각과 마지막 세션 시각 중 늦은 것)
+function doneExpired(w, nowMs) { const t = Math.max(Number.isFinite(w && w.doneAt) ? w.doneAt : 0, Number.isFinite(w && w.claudeSidAt) ? w.claudeSidAt : 0); return t > 0 && nowMs - t > DONE_KEEP_MS; }
+// 완료 묶음(순수): items [{ id, title, done, doneAt, project, projectTitle?, path }] -> [{ key, label, kind:'project'|'folder'|'other', items:[...], latest }] 최근 순
+function doneGroups(items) {
+  const m = new Map();
+  for (const w of Array.isArray(items) ? items : []) {
+    if (!w || w.done !== true || typeof w.id !== 'string') continue;
+    let key; let label; let kind;
+    if (isProjectKey(w.project)) { key = 'p:' + w.project; label = typeof w.projectTitle === 'string' && w.projectTitle ? w.projectTitle : w.project; kind = 'project'; }
+    else { const base = typeof w.path === 'string' ? w.path.replace(/\/+$/, '').split('/').pop() : ''; if (base) { key = 'f:' + base; label = base; kind = 'folder'; } else { key = 'o:'; label = ''; kind = 'other'; } }
+    if (!m.has(key)) m.set(key, { key, label, kind, items: [], latest: 0 });
+    const g = m.get(key); g.items.push(w); g.latest = Math.max(g.latest, Number.isFinite(w.doneAt) ? w.doneAt : 0);
+  }
+  const out = [...m.values()];
+  for (const g of out) g.items.sort((a, b) => (Number.isFinite(b.doneAt) ? b.doneAt : 0) - (Number.isFinite(a.doneAt) ? a.doneAt : 0));
+  return out.sort((a, b) => b.latest - a.latest);
+}
+// 보고 글 -> 완료 요약(글자 수 제한, 제어 문자 제거)
+function doneReportText(s) { const t = cleanPromptText(typeof s === 'string' ? s : ''); return t ? [...t].slice(0, DONE_REPORT_MAX).join('') : ''; }
+
 // 동의를 기다리는 사이(또는 직후) 상황이 바뀌었을 수 있다: 앱이 끝나 가거나 창이 없으면 안 열고, 부모가 살아 있고 자리가 있고 폴더가 그대로(실제 경로가 승인한 것과 같음)여야 한다
 function childLaunchCheck({ quitting, windowOk, parentAlive, children, wsCount, realNow, approvedReal }) {
   if (quitting === true || windowOk !== true) return 'busy';
@@ -1252,7 +1363,7 @@ function consentSlot(shown, child, sched) {
 // 창이 새로 열리거나 내용이 바뀐 직후에는 승인하지 못한다(앞 창을 누르려던 클릭이 다음 요청을 승인하지 않게)
 const CONSENT_ARM_MS = 1000;
 function consentArmed(shownAtMs, nowMs) { return Number.isFinite(shownAtMs) && nowMs - shownAtMs >= CONSENT_ARM_MS; }
-const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start'];
+const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start', 'tell-target', 'tell-gone', 'tell-full', 'tell-timeout'];
 function childReasonCode(reason) { return CHILD_REASONS.includes(reason) ? reason : 'shape'; }
 function childReasonKey(reason) { return 'child.reject.' + childReasonCode(reason); }
 
@@ -1543,7 +1654,8 @@ const api = {
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
-  childLaunchCheck, parentUsable, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
+  childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest,
+  parseTellRequest, decideTellRequest, tellRoute, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,

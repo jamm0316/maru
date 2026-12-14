@@ -27,6 +27,10 @@ contextBridge.exposeInMainWorld('maru', {
   pastPick: () => ipcRenderer.invoke('past:pick'),
   onOpenPast: (cb) => { ipcRenderer.on('ui:open-past', () => cb()); },
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
+  kidAsks: (parentId) => ipcRenderer.invoke('kidask:list', String(parentId)), // 하위 세션이 남긴, 아직 답하지 않은 질문
+  kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx)), // 그 하위 세션에만 선택지를 보낸다
+  markDone: (id) => ipcRenderer.invoke('ws:done', String(id)),
+  unmarkDone: (id, activate) => ipcRenderer.invoke('ws:undone', String(id), activate === true),
   revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),
   readOpenPath: (id, token) => ipcRenderer.invoke('read:open-path', String(id), String(token).slice(0, 64)),
   // 만든 파일 목록과 앱 안 미리보기: 작업 공간 id 와 토큰만 보낸다(경로는 main 이 토큰으로 찾는다)
@@ -194,6 +198,7 @@ contextBridge.exposeInMainWorld('maru', {
   onSchedulesChanged: (cb) => { ipcRenderer.on('schedules:changed', () => cb()); },
   onScheduleNote: (cb) => { ipcRenderer.on('schedules:note', (_e, n) => cb(n && typeof n === 'object' ? n : {})); },
   setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
+  setAnyChild: (on) => ipcRenderer.invoke('anychild:set', on === true), // 마루가 여는 하위 세션: 처음 보는 폴더도 확인 없이 열기
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
   childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }
   removeChildDir: (id) => ipcRenderer.invoke('childdirs:remove', String(id).slice(0, 64)), // main 이 만든 임의 id 로만 뺀다(경로를 보내지 않는다)

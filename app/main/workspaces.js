@@ -12,7 +12,7 @@ const I18N = require('../i18n');
 Object.assign(module.exports, {
   markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, addWorkspace, initWorkspaces, claudeFound, derivedState,
   trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
-  createWindow
+  createWindow, dropPromptFile
 });
 const ST = require('./state');
 const { APP_DIR, S, found, ROOT, MANAGED, SMOKE, TEST_UI, FAKE_HIER, FAKE_RC, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, stateFile, sessCache, askViewOf, askLeftOf, askedViewOf, SUBS_TTL_MS, proj, findProject, fakeSquads, FAKE_SQ_UI, DEV_W, DEV_H } = ST;
@@ -243,7 +243,7 @@ function saveWsNow(opts) {
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true })), S.activeId, on);
+  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport })), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
@@ -326,12 +326,14 @@ function initWorkspaces() {
       const dec = restoreDecisions(r.data);
       const made = r.data.list.map((e, i) => { // 폴더가 없어도 버리지 않는다. 하위 세션 관계·프로젝트 이름표도 되살린다(프롬프트 파일은 다시 만들지 않는다)
         const w = addWorkspace(e.cwd, e.title, null, e.unavailable, { id: e.id, parentId: e.parentId, project: e.project, origin: e.origin, squad: e.squad, by: e.by, breed: e.breed });
-        if (e.noAsk === true) w.noAsk = true; // 「확인 없이 열림」 표시는 앱을 다시 켜도 남는다(그 작업 공간을 활성화할 때까지)
+        if (e.noAsk === true) w.noAsk = true;
+        if (e.done === true) { w.done = true; w.doneAt = e.doneAt || null; w.finalReport = e.finalReport || ''; } // 완료한 하위 세션: 띠 아래 「완료」 묶음에 둔다(열면 원래 대화로 이어 연다) // 「확인 없이 열림」 표시는 앱을 다시 켜도 남는다(그 작업 공간을 활성화할 때까지)
         const d = dec[i];
         if (d && d.action === 'resume') { w.pendingResume = d.sid; w.claudeSid = d.sid; w.claudeSidAt = e.claudeSidAt; w.startNote = 'resumed'; } // 알림·입력 없이 실행만: spawnPty 가 --resume 을 붙인다
         else if (d && d.prev) { w.prevSid = d.prev; if (d.note) w.startNote = d.note; } // 새로 시작하지만 "원래 세션 열기" 로 되돌릴 수 있게 포인터를 남긴다
         return w;
       });
+      if (made[r.data.active].done === true) made[r.data.active].done = false; // 활성이던 작업 공간은 완료 묶음에 두지 않는다
       S.activeId = made[r.data.active].id; // 목록 순서가 화면 순서(wsOrder)와 다를 수 있어 만든 배열로 찾는다
       made[r.data.active].noAsk = false; // 처음 보이는 활성 작업 공간은 사용자가 보고 있다: 표시를 지운다
       if (startupInfo.mode === 'other-instance') { for (const w of wsOrder()) if (w.startNote === 'other' && w.id !== S.activeId) w.startNote = null; } // 다른 앱 창 안내는 한 번만(활성 탭)
@@ -375,6 +377,7 @@ const wsView = () => {
       reports: own ? own.count : 0, reportAt, flash: !!w.flashUntil && w.flashUntil > now, auto: !!w.autoStart && !w.term && !w.exited && !w.unavailable,
       cnote: w.childNote && now - w.childNote.at < CNOTE_MS ? { kind: w.childNote.kind, reason: w.childNote.reason || null, title: w.childNote.title || null, dir: w.childNote.dir || null, team: w.childNote.team || null, missing: w.childNote.missing || null, why: w.childNote.why || null, first: w.childNote.first === true } : null,
       trusted: !!w.parentId && w.origin === 'child' && !w.fx && !w.isRoot && !!w.cwdReal && S.approved.auto && L.approvedHas(S.approved.list, w.cwdReal.normalize('NFC')), // 하위 세션 줄의 메뉴 "열 때마다 확인"을 보일지: 이 폴더가 연 적 있는 폴더 목록에 있고 설정이 켜져 있을 때(목록에서 빼면 false)
+      kidOf: !!w.parentId || w.origin === 'child', done: w.done === true, doneAt: w.done === true && Number.isFinite(w.doneAt) ? w.doneAt : null, doneNote: w.done === true && typeof w.finalReport === 'string' ? Array.from(w.finalReport).slice(0, 300).join('') : '', // 완료 묶음(띠 아래)과 「완료」 단추
       noask: w.noAsk === true, // 확인 없이 열린 작업 공간 알약(사용자가 그 작업 공간을 한 번 선택하면 사라진다)
       subs: w.parentId ? L.childSubNames(ST.readSubs(w)) : [], unread: !!w.unread, rc: SYS.rcViewOf(w, rec, now),
       ...READ.talkViewOf(w), comp: (() => { const sp = w.term ? ST.sessPeek(w) : null; return !!sp && sp.source === 'precompact' && now - sp.at <= L.SESS_PRECOMPACT_MAX_MS; })(), // 목록 줄의 마지막 말·시각, 대화 압축 중(sessView 와 같은 120초 규칙; 보내기 판정은 이 값을 쓰지 않는다)
@@ -404,9 +407,10 @@ function trackUnread() {
   if (changed) wsChanged(false); // 저장하지 않는다(메모리 상태)
 }
 function clearUnread() { const w = wsOf(S.activeId); if (w && w.unread && looking(w)) { w.unread = false; wsChanged(false); } }
-function activate(id) { if (!wsOf(id) || id === S.activeId) return; S.activeId = id; const w = wsOf(id); if (w && w.noAsk) w.noAsk = false; clearUnread(); wsChanged('active'); } // 확인 없이 열린 작업 공간은 사용자가 한 번 선택하면 알약을 지운다
+function activate(id) { if (!wsOf(id) || id === S.activeId) return; S.activeId = id; const w = wsOf(id); if (w && w.noAsk) w.noAsk = false; if (w && w.done === true) { w.done = false; w.doneAt = null; } // 완료 세션을 고르면 다시 연다(완료 줄을 누른 것과 같다)
+  clearUnread(); wsChanged('active'); } // 확인 없이 열린 작업 공간은 사용자가 한 번 선택하면 알약을 지운다
 function activateOffset(d) {
-  const order = wsOrder(); if (order.length < 2) return;
+  const order = wsOrder().filter((w) => w.done !== true); if (order.length < 2) return; // 완료 묶음은 다음·이전 이동에서 뺀다
   const i = order.findIndex((w) => w.id === S.activeId);
   activate(order[(i + d + order.length) % order.length].id);
 }
@@ -609,7 +613,7 @@ const curLang = () => (S.profile ? S.profile.lang : L.defaultLang(app.getLocale(
 const tr = (k, p) => I18N.t(curLang(), k, p);
 // ⌘1~9: 왼쪽 패널 순서(작업 공간들, 이어서 보이는 프로젝트 줄). 렌더러의 번호 힌트와 같은 L.numberTargets 를 쓴다.
 const wsCollapsed = () => (S.projUi && Array.isArray(S.projUi.wsCollapsed) ? S.projUi.wsCollapsed : []); // 접어 둔 부모의 고정 id
-const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder([...wss.values()]), wsCollapsed(), S.activeId); // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
+const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder([...wss.values()].filter((w) => w.done !== true)), wsCollapsed(), S.activeId); // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
 const gotoTargets = () => L.numberTargets(visibleWsIds(), L.visibleProjectKeys(proj.view.open, proj.view.collapsed));
 function gotoLabel(n, t) {
   if (!t) return tr('menu.gotoNone', { n });

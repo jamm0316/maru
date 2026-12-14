@@ -650,7 +650,7 @@ t('예산(24시간 20개)·기록·파일: 굴러가는 창, 재시작 뒤 유�
 t('연 적 있는 폴더: 파일 읽기·쓰기·검증, 200개 한도, 깨진 파일, 제어 문자', () => {
   const dir = fs.mkdtempSync(path.join(tmp, 'appr-')); const f = path.join(dir, 'child-approved.json'); const n = 1.8e12;
   const S = { dev: '16777231', ino: '12345', cfg: 'a'.repeat(64) }; const E = (real, at, x) => ({ real, ...S, ...(x || {}), at });
-  assert.deepStrictEqual(L.readApprovedFile(f), { status: 'missing', auto: true, noticed: false, list: [] }, '파일이 없으면 auto 켜짐·빈 목록');
+  assert.deepStrictEqual(L.readApprovedFile(f), { status: 'missing', auto: true, anyDir: true, noticed: false, list: [] }, '파일이 없으면 auto 켜짐·빈 목록');
   let l = []; l = L.approvedAdd(l, { real: '/Users/x/a', ...S }, n); l = L.approvedAdd(l, { real: '/Users/x/b', ...S }, n + 1);
   assert.deepStrictEqual(l, [E('/Users/x/a', n), E('/Users/x/b', n + 1)]);
   assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/a', ...S }, n + 2).map((x) => x.real), ['/Users/x/b', '/Users/x/a'], '이미 있으면 맨 뒤로(겹치지 않는다)');
@@ -658,21 +658,23 @@ t('연 적 있는 폴더: 파일 읽기·쓰기·검증, 200개 한도, 깨진 �
   for (const bad of ['relative/dir', '/Users/x/../y', '/Users/x/a\nb', '/Users/x/c/']) assert.deepStrictEqual(L.approvedAdd(l, { real: bad, ...S }, n), l, bad);
   assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/c', ...S, cfg: 'zz' }, n), l, '틀린 cfg'); assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/c', ...S, dev: 5 }, n), l, '틀린 dev');
   assert.deepStrictEqual(L.approvedAdd(l, { real: '/Users/x/é', ...S }, n), l, 'NFC 가 아니면 버린다');
-  assert.ok(L.saveApprovedFile(f, { auto: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, noticed: false, list: l }); assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { version: 2, auto: true, dirs: l });
-  assert.ok(L.saveApprovedFile(f, { auto: false, noticed: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: false, noticed: true, list: l }, 'auto 꺼짐·noticed 를 저장한다');
+  assert.ok(L.saveApprovedFile(f, { auto: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, anyDir: true, noticed: false, list: l }); assert.strictEqual(fs.statSync(f).mode & 0o777, 0o600);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(f, 'utf8')), { version: 2, auto: true, anyDir: true, dirs: l });
+  assert.ok(L.saveApprovedFile(f, { auto: false, noticed: true, list: l })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: false, anyDir: true, noticed: true, list: l }, 'auto 꺼짐·noticed 를 저장한다');
   assert.deepStrictEqual(L.approvedRemove(l, '/Users/x/a'), [E('/Users/x/b', n + 1)]); assert.deepStrictEqual(L.approvedRemove(l, '/Users/x'), l);
   let big = []; for (let i = 0; i < 230; i++) big = L.approvedAdd(big, { real: '/Users/x/d' + i, ...S }, n + i);
   assert.strictEqual(big.length, L.APPROVED_MAX); assert.strictEqual(L.APPROVED_MAX, 200); assert.strictEqual(big[0].real, '/Users/x/d30'); assert.strictEqual(big[199].real, '/Users/x/d229'); assert.ok(!L.approvedHas(big, '/Users/x/d29'), '넘으면 오래된 것부터 버린다');
   assert.ok(L.saveApprovedFile(f, { auto: true, list: big })); assert.strictEqual(L.readApprovedFile(f).list.length, 200);
-  const corrupt = { status: 'corrupt', auto: false, noticed: false, list: [] };
+  const corrupt = { status: 'corrupt', auto: false, anyDir: false, noticed: false, list: [] };
   for (const bad of ['{', '[]', 'null', '{"version":3,"auto":true,"dirs":[]}', '{"version":2,"dirs":[]}', '{"version":2,"auto":"yes","dirs":[]}', '{"version":2,"auto":true,"dirs":"x"}', '{"version":1,"dirs":"x"}', JSON.stringify({ version: 2, auto: true, dirs: Array.from({ length: 401 }, (_, i) => E('/a/' + i, n)) })]) { fs.writeFileSync(f, bad); assert.deepStrictEqual(L.readApprovedFile(f), corrupt, bad.slice(0, 30)); } // 깨졌으면 auto 꺼짐·빈 목록(모든 폴더가 처음 보는 폴더)
-  fs.writeFileSync(f, JSON.stringify({ version: 1, dirs: [{ real: '/ok/a', at: n }] })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, noticed: false, list: [] }, 'version 1: 목록을 버리고 auto 켜짐');
+  fs.writeFileSync(f, JSON.stringify({ version: 1, dirs: [{ real: '/ok/a', at: n }] })); assert.deepStrictEqual(L.readApprovedFile(f), { status: 'ok', auto: true, anyDir: true, noticed: false, list: [] }, 'version 1: 목록을 버리고 auto 켜짐');
   fs.writeFileSync(f, JSON.stringify({ version: 1, auto: false, dirs: [] })); assert.strictEqual(L.readApprovedFile(f).auto, true, 'version 1 은 auto 필드를 믿지 않는다');
   const mixed = L.validateApproved({ version: 2, auto: true, dirs: [E('/ok/a', n), E('/ok/a', n + 1), E('/bad\u0007x', n), E('/bad/‮x', n), E('rel', n), E('/x/./y', n), E('/x//y', n), E('/ok/b', 'x'), E('/ok/c', 5), E(5, n), E('/ok/f', n, { dev: 'x' }), E('/ok/g', n, { ino: '' }), E('/ok/h', n, { cfg: 'unreadable' }), null, 'z', E('/ok/d', n + 3)] });
   assert.deepStrictEqual(mixed.list, [E('/ok/a', n), E('/ok/h', n, { cfg: 'unreadable' }), E('/ok/d', n + 3)], '틀린 항목만 버리고 나머지는 남긴다');
   fs.writeFileSync(f, JSON.stringify({ version: 2, auto: true, dirs: [E('/ok/a', n), E('/bad\u0007', n)] })); assert.deepStrictEqual(L.readApprovedFile(f).list, [E('/ok/a', n)]);
   assert.ok(L.saveApprovedFile(f, { auto: true, list: [E('/ok/a\u0007', n), E('/ok/z', n)] })); assert.deepStrictEqual(L.readApprovedFile(f).list, [E('/ok/z', n)], '쓸 때도 틀린 항목은 버린다');
+  assert.ok(L.saveApprovedFile(f, { auto: true, anyDir: false, list: l })); assert.strictEqual(L.readApprovedFile(f).anyDir, false, '처음 보는 폴더 건너뛰기를 끈 값을 저장한다');
+  fs.writeFileSync(f, JSON.stringify({ version: 2, auto: true, dirs: [] })); assert.strictEqual(L.readApprovedFile(f).anyDir, true, 'anyDir 이 없는 예전 파일은 켜짐으로 읽는다');
 });
 t('폴더의 지금 값(dirStamp): dev·ino·cfg, 없음→생김, 링크·큰 파일·폴더 아님은 읽을 수 없음', () => {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'stamp-')));
@@ -719,6 +721,13 @@ t('확인 창을 건너뛰는 판정: 설정이 켜지고 실제 경로가 정�
   assert.strictEqual(need({ approved: [] }), 'new', '목록이 비면 열려 있는 작업 공간이어도 확인(그런 근거는 없다)');
   assert.strictEqual(need({ approved: null }), 'new'); assert.strictEqual(L.childConsentNeeded(null), 'off'); assert.strictEqual(L.childConsentNeeded({ enabled: true, real: '/a', approved: [{ real: '/a', ...S, at: 1.8e12 }], stamp: S }), null);
   assert.strictEqual(need({ approved: L.approvedRemove(ap, '/Users/x/proj') }), 'new', '목록에서 빼면 다시 확인');
+  // anyDir(기본 켜짐): 처음 보는 폴더·설정이 바뀐 폴더도 건너뛴다. 꺼짐 설정·저장소·이상한 경로는 그대로 확인
+  assert.strictEqual(need({ anyDir: true, real: '/Users/x/other' }), null, '처음 보는 폴더도 확인 없이');
+  assert.strictEqual(need({ anyDir: true, stamp: { ...S, cfg: 'b'.repeat(64) } }), null, '설정이 바뀐 폴더도 확인 없이');
+  assert.strictEqual(need({ anyDir: true, enabled: false }), 'off', '위 설정이 꺼지면 늘 확인');
+  assert.strictEqual(need({ anyDir: true, rootReal: '/Users/x' }), 'root', '마루 저장소 아래는 늘 확인');
+  assert.strictEqual(need({ anyDir: true, real: '/Users/x/proj/' }), 'dir', '정규 경로가 아니면 확인');
+  assert.strictEqual(need({ anyDir: 'true', real: '/Users/x/other' }), 'new', 'true 가 아니면 예전 규칙');
   const pf = { name: '가', lang: 'ko', calendar: false, createdAt: '2026-01-01T00:00:00Z' };
   assert.ok(!('autoChild' in L.validateProfile({ ...pf, autoChild: false })), 'profile 의 autoChild 는 더 읽지 않는다'); assert.ok(!('autoChild' in L.validateProfile(pf)));
   assert.strictEqual(L.autoChildOn, undefined);
@@ -1674,7 +1683,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     assert.ok(/if \(text && (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeWrapper\(\)\) file = L\.writeChildPromptFile/.test(lc) && /L\.childBriefPlan\(\{ hasFile: !!file, text \}\)/.test(lc) && /plan\.pasteNow/.test(lc));
     assert.ok(/by \}\);\n/.test(lc) || /squad: (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeWrapper\(\) \? squad : null, by \}/.test(lc), 'by 를 작업 공간 기록에 남긴다');
     assert.ok(/by: \(x\.origin === 'child' \|\| L\.validWsId\(x\.parentId\)\) && x\.by === 'user' \? 'user' : null/.test(main), 'addWorkspace 가 하위 세션일 때만 by 를 받는다');
-    assert.ok(/by: e\.by(, breed: e\.breed)? \}\)/.test(main) && /squad: w\.squad, by: w\.by, (breed: w\.breed, )?noAsk: w\.noAsk === true \}/.test(main), '복원·저장 양쪽에 by');
+    assert.ok(/by: e\.by(, breed: e\.breed)? \}\)/.test(main) && /squad: w\.squad, by: w\.by, (breed: w\.breed, )?noAsk: w\.noAsk === true[ ,]/.test(main), '복원·저장 양쪽에 by');
   });
 }
 

@@ -223,6 +223,11 @@ function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle } = {}) 
     if (e.origin === 'child' && typeof e.squad === 'string' && SQUAD_SLUG_RE.test(e.squad)) entry.squad = e.squad; // 하위 세션이 맡은 팀(다시 열 때 같은 팀으로; 없어진 팀이면 래퍼가 무시하고 팀 없이 연다)
     if (e.origin === 'child' && e.by === 'user') entry.by = 'user'; // 사용자가 직접 연 하위 세션(마루가 요청한 것과 구분). 그 밖의 값은 버린다
     if (validBreed(e.breed)) entry.breed = e.breed; // 사용자가 고른 강아지(없으면 id 로 계산). 모르는 값은 버린다
+    if (e.origin === 'child' && e.done === true) { // 완료한 하위 세션(띠 아래 「완료」 묶음). 시각·요약은 형식이 맞을 때만
+      entry.done = true;
+      if (Number.isSafeInteger(e.doneAt) && e.doneAt >= 1e11 && e.doneAt <= 99999999999999) entry.doneAt = e.doneAt;
+      if (typeof e.finalReport === 'string') { const fr = [...cleanQuestText(e.finalReport.replace(/\n+/g, ' '))].slice(0, 2000).join('').trim(); if (fr) entry.finalReport = fr; }
+    }
     if (e.origin === 'child' && e.noAsk === true) entry.noAsk = true; // 「확인 없이 열림」 표시(사용자가 그 작업 공간을 활성화할 때까지). 불리언 true 만 받는다
     rawIds.push(validWsId(e.id) ? e.id : null); rawParents.push(validWsId(e.parentId) ? e.parentId : null);
     out.list.push(entry);

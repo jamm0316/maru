@@ -1020,6 +1020,11 @@ ipcMain.handle('autochild:set', (e, on) => { // 마루가 여는 하위 세션: 
   KIDS.setApproved({ auto: on }); WS.wsChanged(false);
   return { ok: true };
 });
+ipcMain.handle('anychild:set', (e, on) => { // 마루가 여는 하위 세션: 처음 보는 폴더도 확인 없이 열기(child-approved.json 의 anyDir, 없으면 켜짐). 마루 저장소는 언제나 확인
+  if (!SYS.fromMain(e) || typeof on !== 'boolean') return { ok: false };
+  KIDS.setApproved({ anyDir: on }); WS.wsChanged(false);
+  return { ok: true };
+});
 // 설정 화면의 연 적 있는 폴더 목록: 렌더러는 경로가 아니라 main 이 만든 임의 id 로 빼기를 요청한다
 // @MX:ANCHOR [child-dirs-ipc] 설정 화면의 폴더 목록, 빼기, 비우기 IPC
 // @MX:SPEC docs/specs/child-sessions.md
