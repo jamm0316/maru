@@ -1130,6 +1130,11 @@ ipcMain.handle('autochild:set', (e, on) => { // 마루가 여는 하위 세션: 
   KIDS.setApproved({ auto: on }); WS.wsChanged(false);
   return { ok: true };
 });
+ipcMain.handle('kidauto:set', (e, kind, on) => { // 하위 세션 보고로 마루 깨우기(autoWake)·조용해진 하위 세션 자동 완료(autoDone). child-approved.json, 없으면 켜짐
+  if (!SYS.fromMain(e) || typeof on !== 'boolean' || (kind !== 'autoWake' && kind !== 'autoDone')) return { ok: false };
+  KIDS.setApproved({ [kind]: on }); WS.wsChanged(false);
+  return { ok: true };
+});
 ipcMain.handle('anychild:set', (e, on) => { // 마루가 여는 하위 세션: 처음 보는 폴더도 확인 없이 열기(child-approved.json 의 anyDir, 없으면 켜짐). 마루 저장소는 언제나 확인
   if (!SYS.fromMain(e) || typeof on !== 'boolean') return { ok: false };
   KIDS.setApproved({ anyDir: on }); WS.wsChanged(false);

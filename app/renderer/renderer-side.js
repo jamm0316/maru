@@ -64,7 +64,7 @@
     }
     if (n.kind === 'subskip') return T('child.note.subskip', { title: String(n.title || '') });
     if (n.kind === 'prefill') return T('child.note.prefill');
-    if (n.kind === 'held' || n.kind === 'told' || n.kind === 'tell-queued') return T('child.note.' + n.kind, { title: String(n.title || '') }); // told·tell-queued: 이어 지시를 보냈다·기다리게 했다
+    if (n.kind === 'held' || n.kind === 'told' || n.kind === 'tell-queued' || n.kind === 'auto-done') return T('child.note.' + n.kind, { title: String(n.title || '') }); // told·tell-queued: 이어 지시를 보냈다·기다리게 했다, auto-done: 조용해진 하위 세션을 완료로 옮겼다(R27)
     return T('child.note.refused', { reason: T(Lib.childReasonKey(n.reason), { n: Lib.CHILD_MAX }) });
   }
 

@@ -18,6 +18,7 @@ const {
 const {
   cpLen, hasOwn, writeJsonAtomic,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
+const { wakeText } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const {
   cleanPromptText, REQ_NAME_RE,
 } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
@@ -443,8 +444,10 @@ function transcriptImagePick(cands, at) {
 // 사용자가 쓰지 않은 사용자 기록: 백그라운드 작업 알림('task')과 다른 에이전트가 보낸 글('agent'). 읽기 화면은 말풍선 대신 한 줄 표지로 그린다. 그 밖은 null
 const TALK_USER_SYS_RE = /^\s*<(task-notification|agent-message|teammate-message)\b/u;
 const TALK_IDLE_RE = /^\s*\[Cross-session idle notice\]/; // Claude Code 가 하위 세션이 턴을 마쳤을 때 넣는 알림(R55)
+const talkIsWake = (t) => { const s = t.trim(); return s === wakeText('ko') || s === wakeText('en'); }; // 앱이 하위 세션 보고로 마루를 깨울 때 보내는 고정 문장과 똑같을 때만(child R26)
 function talkUserSys(text) {
   if (typeof text === 'string' && TALK_IDLE_RE.test(text)) return 'idle';
+  if (typeof text === 'string' && talkIsWake(text)) return 'wake';
   const m = typeof text === 'string' ? TALK_USER_SYS_RE.exec(text) : null;
   return m ? (m[1] === 'task-notification' ? 'task' : 'agent') : null;
 }
@@ -493,7 +496,7 @@ function talkIdleNote(text) {
 }
 function talkUserNote(text) {
   try {
-    const kind = talkUserSys(text); if (!kind || kind === 'idle') return null; // 하위 세션 보고 줄은 talkIdleNote 가 맡는다
+    const kind = talkUserSys(text); if (!kind || kind === 'idle' || kind === 'wake') return null; // 하위 세션 보고 줄은 talkIdleNote 가 맡는다
     const src = text.replace(/\r\n?/g, '\n').replace(/^\s+/, '');
     const nl = src.indexOf('\n'); const open = nl < 0 ? src : src.slice(0, nl);
     const okId = (v) => (TALK_NOTE_ID_RE.test(v) ? v : '');

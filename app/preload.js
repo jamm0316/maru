@@ -208,6 +208,7 @@ contextBridge.exposeInMainWorld('maru', {
   setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
   setAnyChild: (on) => ipcRenderer.invoke('anychild:set', on === true), // 마루가 여는 하위 세션: 처음 보는 폴더도 확인 없이 열기
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
+  setKidAuto: (kind, on) => ipcRenderer.invoke('kidauto:set', kind === 'autoDone' ? 'autoDone' : 'autoWake', on === true), // 하위 세션 보고로 마루 깨우기·자동 완료
   childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }
   removeChildDir: (id) => ipcRenderer.invoke('childdirs:remove', String(id).slice(0, 64)), // main 이 만든 임의 id 로만 뺀다(경로를 보내지 않는다)
   clearChildDirs: () => ipcRenderer.invoke('childdirs:clear'),
