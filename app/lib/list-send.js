@@ -1145,6 +1145,34 @@ function readScreenOk(r, c) {
   return g.ok === true || g.reason === 'settling';
 }
 
+// ---- 하위 세션 이어 지시(maru tell)를 지금 어떻게 넣을지(순수). c = readCtxOf 의 값 ----
+// -> { path: 'direct' } | { path: 'screen' } | { path: 'wait', why }
+// direct: readCanSend 통과(읽기 화면의 보통 보내기와 같은 판정). claudeUp 은 보지 않는다: 시작 때 되살린 작업 공간은 claudeUp 이 늘 거짓이다(readForceBase 의 설명).
+//   claudeUp 을 대신하는 근거는 readCanSend 가 보는 이 pty 가 뜬 뒤의 idle 기록·답변 줄과 앞에 있는 claude 이름이다
+// screen: 이 pty 가 뜬 뒤 훅 기록이 하나도 없다(first: 앱을 다시 켜며 되살린 뒤 아직 턴이 없음). 화면 확인 길(readCanSendScreen, R34)로 빈 입력줄 상자를 확인하고 보낸다
+// wait: 그 밖(권한 확인 창 waiting, 일하는 중 busy, 입력줄에 쓰던 글 draft, 끊긴 턴 failed 등). why 는 TELL_WHYS 중 하나(보낸 쪽과 화면에 보일 까닭)
+// @MX:ANCHOR [tell-path] 이어 지시를 바로 넣을지·화면을 확인하고 넣을지·기다릴지 고른다
+// @MX:SPEC docs/specs/child-sessions.md
+// @MX:WARN screen 은 first 만 넘긴다. touched·draft·failed·waiting·busy 를 이 길로 풀지 않는다
+// @MX:REASON 사용자가 하위 세션 터미널에 쓰던 글과 권한 확인 창에 마루의 글과 Enter 가 섞이면 안 된다
+const TELL_WHYS = ['busy', 'waiting', 'draft', 'failed', 'settling', 'screen', 'nosession', 'checking']; // checking: 화면 확인 길로 넣는 중(main 이 붙인다)
+function tellWhyOf(reason) {
+  if (reason === 'busy' || reason === 'waiting' || reason === 'failed' || reason === 'settling') return reason;
+  if (reason === 'touched' || reason === 'draft') return 'draft';
+  if (reason === 'first') return 'screen';
+  return 'nosession';
+}
+function tellPath(c) {
+  try {
+    if (!c || typeof c !== 'object') return { path: 'wait', why: 'nosession' };
+    const can = readCanSend(c);
+    if (can.ok) return { path: 'direct' };
+    if (can.reason !== 'first' || c.rawState != null || c.ux !== 'none') return { path: 'wait', why: tellWhyOf(can.reason) };
+    const sc = readCanSendScreen(c);
+    return sc.ok ? { path: 'screen' } : { path: 'wait', why: tellWhyOf(sc.reason) };
+  } catch { return { path: 'wait', why: 'nosession' }; }
+}
+
 // ---- 읽기 화면 입력창: 세션의 첫 메시지만 다루는 길(readCanSend 는 이 경우 'first' 로 거부한다. 거기에는 손대지 않는다) ----
 // 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
 // c = readCanSend 의 c + { inN(pty 입력 횟수, markIn 마다 오른다), launchInN(앱이 claude 실행 줄을 쓴 직후의 inN; 없으면 0), claudeUp, claudeUpAt(claudeUp 이 참이 된 시각), now }  -> { ok:true } | { ok:false, reason }
@@ -1480,7 +1508,7 @@ const api = {
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS,
-  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst,
+  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,

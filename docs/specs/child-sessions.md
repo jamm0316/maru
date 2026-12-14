@@ -29,6 +29,8 @@
 - R26. 자동 깨움(사용자 결정 2026-12-14, 1.7.1): 마루 작업 공간의 보고 폴더에 안 읽은 보고(「답함」 표지 제외)가 있고 마루가 쉬고 있으면, 앱이 고정 문장(`wakeText`, `[마루 자동 알림] …` / `[Maru auto notice] …`) 하나를 붙여넣기+Enter 로 보내 턴을 연다. 보고 글은 넣지 않는다. UserPromptSubmit 훅(`child-reports.sh`)이 늘 하던 대로 미검증 데이터 블록으로 붙이고 읽은 곳으로 옮긴다. 보내는 때(`wakeDue`): 설정 `autoWake`(child-approved.json, 없으면 켜짐)가 켜짐 / pty 가 있음(멈춘 마루를 새로 띄우지 않는다) / 입력줄로 지금 보내도 됨(`readCanSend`, Claude 가 입력을 기다림) / 사용자 초안 없음 / 가장 새 보고가 3초 지남(동시에 끝난 보고를 묶는다) / 그 보고로 아직 안 깨움 / 앞 깨움에서 20초 지남 / 1시간에 12번 아래. 읽기 화면은 이 문장을 말풍선이 아니라 「하위 세션 보고 · 보고가 와서 마루가 확인합니다」 한 줄로 그린다(`talkUserSys` 가 `wake`). 지시문(prompts/sections/child-sessions)은 이 턴을 사용자의 요청으로 보지 않고 보고만 짧게 전하게 한다.
 - R27. 자동 완료(사용자 결정 2026-12-14, 1.7.1): 30초마다, 설정 `autoDone`(없으면 켜짐)이 켜져 있으면 하위 세션 중 마지막 보고 뒤 10분(`AUTO_DONE_IDLE_MS`) 동안 아무 입력(이어 지시·읽기 입력·pty 입력)이 없는 것을 R19 의 완료로 옮긴다(`autoDoneDue`, `markDone`). 옮기지 않는 때: 지금 보는 작업 공간 / 상태가 `idle` 이 아님 / 최신 보고에 아직 답하지 않은 질문(R21)이 있음 / 보고의 백그라운드 수(`bg`)가 0 보다 큼 / 기다리는 이어 지시가 있음 / pty 가 없음. 옮기면 마루 줄에 「조용해진 하위 세션을 완료로 옮겼습니다: <제목>」 알림을 단다. 되돌리기·다시 열기는 R19 그대로다.
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다. 예외는 R26 의 자동 깨움 하나다(사용자 결정 2026-12-14): 앱의 고정 문장만 보내고, 밖에서 온 글은 넣지 않는다.
+- R28. 이어 지시를 넣을 때 `claudeUp` 은 보지 않는다(앱을 다시 켜며 되살린 작업 공간은 늘 거짓이라 대기만 하다 30분 뒤 버려졌다, 2026-12-14). 길은 `tellPath` 가 고른다: `readCanSend` 가 통과하면 바로 붙여넣기+Enter, 이 pty 가 뜬 뒤 훅 기록이 하나도 없으면(되살린 뒤 아직 턴이 없음, `first`) 화면 확인 길(`readCanSendScreen` + `readSendChecked`, reading-view R34 와 같은 화면 확인, 쓰던 글은 지우지 않음)로 활성 작업 공간이 아니어도 넣는다. 권한 확인 창(`waiting`)·일하는 중(`busy`, 백그라운드 작업 포함)·입력줄에 쓰던 글(`draft`·`touched`)·끊긴 턴(`failed`)·Claude 가 앞에 없음은 기다린다. 글만 넣고 Enter 를 못 보냈으면 다시 넣지 않고 마루 작업 공간에 `tell-unsent` 로 알린다. 기다리면 까닭(`TELL_WHYS`)을 세 곳에 보인다: 하위 세션 줄의 「지시 대기 n · 까닭」, 마루 작업 공간 알림(`tell-queued`, 까닭 포함, 지시마다 한 번), 보낸 쪽. 보낸 쪽을 위해 앱은 요청 `at` 마다 결과(`tellLog`: sent·spawned·queued(+why)·full·refused·unsent·timeout, 최근 5개, 하위 세션만)를 `workspaces.json` 에 적고, `child.py tell` 은 4초까지 기다려 그 결과(넣음·이어 엶·대기와 까닭·못 넣음)를 출력하며, `maru ws list` 상태 열은 「열림 · 지시 대기 n(까닭)」을 보인다. 대기열과 `tellLog` 는 메모리에만 있어 앱을 끄면 사라진다(다시 켜면 `tellLog` 도 비운다).
+- R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
 
 ## 흐름
 1. 마루가 `maru open <폴더> <<'EOF' 브리핑 EOF` 를 실행한다. `child.py open` 이 폴더·제목·브리핑·`--project`·`--squad` 를 검증하고, 서명해 `state/app/requests/<ms>-<8hex>.json` 에 쓴다. 스쿼드를 지정하면 `v` 가 2다.
@@ -41,7 +43,7 @@
 8. 하위 세션이 턴을 마칠 때마다 Stop 훅(`journal-tick.sh`)이 `child.py report-write` 로 마지막 어시스턴트 글을 `state/app/reports/<부모 작업 공간 id>/` 에 쓴다.
 9. 마루의 다음 입력 때 UserPromptSubmit 훅 `child-reports.sh` 가 `child.py reports-read` 를 불러 읽지 않은 보고를 블록으로 낸다. 읽은 보고는 `read/` 로 옮긴다.
 10. 사용자가 「+ 하위」로 직접 열 때는 `sub:prepare`, `sub:pick-folder`, `sub:open` 을 거친다. 폴더는 main 이 연 선택창의 결과이고, 렌더러는 한 번 쓰는 토큰만 받는다. 열기 창이 곧 확인이므로 확인 창이 없다. 「마루에게 알리기」를 켜면 마루 입력줄에 고정 한 줄(`subNoticeLine`)을 채운다. 못 채우면 목록에 「건너뜀」 표시만 남긴다.
-11. 이어 지시: 마루가 `maru ws list` 로 하위 세션 id 를 찾고 `maru tell <id> <<'EOF' 글 EOF` 를 실행한다. `child.py tell` 이 서명한 v3 요청을 같은 `requests/` 에 쓰고, 앱의 `handleChildRequest` 가 `isTellRequest` 로 갈라 `handleTellRequest` → `decideTellRequest` → `tellDeliver`(R17)로 보낸다. 대기 글은 2초마다 `pumpTells` 가 보낸다.
+11. 이어 지시: 마루가 `maru ws list` 로 하위 세션 id 를 찾고 `maru tell <id> <<'EOF' 글 EOF` 를 실행한다. `child.py tell` 이 서명한 v3 요청을 같은 `requests/` 에 쓰고, 앱의 `handleChildRequest` 가 `isTellRequest` 로 갈라 `handleTellRequest` → `decideTellRequest` → `tellDeliver`(R17)로 보낸다. 대기 글은 2초마다 `pumpTells` 가 `tellPath`(R28)로 다시 보고 보낸다.
 12. 완료: 읽기 화면 머리의 「완료」나 작업 공간 오른쪽 메뉴가 `ws:done` 을 부른다(`markDone`). 되돌리기·다시 열기는 `ws:undone`. 한 시간마다 `sweepDone` 이 30일 지난 완료를 지난 대화로 넘긴다.
 
 ## 코드 위치
@@ -70,6 +72,7 @@
 | report-plain | app/lib/surface-talk.js | `function reportPlainText(text) {` | 보고 창에 보일 글: 화면 블록 원문을 평문 줄로(순수) |
 | child-wake-rules | app/lib/setup-children.js | `function wakeDue(c) {` | 자동 깨움 판정(R26)과 자동 완료 판정 `autoDoneDue`(R27) |
 | child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
+| tell-path | app/lib/list-send.js | `function tellPath(c) {` | 이어 지시를 바로·화면 확인 뒤 넣을지, 기다릴지와 까닭(순수) |
 | child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
 | lead-guard | scripts/lead-guard.sh | `"$py" -I -c "$code" "$ROOT"` | 총괄 세션의 다른 프로젝트 코드 읽기 판정(R25) |
@@ -110,6 +113,7 @@
 - `cfg` 는 `.claude` 의 설정 파일 두 개만 본다. `CLAUDE.md`, `.mcp.json`, 사용자 홈의 설정, 하위 폴더의 설정이 바뀌어도 알지 못한다. 설정 파일이 가리키는 훅 스크립트의 본문, `.claude/agents`, `.mcp.json`, `CLAUDE.md` 가 바뀌어도 다시 확인하지 않는다.
 - 설정을 끄거나 폴더를 뺀 뒤에도 이미 지나간 열기는 되돌리지 못한다.
 - 이어 지시로 실제 `claude --resume <id> -- <글>` 이 이어지는지, 일하는 중 대기 글이 끝난 뒤 들어가는지는 맥에서 확인하지 못했다.
+- 되살린 세션에 화면 확인 길로 이어 지시가 들어가는지(R28)는 맥에서 확인하지 못했다. 대기 중인 지시는 앱을 끄면 사라진다(보낸 쪽은 `maru ws list` 에서 대기 표시가 없어진 것으로만 안다).
 - 30일 지난 완료는 기록 파일이 있을 때만 지난 대화에 남는다. 「요약만」 표시는 아직 없다. 완료 줄을 누르면 요약 화면 없이 바로 다시 연다.
 - 「이어 열기」 설정이 꺼져 있으면 대화 id 를 저장하지 않아, 앱을 다시 켠 뒤 완료 세션은 원래 대화로 잇지 못하고 새로 시작한다. 이어 지시는 `claudeSid` 로 잇는다(`endSid` 는 보지 않는다).
 - `maru ws list` 는 열림·완료만 보이고 지금 일하는 중인지는 보이지 않는다. 브랜치는 마지막 턴이 끝난 때의 것이라, 하위 세션이 그 뒤 브랜치를 바꿨으면 다르다. 보고는 같은 사용자로 도는 하위 세션이 쓰므로 다른 세션 id 로 브랜치를 꾸밀 수 있다(미검증, 목록 끝 안내와 지침이 참고로만 쓰게 한다). 보고가 없는 세션은 폴더 브랜치를 하나씩 1초 제한으로 묻는다.

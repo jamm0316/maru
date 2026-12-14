@@ -64,7 +64,7 @@
     }
     if (n.kind === 'subskip') return T('child.note.subskip', { title: String(n.title || '') });
     if (n.kind === 'prefill') return T('child.note.prefill');
-    if (n.kind === 'held' || n.kind === 'told' || n.kind === 'tell-queued' || n.kind === 'auto-done') return T('child.note.' + n.kind, { title: String(n.title || '') }); // told·tell-queued: 이어 지시를 보냈다·기다리게 했다, auto-done: 조용해진 하위 세션을 완료로 옮겼다(R27)
+    if (n.kind === 'held' || n.kind === 'told' || n.kind === 'tell-queued' || n.kind === 'auto-done') return T('child.note.' + n.kind, { title: String(n.title || ''), why: T('tell.why.' + (Lib.TELL_WHYS.includes(n.why) ? n.why : 'busy')) }); // told·tell-queued: 이어 지시를 보냈다·까닭과 함께 대기 중이다, auto-done: 조용해진 하위 세션을 완료로 옮겼다
     return T('child.note.refused', { reason: T(Lib.childReasonKey(n.reason), { n: Lib.CHILD_MAX }) });
   }
 
@@ -334,8 +334,8 @@
       if (w.rc === 'on') { const rt = el('span', 'ws-rc', T('rc.tag')); rt.setAttribute('aria-label', T('rc.tag.aria')); l2.append(rt); } // 원격 켜짐 표시: 둘째 줄 맨 앞(상태 글자·안 읽은 점·하위 단추·× 자리와 겹치지 않는다)
       const comp = w.comp === true; // 대화 압축 중이면 상태 글자 자리에 「압축 중」을 보이고 마지막 말을 숨긴다
       l2.append(comp ? el('span', 'st comp', T('ws.comp')) : el('span', 'st ' + k, T('agent.' + k)));
-      const pvOk = !comp && !['waiting', 'exited', 'unavailable'].includes(k) && w.preview && (w.preview.role === 'user' || w.preview.role === 'assistant') && typeof w.preview.text === 'string' && w.preview.text !== '';
-      if (pvOk) l2.classList.add('haspv');
+      const tqOk = !!(w.tq && Number.isInteger(w.tq.n) && w.tq.n > 0 && Lib.TELL_WHYS.includes(w.tq.why)); const pvOk = !tqOk && !comp && !['waiting', 'exited', 'unavailable'].includes(k) && w.preview && (w.preview.role === 'user' || w.preview.role === 'assistant') && typeof w.preview.text === 'string' && w.preview.text !== '';
+      if (pvOk || tqOk) l2.classList.add('haspv'); if (tqOk) l2.append(el('span', 'pv tq', '· ' + T('ws.tell.wait', { n: w.tq.n, why: T('tell.why.' + w.tq.why) }))); // 기다리는 이어 지시: 마지막 말 자리에 「지시 대기 n · 까닭」
       if (pvOk && w.preview.role === 'user') l2.append(el('span', 'pv pvy', '· ' + T('ws.you')));
       if (pvOk) l2.append(el('span', 'pv', (w.preview.role === 'user' ? '' : '· ') + Array.from(w.preview.text).slice(0, Lib.TALK_PREVIEW_MAX).join(''))); // 외부에서 온 글: textContent 로만(el 의 text 인자)
       else l2.append(el('span', 's', '· ' + w.path)); // 마지막 말이 없거나 숨기는 상태: 폴더 경로

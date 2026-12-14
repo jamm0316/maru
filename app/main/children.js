@@ -186,16 +186,20 @@ function handleTellRequest(item) {
   const w = wsOf(d.req.to); const parent = wsOf(d.parentId);
   if (!w || !parent) { refuseChild('tell-target', item.name, d.parentId); return; }
   const text = L.tellPromptText(WS.curLang(), d.req.prompt);
-  const r = tellDeliver(w, text);
+  const r = tellDeliver(w, text, d.req.at);
   if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
-  childLog(r === 'refused' ? 'refused' : 'told', r, item.name);
+  const qd = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null;
+  childLog(r === 'refused' ? 'refused' : 'told', r === 'queued' && qd ? 'queued-' + qd.why : r, item.name);
+  tellLogSet(w, d.req.at, r, qd ? qd.why : null); // 보낸 쪽(child.py tell·ws list)이 결과와 까닭을 읽는다
   if (r === 'full') { refuseChild('tell-full', item.name, d.parentId); return; }
   if (r === 'refused') { refuseChild('tell-gone', item.name, d.parentId); return; }
-  setChildNote(parent, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title });
+  if (qd && qd.why === 'checking') { WS.wsChanged(true); return; } // 화면을 확인하며 곧 넣는다: 결과(보냄·대기와 까닭)는 pumpTells 가 알린다
+  if (qd) qd.noted = true;
+  setChildNote(parent, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title, why: qd ? qd.why : null });
   WS.wsChanged(true);
 }
-// -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'
-function tellDeliver(w, text) {
+// -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'. reqAt: 요청의 at(보낸 쪽이 결과를 찾는 열쇠, 없으면 null)
+function tellDeliver(w, text, reqAt) {
   if (!w.term) {
     if (S.quitting || !ST.claudeWrapper() || !WS.claudeFound()) return 'refused'; // 앱이 끝나는 중에는 새 pty 를 띄우지 않는다
     const file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
@@ -207,14 +211,64 @@ function tellDeliver(w, text) {
     return 'spawned';
   }
   const q = Array.isArray(w.tellQueue) ? w.tellQueue : [];
-  const route = L.tellRoute({ hasTerm: true, canSend: tellCanSend(w), draft: w.draft === true, queued: q.length });
+  const p = tellPathOf(w);
+  const route = L.tellRoute({ hasTerm: true, canSend: p.path === 'direct', draft: w.draft === true, queued: q.length });
   if (route === 'send' && !q.length) return tellWrite(w, text) ? 'sent' : 'refused';
   if (route === 'full') return 'full';
-  w.tellQueue = [...q, { text, at: Date.now() }];
+  const why = q.length && q[0].why !== 'checking' ? q[0].why : p.path === 'wait' ? p.why : 'checking'; // 앞에 대기가 있으면 그 까닭(맨 앞이 막혀 있다). checking: 화면을 확인하며 곧 넣는다
+  w.tellQueue = [...q, { text, at: Date.now(), reqAt: Number.isFinite(reqAt) ? reqAt : null, why }];
+  if (why === 'checking') setImmediate(pumpTells);
   return 'queued';
 }
-function tellCanSend(w) {
-  try { return !!w.term && w.claudeUp === true && L.readCanSend(READ.readCtxOf(w, Date.now())).ok === true; } catch { return false; }
+// 지금 어떻게 넣을지(L.tellPath). 예전에는 claudeUp 이 참이어야 보냈는데, 앱을 다시 켜며 되살린 작업 공간은 claudeUp 이 늘 거짓이라 대기만 하다 30분 뒤 버려졌다.
+// 또 되살린 뒤 아직 턴이 없으면 훅 기록이 없어 readCanSend 가 first 로 막는다: 그때는 화면 확인 길(readSendChecked + readCanSendScreen)로 넣는다
+function tellPathOf(w) {
+  if (!w.term) return { path: 'wait', why: 'nosession' };
+  if (w.draft === true) return { path: 'wait', why: 'draft' };
+  try { return L.tellPath(READ.readCtxOf(w, Date.now())); } catch { return { path: 'wait', why: 'nosession' }; }
+}
+// 이어 지시 결과 기록: 요청 시각(reqAt)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py tell(보낸 쪽)·maru ws list 가 읽는다. 앱을 다시 켜면 비운다(대기열이 메모리에만 있다)
+// r: 'sent' | 'spawned' | 'queued' | 'full' | 'refused' | 'unsent' | 'timeout'. why: 대기 까닭(L.TELL_WHYS)
+function tellLogSet(w, reqAt, r, why) {
+  if (!w || !Number.isFinite(reqAt)) return;
+  const list = (Array.isArray(w.tellLog) ? w.tellLog : []).filter((x) => x.at !== reqAt);
+  w.tellLog = [...list, { at: reqAt, r, ...(why ? { why } : {}) }].slice(-5);
+  WS.wsChanged(true);
+}
+// 대기 중인 맨 앞 지시의 까닭을 바꾼다. 처음 까닭이 정해질 때 한 번만 마루 작업 공간에 알린다(사용자 화면). settling 은 잠깐이라 앞서 알린 까닭을 덮지 않는다
+function tellWhySet(w, head, why) {
+  if (why === 'settling') return; // 잠깐 가라앉는 중(다음 2초에 다시 본다): 넣는 중(checking)이나 앞서 알린 까닭을 덮지 않는다
+  if (head.why === why) return;
+  head.why = why; tellLogSet(w, head.reqAt, 'queued', why);
+  if (!head.noted) { head.noted = true; const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'tell-queued', title: w.title, why }); }
+}
+function tellSentOk(w, head) {
+  const parent = wsOf(w.parentId);
+  tellLogSet(w, head.reqAt, 'sent');
+  if (parent) setChildNote(parent, { kind: 'told', title: w.title });
+  if (head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a);
+}
+// 화면 확인 길로 맨 앞 지시를 넣는다(비동기, 작업 공간마다 하나씩). 빈 입력줄 상자가 보이고 `esc to interrupt`·선택 창·권한 질문이 없을 때만 붙여넣고, 글이 상자에 보인 뒤에 Enter 를 보낸다.
+// 쓰던 글은 지우지 않는다(clear 아님). 아무것도 쓰지 못했으면 대기열에 남기고, 글만 넣고 Enter 를 못 보냈으면 다시 넣지 않고 알린다
+function tellScreen(w, head) {
+  w.tellSending = true;
+  const done = (r) => {
+    w.tellSending = false;
+    if (!Array.isArray(w.tellQueue) || w.tellQueue[0] !== head) return; // 기다리는 사이 완료·닫기로 대기열이 바뀌었다
+    if (r && r.ok === true) { w.tellQueue = w.tellQueue.slice(1); tellSentOk(w, head); return; }
+    if (r && r.reason === 'force-unsent') {
+      w.tellQueue = w.tellQueue.slice(1); tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
+      const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-unsent' });
+      return;
+    }
+    const rs = r ? r.reason : '';
+    const why = rs === 'busy' || rs === 'waiting' ? rs : rs === 'rate' || rs === 'settling' ? 'settling' : rs === 'notclaude' || rs === 'nosession' ? 'nosession' : 'screen';
+    if (why === 'screen') head.nextAt = Date.now() + 10000; // 화면 확인 실패: 10초 뒤에 다시 본다(화면 기록이 2초마다 쌓이지 않게)
+    tellWhySet(w, head, why);
+  };
+  let pr;
+  try { pr = READ.readSendChecked(w, head.text, (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true }); } catch { done(null); return; }
+  Promise.resolve(pr).then(done, () => done(null));
 }
 function tellWrite(w, text) {
   const data = '\x1b[200~' + text + '\x1b[201~\r';
@@ -229,17 +283,23 @@ function pumpTells() {
     if (!Array.isArray(w.tellQueue) || !w.tellQueue.length) continue;
     const now = Date.now();
     const parent = wsOf(w.parentId);
+    if (w.tellSending) continue; // 화면을 확인하며 넣는 중
     if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다
       const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
-      const r0 = tellDeliver(w, head.text);
+      const r0 = tellDeliver(w, head.text, head.reqAt);
+      tellLogSet(w, head.reqAt, r0, null);
       if (r0 === 'refused' && parent) setChildNote(parent, { kind: 'refused', reason: 'tell-gone' });
       else if (r0 !== 'refused' && head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a);
       continue;
     }
-    if (now - w.tellQueue[0].at > L.TELL_WAIT_MS) { w.tellQueue = w.tellQueue.slice(1); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); continue; }
-    if (!tellCanSend(w) || w.draft === true) continue;
-    const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
-    if (tellWrite(w, head.text)) { if (parent) setChildNote(parent, { kind: 'told', title: w.title }); if (head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a); }
+    const head = w.tellQueue[0];
+    if (now - head.at > L.TELL_WAIT_MS) { w.tellQueue = w.tellQueue.slice(1); tellLogSet(w, head.reqAt, 'timeout', head.why); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); continue; }
+    if (Number.isFinite(head.nextAt) && now < head.nextAt) continue;
+    const p = tellPathOf(w);
+    if (p.path === 'wait') { tellWhySet(w, head, p.why); continue; }
+    if (p.path === 'screen') { tellScreen(w, head); continue; }
+    w.tellQueue = w.tellQueue.slice(1);
+    if (tellWrite(w, head.text)) tellSentOk(w, head); else tellLogSet(w, head.reqAt, 'refused', null);
   }
 }
 
@@ -248,7 +308,7 @@ function pumpTells() {
 function maybeWake(w, newestAt) {
   const now = Date.now();
   if (newestAt > 0 && newestAt <= (w.wokeFor || 0)) return; // 이미 이 보고로 깨웠다(가장 흔한 경우: 상태를 읽지 않는다)
-  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: !!w.term && tellCanSend(w), draft: w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
+  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: !!w.term && tellPathOf(w).path === 'direct', draft: w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
     lastWakeAt: w.lastWakeAt, recent: w.wakeRecent, nowMs: now })) return;
   const data = '\x1b[200~' + L.wakeText(WS.curLang()) + '\x1b[201~\r'; // 고정 문장 + Enter
   try { TUI.write(w, data, 'wake'); } catch { return; }
@@ -356,7 +416,7 @@ async function kidAsks(parentId) {
   for (const w of kids) {
     const r = latest.get(w.id); // 하위 세션마다 최신 보고 하나만 본다. 그 뒤 새 보고·이어 지시·사용자 입력(일하는 중)이 있으면 지난 질문이다
     if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) > r.at) continue; // 보고 뒤에 그 세션에 무엇이든 입력했으면(직접 답함 포함) 지난 질문
-    if (w.term && !tellCanSend(w)) continue;
+    if (w.term && tellPathOf(w).path === 'wait') continue;
     const q = L.kidAskOf(r.surf); if (!q) continue;
     out.push({ id: r.name, ws: w.id, title: w.title, q: q.q, opts: q.opts, at: r.at });
   }
@@ -383,7 +443,8 @@ async function kidAnswer(parentId, id, idx) {
   if (r === 'refused' || r === 'full') { kidAsked = kidAskedList().filter((x) => x !== id); return { ok: false, reason: 'refused' }; } // 못 보냈으면 다시 누를 수 있게 둔다
   w.toldAt = Date.now();
   if (r === 'queued') { const q = w.tellQueue[w.tellQueue.length - 1]; if (q) q.ans = { parentId, q: it.q, a: opt }; } else kidAnsweredNote(parentId, w, it.q, opt); // 대기한 답은 실제로 보낼 때 표지를 남긴다
-  childLog('told', 'ask-' + r, id); const par = wsOf(parentId); if (par) setChildNote(par, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title });
+  childLog('told', 'ask-' + r, id); const qa = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null; const par = wsOf(parentId);
+  if (par && !(qa && qa.why === 'checking')) { if (qa) qa.noted = true; setChildNote(par, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title, why: qa ? qa.why : null }); } // checking: 결과는 pumpTells 가 알린다
   WS.wsChanged(true);
   return { ok: true, text: opt };
 }
