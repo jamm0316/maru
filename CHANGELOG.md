@@ -6,6 +6,28 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-14
+
+### Added
+- Sub-sessions: Maru sends a follow-up to the same sub-session that did the work, instead of opening a new one. A sub-session that was closed is picked up where it left off. While Maru only talks, looks things up and hands out work, the sub-sessions do the writing, building and testing.
+- Sub-sessions: each one has a "Done" button. Done sessions fold into a "Done" section at the bottom of the rail, grouped by project. After 30 days they move to past conversations.
+- Sub-sessions: Maru opens them without a confirmation window and picks the squad itself. The Maru folder still asks. Turn off the new "New folders" setting to get the confirmation window back for folders Maru has not seen.
+- Reading view: a report from a sub-session folds into one short line. When a sub-session asks you to choose, a band with its question appears above the input box. Your choice goes only to that sub-session, and Maru does not ask it again.
+- Widget window: "+ Widget" opens a window. Describe the widget, see it drawn with sample data, change it in words, and press "Apply" to place it in a free spot.
+- Send to a Claude Project by talking: ask Maru to pass something to a claude.ai Project, and the input box fills with the command. You press Enter and confirm.
+- Start screen: the dog sniffs flowers, eats, plays with a ball and does other things now and then while it waits. The golden retriever is now one of the dogs you can pick for a new chat.
+
+### Changed
+- The "working" sign on the rail is a purple light that runs around the dog's face, instead of a small spinner in the corner.
+- After `/clear` the new start screen shows. The way back to the last conversation is a line under the greeting. An example on the start screen sends at once.
+- "Alerts and approvals" no longer offers a squad, skill or widget that is already installed. A skill that changed is offered as an update.
+
+### Fixed
+- Text you typed next to pasted text no longer folds into the "pasted text" card when you also attach a picture. The `[Image #N]` mark no longer shows in your message.
+- With Korean selected, sub-sessions answer and report in Korean.
+- Picking a model in the reading view after `/compact` or `/clear` switches the model at once, instead of leaving `/model` in the input box.
+- "What Maru passed on" no longer brings in decisions from another project when a session moves to another folder.
+
 ## [1.6.2] - 2026-12-13
 
 ### Added
@@ -290,7 +312,9 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/jamm0316/maru/compare/v1.6.2...v1.7.0
+[1.6.2]: https://github.com/jamm0316/maru/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/jamm0316/maru/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/jamm0316/maru/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/jamm0316/maru/compare/v1.4.0...v1.5.0
