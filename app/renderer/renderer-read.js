@@ -785,8 +785,8 @@
     if (it.role === 'user' && (it.sys === 'task' || it.sys === 'agent')) return readNoteEl(it); // 사용자가 쓰지 않은 알림: 말풍선 대신 한 줄(R37)
     if (it.role === 'user') {
       const wrap = el('div', 'read-item q'); const full = typeof it.text === 'string' ? it.text : ''; wrap.dataset.q = String(it.at) + ':' + readHash(full);
-      const parts = Lib.readUserParts(full); const text = parts.text; // 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent
-      const nums = Lib.readUserImgNums(text).filter((n) => readImgGet(it.at, n) !== false); // 기록에 없다고 확인된 그림은 그리지 않는다
+      const parts = Lib.readUserParts(full); const text = Lib.readUserImgHide(parts.text); // [Image #N] 표시는 그리지 않는다. 붙여넣은 글은 말풍선 위 카드로 올리고 표지 줄은 그리지 않는다(판정은 lib). 글은 모두 textContent
+      const nums = Lib.readUserImgNums(parts.text).filter((n) => readImgGet(it.at, n) !== false); // 기록에 없다고 확인된 그림은 그리지 않는다
       if (parts.xs) { // 다른 세션(마루·총괄)이 보낸 지시: 겉 태그는 그리지 않고 말풍선 위에 「마루의 지시」 한 줄(R52)
         wrap.classList.add('xs');
         const xh = el('div', 'read-q-xs', parts.xs.from ? T('read.xs.from', { name: parts.xs.from }) : T('read.xs.head'));
@@ -1669,7 +1669,7 @@
     const mine = readQueuedMine.get(readCurId) || (readDevQueue ? { text: T('read.queue.devtext'), at: 0 } : null);
     const wrap = el('div', 'read-queue'); wrap.setAttribute('role', 'group'); wrap.setAttribute('aria-label', T('read.queue.aria'));
     let lastUser = null; for (let i = readItems.length - 1; i >= 0; i--) { const it = readItems[i]; if (it && it.role === 'user' && it.sys !== 'task' && it.sys !== 'agent') { lastUser = it; break; } }
-    const shownText = (t) => (typeof t === 'string' ? Lib.readUserParts(t).text : '').trim();
+    const shownText = (t) => (typeof t === 'string' ? Lib.readUserImgHide(Lib.readUserParts(t).text) : '').trim();
     const dup = !!mine && !!lastUser && Number.isFinite(lastUser.at) && lastUser.at * 1000 >= mine.at - 2000 && shownText(lastUser.text) === mine.text.trim(); // 대화 기록이 이미 그 글을 말풍선으로 그렸다: 단추만 둔다
     const txt = mine ? mine.text.trim() : '';
     if (dup) wrap.classList.add('dup');
