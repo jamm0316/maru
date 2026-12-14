@@ -166,6 +166,25 @@ rm -rf "$T/out side/.claude"
 printf '%s\n' '{"statusLine":{"type":"command","command":"echo x","padding":0}}' > "$T/cfg/settings.json"
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 CLAUDE_CONFIG_DIR="$T/cfg"; check "padding: 사용자 설정에서도 복사(0 포함)" pad_is 0
 wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 MARU_TOOL_DIRS="$T/badpy" PATH="$T/badpy:$BASEPATH"; check "고장난 python3: statusLine 도 훅도 붙이지 않음" [ ! -s "$SO" ]
+# language: 마루 언어를 Claude Code 의 답하는 언어로(하위 세션·이어 연 세션도 같은 언어). 사용자가 설정에 language 를 정했으면 넣지 않는다
+lang_is() { "$REAL_PY" -I -c '
+import json, sys
+a = [x.decode() for x in open(sys.argv[1], "rb").read().split(b"\0")[:-1]]
+v = json.loads(a[1]).get("language")
+sys.exit(0 if v == (None if sys.argv[2] == "none" else sys.argv[2]) else 1)' "$SO" "$1"; }
+rm -f "$T/cfg/settings.json"
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 CLAUDE_CONFIG_DIR="$T/cfg"; check "language: 기본(ko) 이면 korean" lang_is korean
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 CLAUDE_CONFIG_DIR="$T/cfg" MARU_LANG=en; check "language: MARU_LANG=en 이면 english" lang_is english
+wrap_in "$R" MARU_APP_SESSION=inroot-12345 CLAUDE_CONFIG_DIR="$T/cfg"; check "language: 저장소 루트 세션에도 korean" lang_is korean
+had_prof=""; [ -f "$R/data/profile.json" ] && had_prof=1 && cp "$R/data/profile.json" "$T/profile.keep"
+mkdir -p "$R/data"; printf '%s\n' '{"lang":"en"}' > "$R/data/profile.json"
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 CLAUDE_CONFIG_DIR="$T/cfg"; check "language: MARU_LANG 가 없으면 profile.json 의 lang(en)" lang_is english
+if [ -n "$had_prof" ]; then cp "$T/profile.keep" "$R/data/profile.json"; else rm -f "$R/data/profile.json"; fi
+printf '%s\n' '{"language":"japanese"}' > "$T/cfg/settings.json"
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 CLAUDE_CONFIG_DIR="$T/cfg"; check "language: 사용자 설정에 있으면 넣지 않음" lang_is none
+rm -f "$T/cfg/settings.json"; mkdir -p "$T/out side/.claude"; printf '%s\n' '{"language":"english"}' > "$T/out side/.claude/settings.local.json"
+wrap_in "$T/out side" MARU_APP_SESSION=outside-12345 CLAUDE_CONFIG_DIR="$T/cfg"; check "language: 폴더 설정에 있으면 넣지 않음" lang_is none
+rm -rf "$T/out side/.claude"
 rm -f "$R/data/state/app/"*.hooked
 
 # ---- 컨텍스트 사용량(.ctx): 앱 세션만, 숫자만, 앱이 만든 폴더에만 ----

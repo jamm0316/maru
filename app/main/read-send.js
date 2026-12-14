@@ -1479,7 +1479,7 @@ ipcMain.handle('reports:get', async (e, id) => {
   if (!L.maruEligible(w)) return { items: [] };
   await KIDS.refreshReports();
   const s = reportSum.get(w.id);
-  return { items: s ? s.items.map((x) => ({ at: x.at, title: x.title, project: x.project, text: x.text, bg: x.bg, known: x.known })) : [] };
+  return { items: s ? s.items.map((x) => ({ at: x.at, title: x.title, project: x.project, text: L.reportPlainText(x.text), bg: x.bg, known: x.known })) : [] };
 });
 function setWsCollapsed(ids) { // 접힘 상태는 부모의 고정 id 로 화면 상태 파일(project-ui.json)에 둔다
   if (PERSIST) ST.loadProjUi();
