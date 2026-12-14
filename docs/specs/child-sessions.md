@@ -25,7 +25,8 @@
 - R22. 위임 원칙(지침 몫, 사용자 결정 2026-12-14): 총괄 세션(`maru open`·`maru tell` 이 되는 세션)은 대화·조회·지시만 한다. 대상 폴더에 쓰기, git 쓰기, 빌드·시험·설치는 크기와 상관없이 하위 세션에 맡기고 「<제목> 세션에 넘겼어요.」 한 줄로 턴을 끝낸다. 같은 PR·브랜치·티켓으로 이어지는 일은 그 하위 세션에 `maru tell` 로 보내고, 맞는 세션이 없을 때만 새로 연다. 사용자가 「여기서 바로 해」라고 하면 그 일만 직접 한다. 이를 돕도록 하위 세션 보고에 그때의 git 브랜치(`branch`, 안전한 글자 80자, 1초 안에 못 얻으면 뺀다)를 담고, `maru ws list` 는 「브랜치」 열에 하위 세션마다 가장 최근 보고(읽은 것 포함, 「답함」 표지 제외)의 브랜치를, 없으면 폴더의 지금 브랜치에 「(폴더)」를 붙여, git 이 아니면 `-` 를 보인다.
 - R23. 하위 세션이 총괄에 Claude Code 의 세션 간 글(`<cross-session-message from-name=…>`)로 보고를 보내면, 하위가 아닌 작업 공간(완료한 하위 세션도 하위로 본다)의 읽기 화면은 그 글을 「마루의 지시」 말풍선(reading-view R52)이 아니라 R55 의 접힌 「하위 세션 보고 · <이름>」 줄로 그린다. 원문은 줄을 누르면 펼친다. 정리해 전하는 일은 마루의 답이 맡는다. 하위 세션 화면에서는 R52 그대로다(`talkXsNote`, `readCurIsKid`).
 - R24. 띠의 「보고 n」을 눌러 여는 하위 세션 보고 창은 보고 글 속 `maru-surface` 블록을 원문 대신 평문 줄로 보인다(`reportPlainText`: 제목·「이름: 값 (설명)」·✓✗– 확인·⚠ 위험·[섹션]·선택지 「· 」 줄). 닫히지 않은 블록도 같다. 다른 코드 블록은 그대로다.
-- R25. 이어 지시를 넣을 때 `claudeUp` 은 보지 않는다(앱을 다시 켜며 되살린 작업 공간은 늘 거짓이라 대기만 하다 30분 뒤 버려졌다, 2026-12-14). 길은 `tellPath` 가 고른다: `readCanSend` 가 통과하면 바로 붙여넣기+Enter, 이 pty 가 뜬 뒤 훅 기록이 하나도 없으면(되살린 뒤 아직 턴이 없음, `first`) 화면 확인 길(`readCanSendScreen` + `readSendChecked`, reading-view R34 와 같은 화면 확인, 쓰던 글은 지우지 않음)로 활성 작업 공간이 아니어도 넣는다. 권한 확인 창(`waiting`)·일하는 중(`busy`, 백그라운드 작업 포함)·입력줄에 쓰던 글(`draft`·`touched`)·끊긴 턴(`failed`)·Claude 가 앞에 없음은 기다린다. 글만 넣고 Enter 를 못 보냈으면 다시 넣지 않고 마루 작업 공간에 `tell-unsent` 로 알린다. 기다리면 까닭(`TELL_WHYS`)을 세 곳에 보인다: 하위 세션 줄의 「지시 대기 n · 까닭」, 마루 작업 공간 알림(`tell-queued`, 까닭 포함, 지시마다 한 번), 보낸 쪽. 보낸 쪽을 위해 앱은 요청 `at` 마다 결과(`tellLog`: sent·spawned·queued(+why)·full·refused·unsent·timeout, 최근 5개, 하위 세션만)를 `workspaces.json` 에 적고, `child.py tell` 은 4초까지 기다려 그 결과(넣음·이어 엶·대기와 까닭·못 넣음)를 출력하며, `maru ws list` 상태 열은 「열림 · 지시 대기 n(까닭)」을 보인다. 대기열과 `tellLog` 는 메모리에만 있어 앱을 끄면 사라진다(다시 켜면 `tellLog` 도 비운다).
+- R25. 총괄 세션의 코드 읽기 막기(사용자 결정 2026-12-14): 총괄 세션은 다른 프로젝트의 소스 코드를 읽거나 검색하지 않고, 코드를 읽어야 답할 수 있는 질문은 그 건의 작업 세션에 맡긴다(CLAUDE.md 「위임 원칙」, 늘 불러옴). `scripts/lead-guard.sh` 가 마루 폴더의 `.claude/settings.json` PreToolUse(Read·Grep·Bash)로 돌며, 대상 경로가 마루 밖이고 git 저장소 안(홈·/ 의 `.git` 은 세지 않음)이거나 코드 확장자면 `permissionDecision: deny` 와 「`maru ws list` → `maru tell`」 안내를 낸다. Bash 는 heredoc 본문(브리핑 글)을 빼고, 명령 치환(`$(…)`·backtick) 속 명령을 따로 떼어, 마디마다 `cd` 와 `이름=값` 변수를 따라가며 경로 인자와 `-c` 글 속 경로를 보고, git status·log(패치 옵션 없이)·show(--stat 류만, `HEAD:파일` 은 막음)·branch·rev-parse·worktree list, ls·cd·echo·`maru` 같은 조회는 통과시킨다. 서브에이전트의 호출도 막는다. Glob(파일 목록)은 ls 와 같게 보아 걸지 않는다. 통과: 메인 세션의 마지막 사용자 글에 「여기서 바로 해」(영어 do it right here, 서브에이전트에는 통하지 않음) / 마루 저장소·그 워크트리·`MARU_HOME`·`~/.claude`(기억) / 하위 세션(`MARU_PARENT_WS`)·회고(`AGENT_REFLECTING`)·`MARU_LEAD_GUARD=off`. 입력이 깨졌거나 python3 가 없으면 조용히 통과한다.
+- R26. 이어 지시를 넣을 때 `claudeUp` 은 보지 않는다(앱을 다시 켜며 되살린 작업 공간은 늘 거짓이라 대기만 하다 30분 뒤 버려졌다, 2026-12-14). 길은 `tellPath` 가 고른다: `readCanSend` 가 통과하면 바로 붙여넣기+Enter, 이 pty 가 뜬 뒤 훅 기록이 하나도 없으면(되살린 뒤 아직 턴이 없음, `first`) 화면 확인 길(`readCanSendScreen` + `readSendChecked`, reading-view R34 와 같은 화면 확인, 쓰던 글은 지우지 않음)로 활성 작업 공간이 아니어도 넣는다. 권한 확인 창(`waiting`)·일하는 중(`busy`, 백그라운드 작업 포함)·입력줄에 쓰던 글(`draft`·`touched`)·끊긴 턴(`failed`)·Claude 가 앞에 없음은 기다린다. 글만 넣고 Enter 를 못 보냈으면 다시 넣지 않고 마루 작업 공간에 `tell-unsent` 로 알린다. 기다리면 까닭(`TELL_WHYS`)을 세 곳에 보인다: 하위 세션 줄의 「지시 대기 n · 까닭」, 마루 작업 공간 알림(`tell-queued`, 까닭 포함, 지시마다 한 번), 보낸 쪽. 보낸 쪽을 위해 앱은 요청 `at` 마다 결과(`tellLog`: sent·spawned·queued(+why)·full·refused·unsent·timeout, 최근 5개, 하위 세션만)를 `workspaces.json` 에 적고, `child.py tell` 은 4초까지 기다려 그 결과(넣음·이어 엶·대기와 까닭·못 넣음)를 출력하며, `maru ws list` 상태 열은 「열림 · 지시 대기 n(까닭)」을 보인다. 대기열과 `tellLog` 는 메모리에만 있어 앱을 끄면 사라진다(다시 켜면 `tellLog` 도 비운다).
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
 
 ## 흐름
@@ -39,7 +40,7 @@
 8. 하위 세션이 턴을 마칠 때마다 Stop 훅(`journal-tick.sh`)이 `child.py report-write` 로 마지막 어시스턴트 글을 `state/app/reports/<부모 작업 공간 id>/` 에 쓴다.
 9. 마루의 다음 입력 때 UserPromptSubmit 훅 `child-reports.sh` 가 `child.py reports-read` 를 불러 읽지 않은 보고를 블록으로 낸다. 읽은 보고는 `read/` 로 옮긴다.
 10. 사용자가 「+ 하위」로 직접 열 때는 `sub:prepare`, `sub:pick-folder`, `sub:open` 을 거친다. 폴더는 main 이 연 선택창의 결과이고, 렌더러는 한 번 쓰는 토큰만 받는다. 열기 창이 곧 확인이므로 확인 창이 없다. 「마루에게 알리기」를 켜면 마루 입력줄에 고정 한 줄(`subNoticeLine`)을 채운다. 못 채우면 목록에 「건너뜀」 표시만 남긴다.
-11. 이어 지시: 마루가 `maru ws list` 로 하위 세션 id 를 찾고 `maru tell <id> <<'EOF' 글 EOF` 를 실행한다. `child.py tell` 이 서명한 v3 요청을 같은 `requests/` 에 쓰고, 앱의 `handleChildRequest` 가 `isTellRequest` 로 갈라 `handleTellRequest` → `decideTellRequest` → `tellDeliver`(R17)로 보낸다. 대기 글은 2초마다 `pumpTells` 가 `tellPath`(R25)로 다시 보고 보낸다.
+11. 이어 지시: 마루가 `maru ws list` 로 하위 세션 id 를 찾고 `maru tell <id> <<'EOF' 글 EOF` 를 실행한다. `child.py tell` 이 서명한 v3 요청을 같은 `requests/` 에 쓰고, 앱의 `handleChildRequest` 가 `isTellRequest` 로 갈라 `handleTellRequest` → `decideTellRequest` → `tellDeliver`(R17)로 보낸다. 대기 글은 2초마다 `pumpTells` 가 `tellPath`(R26)로 다시 보고 보낸다.
 12. 완료: 읽기 화면 머리의 「완료」나 작업 공간 오른쪽 메뉴가 `ws:done` 을 부른다(`markDone`). 되돌리기·다시 열기는 `ws:undone`. 한 시간마다 `sweepDone` 이 30일 지난 완료를 지난 대화로 넘긴다.
 
 ## 코드 위치
@@ -70,6 +71,7 @@
 | tell-path | app/lib/list-send.js | `function tellPath(c) {` | 이어 지시를 바로·화면 확인 뒤 넣을지, 기다릴지와 까닭(순수) |
 | child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
+| lead-guard | scripts/lead-guard.sh | `"$py" -I -c "$code" "$ROOT"` | 총괄 세션의 다른 프로젝트 코드 읽기 판정(R25) |
 
 ### 조심할 곳 (@MX:WARN)
 | 자리 | 파일 | 붙일 자리 | 이유 |
@@ -96,6 +98,7 @@
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
 - `app/tests/child-ask.js`: 보고 줄 해석, 질문 뽑기, 보고 파일의 surf·answered, child.py 의 블록 담기, 연결.
 - `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지)·전달 길, 완료 묶음·만료, 저장 왕복, 2일 규칙 제외, 보고의 브랜치와 `maru ws list` 브랜치 열(R22, 실제 git·report-write·ws-list 를 돈다).
+- `bash scripts/test-lead-guard.sh`: 다른 프로젝트 코드의 Read·Grep·Bash 막기, 허용 조회, 예외 세 가지, 하위 세션·회고·끔 통과, 깨진 입력, settings.json 배선, CLAUDE.md 의 규칙(R25).
 - `app/tests/*.js`: 요청 판정, 서명, 건너뛰기 판정, 목록 파일, 폴더 값, 팀 적용, 「+ 하위」 순수 함수.
 - 시험이 못 보는 것: 실제 마루 요청에서 실제 `claude` 시작까지의 끝, 앱 재시작 뒤 목록 읽기, 설정 화면의 실제 모습, 「마루에게 알리기」의 실제 전달. 확인하지 못함.
 
@@ -105,11 +108,12 @@
 - `cfg` 는 `.claude` 의 설정 파일 두 개만 본다. `CLAUDE.md`, `.mcp.json`, 사용자 홈의 설정, 하위 폴더의 설정이 바뀌어도 알지 못한다. 설정 파일이 가리키는 훅 스크립트의 본문, `.claude/agents`, `.mcp.json`, `CLAUDE.md` 가 바뀌어도 다시 확인하지 않는다.
 - 설정을 끄거나 폴더를 뺀 뒤에도 이미 지나간 열기는 되돌리지 못한다.
 - 이어 지시로 실제 `claude --resume <id> -- <글>` 이 이어지는지, 일하는 중 대기 글이 끝난 뒤 들어가는지는 맥에서 확인하지 못했다.
-- 되살린 세션에 화면 확인 길로 이어 지시가 들어가는지(R25)는 맥에서 확인하지 못했다. 대기 중인 지시는 앱을 끄면 사라진다(보낸 쪽은 `maru ws list` 에서 대기 표시가 없어진 것으로만 안다).
+- 되살린 세션에 화면 확인 길로 이어 지시가 들어가는지(R26)는 맥에서 확인하지 못했다. 대기 중인 지시는 앱을 끄면 사라진다(보낸 쪽은 `maru ws list` 에서 대기 표시가 없어진 것으로만 안다).
 - 30일 지난 완료는 기록 파일이 있을 때만 지난 대화에 남는다. 「요약만」 표시는 아직 없다. 완료 줄을 누르면 요약 화면 없이 바로 다시 연다.
 - 「이어 열기」 설정이 꺼져 있으면 대화 id 를 저장하지 않아, 앱을 다시 켠 뒤 완료 세션은 원래 대화로 잇지 못하고 새로 시작한다. 이어 지시는 `claudeSid` 로 잇는다(`endSid` 는 보지 않는다).
 - `maru ws list` 는 열림·완료만 보이고 지금 일하는 중인지는 보이지 않는다. 브랜치는 마지막 턴이 끝난 때의 것이라, 하위 세션이 그 뒤 브랜치를 바꿨으면 다르다. 보고는 같은 사용자로 도는 하위 세션이 쓰므로 다른 세션 id 로 브랜치를 꾸밀 수 있다(미검증, 목록 끝 안내와 지침이 참고로만 쓰게 한다). 보고가 없는 세션은 폴더 브랜치를 하나씩 1초 제한으로 묻는다.
 - 하위 세션이 끝났을 때 마루를 깨우는 일(자동 깨움)은 2차다. 지금은 마루의 다음 입력 때 보고가 들어간다.
+- R25 의 Bash 판정은 낱말 수준이다. 앞 명령의 출력이나 `export`·파일에서 온 변수로 만든 경로, 스크립트 파일 안의 읽기는 보지 못한다. 「여기서 바로 해」는 마지막 사용자 글만 본다(같은 턴 안에서만 통한다).
 
 ## 이력
 docs/plans/surface-panel.md §30.

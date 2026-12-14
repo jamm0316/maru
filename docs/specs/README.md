@@ -111,6 +111,7 @@ grep -rln '@MX:SPEC docs/specs/ask-hook.md' app scripts  # 한 명세에 딸린 
 |---|---|---|
 | `scripts/dev-check.sh edit` | `.claude/settings.json` 의 PostToolUse(Write·Edit·MultiEdit) | `app/`·`scripts/`·`bin/` 의 소스를 고치면(저장소 밖 워크트리 포함, 그 트리 기준) `test-mx.sh` 를 돌려 실패 줄을 알리고, 고친 곳 위 40줄 안쪽의 `@MX:WARN` 을 그 `@MX:REASON` 과 함께 알린다 |
 | `scripts/dev-check.sh stop` | Stop | 마지막 사용자 글 뒤로 소스를 고쳤는데 `npm test`·`scripts/test-*.sh` 같은 시험 명령이 없으면 경고 한 줄을 띄운다. 서브에이전트의 편집은 세지 않는다 |
+| `scripts/lead-guard.sh` | PreToolUse(Read·Grep·Bash) | 총괄 세션이 다른 프로젝트의 소스 코드를 읽거나 검색하면 막고 작업 세션에 맡기라고 알린다. 이 장치만 막는다(child-sessions R25) |
 | CI `harness` 잡 | push·PR | `test-mx.sh` 와 `test-devcheck.sh`. 실패하면 CI 가 실패한다 |
 | CI `scripts` 잡 | push·PR | `scripts/test-*.sh` 전부. 지금은 참고용(continue-on-error)이다. main 에서 초록이 되면 필수로 바꾼다 |
 
