@@ -30,9 +30,10 @@ Maru is a personal assistant you hand work to. Tell it what you need in plain wo
 
 - **One job, one sub-session.** Maru talks, looks things up and hands out work. Sub-sessions do the writing, building and testing. A follow-up goes to the same sub-session, so it does not start over.
 - **Done sessions fold away.** Press "Done" on a sub-session and it moves to a "Done" section at the bottom of the rail, grouped by project.
-- **Reports and questions in one line.** A sub-session's report folds into one line. When it needs you to choose, its question appears above the input box.
+- **Reports and questions in one line.** A sub-session's report folds into one line. When it needs you to choose, its question shows as a card at the bottom of the conversation.
 - **Make a widget in a window.** Describe it, see it with sample data, and press "Apply".
 - **A friendlier start and in-app updates.** First setup walks through four steps, a short first meeting asks five questions, and Maru shows a tip when you reach a feature. New versions download and install from inside the app.
+- **A trick a day.** Once a day, a card under Maru's first reply shows one thing you have not tried yet. "Try it" fills in an example.
 - **A dog that plays.** The start screen dog sniffs flowers, eats and chases a ball. The golden retriever joins the dogs you can pick.
 
 ## What's new in 1.6
