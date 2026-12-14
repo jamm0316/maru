@@ -66,9 +66,11 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
   assert.ok(pre.includes("kidAsks: (parentId) => ipcRenderer.invoke('kidask:list'") && pre.includes("kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx))"));
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   assert.ok(html.includes('id="read-kidq"') && html.indexOf('renderer-kids.js') > html.indexOf('renderer-read.js'));
+  const body = html.slice(html.indexOf('id="read-body"'), html.indexOf('class="read-input-wrap"'));
+  assert.ok(body.indexOf('id="read-kidq"') > body.indexOf('id="read-ask"'), '하위 세션 질문은 입력창 위 띠가 아니라 대화 맨 아래, 마루의 질문 카드 다음에 있다(사용자 요청 2026-12-14)');
   const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
   assert.ok(!/innerHTML/.test(rk), 'textContent 로만 그린다');
-  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.head', 'read.kidq.go', 'read.kidq.fold', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
+  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.title', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
@@ -90,6 +92,14 @@ t('child R23 연결: 하위가 아닌 작업 공간에서 세션 간 글은 하�
   assert.ok(body.indexOf('readCurIsKid()') < body.indexOf("const wrap = el('div', 'read-item q')"), '말풍선을 만들기 전에 가른다');
   assert.ok(/function readCurIsKid\(\) \{ const cur = \[\.\.\.wsList, \.\.\.doneList\]\.find\(\(x\) => x && x\.id === readCurId\); return !!\(cur && cur\.parentId\); \}/.test(kd), '완료한 하위 세션도 하위로 본다');
   assert.ok(/function kidNoteEl\(it, pre\) \{[^\n]*\n\s*const n = pre \|\| Lib\.talkIdleNote/.test(kd));
+});
+t('child R21 카드: 작업 공간을 옮기면 이전 카드를 바로 치우고, 보내는 중인 단추는 다시 그려도 꺼 둔다(소스 점검)', () => {
+  const core = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-core.js'), 'utf8');
+  const kd = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
+  assert.ok(/function readReset\(\) \{[^\n]*if \(typeof kidAskClear === 'function'\) kidAskClear\(\); \}/.test(core));
+  assert.ok(/function kidAskClear\(\) \{ kidAskSeq\+\+; kidAskList = \[\];[^\n]*box\.hidden = true;/.test(kd));
+  assert.ok(kd.includes("b.disabled = kidAskBusy.has(it.id);") && kd.includes('const near = !readEl.hidden && readNearBottom();'));
+  assert.ok(!/kidAskOpen/.test(kd), '접는 띠는 없다');
 });
 t('reportPlainText: 보고 창은 화면 블록 원문 대신 읽을 수 있는 줄을 보인다', () => {
   const src = '끝냈어요.\n\n```maru-surface\ntitle: 커밋했어요\nstat: 시험 | 218 | 실패 0 | up\ncheck: no | 슬랙 본문 | 시험 없음\nwarn: 푸시 안 함 | 확인 뒤\nsection: 근거 | closed\nkv: 브랜치 | feature/x\nchoice: 어떻게 할까요?\n- push 해 줘\n- 그대로 둬\n```';
