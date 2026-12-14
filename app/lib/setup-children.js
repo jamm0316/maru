@@ -123,6 +123,18 @@ function listProposals(kind, base, uid) {
   return out;
 }
 
+// 같은 이름으로 설치된 스킬과 비교: 'none'(설치된 것 없음) | 'same'(SKILL.md 바이트가 같다: 알릴 것이 없다) | 'diff'(고친 줄이 있는 수정안).
+// 설치된 쪽이 링크·일반 파일이 아님·너무 큼이면 비교하지 않고 'diff'(알리는 쪽으로 둔다). reflect.sh 의 cmp -s 와 같은 기준(바이트 그대로)
+const SKILL_COMPARE_MAX = 102400;
+function skillInstalledState(propDir, installedDir) {
+  const fs = require('fs'); const path = require('path');
+  let st; try { st = fs.lstatSync(installedDir); } catch { return 'none'; }
+  if (!st.isDirectory() && !st.isSymbolicLink()) return 'none';
+  const read = (f) => { try { const s = fs.lstatSync(f); return s.isFile() && s.size <= SKILL_COMPARE_MAX ? fs.readFileSync(f) : null; } catch { return null; } };
+  const a = read(path.join(propDir, 'SKILL.md')); const b = read(path.join(installedDir, 'SKILL.md'));
+  return a && b && a.equals(b) ? 'same' : 'diff';
+}
+
 // 상세 보기(읽기 전용): 스쿼드는 squad.md·lead.md·팀원 파일(+같은 이름의 .note.txt), 스킬은 SKILL.md 와 파일 목록.
 // -> { sections: [{ name, text, truncated, limit? }], files: [{ name, size }], skipped }  (이름·본문 모두 정리한 문자열)
 function proposalDetail(kind, base, slug, uid) {
@@ -192,8 +204,8 @@ function parseSquadCheck(text, expectSlug) {
   }
   const warns = strs(o.warns); const risks = strs(o.risks);
   const name = squadText(typeof o.name === 'string' ? o.name : null, SQUAD_NAME_MAX, 1); const description = squadText(typeof o.description === 'string' ? o.description : null, SQUAD_DESC_MAX, 0);
-  if (!warns || !risks || name === null || description === null || typeof o.existsPersonal !== 'boolean' || typeof o.existsBuiltin !== 'boolean') return null;
-  return { ok: true, slug: expectSlug, name, description, lead: { model: o.lead.model, tools: tools(o.lead.tools) }, members, warns, risks, existsPersonal: o.existsPersonal, existsBuiltin: o.existsBuiltin, digest: o.digest };
+  if (!warns || !risks || name === null || description === null || typeof o.existsPersonal !== 'boolean' || typeof o.existsBuiltin !== 'boolean' || (o.existsName !== undefined && typeof o.existsName !== 'boolean')) return null;
+  return { ok: true, slug: expectSlug, name, description, lead: { model: o.lead.model, tools: tools(o.lead.tools) }, members, warns, risks, existsPersonal: o.existsPersonal, existsBuiltin: o.existsBuiltin, existsName: o.existsName === true, digest: o.digest };
 }
 // 확인 창에 보일 요약: 팀원 수(총괄 제외), 모델·도구의 중복 없는 목록, 총괄·팀원별 roster
 function summarizeSquadCheck(c) {
@@ -1521,7 +1533,7 @@ function reorderWs(items, id, beforeId) {
 
 const api = {
   INBOX_NOTIF_MAX, PROPOSAL_LIST_MAX, PROPOSAL_FILE_MAX, PROPOSAL_TOTAL_MAX, PROPOSAL_FILES_MAX, INBOX_SEEN_MAX_BYTES, validProposalSlug, cleanDisplay,
-  cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, skillRequestText, parseSquadCheck, summarizeSquadCheck,
+  cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, skillInstalledState, skillRequestText, parseSquadCheck, summarizeSquadCheck,
   fmtLogAt, validateInboxSeen, parseInboxSeen, readInboxSeenFile, saveInboxSeen, markUnseen, relativeAgo, newestAt, seenToStore, MANAGED_MARKER, SYNC_MARKER,
   FIRST_MEETING_TEXT, safeManifestPath, parseMarker, readMarker, readSyncing, cmpVersion, readPayloadVersion, scanPayload, homeStatus, cleanStaleTmp,
   syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, probeMemoryDir, defaultSetupState,

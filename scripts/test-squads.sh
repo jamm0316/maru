@@ -291,6 +291,18 @@ for i in 1 2 3 4 5 6 7 8 9; do mksquad "$R/p$i"; export_prop "$R/p$i" >/dev/null
 out=$(export_prop "$R/risk4"); rc=$?
 checkall "제안함 10개 상한" [ $rc -eq 1 ] '&&' has "$out" "가득" '&&' [ "$(ls "$T/props" | wc -l | tr -d ' ')" = 10 ]
 rm -rf "$T/props"
+# 이미 설치된 것과 겹치는 제안은 받지 않는다(앱은 덮어쓰지 않으므로 알려도 설치할 수 없다)
+rm -rf "$DATA/squads"; mksquad "$DATA/squads/mine" '내 팀'; mksquad "$R/mine" '새 이름'
+out=$(export_prop "$R/mine"); rc=$?; checkall "propose: 같은 slug 의 개인 스쿼드가 있으면 거부" [ $rc -eq 1 ] '&&' has "$out" "이미 설치" '&&' [ ! -e "$T/props/mine" ]
+mksquad "$B/bteam" '내장 팀'; mksquad "$R/bteam" '다른 이름'
+out=$(export_prop "$R/bteam"); rc=$?; checkall "propose: 같은 slug 의 내장 스쿼드가 있으면 거부" [ $rc -eq 1 ] '&&' has "$out" "내장" '&&' [ ! -e "$T/props/bteam" ]
+mksquad "$R/other1" ' 내 팀 '
+out=$(export_prop "$R/other1"); rc=$?; checkall "propose: slug 가 달라도 이름이 같으면 거부" [ $rc -eq 1 ] '&&' has "$out" "같은 이름" '&&' [ ! -e "$T/props/other1" ]
+check "check --json: 이름이 같으면 existsName true" [ "$(SQ check --json "$R/other1" | jget 'print(d["existsName"], d["existsPersonal"], d["existsBuiltin"])')" = "True False False" ]
+mksquad "$R/fresh" '처음 보는 팀'
+out=$(export_prop "$R/fresh"); rc=$?; checkall "propose: 겹치지 않으면 저장" [ $rc -eq 0 ] '&&' [ -d "$T/props/fresh" ]
+check "check --json: 겹치지 않으면 existsName false" [ "$(SQ check --json "$R/fresh" | jget 'print(d["existsName"])')" = False ]
+rm -rf "$T/props" "$DATA/squads" "$B/bteam" "$R/mine" "$R/bteam" "$R/other1" "$R/fresh"
 
 echo "== maru-claude.sh"
 rm -rf "$DATA/squads"

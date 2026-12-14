@@ -263,6 +263,8 @@ def check(folder):
         return {"ok": False, "id": fid, "errors": [{"code": "folder", "msg": T("폴더가 없거나 링크임", "folder missing or a link")}]}
     if not ID_RE.match(fid) or len(fid) > ID_MAX:
         errs.append(("id", T("폴더 이름은 u- 로 시작하는 id", "folder name must be an id starting with u-")))
+    elif os.path.lexists(os.path.join(data_dir(), "widgets", fid)):   # 앱은 설치된 위젯을 덮어쓰지 않는다: 승인함에 올려도 설치할 수 없으니 여기서 막는다
+        errs.append(("installed", T("같은 id 의 위젯이 이미 설치돼 있음(다른 id 로 만든다)", "a widget with this id is already installed (use another id)")))
     names = sorted(os.listdir(folder))
     if names != sorted(FILES):
         errs.append(("files", T("파일은 widget.json 과 index.html 둘뿐이어야 함(있는 것: ", "only widget.json and index.html are allowed (found: ") + ", ".join(names[:8]) + ")"))
@@ -360,6 +362,9 @@ def main(argv):
         src = os.path.join(examples_dir(), rest[1])
         r = check(src)
         if not r["ok"]:
+            if "installed" in {e["code"] for e in r["errors"]}:
+                print(T("이미 설치된 위젯이라 제안하지 않음: ", "already installed, not proposed: ") + rest[1], file=sys.stderr)
+                return 1
             print(T("예시 꾸러미가 검사를 통과하지 못함", "the example package failed the check"), file=sys.stderr)
             return 1
         dst = os.path.join(proposals_dir(), rest[1])

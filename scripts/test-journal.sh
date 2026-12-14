@@ -709,7 +709,16 @@ PREVF=$(ls "$SP/.superseded"/with-checks-*.md 2>/dev/null | head -1)
 checkall "대기 제안을 대체하면 앞선 SKILL.md 를 .superseded 에 보관" [ "$rc" -eq 0 ] '&&' [ -n "$PREVF" ] '&&' grep -q '^## 완료 확인$' "$PREVF" '&&' grep -q '^바뀐 절차$' "$SP/with-checks/SKILL.md"
 checkall "PROPOSAL.md 에 대체 안내와 보관 위치, 덮어쓰기 안내" grep -q '앞선 제안을 이 제안이 대체했다.*\.superseded/with-checks-' "$SP/with-checks/PROPOSAL.md" '&&' grep -q '^- 기존 스킬을 덮어쓰는 수정안이다' "$SP/with-checks/PROPOSAL.md" '&&' grep -q '^- 상태: 미검토' "$SP/with-checks/PROPOSAL.md"
 check "코드 펜스 안·4칸 들여쓴 제목은 없음" grep -q '^- 완료 확인 절: 없음$' "$SP/fence-checks/PROPOSAL.md"
-rm -rf "$SP" "$FAKE_HOME/.claude/skills/with-checks"
+# 설치된 스킬과 똑같은 제안은 알릴 것이 없어 제안함에 두지 않는다. 한 줄이라도 다르면 수정안으로 둔다.
+mkdir -p "$SKS/same-skill" "$SKS/diff-skill" "$FAKE_HOME/.claude/skills/same-skill" "$FAKE_HOME/.claude/skills/diff-skill"
+printf '%s\n' '---' 'name: same-skill' 'description: d' '---' '그대로' | tee "$SKS/same-skill/SKILL.md" > "$FAKE_HOME/.claude/skills/same-skill/SKILL.md"
+printf '%s\n' '---' 'name: diff-skill' 'description: d' '---' '예전 절차' > "$FAKE_HOME/.claude/skills/diff-skill/SKILL.md"
+printf '%s\n' '---' 'name: diff-skill' 'description: d' '---' '고친 절차' > "$SKS/diff-skill/SKILL.md"
+SID=$(mk_session 93)
+out=$(reflect_run FAKE_SKILLS="$SKS"); rc=$?
+checkall "설치된 스킬과 같은 제안은 두지 않음(로그에 까닭)" [ "$rc" -eq 0 ] '&&' [ ! -e "$SP/same-skill" ] '&&' grep -q "스킬 제안 'same-skill' 거부(설치된 스킬과 같음)" "$DATA/logs/reflect.log"
+checkall "내용이 다르면 수정안으로 둠" [ -f "$SP/diff-skill/SKILL.md" ] '&&' grep -q '^- 기존 스킬을 덮어쓰는 수정안이다' "$SP/diff-skill/PROPOSAL.md"
+rm -rf "$SP" "$FAKE_HOME/.claude/skills/with-checks" "$FAKE_HOME/.claude/skills/same-skill" "$FAKE_HOME/.claude/skills/diff-skill"
 
 echo "== digest.py: 슬래시 명령 이름만 남김"
 DGJ=$T/dgcmd.jsonl

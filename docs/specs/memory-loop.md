@@ -8,7 +8,7 @@
 - R4. dream 은 모델이 `diary/` 만 건드렸을 때 `diary/` 만 되돌리고 나머지 변경은 둔다.
 - R5. 모델은 `journal/` 과 `diary/` 에 직접 쓰지 못한다. 모델은 임시 폴더의 `journal.txt`, `diary/<날짜>.txt` 를 쓰고, 셸(`apply_journal`, `apply_diary`)이 검증해 설치한다.
 - R6. 일지 줄은 정확히 4칸 `kind|중요도|태그|문장` 이다. 한 번에 8줄까지, 문장은 160자 이하다. 비밀값처럼 보이는 줄과 중복 줄은 버린다.
-- R7. 스킬 제안은 `data/skill-proposals/<이름>/` 에만 쌓는다. 이름은 `^[a-z0-9][a-z0-9-]{0,40}$`(`synced`, `recall` 제외), `SKILL.md` 는 일반 파일 100KB 이하다. 자동 설치는 없다.
+- R7. 스킬 제안은 `data/skill-proposals/<이름>/` 에만 쌓는다. 이름은 `^[a-z0-9][a-z0-9-]{0,40}$`(`synced`, `recall` 제외), `SKILL.md` 는 일반 파일 100KB 이하다. 자동 설치는 없다. 같은 이름의 설치된 스킬과 `SKILL.md` 바이트가 같은 제안은 제안함에 두지 않는다(`reflect.sh`, `cmp -s`). 내용이 다르면 수정안으로 두고, 앱 승인함은 「설치된 스킬의 수정안」 표시를 붙인다. 이미 제안함에 있는 같은 내용의 제안은 앱이 올리지 않고 `data/skill-proposals-trash/` 로 옮긴다.
 - R8. 스쿼드 제안은 한 실행에 1개, 제안함 전체 10개까지다. 검증은 `squads.py propose` 가 한다.
 - R9. 회고는 잠금 `state/lock.d` 를 쥔 쪽 하나만 돈다. dream 은 `state/dream.lock.d` 를 쥐고, 기억을 쓸 때 같은 `lock.d` 를 쥔다.
 - R10. 모델을 부르기 전에 건너뛰는 조건은 셋이다: 새 사용자 턴 부족, 사용량 게이트 닫힘, 기억 폴더 사전 검증 실패.

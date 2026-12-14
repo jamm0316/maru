@@ -1140,6 +1140,7 @@
       meta.append(el('span', cls, T(inboxStateKey(a.state))));
       if (a.builtin) meta.append(el('span', 'risk', T('inbox.builtin')));
     } else if (a.kind === 'widget') meta.append(el('span', a.state === 'ok' ? '' : 'bad', T(inboxStateKey(a.state)))); else if (a.name !== a.slug) meta.append(el('span', '', a.slug));
+    if (a.kind === 'skill' && a.revision) meta.append(el('span', '', T('inbox.revision'))); // 같은 이름의 스킬이 이미 설치돼 있고 내용이 다르다(같으면 main 이 올리지 않는다)
     row.append(meta);
     const acts = el('div', 'apv-acts');
     const btn = (k, cls, fn, disabled) => {

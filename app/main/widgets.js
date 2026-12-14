@@ -94,6 +94,7 @@ async function refreshWidgets() {
   if (JSON.stringify(installedView()) !== was) WS.sendToRenderer('widgets:changed');
   const ids = idDirs(proposalsDir()); const next = [];
   for (const id of ids) {
+    if ((() => { try { fs.lstatSync(path.join(installedDir(), id)); return true; } catch { return false; } })()) continue; // 같은 id 의 폴더가 이미 설치 자리에 있으면 승인함에 올리지 않는다(앱은 덮어쓰지 않아 설치할 수 없다)
     const dir = path.join(proposalsDir(), id); const sig = sigOf(dir);
     let e = checks.get(id);
     if (!e || e.sig !== sig) { e = { sig, c: await checkProposal(id) }; checks.set(id, e); }
