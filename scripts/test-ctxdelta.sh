@@ -279,6 +279,17 @@ for spec in "UserPromptSubmit:" "SessionStart:resume"; do
   mt=${spec#*:}
   "$REAL_PY" -I "$CFGPY" hook-add --settings "$SJ" --event "${spec%%:*}" ${mt:+--matcher "$mt"} --command "bash \"$REPO/scripts/context-delta.sh\"" --backup-dir "$IT/data" >/dev/null 2>&1
 done
+echo "== 하위 세션 일 목록 규칙(child R30)"
+out=$(ev UserPromptSubmit $SID "일해" MARU_PARENT_WS=parent0001 MARU_WS=child00001)
+check "하위 세션에는 매 턴 일 목록 표지 규칙이 붙는다" has "$out" "<!-- maru-tasks:"
+check "확실하지 않으면 open" has "$out" "확실하지 않으면 open"
+out=$(ev UserPromptSubmit $SID "일해" MARU_PARENT_WS=parent0001 MARU_WS=child00001 MARU_LANG=en)
+check "영어 사용자에게는 영어 규칙" has "$out" "If unsure, it is open"
+check "부모 id 가 없으면(마루·보통 세션) 붙지 않는다" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit $SID "일해" MARU_WS=child00001)"
+check "부모와 자기 id 가 같으면 붙지 않는다" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit $SID "일해" MARU_PARENT_WS=child00001 MARU_WS=child00001)"
+check "id 형식이 틀리면 붙지 않는다" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit $SID "일해" "MARU_PARENT_WS=pa;rent" MARU_WS=child00001)"
+check "회고 실행(AGENT_REFLECTING)에는 붙지 않는다" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit $SID "일해" MARU_PARENT_WS=parent0001 MARU_WS=child00001 AGENT_REFLECTING=1)"
+
 check "hook-add 로 두 이벤트에 등록됨" sh -c '[ "$(grep -c "context-delta.sh" "$1")" -ge 2 ] && grep -q "\"resume\"" "$1" && grep -q UserPromptSubmit "$1"' _ "$SJ"
 check "install.sh 가 같은 훅 두 개를 등록하는 줄을 가짐" sh -c 'grep -q "UserPromptSubmit:\" \"SessionStart:resume\"" "$1" && grep -q "context-delta.sh" "$1"' _ "$REPO/install.sh"
 check "uninstall.sh 가 context-delta 훅을 제거하는 줄을 가짐" sh -c 'grep -q "UserPromptSubmit:context-delta.sh" "$1"' _ "$REPO/uninstall.sh"

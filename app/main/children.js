@@ -323,6 +323,7 @@ async function autoDoneSweep() {
   autoDoneBusy = true;
   try {
     const kids = wsOrder().filter((w) => w.parentId && w.done !== true && !w.fx && w.term);
+    for (const id of [...doneJudged.keys()]) if (!kids.some((w) => w.id === id)) doneJudged.delete(id); // 완료·닫힌 세션의 판정 기억은 버린다
     const byParent = new Map(); const uid = process.getuid(); const now = Date.now(); const asked = kidAskedList();
     for (const w of kids) {
       if (!byParent.has(w.parentId)) {
@@ -332,11 +333,45 @@ async function autoDoneSweep() {
       }
       const r = byParent.get(w.parentId).get(w.id); if (!r || wsOf(w.id) !== w) continue;
       const ask = !!r.surf && !asked.includes(r.name) && !!L.kidAskOf(r.surf);
-      if (!L.autoDoneDue({ on: S.approved.autoDone !== false, w, state: ST.wsState(w), report: r, ask, active: S.activeId === w.id, nowMs: Date.now() })) continue;
+      const cOf = (judge) => ({ on: S.approved.autoDone !== false, w, state: ST.wsState(w), report: r, ask, active: S.activeId === w.id, nowMs: Date.now(), judge });
+      if (!L.autoDoneQuiet(cOf(null))) continue;
+      const judge = Array.isArray(r.tasks) ? null : await judgeDone(w, r); // 보고에 일 목록이 없으면 대화를 모델이 읽고 판정한다(R30, 보고 한 건에 한 번)
+      if (wsOf(w.id) !== w || !L.autoDoneDue(cOf(judge))) continue; // 판정을 기다리는 사이 바뀐 상태로 다시 본다
       const d = await markDone(w.id, { inAt: Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) });
       if (d.ok) { w.autoDone = true; childLog('done', 'auto', w.id); const par = wsOf(w.parentId); if (par) setChildNote(par, { kind: 'auto-done', title: w.title }); }
     }
   } catch { /* 다음 번에 */ } finally { autoDoneBusy = false; }
+}
+
+// 목록 없는 보고의 완료 판정(child R30): 하위 세션 대화 기록 꼬리(없으면 보고 글)를 작은 모델에 주고 일 목록을 받는다.
+// 보고 한 건(같은 at)에 한 번만 돌린다. 실패·시간 초과·모양 틀림은 null(완료하지 않는다)로 기억한다
+const DONE_JUDGE_TIMEOUT_MS = 90 * 1000;
+const doneJudged = new Map(); // 작업 공간 id -> { at, tasks }
+async function judgeDone(w, r) {
+  const c = doneJudged.get(w.id); if (c && c.at === r.at) return c.tasks;
+  doneJudged.set(w.id, { at: r.at, tasks: null });
+  if (TEST_UI || !ROOT) return null;
+  const bin = await SYS.resolveClaude(); if (!bin) return null;
+  const f = ST.talkFileOf(ST.talkSid(w, true)); const t = f ? L.readRegular(f, L.DONE_JUDGE_TALK_BYTES, true) : null;
+  const prompt = L.doneJudgePrompt({ talkText: t && t.text, reportText: r.text, lang: WS.curLang() });
+  const out = await new Promise((resolve) => {
+    let buf = ''; let child = null; let done = false;
+    const fin = (ok) => { if (done) return; done = true; clearTimeout(timer); try { child && child.exitCode === null && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ } resolve(ok ? buf : null); };
+    const timer = setTimeout(() => fin(false), DONE_JUDGE_TIMEOUT_MS);
+    try {
+      const work = path.join(os.homedir(), '.maru-work'); fs.mkdirSync(work, { recursive: true, mode: 0o700 }); // 저장소 밖 빈 폴더: 어느 CLAUDE.md 도 싣지 않는다
+      child = require('child_process').spawn(bin, ['-p', '--model', 'haiku', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+        { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
+      child.stdout.on('data', (d) => { if (buf.length < 16384) buf += d.toString('utf8'); });
+      child.on('error', () => fin(false)); child.on('close', (code) => fin(code === 0));
+      child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
+      child.stdin.end(prompt);
+    } catch { fin(false); }
+  });
+  const tasks = L.parseDoneJudge(out);
+  const cur = doneJudged.get(w.id); if (cur && cur.at === r.at) cur.tasks = tasks;
+  childLog('judge', tasks ? (L.tasksAllDone(tasks) ? 'done' : 'open') : 'fail', w.id);
+  return tasks;
 }
 
 // ---- 완료: 하위 세션의 pty 를 끊고 띠 아래 「완료」 묶음으로 옮긴다. 원래 대화(claudeSid)는 남겨 다시 열면 이어 연다 ----

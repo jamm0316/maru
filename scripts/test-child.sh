@@ -612,6 +612,15 @@ check "text 블록으로 된 사용자 입력도 경계로 인식" [ "$(tick_tex
 reset_rp; mk_tr "$PROJ/-fake/f.jsonl" stale
 tick "$(jq -nc --arg tp "$PROJ/-fake/f.jsonl" '{hook_event_name:"Stop",transcript_path:$tp,last_assistant_message:"훅이 직접 준 최종 메시지 sk-abcdefghijklmnop"}')" "${CENV[@]}" >/dev/null
 checkall "훅 JSON 의 last_assistant_message 가 있으면 transcript 보다 우선(비밀값은 가림)" [ "$(jget "$RP/$(latest)" 'd["text"][:14]')" = "훅이 직접 준 최종 메시지" ] '&&' hasnt "$(jget "$RP/$(latest)" 'd["text"]')" "sk-abc"
+# child R30: 일 목록 표지 줄은 보고 글에서 떼고 tasks 로 담는다(마지막 표지만, 모양이 틀리면 목록 없음)
+reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"고쳤어요.\n<!-- maru-tasks: [{\"task\":\"옛 목록\",\"state\":\"done\"}] -->\n\n<!-- maru-tasks: [{\"task\":\"posicube 설정\",\"state\":\"done\"},{\"task\":\"Azure 발송 시험 sk-abcdefghijklmnop\",\"state\":\"open\",\"note\":\"상대 확인 대기\"}] -->"}')" "${CENV[@]}" >/dev/null
+checkall "일 목록: 마지막 줄의 표지만 tasks 로, 그 줄만 뗀다, 비밀값은 가린다(R30)" [ "$(jget "$RP/$(latest)" 'd["text"].count("maru-tasks")')" = 1 ] '&&' [ "$(jget "$RP/$(latest)" '",".join(t["state"] for t in d["tasks"])')" = "done,open" ] '&&' [ "$(jget "$RP/$(latest)" 'd["tasks"][1]["note"]')" = "상대 확인 대기" ] '&&' hasnt "$(jget "$RP/$(latest)" 'd["tasks"][1]["task"]')" "sk-abc"
+reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"끝\n<!-- maru-tasks: [{\"task\":\"a\",\"state\":\"maybe\"}] -->"}')" "${CENV[@]}" >/dev/null
+checkall "일 목록: 모양이 틀리면 tasks 없이 보고만, 표지 줄은 뗀다(R30)" [ "$(jget "$RP/$(latest)" 'd["text"]')" = "끝" ] '&&' [ "$(jget "$RP/$(latest)" '"tasks" in d')" = False ]
+reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"표지 없는 답"}')" "${CENV[@]}" >/dev/null
+check "일 목록: 표지가 없으면 tasks 없음(R30)" [ "$(jget "$RP/$(latest)" '"tasks" in d')" = False ]
+reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"옮겨 적은 예시\n<!-- maru-tasks: [{\"task\":\"a\",\"state\":\"done\"}] -->\n그 뒤의 글"}')" "${CENV[@]}" >/dev/null
+check "일 목록: 마지막 줄이 아닌 표지는 쓰지 않는다(R30)" [ "$(jget "$RP/$(latest)" '"tasks" in d')" = False ]
 reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:""}')" "${CENV[@]}" >/dev/null
 checkall "빈 text 보고도 유효(턴 종료 신호, bg=0)" [ "$(count)" = 1 ] '&&' [ "$(jget "$RP/$(latest)" 'd["text"]')" = "" ] '&&' [ "$(jget "$RP/$(latest)" 'd["bg"]')" = 0 ]
 # C6: 보고·요청의 data 는 MARU_DATA 가 아니라 스크립트 기준(…/scripts/../data)

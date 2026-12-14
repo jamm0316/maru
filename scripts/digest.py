@@ -31,6 +31,7 @@ MATCH_MS = 10 * 60 * 1000   # 반응의 답 시각과 대화 기록의 답 시�
 FB_MAX = 2 * 1024 * 1024
 CLIP = 2000
 MARU_REACT = re.compile(r"^[ \t]*<!--\s*maru-react:[^>\n]{0,40}-->[ \t]*\n?", re.M)
+MARU_TASKS = re.compile(r"^[ \t]*<!--[ \t]*maru-tasks:.*-->[ \t]*\n?", re.M)   # 하위 세션의 일 목록 표지(child R30)
 CMD_NAME = re.compile(r"<command-name>([^<>\n]{1,80})</command-name>")
 SKILL_NAME = re.compile(r"^/?[a-z0-9][a-z0-9:_-]{0,60}$")
 lines, cwd, turns, total = [], "", 0, 0
@@ -128,7 +129,7 @@ with open(src, encoding="utf-8", errors="replace") as f:
                     lines.append(f"[사용자] {clip(txt)}")
                 else:
                     # 마루가 사용자 말풍선에 다는 반응 표지(읽기 화면 R42)는 화면용이라 회고에 넘기지 않는다(사용자 반응과 섞이지 않게)
-                    txt = MARU_REACT.sub("", txt)
+                    txt = MARU_TASKS.sub("", MARU_REACT.sub("", txt))
                     if not txt.strip(): continue
                     lines.append(f"[어시스턴트] {clip(txt)}")
                     turn_last[turn_no] = len(lines) - 1
