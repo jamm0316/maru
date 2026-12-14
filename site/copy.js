@@ -52,7 +52,7 @@ window.MARU_COPY = {
     "s2.doc.b": "Goals, decisions, open questions and current state live in one document that Maru and every project session read, so they work from the same facts. It is a plain Markdown file, so you can read and edit it too.",
 
     "s3.a.t": "You talk to one. It handles the rest.",
-    "s3.a.b": "Give Maru the job. With your go-ahead, it opens a session for the project under itself. The session does the work and reports back, and Maru answers you as one — with a single question when a judgment call is yours. The built-in squads are Dev, Research, Plan and Design.",
+    "s3.a.b": "Give Maru the job. It opens a session for the project under itself. The session does the work and reports back, and Maru answers you as one — with a single question when a judgment call is yours. The built-in squads are Dev, Research, Plan and Design.",
     "s3.a.pill": "Report 1",
     "s3.a.child": "Release v0.3",
     "s3.a.st": "turn ended",
@@ -113,7 +113,7 @@ window.MARU_COPY = {
     "faq.q6": "What if it proposes something I do not want?",
     "faq.a6": "Dismiss it. Nothing is installed unless you approve.",
     "faq.q7": "Does Maru start agents on its own?",
-    "faq.a7": "No. Each time, it shows what it wants to hand over, and the session opens only when you click Open.",
+    "faq.a7": "Sub-sessions, yes, by default. Maru opens them and picks the squad without asking. The Maru folder always asks first, and in settings you can bring the confirmation window back for every folder or only for new ones.",
     "faq.q8": "Why did you build it?",
     "faq.a8": "I opened a new session one afternoon and it had no idea what I had done that morning. So I read about how people remember — what stays in mind for a moment, what lasts a day, what lasts for years, and what sleep does to all of it. It is the tool I wanted: one that lets me move fast and still know where everything is.",
 
@@ -171,7 +171,7 @@ window.MARU_COPY = {
     "s2.doc.b": "목표, 결정, 아직 정하지 않은 것, 현재 상태가 한 문서에 담기고, 마루와 모든 프로젝트 세션이 그 문서를 읽습니다. 그래서 모두 같은 사실을 바탕으로 일합니다. 일반 Markdown 파일이라 직접 읽고 고칠 수도 있습니다.",
 
     "s3.a.t": "한 명과만 이야기하면 됩니다. 나머지는 마루가 맡습니다.",
-    "s3.a.b": "마루에게 일을 맡기세요. 승인하면 마루 아래에 그 프로젝트의 세션이 열리고, 일을 마친 세션은 보고를 올립니다. 마루는 그 결과를 하나로 정리해 답하고, 판단이 필요한 부분만 물어봅니다. 내장 스쿼드는 개발, 조사, 기획, 디자인 넷입니다.",
+    "s3.a.b": "마루에게 일을 맡기세요. 마루 아래에 그 프로젝트의 세션이 열리고, 일을 마친 세션은 보고를 올립니다. 마루는 그 결과를 하나로 정리해 답하고, 판단이 필요한 부분만 물어봅니다. 내장 스쿼드는 개발, 조사, 기획, 디자인 넷입니다.",
     "s3.a.pill": "보고 1",
     "s3.a.child": "릴리스 v0.3",
     "s3.a.st": "턴 끝남",
@@ -232,7 +232,7 @@ window.MARU_COPY = {
     "faq.q6": "원하지 않는 제안을 하면요?",
     "faq.a6": "닫으면 됩니다. 승인하지 않은 것은 설치되지 않습니다.",
     "faq.q7": "마루가 알아서 에이전트를 실행하나요?",
-    "faq.a7": "아니요. 매번 맡기려는 내용을 보여 주고, “열기”를 눌러야 세션이 열립니다.",
+    "faq.a7": "하위 세션은 기본으로 그렇습니다. 마루가 묻지 않고 세션을 열고 스쿼드도 고릅니다. 마루 폴더는 늘 먼저 묻고, 설정에서 모든 폴더나 처음 보는 폴더만 다시 확인하게 할 수 있습니다.",
     "faq.q8": "왜 만들었나요?",
     "faq.a8": "어느 날 오후 새 세션을 열었는데, 아침에 한 일을 전혀 모르고 있었습니다. 그래서 사람의 기억이 어떻게 작동하는지 찾아 읽었습니다. 빠르게 일하면서도 무엇이 어디 있는지 놓치지 않는 도구가 필요해서 만들었습니다.",
 
