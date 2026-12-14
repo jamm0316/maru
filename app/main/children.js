@@ -130,6 +130,7 @@ let seenMacs = []; // 최근에 받은 mac(재전송 방지)
 // @MX:REASON 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다
 async function handleChildRequest(item) {
   if (item.text === null) { refuseChild(item.reason || 'file', item.name, null); return; }
+  if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
   const keys = registryKeys();
   const d = L.decideChildRequest({
     name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(), requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), wsCount: wss.size, childCount: totalChildren,
@@ -167,6 +168,126 @@ async function handleChildRequest(item) {
   const w2 = launchChild(par, d.req, d.real, item.name, ans.squad);
   if (w2 && keyNow && stampNow) approveDir(keyNow, stampNow); // 「열기」를 누르고 실제로 열린 폴더만 더한다(취소·거부는 더하지 않는다). 값은 확인 창을 띄우기 전에 구한 것이라 그 사이 설정 파일이 바뀌었으면 다음에 다시 확인한다
 }
+// ---- 이어 지시(maru tell): 마루의 하위 세션 하나에 글을 보낸다. 새 세션을 열지 않는다 ----
+// 길(L.tellRoute): pty 가 없으면(멈춤·완료·앱을 다시 켬) 원래 대화(claudeSid)로 이어 열면서 전달 파일을 첫 입력으로 준다. 살아 있고 지금 보내도 되면 붙여넣기+Enter,
+// 일하는 중이면 끝날 때까지 기다렸다 보낸다(작업 공간마다 3건, 30분). 글은 고정 머리말(L.tellPromptText)을 붙여 마루가 보낸 지시임을 밝힌다
+let tellAccepted = []; // 받아들인 시각(단조 ms)
+let tellDay = []; // 받아들인 시각(벽시계 ms, 24시간)
+function tellTarget(id) { const w = wsOf(id); return w ? { parentId: w.parentId || null, unavailable: !!w.unavailable } : null; }
+// @MX:ANCHOR [child-tell-handle] 이어 지시를 받아 대상 세션에 전달한다(이어 열기·바로 보내기·대기)
+// @MX:SPEC docs/specs/child-sessions.md
+function handleTellRequest(item) {
+  const d = L.decideTellRequest({ name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(),
+    requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), target: tellTarget, accepted: tellAccepted, day: tellDay, seen: seenMacs });
+  if (!d.ok) { refuseChild(d.reason, item.name, d.parentId || null); return; }
+  seenMacs = L.rememberMac(seenMacs, d.mac, Date.now());
+  const mono = monoMs(); tellAccepted = [...tellAccepted.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-20);
+  tellDay = [...tellDay.filter((t) => Date.now() - t < 24 * 3600 * 1000), Date.now()].slice(-L.TELL_DAY_MAX);
+  const w = wsOf(d.req.to); const parent = wsOf(d.parentId);
+  if (!w || !parent) { refuseChild('tell-target', item.name, d.parentId); return; }
+  const text = L.tellPromptText(WS.curLang(), d.req.prompt);
+  if (w.done === true) { w.done = false; w.doneAt = null; } // 완료한 세션에 다시 맡긴다: 완료 묶음에서 작업 공간 목록으로 되돌린다
+  const r = tellDeliver(w, text);
+  childLog(r === 'refused' ? 'refused' : 'told', r, item.name);
+  if (r === 'full') { refuseChild('tell-full', item.name, d.parentId); return; }
+  if (r === 'refused') { refuseChild('tell-gone', item.name, d.parentId); return; }
+  setChildNote(parent, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title });
+  WS.wsChanged(true);
+}
+// -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'
+function tellDeliver(w, text) {
+  if (!w.term) {
+    if (!ST.claudeWrapper() || !WS.claudeFound()) return 'refused';
+    const file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
+    if (!file) return 'refused';
+    WS.dropPromptFile(w); // 이전에 남은 전달 파일이 있으면 치운다
+    w.childPromptFile = file; w.childBrief = null; w.expectClaude = true; w.exited = false; w.fromTodo = false;
+    if (L.validSessionUuid(w.claudeSid) && !L.validSessionUuid(w.pendingResume)) w.pendingResume = w.claudeSid; // 원래 대화로 잇는다(기록이 없으면 spawnPty 의 되돌림이 새 세션으로 한 번 시작한다)
+    if (!WS.spawnPty(w, w.cols || 100, w.rows || 30)) { WS.dropPromptFile(w); return 'refused'; }
+    return 'spawned';
+  }
+  const q = Array.isArray(w.tellQueue) ? w.tellQueue : [];
+  const route = L.tellRoute({ hasTerm: true, canSend: tellCanSend(w), draft: w.draft === true, queued: q.length });
+  if (route === 'send' && !q.length) return tellWrite(w, text) ? 'sent' : 'refused';
+  if (route === 'full') return 'full';
+  w.tellQueue = [...q, { text, at: Date.now() }];
+  return 'queued';
+}
+function tellCanSend(w) {
+  try { return !!w.term && w.claudeUp === true && L.readCanSend(READ.readCtxOf(w, Date.now())).ok === true; } catch { return false; }
+}
+function tellWrite(w, text) {
+  const data = '\x1b[200~' + text + '\x1b[201~\r';
+  try { TUI.write(w, data, 'tell'); } catch { return false; }
+  w.typedN = (w.typedN || 0) + 1; w.draft = L.draftStep(w.draft, data); w.readSendAt = Date.now();
+  return true;
+}
+// 기다리는 이어 지시를 보낸다(2초마다): 하나씩, 보낼 수 있을 때만. 30분이 지나면 버리고 마루에게 알린다
+function pumpTells() {
+  for (const w of wsOrder()) {
+    if (!Array.isArray(w.tellQueue) || !w.tellQueue.length) continue;
+    const now = Date.now();
+    const parent = wsOf(w.parentId);
+    if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다
+      const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
+      if (tellDeliver(w, head.text) === 'refused' && parent) setChildNote(parent, { kind: 'refused', reason: 'tell-gone' });
+      continue;
+    }
+    if (now - w.tellQueue[0].at > L.TELL_WAIT_MS) { w.tellQueue = w.tellQueue.slice(1); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); continue; }
+    if (!tellCanSend(w) || w.draft === true) continue;
+    const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
+    if (tellWrite(w, head.text) && parent) setChildNote(parent, { kind: 'told', title: w.title });
+  }
+}
+
+// ---- 완료: 하위 세션의 pty 를 끊고 띠 아래 「완료」 묶음으로 옮긴다. 원래 대화(claudeSid)는 남겨 다시 열면 이어 연다 ----
+// 마지막 보고 한 건을 요약으로 남긴다(보고 폴더는 20개만 남기므로). 읽은 보고(read/)와 아직 안 읽은 보고를 모두 본다
+async function lastReportOf(w) {
+  if (!ROOT || !w.parentId) return '';
+  const base = path.join(STATE_DIR(), 'reports', w.parentId); const uid = process.getuid(); let best = null;
+  for (const dir of [base, path.join(base, 'read')]) {
+    const list = await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: Date.now() });
+    for (const r of list) if (r.from === w.id && (!best || r.at > best.at)) best = r;
+  }
+  return best ? L.doneReportText(best.text) : '';
+}
+// @MX:ANCHOR [child-done] 완료로 옮기기: pty 를 끊고 대화 id·마지막 보고를 남긴다
+// @MX:SPEC docs/specs/child-sessions.md
+async function markDone(id) {
+  const w = wsOf(id);
+  if (!w || w.fx) return { ok: false, reason: 'invalid' };
+  if (!L.doneAllowed(w, ST.wsState(w))) return { ok: false, reason: w.done === true ? 'invalid' : 'busy' };
+  const rep = await lastReportOf(w);
+  if (wsOf(id) !== w) return { ok: false, reason: 'invalid' };
+  const sid = w.term ? OPEN.wsSessionUuid(w) : null; if (L.validSessionUuid(sid) && sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); } // 탭 안에서 /resume·/clear 했으면 마지막 세션으로
+  WS.killPty(w); w.exited = false; w.tellQueue = [];
+  w.done = true; w.doneAt = Date.now(); w.finalReport = rep;
+  w.pendingResume = L.validSessionUuid(w.claudeSid) ? w.claudeSid : null; // 다시 열면(행을 누르거나 이어 지시) 원래 대화로
+  if (S.activeId === id) { const p = wsOf(w.parentId); const rest = wsOrder().filter((x) => x.done !== true); S.activeId = p && p.done !== true ? p.id : rest.length ? rest[0].id : null; }
+  WS.wsChanged(true);
+  return { ok: true };
+}
+function unmarkDone(id, activate) {
+  const w = wsOf(id);
+  if (!w || w.done !== true) return { ok: false, reason: 'invalid' };
+  w.done = false; w.doneAt = null; // finalReport 는 남긴다(다음 완료 때 바뀐다)
+  if (activate) WS.activate(id);
+  WS.wsChanged(true);
+  return { ok: true };
+}
+// 30일이 지난 완료 세션은 「지난 대화」로 옮긴다(원래 대화 기록이 남아 있을 때만 그 목록에 들어간다)
+function sweepDone() {
+  let changed = false;
+  for (const w of wsOrder()) {
+    if (w.done !== true || !L.doneExpired(w, Date.now()) || w.term) continue;
+    OPEN.pastRemember(w); ST.removeTalkFile(w, ST.talkSid(w)); WS.dropPromptFile(w);
+    wss.delete(w.id); reportSum.delete(w.id); changed = true;
+  }
+  if (changed) WS.wsChanged(true);
+}
+ipcMain.handle('ws:done', (e, id) => (SYS.wsFrom(e, id) ? markDone(id) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('ws:undone', (e, id, activate) => (SYS.wsFrom(e, id) ? unmarkDone(id, activate === true) : { ok: false, reason: 'invalid' }));
+
 // 하위 세션을 만들고(마루 뒤에 들여써서) 시작한다. 래퍼를 쓸 수 있으면 프롬프트 파일(래퍼가 읽고 지운다), 아니면 입력줄에만 채우고 Enter 는 사용자가 누른다
 // by: 'user' = 사용자가 직접 연 것(열기 창). 맡길 내용이 비면 전달 파일을 만들지 않고 보통의 빈 세션으로 시작한다(마루의 요청은 늘 비어 있지 않다)
 // auto: 확인 창 없이 연 경우 { dir, team, missing, why } (알림 문구용)
@@ -342,8 +463,9 @@ function startChildChannel() {
   setInterval(() => { // 와처가 놓쳐도 2초 안에 본다(창이 있는 동안만)
     if (!S.win || S.win.isDestroyed()) return;
     if (!reqWatcher) watchRequests();
-    scanChildRequests(); refreshReports();
+    scanChildRequests(); refreshReports(); pumpTells();
   }, 2000).unref();
+  sweepDone(); setInterval(sweepDone, 3600 * 1000).unref();
 }
 
 // 다른 파일이 쓰는 상수

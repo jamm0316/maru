@@ -81,7 +81,7 @@
   let activeId = null; let stepReady = true; let foldBusy = false;
   let arrowEpoch = 0; // 클릭·끌어 놓기가 있으면 올린다: 추천 넣기·파일 놓기처럼 키 입력을 거치지 않고 입력란이 바뀔 수 있어, 그 뒤에는 화살표로 바꾸지 않는다
   for (const ev of ['mousedown', 'drop']) document.addEventListener(ev, () => { arrowEpoch++; }, true);
-  let wsList = [];
+  let wsList = []; let doneList = []; // doneList: 완료한 하위 세션(띠 아래 「완료」 묶음). wsList 에는 넣지 않는다
   // 터미널 색은 style.css 의 :root 변수에서 읽는다(색 값을 여기에 따로 두지 않는다)
   // @MX:ANCHOR [ui-css-var] :root 변수를 읽는 도우미
   // @MX:SPEC docs/specs/ui-theme.md

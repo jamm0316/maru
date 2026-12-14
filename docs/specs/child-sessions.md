@@ -16,6 +16,11 @@
 - R12. 하위 세션은 설계 문서를 세션 시작 컨텍스트로만 받는다. 폴더를 추가로 열어 주지 않는다(`--add-dir` 없음).
 - R13. 설계 문서의 `현재 상태`·`다음 할 일` 두 섹션만 회고가 고칠 수 있다. 나머지가 한 글자라도 다르면 전체를 거부한다.
 - R15. `maru decide <태그/슬러그>[,…] [--supersede <키>:D-<n>]` 는 표준입력의 한 줄(300자 이하, 비밀값·D-n 모양 없음)을 각 문서 `## 결정` 에 `- D-<n> (날짜): 문장 (함께: 다른 키 D-<m>)` 으로 붙인다. 번호는 코드가 그 문서의 최댓값+1 로 매기고(같은 번호가 두 줄 있어도 기존 줄은 고치지 않는다), 에이전트는 번호를 정하지 못한다. 먼저 모든 문서를 검증하고 하나라도 실패하면 아무것도 쓰지 않으며, 쓰다 실패하면 이미 쓴 문서를 되돌린다(잠금 `data/state/decide.lock.d`). 키가 거부되면(등록 안 됨, 닫힘, 문서 구조 깨짐) 거부된 키를 모두 밝히고, 아무 문서도 바꾸지 않았다는 것과 거부된 키를 뺀 다시 적기 명령을 오류 출력에 안내한다. 자동 재시도·보류함은 두지 않는다(잠금 경합·쓰기 실패가 실제로 나면 다시 본다). 하위 세션도 쓸 수 있고 권한 확인은 Claude Code 가 한다. 사용자가 대화에서 정한 문장만 넘긴다. `--supersede` 는 옛 줄을 하나로 정할 수 있고 아직 대체되지 않았을 때만 `(대체됨: D-<n>)` 을 붙인다.
+- R16. `maru tell <id>` 는 마루가 연 하위 세션 하나에만 표준입력의 글을 보낸다(요청 `v: 3`, 키는 `v`·`from`·`to`·`prompt`·`at`·`mac` 뿐). 대상의 `parentId` 가 요청자와 다르면 거부한다(`tell-target`). 새 세션을 열지 않는다. 글에는 마루가 보낸 이어 지시임을 밝히는 고정 머리말을 붙인다. 한도: 1분에 6건, 24시간에 60건, 작업 공간마다 대기 3건, 대기 30분.
+- R17. 전달 길: pty 가 없으면(멈춤·완료·앱 재시작) 원래 대화(`claudeSid`)를 `--resume` 으로 이어 열고 글을 첫 입력 파일로 준다(R10 과 같은 파일 규칙). 살아 있고 보내도 되면(Claude 가 입력을 기다리고 사용자 초안이 없음) 붙여넣기+Enter 로 보낸다. 일하는 중이면 끝날 때까지 기다렸다 보낸다. 하위 세션 입력줄에 Enter 를 누르는 것은 이 길뿐이며, 마루 입력줄에는 누르지 않는다(R14).
+- R18. 대상을 못 찾거나 후보가 둘 이상이면 마루는 보내지 않고 사용자에게 묻는다(지침 몫, `maru ws list` 가 후보를 보인다). `child.py tell` 은 `workspaces.json` 에서 그 id 가 이 마루의 하위 세션인지 먼저 본다.
+- R19. 「완료」는 하위 세션에만 있다. 일하는 중이거나 확인을 기다리면 못 한다. 완료하면 pty 를 끊고 `done`·`doneAt`·`claudeSid`·마지막 보고(`finalReport`, 2000자)를 남기며 띠 아래 「완료」 묶음(프로젝트 → 폴더 → 기타, 묶음마다 최신 5개)으로 옮긴다. 6초 안에 되돌릴 수 있다. 완료 줄을 누르거나 이어 지시를 받으면 다시 연다. 완료 30일 뒤에는 작업 공간에서 빼고 지난 대화로 넘긴다.
+- R20. 앱을 다시 켤 때 2일 넘게 쉰 세션을 새 대화로 시작하는 규칙(`decideRestore`)은 하위 세션에 적용하지 않는다.
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
 
 ## 흐름
@@ -29,6 +34,8 @@
 8. 하위 세션이 턴을 마칠 때마다 Stop 훅(`journal-tick.sh`)이 `child.py report-write` 로 마지막 어시스턴트 글을 `state/app/reports/<부모 작업 공간 id>/` 에 쓴다.
 9. 마루의 다음 입력 때 UserPromptSubmit 훅 `child-reports.sh` 가 `child.py reports-read` 를 불러 읽지 않은 보고를 블록으로 낸다. 읽은 보고는 `read/` 로 옮긴다.
 10. 사용자가 「+ 하위」로 직접 열 때는 `sub:prepare`, `sub:pick-folder`, `sub:open` 을 거친다. 폴더는 main 이 연 선택창의 결과이고, 렌더러는 한 번 쓰는 토큰만 받는다. 열기 창이 곧 확인이므로 확인 창이 없다. 「마루에게 알리기」를 켜면 마루 입력줄에 고정 한 줄(`subNoticeLine`)을 채운다. 못 채우면 목록에 「건너뜀」 표시만 남긴다.
+11. 이어 지시: 마루가 `maru ws list` 로 하위 세션 id 를 찾고 `maru tell <id> <<'EOF' 글 EOF` 를 실행한다. `child.py tell` 이 서명한 v3 요청을 같은 `requests/` 에 쓰고, 앱의 `handleChildRequest` 가 `isTellRequest` 로 갈라 `handleTellRequest` → `decideTellRequest` → `tellDeliver`(R17)로 보낸다. 대기 글은 2초마다 `pumpTells` 가 보낸다.
+12. 완료: 읽기 화면 머리의 「완료」나 작업 공간 오른쪽 메뉴가 `ws:done` 을 부른다(`markDone`). 되돌리기·다시 열기는 `ws:undone`. 한 시간마다 `sweepDone` 이 30일 지난 완료를 지난 대화로 넘긴다.
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -47,6 +54,11 @@
 | child-launch | app/main/children.js | `function launchChild(parent, req, real, name, squad, by, auto) {` | 작업 공간을 만들고 프롬프트를 전달한다 |
 | child-sub-open | app/main/children.js | `ipcMain.handle('sub:open', async (e, payload) => {` | 「+ 하위」 열기와 「마루에게 알리기」 |
 | child-dirs-ipc | app/main/inbox-setup.js | `ipcMain.handle('childdirs:list'` | 설정 화면의 폴더 목록·빼기·비우기 IPC |
+| child-tell | scripts/child.py | `def cmd_tell(data, args):` | 대상 확인 후 이어 지시 요청 파일 쓰기 |
+| child-tell-decide | app/lib/setup-children.js | `function decideTellRequest(c) {` | 이어 지시를 받을지 판정한다(순수) |
+| child-done-rules | app/lib/setup-children.js | `function doneAllowed(` | 완료 가능 여부, 30일 만료, 완료 묶음 |
+| child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
+| child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
 
 ### 조심할 곳 (@MX:WARN)
@@ -62,14 +74,17 @@
 - 앱 상태 폴더 `data/state/app/`(링크 거부, 모드 700): `requests/`(요청), `prompts/`(초기 프롬프트), `reports/<부모 작업 공간 id>/`(보고, `read/` 는 읽은 것). 예산 파일과 `child-approved.json` 은 앱 사용자 데이터 폴더(모드 600).
 - `child-approved.json`: `{ "version": 2, "auto": bool, "dirs": [{ real, dev, ino, cfg, at }], "noticed"?: true }`. `real` 은 NFC 실제 경로, `dev`·`ino` 는 숫자 문자열, `cfg` 는 `.claude/settings.json` 과 `settings.local.json` 내용의 sha256(또는 `unreadable`). 최대 200개, 넘으면 오래된 것부터 버린다. 파일이 없으면 auto 켜짐·빈 목록. 깨졌으면 auto 꺼짐·빈 목록이며 `.bak` 으로 옮긴다. version 1 은 목록을 버리고 auto 켜짐. 시험·개발 모드에서는 쓰지 않는다.
 - 「확인 없이 열림」 표시(`noAsk`)는 작업 공간 파일에 하위 세션 항목의 `noAsk: true` 로 저장된다. 사용자가 그 작업 공간을 활성화하거나, 닫기·정리로 다음 작업 공간이 활성이 되거나, 시작 때 처음 보이는 활성 작업 공간이면 지우고 저장한다. 앱 소유 파일은 시작 때 한 번 읽고, 읽기 전에는 쓰지 않는다.
+- 이어 지시 요청 필드(v3): `v`, `from`, `to`, `prompt`, `at`, `mac`. 서명 문자열은 `3`·from·to·at·sha256(prompt) 를 줄바꿈으로 잇는다.
+- 완료 필드: 하위 세션 항목에만 `done: true`, `doneAt`(ms), `finalReport`(4000자 이하로 저장, 읽을 때 2000자)를 `workspaces.json` 에 둔다.
 - 요청 필드: `v`(1|2), `from`, `cwd`, `title`, `prompt`, `at`, `mac`, 선택 `project`·`squad`. 다른 키는 거부한다.
 - 보고: 글 2000자, 파일 8KB, 폴더당 20개. 읽을 때 최신 5개(자식마다 최신 1개 먼저), 합계 6000자. `workspaces.json` 에서 이 작업 공간의 자식이 아닌 세션의 보고는 버린다.
 - 환경변수: `MARU_APP_SESSION`, `MARU_REQ_KEY`, `MARU_WS`, `MARU_PARENT_WS`, `MARU_PROJECT`, `MARU_CHILD_PROMPT_FILE`, `MARU_CHILD_SQUAD`. 앞의 둘은 마루 세션에, 뒤의 둘은 하위 세션에만 있다.
 - 설계 문서: `data/projects/<태그>/<슬러그>/design.md`, 이력은 `data/design-history.git`. `designdoc.py` 의 명령: `ensure`, `doc`, `docs`, `install`(0 설치, 10 변경 없음, 1 거부), `decide`(R15), `prompt-docs`, `commit`. 세션 시작 컨텍스트는 `session-context.sh` 가 만든다.
-- IPC: `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
+- IPC: `ws:done`, `ws:undone`(preload `markDone`·`unmarkDone`), `autochild:set`, `childdirs:list`, `childdirs:remove`, `childdirs:clear`, `child:forget-dir`, `child:answer`, `sub:prepare`, `sub:pick-folder`, `sub:open`, `reports:get`. 렌더러가 부르는 이름(`preload.js`)은 `setAutoChild`·`childDirs`·`removeChildDir`·`clearChildDirs`·`forgetChildDir`.
 
 ## 시험
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
+- `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지)·전달 길, 완료 묶음·만료, 저장 왕복, 2일 규칙 제외.
 - `app/tests/*.js`: 요청 판정, 서명, 건너뛰기 판정, 목록 파일, 폴더 값, 팀 적용, 「+ 하위」 순수 함수.
 - 시험이 못 보는 것: 실제 마루 요청에서 실제 `claude` 시작까지의 끝, 앱 재시작 뒤 목록 읽기, 설정 화면의 실제 모습, 「마루에게 알리기」의 실제 전달. 확인하지 못함.
 
@@ -77,6 +92,10 @@
 - 연 적 있는 폴더에서는 마루가 쓴 브리핑이 확인 없이 첫 입력이 된다. 마루가 외부 글에 속아 요청해도 코드는 막지 않는다. 막는 것은 마루의 지침(CLAUDE.md)뿐이다.
 - `cfg` 는 `.claude` 의 설정 파일 두 개만 본다. `CLAUDE.md`, `.mcp.json`, 사용자 홈의 설정, 하위 폴더의 설정이 바뀌어도 알지 못한다. 설정 파일이 가리키는 훅 스크립트의 본문, `.claude/agents`, `.mcp.json`, `CLAUDE.md` 가 바뀌어도 다시 확인하지 않는다.
 - 설정을 끄거나 폴더를 뺀 뒤에도 이미 지나간 열기는 되돌리지 못한다.
+- 이어 지시로 실제 `claude --resume <id> -- <글>` 이 이어지는지, 일하는 중 대기 글이 끝난 뒤 들어가는지는 맥에서 확인하지 못했다.
+- 30일 지난 완료는 기록 파일이 있을 때만 지난 대화에 남는다. 「요약만」 표시는 아직 없다. 완료 줄을 누르면 요약 화면 없이 바로 다시 연다.
+- `maru ws list` 는 열림·완료만 보이고 지금 일하는 중인지는 보이지 않는다.
+- 하위 세션이 끝났을 때 마루를 깨우는 일(자동 깨움)은 2차다. 지금은 마루의 다음 입력 때 보고가 들어간다.
 
 ## 이력
 docs/plans/surface-panel.md §30.

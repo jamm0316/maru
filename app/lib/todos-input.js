@@ -466,7 +466,7 @@ function workspacesToSave(items, activeId, withSid = true) {
   return { list: keep.map((x) => {
     const p = parentOf(x);
     return { cwd: x.cwd, title: x.title, ...(withSid && validSessionUuid(x.claudeSid) ? { claudeSid: x.claudeSid, claudeSidAt: x.claudeSidAt } : {}), ...(withSid && validSessionUuid(x.prevSid) ? { prevSid: x.prevSid } : {}),
-      ...(isProjectKey(x.project) ? { project: x.project } : {}), ...(typeof x.squad === 'string' && SQUAD_SLUG_RE.test(x.squad) && (x.origin === 'child' || p) ? { squad: x.squad } : {}), ...(x.origin === 'child' || p ? { origin: 'child' } : {}), ...(x.by === 'user' && (x.origin === 'child' || p) ? { by: 'user' } : {}), ...(x.noAsk === true && (x.origin === 'child' || p) ? { noAsk: true } : {}), ...(validBreed(x.breed) ? { breed: x.breed } : {}), ...(validWsId(x.id) ? { id: x.id } : {}), ...(p ? { parentId: p.id } : {}) };
+      ...(isProjectKey(x.project) ? { project: x.project } : {}), ...(typeof x.squad === 'string' && SQUAD_SLUG_RE.test(x.squad) && (x.origin === 'child' || p) ? { squad: x.squad } : {}), ...(x.origin === 'child' || p ? { origin: 'child' } : {}), ...((x.origin === 'child' || p) && x.done === true ? { done: true, ...(Number.isSafeInteger(x.doneAt) && x.doneAt > 1e11 ? { doneAt: x.doneAt } : {}), ...(typeof x.finalReport === 'string' && x.finalReport ? { finalReport: x.finalReport.slice(0, 4000) } : {}) } : {}), ...(x.by === 'user' && (x.origin === 'child' || p) ? { by: 'user' } : {}), ...(x.noAsk === true && (x.origin === 'child' || p) ? { noAsk: true } : {}), ...(validBreed(x.breed) ? { breed: x.breed } : {}), ...(validWsId(x.id) ? { id: x.id } : {}), ...(p ? { parentId: p.id } : {}) };
   }), active: a >= 0 ? a : 0 };
 }
 const WS_ID_RE = /^[0-9a-f]{16}$/;
@@ -537,7 +537,7 @@ function decideRestore(entries, ctx) {
     for (const sid of cands) {
       if (seen.has(sid)) { last = { action: 'fresh', prev: null, reason: 'duplicate' }; continue; }
       if (sid === e.claudeSid && Number.isFinite(e.claudeSidAt) && e.claudeSidAt > ctx.nowMs + RESTORE_ALIVE_SLACK_MS) { last = { action: 'fresh', prev: null, reason: 'future' }; continue; } // 시계가 되돌아갔다
-      const d = decideTodoOpen({ sid, cwd: e.cwd }, { projectsDir: ctx.projectsDir, nowMs: ctx.nowMs, uid: ctx.uid, force: false, workspaces: [], fs: ctx.fs });
+      const d = decideTodoOpen({ sid, cwd: e.cwd }, { projectsDir: ctx.projectsDir, nowMs: ctx.nowMs, uid: ctx.uid, force: e.origin === 'child', workspaces: [], fs: ctx.fs }); // 하위 세션은 2일이 지나도 원래 대화로 잇는다(pty 는 열 때·이어 지시가 올 때만 뜨므로 그때만 불러온다)
       if (d.action === 'resume') {
         if (Number.isFinite(ctx.aliveAtMs) && d.lastMs > ctx.aliveAtMs + RESTORE_ALIVE_SLACK_MS) return { action: 'fresh', prev: sid, note: 'moved', reason: 'moved' };
         seen.add(sid);

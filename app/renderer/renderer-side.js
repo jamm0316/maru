@@ -21,7 +21,7 @@
     const my = ++wsSeq;
     let r = null;
     try { r = await window.maru.getWorkspaces(); } catch (x) { r = null; }
-    if (!r || !Array.isArray(r.list) || my !== wsSeq) return; // 더 새 요청이 있으면 버린다
+    if (!r || !Array.isArray(r.list) || my !== wsSeq) return; doneList = r.list.filter((w) => w && w.done === true); r.list = r.list.filter((w) => !(w && w.done === true)); // 완료한 하위 세션은 작업 공간 목록·터미널에서 빼고 「완료」 묶음에만 그린다
     const prev = activeId;
     const ids = new Set(r.list.map((w) => w.id));
     readSnapPrune(ids);
@@ -45,7 +45,7 @@
     if (activeId !== readCurId) applyReadLayout(); // renderWs 가 일찍 끝나는 경로(조합 중·끄는 중)에서도 입력창의 글을 맡기고 새 작업 공간의 글로 바꾼다
     wsCollapsedIds = Array.isArray(r.collapsed) ? r.collapsed.filter((x) => typeof x === 'string') : [];
     syncConsent(r.consent);
-    renderWs(); sbParentGone();
+    renderWs(); renderDone(); readDoneSync(); sbParentGone();
     if (activeId !== prev || fresh.some((e) => e.id === activeId)) { closeDetail(false); showActive(true); } // 상세가 터미널을 가린 채로는 xterm 을 열지 않는다(숨은 컨테이너에서 open 금지)
     ensureStarted(terms.get(activeId));
     readHoldTick(); readCmdTick();
@@ -65,7 +65,7 @@
     }
     if (n.kind === 'subskip') return T('child.note.subskip', { title: String(n.title || '') });
     if (n.kind === 'prefill') return T('child.note.prefill');
-    if (n.kind === 'held') return T('child.note.held', { title: String(n.title || '') });
+    if (n.kind === 'held' || n.kind === 'told' || n.kind === 'tell-queued') return T('child.note.' + n.kind, { title: String(n.title || '') }); // told·tell-queued: 이어 지시를 보냈다·기다리게 했다
     return T('child.note.refused', { reason: T(Lib.childReasonKey(n.reason), { n: Lib.CHILD_MAX }) });
   }
 
@@ -155,6 +155,7 @@
         try { await window.maru.forgetChildDir(id); } catch (e) { /* 다음 갱신에서 반영 */ }
         await syncWs();
       })] : []),
+      ...(w.kidOf === true ? [mk('done', T('ws.menu.done'), () => { closeWsMenu(false); doneMove(id); })] : []), // 하위 세션: 완료 묶음으로 옮긴다(일하는 중이면 main 이 거부한다)
       mk('remove', T('ws.menu.remove'), async () => {
         closeWsMenu(false);
         let r = null; try { r = await window.maru.closeWorkspace(id); } catch (e) { r = null; }

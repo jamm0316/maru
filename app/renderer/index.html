@@ -83,6 +83,8 @@
     <div id="workspaces" class="rail-list" role="list"></div>
     <button type="button" class="rail-btn" id="ws-add" data-i18n-aria="ws.add.aria" data-i18n-title="ws.add.aria" aria-label="새 채팅 열기" title="새 채팅 열기"><span class="rb-i" aria-hidden="true">+</span><span class="rb-l" data-i18n="ws.add.label" aria-hidden="true">새 채팅</span></button>
     <button type="button" class="rail-btn ws-past" id="ws-past" aria-haspopup="dialog" data-i18n-aria="past.open.aria" data-i18n-title="past.open.aria" aria-label="지난 대화 이어 열기" title="지난 대화 이어 열기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="rb-l" data-i18n="past.label" aria-hidden="true">지난 대화</span></button>
+    <div class="done-sec" id="ws-done" hidden></div>
+    <div class="done-toast" id="done-toast" role="status" aria-live="polite" hidden><span class="done-toast-t" id="done-toast-t"></span><button type="button" class="done-toast-undo" id="done-toast-undo" data-i18n="ws.done.undo">되돌리기</button></div>
     <span class="rail-sp"></span>
     <div class="growth">
       <button type="button" class="growth-btn" id="mem-open" data-i18n-aria="mem.open.aria" data-i18n-title="mem.open.aria" aria-label="기억 보기 열기" title="기억 보기 열기">
@@ -155,6 +157,7 @@
     <section class="read-wrap" id="read" role="region" aria-labelledby="read-title" hidden>
       <div class="read-top">
         <h2 class="read-title" id="read-title" data-i18n="read.title">읽기 화면</h2>
+        <button type="button" id="read-done" class="read-done" data-i18n-aria="ws.done.aria" aria-label="이 하위 세션을 완료로 옮기기" hidden><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="ws.done.btn">완료</span></button>
         <button type="button" id="rc-toggle-read" class="rc-toggle" role="switch" aria-checked="false" hidden><span class="rc-track" aria-hidden="true"><span class="rc-thumb"></span></span><span class="rc-label"></span></button>
         <button type="button" id="read-more" class="btn ghost read-x read-more" aria-haspopup="menu" aria-expanded="false" aria-controls="read-more-menu" data-i18n-aria="read.more.aria" aria-label="더 많은 동작">⋯</button>
         <div class="pop menu read-more-menu" id="read-more-menu" role="menu" data-i18n-aria="read.more.aria" aria-label="더 많은 동작" hidden>
@@ -675,6 +678,7 @@
 <script src="renderer-read.js"></script>
 <script src="renderer-widgets.js"></script>
 <script src="renderer-side.js"></script>
+<script src="renderer-done.js"></script>
 <script src="renderer-newws.js"></script>
 <script src="renderer-rail.js"></script>
 <script src="renderer.js"></script>

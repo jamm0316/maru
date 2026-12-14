@@ -465,8 +465,8 @@ def neutralize_report(s, limit):
     return s[:limit]
 
 
-def _ws_children(me):
-    """<앱 data>/workspaces.json 에서 parentId == me 인 항목의 id 집합. 읽을 수 없으면 None(확인 불가)."""
+def _ws_items():
+    """<앱 data>/workspaces.json 의 작업 공간 항목(dict) 목록. 읽을 수 없으면 None(확인 불가)."""
     p = os.path.join(APP_DATA, "workspaces.json")
     try:
         st = os.lstat(p)
@@ -482,10 +482,108 @@ def _ws_children(me):
     elif isinstance(o, dict):
         for v in o.values():
             if isinstance(v, list): items += v
-    ids = set()
-    for e in items:
-        if isinstance(e, dict) and isinstance(e.get("id"), str) and e.get("parentId") == me: ids.add(e["id"])
-    return ids
+    return [e for e in items if isinstance(e, dict)]
+
+
+def _ws_children(me):
+    """<앱 data>/workspaces.json 에서 parentId == me 인 항목의 id 집합. 읽을 수 없으면 None(확인 불가)."""
+    items = _ws_items()
+    if items is None: return None
+    return {e["id"] for e in items if isinstance(e.get("id"), str) and e.get("parentId") == me}
+
+
+# ------------------------------------------------------------------ ws list / tell: 마루가 자기 하위 세션을 보고, 그중 하나에 이어 지시한다
+WSID_RE = re.compile(r"[0-9a-f]{16}")   # 앱이 만드는 작업 공간 id
+
+
+def _maru_env():
+    """(세션 id, 서명 키, 내 작업 공간 id) 또는 None. 마루 세션(앱 작업 공간, 서명 키가 있는 곳)에서만."""
+    sess = os.environ.get("MARU_APP_SESSION", ""); key = os.environ.get("MARU_REQ_KEY", ""); me = os.environ.get("MARU_WS", "")
+    if not SESSION_RE.fullmatch(sess) or not HEXKEY_RE.fullmatch(key) or not WS_RE.fullmatch(me): return None
+    return sess, key, me
+
+
+def _when(ms):
+    try: return time.strftime("%m-%d %H:%M", time.localtime(int(ms) / 1000))
+    except (TypeError, ValueError, OverflowError, OSError): return "-"
+
+
+def cmd_ws_list(data, args):
+    env = _maru_env()
+    if not env:
+        say_err(T("maru ws list 는 마루 세션에서만 쓸 수 있습니다.", "maru ws list only works in the Maru session.")); return 3
+    if args:
+        say_err(T("사용법: maru ws list", "Usage: maru ws list")); return 2
+    items = _ws_items()
+    if items is None:
+        say_err(T("작업 공간 목록을 읽지 못했습니다.", "Could not read the workspace list.")); return 2
+    kids = [e for e in items if e.get("parentId") == env[2] and isinstance(e.get("id"), str) and WSID_RE.fullmatch(e["id"])]
+    if not kids:
+        print(T("하위 세션이 없습니다.", "No child sessions.")); return 0
+    print(T("id\t상태\t제목\t폴더\t프로젝트\t마지막", "id\tstate\ttitle\tfolder\tproject\tlast"))
+    for e in kids:
+        title = " ".join(strip_bad(str(e.get("title") or "")).split())[:TITLE_MAX] or "-"
+        folder = strip_bad(os.path.basename(str(e.get("cwd") or "").rstrip("/")))[:60] or "-"
+        proj = e.get("project") if isinstance(e.get("project"), str) and KEY_RE.fullmatch(e.get("project")) else "-"
+        done = e.get("done") is True
+        last = e.get("doneAt") if done else e.get("claudeSidAt")
+        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open"), title, folder, proj, _when(last) if last else "-"]))
+    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 제목만 보고 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
+            "(To send: maru tell <id> with the instruction on stdin. If the title is ambiguous or more than one matches, ask the user instead of sending)"))
+    return 0
+
+
+def tell_mac(key_hex, frm, to, at, prompt):
+    """HMAC-SHA256(키 = 32바이트 원문, 메시지 = "3"·from·to·at·sha256(prompt) 16진수를 \\n 으로 이은 UTF-8). 앱의 tellMacMessage 와 같다."""
+    msg = "\n".join(["3", frm, to, str(at), hashlib.sha256(prompt.encode("utf-8")).hexdigest()])
+    return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+# @MX:ANCHOR [child-tell] 하위 세션 하나에 이어 지시하는 요청 파일을 쓴다(새 세션을 열지 않는다)
+# @MX:SPEC docs/specs/child-sessions.md
+def cmd_tell(data, args):
+    env = _maru_env()
+    if not env:
+        say_err(T("maru tell 은 마루 세션에서만 쓸 수 있습니다(하위 세션은 다른 세션에 지시하지 못합니다).", "maru tell only works in the Maru session (child sessions cannot instruct other sessions).")); return 3
+    sess, key, me = env
+    if len(args) != 1 or not WSID_RE.fullmatch(args[0]):
+        say_err(T("사용법: maru tell <하위 세션 id>  (지시는 표준입력으로. id 는 maru ws list 로 확인)", "Usage: maru tell <child session id>  (instruction on stdin; see maru ws list for ids)")); return 2
+    to = args[0]
+    items = _ws_items()
+    if items is None:
+        say_err(T("거부: 작업 공간 목록을 읽지 못해 대상을 확인할 수 없습니다. 보내지 말고 사용자에게 알려 주세요.", "Rejected: could not read the workspace list to confirm the target. Do not send; tell the user.")); return 2
+    hit = [e for e in items if e.get("id") == to and e.get("parentId") == me]
+    if len(hit) != 1:
+        say_err(T("거부: 이 마루의 하위 세션 중에 그 id 가 없습니다. 새 세션을 열지 말고 maru ws list 결과를 보여 주며 사용자에게 물어보세요.", "Rejected: no child session of this Maru has that id. Do not open a new session; show the maru ws list output and ask the user.")); return 2
+    if sys.stdin.isatty():
+        say_err(T("거부: 지시를 표준입력으로 주세요(예: maru tell <id> <<'EOF' … EOF).", "Rejected: give the instruction on stdin (for example maru tell <id> <<'EOF' ... EOF).")); return 2
+    try:
+        raw = sys.stdin.buffer.read(1 << 20).decode("utf-8")
+    except (UnicodeDecodeError, OSError):
+        say_err(T("거부: 지시가 UTF-8 이 아닙니다.", "Rejected: the instruction is not valid UTF-8.")); return 2
+    prompt = clean_prompt(raw)
+    if not prompt:
+        say_err(T("거부: 지시가 비어 있습니다.", "Rejected: the instruction is empty.")); return 2
+    if len(prompt) > PROMPT_MAX:
+        say_err(T("거부: 지시가 %d자를 넘습니다(%d자)." % (PROMPT_MAX, len(prompt)), "Rejected: the instruction is longer than %d characters (%d)." % (PROMPT_MAX, len(prompt)))); return 2
+    now_ms = int(time.time() * 1000)
+    d = {"v": 3, "from": sess, "to": to, "prompt": prompt, "at": now_ms}
+    d["mac"] = tell_mac(key, sess, to, now_ms, prompt)
+    body = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    if len(body.encode("utf-8")) > REQ_MAX_BYTES:
+        say_err(T("거부: 요청이 16KB 를 넘습니다. 지시를 줄여 주세요.", "Rejected: the request exceeds 16 KB. Shorten the instruction.")); return 2
+    app_dir("prompts")
+    rd = app_dir("requests")
+    if not rd:
+        say_err(T("거부: 요청 폴더를 안전하게 만들 수 없습니다.", "Rejected: cannot safely create the requests folder.")); return 2
+    name = "%d-%s.json" % (now_ms, secrets.token_hex(4))
+    try:
+        write_json_atomic(rd, name, body)
+    except OSError:
+        say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
+    title = " ".join(strip_bad(str(hit[0].get("title") or "")).split())[:TITLE_MAX]
+    print(T("이어 지시를 보냈습니다: ", "Follow-up sent: ") + "%s (%s). " % (title, to) + T("멈춘 세션이면 앱이 원래 대화로 이어 열고, 일하는 중이면 끝난 뒤에 넣습니다.", "If the session is stopped the app reopens the original conversation; if it is working the app sends it when the turn ends."))
+    return 0
 
 
 # @MX:ANCHOR [child-reports-read] 보고를 무력화해 블록으로 내고 읽은 곳으로 옮긴다
@@ -589,6 +687,8 @@ def main():
     data = os.environ.get("MARU_DATA", "")
     if not data.startswith("/"): data = APP_DATA   # 프로젝트·설계 문서 쪽은 MARU_DATA 가 필요하지만 없으면 저장소 기본 data
     if sub == "open": return cmd_open(data, rest)
+    if sub == "tell": return cmd_tell(data, rest)
+    if sub == "ws-list": return cmd_ws_list(data, rest)
     if sub == "take-prompt": return cmd_take_prompt(data, rest)
     if sub == "lang": print(_lang_from(data)); return 0
     if sub == "report-write": return cmd_report_write(data, rest)

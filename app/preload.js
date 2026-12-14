@@ -27,6 +27,8 @@ contextBridge.exposeInMainWorld('maru', {
   pastPick: () => ipcRenderer.invoke('past:pick'),
   onOpenPast: (cb) => { ipcRenderer.on('ui:open-past', () => cb()); },
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
+  markDone: (id) => ipcRenderer.invoke('ws:done', String(id)),
+  unmarkDone: (id, activate) => ipcRenderer.invoke('ws:undone', String(id), activate === true),
   revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),
   readOpenPath: (id, token) => ipcRenderer.invoke('read:open-path', String(id), String(token).slice(0, 64)),
   // 만든 파일 목록과 앱 안 미리보기: 작업 공간 id 와 토큰만 보낸다(경로는 main 이 토큰으로 찾는다)
