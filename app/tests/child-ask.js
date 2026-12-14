@@ -66,9 +66,11 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
   assert.ok(pre.includes("kidAsks: (parentId) => ipcRenderer.invoke('kidask:list'") && pre.includes("kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx))"));
   const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
   assert.ok(html.includes('id="read-kidq"') && html.indexOf('renderer-kids.js') > html.indexOf('renderer-read.js'));
+  const body = html.slice(html.indexOf('id="read-body"'), html.indexOf('class="read-input-wrap"'));
+  assert.ok(body.indexOf('id="read-kidq"') > body.indexOf('id="read-ask"'), '하위 세션 질문은 입력창 위 띠가 아니라 대화 맨 아래, 마루의 질문 카드 다음에 있다(사용자 요청 2026-12-14)');
   const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
   assert.ok(!/innerHTML/.test(rk), 'textContent 로만 그린다');
-  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.head', 'read.kidq.go', 'read.kidq.fold', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
+  for (const k of ['read.kid.note', 'read.kid.note.named', 'read.kid.go', 'read.kidq.aria', 'read.kidq.title', 'read.kidq.open', 'read.kidq.more', 'read.kidq.sent', 'read.kidq.fail', 'read.kidq.gone']) {
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
