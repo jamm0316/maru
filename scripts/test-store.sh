@@ -1,7 +1,7 @@
 #!/bin/bash
 # @MX:NOTE 기억 저장 구조(load·scope)의 시작 블록(startmem.py)·수신함(maru remember)·이전 스크립트 회귀 시험
 # @MX:SPEC docs/specs/memory-loop.md
-# 시험: 핵심 묶음·범위 색인 고르기와 상한, 옛 형식 폴더 폴백, 훅 출력, maru remember 검증, 수신함 회고 이동, 이전 스크립트 미리보기(원본 불변).
+# 시험: 핵심 묶음·범위 색인 고르기와 상한, 옛 형식 폴더 폴백, 훅 출력, maru remember 검증·되돌리기(--undo), 수신함 회고 이동, 이전 스크립트 미리보기(원본 불변).
 # 실제 홈·기억 폴더·data/ 는 건드리지 않는다: 모든 파일은 mktemp 폴더에 만들고 임시 경로가 아니면 종료한다. 0=통과 1=실패.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -113,6 +113,16 @@ check "범위 형식이 틀리면 거부" sh -c 'printf %s "$1" | grep -q "rc=2"
 before=$(wc -l < "$T/data/state/inbox.txt" | tr -d ' ')
 REM "t/alpha" "배포는 금요일에 하지 않는다" >/dev/null
 check "같은 줄은 한 번만 쌓임" [ "$(wc -l < "$T/data/state/inbox.txt" | tr -d ' ')" = "$before" ]
+REM "t/beta" "잠깐 적었다 지울 줄이다" >/dev/null
+o=$(REM "--undo t/beta" "잠깐 적었다 지울 줄이다"; echo "rc=$?")
+check "remember --undo 는 같은 줄만 수신함에서 지움" sh -c '! grep -q "지울 줄" "$1/inbox.txt" && ! grep -q "지울 줄" "$1/inbox-done.txt" 2>/dev/null && grep -q "금요일" "$1/inbox.txt" && printf %s "$2" | grep -q "rc=0"' _ "$T/data/state" "$o"
+o=$(REM "--undo t/beta extra" "글"; echo "rc=$?")
+check "remember --undo: 인자가 많으면 rc=2" sh -c 'printf %s "$1" | grep -q "rc=2"' _ "$o"
+mkdir -p "$T/ldata/state"; printf 'x\n' > "$T/ltarget"; ln -s "$T/ltarget" "$T/ldata/state/inbox.txt"
+o=$(printf '%s' x | "$PY" -I "$REPO/scripts/inbox.py" drop "$T/ldata" - 2>&1; echo "rc=$?")
+check "remember --undo: 수신함이 심볼릭 링크면 rc=2" sh -c 'printf %s "$1" | grep -q "rc=2" && [ "$(cat "$2")" = x ]' _ "$o" "$T/ltarget"
+o=$(REM "--undo t/beta" "잠깐 적었다 지울 줄이다"; echo "rc=$?")
+check "remember --undo: 없는 줄은 rc=3 과 사유" sh -c 'printf %s "$1" | grep -q "rc=3" && printf %s "$1" | grep -q "수신함에 없습니다"' _ "$o"
 lst=$("$PY" -I "$REPO/scripts/inbox.py" list "$T/data" 20)
 check "list 는 형식이 맞는 줄을 냄" has "$lst" "@t/alpha 배포는 금요일에 하지 않는다"
 printf '@t/alpha 배포는 금요일에 하지 않는다\n' > "$T/take.txt"

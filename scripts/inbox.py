@@ -9,11 +9,14 @@
   inbox.py list <data> [최대 줄 수]      아직 옮기지 않은 줄(앞에서부터)
   inbox.py ids <data> [최대 줄 수]       list 와 같은 줄의 원문 해시(sha1) 목록
   inbox.py done <data> <줄 목록 파일>    목록에 있는 줄(원문 또는 ids 의 해시)을 수신함에서 빼 inbox-done.txt 로 옮긴다
+  inbox.py drop <data> <범위> <<< 문장  사용자가 「기억하지 마」라고 한 줄을 수신함에서 지운다(add 와 같은 꼴로 맞춘다).
+                                        없으면 3 을 낸다(이미 회고가 기억 파일로 옮겼을 수 있다)
 """
 import hashlib
 import os
 import re
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from textclean import has_bad, looks_secret, valid_tag, valid_slug, neutralize_body, strip_bad, TAG_CHARS, SLUG_CHARS  # noqa: E402
@@ -120,12 +123,36 @@ def cmd_done(data, listfile):
     return 0
 
 
+def cmd_drop(data, scope, text):
+    """add 와 같은 규칙으로 줄을 만들어, 수신함에서 같은 줄을 지운다. 회고로 넘기지 않으므로 inbox-done.txt 로 옮기지 않는다."""
+    line, why = format_line(scope, text)
+    if line is None:
+        print("remember --undo: " + why, file=sys.stderr); return 2
+    box, _ = _paths(data)
+    if os.path.islink(box): print("remember --undo: 수신함이 심볼릭 링크입니다", file=sys.stderr); return 2
+    cur = _read(box)
+    keep = [l for l in cur if l.strip() != line]
+    if len(keep) == len(cur):
+        print("remember --undo: 수신함에 없습니다(이미 기억 파일로 옮겨졌을 수 있습니다)", file=sys.stderr); return 3
+    fd, tmp = tempfile.mkstemp(prefix=".inbox-", dir=os.path.dirname(box))  # 새 파일만 만든다(미리 놓인 링크를 따라가지 않는다)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f: f.write("".join(l + "\n" for l in keep))
+        os.replace(tmp, box)
+    except OSError:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+    print(line)
+    return 0
+
+
 def main(argv):
     try:
         if len(argv) == 4 and argv[1] == "add": return cmd_add(argv[2], argv[3], sys.stdin.read(4096))
         if len(argv) in (3, 4) and argv[1] == "list": return cmd_list(argv[2], int(argv[3]) if len(argv) == 4 else 20)
         if len(argv) in (3, 4) and argv[1] == "ids": return cmd_ids(argv[2], int(argv[3]) if len(argv) == 4 else 20)
         if len(argv) == 4 and argv[1] == "done": return cmd_done(argv[2], argv[3])
+        if len(argv) == 4 and argv[1] == "drop": return cmd_drop(argv[2], argv[3], sys.stdin.read(4096))
     except (OSError, ValueError) as e:
         print("inbox 오류: %s" % e, file=sys.stderr); return 2
     print(__doc__, file=sys.stderr)
