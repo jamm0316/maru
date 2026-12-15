@@ -473,7 +473,7 @@ for n in a1 a2 a3 a4 a5 oneday moreun; do pm "$PM" $n.md feedback "$UE"; done
 pm "$PM" noev.md feedback '  sources: [session:aaaaaaaa]'
 pm "$PM" dep.md feedback $'  sources: [user:2026-12-09]\n  status: deprecated'
 pm "$PM" proj.md project "$UE"
-touch -d '2026-01-02 03:04:05' "$PM/a1.md"
+touch -t 202601020304.05 "$PM/a1.md"
 M0=$(stat -c %Y "$PM/a1.md" 2>/dev/null || stat -f %m "$PM/a1.md")
 "$PY" -I "$T/mkfb.py" "$REPO/scripts" "$PM" "$PD/state/recall-feedback.jsonl" a1.md:6:3:0 a2.md:5:3:1 a3.md:4:2:0 a4.md:3:2:0 a5.md:3:2:0 noev.md:5:3:0 dep.md:5:3:0 proj.md:5:3:0 oneday.md:4:1:0 moreun.md:3:2:4
 before=$(cat "$PM"/*.md | md5sum 2>/dev/null || cat "$PM"/*.md | md5)

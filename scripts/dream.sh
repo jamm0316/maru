@@ -104,6 +104,8 @@ if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] &
   trap 'merge_pending_projects; rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
   apply_todo_marks
   archive_journal 14
+  mem_promote_always "$MEM"   # R47: 기억이 안 바뀐 밤에도 쓰임 기록은 쌓인다. 올린 것이 있으면 기억 해시가 달라져 다음 밤 정리가 색인(MEMORY.md)을 다시 만든다
+  mem_note_always "$MEM"
   hist_git add -A -- "$MEM" >> "$LOG" 2>&1
   if ! hist_git diff --cached --quiet -- "$MEM" 2>/dev/null; then
     hist_git commit -q -m "dream: $(date +%F) — 일지 정리" -- "$MEM" >> "$LOG" 2>&1 && log "일지 정리 커밋 hash=$(hist_head7)"
