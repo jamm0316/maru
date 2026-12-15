@@ -104,6 +104,8 @@ if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] &
   trap 'merge_pending_projects; rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
   apply_todo_marks
   archive_journal 14
+  mem_promote_always "$MEM"   # R47: 기억이 안 바뀐 밤에도 쓰임 기록은 쌓인다. 올린 것이 있으면 기억 해시가 달라져 다음 밤 정리가 색인(MEMORY.md)을 다시 만든다
+  mem_note_always "$MEM"
   hist_git add -A -- "$MEM" >> "$LOG" 2>&1
   if ! hist_git diff --cached --quiet -- "$MEM" 2>/dev/null; then
     hist_git commit -q -m "dream: $(date +%F) — 일지 정리" -- "$MEM" >> "$LOG" 2>&1 && log "일지 정리 커밋 hash=$(hist_head7)"
@@ -164,6 +166,7 @@ elif ! apply_deletions "$MEM" "$STAGE/delete.txt"; then reason="삭제 목록 �
 elif comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./journal(/|$)'; then reason="모델이 journal/ 을 건드림"
 elif ! mem_fold_sources "$MEM"; then reason="sources 접기 실패"   # R23: 여러 줄 sources 를 한 줄로(검사 앞)
 elif ! mem_strip_verified "$MEM" "$TXN"; then reason="verified 정리 실패"   # R19: txn_after 다음, mem_validate 앞
+elif ! mem_promote_always "$MEM"; then reason="상시 규칙 올림 실패"   # R47: 쓰임 기록으로 자주 쓰인 규칙을 always 로(실패해도 0 이라 정리는 계속)
 elif ! mem_enforce_always "$MEM" "$TXN"; then reason="상시 규칙 정리 실패"   # R28: 근거 없는 always 는 scope 로
 elif ! mem_sweep_unused "$MEM" "$TXN"; then reason="망각 정리 실패"   # 30일 안 쓰인 상시 규칙은 scope 로, 90일 안 쓰인 cue 는 점수 0.8
 elif ! mem_regen_short "$MEM" "$TXN"; then reason="MEMORY.md 줄이기 실패"   # 본 세션 색인은 코드가 만든다

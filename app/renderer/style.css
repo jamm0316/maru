@@ -1612,6 +1612,9 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .mem-toast-go:hover,.mem-toast-go:focus-visible{background:var(--sel);outline:none}
 .mem-toast-x{font:inherit;font-size:14px;color:var(--mute);background:transparent;border:0;border-radius:6px;padding:2px 6px;cursor:pointer}
 .mem-toast-x:hover,.mem-toast-x:focus-visible{color:var(--ink);outline:none}
+.embed-dot.t-running{background:transparent;box-shadow:inset 0 0 0 1.5px var(--soft);animation:embed-pulse 1.2s ease-in-out infinite}.embed-dot.t-done{background:var(--mt-feedback)}.embed-dot.t-failed{background:var(--warn)}
+@keyframes embed-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.embed-dot.t-running{animation:none}}
 
 /* 오른쪽 카드 접기: 카드 머리(제목 줄)를 누르면 접히고 다시 누르면 펼쳐진다. 화살표는 그리지 않는다. 접힌 카드는 머리만(오늘 할 일은 일정도) 남긴다 */
 .card[data-fold]>.head{cursor:pointer;user-select:none}

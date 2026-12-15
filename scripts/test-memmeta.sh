@@ -449,6 +449,59 @@ mk "$E3" noenv.md $'  sources: [session:aaaaaaaa, react:2026-12-10]\n  load: alw
 "$PY" -I "$MM" enforce-always "$E3" >/dev/null 2>&1
 check "반응 기록 경로가 없으면 react: 는 근거 아님" grep -q '^  load: scope$' "$E3/noenv.md"
 
+echo "== T10 쓰임 기록으로 상시 규칙 올리기(promote-always)"
+PD="$T/pdata"; PM="$T/pmem"; mkdir -p "$PD/state" "$PM"
+UE='  sources: [session:aaaaaaaa, user:2026-12-09]'
+pm() { local d=$1 n=$2 type=$3 meta=$4; mkdir -p "$d"; { printf '%s\n' '---' "name: ${n%.md}" "description: 규칙 ${n%.md} 설명" 'metadata:' "  type: $type"; [ -n "$meta" ] && printf '%s\n' "$meta"; printf '%s\n' '---' "본문 ${n%.md}"; } > "$d/$n"; }
+# 열쇠는 검색기의 내용 열쇠(recall.content_key)로 만든다. 인자: 기억폴더 출력 파일 이름:씀:날수:안씀 ...
+cat > "$T/mkfb.py" <<'PYEOF'
+import sys, time, json
+sys.path.insert(0, sys.argv[1]); import recall
+mem, out, rows = sys.argv[2], sys.argv[3], []
+now, D = time.time(), 86400
+for a in sys.argv[4:]:
+    n, u, days, un = a.split(":"); u, days, un = int(u), int(days), int(un)
+    doc = recall.mem_doc(mem, n, "") or {"scope": None, "desc": "규칙 %s 설명" % n[:-3]}
+    k = recall.content_key(doc.get("scope"), doc.get("desc", ""))
+    for i in range(u): rows.append({"t": now - (i % days) * D - 100, "k": k, "v": "used", "q": "질문 %s %d" % (n, i)})
+    for i in range(un): rows.append({"t": now - 100, "k": k, "v": "unused", "q": "다른 질문 %s %d" % (n, i)})
+rows.append({"t": now - 100, "k": "0123456789ab", "v": "used", "q": "일지 줄"})
+rows.append({"t": now - 40 * D, "k": "0123456789ab", "v": "used", "q": "옛 줄"})
+open(out, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PYEOF
+for n in a1 a2 a3 a4 a5 oneday moreun; do pm "$PM" $n.md feedback "$UE"; done
+pm "$PM" noev.md feedback '  sources: [session:aaaaaaaa]'
+pm "$PM" dep.md feedback $'  sources: [user:2026-12-09]\n  status: deprecated'
+pm "$PM" proj.md project "$UE"
+touch -t 202601020304.05 "$PM/a1.md"
+M0=$(stat -c %Y "$PM/a1.md" 2>/dev/null || stat -f %m "$PM/a1.md")
+"$PY" -I "$T/mkfb.py" "$REPO/scripts" "$PM" "$PD/state/recall-feedback.jsonl" a1.md:6:3:0 a2.md:5:3:1 a3.md:4:2:0 a4.md:3:2:0 a5.md:3:2:0 noev.md:5:3:0 dep.md:5:3:0 proj.md:5:3:0 oneday.md:4:1:0 moreun.md:3:2:4
+before=$(cat "$PM"/*.md | md5sum 2>/dev/null || cat "$PM"/*.md | md5)
+chg=$("$PY" -I "$MM" promote-always "$PM" "$PD" --dry-run 2>/dev/null | tr '\n' ' ')
+check "--dry-run 은 올릴 후보(하루 3개)만 내고" [ "$chg" = "a1.md a2.md a3.md " ]
+check "--dry-run 은 파일을 바꾸지 않음" [ "$before" = "$(cat "$PM"/*.md | md5sum 2>/dev/null || cat "$PM"/*.md | md5)" ]
+chg=$("$PY" -I "$MM" promote-always "$PM" "$PD" 2>"$T/pa.err" | tr '\n' ' ')
+check "조건을 채운 것만, 씀 많은 순으로 하루 3개" [ "$chg" = "a1.md a2.md a3.md " ]
+check "올린 파일은 load: always" grep -q '^  load: always$' "$PM/a1.md"
+check "load 줄이 없던 파일에 줄이 더해지고 check 통과" "$PY" -I "$MM" check "$PM"
+check "올린 기억의 수정 시각은 지금으로 바뀜(같은 밤 망각 정리가 도로 내리지 않게)" [ "$M0" != "$(stat -c %Y "$PM/a1.md" 2>/dev/null || stat -f %m "$PM/a1.md")" ]
+check "사유(씀·안 씀)는 stderr" grep -q '씀 5·안 씀 1' "$T/pa.err"
+for n in noev dep proj oneday moreun; do check "안 올림: $n" sh -c '! grep -q "^  load: always$" "$1/$2.md"' _ "$PM" $n; done
+chg=$("$PY" -I "$MM" promote-always "$PM" "$PD" 2>/dev/null | tr '\n' ' ')
+check "다음 실행은 남은 후보를 올림" [ "$chg" = "a4.md a5.md " ]
+chg=$("$PY" -I "$MM" promote-always "$PM" "$PD" 2>/dev/null | tr '\n' ' ')
+check "후보가 없으면 조용히 빈 출력" [ -z "$chg" ]
+PM2="$T/pmem2"
+for i in $(seq 1 14); do pm "$PM2" "k$i.md" feedback $'  sources: [user:2026-12-09]\n  load: always'; done
+for n in c1 c2 c3; do pm "$PM2" $n.md feedback "$UE"; done
+"$PY" -I "$T/mkfb.py" "$REPO/scripts" "$PM2" "$PD/state/recall-feedback.jsonl" c1.md:5:3:0 c2.md:4:3:0 c3.md:3:3:0
+chg=$("$PY" -I "$MM" promote-always "$PM2" "$PD" 2>/dev/null | tr '\n' ' ')
+check "상시 15개 상한에서 멈춤(14개 + 1개)" [ "$chg" = "c1.md " ]
+check "이미 있는 always 는 내리지 않음" sh -c '[ "$(grep -l "^  load: always$" "$1"/*.md | wc -l | tr -d " ")" = 15 ]' _ "$PM2"
+rm -f "$PD/state/recall-feedback.jsonl"
+"$PY" -I "$MM" promote-always "$PM2" "$PD" >"$T/pa.out" 2>&1; rc=$?
+check "자료 파일이 없으면 조용히 0" sh -c '[ "$1" = 0 ] && [ ! -s "$2" ]' _ "$rc" "$T/pa.out"
+
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"
 check "추적 파일에 개인 절대 경로가 없음" sh -c '! grep -Il "/Us""ers/" "$1/scripts/memmeta.py" "$1/scripts/test-memmeta.sh" | grep -q .' _ "$REPO"

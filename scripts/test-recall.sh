@@ -186,6 +186,14 @@ hv = _rc.search(mw_docs, "응 해볼까", "", None, [], _td, fs, dict(_rc.HYB), 
 check("하이브리드: 짧은 글에 ctx 가 붙으면 유사도만으로는 넣지 않음", hv == [] or all(not x.get("pass") for x in hv), [x["doc"]["file"] for x in hv])
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "mem-when.py"), "revise", cm, os.path.join(T, "없음")], capture_output=True, text=True)
 check("revise: 기록이 없으면 아무것도 안 하고 0", r.returncode == 0 and "0개" in r.stdout, r.stdout + r.stderr)
+mq = "배포 체크리스트 먼저 볼까 배포 체크리스트 순서"
+hm = _rc.search(mw_docs, mq, "", None, [], _td)
+check("기계 글: 서브에이전트 보고·작업 알림·다른 세션 전달문은 검색하지 않음", all(_rc.search(mw_docs, pre + mq, "", None, [], _td) == [] for pre in ('<agent-message from="a1">\n', "<task-notification>\n", "<cross-session-message from-session=\"s\">\n", "[Cross-session idle notice] ", " <coordinator-relay>\n")))
+check("기계 글: 붙여 넣은 글·그림 표지·보통 글은 그대로 검색", _rc.is_machine("<pasted_content id=\"1\">x") is False and _rc.is_machine("[Image #3] 이거 봐") is False and _rc.is_machine("agent-message 가 뭐야") is False and [x["doc"]["file"] for x in _rc.search(mw_docs, "<pasted_content>" + mq, "", None, [], _td)] == [x["doc"]["file"] for x in hm])
+_jr = [{"doc": {"id": "j:2026-01-0%d:1" % i, "kind": "journal", "mtype": "journal", "name": "", "file": "journal/2026-01-0%d.md" % i, "desc": "배포 일지 줄 %d" % i, "how": ""}, "words": ["배포"], "score": 9 - i} for i in (1, 2, 3)]
+_jd = {"doc": {"id": "j:2026-01-04:1", "kind": "journal", "mtype": "decision", "name": "", "file": "journal/2026-01-04.md", "desc": "결정: 배포는 금요일에 안 한다", "how": ""}, "words": ["배포"], "score": 5}
+_pk = [i for i, _ in _rc.pick(_jr + [_jd] + hm, cm, "ko")]
+check("일지 줄은 한 턴에 1자리만(일지의 결정 줄과 기억은 그대로)", _pk[:2] == ["j:2026-01-01:1", "j:2026-01-04:1"] and sum(1 for i in _pk if i.startswith("j:")) == 2 and len(_pk) >= 3, _pk)
 print()
 print("통과 %d / %d" % (n - fails, n))
 sys.exit(1 if fails else 0)

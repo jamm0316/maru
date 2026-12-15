@@ -1747,3 +1747,19 @@ t('draftStep: 마지막으로 눌린 관련 키가 정한다', () => {
   assert.strictEqual(D(undefined, 'a'), true); assert.strictEqual(D(undefined, '\x1b[I'), false);
   assert.strictEqual(D(false, 'x'.repeat(1 << 20)), true);
 });
+
+t('의미 검색 모델: 앱이 알아서 받고 한 번만 카드로 알리며, 끄기 스위치는 표지 파일 하나다. 사용자에게 명령어를 보이지 않는다', () => {
+  const m = srcText('main/embed.js'); const sys = srcText('main/system.js'); const pre = srcText('preload.js'); const rd = srcText('renderer/renderer.js'); const html = srcText('renderer/index.html');
+  assert.ok(/SMOKE \|\| TEST_UI \|\| TEST_FX \|\| FAKE_PROJ \|\| FAKE_TALK/.test(m), '시험 실행에서는 받지 않는다');
+  assert.ok(/AUTO_TRIES = 3/.test(m) && /FIRST_DELAY_MS = 60 \* 1000/.test(m), '1분 뒤, 자동으로는 세 번까지');
+  assert.ok(/'embed', 'state', 'embed-off'|'state', 'embed-off'/.test(m) && /"state", "embed-off"/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'embedc.py'), 'utf8')), '앱과 검색이 같은 끄기 표지를 본다');
+  for (const ch of ['embed:get', 'embed:install', 'embed:card', 'embed:set']) { assert.ok(m.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch); assert.ok(new RegExp("handle\\('" + ch + "', (async )?\\(e").test(m) && /SYS\.fromMain\(e\)/.test(m)); }
+  assert.ok(/guard\('embed', checkEmbed/.test(sys) && /const AUTO = (true|false);/.test(m) && /'embedInstall'/.test(sys) && /kind: 'embed'/.test(sys));
+  assert.ok(/id="embed-card"/.test(html) && /embedCardRender/.test(rd) && /window\.maru\.setEmbed/.test(rd) && /'embedInstall'/.test(rd));
+  for (const lang of ['ko', 'en']) {
+    for (const k of ['set.embed.name', 'set.embed.desc', 'embed.toggle', 'embed.ok', 'embed.running', 'embed.failed', 'embed.pending', 'embed.off', 'embed.unavailable', 'act.embedInstall', 'embed.card.running', 'embed.card.done', 'embed.card.failed', 'embed.card.retry', 'embed.card.close']) {
+      const v = I.STR[lang][k]; assert.ok(typeof v === 'string' && v.length > 0, lang + ' ' + k);
+      assert.ok(!/maru embed|embed\.py|install/i.test(v), '명령어를 보이지 않는다: ' + k);
+    }
+  }
+});

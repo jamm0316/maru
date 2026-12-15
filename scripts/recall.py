@@ -41,6 +41,7 @@ JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
 LINK_SEEDS, LINK_W = 3, 0.3
 TURN_ITEMS, TURN_CAP = 4, 1200
+JOURNAL_SLOTS = 1              # 한 턴에 넣는 일지 줄 수 상한. 검색 대상의 90% 가 일지 줄이라 그대로 두면 기억이 4자리 밖으로 밀린다(memory-search S15)
 DESC_CAP, HOW_CAP = 160, 300
 SESSION_CAP = 6000
 BODY_CAP = 4000
@@ -49,8 +50,14 @@ MAX_MEM_FILES = 600
 CACHE_VER = 7
 # 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
 RRF_K = 60
-HYB = {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 0.88, "vdrop": 0.0, "fbsim": 0.88}  # e5-small 실측 격자 1위(모델 manifest 의 hyb 가 앞섬)
-HYB_BOUNDS = {"w_bm": (0.3, 3.0), "w_vec": (0.3, 3.0), "vmin": (0.0, 0.99), "vpass": (0.0, 0.99), "vdrop": (0.0, 0.99), "fbsim": (0.5, 0.99)}
+# 안전한 결합(기본): 의미 점수는 순위만 돕는다. 넣을지는 BM25 문턱이 정하고(vpass 1.01 = 유사도만으로는 통과 없음),
+# BM25 로 하나도 못 넣은 글에서만 유사도가 vfill 이상인 1건을 메운다(vfill 1.01 = 메우지 않음). 2026-12-15 맥 실측: 유사도만으로 통과시키면 잡음 46/46
+HYB = {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 1.01, "vdrop": 0.0, "fbsim": 0.88, "vfill": 1.01}
+HYB_BOUNDS = {"w_bm": (0.3, 3.0), "w_vec": (0.1, 3.0), "vmin": (0.0, 0.99), "vpass": (0.0, 1.01), "vdrop": (0.0, 0.99), "fbsim": (0.5, 0.99), "vfill": (0.0, 1.01)}
+MODEL_HYB = {   # 모델별 기본값(설치 때 manifest 에 적힌 옛 값보다 앞선다). 유사도 눈금이 모델마다 다르다
+    "e5-small": {"vmin": 0.874, "fbsim": 0.88},
+    "bge-m3": {"vmin": 0.547, "fbsim": 0.6},
+}
 VTEXT_CAP = 600                # 임베딩에 보내는 글 상한(이름·설명·단서·적용·본문 앞)
 TUNE_FILE = "recall-tune.json"
 LOAD_W = {"always": 0.8}   # always 는 시작 블록에 이미 들어갔으니 내린다. cue 는 시험에서 올리면 0바이트 비율만 나빠져 1.0 으로 둔다
@@ -66,6 +73,15 @@ def is_ack(text):
     """맞장구·짧은 승낙(「좋아 고마워」, 「roger 진행하라」). 의미 검색이 이런 글에 아무 기억이나 붙이지 않게 한다."""
     t = (text or "").strip()
     return len(t) <= 2 or bool(ACK_RE.match(t[:40]))
+
+
+MACHINE_RE = re.compile(r"^\s*(?:<(?:agent-message|cross-session-message|task-notification|coordinator-relay)\b|\[(?:Cross-session idle notice|Subagent hand-back|SYSTEM NOTIFICATION)\b)")
+
+
+def is_machine(text):
+    """사람이 쓴 글이 아니라 기계가 넣은 턴(서브에이전트 보고·작업 알림·다른 세션 전달문). 길어서 낱말이 많이 겹치지만 질문이 아니므로 검색하지 않는다(memory-search S14).
+    붙여 넣은 글(<pasted_content>)과 그림 표지([Image #n])는 사용자의 글이라 검색한다."""
+    return bool(MACHINE_RE.match((text or "")[:200]))
 
 
 TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9][a-z0-9_./:\-]*")
@@ -387,6 +403,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     sims 에 "fb:<질문 글 해시>" 키가 있으면 쓰임 표시의 질문 유사도로 쓴다.
     ctx 는 지금 하는 일(직전 답 끝부분·열린 프로젝트 이름)이다. 낮은 가중(CTX_W)으로 점수만 돕고 문턱의 「이번 글」 몫은 채우지 않는다."""
     hp = hp or HYB
+    if is_machine(prompt): return []
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
     ptoks = tokens((prev_prompt or "")[:QUERY_CHARS]) if prev_prompt else []
@@ -438,6 +455,9 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     if sims:
         fuse(scored, floor, hp)
         floor = 0.0
+        if hp.get("vfill", 1.01) <= 1.0 and not any(r["pass"] for r in scored):   # 빈 결과만 메운다: 가장 비슷한 1건
+            best = max((r for r in scored if r["cos"] is not None and r["cos"] >= hp["vfill"]), key=lambda r: r["cos"], default=None)
+            if best: best["pass"] = True
     scored.sort(key=lambda r: -r["score"])
     # 연결 보강: 문턱을 통과한 상위 씨앗의 [[링크]] 이웃(양방향 1홉) 가운데 BM25 > 0 이고 이번 글과 드문 낱말을 하나 이상 나눈 것에 더한다
     by_name = {}
@@ -484,7 +504,7 @@ def fb_key(q):
 def hyb_params(data, man):
     """기본값 ← 모델 manifest 의 hyb ← data/state/recall-tune.json(같은 모델일 때만). 범위 밖 값은 버린다."""
     hp = dict(HYB)
-    layers = [man.get("hyb") if isinstance(man.get("hyb"), dict) else {}]
+    layers = [man.get("hyb") if isinstance(man.get("hyb"), dict) else {}, {k: v for k, v in HYB.items() if k in ("vpass", "vfill")}, MODEL_HYB.get(man.get("name"), {})]
     try:
         with open(os.path.join(data, "state", TUNE_FILE), encoding="utf-8") as f: t = json.load(f)
         if isinstance(t, dict) and t.get("model") == man.get("name") and isinstance(t.get("hyb"), dict): layers.append(t["hyb"])
@@ -545,9 +565,12 @@ def render_item(r, mem, lang, with_how):
 
 def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS):
     """예산 안에서 고른 [(id, 글)]. 세션에서 이미 낸 것은 건너뛴다. feedback 1위만 How to apply 줄을 더한다."""
-    out, used, how_done = [], 0, False
+    out, used, how_done, nj = [], 0, False, 0
     for r in results:
         if r["doc"]["id"] in shown: continue
+        if r["doc"].get("kind") == "journal" and r["doc"].get("mtype") != "decision":
+            if nj >= JOURNAL_SLOTS: continue
+            nj += 1
         wh = (not how_done) and r["doc"].get("mtype") == "feedback"
         text = render_item(r, mem, lang, wh)
         if used + len(text) + 1 > room:

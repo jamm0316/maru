@@ -21,6 +21,7 @@ const SCHED = require('./main/schedules');
 const WIDGETS = require('./main/widgets');
 require('./main/candidates');
 require('./main/tips');
+const EMBED = require('./main/embed');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
@@ -86,6 +87,7 @@ app.whenReady().then(() => {
     READ.autoCompactTick().catch(() => {}); // 자동 압축: 조건이 맞으면 /compact 한 줄(app/CLAUDE.md 의 예외, R46)
     WS.refreshTray();
   }, 1000).unref();
+  EMBED.start(); // 의미 검색 모델: 1분 뒤 뒤에서 받는다(없을 때만, 시험 실행 제외)
   if (!SMOKE && !FAKE_PROJ) { SYS.readCalendar(); setInterval(SYS.readCalendar, 15 * 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다
   if (!SMOKE) { SYS.finishPendingInstall().then(() => SYS.checkUpdates(true)); setInterval(() => SYS.checkUpdates(true), 6 * 3600 * 1000).unref(); }
   if (!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)) setInterval(ST.cleanOldPastes, 6 * 3600 * 1000).unref(); // 보낸 이미지 파일: 24시간 넘은 것을 6시간마다 지운다
