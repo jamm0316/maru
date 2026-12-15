@@ -72,6 +72,11 @@ t('R27 surfAppBg: 창 안의 bg 호출마다 한 줄, id 로 먼저 짝짓고 �
   assert.deepStrictEqual(sf.parts[0].items.map((i) => [i.label, i.state]), [['gradle build', 'ok'], ['브랜치 조사', 'fail'], ['npm test', 'ok'], ['lint', 'run']], '시작보다 앞선 알림은 짝짓지 않는다');
   assert.strictEqual(L.surfAppBg(acts, [], 500, Infinity, 1000 + L.SURFP_BG_TTL_MS).parts[0].items[0].state, 'unk');
   assert.strictEqual(L.surfAppBg(acts, notes, 0, 5, 9000), null, '창 안에 bg 호출이 없으면 null');
+  const two = [{ id: 'p', tool: 'Bash', sum: 'build', at: 100, bg: true, bt: 'x' }, { id: 'q', tool: 'Bash', sum: 'build', at: 200, bg: true, bt: 'y' }];
+  assert.deepStrictEqual(L.surfAppBg(two, [{ id: 'y', status: 'completed', name: '', cmd: 'build', at: 300 }], 0, Infinity, 400).parts[0].items.map((i) => i.state), ['run', 'ok'], 'id 가 있으면 설명으로 짝짓지 않는다');
+  const used = new Set(); const n1 = [{ id: '', status: 'completed', name: '', cmd: 'build', at: 300 }];
+  const a1 = [{ id: 'p', tool: 'Bash', sum: 'build', at: 100, bg: true }]; const a2 = [{ id: 'q', tool: 'Bash', sum: 'build', at: 200, bg: true }];
+  L.surfAppBg(a1, n1, 0, Infinity, 400, used); assert.strictEqual(L.surfAppBg(a2, n1, 0, Infinity, 400, used).parts[0].items[0].state, 'run', '한 알림은 턴을 넘어 두 번 쓰지 않는다');
   assert.strictEqual(L.surfAppBg([{ id: 'g', tool: 'Bash', sum: 's', at: 100, bg: true, ag: 'x' }], [], 0, Infinity, 200), null, '서브에이전트 안 호출은 뺀다');
 });
 t('R27 talkTaskNotes: 끝남 알림마다 id·status·이름·명령·시각(밀리초)', () => {
@@ -81,7 +86,7 @@ t('R27 talkTaskNotes: 끝남 알림마다 id·status·이름·명령·시각(밀
 });
 t('R27 연결(원문 검사): main 은 활동 기록을 읽어 서피스 파일이 없어도 앱 목록을 붙이고, 모델이 작업 id 목록을 그렸으면 붙이지 않는다. 렌더러는 앱 목록에 제목을 단다. 훅은 bg·bt 를 쓰고 bg 줄을 6시간 남긴다', () => {
   const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function surfOut('), ms.indexOf('function fakeSurfOut('));
-  assert.ok(f.includes('L.surfAppBg(acts, notes, t.since, t.until, now)') && f.includes('modelBg ? null'));
+  assert.ok(f.includes('L.surfAppBg(acts, notes, t.since, t.until, now, used)') && f.includes('modelBg ? null'));
   const r = ms.slice(ms.indexOf('async function readSurfOf('), ms.indexOf("ipcMain.handle('talk:get'"));
   assert.ok(r.includes('actItemsOf(w)') && r.includes('act.key') && r.includes('surfOut(ops, items, act.items)'));
   assert.ok(srcText('renderer/renderer-read.js').includes("sf.app === true ? T('read.live.bg')"));

@@ -435,7 +435,7 @@ else:
     if isinstance(sa, str) and ID_RE.fullmatch(sa):
         parts.append('"sa":' + json.dumps(sa))   # 띄운 서브에이전트의 id(있을 때만): 설명과 에이전트를 짝짓는다
 ti0 = o.get("tool_input")
-if tool in ("Bash", "Agent", "Task") and "ag" not in o and isinstance(ti0, dict) and ti0.get("run_in_background") is True:
+if tool in ("Bash", "Agent", "Task") and not o.get("agent_id") and isinstance(ti0, dict) and ti0.get("run_in_background") is True:
     parts.append('"bg":true')   # 백그라운드로 띄운 셸·에이전트(live-surface.md R27): 앱이 끝남 알림까지 진행 목록에 보인다
     if kind == "post" and tool == "Bash":
         r0 = o.get("tool_response")

@@ -1162,11 +1162,11 @@ function surfTurnsOf(items) {
   return turns.slice(-SURF_TURNS_MAX);
 }
 function surfOut(ops, items, acts) {
-  const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items);
+  const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
   for (const t of surfTurnsOf(items)) {
     let snap = L.surfBuild(ops, t.since, t.until);
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
-    const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
+    const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now, used); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
     if (!snap.surfaces.length && !appBg) continue;
     const tasks = L.talkTaskStates(items.filter((x) => x && Number.isFinite(x.at) && x.at * 1000 >= t.since)); // 그 질문 뒤에 온 알림만(옛 실행의 같은 id 로 거짓 체크하지 않게)
     snap = L.surfSettle(L.surfLate(snap, ops, t.until), tasks); // R25: 백그라운드 서피스는 뒤 턴의 patch·끝남 알림까지 받는다

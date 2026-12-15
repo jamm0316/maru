@@ -429,15 +429,16 @@ function surfSettle(snap, tasks) {
 // acts: actParse 의 items, notes: talkTaskNotes. 창 [sinceMs, untilMs) 안에서 시작한 bg 호출마다 한 줄. 끝남 알림과는 id(에이전트 sa·셸 bt)로, 없으면 설명(sum)으로 한 번씩 짝짓는다.
 // 짝이 completed 면 ok, failed·killed·stopped 면 fail, 없으면 run(6시간이 지나면 unk). 없으면 null
 const SURFP_APP_BG = 'app-bg';
-function surfAppBg(acts, notes, sinceMs, untilMs, now) {
+// used: 턴을 넘어 같은 알림을 두 번 쓰지 않게 surfOut 이 턴마다 같은 Set 을 넘긴다(알림 목록의 자리 번호)
+function surfAppBg(acts, notes, sinceMs, untilMs, now, used0) {
   const bg = (Array.isArray(acts) ? acts : []).filter((a) => a && a.bg === true && !a.ag && Number.isFinite(a.at) && a.at >= sinceMs && a.at < untilMs).sort((a, b) => a.at - b.at).slice(0, SURFP_ITEMS_MAX);
   if (!bg.length) return null;
   const ns = (Array.isArray(notes) ? notes : []).filter((n) => n && typeof n.status === 'string' && n.status !== 'running' && Number.isFinite(n.at));
-  const used = new Set();
+  const used = used0 instanceof Set ? used0 : new Set();
   const pick = (a) => {
     const key = a.sa || a.bt || '';
     let k = key ? ns.findIndex((n, i) => !used.has(i) && n.id === key && n.at >= a.at - 1000) : -1;
-    if (k < 0 && a.sum) k = ns.findIndex((n, i) => !used.has(i) && n.at >= a.at - 1000 && (a.tool === 'Bash' ? n.cmd === a.sum : n.name === a.sum));
+    if (k < 0 && !key && a.sum) k = ns.findIndex((n, i) => !used.has(i) && n.at >= a.at - 1000 && (a.tool === 'Bash' ? n.cmd === a.sum : n.name === a.sum));
     if (k < 0) return null;
     used.add(k); return ns[k];
   };
