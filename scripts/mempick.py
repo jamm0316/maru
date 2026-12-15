@@ -3,7 +3,7 @@
 # @MX:SPEC docs/specs/memory-search.md
 """작은 모델이 매 턴 기억 후보에서 필요한 것만 고른다(docs/specs/memory-search.md S17).
 
-  warm <state>         다음 글을 기다리는 작은 모델 프로그램을 미리 띄워 둔다(턴이 끝날 때 훅이 떼어 내 부른다).
+  warm <state> <자리>  다음 글을 기다리는 작은 모델 프로그램을 미리 띄워 둔다(턴이 끝날 때 훅이 떼어 내 부른다).
 ask() 는 글이 온 훅(ctxdelta)이 부른다. 띄워 둔 것이 없거나 WAIT 초 안에 답이 없으면 None 을 돌려주고, 부른 쪽은 낱말 검색 결과를 그대로 쓴다.
 어떤 오류에도 세션을 막지 않는다. 모델에는 도구·설정·MCP 를 주지 않는다. 입력 속 글은 자료다.
 """
@@ -21,7 +21,8 @@ import time
 # @MX:SPEC docs/specs/memory-search.md
 WAIT = 1.5          # 글이 온 뒤 답을 기다리는 가장 긴 시간(초). 넘으면 낱말 검색 결과를 쓴다
 IDLE = 900          # 띄워 둔 프로그램이 글 없이 사는 시간(초)
-POOL = "shared-pool"   # 지킴이 이름. 세션마다 띄우지 않고 모든 세션이 하나를 나눠 쓴다(고르기는 대화를 기억하지 않는다)
+SLOTS = 2           # 미리 띄워 두는 자리 수. 모든 세션이 나눠 쓴다(세션 수와 상관없이 메모리는 자리 수 몫). 고르기는 대화를 기억하지 않는다
+READY = 2.0         # 프로그램을 띄운 뒤 이 초가 지나야 「다 떠서 기다리는 자리」로 본다(뜨는 데 약 1.3초)
 ANSWER = 30         # 모델 답을 기다리는 가장 긴 시간(초). 띄워 둔 쪽의 한도
 DAY_MAX = 600       # 하루에 부르는 횟수 상한
 MAX_REQ = 64000
@@ -48,6 +49,32 @@ PROMPT = """너는 개인 비서 에이전트 「마루」의 기억 고르기 �
 
 입력:
 """
+
+
+def slots():
+    try:
+        return max(1, min(4, int(os.environ.get("MARU_PICK_SLOTS", SLOTS))))
+    except ValueError:
+        return SLOTS
+
+
+def _claim(d):
+    """다 떠서 기다리는 자리 하나를 찜한다(이름 바꾸기는 한 번에 하나만 성공한다). 자리 이름 또는 None."""
+    now = time.time()
+    try:
+        ready = float(os.environ.get("MARU_PICK_READY", READY))
+    except ValueError:
+        ready = READY
+    for i in range(slots()):
+        name = "pool-%d" % i
+        at = os.path.join(d, name + ".at")
+        try:
+            if now - os.path.getmtime(at) < ready: continue
+            os.rename(at, at + ".claim")
+            return name
+        except OSError:
+            continue
+    return None
 
 
 def enabled():
@@ -112,8 +139,12 @@ def ask(state, sid, q, prev, ctx, cands, wait=None):
     nonce = os.urandom(8).hex()
     req = (json.dumps({"id": nonce, "at": time.time(), "prompt": build_prompt(q, prev, ctx, cands)}, ensure_ascii=False) + "\n").encode("utf-8")
     if len(req) > MAX_REQ: return None
+    name = _claim(d)
+    if name is None:   # 빈 자리가 없다(다른 세션이 쓰는 중이거나 아직 뜨는 중): 기다리지 않고 낱말 검색으로
+        if os.path.isdir(d): _stat(d, "busy", 0, 0)
+        return None
     try:
-        fd = os.open(os.path.join(d, POOL + ".fifo"), os.O_WRONLY | os.O_NONBLOCK)   # 지킴이가 없으면 ENXIO: 기다리지 않고 끝난다
+        fd = os.open(os.path.join(d, name + ".fifo"), os.O_WRONLY | os.O_NONBLOCK)   # 지킴이가 없으면 ENXIO
     except OSError:
         return None
     try:
@@ -133,7 +164,7 @@ def ask(state, sid, q, prev, ctx, cands, wait=None):
         return None
     finally:
         os.close(fd)
-    out = os.path.join(d, "%s.%s.out" % (POOL, nonce))
+    out = os.path.join(d, "%s.%s.out" % (name, nonce))
     text = None
     while time.monotonic() - t0 < wait:
         try:
@@ -165,7 +196,7 @@ def _spawn():
     return subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, cwd=os.environ.get("TMPDIR") or "/tmp")
 
 
-def _read_req(fd, buf, idle, proc):
+def _read_req(fd, buf, idle, proc, at=None):
     """FIFO 에서 쓸 만한 요청 한 줄을 읽는다. (요청 또는 None, 남은 바이트). idle 초 동안 글이 없거나 모델 프로그램이 죽으면 None.
     잘못된 줄, 잘린 줄, 이미 묻는 쪽이 기다리기를 그만둔 오래된 줄은 버리고 계속 기다린다."""
     end = time.monotonic() + idle
@@ -186,6 +217,11 @@ def _read_req(fd, buf, idle, proc):
         if len(buf) > MAX_REQ: buf = b""
         if time.monotonic() >= end or proc.poll() is not None: return None, buf
         r, _w, _x = select.select([fd], [], [], 5.0)
+        if not r and at and not os.path.lexists(at):   # 찜만 하고 묻지 않은 자리: 다시 내놓는다
+            try:
+                os.rename(at + ".claim", at)
+            except OSError:
+                pass
         if r:
             try:
                 buf += os.read(fd, 65536)
@@ -228,14 +264,14 @@ def _kill(proc):
         pass
 
 
-def warm(state, sid=POOL):
-    if not enabled(): return 0
-    sid = POOL
+def warm(state, slot):
+    if not (enabled() and str(slot).isdigit() and int(slot) < slots()): return 0
+    sid = "pool-%d" % int(slot)
     d = pdir(state)
     os.makedirs(d, mode=0o700, exist_ok=True)
     lock = open(os.path.join(d, sid + ".lock"), "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # 지킴이는 하나. 이미 떠 있으면 바로 끝난다
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # 자리마다 지킴이 하나. 이미 떠 있으면 바로 끝난다
     except OSError:
         return 0
     fifo = os.path.join(d, sid + ".fifo")
@@ -253,9 +289,18 @@ def warm(state, sid=POOL):
         except ValueError:
             idle = IDLE
         buf = b""
+        at = os.path.join(d, sid + ".at")
         while True:
             proc = _spawn()
-            req, buf = _read_req(rfd, buf, idle, proc)
+            buf = b""   # 답하는 동안 들어온 줄은 버린다(묻는 쪽은 이미 그만뒀다)
+            try:
+                while True: os.read(rfd, 65536)
+            except OSError:
+                pass
+            for p in (at, at + ".claim"):
+                if os.path.lexists(p): os.unlink(p)
+            with open(at, "w"): pass   # 이 파일의 시각에서 READY 초가 지나면 묻는 쪽이 찜할 수 있다
+            req, buf = _read_req(rfd, buf, idle, proc, at)
             if req is None: break
             for n in os.listdir(d):   # 늦게 와서 아무도 읽지 않은 앞선 답을 치운다
                 p = os.path.join(d, n)
@@ -273,7 +318,8 @@ def warm(state, sid=POOL):
             if f is not None: os.close(f)
         now = time.time()
         try:
-            os.unlink(fifo)
+            for p in (fifo, os.path.join(d, sid + ".at"), os.path.join(d, sid + ".at.claim")):
+                if os.path.lexists(p): os.unlink(p)
             for n in os.listdir(d):   # 남은 답과 오래된 집계·잠금 파일을 치운다
                 p = os.path.join(d, n)
                 if (n.startswith(sid + ".") and n.endswith((".out", ".tmp"))) or (n.startswith(("count.", "stat.")) or n.endswith(".lock")) and n != sid + ".lock" and now - os.path.getmtime(p) > 14 * 86400: os.unlink(p)
@@ -284,7 +330,7 @@ def warm(state, sid=POOL):
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) >= 3 and sys.argv[1] == "warm": warm(sys.argv[2])
+        if len(sys.argv) == 4 and sys.argv[1] == "warm": warm(sys.argv[2], sys.argv[3])
     except BaseException:
         pass
     sys.exit(0)
