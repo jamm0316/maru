@@ -26,6 +26,7 @@
 | 사용자 메뉴, MCP 연결 창, 스킬 「수정」 | [user-menu.md](user-menu.md) | `app/renderer/renderer.js`, `app/renderer/renderer-side.js`, `app/main/system.js`, `app/main/inbox-setup.js`, `app/lib/setup-children.js` | `app/tests/*.js` |
 | 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |
 | 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
+| 기억 의미 검색(하이브리드, 선택 설치) | [memory-search.md](memory-search.md) | `scripts/recall.py`, `scripts/embed.py`, `scripts/embedc.py` | `scripts/test-embed.sh` |
 | 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
 | 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |
 | 설치, 명령줄, 상태 표시, 원격 | [cli-install.md](cli-install.md) | `bin/maru`, `install.sh`, `scripts/launchd.sh` | `scripts/test-env.sh`, `scripts/test-install-web.sh`, `scripts/test-optional.sh`, `scripts/test-usage.sh`, `scripts/test-lang.sh` |

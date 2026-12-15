@@ -463,6 +463,19 @@ def used_of(text):
     return set(re.findall(r"r\d{1,2}", m.group(1))) if m else None
 
 
+def trim_tail(fp, keep):
+    """정규 파일이면 끝 keep 줄만 남겨 원자적으로 바꾼다. 실패하면 그대로 둔다."""
+    try:
+        st = os.lstat(fp)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > (8 << 20): return
+        with open(fp, "rb") as f: ls = f.read().split(b"\n")
+        tmp = "%s.%d.tmp" % (fp, os.getpid())
+        with open(tmp, "wb") as f: f.write(b"\n".join([l for l in ls if l.strip()][-keep:]) + b"\n")
+        os.chmod(tmp, 0o600); os.replace(tmp, fp)
+    except OSError:
+        pass
+
+
 def relay_feedback(data, sid, at):
     """앞 턴의 전달 표지(at)에 든 검색 항목마다, 그 턴 답의 쓰임 표시를 보고 recall-feedback.jsonl 에 used/unused 를 한 줄씩 붙인다(R27·R42).
     표시가 없으면 아무것도 쓰지 않는다. 기록 파일 끝 512KB 만 읽는다."""
@@ -473,24 +486,25 @@ def relay_feedback(data, sid, at):
     try:
         os.lseek(fd, max(st.st_size - 524288, 0), 0); raw = os.read(fd, 524288 + 1)
     finally: os.close(fd)
-    mark, ans = None, None
+    mark, ans, last_q, q = None, None, "", ""
     for l in raw.decode("utf-8", "replace").split("\n"):
         try: o = json.loads(l)
         except ValueError: continue
         if not isinstance(o, dict): continue
-        if o.get("role") == "mark" and o.get("kind") == "relay" and o.get("at") == at: mark, ans = o, None
+        if mark is None and o.get("role") == "user" and isinstance(o.get("text"), str): last_q = o["text"]
+        if o.get("role") == "mark" and o.get("kind") == "relay" and o.get("at") == at: mark, ans, q = o, None, last_q
         elif mark is not None and o.get("role") == "assistant" and isinstance(o.get("text"), str): ans = o["text"]
         elif mark is not None and ans is not None and o.get("role") == "user": break
     used = used_of(ans) if mark is not None else None
     if used is None: return
     now = int(time.time())
     rows = [{"t": now, "k": x["id"], "v": "used" if x.get("r") in used else "unused",
-             "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3]} for x in mark.get("items") or []
+             "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3], "q": strip_bad(q)[:300]} for x in mark.get("items") or []
             if isinstance(x, dict) and x.get("k") == "search" and x.get("r") and re.match(r"^[0-9a-f]{12}$", str(x.get("id", "")))]
     if not rows: return
     fp = os.path.join(data, "state", "recall-feedback.jsonl")
     try:
-        if os.lstat(fp).st_size > (1 << 20): return
+        if os.lstat(fp).st_size > (1 << 20): trim_tail(fp, 2000)   # 질문 글(q)이 붙어 빨리 차므로 앞을 잘라 끝 2,000줄(검색기가 읽는 만큼)만 남긴다
     except FileNotFoundError: pass
     fd = os.open(fp, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:

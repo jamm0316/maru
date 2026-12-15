@@ -5,6 +5,7 @@
 
 후보: 폐기되지 않은 기억 파일, 최근 14일 일지 줄, 범위 프로젝트의 결정 줄, 수신함 줄, 현재 폴더 지침 줄.
 점수: BM25 × 범위 × 종류 × 신선도 + 연결 보강. 문턱: 드문 낱말이 2단위 이상 겹친 후보만 남긴다.
+의미 검색(선택 설치, embedc.py)이 응답하면 BM25 순위와 의미 유사도 순위를 RRF 로 합치고, 문턱은 「BM25 문턱 통과 또는 유사도가 높음」이며 유사도가 아주 낮은 후보는 뺀다.
 사용: recall.py query <기억폴더> <data> <ko|en> <MARU_PROJECT> <cwd> <질의...>   (사람이 읽는 결과)
 """
 import datetime, hashlib, json, math, os, re, stat, sys, time
@@ -43,13 +44,28 @@ SESSION_CAP = 6000
 BODY_CAP = 4000
 MAX_FILE = 262144
 MAX_MEM_FILES = 600
-CACHE_VER = 5
+CACHE_VER = 6
+# 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
+RRF_K = 60
+HYB = {"w_bm": 1.0, "w_vec": 1.0, "vmin": 0.80, "vpass": 0.86, "vdrop": 0.0, "fbsim": 0.88}
+HYB_BOUNDS = {"w_bm": (0.3, 3.0), "w_vec": (0.3, 3.0), "vmin": (0.0, 0.99), "vpass": (0.0, 0.99), "vdrop": (0.0, 0.99), "fbsim": (0.5, 0.99)}
+VTEXT_CAP = 600                # 임베딩에 보내는 글 상한(이름·설명·단서·적용·본문 앞)
+TUNE_FILE = "recall-tune.json"
 LOAD_W = {"always": 0.8}   # always 는 시작 블록에 이미 들어갔으니 내린다. cue 는 시험에서 올리면 0바이트 비율만 나빠져 1.0 으로 둔다
 TAIL_DROP = False
 ONLY_RARE = True
 STRONG_FRAC = 0.015            # 겹친 낱말 중 하나는 후보 문서 수의 1.5% 이하(작은 말뭉치에서는 3개 이하)
 STOP = {"the", "and", "for", "with", "this", "that", "are", "you", "not", "use", "from", "have", "has", "but"}
 DEICTIC = re.compile(r"(?<![가-힣A-Za-z])(그거|이거|저거|그걸|이걸|그것|이것|아까|방금|위에|위의|앞서|그대로|다시|이어서|계속|마저)|\b(do it|go ahead|continue|that one|the same)\b", re.I)   # 앞 대화를 가리키는 말. 「응」「굿」 같은 맞장구는 이 말이 없어 직전 글로 채우지 않는다
+ACK_RE = re.compile(r"^[\s,.!~^ㅋㅎㅇ]*(?:응|넵|네|넹|예|좋아|좋네|좋다|굿|오케이|ㅇㅋ|ㄱㄱ|ok|okay|yes|go|lgtm|roger|thanks|고마워|감사|알겠어|알았어|그래|그렇지|맞아|맞다|확인|완료|수고했어|잘했어|진행해?|계속해?|다음|해줘|해 줘|그렇게 해줘?)(?:[\s,.!~^]*(?:응|좋아|고마워|진행해?|진행하라|그렇게 해줘?|부탁해|다음))*[\s,.!~^ㅋㅎ]*$", re.I)
+
+
+def is_ack(text):
+    """맞장구·짧은 승낙(「좋아 고마워」, 「roger 진행하라」). 의미 검색이 이런 글에 아무 기억이나 붙이지 않게 한다."""
+    t = (text or "").strip()
+    return len(t) <= 2 or bool(ACK_RE.match(t[:40]))
+
+
 TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9][a-z0-9_./:\-]*")
 SPLIT_RE = re.compile(r"[_./:\-]+")
 LINK_RE = re.compile(r"\[\[([^\[\]\n|#]{1,80})(?:[|#][^\]\n]*)?\]\]")
@@ -168,7 +184,8 @@ def mem_doc(mem, fname, hook):
         m = re.search(r"How to apply:?\*{0,2}:?\s*(.*)$", l)
         if m and m.group(1).strip(): how = m.group(1).strip(); break
     desc = meta["description"] or re.sub(r"^[^—]*—\s*", "", hook) or name
-    return {"id": "m:" + fname, "kind": "memory", "mtype": meta["type"], "name": name, "file": fname, "desc": desc[:DESC_CAP],
+    vt = " ".join(x for x in [name, meta["description"] or hook, " ".join(meta["cues"]), how, re.sub(r"\s+", " ", body)[:VTEXT_CAP]] if x)[:VTEXT_CAP]
+    return {"id": "m:" + fname, "kind": "memory", "mtype": meta["type"], "name": name, "file": fname, "desc": desc[:DESC_CAP], "vt": vt,
             "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "load": meta["load"], "stale": meta["stale_after"], "conf": meta["confirmed"], "lconf": meta["last_confirmed"], "tf": tf,
             "ft": sorted(count_terms(field)[0]), "dl": n1 * FIELD_W + n2, "links": sorted(set(LINK_RE.findall(body)))[:40]}
 
@@ -298,13 +315,20 @@ def unhelpful(data, now=None):
         if d["v"] == "no": e["no"] += 1; continue
         ws = d.get("w") if isinstance(d.get("w"), list) else []
         toks = frozenset(x for w in ws[:3] if isinstance(w, str) for x, _ in tokens(w[:40]))
-        if toks: e["auto"].append((FEEDBACK_W[d["v"]], toks))   # 낱말이 없는 표시는 어느 질문에 걸지 몰라 버린다
+        q = d.get("q") if isinstance(d.get("q"), str) else ""
+        if toks: e["auto"].append((FEEDBACK_W[d["v"]], toks, q[:300]))   # 낱말이 없는 표시는 어느 질문에 걸지 몰라 버린다
     return out
 
 
-def auto_unhelp(entries, qtoks):
-    """답한 세션의 표시 가운데 지금 질문의 낱말과 절반 이상 겹치는 것만 더한다. 0 아래로는 내려가지 않는다."""
-    s = sum(wt for wt, toks in entries if len(toks & qtoks) * 2 >= len(toks))
+def auto_unhelp(entries, qtoks, qsim=None, fbsim=HYB["fbsim"]):
+    """답한 세션의 표시 가운데 지금 질문과 비슷한 질문에서 나온 것만 더한다. 0 아래로는 내려가지 않는다.
+    비슷함: 의미 유사도를 알면(qsim: 그때 질문 글 → 지금 질문과의 코사인) 그것이 fbsim 이상, 모르면 그때 겹친 낱말과 절반 이상 겹침."""
+    s = 0.0
+    for e in entries:
+        wt, toks, q = (e + ("",))[:3] if len(e) == 2 else e
+        c = qsim(q) if (qsim and q) else None
+        if c is not None: s += wt if c >= fbsim else 0.0
+        elif len(toks & qtoks) * 2 >= len(toks): s += wt
     return max(s, 0.0)
 
 
@@ -355,8 +379,11 @@ def units_of(qtoks, matched):
     return units
 
 
-def search(docs, prompt, prev_prompt, tag, keys, today):
-    """점수순 후보 [(점수, 문서, 낱말 단위 목록)]. 문턱을 통과한 것만."""
+def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None):
+    """점수순 후보 [(점수, 문서, 낱말 단위 목록)]. 문턱을 통과한 것만.
+    sims({문서 id: 코사인}, 의미 검색이 응답했을 때)가 있으면 하이브리드: BM25 순위와 유사도 순위를 RRF 로 합친다.
+    sims 에 "fb:<질문 글 해시>" 키가 있으면 쓰임 표시의 질문 유사도로 쓴다."""
+    hp = hp or HYB
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
     ptoks = tokens((prev_prompt or "")[:QUERY_CHARS]) if prev_prompt else []
@@ -377,9 +404,10 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
     strong_lim = max(RARE_MIN, int(math.ceil(STRONG_FRAC * n)))   # 이번 글의 겹친 낱말 중 하나는 더 드물어야 한다
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}
-    if not cur_rare: return []
+    if not cur_rare and (not sims or is_ack(prompt)): return []   # 맞장구는 의미 검색이 있어도 비운다
     if ONLY_RARE: q = {t: w for t, w in q.items() if t in rare}   # 흔한 낱말은 점수에 넣지 않는다(조사·접속어가 점수를 쌓는 것을 막는다)
-    qtoks = frozenset(t for t, _ in ctoks)   # 답한 세션의 쓰임 표시는 지금 글과 겹칠 때만 감점한다
+    qtoks = frozenset(t for t, _ in ctoks)   # 답한 세션의 쓰임 표시는 지금 글과 비슷한 질문일 때만 감점한다
+    qsim = (lambda q: sims.get("fb:" + fb_key(q))) if sims else None
     idf ={t: math.log(1.0 + (n - df[t] + 0.5) / (df[t] + 0.5)) for t in q if t in df}
     scored = []
     for d in docs:
@@ -391,13 +419,18 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
             if not f: continue
             hit = True
             bm += w * idf[t] * f * (K1 + 1) / (f + norm)
-        if not hit: continue
-        un = d.get("unhelp", 0) + (auto_unhelp(d["unhelp_auto"], qtoks) if d.get("unhelp_auto") else 0)
+        cos = sims.get(d["id"]) if sims else None
+        if not hit and (cos is None or cos < hp["vmin"]): continue
+        un = d.get("unhelp", 0) + (auto_unhelp(d["unhelp_auto"], qtoks, qsim, hp["fbsim"]) if d.get("unhelp_auto") else 0)
         mult = UNHELP_W ** min(un, UNHELP_MAX) * scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * d.get("decay", 1.0) * fresh_mult(d, today)
         ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
         cu = units_of(ctoks, {t for t in cur_rare if t in ft})
         pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []
-        scored.append({"bm": bm, "score": bm * mult, "doc": d, "cu": cu, "units": len(cu) + len(pu), "words": cu + pu, "pass": bool(cu) and len(cu) + len(pu) >= MIN_UNITS and any(t in ft for t in strong)})
+        scored.append({"bm": bm, "score": bm * mult, "mult": mult, "cos": cos, "doc": d, "cu": cu, "units": len(cu) + len(pu), "words": cu + pu, "pass": bool(cu) and len(cu) + len(pu) >= MIN_UNITS and any(t in ft for t in strong)})
+    floor = MIN_SCORE_K * math.log(n) if n >= FLOOR_MIN_DOCS else 0.0   # 점수 하한은 말뭉치 크기에 맞춘다(IDF 가 ln n 에 비례). 후보가 적으면 문턱만 쓴다
+    if sims:
+        fuse(scored, floor, hp)
+        floor = 0.0
     scored.sort(key=lambda r: -r["score"])
     # 연결 보강: 문턱을 통과한 상위 씨앗의 [[링크]] 이웃(양방향 1홉) 가운데 BM25 > 0 이고 이번 글과 드문 낱말을 하나 이상 나눈 것에 더한다
     by_name = {}
@@ -415,10 +448,65 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
             if r is None or r is s or r["bm"] <= 0 or not r["cu"]: continue
             r["score"] += bonus
             if not r["pass"] and r["units"] >= 1: r["pass"] = True
-    floor = MIN_SCORE_K * math.log(n) if n >= FLOOR_MIN_DOCS else 0.0   # 점수 하한은 말뭉치 크기에 맞춘다(IDF 가 ln n 에 비례). 후보가 적으면 문턱만 쓴다
     out = [r for r in scored if r["pass"] and r["score"] >= floor]
     out.sort(key=lambda r: -r["score"])
     return out
+
+
+# @MX:ANCHOR [mem-recall-hybrid] BM25 와 의미 유사도의 RRF 결합·하이브리드 문턱
+# @MX:SPEC docs/specs/memory-search.md
+def fuse(scored, floor, hp):
+    """BM25 순위(bm 이 0 보다 큰 것)와 유사도 순위(vmin 이상)를 RRF 로 합쳐 score 를 바꾼다(범위·종류 등 곱은 그대로).
+    문턱: BM25 문턱과 점수 하한을 넘었거나 유사도가 vpass 이상. 유사도가 vdrop 보다 낮으면 BM25 로 넘었어도 뺀다."""
+    rb = {id(r): i for i, r in enumerate(sorted((r for r in scored if r["bm"] > 0), key=lambda r: -r["bm"]))}
+    rv = {id(r): i for i, r in enumerate(sorted((r for r in scored if r["cos"] is not None and r["cos"] >= hp["vmin"]), key=lambda r: -r["cos"]))}
+    for r in scored:
+        f = 0.0
+        if id(r) in rb: f += hp["w_bm"] / (RRF_K + 1 + rb[id(r)])
+        if id(r) in rv: f += hp["w_vec"] / (RRF_K + 1 + rv[id(r)])
+        bm_ok = r["pass"] and r["bm"] * r["mult"] >= floor
+        c = r["cos"]
+        r["pass"] = (bm_ok or (c is not None and c >= hp["vpass"])) and not (c is not None and c < hp["vdrop"])
+        r["score"] = 100.0 * f * r["mult"]
+
+
+def fb_key(q):
+    return hashlib.sha1(q.encode("utf-8", "replace")).hexdigest()[:12]
+
+
+def hyb_params(data, man):
+    """기본값 ← 모델 manifest 의 hyb ← data/state/recall-tune.json(같은 모델일 때만). 범위 밖 값은 버린다."""
+    hp = dict(HYB)
+    layers = [man.get("hyb") if isinstance(man.get("hyb"), dict) else {}]
+    try:
+        with open(os.path.join(data, "state", TUNE_FILE), encoding="utf-8") as f: t = json.load(f)
+        if isinstance(t, dict) and t.get("model") == man.get("name") and isinstance(t.get("hyb"), dict): layers.append(t["hyb"])
+    except (OSError, ValueError):
+        pass
+    for L in layers:
+        for k, v in L.items():
+            lo, hi = HYB_BOUNDS.get(k, (None, None))
+            if lo is not None and isinstance(v, (int, float)) and lo <= v <= hi: hp[k] = float(v)
+    return hp
+
+
+def vec_sims(data, prompt, prev_prompt, docs):
+    """의미 검색 도우미에 묻는다. 응답이 없으면 (None, None)."""
+    try:
+        import embedc
+    except Exception:
+        return None, None
+    if not data or not embedc.installed(data): return None, None
+    q = (prompt or "")[:QUERY_CHARS]
+    if prev_prompt and len(tokens(q)) < SHORT_HI: q = q + "\n" + prev_prompt[:400]   # 짧은 글은 직전 글로 뜻을 채운다
+    if not q.strip(): return None, None
+    items = [(d["id"], d.get("vt") or (d.get("name", "") + " " + d.get("desc", ""))) for d in docs]
+    extra, seen = [], set()
+    for d in docs:
+        for e in d.get("unhelp_auto") or ():
+            if len(e) > 2 and e[2] and e[2] not in seen: seen.add(e[2]); extra.append(("fb:" + fb_key(e[2]), e[2]))
+    s = embedc.sims(data, q, items, extra[:200])
+    return (s, hyb_params(data, embedc.manifest(data))) if s else (None, None)
 
 
 # ---- 내보내기
@@ -480,10 +568,11 @@ def candidates(mem, data, tag, decs, cwd, today):
     return docs
 
 
-def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None):
+def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None, use_vec=True):
     today = today or datetime.date.today()
     docs = candidates(mem, data, tag, decs, cwd, today)
-    return search(docs, prompt, prev_prompt, tag, list(keys), today)
+    sims, hp = vec_sims(data, prompt, prev_prompt, docs) if use_vec else (None, None)
+    return search(docs, prompt, prev_prompt, tag, list(keys), today, sims, hp)
 
 
 def main(argv):

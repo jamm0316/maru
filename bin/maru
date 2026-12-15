@@ -44,6 +44,7 @@ maru — 개인 에이전트 마루 런처
   maru project list    열린 프로젝트 목록 / maru project add <태그> <슬러그> <제목>: 프로젝트 등록(인자 정확히 3개)
   maru project doc <태그/슬러그> [--show]   설계 문서 경로·상태(골격인지) / 내용 보기 / maru project docs: 열린 프로젝트의 문서 현황
   maru recall <찾을 말>   기억·최근 일지·설계 결정·수신함에서 말과 겹치는 줄을 찾아 보임(읽기만 함)
+  maru embed install [--model e5-small|bge-m3] | status | remove   의미 검색(선택): 작은 로컬 임베딩 모델을 data/embed 에 받아 검색이 낱말 겹침과 뜻 유사도를 함께 쓰게 함(기억은 맥 밖으로 나가지 않음)
   maru remember [<태그[/슬러그]>|-] <<'EOF'   사용자가 기억해 달라고 한 한 줄(300자 이하)을 수신함에 바로 적는다(검색기가 바로 읽고 회고가 기억 파일로 옮김)
   maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <키>:D-<n>] <<'EOF'   사용자가 정한 결정 한 줄(300자 이하)을 설계 문서 `## 결정` 에 번호를 매겨 기록(여러 프로젝트면 한 번에, 하나라도 실패하면 전체 무변경)
   maru open <폴더> [--project <태그/슬러그>] [--title <제목>] [--squad <slug>]   앱에 하위 세션 열기를 요청(앱 작업 공간 안에서만; 브리핑은 표준입력; --squad 는 맡을 팀(처음 보는 폴더는 확인 창에서 사용자가 바꿀 수 있고, 연 적 있는 폴더는 그대로 적용됨))
@@ -212,6 +213,12 @@ case "$cmd" in
     need_env
     export MARU_DATA
     exec python3 -I "$MARU_HOME/scripts/recall.py" query "$MEM" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" "$PWD" "$@" ;;
+  embed)
+    # 의미 검색 도우미(scripts/embed.py): install 은 data/embed 에 venv·모델을 받고, status 는 상태 한 줄, remove 는 data/embed 를 옆으로 옮긴다.
+    sub=${1:-status}; shift || true
+    case "$sub" in install|status|remove) ;; *) echo "embed: install [--model e5-small|bge-m3] | status | remove" >&2; exit 2 ;; esac
+    need_env
+    exec python3 -I "$MARU_HOME/scripts/embed.py" "$sub" --data "$MARU_DATA" "$@" ;;
   remember)
     # 사용자가 지금 기억해 달라고 한 한 줄(300자 이하)을 수신함(data/state/inbox.txt)에 바로 적는다(scripts/inbox.py). 검색기가 바로 읽고, 회고가 기억 파일로 옮긴다. 문장은 표준입력.
     # 범위는 첫 인자(태그 또는 태그/슬러그, 전역은 -). 없으면 MARU_PROJECT, 그것도 없으면 전역.
