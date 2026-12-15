@@ -102,7 +102,7 @@
 - `app/tests/read-surface.js`: 검증 거부, upsert 순서, 항목 패치, 실패 op 무변경, 상한, 시각 창, freeze, 연결(원문 검사). 새 부품: 어댑터가 `surfaceParse` 와 같은 객체를 내는지, 종류별 정규화·한도, patch(단일·항목·거부), 그래프 3개와 표 대체, freeze 가 steps 만 바꿈.
 - `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선, 템플릿 셋 펼침·섞기·id 겹침·모르는 템플릿·필수 칸·칸 넘침(R22), 줄 배열 항목 변환(R23), 도구 설명 2.6KB.
 - `node app/tests/read-surface.js` 의 「R24 바로 그리기 연결」: surf:changed 배선 원문 검사(실제 fs.watch 동작은 시험하지 않음).
-- R25·R26: `app/tests/read-surface.js`(작업 id 정리·patch, 뒤 턴 patch, 뒤 put 에서 멈춤, 알림으로 ok·fail, 굳히기 예외와 6시간), `scripts/test-surface-mcp.sh`(instructions, task 형식 거부).
+- R25·R26: `app/tests/read-surface-bg.js`(작업 id 정리·patch, 뒤 턴 patch, 뒤 put 에서 멈춤, 알림으로 ok·fail, 굳히기 예외와 6시간), `scripts/test-surface-mcp.sh`(instructions, task 형식 거부).
 - 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지·백그라운드로 돌리는지, 실제 끝남 알림이 기록에 들어오는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
 
 ## 이력
