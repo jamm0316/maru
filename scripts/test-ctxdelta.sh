@@ -258,10 +258,27 @@ check "항목은 8개까지, 넘는 수는 more" sh -c '"$1" -I -c "import json,
 before=$(wc -c < "$APPD/sid-r3.talk.jsonl")
 ev UserPromptSubmit sid-r3 "점심 뭐 먹지" >/dev/null
 check "아무것도 넣지 않은 턴은 표지 없음" [ "$(wc -c < "$APPD/sid-r3.talk.jsonl")" = "$before" ]
-ev UserPromptSubmit sid-r3 "배포 브랜치 어떻게 해?" >/dev/null
+ro=$(ev UserPromptSubmit sid-r3 "배포 브랜치 어떻게 해?")
 rs=$(grep '"kind":"relay"' "$APPD/sid-r3.talk.jsonl" | tail -1)
 check "검색 항목이 표지에 들어감(겹친 낱말·범위·12자 열쇠)" "$REAL_PY" -I -c 'import json,re,sys;o=json.loads(sys.argv[1]);s=[x for x in o["items"] if x["k"]=="search"];sys.exit(0 if s and all(re.match(r"^[0-9a-f]{12}$",x["id"]) and x["w"] and "s" in x for x in s) else 1)' "$rs"
 check "검색 항목 글에 < > 가 없음" hasnt "$rs" "<"
+check "앱 세션: 넣은 줄에 [r번호] 가 붙고 쓰임 표시 약속이 붙음" sh -c 'printf "%s" "$1" | grep -q "^\[r1\] " && printf "%s" "$1" | grep -q "maru-used"' _ "$ro"
+check "표지 항목에 같은 번호(r)가 적힘" "$REAL_PY" -I -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if o["items"][0].get("r")=="r1" else 1)' "$rs"
+check "기록 파일이 없는 세션은 번호·약속 없음" hasnt "$r2" "maru-used"
+# 다음 턴: 앞 답의 마지막 줄 쓰임 표시를 읽어 검색 항목마다 used/unused 를 recall-feedback 에 남긴다
+"$REAL_PY" -I - "$APPD/sid-r3.talk.jsonl" <<'PY'
+import json,sys
+p=sys.argv[1]; ls=[json.loads(l) for l in open(p) if l.strip()]
+m=[o for o in ls if o.get("kind")=="relay"][-1]
+rs=[x["r"] for x in m["items"] if x.get("k")=="search" and x.get("r")]
+open(p,"a").write(json.dumps({"v":1,"at":m["at"]+1,"role":"assistant","text":"답\n<!-- maru-used: %s -->" % rs[0]})+"\n")
+PY
+rm -f "$DATA/state/recall-feedback.jsonl"
+ev UserPromptSubmit sid-r3 "점심 뭐 먹지" >/dev/null
+fb=$(cat "$DATA/state/recall-feedback.jsonl" 2>/dev/null)
+check "쓰임 표시대로 검색 항목에 used 가 남음" has "$fb" '"v":"used"'
+n1=$(wc -l < "$DATA/state/recall-feedback.jsonl"); ev UserPromptSubmit sid-r3 "점심 뭐 먹지" >/dev/null
+check "한 번만 남김(다음 턴엔 다시 안 씀)" [ "$(wc -l < "$DATA/state/recall-feedback.jsonl")" = "$n1" ]
 # 쓰기 실패(기록 파일이 폴더)에도 훅은 종료 코드 0 과 출력을 지킨다
 start sid-r4 >/dev/null; mkdir "$APPD/sid-r4.talk.jsonl"
 mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-99 (2026-12-12): 쓰기실패 시험'

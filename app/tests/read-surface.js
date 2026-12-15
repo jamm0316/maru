@@ -745,6 +745,7 @@ t('talkParse marks: relay 전달 표지(R48) 해석·나쁜 k 버림·120자 자
   const line = (o) => JSON.stringify(Object.assign({ v: 1, at: 1700000010, role: 'mark', kind: 'relay' }, o));
   const marks = (...ls) => L.talkParse([user, ...ls].join('\n')).marks;
   assert.deepStrictEqual(marks(line({ items: [{ k: 'decision', t: 'a: 결정\n둘째 줄' }, { k: 'memory', t: '기억 (바뀜)' }], more: 3 })), [{ at: 1700000010, kind: 'relay', items: [{ k: 'decision', t: 'a: 결정 둘째 줄' }, { k: 'memory', t: '기억 (바뀜)' }], more: 3 }]);
+  assert.deepStrictEqual(marks(line({ items: [{ k: 'decision', t: 'a', r: 'r2' }, { k: 'memory', t: 'b', r: 'x9' }] }))[0].items, [{ k: 'decision', t: 'a', r: 'r2' }, { k: 'memory', t: 'b' }]); // 번호(R49)는 rN 모양만
   assert.deepStrictEqual(marks(line({ items: [{ k: 'bad', t: 'x' }, { k: 'journal', t: 5 }, null, { k: 'candidate', t: '후보' }, { k: 'decision', t: ' ' }] })), [{ at: 1700000010, kind: 'relay', items: [{ k: 'candidate', t: '후보' }], more: 0 }]);
   for (const bad of [{}, { items: 'x' }, { items: [] }, { items: [{ k: 'x', t: 'y' }] }]) assert.deepStrictEqual(marks(line(bad)), []);
   const long = marks(line({ items: [{ k: 'decision', t: '가'.repeat(300) + '\u001b[31m' }] }))[0].items[0].t;

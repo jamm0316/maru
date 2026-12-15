@@ -1575,6 +1575,8 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-relay-meta{color:var(--mute);font-size:12px}
 .read-relay-no{margin-left:8px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--mute);font-size:11px;cursor:pointer}
 .read-relay-no:hover:not(:disabled){color:var(--soft)}
+.read-relay-used{margin-left:8px;font-size:11px;color:var(--mute)}
+.read-relay-used.on{color:var(--soft)}
 .read-relay-no:disabled{cursor:default;opacity:.7}
 .cols.read-on:not(.read-side) .right-col,.cols.read-on:not(.read-side) .col-handle.r{display:none} /* 터미널이 접히고 읽기 영역이 360px 이상 남으면(read-side) 오른쪽 카드 열을 다시 보인다 */
 .term-wrap.read-term{flex:0 0 var(--read-tw,420px)}

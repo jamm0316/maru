@@ -403,29 +403,98 @@ RELAY_KINDS = ("decision", "memory", "search")
 
 # @MX:ANCHOR [mem-ctxdelta-relay] 앱 읽기 화면용 전달 표지: 이미 있는 talk.jsonl 에만, 한 줄, 오류는 삼킨다
 # @MX:SPEC docs/specs/memory-loop.md
-def write_relay_mark(data, sid, pairs, found=()):
-    """세션에 실제로 넣은 결정·기억 바뀜(pairs)과 검색 항목(found)을 data/state/app/<sid>.talk.jsonl 에 표지 한 줄로 덧붙인다(R42).
-    검색 항목은 {k:"search", t, w(겹친 낱말 3개), s(범위), id(내용 열쇠 12자, 「도움 안 됨」 표시용)}."""
-    if not (pairs or found) or not data: return
+LAST_RELAY = [0]  # 이번 턴에 번호를 붙여 쓴 전달 표지의 시각(다음 턴에 쓰임 표시를 읽는다)
+USED_ASK = {
+    "ko": "(마루 앱 표시용) 답을 마친 뒤 맨 끝 줄에, 위 [r번호] 항목 중 이번 답의 근거로 실제로 쓴 것만 `<!-- maru-used: r1,r3 -->` 처럼 한 줄로 남긴다. 하나도 안 썼으면 `<!-- maru-used: -->` 를 남긴다. 앱은 이 줄을 그리지 않는다.",
+    "en": "(For the Maru app) After your answer, end with one line listing only the [r-number] items above you actually used as grounds, like `<!-- maru-used: r1,r3 -->`. If you used none, write `<!-- maru-used: -->`. The app does not show this line.",
+}
+
+
+def write_relay_mark(data, sid, pairs, found=(), out="", lang="ko"):
+    """세션에 실제로 넣은 결정·기억 바뀜(pairs: [(넣은 줄, (종류, 글))])과 검색 항목(found)을 data/state/app/<sid>.talk.jsonl 에 표지 한 줄로 덧붙인다(R42).
+    검색 항목은 {k:"search", t, w(겹친 낱말 3개), s(범위), id(내용 열쇠 12자, 「도움 안 됨」 표시용)}.
+    out 에서 그 항목의 줄을 찾으면 줄 앞에 [rN] 을 붙이고 항목에 r 을 적으며, 하나라도 붙였으면 끝에 쓰임 표시 약속(USED_ASK)을 덧붙인다(R42).
+    돌려주는 값: 세션에 넣을 글(표지를 못 쓰면 out 그대로)."""
+    if not (pairs or found) or not data: return out
     path = os.path.join(data, "state", "app", sid + ".talk.jsonl")
     st = os.lstat(path)
-    if not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024 * 1024: return
-    its = []
-    for k, t in pairs:
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 64 * 1024 * 1024: return out
+    its, srcs = [], []
+    for line, (k, t) in pairs:
         t = re.sub(r"\s+", " ", defang_angle(neutralize_body(t))).strip()[:200]
-        if k in RELAY_KINDS and t: its.append({"k": k, "t": t})
+        if k in RELAY_KINDS and t: its.append({"k": k, "t": t}); srcs.append(line)
     for f in found:
         t = re.sub(r"\s+", " ", defang_angle(neutralize_body(f.get("t", "")))).strip()[:200]
         if not t or not re.match(r"^[0-9a-f]{12}$", f.get("id", "")): continue
         its.append({"k": "search", "t": t, "w": [re.sub(r"\s+", " ", defang_angle(str(w)))[:20] for w in f.get("w", [])][:3],
                     "s": re.sub(r"[^0-9A-Za-z가-힣/_.-]", "", str(f.get("s", "")))[:40], "id": f["id"]})
-    if not its: return
+        srcs.append(f.get("line", "").split("\n")[0])
+    if not its: return out
+    lines, n, pos = out.split("\n"), 0, 0
+    for it, src in zip(its[:8], srcs[:8]):   # 항목 순서(결정·기억 → 검색)는 글의 줄 순서와 같다: 앞에서 맞춘 줄 뒤에서만 찾는다
+        if not src: continue
+        for j in range(pos, len(lines)):
+            if lines[j] == src:
+                n += 1; it["r"] = "r%d" % n; lines[j] = "[r%d] %s" % (n, lines[j]); pos = j + 1; break
+    if n:
+        close = "</maru-context-delta>"
+        k = len(lines) - 1 - lines[::-1].index(close) if close in lines else len(lines)
+        lines.insert(k + 1, USED_ASK["en" if lang == "en" else "ko"])
+        out = "\n".join(lines)
     rec = {"v": 1, "at": int(time.time()), "role": "mark", "kind": "relay", "items": its[:8]}
+    if n: LAST_RELAY[0] = rec["at"]
     if len(its) > 8: rec["more"] = len(its) - 8
     line = (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)  # 바꿔치기된 FIFO 에서 막히지 않게
     try:
         if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, line)
+    finally: os.close(fd)
+    return out
+
+
+USED_RE = re.compile(r"^<!--\s*maru-used:([r0-9,\s]{0,80})-->$")  # 겹치는 반복 없이(역추적이 선형)
+
+
+def used_of(text):
+    """답 글의 마지막 비지 않은 줄이 쓰임 표시(<!-- maru-used: r1,r3 -->)면 그 번호 집합, 아니면 None."""
+    if not isinstance(text, str): return None
+    ls = [l.strip() for l in text.rstrip().split("\n") if l.strip()]
+    m = USED_RE.match(ls[-1]) if ls else None
+    return set(re.findall(r"r\d{1,2}", m.group(1))) if m else None
+
+
+def relay_feedback(data, sid, at):
+    """앞 턴의 전달 표지(at)에 든 검색 항목마다, 그 턴 답의 쓰임 표시를 보고 recall-feedback.jsonl 에 used/unused 를 한 줄씩 붙인다(R27·R42).
+    표시가 없으면 아무것도 쓰지 않는다. 기록 파일 끝 512KB 만 읽는다."""
+    path = os.path.join(data, "state", "app", sid + ".talk.jsonl")
+    st = os.lstat(path)
+    if not stat.S_ISREG(st.st_mode): return
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        os.lseek(fd, max(st.st_size - 524288, 0), 0); raw = os.read(fd, 524288 + 1)
+    finally: os.close(fd)
+    mark, ans = None, None
+    for l in raw.decode("utf-8", "replace").split("\n"):
+        try: o = json.loads(l)
+        except ValueError: continue
+        if not isinstance(o, dict): continue
+        if o.get("role") == "mark" and o.get("kind") == "relay" and o.get("at") == at: mark, ans = o, None
+        elif mark is not None and o.get("role") == "assistant" and isinstance(o.get("text"), str): ans = o["text"]
+        elif mark is not None and ans is not None and o.get("role") == "user": break
+    used = used_of(ans) if mark is not None else None
+    if used is None: return
+    now = int(time.time())
+    rows = [{"t": now, "k": x["id"], "v": "used" if x.get("r") in used else "unused",
+             "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3]} for x in mark.get("items") or []
+            if isinstance(x, dict) and x.get("k") == "search" and x.get("r") and re.match(r"^[0-9a-f]{12}$", str(x.get("id", "")))]
+    if not rows: return
+    fp = os.path.join(data, "state", "recall-feedback.jsonl")
+    try:
+        if os.lstat(fp).st_size > (1 << 20): return
+    except FileNotFoundError: pass
+    fd = os.open(fp, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, "".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows).encode())
     finally: os.close(fd)
 
 
@@ -491,9 +560,16 @@ def delta(data, mem, home, lang, env_project, inp):
             search, ids, skeys, found = "", [], [], []
         if search: rs = (rs + ids)[-80:]; rc += len(search)
     out, used_idx = compose(items, search, lang, TURN_CAP if state is not None else TURN_CAP + RESUME_DEC_CAP)
+    if state is not None and isinstance(state.get("lr"), int) and state["lr"] and not resume:
+        lr = state["lr"]; state["lr"] = 0
+        save_state(data, sid, state)   # 먼저 지운다: 읽다가 막히거나 아래에서 실패해도 다음 턴에 다시 읽거나 두 번 쓰지 않는다
+        try: relay_feedback(data, sid, lr)
+        except Exception: pass
+    LAST_RELAY[0] = 0
     if state is not None and out:
         out_lines = set(out.split("\n"))
-        try: write_relay_mark(data, sid, [kinds[i] for i in used_idx if i < len(kinds) and kinds[i]], [f for f in found if f["line"].split("\n")[0] in out_lines])
+        try: out = write_relay_mark(data, sid, [(items[i], kinds[i]) for i in used_idx if i < len(kinds) and kinds[i]],
+                                    [f for f in found if f["line"].split("\n")[0] in out_lines], out, lang)
         except Exception: pass
     for k in [ikeys[i] for i in used_idx if i < len(ikeys) and ikeys[i]] + [k for k, t in skeys if t.split("\n")[0] in out]:
         if k not in sh_set: sh.append(k); sh_set.add(k)
@@ -501,7 +577,7 @@ def delta(data, mem, home, lang, env_project, inp):
     nd = (seen_dec | cur_hashes) if tag else seen_dec
     nm = mt if tag else (state["mem"] if state else mt)
     nk = sorted(set(decs) | (seen_keys if state else set())) if tag else (state.get("keys", []) if state else [])
-    save_state(data, sid, {"v": 1, "dec": sorted(nd), "mem": nm, "shown": shown[-20:], "cand": cand_seen[-40:], "keys": nk, "rs": rs, "rc": rc, "sh": sh[-SHOWN_KEEP:]})
+    save_state(data, sid, {"v": 1, "dec": sorted(nd), "mem": nm, "shown": shown[-20:], "cand": cand_seen[-40:], "keys": nk, "rs": rs, "rc": rc, "sh": sh[-SHOWN_KEEP:], "lr": LAST_RELAY[0]})
     return out
 
 

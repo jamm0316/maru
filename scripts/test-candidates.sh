@@ -70,6 +70,24 @@ print(json.dumps({"s1": r1[0]["score"] if r1 else 0, "s2": r2[0]["score"] if r2 
 E
 fb=$(cat "$T/fb.txt")
 check "표시한 줄의 점수가 절반(90일 지난 표시는 무시)" "$PY" -I -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if o["s1"]>0 and abs(o["s2"]-o["s1"]*0.5)<1e-6 else 1)' "$fb"
+w=$("$PY" -I - "$REPO/scripts" "$MEM" "$DATA" <<'E'
+import sys, json, time
+sys.path.insert(0, sys.argv[1]); import recall
+mem, data = sys.argv[2], sys.argv[3]; now = time.time()
+qa, qb = "큐피알 배포 창구 주디 서버 어디야", "주디 서버 창구는 어디로 가야 해"
+def sc(q):
+    r = [x for x in recall.recall(mem, data, q) if x["doc"]["file"] == "k.md"]
+    return r[0]["score"] if r else 0
+open(data + "/state/recall-feedback.jsonl", "w").write("")
+a0, b0 = sc(qa), sc(qb)
+r1 = [x for x in recall.recall(mem, data, qa) if x["doc"]["file"] == "k.md"][0]
+k = recall.content_key(r1["doc"].get("scope"), r1["doc"]["desc"])
+rows = [{"t": now, "k": k, "v": "unused", "w": ["큐피알", "배포"]}] * 2 + [{"t": now, "k": k, "v": "used", "w": []}]
+open(data + "/state/recall-feedback.jsonl", "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+print(json.dumps({"a0": a0, "a1": sc(qa), "b0": b0, "b1": sc(qb)}))
+E
+)
+check "자동 표시: 그때 겹친 낱말이 든 질문에서만 감점(안 씀 2번 = 절반), 다른 질문에서는 그대로" "$PY" -I -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if o["a0"]>0 and abs(o["a1"]-o["a0"]*0.5)<1e-6 and o["b0"]>0 and abs(o["b1"]-o["b0"])<1e-9 else 1)' "$w"
 
 echo
 echo "통과 $((N-FAIL)) / $N"

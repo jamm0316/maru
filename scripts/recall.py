@@ -32,6 +32,7 @@ STALE_W = 0.7
 CONFIRM_STEP, CONFIRM_CAP, CONFIRM_DAYS = 0.1, 3, 60   # 사용자가 2번 넘게 확인한 규칙(R40): 최근 60일 안이면 확인 1번에 10%, 최대 30% 올린다
 UNHELP_W, UNHELP_MAX, UNHELP_DAYS = 0.5, 3, 90   # 「도움 안 됨」 한 번마다 0.5배(3번까지), 90일 지난 표시는 버린다
 FEEDBACK_FILE = "recall-feedback.jsonl"
+FEEDBACK_W = {"no": 1.0, "unused": 0.5, "used": -0.5}  # 「도움 안 됨」·안 씀·씀(R27)
 DECAY_W = 0.8                  # 90일 동안 주입도 열람도 없는 cue 기억(새벽 정리가 mem-decay.txt 에 적는다)
 JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
@@ -279,20 +280,32 @@ def content_key(scope, desc):
 
 
 def unhelpful(data, now=None):
-    """data/state/recall-feedback.jsonl 의 「도움 안 됨」 표시 → {내용 열쇠: 횟수}. 90일 안, 끝 2,000줄만. 못 읽으면 빈 사전."""
+    """data/state/recall-feedback.jsonl → {내용 열쇠: {"no": 사용자 「도움 안 됨」 수, "auto": [(가중, 그때 겹친 낱말 조각 집합)]}}. 90일 안, 끝 2,000줄만.
+    사용자의 no 는 어느 질문에서나 감점한다. 답한 세션의 표시(unused 0.5, used -0.5)는 그때 겹친 낱말(w)과 함께 남기고,
+    지금 질문이 그 낱말과 겹칠 때만 센다(auto_unhelp): 한 질문에서 안 쓰인 기억이 다른 질문에서 감점되지 않게(2026-12-15 사용자 지적)."""
     out = {}
-    raw = read_raw(os.path.join(data, "state", FEEDBACK_FILE), 1 << 20)  # 앱(candidates.js)의 상한과 같다 if data else None
+    raw = read_raw(os.path.join(data, "state", FEEDBACK_FILE), 1 << 20) if data else None  # 앱(candidates.js)의 상한과 같다
     if not raw: return out
     now = now or time.time()
     for l in raw.split("\n")[-2000:]:
         try: d = json.loads(l)
         except ValueError: continue
-        if not isinstance(d, dict) or d.get("v") != "no": continue
+        if not isinstance(d, dict) or d.get("v") not in FEEDBACK_W: continue
         k, t = d.get("k"), d.get("t")
         if not (isinstance(k, str) and re.match(r"^[0-9a-f]{12}$", k) and isinstance(t, (int, float))): continue
         if now - t > UNHELP_DAYS * 86400: continue
-        out[k] = out.get(k, 0) + 1
+        e = out.setdefault(k, {"no": 0, "auto": []})
+        if d["v"] == "no": e["no"] += 1; continue
+        ws = d.get("w") if isinstance(d.get("w"), list) else []
+        toks = frozenset(x for w in ws[:3] if isinstance(w, str) for x, _ in tokens(w[:40]))
+        if toks: e["auto"].append((FEEDBACK_W[d["v"]], toks))   # 낱말이 없는 표시는 어느 질문에 걸지 몰라 버린다
     return out
+
+
+def auto_unhelp(entries, qtoks):
+    """답한 세션의 표시 가운데 지금 질문의 낱말과 절반 이상 겹치는 것만 더한다. 0 아래로는 내려가지 않는다."""
+    s = sum(wt for wt, toks in entries if len(toks & qtoks) * 2 >= len(toks))
+    return max(s, 0.0)
 
 
 # ---- 점수
@@ -366,6 +379,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
     cur_rare = {t for t, _ in ctoks if t in rare}
     if not cur_rare: return []
     if ONLY_RARE: q = {t: w for t, w in q.items() if t in rare}   # 흔한 낱말은 점수에 넣지 않는다(조사·접속어가 점수를 쌓는 것을 막는다)
+    qtoks = frozenset(t for t, _ in ctoks)   # 답한 세션의 쓰임 표시는 지금 글과 겹칠 때만 감점한다
     idf ={t: math.log(1.0 + (n - df[t] + 0.5) / (df[t] + 0.5)) for t in q if t in df}
     scored = []
     for d in docs:
@@ -378,7 +392,8 @@ def search(docs, prompt, prev_prompt, tag, keys, today):
             hit = True
             bm += w * idf[t] * f * (K1 + 1) / (f + norm)
         if not hit: continue
-        mult = UNHELP_W ** min(d.get("unhelp", 0), UNHELP_MAX) * scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * d.get("decay", 1.0) * fresh_mult(d, today)
+        un = d.get("unhelp", 0) + (auto_unhelp(d["unhelp_auto"], qtoks) if d.get("unhelp_auto") else 0)
+        mult = UNHELP_W ** min(un, UNHELP_MAX) * scope_mult(d, tag, keys) * KIND_W.get(d.get("mtype") or "", 1.0) * LOAD_W.get(d.get("load") or "", 1.0) * d.get("decay", 1.0) * fresh_mult(d, today)
         ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
         cu = units_of(ctoks, {t for t in cur_rare if t in ft})
         pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []
@@ -459,8 +474,9 @@ def candidates(mem, data, tag, decs, cwd, today):
             if raw: docs += line_docs("repo", "저장소 지침", [neutralize_body(x) for x in raw.split("\n")[:600] if len(x.strip()) > 8], "global", nm, "")
     if marks:
         for d in docs:
-            n = marks.get(content_key(d.get("scope"), d.get("desc", "")))
-            if n: d["unhelp"] = n
+            e = marks.get(content_key(d.get("scope"), d.get("desc", "")))
+            if e and e["no"]: d["unhelp"] = e["no"]
+            if e and e["auto"]: d["unhelp_auto"] = e["auto"]
     return docs
 
 

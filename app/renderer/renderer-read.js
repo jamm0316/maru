@@ -610,10 +610,24 @@
     const d = el('details', 'read-relay'); d.open = readRelayOpen.has(key);
     d.append(el('summary', 'read-relay-h', T('read.relay.head', { n: items.length + (Number.isInteger(m.more) && m.more > 0 ? m.more : 0) })));
     d.append(el('div', 'read-relay-note', T('read.relay.note')));
-    for (const x of items) d.append(x.k === 'search' ? readRelaySearchRow(x) : el('div', 'read-relay-row', T('read.relay.k.' + x.k) + ' · ' + String(x.t)));
+    const used = readRelayUsed(m); // 이 턴 답의 쓰임 표시(R42). 없으면 null 이고 칸도 없다
+    for (const x of items) {
+      const row = x.k === 'search' ? readRelaySearchRow(x) : el('div', 'read-relay-row', T('read.relay.k.' + x.k) + ' · ' + String(x.t));
+      if (used && x.r) row.append(el('span', 'read-relay-used' + (used.includes(x.r) ? ' on' : ''), T(used.includes(x.r) ? 'read.relay.used' : 'read.relay.unused')));
+      d.append(row);
+    }
     if (Number.isInteger(m.more) && m.more > 0) d.append(el('div', 'read-relay-row', T('read.relay.more', { n: m.more })));
     d.addEventListener('toggle', () => { if (d.open) readRelayOpen.add(key); else readRelayOpen.delete(key); if (readRelayOpen.size > 200) readRelayOpen.clear(); });
     return d;
+  }
+  function readRelayUsed(m) { // 전달 표지 뒤 그 턴(다음 사용자 글 전까지)의 마지막 답에 붙은 쓰임 번호 목록, 없으면 null
+    let used = null; let seen = false;
+    for (const it of readItems) {
+      if (!it || !Number.isFinite(it.at) || it.at + 1 < m.at) continue;
+      if (it.role === 'user') { if (seen) break; if (it.at > m.at + 1) break; continue; }
+      seen = true; used = Array.isArray(it.used) ? it.used : null; // 그 턴의 마지막 답만 본다
+    }
+    return used;
   }
   const readRelayMarked = new Set(); // 「도움 안 됨」을 누른 내용 열쇠(다시 그려도 눌린 상태로)
   function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위와 「도움 안 됨」 단추. 글은 textContent 로만
@@ -929,7 +943,7 @@
     try { trickSlot(frag, null); } catch (x) { /* 재주 카드만 건너뛴다 */ } // 오늘의 재주 카드(tricks.md R10): 붙인 답 아래에 같은 노드를 다시 둔다
     for (const k of Array.from(readLiveRoots.keys())) if (!readLiveSurf.some((q) => q.at === k)) readLiveRoots.delete(k);
     putMarks(null);
-    if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R49)
+    if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R42)
     if (readActLive()) readSumOpen = false; // 다음 질문이 작업 중이면 요약은 사라지고 펼침도 잊는다
     readRevealSnapNow = readRevealSnap(); // 목록을 고치고 상자를 숨기기 전에 캔버스 자리·물결 시점을 잰다(답변 짜임이 이어받는다, R21)
     const keepSet = new Set(frag); // 통째로 바꾸지 않고 맞춘다: 쓰지 않는 노드만 떼고, 이미 제자리에 있는 노드는 건드리지 않는다(떼었다 붙이면 iframe 이 다시 실린다)
@@ -1496,7 +1510,7 @@
     const permDone = Date.now() - readPermDoneAt < 3000;
     if (permDone && !permCard && noteKey === 'wait') noteKey = '';
     if (permCard && (noteKey === 'wait' || noteKey === '' || noteKey === 'busy' || noteKey.startsWith('busysend'))) noteKey = 'permcard';
-    if (readQueueOn && readTa.value === '' && !readDropMsg && (noteKey === '' || noteKey === 'busy' || noteKey === 'queued' || noteKey.startsWith('busysend'))) noteKey = readIsMac() ? 'queuekey' : 'queuekeyc'; // 대기열에 글이 있다: 지금 보내는 방법을 알린다(R49)
+    if (readQueueOn && readTa.value === '' && !readDropMsg && (noteKey === '' || noteKey === 'busy' || noteKey === 'queued' || noteKey.startsWith('busysend'))) noteKey = readIsMac() ? 'queuekey' : 'queuekeyc'; // 대기열에 글이 있다: 지금 보내는 방법을 알린다(R42)
     if (noteKey === '' && readAskCur()) noteKey = 'ask'; // 질문이 떠 있으면 입력창 아래에 먼저 답하라고 알린다(입력창을 잠그지는 않는다)
     // 읽기 화면 우선 보내기로 나갈 상태: 터미널 입력줄의 글이 지워질 수 있음을 미리 알린다. 이미지를 붙인 글도 같은 길로 간다
     const fw = lock === '' && !bsend && !readDevSend ? wsList.find((x) => x.id === activeId) : null;
@@ -1517,7 +1531,7 @@
     const bl = T(bsend || cmdHold ? 'read.send.queue' : 'read.send'); if (readSendBtn.textContent !== bl) readSendBtn.textContent = bl; // 작업 중에는 "대기열에 넣기"
     readGhostSync();
     const ghostOn = readGhost !== '' && readTa.value === '';
-    const ph = ghostOn ? (readGhost.length > 80 ? readGhost.slice(0, 80) + '…' : readGhost) : readQueueOn ? T(readIsMac() ? 'read.input.phqueue' : 'read.input.phqueuec') : T('read.input.ph'); if (readTa.placeholder !== ph) readTa.placeholder = ph; // 대기열에 글이 있으면 입력창에 지금 보내기 키를 알린다(R49). 추천 글은 placeholder 속성으로만 넣는다(긴 글은 80자에서 자른다)
+    const ph = ghostOn ? (readGhost.length > 80 ? readGhost.slice(0, 80) + '…' : readGhost) : readQueueOn ? T(readIsMac() ? 'read.input.phqueue' : 'read.input.phqueuec') : T('read.input.ph'); if (readTa.placeholder !== ph) readTa.placeholder = ph; // 대기열에 글이 있으면 입력창에 지금 보내기 키를 알린다(R42). 추천 글은 placeholder 속성으로만 넣는다(긴 글은 80자에서 자른다)
     if (readGhostTab.hidden === ghostOn) readGhostTab.hidden = !ghostOn;
     if (ghostOn) { const ad = T('read.ghost.aria', { text: readGhost }); if (readTa.getAttribute('aria-description') !== ad) readTa.setAttribute('aria-description', ad); } else if (readTa.hasAttribute('aria-description')) readTa.removeAttribute('aria-description'); // aria-live 는 쓰지 않는다
     readSurfRefresh();
@@ -1645,7 +1659,7 @@
     if (to && readAttSaved.has(to)) { readAtts = readAttSaved.get(to); readAttSaved.delete(to); }
     if (readDevAtt && to && readAtts.length === 0) { const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='; readAtts = [{ token: 'devatt1', thumb: px }, { token: 'devatt2', thumb: px }]; readAttKey = ''; readDevAtt = false; } // 시험 전용(readatt): 가짜 첨부 2개(미리보기 포함)를 한 번 붙인다
   }
-  // ---- 대기열의 글 지금 보내기(R49): 작업 중에 넣은 글이 대기열에 있는 동안 맨 끝에 그 글과 「지금 바로 보내기」 단추를 보인다 ----
+  // ---- 대기열의 글 지금 보내기(R42): 작업 중에 넣은 글이 대기열에 있는 동안 맨 끝에 그 글과 「지금 바로 보내기」 단추를 보인다 ----
   // 대기열이 있는지는 이 작업 공간 터미널 화면의 대기열 줄(Lib.queueKeyShown)로만 본다. 읽기만 하고 pty 에는 쓰지 않는다. 보내기는 main 이 화면을 다시 확인한 뒤 Ctrl+X Ctrl+S 만 쓴다
   function readQueueScreen() {
     if (readDevQueue) return true;
@@ -1691,7 +1705,7 @@
   }
   async function readSendNow(opts) { // opts.now: 지금 보내기(Cmd/Ctrl+Enter). 쉬는 중이면 보통 보내기와 같다. 작업 중이면 대기열에 넣은 뒤 지금 보낸다
     if (readSending || !activeId || modalOpen()) return;
-    if (opts && opts.now === true && readQueueOn && readTa.value.trim() === '' && readAtts.length === 0 && readPasteCards().length === 0) { readSendQueued(); return; } // 빈 입력창의 Cmd/Ctrl+Enter: 대기열에 있는 글을 지금 보낸다(R49)
+    if (opts && opts.now === true && readQueueOn && readTa.value.trim() === '' && readAtts.length === 0 && readPasteCards().length === 0) { readSendQueued(); return; } // 빈 입력창의 Cmd/Ctrl+Enter: 대기열에 있는 글을 지금 보낸다(R42)
     const nowKey = !!(opts && opts.now === true) && readBusySend(); // 화면이 쉬는 중으로 보였으면 지금 보내기를 요청하지 않는다(뜻하지 않게 작업을 끊지 않는다)
     if (activeId !== readCurId) { applyReadLayout(); return; } // 입력창의 글은 readCurId 작업 공간의 것이다. 다르면 보내지 않고 입력창을 지금 작업 공간에 맞춘 뒤 멈춘다
     if (readCmdHoldTry()) return; // 작업 중의 슬래시 명령: 터미널에 쓰지 않고 맡아 둔다(R45)
@@ -1736,7 +1750,7 @@
       }
       readSurfHold = true; readLastFill = ''; // 다음 기록 갱신(readRender)이 올 때까지 화면 블록 단추를 끈다: 방금 보낸 답이 아직 지난 답변 위에 있다
       if (id === activeId) { if (readTa.value === raw) { readTa.value = ''; readFitTa(); } } else if (readDrafts.get(id) === raw) readDrafts.delete(id); // 보내는 사이 작업 공간을 바꿨으면 맡겨 둔 글을 지운다
-      if (res.queued === true && res.now !== true) readQueuedMine.set(id, { text: raw, at: Date.now() }); // 말풍선 아래 「지금 바로 보내기」에 보일 글(R49)
+      if (res.queued === true && res.now !== true) readQueuedMine.set(id, { text: raw, at: Date.now() }); // 말풍선 아래 「지금 바로 보내기」에 보일 글(R42)
       if (res.queued === true && id === activeId) readNoteKey = nowKey ? (res.now === true ? 'sentnow' : 'queuednow') : 'queued'; // 대기열에 넣었다: 지금 보내기까지 됐는지 따로 알린다
     } else if (id === activeId) {
       const r = res && typeof res.reason === 'string' ? res.reason : '';

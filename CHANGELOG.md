@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- "Maru passed along": you no longer need to judge each item yourself. Maru marks which items it actually used in its answer, and each item shows "Used in the answer" or "Not used". When Maru doesn't use a found memory, that memory comes up a little less, but only for similar questions. It is not lowered for other topics, and using it again brings it back. "Not helpful" stays for when you disagree.
+
 ### Fixed
 - Notifications and approvals: when a decision candidate was already handled, pressing a button on it no longer says "The list changed, so nothing was done." The card just goes away. If Maru can't record a candidate, it now says so and gives the reason.
 
