@@ -6,6 +6,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-15
+
+### Changed
+- Maru now hands lookups to the background too, not only long builds. Anything that needs more than a quick read or two runs in a background agent, so you can keep talking while it works, and Maru answers when it finishes.
+- The working indicator turns into a checklist. The dot wave shows first; as soon as Maru starts using tools, the same spot becomes a list that checks off each step, and the answer appears below it when the work is done.
+
+### Fixed
+- Background tasks now show up as a checklist even when Maru does not draw one itself. Each task checks itself off when it finishes, or shows a failure mark if it fails.
+
 ## [1.8.0] - 2026-12-15
 
 ### Added
@@ -379,7 +388,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.1...HEAD
+[1.8.1]: https://github.com/jamm0316/maru/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/jamm0316/maru/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/jamm0316/maru/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/jamm0316/maru/compare/v1.7.1...v1.7.2
