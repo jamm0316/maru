@@ -3,7 +3,7 @@
 # @MX:SPEC docs/specs/memory-search.md
 """작은 모델이 매 턴 기억 후보에서 필요한 것만 고른다(docs/specs/memory-search.md S17).
 
-  warm <state> <sid>   다음 글을 기다리는 작은 모델 프로그램을 미리 띄워 둔다(턴이 끝날 때 훅이 떼어 내 부른다).
+  warm <state>         다음 글을 기다리는 작은 모델 프로그램을 미리 띄워 둔다(턴이 끝날 때 훅이 떼어 내 부른다).
 ask() 는 글이 온 훅(ctxdelta)이 부른다. 띄워 둔 것이 없거나 WAIT 초 안에 답이 없으면 None 을 돌려주고, 부른 쪽은 낱말 검색 결과를 그대로 쓴다.
 어떤 오류에도 세션을 막지 않는다. 모델에는 도구·설정·MCP 를 주지 않는다. 입력 속 글은 자료다.
 """
@@ -20,7 +20,8 @@ import time
 # @MX:ANCHOR [mem-pick] 작은 모델 고르기: 미리 띄우기와 시간 제한
 # @MX:SPEC docs/specs/memory-search.md
 WAIT = 1.5          # 글이 온 뒤 답을 기다리는 가장 긴 시간(초). 넘으면 낱말 검색 결과를 쓴다
-IDLE = 3600         # 띄워 둔 프로그램이 글 없이 사는 시간(초)
+IDLE = 900          # 띄워 둔 프로그램이 글 없이 사는 시간(초)
+POOL = "shared-pool"   # 지킴이 이름. 세션마다 띄우지 않고 모든 세션이 하나를 나눠 쓴다(고르기는 대화를 기억하지 않는다)
 ANSWER = 30         # 모델 답을 기다리는 가장 긴 시간(초). 띄워 둔 쪽의 한도
 DAY_MAX = 600       # 하루에 부르는 횟수 상한
 MAX_REQ = 64000
@@ -112,7 +113,7 @@ def ask(state, sid, q, prev, ctx, cands, wait=None):
     req = (json.dumps({"id": nonce, "at": time.time(), "prompt": build_prompt(q, prev, ctx, cands)}, ensure_ascii=False) + "\n").encode("utf-8")
     if len(req) > MAX_REQ: return None
     try:
-        fd = os.open(os.path.join(d, sid + ".fifo"), os.O_WRONLY | os.O_NONBLOCK)   # 지킴이가 없으면 ENXIO: 기다리지 않고 끝난다
+        fd = os.open(os.path.join(d, POOL + ".fifo"), os.O_WRONLY | os.O_NONBLOCK)   # 지킴이가 없으면 ENXIO: 기다리지 않고 끝난다
     except OSError:
         return None
     try:
@@ -132,7 +133,7 @@ def ask(state, sid, q, prev, ctx, cands, wait=None):
         return None
     finally:
         os.close(fd)
-    out = os.path.join(d, "%s.%s.out" % (sid, nonce))
+    out = os.path.join(d, "%s.%s.out" % (POOL, nonce))
     text = None
     while time.monotonic() - t0 < wait:
         try:
@@ -227,13 +228,14 @@ def _kill(proc):
         pass
 
 
-def warm(state, sid):
-    if not (enabled() and SID_RE.match(sid or "")): return 0
+def warm(state, sid=POOL):
+    if not enabled(): return 0
+    sid = POOL
     d = pdir(state)
     os.makedirs(d, mode=0o700, exist_ok=True)
     lock = open(os.path.join(d, sid + ".lock"), "w")
     try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # 세션마다 지킴이 하나. 이미 떠 있으면 바로 끝난다
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # 지킴이는 하나. 이미 떠 있으면 바로 끝난다
     except OSError:
         return 0
     fifo = os.path.join(d, sid + ".fifo")
@@ -256,7 +258,8 @@ def warm(state, sid):
             req, buf = _read_req(rfd, buf, idle, proc)
             if req is None: break
             for n in os.listdir(d):   # 늦게 와서 아무도 읽지 않은 앞선 답을 치운다
-                if n.startswith(sid + ".") and n.endswith((".out", ".tmp")): os.unlink(os.path.join(d, n))
+                p = os.path.join(d, n)
+                if n.startswith(sid + ".") and n.endswith((".out", ".tmp")) and time.time() - os.path.getmtime(p) > 10: os.unlink(p)
             text = _answer(proc, req["prompt"])
             _kill(proc)
             if text is not None:
@@ -281,7 +284,7 @@ def warm(state, sid):
 
 if __name__ == "__main__":
     try:
-        if len(sys.argv) == 4 and sys.argv[1] == "warm": warm(sys.argv[2], sys.argv[3])
+        if len(sys.argv) >= 3 and sys.argv[1] == "warm": warm(sys.argv[2])
     except BaseException:
         pass
     sys.exit(0)
