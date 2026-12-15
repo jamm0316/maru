@@ -66,6 +66,11 @@ ok "$(cat "$T/r1" "$T/r2" | tr '\n' ' ')" '["feedback-a.md"] ["feedback-a.md"] '
 ready 0; ready 1
 ask 3 > "$T/r1" & p1=$!; ask 3 > "$T/r2" & p2=$!; ask 3 > "$T/r3" & p3=$!; wait $p1 $p2 $p3
 ok "$(cat "$T/r1" "$T/r2" "$T/r3" | grep -c null)" "1" "셋이 동시에 물으면 하나는 기다리지 않고 None"
+ready 0; ready 1
+MARU_PARENT_WS=lead MARU_WS=child1 ask 3 > "$T/r1" & p1=$!; MARU_PARENT_WS=lead MARU_WS=child2 ask 3 > "$T/r2" & p2=$!; sleep 0.3
+ok "$(ask 3)" '["feedback-a.md"]' "하위 세션 둘이 몰려도 사용자 세션은 전용 자리에서 답을 받음"
+wait $p1 $p2
+ok "$(cat "$T/r1" "$T/r2" | grep -c null)" "1" "하위 세션은 남은 한 자리만 나눠 쓴다"
 stopall
 FAKE_SLEEP=2 FAKE_OUT=$A warm; ready
 ok "$(ask 0.5)" "null" "제한 시간 안에 답이 없으면 None"

@@ -58,6 +58,12 @@ def slots():
         return SLOTS
 
 
+def is_child():
+    """마루가 연 하위 세션인가(context-delta.sh 와 같은 기준: MARU_PARENT_WS 와 MARU_WS 가 있고 서로 다르다)."""
+    p, w = os.environ.get("MARU_PARENT_WS", ""), os.environ.get("MARU_WS", "")
+    return bool(p and w and p != w)
+
+
 def _claim(d):
     """다 떠서 기다리는 자리 하나를 찜한다(이름 바꾸기는 한 번에 하나만 성공한다). 자리 이름 또는 None."""
     now = time.time()
@@ -65,7 +71,8 @@ def _claim(d):
         ready = float(os.environ.get("MARU_PICK_READY", READY))
     except ValueError:
         ready = READY
-    for i in range(slots()):
+    n = slots()
+    for i in range(1 if (n > 1 and is_child()) else 0, n):   # 자리 0 은 사용자가 직접 쓰는 세션 몫. 하위 세션이 한꺼번에 돌아도 사용자 글은 자리를 얻는다
         name = "pool-%d" % i
         at = os.path.join(d, name + ".at")
         try:
