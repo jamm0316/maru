@@ -23,8 +23,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I �
 
 READ_MAX = 65536
 NEW_KEYS = ("sources", "generated", "verified", "status", "stale_after")
-# 저장 구조 키 4개: 넣는 때(load), 적용 범위(scope), 검색 단서(cues), 뒤집은 옛 기억(supersedes)
-STRUCT_KEYS = ("load", "scope", "cues", "supersedes")
+# 저장 구조 키 5개: 넣는 때(load), 적용 범위(scope), 검색 단서(cues), 쓰는 상황(when), 뒤집은 옛 기억(supersedes)
+STRUCT_KEYS = ("load", "scope", "cues", "when", "supersedes")
 # 사용자 신호 키 2개(R40): 회고가 같은 규칙이 다시 확인될 때 올린다. 확인 횟수(confirmed)와 마지막 확인 날(last_confirmed)
 SIGNAL_KEYS = ("confirmed", "last_confirmed")
 CONFIRMED_MAX = 999
@@ -33,6 +33,8 @@ SCOPE_RE = re.compile(r"global|tag:[0-9a-z가-힣-]{1,12}|project:[0-9a-z가-힣
 CUE_RE = re.compile(r"[0-9A-Za-z가-힣._:-]{1,24}")
 NAME_RE = re.compile(r"[0-9a-z가-힣][0-9a-z가-힣._-]{0,79}")
 CUES_MAX = 8
+WHEN_RE = re.compile(r"[0-9A-Za-z가-힣 ._:/-]{2,30}")   # 쓰는 상황: 사용자가 그때 쓸 말로 적은 짧은 구절
+WHEN_MAX = 4
 SUPERSEDES_MAX = 5
 ALWAYS_MAX = 15
 ALWAYS_CHARS = 1500
@@ -89,7 +91,7 @@ def _meta_span(lines, close):
 
 
 _KEY_RE = re.compile(r"^  ([A-Za-z_][A-Za-z0-9_-]*):(.*)$")
-_STRAY_RE = re.compile(r"^\s*(load|scope|cues|supersedes|verified|sources):")
+_STRAY_RE = re.compile(r"^\s*(load|scope|cues|when|supersedes|verified|sources):")
 
 
 def _key_of(line):
@@ -172,7 +174,7 @@ def _list_items(v):
 
 
 def _check_struct(meta, bad_multi):
-    """저장 구조 키 4개(load, scope, cues, supersedes)를 검사해 틀린 키마다 사유 한 줄."""
+    """저장 구조 키 5개(load, scope, cues, when, supersedes)를 검사해 틀린 키마다 사유 한 줄."""
     out = []
     if "load" in meta and "load" not in bad_multi and meta["load"] not in LOAD_VALUES:
         out.append("load 는 always/scope/cue 만 허용: %s" % meta["load"][:40])
@@ -183,6 +185,11 @@ def _check_struct(meta, bad_multi):
         if items is None: out.append("cues 는 한 줄 목록 [a, b] 여야 함")
         elif len(items) > CUES_MAX: out.append("cues 는 %d개까지(%d개)" % (CUES_MAX, len(items)))
         elif any(not CUE_RE.fullmatch(x) for x in items): out.append("cues 항목 형식 오류")
+    if "when" in meta and "when" not in bad_multi:
+        items = _list_items(meta["when"])
+        if items is None: out.append("when 은 한 줄 목록 [a, b] 여야 함")
+        elif len(items) > WHEN_MAX: out.append("when 은 %d개까지(%d개)" % (WHEN_MAX, len(items)))
+        elif any(not WHEN_RE.fullmatch(x.strip()) for x in items): out.append("when 항목 형식 오류(2~30자 구절)")
     if "supersedes" in meta and "supersedes" not in bad_multi:
         items = _list_items(meta["supersedes"])
         if items is None: out.append("supersedes 는 한 줄 목록 [a, b] 여야 함")

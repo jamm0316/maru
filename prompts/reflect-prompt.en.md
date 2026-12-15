@@ -55,6 +55,7 @@ metadata:
   load: scope
   scope: global
   cues: [word1, word2]
+  when: [situation1, situation2]
 ---
 <fact body>
 
@@ -69,6 +70,7 @@ metadata:
   - `load`: when to inject. `scope` (default: an index line at the start of sessions whose scope matches) or `cue` (not at start; injected by search when related words appear). `always` is only for a user correction or preference that applies in nearly every session, and only when the user's own words are the evidence (`user:{{TODAY}}`). Without that evidence the shell lowers it to `scope`; at most 15 always rules exist. When unsure, write `scope`.
   - `scope`: `global`, `tag:<tag>` or `project:<tag/slug>`. Pick the narrowest that fits, using the memory's first tag and the open projects list.
   - `cues`: up to 8 words to find this memory by (`[release, cherry-pick, sk]`). Reuse words already in the body or description; do not invent words.
+  - `when`: 2-4 situations in which this memory becomes needed, phrased the way the user would say it then (`[what is the cause, why does it fail]`). Situations, not topics: shorten what the user said in this conversation at the moment the rule was needed. Each 2-30 characters, no quotes or commas. Leave the line out when there is no situation (plain facts).
   - `supersedes` (rare): list of old memory names this one reverses, `[old-slug]`. Then mark each old memory `status: deprecated` in the same run. Never delete it.
   - Action cues `act:push`, `act:merge`, `act:delete`, `act:send` (inside cues): add one only when the memory is a rule to follow while doing exactly that action (push, merge, delete, send). Do not add it when the word only appears in passing (for example, not on "after updating Notion, give the next task prompt"). The shell loads memories by these cues right before a command.
 - Do not write `verified`. If you do, the shell removes it.

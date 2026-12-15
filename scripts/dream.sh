@@ -206,6 +206,20 @@ if [ -z "$reason" ]; then   # 추천·할 일 목록: 기억 트랜잭션과 독
   apply_todos "$STAGE/todos.txt" replace       # 정리는 전체를 보고 전체 목록을 내므로 통째로 교체(옛 추천보다 우선)
 fi
 rm -rf "$STAGE"
+# 기억의 「쓰는 상황」(when): 없는 기억 채우기 → 쓰임 기록으로 고치기. 같은 잠금 안, 각 10개·300초 안쪽, 실패해도 정리는 계속(docs/specs/memory-search.md S11)
+if [ -z "$reason" ] && command -v claude >/dev/null 2>&1; then
+  maru_resolve_lang
+  whash=$(mem_body_hash "$MEM")
+  for wm in fill revise; do
+    wres=$(perl -e 'alarm shift; exec @ARGV' 300 python3 -I "$MARU_HOME/scripts/mem-when.py" "$wm" "$MEM" "$MARU_DATA" --max 10 --lang "$MARU_LANG" --model "${WHEN_MODEL:-haiku}" 2>&1 | tail -1)
+    [ -n "$wres" ] && log "${wres:0:200}"
+  done
+  rm -f "$MEM"/*.memmeta.tmp 2>/dev/null
+  # 검색 단서만 바뀐 것이라 정리 마커의 본문 해시를 새로 맞춘다(안 그러면 다음 밤에 「변경 있음」으로 정리 모델을 또 부른다)
+  if [ -f "$MARKER" ] && [ "$(awk '{print $2}' "$MARKER")" = "$whash" ]; then
+    printf 'v2 %s %s\n' "$(mem_body_hash "$MEM")" "$(awk '{print $3}' "$MARKER")" > "$MARKER"
+  fi
+fi
 [ -n "$reason" ] && exit 0
 
 # ---- c. Commit: 기억 폴더만

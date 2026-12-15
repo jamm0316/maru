@@ -22,6 +22,8 @@ PREV_W_MAX = 1.0               # 이번 글이 아주 짧을 때의 직전 글 �
 SHORT_HI = 16                  # 이번 글의 낱말 수가 이 값 이상이면 직전 글 가중은 PREV_W
 SHORT_N = 6                    # 이번 글의 낱말 수가 이 값 이하이고 드문 낱말이 없으면 직전 글의 낱말이 문턱의 「이번 글」 몫을 대신한다(「그거 해 줘」류)
 QUERY_CHARS = 2000
+CTX_W = 0.5                    # 지금 하는 일(직전 답 끝·열린 프로젝트) 낱말의 질의 가중
+CTX_CHARS = 800                # 지금 하는 일 글 상한(직전 답은 끝부분)
 RARE_FRAC, RARE_MIN = 0.10, 3  # 드문 낱말: 후보 문서 수의 10% 이하(작은 말뭉치에서는 3개 이하)
 FIELD_ONLY = False             # 문턱 단위를 이름·설명·단서에서만 센다(False 면 본문 포함)
 MIN_SCORE_K = 2.7            # 점수 하한 = 이 값 × ln(후보 수). 후보 1,700개에서 약 20. 문턱을 통과해도 이보다 낮으면 뺀다
@@ -44,7 +46,7 @@ SESSION_CAP = 6000
 BODY_CAP = 4000
 MAX_FILE = 262144
 MAX_MEM_FILES = 600
-CACHE_VER = 6
+CACHE_VER = 7
 # 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
 RRF_K = 60
 HYB = {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 0.88, "vdrop": 0.0, "fbsim": 0.88}  # e5-small 실측 격자 1위(모델 manifest 의 hyb 가 앞섬)
@@ -115,12 +117,12 @@ def read_raw(path, limit=MAX_FILE):
         return None
 
 
-META_KEYS = ("tags", "scope", "load", "cues", "stale_after", "title_ko", "title_en", "status", "confirmed", "last_confirmed")
+META_KEYS = ("tags", "scope", "load", "cues", "when", "stale_after", "title_ko", "title_en", "status", "confirmed", "last_confirmed")
 
 
 def parse_front(text):
     """(머리말 딕셔너리, 본문). 없는 metadata 키(load·scope·cues)는 기본값으로 둔다."""
-    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "stale_after": "", "title_ko": "", "title_en": "", "confirmed": "", "last_confirmed": ""}
+    meta = {"name": "", "description": "", "type": "", "status": "", "tags": [], "scope": "", "load": "", "cues": [], "when": [], "stale_after": "", "title_ko": "", "title_en": "", "confirmed": "", "last_confirmed": ""}
     lines = text.split("\n")
     if not lines or lines[0].strip() != "---": return meta, text
     end = None
@@ -143,12 +145,12 @@ def parse_front(text):
                 q = val[:1]
                 val = val[1:-1]
                 if q == '"': val = val.replace('\\"', '"').replace("\\\\", "\\")
-            if key in ("tags", "cues"):
+            if key in ("tags", "cues", "when"):
                 meta[key] = [x.strip().strip("\"'") for x in val.strip("[]").split(",") if x.strip()] if val.startswith("[") else []
             elif key in meta: meta[key] = val
             continue
         m = re.match(r"^\s+-\s+(.+)$", l)
-        if m and key in ("tags", "cues"): meta[key].append(m.group(1).strip().strip("\"'"))
+        if m and key in ("tags", "cues", "when"): meta[key].append(m.group(1).strip().strip("\"'"))
     return meta, "\n".join(lines[end + 1:])
 
 
@@ -176,7 +178,7 @@ def mem_doc(mem, fname, hook):
     if meta["status"] == "deprecated": return None
     name = meta["name"] or fname[:-3]
     body = body[:BODY_CAP]
-    field = " ".join([name, meta["description"], " ".join(meta["cues"]), hook])
+    field = " ".join([name, meta["description"], " ".join(meta["cues"]), " ".join(meta["when"]), hook])
     tf, n1 = count_terms(field, FIELD_W)
     tf, n2 = count_terms(body, 1.0, tf)
     how = ""
@@ -184,7 +186,7 @@ def mem_doc(mem, fname, hook):
         m = re.search(r"How to apply:?\*{0,2}:?\s*(.*)$", l)
         if m and m.group(1).strip(): how = m.group(1).strip(); break
     desc = meta["description"] or re.sub(r"^[^—]*—\s*", "", hook) or name
-    vt = " ".join(x for x in [name, meta["description"] or hook, " ".join(meta["cues"]), how, re.sub(r"\s+", " ", body)[:VTEXT_CAP]] if x)[:VTEXT_CAP]
+    vt = " ".join(x for x in [name, meta["description"] or hook, " ".join(meta["cues"]), " ".join(meta["when"]), how, re.sub(r"\s+", " ", body)[:VTEXT_CAP]] if x)[:VTEXT_CAP]
     return {"id": "m:" + fname, "kind": "memory", "mtype": meta["type"], "name": name, "file": fname, "desc": desc[:DESC_CAP], "vt": vt,
             "how": how[:HOW_CAP], "tags": meta["tags"], "scope": meta["scope"], "load": meta["load"], "stale": meta["stale_after"], "conf": meta["confirmed"], "lconf": meta["last_confirmed"], "tf": tf,
             "ft": sorted(count_terms(field)[0]), "dl": n1 * FIELD_W + n2, "links": sorted(set(LINK_RE.findall(body)))[:40]}
@@ -229,7 +231,7 @@ def save_cache(path, mem, files):
 def sig(path):
     try:
         st = os.lstat(path)
-        return [st.st_mtime_ns, st.st_size] if stat.S_ISREG(st.st_mode) else None
+        return [st.st_mtime_ns, st.st_size, st.st_ctime_ns] if stat.S_ISREG(st.st_mode) else None   # ctime: 수정 시각을 되돌린 고침(mem-when)도 다시 읽는다
     except OSError:
         return None
 
@@ -379,10 +381,11 @@ def units_of(qtoks, matched):
     return units
 
 
-def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None):
+def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=""):
     """점수순 후보 [(점수, 문서, 낱말 단위 목록)]. 문턱을 통과한 것만.
     sims({문서 id: 코사인}, 의미 검색이 응답했을 때)가 있으면 하이브리드: BM25 순위와 유사도 순위를 RRF 로 합친다.
-    sims 에 "fb:<질문 글 해시>" 키가 있으면 쓰임 표시의 질문 유사도로 쓴다."""
+    sims 에 "fb:<질문 글 해시>" 키가 있으면 쓰임 표시의 질문 유사도로 쓴다.
+    ctx 는 지금 하는 일(직전 답 끝부분·열린 프로젝트 이름)이다. 낮은 가중(CTX_W)으로 점수만 돕고 문턱의 「이번 글」 몫은 채우지 않는다."""
     hp = hp or HYB
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
@@ -391,6 +394,8 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None):
     pw = PREV_W + (PREV_W_MAX - PREV_W) * max(0.0, (SHORT_HI - nc) / float(SHORT_HI))   # 이번 글이 짧을수록 직전 글을 더 믿는다
     for t, _ in ctoks: q[t] = max(q.get(t, 0.0), 1.0)
     for t, _ in ptoks: q.setdefault(t, pw)
+    xtoks = tokens(ctx[-CTX_CHARS:]) if ctx else []
+    for t, _ in xtoks: q.setdefault(t, CTX_W)
     if not q or not docs: return []
     n = len(docs)
     df = {}
@@ -405,6 +410,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None):
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}
     if sims and is_ack(prompt): sims = None   # 맞장구는 의미 검색을 쓰지 않는다(BM25 문턱만)
+    if sims and ctx and nc < SHORT_HI and not cur_rare: hp = dict(hp, vpass=1.01)   # 짧은 글의 의미 질의에는 ctx 가 붙었다: 유사도만으로는 넣지 않는다(S10)
     if not cur_rare and not sims: return []
     if ONLY_RARE: q = {t: w for t, w in q.items() if t in rare}   # 흔한 낱말은 점수에 넣지 않는다(조사·접속어가 점수를 쌓는 것을 막는다)
     qtoks = frozenset(t for t, _ in ctoks)   # 답한 세션의 쓰임 표시는 지금 글과 비슷한 질문일 때만 감점한다
@@ -491,7 +497,16 @@ def hyb_params(data, man):
     return hp
 
 
-def vec_sims(data, prompt, prev_prompt, docs):
+CTX_DROP = re.compile(r"<!--.*?-->|```.*?(```|$)|https?://\S+|<[^>\n]{1,200}>", re.S)
+
+
+def clean_ctx(text):
+    """지금 하는 일 글: 답에서 숨은 줄·코드 블록·주소·태그를 빼고 끝부분 CTX_CHARS 자."""
+    t = re.sub(r"\s+", " ", CTX_DROP.sub(" ", text or "")).strip()
+    return t[-CTX_CHARS:]
+
+
+def vec_sims(data, prompt, prev_prompt, docs, ctx=""):
     """의미 검색 도우미에 묻는다. 응답이 없으면 (None, None)."""
     try:
         import embedc
@@ -499,7 +514,9 @@ def vec_sims(data, prompt, prev_prompt, docs):
         return None, None
     if not data or is_ack(prompt) or not embedc.installed(data): return None, None
     q = (prompt or "")[:QUERY_CHARS]
-    if prev_prompt and len(tokens(q)) < SHORT_HI: q = q + "\n" + prev_prompt[:400]   # 짧은 글은 직전 글로 뜻을 채운다
+    if len(tokens(q)) < SHORT_HI:   # 짧은 글은 직전 글과 지금 하는 일로 뜻을 채운다
+        if prev_prompt: q = q + "\n" + prev_prompt[:400]
+        if ctx: q = q + "\n" + ctx[-400:]
     if not q.strip(): return None, None
     items = [(d["id"], d.get("vt") or (d.get("name", "") + " " + d.get("desc", ""))) for d in docs]
     extra, seen = [], set()
@@ -569,11 +586,11 @@ def candidates(mem, data, tag, decs, cwd, today):
     return docs
 
 
-def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None, use_vec=True):
+def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None, use_vec=True, ctx=""):
     today = today or datetime.date.today()
     docs = candidates(mem, data, tag, decs, cwd, today)
-    sims, hp = vec_sims(data, prompt, prev_prompt, docs) if use_vec else (None, None)
-    return search(docs, prompt, prev_prompt, tag, list(keys), today, sims, hp)
+    sims, hp = vec_sims(data, prompt, prev_prompt, docs, ctx) if use_vec else (None, None)
+    return search(docs, prompt, prev_prompt, tag, list(keys), today, sims, hp, ctx)
 
 
 def main(argv):
