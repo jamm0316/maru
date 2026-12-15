@@ -131,6 +131,25 @@ t('meetPrompt: 슬래시로 시작하지 않고, 모달 답 묶음 모드와 자
   }
   assert.ok(L.meetPrompt({}, tt('ko'), '').includes('(건너뜀)'));
 });
+t('meetPrompt·meetCanSend: 지난 대화 동의 줄은 체크했을 때만 들어가고, 체크만으로도 보낼 수 있다', () => {
+  for (const lg of ['ko', 'en']) {
+    const line = I.t(lg, 'meet.prompt.past');
+    assert.ok(line && !line.startsWith('- '), lg + ' 동의 줄은 답 줄(- )과 다른 꼴');
+    assert.ok(!L.meetPrompt({ len: ['short'] }, tt(lg), '하나').includes(line), lg + ' 기본은 없음');
+    assert.ok(!L.meetPrompt({ len: ['short'] }, tt(lg), '하나', 'yes').includes(line), lg + ' true 만 동의');
+    const p = L.meetPrompt({ len: ['short'] }, tt(lg), '하나', true).split('\n');
+    assert.ok(p.includes(line), lg + ' 체크하면 있음');
+    assert.strictEqual(p[p.length - 1], I.t(lg, 'meet.prompt.tail'), lg + ' 끝줄은 그대로');
+    for (const k of ['meet.s8.past', 'meet.s8.pastHint', 'meet.welcome.past']) assert.ok(I.STR[lg][k], lg + k);
+  }
+  assert.strictEqual(L.meetCanSend({}, false), false);
+  assert.strictEqual(L.meetCanSend({}, true), true);
+  assert.strictEqual(L.meetCanSend({ len: ['short'] }, false), true);
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'renderer-onboard.js'), 'utf8');
+  assert.ok(/past: false/.test(src), '창을 열 때마다 체크는 꺼짐');
+  assert.ok(/Lib\.meetPrompt\(mt\.ans, T, [^\n]*mt\.past === true\)/.test(src), '렌더러가 체크 상태를 넘김');
+  assert.ok(/meetCanSend\(mt\.ans, mt\.past\)/.test(src) && /'meet-past' : 'meet'/.test(src), '보내기 조건과 환영 모드');
+});
 t('첫 만남 문구: 질문·옵션·프롬프트·연결 글이 한국어·영어에 모두 있다', () => {
   for (const lg of ['ko', 'en']) {
     const S = I.STR[lg];
@@ -152,6 +171,7 @@ t('welcomeView: meet 모드는 첫 만남 직후의 환영 본문, rename 은 �
   assert.strictEqual(L.welcomeView('onboard', '하나', T2).body, I.t('ko', 'ob.welcome.body', { name: '하나' }));
   assert.strictEqual(L.welcomeView('rename', '하나', T2), null);
   assert.strictEqual(L.welcomeView('meet', '', T2), null);
+  assert.strictEqual(L.welcomeView('meet-past', '하나', T2).body, I.t('ko', 'meet.welcome.past'));
 });
 
 // ---- 말풍선 자리 ----

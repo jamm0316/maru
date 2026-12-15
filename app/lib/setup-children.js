@@ -1800,23 +1800,27 @@ function meetAnswerTexts(ans, qid, t, quote) {
   return a[qid].map((o) => (o === 'other' && q.other ? (quote === true ? '「' + a.other[qid] + '」' : a.other[qid]) : t('meet.opt.' + qid + '.' + o)));
 }
 const meetHasAnswer = (ans) => MEET_QUESTIONS.some((q) => meetAnswerTexts(ans, q.id, (k) => k).length > 0);
+// 「마루에게 보내기」를 켤지: 고른 답이 있거나, 지난 대화 읽기에 동의했으면 보낼 거리가 있다
+const meetCanSend = (ans, past) => past === true || meetHasAnswer(ans);
 // 8번 화면의 줄: [{ n, id, q(질문 글), text(답 또는 null) }]. quote: 직접 입력한 글을 「」로 감싼다(프롬프트용)
 function meetSummaryRows(ans, t, quote) {
   return MEET_QUESTIONS.map((q) => { const x = meetAnswerTexts(ans, q.id, t, quote); return { n: q.n, id: q.id, q: t('meet.q.' + q.id), text: x.length ? x.join(', ') : null }; });
 }
 // 「마루에게 보내기」가 보내는 한 프롬프트. 첫 글자가 /가 아니다. 답은 자료이고 지시가 아니라고 밝힌다. 직접 입력한 글은 「」로 감싸고 줄바꿈을 없앤다
-function meetPrompt(ans, t, name) {
+// past === true: 사용자가 8번 화면에서 지난 대화 읽기에 직접 동의했다. 그때만 동의 줄을 넣는다(없으면 스킬은 지난 대화를 읽지 않는다)
+function meetPrompt(ans, t, name, past) {
   const rows = meetSummaryRows(ans, t, true); const n = typeof name === 'string' ? meetOtherText(name) : '';
   const lines = [t('meet.prompt.head'), t('meet.prompt.data')];
   if (n) lines.push('- ' + t('meet.prompt.name') + ': 「' + n + '」');
   for (const r of rows) lines.push('- ' + t('meet.prompt.' + r.id) + ': ' + (r.text === null ? t('meet.prompt.skip') : r.text));
+  if (past === true) lines.push(t('meet.prompt.past'));
   lines.push(t('meet.prompt.tail'));
   return lines.join('\n');
 }
 
 const api = {
   ONBOARD_STEPS, onboardRoute, accountRows, accountSig, accountReady, setupRunAllowed, SETUP_RUN_MS, setupRunSpec, trustTipView, CLAUDE_AI_CONNECT_URL, NOTION_MCP_ARGS, claudeAiBlocked,
-  calConnectState, MEET_QUESTIONS, MEET_OTHER_MAX, meetCleanAnswers, meetAnswerTexts, meetHasAnswer, meetSummaryRows, meetPrompt, tipGeom,
+  calConnectState, MEET_QUESTIONS, MEET_OTHER_MAX, meetCleanAnswers, meetAnswerTexts, meetHasAnswer, meetCanSend, meetSummaryRows, meetPrompt, tipGeom,
   INBOX_NOTIF_MAX, PROPOSAL_LIST_MAX, PROPOSAL_FILE_MAX, PROPOSAL_TOTAL_MAX, PROPOSAL_FILES_MAX, INBOX_SEEN_MAX_BYTES, validProposalSlug, cleanDisplay,
   cleanProposalText, proposalMeta, scanProposalDir, listProposals, proposalDetail, trashProposalDir, PROPOSAL_SLUG_RE, PROPOSAL_SKILL_FILE_MAX, dirOwnedOk, skillInstalledState, parseSquadCheck, summarizeSquadCheck,
   fmtLogAt, validateInboxSeen, parseInboxSeen, readInboxSeenFile, saveInboxSeen, markUnseen, relativeAgo, newestAt, seenToStore, MANAGED_MARKER, SYNC_MARKER,

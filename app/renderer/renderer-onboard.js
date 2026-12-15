@@ -273,7 +273,7 @@
   function openMeet() {
     if (mt.open || su.open || modalOpen()) return;
     obDisarm();
-    Object.assign(mt, { open: true, n: 1, ans: { other: {} }, cal: 'idle', notion: 'idle', g: 'idle', gBlocked: false, sending: false, err: '', calTry: 0 });
+    Object.assign(mt, { open: true, n: 1, ans: { other: {} }, past: false, cal: 'idle', notion: 'idle', g: 'idle', gBlocked: false, sending: false, err: '', calTry: 0 });
     if (!mt.dev) window.maru.connectClaudeAiInfo().then((r) => { if (r && r.blocked === true) { mt.gBlocked = true; if (mt.open && mt.n === 7) renderMeet(null); } }).catch(() => {});
     openModal($('dlg-meet'), null, { closable: () => !mt.sending, close: meetLater });
     renderMeet('open');
@@ -369,7 +369,12 @@
       tx.append(el('div', 'q', r.q), el('div', 'a' + (r.text ? '' : ' skip'), r.text || T('meet.s8.skipped')));
       row.append(tx, obBtn(T('meet.s8.fix'), 'sm', () => meetGo(r.n))); body.append(row);
     }
-    const has = Lib.meetHasAnswer(mt.ans);
+    // 지난 대화 읽기: 기본은 꺼짐. 켜야만(사용자가 직접 동의) 프롬프트에 동의 줄이 들어가고 스킬이 읽는다
+    const pl = el('label', 'fm-past'); const pc = el('input'); pc.type = 'checkbox'; pc.checked = mt.past === true; pc.disabled = mt.sending; pc.dataset.k = 'past';
+    pc.addEventListener('change', () => { mt.past = pc.checked; renderMeet('past'); });
+    const pt = el('span', 'tx'); pt.append(el('span', 'q', T('meet.s8.past')), el('span', 'hint', T('meet.s8.pastHint')));
+    pl.append(pc, pt); body.append(pl);
+    const has = Lib.meetCanSend(mt.ans, mt.past);
     if (!has) body.append(el('div', 'hint', T('meet.s8.none')));
     if (mt.err) { const e = el('div', 'su-err', mt.err); e.setAttribute('role', 'alert'); body.append(e); }
     const act = el('div', 'btn-row');
@@ -378,12 +383,12 @@
   }
   // 「마루에게 보내기」: 답 묶음을 한 프롬프트로 평소의 보내기 길(read:send)로 바로 보낸다. 사용자가 이 단추를 눌렀다. 보낸 직후 환영 화면을 띄운다
   async function meetSend() {
-    if (mt.sending || !Lib.meetHasAnswer(mt.ans)) return;
+    if (mt.sending || !Lib.meetCanSend(mt.ans, mt.past)) return;
     mt.sending = true; mt.err = ''; renderMeet(null);
     let ok = false;
     if (mt.dev) ok = true;
     else {
-      const text = Lib.meetPrompt(mt.ans, T, profile ? profile.name : '');
+      const text = Lib.meetPrompt(mt.ans, T, profile ? profile.name : '', mt.past === true);
       const w = wsList.find((x) => x.id === activeId);
       if (!w || w.sub !== true) mt.err = T('meet.note.not-maru');
       else { let r = null; try { r = await window.maru.readSend(activeId, text); } catch (e) { r = null; } ok = !!(r && r.ok === true); if (!ok) mt.err = T('meet.s8.err'); }
@@ -400,7 +405,7 @@
   }
   function meetWelcome() { // 환영 화면: 이름 창을 환영 단계로 연다(팡파레·색종이·달리는 강아지는 showWelcome 이 낸다)
     const name = profile && profile.name; if (!name) return;
-    openNameDialog('meet'); showWelcome(name);
+    openNameDialog(mt.past === true ? 'meet-past' : 'meet'); showWelcome(name);
   }
   function renderMeet(focusKey) {
     const bd = $('dlg-meet'); const n = mt.n; const total = 8;

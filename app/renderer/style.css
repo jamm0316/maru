@@ -2186,6 +2186,11 @@ body>.uw-src{display:none}
 .sm-row .q{font-size:12px;color:var(--mute)}
 .sm-row .a{font-size:13px;color:var(--ink);overflow-wrap:anywhere}
 .sm-row .a.skip{color:var(--mute)}
+.fm-past{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:8px;border:1px dashed var(--line);cursor:pointer}
+.fm-past input{margin-top:2px;flex:none}
+.fm-past .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fm-past .q{font-size:13px;color:var(--ink)}
+.fm-past .hint{font-size:12px;color:var(--mute)}
 /* 말풍선 .tip: 첫 만남 안내와 기능 소개가 한 부품을 쓴다. .tip.pin 은 신뢰 질문 자리에 붙여 두는 것(단추 없음) */
 /* 기능 소개 말풍선 .tip(.feat 은 제목과 「알겠어요」·「다음에」가 있는 것)과 사용법 안내 창(tips.md) */
 .tip{position:fixed;z-index:45;max-width:280px;padding:10px 12px;border-radius:10px;font-size:13px;line-height:1.5;color:var(--ink);background:var(--box2);border:1px solid var(--line2);box-shadow:var(--shadow-1)}
