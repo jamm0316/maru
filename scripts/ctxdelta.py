@@ -484,7 +484,8 @@ def relay_feedback(data, sid, at):
     used = used_of(ans) if mark is not None else None
     if used is None: return
     now = int(time.time())
-    rows = [{"t": now, "k": x["id"], "v": "used" if x.get("r") in used else "unused"} for x in mark.get("items") or []
+    rows = [{"t": now, "k": x["id"], "v": "used" if x.get("r") in used else "unused",
+             "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3]} for x in mark.get("items") or []
             if isinstance(x, dict) and x.get("k") == "search" and x.get("r") and re.match(r"^[0-9a-f]{12}$", str(x.get("id", "")))]
     if not rows: return
     fp = os.path.join(data, "state", "recall-feedback.jsonl")
@@ -493,7 +494,7 @@ def relay_feedback(data, sid, at):
     except FileNotFoundError: pass
     fd = os.open(fp, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:
-        if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, "".join(json.dumps(r, separators=(",", ":")) + "\n" for r in rows).encode())
+        if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, "".join(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n" for r in rows).encode())
     finally: os.close(fd)
 
 
