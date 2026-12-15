@@ -404,7 +404,8 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None):
     strong_lim = max(RARE_MIN, int(math.ceil(STRONG_FRAC * n)))   # 이번 글의 겹친 낱말 중 하나는 더 드물어야 한다
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}
-    if not cur_rare and (not sims or is_ack(prompt)): return []   # 맞장구는 의미 검색이 있어도 비운다
+    if sims and is_ack(prompt): sims = None   # 맞장구는 의미 검색을 쓰지 않는다(BM25 문턱만)
+    if not cur_rare and not sims: return []
     if ONLY_RARE: q = {t: w for t, w in q.items() if t in rare}   # 흔한 낱말은 점수에 넣지 않는다(조사·접속어가 점수를 쌓는 것을 막는다)
     qtoks = frozenset(t for t, _ in ctoks)   # 답한 세션의 쓰임 표시는 지금 글과 비슷한 질문일 때만 감점한다
     qsim = (lambda q: sims.get("fb:" + fb_key(q))) if sims else None
@@ -447,7 +448,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None):
             r = by_name.get(nm)
             if r is None or r is s or r["bm"] <= 0 or not r["cu"]: continue
             r["score"] += bonus
-            if not r["pass"] and r["units"] >= 1: r["pass"] = True
+            if not r["pass"] and r["units"] >= 1 and not sims: r["pass"] = True   # 하이브리드에서는 보강이 문턱(vdrop·하한)을 건너뛰지 않는다
     out = [r for r in scored if r["pass"] and r["score"] >= floor]
     out.sort(key=lambda r: -r["score"])
     return out
@@ -496,7 +497,7 @@ def vec_sims(data, prompt, prev_prompt, docs):
         import embedc
     except Exception:
         return None, None
-    if not data or not embedc.installed(data): return None, None
+    if not data or is_ack(prompt) or not embedc.installed(data): return None, None
     q = (prompt or "")[:QUERY_CHARS]
     if prev_prompt and len(tokens(q)) < SHORT_HI: q = q + "\n" + prev_prompt[:400]   # 짧은 글은 직전 글로 뜻을 채운다
     if not q.strip(): return None, None

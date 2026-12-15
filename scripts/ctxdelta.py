@@ -463,14 +463,18 @@ def used_of(text):
     return set(re.findall(r"r\d{1,2}", m.group(1))) if m else None
 
 
-def trim_tail(fp, keep):
-    """정규 파일이면 끝 keep 줄만 남겨 원자적으로 바꾼다. 실패하면 그대로 둔다."""
+def trim_tail(fp, keep, max_bytes=1 << 62):
+    """정규 파일이면 끝 keep 줄(합쳐 max_bytes 이하)만 남겨 원자적으로 바꾼다. 실패하면 그대로 둔다."""
     try:
         st = os.lstat(fp)
         if not stat.S_ISREG(st.st_mode) or st.st_size > (8 << 20): return
         with open(fp, "rb") as f: ls = f.read().split(b"\n")
         tmp = "%s.%d.tmp" % (fp, os.getpid())
-        with open(tmp, "wb") as f: f.write(b"\n".join([l for l in ls if l.strip()][-keep:]) + b"\n")
+        out, size = [], 0
+        for l in reversed([l for l in ls if l.strip()][-keep:]):
+            if size + len(l) + 1 > max_bytes: break
+            out.append(l); size += len(l) + 1
+        with open(tmp, "wb") as f: f.write(b"\n".join(reversed(out)) + b"\n")
         os.chmod(tmp, 0o600); os.replace(tmp, fp)
     except OSError:
         pass
@@ -499,12 +503,14 @@ def relay_feedback(data, sid, at):
     if used is None: return
     now = int(time.time())
     rows = [{"t": now, "k": x["id"], "v": "used" if x.get("r") in used else "unused",
-             "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3], "q": strip_bad(q)[:300]} for x in mark.get("items") or []
+             "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3], "q": strip_bad(q)[:120]} for x in mark.get("items") or []
             if isinstance(x, dict) and x.get("k") == "search" and x.get("r") and re.match(r"^[0-9a-f]{12}$", str(x.get("id", "")))]
     if not rows: return
     fp = os.path.join(data, "state", "recall-feedback.jsonl")
     try:
-        if os.lstat(fp).st_size > (1 << 20): trim_tail(fp, 2000)   # 질문 글(q)이 붙어 빨리 차므로 앞을 잘라 끝 2,000줄(검색기가 읽는 만큼)만 남긴다
+        sz = os.lstat(fp).st_size
+        if sz > (8 << 20): return   # 자를 수도 없이 큰 파일은 예전처럼 쓰기를 멈춘다
+        if sz > (1 << 20): trim_tail(fp, 2000, 700 << 10)   # 질문 글(q)이 붙어 빨리 차므로 앞을 잘라 검색기·앱이 읽는 1MB 안쪽(끝 2,000줄·700KB)만 남긴다
     except FileNotFoundError: pass
     fd = os.open(fp, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     try:

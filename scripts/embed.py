@@ -79,13 +79,22 @@ def _stop(data):
         pass
 
 
+def _ping(data):
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM); s.settimeout(1.0)
+        s.connect(os.path.join(home(data), "embed.sock")); s.sendall(b'{"op":"ping"}\n')
+        ok = b'"ok": 1' in s.recv(4096); s.close(); return ok
+    except OSError:
+        return False
+
+
 def cmd_status(a):
     h = home(a.data)
     man = {}
     try: man = json.load(open(os.path.join(h, "model", "manifest.json"), encoding="utf-8"))
     except (OSError, ValueError): pass
     print(json.dumps({"installed": bool(man) and os.path.isfile(os.path.join(h, "venv", "bin", "python")), "model": man.get("name"),
-                      "running": os.path.exists(os.path.join(h, "embed.sock"))}, ensure_ascii=False))
+                      "running": _ping(a.data)}, ensure_ascii=False))
     return 0
 
 
@@ -203,6 +212,7 @@ class Server:
 
 
 def cmd_serve(a):
+    os.umask(0o077)   # 소켓·캐시·로그는 사용자만
     h = home(a.data)
     sp = os.path.join(h, "embed.sock")
     lock = os.path.join(h, "serve.lock")

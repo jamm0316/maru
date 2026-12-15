@@ -37,6 +37,7 @@ def _spawn(data):
         if time.time() - os.lstat(mark).st_mtime < SPAWN_GAP: return
     except OSError:
         pass
+    old = os.umask(0o077)
     try:
         with open(mark, "w") as f: f.write(str(int(time.time())))
         py = os.path.join(h, "venv", "bin", "python")
@@ -46,6 +47,8 @@ def _spawn(data):
                              start_new_session=True, close_fds=True, cwd=h)
     except OSError:
         pass
+    finally:
+        os.umask(old)
 
 
 def ask(data, req, timeout=TIMEOUT, spawn=True):
@@ -55,11 +58,13 @@ def ask(data, req, timeout=TIMEOUT, spawn=True):
     raw = (json.dumps(req, ensure_ascii=False) + "\n").encode("utf-8")
     if len(raw) > MAX_REQ: return None
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    end = time.time() + timeout   # 연결·보내기·받기를 합쳐 timeout 안쪽
     s.settimeout(timeout)
     try:
         s.connect(sock)
+        s.settimeout(max(end - time.time(), 0.01))
         s.sendall(raw)
-        buf, end = b"", time.time() + timeout
+        buf = b""
         while not buf.endswith(b"\n"):
             s.settimeout(max(end - time.time(), 0.01))
             c = s.recv(1 << 16)
