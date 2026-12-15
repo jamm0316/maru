@@ -23,35 +23,57 @@ mkdoc() { local f=$1; shift; { printf '# 문서\n\n## 목표\n- 시험\n\n## 범
 mkdoc "$DATA/projects/t/alpha/design.md" '- D-1 (2026-12-01): 배포는 금요일에만 한다'
 mkdoc "$DATA/projects/t/beta/design.md" '- D-1 (2026-12-01): 처음'
 Q=$DATA/state/decision-candidates.txt
-printf '%s\n' 't/alpha|배포는 금요일에만 한다' 't/beta|베타 알림은 하루 한 번만 보낸다' 't/alpha,t/beta|두 프로젝트에 같이 적는 결정이다' '형식이 틀린 줄' > "$Q"
+printf '%s\n' 't/alpha|배포는 금요일에만 한다' 't/beta|베타 알림 문구는 존댓말로 쓴다|베타 알림 화면 작업에서 정함. 적으면 새 문구가 모두 존댓말이 된다|auto' 't/alpha,t/beta|두 프로젝트의 배포 창구를 하나로 합친다|배포 정리 대화에서 나옴. 적으면 두 프로젝트가 같은 창구로 배포한다|auto' 't/beta|베타 화면 글꼴은 기본 글꼴로 둔다|글꼴 논의에서 나옴|ask' '형식이 틀린 줄' > "$Q"
 cand() { MARU_DATA=$DATA MARU_LANG=ko "$PY" -I "$REPO/scripts/candidates.py" "$@"; }
+js() { "$PY" -I -c "import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if ($1) else 1)" "$2"; }
 
-echo "== 목록"
+echo "== 목록과 중요도"
 out=$(cand list); rc=$?
-check "list 는 exit 0, JSON 배열" "$PY" -I -c 'import json,sys;sys.exit(0 if isinstance(json.loads(sys.argv[1]),list) else 1)' "$out"
-check "이미 결정에 있는 줄은 목록에서 빠짐" sh -c '! printf %s "$1" | grep -q "금요일"' _ "$out"
-check "이미 결정에 있는 줄은 대기열 파일에서도 빠짐" sh -c '! grep -q "금요일" "$1"' _ "$Q"
+check "list 는 exit 0, ask·auto 를 가진 JSON" js 'isinstance(o["ask"],list) and isinstance(o["auto"],list)' "$out"
+check "이미 결정에 있는 줄은 목록·대기열에서 빠짐" sh -c '! printf %s "$1" | grep -q "금요일" && ! grep -q "금요일" "$2"' _ "$out" "$Q"
 check "형식이 틀린 줄은 목록에 없음" sh -c '! printf %s "$1" | grep -q "형식이 틀린"' _ "$out"
-check "두 줄이 남음" "$PY" -I -c 'import json,sys;sys.exit(0 if len(json.loads(sys.argv[1]))==2 else 1)' "$out"
-id_of() { "$PY" -I -c 'import json,sys;print([x["id"] for x in json.loads(sys.argv[1]) if sys.argv[2] in x["text"]][0])' "$out" "$1"; }
+check "중요하지 않은 후보는 마루가 적음(auto 1건, D 번호)" js 'len(o["auto"])==1 and "존댓말" in o["auto"][0]["text"] and o["auto"][0]["d"]=={"t/beta":2} and o["auto"][0]["ctx"].startswith("베타 알림 화면")' "$out"
+check "적은 문장이 설계 문서에 들어감" grep -q "D-2 .*베타 알림 문구는 존댓말로 쓴다" "$DATA/projects/t/beta/design.md"
+check "회고가 auto 라 해도 배포 낱말이 있으면 묻는다" js 'any("배포 창구" in x["text"] for x in o["ask"])' "$out"
+check "ask 줄은 맥락과 함께 묻는다(2건)" js 'len(o["ask"])==2 and all(x["ctx"] for x in o["ask"])' "$out"
+check "자동으로 적은 줄은 대기열에서 빠지고 처리 기록이 남음" sh -c '! grep -q "존댓말" "$1" && grep -q "^auto	.*존댓말" "$2"' _ "$Q" "$DATA/state/decision-candidates-done.txt"
+id_of() { "$PY" -I -c 'import json,sys;print([x["id"] for x in json.loads(sys.argv[1])["ask"] if sys.argv[2] in x["text"]][0])' "$out" "$1"; }
+
+echo "== 잠금·중요 낱말"
+check "중요 낱말(공개·초대·구독·대신)은 묻는다" "$PY" -I -c 'import sys;sys.path.insert(0,sys.argv[1]);import candidates as c;sys.exit(0 if all(c.important(x) for x in ["앱을 앱스토어에 공개한다","팀원을 초대한다","유료 구독을 켠다","A 대신 B 를 쓴다"]) and not c.important("알림 문구는 존댓말로 쓴다") else 1)' "$REPO/scripts"
+mkdir "$DATA/state/candidates.lock.d"
+printf '%s\n' 't/beta|베타 목록은 이름순으로 보인다|목록 화면 작업에서 나옴|auto' >> "$Q"
+cand list >/dev/null
+check "다른 실행이 잠금을 쥐면 적지 않고 대기열에 남김" sh -c 'grep -q "이름순" "$1" && ! grep -q "이름순" "$2"' _ "$Q" "$DATA/projects/t/beta/design.md"
+rmdir "$DATA/state/candidates.lock.d"
+out2=$(cand list)
+check "잠금이 풀리면 한 번만 적음" sh -c '[ "$(grep -c "이름순" "$1")" = 1 ]' _ "$DATA/projects/t/beta/design.md"
+cand list >/dev/null; check "다시 불러도 두 번 적지 않음" sh -c '[ "$(grep -c "이름순" "$1")" = 1 ]' _ "$DATA/projects/t/beta/design.md"
+
+echo "== 되돌리기"
+aid=$("$PY" -I -c 'import json,sys;print([x["id"] for x in json.loads(sys.argv[1])["auto"] if "존댓말" in x["text"]][0])' "$out")
+cand undo "$aid"; check "undo 는 exit 0" [ $? = 0 ]
+check "되돌린 줄은 설계 문서에서 빠짐(다른 결정은 남음)" sh -c '! grep -q "존댓말" "$1" && grep -q "D-1 (2026-12-01): 처음" "$1"' _ "$DATA/projects/t/beta/design.md"
+cand undo "$aid"; check "두 번 되돌리면 exit 3" [ $? = 3 ]
+check "되돌린 기록은 undone 으로 보임" js '[x["undone"] for x in o["auto"] if "존댓말" in x["text"]]==[True]' "$(cand list)"
 
 echo "== 적기·버리기"
-ida=$(id_of "하루 한 번"); idb=$(id_of "두 프로젝트")
-cand accept "$ida" 2>"$T/err"; rc=$?
-check "accept 는 exit 0" [ "$rc" = 0 ]
-check "설계 문서 결정에 적힘" grep -q "베타 알림은 하루 한 번만 보낸다" "$DATA/projects/t/beta/design.md"
-check "대기열에서 빠짐" sh -c '! grep -q "하루 한 번" "$1"' _ "$Q"
+ida=$(id_of "글꼴"); idb=$(id_of "배포 창구")
+cand accept "$ida" 2>"$T/err"; check "accept 는 exit 0" [ $? = 0 ]
+check "설계 문서 결정에 적힘" grep -q "베타 화면 글꼴은 기본 글꼴로 둔다" "$DATA/projects/t/beta/design.md"
+check "대기열에서 빠짐" sh -c '! grep -q "글꼴" "$1"' _ "$Q"
 cand reject "$idb"; check "reject 는 exit 0" [ $? = 0 ]
-check "버린 줄은 설계 문서에 안 적힘" sh -c '! grep -q "두 프로젝트에 같이" "$1"' _ "$DATA/projects/t/alpha/design.md"
+check "버린 줄은 설계 문서에 안 적힘" sh -c '! grep -q "배포 창구" "$1"' _ "$DATA/projects/t/alpha/design.md"
 check "처리 기록이 남음" sh -c 'grep -q "^reject	" "$1" && grep -q "^accept	" "$1"' _ "$DATA/state/decision-candidates-done.txt"
 cand accept 000000000000; check "없는 id 는 exit 3" [ $? = 3 ]
 cand frob; check "잘못된 명령은 exit 2" [ $? = 2 ]
 
 echo "== 처리한 줄은 회고가 다시 못 올림"
-STG=$T/decisions.txt; printf '%s\n' 't/alpha,t/beta|두 프로젝트에 같이 적는 결정이다' 't/alpha|새 후보 하나' > "$STG"
+STG=$T/decisions.txt; printf '%s\n' 't/alpha,t/beta|두 프로젝트의 배포 창구를 하나로 합친다|배포 정리 대화에서 나옴. 적으면 두 프로젝트가 같은 창구로 배포한다|auto' 't/beta|베타 알림 문구는 존댓말로 쓴다|베타 알림 화면 작업에서 정함. 적으면 새 문구가 모두 존댓말이 된다|auto' 't/alpha|새 후보 하나|시험 대화에서 나옴|ask' 't/alpha|맥락 칸에 세로줄|이 | 있다|ask' 't/alpha|끝 칸이 틀림|맥락|maybe' > "$STG"
 ( export MARU_DATA=$DATA STATE=$DATA/state; MARU_LIB_SOFT=1 . "$REPO/scripts/lib.sh" >/dev/null 2>&1; log() { :; }; apply_decision_candidates "$STG" )
-check "버린 줄은 다시 안 쌓임" sh -c '! grep -q "두 프로젝트에 같이" "$1"' _ "$Q"
-check "새 줄은 쌓임" grep -q "새 후보 하나" "$Q"
+check "버린 줄·되돌린 줄은 다시 안 쌓임" sh -c '! grep -q "배포 창구\|존댓말" "$1"' _ "$Q"
+check "새 줄은 맥락과 함께 쌓임" grep -q "새 후보 하나|시험 대화에서 나옴|ask" "$Q"
+check "칸이 넷이 아니거나 끝 칸이 틀린 줄은 버림" sh -c '! grep -q "세로줄\|끝 칸이" "$1"' _ "$Q"
 
 echo "== 검색 「도움 안 됨」 감점"
 MEM=$T/mem; mkdir -p "$MEM/journal"

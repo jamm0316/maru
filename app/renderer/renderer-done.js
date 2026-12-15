@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 렌더러 완료 묶음: 띠 아래 「완료」(완료한 하위 세션), 읽기 화면 머리의 「완료」 단추, 되돌리기 알림(renderer-side.js 다음에 실린다)
+// @MX:NOTE 렌더러 완료 묶음: 띠 아래 「완료」(완료한 하위 세션), 읽기 화면 머리의 「완료」 단추, 되돌리기 알림, 알림의 「마루가 적은 결정」 줄(renderer-side.js 다음에 실린다)
 // @MX:SPEC docs/specs/child-sessions.md
   // ---- 완료 묶음(띠 아래): 완료한 하위 세션을 프로젝트(없으면 폴더)별로. 접기 상태는 화면에만(기본: 섹션 접힘, 펼치면 가장 최근 묶음만 펼침) ----
   let wsDoneOpen = false; const wsDoneGrpOpen = new Map(); const wsDoneShow = new Map(); let wsDoneKey = null;
@@ -73,3 +73,17 @@
     if (b.getAttribute('aria-disabled') === 'true') { flashNote(T('ws.done.off')); return; }
     if (activeId) doneMove(activeId);
   });
+  // ---- 알림의 「마루가 적은 결정」 줄(memory-loop R24): 문장, 쉬운 말 맥락, 프로젝트, 「되돌리기」. 되돌린 줄은 단추 대신 「되돌림」 ----
+  function inboxDecBody(e) {
+    const box = el('span', 'brief-dec');
+    box.append(el('span', 'brief-dec-t', T('ev.decision.auto') + ' · ' + e.text));
+    if (e.ctx) box.append(el('span', 'brief-dec-c', e.ctx));
+    if (e.keys || e.undone) box.append(el('span', 'brief-dec-k', [e.keys, e.undone ? T('inbox.dec.undone') : ''].filter(Boolean).join(' · ')));
+    if (!e.undone) {
+      const b = el('button', 'btn ghost', T('inbox.act.undo')); b.type = 'button'; b.dataset.act = 'undo';
+      b.setAttribute('aria-label', T('inbox.act.aria', { act: T('inbox.act.undo'), name: e.text }));
+      b.addEventListener('click', () => inboxRun(() => window.maru.inboxCandidate('undo', e.id), () => T('inbox.ok.undo'), e.id));
+      box.append(b);
+    }
+    return box;
+  }
