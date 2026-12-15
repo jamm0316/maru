@@ -205,7 +205,7 @@ function checkEmbed() { // 의미 검색 모델: 앱이 알아서 받는다. 끄
   if (st.phase === 'unavailable') return row('embed', 'unknown', 'embed.unavailable');
   const on = st.phase !== 'off';
   const pill = st.phase === 'ok' ? 'ok' : st.phase === 'failed' ? 'need' : 'optional';
-  return row('embed', pill, 'embed.' + st.phase, null, st.phase === 'failed' ? 'embedInstall' : null, { toggle: { on, available: st.phase !== 'running', kind: 'embed' } });
+  return row('embed', pill, 'embed.' + st.phase, null, st.phase === 'failed' ? 'embedInstall' : null, { toggle: { on, available: true, kind: 'embed' } });
 }
 function checkSchedules() { // 「예약 모두 멈춤」: 켜져 있으면(paused) 어떤 예약도 돌지 않는다
   const on = require('./schedules').current().paused;

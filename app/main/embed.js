@@ -3,6 +3,8 @@
 // @MX:SPEC docs/specs/memory-search.md
 const { ipcMain } = require('electron');
 const fs = require('fs');
+const net = require('net');
+const { execFile } = require('child_process');
 const path = require('path');
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, TEST_FX, FAKE_PROJ, FAKE_TALK } = ST;
@@ -42,6 +44,7 @@ function save(st) {
 }
 
 let running = false;
+let abort = null; // 받는 중인 프로세스를 멈출 AbortController(끄기 스위치)
 let justDone = false; // 이번 실행에서 받기를 마쳤다(완료 카드를 한 번 보인다)
 let timer = null;
 
@@ -51,25 +54,28 @@ function status() {
   const st = load();
   if (isOff()) return { phase: 'off', card: null };
   if (running) return { phase: 'running', card: st.cardDone || st.dismissed ? null : 'running' };
-  if (installed()) return { phase: 'ok', card: justDone && !st.cardDone ? 'done' : null };
+  if (installed()) return { phase: 'ok', card: justDone && !st.cardDone ? 'done' : null, ms: DONE_CARD_MS };
   if (st.tries > 0) return { phase: 'failed', card: st.dismissed ? null : 'failed' };
   return { phase: 'pending', card: null };
 }
 function push() { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('embed:state', status()); }
 
-async function run() {
+// manual: 「다시 받기」로 부른 것. 자동 횟수·간격에는 넣지 않고, 실패하면 실패 상태만 남긴다
+async function run(manual) {
   if (running || !enabled() || isOff()) return false;
   const script = path.join(ROOT, 'scripts', 'embed.py');
   const py = SYS.isFileSafe(script) ? ST.pythonBin() : null;
   const st = load();
-  st.tries += 1; st.lastTry = Date.now(); save(st);
+  if (manual) st.tries = Math.max(st.tries, 1); else { st.tries += 1; st.lastTry = Date.now(); }
+  save(st);
   if (!py) { push(); return false; }
-  running = true; push();
-  let ok = false;
-  try {
-    const r = await SYS.exec(py, ['-I', script, 'install', '--data', dataDir(), '--model', MODEL], { timeout: RUN_TIMEOUT_MS, maxBuffer: 1 << 20, cwd: ROOT, env: SYS.childEnv() });
-    ok = r.code === 0 && installed();
-  } finally { running = false; }
+  running = true; abort = new AbortController(); push();
+  const code = await new Promise((resolve) => {
+    execFile(py, ['-I', script, 'install', '--data', dataDir(), '--model', MODEL], { timeout: RUN_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, cwd: ROOT, env: SYS.childEnv(), signal: abort.signal },
+      (err) => resolve(err ? 1 : 0));
+  });
+  running = false; abort = null;
+  const ok = code === 0 && installed() && !isOff();
   const after = load();
   if (ok) { after.tries = 0; after.dismissed = false; justDone = !after.cardDone; } // 완료 카드는 렌더러가 보인 뒤 cardDone 을 적는다
   save(after);
@@ -93,24 +99,34 @@ function start() {
   timer = setTimeout(tick, FIRST_DELAY_MS); timer.unref();
 }
 
-// 끄기: 표지 파일을 두고 쓰던 모델 프로세스를 멈춘다(받아 둔 파일은 그대로 둔다. 다시 켜면 바로 쓴다)
+// 상주 도우미(embed.py serve)에 끝내라고 알린다. 없으면 아무 일도 없다
+function stopServe() {
+  try {
+    const c = net.createConnection(path.join(dataDir(), 'embed', 'embed.sock'));
+    c.on('error', () => {}); c.setTimeout(1000, () => c.destroy());
+    c.on('connect', () => c.end('{"op":"quit"}\n'));
+  } catch { /* 없음 */ }
+}
+// 끄기: 표지 파일을 두고, 받는 중이면 멈추고, 상주 도우미를 끝낸다(받아 둔 파일은 그대로 둔다. 다시 켜면 바로 쓴다)
+// 다시 켜도 자동 횟수는 되돌리지 않는다(남은 횟수 안에서 6시간 간격을 지킨다)
 function setOff(off) {
   if (!enabled()) return false;
   try {
     if (off) { fs.mkdirSync(path.dirname(offFile()), { recursive: true, mode: 0o700 }); fs.writeFileSync(offFile(), '', { mode: 0o600 }); } else fs.rmSync(offFile(), { force: true });
   } catch { return false; }
-  if (!off && !installed() && !running && !timer) { const st = load(); st.tries = 0; st.lastTry = 0; save(st); timer = setTimeout(tick, 1000); timer.unref(); }
+  if (off) { if (abort) abort.abort(); stopServe(); if (timer) { clearTimeout(timer); timer = null; } }
+  else if (!installed() && !running && !timer) { timer = setTimeout(tick, 1000); timer.unref(); }
   push();
   return true;
 }
 
 ipcMain.handle('embed:get', (e) => (SYS.fromMain(e) ? status() : null));
-ipcMain.handle('embed:install', async (e) => { // 카드·설정의 「다시 받기」: 횟수 제한 없이 한 번 받는다
+ipcMain.handle('embed:install', async (e) => { // 카드·설정의 「다시 받기」: 자동 횟수와 상관없이 한 번 받는다
   if (!SYS.fromMain(e) || !enabled() || isOff()) return { ok: false };
   const st = load(); st.dismissed = false; save(st);
-  return { ok: await run() };
+  return { ok: await run(true) };
 });
-ipcMain.handle('embed:card', (e, act) => { // 렌더러가 카드를 닫았다: done(완료 카드를 보였다) | dismiss(실패 카드를 닫았다)
+ipcMain.handle('embed:card', (e, act) => { // 렌더러가 카드를 닫았다: done(완료 카드를 보였다) | dismiss(받는 중·실패 카드를 닫았다. 다시 띄우지 않는다)
   if (!SYS.fromMain(e) || !enabled() || (act !== 'done' && act !== 'dismiss')) return false;
   const st = load();
   if (act === 'done') { st.cardDone = true; justDone = false; } else st.dismissed = true;

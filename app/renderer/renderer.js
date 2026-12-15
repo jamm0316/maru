@@ -1173,7 +1173,7 @@
     $('embed-card-dot').className = 'mem-toast-dot embed-dot t-' + card;
     $('embed-card-go').hidden = card !== 'failed';
     $('embed-card').hidden = false; embedCardPlace();
-    if (card === 'done') embedCardT = setTimeout(() => embedCardHide('done'), 6000);
+    if (card === 'done') embedCardT = setTimeout(() => embedCardHide('done'), Number.isFinite(st.ms) && st.ms > 0 ? st.ms : 6000);
   }
   async function embedRetry() {
     embedCardRender({ card: 'running' });
@@ -1181,8 +1181,8 @@
     if (!r || !r.ok) { try { embedCardRender(await window.maru.getEmbed()); } catch (e) { /* 무시 */ } }
   }
   $('embed-card-go').addEventListener('click', embedRetry);
-  $('embed-card-x').addEventListener('click', () => embedCardHide(embedShown === 'done' ? 'done' : embedShown === 'failed' ? 'dismiss' : null));
-  window.maru.onEmbedState(embedCardRender);
+  $('embed-card-x').addEventListener('click', () => embedCardHide(embedShown === 'done' ? 'done' : 'dismiss'));
+  window.maru.onEmbedState((st) => { embedCardRender(st); if (setRows && !$('dlg-settings').hidden) loadSettings(false); }); // 설정 창이 열려 있으면 줄도 다시 읽는다
   window.addEventListener('resize', () => { if (!$('embed-card').hidden) embedCardPlace(); });
   window.maru.getEmbed().then(embedCardRender).catch(() => {});
   $('mem-toast-go').addEventListener('click', () => {
