@@ -64,8 +64,9 @@ printf '{"v":1,"at":%s,"role":"mark","kind":"relay","items":[{"k":"search","t":"
 printf '{"t":%s,"k":"0123456789ab","v":"no"}\n' $sec > "$D/state/recall-feedback.jsonl"
 # 둘째 날: 쓰임 표시가 있는 턴(r1 씀, r2 안 씀)과 표시가 없는 r3 항목
 sec2=$(python3 -c 'import datetime,sys;print(int(datetime.datetime(*map(int,sys.argv[1].split("-")),12).timestamp()))' $D2)
-printf '{"v":1,"at":%s,"role":"user","text":"q"}\n{"v":1,"at":%s,"role":"mark","kind":"relay","items":[{"k":"decision","t":"가","r":"r1"},{"k":"memory","t":"나","r":"r2"},{"k":"memory","t":"다"}]}\n{"v":1,"at":%s,"role":"assistant","text":"답\\n<!-- maru-used: r1 -->"}\n{"v":1,"at":%s,"role":"user","text":"q2"}\n' $sec2 $sec2 $((sec2+3)) $((sec2+9)) > "$D/state/app/b.talk.jsonl"
+printf '{"v":1,"at":%s,"role":"user","text":"q"}\n{"v":1,"at":%s,"role":"mark","kind":"relay","items":[{"k":"decision","t":"가","r":"r1"},{"k":"memory","t":"나","r":"r2"},{"k":"memory","t":"다"},{"k":"search","t":"라","r":"r3"}]}\n{"v":1,"at":%s,"role":"assistant","text":"답\\n<!-- maru-used: r1,r3 -->"}\n{"v":1,"at":%s,"role":"user","text":"q2"}\n' $sec2 $sec2 $((sec2+3)) $((sec2+9)) > "$D/state/app/b.talk.jsonl"
 
+mkdir -p "$D/logs"; printf '%s 10:00:00 [turn] abcd1234 적음: T 2 D 1\n%s 11:00:00 [turn] abcd1234 새 것 없음\n' $D2 $D2 >> "$D/logs/reflect.log"
 echo "== 수집"
 out=$($PY collect --data "$D" --projects "$P" --since $D1 --today 2026-12-04 --exclude /w/work); rc=$?
 check "rc=0, 3일 기록" [ $rc -eq 0 -a "$(wc -l < "$D/state/metrics.jsonl" | tr -d ' ')" = 3 ]
@@ -79,10 +80,12 @@ check "첫날 같은 턴 결정 2번" [ "$(val $D1 decide_same_turn)" = 2 ]
 check "둘째 날 세션 1개, 도구 결과 속 낱말은 지적 아님" [ "$(val $D2 sessions)" = 1 -a "$(val $D2 corrections)" = 0 ]
 check "둘째 날 놓친 결정 3줄(.1 로그 포함)" [ "$(val $D2 missed_decisions)" = 3 ]
 check "전달: 첫날 2턴·3항목·반복 1·쓰임 1·도움 안 됨 1" [ "$(val $D1 relay_turns)/$(val $D1 relay_items)/$(val $D1 relay_repeat)/$(val $D1 relay_used)/$(val $D1 relay_unhelpful)" = 2/3/1/1/1 ]
-check "쓰임 표시를 따름: 둘째 날 3항목 중 판정 2·쓰임 1" [ "$(val $D2 relay_items)/$(val $D2 relay_judged)/$(val $D2 relay_used)" = 3/2/1 ]
+check "쓰임 표시를 따름: 둘째 날 4항목 중 판정 3·쓰임 2" [ "$(val $D2 relay_items)/$(val $D2 relay_judged)/$(val $D2 relay_used)" = 4/3/2 ]
+check "검색 적중: 검색 항목 판정 1·쓰임 1" [ "$(val $D2 relay_search_judged)/$(val $D2 relay_search_used)" = 1/1 ]
+check "매 턴 훑기: 로그의 적은 수" [ "$(val $D2 turnscan_todos)/$(val $D2 turnscan_decisions)" = 2/1 ]
 check "전달이 없는 날은 relay 칸 없음" [ -z "$(row $D3 | grep relay_)" ]
 wk=$($PY relay --data "$D" --from $D1 --to $D3)
-check "주간 합계: 6항목, 쓰임 2, 판정 2, 후보 33.3%" python3 -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(not(o["relay_items"]==6 and o["relay_used"]==2 and o["relay_judged"]==2 and o["candidate_pct"]==33.3 and o["days"]==3))' "$wk"
+check "주간 합계: 7항목, 쓰임 3, 판정 3, 후보 28.6%, 검색 적중 100%, 훑기 2·1" python3 -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(not(o["relay_items"]==7 and o["relay_used"]==3 and o["relay_judged"]==3 and o["candidate_pct"]==28.6 and o["days"]==3 and o["search_used_pct"]==100.0 and o["turnscan_todos"]==2))' "$wk"
 check "둘째 날 👍 1개(지운 반응·😂 제외)" [ "$(val $D2 thumbs_up)" = 1 ]
 check "원자료가 시작되기 전 날은 null(첫날 놓친 결정·👍), 뒤 날은 0" [ "$(val $D1 missed_decisions)" = null -a "$(val $D1 thumbs_up)" = null -a "$(val $D3 thumbs_up)" = 0 -a "$(val $D3 decide_same_turn)" = 0 ]
 check "셋째 날은 세션 없음, 비율은 null" [ "$(val $D3 sessions)" = 0 -a "$(val $D3 no_mem_read_pct)" = null ]
