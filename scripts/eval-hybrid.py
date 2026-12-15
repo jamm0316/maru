@@ -135,14 +135,20 @@ def main():
     if a.grid:
         best = []
         qs = [cos[int(len(cos) * x)] for x in (.9, .95, .98, .99, .995)] if cos else [0.8]
-        for vmin, vpass, vdrop, wv in itertools.product(qs[:3], qs[2:], [0.0] + qs[:2], [0.5, 1.0, 2.0]):
-            if vpass < vmin: continue
-            hp = dict(hp0, vmin=vmin, vpass=vpass, vdrop=vdrop, w_vec=wv)
+        for vmin, vpass, vfill, wv in itertools.product(qs[:3], [1.01] + qs[2:], [1.01] + qs[2:], [0.25, 0.5, 1.0, 2.0]):
+            if vpass < vmin or (vpass <= 1.0 and vfill <= 1.0): continue
+            hp = dict(hp0, vmin=vmin, vpass=vpass, vfill=vfill, vdrop=0.0, w_vec=wv)
             r = run(a, P, G, docs_of, sims_of, hp, C)
             best.append((r["ndcg@4"], r, hp))
         best.sort(key=lambda x: -x[0])
         out["grid_top"] = [{"m": r, "hyb": hp} for _, r, hp in best[:5]]
         for _, r, hp in best[:5]: print("격자", json.dumps(r, ensure_ascii=False), {k: round(v, 3) for k, v in hp.items()})
+        # 안전 기준: 낱말 검색(맥락 있으면 맥락 포함)보다 잡음이 늘지 않는 조합 중 nDCG 상위
+        base = out["bm25_ctx" if C else "bm25"]
+        nz = lambda m: int(m["noise"].split("/")[0])
+        safe = [x for x in best if nz(x[1]) <= nz(base)]
+        out["grid_safe"] = [{"m": r, "hyb": hp} for _, r, hp in safe[:5]]
+        for _, r, hp in safe[:5]: print("안전 격자", json.dumps(r, ensure_ascii=False), {k: round(v, 3) for k, v in hp.items()})
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f: json.dump(out, f, ensure_ascii=False, indent=1)
     return 0

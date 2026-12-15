@@ -49,8 +49,14 @@ MAX_MEM_FILES = 600
 CACHE_VER = 7
 # 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
 RRF_K = 60
-HYB = {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 0.88, "vdrop": 0.0, "fbsim": 0.88}  # e5-small 실측 격자 1위(모델 manifest 의 hyb 가 앞섬)
-HYB_BOUNDS = {"w_bm": (0.3, 3.0), "w_vec": (0.3, 3.0), "vmin": (0.0, 0.99), "vpass": (0.0, 0.99), "vdrop": (0.0, 0.99), "fbsim": (0.5, 0.99)}
+# 안전한 결합(기본): 의미 점수는 순위만 돕는다. 넣을지는 BM25 문턱이 정하고(vpass 1.01 = 유사도만으로는 통과 없음),
+# BM25 로 하나도 못 넣은 글에서만 유사도가 vfill 이상인 1건을 메운다(vfill 1.01 = 메우지 않음). 2026-12-15 맥 실측: 유사도만으로 통과시키면 잡음 46/46
+HYB = {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 1.01, "vdrop": 0.0, "fbsim": 0.88, "vfill": 1.01}
+HYB_BOUNDS = {"w_bm": (0.3, 3.0), "w_vec": (0.1, 3.0), "vmin": (0.0, 0.99), "vpass": (0.0, 1.01), "vdrop": (0.0, 0.99), "fbsim": (0.5, 0.99), "vfill": (0.0, 1.01)}
+MODEL_HYB = {   # 모델별 기본값(설치 때 manifest 에 적힌 옛 값보다 앞선다). 유사도 눈금이 모델마다 다르다
+    "e5-small": {"vmin": 0.874, "fbsim": 0.88},
+    "bge-m3": {"vmin": 0.547, "fbsim": 0.6},
+}
 VTEXT_CAP = 600                # 임베딩에 보내는 글 상한(이름·설명·단서·적용·본문 앞)
 TUNE_FILE = "recall-tune.json"
 LOAD_W = {"always": 0.8}   # always 는 시작 블록에 이미 들어갔으니 내린다. cue 는 시험에서 올리면 0바이트 비율만 나빠져 1.0 으로 둔다
@@ -438,6 +444,9 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     if sims:
         fuse(scored, floor, hp)
         floor = 0.0
+        if hp.get("vfill", 1.01) <= 1.0 and not any(r["pass"] for r in scored):   # 빈 결과만 메운다: 가장 비슷한 1건
+            best = max((r for r in scored if r["cos"] is not None and r["cos"] >= hp["vfill"]), key=lambda r: r["cos"], default=None)
+            if best: best["pass"] = True
     scored.sort(key=lambda r: -r["score"])
     # 연결 보강: 문턱을 통과한 상위 씨앗의 [[링크]] 이웃(양방향 1홉) 가운데 BM25 > 0 이고 이번 글과 드문 낱말을 하나 이상 나눈 것에 더한다
     by_name = {}
@@ -484,7 +493,7 @@ def fb_key(q):
 def hyb_params(data, man):
     """기본값 ← 모델 manifest 의 hyb ← data/state/recall-tune.json(같은 모델일 때만). 범위 밖 값은 버린다."""
     hp = dict(HYB)
-    layers = [man.get("hyb") if isinstance(man.get("hyb"), dict) else {}]
+    layers = [man.get("hyb") if isinstance(man.get("hyb"), dict) else {}, {k: v for k, v in HYB.items() if k in ("vpass", "vfill")}, MODEL_HYB.get(man.get("name"), {})]
     try:
         with open(os.path.join(data, "state", TUNE_FILE), encoding="utf-8") as f: t = json.load(f)
         if isinstance(t, dict) and t.get("model") == man.get("name") and isinstance(t.get("hyb"), dict): layers.append(t["hyb"])
