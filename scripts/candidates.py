@@ -115,8 +115,13 @@ def main(argv):
         if rc != 0: return 1
     state = os.path.join(data, "state")
     path = os.path.join(state, QUEUE)
-    _write(path, [l for l in _read(path) if l != line])
-    record_done(state, cmd, line)
+    try:
+        _write(path, [l for l in _read(path) if l != line])
+        record_done(state, cmd, line)
+    except OSError as e:
+        if cmd == "reject":
+            sys.stderr.write("candidates: %s\n" % type(e).__name__); return 1
+        # 결정은 이미 적혔다. 대기열에 남은 줄은 다음 list 가 「이미 결정됨」으로 뺀다
     return 0
 
 

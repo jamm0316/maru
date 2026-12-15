@@ -19,7 +19,7 @@ function runPy(args) {
   const script = ROOT ? path.join(ROOT, 'scripts', 'candidates.py') : null;
   const py = script && SYS.isFileSafe(script) ? ST.pythonBin() : null;
   if (!py) return Promise.resolve(null);
-  return SYS.exec(py, ['-I', script, ...args], { timeout: 15000, maxBuffer: 256 * 1024, env: { ...SYS.childEnv(), MARU_DATA: path.join(ROOT, 'data'), MARU_LANG: require('./workspaces').curLang() === 'en' ? 'en' : 'ko' } });
+  return SYS.exec(py, ['-I', script, ...args], { timeout: args[0] === 'list' ? 15000 : 30000, maxBuffer: 256 * 1024, env: { ...SYS.childEnv(), MARU_DATA: path.join(ROOT, 'data'), MARU_LANG: require('./workspaces').curLang() === 'en' ? 'en' : 'ko' } });
 }
 const clean = (s, n) => String(s).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 async function refresh() {
@@ -36,14 +36,17 @@ function approvals() { return list.slice(); }
 // act: 'accept'(결정으로 적기) | 'reject'(버리기). id 는 main 이 가진 목록에 있어야 한다.
 ipcMain.handle('inbox:candidate', async (e, act, id) => {
   if (!SYS.fromMain(e) || FAKE || !ROOT) return { ok: false, reason: 'invalid' };
-  if ((act !== 'accept' && act !== 'reject') || typeof id !== 'string' || !ID_RE.test(id) || !list.some((x) => x.slug === id)) return { ok: false, reason: 'invalid' };
+  if ((act !== 'accept' && act !== 'reject') || typeof id !== 'string' || !ID_RE.test(id)) return { ok: false, reason: 'invalid' };
   if (busy) return { ok: false, reason: 'busy' };
   busy = true;
   try {
+    // 화면의 줄이 낡았으면(이미 처리했거나 회고가 바꿈) 묻거나 알리지 않고 목록만 새로 받는다. 화면에서는 그 줄이 사라진다
+    if (!list.some((x) => x.slug === id)) { await refresh(); return { ok: true, gone: true }; }
     const r = await runPy([act, id]);
     await refresh();
     if (r && r.code === 0) return { ok: true };
-    return { ok: false, reason: r && r.code === 3 ? 'invalid' : 'fail', msg: r ? clean(r.stderr, 200) : '' };
+    if (r && r.code === 3) return { ok: true, gone: true };
+    return { ok: false, reason: 'cand-fail', detail: r ? clean(String(r.stderr || '').split('\n').filter(Boolean).pop() || '', 200) : '' }; // 표준오류의 마지막 한 줄(Traceback 머리 대신)
   } finally { busy = false; }
 });
 
