@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-15
+
+### Added
+- Long tasks run in the background. When Maru starts something that can take a while, such as a build or a sub-session's work, it shows the steps as a checklist in the reading view and ends its reply, so you can keep talking. Each step checks itself off when its task finishes, or shows a failure mark if it fails.
+
 ### Changed
 - Maru no longer attaches memories to turns that are not your own words, such as sub-agent reports and background task notices. Fewer unrelated memories get passed along.
 - Journal lines take at most one of the four memory slots per turn, so saved memories are not pushed out.
@@ -374,7 +379,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.7.3...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/jamm0316/maru/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/jamm0316/maru/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/jamm0316/maru/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/jamm0316/maru/compare/v1.7.0...v1.7.1
