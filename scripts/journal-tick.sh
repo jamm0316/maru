@@ -14,6 +14,9 @@ exec 2>/dev/null
 INTERVAL=1800   # Stop 은 세션당 이 초(30분)보다 자주 띄우지 않는다. PreCompact 는 제한 없음(압축되면 원문이 사라지므로)
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 0
 input=$(cat)
+# 매 턴 가볍게 훑기(turn-scan.sh): 30분 간격과 상관없이 Stop 마다 떼어 내 부른다. 낱말 규칙에 걸린 턴만 작은 모델을 부른다(docs/specs/turn-scan.md).
+printf '%s' "$input" | nohup bash "$SCRIPTS/turn-scan.sh" hook >/dev/null 2>&1 &
+disown 2>/dev/null
 # 자식 세션 보고(아래)에는 lib.sh 의 MARU_DATA·PROJECTS·PATH 가 필요하다. 그 경우가 아니면 lib.sh(약 0.2초)를 부르기 전에
 # 30분 간격 검사를 먼저 한다(Stop 마다 도는 흔한 경로). 간격 파일 경로는 lib.sh 가 계산하는 것과 정확히 같아야 하므로,
 # data/maru.conf 가 있으면(그 안에서 MARU_DATA·MARU_STATE·PATH 접두사가 바뀔 수 있다) 계산하지 않고 lib.sh 를 부른다.
