@@ -10,6 +10,9 @@ const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, TEST_FX, FAKE_PROJ, FAKE_TALK } = ST;
 const SYS = require('./system');
 
+// 자동 받기를 켤지. 2026-12-15 맥 실측(154문항)에서 의미 검색을 더해도 낱말+맥락(nDCG 0.186)보다 낮아(안전 격자 최고 0.169) 꺼 둔다.
+// 평가(eval-hybrid.py)로 낱말+맥락을 넘는 결합을 찾으면 true 로 바꾼다. 꺼져 있으면 받지 않고, 카드·설정 줄도 없다
+const AUTO = false;
 const MODEL = 'e5-small';
 const FIRST_DELAY_MS = 60 * 1000; // 앱을 켠 뒤 1분 기다렸다 받는다(시작을 무겁게 하지 않게)
 const RETRY_GAP_MS = 6 * 3600 * 1000; // 자동 재시도 간격
@@ -18,7 +21,7 @@ const RUN_TIMEOUT_MS = 20 * 60 * 1000;
 const DONE_CARD_MS = 6000; // 「준비됐어요」 카드를 보이는 시간(렌더러가 닫으며 알린다)
 
 // 시험·스모크 실행에서는 실제 홈을 건드리지 않는다. MARU_EMBED=0 이면 받지 않는다(개발용)
-const enabled = () => !!ROOT && !(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) && process.env.MARU_EMBED !== '0';
+const enabled = () => AUTO && !!ROOT && !(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) && process.env.MARU_EMBED !== '0';
 const dataDir = () => path.join(ROOT, 'data');
 const offFile = () => path.join(dataDir(), 'state', 'embed-off');
 const stateFile = () => path.join(dataDir(), 'state', 'embed-auto.json');
@@ -135,4 +138,4 @@ ipcMain.handle('embed:card', (e, act) => { // 렌더러가 카드를 닫았다: 
 });
 ipcMain.handle('embed:set', (e, on) => (SYS.fromMain(e) && typeof on === 'boolean' ? setOff(!on) : false));
 
-module.exports = { start, status, DONE_CARD_MS };
+module.exports = { start, status, DONE_CARD_MS, AUTO };

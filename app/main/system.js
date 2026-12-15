@@ -262,7 +262,7 @@ async function settingsRows(recheckCalendar) {
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
     guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
-    guard('sched', checkSchedules, 1000), guard('embed', checkEmbed, 1000),
+    guard('sched', checkSchedules, 1000), ...(require('./embed').AUTO ? [guard('embed', checkEmbed, 1000)] : []),
   ]);
 }
 

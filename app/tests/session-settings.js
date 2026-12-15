@@ -1754,7 +1754,7 @@ t('의미 검색 모델: 앱이 알아서 받고 한 번만 카드로 알리며,
   assert.ok(/AUTO_TRIES = 3/.test(m) && /FIRST_DELAY_MS = 60 \* 1000/.test(m), '1분 뒤, 자동으로는 세 번까지');
   assert.ok(/'embed', 'state', 'embed-off'|'state', 'embed-off'/.test(m) && /"state", "embed-off"/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'embedc.py'), 'utf8')), '앱과 검색이 같은 끄기 표지를 본다');
   for (const ch of ['embed:get', 'embed:install', 'embed:card', 'embed:set']) { assert.ok(m.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch); assert.ok(new RegExp("handle\\('" + ch + "', (async )?\\(e").test(m) && /SYS\.fromMain\(e\)/.test(m)); }
-  assert.ok(/guard\('embed', checkEmbed/.test(sys) && /'embedInstall'/.test(sys) && /kind: 'embed'/.test(sys));
+  assert.ok(/guard\('embed', checkEmbed/.test(sys) && /const AUTO = (true|false);/.test(m) && /'embedInstall'/.test(sys) && /kind: 'embed'/.test(sys));
   assert.ok(/id="embed-card"/.test(html) && /embedCardRender/.test(rd) && /window\.maru\.setEmbed/.test(rd) && /'embedInstall'/.test(rd));
   for (const lang of ['ko', 'en']) {
     for (const k of ['set.embed.name', 'set.embed.desc', 'embed.toggle', 'embed.ok', 'embed.running', 'embed.failed', 'embed.pending', 'embed.off', 'embed.unavailable', 'act.embedInstall', 'embed.card.running', 'embed.card.done', 'embed.card.failed', 'embed.card.retry', 'embed.card.close']) {
