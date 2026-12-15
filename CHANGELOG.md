@@ -6,9 +6,19 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-15
+
+### Added
+- First meeting: you can let Maru look at your past Claude Code conversations (off by default; the window shows what it reads and what it hides). Maru then speaks first, saying what it saw and what it guesses about you, and saves only what you confirm.
+- "I'll remember that": when you say something worth keeping, such as a preference or a working rule, Maru notes it at once and tells you in one line. Say "don't remember that" and it takes the note back. It says this at most three times a session and never notes passwords or keys.
+- Memory search can also match by meaning. Run `maru embed install` to download a small local model. Without it, search works by words as before.
+- After each reply, Maru takes a quick look at your message and writes down new to-dos and decision candidates right away, instead of waiting for the end of the session.
+
 ### Changed
 - "Maru passed along": you no longer need to judge each item yourself. Maru marks which items it actually used in its answer, and each item shows "Used in the answer" or "Not used". When Maru doesn't use a found memory, that memory comes up a little less, but only for similar questions. It is not lowered for other topics, and using it again brings it back. "Not helpful" stays for when you disagree.
 - Decision candidates: Maru now asks you only about important ones (deploy, push, merge or release, deleting, sending, money, permissions or security, or reversing an earlier decision), and each comes with a plain explanation of where it came from and what changes if you record it. Maru records the rest itself and shows each one in Notifications with an Undo button.
+- Memory search now also weighs what you are working on (Maru's last reply and the open project), so short questions like "do that again" find the right memories more often. Each memory keeps a few phrases for when it applies, and Maru adjusts them from how the memory was used.
+- When a sub-session reports back, Maru gives you the result in one or two lines and what you need to check or decide. The full report stays in the folded report card.
 
 ### Fixed
 - Notifications and approvals: when a decision candidate was already handled, pressing a button on it no longer says "The list changed, so nothing was done." The card just goes away. If Maru can't record a candidate, it now says so and gives the reason.
@@ -359,7 +369,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.7.3...HEAD
+[1.7.3]: https://github.com/jamm0316/maru/compare/v1.7.2...v1.7.3
 [1.7.2]: https://github.com/jamm0316/maru/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/jamm0316/maru/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/jamm0316/maru/compare/v1.6.2...v1.7.0
