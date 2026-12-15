@@ -207,11 +207,6 @@ contextBridge.exposeInMainWorld('maru', {
   onScheduleNote: (cb) => { ipcRenderer.on('schedules:note', (_e, n) => cb(n && typeof n === 'object' ? n : {})); },
   getAutoCompact: () => ipcRenderer.invoke('autocompact:get'), // 읽기 화면: 자동 압축 토글의 값(없으면 켜짐)
   setAutoCompact: (on) => ipcRenderer.invoke('autocompact:set', on === true), // 읽기 화면: 자동 압축 토글 저장
-  getEmbed: () => ipcRenderer.invoke('embed:get'), // 의미 검색 모델 상태 { phase, card }
-  installEmbed: () => ipcRenderer.invoke('embed:install'), // 「다시 받기」
-  embedCard: (act) => ipcRenderer.invoke('embed:card', act === 'done' ? 'done' : 'dismiss'), // 카드를 닫았다
-  setEmbed: (on) => ipcRenderer.invoke('embed:set', on === true), // 설정: 의미 검색 켜기·끄기
-  onEmbedState: (cb) => { ipcRenderer.on('embed:state', (_e, st) => cb(st && typeof st === 'object' ? st : null)); },
   setWsPreview: (on) => ipcRenderer.invoke('wspv:set', on === true), // 설정 화면: 작업 공간 목록에 마지막 말 보이기(끄는 일은 main 이 한다)
   setAnyChild: (on) => ipcRenderer.invoke('anychild:set', on === true), // 마루가 여는 하위 세션: 처음 보는 폴더도 확인 없이 열기
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기

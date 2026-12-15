@@ -7,15 +7,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Changed
-- Search by meaning is now on for everyone, with nothing to install. After the update Maru downloads a small model in the background and shows a small card once while it does. If the download fails, the card and Settings offer "Try again". You can turn it off in Settings if disk space or network is a concern.
-- Search by meaning now only helps order what word search already found, and fills in a memory only when word search finds nothing. It no longer adds loosely related memories to every turn.
+- Maru no longer attaches memories to turns that are not your own words, such as sub-agent reports and background task notices. Fewer unrelated memories get passed along.
+- Journal lines take at most one of the four memory slots per turn, so saved memories are not pushed out.
+- Rules you rely on often move up by themselves: overnight, Maru looks at which rule memories it actually used across several days and questions, and keeps up to 15 of them loaded from the start of every session. Rules that go unused for 30 days move back down.
 
 ## [1.7.3] - 2026-12-15
 
 ### Added
 - First meeting: you can let Maru look at your past Claude Code conversations (off by default; the window shows what it reads and what it hides). Maru then speaks first, saying what it saw and what it guesses about you, and saves only what you confirm.
 - "I'll remember that": when you say something worth keeping, such as a preference or a working rule, Maru notes it at once and tells you in one line. Say "don't remember that" and it takes the note back. It says this at most three times a session and never notes passwords or keys.
-- Groundwork for memory search by meaning with a small local model that runs only on your Mac.
 - After each reply, Maru takes a quick look at your message and writes down new to-dos and decision candidates right away, instead of waiting for the end of the session.
 
 ### Changed

@@ -200,13 +200,6 @@ function checkAutoDone() { // 일을 마치고 조용해진 하위 세션을 완
   const on = S.approved.autoDone !== false;
   return row('autodone', on ? 'ok' : 'optional', on ? 'autodone.on' : 'autodone.off', null, null, { toggle: { on, available: true, kind: 'autodone' } });
 }
-function checkEmbed() { // 의미 검색 모델: 앱이 알아서 받는다. 끄기 스위치와, 받기에 실패했을 때만 「다시 받기」
-  const st = require('./embed').status();
-  if (st.phase === 'unavailable') return row('embed', 'unknown', 'embed.unavailable');
-  const on = st.phase !== 'off';
-  const pill = st.phase === 'ok' ? 'ok' : st.phase === 'failed' ? 'need' : 'optional';
-  return row('embed', pill, 'embed.' + st.phase, null, st.phase === 'failed' ? 'embedInstall' : null, { toggle: { on, available: true, kind: 'embed' } });
-}
 function checkSchedules() { // 「예약 모두 멈춤」: 켜져 있으면(paused) 어떤 예약도 돌지 않는다
   const on = require('./schedules').current().paused;
   return row('sched', on ? 'optional' : 'ok', on ? 'sched.set.on' : 'sched.set.off', null, null, { toggle: { on, available: !!ROOT, kind: 'sched' } });
@@ -262,7 +255,7 @@ async function settingsRows(recheckCalendar) {
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
     guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
-    guard('sched', checkSchedules, 1000), ...(require('./embed').AUTO ? [guard('embed', checkEmbed, 1000)] : []),
+    guard('sched', checkSchedules, 1000),
   ]);
 }
 
