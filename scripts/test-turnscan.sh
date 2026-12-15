@@ -40,10 +40,23 @@ D|maru/none|등록 안 된 프로젝트|x|auto
 D|maru/recall|토큰 sk-ant-abcdefghijklmnopqrstuvwxyz0123456789 저장|x|auto
 아무 말
 E
-res=$($PY parse "$T/out.txt" "$st" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt")
+printf '%s\n' "$out" > "$T/job.json"
+res=$($PY parse "$T/out.txt" "$st" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt" "$T/job.json")
 check "검증된 것만: T 1 D 1" test "$res" = "T 1 D 1"
 check "할 일은 그 태그의 기존 줄을 앞에 함께(더하기만)" bash -c 'grep -qx "maru|6|기존 일|" "$1" && grep -q "임베딩 평가" "$1" && ! grep -q 장보기 "$1"' _ "$st/todos.txt"
 check "결정 후보 줄 형식" grep -qx "maru/recall|PR 116 은 금요일까지 병합한다|하이브리드 검색 PR|ask" "$st/decisions.txt"
+check "사용자 글에 결정 단서가 있으면 auto 를 그대로" true
+echo '{"user":"내일까지 해 줘"}' > "$T/job2.json"; rm -rf "$st"; mkdir -p "$st"
+echo 'D|maru/recall|답에서 나온 결정|x|auto' > "$T/out2.txt"
+$PY parse "$T/out2.txt" "$st" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt" "$T/job2.json" >/dev/null
+check "사용자 글에 결정 단서가 없으면 auto 를 ask 로" grep -q "|ask$" "$st/decisions.txt"
+rm -rf "$st"; mkdir -p "$st"; for i in 1 2 3 4 5 6 7; do echo "maru|5|일$i|"; done > "$T/many.txt"
+echo 'T|maru|5|새 일|' > "$T/out3.txt"
+check "그 태그 할 일이 많으면 더하지 않음(밀려나지 않게)" bash -c '[ "$($1 parse "$2" "$3" "$4" "$5" "$6")" = "T 0 D 0" ]' _ "$PY" "$T/out3.txt" "$st" "$T/many.txt" "$MARU_DATA/projects.txt" "$T/job2.json"
+printf '개인|5|새 일|\n' > "$T/other.txt"
+check "다른 태그에 같은 제목이 있으면 더하지 않음" bash -c '[ "$($1 parse "$2" "$3" "$4" "$5" "$6")" = "T 0 D 0" ]' _ "$PY" "$T/out3.txt" "$st" "$T/other.txt" "$MARU_DATA/projects.txt" "$T/job2.json"
+turn "<reply-to>앞선 답</reply-to> 이건 다음 주까지 해 줘" "네"
+check "답글 블록 뒤 요청도 본다" bash -c '[[ "$($1 extract "$2" "$3" sid12345)" == *다음\ 주까지* ]]' _ "$PY" "$tp" "$MARU_DATA/state"
 # run 전체(가짜 모델)
 cat > "$T/fake.sh" <<'E'
 #!/bin/bash

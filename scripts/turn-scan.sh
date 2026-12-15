@@ -39,9 +39,7 @@ cleanup() { rm -f "$job"; [ -n "${stg:-}" ] && rm -rf "$stg"; }
 trap cleanup EXIT
 # 하루 상한
 cnt=$STATE/turnscan/count.$(date +%F)
-n=$(cat "$cnt" 2>/dev/null); [[ "$n" =~ ^[0-9]+$ ]] || n=0
-[ "$n" -lt "$DAY_MAX" ] || { log "하루 상한 $DAY_MAX 회 — 건너뜀"; exit 0; }
-echo $((n + 1)) > "$cnt"
+python3 -I "$SCRIPTS/turnscan.py" bump "$cnt" "$DAY_MAX" || { log "하루 상한 $DAY_MAX 회 — 건너뜀"; exit 0; }
 find "$STATE/turnscan" -maxdepth 1 -name 'count.*' -mtime +3 -delete 2>/dev/null
 stg=$(mktemp -d "${TMPDIR:-/tmp}/maru-turn.XXXXXX") || exit 0
 maru_resolve_lang 2>/dev/null
@@ -56,16 +54,17 @@ else
 # @MX:WARN 이 호출에 도구를 주지 않는다
 # @MX:REASON 턴 글은 사용자·웹에서 온 데이터라, 도구가 있으면 그 안의 지시로 파일을 읽거나 쓸 수 있다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-  claude -p "$prompt" --model "$MODEL" --no-session-persistence --permission-mode dontAsk --tools "" </dev/null 2>&1)
+  claude -p "$prompt" --model "$MODEL" --no-session-persistence --permission-mode dontAsk --tools "" \
+  --strict-mcp-config --setting-sources "" </dev/null 2>&1)
 fi
 rc=$?
 [ $rc -eq 0 ] || { log "모델 rc=$rc — 건너뜀"; exit 0; }
 printf '%s\n' "$out" > "$stg/out.txt"
-res=$(python3 -I "$SCRIPTS/turnscan.py" parse "$stg/out.txt" "$stg" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt") || { log "출력 해석 실패"; exit 0; }
-[ -s "$stg/decisions.txt" ] || [ -s "$stg/todos.txt" ] || { log "새 것 없음"; exit 0; }
-# 회고·새벽 정리와 같은 잠금으로 할 일·결정 후보 파일을 쓴다(최대 2분 기다림)
+grep -q '^[TD]|' "$stg/out.txt" || { log "새 것 없음"; exit 0; }
+# 회고·새벽 정리와 같은 잠금 안에서 할 일 목록을 읽고(해석) 쓴다(최대 2분 기다림). 잠금 밖에서 읽으면 그 사이 회고가 바꾼 것을 덮는다
 lock=$STATE/lock.d
-acquire_lock "$lock" 24 || { log "잠금을 못 얻음 — $res 버림"; exit 0; }
+acquire_lock "$lock" 24 || { log "잠금을 못 얻음 — 버림"; exit 0; }
+res=$(python3 -I "$SCRIPTS/turnscan.py" parse "$stg/out.txt" "$stg" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt" "$job") || { rm -rf "$lock"; log "출력 해석 실패"; exit 0; }
 [ -s "$stg/decisions.txt" ] && apply_decision_candidates "$stg/decisions.txt"
 [ -s "$stg/todos.txt" ] && apply_todos "$stg/todos.txt" merge "$sid" "$jcwd" "$tp"
 rm -rf "$lock"

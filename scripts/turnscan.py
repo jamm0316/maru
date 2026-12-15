@@ -5,9 +5,10 @@
 
   turnscan.py extract <transcript> <state_dir> <sid>      마지막 턴(사용자 글 + 그 뒤 답)을 읽어 단서가 있고 처음 보는 턴이면 JSON 한 줄을 낸다. 아니면 아무것도 내지 않는다
   turnscan.py prompt  <job.json> <prompt.md> <projects.txt> <today>   모델 지시문을 만든다(턴 글은 데이터로 표시)
-  turnscan.py parse   <model_out> <stage_dir> <todos.txt> <projects.txt>   모델 출력을 검증해 stage_dir/decisions.txt(결정 후보 줄)·todos.txt(병합할 할 일)를 쓰고 「T n D m」을 낸다
+  turnscan.py parse   <model_out> <stage_dir> <todos.txt> <projects.txt> <job.json>   (잠금 안에서) 모델 출력을 검증해 stage_dir/decisions.txt·todos.txt 를 쓰고 「T n D m」을 낸다
+  turnscan.py bump    <count_file> <max>                 하루 호출 수를 잠금 안에서 1 올린다. 상한이면 3
 """
-import hashlib, json, os, re, stat, sys
+import fcntl, hashlib, json, os, re, stat, sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -17,6 +18,12 @@ TAIL = 524288
 USER_CAP, ASST_CAP = 3000, 1500
 SEEN_KEEP = 300
 MAX_T, MAX_D = 3, 3
+TODO_NEW_MAX = 7       # apply_todos 의 새 항목 상한(MAX_NEW). 그 태그의 기존 줄과 합쳐 넘으면 할 일은 회고에 맡긴다(기존 할 일이 밀려나지 않게)
+LEAD_TAGS = re.compile(r"^(?:\s*<([a-z][a-z-]{0,30})\b[^>]*>.*?</\1>\s*)+", re.S)
+
+
+def locked(path):
+    f = open(path + ".lock", "a"); fcntl.flock(f, fcntl.LOCK_EX); return f
 
 # @MX:ANCHOR [turn-scan-cues] 모델을 부를지 정하는 낱말 규칙(사용자 글만 본다)
 # @MX:SPEC docs/specs/turn-scan.md
@@ -49,7 +56,7 @@ def last_turn(raw):
         if d.get("type") == "user" and not d.get("isMeta"):
             c = m.get("content")
             if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c): continue
-            t = text_of(c).strip()
+            t = LEAD_TAGS.sub("", text_of(c)).strip()   # 앞에 붙은 <reply-to>…</reply-to> 같은 블록은 떼고 그 뒤 요청을 본다
             if not t or t.startswith(("<", "[Request interrupted", "Caveat:")): continue
             user, asst = t, []
         elif d.get("type") == "assistant" and user:
@@ -63,6 +70,7 @@ def cmd_extract(tp, state, sid):
     if len(user) < 4 or not (DECIDE_RE.search(user) or TODO_RE.search(user)): return 0
     h = hashlib.sha1((sid + "\0" + user).encode("utf-8", "replace")).hexdigest()[:16]
     seen_p = os.path.join(state, "turnscan.seen")
+    lk = locked(seen_p)   # 여러 세션이 동시에 끝나도 「같은 턴 한 번만」이 깨지지 않게
     try:
         with open(seen_p, encoding="utf-8") as f: seen = f.read().split()
     except OSError:
@@ -71,6 +79,7 @@ def cmd_extract(tp, state, sid):
     tmp = seen_p + ".%d" % os.getpid()
     with open(tmp, "w", encoding="utf-8") as f: f.write("\n".join((seen + [h])[-SEEN_KEEP:]) + "\n")
     os.replace(tmp, seen_p)
+    lk.close()
     print(json.dumps({"sid": sid, "user": user, "asst": asst}, ensure_ascii=False))
     return 0
 
@@ -91,8 +100,23 @@ def scope_ok(s, reg, need_slug):
     return not need_slug
 
 
-def cmd_parse(out, stage, todos_path, projfile):
+def cmd_bump(path, mx):
+    lk = locked(path)
+    try:
+        try: n = int(open(path).read().strip() or 0)
+        except (OSError, ValueError): n = 0
+        if n >= int(mx): return 3
+        with open(path, "w") as f: f.write(str(n + 1))
+        return 0
+    finally:
+        lk.close()
+
+
+def cmd_parse(out, stage, todos_path, projfile, job):
     reg = {(t, s) for t, s, _ in read_projects(projfile)}
+    try: user = json.load(open(job, encoding="utf-8")).get("user", "")
+    except (OSError, ValueError): user = ""
+    user_decided = bool(DECIDE_RE.search(user or ""))
     try: raw = open(out, encoding="utf-8", errors="replace").read()[:20000]
     except OSError: raw = ""
     T, D = [], []
@@ -108,6 +132,7 @@ def cmd_parse(out, stage, todos_path, projfile):
             keys, sent, ctx, mode = p[1:]
             ks = [k.strip() for k in keys.split(",") if k.strip()]
             if ks and all(scope_ok(k, reg, True) for k in ks) and 4 <= len(sent) <= 160 and len(ctx) <= 200 and mode in ("ask", "auto"):
+                if not user_decided: mode = "ask"   # 사용자 글에 결정 단서가 없으면(답 글에서 나온 결정일 수 있다) 마루가 적지 않고 묻는다
                 D.append(",".join(ks) + "|" + sent + "|" + ctx + "|" + mode)
     if D:
         with open(os.path.join(stage, "decisions.txt"), "w", encoding="utf-8") as f: f.write("\n".join(D) + "\n")
@@ -122,8 +147,9 @@ def cmd_parse(out, stage, todos_path, projfile):
         except OSError:
             pass
         keep = [l for l in cur if l.split("|")[0].partition("/")[0] in tags]
-        have = {title_key(l.split("|")[2]) for l in keep}
+        have = {title_key(l.split("|")[2]) for l in cur}   # 다른 태그에 같은 제목이 있어도 더하지 않는다(apply_todos 가 그쪽을 지운다)
         new = ["%s|%d|%s|%s" % (sc, imp, title, prompt) for sc, imp, title, prompt in T if title_key(title) not in have]
+        if len(keep) + len(new) > TODO_NEW_MAX: new = []   # 넘치면 기존 할 일이 밀려나므로 이번 턴은 적지 않는다(세션 끝 회고가 고른다)
         if new:
             with open(os.path.join(stage, "todos.txt"), "w", encoding="utf-8") as f: f.write("\n".join(keep + new) + "\n")
         T = new
@@ -135,7 +161,8 @@ def main(a):
     try:
         if len(a) == 5 and a[1] == "extract": return cmd_extract(a[2], a[3], a[4])
         if len(a) == 6 and a[1] == "prompt": return cmd_prompt(*a[2:])
-        if len(a) == 6 and a[1] == "parse": return cmd_parse(*a[2:])
+        if len(a) == 7 and a[1] == "parse": return cmd_parse(*a[2:])
+        if len(a) == 4 and a[1] == "bump": return cmd_bump(a[2], a[3])
     except Exception as e:
         print("turnscan: " + type(e).__name__, file=sys.stderr)
         return 1
