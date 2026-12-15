@@ -1148,11 +1148,12 @@ function surfTurnsOf(items) {
   return turns.slice(-SURF_TURNS_MAX);
 }
 function surfOut(ops, items) {
-  const out = [];
+  const out = []; const tasks = L.talkTaskStates(items); const now = Date.now();
   for (const t of surfTurnsOf(items)) {
     let snap = L.surfBuild(ops, t.since, t.until);
     if (!snap.surfaces.length) continue;
-    if (t.done) snap = L.surfFreeze(snap);
+    snap = L.surfSettle(L.surfLate(snap, ops, t.until), tasks); // R25: 백그라운드 서피스는 뒤 턴의 patch·끝남 알림까지 받는다
+    if (t.done) snap = L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS);
     out.push({ at: t.at, snap });
   }
   return out;

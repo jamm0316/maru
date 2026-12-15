@@ -27,6 +27,7 @@ out=$(printf '%s\n' "$init" | run)
 chk "initialize 응답 수(알림은 답 없음)" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 3
 case "$out" in *'"name":"surface_put"'*'"name":"surface_patch"'*) ok "tools/list 에 두 도구" ;; *) bad "tools/list" ;; esac
 case "$out" in *'"protocolVersion":"2025-06-18"'*) ok "initialize 가 버전을 돌려준다" ;; *) bad "initialize 버전" ;; esac
+case "$out" in *'"instructions":"Background work in the Maru app'*run_in_background*'task set to the id'*) ok "R26 initialize 가 백그라운드 규칙(instructions)을 준다" ;; *) bad "R26 instructions" ;; esac
 
 put='{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"surface_put","arguments":{"s":"main","title":"작업","parts":[{"id":"plan","t":"steps","items":[{"id":"build","label":"빌드","state":"run"},{"id":"test","label":"시험","state":"wait"}]}]}}}'
 patch='{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"plan.build","set":{"state":"ok"}},{"id":"plan.test","set":{"state":"run"}}]}}}'
@@ -101,6 +102,11 @@ good='{"s":"main","parts":[{"id":"s1","t":"stat","label":"시험","value":"3","t
 case "$(badcall surface_put "$good")" in *'"text":"ok"'*) ok "새 종류 열 가지 put 은 ok" ;; *) bad "새 종류 put" ;; esac
 case "$(badcall surface_patch '{"s":"main","patches":[{"id":"s1","set":{"value":"4"}},{"id":"ck.i","set":{"state":"no"}}]}')" in *'"text":"ok"'*) ok "새 종류 patch 는 ok" ;; *) bad "새 종류 patch" ;; esac
 "$PY" -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import surface_mcp as m; assert len(m.PUT_DESC) + len(m.PATCH_DESC) < 2600 and "put" in m.PUT_DESC and "chart" in m.PUT_DESC and "progress" in m.PUT_DESC' "$REPO/scripts" 2>/dev/null && ok "도구 설명 2.6KB 안쪽, 부품 목록·템플릿 포함" || bad "도구 설명 크기"
+# R25 작업 id: 형식이 맞으면 ok, 틀리면 거부. patch 는 task 만으로도 되고 빈 글(떼기)도 받는다
+case "$(badcall surface_put '{"s":"bg-a","parts":[{"id":"plan","t":"steps","items":[{"id":"b","label":"빌드","state":"run","task":"bash_1"}]}]}')" in *'"text":"ok"'*) ok "R25 task 가 달린 steps put 은 ok" ;; *) bad "R25 task put" ;; esac
+case "$(badcall surface_put '{"s":"bg-a","parts":[{"id":"plan","t":"steps","items":[{"id":"b","label":"빌드","task":"a b"}]}]}')" in *'"isError":true'*) ok "R25 형식 틀린 task 는 거부" ;; *) bad "R25 task 거부" ;; esac
+case "$(badcall surface_patch '{"s":"bg-a","patches":[{"id":"plan.b","set":{"task":"agent-1"}},{"id":"plan.b","set":{"task":""}}]}')" in *'"text":"ok"'*) ok "R25 task 만 고치는 patch·빈 글 patch 는 ok" ;; *) bad "R25 task patch" ;; esac
+case "$(badcall surface_patch '{"s":"bg-a","patches":[{"id":"plan.b","set":{"task":7}}]}')" in *'"isError":true'*) ok "R25 글이 아닌 task patch 는 거부" ;; *) bad "R25 task patch 거부" ;; esac
 before=$(wc -c < "$F")
 
 # R22 템플릿·R23 줄 배열: 펼친 결과는 파일 줄의 부품 id:종류 (항목 id 포함)

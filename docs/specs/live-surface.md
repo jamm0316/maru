@@ -33,6 +33,8 @@
   템플릿은 한 호출에 하나다. `parts` 와 섞으면 템플릿 부품을 먼저 두고 parts 를 뒤에 붙인다. 펼친 부품의 id 가 parts 의 id 와 겹치거나 합계가 40 을 넘으면 오류다. 펼친 결과는 R20 의 검사를 그대로 받는다. 모르는 템플릿·필수 칸 없음·줄 배열이 아님·칸이 넘침은 오류다. 같은 서피스에 같은 템플릿을 다시 넣으면 같은 id 로 바뀐다(put 의 upsert). 이번에 빠진 선택 부품(예: 지난번의 warn)은 남는다. 일정(schedule)·날씨 같은 템플릿, id 접두어, 사용자 정의 템플릿은 넣지 않는다(쓰임이 쌓이면 다시 본다).
 - R23. 줄 배열 항목: 일반 `parts` 의 목록 부품 항목은 객체 대신 줄 배열도 받는다. 서버가 객체로 바꿔 쓴다. 칸 순서: steps `[id,label,state?,note?]`, check `[id,state,label,why?]`, range `[id,label,low,high,icon?]`, strip `[id,head,value,small?,icon?]`. 칸 수가 넘치면 오류다. 앱은 객체만 받는다(파일에는 객체만 쓰인다).
 - R24. 바로 그리기: main 은 작업 공간의 surf 파일을 `fs.watch` 로 지켜본다. 바뀌면(80ms 묶음) 렌더러에 `surf:changed` 를 보내고, 렌더러는 그 작업 공간이 활성이고 읽기 화면이 켜져 있으면 1초 poll 을 기다리지 않고 `readTick` 을 한 번 부른다(받는 중이면 끝난 뒤 한 번). 감시는 작업 공간이 닫히거나 세션이 바뀌면 푼다. 감시를 못 걸면(폴더 없음 등) 그 세션 동안 다시 걸지 않고 1초 poll 만 쓴다. 감시는 받기를 앞당길 뿐이고 파일 확인(R4)은 그대로다.
+- R25. 백그라운드 작업 항목: steps 항목은 `task`(작업 id, `[A-Za-z0-9_-]{1,80}`)를 가질 수 있다(put 과 patch 의 `set.task`, 빈 글이면 뗀다). 작업 id 가 달린 항목이 있는 서피스(백그라운드 서피스)는 ① 턴 창 뒤에 온 같은 s 의 patch 도 받는다(`surfLate`, 같은 s 의 put 이 뒤에 오면 거기서 멈춘다) ② 대화에 온 Claude Code 끝남 알림(`<task-notification>` 의 task-id·status, `talkTaskStates`)으로 그 id 의 wait·run 항목이 completed 면 ok, failed·killed·stopped 면 fail 이 된다(`surfSettle`, 모델이 patch 하지 않아도 체크된다. 이미 ok·fail·skip 이면 그대로) ③ 턴이 끝나도 작업 id 가 달린 wait·run 은 굳히지 않는다(`surfFreeze(snap, true)`). 질문 시각에서 6시간(`SURFP_BG_TTL_MS`)이 지나면 다른 항목처럼 unk 로 굳힌다. 작업 id 가 없는 항목은 R8 그대로다. 알림이 없는 일(하위 세션)은 `ws-<이름>` 처럼 에이전트가 정한 id 를 달고 보고가 오면 스스로 patch 한다.
+- R26. 백그라운드로 돌리고 대화 이어 가기: 서버는 initialize 응답의 `instructions`(`INSTRUCTIONS`)로 모든 앱 세션(서버가 붙는 세션, R12)에 규칙을 준다. 30초를 넘길 수 있는 단계는 백그라운드(셸 `run_in_background`, 서브에이전트 `run_in_background`, 총괄은 하위 세션)로 돌리고, 바로 steps 항목에 state run·task(도구 결과의 작업 id)를 달아 새 서피스 id 로 보이고, 한 문장으로 턴을 끝낸다. sleep·poll 로 기다리지 않는다. 끝남 알림이 오면 결과를 한두 문장으로 답한다. 몇 초면 끝나는 일, 답하기 전에 꼭 필요한 일은 앞에서 한다. 지시문 `prompts/read-surface.md`(R12)는 건드리지 않는다. 레퍼런스: Claude 프로젝트 스레드의 진행 목록(돌다가 끝나면 체크, 그 사이 대화가 이어짐).
 
 ## 흐름
 1. `maru-claude.sh` 가 서버 "maru" 를 `--mcp-config` 로 붙이고 도구 둘을 `permissions.allow` 에 넣는다.
@@ -77,6 +79,9 @@
 | surf-mcp-template | scripts/surface_mcp.py | `def expand_template(tpl, data):` | R22 템플릿을 표준 부품으로 펼친다 |
 | surf-mcp-rows | scripts/surface_mcp.py | `def rows_to_items(p):` | R23 줄 배열 항목을 객체로 바꾼다 |
 | live-surf-watch | app/main/read-send.js | `function surfWatchEnsure(w, dir) {` | R24 폴더 감시, 80ms 묶음으로 surf:changed |
+| surfp-late | app/lib/surface-proto.js | `function surfLate(snap, src, untilMs) {` | R25 턴 뒤의 patch 를 백그라운드 서피스에 |
+| surfp-settle | app/lib/surface-proto.js | `function surfSettle(snap, tasks) {` | R25 끝남 알림으로 작업 항목 ok·fail |
+| surf-mcp-bg | scripts/surface_mcp.py | `INSTRUCTIONS = (` | R26 백그라운드 규칙(서버 지시문) |
 | live-surf-changed | app/renderer/renderer-read.js | `function readSurfChanged(id) {` | R24 알림을 받으면 readTick |
 | live-surf-main | app/main/read-send.js | `async function readSurfOf(w, items) {` | 파일 읽기·pid 조상 확인·턴별 스냅숏 |
 | live-surf-fill | app/renderer/renderer-read.js | `function readLiveFill(root, snap, fade) {` | 키별 부분 교체로 그린다 |
@@ -97,7 +102,8 @@
 - `app/tests/read-surface.js`: 검증 거부, upsert 순서, 항목 패치, 실패 op 무변경, 상한, 시각 창, freeze, 연결(원문 검사). 새 부품: 어댑터가 `surfaceParse` 와 같은 객체를 내는지, 종류별 정규화·한도, patch(단일·항목·거부), 그래프 3개와 표 대체, freeze 가 steps 만 바꿈.
 - `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선, 템플릿 셋 펼침·섞기·id 겹침·모르는 템플릿·필수 칸·칸 넘침(R22), 줄 배열 항목 변환(R23), 도구 설명 2.6KB.
 - `node app/tests/read-surface.js` 의 「R24 바로 그리기 연결」: surf:changed 배선 원문 검사(실제 fs.watch 동작은 시험하지 않음).
-- 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
+- R25·R26: `app/tests/read-surface.js`(작업 id 정리·patch, 뒤 턴 patch, 뒤 put 에서 멈춤, 알림으로 ok·fail, 굳히기 예외와 6시간), `scripts/test-surface-mcp.sh`(instructions, task 형식 거부).
+- 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지·백그라운드로 돌리는지, 실제 끝남 알림이 기록에 들어오는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
 
 ## 이력
 docs/plans 에 아직 절이 없다(1.6.0 기능, 1단계).

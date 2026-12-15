@@ -23,6 +23,8 @@ const SURFP_LABEL_MAX = 80;
 const SURFP_NOTE_MAX = 120;
 const SURFP_TEXT_MAX = 300;
 const SURFP_STATES = ['wait', 'run', 'ok', 'fail', 'skip'];
+const SURFP_TASK_RE = /^[A-Za-z0-9_-]{1,80}$/; // steps 항목의 백그라운드 작업 id(R25). Claude Code 작업 id 이거나 에이전트가 정한 이름
+const SURFP_BG_TTL_MS = 6 * 3600 * 1000; // 끝남 신호를 이만큼 못 받은 백그라운드 항목은 확인 안 됨으로 굳힌다(R25)
 const SURFP_KINDS = ['steps', 'note', 'stat', 'kv', 'bar', 'card', 'check', 'warn', 'table', 'chart', 'range', 'strip'];
 const SURFP_GRAPHS_MAX = 3; // 서피스당 그래프(chart)
 const SURFP_LIST_KINDS = ['check', 'range', 'strip']; // 항목 목록 부품(patch 는 부품id.항목id)
@@ -219,6 +221,7 @@ function surfpPart(p, store) {
     const o = { id: it.id, label, state };
     const note = surfpFit(it.note, SURFP_NOTE_MAX);
     if (note) o.note = note;
+    if (typeof it.task === 'string' && SURFP_TASK_RE.test(it.task)) o.task = it.task; // R25 백그라운드 작업 id
     items.push(o);
   }
   const r = { id: p.id, t: 'steps', items };
@@ -292,6 +295,9 @@ function surfpPatch(store, op) {
         const l = surfpFit(set.label, SURFP_LABEL_MAX);
         if (l) { it.label = l; changed = true; }
       }
+      if (typeof set.task === 'string') { // R25: 작업 id 를 달거나('' 이면) 뗀다
+        if (SURFP_TASK_RE.test(set.task)) { it.task = set.task; changed = true; } else if (set.task === '' && it.task) { delete it.task; changed = true; }
+      }
     } else if (part.t === 'steps') {
       if (typeof set.title === 'string') {
         const t = surfpFit(set.title, SURFP_TITLE_MAX);
@@ -362,18 +368,60 @@ function surfBuild(src, sinceMs, untilMs) {
 
 // @MX:ANCHOR [surfp-freeze] 끝난 턴의 wait·run 항목을 unk(확인 안 됨)로 바꾼 사본. 신호 없이 ok 로 바꾸지 않는다
 // @MX:SPEC docs/specs/live-surface.md
-function surfFreeze(snap) {
+// keepTask 가 참이면 작업 id(task)가 달린 wait·run 항목은 그대로 둔다(R25: 백그라운드 작업은 턴이 끝나도 돈다)
+function surfFreeze(snap, keepTask) {
   const out = { surfaces: [], dropped: snap && snap.dropped ? snap.dropped : 0 };
   if (!snap || !Array.isArray(snap.surfaces)) return out;
+  const live = (i) => i.state === 'wait' || i.state === 'run';
   for (const sf of snap.surfaces) {
     out.surfaces.push({
       s: sf.s, title: sf.title,
       parts: sf.parts.map((p) => (p.t === 'steps'
-        ? Object.assign({}, p, { items: p.items.map((i) => (i.state === 'wait' || i.state === 'run' ? Object.assign({}, i, { state: 'unk' }) : Object.assign({}, i))) })
+        ? Object.assign({}, p, { items: p.items.map((i) => (live(i) && !(keepTask && i.task) ? Object.assign({}, i, { state: 'unk' }) : Object.assign({}, i))) })
         : Object.assign({}, p))),
     });
   }
   return out;
+}
+
+// 스냅숏에 작업 id 가 달린 steps 항목이 있는 서피스 id 들(R25)
+function surfBgIds(snap) {
+  const ids = new Set();
+  for (const sf of snap && Array.isArray(snap.surfaces) ? snap.surfaces : []) {
+    if (sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task))) ids.add(sf.s);
+  }
+  return ids;
+}
+
+// @MX:ANCHOR [surfp-late] R25: 턴 창 뒤에 온 patch 를 그 턴의 백그라운드 서피스(작업 id 가 달린 steps 가 있는 서피스)에 이어 적용한다
+// @MX:SPEC docs/specs/live-surface.md
+// 같은 s 로 뒤에 put 이 오면 그 뒤의 op 는 새 서피스의 것이라 여기서 멈춘다. 원본 snap 은 바꾸지 않는다
+function surfLate(snap, src, untilMs) {
+  const ids = surfBgIds(snap);
+  if (!ids.size || !Number.isFinite(untilMs)) return snap;
+  const store = { surfaces: snap.surfaces.map((sf) => ({ s: sf.s, title: sf.title, parts: sf.parts.map((p) => (Array.isArray(p.items) ? Object.assign({}, p, { items: p.items.map((i) => Object.assign({}, i)) }) : Object.assign({}, p))) })), dropped: snap.dropped || 0 };
+  const ops = Array.isArray(src) ? src : surfOpsOf(src);
+  for (const op of ops) {
+    if (op.at < untilMs || !ids.has(op.s)) continue;
+    if (op.op === 'put') { ids.delete(op.s); continue; }
+    if (op.op === 'patch') surfApply(store, op);
+  }
+  return store;
+}
+
+// @MX:ANCHOR [surfp-settle] R25: 대화에 온 백그라운드 작업 끝남 알림으로 작업 id 가 달린 wait·run 항목을 ok·fail 로 바꾼다
+// @MX:SPEC docs/specs/live-surface.md
+// tasks: Map(작업 id -> status). completed 는 ok, failed·killed·stopped 는 fail, 그 밖(running·없음)은 그대로. 이미 ok·fail·skip 인 항목은 바꾸지 않는다
+function surfSettle(snap, tasks) {
+  if (!snap || !Array.isArray(snap.surfaces) || !tasks || typeof tasks.get !== 'function' || !tasks.size) return snap;
+  const to = (st) => (st === 'completed' ? 'ok' : st === 'failed' || st === 'killed' || st === 'stopped' ? 'fail' : '');
+  return Object.assign({}, snap, {
+    surfaces: snap.surfaces.map((sf) => Object.assign({}, sf, {
+      parts: sf.parts.map((p) => (p.t === 'steps'
+        ? Object.assign({}, p, { items: p.items.map((i) => { const n = i.task && (i.state === 'wait' || i.state === 'run') ? to(tasks.get(i.task)) : ''; return n ? Object.assign({}, i, { state: n }) : i; }) })
+        : p)),
+    })),
+  });
 }
 
 const surfpCell = (v) => (v ? [{ s: 'text', v }] : []);
@@ -424,8 +472,8 @@ function surfLiveView(p) {
 }
 
 const api = {
-  SURFP_ID_RE, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
-  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfLiveView,
+  SURFP_ID_RE, SURFP_TASK_RE, SURFP_BG_TTL_MS, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
+  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfLate, surfSettle, surfLiveView,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
