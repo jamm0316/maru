@@ -90,17 +90,18 @@ PATCH_DESC = (
 # @MX:ANCHOR [surf-mcp-bg] 백그라운드로 돌리고 대화를 이어 가는 규칙(모든 앱 세션)
 # @MX:SPEC docs/specs/live-surface.md
 INSTRUCTIONS = (
-    "Background work in the Maru app: the user must be able to keep talking while long work runs.\n"
-    "- Run a step that may take more than about 30 seconds (build, test, install, long search, a subagent's research) in the background: "
-    "a shell command with run_in_background, or a subagent with run_in_background. A lead session hands it to a child session (maru open / maru tell) as before. "
-    "Do not wait for it with sleep or polling.\n"
+    "Background work in the Maru app: the user must be able to keep talking while you work. Keep your own turns short.\n"
+    "- Answer directly only when you can do it from what you already know or with one or two quick reads. "
+    "Anything more (a search across files, reading several files, running commands, web lookups, a build, a test, an install) "
+    "goes to a subagent with run_in_background (or a shell command with run_in_background). "
+    "Give it the full task and what to report. A lead session hands project work to a child session (maru open / maru tell) as before. "
+    "Do not wait for it with sleep or polling, and do not do the same work yourself.\n"
     "- Right after starting it, show it with surface_put: a steps part, one item per job, state run, and task set to the id the tool result gave "
-    "(the background shell id or the agent id). Use a new surface id for each batch of jobs (for example bg-build), not main. "
+    "(the agent id or the background shell id). Use a new surface id for each batch of jobs (for example bg-1), not main. "
     "A child session has no task id: set task to ws-<short name> and patch that item yourself when its report comes.\n"
     "- Then end the turn with one short sentence in the user's language: what runs, and that they can keep talking.\n"
     "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed, stopped) by itself. "
-    "Read the result, add a short note with surface_patch if it helps, and answer with the outcome in one or two sentences.\n"
-    "- Keep in the foreground what finishes in a few seconds, and what you need before you can answer at all.\n"
+    "Read the result and answer the user's question with it, as you would have answered directly.\n"
     "- Answer new user messages while jobs run. Do not start a second copy of a job that is still running."
 )
 TOOLS = [
