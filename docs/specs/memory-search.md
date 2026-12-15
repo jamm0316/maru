@@ -19,6 +19,7 @@
 - S14. 기계 글은 검색하지 않는다: 턴의 글이 서브에이전트 보고(`<agent-message`), 다른 세션 전달문(`<cross-session-message`, `<coordinator-relay`), 작업 알림(`<task-notification`, `[SYSTEM NOTIFICATION`, `[Cross-session idle notice`, `[Subagent hand-back`)으로 시작하면 `recall.search` 는 빈 목록을 돌려준다(`is_machine`). 붙여 넣은 글(`<pasted_content`)과 그림 표지는 사용자의 글이라 검색한다. 2026-12-15 실측(200글, 낱말+맥락): 정답 없는 글에 붙는 수 43→13(46개 중), 넣은 기억 중 정답 비율 0.112→0.157, 턴당 글자 744→525, 재현율 0.202→0.193(기계 글 51개 중 정답 있는 21개를 놓친다. 그 정답은 주로 규칙 기억이다).
 - S15. 일지 줄은 한 턴에 1자리(`JOURNAL_SLOTS`)만 넣는다(`recall.pick`). 일지의 결정 줄과 기억·설계 결정·수신함은 세지 않는다. 검색 대상의 약 90% 가 일지 줄이라 그대로 두면 기억이 4자리 밖으로 밀린다. 2026-12-15 실측: 재현율 0.193→0.199, nDCG 0.178→0.181. 점수 하한을 낮추는 안(2.7→1.5: 재현율 0.223, 잡음 13→15, 정밀도 0.158→0.142)은 정밀도가 떨어져 넣지 않았다.
 - S16. 규칙 기억(feedback)은 질문의 낱말로 찾기 어려워 평가에서 정답의 59% 를 차지한다. 자주 쓰인 규칙은 검색하지 않고 새벽 정리가 `load: always` 로 올린다(memory-loop R47).
+- S17. 작은 모델이 고른다(매 턴): 낱말 검색 뒤, 낱말이 하나라도 맞은 기억을 문턱과 상관없이 점수순 20개(`recall.pick_cands`)까지 작은 모델(haiku, 생각 줄임)에 보이고 0~4개를 고르게 한다(`mempick.ask`). 고른 기억이 낱말 검색의 기억 자리를 대신하고(`recall.apply_picks`), 결정·일지·수신함 자리는 그대로다. 빈 답이면 기억을 넣지 않는다. 글이 온 뒤 1.5초(`WAIT`) 안에 답이 없거나, 띄워 둔 프로그램이 없거나, 답을 못 읽으면 낱말 검색 결과를 그대로 쓴다. 프로그램은 Stop 훅이 세션마다 하나 미리 띄워 두고(`mem-pick.sh` → `mempick.py warm`), 글 하나에 답하면 끝내고 새로 띄운다(대화가 쌓이지 않는다). 도구·설정·MCP 없이 띄우고 `AGENT_REFLECTING=1` 을 준다. 한 시간 글이 없으면 스스로 끝난다. 하루 600번 상한. 2026-12-15 맥 실측: 기다림 중앙값 0.92초(미리 띄우지 않으면 2.2초, 생각을 줄이지 않으면 3.7초), 1.5초 안 75%. 평가(200개): 꼭 필요한 기억 찾기 35%→49%, 정확도 15%→35%.
 ## 흐름
 1. (개발·평가 때만) `scripts/embed.py install` 로 모델을 받는다. 사용자에게 보이는 길은 없다.
 2. 턴마다 변경분 훅 → `recall.recall` → `vec_sims` 가 후보 글(기억: 이름·설명·단서·적용·본문 앞, 합쳐 600자 / 줄: 설명)과 쓰임 표시의 옛 질문을 보낸다.
@@ -29,10 +30,12 @@
 |---|---|---|---|
 | mem-recall-hybrid | scripts/recall.py | `def fuse(` | BM25 와 유사도의 RRF 결합·하이브리드 문턱(S4) |
 | mem-embed-models | scripts/embed.py | `MODELS = {` | 고를 수 있는 모델과 접두어·풀링(S1) |
+| mem-pick | scripts/mempick.py | `WAIT = 1.5` | 작은 모델 고르기의 미리 띄우기·시간 제한(S17) |
 
 ## 파일과 데이터
 - `data/embed/`: `venv/`, `model/`(manifest·onnx·tokenizer), `cache.npz`, `embed.sock`, `serve.lock`, `serve.log`, `spawn.at`.
 - `data/state/recall-tune.json`: `{"model": 이름, "hyb": {계수}}`.
+- `data/state/pick/`: 세션별 `<sid>.fifo`·`<sid>.pid`, 답 `<sid>.<난수>.out`, 날짜별 `count.<날짜>`(부른 횟수)·`stat.<날짜>`(`ok|late|bad 밀리초 고른수`). 환경 변수 `MARU_PICK=0`(끄기), `MARU_PICK_MODEL`, `MARU_PICK_DAY_MAX`, `MARU_PICK_FAKE`(시험용 가짜 모델).
 - 환경 변수: `MARU_EMBED=0`(끄기), `MARU_EMBED_FAKE=1`(시험용 글자 2-gram 가짜 모델).
 
 ## 시험
@@ -40,3 +43,4 @@
 - 계수 맞추기(S9)는 시험용으로 최소 표본을 낮춰 읽기·시험 실행·격자 범위를 본다.
 - `scripts/test-recall.sh`: 지금 하는 일은 점수만 올리고 혼자 문턱을 넘지 않음, clean_ctx, 마지막 답 읽기, when 구절 검색·memmeta 검사, mem-when fill(수정 시각 유지)·revise.
 - 실제 모델의 품질은 시험이 아니라 `eval-hybrid.py` 로 잰다.
+- `scripts/test-mempick.sh`: 가짜 모델로 띄워 둔 것 없음·고른 순서·후보 밖 이름 버림·다시 띄우기·하루 상한·끄기·시간 제한·배열 없는 답·스스로 끝남, `apply_picks`.
