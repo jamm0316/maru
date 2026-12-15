@@ -596,6 +596,15 @@ function talkTaskStates(items) {
   }
   return m;
 }
+// 대화 항목들의 끝남 알림 목록 [{ id, status, name, cmd, at(밀리초) }] (live-surface.md R27: 앱이 그리는 백그라운드 목록과 짝짓는다)
+function talkTaskNotes(items) {
+  const out = [];
+  for (const it of Array.isArray(items) ? items : []) {
+    if (!it || it.role !== 'user' || it.sys !== 'task' || typeof it.text !== 'string' || !Number.isFinite(it.at)) continue;
+    const n = talkUserNote(it.text); if (n && n.status) out.push({ id: n.id || '', status: n.status, name: n.name || '', cmd: n.cmd || '', at: it.at * 1000 });
+  }
+  return out;
+}
 // Claude Code 는 한 번에 붙여넣은 입력 전체를 <pasted_content id> 로 감싼다. 마루 읽기 입력창은 글을 붙여넣기로 보내므로 사용자가 친 글까지 그 안에 들어간다.
 // 그래서 글 전체가 pasted_content 한 덩이뿐이면 겉만 벗기고, 그 안에서는 마루의 <PASTEDn> 만 가른다(한 번만 벗긴다)
 // ---- 읽기 화면 답글(R43): 말풍선의 글을 인용해 보낸다. 보낼 때 입력창의 글 앞에 <reply-to> 줄로 감싸 넣는다(순수 함수) ----
@@ -1551,7 +1560,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, talkNoteNames, talkNoteReportIds, talkTaskStates, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

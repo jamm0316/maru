@@ -424,6 +424,32 @@ function surfSettle(snap, tasks) {
   });
 }
 
+// @MX:ANCHOR [surfp-app-bg] R27: 활동 기록의 백그라운드 호출(bg)로 앱이 직접 만드는 진행 목록 서피스(모델이 서피스를 그리지 않아도 보인다)
+// @MX:SPEC docs/specs/live-surface.md
+// acts: actParse 의 items, notes: talkTaskNotes. 창 [sinceMs, untilMs) 안에서 시작한 bg 호출마다 한 줄. 끝남 알림과는 id(에이전트 sa·셸 bt)로, 없으면 설명(sum)으로 한 번씩 짝짓는다.
+// 짝이 completed 면 ok, failed·killed·stopped 면 fail, 없으면 run(6시간이 지나면 unk). 없으면 null
+const SURFP_APP_BG = 'app-bg';
+// used: 턴을 넘어 같은 알림을 두 번 쓰지 않게 surfOut 이 턴마다 같은 Set 을 넘긴다(알림 목록의 자리 번호)
+function surfAppBg(acts, notes, sinceMs, untilMs, now, used0) {
+  const bg = (Array.isArray(acts) ? acts : []).filter((a) => a && a.bg === true && !a.ag && Number.isFinite(a.at) && a.at >= sinceMs && a.at < untilMs).sort((a, b) => a.at - b.at).slice(0, SURFP_ITEMS_MAX);
+  if (!bg.length) return null;
+  const ns = (Array.isArray(notes) ? notes : []).filter((n) => n && typeof n.status === 'string' && n.status !== 'running' && Number.isFinite(n.at));
+  const used = used0 instanceof Set ? used0 : new Set();
+  const pick = (a) => {
+    const key = a.sa || a.bt || '';
+    let k = key ? ns.findIndex((n, i) => !used.has(i) && n.id === key && n.at >= a.at - 1000) : -1;
+    if (k < 0 && !key && a.sum) k = ns.findIndex((n, i) => !used.has(i) && n.at >= a.at - 1000 && (a.tool === 'Bash' ? n.cmd === a.sum : n.name === a.sum));
+    if (k < 0) return null;
+    used.add(k); return ns[k];
+  };
+  const items = bg.map((a, i) => {
+    const n = pick(a);
+    const state = n ? (n.status === 'completed' ? 'ok' : 'fail') : (Number.isFinite(now) && now - a.at >= SURFP_BG_TTL_MS ? 'unk' : 'run');
+    return { id: 'j' + (i + 1), label: surfpFit(a.sum || a.tool, SURFP_LABEL_MAX) || a.tool, state };
+  });
+  return { s: SURFP_APP_BG, title: '', app: true, parts: [{ id: 'jobs', t: 'steps', items }] };
+}
+
 const surfpCell = (v) => (v ? [{ s: 'text', v }] : []);
 // @MX:ANCHOR [surfp-view] 정리된 JSON 부품을 기존 화면 블록(surfaceParse)이 내는 부품 객체로 바꾼다(어댑터). 렌더러가 readSurfPart 를 그대로 쓰게 한다
 // @MX:SPEC docs/specs/live-surface.md
@@ -473,7 +499,7 @@ function surfLiveView(p) {
 
 const api = {
   SURFP_ID_RE, SURFP_TASK_RE, SURFP_BG_TTL_MS, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
-  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfLate, surfSettle, surfLiveView,
+  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

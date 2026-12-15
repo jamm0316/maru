@@ -35,6 +35,7 @@
 - R24. 바로 그리기: main 은 작업 공간의 surf 파일을 `fs.watch` 로 지켜본다. 바뀌면(80ms 묶음) 렌더러에 `surf:changed` 를 보내고, 렌더러는 그 작업 공간이 활성이고 읽기 화면이 켜져 있으면 1초 poll 을 기다리지 않고 `readTick` 을 한 번 부른다(받는 중이면 끝난 뒤 한 번). 감시는 작업 공간이 닫히거나 세션이 바뀌면 푼다. 감시를 못 걸면(폴더 없음 등) 그 세션 동안 다시 걸지 않고 1초 poll 만 쓴다. 감시는 받기를 앞당길 뿐이고 파일 확인(R4)은 그대로다.
 - R25. 백그라운드 작업 항목: steps 항목은 `task`(작업 id, `[A-Za-z0-9_-]{1,80}`)를 가질 수 있다(put 에서는 형식이 맞을 때만, patch 의 `set.task` 는 빈 글이면 뗀다). 작업 id 가 달린 항목이 있는 서피스(백그라운드 서피스)는 ① 턴 창 뒤에 온 같은 s 의 patch 도 받는다(`surfLate`, 같은 s 의 put 이 뒤에 오면 거기서 멈춘다) ② 그 질문 시각 뒤에 대화에 온 Claude Code 끝남 알림(`<task-notification>` 의 task-id·status, `talkTaskStates`. 옛 실행이 남긴 같은 id 로 거짓 체크하지 않게 앞의 알림은 보지 않는다)으로 그 id 의 wait·run 항목이 completed 면 ok, failed·killed·stopped 면 fail 이 된다(`surfSettle`, 모델이 patch 하지 않아도 체크된다. 이미 ok·fail·skip 이면 그대로) ③ 턴이 끝나도 작업 id 가 달린 wait·run 은 굳히지 않는다(`surfFreeze(snap, true)`). 질문 시각에서 6시간(`SURFP_BG_TTL_MS`)이 지나면 다른 항목처럼 unk 로 굳힌다(main 의 캐시 키에 10분 단위 시각이 들어 대화가 멈춰도 걸린다). 작업 id 가 없는 항목은 R8 그대로다. 알림이 없는 일(하위 세션)은 `ws-<이름>` 처럼 에이전트가 정한 id 를 달고 보고가 오면 스스로 patch 한다.
 - R26. 백그라운드로 돌리고 대화 이어 가기: 서버는 initialize 응답의 `instructions`(`INSTRUCTIONS`)로 모든 앱 세션(서버가 붙는 세션, R12)에 규칙을 준다. 아는 것이나 한두 번의 빠른 읽기로 답할 수 있는 것만 바로 답하고, 그보다 많은 일(여러 파일 찾기·읽기, 명령 실행, 웹 찾기, 빌드·시험·설치)은 백그라운드(서브에이전트 `run_in_background`, 셸 `run_in_background`, 총괄은 하위 세션)로 돌리고(2026-12-15 사용자 결정: 조사도 모두 백그라운드로, 토큰이 더 들어도 대화를 늘 열어 둔다), 바로 steps 항목에 state run·task(도구 결과의 작업 id)를 달아 새 서피스 id 로 보이고, 한 문장으로 턴을 끝낸다. sleep·poll 로 기다리지 않는다. 끝남 알림이 오면 그 결과로 사용자의 질문에 답한다. 지시문 `prompts/read-surface.md`(R12)는 건드리지 않는다. 레퍼런스: Claude 프로젝트 스레드의 진행 목록(돌다가 끝나면 체크, 그 사이 대화가 이어짐).
+- R27. 앱이 그리는 백그라운드 목록(모델이 서피스를 그리지 않아도): 훅(`talk-log.sh`)은 `tool_input.run_in_background` 가 true 인 Bash·Agent·Task(서브에이전트 안 호출 제외)의 pre·post 줄에 `"bg":true` 를, Bash post 에는 tool_response 의 백그라운드 작업 id 를 `"bt"` 로 덧붙이고, 새 질문에 활동 기록을 비울 때 6시간 안의 bg 줄(pre·post 짝)을 남긴다. main 은 턴마다 그 턴 창에서 시작한 bg 호출로 서피스 `app-bg`(`surfAppBg`, `app:true`, 제목 「백그라운드 작업」 `read.live.bg`)를 만든다. 줄마다 끝남 알림(`talkTaskNotes`)과 id(에이전트 `sa`·셸 `bt`)로 짝짓고, id 가 없는 줄만 설명(`sum` 이 알림의 명령·이름과 같음)으로 짝짓는다. 시작 1초 전 이후의 알림만 보고, 알림 하나는 턴을 넘어서도 한 줄에만 쓴다. completed 는 ok, 그 밖의 끝남은 fail, 짝이 없으면 run(시작에서 6시간이 지나면 unk). 서피스 파일이 없어도 그린다. 그 턴에 모델이 작업 id 목록(R25)을 그렸으면 앱 목록은 붙이지 않는다(겹치지 않게). 앱 목록은 굳히지 않는다(R8 대신 알림으로만 상태를 정한다). 캐시 key 에 활동 기록의 mtime·크기가 든다.
 
 ## 흐름
 1. `maru-claude.sh` 가 서버 "maru" 를 `--mcp-config` 로 붙이고 도구 둘을 `permissions.allow` 에 넣는다.
@@ -81,6 +82,7 @@
 | live-surf-watch | app/main/read-send.js | `function surfWatchEnsure(w, dir) {` | R24 폴더 감시, 80ms 묶음으로 surf:changed |
 | surfp-late | app/lib/surface-proto.js | `function surfLate(snap, src, untilMs) {` | R25 턴 뒤의 patch 를 백그라운드 서피스에 |
 | surfp-settle | app/lib/surface-proto.js | `function surfSettle(snap, tasks) {` | R25 끝남 알림으로 작업 항목 ok·fail |
+| surfp-app-bg | app/lib/surface-proto.js | `function surfAppBg(acts, notes, sinceMs, untilMs, now) {` | R27 활동 기록으로 앱이 만드는 백그라운드 목록 |
 | surf-mcp-bg | scripts/surface_mcp.py | `INSTRUCTIONS = (` | R26 백그라운드 규칙(서버 지시문) |
 | live-surf-changed | app/renderer/renderer-read.js | `function readSurfChanged(id) {` | R24 알림을 받으면 readTick |
 | live-surf-main | app/main/read-send.js | `async function readSurfOf(w, items) {` | 파일 읽기·pid 조상 확인·턴별 스냅숏 |
@@ -102,7 +104,7 @@
 - `app/tests/read-surface.js`: 검증 거부, upsert 순서, 항목 패치, 실패 op 무변경, 상한, 시각 창, freeze, 연결(원문 검사). 새 부품: 어댑터가 `surfaceParse` 와 같은 객체를 내는지, 종류별 정규화·한도, patch(단일·항목·거부), 그래프 3개와 표 대체, freeze 가 steps 만 바꿈.
 - `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선, 템플릿 셋 펼침·섞기·id 겹침·모르는 템플릿·필수 칸·칸 넘침(R22), 줄 배열 항목 변환(R23), 도구 설명 2.6KB.
 - `node app/tests/read-surface.js` 의 「R24 바로 그리기 연결」: surf:changed 배선 원문 검사(실제 fs.watch 동작은 시험하지 않음).
-- R25·R26: `app/tests/read-surface-bg.js`(작업 id 정리·patch, 뒤 턴 patch, 뒤 put 에서 멈춤, 알림으로 ok·fail, 굳히기 예외와 6시간), `scripts/test-surface-mcp.sh`(instructions, task 형식 거부).
+- R25·R26·R27: `app/tests/read-surface-bg.js`(R27: actParse 의 bg·bt, surfAppBg 짝짓기·unk, talkTaskNotes, 연결 원문 검사)(작업 id 정리·patch, 뒤 턴 patch, 뒤 put 에서 멈춤, 알림으로 ok·fail, 굳히기 예외와 6시간), `scripts/test-surface-mcp.sh`(instructions, task 형식 거부).
 - 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지·백그라운드로 돌리는지, 실제 끝남 알림이 기록에 들어오는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
 
 ## 이력

@@ -653,6 +653,7 @@
   let readActLastSignal = 0; let readLiveChangedAt = 0; // main 이 stat 으로 알린 대화 기록의 마지막 변화(ms) / 살아 있는 서피스가 마지막으로 바뀐 시각(ms, readLiveSet 이 적는다)
   let readBuildSig = null; let readBuildTurn = null; let readBuildPhaseKey = ''; // 지난번에 본 끝난 도구 수 / 지난 신호 서명 / 어느 턴의 캔버스인가 / 지난 단계
   const readActHead = el('div', 'read-act-head', ''); readActHead.setAttribute('role', 'button'); readActHead.tabIndex = 0; readActHead.setAttribute('aria-expanded', 'false');
+  const readChkEl = el('div', 'read-chk'); readChkEl.setAttribute('role', 'group'); readBuildEl.append(readChkEl); let readChkSig = ''; let readChkSeen = false; // 점 물결 칸 안의 진행 체크리스트(R33a) / 그린 줄의 표지 / 이 상자가 체크리스트였나(끝난 뒤 요약을 펼쳐 둔다)
   readActEl.append(readActHead, readActRows, readBuildEl, readBuildSr); readActHead.append(readActT, readActErr, readActSteps);
   function readActSetExpanded(on) { // 한 일 목록 펼침·접힘(머리 줄 한 곳). aria-expanded·글·클래스를 함께 맞춘다
     readActExpanded = on === true; readActEl.classList.toggle('is-open', readActExpanded); readActHead.setAttribute('aria-expanded', String(readActExpanded)); readActStepsPaint();
@@ -736,13 +737,24 @@
     for (const n of readActEl.querySelectorAll('.read-act-ms[data-at]')) { const at = Number(n.dataset.at); if (Number.isFinite(at)) { const t = readActDurText(Date.now() - at); if (n.textContent !== t) n.textContent = t; } }
     readBuildTick();
   }
+  const readChkWant = (mine) => Lib.actChkOn({ n: mine.length, surf: Lib.buildHasSurf(readItems, readLiveSurf.map((x) => x.at)), calm: readUx() === 'waiting' || readSessSrc() === 'precompact' });
+  function readChkPaint(mine) { // R33a: 도구 기록이 오면 점 물결 칸이 그 자리에서 진행 체크리스트(줄마다 도는 고리 → 체크, 실패는 !)로 바뀐다. 서피스가 맡는 턴·확인 대기·압축 중에는 물결 그대로
+    const on = readChkWant(mine); const was = readBuildEl.classList.contains('chk');
+    if (on) readChkSeen = true;
+    if (on !== was) { readBuildEl.classList.toggle('chk', on); readActEl.classList.toggle('is-chk', on); if (on) readBuildEl.removeAttribute('aria-hidden'); else readBuildEl.setAttribute('aria-hidden', 'true'); if (on) readBuildClear(); }
+    const inf = Lib.actChkInfo(mine); const sig = on ? readActKey + '|' + mine.length + '|' + inf.done + '|' + inf.err + '|' + (readActOpen ? 1 : 0) + '|' + lang : '';
+    if (sig === readChkSig) return; readChkSig = sig; readChkEl.replaceChildren();
+    if (!on) { readChkEl.removeAttribute('aria-label'); return; }
+    readChkEl.setAttribute('aria-label', T('read.act.chk.aria')); readChkEl.append(readActListEl(readActOpen, (o) => { readFollow(() => { readActOpen = o; readActRender(false); }); }, false, mine, true));
+  }
   function readActRender(follow) { // 멱등. 보일 때만 그리고, 줄 목록은 활동 key·펼침이 바뀔 때만 다시 만든다
     const live = readActLive(); const ux = readUx();
     const apply = () => {
-      if (!live) { const was = !readActEl.hidden; if (was) { readActEl.hidden = true; readActSig = ''; readBuildReset(); } readActOpen = false; readActSetExpanded(false); if (was) readSumRefresh(); return; } // 상자가 꺼지는 순간 요약 칸을 다시 만든다(턴이 끝났는데 대화 key 가 그대로면 다시 그리지 않으므로)
+      if (!live) { const was = !readActEl.hidden; if (was) { readActEl.hidden = true; readActSig = ''; if (readChkSeen) readSumOpen = true; readBuildReset(); } readActOpen = false; readActSetExpanded(false); if (was) readSumRefresh(); return; } // 상자가 꺼지는 순간 요약 칸을 다시 만든다(턴이 끝났는데 대화 key 가 그대로면 다시 그리지 않으므로)
       const shown = readActEl.hidden; readActEl.hidden = false; readActEl.setAttribute('aria-label', T('read.act.aria'));
       if (shown) readSumRefresh(); // 상자가 켜지는 순간에도 요약 칸을 다시 만든다(답변 뒤에 다시 일할 때 그 답변의 요약 줄을 거둔다)
-      const mine = readActLiveItems(); const sig = readActKey + '|' + mine.length + '|' + (readActOpen ? 1 : 0) + '|' + readActMore + '|' + lang;
+      const mine = readActLiveItems(); readChkPaint(mine);
+      const sig = readActKey + '|' + mine.length + '|' + (readActOpen ? 1 : 0) + '|' + readActMore + '|' + lang;
       if (sig !== readActSig) {
         readActSig = sig; readActRows.replaceChildren();
         if (mine.length) readActRows.append(readActListEl(readActOpen, (o) => { readFollow(() => { readActOpen = o; readActRender(false); }); }, false, mine, true));
@@ -912,12 +924,12 @@
     for (const m of readBuildMarks.slice()) readBuildMarkDrop(m);
   }
   function readBuildReset() { // 턴이 바뀌거나 상자가 꺼질 때: 표지·단계·글을 처음으로
-    readBuildClear(); readBuildSig = null; readBuildTurn = null; readBuildPhaseKey = '';
+    readBuildClear(); readBuildSig = null; readBuildTurn = null; readBuildPhaseKey = ''; readChkSeen = false; readChkSig = ''; readChkEl.replaceChildren(); readBuildEl.classList.remove('chk'); readActEl.classList.remove('is-chk'); readBuildEl.setAttribute('aria-hidden', 'true');
     readBuildEl.classList.remove('quiet', 'long'); readBuildEl.hidden = false;
     readActSetExpanded(false); readBuildSr.textContent = ''; // 턴이 바뀌면 한 일 목록은 접힌다(펼침은 저장하지 않는다)
   }
   function readBuildSignal() { // 신호가 왔다: 빈 칸에서 점이 동그랗게 퍼지는 파문 하나(글 없음, 1.6초). 4개를 넘으면 가장 오래된 것을 걷는다
-    if (readBuildEl.hidden || readCalmMotion()) return; // 조용하던 중의 신호도 파문을 놓는다(같은 틱에서 단계가 조용함을 푼다)
+    if (readBuildEl.hidden || readCalmMotion() || readBuildEl.classList.contains('chk')) return; // 체크리스트 칸에는 파문을 놓지 않는다(R33a). 조용하던 중의 신호도 파문을 놓는다(같은 틱에서 단계가 조용함을 푼다)
     while (readBuildMarks.length >= Lib.BUILD_MARKS_MAX) readBuildMarkDrop(readBuildMarks[0]);
     const cell = Lib.buildCellPick(readBuildMarks.map((m) => m.cell)); if (cell < 0) return;
     const node = el('span', 'read-build-ripple'); const col = cell % Lib.BUILD_COLS; const row = Math.floor(cell / Lib.BUILD_COLS); // 캔버스 전체를 덮는 밝은 점 층에 둥근 고리 마스크를 씌워 퍼지게 한다(점이 격자에 맞는다)

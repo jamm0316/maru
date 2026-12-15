@@ -141,6 +141,20 @@ function actOpenAgeOf(w, now) {
     return L.actOpenPreAge(L.actParse(fs.readFileSync(fd, 'utf8')).items, now);
   } catch { return NaN; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
 }
+// R27: 활동 기록(.act.jsonl)의 항목과 캐시 key(mtime·크기). 동기로 읽는다. 못 읽으면 빈 목록
+function actItemsOf(w) {
+  const none = { key: '-', items: [] };
+  const file = actFileOf(ST.talkSid(w)); if (!file) return none;
+  let fd = null;
+  try {
+    const ls = fs.lstatSync(file);
+    if (!ls.isFile() || ls.size > L.ACT_FILE_MAX) return none;
+    if (path.dirname(fs.realpathSync(file)) !== fs.realpathSync(STATE_DIR())) return none;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    const st = fs.fstatSync(fd); if (!st.isFile() || st.size > L.ACT_FILE_MAX) return none;
+    return { key: st.mtimeMs + '/' + st.size, items: L.actParse(fs.readFileSync(fd, 'utf8'), { main: true }).items };
+  } catch { return none; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
+}
 function readCtxBusy(w, now) {
   const s = ST.sessView(w, now);
   return L.busyUpCtx({ ...readCtxOf(w, now), openPreAge: actOpenAgeOf(w, now), precompact: !!s && s.source === 'precompact' }); // claudeUp 은 보지 않는다(L.busyUpCtx 의 설명)
@@ -1147,14 +1161,17 @@ function surfTurnsOf(items) {
   });
   return turns.slice(-SURF_TURNS_MAX);
 }
-function surfOut(ops, items) {
-  const out = []; const now = Date.now();
+function surfOut(ops, items, acts) {
+  const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
   for (const t of surfTurnsOf(items)) {
     let snap = L.surfBuild(ops, t.since, t.until);
-    if (!snap.surfaces.length) continue;
+    const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
+    const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now, used); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
+    if (!snap.surfaces.length && !appBg) continue;
     const tasks = L.talkTaskStates(items.filter((x) => x && Number.isFinite(x.at) && x.at * 1000 >= t.since)); // 그 질문 뒤에 온 알림만(옛 실행의 같은 id 로 거짓 체크하지 않게)
     snap = L.surfSettle(L.surfLate(snap, ops, t.until), tasks); // R25: 백그라운드 서피스는 뒤 턴의 patch·끝남 알림까지 받는다
     if (t.done) snap = L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS);
+    if (appBg) snap = Object.assign({}, snap, { surfaces: snap.surfaces.concat([appBg]) }); // 앱이 만든 목록은 굳히지 않는다(상태를 알림으로만 정한다)
     out.push({ at: t.at, snap });
   }
   return out;
@@ -1223,33 +1240,36 @@ async function readSurfOf(w, items) {
     const dir = STATE_DIR(); const file = path.join(dir, w.sessionId + '.surf.jsonl');
     surfWatchEnsure(w, dir);
     const ds = await fs.promises.lstat(dir); if (!ds.isDirectory()) return [];
-    const ls = await fs.promises.lstat(file); // 없으면 던진다
+    const act = actItemsOf(w); // R27: 백그라운드 호출(bg)은 서피스 파일이 없어도 앱이 진행 목록으로 그린다
+    let ls = null; try { ls = await fs.promises.lstat(file); } catch { ls = null; } // 없으면 모델 서피스 없이 진행 목록만
     const me = typeof process.getuid === 'function' ? process.getuid() : null;
-    if (!ls.isFile() || ls.size > SURF_FILE_MAX || (me !== null && ls.uid !== me)) return [];
+    if (ls && (!ls.isFile() || ls.size > SURF_FILE_MAX || (me !== null && ls.uid !== me))) ls = null;
     const last = items[items.length - 1];
-    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000); // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
+    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000) + ':' + act.key; // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
     const c = surfCache.get(w.id);
-    if (c && c.sid === w.sessionId && c.mtime === ls.mtimeMs && c.size === ls.size && c.tkey === tkey) return c.out;
-    let text = '';
-    const fh = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
-    try {
-      const st = await fh.stat();
-      if (!st.isFile() || st.size > SURF_FILE_MAX || (me !== null && st.uid !== me)) return [];
-      text = await fh.readFile({ encoding: 'utf8' });
-    } finally { try { await fh.close(); } catch { /* 무시 */ } }
-    const hello = L.surfHelloOf(text);
-    let out = [];
-    if (hello) {
-      const target = w.term.pid; const vk = hello.pid + ':' + hello.at;
-      const v = w.surfVerify;
-      let ok;
-      if (v && v.key === vk && v.target === target) ok = v.ok;
-      else { ok = await ASK.askAncestorWalk(hello.pid, target); w.surfVerify = { key: vk, target, ok }; } // hello 마다 한 번만 확인한다
-      if (ok) out = surfOut(L.surfOpsOf(text), items);
+    if (c && c.sid === w.sessionId && c.mtime === (ls ? ls.mtimeMs : -1) && c.size === (ls ? ls.size : -1) && c.tkey === tkey) return c.out;
+    let ops = [];
+    if (ls) {
+      let text = '';
+      const fh = await fs.promises.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+      try {
+        const st = await fh.stat();
+        if (st.isFile() && st.size <= SURF_FILE_MAX && (me === null || st.uid === me)) text = await fh.readFile({ encoding: 'utf8' });
+      } finally { try { await fh.close(); } catch { /* 무시 */ } }
+      const hello = L.surfHelloOf(text);
+      if (hello) {
+        const target = w.term.pid; const vk = hello.pid + ':' + hello.at;
+        const v = w.surfVerify;
+        let ok;
+        if (v && v.key === vk && v.target === target) ok = v.ok;
+        else { ok = await ASK.askAncestorWalk(hello.pid, target); w.surfVerify = { key: vk, target, ok }; } // hello 마다 한 번만 확인한다
+        if (ok) ops = L.surfOpsOf(text);
+      }
     }
-    if (wss.get(w.id) === w) surfCache.set(w.id, { sid: w.sessionId, mtime: ls.mtimeMs, size: ls.size, tkey, out });
+    const out = surfOut(ops, items, act.items);
+    if (wss.get(w.id) === w) surfCache.set(w.id, { sid: w.sessionId, mtime: ls ? ls.mtimeMs : -1, size: ls ? ls.size : -1, tkey, out });
     return out;
-  } catch { return []; } // 파일 없음·읽기 실패
+  } catch { return []; } // 읽기 실패
 }
 // @MX:ANCHOR [read-talk-get] 기록 파일을 읽어 렌더러에 넘긴다
 // @MX:SPEC docs/specs/reading-view.md

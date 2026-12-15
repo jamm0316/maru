@@ -527,7 +527,8 @@
       make: () => el('div', 'read-live-s'),
       kids: (sn) => {
         const wp = [];
-        if (sf.title) wp.push({ key: 'title', sig: sf.title, make: () => el('h3', 'read-live-title', sf.title) });
+        const ttl = sf.title || (sf.app === true ? T('read.live.bg') : ''); // R27: 앱이 만든 백그라운드 목록의 제목
+        if (ttl) wp.push({ key: 'title', sig: ttl, make: () => el('h3', 'read-live-title', ttl) });
         for (const p of Array.isArray(sf.parts) ? sf.parts : []) {
           if (p.t === 'steps') {
             wp.push({
