@@ -22,8 +22,12 @@ SAVE_GAP = 30
 # @MX:ANCHOR [mem-embed-models] 고를 수 있는 임베딩 모델과 쓰는 법(접두어·풀링)
 # @MX:SPEC docs/specs/memory-search.md
 MODELS = {
-    "e5-small": {"repo": "Xenova/multilingual-e5-small", "file": "onnx/model_quantized.onnx", "pool": "mean", "qp": "query: ", "dp": "passage: ", "dim": 384},
-    "bge-m3": {"repo": "Xenova/bge-m3", "file": "onnx/model_quantized.onnx", "pool": "cls", "qp": "", "dp": "", "dim": 1024},
+    "e5-small": {"repo": "Xenova/multilingual-e5-small", "file": "onnx/model_quantized.onnx", "pool": "mean", "qp": "query: ", "dp": "passage: ", "dim": 384,
+                 # 실제 기록 154문항 격자 1위(유사도 p50 0.847·p99 0.885): 벡터만으로 통과는 p99 근처에서만
+                 "hyb": {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 0.88, "vdrop": 0.0, "fbsim": 0.88}},
+    "bge-m3": {"repo": "Xenova/bge-m3", "file": "onnx/model_quantized.onnx", "pool": "cls", "qp": "", "dp": "", "dim": 1024,
+               # 유사도 띠가 낮다(p50 0.431·p99 0.566). vmin 은 격자 1위, vpass·fbsim 은 p99 근처로 올림(격자 1위 0.547 은 잡음 46/46)
+               "hyb": {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.547, "vpass": 0.57, "vdrop": 0.0, "fbsim": 0.6}},
 }
 PIP_PKGS = ["onnxruntime", "tokenizers", "numpy"]
 

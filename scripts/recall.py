@@ -47,7 +47,7 @@ MAX_MEM_FILES = 600
 CACHE_VER = 6
 # 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
 RRF_K = 60
-HYB = {"w_bm": 1.0, "w_vec": 1.0, "vmin": 0.80, "vpass": 0.86, "vdrop": 0.0, "fbsim": 0.88}
+HYB = {"w_bm": 1.0, "w_vec": 0.5, "vmin": 0.874, "vpass": 0.88, "vdrop": 0.0, "fbsim": 0.88}  # e5-small 실측 격자 1위(모델 manifest 의 hyb 가 앞섬)
 HYB_BOUNDS = {"w_bm": (0.3, 3.0), "w_vec": (0.3, 3.0), "vmin": (0.0, 0.99), "vpass": (0.0, 0.99), "vdrop": (0.0, 0.99), "fbsim": (0.5, 0.99)}
 VTEXT_CAP = 600                # 임베딩에 보내는 글 상한(이름·설명·단서·적용·본문 앞)
 TUNE_FILE = "recall-tune.json"
