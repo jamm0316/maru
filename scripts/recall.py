@@ -41,6 +41,7 @@ JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
 LINK_SEEDS, LINK_W = 3, 0.3
 TURN_ITEMS, TURN_CAP = 4, 1200
+JOURNAL_SLOTS = 1              # 한 턴에 넣는 일지 줄 수 상한. 검색 대상의 90% 가 일지 줄이라 그대로 두면 기억이 4자리 밖으로 밀린다(memory-search S15)
 DESC_CAP, HOW_CAP = 160, 300
 SESSION_CAP = 6000
 BODY_CAP = 4000
@@ -564,9 +565,12 @@ def render_item(r, mem, lang, with_how):
 
 def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS):
     """예산 안에서 고른 [(id, 글)]. 세션에서 이미 낸 것은 건너뛴다. feedback 1위만 How to apply 줄을 더한다."""
-    out, used, how_done = [], 0, False
+    out, used, how_done, nj = [], 0, False, 0
     for r in results:
         if r["doc"]["id"] in shown: continue
+        if r["doc"].get("kind") == "journal" and r["doc"].get("mtype") != "decision":
+            if nj >= JOURNAL_SLOTS: continue
+            nj += 1
         wh = (not how_done) and r["doc"].get("mtype") == "feedback"
         text = render_item(r, mem, lang, wh)
         if used + len(text) + 1 > room:
