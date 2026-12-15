@@ -7,6 +7,7 @@
   memmeta.py strip-verified <snapdir> <memdir> [--model]   바꾼 파일 이름을 줄마다 낸다(사유는 stderr)
   memmeta.py fold-sources <memdir>                  여러 줄로 쓴 sources 목록을 한 줄 [a, b] 로 바꾸고 바꾼 파일 이름을 낸다
   memmeta.py enforce-always <memdir>                load: always 안전장치(근거 없음·15개·1,500자 초과는 scope 로 내리고 바꾼 파일 이름을 낸다)
+  memmeta.py promote-always <memdir> <data> [--dry-run]   쓰임 기록으로 자주 쓰인 feedback·user 기억을 load: always 로 올리고(하루 3개, 상한 안) 올린 파일 이름을 낸다
   memmeta.py archive <memdir> <today>              옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
   memmeta.py scan <memdir> <today>                  파일마다 `slug|freshness|trust|stale_after`
   memmeta.py migrate <memdir> [--apply] [--today D] 옛 머리말을 새 키로 이전(기본은 미리보기; scripts/mem-migrate-okf.sh 가 부른다)
@@ -18,6 +19,7 @@ import os
 import re
 import stat
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python3 -I 는 스크립트 폴더를 경로에 넣지 않는다
 
@@ -460,6 +462,85 @@ def cmd_enforce_always(memdir):
     return 0
 
 
+PROMOTE_DAYS = 30
+PROMOTE_MIN_Q = 3
+PROMOTE_MIN_DAYS = 2
+PROMOTE_PER_RUN = 3
+
+
+def _set_load_always(lines):
+    """metadata 의 `  load:` 줄을 `  load: always` 로 바꾸거나(없으면 metadata 끝에 더한) 새 줄 목록. 못 찾으면 None."""
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    if close is None: return None
+    span = _meta_span(txt, close)
+    if span is None: return None
+    for k in range(span[0], span[1]):
+        if _key_of(txt[k])[0] == "load":
+            eol = b"\r\n" if lines[k].endswith(b"\r\n") else (b"\n" if lines[k].endswith(b"\n") else b"")
+            out = list(lines); out[k] = b"  load: always" + eol
+            return out
+    eol = b"\r\n" if lines[span[1] - 1].endswith(b"\r\n") else b"\n"
+    out = list(lines); out.insert(span[1], b"  load: always" + eol)
+    return out
+
+
+# @MX:NOTE 쓰임 기록(recall-feedback.jsonl)으로 자주 쓰인 규칙·사용자 기억을 load: always 로 올린다. 15개·1,500자 상한, 하루 3개
+# @MX:SPEC docs/specs/memory-loop.md
+def cmd_promote_always(memdir, data, dry_run=False):
+    """최근 30일 쓰임 표시에서 「씀」이 서로 다른 질문 3개·서로 다른 날 2일 이상이고 안 씀보다 적지 않은 feedback·user 기억을 상시로 올린다.
+    올린(--dry-run 이면 올릴) 파일 이름을 줄마다 낸다(사유는 stderr). 자료가 없으면 조용히 0."""
+    import recall
+    raw = recall.read_raw(os.path.join(data, "state", recall.FEEDBACK_FILE), 1 << 20)
+    if not raw: return 0
+    keymap, cur, rows = {}, [], {}
+    rdays = react_days(os.environ.get("MARU_FEEDBACK", ""))
+    count = chars = 0
+    for n in _memfiles(memdir):
+        p = os.path.join(memdir, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        try: meta = read_meta(p)
+        except OSError: continue
+        if not meta or meta.get("status") == "deprecated": continue
+        doc = recall.mem_doc(memdir, n, "")
+        if doc: keymap[recall.content_key(doc.get("scope"), doc.get("desc", ""))] = n
+        dl = min(len(_top_description(p)), CORE_DESC_CHARS)
+        if meta.get("load") == "always":
+            if _has_user_evidence(meta, rdays): count += 1; chars += dl
+        elif meta.get("type") in ("feedback", "user") and _has_user_evidence(meta, rdays):
+            cur.append((n, dl))
+    now = time.time()
+    for l in raw.split("\n")[-2000:]:
+        try: d = json.loads(l)
+        except ValueError: continue
+        if not isinstance(d, dict) or d.get("v") not in ("used", "unused"): continue
+        q, t, n = d.get("q"), d.get("t"), keymap.get(d.get("k"))
+        if not (n and isinstance(q, str) and q.strip() and isinstance(t, (int, float)) and 0 <= now - t <= PROMOTE_DAYS * 86400): continue
+        e = rows.setdefault(n, {"used": set(), "unused": set(), "days": set()})
+        e[d["v"]].add(q)
+        if d["v"] == "used": e["days"].add(datetime.datetime.fromtimestamp(t, KST).date().isoformat())
+    ranked = []
+    for n, dl in cur:
+        e = rows.get(n)
+        if not e or len(e["used"]) < PROMOTE_MIN_Q or len(e["days"]) < PROMOTE_MIN_DAYS or len(e["used"]) < len(e["unused"]): continue
+        ranked.append((-len(e["used"]), n, dl))
+    ranked.sort()
+    done = 0
+    for neg, n, dl in ranked:
+        if done >= PROMOTE_PER_RUN or count >= ALWAYS_MAX: break
+        if chars + dl > ALWAYS_CHARS: continue
+        e = rows[n]
+        if not dry_run:
+            p = os.path.join(memdir, n)
+            new = _set_load_always(_lines(_read_bytes(p)))
+            if new is None: continue
+            _write_bytes(p, b"".join(new))   # 수정 시각은 지금으로 둔다: 같은 밤의 망각 정리(memuse sweep, 30일 안 고친 상시 규칙을 내림)가 방금 올린 것을 도로 내리지 않게
+        count += 1; chars += dl; done += 1
+        print("상시 규칙 %s: %s (씀 %d·안 씀 %d)" % ("올릴 후보" if dry_run else "올림", n, len(e["used"]), len(e["unused"])), file=sys.stderr)
+        print(n)
+    return 0
+
+
 _ITEM_RE = re.compile(r"^\s{2,}-(?:\s+(.*))?$")
 
 
@@ -808,6 +889,8 @@ def main(argv):
             return cmd_strip_verified(argv[2], argv[3], "--model" in argv[4:])
         if len(argv) == 3 and argv[1] == "fold-sources": return cmd_fold_sources(argv[2])
         if len(argv) == 3 and argv[1] == "enforce-always": return cmd_enforce_always(argv[2])
+        if len(argv) in (4, 5) and argv[1] == "promote-always" and (len(argv) == 4 or argv[4] == "--dry-run"):
+            return cmd_promote_always(argv[2], argv[3], len(argv) == 5)
         if len(argv) == 4 and argv[1] == "archive": return cmd_archive(argv[2], argv[3])
         if len(argv) == 4 and argv[1] == "scan": return cmd_scan(argv[2], argv[3])
     except (OSError, ValueError) as e:

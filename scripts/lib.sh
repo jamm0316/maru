@@ -273,6 +273,15 @@ inbox_consume() {
   rm -f "$1"
   return 0
 }
+# 새벽 정리의 모델 호출 뒤, mem_enforce_always 앞에서 부른다. 쓰임 기록으로 자주 쓰인 규칙을 load: always 로 올린다(memory-loop R47). 실패해도 0(정리는 계속).
+mem_promote_always() {
+  local out
+  [ -f "$_maru_lib/memmeta.py" ] || return 0
+  out=$(MARU_FEEDBACK="$MARU_DATA/state/feedback.jsonl" python3 -I "$_maru_lib/memmeta.py" promote-always "$1" "$MARU_DATA" 2>&1 >/dev/null) || {
+    type log >/dev/null 2>&1 && log "상시 규칙 올림 오류(건너뜀): $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 0; }
+  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
+  return 0
+}
 # 모델 호출 뒤, mem_validate 앞에서 부른다. 모델이 올린 `load: always` 가 사용자 발화 근거 없이 쓰였거나 15개·1,500자를 넘으면 scope 로 내린다.
 # mem_enforce_always <memdir> <snapdir>: 오류면 1. 로그는 호출 쪽 log().
 mem_enforce_always() {
