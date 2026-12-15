@@ -49,3 +49,42 @@ t('R25 연결(원문 검사): main 의 surfOut 이 surfLate·surfSettle·keepTas
   const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function surfOut('), ms.indexOf('function fakeSurfOut('));
   assert.ok(f.includes('x.at * 1000 >= t.since') && f.includes('L.talkTaskStates(') && f.includes('L.surfSettle(L.surfLate(snap, ops, t.until), tasks)') && f.includes('L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS)'));
 });
+// ---- R27 앱이 직접 그리는 백그라운드 목록 ----
+const actLine = (o) => JSON.stringify(Object.assign({ v: 1 }, o));
+t('R27 actParse: pre 의 bg 와 post 의 bt 를 남기고, 형식이 틀리면 뺀다', () => {
+  const r = L.actParse([actLine({ at: 100, k: 'pre', id: 'x1', tool: 'Bash', sum: 'gradle build', bg: true }), actLine({ at: 101, k: 'post', id: 'x1', tool: 'Bash', bg: true, bt: 'b7k2' }),
+    actLine({ at: 102, k: 'pre', id: 'x2', tool: 'Bash', sum: 'ls', bg: 'yes' }), actLine({ at: 103, k: 'post', id: 'x2', tool: 'Bash', bt: 'a b' })].join('\n'), { main: true });
+  assert.strictEqual(r.items[0].bg, true); assert.strictEqual(r.items[0].bt, 'b7k2');
+  assert.ok(!('bg' in r.items[1]) && !('bt' in r.items[1]));
+});
+t('R27 surfAppBg: 창 안의 bg 호출마다 한 줄, id 로 먼저 짝짓고 없으면 설명으로, 알림이 없으면 run(6시간 뒤 unk)', () => {
+  const acts = [
+    { id: 'a', tool: 'Bash', sum: 'gradle build', at: 1000, bg: true, bt: 'b1' },
+    { id: 'b', tool: 'Agent', sum: '브랜치 조사', at: 2000, bg: true, sa: 'ag9' },
+    { id: 'c', tool: 'Bash', sum: 'npm test', at: 3000, bg: true },
+    { id: 'd', tool: 'Bash', sum: 'lint', at: 4000, bg: true },
+    { id: 'e', tool: 'Read', sum: 'x', at: 1500 },
+    { id: 'f', tool: 'Bash', sum: 'old', at: 10, bg: true },
+  ];
+  const notes = [{ id: 'b1', status: 'completed', name: '', cmd: 'other', at: 5000 }, { id: 'ag9', status: 'failed', name: '', cmd: '', at: 6000 }, { id: 'zz', status: 'completed', name: '', cmd: 'npm test', at: 7000 }, { id: 'old', status: 'completed', name: '', cmd: 'lint', at: 2500 }];
+  const sf = L.surfAppBg(acts, notes, 500, Infinity, 9000);
+  assert.strictEqual(sf.s, L.SURFP_APP_BG); assert.strictEqual(sf.app, true);
+  assert.deepStrictEqual(sf.parts[0].items.map((i) => [i.label, i.state]), [['gradle build', 'ok'], ['브랜치 조사', 'fail'], ['npm test', 'ok'], ['lint', 'run']], '시작보다 앞선 알림은 짝짓지 않는다');
+  assert.strictEqual(L.surfAppBg(acts, [], 500, Infinity, 1000 + L.SURFP_BG_TTL_MS).parts[0].items[0].state, 'unk');
+  assert.strictEqual(L.surfAppBg(acts, notes, 0, 5, 9000), null, '창 안에 bg 호출이 없으면 null');
+  assert.strictEqual(L.surfAppBg([{ id: 'g', tool: 'Bash', sum: 's', at: 100, bg: true, ag: 'x' }], [], 0, Infinity, 200), null, '서브에이전트 안 호출은 뺀다');
+});
+t('R27 talkTaskNotes: 끝남 알림마다 id·status·이름·명령·시각(밀리초)', () => {
+  const tn = { role: 'user', sys: 'task', at: 5, text: '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n<summary>Background command "gradle build" completed (exit code 0)</summary>\n</task-notification>' };
+  const n = L.talkTaskNotes([tn, { role: 'assistant', at: 6, text: 'x' }]);
+  assert.deepStrictEqual(n, [{ id: 'b1', status: 'completed', name: '', cmd: 'gradle build', at: 5000 }]);
+});
+t('R27 연결(원문 검사): main 은 활동 기록을 읽어 서피스 파일이 없어도 앱 목록을 붙이고, 모델이 작업 id 목록을 그렸으면 붙이지 않는다. 렌더러는 앱 목록에 제목을 단다. 훅은 bg·bt 를 쓰고 bg 줄을 6시간 남긴다', () => {
+  const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function surfOut('), ms.indexOf('function fakeSurfOut('));
+  assert.ok(f.includes('L.surfAppBg(acts, notes, t.since, t.until, now)') && f.includes('modelBg ? null'));
+  const r = ms.slice(ms.indexOf('async function readSurfOf('), ms.indexOf("ipcMain.handle('talk:get'"));
+  assert.ok(r.includes('actItemsOf(w)') && r.includes('act.key') && r.includes('surfOut(ops, items, act.items)'));
+  assert.ok(srcText('renderer/renderer-read.js').includes("sf.app === true ? T('read.live.bg')"));
+  const hook = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'scripts', 'talk-log.sh'), 'utf8');
+  assert.ok(hook.includes('ti0.get("run_in_background") is True') && hook.includes('\'"bg":true\'') && hook.includes('"bt":') && hook.includes('blim = time.time() - 6 * 3600'));
+});

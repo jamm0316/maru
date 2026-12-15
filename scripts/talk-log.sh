@@ -21,7 +21,8 @@
 #     셋 다 찾으면 sum 이 빈 pre 줄 또는 ms 없는 post 줄을 쓰고 못 찾으면 쓰지 않는다. 1MB 미만의 깨진 JSON 은 쓰지 않는다.
 #     평소에는 파일을 읽지 않고 O_APPEND 로 한 줄만 덧붙인다. 크기가 16KB(이 스크립트의 가장 짧은 줄 59바이트 x 300줄 보다 작은 값)를 넘을 때만 잠금을 잡고 읽어
 #     300줄 또는 256KB 를 넘으면 앞에서부터 버려 250줄·200KB 이하로 줄인다. 잠금은 <세션 id>.act.lock(모드 600, 링크 거부, flock LOCK_EX|LOCK_NB 를 0.5초까지 재시도).
-#     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음. 30분 안의 끝난 Agent·Task 호출 줄은 32줄까지 남긴다). 잠금 파일은 지우지 않는다.
+#     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음. 30분 안의 끝난 Agent·Task 호출 줄과 6시간 안의 백그라운드(bg) 줄은 32줄까지 남긴다). 잠금 파일은 지우지 않는다.
+#     tool_input.run_in_background 가 true 인 Bash·Agent·Task(서브에이전트 안 호출 제외)는 pre·post 에 "bg":true 를, Bash post 에는 tool_response 의 백그라운드 작업 id 를 "bt" 로 덧붙인다(live-surface.md R27).
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
 #     post 에서 Write·Edit·MultiEdit·NotebookEdit 가 성공하고(잘린 입력·is_error·interrupted 아님) tool_input 의 file_path(NotebookEdit 는 notebook_path 도)가 1024자 이하의 제어·방향 제어 글자 없는 절대 경로면
 #     <session_id>.files.jsonl 에 {"v":1,"at":<초>,"tool":"Write","p":"/전체/경로"} 한 줄을 덧붙인다(서브에이전트 호출 포함). 64KB 를 넘으면 <session_id>.files.lock 을 잡고 같은 경로는 마지막 줄만, 최근 200개만 남긴다. user 동작은 비우지 않는다.
@@ -433,6 +434,20 @@ else:
     sa = (r.get("agentId") or r.get("agent_id")) if tool in ("Agent", "Task") and isinstance(r, dict) else None
     if isinstance(sa, str) and ID_RE.fullmatch(sa):
         parts.append('"sa":' + json.dumps(sa))   # 띄운 서브에이전트의 id(있을 때만): 설명과 에이전트를 짝짓는다
+ti0 = o.get("tool_input")
+if tool in ("Bash", "Agent", "Task") and "ag" not in o and isinstance(ti0, dict) and ti0.get("run_in_background") is True:
+    parts.append('"bg":true')   # 백그라운드로 띄운 셸·에이전트(live-surface.md R27): 앱이 끝남 알림까지 진행 목록에 보인다
+    if kind == "post" and tool == "Bash":
+        r0 = o.get("tool_response")
+        bt = None
+        if isinstance(r0, dict):
+            for key in ("backgroundTaskId", "background_task_id", "taskId", "task_id", "shellId", "bash_id"):
+                v = r0.get(key)
+                if isinstance(v, str) and ID_RE.fullmatch(v):
+                    bt = v
+                    break
+        if bt:
+            parts.append('"bt":' + json.dumps(bt))   # 끝남 알림의 task-id 와 짝짓는다(없으면 설명으로 짝짓는다)
 data = ("{" + ",".join(parts) + "}\n").encode("utf-8")
 
 def ask_mark():
@@ -883,15 +898,16 @@ if role == "user":
                     except Exception:
                         rows = []
                     lim = time.time() - 1800
+                    blim = time.time() - 6 * 3600   # 백그라운드 작업 줄(bg)은 6시간 남긴다(live-surface.md R27)
                     cand = []
                     for ln in rows:
                         try:
                             j = json.loads(ln)
                         except Exception:
                             continue
-                        if (isinstance(j, dict) and j.get("tool") in ("Agent", "Task") and "ag" not in j
-                                and j.get("k") in ("pre", "post") and isinstance(j.get("at"), (int, float)) and j["at"] >= lim
-                                and isinstance(j.get("id"), str)):
+                        if (isinstance(j, dict) and "ag" not in j
+                                and j.get("k") in ("pre", "post") and isinstance(j.get("at"), (int, float)) and isinstance(j.get("id"), str)
+                                and ((j.get("tool") in ("Agent", "Task") and j["at"] >= lim) or (j.get("bg") is True and j["at"] >= blim))):
                             cand.append((j["id"], j["k"], ln))
                     pre_ids = {i for i, k, _ in cand if k == "pre"}
                     post_ids = {i for i, k, _ in cand if k == "post"}

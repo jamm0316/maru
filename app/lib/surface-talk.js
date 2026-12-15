@@ -1088,15 +1088,16 @@ function actParse(text, opts) { // opts.main: 서브에이전트 안의 호출(a
         const it = { id, tool, kind: actKind(tool), sum: has('sum') ? actSum(o.sum) : '', at: Math.round(at * 1000), done: false, ms: null, err: false };
         if (has('ag') && typeof o.ag === 'string' && ACT_ID_RE.test(o.ag)) it.ag = o.ag; // 서브에이전트 안의 호출(R44)
         if (has('st') && typeof o.st === 'string' && ACT_TOOL_RE.test(o.st)) it.st = o.st; // Agent·Task 가 띄운 에이전트 종류
+        if (has('bg') && o.bg === true) it.bg = true; // 백그라운드로 띄운 셸·에이전트(live-surface.md R27)
         pres.set(id, it);
       } else if (!posts.has(id)) {
         const ms = has('ms') && Number.isInteger(o.ms) && o.ms >= 0 && o.ms <= ACT_MS_MAX ? o.ms : null;
-        posts.set(id, { ms, err: has('err') && o.err === true, sa: has('sa') && typeof o.sa === 'string' && ACT_ID_RE.test(o.sa) ? o.sa : '' });
+        posts.set(id, { ms, err: has('err') && o.err === true, sa: has('sa') && typeof o.sa === 'string' && ACT_ID_RE.test(o.sa) ? o.sa : '', bt: has('bt') && typeof o.bt === 'string' && ACT_ID_RE.test(o.bt) ? o.bt : '' });
       }
     }
     const all = [];
     const mainOnly = !!(opts && opts.main === true);
-    for (const it of pres.values()) { if (mainOnly && it.ag) continue; const p = posts.get(it.id); if (p) { it.done = true; it.ms = p.ms; it.err = p.err; if (p.sa) it.sa = p.sa; } all.push(it); }
+    for (const it of pres.values()) { if (mainOnly && it.ag) continue; const p = posts.get(it.id); if (p) { it.done = true; it.ms = p.ms; it.err = p.err; if (p.sa) it.sa = p.sa; if (p.bt) it.bt = p.bt; } all.push(it); }
     const more = Math.max(0, all.length - ACT_ITEMS_MAX);
     return { items: more ? all.slice(more) : all, more };
   } catch { return { items: [], more: 0 }; }
