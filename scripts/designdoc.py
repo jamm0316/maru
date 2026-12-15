@@ -546,8 +546,9 @@ def _decide_hint(rest, sups):
                        "To record it without the rejected keys (after telling the user): maru decide %s%s  (same sentence on stdin)\n") % (",".join(rest), sup))
 
 
-def cmd_decide(data, args, stdin=None):
-    """maru decide <키>[,<키>…] [--supersede <키>:D-<n>]… (한 줄 문장은 표준입력). 0 기록 / 2 사용법 / 1 거부·실패. 먼저 모두 검증하고, 하나라도 실패하면 아무것도 쓰지 않는다."""
+def cmd_decide(data, args, stdin=None, allow_closed=False):
+    """maru decide <키>[,<키>…] [--supersede <키>:D-<n>]… (한 줄 문장은 표준입력). 0 기록 / 2 사용법 / 1 거부·실패. 먼저 모두 검증하고, 하나라도 실패하면 아무것도 쓰지 않는다.
+    allow_closed: 사용자가 승인함에서 「결정으로 적기」를 직접 누른 후보(candidates.py accept)만 True. 완료된 프로젝트의 문서에도 적는다."""
     usage = T("사용법: maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <태그/슬러그>:D-<n>] (문장 한 줄은 표준입력)\n",
               "Usage: maru decide <tag/slug>[,<tag/slug>...] [--supersede <tag/slug>:D-<n>] (one sentence on stdin)\n")
     keys_arg, sups, i = None, [], 0
@@ -568,7 +569,7 @@ def cmd_decide(data, args, stdin=None):
     for k in keys:
         if k not in rows:
             bad.append(T("등록된 프로젝트가 아님(maru project list 로 확인): ", "Not a registered project (see maru project list): ") + strip_bad(k)[:60])
-        elif not rows[k][1]:
+        elif not rows[k][1] and not allow_closed:
             bad.append(T("열려 있지 않은 프로젝트(완료·합침): ", "Project is not open (done or merged): ") + k)
     if bad:
         for b in bad: sys.stderr.write(b + "\n")

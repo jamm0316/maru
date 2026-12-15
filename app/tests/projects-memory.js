@@ -877,8 +877,10 @@ t('inbox 결정 후보: 낡은 줄은 문구 없이 사라지고, 실패는 표�
   const cj = fs.readFileSync(path.join(__dirname, '..', 'main', 'candidates.js'), 'utf8');
   const sd = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-side.js'), 'utf8');
   assert.ok(/!list\.some\(\(x\) => x\.slug === id\)\) \{ await refresh\(\); return \{ ok: true, gone: true \}; \}/.test(cj));
-  assert.ok(/r\.code === 3\) return \{ ok: true, gone: true \}/.test(cj) && /reason: 'cand-fail'/.test(cj) && !/reason: 'invalid', msg/.test(cj));
-  assert.ok(/msg = res\.gone \? '' : okText\(res\)/.test(sd) && /'inbox\.err\.candFail'/.test(sd));
+  assert.ok(/r\.code === 3\) return \{ ok: true, gone: true \}/.test(cj) && /reason: r && r\.code === 5 \? 'cand-reject' : 'cand-fail'/.test(cj) && !/reason: 'invalid', msg/.test(cj));
+  assert.ok(/msg = res\.gone \? '' : okText\(res\)/.test(sd) && /'inbox\.err\.candFail'/.test(sd) && /'inbox\.err\.candReject'/.test(sd));
+  // 다시 눌러도 같은 거부(5)에는 「잠시 뒤 다시」를 붙이지 않는다
+  for (const lg of I.LANGS) assert.ok(I.STR[lg]['inbox.err.candReject'] && !/잠시 뒤|Try again/.test(I.STR[lg]['inbox.err.candReject']), lg);
 });
 t('inbox 결정 후보: 중요한 것만 승인함, 마루가 적은 결정은 알림에 맥락·되돌리기와 함께(memory-loop R24)', () => {
   const cj = fs.readFileSync(path.join(__dirname, '..', 'main', 'candidates.js'), 'utf8');
