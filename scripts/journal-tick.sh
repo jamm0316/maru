@@ -17,6 +17,9 @@ input=$(cat)
 # 매 턴 가볍게 훑기(turn-scan.sh): 30분 간격과 상관없이 Stop 마다 떼어 내 부른다. 낱말 규칙에 걸린 턴만 작은 모델을 부른다(docs/specs/turn-scan.md).
 printf '%s' "$input" | nohup bash "$SCRIPTS/turn-scan.sh" hook >/dev/null 2>&1 &
 disown 2>/dev/null
+# 다음 글에서 기억을 고를 작은 모델을 미리 띄워 둔다(mem-pick.sh, docs/specs/memory-search.md S17). 이미 떠 있으면 바로 끝난다.
+printf '%s' "$input" | nohup bash "$SCRIPTS/mem-pick.sh" >/dev/null 2>&1 &
+disown 2>/dev/null
 # 자식 세션 보고(아래)에는 lib.sh 의 MARU_DATA·PROJECTS·PATH 가 필요하다. 그 경우가 아니면 lib.sh(약 0.2초)를 부르기 전에
 # 30분 간격 검사를 먼저 한다(Stop 마다 도는 흔한 경로). 간격 파일 경로는 lib.sh 가 계산하는 것과 정확히 같아야 하므로,
 # data/maru.conf 가 있으면(그 안에서 MARU_DATA·MARU_STATE·PATH 접두사가 바뀔 수 있다) 계산하지 않고 lib.sh 를 부른다.

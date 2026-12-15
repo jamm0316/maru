@@ -42,6 +42,8 @@ JOURNAL_DAYS = 14
 LINK_SEEDS, LINK_W = 3, 0.3
 TURN_ITEMS, TURN_CAP = 4, 1200
 JOURNAL_SLOTS = 1              # 한 턴에 넣는 일지 줄 수 상한. 검색 대상의 90% 가 일지 줄이라 그대로 두면 기억이 4자리 밖으로 밀린다(memory-search S15)
+PICK_CANDS = 20   # 작은 모델에 보이는 기억 후보 수(S17)
+LAST = []         # 직전 search 의 전체 점수 목록(문턱 전). pick_cands 가 읽는다
 DESC_CAP, HOW_CAP = 160, 300
 SESSION_CAP = 6000
 BODY_CAP = 4000
@@ -403,6 +405,8 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     sims 에 "fb:<질문 글 해시>" 키가 있으면 쓰임 표시의 질문 유사도로 쓴다.
     ctx 는 지금 하는 일(직전 답 끝부분·열린 프로젝트 이름)이다. 낮은 가중(CTX_W)으로 점수만 돕고 문턱의 「이번 글」 몫은 채우지 않는다."""
     hp = hp or HYB
+    global LAST
+    LAST = []
     if is_machine(prompt): return []
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
@@ -475,9 +479,25 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
             if r is None or r is s or r["bm"] <= 0 or not r["cu"]: continue
             r["score"] += bonus
             if not r["pass"] and r["units"] >= 1 and not sims: r["pass"] = True   # 하이브리드에서는 보강이 문턱(vdrop·하한)을 건너뛰지 않는다
+    LAST = sorted(scored, key=lambda r: -r["score"])
     out = [r for r in scored if r["pass"] and r["score"] >= floor]
     out.sort(key=lambda r: -r["score"])
     return out
+
+
+def pick_cands(n=PICK_CANDS):
+    """작은 모델이 고를 후보(S17): 직전 search 에서 낱말이 하나라도 맞은 기억을 문턱과 상관없이 점수순으로 n 개."""
+    return [r for r in LAST if r["doc"].get("kind") == "memory" and r["bm"] > 0][:n]
+
+
+def apply_picks(results, cands, files):
+    """고른 파일 이름 순서대로 기억을 앞에 두고, 기억이 아닌 결과(결정·일지·수신함)는 원래 순서로 뒤에 둔다. 후보에 없는 이름은 버린다."""
+    by = {r["doc"].get("file"): r for r in cands}
+    head, seen = [], set()
+    for f in files:
+        r = by.get(f)
+        if r is not None and f not in seen: head.append(r); seen.add(f)
+    return head + [r for r in results if r["doc"].get("kind") != "memory"]
 
 
 # @MX:ANCHOR [mem-recall-hybrid] BM25 와 의미 유사도의 RRF 결합·하이브리드 문턱

@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - Maru no longer attaches memories to turns that are not your own words, such as sub-agent reports and background task notices. Fewer unrelated memories get passed along.
 - Journal lines take at most one of the four memory slots per turn, so saved memories are not pushed out.
+- Memories are now chosen by reading, not only by matching words: on each message a small model looks at up to 20 candidate memories and keeps only the ones this turn needs. It waits at most 1.5 seconds; if the answer is late, Maru falls back to the word search as before. In our evaluation, must-have memories found rose from 35% to 49% and the share of attached memories that were actually relevant rose from 15% to 35%. This uses a small amount of your Claude usage on each message.
 - Rules you rely on often move up by themselves: overnight, Maru looks at which rule memories it actually used across several days and questions, and keeps up to 15 of them loaded from the start of every session. Rules that go unused for 30 days move back down.
 
 ## [1.7.3] - 2026-12-15

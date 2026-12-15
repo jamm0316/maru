@@ -7,6 +7,7 @@
 어떤 오류에도 출력 없이 끝낸다(exit 0). 제한 5초.
 """
 import datetime, hashlib, json, os, re, signal, stat, sys, time
+_T0 = time.monotonic()   # 훅 전체 한도(5초) 안에서 작은 모델을 기다릴 몫을 셈하는 기준
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from textclean import strip_bad, neutralize_body, defang_angle, TAG_CHARS, SLUG_CHARS, valid_tag, valid_slug, looks_secret
@@ -360,7 +361,7 @@ def prev_prompt(inp, prompt, lines=None):
     return ""
 
 
-def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used, seen_keys=(), ctx=""):
+def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used, seen_keys=(), ctx="", sid=""):
     """검색기(recall.py)가 고른 기억·일지·결정·수신함·저장소 지침 줄을 한 블록으로. (글, 낸 id 목록, [(낸 줄의 내용 열쇠, 그 줄)], 앱 읽기 화면용 검색 항목). 문턱을 못 넘으면 ('', [], [], []).
     seen_keys(이 세션에 이미 보여 준 줄의 ckey)와 같은 줄은 경로가 달라도 다시 내지 않는다."""
     import recall
@@ -368,6 +369,13 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
     if room < 300: return "", [], [], []
     seen = set(seen_keys)
     res = [r for r in recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd, ctx=ctx) if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
+    try:   # 작은 모델이 후보에서 고른다(S17). 띄워 둔 것이 없거나 늦으면 낱말 검색 결과 그대로
+        import mempick
+        cands = [r for r in recall.pick_cands() if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen and r["doc"]["id"] not in shown]
+        files = mempick.ask(os.path.join(data, "state") if data else "", sid, prompt, prev, ctx, cands, min(mempick.WAIT, 3.5 - (time.monotonic() - _T0)))
+        if files is not None: res = recall.apply_picks(res, cands, files)
+    except Exception:
+        pass
     got = recall.pick(res, mem, lang, set(shown), room - 120)
     if not got: return "", [], [], []
     by_id = {r["doc"]["id"]: r["doc"] for r in res}
@@ -595,7 +603,7 @@ def delta(data, mem, home, lang, env_project, inp):
             import recall
             ctx = recall.clean_ctx(" ".join(x for x in [last_reply(tl), env_project.replace("/", " ") if env_project else ""] if x))   # 지금 하는 일: 직전 답 끝부분과 열린 프로젝트(끝에 둬야 잘리지 않는다)
             search, ids, skeys, found = search_block(prompt, prev_prompt(inp, prompt, tl), sdecs, tag, [env_project] if tag else [], cwd, lang, data, mem, rs, rc,
-                                              sh_set | {k for k in ikeys if k}, ctx)
+                                              sh_set | {k for k in ikeys if k}, ctx, sid)
         except Exception:
             search, ids, skeys, found = "", [], [], []
         if search: rs = (rs + ids)[-80:]; rc += len(search)
