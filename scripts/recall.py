@@ -32,6 +32,7 @@ STALE_W = 0.7
 CONFIRM_STEP, CONFIRM_CAP, CONFIRM_DAYS = 0.1, 3, 60   # 사용자가 2번 넘게 확인한 규칙(R40): 최근 60일 안이면 확인 1번에 10%, 최대 30% 올린다
 UNHELP_W, UNHELP_MAX, UNHELP_DAYS = 0.5, 3, 90   # 「도움 안 됨」 한 번마다 0.5배(3번까지), 90일 지난 표시는 버린다
 FEEDBACK_FILE = "recall-feedback.jsonl"
+FEEDBACK_W = {"no": 1.0, "unused": 0.5, "used": -0.5}  # 「도움 안 됨」·안 씀·씀(R27)
 DECAY_W = 0.8                  # 90일 동안 주입도 열람도 없는 cue 기억(새벽 정리가 mem-decay.txt 에 적는다)
 JOURNAL_HALF_DAYS = 7
 JOURNAL_DAYS = 14
@@ -279,20 +280,23 @@ def content_key(scope, desc):
 
 
 def unhelpful(data, now=None):
-    """data/state/recall-feedback.jsonl 의 「도움 안 됨」 표시 → {내용 열쇠: 횟수}. 90일 안, 끝 2,000줄만. 못 읽으면 빈 사전."""
+    """data/state/recall-feedback.jsonl → {내용 열쇠: 감점 단위}. 90일 안, 끝 2,000줄만. 못 읽으면 빈 사전.
+    사용자의 「도움 안 됨」(v:no)은 1, 답한 세션이 안 썼다고 표시한 것(v:unused)은 0.5, 썼다고 표시한 것(v:used)은 -0.5. 0 아래로는 내려가지 않는다."""
     out = {}
-    raw = read_raw(os.path.join(data, "state", FEEDBACK_FILE), 1 << 20)  # 앱(candidates.js)의 상한과 같다 if data else None
+    raw = read_raw(os.path.join(data, "state", FEEDBACK_FILE), 1 << 20) if data else None  # 앱(candidates.js)의 상한과 같다
     if not raw: return out
     now = now or time.time()
     for l in raw.split("\n")[-2000:]:
         try: d = json.loads(l)
         except ValueError: continue
-        if not isinstance(d, dict) or d.get("v") != "no": continue
+        if not isinstance(d, dict) or d.get("v") not in FEEDBACK_W: continue
         k, t = d.get("k"), d.get("t")
         if not (isinstance(k, str) and re.match(r"^[0-9a-f]{12}$", k) and isinstance(t, (int, float))): continue
         if now - t > UNHELP_DAYS * 86400: continue
-        out[k] = out.get(k, 0) + 1
-    return out
+        no, auto = out.get(k, (0.0, 0.0))
+        out[k] = (no + 1, auto) if d["v"] == "no" else (no, auto + FEEDBACK_W[d["v"]])
+    res = {k: no + max(auto, 0) for k, (no, auto) in out.items()}   # 답한 세션의 표시(auto)는 사용자의 「도움 안 됨」을 지우지 못한다
+    return {k: v for k, v in res.items() if v > 0}
 
 
 # ---- 점수

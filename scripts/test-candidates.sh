@@ -70,6 +70,16 @@ print(json.dumps({"s1": r1[0]["score"] if r1 else 0, "s2": r2[0]["score"] if r2 
 E
 fb=$(cat "$T/fb.txt")
 check "표시한 줄의 점수가 절반(90일 지난 표시는 무시)" "$PY" -I -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if o["s1"]>0 and abs(o["s2"]-o["s1"]*0.5)<1e-6 else 1)' "$fb"
+w=$("$PY" -I - "$REPO/scripts" "$DATA" <<'E'
+import sys, json, time
+sys.path.insert(0, sys.argv[1]); import recall
+data = sys.argv[2]; now = time.time()
+rows = [("aaaaaaaaaaaa","unused"),("aaaaaaaaaaaa","unused"),("bbbbbbbbbbbb","no"),("bbbbbbbbbbbb","used"),("bbbbbbbbbbbb","used"),("cccccccccccc","used"),("cccccccccccc","unused")]
+open(data + "/state/recall-feedback.jsonl", "w").write("".join(json.dumps({"t": now, "k": k, "v": v}) + "\n" for k, v in rows))
+print(json.dumps(recall.unhelpful(data), sort_keys=True))
+E
+)
+check "자동 표시: 안 씀 2번=1, 씀은 사용자 「도움 안 됨」을 지우지 못함, 씀·안 씀은 상쇄" [ "$w" = '{"aaaaaaaaaaaa": 1.0, "bbbbbbbbbbbb": 1.0}' ]
 
 echo
 echo "통과 $((N-FAIL)) / $N"

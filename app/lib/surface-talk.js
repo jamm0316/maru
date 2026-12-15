@@ -844,6 +844,7 @@ function talkMarks(lines) {
         const s = (cps.length > TALK_RELAY_T_MAX ? cps.slice(0, TALK_RELAY_T_MAX - 1).join('') + '…' : cps.join('')).trim();
         if (!s) continue;
         const it = { k: x.k, t: s };
+        if (typeof x.r === 'string' && /^r\d{1,2}$/.test(x.r)) it.r = x.r; // 세션에 넣을 때 붙인 번호(R42): 답의 쓰임 표시와 맞춘다
         if (x.k === 'search') { // 검색 항목: 겹친 낱말(3개, 20자)·범위(40자)·내용 열쇠(12자, 「도움 안 됨」 표시용)
           it.w = Array.isArray(x.w) ? x.w.filter((w) => typeof w === 'string').slice(0, 3).map((w) => cleanQuestText(w.replace(/\s+/g, ' ')).trim().slice(0, 20)).filter(Boolean) : [];
           it.s = typeof x.s === 'string' ? cleanQuestText(x.s).trim().slice(0, 40) : '';
@@ -888,8 +889,23 @@ function readDropTasks(text) { // 마지막 비지 않은 줄이 표지일 때 �
   const lines = text.replace(/\s+$/, '').split('\n');
   return READ_TASKS_LINE.test(lines[lines.length - 1]) ? lines.slice(0, -1).join('\n').replace(/\s+$/, '') : text;
 }
+// 전달 항목의 쓰임 표시 줄(memory-loop R42, `<!-- maru-used: r1,r3 -->`)은 그리지 않는다. 마지막 비지 않은 줄일 때만 떼고 번호 목록을 돌려준다(없으면 null)
+const READ_USED_LINE = /^<!--\s*maru-used:([r0-9,\s]{0,80})-->$/; // 겹치는 반복 없이(역추적이 선형)
+function readDropUsed(text) {
+  if (!text.includes('maru-used')) return { text, used: null };
+  const lines = text.replace(/\s+$/, '').split('\n');
+  const m = READ_USED_LINE.exec(lines[lines.length - 1].trim());
+  if (!m) return { text, used: null };
+  return { text: lines.slice(0, -1).join('\n').replace(/\s+$/, ''), used: Array.from(new Set(m[1].match(/r\d{1,2}/g) || [])).slice(0, 8) };
+}
 function readReactOf(text) {
   if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
+  const du = readDropUsed(text);
+  const res = readReactOf1(du.text);
+  if (du.used) res.used = du.used;
+  return res;
+}
+function readReactOf1(text) {
   text = readDropTasks(text);
   const lines = text.split('\n');
   let i = 0; while (i < lines.length && !lines[i].trim()) i++;
@@ -1006,6 +1022,7 @@ function talkParse(text, opts) {
         const m = c.lost ? { blocks: [], truncated: false } : mdParse(rx.text);
         it = { role: 'assistant', at: c.at, blocks: m.blocks, truncated: m.truncated };
         if (rx.react) it.react = rx.react;
+        if (rx.used) it.used = rx.used; // 전달 항목 중 이 답이 쓴 번호(R42). 표시가 없으면 칸도 없다
         if (!c.lost && rx.text && rx.text.length <= 200000) it.copy = rx.text; // 말풍선의 복사 단추가 쓰는 원래 글(마크다운)
         if (c.cut) it.cut = true;
         if (c.lost) it.lost = true;

@@ -303,10 +303,23 @@ def _later_text(projects, sid, after):
     return "\n".join(parts)
 
 
+USED_RE = re.compile(r"^<!--\s*maru-used:([r0-9,\s]{0,80})-->$")  # 겹치는 반복 없이(역추적이 선형)
+
+
+def _used_of(text):
+    """답 글의 마지막 비지 않은 줄이 쓰임 표시면 번호 집합, 아니면 None(ctxdelta.used_of 와 같은 규칙)."""
+    if not isinstance(text, str):
+        return None
+    ls = [l.strip() for l in text.rstrip().split("\n") if l.strip()]
+    m = USED_RE.match(ls[-1]) if ls else None
+    return set(re.findall(r"r\d{1,2}", m.group(1))) if m else None
+
+
 def count_relay(data, projects, want):
     """「마루가 전한 내용」 표지(talk.jsonl 의 kind:relay)에서 날짜마다 전달 수·종류·같은 세션 반복·쓰인 듯한 항목·「도움 안 됨」을 센다.
-    쓰임은 대리 지표다: 항목 글의 긴 낱말 3개 중 2개(하나뿐이면 1개)가 그 턴의 마루 글·도구 입력에 나오면 쓰인 것으로 본다."""
-    out = {d: {"turns": 0, "items": 0, "kind": {}, "repeat": 0, "used": 0, "unhelpful": 0} for d in want}
+    쓰임: 그 턴 답의 마지막 줄 쓰임 표시(<!-- maru-used: r1 -->, R42)가 있으면 그것을 따르고(judged 로 센다),
+    없으면 대리 지표로 본다: 항목 글의 긴 낱말 3개 중 2개(하나뿐이면 1개)가 그 턴의 마루 글·도구 입력에 나오면 쓰인 것."""
+    out = {d: {"turns": 0, "items": 0, "kind": {}, "repeat": 0, "used": 0, "judged": 0, "unhelpful": 0} for d in want}
     for f in glob.glob(os.path.join(data, "state", "app", "*.talk.jsonl")):
         sid = os.path.basename(f)[:-len(".talk.jsonl")]
         try:
@@ -315,17 +328,26 @@ def count_relay(data, projects, want):
             fh = open(f, "rb")
         except OSError:
             continue
-        seen, later = set(), None
+        seen, later, rows = set(), None, []
         with fh:
             for raw in fh:
-                if b'"relay"' not in raw or len(raw) > MAX_LINE:
+                if len(raw) > MAX_LINE or not (b'"relay"' in raw or b'"role":"user"' in raw or b'"role":"assistant"' in raw):
                     continue
                 try:
                     o = json.loads(raw)
                 except ValueError:
                     continue
-                if not isinstance(o, dict) or o.get("role") != "mark" or o.get("kind") != "relay":
+                if isinstance(o, dict):
+                    rows.append(o)
+        for i, o in enumerate(rows):
+                if o.get("role") != "mark" or o.get("kind") != "relay":
                     continue
+                marked = None  # 그 턴(다음 사용자 글 전까지) 마지막 답의 쓰임 표시
+                for q in rows[i + 1:]:
+                    if q.get("role") == "user" and (not isinstance(q.get("at"), (int, float)) or q["at"] > (o.get("at") or 0) + 1):
+                        break
+                    if q.get("role") == "assistant":
+                        marked = _used_of(q.get("text"))  # 그 턴의 마지막 답만 본다(ctxdelta.relay_feedback·화면과 같다)
                 at = o.get("at")
                 try:
                     d = datetime.datetime.fromtimestamp(float(at)).date().isoformat()
@@ -351,6 +373,10 @@ def count_relay(data, projects, want):
                     if t in seen:
                         r["repeat"] += 1
                     seen.add(t)
+                    if marked is not None and x.get("r"):
+                        r["judged"] += 1
+                        r["used"] += 1 if x.get("r") in marked else 0
+                        continue
                     ws = _item_words(x)
                     if ws and sum(1 for w in ws if w in txt) >= min(2, len(ws)):
                         r["used"] += 1
@@ -447,7 +473,7 @@ def cmd_collect(args):
         rl = relay.get(d)
         if rl and (rl["turns"] or rl["unhelpful"]):
             rows[-1].update({"relay_turns": rl["turns"], "relay_items": rl["items"], "relay_kind": rl["kind"],
-                             "relay_repeat": rl["repeat"], "relay_used": rl["used"], "relay_unhelpful": rl["unhelpful"]})
+                             "relay_repeat": rl["repeat"], "relay_used": rl["used"], "relay_judged": rl["judged"], "relay_unhelpful": rl["unhelpful"]})
     write_rows(path, rows)
     print("metrics: %d일 기록 (%s ~ %s)" % (len(want), min(want), max(want)))
     return 0
@@ -463,13 +489,13 @@ def cmd_relay(args):
         opt[args[i]] = args[i + 1]; i += 2
     if not all(opt.values()):
         sys.stderr.write(__doc__); return 2
-    tot = {"days": 0, "relay_turns": 0, "relay_items": 0, "relay_repeat": 0, "relay_used": 0, "relay_unhelpful": 0, "kind": {}}
+    tot = {"days": 0, "relay_turns": 0, "relay_items": 0, "relay_repeat": 0, "relay_used": 0, "relay_judged": 0, "relay_unhelpful": 0, "kind": {}}
     for r in read_rows(os.path.join(opt["--data"], "state", "metrics.jsonl")):
         if not (opt["--from"] <= r["d"] <= opt["--to"]):
             continue
         tot["days"] += 1
         num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else 0
-        for k in ("relay_turns", "relay_items", "relay_repeat", "relay_used", "relay_unhelpful"):
+        for k in ("relay_turns", "relay_items", "relay_repeat", "relay_used", "relay_judged", "relay_unhelpful"):
             tot[k] += num(r.get(k))
         kd = r.get("relay_kind")
         for k, n in (kd.items() if isinstance(kd, dict) else ()):
@@ -477,6 +503,7 @@ def cmd_relay(args):
     n = tot["relay_items"]
     pct = lambda x: round(100 * x / n, 1) if n else None
     tot["used_pct"] = pct(tot["relay_used"])
+    tot["judged_pct"] = pct(tot["relay_judged"])  # 답한 세션이 직접 쓰임을 표시한 항목의 비율(나머지는 대리 지표)
     tot["repeat_pct"] = pct(tot["relay_repeat"])
     tot["candidate_pct"] = pct(tot["kind"].get("candidate", 0))
     print(json.dumps(dict(tot, **{"from": opt["--from"], "to": opt["--to"]}), ensure_ascii=False, sort_keys=True))

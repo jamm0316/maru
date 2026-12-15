@@ -297,6 +297,10 @@ t('읽기 화면은 일 목록 표지 줄을 그리지 않는다(R30)', () => {
   const t1 = '끝났어요.\n\n<!-- maru-tasks: [{"task":"a","state":"done"}] -->';
   assert.strictEqual(L.readReactOf(t1).text, '끝났어요.');
   assert.deepStrictEqual(L.readReactOf('<!-- maru-react: 👍 -->\n끝\n<!-- maru-tasks: [] -->'), { text: '끝', react: '👍' });
+  assert.deepStrictEqual(L.readReactOf('<!-- maru-react: 👍 -->\n끝\n<!-- maru-used: r1, r3,r1 -->'), { text: '끝', react: '👍', used: ['r1', 'r3'] }); // 쓰임 표시(R49): 그리지 않고 번호만
+  assert.deepStrictEqual(L.readReactOf('끝\n<!-- maru-used: -->'), { text: '끝', react: '', used: [] });
+  { const t0 = Date.now(); L.readReactOf('끝\n<!-- maru-used: ' + 'r1  '.repeat(40) + 'x'); assert.ok(Date.now() - t0 < 200, '끝이 안 맞는 긴 표시 줄도 바로 끝난다(역추적)'); }
+  assert.strictEqual(L.readReactOf('`<!-- maru-used: r1 -->` 예시\n끝').used, undefined, '마지막 줄이 아닌 쓰임 표시는 그대로');
   const quoted = '예시:\n```\n<!-- maru-tasks: [] -->\n```\n끝';
   assert.strictEqual(L.readReactOf(quoted).text, quoted, '마지막 줄이 아닌 표지(코드 블록 속 예시)는 그대로');
   assert.strictEqual(L.readReactOf('maru-tasks 라는 말').text, 'maru-tasks 라는 말');
