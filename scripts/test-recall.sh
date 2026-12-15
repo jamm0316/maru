@@ -186,6 +186,10 @@ hv = _rc.search(mw_docs, "응 해볼까", "", None, [], _td, fs, dict(_rc.HYB), 
 check("하이브리드: 짧은 글에 ctx 가 붙으면 유사도만으로는 넣지 않음", hv == [] or all(not x.get("pass") for x in hv), [x["doc"]["file"] for x in hv])
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "mem-when.py"), "revise", cm, os.path.join(T, "없음")], capture_output=True, text=True)
 check("revise: 기록이 없으면 아무것도 안 하고 0", r.returncode == 0 and "0개" in r.stdout, r.stdout + r.stderr)
+mq = "배포 체크리스트 먼저 볼까 배포 체크리스트 순서"
+hm = _rc.search(mw_docs, mq, "", None, [], _td)
+check("기계 글: 서브에이전트 보고·작업 알림·다른 세션 전달문은 검색하지 않음", all(_rc.search(mw_docs, pre + mq, "", None, [], _td) == [] for pre in ('<agent-message from="a1">\n', "<task-notification>\n", "<cross-session-message from-session=\"s\">\n", "[Cross-session idle notice] ", " <coordinator-relay>\n")))
+check("기계 글: 붙여 넣은 글·그림 표지·보통 글은 그대로 검색", _rc.is_machine("<pasted_content id=\"1\">x") is False and _rc.is_machine("[Image #3] 이거 봐") is False and _rc.is_machine("agent-message 가 뭐야") is False and [x["doc"]["file"] for x in _rc.search(mw_docs, "<pasted_content>" + mq, "", None, [], _td)] == [x["doc"]["file"] for x in hm])
 print()
 print("통과 %d / %d" % (n - fails, n))
 sys.exit(1 if fails else 0)

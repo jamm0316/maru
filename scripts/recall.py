@@ -74,6 +74,15 @@ def is_ack(text):
     return len(t) <= 2 or bool(ACK_RE.match(t[:40]))
 
 
+MACHINE_RE = re.compile(r"^\s*(?:<(?:agent-message|cross-session-message|task-notification|coordinator-relay)\b|\[(?:Cross-session idle notice|Subagent hand-back|SYSTEM NOTIFICATION)\b)")
+
+
+def is_machine(text):
+    """사람이 쓴 글이 아니라 기계가 넣은 턴(서브에이전트 보고·작업 알림·다른 세션 전달문). 길어서 낱말이 많이 겹치지만 질문이 아니므로 검색하지 않는다(memory-search S14).
+    붙여 넣은 글(<pasted_content>)과 그림 표지([Image #n])는 사용자의 글이라 검색한다."""
+    return bool(MACHINE_RE.match((text or "")[:200]))
+
+
 TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9][a-z0-9_./:\-]*")
 SPLIT_RE = re.compile(r"[_./:\-]+")
 LINK_RE = re.compile(r"\[\[([^\[\]\n|#]{1,80})(?:[|#][^\]\n]*)?\]\]")
@@ -393,6 +402,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     sims 에 "fb:<질문 글 해시>" 키가 있으면 쓰임 표시의 질문 유사도로 쓴다.
     ctx 는 지금 하는 일(직전 답 끝부분·열린 프로젝트 이름)이다. 낮은 가중(CTX_W)으로 점수만 돕고 문턱의 「이번 글」 몫은 채우지 않는다."""
     hp = hp or HYB
+    if is_machine(prompt): return []
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
     ptoks = tokens((prev_prompt or "")[:QUERY_CHARS]) if prev_prompt else []
