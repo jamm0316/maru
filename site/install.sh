@@ -8,10 +8,10 @@
 # Maru is signed with a self-signed certificate and is not notarized. By running this you trust this repository.
 #
 # The four constants below are rewritten for each release by site/set-release.sh.
-VERSION="1.7.2"
-DMG_NAME="Maru-1.7.2-arm64.dmg"
-DMG_URL="https://github.com/jamm0316/maru/releases/download/v1.7.2/Maru-1.7.2-arm64.dmg"
-DMG_SHA256="fc2df2cc2343e8897af487343e0771be24b44250a9c9c534cc2b071c63c1a776"
+VERSION="1.7.3"
+DMG_NAME="Maru-1.7.3-arm64.dmg"
+DMG_URL="https://github.com/jamm0316/maru/releases/download/v1.7.3/Maru-1.7.3-arm64.dmg"
+DMG_SHA256="9eec1395aaf822f5e58f5f00b01f42adfe6e8b3820b50d73f67d24487c426be2"
 
 # Test-only environment overrides (not for normal use):
 #   MARU_INSTALL_DIR, MARU_DMG_URL, MARU_DMG_SHA256, MARU_NO_OPEN=1, MARU_YES=1,
