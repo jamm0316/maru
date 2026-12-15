@@ -68,6 +68,24 @@ check "처리 기록이 남음" sh -c 'grep -q "^reject	" "$1" && grep -q "^acce
 cand accept 000000000000; check "없는 id 는 exit 3" [ $? = 3 ]
 cand frob; check "잘못된 명령은 exit 2" [ $? = 2 ]
 
+echo "== 완료·합침·목록 밖 프로젝트"
+mkdir -p "$DATA/projects/t/gamma" "$DATA/projects/t/delta"
+printf 't|alpha|알파\nt|beta|베타\nt|gamma|감마\nt|delta|델타\n' > "$DATA/projects.txt"
+mkdoc "$DATA/projects/t/gamma/design.md" '- D-1 (2026-12-01): 감마 처음'
+mkdoc "$DATA/projects/t/delta/design.md" '- D-1 (2026-12-01): 델타 처음'
+printf '{"t/gamma":{"status":"done"},"t/delta":{"status":"open","mergedInto":"t/alpha"}}' > "$DATA/project-state.json"
+printf '%s\n' 't/gamma|감마 예약은 사용자가 고칠 수 있다|예약 대화에서 나옴|ask' 't/delta|델타 결정은 알파로 간다|합침 시험|ask' 't/nope|없는 프로젝트의 결정 문장|시험|ask' 't/gamma|감마 자동 후보 문장|시험|auto' >> "$Q"
+out=$(cand list)
+check "완료 프로젝트의 자동 후보는 적지 않고 묻는 쪽으로" js 'any("감마 자동" in x["text"] for x in o["ask"])' "$out"
+cand accept "$(id_of "감마 예약")" 2>"$T/err"; check "완료 프로젝트 후보도 「결정으로 적기」로 적힘(exit 0)" [ $? = 0 ]
+check "완료 프로젝트 문서에 D-2 로 적힘" grep -q "D-2 (.*): 감마 예약은 사용자가 고칠 수 있다" "$DATA/projects/t/gamma/design.md"
+cand accept "$(id_of "델타 결정")" 2>"$T/err"; check "합쳐진 프로젝트 후보는 exit 0" [ $? = 0 ]
+check "합쳐진 프로젝트 후보는 대표 프로젝트에 적힘" sh -c 'grep -q "델타 결정은 알파로 간다" "$1" && ! grep -q "델타 결정은" "$2"' _ "$DATA/projects/t/alpha/design.md" "$DATA/projects/t/delta/design.md"
+cand accept "$(id_of "없는 프로젝트")" 2>"$T/err"; rc=$?
+check "목록에 없는 프로젝트 후보는 exit 5" [ $rc = 5 ]
+check "까닭이 표준오류 마지막 줄(「잠시 뒤」 아님)" sh -c 'tail -1 "$1" | grep -q "프로젝트 목록에 없음: t/nope" && ! grep -q "잠시 뒤" "$1"' _ "$T/err"
+check "거부된 후보는 대기열에 남음" grep -q "없는 프로젝트의 결정 문장" "$Q"
+
 echo "== 처리한 줄은 회고가 다시 못 올림"
 STG=$T/decisions.txt; printf '%s\n' 't/alpha,t/beta|두 프로젝트의 배포 창구를 하나로 합친다|배포 정리 대화에서 나옴. 적으면 두 프로젝트가 같은 창구로 배포한다|auto' 't/beta|베타 알림 문구는 존댓말로 쓴다|베타 알림 화면 작업에서 정함. 적으면 새 문구가 모두 존댓말이 된다|auto' 't/alpha|새 후보 하나|시험 대화에서 나옴|ask' 't/alpha|맥락 칸에 세로줄|이 | 있다|ask' 't/alpha|끝 칸이 틀림|맥락|maybe' > "$STG"
 ( export MARU_DATA=$DATA STATE=$DATA/state; MARU_LIB_SOFT=1 . "$REPO/scripts/lib.sh" >/dev/null 2>&1; log() { :; }; apply_decision_candidates "$STG" )

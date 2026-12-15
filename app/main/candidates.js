@@ -52,7 +52,8 @@ ipcMain.handle('inbox:candidate', async (e, act, id) => {
     await refresh();
     if (r && r.code === 0) return { ok: true };
     if (r && r.code === 3) return { ok: true, gone: true };
-    return { ok: false, reason: 'cand-fail', detail: r ? clean(String(r.stderr || '').split('\n').filter(Boolean).pop() || '', 200) : '' }; // 표준오류의 마지막 한 줄(Traceback 머리 대신)
+    // 5 = 다시 눌러도 같은 거부(완료·목록에 없는 프로젝트 등): 「잠시 뒤 다시」라고 하지 않고 까닭만 보인다. 그 밖(4 잠금·1 오류)은 다시 눌러 볼 수 있다
+    return { ok: false, reason: r && r.code === 5 ? 'cand-reject' : 'cand-fail', detail: r ? clean(String(r.stderr || '').split('\n').filter(Boolean).pop() || '', 200) : '' }; // 표준오류의 마지막 한 줄(Traceback 머리 대신)
   } finally { busy = false; }
 });
 

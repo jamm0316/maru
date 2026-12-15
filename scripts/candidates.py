@@ -11,7 +11,8 @@
       MARU_DATA=<data> candidates.py accept <id>     → 그 줄을 maru decide 로 적고 대기열에서 뺀다
       MARU_DATA=<data> candidates.py reject <id>     → 대기열에서 뺀다(같은 줄은 회고가 다시 올리지 못한다)
       MARU_DATA=<data> candidates.py undo <id>       → 마루가 적은 결정 줄을 설계 문서에서 뺀다(자동 기록의 id)
-종료 코드: 0 성공 / 1 실패(결정 기록 거부 등, 표준오류 한 줄) / 2 사용법 / 3 그 id 가 없음.
+종료 코드: 0 성공 / 1 실패(표준오류 한 줄) / 2 사용법 / 3 그 id 가 없음 / 4 잠금(잠시 뒤 다시) / 5 accept 가 거부됨(다시 눌러도 같다, 까닭 한 줄).
+accept 는 사용자가 직접 누른 것이므로 완료된 프로젝트에도 적고, 합쳐진 프로젝트는 대표 프로젝트에 적는다.
 처리한 줄은 data/state/decision-candidates-done.txt 에 `accept|reject|auto|decided<TAB>줄` 로 남긴다(200줄까지).
 """
 import json, os, re, stat, sys, tempfile, time
@@ -81,6 +82,8 @@ def decided(data, keys, text):
     import ctxdelta
     probe = norm(text)[:60]
     if len(probe) < 8: return False
+    try: keys = list(dict.fromkeys(list(keys) + resolve_keys(data, keys)[0]))   # 합쳐진 키는 대표 문서도 본다
+    except Exception: pass
     for k in keys:
         try: lines = ctxdelta.decisions(data, k)
         except Exception: continue
@@ -124,19 +127,47 @@ def read_auto(state):
         return []
 
 
-def _decide(data, keys, text):
-    """maru decide 와 같은 경로로 적는다. 성공하면 {키: D 번호}, 아니면 None(표준오류는 그대로)."""
+def resolve_keys(data, keys):
+    """후보의 키를 지금 적을 수 있는 키로 바꾼다. 다른 프로젝트에 합쳐진 키는 합친 대상(대표 키)으로, 목록에 없는 키는 뺀다.
+    (바꾼 키 목록, 뺀 키 목록). 순서는 지키고 중복은 없앤다."""
+    import designdoc
+    from textclean import load_state, project_root
+    state = load_state(os.path.join(data, "project-state.json"))
+    reg = {k for k, _ti, _op in designdoc.registry(data)}
+    out, dropped = [], []
+    for k in keys:
+        r = project_root(state, k)
+        r = r if r in reg else k
+        if r not in reg: dropped.append(k); continue
+        if r not in out: out.append(r)
+    return out, dropped
+
+
+def _decide(data, keys, text, user=False):
+    """maru decide 와 같은 경로로 적는다. 성공하면 {키: D 번호}, 잠금이면 "busy", 쓰기 실패면 "retry", 거부면 None(까닭은 표준오류 한 줄).
+    합쳐진 프로젝트는 대표 프로젝트에 적는다. user=True(사용자가 「결정으로 적기」를 누름)이면 완료된 프로젝트에도 적고, 목록에 없는 키는 빼고 적는다."""
     import contextlib, io, designdoc
     designdoc.LANG = "en" if os.environ.get("MARU_LANG") == "en" else "ko"
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        rc = designdoc.cmd_decide(data, [",".join(keys)], stdin=text.encode("utf-8"))
+    en = designdoc.LANG == "en"
+    rkeys, dropped = resolve_keys(data, keys)
+    if not rkeys or (dropped and not user):
+        sys.stderr.write(("No project to record this in (not in the project list: %s). Use Reject to clear it.\n" if en else
+                          "적을 프로젝트가 없습니다(프로젝트 목록에 없음: %s). 「거절」로 치울 수 있어요.\n") % ", ".join(dropped or keys)[:120])
+        return None
+    buf, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+        rc = designdoc.cmd_decide(data, [",".join(rkeys)], stdin=text.encode("utf-8"), allow_closed=user)
     if rc == 4: return "busy"   # 다른 결정 기록이 잠금을 잡고 있다: 거부가 아니다
-    if rc != 0: return None
+    if rc != 0:
+        # 첫 줄이 까닭이다. 뒤따르는 「아무 문서도 바꾸지 않았다」·「maru decide …」 안내는 앱 사용자에게 쓸모가 없다
+        why = next((l for l in err.getvalue().split("\n") if l.strip()), "")
+        sys.stderr.write(why + "\n")
+        # 쓰기 실패(모두 되돌림)는 다시 누르면 될 수 있다: 거부와 나눈다
+        return "retry" if why.startswith(("쓰기 실패", "write failed")) else None
     d = {}
     for l in buf.getvalue().split("\n"):
         m = re.match(r"^(\S+) D-(\d+)$", l.strip())
-        if m and m.group(1) in keys: d[m.group(1)] = int(m.group(2))
+        if m and m.group(1) in rkeys: d[m.group(1)] = int(m.group(2))
     return d
 
 
@@ -177,7 +208,7 @@ def _auto_record(data, items, state, path):
         n += 1
         d = _decide(data, keys, text)
         q = _read(path)
-        if d == "busy": rest.append(it); continue   # 다음 갱신에 다시
+        if d in ("busy", "retry"): rest.append(it); continue   # 다음 갱신에 다시
         if d is None:   # 자동으로 못 적었다: 사람에게 묻는다
             nl = ",".join(keys) + "|" + text + "|" + ctx.replace("|", " ") + "|ask"
             _write(path, [nl if l == line else l for l in q])
@@ -249,7 +280,13 @@ def main(argv):
     hit = [x for x in items if x[0] == argv[2]]
     if not hit: return 3
     cid, line, keys, text = hit[0][:4]
-    if cmd == "accept" and _decide(data, keys, text) is None: return 1
+    if cmd == "accept":
+        d = _decide(data, keys, text, user=True)
+        if d == "busy":
+            sys.stderr.write("Another decision is being recorded. Try again in a moment.\n" if os.environ.get("MARU_LANG") == "en" else "다른 결정을 적는 중입니다. 잠시 뒤 다시 눌러 주세요.\n")
+            return 4
+        if d == "retry": return 1
+        if d is None: return 5
     state = os.path.join(data, "state")
     path = os.path.join(state, QUEUE)
     try:
