@@ -98,7 +98,7 @@ INSTRUCTIONS = (
     "(the background shell id or the agent id). Use a new surface id for each batch of jobs (for example bg-build), not main. "
     "A child session has no task id: set task to ws-<short name> and patch that item yourself when its report comes.\n"
     "- Then end the turn with one short sentence in the user's language: what runs, and that they can keep talking.\n"
-    "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed) by itself. "
+    "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed, stopped) by itself. "
     "Read the result, add a short note with surface_patch if it helps, and answer with the outcome in one or two sentences.\n"
     "- Keep in the foreground what finishes in a few seconds, and what you need before you can answer at all.\n"
     "- Answer new user messages while jobs run. Do not start a second copy of a job that is still running."
