@@ -1139,7 +1139,7 @@
       const cls = a.state === 'risk' ? 'risk' : a.state === 'ok' ? '' : 'bad';
       meta.append(el('span', cls, T(inboxStateKey(a.state))));
       if (a.builtin) meta.append(el('span', 'risk', T('inbox.builtin')));
-    } else if (a.kind === 'widget') meta.append(el('span', a.state === 'ok' ? '' : 'bad', T(inboxStateKey(a.state)))); else if (a.kind === 'skill' && a.name !== a.slug) meta.append(el('span', '', a.slug));
+    } else if (a.kind === 'widget') meta.append(el('span', a.state === 'ok' ? '' : 'bad', T(inboxStateKey(a.state)))); else if (a.kind === 'skill' && a.name !== a.slug) meta.append(el('span', '', a.slug)); else if (a.kind === 'decision' && a.keys) meta.append(el('span', '', a.keys)); // 결정 후보: 설명 줄은 쉬운 말 맥락, 프로젝트 키는 작게
     if (a.kind === 'skill' && a.revision) meta.append(el('span', '', T('inbox.revision'))); // 같은 이름의 스킬이 이미 설치돼 있고 내용이 다르다(같으면 main 이 올리지 않는다)
     row.append(meta);
     const acts = el('div', 'apv-acts');
@@ -1180,7 +1180,7 @@
       const row = el('div', 'brief' + (fresh ? ' fresh' : ''));
       const dot = el('span', 'dot' + (fresh ? '' : ' off')); dot.setAttribute('aria-hidden', 'true');
       const at = el('span', 'at', agoText(e.at)); at.title = e.at;
-      row.append(dot, at, el('span', '', T('ev.' + e.code, { n: e.n })));
+      row.append(dot, at, e.code === 'decision.auto' ? inboxDecBody(e) : el('span', '', T('ev.' + e.code, { n: e.n }))); // 마루가 적은 결정은 문장·맥락·「되돌리기」(renderer-done.js)
       if (fresh) row.setAttribute('aria-label', T('inbox.new') + ': ' + at.textContent + ' ' + T('ev.' + e.code, { n: e.n }));
       nb.append(row);
     }

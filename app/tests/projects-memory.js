@@ -719,7 +719,7 @@ t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·install-skill �
   assert.ok(I.t('ko', 'dlg.sqInstall.detail', { slug: 'x', n: 1, roster: 'R' }).includes('자동 검사에서 위험 신호가 발견되지 않았습니다(본문은 직접 확인하세요)'));
   assert.ok(/마루 폴더/.test(I.STR.ko['inbox.err.risky']) && /Maru folder/.test(I.STR.en['inbox.err.risky']));
   assert.ok(/내장 스쿼드와 같은 이름/.test(I.STR.ko['inbox.builtin']));
-  assert.ok(/inbox-seen\.json/.test(sec) && /L\.seenToStore\(S\.cache\.notifs, now\)/.test(sec)); // 3: 본 기준은 min(최근 알림, 지금)
+  assert.ok(/inbox-seen\.json/.test(sec) && /L\.seenToStore\(allNotifs\(\), now\)/.test(sec)); // 3: 본 기준은 min(최근 알림, 지금)
 });
 t('inbox: trashProposalDir 는 폴더를 휴지 폴더로 옮기고 링크·나쁜 slug·링크 휴지는 거부한다', () => {
   const base = fs.mkdtempSync(path.join(tmp, 'prop-t-')); const trash = path.join(tmp, 'trash-' + Date.now());
@@ -876,9 +876,22 @@ t('inbox: 정적 검사 — IPC 송신자 검사·고정 argv·slug 재검증·t
 t('inbox 결정 후보: 낡은 줄은 문구 없이 사라지고, 실패는 표준오류 마지막 줄만 보인다', () => {
   const cj = fs.readFileSync(path.join(__dirname, '..', 'main', 'candidates.js'), 'utf8');
   const sd = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-side.js'), 'utf8');
-  assert.ok(/if \(!list\.some\(\(x\) => x\.slug === id\)\) \{ await refresh\(\); return \{ ok: true, gone: true \}; \}/.test(cj));
+  assert.ok(/!list\.some\(\(x\) => x\.slug === id\)\) \{ await refresh\(\); return \{ ok: true, gone: true \}; \}/.test(cj));
   assert.ok(/r\.code === 3\) return \{ ok: true, gone: true \}/.test(cj) && /reason: 'cand-fail'/.test(cj) && !/reason: 'invalid', msg/.test(cj));
   assert.ok(/msg = res\.gone \? '' : okText\(res\)/.test(sd) && /'inbox\.err\.candFail'/.test(sd));
+});
+t('inbox 결정 후보: 중요한 것만 승인함, 마루가 적은 결정은 알림에 맥락·되돌리기와 함께(memory-loop R24)', () => {
+  const cj = fs.readFileSync(path.join(__dirname, '..', 'main', 'candidates.js'), 'utf8');
+  const ib = fs.readFileSync(path.join(__dirname, '..', 'main', 'inbox-setup.js'), 'utf8');
+  const sd = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-side.js'), 'utf8');
+  const dn = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-done.js'), 'utf8');
+  const pl = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
+  assert.ok(!/!Array\.isArray\(arr\)\) return/.test(cj) && /Array\.isArray\(arr\.ask\)/.test(cj) && /description: clean\(typeof x\.ctx === 'string'/.test(cj) && /code: 'decision\.auto'/.test(cj)); // 설명 줄은 키 목록이 아니라 쉬운 말 맥락
+  assert.ok(/\['accept', 'reject', 'undo'\]\.includes\(act\)/.test(cj) && /act === 'undo' \? !autos\.some/.test(cj)); // 되돌리기도 main 이 가진 알림 목록의 id 만
+  assert.ok(/\['accept', 'undo'\]\.includes\(act\) \? act : 'reject'/.test(pl));
+  assert.ok(/markUnseen\(f \? f\.notifs : allNotifs\(\)/.test(ib) && /seenToStore\(allNotifs\(\), now\)/.test(ib)); // 본 것 표시도 결정 알림을 함께 센다(배지가 남지 않게)
+  assert.ok(/e\.code === 'decision\.auto' \? inboxDecBody\(e\)/.test(sd) && /function inboxDecBody\(e\)/.test(dn) && /inboxCandidate\('undo', e\.id\)/.test(dn));
+  for (const k of ['ev.decision.auto', 'inbox.act.undo', 'inbox.ok.undo', 'inbox.dec.undone']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + ':' + k);
 });
 t('inbox: parseSquadCheck 는 existsBuiltin 을 그대로 싣고 형식을 요구한다', () => {
   assert.strictEqual(L.parseSquadCheck(sqCheck({ existsBuiltin: true }), 'team').existsBuiltin, true);

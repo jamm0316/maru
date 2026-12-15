@@ -55,10 +55,15 @@ const fakeInbox = () => {
   };
 };
 const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 'start'; // layout(화면 배치 캡처)와 start(새 시작 화면)는 승인 1건만 보인다
+// 알림 = 새벽 정리·회고 로그 + 마루가 적은 결정(되돌리기 단추, memory-loop R24). 결정 알림은 로그 알림의 개수 상한에 밀리지 않는다
+function allNotifs() {
+  let dn = []; try { dn = require('./candidates').notifs(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
+  return L.mergeBriefing([S.cache.notifs || [], dn], L.INBOX_NOTIF_MAX + dn.length);
+}
 function inboxView() {
   const f = INBOX_FAKE ? fakeInbox() : null;
   if (f && (TEST_UI === 'layout' || TEST_UI === 'start')) f.approvals = f.approvals.slice(0, 1);
-  const m = L.markUnseen(f ? f.notifs : S.cache.notifs, f ? f.seen : inboxSeen);
+  const m = L.markUnseen(f ? f.notifs : allNotifs(), f ? f.seen : inboxSeen);
   let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
   let dc = []; try { dc = require('./candidates').approvals(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
   return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen };
@@ -67,7 +72,7 @@ function inboxView() {
 ipcMain.handle('inbox:mark-seen', (e) => {
   if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
   const now = Date.now();
-  const at = L.seenToStore(S.cache.notifs, now); // min(가장 최근 알림 시각, 지금): 미래 시각이 기준으로 박히지 않게 한다
+  const at = L.seenToStore(allNotifs(), now); // min(가장 최근 알림 시각, 지금): 미래 시각이 기준으로 박히지 않게 한다
   if (INBOX_FAKE || !at || at <= inboxSeen) return { ok: true };
   if (PERSIST && !L.saveInboxSeen(inboxSeenFile(), at)) return { ok: false, reason: 'save' };
   inboxSeen = at;
