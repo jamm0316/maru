@@ -11,6 +11,7 @@ import time
 
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
 SESS_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
+TASK_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")  # steps 항목의 백그라운드 작업 id(live-surface.md R25)
 LINE_MAX = 65536
 FILE_MAX = 1048576
 PARTS_MAX = 40
@@ -46,7 +47,7 @@ TABLES_MAX = 12
 # patch 필드 이름별 글자 상한(앱에서 그 필드의 상한 중 가장 큰 값). 부품 종류를 서버가 모르므로 이름으로 본다
 PATCH_LIMITS = {
     "state": 8, "value": 200, "note": 120, "trend": 8, "label": 80, "max": 30, "title": 60, "desc": 160, "tag": 24,
-    "text": 300, "cond": 120, "why": 120, "low": 30, "high": 30, "icon": 8, "head": 30, "small": 120,
+    "text": 300, "cond": 120, "why": 120, "low": 30, "high": 30, "icon": 8, "head": 30, "small": 120, "task": 80,
 }
 CHECK_STATES = ("ok", "no", "skip")
 PATCH_FIELDS = {  # patch 가 바꾸는 필드(앱과 같다). table·chart 는 put 으로 통째 교체
@@ -63,7 +64,7 @@ PUT_DESC = (
     "then update with surface_patch at each step's start and end (batch changes into one call), "
     "and before the final answer settle every remaining step as ok, fail or skip. "
     "Parts are upserted by id (new ids go last). Kinds: "
-    "steps{title?,items:[{id,label,state,note?}]}, note{text}, stat{label,value,note?,trend?:up|down|flat|warn}, kv{label,value}, "
+    "steps{title?,items:[{id,label,state,note?,task?}]} (task: background task id, see the server instructions), note{text}, stat{label,value,note?,trend?:up|down|flat|warn}, kv{label,value}, "
     "bar{label,value,max}, card{title,desc?,tag?}, check{items:[{id,state:ok|no|skip,label,why?}]}, warn{text,cond?}, "
     "table{title?,head:[..],rows:[[..]],align?}, chart{kind:line|bars,title,unit?,points:[{label,value}]}, "
     "range{items:[{id,label,low,high,icon?}]}, strip{items:[{id,head,value,small?,icon?}]}; every part has id and t. "
@@ -80,10 +81,27 @@ PUT_DESC = (
 )
 PATCH_DESC = (
     "Change parts made with surface_put, several at once; each patch is {id, set}. "
-    "id is a part id or 'partid.itemid'. steps item: state/note/label; steps: title; note: text; "
+    "id is a part id or 'partid.itemid'. steps item: state/note/label/task; steps: title; note: text; "
     "stat: value/note/trend/label; kv: value/label; bar: value/max/label; card: title/desc/tag; warn: text/cond; "
     "check item: state/label/why; range item: label/low/high/icon; strip item: head/value/small/icon. "
     "table and chart cannot be patched: put the whole part again. One call per moment."
+)
+# 서버 지시문(initialize 의 instructions): Claude Code 가 시스템 프롬프트에 넣는다. 도구 설명과 달리 도구가 미뤄져도 보인다(live-surface.md R26)
+# @MX:ANCHOR [surf-mcp-bg] 백그라운드로 돌리고 대화를 이어 가는 규칙(모든 앱 세션)
+# @MX:SPEC docs/specs/live-surface.md
+INSTRUCTIONS = (
+    "Background work in the Maru app: the user must be able to keep talking while long work runs.\n"
+    "- Run a step that may take more than about 30 seconds (build, test, install, long search, a subagent's research) in the background: "
+    "a shell command with run_in_background, or a subagent with run_in_background. A lead session hands it to a child session (maru open / maru tell) as before. "
+    "Do not wait for it with sleep or polling.\n"
+    "- Right after starting it, show it with surface_put: a steps part, one item per job, state run, and task set to the id the tool result gave "
+    "(the background shell id or the agent id). Use a new surface id for each batch of jobs (for example bg-build), not main. "
+    "A child session has no task id: set task to ws-<short name> and patch that item yourself when its report comes.\n"
+    "- Then end the turn with one short sentence in the user's language: what runs, and that they can keep talking.\n"
+    "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed, stopped) by itself. "
+    "Read the result, add a short note with surface_patch if it helps, and answer with the outcome in one or two sentences.\n"
+    "- Keep in the foreground what finishes in a few seconds, and what you need before you can answer at all.\n"
+    "- Answer new user messages while jobs run. Do not start a second copy of a job that is still running."
 )
 TOOLS = [
     {
@@ -449,6 +467,8 @@ def check_args(name, a):
                         return err
                     if it.get("state", "wait") not in STATES:
                         return "item state must be one of " + "|".join(STATES)
+                    if "task" in it and not (isinstance(it["task"], str) and TASK_RE.match(it["task"])):
+                        return "item task must match [A-Za-z0-9_-]{1,80}"
             else:
                 err = check_text(p.get("text"), 300, True, "note text")
                 if err:
@@ -465,6 +485,8 @@ def check_args(name, a):
             return "bad patch id"
         if "state" in x["set"] and x["set"]["state"] not in STATES + CHECK_STATES:
             return "state must be one of " + "|".join(STATES) + " (check: ok|no|skip)"
+        if "task" in x["set"] and not (isinstance(x["set"]["task"], str) and (x["set"]["task"] == "" or TASK_RE.match(x["set"]["task"]))):
+            return "task must match [A-Za-z0-9_-]{1,80} (or be empty to remove it)"
         known = [f for f in x["set"] if f in PATCH_LIMITS]
         if not known:
             return "set has no known field (" + ", ".join(sorted(PATCH_LIMITS)) + ")"
@@ -585,6 +607,7 @@ def handle(msg):
             "protocolVersion": ver if isinstance(ver, str) else "2024-11-05",
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "maru", "version": "1"},
+            "instructions": INSTRUCTIONS,
         })
     elif method == "ping":
         reply(rid, {})

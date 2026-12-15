@@ -1148,11 +1148,13 @@ function surfTurnsOf(items) {
   return turns.slice(-SURF_TURNS_MAX);
 }
 function surfOut(ops, items) {
-  const out = [];
+  const out = []; const now = Date.now();
   for (const t of surfTurnsOf(items)) {
     let snap = L.surfBuild(ops, t.since, t.until);
     if (!snap.surfaces.length) continue;
-    if (t.done) snap = L.surfFreeze(snap);
+    const tasks = L.talkTaskStates(items.filter((x) => x && Number.isFinite(x.at) && x.at * 1000 >= t.since)); // 그 질문 뒤에 온 알림만(옛 실행의 같은 id 로 거짓 체크하지 않게)
+    snap = L.surfSettle(L.surfLate(snap, ops, t.until), tasks); // R25: 백그라운드 서피스는 뒤 턴의 patch·끝남 알림까지 받는다
+    if (t.done) snap = L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS);
     out.push({ at: t.at, snap });
   }
   return out;
@@ -1225,7 +1227,7 @@ async function readSurfOf(w, items) {
     const me = typeof process.getuid === 'function' ? process.getuid() : null;
     if (!ls.isFile() || ls.size > SURF_FILE_MAX || (me !== null && ls.uid !== me)) return [];
     const last = items[items.length - 1];
-    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0);
+    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000); // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
     const c = surfCache.get(w.id);
     if (c && c.sid === w.sessionId && c.mtime === ls.mtimeMs && c.size === ls.size && c.tkey === tkey) return c.out;
     let text = '';
