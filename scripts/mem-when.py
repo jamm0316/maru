@@ -20,6 +20,8 @@ BATCH = 15
 TYPE_ORDER = {"feedback": 0, "user": 1, "reference": 2, "project": 3}
 FB_DAYS = 90
 REVISE_MIN = 3
+RETRY_DAYS = 30   # fill 이 빈 목록을 받은(상황 없는) 기억은 이 날수 동안 다시 묻지 않는다
+TRIED = "mem-when-tried.json"
 
 
 def prompt_text(lang, part):
@@ -74,8 +76,10 @@ def write_when(path, items):
     for i in range(span[0], span[1]):
         k, _v = memmeta._key_of(plain[i])
         if k == "when":
-            if lines[i] == new: return False
-            lines[i] = new; at = i; break
+            j = i + 1
+            while j < span[1] and re.match(r"^\s{3,}-", plain[j]): j += 1   # 여러 줄 목록이던 옛 값은 함께 뺀다
+            if lines[i] == new and j == i + 1: return False
+            lines[i:j] = [new]; at = i; break
     if at is None:
         pos = span[1]
         for i in range(span[0], span[1]):
@@ -120,6 +124,13 @@ def main():
     if a.from_json:
         with open(a.from_json, encoding="utf-8") as f: given = json.load(f)
     jobs = []   # (파일, 프롬프트 조각)
+    tried_path = os.path.join(a.data, "state", TRIED) if a.data else ""
+    try:
+        with open(tried_path, encoding="utf-8") as f: tried = json.load(f)
+        if not isinstance(tried, dict): tried = {}
+    except (OSError, ValueError):
+        tried = {}
+    now = int(time.time())
     if a.mode == "fill":
         cands = []
         for n in memmeta._memfiles(a.mem):
@@ -127,6 +138,8 @@ def main():
             if os.path.islink(p) or not os.path.isfile(p) or n == "INDEX.txt": continue
             meta, txt = entry(a.mem, n)
             if meta["status"] == "deprecated" or meta["when"] or not meta["name"]: continue
+            t = tried.get(n)
+            if isinstance(t, (int, float)) and now - t < RETRY_DAYS * 86400: continue
             cands.append((TYPE_ORDER.get(meta["type"], 4), n, txt))
         cands.sort()
         jobs = [(n, txt) for _, n, txt in cands[:a.max]]
@@ -146,9 +159,16 @@ def main():
         res = given if given is not None else ask_model(prompt_text(a.lang, a.mode) + "\n\n" + "\n".join(t for _, t in chunk), a.model)
         for n, _ in chunk:
             items = clean(res.get(n)) if isinstance(res, dict) else []
-            if not items: continue
+            if not items:
+                if a.mode == "fill" and isinstance(res, dict) and n in res: tried[n] = now   # 모델이 「상황 없음」이라 답한 기억은 한동안 건너뛴다
+                continue
             if a.dry_run: print("%s\t%s" % (n, " | ".join(items))); continue
             if write_when(os.path.join(a.mem, n), items): done += 1
+    if tried_path and not a.dry_run and os.path.isdir(os.path.dirname(tried_path)):
+        tried = {k: v for k, v in tried.items() if isinstance(v, (int, float)) and now - v < RETRY_DAYS * 86400}
+        tmp = tried_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f: json.dump(tried, f)
+        os.replace(tmp, tried_path)
     print("쓰는 상황(%s): %d개 기억 고침, 후보 %d" % (a.mode, done, len(jobs)))
     return 0
 

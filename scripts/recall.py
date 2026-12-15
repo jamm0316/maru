@@ -231,7 +231,7 @@ def save_cache(path, mem, files):
 def sig(path):
     try:
         st = os.lstat(path)
-        return [st.st_mtime_ns, st.st_size] if stat.S_ISREG(st.st_mode) else None
+        return [st.st_mtime_ns, st.st_size, st.st_ctime_ns] if stat.S_ISREG(st.st_mode) else None   # ctime: 수정 시각을 되돌린 고침(mem-when)도 다시 읽는다
     except OSError:
         return None
 
@@ -410,6 +410,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}
     if sims and is_ack(prompt): sims = None   # 맞장구는 의미 검색을 쓰지 않는다(BM25 문턱만)
+    if sims and ctx and nc < SHORT_HI and not cur_rare: hp = dict(hp, vpass=1.01)   # 짧은 글의 의미 질의에는 ctx 가 붙었다: 유사도만으로는 넣지 않는다(S10)
     if not cur_rare and not sims: return []
     if ONLY_RARE: q = {t: w for t, w in q.items() if t in rare}   # 흔한 낱말은 점수에 넣지 않는다(조사·접속어가 점수를 쌓는 것을 막는다)
     qtoks = frozenset(t for t, _ in ctoks)   # 답한 세션의 쓰임 표시는 지금 글과 비슷한 질문일 때만 감점한다

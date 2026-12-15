@@ -342,7 +342,7 @@ def last_reply(lines):
         try: d = json.loads(l)
         except ValueError: continue
         c = d.get("message", {}).get("content") if isinstance(d, dict) else None
-        t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text") if isinstance(c, list) else ""
+        t = c if isinstance(c, str) else " ".join(x["text"] for x in c if isinstance(x, dict) and x.get("type") == "text" and isinstance(x.get("text"), str)) if isinstance(c, list) else ""
         if t.strip(): return strip_bad(t.strip())[-4000:]
     return ""
 
