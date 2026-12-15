@@ -1,6 +1,6 @@
 // All page strings. Keys are referenced from index.html via data-i18n.
 // Set the two links below when the download and the repository are public.
-window.MARU_LINKS = { download: "https://github.com/jamm0316/maru/releases/latest/download/Maru-1.7.3-arm64.dmg", github: "https://github.com/jamm0316/maru" };
+window.MARU_LINKS = { download: "https://github.com/jamm0316/maru/releases/latest/download/Maru-1.8.0-arm64.dmg", github: "https://github.com/jamm0316/maru" };
 
 window.MARU_COPY = {
   en: {
@@ -113,7 +113,7 @@ window.MARU_COPY = {
     "faq.q5": "Can I see and change what it remembers?",
     "faq.a5": "Yes. Read it in the app's memory view, and fix what is wrong by telling Maru. You can see what changed and undo it. The files are plain Markdown.",
     "faq.q9": "How is this different from RAG?",
-    "faq.a9": "RAG usually means you collect documents and search them. With Maru you don't choose what goes in. When a session ends, it picks what to keep from the conversation; overnight it merges and moves aside what hasn't been used. It finds memories by keyword search; it does not yet search by meaning.",
+    "faq.a9": "RAG usually means you collect documents and search them. With Maru you don't choose what goes in. When a session ends, it picks what to keep from the conversation; overnight it merges and moves aside what hasn't been used. It finds memories by keyword search, weighs what you are working on, and keeps the rules you use most loaded from the start.",
     "faq.q6": "What if it proposes something I do not want?",
     "faq.a6": "Dismiss it. Nothing is installed unless you approve.",
     "faq.q7": "Does Maru start agents on its own?",
@@ -236,7 +236,7 @@ window.MARU_COPY = {
     "faq.q5": "기억한 내용을 보고 고칠 수 있나요?",
     "faq.a5": "네. 앱 안의 기억 보기 화면에서 읽고, 틀린 것은 말로 고칩니다. 바뀐 이력을 보고 되돌릴 수 있습니다. 파일은 일반 Markdown입니다.",
     "faq.q9": "RAG와 무엇이 다른가요?",
-    "faq.a9": "RAG는 보통 사람이 문서를 모아 넣고 그 안에서 찾습니다. 마루는 넣을 것을 사람이 고르지 않습니다. 세션이 끝나면 대화에서 남길 것을 고르고, 밤사이 합치고 오래 안 쓰인 것을 뒤로 뺍니다. 꺼낼 때는 키워드 검색을 쓰고, 뜻이 비슷한 말을 찾는 의미 검색은 아직 없습니다.",
+    "faq.a9": "RAG는 보통 사람이 문서를 모아 넣고 그 안에서 찾습니다. 마루는 넣을 것을 사람이 고르지 않습니다. 세션이 끝나면 대화에서 남길 것을 고르고, 밤사이 합치고 오래 안 쓰인 것을 뒤로 뺍니다. 꺼낼 때는 키워드 검색에 지금 하는 일을 함께 보고, 자주 쓰는 규칙은 처음부터 실어 둡니다.",
     "faq.q6": "원하지 않는 제안을 하면요?",
     "faq.a6": "닫으면 됩니다. 승인하지 않은 것은 설치되지 않습니다.",
     "faq.q7": "마루가 알아서 에이전트를 실행하나요?",
