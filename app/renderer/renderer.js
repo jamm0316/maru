@@ -403,12 +403,12 @@
         cb.addEventListener('change', async () => {
           cb.disabled = true; const want = cb.checked;
           const kind = r.toggle.kind;
-          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'anychild' ? window.maru.setAnyChild(want) : kind === 'autowake' ? window.maru.setKidAuto('autoWake', want) : kind === 'autodone' ? window.maru.setKidAuto('autoDone', want) : kind === 'wspv' ? window.maru.setWsPreview(want) : kind === 'sched' ? window.maru.setSchedulesPaused(want) : kind === 'embed' ? window.maru.setEmbed(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
+          try { await (kind === 'resume' ? window.maru.setResume(want) : kind === 'autochild' ? window.maru.setAutoChild(want) : kind === 'anychild' ? window.maru.setAnyChild(want) : kind === 'autowake' ? window.maru.setKidAuto('autoWake', want) : kind === 'autodone' ? window.maru.setKidAuto('autoDone', want) : kind === 'wspv' ? window.maru.setWsPreview(want) : kind === 'sched' ? window.maru.setSchedulesPaused(want) : window.maru.setCalendar(want)); } catch (e) { /* 다시 읽기에서 반영 */ }
           if (kind === 'sched') syncSched();
-          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'anychild' && kind !== 'autowake' && kind !== 'autodone' && kind !== 'wspv' && kind !== 'sched' && kind !== 'embed') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
+          if (kind !== 'resume' && kind !== 'autochild' && kind !== 'anychild' && kind !== 'autowake' && kind !== 'autodone' && kind !== 'wspv' && kind !== 'sched') { if (!want) forgetDayEvents(); refreshCal(); if (detailOpen && detailMode === 'day') fetchDay(false); } // 끄는 즉시 펼친 일정 제목과 받아 둔 상세를 잊고, 끄면 일정 제목·점이 5초 폴링을 기다리지 않고 바로 사라진다
           setLoading = false; loadSettings(false);
         });
-        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'anychild' ? 'anychild.toggle' : r.toggle.kind === 'autowake' ? 'autowake.toggle' : r.toggle.kind === 'autodone' ? 'autodone.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : r.toggle.kind === 'sched' ? 'sched.toggle' : r.toggle.kind === 'embed' ? 'embed.toggle' : 'cal.toggle'))); right.append(lab);
+        lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'anychild' ? 'anychild.toggle' : r.toggle.kind === 'autowake' ? 'autowake.toggle' : r.toggle.kind === 'autodone' ? 'autodone.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : r.toggle.kind === 'sched' ? 'sched.toggle' : 'cal.toggle'))); right.append(lab);
       }
       if (r.action) {
         const b = el('button', 'btn', T('act.' + r.action)); b.type = 'button'; b.dataset.k = r.id; b.disabled = setLoading;
@@ -428,7 +428,6 @@
     } else if (PANES[r.action]) {
       try { await window.maru.openPane(PANES[r.action]); } catch (e) { /* 무시 */ }
     } else if (r.action === 'install') installFlow();
-    else if (r.action === 'embedInstall') { embedRetry(); loadSettings(false); }
   }
   async function installFlow() {
     await installDialogs((t) => { rowNotes.hooks = t; renderSettings(); });
@@ -1152,39 +1151,6 @@
   $('mem-toast').addEventListener('mouseenter', () => { memToastHover = true; clearTimeout(memToastT); memToastT = 0; });
   $('mem-toast').addEventListener('mouseleave', () => { memToastHover = false; if (!$('mem-toast').hidden) memToastArm(Lib.MEM_TOAST_MS); });
   $('mem-toast-x').addEventListener('click', memToastHide);
-  // ---- 의미 검색 모델 카드: 앱이 모델을 받는 동안·마친 때·실패했을 때 한 번 보인다. 무엇을 보일지는 main 이 정한다(card: running | done | failed | null) ----
-  let embedCardT = 0; let embedShown = null;
-  function embedCardPlace() {
-    const rd = $('read'); const host = rd && !rd.hidden ? rd : document.querySelector('.term-wrap'); if (!host) return;
-    const r = host.getBoundingClientRect(); const c = $('embed-card');
-    c.style.left = Math.round(r.left + r.width / 2) + 'px'; c.style.top = Math.round(r.bottom - 64) + 'px'; c.style.maxWidth = Math.max(240, Math.round(r.width - 32)) + 'px';
-  }
-  function embedCardHide(act) {
-    clearTimeout(embedCardT); embedCardT = 0; $('embed-card').hidden = true;
-    if (act) window.maru.embedCard(act).catch(() => {});
-    embedShown = null;
-  }
-  function embedCardRender(st) {
-    const card = st && ['running', 'done', 'failed'].includes(st.card) ? st.card : null;
-    if (!card) { if (embedShown) embedCardHide(null); return; }
-    if (card === embedShown) return;
-    embedShown = card; clearTimeout(embedCardT); embedCardT = 0;
-    $('embed-card-t').textContent = T('embed.card.' + card);
-    $('embed-card-dot').className = 'mem-toast-dot embed-dot t-' + card;
-    $('embed-card-go').hidden = card !== 'failed';
-    $('embed-card').hidden = false; embedCardPlace();
-    if (card === 'done') embedCardT = setTimeout(() => embedCardHide('done'), Number.isFinite(st.ms) && st.ms > 0 ? st.ms : 6000);
-  }
-  async function embedRetry() {
-    embedCardRender({ card: 'running' });
-    let r = null; try { r = await window.maru.installEmbed(); } catch (e) { r = null; }
-    if (!r || !r.ok) { try { embedCardRender(await window.maru.getEmbed()); } catch (e) { /* 무시 */ } }
-  }
-  $('embed-card-go').addEventListener('click', embedRetry);
-  $('embed-card-x').addEventListener('click', () => embedCardHide(embedShown === 'done' ? 'done' : 'dismiss'));
-  window.maru.onEmbedState((st) => { embedCardRender(st); if (setRows && !$('dlg-settings').hidden) loadSettings(false); }); // 설정 창이 열려 있으면 줄도 다시 읽는다
-  window.addEventListener('resize', () => { if (!$('embed-card').hidden) embedCardPlace(); });
-  window.maru.getEmbed().then(embedCardRender).catch(() => {});
   $('mem-toast-go').addEventListener('click', () => {
     const upd = memUpdOn; const v = Lib.memToastView(upd ? memUpdItems() : memToastItems, lang); memToastHide(); if (!v && !upd) return; // 회고 완료 알림도 고친 기억을 알면 그 기억을 연다
     const p = detailOpen && detailMode === 'memory' ? memView.show('list') : openMemory('list');

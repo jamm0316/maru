@@ -17,13 +17,7 @@ def home(data):
     return os.path.join(data, "embed") if data else ""
 
 
-def off(data):
-    """설정의 「의미로 찾기」를 끈 표지(앱이 data/state/embed-off 로 둔다)."""
-    return bool(data) and os.path.exists(os.path.join(data, "state", "embed-off"))
-
-
 def installed(data):
-    if off(data): return False
     h = home(data)
     return bool(h) and os.path.isfile(os.path.join(h, "model", "manifest.json")) and os.path.isfile(os.path.join(h, "venv", "bin", "python"))
 
