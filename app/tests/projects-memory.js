@@ -869,9 +869,16 @@ t('inbox: 정적 검사 — IPC 송신자 검사·고정 argv·slug 재검증·t
   assert.ok(/body\.mod \.kbd\{display:inline-block\}/.test(css) && /\.kbd\{display:none;/.test(css)); // ⌘ 힌트는 ⌘ 를 누르는 동안만
   assert.ok(/classList\.toggle\('mod', on\)/.test(rd) && /'blur', \(\) => setMod\(false\)/.test(rd));
   assert.ok(/id="inbox-badge"/.test(html) && !/id="briefing"/.test(html) && /id="inbox-detail"/.test(html));
-  for (const k of ['inbox.title', 'inbox.sec.approvals', 'inbox.sec.notifs', 'inbox.approvals.empty', 'inbox.notifs.empty', 'inbox.act.view', 'inbox.act.install', 'inbox.act.reject', 'dlg.sqInstall.title', 'dlg.sqInstall.detail', 'dlg.reject.title', 'dlg.reject.detail.squad', 'dlg.reject.detail.skill', 'dlg.skInstall.title', 'dlg.skInstall.detail', 'dlg.skInstall.replace', 'inbox.ok.skInstall', 'inbox.err.sk-risky', 'inbox.err.sk-layout', 'inbox.err.risky', 'inbox.err.exists', 'inbox.err.changed', 'inbox.ago.min', 'inbox.ago.hour', 'inbox.ago.day', 'inbox.ago.now', 'inbox.members']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + ':' + k);
+  for (const k of ['inbox.err.candFail', 'inbox.title', 'inbox.sec.approvals', 'inbox.sec.notifs', 'inbox.approvals.empty', 'inbox.notifs.empty', 'inbox.act.view', 'inbox.act.install', 'inbox.act.reject', 'dlg.sqInstall.title', 'dlg.sqInstall.detail', 'dlg.reject.title', 'dlg.reject.detail.squad', 'dlg.reject.detail.skill', 'dlg.skInstall.title', 'dlg.skInstall.detail', 'dlg.skInstall.replace', 'inbox.ok.skInstall', 'inbox.err.sk-risky', 'inbox.err.sk-layout', 'inbox.err.risky', 'inbox.err.exists', 'inbox.err.changed', 'inbox.ago.min', 'inbox.ago.hour', 'inbox.ago.day', 'inbox.ago.now', 'inbox.members']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + ':' + k);
   for (const lg of I.LANGS) assert.ok(I.t(lg, 'dlg.sqInstall.detail', { slug: 'x', n: 2, roster: 'lead (sonnet): Agent, Read' }).includes('lead (sonnet): Agent, Read'));
   assert.ok(/MARU_APP_UI/.test(main) && /\[[^\]]*'memgraph'[^\]]*\]\.includes\(process\.env\.MARU_APP_UI\)/.test(main) && /INBOX_FAKE\) return \{ ok: false, reason: 'invalid' \}/.test(sec) && /const INBOX_FAKE = TEST_UI === 'inbox' \|\| TEST_UI === 'layout'/.test(sec)); // 시험 모드는 동작을 하지 않는다
+});
+t('inbox 결정 후보: 낡은 줄은 문구 없이 사라지고, 실패는 표준오류 마지막 줄만 보인다', () => {
+  const cj = fs.readFileSync(path.join(__dirname, '..', 'main', 'candidates.js'), 'utf8');
+  const sd = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-side.js'), 'utf8');
+  assert.ok(/if \(!list\.some\(\(x\) => x\.slug === id\)\) \{ await refresh\(\); return \{ ok: true, gone: true \}; \}/.test(cj));
+  assert.ok(/r\.code === 3\) return \{ ok: true, gone: true \}/.test(cj) && /reason: 'cand-fail'/.test(cj) && !/reason: 'invalid', msg/.test(cj));
+  assert.ok(/msg = res\.gone \? '' : okText\(res\)/.test(sd) && /'inbox\.err\.candFail'/.test(sd));
 });
 t('inbox: parseSquadCheck 는 existsBuiltin 을 그대로 싣고 형식을 요구한다', () => {
   assert.strictEqual(L.parseSquadCheck(sqCheck({ existsBuiltin: true }), 'team').existsBuiltin, true);

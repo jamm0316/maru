@@ -1190,7 +1190,7 @@
   function inboxResultText(res, slug) {
     const r = res && res.reason;
     if (r === 'risky') return T('inbox.err.risky', { cmd: 'maru squad install data/squad-proposals/' + slug + ' --ack-warnings' }) + (res.risks && res.risks.length ? '  ' + res.risks.join(' / ') : '');
-    if (r === 'rejected') return T('inbox.err.rejected', { detail: res.detail || '' });
+    if (r === 'rejected' || r === 'cand-fail') return T(r === 'rejected' ? 'inbox.err.rejected' : 'inbox.err.candFail', { detail: res.detail || '' });
     if (r === 'check-failed') return T('inbox.err.check');
     if (r === 'install-failed') return T('inbox.err.install');
     if (['exists', 'changed', 'builtin', 'trash', 'save', 'busy', 'not-maru', 'sk-problem', 'sk-risky', 'sk-layout'].includes(r)) return T('inbox.err.' + r);
@@ -1203,7 +1203,7 @@
     inboxBusy = false;
     const note = detailOpen && detailMode === 'inbox' ? $('id-note') : $('inbox-note');
     let msg = '';
-    if (res && res.ok) msg = okText(res); else if (!(res && res.reason === 'cancel')) msg = inboxResultText(res, slug);
+    if (res && res.ok) msg = res.gone ? '' : okText(res); else if (!(res && res.reason === 'cancel')) msg = inboxResultText(res, slug);
     note.textContent = msg; if (note.id === 'inbox-note') inboxNote(msg, 12000);
     await poll();
     if (res && res.ok && detailOpen && detailMode === 'inbox') closeDetail(true);

@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- Notifications and approvals: when a decision candidate was already handled, pressing a button on it no longer says "The list changed, so nothing was done." The card just goes away. If Maru can't record a candidate, it now says so and gives the reason.
+
 ## [1.7.2] - 2026-12-14
 
 ### Added
