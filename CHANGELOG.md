@@ -15,7 +15,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 - First meeting: you can let Maru look at your past Claude Code conversations (off by default; the window shows what it reads and what it hides). Maru then speaks first, saying what it saw and what it guesses about you, and saves only what you confirm.
 - "I'll remember that": when you say something worth keeping, such as a preference or a working rule, Maru notes it at once and tells you in one line. Say "don't remember that" and it takes the note back. It says this at most three times a session and never notes passwords or keys.
-- Groundwork for memory search by meaning with a small local model that runs only on your Mac. The next version turns it on by itself.
+- Groundwork for memory search by meaning with a small local model that runs only on your Mac.
 - After each reply, Maru takes a quick look at your message and writes down new to-dos and decision candidates right away, instead of waiting for the end of the session.
 
 ### Changed
