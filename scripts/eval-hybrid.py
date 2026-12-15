@@ -49,6 +49,9 @@ def last_reply(talk, p):
     return recall.clean_ctx(out)
 
 
+K = 4   # 한 턴에 넣는 자리 수(--k). 글자 상한은 자리당 300자
+
+
 def score(rows):
     R = dict(n=0, ng=0, gtot=0, hit=0, inj=0, injm=0, zero=0, noise=0, chars=0, ndcg=0.0, lat=0.0)
     for g, files, chars, lat in rows:
@@ -59,12 +62,12 @@ def score(rows):
             R["ng"] += 1; R["gtot"] += len(g)
             h = [f for f in mf if f in g]; R["hit"] += len(h)
             if not files: R["zero"] += 1
-            dcg = sum(g.get(f, 0) / math.log2(i + 2) for i, f in enumerate(files[:4]))
-            idcg = sum(v / math.log2(i + 2) for i, v in enumerate(sorted(g.values(), reverse=True)[:4]))
+            dcg = sum(g.get(f, 0) / math.log2(i + 2) for i, f in enumerate(files[:K]))
+            idcg = sum(v / math.log2(i + 2) for i, v in enumerate(sorted(g.values(), reverse=True)[:K]))
             R["ndcg"] += dcg / idcg if idcg else 0
         elif files:
             R["noise"] += 1
-    return {"recall@4": round(R["hit"] / max(R["gtot"], 1), 3), "ndcg@4": round(R["ndcg"] / max(R["ng"], 1), 3),
+    return {"recall@%d" % K: round(R["hit"] / max(R["gtot"], 1), 3), "ndcg@%d" % K: round(R["ndcg"] / max(R["ng"], 1), 3),
             "precision": round(R["hit"] / max(R["injm"], 1), 3), "empty": "%d/%d" % (R["zero"], R["ng"]),
             "noise": "%d/%d" % (R["noise"], R["n"] - R["ng"]), "chars": int(R["chars"] / max(R["n"], 1)), "ms": int(1000 * R["lat"] / max(R["n"], 1))}
 
@@ -79,7 +82,7 @@ def run(a, P, G, docs_of, sims_of, hp, use_ctx=False):
         s = sims_of(p, docs, cx) if hp is not None else None
         res = recall.search(docs, p["prompt"], p.get("prev", ""), a.tag, [], day, s, hp if s else None, cx)
         lat = time.time() - t
-        items = recall.pick(res, a.mem, "ko")
+        items = recall.pick(res, a.mem, "ko", room=300 * K, n=K)
         ids = [i for i, _ in items]
         byid = {r["doc"]["id"]: r["doc"].get("file", "") for r in res}
         rows.append((G.get(str(p["id"]), {}), [byid[i] for i in ids], sum(len(x) for _, x in items), lat))
@@ -90,7 +93,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval", required=True); ap.add_argument("--mem", required=True); ap.add_argument("--data", required=True)
     ap.add_argument("--tag", default="maru"); ap.add_argument("--grid", action="store_true"); ap.add_argument("--json"); ap.add_argument("--talk")
+    ap.add_argument("--k", type=int, default=4, help="한 턴에 넣는 자리 수(기본 4, 글자 상한 300×k)")
     a = ap.parse_args()
+    global K
+    K = max(1, min(a.k, 20))
     P, G = load(a)
     tmp = tempfile.mkdtemp(prefix="evh")
     cache = {}
@@ -139,7 +145,7 @@ def main():
             if vpass < vmin or (vpass <= 1.0 and vfill <= 1.0): continue
             hp = dict(hp0, vmin=vmin, vpass=vpass, vfill=vfill, vdrop=0.0, w_vec=wv)
             r = run(a, P, G, docs_of, sims_of, hp, C)
-            best.append((r["ndcg@4"], r, hp))
+            best.append((r["ndcg@%d" % K], r, hp))
         best.sort(key=lambda x: -x[0])
         out["grid_top"] = [{"m": r, "hyb": hp} for _, r, hp in best[:5]]
         for _, r, hp in best[:5]: print("격자", json.dumps(r, ensure_ascii=False), {k: round(v, 3) for k, v in hp.items()})
