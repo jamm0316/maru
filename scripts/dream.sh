@@ -52,6 +52,9 @@ log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시
 mres=$(python3 -I "$MARU_HOME/scripts/metrics.py" collect --data "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" 2>&1); mrc=$?
 mres=$(printf '%s' "$mres" | tail -1)
 if [ $mrc -eq 0 ]; then log "${mres:0:200}"; else log "metrics 실패 rc=$mrc(정리는 계속): ${mres:0:200}"; fi
+# 의미 검색 계수 맞추기(설치했을 때만, 300초 안쪽, 실패해도 정리는 계속; docs/specs/memory-search.md S9)
+tres=$(python3 -I "$MARU_HOME/scripts/recall-tune.py" --mem "$MEM" --data "$MARU_DATA" 2>&1 | tail -1)
+[ -n "$tres" ] && log "${tres:0:200}"
 
 # @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
 # @MX:SPEC docs/specs/memory-loop.md

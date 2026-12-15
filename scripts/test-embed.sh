@@ -69,6 +69,22 @@ check("캐시 파일이 생김(30초 저장 간격 전에도 quit 시)", embedc.
 time.sleep(0.5)
 check("끝낼 때 캐시 저장", os.path.isfile(os.path.join(h, "cache.npz")))
 
+# 2b. 계수 맞추기(쓰임 기록 재생, 시험용으로 최소 표본을 낮춤)
+import importlib.util
+spec = importlib.util.spec_from_file_location("rtune", os.path.join(repo, "scripts", "recall-tune.py")); rt = importlib.util.module_from_spec(spec); spec.loader.exec_module(rt)
+rt.MIN_Q, rt.MIN_USED = 1, 1
+dd = [d for d in recall.file_docs(mem, "", datetime.date.today()) if d["file"] == "deploy.md"][0]
+w(os.path.join(data, "state", "recall-feedback.jsonl"), json.dumps({"t": time.time(), "k": recall.content_key(dd.get("scope"), dd["desc"]), "v": "used", "w": ["배포"], "q": q}, ensure_ascii=False) + "\n")
+fbq = rt.load_feedback(data, time.time())
+check("계수 맞추기: 질문 글이 있는 표시를 읽음", list(fbq) == [q])
+sys.argv = ["x", "--mem", mem, "--data", data, "--dry-run"]
+import io, contextlib
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): rc = rt.main()
+check("계수 맞추기: 시험 실행은 파일을 쓰지 않음", rc == 0 and not os.path.exists(os.path.join(data, "state", "recall-tune.json")) and buf.getvalue().startswith("tune:"), buf.getvalue())
+check("계수 맞추기: 격자는 범위 안", all(recall.HYB_BOUNDS["vpass"][0] <= h["vpass"] <= recall.HYB_BOUNDS["vpass"][1] and h["vpass"] >= h["vmin"] for h in rt.grid(recall.HYB)))
+os.remove(os.path.join(data, "state", "recall-feedback.jsonl"))
+
 # 3. 결합 문턱(가짜 유사도로 직접)
 docs = recall.file_docs(mem, "", datetime.date.today())
 ids = {d["file"]: d["id"] for d in docs}
