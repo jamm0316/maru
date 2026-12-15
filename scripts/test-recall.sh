@@ -127,6 +127,50 @@ _td = _dt.date(2026, 12, 10)
 check("확인 3번·최근이면 1.2배", abs(_rc.confirm_mult({"conf": "3", "lconf": "2026-12-01"}, _td) - 1.2) < 1e-9)
 check("확인 10번도 1.3배까지", abs(_rc.confirm_mult({"conf": "10", "lconf": "2026-12-01"}, _td) - 1.3) < 1e-9)
 check("확인 1번·60일 지남·날짜 없음·미래는 그대로", all(_rc.confirm_mult(d, _td) == 1.0 for d in ({"conf": "1", "lconf": "2026-12-01"}, {"conf": "5", "lconf": "2026-09-01"}, {"conf": "5"}, {"conf": "5", "lconf": "2027-01-01"}, {"conf": "x", "lconf": "2026-12-01"})))
+
+print("== 지금 하는 일(ctx)과 쓰는 상황(when)")
+cm = os.path.join(T, "ctxmem"); os.makedirs(cm, exist_ok=True)
+def mk(n, desc, extra=""):
+    w(os.path.join(cm, n + ".md"), "---\nname: %s\ndescription: %s\nmetadata:\n  type: feedback\n  cues: [x]\n%s---\n%s\n" % (n, desc, extra, desc))
+mk("rule-deploy", "배포 전에는 체크리스트를 먼저 읽는다")
+mk("rule-verify", "추측하지 말고 직접 조회한다", "  when: [원인이 뭐야, 왜 실패해]\n")
+for i in range(12): mk("filler-%02d" % i, "참고 사실 %d 번은 회의실 예약과 식단표에 관한 것" % i)
+mw_docs = _rc.file_docs(cm, os.path.join(T, "ctxcache.json"), _td)
+check("when 구절이 검색 필드에 들어감", any(d["file"] == "rule-verify.md" and any(t in d["ft"] for t in _rc.count_terms("원인이")[0]) for d in mw_docs))
+r0 = [x["doc"]["file"] for x in _rc.search(mw_docs, "왜 실패해 원인이 뭐야", "", None, [], _td)]
+check("when 구절로 규칙이 찾힘", "rule-verify.md" in r0, r0)
+base = [x["doc"]["file"] for x in _rc.search(mw_docs, "체크리스트 먼저 볼까", "", None, [], _td)]
+withc = _rc.search(mw_docs, "체크리스트 먼저 볼까", "", None, [], _td, None, None, "오늘 배포 준비 중")
+sc = {x["doc"]["file"]: x["score"] for x in withc}
+sb = {x["doc"]["file"]: x["score"] for x in _rc.search(mw_docs, "체크리스트 먼저 볼까", "", None, [], _td)}
+check("ctx 는 맞는 기억의 점수를 올림", sc.get("rule-deploy.md", 0) > sb.get("rule-deploy.md", 0), (sc, sb))
+only = _rc.search(mw_docs, "응", "", None, [], _td, None, None, "배포 체크리스트 원인 조회")
+check("ctx 만으로는 문턱을 넘지 않음(이번 글에 드문 낱말 없음)", only == [], [x["doc"]["file"] for x in only])
+check("clean_ctx 는 숨은 줄·코드 블록·주소를 뺌", _rc.clean_ctx("<!-- maru-react: 👍 -->배포 ```bash\nrm -rf x\n``` https://a.b/c 끝") == "배포 끝")
+tl = [json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "배포 준비를 마쳤어요"}]}}, separators=(",", ":"), ensure_ascii=False), json.dumps({"type": "user", "message": {"content": "다음"}}, separators=(",", ":"), ensure_ascii=False)]
+check("ctxdelta.last_reply 는 마지막 답 글", ctxdelta.last_reply(tl) == "배포 준비를 마쳤어요")
+
+print("== mem-when.py")
+import time as _tm
+wf = os.path.join(cm, "rule-deploy.md"); old_mt = os.stat(wf).st_mtime_ns
+w(os.path.join(T, "when.json"), json.dumps({"rule-deploy.md": ["배포해 줘", "릴리스 올려, 지금", "x" * 40], "rule-verify.md": ["다른 것"]}, ensure_ascii=False))
+r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "mem-when.py"), "fill", cm, "--from-json", os.path.join(T, "when.json")], capture_output=True, text=True)
+txt = open(wf, encoding="utf-8").read()
+check("fill: when 없는 기억에만 한 줄 씀(쉼표 구절은 정리, 너무 긴 구절은 뺌)", "  when: [배포해 줘, 릴리스 올려 지금]\n" in txt and "다른 것" not in open(os.path.join(cm, "rule-verify.md"), encoding="utf-8").read(), txt[:300] + r.stdout + r.stderr)
+check("fill: 수정 시각은 그대로", os.stat(wf).st_mtime_ns == old_mt)
+import memmeta
+check("fill: 쓴 머리말이 memmeta 검사를 통과", memmeta.check(memmeta.read_meta(wf)) == [], memmeta.check(memmeta.read_meta(wf)))
+check("memmeta: when 5개·형식 오류는 잡음", memmeta.check({"when": "[a1, b2, c3, d4, e5]"}) and memmeta.check({"when": "[[x]]"}))
+fd = os.path.join(T, "whendata"); os.makedirs(os.path.join(fd, "state"), exist_ok=True)
+doc = _rc.mem_doc(cm, "rule-verify.md", "")
+k = _rc.content_key(doc.get("scope"), doc.get("desc", ""))
+now = int(_tm.time())
+w(os.path.join(fd, "state", "recall-feedback.jsonl"), "".join(json.dumps({"t": now, "k": k, "v": v, "q": q}, ensure_ascii=False) + "\n" for v, q in [("used", "로그 왜 비어"), ("used", "응답이 왜 이래"), ("unused", "점심 뭐 먹지")]))
+w(os.path.join(T, "when2.json"), json.dumps({"rule-verify.md": ["왜 비어 있어", "원인이 뭐야"]}, ensure_ascii=False))
+r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "mem-when.py"), "revise", cm, fd, "--from-json", os.path.join(T, "when2.json")], capture_output=True, text=True)
+check("revise: 쓰임 표시 3개 이상인 기억의 when 을 바꿈", "  when: [왜 비어 있어, 원인이 뭐야]\n" in open(os.path.join(cm, "rule-verify.md"), encoding="utf-8").read(), r.stdout + r.stderr)
+r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "mem-when.py"), "revise", cm, os.path.join(T, "없음")], capture_output=True, text=True)
+check("revise: 기록이 없으면 아무것도 안 하고 0", r.returncode == 0 and "0개" in r.stdout, r.stdout + r.stderr)
 print()
 print("통과 %d / %d" % (n - fails, n))
 sys.exit(1 if fails else 0)

@@ -5,7 +5,8 @@
   prompts.json  [{id, at(초), prompt, prev}]
   gold.json     {"<id>": {"<기억 파일>.md": 2|1, ...}}   (2 = 꼭 필요, 1 = 도움 됨. 빈 것은 기억이 필요 없는 글)
 사용:
-  eval-hybrid.py --eval DIR --mem DIR --data DIR [--grid] [--json OUT]
+  eval-hybrid.py --eval DIR --mem DIR --data DIR [--talk DIR] [--grid] [--json OUT]
+  --talk: 앱 대화 기록 폴더(<sid>.talk.jsonl). 주면 글마다 그 세션의 직전 답 끝부분을 「지금 하는 일」(ctx)로 넣어 한 번 더 잰다
 지표(글마다 실제로 넣는 항목 = recall.pick 결과 기준):
   recall@4   정답 기억 중 넣은 비율          nDCG@4  등급 반영 순위 점수
   정밀도     넣은 기억 파일 중 정답 비율      빈칸    정답이 있는데 하나도 못 넣은 글 수
@@ -28,7 +29,24 @@ def load(a):
             raw = recall.read_raw(os.path.join(a.mem, f)) or ""
             if not raw or recall.parse_front(raw)[0].get("load") == "always": drop.add(f)
     G = {k: {f: x for f, x in v.items() if f not in drop} for k, v in G.items()}
+    if getattr(a, "talk", None):
+        for p in P: p["ctx"] = last_reply(a.talk, p)
     return P, G
+
+
+def last_reply(talk, p):
+    """그 세션 기록에서 이 글보다 앞선 마지막 답(마루) 글. 없으면 ''."""
+    path = os.path.join(talk, "%s.talk.jsonl" % p.get("sid", ""))
+    out = ""
+    try:
+        with open(path, encoding="utf-8") as f:
+            for l in f:
+                try: d = json.loads(l)
+                except ValueError: continue
+                if d.get("role") == "assistant" and int(d.get("at") or 0) < int(p.get("at") or 0): out = d.get("text") or ""
+    except OSError:
+        return ""
+    return recall.clean_ctx(out)
 
 
 def score(rows):
@@ -51,14 +69,15 @@ def score(rows):
             "noise": "%d/%d" % (R["noise"], R["n"] - R["ng"]), "chars": int(R["chars"] / max(R["n"], 1)), "ms": int(1000 * R["lat"] / max(R["n"], 1))}
 
 
-def run(a, P, G, docs_of, sims_of, hp):
+def run(a, P, G, docs_of, sims_of, hp, use_ctx=False):
     rows = []
     for p in P:
         day = datetime.date.fromtimestamp(p["at"]) if p.get("at") else datetime.date.today()
         docs = docs_of(day)
         t = time.time()
-        s = sims_of(p, docs) if hp is not None else None
-        res = recall.search(docs, p["prompt"], p.get("prev", ""), a.tag, [], day, s, hp if s else None)
+        cx = p.get("ctx", "") if use_ctx else ""
+        s = sims_of(p, docs, cx) if hp is not None else None
+        res = recall.search(docs, p["prompt"], p.get("prev", ""), a.tag, [], day, s, hp if s else None, cx)
         lat = time.time() - t
         items = recall.pick(res, a.mem, "ko")
         ids = [i for i, _ in items]
@@ -70,7 +89,7 @@ def run(a, P, G, docs_of, sims_of, hp):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--eval", required=True); ap.add_argument("--mem", required=True); ap.add_argument("--data", required=True)
-    ap.add_argument("--tag", default="maru"); ap.add_argument("--grid", action="store_true"); ap.add_argument("--json")
+    ap.add_argument("--tag", default="maru"); ap.add_argument("--grid", action="store_true"); ap.add_argument("--json"); ap.add_argument("--talk")
     a = ap.parse_args()
     P, G = load(a)
     tmp = tempfile.mkdtemp(prefix="evh")
@@ -81,15 +100,21 @@ def main():
     out = {"n": len(P), "with_gold": sum(1 for v in G.values() if v)}
     out["bm25"] = run(a, P, G, docs_of, None, None)
     print("BM25        ", json.dumps(out["bm25"], ensure_ascii=False))
+    C = bool(a.talk)
+    if C:
+        out["bm25_ctx"] = run(a, P, G, docs_of, None, None, True)
+        print("BM25+맥락   ", json.dumps(out["bm25_ctx"], ensure_ascii=False))
     if not embedc.installed(a.data):
         print("의미 검색 도우미가 설치되지 않았다(embed.py install). BM25 만 쟀다."); return 0
     man = embedc.manifest(a.data)
     sc = {}
-    def sims_of(p, docs):
-        k = p["id"]
+    def sims_of(p, docs, cx=""):
+        k = (p["id"], bool(cx))
         if k not in sc:
             q = p["prompt"][:recall.QUERY_CHARS]
-            if p.get("prev") and len(recall.tokens(q)) < recall.SHORT_HI: q += "\n" + p["prev"][:400]
+            if len(recall.tokens(q)) < recall.SHORT_HI:
+                if p.get("prev"): q += "\n" + p["prev"][:400]
+                if cx: q += "\n" + cx[-400:]
             t = time.time()
             sc[k] = (embedc.sims(a.data, q, [(d["id"], d.get("vt") or d.get("desc", "")) for d in docs], timeout=120), time.time() - t)
         return sc[k][0]
@@ -100,6 +125,9 @@ def main():
     hp0 = recall.hyb_params(a.data, man)
     out["model"] = man.get("name"); out["hyb_default"] = hp0
     out["hybrid"] = run(a, P, G, docs_of, sims_of, hp0)
+    if C:
+        out["hybrid_ctx"] = run(a, P, G, docs_of, sims_of, hp0, True)
+        print("하이브리드+맥락", json.dumps(out["hybrid_ctx"], ensure_ascii=False))
     out["embed_ms"] = int(1000 * sum(v[1] for v in sc.values()) / max(len(sc), 1))
     print("하이브리드   ", json.dumps(out["hybrid"], ensure_ascii=False), "질의 임베딩 평균 %dms" % out["embed_ms"])
     cos = sorted(v for s, _ in sc.values() if s for k, v in s.items() if not k.startswith("fb:"))
@@ -110,7 +138,7 @@ def main():
         for vmin, vpass, vdrop, wv in itertools.product(qs[:3], qs[2:], [0.0] + qs[:2], [0.5, 1.0, 2.0]):
             if vpass < vmin: continue
             hp = dict(hp0, vmin=vmin, vpass=vpass, vdrop=vdrop, w_vec=wv)
-            r = run(a, P, G, docs_of, sims_of, hp)
+            r = run(a, P, G, docs_of, sims_of, hp, C)
             best.append((r["ndcg@4"], r, hp))
         best.sort(key=lambda x: -x[0])
         out["grid_top"] = [{"m": r, "hyb": hp} for _, r, hp in best[:5]]

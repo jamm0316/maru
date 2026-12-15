@@ -318,21 +318,38 @@ def snapshot(data, mem, home, sid, cwd, env_project):
     save_state(data, sid, st)
 
 
-def prev_prompt(inp, prompt):
-    """대화 기록(transcript_path)의 끝부분에서 이번 글 바로 앞의 사용자 글 하나. 못 읽으면 ''."""
+def transcript_tail(inp):
+    """대화 기록(transcript_path)의 끝 256KB 를 줄 목록으로. 못 읽으면 []."""
     p = inp.get("transcript_path")
-    if not isinstance(p, str) or not p.startswith("/") or not p.endswith(".jsonl"): return ""
+    if not isinstance(p, str) or not p.startswith("/") or not p.endswith(".jsonl"): return []
     try:
         st = os.lstat(p)
-        if not stat.S_ISREG(st.st_mode): return ""
+        if not stat.S_ISREG(st.st_mode): return []
         fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
         try:
             os.lseek(fd, max(st.st_size - 262144, 0), 0)
             raw = os.read(fd, 262144)
         finally: os.close(fd)
     except OSError:
-        return ""
-    for l in reversed(raw.decode("utf-8", "replace").split("\n")):
+        return []
+    return raw.decode("utf-8", "replace").split("\n")
+
+
+def last_reply(lines):
+    """대화 기록 끝부분에서 마지막 답(본 세션, 글 부분만). 없으면 ''."""
+    for l in reversed(lines):
+        if '"type":"assistant"' not in l or '"isSidechain":true' in l: continue
+        try: d = json.loads(l)
+        except ValueError: continue
+        c = d.get("message", {}).get("content") if isinstance(d, dict) else None
+        t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "text") if isinstance(c, list) else ""
+        if t.strip(): return strip_bad(t.strip())[-4000:]
+    return ""
+
+
+def prev_prompt(inp, prompt, lines=None):
+    """대화 기록(transcript_path)의 끝부분에서 이번 글 바로 앞의 사용자 글 하나. 못 읽으면 ''."""
+    for l in reversed(transcript_tail(inp) if lines is None else lines):
         if '"type":"user"' not in l or "tool_result" in l or '"isSidechain":true' in l: continue
         try: d = json.loads(l)
         except ValueError: continue
@@ -343,14 +360,14 @@ def prev_prompt(inp, prompt):
     return ""
 
 
-def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used, seen_keys=()):
+def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used, seen_keys=(), ctx=""):
     """검색기(recall.py)가 고른 기억·일지·결정·수신함·저장소 지침 줄을 한 블록으로. (글, 낸 id 목록, [(낸 줄의 내용 열쇠, 그 줄)], 앱 읽기 화면용 검색 항목). 문턱을 못 넘으면 ('', [], [], []).
     seen_keys(이 세션에 이미 보여 준 줄의 ckey)와 같은 줄은 경로가 달라도 다시 내지 않는다."""
     import recall
     room = min(SEARCH_CAP, SESSION_SEARCH_CAP - used)
     if room < 300: return "", [], [], []
     seen = set(seen_keys)
-    res = [r for r in recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd) if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
+    res = [r for r in recall.recall(mem, data, prompt, prev, tag, keys, decs, cwd, ctx=ctx) if ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
     got = recall.pick(res, mem, lang, set(shown), room - 120)
     if not got: return "", [], [], []
     by_id = {r["doc"]["id"]: r["doc"] for r in res}
@@ -574,8 +591,11 @@ def delta(data, mem, home, lang, env_project, inp):
     if prompt and not resume:
         try:
             sdecs = search_decisions(data, env_project) if data else {}
-            search, ids, skeys, found = search_block(prompt, prev_prompt(inp, prompt), sdecs, tag, [env_project] if tag else [], cwd, lang, data, mem, rs, rc,
-                                              sh_set | {k for k in ikeys if k})
+            tl = transcript_tail(inp)
+            import recall
+            ctx = recall.clean_ctx(" ".join(x for x in [last_reply(tl), env_project.replace("/", " ") if env_project else ""] if x))   # 지금 하는 일: 직전 답 끝부분과 열린 프로젝트(끝에 둬야 잘리지 않는다)
+            search, ids, skeys, found = search_block(prompt, prev_prompt(inp, prompt, tl), sdecs, tag, [env_project] if tag else [], cwd, lang, data, mem, rs, rc,
+                                              sh_set | {k for k in ikeys if k}, ctx)
         except Exception:
             search, ids, skeys, found = "", [], [], []
         if search: rs = (rs + ids)[-80:]; rc += len(search)
