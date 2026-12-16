@@ -364,5 +364,7 @@ t('child R31: maru ws report 분기와 하위 세션 보고 틀 규칙', () => {
   assert.ok(maru.includes('child.py" ws-report'));
   const cd = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'context-delta.sh'), 'utf8');
   assert.ok(cd.includes('[마루 하위 세션 보고 규칙]') && cd.includes('[Maru child-session report rule]'));
-  for (const f of ['child-sessions.md', 'child-sessions.en.md']) assert.ok(fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'sections', f), 'utf8').includes('maru ws report <id>'), f);
+  // 총괄 규칙은 보고 블록 머리말에 싣는다(절 파일은 한 번 주입 상한 8000자에 여유가 없다)
+  const py = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
+  assert.ok(py.includes('예외(R31)') && py.includes('Exception (R31)') && py.includes('maru ws report <id> 로 전문을'));
 });
