@@ -148,7 +148,7 @@ check('근거에서 주소를 뺀다', all('http' not in x['reason'] and 'evil' 
 check('항목 출처는 입력 이름', {x['source'] for x in items} <= set(br.INPUTS))
 t1 = told(d)
 check('told.jsonl 에 알린 3건만 {at,key,text}', len(t1) == 3 and all(set(o) == {'at', 'key', 'text'} for o in t1) and [o['text'] for o in t1] == [x['text'] for x in tells], t1)
-check('macOS 알림 한 줄', len(notified()) == 1 and '3' in notified()[0], notified())
+check('macOS 알림을 띄우지 않는다(결과는 앱이 채팅으로 보고, schedules R20)', notified() == [], notified())
 check('보고는 read/ 로 옮기지 않는다', os.path.exists(os.path.join(d, 'state', 'app', 'reports', 'ws-parent1', '1700000000000-child-01.json')))
 check('할 일·수신함 파일을 바꾸지 않는다', all(digest(p) == h for p, h in before.items()))
 

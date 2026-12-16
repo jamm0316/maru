@@ -343,3 +343,56 @@ t('아침 요약: main 이 종류로 실행기를 고르고, 확인 창·CLI 가
   assert.ok(cli.includes('"brief"'));
   for (const k of L.BRIEF_INPUTS) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'sched.in.' + k) !== 'sched.in.' + k, lg + ' ' + k);
 });
+
+t('채팅 보고 글(R20): 공고는 새로 맞는 것만 등급순·링크 포함, 아침 요약은 알릴 것, 실패는 까닭, 놓침은 횟수', () => {
+  const jobs = { title: '백엔드 채용 공고 수집', kind: 'jobs' };
+  const it = (grade, title, isNew) => ({ company: 'Example Co', title, url: 'https://careers.example.org/jobs/' + title, grade, reasons: [], isNew });
+  const run = { status: 'ok', due: '2026-01-05T11:00:00.000Z', items: [it('하', 'c', true), it('상', 'a', true), it('맞지않음', 'x', true), it('중', 'b', false)], errors: [] };
+  const s = L.schedReportText(jobs, run, 'ko');
+  assert.ok(s.startsWith('[예약 결과] 「백엔드 채용 공고 수집」'), s);
+  assert.ok(s.includes('성공') && s.includes('새 공고 2건 (상 1 · 하 1):'), s);
+  assert.ok(s.indexOf('[상] Example Co — a https://careers.example.org/jobs/a') < s.indexOf('[하] Example Co — c'), s);
+  assert.ok(!s.includes('/x') && !s.includes('/b'), s); // 맞지않음·지난 실행의 것은 빼다
+  assert.ok(L.schedReportText(jobs, { status: 'ok', items: [], errors: [] }, 'ko').includes('새로 맞는 공고는 없어요'));
+  const many = { status: 'ok', items: Array.from({ length: 11 }, (_, i) => it('상', 't' + i, true)), errors: [] };
+  assert.ok(L.schedReportText(jobs, many, 'ko').includes('외 3건'));
+  const brief = { title: '아침 브리핑', kind: 'brief' };
+  const b = L.schedReportText(brief, { kind: 'brief', status: 'ok', items: [{ verdict: '알림', text: '배포 확인' }, { verdict: '보류', text: '나중' }], errors: [] }, 'ko');
+  assert.ok(b.includes('알릴 것 1건:') && b.includes('- 배포 확인') && b.includes('보류 1건') && !b.includes('- 나중'), b);
+  assert.ok(L.schedReportText(brief, { kind: 'brief', status: 'ok', items: [], errors: [] }, 'ko').includes('오늘 알릴 것은 없어요'));
+  const f = L.schedReportText(jobs, { status: 'fetch_failed', items: [], errors: ['연결 실패'] }, 'ko');
+  assert.ok(f.includes('받기 실패') && f.includes('까닭: 연결 실패'), f);
+  assert.ok(L.schedReportText(jobs, null, 'ko', 3).includes('3번 놓침'));
+  assert.ok(L.schedReportText(jobs, run, 'en').startsWith('[Schedule result] "백엔드 채용 공고 수집"'));
+  assert.strictEqual(L.schedReportText(jobs, { status: 'weird' }, 'ko'), '');
+});
+
+t('채팅 보고 파일(R20): 서명은 child.py 와 같은 식, 보고 읽기 모양에 맞고, 보낼 마루는 지금 보는 것(하위면 부모) → 순서', () => {
+  const key = 'ab'.repeat(32);
+  const body = L.schedReportBody(key, 'morning', '아침 브리핑', 1767225600000, '글');
+  assert.strictEqual(body.from, 'sched-morning');
+  const c = require('crypto');
+  const msg = ['S', 'sched-morning', '1767225600000', c.createHash('sha256').update('글', 'utf8').digest('hex')].join('\n');
+  assert.strictEqual(body.sched.mac, c.createHmac('sha256', Buffer.from(key, 'hex')).update(msg, 'utf8').digest('hex'));
+  const rep = L.parseReport(JSON.stringify(body), 1767225600000);
+  assert.ok(rep && rep.sched === '아침 브리핑' && rep.text === '글', JSON.stringify(rep));
+  const sum = L.summarizeReports([rep], []);
+  assert.strictEqual(sum.count, 1); assert.strictEqual(sum.items[0].title, '아침 브리핑');
+  assert.strictEqual(L.schedReportBody('zz', 'morning', 't', 1, '글'), null);
+  assert.strictEqual(L.schedReportBody(key, '../x', 't', 1, '글'), null);
+  assert.strictEqual(L.schedReportBody(key, 'morning', 't', 1, ''), null);
+  const a = { id: 'a', ok: true }; const b = { id: 'b', ok: true }; const kid = { id: 'k', parentId: 'b' }; const off = { id: 'o', ok: false };
+  const byId = (id) => ({ a, b, k: kid, o: off })[id] || null; const ok = (w) => !!w && w.ok === true;
+  assert.strictEqual(L.schedReportTarget(b, [a, b], byId, ok), b);
+  assert.strictEqual(L.schedReportTarget(kid, [a, b], byId, ok), b);
+  assert.strictEqual(L.schedReportTarget(off, [off, a, b], byId, ok), a);
+  assert.strictEqual(L.schedReportTarget(null, [off], byId, ok), null);
+  let q = []; for (let i = 0; i < 25; i++) q = L.schedReportQueue(q, { i });
+  assert.strictEqual(q.length, L.SCHED_REPORT_PEND_MAX); assert.strictEqual(q[0].i, 5);
+});
+
+t('채팅 보고 글(R20): 실제 기록(schedParseRun, 시각이 ms)에서도 시각이 들어간다', () => {
+  const run = L.schedParseRun(JSON.stringify({ status: 'timeout', due: '2026-01-05T11:00:00.000Z', started: '2026-01-05T11:00:01.000Z', ended: '2026-01-05T11:05:31.000Z', items: [], errors: [] }));
+  const s = L.schedReportText({ title: '공고', kind: 'jobs' }, run, 'ko');
+  assert.ok(/ · \d\d-\d\d \d\d:\d\d · 시간 초과/.test(s), s);
+});
