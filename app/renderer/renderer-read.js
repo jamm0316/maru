@@ -630,18 +630,11 @@
     }
     return used;
   }
-  const readRelayMarked = new Set(); // 「도움 안 됨」을 누른 내용 열쇠(다시 그려도 눌린 상태로)
-  function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위와 「도움 안 됨」 단추. 글은 textContent 로만
+  function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위. 글은 textContent 로만(「도움 안 됨」 단추는 2026-12-16 걷어냄: 쓰임은 답의 씀·안 씀 표시가 질문별로 판정한다)
     const row = el('div', 'read-relay-row');
     row.append(el('span', '', T('read.relay.k.search') + ' · ' + String(x.t)));
     const meta = [x.w && x.w.length ? T('read.relay.words', { w: x.w.join(', ') }) : '', x.s || ''].filter(Boolean).join(' · ');
     if (meta) row.append(el('span', 'read-relay-meta', ' (' + meta + ')'));
-    if (x.id) {
-      const done = readRelayMarked.has(x.id);
-      const b = el('button', 'read-relay-no', T(done ? 'read.relay.unhelpfulDone' : 'read.relay.unhelpful')); b.type = 'button'; b.disabled = done; b.setAttribute('aria-label', T('read.relay.unhelpfulAria'));
-      b.addEventListener('click', async () => { b.disabled = true; let r = null; try { r = await window.maru.readRelayUnhelpful(x.id); } catch { r = null; } if (r && r.ok) { readRelayMarked.add(x.id); b.textContent = T('read.relay.unhelpfulDone'); } else b.disabled = false; });
-      row.append(b);
-    }
     return row;
   }
   function readMarkEl(m) { // 압축이 일어난 자리의 구분 줄(훅이 기록 파일에 남긴 표지). 글은 textContent 로만 그린다
