@@ -889,14 +889,19 @@ function readDropTasks(text) { // 마지막 비지 않은 줄이 표지일 때 �
   const lines = text.replace(/\s+$/, '').split('\n');
   return READ_TASKS_LINE.test(lines[lines.length - 1]) ? lines.slice(0, -1).join('\n').replace(/\s+$/, '') : text;
 }
-// 전달 항목의 쓰임 표시 줄(memory-loop R42, `<!-- maru-used: r1,r3 -->`)은 그리지 않는다. 마지막 비지 않은 줄일 때만 떼고 번호 목록을 돌려준다(없으면 null)
+// 전달 항목의 쓰임 표시 줄(memory-loop R42, `<!-- maru-used: r1,r3 -->`)은 그리지 않는다. 마지막 비지 않은 줄일 때만 떼고 번호 목록을 돌려준다(없으면 null).
+// 하위 세션은 답 끝에 일 목록 표지(maru-tasks)도 달므로 두 표지의 순서는 어느 쪽이든 된다: 마지막 줄이 일 목록 표지면 그 바로 앞 줄을 본다(일 목록 줄은 readDropTasks 가 뗀다)
 const READ_USED_LINE = /^<!--\s*maru-used:([r0-9,\s]{0,80})-->$/; // 겹치는 반복 없이(역추적이 선형)
 function readDropUsed(text) {
   if (!text.includes('maru-used')) return { text, used: null };
   const lines = text.replace(/\s+$/, '').split('\n');
-  const m = READ_USED_LINE.exec(lines[lines.length - 1].trim());
+  let k = lines.length - 1;
+  if (k > 0 && READ_TASKS_LINE.test(lines[k])) { k--; while (k > 0 && !lines[k].trim()) k--; }
+  const m = READ_USED_LINE.exec(lines[k].trim());
   if (!m) return { text, used: null };
-  return { text: lines.slice(0, -1).join('\n').replace(/\s+$/, ''), used: Array.from(new Set(m[1].match(/r\d{1,2}/g) || [])).slice(0, 8) };
+  const head = lines.slice(0, k).join('\n').replace(/\s+$/, '');
+  const tail = lines.slice(k + 1).join('\n').replace(/^\s+/, '');
+  return { text: tail ? head + '\n' + tail : head, used: Array.from(new Set(m[1].match(/r\d{1,2}/g) || [])).slice(0, 8) };
 }
 function readReactOf(text) {
   if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
