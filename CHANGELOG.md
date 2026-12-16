@@ -6,6 +6,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-16
+
+### Added
+- You can close sub-sessions by asking. Tell Maru to move a sub-session to Done and it closes it, or say it inside the sub-session itself. A session that is still working is not closed, and telling it more later reopens the same conversation.
+
+### Changed
+- Sub-session reports reach Maru in fuller form. Long reports keep their conclusion and Maru can open the full text when it needs it. Sub-sessions now say how each point was checked, and check guesses themselves when it is safe to.
+- When Maru needs to look at another project's code to answer, it says it will check in that session and get back to you, instead of saying it cannot tell.
+
 ## [1.8.2] - 2026-12-16
 
 ### Added
@@ -402,7 +411,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.2...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.3...HEAD
+[1.8.3]: https://github.com/jamm0316/maru/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/jamm0316/maru/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/jamm0316/maru/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/jamm0316/maru/compare/v1.7.3...v1.8.0
