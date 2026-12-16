@@ -567,13 +567,10 @@ t('readReactOf: 첫 줄·끝 줄의 반응 표지만 떼고, 이모지가 아니
   assert.strictEqual(L.readReactOf('<!-- maru-react: ❤️ -->').react, '❤️');
   for (const bad of ['<!-- maru-react: ok -->\n글', '<!-- maru-react: 1 -->', '<!-- maru-react: <b> -->', '<!-- maru-react: 👍 x -->', '<!-- maru-react: © -->'])
     assert.strictEqual(L.readReactOf(bad).react, '', bad);
-  assert.strictEqual(L.readReactOf('<!-- maru-react: ok -->\n글').text, '글', '이모지가 아닌 반응 표지도 그리지는 않는다');
-  assert.deepStrictEqual(L.readReactOf('a\n<!-- maru-react: 👍 -->\nb'), { text: 'a\nb', react: '👍' }, '가운데 줄의 표지도 뗀다');
+  assert.strictEqual(L.readReactOf('<!-- maru-react: ok -->\n글').text, '글', '이모지가 아닌 반응 표지도 그리지는 않는다'); assert.deepStrictEqual(L.readReactOf('a\n<!-- maru-react: 👍 -->\nb'), { text: 'a\nb', react: '👍' }, '가운데 줄의 표지도 뗀다');
   assert.deepStrictEqual(L.readReactOf('<!-- maru-react: ✋ --> **아니요**, 그래요.\n\n| a |\n|---|'), { text: '**아니요**, 그래요.\n\n| a |\n|---|', react: '✋' }, '줄 맨 앞에 글과 붙은 표지(✋ 처럼 기본이 그림 문자인 글자)');
-  assert.deepStrictEqual(L.readReactOf('끝 <!-- maru-used: r1 --> 이어'), { text: '끝 이어', react: '' }, '글 가운데의 다른 표지도 뗀다');
-  assert.deepStrictEqual(L.readReactOf('  - 항목 <!-- maru-x: y -->'), { text: '  - 항목', react: '' }, '들여쓰기는 남긴다');
-  const code = '예:\n```\n<!-- maru-react: 👍 --> 글\n```\n`<!-- maru-used: r1 -->` 도 예시';
-  assert.deepStrictEqual(L.readReactOf(code), { text: code, react: '' }, '코드 펜스·인라인 코드 속 표지는 그대로');
+  assert.deepStrictEqual(L.readReactOf('끝 <!-- maru-used: r1 --> 이어'), { text: '끝 이어', react: '' }, '글 가운데의 다른 표지도 뗀다'); assert.deepStrictEqual(L.readReactOf('  - 항목 <!-- maru-x: y -->'), { text: '  - 항목', react: '' }, '들여쓰기는 남긴다');
+  { const code = '예:\n```\n<!-- maru-react: 👍 --> 글\n```\n`<!-- maru-used: r1 -->` 도 예시'; assert.deepStrictEqual(L.readReactOf(code), { text: code, react: '' }, '코드 펜스·인라인 코드 속 표지는 그대로'); }
   assert.ok(!JSON.stringify(L.mdParse('보고 <!-- maru-tasks: [] -->\n<!-- maru-react: 🎉 -->').blocks).includes('maru-'), 'mdParse 를 거치는 모든 화면(보고·노트·미리보기)에서도 그리지 않는다');
   { const t0 = Date.now(); L.mdDropMarks(('<!-- maru-a: ' + 'x'.repeat(3000) + '\n').repeat(50)); assert.ok(Date.now() - t0 < 300, '닫히지 않은 표지가 많아도 바로 끝난다'); }
   assert.strictEqual(L.readReactValid('👍'.repeat(20)), false);
