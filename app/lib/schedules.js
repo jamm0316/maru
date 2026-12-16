@@ -43,11 +43,11 @@ const BRIEF_VERDICTS = ['알림', '보류'];
 const BRIEF_SOURCE_MAX = 20; const BRIEF_TEXT_MAX = 300; const BRIEF_REASON_MAX = 200;
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const SCHED_DAYS_ALL = [0, 1, 2, 3, 4, 5, 6];
+const SCHED_DAYS_WEEK = [1, 2, 3, 4, 5];
 // @MX:ANCHOR [sched-days] 도는 요일: 'daily' | 'weekdays' | 고른 요일의 정수 배열(0=일 … 6=토, 1~7개, 겹침 없음)
 // @MX:SPEC docs/specs/schedules.md
 // 배열은 오름차순으로 맞추고, 일곱 요일 전부는 'daily', 월~금은 'weekdays' 로 바꾼다. 못 쓰는 값이면 null
-const SCHED_DAYS_ALL = [0, 1, 2, 3, 4, 5, 6];
-const SCHED_DAYS_WEEK = [1, 2, 3, 4, 5];
 function schedDays(v) {
   if (v === 'daily' || v === 'weekdays') return v;
   if (!Array.isArray(v) || v.length < 1 || v.length > 7 || !v.every((x) => Number.isInteger(x) && x >= 0 && x <= 6) || new Set(v).size !== v.length) return null;

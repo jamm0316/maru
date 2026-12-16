@@ -39,6 +39,7 @@
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | sched-approval-hash | app/lib/schedules.js | `function schedHash(raw) {` | 승인 해시 |
+| sched-days | app/lib/schedules.js | `function schedDays(v) {` | 도는 요일 검사와 정규화(순수). 날짜별 판정은 `schedDayList` |
 | sched-plan-tick | app/lib/schedules.js | `function schedPlanTick(list, cursors, nowMs) {` | 실행·놓침 판정(순수) |
 | sched-enqueue | app/lib/schedules.js | `function schedEnqueue(q, job) {` | 겹침 건너뜀과 대기열 순서(순수) |
 | sched-tick | app/main/schedules.js | `function tick() {` | 타이머 판정을 실행과 기록으로 옮긴다 |
