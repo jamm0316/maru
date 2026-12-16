@@ -13,9 +13,10 @@ const LAYOUT_PAD = 16; // 무대 가장자리·대화 칼럼과 위젯 사이
 const LAYOUT_GAP = 12; // 위젯 사이
 const LAYOUT_ROW_H = 64; // 행 높이(행 사이는 LAYOUT_GAP)
 const LAYOUT_COL_W1 = 176; // 위젯 한 열의 폭(고정). 영역 안쪽 폭이 이보다 좁으면 그 영역의 위젯은 모두 칩
-const LAYOUT_COLS_MAX = 3; // 위젯 영역의 최대 열 수
+const LAYOUT_COLS_MAX = 4; // 위젯 영역의 최대 열 수(1×2 두 개 옆에 2열 위젯 하나가 한 줄에 들어간다)
 const LAYOUT_ROWS_MAX = 120; // 한 영역에서 흐를 수 있는 행 수(위젯 10개가 모두 가장 커도 남는다)
-const LAYOUT_COLS_DEF = 2; // 자동일 때 위젯 영역의 최대 열 수
+const LAYOUT_COLS_DEF = 2; // 자동일 때 위젯 영역의 최대 열 수(칼럼이 가운데라 영역이 둘일 때)
+const LAYOUT_COLS_DEF_ONE = 4; // 자동일 때 영역이 하나(칼럼이 왼쪽·오른쪽)면 최대 4열. 어느 쪽이든 위젯 열은 모두 4열까지
 const LAYOUT_COL_MAX = 910; // 무대 크기를 모를 때의 칼럼 폭. 대화 칼럼 최대 폭: .read-col 860 + .read-body 안쪽 여백 24×2 + 테두리 2
 const LAYOUT_COL_MIN = 560;
 const LAYOUT_CAL_MIN_W = 224; // 달력이 1열 폭으로 그려질 때 필요한 최소 폭(px)
@@ -51,7 +52,7 @@ const toInt = (v) => (isNum(v) ? Math.round(v) : 0);
 const posOf = (p) => (LAYOUT_POS.includes(p) ? p : 'C');
 
 // 위젯 한 열은 176 으로 고정이고, 위젯 영역은 n열의 폭만 가진다. 대화 칼럼은 남는 폭을 모두 가진다(상한 없음).
-// n: 사용자가 고른 1~3, 없으면 자동(대화가 910 이상 남는 가장 많은 열, 2→1).
+// n: 사용자가 고른 1~4, 없으면 자동(대화가 910 이상 남는 가장 많은 열, 가운데면 2→1, 왼쪽·오른쪽이면 4→1).
 // 칼럼이 560 보다 좁아지면 n 을 하나씩 줄이고, 1열도 안 되면 0열(위젯은 칩)로 칼럼이 무대를 거의 다 쓴다. 무대가 560 보다 좁으면 무대 폭.
 const layoutAreaW = (n) => (n > 0 ? n * LAYOUT_COL_W1 + (n - 1) * LAYOUT_GAP : 0);
 const layoutColNOk = (n) => Number.isInteger(n) && n >= 1 && n <= LAYOUT_COLS_MAX;
@@ -59,19 +60,19 @@ const colFor = (sw, pos, n) => (posOf(pos) === 'C' ? sw - 2 * (layoutAreaW(n) + 
 function layoutColW(stageW, pos, n) {
   if (!isNum(stageW) || stageW <= 0) return LAYOUT_COL_MAX;
   const sw = Math.floor(stageW);
-  if (!layoutColNOk(n)) for (let m = LAYOUT_COLS_DEF; m >= 1; m--) { const cw = colFor(sw, pos, m); if (cw >= LAYOUT_COL_MAX) return cw; } // 자동: 대화가 910 이상 남는 가장 많은 열(2→1)
+  if (!layoutColNOk(n)) for (let m = posOf(pos) === 'C' ? LAYOUT_COLS_DEF : LAYOUT_COLS_DEF_ONE; m >= 1; m--) { const cw = colFor(sw, pos, m); if (cw >= LAYOUT_COL_MAX) return cw; } // 자동: 대화가 910 이상 남는 가장 많은 열(가운데 2→1, 왼쪽·오른쪽 4→1)
   for (let m = layoutColNOk(n) ? n : 1; m >= 1; m--) { const cw = colFor(sw, pos, m); if (cw >= LAYOUT_COL_MIN) return cw; }
   return Math.min(sw, Math.max(LAYOUT_COL_MIN, colFor(sw, pos, 0)));
 }
 const layoutColAuto = (stageW, pos) => layoutColW(stageW, pos, null);
-// 원하는 칼럼 폭 w 에 가장 가까운 열 수(1~3). 끌기·키보드가 쓴다. 같으면 열이 많은 쪽(칼럼이 좁은 쪽)
+// 원하는 칼럼 폭 w 에 가장 가까운 열 수(1~4). 끌기·키보드가 쓴다. 같으면 열이 많은 쪽(칼럼이 좁은 쪽)
 function layoutColNFor(stageW, pos, w) {
   const sw = isNum(stageW) ? Math.floor(stageW) : 0; let best = LAYOUT_COLS_DEF; let bd = Infinity;
   for (let m = LAYOUT_COLS_MAX; m >= 1; m--) { const cw = colFor(sw, pos, m); if (m > 1 && cw < LAYOUT_COL_MIN) continue; const d = Math.abs(cw - w); if (d < bd) { bd = d; best = m; } } // 들어가지 않는 열 수는 고르지 않는다
   return best;
 }
 
-// 칼럼 위치·위젯 열 수 저장(maru.colw.v3). 글 {"v":3,"pos":"L","n":2} → { pos, n }(n 은 1~3 또는 null=자동 2열).
+// 칼럼 위치·위젯 열 수 저장(maru.colw.v3). 글 {"v":3,"pos":"L","n":2} → { pos, n }(n 은 1~4 또는 null=자동).
 // v3 이 없으면 옛 v2({"v":2,"pos","r"})에서 pos 만 가져온다(비율 r 은 새 규칙에서 뜻이 없다). 읽기 실패면 { pos:'C', n:null }
 const LAYOUT_COLW_KEY = 'maru.colw.v3';
 const LAYOUT_COLW_KEY_V2 = 'maru.colw.v2';
@@ -102,7 +103,7 @@ function layoutGutters(stageW, stageH, colW, pos) {
 
 // @MX:ANCHOR [layout-grid] 영역의 열 수·열 폭·행 수
 // @MX:SPEC docs/specs/app-shell.md
-// 행은 높이와 관계없이 LAYOUT_ROWS_MAX 까지 흐른다(영역이 스크롤된다). 영역 안쪽 폭 w 에서 n열 = w ≥ n×176 + (n-1)×12 인 최대 n(1~3). 176 미만이면 0열(그 영역의 위젯은 모두 칩). 열 폭 = (w - 12(n-1))/n. 행은 64px + 사이 12px.
+// 행은 높이와 관계없이 LAYOUT_ROWS_MAX 까지 흐른다(영역이 스크롤된다). 영역 안쪽 폭 w 에서 n열 = w ≥ n×176 + (n-1)×12 인 최대 n(1~4). 176 미만이면 0열(그 영역의 위젯은 모두 칩). 열 폭 = (w - 12(n-1))/n. 행은 64px + 사이 12px.
 function gridOf(rect) {
   const w = rect && isNum(rect.w) ? rect.w : 0; const h = rect && isNum(rect.h) ? rect.h : 0;
   let cols = 0;
