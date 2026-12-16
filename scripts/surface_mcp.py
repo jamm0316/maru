@@ -59,7 +59,7 @@ KEEP_MAX = 524288   # 갈아엎을 때 남기는 최근 op 꼬리(바이트). �
 HELLO_DONE = False  # 이 서버 프로세스가 이 파일에 hello 를 썼는가(다시 띄운 서버는 첫 쓰기에 새 hello 를 쓴다)
 
 PUT_DESC = (
-    "Show or update a live panel in the Maru reading view. Use it when a task has 3 or more steps: "
+    "Show or update a live panel in the Maru reading view. Use it when a task has 2 or more steps: "
     "call once at the start with a steps part (items with id, label, state wait|run|ok|fail|skip), "
     "then update with surface_patch at each step's start and end (batch changes into one call), "
     "and before the final answer settle every remaining step as ok, fail or skip. "
@@ -96,8 +96,13 @@ INSTRUCTIONS = (
     "goes to a subagent with run_in_background (or a shell command with run_in_background). "
     "Give it the full task and what to report. A lead session hands project work to a child session (maru open / maru tell) as before. "
     "Do not wait for it with sleep or polling, and do not do the same work yourself.\n"
-    "- Right after starting it, show it with surface_put: a steps part, one item per job, state run, and task set to the id the tool result gave "
-    "(the agent id or the background shell id). Use a new surface id for each batch of jobs (for example bg-1), not main. "
+    "- Show progress as a checklist of work units, the way a person would plan the job, not as tool calls. "
+    "Before your first tool call on any job with two or more parts, surface_put a steps part with every unit you plan, "
+    "each named in a few words of the user's language for what it achieves (for example: write the script, run A on 149 items, compare and report). "
+    "Never name a tool, a command or a file path as an item, and do not add an item per tool call. "
+    "Put the unit you start in state run and the rest in wait; patch each item to ok or fail as it ends, and if the plan changes, surface_put the whole steps part again with the same surface id (patch cannot add an item). "
+    "Use a new surface id for each job (for example bg-1), not main.\n"
+    "- For a unit you run in the background, set that item's task to the id the tool result gave (the agent id or the background shell id). "
     "A child session has no task id: set task to ws-<short name> and patch that item yourself when its report comes.\n"
     "- Then end the turn with one short sentence in the user's language: what runs, and that they can keep talking.\n"
     "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed, stopped) by itself. "

@@ -27,7 +27,7 @@ out=$(printf '%s\n' "$init" | run)
 chk "initialize 응답 수(알림은 답 없음)" "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" 3
 case "$out" in *'"name":"surface_put"'*'"name":"surface_patch"'*) ok "tools/list 에 두 도구" ;; *) bad "tools/list" ;; esac
 case "$out" in *'"protocolVersion":"2025-06-18"'*) ok "initialize 가 버전을 돌려준다" ;; *) bad "initialize 버전" ;; esac
-case "$out" in *'"instructions":"Background work in the Maru app'*run_in_background*'task set to the id'*) ok "R26 initialize 가 백그라운드 규칙(instructions)을 준다" ;; *) bad "R26 instructions" ;; esac
+case "$out" in *'"instructions":"Background work in the Maru app'*run_in_background*'checklist of work units'*'Never name a tool'*"task to the id"*) ok "R26 initialize 가 백그라운드·작업 단위 체크리스트 규칙(instructions)을 준다" ;; *) bad "R26 instructions" ;; esac
 
 put='{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"surface_put","arguments":{"s":"main","title":"작업","parts":[{"id":"plan","t":"steps","items":[{"id":"build","label":"빌드","state":"run"},{"id":"test","label":"시험","state":"wait"}]}]}}}'
 patch='{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"plan.build","set":{"state":"ok"}},{"id":"plan.test","set":{"state":"run"}}]}}}'
