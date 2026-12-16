@@ -82,6 +82,40 @@ const appWritten = new Set(); // 앱이 쓴 기록(실행기가 기록을 남겼
 function changed() { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:changed'); }
 function note(kind, params) { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:note', { kind, ...(params || {}) }); }
 
+// ---- 채팅 보고(R19): 실행이 끝나면 결과를 마루의 보고 폴더에 서명해 남긴다. 자동 깨움(child R26)이 마루의 턴을 열어 채팅으로 전한다 ----
+let pendReports = []; // 보낼 마루(키가 있는 pty)가 없을 때 들고 있는 보고 [{ id, title, text }]. 앱을 끄면 사라진다(결과는 예약 화면에 남는다)
+const keyOk = (w) => !!w && !w.fx && L.maruEligible(w) && typeof w.reqKey === 'string' && /^[0-9a-f]{64}$/.test(w.reqKey);
+function writeReport(w, r) {
+  const dir = path.join(ST.STATE_DIR(), 'reports', w.id); let at = Date.now(); let f = '';
+  const from = L.schedReportFrom(r.id); if (!from) return true; // 버린다
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* 아래 쓰기가 실패한다 */ }
+  for (let k = 0; k < 5; k++, at++) { f = path.join(dir, at + '-' + from + '.json'); if (!fs.existsSync(f)) break; } // 같은 밀리초의 다른 보고를 덮어쓰지 않는다
+  const body = L.schedReportBody(w.reqKey, r.id, r.title, at, r.text);
+  if (!body) return true;
+  const tmp = f + '.tmp' + rand();
+  try { fs.writeFileSync(tmp, JSON.stringify(body), { mode: 0o600, flag: 'wx' }); if (!fs.existsSync(f)) fs.renameSync(tmp, f); else fs.unlinkSync(tmp); return true; } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } return false; }
+}
+function flushReports() {
+  if (!pendReports.length || !channelOn()) return;
+  const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (id) => ST.wsOf(id), keyOk);
+  if (!w) return; // 마루가 뜨면 다음 타이머(1분)에 보낸다
+  const left = [];
+  for (const r of pendReports) if (!writeReport(w, r)) left.push(r);
+  pendReports = left;
+}
+function chatReport(id, def, text) {
+  if (!text || !channelOn()) return;
+  pendReports = L.schedReportQueue(pendReports, { id, title: (def && def.title) || id, text });
+  flushReports();
+}
+// 실행 하나의 보고: 이 실행이 남긴 가장 새 기록을 글로 옮긴다
+function reportRun(id, def, startedAt) {
+  try {
+    const run = runsOf(id).find((r) => r.at >= startedAt - 5000);
+    if (run) chatReport(id, def, L.schedReportText(def, run, require('./workspaces').curLang()));
+  } catch { /* 보고가 실패해도 실행 기록은 남아 있다 */ }
+}
+
 // ---- 대기열과 실행기 ----
 let queue = L.schedQueueNew();
 let job = null; // 돌고 있는 실행: { id, due, child, timer }
@@ -105,12 +139,16 @@ async function startJob(next) {
   const mine = { id, due, child: null, timer: null };
   job = mine;
   let done = false; // 이 실행의 마무리(advance)는 한 번만
+  let ran = false; let def = null; // ran: 실행기를 띄웠다. def: 보고에 쓸 제목·종류(시작 때의 정의)
   const startedAt = Date.now();
   const fail = (status, errors) => { // 마무리: 기록을 남기고 대기열을 넘긴다. 기록이 실패해도 대기열은 풀린다
     if (done) return;
     done = true;
     clearTimeout(mine.timer);
-    try { if (status) writeRecord(id, L.schedRecord(status, due, Date.now(), startedAt, errors)); } finally { advance(); }
+    try {
+      if (status) writeRecord(id, L.schedRecord(status, due, Date.now(), startedAt, errors));
+      if (status || ran) reportRun(id, def || { title: id }, startedAt); // R19: 돌았거나 실패를 기록한 실행은 모두 채팅으로 보고한다
+    } finally { advance(); }
   };
   try {
     const claude = await SYS.resolveClaude();
@@ -118,6 +156,7 @@ async function startJob(next) {
     const store = loadStore();
     const e = entries(store).find((x) => x.id === id);
     if (S.quitting || store.paused || !e || !e.ready || !e.raw.enabled) { fail(null); return; }
+    def = { title: e.def.title, kind: e.def.kind };
     const py = ST.pythonBin();
     // 종류가 실행기를 고른다: 공고 수집은 schedule_run.py, 아침 요약은 brief_run.py(로컬 파일만 읽는다, docs/specs/brief.md)
     const script = path.join(ROOT, 'scripts', e.def.kind === 'brief' ? 'brief_run.py' : 'schedule_run.py');
@@ -138,7 +177,7 @@ async function startJob(next) {
     const child = spawn(py, ['-I', script, id], { cwd: ROOT, env, stdio: 'ignore', detached: true }); // detached: 시간이 넘으면 그룹째 죽여 모델 프로세스도 남기지 않는다
     child.on('error', () => finish(null));
     child.on('exit', (code) => finish(code));
-    mine.child = child;
+    mine.child = child; ran = true;
     const killGroup = (sig) => { try { process.kill(-child.pid, sig); } catch { /* 이미 끝남 */ } };
     mine.timer = setTimeout(() => {
       timedOut = true;
@@ -165,8 +204,11 @@ function tick() {
   saveState();
   const live = new Set(list.filter((x) => x.active).map((x) => x.id));
   queue = L.schedDropWait(queue, (id) => live.has(id));
-  for (const m of plan.missed) writeRecord(m.id, L.schedRecord('missed', m.due, Date.now()));
+  const missedN = new Map();
+  for (const m of plan.missed) { writeRecord(m.id, L.schedRecord('missed', m.due, Date.now())); missedN.set(m.id, (missedN.get(m.id) || 0) + 1); }
+  for (const [mid, n] of missedN) { const e = list.find((x) => x.id === mid); chatReport(mid, e && e.def, L.schedReportText(e && e.def, null, require('./workspaces').curLang(), n)); } // R19: 놓침은 예약마다 한 번에 묶어 알린다
   for (const r of plan.runs) request(r.id, r.due);
+  flushReports();
 }
 
 // ---- 등록 요청(maru schedule add) 과 확인 창 ----

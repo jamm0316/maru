@@ -18,9 +18,9 @@ const {
 const {
   cpLen, hasOwn, writeJsonAtomic,
 } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
-const { wakeText } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
+const { wakeText, WAKE_TEXT_OLD } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const {
-  cleanPromptText, REQ_NAME_RE,
+  cleanPromptText, REQ_NAME_RE, cleanDisplay,
 } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 
 // 화면에 보이는 작업 공간 id(⌘숫자 대상). 접힌 부모(고정 id)의 자식은 숨긴다(활성인 자식은 보인다). ordered = hierarchyOrder 결과
@@ -68,7 +68,7 @@ function childSubNames(subs) {
 // ---- 보고(스크립트가 쓰는 <ROOT>/data/state/app/reports/<마루 작업 공간 고정 id>/<epoch-ms>-<자식 고정 id>.json): 표시만 한다 ----
 const REPORT_MAX_BYTES = 8192; const REPORT_TEXT_MAX = 2000; const REPORT_FILES_MAX = 50; const REPORT_SCAN_MAX = 200; const REPORT_FUTURE_MS = 60 * 1000; const REPORT_FLASH_GAP_MS = 60 * 1000;
 const REPORT_NAME_RE = /^(\d{13})-([A-Za-z0-9_-]{4,64})\.json$/;
-const REPORT_KEYS = ['v', 'from', 'project', 'cwd_name', 'at', 'bg', 'text', 'surf', 'answered', 'branch', 'tasks']; // branch: 보고를 쓸 때의 git 브랜치(child R22, maru ws list 만 쓴다), surf: 마지막 화면 블록(child R21), answered: 앱이 남긴 「사용자가 답함」 표지
+const REPORT_KEYS = ['v', 'from', 'project', 'cwd_name', 'at', 'bg', 'text', 'surf', 'answered', 'branch', 'tasks', 'sched']; // branch: 보고를 쓸 때의 git 브랜치(child R22, maru ws list 만 쓴다), surf: 마지막 화면 블록(child R21), answered: 앱이 남긴 「사용자가 답함」 표지, sched: 앱이 남긴 예약 실행 결과({ title, mac }, schedules R19)
 // text 가 비어 있어도 유효하다(= "턴이 끝났다" 표지). nowMs 가 있으면 at 이 now+60초보다 미래인 보고는 버린다
 function parseReport(text, nowMs) { // -> { from, project, cwdName, at, bg, text, surf, answered } | null
   if (typeof text !== 'string' || text.length > REPORT_MAX_BYTES) return null;
@@ -82,7 +82,8 @@ function parseReport(text, nowMs) { // -> { from, project, cwdName, at, bg, text
   const bg = hasOwn(o, 'bg') ? (o.bg === true ? 1 : Number.isInteger(o.bg) && o.bg >= 0 && o.bg <= 99 ? o.bg : 0) : 0;
   const surf = hasOwn(o, 'surf') && typeof o.surf === 'string' && o.surf.length <= 2500 ? o.surf : '';
   const tasks = hasOwn(o, 'tasks') ? reportTasksOf(o.tasks) : null;
-  return { from: o.from, project, cwdName, at: o.at, bg, text: body, ...(surf ? { surf } : {}), ...(hasOwn(o, 'answered') ? { answered: true } : {}), ...(tasks ? { tasks } : {}) };
+  const sc = hasOwn(o, 'sched') && o.sched && typeof o.sched === 'object' && typeof o.sched.title === 'string' && /^sched-/.test(o.from) ? cleanDisplay(o.sched.title, 60) : ''; // 서명은 마루의 보고 읽기(child.py)가 키로 확인한다. 화면은 제목만 보인다
+  return { from: o.from, project, cwdName, at: o.at, bg, text: body, ...(surf ? { surf } : {}), ...(hasOwn(o, 'answered') ? { answered: true } : {}), ...(tasks ? { tasks } : {}), ...(sc ? { sched: sc } : {}) };
 }
 // 보고의 일 목록(child R30): 하위 세션이 대화 맥락으로 단 [{ task, state: 'done'|'open', note? }] 1~12개. 모양이 하나라도 틀리면 null(보고 자체는 받는다: 목록 없음으로 다룬다)
 const REPORT_TASKS_MAX = 12; const REPORT_TASK_TEXT_MAX = 80;
@@ -152,7 +153,7 @@ function summarizeReports(reports, kids) {
   const items = []; const lastAt = {}; let known = 0;
   for (const r of Array.isArray(reports) ? reports : []) {
     if (r && r.answered) continue; // 앱이 남긴 「사용자가 답함」 표지는 보고로 세지 않는다
-    const k = byId.get(r.from) || null;
+    const k = byId.get(r.from) || (r.sched ? { id: r.from, title: r.sched, project: null } : null); // 예약 결과(schedules R19)는 예약 제목으로 보인다
     items.push({ at: r.at, title: k ? k.title : null, project: k ? k.project || null : null, text: r.text, bg: r.bg, known: !!k });
     if (k) { known++; if (!(lastAt[k.id] >= r.at)) lastAt[k.id] = r.at; }
   }
@@ -484,7 +485,7 @@ function transcriptImagePick(cands, at) {
 // 사용자가 쓰지 않은 사용자 기록: 백그라운드 작업 알림('task')과 다른 에이전트가 보낸 글('agent'). 읽기 화면은 말풍선 대신 한 줄 표지로 그린다. 그 밖은 null
 const TALK_USER_SYS_RE = /^\s*<(task-notification|agent-message|teammate-message)\b/u;
 const TALK_IDLE_RE = /^\s*\[Cross-session idle notice\]/; // Claude Code 가 하위 세션이 턴을 마쳤을 때 넣는 알림(R55)
-const talkIsWake = (t) => { const s = t.trim(); return s === wakeText('ko') || s === wakeText('en'); }; // 앱이 하위 세션 보고로 마루를 깨울 때 보내는 고정 문장과 똑같을 때만(child R26)
+const talkIsWake = (t) => { const s = t.trim(); return s === wakeText('ko') || s === wakeText('en') || WAKE_TEXT_OLD.includes(s); }; // 앱이 하위 세션 보고로 마루를 깨울 때 보내는 고정 문장과 똑같을 때만(child R26)
 function talkUserSys(text) {
   if (typeof text === 'string' && TALK_IDLE_RE.test(text)) return 'idle';
   if (typeof text === 'string' && talkIsWake(text)) return 'wake';

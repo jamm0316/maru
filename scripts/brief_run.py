@@ -15,10 +15,8 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import signal
 import stat
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -342,18 +340,6 @@ def judge(items, today):
     return parse_verdicts(stdout, len(items))
 
 
-def notify(text):
-    """macOS 알림 한 줄. 실패해도 실행 결과에는 영향이 없다(lib.sh 의 notify_text 와 같다)."""
-    bin_ = shutil.which("osascript")
-    if not bin_:
-        return
-    script = 'on run argv\ndisplay notification (item 1 of argv) with title "마루"\nend run'
-    try:
-        subprocess.run([bin_, "-e", script, text], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-
-
 # ---- 정의 ----
 
 def load_brief(data, sid):
@@ -403,7 +389,7 @@ def gather(data, inputs, today, sid, skip):
     return picked[:ITEM_MAX], errors
 
 
-# @MX:ANCHOR [brief-run] 한 번 실행: 게이트, 읽기, 이미 알린 것 빼기, 판정, 결과·told 쓰기, 알림
+# @MX:ANCHOR [brief-run] 한 번 실행: 게이트, 읽기, 이미 알린 것 빼기, 판정, 결과·told 쓰기(알리기는 앱의 채팅 보고)
 # @MX:SPEC docs/specs/brief.md
 def run(sid):
     data = sr.data_dir()
@@ -466,11 +452,7 @@ def run(sid):
         if tell:
             at = sr.utc_iso()
             write_told(run_dir, told, [{"at": at, "key": x["key"], "text": x["text"]} for x in tell], now)
-        code = finish("ok")
-        if tell:
-            first = tell[0]["text"]
-            notify(T("아침 요약: 알릴 것 %d건 · %s", "Morning brief: %d to tell · %s") % (len(tell), first[:80] + ("…" if len(first) > 80 else "")))
-        return code
+        return finish("ok")   # 알리기는 앱이 맡는다: 실행이 끝나면 결과를 마루 채팅으로 보고한다(schedules R19, macOS 알림은 쓰지 않는다)
 
 
 def main(argv):

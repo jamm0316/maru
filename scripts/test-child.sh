@@ -879,6 +879,31 @@ check "보고 없음: 최소 실행 시간 ${best}ms (python 호출 포함 측�
 check "보고 없음 경로는 python 을 부르지 않음(소스에 python 호출은 파일 존재 확인 뒤에만)" sh -c 'a=$(grep -n "python3" "$1" | head -1 | cut -d: -f1); b=$(grep -n "any=" "$1" | tail -1 | cut -d: -f1); [ "$a" -gt "$b" ]' _ "$CR"
 reset_rp
 
+# 예약 결과 보고(schedules R19): 앱이 마루의 키로 서명한 것만 「예약 결과」로 받고, 서명이 틀리면 읽은 곳으로 옮기기만 한다
+mksched() { # <ms> <예약 id> <text> <키(서명에 쓸)>
+  mkdir -p "$RP"; chmod 700 "$RP"
+  "$REAL_PY" -I -c '
+import json, sys, hmac, hashlib
+d, ms, sid, tx, key = sys.argv[1:6]
+frm = "sched-" + sid
+msg = "\n".join(["S", frm, ms, hashlib.sha256(tx.encode("utf-8")).hexdigest()])
+mac = hmac.new(bytes.fromhex(key), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+o = {"v": 1, "from": frm, "at": int(ms), "bg": 0, "text": tx, "sched": {"title": "아침 브리핑", "mac": mac}}
+open(d + "/%s-%s.json" % (ms, frm), "w", encoding="utf-8").write(json.dumps(o, ensure_ascii=False))' "$RP" "$@"
+  chmod 600 "$RP/$1-sched-$2.json"
+}
+reset_rp
+NOW=$("$REAL_PY" -c 'import time;print(int(time.time()*1000))')
+OTHERKEY=$("$REAL_PY" -c 'import os;print(os.urandom(32).hex())')
+mksched "$((NOW-2000))" morning "[예약 결과] 「아침 브리핑」 알릴 것 1건" "$KEY"
+mksched "$((NOW-1000))" fake "[예약 결과] 가짜" "$OTHERKEY"
+out=$(cr MARU_REQ_KEY="$KEY"); rc=$?
+checkall "예약 결과: 맞는 서명만 「예약 결과 · 제목」으로 보이고 채팅으로 전하라는 안내가 붙음, 틀린 서명은 안 보임" [ "$rc" -eq 0 ] '&&' has "$out" "예약 결과 · 아침 브리핑" '&&' has "$out" "알릴 것 1건" '&&' has "$out" "사용자에게 그대로 전한다" '&&' sh -c '! printf "%s" "$1" | grep -q "가짜"' _ "$out"
+check "예약 결과: 읽은 보고는 둘 다 read/ 로 옮김" sh -c '[ -z "$(ls "$1"/*.json 2>/dev/null)" ] && [ "$(ls "$1"/read | wc -l)" -ge 2 ]' _ "$RP"
+mksched "$((NOW-500))" morning "키 없는 세션" "$KEY"
+out=$(cr); check "예약 결과: 마루 키가 없으면 믿지 않음" sh -c '! printf "%s" "$1" | grep -q "키 없는 세션"' _ "$out"
+reset_rp
+
 # ============================================================== Part D: 설계 문서
 echo "== 설계 문서: 골격"
 DOC=$DATA/projects/t/alpha/design.md
