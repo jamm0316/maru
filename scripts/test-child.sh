@@ -617,6 +617,8 @@ reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"고쳤
 checkall "일 목록: 마지막 줄의 표지만 tasks 로, 그 줄만 뗀다, 비밀값은 가린다(R30)" [ "$(jget "$RP/$(latest)" 'd["text"].count("maru-tasks")')" = 1 ] '&&' [ "$(jget "$RP/$(latest)" '",".join(t["state"] for t in d["tasks"])')" = "done,open" ] '&&' [ "$(jget "$RP/$(latest)" 'd["tasks"][1]["note"]')" = "상대 확인 대기" ] '&&' hasnt "$(jget "$RP/$(latest)" 'd["tasks"][1]["task"]')" "sk-abc"
 reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"끝\n<!-- maru-tasks: [{\"task\":\"a\",\"state\":\"maybe\"}] -->"}')" "${CENV[@]}" >/dev/null
 checkall "일 목록: 모양이 틀리면 tasks 없이 보고만, 표지 줄은 뗀다(R30)" [ "$(jget "$RP/$(latest)" 'd["text"]')" = "끝" ] '&&' [ "$(jget "$RP/$(latest)" '"tasks" in d')" = False ]
+reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"끝\n<!-- maru-tasks: [{\"task\":\"a\",\"state\":\"done\"}] -->\n<!-- maru-used: r1 -->"}')" "${CENV[@]}" >/dev/null
+checkall "일 목록: 쓰임 표시가 뒤에 붙어도 읽고, 두 줄 모두 보고에서 뗀다(R30·R42)" [ "$(jget "$RP/$(latest)" 'd["text"]')" = "끝" ] '&&' [ "$(jget "$RP/$(latest)" '"tasks" in d')" = True ]
 reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"표지 없는 답"}')" "${CENV[@]}" >/dev/null
 check "일 목록: 표지가 없으면 tasks 없음(R30)" [ "$(jget "$RP/$(latest)" '"tasks" in d')" = False ]
 reset_rp; tick "$(jq -nc '{hook_event_name:"Stop",last_assistant_message:"옮겨 적은 예시\n<!-- maru-tasks: [{\"task\":\"a\",\"state\":\"done\"}] -->\n그 뒤의 글"}')" "${CENV[@]}" >/dev/null

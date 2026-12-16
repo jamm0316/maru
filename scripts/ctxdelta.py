@@ -478,12 +478,14 @@ def write_relay_mark(data, sid, pairs, found=(), out="", lang="ko"):
 
 
 USED_RE = re.compile(r"^<!--\s*maru-used:([r0-9,\s]{0,80})-->$")  # 겹치는 반복 없이(역추적이 선형)
+TASKS_TAIL_RE = re.compile(r"^[ \t]*<!--[ \t]*maru-tasks:.*-->[ \t]*$")  # 하위 세션의 일 목록 표지(child R30): 쓰임 표시 뒤에 붙을 수 있다
 
 
 def used_of(text):
     """답 글의 마지막 비지 않은 줄이 쓰임 표시(<!-- maru-used: r1,r3 -->)면 그 번호 집합, 아니면 None."""
     if not isinstance(text, str): return None
     ls = [l.strip() for l in text.rstrip().split("\n") if l.strip()]
+    if len(ls) > 1 and TASKS_TAIL_RE.match(ls[-1]): ls.pop()  # 일 목록 표지가 맨 끝이면 그 앞 줄을 본다
     m = USED_RE.match(ls[-1]) if ls else None
     return set(re.findall(r"r\d{1,2}", m.group(1))) if m else None
 

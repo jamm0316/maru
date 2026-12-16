@@ -359,6 +359,7 @@ def clean_text(s):
 # 하위 세션이 답 끝에 다는 일 목록 표지(child R30): `<!-- maru-tasks: [{"task":"…","state":"done|open","note":"…"}] -->` 한 줄.
 # 답의 마지막 줄일 때만 읽고 그 줄을 보고 글에서 뗀다. 모양이 틀리면 목록 없음(None): 앱이 자동 완료 전에 모델 판정으로 대신한다
 TASKS_LINE_RE = re.compile(r"[ \t]*<!--[ \t]*maru-tasks:[ \t]*(.*?)[ \t]*-->[ \t]*")
+USED_LINE_RE = re.compile(r"<!--\s*maru-used:[r0-9,\s]{0,80}-->")  # 앱 화면용 쓰임 표시 줄(겹치는 반복 없이)
 TASKS_MAX = 12
 TASK_TEXT_MAX = 80
 
@@ -367,6 +368,9 @@ def take_tasks(text):
     """(표지 줄을 뗀 글, 일 목록 또는 None). 표지는 답의 마지막 비지 않은 줄일 때만 읽는다(옮겨 적은 표지·코드 블록 속 예시를 쓰지 않는다).
     항목: {"task", "state"(done|open)[, "note"]}. 비밀값은 가린 뒤 80자로 자른다."""
     lines = text.rstrip().split("\n")
+    if len(lines) > 1 and USED_LINE_RE.fullmatch(lines[-1].strip()):   # 쓰임 표시(memory-loop R42)가 일 목록 표지 뒤에 붙었으면 그 줄은 보고에서 떼고 앞 줄을 본다
+        lines = "\n".join(lines[:-1]).rstrip().split("\n")
+        text = "\n".join(lines)
     m = TASKS_LINE_RE.fullmatch(lines[-1]) if lines else None
     if not m: return text, None
     text = "\n".join(lines[:-1]).rstrip()
