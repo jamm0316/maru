@@ -22,6 +22,7 @@
 - R17. 편집 창에서 사용자가 누른 「변경사항 저장」은 승인이다(「확인 필요」 예약도 같다). 확인 창 없이 정의와 승인 해시를 쓴다. 검사는 등록과 같은 정의 검사를 main 에서 다시 돌리고(렌더러 값은 믿지 않는다), 실패하면 쓰지 않고 칸 경로와 까닭을 돌려준다. id·`kind` 는 바뀌지 않고 `created` 는 유지한다. 돌고 있는 실행은 그대로 끝나고 다음 실행부터 새 정의를 쓴다. 저장 뒤 타이머 커서는 지금 시각이다.
 - R18. 삭제는 앱 안 확인 한 번 뒤에만 한다. 빠진 정의는 `data/schedule-runs/.trash/<id>-<YYYYMMDDTHHMMSSZ>-<ms>.json` 에 남기고(영구 삭제 아님), 실행 기록 폴더는 지우지 않는다. 승인 해시에서 그 id 를 지우고 대기열에서 뺀다. 돌고 있는 실행은 끝나게 둔다. 편집 저장 때 같은 id 로 겹쳐 있던 뒤쪽 항목도 여기에 남긴다. 해시를 먼저 바꾸고 정의를 쓴다(정의 쓰기가 실패하면 「확인 필요」로 남아 돌지 않는다). 편집 창은 주소를 punycode 로 보이고, 승인 뒤 파일이 바뀐 정의를 열면 그 사실을 알린다.
 - R19. `days` 는 `"daily"`·`"weekdays"`·고른 요일의 정수 배열(0=일 … 6=토, 1~7개, 겹침 없음) 중 하나다. 배열은 오름차순으로 맞추고, 일곱 요일 전부는 `"daily"`, 월~금은 `"weekdays"` 로 바꿔 저장한다. 편집 창은 「평일마다·매일」 단추와 월~일 요일 단추를 함께 보이고, 요일을 하나도 고르지 않으면 저장하지 않는다(`days:empty`). 아침 요약(brief)도 같다.
+- R20. 모든 예약의 마지막은 채팅 보고다(사용자 결정 2026-12-16). 실행기를 띄운 실행과 앱이 실패를 기록한 실행이 끝나면, 앱이 가장 새 기록을 보고 글(`schedReportText`)로 만들어 마루 작업 공간의 보고 폴더(`state/app/reports/<작업 공간 id>/<ms>-sched-<예약 id>.json`)에 쓴다. 보고에는 `sched: { title, mac }` 이 붙고, mac 은 그 마루 pty 의 `MARU_REQ_KEY` 로 `HMAC("S"·from·at·sha256(text))` 이다. 마루 pty 가 새 키로 다시 뜨면 앱이 아직 안 읽은 예약 보고를 새 키로 다시 서명한다. 마루의 보고 읽기(`child.py reports-read`)는 서명이 맞는 것만 「예약 결과 · 제목」으로 받고, 자동 깨움(child R26)이 마루의 턴을 열어 채팅으로 전하게 한다. 공고는 가장 최근 실행의 새 공고 중 맞지않음을 뺀 것을 등급순으로 링크와 함께(8건까지), 아침 요약은 알릴 것(8건까지)과 보류 수, 실패는 상태와 까닭을 적는다. 놓침은 한 번의 판정에서 예약마다 한 보고로 묶는다. 대기열에서 겹쳐 건너뛴 실행은 보고하지 않는다. 보낼 곳은 지금 보는 작업 공간(하위 세션이면 그 부모)이 키가 있는 마루면 그것, 아니면 사이드바 순서의 첫 마루다. 없으면 앱이 20건까지 들고 있다가 다음 타이머(1분)에 보낸다(앱을 끄면 사라지고, 결과는 예약 화면에 남는다). macOS 알림은 쓰지 않는다.
 
 ## 흐름
 1. `maru schedule add` 가 표준입력 JSON 을 검사해 요청 폴더에 쓴다.
@@ -33,7 +34,8 @@
 7. 처음 보는 링크를 `sources` 사이에서 번갈아 고른다. `html`·`sitemap` 은 상세를 받는다.
 8. 모델이 등급(상·중·하·맞지않음)과 근거 2줄을 낸다. 모양이 다르면 `judge_failed` 다.
 9. 실행기가 결과 파일을 쓴다. 놓침·건너뜀·시간 초과, 그리고 기록 없이 실패한 실행은 앱이 같은 형식으로 쓴다.
-10. 화면이 결과를 주소로 합쳐 보인다. 「●」는 가장 최근 `ok` 실행의 새 항목이다. 상세를 열면 읽음이 된다.
+10. 앱이 결과를 마루 채팅으로 보고한다(R20).
+11. 화면이 결과를 주소로 합쳐 보인다. 「●」는 가장 최근 `ok` 실행의 새 항목이다. 상세를 열면 읽음이 된다.
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -43,6 +45,7 @@
 | sched-plan-tick | app/lib/schedules.js | `function schedPlanTick(list, cursors, nowMs) {` | 실행·놓침 판정(순수) |
 | sched-enqueue | app/lib/schedules.js | `function schedEnqueue(q, job) {` | 겹침 건너뜀과 대기열 순서(순수) |
 | sched-tick | app/main/schedules.js | `function tick() {` | 타이머 판정을 실행과 기록으로 옮긴다 |
+| sched-report-text | app/lib/schedules.js | `function schedReportText(def, run, lang, missed) {` | 실행 결과를 채팅 보고 글로 만든다(R20) |
 | sched-register | app/main/schedules.js | `function register(def) {` | 「등록」 때 정의와 해시를 쓴다 |
 | sched-update | app/main/schedules.js | `function update(id, input) {` | 편집 창 저장(승인)과 삭제(`remove`)를 파일·해시에 쓴다 |
 | sched-edit-check | app/lib/schedules.js | `function schedEditCheck(id, input, created) {` | 편집 값 검사와 칸 경로 오류(순수). 저장·삭제 계획은 `schedEditSave`·`schedDeletePlan` |
@@ -67,7 +70,7 @@
 
 ## 시험
 - `bash scripts/test-schedule.sh`: 실행기의 받기·robots·한도·판정 검사·결과 파일. 임시 폴더, 127.0.0.1, 가짜 `claude` 만 쓴다.
-- `cd app && node test.js`(`app/tests/schedules.js`): 정의 검사, 승인 해시, 시각·놓침 계산, 대기열, 실행 기록, 결과 합치기, CLI.
+- `cd app && node test.js`(`app/tests/schedules.js`): 정의 검사, 승인 해시, 시각·놓침 계산, 대기열, 실행 기록, 결과 합치기, CLI, 채팅 보고 글·서명·보낼 곳(R20). `bash scripts/test-child.sh`: 서명이 맞는 예약 보고만 「예약 결과」로 읽힘(R20).
 - 화면: `MARU_APP_UI=schedcard|sched|schedconsent|schededit|schededit-err` 는 지어낸 예약을 그린다. `schededit` 은 상세 위에 편집 창을 열고, `schededit-err` 는 제목을 비우고 http 주소를 넣어 저장해 본 오류 표시를 그린다. 편집·삭제는 메모리 안에서만 흉내 난다.
 - 시험이 못 보는 것: 앱 타이머에서 실제 실행기·실제 `claude` 까지의 끝, 실제 채용 페이지의 모양.
 

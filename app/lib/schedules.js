@@ -471,7 +471,90 @@ function schedDeletePlan(schedules, hashes, id, nowMs) {
   return { ok: true, schedules: list.filter((r) => !(isObj(r) && r.id === id)), hashes: h, trashName: schedTrashName(id, nowMs), trashBody: removed.length === 1 ? removed[0] : removed };
 }
 
+// ---- 채팅 보고(R20, 사용자 결정 2026-12-16: 모든 예약의 마지막은 채팅 보고) ----
+// 실행이 끝나면 앱이 마루 작업 공간의 보고 폴더에 이 글을 서명해 남기고, 자동 깨움(child R26)이 마루의 턴을 열어 채팅으로 전하게 한다.
+const SCHED_REPORT_ITEMS_MAX = 8; // 보고에 줄로 적는 항목 수(나머지는 「외 n건」)
+const SCHED_REPORT_PEND_MAX = 20; // 보낼 마루가 없을 때 앱이 들고 있는 보고 수(넘치면 오래된 것부터 버린다)
+const SCHED_REPORT_TEXT_MAX = 3000;
+const SCHED_STATUS_WORDS = {
+  ko: { ok: '성공', timeout: '시간 초과', missed: '놓침', skipped: '건너뜀', blocked: '막힘', fetch_failed: '받기 실패', judge_failed: '판정 실패' },
+  en: { ok: 'done', timeout: 'timed out', missed: 'missed', skipped: 'skipped', blocked: 'blocked', fetch_failed: 'fetch failed', judge_failed: 'judging failed' },
+};
+// 보고의 보낸이: 하위 세션 id 와 겹치지 않는 「sched-<예약 id>」(보고 폴더의 이름 규칙 [A-Za-z0-9_-]{4,64} 에 맞는다)
+function schedReportFrom(id) { return typeof id === 'string' && SCHED_ID_RE.test(id) ? 'sched-' + id : null; }
+function schedWhen(v) { // schedParseRun 의 시각(ms) 또는 ISO 글
+  const t = typeof v === 'number' ? v : Date.parse(v || ''); if (!Number.isFinite(t)) return '';
+  const d = new Date(t); const p = (n) => String(n).padStart(2, '0');
+  return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+// 실행 기록(schedParseRun 결과) 하나를 채팅 보고 글로(순수). def: { title, kind }. missed: 놓친 횟수(놓침 묶음일 때만, run 없이)
+// @MX:ANCHOR [sched-report-text] 예약 실행 결과를 마루가 채팅으로 전할 보고 글로 만든다
+// @MX:SPEC docs/specs/schedules.md
+function schedReportText(def, run, lang, missed) {
+  const en = lang === 'en'; const W = SCHED_STATUS_WORDS[en ? 'en' : 'ko'];
+  const title = cleanDisplay(def && def.title, SCHED_TITLE_MAX) || (en ? 'schedule' : '예약');
+  const lines = [];
+  if (Number.isInteger(missed) && missed > 0) {
+    lines.push(en ? '[Schedule result] "' + title + '" · missed ' + missed + ' run(s) (the app was closed or asleep at the time)'
+      : '[예약 결과] 「' + title + '」 · ' + missed + '번 놓침(그 시각에 앱이 꺼져 있었거나 잠자기였어요)');
+    return lines.join('\n');
+  }
+  if (!run || !SCHED_STATUSES.includes(run.status)) return '';
+  const when = schedWhen(run.due || run.started);
+  lines.push((en ? '[Schedule result] "' + title + '"' : '[예약 결과] 「' + title + '」') + (when ? ' · ' + when : '') + ' · ' + W[run.status]);
+  const items = Array.isArray(run.items) ? run.items : [];
+  const more = (n) => (n > 0 ? [en ? '… and ' + n + ' more (see the schedule screen)' : '… 외 ' + n + '건(예약 화면에 있어요)'] : []);
+  if (run.status !== 'ok') {
+    const errs = (Array.isArray(run.errors) ? run.errors : []).slice(0, 3).filter(Boolean);
+    if (errs.length) lines.push((en ? 'Reason: ' : '까닭: ') + errs.join(' / '));
+  } else if (run.kind === 'brief') {
+    const tell = items.filter((it) => it.verdict === '알림'); const hold = items.length - tell.length;
+    if (!tell.length) lines.push(en ? 'Nothing to tell today.' : '오늘 알릴 것은 없어요.');
+    else {
+      lines.push(en ? 'To tell (' + tell.length + '):' : '알릴 것 ' + tell.length + '건:');
+      for (const it of tell.slice(0, SCHED_REPORT_ITEMS_MAX)) lines.push('- ' + it.text);
+      lines.push(...more(tell.length - SCHED_REPORT_ITEMS_MAX));
+    }
+    if (hold > 0) lines.push(en ? hold + ' more on hold (see the schedule screen).' : '보류 ' + hold + '건은 예약 화면에 있어요.');
+  } else {
+    const fit = items.filter((it) => it.isNew && it.grade !== '맞지않음');
+    const order = { 상: 0, 중: 1, 하: 2 };
+    fit.sort((a, b) => order[a.grade] - order[b.grade]);
+    if (!fit.length) lines.push(en ? 'No new matching postings.' : '새로 맞는 공고는 없어요.');
+    else {
+      const cnt = ['상', '중', '하'].map((g) => [g, fit.filter((x) => x.grade === g).length]).filter((x) => x[1] > 0).map((x) => x[0] + ' ' + x[1]).join(' · ');
+      lines.push((en ? 'New postings: ' + fit.length : '새 공고 ' + fit.length + '건') + ' (' + cnt + '):');
+      for (const it of fit.slice(0, SCHED_REPORT_ITEMS_MAX)) lines.push('- [' + it.grade + '] ' + (it.company ? it.company + ' — ' : '') + it.title + ' ' + it.url);
+      lines.push(...more(fit.length - SCHED_REPORT_ITEMS_MAX));
+    }
+    const errs = (Array.isArray(run.errors) ? run.errors : []).slice(0, 2).filter(Boolean);
+    if (errs.length) lines.push((en ? 'Notes: ' : '참고: ') + errs.join(' / '));
+  }
+  return [...lines.join('\n')].slice(0, SCHED_REPORT_TEXT_MAX).join('');
+}
+// 보고 서명(child.py sched_mac 과 같다): HMAC-SHA256(마루 pty 의 키, "S"·from·at·sha256(text)). 마루의 보고 읽기가 이 서명이 맞을 때만 예약 보고로 믿는다
+function schedReportMac(keyHex, frm, at, text) {
+  const c = require('crypto');
+  const msg = ['S', String(frm), String(at), c.createHash('sha256').update(String(text), 'utf8').digest('hex')].join('\n');
+  return c.createHmac('sha256', Buffer.from(keyHex, 'hex')).update(msg, 'utf8').digest('hex');
+}
+// 보고 파일 본문(순수). -> 객체 | null
+function schedReportBody(keyHex, id, title, at, text) {
+  const from = schedReportFrom(id);
+  if (!from || typeof keyHex !== 'string' || !/^[0-9a-f]{64}$/.test(keyHex) || !Number.isSafeInteger(at) || typeof text !== 'string' || !text) return null;
+  const t = cleanDisplay(title, SCHED_TITLE_MAX) || id;
+  return { v: 1, from, at, bg: 0, text, sched: { title: t, mac: schedReportMac(keyHex, from, at, text) } };
+}
+// 보낼 마루 고르기(순수): 지금 보는 작업 공간(하위 세션이면 그 부모) → 사이드바 순서. ok(w) 는 키가 있는 마루 작업 공간인가
+function schedReportTarget(activeWs, order, byId, ok) {
+  const a = activeWs && activeWs.parentId ? byId(activeWs.parentId) : activeWs;
+  if (a && ok(a)) return a;
+  return (Array.isArray(order) ? order : []).find((w) => ok(w)) || null;
+}
+function schedReportQueue(q, item) { return [...(Array.isArray(q) ? q : []), item].slice(-SCHED_REPORT_PEND_MAX); }
+
 const api = {
+  SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, schedReportQueue,
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
   SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
