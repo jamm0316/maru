@@ -82,7 +82,7 @@ const appWritten = new Set(); // 앱이 쓴 기록(실행기가 기록을 남겼
 function changed() { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:changed'); }
 function note(kind, params) { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:note', { kind, ...(params || {}) }); }
 
-// ---- 채팅 보고(R19): 실행이 끝나면 결과를 마루의 보고 폴더에 서명해 남긴다. 자동 깨움(child R26)이 마루의 턴을 열어 채팅으로 전한다 ----
+// ---- 채팅 보고(R20): 실행이 끝나면 결과를 마루의 보고 폴더에 서명해 남긴다. 자동 깨움(child R26)이 마루의 턴을 열어 채팅으로 전한다 ----
 let pendReports = []; // 보낼 마루(키가 있는 pty)가 없을 때 들고 있는 보고 [{ id, title, text }]. 앱을 끄면 사라진다(결과는 예약 화면에 남는다)
 const keyOk = (w) => !!w && !w.fx && L.maruEligible(w) && typeof w.reqKey === 'string' && /^[0-9a-f]{64}$/.test(w.reqKey);
 function writeReport(w, r) {
@@ -95,7 +95,7 @@ function writeReport(w, r) {
   const tmp = f + '.tmp' + rand();
   try { fs.writeFileSync(tmp, JSON.stringify(body), { mode: 0o600, flag: 'wx' }); if (!fs.existsSync(f)) fs.renameSync(tmp, f); else fs.unlinkSync(tmp); return true; } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } return false; }
 }
-// 마루 pty 가 새 키로 다시 뜨면(R19) 아직 안 읽은 예약 보고를 새 키로 다시 서명한다(옛 키 서명은 마루가 믿지 않아 보고가 빠진다)
+// 마루 pty 가 새 키로 다시 뜨면(R20) 아직 안 읽은 예약 보고를 새 키로 다시 서명한다(옛 키 서명은 마루가 믿지 않아 보고가 빠진다)
 function resignReports(w) {
   if (!keyOk(w) || !channelOn()) return;
   const dir = path.join(ST.STATE_DIR(), 'reports', w.id);
@@ -165,7 +165,7 @@ async function startJob(next) {
     clearTimeout(mine.timer);
     try {
       if (status) writeRecord(id, L.schedRecord(status, due, Date.now(), startedAt, errors));
-      if (status || ran) reportRun(id, def || { title: id }, startedAt); // R19: 돌았거나 실패를 기록한 실행은 모두 채팅으로 보고한다
+      if (status || ran) reportRun(id, def || { title: id }, startedAt); // R20: 돌았거나 실패를 기록한 실행은 모두 채팅으로 보고한다
     } finally { advance(); }
   };
   try {
@@ -224,7 +224,7 @@ function tick() {
   queue = L.schedDropWait(queue, (id) => live.has(id));
   const missedN = new Map();
   for (const m of plan.missed) { writeRecord(m.id, L.schedRecord('missed', m.due, Date.now())); missedN.set(m.id, (missedN.get(m.id) || 0) + 1); }
-  for (const [mid, n] of missedN) { const e = list.find((x) => x.id === mid); chatReport(mid, e && e.def, L.schedReportText(e && e.def, null, require('./workspaces').curLang(), n)); } // R19: 놓침은 예약마다 한 번에 묶어 알린다
+  for (const [mid, n] of missedN) { const e = list.find((x) => x.id === mid); chatReport(mid, e && e.def, L.schedReportText(e && e.def, null, require('./workspaces').curLang(), n)); } // R20: 놓침은 예약마다 한 번에 묶어 알린다
   for (const r of plan.runs) request(r.id, r.due);
   flushReports();
 }

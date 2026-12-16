@@ -452,7 +452,7 @@ def run(sid):
         if tell:
             at = sr.utc_iso()
             write_told(run_dir, told, [{"at": at, "key": x["key"], "text": x["text"]} for x in tell], now)
-        return finish("ok")   # 알리기는 앱이 맡는다: 실행이 끝나면 결과를 마루 채팅으로 보고한다(schedules R19, macOS 알림은 쓰지 않는다)
+        return finish("ok")   # 알리기는 앱이 맡는다: 실행이 끝나면 결과를 마루 채팅으로 보고한다(schedules R20, macOS 알림은 쓰지 않는다)
 
 
 def main(argv):

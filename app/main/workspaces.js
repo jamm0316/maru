@@ -90,7 +90,7 @@ function spawnPty(w, cols, rows) {
     self = pty.spawn(shellBin, ['-l'], { name: 'xterm-256color', cols, rows, cwd: w.cwd, env });
   } catch { dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now(); wsChanged(false); return false; } // 앞 pty 의 표지를 남기지 않는다(남기면 띄우지도 못한 pty 가 끝남으로 보인다)
   w.spawnPromptFile = ho.env; w.childPromptFile = null; w.reqKey = reqKey; // 래퍼가 읽고 지운다. 아직 남아 있으면 끝날 때 앱이 지운다
-  if (reqKey) try { require('./schedules').resignReports(w); } catch { /* 예약 보고 다시 서명 실패: 그 보고만 빠진다(결과는 예약 화면에 남는다) */ } // schedules R19
+  if (reqKey) try { require('./schedules').resignReports(w); } catch { /* 예약 보고 다시 서명 실패: 그 보고만 빠진다(결과는 예약 화면에 남는다) */ } // schedules R20
   { const b = L.briefAtSpawn(ho, w.childBrief); w.childBrief = null; if (b) { KIDS.setChildNote(wsOf(w.parentId), { kind: 'paste', title: w.title }); KIDS.prefillChild(w, b); } }
   ST.removeStateFile(w);
   w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다

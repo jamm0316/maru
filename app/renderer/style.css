@@ -342,6 +342,11 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .seg-b{flex:1;font:inherit;font-size:13px;color:var(--soft);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:9px 12px;cursor:pointer}
 .seg-b.on{border-color:var(--ink);background:var(--sel);color:var(--ink)}
 .seg-b:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.se-dow{display:flex;gap:6px;margin-top:8px}
+.dow-b{flex:1;font:inherit;font-size:13px;color:var(--soft);background:transparent;border:1px solid var(--line2);border-radius:8px;padding:6px 0;cursor:pointer}
+.dow-b.on{border-color:var(--ink);background:var(--sel);color:var(--ink)}
+.dow-b:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.dow-b[aria-invalid=true]{border-color:var(--neg)}
 .btn-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .btn{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:8px;padding:7px 14px;cursor:pointer;white-space:nowrap}
 .btn:hover:not(:disabled),.btn:focus-visible{border-color:var(--mute);outline:none}
@@ -1499,14 +1504,6 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-build.quiet{opacity:.5}
 .read-build.quiet::before,.read-build.quiet::after{animation-duration:9s,9s;opacity:.3}
 @property --rr{syntax:'<length>';inherits:false;initial-value:0px}
-.read-build.chk{height:auto;min-height:160px;opacity:1}
-.read-build.chk::before,.read-build.chk::after{opacity:0;transition:opacity .4s ease}
-.read-chk{position:relative;display:none;padding:12px 16px;min-width:0}
-.read-build.chk .read-chk{display:block;animation:read-chk-in .4s ease both}
-.read-act.is-chk .read-act-rows-host,.read-act.is-chk .read-act-steps{display:none}
-.read-chk .read-act-rows{gap:6px}
-.read-chk .read-act-row{font-size:13px}
-@keyframes read-chk-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .read-build-ripple{--rr:0px;-webkit-mask-image:radial-gradient(circle at var(--rx) var(--ry),transparent calc(var(--rr) - 22px),black var(--rr),transparent calc(var(--rr) + 14px));mask-image:radial-gradient(circle at var(--rx) var(--ry),transparent calc(var(--rr) - 22px),black var(--rr),transparent calc(var(--rr) + 14px));animation:read-build-ripple 1.6s cubic-bezier(.2,.7,.3,1) both}
 @keyframes read-build-wave{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0% 0;mask-position:0% 0}}
 @keyframes read-build-ripple{from{--rr:0px;opacity:1}to{--rr:190px;opacity:0}}
@@ -1531,7 +1528,7 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-reveal .rv-b.rv-in{animation:read-live-in 440ms cubic-bezier(.2,.8,.2,1) both}
 .read-reveal-ol{position:absolute;pointer-events:none;border:1px dashed var(--mute);border-radius:6px;opacity:0;transition:opacity 220ms ease}
 .read-reveal-ol.on{opacity:.8}
-@media (prefers-reduced-motion:reduce){.read-build{transition:none}.read-build.chk .read-chk{animation:none}.read-build.chk::before,.read-build.chk::after{transition:none}.read-build::before,.read-build::after,.read-build-ripple{display:none}.read-live-in,.read-live-draft>:not(.read-live-ol){animation:none}.read-live-ol{display:none}.read-reveal-grid,.read-reveal-ol{display:none}.read-reveal .rv-b{opacity:1;animation:none}}
+@media (prefers-reduced-motion:reduce){.read-build{transition:none}.read-build::before,.read-build::after,.read-build-ripple{display:none}.read-live-in,.read-live-draft>:not(.read-live-ol){animation:none}.read-live-ol{display:none}.read-reveal-grid,.read-reveal-ol{display:none}.read-reveal .rv-b{opacity:1;animation:none}}
 .read-act-sumwrap{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0;max-width:100%}
 .read-act-sum{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12px;color:var(--mute);background:transparent;border:0;padding:0;cursor:pointer}
 .read-act-sum:hover{color:var(--soft)}
@@ -1582,14 +1579,10 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-asked-a::before{content:"→ ";color:var(--mute);font-weight:400}
 .read-relay{margin:8px 0 8px 5px;padding:2px 0 2px 15px;border-left:1px solid var(--line);font-size:12px;color:var(--mute)}
 .read-relay-h{cursor:pointer;color:var(--mute)}
-.read-relay-note{margin-top:6px;color:var(--mute)}
 .read-relay-row{margin-top:4px;font-size:13px;color:var(--soft);overflow-wrap:anywhere}
 .read-relay-meta{color:var(--mute);font-size:12px}
-.read-relay-no{margin-left:8px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--mute);font-size:11px;cursor:pointer}
-.read-relay-no:hover:not(:disabled){color:var(--soft)}
 .read-relay-used{margin-left:8px;font-size:11px;color:var(--mute)}
 .read-relay-used.on{color:var(--soft)}
-.read-relay-no:disabled{cursor:default;opacity:.7}
 .cols.read-on:not(.read-side) .right-col,.cols.read-on:not(.read-side) .col-handle.r{display:none} /* 터미널이 접히고 읽기 영역이 360px 이상 남으면(read-side) 오른쪽 카드 열을 다시 보인다 */
 .term-wrap.read-term{flex:0 0 var(--read-tw,420px)}
 .cols.read-on .term-bar{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
@@ -1953,8 +1946,13 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .wg[data-cols="1"]>.wg-body>.usage .u-pct{grid-area:pct;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wg[data-cols="1"]>.wg-body>.usage .u-track{grid-area:track;width:auto;flex:none}
 .sched-one,.party-sum{display:none}
-.wg[data-cols="1"]>.wg-body>.sched-card #sched-list>*:not(.sched-pick),.wg[data-cols="1"]>.wg-body>.sched-card .sched-main,.wg[data-cols="1"]>.wg-body>.sched-card .sched-mark{display:none}
-.wg[data-cols="1"]>.wg-body>.sched-card .sched-one{display:block;min-width:0;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wg[data-cols="1"]>.wg-body>.sched-card .sched-main,.wg[data-cols="1"]>.wg-body>.sched-card .sched-mark{display:none}
+.wg[data-cols="1"]>.wg-body>.sched-card .sched-row{padding:4px 6px}
+.wg[data-cols="1"]>.wg-body>.sched-card .sched-one{display:flex;flex-direction:column;min-width:0}
+.sched-one-t,.sched-one-d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sched-one-t{font-size:13px;font-weight:600;color:var(--ink)}
+.sched-one-d{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.sched-row.unread .sched-one-t{font-weight:700}
 .wg[data-cols="1"]>.wg-body #party>*:not(.party-sum){display:none}
 .wg[data-cols="1"]>.wg-body #party>.party-sum{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:13px}
 .party-sum-n{flex:1 1 auto;min-width:0;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

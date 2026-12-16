@@ -1261,14 +1261,14 @@
     $('sched-paused').hidden = !schedView.paused;
     const list = $('sched-list'); const had = list.contains(document.activeElement) ? document.activeElement.dataset.id : null;
     list.replaceChildren();
-    const pickIt = schedView.items.filter((q) => q.next && !q.running && q.state !== 'off' && q.state !== 'check').sort((x, y) => x.next - y.next)[0] || schedView.items[0]; // 작은 모양에서 보일 다음 예약 하나
     for (const it of schedView.items) {
-      const wrap = el('div', it === pickIt ? 'sched-pick' : ''); wrap.setAttribute('role', 'listitem');
+      const wrap = el('div'); wrap.setAttribute('role', 'listitem');
       const b = el('button', 'sched-row' + (it.unread ? ' unread' : '')); b.type = 'button'; b.dataset.id = it.id;
       if (it.id === openId) b.setAttribute('aria-current', 'true');
       const mark = el('span', 'sched-mark', it.state === 'check' ? '!' : it.last ? SCHED_MARK[it.last.status] : '·'); mark.setAttribute('aria-hidden', 'true');
       const main = el('span', 'sched-main'); main.append(el('span', 'sched-title', it.title), el('span', 'sched-sub', schedSub(it)));
-      b.append(mark, main, el('span', 'sched-one', (it.next ? schedDate(it.next) + ' ' : '') + it.title));
+      const one = el('span', 'sched-one'); one.append(el('span', 'sched-one-t', it.title), el('span', 'sched-one-d', it.next ? schedDate(it.next) : schedSub(it))); // 작은 모양(1열): 예약마다 제목 한 줄 + 다음 시각 한 줄
+      b.append(mark, main, one);
       if (it.unread) b.append(el('span', 'sr-only', T('sched.unread')));
       b.addEventListener('click', () => openSchedDetail(it.id));
       wrap.append(b); list.append(wrap);
@@ -1373,7 +1373,7 @@
   });
   // ---- 예약 편집 창: 값은 칸에서 모아 main 에 보내고, 검사는 main 이 다시 한다(오류는 칸 경로로 돌아온다) ----
   const SE_TYPES = ['lever', 'html', 'sitemap'];
-  let seId = null; let seDays = 'weekdays'; let seBusy = false;
+  let seId = null; let seDays = new Set([1, 2, 3, 4, 5]); let seBusy = false;
   function seInput(cls, value, ph, label) {
     const i = el('input', 'se-in ' + cls); i.type = 'text'; i.value = value || ''; i.autocomplete = 'off'; i.spellcheck = false;
     if (ph) i.placeholder = T(ph); i.setAttribute('aria-label', T(label || ph || 'sched.edit.f.title'));
@@ -1412,18 +1412,26 @@
     r.append(i, seRm('HH:MM', c)); c.append(r, el('span', 'se-e')); c.lastChild.setAttribute('role', 'alert');
     $('se-times').append(c); seSync();
   }
-  function seSetDays(d) { seDays = d; for (const b of $('se-days').children) { const on = b.dataset.days === d; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); } }
+  // 요일은 고른 정수 모음(0=일). 저장 값: 일곱 요일 전부 'daily', 월~금 'weekdays', 그 밖은 오름차순 배열(비면 [] 로 보내 「비어 있음」을 받는다)
+  const SE_WEEK = '1,2,3,4,5';
+  function seDaysValue() { const a = [...seDays].sort((x, y) => x - y); return a.length === 7 ? 'daily' : a.join() === SE_WEEK ? 'weekdays' : a; }
+  function seSetDays(d) {
+    seDays = new Set(d === 'daily' ? [0, 1, 2, 3, 4, 5, 6] : d === 'weekdays' ? [1, 2, 3, 4, 5] : Array.isArray(d) ? d : [1, 2, 3, 4, 5]);
+    const v = seDaysValue();
+    for (const b of $('se-days').children) { const on = b.dataset.days === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    for (const b of $('se-dow').children) { const on = seDays.has(Number(b.dataset.d)); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  }
   function seCount() { $('se-count').textContent = T('sched.edit.count', { n: [...$('se-c').value].length, max: 2000 }); }
   let seKind = 'jobs';
   function seCollect() {
     const val = (row, f) => row.querySelector('[data-f="' + f + '"] .se-in').value;
     if (seKind === 'brief') return {
-      title: $('se-t').value, days: seDays, enabled: $('se-enabled').checked,
+      title: $('se-t').value, days: seDaysValue(), enabled: $('se-enabled').checked,
       times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
       inputs: [...$('se-inputs').querySelectorAll('input:checked')].map((c) => c.value),
     };
     return {
-      title: $('se-t').value, criteria: $('se-c').value, days: seDays, enabled: $('se-enabled').checked,
+      title: $('se-t').value, criteria: $('se-c').value, days: seDaysValue(), enabled: $('se-enabled').checked,
       times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
       sources: [...$('se-sources').children].map((r) => ({ company: val(r, 'company'), type: val(r, 'type'), url: val(r, 'url').trim(), match: val(r, 'match') })),
       links: [...$('se-links').children].map((r) => ({ company: val(r, 'company'), url: val(r, 'url').trim() })),
@@ -1444,7 +1452,7 @@
       let input = null; let out = null;
       if (k === 'title') { input = $('se-t'); out = $('se-e-title'); }
       else if (k === 'criteria') { input = $('se-c'); out = $('se-e-criteria'); }
-      else if (k === 'days') out = $('se-e-times');
+      else if (k === 'days') { out = $('se-e-days'); input = $('se-dow').querySelector('.dow-b'); }
       else if (k === 'times' && idx !== undefined) { const c = $('se-times').children[Number(idx)]; if (c) { input = c.querySelector('.se-in'); out = c.querySelector('.se-e'); } }
       else if (k === 'times') out = $('se-e-times');
       else if (k === 'inputs') { out = $('se-e-inputs'); input = $('se-inputs').querySelector('input'); }
@@ -1508,6 +1516,7 @@
   $('se-add-time').addEventListener('click', () => { seAddTime(''); $('se-times').lastChild.querySelector('.se-in').focus(); });
   $('se-c').addEventListener('input', seCount);
   for (const b of $('se-days').children) b.addEventListener('click', () => seSetDays(b.dataset.days));
+  for (const b of $('se-dow').children) b.addEventListener('click', () => { const d = Number(b.dataset.d); const n = new Set(seDays); if (n.has(d)) n.delete(d); else n.add(d); seSetDays([...n]); });
   window.maru.onSchedulesChanged(() => syncSched());
   window.maru.onScheduleNote((n) => { if (['saved', 'invalid', 'full', 'store', 'stale'].includes(n.kind)) flashNote(T('sched.note.' + n.kind, { reason: typeof n.reason === 'string' ? n.reason.slice(0, 20) : '' })); });
 

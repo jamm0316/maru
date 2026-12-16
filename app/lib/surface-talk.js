@@ -889,14 +889,19 @@ function readDropTasks(text) { // 마지막 비지 않은 줄이 표지일 때 �
   const lines = text.replace(/\s+$/, '').split('\n');
   return READ_TASKS_LINE.test(lines[lines.length - 1]) ? lines.slice(0, -1).join('\n').replace(/\s+$/, '') : text;
 }
-// 전달 항목의 쓰임 표시 줄(memory-loop R42, `<!-- maru-used: r1,r3 -->`)은 그리지 않는다. 마지막 비지 않은 줄일 때만 떼고 번호 목록을 돌려준다(없으면 null)
+// 전달 항목의 쓰임 표시 줄(memory-loop R42, `<!-- maru-used: r1,r3 -->`)은 그리지 않는다. 마지막 비지 않은 줄일 때만 떼고 번호 목록을 돌려준다(없으면 null).
+// 하위 세션은 답 끝에 일 목록 표지(maru-tasks)도 달므로 두 표지의 순서는 어느 쪽이든 된다: 마지막 줄이 일 목록 표지면 그 바로 앞 줄을 본다(일 목록 줄은 readDropTasks 가 뗀다)
 const READ_USED_LINE = /^<!--\s*maru-used:([r0-9,\s]{0,80})-->$/; // 겹치는 반복 없이(역추적이 선형)
 function readDropUsed(text) {
   if (!text.includes('maru-used')) return { text, used: null };
   const lines = text.replace(/\s+$/, '').split('\n');
-  const m = READ_USED_LINE.exec(lines[lines.length - 1].trim());
+  let k = lines.length - 1;
+  if (k > 0 && READ_TASKS_LINE.test(lines[k])) { k--; while (k > 0 && !lines[k].trim()) k--; }
+  const m = READ_USED_LINE.exec(lines[k].trim());
   if (!m) return { text, used: null };
-  return { text: lines.slice(0, -1).join('\n').replace(/\s+$/, ''), used: Array.from(new Set(m[1].match(/r\d{1,2}/g) || [])).slice(0, 8) };
+  const head = lines.slice(0, k).join('\n').replace(/\s+$/, '');
+  const tail = lines.slice(k + 1).join('\n').replace(/^\s+/, '');
+  return { text: tail ? head + '\n' + tail : head, used: Array.from(new Set(m[1].match(/r\d{1,2}/g) || [])).slice(0, 8) };
 }
 function readReactOf(text) {
   if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
@@ -1328,10 +1333,6 @@ function revealVerdict(seen, id, q, now) {
   if (!Number.isFinite(now) || now - seen.last > REVEAL_STALE_MS) return 'stale';
   return 'ok';
 }
-// 작업 중 칸을 점 물결에서 진행 체크리스트로 바꿀지(reading-view.md R33a). 도구 기록이 하나라도 있고, 서피스가 이 턴을 맡지 않고, 확인 대기·압축 중이 아닐 때만.
-function actChkOn(o) { const v = o && typeof o === 'object' ? o : {}; return Number.isFinite(v.n) && v.n > 0 && v.surf !== true && v.calm !== true; }
-// 체크리스트 줄의 상태 집계: { done, err, run, total }. 끝난 줄(오류 포함)이 모두이면 allDone(도는 줄이 없다)
-function actChkInfo(items) { const l = Array.isArray(items) ? items : []; let done = 0; let err = 0; let run = 0; for (const it of l) { if (!it || typeof it !== 'object') continue; if (it.err) err++; if (it.done) done++; else run++; } return { done, err, run, total: done + run, allDone: done + run > 0 && run === 0 }; }
 function buildStage(ph, hide) {
   if (hide || !ph) return 0;
   return ph.quietLong ? 3 : ph.quiet ? 2 : ph.long ? 1 : 0;
@@ -1858,7 +1859,7 @@ const api = {
   TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
-  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, actChkOn, actChkInfo, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
+  ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,

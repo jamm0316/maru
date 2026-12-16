@@ -58,6 +58,27 @@ t('예약 시각: 매일·평일의 예정 시각과 다음 실행', () => {
   assert.strictEqual(L.schedNextDue(daily, at(5, 9)), at(5, 18));
   assert.strictEqual(L.schedDueBetween(daily, at(1, 0), at(1, 0) + 400 * 86400000).length, 50);
 });
+t('예약 요일: 고른 요일 배열을 받아 정규화하고, 그 요일에만 돈다', () => {
+  assert.deepStrictEqual(L.schedDays([5, 1, 3]), [1, 3, 5]);
+  assert.strictEqual(L.schedDays([0, 1, 2, 3, 4, 5, 6]), 'daily', '일곱 요일 전부는 매일');
+  assert.strictEqual(L.schedDays([5, 4, 3, 2, 1]), 'weekdays', '월~금은 평일');
+  for (const v of [[], [7], [-1], [1, 1], [1.5], ['1'], [true], 'weekly', null, Array(8).fill(0)]) assert.strictEqual(L.schedDays(v), null, JSON.stringify(v));
+  assert.deepStrictEqual(L.schedDayList('weekdays'), [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(L.schedDayList('bogus'), []);
+  const n = L.schedNormalize(req({ days: [6, 0] }), false);
+  assert.strictEqual(n.ok, true); assert.deepStrictEqual(n.def.days, [0, 6]);
+  assert.strictEqual(L.schedNormalize(req({ days: [0, 1, 2, 3, 4, 5, 6] }), false).def.days, 'daily');
+  assert.strictEqual(L.schedNormalize(req({ days: [] }), false).reason, 'days');
+  assert.strictEqual(L.schedNormalize(stored({ days: [1, 3] }), true).ok, true, '저장된 항목도 요일 배열을 쓸 수 있다');
+  // 2026-01-05 월요일. 월·수·금 09:00
+  const mwf = { days: [1, 3, 5], times: ['09:00'] };
+  assert.deepStrictEqual(L.schedDueBetween(mwf, at(5, 10), at(12, 10)), [at(7, 9), at(9, 9), at(12, 9)]);
+  assert.strictEqual(L.schedNextDue(mwf, at(9, 10)), at(12, 9));
+  const sun = { days: [0], times: ['20:00'] }; // 일요일만: 다음 실행이 엿새 뒤여도 찾는다
+  assert.strictEqual(L.schedNextDue(sun, at(4, 21)), at(11, 20));
+  const b = L.schedNormalize({ id: 'morning', title: '아침 요약', kind: 'brief', days: [2, 4] }, false);
+  assert.strictEqual(b.ok, true); assert.deepStrictEqual(b.def.days, [2, 4]);
+});
 t('예약 놓침 계산: 2분 안이면 실행, 지났으면 놓침, 멈춘 동안은 기록하지 않는다', () => {
   const def = { days: 'daily', times: ['09:00'] };
   const plan = (cursor, now, active = true) => L.schedPlanTick([{ id: 'a', def, active }], cursor === null ? {} : { a: cursor }, now);
@@ -139,6 +160,10 @@ t('maru schedule add|list: 요청 파일만 쓰고 schedules.json 은 쓰지 않
   assert.strictEqual(call(['add'], JSON.stringify(req({ sources: [{ company: 'x', type: 'html', url: 'http://example.org/' }] }))).status, 2);
   assert.strictEqual(call(['add'], 'not json').status, 2);
   assert.deepStrictEqual(fs.readdirSync(dir), [], '거부한 요청은 파일을 남기지 않는다');
+  assert.strictEqual(call(['add'], JSON.stringify(req({ days: [7] }))).status, 2);
+  assert.strictEqual(call(['add'], JSON.stringify(req({ days: [1, 3, 5] }))).status, 0, 'CLI 도 요일 배열을 받는다');
+  assert.strictEqual(fs.readdirSync(dir).length, 1);
+  for (const f of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, f));
   fs.writeFileSync(path.join(data, 'schedules.json'), JSON.stringify({ version: 1, paused: false, schedules: [stored()] }));
   const l = call(['list']);
   assert.ok(l.status === 0 && l.stdout.includes('fake-watch') && l.stdout.includes('켜짐'), l.stdout + l.stderr);
@@ -181,6 +206,10 @@ t('예약 편집 검사: 틀린 칸의 경로와 까닭을 돌려주고, 맞으�
   assert.deepStrictEqual(paths({ times: ['08:00', '08:00'] }), ['times.1:dup']);
   assert.deepStrictEqual(paths({ times: [] }), ['times:empty']);
   assert.deepStrictEqual(paths({ days: 'monthly' }), ['days:bad']);
+  assert.deepStrictEqual(paths({ days: [] }), ['days:empty']);
+  assert.deepStrictEqual(paths({ days: [1, 9] }), ['days:bad']);
+  assert.deepStrictEqual(L.schedEditCheck('fake-watch', form({ days: [3, 1] }), '2026-01-01T00:00:00.000Z').def.days, [1, 3]);
+  assert.deepStrictEqual(L.schedEditForm(stored({ days: [6, 0] })).days, [0, 6], '편집 창은 고른 요일을 그대로 채운다');
   const s0 = form().sources[0];
   assert.deepStrictEqual(paths({ sources: [{ ...s0, url: 'http://careers.example.org/jobs' }] }), ['sources.0.url:https']);
   assert.deepStrictEqual(paths({ sources: [s0, { ...s0, company: '', type: 'rss', match: 'm'.repeat(101) }] }), ['sources.1.company:empty', 'sources.1.type:bad', 'sources.1.match:long']);
@@ -315,7 +344,7 @@ t('아침 요약: main 이 종류로 실행기를 고르고, 확인 창·CLI 가
   for (const k of L.BRIEF_INPUTS) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'sched.in.' + k) !== 'sched.in.' + k, lg + ' ' + k);
 });
 
-t('채팅 보고 글(R19): 공고는 새로 맞는 것만 등급순·링크 포함, 아침 요약은 알릴 것, 실패는 까닭, 놓침은 횟수', () => {
+t('채팅 보고 글(R20): 공고는 새로 맞는 것만 등급순·링크 포함, 아침 요약은 알릴 것, 실패는 까닭, 놓침은 횟수', () => {
   const jobs = { title: '백엔드 채용 공고 수집', kind: 'jobs' };
   const it = (grade, title, isNew) => ({ company: 'Example Co', title, url: 'https://careers.example.org/jobs/' + title, grade, reasons: [], isNew });
   const run = { status: 'ok', due: '2026-01-05T11:00:00.000Z', items: [it('하', 'c', true), it('상', 'a', true), it('맞지않음', 'x', true), it('중', 'b', false)], errors: [] };
@@ -338,7 +367,7 @@ t('채팅 보고 글(R19): 공고는 새로 맞는 것만 등급순·링크 포�
   assert.strictEqual(L.schedReportText(jobs, { status: 'weird' }, 'ko'), '');
 });
 
-t('채팅 보고 파일(R19): 서명은 child.py 와 같은 식, 보고 읽기 모양에 맞고, 보낼 마루는 지금 보는 것(하위면 부모) → 순서', () => {
+t('채팅 보고 파일(R20): 서명은 child.py 와 같은 식, 보고 읽기 모양에 맞고, 보낼 마루는 지금 보는 것(하위면 부모) → 순서', () => {
   const key = 'ab'.repeat(32);
   const body = L.schedReportBody(key, 'morning', '아침 브리핑', 1767225600000, '글');
   assert.strictEqual(body.from, 'sched-morning');
@@ -362,7 +391,7 @@ t('채팅 보고 파일(R19): 서명은 child.py 와 같은 식, 보고 읽기 �
   assert.strictEqual(q.length, L.SCHED_REPORT_PEND_MAX); assert.strictEqual(q[0].i, 5);
 });
 
-t('채팅 보고 글(R19): 실제 기록(schedParseRun, 시각이 ms)에서도 시각이 들어간다', () => {
+t('채팅 보고 글(R20): 실제 기록(schedParseRun, 시각이 ms)에서도 시각이 들어간다', () => {
   const run = L.schedParseRun(JSON.stringify({ status: 'timeout', due: '2026-01-05T11:00:00.000Z', started: '2026-01-05T11:00:01.000Z', ended: '2026-01-05T11:05:31.000Z', items: [], errors: [] }));
   const s = L.schedReportText({ title: '공고', kind: 'jobs' }, run, 'ko');
   assert.ok(/ · \d\d-\d\d \d\d:\d\d · 시간 초과/.test(s), s);

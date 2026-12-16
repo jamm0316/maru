@@ -271,7 +271,7 @@ import json,sys
 p=sys.argv[1]; ls=[json.loads(l) for l in open(p) if l.strip()]
 m=[o for o in ls if o.get("kind")=="relay"][-1]
 rs=[x["r"] for x in m["items"] if x.get("k")=="search" and x.get("r")]
-open(p,"a").write(json.dumps({"v":1,"at":m["at"]+1,"role":"assistant","text":"답\n<!-- maru-used: %s -->" % rs[0]})+"\n")
+open(p,"a").write(json.dumps({"v":1,"at":m["at"]+1,"role":"assistant","text":"답\n<!-- maru-used: %s -->\n<!-- maru-tasks: [] -->" % rs[0]})+"\n")  # 하위 세션처럼 일 목록 표지가 뒤에 붙어도 읽는다
 PY
 rm -f "$DATA/state/recall-feedback.jsonl"
 ev UserPromptSubmit sid-r3 "점심 뭐 먹지" >/dev/null

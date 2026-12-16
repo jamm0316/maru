@@ -67,6 +67,14 @@ def items(v, low, high, keys, field):
     return v
 
 
+def days_ok(v):
+    """days: "daily" | "weekdays" | 고른 요일 정수 배열(0=일 … 6=토, 1~7개, 겹침 없음)."""
+    if v in ("daily", "weekdays"):
+        return True
+    return (isinstance(v, list) and 1 <= len(v) <= 7 and len(set(v)) == len(v)
+            and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 6 for x in v))
+
+
 def check_times(times):
     if (not isinstance(times, list) or not 1 <= len(times) <= 3 or not all(isinstance(t, str) and TIME_RE.fullmatch(t) for t in times)
             or len(set(times)) != len(times)):
@@ -80,7 +88,7 @@ def check_brief(d):
     if not isinstance(d.get("id"), str) or not ID_RE.fullmatch(d["id"]):
         raise Bad("id")
     line(d.get("title"), 60, "title")
-    if "days" in d and d["days"] not in ("daily", "weekdays"):
+    if "days" in d and not days_ok(d["days"]):
         raise Bad("days")
     if "times" in d:
         check_times(d["times"])
@@ -101,7 +109,7 @@ def check(d):
     line(d.get("title"), 60, "title")
     if d.get("kind", "jobs") != "jobs":
         raise Bad("kind")
-    if d.get("days") not in ("daily", "weekdays"):
+    if not days_ok(d.get("days")):
         raise Bad("days")
     times = d.get("times")
     if (not isinstance(times, list) or not 1 <= len(times) <= 3 or not all(isinstance(t, str) and TIME_RE.fullmatch(t) for t in times)
@@ -146,6 +154,7 @@ FORMAT_KO = """사용법: maru schedule add  (표준입력에 JSON 하나)  |  m
  "criteria":"판정 기준 글(2000자 이내)",
  "sources":[{"company":"회사","type":"lever|html|sitemap","url":"https://…","match":"선택: 이 글자가 든 링크만"}],
  "links":[{"company":"회사","url":"https://… (앱은 받지 않고 직접 확인 링크로만 보임)"}]}
+days 는 요일 배열도 된다: [1,3,5] (0=일 … 6=토).
 상한: times 1~3, sources 1~8, links 0~8. 같은 id 는 기존 예약을 바꾼다.
 아침 요약(이 맥의 파일만 읽는다, 주소 없음):
 {"id":"morning","title":"아침 요약","kind":"brief","days":"weekdays","times":["08:30"],
@@ -156,6 +165,7 @@ FORMAT_EN = """Usage: maru schedule add  (one JSON object on stdin)  |  maru sch
  "criteria":"judging criteria (up to 2000 chars)",
  "sources":[{"company":"name","type":"lever|html|sitemap","url":"https://...","match":"optional: only links containing this"}],
  "links":[{"company":"name","url":"https://... (shown as a link to check by hand; the app does not fetch it)"}]}
+days may also be a list of weekdays: [1,3,5] (0=Sun ... 6=Sat).
 Limits: times 1-3, sources 1-8, links 0-8. The same id replaces the existing schedule.
 Morning brief (reads only local files, no URLs):
 {"id":"morning","title":"Morning brief","kind":"brief","days":"weekdays","times":["08:30"],

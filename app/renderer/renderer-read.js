@@ -630,18 +630,11 @@
     }
     return used;
   }
-  const readRelayMarked = new Set(); // 「도움 안 됨」을 누른 내용 열쇠(다시 그려도 눌린 상태로)
-  function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위와 「도움 안 됨」 단추. 글은 textContent 로만
+  function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위. 글은 textContent 로만(「도움 안 됨」 단추는 2026-12-16 걷어냄: 쓰임은 답의 씀·안 씀 표시가 질문별로 판정한다)
     const row = el('div', 'read-relay-row');
     row.append(el('span', '', T('read.relay.k.search') + ' · ' + String(x.t)));
     const meta = [x.w && x.w.length ? T('read.relay.words', { w: x.w.join(', ') }) : '', x.s || ''].filter(Boolean).join(' · ');
     if (meta) row.append(el('span', 'read-relay-meta', ' (' + meta + ')'));
-    if (x.id) {
-      const done = readRelayMarked.has(x.id);
-      const b = el('button', 'read-relay-no', T(done ? 'read.relay.unhelpfulDone' : 'read.relay.unhelpful')); b.type = 'button'; b.disabled = done; b.setAttribute('aria-label', T('read.relay.unhelpfulAria'));
-      b.addEventListener('click', async () => { b.disabled = true; let r = null; try { r = await window.maru.readRelayUnhelpful(x.id); } catch { r = null; } if (r && r.ok) { readRelayMarked.add(x.id); b.textContent = T('read.relay.unhelpfulDone'); } else b.disabled = false; });
-      row.append(b);
-    }
     return row;
   }
   function readMarkEl(m) { // 압축이 일어난 자리의 구분 줄(훅이 기록 파일에 남긴 표지). 글은 textContent 로만 그린다
@@ -931,13 +924,11 @@
     if (readItems.length) startSent.delete(readCurId); // 보낸 글이 기록에 올라왔다: 표지는 할 일을 다 했다
     let mi = 0; // 전달 표지(relay)는 사용자 줄과 다른 훅이 따로 써서 1초 이를 수 있으므로 1초 여유를 둔다. 압축 구분 줄: 항목의 시각보다 이른 표지는 그 항목 앞에, 남은 표지는 맨 끝에 그린다
     const putMarks = (lim) => { while (mi < readMarks.length && (lim === null || (readMarks[mi].kind === 'relay' ? readMarks[mi].at + 1 < lim : readMarks[mi].at < lim) || (readMarks[mi].kind === 'ask' && readMarks[mi].at === lim))) { try { frag.push(readMarkEl(readMarks[mi])); } catch (x) { /* 이 표지만 건너뛴다 */ } mi++; } };
-    let liveAt = null; // 살아 있는 화면: 그 턴의 마지막 항목 뒤(진행 중인 턴이면 마지막 대화 아래)에 서피스 상자를 둔다
+    let liveAt = null; // 살아 있는 화면: 그 턴의 질문 바로 아래에 서피스 상자를 둔다(체크리스트가 먼저, 답 글은 그 아래. 2026-12-16 사용자 결정)
     readItems.forEach((it, idx) => {
       try { putMarks(it && Number.isFinite(it.at) ? it.at : null); const n = readItemEl(it, idx); if (n) frag.push(n); } catch (x) { /* 이 항목만 건너뛴다 */ }
       try {
-        if (it && it.role === 'user' && Number.isFinite(it.at)) liveAt = it.at;
-        const nx = readItems[idx + 1];
-        if (liveAt !== null && (!nx || nx.role === 'user')) { const ln = readLiveTurnEl(liveAt); if (ln) frag.push(ln); }
+        if (it && it.role === 'user' && Number.isFinite(it.at)) { liveAt = it.at; const ln = readLiveTurnEl(liveAt); if (ln) frag.push(ln); }
       } catch (x) { /* 서피스 상자만 건너뛴다 */ }
       try { trickSlot(frag, it, liveAt, readItems[idx + 1]); } catch (x) { /* 재주 카드만 건너뛴다 */ }
     });

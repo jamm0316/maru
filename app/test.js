@@ -13,7 +13,6 @@ require('./tests/read-context');
 require('./tests/read-activity');
 require('./tests/read-extras');
 require('./tests/read-build');
-require('./tests/read-chk');
 require('./tests/schedules');
 require('./tests/cc-screen');
 require('./tests/widgets');
