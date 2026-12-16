@@ -51,6 +51,8 @@ maru — 개인 에이전트 마루 런처
   maru ws list                    이 마루의 하위 세션 목록(id·상태·제목·폴더·프로젝트·마지막 활동)
   maru ws report <id>             그 하위 세션의 최신 보고 전문(잘린 보고를 꺼내 볼 때)
   maru tell <id>                  그 하위 세션에 이어 지시(새 세션을 열지 않음; 지시는 표준입력; 멈춘 세션은 원래 대화로 이어 엶)
+  maru ws done <id>               그 하위 세션을 완료로 옮기고 세션을 닫음(일하는 중이면 거절; 다시 tell 하면 원래 대화로 이어 엶)
+  maru done                       (하위 세션 안에서) 이 세션을 완료로 넘김: 이번 답이 끝나면 앱이 완료로 옮기고 닫음
   maru widget check [--json] <폴더>             위젯 꾸러미 검사(data/widget-proposals/<id>; 통과하면 앱 승인함에서 미리 보고 승인)
   maru widget list | examples | propose --example <id>   설치된 위젯 / 예시 꾸러미 / 예시를 제안함에 복사
   maru schedule add|list   예약 공고 수집 등록 요청(JSON 은 표준입력; 앱의 확인 창에서 「등록」을 눌러야 생김) / 예약 목록(읽기만 함)
@@ -251,8 +253,8 @@ case "$cmd" in
     need_env
     export MARU_DATA
     exec python3 -I "$MARU_HOME/scripts/child.py" open "$@" ;;
-  tell|ws)
-    # 마루 세션에서만(서명 키가 있는 곳). tell 은 앱이 읽는 요청 파일만 쓰고, ws list 는 앱의 작업 공간 목록을 읽기만 한다(scripts/child.py).
+  tell|ws|done)
+    # tell·ws 는 마루 세션에서만(서명 키가 있는 곳), done 은 하위 세션이 자기 자신을 완료로 넘길 때(child R32). tell 은 앱이 읽는 요청 파일만 쓰고, ws list 는 앱의 작업 공간 목록을 읽기만 한다(scripts/child.py).
     if ! [[ "${MARU_APP_SESSION:-}" =~ ^[A-Za-z0-9-]{8,64}$ ]]; then
       MARU_LIB_SOFT=1 . "$MARU_HOME/scripts/lib.sh" 2>/dev/null
       if [ "${MARU_LANG:-}" = en ]; then echo "maru $cmd only works inside a Maru app workspace (MARU_APP_SESSION is not set)." >&2
@@ -264,10 +266,12 @@ case "$cmd" in
     if [ "$cmd" = ws ]; then
       case "${1:-}" in
         list) shift; exec python3 -I "$MARU_HOME/scripts/child.py" ws-list "$@" ;;
+        done) shift; exec python3 -I "$MARU_HOME/scripts/child.py" ws-done "$@" ;;
         report) shift; exec python3 -I "$MARU_HOME/scripts/child.py" ws-report "$@" ;;
-        *) echo "maru ws list | maru ws report <id>" >&2; exit 2 ;;
+        *) echo "maru ws list | maru ws report <id> | maru ws done <id>" >&2; exit 2 ;;
       esac
     fi
+    [ "$cmd" = done ] && exec python3 -I "$MARU_HOME/scripts/child.py" done "$@"
     exec python3 -I "$MARU_HOME/scripts/child.py" tell "$@" ;;
   ui)
     need_env

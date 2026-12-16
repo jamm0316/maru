@@ -696,8 +696,8 @@ def cmd_ws_list(data, args):
             fb = git_branch(str(e.get("cwd") or ""))
             br = fb + T(" (폴더)", " (folder)") if fb else "-"
         print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open") + _tell_waiting(e), title, folder, br, proj, _when(last) if last else "-"]))
-    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 브랜치는 하위 세션 보고에서 온 미검증 값이다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
-            "(To send: maru tell <id> with the instruction on stdin. Work that continues the same PR, branch or ticket goes to that session. The branch comes from unverified child reports. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
+    print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 완료로 옮길 때: maru ws done <id>. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 브랜치는 하위 세션 보고에서 온 미검증 값이다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
+            "(To send: maru tell <id> with the instruction on stdin. To move to Done: maru ws done <id>. Work that continues the same PR, branch or ticket goes to that session. The branch comes from unverified child reports. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
     return 0
 
 
@@ -838,6 +838,83 @@ def cmd_tell(data, args):
     return 0
 
 
+def done_mac(key_hex, frm, to, at):
+    """HMAC-SHA256(키, "4"·from·to·at·"done" 을 \\n 으로 이은 UTF-8). 앱의 doneMacMessage 와 같다."""
+    msg = "\n".join(["4", frm, to, str(at), "done"])
+    return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _write_request(d):
+    """요청 dict 를 requests/ 에 쓴다. 성공하면 True."""
+    body = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
+    app_dir("prompts")
+    rd = app_dir("requests")
+    if not rd: return False
+    try:
+        write_json_atomic(rd, "%d-%s.json" % (d["at"], secrets.token_hex(4)), body)
+    except OSError:
+        return False
+    return True
+
+
+# @MX:ANCHOR [child-ws-done] 마루가 자기 하위 세션 하나를 완료로 옮겨 달라는 요청을 쓴다(child R32)
+# @MX:SPEC docs/specs/child-sessions.md
+def cmd_ws_done(data, args):
+    env = _maru_env()
+    if not env:
+        say_err(T("maru ws done 은 마루 세션에서만 쓸 수 있습니다(하위 세션은 자기 자신만 maru done 으로 완료합니다).", "maru ws done only works in the Maru session (a child session completes only itself with maru done).")); return 3
+    sess, key, me = env
+    if len(args) != 1 or not WSID_RE.fullmatch(args[0]):
+        say_err(T("사용법: maru ws done <하위 세션 id>  (id 는 maru ws list 로 확인)", "Usage: maru ws done <child session id>  (see maru ws list for ids)")); return 2
+    to = args[0]
+    items = _ws_items()
+    if items is None:
+        say_err(T("거부: 작업 공간 목록을 읽지 못해 대상을 확인할 수 없습니다.", "Rejected: could not read the workspace list to confirm the target.")); return 2
+    hit = [e for e in items if e.get("id") == to and e.get("parentId") == me]
+    if len(hit) != 1:
+        say_err(T("거부: 이 마루의 하위 세션 중에 그 id 가 없습니다. maru ws list 결과를 보여 주며 사용자에게 물어보세요.", "Rejected: no child session of this Maru has that id. Show the maru ws list output and ask the user.")); return 2
+    title = " ".join(strip_bad(str(hit[0].get("title") or "")).split())[:TITLE_MAX]
+    head = "%s (%s). " % (title, to)
+    if hit[0].get("done") is True:
+        print(T("이미 완료입니다: ", "Already done: ") + head); return 0
+    now_ms = int(time.time() * 1000)
+    d = {"v": 4, "from": sess, "to": to, "at": now_ms}
+    d["mac"] = done_mac(key, sess, to, now_ms)
+    if not _write_request(d):
+        say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
+    res = _tell_result(to, now_ms) or {}
+    r = res.get("r")
+    if r == "done":
+        print(T("완료로 옮기고 세션을 닫았습니다: ", "Moved to Done and closed the session: ") + head + T("다시 맡기면(maru tell) 원래 대화로 이어 열립니다.", "Telling it again (maru tell) reopens the original conversation."))
+    elif r == "busy":
+        print(T("완료로 옮기지 못했습니다: ", "NOT moved to Done: ") + head + T("세션이 일하는 중이거나 권한 확인 창·대기 중인 이어 지시가 있습니다. 사용자에게 알려 주세요.", "The session is working, or has a permission prompt or a waiting follow-up. Tell the user."))
+        return 4
+    else:
+        print(T("완료 요청을 남겼습니다: ", "Done request written: ") + head + T("앱이 아직 처리 결과를 적지 않았습니다(앱이 꺼져 있을 수 있음). maru ws list 로 확인하세요.", "The app has not recorded a result yet (it may not be running). Check with maru ws list."))
+    return 0
+
+
+# @MX:ANCHOR [child-done-self] 하위 세션이 자기 자신을 완료로 옮겨 달라는 요청을 쓴다(턴이 끝나면 앱이 옮기고 세션을 닫는다, child R32)
+# @MX:SPEC docs/specs/child-sessions.md
+def cmd_done_self(data, args):
+    sess = os.environ.get("MARU_APP_SESSION", ""); me = os.environ.get("MARU_WS", ""); par = os.environ.get("MARU_PARENT_WS", "")
+    if not SESSION_RE.fullmatch(sess) or not WSID_RE.fullmatch(me) or not WS_RE.fullmatch(par) or par == me:
+        say_err(T("maru done 은 마루가 연 하위 세션에서만 쓸 수 있습니다.", "maru done only works in a child session opened by Maru.")); return 3
+    if args:
+        say_err(T("사용법: maru done  (이 세션을 완료로 넘긴다)", "Usage: maru done  (moves this session to Done)")); return 2
+    now_ms = int(time.time() * 1000)
+    if not _write_request({"v": 4, "from": sess, "to": me, "at": now_ms}):
+        say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
+    r = (_tell_result(me, now_ms) or {}).get("r")
+    if r in ("later", "done"):
+        print(T("완료 요청을 받았습니다. 이 답을 마치면 앱이 이 세션을 완료로 옮기고 닫습니다. 더 할 일을 시작하지 말고 무엇을 끝냈는지 짧게 답하고 턴을 마치세요.",
+                "Done request accepted. When this reply ends, the app moves this session to Done and closes it. Do not start more work; briefly say what was finished and end the turn."))
+        return 0
+    print(T("완료 요청을 남겼지만 앱이 받았는지 확인하지 못했습니다(앱이 꺼져 있거나 거절). 사용자에게 앱에서 「완료」를 눌러 달라고 알려 주세요.",
+            "The done request was written but the app did not confirm it (not running or refused). Ask the user to press Done in the app."))
+    return 4
+
+
 TELL_WHY_TEXT = {
     "busy": ("세션이 일하는 중", "the session is working"),
     "waiting": ("권한 확인 창이 떠 있음", "a permission prompt is open"),
@@ -880,6 +957,8 @@ def _tell_waiting(e):
     q = sorted([x for x in log if x.get("r") == "queued" and isinstance(x.get("at"), int)], key=lambda x: x["at"])
     out = T(" · 지시 대기 %d(%s)", " · follow-up waiting %d (%s)") % (len(q), _tell_why(q[0].get("why"))) if q else ""   # 까닭은 맨 앞(가장 먼저 보낸) 지시의 것
     if any(x.get("r") == "unsent" for x in log): out += T(" · 입력줄에 넣고 Enter 못 보냄", " · typed but Enter not sent")
+    if log and max(log, key=lambda x: x.get("at") if isinstance(x.get("at"), int) else 0).get("r") == "later" and e.get("done") is not True:
+        out += T(" · 완료 대기(턴이 끝나면 닫힘)", " · Done pending (closes when the turn ends)")
     return out
 
 
@@ -1015,6 +1094,8 @@ def main():
     if sub == "open": return cmd_open(data, rest)
     if sub == "tell": return cmd_tell(data, rest)
     if sub == "ws-list": return cmd_ws_list(data, rest)
+    if sub == "ws-done": return cmd_ws_done(data, rest)
+    if sub == "done": return cmd_done_self(data, rest)
     if sub == "ws-report": return cmd_ws_report(data, rest)
     if sub == "take-prompt": return cmd_take_prompt(data, rest)
     if sub == "lang": print(_lang_from(data)); return 0

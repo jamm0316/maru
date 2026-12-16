@@ -162,7 +162,7 @@ t('decideRestore: 하위 세션(origin child)은 2일이 지나도 원래 대화
 t('연결: maru tell·ws list 분기, 앱의 v=3 처리·완료 IPC·미리 불러오기·문구', () => {
   const REPO = path.resolve(APP_DIR, '..');
   const maru = fs.readFileSync(path.join(REPO, 'bin', 'maru'), 'utf8');
-  assert.ok(/tell\|ws\)/.test(maru) && maru.includes('child.py" tell') && maru.includes('child.py" ws-list'));
+  assert.ok(/tell\|ws\|done\)/.test(maru) && maru.includes('child.py" tell') && maru.includes('child.py" ws-list'));
   const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(kids.includes('if (L.isTellRequest(item.text)) { handleTellRequest(item); return; }'));
   assert.ok(kids.includes("ipcMain.handle('ws:done'") && kids.includes("ipcMain.handle('ws:undone'"));
@@ -316,6 +316,68 @@ t('child-approved.json: autoWake·autoDone 은 없으면 켜짐, 끈 값은 저�
   assert.strictEqual(L.readApprovedFile(f).autoWake, true, '파일 없음');
   L.saveApprovedFile(f, { auto: true, anyDir: true, autoWake: false, autoDone: true, list: [] });
   const r = L.readApprovedFile(f); assert.strictEqual(r.autoWake, false); assert.strictEqual(r.autoDone, true); assert.strictEqual(r.anyDir, true);
+});
+
+// ---- 완료 요청(v=4, R32): 마루의 maru ws done, 하위 세션의 maru done ----
+function doneBody(o = {}, self = false) {
+  const f = { v: 4, from: SESS, to: KID, at: NOW, ...o };
+  if (!self && !('mac' in o)) f.mac = L.doneMac(KEY, f);
+  return JSON.stringify(f);
+}
+const KID_SESS = 'kidsess-5678efgh';
+function dctx(text, o = {}) {
+  return { name: NOW + '-0123abcd.json', size: Buffer.byteLength(text), mtimeMs: NOW, text, nowMs: NOW, monoMs: 1000,
+    requester: (f) => (f === SESS ? { id: ME, running: true, maru: true, child: false, key: KEY } : f === KID_SESS ? { id: KID, running: true, maru: false, child: true, key: null } : null),
+    target: (id) => (id === KID ? { parentId: ME } : id === '1111111111111111' ? { parentId: 'other0000000000a' } : null),
+    accepted: [], seen: [], ...o };
+}
+t('decideDoneRequest: 마루는 서명과 자기 하위 세션만, 하위 세션은 자기 자신만(R32)', () => {
+  const ok = L.decideDoneRequest(dctx(doneBody()));
+  assert.ok(ok.ok && ok.self === false && ok.req.to === KID && ok.parentId === ME);
+  assert.ok(L.isDoneRequest(doneBody()) && !L.isDoneRequest(JSON.stringify({ v: 3 })) && !L.isTellRequest(doneBody()));
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ mac: 'b'.repeat(64) }))).reason, 'auth');
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ to: '1111111111111111' }))).reason, 'done-target');
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ to: '2222222222222222' }))).reason, 'done-target');
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ extra: 1 }))).reason, 'shape');
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ at: NOW - 120000 }))).reason, 'stale');
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody(), { seen: [[JSON.parse(doneBody()).mac, NOW]] })).reason, 'replay');
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody(), { accepted: Array(L.TELL_RATE_MAX).fill(900) })).reason, 'rate');
+  assert.ok(L.decideDoneRequest(dctx(doneBody({ from: KID_SESS }, true), { accepted: Array(L.TELL_RATE_MAX).fill(900) })).ok); // 자기 완료는 마루 한도와 따로 센다
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ from: KID_SESS }, true), { acceptedSelf: Array(L.TELL_RATE_MAX).fill(900) })).reason, 'rate');
+  assert.ok(L.decideDoneRequest(dctx(doneBody(), { acceptedSelf: Array(L.TELL_RATE_MAX).fill(900) })).ok);
+  // 하위 세션이 서명을 붙여 다른 세션을 닫으려 해도 깊이 1 로 거절
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ from: KID_SESS }))).reason, 'child');
+  // 자기 완료: mac 없이, 요청자 pty 가 곧 대상
+  const self = L.decideDoneRequest(dctx(doneBody({ from: KID_SESS }, true)));
+  assert.ok(self.ok && self.self === true && self.parentId === ME);
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ from: KID_SESS, to: '1111111111111111' }, true))).reason, 'done-target'); // 다른 세션은 못 닫는다
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({}, true))).reason, 'not-child'); // 마루가 mac 없이 보내면 거절
+  assert.strictEqual(L.decideDoneRequest(dctx(doneBody({ from: 'nobody-00000' }, true))).reason, 'from');
+  assert.strictEqual(L.childReasonCode('done-target'), 'done-target'); assert.strictEqual(L.childReasonCode('not-child'), 'not-child');
+});
+t('doneAskStep: 턴이 끝나 쉼이 3초 이어지면 옮기고, 새 입력이면 취소, 30분이면 버린다(R32)', () => {
+  const ask = { at: NOW, inAt: NOW - 5000 }; const w = { toldAt: NOW - 5000 };
+  assert.strictEqual(L.doneAskStep({ ask, w, state: 'busy', idleSince: 0, nowMs: NOW + 1000 }), 'wait');
+  assert.strictEqual(L.doneAskStep({ ask, w, state: 'idle', idleSince: NOW + 1000, nowMs: NOW + 2000 }), 'wait');
+  assert.strictEqual(L.doneAskStep({ ask, w, state: 'idle', idleSince: NOW + 1000, nowMs: NOW + 1000 + L.DONE_ASK_SETTLE_MS }), 'go');
+  assert.strictEqual(L.doneAskStep({ ask, w: { ...w, tellQueue: [{}] }, state: 'idle', idleSince: NOW, nowMs: NOW + 9000 }), 'wait');
+  assert.strictEqual(L.doneAskStep({ ask, w: { readSendAt: NOW + 10 }, state: 'idle', idleSince: NOW, nowMs: NOW + 9000 }), 'cancel');
+  assert.strictEqual(L.doneAskStep({ ask, w, state: 'busy', idleSince: 0, nowMs: NOW + L.DONE_ASK_WAIT_MS + 1 }), 'timeout');
+  assert.ok(L.TELL_LOG_RS.includes('later') && L.tellLogClean([{ at: NOW, r: 'done' }, { at: NOW + 1, r: 'nope' }]).length === 1);
+});
+t('child.py 완료 요청: 서명은 앱의 doneMac 과 같고, ws done·done 분기와 지시문이 이어져 있다(R32)', () => {
+  const py = 'import sys; sys.path.insert(0, sys.argv[1]); import child; print(child.done_mac(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])))';
+  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), KEY, SESS, KID, String(NOW)], { encoding: 'utf8' }).trim();
+  assert.strictEqual(out, L.doneMac(KEY, { from: SESS, to: KID, at: NOW }));
+  const REPO = path.resolve(APP_DIR, '..');
+  const maru = fs.readFileSync(path.join(REPO, 'bin', 'maru'), 'utf8');
+  assert.ok(maru.includes('child.py" ws-done') && maru.includes('child.py" done'));
+  const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(kids.includes('if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; }') && kids.includes('pumpDoneAsks();'));
+  assert.ok(fs.readFileSync(path.join(REPO, 'scripts', 'context-delta.sh'), 'utf8').includes('bin/maru" done'));
+  for (const f of ['child-sessions.md', 'child-sessions.en.md']) assert.ok(fs.readFileSync(path.join(REPO, 'prompts', 'sections', f), 'utf8').includes('maru ws done <id>'));
+  const I = require(path.join(APP_DIR, 'i18n.js'));
+  for (const k of ['child.note.lead-done', 'child.note.self-done', 'child.note.self-done-fail', 'child.reject.done-target', 'child.reject.not-child']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
 });
 
 t('child R31: 긴 보고는 줄 경계에서 4000자로 자르고 전문을 따로 두며, 읽을 때 잘림 표지를, maru ws report 는 전문을 보인다', () => {

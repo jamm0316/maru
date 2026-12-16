@@ -131,6 +131,7 @@ let seenMacs = []; // 최근에 받은 mac(재전송 방지)
 async function handleChildRequest(item) {
   if (item.text === null) { refuseChild(item.reason || 'file', item.name, null); return; }
   if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
+  if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; } // maru ws done / maru done(v=4): 하위 세션을 완료로 옮긴다(R32)
   const keys = registryKeys();
   const d = L.decideChildRequest({
     name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(), requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), wsCount: wss.size, childCount: totalChildren,
@@ -198,6 +199,57 @@ function handleTellRequest(item) {
   setChildNote(parent, { kind: r === 'queued' ? 'tell-queued' : 'told', title: w.title, why: qd ? qd.why : null });
   WS.wsChanged(true);
 }
+// ---- 완료 요청(R32): 마루가 `maru ws done <id>` 로 자기 하위 세션을, 하위 세션이 `maru done` 으로 자기 자신을 완료로 옮긴다 ----
+// 마루의 요청은 바로 markDone(일하는 중·권한 확인 중·대기 지시가 있으면 busy 로 거절). 자기 완료는 그 턴이 아직 도는 중이라 턴이 끝나 쉼이 3초 이어지면 옮긴다(pumpDoneAsks)
+let doneAccepted = []; let doneSelfAccepted = []; // 받아들인 시각(단조 ms). 키 없는 자기 완료가 마루의 완료 한도를 먹지 않게 따로 센다
+function doneTarget(id) { const w = wsOf(id); return w && (w.parentId || w.origin === 'child') ? { parentId: w.parentId || null } : null; }
+// @MX:ANCHOR [child-done-request] 완료 요청을 받아 바로 옮기거나(마루) 턴이 끝난 뒤 옮기도록 적어 둔다(하위 세션 자신)
+// @MX:SPEC docs/specs/child-sessions.md
+async function handleDoneRequest(item) {
+  const d = L.decideDoneRequest({ name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(),
+    requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), target: doneTarget, accepted: doneAccepted, acceptedSelf: doneSelfAccepted, seen: seenMacs });
+  if (!d.ok) { refuseChild(d.reason, item.name, d.parentId || null); return; }
+  if (d.mac) seenMacs = L.rememberMac(seenMacs, d.mac, Date.now());
+  const mono = monoMs(); const push = (a) => [...a.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-20);
+  if (d.self) doneSelfAccepted = push(doneSelfAccepted); else doneAccepted = push(doneAccepted);
+  const w = wsOf(d.req.to);
+  if (!w) { refuseChild('done-target', item.name, d.self ? null : d.parentId); return; }
+  if (w.done === true) { tellLogSet(w, d.req.at, 'done', null); return; } // 이미 완료: 같은 결과로 답한다
+  if (d.self) {
+    w.doneAsk = { at: Date.now(), reqAt: d.req.at, inAt: Math.min(d.req.at, Date.now()), idleAt: 0 }; // 기준은 요청을 쓴 시각: 그 뒤의 입력은 모두 취소로 센다
+    tellLogSet(w, d.req.at, 'later', null); childLog('done', 'self-asked', w.id);
+    return;
+  }
+  const r = await markDone(w.id);
+  tellLogSet(w, d.req.at, doneResult(w, r), r.ok || w.done === true ? null : (ST.wsState(w) === 'waiting' ? 'waiting' : 'busy'));
+  if (r.ok) { w.doneBy = 'lead'; childLog('done', 'lead', w.id); const par = wsOf(w.parentId); if (par) setChildNote(par, { kind: 'lead-done', title: w.title }); }
+}
+// 자기 완료를 청한 하위 세션: 턴이 끝나고 쉼이 이어지면 완료로 옮긴다(2초마다). 청한 뒤 새 입력이 있으면 취소, 30분 지나면 버린다
+let doneAskBusy = false;
+async function pumpDoneAsks() {
+  if (S.quitting || doneAskBusy) return;
+  doneAskBusy = true;
+  try {
+    for (const w of wsOrder()) {
+      const a = w.doneAsk; if (!a) continue;
+      if (w.done === true) { w.doneAsk = null; continue; }
+      const now = Date.now(); const rec = ST.readAgentState(w);
+      const state = rec && rec.state === 'idle' && Number.isFinite(rec.atMs) && rec.atMs >= a.inAt ? ST.wsState(w) : 'busy'; // Stop 훅이 청한 뒤 쉼을 적었을 때만(출력이 잠깐 없는 것을 쉼으로 보지 않는다)
+      a.idleAt = state === 'idle' ? (a.idleAt || now) : 0;
+      const step = L.doneAskStep({ ask: a, w, state, idleSince: a.idleAt, nowMs: now });
+      if (step === 'wait') continue;
+      w.doneAsk = null;
+      if (step !== 'go') { tellLogSet(w, a.reqAt, step === 'timeout' ? 'timeout' : 'cancel', null); childLog('done', 'self-' + step, w.id); continue; }
+      const r = await markDone(w.id);
+      const res = doneResult(w, r); tellLogSet(w, a.reqAt, res, null);
+      const par = wsOf(w.parentId);
+      if (r.ok) { w.doneBy = 'self'; childLog('done', 'self', w.id); if (par) setChildNote(par, { kind: 'self-done', title: w.title }); }
+      else if (res !== 'done') { childLog('done', 'self-busy', w.id); if (par) setChildNote(par, { kind: 'self-done-fail', title: w.title }); } // 하위 세션은 「닫힌다」고 답했으니 못 옮겼으면 알린다
+    }
+  } catch { /* 다음 번에 */ } finally { doneAskBusy = false; }
+}
+// markDone 결과를 보낸 쪽이 읽을 이름으로: 겹친 요청이 먼저 옮겼으면 done, 일하는 중이면 busy, 그 밖(옮길 수 없는 대상)은 refused
+function doneResult(w, r) { return r.ok || w.done === true ? 'done' : r.reason === 'busy' ? 'busy' : 'refused'; }
 // -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'. reqAt: 요청의 at(보낸 쪽이 결과를 찾는 열쇠, 없으면 null)
 function tellDeliver(w, text, reqAt) {
   if (!w.term) {
@@ -664,7 +716,7 @@ function startChildChannel() {
   setInterval(() => { // 와처가 놓쳐도 2초 안에 본다(창이 있는 동안만)
     if (!S.win || S.win.isDestroyed()) return;
     if (!reqWatcher) watchRequests();
-    scanChildRequests(); refreshReports(); pumpTells();
+    scanChildRequests(); refreshReports(); pumpTells(); pumpDoneAsks();
   }, 2000).unref();
   sweepDone(); setInterval(sweepDone, 3600 * 1000).unref();
   setInterval(() => { if (S.win && !S.win.isDestroyed()) autoDoneSweep(); }, 30 * 1000).unref();
