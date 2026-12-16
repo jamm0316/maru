@@ -6,6 +6,20 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-16
+
+### Added
+- Schedules can run on the days you pick. The schedule editor now has Mon to Sun buttons under "Weekdays" and "Every day", and the list shows the days, such as "Mon, Wed, Fri 20:00".
+- Every schedule now reports back in the Maru chat when it finishes. Job collection lists the new postings with links, the morning brief lists what needs your attention, and a failed or missed run says why. The morning brief no longer uses a macOS notification.
+
+### Changed
+- The widget board can be four columns wide when the conversation sits on the left or right, so two small widgets fit beside a medium one. A small schedule widget now shows all your schedules, not only the next one.
+- The progress checklist shows tasks, not tool calls. Turns without a checklist keep the dot wave, and the checklist sits right under your question, above the answer.
+- The "Not helpful" button on recalled memories is gone. It lowered a memory for every question, even where it was useful. Memories are now lowered only for similar questions, based on whether the answer used them.
+
+### Fixed
+- A sub-session's reply no longer ends with a visible `maru-used` marker.
+
 ## [1.8.1] - 2026-12-15
 
 ### Changed
@@ -388,7 +402,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.1...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.2...HEAD
+[1.8.2]: https://github.com/jamm0316/maru/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/jamm0316/maru/compare/v1.8.0...v1.8.1
 [1.8.0]: https://github.com/jamm0316/maru/compare/v1.7.3...v1.8.0
 [1.7.3]: https://github.com/jamm0316/maru/compare/v1.7.2...v1.7.3
