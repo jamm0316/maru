@@ -21,6 +21,7 @@
 - R16. 앱은 승인 해시를 확인한 항목을 `MARU_SCHEDULE_DEF` 로 실행기에 넘긴다.
 - R17. 편집 창에서 사용자가 누른 「변경사항 저장」은 승인이다(「확인 필요」 예약도 같다). 확인 창 없이 정의와 승인 해시를 쓴다. 검사는 등록과 같은 정의 검사를 main 에서 다시 돌리고(렌더러 값은 믿지 않는다), 실패하면 쓰지 않고 칸 경로와 까닭을 돌려준다. id·`kind` 는 바뀌지 않고 `created` 는 유지한다. 돌고 있는 실행은 그대로 끝나고 다음 실행부터 새 정의를 쓴다. 저장 뒤 타이머 커서는 지금 시각이다.
 - R18. 삭제는 앱 안 확인 한 번 뒤에만 한다. 빠진 정의는 `data/schedule-runs/.trash/<id>-<YYYYMMDDTHHMMSSZ>-<ms>.json` 에 남기고(영구 삭제 아님), 실행 기록 폴더는 지우지 않는다. 승인 해시에서 그 id 를 지우고 대기열에서 뺀다. 돌고 있는 실행은 끝나게 둔다. 편집 저장 때 같은 id 로 겹쳐 있던 뒤쪽 항목도 여기에 남긴다. 해시를 먼저 바꾸고 정의를 쓴다(정의 쓰기가 실패하면 「확인 필요」로 남아 돌지 않는다). 편집 창은 주소를 punycode 로 보이고, 승인 뒤 파일이 바뀐 정의를 열면 그 사실을 알린다.
+- R19. `days` 는 `"daily"`·`"weekdays"`·고른 요일의 정수 배열(0=일 … 6=토, 1~7개, 겹침 없음) 중 하나다. 배열은 오름차순으로 맞추고, 일곱 요일 전부는 `"daily"`, 월~금은 `"weekdays"` 로 바꿔 저장한다. 편집 창은 「평일마다·매일」 단추와 월~일 요일 단추를 함께 보이고, 요일을 하나도 고르지 않으면 저장하지 않는다(`days:empty`). 아침 요약(brief)도 같다.
 
 ## 흐름
 1. `maru schedule add` 가 표준입력 JSON 을 검사해 요청 폴더에 쓴다.
@@ -50,7 +51,7 @@
 | sched-judge | scripts/schedule_run.py | `def judge(criteria, items, timeout):` | 모델 호출 |
 
 ## 파일과 데이터
-- `data/schedules.json`: `{version:1, paused, schedules:[{id,title,kind:"jobs",enabled,days:"daily"|"weekdays",times,criteria,sources:[{company,type,url,match?}],links:[{company,url}],created}]}`. 깨졌으면 앱은 덮어쓰지 않는다. `links` 는 받지 않고 「직접 확인」 링크로만 보인다.
+- `data/schedules.json`: `{version:1, paused, schedules:[{id,title,kind:"jobs",enabled,days:"daily"|"weekdays"|[0..6],times,criteria,sources:[{company,type,url,match?}],links:[{company,url}],created}]}`. 깨졌으면 앱은 덮어쓰지 않는다. `links` 는 받지 않고 「직접 확인」 링크로만 보인다.
 - `data/schedule-runs/<id>/<YYYYMMDDTHHMMSSZ>[-n].json`: `{status,due,started,ended,pending,items:[{company,title,url,grade,reasons,new}],errors}`. 최근 50건만 남긴다. `status` 는 `ok`·`timeout`·`missed`·`skipped`·`blocked`·`fetch_failed`·`judge_failed`.
 - 같은 폴더의 `seen.txt`(실행기), `feedback.json`(앱, 「맞지 않음」).
 - `data/schedule-runs/.lock`, `.usage.json`: 실행기 잠금과 하루 사용량.

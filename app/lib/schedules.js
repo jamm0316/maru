@@ -43,6 +43,24 @@ const BRIEF_VERDICTS = ['알림', '보류'];
 const BRIEF_SOURCE_MAX = 20; const BRIEF_TEXT_MAX = 300; const BRIEF_REASON_MAX = 200;
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+// @MX:ANCHOR [sched-days] 도는 요일: 'daily' | 'weekdays' | 고른 요일의 정수 배열(0=일 … 6=토, 1~7개, 겹침 없음)
+// @MX:SPEC docs/specs/schedules.md
+// 배열은 오름차순으로 맞추고, 일곱 요일 전부는 'daily', 월~금은 'weekdays' 로 바꾼다. 못 쓰는 값이면 null
+const SCHED_DAYS_ALL = [0, 1, 2, 3, 4, 5, 6];
+const SCHED_DAYS_WEEK = [1, 2, 3, 4, 5];
+function schedDays(v) {
+  if (v === 'daily' || v === 'weekdays') return v;
+  if (!Array.isArray(v) || v.length < 1 || v.length > 7 || !v.every((x) => Number.isInteger(x) && x >= 0 && x <= 6) || new Set(v).size !== v.length) return null;
+  const a = [...v].sort((x, y) => x - y);
+  if (a.length === 7) return 'daily';
+  if (a.join() === SCHED_DAYS_WEEK.join()) return 'weekdays';
+  return a;
+}
+// 정의의 days 를 요일 정수 목록으로. 못 쓰는 값이면 빈 목록(한 번도 돌지 않는다)
+function schedDayList(days) {
+  const d = schedDays(days);
+  return d === 'daily' ? SCHED_DAYS_ALL.slice() : d === 'weekdays' ? SCHED_DAYS_WEEK.slice() : d || [];
+}
 const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
 const chars = (s) => [...s].length;
 
@@ -68,7 +86,7 @@ function schedNormalize(o, stored) {
   if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
   const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
   if (o.kind !== undefined && o.kind !== 'jobs') return bad('kind');
-  if (o.days !== 'daily' && o.days !== 'weekdays') return bad('days');
+  const days = schedDays(o.days); if (!days) return bad('days');
   if (!Array.isArray(o.times) || o.times.length < 1 || o.times.length > SCHED_TIMES_MAX || !o.times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) || new Set(o.times).size !== o.times.length) return bad('times');
   if (typeof o.criteria !== 'string') return bad('criteria');
   const criteria = cleanPromptText(o.criteria);
@@ -92,7 +110,7 @@ function schedNormalize(o, stored) {
     if (!company || !url) return bad('links');
     links.push({ company, url });
   }
-  const def = { id: o.id, title, kind: 'jobs', days: o.days, times: [...o.times].sort(), criteria, sources, links };
+  const def = { id: o.id, title, kind: 'jobs', days, times: [...o.times].sort(), criteria, sources, links };
   if (stored) {
     if (typeof o.enabled !== 'boolean') return bad('enabled');
     if (typeof o.created !== 'string' || !Number.isFinite(Date.parse(o.created))) return bad('created');
@@ -114,8 +132,8 @@ function briefNormalize(o, stored) {
   if (!onlyKeys(o, stored ? BRIEF_STORED_KEYS : BRIEF_REQUEST_KEYS)) return bad('shape');
   if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
   const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
-  const days = o.days === undefined && !stored ? BRIEF_DEFAULT_DAYS : o.days;
-  if (days !== 'daily' && days !== 'weekdays') return bad('days');
+  const days = schedDays(o.days === undefined && !stored ? BRIEF_DEFAULT_DAYS : o.days);
+  if (!days) return bad('days');
   const times = o.times === undefined && !stored ? BRIEF_DEFAULT_TIMES : o.times;
   if (!timesOk(times)) return bad('times');
   const inputs = briefInputs(o.inputs === undefined && !stored ? BRIEF_INPUTS : o.inputs);
@@ -167,7 +185,7 @@ function schedEntries(schedules, hashes) {
 }
 
 // ---- 시각 ----
-const dayRuns = (days, d) => days !== 'weekdays' || (d.getDay() >= 1 && d.getDay() <= 5);
+const dayRuns = (days, d) => schedDayList(days).includes(d.getDay());
 // from 의 날짜부터 span 일 동안의 예정 시각(ms, 이 맥의 현지 시각)
 function dayDues(def, fromMs, span) {
   const base = new Date(fromMs); const out = [];
@@ -362,7 +380,7 @@ function schedEditCheck(id, input, created, kind) {
   if (!isObj(input)) return { ok: false, errors: [{ path: 'form', reason: 'shape' }] };
   if (kind === 'brief') return briefEditCheck(id, input, created);
   const e1 = schedLineErr(input.title, SCHED_TITLE_MAX); if (e1) add('title', e1);
-  if (input.days !== 'daily' && input.days !== 'weekdays') add('days', 'bad');
+  if (!schedDays(input.days)) add('days', Array.isArray(input.days) && !input.days.length ? 'empty' : 'bad');
   if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
   else input.times.forEach((t, i) => {
     if (typeof t !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) add('times.' + i, 'bad');
@@ -399,7 +417,7 @@ function schedEditCheck(id, input, created, kind) {
 function briefEditCheck(id, input, created) {
   const errors = []; const add = (path, reason) => errors.push({ path, reason });
   const e1 = schedLineErr(input.title, SCHED_TITLE_MAX); if (e1) add('title', e1);
-  if (input.days !== 'daily' && input.days !== 'weekdays') add('days', 'bad');
+  if (!schedDays(input.days)) add('days', Array.isArray(input.days) && !input.days.length ? 'empty' : 'bad');
   if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
   else input.times.forEach((t, i) => {
     if (typeof t !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) add('times.' + i, 'bad');
@@ -425,9 +443,9 @@ function schedEditForm(raw) {
   const times = (Array.isArray(o.times) ? o.times : []).filter((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)).slice(0, SCHED_TIMES_MAX);
   if (o.kind === 'brief') {
     const inputs = Array.isArray(o.inputs) ? BRIEF_INPUTS.filter((x) => o.inputs.includes(x)) : [];
-    return { kind: 'brief', title: s(o.title, SCHED_TITLE_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays', times: times.length ? times : [...BRIEF_DEFAULT_TIMES], inputs, enabled: o.enabled === true };
+    return { kind: 'brief', title: s(o.title, SCHED_TITLE_MAX), days: schedDays(o.days) || 'weekdays', times: times.length ? times : [...BRIEF_DEFAULT_TIMES], inputs, enabled: o.enabled === true };
   }
-  return { kind: 'jobs', title: s(o.title, SCHED_TITLE_MAX), criteria: s(o.criteria, SCHED_CRITERIA_MAX), days: o.days === 'daily' ? 'daily' : 'weekdays',
+  return { kind: 'jobs', title: s(o.title, SCHED_TITLE_MAX), criteria: s(o.criteria, SCHED_CRITERIA_MAX), days: schedDays(o.days) || 'weekdays',
     times: times.length ? times : ['09:00'], sources: src.length ? src : [{ company: '', type: 'html', url: '', match: '' }], links: lnk, enabled: o.enabled === true };
 }
 // 저장 계획(순수). schedules: 파일의 항목들, hashes: 승인 해시. 같은 id 가 겹쳐 있으면 첫 자리에 하나만 남긴다.
@@ -457,7 +475,7 @@ const api = {
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
   SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
-  SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
+  SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedDays, schedDayList, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
   schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns,
 };
 if (isNode) module.exports = api;

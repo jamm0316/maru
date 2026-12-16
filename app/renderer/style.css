@@ -342,6 +342,11 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .seg-b{flex:1;font:inherit;font-size:13px;color:var(--soft);background:transparent;border:1px solid var(--line2);border-radius:10px;padding:9px 12px;cursor:pointer}
 .seg-b.on{border-color:var(--ink);background:var(--sel);color:var(--ink)}
 .seg-b:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.se-dow{display:flex;gap:6px;margin-top:8px}
+.dow-b{flex:1;font:inherit;font-size:13px;color:var(--soft);background:transparent;border:1px solid var(--line2);border-radius:8px;padding:6px 0;cursor:pointer}
+.dow-b.on{border-color:var(--ink);background:var(--sel);color:var(--ink)}
+.dow-b:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.dow-b[aria-invalid=true]{border-color:var(--neg)}
 .btn-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .btn{font:inherit;font-size:13px;color:var(--ink);background:transparent;border:1px solid var(--line2);border-radius:8px;padding:7px 14px;cursor:pointer;white-space:nowrap}
 .btn:hover:not(:disabled),.btn:focus-visible{border-color:var(--mute);outline:none}
