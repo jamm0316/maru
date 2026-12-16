@@ -259,6 +259,7 @@ button.todo:hover,button.todo:focus-visible{background:var(--box2);outline:none}
 .brief{display:flex;gap:10px;align-items:baseline;font-size:13px;color:var(--soft)}
 .brief .at{flex:none;min-width:56px;font-size:12px;color:var(--mute);white-space:nowrap}
 .brief.fresh .at{color:var(--ink)}
+.brief.rem.overdue .at{color:var(--warn,var(--ink))}
 .brief .dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--ink);align-self:center}
 .brief .dot.off{background:transparent}
 .brief-dec{display:flex;flex-direction:column;gap:3px;min-width:0}

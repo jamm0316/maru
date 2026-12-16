@@ -76,7 +76,9 @@
       "identity": null,
       "extendInfo": {
         "NSCalendarsFullAccessUsageDescription": "Maru shows your calendar events next to your work log. Events stay in memory and are never saved.",
-        "NSCalendarsUsageDescription": "Maru shows your calendar events next to your work log. Events stay in memory and are never saved."
+        "NSCalendarsUsageDescription": "Maru shows your calendar events next to your work log. Events stay in memory and are never saved.",
+        "NSRemindersFullAccessUsageDescription": "Maru shows your upcoming reminders, including ones it set for you, in the Inbox. Reminders stay in memory and are never saved.",
+        "NSRemindersUsageDescription": "Maru shows your upcoming reminders, including ones it set for you, in the Inbox. Reminders stay in memory and are never saved."
       }
     },
     "dmg": {

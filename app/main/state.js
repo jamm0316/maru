@@ -46,6 +46,7 @@ const S = {
   profile: null, // 유효한 data/profile.json 이 있을 때만 객체
   claudeBin: undefined,
   cal: { pending: false, ok: false, events: [] },
+  rem: { state: 'off', items: [] }, // 미리 알림(메모리에만): system.js readReminders
   finishNotice: null,
   openingTodo: false,
   approved: { auto: true, noticed: false, list: [] }, // 앱 소유 파일 하나가 확인을 건너뛰는 유일한 근거다(설정 auto 도 여기에 있다)

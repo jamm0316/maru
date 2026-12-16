@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar,
+  childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
   readMcpList, checkUpdates, checkTelegram, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
@@ -427,7 +427,7 @@ function calDayGet(day) {
 let calRun = null;
 function calDropAll() { S.cal = { pending: false, ok: false, events: [] }; calMonths.clear(); calDays.clear(); }
 function readCalendar() {
-  if (!S.profile || !S.profile.calendar) { calDropAll(); for (const ac of calAborts) ac.abort(); calRun = null; return Promise.resolve(); } // 꺼지면 달·하루 캐시도 모두 버리고 진행 중인 도우미 호출은 죽인다
+  if (!S.profile || !S.profile.calendar) { calDropAll(); S.rem = REM_OFF; for (const ac of calAborts) ac.abort(); calRun = null; remRun = null; return Promise.resolve(); } // 꺼지면 달·하루 캐시·미리 알림도 모두 버리고 진행 중인 도우미 호출은 죽인다
   if (FAKE_PROJ) return Promise.resolve();
   if (calRun) return calRun;
   S.cal = { ...S.cal, pending: true };
@@ -435,7 +435,36 @@ function readCalendar() {
     if (!S.profile || !S.profile.calendar) S.cal = { pending: false, ok: false, events: [] }; // 읽는 동안 꺼졌으면 버림
     else if (r.perm) calDropAll(); // 권한이 없으면 메모리의 옛 일정도 모두 버린다
     else S.cal = r.err ? { pending: false, ok: false, events: [] } : { pending: false, ok: true, events: L.parseCalendarOutput(r.stdout) };
-  }).finally(() => { if (calRun === mine) calRun = null; });
+  }).then(readReminders).finally(() => { if (calRun === mine) calRun = null; }); // 미리 알림은 일정 뒤에 읽는다(처음 권한 창이 겹치지 않게)
+  return mine;
+}
+// ---- 미리 알림: 캘린더 읽기를 켜면 함께 읽는다(도우미로만, 권한은 따로 묻는다). 마루가 넣은 알림이 알림 위젯에 보이게 한다. 메모리에만 둔다 ----
+// S.rem.state: 'off'(꺼짐·도우미 없음) | 'ok' | 'perm'(권한 없음) | 'fail'
+const REM_OFF = { state: 'off', items: [] };
+let remHelperOk = false; // 미리 알림 권한이 확인되었으면 짧은 제한 시간(처음에는 권한 창 답을 기다린다)
+let remRun = null; // 겹쳐 부르지 않는다(1분마다 + 캘린더 읽기 뒤)
+// 1분 틱: 권한이 확인되기 전(처음 권한 창 무응답 등)에는 15분에 한 번만 다시 묻는다(창이 1분마다 다시 뜨지 않게). 캘린더 읽기 뒤에는 바로 읽는다
+let remLastTry = 0;
+function readRemindersTick() { return remHelperOk || Date.now() - remLastTry >= 15 * 60 * 1000 ? readReminders() : Promise.resolve(); }
+function readReminders() {
+  if (remRun) return remRun;
+  const helper = calOn() && !FAKE_DAY ? calHelperChoice() : null;
+  if (!helper) { S.rem = REM_OFF; return Promise.resolve(); }
+  remLastTry = Date.now();
+  const run = async () => {
+    if (!calOn()) { S.rem = REM_OFF; return; }
+    const ac = new AbortController(); calAborts.add(ac);
+    let r;
+    try { r = await exec(helper, L.calHelperArgs('reminders'), { timeout: remHelperOk ? L.CAL_HELPER_MS : L.CAL_HELPER_FIRST_MS, maxBuffer: 1 << 20, cwd: os.homedir(), signal: ac.signal }); } finally { calAborts.delete(ac); }
+    if (ac.signal.aborted || !calOn()) { S.rem = REM_OFF; return; } // 읽는 동안 꺼졌으면 버림
+    const st = L.calHelperExit(r.code);
+    remHelperOk = st === 'ok';
+    S.rem = st === 'ok' ? { state: 'ok', items: L.parseReminders(r.stdout) } : { state: st, items: [] }; // 권한이 없거나 실패면 옛 목록을 버린다
+  };
+  let p;
+  if (remHelperOk) p = run();
+  else { p = calFirstGate.then(run, run); calFirstGate = p.catch(() => {}); } // 권한을 아직 모르면 캘린더 읽기와 한 줄로 세운다(시스템 권한 창이 겹치지 않게)
+  const mine = remRun = p.finally(() => { if (remRun === mine) remRun = null; });
   return mine;
 }
 

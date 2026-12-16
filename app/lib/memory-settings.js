@@ -642,6 +642,7 @@ const SETTINGS_PANES = {
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
   automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
   calendars: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars',
+  reminders: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders',
 };
 function settingsPaneUrl(key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(SETTINGS_PANES, key) ? SETTINGS_PANES[key] : null; }
 
@@ -859,12 +860,43 @@ const CAL_OSA_MS = 90000; // 도우미가 없을 때 osascript 폴백(느린 것
 function calHelperArgs(kind, year, month, day) {
   const int = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
   if (kind === 'today') return ['today'];
+  if (kind === 'reminders') return ['reminders'];
   if (kind === 'month') return int(year, 2000, 2100) && int(month, 1, 12) ? ['month', String(year), String(month)] : null;
   if (kind === 'day') {
     if (!int(year, 2000, 2100) || !int(month, 1, 12) || !int(day, 1, 31)) return null;
     return validDay(String(year) + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0')) ? ['day', String(year), String(month), String(day)] : null;
   }
   return null;
+}
+// ---- 미리 알림(Reminders) ----
+// 도우미 `maru-cal reminders` 출력 -> [{ date:'YYYY-MM-DD', time:'HH:MM'|'', title, list, when:'overdue'|'today'|'tomorrow'|'later' }]
+// 끝내지 않은 것 중 마감이 7일 전부터 60일 뒤까지(도우미가 거른다). 마감순, 최대 REM_MAX 개. 형식이 틀린 레코드는 버린다. 메모리에만 둔다.
+const REM_MAX = 40; // 도우미 상한과 같다(위젯은 앞 5개만 보이고 나머지는 개수로)
+const REM_LIST_MAX = 40;
+function parseReminders(text, now = new Date()) {
+  if (typeof text !== 'string' || text.length > CAL_MAX_BYTES) return [];
+  const today = ymd(now);
+  const tomorrow = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const hm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const seen = new Set();
+  const list = [];
+  for (const rec of text.split('\x1e')) {
+    const f = rec.replace(/^[\r\n]+/, '').split('\x1f');
+    if (f.length !== 4) continue;
+    const [date, time, rawTitle, rawList] = f;
+    if (!validDay(date) || (time !== '' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) continue;
+    const title = [...cleanQuestText(rawTitle)].slice(0, CAL_TITLE_MAX).join('').trim();
+    if (!title) continue;
+    const lst = [...cleanQuestText(rawList)].slice(0, REM_LIST_MAX).join('').trim();
+    const key = date + '|' + time + '|' + title;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const past = date < today || (date === today && time !== '' && time < hm);
+    const when = past ? 'overdue' : date === today ? 'today' : date === tomorrow ? 'tomorrow' : 'later';
+    list.push({ date, time, title, list: lst, when });
+  }
+  list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || ((a.time || '00:00') < (b.time || '00:00') ? -1 : (a.time || '00:00') > (b.time || '00:00') ? 1 : 0));
+  return list.slice(0, REM_MAX);
 }
 // 도우미 종료 코드 -> 'ok' | 'perm'(권한 없음) | 'fail'. null(시간 초과로 죽음 등)도 fail.
 function calHelperExit(code) { return code === 0 ? 'ok' : code === 3 ? 'perm' : 'fail'; }
@@ -919,7 +951,7 @@ const api = {
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,
   sanitizeUpdate, updCtaView, updKeepAvailable, SETTINGS_PANES, settingsPaneUrl, CAL_SCRIPT, calMonthDateSetup, calMonthScript, parseCalendarOutput,
   parseCalendarMonth, calDayDateSetup, calDayScript, CAL_DAY_FRESH_MS, calDayJobStale, calDayVictim, calDayAfterFail, calNotes, parseCalendarDay,
-  CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader,
+  CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, REM_MAX, parseReminders,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

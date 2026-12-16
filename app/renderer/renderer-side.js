@@ -1157,6 +1157,38 @@
     row.append(acts);
     return row;
   }
+  // 다가오는 알림: 미리 알림 앱에서 읽은 끝내지 않은 알림(마루가 넣은 것 포함). 캘린더 읽기가 꺼져 있거나 도우미가 없으면(off) 구역을 숨긴다
+  const REM_SHOW = 5;
+  function remWhenText(r) {
+    if (r.when === 'today' || r.when === 'tomorrow') return T('inbox.rem.' + r.when);
+    const [y, m, d] = r.date.split('-').map(Number);
+    return fmtIntl(new Date(y, m - 1, d), { month: 'numeric', day: 'numeric', weekday: 'short' });
+  }
+  function renderReminders(rm) {
+    const st = rm && typeof rm.state === 'string' ? rm.state : 'off';
+    const items = rm && Array.isArray(rm.items) ? rm.items : [];
+    const h = $('inbox-rem-h'), box = $('inbox-rem');
+    h.hidden = box.hidden = st === 'off';
+    box.replaceChildren();
+    if (st === 'off') return;
+    $('inbox-rem-count').textContent = items.length ? String(items.length) : '';
+    if (st === 'perm') {
+      const row = el('div', 'empty', T('inbox.rem.perm') + ' ');
+      const b = el('button', 'btn ghost', T('inbox.rem.open')); b.type = 'button';
+      b.addEventListener('click', () => { window.maru.openPane('reminders').catch(() => {}); });
+      row.append(b); box.append(row); return;
+    }
+    if (st !== 'ok') { box.append(el('div', 'empty', T('inbox.rem.fail'))); return; }
+    if (!items.length) { box.append(el('div', 'empty', T('inbox.rem.empty'))); return; }
+    for (const r of items.slice(0, REM_SHOW)) {
+      const row = el('div', 'brief rem' + (r.when === 'overdue' ? ' overdue' : ''));
+      const at = el('span', 'at', (r.when === 'overdue' ? T('inbox.rem.overdue') + ' · ' : '') + remWhenText(r) + (r.time ? ' ' + r.time : ''));
+      at.title = r.date + (r.time ? ' ' + r.time : '') + (r.list ? ' · ' + r.list : '');
+      row.append(at, el('span', '', r.title));
+      box.append(row);
+    }
+    if (items.length > REM_SHOW) box.append(el('div', 'hint', T('inbox.rem.more', { n: items.length - REM_SHOW })));
+  }
   function renderInbox(ib) {
     if (!ib) return;
     const total = ib.approvals.length + ib.unseen; // 머리말 배지: 승인 대기 + 새 알림(승인 대기 개수는 아래 구역 제목에 따로)
@@ -1168,6 +1200,7 @@
     if (!ib.approvals.length) box.append(el('div', 'empty', T('inbox.approvals.empty')));
     for (const a of ib.approvals) box.append(approvalRow(a));
     if (focused) { const r = [...box.querySelectorAll('.apv')].find((x) => x.dataset.kind + ':' + x.dataset.slug === focused[0]); const b = r && r.querySelector('[data-act="' + focused[1] + '"]:not(:disabled)'); if (b) b.focus(); }
+    renderReminders(ib.reminders);
     const tg = $('inbox-toggle'); tg.setAttribute('aria-expanded', String(notifsOpen));
     $('inbox-toggle-t').textContent = T('inbox.sec.notifs');
     $('inbox-toggle-n').textContent = ib.unseen ? T('inbox.new.n', { n: ib.unseen }) : (ib.notifications.length ? String(ib.notifications.length) : '');
