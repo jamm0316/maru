@@ -1156,7 +1156,7 @@ const RP = (o = {}) => JSON.stringify({ v: 1, from: 'sess-kid-0001', project: 'b
 t('보고 파서: 엄격한 모양·길이·적대적 내용·미래 시각, 빈 text 는 유효("턴 끝남")', () => {
   const ok = L.parseReport(RP());
   assert.deepStrictEqual(ok, { from: 'sess-kid-0001', project: 'blog/draft', cwdName: 'blog', at: 1.8e12, bg: 0, text: '초안을 끝냈습니다.\n남은 일: 캡션' });
-  assert.strictEqual(L.parseReport(RP({ text: 'x'.repeat(2500) })).text.length, 2000); // 표시 상한
+  assert.strictEqual(L.parseReport(RP({ text: 'x'.repeat(5000) })).text.length, 4000); // 표시 상한(child R31)
   assert.strictEqual(L.parseReport(RP({ text: '<img src=x onerror=alert(1)>\u001b]0;pwn\u0007\u202E' })).text, '<img src=x onerror=alert(1)>]0;pwn'); // 문자는 그대로(표시는 textContent)·제어문자만 제거
   assert.strictEqual(L.parseReport(RP({ project: '../x', cwd_name: 'a\u0007' })).project, null); assert.strictEqual(L.parseReport(RP({ cwd_name: 'a\u0007' })).cwdName, null); assert.strictEqual(L.parseReport(RP({ bg: true })).bg, 1); assert.strictEqual(L.parseReport(RP({ bg: 500 })).bg, 0);
   assert.strictEqual(L.parseReport(RP({ text: '' })).text, ''); assert.strictEqual(L.parseReport(RP({ text: '\u0007\u200B' })).text, ''); // 스크립트가 쓰는 빈 보고는 유효하다

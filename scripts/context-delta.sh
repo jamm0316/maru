@@ -11,14 +11,16 @@ input=$(cat)
 MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
 unset MARU_LIB_SOFT
 printf '%s' "$input" | python3 -I "$SCRIPTS/ctxdelta.py" delta "$MEM" "$MARU_HOME" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" || true
-# 하위 세션(마루가 연 세션: MARU_PARENT_WS·MARU_WS 가 형식에 맞고 서로 다르다)에는 매 턴 일 목록 표지 규칙을 붙인다(child R30).
+# 하위 세션(마루가 연 세션: MARU_PARENT_WS·MARU_WS 가 형식에 맞고 서로 다르다)에는 매 턴 일 목록 표지 규칙(child R30)과 보고 틀 규칙(child R31)을 붙인다.
 # 앱은 목록의 모든 일이 done 일 때만 이 세션을 자동 완료한다. 이어 연 세션·이어 지시에도 같이 붙도록 시스템 프롬프트가 아닌 이 훅에서 낸다
 case "${MARU_PARENT_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *) case "${MARU_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *)
     if [ "$MARU_PARENT_WS" != "$MARU_WS" ] && [ "${#MARU_PARENT_WS}" -ge 4 ] && [ "${#MARU_PARENT_WS}" -le 64 ] && [ "${#MARU_WS}" -ge 4 ] && [ "${#MARU_WS}" -le 64 ]; then
       if [ "${MARU_LANG:-ko}" = en ]; then
         printf '%s\n' '[Maru child-session rule] End every reply with one line listing every task this session has been given so far, judged from the conversation context: <!-- maru-tasks: [{"task":"short title","state":"done"},{"task":"short title","state":"open","note":"waiting for the other party"}] --> A task is done only when nothing is left: no remaining step, no answer you are waiting for, no decision the user must make. If unsure, it is open. Do not mention this line.'
+        printf '%s\n' '[Maru child-session report rule] Your last reply goes to Maru as your report; the first 4000 characters arrive first. Order it: conclusion, then evidence with how each item was checked (verified by running or measuring / inferred from code or docs only / not checked), then what is still unchecked, then what the user must decide. Before reporting something as inferred, check it yourself if a safe check exists (reading config or routes, running locally or in a dev environment, read-only queries). If you cannot, write "not checked", why, and what checking would need. Checks that need production calls, someone else'"'"'s credentials, writes or sending: do not do them; say what they would need.'
       else
         printf '%s\n' '[마루 하위 세션 규칙] 답마다 맨 끝에, 이 세션이 지금까지 맡은 일을 모두 적은 한 줄을 대화 맥락으로 판단해 단다: <!-- maru-tasks: [{"task":"짧은 제목","state":"done"},{"task":"짧은 제목","state":"open","note":"상대 확인 대기"}] --> 남은 단계·기다리는 답·사용자가 정할 일이 하나도 없을 때만 done 이다. 확실하지 않으면 open 이다. 이 줄은 언급하지 않는다.'
+        printf '%s\n' '[마루 하위 세션 보고 규칙] 마지막 답이 마루에게 가는 보고이고, 앞 4000자가 먼저 간다. 순서: 결론 → 근거(항목마다 확인 방법: 실행·측정으로 확인 / 코드·문서만 읽고 추정 / 확인 못 함) → 아직 확인 못 한 것 → 사용자가 정할 일. 「추정」으로 보고하기 전에 안전한 확인(설정·라우트 읽기, 로컬·개발 환경 실행, 읽기 전용 조회)이 있으면 직접 확인한다. 못 하면 「확인 못 함」과 까닭, 확인하려면 필요한 것을 적는다. 운영 환경 호출·남의 자격 증명·쓰기·발신이 필요한 확인은 하지 않고 필요한 것만 적는다.'
       fi
     fi ;;
 esac ;; esac

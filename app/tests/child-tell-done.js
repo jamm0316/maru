@@ -317,3 +317,54 @@ t('child-approved.json: autoWake·autoDone 은 없으면 켜짐, 끈 값은 저�
   L.saveApprovedFile(f, { auto: true, anyDir: true, autoWake: false, autoDone: true, list: [] });
   const r = L.readApprovedFile(f); assert.strictEqual(r.autoWake, false); assert.strictEqual(r.autoDone, true); assert.strictEqual(r.anyDir, true);
 });
+
+t('child R31: 긴 보고는 줄 경계에서 4000자로 자르고 전문을 따로 두며, 읽을 때 잘림 표지를, maru ws report 는 전문을 보인다', () => {
+  const root = fs.mkdtempSync(path.join(tmp, 'wsrep-')); const data = path.join(root, 'data'); fs.mkdirSync(data, { mode: 0o700 });
+  const K1 = 'bbbbbbbbbbbbbbb1', K2 = 'bbbbbbbbbbbbbbb2', OTHER = 'cccccccccccccccc';
+  fs.writeFileSync(path.join(data, 'workspaces.json'), JSON.stringify([
+    { id: K1, parentId: ME, title: '긴 보고', cwd: root }, { id: K2, parentId: ME, title: '짧은 보고', cwd: root }, { id: OTHER, parentId: 'ffffffffffffffff', title: '남의 하위', cwd: root }]));
+  const longText = '결론: 세 API 중 둘은 실행으로 확인했다.\n\n' + Array.from({ length: 80 }, (_, i) => '근거 ' + i + ' ' + '가'.repeat(90)).join('\n') + '\n끝줄-전문에만-있음';
+  const py = [
+    'import sys, os, io, json; sys.path.insert(0, sys.argv[1]); import child; child.APP_DATA = sys.argv[2]',
+    'me, k1, k2, other, long_text = sys.argv[3:8]',
+    'def write(kid, text):',
+    '    os.environ.update(MARU_PARENT_WS=me, MARU_WS=kid)',
+    '    sys.stdin = io.TextIOWrapper(io.BytesIO(json.dumps({"hook_event_name": "Stop", "cwd": sys.argv[2], "last_assistant_message": text}).encode()))',
+    '    child.cmd_report_write(sys.argv[2], ["/nonexistent", sys.argv[2]])',
+    'write(k1, long_text); write(k2, "짧은 결론")',
+    'os.environ.update(MARU_APP_SESSION="' + SESS + '", MARU_REQ_KEY="' + KEY + '", MARU_WS=me)',
+    'print("=== READ"); sys.stdout.flush(); child.cmd_reports_read(sys.argv[2], []); sys.stdout.flush()',
+    'print("=== REP1"); print("rc", child.cmd_ws_report(sys.argv[2], [k1]))',
+    'print("=== REP2"); print("rc", child.cmd_ws_report(sys.argv[2], [k2]))',
+    'print("=== OTHER"); print("rc", child.cmd_ws_report(sys.argv[2], [other]))'].join('\n');
+  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), data, ME, K1, K2, OTHER, longText], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const rd = path.join(data, 'state', 'app', 'reports', ME);
+  const j1 = fs.readdirSync(path.join(rd, 'read')).find((n) => n.endsWith('-' + K1 + '.json'));
+  const o1 = JSON.parse(fs.readFileSync(path.join(rd, 'read', j1), 'utf8'));
+  assert.ok(o1.text.length <= 4000 && o1.text.endsWith('…'), '4000자 안쪽, 끝에 …');
+  const kept = o1.text.slice(0, -1);
+  assert.ok(longText.startsWith(kept) && longText[kept.length] === '\n', '줄 경계에서 자른다');
+  assert.ok(kept.startsWith('결론:'), '앞(결론)을 지킨다');
+  const full = fs.readFileSync(path.join(rd, 'full', j1.replace(/\.json$/, '.txt')), 'utf8');
+  assert.strictEqual(full, longText, '전문을 full/ 에 둔다');
+  assert.ok(!fs.existsSync(path.join(rd, 'full', fs.readdirSync(path.join(rd, 'read')).find((n) => n.endsWith('-' + K2 + '.json')).replace(/\.json$/, '.txt'))), '짧은 보고는 전문을 두지 않는다');
+  assert.ok(L.parseReport(fs.readFileSync(path.join(rd, 'read', j1), 'utf8')), '앱이 커진 보고 파일을 받는다');
+  const [, read, rep1, rep2, other] = out.split(/^=== \w+$/m);
+  assert.ok(read.includes('maru ws report ' + K1), '읽을 때 잘린 보고에 꺼내 보기 표지');
+  assert.ok(!read.includes('maru ws report ' + K2), '짧은 보고에는 표지 없음');
+  assert.ok(!read.includes('끝줄-전문에만-있음'));
+  assert.ok(rep1.includes('끝줄-전문에만-있음') && rep1.includes('결론:') && /<maru-child-report nonce="[0-9a-f]{16}">/.test(rep1) && /\nrc 0\n/.test(rep1), 'ws report 는 전문을 nonce 블록으로');
+  assert.ok(rep1.includes('미검증'), '미검증 데이터라고 알린다');
+  assert.ok(rep2.includes('짧은 결론') && /\nrc 0\n/.test(rep2), '전문 파일이 없으면 보고 본문');
+  assert.ok(/\nrc 2\n/.test(other) && !other.includes('<maru-child-report'), '남의 하위 세션은 거부');
+});
+
+t('child R31: maru ws report 분기와 하위 세션 보고 틀 규칙', () => {
+  const maru = fs.readFileSync(path.join(APP_DIR, '..', 'bin', 'maru'), 'utf8');
+  assert.ok(maru.includes('child.py" ws-report'));
+  const cd = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'context-delta.sh'), 'utf8');
+  assert.ok(cd.includes('[마루 하위 세션 보고 규칙]') && cd.includes('[Maru child-session report rule]'));
+  // 총괄 규칙은 보고 블록 머리말에 싣는다(절 파일은 한 번 주입 상한 8000자에 여유가 없다)
+  const py = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
+  assert.ok(py.includes('예외(R31)') && py.includes('Exception (R31)') && py.includes('maru ws report <id> 로 전문을'));
+});

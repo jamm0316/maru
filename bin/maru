@@ -49,6 +49,7 @@ maru — 개인 에이전트 마루 런처
   maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <키>:D-<n>] <<'EOF'   사용자가 정한 결정 한 줄(300자 이하)을 설계 문서 `## 결정` 에 번호를 매겨 기록(여러 프로젝트면 한 번에, 하나라도 실패하면 전체 무변경)
   maru open <폴더> [--project <태그/슬러그>] [--title <제목>] [--squad <slug>]   앱에 하위 세션 열기를 요청(앱 작업 공간 안에서만; 브리핑은 표준입력; --squad 는 맡을 팀(처음 보는 폴더는 확인 창에서 사용자가 바꿀 수 있고, 연 적 있는 폴더는 그대로 적용됨))
   maru ws list                    이 마루의 하위 세션 목록(id·상태·제목·폴더·프로젝트·마지막 활동)
+  maru ws report <id>             그 하위 세션의 최신 보고 전문(잘린 보고를 꺼내 볼 때)
   maru tell <id>                  그 하위 세션에 이어 지시(새 세션을 열지 않음; 지시는 표준입력; 멈춘 세션은 원래 대화로 이어 엶)
   maru widget check [--json] <폴더>             위젯 꾸러미 검사(data/widget-proposals/<id>; 통과하면 앱 승인함에서 미리 보고 승인)
   maru widget list | examples | propose --example <id>   설치된 위젯 / 예시 꾸러미 / 예시를 제안함에 복사
@@ -261,8 +262,11 @@ case "$cmd" in
     need_env
     export MARU_DATA
     if [ "$cmd" = ws ]; then
-      [ "${1:-}" = list ] || { echo "maru ws list" >&2; exit 2; }
-      shift; exec python3 -I "$MARU_HOME/scripts/child.py" ws-list "$@"
+      case "${1:-}" in
+        list) shift; exec python3 -I "$MARU_HOME/scripts/child.py" ws-list "$@" ;;
+        report) shift; exec python3 -I "$MARU_HOME/scripts/child.py" ws-report "$@" ;;
+        *) echo "maru ws list | maru ws report <id>" >&2; exit 2 ;;
+      esac
     fi
     exec python3 -I "$MARU_HOME/scripts/child.py" tell "$@" ;;
   ui)
