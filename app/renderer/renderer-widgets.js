@@ -315,13 +315,13 @@
   let colwPos = 'C'; let colwR = null; let colwDrag = null; let colwRaf = 0; let colwPill = null; let colwPillA = null; let colwPillB = null; const colwHs = {};
   const COLW_MIN = Lib.LAYOUT_COL_MIN;
   const colwMax = (sw) => Lib.layoutColW(sw, colwPos, 1); // 위젯 1열일 때 칼럼이 가장 넓다
-  const colwN = () => colwR || Math.max(1, areaCols()); // colwR: 고른 위젯 열 수 1~3(null 이면 자동: 대화가 910 이상 남는 가장 많은 열)
+  const colwN = () => colwR || Math.max(1, areaCols()); // colwR: 고른 위젯 열 수 1~4(null 이면 자동: 대화가 910 이상 남는 가장 많은 열)
   const colwPick = (n, sw) => { while (n > 1 && Lib.layoutColW(sw, colwPos, n) === Lib.layoutColW(sw, colwPos, n - 1)) n--; colwR = Lib.layoutColW(sw, colwPos, n) === Lib.layoutColAuto(sw, colwPos) ? null : n; }; // 들어가지 않는 열 수는 들어가는 만큼으로, 자동과 같은 폭이면 비운다
   const colwStage = () => colsEl.getBoundingClientRect().width;
   const areaCols = () => (wgGut ? Math.max(Lib.gridOf(wgGut.L).cols, Lib.gridOf(wgGut.R).cols) : 0); // 위젯 영역의 열 수(영역 둘이 같으면 그 값)
   const colwEdge = (side) => colwPos === 'C' || (colwPos === 'L' ? side === 'R' : side === 'L'); // 폭 손잡이는 위젯 영역 쪽 가장자리에만(가운데면 둘, 왼쪽·오른쪽이면 하나)
   function colwSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_COLW_KEY, Lib.layoutColSerialize(colwPos, colwR)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
-  function colwApply(w, sw) { // 원하는 칼럼 폭에 가장 가까운 위젯 열 수(1~3)로 맞춘다. 기본(2열)이면 비운다
+  function colwApply(w, sw) { // 원하는 칼럼 폭에 가장 가까운 위젯 열 수(1~4)로 맞춘다. 자동과 같은 폭이면 비운다
     colwPick(Lib.layoutColNFor(sw, colwPos, w), sw);
   }
   function colwSync(colW, sw) { // 손잡이 자리·값. 위젯을 끄는 중이거나 무대가 560 보다 좁으면 숨긴다

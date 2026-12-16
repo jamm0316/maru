@@ -1953,8 +1953,13 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .wg[data-cols="1"]>.wg-body>.usage .u-pct{grid-area:pct;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wg[data-cols="1"]>.wg-body>.usage .u-track{grid-area:track;width:auto;flex:none}
 .sched-one,.party-sum{display:none}
-.wg[data-cols="1"]>.wg-body>.sched-card #sched-list>*:not(.sched-pick),.wg[data-cols="1"]>.wg-body>.sched-card .sched-main,.wg[data-cols="1"]>.wg-body>.sched-card .sched-mark{display:none}
-.wg[data-cols="1"]>.wg-body>.sched-card .sched-one{display:block;min-width:0;font-size:13px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wg[data-cols="1"]>.wg-body>.sched-card .sched-main,.wg[data-cols="1"]>.wg-body>.sched-card .sched-mark{display:none}
+.wg[data-cols="1"]>.wg-body>.sched-card .sched-row{padding:4px 6px}
+.wg[data-cols="1"]>.wg-body>.sched-card .sched-one{display:flex;flex-direction:column;min-width:0}
+.sched-one-t,.sched-one-d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sched-one-t{font-size:13px;font-weight:600;color:var(--ink)}
+.sched-one-d{font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.sched-row.unread .sched-one-t{font-weight:700}
 .wg[data-cols="1"]>.wg-body #party>*:not(.party-sum){display:none}
 .wg[data-cols="1"]>.wg-body #party>.party-sum{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:13px}
 .party-sum-n{flex:1 1 auto;min-width:0;color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
