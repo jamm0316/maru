@@ -43,7 +43,7 @@ t('child.py: 보고에 맨 바깥 마지막 maru-surface 블록을 따로 담는
   assert.strictEqual(run('```maru-surface\nchoice: 옛\n- a\n- b\n```\n\n```maru-surface\nchoice: 새\n- c'), '-', '마지막 블록이 닫히지 않았으면 앞 블록으로 물러나지 않는다');
   assert.strictEqual(run('```js\nx\n```\n```maru-surface\nok: 됨\n```'), 'ok: 됨');
   const src = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
-  assert.ok(src.indexOf('surf = last_surface_block(text)') < src.indexOf('text, cut = cut_at_boundary(text, REPORT_TEXT_MAX'), '자르기 전에 담는다');
+  assert.ok(src.indexOf('surf = last_surface_block(text)') < src.indexOf('cut = len(text) > REPORT_TEXT_MAX'), '자르기 전에 담는다');
 });
 t('답함 표지: 앱의 서명과 child.py 의 서명이 같고, 서명이 맞는 표지만 마루에게 한 줄로 간다', () => {
   const KEY = 'b'.repeat(64);
