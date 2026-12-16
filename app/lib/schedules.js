@@ -464,8 +464,8 @@ const SCHED_STATUS_WORDS = {
 };
 // 보고의 보낸이: 하위 세션 id 와 겹치지 않는 「sched-<예약 id>」(보고 폴더의 이름 규칙 [A-Za-z0-9_-]{4,64} 에 맞는다)
 function schedReportFrom(id) { return typeof id === 'string' && SCHED_ID_RE.test(id) ? 'sched-' + id : null; }
-function schedWhen(iso) {
-  const t = Date.parse(iso || ''); if (!Number.isFinite(t)) return '';
+function schedWhen(v) { // schedParseRun 의 시각(ms) 또는 ISO 글
+  const t = typeof v === 'number' ? v : Date.parse(v || ''); if (!Number.isFinite(t)) return '';
   const d = new Date(t); const p = (n) => String(n).padStart(2, '0');
   return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }

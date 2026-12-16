@@ -808,10 +808,13 @@ def cmd_reports_read(data, args):
         key = os.environ.get("MARU_REQ_KEY", "")
         sc = o.get("sched")   # 앱이 남긴 예약 실행 결과(schedules R19). 이 마루의 키로 서명한 것만 믿는다(하위 세션이 흉내 낼 수 없다)
         if sc is not None:
-            if not (isinstance(sc, dict) and isinstance(sc.get("title"), str) and isinstance(sc.get("mac"), str) and SCHED_FROM.fullmatch(frm)
-                    and re.fullmatch(r"[0-9a-f]{64}", key) and isinstance(o.get("at"), int) and not isinstance(o.get("at"), bool)
-                    and hmac.compare_digest(sc["mac"], sched_mac(key, frm, o["at"], o["text"]))):
-                bad.append(n); continue
+            try:
+                ok = (isinstance(sc, dict) and isinstance(sc.get("title"), str) and isinstance(sc.get("mac"), str) and re.fullmatch(r"[0-9a-f]{64}", sc["mac"])
+                      and SCHED_FROM.fullmatch(frm) and re.fullmatch(r"[0-9a-f]{64}", key) and isinstance(o.get("at"), int) and not isinstance(o.get("at"), bool)
+                      and hmac.compare_digest(sc["mac"], sched_mac(key, frm, o["at"], o["text"])))
+            except (TypeError, ValueError):   # 짝 없는 서로게이트 같은 글: 예외로 읽기 전체가 멈추지 않게 틀린 것으로 다룬다
+                ok = False
+            if not ok: bad.append(n); continue
         elif kids is not None and frm not in kids: foreign.append(n); continue   # 이 작업 공간의 자식이 아닌 세션의 보고는 버린다
         at = o.get("at")
         if not isinstance(at, int) or isinstance(at, bool): at = int(REPORT_NAME.fullmatch(n).group(1))

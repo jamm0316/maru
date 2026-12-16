@@ -10,7 +10,7 @@ const { spawn } = require('child_process');
 const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
-  startScheduler, current
+  startScheduler, current, resignReports
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
@@ -94,6 +94,24 @@ function writeReport(w, r) {
   if (!body) return true;
   const tmp = f + '.tmp' + rand();
   try { fs.writeFileSync(tmp, JSON.stringify(body), { mode: 0o600, flag: 'wx' }); if (!fs.existsSync(f)) fs.renameSync(tmp, f); else fs.unlinkSync(tmp); return true; } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } return false; }
+}
+// 마루 pty 가 새 키로 다시 뜨면(R19) 아직 안 읽은 예약 보고를 새 키로 다시 서명한다(옛 키 서명은 마루가 믿지 않아 보고가 빠진다)
+function resignReports(w) {
+  if (!keyOk(w) || !channelOn()) return;
+  const dir = path.join(ST.STATE_DIR(), 'reports', w.id);
+  let names = []; try { names = fs.readdirSync(dir).filter((n) => /^\d{13}-sched-[a-z0-9-]{1,32}\.json$/.test(n)); } catch { return; }
+  for (const n of names) {
+    const f = path.join(dir, n);
+    try {
+      const st = fs.lstatSync(f); if (!st.isFile() || st.uid !== uid() || st.size > L.REPORT_MAX_BYTES) continue;
+      const o = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const id = typeof o.from === 'string' ? o.from.slice(6) : '';
+      const body = o && o.sched && typeof o.sched.title === 'string' ? L.schedReportBody(w.reqKey, id, o.sched.title, o.at, o.text) : null;
+      if (!body) continue;
+      const tmp = f + '.tmp' + rand();
+      fs.writeFileSync(tmp, JSON.stringify(body), { mode: 0o600, flag: 'wx' }); fs.renameSync(tmp, f);
+    } catch { /* 다음 보고 */ }
+  }
 }
 function flushReports() {
   if (!pendReports.length || !channelOn()) return;

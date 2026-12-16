@@ -361,3 +361,9 @@ t('채팅 보고 파일(R19): 서명은 child.py 와 같은 식, 보고 읽기 �
   let q = []; for (let i = 0; i < 25; i++) q = L.schedReportQueue(q, { i });
   assert.strictEqual(q.length, L.SCHED_REPORT_PEND_MAX); assert.strictEqual(q[0].i, 5);
 });
+
+t('채팅 보고 글(R19): 실제 기록(schedParseRun, 시각이 ms)에서도 시각이 들어간다', () => {
+  const run = L.schedParseRun(JSON.stringify({ status: 'timeout', due: '2026-01-05T11:00:00.000Z', started: '2026-01-05T11:00:01.000Z', ended: '2026-01-05T11:05:31.000Z', items: [], errors: [] }));
+  const s = L.schedReportText({ title: '공고', kind: 'jobs' }, run, 'ko');
+  assert.ok(/ · \d\d-\d\d \d\d:\d\d · 시간 초과/.test(s), s);
+});
