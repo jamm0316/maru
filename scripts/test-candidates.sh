@@ -1,7 +1,7 @@
 #!/bin/bash
-# @MX:NOTE 결정 후보 대기열(candidates.py)과 검색 「도움 안 됨」 감점의 회귀 시험
+# @MX:NOTE 결정 후보 대기열(candidates.py)과 검색 쓰임(씀·안 씀) 감점의 회귀 시험
 # @MX:SPEC docs/specs/memory-loop.md
-# 시험: 목록, 이미 결정된 줄 빼기, 적기(maru decide)·버리기, 처리한 줄을 회고가 다시 못 올림, 잘못된 id, 「도움 안 됨」 감점. 0=통과 1=실패.
+# 시험: 목록, 이미 결정된 줄 빼기, 적기(maru decide)·버리기, 처리한 줄을 회고가 다시 못 올림, 잘못된 id, 예전 「도움 안 됨」 줄 무시, 안 씀 감점. 0=통과 1=실패.
 # 실제 data/ 는 건드리지 않는다: MARU_DATA 를 mktemp 폴더로 강제한다.
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -93,7 +93,7 @@ check "버린 줄·되돌린 줄은 다시 안 쌓임" sh -c '! grep -q "배포 
 check "새 줄은 맥락과 함께 쌓임" grep -q "새 후보 하나|시험 대화에서 나옴|ask" "$Q"
 check "칸이 넷이 아니거나 끝 칸이 틀린 줄은 버림" sh -c '! grep -q "세로줄\|끝 칸이" "$1"' _ "$Q"
 
-echo "== 검색 「도움 안 됨」 감점"
+echo "== 검색 감점: 예전 「도움 안 됨」 줄은 무시"
 MEM=$T/mem; mkdir -p "$MEM/journal"
 for i in $(seq 1 6); do printf -- '---\nname: f%s\ndescription: 일반 기억 %s\nmetadata:\n  type: project\n---\n본문\n' "$i" "$i" > "$MEM/f$i.md"; done
 printf -- '---\nname: k\ndescription: 큐피알 배포 창구는 주디 서버다\nmetadata:\n  type: feedback\n---\n본문\n' > "$MEM/k.md"
@@ -109,7 +109,7 @@ r2 = [r for r in recall.recall(mem, data, q) if r["doc"]["file"] == "k.md"]
 print(json.dumps({"s1": r1[0]["score"] if r1 else 0, "s2": r2[0]["score"] if r2 else 0}))
 E
 fb=$(cat "$T/fb.txt")
-check "표시한 줄의 점수가 절반(90일 지난 표시는 무시)" "$PY" -I -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if o["s1"]>0 and abs(o["s2"]-o["s1"]*0.5)<1e-6 else 1)' "$fb"
+check "예전 「도움 안 됨」(v:no) 줄은 점수를 바꾸지 않음" "$PY" -I -c 'import json,sys;o=json.loads(sys.argv[1]);sys.exit(0 if o["s1"]>0 and abs(o["s2"]-o["s1"])<1e-6 else 1)' "$fb"
 w=$("$PY" -I - "$REPO/scripts" "$MEM" "$DATA" <<'E'
 import sys, json, time
 sys.path.insert(0, sys.argv[1]); import recall

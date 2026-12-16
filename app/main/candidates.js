@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 메인 프로세스 조각: 중요한 결정 후보는 승인함에(「결정으로 적기」·「버리기」), 마루가 적은 결정은 알림에(「되돌리기」) 올린다. 읽기 화면의 「도움 안 됨」 표시도 받는다.
+// @MX:NOTE 메인 프로세스 조각: 중요한 결정 후보는 승인함에(「결정으로 적기」·「버리기」), 마루가 적은 결정은 알림에(「되돌리기」) 올린다.
 // @MX:SPEC docs/specs/memory-loop.md
 // 후보는 대화에 넣지 않는다(memory-loop R24). 처리는 scripts/candidates.py 가 하고(설계 문서 쓰기는 maru decide 와 같은 경로), 여기서는 고정 argv 로 부르기만 한다.
 const { ipcMain } = require('electron');
@@ -57,16 +57,3 @@ ipcMain.handle('inbox:candidate', async (e, act, id) => {
   } finally { busy = false; }
 });
 
-// 읽기 화면의 검색 항목 「도움 안 됨」: 내용 열쇠(12자)만 받아 data/state/recall-feedback.jsonl 에 한 줄 덧붙인다. 검색기가 그 줄의 점수를 낮춘다(memory-loop R27).
-ipcMain.handle('read:relay-unhelpful', (e, key) => {
-  if (!SYS.fromMain(e) || !ROOT || typeof key !== 'string' || !ID_RE.test(key)) return { ok: false };
-  if (FAKE || TEST_UI) return { ok: true };
-  const f = path.join(ROOT, 'data', 'state', 'recall-feedback.jsonl');
-  try {
-    try { const st = fs.lstatSync(f); if (!st.isFile() || st.size > 1 << 20) return { ok: false }; } catch { /* 없으면 만든다 */ }
-    const C = fs.constants;
-    const fd = fs.openSync(f, C.O_WRONLY | C.O_APPEND | C.O_CREAT | C.O_NOFOLLOW, 0o600);
-    try { fs.writeSync(fd, JSON.stringify({ t: Math.floor(Date.now() / 1000), k: key, v: 'no' }) + '\n'); } finally { fs.closeSync(fd); }
-    return { ok: true };
-  } catch { return { ok: false }; }
-});
