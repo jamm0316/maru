@@ -66,7 +66,8 @@ function childSubNames(subs) {
 }
 
 // ---- 보고(스크립트가 쓰는 <ROOT>/data/state/app/reports/<마루 작업 공간 고정 id>/<epoch-ms>-<자식 고정 id>.json): 표시만 한다 ----
-const REPORT_MAX_BYTES = 8192; const REPORT_TEXT_MAX = 2000; const REPORT_FILES_MAX = 50; const REPORT_SCAN_MAX = 200; const REPORT_FUTURE_MS = 60 * 1000; const REPORT_FLASH_GAP_MS = 60 * 1000;
+// REPORT_MAX_BYTES·REPORT_TEXT_MAX 는 child.py 의 REPORT_FILE_MAX·REPORT_TEXT_MAX 와 같게 둔다(child R31)
+const REPORT_MAX_BYTES = 32768; const REPORT_TEXT_MAX = 4000; const REPORT_FILES_MAX = 50; const REPORT_SCAN_MAX = 200; const REPORT_FUTURE_MS = 60 * 1000; const REPORT_FLASH_GAP_MS = 60 * 1000;
 const REPORT_NAME_RE = /^(\d{13})-([A-Za-z0-9_-]{4,64})\.json$/;
 const REPORT_KEYS = ['v', 'from', 'project', 'cwd_name', 'at', 'bg', 'text', 'surf', 'answered', 'branch', 'tasks', 'sched']; // branch: 보고를 쓸 때의 git 브랜치(child R22, maru ws list 만 쓴다), surf: 마지막 화면 블록(child R21), answered: 앱이 남긴 「사용자가 답함」 표지, sched: 앱이 남긴 예약 실행 결과({ title, mac }, schedules R20)
 // text 가 비어 있어도 유효하다(= "턴이 끝났다" 표지). nowMs 가 있으면 at 이 now+60초보다 미래인 보고는 버린다
