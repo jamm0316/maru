@@ -34,6 +34,7 @@
 - R30. 보고 전하기 길이(지침 몫, 사용자 결정 2026-12-15): 총괄은 하위 세션 보고를 결론 1~2줄·사용자가 확인하거나 정할 일·「자세한 건 하위 세션 보고를 펼쳐 보세요」로만 전하고, 보고의 표·단계를 화면 블록이나 긴 글로 다시 쓰지 않는다. 사용자가 직접 청하거나 여러 보고를 합쳐 비교할 때만 예외. 까닭: 같은 내용을 두 세션이 출력해 토큰을 두 번 쓰고 총괄 맥락이 불어난다.
 - R30. 맥락으로 완료 판단(사용자 결정 2026-12-14, 1.7.2: 「진행중·완료로 상태 관리하고 마지막 대화를 기준으로 판단」). 하위 세션에는 매 턴 `context-delta.sh` 가 일 목록 규칙을 붙인다(`MARU_PARENT_WS`·`MARU_WS` 가 형식에 맞고 서로 다를 때만). 하위 세션은 답마다 끝에 `<!-- maru-tasks: [{"task","state":"done|open","note"?}] -->` 한 줄로 그 세션이 맡은 일을 모두 적고, 대화 맥락으로 각 상태를 정한다(남은 단계·기다리는 답·사용자 결정이 없을 때만 done, 모르면 open). `child.py report-write` 는 표지를 보고의 `tasks`(1~12개, 제목·메모 80자)로 담고 모든 표지 줄을 글에서 뗀다. 모양이 틀리면 목록 없음. 읽기 화면(`readReactOf`)과 일지 요약(`digest.py`)은 표지 줄을 그리지 않는다. 자동 완료(R27)는 목록의 일이 모두 done 일 때만 한다(`tasksAllDone`). 보고에 목록이 없으면(예전 세션·빠뜨림) 조용함 조건을 통과한 뒤 그 보고 한 건에 한 번, 하위 세션 대화 기록 꼬리(없으면 보고 글)를 haiku 에 데이터로 주고 같은 모양의 목록을 받는다(`doneJudgePrompt`, `parseDoneJudge`). 실패·시간 초과(90초)·모양 틀림이면 완료하지 않는다.
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
+- R32. 완료 요청(사용자 요청 2026-12-16: 「완료도 총괄이 직접, 하위 세션도 완료로 넘기라고 하면 완료하고 닫기」). 요청 `v: 4` 를 같은 `requests/` 에 쓴다. ① 마루: `maru ws done <id>` 가 `{v,from,to,at,mac}`(mac = HMAC(키, "4\nfrom\nto\nat\ndone"))를 쓰고, 앱은 요청자가 마루이고 대상이 그 마루의 하위 세션일 때 바로 R19 의 완료(`markDone`, pty 끊기)를 한다. 일하는 중·권한 확인 중·대기 지시가 있으면 `busy` 로 거절한다. ② 하위 세션 자신: 서명 키가 없으므로 `maru done` 은 mac 없는 `{v,from,to,at}` 를 쓰고, 앱은 `from` 의 pty 가 하위 세션이고 그 id 가 `to` 와 같을 때만 받는다(다른 세션을 닫지 못한다). 그 턴이 아직 도는 중이라 바로 옮기지 않고 `doneAsk` 로 적어 두었다가, 2초마다 `pumpDoneAsks` 가 Stop 훅이 요청 뒤에 쉼을 적었고(출력이 잠깐 없는 것은 쉼으로 보지 않는다) 그 쉼이 3초 이어지고 대기 지시가 없으면 옮긴다(`doneAskStep`). 요청을 쓴 시각 뒤에 새 입력(이어 지시·읽기 입력·pty 입력)이 있으면 취소, 30분이 지나면 버린다. 옮기지 못하면 마루 줄에 알린다. 한도는 마루 요청과 자기 완료를 따로 센다(1분 6건씩). 겹친 요청이 먼저 옮겼으면 뒤 요청의 결과도 `done` 이다. `maru ws list` 상태 열에 「완료 대기」를 보인다. 결과는 `tellLog` 에 `done`·`later`·`busy`·`cancel`·`timeout` 으로 남아 보낸 쪽이 읽는다. 옮기면 마루 줄에 「마루가 하위 세션을 완료로 옮겼습니다」 / 「하위 세션이 스스로 완료로 넘어가 닫혔습니다」 알림을 단다. 하위 세션에는 매 턴 규칙(`context-delta.sh`, R30 과 같은 줄)으로 사용자가 완료를 청할 때만 `maru done` 을 쓰게 한다. 되돌리기·다시 열기는 R19 그대로다.
 
 ## 흐름
 1. 마루가 `maru open <폴더> <<'EOF' 브리핑 EOF` 를 실행한다. `child.py open` 이 폴더·제목·브리핑·`--project`·`--squad` 를 검증하고, 서명해 `state/app/requests/<ms>-<8hex>.json` 에 쓴다. 스쿼드를 지정하면 `v` 가 2다.
@@ -47,7 +48,7 @@
 9. 마루의 다음 입력 때 UserPromptSubmit 훅 `child-reports.sh` 가 `child.py reports-read` 를 불러 읽지 않은 보고를 블록으로 낸다. 읽은 보고는 `read/` 로 옮긴다.
 10. 사용자가 「+ 하위」로 직접 열 때는 `sub:prepare`, `sub:pick-folder`, `sub:open` 을 거친다. 폴더는 main 이 연 선택창의 결과이고, 렌더러는 한 번 쓰는 토큰만 받는다. 열기 창이 곧 확인이므로 확인 창이 없다. 「마루에게 알리기」를 켜면 마루 입력줄에 고정 한 줄(`subNoticeLine`)을 채운다. 못 채우면 목록에 「건너뜀」 표시만 남긴다.
 11. 이어 지시: 마루가 `maru ws list` 로 하위 세션 id 를 찾고 `maru tell <id> <<'EOF' 글 EOF` 를 실행한다. `child.py tell` 이 서명한 v3 요청을 같은 `requests/` 에 쓰고, 앱의 `handleChildRequest` 가 `isTellRequest` 로 갈라 `handleTellRequest` → `decideTellRequest` → `tellDeliver`(R17)로 보낸다. 대기 글은 2초마다 `pumpTells` 가 `tellPath`(R28)로 다시 보고 보낸다.
-12. 완료: 읽기 화면 머리의 「완료」나 작업 공간 오른쪽 메뉴가 `ws:done` 을 부른다(`markDone`). 되돌리기·다시 열기는 `ws:undone`. 한 시간마다 `sweepDone` 이 30일 지난 완료를 지난 대화로 넘긴다.
+12. 완료: 읽기 화면 머리의 「완료」나 작업 공간 오른쪽 메뉴가 `ws:done` 을 부른다(`markDone`). 마루의 `maru ws done <id>`·하위 세션의 `maru done` 은 v4 요청으로 `handleDoneRequest` → `decideDoneRequest` 를 거친다(R32). 되돌리기·다시 열기는 `ws:undone`. 한 시간마다 `sweepDone` 이 30일 지난 완료를 지난 대화로 넘긴다.
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -77,6 +78,10 @@
 | child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
 | tell-path | app/lib/list-send.js | `function tellPath(c) {` | 이어 지시를 바로·화면 확인 뒤 넣을지, 기다릴지와 까닭(순수) |
 | child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |
+| child-done-decide | app/lib/setup-children.js | `function decideDoneRequest(c) {` | 완료 요청(v4)을 받을지 판정(R32) |
+| child-done-request | app/main/children.js | `async function handleDoneRequest(item) {` | 완료 요청 처리와 자기 완료 대기(`pumpDoneAsks`) |
+| child-ws-done | scripts/child.py | `def cmd_ws_done(data, args):` | 마루의 완료 요청 쓰기 |
+| child-done-self | scripts/child.py | `def cmd_done_self(data, args):` | 하위 세션의 자기 완료 요청 쓰기 |
 | child-designdoc-install | scripts/designdoc.py | `def cmd_install(data, args):` | 회고가 쓴 문서를 검증해 설치한다 |
 | lead-guard | scripts/lead-guard.sh | `"$py" -I -c "$code" "$ROOT"` | 총괄 세션의 다른 프로젝트 코드 읽기 판정(R25) |
 

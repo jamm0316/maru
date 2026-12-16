@@ -1294,6 +1294,79 @@ function decideTellRequest(c) {
   if ((Array.isArray(c.day) ? c.day : []).filter((x) => Number.isFinite(x) && c.nowMs - Math.min(x, c.nowMs) < CHILD_DAY_MS).length >= TELL_DAY_MAX) return bad2('budget');
   return { ok: true, req, parentId: who.id, mac: p.raw.mac };
 }
+// ---- 완료 요청(v=4, child R32): 마루가 자기 하위 세션 하나를(`maru ws done <id>`), 또는 하위 세션이 자기 자신을(`maru done`) 완료로 옮겨 달라는 요청 ----
+// 마루: { v:4, from, to, at, mac }, mac = HMAC-SHA256(키, "4\nfrom\nto\nat\ndone"). 하위 세션에는 서명 키가 없으므로 자기 완료는 mac 없이 { v:4, from, to, at } 이고,
+// 요청자(from 의 pty)가 바로 그 하위 세션(to)일 때만 받는다. 완료는 되돌릴 수 있고(R19) 다시 말 걸면 원래 대화로 이어 열린다
+const DONE_REQ_KEYS_LEAD = ['v', 'from', 'to', 'at', 'mac']; const DONE_REQ_KEYS_SELF = ['v', 'from', 'to', 'at'];
+const DONE_ASK_WAIT_MS = 30 * 60 * 1000; // 자기 완료를 청한 뒤 턴이 끝나기를 기다리는 시간
+const DONE_ASK_SETTLE_MS = 3000; // 턴이 끝나고(쉼) 이만큼 지나 옮긴다(Stop 훅이 마지막 보고를 쓸 틈)
+function doneMacMessage(f) { return ['4', f.from, f.to, String(f.at), 'done'].join('\n'); }
+function doneMac(keyHex, f) { return require('crypto').createHmac('sha256', Buffer.from(keyHex, 'hex')).update(doneMacMessage(f), 'utf8').digest('hex'); }
+function doneMacOk(keyHex, f) {
+  if (typeof keyHex !== 'string' || !REQ_KEY_RE.test(keyHex) || !f || typeof f.mac !== 'string' || !REQ_KEY_RE.test(f.mac)) return false;
+  const a = Buffer.from(doneMac(keyHex, f), 'hex'); const b = Buffer.from(f.mac, 'hex');
+  return a.length === b.length && require('crypto').timingSafeEqual(a, b);
+}
+function isDoneRequest(text) { try { const o = JSON.parse(text); return !!o && typeof o === 'object' && !Array.isArray(o) && o.v === 4; } catch { return false; } }
+function parseDoneRequest(text) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (typeof text !== 'string' || text.length > REQ_MAX_BYTES) return bad('size');
+  let o; try { o = JSON.parse(text); } catch { return bad('json'); }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return bad('shape');
+  const keys = Object.keys(o); const self = !hasOwn(o, 'mac'); const want = self ? DONE_REQ_KEYS_SELF : DONE_REQ_KEYS_LEAD;
+  if (keys.length !== want.length || !want.every((k) => hasOwn(o, k))) return bad('shape');
+  if (o.v !== 4) return bad('version');
+  if (!isSessionId(o.from) || !validWsId(o.to)) return bad('shape');
+  if (!self && (typeof o.mac !== 'string' || !REQ_KEY_RE.test(o.mac))) return bad('auth');
+  if (!Number.isSafeInteger(o.at) || o.at < 1e12 || o.at > 1e14) return bad('shape');
+  return { ok: true, self, req: { from: o.from, to: o.to, at: o.at }, raw: { from: o.from, to: o.to, at: o.at, mac: self ? null : o.mac } };
+}
+// 완료 요청을 받을지(순수). c: { name, size, mtimeMs, text, nowMs, monoMs, requester(from), target(id) -> { parentId }|null, accepted(마루 요청, 단조 ms), acceptedSelf(자기 완료), seen }
+//  -> { ok: true, self, req, parentId, mac } | { ok: false, reason, parentId? }
+// @MX:ANCHOR [child-done-decide] 완료 요청(마루가 하위 세션을, 하위 세션이 자신을)을 받을지 판정한다(순수)
+// @MX:SPEC docs/specs/child-sessions.md
+function decideDoneRequest(c) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (!c || typeof c.name !== 'string' || !REQ_NAME_RE.test(c.name)) return bad('name');
+  if (!Number.isFinite(c.size) || c.size < 1 || c.size > REQ_MAX_BYTES) return bad('size');
+  if (!Number.isFinite(c.nowMs) || !Number.isFinite(c.mtimeMs) || c.nowMs - c.mtimeMs > REQ_STALE_MS || c.mtimeMs - c.nowMs > REQ_FUTURE_MS) return bad('stale');
+  const p = parseDoneRequest(c.text);
+  if (!p.ok) return bad(p.reason);
+  const req = p.req;
+  if (c.nowMs - req.at > REQ_STALE_MS || req.at - c.nowMs > REQ_FUTURE_MS) return bad('stale');
+  const who = typeof c.requester === 'function' ? c.requester(req.from) : null;
+  if (!who || typeof who.id !== 'string') return bad('from');
+  if (who.running !== true) return bad('not-claude');
+  const t = typeof c.target === 'function' ? c.target(req.to) : null;
+  const mono = Number.isFinite(c.monoMs) ? c.monoMs : c.nowMs;
+  const rateOf = (arr) => (Array.isArray(arr) ? arr : []).filter((x) => Number.isFinite(x) && mono - x >= 0 && mono - x < CHILD_RATE_MS).length < TELL_RATE_MAX;
+  const rateOk = rateOf(p.self ? c.acceptedSelf : c.accepted); // 자기 완료(키 없음)와 마루의 완료는 한도를 따로 센다
+  if (p.self) { // 하위 세션이 자기 자신을: 요청자의 pty 가 곧 대상이어야 한다(다른 세션을 닫지 못한다)
+    if (who.child !== true) return bad('not-child');
+    if (who.id !== req.to || !t || !t.parentId) return bad('done-target');
+    if (!rateOk) return bad('rate');
+    return { ok: true, self: true, req, parentId: t.parentId, mac: null };
+  }
+  if (who.child === true) return bad('child'); // 하위 세션은 다른 세션을 완료하지 못한다(깊이 1)
+  if (who.maru !== true) return bad('not-maru');
+  if (!doneMacOk(who.key, p.raw)) return bad('auth');
+  const bad2 = (reason) => ({ ok: false, reason, parentId: who.id });
+  if (macSeen(c.seen, p.raw.mac, c.nowMs)) return bad2('replay');
+  if (!t || t.parentId !== who.id) return bad2('done-target'); // 그 마루의 하위 세션만
+  if (!rateOk) return bad2('rate');
+  return { ok: true, self: false, req, parentId: who.id, mac: p.raw.mac };
+}
+// 자기 완료를 청한 하위 세션을 지금 옮길까(순수). c: { ask: { at(청한 시각), inAt(그때의 마지막 입력 시각) }, w, state, idleSince(쉼이 시작된 시각, 모르면 0), nowMs }
+//  -> 'wait' | 'go' | 'cancel'(청한 뒤 사용자·마루가 새로 입력했다) | 'timeout'
+function doneAskStep(c) {
+  if (!c || !c.ask || !c.w) return 'cancel';
+  const w = c.w; const now = c.nowMs;
+  if (Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) > (c.ask.inAt || 0)) return 'cancel';
+  if (now - c.ask.at > DONE_ASK_WAIT_MS) return 'timeout';
+  if (c.state !== 'idle' || (Array.isArray(w.tellQueue) && w.tellQueue.length > 0)) return 'wait';
+  if (!(Number.isFinite(c.idleSince) && c.idleSince > 0 && now - c.idleSince >= DONE_ASK_SETTLE_MS)) return 'wait';
+  return 'go';
+}
 // 하위 세션에 이어 지시를 어떻게 건넬지(순수). c: { hasTerm, claudeUp, canSend(boolean: 지금 입력줄로 보내도 되나), busy(boolean), draft, queued(대기 수) }
 //  -> 'spawn'(pty 가 없다: 원래 대화로 이어 열며 첫 입력으로) | 'send'(지금 보낸다) | 'queue'(끝날 때까지 기다린다) | 'full'(대기가 찼다)
 function tellRoute(c) {
@@ -1407,7 +1480,7 @@ function consentSlot(shown, child, sched) {
 // 창이 새로 열리거나 내용이 바뀐 직후에는 승인하지 못한다(앞 창을 누르려던 클릭이 다음 요청을 승인하지 않게)
 const CONSENT_ARM_MS = 1000;
 function consentArmed(shownAtMs, nowMs) { return Number.isFinite(shownAtMs) && nowMs - shownAtMs >= CONSENT_ARM_MS; }
-const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start', 'tell-target', 'tell-gone', 'tell-full', 'tell-timeout', 'tell-unsent'];
+const CHILD_REASONS = ['name', 'size', 'stale', 'json', 'shape', 'version', 'auth', 'replay', 'cwd', 'title', 'prompt', 'prompt-size', 'project', 'from', 'child', 'not-maru', 'not-claude', 'project-unknown', 'children-max', 'ws-max', 'rate', 'budget', 'dir', 'file', 'trust-cancel', 'busy', 'start', 'tell-target', 'tell-gone', 'tell-full', 'tell-timeout', 'tell-unsent', 'done-target', 'not-child'];
 function childReasonCode(reason) { return CHILD_REASONS.includes(reason) ? reason : 'shape'; }
 function childReasonKey(reason) { return 'child.reject.' + childReasonCode(reason); }
 
@@ -1838,7 +1911,7 @@ const api = {
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
   childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest, WAKE_TEXT_OLD,
-  parseTellRequest, decideTellRequest, tellRoute, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
+  parseTellRequest, decideTellRequest, tellRoute, DONE_ASK_WAIT_MS, DONE_ASK_SETTLE_MS, doneMacMessage, doneMac, isDoneRequest, parseDoneRequest, decideDoneRequest, doneAskStep, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,

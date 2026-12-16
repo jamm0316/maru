@@ -470,7 +470,7 @@ function workspacesToSave(items, activeId, withSid = true) {
   }), active: a >= 0 ? a : 0 };
 }
 // 하위 세션 이어 지시 결과 기록(main 의 tellLogSet)을 저장할 모양으로(순수): 최근 5개, at 은 ms 정수, r·why 는 짧은 소문자 이름만. 보낸 쪽(child.py tell·ws list)이 읽는다
-const TELL_LOG_RS = ['sent', 'spawned', 'queued', 'full', 'refused', 'unsent', 'timeout'];
+const TELL_LOG_RS = ['sent', 'spawned', 'queued', 'full', 'refused', 'unsent', 'timeout', 'done', 'later', 'busy', 'cancel'];  // done·later·busy·cancel: 완료 요청(child R32)의 결과
 function tellLogClean(a) {
   if (!Array.isArray(a)) return [];
   return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && TELL_LOG_RS.includes(e.r)).slice(-5)
