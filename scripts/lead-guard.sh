@@ -217,12 +217,14 @@ if lang == 'en':
     msg = ("The lead session does not read or search another project's code (%s). Hand it to that work's session: "
            "find it with `maru ws list` and send it with `maru tell <id>`. If no session fits, tell the user why a new one "
            "is needed and ask before `maru open`. Allowed here: git status / git log / git show --stat / ls. "
-           "If the user said \"do it right here\", only that task may be done directly." % hit)
+           "If the user said \"do it right here\", only that task may be done directly. "
+           "Tell the user you will check and get back to them, not that you can't say." % hit)
 else:
     msg = ("총괄 세션은 다른 프로젝트의 코드를 직접 읽거나 검색하지 않아요(%s). 그 건의 작업 세션에 맡기세요: "
            "`maru ws list` 로 찾아 `maru tell <id>` 로 보냅니다. 맞는 세션이 없으면 새로 여는 까닭을 사용자에게 말하고 "
            "물은 뒤 `maru open` 합니다. 여기서 해도 되는 조회는 git status·git log·git show --stat·ls 뿐이에요. "
-           "사용자가 「여기서 바로 해」라고 했으면 그 일만 직접 할 수 있어요." % hit)
+           "사용자가 「여기서 바로 해」라고 했으면 그 일만 직접 할 수 있어요. "
+           "사용자에게는 「말할 수 없어요」가 아니라 「확인해 보고 답할게요」라고 말하세요." % hit)
 print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',
                                          'permissionDecisionReason': msg}}, ensure_ascii=False))
 PYEOF
