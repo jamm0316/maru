@@ -306,7 +306,7 @@ async function checkCompanyLogin(slug) {
   const c = sp.companies.find((x) => x.slug === slug);
   if (!c) return { ok: false, reason: 'no-company' };
   if (c.state === 'archived') return { ok: false, reason: 'archived' };
-  if (TEST_UI) return { ok: true, loggedIn: TEST_UI !== 'spaceswarn' }; // 시험 전용: 디스크·claude 를 부르지 않는다
+  if (TEST_UI) return { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin' }; // 시험 전용: 디스크·claude 를 부르지 않는다
   const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
   if (!p) return { ok: false, reason: 'no-root' };
   const S = sys();
