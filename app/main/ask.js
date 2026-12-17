@@ -219,12 +219,14 @@ function askPoll() {
 }
 
 // 선택 창에 쓰기 전에 동기로 보는 조건(작업 공간 활성·Claude 가 앞·권한 확인 중이 아님·작업 중이 아님). 막는 이유 또는 ''
-function menuPickBlock(w, term) {
+// survey: 평점 질문은 작업 중(백그라운드 에이전트를 기다리는 동안 등)에도 뜨고 숫자 키를 받는다. 그래서 busy 로 막지 않는다(권한 확인 중 waiting 은 막는다)
+function menuPickBlock(w, term, survey) {
   if (!(w.term === term && w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting)) return 'invalid';
   if (!L.isClaudeFront(OPEN.termProc(w), w.claudeProc)) return 'nosession';
   const cx = READ.readCtxOf(w, Date.now());
   if (cx.hooked !== true) return 'nosession';
   if (cx.ux === 'waiting' || cx.rawState === 'waiting') return 'waiting';
+  if (survey === true) return '';
   if (cx.ux === 'busy' || cx.rawState === 'busy') return 'busy';
   return '';
 }
@@ -367,18 +369,23 @@ ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
   if (Date.now() - (w.menuPickAt || 0) < 500) return { ok: false, reason: 'rate' };
   w.menuPickBusy = true;
   try {
-    const b0 = menuPickBlock(w, term); if (b0) return { ok: false, reason: b0 };
+    const b0 = menuPickBlock(w, term, true); if (b0) return { ok: false, reason: b0 };
     const expectN = w.ptyInN;
     const ok = (s) => { const m = L.termSurvey(s); return m.ok && m.sig === sig && m.opts.some((o) => o.key === key); };
-    const st = await menuSettle(w, term, expectN, ok);
-    if (!st) return { ok: false, reason: 'survey-gone' };
-    if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'survey-gone' };
+    // 작업 중에는 시간 표시가 계속 바뀌어 출력이 가라앉지 않는다. 그래서 조용해지기를 기다리지 않고, 쓰기 바로 전에 화면에 같은 평점 질문이 있는지만 본다
+    if (!ok(await READ.readSnapOf(w))) return { ok: false, reason: 'survey-gone' };
+    if (menuPickBlock(w, term, true) || w.ptyInN !== expectN) return { ok: false, reason: 'survey-gone' };
     try { TUI.write(w, key, 'rate', term); } catch { return { ok: false, reason: 'nosession' }; }
     const t0 = Date.now();
     for (;;) {
       await READ.sleepMs(L.READ_FIRST_POLL_MS);
       const s = await READ.readSnapOf(w);
-      if (s && !L.termSurvey(s).ok) return { ok: true };
+      if (s && !L.termSurvey(s).ok) {
+        // 읽은 뒤 쓰기 전에 질문이 먼저 닫혔으면 숫자가 빈 입력줄의 글로 남는다: 그 한 글자만 지운다
+        const pb = L.promptBoxCheck(s, key);
+        if (pb.ok && pb.why === 'same') { try { TUI.write(w, '\x7f', 'rate', term); } catch { /* 세션이 끝남 */ } return { ok: false, reason: 'survey-gone' }; }
+        return { ok: true };
+      }
       if (Date.now() - t0 >= 1500) return { ok: false, reason: 'survey-stay' };
     }
   } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }

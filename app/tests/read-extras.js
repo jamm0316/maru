@@ -85,6 +85,17 @@ t('main: 선택 창·평점 질문 쓰기 길은 방향키·Enter·숫자 키만
   assert.ok(!/'\\r'/.test(survey) && /TUI\.write\(w, key, 'rate', term\)/.test(survey), '평점 길은 Enter 없이 key 한 글자');
   assert.ok(/cx\.hooked !== true/.test(src.slice(src.indexOf('function menuPickBlock'), a)), '훅 없는 세션 거부');
 });
+t('평점 질문은 늘 닫는다: 세션 환경에 공식 끄기 설정, 그래도 뜨면 앱이 0 을 넣고 작업 중에도 막지 않는다', () => {
+  for (const sv of [undefined, { CLAUDE_CONFIG_DIR: '/tmp/x', MARU_SPACE: 'company/acme' }]) assert.strictEqual(L.ptyEnv({ host: { PATH: '/bin' }, ws: null, spaceVars: sv }).CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY, '1');
+  const src = srcText('main.js');
+  const blk = src.slice(src.indexOf('function menuPickBlock'), src.indexOf('async function menuSettle'));
+  assert.ok(blk.indexOf("if (survey === true) return '';") > blk.indexOf("return 'waiting'") && blk.indexOf("if (survey === true) return '';") < blk.indexOf("return 'busy'"), '평점은 waiting 은 막고 busy 앞에서 통과');
+  assert.ok(src.includes("if (pb.ok && pb.why === 'same') { try { TUI.write(w, '\\x7f', 'rate', term)"), '질문이 먼저 닫혀 남은 숫자는 지운다');
+  const b = src.indexOf("ipcMain.handle('read:survey-pick'"); const survey = src.slice(b, src.indexOf('\n});\n', b));
+  assert.ok(!survey.includes('menuSettle(') && (survey.match(/menuPickBlock\(w, term, true\)/g) || []).length === 2, '평점 길은 가라앉기를 기다리지 않는다');
+  const r = srcText('renderer/renderer-core.js');
+  assert.ok(/readSurveyPick\(id, '0', m\.sig\)/.test(r) && /readSurveyAutoN >= 3\) return false/.test(r) && /m\.kind === 'survey' && !readDevSurvey && readSurveyAuto\(m\)/.test(r));
+});
 t('termMenu 잘못된 모양의 입력은 예외 없이 거부한다', () => {
   for (const v of [null, undefined, 5, 'x', {}, { lines: 'x' }, { lines: [] }, { lines: ['가', 5] }, { lines: Array(1001).fill('a') }]) assert.deepStrictEqual(L.termMenu(v), { ok: false });
   assert.strictEqual(L.termMenuSig(null), '');
