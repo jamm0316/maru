@@ -6,6 +6,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-17
+
+### Added
+- The notifications widget shows your upcoming reminders from the Reminders app under "Upcoming reminders". Maru asks for Reminders access the first time, next to the Calendar request, and only reads them.
+
+### Fixed
+- Work that needs several tools now shows a task checklist instead of only the dot wave, and Maru no longer ends a turn with "working on it" when nothing is running.
+- Hidden Maru markers such as `maru-react` no longer show up as text in an answer, wherever they sit in the line.
+- Maru no longer reacts to its own background turns, such as sub-session reports.
+- An empty inbox, to-do or project widget no longer shows the count 1.
+
 ## [1.8.3] - 2026-12-16
 
 ### Added
@@ -411,7 +422,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.3...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.8.4...HEAD
+[1.8.4]: https://github.com/jamm0316/maru/compare/v1.8.3...v1.8.4
 [1.8.3]: https://github.com/jamm0316/maru/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/jamm0316/maru/compare/v1.8.1...v1.8.2
 [1.8.1]: https://github.com/jamm0316/maru/compare/v1.8.0...v1.8.1
