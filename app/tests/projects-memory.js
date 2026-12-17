@@ -419,7 +419,7 @@ t('스쿼드 정적 검사: 래퍼 검사·python 도구 폴더·시간·크기 
   assert.ok(/'\/Library\/Developer\/CommandLineTools\/usr\/bin\/python3'/.test(main) && !/'\/usr\/bin\/python3'/.test(main));
   assert.ok(/'-I', script, 'meta'\], \{ timeout: 3000, maxBuffer: L\.SQUAD_META_MAX_BYTES/.test(main) && L.SQUAD_META_MAX_BYTES === 256 * 1024);
   assert.ok(/setInterval\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?refreshSquads, 60000\)/.test(main) && !/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?refreshSquads\(\)/.test(main.split('setInterval(() => {\n    if (TEST_FX)')[1] || ''), '1초 폴링에 넣지 않는다');
-  assert.ok(/lstatSync\(f\)[\s\S]{0,120}st\.isFile\(\) \|\| !(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?safeOwned\(st\)[\s\S]{0,80}X_OK/.test(main) && /L\.claudeLaunchCommand\(sid, wrapper, resume, fresh, bin, pick\)/.test(main));
+  assert.ok(/lstatSync\(f\)[\s\S]{0,120}st\.isFile\(\) \|\| !(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?safeOwned\(st\)[\s\S]{0,80}X_OK/.test(main) && /L\.claudeLaunchCommand\(sid, wrapper, resume, fresh, bin, pick(?:, sp\.env)?\)/.test(main));
   assert.ok(!/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?exec claude/.test(main.replace(/\/\/.*$/gm, '')), 'exec claude 문자열은 lib 의 한 곳에만');
   assert.ok(/squadUser/.test(rd) && /aria-expanded/.test(rd) && !/innerHTML/.test(rd));
   for (const k of ['squad.eyebrow', 'squad.base', 'squad.personal', 'squad.head.aria', 'role.squadLead', 'squad.working', 'squad.working.n']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + ':' + k);

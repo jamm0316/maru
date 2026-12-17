@@ -70,7 +70,9 @@ function inboxView() {
   const m = L.markUnseen(f ? f.notifs : allNotifs(), f ? f.seen : inboxSeen);
   let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
   let dc = []; try { dc = require('./candidates').approvals(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
-  const rem = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
+  const rem0 = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
+  const fr = f ? { items: rem0.items, needLists: false } : require('./spaces').filterReminders(rem0.items); // 칸별 목록
+  const rem = { ...rem0, items: fr.items, needLists: fr.needLists };
   return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen, reminders: rem };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
@@ -661,7 +663,8 @@ ipcMain.handle('projects:detail', (e, key) => {
 ipcMain.handle('days:month', (e, ym) => {
   if (!SYS.fromMain(e) || !L.parseYm(ym)) return null;
   const on = SYS.calOn();
-  return { ym, today: todayStr(), days: L.buildMonthSummary({ entries: proj.raw.entries, diaries: proj.diaries, events: on ? SYS.calMonthGet(ym).events : null, ym }), calendarOn: on };
+  const fm = on ? require('./spaces').filterMonth(SYS.calMonthGet(ym).events) : null; // 칸별 목록: 회사 칸은 그 회사로 정한 목록의 일정만
+  return { ym, today: todayStr(), days: L.buildMonthSummary({ entries: proj.raw.entries, diaries: proj.diaries, events: fm ? fm.items : null, ym }), calendarOn: on, calNeedLists: !!(fm && fm.needLists) };
 });
 ipcMain.handle('days:detail', (e, day) => {
   if (!SYS.fromMain(e) || !L.validDay(day) || !L.parseYm(day.slice(0, 7))) return null;
@@ -669,8 +672,9 @@ ipcMain.handle('days:detail', (e, day) => {
   let events = { state: 'off', items: [] };
   if (on) { // 상세(day 읽기)가 준비되면 그것을, 아니면 달 캐시의 가벼운 목록을 detail 표지와 함께 준다(렌더러가 행을 먼저 그리고 상세는 나중에 채운다)
     const dd = SYS.calDayGet(day);
-    if (dd.state === 'ok') events = { state: 'ok', detail: 'ok', items: dd.events };
-    else { const r = SYS.calMonthGet(day.slice(0, 7)); events = { state: r.state, detail: dd.state, perm: !!(r.perm || dd.perm), items: r.state === 'ok' ? (r.events[day] || []) : [] }; }
+    const SP = require('./spaces');
+    if (dd.state === 'ok') { const fd = SP.filterDay(dd.events); events = { state: 'ok', detail: 'ok', items: fd.items, needLists: fd.needLists }; }
+    else { const r = SYS.calMonthGet(day.slice(0, 7)); const fe = SP.filterEvents(r.state === 'ok' ? (r.events[day] || []) : []); events = { state: r.state, detail: dd.state, perm: !!(r.perm || dd.perm), items: fe.items, needLists: fe.needLists }; }
   }
   const d = proj.diaries.get(day) || null;
   return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }), calendarOn: on, events };
@@ -978,16 +982,20 @@ ipcMain.handle('connect:claudeai-open', async (e) => {
   try { await shell.openExternal(L.CLAUDE_AI_CONNECT_URL); return { ok: true }; } catch { return { ok: false }; }
 });
 // 첫 만남 준비 판단: 비동기 사실 모으기(설정 파일·auth status)와 동기 판정(meetGate)을 나눈다. 판정은 lib.js firstMeetingGate(순수)
-const claudeConfigJson = () => (process.env.CLAUDE_CONFIG_DIR && path.isAbsolute(process.env.CLAUDE_CONFIG_DIR) ? path.join(process.env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json'));
+// configDir(선택): 칸의 CLAUDE_CONFIG_DIR. 없으면 지금처럼 환경변수·홈을 본다
+const claudeConfigJson = (configDir) => {
+  const d = typeof configDir === 'string' && path.isAbsolute(configDir) ? configDir : process.env.CLAUDE_CONFIG_DIR;
+  return d && path.isAbsolute(d) ? path.join(d, '.claude.json') : path.join(os.homedir(), '.claude.json');
+};
 const CLAUDE_CFG_MAX = 4 << 20; // 설정 파일 읽기 상한(넘으면 모름). readRegular 는 O_NOFOLLOW 로 연다
 // -> { onboarded: true|false|null, loggedIn: true|false|null }. 파일이 없으면 모름(null): 셸 프로필에만 CLAUDE_CONFIG_DIR 가 있어 엉뚱한 파일을 볼 수 있다. auth status 는 onboarded 가 true 가 아닐 때만 부른다
-async function meetFacts() {
-  const cfg = ST.readRegular(claudeConfigJson(), CLAUDE_CFG_MAX, false);
+async function meetFacts(spaceVars) {
+  const cfg = ST.readRegular(claudeConfigJson(spaceVars && spaceVars.CLAUDE_CONFIG_DIR), CLAUDE_CFG_MAX, false);
   const onboarded = !cfg || cfg.truncated ? null : L.parseOnboarded(cfg.text);
   let loggedIn = null;
   if (onboarded !== true) {
     const bin = await SYS.resolveClaude();
-    if (bin) { const r = await SYS.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: SYS.childEnv(true) }); const a = L.parseAuthStatus(r.stdout); loggedIn = a ? a.loggedIn : null; }
+    if (bin) { const r = await SYS.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: SYS.childEnv(true, spaceVars) }); const a = L.parseAuthStatus(r.stdout); loggedIn = a ? a.loggedIn : null; }
   }
   return { onboarded, loggedIn };
 }

@@ -19,7 +19,8 @@ ID_RE = re.compile(r"[a-z0-9-]{1,32}")
 TIME_RE = re.compile(r"([01][0-9]|2[0-3]):[0-5][0-9]")
 KEYS = ("id", "title", "kind", "days", "times", "criteria", "sources", "links")
 TYPES = ("lever", "html", "sitemap")
-BRIEF_KEYS = ("id", "title", "kind", "days", "times", "inputs")
+BRIEF_KEYS = ("id", "title", "kind", "days", "times", "inputs", "space")
+SPACE_RE = re.compile(r"^(me|company/[a-z][a-z0-9-]{0,31})$")
 BRIEF_INPUTS = ("todos", "journal", "reports", "inbox", "schedules", "decisions")
 
 
@@ -92,6 +93,8 @@ def check_brief(d):
         raise Bad("days")
     if "times" in d:
         check_times(d["times"])
+    if "space" in d and not (isinstance(d["space"], str) and SPACE_RE.fullmatch(d["space"])):
+        raise Bad("space")
     if "inputs" in d:
         v = d["inputs"]
         if (not isinstance(v, list) or not 1 <= len(v) <= len(BRIEF_INPUTS) or len(set(map(str, v))) != len(v)

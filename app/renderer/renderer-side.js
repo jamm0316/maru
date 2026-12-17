@@ -6,10 +6,10 @@
     if (colsStore) { try { startOffNow = Lib.startOff(localStorage.getItem(Lib.START_KEY)); roleSt = Lib.roleLoad(localStorage.getItem(Lib.ROLE_KEY)); } catch (x) { startOffNow = false; } } // 새 시작 화면 끄기(reading-view R51)와 직군 저장값(R54)
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
     prevDevN = m === 'readfiles' && Number.isInteger(init.prevN) ? init.prevN : -1; // 시험 전용(readfiles): 목록을 받은 뒤 이 번호의 파일을 미리보기로 연다(-2 는 목록 보기)
-    if (m === 'read' || m === 'readfiles' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readsurflive' || m === 'readlivedone' || m === 'readbusy' || m === 'readqueue' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
+    if (m === 'read' || m === 'readfiles' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readsurflive' || m === 'readlivedone' || m === 'readbusy' || m === 'readqueue' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey' || m === 'spacesread' || m === 'spacesmeetread') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
     if (m === 'layout') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: true }; // 시험 전용(MARU_APP_UI=layout): 화면 배치 캡처. 읽기 화면이 칼럼에 보인다
-    readDevWait = m === 'readwait'; readDevLive = m === 'readlive' || m === 'readsurflive'; readDevBusy = m === 'readbusy' || m === 'readstop' || m === 'readqueue'; readDevQueue = m === 'readqueue'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
+    readDevWait = m === 'readwait'; readDevLive = m === 'readlive' || m === 'readsurflive'; readDevBusy = m === 'readbusy' || m === 'readstop' || m === 'readqueue'; readDevQueue = m === 'readqueue'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'spacesread' || m === 'spacesmeetread'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
     applyReadLayout();
   }
 
@@ -44,7 +44,7 @@
     if (activeId !== readCurId) applyReadLayout(); // renderWs 가 일찍 끝나는 경로(조합 중·끄는 중)에서도 입력창의 글을 맡기고 새 작업 공간의 글로 바꾼다
     wsCollapsedIds = Array.isArray(r.collapsed) ? r.collapsed.filter((x) => typeof x === 'string') : [];
     syncConsent(r.consent);
-    renderWs(); renderDone(); readDoneSync(); sbParentGone();
+    renderWs(); spSync(); renderDone(); readDoneSync(); sbParentGone();
     if (activeId !== prev || fresh.some((e) => e.id === activeId)) { closeDetail(false); showActive(true); } // 상세가 터미널을 가린 채로는 xterm 을 열지 않는다(숨은 컨테이너에서 open 금지)
     ensureStarted(terms.get(activeId));
     readHoldTick(); readCmdTick();
@@ -288,7 +288,7 @@
   })();
   const wsCnoteSeen = new Map(); let wsCnoteTimer = null; // 이미 알린 하위 세션 알림(작업 공간 id -> 글). 같은 알림을 다시 그릴 때마다 띄우지 않는다
   function renderWs() {
-    if (wsDrag) { wsDragPend = true; return; } // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag 가 그린다)
+    if (wsDrag) { wsDragPend = true; return; } const wsList = spVisible(spAllWs()); // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag). 칸: 띠에는 지금 칸의 작업 공간만
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
     const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate()]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
     if (key === wsKey) return;
@@ -1033,14 +1033,14 @@
     // 일정(opt-in, 읽기 전용): 오늘 → 내일
     const cg = $('cal-group'); cg.replaceChildren();
     const evs = Array.isArray(p.calendar) ? p.calendar : [];
-    cg.hidden = !evs.length;
+    cg.hidden = !evs.length && !spCalNeed(cg, p, evs); // 회사 칸에 정한 목록이 없으면 안내와 바로 가기(renderer-spaces.js)
     if (evs.length) {
       cg.append(el('div', 'tag-head', T('cal.title')));
       let divided = false;
       for (const ev of evs) {
         if (ev.day === 'tomorrow' && !divided) { divided = true; cg.append(el('div', 'cal-div', T('cal.tomorrow'))); }
         const r = el('div', 'cal-ev');
-        r.append(el('span', 'cal-t', ev.allDay ? T('cal.allday') : ev.time), el('span', 'cal-n', ev.title));
+        r.append(el('span', 'cal-t', ev.allDay ? T('cal.allday') : ev.time), el('span', 'cal-n', ev.title), ...spCalSrc(ev)); // 회사 목록의 일정은 출처를 붙인다
         cg.append(r);
       }
     }

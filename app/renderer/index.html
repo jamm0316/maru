@@ -80,6 +80,7 @@
       <span class="rail-word" aria-hidden="true">maru</span>
       <button type="button" class="rail-btn rail-tog" id="rail-tog" aria-expanded="true" aria-controls="workspaces" aria-label="작업 공간 띠 접기" title="작업 공간 띠 접기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     </div>
+    <div class="space-sw" id="space-sw" role="group" data-i18n-aria="sp.group" aria-label="칸 고르기"></div>
     <div id="workspaces" class="rail-list" role="list"></div>
     <button type="button" class="rail-btn" id="ws-add" data-i18n-aria="ws.add.aria" data-i18n-title="ws.add.aria" aria-label="새 채팅 열기" title="새 채팅 열기"><span class="rb-i" aria-hidden="true">+</span><span class="rb-l" data-i18n="ws.add.label" aria-hidden="true">새 채팅</span></button>
     <button type="button" class="rail-btn ws-past" id="ws-past" aria-haspopup="dialog" data-i18n-aria="past.open.aria" data-i18n-title="past.open.aria" aria-label="지난 대화 이어 열기" title="지난 대화 이어 열기"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="rb-l" data-i18n="past.label" aria-hidden="true">지난 대화</span></button>
@@ -166,6 +167,7 @@
           <button type="button" class="mi" id="read-close" role="menuitem" data-i18n="read.close" data-i18n-aria="read.close.aria" aria-label="읽기 화면 끄기">닫기</button>
         </div>
       </div>
+      <div id="space-exp" class="warn space-exp" role="status" hidden><span id="space-exp-t"></span><button type="button" class="btn" id="space-exp-btn" data-i18n="sp.exp.btn">다시 로그인</button></div>
       <div class="read-drop" id="read-drop" aria-hidden="true" hidden><span class="read-drop-msg" id="read-drop-msg"></span></div>
       <div class="read-body" id="read-body" role="log" aria-live="off" tabindex="0" data-i18n-aria="read.log.aria" aria-label="질문과 답변">
         <div class="read-col">
@@ -225,6 +227,7 @@
             <p class="read-ended-note" id="read-ended-note" role="status" hidden></p>
           </div>
           <div class="read-input-foot">
+            <span class="space-note" id="space-note" hidden></span>
             <p class="read-input-note" id="read-input-note" role="status" hidden></p>
             <button type="button" id="read-wait-term" class="btn ghost read-x read-wait-term" data-i18n="read.wait.term" hidden>터미널에서 답하기</button>
             <span class="read-git" id="read-git" role="img" data-i18n-aria="read.git.aria" aria-label="git 브랜치" hidden><svg class="read-git-i" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="5.5" r="1.8"/><path d="M4 5.3v5.4M12 7.3c0 2.6-3 2.4-7 3.6"/></svg><span class="read-git-t" id="read-git-t"></span></span>
@@ -423,6 +426,26 @@
 
 <!-- 사용자 메뉴: 칩 위로 열린다 -->
 <div id="user-menu" class="pop menu" role="menu" aria-labelledby="user-chip" hidden></div>
+<div id="space-menu" class="pop menu space-menu" role="menu" data-i18n-aria="sp.menu.aria" aria-label="회사 고르기" hidden></div>
+<div id="space-meet" class="card fm-card" role="region" aria-labelledby="sm-title" hidden>
+  <span class="fm-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h.01M15 7h.01M9 11h.01M15 11h.01"/><path d="M10 21v-4h4v4"/></svg></span>
+  <div class="fm-t"><h3 id="sm-title" data-i18n="sp.meet.title"></h3><p data-i18n="sp.meet.body"></p>
+    <div class="btn-row"><button type="button" class="btn primary" id="sm-skip" data-i18n="sp.meet.skip"></button><button type="button" class="btn" id="sm-yes" data-i18n="sp.meet.yes"></button></div></div>
+</div>
+<div id="space-login" class="dialog dlg-co sp-float" role="dialog" aria-labelledby="spl-title" hidden>
+  <h2 class="dlg-title serif" id="spl-title" data-i18n="sp.reg.title"></h2>
+  <div class="sp-busy"><span class="sp-dot" aria-hidden="true"></span><span id="spl-t" data-i18n="sp.login.busy"></span></div>
+  <p class="hint" data-i18n="sp.login.hint"></p>
+  <div class="btn-row"><button type="button" class="btn ghost" id="spl-cancel" data-i18n="sp.login.cancel"></button></div>
+</div>
+<div class="backdrop" id="dlg-spaces" hidden>
+  <div class="dialog dlg-co" role="dialog" aria-modal="true" aria-labelledby="spr-title">
+    <h2 class="dlg-title serif" id="spr-title" data-i18n="sp.reg.title"></h2>
+    <ol class="su-steps" id="spr-steps" aria-hidden="true"></ol>
+    <div id="spr-body"></div>
+    <div class="dlg-foot"><div class="err" id="spr-err" role="alert"></div><div class="dlg-foot-row"><span class="hint" id="spr-hint"></span><div class="btn-row" id="spr-btns"></div></div></div>
+  </div>
+</div>
 
 <!-- 업그레이드 패널 -->
 <div id="pop-update" class="pop upd" role="dialog" aria-labelledby="upd-title" hidden>
@@ -724,6 +747,7 @@
 <script src="renderer-newws.js"></script>
 <script src="renderer-tips.js"></script>
 <script src="renderer-rail.js"></script>
+<script src="renderer-spaces.js"></script>
 <script src="renderer-onboard.js"></script>
 <script src="renderer.js"></script>
 </body>

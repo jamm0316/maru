@@ -92,9 +92,9 @@ t('termMenu 잘못된 모양의 입력은 예외 없이 거부한다', () => {
 t('main: act:get 은 talk:get 과 같은 폴더·보통 파일·크기 검사를 거치고 작업 공간 정리에 act 파일이 들어 있다', () => {
   const main = srcText('main.js');
   const a = main.slice(main.indexOf('async function readAct'), main.indexOf("ipcMain.handle('act:get'"));
-  assert.ok(a.includes('STATE_DIR()') && a.includes('actFileOf(sid)') && a.includes('isFile()') && a.includes('O_NONBLOCK') && a.includes('O_NOFOLLOW') && a.includes('L.ACT_FILE_MAX') && a.includes('talkKey(sid'));
+  assert.ok(a.includes('STATE_DIR(w.space)') && a.includes('actFileOf(sid, w.space)') && a.includes('isFile()') && a.includes('O_NONBLOCK') && a.includes('O_NOFOLLOW') && a.includes('L.ACT_FILE_MAX') && a.includes('talkKey(sid'));
   assert.ok(main.includes("ipcMain.handle('act:get'") && main.includes('wsFrom(e, arg.id)'));
-  assert.ok(main.includes('[talkFileOf(sid), actFileOf(sid), ') && main.includes("name.endsWith('.files.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs')"));
+  assert.ok(main.includes('[talkFileOf(sid, sp), act, ') && main.includes("name.endsWith('.files.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs')"));
   assert.ok(require('fs').readFileSync(require('path').join(APP_DIR, 'preload.js'), 'utf8').includes("ipcRenderer.invoke('act:get'"));
 });
 t('main·렌더러가 쓰는 lib 함수는 모두 내보낸다(빠지면 그 길이 오류로 끝난다)', () => {
@@ -859,7 +859,7 @@ t('사용자 말풍선의 그림: 번호 뽑기, 대화 기록 줄에서 그림 
   assert.deepStrictEqual(L.readUserImgNums(L.readUserParts('<PASTED1>\n로그 [Image #7] 줄\n</PASTED1>\n질문 [Image #2]').text), [2]); // 붙여넣은 글 안의 표시는 그림으로 묻지 않는다
   const main = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   const h = main.slice(main.indexOf('async function transcriptImage'), main.indexOf('// ---- 활동 기록 읽기(읽기 화면 3부)'));
-  assert.ok(/L\.pathInside\(real, fs\.realpathSync\(path\.join\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\), 'projects'\)\)\) \|\| !real\.endsWith\('\.jsonl'\)/.test(h) && /O_NOFOLLOW/.test(h) && /st\.size > READ_IMG_FILE_MAX/.test(h)); // ~/.claude/projects 아래의 보통 .jsonl 만
+  assert.ok(/L\.pathInside\(real, fs\.realpathSync\(path\.join\((?:(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\)|require\('\.\/spaces'\)\.claudeDirFor\(w && w\.space\)), 'projects'\)\)\) \|\| !real\.endsWith\('\.jsonl'\)/.test(h) && /O_NOFOLLOW/.test(h) && /st\.size > READ_IMG_FILE_MAX/.test(h)); // ~/.claude/projects 아래의 보통 .jsonl 만
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, arg\.id\)/.test(h) && /L\.imgHeaderPixels\(buf\)/.test(h) && /px > PASTE_PIXELS_MAX/.test(h) && /url\.startsWith\('data:image\/png;base64,'\)/.test(h) && !/arg\.(path|file|transcript)/.test(h)); // 경로는 받지 않고, 다시 인코딩한 PNG 만 내보낸다
   assert.ok(/L\.cachePut\(cache, key, res, big \? 6 : 60\)/.test(h) && /const cache = big \? readImgBigs : readImgThumbs/.test(h) && /readImgBusy\.size >= 4/.test(h)); // 큰 그림 캐시는 따로 6개, 동시에 4개까지
   assert.ok(/O_NONBLOCK/.test(h) && /!st\.isFile\(\)/.test(h) && /idx\.ino !== st\.ino \|\| st\.size < idx\.end/.test(h) && /row\.len > READ_IMG_LINE_MAX/.test(h) && /len <= READ_IMG_LINE_MAX/.test(main)); // 보통 파일만, 파일이 바뀌면 색인을 버린다, 긴 줄은 들지 않는다
@@ -1218,7 +1218,7 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.ok(/mk\('rename', T\('ws\.menu\.rename'\)[^\n]*\n(\s*mk\('breed'[^\n]*\n)?\s*mk\('reveal', T\('ws\.reveal'\)/.test(rd), '메뉴에서는 이름 변경 다음');
   // 모델: 훅 기록에서만, textContent 로만
   const mo = main.split('function readModelOf(w)')[1].split('\n}')[0];
-  assert.ok(/readAgentState\(w\)/.test(mo) && /L\.readModelLabel\(/.test(mo) && /transcriptModel\(tp\)/.test(mo) && !/projectModel|lastTranscript/.test(mo), '훅 기록의 값과 훅 기록이 가리키는 대화 기록만 쓴다');
+  assert.ok(/readAgentState\(w\)/.test(mo) && /L\.readModelLabel\(/.test(mo) && /transcriptModel\(tp(?:, w)?\)/.test(mo) && !/projectModel|lastTranscript/.test(mo), '훅 기록의 값과 훅 기록이 가리키는 대화 기록만 쓴다');
   const rm = rd.split('function renderReadModel(m)')[1].split('\n  }')[0];
   assert.ok(/readModelT\.textContent = shown/.test(rm) && !/innerHTML/.test(rm));
   // 모양: 주황 없음

@@ -16,7 +16,7 @@ const { ROOT, FAKE_TALK, wss } = ST;
 const FILES_LIST_TTL_MS = 10000;
 const SYS = require('./system');
 const ASK = require('./ask');
-function filesLogOf(sid) { return ROOT && L.isSessionId(sid) ? path.join(ST.STATE_DIR(), sid + '.files.jsonl') : null; }
+function filesLogOf(sid, space) { return ROOT && L.isSessionId(sid) ? path.join(ST.stateDirOfSid(sid, space), sid + '.files.jsonl') : null; }
 const home = () => os.homedir();
 
 // ---- 시험·캡처 전용(MARU_APP_UI=readfiles 등 가짜 대화 모드): 임시 폴더에 지어낸 파일을 만든다. 실제 data/ 는 읽지 않는다 ----
@@ -75,7 +75,7 @@ let fakeLog = '';
 function readLog(w, prevKey) {
   if (FAKE_TALK) { fakeFiles(); return prevKey === 'fake' ? { same: true, key: 'fake' } : { text: fakeLog, key: 'fake' }; }
   if (ASK.ASK_FAKE()) return { text: '', key: '' };
-  const f = filesLogOf(ST.talkSid(w)); if (!f) return { text: '', key: '' };
+  const f = filesLogOf(ST.talkSid(w), w.space); if (!f) return { text: '', key: '' };
   let fd = -1;
   try {
     fd = fs.openSync(f, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));

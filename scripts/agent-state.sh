@@ -23,7 +23,8 @@ case "$state" in busy|idle|waiting|sub-start|sub-stop) ;; *) exit 0 ;; esac
 case "$id" in *[!A-Za-z0-9-]*) exit 0 ;; esac
 [ "${#id}" -ge 8 ] && [ "${#id}" -le 64 ] || exit 0
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P) || exit 0
-dir=$here/../data/state/app
+APPDATA_DIR=$here/../data; [ -f "$here/app-data.sh" ] && . "$here/app-data.sh" "$here/../data" 2>/dev/null
+dir=$APPDATA_DIR/state/app
 [ -L "$dir" ] && exit 0
 mkdir -p "$dir" 2>/dev/null || exit 0
 [ -L "$dir" ] && exit 0

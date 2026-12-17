@@ -23,9 +23,11 @@ const TUI = require('./session-tui');
 const INBOX = require('./inbox-setup');
 
 // ---- 자식 프로세스 (고정 argv, 셸 문자열 보간 없음) ----
-function childEnv(withClaude) {
+// spaceVars(선택): 칸 환경(L.spaceEnv 의 env). 회사 칸 자식 프로세스는 회사 CLAUDE_CONFIG_DIR·MARU_DATA 로만 돈다
+function childEnv(withClaude, spaceVars) {
   const env = L.sanitizeHostEnv(process.env);
-  for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP')) delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k.startsWith('MARU_SPACE')) delete env[k];
+  if (spaceVars && typeof spaceVars === 'object') for (const k of ['MARU_SPACE', 'MARU_SPACE_NAME', 'MARU_SPACE_READS', 'CLAUDE_CONFIG_DIR', 'MARU_DATA']) if (typeof spaceVars[k] === 'string') env[k] = spaceVars[k];
   const home = os.homedir();
   const extra = [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   env.PATH = L.childPath({ extra, current: env.PATH, claudeBin: withClaude ? S.claudeBin : null, isDir: (d) => fs.statSync(d).isDirectory() }); // withClaude: resolveClaude() 가 찾은 claude 폴더를 맨 앞에(install.sh·점검용)
@@ -375,7 +377,7 @@ function ensureCalMonth(ym) {
     c.busy = false; c.at = Date.now();
     c.perm = !!r.perm;
     if (r.perm) c.events = {}; // 권한이 없으면 옛 일정을 계속 보여 주지 않는다
-    if (r.err) c.state = 'fail'; else { c.state = 'ok'; c.events = L.parseCalendarMonth(r.stdout, p.year, p.month); }
+    if (r.err) c.state = 'fail'; else { c.state = 'ok'; c.events = L.parseCalendarMonth(r.stdout, p.year, p.month); require('./spaces').noteLists('calendar', Object.values(c.events).flat().flatMap((x) => x.cals || [])); }
   }).catch(() => { c.busy = false; c.at = Date.now(); if (c.state === 'pending') c.state = 'fail'; });
 }
 // -> { state, events } (아직 읽지 않았으면 pending 이고 읽기를 시작한다)
@@ -414,6 +416,7 @@ function ensureCalDay(day) {
     const evs = r.err ? null : L.parseCalendarDay(r.stdout, y, m, d); // null = 읽기 실패(상한 초과·형식 오류), []는 일정 없음
     if (!evs) { fail(); return; }
     c.busy = false; c.at = Date.now(); c.state = 'ok'; c.events = evs; c.fails = 0; c.okAt = c.at;
+    require('./spaces').noteLists('calendar', evs.flatMap((x) => [x, ...(x.more || [])].map((b) => b.cal)));
   }).catch(() => { if (calDays.get(day) === c) fail(); });
 }
 // -> { state, events } (아직 읽지 않았으면 pending 이고 읽기를 시작한다)
@@ -435,6 +438,7 @@ function readCalendar() {
     if (!S.profile || !S.profile.calendar) S.cal = { pending: false, ok: false, events: [] }; // 읽는 동안 꺼졌으면 버림
     else if (r.perm) calDropAll(); // 권한이 없으면 메모리의 옛 일정도 모두 버린다
     else S.cal = r.err ? { pending: false, ok: false, events: [] } : { pending: false, ok: true, events: L.parseCalendarOutput(r.stdout) };
+    if (S.cal.ok) require('./spaces').noteLists('calendar', S.cal.events.flatMap((x) => x.cals || [])); // 설정 화면의 목록 선택지
   }).then(readReminders).finally(() => { if (calRun === mine) calRun = null; }); // 미리 알림은 일정 뒤에 읽는다(처음 권한 창이 겹치지 않게)
   return mine;
 }
@@ -460,6 +464,7 @@ function readReminders() {
     const st = L.calHelperExit(r.code);
     remHelperOk = st === 'ok';
     S.rem = st === 'ok' ? { state: 'ok', items: L.parseReminders(r.stdout) } : { state: st, items: [] }; // 권한이 없거나 실패면 옛 목록을 버린다
+    require('./spaces').noteLists('reminders', S.rem.items.map((x) => x.list));
   };
   let p;
   if (remHelperOk) p = run();
@@ -582,7 +587,7 @@ ipcMain.handle('ws:resume-prev', async (e, id) => {
   if (!w || !L.validSessionUuid(w.prevSid) || !w.term || !ROOT || !WS.resumeActive()) return { ok: false, reason: 'invalid' };
   if (S.openingTodo || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy-ui' };
   if (!WS.claudeFound()) return { ok: false, reason: 'not-ready' };
-  const dec = L.decideTodoOpen({ sid: w.prevSid, cwd: w.cwd }, { projectsDir: OPEN.projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: OPEN.openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: OPEN.decisionFs });
+  const dec = L.decideTodoOpen({ sid: w.prevSid, cwd: w.cwd }, { projectsDir: OPEN.projectsDirs(w.space)[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: OPEN.openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: OPEN.decisionFs });
   if (dec.action === 'switch') { WS.activate(dec.wsId); return { ok: true, mode: 'switched' }; } // 이미 다른 탭에서 열려 있다
   if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-transcript' ? 'no-transcript' : 'no-folder' };
   if (dec.recent && !w.prevClearSid && !(await INBOX.confirmBox(WS.tr('dlg.resumeLive.title'), WS.tr('dlg.resumeLive.detail'), WS.tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };

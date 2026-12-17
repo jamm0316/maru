@@ -491,7 +491,7 @@ def pick_cands(n=PICK_CANDS):
 
 def apply_picks(results, cands, files):
     """고른 파일 이름 순서대로 기억을 앞에 두고, 기억이 아닌 결과(결정·일지·수신함)는 원래 순서로 뒤에 둔다. 후보에 없는 이름은 버린다."""
-    by = {r["doc"].get("file"): r for r in cands}
+    by = {r["doc"].get("pk") or r["doc"].get("file"): r for r in cands}
     head, seen = [], set()
     for f in files:
         r = by.get(f)
@@ -574,7 +574,8 @@ def render_item(r, mem, lang, with_how):
     d = r["doc"]
     ko = lang != "en"
     lab = d.get("mtype") if d["kind"] == "memory" and d.get("mtype") else KIND_LABEL[d["kind"]][0 if ko else 1]
-    where = os.path.join(mem, d["file"]) if d["kind"] == "memory" else d["file"]
+    where = os.path.join(d.get("mem") or mem, d["file"]) if d["kind"] == "memory" else d["file"]
+    if d.get("src") and d["kind"] != "memory": where = d["src"] + " " + where   # 회사 일지: 어느 회사 것인지 경로에도 표시
     scope = (d.get("scope") or "global").replace("project:", "").replace("tag:", "")
     words = ", ".join(list(dict.fromkeys(w[:20] for w in r["words"]))[:3])
     head = "- [%s] %s — %s (%s: %s · %s %s)" % (lab, defang_angle(d["desc"]), defang_angle(where), "겹친 낱말" if ko else "matched", defang_angle(words), "범위" if ko else "scope", defang_angle(scope))
@@ -601,6 +602,27 @@ def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS):
     return out
 
 
+def company_docs(today):
+    """개인 칸에서만 회사 기억·일지 후보(spaces.reads() 가 회사 칸에서는 늘 빈 목록). 색인 캐시는 그 회사 data/state 에 따로 둔다.
+    id·파일 열쇠(pk)에 회사 슬러그를 붙여 개인 것과 겹치지 않게 하고, desc 앞에 [회사:이름] 을 붙인다."""
+    out = []
+    try:
+        import spaces
+        for r in spaces.reads():
+            ds = file_docs(r["mem"], os.path.join(r["data"], "state", "recall-cache.json"), today)
+            for d in ds:
+                d = dict(d)
+                d["id"] = "co:%s:%s" % (r["slug"], d["id"])
+                d["pk"] = "%s:%s" % (r["slug"], d["file"])
+                d["mem"] = r["mem"]
+                d["src"] = spaces.label(r)
+                d["desc"] = (d["src"] + " " + d.get("desc", ""))[:DESC_CAP + 24]
+                out.append(d)
+    except Exception:
+        pass
+    return out
+
+
 def candidates(mem, data, tag, decs, cwd, today):
     cache = os.path.join(data, "state", "recall-cache.json") if data else ""
     docs = file_docs(mem, cache, today)
@@ -612,6 +634,7 @@ def candidates(mem, data, tag, decs, cwd, today):
                 if d.get("file") in dec and d.get("load") == "cue": d["decay"] = DECAY_W
         except Exception:
             pass
+    docs += company_docs(today)
     docs += inbox_docs(data) if data else []
     marks = unhelpful(data) if data else {}
     for k, ls in (decs or {}).items():

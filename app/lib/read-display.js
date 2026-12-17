@@ -627,6 +627,14 @@ function matchSubs(subs, knownNames) {
 }
 // 스쿼드 묶음을 펼칠지: 사용자가 직접 정했으면 그대로, 아니면 그 스쿼드의 에이전트가 돌 때만
 function squadOpen(userChoice, active) { return typeof userChoice === 'boolean' ? userChoice : !!active; }
+// 칸 변수 -> `env K=V ... ` (없으면 ''). 허용 이름만, 값은 셸 인용. 로그인 셸의 프로필이 export 로 덮어쓰지 못하게 claude 바로 앞에 붙인다
+const SPACE_LAUNCH_KEYS = ['CLAUDE_CONFIG_DIR', 'MARU_DATA', 'MARU_SPACE', 'MARU_SPACE_NAME', 'MARU_SPACE_READS'];
+function spaceLaunchVars(v) {
+  if (!v || typeof v !== 'object') return '';
+  const parts = [];
+  for (const k of SPACE_LAUNCH_KEYS) if (typeof v[k] === 'string' && !/[\r\n\0]/.test(v[k]) && v[k].length <= 8192) parts.push(k + '=' + (v[k] === '' ? "''" : shellQuote(v[k])));
+  return parts.length ? 'env ' + parts.join(' ') + ' ' : '';
+}
 // 작업 공간에서 claude 를 띄우는 한 줄(셸에 쓴다). wrapper = 저장소의 maru-claude.sh 절대 경로(없거나 이상하면 null -> 그냥 claude)
 // resumeId(선택): 있으면 소문자 uuid 형식이어야 하고(아니면 null — 호출 쪽은 실행하지 않는다) `--resume <uuid>` 를 붙인다. 래퍼는 받은 인자를 그대로 claude 에 넘긴다.
 // claudeBin(선택): resolveClaude() 가 찾은 절대 경로. 유효하면(래퍼와 같은 검증, 폴더가 "/" 이거나 ":" 를 품으면 제외) 사용자 셸의 PATH 에 claude 가 없어도 뜨게
@@ -635,7 +643,7 @@ function squadOpen(userChoice, active) { return typeof userChoice === 'boolean' 
 // 맨 앞 \x15(Ctrl-U)는 셸에 이미 쳐 둔 글자가 이 줄과 섞이지 않게 줄을 지운다(예전 형태에도 붙였다: 이 변경이 예전 형태의 유일한 차이).
 // @MX:ANCHOR [shell-launch-command] 셸에 쓸 claude 실행 한 줄을 만든다
 // @MX:SPEC docs/specs/app-shell.md
-function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick) {
+function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick, spaceVars) {
   const pathOk = (p) => typeof p === 'string' && p.startsWith('/') && p.length <= 1024 && !hasBadChars(p) && !/[\r\n]/.test(p);
   const ok = pathOk(wrapper);
   const has = (v) => v !== undefined && v !== null;
@@ -643,11 +651,12 @@ function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick) {
   if (pick === true && (has(resumeId) || has(freshId))) return null;
   const arg = pick === true ? ' --resume' : resumeId ? ' --resume ' + resumeId : freshId ? ' --session-id ' + freshId : ''; // freshId: 새 세션에 앱이 정한 uuid(그 작업 공간의 claudeSid)
   const env = sid ? 'MARU_APP_SESSION=' + sid + ' ' : '';
+  const sv = spaceLaunchVars(spaceVars); // 칸 변수는 명령 바로 앞에 붙여 셸 프로필의 export 보다 나중에 적용되게 한다
   if (pathOk(claudeBin)) {
     const dir = require('path').dirname(claudeBin);
-    if (dir !== '/' && !dir.includes(':') && pathOk(dir)) return '\x15[ -x ' + shellQuote(claudeBin) + ' ] || command -v claude >/dev/null || exit 127; ' + env + 'PATH="$PATH":' + shellQuote(dir) + ' exec ' + (ok ? shellQuote(wrapper) : 'claude') + arg + ' ; exit 127\r';
+    if (dir !== '/' && !dir.includes(':') && pathOk(dir)) return '\x15[ -x ' + shellQuote(claudeBin) + ' ] || command -v claude >/dev/null || exit 127; ' + env + 'PATH="$PATH":' + shellQuote(dir) + ' exec ' + sv + (ok ? shellQuote(wrapper) : 'claude') + arg + ' ; exit 127\r';
   }
-  return '\x15command -v claude >/dev/null && ' + env + 'exec ' + (ok ? shellQuote(wrapper) : 'claude') + arg + ' ; exit 127\r'; // exec 가 안 되면(claude 없음·실패) 셸이 남지 않게 끝낸다(남은 셸에 문장을 채우는 사고 방지). 종료 코드 127 은 렌더러가 "claude 를 찾지 못함" 으로 알린다
+  return '\x15command -v claude >/dev/null && ' + env + 'exec ' + sv + (ok ? shellQuote(wrapper) : 'claude') + arg + ' ; exit 127\r'; // exec 가 안 되면(claude 없음·실패) 셸이 남지 않게 끝낸다(남은 셸에 문장을 채우는 사고 방지). 종료 코드 127 은 렌더러가 "claude 를 찾지 못함" 으로 알린다
 }
 
 // 마루 저장소 위치 찾기. 순서: MARU_HOME -> ~/.config/maru/root 첫 줄 -> (패키징 안 됨) appDir/.. -> ~/maru -> ~/.maru(managed)

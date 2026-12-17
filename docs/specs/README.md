@@ -22,6 +22,7 @@
 | 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/tests/*.js` |
 | 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/tests/*.js` |
 | 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/main/*.js`, `app/preload.js`, `app/updater.js` | `app/tests/*.js` |
+| 칸(개인·회사 계정 나눠 쓰기) | [spaces.md](spaces.md) | `app/lib/workspace-data.js`, `app/main/spaces.js`, `app/renderer/renderer-spaces.js`, `scripts/spaces.py` | `app/tests/spaces.js`, `scripts/test-spaces.sh` |
 | 처음부터 다시 시작(초기화) | [app-reset.md](app-reset.md) | `app/main/inbox-setup.js`, `app/lib/setup-children.js`, `scripts/lib.sh` | `app/tests/*.js`, `scripts/test-reset.sh` |
 | 사용자 메뉴, MCP 연결 창, 스킬 「수정」 | [user-menu.md](user-menu.md) | `app/renderer/renderer.js`, `app/renderer/renderer-side.js`, `app/main/system.js`, `app/main/inbox-setup.js`, `app/lib/setup-children.js` | `app/tests/*.js` |
 | 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |

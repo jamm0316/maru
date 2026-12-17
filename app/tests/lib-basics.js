@@ -327,7 +327,7 @@ t('드롭·파티·모델 정적 검사: 좁은 preload, sender 검사, textCont
   const h = main.split("ipcMain.handle('files:drop'")[1].split('\n});')[0];
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h) && /id !== S\.activeId|w\.id !== S\.activeId/.test(h) && /lstatSync/.test(h) && !/realpath/.test(h) && /w\.bracketed/.test(h) && /buildDropPaste/.test(h));
   assert.ok(!/\\r|\\n/.test(h.split('buildDropPaste')[1] || ''), 'Enter 를 보내지 않는다');
-  assert.ok(/pathInside\(real, fs\.realpathSync\(path\.join\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\), 'projects'\)\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
+  assert.ok(/pathInside\(real, fs\.realpathSync\((?:path\.join\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\), 'projects'\)|projDirOf\(w\))\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
   assert.ok(/TEST_UI = !app\.isPackaged && \[[^\]]*'party'/.test(main));
   assert.ok(!/innerHTML/.test(rd));
   assert.ok(/buffer\.active\.type === 'alternate'/.test(rd));
@@ -819,7 +819,7 @@ t('parseCalendarOutput', () => {
     rec('2026-11-30', '25:00', '0', '나쁜 시각'),
     rec('2026-11-30', '10:00', '2', '나쁜 플래그'),
     rec('2026-11-30', '', '1', '   '),                       // 빈 제목
-    rec('2026-11-30', '10:00', '0', 'a' + US + 'b'),          // 필드 수 초과
+    rec('2026-11-30', '10:00', '0', 'a' + US + 'b' + US + 'c'), // 필드 수 초과(4개 또는 캘린더 이름이 붙은 5개만 받는다)
     rec('2026-11-30', '11:00', '0', 'ESC\u001b[2J\r\n제목'),
     '\n',
   ].join('');

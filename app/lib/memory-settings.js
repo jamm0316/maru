@@ -665,7 +665,8 @@ const CAL_TAIL = [
   'if sd < d0 then set sd to d0',
   'set tm to ""', 'set fl to "1"',
   'if ad is false then', 'set tm to (my p2(hours of sd)) & ":" & (my p2(minutes of sd))', 'set fl to "0"', 'end if',
-  'set out to out & (my fmt(sd)) & US & tm & US & fl & US & ttl & RS',
+  'set cn to ""', 'try', 'set cn to my clean((name of c) as text)', 'end try',
+  'set out to out & (my fmt(sd)) & US & tm & US & fl & US & ttl & US & cn & RS',
   'end try', 'end repeat', 'end try', 'end repeat',
   'end tell', 'return out',
 ];
@@ -701,12 +702,12 @@ function parseCalendarOutput(text, now = new Date()) {
   if (typeof text !== 'string' || text.length > CAL_MAX_BYTES) return [];
   const today = ymd(now);
   const tomorrow = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
-  const seen = new Set();
+  const seen = new Map();
   const list = [];
   for (const rec of text.split('\x1e')) {
     const f = rec.replace(/^[\r\n]+/, '').split('\x1f');
-    if (f.length !== 4) continue;
-    const [date, time, flag, rawTitle] = f;
+    if (f.length !== 4 && f.length !== 5) continue;
+    const [date, time, flag, rawTitle, rawCal] = f;
     const day = date === today ? 'today' : date === tomorrow ? 'tomorrow' : null;
     if (!day || (flag !== '0' && flag !== '1')) continue;
     const allDay = flag === '1';
@@ -714,9 +715,11 @@ function parseCalendarOutput(text, now = new Date()) {
     const title = [...cleanQuestText(rawTitle)].slice(0, CAL_TITLE_MAX).join('').trim();
     if (!title) continue;
     const key = day + '|' + time + '|' + title;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    list.push({ day, allDay, time, title });
+    const cal = calOneLine(rawCal || '', CAL_NAME_MAX);
+    if (seen.has(key)) { const p = seen.get(key); if (cal && p.cals && p.cals.length < 4 && !p.cals.includes(cal)) p.cals.push(cal); continue; }
+    const it = { day, allDay, time, title, ...(cal ? { cals: [cal] } : {}) };
+    seen.set(key, it);
+    list.push(it);
   }
   list.sort((a, b) => (a.day === b.day ? 0 : a.day === 'today' ? -1 : 1) || (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   return list.slice(0, CAL_MAX_EVENTS);
@@ -727,21 +730,23 @@ function parseCalendarMonth(text, year, month) {
   const out = {};
   const ym = Number.isInteger(year) && Number.isInteger(month) ? String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0') : null;
   if (!ym || !parseYm(ym) || typeof text !== 'string' || text.length > CAL_MONTH_MAX_BYTES) return out;
-  const seen = new Set();
+  const seen = new Map();
   for (const rec of text.split('\x1e')) {
     const f = rec.replace(/^[\r\n]+/, '').split('\x1f');
-    if (f.length !== 4) continue;
-    const [date, time, flag, rawTitle] = f;
+    if (f.length !== 4 && f.length !== 5) continue;
+    const [date, time, flag, rawTitle, rawCal] = f;
     if (!date.startsWith(ym + '-') || !validDay(date) || (flag !== '0' && flag !== '1')) continue;
     const allDay = flag === '1';
     if (allDay ? time !== '' : !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) continue;
     const title = [...cleanQuestText(rawTitle)].slice(0, CAL_TITLE_MAX).join('').trim();
     if (!title) continue;
     const key = date + '|' + time + '|' + title;
-    if (seen.has(key)) continue;
-    seen.add(key);
+    const cal = calOneLine(rawCal || '', CAL_NAME_MAX);
+    if (seen.has(key)) { const p = seen.get(key); if (cal && p.cals && p.cals.length < 4 && !p.cals.includes(cal)) p.cals.push(cal); continue; }
     if (!hasOwn(out, date)) out[date] = [];
-    out[date].push({ allDay, time, title });
+    const it = { allDay, time, title, ...(cal ? { cals: [cal] } : {}) };
+    seen.set(key, it);
+    out[date].push(it);
   }
   let total = 0;
   for (const d of Object.keys(out).sort()) {
