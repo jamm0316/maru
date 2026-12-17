@@ -733,6 +733,17 @@ def turn_user_at():
             return float(e["at"])
     return None
 
+def last_talk_role():
+    # 기록의 마지막 줄 role(mark 는 건너뛴다)
+    for ln in reversed(tail_lines(os.path.join(dirpath, sid + ".talk.jsonl"))):
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if isinstance(e, dict) and e.get("role") in ("user", "assistant"):
+            return e["role"]
+    return None
+
 def turn_has_surface(ua):
     for ln in tail_lines(os.path.join(dirpath, sid + ".surf.jsonl")):
         try:
@@ -760,8 +771,8 @@ def gate():
     if kind != "pre" or trunc or o.get("agent_id") or not surface_session() or not real_tool(tool):
         return ""
     ua = turn_user_at()
-    if ua is None:
-        return ""
+    if ua is None or last_talk_role() != "user":
+        return ""   # user 줄이 마지막이 아니면(앞 턴의 답이 이미 적혔다: 끝남 알림 같은 사용자 말 없는 턴) 막지 않는다
     mk = os.path.join(dirpath, sid + ".gate")
     key = repr(ua)
     try:

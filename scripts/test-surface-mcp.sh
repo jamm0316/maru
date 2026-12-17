@@ -244,6 +244,8 @@ chk "계획 먼저: 서피스 도구는 막지 않음" "$(npre mcp__maru__surfac
 chk "계획 먼저: ToolSearch 는 막지 않음" "$(npre ToolSearch q3)" ""
 chk "계획 먼저: 하위 에이전트 안 호출은 막지 않음" "$(npre Bash q4 ',"agent_id":"sub1"')" ""
 chk "계획 먼저: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_SURFACE=1 npre Bash q5)" ""
+printf '{"v":1,"at":%s,"role":"assistant","text":"a"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"; rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate
+chk "계획 먼저: 답이 이미 적힌 턴(사용자 말 없는 알림 턴)은 막지 않음" "$(npre Bash q6)" ""
 
 echo "$N 개 중 $([ $FAIL = 0 ] && echo 모두 통과 || echo 실패 있음)"
 exit $FAIL
