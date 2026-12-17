@@ -1551,16 +1551,33 @@
     const box = $('sd-items'); box.replaceChildren();
     if (!d.items.length) box.append(el('div', 'empty', T(brief ? 'sched.brief.none' : 'sched.items.none')));
     if (brief) {
-      // 아침 요약: 알림·보류 표, 출처, 항목 글, 근거 한 줄. 글은 로컬 파일과 모델에서 왔으니 textContent 로만 그린다. 링크·「맞지 않음」은 없다
-      for (const it of d.items) {
+      // 아침 요약: 알림·보류 표, 출처, 항목 글, 근거 한 줄. 글은 로컬 파일과 모델에서 왔으니 textContent 로만 그린다. 링크는 없고, 알림 항목에만 「시작」·「맞지 않음」
+      d.items.forEach((it, i) => {
         const row = el('div', 'sd-item' + (it.verdict === '알림' ? '' : ' hold'));
         const top = el('div', 'sd-top');
         if (it.verdict === '알림') { const dot = el('span', 'sd-new', '●'); dot.setAttribute('aria-hidden', 'true'); top.append(dot); }
-        top.append(el('span', 'pill sd-grade', T(it.verdict === '알림' ? 'sched.brief.tell' : 'sched.brief.hold')), el('span', 'sd-src', T('sched.in.' + it.source)));
+        top.append(el('span', 'pill sd-grade', T(it.verdict === '알림' ? 'sched.brief.tell' : 'sched.brief.hold')), el('span', 'sd-src', T('sched.src.' + it.source)));
         row.append(top, el('div', 'sd-text', it.text));
         if (it.reason) row.append(el('p', 'sd-reason', it.reason));
+        if (it.verdict === '알림') { // 보류 항목에는 단추가 없다. 보내는 값은 id·위치·본 글뿐(main 이 대조한다)
+          const foot = el('div', 'sd-foot');
+          const run = async (act, btn) => {
+            for (const b of foot.querySelectorAll('button')) b.disabled = true;
+            let r = null; try { r = await window.maru.briefAct(d.id, act, i, it.text); } catch (x) { r = null; }
+            if (!r || !r.ok) { $('sd-note').textContent = T(r && r.reason === 'stale' ? 'sched.brief.stale' : r && ['no-maru', 'not-ready', 'agent-busy', 'busy', 'no-term'].includes(r.reason) ? 'sched.brief.err.' + (r.reason === 'no-term' ? 'not-ready' : r.reason) : 'sched.fail'); for (const b of foot.querySelectorAll('button')) b.disabled = false; if (r && r.reason === 'stale') fetchSched(false); return; }
+            $('sd-note').textContent = '';
+            if (act === 'dismiss') { fetchSched(false); return; }
+            if (r.fake === true) { for (const b of foot.querySelectorAll('button')) b.disabled = false; return; }
+            closeDetail(true); await syncWs(); if (r.held === true) readTa.focus(); else focusTerm();
+          };
+          const go = el('button', 'btn ghost sd-nf', T('sched.brief.start')); go.type = 'button'; go.dataset.k = 'bs' + i; go.setAttribute('aria-label', T('sched.brief.start.aria', { text: it.text }));
+          go.addEventListener('click', () => run('start', go));
+          const no = el('button', 'btn ghost sd-nf', T('sched.notfit')); no.type = 'button'; no.dataset.k = 'bn' + i; no.setAttribute('aria-label', T('sched.notfit.aria', { title: it.text }));
+          no.addEventListener('click', () => run('dismiss', no));
+          foot.append(go); if (it.keyed === true) foot.append(no); row.append(foot); // 옛 결과(key 없음)는 「맞지 않음」을 받지 않는다
+        }
         box.append(row);
-      }
+      });
     } else d.items.forEach((it, i) => {
       const row = el('div', 'sd-item' + (it.notFit ? ' notfit' : ''));
       const top = el('div', 'sd-top');

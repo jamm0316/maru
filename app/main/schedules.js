@@ -334,7 +334,7 @@ function fakeRuns(id) {
   const item = (company, title, grade, isNew, slug) => ({ company, title, url: 'https://careers.example.org/jobs/' + slug, grade, reasons: grade === '맞지않음' ? ['영업 직무입니다.', '개발 업무가 없습니다.'] : ['요구 기술이 판정 기준과 겹칩니다.', '원격 근무가 가능하다고 적혀 있습니다.'], isNew });
   const run = (status, ago, items, errors, pending) => ({ name: 'f' + ago, status, at: now - ago * h, due: now - ago * h, started: now - ago * h, ended: now - ago * h, pending: pending || 0, items: items || [], errors: errors || [] });
   if (id === 'morning-brief') {
-    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true });
+    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true, key: L.briefKeyOf(source, text), keyed: true });
     return [
       { ...run('ok', 1, [b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
         b('todos', '[career] 지원서 초안 정리 (중요도 8, 마감 금요일)', '알림', '마감이 사흘 남아 지금 알려야 제때 닿는다'),
@@ -397,7 +397,7 @@ function detail(id) {
   return {
     ...v, kind: brief ? 'brief' : 'jobs', inputs: brief ? e.def.inputs : [],
     paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def && !brief ? e.def.links : [],
-    items: brief ? L.briefLatestItems(runs) : L.schedMergeRuns(runs, feedbackOf(e.id)),
+    items: brief ? L.briefLatestItems(runs, dismissedKeysOf(e.id)) : L.schedMergeRuns(runs, feedbackOf(e.id)),
     pending: runs.find((r) => r.status === 'ok') ? runs.find((r) => r.status === 'ok').pending : 0,
     runs: runs.map((r) => ({ status: r.status, at: r.at, errors: r.errors })),
   };
@@ -509,6 +509,54 @@ function setNotFit(id, url, on) {
   return L.writeJsonAtomic(path.join(runsDir(id), 'feedback.json'), kept, 'feedback');
 }
 
+// ---- 아침 요약 「시작」·「맞지 않음」(brief R18·R19) ----
+const dismissedFile = (id) => path.join(runsDir(id), 'dismissed.jsonl');
+const fakeDismissed = new Set(); // 시험 모드: 메모리에만 둔다(파일을 쓰지 않는다)
+function dismissedKeysOf(id) {
+  if (FAKE) return fakeDismissed;
+  const r = L.readRegular(dismissedFile(id), 512 * 1024, true); // 링크·일반 파일이 아니면 null. 잘린 첫 줄은 해석에서 빠진다
+  return L.briefDismissedKeys(r ? r.text : '', Date.now());
+}
+function briefVisible(id) { return L.briefLatestItems(FAKE ? fakeRuns(id) : runsOf(id), dismissedKeysOf(id)); }
+// 렌더러는 예약 id, 위치, 본 글만 준다. 항목은 main 이 읽은 목록에서 대조해 고른다(todos R8 과 같다). act: 'start' | 'dismiss'
+// @MX:ANCHOR [brief-act] 아침 요약의 「시작」(입력줄 채우기만)과 「맞지 않음」(dismissed.jsonl 쓰기)을 처리한다
+// @MX:SPEC docs/specs/brief.md
+// @MX:WARN 「시작」은 입력줄에 채우기만 하고 Enter 를 보내지 않는다. 채우기는 todos 와 같은 deliverPrompt 만 쓴다
+// @MX:REASON 사용자 몰래 마루에게 일을 시키면 R19 가 깨진다
+function briefAct(id, act, index, shown) {
+  const def = FAKE ? fakeDefsNow().find((d) => d.id === id) : (entryOf(id) || {}).def;
+  if (!def || def.kind !== 'brief') return { ok: false, reason: 'invalid' };
+  const chk = L.briefActCheck(briefVisible(id), act, index, shown);
+  if (!chk.ok) return chk;
+  const item = chk.item;
+  if (act === 'dismiss') {
+    if (FAKE) { if (item.key) fakeDismissed.add(item.key); changed(); return { ok: true }; }
+    if (!channelOn() || !item.key || item.keyed !== true) return { ok: false, reason: 'invalid' };
+    const file = dismissedFile(id);
+    let st = null; try { st = fs.lstatSync(file); } catch { /* 아직 없음 */ }
+    if (st && !st.isFile()) return { ok: false, reason: 'store' }; // 링크나 폴더이면 쓰지 않는다
+    const cur = st ? L.readRegular(file, 512 * 1024, true) : null;
+    const next = L.briefDismissAdd(cur ? cur.text : '', item, Date.now());
+    if (!next || !require('../lib/base').writeTextAtomic(file, next, 'dismissed')) return { ok: false, reason: 'store' };
+    changed();
+    return { ok: true };
+  }
+  if (FAKE) return { ok: true, fake: true }; // 시험 모드는 작업 공간에 아무것도 쓰지 않는다
+  if (S.openingTodo || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
+  const WSM = require('./workspaces'); const OPEN = require('./open-past');
+  const space = idSpace.get(id) || 'me';
+  const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (x) => ST.wsOf(x), (x) => !!x && !x.fx && L.maruEligible(x), space);
+  if (!w) return { ok: false, reason: 'no-maru' };
+  if (!w.term) return { ok: false, reason: 'no-term' };
+  const held = w.readOn === true;
+  if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
+  if (!held && OPEN.agentBusy(w)) return { ok: false, reason: 'agent-busy' };
+  const r = OPEN.deliverPrompt(w, L.briefStartText(item.text, WSM.curLang()));
+  if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
+  WSM.activate(w.id);
+  return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
+}
+
 // ---- IPC: 렌더러의 값(id, url, 토큰)은 여기서 다시 확인한다 ----
 const okId = (id) => typeof id === 'string' && L.SCHED_ID_RE.test(id);
 ipcMain.handle('schedules:get', (e) => (SYS.fromMain(e) ? view() : null));
@@ -524,6 +572,10 @@ ipcMain.handle('schedules:delete', (e, id) => (SYS.fromMain(e) && okId(id) ? rem
 ipcMain.handle('schedules:set-paused', (e, on) => ({ ok: SYS.fromMain(e) && typeof on === 'boolean' && setPaused(on) }));
 ipcMain.handle('schedules:set-enabled', (e, id, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof on === 'boolean' && setEnabled(id, on) }));
 ipcMain.handle('schedules:not-fit', (e, id, url, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof url === 'string' && typeof on === 'boolean' && setNotFit(id, url, on) }));
+ipcMain.handle('schedules:brief-act', (e, id, act, index, shown) => {
+  if (!SYS.fromMain(e) || !okId(id) || typeof act !== 'string' || !Number.isInteger(index) || typeof shown !== 'string' || shown.length > 1000) return { ok: false, reason: 'invalid' };
+  try { return briefAct(id, act, index, shown); } catch { return { ok: false, reason: 'invalid' }; }
+});
 ipcMain.handle('schedules:open', (e, id, url) => {
   if (!SYS.fromMain(e) || !okId(id) || typeof url !== 'string') return false;
   const safe = openable(id, url);

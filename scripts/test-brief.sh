@@ -10,7 +10,7 @@ for d in /Library/Developer/CommandLineTools/usr/bin /opt/homebrew/bin /usr/loca
 done
 [ -n "$py" ] || { echo "python3 를 찾지 못함" >&2; exit 1; }
 exec "$py" -I - "$REPO" <<'PYEOF'
-import datetime, fcntl, glob, hashlib, json, os, shutil, subprocess, sys, tempfile, time
+import datetime, fcntl, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
 
 repo = sys.argv[1]
 runner = os.path.join(repo, 'scripts', 'brief_run.py')
@@ -165,6 +165,29 @@ with open(os.path.join(d, 'schedule-runs', 'morning', 'told.jsonl'), 'w') as f:
 rc, p = run(d, mem, mode='hold')
 pr3 = (fake_seen() or {}).get('prompt', '')
 check('7일이 지난 key 는 다시 판정', all(o['text'] in pr3 for o in t1))
+check('결과 항목에 key 가 있고 key_of 와 같은 모양', all(re.match(r'^[0-9a-f]{24}\Z', x.get('key', '')) for x in results(d)[-1]['items']), results(d)[-1]['items'][:1])
+check('key_of 고정 기대값', br.key_of('todos', '지원서 초안 정리') == '59361cd18db5bb1e6cd694f7' and br.key_of('reports', 'ab') == '0375839e4e2679b9557becfc')
+
+print('== 맞지 않음: dismissed.jsonl 의 key 는 30일 동안 판정 전에 뺀다(told 7일과 별도)')
+dpath = os.path.join(d, 'schedule-runs', 'morning', 'dismissed.jsonl')
+def write_dismissed(rows):
+    with open(dpath, 'w', encoding='utf-8') as f:
+        for o in rows: f.write(json.dumps(o, ensure_ascii=False) + '\n')
+fresh_at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=20)).strftime('%Y-%m-%dT%H:%M:%SZ')
+stale_at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=31)).strftime('%Y-%m-%dT%H:%M:%SZ')
+write_dismissed([dict(o, at=fresh_at) for o in t1])  # told 는 8일 전 기록이라 7일 규칙으로는 이미 풀렸다
+rc, p = run(d, mem, mode='hold')
+pr4 = (fake_seen() or {}).get('prompt', '')
+check('20일 전에 맞지 않음으로 표시한 항목은 모델에 보내지 않음', all(o['text'] not in pr4 for o in t1) and '수신-커피' in pr4, pr4[-300:])
+write_dismissed([dict(o, at=stale_at) for o in t1])
+rc, p = run(d, mem, mode='hold')
+pr5 = (fake_seen() or {}).get('prompt', '')
+check('31일이 지나면 다시 판정', all(o['text'] in pr5 for o in t1))
+with open(dpath, 'a', encoding='utf-8') as f: f.write('깨진 줄\n{"at": 3, "key": "x"}\n')
+rc, p = run(d, mem, mode='hold')
+check('깨진 줄이 있어도 돈다', rc == 0)
+check('실행기는 dismissed.jsonl 을 쓰지 않는다(앱이 쓴다)', open(dpath, encoding='utf-8').read().count('\n') == 5)
+os.unlink(dpath)
 
 print('== 판정 실패: 모양이 다르면 judge_failed, told·알림 없음')
 for mode in ['badline', 'dup', 'range', 'holdwhy', 'nowhy', 'json', 'empty', 'iserror', 'denied', 'exit']:

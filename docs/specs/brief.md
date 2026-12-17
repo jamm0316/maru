@@ -20,18 +20,21 @@
 - R14. 잠금(`schedule-runs/.lock`)과 하루 실행 수 30건(`.usage.json`)은 공고 예약과 같이 쓴다.
 - R15. macOS 알림을 띄우지 않는다(사용자 결정 2026-12-16: 맥 알림이 아니라 채팅으로). 알림 0건이어도 결과는 앱이 채팅으로 「오늘 알릴 것은 없어요」라고 보고한다.
 - R16. 브리프는 제안만 한다. 결과 파일과 `told.jsonl` 밖의 것을 쓰지 않는다(채팅 보고는 앱이 쓴다). `todos.txt`·보고 폴더·수신함은 바꾸지 않는다. 하위 세션 보고를 `read/` 로 옮기지 않는다.
-- R17. 화면은 항목 글과 근거를 `textContent` 로만 그린다. 링크와 「맞지 않음」 단추가 없다.
+- R17. 화면은 항목 글과 근거를 `textContent` 로만 그린다. 링크는 없다. 출처는 사람이 읽는 이름(할 일·일지·보고·수신함·예약·결정)으로 보인다. 「알림」 항목마다 「시작」·「맞지 않음」 단추 둘이 있고, 「보류」 항목에는 없다.
+- R18. 「맞지 않음」은 main 이 `data/schedule-runs/<id>/dismissed.jsonl` 에 `{at, key, text}` 한 줄을 더한다. `key` 는 실행기의 `key_of` 와 같은 값이다(결과 항목의 `key`). 그 항목은 상세 화면에서 바로 사라지고, 실행기는 30일 동안 판정 전에 뺀다(R11 의 7일과 별도). 90일 지난 줄과 500줄을 넘는 앞쪽 줄은 다음 쓰기 때 버린다. 링크이거나 일반 파일이 아닌 경로에는 쓰지 않는다.
+- R19. 「시작」은 마루 작업 공간 입력줄에 「아침 요약에서 알린 일을 이어서 하자: <항목 글>」을 채울 뿐 Enter 를 보내지 않는다. 채우기는 할 일(todos R9)과 같은 `deliverPrompt` 만 쓴다. 렌더러는 예약 id·위치(index)·본 글(shown)만 보내고, main 이 자기가 읽은 목록과 대조해 다르면 `stale` 로 거절한다(todos R8).
 
 ## 흐름
 1. `maru schedule add` 가 brief 요청을 검사해 요청 폴더에 쓴다.
 2. 앱이 확인 창에 읽을 것 목록과 하는 일을 보인다. 「등록」이면 정의와 승인 해시를 쓴다.
 3. 앱 타이머가 예정 시각에 `scripts/brief_run.py <id>` 를 띄운다(`request()` → `startJob()` 이 `kind` 로 실행기를 고른다).
 4. 실행기가 잠금을 잡고, 사용량 게이트와 하루 실행 수를 본다.
-5. `inputs` 마다 파일을 읽어 항목을 만든다. 7일 안에 알린 `key` 를 빼고, 입력을 번갈아 골라 60개까지 남긴다.
+5. `inputs` 마다 파일을 읽어 항목을 만든다. 7일 안에 알린 `key` 와 30일 안에 「맞지 않음」으로 표시한 `key` 를 빼고, 입력을 번갈아 골라 60개까지 남긴다.
 6. 항목이 없으면 모델을 부르지 않고 `ok` 로 끝낸다.
 7. 모델이 알림·보류와 근거를 낸다. 실행기가 모양을 검사하고 알림을 3개로 자른다.
 8. 결과 파일(`kind: "brief"`)을 쓰고, 알린 항목을 `told.jsonl` 에 더한다. 앱이 결과를 마루 채팅으로 보고한다(schedules R20).
-9. 앱 상세가 가장 최근 `ok` 실행의 항목을 알림 먼저 보인다.
+9. 앱 상세가 가장 최근 `ok` 실행의 항목을 알림 먼저 보인다(「맞지 않음」 key 는 거른다). 알림 항목의 「시작」(`schedules:brief-act`, R19)은 입력줄에 채우고 마루 작업 공간으로 옮기며, 「맞지 않음」(R18)은 `dismissed.jsonl` 에 적는다.
+10. 채팅 보고는 알림을 「1. [할 일] 글」로 번호와 출처를 붙여 쓰고, 마지막에 「1번 시작해」처럼 말하거나 예약 화면의 「시작」으로 이어 할 수 있다는 한 줄을 붙인다.
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -39,6 +42,10 @@
 | brief-normalize | app/lib/schedules.js | `function briefNormalize(o, stored) {` | brief 정의 검사와 기본값 |
 | brief-run | scripts/brief_run.py | `def run(sid):` | 한 번 실행 전체 |
 | brief-judge | scripts/brief_run.py | `def judge(items, today):` | 모델 호출과 출력 해석 |
+| brief-latest-items | app/lib/schedules.js | `function briefLatestItems(runs, dismissed) {` | 상세에 보일 항목(알림 먼저, 맞지 않음 거름) |
+| brief-dismiss-add | app/lib/schedules.js | `function briefDismissAdd(` | `dismissed.jsonl` 새 글(정리 포함) |
+| brief-act-check | app/lib/schedules.js | `function briefActCheck(` | 단추의 index·shown 을 main 의 목록과 대조 |
+| brief-act | app/main/schedules.js | `function briefAct(id, act, index, shown) {` | 「시작」 채우기와 「맞지 않음」 쓰기(@MX:WARN: Enter 를 보내지 않음) |
 
 실행기 고르기는 `app/main/schedules.js` 의 `startJob()`, 결과 읽기는 `app/lib/schedules.js` 의 `briefParseRun`·`briefLatestItems`, 편집 검사는 `briefEditCheck` 다.
 
@@ -51,20 +58,21 @@
   - `inbox`: `data/state/inbox.txt` 의 줄(뒤에서 20개).
   - `schedules`: 다른 jobs 예약의 가장 최근 실행. 새 「상·중」 공고와, 사용자가 봐야 할 실패(`blocked`·`fetch_failed`·`judge_failed`·`timeout`)(10개).
   - `decisions`: `data/projects.txt` 의 프로젝트마다 `data/projects/<태그>/<슬러그>/design.md` 의 `- D-n (날짜): …` 줄 중 최근 7일, `(대체됨` 이 없는 것(15개).
-- 결과 `data/schedule-runs/<id>/<YYYYMMDDTHHMMSSZ>[-n].json`: `{kind:"brief", status, due, started, ended, pending:0, items:[{source, text, verdict:"알림"|"보류", reason, new}], errors}`. `status` 는 `ok`·`skipped`·`judge_failed`·`timeout`(앱이 쓰는 `missed`·`blocked` 포함).
+- 결과 `data/schedule-runs/<id>/<YYYYMMDDTHHMMSSZ>[-n].json`: `{kind:"brief", status, due, started, ended, pending:0, items:[{source, text, verdict:"알림"|"보류", reason, new, key}], errors}`(`key` 는 `key_of` 값. 옛 결과에는 없어서 앱이 글로 다시 계산하되 `keyed:false` 로 두고, 그 항목에는 「맞지 않음」 단추를 보이지 않고 main 도 받지 않는다. 실행기가 모르는 key 로는 R18 의 30일을 지킬 수 없기 때문이다). `status` 는 `ok`·`skipped`·`judge_failed`·`timeout`(앱이 쓰는 `missed`·`blocked` 포함).
 - 알린 기록 `data/schedule-runs/<id>/told.jsonl`: 한 줄에 `{at, key, text}`. 30일이 지난 줄과 2000줄을 넘는 앞쪽 줄은 다음 쓰기 때 버린다.
-- 한도: 항목 글 300자, 근거 200자, 모델 시간 240초, 알림 3개, 다시 알리지 않는 기간 7일.
+- 맞지 않음 기록 `data/schedule-runs/<id>/dismissed.jsonl`: 한 줄에 `{at, key, text}`(앱이 쓴다). 90일이 지난 줄과 500줄을 넘는 앞쪽 줄은 다음 쓰기 때 버린다. 실행기는 읽기만 한다.
+- 한도: 항목 글 300자, 근거 200자, 모델 시간 240초, 알림 3개, 다시 알리지 않는 기간 7일, 맞지 않음 30일.
 - 끝 코드: 0 ok, 2 정의 오류, 5 judge_failed, 6 skipped, 124 timeout.
 - 화면 시험 모드: `MARU_APP_UI=schedbrief`(상세), `schedbrief-edit`(편집 창), `schedbrief-consent`(확인 창). 지어낸 데이터만 쓴다.
 
 ## 시험
-- `bash scripts/test-brief.sh`: 입력별 읽기와 빠지는 줄, 알림 3개 상한, 근거의 주소 제거, `told.jsonl` 과 7일 규칙, 판정 모양 검사, 사용량 게이트·하루 한도·잠금, 읽을 범위, 정의 검사, 보고·할 일·수신함을 바꾸지 않음, 앱 `schedParseRun` 이 결과를 받음. macOS 알림을 띄우지 않음. 가짜 `claude`·`osascript`, 임시 폴더만 쓴다.
-- `cd app && node test.js`(`app/tests/schedules.js`): 정의 검사와 기본값, 승인 해시·시각 판정, 결과 해석, 편집 검사와 `kind` 고정, 실행기 고르기와 문구.
+- `bash scripts/test-brief.sh`: 입력별 읽기와 빠지는 줄, 알림 3개 상한, 근거의 주소 제거, `told.jsonl` 과 7일 규칙, `dismissed.jsonl` 의 30일 규칙(깨진 줄 포함)과 `key_of` 고정값, 판정 모양 검사, 사용량 게이트·하루 한도·잠금, 읽을 범위, 정의 검사, 보고·할 일·수신함을 바꾸지 않음, 앱 `schedParseRun` 이 결과를 받음. macOS 알림을 띄우지 않음. 가짜 `claude`·`osascript`, 임시 폴더만 쓴다.
+- `cd app && node test.js`(`app/tests/schedules.js`): 정의 검사와 기본값, 승인 해시·시각 판정, 결과 해석, 편집 검사와 `kind` 고정, 실행기 고르기와 문구, 채팅 보고의 번호·출처·마지막 줄, `briefLatestItems` 의 맞지 않음 거르기, JS `briefKeyOf` 가 파이썬과 같은 고정값을 냄, `dismissed.jsonl` 글 만들기(90일·500줄·같은 key), `briefActCheck` 의 stale 거절.
 - 시험이 못 보는 것: 진짜 모델이 고르는 품질, 앱 타이머에서 실제 실행기까지의 끝.
 
 ## 다음 단계(이번 범위 밖)
 - 앱이 꺼져 있어도 돌기(launchd `com.maru.brief`).
-- 「맞지 않음」과 반응 기록을 판단 입력에 넣기.
+- 반응 기록(시작·맞지 않음)을 모델의 판단 입력에 넣기(지금 「맞지 않음」은 30일 동안 빼기만 한다).
 - 하위 세션 보고를 먼저 알리기, 외부 이벤트(GitHub 등).
 
 ## 칸(두 계정)
@@ -72,4 +80,4 @@
 - 캘린더·미리 알림은 이 요약의 입력이 아니다. 세션이 읽을 때는 칸별 목록(user-menu.md)을 따른다.
 
 ## 이력
-없음.
+- 2026-12-17: 할 일 추천 1단계. 알림 항목에 「시작」·「맞지 않음」(R17~R19), 출처 이름, 채팅 보고의 번호와 안내 줄, 결과 항목의 `key`.

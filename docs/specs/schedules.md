@@ -65,7 +65,7 @@
 - 환경 변수: `MARU_SCHEDULE_DUE`, `MARU_SCHEDULE_DEF`(있으면 실행기가 파일 대신 이 정의를 쓴다), `MARU_CLAUDE_BIN`, `MARU_DATA`, `MARU_LANG`. 시험 전용 `MARU_SCHEDULE_ALLOW_LOCAL=1` 은 `http://127.0.0.1` 만 허용한다.
 - 명령: `maru schedule add|list|help`.
 - `data/schedule-runs/.trash/<id>-<YYYYMMDDTHHMMSSZ>-<ms>.json`: 삭제한 정의(같은 id 가 겹쳐 있었으면 배열).
-- IPC: `schedules:get`, `schedules:detail`, `schedules:set-paused`, `schedules:set-enabled`, `schedules:not-fit`, `schedules:open`, `schedules:answer`, `schedules:edit-get`, `schedules:update`, `schedules:delete`. main 이 보내는 알림은 `schedules:changed`, `schedules:note`.
+- IPC: `schedules:get`, `schedules:detail`, `schedules:set-paused`, `schedules:set-enabled`, `schedules:not-fit`, `schedules:brief-act`(아침 요약 「시작」·「맞지 않음」, brief.md R18·R19), `schedules:open`, `schedules:answer`, `schedules:edit-get`, `schedules:update`, `schedules:delete`. main 이 보내는 알림은 `schedules:changed`, `schedules:note`.
 - 화면: 왼쪽 열 「예약」 카드(예약이 없으면 숨김), 가운데 상세(「편집」 단추), 편집 창, 설정의 「예약 모두 멈춤」.
 
 ## 시험
