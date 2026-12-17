@@ -134,17 +134,7 @@
 - 시험 훅: `REFLECT_FAKE_MODEL`, `DREAM_FAKE_MODEL`, `MEMEDIT_FAKE_MODEL` 은 `*_ALLOW_FAKE=yes-i-am-testing` 이 함께 있을 때만 `claude` 를 대신한다.
 - 글 정리 `textclean.py`: `strip_bad`, `safe_text`, `neutralize_body`, `looks_secret` 등. `lib.sh` 의 `python3 -I` 블록과 `session-context.sh`, `squads.py` 가 가져다 쓴다.
 
-## 칸(개인·회사) 분리
-계약: 환경 `MARU_SPACE`(`me` | `company/<slug>`), 개인 칸에만 `MARU_SPACE_READS`(JSON 배열 `{space,name,mem,data}`). 코드는 `scripts/spaces.py` 한 곳에서 읽는다. `reads()` 는 `MARU_SPACE=me` 일 때만 값을 내고, 회사 칸·모르는 칸에서는 `MARU_SPACE_READS` 가 있어도 빈 목록이다(방어).
-- 주입(`session-context.sh`): 개인 칸은 회사 일지·기억 색인 줄 앞에 `[회사:이름]`. 전체 상한(`TOTAL_CAP`)은 그대로다. 일지는 개인이 먼저 2/3 안에서 채우고 회사가 남는 자리(최소 1/3)를 쓴다. 회사 색인은 `MEM_CAP` 의 1/3 까지. 회사 칸은 자기 MEM 만. 변경분 훅(`ctxdelta.py`)의 기준선·바뀐 기억은 자기 MEM 만 보고, 회사 기억은 턴 검색(`recall.py`)으로만 들어온다.
-- 회상(`recall.py`): 개인 칸은 회사 기억·일지를 후보에 넣는다(id `co:<슬러그>:…`, 설명 앞 `[회사:이름]`). 색인 캐시는 그 회사 `data/state/recall-cache.json` 에 따로 둔다. 대화 검색 스킬(`search.py`)은 개인 칸에서 회사 계정 폴더의 대화도 훑고 `[회사:이름]` 을 붙인다. 회사 칸은 자기 `CLAUDE_CONFIG_DIR` 만, 그 변수를 모르면 아무것도 읽지 않는다.
-- 기억 고르기(`mempick.py`): 후보는 위와 같은 규칙으로 만들어진 것뿐이다(회사 후보의 파일 열쇠는 `<슬러그>:<파일>`). 모델은 세션 환경 그대로(CLAUDE_CONFIG_DIR) 돌고 풀은 세션의 `data/state/pick` 이라 칸마다 따로다. 회사 칸인데 `CLAUDE_CONFIG_DIR` 가 없으면 모델을 부르지 않는다.
-- 쓰기: `apply_journal`(회고 적용 구역)은 개인 칸에서 쓴 줄의 태그가 한 회사의 `data/projects.txt` 에만 있고 개인에는 없으면 그 회사 `journal/` 에도 같은 블록으로 쓴다. 판정 못 하면(태그 없음, 개인에도 있음, 둘 이상 회사) 개인에만. `maru remember`(`inbox.py`)는 같은 규칙으로 그 회사 수신함(`data/state/inbox.txt`)에도 적고 `--undo` 도 같이 뺀다. 회사 칸의 회고·`dream.sh` 는 자기 MEM 만 쓴다.
-- 아침 요약(`brief_run.py`): 개인 칸은 회사 할 일·일지·프로젝트 결정을 `[회사:이름]` 으로 합친다. 회사 칸은 자기 것만.
-- 시험 `scripts/test-spaces.sh`: 개인 칸 카나리가 회사 칸의 주입·회상·고르기 후보·요약에 안 나오는지(방어 `MARU_SPACE_READS` 포함), 개인 칸에서 `[회사:…]` 표시, 회사 태그 줄의 회사 일지·수신함 복사.
-
 ## 시험
-- `scripts/test-spaces.sh`: 위 「칸 분리」.
 - `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
 - `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보는 넣지 않음, 검색 항목 표지, 훅 등록. `scripts/test-candidates.sh`: 후보 목록·이미 결정된 줄 빼기·승인·거절·처리 기록·회고 재추가 없음·「도움 안 됨」 감점.
 - `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).

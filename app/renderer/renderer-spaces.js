@@ -1,0 +1,277 @@
+'use strict';
+// @MX:NOTE 렌더러 칸(개인·회사) 화면: 띠의 칸 단추, 입력창 위 표지, 건물 메뉴, 회사 등록 창(①②③), 첫 만남 카드, 로그인 풀림 띠 (renderer-rail.js 다음, renderer-onboard.js 앞에 실린다)
+// @MX:SPEC docs/specs/app-shell.md
+  let spData = null; // { spaces, cur, root } (main 의 spaces:list)
+  let spCur = 'me'; // 지금 칸. 띠에는 이 칸의 작업 공간만 보인다
+  let spSwitching = 0; // 단추로 칸을 바꾼 시각. 그 뒤 2.5초는 활성 작업 공간이 다른 칸이어도 칸을 되돌리지 않는다
+  let spChecks = {}; // slug -> true|false|null (claude auth status)
+  let spLogin = null; // 로그인 전용 작업 공간을 연 회사 { slug, name, timer, at, sawWs, relogin }
+  let spMeetDone = false; let spMeetFocused = false; let spSwKey = ''; let spDev = '';
+  const spLastActive = {};
+  const spAllWs = () => wsList; // renderWs 가 지금 칸의 것만 거르기 전의 전체 목록
+  const spVisible = (list) => Lib.spaceRailList(list, spCur);
+  const spIcon = (kind, size) => {
+    const ns = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(ns, 'svg');
+    s.setAttribute('width', String(size)); s.setAttribute('height', String(size)); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('fill', 'none'); s.setAttribute('stroke', 'currentColor');
+    s.setAttribute('stroke-width', '2'); s.setAttribute('stroke-linecap', 'round'); s.setAttribute('stroke-linejoin', 'round'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('focusable', 'false');
+    const ds = kind === 'home' ? ['M3 11l9-8 9 8', 'M5 9.5V21h14V9.5', 'M10 21v-6h4v6'] : ['M9 7h.01M15 7h.01M9 11h.01M15 11h.01', 'M10 21v-4h4v4'];
+    if (kind !== 'home') { const r = document.createElementNS(ns, 'rect'); r.setAttribute('x', '5'); r.setAttribute('y', '3'); r.setAttribute('width', '14'); r.setAttribute('height', '18'); r.setAttribute('rx', '1.5'); s.append(r); }
+    for (const d of ds) { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); s.append(p); }
+    return s;
+  };
+  const spCompanies = () => (spData && spData.spaces && Array.isArray(spData.spaces.companies) ? spData.spaces.companies : []);
+  const spShown = () => (spData ? Lib.spaceCompanyShown(spData.spaces, spCur) : null);
+  const spNameOf = (space) => { const c = spCompanies().find((x) => 'company/' + x.slug === space); return c ? c.name : ''; };
+  async function spRefresh() {
+    let r = null; try { r = await window.maru.spacesList(); } catch (x) { r = null; }
+    if (r && r.spaces) { spData = r; if (spCur === 'me' && !spSwitching && Lib.validSpace(r.cur)) spCur = r.cur; }
+    return spData;
+  }
+  // 칸 단추 둘. 접힘(64px)은 아이콘 단추, 펼침은 이름이 붙은 두 조각
+  function spRenderSw() {
+    if (!spData) return;
+    const co = spShown(); const bd = Lib.spaceBadges(spAllWs(), spCur, spData.spaces);
+    const coBd = Object.keys(bd).filter((k) => k !== 'me' && k !== spCur).reduce((a, k) => (bd[k] === 'wait' || (bd[k] === 'unread' && a !== 'wait') ? bd[k] : a), '');
+    const exp = co && spExpiredNow().includes(co.slug);
+    const key = JSON.stringify([spCur, co && co.slug, co && co.name, bd.me, coBd, !!exp, lang]);
+    if (key === spSwKey) return;
+    spSwKey = key;
+    const sw = $('space-sw'); const hadFocus = sw.contains(document.activeElement) ? document.activeElement.dataset.sp : null;
+    sw.replaceChildren();
+    const mk = (id, icon, name, tip, on, badge) => {
+      const b = el('button', 'rail-btn space-btn' + (on ? ' on' : '')); b.type = 'button'; b.dataset.sp = id; b.setAttribute('aria-pressed', String(on));
+      b.append(spIcon(icon, 16)); b.append(el('span', 'sn', name));
+      let aria = tip; b.title = tip;
+      if (badge) { b.append(el('span', 'sb ' + (badge === 'wait' ? 'waiting' : 'unread'))); aria += ' · ' + T(badge === 'wait' ? 'sp.badge.wait' : 'sp.badge.unread'); }
+      b.setAttribute('aria-label', aria);
+      return b;
+    };
+    const me = mk('me', 'home', T('sp.personal'), T('sp.personal.tip'), spCur === 'me', bd.me);
+    me.addEventListener('click', () => spGo('me'));
+    sw.append(me);
+    if (co) {
+      const on = spCur === 'company/' + co.slug;
+      const b = mk('co', 'building', co.name, T('sp.co.tip', { name: co.name }), on, coBd);
+      b.setAttribute('aria-haspopup', 'menu');
+      if (exp) { const wn = el('span', 'sp-warn'); wn.setAttribute('role', 'img'); wn.setAttribute('aria-label', T('sp.badge.expired')); wn.textContent = '!'; b.append(wn); b.setAttribute('aria-label', b.getAttribute('aria-label') + ' · ' + T('sp.badge.expired')); }
+      b.addEventListener('click', () => { if (spCur === 'company/' + co.slug) spMenuOpen(b); else spGo('company/' + co.slug); });
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); spMenuOpen(b); });
+      b.addEventListener('keydown', (e) => { if (e.key === 'F10' && e.shiftKey) { e.preventDefault(); spMenuOpen(b); } });
+      sw.append(b);
+    } else {
+      const b = mk('add', 'building', T('sp.add'), T('sp.add.tip'), false, '');
+      b.addEventListener('click', () => { if (spCompanies().some((c) => c.state === 'pending')) spMenuOpen(b); else spRegOpen(); });
+      sw.append(b);
+    }
+    if (hadFocus) { const f = sw.querySelector('[data-sp="' + hadFocus + '"]'); if (f) f.focus(); }
+  }
+  const spExpiredNow = () => (spData ? Lib.spaceExpired(spData.spaces, spChecks) : []);
+  function spRenderNote() {
+    const n = $('space-note'); const name = spCur === 'me' ? '' : spNameOf(spCur);
+    n.hidden = !name; n.replaceChildren();
+    if (name) { n.append(spIcon('building', 12)); n.append(el('span', '', T('sp.note', { name }))); }
+  }
+  function spRenderExp() {
+    const slug = spCur === 'me' ? '' : spCur.slice(8); const bar = $('space-exp');
+    const on = !!slug && spExpiredNow().includes(slug) && !spLogin;
+    bar.hidden = !on;
+    if (on) { $('space-exp-t').textContent = T('sp.exp', { name: spNameOf(spCur) }); bar.style.left = Math.round($('rail').getBoundingClientRect().right + 16) + 'px'; }
+  }
+  // 칸을 바꾼다: 그 칸의 작업 공간 하나를 활성으로(없으면 회사 칸은 총괄 작업 공간을 만든다)
+  async function spEnter(space) {
+    const mine = () => spAllWs().filter((w) => Lib.spaceOfWs(w) === space && !w.loginFor);
+    let list = mine();
+    if (!list.length && space !== 'me') { try { await window.maru.spacesEnsureLead(space); } catch (x) { /* 무시 */ } await syncWs(); list = mine(); }
+    const want = list.find((w) => w.id === spLastActive[space]) || list.find((w) => !w.parentId) || list[0];
+    if (want && want.id !== activeId) { try { await window.maru.activateWorkspace(want.id); } catch (x) { /* 무시 */ } await syncWs(); }
+  }
+  async function spGo(space) {
+    if (!Lib.validSpace(space) || space === spCur || modalOpen()) return;
+    spCur = space; spSwitching = Date.now(); spMenuClose();
+    try { await window.maru.spacesSetLast(space); } catch (x) { /* 무시: 이번 실행에서는 그대로 */ }
+    renderWs(); spRenderAll();
+    await spEnter(space);
+    spSwitching = Date.now(); renderWs(); spRenderAll();
+  }
+  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); }
+  // syncWs 뒤에 부른다: 활성 작업 공간이 다른 칸이면(⌘숫자·알림으로 옮김) 칸을 따라간다
+  function spSync() {
+    if (!spData) return;
+    const a = wsList.find((w) => w.id === activeId);
+    if (a && !a.loginFor) {
+      const k = Lib.spaceOfWs(a);
+      if (k === spCur) spLastActive[k] = a.id;
+      else if (Date.now() - spSwitching > 2500) { spCur = k; window.maru.spacesSetLast(k).catch(() => {}); renderWs(); }
+    }
+    spRenderAll();
+  }
+  // ---- 건물 메뉴 ----
+  let spMenuEl = null;
+  function spMenuClose() { const m = $('space-menu'); if (m.hidden) return; m.hidden = true; if (spMenuEl) { spMenuEl.setAttribute('aria-expanded', 'false'); spMenuEl.focus(); } spMenuEl = null; }
+  function spMenuOpen(anchor) {
+    if (modalOpen()) return;
+    const m = $('space-menu'); m.replaceChildren();
+    const item = (label, role, fn, checked) => {
+      const b = el('button', 'mi', label); b.type = 'button'; b.setAttribute('role', role); b.tabIndex = -1;
+      if (role === 'menuitemradio') { b.setAttribute('aria-checked', String(!!checked)); b.classList.toggle('on', !!checked); }
+      b.addEventListener('click', () => { const a = spMenuEl; m.hidden = true; if (a) a.setAttribute('aria-expanded', 'false'); spMenuEl = null; fn(); });
+      return b;
+    };
+    const sep = () => { const s = el('div', 'sep'); s.setAttribute('role', 'separator'); return s; };
+    const act = spCompanies().filter((c) => c.state === 'active');
+    for (const c of act) m.append(item(c.name, 'menuitemradio', () => spGo('company/' + c.slug), spCur === 'company/' + c.slug));
+    if (act.length) m.append(sep());
+    m.append(item(T('sp.menu.add'), 'menuitem', () => spRegOpen()));
+    const shown = spShown();
+    if (shown) m.append(item(T('sp.menu.lists', { name: shown.name }), 'menuitem', () => { if (typeof window.openSpaceListsSettings === 'function') window.openSpaceListsSettings(); else openSettings(); }));
+    const pend = spCompanies().filter((c) => c.state === 'pending');
+    if (pend.length) { m.append(sep()); for (const c of pend) m.append(item(T('sp.menu.resume', { name: c.name }), 'menuitem', () => spLoginBegin(c.slug, c.name, false))); }
+    m.hidden = false; spMenuEl = anchor; anchor.setAttribute('aria-expanded', 'true');
+    const r = anchor.getBoundingClientRect(); const w = m.offsetWidth;
+    m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + 'px';
+    m.style.top = Math.min(r.bottom + 6, window.innerHeight - m.offsetHeight - 8) + 'px'; m.style.bottom = 'auto';
+    const first = m.querySelector('[aria-checked="true"]') || m.querySelector('[role^="menuitem"]'); if (first) first.focus();
+  }
+  // ---- 회사 등록 창 ①②③ ----
+  const spStepList = (n) => { const ol = $('spr-steps'); ol.replaceChildren(); ['sp.step1', 'sp.step2', 'sp.step3'].forEach((k, i) => { const li = el('li', i + 1 === n ? 'current' : i + 1 < n ? 'done' : '', (i + 1) + ' ' + T(k)); ol.append(li); }); };
+  function spRegBtns(list) { const b = $('spr-btns'); b.replaceChildren(); for (const x of list) { const e = el('button', 'btn' + (x.primary ? ' primary' : x.ghost ? ' ghost' : ''), x.label); e.type = 'button'; e.id = x.id; e.addEventListener('click', x.fn); b.append(e); } }
+  function spRegOpen(prefill) {
+    if (modalOpen()) return;
+    spMenuClose();
+    spStepList(1); $('spr-err').textContent = ''; $('spr-hint').textContent = '';
+    const body = $('spr-body'); body.replaceChildren();
+    const f1 = el('label', 'field'); f1.append(el('span', 'lbl', T('sp.reg.name')));
+    const inp = el('input', 'co-in'); inp.id = 'spr-name'; inp.type = 'text'; inp.maxLength = 60; inp.autocomplete = 'off'; inp.spellcheck = false; inp.placeholder = T('sp.reg.name.ph'); inp.value = prefill || '';
+    f1.append(inp); body.append(f1);
+    body.append(el('div', 'hint', T('sp.reg.hint')));
+    const f2 = el('div', 'field'); f2.append(el('span', 'lbl', T('sp.reg.slug')));
+    const slugIn = el('input', 'co-in co-slug'); slugIn.id = 'spr-slug'; slugIn.type = 'text'; slugIn.maxLength = 32; slugIn.autocomplete = 'off'; slugIn.spellcheck = false;
+    const pathEl = el('div', 'co-path'); pathEl.id = 'spr-path';
+    f2.append(slugIn, pathEl); body.append(f2);
+    const root = spData && spData.root ? String(spData.root) : '~/maru-company';
+    const shortRoot = root.replace(/^\/(Users|home)\/[^/]+/, '~');
+    const paint = () => { const s = Lib.suggestCompanySlug(inp.value); slugIn.hidden = !!s && !slugIn.dataset.edit; if (s && !slugIn.dataset.edit) slugIn.value = s; pathEl.textContent = shortRoot + '/' + (slugIn.value || Lib.suggestCompanySlug(inp.value) || '…'); };
+    inp.addEventListener('input', () => { $('spr-err').textContent = ''; slugIn.dataset.edit = ''; if (!Lib.suggestCompanySlug(inp.value)) { slugIn.hidden = false; slugIn.dataset.edit = '1'; } paint(); });
+    slugIn.addEventListener('input', () => { $('spr-err').textContent = ''; slugIn.dataset.edit = '1'; paint(); });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); spRegNext(); } });
+    paint();
+    spRegBtns([{ id: 'spr-cancel', label: T('common.cancel'), ghost: true, fn: () => closeModal($('dlg-spaces')) }, { id: 'spr-next', label: T('sp.reg.next'), primary: true, fn: spRegNext }]);
+    openModal($('dlg-spaces'), inp, {});
+  }
+  let spRegBusy = false;
+  async function spRegNext() {
+    if (spRegBusy) return;
+    const name = $('spr-name').value.trim(); const sl = $('spr-slug');
+    const slugIn = sl.hidden || !sl.value ? '' : sl.value.trim();
+    const chk = Lib.spaceRegisterCheck(name, spData && spData.spaces, slugIn);
+    if (!chk.ok) { $('spr-err').textContent = T('sp.err.' + chk.reason); return; }
+    spRegBusy = true; $('spr-next').disabled = true;
+    let r = null; try { r = await window.maru.spacesRegister(name, chk.slug); } catch (x) { r = null; }
+    spRegBusy = false;
+    if (!r || !r.ok) { $('spr-next').disabled = false; $('spr-err').textContent = T('sp.err.' + (r && ['exists', 'bad-slug', 'full'].includes(r.reason) ? r.reason : 'fail')); return; }
+    await spRefresh(); spSwKey = '';
+    closeModal($('dlg-spaces'));
+    spLoginBegin(chk.slug, name, false);
+  }
+  // ② 로그인: 로그인 전용 작업 공간을 열고, 터미널에서 /login 을 마치면 auth status 로 확인해 ③ 으로 넘어간다(자동 재시도 없음)
+  async function spLoginBegin(slug, name, relogin) {
+    if (spLogin) return;
+    let r = null; try { r = await window.maru.spacesLoginStart(slug); } catch (x) { r = null; }
+    if (!r || !r.ok) { spRegDone(false, slug, name); return; }
+    spLogin = { slug, name, timer: null, at: Date.now(), sawWs: false, relogin: relogin === true, busy: false };
+    await syncWs();
+    $('space-login').hidden = false; $('spl-t').textContent = T('sp.login.busy');
+    $('spl-cancel').textContent = relogin ? T('common.cancel') : T('sp.login.cancel');
+    spLogin.timer = setInterval(spLoginTick, 3000);
+    spRenderAll();
+  }
+  async function spLoginTick() {
+    const L0 = spLogin; if (!L0 || L0.busy) return;
+    const here = wsList.some((w) => w.loginFor === L0.slug);
+    if (here) L0.sawWs = true;
+    if (L0.sawWs && !here) { spLoginEnd(false); return; } // 로그인 작업 공간을 닫았다
+    if (Date.now() - L0.at > 10 * 60 * 1000) { spLoginEnd(false); return; }
+    L0.busy = true;
+    let r = null; try { r = await window.maru.spacesCheckLogin(L0.slug); } catch (x) { r = null; }
+    L0.busy = false;
+    if (spLogin === L0 && r && r.ok && r.loggedIn === true) spLoginEnd(true);
+  }
+  async function spLoginEnd(ok) {
+    const L0 = spLogin; if (!L0) return;
+    clearInterval(L0.timer); spLogin = null; $('space-login').hidden = true;
+    try { await window.maru.spacesLoginEnd(L0.slug); } catch (x) { /* 무시 */ }
+    await spRefresh(); spSwKey = ''; delete spChecks[L0.slug];
+    await syncWs();
+    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); return; }
+    spRegDone(ok, L0.slug, L0.name); spRenderAll();
+  }
+  async function spLoginCancel() {
+    const L0 = spLogin; if (!L0) return;
+    clearInterval(L0.timer); spLogin = null; $('space-login').hidden = true;
+    try { await window.maru.spacesLoginEnd(L0.slug); } catch (x) { /* 무시 */ }
+    if (!L0.relogin) { try { await window.maru.spacesCancel(L0.slug); } catch (x) { /* 무시 */ } }
+    await spRefresh(); spSwKey = ''; await syncWs(); spRenderAll();
+  }
+  // ③ 성공·실패
+  function spRegDone(ok, slug, name) {
+    if (modalOpen()) return;
+    spStepList(3); $('spr-err').textContent = '';
+    const body = $('spr-body'); body.replaceChildren();
+    const row = el('div', 'sp-res ' + (ok ? 'ok' : 'bad'));
+    const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); mark.setAttribute('width', '22'); mark.setAttribute('height', '22'); mark.setAttribute('viewBox', '0 0 24 24'); mark.setAttribute('fill', 'none'); mark.setAttribute('stroke', 'currentColor'); mark.setAttribute('stroke-width', '2.4'); mark.setAttribute('stroke-linecap', 'round'); mark.setAttribute('stroke-linejoin', 'round'); mark.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ok ? 'M5 12.5l4.5 4.5L19 7' : 'M6 6l12 12M18 6L6 18'); mark.append(p);
+    row.append(mark, el('span', 'sp-res-t', T(ok ? 'sp.done.title' : 'sp.fail.title', { name })));
+    body.append(row);
+    $('spr-hint').textContent = ok ? '' : T('sp.fail.hint');
+    if (ok) spRegBtns([{ id: 'spr-close', label: T('sp.done.close'), ghost: true, fn: () => closeModal($('dlg-spaces')) }, { id: 'spr-open', label: T('sp.done.open'), primary: true, fn: () => { closeModal($('dlg-spaces')); spGo('company/' + slug); } }]);
+    else spRegBtns([{ id: 'spr-later', label: T('sp.fail.later'), ghost: true, fn: () => closeModal($('dlg-spaces')) }, { id: 'spr-retry', label: T('sp.fail.retry'), primary: true, fn: () => { closeModal($('dlg-spaces')); spLoginBegin(slug, name, false); } }]);
+    openModal($('dlg-spaces'), $(ok ? 'spr-open' : 'spr-retry'), {});
+  }
+  // ---- 첫 만남 카드 ----
+  function spMeetPaint() {
+    const c = $('space-meet'); if (!spData) return;
+    const show = !spMeetDone && (spDev === 'spacesmeet' || Lib.spaceMeetShow({ spaces: spData.spaces, setupNeeded: !!su.open, setupUnfinished: suUnfinished, hasProfile: !!profile })) && !modalOpen();
+    if (c.hidden === !show) { return; }
+    c.hidden = !show;
+    if (show && !spMeetFocused) { spMeetFocused = true; $('sm-skip').focus(); }
+  }
+  async function spMeetAnswer(yes) {
+    spMeetDone = true; $('space-meet').hidden = true;
+    try { await window.maru.spacesAsked(); } catch (x) { /* 무시 */ }
+    await spRefresh(); focusTerm();
+    if (yes) spRegOpen();
+  }
+  // ---- 로그인 풀림 확인(회사 칸 진입 때와 주기적으로) ----
+  async function spCheckAll() {
+    if (!spData || spLogin) return;
+    for (const c of spCompanies()) {
+      if (c.state !== 'active') continue;
+      let r = null; try { r = await window.maru.spacesCheckLogin(c.slug); } catch (x) { r = null; }
+      if (r && r.ok && typeof r.loggedIn === 'boolean') spChecks[c.slug] = r.loggedIn;
+    }
+    spRenderAll();
+  }
+  async function spInit(init) {
+    spDev = init && typeof init.uiOpen === 'string' && /^spaces/.test(init.uiOpen) ? init.uiOpen : '';
+    await spRefresh();
+    if (!spData) return;
+    spSwitching = Date.now();
+    $('space-menu').addEventListener('keydown', (e) => {
+      const items = [...$('space-menu').querySelectorAll('[role^="menuitem"]')]; const i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); spMenuClose(); } else if (e.key === 'Tab') { e.preventDefault(); spMenuClose(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+      else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); } else if (e.key === 'End') { e.preventDefault(); items[items.length - 1].focus(); }
+    });
+    document.addEventListener('mousedown', (e) => { if (!$('space-menu').hidden && !$('space-menu').contains(e.target) && !(e.target.closest && e.target.closest('.space-btn'))) { $('space-menu').hidden = true; if (spMenuEl) spMenuEl.setAttribute('aria-expanded', 'false'); spMenuEl = null; } });
+    $('spl-cancel').addEventListener('click', spLoginCancel);
+    $('space-exp-btn').addEventListener('click', () => { const s = spCur.slice(8); if (s) spLoginBegin(s, spNameOf(spCur), true); });
+    $('sm-skip').addEventListener('click', () => spMeetAnswer(false));
+    $('sm-yes').addEventListener('click', () => spMeetAnswer(true));
+    $('space-meet').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); spMeetAnswer(false); } });
+    window.addEventListener('resize', spRenderExp);
+    spRenderAll();
+    await syncWs(); await spEnter(spCur); spSwitching = Date.now() - 2000;
+    spCheckAll(); setInterval(spCheckAll, 60000);
+    if (spDev === 'spacesmenu') setTimeout(() => { const b = $('space-sw').querySelector('[data-sp="co"]'); if (b) spMenuOpen(b); }, 700);
+    if (spDev === 'spacesreg') setTimeout(() => spRegOpen('Posicube'), 500);
+  }

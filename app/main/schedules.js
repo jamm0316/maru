@@ -27,7 +27,14 @@ const FEEDBACK_MAX = 500;
 // ---- 파일 위치 ----
 const dataDir = () => path.join(ROOT, 'data');
 const storeFile = () => path.join(dataDir(), 'schedules.json');
-const runsDir = (id) => path.join(dataDir(), 'schedule-runs', id); // id 는 L.SCHED_ID_RE 를 통과한 값만 넣는다
+// 실행 기록 폴더: 회사 칸 예약은 그 회사 data 에 쓰이므로(실행기의 MARU_DATA) 거기서 읽는다. 회사를 못 찾으면 개인 쪽(빈 폴더)
+const idSpace = new Map(); // id -> 칸(entries() 가 갱신)
+function runsBase(id) {
+  const sp = idSpace.get(id);
+  if (sp && sp !== 'me') { try { const r = require('./spaces').envForSpace(sp); if (r.ok && r.env.MARU_DATA) return r.env.MARU_DATA; } catch { /* 개인 쪽으로 */ } }
+  return dataDir();
+}
+const runsDir = (id) => path.join(runsBase(id), 'schedule-runs', id); // id 는 L.SCHED_ID_RE 를 통과한 값만 넣는다
 const reqDir = () => path.join(dataDir(), 'state', 'app', 'schedule-requests');
 const approvedFile = () => path.join(app.getPath('userData'), 'schedule-approved.json'); // 승인 해시: 저장소 밖
 const stateFile = () => path.join(app.getPath('userData'), 'schedule-state.json'); // 타이머 커서와 읽은 시각
@@ -59,7 +66,11 @@ function state() {
   return appState;
 }
 const saveState = () => L.writeJsonAtomic(stateFile(), state(), 'schedule-state');
-const entries = (store) => (store.ok ? L.schedEntries(store.schedules, loadHashes()) : []);
+const entries = (store) => {
+  const list = store.ok ? L.schedEntries(store.schedules, loadHashes()) : [];
+  for (const e of list) idSpace.set(e.id, L.schedSpaceOf(e.raw));
+  return list;
+};
 const entryOf = (id) => (typeof id === 'string' && L.SCHED_ID_RE.test(id) ? entries(loadStore()).find((e) => e.id === id) || null : null);
 
 // ---- 실행 기록 읽기(폴더 수정 시각이 같으면 앞에서 읽은 것) ----
@@ -115,15 +126,16 @@ function resignReports(w) {
 }
 function flushReports() {
   if (!pendReports.length || !channelOn()) return;
-  const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (id) => ST.wsOf(id), keyOk);
-  if (!w) return; // 마루가 뜨면 다음 타이머(1분)에 보낸다
   const left = [];
-  for (const r of pendReports) if (!writeReport(w, r)) left.push(r);
+  for (const r of pendReports) { // 보고는 그 예약이 도는 칸의 마루로 간다(회사 칸 결과가 개인 채팅에 나오지 않는다)
+    const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (id) => ST.wsOf(id), keyOk, r.space);
+    if (!w || !writeReport(w, r)) left.push(r); // 그 칸의 마루가 뜨면 다음 타이머(1분)에 보낸다
+  }
   pendReports = left;
 }
 function chatReport(id, def, text) {
   if (!text || !channelOn()) return;
-  pendReports = L.schedReportQueue(pendReports, { id, title: (def && def.title) || id, text });
+  pendReports = L.schedReportQueue(pendReports, { id, title: (def && def.title) || id, text, space: L.schedSpaceOf(def) });
   flushReports();
 }
 // 실행 하나의 보고: 이 실행이 남긴 가장 새 기록을 글로 옮긴다
@@ -174,14 +186,17 @@ async function startJob(next) {
     const store = loadStore();
     const e = entries(store).find((x) => x.id === id);
     if (S.quitting || store.paused || !e || !e.ready || !e.raw.enabled) { fail(null); return; }
-    def = { title: e.def.title, kind: e.def.kind };
+    const sp = e.def.kind === 'brief' ? L.schedSpaceOf(e.def) : 'me'; // 공고 수집은 늘 me
+    def = { title: e.def.title, kind: e.def.kind, space: sp };
+    const spEnv = require('./spaces').envForSpace(sp); // 회사 칸인데 회사를 못 찾으면 개인 계정으로 돌리지 않는다
+    if (!spEnv.ok) { fail('blocked', ['space ' + spEnv.reason]); return; }
     const py = ST.pythonBin();
     // 종류가 실행기를 고른다: 공고 수집은 schedule_run.py, 아침 요약은 brief_run.py(로컬 파일만 읽는다, docs/specs/brief.md)
     const script = path.join(ROOT, 'scripts', e.def.kind === 'brief' ? 'brief_run.py' : 'schedule_run.py');
     if (!py || !SYS.isFileSafe(script)) { fail('blocked', [py ? 'runner not found' : 'python3 not found']); return; }
     const before = runNames(id);
     // MARU_SCHEDULE_DEF: 승인 해시를 확인한 바로 그 항목. 실행기가 파일을 다시 읽는 사이에 바뀐 내용이 돌지 않는다
-    const env = { ...SYS.childEnv(true), MARU_DATA: dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
+    const env = { ...SYS.childEnv(true, spEnv.env), MARU_DATA: spEnv.env.MARU_DATA || dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
     if (claude) env.MARU_CLAUDE_BIN = claude;
     let timedOut = false;
     const finish = (code) => {

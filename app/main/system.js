@@ -377,7 +377,7 @@ function ensureCalMonth(ym) {
     c.busy = false; c.at = Date.now();
     c.perm = !!r.perm;
     if (r.perm) c.events = {}; // 권한이 없으면 옛 일정을 계속 보여 주지 않는다
-    if (r.err) c.state = 'fail'; else { c.state = 'ok'; c.events = L.parseCalendarMonth(r.stdout, p.year, p.month); }
+    if (r.err) c.state = 'fail'; else { c.state = 'ok'; c.events = L.parseCalendarMonth(r.stdout, p.year, p.month); require('./spaces').noteLists('calendar', Object.values(c.events).flat().flatMap((x) => x.cals || [])); }
   }).catch(() => { c.busy = false; c.at = Date.now(); if (c.state === 'pending') c.state = 'fail'; });
 }
 // -> { state, events } (아직 읽지 않았으면 pending 이고 읽기를 시작한다)
@@ -416,6 +416,7 @@ function ensureCalDay(day) {
     const evs = r.err ? null : L.parseCalendarDay(r.stdout, y, m, d); // null = 읽기 실패(상한 초과·형식 오류), []는 일정 없음
     if (!evs) { fail(); return; }
     c.busy = false; c.at = Date.now(); c.state = 'ok'; c.events = evs; c.fails = 0; c.okAt = c.at;
+    require('./spaces').noteLists('calendar', evs.flatMap((x) => [x, ...(x.more || [])].map((b) => b.cal)));
   }).catch(() => { if (calDays.get(day) === c) fail(); });
 }
 // -> { state, events } (아직 읽지 않았으면 pending 이고 읽기를 시작한다)
@@ -437,6 +438,7 @@ function readCalendar() {
     if (!S.profile || !S.profile.calendar) S.cal = { pending: false, ok: false, events: [] }; // 읽는 동안 꺼졌으면 버림
     else if (r.perm) calDropAll(); // 권한이 없으면 메모리의 옛 일정도 모두 버린다
     else S.cal = r.err ? { pending: false, ok: false, events: [] } : { pending: false, ok: true, events: L.parseCalendarOutput(r.stdout) };
+    if (S.cal.ok) require('./spaces').noteLists('calendar', S.cal.events.flatMap((x) => x.cals || [])); // 설정 화면의 목록 선택지
   }).then(readReminders).finally(() => { if (calRun === mine) calRun = null; }); // 미리 알림은 일정 뒤에 읽는다(처음 권한 창이 겹치지 않게)
   return mine;
 }
@@ -462,6 +464,7 @@ function readReminders() {
     const st = L.calHelperExit(r.code);
     remHelperOk = st === 'ok';
     S.rem = st === 'ok' ? { state: 'ok', items: L.parseReminders(r.stdout) } : { state: st, items: [] }; // 권한이 없거나 실패면 옛 목록을 버린다
+    require('./spaces').noteLists('reminders', S.rem.items.map((x) => x.list));
   };
   let p;
   if (remHelperOk) p = run();

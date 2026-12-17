@@ -109,12 +109,19 @@
       row.append(b); box.append(row); return;
     }
     if (st !== 'ok') { box.append(el('div', 'empty', T('inbox.rem.fail'))); return; }
+    if (!items.length && rm && rm.needLists) { // 회사 칸에 정한 목록이 없으면 읽지 않는다
+      const row = el('div', 'empty', T('splists.need') + ' ');
+      const b = el('button', 'btn ghost', T('splists.title')); b.type = 'button';
+      b.addEventListener('click', () => { if (typeof window.openSpaceListsSettings === 'function') window.openSpaceListsSettings(); });
+      row.append(b); box.append(row); return;
+    }
     if (!items.length) { box.append(el('div', 'empty', T('inbox.rem.empty'))); return; }
     for (const r of items.slice(0, REM_SHOW)) {
       const row = el('div', 'brief rem' + (r.when === 'overdue' ? ' overdue' : ''));
       const at = el('span', 'at', (r.when === 'overdue' ? T('inbox.rem.overdue') + ' · ' : '') + remWhenText(r) + (r.time ? ' ' + r.time : ''));
       at.title = r.date + (r.time ? ' ' + r.time : '') + (r.list ? ' · ' + r.list : '');
       row.append(at, el('span', '', r.title));
+      if (typeof r.src === 'string' && r.src) row.append(el('span', 'cal-src', r.src)); // 회사 목록 출처
       box.append(row);
     }
     if (items.length > REM_SHOW) box.append(el('div', 'hint', T('inbox.rem.more', { n: items.length - REM_SHOW })));

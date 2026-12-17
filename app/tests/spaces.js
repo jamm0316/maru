@@ -113,3 +113,135 @@ t('main 연결: 칸 env 가 pty·자식에 들어가고 개인 data 를 쓰지 �
   assert.ok(/space: parent\.space/.test(srcText('main/children.js')));
   assert.ok(!/usage\.json/.test(srcText('main/spaces.js')));
 });
+
+// ---- 칸 화면(띠·첫 만남 카드·표지) 판정 ----
+t('띠에 보일 작업 공간: 지금 칸만, 로그인 전용은 어느 칸에서도', () => {
+  const l = [{ id: 'a' }, { id: 'b', space: 'company/acme' }, { id: 'c', space: 'company/acme', loginFor: 'acme' }, { id: 'd', space: 'bad' }];
+  assert.deepStrictEqual(L.spaceRailList(l, 'me').map((w) => w.id), ['a', 'c', 'd']);
+  assert.deepStrictEqual(L.spaceRailList(l, 'company/acme').map((w) => w.id), ['b', 'c']);
+  assert.deepStrictEqual(L.spaceRailList(null, 'me'), []);
+});
+t('칸 단추 표지: 숨은 칸의 답 대기가 안 읽음보다 앞선다', () => {
+  const l = [{ id: 'a', unread: true }, { id: 'b', space: 'company/acme', unread: true }, { id: 'c', space: 'company/acme', ux: 'waiting' }, { id: 'd', space: 'company/zeta', unread: true }, { id: 'e', space: 'company/zeta', done: true, ux: 'waiting' }];
+  assert.deepStrictEqual(L.spaceBadges(l, 'me', SP), { me: '', 'company/acme': 'wait', 'company/beta': '', 'company/old': '', 'company/zeta': 'unread' });
+  assert.strictEqual(L.spaceBadges(l, 'company/acme', SP).me, 'unread');
+  assert.strictEqual(L.spaceBadges(l, 'company/acme', SP)['company/acme'], '');
+});
+t('건물 단추의 회사: 지금 > 마지막 > 첫 active', () => {
+  assert.strictEqual(L.spaceCompanyShown(SP, 'company/zeta').slug, 'zeta');
+  assert.strictEqual(L.spaceCompanyShown(SP, 'me').slug, 'acme');
+  assert.strictEqual(L.spaceCompanyShown(L.parseSpaces(mk([{ slug: 'b', name: 'B', state: 'pending', created: '2026-12-01T00:00:00Z' }])), 'me'), null);
+});
+t('첫 만남 카드: 설정이 끝난 뒤 한 번만(물었으면·회사가 있으면 안 보임)', () => {
+  const sp = (asked, cs) => ({ asked, companies: cs || [] });
+  const ok = { setupNeeded: false, setupUnfinished: false, hasProfile: true };
+  assert.ok(L.spaceMeetShow({ spaces: sp(false), ...ok }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(true), ...ok }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false, [{ slug: 'a' }]), ...ok }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false), ...ok, setupNeeded: true }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false), ...ok, setupUnfinished: true }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false), ...ok, hasProfile: false }));
+  assert.ok(!L.spaceMeetShow({ spaces: null, ...ok }));
+});
+t('로그인 풀림: active 회사 중 확인 결과가 false 인 것만', () => {
+  assert.deepStrictEqual(L.spaceExpired(SP, { acme: false, beta: false, zeta: true }), ['acme']);
+  assert.deepStrictEqual(L.spaceExpired(SP, { acme: null }), []);
+});
+t('회사 등록 입력 검사: 빈 이름·중복·모양', () => {
+  assert.strictEqual(L.spaceRegisterCheck('  ', SP).reason, 'empty');
+  assert.strictEqual(L.spaceRegisterCheck('Acme', SP).reason, 'exists');
+  assert.strictEqual(L.spaceRegisterCheck('acme', SP).reason, 'exists');
+  assert.strictEqual(L.spaceRegisterCheck('Other Co', SP, 'acme').reason, 'exists');
+  assert.strictEqual(L.spaceRegisterCheck('주식회사 마루', SP).reason, 'bad-slug');
+  assert.deepStrictEqual(L.spaceRegisterCheck('주식회사 마루', SP, 'maru-co'), { ok: true, slug: 'maru-co', reason: '' });
+  assert.strictEqual(L.spaceRegisterCheck('Posicube', SP).slug, 'posicube');
+});
+t('로그인 전용 작업 공간만 pending 회사를 쓴다', () => {
+  const a = { space: 'company/beta', spaces: SP, root: ROOT, maruHomeReal: MARU };
+  assert.strictEqual(L.spaceEnv(a).ok, false);
+  assert.strictEqual(L.spaceEnv({ ...a, loginOnly: true }).ok, true);
+  assert.strictEqual(L.spaceEnv({ ...a, space: 'company/old', loginOnly: true }).ok, false);
+});
+t('칸 화면 연결: 새 작업 공간은 지금 칸, 로그인 작업 공간은 저장하지 않는다, 띠는 칸으로 거른다', () => {
+  const w = srcText('main/workspaces.js'); const sp = srcText('main/spaces.js'); const rn = srcText('renderer/renderer-side.js'); const pre = srcText('preload.js');
+  assert.ok(/SPACES\.curSpace\(\)/.test(w) && /loginOnly: !!w\.loginFor/.test(w) && /\|\| !!w\.loginFor,/.test(w));
+  assert.ok(/spaces:asked/.test(sp) && /spaces:login-start/.test(sp) && /spaces:ensure-lead/.test(sp));
+  for (const n of ['spacesAsked', 'spacesLoginStart', 'spacesLoginEnd', 'spacesEnsureLead']) assert.ok(pre.includes(n + ':'), n);
+  assert.ok(/const wsList = spVisible\(spAllWs\(\)\)/.test(rn));
+});
+t('칸 화면 색: .space-* 만의 규칙에는 --or/--accent 를 쓰지 않고, 모두 :root 변수', () => {
+  const css = srcText('renderer/style.css');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }));
+  const mine = rules.filter((r) => r.sel.split(',').every((s) => /^(\.rail(\.open|:not\(\.open\))? )?\.space-/.test(s.trim()) && !/\.sb\b/.test(s)) || /^\.space-(sw|note|menu)\b/.test(r.sel));
+  assert.ok(mine.length >= 8);
+  for (const r of mine) { assert.ok(!/--or\b|--or2|--accent/.test(r.body), r.sel); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(r.body), r.sel); }
+  assert.ok(!/--attn/.test(css));
+});
+t('칸 화면 파일 목록: index.html 에 renderer-spaces.js 가 rail 다음 onboard 앞', () => {
+  const html = srcText('renderer/index.html');
+  assert.ok(html.indexOf('src="renderer-spaces.js"') > html.indexOf('src="renderer-rail.js"') && html.indexOf('src="renderer-spaces.js"') < html.indexOf('src="renderer-onboard.js"'));
+});
+t('칸별 목록: 정규화는 모르는 값·없는 회사·개인을 버리고 기본은 개인', () => {
+  const n = L.normalizeSpaceLists({ calendar: { 'Work': 'company/acme', 'Home': 'me', 'X': 'company/ghost', 'Bad': 'company/BAD', '__proto__': 'company/acme', '': 'company/acme', 'N': 5 }, reminders: { 'R': 'company/acme' }, extra: 1 }, ['acme']);
+  assert.deepStrictEqual(n, { calendar: { Work: 'company/acme' }, reminders: { R: 'company/acme' } });
+  assert.deepStrictEqual(L.normalizeSpaceLists(null, ['acme']), { calendar: {}, reminders: {} });
+  assert.deepStrictEqual(L.normalizeSpaceLists({ calendar: [1] }, ['acme']), { calendar: {}, reminders: {} });
+  const sp = L.parseSpaces(JSON.stringify({ v: 1, asked: true, last: 'me', companies: [{ slug: 'acme', name: 'Acme', state: 'active' }], lists: { calendar: { Work: 'company/acme', Z: 'company/zzz' } } }));
+  assert.deepStrictEqual(sp.lists, { calendar: { Work: 'company/acme' }, reminders: {} });
+  assert.strictEqual(L.parseSpaces(mk([{ slug: 'a', name: 'A', state: 'active' }])).lists, undefined);
+  assert.deepStrictEqual(L.parseSpaces(L.spacesJson(sp)), sp);
+  assert.strictEqual(L.spaceListOwner(sp.lists, 'calendar', 'Work'), 'company/acme');
+  assert.strictEqual(L.spaceListOwner(sp.lists, 'calendar', 'Other'), 'me');
+  assert.strictEqual(L.spaceListOwner(sp.lists, 'calendar', 'constructor'), 'me');
+});
+t('칸별 목록: 개인 칸은 전부(회사 목록엔 출처), 회사 칸은 정한 목록만, 없으면 읽지 않음', () => {
+  const lists = { calendar: { Work: 'company/acme' }, reminders: {} };
+  const labels = { 'company/acme': 'Acme' };
+  const evs = [{ title: 'a', cals: ['Home'] }, { title: 'b', cals: ['Work'] }, { title: 'c' }];
+  const me = L.spaceListFilter({ items: evs, kind: 'calendar', names: (e) => e.cals || [], space: 'me', lists, labels });
+  assert.strictEqual(me.items.length, 3); assert.strictEqual(me.items[1].src, 'Acme'); assert.strictEqual(me.items[0].src, undefined); assert.strictEqual(me.needLists, false);
+  const co = L.spaceListFilter({ items: evs, kind: 'calendar', names: (e) => e.cals || [], space: 'company/acme', lists, labels });
+  assert.deepStrictEqual(co.items.map((e) => e.title), ['b']); assert.strictEqual(co.needLists, false);
+  const none = L.spaceListFilter({ items: evs, kind: 'calendar', names: (e) => e.cals || [], space: 'company/acme', lists: null, labels });
+  assert.deepStrictEqual(none.items, []); assert.strictEqual(none.needLists, true);
+  const rem = L.spaceListFilter({ items: [{ list: 'Work' }, { list: 'Home' }], kind: 'reminders', names: (r) => [r.list], space: 'company/acme', lists, labels });
+  assert.deepStrictEqual(rem.items, []); assert.strictEqual(rem.needLists, false);
+  const day = [{ title: 't', time: '09:00', allDay: false, endDay: '', endTime: '10:00', cal: 'Home', loc: 'L', notes: 'secret', more: [{ endDay: '', endTime: '10:00', cal: 'Work', loc: '', notes: 'ok' }] }];
+  const cd = L.spaceDayFilter({ events: day, space: 'company/acme', lists, labels });
+  assert.strictEqual(cd.length, 1); assert.strictEqual(cd[0].cal, 'Work'); assert.strictEqual(cd[0].notes, 'ok'); assert.strictEqual(cd[0].more, undefined);
+  assert.ok(!JSON.stringify(cd).includes('secret'));
+  assert.strictEqual(L.spaceDayFilter({ events: day, space: 'me', lists, labels })[0].src, 'Acme');
+});
+t('칸별 목록: 회사 몫 사본에는 그 회사 목록만', () => {
+  const lists = { calendar: { Work: 'company/acme', Other: 'company/beta' }, reminders: { R: 'company/acme' } };
+  assert.deepStrictEqual(L.companyListsJson(lists, 'company/acme'), { v: 1, space: 'company/acme', calendar: ['Work'], reminders: ['R'] });
+  assert.ok(!JSON.stringify(L.companyListsJson(lists, 'company/beta')).includes('Work'));
+  assert.strictEqual(L.spaceListsEmpty(lists, 'company/zzz'), true);
+});
+t('캘린더 파서: 5번째 칸은 캘린더 이름(cals), 같은 일정이 여러 캘린더에 있으면 모은다', () => {
+  const US = '\x1f'; const RS = '\x1e'; const now = new Date(2026, 10, 30, 9, 0);
+  const out = ['2026-11-30', '14:00', '0', '회의', 'Home'].join(US) + RS + ['2026-11-30', '14:00', '0', '회의', 'Work'].join(US) + RS + ['2026-11-30', '15:00', '0', '옛 형식'].join(US) + RS;
+  const r = L.parseCalendarOutput(out, now);
+  assert.deepStrictEqual(r.map((e) => e.cals), [['Home', 'Work'], undefined]);
+  const m = L.parseCalendarMonth(out, 2026, 11);
+  assert.deepStrictEqual(m['2026-11-30'].map((e) => e.cals), [['Home', 'Work'], undefined]);
+});
+t('예약 space: 아침 요약만 회사 칸을 가질 수 있고 me 는 키를 두지 않는다', () => {
+  const base = { id: 'b1', title: 't', kind: 'brief', days: 'weekdays', times: ['08:30'], inputs: ['todos'] };
+  assert.strictEqual(L.schedNormalize({ ...base, space: 'company/acme' }, false).def.space, 'company/acme');
+  assert.strictEqual('space' in L.schedNormalize({ ...base, space: 'me' }, false).def, false);
+  assert.strictEqual(L.schedNormalize({ ...base, space: 'company/BAD' }, false).ok, false);
+  assert.strictEqual(L.schedNormalize({ id: 'j', title: 't', kind: 'jobs', days: 'daily', times: ['08:00'], criteria: 'c', sources: [], links: [], space: 'company/acme' }, false).ok, false);
+  assert.strictEqual(L.schedSpaceOf({ space: 'company/acme' }), 'company/acme'); assert.strictEqual(L.schedSpaceOf({}), 'me'); assert.strictEqual(L.schedSpaceOf({ space: 'x' }), 'me');
+  const mkw = (id, space) => ({ id, space, parentId: null, reqKey: 'k' });
+  const order = [mkw('m1', 'me'), mkw('c1', 'company/acme')];
+  assert.strictEqual(L.schedReportTarget(order[0], order, (i) => order.find((w) => w.id === i), () => true, 'company/acme').id, 'c1');
+  assert.strictEqual(L.schedReportTarget(order[1], order, (i) => order.find((w) => w.id === i), () => true).id, 'm1');
+  assert.strictEqual(L.schedReportTarget(order[0], [order[0]], () => null, () => true, 'company/acme'), null);
+});
+t('main 연결: 예약이 칸 env 로 돌고 목록 거르기가 위젯 길에 걸려 있다', () => {
+  assert.ok(/childEnv\(true, spEnv\.env\)/.test(srcText('main/schedules.js')));
+  assert.ok(/keyOk, r\.space\)/.test(srcText('main/schedules.js')));
+  assert.ok(/filterEvents/.test(srcText('main/state.js')) && /filterReminders/.test(srcText('main/inbox-setup.js')) && /filterMonth/.test(srcText('main/inbox-setup.js')) && /filterDay/.test(srcText('main/inbox-setup.js')));
+  assert.ok(/openSpaceListsSettings/.test(srcText('renderer/renderer.js')));
+});

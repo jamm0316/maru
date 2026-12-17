@@ -70,7 +70,9 @@ function inboxView() {
   const m = L.markUnseen(f ? f.notifs : allNotifs(), f ? f.seen : inboxSeen);
   let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
   let dc = []; try { dc = require('./candidates').approvals(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
-  const rem = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
+  const rem0 = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
+  const fr = f ? { items: rem0.items, needLists: false } : require('./spaces').filterReminders(rem0.items); // 칸별 목록
+  const rem = { ...rem0, items: fr.items, needLists: fr.needLists };
   return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen, reminders: rem };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
@@ -661,7 +663,8 @@ ipcMain.handle('projects:detail', (e, key) => {
 ipcMain.handle('days:month', (e, ym) => {
   if (!SYS.fromMain(e) || !L.parseYm(ym)) return null;
   const on = SYS.calOn();
-  return { ym, today: todayStr(), days: L.buildMonthSummary({ entries: proj.raw.entries, diaries: proj.diaries, events: on ? SYS.calMonthGet(ym).events : null, ym }), calendarOn: on };
+  const fm = on ? require('./spaces').filterMonth(SYS.calMonthGet(ym).events) : null; // 칸별 목록: 회사 칸은 그 회사로 정한 목록의 일정만
+  return { ym, today: todayStr(), days: L.buildMonthSummary({ entries: proj.raw.entries, diaries: proj.diaries, events: fm ? fm.items : null, ym }), calendarOn: on, calNeedLists: !!(fm && fm.needLists) };
 });
 ipcMain.handle('days:detail', (e, day) => {
   if (!SYS.fromMain(e) || !L.validDay(day) || !L.parseYm(day.slice(0, 7))) return null;
@@ -669,8 +672,9 @@ ipcMain.handle('days:detail', (e, day) => {
   let events = { state: 'off', items: [] };
   if (on) { // 상세(day 읽기)가 준비되면 그것을, 아니면 달 캐시의 가벼운 목록을 detail 표지와 함께 준다(렌더러가 행을 먼저 그리고 상세는 나중에 채운다)
     const dd = SYS.calDayGet(day);
-    if (dd.state === 'ok') events = { state: 'ok', detail: 'ok', items: dd.events };
-    else { const r = SYS.calMonthGet(day.slice(0, 7)); events = { state: r.state, detail: dd.state, perm: !!(r.perm || dd.perm), items: r.state === 'ok' ? (r.events[day] || []) : [] }; }
+    const SP = require('./spaces');
+    if (dd.state === 'ok') { const fd = SP.filterDay(dd.events); events = { state: 'ok', detail: 'ok', items: fd.items, needLists: fd.needLists }; }
+    else { const r = SYS.calMonthGet(day.slice(0, 7)); const fe = SP.filterEvents(r.state === 'ok' ? (r.events[day] || []) : []); events = { state: r.state, detail: dd.state, perm: !!(r.perm || dd.perm), items: fe.items, needLists: fe.needLists }; }
   }
   const d = proj.diaries.get(day) || null;
   return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }), calendarOn: on, events };

@@ -106,6 +106,7 @@ func format(_ mode: Mode, events: [Ev], winStart: Date, winEnd: Date) -> String 
         let tm = e.allDay ? "" : timeFmt.string(from: e.start)
         let fl = e.allDay ? "1" : "0"
         var f = [dateFmt.string(from: e.start), tm, fl, title]
+        if mode != .day { f.append(clean(e.calName, max: CAL_MAX)) }
         if mode == .day {
             let ed = e.allDay ? e.end.addingTimeInterval(-1) : e.end // 종일의 끝은 하루 안으로(배타 끝 대비)
             f += [dateFmt.string(from: ed), e.allDay ? "" : timeFmt.string(from: ed), clean(e.calName, max: CAL_MAX), clean(e.location, max: LOC_MAX), clean(e.notes, max: NOTES_MAX)]

@@ -1413,7 +1413,7 @@ function parseMemoryFile(text, slug, modifiedMs) {
 
 // ---- 칸(space): 개인 `me` 와 회사 `company/<slug>` (계약: two-accounts/contract.md) ----
 // @MX:ANCHOR [shell-spaces] 칸 판정과 세션 환경(순수): 회사 칸 세션에는 개인 경로를 넘기지 않고, 회사를 못 찾으면 개인 계정으로 띄우지 않는다
-// @MX:SPEC docs/specs/app-shell.md
+// @MX:SPEC docs/specs/spaces.md
 // @MX:WARN 회사 칸 환경에 개인 경로(개인 CLAUDE_CONFIG_DIR·MARU_HOME/data)가 들어가지 않게 한다
 // @MX:REASON 회사 계정 세션이 개인 기억·로그인 정보를 읽거나 쓰면 계정 분리가 깨진다
 const COMPANY_SLUG_RE = /^[a-z][a-z0-9-]{0,31}$/;
@@ -1453,21 +1453,104 @@ function parseSpaces(text) {
     companies.push({ slug: c.slug, name: cleanSpaceName(c.name, c.slug), state: c.state, created });
   }
   const last = validSpace(o.last) && (o.last === 'me' || companies.some((c) => 'company/' + c.slug === o.last && c.state === 'active')) ? o.last : 'me';
-  return { v: 1, asked: o.asked === true, last, companies };
+  const out = { v: 1, asked: o.asked === true, last, companies };
+  const lists = normalizeSpaceLists(o.lists, companies.map((c) => c.slug));
+  if (Object.keys(lists.calendar).length || Object.keys(lists.reminders).length) out.lists = lists; // 정한 것이 없으면 키를 두지 않는다(기본은 모두 개인)
+  return out;
+}
+// ---- 칸별 목록: 맥 캘린더·미리 알림 목록마다 칸을 정한다. 정하지 않은 목록은 개인 ----
+const LIST_KINDS = ['calendar', 'reminders'];
+const LIST_NAME_MAX = 80;
+const LISTS_MAX = 200;
+function cleanListName(n) {
+  if (typeof n !== 'string') return '';
+  return [...n.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, LIST_NAME_MAX).join('').trim();
+}
+// raw: { calendar:{ "<목록 이름>": "company/<slug>" }, reminders:{…} }. slugs: 있는 회사 slug 들(없는 회사·개인(me)·잘못된 값은 버린다 = 개인)
+function normalizeSpaceLists(raw, slugs) {
+  const out = { calendar: {}, reminders: {} };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const ok = new Set(Array.isArray(slugs) ? slugs.filter((s) => typeof s === 'string') : []);
+  for (const kind of LIST_KINDS) {
+    const src = raw[kind];
+    if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+    let n = 0;
+    for (const k of Object.keys(src)) {
+      const name = cleanListName(k);
+      const v = src[k];
+      if (!name || name === '__proto__' || n >= LISTS_MAX || typeof v !== 'string' || !validSpace(v) || v === 'me' || !ok.has(v.slice(8))) continue;
+      out[kind][name] = v; n++;
+    }
+  }
+  return out;
+}
+// 목록 하나의 칸. 정하지 않았거나 모르면 'me'
+function spaceListOwner(lists, kind, name) {
+  const m = lists && LIST_KINDS.includes(kind) && lists[kind] && typeof lists[kind] === 'object' ? lists[kind] : null;
+  const n = cleanListName(name);
+  return m && n && hasOwn(m, n) && typeof m[n] === 'string' && validSpace(m[n]) ? m[n] : 'me';
+}
+// 그 칸으로 정한 목록 이름 -> { calendar:[…], reminders:[…] } (회사 data/state/lists.json 의 몫)
+function spaceListsOf(lists, space) {
+  const out = { calendar: [], reminders: [] };
+  if (!lists || !validSpace(space) || space === 'me') return out;
+  for (const kind of LIST_KINDS) for (const k of Object.keys(lists[kind] || {})) if (lists[kind][k] === space) out[kind].push(k);
+  return out;
+}
+// 정한 목록이 하나도 없는 회사 칸인가(그러면 아무것도 읽지 않는다)
+function spaceListsEmpty(lists, space) { const o = spaceListsOf(lists, space); return !o.calendar.length && !o.reminders.length; }
+// 회사 몫 사본(lists.json 본문). 개인 목록 이름과 다른 회사의 이름은 들어가지 않는다
+function companyListsJson(lists, space) { const o = spaceListsOf(lists, space); return { v: 1, space, calendar: o.calendar, reminders: o.reminders }; }
+// 항목 거르기. names(item) -> 목록 이름 배열. 개인 칸 = 전부(회사 목록 항목엔 src 에 회사 표시 이름), 회사 칸 = 그 회사로 정한 목록의 항목만
+// kind: 'calendar'|'reminders'. labels: { 'company/x': '표시 이름' }. -> { items, needLists }
+function spaceListFilter({ items, kind, names, space, lists, labels } = {}) {
+  const arr = Array.isArray(items) ? items : [];
+  const nm = typeof names === 'function' ? names : () => [];
+  const cs = !validSpace(space) || space === 'me' ? 'me' : space;
+  const owners = (it) => { const l = nm(it); return (Array.isArray(l) && l.length ? l : ['']).map((x) => spaceListOwner(lists, kind, x)); };
+  if (cs === 'me') {
+    return { needLists: false, items: arr.map((it) => {
+      const co = owners(it).filter((o) => o !== 'me');
+      const lab = co.length && labels && typeof labels[co[0]] === 'string' ? labels[co[0]] : '';
+      return lab ? { ...it, src: lab } : it;
+    }) };
+  }
+  return { needLists: spaceListsEmpty(lists, cs), items: arr.filter((it) => owners(it).includes(cs)) };
+}
+// 하루 상세 거르기: 회사 칸에는 그 회사 목록의 블록(상세)만 남긴다(다른 목록의 메모·장소가 섞이지 않게). 개인 칸은 그대로(회사 목록 일정에 src)
+function spaceDayFilter({ events, space, lists, labels } = {}) {
+  const arr = Array.isArray(events) ? events : [];
+  const cs = !validSpace(space) || space === 'me' ? 'me' : space;
+  const own = (b) => spaceListOwner(lists, 'calendar', b.cal);
+  if (cs === 'me') {
+    return arr.map((ev) => {
+      const co = [ev, ...(ev.more || [])].map(own).filter((o) => o !== 'me');
+      const lab = co.length && labels && typeof labels[co[0]] === 'string' ? labels[co[0]] : '';
+      return lab ? { ...ev, src: lab } : ev;
+    });
+  }
+  const out = [];
+  for (const ev of arr) {
+    const blocks = [ev, ...(ev.more || [])].filter((b) => own(b) === cs).map((b) => ({ endDay: b.endDay, endTime: b.endTime, cal: b.cal, loc: b.loc, notes: b.notes }));
+    if (!blocks.length) continue;
+    const { more, endDay, endTime, cal, loc, notes, src, ...head } = ev; void more; void endDay; void endTime; void cal; void loc; void notes; void src;
+    out.push({ ...head, ...blocks[0], ...(blocks.length > 1 ? { more: blocks.slice(1) } : {}) });
+  }
+  return out;
 }
 function spacesJson(sp) { const n = parseSpaces(JSON.stringify(sp)) || { v: 1, asked: false, last: 'me', companies: [] }; return JSON.stringify(n, null, 2) + '\n'; }
 // 칸 -> { ok:true, company } | { ok:false, reason }. 회사 칸인데 못 찾거나 active 가 아니면 ok:false(개인 계정으로 대신 띄우지 않는다)
-function spaceLookup(space, spaces) {
+function spaceLookup(space, spaces, opts) {
   if (space === undefined || space === null || space === 'me') return { ok: true, company: null };
   if (!validSpace(space)) return { ok: false, reason: 'bad-space' };
   const c = spaces && Array.isArray(spaces.companies) ? spaces.companies.find((x) => 'company/' + x.slug === space) : null;
   if (!c) return { ok: false, reason: 'no-company' };
-  if (c.state !== 'active') return { ok: false, reason: 'not-active' };
+  if (c.state !== 'active' && !(opts && opts.loginOnly === true && c.state === 'pending')) return { ok: false, reason: 'not-active' }; // 로그인 전용 작업 공간만 pending 도 허용(다른 세션은 active 만)
   return { ok: true, company: c };
 }
 // 세션 환경(계약 표). -> { ok:true, env } | { ok:false, reason }. spaces 는 parseSpaces 결과|null
-function spaceEnv({ space, spaces, root, maruHomeReal } = {}) {
-  const f = spaceLookup(space, spaces);
+function spaceEnv({ space, spaces, root, maruHomeReal, loginOnly } = {}) {
+  const f = spaceLookup(space, spaces, { loginOnly });
   if (!f.ok) return f;
   if (f.company) {
     const p = spacePaths({ root, slug: f.company.slug, maruHomeReal });
@@ -1481,6 +1564,53 @@ function spaceEnv({ space, spaces, root, maruHomeReal } = {}) {
     if (p) reads.push({ space: 'company/' + c.slug, name: c.name, mem: p.mem, data: p.data });
   }
   return { ok: true, env: { MARU_SPACE: 'me', MARU_SPACE_NAME: '', MARU_SPACE_READS: reads.length ? JSON.stringify(reads) : '' } };
+}
+// ---- 칸 화면 판정(띠에 보일 작업 공간, 칸 단추 표지, 첫 만남 카드, 로그인 풀림) ----
+// 작업 공간의 칸. 없으면 me
+function spaceOfWs(w) { return w && validSpace(w.space) ? w.space : 'me'; }
+// 띠에 보일 작업 공간: 지금 칸의 것만. 로그인 전용 작업 공간(loginFor)은 어느 칸에서도 보인다
+function spaceRailList(list, space) {
+  const cur = validSpace(space) ? space : 'me';
+  return (Array.isArray(list) ? list : []).filter((w) => w && (spaceOfWs(w) === cur || (typeof w.loginFor === 'string' && w.loginFor !== '')));
+}
+// 숨은 칸의 표지: { <칸>: 'wait' | 'unread' | '' } (지금 칸은 ''). 답 대기가 안 읽음보다 앞선다(기존 띠 표지 규칙)
+function spaceBadges(list, current, spaces) {
+  const out = { me: '' };
+  for (const c of spaces && Array.isArray(spaces.companies) ? spaces.companies : []) out['company/' + c.slug] = '';
+  for (const w of Array.isArray(list) ? list : []) {
+    const k = spaceOfWs(w);
+    if (!w || k === current || w.done === true || !(k in out)) continue;
+    if (w.ux === 'waiting' || w.ux === 'pending' || w.tq) out[k] = 'wait';
+    else if (w.unread === true && out[k] !== 'wait') out[k] = 'unread';
+  }
+  return out;
+}
+// 건물 단추가 가리키는 회사: 지금 회사 칸이면 그 회사, 아니면 마지막 칸이 회사면 그 회사, 아니면 첫 active 회사. 없으면 null
+function spaceCompanyShown(spaces, current) {
+  const cs = spaces && Array.isArray(spaces.companies) ? spaces.companies.filter((c) => c.state === 'active') : [];
+  const by = (sp) => cs.find((c) => 'company/' + c.slug === sp);
+  return by(current) || by(spaces && spaces.last) || cs[0] || null;
+}
+// 첫 만남 카드를 보일지: 개인 로그인 확인 뒤(첫 설정이 끝남) 한 번만, 물은 적이 없고 회사가 하나도 없을 때
+function spaceMeetShow({ spaces, setupNeeded, setupUnfinished, hasProfile } = {}) {
+  return !!spaces && spaces.asked !== true && !(spaces.companies && spaces.companies.length) && setupNeeded !== true && setupUnfinished !== true && hasProfile === true;
+}
+// 풀림 표시: auth status 확인 결과(slug -> true|false|null)에서 풀린(false) 회사 slug 모음
+function spaceExpired(spaces, checks) {
+  const out = [];
+  for (const c of spaces && Array.isArray(spaces.companies) ? spaces.companies : []) if (c.state === 'active' && checks && checks[c.slug] === false) out.push(c.slug);
+  return out;
+}
+// 회사 이름 -> 입력 검사 결과 { ok, slug, reason }. reason: empty | bad-slug | exists | full
+function spaceRegisterCheck(name, spaces, slugIn) {
+  const n = typeof name === 'string' ? name.trim() : '';
+  if (!n) return { ok: false, slug: '', reason: 'empty' };
+  const slug = typeof slugIn === 'string' && slugIn ? slugIn : suggestCompanySlug(n);
+  if (!validCompanySlug(slug)) return { ok: false, slug, reason: 'bad-slug' };
+  const cs = spaces && Array.isArray(spaces.companies) ? spaces.companies : [];
+  if (cs.some((c) => c.slug === slug || String(c.name).trim().toLowerCase() === n.toLowerCase())) return { ok: false, slug, reason: 'exists' };
+  if (cs.length >= COMPANY_MAX) return { ok: false, slug, reason: 'full' };
+  return { ok: true, slug, reason: '' };
 }
 // 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others } = {}) {
@@ -1521,7 +1651,8 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup,
+  companySettingsMerge, spaceLookup, spaceOfWs, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck,
+  LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

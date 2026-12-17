@@ -340,6 +340,7 @@
     if ($('dlg-settings').hidden) return;
     if (res && Array.isArray(res.rows)) setRows = res.rows;
     await loadChildDirs();
+    await loadSpaceLists();
     renderSettings();
   }
   let childDirs = []; // 연 적 있는 폴더 { id, path }: main 이 준 id 로만 빼기를 요청한다
@@ -371,6 +372,53 @@
     }
     return box;
   }
+  // 설정의 「칸별 목록」: 캘린더·미리 알림 목록마다 개인 / 회사를 고른다(정하지 않은 목록은 개인). 이름은 textContent 로만 그린다
+  let spLists = null;
+  async function loadSpaceLists() { try { spLists = await window.maru.spaceListsGet(); } catch (e) { spLists = null; } }
+  async function saveSpaceLists(kind, name, space) {
+    if (!spLists) return false;
+    const raw = { calendar: {}, reminders: {} };
+    for (const k of ['calendar', 'reminders']) for (const r of spLists[k] || []) if (r.space !== 'me') raw[k][r.name] = r.space;
+    if (space === 'me') delete raw[kind][name]; else raw[kind][name] = space;
+    let res = null;
+    try { res = await window.maru.spaceListsSet(raw); } catch (e) { res = null; }
+    await loadSpaceLists();
+    return !!(res && res.ok);
+  }
+  function spaceListsBlock() {
+    const box = el('div', 'srow splists'); box.id = 'set-splists'; box.setAttribute('role', 'listitem');
+    const left = el('div', 'sl');
+    left.append(el('div', 'sn', T('splists.title')), el('div', 'sd', T('splists.desc')));
+    const cos = spLists && spLists.companies ? spLists.companies : [];
+    if (!cos.length) left.append(el('div', 'sx', T('splists.noCompany')));
+    else if (!(spLists.calendar.length + spLists.reminders.length)) left.append(el('div', 'sx', T('splists.empty')));
+    else {
+      for (const [kind, label] of [['calendar', 'splists.cal'], ['reminders', 'splists.rem']]) {
+        if (!spLists[kind].length) continue;
+        left.append(el('div', 'mlabel', T(label)));
+        const ul = el('div', 'cd-list'); ul.setAttribute('role', 'list');
+        for (const r of spLists[kind]) {
+          const it = el('div', 'cd-item'); it.setAttribute('role', 'listitem');
+          const p = el('span', 'cd-path'); p.textContent = r.name; p.title = r.name;
+          const sel = el('select', 'sp-sel'); sel.dataset.k = 'sp-' + kind + '-' + r.name; sel.setAttribute('aria-label', T('splists.aria', { name: r.name }));
+          const mo = el('option'); mo.value = 'me'; mo.textContent = T('splists.me'); sel.append(mo);
+          for (const c of cos) { const o = el('option'); o.value = c.space; o.textContent = T('splists.co', { name: c.name }); sel.append(o); }
+          sel.value = cos.some((c) => c.space === r.space) ? r.space : 'me';
+          sel.addEventListener('change', async () => { sel.disabled = true; const ok = await saveSpaceLists(kind, r.name, sel.value); if (!ok) rowNotes.cal = T('splists.fail'); refreshCal(); renderSettings(); });
+          it.append(p, sel); ul.append(it);
+        }
+        left.append(ul);
+      }
+    }
+    box.append(left);
+    return box;
+  }
+  // 건물 메뉴·회사 칸 달력 빈 화면에서 부른다: 설정을 열고 「칸별 목록」으로 간다
+  window.openSpaceListsSettings = function openSpaceListsSettings() {
+    if (!$('dlg-settings').hidden) { const b = $('set-splists'); if (b) b.scrollIntoView({ block: 'center' }); return; }
+    openSettings();
+    loadSpaceLists().then(() => { renderSettings(); const b = $('set-splists'); if (b) b.scrollIntoView({ block: 'center' }); });
+  };
   function dangerBlock() { // 설정 맨 아래 「위험」 칸(user-menu R4). 동작은 앱 메뉴의 「처음부터 다시 시작」과 같다(app-reset)
     const sec = el('div', 'danger-sec'); sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', T('set.danger.title'));
     sec.append(el('h3', '', T('set.danger.title')));
@@ -417,6 +465,7 @@
       }
       row.append(left, right); box.append(row);
       if (r.id === 'anychild') box.append(childDirsBlock());
+      if (r.id === 'cal') box.append(spaceListsBlock());
     }
     if (profile) box.append(dangerBlock());
     if (hadFocus) { const n = box.querySelector('[data-k="' + hadFocus + '"]'); if (n && !n.disabled) n.focus(); }
@@ -1540,7 +1589,7 @@
     initCols(init); initRead(init);
     if (homeNotice) { $('home-warn').textContent = T('home.warn.' + homeNotice); $('home-warn').hidden = false; }
     renderBusy('none');
-    wgInit(init); railInit(init); setInterval(wgTick, 1000);
+    wgInit(init); railInit(init); spInit(init); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
     const route = Lib.onboardRoute({ needed: !!(sg && sg.needed), profile }); // 무엇을 열지는 이 함수 하나가 정한다(예전 else if 사슬은 설정 덮개가 열리면 이름 창과 환영을 막았다)

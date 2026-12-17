@@ -61,6 +61,18 @@ yes "개인 칸: 회사 기억 색인" "$OME" "[회사:Acme] - [$CCAN]"
 no  "회사 칸: 개인 카나리 없음(방어 READS 무시)" "$OCO" $PCAN
 yes "회사 칸: 자기 일지" "$OCO" $CCAN
 no  "회사 칸: [회사: 표시 없음" "$OCO" "[회사:"
+yes "회사 칸: 회사 칸 안내 줄" "$OCO" "[Maru space] 회사 칸(Acme)입니다. 개인 기억·자료는 이 칸에서 볼 수 없습니다."
+yes "회사 칸: 개인 질문 고정 문장" "$OCO" "이 칸에서는 개인 내용을 볼 수 없어요. 개인 칸에서 물어봐 주세요."
+yes "회사 칸: 정한 목록이 없으면 읽지 않는다" "$OCO" "회사 일정은 설정에서 목록을 정하면 읽어요."
+no  "개인 칸: 회사 칸 안내 줄 없음" "$OME" "[Maru space]"
+OCOEN=$(printf '%s' "$INP" | CO env MARU_LANG=en bash "$S/session-context.sh")
+yes "회사 칸(en): 안내 줄" "$OCOEN" "[Maru space] This is the company space (Acme)."
+yes "회사 칸(en): 고정 문장" "$OCOEN" "Personal content isn't available here. Ask in your personal space."
+printf '{"v":1,"space":"company/x","calendar":["AcmeCal"],"reminders":[]}\n' > "$CD/state/lists.json"
+OCO2=$(printf '%s' "$INP" | CO bash "$S/session-context.sh")
+yes "회사 칸: 정한 목록만 안내" "$OCO2" "캘린더: AcmeCal"
+no  "회사 칸: 목록이 있으면 읽지 말라는 문장 없음" "$OCO2" "목록이 없습니다"
+rm -f "$CD/state/lists.json"
 [ ${#OME} -le 7500 ] && ok "개인 칸 출력 길이 상한 안(${#OME})" || bad "개인 칸 출력이 너무 김(${#OME})"
 
 echo "== recall"

@@ -78,5 +78,10 @@
 - 앱이 켜져 있을 때만 돈다. 놓친 시각은 따라잡지 않는다.
 - `sitemap` 은 색인 사이트맵을 읽지 않는다.
 
+## 칸(space)
+- 아침 요약 정의에만 선택 키 `space`(`me` | `company/<slug>`)가 있다. `me` 는 키를 두지 않아 옛 항목의 승인 해시가 그대로다. 공고 수집은 `space` 를 받지 않는다(me 고정). 편집으로 칸은 바뀌지 않는다.
+- 실행: `envForSpace(space)` 의 env 로 실행기를 띄우고(회사를 못 찾으면 `blocked`, 개인 계정으로 돌리지 않는다), 실행 기록은 그 칸 data 의 `schedule-runs` 에 쌓여 앱이 거기서 읽는다. `schedules.json`·승인 해시는 개인 쪽 하나.
+- 보고: `schedReportTarget(…, space)` 는 그 칸의 마루 작업 공간만 고른다.
+
 ## 이력
 없음.

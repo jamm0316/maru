@@ -1,0 +1,50 @@
+# 칸(개인·회사 계정)
+개인 계정과 회사 Claude 계정을 한 마루에서 나눠 쓴다. 개인 칸은 모든 칸을 읽고(sysadmin), 회사 칸은 그 회사 것만 읽는다. 경계는 디스크 분리(계정마다 CLAUDE_CONFIG_DIR·MARU_DATA)와 회사 설정 파일의 샌드박스·권한 거부다.
+
+## 약속
+- R1 회사 칸 세션의 환경에는 개인 경로(개인 `~/.claude`, 개인 data)가 든 값을 넣지 않는다.
+- R2 회사 칸 작업 공간인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않는다. 개인 계정으로 대신 띄우지 않는다(로그인 전용 작업 공간만 예외).
+- R3 회사 `claude/settings.json` 은 개인 `~/.claude`·개인 data·다른 회사 폴더를 `sandbox.credentials.files` deny 와 `permissions.deny` `Read(//절대경로/**)`·`Edit(//…)` 둘 다로 막는다. 빗금 하나(`/x`)는 설정 파일 기준 상대 경로라 절대 경로를 막지 못한다(맥 실측 2026-12-17, Claude Code 2.1.348).
+- R4 스크립트는 `MARU_SPACE=me` 일 때만 `MARU_SPACE_READS` 를 읽는다(`scripts/spaces.py`).
+- R5 개인 칸에서 쓴 줄은 소속이 한 회사로 분명할 때만 그 회사에도 쓴다. 판정 못 하면 개인에만.
+
+## 코드 위치
+| 앵커 | 파일 | 붙일 자리 | 하는 일 |
+|---|---|---|---|
+| shell-spaces | `app/lib/workspace-data.js` | `[shell-spaces]` | 칸 판정과 세션 환경(순수) |
+
+## 앱
+계약 원문은 공유 폴더 `two-accounts/contract.md`. 화면(띠·등록 창)은 시안 승인 뒤에 따로 한다.
+- 칸은 `me` 또는 `company/<slug>`(slug: 영소문자·숫자·하이픈 1~32자, 맨 앞은 글자). 작업 공간의 `space` 필드(기본 `me`, 저장 때 회사 칸만 적는다). 하위 세션은 부모의 칸을 물려받는다.
+- 회사 폴더: 뿌리 `MARU_COMPANY_ROOT`(기본 `~/maru-company`) 아래 `<slug>/claude`(그 회사의 CLAUDE_CONFIG_DIR), `<slug>/data`(MARU_DATA). 회사 기억 폴더는 `claude/projects/<maruSlug(MARU_HOME 의 realpath)>/memory`(`scripts/lib.sh` 의 `maru_slug` 와 같은 규칙).
+- 목록은 개인 `data/spaces.json`(`v`, `asked`, `last`, `companies[{slug,name,state,created}]`, state 는 pending·active·archived). 앱 본체만 읽고 쓰며(원자적 쓰기), 회사 세션에는 넘기지 않는다. 읽을 때 모르는 값은 버린다.
+- 세션 env(`spaceEnv`): 공통 `MARU_SPACE`·`MARU_SPACE_NAME`. 개인 칸은 CLAUDE_CONFIG_DIR·MARU_DATA 를 그대로 두고 `MARU_SPACE_READS`(active 회사의 이름·기억 폴더·data 의 JSON 배열)를 넣는다. 회사 칸은 CLAUDE_CONFIG_DIR·MARU_DATA 를 회사 것으로 바꾸고 `MARU_SPACE_READS` 는 빈 값이다. 개인 경로가 든 값은 넣지 않는다. pty(`ptyEnv`)와 앱 자식 프로세스(`childEnv`)에 같은 값을 쓴다.
+- 회사 칸 작업 공간인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않고 오류를 보인다. 개인 계정으로 대신 띄우지 않는다. spaces.json 을 못 읽으면 개인 칸은 지금 그대로 뜬다.
+- 등록(`registerCompany`): 폴더를 만들고 `claude/settings.json` 에 sandbox·permissions 키만 합쳐 쓰고(개인 `~/.claude`·개인 data·다른 회사 폴더 deny, 그 회사 claude·data 만 쓰기 허용) state 를 pending 으로 둔다. 취소는 폴더를 휴지통으로 보낸다(pending 만). `claude auth status` 를 그 회사의 CLAUDE_CONFIG_DIR 로 돌려 로그인이 확인되면 active. 로그인 시작(`startCompanyLogin`)은 자리만 있다. settings.json 의 sandbox 키 모양은 맥에서 확인하지 못함.
+- IPC: `spaces:list`(칸 목록과 지금 칸 `cur`)·`spaces:register`·`spaces:cancel`·`spaces:check-login`·`spaces:set-last`(지금 칸도 바꾼다)·`spaces:asked`·`spaces:login-start`·`spaces:login-end`·`spaces:ensure-lead`. 렌더러가 준 값은 main 에서 다시 검사한다.
+- 화면(`renderer-spaces.js`, 시안 승인 2026-12-17): 띠 순서는 위에서부터 `.rail-top`(로고·이름·띠 접기) → `.space-sw`(칸 단추 둘, 아래 여백 8px) → `#workspaces` → 새 채팅·지난 대화 → 경험치 → 사용자 칩이다. 접힌 띠(64px)는 32px 단추 둘(아이콘 18px, 세로 간격 4px, 지금 칸은 --sel 바탕 + 왼쪽 2px --ink 막대, 툴팁 「개인 칸」「회사 칸 · <회사>」), 펼친 띠(224px)는 높이 32px·--box 틀에 같은 너비 두 조각(지금 칸 --sel + 1px --line2 + 700). 회사가 없으면 건물 조각은 「회사 추가」로 등록 창을 연다. 건물 단추는 지금 회사 칸이면 그 회사, 아니면 마지막 칸의 회사, 아니면 첫 active 회사(`spaceCompanyShown`). 두 번째 이상 회사는 건물 메뉴에서 고른다(회사 셋 이상 다듬기는 2차).
+  - 칸 전환: 띠에는 지금 칸의 작업 공간만 보인다(`spaceRailList`, 로그인 전용 작업 공간은 어느 칸에서도 보인다). 새 작업 공간·새 채팅은 main 의 지금 칸(`spaces.js` `curSpace`)으로 만들어지고 하위 세션은 부모의 칸을 따른다. 칸을 바꾸면 그 칸의 마지막 활성 작업 공간을 열고(없으면 회사 칸은 `ensureLead` 가 총괄 작업 공간을 하나 만든다), 마지막 칸을 `spaces:set-last` 로 저장해 앱을 켜면 복원한다(active 회사가 아니면 개인). ⌘숫자·알림으로 다른 칸의 작업 공간이 활성이 되면 칸이 따라 바뀐다. 숨긴 칸의 안 읽음·답 대기는 그 칸 단추에 작은 점(`.space-btn .sb`, 기존 알림 표지 규칙, 답 대기가 안 읽음보다 앞선다, `spaceBadges`).
+  - 회사 칸 표지: 입력창 위 `.space-note`(건물 12px + 「회사 칸 · <회사>」, --soft). 개인 칸에는 없다.
+  - 건물 메뉴(`#space-menu`, role=menu): 회사가 이미 지금 칸일 때 건물을 다시 누르거나 우클릭·Shift+F10. 회사마다 menuitemradio, 구분선, 「회사 추가…」「<회사> 일정 목록 정하기…」(`openSpaceListsSettings()`, 없으면 설정만), 로그인 전 회사가 있으면 「<회사> 로그인 이어 하기…」. 「지난 회사…」·「보관…」은 2차에서 넣는다.
+  - 등록 창(`#dlg-spaces`, 440px): ① 이름(slug 제안은 `suggestCompanySlug`, 한글만 있으면 폴더 이름 칸이 나온다)·중복 검사(`spaceRegisterCheck`, main 이 다시 검사) → `spaces:register` → ② 로그인: `spaces:login-start` 가 그 회사 CLAUDE_CONFIG_DIR 로 claude 를 띄우는 로그인 전용 작업 공간(`w.loginFor`, space 는 그 회사, 저장하지 않는다)을 연다. pending 이어도 이 작업 공간만 허용하는 명시적 예외(`spaceEnv` 의 `loginOnly`)이고 다른 세션은 active 만이다. 사용자가 터미널에서 /login 을 마치면 3초마다 `spaces:check-login`(auth status)이 확인해 active 가 되면 ③ 성공. ② 는 터미널을 써야 하므로 모달이 아닌 오른쪽 위 떠 있는 카드(`#space-login`)다. 닫기·10분 초과·로그인 작업 공간을 닫으면 ③ 실패(자동 재시도 없음, 「다시 로그인」「나중에」). 「나중에」면 건물 메뉴에 「로그인 이어 하기」. 「등록 취소」는 `spaces:cancel`(폴더를 휴지통으로).
+  - 첫 만남 카드(`#space-meet`): 개인 첫 설정이 끝난 뒤(`firstMeetingGate` 가 setup 이 아닌 상태와 같은 때: 첫 설정 덮개가 없고 이름이 있음) `spaces.json` 의 `asked` 가 false 이고 회사가 없을 때만 한 번(`spaceMeetShow`). 「건너뛰기」(primary, 첫 포커스)·「예, 추가할게요」 어느 쪽이든 `spaces:asked` 로 `asked=true` 를 저장한다.
+  - 로그인 풀림: 회사 칸 진입 때와 60초마다 active 회사의 auth status 를 확인해 풀렸으면 건물 단추에 --warn 세모, 그 칸 위에 띠 「<회사> 로그인이 풀렸어요」「다시 로그인」(`spaceExpired`).
+  - 시험 화면: `MARU_APP_UI=spaces`(회사 칸)·`spacesme`(개인 칸)·`spacesmenu`·`spacesreg`·`spacesmeet`·`spaceswarn`. 지어낸 회사 Posicube·지어낸 작업 공간만 쓰고 실제 data 를 읽지 않는다(시험 모드의 spaces.json 은 메모리). 접힌 띠는 `MARU_APP_WINSIZE=1000x800`.
+- 코드: 순수 함수는 `app/lib/workspace-data.js` 의 `@MX:ANCHOR [shell-spaces]`, 파일·IPC 는 `app/main/spaces.js`, 시험은 `app/tests/spaces.js`.
+
+## 기억과 스크립트
+계약: 환경 `MARU_SPACE`(`me` | `company/<slug>`), 개인 칸에만 `MARU_SPACE_READS`(JSON 배열 `{space,name,mem,data}`). 코드는 `scripts/spaces.py` 한 곳에서 읽는다. `reads()` 는 `MARU_SPACE=me` 일 때만 값을 내고, 회사 칸·모르는 칸에서는 `MARU_SPACE_READS` 가 있어도 빈 목록이다(방어).
+- 주입(`session-context.sh`): 개인 칸은 회사 일지·기억 색인 줄 앞에 `[회사:이름]`. 전체 상한(`TOTAL_CAP`)은 그대로다. 일지는 개인이 먼저 2/3 안에서 채우고 회사가 남는 자리(최소 1/3)를 쓴다. 회사 색인은 `MEM_CAP` 의 1/3 까지. 회사 칸은 자기 MEM 만. 변경분 훅(`ctxdelta.py`)의 기준선·바뀐 기억은 자기 MEM 만 보고, 회사 기억은 턴 검색(`recall.py`)으로만 들어온다.
+- 회상(`recall.py`): 개인 칸은 회사 기억·일지를 후보에 넣는다(id `co:<슬러그>:…`, 설명 앞 `[회사:이름]`). 색인 캐시는 그 회사 `data/state/recall-cache.json` 에 따로 둔다. 대화 검색 스킬(`search.py`)은 개인 칸에서 회사 계정 폴더의 대화도 훑고 `[회사:이름]` 을 붙인다. 회사 칸은 자기 `CLAUDE_CONFIG_DIR` 만, 그 변수를 모르면 아무것도 읽지 않는다.
+- 기억 고르기(`mempick.py`): 후보는 위와 같은 규칙으로 만들어진 것뿐이다(회사 후보의 파일 열쇠는 `<슬러그>:<파일>`). 모델은 세션 환경 그대로(CLAUDE_CONFIG_DIR) 돌고 풀은 세션의 `data/state/pick` 이라 칸마다 따로다. 회사 칸인데 `CLAUDE_CONFIG_DIR` 가 없으면 모델을 부르지 않는다.
+- 쓰기: `apply_journal`(회고 적용 구역)은 개인 칸에서 쓴 줄의 태그가 한 회사의 `data/projects.txt` 에만 있고 개인에는 없으면 그 회사 `journal/` 에도 같은 블록으로 쓴다. 판정 못 하면(태그 없음, 개인에도 있음, 둘 이상 회사) 개인에만. `maru remember`(`inbox.py`)는 같은 규칙으로 그 회사 수신함(`data/state/inbox.txt`)에도 적고 `--undo` 도 같이 뺀다. 회사 칸의 회고·`dream.sh` 는 자기 MEM 만 쓴다.
+- 아침 요약(`brief_run.py`): 개인 칸은 회사 할 일·일지·프로젝트 결정을 `[회사:이름]` 으로 합친다. 회사 칸은 자기 것만.
+- 시험 `scripts/test-spaces.sh`: 개인 칸 카나리가 회사 칸의 주입·회상·고르기 후보·요약에 안 나오는지(방어 `MARU_SPACE_READS` 포함), 개인 칸에서 `[회사:…]` 표시, 회사 태그 줄의 회사 일지·수신함 복사.
+
+## 시험
+- `app/tests/spaces.js`: slug·경로·spaces.json 정규화·env(회사 env 에 개인 경로 없음)·settings 합치기·칸 상속·띠 판정.
+- `scripts/test-spaces.sh`: 개인 칸 카나리가 회사 칸의 주입·회상·고르기 후보·요약에 안 나오는지, `[회사:…]` 표시, 회사 태그 줄 복사, 회사 칸 안내 줄.
+- 못 보는 것: 실제 맥 샌드박스·로그인·캘린더(맥에서 확인).
+
+## 이력
+설계 초안: 노션 MARU-DOC-22. 계약: 공유 폴더 `two-accounts/contract.md`.
