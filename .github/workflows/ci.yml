@@ -71,7 +71,7 @@ jobs:
       # The scripts look for python3 where a Mac has it (CLT, Homebrew, /usr/local/bin) and skip /usr/bin,
       # which on macOS can open the CLT install dialog. Put the runner's python3 in /usr/local/bin.
       - name: Put python3 where the scripts look
-        run: sudo ln -sf "$(command -v python3)" /usr/local/bin/python3 && /usr/local/bin/python3 --version
+        run: "[ -x /usr/local/bin/python3 ] || sudo ln -s \"$(command -v python3)\" /usr/local/bin/python3; /usr/local/bin/python3 --version"
       - name: Check @MX tags against docs/specs
         run: bash scripts/test-mx.sh
       - name: Test the dev-harness hook
