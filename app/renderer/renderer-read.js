@@ -730,6 +730,47 @@
     readReplies.set(readCurId, { text }); readReplySig = ''; readNoteKey = ''; renderReadInput();
     try { readTa.focus(); } catch (x) { /* 무시 */ }
   }
+  // ---- 글 일부를 골라 답글(R43b): 말풍선 글을 드래그로 고르면 첫 줄 위에 「답글」 단추가 뜨고, 누르면 고른 부분만 인용 줄에 둔다 ----
+  const readSelBtn = el('button', 'read-sel-reply'); readSelBtn.type = 'button'; readSelBtn.hidden = true;
+  readSelBtn.append(surfSvgIcon(READ_ACT_ICON_D.reply, 'read-act-ic'), el('span', 'read-sel-reply-t', T('read.sel.reply')));
+  readSelBtn.setAttribute('aria-label', T('read.sel.reply.aria'));
+  document.body.append(readSelBtn);
+  let readSelText = ''; let readSelTimer = null;
+  function readSelHide() { readSelBtn.hidden = true; readSelText = ''; }
+  function readSelRoot(node) { // 고른 글이 든 말풍선 글 칸(답변 .read-a, 질문 .read-q-t). 단추·입력 안이면 null
+    const e = node && (node.nodeType === 1 ? node : node.parentElement);
+    if (!e || !readList.contains(e) || e.closest('button, input, textarea, .read-acts, .read-bar')) return null;
+    return e.closest('.read-a, .read-q-t');
+  }
+  function readSelCheck() {
+    readSelTimer = null;
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0 || readEl.hidden || modalOpen() || !readCurId || readCurId !== activeId) { readSelHide(); return; }
+    const a = readSelRoot(sel.anchorNode); const f = readSelRoot(sel.focusNode);
+    const text = String(sel.toString() || '').trim();
+    if (!a || a !== f || text === '') { readSelHide(); return; } // 말풍선 하나 안에서 고른 글만(둘에 걸치면 띄우지 않는다)
+    const rects = Array.from(sel.getRangeAt(0).getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+    if (!rects.length) { readSelHide(); return; }
+    readSelText = text; readSelBtn.disabled = readSending || readFillBusy;
+    readSelBtn.hidden = false; readSelBtn.style.visibility = 'hidden';
+    const b = readBody.getBoundingClientRect(); const w = readSelBtn.offsetWidth; const h = readSelBtn.offsetHeight;
+    const pos = Lib.readSelPos(rects[0], rects[rects.length - 1], { top: b.top, bottom: b.bottom, left: b.left, right: b.right }, w, h);
+    if (!pos) { readSelHide(); return; }
+    readSelBtn.style.top = pos.top + 'px'; readSelBtn.style.left = pos.left + 'px'; readSelBtn.style.visibility = '';
+  }
+  function readSelSoon() { if (readSelTimer) clearTimeout(readSelTimer); readSelTimer = setTimeout(readSelCheck, 120); } // 끄는 동안 깜박이지 않게 멈춘 뒤 한 번
+  document.addEventListener('selectionchange', readSelSoon);
+  readBody.addEventListener('scroll', readSelHide, { passive: true });
+  window.addEventListener('resize', readSelHide);
+  window.addEventListener('blur', readSelHide);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !readSelBtn.hidden) readSelHide(); });
+  readSelBtn.addEventListener('mousedown', (ev) => ev.preventDefault()); // 눌러도 고른 글이 풀리지 않게
+  readSelBtn.addEventListener('click', () => {
+    const t = readSelText; readSelHide();
+    if (!t) return;
+    try { window.getSelection().removeAllRanges(); } catch (x) { /* 무시 */ }
+    readReplyPick(t);
+  });
   function readBarEl(key, copyText, maruReact, replyText, ans) {
     const bar = el('div', 'read-bar'); const chips = el('div', 'read-chips'); const acts = el('div', 'read-acts');
     const drawChips = () => {

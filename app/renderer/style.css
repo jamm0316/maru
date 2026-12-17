@@ -966,6 +966,10 @@ svg.read-act-ic{width:16px;height:16px;flex:none;margin:0}
 .read-picks[hidden]{display:none}
 .read-pick{width:26px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;font-size:15px;line-height:1;cursor:pointer}
 .read-pick:hover,.read-pick:focus-visible{background:var(--box2);outline:none}
+.read-sel-reply{position:fixed;z-index:60;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 10px;border:1px solid var(--line2);border-radius:10px;background:var(--box);color:var(--ink);font:inherit;font-size:13px;box-shadow:0 4px 14px color-mix(in srgb,var(--shade) 35%,transparent);cursor:pointer} /* 글 일부를 골라 답글(R43b) */
+.read-sel-reply[hidden]{display:none}
+.read-sel-reply:hover,.read-sel-reply:focus-visible{background:var(--box2);outline:none}
+.read-sel-reply:disabled{opacity:.5;cursor:default}
 .read-q-reply{display:flex;align-items:center;gap:6px;max-width:80%;min-width:0;color:var(--mute);font-size:12px} /* 답글로 보낸 글: 인용 한 줄(R43) */
 .read-q-xs{max-width:80%;min-width:0;color:var(--mute);font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* 다른 세션이 보낸 지시: 말풍선 위 한 줄(R52) */
 .read-item.q.xs .read-q{background:var(--accent-a);border-color:var(--accent-a)}

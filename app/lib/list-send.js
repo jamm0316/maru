@@ -623,6 +623,20 @@ function readReplyQuote(raw) {
   const cs = [...safe];
   return cs.length > READ_REPLY_MAX ? cs.slice(0, READ_REPLY_MAX).join('').trimEnd() + '…' : safe;
 }
+// 글 일부를 골라 답글(R43b): 떠 있는 「답글」 단추 자리. first·last 는 선택의 첫·끝 줄 사각형, box 는 대화 영역, w·h 는 단추 크기.
+// 첫 줄 위, 첫 줄 왼쪽 끝에 맞춘다. 위가 대화 영역 밖이면 끝 줄 아래로. 왼쪽은 대화 영역 안으로 당긴다. 값이 이상하면 null
+// @MX:ANCHOR [read-sel-pos] 글을 골랐을 때 뜨는 답글 단추 자리를 정한다
+// @MX:SPEC docs/specs/reading-view.md
+const READ_SEL_GAP = 6;
+function readSelPos(first, last, box, w, h) {
+  const n = (v) => typeof v === 'number' && Number.isFinite(v);
+  if (!first || !last || !box || !n(first.top) || !n(first.left) || !n(last.bottom) || !n(box.top) || !n(box.bottom) || !n(box.left) || !n(box.right) || !n(w) || !n(h)) return null;
+  let top = first.top - h - READ_SEL_GAP; let below = false;
+  if (top < box.top + 2) { top = last.bottom + READ_SEL_GAP; below = true; }
+  if (top + h > box.bottom - 2 && below) { top = Math.max(box.top + 2, box.bottom - h - 2); }
+  const left = Math.max(box.left + 4, Math.min(first.left, box.right - w - 4));
+  return { top: Math.round(top), left: Math.round(left), below };
+}
 // 실제로 보내는 글: 인용이 있으면 <reply-to> 인용 </reply-to> 다음 빈 줄, 그 뒤에 out(카드까지 합친 글). 인용이 비면 out 그대로
 function readReplySend(quote, out) {
   const q = readReplyQuote(quote); const o = typeof out === 'string' ? out : '';
@@ -1562,7 +1576,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow, readSelPos,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

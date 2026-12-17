@@ -525,6 +525,16 @@ t('readXsSplit·readUserParts: 다른 세션이 보낸 지시의 겉 태그를 �
   const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'renderer-read.js'), 'utf8');
   assert.ok(src.includes("el('div', 'read-q-xs'") && src.includes('parts.xs ? parts.xs.raw : full'));
 });
+t('readSelPos: 고른 글 첫 줄 위 왼쪽, 위가 모자라면 끝 줄 아래, 왼쪽은 영역 안으로(R43b)', () => {
+  const box = { top: 100, bottom: 700, left: 200, right: 800 };
+  assert.deepStrictEqual(L.readSelPos({ top: 300, left: 250 }, { bottom: 340 }, box, 80, 30), { top: 264, left: 250, below: false });
+  assert.deepStrictEqual(L.readSelPos({ top: 120, left: 250 }, { bottom: 160 }, box, 80, 30), { top: 166, left: 250, below: true });
+  assert.strictEqual(L.readSelPos({ top: 300, left: 790 }, { bottom: 340 }, box, 80, 30).left, 716);
+  assert.strictEqual(L.readSelPos({ top: 300, left: 150 }, { bottom: 340 }, box, 80, 30).left, 204);
+  assert.strictEqual(L.readSelPos({ top: 120, left: 250 }, { bottom: 690 }, box, 80, 30).top, 668);
+  assert.strictEqual(L.readSelPos(null, { bottom: 1 }, box, 80, 30), null);
+  assert.strictEqual(L.readSelPos({ top: NaN, left: 1 }, { bottom: 1 }, box, 80, 30), null);
+});
 t('readReplySend·readReplySplit: 인용을 <reply-to> 줄로 감싸고, 말풍선에서는 떼어 낸다(R43)', () => {
   const out = L.readReplySend('  앞 글\r\n둘째 줄 ', '내 답');
   assert.strictEqual(out, '<reply-to>\n앞 글\n둘째 줄\n</reply-to>\n\n내 답');
