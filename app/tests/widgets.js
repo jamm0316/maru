@@ -140,6 +140,14 @@ t('배치의 사용자 위젯: 닫힌 채 끝에 더하고, 빠진 것은 지우
   assert.strictEqual(kept.w['u-a'], undefined); assert.ok(kept.w['u-b']); assert.ok(kept.w.status);
 });
 
+t('위젯 개수: 빈 목록 안내 줄(.empty)은 머리줄·칩 개수에 세지 않는다', () => {
+  const rw = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-widgets.js'), 'utf8');
+  const line = rw.split('\n').find((x) => x.includes('const wgCountOf'));
+  assert.ok(line && /classList\.contains\('empty'\)/.test(line), 'wgCountOf 가 .empty 를 거른다');
+  const side = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-side.js'), 'utf8');
+  assert.ok(/box\.append\(el\('div', 'empty', T\('inbox\.approvals\.empty'\)\)\)/.test(side), '승인함 빈 안내는 .empty 줄이다');
+});
+
 t('위젯 배선: 격리 프레임·메시지 출처 확인·main 의 승인 순서·CLI 에 설치 없음', () => {
   const rw = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-widgets.js'), 'utf8');
   assert.ok(/sandbox', 'allow-scripts'\)|sandbox = 'allow-scripts'|setAttribute\('sandbox', 'allow-scripts'\)/.test(rw), '프레임 sandbox 는 allow-scripts 만');

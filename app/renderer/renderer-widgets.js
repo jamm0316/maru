@@ -30,7 +30,7 @@
   function wgSave() { if (!wgStore) return; try { localStorage.setItem(Lib.LAYOUT_KEY, JSON.stringify(wgLayout)); } catch (x) { /* 저장 실패해도 이번 실행에서는 그대로 */ } }
   const wgSvg = (d, w, h, fill) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('width', String(w)); s.setAttribute('height', String(h)); s.setAttribute('viewBox', '0 0 ' + w + ' ' + h); s.setAttribute('aria-hidden', 'true'); for (const c of d) { const n = document.createElementNS('http://www.w3.org/2000/svg', c.t); for (const k of Object.keys(c.a)) n.setAttribute(k, c.a[k]); s.append(n); } if (fill) s.setAttribute('fill', fill); return s; };
   const wgSrcOf = (d) => $(d.src);
-  const wgCountOf = (d) => { const l = d.list ? $(d.list) : null; return l ? l.children.length : 0; };
+  const wgCountOf = (d) => { const l = d.list ? $(d.list) : null; return l ? [...l.children].filter((c) => !c.classList.contains('empty')).length : 0; }; // 빈 목록 안내 줄(.empty)은 세지 않는다(승인 대기 0 인데 1 로 보이던 버그)
   function wgAttn(d) { // 승인 대기가 있는가: 주황 점(접혀 있어도, 펼쳐 있어도 남는다). 안 읽음은 주황이 아니다(wgUnseen)
     if (d.id !== 'inbox') return false;
     const ib = lastPanels && lastPanels.inbox ? lastPanels.inbox : null;
