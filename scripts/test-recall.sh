@@ -150,6 +150,34 @@ check("clean_ctx 는 숨은 줄·코드 블록·주소를 뺌", _rc.clean_ctx("<
 tl = [json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "배포 준비를 마쳤어요"}]}}, separators=(",", ":"), ensure_ascii=False), json.dumps({"type": "user", "message": {"content": "다음"}}, separators=(",", ":"), ensure_ascii=False)]
 check("ctxdelta.last_reply 는 마지막 답 글", ctxdelta.last_reply(tl) == "배포 준비를 마쳤어요")
 
+print("== 식별자는 하나만 겹쳐도 찾음")
+im = os.path.join(T, "mem-ident")
+for i, d in enumerate(fillers): memfile(im, "filler-%d" % i, d)
+memfile(im, "project-ticket", "DEV2-372 채팅 메뉴 설계 문서 작성", "project")
+memfile(im, "project-pr", "PR 175 시작 오류 고침을 병합했다", "project")
+memfile(im, "project-hash", "커밋 a1b2c3d 에서 서명 단계를 바꿨다", "project")
+memfile(im, "project-file", "lead-guard.sh 가 워크트리 읽기를 막았다", "project")
+memfile(im, "project-dev2", "dev2 팀 일반 메모", "project")
+memfile(im, "project-lines", "175줄 정리 메모", "project")
+memfile(im, "project-branch", "브랜치 feature/ops-481-retry 에서 재시도 고침", "project")
+w(os.path.join(im, "MEMORY.md"), "# 기억\n")
+i_docs = recall.candidates(im, "", None, {}, "", D)
+def i_files(q): return [x["doc"]["file"] for x in recall.search(i_docs, q, "", None, [], D)]
+_it = recall.ident_terms("PR 175 와 DEV2-372, utf-8, #12, #333333, node.js, sha-256")
+check("ident_terms: 티켓·PR 번호를 알아보고 흔한 모양은 뺌", _it == {"#175", "dev2-372"}, _it)
+check("티켓 키 하나로 찾음", i_files("DEV2-372")[:1] == ["project-ticket.md"], i_files("DEV2-372"))
+check("PR 번호(#175)로 찾음", i_files("#175 어떻게 됐어")[:1] == ["project-pr.md"], i_files("#175 어떻게 됐어"))
+check("커밋 해시로 찾음", i_files("a1b2c3d 커밋")[:1] == ["project-hash.md"], i_files("a1b2c3d 커밋"))
+check("파일 이름으로 찾음", i_files("lead-guard.sh")[:1] == ["project-file.md"], i_files("lead-guard.sh"))
+check("식별자가 아닌 드문 낱말 하나로는 여전히 못 찾음", i_files("포도") == [], i_files("포도"))
+check("PR 번호는 pr 낱말이 없는 맨 숫자 기억과 겹치지 않음", "project-lines.md" not in i_files("#175 어떻게 됐어"), i_files("#175 어떻게 됐어"))
+check("식별자 조각(dev2)만으로는 못 찾음", "project-dev2.md" not in i_files("dev2"), i_files("dev2"))
+_lk = "https://app.notion.com/p/acme/DEV2-372-AI-MCP-439cda6b86ff8169ac61ec205fdf277d?source=copy_link"
+_tk = recall.tokens(_lk)
+check("링크: 도메인은 버리고 경로 마디마다 다른 묶음", "app.notion.com" not in [t for t, _ in _tk] and len({g for t, (g, _) in _tk if t in ("acme", "dev2-372")}) == 2, _tk)
+check("노션 링크만 준 질문으로 찾음(마디 안의 티켓 키)", i_files(_lk + " 이거 작업했던 기억 불러와")[:1] == ["project-ticket.md"], i_files(_lk + " 이거 작업했던 기억 불러와"))
+check("브랜치 이름 안의 티켓 키로 찾음", i_files("OPS-481 어떻게 됐지")[:1] == ["project-branch.md"], i_files("OPS-481 어떻게 됐지"))
+
 print("== mem-when.py")
 import time as _tm
 wf = os.path.join(cm, "rule-deploy.md"); old_mt = os.stat(wf).st_mtime_ns
@@ -194,26 +222,6 @@ _jr = [{"doc": {"id": "j:2026-01-0%d:1" % i, "kind": "journal", "mtype": "journa
 _jd = {"doc": {"id": "j:2026-01-04:1", "kind": "journal", "mtype": "decision", "name": "", "file": "journal/2026-01-04.md", "desc": "결정: 배포는 금요일에 안 한다", "how": ""}, "words": ["배포"], "score": 5}
 _pk = [i for i, _ in _rc.pick(_jr + [_jd] + hm, cm, "ko")]
 check("일지 줄은 한 턴에 1자리만(일지의 결정 줄과 기억은 그대로)", _pk[:2] == ["j:2026-01-01:1", "j:2026-01-04:1"] and sum(1 for i in _pk if i.startswith("j:")) == 2 and len(_pk) >= 3, _pk)
-print("== 식별자·링크(티켓 키 한 낱말, 노션 링크만 준 질문)")
-im, idata = os.path.join(T, "imem"), os.path.join(T, "idata")
-os.makedirs(os.path.join(idata, "state"))
-for i, d in enumerate(fillers): memfile(im, "filler-%d" % i, d)
-memfile(im, "project-ticket", "DEV2-372 채팅 MCP 메뉴 작업 진행", "project", "브랜치 feature/flow-mcp, 커밋 a659a24")
-memfile(im, "project-other", "DEV2-480 알림 설정 화면", "project", "다른 티켓")
-w(os.path.join(im, "MEMORY.md"), "# 기억\n")
-tk = recall.tokens("https://app.notion.com/p/acme/DEV2-372-AI-MCP-439cda6b86ff8169ac61ec205fdf277d?source=copy_link")
-check("링크: 도메인은 버리고 경로 마디마다 다른 묶음", "app.notion.com" not in [t for t, _ in tk] and len({g for t, (g, _) in tk if t in ("acme", "dev2-372")}) == 2, tk)
-check("링크: 마디 안의 티켓 키를 낱말로 꺼냄", "dev2-372" in [t for t, _ in tk], tk)
-check("식별자: 티켓 키·해시·파일 이름은 식별자, 날짜·utf-8·흔한 낱말은 아님", all(recall.is_ident(x) for x in ("dev2-372", "a659a24", "recall.py")) and not any(recall.is_ident(x) for x in ("20261217", "utf-8", "gpt-4", "mcp", "abcdefg")))
-ir = [r["doc"]["file"] for r in recall.recall(im, idata, "DEV2-372 알려 줘", "", "t")]
-check("티켓 키 한 낱말로 그 기억이 나옴", ir[:1] == ["project-ticket.md"], ir)
-check("다른 티켓 기억은 안 나옴", "project-other.md" not in ir, ir)
-ir = [r["doc"]["file"] for r in recall.recall(im, idata, "https://app.notion.com/p/acme/DEV2-372-AI-MCP-439cda6b86ff8169ac61ec205fdf277d 이거 작업했던 기억 불러와", "", "t")]
-check("노션 링크만 준 질문으로도 나옴", ir[:1] == ["project-ticket.md"], ir)
-ir = [r["doc"]["file"] for r in recall.recall(im, idata, "a659a24 커밋 뭐였지", "", "t")]
-check("커밋 해시 한 낱말로도 나옴", ir[:1] == ["project-ticket.md"], ir)
-ir = [r["doc"]["file"] for r in recall.recall(im, idata, "메뉴 알려 줘", "", "t")]
-check("식별자가 아닌 드문 낱말 하나로는 여전히 안 나옴(문턱 그대로)", ir == [], ir)
 print()
 print("통과 %d / %d" % (n - fails, n))
 sys.exit(1 if fails else 0)
