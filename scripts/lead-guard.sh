@@ -63,7 +63,9 @@ def repo_top(p):
 
 ROOT_GIT = gitdir_of(repo_top(root) or root) if repo_top(root) else None
 OWN = [root, os.path.join(HOME, '.claude')]
-mh = os.environ.get('MARU_HOME', '')
+cc = os.environ.get('CLAUDE_CONFIG_DIR', '')
+if cc and os.path.isabs(cc): OWN.append(os.path.realpath(cc))
+mh =os.environ.get('MARU_HOME', '')
 if mh and os.path.isabs(mh): OWN.append(os.path.realpath(mh))
 
 def under(p, base): return p == base or p.startswith(base.rstrip(os.sep) + os.sep)
@@ -211,7 +213,8 @@ if not hit or (not d.get('agent_id') and here_ok(d.get('transcript_path'))): sys
 lang = os.environ.get('MARU_LANG', '')
 if lang not in ('ko', 'en'):
     try:
-        with open(os.path.join(root, 'data', 'profile.json'), encoding='utf-8') as f: lang = json.load(f).get('lang', 'ko')
+        md = os.environ.get('MARU_DATA', '')
+        with open(os.path.join(md if md and os.path.isabs(md) else os.path.join(root, 'data'), 'profile.json'), encoding='utf-8') as f: lang = json.load(f).get('lang', 'ko')
     except Exception: lang = 'ko'
 if lang == 'en':
     msg = ("The lead session does not read or search another project's code (%s). Hand it to that work's session: "

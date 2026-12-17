@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
   childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
-  readMcpList, checkUpdates, checkTelegram, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
+  readMcpList, mcpEnvFor, mcpKnownName, mcpKnownDomain, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
 const { APP_DIR, S, ROOT, MANAGED, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, wss, wsOf, wsOrder, INDEX_URL } = ST;
@@ -24,10 +24,13 @@ const INBOX = require('./inbox-setup');
 
 // ---- 자식 프로세스 (고정 argv, 셸 문자열 보간 없음) ----
 // spaceVars(선택): 칸 환경(L.spaceEnv 의 env). 회사 칸 자식 프로세스는 회사 CLAUDE_CONFIG_DIR·MARU_DATA 로만 돈다
+const PERSONAL_AUTH_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE']; // spaces.js 의 같은 이름 목록과 같아야 한다(시험이 대조)
 function childEnv(withClaude, spaceVars) {
   const env = L.sanitizeHostEnv(process.env);
   for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k.startsWith('MARU_SPACE')) delete env[k];
   if (spaceVars && typeof spaceVars === 'object') for (const k of ['MARU_SPACE', 'MARU_SPACE_NAME', 'MARU_SPACE_READS', 'CLAUDE_CONFIG_DIR', 'MARU_DATA']) if (typeof spaceVars[k] === 'string') env[k] = spaceVars[k];
+  // 회사 칸 환경이면 개인 인증 변수를 모두 뺀다(회사 칸 자식 프로세스가 개인 API 키·토큰을 받지 않게, 어느 호출이든 한 곳에서)
+  if (typeof env.MARU_SPACE === 'string' && env.MARU_SPACE.startsWith('company/')) for (const k of PERSONAL_AUTH_ENV) delete env[k];
   const home = os.homedir();
   const extra = [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   env.PATH = L.childPath({ extra, current: env.PATH, claudeBin: withClaude ? S.claudeBin : null, isDir: (d) => fs.statSync(d).isDirectory() }); // withClaude: resolveClaude() 가 찾은 claude 폴더를 맨 앞에(install.sh·점검용)
@@ -117,17 +120,32 @@ async function checkAuth() {
 // @MX:REASON 그 파일에는 토큰·환경 변수·헤더가 들어 있다. 출력에서도 명령 이름과 주소의 호스트만 남기고 나머지는 L.parseMcpList 가 버린다
 // 읽기 전용이다(추가·삭제·끄기는 앱이 하지 않는다). 겹쳐 부르면 진행 중인 한 번을 나눠 쓴다.
 // -> { ok: true, servers: [{ name, kind: 'stdio' | 'http' | 'sse', target, status }] } | { ok: false, reason: 'no-claude' | 'fail' }
-let mcpReading = null;
-function readMcpList() {
-  if (mcpReading) return mcpReading;
-  mcpReading = (async () => {
+// 칸마다 따로 겹침을 막는다(space 를 주지 않으면 지금 칸). 개인은 앱이 물려받은 환경, 회사는 그 회사 CLAUDE_CONFIG_DIR(개인 자격 증명 변수는 뺀다)
+const mcpReading = new Map();
+const mcpKnown = new Map(); // 칸 -> 마지막으로 읽은 서버 이름(연결 단추가 목록에 없는 이름을 받지 않게)
+const mcpDomains = new Map(); // 칸 -> 마지막 목록의 로고 도메인(렌더러가 보낸 도메인이 여기서 나온 것인지 main 이 확인한다)
+function mcpKnownDomain(space, domain) { const s = mcpDomains.get(space || 'me'); return !!(s && s.has(domain)); } // 함수 선언이어야 한다: 맨 위 module.exports 가 순환 require 때 먼저 읽는다(1.9.4 시작 오류)
+function mcpKnownName(space, name) { const s = mcpKnown.get(space || 'me'); return !!(s && s.has(name)); }
+function mcpEnvFor(space) {
+  if (!space || space === 'me') return childEnv(true);
+  const e = require('./spaces').envForSpace(space);
+  return e && e.ok ? require('./spaces').companyAuthEnv(e.env) : null;
+}
+function readMcpList(spaceArg) {
+  const space = spaceArg || require('./spaces').curSpace() || 'me';
+  if (mcpReading.has(space)) return mcpReading.get(space);
+  const p = (async () => {
     const bin = await resolveClaude();
     if (!bin) return { ok: false, reason: 'no-claude' };
-    const r = await exec(bin, ['mcp', 'list'], { timeout: 45000, maxBuffer: 256 * 1024, cwd: os.homedir(), env: childEnv(true) });
+    const env = mcpEnvFor(space);
+    if (!env) return { ok: false, reason: 'space' };
+    const r = await exec(bin, ['mcp', 'list'], { timeout: 45000, maxBuffer: 256 * 1024, cwd: os.homedir(), env });
     const servers = L.parseMcpList(r.stdout);
-    return r.code !== 0 && !servers.length ? { ok: false, reason: 'fail' } : { ok: true, servers };
-  })().catch(() => ({ ok: false, reason: 'fail' })).finally(() => { mcpReading = null; });
-  return mcpReading;
+    if (servers.length) { mcpKnown.set(space, new Set(servers.map((x) => x.name))); mcpDomains.set(space, new Set(servers.map((x) => L.mcpLogoDomain(x.kind, x.target)).filter(Boolean))); }
+    return r.code !== 0 && !servers.length ? { ok: false, reason: 'fail' } : { ok: true, servers, space };
+  })().catch(() => ({ ok: false, reason: 'fail' })).finally(() => { mcpReading.delete(space); });
+  mcpReading.set(space, p);
+  return p;
 }
 ipcMain.handle('mcp:list', (e) => (fromMain(e) ? readMcpList() : { ok: false, reason: 'invalid' }));
 
@@ -136,10 +154,13 @@ function checkHome() {
   if (S.homeNotice === 'newer') return row('home', 'need', 'home.newer');
   return row('home', 'ok', 'home.ok');
 }
-async function checkHooks() {
-  const installable = !!ROOT && isFileSafe(path.join(ROOT, 'install.sh'));
+// 칸별 훅 점검: space 가 비었거나 'me' 면 개인 계정 폴더, 'company/<slug>' 면 그 회사 claude 폴더의 settings.json 을 본다. 행 모양은 같다
+// 회사 칸에서 빠진 훅은 앱이 다시 쓴다(syncCompanySettings). 여기서는 action 을 두지 않고, 설정 창(settingsRows)이 「hooksSync」(다시 쓰기 단추)를 붙인다
+async function checkHooksFor(space) {
+  const company = typeof space === 'string' && space !== 'me' && space !== '';
+  const installable = !company && !!ROOT && isFileSafe(path.join(ROOT, 'install.sh'));
   if (!ROOT) return row('hooks', 'unknown', 'hooks.noInstall');
-  const f = path.join(claudeDir(), 'settings.json');
+  const f = path.join(company ? require('./spaces').claudeDirFor(space) : claudeDir(), 'settings.json');
   const res = ST.readRegular(f, 1 << 20, false);
   let settings = {};
   if (!res) {
@@ -156,6 +177,7 @@ async function checkHooks() {
   if (!missing.length) return row('hooks', 'ok', 'hooks.ok');
   return row('hooks', 'need', 'hooks.missing', { list: missing.join(', ') }, installable ? 'install' : null);
 }
+const checkHooks = () => checkHooksFor('me');
 
 async function checkDream() {
   const r = await exec('/bin/launchctl', ['print', 'gui/' + process.getuid() + '/com.maru.dream'], { timeout: 5000 });
@@ -222,23 +244,12 @@ async function checkCalendar() {
   return row('cal', 'need', 'cal.fail', null, 'openCalendars', { toggle });
 }
 
-// 텔레그램: 토큰·.env 는 읽지 않는다. tmux 세션(maru-telegram)과 launchd 등록 여부만 본다.
-async function checkTelegram() {
-  for (const tmux of ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux']) {
-    if (!fs.existsSync(tmux)) continue;
-    const r = await exec(tmux, ['has-session', '-t', '=maru-telegram'], { timeout: 3000 });
-    if (r.code === 0) return row('tg', 'ok', 'tg.running');
-    break;
-  }
-  const l = await exec('/bin/launchctl', ['print', 'gui/' + process.getuid() + '/com.maru.telegram'], { timeout: 5000 });
-  if (l.code === 0) return row('tg', 'ok', 'tg.registered');
-  return row('tg', 'optional', 'tg.off');
-}
-
-function checkMemory() {
+// 칸별 기억 폴더 점검: 개인('me')은 개인 계정 폴더, 회사 칸은 그 회사 claudeDirFor 기준
+function checkMemoryFor(space) {
   if (!ROOT) return row('mem', 'unknown', 'set.fail');
   let real; try { real = fs.realpathSync(ROOT); } catch { return row('mem', 'unknown', 'set.fail'); }
-  const mem = path.join(claudeDir(), 'projects', L.projectSlug(real), 'memory');
+  const company = typeof space === 'string' && space !== 'me' && space !== '';
+  const mem = path.join(company ? require('./spaces').claudeDirFor(space) : claudeDir(), 'projects', L.projectSlug(real), 'memory');
   let names;
   try { names = fs.readdirSync(mem, { withFileTypes: true }); } catch { return row('mem', 'need', 'mem.none'); }
   const n = names.filter((d) => d.isFile() && d.name.endsWith('.md') && d.name !== 'MEMORY.md').length;
@@ -249,16 +260,42 @@ function checkMemory() {
   return row('mem', 'ok', 'mem.ok', { n, j: journal ? 'yes' : 'no' });
 }
 
+// 회사 칸 Claude 로그인 줄: 그 회사 CLAUDE_CONFIG_DIR 의 auth status(spaces.checkCompanyLogin). 이메일은 싣지 않는다
+async function checkCompanyAuth(slug) {
+  const r = await require('./spaces').checkCompanyLogin(slug);
+  if (!r || !r.ok || r.loggedIn === null) return row('auth', 'unknown', 'auth.fail', null, 'login');
+  return r.loggedIn ? row('auth', 'ok', 'auth.co.ok') : row('auth', 'need', 'auth.out', null, 'login');
+}
+// 설정 창의 구획(칸). 반환 { sections: [{ id: 'mac'|'me'|'company/<slug>', title, rows, locked? }], cur, curName }
+//   mac: 이 맥 전체(권한·새벽 정리·세션 설정). 개인 칸에서는 me + active 회사 모두, 회사 칸에서는 지금 회사 하나만 싣는다.
+//   회사 칸에서는 개인 값을 읽지도 보내지도 않는다(me 구획은 locked 이고 rows 가 비어 있다). title 은 i18n 열쇠(회사는 이름을 name 에)
 // 각 점검은 병렬·개별 타임아웃. 초과/예외는 '확인 불가'.
 async function settingsRows(recheckCalendar) {
+  const SP = require('./spaces');
+  const cur = SP.curSpace();
   if (recheckCalendar && S.profile && S.profile.calendar) await readCalendar();
-  const guard = (id, fn, ms) => withTimeout(Promise.resolve().then(fn).catch(() => row(id, 'unknown', 'set.fail')), ms, row(id, 'unknown', 'set.fail'));
-  return Promise.all([
-    ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
+  const guard = (id, fn, ms, space) => withTimeout(Promise.resolve().then(fn).catch(() => row(id, 'unknown', 'set.fail')), ms, row(id, 'unknown', 'set.fail')).then((r) => (space ? { ...r, space } : r));
+  const sp = SP.readSpaces();
+  const vis = L.settingsShown({ cur, companies: sp ? sp.companies : [] }); // 회사 칸이면 개인 점검은 아예 돌리지 않는다
+  const shown = vis.companies;
+  const mac = Promise.all([
+    ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
-    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
+    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('wspv', checkWsPreview, 1000),
+    guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000),
     guard('sched', checkSchedules, 1000),
   ]);
+  const me = vis.me ? Promise.all([guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('mem', () => checkMemoryFor('me'), 3000)]) : Promise.resolve([]);
+  const cos = Promise.all(shown.map(async (c) => ({
+    id: c.space, title: 'set.sec.co', name: c.name,
+    rows: await Promise.all([guard('auth', () => checkCompanyAuth(c.slug), 20000, c.space), guard('hooks', async () => { const h = await checkHooksFor(c.space); return h.status === 'need' ? { ...h, action: 'hooksSync' } : h; }, 5000, c.space), guard('mem', () => checkMemoryFor(c.space), 3000, c.space)]),
+  })));
+  const [macRows, meRows, coSecs] = await Promise.all([mac, me, cos]);
+  const cs = shown.find((c) => c.space === cur);
+  return {
+    sections: [{ id: 'mac', title: 'set.sec.mac', rows: macRows }, { id: 'me', title: 'set.sec.me', rows: meRows, locked: !vis.me }, ...coSecs],
+    cur, curName: cs ? cs.name : '',
+  };
 }
 
 // 시스템 설정 창 열기: 허용 목록(L.SETTINGS_PANES)의 딥링크만. 그 밖의 URL 은 열지 않는다.
@@ -788,5 +825,5 @@ function trackRc() {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  withTimeout, isFileSafe, claudeDir, calOn, upd, errText, int, wsFrom
+  withTimeout, isFileSafe, claudeDir, calOn, upd, errText, int, wsFrom, checkHooksFor
 });

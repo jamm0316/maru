@@ -83,7 +83,7 @@ Never save: health or mental-health details; finances or amounts; government or 
 Before writing anything, show a compact plan: each memory file you would create, one line each (file name, type, the fact in a few words), and, if section 2b ran, the team: the catalog squads to turn on (name and slug), the squads that will be turned off, and any drafted squad with its check result and every risk signal shown in full. Ask for an explicit yes; let them edit or remove items (including "keep my current teams"). No yes, no writing. Existing memory is additive-only: never rewrite, merge into, or delete an existing memory file or its index lines; if a new fact overlaps an existing one, skip it and say so.
 
 ## 7. Write memory (after the yes)
-Memory folder: take the path of `MEMORY.md` from the maru block in the global `~/.claude/CLAUDE.md` (first bullet: "...is at `<path>/MEMORY.md`"); the memory folder is the directory that contains it. If you cannot find that path, stop and tell the user instead of guessing a location. Read `MEMORY.md` first.
+Memory folder: take the path of `MEMORY.md` from the maru block in the global `CLAUDE.md` of your Claude config folder (`$CLAUDE_CONFIG_DIR/CLAUDE.md` if that variable is set, otherwise `~/.claude/CLAUDE.md`) (first bullet: "...is at `<path>/MEMORY.md`"); the memory folder is the directory that contains it. If you cannot find that path, stop and tell the user instead of guessing a location. Read `MEMORY.md` first.
 - One fact per file, `<slug>.md`; slug matches `^[a-z0-9][a-z0-9-]{0,79}$` (lowercase letters, digits, hyphens) and must not already exist. Pick descriptive slugs, e.g. `user-role`, `answer-style`.
 - File format:
 ```

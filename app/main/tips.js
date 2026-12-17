@@ -84,23 +84,13 @@ ipcMain.handle('tips:used', (e, id) => {
 });
 
 // ---- 오늘의 재주(docs/specs/tricks.md) ----
-// 텔레그램 점검은 tmux·launchctl 을 부르므로 10분 동안 결과를 쓴다. 막히거나 늦으면 신호 없이 둔다
-const TG_TTL_MS = 10 * 60 * 1000;
-let tgCache = { at: 0, on: false };
-async function telegramOn() {
-  if (Date.now() - tgCache.at < TG_TTL_MS) return tgCache.on;
-  const r = await SYS.withTimeout(Promise.resolve().then(() => SYS.checkTelegram()).catch(() => null), 3000, null);
-  if (!r) { tgCache = { at: Date.now(), on: false }; return false; } // 늦으면 10분 동안 다시 부르지 않는다
-  tgCache = { at: Date.now(), on: r.status === 'ok' };
-  return tgCache.on;
-}
 // 씀 신호: main 이 직접 채운다(렌더러가 보낸 값은 쓰지 않는다)
 async function trickSignals() {
   let widgets = 0; try { widgets = require('./widgets').installedCount(); } catch { /* 위젯 모듈이 없으면 신호 없음 */ }
   let briefs = 0; try { const es = require('./schedules').current().entries; briefs = (Array.isArray(es) ? es : []).filter((x) => x && x.def && x.def.kind === 'brief').length; } catch { /* 신호 없음 */ }
-  return { widgets, briefs, telegram: await telegramOn() };
+  return { widgets, briefs };
 }
-// @MX:ANCHOR [trick-ipc] 오늘의 재주를 고르고 「봄」으로 적는 IPC. tips.json 의 trick 칸만 쓴다. 씀 신호(위젯·예약·텔레그램)는 여기서 직접 채운다
+// @MX:ANCHOR [trick-ipc] 오늘의 재주를 고르고 「봄」으로 적는 IPC. tips.json 의 trick 칸만 쓴다. 씀 신호(위젯·예약)는 여기서 직접 채운다
 // @MX:SPEC docs/specs/tricks.md
 ipcMain.handle('tips:trick', async (e, facts, blockers, opts) => {
   if (!SYS.fromMain(e) || !enabled()) return { id: null };
@@ -114,7 +104,7 @@ ipcMain.handle('tips:trick', async (e, facts, blockers, opts) => {
   const setup = S.setupState || {};
   const base = { ...cleanFacts(facts), managed: MANAGED, setup: { doneAt: setup.doneAt, metAt: setup.metAt, dismissedAt: setup.dismissedAt } };
   const now = Date.now();
-  if (!L.tipsGateOpen(state(), base, now)) return { id: null }; // 끔·개발용 홈·첫 설정 전·첫 만남 유예면 씀 신호(파일·텔레그램 점검)도 읽지 않는다
+  if (!L.tipsGateOpen(state(), base, now)) return { id: null }; // 끔·개발용 홈·첫 설정 전·첫 만남 유예면 씀 신호(파일)도 읽지 않는다
   const f = { ...base, ...(await trickSignals()) };
   const r = L.pickTrick({ now, state: state(), facts: f, blockers: cleanBlockers(blockers) });
   let next = r.mark.length ? L.trickUsedState(state(), r.mark, now) : state();

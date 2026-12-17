@@ -17,6 +17,7 @@
 | [컨텍스트 21% 분석](Context-21-Percent-Analysis) | 압축 직후 21%의 실체와 고정 주입 줄이기 | 결론 남음 |
 | [기억 구조 개선](Memory-Architecture) | 「언제 넣는가」를 저장할 때 정하고 세 경로로 불러온다 | 진행 중(설계·구현 끝) |
 | [결정 전파 사고와 응급 수정](Decision-Propagation-Incident) | 결정이 22시간 늦게 닿은 사고와 maru decide | 끝남 |
+| [1.9.4 시작 오류와 재발 막기](Startup-Crash-1.9.4) | 켜자마자 죽은 1.9.4, 원인(순환 require의 TDZ)과 시험·출시 절차 | 끝남 |
 | [피드백으로 선호 기억하기](Feedback-Signals) | 반응을 확인·승인·지적으로 읽어 잘한 점을 기억한다 | 확정 |
 | [코디네이터와 maru decide](Coordinator-vs-Maru-Decide) | 전해진 내용을 읽기 화면에 보이게 하는 제안 | 제안 1 반영 |
 | [화면 배색과 화이트 모드](Theme-and-Palette) | 블랙+보라, 블랙·화이트 두 모드, 답변 화면 강조 위계 | 배색 구현, 위계 설계안 |

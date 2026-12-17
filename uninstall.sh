@@ -33,10 +33,14 @@ die() { echo "$(T "  실패: $*" "  Failed: $*")" >&2; echo "$(T "  여기서 �
 say "$(T "SessionEnd·SessionStart·Stop·PreCompact 훅 제거" "Removing the SessionEnd, SessionStart, Stop and PreCompact hooks")"
 # @MX:ANCHOR [cli-uninstall-hooks] 훅 항목 제거
 # @MX:SPEC docs/specs/cli-install.md
-"${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --match "$MARU_HOME/scripts/reflect.sh" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 제거 실패" "SessionEnd hook removal failed")"
-for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh" "UserPromptSubmit:context-delta.sh" "SessionStart:context-delta.sh" "PreToolUse:act-cue.sh"; do
-  "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" --match "$MARU_HOME/scripts/${spec#*:}" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 훅 제거 실패" "${spec%%:*} hook removal failed")"
-done
+HOOK_ROWS=$("${CFG[@]}" hook-list --file "$MARU_HOME/scripts/maru-hooks.json") || die "$(T "훅 정의 파일을 읽지 못함: $MARU_HOME/scripts/maru-hooks.json" "Could not read the hook definitions: $MARU_HOME/scripts/maru-hooks.json")"   # install.sh 와 같은 단일 원본(이벤트:스크립트:matcher)
+while IFS= read -r row; do
+  [ -n "$row" ] || continue
+  ev=${row%%:*}; rest=${row#*:}; sc=${rest%%:*}
+  "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --event "$ev" --match "$MARU_HOME/scripts/$sc" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$ev 훅 제거 실패" "$ev hook removal failed")"
+done <<EOF
+$HOOK_ROWS
+EOF
 
 say "$(T "launchd 작업 $LABEL 제거" "Removing launchd job $LABEL")"
 if [ -n "$DRY" ]; then echo "$(T "  (dry-run) launchctl bootout, $PLIST 삭제" "  (dry-run) launchctl bootout, delete $PLIST")"
@@ -45,13 +49,9 @@ else
   if [ -f "$PLIST" ]; then rm -f "$PLIST" && echo "$(T "  삭제: $PLIST" "  Deleted: $PLIST")" || die "$(T "$PLIST 삭제 실패" "deleting $PLIST failed")"; fi
 fi
 
-say "$(T "텔레그램 세션 중지 + launchd 작업 com.maru.telegram 제거(있을 때만)" "Stopping the Telegram session and removing launchd job com.maru.telegram (if present)")"
-TGPLIST=$HOME/Library/LaunchAgents/com.maru.telegram.plist
-if [ -n "$DRY" ]; then echo "$(T "  (dry-run) scripts/telegram.sh stop(실행 중이면 세션과 하위 프로세스 종료), launchctl bootout, $TGPLIST 삭제(있으면)" "  (dry-run) scripts/telegram.sh stop (ends the session and child processes if running), launchctl bootout, delete $TGPLIST (if present)")"
-else
-  bash "$MARU_HOME/scripts/telegram.sh" stop || die "$(T "텔레그램 세션 중지 실패" "stopping the Telegram session failed")"
-  launchctl bootout "gui/$(id -u)/com.maru.telegram" >/dev/null 2>&1 && echo "$(T "  bootout 완료" "  bootout done")" || echo "$(T "  로드되어 있지 않음" "  Not loaded")"
-  if [ -f "$TGPLIST" ]; then rm -f "$TGPLIST" && echo "$(T "  삭제: $TGPLIST" "  Deleted: $TGPLIST")" || die "$(T "$TGPLIST 삭제 실패" "deleting $TGPLIST failed")"; fi
+OLDTG=$HOME/Library/LaunchAgents/com.maru.telegram.plist
+if [ -f "$OLDTG" ] && [ -z "$DRY" ]; then   # 옛 버전이 등록한 작업 정리(있을 때만, 오류 무시)
+  launchctl bootout "gui/$(id -u)/com.maru.telegram" >/dev/null 2>&1; rm -f "$OLDTG"
 fi
 
 say "$(T "~/.claude/CLAUDE.md 의 maru 블록 제거" "Removing the maru block from ~/.claude/CLAUDE.md")"
@@ -66,6 +66,28 @@ say "$(T "전역 recall 스킬 제거" "Removing the global recall skill")"
 remove_skill recall
 echo "$(T "전역 korean-plain-writing 스킬 제거" "Removing the global korean-plain-writing skill")"
 remove_skill korean-plain-writing
+
+say "$(T "회사 칸의 마루 블록·스킬 제거(있을 때만)" "Removing the maru block and skills in company spaces (only if present)")"
+for cdir in "${MARU_COMPANY_ROOT:-$HOME/maru-company}"/*/claude; do   # 앱이 회사 칸에 깔았던 것(syncCompanySettings)
+  [ -d "$cdir" ] || continue
+  # 앱이 회사 settings.json 에 넣은 마루 훅만 뺀다(사용자 훅은 그대로). 링크는 따라가지 않는다
+  if [ -f "$cdir/settings.json" ] && [ ! -L "$cdir/settings.json" ]; then
+    while IFS= read -r row; do
+      [ -n "$row" ] || continue
+      ev=${row%%:*}; rest=${row#*:}; sc=${rest%%:*}
+      "${CFG[@]}" hook-remove --settings "$cdir/settings.json" --event "$ev" --match "$MARU_HOME/scripts/$sc" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$cdir/settings.json 의 $ev 훅 제거 실패" "$cdir/settings.json $ev hook removal failed")"
+    done <<EOF
+$HOOK_ROWS
+EOF
+  fi
+  if [ -f "$cdir/CLAUDE.md" ]; then
+    "${CFG[@]}" claude-md-remove --file "$cdir/CLAUDE.md" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$cdir/CLAUDE.md 블록 제거 실패" "$cdir/CLAUDE.md block removal failed")"
+  fi
+  for s in recall korean-plain-writing; do
+    [ -f "$cdir/skills/$s/.maru" ] || continue
+    if [ -n "$DRY" ]; then echo "  (dry-run) rm -rf $cdir/skills/$s"; else rm -rf "$cdir/skills/$s" && echo "$(T "  삭제: $cdir/skills/$s" "  Deleted: $cdir/skills/$s")" || die "$(T "$cdir/skills/$s 삭제 실패" "$cdir/skills/$s removal failed")"; fi
+  done
+done
 
 say "$(T "저장소용 홈 접근 허용(.claude/settings.local.json) 제거" "Removing the repository home-access setting (.claude/settings.local.json)")"
 "${CFG[@]}" local-settings-remove --file "$MARU_HOME/.claude/settings.local.json" --dir "$HOME" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "settings.local.json 정리 실패" "settings.local.json cleanup failed")"

@@ -6,6 +6,31 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-17
+
+### Fixed
+- 1.9.4 closed with a main-process error right after it started. 1.9.5 fixes it and includes all 1.9.4 changes. 1.9.4 is withdrawn.
+
+## [1.9.4] - 2026-12-17
+
+### Changed
+- The company space now runs Maru the same way as the personal space: the same learning-loop hooks (session review, nightly cleanup, "What Maru passed on" each turn), the same writing rules and the same built-in skills. Maru installs them into the company account folder when the app starts or you switch spaces.
+- In the company space, widgets, decision candidates, squads, skill proposals and installs, the `/` command list and the list of folders you opened now use that space only. They no longer read or write your personal data.
+- Settings are split into "This Mac", "Personal" and "Company · <name>". In the company space, the personal section is hidden.
+- "Start over" lets you pick which spaces to reset: Personal, or each company.
+- The MCP window shows the servers of the space you are in, with each server's logo. A server that needs sign-in has a "Connect" button that signs in through the browser.
+- "View memories" shows personal and company memories together in any space, with a company tag. "Memories found" in "What Maru passed on" also shows the company tag.
+- Pressing ⌘ shows ⌘ numbers on sessions. ⌘ numbers no longer jump to projects.
+- The user chip shows the account of the space you are in, and "Today" shows only that space's to-dos.
+
+### Removed
+- Telegram support. Maru stops a leftover Telegram background job if one is still installed.
+
+### Fixed
+- The "Personal" button did not switch to the personal space.
+- Checklist items that had finished could stay "not confirmed". The checklist now appears first.
+- The input box hint uses interface words, and the rating question always closes.
+
 ## [1.9.3] - 2026-12-17
 
 ### Changed
@@ -458,7 +483,9 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.3...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.5...HEAD
+[1.9.5]: https://github.com/jamm0316/maru/compare/v1.9.4...v1.9.5
+[1.9.4]: https://github.com/jamm0316/maru/compare/v1.9.3...v1.9.4
 [1.9.3]: https://github.com/jamm0316/maru/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/jamm0316/maru/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/jamm0316/maru/compare/v1.9.0...v1.9.1

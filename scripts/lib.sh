@@ -26,16 +26,11 @@ SQUAD_PROPOSALS=${MARU_SQUAD_PROPOSALS:-$MARU_DATA/squad-proposals}   # 스쿼�
 STAGE=${MARU_STAGE:-$MARU_DATA/stage}                      # 헤드리스 모델이 쓸 수 있는 임시 폴더(memory 외 유일)
 # 헤드리스 실행의 cwd. 저장소(git 루트) 밖의 빈 폴더여야 한다: 저장소 안이면 프로젝트 설정
 # (홈 전체 접근 허용)과 CLAUDE.md 가 읽히고, cwd 아래 읽기는 자동 허용되기 때문이다.
-MARU_WORK=${MARU_WORK:-$HOME/.maru-work}
+case ${MARU_SPACE:-} in company/*) _maru_work_def=$MARU_DATA/work ;; *) _maru_work_def=$HOME/.maru-work ;; esac   # 회사 칸은 개인 홈 아래를 쓰지 않고 그 회사 data 안에 둔다
+MARU_WORK=${MARU_WORK:-$_maru_work_def}
 MARU_SKILL_AUTOINSTALL=${MARU_SKILL_AUTOINSTALL:-}         # 1이면 install.sh 가 "검토 후 문제 없으면 에이전트가 직접 설치" 문구를 쓴다(기본: 사용자 동의 후 설치)
 MAX_DELETE=${MAX_DELETE:-5}                                # 한 번에 삭제 가능한 최대 기억 파일 수(비율 20%와 함께 적용)
 SKILLS_VIEW=${MARU_SKILLS_VIEW:-$MARU_DATA/skills-view}    # 헤드리스 모델이 읽는 스킬 복사본(심볼릭 링크 우회 방지)
-# 텔레그램 상시 세션(scripts/telegram.sh). 값은 환경변수 또는 data/maru.conf 로 덮어쓴다.
-MARU_TELEGRAM_SESSION=${MARU_TELEGRAM_SESSION:-maru-telegram}   # tmux 세션 이름
-# 세션의 --permission-mode. 항상 명시적으로 넘긴다(사용자 전역 기본 모드가 암묵 적용되지 않게).
-# 허용 목록: default(매 승인마다 멈춤, 가장 보수적) / acceptEdits / plan / auto. 그 외(빈 값·bypassPermissions·dontAsk 포함)는 거부. 장단점은 docs/manual.ko.md 「텔레그램으로 지시하기」의 「권한 모드」.
-MARU_TELEGRAM_PERMISSION_MODE=${MARU_TELEGRAM_PERMISSION_MODE-default}
-MARU_TELEGRAM_MAX_RESTARTS=${MARU_TELEGRAM_MAX_RESTARTS:-5}      # 1시간 안에 허용하는 자동 재시작 횟수(양의 정수)
 # 사용량 게이트(usage_gate): data/usage.json 의 사용률(%)이 이 값 이상이면 회고·정리의 모델 호출을 건너뛴다. 0 이면 그 기준을 끈다. 0~100 정수가 아니면 기본값을 쓴다.
 MARU_USAGE_GATE_5H=${MARU_USAGE_GATE_5H:-90}                      # 5시간 창 기준(%)
 MARU_USAGE_GATE_7D=${MARU_USAGE_GATE_7D:-95}                      # 7일 창 기준(%)
@@ -495,6 +490,7 @@ usage_gate() {
   local t5=${MARU_USAGE_GATE_5H:-90} t7=${MARU_USAGE_GATE_7D:-95} out
   case $t5 in ''|*[!0-9]*) t5=90;; *) if [ ${#t5} -le 3 ] && [ $((10#$t5)) -le 100 ]; then t5=$((10#$t5)); else t5=90; fi;; esac
   case $t7 in ''|*[!0-9]*) t7=95;; *) if [ ${#t7} -le 3 ] && [ $((10#$t7)) -le 100 ]; then t7=$((10#$t7)); else t7=95; fi;; esac
+  case ${MARU_SPACE:-} in company/*) return 0 ;; esac   # 사용량 파일은 개인 data 에 있다. 회사 칸은 개인 자료를 읽지 않으므로 이 게이트를 열어 둔다
   command -v python3 >/dev/null 2>&1 || return 0
   out=$(python3 -I - "$_maru_lib/../data/usage.json" "$t5" "$t7" <<'PY' 2>/dev/null
 import json, math, sys, time

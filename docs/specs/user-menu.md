@@ -5,9 +5,9 @@
 - R1. 사용자 메뉴는 구분선으로만 묶는다. 순서: (미완료일 때) 설정 마무리 / 이름 바꾸기, 나를 소개하기(`menu.meet`, 프로필이 있고 첫 만남 창으로 답을 보낸 적이 없을 때만, 이름 바꾸기와 같은 묶음) / 언어 / 화면(시스템·블랙·화이트) / 화면 줄(띠 펼치기·접기, 화면 배치 처음대로, 시작 화면 보이기, 그 아래에 기능 소개 팀이 더하는 「사용법 안내」 줄) / 설정, MCP 연결, 승인함 / 업그레이드 확인, 버전(비활성).
 - R2. 「승인함」 줄은 승인 대기가 1건 이상일 때만 중립색 알약(`.pill-n`)으로 건수를 보인다. 누르면 알림과 승인함 카드를 펴고 보이는 곳으로 옮긴다. 승인함에서 아무것도 하지 않는다.
 - R3. 사용자 메뉴에는 「처음부터 다시 시작」이 없다. 앱 메뉴(`workspaces.js`)의 같은 항목은 그대로다.
-- R4. 설정 창 맨 아래 「위험」 칸에 「처음부터 다시 시작…」 단추(`.btn.danger`, `--neg` 테두리)와 한 줄 설명을 둔다. 프로필이 있을 때만 보인다. 누르면 설정 창을 열어 둔 채 `startReset(true)` 로 app-reset R1~R10 과 같은 확인 창과 옮기기가 돈다.
-- R5. MCP 연결 창은 읽기 전용이다. 앱은 MCP 서버를 추가·삭제·끄기·다시 연결·로그인하지 않는다.
-- R6. 목록은 main 의 `readMcpList`(`app/main/system.js`) 하나가 `claude mcp list` 출력만 읽어 만든다. `~/.claude.json`, `.mcp.json` 은 열지 않는다. 겹쳐 부르면 진행 중인 한 번을 나눠 쓴다. 첫 만남 연결 화면도 이 함수를 쓴다.
+- R4. 설정 창 맨 아래 「위험」 칸에 「처음부터 다시 시작…」 단추(`.btn.danger`, `--neg` 테두리)와 한 줄 설명을 둔다. 프로필이 있을 때만 보인다. 누르면 설정 창을 열어 둔 채 `startReset(true)` 로 app-reset R1~R11 과 같은 확인 창과 옮기기가 돈다(개인 칸에 회사가 있으면 칸 체크 상자 창이 먼저 뜬다). 설정 창은 칸 구획(이 맥 전체·개인·회사)으로 나뉘고 「위험」 칸은 맨 아래에 그대로다([spaces.md](spaces.md) 「설정 창 구획」).
+- R5. MCP 연결 창은 서버를 추가·삭제·끄기·연결 해제하지 않는다. 앱이 하는 쓰기는 R24 의 「연결」(로그인) 하나뿐이다.
+- R6. 목록은 main 의 `readMcpList(space)`(`app/main/system.js`) 하나가 `claude mcp list` 출력만 읽어 만든다. `~/.claude.json`, `.mcp.json` 은 열지 않는다. 칸(R22)마다 겹침을 따로 막고(진행 중인 한 번을 나눠 쓴다) 결과는 캐시하지 않는다.
 - R7. 비밀값 규칙: `L.parseMcpList` 가 명령은 실행 파일 이름 하나, 주소는 호스트 하나만 남기고 인자·환경 변수·헤더·쿼리를 버린다. 이름의 토큰 모양 글은 가린다. 화면에는 `textContent` 로만 그린다.
 - R8. 상태는 연결됨·인증 필요·연결 실패·승인 대기·꺼짐·알 수 없음 여섯 가지다. 범위(local·project·user)와 마지막 오류 글은 `claude mcp list` 가 주지 않아 보이지 않는다. 「/mcp 열기」는 고정 문장 `/mcp` 만 입력줄에 채운다(Enter 는 사용자). 열린 세션은 `/mcp` 로 다시 연결하거나 다시 열어야 바뀐 연결이 적용된다는 안내를 창에 쓴다.
 - R9. 스킬 「수정」: 사용자가 고칠 점을 쓰면(1~500자, 비밀처럼 보이면 거부) main 이 지금 판을 이전판으로 보관하고 고정 문장(`inbox.skillRevise`)을 입력줄에 채운다. Enter 는 사용자가 누른다. 앱은 스킬 파일을 고치지 않는다.
@@ -22,6 +22,13 @@
 - R18. 다시 검사에서 문제(`problems`)가 있으면 `sk-problem`, 위험(`risks`)이 있으면 `sk-risky` 로 확인 창 전에 거부한다. 확인 창을 보는 동안 제안 `sig` 가 바뀌면 `changed` 로 설치하지 않는다.
 - R19. `skillInstall` 은 제안 폴더의 일반 파일만 `~/.claude/skills/.maru-install-<slug>` 에 복사한 뒤 rename 한다. 하위 폴더·링크·이름 규칙 밖 파일·크기 초과가 있거나 SKILL.md 가 없으면 `layout` 으로 설치하지 않는다. 같은 이름의 설치본은 `data/skill-proposals-trash/` 로 옮긴다(영구 삭제 없음). 설치 뒤 제안 폴더와 이전판 폴더도 휴지 폴더로 옮긴다.
 - R20. 설치·거절을 마친 제안은 main 이 승인함 목록에서 바로 뺀다(`dropApproval`, 같은 sig 동안 다시 올리지 않음. 설치 확인 뒤 교체가 실패하면 앞 설치본을 제자리로 되돌린다). `inboxAction` 은 목록을 새로 만든 뒤 결과를 돌려준다. 그래서 렌더러가 결과 뒤에 받는 목록에 처리한 카드가 없다.
+- R22. 칸별 목록: `readMcpList` 는 창을 연 칸의 환경(`mcpEnvFor` = `envForSpace`, 회사면 그 회사 `CLAUDE_CONFIG_DIR`, 개인 자격 증명 변수 제외)으로 돈다. 회사 환경을 못 만들면 개인으로 돌아가지 않고 `reason: 'space'`. 창 머리에 「지금 칸: …」(`set.cur.*`)를 보인다.
+- R23. 로고: 서버마다 둥근 사각 아이콘. 원격이면 호스트의 등록 도메인(`L.mcpLogoDomain`)의 `https://<도메인>/favicon.ico` 를 main(`mcp:logos`)이 직접 받는다(제3자 파비콘 서비스 없음). `userData/mcp-logos` 에 7일 캐시(실패는 1일), 64KB·png/jpeg/gif/ico/webp 만, 3초, 동시 3개, 같은 등록 도메인 안의 이동만 따른다. 실패·stdio 는 이름 첫 글자 아바타(이름 해시로 `:root` 색 변수 하나). 「claude.ai 」 접두는 떼고 작은 꼬리표로 보인다(`L.mcpDisplay`).
+- R24. 「연결」 단추(`L.mcpConnectKind`): 상태가 인증 필요·연결 실패인 원격 서버에만. main `mcp:connect` 가 그 칸 환경의 숨긴 pty(`spawnHidden`)에서 `claude mcp login <이름>` 을 돌린다. 이름은 마지막 목록에 있고 `L.mcpNameOk` 를 지킬 때만. 터미널을 열지 않는다(app/CLAUDE.md 제품 전제).
+- R25. 진행: 출력은 `L.mcpLoginParse` 로 읽는다. `claude` 가 브라우저를 직접 연다. 주소만 보여 주고 리디렉션 주소 붙여 넣기를 요구하면(`needPaste`) 앱이 기본 브라우저로 한 번 열고 창 안 입력칸으로 받는다(`mcp:connect-paste`, `L.mcpPasteOk`). 진행 중에는 스피너와 「브라우저에서 계속하세요」. 끝나면(종료 코드 0·성공 문구) 목록을 다시 읽는다. 10분 시한, 창을 닫으면 끝낸다. 실패하면 한 줄 오류·「다시」·「/mcp 열기」 안내.
+- R26. `mcp login` 이 없는 판(알 수 없는 명령 출력)이면 `/mcp` 채우기(R 흐름 2)로 대신한다.
+- R27. claude.ai 커넥터(이름이 「claude.ai 」로 시작)의 「연결」은 `connect:claudeai-open` 으로 claude.ai 커넥터 설정을 연다. 회사 칸이면 그 회사 계정 브라우저에서 열라고 한 줄 안내한다. stdio 서버가 실패하면 단추 없이 원인 안내 한 줄.
+- R28. 「/mcp 열기」는 창 아래쪽 작은 보조 단추다. 연결된 서버에는 단추가 없다(연결 해제는 범위 밖). `claude mcp login` 출력 문구는 공식 문서 기준이라 맥에서 확인한다(미검증).
 - R21. 승인함의 「결정 후보」 줄(`app/main/candidates.js`, memory-loop R24)은 설명 줄에 쉬운 말 맥락, 작은 줄에 프로젝트 키를 보이고 「결정으로 적기」(`inbox:candidate` accept → 설계 문서 `## 결정`)와 「거절」만 있다. 마루가 적은 결정은 알림 줄(`decision.auto`)에 문장·맥락·키와 「되돌리기」(`inbox:candidate` undo, 알림 목록의 id 만)로 보이고, 되돌린 줄은 「되돌림」으로 남는다. 본 것 표시·배지는 로그 알림과 함께 센다. main 은 받은 id 가 자기 목록에 없거나 스크립트가 그 id 를 못 찾으면(이미 처리했거나 회고가 줄을 바꿈) 목록만 다시 받고 `{ok:true, gone:true}` 를 돌려주며, 화면은 문구 없이 그 줄을 뺀다. 결정 기록이 거부되면 그 까닭 한 줄을 보인다(`inbox.err.candFail`).
 
 ## 흐름
@@ -34,7 +41,8 @@
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
-| mcp-read-list | app/main/system.js | `let mcpReading = null;` | `claude mcp list` 출력으로 연결 목록을 만든다(읽기 전용) |
+| mcp-read-list | app/main/system.js | `const mcpReading = new Map();` | 지금 칸의 `claude mcp list` 출력으로 연결 목록을 만든다 |
+| (연결·로고) | app/main/mcp-connect.js | 파일 전체 | 로고 받기·캐시, `claude mcp login` 숨긴 pty |
 | inbox-revise-skill | app/main/inbox-setup.js | `ipcMain.handle('inbox:revise-skill'` | 이전판 보관 뒤 고정 문장을 입력줄에 채운다 |
 | inbox-install-skill | app/main/inbox-setup.js | `ipcMain.handle('inbox:install-skill'` | 다시 검사 → 확인 창 → `skillInstall` 로 바로 설치한다 |
 

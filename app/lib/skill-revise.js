@@ -297,8 +297,87 @@ function parseMcpList(text) {
   return out;
 }
 
+// ---- MCP 창: 이름·로고·연결 단추·`claude mcp login` 출력 읽기 (docs/specs/user-menu.md R22~R28) ----
+const MCP_CLAUDEAI_PREFIX = /^claude\.ai\s+/i;
+// 「claude.ai Notion」 -> { label: 'Notion', claudeAi: true }
+function mcpDisplay(name) {
+  const n = String(name == null ? '' : name);
+  if (MCP_CLAUDEAI_PREFIX.test(n) && n.replace(MCP_CLAUDEAI_PREFIX, '').trim()) return { label: n.replace(MCP_CLAUDEAI_PREFIX, '').trim(), claudeAi: true };
+  return { label: n, claudeAi: false };
+}
+const MCP_SLD = ['co', 'com', 'org', 'net', 'ac', 'go', 'or', 'ne', 'gov', 'edu'];
+// 로고를 받아 올 도메인: 원격 서버 호스트의 등록 도메인(mcp.notion.com -> notion.com). IP·점 없는 이름·내부 이름·stdio 는 ''
+function mcpLogoDomain(kind, target) {
+  if (kind !== 'http' && kind !== 'sse') return '';
+  let h = String(target == null ? '' : target).toLowerCase().trim().replace(/:\d+$/, '');
+  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h) || h.length > 100) return '';
+  if (/^\d+(\.\d+)+$/.test(h) || /\.(local|localhost|internal|lan|home|test|invalid|example)$/.test(h)) return '';
+  const p = h.split('.');
+  if (p.length < 2 || p[p.length - 1].length < 2) return '';
+  const keep = p.length >= 3 && p[p.length - 1].length === 2 && MCP_SLD.includes(p[p.length - 2]) ? 3 : 2;
+  return p.slice(-keep).join('.');
+}
+const MCP_AVATAR_VARS = ['--accent', '--pos', '--warn', '--data', '--or', '--neg'];
+// 이름 해시로 기존 CSS 변수 하나(첫 글자 아바타 배경). 같은 이름은 늘 같은 색
+function mcpAvatar(label) {
+  const s = String(label == null ? '' : label).trim();
+  let h = 0; for (const ch of s.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const first = [...s][0] || '?';
+  return { letter: first.toUpperCase(), cssVar: MCP_AVATAR_VARS[h % MCP_AVATAR_VARS.length] };
+}
+// 서버 한 줄의 연결 단추: 'login'(claude mcp login) | 'claudeai'(claude.ai 커넥터 페이지) | ''(단추 없음)
+function mcpConnectKind(s) {
+  if (!s || typeof s !== 'object') return '';
+  if (s.status !== 'auth' && s.status !== 'failed') return '';
+  if (mcpDisplay(s.name).claudeAi) return 'claudeai';
+  if (s.kind === 'http' || s.kind === 'sse') return 'login';
+  return '';
+}
+// `claude mcp login` 에 줄 이름: 옵션처럼 보이거나 이상한 글자는 거부
+function mcpNameOk(name) { return typeof name === 'string' && /^[A-Za-z0-9_][A-Za-z0-9_.@:+-]{0,59}$/.test(name) && !MCP_CLAUDEAI_PREFIX.test(name); }
+// 브라우저로 열 로그인 주소: https, 사용자·비밀번호 없음, 공백·제어 문자 없음, 4000자 이하. 호스트는 MCP 서버 쪽이라 claude.ai 로 제한하지 않는다
+function mcpLoginUrlOk(u) {
+  if (typeof u !== 'string' || u.length > 4000 || /[\s\x00-\x1f\x7f]/.test(u)) return false;
+  let x; try { x = new URL(u); } catch { return false; }
+  return x.protocol === 'https:' && !x.username && !x.password && x.hostname.includes('.');
+}
+// 되돌려 붙여 넣는 주소(리디렉션 주소): http(s) 한 줄
+function mcpPasteOk(u) {
+  if (typeof u !== 'string') return false;
+  const v = u.trim();
+  if (!v || v.length > 4000 || /[\s\x00-\x1f\x7f]/.test(v)) return false;
+  let x; try { x = new URL(v); } catch { return false; }
+  return (x.protocol === 'https:' || x.protocol === 'http:') && !x.username && !x.password;
+}
+// `claude mcp login <이름>` 출력 읽기(숨긴 pty 출력). 문구는 공식 문서 기준의 짐작이라 맥에서 확인한다
+// -> { url, needPaste, success, unknown }  unknown: 이 판에 mcp login 이 없음
+function mcpLoginParse(raw) {
+  const t = String(typeof raw === 'string' ? raw : '').replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b[@-_]/g, '').replace(/\r/g, '');
+  let url = '';
+  for (const m of t.matchAll(/https:\/\/[^\s"'<>`]+/g)) { const u = m[0].replace(/[).,;]+$/, ''); if (mcpLoginUrlOk(u)) { url = u; break; } }
+  return {
+    url,
+    needPaste: /paste[^\n]{0,60}(redirect|callback)[^\n]{0,20}url|(redirect|callback)\s+url[^\n]{0,40}paste|enter[^\n]{0,30}(redirect|callback)\s+url/i.test(t),
+    success: /authenticat(ed|ion)\s+(was\s+)?success|successfully\s+(authenticated|logged|connected)|login\s+successful/i.test(t),
+    unknown: /unknown\s+(sub)?command|unrecognized\s+(sub)?command|invalid\s+command|too\s+many\s+arguments|error:\s+unknown\s+option/i.test(t),
+  };
+}
+// 로고 응답 검사: 이미지 글자열(magic bytes)이 png·jpeg·gif·ico·webp 이고 64KB 이하일 때만 { mime }. svg 와 그 밖은 받지 않는다
+const MCP_LOGO_MAX = 64 * 1024;
+function mcpLogoMime(bytes) {
+  if (!bytes || typeof bytes.length !== 'number' || bytes.length < 8 || bytes.length > MCP_LOGO_MAX) return '';
+  const b = (i) => bytes[i];
+  if (b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47) return 'image/png';
+  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return 'image/jpeg';
+  if (b(0) === 0x47 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x38) return 'image/gif';
+  if (b(0) === 0 && b(1) === 0 && b(2) === 1 && b(3) === 0) return 'image/x-icon';
+  if (b(0) === 0x52 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x46 && b(8) === 0x57 && b(9) === 0x45 && b(10) === 0x42 && b(11) === 0x50) return 'image/webp';
+  return '';
+}
+
 const api = {
   cleanReviseAsk, skillReviseText, skillHistoryList, skillSnapshot, skillHistoryTrash, lineDiff, skillDiff, skillRevert, skillRecheck, skillInstall, parseMcpList,
+  mcpDisplay, mcpLogoDomain, mcpAvatar, mcpConnectKind, mcpNameOk, mcpLoginUrlOk, mcpPasteOk, mcpLoginParse, mcpLogoMime, MCP_LOGO_MAX,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

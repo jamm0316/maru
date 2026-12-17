@@ -87,6 +87,26 @@ yes "회사 칸 recall: 자기 기억" "$RCO" $CCAN
 case "$(cat "$PD/state/recall-cache.json" 2>/dev/null)" in *$CCAN*) bad "개인 캐시에 회사 문서";; *) ok "개인 캐시에 회사 문서 없음";; esac
 case "$(cat "$CD/state/recall-cache.json" 2>/dev/null)" in *$PCAN*) bad "회사 캐시에 개인 문서";; *) ok "회사 캐시에 개인 문서 없음";; esac
 
+echo "== 찾은 기억 줄의 회사 꼬리표(읽기 화면 표지)"
+RLM=$(ME "$PY" -I -c '
+import sys, os
+sys.path.insert(0, sys.argv[1])
+import ctxdelta, json
+out, ids, keys, rel = ctxdelta.search_block(sys.argv[2], "", {}, "", [], sys.argv[3], "ko", sys.argv[4], sys.argv[5], [], 0)
+print(json.dumps([{"c": x.get("c"), "t": x["t"]} for x in rel], ensure_ascii=False))
+' "$S" "개인용뱅쿠 회사용뱅쿠 $PCAN $CCAN 기억 본문" "$T/work" "$PD" "$PM" 2>&1)
+yes "개인 칸: 회사 기억 항목에 회사 이름(c)" "$RLM" '"c": "Acme"'
+yes "개인 칸: 항목 글에 [회사:Acme]" "$RLM" "[회사:Acme]"
+RLC=$(CO "$PY" -I -c '
+import sys, os
+sys.path.insert(0, sys.argv[1])
+import ctxdelta, json
+out, ids, keys, rel = ctxdelta.search_block(sys.argv[2], "", {}, "", [], sys.argv[3], "ko", sys.argv[4], sys.argv[5], [], 0)
+print(json.dumps([{"c": x.get("c"), "t": x["t"]} for x in rel], ensure_ascii=False))
+' "$S" "개인용뱅쿠 회사용뱅쿠 $PCAN $CCAN 기억 본문" "$T/work" "$CD" "$CM" 2>&1)
+no  "회사 칸: 항목에 회사 꼬리표(c) 없음" "$RLC" '"c": "Acme"'
+no  "회사 칸: 개인 카나리 없음" "$RLC" $PCAN
+
 echo "== 스킬 recall(대화 검색)"
 SK=$REPO/.claude/skills/recall/search.py
 mkdir -p "$HOME/.claude/projects/p1" "$CC/projects/c1"
@@ -184,6 +204,69 @@ PAFTER=$(cd "$PD" && find . -type f | sort | tr '\n' ' ')
 SESS2=abcd1234-cccc-dddd
 printf '{}' | env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$HOME/.claude" MARU_SPACE=company/x MARU_APP_SESSION="$SESS2" bash "$PH/scripts/agent-state.sh" busy >/dev/null 2>&1
 [ ! -f "$CD/state/app/$SESS2.json" ] && ok "어긋난 칸 변수: 회사 data 에 안 씀" || bad "어긋난 칸 변수인데 회사 data 에 씀"
+
+# 새벽 정리: 회사 목록(active 이고 기억 폴더가 있는 회사만), 회사 칸의 작업 폴더·사용량 게이트가 개인 경로를 쓰지 않는다
+mkdir -p "$CROOT/y/claude" "$CROOT/y/data" "$CROOT/z/claude/projects/$SL/memory" "$CROOT/z/data"
+printf '{"v":1,"companies":[{"slug":"x","name":"Acme\\tX","state":"active"},{"slug":"y","name":"NoMem","state":"active"},{"slug":"z","name":"Old","state":"archived"},{"slug":"Bad/..","name":"B","state":"active"}]}' > "$PD/spaces.json"
+DL=$("$PY" -I "$S/spaces.py" dream-list "$PD" "$CROOT" "$PH")
+[ "$DL" = "$(printf 'x\tAcme X\t%s\t%s' "$CC" "$CD")" ] && ok "dream-list: active 이고 기억 폴더가 있는 회사만" || bad "dream-list: $DL"
+[ -z "$("$PY" -I "$S/spaces.py" dream-list "$PD/none" "$CROOT" "$PH" 2>/dev/null)" ] && ok "dream-list: spaces.json 이 없으면 빈 목록" || bad "dream-list 빈 목록 아님"
+W1=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MARU_SPACE=company/x bash -c ". '$S/lib.sh' >/dev/null 2>&1; printf %s \"\$MARU_WORK\"")
+[ "$W1" = "$CD/work" ] && ok "회사 칸 작업 폴더는 그 회사 data 아래" || bad "회사 칸 작업 폴더: $W1"
+W2=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$PD" bash -c ". '$S/lib.sh' >/dev/null 2>&1; printf %s \"\$MARU_WORK\"")
+[ "$W2" = "$HOME/.maru-work" ] && ok "개인 칸 작업 폴더는 그대로" || bad "개인 칸 작업 폴더: $W2"
+printf '{"v":1,"at":%s,"five_hour":{"pct":99,"resets_at":%s},"seven_day":{"pct":1,"resets_at":%s}}' "$(date +%s)" "$(( $(date +%s) + 3600 ))" "$(( $(date +%s) + 3600 ))" > "$PH/data/usage.json"
+mkdir -p "$PH/scripts" && cp "$S/lib.sh" "$PH/scripts/lib.sh"
+G1=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MARU_SPACE=company/x bash -c ". '$PH/scripts/lib.sh' >/dev/null 2>&1; usage_gate; echo rc=\$?")
+G2=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$PD" MARU_SPACE=me bash -c ". '$PH/scripts/lib.sh' >/dev/null 2>&1; usage_gate; echo rc=\$?")
+has "$G1" "rc=0" && ok "회사 칸 사용량 게이트는 개인 usage.json 을 읽지 않고 열린다" || bad "회사 칸 게이트: $G1"
+has "$G2" "rc=1" && ok "개인 칸 사용량 게이트는 그대로 닫힌다" || bad "개인 칸 게이트: $G2"
+rm -f "$PH/data/usage.json"
+
+# 회사 칸에도 마루 공통 정책(CLAUDE.md 마루 블록·전역 스킬)을 같은 원본으로 깐다(scripts/claude-assets.sh)
+mkdir -p "$HOME/.claude/skills/recall"; printf 'PERSONALSKILLCANARY\n' > "$HOME/.claude/skills/recall/SKILL.md"; printf 'PERSONALMDCANARY\n' > "$HOME/.claude/CLAUDE.md"
+ASSET() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$REPO" MARU_DATA="$PD" MARU_LANG="${1:-ko}" bash "$S/claude-assets.sh" "$CC" "$CD" "$CM" >/dev/null 2>&1; }
+printf '내 글 앞\n' > "$CC/CLAUDE.md"
+ASSET ko; rc=$?
+[ $rc -eq 0 ] && ok "회사 칸 claude-assets 성공" || bad "claude-assets rc=$rc"
+MD=$(cat "$CC/CLAUDE.md")
+yes "회사 CLAUDE.md 에 마루 블록" "$MD" "<!-- maru:begin -->"
+yes "회사 CLAUDE.md 의 블록 밖 사용자 글 보존" "$MD" "내 글 앞"
+yes "회사 블록의 기억 색인은 그 회사 기억 폴더" "$MD" "$CM/MEMORY.md"
+yes "회사 블록의 스킬 폴더는 회사 claude 아래" "$MD" "$CC/skills/korean-plain-writing/"
+no "회사 블록에 개인 CLAUDE.md 내용이 없다" "$MD" PERSONALMDCANARY
+no "회사 블록에 개인 기억 경로가 없다" "$MD" "$PM"
+[ -f "$CC/skills/recall/.maru" ] && [ -f "$CC/skills/korean-plain-writing/.maru" ] && ok "회사 칸에 recall·korean-plain-writing 복사(.maru 표식)" || bad "회사 칸 스킬 복사 안 됨"
+no "회사 recall 스킬은 개인 복사본이 아니라 저장소 원본" "$(cat "$CC/skills/recall/SKILL.md")" PERSONALSKILLCANARY
+H1=$(cksum < "$CC/CLAUDE.md"); ASSET ko; H2=$(cksum < "$CC/CLAUDE.md")
+[ "$H1" = "$H2" ] && [ "$(grep -c 'maru:begin' "$CC/CLAUDE.md")" = 1 ] && ok "다시 돌려도 같다(멱등, 블록 하나)" || bad "멱등 아님"
+printf '내 글 뒤\n' >> "$CC/CLAUDE.md"; sed -i.bak 's/기억 색인은/OLDWORDING/' "$CC/CLAUDE.md"; rm -f "$CC/CLAUDE.md.bak"; ASSET ko
+MD=$(cat "$CC/CLAUDE.md")
+yes "낡은 블록은 새 글로 교체" "$MD" "기억 색인은"; no "교체 뒤 옛 글 없음" "$MD" OLDWORDING; yes "블록 밖 뒷글 보존" "$MD" "내 글 뒤"
+mkdir -p "$CC/skills/recall"; rm -f "$CC/skills/recall/.maru"; printf 'USERSKILL\n' > "$CC/skills/recall/SKILL.md"; ASSET ko
+[ "$(cat "$CC/skills/recall/SKILL.md")" = USERSKILL ] && ok "표식 없는 같은 이름 스킬은 건드리지 않음" || bad "사용자 스킬을 덮어씀"
+rm -rf "$CC/skills/recall"; mkdir -p "$CC/skills/recall"; printf 'old\n' > "$CC/skills/recall/x.txt"; echo m > "$CC/skills/recall/.maru"; ASSET ko
+[ ! -e "$CC/skills/recall/x.txt" ] && [ -f "$CC/skills/recall/SKILL.md" ] && ok "표식 있는 스킬은 원본으로 덮어씀" || bad "표식 있는 스킬 갱신 안 됨"
+rm -rf "$CC/skills" "$CC/CLAUDE.md"; ASSET en
+yes "영어 설치는 영어 블록" "$(cat "$CC/CLAUDE.md")" "Reply to the user in English"
+[ ! -e "$CC/skills/korean-plain-writing" ] && [ -f "$CC/skills/recall/.maru" ] && ok "영어 설치는 korean-plain-writing 을 깔지 않음" || bad "영어 설치 스킬 목록"
+rm -rf "$CC/skills" "$CC/CLAUDE.md" "$HOME/.claude/skills" "$HOME/.claude/CLAUDE.md"
+
+# 링크 함정: 회사 claude 폴더 안의 링크가 개인 파일을 가리켜도 읽어 백업하거나 덮지 않는다
+LT=$T/linktrap; mkdir -p "$LT/personal-skill"; printf 'PERSONALTRAP\n' > "$LT/personal.md"; printf 'PSK\n' > "$LT/personal-skill/SKILL.md"
+rm -rf "$CC/skills" "$CC/CLAUDE.md" "$CC/CLAUDE.md.maru-tmp" "$CD/backups"; mkdir -p "$CC" "$CD"
+ln -s "$LT/personal.md" "$CC/CLAUDE.md"; ln -s "$LT/personal.md" "$CC/CLAUDE.md.maru-tmp"; mkdir -p "$CC/skills"; ln -s "$LT/personal-skill" "$CC/skills/recall"
+ASSET ko
+[ "$(cat "$LT/personal.md")" = PERSONALTRAP ] && ok "링크 함정: 개인 파일이 바뀌지 않음" || bad "링크 함정: 개인 파일이 바뀜"
+[ "$(cat "$LT/personal-skill/SKILL.md")" = PSK ] && [ ! -e "$LT/personal-skill/.maru" ] && ok "링크 함정: 개인 스킬 폴더에 쓰지 않음" || bad "링크 함정: 개인 스킬 폴더에 씀"
+no "링크 함정: 개인 내용이 회사 백업으로 복사되지 않음" "$(cat "$CD"/backups/* 2>/dev/null)" PERSONALTRAP
+# 링크 tmp 만 있고 CLAUDE.md 는 실제 파일: tmp 링크는 지우고 새로 만들어 개인 파일은 그대로
+rm -f "$CC/CLAUDE.md"; printf '내 글\n' > "$CC/CLAUDE.md"; rm -rf "$CC/skills"
+"$PY" -I "$S/maru_config.py" claude-md --file "$CC/CLAUDE.md" --block-file "$S/../README.md" --backup-dir "$CD/backups" >/dev/null 2>&1
+ln -s "$LT/personal.md" "$CC/CLAUDE.md.maru-tmp"
+"$PY" -I "$S/maru_config.py" claude-md --file "$CC/CLAUDE.md" --block-file "$S/../README.md" --backup-dir "$CD/backups" >/dev/null 2>&1
+[ "$(cat "$LT/personal.md")" = PERSONALTRAP ] && ok "링크 tmp: 따라가서 쓰지 않음" || bad "링크 tmp 를 따라가 개인 파일을 덮음"
+rm -rf "$CC/skills" "$CC/CLAUDE.md" "$CC/CLAUDE.md.maru-tmp" "$CD/backups"
 
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

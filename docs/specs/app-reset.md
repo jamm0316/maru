@@ -12,6 +12,7 @@
 - R8. 막는 곳: 패키지 앱은 관리형 홈(`~/.maru`)과 개발 checkout 홈(`~/maru`) 모두에서 한다(D-7). 개발 실행은 홈·`CLAUDE_CONFIG_DIR`·`MARU_APP_USERDATA` 가 모두 임시 폴더 아래일 때만 한다(`resetAllowed`). 개발 실행의 휴지통 위치는 `MARU_APP_TRASH`(절대 경로)로 바꾼다.
 - R9. 다시 시작한 뒤 옛 세션을 이어 열지 않는다. 앱이 켜질 때 `restoreDecisions`(app/main/workspaces.js)가 `decideRestore` 결과에서, 대화 기록(`<projects>/<slug>/<sid>.jsonl`)의 생성 시각이 `reset-at` 보다 이른 세션을 새로 시작으로 바꾼다(`resetBlocksRestore`). 「원래 세션 열기」 포인터(`prev`)도 같다. 작업 공간 목록·폴더·`workspaces.json` 은 건드리지 않는다. 생성 시각을 모르면 막지 않는다. 초기화 뒤에 만든 새 세션은 생성 시각이 `reset-at` 보다 늦어 평소처럼 이어 열린다.
 - R10. 기억 쓰기 잠금: 확인 뒤 `data/state/lock.d`(`scripts/lib.sh` 의 `acquire_lock` 과 같은 경로)를 얻어야 옮긴다. 오래된 잠금 규칙도 같다(2시간 넘음, pid 가 죽음, pid 없이 1분 넘은 빈 잠금은 넘겨받는다). 기다리지 않고 한 번만 시도한다. 얻지 못하면(`held`) 아무것도 옮기지 않고 「마루가 기억을 정리하는 중입니다」 안내창(`reset.locked.*`, 단추 「확인」)을 띄운다. 잠금은 옮기기와 `setup.json` 쓰기가 끝나면(성공·실패 모두) 푼다. 내 pid 가 아닌 잠금은 풀지 않는다(`resetLockTry`, `resetLockRelease`). 회고(`reflect.sh`)는 잠금을 기다리는 사이 초기화될 수 있으므로 잠금을 쥔 뒤 `reset_blocks` 를 한 번 더 본다. 앱이 잠금 디렉터리를 만들고 pid 를 쓰지 못하면 그 빈 잠금을 지우고, 나이를 보기 전에 풀린 잠금은 다시 시도한다. `reset-at` 은 초 단위로 올림해 적는다.
+- R11. 칸 고르기(칸 설계 [spaces.md](spaces.md)): 개인 칸에서 active 회사가 있으면 렌더러가 칸 체크 상자 창(`#dlg-reset-pick`, 개인·회사 이름들, 처음에는 모두 비어 있고 하나도 안 고르면 「계속」이 꺼져 있다)을 먼저 보이고, 고른 칸 배열을 `reset:start` 로 보낸다(고를 칸이 하나뿐이면 창 없이 곧장 R3 확인 창). 회사 칸에서 열면 그 회사 하나만 고를 수 있다(개인·다른 회사는 `resetScopesPick` 이 main 에서 걸러 낸다, 한 방향 공유). 고른 칸마다 R1 과 같은 항목(그 칸 data 아래 같은 파일들, 그 칸 `claudeDirFor` 의 기억 폴더)을 같은 휴지통 폴더 아래 칸별 하위 폴더(`개인/`, `회사-<slug>/`)로 옮긴다. 칸마다 그 칸 `data/state/lock.d` 를 쥐고 `reset-at` 을 쓰며(R4·R10), 하나라도 실패하면 모두 되돌린다(R5). 회사 로그인·회사 등록(`spaces.json`)·회사 `settings.json` 은 옮기지 않는다. 개인을 고르지 않으면 `setup.json`·`reset-note` 를 건드리지 않아 첫 만남으로 돌아가지 않고, 렌더러도 `maru.role.v1` 을 지우지 않는다(`reset:start` 결과 `me:false`). 확인 창 본문(R3)은 개인이 있으면 지금처럼 + 회사 이름 줄, 회사만이면 `reset.co.detail`. 못 고친 길: 회사 칸 옛 대화를 앱이 다시 켤 때 이어 열지 않는 R9 판정은 개인 `reset-at` 만 본다(회사 칸 이어 열기는 막지 못함).
 
 ## 흐름
 1. 설정 창 「위험」 칸(`startReset(true)`) 또는 앱 메뉴(`ui:reset`) → 렌더러 `startReset` → `maru.resetStart()` → main `reset:start`.
@@ -29,7 +30,8 @@
 - 순수 함수: `app/lib/setup-children.js` 의 `resetAllowed`, `resetPlan`, `resetRun`, `resetSetupState`, `resetAtText`, `resetBlocksReflect`, `resetBlocksRestore`, `resetLockTry`, `resetLockRelease`, `resetStamp`.
 - 순수 함수(문구): `koEulReul`, `resetItemsText`, `resetLabel`, `resetStuckLines`.
 - 쓰는 파일: `data/state/reset-at`(epoch 초 한 줄), `data/state/reset-note`(휴지통 폴더 이름의 시각), `data/setup.json`. 옮기는 파일은 R1.
-- IPC: `reset:start`(렌더러 `maru.resetStart`), 앱 메뉴가 보내는 `ui:reset`(`maru.onReset`), 옮기는 동안 main 이 보내는 `ui:reset-busy`(`maru.onResetBusy`).
+- 순수 함수(칸): `resetPlan({scopes})`(회사 항목 key 는 `co:<slug>:<항목>`), `resetScopesPick`, `resetLabel`.
+- IPC: `reset:scopes`(고를 칸 목록, `maru.resetScopes`), `reset:start`(렌더러 `maru.resetStart(칸 배열)`), 앱 메뉴가 보내는 `ui:reset`(`maru.onReset`), 옮기는 동안 main 이 보내는 `ui:reset-busy`(`maru.onResetBusy`).
 - 환경 변수(개발 실행에서만): `MARU_APP_TRASH`.
 
 ## 시험

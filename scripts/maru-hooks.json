@@ -1,0 +1,12 @@
+{
+  "_note": "마루 훅 정의의 단일 원본. install.sh(maru_config.py hook-list)와 앱의 회사 칸 설정(maruHooks)이 모두 이 파일을 읽는다. matcher 가 빈 문자열이면 matcher 를 달지 않는다. script 는 scripts/ 아래 파일 이름.",
+  "hooks": [
+    { "event": "SessionEnd", "matcher": "", "script": "reflect.sh" },
+    { "event": "SessionStart", "matcher": "startup|clear|compact", "script": "session-context.sh" },
+    { "event": "Stop", "matcher": "", "script": "journal-tick.sh" },
+    { "event": "PreCompact", "matcher": "", "script": "journal-tick.sh" },
+    { "event": "UserPromptSubmit", "matcher": "", "script": "context-delta.sh" },
+    { "event": "SessionStart", "matcher": "resume", "script": "context-delta.sh" },
+    { "event": "PreToolUse", "matcher": "Bash", "script": "act-cue.sh" }
+  ]
+}

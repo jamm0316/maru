@@ -215,7 +215,7 @@ t('resetAtText 와 resetBlocksReflect', () => {
 
 t('초기화 연결: 메뉴·IPC·미리 불러오기·문구가 이어진다', () => {
   const main = srcText('main.js'); const rd = srcText('renderer/renderer.js'); const pre = srcText('preload.js');
-  assert.ok(/ipcMain\.handle\('reset:start'/.test(main) && /resetStart: \(\) => ipcRenderer\.invoke\('reset:start'\)/.test(pre));
+  assert.ok(/ipcMain\.handle\('reset:start'/.test(main) && /resetStart: \(spaces\) => ipcRenderer\.invoke\('reset:start'/.test(pre) && /ipcMain\.handle\('reset:scopes'/.test(main) && /resetScopes: \(\) => ipcRenderer\.invoke\('reset:scopes'\)/.test(pre));
   assert.ok(main.includes("sendToRenderer('ui:reset')") && pre.includes("'ui:reset'") && rd.includes('window.maru.onReset'));
   assert.ok(!main.includes('menu.firstMeeting') && !rd.includes('menu.firstMeeting') && !main.includes("'ui:meet'"));
   assert.ok(!rd.includes("T('menu.reset'), 'menuitem'"), '사용자 메뉴에는 처음부터 다시 시작이 없다(user-menu R3)');
@@ -227,10 +227,78 @@ t('초기화 연결: 메뉴·IPC·미리 불러오기·문구가 이어진다', 
   assert.ok(h.includes("ui:reset-busy") && h.includes('shell.showItemInFolder(plan.dir)') && pre.includes("'ui:reset-busy'") && rd.includes('onResetBusy'));
   assert.ok(srcText('renderer/index.html').includes('id="name-reset-note"') && srcText('renderer/index.html').includes('role="status"'));
   assert.ok(I.t('ko', 'reset.detail', { items: 'A', time: 'B' }).includes('「마루 초기화 B」') && I.t('en', 'menu.reset') === 'Start Over…');
-  assert.ok(h.indexOf("fs.writeFileSync(rfile, L.resetAtText") < h.indexOf('L.resetRun('), 'reset-at 을 먼저 쓴다');
-  assert.ok(!/rmSync|unlinkSync|rmdirSync/.test(h.slice(0, h.indexOf("ipcMain.handle('profile:get'")).replace(/fs\.rmSync\((rfile|nfile|path\.join\(ROOT, 'data', 'state', 'reset-note'\))[^;]*;/g, '').replace('rmdir: (d) => fs.rmdirSync(d)', '')), '휴지통 이동 말고 지우지 않는다(reset-at·reset-note 되돌리기와 빈 휴지통 폴더 rmdir 만 예외)');
-  assert.ok(h.includes('L.resetLockTry(') && h.indexOf('L.resetLockTry(') < h.indexOf("fs.writeFileSync(rfile, L.resetAtText") && h.includes('L.resetLockRelease(') && h.includes("path.join(stateDir, 'lock.d')"), '기억 쓰기 잠금을 쥔 뒤에만 옮긴다');
+  assert.ok(h.indexOf("fs.writeFileSync(f, L.resetAtText") < h.indexOf('L.resetRun('), 'reset-at 을 먼저 쓴다(칸마다)');
+  assert.ok(!/rmSync|unlinkSync|rmdirSync/.test(h.slice(0, h.indexOf("ipcMain.handle('profile:get'")).replace(/fs\.rmSync\((f|nfile|path\.join\(ROOT, 'data', 'state', 'reset-note'\))[^;]*;/g, '').replace('rmdir: (d) => fs.rmdirSync(d)', '')), '휴지통 이동 말고 지우지 않는다(reset-at·reset-note 되돌리기와 빈 휴지통 폴더 rmdir 만 예외)');
+  assert.ok(h.includes('L.resetLockTry(') && h.indexOf('L.resetLockTry(') < h.indexOf("fs.writeFileSync(f, L.resetAtText") && h.includes('L.resetLockRelease(') && h.includes("path.join(stateOf(s), 'lock.d')"), '기억 쓰기 잠금을 쥔 뒤에만 옮긴다');
   assert.ok(h.includes('time: L.resetStamp(stamp)') && h.includes('now: stamp'), '확인 창과 폴더 이름이 같은 시각');
   for (const lang of ['ko', 'en']) for (const k of ['reset.locked.title', 'reset.locked.detail']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
   assert.ok(srcText('main/workspaces.js').includes('L.resetBlocksRestore('), '다시 켤 때 초기화 이전 세션은 이어 열지 않는다');
+});
+
+// ---- 칸 고르기(app-reset R11)와 설정 구획(spaces.md) ----
+const COS = [{ slug: 'acme', name: 'Acme', state: 'active' }, { slug: 'beta', name: 'Beta', state: 'active' }, { slug: 'old', name: 'Old', state: 'pending' }];
+t('settingsShown: 개인 칸은 개인 + active 회사 모두, 회사 칸은 지금 회사 하나뿐이고 개인 값이 없다', () => {
+  const me = L.settingsShown({ cur: 'me', companies: COS });
+  assert.strictEqual(me.me, true);
+  assert.deepStrictEqual(me.companies.map((c) => c.space), ['company/acme', 'company/beta']);
+  const co = L.settingsShown({ cur: 'company/acme', companies: COS });
+  assert.strictEqual(co.me, false);
+  assert.deepStrictEqual(co.companies.map((c) => c.space), ['company/acme']);
+  assert.deepStrictEqual(L.settingsShown({ cur: 'company/old', companies: COS }).companies, [], 'active 가 아닌 회사 칸은 구획이 없다');
+});
+t('settingsRows: 구획 모양 {sections, cur}, 회사 칸에서는 개인 점검을 돌리지 않는다(소스 점검)', () => {
+  const s = srcText('main/system.js'); const h = s.slice(s.indexOf('async function settingsRows'));
+  assert.ok(h.includes("id: 'mac'") && h.includes("id: 'me'") && h.includes('sections:') && h.includes('cur, curName'));
+  assert.ok(h.includes('const me = vis.me ? Promise.all(') && h.includes('Promise.resolve([])'), '개인 점검(auth·hooks·mem)은 개인 칸일 때만 돈다');
+  assert.ok(h.indexOf("guard('dream'") < h.indexOf('const me =') && !/mac = Promise\.all\(\[[^\]]*guard\('(auth|hooks|mem)'/.test(h), '이 맥 전체 구획에는 개인 값이 없다');
+  assert.ok(h.includes('checkHooksFor(c.space)') && h.includes("checkMemoryFor(c.space)") && h.includes('checkCompanyAuth(c.slug)'), '회사 구획은 그 회사 기준');
+  for (const lang of ['ko', 'en']) for (const k of ['set.sec.mac', 'set.sec.me', 'set.sec.co', 'set.sec.me.locked', 'set.sec.me.go', 'set.cur.me', 'set.cur.co', 'auth.co.ok', 'act.hooksSync', 'reset.pick.title', 'reset.pick.ok', 'reset.pick.me', 'reset.pick.co', 'reset.co.title', 'reset.co.detail', 'reset.detail.also']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
+});
+t('resetScopesPick: 개인 칸은 개인·active 회사 중에서, 회사 칸은 그 회사 하나만, 못 고르면 빈 배열', () => {
+  const act = ['company/acme', 'company/beta'];
+  assert.deepStrictEqual(L.resetScopesPick({ cur: 'me', req: ['company/beta', 'me', 'me'], actives: act }), ['me', 'company/beta']);
+  assert.deepStrictEqual(L.resetScopesPick({ cur: 'me', req: undefined, actives: act }), ['me'], '안 보내면 지금 칸');
+  assert.deepStrictEqual(L.resetScopesPick({ cur: 'me', req: ['company/x', 5, null], actives: act }), [], '모르는 칸은 버린다');
+  assert.deepStrictEqual(L.resetScopesPick({ cur: 'company/acme', req: ['me', 'company/beta', 'company/acme'], actives: act }), ['company/acme'], '회사 칸에서는 개인·다른 회사를 못 고른다');
+  assert.deepStrictEqual(L.resetScopesPick({ cur: 'company/acme', req: undefined, actives: act }), ['company/acme']);
+  assert.deepStrictEqual(L.resetScopesPick({ cur: 'company/acme', req: [], actives: act }), []);
+});
+t('resetPlan(scopes): 칸마다 휴지통 폴더 아래 하위 폴더에 같은 항목, 회사만 고르면 개인 항목이 없다', () => {
+  const have = ['/h/.claude/projects/x/memory', '/r/data/todos.txt', '/c/acme/claude/projects/x/memory', '/c/acme/data/todos.txt', '/c/acme/data/profile.json'];
+  const sc = (space, memDir, dataDir) => ({ space, memDir, dataDir });
+  const me = sc('me', '/h/.claude/projects/x/memory', '/r/data'); const co = sc('company/acme', '/c/acme/claude/projects/x/memory', '/c/acme/data');
+  const both = L.resetPlan({ trashRoot: '/t', now: NOW, exists: (p) => have.includes(p), scopes: [me, co] });
+  assert.strictEqual(both.dir, '/t/마루 초기화 2026-12-13 09.05');
+  assert.deepStrictEqual(both.items.map((i) => [i.key, i.from, i.to]), [
+    ['memory', '/h/.claude/projects/x/memory', both.dir + '/개인/memory'],
+    ['todos', '/r/data/todos.txt', both.dir + '/개인/todos.txt'],
+    ['co:acme:memory', '/c/acme/claude/projects/x/memory', both.dir + '/회사-acme/memory'],
+    ['co:acme:profile', '/c/acme/data/profile.json', both.dir + '/회사-acme/profile.json'],
+    ['co:acme:todos', '/c/acme/data/todos.txt', both.dir + '/회사-acme/todos.txt'],
+  ]);
+  const only = L.resetPlan({ trashRoot: '/t', now: NOW, exists: (p) => have.includes(p), scopes: [co] });
+  assert.ok(only.items.length === 3 && only.items.every((i) => i.space === 'company/acme' && !i.from.startsWith('/r/') && !i.from.startsWith('/h/')), '회사만 고르면 개인 경로가 없다');
+  assert.ok(only.items.every((i) => !/settings\.json|spaces\.json|\.claude\.json/.test(i.from)), '로그인·등록·settings 는 옮기지 않는다');
+  assert.strictEqual(L.resetLabel('ko', 'co:acme:memory'), '기억 폴더 (회사 acme)');
+  assert.strictEqual(L.resetLabel('en', 'co:acme:todos'), 'to-dos (company acme)');
+});
+t('resetPlan(scopes) + resetRun: 임시 폴더에서 회사 칸만 옮기고 개인은 그대로', () => {
+  const root = fs.mkdtempSync(path.join(tmp, 'reset-sc-')); const trash = path.join(root, 'trash'); fs.mkdirSync(trash);
+  const pd = path.join(root, 'data'); const cd = path.join(root, 'co', 'data'); const cm = path.join(root, 'co', 'claude', 'mem');
+  for (const d of [pd, cd, cm]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(pd, 'todos.txt'), 'p\n'); fs.writeFileSync(path.join(cd, 'todos.txt'), 'c\n'); fs.writeFileSync(path.join(cm, 'a.md'), 'm\n');
+  const plan = L.resetPlan({ trashRoot: trash, now: NOW, exists: (p) => fs.existsSync(p), scopes: [{ space: 'company/acme', memDir: cm, dataDir: cd }] });
+  const io = { mkdir: (d) => fs.mkdirSync(d), rename: (a, b) => { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.renameSync(a, b); }, exists: (p) => fs.existsSync(p), rmdir: (d) => fs.rmdirSync(d) };
+  const r = L.resetRun(plan, io);
+  assert.strictEqual(r.ok, true);
+  assert.ok(fs.existsSync(path.join(plan.dir, '회사-acme', 'todos.txt')) && fs.existsSync(path.join(plan.dir, '회사-acme', 'memory', 'a.md')));
+  assert.ok(fs.existsSync(path.join(pd, 'todos.txt')) && !fs.existsSync(path.join(cd, 'todos.txt')), '개인 data 는 그대로');
+});
+t('초기화 칸 고르기·설정 구획 연결(소스 점검): 개인을 고르지 않으면 setup.json 을 건드리지 않고, 회사 칸의 폴더 IPC 는 그 회사만 받는다', () => {
+  const main = srcText('main/inbox-setup.js'); const rd = srcText('renderer/renderer.js');
+  const h = main.slice(main.indexOf("ipcMain.handle('reset:start'"), main.indexOf("ipcMain.handle('profile:get'"));
+  assert.ok(h.includes('L.resetScopesPick(') && h.includes("reason: 'none'") && h.includes('hasMe ? () =>') && h.includes('hasMe ? (L.loadSetupState'), '개인이 없으면 첫 만남 표시를 비우지 않는다');
+  assert.ok(rd.includes('resetPickDialog(') && rd.includes('r.me !== false') && srcText('renderer/index.html').includes('id="dlg-reset-pick"'));
+  assert.ok(rd.includes('settingsSpaceChanged') && srcText('renderer/renderer-spaces.js').includes('settingsSpaceChanged()'), '설정 창이 열린 채 칸이 바뀌면 다시 그린다');
+  assert.ok(main.includes("ipcMain.handle('settings:company-hooks'") && srcText('preload.js').includes('companyHooksSync'));
 });

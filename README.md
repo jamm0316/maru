@@ -140,7 +140,7 @@ From the repository folder, preview first, then install. Running it again is saf
 ./install.sh
 ```
 
-Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN_DIR`); `--with-telegram` registers a login job (`com.maru.telegram`) for the optional Telegram bridge, and only after its one-time setup is done (see the manual). All are off by default.
+Optional flag: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN_DIR`). It is off by default.
 
 ## What it changes on your machine
 
@@ -154,7 +154,7 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 - Writes `.claude/settings.local.json` in the repository to give sessions run there access to your home folder.
 - Keeps one marked block (`<!-- maru:begin -->` to `<!-- maru:end -->`) in `~/.claude/CLAUDE.md`.
 
-**To undo it:** `./uninstall.sh` (it also accepts `--dry-run`). It reverses only what the installer did: the four hooks, the launchd job (and the Telegram login job if you registered it), the `CLAUDE.md` block, the `recall` copy that carries Maru's marker, the home-access entry, and `~/.maru-work`. It leaves `data/` (your personal data, change history and backups) and the memory folder in place. Delete those yourself if you want them gone.
+**To undo it:** `./uninstall.sh` (it also accepts `--dry-run`). It reverses only what the installer did: the four hooks, the launchd job, the `CLAUDE.md` block, the `recall` copy that carries Maru's marker, the home-access entry, and `~/.maru-work`. It leaves `data/` (your personal data, change history and backups) and the memory folder in place. Delete those yourself if you want them gone.
 
 ## Trust and limits
 
@@ -171,7 +171,7 @@ Optional flags: `--with-cli` links `bin/maru` into `~/.local/bin` (or `$MARU_BIN
 
 ## Docs
 
-The full operator manual is [docs/manual.md](docs/manual.md). A [Korean version](docs/manual.ko.md) is also available. It covers the CLI (`maru doctor`, `maru status` and others), settings, squads, the optional Telegram bridge, and the permission model.
+The full operator manual is [docs/manual.md](docs/manual.md). A [Korean version](docs/manual.ko.md) is also available. It covers the CLI (`maru doctor`, `maru status` and others), settings, squads, and the permission model.
 
 Design notes and research behind Maru (the 1.6 layout, the live reading view, the memory structure and others) are on the [wiki](https://github.com/jamm0316/maru/wiki).
 

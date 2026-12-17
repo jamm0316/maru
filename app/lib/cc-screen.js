@@ -29,7 +29,8 @@ function promptEdgeRows(lines, cursorY, up) {
 // 화면 판정(순수). snap = { lines:[문자열], plain:[문자열], cursorX, cursorY, rows, cols }. plain 은 lines 와 같은 줄 수이고 흐린 글자(안내 글) 칸을 공백으로 바꾼 글이다.
 // 경계선·커서·선택 창 흔적은 lines 로, 비어 있음과 글 비교는 plain 으로 본다. text 가 없으면 사전 확인(상자 안이 비어 있고 커서가 입력줄 표시 줄에 있어야 한다), 있으면 사후 확인(붙여넣은 글이 상자 안에 보여야 한다) -> { ok, why }
 const PB_MAX_LINES = 1000; const PB_MAX_LINE = 2000; const PB_BOX_MAX = 30; const PB_TRACE_ABOVE = 6; const PB_FOLD_MIN = 800;
-const pbNoWs = (s) => s.replace(/\s+/g, '');
+// 비교 전에 NFC 로 맞춘다: 맥에서 끌어다 놓은 파일 경로는 한글이 풀어쓴(NFD) 꼴일 수 있는데, Claude Code 는 입력을 모아쓴(NFC) 꼴로 그린다(12-17 맥 실측)
+const pbNoWs = (s) => s.normalize('NFC').replace(/\s+/g, '');
 // 상자 밖의 선택 창 흔적: 커서 표시가 붙은 번호 선택지, 숫자+쌍점 줄이 둘 이상 이어진 설문. 이유 문자열 또는 null(promptBoxCheck·promptBoxImages 가 같이 쓴다)
 function pbOutsideTrace(lines, a, b) {
   let run = 0;

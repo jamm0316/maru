@@ -874,6 +874,8 @@ function talkMarks(lines) {
           it.w = Array.isArray(x.w) ? x.w.filter((w) => typeof w === 'string').slice(0, 3).map((w) => cleanQuestText(w.replace(/\s+/g, ' ')).trim().slice(0, 20)).filter(Boolean) : [];
           it.s = typeof x.s === 'string' ? cleanQuestText(x.s).trim().slice(0, 40) : '';
           it.id = typeof x.id === 'string' && /^[0-9a-f]{12}$/.test(x.id) ? x.id : '';
+          const co = typeof x.c === 'string' ? cleanQuestText(x.c).replace(/\s+/g, ' ').trim().slice(0, 40) : ''; // 개인 칸에서 뽑힌 회사 기억의 회사 이름(꼬리표)
+          if (co) it.c = co;
         }
         items.push(it);
       }
