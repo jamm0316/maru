@@ -346,7 +346,8 @@ function fakeRuns(id) {
   if (id === 'morning-brief') {
     const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true, key: L.briefKeyOf(source, text), keyed: true });
     return [
-      { ...run('ok', 1, [b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
+      { ...run('ok', 1, [{ ...b('followup', '발표 뒤 이력서 반영', '알림', '자격증 결과가 이직 준비 목표의 재료다'), prompt: '자격증 발표 결과를 이력서에 반영하는 초안을 만들어 줘', event: '자격증 발표', goal: '이직 준비' },
+        b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
         b('todos', '[career] 지원서 초안 정리 (중요도 8, 마감 금요일)', '알림', '마감이 사흘 남아 지금 알려야 제때 닿는다'),
         b('journal', '[남은 일] 예시 프로젝트의 설계 문서 검토는 아직 하지 않았다', '보류', ''),
         b('inbox', '@maru 커피는 디카페인으로', '보류', '')]), kind: 'brief' },
@@ -583,7 +584,7 @@ function briefAct(id, act, index, shown) {
   const held = w.readOn === true;
   if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
   if (!held && OPEN.agentBusy(w)) return { ok: false, reason: 'agent-busy' };
-  const r = OPEN.deliverPrompt(w, L.briefStartText(item.text, WSM.curLang()));
+  const r = OPEN.deliverPrompt(w, L.briefStartFor(item, WSM.curLang()));
   if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
   WSM.activate(w.id);
   return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
