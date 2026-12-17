@@ -87,9 +87,13 @@ def req_base():
     return APP_DATA
 
 
+# 요청·프롬프트·보고·workspaces.json·훅 상태 모두 같은 data(회사 칸은 자기 MARU_DATA). 개인 칸·칸 변수가 어긋나면 저장소 data
+app_base = req_base
+
+
 def app_dir(*parts):
     """<앱 data>/state/app/<parts...> 를 단계마다 링크 거부·700 으로 만든다. 경로 또는 None."""
-    p = req_base() if parts[:1] == ("requests",) else APP_DATA
+    p = app_base()
     if not os.path.isdir(p):
         try: os.makedirs(p, mode=0o700, exist_ok=True)
         except OSError: return None
@@ -258,9 +262,10 @@ def cmd_take_prompt(data, args):
     def no(why):
         say_err(T("마루: 초기 프롬프트 파일을 무시합니다(%s)." % why, "Maru: ignoring the initial prompt file (%s)." % why)); return 1
     if not f.startswith("/") or "\x00" in f or any(p == ".." for p in f.split("/")): return no(T("경로 형식", "path form"))
-    pdir = os.path.join(APP_DATA, "state", "app", "prompts")
+    AB = app_base()
+    pdir = os.path.join(AB, "state", "app", "prompts")
     try:
-        if not walk_no_symlinks(APP_DATA, ["state", "app", "prompts"]): return no(T("폴더가 링크이거나 없음", "folder is a link or missing"))
+        if not walk_no_symlinks(AB, ["state", "app", "prompts"]): return no(T("폴더가 링크이거나 없음", "folder is a link or missing"))
         if os.path.realpath(os.path.dirname(f)) != os.path.realpath(pdir): return no(T("허용 폴더 밖", "outside the allowed folder"))
         st = os.lstat(f)
     except OSError:
@@ -616,7 +621,7 @@ def neutralize_report(s, limit):
 
 def _ws_items():
     """<앱 data>/workspaces.json 의 작업 공간 항목(dict) 목록. 읽을 수 없으면 None(확인 불가)."""
-    p = os.path.join(APP_DATA, "workspaces.json")
+    p = os.path.join(app_base(), "workspaces.json")
     try:
         st = os.lstat(p)
         if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid() or st.st_size > WS_FILE_MAX: return None
@@ -660,12 +665,13 @@ def _when(ms):
 def _kid_branches(me):
     """reports/<me> 와 그 read/ 에서 하위 세션(from)마다 가장 최근 보고의 branch. {작업 공간 id: 브랜치}. 링크·남의 파일은 건너뛴다."""
     out, best = {}, {}
+    AB = app_base()
     for sub in ([], ["read"]):
         try:
-            if not walk_no_symlinks(APP_DATA, ["state", "app", "reports", me] + sub): continue
+            if not walk_no_symlinks(AB, ["state", "app", "reports", me] + sub): continue
         except OSError:
             continue
-        d = os.path.join(APP_DATA, "state", "app", "reports", me, *sub)
+        d = os.path.join(AB, "state", "app", "reports", me, *sub)
         for n in report_names(d)[::-1][:READ_SCAN]:
             m = REPORT_NAME.fullmatch(n); at = int(m.group(1)); frm = m.group(2)
             if best.get(frm, -1) >= at: continue
@@ -741,11 +747,12 @@ def cmd_ws_report(data, args):
         say_err(T("작업 공간 목록을 읽지 못했습니다.", "Could not read the workspace list.")); return 2
     if kid not in kids:
         say_err(T("이 마루의 하위 세션이 아닙니다: %s" % kid, "Not a child session of this Maru: %s" % kid)); return 2
+    AB = app_base()
     try:
-        if not walk_no_symlinks(APP_DATA, ["state", "app", "reports", me]): raise OSError
+        if not walk_no_symlinks(AB, ["state", "app", "reports", me]): raise OSError
     except OSError:
         print(T("이 세션의 보고가 없습니다.", "No reports from this session.")); return 0
-    d = os.path.join(APP_DATA, "state", "app", "reports", me)
+    d = os.path.join(AB, "state", "app", "reports", me)
     best = None   # (시각, 이름, 폴더)
     for sub in (d, os.path.join(d, "read")):
         if os.path.islink(sub): continue
@@ -982,10 +989,11 @@ def cmd_reports_read(data, args):
     LANG = _lang_from(data)
     me = os.environ.get("MARU_WS", "")
     if not WS_RE.fullmatch(me): return 0
-    base = os.path.join(APP_DATA, "state", "app", "reports")
+    AB = app_base()
+    base = os.path.join(AB, "state", "app", "reports")
     d = os.path.join(base, me)
     try:
-        if not walk_no_symlinks(APP_DATA, ["state", "app", "reports", me]): return 0
+        if not walk_no_symlinks(AB,["state", "app", "reports", me]): return 0
     except OSError:
         return 0
     kids = _ws_children(me)

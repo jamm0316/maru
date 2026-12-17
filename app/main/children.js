@@ -133,7 +133,9 @@ async function handleChildRequest(item) {
   if (item.space) { // 회사 data 의 요청: 보낸 작업 공간(from = 앱 세션 id)이 그 회사 칸에 있을 때만(다른 칸이 이 길로 오지 못한다)
     let from = null; try { const j = JSON.parse(item.text); from = j && typeof j.from === 'string' ? j.from : null; } catch { from = null; }
     const rw = from ? [...wss.values()].find((x) => x.sessionId === from) : null;
-    if (!rw || rw.space !== item.space) { refuseChild('from', item.name, null); return; }
+    let to = null; try { const j = JSON.parse(item.text); to = j && typeof j.to === 'string' ? j.to : null; } catch { to = null; } // tell·done 의 대상도 같은 칸이어야 한다
+    const tw = to ? wsOf(to) : null;
+    if (!L.companyRequestOk(item.space, rw ? rw.space : null, tw ? tw.space : null)) { refuseChild('from', item.name, null); return; }
   }
   if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
   if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; } // maru ws done / maru done(v=4): 하위 세션을 완료로 옮긴다(R32)
@@ -259,7 +261,7 @@ function doneResult(w, r) { return r.ok || w.done === true ? 'done' : r.reason =
 function tellDeliver(w, text, reqAt) {
   if (!w.term) {
     if (S.quitting || !ST.claudeWrapper() || !WS.claudeFound()) return 'refused'; // 앱이 끝나는 중에는 새 pty 를 띄우지 않는다
-    const file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
+    const file = L.writeChildPromptFile({ dir: PROMPT_DIR(w.space), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
     if (!file) return 'refused';
     WS.dropPromptFile(w); // 이전에 남은 전달 파일이 있으면 치운다
     w.childPromptFile = file; w.childBrief = null; w.expectClaude = true; w.exited = false; w.fromTodo = false;
@@ -384,7 +386,7 @@ async function autoDoneSweep() {
     const byParent = new Map(); const uid = process.getuid(); const now = Date.now(); const asked = kidAskedList();
     for (const w of kids) {
       if (!byParent.has(w.parentId)) {
-        const latest = new Map(); const base = path.join(STATE_DIR(), 'reports', w.parentId);
+        const latest = new Map(); const base = path.join(STATE_DIR(w.space), 'reports', w.parentId);
         for (const dir of [base, path.join(base, 'read')]) for (const r of await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: now })) { const b = latest.get(r.from); if (!b || r.at > b.at) latest.set(r.from, r); } // 「답함」 표지가 최신이면 답을 받아 다시 일할 차례다(autoDoneDue 가 거부)
         byParent.set(w.parentId, latest);
       }
@@ -435,7 +437,7 @@ async function judgeDone(w, r) {
 // 마지막 보고 한 건을 요약으로 남긴다(보고 폴더는 20개만 남기므로). 읽은 보고(read/)와 아직 안 읽은 보고를 모두 본다
 async function lastReportOf(w) {
   if (!ROOT || !w.parentId) return '';
-  const base = path.join(STATE_DIR(), 'reports', w.parentId); const uid = process.getuid(); let best = null;
+  const base = path.join(STATE_DIR(w.space), 'reports', w.parentId); const uid = process.getuid(); let best = null;
   for (const dir of [base, path.join(base, 'read')]) {
     const list = await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: Date.now() });
     for (const r of list) if (r.from === w.id && !r.answered && (!best || r.at > best.at)) best = r;
@@ -500,7 +502,7 @@ async function kidAsks(parentId) {
   if (!ROOT || !wsOf(parentId)) return [];
   const kids = wsOrder().filter((w) => w.parentId === parentId && w.done !== true && !w.fx);
   if (!kids.length) return [];
-  const base = path.join(STATE_DIR(), 'reports', parentId); const uid = process.getuid(); const now = Date.now(); const latest = new Map();
+  const base = path.join(STATE_DIR(wsOf(parentId).space), 'reports', parentId); const uid = process.getuid(); const now = Date.now(); const latest = new Map();
   for (const dir of [base, path.join(base, 'read')]) {
     for (const r of await L.readReportsDir({ dir, fsp: fs.promises, uid, nowMs: now })) { const b = latest.get(r.from); if (!b || r.at > b.at) latest.set(r.from, r); }
   }
@@ -517,7 +519,7 @@ async function kidAsks(parentId) {
 // 답을 보낸 뒤 마루가 다음 입력 때 알 수 있게 그 하위 세션 이름으로 「답함」 표지를 보고 폴더에 남긴다(보고로 세지 않는다)
 function kidAnsweredNote(parentId, w, q, a) {
   const par = wsOf(parentId); if (!par || typeof par.reqKey !== 'string' || !/^[0-9a-f]{64}$/.test(par.reqKey)) return; // 마루 pty 의 키로 서명한다(키가 없으면 남기지 않는다)
-  const dir = path.join(STATE_DIR(), 'reports', parentId); let now = Date.now(); let f = '';
+  const dir = path.join(STATE_DIR(par.space), 'reports', parentId); let now = Date.now(); let f = '';
   for (let k = 0; k < 5; k++, now++) { f = path.join(dir, now + '-' + w.id + '.json'); if (!fs.existsSync(f)) break; } // 같은 밀리초의 실제 보고를 덮어쓰지 않는다
   const qq = String(q).slice(0, 300); const aa = String(a).slice(0, 120); const tmp = f + '.tmp' + crypto.randomBytes(4).toString('hex');
   const body = { v: 1, from: w.id, at: now, bg: 0, text: '', answered: { q: qq, a: aa, mac: L.kidAnswerMac(par.reqKey, w.id, now, qq, aa) } };
@@ -553,7 +555,7 @@ ipcMain.handle('ws:undone', (e, id, activate) => (SYS.wsFrom(e, id) ? unmarkDone
 function launchChild(parent, req, real, name, squad, by, auto) {
   let file = null;
   const text = L.childPromptText(WS.curLang(), req.prompt, by);
-  if (text && ST.claudeWrapper()) file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
+  if (text && ST.claudeWrapper()) file = L.writeChildPromptFile({ dir: PROMPT_DIR(parent.space), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
   if (!file && text && ST.claudeWrapper()) childLog('warn', 'prompt-file', name);
   const w = WS.addWorkspace(real, req.title, null, false, { parentId: parent.id, space: parent.space, project: req.project, origin: 'child', squad: ST.claudeWrapper() ? squad : null, by }); // 래퍼를 못 쓰는 경우(입력줄에만 채움)에는 팀을 적용할 수 없다
   w.expectClaude = true; w.autoStart = true; w.childPromptFile = file; w.childBrief = req.prompt; // childBrief: 시작 순간 래퍼를 못 쓰게 되면 같은 내용을 입력줄에 채우려고 시작 전까지만 들고 있는다
@@ -563,7 +565,7 @@ function launchChild(parent, req, real, name, squad, by, auto) {
   if (auto) setChildNote(parent, { kind: 'auto', title: w.title, dir: auto.dir, team: auto.team || null, missing: auto.missing || null, why: auto.why || null, first: auto.first === true });
   else setChildNote(parent, { kind: file || !text ? 'opened' : 'paste', title: w.title });
   WS.wsChanged(true);
-  L.cleanStalePromptFiles({ dir: PROMPT_DIR(), nowMs: Date.now(), fsx: fs, uid: process.getuid() });
+  L.cleanStalePromptFiles({ dir: PROMPT_DIR(parent.space), nowMs: Date.now(), fsx: fs, uid: process.getuid() });
   const plan = L.childBriefPlan({ hasFile: !!file, text });
   if (plan.pasteNow) { const b = w.childBrief; w.childBrief = null; prefillChild(w, b); } else if (!plan.keepBrief) w.childBrief = null; // 파일이 있으면 시작 순간까지 내용을 들고 있는다(래퍼를 못 쓰게 되면 spawnPty 가 입력줄에 채운다)
   return w;
@@ -705,7 +707,7 @@ async function refreshReports() {
       if (!L.maruEligible(w)) continue; // 마루 작업 공간(pty 가 없어도): 보고는 고정 id 로 모인다
       live.add(w.id);
       const kids = wsOrder().filter((k) => k.parentId === w.id).map((k) => ({ id: k.id, title: k.title, project: k.project }));
-      const list = await L.readReportsDir({ dir: path.join(STATE_DIR(), 'reports', w.id), fsp: fs.promises, uid, nowMs: Date.now() });
+      const list = await L.readReportsDir({ dir: path.join(STATE_DIR(w.space), 'reports', w.id), fsp: fs.promises, uid, nowMs: Date.now() });
       if (wss.get(w.id) !== w) continue;
       const sum = L.summarizeReports(list, kids);
       maybeWake(w, list.reduce((m, r) => (r && !r.answered && Number.isFinite(r.at) && r.at > m ? r.at : m), 0));

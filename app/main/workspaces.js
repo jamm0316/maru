@@ -259,7 +259,22 @@ function saveWsNow(opts) {
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
   if (body === lastWsJson) return; // 내용이 그대로면 쓰지 않는다
   if (L.saveWorkspaces(wsFile(), keep.list, keep.active, { cleanExit: clean })) lastWsJson = body; // 사용 불가 항목도 그대로 둔다
+  saveCompanyWs(keep);
   if (on) writeAlive();
+}
+// 회사 칸 총괄 세션(maru ws list·tell·보고)이 읽는 사본: 그 회사 data/workspaces.json 에 그 칸의 작업 공간만 담는다(개인 칸 이름·폴더는 넣지 않는다)
+const lastCompanyWs = new Map();
+function saveCompanyWs(keep) {
+  let cds = []; try { cds = require('./spaces').companyDataDirs(); } catch { cds = []; }
+  for (const cd of cds) {
+    try {
+      const idx = []; keep.list.forEach((e, i) => { if (e && e.space === cd.space) idx.push(i); });
+      const list = idx.map((i) => keep.list[i]); const a = idx.indexOf(keep.active);
+      const body = L.workspacesJson(list, a >= 0 ? a : 0, {});
+      if (lastCompanyWs.get(cd.space) === body) continue;
+      if (L.saveWorkspaces(path.join(cd.data, 'workspaces.json'), list, a >= 0 ? a : 0, {})) lastCompanyWs.set(cd.space, body);
+    } catch { /* 그 회사 사본만 건너뛴다 */ }
+  }
 }
 function saveWsLater() { if (!saveTimer) saveTimer = setTimeout(saveWsNow, 1000); } // 활성 전환은 1초 모아서 저장
 const saveWs = saveWsNow;
@@ -291,9 +306,9 @@ function insideRoot(real) {
 function dropPromptFile(w) { // 래퍼가 읽지 못한 전달 파일을 지운다(이미 없으면 무시)
   if (!ROOT || !w) return;
   const f = w && w.spawnPromptFile; if (w) w.spawnPromptFile = null;
-  const own = typeof f === 'string' && f.startsWith(PROMPT_DIR() + '/') && L.validAbsDir(f);
+  const own = typeof f === 'string' && f.startsWith(PROMPT_DIR(w.space) + '/') && L.validAbsDir(f);
   if (own) try { fs.unlinkSync(f); } catch { /* 없음 */ }
-  if (w && typeof w.childPromptFile === 'string' && w.childPromptFile.startsWith(PROMPT_DIR() + '/')) { try { fs.unlinkSync(w.childPromptFile); } catch { /* 없음 */ } w.childPromptFile = null; }
+  if (w && typeof w.childPromptFile === 'string' && w.childPromptFile.startsWith(PROMPT_DIR(w.space) + '/')) { try { fs.unlinkSync(w.childPromptFile); } catch { /* 없음 */ } w.childPromptFile = null; }
 }
 // 시험 전용(MARU_APP_UI=hierarchy): 마루 + 하위 세션 3개 + 일반 작업 공간 하나를 가짜 상태로 그린다(아무것도 저장·실행하지 않는다)
 function initFakeWsList() { // 시험 전용(MARU_APP_UI=wslist): 목록 줄의 상태별 모양(작업 중·안 읽음·답 기다림·압축 중·하위 세션·마지막 말 없음·사용자 글·어제·날짜). 글은 모두 지어낸 것이다

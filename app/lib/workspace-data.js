@@ -1434,6 +1434,13 @@ function validSpace(s) { return s === 'me' || (typeof s === 'string' && s.starts
 function maruSlug(realPath) { return typeof realPath === 'string' ? realPath.replace(/[^A-Za-z0-9]/g, '-') : ''; }
 const trimSlash = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 // 회사 칸 경로. root: 회사 뿌리(절대), maruHomeReal: MARU_HOME 의 realpath. 틀리면 null
+// 회사 data 에서 온 요청을 받아도 되나(순수): 보낸 작업 공간(fromSpace)이 그 회사 칸이고, 대상 작업 공간(toSpace, 없으면 null)도 같은 칸일 때만.
+// 다른 칸의 작업 공간 id 를 쓴 요청은 버린다
+function companyRequestOk(itemSpace, fromSpace, toSpace) {
+  if (typeof itemSpace !== 'string' || !itemSpace.startsWith('company/') || !validSpace(itemSpace)) return false;
+  if (fromSpace !== itemSpace) return false;
+  return toSpace == null || toSpace === itemSpace;
+}
 function spacePaths({ root, slug, maruHomeReal } = {}) {
   if (typeof root !== 'string' || !root.startsWith('/') || !validCompanySlug(slug) || typeof maruHomeReal !== 'string' || !maruHomeReal.startsWith('/')) return null;
   const base = trimSlash(root) + '/' + slug;
@@ -1653,7 +1660,7 @@ const api = {
   visibleProjectKeys, numberTargets, canMerge, canSortInto, stateWithStatus, stateWithTitle, stateWithMerge, ttlCache, MEM_LINE_MAX, MEM_FILE_RE, parseMemoryMeta,
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
-  COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, parseSpaces, spacesJson, spaceEnv,
+  COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
   companySettingsMerge, spaceLookup, spaceOfWs, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };

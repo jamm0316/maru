@@ -147,16 +147,27 @@ const wsOf = (id) => L.lookupWs(wss, id); // 표에 없는·닫힌·이상한 id
 // 화면 순서: 최상위는 만든 순서, 각 부모 바로 뒤에 하위 세션(만든 순서). ⌘숫자·트레이·저장 순서가 모두 이것을 따른다
 const reportSum = new Map(); // 마루 작업 공간 id -> { count, items, lastAt } (읽지 않은 보고 요약; 2초마다 갱신)
 const wsOrder = () => L.hierarchyOrder([...wss.values()]).map((x) => wss.get(x.id));
-const STATE_DIR = () => path.join(ROOT, 'data', 'state', 'app');
-const PROMPT_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'prompts');
+// 칸의 data 폴더: 개인(또는 모르는 칸)은 <저장소>/data, 회사 칸은 그 회사 data(회사 세션은 개인 data 를 못 쓴다). 찾을 수 없는 회사는
+// 개인 폴더로 돌아가지 않고 쓰이지 않는 자리를 준다
+function dataRootOf(space) {
+  if (typeof space === 'string' && space.startsWith('company/') && L.validSpace(space)) {
+    let cds = []; try { cds = require('./spaces').companyDataDirs(); } catch { cds = []; }
+    const cd = cds.find((c) => c.space === space);
+    return cd ? cd.data : path.join(ROOT, 'data', 'state', 'no-space', space.slice(8));
+  }
+  return path.join(ROOT, 'data');
+}
+// space 를 주면 그 칸의 폴더(작업 공간의 w.space). 안 주면 개인
+const STATE_DIR = (space) => path.join(dataRootOf(space), 'state', 'app');
+const PROMPT_DIR = (space) => path.join(STATE_DIR(space), 'prompts');
 const REQUEST_DIR = () => path.join(ROOT, 'data', 'state', 'app', 'requests');
-const stateFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.json') : null);
+const stateFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(w.space), w.sessionId + '.json') : null);
 function removeStateFile(w) { ASK.askCleanFiles(w); w.lastTranscript = null; w.lastModel = null; w.hookModel = null; w.hooked = false; const f = stateFile(w); if (f) { try { fs.unlinkSync(f); } catch { /* 없음 */ } try { fs.unlinkSync(f.replace(/\.json$/, '.hooked')); } catch { /* 없음 */ } try { const sf = f.replace(/\.json$/, '.sess'); if (fs.lstatSync(sf).isFile()) fs.unlinkSync(sf); } catch { /* 없음 */ } try { const cf = f.replace(/\.json$/, '.ctx'); if (fs.lstatSync(cf).isFile()) fs.unlinkSync(cf); } catch { /* 없음 */ } try { const uf = f.replace(/\.json$/, '.surf.jsonl'); if (fs.lstatSync(uf).isFile()) fs.unlinkSync(uf); } catch { /* 없음 */ } } sessCache.delete(w.id); ctxCache.delete(w.id); gitCache.delete(w.id); ASK.askonDrop(w); w.askDone = []; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; clearSubs(w); } // 세션 시작 표지(.sess)도 함께 지운다(pty 를 새로 띄울 때·작업 공간을 닫을 때)
 // 대화 기록 파일(<Claude 세션 id>.talk.jsonl; 훅이 훅 입력의 session_id 로 이름을 붙인다). 작업 공간을 닫을 때만 지운다(pty 다시 시작·앱 종료에서는 지우지 않는다: 같은 세션을 이어 열 수 있다). STATE_DIR 바로 아래의 일반 파일만
 // 작업 공간의 현재 Claude 세션 값: 훅이 알려 준 uuid(상태 파일의 transcript; 훅이 파일 이름으로 쓰는 session_id 와 같은 값) 우선, 없으면 앱이 정한 claudeSid. /clear 로 세션이 바뀌면 값도 바뀐다
 // ---- 세션 시작 표지(<앱이 터미널에 준 세션 값>.sess): 훅이 세션 시작·/clear·/compact 때 통째로 바꿔 쓴다. 내용은 믿지 않고 형식을 검사한다(L.sessParse) ----
 const SESS_MAX_BYTES = 4096;
-const sessFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.sess') : null);
+const sessFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(w.space), w.sessionId + '.sess') : null);
 const sessCache = new Map(); // 작업 공간 id -> { file, mtime, size, sess }
 const FAKE_SESS = !app.isPackaged && ['clear', 'compact', 'precompact'].includes(process.env.MARU_APP_SESS) ? process.env.MARU_APP_SESS : null; // 시험 전용: 표지가 있는 것처럼 화면만 그린다(디스크 없음)
 function sessOf(w) {
@@ -178,7 +189,7 @@ function sessOf(w) {
   return r;
 }
 // ---- 컨텍스트 사용량(<앱이 터미널에 준 세션 값>.ctx): 상태줄 명령이 한 줄 JSON 으로 바꿔 쓴다. 내용은 믿지 않고 형식을 검사한다(L.ctxParse) ----
-const ctxFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.ctx') : null);
+const ctxFile = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(w.space), w.sessionId + '.ctx') : null);
 const ctxCache = new Map(); // 작업 공간 id -> { file, mtime, size, ctx }
 const FAKE_CTX_ENV = process.env.MARU_APP_CTX !== undefined && process.env.MARU_APP_CTX.trim() !== '' ? Number(process.env.MARU_APP_CTX) : NaN;
 function ctxOf(w) {
@@ -311,7 +322,7 @@ function sessionHooked(w) {
 }
 // ---- 서브에이전트: <id>.subs/<agent_id> 파일 하나가 실행 중 하나(내용: agent_type). 정규 파일만, 최대 32개, 30분 넘으면 지운다 ----
 const SUBS_MAX = 32; const SUBS_SCAN_MAX = 512; const SUBS_TTL_MS = 30 * 60 * 1000;
-const subsDir = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(), w.sessionId + '.subs') : null);
+const subsDir = (w) => (ROOT && w.sessionId ? path.join(STATE_DIR(w.space), w.sessionId + '.subs') : null);
 function clearSubs(w) {
   const d = subsDir(w); if (!d) return;
   try {
@@ -801,7 +812,7 @@ const DEV_W = DEV_SIZE ? Number(DEV_SIZE[1]) : 0; const DEV_H = DEV_SIZE ? Numbe
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
   APP_DIR, S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, REFRESH_MS, VERSION, TEST_UI, FAKE_DAY, FAKE_HIER, FAKE_RC, FAKE_PROJ,
-  FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, stateFile, sessCache, talkFileOf, askViewOf, askLeftOf,
+  FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, stateFile, sessCache, talkFileOf, askViewOf, askLeftOf,
   askedViewOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir, INDEX_URL, proj,
   memMetasCache, todayStr, projStateFile, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, recentMarks, readHead, fakeSquads,
   FAKE_SQ_UI, DEV_COLS, DEV_W, DEV_H

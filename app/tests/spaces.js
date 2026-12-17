@@ -279,7 +279,34 @@ t('main 연결: 할 일은 개인 칸, 대화 기록 폴더는 작업 공간의 
   assert.ok(/fillNewSession\(text, dec\.reason, false, 'me'\)/.test(op) && /\(x\.space \|\| 'me'\) === sp/.test(op) && /addWorkspace\(real, undefined, null, false, \{ space: 'me' \}\)/.test(op));
   assert.ok(/projectsDirs\(w\.space \|\| 'me'\)/.test(op) && /claudeDirFor/.test(op));
   assert.ok(/projDirOf\(w\)/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'\)\)\) \|\| !real/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'/.test(srcText('main/read-send.js')));
-  assert.ok(/companyDataDirs\(\)/.test(srcText('main/children.js')) && /rw\.space !== item\.space/.test(srcText('main/children.js')));
+  assert.ok(/companyDataDirs\(\)/.test(srcText('main/children.js')) && /L\.companyRequestOk\(item\.space/.test(srcText('main/children.js')));
   const sc = srcText('main/schedules.js');
   assert.ok(/companyDataDirs\(\)/.test(sc) && /company-jobs/.test(sc) && /space: item\.space/.test(sc));
+});
+t('회사 data 의 요청: 칸이 다른 보낸 작업 공간·대상은 버린다', () => {
+  assert.ok(L.companyRequestOk('company/acme', 'company/acme', null));
+  assert.ok(L.companyRequestOk('company/acme', 'company/acme', 'company/acme'));
+  assert.ok(!L.companyRequestOk('company/acme', 'me', null)); // 개인 칸 작업 공간 id 를 쓴 요청
+  assert.ok(!L.companyRequestOk('company/acme', null, null)); // 모르는 작업 공간
+  assert.ok(!L.companyRequestOk('company/acme', 'company/beta', null));
+  assert.ok(!L.companyRequestOk('company/acme', 'company/acme', 'me')); // 대상이 개인 칸
+  assert.ok(!L.companyRequestOk('company/acme', 'company/acme', 'company/beta'));
+  assert.ok(!L.companyRequestOk('me', 'me', null) && !L.companyRequestOk('company/BAD', 'company/BAD', null));
+});
+t('회사 칸 상태 폴더: 프롬프트·보고·상태 파일·작업 공간 사본은 그 칸 data 기준', () => {
+  const st = srcText('main/state.js');
+  assert.ok(/function dataRootOf\(space\)/.test(st) && /STATE_DIR = \(space\)/.test(st) && /PROMPT_DIR = \(space\)/.test(st));
+  assert.ok(/STATE_DIR\(w\.space\), w\.sessionId \+ '\.json'/.test(st));
+  const ch = srcText('main/children.js');
+  assert.ok(/PROMPT_DIR\(parent\.space\)/.test(ch) && /STATE_DIR\(w\.space\), 'reports', w\.id/.test(ch));
+  assert.ok(/function saveCompanyWs/.test(srcText('main/workspaces.js')) && /e\.space === cd\.space/.test(srcText('main/workspaces.js')));
+});
+
+t('main 조각의 먼저 내보내는 이름은 모두 함수 선언이다(const 화살표면 시작 때 TDZ 로 앱이 안 뜬다)', () => {
+  for (const f of ['main/spaces.js']) {
+    const src = srcText(f);
+    const m = src.match(/Object\.assign\(module\.exports, \{([\s\S]*?)\}\);/);
+    assert.ok(m, f);
+    for (const n of m[1].split(/[\s,]+/).filter(Boolean)) assert.ok(new RegExp('function ' + n + '\\b').test(src), f + ': ' + n);
+  }
 });

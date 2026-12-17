@@ -1,6 +1,6 @@
 'use strict';
 // @MX:NOTE 칸(개인 me / 회사 company/<slug>): spaces.json 읽기·쓰기, 회사 등록·취소, 로그인 확인, 세션 환경. 판정은 lib/workspace-data.js
-// @MX:SPEC docs/specs/app-shell.md
+// @MX:SPEC docs/specs/spaces.md
 const { ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -23,7 +23,7 @@ function fakeSpaces() {
   return fakeSp;
 }
 let cur = 'me'; // 지금 칸. 새 작업 공간·새 채팅은 이 칸으로 만들어진다
-const curSpace = () => cur;
+function curSpace() { return cur; } // 위 Object.assign 이 먼저 내보내므로 함수 선언(끌어올림)이어야 한다
 
 const sys = () => require('./system'); // 순환을 피하려고 쓸 때 읽는다
 function spacesFile() { return ROOT ? path.join(ROOT, 'data', 'spaces.json') : null; }

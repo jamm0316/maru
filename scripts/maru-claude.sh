@@ -193,7 +193,7 @@ print(json.dumps(d, separators=(",", ":")))
         # talk-log 훅이 실제로 이 JSON 에 들어갔을 때만 화면 블록 지시문을 붙인다
         case "$sj" in '{"hooks":{'*) [ -n "$tk_arg" ] && surf_want=1; [ -n "$ask_arg" ] && export MARU_ASK=1 ;; esac
         # 표지(훅을 붙였을 때만): id 형식(agent-state.sh 와 같은 규칙)이 맞고 폴더가 링크가 아닐 때만. 실패해도 세션은 그대로 뜬다
-        sid=$MARU_APP_SESSION; sdir=$sroot/data/state/app
+        sid=$MARU_APP_SESSION; APPDATA_DIR=$sroot/data; [ -f "$SCRIPTS/app-data.sh" ] && . "$SCRIPTS/app-data.sh" "$sroot/data" 2>/dev/null; sdir=$APPDATA_DIR/state/app
         case "$sid" in *[!A-Za-z0-9-]*) sid="" ;; esac
         if [ -n "$sh_arg" ] && [ -n "$sid" ] && [ "${#sid}" -ge 8 ] && [ "${#sid}" -le 64 ] && [ ! -L "$sdir" ] && mkdir -p "$sdir" 2>/dev/null && [ ! -L "$sdir" ] && [ ! -L "$sdir/$sid.hooked" ]; then
           : > "$sdir/$sid.hooked" 2>/dev/null || :
@@ -245,7 +245,7 @@ if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE_MCP:-}" != 1 ] && [ -f "$SCRIPTS
     mj=$("$mpy" -I -c '
 import json, sys
 print(json.dumps({"mcpServers": {"maru": {"command": sys.argv[1], "args": ["-I", sys.argv[2]], "alwaysLoad": True, "env": {"MARU_APP_SESSION": sys.argv[3], "MARU_SURF_DIR": sys.argv[4]}}}}, separators=(",", ":")))
-' "$mpy" "$SCRIPTS/surface_mcp.py" "$MARU_APP_SESSION" "${SCRIPTS%/*}/data/state/app" 2>/dev/null) || mj=""
+' "$mpy" "$SCRIPTS/surface_mcp.py" "$MARU_APP_SESSION" "${APPDATA_DIR:-${SCRIPTS%/*}/data}/state/app" 2>/dev/null) || mj=""
     case "$mj" in '{"mcpServers":{"maru":'*)
       mcpa=(--mcp-config "$mj")
       if [ "${#sset[@]}" -ge 2 ]; then

@@ -159,5 +159,31 @@ yes "요청 채널: 회사 칸은 회사 data" "$(RB company/x "$CD" "$CC")" "$C
 yes "요청 채널: 개인 칸은 저장소 data" "$(RB me "$PD" "$HOME/.claude")" "$REPO/data"
 yes "요청 채널: 계정 폴더가 어긋난 회사 칸은 회사 data 를 쓰지 않는다" "$(RB company/x "$CD" "$HOME/.claude")" "$REPO/data"
 
+echo "== 회사 칸 하위 세션 길: 요청·작업 공간 목록·보고·훅 상태는 회사 data 아래에만"
+# 스크립트를 임시 저장소($PH)로 복사해 돌린다: child.py·훅이 저장소 data 로 $PD 를 쓰게(진짜 저장소 data 는 건드리지 않는다)
+cp -R "$S" "$PH/scripts"
+HEXK=$(printf 'a%.0s' $(seq 1 64)); SESS=abcd1234-aaaa-bbbb
+COX() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MARU_SPACE=company/x MARU_APP_SESSION="$SESS" MARU_REQ_KEY="$HEXK" MARU_WS=wsparent01 MARU_ASK=0 "$@"; }
+printf '{"workspaces":[{"id":"aaaaaaaaaaaaaaa1","parentId":"wsparent01","title":"PERSONALCANARY","cwd":"%s"}]}\n' "$T/work" > "$PD/workspaces.json"
+printf '{"workspaces":[{"id":"bbbbbbbbbbbbbbb1","parentId":"wsparent01","title":"COMPANYKID","cwd":"%s","space":"company/x"}]}\n' "$T/work" > "$CD/workspaces.json"
+PBEFORE=$(cd "$PD" && find . -type f | sort | tr '\n' ' ')
+printf '브리핑 본문\n' | COX "$PY" -I "$PH/scripts/child.py" open "$T/work" --title t1 >/dev/null 2>&1
+yes "maru open: 요청 파일이 회사 data 에 생김" "$(ls "$CD/state/app/requests" 2>/dev/null)" ".json"
+LST=$(COX "$PY" -I "$PH/scripts/child.py" ws-list 2>&1)
+yes "ws list: 회사 칸 작업 공간 목록을 읽음" "$LST" COMPANYKID
+no  "ws list: 개인 칸 작업 공간 이름이 안 나옴" "$LST" PERSONALCANARY
+printf '{"hook_event_name":"Stop","last_assistant_message":"회사 보고 본문"}' | env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MARU_SPACE=company/x MARU_PARENT_WS=wsparent01 MARU_WS=bbbbbbbbbbbbbbb1 "$PY" -I "$PH/scripts/child.py" report-write "$T/projects" "$T/work" >/dev/null 2>&1
+yes "보고: 회사 data 의 reports 에 씀" "$(ls "$CD/state/app/reports/wsparent01" 2>/dev/null)" "bbbbbbbbbbbbbbb1"
+printf '{}' | COX bash "$PH/scripts/agent-state.sh" busy >/dev/null 2>&1
+[ -f "$CD/state/app/$SESS.json" ] && ok "훅 상태: 회사 data 에 씀" || bad "훅 상태 파일이 회사 data 에 없음"
+RD=$(COX bash "$PH/scripts/child-reports.sh" 2>&1)
+yes "보고 읽기 훅: 회사 data 의 보고를 읽음" "$RD" "회사 보고 본문"
+PAFTER=$(cd "$PD" && find . -type f | sort | tr '\n' ' ')
+[ "$PBEFORE" = "$PAFTER" ] && ok "개인 data 에는 새 파일이 없음" || bad "개인 data 가 바뀜: $PAFTER"
+# 칸 변수가 어긋나면(계정 폴더가 회사 것이 아니면) 회사 data 를 쓰지 않는다
+SESS2=abcd1234-cccc-dddd
+printf '{}' | env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$HOME/.claude" MARU_SPACE=company/x MARU_APP_SESSION="$SESS2" bash "$PH/scripts/agent-state.sh" busy >/dev/null 2>&1
+[ ! -f "$CD/state/app/$SESS2.json" ] && ok "어긋난 칸 변수: 회사 data 에 안 씀" || bad "어긋난 칸 변수인데 회사 data 에 씀"
+
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

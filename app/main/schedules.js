@@ -97,7 +97,7 @@ function note(kind, params) { if (S.win && !S.win.isDestroyed()) S.win.webConten
 let pendReports = []; // 보낼 마루(키가 있는 pty)가 없을 때 들고 있는 보고 [{ id, title, text }]. 앱을 끄면 사라진다(결과는 예약 화면에 남는다)
 const keyOk = (w) => !!w && !w.fx && L.maruEligible(w) && typeof w.reqKey === 'string' && /^[0-9a-f]{64}$/.test(w.reqKey);
 function writeReport(w, r) {
-  const dir = path.join(ST.STATE_DIR(), 'reports', w.id); let at = Date.now(); let f = '';
+  const dir = path.join(ST.STATE_DIR(w.space), 'reports', w.id); let at = Date.now(); let f = '';
   const from = L.schedReportFrom(r.id); if (!from) return true; // 버린다
   try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* 아래 쓰기가 실패한다 */ }
   for (let k = 0; k < 5; k++, at++) { f = path.join(dir, at + '-' + from + '.json'); if (!fs.existsSync(f)) break; } // 같은 밀리초의 다른 보고를 덮어쓰지 않는다
@@ -109,7 +109,7 @@ function writeReport(w, r) {
 // 마루 pty 가 새 키로 다시 뜨면(R20) 아직 안 읽은 예약 보고를 새 키로 다시 서명한다(옛 키 서명은 마루가 믿지 않아 보고가 빠진다)
 function resignReports(w) {
   if (!keyOk(w) || !channelOn()) return;
-  const dir = path.join(ST.STATE_DIR(), 'reports', w.id);
+  const dir = path.join(ST.STATE_DIR(w.space), 'reports', w.id);
   let names = []; try { names = fs.readdirSync(dir).filter((n) => /^\d{13}-sched-[a-z0-9-]{1,32}\.json$/.test(n)); } catch { return; }
   for (const n of names) {
     const f = path.join(dir, n);
