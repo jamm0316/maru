@@ -1055,7 +1055,7 @@ nudged() { grep -q '"additionalContext":"no work-unit checklist' "$T/so"; }
 mkuser
 tn Bash n1; check "1번째 도구: 안 냄" [ ! -s "$T/so" ]
 tn Read n2; checkall "2번째 도구: additionalContext 한 줄을 냄" nudged '&&' [ "$(wc -l < "$T/so")" = 1 ] '&&' [ ! -s "$T/se" ]
-nudged && [ "$(wc -l < "$T/so")" = 1 ] && [ ! -s "$T/se" ] || { echo "    [재촉 진단] 표준출력:"; head -c 600 "$T/so"; echo "    [재촉 진단] 표준오류:"; head -c 600 "$T/se"; echo "    [재촉 진단] act:"; head -c 600 "$APP/$SID.act.jsonl" 2>/dev/null; echo; }
+nudged && [ "$(wc -l < "$T/so")" = 1 ] && [ ! -s "$T/se" ] || { nudged; echo "    [재촉 진단] nudged=$? wc=[$(wc -l < "$T/so")] se_size=$(wc -c < "$T/se" 2>&1) so_size=$(wc -c < "$T/so")"; echo "    [재촉 진단] 표준출력:"; head -c 600 "$T/so"; echo "    [재촉 진단] 표준오류:"; head -c 600 "$T/se"; echo "    [재촉 진단] act:"; head -c 600 "$APP/$SID.act.jsonl" 2>/dev/null; echo; }
 tn Grep n3; check "같은 턴 3번째: 다시 안 냄" [ ! -s "$T/so" ]
 clean; mkdir -p "$APP"; mkuser
 tn Bash m1; printf '{"v":1,"op":"put","s":"main","at":%s}\n' "$((NOW * 1000 + 100))" > "$APP/$SID.surf.jsonl"
