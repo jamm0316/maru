@@ -473,6 +473,20 @@ ipcMain.handle('read:ask-answer', (e, id, payload) => {
   const w = SYS.wsFrom(e, id);
   if (!w || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'terminal' && payload.action !== 'chat')) return { ok: false, reason: 'invalid' };
   if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  return askAnswerFor(w, payload);
+});
+// 하위 세션의 질문 카드를 마루(총괄) 화면에서 답한다(child-sessions R21a). 렌더러는 (마루 id, 하위 세션 id, 답) 만 보낸다.
+// 활성 작업 공간은 마루여야 하고, 하위 세션은 그 마루의 하위 세션이어야 한다. 「답 보내기」와 「답하지 않고 새 지시 먼저」(chat: 질문을 거절해 기다리던 이어 지시가 들어가게 한다)만 받는다. 터미널에서 답하기는 하위 세션을 열어서 한다.
+// 그 뒤의 검증·서명·쓰기는 read:ask-answer 와 같은 함수(askAnswerFor)가 한다
+ipcMain.handle('kidask:form-answer', (e, parentId, kidId, payload) => {
+  const par = SYS.wsFrom(e, parentId);
+  if (!par || typeof kidId !== 'string' || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'chat')) return { ok: false, reason: 'invalid' };
+  if (par.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  const w = wsOf(kidId);
+  if (!w || w.parentId !== par.id || w.done === true || w.fx) return { ok: false, reason: 'stale' };
+  return askAnswerFor(w, payload);
+});
+function askAnswerFor(w, payload) {
   if (S.picking || S.closing || S.quitAsking || S.restarting || S.openingTodo) return { ok: false, reason: 'busy-ui' };
   const ask = w.ask;
   if (!ask || typeof payload.askId !== 'string' || ask.id !== payload.askId || ASK.askDoneOf(w).includes(ask.id) || w.readOn !== true) return { ok: false, reason: 'stale' };
@@ -494,7 +508,7 @@ ipcMain.handle('read:ask-answer', (e, id, payload) => {
   w.askedRec = { id: ask.id, by: byRead ? 'read' : payload.action === 'chat' ? 'chat' : 'terminal', at: nowMs, sid: ask.sid, state: (byRead || payload.action === 'chat') && !ASK.ASK_FAKE() ? 'wait' : 'ok', answers: built ? built.summary : [] }; // wait: 훅이 요청 파일을 지울 때까지 3초 기다린다(askAckPoll)
   WS.wsChanged(false);
   return { ok: true };
-});
+}
 // 띠에서 "채우기"/"버리기": 렌더러는 띠의 id 만 보낸다. main 이 대기열에서 빼면서(없으면 stale) 자기가 가진 글을 돌려준다. 활성 작업 공간만
 ipcMain.handle('read:fill-take', (e, id, fid) => {
   const w = SYS.wsFrom(e, id);

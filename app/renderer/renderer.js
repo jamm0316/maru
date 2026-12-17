@@ -529,7 +529,10 @@
     const box = $('mcp-rows'); box.replaceChildren();
     $('mcp-refresh').disabled = mcpLoading;
     $('mcp-note').textContent = mcpNote;
-    if (mcpLoading || !mcpData) { box.append(el('div', 'empty', T('mcp.loading'))); return; }
+    if (mcpLoading || !mcpData) { // 읽는 동안 앱의 공용 회전 표시(.spin)를 글 앞에 둔다. 동작 줄이기면 전역 규칙이 멈춘다
+      const w = el('div', 'empty mcp-loading'); const sp = el('span', 'spin'); sp.setAttribute('aria-hidden', 'true');
+      w.append(sp, el('span', '', T('mcp.loading'))); box.append(w); return;
+    }
     if (!mcpData.ok) { box.append(el('div', 'empty', T(mcpData.reason === 'no-claude' ? 'mcp.err.noClaude' : 'mcp.err.fail'))); return; }
     if (!mcpData.servers.length) { box.append(el('div', 'empty', T('mcp.empty'))); return; }
     for (const s of mcpData.servers) { // 글은 모두 textContent 로만(이름·호스트는 바깥에서 온 값)

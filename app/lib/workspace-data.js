@@ -412,9 +412,10 @@ function startDogPick(prev, lastPoopAt, now, rand) {
 }
 function startDogRestMs(rand) { return SDOG_REST_MIN_MS + Math.floor(sdogR(rand) * (SDOG_REST_MAX_MS - SDOG_REST_MIN_MS + 1)); }
 // st: {x, flip}. kind: rest|sleep|flower|food|ball|poop. 모르는 kind 는 rest.
+// first: 시작 화면을 연 뒤 첫 쉼이면 true. 첫 장면은 혀를 내민 앉기(sit)를 빼고 꼬리·서기에서만 고른다(헥헥거리는 앉기는 멈춘 것처럼 보인다)
 // 디즈니 12법칙 중 쓰는 것: 예비 동작(놀자 자세·움츠리기), 찌그러짐과 늘어남(공이 땅에 닿을 때·착지), 천천히 시작·끝(걸음 가감속, 빙글빙글 느림→빠름→느림),
 // 호(공의 포물선·점프·빙글빙글 원 궤도), 이어지는 동작(착지 뒤 멈칫·꼬리), 부수 동작(뒷발 차기·꼬리 흔들기), 타이밍(킁킁은 빠르게, 먹기는 느리게)
-function startDogPlan(kind, st, rand) {
+function startDogPlan(kind, st, rand, first) {
   const out = []; let x = sdogClamp(st && Number.isFinite(st.x) ? st.x : SDOG_XMAX / 2); let flip = !!(st && st.flip === true);
   let props = []; let dy = 0;
   const push = (pose, n, extra) => { for (let i = 0; i < (n || 1); i++) out.push(Object.assign({ x, flip, dy, pose: typeof pose === 'function' ? pose(i) : pose, props: props.map((p) => Object.assign({}, p)) }, extra || {})); };
@@ -517,7 +518,8 @@ function startDogPlan(kind, st, rand) {
     props = []; push(alt('stand0', 'stand1', 2), 8);
     return out;
   }
-  const rp = ['sit', 'wag', 'stand'][Math.min(2, Math.floor(sdogR(rand) * 3))];
+  const rps = first === true ? ['wag', 'stand'] : ['sit', 'wag', 'stand'];
+  const rp = rps[Math.min(rps.length - 1, Math.floor(sdogR(rand) * rps.length))];
   const n = Math.max(1, Math.round(startDogRestMs(rand) / SDOG_TICK_MS));
   push((i) => rp + (Math.floor(i / 10) % 2), n);
   return out;

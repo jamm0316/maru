@@ -1474,6 +1474,8 @@ t('시작 화면 강아지 계획(startDogPlan): 모든 칸이 무대 안이고,
   }
   const r = L.startDogPlan('rest', { x: 10 }, () => 0); assert.strictEqual(r.length, 40); assert.ok(r.every((f) => /^sit[01]$/.test(f.pose)));
   assert.strictEqual(L.startDogPlan('rest', { x: 10 }, () => 0.999).length, 120);
+  for (const v of [0, 0.3, 0.49, 0.5, 0.999]) assert.ok(L.startDogPlan('rest', { x: 10 }, () => v, true).every((f) => /^(wag|stand)[01]$/.test(f.pose)), '첫 쉼에는 혀 내민 앉기(sit)가 없다 ' + v);
+  assert.ok(L.startDogPlan('rest', { x: 10 }, () => 0, true).every((f) => /^wag[01]$/.test(f.pose)) && L.startDogPlan('rest', { x: 10 }, () => 0.999, true).every((f) => /^stand[01]$/.test(f.pose)));
   assert.deepStrictEqual(L.startDogPlan('nope', { x: 10 }, () => 0).map((f) => f.pose), r.map((f) => f.pose)); // 모르는 행동은 쉼
   assert.ok(L.startDogPlan('sleep', {}, () => 0).every((f) => /^sleep[01]$/.test(f.pose) && f.x === Math.round(xmax / 2)));
 });
@@ -1487,7 +1489,8 @@ t('시작 화면 강아지 그림: 골든의 sniff·eat·bow·turn·squat 은 �
   assert.ok(html.indexOf('renderer-startdog.js') > html.indexOf('renderer-core.js') && html.indexOf('renderer-startdog.js') < html.indexOf('renderer-read.js'));
   const sd = srcText('renderer/renderer-startdog.js');
   assert.ok(/prefers-reduced-motion: reduce/.test(sd) && /pose: 'wag0'/.test(sd), '동작 줄이기면 wag0 한 장');
-  assert.ok(/readTa\.value !== ''/.test(sd) && /SDOG_TYPE_HOLD_MS/.test(sd) && /pose: 'sit0'/.test(sd), '입력 중이면 sit0');
+  assert.ok(/readTa\.value !== ''/.test(sd) && /SDOG_TYPE_HOLD_MS/.test(sd) && /pose: 'wag0', dy: 0/.test(sd) && !/pose: 'sit0'/.test(sd), '입력 중이면 wag0(혀 내민 sit0 아님)');
+  assert.ok(/Lib\.startDogPlan\(kind, st, Math\.random, sdog\.cur === null\)/.test(sd), '시작 뒤 첫 계획은 first');
   assert.ok(/document\.hidden/.test(sd) && /clearTimeout/.test(sd));
   assert.ok(/sdogStart\(\); else sdogStop\(\)/.test(srcText('renderer/renderer-read.js')));
   // 캔버스에 칠하는 칸 수: 강아지 + 소품 + 똥

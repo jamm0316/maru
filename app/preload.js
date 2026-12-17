@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld('maru', {
   closeWorkspace: (id) => ipcRenderer.invoke('ws:close', String(id)),
   kidAsks: (parentId) => ipcRenderer.invoke('kidask:list', String(parentId)), // 하위 세션이 남긴, 아직 답하지 않은 질문
   kidAnswer: (parentId, id, idx) => ipcRenderer.invoke('kidask:answer', String(parentId), String(id), Number(idx)), // 그 하위 세션에만 선택지를 보낸다
+  kidFormAnswer: (parentId, kidId, payload) => ipcRenderer.invoke('kidask:form-answer', String(parentId).slice(0, 64), String(kidId).slice(0, 64), payload && typeof payload === 'object' ? { askId: String(payload.askId).slice(0, 160), action: payload.action === 'chat' ? 'chat' : 'answer', picks: Array.isArray(payload.picks) ? payload.picks.slice(0, 8).map((p) => ({ q: p && Number.isInteger(p.q) ? p.q : -1, labels: p && Array.isArray(p.labels) ? p.labels.slice(0, 8).map((n) => (Number.isInteger(n) ? n : -1)) : [], other: p && typeof p.other === 'string' ? p.other.slice(0, 4000) : '' })) : [] } : null), // 하위 세션의 질문 카드(AskUserQuestion)를 마루 화면에서 답한다. 「답 보내기」와 chat 만, 값은 main 이 만든다
   markDone: (id) => ipcRenderer.invoke('ws:done', String(id)),
   unmarkDone: (id, activate) => ipcRenderer.invoke('ws:undone', String(id), activate === true),
   revealWorkspace: (id) => ipcRenderer.invoke('ws:reveal', String(id)),
