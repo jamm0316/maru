@@ -41,9 +41,9 @@
     sw.replaceChildren();
     const mk = (id, icon, name, tip, on, badge) => {
       const b = el('button', 'rail-btn space-btn' + (on ? ' on' : '')); b.type = 'button'; b.dataset.sp = id; b.setAttribute('aria-pressed', String(on));
-      b.append(spIcon(icon, 16)); b.append(el('span', 'sn', name));
+      const si = el('span', 'si'); si.append(spIcon(icon, 16)); b.append(si); b.append(el('span', 'sn', name));
       let aria = tip; b.title = tip;
-      if (badge) { b.append(el('span', 'sb ' + (badge === 'wait' ? 'waiting' : 'unread'))); aria += ' · ' + T(badge === 'wait' ? 'sp.badge.wait' : 'sp.badge.unread'); }
+      if (badge) { si.append(el('span', 'sb ' + (badge === 'wait' ? 'waiting' : 'unread'))); aria += ' · ' + T(badge === 'wait' ? 'sp.badge.wait' : 'sp.badge.unread'); }
       b.setAttribute('aria-label', aria);
       return b;
     };
