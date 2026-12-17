@@ -1649,7 +1649,8 @@ function authSameAccount(a, b) { return !!(a && b && a.email && b.email && a.ema
 // 회사 칸 첫 실행 화면 없애기: 회사 설정 폴더의 .claude.json 에 첫 실행 완료·테마 기본값·작업 폴더 신뢰를 채운 새 객체를 돌려준다(바꿀 것이 없으면 null).
 // 제품 전제(터미널을 쓰지 않는다): 회사 세션이 글자 스타일 고르기·폴더 신뢰 질문에서 멈추면 사용자가 터미널 화면에서 답해야 한다. 있는 값(사용자가 고른 테마 등)은 건드리지 않는다
 function companyFirstRunMerge(existing, { theme, trustDirs } = {}) {
-  const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  if (existing !== null && existing !== undefined && (typeof existing !== 'object' || Array.isArray(existing))) return null; // 객체가 아닌 파일은 덮어쓰지 않는다
+  const base = existing || {};
   const out = { ...base };
   let changed = false;
   if (out.hasCompletedOnboarding !== true) { out.hasCompletedOnboarding = true; changed = true; }
@@ -1696,7 +1697,8 @@ function spaceRenameCheck(name, spaces, slug) {
 // 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
 function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles } = {}) {
-  const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  if (existing !== null && existing !== undefined && (typeof existing !== 'object' || Array.isArray(existing))) return null; // 객체가 아닌 파일은 덮어쓰지 않는다
+  const base = existing || {};
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const absList = (a) => (Array.isArray(a) ? a : []).filter((p) => typeof p === 'string' && p.startsWith('/') && !/[\0\r\n]/.test(p)).map(trimSlash);
   const fileDeny = [...new Set(absList(personalFiles))];

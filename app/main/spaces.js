@@ -200,6 +200,7 @@ function ensureCompanyFirstRun(space, cwd) {
     const file = path.join(p.claude, '.claude.json');
     let existing = null;
     try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e && e.code !== 'ENOENT') return false; } // 읽을 수 없는 파일은 덮어쓰지 않는다
+    if (existing !== null && (typeof existing !== 'object' || Array.isArray(existing))) return false;
     const trustDirs = [realOrNull(ROOT), typeof cwd === 'string' ? realOrNull(cwd) : null].filter(Boolean);
     const merged = L.companyFirstRunMerge(existing, { theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light', trustDirs });
     if (!merged) return true;

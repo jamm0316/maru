@@ -895,7 +895,7 @@
     if (t && t.closest && !t.closest('.xterm') && ((t.tagName === 'INPUT' && /^(text|search|url|email|password|number|tel|)$/.test(t.type || '')) || t.tagName === 'TEXTAREA' || t.isContentEditable)) return; // 글자 입력칸에서는 원래 뜻(처음·끝까지 선택)을 둔다
     e.preventDefault(); e.stopPropagation();
     if (!stepReady) return; // 앞 이동(작업 공간 전환)이 끝난 뒤에만 다음으로
-    const targets = Lib.numberTargets(Lib.visibleWsIds(Lib.hierarchyOrder(wsList), wsCollapsedIds, activeId), Lib.visibleProjectKeys(projView.open, projView.collapsed), Infinity);
+    const targets = Lib.numberTargets(Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId), Lib.visibleProjectKeys(projView.open, projView.collapsed), Infinity);
     const wsCur = activeId ? { kind: 'workspace', id: activeId } : null;
     const pjCur = detailOpen && detailMode === 'project' && detailKey ? { kind: 'project', id: detailKey } : null;
     const cur = pjCur && targets.some((x) => x.kind === 'project' && x.id === pjCur.id) ? pjCur : wsCur; // 목록에 없는 프로젝트(접힌 묶음·분류 안 됨)를 보고 있으면 활성 작업 공간을 기준으로

@@ -403,3 +403,8 @@ t('⌘숫자 이동은 지금 칸의 세션만 센다(칸 전환 때 메뉴를 �
   assert.deepStrictEqual(L.spaceRailList(list, 'company/acme').map((w) => w.id), ['b']);
   assert.deepStrictEqual(L.spaceRailList(list, 'me').map((w) => w.id), ['a', 'c']);
 });
+t('⌘숫자 힌트·⌘⇧↑↓ 도 지금 칸 목록으로 센다, 객체가 아닌 .claude.json 은 덮어쓰지 않는다', () => {
+  assert.ok(srcText('renderer/renderer-side.js').includes('Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId)'));
+  assert.ok(srcText('renderer/renderer.js').includes('Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId)'));
+  for (const bad of [[], 'x', 5]) assert.strictEqual(L.companyFirstRunMerge(bad, { trustDirs: ['/a'] }), null);
+});
