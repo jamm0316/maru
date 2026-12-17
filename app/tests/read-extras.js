@@ -1155,10 +1155,10 @@ t('PDF·오피스 보기: main 은 셸 없이 시간 한도를 걸어 변환하�
   assert.ok(/process\.platform !== 'darwin'\) return \{ kind: 'card', why: 'mac' \}/.test(src));
   assert.ok(/L\.pdfAssetName\(kind, name\)/.test(src) && /path\.join\(PDF_ASSET_DIR, \.\.\.rel\.split\('\/'\)\)/.test(src));
   assert.ok(/v\.st\.size > L\.PDF_BYTES_MAX/.test(src) && /v\.st\.size > L\.OFFICE_BYTES_MAX/.test(src) && /'%PDF-'/.test(src));
-  const rd = srcText('renderer/renderer-side.js');
+  const rd = srcText('renderer/renderer.js');
   assert.ok(/f\.setAttribute\('sandbox', 'allow-scripts'\);[^\n]*\n\s*f\.src = 'maru-mm:\/\/pdf\/index\.html'/.test(rd), 'PDF 틀은 정해진 주소');
   assert.ok(/e\.source !== pp\.frame\.contentWindow/.test(rd), 'PDF 틀 메시지는 그 틀에서 온 것만');
-  const off = rd.slice(rd.indexOf("} else if (r.kind === 'office') {"), rd.indexOf('out.push(f);', rd.indexOf("} else if (r.kind === 'office') {")));
+  const off = rd.slice(rd.indexOf("} else if (r.kind === 'office') {"), rd.indexOf('out.push(prevFrameBox(f));', rd.indexOf("} else if (r.kind === 'office') {")));
   assert.ok(/setAttribute\('sandbox', ''\)/.test(off) && /Lib\.fileHtmlDoc\(/.test(off) && !/innerHTML/.test(off), '오피스는 스크립트 없는 틀');
   for (const k of ['prev.slow', 'prev.card.mac', 'prev.card.timeout', 'prev.card.noprev', 'prev.thumb', 'prev.sheets.aria', 'prev.pdf.loading', 'prev.pdf.fail', 'prev.pdf.more']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   const fr = srcText('renderer/pdf-frame.html'); assert.ok(fr.includes(L.PDF_FRAME_CSP), 'pdf 틀 메타 CSP 가 응답 머리와 같다');
@@ -1186,6 +1186,41 @@ t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 
   const I = require('../i18n.js');
   for (const k of ['files.title', 'files.gone', 'files.out', 'prev.open', 'prev.reveal', 'prev.close', 'prev.list', 'prev.gone', 'prev.cut', 'prev.fail', 'prev.card.secret', 'prev.reloaded']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
   assert.ok(/\.files\.jsonl/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'talk-log.sh'), 'utf8')), '훅이 기록을 쓴다');
+});
+t('미리보기 칸 폭·확대(file-preview R1·R2): 폭은 360px~무대-32px, 저장값은 정수만, 배율은 50%~300% 단계로', () => {
+  assert.strictEqual(L.prevWClamp(200, 1400), 360); assert.strictEqual(L.prevWClamp(700.4, 1400), 700); assert.strictEqual(L.prevWClamp(5000, 1400), 1368);
+  assert.strictEqual(L.prevWClamp(500, 300), 360, '무대가 좁아도 최소 폭'); assert.strictEqual(L.prevWClamp(NaN, 1400), null); assert.strictEqual(L.prevWClamp(800, undefined), 800);
+  assert.strictEqual(L.prevWLoad('640'), 640); assert.strictEqual(L.prevWLoad('12'), null); assert.strictEqual(L.prevWLoad('6.5'), null); assert.strictEqual(L.prevWLoad(null), null); assert.strictEqual(L.prevWLoad('9999'), null);
+  assert.strictEqual(L.prevZoomStep(1, 1), 1.1); assert.strictEqual(L.prevZoomStep(1, -1), 0.9); assert.strictEqual(L.prevZoomStep(3, 1), 3); assert.strictEqual(L.prevZoomStep(0.5, -1), 0.5);
+  assert.strictEqual(L.prevZoomStep(2.2, -1), 2, '단계 사이 값은 가까운 아래 단계로'); assert.strictEqual(L.prevZoomStep(1.7, 0), 1); assert.strictEqual(L.prevZoomStep(NaN, 1), 1.1);
+  assert.strictEqual(L.prevZoomLabel(1.25), '125%'); assert.strictEqual(L.prevZoomLabel(0.67), '67%');
+});
+t('짚기 인용(file-preview R3): 파일·위치·그 자리 글을 한 덩이로, 글은 한 줄로 자르고 치환 문자를 그대로 둔다', () => {
+  const I = require('../i18n.js'); const lb = {}; for (const k of ['head', 'file', 'where', 'page', 'line', 'row', 'col', 'pos', 'view', 'text']) lb[k] = I.t('ko', 'prev.pin.q.' + k);
+  const q = L.prevPinQuote({ name: '이력서.pdf', dir: '…/job/a/', page: 2, x: 0.421, y: 0.18, text: '  요약\n 3년  경력 ' }, lb);
+  assert.strictEqual(q, '[파일 보기 창에서 짚은 곳]\n파일: …/job/a/이력서.pdf\n위치: 2쪽, 왼쪽에서 42% · 위에서 18%\n그 자리 글: 「요약 3년 경력」');
+  const c = L.prevPinQuote({ name: 'a.csv', dir: '~', row: 3, col: '이름', x: 0.5, y: 0.5, text: '$& $1' }, lb);
+  assert.ok(c.includes('3번째 행, 열 「이름」') && c.includes('「$& $1」'), '$& 가 치환되지 않는다');
+  const h = L.prevPinQuote({ name: 'x.html', dir: '', x: 0.1, y: 0.9, view: true }, lb);
+  assert.ok(h.includes('(보이는 화면 기준)') && !h.includes('그 자리 글'), 'html 은 보이는 화면 기준, 글 없음');
+  assert.strictEqual(L.prevPinText('가'.repeat(300)).length, L.PREV_PIN_TEXT_MAX + 1, '200자 + …');
+  assert.strictEqual(L.prevPinQuote(null, null), '', '이상한 값은 빈 글');
+  assert.ok(L.readReplySend(q, '여기 고쳐').startsWith('<reply-to>\n[파일 보기 창에서 짚은 곳]'), '답글 인용 줄로 감싸 보낸다');
+});
+t('미리보기 칸 도구(원문 검사): 짚은 곳은 읽기 화면 보내기 길(readReplyPick·readSendNow)로만 보내고, PDF 틀은 부모에게만 알린다', () => {
+  const rd = srcText('renderer/renderer.js'); const fj = srcText('renderer/pdf-frame.js'); const h = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
+  const ps = rd.slice(rd.indexOf('function prevPinSend('), rd.indexOf('prevBubS.addEventListener'));
+  assert.ok(/readReplyPick\(had \? had\.text \+ .\\n\\n. \+ quote : quote\)/.test(ps) && /readSendNow\(\)/.test(ps) && !/termWrite|\.write\(|ptyWrite/.test(ps), '터미널에 직접 쓰지 않는다');
+  assert.ok(/readDropNote\(T\('prev\.pin\.no'\)\)/.test(ps) && /readCurId !== activeId/.test(ps), '다른 작업 공간·읽기 화면이 꺼진 때는 보내지 않는다');
+  assert.ok(/draft\.trim\(\) === ''/.test(ps), '쓰던 글이 있으면 보내지 않고 뒤에 붙인다');
+  const bub = rd.slice(rd.indexOf("const prevBub = el('div', 'prev-bub')"), rd.indexOf('function prevBubClose('));
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(bub), '말풍선은 textContent 로만');
+  assert.ok(/m\.t === 'pdf-pick' && prevPinOn/.test(rd), '짚기가 켜졌을 때만 PDF 의 짚은 자리를 받는다');
+  assert.ok(/m\.z >= 0\.5 && m\.z <= 3/.test(fj) && /e\.source !== parent/.test(fj), '틀은 부모가 보낸 범위 안 배율만 받는다');
+  assert.strictEqual((fj.match(/postMessage\(/g) || []).length, (fj.match(/parent\.postMessage\(/g) || []).length, '틀은 부모에게만 보낸다');
+  for (const id of ['prev-grip', 'prev-tools', 'prev-zin', 'prev-zout', 'prev-zval', 'prev-pin', 'prev-big']) assert.ok(h.includes('id="' + id + '"'), id);
+  const I = require('../i18n.js');
+  for (const k of ['prev.grip.aria', 'prev.big', 'prev.big.off', 'prev.zoom.in', 'prev.zoom.out', 'prev.pin', 'prev.pin.hint', 'prev.pin.ph', 'prev.pin.send', 'prev.pin.no', 'prev.pin.q.head', 'prev.pin.q.text']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
 });
 t('읽기 화면 단추: 중단은 작업 중에만, 터미널에서 답하기는 답 대기에만 보인다(readStopBtnShow·readWaitBtnShow)', () => {
   const b = { on: true, ux: 'busy', comp: false, ask: false, ended: false };

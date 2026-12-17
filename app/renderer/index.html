@@ -247,7 +247,18 @@
         <button type="button" class="btn ghost read-x" id="prev-reveal" data-i18n="prev.reveal">Finder에서 보기</button>
         <button type="button" class="btn ghost read-x" id="prev-close" data-i18n="prev.close" data-i18n-aria="prev.close.aria" aria-label="미리보기 닫기">닫기</button>
       </div>
+      <div class="prev-tools" id="prev-tools" hidden>
+        <div class="prev-zoom" role="group" data-i18n-aria="prev.zoom.aria" aria-label="확대·축소">
+          <button type="button" class="btn ghost read-x prev-zb" id="prev-zout" data-i18n-aria="prev.zoom.out" aria-label="축소">−</button>
+          <button type="button" class="btn ghost read-x prev-zv" id="prev-zval" data-i18n-aria="prev.zoom.reset" aria-label="100%로">100%</button>
+          <button type="button" class="btn ghost read-x prev-zb" id="prev-zin" data-i18n-aria="prev.zoom.in" aria-label="확대">+</button>
+        </div>
+        <button type="button" class="btn ghost read-x" id="prev-pin" aria-pressed="false" data-i18n="prev.pin">짚기</button>
+        <span class="prev-pin-hint" id="prev-pin-hint" role="status" hidden></span>
+        <button type="button" class="btn ghost read-x prev-bigb" id="prev-big" aria-pressed="false" data-i18n="prev.big">크게 보기</button>
+      </div>
       <div class="prev-body" id="prev-body" tabindex="0"></div>
+      <div class="prev-grip" id="prev-grip" role="separator" aria-orientation="vertical" tabindex="0" data-i18n-aria="prev.grip.aria" aria-label="칸 폭 조절"></div>
     </section>
 
     <main class="term-wrap" id="term-main">
@@ -752,6 +763,7 @@
 <script src="renderer-kids.js"></script>
 <script src="renderer-widgets.js"></script>
 <script src="renderer-side.js"></script>
+<script src="renderer-prev.js"></script>
 <script src="renderer-done.js"></script>
 <script src="renderer-newws.js"></script>
 <script src="renderer-tips.js"></script>

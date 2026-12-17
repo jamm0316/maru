@@ -181,7 +181,7 @@
     colsEl.classList.toggle('prev-left', wgGut.pos === 'R');
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); if (!e) continue; const x = wgRes[d.id];
-      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R')) && wgShownNow(d.id); // 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
+      const show = !!(x && x.open && x.rect) && !(prevOpen && (wgGut.merged || x.side === 'R' || colsEl.classList.contains('prev-big'))) && wgShownNow(d.id); // 미리보기 칸이 열려 있는 동안 칸이 덮는 영역(C 는 오른쪽, L·R 은 합쳐진 영역 전체)의 위젯은 숨긴다
       const floating = wgDrag && wgDrag.id === d.id && wgDrag.mode === 'move'; // 끄는 위젯은 포인터를 따라 떠 있다
       if (!floating) {
         const fresh = e.sh.hidden && show; e.sh.hidden = !show;
