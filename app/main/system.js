@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
+  childEnv, tokenNote, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
   readMcpList, mcpEnvFor, mcpKnownName, mcpKnownDomain, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
@@ -21,6 +21,25 @@ const READ = require('./read-send');
 const KIDS = require('./children');
 const TUI = require('./session-tui');
 const INBOX = require('./inbox-setup');
+
+// ---- 토큰 장부: 앱이 뒤에서 부른 모델 호출(claude -p --output-format json)의 사용량을 data/logs/tokens.jsonl 에 한 줄 남긴다 ----
+// 돌려주는 값은 결과 글이다(결과 JSON 이 아니면 받은 글 그대로). 장부를 못 써도 호출한 일을 막지 않는다. 숫자와 종류 이름만 적는다
+function tokenNote(kind, model, stdout, code, prompt) {
+  const sp = L.modelJsonSplit(stdout);
+  try {
+    const line = ROOT && !TEST_UI ? L.tokenLedgerLine(kind, model, sp.outer, code, typeof prompt === 'string' ? Buffer.byteLength(prompt, 'utf8') : undefined) : '';
+    if (line) {
+      const dir = path.join(ROOT, 'data', 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const f = path.join(dir, 'tokens.jsonl');
+      let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
+      if (!st || (st.isFile() && !st.isSymbolicLink())) {
+        if (st && st.size > 4 * 1024 * 1024) fs.renameSync(f, `${f}.1`);
+        fs.appendFileSync(f, line, { mode: 0o600 });
+      }
+    }
+  } catch { /* 기록 실패는 무시 */ }
+  return sp.text;
+}
 
 // ---- 자식 프로세스 (고정 argv, 셸 문자열 보간 없음) ----
 // spaceVars(선택): 칸 환경(L.spaceEnv 의 env). 회사 칸 자식 프로세스는 회사 CLAUDE_CONFIG_DIR·MARU_DATA 로만 돈다

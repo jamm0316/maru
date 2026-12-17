@@ -243,15 +243,15 @@ let genBusy = false; let genChild = null; let genCancel = false;
 function runGenModel(bin, prompt) {
   return new Promise((resolve) => {
     let out = ''; let done = false; let child = null;
-    const fin = (code) => { if (done) return; done = true; clearTimeout(timer); genChild = null; try { child && child.exitCode === null && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ } resolve({ code, out }); };
+    const fin = (code) => { if (done) return; done = true; clearTimeout(timer); genChild = null; try { child && child.exitCode === null && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ } resolve({ code, out: SYS.tokenNote('widget', 'sonnet', out, code, prompt).slice(0, GEN_OUT_MAX) }); };
     const timer = setTimeout(() => fin(-1), GEN_TIMEOUT_MS);
     try {
       const work = path.join(require('os').homedir(), '.maru-work'); // 저장소 밖 빈 폴더: 마루 저장소의 CLAUDE.md 를 싣지 않는다
       fs.mkdirSync(work, { recursive: true, mode: 0o700 });
-      child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+      child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
         { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
       genChild = child;
-      child.stdout.on('data', (d) => { if (out.length < GEN_OUT_MAX) out += d.toString('utf8'); });
+      child.stdout.on('data', (d) => { if (out.length < GEN_OUT_MAX * 2 + 8192) out += d.toString('utf8'); });
       child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
       child.stdin.end(prompt);

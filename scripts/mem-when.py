@@ -40,14 +40,25 @@ def clean(items):
     return out[:memmeta.WHEN_MAX]
 
 
+LOGS_DIR = ""   # 토큰 장부(tokenlog.py)를 둘 곳. main 이 data 폴더를 받으면 채운다
+
+
 def ask_model(prompt, model):
     try:
         r = subprocess.run(["claude", "-p", prompt, "--model", model, "--no-session-persistence", "--permission-mode", "dontAsk",
-                            "--tools", "", "--strict-mcp-config", "--setting-sources", ""],
+                            "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--output-format", "json"],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=240, env=dict(os.environ, AGENT_REFLECTING="1"))
     except (OSError, subprocess.TimeoutExpired):
         return {}
-    m = re.search(r"\{.*\}", r.stdout or "", re.S)
+    text = r.stdout or ""
+    try:
+        # 토큰 장부: 사용량을 적고 결과 글만 남긴다. 결과 JSON 이 아니면 받은 글을 그대로 쓴다
+        import tokenlog
+        text, outer = tokenlog.split(text)
+        tokenlog.record("mem-when", LOGS_DIR, outer, rc=r.returncode, model=model, var=len(prompt.encode("utf-8")))
+    except Exception:
+        pass
+    m = re.search(r"\{.*\}", text, re.S)
     try: return json.loads(m.group(0)) if m else {}
     except ValueError: return {}
 
@@ -120,6 +131,8 @@ def main():
     ap.add_argument("--dry-run", action="store_true"); ap.add_argument("--from-json")
     a = ap.parse_args()
     if not os.path.isdir(a.mem): return 0
+    global LOGS_DIR
+    LOGS_DIR = os.path.join(a.data, "logs") if a.data else ""
     given = None
     if a.from_json:
         with open(a.from_json, encoding="utf-8") as f: given = json.load(f)

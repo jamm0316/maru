@@ -352,15 +352,18 @@ function runSortModel(bin, prompt) {
     let out = ''; let done = false; let child = null; let cut = false;
     const fin = (code) => { // 한도에서 잘렸으면 반쯤 받은 마지막 줄을 버린다(짧아진 슬러그가 다른 프로젝트 키가 되지 않게)
       if (done) return; done = true; clearTimeout(timer); try { child && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ }
-      resolve({ code, out: cut || out.length >= SORT_OUT_MAX ? out.slice(0, out.lastIndexOf('\n') + 1) : out });
+      // 결과 JSON 에서 사용량을 토큰 장부에 적고 결과 글만 남긴다(SYS.tokenNote). 그 글에 예전과 같은 상한·잘림 규칙을 쓴다
+      let text = SYS.tokenNote('sort', 'sonnet', out, code, prompt);
+      if (cut || text.length >= SORT_OUT_MAX) { text = text.slice(0, SORT_OUT_MAX); text = text.slice(0, text.lastIndexOf('\n') + 1); }
+      resolve({ code, out: text });
     };
     const timer = setTimeout(() => fin(-1), SORT_TIMEOUT_MS);
     try {
       const work = path.join(os.homedir(), '.maru-work'); // 저장소 밖 빈 폴더(회고와 같은 곳): 마루 저장소의 CLAUDE.md 를 싣지 않는다
       fs.mkdirSync(work, { recursive: true, mode: 0o700 });
-      child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+      child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
         { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
-      child.stdout.on('data', (d) => { if (out.length < SORT_OUT_MAX) out += d.toString('utf8'); else cut = true; });
+      child.stdout.on('data', (d) => { if (out.length < SORT_OUT_MAX * 2 + 8192) out += d.toString('utf8'); else cut = true; });
       child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
       child.stdin.end(prompt);

@@ -25,7 +25,7 @@ const P = isNode
     require('./lib/tips'))
   : globalThis.MaruLibParts;
 const {
-  busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
+  modelJsonSplit, tokenLedgerLine, busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
   SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName,
   slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK, SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE,
   SLASH_DESC_MAX, slashEntryParse, slashCmdOf, slashPaste, promptBoxSlash, READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, AUTO_COMPACT_PCT, AUTO_COMPACT_REARM_PCT, AUTO_COMPACT_IDLE_MS, autoCompactOn, autoCompactStep, autoCompactDraft, chatClearBlock, anySessionWorking, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE,
@@ -141,7 +141,7 @@ const {
 } = P;
 
 const api = {
-  busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
+  modelJsonSplit, tokenLedgerLine, busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   ctxParse, ctxView, ctxSizeLabel, ctxTokLabel,
   SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS, SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName, slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK,SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, SLASH_NAME_RE, SLASH_DESC_MAX, slashEntryParse, slashCmdOf, slashPaste, promptBoxSlash, READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, AUTO_COMPACT_PCT, AUTO_COMPACT_REARM_PCT, AUTO_COMPACT_IDLE_MS, autoCompactOn, autoCompactStep, autoCompactDraft, chatClearBlock, anySessionWorking, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
   ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, actDur, actWindow, actSummary, actTurnItems, actSinceQuestion, actSumKind, actLiveBase, actLiveShow, ACT_LIVE_GRACE_MS, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, busyUpCtx, stopUpCtx, ACT_AT_MAX, termPeek, termMenu, termMenuSig, termSurvey, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText,

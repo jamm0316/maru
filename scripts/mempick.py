@@ -244,7 +244,7 @@ def _read_req(fd, buf, idle, proc, at=None):
                 pass
 
 
-def _answer(proc, prompt):
+def _answer(proc, prompt, state=None):
     msg = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": prompt}]}}
     proc.stdin.write((json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8"))
     proc.stdin.flush()
@@ -267,8 +267,22 @@ def _answer(proc, prompt):
             except ValueError:
                 continue
             if isinstance(ev, dict) and ev.get("type") == "result":
+                _token_note(state, ev, prompt)
                 return str(ev.get("result") or "")
     return None
+
+
+def _token_note(state, ev, prompt):
+    """토큰 장부(tokenlog.py)에 고르기 한 번의 사용량을 남긴다(장부는 state 옆의 logs 폴더). 실패해도 고르기를 막지 않는다."""
+    try:
+        if not state or os.environ.get("MARU_PICK_FAKE"): return
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in sys.path: sys.path.insert(0, here)
+        import tokenlog
+        tokenlog.record("mempick", os.path.join(os.path.dirname(os.path.abspath(state)), "logs"), ev,
+                        model=os.environ.get("MARU_PICK_MODEL", "haiku"), var=len(prompt.encode("utf-8")))
+    except Exception:
+        pass
 
 
 def _kill(proc):
@@ -320,7 +334,7 @@ def warm(state, slot):
             for n in os.listdir(d):   # 늦게 와서 아무도 읽지 않은 앞선 답을 치운다
                 p = os.path.join(d, n)
                 if n.startswith(sid + ".") and n.endswith((".out", ".tmp")) and time.time() - os.path.getmtime(p) > 10: os.unlink(p)
-            text = _answer(proc, req["prompt"])
+            text = _answer(proc, req["prompt"], state)
             _kill(proc)
             if text is not None:
                 out = os.path.join(d, "%s.%s.out" % (sid, req["id"]))

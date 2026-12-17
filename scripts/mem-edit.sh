@@ -148,14 +148,19 @@ else
 # @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다
 # @MX:REASON 고치기 허용은 고른 파일과 색인뿐이다. 넓히면 사용자가 고르지 않은 기억까지 바뀐다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
-  claude -p --model "$MODEL" \
+  claude -p --model "$MODEL" --output-format json \
   --no-session-persistence --permission-mode dontAsk --strict-mcp-config \
   --settings "$MEM_SETTINGS" \
   --tools Read,Grep,Glob,Edit \
   --allowedTools "Read(/$MEM/**)" "Grep(/$MEM/**)" "Glob(/$MEM/**)" "Edit(/$MEM/$f)" "Edit(/$MEM/$IDX)" \
   <<< "$prompt" 2>&1)
+tk_json=1
 fi
 rc=$?
+# 토큰 장부(tokenlog.py): 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 고치기를 막지 않는다
+if [ -n "${tk_json:-}" ]; then
+  tk_out=$(printf '%s' "$out" | python3 -I "$SCRIPTS/tokenlog.py" record mem-edit "$LOGS" --rc "$rc" --model "$MODEL" 2>/dev/null) && out=$tk_out
+fi
 txn_after "$MEM" "$TXN"
 summary=$(printf '%s\n' "$out" | grep -v '^Warning: this sign-in' | grep -v '^[[:space:]]*$' | tail -n 6 | python3 -I -c 'import sys;print(" ".join(sys.stdin.read().split())[:400])')   # 질문의 답은 몇 줄일 수 있다: 한 줄로 이어 400자
 log "[$f] claude 종료 rc=$rc"

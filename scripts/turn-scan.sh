@@ -54,10 +54,15 @@ else
 # @MX:WARN 이 호출에 도구를 주지 않는다
 # @MX:REASON 턴 글은 사용자·웹에서 온 데이터라, 도구가 있으면 그 안의 지시로 파일을 읽거나 쓸 수 있다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
-  claude -p "$prompt" --model "$MODEL" --no-session-persistence --permission-mode dontAsk --tools "" \
+  claude -p "$prompt" --model "$MODEL" --output-format json --no-session-persistence --permission-mode dontAsk --tools "" \
   --strict-mcp-config --setting-sources "" </dev/null 2>&1)
+tk_json=1
 fi
 rc=$?
+# 토큰 장부(tokenlog.py): 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 훑기를 막지 않는다
+if [ -n "${tk_json:-}" ]; then
+  tk_out=$(printf '%s' "$out" | python3 -I "$SCRIPTS/tokenlog.py" record turn-scan "$LOGS" --rc "$rc" --model "$MODEL" --var "$(printf '%s' "$prompt" | wc -c | tr -d ' ')" 2>/dev/null) && out=$tk_out
+fi
 [ $rc -eq 0 ] || { log "모델 rc=$rc — 건너뜀"; exit 0; }
 printf '%s\n' "$out" > "$stg/out.txt"
 grep -q '^[TD]|' "$stg/out.txt" || { log "새 것 없음"; exit 0; }
