@@ -1567,14 +1567,14 @@
             if (!r || !r.ok) { $('sd-note').textContent = T(r && r.reason === 'stale' ? 'sched.brief.stale' : r && ['no-maru', 'not-ready', 'agent-busy', 'busy', 'no-term'].includes(r.reason) ? 'sched.brief.err.' + (r.reason === 'no-term' ? 'not-ready' : r.reason) : 'sched.fail'); for (const b of foot.querySelectorAll('button')) b.disabled = false; if (r && r.reason === 'stale') fetchSched(false); return; }
             $('sd-note').textContent = '';
             if (act === 'dismiss') { fetchSched(false); return; }
-            if (r.fake === true) return;
+            if (r.fake === true) { for (const b of foot.querySelectorAll('button')) b.disabled = false; return; }
             closeDetail(true); await syncWs(); if (r.held === true) readTa.focus(); else focusTerm();
           };
           const go = el('button', 'btn ghost sd-nf', T('sched.brief.start')); go.type = 'button'; go.dataset.k = 'bs' + i; go.setAttribute('aria-label', T('sched.brief.start.aria', { text: it.text }));
           go.addEventListener('click', () => run('start', go));
           const no = el('button', 'btn ghost sd-nf', T('sched.notfit')); no.type = 'button'; no.dataset.k = 'bn' + i; no.setAttribute('aria-label', T('sched.notfit.aria', { title: it.text }));
           no.addEventListener('click', () => run('dismiss', no));
-          foot.append(go, no); row.append(foot);
+          foot.append(go); if (it.keyed === true) foot.append(no); row.append(foot); // 옛 결과(key 없음)는 「맞지 않음」을 받지 않는다
         }
         box.append(row);
       });

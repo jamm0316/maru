@@ -58,7 +58,7 @@
   - `inbox`: `data/state/inbox.txt` 의 줄(뒤에서 20개).
   - `schedules`: 다른 jobs 예약의 가장 최근 실행. 새 「상·중」 공고와, 사용자가 봐야 할 실패(`blocked`·`fetch_failed`·`judge_failed`·`timeout`)(10개).
   - `decisions`: `data/projects.txt` 의 프로젝트마다 `data/projects/<태그>/<슬러그>/design.md` 의 `- D-n (날짜): …` 줄 중 최근 7일, `(대체됨` 이 없는 것(15개).
-- 결과 `data/schedule-runs/<id>/<YYYYMMDDTHHMMSSZ>[-n].json`: `{kind:"brief", status, due, started, ended, pending:0, items:[{source, text, verdict:"알림"|"보류", reason, new, key}], errors}`(`key` 는 `key_of` 값. 옛 결과에는 없어서 앱이 글로 다시 계산한다). `status` 는 `ok`·`skipped`·`judge_failed`·`timeout`(앱이 쓰는 `missed`·`blocked` 포함).
+- 결과 `data/schedule-runs/<id>/<YYYYMMDDTHHMMSSZ>[-n].json`: `{kind:"brief", status, due, started, ended, pending:0, items:[{source, text, verdict:"알림"|"보류", reason, new, key}], errors}`(`key` 는 `key_of` 값. 옛 결과에는 없어서 앱이 글로 다시 계산하되 `keyed:false` 로 두고, 그 항목에는 「맞지 않음」 단추를 보이지 않고 main 도 받지 않는다. 실행기가 모르는 key 로는 R18 의 30일을 지킬 수 없기 때문이다). `status` 는 `ok`·`skipped`·`judge_failed`·`timeout`(앱이 쓰는 `missed`·`blocked` 포함).
 - 알린 기록 `data/schedule-runs/<id>/told.jsonl`: 한 줄에 `{at, key, text}`. 30일이 지난 줄과 2000줄을 넘는 앞쪽 줄은 다음 쓰기 때 버린다.
 - 맞지 않음 기록 `data/schedule-runs/<id>/dismissed.jsonl`: 한 줄에 `{at, key, text}`(앱이 쓴다). 90일이 지난 줄과 500줄을 넘는 앞쪽 줄은 다음 쓰기 때 버린다. 실행기는 읽기만 한다.
 - 한도: 항목 글 300자, 근거 200자, 모델 시간 240초, 알림 3개, 다시 알리지 않는 기간 7일, 맞지 않음 30일.

@@ -334,7 +334,7 @@ function fakeRuns(id) {
   const item = (company, title, grade, isNew, slug) => ({ company, title, url: 'https://careers.example.org/jobs/' + slug, grade, reasons: grade === '맞지않음' ? ['영업 직무입니다.', '개발 업무가 없습니다.'] : ['요구 기술이 판정 기준과 겹칩니다.', '원격 근무가 가능하다고 적혀 있습니다.'], isNew });
   const run = (status, ago, items, errors, pending) => ({ name: 'f' + ago, status, at: now - ago * h, due: now - ago * h, started: now - ago * h, ended: now - ago * h, pending: pending || 0, items: items || [], errors: errors || [] });
   if (id === 'morning-brief') {
-    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true, key: L.briefKeyOf(source, text) });
+    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true, key: L.briefKeyOf(source, text), keyed: true });
     return [
       { ...run('ok', 1, [b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
         b('todos', '[career] 지원서 초안 정리 (중요도 8, 마감 금요일)', '알림', '마감이 사흘 남아 지금 알려야 제때 닿는다'),
@@ -531,7 +531,7 @@ function briefAct(id, act, index, shown) {
   const item = chk.item;
   if (act === 'dismiss') {
     if (FAKE) { if (item.key) fakeDismissed.add(item.key); changed(); return { ok: true }; }
-    if (!channelOn() || !item.key) return { ok: false, reason: 'invalid' };
+    if (!channelOn() || !item.key || item.keyed !== true) return { ok: false, reason: 'invalid' };
     const file = dismissedFile(id);
     let st = null; try { st = fs.lstatSync(file); } catch { /* 아직 없음 */ }
     if (st && !st.isFile()) return { ok: false, reason: 'store' }; // 링크나 폴더이면 쓰지 않는다
@@ -542,7 +542,7 @@ function briefAct(id, act, index, shown) {
     return { ok: true };
   }
   if (FAKE) return { ok: true, fake: true }; // 시험 모드는 작업 공간에 아무것도 쓰지 않는다
-  if (S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
+  if (S.openingTodo || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
   const WSM = require('./workspaces'); const OPEN = require('./open-past');
   const space = idSpace.get(id) || 'me';
   const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (x) => ST.wsOf(x), (x) => !!x && !x.fx && L.maruEligible(x), space);

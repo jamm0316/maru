@@ -443,3 +443,12 @@ t('채팅 보고 글(R20): 실제 기록(schedParseRun, 시각이 ms)에서도 �
   const s = L.schedReportText({ title: '공고', kind: 'jobs' }, run, 'ko');
   assert.ok(/ · \d\d-\d\d \d\d:\d\d · 시간 초과/.test(s), s);
 });
+
+t('아침 요약: 실행기가 쓴 key 가 없는 옛 결과 항목은 keyed=false 라 「맞지 않음」을 받지 않는다', () => {
+  const base = { kind: 'brief', status: 'ok', due: '2026-12-17T23:30:00Z', started: '2026-12-17T23:30:00Z', ended: '2026-12-17T23:31:00Z', pending: 0, errors: [] };
+  const old = L.schedParseRun(JSON.stringify({ ...base, items: [{ source: 'todos', text: '할 일 하나', verdict: '알림', reason: '근거', new: true }] }));
+  assert.strictEqual(old.items[0].keyed, false);
+  const now = L.schedParseRun(JSON.stringify({ ...base, items: [{ source: 'todos', text: '할 일 하나', verdict: '알림', reason: '근거', new: true, key: 'a'.repeat(24) }] }));
+  assert.strictEqual(now.items[0].keyed, true);
+  assert.strictEqual(now.items[0].key, 'a'.repeat(24));
+});

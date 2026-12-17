@@ -283,8 +283,10 @@ function briefParseRun(o) {
     const text = cleanDisplay(it.text, BRIEF_TEXT_MAX);
     if (!text) continue;
     // key: 실행기가 쓴 값(brief_run.py key_of). 옛 결과에는 없어서 글로 다시 계산한다(실행기의 원문과 다를 수 있다. 그때는 화면에서만 가려진다)
-    const key = typeof it.key === 'string' && BRIEF_KEY_RE.test(it.key) ? it.key : (isNode ? briefKeyOf(it.source, text) : '');
-    items.push({ source: it.source, text, verdict: it.verdict, reason: cleanDisplay(it.reason, BRIEF_REASON_MAX), isNew: it.new === true, key });
+    // keyed: 실행기가 쓴 key 가 있을 때만 true. 「맞지 않음」은 이때만 받는다(다시 계산한 key 는 실행기가 모르니 R18 을 지킬 수 없다)
+    const keyed = typeof it.key === 'string' && BRIEF_KEY_RE.test(it.key);
+    const key = keyed ? it.key : (isNode ? briefKeyOf(it.source, text) : '');
+    items.push({ source: it.source, text, verdict: it.verdict, reason: cleanDisplay(it.reason, BRIEF_REASON_MAX), isNew: it.new === true, key, keyed });
   }
   const errors = (Array.isArray(o.errors) ? o.errors : []).slice(0, 5).map((e) => cleanDisplay(e, 200)).filter(Boolean);
   return { kind: 'brief', status: o.status, due: isoOrNull(o.due), started: isoOrNull(o.started), ended: isoOrNull(o.ended), pending: 0, items, errors };
