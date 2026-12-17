@@ -2047,6 +2047,8 @@ body.prev-dragging iframe{pointer-events:none}
 .prev-fbox{position:relative;height:calc(100% - 4px);min-height:320px}
 .prev-sheets + .prev-fbox{height:calc(100% - 44px)}
 .prev-fbox>.prev-frame{height:100%;min-height:0}
+/* PDF 틀: 틀 문서(color-scheme:dark)와 맞춰야 투명하게 그린다. 다르면 라이트에서 불투명한 어두운 바탕이 깔린다 */
+.prev-frame.prev-pdf{background:transparent;color-scheme:dark}
 .prev-fcover{position:absolute;inset:0;pointer-events:none}
 .prev-body.pinning .prev-fcover{pointer-events:auto;cursor:crosshair}
 .prev-pinm{position:absolute;z-index:2;width:22px;height:22px;margin:-22px 0 0 -2px;border-radius:11px 11px 11px 2px;background:var(--ink);color:var(--bg);font:600 11px/22px var(--sans);text-align:center;box-shadow:var(--shadow-1);pointer-events:none}

@@ -2163,7 +2163,11 @@
   }
   function prevBubClose(drop) {
     if (drop && prevBubPin && !prevBubPin.sent) { const gone = prevBubPin; prevPins = prevPins.filter((p) => p !== gone); prevBubPin = null; prevPinsDraw(); }
-    prevBubPin = null; if (prevBub) { prevBub.hidden = true; prevBubTa.value = ''; }
+    prevBubPin = null;
+    if (prevBub) {
+      const had = prevBub.contains(document.activeElement); prevBub.hidden = true; prevBubTa.value = '';
+      if (had && !prevEl.hidden) { try { (prevPinOn ? $('prev-pin') : prevBody).focus({ preventScroll: true }); } catch (x) { /* 무시 */ } } // 초점을 칸 안에 둔다: 그래야 이어서 Esc·⌘+/− 가 듣는다
+    }
   }
   // @MX:ANCHOR [ui-prev-pin] 짚은 곳을 답글 인용과 함께 보내기 길로 보낸다
   // @MX:SPEC docs/specs/app-shell.md
