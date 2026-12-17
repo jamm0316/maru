@@ -6,6 +6,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-17
+
+### Changed
+- Adding a company account no longer asks you to use a terminal. Maru signs in in the background and opens the browser. If the browser shows a code, paste it into the card. No extra "sign-in" session appears in your personal space.
+- Sub-sessions that stall on the start screen are now detected. If a sub-session shows no sign of starting within 90 seconds, Maru tells you and the lead session, and its checklist item stops showing "in progress".
+
+### Added
+- Rename a company from the building menu ("Rename <company>…"). Only the shown name changes; the folder, memory and sign-in stay the same.
+- Switch between Personal and Company with ⌘⌥← and ⌘⌥→.
+
 ## [1.9.1] - 2026-12-17
 
 ### Added
@@ -434,7 +444,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.1...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.2...HEAD
+[1.9.2]: https://github.com/jamm0316/maru/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/jamm0316/maru/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/jamm0316/maru/compare/v1.8.3...v1.9.0
 [1.8.3]: https://github.com/jamm0316/maru/compare/v1.8.2...v1.8.3
