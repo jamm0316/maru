@@ -1393,6 +1393,27 @@ function autoDoneDue(c) {
   if (!autoDoneQuiet(c)) return false;
   return tasksAllDone(Array.isArray(c.report.tasks) ? c.report.tasks : c.judge);
 }
+// ---- 시작 멈춤(R34): 프롬프트 파일을 넘겨 띄운 하위 세션이 시작 화면(폴더 신뢰 질문 등)에서 멈춰 첫 턴이 시작되지 않은 것을 알아본다 ----
+const START_STUCK_MS = 90 * 1000; // pty 를 띄운 뒤 이만큼 지나도 훅 기록이 하나도 없으면 시작 멈춤으로 본다
+// @MX:ANCHOR [child-start-stuck] 하위 세션이 첫 턴을 시작하지 못하고 멈췄는지 가린다(순수)
+// @MX:SPEC docs/specs/child-sessions.md
+// c: { child(하위 세션인가), done, fx(시험용), hasTerm, handoff(이 pty 를 프롬프트 파일과 함께 띄웠나), hooked(래퍼가 훅을 붙인 세션인가), record(훅 상태 기록이 생겼나), startedAt, nowMs }
+// 새 시작 멈춤 값(불리언)을 돌려준다. 훅이 안 붙은 세션은 기록이 안 생기는 곳이라 알 수 없으므로 거짓. 기록이 생기면 거짓(풀림)
+function startStuckJudge(c) {
+  const age = startAge(c);
+  return age !== null && age >= START_STUCK_MS;
+}
+// 시작 확인 중: 같은 조건에서 아직 90초가 지나지 않았다(maru ws list 가 「시작 확인 중」으로 보인다). 훅 기록이 생기거나 멈춤으로 바뀌면 거짓
+function startWaitJudge(c) {
+  const age = startAge(c);
+  return age !== null && age >= 0 && age < START_STUCK_MS;
+}
+// 첫 턴을 기다리는 하위 세션이면 pty 를 띄운 뒤 지난 시간(밀리초), 아니면 null
+function startAge(c) {
+  if (!c || c.child !== true || c.done === true || c.fx || c.hasTerm !== true || c.handoff !== true || c.hooked !== true || c.record === true) return null;
+  if (!Number.isFinite(c.startedAt) || !Number.isFinite(c.nowMs) || c.startedAt <= 0) return null;
+  return c.nowMs - c.startedAt;
+}
 // 일 목록이 1개 이상이고 모두 done 인가(child R30). 목록이 아니거나 비었으면 false(모르면 완료하지 않는다)
 function tasksAllDone(tasks) {
   return Array.isArray(tasks) && tasks.length > 0 && tasks.every((t) => t && t.state === 'done');
@@ -1899,7 +1920,7 @@ const api = {
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
   childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest, WAKE_TEXT_OLD,
-  parseTellRequest, decideTellRequest, tellRoute, DONE_ASK_WAIT_MS, DONE_ASK_SETTLE_MS, doneMacMessage, doneMac, isDoneRequest, parseDoneRequest, decideDoneRequest, doneAskStep, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
+  parseTellRequest, decideTellRequest, tellRoute, DONE_ASK_WAIT_MS, DONE_ASK_SETTLE_MS, doneMacMessage, doneMac, isDoneRequest, parseDoneRequest, decideDoneRequest, doneAskStep, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, START_STUCK_MS, startStuckJudge, startWaitJudge,tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,

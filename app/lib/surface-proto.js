@@ -369,19 +369,43 @@ function surfBuild(src, sinceMs, untilMs) {
 // @MX:ANCHOR [surfp-freeze] 끝난 턴의 wait·run 항목을 unk(확인 안 됨)로 바꾼 사본. 신호 없이 ok 로 바꾸지 않는다
 // @MX:SPEC docs/specs/live-surface.md
 // keepTask 가 참이면 작업 id(task)가 달린 wait·run 항목은 그대로 둔다(R25: 백그라운드 작업은 턴이 끝나도 돈다)
+// keepTask 가 함수면 항목마다 keepTask(task id)로 정한다: 'keep' 이면 그대로, { state, note } 이면 그 상태로(시작 멈춤은 fail), 그 밖이면 unk(실제 작업과 이어지지 않은 항목, R25)
 function surfFreeze(snap, keepTask) {
   const out = { surfaces: [], dropped: snap && snap.dropped ? snap.dropped : 0 };
   if (!snap || !Array.isArray(snap.surfaces)) return out;
   const live = (i) => i.state === 'wait' || i.state === 'run';
+  const fate = (i) => {
+    if (!live(i) || !i.task || !keepTask) return Object.assign({}, i, live(i) ? { state: 'unk' } : {});
+    const v = typeof keepTask === 'function' ? keepTask(i.task) : 'keep';
+    if (v === 'keep') return Object.assign({}, i);
+    if (v && typeof v === 'object' && (v.state === 'fail' || v.state === 'unk')) return Object.assign({}, i, { state: v.state }, typeof v.note === 'string' && v.note ? { note: v.note } : {});
+    return Object.assign({}, i, { state: 'unk' });
+  };
   for (const sf of snap.surfaces) {
     out.surfaces.push({
       s: sf.s, title: sf.title,
       parts: sf.parts.map((p) => (p.t === 'steps'
-        ? Object.assign({}, p, { items: p.items.map((i) => (live(i) && !(keepTask && i.task) ? Object.assign({}, i, { state: 'unk' }) : Object.assign({}, i))) })
+        ? Object.assign({}, p, { items: p.items.map(fate) })
         : Object.assign({}, p))),
     });
   }
   return out;
+}
+
+// @MX:ANCHOR [surfp-task-keep] R25: 턴이 끝났을 때 작업 id 가 달린 항목을 살릴지 가르는 함수(surfFreeze 의 keepTask)를 만든다
+// @MX:SPEC docs/specs/live-surface.md
+// ctx: { kids: Map(하위 세션 작업 공간 id -> { done, startStuck }) 이 작업 공간의 하위 세션, stuckNote }
+// `ws-` 로 시작하지 않는 task 는 예전 규칙대로 'keep'(6시간 TTL 은 호출하는 쪽이 건다). `ws-<16자 hex>` 가 열린 하위 세션이면 'keep', 시작 멈춤이면 { state:'fail', note }.
+// 그 밖의 `ws-…`(지어낸 이름, 없는·완료한 하위 세션)는 굳힌다(null)
+function surfTaskKeep(ctx) {
+  const kids = ctx && ctx.kids instanceof Map ? ctx.kids : new Map();
+  return (task) => {
+    if (!String(task).startsWith('ws-')) return 'keep';
+    const m = /^ws-([0-9a-f]{16})$/.exec(String(task));
+    const k = m ? kids.get(m[1]) : null;
+    if (!k || k.done === true) return null;
+    return k.startStuck === true ? { state: 'fail', note: String(ctx.stuckNote || '') } : 'keep';
+  };
 }
 
 // 스냅숏에 작업 id 가 달린 steps 항목이 있는 서피스 id 들(R25)
@@ -499,7 +523,7 @@ function surfLiveView(p) {
 
 const api = {
   SURFP_ID_RE, SURFP_TASK_RE, SURFP_BG_TTL_MS, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
-  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
+  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfTaskKeep,surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
