@@ -302,6 +302,33 @@ t('회사 칸 상태 폴더: 프롬프트·보고·상태 파일·작업 공간 
   assert.ok(/function saveCompanyWs/.test(srcText('main/workspaces.js')) && /e\.space === cd\.space/.test(srcText('main/workspaces.js')));
 });
 
+t('세션 id 로 칸을 정한다(훅 파일 읽기): 작업 공간의 칸, 못 찾으면 개인', () => {
+  const list = [{ id: 'a', space: 'me', claudeSid: 'sid-me-1' }, { id: 'b', space: 'company/acme', claudeSid: 'sid-co-1', resumeSid: 'sid-co-r' }, { id: 'c', space: 'company/acme' }];
+  assert.strictEqual(L.spaceOfSid(list, 'sid-co-1'), 'company/acme');
+  assert.strictEqual(L.spaceOfSid(list, 'sid-co-r'), 'company/acme');
+  assert.strictEqual(L.spaceOfSid(list, 'sid-me-1'), 'me');
+  assert.strictEqual(L.spaceOfSid(list, 'sid-none'), 'me');
+  assert.strictEqual(L.spaceOfSid(list, 'hook-uuid', (w) => (w.id === 'c' ? 'hook-uuid' : null)), 'company/acme');
+  assert.strictEqual(L.spaceOfSid(null, 'x'), 'me');
+  assert.strictEqual(L.spaceOfSid(list, ''), 'me');
+});
+t('읽기 쪽 훅 파일(대화·활동·질문·파일목록·표면·ctx)은 칸 state 폴더로 연결된다', () => {
+  const st = srcText('main/state.js'); const rs = srcText('main/read-send.js'); const ak = srcText('main/ask.js');
+  assert.ok(/talkFileOf = \(sid, space\)/.test(st) && /actFileOf = \(sid, space\)/.test(st) && /stateDirOfSid/.test(st));
+  assert.ok(/talkFileOf\(sid, w\.space\)/.test(rs) && /actFileOf\(ST\.talkSid\(w\), w\.space\)/.test(rs) && /STATE_DIR\(w\.space\), w\.sessionId \+ '\.surf\.jsonl'|const dir = STATE_DIR\(w\.space\)/.test(rs));
+  assert.ok(!/STATE_DIR\(\)/.test(rs.replace(/\/\/.*$/gm, '')));
+  assert.ok(/askDirOf\(sid\)/.test(ak) && !/STATE_DIR\(\)/.test(ak));
+  assert.ok(/ctxFile = \(w\) => .*STATE_DIR\(w\.space\)/.test(st));
+});
+
+t('읽기 화면 캡처 모드(spacesread·spacesmeetread)와 풀림 띠 자리·첫 만남 카드 자리', () => {
+  for (const f of ['main/state.js', 'main/read-send.js', 'renderer/renderer-side.js']) assert.ok(srcText(f).includes('spacesmeetread') && srcText(f).includes('spacesread'), f);
+  assert.ok(/'spacesread'/.test(srcText('main/spaces.js')) && /spacesmeetread/.test(srcText('main/spaces.js')));
+  const html = srcText('renderer/index.html'); assert.ok(html.indexOf('id="space-exp"') > html.indexOf('class="read-top"') && html.indexOf('id="space-exp"') < html.indexOf('id="read-drop"'));
+  assert.ok(/\.space-exp\{[^}]*position:static/.test(srcText('renderer/style.css')));
+  assert.ok(/getBoundingClientRect/.test(srcText('renderer/renderer-spaces.js').split('function spMeetPaint')[1].split('async function spMeetAnswer')[0]));
+});
+
 t('main 조각의 먼저 내보내는 이름은 모두 함수 선언이다(const 화살표면 시작 때 TDZ 로 앱이 안 뜬다)', () => {
   for (const f of ['main/spaces.js']) {
     const src = srcText(f);

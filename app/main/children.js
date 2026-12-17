@@ -411,7 +411,7 @@ async function judgeDone(w, r) {
   doneJudged.set(w.id, { at: r.at, tasks: null });
   if (TEST_UI || !ROOT) return null;
   const bin = await SYS.resolveClaude(); if (!bin) return null;
-  const f = ST.talkFileOf(ST.talkSid(w, true)); const t = f ? L.readRegular(f, L.DONE_JUDGE_TALK_BYTES, true) : null;
+  const f = ST.talkFileOf(ST.talkSid(w, true), w.space); const t = f ? L.readRegular(f, L.DONE_JUDGE_TALK_BYTES, true) : null;
   const prompt = L.doneJudgePrompt({ talkText: t && t.text, reportText: r.text, lang: WS.curLang() });
   const out = await new Promise((resolve) => {
     let buf = ''; let child = null; let done = false;

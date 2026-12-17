@@ -17,8 +17,8 @@ const { ROOT, TEST_UI } = ST;
 let fakeSp = null;
 function fakeSpaces() {
   if (!fakeSp) {
-    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn'].includes(TEST_UI);
-    fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn'].includes(TEST_UI) ? 'company/posicube' : 'me', companies: co ? [{ slug: 'posicube', name: 'Posicube', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
+    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI);
+    fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesmeetread' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI) ? 'company/posicube' : 'me', companies: co ? [{ slug: 'posicube', name: 'Posicube', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
   }
   return fakeSp;
 }

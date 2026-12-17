@@ -75,7 +75,12 @@
     const slug = spCur === 'me' ? '' : spCur.slice(8); const bar = $('space-exp');
     const on = !!slug && spExpiredNow().includes(slug) && !spLogin;
     bar.hidden = !on;
-    if (on) { $('space-exp-t').textContent = T('sp.exp', { name: spNameOf(spCur) }); bar.style.left = Math.round($('rail').getBoundingClientRect().right + 16) + 'px'; }
+    if (on) {
+      $('space-exp-t').textContent = T('sp.exp', { name: spNameOf(spCur) });
+      // 그 칸의 본문 영역 위쪽 띠(위 막대 아래, 흐름): 읽기 화면이 떠 있으면 읽기 영역 안, 아니면 터미널 카드 안
+      const host = $('read').hidden ? $('term-main') : $('read'); const after = host.querySelector(host === $('read') ? '.read-top' : '.term-bar');
+      if (after && bar.previousElementSibling !== after) after.after(bar);
+    }
   }
   // 칸을 바꾼다: 그 칸의 작업 공간 하나를 활성으로(없으면 회사 칸은 총괄 작업 공간을 만든다)
   async function spEnter(space) {
@@ -230,7 +235,12 @@
   // ---- 첫 만남 카드 ----
   function spMeetPaint() {
     const c = $('space-meet'); if (!spData) return;
-    const show = !spMeetDone && (spDev === 'spacesmeet' || Lib.spaceMeetShow({ spaces: spData.spaces, setupNeeded: !!su.open, setupUnfinished: suUnfinished, hasProfile: !!profile })) && !modalOpen();
+    const show = !spMeetDone && (spDev === 'spacesmeet' || spDev === 'spacesmeetread' || Lib.spaceMeetShow({ spaces: spData.spaces, setupNeeded: !!su.open, setupUnfinished: suUnfinished, hasProfile: !!profile })) && !modalOpen();
+    if (show) { // 읽기 화면이 떠 있으면 그 영역의 위쪽 가운데(시작 화면 위), 아니면 기본 자리
+      const rd = $('read');
+      if (rd && !rd.hidden) { const r = rd.getBoundingClientRect(); if (r.width > 0) { c.style.left = Math.round(r.left + r.width / 2) + 'px'; c.style.top = Math.round(r.top + 64) + 'px'; } }
+      else { c.style.left = ''; c.style.top = ''; }
+    }
     if (c.hidden === !show) { return; }
     c.hidden = !show;
     if (show && !spMeetFocused) { spMeetFocused = true; $('sm-skip').focus(); }

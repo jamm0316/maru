@@ -107,13 +107,13 @@ const HOME_BLOCK = !found ? ({ foreign: 'not-managed', symlink: 'home-symlink', 
 const SMOKE = process.env.MARU_APP_SMOKE === '1';
 const REFRESH_MS = 30000;
 const VERSION = app.getVersion();
-const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readfiles', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readbg', 'readempty', 'start', 'readcmd', 'readatt', 'readghost', 'readlive', 'readsurflive', 'readlivedone', 'readbusy', 'readqueue', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'welcome', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readperm', 'readpermpart', 'readsurvey', 'wsdrag', 'memtoast', 'memupd', 'updcta', 'past', 'sched', 'schedcard', 'schedconsent', 'schededit', 'schededit-err', 'schedbrief', 'schedbrief-edit', 'schedbrief-consent', 'layout', 'widgets', 'widgetsappr', 'widgetgen', 'widgetgenapply', 'onboard', 'spaces', 'spacesme', 'spacesmenu', 'spacesreg', 'spacesmeet', 'spaceswarn', 'tips', 'trick', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
+const TEST_UI = !app.isPackaged && ['read', 'readrail', 'readwait', 'readfiles', 'readsurfste', 'readsurfsteopen', 'readsurf', 'readsurftop', 'readsurfwx', 'readsurfpx', 'readmermaid', 'readmermaidbig', 'readbg', 'readempty', 'start', 'readcmd', 'readatt', 'readghost', 'readlive', 'readsurflive', 'readlivedone', 'readbusy', 'readqueue', 'readstop', 'readended', 'readfill', 'readpaste', 'readpasteopen', 'menu', 'readdrop', 'settings', 'update', 'project', 'party', 'squadnew', 'welcome', 'inbox', 'memory', 'memgraph', 'wslist', 'setup', 'day', 'readask', 'readasked', 'readhold', 'subnew', 'readmenu', 'readperm', 'readpermpart', 'readsurvey', 'wsdrag', 'memtoast', 'memupd', 'updcta', 'past', 'sched', 'schedcard', 'schedconsent', 'schededit', 'schededit-err', 'schedbrief', 'schedbrief-edit', 'schedbrief-consent', 'layout', 'widgets', 'widgetsappr', 'widgetgen', 'widgetgenapply', 'onboard', 'spaces', 'spacesme', 'spacesmenu', 'spacesreg', 'spacesmeet', 'spaceswarn', 'spacesread', 'spacesmeetread', 'tips', 'trick', 'wsmenu', 'wsrename', 'hierarchy'].includes(process.env.MARU_APP_UI) ? process.env.MARU_APP_UI : null; // 시험 전용(패키징 빌드에서는 무시)
 const FAKE_DAY = TEST_UI === 'day'; // 시험 전용: 지어낸 일지·회고·일정(디스크·osascript 없음)
 const FAKE_HIER = TEST_UI === 'hierarchy' || /^spaces/.test(TEST_UI || '') || TEST_UI === 'layout' || TEST_UI === 'wslist' || TEST_UI === 'subnew' || TEST_UI === 'wsmenu' || TEST_UI === 'wsrename' || TEST_UI === 'wsdrag'; // 시험 전용: 지어낸 작업 공간 계층(subnew 는 거기에 "하위 세션 열기" 창을, wsmenu 는 둘째 행의 우클릭 메뉴를, wsrename 은 둘째 행의 이름 편집을 연 채로 둔다, wsdrag 는 끌어 놓기 표시를 화면에 보인다)
 const FAKE_RC = ['on', 'off', 'turning-on', 'turning-off', 'unknown'].includes(process.env.MARU_APP_RC || '') ? process.env.MARU_APP_RC : null; // 시험 전용: MARU_APP_UI=hierarchy 에서 모든 작업 공간의 원격 표시를 이 값으로 고정(화면 캡처용)
 const FAKE_USAGE = !app.isPackaged && ['1', 'high'].includes(process.env.MARU_APP_USAGE || '') ? process.env.MARU_APP_USAGE : null; // 시험 전용: 하단 플랜 사용량 띠의 지어낸 값(1: 39%·45분 / 24%·4일, high: 96% / 83%). 패키징 빌드에서는 무시
 const FAKE_PROJ = TEST_UI === 'project' || FAKE_DAY || TEST_UI === 'sched' || TEST_UI === 'schedcard' || TEST_UI === 'schedconsent' || TEST_UI === 'schededit' || TEST_UI === 'schededit-err' || /^schedbrief/.test(TEST_UI || '') || TEST_UI === 'widgets' || TEST_UI === 'widgetsappr' || /^widgetgen/.test(TEST_UI || ''); // 시험 전용: 프로젝트 목록도 지어낸 데이터(실제 data 를 읽지 않는다)
-const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'layout' || TEST_UI === 'widgets' || /^widgetgen/.test(TEST_UI || '') || TEST_UI === 'readfiles' || TEST_UI === 'readmermaid' || TEST_UI === 'readbg' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readsurflive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
+const FAKE_TALK = !app.isPackaged && (process.env.MARU_APP_TALK === '1' || TEST_UI === 'layout' || TEST_UI === 'widgets' || /^widgetgen/.test(TEST_UI || '') || TEST_UI === 'readfiles' || TEST_UI === 'readmermaid' || TEST_UI === 'readbg' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readlive' || TEST_UI === 'readsurflive' || TEST_UI === 'readlivedone' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey' || TEST_UI === 'spacesread' || TEST_UI === 'spacesmeetread'); // 시험 전용: 읽기 화면의 지어낸 대화(질문 3·답변 3). 읽기 화면 모드(MARU_APP_UI=read|readrail|readwait)는 변수 없이도 켠다. 패키징 빌드에서는 무시
 const TEST_FX = !app.isPackaged && process.env.MARU_APP_FX === '1'; // 시험 전용: 가짜 작업 공간 3개(claude 대신 echo). 패키징 빌드에서는 무시
 const PERSIST = !SMOKE && !TEST_FX && !FAKE_HIER && !FAKE_PROJ; // 작업 공간 목록을 data/workspaces.json 에 저장·복원할지
 // 파티: 마루(지휘) + 저장소 .claude/agents/*.md 의 frontmatter(name, model). 읽기 실패·비면 기본 3개(lib.js)
@@ -176,7 +176,7 @@ function sessOf(w) {
   const f = sessFile(w); if (!f) return null;
   let r = null;
   try {
-    const dir = STATE_DIR(); if (fs.lstatSync(dir).isSymbolicLink()) return null; // 폴더 확인
+    const dir = STATE_DIR(w.space); if (fs.lstatSync(dir).isSymbolicLink()) return null; // 폴더 확인
     const ls = fs.lstatSync(f);
     if (!ls.isFile() || ls.size < 1 || ls.size > SESS_MAX_BYTES) { sessCache.delete(w.id); return null; } // 보통 파일·크기 4KB 이하
     const c = sessCache.get(w.id);
@@ -202,7 +202,7 @@ function ctxOf(w) {
   const f = ctxFile(w); if (!f) return null;
   let r = null;
   try {
-    const dir = STATE_DIR(); if (fs.lstatSync(dir).isSymbolicLink()) return null; // 폴더 확인
+    const dir = STATE_DIR(w.space); if (fs.lstatSync(dir).isSymbolicLink()) return null; // 폴더 확인
     const ls = fs.lstatSync(f);
     if (!ls.isFile() || ls.size < 1 || ls.size > SESS_MAX_BYTES) { ctxCache.delete(w.id); return null; } // 보통 파일·크기 4KB 이하
     const c = ctxCache.get(w.id);
@@ -282,13 +282,28 @@ function sessView(w, now) { // 렌더러에 주는 표지: precompact 가 120초
   return { source: s.source, at: s.at };
 }
 function talkSid(w, peek) {
-  const sl = peek ? sessPeek(w) : sessLive(w); // 표지가 살아 있으면 표지의 세션 값(/clear 뒤에 읽기 화면이 새 세션의 빈 기록을 읽는다). peek 는 목록 줄용(기준값을 쓰지 않는다)
+  const s = talkSidRaw(w, peek);
+  if (s && w && typeof w.space === 'string' && w.space !== 'me' && sidSpaceCache.size < 512) sidSpaceCache.set(s, w.space); // 이 값으로 쓰는 훅 파일은 그 칸 state 폴더에 있다
+  return s;
+}
+function talkSidRaw(w, peek) {
+  const sl = peek ? sessPeek(w) : sessLive(w);// 표지가 살아 있으면 표지의 세션 값(/clear 뒤에 읽기 화면이 새 세션의 빈 기록을 읽는다). peek 는 목록 줄용(기준값을 쓰지 않는다)
   if (sl) return sl.sid;
   const h = OPEN.hookSessionUuid(w);
   if (L.isSessionId(h)) return h;
   return L.isSessionId(w.claudeSid) ? w.claudeSid : null;
 }
-const talkFileOf = (sid) => (ROOT && L.isSessionId(sid) ? path.join(STATE_DIR(), sid + '.talk.jsonl') : null);
+// 세션 id 로 칸 state 폴더를 고른다(훅이 회사 칸 세션에서는 회사 data 에 쓴다). 작업 공간을 알면 space 를 직접 준다. 모르면 id 를 가진 작업 공간의 칸, 못 찾으면 개인
+const sidSpaceCache = new Map();
+function spaceOfSid(sid) {
+  if (sidSpaceCache.has(sid)) return sidSpaceCache.get(sid);
+  const list = [...wss.values()];
+  const sp = L.spaceOfSid(list, sid, (w) => { try { return OPEN.hookSessionUuid(w); } catch { return null; } });
+  if (sp !== 'me' && sidSpaceCache.size < 512) sidSpaceCache.set(sid, sp);
+  return sp;
+}
+const stateDirOfSid = (sid, space) => STATE_DIR(space === undefined ? spaceOfSid(sid) : space);
+const talkFileOf = (sid, space) => (ROOT && L.isSessionId(sid) ? path.join(stateDirOfSid(sid, space), sid + '.talk.jsonl') : null);
 // 읽기 화면 사용 횟수(날짜별 켠 횟수·입력창으로 보낸 횟수만; 내용·세션·경로는 쓰지 않는다). 시험·스모크·가짜 데이터 모드에서는 쓰지 않는다. 쓰기 실패는 조용히 무시한다
 const READ_STATS_FILE = 'read-stats.json'; // cleanOldStateFiles 가 지우지 않게 이 이름을 건너뛴다
 function bumpReadStat(key) {
@@ -303,12 +318,13 @@ const askLeftOf = (w) => w.id === S.activeId && !!w.askLeft && Date.now() / 1000
 const askedViewOf = (w) => (w.id === S.activeId && w.askedRec ? { id: w.askedRec.id, by: w.askedRec.by, state: w.askedRec.state, at: w.askedRec.at, answers: w.askedRec.answers.map((a) => ({ head: a.head, value: a.value })) } : null);
 const talkCache = new Map(); // 작업 공간 id -> { sid, mtime, size, key, res }
 // 활동 기록 파일(<세션 값>.act.jsonl; 한 턴의 도구 호출). 대화 기록 파일과 같은 폴더·같은 조건
-const actFileOf = (sid) => (ROOT && L.isSessionId(sid) ? path.join(STATE_DIR(), sid + '.act.jsonl') : null);
+const actFileOf = (sid, space) => (ROOT && L.isSessionId(sid) ? path.join(stateDirOfSid(sid, space), sid + '.act.jsonl') : null);
 const actCache = new Map(); // 작업 공간 id -> { sid, mtime, size, key, res }
 // sid: 닫기 직전(killPty 가 훅 상태를 지우기 전)에 구한 현재 세션 값. 이전 세션의 파일은 오래된 파일 정리가 지운다. 활동 기록 파일도 함께 지운다
 function removeTalkFile(w, sid) {
   talkCache.delete(w.id); actCache.delete(w.id);
-  for (const f of [talkFileOf(sid), actFileOf(sid), actFileOf(sid) && actFileOf(sid).replace(/\.act\.jsonl$/, '.act.lock'), actFileOf(sid) && actFileOf(sid).replace(/\.act\.jsonl$/, '.files.jsonl'), actFileOf(sid) && actFileOf(sid).replace(/\.act\.jsonl$/, '.files.lock')]) { // 만든 파일 목록(.files.jsonl)과 그 잠금도 // 잠금 파일(훅이 만든다)도 함께 지운다
+  const sp = w.space || 'me'; const act = actFileOf(sid, sp);
+  for (const f of [talkFileOf(sid, sp), act, act && act.replace(/\.act\.jsonl$/, '.act.lock'), act && act.replace(/\.act\.jsonl$/, '.files.jsonl'), act && act.replace(/\.act\.jsonl$/, '.files.lock')]) { // 만든 파일 목록(.files.jsonl)과 그 잠금도 // 잠금 파일(훅이 만든다)도 함께 지운다
     if (!f) continue;
     try { if (fs.lstatSync(f).isFile()) fs.unlinkSync(f); } catch { /* 없음 */ }
   }
@@ -812,7 +828,7 @@ const DEV_W = DEV_SIZE ? Number(DEV_SIZE[1]) : 0; const DEV_H = DEV_SIZE ? Numbe
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
   APP_DIR, S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, REFRESH_MS, VERSION, TEST_UI, FAKE_DAY, FAKE_HIER, FAKE_RC, FAKE_PROJ,
-  FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, stateFile, sessCache, talkFileOf, askViewOf, askLeftOf,
+  FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, spaceOfSid, stateDirOfSid, stateFile, sessCache, talkFileOf, askViewOf, askLeftOf,
   askedViewOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir, INDEX_URL, proj,
   memMetasCache, todayStr, projStateFile, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, recentMarks, readHead, fakeSquads,
   FAKE_SQ_UI, DEV_COLS, DEV_W, DEV_H

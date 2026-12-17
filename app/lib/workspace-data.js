@@ -1575,6 +1575,15 @@ function spaceEnv({ space, spaces, root, maruHomeReal, loginOnly } = {}) {
 // ---- 칸 화면 판정(띠에 보일 작업 공간, 칸 단추 표지, 첫 만남 카드, 로그인 풀림) ----
 // 작업 공간의 칸. 없으면 me
 function spaceOfWs(w) { return w && validSpace(w.space) ? w.space : 'me'; }
+// 세션 id 만 아는 길(훅 파일 읽기)이 state 폴더의 칸을 정한다: 그 id 를 가진 작업 공간(claudeSid·resumeSid·훅 uuid)의 칸, 못 찾으면 개인('me')
+function spaceOfSid(list, sid, hookOf) {
+  if (typeof sid !== 'string' || !sid) return 'me';
+  for (const w of Array.isArray(list) ? list : []) {
+    if (!w) continue;
+    if (w.claudeSid === sid || w.resumeSid === sid || w.sessionId === sid || (typeof hookOf === 'function' && hookOf(w) === sid)) return spaceOfWs(w);
+  }
+  return 'me';
+}
 // 띠에 보일 작업 공간: 지금 칸의 것만. 로그인 전용 작업 공간(loginFor)은 어느 칸에서도 보인다
 function spaceRailList(list, space) {
   const cur = validSpace(space) ? space : 'me';
@@ -1661,7 +1670,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup, spaceOfWs, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck,
+  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;
