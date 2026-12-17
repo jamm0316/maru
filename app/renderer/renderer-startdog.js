@@ -2,7 +2,8 @@
 // @MX:NOTE 렌더러 시작 화면 보조: 강아지 무대와 /clear 뒤 「이전 대화 다시 열기」 줄(renderer-core.js 다음, renderer-read.js 앞에 실린다. 함수는 실행 때 renderer-read.js 의 상태를 읽는다). 고르기·계획은 lib/workspace-data.js startDogPick·startDogPlan, 그림은 dogsprites.js paintStage
 // @MX:SPEC docs/specs/reading-view.md
 // ---- 시작 화면 강아지 무대(reading-view R51a): lib startDogPick·startDogPlan 이 정한 칸을 SDOG_TICK_MS(100ms) 마다 그리기만 한다 ----
-// 동작 줄이기면 타이머 없이 wag0 한 장. 입력창에 글이 있거나 마지막 입력 뒤 5초 안이면 sit0 으로 멈춘다(소품은 남긴다).
+// 동작 줄이기면 타이머 없이 wag0 한 장. 입력창에 글이 있거나 마지막 입력 뒤 5초 안이면 wag0(입 다문 앉기)으로 멈춘다(소품은 남긴다).
+// 혀를 내민 앉기(sit)는 멈춘 것처럼 보여 첫 장면에 쓰지 않는다: 첫 쉼은 꼬리·서기, 입력 중 멈춤은 wag0.
 // 창이 숨으면 멈추고, 다시 보이면 쉼부터. 시작 화면이 닫히면 타이머를 끄고 소품을 지운다. 60초 동안 입력이 없으면 잔다
 const sdog = { t: 0, plan: [], i: 0, cur: null, kind: '', prev: null, poopX: null, poopUntil: 0, lastPoopAt: null, lastInput: 0, lastKey: 0, on: false };
 const sdogMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -13,7 +14,7 @@ function sdogNext(now) {
   let kind = 'rest'; // sdog.kind 는 방금 끝난 계획. 쉼 다음에만 행동을 고르고, 행동·멈춤 다음에는 늘 쉼
   if (now - sdog.lastInput >= Lib.SDOG_SLEEP_AFTER_MS) kind = 'sleep';
   else if (sdog.kind === 'rest') { kind = Lib.startDogPick(sdog.prev, sdog.lastPoopAt, now, Math.random); sdog.prev = kind; }
-  sdog.kind = kind; sdog.plan = Lib.startDogPlan(kind, st, Math.random); sdog.i = 0;
+  sdog.kind = kind; sdog.plan = Lib.startDogPlan(kind, st, Math.random, sdog.cur === null); sdog.i = 0; // 시작 뒤 첫 계획은 혀 내민 앉기를 뺀다
 }
 function sdogTick() {
   sdog.t = 0;
@@ -24,7 +25,7 @@ function sdogTick() {
   const typing = readTa.value !== '' || now - sdog.lastKey < Lib.SDOG_TYPE_HOLD_MS;
   if (typing) {
     sdog.lastInput = now;
-    const f = Object.assign({}, sdog.cur || { x: Math.round((Lib.SDOG_W - Lib.SDOG_DOG_W) / 2), flip: false, props: [] }, { pose: 'sit0', dy: 0 });
+    const f = Object.assign({}, sdog.cur || { x: Math.round((Lib.SDOG_W - Lib.SDOG_DOG_W) / 2), flip: false, props: [] }, { pose: 'wag0', dy: 0 });
     sdog.kind = ''; sdog.plan = []; sdogDraw(f);
   } else {
     if (sdog.i >= sdog.plan.length) { try { sdogNext(now); } catch (x) { sdog.kind = ''; sdog.plan = []; } } // 계획이 실패해도 타이머는 이어 돈다
