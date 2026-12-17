@@ -17,7 +17,7 @@ const { ROOT, TEST_UI } = ST;
 let fakeSp = null;
 function fakeSpaces() {
   if (!fakeSp) {
-    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread', 'spaceslogin', 'spacesrename'].includes(TEST_UI);
+    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread', 'spaceslogin', 'spacesrename', 'spacessame'].includes(TEST_UI);
     fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesmeetread' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI) ? 'company/acme' : 'me', companies: co ? [{ slug: 'acme', name: 'Acme', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
   }
   return fakeSp;
@@ -329,7 +329,7 @@ async function checkCompanyLogin(slug) {
   const c = sp.companies.find((x) => x.slug === slug);
   if (!c) return { ok: false, reason: 'no-company' };
   if (c.state === 'archived') return { ok: false, reason: 'archived' };
-  if (TEST_UI) return { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin' }; // 시험 전용: 디스크·claude 를 부르지 않는다
+  if (TEST_UI) return TEST_UI === 'spacessame' ? { ok: true, loggedIn: true, email: 'me@example.com', org: 'Example', same: true } : { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin', email: 'kim@acme.example', org: 'Acme', same: false }; // 시험 전용: 디스크·claude 를 부르지 않는다
   const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
   if (!p) return { ok: false, reason: 'no-root' };
   const S = sys();
@@ -339,7 +339,38 @@ async function checkCompanyLogin(slug) {
   const a = L.parseAuthStatus(r.stdout);
   if (!a || a.loggedIn !== true) return { ok: true, loggedIn: a ? false : null };
   if (c.state !== 'active') { c.state = 'active'; if (!writeSpaces(sp)) return { ok: false, reason: 'write-failed' }; syncCompanySettings(sp); }
-  return { ok: true, loggedIn: true };
+  const acct = L.authAccount(r.stdout);
+  const mine = await personalAccount();
+  return { ok: true, loggedIn: true, email: acct ? acct.email : '', org: acct ? acct.org : '', same: L.authSameAccount(acct, mine) };
+}
+// 개인 계정(비교용). 1분 동안 기억한다
+let meAcct = { at: 0, v: null };
+async function personalAccount() {
+  if (Date.now() - meAcct.at < 60000) return meAcct.v;
+  const S = sys(); const bin = await S.resolveClaude(); if (!bin) return null;
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true) });
+  meAcct = { at: Date.now(), v: L.authAccount(r.stdout) };
+  return meAcct.v;
+}
+// 로그인 계정 바꾸기: 확인 창 뒤 그 회사 CLAUDE_CONFIG_DIR 의 로그인만 지운다(`claude auth logout`). 개인 로그인은 다른 폴더라 그대로다.
+// 지운 뒤 auth status 로 정말 풀렸는지 본다. 다시 로그인은 렌더러가 spLoginBegin(..., relogin) 으로 이어 간다
+async function logoutCompany(slug) {
+  const sp = readSpaces();
+  if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
+  const c = sp.companies.find((x) => x.slug === slug && x.state === 'active');
+  if (!c) return { ok: false, reason: 'no-company' };
+  const W = require('./workspaces');
+  const ans = await W.box({ type: 'warning', buttons: [W.tr('sp.relogin.ok'), W.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: W.tr('sp.relogin.title', { name: c.name }), detail: W.tr('sp.relogin.detail') });
+  if (ans.response !== 0) return { ok: false, reason: 'cancelled' };
+  const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
+  if (!p) return { ok: false, reason: 'no-root' };
+  const S = sys(); const bin = await S.resolveClaude();
+  if (!bin) return { ok: false, reason: 'no-claude' };
+  const env = companyAuthEnv({ CLAUDE_CONFIG_DIR: p.claude, MARU_DATA: p.data, MARU_SPACE: 'company/' + slug, MARU_SPACE_NAME: c.name, MARU_SPACE_READS: '' });
+  await S.exec(bin, ['auth', 'logout'], { timeout: 15000, cwd: os.homedir(), env });
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env });
+  const a = L.parseAuthStatus(r.stdout);
+  return a && a.loggedIn === false ? { ok: true } : { ok: false, reason: 'still-in' };
 }
 function setLastSpace(space) {
   const sp = readSpaces();
@@ -355,6 +386,7 @@ function setLastSpace(space) {
 const fromMain = (e) => sys().fromMain(e);
 ipcMain.handle('spaces:list', (e) => (fromMain(e) ? listView() : null));
 ipcMain.handle('spaces:register', (e, a) => (fromMain(e) && a && typeof a === 'object' && typeof a.name === 'string' && a.name.length <= 80 && (a.slug === undefined || typeof a.slug === 'string') ? registerCompany({ name: a.name, slug: a.slug }) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:logout', async (e, slug) => (fromMain(e) && typeof slug === 'string' && !TEST_UI ? logoutCompany(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:rename', (e, a) => (fromMain(e) && a && typeof a === 'object' && typeof a.slug === 'string' && typeof a.name === 'string' && a.name.length <= 80 ? renameCompany(a.slug, a.name) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:cancel', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? cancelCompany(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));

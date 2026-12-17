@@ -1636,6 +1636,16 @@ function spaceStep(spaces, cur, dir) {
   const i = order.indexOf(cur); const j = (i < 0 ? 0 : i) + (dir > 0 ? 1 : -1);
   return j >= 0 && j < order.length && order[j] !== cur ? order[j] : null;
 }
+// auth status JSON 에서 계정 표시용 값만: { email, org, orgId } | null. 화면에 쓰므로 길이·문자를 거른다
+function authAccount(text) {
+  let o; try { o = JSON.parse(typeof text === 'string' && text.length <= 65536 ? text : ''); } catch { return null; }
+  if (!o || typeof o !== 'object' || o.loggedIn !== true) return null;
+  const s = (v, max) => (typeof v === 'string' && v.length <= max && !/[\x00-\x1f\x7f]/.test(v) ? v.trim() : '');
+  const email = s(o.email, 254); const org = s(o.orgName, 80); const orgId = s(o.orgId, 64);
+  return { email: /^[^\s@]+@[^\s@]+$/.test(email) ? email : '', org, orgId };
+}
+// 회사 칸이 개인과 같은 계정으로 로그인됐는가: 이메일이 둘 다 있고 같을 때만(조직이 같아도 사람이 다르면 다른 계정)
+function authSameAccount(a, b) { return !!(a && b && a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()); }
 // 회사 로그인(`claude auth login`) 출력 읽기: 터미널을 보이지 않으므로 앱이 출력에서 로그인 주소·코드 입력 요청·성공을 찾는다.
 // 주소는 claude.ai·claude.com·anthropic.com(과 그 하위 도메인) https 만 받는다(다른 주소는 열지 않는다)
 const AUTH_URL_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com'];
@@ -1706,7 +1716,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authLoginParse, authLoginUrlOk, authCodeOk,
+  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;
