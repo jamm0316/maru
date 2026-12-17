@@ -6,6 +6,20 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-17
+
+### Changed
+- Maru no longer tells you to open a terminal. When a session is waiting on a question or a choice, a "session screen" card shows it and lets you answer with the arrow keys, Enter, Esc or Tab, or type text. Personal sign-in also runs in the background and opens the browser.
+- A new company session no longer stops on Claude Code's first-run screens (text style, folder trust). Maru fills these in before the session starts.
+- ⌘1–⌘9, the number hints and ⌘⇧↑/↓ count only the sessions in the space you are in.
+
+### Added
+- The building menu shows which account the company space is signed in with, and "Change <company> account…" signs out only that space and opens the browser to sign in again.
+- A warning band appears if the company space is signed in with the same account as your personal space.
+
+### Fixed
+- The unread dot for the other space now sits on that space's icon corner.
+
 ## [1.9.2] - 2026-12-17
 
 ### Changed
@@ -444,7 +458,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.2...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.3...HEAD
+[1.9.3]: https://github.com/jamm0316/maru/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/jamm0316/maru/compare/v1.9.1...v1.9.2
 [1.9.1]: https://github.com/jamm0316/maru/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/jamm0316/maru/compare/v1.8.3...v1.9.0
