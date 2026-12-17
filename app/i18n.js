@@ -562,7 +562,7 @@ const ko = {
   'sched.brief.start': '시작', 'sched.brief.start.aria': '{text} 이어서 시작하기', 'sched.brief.stale': '목록이 바뀌었습니다. 다시 불러왔어요.',
   'sched.brief.err.no-maru': '마루 작업 공간이 없어 채우지 못했습니다.', 'sched.brief.err.not-ready': '마루 작업 공간이 아직 준비되지 않았습니다.', 'sched.brief.err.agent-busy': '마루가 일하는 중이라 채우지 못했습니다.', 'sched.brief.err.busy': '다른 창이 열려 있어 채우지 못했습니다.',
   'sched.edit.f.inputs': '읽을 것', 'sched.edit.inputs.hint': '이 맥의 파일만 읽습니다. 바깥에 접속하지 않습니다.',
-  'sched.dlg.inputs': '읽을 것(이 맥의 파일)', 'sched.dlg.brief.does': '하는 일', 'sched.dlg.brief.note': '도구 없는 모델이 지금 알릴 만한 것을 최대 3개 고릅니다. 결과는 마루 채팅으로 알려 드려요. 메일·push 같은 바깥 일은 하지 않습니다. 7일 안에 알린 항목은 다시 알리지 않습니다. 일정과 목표 장부를 엮어 후속 작업을 2개까지 제안해요.', 'sched.dlg.count.brief': '읽을 것 {n}가지', 'sched.dlg.what.brief': '읽을 것과 하는 일', 'sched.dlg.go.brief': '등록하면 앱이 정한 시각마다 위의 파일을 읽습니다. 읽은 글은 Claude 에게 전달돼 알릴 것을 고르는 데 쓰입니다.',
+  'sched.dlg.inputs': '읽을 것(이 맥의 파일)', 'sched.dlg.brief.does': '하는 일', 'sched.dlg.brief.note': '도구 없는 모델이 지금 알릴 만한 것을 최대 3개 고릅니다. 결과는 마루 채팅으로 알려 드려요. 메일·push 같은 바깥 일은 하지 않습니다. 7일 안에 알린 항목은 다시 알리지 않습니다. 일정과 목표 장부를 엮어 후속 작업을 2개까지 제안합니다.', 'sched.dlg.count.brief': '읽을 것 {n}가지', 'sched.dlg.what.brief': '읽을 것과 하는 일', 'sched.dlg.go.brief': '등록하면 앱이 정한 시각마다 위의 파일을 읽습니다. 읽은 글은 Claude 에게 전달돼 알릴 것을 고르는 데 쓰입니다.',
   'sched.dlg.sources': '받는 주소', 'sched.dlg.links': '직접 확인 링크(앱이 받지 않음)', 'sched.dlg.criteria': '판정 기준', 'sched.dlg.match': '링크에 이 글자가 든 것만: {match}',
   'sched.dlg.count': '받는 주소 {n}곳 · 직접 확인 {m}곳', 'sched.dlg.go': '등록하면 앱이 정한 시각마다 위의 받는 주소를 받습니다. 판정 기준과 공고 본문은 Claude 에게 전달돼 판정에 쓰입니다.',
   'sched.dlg.scroll': '아래에 내용이 더 있습니다', 'sched.dlg.ok': '등록', 'sched.dlg.ok.replace': '바꾸기', 'sched.dlg.cancel': '취소',

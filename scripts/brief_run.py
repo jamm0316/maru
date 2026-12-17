@@ -11,6 +11,7 @@
 """
 import datetime
 import fcntl
+import time
 import hashlib
 import json
 import os
@@ -100,6 +101,8 @@ WEAVE_MAX = 2           # 엮기 결과는 최대 2개(알림 3개 한도 안에
 WEAVE_TITLE_MAX = 60
 WEAVE_PROMPT_MAX = 300
 WEAVE_SECS = 120
+RUN_BUDGET_SECS = 300  # 앱이 330초에 실행기를 죽인다(SCHED_RUN_TIMEOUT_MS). 엮기는 이 안에 남은 시간만 쓴다
+WEAVE_MIN_SECS = 30
 
 
 class JudgeError(Exception):
@@ -462,12 +465,12 @@ def parse_weave(stdout, ncal, ngoal):
         me, mg = re.match(r"^E(\d{1,3})\Z", parts[0]), re.match(r"^G(\d{1,3})\Z", parts[1])
         if not me or not mg or not 1 <= int(me.group(1)) <= ncal or not 1 <= int(mg.group(1)) <= ngoal:
             continue
-        if not parts[3] or parts[3][0] in "0123456789!/":
+        if not parts[3] or parts[3][0] in "0123456789!/#":
             continue  # 지우기 전의 글로 먼저 본다(「/clear 해 줘」에서 경로만 지우면 통과해 버린다)
         title, prompt, why = (sr.clean(URL_RE.sub("", p), 10000) for p in parts[2:])
         if not 1 <= len(title) <= WEAVE_TITLE_MAX or not 1 <= len(prompt) <= WEAVE_PROMPT_MAX or not 1 <= len(why) <= REASON_MAX:
             continue
-        if prompt[0] in "0123456789!/":
+        if prompt[0] in "0123456789!/#":
             continue
         out.append((int(me.group(1)) - 1, int(mg.group(1)) - 1, title, prompt, why))
     return out
@@ -475,13 +478,13 @@ def parse_weave(stdout, ncal, ngoal):
 
 # @MX:ANCHOR [brief-weave] 참고 일정과 목표 장부를 엮는 두 번째 모델 호출(R22)과 출력 검사
 # @MX:SPEC docs/specs/brief.md
-def weave(cal, goals, titles, today):
+def weave(cal, goals, titles, today, secs=WEAVE_SECS):
     events = [{"n": "E%d" % i, "d": e["d"], "t": e["t"], "s": e["s"]} for i, e in enumerate(cal, 1)]
     gl = [{"n": "G%d" % i, "goal": g["goal"], "due": g["due"], "deliverable": g["deliverable"], "status": g["status"]} for i, g in enumerate(goals, 1)]
     prompt = WEAVE_PROMPT % (today.isoformat(), T("한국어로", "in English"), json.dumps(events, ensure_ascii=False),
                              json.dumps(gl, ensure_ascii=False), json.dumps(titles, ensure_ascii=False))
     try:
-        stdout = sr.run_model(prompt, WEAVE_SECS)
+        stdout = sr.run_model(prompt, secs)
     except sr.JudgeError as e:
         raise JudgeError(str(e))
     return parse_weave(stdout, len(cal), len(goals))
@@ -575,6 +578,7 @@ def run(sid):
     root = os.path.join(data, "schedule-runs")
     run_dir = os.path.join(root, sid)
     os.makedirs(run_dir, mode=0o700, exist_ok=True)
+    t0 = time.monotonic()
     due = os.environ.get("MARU_SCHEDULE_DUE") or ""
     result = {"kind": "brief", "status": "ok", "due": due if re.match(r"^[0-9T:.+Z-]{10,35}\Z", due) else None,
               "started": sr.utc_iso(), "ended": None, "pending": 0, "items": [], "errors": []}
@@ -619,10 +623,14 @@ def run(sid):
                 return finish("timeout")
         tell = []
         goals = read_goals(data) if cal else []
+        left = int(RUN_BUDGET_SECS - (time.monotonic() - t0))
+        if cal and goals and left < WEAVE_MIN_SECS:  # 판정이 오래 걸린 날은 엮기를 건너뛴다(앱이 죽이면 판정 결과까지 잃는다)
+            result["errors"].append(T("엮기 건너뜀: 남은 시간 부족", "weave skipped: not enough time left"))
+            goals = []
         if cal and goals:  # R22: 일정과 장부가 둘 다 있을 때만, 판정과 별도로 한 번 더 부른다. 실패해도 판정 결과는 그대로
             try:
                 skip = recent_keys(told, now) | dismissed_keys(run_dir, now)
-                for e, g, title, prompt, why in weave(cal, goals, todo_titles(data), today):
+                for e, g, title, prompt, why in weave(cal, goals, todo_titles(data), today, min(WEAVE_SECS, left)):
                     key = key_of("followup", title)
                     if key in skip or len(tell) >= WEAVE_MAX:
                         continue
@@ -634,7 +642,7 @@ def run(sid):
             except JudgeError as e:
                 result["errors"].append(T("엮기 실패: %s", "weave failed: %s") % e)
             except sr.RunTimeout:
-                result["errors"].append(T("엮기 시간 %d초를 넘김", "weaving exceeded %d seconds") % WEAVE_SECS)
+                result["errors"].append(T("엮기 시간 %d초를 넘김", "weaving exceeded %d seconds") % min(WEAVE_SECS, left))
         for n, it in enumerate(items, 1):
             if n not in verdicts:
                 continue

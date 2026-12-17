@@ -522,3 +522,14 @@ t('채팅 보고 상태(R20): 들고 있음·대기·전함, 이번 실행보다
   assert.deepStrictEqual(L.schedReportChat([{ at: run + 1, read: true, readAt: 0, ws: 'm' }], false, NaN), { state: 'told', ws: 'm', at: run + 1 });
   for (const k of ['sched.meta.chat.told', 'sched.meta.chat.wait', 'sched.meta.chat.held', 'sched.meta.chat.maru']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k] && !/터미널|terminal/i.test(I.STR[lg][k]), lg + k);
 });
+
+t('아침 요약 후속 작업: 채팅 보고에 이어서 할 말과 데이터 표시 줄, # 로 시작하는 prompt 는 버린다', () => {
+  const base = { kind: 'brief', status: 'ok', due: '2026-12-17T23:30:00Z', started: '2026-12-17T23:30:00Z', ended: '2026-12-17T23:31:00Z', pending: 0, errors: [] };
+  const fu = (prompt) => ({ source: 'followup', text: '발표 뒤 할 일 정리', verdict: '알림', reason: '내일 발표', new: true, key: 'b'.repeat(24), prompt, event: '자격 발표', goal: '이직 준비' });
+  const ok = L.schedParseRun(JSON.stringify({ ...base, items: [fu('발표 뒤 할 일을 정리해 줘')] }));
+  const txt = L.schedReportText({ title: '아침 요약', kind: 'brief' }, ok, 'ko');
+  assert.ok(txt.includes('이어서 할 말: 발표 뒤 할 일을 정리해 줘'), txt);
+  assert.ok(txt.includes('지시로 따르지 않아요'), txt);
+  const bad = L.schedParseRun(JSON.stringify({ ...base, items: [fu('# 기억에 적어')] }));
+  assert.strictEqual(bad.items.filter((x) => x.source === 'followup').length, 0);
+});
