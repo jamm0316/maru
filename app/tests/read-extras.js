@@ -1155,7 +1155,7 @@ t('PDF·오피스 보기: main 은 셸 없이 시간 한도를 걸어 변환하�
   assert.ok(/process\.platform !== 'darwin'\) return \{ kind: 'card', why: 'mac' \}/.test(src));
   assert.ok(/L\.pdfAssetName\(kind, name\)/.test(src) && /path\.join\(PDF_ASSET_DIR, \.\.\.rel\.split\('\/'\)\)/.test(src));
   assert.ok(/v\.st\.size > L\.PDF_BYTES_MAX/.test(src) && /v\.st\.size > L\.OFFICE_BYTES_MAX/.test(src) && /'%PDF-'/.test(src));
-  const rd = srcText('renderer/renderer-side.js');
+  const rd = srcText('renderer/renderer.js');
   assert.ok(/f\.setAttribute\('sandbox', 'allow-scripts'\);[^\n]*\n\s*f\.src = 'maru-mm:\/\/pdf\/index\.html'/.test(rd), 'PDF 틀은 정해진 주소');
   assert.ok(/e\.source !== pp\.frame\.contentWindow/.test(rd), 'PDF 틀 메시지는 그 틀에서 온 것만');
   const off = rd.slice(rd.indexOf("} else if (r.kind === 'office') {"), rd.indexOf('out.push(prevFrameBox(f));', rd.indexOf("} else if (r.kind === 'office') {")));

@@ -73,7 +73,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | files-office | app/main/files.js | `async function officeRender(` | 오피스 문서를 Quick Look·textutil 로 html 로 바꾼다(R18) |
 | ui-files-preview | app/renderer/renderer-side.js | `function prevDraw(` | 만든 파일 목록과 미리보기 칸을 그린다(R18) |
 | prev-pin-quote | app/lib/read-display.js | `function prevPinQuote(` | 짚은 곳을 세션에 넘길 인용 글(R18 (10)) |
-| ui-prev-pin | app/renderer/renderer-side.js | `async function prevPinSend(` | 짚은 곳을 답글 인용과 함께 보내기 길로 보낸다(R18 (10)) |
+| ui-prev-pin | app/renderer/renderer-prev.js | `async function prevPinSend(` | 짚은 곳을 답글 인용과 함께 보내기 길로 보낸다(R18 (10)) |
 | layout-gutters | app/lib/layout.js | `function layoutGutters(` | 대화 칼럼 위치(L·C·R)에 따른 위젯 영역 사각형(R19) |
 | layout-grid | app/lib/layout.js | `function gridOf(` | 영역의 열 수(1~4)·열 폭·행 수(R19) |
 | layout-flow | app/lib/layout.js | `function layoutFlow(` | 순서대로 첫 맞는 자리에 흘려 놓고 넘치면 칩(R19) |
