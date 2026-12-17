@@ -365,3 +365,46 @@ t('칸 옮기기(⌘⌥←/→): 개인 → active 회사 순서, 끝에서는 �
   assert.strictEqual(L.spaceStep(null, 'me', 1), null);
   const w = srcText('main/workspaces.js'); assert.ok(/CmdOrCtrl\+Alt\+Right/.test(w) && /CmdOrCtrl\+Alt\+Left/.test(w));
 });
+// ---- 회사 칸 로그인 계정 보이기·바꾸기 ----
+t('auth status 에서 계정 표시 값만 거른다, 같은 계정은 이메일로', () => {
+  const j = (o) => JSON.stringify({ loggedIn: true, ...o });
+  assert.deepStrictEqual(L.authAccount(j({ email: 'kim@acme.example', orgName: 'Acme', orgId: 'o-1' })), { email: 'kim@acme.example', org: 'Acme', orgId: 'o-1' });
+  assert.strictEqual(L.authAccount(JSON.stringify({ loggedIn: false, email: 'a@b.c' })), null);
+  assert.strictEqual(L.authAccount('nope'), null);
+  assert.strictEqual(L.authAccount(j({ email: 'bad\nmail@x.y' })).email, '');
+  assert.strictEqual(L.authAccount(j({ email: 'no-at' })).email, '');
+  assert.strictEqual(L.authAccount(j({ orgName: 'x'.repeat(81) })).org, '');
+  const a = { email: 'Kim@Acme.example' }; const b = { email: 'kim@acme.example' };
+  assert.ok(L.authSameAccount(a, b) && !L.authSameAccount(a, { email: 'lee@acme.example' }) && !L.authSameAccount(a, { email: '' }) && !L.authSameAccount(null, b));
+});
+t('로그인 계정 바꾸기: 확인 창 뒤 그 회사 폴더만 auth logout, 풀렸는지 다시 본다', () => {
+  const sp = srcText('main/spaces.js'); const pre = srcText('preload.js'); const rs = srcText('renderer/renderer-spaces.js');
+  assert.ok(/ipcMain\.handle\('spaces:logout'/.test(sp) && /\['auth', 'logout'\]/.test(sp) && /W\.box\(/.test(sp) && /still-in/.test(sp));
+  assert.ok(/companyAuthEnv\(\{ CLAUDE_CONFIG_DIR: p\.claude/.test(sp));
+  assert.ok(pre.includes('spacesLogout:') && /spRelogin\(/.test(rs) && /sp\.menu\.relogin/.test(rs) && /'sp\.same'/.test(rs));
+});
+t('회사 칸 첫 실행 화면 없애기: 첫 실행 완료·테마 기본값·폴더 신뢰를 채우고 있는 값은 그대로', () => {
+  const m = L.companyFirstRunMerge(null, { theme: 'light', trustDirs: ['/Users/x/maru', '/Users/x/work', 'rel', 5] });
+  assert.strictEqual(m.hasCompletedOnboarding, true); assert.strictEqual(m.theme, 'light');
+  assert.deepStrictEqual(Object.keys(m.projects).sort(), ['/Users/x/maru', '/Users/x/work']);
+  assert.strictEqual(m.projects['/Users/x/maru'].hasTrustDialogAccepted, true);
+  const keep = L.companyFirstRunMerge({ theme: 'dark-daltonized', oauthAccount: { a: 1 }, projects: { '/Users/x/maru': { allowedTools: ['x'] } } }, { theme: 'light', trustDirs: ['/Users/x/maru'] });
+  assert.strictEqual(keep.theme, 'dark-daltonized'); assert.deepStrictEqual(keep.oauthAccount, { a: 1 });
+  assert.deepStrictEqual(keep.projects['/Users/x/maru'], { allowedTools: ['x'], hasTrustDialogAccepted: true });
+  assert.strictEqual(L.companyFirstRunMerge(keep, { trustDirs: ['/Users/x/maru'] }), null); // 바꿀 것이 없으면 쓰지 않는다
+  const sp = srcText('main/spaces.js'); const ws = srcText('main/workspaces.js');
+  assert.ok(/SPACES\.ensureCompanyFirstRun\(w\.space, w\.cwd\)/.test(ws) && /ensureCompanyFirstRun\('company\/' \+ slug\)/.test(sp));
+});
+t('⌘숫자 이동은 지금 칸의 세션만 센다(칸 전환 때 메뉴를 다시 맞춘다)', () => {
+  const ws = srcText('main/workspaces.js'); const sp = srcText('main/spaces.js');
+  assert.ok(/const visibleWsIds = \(\) => L\.visibleWsIds\(L\.hierarchyOrder\(L\.spaceRailList\(\[\.\.\.wss\.values\(\)\]\.filter\(\(w\) => w\.done !== true\), SPACES\.curSpace\(\)\)\)/.test(ws));
+  assert.ok(/cur = space;[\s\S]{0,200}syncMenu\(\)/.test(sp));
+  const list = [{ id: 'a', space: 'me' }, { id: 'b', space: 'company/acme' }, { id: 'c' }];
+  assert.deepStrictEqual(L.spaceRailList(list, 'company/acme').map((w) => w.id), ['b']);
+  assert.deepStrictEqual(L.spaceRailList(list, 'me').map((w) => w.id), ['a', 'c']);
+});
+t('⌘숫자 힌트·⌘⇧↑↓ 도 지금 칸 목록으로 센다, 객체가 아닌 .claude.json 은 덮어쓰지 않는다', () => {
+  assert.ok(srcText('renderer/renderer-side.js').includes('Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId)'));
+  assert.ok(srcText('renderer/renderer.js').includes('Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId)'));
+  for (const bad of [[], 'x', 5]) assert.strictEqual(L.companyFirstRunMerge(bad, { trustDirs: ['/a'] }), null);
+});

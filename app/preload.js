@@ -200,6 +200,7 @@ contextBridge.exposeInMainWorld('maru', {
   spaceListsSet: (lists) => ipcRenderer.invoke('spaces:lists-set', lists),
   spacesRegister: (name, slug) => ipcRenderer.invoke('spaces:register', { name, slug }),
   spacesRename: (slug, name) => ipcRenderer.invoke('spaces:rename', { slug, name }),
+  spacesLogout: (slug) => ipcRenderer.invoke('spaces:logout', slug),
   spacesLoginState: (slug) => ipcRenderer.invoke('spaces:login-state', slug),
   spacesLoginCode: (slug, code) => ipcRenderer.invoke('spaces:login-code', { slug, code }),
   spacesLoginOpen: (slug) => ipcRenderer.invoke('spaces:login-open', slug),

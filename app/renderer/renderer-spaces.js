@@ -5,6 +5,7 @@
   let spCur = 'me'; // 지금 칸. 띠에는 이 칸의 작업 공간만 보인다
   let spSwitching = 0; // 단추로 칸을 바꾼 시각. 그 뒤 2.5초는 활성 작업 공간이 다른 칸이어도 칸을 되돌리지 않는다
   let spChecks = {}; // slug -> true|false|null (claude auth status)
+  let spAcct = {}; // slug -> { email, org, same } 로그인된 회사 계정(같은 계정 경고·메뉴 표시)
   let spLogin = null; // 로그인 전용 작업 공간을 연 회사 { slug, name, timer, at, sawWs, relogin }
   let spMeetDone = false; let spMeetFocused = false; let spSwKey = ''; let spDev = '';
   const spLastActive = {};
@@ -73,10 +74,13 @@
   }
   function spRenderExp() {
     const slug = spCur === 'me' ? '' : spCur.slice(8); const bar = $('space-exp');
-    const on = !!slug && spExpiredNow().includes(slug) && !spLogin;
-    bar.hidden = !on;
+    const exp = !!slug && spExpiredNow().includes(slug);
+    const same = !!slug && !exp && !!spAcct[slug] && spAcct[slug].same === true; // 개인과 같은 계정으로 로그인됨
+    const on = (exp || same) && !spLogin;
+    bar.hidden = !on; bar.dataset.mode = same ? 'same' : 'exp';
     if (on) {
-      $('space-exp-t').textContent = T('sp.exp', { name: spNameOf(spCur) });
+      $('space-exp-t').textContent = T(same ? 'sp.same' : 'sp.exp', { name: spNameOf(spCur) });
+      $('space-exp-btn').textContent = T(same ? 'sp.same.btn' : 'sp.exp.btn');
       // 그 칸의 본문 영역 위쪽 띠(위 막대 아래, 흐름): 읽기 화면이 떠 있으면 읽기 영역 안, 아니면 터미널 카드 안
       const host = $('read').hidden ? $('term-main') : $('read'); const after = host.querySelector(host === $('read') ? '.read-top' : '.term-bar');
       if (after && bar.previousElementSibling !== after) after.after(bar);
@@ -131,6 +135,11 @@
     const shown = spShown();
     if (shown) m.append(item(T('sp.menu.lists', { name: shown.name }), 'menuitem', () => { if (typeof window.openSpaceListsSettings === 'function') window.openSpaceListsSettings(); else openSettings(); }));
     if (shown) m.append(item(T('sp.menu.rename', { name: shown.name }), 'menuitem', () => spRenameOpen(shown.slug)));
+    if (shown && shown.state === 'active') {
+      const a = spAcct[shown.slug];
+      if (a && a.email) { const info = el('div', 'mi-info', T('sp.menu.acct', { email: a.email })); info.setAttribute('role', 'none'); m.append(info); }
+      m.append(item(T('sp.menu.relogin', { name: shown.name }), 'menuitem', () => spRelogin(shown.slug)));
+    }
     const pend = spCompanies().filter((c) => c.state === 'pending');
     if (pend.length) { m.append(sep()); for (const c of pend) m.append(item(T('sp.menu.resume', { name: c.name }), 'menuitem', () => spLoginBegin(c.slug, c.name, false))); }
     m.hidden = false; spMenuEl = anchor; anchor.setAttribute('aria-expanded', 'true');
@@ -215,6 +224,15 @@
   // ② 로그인: 앱이 뒤에서 그 회사 폴더로 `claude auth login` 을 돌리고 브라우저를 연다(터미널을 보이지 않는다, app/CLAUDE.md 제품 전제).
   // 3초마다 진행(주소·코드 요청)과 auth status 를 본다. 코드를 붙여 넣으라고 하면 카드에 입력칸을 연다. 10분·실패면 ③ 실패(자동 재시도 없음)
   // slug '~me': 개인 계정 로그인(설정 화면). onEnd(ok) 를 부르고 회사 목록은 건드리지 않는다
+  // 로그인 계정 바꾸기: main 이 확인 창을 띄우고 그 회사 폴더의 로그인만 지운 뒤, 같은 카드로 브라우저 로그인을 다시 연다
+  async function spRelogin(slug) {
+    if (spLogin || modalOpen()) return;
+    spMenuClose();
+    let r = null; try { r = await window.maru.spacesLogout(slug); } catch (x) { r = null; }
+    if (!r || !r.ok) { if (!r || r.reason !== 'cancelled') { spChecks[slug] = null; spRenderAll(); } return; }
+    spChecks[slug] = false; spAcct[slug] = null;
+    spLoginBegin(slug, spNameOf('company/' + slug), true);
+  }
   async function spLoginBegin(slug, name, relogin, onEnd) {
     const me = slug === '~me';
     if (spLogin) { if (me && onEnd) onEnd(false, 'busy'); return; }
@@ -263,7 +281,7 @@
     if (L0.me) { if (L0.onEnd) L0.onEnd(ok); return; }
     await spRefresh(); spSwKey = ''; delete spChecks[L0.slug];
     await syncWs();
-    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); return; }
+    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); if (ok) spCheckAll(); return; } // 새 계정의 이메일·같은 계정 여부를 다시 받는다
     spRegDone(ok, L0.slug, L0.name); spRenderAll();
   }
   async function spLoginCancel() {
@@ -314,7 +332,7 @@
     for (const c of spCompanies()) {
       if (c.state !== 'active') continue;
       let r = null; try { r = await window.maru.spacesCheckLogin(c.slug); } catch (x) { r = null; }
-      if (r && r.ok && typeof r.loggedIn === 'boolean') spChecks[c.slug] = r.loggedIn;
+      if (r && r.ok && typeof r.loggedIn === 'boolean') { spChecks[c.slug] = r.loggedIn; spAcct[c.slug] = r.loggedIn ? { email: typeof r.email === 'string' ? r.email : '', org: typeof r.org === 'string' ? r.org : '', same: r.same === true } : null; }
     }
     spRenderAll();
   }
@@ -335,7 +353,7 @@
     $('spl-code-ok').addEventListener('click', spLoginCode);
     $('spl-code-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); spLoginCode(); } });
     $('spl-code-in').addEventListener('input', () => { $('spl-err').textContent = ''; });
-    $('space-exp-btn').addEventListener('click', () => { const s = spCur.slice(8); if (s) spLoginBegin(s, spNameOf(spCur), true); });
+    $('space-exp-btn').addEventListener('click', () => { const s = spCur.slice(8); if (!s) return; if ($('space-exp').dataset.mode === 'same') spRelogin(s); else spLoginBegin(s, spNameOf(spCur), true); });
     $('sm-skip').addEventListener('click', () => spMeetAnswer(false));
     $('sm-yes').addEventListener('click', () => spMeetAnswer(true));
     $('space-meet').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); spMeetAnswer(false); } });

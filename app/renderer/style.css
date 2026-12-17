@@ -2316,3 +2316,4 @@ body>.uw-src{display:none}
 .fm-t p{margin:0 0 12px;font-size:13px;line-height:1.6;color:var(--soft)}
 .sp-code{display:flex;flex-direction:column;gap:6px}
 .sp-code[hidden]{display:none}
+.mi-info{font-size:12px;color:var(--mute);padding:2px 10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

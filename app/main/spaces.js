@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 칸(개인 me / 회사 company/<slug>): spaces.json 읽기·쓰기, 회사 등록·취소, 로그인 확인, 세션 환경. 판정은 lib/workspace-data.js
 // @MX:SPEC docs/specs/spaces.md
-const { ipcMain, shell } = require('electron');
+const { ipcMain, shell, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +9,7 @@ const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
   noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
-  syncCompanySettings, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
+  syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
@@ -17,7 +17,7 @@ const { ROOT, TEST_UI } = ST;
 let fakeSp = null;
 function fakeSpaces() {
   if (!fakeSp) {
-    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread', 'spaceslogin', 'spacesrename'].includes(TEST_UI);
+    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread', 'spaceslogin', 'spacesrename', 'spacessame'].includes(TEST_UI);
     fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesmeetread' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI) ? 'company/acme' : 'me', companies: co ? [{ slug: 'acme', name: 'Acme', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
   }
   return fakeSp;
@@ -190,6 +190,23 @@ function syncCompanySettings(sp, opts) {
   }
   return ok;
 }
+// 회사 칸 첫 실행 화면(글자 스타일 고르기·폴더 신뢰 질문)이 회사 세션을 막지 않게, 회사 pty 를 띄우기 직전과 로그인 직후에 .claude.json 을 채운다.
+// 신뢰는 마루 폴더와 그 세션의 작업 폴더만(실제 경로). 바꿀 것이 없으면 쓰지 않는다. 실패해도 세션은 띄운다(첫 화면이 다시 보일 뿐)
+function ensureCompanyFirstRun(space, cwd) {
+  if (TEST_UI || !ROOT || typeof space !== 'string' || space === 'me' || !L.validSpace(space)) return false;
+  try {
+    const p = L.spacePaths({ root: companyRoot(), slug: space.slice(8), maruHomeReal: realOrNull(ROOT) || ROOT });
+    if (!p || !fs.existsSync(p.claude)) return false;
+    const file = path.join(p.claude, '.claude.json');
+    let existing = null;
+    try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e && e.code !== 'ENOENT') return false; } // 읽을 수 없는 파일은 덮어쓰지 않는다
+    if (existing !== null && (typeof existing !== 'object' || Array.isArray(existing))) return false;
+    const trustDirs = [realOrNull(ROOT), typeof cwd === 'string' ? realOrNull(cwd) : null].filter(Boolean);
+    const merged = L.companyFirstRunMerge(existing, { theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light', trustDirs });
+    if (!merged) return true;
+    return !!L.writeJsonAtomic(file, merged, 'claude-json');
+  } catch { return false; }
+}
 // 회사 등록(로그인 전): 폴더 만들기 + settings.json + state pending. 로그인은 startCompanyLogin 자리
 function registerCompany({ name, slug }) {
   const sp = readSpaces();
@@ -329,7 +346,7 @@ async function checkCompanyLogin(slug) {
   const c = sp.companies.find((x) => x.slug === slug);
   if (!c) return { ok: false, reason: 'no-company' };
   if (c.state === 'archived') return { ok: false, reason: 'archived' };
-  if (TEST_UI) return { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin' }; // 시험 전용: 디스크·claude 를 부르지 않는다
+  if (TEST_UI) return TEST_UI === 'spacessame' ? { ok: true, loggedIn: true, email: 'me@example.com', org: 'Example', same: true } : { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin', email: 'kim@acme.example', org: 'Acme', same: false }; // 시험 전용: 디스크·claude 를 부르지 않는다
   const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
   if (!p) return { ok: false, reason: 'no-root' };
   const S = sys();
@@ -339,7 +356,39 @@ async function checkCompanyLogin(slug) {
   const a = L.parseAuthStatus(r.stdout);
   if (!a || a.loggedIn !== true) return { ok: true, loggedIn: a ? false : null };
   if (c.state !== 'active') { c.state = 'active'; if (!writeSpaces(sp)) return { ok: false, reason: 'write-failed' }; syncCompanySettings(sp); }
-  return { ok: true, loggedIn: true };
+  ensureCompanyFirstRun('company/' + slug); // 로그인 직후: 첫 세션이 첫 실행 화면에서 멈추지 않게
+  const acct = L.authAccount(r.stdout);
+  const mine = await personalAccount();
+  return { ok: true, loggedIn: true, email: acct ? acct.email : '', org: acct ? acct.org : '', same: L.authSameAccount(acct, mine) };
+}
+// 개인 계정(비교용). 1분 동안 기억한다
+let meAcct = { at: 0, v: null };
+async function personalAccount() {
+  if (Date.now() - meAcct.at < 60000) return meAcct.v;
+  const S = sys(); const bin = await S.resolveClaude(); if (!bin) return null;
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true) });
+  meAcct = { at: Date.now(), v: L.authAccount(r.stdout) };
+  return meAcct.v;
+}
+// 로그인 계정 바꾸기: 확인 창 뒤 그 회사 CLAUDE_CONFIG_DIR 의 로그인만 지운다(`claude auth logout`). 개인 로그인은 다른 폴더라 그대로다.
+// 지운 뒤 auth status 로 정말 풀렸는지 본다. 다시 로그인은 렌더러가 spLoginBegin(..., relogin) 으로 이어 간다
+async function logoutCompany(slug) {
+  const sp = readSpaces();
+  if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
+  const c = sp.companies.find((x) => x.slug === slug && x.state === 'active');
+  if (!c) return { ok: false, reason: 'no-company' };
+  const W = require('./workspaces');
+  const ans = await W.box({ type: 'warning', buttons: [W.tr('sp.relogin.ok'), W.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: W.tr('sp.relogin.title', { name: c.name }), detail: W.tr('sp.relogin.detail') });
+  if (ans.response !== 0) return { ok: false, reason: 'cancelled' };
+  const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
+  if (!p) return { ok: false, reason: 'no-root' };
+  const S = sys(); const bin = await S.resolveClaude();
+  if (!bin) return { ok: false, reason: 'no-claude' };
+  const env = companyAuthEnv({ CLAUDE_CONFIG_DIR: p.claude, MARU_DATA: p.data, MARU_SPACE: 'company/' + slug, MARU_SPACE_NAME: c.name, MARU_SPACE_READS: '' });
+  await S.exec(bin, ['auth', 'logout'], { timeout: 15000, cwd: os.homedir(), env });
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env });
+  const a = L.parseAuthStatus(r.stdout);
+  return a && a.loggedIn === false ? { ok: true } : { ok: false, reason: 'still-in' };
 }
 function setLastSpace(space) {
   const sp = readSpaces();
@@ -348,13 +397,16 @@ function setLastSpace(space) {
   sp.last = space;
   cur = space;
   if (space !== 'me') syncCompanySettings(sp); // 칸 전환
-  return { ok: writeSpaces(sp) };
+  const ok = writeSpaces(sp);
+  try { require('./workspaces').syncMenu(); } catch { /* ⌘숫자 대상은 다음 목록 갱신 때 맞춰진다 */ }
+  return { ok };
 }
 
 // ---- IPC: 렌더러가 보낸 값은 여기서 다시 검사한다 ----
 const fromMain = (e) => sys().fromMain(e);
 ipcMain.handle('spaces:list', (e) => (fromMain(e) ? listView() : null));
 ipcMain.handle('spaces:register', (e, a) => (fromMain(e) && a && typeof a === 'object' && typeof a.name === 'string' && a.name.length <= 80 && (a.slug === undefined || typeof a.slug === 'string') ? registerCompany({ name: a.name, slug: a.slug }) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:logout', async (e, slug) => (fromMain(e) && typeof slug === 'string' && !TEST_UI ? logoutCompany(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:rename', (e, a) => (fromMain(e) && a && typeof a === 'object' && typeof a.slug === 'string' && typeof a.name === 'string' && a.name.length <= 80 ? renameCompany(a.slug, a.name) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:cancel', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? cancelCompany(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));

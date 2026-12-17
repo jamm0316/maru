@@ -1636,6 +1636,36 @@ function spaceStep(spaces, cur, dir) {
   const i = order.indexOf(cur); const j = (i < 0 ? 0 : i) + (dir > 0 ? 1 : -1);
   return j >= 0 && j < order.length && order[j] !== cur ? order[j] : null;
 }
+// auth status JSON 에서 계정 표시용 값만: { email, org, orgId } | null. 화면에 쓰므로 길이·문자를 거른다
+function authAccount(text) {
+  let o; try { o = JSON.parse(typeof text === 'string' && text.length <= 65536 ? text : ''); } catch { return null; }
+  if (!o || typeof o !== 'object' || o.loggedIn !== true) return null;
+  const s = (v, max) => (typeof v === 'string' && v.length <= max && !/[\x00-\x1f\x7f]/.test(v) ? v.trim() : '');
+  const email = s(o.email, 254); const org = s(o.orgName, 80); const orgId = s(o.orgId, 64);
+  return { email: /^[^\s@]+@[^\s@]+$/.test(email) ? email : '', org, orgId };
+}
+// 회사 칸이 개인과 같은 계정으로 로그인됐는가: 이메일이 둘 다 있고 같을 때만(조직이 같아도 사람이 다르면 다른 계정)
+function authSameAccount(a, b) { return !!(a && b && a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()); }
+// 회사 칸 첫 실행 화면 없애기: 회사 설정 폴더의 .claude.json 에 첫 실행 완료·테마 기본값·작업 폴더 신뢰를 채운 새 객체를 돌려준다(바꿀 것이 없으면 null).
+// 제품 전제(터미널을 쓰지 않는다): 회사 세션이 글자 스타일 고르기·폴더 신뢰 질문에서 멈추면 사용자가 터미널 화면에서 답해야 한다. 있는 값(사용자가 고른 테마 등)은 건드리지 않는다
+function companyFirstRunMerge(existing, { theme, trustDirs } = {}) {
+  if (existing !== null && existing !== undefined && (typeof existing !== 'object' || Array.isArray(existing))) return null; // 객체가 아닌 파일은 덮어쓰지 않는다
+  const base = existing || {};
+  const out = { ...base };
+  let changed = false;
+  if (out.hasCompletedOnboarding !== true) { out.hasCompletedOnboarding = true; changed = true; }
+  if (typeof out.theme !== 'string' || !out.theme) { out.theme = theme === 'light' ? 'light' : 'dark'; changed = true; }
+  const projects = out.projects && typeof out.projects === 'object' && !Array.isArray(out.projects) ? { ...out.projects } : {};
+  for (const d of Array.isArray(trustDirs) ? trustDirs : []) {
+    if (typeof d !== 'string' || !d.startsWith('/') || d.length > 4096) continue;
+    const cur = projects[d] && typeof projects[d] === 'object' && !Array.isArray(projects[d]) ? projects[d] : {};
+    if (cur.hasTrustDialogAccepted === true) continue;
+    projects[d] = { ...cur, hasTrustDialogAccepted: true }; changed = true;
+  }
+  if (!changed) return null;
+  out.projects = projects;
+  return out;
+}
 // 회사 로그인(`claude auth login`) 출력 읽기: 터미널을 보이지 않으므로 앱이 출력에서 로그인 주소·코드 입력 요청·성공을 찾는다.
 // 주소는 claude.ai·claude.com·anthropic.com(과 그 하위 도메인) https 만 받는다(다른 주소는 열지 않는다)
 const AUTH_URL_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com'];
@@ -1667,7 +1697,8 @@ function spaceRenameCheck(name, spaces, slug) {
 // 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
 function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles } = {}) {
-  const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  if (existing !== null && existing !== undefined && (typeof existing !== 'object' || Array.isArray(existing))) return null; // 객체가 아닌 파일은 덮어쓰지 않는다
+  const base = existing || {};
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const absList = (a) => (Array.isArray(a) ? a : []).filter((p) => typeof p === 'string' && p.startsWith('/') && !/[\0\r\n]/.test(p)).map(trimSlash);
   const fileDeny = [...new Set(absList(personalFiles))];
@@ -1706,7 +1737,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authLoginParse, authLoginUrlOk, authCodeOk,
+  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;
