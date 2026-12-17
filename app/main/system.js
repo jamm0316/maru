@@ -124,8 +124,8 @@ async function checkAuth() {
 const mcpReading = new Map();
 const mcpKnown = new Map(); // 칸 -> 마지막으로 읽은 서버 이름(연결 단추가 목록에 없는 이름을 받지 않게)
 const mcpDomains = new Map(); // 칸 -> 마지막 목록의 로고 도메인(렌더러가 보낸 도메인이 여기서 나온 것인지 main 이 확인한다)
-const mcpKnownDomain = (space, domain) => { const s = mcpDomains.get(space || 'me'); return !!(s && s.has(domain)); };
-const mcpKnownName = (space, name) => { const s = mcpKnown.get(space || 'me'); return !!(s && s.has(name)); };
+function mcpKnownDomain(space, domain) { const s = mcpDomains.get(space || 'me'); return !!(s && s.has(domain)); } // 함수 선언이어야 한다: 맨 위 module.exports 가 순환 require 때 먼저 읽는다(1.9.4 시작 오류)
+function mcpKnownName(space, name) { const s = mcpKnown.get(space || 'me'); return !!(s && s.has(name)); }
 function mcpEnvFor(space) {
   if (!space || space === 'me') return childEnv(true);
   const e = require('./spaces').envForSpace(space);

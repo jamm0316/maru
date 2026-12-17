@@ -16,3 +16,4 @@
 
 **일하는 방식**
 - [레퍼런스 체크 원칙과 팀 에이전트](Reference-Check-and-Team-Agents)
+- [1.9.4 시작 오류와 재발 막기](Startup-Crash-1.9.4)
