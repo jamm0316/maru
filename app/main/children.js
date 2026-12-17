@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  loadChildStores, setApproved, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel
+  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;
@@ -44,13 +44,27 @@ const inMaruTree = (real) => !!ROOT && (L.isMaruRootTree(real, rootKey()) || L.i
 function approvalReal(cwd) {
   try { const r = fs.realpathSync.native(cwd).normalize('NFC'); return L.validAbsDir(r) ? r : null; } catch { return null; }
 }
-function approveDir(real, stamp) { // real 은 main 이 직접 구한 NFC 실제 경로, stamp 는 확인 전에 구한 { dev, ino, cfg }
+// 연 적 있는 폴더 목록은 칸마다 따로다. 개인 칸은 앱 소유 파일(child-approved.json)의 list, 회사 칸은 그 회사 data/state/child-dirs.json.
+// 회사 칸에서는 개인 목록이 보이지도 쓰이지도 않고, 개인 칸에서 연 폴더가 회사 칸의 확인을 건너뛰게 하지도 않는다
+const coDirLists = new Map(); // 회사 칸 -> list
+const coDirsFile = (space) => path.join(ST.dataRootOf(space), 'state', 'child-dirs.json');
+function dirsOf(space) {
+  if (!space || space === 'me' || !L.validSpace(space)) return S.approved.list;
+  if (!coDirLists.has(space)) { const a = PERSIST && ROOT ? L.readApprovedFile(coDirsFile(space)) : null; coDirLists.set(space, a && a.status === 'ok' ? a.list : []); }
+  return coDirLists.get(space);
+}
+function setDirs(space, list) {
+  if (!space || space === 'me' || !L.validSpace(space)) { setApproved({ list }); return; }
+  coDirLists.set(space, list);
+  if (PERSIST && ROOT) { try { fs.mkdirSync(path.dirname(coDirsFile(space)), { recursive: true, mode: 0o700 }); } catch { /* 아래 저장이 실패로 끝난다 */ } L.saveApprovedFile(coDirsFile(space), { auto: true, list }); }
+}
+function approveDir(real, stamp, space) { // real 은 main 이 직접 구한 NFC 실제 경로, stamp 는 확인 전에 구한 { dev, ino, cfg }, space 는 연 작업 공간의 칸
   if (!stamp || inMaruTree(real)) return; // 마루 저장소 루트와 그 아래는 목록에 더하지 않는다(어차피 늘 확인한다)
-  setApproved({ list: L.approvedAdd(S.approved.list, { real, dev: stamp.dev, ino: stamp.ino, cfg: stamp.cfg }, Date.now()) });
+  setDirs(space, L.approvedAdd(dirsOf(space), { real, dev: stamp.dev, ino: stamp.ino, cfg: stamp.cfg }, Date.now()));
 }
 const dirIds = new Map(); // 실제 경로 -> 렌더러에 보이는 임의 문자열(순번이 아니다). 빼기는 이 문자열로만 요청한다
 function dirIdOf(real) { let id = dirIds.get(real); if (!id) { id = crypto.randomBytes(8).toString('hex'); dirIds.set(real, id); } return id; }
-function dirRealOfId(id) { if (typeof id !== 'string') return null; for (const x of S.approved.list) if (dirIdOf(x.real) === id) return x.real; return null; }
+function dirRealOfId(id, space) { if (typeof id !== 'string') return null; for (const x of dirsOf(space)) if (dirIdOf(x.real) === id) return x.real; return null; }
 const monoMs = () => Number(process.hrtime.bigint() / 1000000n); // 단조 시계: 벽시계를 되돌려도 분당 한도가 풀리지 않는다
 const totalChildren = () => [...wss.values()].filter((w) => w.parentId).length; // 앱 전체(부모가 둘이어도 합쳐서)
 const maruCandidate = (w) => !!w.term && L.maruEligible(w);
@@ -157,7 +171,7 @@ async function handleChildRequest(item) {
   const realNow = realDir(d.req.cwd);
   const keyNow = approvalReal(d.real); // 목록의 열쇠(NFC 실제 경로)와 그 폴더의 지금 값. 실제로 열 폴더(d.real) 하나에서 모두 구한다. 확인 창을 띄우기 전에 구해 두고 「열기」 뒤 목록에 그 값을 쓴다
   const stampNow = keyNow ? L.dirStamp(keyNow) : null;
-  const need = L.childConsentNeeded({ enabled: S.approved.auto, anyDir: S.approved.anyDir === true, approved: S.approved.list, real: keyNow, rootReal: rootKey(), stamp: stampNow, stat: statId, rootId: rootIdNow() });
+  const need = L.childConsentNeeded({ enabled: S.approved.auto, anyDir: S.approved.anyDir === true, approved: dirsOf((wsOf(parentId) || {}).space), real: keyNow, rootReal: rootKey(), stamp: stampNow, stat: statId, rootId: rootIdNow() });
   if (need === null) {
     const par0 = wsOf(parentId);
     const why0 = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par0, eligible: !!par0 && L.maruEligible(par0) }), children: totalChildren(), wsCount: wss.size, realNow, approvedReal: d.real });
@@ -175,7 +189,7 @@ async function handleChildRequest(item) {
   const why = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par, eligible: !!par && L.maruEligible(par) }), children: totalChildren(), wsCount: wss.size, realNow: realDir(d.req.cwd), approvedReal: d.real });
   if (why) { refuseChild(why, item.name, parentId); return; }
   const w2 = launchChild(par, d.req, d.real, item.name, ans.squad);
-  if (w2 && keyNow && stampNow) approveDir(keyNow, stampNow); // 「열기」를 누르고 실제로 열린 폴더만 더한다(취소·거부는 더하지 않는다). 값은 확인 창을 띄우기 전에 구한 것이라 그 사이 설정 파일이 바뀌었으면 다음에 다시 확인한다
+  if (w2 && keyNow && stampNow) approveDir(keyNow, stampNow, par && par.space); // 「열기」를 누르고 실제로 열린 폴더만 더한다(취소·거부는 더하지 않는다). 값은 확인 창을 띄우기 전에 구한 것이라 그 사이 설정 파일이 바뀌었으면 다음에 다시 확인한다
 }
 // ---- 이어 지시(maru tell): 마루의 하위 세션 하나에 글을 보낸다. 새 세션을 열지 않는다 ----
 // 길(L.tellRoute): pty 가 없으면(멈춤·완료·앱을 다시 켬) 원래 대화(claudeSid)로 이어 열면서 전달 파일을 첫 입력으로 준다. 살아 있고 지금 보내도 되면 붙여넣기+Enter,
@@ -685,7 +699,7 @@ ipcMain.handle('sub:open', async (e, payload) => {
     const title = p.title || [...L.cleanQuestText(path.basename(real))].slice(0, L.SUB_TITLE_MAX).join('').trim(); // 비우면 폴더 이름
     L.subDraftUse(subDrafts, p.token); // 만들기 전에 토큰을 쓴다: 이후 어떤 일이 실패해도 같은 토큰으로 다시 열어 하위 세션이 둘이 되는 일이 없다
     const w = launchChild(par, { title, prompt: p.brief, project: null }, real, 'ui', squad, 'user');
-    try { const key = approvalReal(real); const stamp = key ? L.dirStamp(key) : null; if (key && stamp) approveDir(key, stamp); } catch { /* 목록에 못 더해도 하위 세션은 이미 열렸다 */ } // 사용자가 직접 연 폴더(main 이 구한 NFC 실제 경로와 그 폴더의 지금 값)
+    try { const key = approvalReal(real); const stamp = key ? L.dirStamp(key) : null; if (key && stamp) approveDir(key, stamp, par && par.space); } catch { /* 목록에 못 더해도 하위 세션은 이미 열렸다 */ } // 사용자가 직접 연 폴더(main 이 구한 NFC 실제 경로와 그 폴더의 지금 값)
     let notified = false;
     try {
       if (p.notify) { // 마루 입력줄에 고정 문장 한 줄(Enter 없음). 준비 조건은 squads:request-create 와 같다. 못 하면 조용히 건너뛰고 목록에 짧게 알린다

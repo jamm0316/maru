@@ -136,10 +136,13 @@ function checkHome() {
   if (S.homeNotice === 'newer') return row('home', 'need', 'home.newer');
   return row('home', 'ok', 'home.ok');
 }
-async function checkHooks() {
-  const installable = !!ROOT && isFileSafe(path.join(ROOT, 'install.sh'));
+// 칸별 훅 점검: space 가 비었거나 'me' 면 개인 계정 폴더, 'company/<slug>' 면 그 회사 claude 폴더의 settings.json 을 본다. 행 모양은 같다
+// 회사 칸에서 빠진 훅은 앱이 다시 쓰므로(syncCompanySettings) action 은 두지 않는다
+async function checkHooksFor(space) {
+  const company = typeof space === 'string' && space !== 'me' && space !== '';
+  const installable = !company && !!ROOT && isFileSafe(path.join(ROOT, 'install.sh'));
   if (!ROOT) return row('hooks', 'unknown', 'hooks.noInstall');
-  const f = path.join(claudeDir(), 'settings.json');
+  const f = path.join(company ? require('./spaces').claudeDirFor(space) : claudeDir(), 'settings.json');
   const res = ST.readRegular(f, 1 << 20, false);
   let settings = {};
   if (!res) {
@@ -156,6 +159,7 @@ async function checkHooks() {
   if (!missing.length) return row('hooks', 'ok', 'hooks.ok');
   return row('hooks', 'need', 'hooks.missing', { list: missing.join(', ') }, installable ? 'install' : null);
 }
+const checkHooks = () => checkHooksFor('me');
 
 async function checkDream() {
   const r = await exec('/bin/launchctl', ['print', 'gui/' + process.getuid() + '/com.maru.dream'], { timeout: 5000 });
@@ -775,5 +779,5 @@ function trackRc() {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  withTimeout, isFileSafe, claudeDir, calOn, upd, errText, int, wsFrom
+  withTimeout, isFileSafe, claudeDir, calOn, upd, errText, int, wsFrom, checkHooksFor
 });

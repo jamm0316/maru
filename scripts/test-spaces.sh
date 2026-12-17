@@ -185,5 +185,23 @@ SESS2=abcd1234-cccc-dddd
 printf '{}' | env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$HOME/.claude" MARU_SPACE=company/x MARU_APP_SESSION="$SESS2" bash "$PH/scripts/agent-state.sh" busy >/dev/null 2>&1
 [ ! -f "$CD/state/app/$SESS2.json" ] && ok "어긋난 칸 변수: 회사 data 에 안 씀" || bad "어긋난 칸 변수인데 회사 data 에 씀"
 
+# 새벽 정리: 회사 목록(active 이고 기억 폴더가 있는 회사만), 회사 칸의 작업 폴더·사용량 게이트가 개인 경로를 쓰지 않는다
+mkdir -p "$CROOT/y/claude" "$CROOT/y/data" "$CROOT/z/claude/projects/$SL/memory" "$CROOT/z/data"
+printf '{"v":1,"companies":[{"slug":"x","name":"Acme\\tX","state":"active"},{"slug":"y","name":"NoMem","state":"active"},{"slug":"z","name":"Old","state":"archived"},{"slug":"Bad/..","name":"B","state":"active"}]}' > "$PD/spaces.json"
+DL=$("$PY" -I "$S/spaces.py" dream-list "$PD" "$CROOT" "$PH")
+[ "$DL" = "$(printf 'x\tAcme X\t%s\t%s' "$CC" "$CD")" ] && ok "dream-list: active 이고 기억 폴더가 있는 회사만" || bad "dream-list: $DL"
+[ -z "$("$PY" -I "$S/spaces.py" dream-list "$PD/none" "$CROOT" "$PH" 2>/dev/null)" ] && ok "dream-list: spaces.json 이 없으면 빈 목록" || bad "dream-list 빈 목록 아님"
+W1=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MARU_SPACE=company/x bash -c ". '$S/lib.sh' >/dev/null 2>&1; printf %s \"\$MARU_WORK\"")
+[ "$W1" = "$CD/work" ] && ok "회사 칸 작업 폴더는 그 회사 data 아래" || bad "회사 칸 작업 폴더: $W1"
+W2=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$PD" bash -c ". '$S/lib.sh' >/dev/null 2>&1; printf %s \"\$MARU_WORK\"")
+[ "$W2" = "$HOME/.maru-work" ] && ok "개인 칸 작업 폴더는 그대로" || bad "개인 칸 작업 폴더: $W2"
+printf '{"v":1,"at":%s,"five_hour":{"pct":99,"resets_at":%s},"seven_day":{"pct":1,"resets_at":%s}}' "$(date +%s)" "$(( $(date +%s) + 3600 ))" "$(( $(date +%s) + 3600 ))" > "$PH/data/usage.json"
+mkdir -p "$PH/scripts" && cp "$S/lib.sh" "$PH/scripts/lib.sh"
+G1=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MARU_SPACE=company/x bash -c ". '$PH/scripts/lib.sh' >/dev/null 2>&1; usage_gate; echo rc=\$?")
+G2=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$PD" MARU_SPACE=me bash -c ". '$PH/scripts/lib.sh' >/dev/null 2>&1; usage_gate; echo rc=\$?")
+has "$G1" "rc=0" && ok "회사 칸 사용량 게이트는 개인 usage.json 을 읽지 않고 열린다" || bad "회사 칸 게이트: $G1"
+has "$G2" "rc=1" && ok "개인 칸 사용량 게이트는 그대로 닫힌다" || bad "개인 칸 게이트: $G2"
+rm -f "$PH/data/usage.json"
+
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

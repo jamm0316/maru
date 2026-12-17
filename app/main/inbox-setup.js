@@ -19,9 +19,12 @@ const OPEN = require('./open-past');
 const KIDS = require('./children');
 
 // ---- 알림과 승인함: 승인 대기(스쿼드·스킬 제안) + 알림(dream·reflect 로그 이벤트). 제안 폴더·로그는 모두 믿지 않는다(lib.js 가 엄격히 훑는다) ----
-const proposalBase = (kind) => (ROOT ? path.join(ROOT, 'data', kind === 'squad' ? 'squad-proposals' : 'skill-proposals') : null);
-const skillTrashDir = () => path.join(ROOT, 'data', 'skill-proposals-trash'); // 앱 소유 휴지 폴더(영구 삭제 아님)
-const skillHistDir = () => path.join(ROOT, 'data', 'skill-proposals-history'); // 「수정」 전 이전판(slug 마다 최대 5개, user-menu R10)
+// 제안·휴지·이전판·스쿼드는 지금 칸의 data 아래(회사 칸은 그 회사 data). 승인 알림 읽음 표시(inbox-seen)는 앱 전체 것이라 개인 data 에 둔다
+const curSp = () => require('./spaces').curSpace();
+const spData = () => ST.dataRootOf(curSp());
+const proposalBase = (kind) => (ROOT ? path.join(spData(), kind === 'squad' ? 'squad-proposals' : 'skill-proposals') : null);
+const skillTrashDir = () => path.join(spData(), 'skill-proposals-trash'); // 앱 소유 휴지 폴더(영구 삭제 아님)
+const skillHistDir = () => path.join(spData(), 'skill-proposals-history'); // 「수정」 전 이전판(slug 마다 최대 5개, user-menu R10)
 const inboxSeenFile = () => path.join(ROOT, 'data', 'inbox-seen.json');
 let inboxSeen = '';
 function loadInboxSeen() {
@@ -91,7 +94,7 @@ function squadsCli(args) {
     const script = ROOT ? path.join(ROOT, 'scripts', 'squads.py') : null;
     const py = script && SYS.isFileSafe(script) ? ST.pythonBin() : null;
     if (!py) return null;
-    const env = { ...SYS.childEnv(), MARU_DATA: path.join(ROOT, 'data'), MARU_SQUAD_PROPOSALS: proposalBase('squad'), MARU_SQUADS_BUILTIN: path.join(ROOT, 'squads') };
+    const env = { ...SYS.childEnv(false, ST.spaceVarsOf()), MARU_DATA: spData(), MARU_SKILLS_DIR: ST.userSkillsDir(), MARU_SQUAD_PROPOSALS: proposalBase('squad'), MARU_SQUADS_BUILTIN: path.join(ROOT, 'squads') };
     return SYS.exec(py, ['-I', script, ...args], { timeout: 8000, maxBuffer: 128 * 1024, env });
   };
   const p = squadsQueue.then(job, job);
@@ -207,7 +210,7 @@ async function inboxAction(e, fn) {
   try { return await fn(); } finally { inboxActing = false; await refreshInbox(true); } // 렌더러가 결과 뒤에 바로 다시 받으므로 목록을 새로 만든 뒤 돌려준다
 }
 const confirmBox = async (message, detail, okLabel) => (await WS.box({ type: 'warning', buttons: [okLabel, WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message, detail })).response === 0;
-const personalSquadExists = (slug) => { try { const st = fs.lstatSync(path.join(ROOT, 'data', 'squads', slug)); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
+const personalSquadExists = (slug) => { try { const st = fs.lstatSync(path.join(spData(), 'squads', slug)); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } };
 // shownDigest: 렌더러가 마지막으로 보여 준 검증 결과의 digest. 형식(64 hex)만 보고, main 이 새로 돌린 검사와 같을 때만 확인 창으로 간다(범위를 좁히기만 한다).
 ipcMain.handle('inbox:install-squad', (e, slug, shownDigest) => inboxAction(e, async () => {
   if (typeof shownDigest !== 'string' || !/^[0-9a-f]{64}$/.test(shownDigest)) return { ok: false, reason: 'invalid' };
@@ -263,14 +266,18 @@ ipcMain.handle('inbox:install-skill', (e, slug) => inboxAction(e, async () => {
   if (rc.risks.length) return { ok: false, reason: 'sk-risky' };
   const warnLines = rc.warns.map((w) => WS.tr('dlg.skInstall.warn.' + (typeof w === 'string' ? w : w.code), { file: typeof w === 'string' ? '' : w.file }));
   const revision = L.skillInstalledState(path.join(proposalBase('skill'), slug), installedSkillDir(slug)) !== 'none';
-  const detail = WS.tr('dlg.skInstall.detail', { dest: '~/.claude/skills/' + slug })
+  const spaceAtAsk = curSp();
+  const destDir = path.join(ST.userSkillsDir(spaceAtAsk), slug);
+  const dest = spaceAtAsk === 'me' ? '~/.claude/skills/' + slug : WS.tr('dlg.skInstall.destCo', { dest: L.shortenPath(destDir, os.homedir(), 60) });
+  const detail = WS.tr('dlg.skInstall.detail', { dest })
     + (revision ? '\n\n' + WS.tr('dlg.skInstall.replace') : '')
     + (warnLines.length ? '\n\n' + WS.tr('dlg.skInstall.warns') + '\n' + warnLines.map((x) => '· ' + x).join('\n') : '');
   if (!(await confirmBox(WS.tr('dlg.skInstall.title', { name: it.name }), detail, WS.tr('inbox.act.install')))) return { ok: false, reason: 'cancel' };
   const now = currentApproval('skill', slug);
   if (!now) return { ok: false, reason: 'invalid' };
   if (!files || now.sig !== files.sig) return { ok: false, reason: 'changed' }; // 확인 창을 보는 동안 제안 파일이 바뀌었다
-  const r = L.skillInstall(proposalBase('skill'), ST.userSkillsDir(), skillHistDir(), skillTrashDir(), slug, process.getuid());
+  if (curSp() !== spaceAtAsk) return { ok: false, reason: 'changed' }; // 확인 창을 보는 동안 칸이 바뀌었다(다른 칸의 스킬 폴더에 쓰지 않는다)
+  const r = L.skillInstall(proposalBase('skill'), ST.userSkillsDir(spaceAtAsk), skillHistDir(), skillTrashDir(), slug, process.getuid());
   if (!r.ok) return { ok: false, reason: r.reason === 'layout' ? 'sk-layout' : r.reason === 'invalid' ? 'invalid' : 'install-failed' };
   dropApproval('skill', slug, now.sig);
   ST.refresh().catch(() => { /* 스킬 목록은 다음 갱신에서 */ });
@@ -1134,16 +1141,16 @@ ipcMain.handle('anychild:set', (e, on) => { // 마루가 여는 하위 세션: �
 // 설정 화면의 연 적 있는 폴더 목록: 렌더러는 경로가 아니라 main 이 만든 임의 id 로 빼기를 요청한다
 // @MX:ANCHOR [child-dirs-ipc] 설정 화면의 폴더 목록, 빼기, 비우기 IPC
 // @MX:SPEC docs/specs/child-sessions.md
-ipcMain.handle('childdirs:list', (e) => (SYS.fromMain(e) ? { ok: true, dirs: [...S.approved.list].reverse().map((x) => ({ id: KIDS.dirIdOf(x.real), path: x.real, at: x.at })) } : { ok: false }));
+ipcMain.handle('childdirs:list', (e) => (SYS.fromMain(e) ? { ok: true, dirs: [...KIDS.dirsOf(curSp())].reverse().map((x) => ({ id: KIDS.dirIdOf(x.real), path: x.real, at: x.at })) } : { ok: false }));
 ipcMain.handle('childdirs:remove', (e, id) => {
   if (!SYS.fromMain(e)) return { ok: false };
-  const real = KIDS.dirRealOfId(id); if (!real) return { ok: false };
-  KIDS.setApproved({ list: L.approvedRemove(S.approved.list, real) }); KIDS.dirIds.delete(real); WS.wsChanged(false);
+  const real = KIDS.dirRealOfId(id, curSp()); if (!real) return { ok: false };
+  KIDS.setDirs(curSp(), L.approvedRemove(KIDS.dirsOf(curSp()), real)); KIDS.dirIds.delete(real); WS.wsChanged(false);
   return { ok: true };
 });
 ipcMain.handle('childdirs:clear', (e) => {
   if (!SYS.fromMain(e)) return { ok: false };
-  KIDS.setApproved({ list: [] }); KIDS.dirIds.clear(); WS.wsChanged(false);
+  KIDS.setDirs(curSp(), []); KIDS.dirIds.clear(); WS.wsChanged(false);
   return { ok: true };
 });
 // 하위 세션 줄의 메뉴 "이 폴더는 열 때마다 확인": 렌더러는 작업 공간 id 만 준다. 폴더는 main 이 그 작업 공간에서 직접 구한 실제 경로(활성 여부와 무관). 목록에서 빼는 것과 같다
@@ -1152,9 +1159,9 @@ ipcMain.handle('child:forget-dir', (e, id) => {
   if (!w || !w.parentId || w.origin !== 'child' || w.fx) return { ok: false };
   const reals = new Set([KIDS.approvalReal(w.cwd), typeof w.cwdReal === 'string' ? w.cwdReal.normalize('NFC') : null].filter((r) => typeof r === 'string' && L.validAbsDir(r)));
   if (reals.size === 0) return { ok: false };
-  let list = S.approved.list;
+  let list = KIDS.dirsOf(w.space);
   for (const r of reals) { list = L.approvedRemove(list, r); KIDS.dirIds.delete(r); }
-  KIDS.setApproved({ list }); WS.wsChanged(false);
+  KIDS.setDirs(w.space, list); WS.wsChanged(false);
   return { ok: true };
 });
 ipcMain.handle('resume:set', (e, on) => { // 다시 열 때 세션 이어 가기. profile.json 의 선택 항목 resumeSessions(없으면 켜짐)

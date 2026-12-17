@@ -14,7 +14,7 @@ const SYS = require('./system');
 // 시험 전용(MARU_APP_UI=widgets·widgetsappr): 저장소의 예시 꾸러미를 설치된 것처럼(승인 기록 없이) 보이고 표본 데이터를 쓴다
 const FAKE = TEST_UI === 'widgets' || TEST_UI === 'widgetsappr' || /^widgetgen/.test(TEST_UI || ''); // widgetgen: 위젯 만들기 창(모델 없이 예시 꾸러미로 답한다)
 const exampleDir = () => path.join(APP_DIR, '..', 'widgets');
-const dataDir = () => path.join(ROOT, 'data');
+const dataDir = () => ST.dataRootOf(require('./spaces').curSpace()); // 지금 칸의 data(회사 칸이면 그 회사 data)
 const proposalsDir = () => path.join(dataDir(), 'widget-proposals');
 const installedDir = () => path.join(dataDir(), 'widgets');
 const proposalTrash = () => path.join(dataDir(), 'widget-proposals-trash'); // 앱 소유 휴지 폴더(영구 삭제 아님)
@@ -68,7 +68,7 @@ function widgetsCli(args) {
     const script = ROOT ? path.join(ROOT, 'scripts', 'widgets.py') : null;
     const py = script && SYS.isFileSafe(script) ? ST.pythonBin() : null;
     if (!py) return null;
-    const env = { ...SYS.childEnv(), MARU_DATA: dataDir(), MARU_LANG: WS.curLang() === 'en' ? 'en' : 'ko' };
+    const env = { ...SYS.childEnv(false, ST.spaceVarsOf()), MARU_DATA: dataDir(), MARU_LANG: WS.curLang() === 'en' ? 'en' : 'ko' };
     return SYS.exec(py, ['-I', script, ...args], { timeout: 8000, maxBuffer: 128 * 1024, env });
   };
   const p = cliQueue.then(job, job); cliQueue = p.then(() => {}, () => {}); return p;

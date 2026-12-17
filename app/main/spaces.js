@@ -183,7 +183,7 @@ function syncCompanySettings(sp, opts) {
       try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { existing = null; }
       const others = sp.companies.filter((x) => x.slug !== c.slug).map((x) => path.join(companyRoot(), x.slug));
       const otherReal = sp.companies.filter((x) => x.slug !== c.slug).map((x) => realOrNull(path.join(companyRoot(), x.slug))).filter(Boolean); // 자기 폴더는 막지 않는다
-      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles });
+      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles, maruHome: ROOT });
       if (existing && JSON.stringify(existing) === JSON.stringify(merged)) continue;
       if (!L.writeJsonAtomic(file, merged, 'settings')) ok = false;
     } catch { ok = false; }

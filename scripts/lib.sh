@@ -26,7 +26,8 @@ SQUAD_PROPOSALS=${MARU_SQUAD_PROPOSALS:-$MARU_DATA/squad-proposals}   # 스쿼�
 STAGE=${MARU_STAGE:-$MARU_DATA/stage}                      # 헤드리스 모델이 쓸 수 있는 임시 폴더(memory 외 유일)
 # 헤드리스 실행의 cwd. 저장소(git 루트) 밖의 빈 폴더여야 한다: 저장소 안이면 프로젝트 설정
 # (홈 전체 접근 허용)과 CLAUDE.md 가 읽히고, cwd 아래 읽기는 자동 허용되기 때문이다.
-MARU_WORK=${MARU_WORK:-$HOME/.maru-work}
+case ${MARU_SPACE:-} in company/*) _maru_work_def=$MARU_DATA/work ;; *) _maru_work_def=$HOME/.maru-work ;; esac   # 회사 칸은 개인 홈 아래를 쓰지 않고 그 회사 data 안에 둔다
+MARU_WORK=${MARU_WORK:-$_maru_work_def}
 MARU_SKILL_AUTOINSTALL=${MARU_SKILL_AUTOINSTALL:-}         # 1이면 install.sh 가 "검토 후 문제 없으면 에이전트가 직접 설치" 문구를 쓴다(기본: 사용자 동의 후 설치)
 MAX_DELETE=${MAX_DELETE:-5}                                # 한 번에 삭제 가능한 최대 기억 파일 수(비율 20%와 함께 적용)
 SKILLS_VIEW=${MARU_SKILLS_VIEW:-$MARU_DATA/skills-view}    # 헤드리스 모델이 읽는 스킬 복사본(심볼릭 링크 우회 방지)
@@ -489,6 +490,7 @@ usage_gate() {
   local t5=${MARU_USAGE_GATE_5H:-90} t7=${MARU_USAGE_GATE_7D:-95} out
   case $t5 in ''|*[!0-9]*) t5=90;; *) if [ ${#t5} -le 3 ] && [ $((10#$t5)) -le 100 ]; then t5=$((10#$t5)); else t5=90; fi;; esac
   case $t7 in ''|*[!0-9]*) t7=95;; *) if [ ${#t7} -le 3 ] && [ $((10#$t7)) -le 100 ]; then t7=$((10#$t7)); else t7=95; fi;; esac
+  case ${MARU_SPACE:-} in company/*) return 0 ;; esac   # 사용량 파일은 개인 data 에 있다. 회사 칸은 개인 자료를 읽지 않으므로 이 게이트를 열어 둔다
   command -v python3 >/dev/null 2>&1 || return 0
   out=$(python3 -I - "$_maru_lib/../data/usage.json" "$t5" "$t7" <<'PY' 2>/dev/null
 import json, math, sys, time

@@ -93,6 +93,28 @@ t('회사 settings.json 합치기', () => {
   assert.deepStrictEqual(again, m);
   assert.strictEqual(L.companySettingsMerge({ ...args, existing: null }).sandbox.enabled, true);
 });
+t('회사 settings.json 에 마루 훅이 들어가고 사용자 훅은 남는다(멱등)', () => {
+  const args = { claudeDir: ROOT + '/acme/claude', dataDir: ROOT + '/acme/data', personalClaude: HOME + '/.claude', personalData: MARU + '/data', others: [], maruHome: MARU };
+  const want = L.maruHooks(MARU);
+  assert.deepStrictEqual(Object.keys(want).sort(), ['PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+  assert.strictEqual(want.SessionEnd[0].hooks[0].command, 'bash "' + MARU + '/scripts/reflect.sh"');
+  assert.deepStrictEqual(want.SessionStart.map((g) => g.matcher), ['startup|clear|compact', 'resume']);
+  assert.deepStrictEqual(want.PreToolUse.map((g) => g.matcher), ['Bash']);
+  assert.strictEqual(L.maruHooks('relative'), null); assert.strictEqual(L.maruHooks(MARU + '/a"b'), null);
+  const user = { hooks: [{ type: 'command', command: 'echo mine' }] };
+  const stale = { matcher: 'x', hooks: [{ type: 'command', command: 'bash "/old/maru/scripts/journal-tick.sh"' }, { type: 'command', command: 'echo keep' }] };
+  const m = L.companySettingsMerge({ ...args, existing: { model: 'opus', hooks: { Stop: [user, stale], Notification: [user] } } });
+  assert.deepStrictEqual(m.hooks.Notification, [user]);
+  assert.deepStrictEqual(m.hooks.Stop[0], user);
+  assert.deepStrictEqual(m.hooks.Stop[1], { matcher: 'x', hooks: [{ type: 'command', command: 'echo keep' }] });
+  assert.strictEqual(m.hooks.Stop.filter((g) => g.hooks.some((h) => h.command.includes('journal-tick.sh'))).length, 1);
+  for (const ev of Object.keys(want)) for (const g of want[ev]) assert.ok(m.hooks[ev].some((x) => JSON.stringify(x) === JSON.stringify(g)), ev);
+  assert.strictEqual(m.model, 'opus');
+  assert.deepStrictEqual(L.companySettingsMerge({ ...args, existing: m }), m);
+  assert.strictEqual(m.hooks.SessionEnd.length, 1);
+  assert.strictEqual(L.hookStatus(m, [MARU]).SessionEnd, true);
+  assert.deepStrictEqual(L.companySettingsMerge({ ...args, maruHome: undefined, existing: { hooks: { Stop: [user] } } }).hooks, { Stop: [user] });
+});
 t('작업 공간 space: 저장·불러오기·하위 세션 상속', () => {
   const ex = () => true;
   const n = L.normalizeWorkspaces({ workspaces: [
@@ -412,4 +434,45 @@ t('「개인」 단추는 개인 칸으로 간다(로그인 키 ~me 와 섞이�
   const rs = srcText('renderer/renderer-spaces.js');
   assert.ok(rs.includes("me.addEventListener('click', () => spGo('me'));") && !/spGo\('~me'\)/.test(rs));
   assert.ok(!L.validSpace('~me'));
+});
+// ---- 칸을 따르는 영역(회사 칸에서 개인 자료를 보거나 개인 쪽에 쓰지 않는다): 소스 시험 ----
+t('칸 따르기: 위젯·결정 후보·스쿼드는 지금 칸의 data 와 환경으로 돈다', () => {
+  const w = srcText('main/widgets.js'); const c = srcText('main/candidates.js'); const i = srcText('main/inbox-setup.js');
+  assert.ok(/const dataDir = \(\) => ST\.dataRootOf\(require\('\.\/spaces'\)\.curSpace\(\)\)/.test(w) && w.includes('ST.spaceVarsOf()') && !w.includes("path.join(ROOT, 'data')"));
+  assert.ok(c.includes('ST.spaceVarsOf()') && c.includes("ST.dataRootOf(require('./spaces').curSpace())") && !c.includes("MARU_DATA: path.join(ROOT, 'data')"));
+  const a = i.indexOf('function squadsCli('); const b = i.indexOf('async function checkSquad(');
+  assert.ok(a > 0 && b > a);
+  const body = i.slice(a, b);
+  assert.ok(body.includes('ST.spaceVarsOf()') && body.includes('MARU_DATA: spData()') && body.includes('MARU_SKILLS_DIR: ST.userSkillsDir()') && !body.includes("path.join(ROOT, 'data')"));
+});
+t('칸 따르기: 스킬 제안·휴지·이전판·설치는 지금 칸, 설치 확인 창은 칸 경로를 쓴다', () => {
+  const i = srcText('main/inbox-setup.js'); const s = srcText('main/state.js');
+  assert.ok(/const proposalBase = .*spData\(\)/.test(i) && /const skillTrashDir = .*spData\(\)/.test(i) && /const skillHistDir = .*spData\(\)/.test(i));
+  assert.ok(i.includes("path.join(spData(), 'squads', slug)"));
+  assert.ok(!i.includes("'~/.claude/skills/' + slug })") && i.includes('dlg.skInstall.destCo') && i.includes('ST.userSkillsDir(spaceAtAsk)') && i.includes('curSp() !== spaceAtAsk'));
+  assert.ok(/function userSkillsDir\(space\)[^\n]*claudeDirFor/.test(s) && !/function userSkillsDir\([^\n]*homedir/.test(s));
+});
+t('칸 따르기: 입력창 명령 목록은 그 작업 공간 칸의 계정 폴더만 읽는다', () => {
+  const r = srcText('main/read-send.js');
+  const a = r.indexOf('function commandItemsReal('); const b = r.indexOf('function cmdItemsOf(');
+  const body = r.slice(a, b);
+  assert.ok(a > 0 && b > a && body.includes('claudeDirFor(space)') && !body.includes('os.homedir()') && !body.includes("path.join(home, '.claude')"));
+  assert.ok(r.includes('commandItemsReal(w.cwd, w.space)'));
+});
+t('칸 따르기: 연 적 있는 폴더 목록은 칸별(회사 칸은 그 회사 data), 읽기·빼기·비우기·신뢰 판정이 같은 칸을 쓴다', () => {
+  const k = srcText('main/children.js'); const i = srcText('main/inbox-setup.js'); const w = srcText('main/workspaces.js');
+  assert.ok(k.includes("path.join(ST.dataRootOf(space), 'state', 'child-dirs.json')") && k.includes('function dirsOf(space)') && k.includes('function setDirs(space, list)'));
+  assert.ok(k.includes('approved: dirsOf((wsOf(parentId) || {}).space)') && k.includes('approveDir(keyNow, stampNow, par && par.space)'));
+  assert.ok(i.includes('KIDS.dirsOf(curSp())') && i.includes('KIDS.setDirs(curSp(), [])') && i.includes('KIDS.setDirs(w.space, list)'));
+  assert.ok(!/S\.approved\.list/.test(i) && w.includes('KIDS.dirsOf(w.space)'));
+});
+t('칸 따르기: 읽기 보내기 로그·피드백은 그 작업 공간 칸의 data 에 쓴다', () => {
+  const r = srcText('main/read-send.js');
+  assert.ok(r.includes("path.join(ST.dataRootOf(space), 'logs')") && r.includes("path.join(ST.dataRootOf(w.space), 'state')"));
+});
+t('칸 따르기: lead-guard 는 CLAUDE_CONFIG_DIR 를 마루 자기 폴더로 보고 MARU_DATA 의 profile.json 을 읽는다, 첫 만남은 계정 폴더 변수를 따른다', () => {
+  const g = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'lead-guard.sh'), 'utf8');
+  assert.ok(g.includes("os.environ.get('CLAUDE_CONFIG_DIR'") && g.includes("OWN.append(os.path.realpath(cc))") && g.includes("os.environ.get('MARU_DATA'") && !g.includes("os.path.join(root, 'data', 'profile.json')"));
+  const f = fs.readFileSync(path.join(__dirname, '..', '..', '.claude', 'skills', 'first-meeting', 'SKILL.md'), 'utf8');
+  assert.ok(f.includes('$CLAUDE_CONFIG_DIR/CLAUDE.md'));
 });

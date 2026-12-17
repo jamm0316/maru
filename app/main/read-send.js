@@ -93,7 +93,7 @@ async function readSendFirst(w, text) {
     const p0 = firstReasonOf(L.readCanSendFirst(readCtxOf(w, Date.now())));
     if (!p0.ok) return p0;
     const snap = await readSnapOf(w);
-    const pbf = L.promptBoxCheck(snap); if (!pbf.ok) { screenFailLog('first-screen', pbf.why, snap); return { ok: false, reason: 'first-screen' }; } // 아무것도 쓰지 않았다
+    const pbf = L.promptBoxCheck(snap); if (!pbf.ok) { screenFailLog('first-screen', pbf.why, snap, w.space); return { ok: false, reason: 'first-screen' }; } // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return { ok: false, reason: 'invalid' };
     const p1 = firstReasonOf(L.readCanSendFirst(readCtxOf(w, Date.now()))); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
     if (!p1.ok) return p1;
@@ -309,7 +309,7 @@ async function readSendChecked(w, text, gate, opts) {
       }
     }
     const failPre = (r) => (cleared ? { ok: false, reason: 'force-cleared' } : r); // 지운 뒤의 거부는 지웠다는 사실을 알린다(Ctrl+C 한 번만 썼다)
-    const pbv = L.promptBoxCheck(snap); if (!pbv.ok) { screenFailLog(reasonScreen, pbv.why, snap); return failPre({ ok: false, reason: reasonScreen }); } // 아무것도 쓰지 않았다
+    const pbv = L.promptBoxCheck(snap); if (!pbv.ok) { screenFailLog(reasonScreen, pbv.why, snap, w.space); return failPre({ ok: false, reason: reasonScreen }); } // 아무것도 쓰지 않았다
     if (w.term !== term || !wsOk()) return failPre({ ok: false, reason: 'invalid' });
     const c1 = readCtxOf(w, Date.now());
     const p1 = gate(c1); if (!p1.ok) return failPre(p1); // 화면을 읽는 사이에 바뀐 것이 없는지 쓰기 직전에 다시 본다
@@ -360,10 +360,10 @@ function talkLastUserTextOf(w) { // 대화 기록 꼬리의 마지막 줄이 use
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
 }
 // 읽기 화면 보내기가 화면 판정으로 거부되면 까닭과 화면 아래 12줄을 data/logs/read-send.log 에 남긴다(맥 실제 화면에서 원인을 찾기 위해). 시험·가짜 모드는 쓰지 않는다. 200KB 넘으면 .1 로 돌린다
-function screenFailLog(reason, why, snap) {
+function screenFailLog(reason, why, snap, space) { // space: 그 작업 공간의 칸. 화면 글이 든 로그라 회사 칸이면 그 회사 data 에 쓴다
   if (!ROOT || !PERSIST || TEST_UI || FAKE_TALK) return;
   try {
-    const dir = path.join(ROOT, 'data', 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const dir = path.join(ST.dataRootOf(space), 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const f = path.join(dir, 'read-send.log');
     let st = null; try { st = fs.lstatSync(f); } catch { st = null; }
     if (st && !st.isFile()) return;
@@ -396,7 +396,7 @@ ipcMain.handle('read:react', (e, id, at, emoji) => {
   const line = L.feedbackLine(ST.talkSid(w), at, typeof emoji === 'string' ? emoji : '', Date.now());
   if (!line) return false;
   try {
-    const dir = path.join(ROOT, 'data', 'state');
+    const dir = path.join(ST.dataRootOf(w.space), 'state');
     if (fs.lstatSync(dir).isSymbolicLink()) return false;
     const f = path.join(dir, 'feedback.jsonl');
     let st = null; try { st = fs.lstatSync(f); } catch { st = null; }
@@ -547,15 +547,18 @@ function readDirLimited(p, max) { // 폴더 항목을 max 개까지만 읽는다
   try { dir = fs.opendirSync(p); for (let i = 0; i < max; i++) { const d = dir.readSync(); if (!d) break; out.push(d); } } catch { /* 읽은 데까지 */ } finally { if (dir) { try { dir.closeSync(); } catch { /* 무시 */ } } }
   return out;
 }
-function commandItemsReal(cwd) {
+function commandItemsReal(cwd, space) { // space: 그 작업 공간의 칸(w.space). 사용자 폴더는 그 칸의 계정 폴더(회사 칸은 개인 ~/.claude 를 읽지 않는다)
   const items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'exit', desc: '', kind: 'builtin' }, { name: 'send-to-project', desc: '', kind: 'builtin' }];
   const seen = new Set(items.map((x) => x.name));
   const add = (e, kind) => { if (!e || items.length >= CMD_MAX || seen.has(e.name) || !L.slashDiskOk(e.name)) return; seen.add(e.name); items.push({ name: e.name, desc: e.desc, kind }); };
-  const roots = [];
-  if (typeof cwd === 'string' && path.isAbsolute(cwd)) roots.push(cwd);
-  const home = os.homedir(); if (!roots.includes(home)) roots.push(home);
-  for (const root of roots) { // 작업 폴더가 먼저
-    const cd = path.join(root, '.claude');
+  const SPC = require('./spaces');
+  const hc = SPC.claudeDirFor(space); // 그 칸의 계정 폴더
+  const personalHc = space && space !== 'me' ? SPC.claudeDirFor('me') : null;
+  const cds = [];
+  if (typeof cwd === 'string' && path.isAbsolute(cwd)) cds.push(path.join(cwd, '.claude'));
+  if (!cds.includes(hc)) cds.push(hc);
+  for (const cd of cds) { // 작업 폴더가 먼저
+    if (personalHc && cd !== hc && (cd === personalHc || cd.startsWith(personalHc + path.sep))) continue; // 회사 칸 작업 폴더가 홈이어도 개인 .claude 는 안 읽는다
     if (!plainDirOf(cd)) continue;
     const sd = path.join(cd, 'skills');
     if (plainDirOf(sd)) {
@@ -604,7 +607,6 @@ function commandItemsReal(cwd) {
       }
     }
   };
-  const hc = path.join(home, '.claude');
   const syncedOf = (p) => (plainDirOf(p) ? readDirLimited(p, 8).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => path.join(p, d.name)) : []);
   for (const sdir of syncedOf(path.join(hc, 'skills', 'synced'))) { // 동기화된 스킬 가운데 플러그인으로 묶인 것: `이름:이름`
     const mf = ST.readRegular(path.join(sdir, 'manifest.json'), CMD_MANIFEST_BYTES, false); if (!mf) continue;
@@ -628,7 +630,7 @@ function cmdItemsOf(w) { // 작업 공간의 명령 목록(캐시 사용). read:
   const now = Date.now(); const c = cmdCache.get(w.id);
   if (c && c.cwd === w.cwd && now - c.at < CMD_CACHE_MS) return c.items;
   let items = [];
-  try { items = commandItemsReal(w.cwd); } catch { items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'exit', desc: '', kind: 'builtin' }, { name: 'send-to-project', desc: '', kind: 'builtin' }]; }
+  try { items = commandItemsReal(w.cwd, w.space); } catch { items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'compact', desc: '', kind: 'builtin' }, { name: 'exit', desc: '', kind: 'builtin' }, { name: 'send-to-project', desc: '', kind: 'builtin' }]; }
   cmdCache.set(w.id, { at: now, cwd: w.cwd, items });
   return items;
 }

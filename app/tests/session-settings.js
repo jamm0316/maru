@@ -748,7 +748,7 @@ t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경�
   const h = m.slice(m.indexOf('async function handleChildRequest'), m.indexOf('function launchChild'));
   assert.ok(h.indexOf('decideChildRequest') < h.indexOf('childConsentNeeded') && h.indexOf('childConsentNeeded') < h.indexOf('askConsent'), '인증·한도·폴더 검증 → 판정 → 확인 창');
   assert.ok(/childLaunchCheck[^;]*approvedReal: d\.real/.test(h.slice(h.indexOf('childConsentNeeded'), h.indexOf('askConsent'))), '건너뛰는 길도 링크 바꿔치기 검사를 거친다');
-  assert.ok(/real: keyNow/.test(h) && /stamp: stampNow/.test(h) && /approveDir\(keyNow, stampNow\)/.test(h) && !/approveDir\(d\.req/.test(h), '목록에 더하는 것은 main 이 구한 실제 경로와 확인 전에 구한 값');
+  assert.ok(/real: keyNow/.test(h) && /stamp: stampNow/.test(h) && /approveDir\(keyNow, stampNow(, par && par\.space)?\)/.test(h) && !/approveDir\(d\.req/.test(h), '목록에 더하는 것은 main 이 구한 실제 경로와 확인 전에 구한 값');
   assert.ok(!/openDirReals|forgottenDirs/.test(m), 'main.js 에 openDirReals·forgottenDirs 가 없다'); assert.ok(!/\bopen:|\bforgotten:/.test(h.slice(h.indexOf('childConsentNeeded'), h.indexOf('askConsent'))), 'childConsentNeeded 에 open·forgotten 인자가 없다');
   assert.ok(!/autoChild/.test(m.replace(/setAutoChild/g, '')) && !/profile\.autoChild/.test(m), 'main.js 가 profile 의 autoChild 를 읽거나 쓰지 않는다');
   assert.ok(/ipcMain\.handle\('childdirs:remove'/.test(m) && /removeChildDir/.test(pre) && /removeChildDir\(d\.id\)/.test(r) && !/removeChildDir\([^)]*(path|cwd|real)/.test(r), '빼기는 main 이 만든 id 로만 요청한다');
@@ -762,7 +762,7 @@ t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경�
   assert.ok(/ipcMain\.handle\('child:forget-dir'/.test(m) && /forgetChildDir/.test(pre) && /forgetChildDir\(id\)/.test(r) && !/forgetChildDir\([^)]*(path|cwd|real)/.test(r), '렌더러는 작업 공간 id 만 보낸다');
   assert.ok(/ipcMain\.handle\('autochild:set'/.test(m) && /setAutoChild/.test(pre));
   const s = m.slice(m.indexOf("ipcMain.handle('sub:open'"), m.indexOf('let reqScanning'));
-  assert.ok(/approveDir\(key, stamp\)/.test(s), '사용자가 직접 연 폴더도 더한다');
+  assert.ok(/approveDir\(key, stamp(, par && par\.space)?\)/.test(s), '사용자가 직접 연 폴더도 더한다');
   assert.ok(/if \(PERSIST && childStoresLoaded\) L\.saveApprovedFile/.test(m), '개발·시험 모드나 읽기 전에는 목록 파일을 쓰지 않는다');
 });
 t('연 적 있는 폴더(묶음 2): 열쇠·값은 d.real 하나에서, 늘 확인하는 폴더는 목록에 더하지 않는다, 시작 때 한 번 읽는다(소스 점검)', () => {

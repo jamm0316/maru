@@ -12,7 +12,7 @@ const L = require('../lib');
 Object.assign(module.exports, {
   safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf, readLiveReactOf, readSignalAtOf,
   readAgentState, wsState, pasteDirReady, pasteForget, pasteForgetWs, cleanOldStateFiles, cleanOldPastes, memDir, loadProjState, loadProjUi, recomputeProjects,
-  fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper, userSkillsDir,
+  fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper, userSkillsDir, spaceVarsOf,
   panels
 });
 
@@ -665,7 +665,17 @@ function readRegular(file, maxBytes, fromEnd) { return L.readRegular(file, maxBy
 const readHead = (f, n) => readRegular(f, n, false);
 const readTail = (f, n) => readRegular(f, n, true);
 
-function userSkillsDir() { return path.join(os.homedir(), '.claude', 'skills'); } // 사용자 전역 스킬 폴더(읽기만 한다)
+// 그 칸의 스킬 폴더(<칸 계정 폴더>/skills). space 를 안 주면 지금 칸. 회사 칸은 그 회사 claude 아래라 개인 ~/.claude 를 건드리지 않는다
+function userSkillsDir(space) { const sp = require('./spaces'); return path.join(sp.claudeDirFor(space === undefined ? sp.curSpace() : space), 'skills'); }
+// 그 칸의 자식 프로세스 환경 변수(SYS.childEnv 의 둘째 인자). 개인 칸은 {}(지금 그대로), 회사 칸은 그 회사 CLAUDE_CONFIG_DIR·MARU_DATA.
+// 회사를 못 찾으면 개인으로 돌아가지 않고 쓰이지 않는 자리를 준다
+function spaceVarsOf(space) {
+  const sp = require('./spaces'); const s = space === undefined ? sp.curSpace() : space;
+  if (!s || s === 'me') return {};
+  const r = sp.envForSpace(s);
+  if (r && r.ok && r.env) return r.env;
+  return { MARU_SPACE: s, CLAUDE_CONFIG_DIR: sp.claudeDirFor(s), MARU_DATA: dataRootOf(s), MARU_SPACE_READS: '' };
+}
 function skillDirs(dir) {
   try {
     return fs.readdirSync(dir, { withFileTypes: true })
