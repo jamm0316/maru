@@ -254,6 +254,12 @@ function surfpPut(store, op) {
   return true;
 }
 
+// 점 없는 patch id: 부품 id 면 그대로, 아니면 steps·목록 부품 중 그 id 의 항목이 정확히 하나일 때 [부품id, 항목id]. 모델이 'find' 처럼 항목 id 만 쓰면 patch 가 조용히 버려졌다(2026-12-17)
+function surfpBareId(parts, id) {
+  if (parts.some((p) => p.id === id)) return [id];
+  const hits = parts.filter((p) => (p.t === 'steps' || SURFP_LIST_KINDS.includes(p.t)) && Array.isArray(p.items) && p.items.some((x) => x.id === id));
+  return hits.length === 1 ? [hits[0].id, id] : [id];
+}
 function surfpPatch(store, op) {
   const sf = store.surfaces.find((x) => x.s === op.s);
   if (!sf) { store.dropped += 1; return false; }
@@ -261,8 +267,9 @@ function surfpPatch(store, op) {
   let changed = false;
   for (const pt of op.patches.slice(0, SURFP_PATCHES_MAX)) {
     if (!isObj(pt) || typeof pt.id !== 'string' || !isObj(pt.set)) { store.dropped += 1; continue; }
-    const ids = pt.id.split('.');
+    let ids = pt.id.split('.');
     if (ids.length > 2 || !ids.every(idOk)) { store.dropped += 1; continue; }
+    if (ids.length === 1) ids = surfpBareId(parts, ids[0]); // R29: 부품 id 가 아니고 목록 항목 하나와만 맞으면 '부품id.항목id' 로 본다
     const part = parts.find((x) => x.id === ids[0]);
     if (!part) { store.dropped += 1; continue; }
     const set = pt.set;

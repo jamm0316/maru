@@ -38,6 +38,12 @@ chk "첫 줄은 hello" "$(head -1 "$F" | cut -c1-24)" '{"v":1,"op":"hello","pid'
 chk "둘째 줄은 put" "$(sed -n 2p "$F" | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],o["s"],o["at"]>0)')" "put main True"
 chk "셋째 줄은 patch" "$(sed -n 3p "$F" | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],len(o["patches"]))')" "patch 2"
 perm=$(stat -c %a "$F" 2>/dev/null || stat -f %Lp "$F"); chk "모드 600" "$perm" 600
+# R29: 같은 프로세스가 받은 put 에 맞춰 patch id 를 본다. 항목 id 만 쓰면 '부품id.항목id' 로 고쳐 쓰고, 맞는 것이 없으면 거부한다
+bare='{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"build","set":{"state":"ok"}}]}}}'
+nope='{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"plan.nope","set":{"state":"ok"}}]}}}'
+out=$(printf '%s\n%s\n%s\n' "$put" "$bare" "$nope" | run)
+case "$out" in *'"id":6'*'"text":"ok"'*'"id":7'*'"text":"ok, but no match for plan.nope'*'"isError":false'*) ok "R29 항목 id 만 쓴 patch 는 고쳐 받고, 맞는 것이 없으면 그대로 보내며 경고" ;; *) bad "R29 patch id 맞추기: $out" ;; esac
+chk "R29 고친 patch id" "$(tail -2 "$F" | head -1 | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],o["patches"][0]["id"])')" "patch plan.build"
 
 before=$(wc -c < "$F")
 badcall() { printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | run; }
@@ -222,6 +228,24 @@ npost Bash g1 ',"agent_id":"sub1"' >/dev/null; chk "재촉: 하위 에이전트 
 NENV=X=1 npost Bash e1 >/dev/null; chk "재촉: MARU_SURFACE 없으면 출력 없음" "$(NENV=X=1 npost Read e2)" ""
 rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge
 NENV=MARU_SURFACE=1 npost Bash f1 >/dev/null; chk "재촉: 서버가 안 붙은 세션(MARU_SURFACE_MCP 없음)은 출력 없음" "$(NENV=MARU_SURFACE=1 npost Read f2)" ""
+
+echo "== R30 계획 먼저(PreToolUse 훅 talk-log.sh pre)"
+npre() { local tool=$1 id=$2 extra=${3:-}; printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" pre 2>/dev/null; }
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge "$NA/$NS".gate "$NA/$NS.surf.jsonl"
+gout=$(npre Bash p1)
+case "$gout" in '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Maru plan-first check'*) ok "계획 먼저: 턴의 첫 실제 도구를 한 번 막는다" ;; *) bad "계획 먼저 첫 호출 [$gout]" ;; esac
+if [ -e "$NA/$NS.act.jsonl" ]; then bad "막은 호출이 활동 기록에 남음"; else ok "계획 먼저: 막은 호출은 활동 기록에 남기지 않음"; fi
+chk "계획 먼저: 같은 턴 다시 부르면 통과" "$(npre Bash p1)" ""
+chk "계획 먼저: 같은 턴 다음 도구도 통과" "$(npre Read p2)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate; printf '{"v":1,"op":"put","s":"bg-1","at":%s}\n' "$((NOWS * 1000 + 50))" > "$NA/$NS.surf.jsonl"
+chk "계획 먼저: 이번 턴 서피스가 있으면 막지 않음" "$(npre Bash q1)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate "$NA/$NS.surf.jsonl"
+chk "계획 먼저: 서피스 도구는 막지 않음" "$(npre mcp__maru__surface_put q2)" ""
+chk "계획 먼저: ToolSearch 는 막지 않음" "$(npre ToolSearch q3)" ""
+chk "계획 먼저: 하위 에이전트 안 호출은 막지 않음" "$(npre Bash q4 ',"agent_id":"sub1"')" ""
+chk "계획 먼저: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_SURFACE=1 npre Bash q5)" ""
+printf '{"v":1,"at":%s,"role":"assistant","text":"a"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"; rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate
+chk "계획 먼저: 답이 이미 적힌 턴(사용자 말 없는 알림 턴)은 막지 않음" "$(npre Bash q6)" ""
 
 echo "$N 개 중 $([ $FAIL = 0 ] && echo 모두 통과 || echo 실패 있음)"
 exit $FAIL

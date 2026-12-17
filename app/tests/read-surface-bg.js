@@ -135,3 +135,16 @@ t('R24 바로 그리기 연결(원문 검사): main 은 폴더를 fs.watch 로 �
   const rr = srcText('renderer/renderer-read.js'); const f = rr.slice(rr.indexOf('function readSurfChanged('), rr.indexOf("$('read-toggle')"));
   assert.ok(f.includes('id !== activeId') && f.includes('!readCurOn') && f.includes('readSurfAgain = true') && f.includes('readTick()') && f.includes('onSurfChanged(readSurfChanged)'));
 });
+
+// ---- R29 항목 id 만 쓴 patch(2026-12-17: 'find' 로 보낸 patch 가 버려져 끝난 항목이 「확인 안 됨」으로 굳었다) ----
+t('R29 점 없는 patch id: 목록 항목 하나와만 맞으면 그 항목을 바꾸고, 부품 id 가 앞서며, 겹치면 버린다', () => {
+  const st = { surfaces: [], dropped: 0 };
+  LP(st, [stepsPart([{ id: 'find', label: '찾기', state: 'run' }, { id: 'hand', label: '넘기기', state: 'wait' }])]);
+  L.surfApply(st, { op: 'patch', s: 'a', at: 2, patches: [{ id: 'find', set: { state: 'ok' } }, { id: 'hand', set: { state: 'run' } }] });
+  const it = st.surfaces[0].parts[0].items; assert.strictEqual(it[0].state, 'ok'); assert.strictEqual(it[1].state, 'run'); assert.strictEqual(st.dropped, 0);
+  const fr = L.surfFreeze({ surfaces: st.surfaces, dropped: 0 }, true).surfaces[0].parts[0].items; assert.strictEqual(fr[0].state, 'ok'); assert.strictEqual(fr[1].state, 'unk');
+  const st2 = { surfaces: [], dropped: 0 };
+  LP(st2, [stepsPart([{ id: 'x', label: 'X', state: 'run' }]), { id: 'p2', t: 'steps', items: [{ id: 'x', label: 'X2', state: 'run' }] }]);
+  L.surfApply(st2, { op: 'patch', s: 'a', at: 2, patches: [{ id: 'x', set: { state: 'ok' } }] });
+  assert.strictEqual(st2.dropped, 1, '두 부품에 같은 항목 id 가 있으면 고르지 않는다');
+});
