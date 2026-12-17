@@ -16,6 +16,7 @@ const WS = require('./workspaces');
 const SYS = require('./system');
 const TUI = require('./session-tui');
 const OPEN = require('./open-past');
+const ASK = require('./ask');
 const READ = require('./read-send');
 
 // ---- 하위 세션: 마루가 요청 파일로 다른 폴더의 세션을 연다 ----
@@ -501,6 +502,8 @@ async function kidAsks(parentId) {
   }
   const asked = kidAskedList(); const out = [];
   for (const w of kids) {
+    // 하위 세션이 질문 도구(AskUserQuestion)로 기다리는 중이면 그 질문 카드를 그대로 마루 화면에 올린다(R21a). w.ask 는 ask.js 가 pid 확인까지 마친 살아 있는 요청뿐이다
+    if (w.ask && !ASK.askDoneOf(w).includes(w.ask.id) && L.askTimeLeftOk(w.ask.until, now / 1000)) { out.push({ kind: 'form', id: 'form:' + w.ask.id, ws: w.id, title: w.title, ask: L.askView(w.ask), at: Math.round((w.ask.at || 0) * 1000) }); continue; }
     const r = latest.get(w.id); // 하위 세션마다 최신 보고 하나만 본다. 그 뒤 새 보고·이어 지시·사용자 입력(일하는 중)이 있으면 지난 질문이다
     if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) > r.at) continue; // 보고 뒤에 그 세션에 무엇이든 입력했으면(직접 답함 포함) 지난 질문
     if (w.term && tellPathOf(w).path === 'wait') continue;
@@ -522,7 +525,7 @@ async function kidAnswer(parentId, id, idx) {
   if (typeof id !== 'string' || !Number.isInteger(idx) || S.quitting) return { ok: false, reason: 'invalid' };
   const it = (await kidAsks(parentId)).find((x) => x.id === id);
   const w = it ? wsOf(it.ws) : null;
-  if (!it || !w || w.parentId !== parentId) return { ok: false, reason: 'gone' };
+  if (!it || it.kind === 'form' || !w || w.parentId !== parentId) return { ok: false, reason: 'gone' };
   const opt = it.opts[idx]; if (typeof opt !== 'string') return { ok: false, reason: 'invalid' };
   if (kidAskedList().includes(id)) return { ok: false, reason: 'gone' }; // 기다리는 사이 다른 누름이 먼저 보냈다
   kidAskedAdd(id); // 보내기 전에 적는다: 두 번 눌러도 한 번만 간다

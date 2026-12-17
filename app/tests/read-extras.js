@@ -1323,7 +1323,7 @@ t('질문 카드: pty 환경의 MARU_ASK_PUB(ptyEnv)', () => {
 t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검사)', () => {
   const fs = require('fs'); const path = require('path'); const rd = (...p) => fs.readFileSync(path.join(APP_DIR, ...p), 'utf8');
   const main = srcText('main.js'); const ren = srcText('renderer/renderer.js'); const pre = rd('preload.js'); const css = rd('renderer', 'style.css'); const html = rd('renderer', 'index.html');
-  const h = main.slice(main.indexOf("ipcMain.handle('read:ask-answer'")); const hb = h.slice(0, h.indexOf('\n});'));
+  const h = main.slice(main.indexOf("ipcMain.handle('read:ask-answer'")); const hb = h.slice(0, h.indexOf('\n}\n', h.indexOf('function askAnswerFor('))); // 받는 곳 + 공용 검증 함수(하위 세션 질문 카드도 같은 함수를 쓴다, child R21a)
   const order = ['wsFrom(e, id)', "w.id !== S.activeId", 'S.picking || S.closing', 'ask.id !== payload.askId', 'L.askTimeLeftOk(ask.until', 'L.askBuildAnswer', 'talkSid(w) !== ask.sid', 'askReadReq(w, ask.sid', 'askSign(signText)', 'askWriteAns(', 'done.push(ask.id)'].map((s) => hb.indexOf(s));
   assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || x > order[i - 1]), '검증 순서: ' + order.join());
   assert.ok(!/payload\.picks[^;]*label/.test(hb) && !/\.label/.test(hb), '렌더러가 보낸 label 글자를 쓰지 않는다');
