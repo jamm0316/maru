@@ -33,10 +33,14 @@ die() { echo "$(T "  실패: $*" "  Failed: $*")" >&2; echo "$(T "  여기서 �
 say "$(T "SessionEnd·SessionStart·Stop·PreCompact 훅 제거" "Removing the SessionEnd, SessionStart, Stop and PreCompact hooks")"
 # @MX:ANCHOR [cli-uninstall-hooks] 훅 항목 제거
 # @MX:SPEC docs/specs/cli-install.md
-"${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --match "$MARU_HOME/scripts/reflect.sh" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 제거 실패" "SessionEnd hook removal failed")"
-for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh" "UserPromptSubmit:context-delta.sh" "SessionStart:context-delta.sh" "PreToolUse:act-cue.sh"; do
-  "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" --match "$MARU_HOME/scripts/${spec#*:}" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 훅 제거 실패" "${spec%%:*} hook removal failed")"
-done
+HOOK_ROWS=$("${CFG[@]}" hook-list --file "$MARU_HOME/scripts/maru-hooks.json") || die "$(T "훅 정의 파일을 읽지 못함: $MARU_HOME/scripts/maru-hooks.json" "Could not read the hook definitions: $MARU_HOME/scripts/maru-hooks.json")"   # install.sh 와 같은 단일 원본(이벤트:스크립트:matcher)
+while IFS= read -r row; do
+  [ -n "$row" ] || continue
+  ev=${row%%:*}; rest=${row#*:}; sc=${rest%%:*}
+  "${CFG[@]}" hook-remove --settings "$CLAUDE_DIR/settings.json" --event "$ev" --match "$MARU_HOME/scripts/$sc" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$ev 훅 제거 실패" "$ev hook removal failed")"
+done <<EOF
+$HOOK_ROWS
+EOF
 
 say "$(T "launchd 작업 $LABEL 제거" "Removing launchd job $LABEL")"
 if [ -n "$DRY" ]; then echo "$(T "  (dry-run) launchctl bootout, $PLIST 삭제" "  (dry-run) launchctl bootout, delete $PLIST")"
@@ -66,6 +70,16 @@ remove_skill korean-plain-writing
 say "$(T "회사 칸의 마루 블록·스킬 제거(있을 때만)" "Removing the maru block and skills in company spaces (only if present)")"
 for cdir in "${MARU_COMPANY_ROOT:-$HOME/maru-company}"/*/claude; do   # 앱이 회사 칸에 깔았던 것(syncCompanySettings)
   [ -d "$cdir" ] || continue
+  # 앱이 회사 settings.json 에 넣은 마루 훅만 뺀다(사용자 훅은 그대로). 링크는 따라가지 않는다
+  if [ -f "$cdir/settings.json" ] && [ ! -L "$cdir/settings.json" ]; then
+    while IFS= read -r row; do
+      [ -n "$row" ] || continue
+      ev=${row%%:*}; rest=${row#*:}; sc=${rest%%:*}
+      "${CFG[@]}" hook-remove --settings "$cdir/settings.json" --event "$ev" --match "$MARU_HOME/scripts/$sc" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$cdir/settings.json 의 $ev 훅 제거 실패" "$cdir/settings.json $ev hook removal failed")"
+    done <<EOF
+$HOOK_ROWS
+EOF
+  fi
   if [ -f "$cdir/CLAUDE.md" ]; then
     "${CFG[@]}" claude-md-remove --file "$cdir/CLAUDE.md" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$cdir/CLAUDE.md 블록 제거 실패" "$cdir/CLAUDE.md block removal failed")"
   fi

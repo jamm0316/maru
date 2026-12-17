@@ -252,5 +252,21 @@ yes "영어 설치는 영어 블록" "$(cat "$CC/CLAUDE.md")" "Reply to the user
 [ ! -e "$CC/skills/korean-plain-writing" ] && [ -f "$CC/skills/recall/.maru" ] && ok "영어 설치는 korean-plain-writing 을 깔지 않음" || bad "영어 설치 스킬 목록"
 rm -rf "$CC/skills" "$CC/CLAUDE.md" "$HOME/.claude/skills" "$HOME/.claude/CLAUDE.md"
 
+# 링크 함정: 회사 claude 폴더 안의 링크가 개인 파일을 가리켜도 읽어 백업하거나 덮지 않는다
+LT=$T/linktrap; mkdir -p "$LT/personal-skill"; printf 'PERSONALTRAP\n' > "$LT/personal.md"; printf 'PSK\n' > "$LT/personal-skill/SKILL.md"
+rm -rf "$CC/skills" "$CC/CLAUDE.md" "$CC/CLAUDE.md.maru-tmp" "$CD/backups"; mkdir -p "$CC" "$CD"
+ln -s "$LT/personal.md" "$CC/CLAUDE.md"; ln -s "$LT/personal.md" "$CC/CLAUDE.md.maru-tmp"; mkdir -p "$CC/skills"; ln -s "$LT/personal-skill" "$CC/skills/recall"
+ASSET ko
+[ "$(cat "$LT/personal.md")" = PERSONALTRAP ] && ok "링크 함정: 개인 파일이 바뀌지 않음" || bad "링크 함정: 개인 파일이 바뀜"
+[ "$(cat "$LT/personal-skill/SKILL.md")" = PSK ] && [ ! -e "$LT/personal-skill/.maru" ] && ok "링크 함정: 개인 스킬 폴더에 쓰지 않음" || bad "링크 함정: 개인 스킬 폴더에 씀"
+no "링크 함정: 개인 내용이 회사 백업으로 복사되지 않음" "$(cat "$CD"/backups/* 2>/dev/null)" PERSONALTRAP
+# 링크 tmp 만 있고 CLAUDE.md 는 실제 파일: tmp 링크는 지우고 새로 만들어 개인 파일은 그대로
+rm -f "$CC/CLAUDE.md"; printf '내 글\n' > "$CC/CLAUDE.md"; rm -rf "$CC/skills"
+"$PY" -I "$S/maru_config.py" claude-md --file "$CC/CLAUDE.md" --block-file "$S/../README.md" --backup-dir "$CD/backups" >/dev/null 2>&1
+ln -s "$LT/personal.md" "$CC/CLAUDE.md.maru-tmp"
+"$PY" -I "$S/maru_config.py" claude-md --file "$CC/CLAUDE.md" --block-file "$S/../README.md" --backup-dir "$CD/backups" >/dev/null 2>&1
+[ "$(cat "$LT/personal.md")" = PERSONALTRAP ] && ok "링크 tmp: 따라가서 쓰지 않음" || bad "링크 tmp 를 따라가 개인 파일을 덮음"
+rm -rf "$CC/skills" "$CC/CLAUDE.md" "$CC/CLAUDE.md.maru-tmp" "$CD/backups"
+
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

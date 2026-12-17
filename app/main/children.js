@@ -44,10 +44,10 @@ const inMaruTree = (real) => !!ROOT && (L.isMaruRootTree(real, rootKey()) || L.i
 function approvalReal(cwd) {
   try { const r = fs.realpathSync.native(cwd).normalize('NFC'); return L.validAbsDir(r) ? r : null; } catch { return null; }
 }
-// 연 적 있는 폴더 목록은 칸마다 따로다. 개인 칸은 앱 소유 파일(child-approved.json)의 list, 회사 칸은 그 회사 data/state/child-dirs.json.
+// 연 적 있는 폴더 목록은 칸마다 따로다. 개인 칸은 앱 소유 파일(child-approved.json)의 list, 회사 칸은 같은 앱 소유 폴더의 child-dirs-<회사>.json(회사 data 는 회사 세션이 쓸 수 있어 믿지 않는다).
 // 회사 칸에서는 개인 목록이 보이지도 쓰이지도 않고, 개인 칸에서 연 폴더가 회사 칸의 확인을 건너뛰게 하지도 않는다
 const coDirLists = new Map(); // 회사 칸 -> list
-const coDirsFile = (space) => path.join(ST.dataRootOf(space), 'state', 'child-dirs.json');
+const coDirsFile = (space) => path.join(app.getPath('userData'), `child-dirs-${space.slice(8)}.json`); // 앱 소유(회사 세션이 쓸 수 있는 회사 data 에 두지 않는다)
 function dirsOf(space) {
   if (!space || space === 'me' || !L.validSpace(space)) return S.approved.list;
   if (!coDirLists.has(space)) { const a = PERSIST && ROOT ? L.readApprovedFile(coDirsFile(space)) : null; coDirLists.set(space, a && a.status === 'ok' ? a.list : []); }

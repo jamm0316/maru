@@ -9,7 +9,7 @@ const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
   noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
-  spawnHidden, companyAuthEnv, syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
+  spawnHidden, companyAuthEnv, hookSpecsOfRoot, syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
@@ -200,7 +200,7 @@ function syncCompanySettings(sp, opts) {
       try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { existing = null; }
       const others = sp.companies.filter((x) => x.slug !== c.slug).map((x) => path.join(companyRoot(), x.slug));
       const otherReal = sp.companies.filter((x) => x.slug !== c.slug).map((x) => realOrNull(path.join(companyRoot(), x.slug))).filter(Boolean); // 자기 폴더는 막지 않는다
-      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles, maruHome: ROOT, hookSpecs: hookSpecsOfRoot() });
+      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles, maruHome: ROOT, maruRoots: [home], hookSpecs: hookSpecsOfRoot() });
       if (existing && JSON.stringify(existing) === JSON.stringify(merged)) continue;
       if (!L.writeJsonAtomic(file, merged, 'settings')) ok = false;
     } catch { ok = false; }

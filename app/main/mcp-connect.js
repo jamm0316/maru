@@ -39,7 +39,9 @@ async function logoFetch(domain) {
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get('location'); let nx;
         try { nx = new URL(loc, url); } catch { return null; }
-        if (nx.protocol !== 'https:' || L.mcpLogoDomain('http', nx.hostname) !== domain) return null;
+        const cur = new URL(url).hostname.toLowerCase(); const nh = nx.hostname.toLowerCase();
+        const strip = (h) => h.replace(/^www\./, '');
+        if (nx.protocol !== 'https:' || nx.port || nx.username || nx.password || strip(nh) !== strip(cur)) return null; // 같은 호스트이거나 www. 를 붙이거나 뗀 것만
         url = nx.href; continue;
       }
       if (!res.ok || !res.body) return null;
@@ -75,7 +77,8 @@ async function logoFor(domain) {
 async function mcpLogos(domains) {
   const out = {};
   if (ST.TEST_UI || !Array.isArray(domains)) return out;
-  const uniq = [...new Set(domains.filter((d) => typeof d === 'string'))].slice(0, 50);
+  const space = SP.curSpace() || 'me';
+  const uniq = [...new Set(domains.filter((d) => typeof d === 'string' && SYS.mcpKnownDomain(space, d)))].slice(0, 50); // 지금 칸의 마지막 MCP 목록에서 나온 도메인만
   await Promise.all(uniq.map(async (d) => { const u = await logoFor(d); if (u) out[d] = u; }));
   return out;
 }

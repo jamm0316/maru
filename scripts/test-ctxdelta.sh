@@ -309,7 +309,7 @@ check "회고 실행(AGENT_REFLECTING)에는 붙지 않는다" sh -c '[ -z "$1" 
 
 check "hook-add 로 두 이벤트에 등록됨" sh -c '[ "$(grep -c "context-delta.sh" "$1")" -ge 2 ] && grep -q "\"resume\"" "$1" && grep -q UserPromptSubmit "$1"' _ "$SJ"
 check "훅 정의 원본(maru-hooks.json)에 같은 훅 두 개가 있고 install.sh 가 그 원본을 읽음" sh -c 'grep -q "UserPromptSubmit" "$1/scripts/maru-hooks.json" && grep -q "\"resume\"" "$1/scripts/maru-hooks.json" && grep -q "hook-list" "$1/install.sh"' _ "$REPO"
-check "uninstall.sh 가 context-delta 훅을 제거하는 줄을 가짐" sh -c 'grep -q "UserPromptSubmit:context-delta.sh" "$1"' _ "$REPO/uninstall.sh"
+check "uninstall.sh 가 context-delta 훅을 제거하는 줄을 가짐" sh -c 'grep -q "hook-list --file" "$1" && grep -q "context-delta.sh" "$2"' _ "$REPO/uninstall.sh" "$REPO/scripts/maru-hooks.json"
 check "doctor 가 변경분 훅 점검 줄을 가짐" sh -c 'grep -q "변경분 훅(context-delta.sh)" "$1"' _ "$REPO/bin/maru"
 
 echo

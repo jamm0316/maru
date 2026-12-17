@@ -1448,8 +1448,9 @@
     try {
       // 고를 칸이 둘 이상(개인 칸에서 회사가 있을 때)이면 체크 상자 창을 먼저 보인다. 하나뿐이면(회사 칸 포함) 바로 main 의 확인 창으로 간다
       let sc = null; try { sc = await window.maru.resetScopes(); } catch (e) { sc = null; }
+      if (!sc || !sc.ok || !Array.isArray(sc.scopes)) { flashNote(T('reset.note.fail')); return; } // 칸 목록을 못 받으면 지금 칸 하나로 짐작해 초기화하지 않고 멈춘다
       let pick; // 없으면 main 이 지금 칸 하나로 본다
-      if (sc && sc.ok && Array.isArray(sc.scopes) && sc.scopes.length > 1) { pick = await resetPickDialog(sc.scopes); if (!pick) return; }
+      if (sc.scopes.length > 1) { pick = await resetPickDialog(sc.scopes); if (!pick) return; }
       r = await window.maru.resetStart(pick);
     } catch (e) { r = null; } finally { resetPending = false; }
     if (r && r.ok) { if (r.me !== false) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } } return; } // 개인을 고르지 않았으면 직군 표시는 그대로

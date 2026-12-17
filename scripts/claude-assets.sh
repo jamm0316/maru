@@ -80,15 +80,36 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   type T >/dev/null 2>&1 || T() { if [ "${MARU_LANG:-ko}" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
   CD=$1 DD=$2 MD=$3
   mkdir -p "$CD" "$DD/backups" || exit 1
+  # 회사 폴더 안은 회사 세션이 쓸 수 있다: 대상·그 부모가 링크면 따라가지 않고 건너뛴다(개인 파일을 읽거나 덮지 않게)
+  # $1 대상 경로, $2 그 아래 기준 폴더(CD 또는 DD). 기준 폴더 안의 실경로이고 중간에 링크가 없어야 0
+  _nolink() {
+    local p=$1 base=$2 real breal
+    [ -L "$p" ] && return 1
+    local d; d=$(dirname "$p")
+    while [ "$d" != "$base" ] && [ "$d" != / ] && [ "$d" != . ]; do [ -L "$d" ] && return 1; d=$(dirname "$d"); done
+    [ -L "$base" ] && return 1
+    breal=$(cd "$base" 2>/dev/null && pwd -P) || return 1
+    real=$(cd "$(dirname "$p")" 2>/dev/null && pwd -P) || return 0   # 부모가 아직 없으면 만들 것이고 위에서 링크 아님을 확인했다
+    case "$real/" in "$breal"/*) return 0;; *) return 1;; esac
+  }
+  skip() { echo "claude-assets: 링크라 건너뜀: $1" >&2; rc=1; }
   blk=$(mktemp) || exit 1
   rc=0
-  maru_claude_block "$blk" "$CD" "$DD" "$MD" || rc=1
-  python3 -I "$MARU_HOME/scripts/maru_config.py" claude-md --file "$CD/CLAUDE.md" --block-file "$blk" --backup-dir "$DD/backups" >/dev/null || rc=1
+  if _nolink "$CD/CLAUDE.md" "$CD" && _nolink "$CD/CLAUDE.md.maru-tmp" "$CD" && _nolink "$DD/backups" "$DD"; then
+    maru_claude_block "$blk" "$CD" "$DD" "$MD" || rc=1
+    python3 -I "$MARU_HOME/scripts/maru_config.py" claude-md --file "$CD/CLAUDE.md" --block-file "$blk" --backup-dir "$DD/backups" >/dev/null || rc=1
+  else
+    skip "$CD/CLAUDE.md"
+  fi
   rm -f "$blk"
   for s in recall korean-plain-writing; do
     [ "$s" = korean-plain-writing ] && [ "${MARU_LANG:-ko}" = en ] && continue
-    maru_skill_copy "$s" "$CD/skills"; r=$?
-    [ "$r" = 0 ] || [ "$r" = 2 ] || rc=1
+    if _nolink "$CD/skills" "$CD" && _nolink "$CD/skills/$s" "$CD" && { [ ! -e "$CD/skills/$s/.maru" ] || _nolink "$CD/skills/$s/.maru" "$CD"; } && { [ ! -e "$CD/skills/$s" ] || [ -d "$CD/skills/$s" ]; }; then
+      maru_skill_copy "$s" "$CD/skills"; r=$?
+      [ "$r" = 0 ] || [ "$r" = 2 ] || rc=1
+    else
+      skip "$CD/skills/$s"
+    fi
   done
   exit $rc
 fi

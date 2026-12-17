@@ -30,13 +30,27 @@ def backup(path, bdir, dry):
     print(T(f"  백업: {dest}", f"  Backup: {dest}"))
     if not dry:
         os.makedirs(bdir, exist_ok=True)
-        shutil.copy2(path, dest)
+        # 백업 파일도 새로 만든다: 미리 심어 둔 링크를 따라가 다른 곳에 쓰지 않는다
+        try:
+            os.unlink(dest)
+        except FileNotFoundError:
+            pass
+        fd = os.open(dest,os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "wb") as out, open(path, "rb") as src:
+            shutil.copyfileobj(src, out)
+        shutil.copystat(path, dest)
 
 
 def atomic_write(path, text):
     tmp = f"{path}.maru-tmp"
     mode = os.stat(path).st_mode & 0o777 if os.path.exists(path) else 0o600
-    with open(tmp, "w", encoding="utf-8") as f:
+    # 임시 파일은 늘 새로 만든다(O_EXCL|O_NOFOLLOW). 남은 것이 링크든 파일이든 링크 자체만 지우고 따라가지 않는다
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
     os.chmod(tmp, mode)
     os.replace(tmp, path)

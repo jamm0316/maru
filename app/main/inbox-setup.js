@@ -1086,7 +1086,7 @@ ipcMain.handle('reset:start', async (e, reqScopes) => {
     const lg = WS.curLang();
     let detail = '';
     if (hasMe) {
-      let mems = 0; try { mems = (await memListCache.get()).items.length; } catch { mems = 0; }
+      let mems = 0; try { mems = (await memListCache.get()).items.filter((m) => !m.space).length; } catch { mems = 0; }
       const readText = (f) => { try { return fs.readFileSync(f, 'utf8').slice(0, L.SUGGESTIONS_MAX_BYTES); } catch { return ''; } };
       const todos = L.resolveTodos({ text: readText(path.join(dataDir, 'todos.txt')), truncated: false }, null).length; // todos.txt 항목만 센다(todo-done.txt 는 옮기되 세지 않는다)
       const props = L.parseSuggestions(readText(path.join(dataDir, 'suggestions.txt')), false).length + dirCount(path.join(dataDir, 'skill-proposals')) + dirCount(path.join(dataDir, 'squad-proposals'));
@@ -1260,8 +1260,9 @@ ipcMain.handle('settings:company-hooks', (e, space) => {
   if (!SYS.fromMain(e) || typeof space !== 'string' || !L.validSpace(space) || space === 'me' || !sp) return { ok: false };
   if (SP.curSpace() !== 'me' && space !== SP.curSpace()) return { ok: false };
   if (!sp.companies.some((c) => 'company/' + c.slug === space && c.state === 'active')) return { ok: false };
-  try { SP.syncCompanySettings(sp); } catch { return { ok: false }; }
-  return { ok: true };
+  if (!TEST_UI && !SP.hookSpecsOfRoot()) return { ok: false, reason: 'hooks-source' }; // 훅 원본(scripts/maru-hooks.json)을 못 읽으면 훅은 건드리지 않으므로 성공이라 하지 않는다
+  let done = false; try { done = SP.syncCompanySettings(sp) === true; } catch { done = false; }
+  return done ? { ok: true } : { ok: false, reason: 'write' };
 });
 ipcMain.handle('settings:open-pane', (e, key) => SYS.fromMain(e) && SYS.openSettingsPane(key));
 ipcMain.handle('hooks:preview', (e) => (SYS.fromMain(e) ? SYS.previewInstall() : { ok: false, reason: 'invalid' }));

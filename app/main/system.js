@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
   childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
-  readMcpList, mcpEnvFor, mcpKnownName, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
+  readMcpList, mcpEnvFor, mcpKnownName, mcpKnownDomain, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
 const { APP_DIR, S, ROOT, MANAGED, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, wss, wsOf, wsOrder, INDEX_URL } = ST;
@@ -24,10 +24,13 @@ const INBOX = require('./inbox-setup');
 
 // ---- 자식 프로세스 (고정 argv, 셸 문자열 보간 없음) ----
 // spaceVars(선택): 칸 환경(L.spaceEnv 의 env). 회사 칸 자식 프로세스는 회사 CLAUDE_CONFIG_DIR·MARU_DATA 로만 돈다
+const PERSONAL_AUTH_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE']; // spaces.js 의 같은 이름 목록과 같아야 한다(시험이 대조)
 function childEnv(withClaude, spaceVars) {
   const env = L.sanitizeHostEnv(process.env);
   for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k.startsWith('MARU_SPACE')) delete env[k];
   if (spaceVars && typeof spaceVars === 'object') for (const k of ['MARU_SPACE', 'MARU_SPACE_NAME', 'MARU_SPACE_READS', 'CLAUDE_CONFIG_DIR', 'MARU_DATA']) if (typeof spaceVars[k] === 'string') env[k] = spaceVars[k];
+  // 회사 칸 환경이면 개인 인증 변수를 모두 뺀다(회사 칸 자식 프로세스가 개인 API 키·토큰을 받지 않게, 어느 호출이든 한 곳에서)
+  if (typeof env.MARU_SPACE === 'string' && env.MARU_SPACE.startsWith('company/')) for (const k of PERSONAL_AUTH_ENV) delete env[k];
   const home = os.homedir();
   const extra = [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   env.PATH = L.childPath({ extra, current: env.PATH, claudeBin: withClaude ? S.claudeBin : null, isDir: (d) => fs.statSync(d).isDirectory() }); // withClaude: resolveClaude() 가 찾은 claude 폴더를 맨 앞에(install.sh·점검용)
@@ -120,6 +123,8 @@ async function checkAuth() {
 // 칸마다 따로 겹침을 막는다(space 를 주지 않으면 지금 칸). 개인은 앱이 물려받은 환경, 회사는 그 회사 CLAUDE_CONFIG_DIR(개인 자격 증명 변수는 뺀다)
 const mcpReading = new Map();
 const mcpKnown = new Map(); // 칸 -> 마지막으로 읽은 서버 이름(연결 단추가 목록에 없는 이름을 받지 않게)
+const mcpDomains = new Map(); // 칸 -> 마지막 목록의 로고 도메인(렌더러가 보낸 도메인이 여기서 나온 것인지 main 이 확인한다)
+const mcpKnownDomain = (space, domain) => { const s = mcpDomains.get(space || 'me'); return !!(s && s.has(domain)); };
 const mcpKnownName = (space, name) => { const s = mcpKnown.get(space || 'me'); return !!(s && s.has(name)); };
 function mcpEnvFor(space) {
   if (!space || space === 'me') return childEnv(true);
@@ -136,7 +141,7 @@ function readMcpList(spaceArg) {
     if (!env) return { ok: false, reason: 'space' };
     const r = await exec(bin, ['mcp', 'list'], { timeout: 45000, maxBuffer: 256 * 1024, cwd: os.homedir(), env });
     const servers = L.parseMcpList(r.stdout);
-    if (servers.length) mcpKnown.set(space, new Set(servers.map((x) => x.name)));
+    if (servers.length) { mcpKnown.set(space, new Set(servers.map((x) => x.name))); mcpDomains.set(space, new Set(servers.map((x) => L.mcpLogoDomain(x.kind, x.target)).filter(Boolean))); }
     return r.code !== 0 && !servers.length ? { ok: false, reason: 'fail' } : { ok: true, servers, space };
   })().catch(() => ({ ok: false, reason: 'fail' })).finally(() => { mcpReading.delete(space); });
   mcpReading.set(space, p);

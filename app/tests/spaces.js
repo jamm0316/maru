@@ -114,12 +114,14 @@ t('회사 settings.json 에 마루 훅이 들어가고 사용자 훅은 남는�
   assert.deepStrictEqual(want.PreToolUse.map((g) => g.matcher), ['Bash']);
   assert.strictEqual(L.maruHooks('relative'), null); assert.strictEqual(L.maruHooks(MARU + '/a"b'), null);
   const user = { hooks: [{ type: 'command', command: 'echo mine' }] };
-  const stale = { matcher: 'x', hooks: [{ type: 'command', command: 'bash "/old/maru/scripts/journal-tick.sh"' }, { type: 'command', command: 'echo keep' }] };
-  const m = L.companySettingsMerge({ ...args, existing: { model: 'opus', hooks: { Stop: [user, stale], Notification: [user] } } });
+  const stale = { matcher: 'x', hooks: [{ type: 'command', command: 'bash "' + MARU + '/scripts/journal-tick.sh"' }, { type: 'command', command: 'echo keep' }] };
+  const other = { hooks: [{ type: 'command', command: 'bash "/other/project/scripts/journal-tick.sh"' }] }; // 다른 프로젝트의 같은 이름 스크립트는 사용자 훅이라 보존
+  const m = L.companySettingsMerge({ ...args, existing: { model: 'opus', hooks: { Stop: [user, stale, other], Notification: [user] } } });
+  assert.ok(m.hooks.Stop.some((g) => JSON.stringify(g) === JSON.stringify(other)), '다른 경로의 같은 이름 훅 보존');
   assert.deepStrictEqual(m.hooks.Notification, [user]);
   assert.deepStrictEqual(m.hooks.Stop[0], user);
   assert.deepStrictEqual(m.hooks.Stop[1], { matcher: 'x', hooks: [{ type: 'command', command: 'echo keep' }] });
-  assert.strictEqual(m.hooks.Stop.filter((g) => g.hooks.some((h) => h.command.includes('journal-tick.sh'))).length, 1);
+  assert.strictEqual(m.hooks.Stop.filter((g) => g.hooks.some((h) => h.command.includes(MARU + '/scripts/journal-tick.sh'))).length, 1);
   for (const ev of Object.keys(want)) for (const g of want[ev]) assert.ok(m.hooks[ev].some((x) => JSON.stringify(x) === JSON.stringify(g)), ev);
   assert.strictEqual(m.model, 'opus');
   assert.deepStrictEqual(L.companySettingsMerge({ ...args, existing: m }), m);
@@ -473,7 +475,7 @@ t('칸 따르기: 입력창 명령 목록은 그 작업 공간 칸의 계정 폴
 });
 t('칸 따르기: 연 적 있는 폴더 목록은 칸별(회사 칸은 그 회사 data), 읽기·빼기·비우기·신뢰 판정이 같은 칸을 쓴다', () => {
   const k = srcText('main/children.js'); const i = srcText('main/inbox-setup.js'); const w = srcText('main/workspaces.js');
-  assert.ok(k.includes("path.join(ST.dataRootOf(space), 'state', 'child-dirs.json')") && k.includes('function dirsOf(space)') && k.includes('function setDirs(space, list)'));
+  assert.ok(k.includes("path.join(app.getPath('userData'), `child-dirs-${space.slice(8)}.json`)") && k.includes('function dirsOf(space)') && k.includes('function setDirs(space, list)'));
   assert.ok(k.includes('approved: dirsOf((wsOf(parentId) || {}).space)') && k.includes('approveDir(keyNow, stampNow, par && par.space)'));
   assert.ok(i.includes('const dirsSpace') && i.includes('KIDS.dirsOf(sp)') && i.includes('KIDS.setDirs(sp, [])') && i.includes('KIDS.setDirs(w.space, list)'), '설정 구획이 정한 칸(없으면 지금 칸)을 쓴다');
   assert.ok(/cur !== 'me' && space !== cur \? null/.test(i), '회사 칸에서는 그 회사 밖 칸을 거절한다(한 방향 공유)');
@@ -500,4 +502,16 @@ t('회사 칸에도 마루 블록·스킬을 같은 원본으로 깐다(claude-a
   assert.ok(i.includes('claude-assets.sh') && i.includes('maru_claude_block') && i.includes('maru_skill_copy'));
   const u = fs.readFileSync(path.join(root, 'uninstall.sh'), 'utf8');
   assert.ok(u.includes('maru-company') && u.includes('claude-md-remove --file "$cdir/CLAUDE.md"'));
+  assert.ok(u.includes('hook-remove --settings "$cdir/settings.json"') && u.includes('hook-list --file'), '회사 settings.json 의 마루 훅도 제거');
+});
+t('회사 칸 점검 지적: 인증 변수 정리·승인 목록 위치·로고 도메인·초기화 수·훅 결과', () => {
+  const sys = srcText('main/system.js'); const sp = srcText('main/spaces.js');
+  const list = (s) => (s.match(/PERSONAL_AUTH_ENV = (\[[^\]]*\])/) || [])[1];
+  assert.ok(list(sys) && list(sys) === list(sp), '개인 인증 변수 목록이 system.js 와 spaces.js 에서 같다');
+  const a = sys.indexOf('function childEnv('); const body = sys.slice(a, a + 1600);
+  assert.ok(body.includes("startsWith('company/')") && body.includes('PERSONAL_AUTH_ENV'), 'childEnv 가 회사 칸이면 개인 인증 변수를 뺀다');
+  assert.ok(!srcText('main/children.js').includes("ST.dataRootOf(space), 'state', 'child-dirs.json'"), '승인 목록은 회사 data 에 두지 않는다');
+  assert.ok(sys.includes('mcpKnownDomain') && srcText('main/mcp-connect.js').includes('SYS.mcpKnownDomain(space, d)'));
+  assert.ok(srcText('main/inbox-setup.js').includes('.filter((m) => !m.space).length'), '개인 초기화의 기억 수는 개인 것만');
+  assert.ok(srcText('main/inbox-setup.js').includes("reason: 'hooks-source'"));
 });
