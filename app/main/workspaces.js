@@ -325,11 +325,11 @@ function initFakeWsList() { // 시험 전용(MARU_APP_UI=wslist): 목록 줄의 
   mk('메모', 'notes', 'pending', { ux: 'pending', preview: null, lastAt: null });
   S.activeId = busy.id;
 }
-// 시험 전용(MARU_APP_UI=spaces*): 개인·회사 칸의 지어낸 작업 공간(지어낸 회사 Posicube). 디스크를 읽지 않는다
+// 시험 전용(MARU_APP_UI=spaces*): 개인·회사 칸의 지어낸 작업 공간(지어낸 회사 Acme). 디스크를 읽지 않는다
 function initFakeSpaces() {
   const base = ROOT || os.homedir(); const now = Date.now();
   const mk = (title, cwd, space, fakeState, view) => { const w = addWorkspace(cwd, title, null, false, { space }); w.fakeState = fakeState; w.fakeView = view; return w; };
-  const co = 'company/posicube';
+  const co = 'company/acme';
   const me = mk(tr('app.title'), base, 'me', 'idle', { ux: 'idle', preview: null, lastAt: null });
   mk('블로그 초안', path.join(os.homedir(), 'work', 'blog'), 'me', 'idle', { ux: 'idle', unread: TEST_UI !== 'spacesme', preview: { role: 'assistant', text: '초안을 다 썼습니다.' }, lastAt: now - 40 * 60000 });
   mk('메모', path.join(os.homedir(), 'notes'), 'me', 'pending', { ux: 'pending', preview: null, lastAt: null });
