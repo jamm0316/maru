@@ -28,6 +28,7 @@
 | 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |
 | 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
 | 기억 의미 검색(하이브리드, 선택 설치) | [memory-search.md](memory-search.md) | `scripts/recall.py`, `scripts/embed.py`, `scripts/embedc.py` | `scripts/test-embed.sh` |
+| 토큰 장부와 토큰 집계(뒤에서 도는 호출의 사용량 기록) | [token-ledger.md](token-ledger.md) | `scripts/tokenlog.py`, `scripts/token-report.py`, `app/lib/base.js`, `app/main/system.js` | `scripts/test-tokenlog.sh`, `app/tests/spaces.js` |
 | 매 턴 가볍게 훑기(할 일·결정 바로 적기) | [turn-scan.md](turn-scan.md) | `scripts/turn-scan.sh`, `scripts/turnscan.py`, `prompts/turn-scan-prompt.md` | `scripts/test-turnscan.sh` |
 | 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
 | 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |

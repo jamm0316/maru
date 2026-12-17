@@ -127,8 +127,39 @@ function talkLine(line) {
 const DOG_HASH = ['poodle', 'maltese', 'corgi', 'beagle'];
 const DOG_SUB = [...DOG_HASH, 'golden'];
 const validBreed = (b) => typeof b === 'string' && DOG_SUB.includes(b);
+// @MX:ANCHOR [token-ledger-app] 앱이 뒤에서 부르는 모델 호출의 토큰 장부 한 줄(scripts/tokenlog.py 와 같은 모양)
+// @MX:SPEC docs/specs/token-ledger.md
+// claude -p --output-format json 의 출력에서 결과 글과 바깥 JSON 을 가른다. 결과 JSON 이 아니면 받은 글을 그대로 돌려준다
+function modelJsonSplit(stdout) {
+  if (typeof stdout !== 'string') return { text: '', outer: null };
+  const s = stdout.trim();
+  if (s.startsWith('{') && s.endsWith('}')) {
+    try {
+      const o = JSON.parse(s);
+      if (isPlainObject(o) && o.type === 'result' && isPlainObject(o.usage)) return { text: typeof o.result === 'string' ? o.result : '', outer: o };
+    } catch { /* 결과 JSON 이 아님 */ }
+  }
+  return { text: stdout, outer: null };
+}
+const TOKEN_KIND_RE = /^[a-z][a-z0-9-]{0,31}$/;
+// 장부 한 줄(끝에 줄바꿈). 숫자와 종류 이름만 담는다. kind 가 형식에 안 맞으면 ''
+function tokenLedgerLine(kind, model, outer, code, varBytes, now) {
+  if (typeof kind !== 'string' || !TOKEN_KIND_RE.test(kind)) return '';
+  const n = (v, top = 1e12) => (Number.isInteger(v) && v >= 0 && v <= top ? v : 0);
+  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const row = { t: d.toISOString(), kind };
+  if (typeof model === 'string' && /^[A-Za-z0-9._[\]-]{1,64}$/.test(model)) row.model = model;
+  if (isPlainObject(outer)) {
+    const u = isPlainObject(outer.usage) ? outer.usage : {};
+    Object.assign(row, { in: n(u.input_tokens), cw: n(u.cache_creation_input_tokens), cr: n(u.cache_read_input_tokens), out: n(u.output_tokens), turns: n(outer.num_turns, 100000), ms: n(outer.duration_ms) });
+    row.ok = !outer.is_error;
+  } else { row.ok = false; row.nojson = true; }
+  if (Number.isInteger(code)) { row.rc = code >= 0 && code <= 255 ? code : 255; if (code !== 0) row.ok = false; }
+  if (Number.isInteger(varBytes) && varBytes >= 0) row.var = varBytes;
+  return `${JSON.stringify(row)}\n`;
+}
 const api = {
-  DOG_SUB, DOG_HASH, validBreed,
+  DOG_SUB, DOG_HASH, validBreed, modelJsonSplit, tokenLedgerLine,
   validTranscriptPath, SQUAD_SLUG_RE, isPlainObject, writeTextAtomic, workspaceDirOk, PROJ_KEY_RE, isProjectKey, projectSlug, LOG_AT_RE, logAtMs,
   plausibleLogAt, hierarchyOrder, READ_SEND_MAX, readPasteNorm, readPasteJoin, talkLine, BAD_SRC, BAD_CHARS, BAD_CHARS_G,
 };

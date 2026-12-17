@@ -811,9 +811,19 @@ def judge(criteria, items, timeout):
     return parse_judgement(run_model(prompt, timeout), len(items))
 
 
-def run_model(prompt, timeout):
+def token_note(kind, stdout, prompt, rc=0):
+    """토큰 장부(tokenlog.py)에 이 호출의 사용량 한 줄을 남긴다. 실패해도 실행을 막지 않는다."""
+    try:
+        if HERE not in sys.path: sys.path.insert(0, HERE)
+        import tokenlog
+        tokenlog.record(kind, os.path.join(data_dir(), "logs"), tokenlog.split(stdout)[1], rc=rc, model="sonnet", var=len(prompt.encode("utf-8")))
+    except Exception:
+        pass
+
+
+def run_model(prompt, timeout, kind="schedule"):
     """도구·MCP·설정 없이 빈 임시 폴더에서 claude -p 를 한 번 부른다(R7). 표준출력 글 | RunTimeout | JudgeError.
-    아침 요약 실행기(brief_run.py)도 쓴다."""
+    아침 요약 실행기(brief_run.py)도 쓴다(kind="brief"). kind 는 토큰 장부의 종류 이름이다."""
     args = [claude_bin(), "-p", "--tools", "", "--strict-mcp-config", "--permission-mode", "dontAsk",
             "--no-session-persistence", "--setting-sources", "", "--output-format", "json", "--model", "sonnet"]
     env = dict(os.environ, AGENT_REFLECTING="1")
@@ -823,12 +833,15 @@ def run_model(prompt, timeout):
             done = subprocess.run(args, input=prompt.encode("utf-8"), stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, cwd=cwd, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
+            token_note(kind, "", prompt, 142)
             raise RunTimeout()
         except OSError:
             raise JudgeError(T("claude 를 실행하지 못함", "cannot run claude"))
+    out = done.stdout.decode("utf-8", "replace")
+    token_note(kind, out, prompt, done.returncode)
     if done.returncode != 0:
         raise JudgeError(T("claude 가 실패함(코드 %d)", "claude failed (code %d)") % done.returncode)
-    return done.stdout.decode("utf-8", "replace")
+    return out
 
 
 # ---- 정의 ----

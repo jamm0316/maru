@@ -452,13 +452,14 @@ async function judgeDone(w, r) {
   const prompt = L.doneJudgePrompt({ talkText: t && t.text, reportText: r.text, lang: WS.curLang() });
   const out = await new Promise((resolve) => {
     let buf = ''; let child = null; let done = false;
-    const fin = (ok) => { if (done) return; done = true; clearTimeout(timer); try { child && child.exitCode === null && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ } resolve(ok ? buf : null); };
+    // 결과 JSON 에서 사용량을 토큰 장부에 적고 결과 글만 돌려준다(SYS.tokenNote). 글은 예전 상한(16384자)으로 자른다
+    const fin = (ok) => { if (done) return; done = true; clearTimeout(timer); try { child && child.exitCode === null && child.kill('SIGKILL'); } catch { /* 이미 끝남 */ } const text = SYS.tokenNote('done-judge', 'haiku', buf, ok ? 0 : 1, prompt).slice(0, 16384); resolve(ok ? text : null); };
     const timer = setTimeout(() => fin(false), DONE_JUDGE_TIMEOUT_MS);
     try {
       const work = path.join(os.homedir(), '.maru-work'); fs.mkdirSync(work, { recursive: true, mode: 0o700 }); // 저장소 밖 빈 폴더: 어느 CLAUDE.md 도 싣지 않는다
-      child = require('child_process').spawn(bin, ['-p', '--model', 'haiku', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+      child = require('child_process').spawn(bin, ['-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
         { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
-      child.stdout.on('data', (d) => { if (buf.length < 16384) buf += d.toString('utf8'); });
+      child.stdout.on('data', (d) => { if (buf.length < 16384 * 4 + 65536) buf += d.toString('utf8'); });
       child.on('error', () => fin(false)); child.on('close', (code) => fin(code === 0));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
       child.stdin.end(prompt);
