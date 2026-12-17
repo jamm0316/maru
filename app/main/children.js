@@ -377,15 +377,20 @@ function startStuckSweep() {
   if (!ROOT) return;
   const now = Date.now();
   for (const w of wsOrder()) {
-    if (w.origin !== 'child' || w.startSeen === true || (!w.term && w.startStuck !== true)) continue;
+    if (w.origin !== 'child' || w.startSeen === true || (!w.term && w.startStuck !== true && w.startWait !== true)) continue;
     const record = !!w.term && ST.readAgentState(w) !== null;
     if (record) w.startSeen = true;
-    const stuck = L.startStuckJudge({ child: true, done: w.done === true, fx: !!w.fx, hasTerm: !!w.term, handoff: w.startHandoff === true, hooked: ST.sessionHooked(w), record, startedAt: w.startedAt, nowMs: now });
-    if (stuck === (w.startStuck === true)) continue;
-    w.startStuck = stuck; WS.wsChanged(true);
-    if (!stuck) continue;
+    const c = { child: true, done: w.done === true, fx: !!w.fx, hasTerm: !!w.term, handoff: w.startHandoff === true, hooked: ST.sessionHooked(w), record, startedAt: w.startedAt, nowMs: now };
+    const stuck = L.startStuckJudge(c); const wait = L.startWaitJudge(c);
+    if (stuck === (w.startStuck === true) && wait === (w.startWait === true)) continue;
+    const resumed = w.startStuck === true && !stuck && record; // 멈춘 세션에 첫 턴이 시작됐다
+    w.startStuck = stuck; w.startWait = wait; WS.wsChanged(true);
+    const par = wsOf(w.parentId);
+    if (resumed && par) setChildNote(par, { kind: 'start-resumed', title: w.title });
+    if (!stuck || w.startNoted === true) continue;
+    w.startNoted = true; // 같은 pty 에서 한 번만 알린다
     childLog('warn', 'start-stuck', w.id);
-    const par = wsOf(w.parentId); if (par) setChildNote(par, { kind: 'start-stuck', title: w.title });
+    if (par) setChildNote(par, { kind: 'start-stuck', title: w.title });
   }
 }
 async function autoDoneSweep() {

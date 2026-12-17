@@ -1161,10 +1161,10 @@ function surfTurnsOf(items) {
   });
   return turns.slice(-SURF_TURNS_MAX);
 }
-// kids: Map(하위 세션 id -> { done, startStuck }) 이 작업 공간의 하위 세션. 턴이 끝났을 때 task 달린 항목은 실제 작업(활동 기록의 bg 호출·끝남 알림)이거나 열린 하위 세션(ws-<id>)일 때만 살린다(R25)
+// kids: Map(하위 세션 id -> { done, startStuck }) 이 작업 공간의 하위 세션. 턴이 끝났을 때 `ws-` 로 시작하는 task 는 열린 하위 세션(ws-<id>)일 때만 살리고, 그 밖의 task 는 예전처럼 6시간 살린다(R25)
 function surfOut(ops, items, acts, kids) {
   const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
-  const keepTask = L.surfTaskKeep({ real: L.surfRealTaskIds(acts, notes), kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
+  const keepTask = L.surfTaskKeep({ kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
   for (const t of surfTurnsOf(items)) {
     let snap = L.surfBuild(ops, t.since, t.until);
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
@@ -1249,7 +1249,7 @@ async function readSurfOf(w, items) {
     const last = items[items.length - 1];
     const kids = new Map(); for (const k of wss.values()) if (k.parentId === w.id) kids.set(k.id, { done: k.done === true, startStuck: k.startStuck === true });
     const kidKey = [...kids].map(([id, k]) => id + (k.done ? 'd' : '') + (k.startStuck ? 's' : '')).join(',');
-    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000) + ':' + act.key + ':' + kidKey; // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
+    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000) + ':' + act.key + ':' + kidKey + ':' + WS.curLang(); // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
     const c = surfCache.get(w.id);
     if (c && c.sid === w.sessionId && c.mtime === (ls ? ls.mtimeMs : -1) && c.size === (ls ? ls.size : -1) && c.tkey === tkey) return c.out;
     let ops = [];

@@ -89,7 +89,7 @@ function spawnPty(w, cols, rows) {
   try {
     self = pty.spawn(shellBin, ['-l'], { name: 'xterm-256color', cols, rows, cwd: w.cwd, env });
   } catch { dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now(); wsChanged(false); return false; } // 앞 pty 의 표지를 남기지 않는다(남기면 띄우지도 못한 pty 가 끝남으로 보인다)
-  w.startHandoff = !!ho.env; w.startSeen = false; w.startStuck = false; // 프롬프트 파일을 넘겨 띄웠나(R34 시작 멈춤 판정). 새로 띄우면 멈춤 표시를 푼다
+  w.startHandoff = !!ho.env; w.startSeen = false; w.startStuck = false; w.startWait = false; w.startNoted = false; // 프롬프트 파일을 넘겨 띄웠나(R34 시작 멈춤 판정). 새로 띄우면 멈춤 표시를 푼다
   w.spawnPromptFile = ho.env; w.childPromptFile = null; w.reqKey = reqKey; // 래퍼가 읽고 지운다. 아직 남아 있으면 끝날 때 앱이 지운다
   if (reqKey) try { require('./schedules').resignReports(w); } catch { /* 예약 보고 다시 서명 실패: 그 보고만 빠진다(결과는 예약 화면에 남는다) */ } // schedules R20
   { const b = L.briefAtSpawn(ho, w.childBrief); w.childBrief = null; if (b) { KIDS.setChildNote(wsOf(w.parentId), { kind: 'paste', title: w.title }); KIDS.prefillChild(w, b); } }
@@ -245,7 +245,7 @@ function saveWsNow(opts) {
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog, startStuck: w.startStuck === true })), S.activeId, on);
+  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog, startStuck: w.startStuck === true, startWait: w.startWait === true })), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });

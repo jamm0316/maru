@@ -47,27 +47,23 @@ t('R25 talkTaskStates: task-notification 의 task-id 별 마지막 status', () =
 });
 t('R25 연결(원문 검사): main 의 surfOut 이 surfLate·surfSettle·keepTask 굳히기를 쓴다', () => {
   const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function surfOut('), ms.indexOf('function fakeSurfOut('));
-  assert.ok(f.includes('x.at * 1000 >= t.since') && f.includes('L.talkTaskStates(') && f.includes('L.surfSettle(L.surfLate(snap, ops, t.until), tasks)') && f.includes('L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS ? keepTask : false)') && f.includes('L.surfTaskKeep(') && f.includes('L.surfRealTaskIds(acts, notes)'));
+  assert.ok(f.includes('x.at * 1000 >= t.since') && f.includes('L.talkTaskStates(') && f.includes('L.surfSettle(L.surfLate(snap, ops, t.until), tasks)') && f.includes('L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS ? keepTask : false)') && f.includes('L.surfTaskKeep('));
 });
-// ---- R25 실제 작업과 이어진 항목만 살린다(2026-12-17) ----
-t('R25 surfTaskKeep: 실제 작업 id 는 살리고 지어낸 id 는 굳힌다', () => {
-  const keep = L.surfTaskKeep({ real: new Set(['bash_1']), kids: new Map(), stuckNote: 'n' });
+// ---- R25 ws- 로 시작하는 task 만 하위 세션 상태로 가린다(2026-12-17) ----
+t('R25 surfTaskKeep: ws- 가 아닌 task 는 예전처럼 살리고, 지어낸 ws-이름은 굳힌다', () => {
+  const keep = L.surfTaskKeep({ kids: new Map(), stuckNote: 'n' });
   assert.strictEqual(keep('bash_1'), 'keep');
+  assert.strictEqual(keep('agent-x'), 'keep');
   assert.strictEqual(keep('ws-job-apply'), null, 'ws-<짧은 이름> 은 실제 작업이 아니다');
-  assert.strictEqual(keep('agent-x'), null);
 });
 t('R25 surfTaskKeep: ws-<id> 는 열린 하위 세션이면 살리고, 시작 멈춤이면 fail, 없거나 완료면 굳힌다', () => {
   const A = 'aaaaaaaaaaaaaaaa'; const B = 'bbbbbbbbbbbbbbbb'; const C = 'cccccccccccccccc'; const D = 'dddddddddddddddd';
-  const keep = L.surfTaskKeep({ real: new Set(), kids: new Map([[A, { done: false, startStuck: false }], [B, { done: false, startStuck: true }], [C, { done: true, startStuck: false }]]), stuckNote: '첫 지시 안 들어감' });
+  const keep = L.surfTaskKeep({ kids: new Map([[A, { done: false, startStuck: false }], [B, { done: false, startStuck: true }], [C, { done: true, startStuck: false }]]), stuckNote: '첫 지시 안 들어감' });
   assert.strictEqual(keep('ws-' + A), 'keep');
   assert.deepStrictEqual(keep('ws-' + B), { state: 'fail', note: '첫 지시 안 들어감' });
   assert.strictEqual(keep('ws-' + C), null);
   assert.strictEqual(keep('ws-' + D), null, '없는 하위 세션');
   assert.strictEqual(keep('ws-' + A + 'x'), null, '16자 hex 가 아니다');
-});
-t('R25 surfRealTaskIds: bg 호출의 sa·bt 와 끝남 알림 id', () => {
-  const ids = L.surfRealTaskIds([{ bg: true, sa: 'ag1' }, { bg: true, bt: 'sh1' }, { bg: false, bt: 'no' }, null], [{ id: 'n1' }, { id: '' }]);
-  assert.deepStrictEqual([...ids].sort(), ['ag1', 'n1', 'sh1']);
 });
 t('R25 surfFreeze(함수): keep 은 그대로, fail 은 note 와 함께 fail, 그 밖은 unk, task 없는 항목은 unk', () => {
   const snap = L.surfBuild([L.surfOpParse(SJ({ op: 'put', s: 'k', at: 100, parts: [stepsPart([{ id: 'a', label: 'A', state: 'run', task: 'real' }, { id: 'b', label: 'B', state: 'run', task: 'ws-xx' }, { id: 'c', label: 'C', state: 'wait', task: 'stuck' }, { id: 'd', label: 'D', state: 'wait' }, { id: 'e', label: 'E', state: 'ok', task: 'real' }])] }))], 0, 200);
