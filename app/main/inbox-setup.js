@@ -52,6 +52,10 @@ const fakeInbox = () => {
     ],
     notifs: [{ at: ago(12), code: 'reflect.commit' }, { at: ago(95), code: 'reflect.quests', n: 3 }, { at: ago(60 * 9), code: 'dream.commit' }, { at: ago(60 * 9 + 2), code: 'dream.sweep', n: 2 }, { at: ago(60 * 30), code: 'dream.noChange' }],
     seen: ago(60 * 5),
+    reminders: { state: 'ok', items: L.parseReminders([[0, '18:00', '택배 반품 맡기기'], [1, '', '관리비 내기'], [30, '09:00', '연말정산 간소화 서류 내려받기']].map(([d, t, ti]) => {
+      const x = new Date(); x.setDate(x.getDate() + d);
+      return [x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'), t, ti, 'Reminders'].join('\x1f') + '\x1e';
+    }).join(''), new Date(new Date().setHours(9, 0, 0, 0))) },
   };
 };
 const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 'start'; // layout(화면 배치 캡처)와 start(새 시작 화면)는 승인 1건만 보인다
@@ -66,7 +70,8 @@ function inboxView() {
   const m = L.markUnseen(f ? f.notifs : allNotifs(), f ? f.seen : inboxSeen);
   let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
   let dc = []; try { dc = require('./candidates').approvals(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
-  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen };
+  const rem = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
+  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen, reminders: rem };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
 ipcMain.handle('inbox:mark-seen', (e) => {

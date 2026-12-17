@@ -86,7 +86,7 @@ app.whenReady().then(() => {
     READ.autoCompactTick().catch(() => {}); // 자동 압축: 조건이 맞으면 /compact 한 줄(app/CLAUDE.md 의 예외, R46)
     WS.refreshTray();
   }, 1000).unref();
-  if (!SMOKE && !FAKE_PROJ) { SYS.readCalendar(); setInterval(SYS.readCalendar, 15 * 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다
+  if (!SMOKE && !FAKE_PROJ) { SYS.readCalendar(); setInterval(SYS.readCalendar, 15 * 60 * 1000).unref(); setInterval(SYS.readRemindersTick, 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다. 미리 알림은 마루가 방금 넣은 것도 곧 보이게 1분마다
   if (!SMOKE) { SYS.finishPendingInstall().then(() => SYS.checkUpdates(true)); setInterval(() => SYS.checkUpdates(true), 6 * 3600 * 1000).unref(); }
   if (!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)) setInterval(ST.cleanOldPastes, 6 * 3600 * 1000).unref(); // 보낸 이미지 파일: 24시간 넘은 것을 6시간마다 지운다
   if (SMOKE) setTimeout(() => { console.error('SMOKE FAIL: 15초 초과 (pty-output/rendered 미충족)'); app.exit(1); }, 15000);

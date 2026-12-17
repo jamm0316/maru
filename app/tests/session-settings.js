@@ -1439,6 +1439,7 @@ t('managedWsTitle: 관리형 홈의 기본/".maru" 제목만 제품 이름으로
 // ---- EventKit 캘린더 도우미(maru-cal) ----
 t('calHelperArgs: 검증된 정수만 인자 배열로, 잘못이면 null', () => {
   assert.deepStrictEqual(L.calHelperArgs('today'), ['today']);
+  assert.deepStrictEqual(L.calHelperArgs('reminders'), ['reminders']);
   assert.deepStrictEqual(L.calHelperArgs('month', 2026, 11), ['month', '2026', '11']);
   assert.deepStrictEqual(L.calHelperArgs('day', 2024, 2, 29), ['day', '2024', '2', '29']);
   for (const bad of [['month', 1999, 1], ['month', 2101, 1], ['month', 2026, 0], ['month', 2026, 13], ['month', '2026', 1], ['month', 2026.5, 1], ['day', 2026, 2, 30], ['day', 2026, 11, 0], ['day', 2026, 11, '1'], ['day', 2026, 11], ['x'], [], ['month', NaN, 1]]) assert.strictEqual(L.calHelperArgs(...bad), null, JSON.stringify(bad));
@@ -1495,9 +1496,11 @@ t('캘린더 도우미: 소스는 Foundation·EventKit 만, 읽기 전용·네�
   assert.deepStrictEqual([...sw.matchAll(/^import (\w+)/gm)].map((m) => m[1]).sort(), ['EventKit', 'Foundation']);
   assert.ok(!/URLSession|NSURL|Socket|write\(to|FileManager|FileHandle\.standardOutput|\.save\(|saveEvent|removeEvent|EKEvent\(eventStore/.test(sw));
   assert.ok(/requestFullAccessToEvents/.test(sw) && /requestAccess\(to: \.event\)/.test(sw) && /predicateForEvents\(withStart/.test(sw));
+  assert.ok(/requestFullAccessToReminders/.test(sw) && /requestAccess\(to: \.reminder\)/.test(sw) && /predicateForIncompleteReminders\(withDueDateStarting/.test(sw) && !/saveReminder|removeReminder|EKReminder\(eventStore/.test(sw)); // 미리 알림도 읽기 전용
   const pkg = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8'));
   assert.ok(pkg.build.extraResources.some((e) => e.from === 'native/bin/maru-cal' && e.to === 'native/maru-cal'));
   assert.ok(/NSCalendarsFullAccessUsageDescription/.test(JSON.stringify(pkg.build.mac.extendInfo)) && /NSCalendarsUsageDescription/.test(JSON.stringify(pkg.build.mac.extendInfo)));
+  assert.ok(/NSRemindersFullAccessUsageDescription/.test(JSON.stringify(pkg.build.mac.extendInfo)) && /NSRemindersUsageDescription/.test(JSON.stringify(pkg.build.mac.extendInfo)));
   assert.ok(/build:native/.test(pkg.scripts.dist) && pkg.scripts['build:native']);
   assert.ok(/native\/bin\//.test(fs.readFileSync(path.join(APP_DIR, '.gitignore'), 'utf8')));
 });

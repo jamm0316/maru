@@ -4,10 +4,13 @@
 //   maru-cal month <YYYY> <M>      그 달에 겹치는 일정(시작이 앞서면 달 시작으로 당김)
 //   maru-cal day <YYYY> <M> <D>    그 날에 겹치는 일정(실제 시작·끝, 장소·메모 포함)
 //   maru-cal status                authorized | denied | restricted | notDetermined (권한을 묻지 않는다)
+//   maru-cal reminders             끝내지 않은 미리 알림 중 마감이 오늘 0시 7일 전부터 60일 뒤까지인 것(미리 알림 권한, 따로 묻는다)
+//   maru-cal rstatus               미리 알림 권한 상태(status 와 같은 단어, 권한을 묻지 않는다)
 //   maru-cal selftest [today|month|day]   가상 일정으로 같은 서식 코드만 실행(EventKit 접근 없음)
 // 출력: 필드는 US(0x1F), 레코드는 RS(0x1E)로 끝낸다.
 //   today/month: 날짜 yyyy-MM-dd, 시각 HH:mm 또는 빈 값, 종일 1|0, 제목
 //   day: 시작 날짜, 시작 시각, 종일, 제목, 끝 날짜, 끝 시각, 캘린더 이름, 장소, 메모
+//   reminders: 마감 날짜, 마감 시각 HH:mm 또는 빈 값(날짜만), 제목, 목록 이름 (마감순, 최대 40개)
 // 종료 코드: 0 정상, 1 기타 오류, 2 사용법, 3 권한 없음(거부·제한·쓰기 전용·요청 뒤에도 허용 안 됨), 4 권한 요청 시간 초과(60초 동안 답이 없음)만.
 // 크기 상한(앱 파서보다 같거나 크게; 앱은 제목 60자·종류별 일정 수는 오늘 8 / 하루 상세 30 / 달 하루 12·한 달 400, 장소 200·캘린더 이름 80·메모 600자를 남긴다):
 //   제목 80, 장소 200, 캘린더 이름 80, 메모 800자. 하루 보기 최대 60개, 오늘 최대 20개, 달 보기는 하루 12개·최대 31*12개(날짜별 종일 먼저·시각순으로 앞에서부터).
@@ -17,7 +20,7 @@ import EventKit
 setvbuf(stdout, nil, _IOFBF, 1 << 16)
 
 func usage() -> Never {
-    FileHandle.standardError.write("usage: maru-cal today | month <YYYY> <M> | day <YYYY> <M> <D> | status | selftest [today|month|day]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: maru-cal today | month <YYYY> <M> | day <YYYY> <M> <D> | status | reminders | rstatus | selftest [today|month|day|reminders]\n".data(using: .utf8)!)
     exit(2)
 }
 func die(_ code: Int32) -> Never { fflush(stdout); exit(code) }
@@ -112,6 +115,33 @@ func format(_ mode: Mode, events: [Ev], winStart: Date, winEnd: Date) -> String 
     return out
 }
 
+// ---- 미리 알림 서식(순수 함수) ----
+struct Rem {
+    var title: String
+    var due: Date
+    var hasTime: Bool
+    var listName: String
+}
+let REM_MAX = 40, REM_PAST_DAYS = 7, REM_AHEAD_DAYS = 60
+func remWindow() -> (Date, Date)? {
+    let s0 = greg.startOfDay(for: Date())
+    guard let s = greg.date(byAdding: .day, value: -REM_PAST_DAYS, to: s0), let e = greg.date(byAdding: .day, value: REM_AHEAD_DAYS, to: s0) else { return nil }
+    return (s, e)
+}
+func formatRems(_ rems: [Rem], winStart: Date, winEnd: Date) -> String {
+    var list = rems.filter { $0.due >= winStart && $0.due < winEnd }
+    list.sort { a, b in
+        if a.due != b.due { return a.due < b.due }
+        return a.title < b.title
+    }
+    var out = ""
+    for r in list.prefix(REM_MAX) {
+        let f = [dateFmt.string(from: r.due), r.hasTime ? timeFmt.string(from: r.due) : "", clean(r.title, max: TITLE_MAX), clean(r.listName, max: CAL_MAX)]
+        out += f.joined(separator: US) + RS
+    }
+    return out
+}
+
 // ---- 창 계산(현지 시간대, 그레고리력) ----
 func dayStart(_ y: Int, _ m: Int, _ d: Int) -> Date? {
     var c = DateComponents(); c.year = y; c.month = m; c.day = d; c.hour = 0; c.minute = 0; c.second = 0
@@ -163,8 +193,8 @@ func parseArgs() -> (Mode, [Int]) {
 }
 
 // ---- 상태 ----
-func statusWord() -> String {
-    switch EKEventStore.authorizationStatus(for: .event).rawValue {
+func statusWord(_ kind: EKEntityType = .event) -> String {
+    switch EKEventStore.authorizationStatus(for: kind).rawValue {
     case 0: return "notDetermined"
     case 1: return "restricted"
     case 3: return "authorized" // 구형 authorized 와 14+ fullAccess 가 같은 값
@@ -172,13 +202,29 @@ func statusWord() -> String {
     }
 }
 
-if cmd == "status" {
+if cmd == "status" || cmd == "rstatus" {
     if args.count != 1 { usage() }
-    print(statusWord()); die(0)
+    print(statusWord(cmd == "rstatus" ? .reminder : .event)); die(0)
 }
 
 if cmd == "selftest" {
     if args.count > 3 || (args.count == 3 && args[2] != "many") { usage() }
+    if args.count >= 2 && args[1] == "reminders" { // 미리 알림 서식만(가상 자료, EventKit 접근 없음)
+        let s0 = greg.startOfDay(for: Date())
+        func at(_ day: Int, _ h: Int) -> Date { greg.date(byAdding: .hour, value: h, to: greg.date(byAdding: .day, value: day, to: s0)!)! }
+        var fake: [Rem] = [
+            Rem(title: "Sample later", due: at(30, 9), hasTime: true, listName: "Reminders"),
+            Rem(title: "Sample date only", due: at(1, 0), hasTime: false, listName: "Home"),
+            Rem(title: "Sample overdue", due: at(-2, 18), hasTime: true, listName: "Reminders"),
+            Rem(title: "Too old", due: at(-30, 9), hasTime: true, listName: "Reminders"),
+            Rem(title: "Too far", due: at(90, 9), hasTime: true, listName: "Reminders"),
+            Rem(title: "Hostile\u{1E}ti\u{1F}tle\u{07}x", due: at(0, 15), hasTime: true, listName: "Li\u{1F}st"),
+        ]
+        if CommandLine.arguments.last == "many" { for i in 0..<80 { fake.append(Rem(title: "Bulk \(i)", due: at(3, 8), hasTime: true, listName: "B")) } }
+        guard let w = remWindow() else { die(1) }
+        print(formatRems(fake, winStart: w.0, winEnd: w.1), terminator: "")
+        die(0)
+    }
     var mode = Mode.today
     if args.count >= 2 { switch args[1] { case "today": mode = .today; case "month": mode = .month; case "day": mode = .day; default: usage() } }
     let now = Date()
@@ -203,8 +249,6 @@ if cmd == "selftest" {
 }
 
 // ---- EventKit 읽기 ----
-let (mode, nums) = parseArgs()
-guard let win = window(mode, nums) else { usage() }
 
 // 권한 답을 받은 콜백이 불렸는지(스레드 안전)
 final class Answer: @unchecked Sendable {
@@ -214,28 +258,62 @@ final class Answer: @unchecked Sendable {
     var isFired: Bool { lock.lock(); defer { lock.unlock() }; return fired }
 }
 // 권한 창의 답을 기다린다. 실행 루프를 돌리며 기다려 콜백이 어느 스레드에서 오든 막히지 않는다. 60초 안에 콜백이 불렸으면 true, 시간 초과면 false.
-func askAccess(_ store: EKEventStore) -> Bool {
-    let ans = Answer()
-    if #available(macOS 14.0, *) {
-        store.requestFullAccessToEvents { _, _ in ans.fire() }
-    } else {
-        store.requestAccess(to: .event) { _, _ in ans.fire() }
-    }
-    let limit = Date().addingTimeInterval(60)
+func waitFor(_ ans: Answer, seconds: Double) -> Bool {
+    let limit = Date().addingTimeInterval(seconds)
     while !ans.isFired && Date() < limit {
         RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
     }
     return ans.isFired
 }
-
-func readEvents() -> [Ev] {
+func askAccess(_ store: EKEventStore, _ kind: EKEntityType) -> Bool {
+    let ans = Answer()
+    if #available(macOS 14.0, *) {
+        if kind == .reminder { store.requestFullAccessToReminders { _, _ in ans.fire() } }
+        else { store.requestFullAccessToEvents { _, _ in ans.fire() } }
+    } else {
+        if kind == .reminder { store.requestAccess(to: .reminder) { _, _ in ans.fire() } }
+        else { store.requestAccess(to: .event) { _, _ in ans.fire() } }
+    }
+    return waitFor(ans, seconds: 60)
+}
+// 권한을 확인하고(처음이면 묻는다) 읽을 수 있는 저장소를 돌려준다. 거부면 3, 시간 초과면 4 로 끝낸다.
+func openStore(_ kind: EKEntityType) -> EKEventStore {
     var store = EKEventStore()
-    if statusWord() == "notDetermined" {
-        if !askAccess(store) { die(4) } // 시간 초과만 4
-        if statusWord() != "authorized" { die(3) } // 콜백 뒤에는 오류든 거부든 상태로 판단한다
+    if statusWord(kind) == "notDetermined" {
+        if !askAccess(store, kind) { die(4) } // 시간 초과만 4
+        if statusWord(kind) != "authorized" { die(3) } // 콜백 뒤에는 오류든 거부든 상태로 판단한다
         store = EKEventStore() // 방금 허용된 저장소는 빈 결과를 줄 수 있어 새로 만든다
     }
-    if statusWord() != "authorized" { die(3) }
+    if statusWord(kind) != "authorized" { die(3) }
+    return store
+}
+
+if cmd == "reminders" {
+    if args.count != 1 { usage() }
+    guard let rw = remWindow() else { die(1) }
+    let store = openStore(.reminder)
+    final class Box: @unchecked Sendable { var rems: [Rem] = [] }
+    let box = Box(), ans = Answer()
+    let pred = store.predicateForIncompleteReminders(withDueDateStarting: rw.0, ending: rw.1, calendars: nil)
+    store.fetchReminders(matching: pred) { found in
+        box.rems = (found ?? []).compactMap { r in
+            guard let dc = r.dueDateComponents else { return nil }
+            var c = dc; if c.calendar == nil { c.calendar = greg }
+            guard let d = c.date ?? greg.date(from: dc) else { return nil }
+            return Rem(title: r.title ?? "", due: d, hasTime: dc.hour != nil, listName: r.calendar?.title ?? "")
+        }
+        ans.fire()
+    }
+    if !waitFor(ans, seconds: 8) { die(1) }
+    print(formatRems(box.rems, winStart: rw.0, winEnd: rw.1), terminator: "")
+    die(0)
+}
+
+let (mode, nums) = parseArgs()
+guard let win = window(mode, nums) else { usage() }
+
+func readEvents() -> [Ev] {
+    let store = openStore(.event)
     let pred = store.predicateForEvents(withStart: win.0, end: win.1, calendars: nil) // 반복 일정의 각 회차 포함
     return store.events(matching: pred).map {
         Ev(title: $0.title ?? "", start: $0.startDate, end: $0.endDate ?? $0.startDate, allDay: $0.isAllDay,

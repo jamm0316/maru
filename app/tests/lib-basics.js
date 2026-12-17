@@ -798,7 +798,7 @@ t('sanitizeUpdate', () => {
 
 // ---- 시스템 설정 허용 목록 ----
 t('설정 창 딥링크 허용 목록', () => {
-  assert.deepStrictEqual(Object.keys(L.SETTINGS_PANES).sort(), ['accessibility', 'automation', 'calendars', 'screen']);
+  assert.deepStrictEqual(Object.keys(L.SETTINGS_PANES).sort(), ['accessibility', 'automation', 'calendars', 'reminders', 'screen']);
   for (const k of Object.keys(L.SETTINGS_PANES)) assert.ok(L.settingsPaneUrl(k).startsWith('x-apple.systempreferences:'));
   for (const bad of ['', 'unknown', 'https://evil.example', 'file:///etc/passwd', 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera', '__proto__', 'constructor', 'toString', 'hasOwnProperty', null, undefined, 3, {}, ['accessibility']]) assert.strictEqual(L.settingsPaneUrl(bad), null, String(bad));
 });
@@ -834,6 +834,34 @@ t('parseCalendarOutput', () => {
   for (const bad of ['', 'garbage', undefined, 5, 'x'.repeat(300000)]) assert.deepStrictEqual(L.parseCalendarOutput(bad, now), []);
   const t2 = L.parseCalendarOutput(rec('2026-02-28', '', '1', 'x'), new Date(2026, 1, 27));
   assert.strictEqual(t2[0].day, 'tomorrow');
+});
+t('parseReminders: 마감순·지남/오늘/내일/이후 구분·형식 오류와 중복은 버림·상한', () => {
+  const US = '\x1f'; const RS = '\x1e';
+  const now = new Date(2026, 11, 16, 17, 0); // 12/16 17:00
+  const rec = (d, tm, ti, li) => [d, tm, ti, li].join(US) + RS;
+  const out = [
+    rec('2027-01-15', '09:00', '연말정산 서류 챙기기', '미리 알림'),
+    rec('2026-12-16', '18:00', '택배 반품', 'Home'),
+    rec('2026-12-16', '09:00', '아침 약', 'Home'),          // 오늘이지만 시각이 지남
+    rec('2026-12-17', '', '관리비', ''),
+    rec('2026-12-10', '', '지난 일', 'x'),
+    rec('2026-12-16', '18:00', '택배 반품', 'Other'),        // 중복
+    rec('2026-12-16', '25:00', '나쁜 시각', ''),
+    rec('2026-13-01', '', '나쁜 날짜', ''),
+    rec('2026-12-18', '', '   ', ''),                         // 빈 제목
+    rec('2026-12-18', '', 'a' + US + 'b', ''),                // 필드 수 초과
+    rec('2026-12-18', '10:00', 'ESC\u001b[2J제목', 'L'.repeat(80)),
+    '\n',
+  ].join('');
+  const r = L.parseReminders(out, now);
+  assert.deepStrictEqual(r.map((e) => [e.date, e.time, e.title, e.when]), [
+    ['2026-12-10', '', '지난 일', 'overdue'], ['2026-12-16', '09:00', '아침 약', 'overdue'], ['2026-12-16', '18:00', '택배 반품', 'today'],
+    ['2026-12-17', '', '관리비', 'tomorrow'], ['2026-12-18', '10:00', 'ESC[2J제목', 'later'], ['2027-01-15', '09:00', '연말정산 서류 챙기기', 'later'],
+  ]);
+  assert.strictEqual(r[2].list, 'Home'); assert.strictEqual([...r[4].list].length, 40);
+  const many = Array.from({ length: 50 }, (_, i) => rec('2026-12-20', '10:' + String(i).padStart(2, '0'), 'e' + i, '')).join('');
+  assert.strictEqual(L.parseReminders(many, now).length, L.REM_MAX);
+  for (const bad of ['', 'garbage', undefined, 5, 'x'.repeat(300000)]) assert.deepStrictEqual(L.parseReminders(bad, now), []);
 });
 t('캘린더: 제목의 RS/US 로 만든 위조 레코드는 버려진다', () => {
   const US = '\x1f'; const RS = '\x1e'; const now = new Date(2026, 10, 30, 9, 0);

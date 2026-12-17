@@ -1168,7 +1168,7 @@
     if (!ib.approvals.length) box.append(el('div', 'empty', T('inbox.approvals.empty')));
     for (const a of ib.approvals) box.append(approvalRow(a));
     if (focused) { const r = [...box.querySelectorAll('.apv')].find((x) => x.dataset.kind + ':' + x.dataset.slug === focused[0]); const b = r && r.querySelector('[data-act="' + focused[1] + '"]:not(:disabled)'); if (b) b.focus(); }
-    const tg = $('inbox-toggle'); tg.setAttribute('aria-expanded', String(notifsOpen));
+    renderReminders(ib.reminders); const tg = $('inbox-toggle'); tg.setAttribute('aria-expanded', String(notifsOpen));
     $('inbox-toggle-t').textContent = T('inbox.sec.notifs');
     $('inbox-toggle-n').textContent = ib.unseen ? T('inbox.new.n', { n: ib.unseen }) : (ib.notifications.length ? String(ib.notifications.length) : '');
     tg.setAttribute('aria-label', T('inbox.notifs.toggle.aria', { n: ib.notifications.length, state: T(notifsOpen ? 'inbox.notifs.open' : 'inbox.notifs.closed') }) + (ib.unseen ? ', ' + T('inbox.new.n', { n: ib.unseen }) : ''));
