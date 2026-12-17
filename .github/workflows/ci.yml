@@ -35,10 +35,17 @@ jobs:
         run: npm run build:native
       - name: Run tests
         run: npm test
+      # Hooks run as #!/bin/bash, which is bash 3.2 on macOS. A syntax error there blocks every tool call.
+      # This step stays on macOS because Linux /bin/bash is bash 5.
+      - name: Syntax-check hook scripts with the macOS system bash
+        working-directory: .
+        run: for f in scripts/*.sh; do /bin/bash -n "$f" || { echo "::error file=$f::/bin/bash -n failed"; exit 1; }; done
 
+  # Lint and the harness checks need no macOS. They run on Linux runners, which start at once,
+  # while macOS runners can queue for hours. A job cancelled in that queue also sent a failure email.
   lint:
     name: npm run lint
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
       run:
@@ -57,17 +64,18 @@ jobs:
   # Tag and spec checks (scripts/test-mx.sh) and the dev-harness hook test. Fast and required.
   harness:
     name: test-mx + test-devcheck
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      # The scripts look for python3 where a Mac has it (CLT, Homebrew, /usr/local/bin) and skip /usr/bin,
+      # which on macOS can open the CLT install dialog. Put the runner's python3 in /usr/local/bin.
+      - name: Put python3 where the scripts look
+        run: "[ -x /usr/local/bin/python3 ] || sudo ln -s \"$(command -v python3)\" /usr/local/bin/python3; /usr/local/bin/python3 --version"
       - name: Check @MX tags against docs/specs
         run: bash scripts/test-mx.sh
       - name: Test the dev-harness hook
         run: bash scripts/test-devcheck.sh
-      # Hooks run as #!/bin/bash, which is bash 3.2 on macOS. A syntax error there blocks every tool call.
-      - name: Syntax-check hook scripts with the system bash
-        run: for f in scripts/*.sh; do /bin/bash -n "$f" || { echo "::error file=$f::/bin/bash -n failed"; exit 1; }; done
 
   # Every scripts/test-*.sh. Advisory for now: a failure does not fail the workflow.
   # Make it required (remove continue-on-error) once it has run green on main.
