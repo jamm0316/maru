@@ -23,6 +23,7 @@ require('./tests/child-ask');
 require('./tests/send-project');
 require('./tests/tips');
 require('./tests/user-menu');
+require('./tests/mcp-connect');
 require('./tests/sign-release');
 require('./tests/onboard');
 // 비동기 시험(ta)은 모든 동기 시험 뒤에 차례로 돈다. 끝나면 통과 수를 찍는다.

@@ -92,8 +92,8 @@ contextBridge.exposeInMainWorld('maru', {
   // 기억 보기(읽기 전용): 인자 없음. main 이 읽어 정리한 목록만 받는다.
   getMemories: () => ipcRenderer.invoke('memories:list'),
   // 기억 「말로 고치기」: slug 와 지시(2000자 안쪽)만 보낸다. main 이 목록·이름을 다시 확인하고 scripts/mem-edit.sh 로 고친다
-  editMemory: (slug, text) => ipcRenderer.invoke('memories:edit', String(slug).slice(0, 80), String(text).slice(0, 2001)),
-  undoMemoryEdit: (slug) => ipcRenderer.invoke('memories:undo', String(slug).slice(0, 80)),
+  editMemory: (slug, text) => ipcRenderer.invoke('memories:edit', String(slug).slice(0, 130), String(text).slice(0, 2001)),
+  undoMemoryEdit: (slug) => ipcRenderer.invoke('memories:undo', String(slug).slice(0, 130)),
   openMemorySource: (src) => ipcRenderer.invoke('memories:open-url', String(src).slice(0, 200)), // 기억 출처 'url:' 항목 하나. main 이 https 와 자기 목록을 다시 확인한다
   onMemNew: (cb) => { ipcRenderer.on('mem:new', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 기억 파일이 새로 생겼다(제목·종류·slug)
   onMemUpd: (cb) => { ipcRenderer.on('mem:upd', (_e, items) => cb(Array.isArray(items) ? items : [])); }, // 있던 기억 파일이 고쳐졌다(제목·종류·slug, 최근 것이 앞)
@@ -108,6 +108,13 @@ contextBridge.exposeInMainWorld('maru', {
   inboxRevertSkill: (slug, n) => ipcRenderer.invoke('inbox:revert-skill', String(slug).slice(0, 48), Number(n)),
   mcpList: () => ipcRenderer.invoke('mcp:list'),
   mcpFill: (id) => ipcRenderer.invoke('mcp:fill', String(id)),
+  // MCP 창: 로고는 도메인 문자열만, 연결은 서버 이름과 붙여 넣은 주소만 싣는다(main 이 목록과 대조하고 다시 확인한다)
+  mcpLogos: (domains) => ipcRenderer.invoke('mcp:logos', Array.isArray(domains) ? domains.slice(0, 50).map((d) => String(d).slice(0, 100)) : []),
+  mcpConnect: (name) => ipcRenderer.invoke('mcp:connect', String(name).slice(0, 80)),
+  mcpConnectState: (name) => ipcRenderer.invoke('mcp:connect-state', String(name).slice(0, 80)),
+  mcpConnectPaste: (name, url) => ipcRenderer.invoke('mcp:connect-paste', { name: String(name).slice(0, 80), url: String(url).slice(0, 4100) }),
+  mcpConnectOpen: (name) => ipcRenderer.invoke('mcp:connect-open', String(name).slice(0, 80)),
+  mcpConnectCancel: (name) => ipcRenderer.invoke('mcp:connect-cancel', String(name).slice(0, 80)),
   inboxMarkSeen: () => ipcRenderer.invoke('inbox:mark-seen'),
   // 사용자 위젯(widgets): id 문자열·digest·불리언만 싣는다. 위젯 화면의 글은 싣지 않는다. 설치·거절·빼기는 main 이 네이티브 확인 창을 띄운다
   widgetsList: () => ipcRenderer.invoke('widgets:list'),

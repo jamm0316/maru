@@ -9,7 +9,7 @@ const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
   noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
-  syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
+  spawnHidden, companyAuthEnv, syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
@@ -296,9 +296,13 @@ async function startPersonalLogin() {
   if (!bin || typeof bin !== 'string' || !bin.startsWith('/')) return { ok: false, reason: 'no-claude' };
   return spawnLogin(PERSONAL_LOGIN, bin, S.childEnv(true));
 }
+// 숨긴 pty 한 개를 띄운다(로그인 계열 공통: auth login, mcp login). 못 띄우면 null
+function spawnHidden(bin, args, env) {
+  try { return require('node-pty').spawn(bin, args, { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return null; }
+}
 function spawnLogin(key, bin, env) {
-  let p;
-  try { p = require('node-pty').spawn(bin, ['auth', 'login'], { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return { ok: false, reason: 'launch' }; }
+  const p = spawnHidden(bin, ['auth', 'login'], env);
+  if (!p) return { ok: false, reason: 'launch' };
   const x = { p, out: '', url: '', needCode: false, exited: false, code: null, timer: null, entered: false };
   logins.set(key, x);
   p.onData((d) => { x.out = (x.out + d).slice(-20000); const r = L.authLoginParse(x.out); if (r.url) x.url = r.url; x.needCode = r.needCode && !r.success; if (r.success && !x.entered) { x.entered = true; try { p.write('\r'); } catch { /* 끝남 */ } } }); // 성공 뒤 Enter 를 기다리는 판이 있다

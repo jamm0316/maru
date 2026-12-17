@@ -1691,3 +1691,48 @@ t('parseInstallSections: 머리글 언어와 무관(마지막 끝 표시는 어�
   assert.deepStrictEqual(L.parseInstallSections('\n== 요구사항 확인\n== 끝\n'), ['요구사항 확인']);
   assert.deepStrictEqual(L.parseInstallSections('no headers'), []);
 });
+// ---- 칸별 기억 보기(spaces.md): 목록·꼬리표·회사 칸의 개인 거절 ----
+const MEM_COS = [{ slug: 'pc', name: 'Posicube', state: 'active' }, { slug: 'old', name: 'Old', state: 'archived' }, { slug: 'wip', name: 'Wip', state: 'pending' }];
+t('memScopes: 개인 칸은 개인 + active 회사(꼬리표), 보관·대기 회사는 뺀다', () => {
+  assert.deepStrictEqual(L.memScopes('me', MEM_COS), [{ space: 'me', name: '', tag: false }, { space: 'company/pc', name: 'Posicube', tag: true }]);
+});
+t('memScopes: 회사 칸은 그 회사 하나만(개인 없음), 회사를 못 찾으면 빈 목록', () => {
+  assert.deepStrictEqual(L.memScopes('company/pc', MEM_COS), [{ space: 'company/pc', name: 'Posicube', tag: false }]);
+  assert.deepStrictEqual(L.memScopes('company/old', MEM_COS), []);
+  assert.deepStrictEqual(L.memScopes('company/zzz', MEM_COS), []);
+});
+t('memSlugParse: 회사 칸은 개인·다른 회사 슬러그를 거절하고, 개인 칸은 회사 슬러그를 받는다', () => {
+  const co = L.memScopes('company/pc', MEM_COS); const me = L.memScopes('me', MEM_COS);
+  assert.strictEqual(L.memSlugParse('foo', co), null);
+  assert.strictEqual(L.memSlugParse('company/other/foo', co), null);
+  assert.deepStrictEqual(L.memSlugParse('company/pc/foo', co), { space: 'company/pc', slug: 'foo' });
+  assert.deepStrictEqual(L.memSlugParse('foo', me), { space: 'me', slug: 'foo' });
+  assert.deepStrictEqual(L.memSlugParse('company/pc/foo', me), { space: 'company/pc', slug: 'foo' });
+  assert.strictEqual(L.memSlugParse('company/old/foo', me), null); // 보관된 회사
+  assert.strictEqual(L.memSlugParse('../x', me), null); assert.strictEqual(L.memSlugParse('company/pc/../x', me), null); assert.strictEqual(L.memSlugParse(5, me), null);
+});
+t('mergeMemoryScopes: id 다시 매김·링크 유지·회사 항목에만 꼬리표·같은 슬러그가 겹치지 않음', () => {
+  const mk = (names) => L.buildMemoryModel(names.map(([slug, links]) => ({ slug, name: slug, description: '', links, tags: [], type: 'user', body: '', modified: 1 })));
+  const me = mk([['a', ['b']], ['b', []]]); const co = mk([['a', ['c']], ['c', []]]);
+  const r = L.mergeMemoryScopes([{ space: 'me', name: '', tag: false, items: me, skipped: 1 }, { space: 'company/pc', name: 'Posicube', tag: true, items: co, skipped: 2 }]);
+  assert.strictEqual(r.skipped, 3); assert.strictEqual(r.items.length, 4);
+  assert.deepStrictEqual(r.items.map((m) => m.id), ['m0', 'm1', 'm2', 'm3']);
+  assert.deepStrictEqual(r.items.map((m) => m.slug), ['a', 'b', 'company/pc/a', 'company/pc/c']);
+  assert.strictEqual(r.items[0].spaceName, undefined); assert.strictEqual(r.items[2].spaceName, 'Posicube'); assert.strictEqual(r.items[2].fileSlug, 'a');
+  assert.deepStrictEqual(r.items[0].out, ['m1']); assert.deepStrictEqual(r.items[2].out, ['m3']); assert.deepStrictEqual(r.items[3].in, ['m2']);
+  const only = L.mergeMemoryScopes([{ space: 'company/pc', name: 'Posicube', tag: false, items: co, skipped: 0 }]); // 회사 칸: 꼬리표 없음
+  assert.strictEqual(only.items[0].spaceName, undefined);
+});
+t('기억 보기 main: 칸 기준 목록·편집 대상·알림·레벨 소스 점검', () => {
+  const src = srcText('main/inbox-setup.js');
+  assert.ok(/L\.memScopes\(sp\.curSpace\(\)/.test(src) && /L\.memSlugParse\(slug, memScopesNow\(\)\)/.test(src));
+  assert.ok(/ST\.spaceVarsOf\(ps\.space\)/.test(src)); // 개인 칸에서 회사 기억을 고칠 때 그 회사 폴더로
+  assert.ok(/curSpace\(\) !== 'me'\) return \{ show: false/.test(src)); // 회사 칸에서 개인 기억 폴더를 읽지 않는다
+  assert.ok(/L\.memScopes\(sp\.curSpace\(\)/.test(srcText('main/state.js')));
+});
+t('talkParse: 찾은 기억 항목의 회사 이름(c)을 지킨다(없으면 필드 없음)', () => {
+  const mk = (x) => JSON.stringify({ v: 1, at: 1797496762, role: 'mark', kind: 'relay', items: [{ k: 'search', t: '(회사:Pc) 글', w: ['a'], s: 'global', id: '0123456789ab', ...x }] });
+  const P = require('../lib/surface-talk.js');
+  assert.strictEqual(P.talkParse('{"v":1,"at":1797496761,"role":"user","text":"hi"}\n' + mk({ c: 'Posicube' }) + '\n').marks[0].items[0].c, 'Posicube');
+  assert.strictEqual('c' in P.talkParse('{"v":1,"at":1797496761,"role":"user","text":"hi"}\n' + mk({}) + '\n').marks[0].items[0], false);
+});

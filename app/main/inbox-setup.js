@@ -551,16 +551,34 @@ function fakeMemories() {
 }
 let fakeMemCache = null;
 // 비동기 읽기: 캐시에는 Promise 가 들어가므로 읽는 중에 온 요청은 같은 Promise 를 나눠 쓴다(중복 읽기 없음). 실패해도 거부하지 않고 빈 목록을 준다.
-const memListCache = L.ttlCache(L.MEMV_CACHE_TTL_MS, () => { const md = ST.memDir(); return (md ? L.readMemoryFiles(md) : Promise.resolve({ items: [], skipped: 0 })).catch(() => ({ items: [], skipped: 0 })); });
+// 칸별(spaces.md): 지금 칸 기준. 회사 칸은 그 회사 기억 폴더만(개인 폴더는 읽지 않는다), 개인 칸은 개인 + active 회사들
+const memScopesNow = () => { const sp = require('./spaces'); const r = sp.readSpaces(); return L.memScopes(sp.curSpace(), r ? r.companies : []); };
+function memDirOfScope(space) {
+  if (space === 'me') return ST.memDir();
+  let real; try { real = fs.realpathSync(ROOT); } catch { return null; }
+  return path.join(require('./spaces').claudeDirFor(space), 'projects', L.projectSlug(real), 'memory');
+}
+const memListCache0 = L.ttlCache(L.MEMV_CACHE_TTL_MS, () => {
+  const none = { items: [], skipped: 0 };
+  return Promise.all(memScopesNow().map(async (s) => { const md = memDirOfScope(s.space); const r = md ? await L.readMemoryFiles(md).catch(() => none) : none; return { ...s, items: r.items, skipped: r.skipped, failed: !!r.failed }; }))
+    .then((parts) => L.mergeMemoryScopes(parts)).catch(() => none);
+});
+let memListSpace = null;
+const memListCache = { // 칸이 바뀌면 캐시를 버린다
+  get() { const c = require('./spaces').curSpace(); if (c !== memListSpace) { memListCache0.reset(); memMetasCache.reset(); memListSpace = c; memKnown = null; } return memListCache0.get(); },
+  reset() { memListCache0.reset(); },
+};
 // 기억 알림: 기억 폴더의 파일 이름을 주기로 보고, 새로 생긴 파일만 화면에 알린다(제목·종류·slug 만 보낸다. 본문은 보내지 않는다)
-let memKnown = null; const memTries = new Map(); let memMtimes = new Map();
+let memKnown = null; const memTries = new Map(); let memMtimes = new Map(); let memWatchSpace = null;
 // 기억 파일 하나를 읽어 화면에 보낼 값(제목·종류·slug)으로. 링크·하드링크·읽기 실패는 null
 function memToastItem(md, n) {
-  try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); const it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; return it ? { slug: it.slug, type: it.type, name: it.name, titles: it.titles } : null; } } catch {}
+  try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); const it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; return it ? { slug: L.memViewSlug(require('./spaces').curSpace(), it.slug), type: it.type, name: it.name, titles: it.titles } : null; } } catch {}
   return null;
 }
 function memWatch() {
-  const md = ST.memDir(); if (!md || !S.win || S.win.isDestroyed()) return;
+  const own = require('./spaces').curSpace(); // 알림은 지금 칸의 기억 폴더만 본다(회사 칸에서 개인 폴더를 읽지 않는다)
+  if (own !== memWatchSpace) { memWatchSpace = own; memKnown = null; memMtimes = new Map(); }
+  const md = memDirOfScope(own); if (!md || !S.win || S.win.isDestroyed()) return;
   let names; try { names = fs.readdirSync(md); } catch { return; }
   const cur = new Map(); // 수정 시각: 회고가 고친 기억을 「기억 보러가기」가 바로 열게 한다
   for (const n of L.memFileNames(names)) { try { const st = fs.lstatSync(path.join(md, n)); if (st.isFile()) cur.set(n, st.mtimeMs); } catch {} }
@@ -610,7 +628,8 @@ function memEditFake(mode, slug, text) { // 시험 화면(MARU_APP_UI=memory): �
 async function memEditRun(mode, slug, text) {
   if (memEditBusy) return { ok: false, code: 12, msg: I18N.t(S.lang, 'mem.edit.busy') };
   if (TEST_UI) return TEST_UI === 'memory' || TEST_UI === 'memgraph' ? memEditFake(mode, slug, text) : { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.fail') }; // 시험 화면은 실제 data 를 쓰지 않는다
-  const f = memEditFile(slug); const md = ST.memDir();
+  const ps = L.memSlugParse(slug, memScopesNow()); // 지금 칸에 보이는 칸의 기억만(회사 칸에서 개인·다른 회사는 거절)
+  const f = ps ? memEditFile(ps.slug) : null; const md = ps ? memDirOfScope(ps.space) : null;
   if (!f || !md || !ROOT || !PERSIST) return { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.fail') };
   memEditBusy = true; // 목록을 기다리는 동안 들어온 두 번째 요청도 막는다
   try {
@@ -622,7 +641,7 @@ async function memEditRun(mode, slug, text) {
       const fin = (code) => { if (done) return; done = true; clearTimeout(timer); try { if (code === -1 && child && child.pid) process.kill(-child.pid, 'SIGTERM'); } catch { /* 끝남 */ } resolve({ code, out }); }; // 묶음째 TERM: 모델도 멈추고 스크립트의 EXIT 가 되돌린다
       const timer = setTimeout(() => fin(-1), MEMEDIT_TIMEOUT_MS);
       try {
-        child = require('child_process').spawn('/bin/bash', [path.join(ROOT, 'scripts', 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: SYS.childEnv(true), detached: true });
+        child = require('child_process').spawn('/bin/bash', [path.join(ROOT, 'scripts', 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: SYS.childEnv(true, ST.spaceVarsOf(ps.space)), detached: true });
         child.stdout.on('data', (d) => { if (out.length < 8192) out += d.toString('utf8'); });
         child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
         child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
@@ -913,8 +932,9 @@ ipcMain.handle('meet:get', async (e) => {
   if (TEST_UI === 'start') return { show: true, fresh: true }; // 시험 전용(MARU_APP_UI=start): 첫 만남 미완료
   if (SETUP_FAKE) return { show: false, fresh: false };
   if (!ROOT || !S.profile || !S.setupState) return { show: false, fresh: false };
+  if (require('./spaces').curSpace() !== 'me') return { show: false, fresh: false, met: !!S.setupState.metAt }; // 첫 만남은 개인 칸 일: 회사 칸에서 개인 기억 폴더를 읽지 않는다
   const probe = L.probeMemoryDir(ST.memDir()); // 읽지 못한 것(링크·권한)은 "비어 있음"으로 보지 않는다
-  const memories = probe === 'ok' ? await memListCache.get() : null;
+  const memories = probe === 'ok' ? await L.readMemoryFiles(ST.memDir()) : null; // 개인 기억만(회사 기억이 있어도 첫 만남 판정은 개인 기준)
   return { show: L.firstMeetingBanner({ memories, probe, state: S.setupState, profile: S.profile }), fresh: L.memoryFresh({ memories, probe }), met: !!S.setupState.metAt }; // fresh: 기억 0개·건너뛴 0개(직군별 예시, R54). met: 첫 만남 창으로 답을 보낸 적이 있다(사용자 메뉴 「나를 소개하기」는 met 이 거짓일 때만)
 });
 ipcMain.handle('meet:dismiss', (e) => (SYS.fromMain(e) && S.setupState ? { ok: S.setupState.dismissedAt ? true : saveSetup({ dismissedAt: nowIso() }) } : { ok: false }));

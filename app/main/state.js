@@ -800,6 +800,25 @@ function readUsage() {
   } catch { usageCache.mtime = -1; return null; }
 }
 
+// 레벨·「기억 N개」: 기억 보기와 같은 칸 규칙(회사 칸은 그 회사만, 개인 칸은 개인 + active 회사들). 20초 캐시. 시험 화면·읽기 실패는 status 의 값을 쓴다
+const memCountCache = L.ttlCache(20000, () => {
+  try {
+    const sp = require('./spaces'); const r = sp.readSpaces(); let real; try { real = fs.realpathSync(ROOT); } catch { return null; }
+    let n = 0;
+    for (const s of L.memScopes(sp.curSpace(), r ? r.companies : [])) {
+      const md = s.space === 'me' ? memDir() : path.join(sp.claudeDirFor(s.space), 'projects', L.projectSlug(real), 'memory');
+      if (!md) continue;
+      try { for (const e of fs.readdirSync(md, { withFileTypes: true })) if (e.isFile() && e.name.endsWith('.md') && e.name !== 'MEMORY.md') n++; } catch { /* 폴더 없음 */ }
+    }
+    return n;
+  } catch { return null; }
+});
+let memCountSpace = null;
+function memCountNow() {
+  const c = require('./spaces').curSpace();
+  if (c !== memCountSpace) { memCountCache.reset(); memCountSpace = c; }
+  return memCountCache.get();
+}
 function partyView() {
   const lead = leadModel(wsOf(S.activeId));
   return [{ name: null, roleKey: 'lead', model: lead, lead: true }, ...partyCache.get().map((m) => (m.model === 'inherit' ? { ...m, model: lead } : m))];
@@ -807,7 +826,8 @@ function partyView() {
 function panels() {
   const st = S.cache.status || {};
   const party = partyView();
-  const lv = L.levelInfo(typeof st.memoryFiles === 'number' ? st.memoryFiles : 0);
+  const cnt = ROOT && !TEST_UI && !FAKE_PROJ ? memCountNow() : null;
+  const lv = L.levelInfo(typeof cnt === 'number' ? cnt : typeof st.memoryFiles === 'number' ? st.memoryFiles : 0);
   return {
     rootMissing: !ROOT,
     rootName: ROOT ? path.basename(ROOT) : '-',

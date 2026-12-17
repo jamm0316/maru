@@ -388,6 +388,21 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 #mcp-rows .empty{padding:16px 4px}
 #mcp-rows .mcp-loading{display:flex;align-items:center;gap:8px}
 #mcp-note{min-height:1.2em}
+#mcp-rows .mcp-row{align-items:center;gap:12px}
+#mcp-rows .mcp-row .sr{flex-direction:row;align-items:center;gap:10px}
+.mcp-ico{flex:none;width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;color:var(--mcp-c,var(--soft));background:color-mix(in srgb,var(--mcp-c,var(--mute)) 20%,transparent);overflow:hidden}
+.mcp-ico.has-img{background:var(--box2)}
+.mcp-ico img{width:20px;height:20px;object-fit:contain}
+.mcp-tag{margin-left:6px;font-size:10px;font-weight:600;color:var(--mute);border:1px solid var(--line2);border-radius:999px;padding:0 6px;vertical-align:middle}
+.mcp-small{padding:4px 12px;font-size:12px}
+.mcp-wait{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--soft)}
+#mcp-rows .mcp-item{display:flex;flex-direction:column;gap:6px}
+#mcp-rows .mcp-item>.sd{padding:0 14px}
+#mcp-rows .mcp-err{color:var(--neg)}
+.mcp-paste{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 14px}
+.mcp-paste .sd{flex:1 0 100%}
+.mcp-paste input{flex:1 1 240px;min-width:0;background:var(--box2);color:var(--ink);border:1px solid var(--line2);border-radius:8px;padding:6px 10px;font:inherit;font-size:12px}
+.mcp-fill-link{font-size:11px;padding:2px 8px;vertical-align:baseline}
 /* 스킬 「수정」: 고칠 점 칸, 다시 검사, 이전 판과 차이 */
 .rv-form,.rv-check,.rv-diff{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .rv-text{font:inherit;font-size:13px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;resize:vertical}

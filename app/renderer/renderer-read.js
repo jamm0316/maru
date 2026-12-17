@@ -578,7 +578,9 @@
   }
   function readRelaySearchRow(x) { // 검색으로 찾아 넣은 기억: 글·겹친 낱말·범위. 글은 textContent 로만(「도움 안 됨」 단추는 2026-12-16 걷어냄: 쓰임은 답의 씀·안 씀 표시가 질문별로 판정한다)
     const row = el('div', 'read-relay-row');
-    row.append(el('span', '', T('read.relay.k.search') + ' · ' + String(x.t)));
+    const co = typeof x.c === 'string' && x.c ? x.c : ''; // 회사 기억이면 「회사 · 이름」 꼬리표를 따로 그리고, 글 앞에 붙어 온 [회사:이름] 은 겹치지 않게 뺀다
+    const txt = co ? String(x.t).replace(/^[[(]회사:[^\])]*[\])]\s*/, '') : String(x.t);
+    row.append(el('span', '', T('read.relay.k.search') + ' · ' + (co ? T('mem.space.tag', { name: co }) + ' · ' : '') + txt));
     const meta = [x.w && x.w.length ? T('read.relay.words', { w: x.w.join(', ') }) : '', x.s || ''].filter(Boolean).join(' · ');
     if (meta) row.append(el('span', 'read-relay-meta', ' (' + meta + ')'));
     return row;

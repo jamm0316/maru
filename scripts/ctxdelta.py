@@ -361,6 +361,12 @@ def prev_prompt(inp, prompt, lines=None):
     return ""
 
 
+def company_name(doc):
+    """개인 칸에서 회사 기억·일지가 뽑힌 항목의 회사 이름([회사:이름] 의 이름). 개인 것·모르면 ''. 글 앞 꼬리표가 잘리거나 지워져도 앱이 꼬리표를 따로 그리게 항목에 실어 보낸다."""
+    m = re.match(r"^\[회사:([^\]]{1,40})\]$", str(doc.get("src") or ""))
+    return m.group(1) if m else ""
+
+
 def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, used, seen_keys=(), ctx="", sid=""):
     """검색기(recall.py)가 고른 기억·일지·결정·수신함·저장소 지침 줄을 한 블록으로. (글, 낸 id 목록, [(낸 줄의 내용 열쇠, 그 줄)], 앱 읽기 화면용 검색 항목). 문턱을 못 넘으면 ('', [], [], []).
     seen_keys(이 세션에 이미 보여 준 줄의 ckey)와 같은 줄은 경로가 달라도 다시 내지 않는다."""
@@ -390,7 +396,7 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
     out.append("저장소 지침과 기억이 다르면 한쪽을 고르지 말고 둘 다 사용자에게 보이고 묻는다." if ko else "If repo guidance and memory disagree, do not pick one: show both to the user and ask.")
     words = {r["doc"]["id"]: r["words"] for r in res}
     rel = [{"k": "search", "t": by_id[i].get("desc", ""), "w": list(dict.fromkeys(w[:20] for w in words.get(i, [])))[:3],
-            "s": (by_id[i].get("scope") or "global").replace("project:", "").replace("tag:", ""), "id": ckey(by_id[i].get("scope"), by_id[i].get("desc", "")), "line": t}
+            "s": (by_id[i].get("scope") or "global").replace("project:", "").replace("tag:", ""), "id": ckey(by_id[i].get("scope"), by_id[i].get("desc", "")), "line": t, "c": company_name(by_id[i])}
            for i, t in got if i in by_id]
     return "\n".join(out), [i for i, _t in got], [(ckey(by_id[i].get("scope"), by_id[i].get("desc", "")), t) for i, t in got if i in by_id], rel
 
@@ -453,6 +459,8 @@ def write_relay_mark(data, sid, pairs, found=(), out="", lang="ko"):
         if not t or not re.match(r"^[0-9a-f]{12}$", f.get("id", "")): continue
         its.append({"k": "search", "t": t, "w": [re.sub(r"\s+", " ", defang_angle(str(w)))[:20] for w in f.get("w", [])][:3],
                     "s": re.sub(r"[^0-9A-Za-z가-힣/_.-]", "", str(f.get("s", "")))[:40], "id": f["id"]})
+        c = re.sub(r"\s+", " ", defang_angle(str(f.get("c", "")))).strip()[:40]
+        if c: its[-1]["c"] = c   # 회사 이름(앱이 「회사 · 이름」 꼬리표를 따로 그린다)
         srcs.append(f.get("line", "").split("\n")[0])
     if not its: return out
     lines, n, pos = out.split("\n"), 0, 0

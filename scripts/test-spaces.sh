@@ -87,6 +87,26 @@ yes "회사 칸 recall: 자기 기억" "$RCO" $CCAN
 case "$(cat "$PD/state/recall-cache.json" 2>/dev/null)" in *$CCAN*) bad "개인 캐시에 회사 문서";; *) ok "개인 캐시에 회사 문서 없음";; esac
 case "$(cat "$CD/state/recall-cache.json" 2>/dev/null)" in *$PCAN*) bad "회사 캐시에 개인 문서";; *) ok "회사 캐시에 개인 문서 없음";; esac
 
+echo "== 찾은 기억 줄의 회사 꼬리표(읽기 화면 표지)"
+RLM=$(ME "$PY" -I -c '
+import sys, os
+sys.path.insert(0, sys.argv[1])
+import ctxdelta, json
+out, ids, keys, rel = ctxdelta.search_block(sys.argv[2], "", {}, "", [], sys.argv[3], "ko", sys.argv[4], sys.argv[5], [], 0)
+print(json.dumps([{"c": x.get("c"), "t": x["t"]} for x in rel], ensure_ascii=False))
+' "$S" "개인용뱅쿠 회사용뱅쿠 $PCAN $CCAN 기억 본문" "$T/work" "$PD" "$PM" 2>&1)
+yes "개인 칸: 회사 기억 항목에 회사 이름(c)" "$RLM" '"c": "Acme"'
+yes "개인 칸: 항목 글에 [회사:Acme]" "$RLM" "[회사:Acme]"
+RLC=$(CO "$PY" -I -c '
+import sys, os
+sys.path.insert(0, sys.argv[1])
+import ctxdelta, json
+out, ids, keys, rel = ctxdelta.search_block(sys.argv[2], "", {}, "", [], sys.argv[3], "ko", sys.argv[4], sys.argv[5], [], 0)
+print(json.dumps([{"c": x.get("c"), "t": x["t"]} for x in rel], ensure_ascii=False))
+' "$S" "개인용뱅쿠 회사용뱅쿠 $PCAN $CCAN 기억 본문" "$T/work" "$CD" "$CM" 2>&1)
+no  "회사 칸: 항목에 회사 꼬리표(c) 없음" "$RLC" '"c": "Acme"'
+no  "회사 칸: 개인 카나리 없음" "$RLC" $PCAN
+
 echo "== 스킬 recall(대화 검색)"
 SK=$REPO/.claude/skills/recall/search.py
 mkdir -p "$HOME/.claude/projects/p1" "$CC/projects/c1"

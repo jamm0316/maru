@@ -572,13 +572,18 @@
   $('set-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-settings')); if (m) m.close(); });
   $('set-recheck').addEventListener('click', () => loadSettings(true));
 
-  // ---- MCP 연결 창(읽기 전용, user-menu R5~R8) ----
-  // 목록은 main 의 readMcpList 가 `claude mcp list` 출력에서 읽는다(이름·종류·명령 이름이나 호스트·상태만 온다). 끄기·다시 연결·로그인은 앱이 하지 않는다: 「/mcp 열기」는 입력줄에 /mcp 만 채운다.
+  // ---- MCP 연결 창(user-menu R5~R8, R22~R28) ----
+  // 목록은 main 의 readMcpList 가 지금 칸의 계정으로 `claude mcp list` 를 돌려 읽는다(이름·종류·명령 이름이나 호스트·상태만 온다). 연결 단추는 main 이 숨긴 pty 로 `claude mcp login` 을 돌린다(터미널을 열지 않는다). 끄기·연결 해제는 앱이 하지 않는다.
   let mcpLoading = false; let mcpData = null; let mcpNote = '';
+  let mcpLogos = {}; let mcpConn = {}; let mcpRowNote = {}; let mcpPoll = null; let mcpSpace = 'me';
+  function mcpStopPoll() { if (mcpPoll) { clearInterval(mcpPoll); mcpPoll = null; } }
+  function mcpReset() { mcpData = null; mcpNote = ''; mcpLogos = {}; mcpRowNote = {}; mcpStopPoll(); for (const n of Object.keys(mcpConn)) { try { window.maru.mcpConnectCancel(n); } catch (e) { /* 무시 */ } } mcpConn = {}; }
   function openMcp() {
     if (modalOpen() || su.open) return;
-    openModal($('dlg-mcp'), $('mcp-close'), { close: () => { closeModal($('dlg-mcp')); mcpData = null; mcpNote = ''; } });
-    mcpData = null; mcpNote = ''; renderMcp(); loadMcp();
+    openModal($('dlg-mcp'), $('mcp-close'), { close: () => { closeModal($('dlg-mcp')); mcpReset(); } });
+    mcpReset(); mcpSpace = spCur;
+    $('mcp-cur').textContent = mcpSpace === 'me' ? T('set.cur.me') : T('set.cur.co', { name: spNameOf(mcpSpace) });
+    renderMcp(); loadMcp();
   }
   async function loadMcp() {
     if (mcpLoading) return;
@@ -587,6 +592,62 @@
     mcpLoading = false;
     if ($('dlg-mcp').hidden) return;
     mcpData = r && r.ok && Array.isArray(r.servers) ? r : { ok: false, reason: r && r.reason === 'no-claude' ? 'no-claude' : 'fail' };
+    renderMcp();
+    if (mcpData.ok) mcpLoadLogos();
+  }
+  async function mcpLoadLogos() { // 로고는 목록을 먼저 보인 뒤 따로 받는다(느려도 목록이 기다리지 않는다)
+    const doms = [...new Set(mcpData.servers.map((s) => Lib.mcpLogoDomain(s.kind, s.target)).filter(Boolean))];
+    if (!doms.length) return;
+    let m = null; try { m = await window.maru.mcpLogos(doms); } catch (e) { m = null; }
+    if ($('dlg-mcp').hidden || !m || typeof m !== 'object') return;
+    for (const d of doms) if (typeof m[d] === 'string' && m[d].startsWith('data:image/')) mcpLogos[d] = m[d];
+    renderMcp();
+  }
+  function mcpIcon(s, disp) {
+    const box = el('span', 'mcp-ico'); box.setAttribute('aria-hidden', 'true');
+    const av = Lib.mcpAvatar(disp.label);
+    const letter = () => { box.replaceChildren(); box.classList.remove('has-img'); box.style.setProperty('--mcp-c', 'var(' + av.cssVar + ')'); box.textContent = av.letter; };
+    const dom = Lib.mcpLogoDomain(s.kind, s.target);
+    if (dom && mcpLogos[dom]) {
+      const img = document.createElement('img'); img.alt = ''; img.src = mcpLogos[dom]; box.classList.add('has-img');
+      img.addEventListener('error', letter); box.append(img);
+    } else letter();
+    return box;
+  }
+  async function mcpConnectClick(s) {
+    const ck = Lib.mcpConnectKind(s); if (!ck) return;
+    delete mcpRowNote[s.name];
+    if (ck === 'claudeai') { // claude.ai 계정 단위 연결: 설정 페이지를 브라우저로 연다
+      let r = null; try { r = await window.maru.connectClaudeAiOpen(); } catch (e) { r = null; }
+      mcpRowNote[s.name] = T(r && r.ok ? (mcpSpace === 'me' ? 'mcp.claudeai.me' : 'mcp.claudeai.co') : 'mcp.claudeai.fail'); renderMcp(); return;
+    }
+    mcpConn[s.name] = { phase: 'running' }; renderMcp();
+    let r = null; try { r = await window.maru.mcpConnect(s.name); } catch (e) { r = null; }
+    if (!r || !r.ok) { mcpConn[s.name] = { phase: 'fail' }; renderMcp(); return; }
+    if (!mcpPoll) mcpPoll = setInterval(mcpTick, 1500);
+  }
+  async function mcpTick() {
+    if ($('dlg-mcp').hidden) { mcpStopPoll(); return; }
+    const names = Object.keys(mcpConn).filter((n) => mcpConn[n].phase === 'running' || mcpConn[n].phase === 'paste');
+    if (!names.length) { mcpStopPoll(); return; }
+    let reload = false; let fill = false;
+    for (const n of names) {
+      let st = null; try { st = await window.maru.mcpConnectState(n); } catch (e) { st = null; }
+      if (!mcpConn[n]) continue;
+      if (!st || !st.ok) mcpConn[n] = { phase: 'fail' };
+      else if (st.unsupported) { delete mcpConn[n]; fill = true; } // 이 판에는 mcp login 이 없다: 기존 /mcp 채우기로
+      else if (st.done) { delete mcpConn[n]; reload = true; }
+      else if (st.failed || st.none) mcpConn[n] = { phase: 'fail' };
+      else mcpConn[n] = { phase: st.needPaste ? 'paste' : 'running', hasUrl: !!st.hasUrl };
+    }
+    renderMcp();
+    if (fill) { mcpNote = T('mcp.conn.noLogin'); renderMcp(); $('mcp-fill').click(); }
+    else if (reload) loadMcp();
+  }
+  async function mcpPaste(name, input) {
+    const v = input.value.trim(); if (!v) return;
+    let r = null; try { r = await window.maru.mcpConnectPaste(name, v); } catch (e) { r = null; }
+    if (r && r.ok) { input.value = ''; mcpConn[name] = { phase: 'running' }; } else mcpRowNote[name] = T('mcp.conn.pasteBad');
     renderMcp();
   }
   function renderMcp() {
@@ -601,14 +662,37 @@
     if (!mcpData.servers.length) { box.append(el('div', 'empty', T('mcp.empty'))); return; }
     for (const s of mcpData.servers) { // 글은 모두 textContent 로만(이름·호스트는 바깥에서 온 값)
       const row = el('div', 'srow mcp-row'); row.setAttribute('role', 'listitem');
+      const disp = Lib.mcpDisplay(s.name);
       const left = el('div', 'sl');
-      left.append(el('div', 'sn', s.name));
+      const nm = el('div', 'sn', disp.label);
+      if (disp.claudeAi) nm.append(el('span', 'mcp-tag', 'claude.ai'));
+      left.append(nm);
       const kind = ['stdio', 'http', 'sse'].includes(s.kind) ? s.kind : 'stdio';
       left.append(el('div', 'sd', T('mcp.kind.' + kind) + (s.target ? ' · ' + s.target : '')));
-      const right = el('div', 'sr');
       const st = ['connected', 'auth', 'failed', 'pending', 'off'].includes(s.status) ? s.status : 'unknown';
+      const cn = mcpConn[s.name]; const ck = Lib.mcpConnectKind(s);
+      const right = el('div', 'sr');
       right.append(el('span', 'pill mcp-' + st, T('mcp.status.' + st)));
-      row.append(left, right); box.append(row);
+      if (cn && cn.phase === 'running') {
+        const w = el('span', 'mcp-wait'); const sp = el('span', 'spin'); sp.setAttribute('aria-hidden', 'true');
+        const cb = el('button', 'btn ghost mcp-small', T('common.cancel')); cb.type = 'button';
+        cb.addEventListener('click', () => { try { window.maru.mcpConnectCancel(s.name); } catch (e) { /* 무시 */ } delete mcpConn[s.name]; renderMcp(); });
+        w.append(sp, el('span', '', T('mcp.conn.continue')), cb); right.append(w);
+      } else if (ck) {
+        const b = el('button', 'btn primary mcp-small', T(cn && cn.phase === 'fail' ? 'mcp.conn.retry' : 'mcp.conn.btn')); b.type = 'button'; b.dataset.k = 'mcp-connect';
+        b.addEventListener('click', () => mcpConnectClick(s)); right.append(b);
+      } else if (st === 'failed' && kind === 'stdio') left.append(el('div', 'sd', T('mcp.stdioFail')));
+      row.append(mcpIcon(s, disp), left, right);
+      const extra = [];
+      if (cn && cn.phase === 'paste') {
+        const f = el('div', 'mcp-paste'); const inp = el('input'); inp.type = 'text'; inp.placeholder = T('mcp.conn.pastePh'); inp.setAttribute('aria-label', T('mcp.conn.pasteAria')); inp.autocomplete = 'off'; inp.spellcheck = false;
+        const ok = el('button', 'btn primary mcp-small', T('mcp.conn.pasteGo')); ok.type = 'button';
+        ok.addEventListener('click', () => mcpPaste(s.name, inp)); inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') mcpPaste(s.name, inp); });
+        f.append(el('div', 'sd', T('mcp.conn.pasteNote')), inp, ok); extra.push(f);
+      }
+      if (cn && cn.phase === 'fail') extra.push(el('div', 'sd mcp-err', T('mcp.conn.fail')));
+      if (mcpRowNote[s.name]) extra.push(el('div', 'sd', mcpRowNote[s.name]));
+      if (extra.length) { const wrap = el('div', 'mcp-item'); row.classList.add('mcp-in'); wrap.append(row, ...extra); box.append(wrap); } else box.append(row);
     }
   }
   $('mcp-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-mcp')); if (m) m.close(); });

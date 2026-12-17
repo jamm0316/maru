@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
   childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
-  readMcpList, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
+  readMcpList, mcpEnvFor, mcpKnownName, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
 const { APP_DIR, S, ROOT, MANAGED, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, wss, wsOf, wsOrder, INDEX_URL } = ST;
@@ -117,17 +117,30 @@ async function checkAuth() {
 // @MX:REASON 그 파일에는 토큰·환경 변수·헤더가 들어 있다. 출력에서도 명령 이름과 주소의 호스트만 남기고 나머지는 L.parseMcpList 가 버린다
 // 읽기 전용이다(추가·삭제·끄기는 앱이 하지 않는다). 겹쳐 부르면 진행 중인 한 번을 나눠 쓴다.
 // -> { ok: true, servers: [{ name, kind: 'stdio' | 'http' | 'sse', target, status }] } | { ok: false, reason: 'no-claude' | 'fail' }
-let mcpReading = null;
-function readMcpList() {
-  if (mcpReading) return mcpReading;
-  mcpReading = (async () => {
+// 칸마다 따로 겹침을 막는다(space 를 주지 않으면 지금 칸). 개인은 앱이 물려받은 환경, 회사는 그 회사 CLAUDE_CONFIG_DIR(개인 자격 증명 변수는 뺀다)
+const mcpReading = new Map();
+const mcpKnown = new Map(); // 칸 -> 마지막으로 읽은 서버 이름(연결 단추가 목록에 없는 이름을 받지 않게)
+const mcpKnownName = (space, name) => { const s = mcpKnown.get(space || 'me'); return !!(s && s.has(name)); };
+function mcpEnvFor(space) {
+  if (!space || space === 'me') return childEnv(true);
+  const e = require('./spaces').envForSpace(space);
+  return e && e.ok ? require('./spaces').companyAuthEnv(e.env) : null;
+}
+function readMcpList(spaceArg) {
+  const space = spaceArg || require('./spaces').curSpace() || 'me';
+  if (mcpReading.has(space)) return mcpReading.get(space);
+  const p = (async () => {
     const bin = await resolveClaude();
     if (!bin) return { ok: false, reason: 'no-claude' };
-    const r = await exec(bin, ['mcp', 'list'], { timeout: 45000, maxBuffer: 256 * 1024, cwd: os.homedir(), env: childEnv(true) });
+    const env = mcpEnvFor(space);
+    if (!env) return { ok: false, reason: 'space' };
+    const r = await exec(bin, ['mcp', 'list'], { timeout: 45000, maxBuffer: 256 * 1024, cwd: os.homedir(), env });
     const servers = L.parseMcpList(r.stdout);
-    return r.code !== 0 && !servers.length ? { ok: false, reason: 'fail' } : { ok: true, servers };
-  })().catch(() => ({ ok: false, reason: 'fail' })).finally(() => { mcpReading = null; });
-  return mcpReading;
+    if (servers.length) mcpKnown.set(space, new Set(servers.map((x) => x.name)));
+    return r.code !== 0 && !servers.length ? { ok: false, reason: 'fail' } : { ok: true, servers, space };
+  })().catch(() => ({ ok: false, reason: 'fail' })).finally(() => { mcpReading.delete(space); });
+  mcpReading.set(space, p);
+  return p;
 }
 ipcMain.handle('mcp:list', (e) => (fromMain(e) ? readMcpList() : { ok: false, reason: 'invalid' }));
 
