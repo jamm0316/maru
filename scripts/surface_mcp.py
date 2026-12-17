@@ -97,7 +97,7 @@ INSTRUCTIONS = (
     "Give it the full task and what to report. A lead session hands project work to a child session (maru open / maru tell) as before. "
     "Do not wait for it with sleep or polling, and do not do the same work yourself.\n"
     "- Show progress as a checklist of work units, the way a person would plan the job, not as tool calls. "
-    "Before your first tool call on any job with two or more parts, surface_put a steps part with every unit you plan, "
+    "Before your first tool call in a turn, surface_put a steps part with every unit you plan (one item is fine for a single lookup; tool calls are held until it is on screen), "
     "each named in a few words of the user's language for what it achieves (for example: write the script, run A on 149 items, compare and report). "
     "Never name a tool, a command or a file path as an item, and do not add an item per tool call. "
     "Put the unit you start in state run and the rest in wait; patch each item to ok or fail as it ends, and if the plan changes, surface_put the whole steps part again with the same surface id (patch cannot add an item). "

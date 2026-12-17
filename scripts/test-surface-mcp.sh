@@ -235,8 +235,9 @@ rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge "$NA/$NS".gate "$NA/$NS.surf.jsonl"
 gout=$(npre Bash p1)
 case "$gout" in '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Maru plan-first check'*) ok "계획 먼저: 턴의 첫 실제 도구를 한 번 막는다" ;; *) bad "계획 먼저 첫 호출 [$gout]" ;; esac
 if [ -e "$NA/$NS.act.jsonl" ]; then bad "막은 호출이 활동 기록에 남음"; else ok "계획 먼저: 막은 호출은 활동 기록에 남기지 않음"; fi
-chk "계획 먼저: 같은 턴 다시 부르면 통과" "$(npre Bash p1)" ""
-chk "계획 먼저: 같은 턴 다음 도구도 통과" "$(npre Read p2)" ""
+case "$(npre Bash p1)" in *'"permissionDecision":"deny"'*) ok "계획 먼저: 계획 없이 다시 부르면 또 막는다" ;; *) bad "계획 먼저 두 번째" ;; esac
+chk "계획 먼저: 한 턴 상한(2번)을 넘기면 통과" "$(npre Bash p1)" ""
+chk "계획 먼저: 통과한 뒤 다음 도구도 통과" "$(npre Read p2)" ""
 rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate; printf '{"v":1,"op":"put","s":"bg-1","at":%s}\n' "$((NOWS * 1000 + 50))" > "$NA/$NS.surf.jsonl"
 chk "계획 먼저: 이번 턴 서피스가 있으면 막지 않음" "$(npre Bash q1)" ""
 rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate "$NA/$NS.surf.jsonl"

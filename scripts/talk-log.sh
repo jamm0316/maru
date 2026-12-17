@@ -762,12 +762,14 @@ def real_tool(t):
     # 작업으로 세는 도구: 서피스·ToolSearch·TodoWrite·AskUserQuestion·Task* 는 뺀다
     return isinstance(t, str) and not t.startswith("mcp__maru__surface_") and t not in NUDGE_SKIP and not t.startswith("Task")
 
-GATE_TEXT = ("Maru plan-first check: this call was held once so the user sees the plan before any work starts. "
-             "If this job has two or more parts, call surface_put now with a steps part (work units in the user's language, the first one run, the rest wait), then make this same call again. "
-             "If it is one quick lookup, make this same call again now. Do not mention this check to the user.")
+GATE_TEXT = ("Maru plan-first check: the user must see your plan before any tool work. "
+             "Call surface_put now with a steps part listing the work units in the user's language (one item is fine for a single lookup; the first one run, the rest wait), "
+             "then make this same call again. Tool calls stay held until the plan is on screen. Do not mention this check to the user.")
+GATE_MAX = 2   # 한 턴에 막는 횟수 상한: 서피스 서버가 고장 나도 턴이 멈추지 않게
 
 def gate():
-    # 계획 먼저(live-surface.md R30): 이번 턴의 첫 실제 도구 호출(pre)인데 이번 턴 서피스가 없으면 그 호출을 한 번 막고 계획부터 그리게 한다. 턴마다 한 번만(<세션>.gate 표지).
+    # 계획 먼저(live-surface.md R30): 이번 턴에 서피스가 없는데 실제 도구를 부르면 막고 계획부터 그리게 한다. 턴마다 GATE_MAX 번까지(<세션>.gate 표지: "<user at> <막은 수>").
+    # 「한 번에 끝나는 조회면 다시 불러라」 같은 빠져나갈 길은 두지 않는다(2026-12-17: 모델이 그 길로 계획 없이 도구 4번을 돌렸다).
     if kind != "pre" or trunc or o.get("agent_id") or not surface_session() or not real_tool(tool):
         return ""
     ua = turn_user_at()
@@ -775,23 +777,27 @@ def gate():
         return ""   # user 줄이 마지막이 아니면(앞 턴의 답이 이미 적혔다: 끝남 알림 같은 사용자 말 없는 턴) 막지 않는다
     mk = os.path.join(dirpath, sid + ".gate")
     key = repr(ua)
+    held = 0
     try:
-        if open(mk, "r").read(64).strip() == key:
-            return ""   # 이 턴에는 이미 한 번 막았다
+        mv = open(mk, "r").read(64).split()
+        if len(mv) == 2 and mv[0] == key and mv[1].isdigit():
+            held = int(mv[1])
     except OSError:
         pass
+    if held >= GATE_MAX:
+        return ""   # 이 턴에는 상한만큼 막았다
     for ln in tail_lines(path):
         try:
             e = json.loads(ln)
         except Exception:
             continue
         if isinstance(e, dict) and e.get("k") == "pre" and not e.get("ag") and isinstance(e.get("at"), (int, float)) and e["at"] >= ua and real_tool(e.get("tool")):
-            return ""   # 첫 호출이 아니다
+            return ""   # 이미 통과한 호출이 있다(상한을 넘겨 통과했다)
     if turn_has_surface(ua):
         return ""
     mfd = os.open(mk, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
-        os.write(mfd, key.encode())
+        os.write(mfd, ("%s %d" % (key, held + 1)).encode())
     finally:
         os.close(mfd)
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": GATE_TEXT}}, separators=(",", ":"))
