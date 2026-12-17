@@ -89,7 +89,8 @@ t('평점 질문은 늘 닫는다: 세션 환경에 공식 끄기 설정, 그래
   for (const sv of [undefined, { CLAUDE_CONFIG_DIR: '/tmp/x', MARU_SPACE: 'company/acme' }]) assert.strictEqual(L.ptyEnv({ host: { PATH: '/bin' }, ws: null, spaceVars: sv }).CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY, '1');
   const src = srcText('main.js');
   const blk = src.slice(src.indexOf('function menuPickBlock'), src.indexOf('async function menuSettle'));
-  assert.ok(blk.indexOf("if (survey === true) return '';") > blk.indexOf('cx.hooked !== true') && blk.indexOf("if (survey === true) return '';") < blk.indexOf("return 'busy'"), '평점은 busy·waiting 앞에서 통과, 훅 검사 뒤');
+  assert.ok(blk.indexOf("if (survey === true) return '';") > blk.indexOf("return 'waiting'") && blk.indexOf("if (survey === true) return '';") < blk.indexOf("return 'busy'"), '평점은 waiting 은 막고 busy 앞에서 통과');
+  assert.ok(src.includes("if (pb.ok && pb.why === 'same') { try { TUI.write(w, '\\x7f', 'rate', term)"), '질문이 먼저 닫혀 남은 숫자는 지운다');
   const b = src.indexOf("ipcMain.handle('read:survey-pick'"); const survey = src.slice(b, src.indexOf('\n});\n', b));
   assert.ok(!survey.includes('menuSettle(') && (survey.match(/menuPickBlock\(w, term, true\)/g) || []).length === 2, '평점 길은 가라앉기를 기다리지 않는다');
   const r = srcText('renderer/renderer-core.js');

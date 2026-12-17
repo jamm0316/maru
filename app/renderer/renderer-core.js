@@ -1123,19 +1123,19 @@
   }
   // 평점 질문(How is Claude doing this session?)을 앱이 0(Dismiss)으로 닫는다. 같은 질문(sig)에 3번까지 해 보고, 모두 실패하면 거짓을 돌려 카드를 보인다
   // 세션 환경의 CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1 로 보통은 뜨지 않는다. 이 길은 그 설정 전에 켠 세션·설정이 듣지 않을 때의 대비다
-  let readSurveyAutoSig = ''; let readSurveyAutoN = 0; let readSurveyAutoBusy = false;
+  let readSurveyAutoSig = ''; let readSurveyAutoN = 0; let readSurveyAutoBusy = false; let readSurveyAutoAt = 0;
   function readSurveyAuto(m) {
     const z = Array.isArray(m.opts) ? m.opts.find((o) => o && o.key === '0') : null;
     if (!z) return false;
     const id = readCurId; if (!id || id !== activeId) return true;
     const sig = id + '\u0001' + m.sig;
     if (sig !== readSurveyAutoSig) { readSurveyAutoSig = sig; readSurveyAutoN = 0; }
-    if (readSurveyAutoBusy) return true;
+    if (readSurveyAutoBusy || Date.now() - readSurveyAutoAt < 1200) return true; // main 의 500ms 간격 거절(rate)과 겹치지 않게 띄운다
     if (readSurveyAutoN >= 3) return false;
-    readSurveyAutoN++; readSurveyAutoBusy = true;
+    readSurveyAutoBusy = true;
     Promise.resolve().then(() => window.maru.readSurveyPick(id, '0', m.sig)).catch(() => null).then((res) => {
-      readSurveyAutoBusy = false;
-      if (res && res.ok === true) { readSurveyAutoN = 0; readSurveyAutoSig = ''; }
+      readSurveyAutoBusy = false; readSurveyAutoAt = Date.now();
+      if (res && res.ok === true) { readSurveyAutoN = 0; readSurveyAutoSig = ''; } else if (!(res && res.reason === 'rate')) readSurveyAutoN++; // 간격 거절은 시도로 세지 않는다
     });
     return true;
   }
