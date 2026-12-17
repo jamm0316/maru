@@ -273,7 +273,7 @@ function qlInline(html, att) {
 // 미리보기 칸을 대화 칸 옆에 둘지 덮을지: 대화 칸이 360px 아래로 줄면 덮는다
 const PREV_W_DEF = 480; const PREV_W_MIN = 360; const PREV_READ_MIN = 360;
 function prevOver(readW, prevW) { return !(Number.isFinite(readW) && Number.isFinite(prevW)) || readW - prevW - 12 < PREV_READ_MIN; }
-// ---- 미리보기 칸의 폭·확대·짚기(app-shell R18 (8)~(10)) ----
+// ---- 미리보기 칸의 폭·확대·짚기(file-preview R1~R3) ----
 // 끌어서 바꾼 칸 폭: 360px 아래로는 줄지 않고, 무대 폭에서 양옆 여백(32px)을 뺀 것보다 넓어지지 않는다. 값이 이상하면 null
 const PREV_W_KEY = 'maru.prevw.v1';
 function prevWClamp(w, stageW) {
@@ -303,7 +303,7 @@ function prevPinText(raw) {
 // 짚은 곳을 세션에 넘길 인용 글(순수). pin: { name, dir, page, x, y, line, row, col, text, view }. x·y 는 0~1(쪽이나 그림 안의 자리).
 // lb 는 화면 문구(i18n)를 넣은 표: head, file, where, page, line, row, col, pos, view, text. 글은 파일에서 읽은 것이므로 인용 정리는 readReplyQuote 가 한다
 // @MX:ANCHOR [prev-pin-quote] 짚은 곳을 세션에 넘길 인용 글
-// @MX:SPEC docs/specs/app-shell.md
+// @MX:SPEC docs/specs/file-preview.md
 function prevPinQuote(pin, lb) {
   const p = pin && typeof pin === 'object' ? pin : {}; const L = lb && typeof lb === 'object' ? lb : {};
   const f = (k, v) => String(L[k] || '').replace('{n}', () => String(v)); // 함수로 넣는다: 파일 글의 $& 같은 문자가 치환 규칙으로 읽히지 않게

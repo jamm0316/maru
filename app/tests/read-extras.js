@@ -1187,7 +1187,7 @@ t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 
   for (const k of ['files.title', 'files.gone', 'files.out', 'prev.open', 'prev.reveal', 'prev.close', 'prev.list', 'prev.gone', 'prev.cut', 'prev.fail', 'prev.card.secret', 'prev.reloaded']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
   assert.ok(/\.files\.jsonl/.test(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'talk-log.sh'), 'utf8')), '훅이 기록을 쓴다');
 });
-t('미리보기 칸 폭·확대(app-shell R18 (8)·(9)): 폭은 360px~무대-32px, 저장값은 정수만, 배율은 50%~300% 단계로', () => {
+t('미리보기 칸 폭·확대(file-preview R1·R2): 폭은 360px~무대-32px, 저장값은 정수만, 배율은 50%~300% 단계로', () => {
   assert.strictEqual(L.prevWClamp(200, 1400), 360); assert.strictEqual(L.prevWClamp(700.4, 1400), 700); assert.strictEqual(L.prevWClamp(5000, 1400), 1368);
   assert.strictEqual(L.prevWClamp(500, 300), 360, '무대가 좁아도 최소 폭'); assert.strictEqual(L.prevWClamp(NaN, 1400), null); assert.strictEqual(L.prevWClamp(800, undefined), 800);
   assert.strictEqual(L.prevWLoad('640'), 640); assert.strictEqual(L.prevWLoad('12'), null); assert.strictEqual(L.prevWLoad('6.5'), null); assert.strictEqual(L.prevWLoad(null), null); assert.strictEqual(L.prevWLoad('9999'), null);
@@ -1195,7 +1195,7 @@ t('미리보기 칸 폭·확대(app-shell R18 (8)·(9)): 폭은 360px~무대-32p
   assert.strictEqual(L.prevZoomStep(2.2, -1), 2, '단계 사이 값은 가까운 아래 단계로'); assert.strictEqual(L.prevZoomStep(1.7, 0), 1); assert.strictEqual(L.prevZoomStep(NaN, 1), 1.1);
   assert.strictEqual(L.prevZoomLabel(1.25), '125%'); assert.strictEqual(L.prevZoomLabel(0.67), '67%');
 });
-t('짚기 인용(app-shell R18 (10)): 파일·위치·그 자리 글을 한 덩이로, 글은 한 줄로 자르고 치환 문자를 그대로 둔다', () => {
+t('짚기 인용(file-preview R3): 파일·위치·그 자리 글을 한 덩이로, 글은 한 줄로 자르고 치환 문자를 그대로 둔다', () => {
   const I = require('../i18n.js'); const lb = {}; for (const k of ['head', 'file', 'where', 'page', 'line', 'row', 'col', 'pos', 'view', 'text']) lb[k] = I.t('ko', 'prev.pin.q.' + k);
   const q = L.prevPinQuote({ name: '이력서.pdf', dir: '…/job/a/', page: 2, x: 0.421, y: 0.18, text: '  요약\n 3년  경력 ' }, lb);
   assert.strictEqual(q, '[파일 보기 창에서 짚은 곳]\n파일: …/job/a/이력서.pdf\n위치: 2쪽, 왼쪽에서 42% · 위에서 18%\n그 자리 글: 「요약 3년 경력」');

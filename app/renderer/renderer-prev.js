@@ -1,6 +1,6 @@
 'use strict';
 // @MX:NOTE 렌더러 파일 미리보기 칸의 폭 끌기·크게 보기·확대·짚기(renderer-side.js 다음에 실린다)
-// @MX:SPEC docs/specs/app-shell.md
+// @MX:SPEC docs/specs/file-preview.md
   // PDF 틀(pdf-frame.js)이 보내는 메시지: 그 틀에서 온 것만 받는다
   window.addEventListener('message', (e) => {
     const pp = prevPdf; if (!pp || !pp.frame.contentWindow || e.source !== pp.frame.contentWindow) return;
@@ -14,7 +14,7 @@
       window.maru.filesPdfAsset(m.kind, m.name).then((d) => { if (prevPdf === pp && pp.frame.contentWindow) pp.frame.contentWindow.postMessage({ t: 'pdf-asset', id: m.id, data: d instanceof Uint8Array ? d : null }, '*'); }).catch(() => { /* 프레임이 시간 초과로 넘어간다 */ });
     }
   });
-  // ---- 칸 폭 끌기·크게 보기·확대·짚기(app-shell R18 (8)~(10)) ----
+  // ---- 칸 폭 끌기·크게 보기·확대·짚기(file-preview R1~R3) ----
   let prevWUser = null; let prevWRead = false; // 끌어서 정한 폭(px). null 이면 기본 폭. 저장값은 처음 펼 때 colsStore 일 때만 읽는다(시험 화면은 읽지도 쓰지도 않는다)
   let prevZoom = 1; let prevKind = ''; let prevPinOn = false; let prevPins = []; let prevBubPin = null;
   const prevToolsEl = $('prev-tools'); const prevGrip = $('prev-grip'); const prevPinHint = $('prev-pin-hint');
@@ -197,7 +197,7 @@
     }
   }
   // @MX:ANCHOR [ui-prev-pin] 짚은 곳을 답글 인용과 함께 보내기 길로 보낸다
-  // @MX:SPEC docs/specs/app-shell.md
+  // @MX:SPEC docs/specs/file-preview.md
   // @MX:WARN pty 에 직접 쓰지 않는다. 입력창 인용 줄(readReplyPick)과 보통 보내기(readSendNow)만 쓴다
   // @MX:REASON 보내기 규칙(readCanSend*)·작업 중 대기열·명령 막기를 그대로 거쳐야 한다
   async function prevPinSend() {
