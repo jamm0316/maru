@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-17
+
+### Fixed
+- 1.9.4 closed with a main-process error right after it started. 1.9.5 fixes it and includes all 1.9.4 changes. 1.9.4 is withdrawn.
+
 ## [1.9.4] - 2026-12-17
 
 ### Changed
@@ -478,7 +483,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.4...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.5...HEAD
+[1.9.5]: https://github.com/jamm0316/maru/compare/v1.9.4...v1.9.5
 [1.9.4]: https://github.com/jamm0316/maru/compare/v1.9.3...v1.9.4
 [1.9.3]: https://github.com/jamm0316/maru/compare/v1.9.2...v1.9.3
 [1.9.2]: https://github.com/jamm0316/maru/compare/v1.9.1...v1.9.2
