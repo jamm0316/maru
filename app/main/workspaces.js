@@ -15,7 +15,7 @@ Object.assign(module.exports, {
   createWindow, dropPromptFile
 });
 const ST = require('./state');
-const { APP_DIR, S, found, ROOT, MANAGED, SMOKE, TEST_UI, FAKE_HIER, FAKE_RC, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, stateFile, sessCache, askViewOf, askLeftOf, askedViewOf, SUBS_TTL_MS, proj, findProject, fakeSquads, FAKE_SQ_UI, DEV_W, DEV_H } = ST;
+const { APP_DIR, S, found, ROOT, MANAGED, SMOKE, TEST_UI, FAKE_HIER, FAKE_RC, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, stateFile, sessCache, askViewOf, askLeftOf, askedViewOf, SUBS_TTL_MS, fakeSquads, FAKE_SQ_UI, DEV_W, DEV_H } = ST;
 const ASK = require('./ask');
 const SPACES = require('./spaces');
 const SYS = require('./system');
@@ -667,22 +667,20 @@ const curLang = () => (S.profile ? S.profile.lang : L.defaultLang(app.getLocale(
 // @MX:ANCHOR [ui-main-tr] main 쪽 문구 함수
 // @MX:SPEC docs/specs/ui-theme.md
 const tr = (k, p) => I18N.t(curLang(), k, p);
-// ⌘1~9: 왼쪽 패널 순서(작업 공간들, 이어서 보이는 프로젝트 줄). 렌더러의 번호 힌트와 같은 L.numberTargets 를 쓴다.
+// ⌘1~9: 지금 칸의 띠에 보이는 작업 공간 순서만 센다(12-17: 넘치는 번호가 프로젝트로 넘어가던 이동은 뺐다). 렌더러의 번호 힌트와 같은 L.numberTargets 를 쓴다.
 const wsCollapsed = () => (S.projUi && Array.isArray(S.projUi.wsCollapsed) ? S.projUi.wsCollapsed : []); // 접어 둔 부모의 고정 id
 const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder(L.spaceRailList([...wss.values()].filter((w) => w.done !== true), SPACES.curSpace())), wsCollapsed(), S.activeId); // ⌘숫자는 지금 칸의 띠 순서만 센다 // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
-const gotoTargets = () => L.numberTargets(visibleWsIds(), L.visibleProjectKeys(proj.view.open, proj.view.collapsed));
+const gotoTargets = () => L.numberTargets(visibleWsIds(), []);
 function gotoLabel(n, t) {
   if (!t) return tr('menu.gotoNone', { n });
-  if (t.kind === 'workspace') { const w = wsOf(t.id); return w ? tr('menu.gotoWs', { n }) + ' · ' + w.title : tr('menu.gotoNone', { n }); }
-  const s = findProject(t.id);
-  if (!s) return tr('menu.gotoNone', { n });
-  return tr('menu.gotoProj', { n }) + ' · ' + s.title;
+  const w = t.kind === 'workspace' ? wsOf(t.id) : null;
+  return w ? tr('menu.gotoWs', { n }) + ' · ' + w.title : tr('menu.gotoNone', { n });
 }
 function gotoNumber(n) {
   const t = gotoTargets()[n - 1];
   if (!t) return;
-  if (t.kind === 'workspace') { if (!wsOf(t.id)) return; activate(t.id); sendToRenderer('ui:goto', 'workspace', t.id); } // 렌더러는 열려 있던 프로젝트 상세를 닫는다
-  else if (findProject(t.id)) sendToRenderer('ui:goto', 'project', t.id); // 모달이 열려 있으면 렌더러가 무시한다
+  if (t.kind !== 'workspace' || !wsOf(t.id)) return;
+  activate(t.id); sendToRenderer('ui:goto', 'workspace', t.id); // 렌더러는 열려 있던 프로젝트 상세를 닫는다
 }
 const subMenuTarget = () => KIDS.subParent(S.activeId) || wsOrder().find((w) => KIDS.subParent(w.id)) || null;
 let menuSig = null; let menuBuilt = false;

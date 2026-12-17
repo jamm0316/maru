@@ -481,8 +481,8 @@ body.mod .kbd{display:inline-block}
 .proj-row:hover:has(.proj-done) .proj .pr,.proj-row:has(:focus-visible):has(.proj-done) .proj .pr{visibility:hidden}
 .proj-done:hover{border-color:var(--mute);color:var(--ink);background:var(--box2)}
 .proj-done:focus-visible{outline:none;border-color:var(--mute);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 30%,transparent)}
-body.mod .proj-row .proj-done,.proj-row:has(.dragging) .proj-done{opacity:0;pointer-events:none}
-body.mod .proj-row:hover:has(.proj-done) .proj .pr,.proj-row:has(.dragging):has(.proj-done) .proj .pr{visibility:visible}
+.proj-row:has(.dragging) .proj-done{opacity:0;pointer-events:none}
+.proj-row:has(.dragging):has(.proj-done) .proj .pr{visibility:visible}
 .proj.on{background:var(--sel);border-color:var(--line2)}
 .proj .pt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .proj .pt{flex:1}
@@ -1848,6 +1848,10 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail.open .ws-main .rn{display:block;flex:1 1 auto;min-width:0;font-size:13px;color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail.open .ws.unread .ws-main .rn{font-weight:600}
 .rail.open .ws-main:hover>.kbd,.rail.open .ws-main:focus-visible>.kbd{display:block;flex:none;font-size:11px;color:var(--mute);border:0;padding:0}
+/* ⌘ 를 누르고 있는 동안 띠의 작업 공간마다 ⌘숫자를 보인다(12-17). 펼친 띠: 줄 오른쪽 끝의 작은 표(보고 표지는 그동안 비켜 둔다). 접힌 띠: 얼굴 오른쪽 위 모서리. 새 색 변수 없음 */
+body.mod .rail.open .ws-main>.kbd{display:block;flex:none;font-size:11px;line-height:16px;color:var(--soft);border:1px solid var(--line2);border-radius:5px;padding:0 5px;background:var(--box2)}
+body.mod .rail.open .ws:has(.ws-main>.kbd) .ws-badge{visibility:hidden}
+body.mod .rail:not(.open) .ws-main>.kbd{display:block;position:absolute;top:0;right:-2px;z-index:2;font-size:10px;line-height:14px;color:var(--soft);border:1px solid var(--line2);border-radius:5px;padding:0 3px;background:var(--box2);pointer-events:none}
 .rail.open .ws-badge{left:auto;right:6px;bottom:auto;top:50%;transform:translateY(-50%)}
 .rail.open>.rail-btn{align-self:flex-start;margin-left:12px}
 .rail.open .growth{align-items:stretch;padding:0 6px}

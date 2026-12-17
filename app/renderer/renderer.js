@@ -879,14 +879,9 @@
   }
 
   // ---- ⌘숫자(main 메뉴 accelerator 가 번호를 대상으로 바꿔 보낸다) ----
-  // 작업 공간은 main 이 이미 전환했고 여기서는 열려 있던 프로젝트 상세만 닫는다. 프로젝트는 지금 목록에 있는 키만 열고, 모달(설정·온보딩 등)이 열려 있으면 무시한다.
-  window.maru.onGoto((kind, id) => {
-    if (kind === 'workspace') { if (!modalOpen()) closeDetail(true); return; }
-    if (kind !== 'project' || modalOpen()) return;
-    if (!projView.open.some((g) => g.items.some((it) => it.key === id))) return;
-    closeMenu(false); closeUpdate(false);
-    if (detailOpen && detailMode === 'project' && detailKey === id) return; // 이미 열려 있으면 그대로
-    openDetail(id);
+  // 작업 공간만 온다(12-17: 프로젝트 줄로 넘어가던 번호는 뺐다). main 이 이미 전환했고 여기서는 열려 있던 프로젝트 상세만 닫는다. 모달(설정·온보딩 등)이 열려 있으면 그대로 둔다.
+  window.maru.onGoto((kind) => {
+    if (kind === 'workspace' && !modalOpen()) closeDetail(true);
   });
 
   // ---- ⌘⇧↑/↓: 왼쪽 패널의 위·아래 대상으로(작업 공간 끝에서 아래는 첫 프로젝트로, 첫 프로젝트에서 위는 마지막 작업 공간으로). 맨 처음·맨 끝에서는 멈춘다 ----

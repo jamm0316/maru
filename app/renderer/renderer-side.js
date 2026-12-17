@@ -406,7 +406,6 @@
     headSync();
     renderRc();
     if (repOpenId) repRefresh();
-    if (projHintWs !== wsList.length) renderProjects(projView); // 작업 공간 수가 바뀌면 프로젝트 줄의 번호도 바뀐다
   }
   // ---- 하위 세션 보고 팝오버(읽기 전용): 읽음 표시도, 터미널에 쓰는 것도 하지 않는다. 내용은 textContent 로만 ----
   let repOpenId = null; let repAnchor = null; let repCount = -1;
@@ -1293,14 +1292,14 @@
   let projView = { open: [], done: [], doneCount: 0, unsorted: [], collapsed: [] };
   let doneOpen = false; // "완료" 목록 펼침은 저장하지 않는다(카테고리 접힘은 main 이 data/project-ui.json 에 저장)
   let unsortedOpen = false; // "분류 안 된 작업" 펼침도 저장하지 않는다
-  let dragState = null; let pendingPv = null; let projHintWs = -1; let projNoteTimer = null;
+  let dragState = null; let pendingPv = null; let projNoteTimer = null;
   const DRAG_TYPE = 'application/x-maru-reorder'; // 파일 drop('Files')과 섞이지 않게 자체 타입만 쓴다
   const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   function projTitle(it) { return it.kind === 'unclassified' ? it.tag : it.title; } // 분류 안 된 줄의 이름은 태그
-  // ⌘숫자 힌트: main 메뉴와 같은 Lib.numberTargets 로 센다(작업 공간 먼저, 이어서 접히지 않은 진행 중 프로젝트 줄). 'kind:id' -> 번호
+  // ⌘숫자 힌트: main 메뉴와 같은 Lib.numberTargets 로 센다(지금 칸 띠의 작업 공간만. 프로젝트 줄은 번호를 받지 않는다). 'kind:id' -> 번호
   function numberMap() {
     const m = new Map();
-    Lib.numberTargets(Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId), Lib.visibleProjectKeys(projView.open, projView.collapsed)).forEach((t, i) => m.set(t.kind + ':' + t.id, i + 1));
+    Lib.numberTargets(Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId), []).forEach((t, i) => m.set(t.kind + ':' + t.id, i + 1));
     return m;
   }
   function kbdHint(n) { const k = el('span', 'kbd', '⌘' + n); k.setAttribute('aria-hidden', 'true'); return k; }
@@ -1308,20 +1307,19 @@
     const n = $('proj-note'); n.textContent = msg;
     clearTimeout(projNoteTimer); projNoteTimer = setTimeout(() => { n.textContent = ''; }, ms || 4000);
   }
-  function projRow(it, num, canDrag, showTag) {
+  function projRow(it, canDrag, showTag) {
     const b = el('button', 'proj' + (it.key === detailKey ? ' on' : '')); b.type = 'button'; b.dataset.key = it.key; b.dataset.tag = it.tag;
     const name = projTitle(it);
     let cnt;
     if (it.status === 'done') cnt = el('span', 'cnt', showTag ? it.tag + (it.doneAt ? ' · ' + it.doneAt.slice(5) : '') : (it.doneAt || '')); // showTag: 카테고리와 끝낸 날(월-일)을 작게 붙인다(완료는 지금 카테고리별로 묶어 그리므로 끝낸 날만 쓴다)
     else if (it.needsCheck) cnt = el('span', 'cnt check', T('proj.check'));
     else cnt = el('span', 'cnt', T('proj.todos', { n: it.openTodos }));
-    const pr = el('span', 'pr'); pr.append(cnt); if (num) pr.append(kbdHint(num));
+    const pr = el('span', 'pr'); pr.append(cnt);
     if (canDrag && it.kind === 'project') { const gr = el('span', 'grip', '⋮⋮'); gr.setAttribute('aria-hidden', 'true'); b.append(gr); } // 끌 수 있다는 표시(마우스를 올리면 보인다)
     b.append(el('span', 'pt', name), pr);
     b.title = canDrag && it.kind === 'project' ? name + '\n' + T('proj.row.tip') : showTag && it.doneAt ? name + '\n' + it.tag + ' · ' + it.doneAt : name;
     if (it.key === detailKey) b.setAttribute('aria-current', 'true');
     b.setAttribute('aria-label', T('proj.row.aria', { title: name, state: showTag ? it.tag + ' · ' + (it.doneAt || '') : cnt.textContent }));
-    if (num) b.setAttribute('aria-keyshortcuts', 'Meta+' + num);
     if (canDrag && it.kind === 'project') { b.draggable = true; b.dataset.drag = 'proj'; } // 분류 안 된 작업 줄은 끌 수 없다
     b.addEventListener('click', () => openDetail(it.key));
     if (!(canDrag && it.kind === 'project')) return b;
@@ -1383,13 +1381,13 @@
     if (!res || !res.ok) projNote(projErr(res));
     await poll();
   }
-  function fillGroups(box, groups, sec, nums) {
+  function fillGroups(box, groups, sec) {
     const closedSet = new Set(Array.isArray(projView.collapsed) ? projView.collapsed : []);
     for (const g of groups) {
       const closed = closedSet.has(g.tag);
       const grp = el('div', 'proj-group'); grp.dataset.tag = g.tag;
       grp.append(catHead(g, sec, closed));
-      if (!closed) for (const it of g.items) grp.append(projRow(it, sec === 'open' ? nums.get('project:' + it.key) : 0, sec === 'open'));
+      if (!closed) for (const it of g.items) grp.append(projRow(it, sec === 'open'));
       box.append(grp);
     }
   }
@@ -1397,19 +1395,17 @@
     if (dragState) { pendingPv = pv; return; } // 끄는 동안 DOM 을 바꾸면 dragend 가 오지 않을 수 있다. 끝난 뒤 그린다
     pendingPv = null;
     projView = pv && Array.isArray(pv.open) && Array.isArray(pv.done) ? { unsorted: [], ...pv } : { open: [], done: [], doneCount: 0, unsorted: [], collapsed: [] };
-    projHintWs = wsList.length;
     const card = $('proj-card'); const f = document.activeElement;
     const refocus = f && card.contains(f) ? (f.dataset.cat ? 'c:' + f.dataset.sec + ':' + f.dataset.cat : f.dataset.key ? 'k:' + f.dataset.key : f.id === 'proj-done-toggle' ? 't' : f.id === 'proj-unsorted-toggle' ? 'u' : null) : null;
-    const nums = numberMap();
     const box = $('projects'); box.replaceChildren();
     if (!projView.open.length) box.append(el('div', 'empty', T('proj.empty')));
-    fillGroups(box, projView.open, 'open', nums);
+    fillGroups(box, projView.open, 'open');
     const un = Array.isArray(projView.unsorted) ? projView.unsorted : [];
     const ut = $('proj-unsorted-toggle'); ut.hidden = un.length === 0; ut.textContent = T('proj.unsorted.toggle', { n: un.length });
     ut.setAttribute('aria-label', T('proj.unsorted.toggle', { n: un.length }) + ' — ' + T('proj.unsorted.aria'));
     ut.setAttribute('aria-expanded', String(unsortedOpen && un.length > 0));
     const ub = $('projects-unsorted'); ub.replaceChildren(); ub.hidden = !unsortedOpen || un.length === 0;
-    if (!ub.hidden) for (const it of un) ub.append(projRow(it, 0, false)); // 번호·끌기 없음
+    if (!ub.hidden) for (const it of un) ub.append(projRow(it, false)); // 번호·끌기 없음
     const n = projView.doneCount | 0;
     const tg = $('proj-done-toggle'); tg.hidden = n === 0; tg.textContent = T('proj.done.toggle', { n });
     tg.setAttribute('aria-label', T('proj.done.toggle', { n }) + ' — ' + T('proj.done.aria'));
@@ -1421,7 +1417,7 @@
         const grp = el('div', 'proj-group done'); grp.dataset.tag = g.tag;
         const h = el('div', 'proj-cat static'); h.append(el('span', 'ct', g.tag), el('span', 'cn', '(' + g.items.length + ')'));
         grp.append(h);
-        for (const it of [...g.items].sort(byDone)) grp.append(projRow(it, 0, false, false));
+        for (const it of [...g.items].sort(byDone)) grp.append(projRow(it, false, false));
         done.append(grp);
       }
     }
