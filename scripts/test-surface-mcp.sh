@@ -38,6 +38,12 @@ chk "첫 줄은 hello" "$(head -1 "$F" | cut -c1-24)" '{"v":1,"op":"hello","pid'
 chk "둘째 줄은 put" "$(sed -n 2p "$F" | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],o["s"],o["at"]>0)')" "put main True"
 chk "셋째 줄은 patch" "$(sed -n 3p "$F" | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],len(o["patches"]))')" "patch 2"
 perm=$(stat -c %a "$F" 2>/dev/null || stat -f %Lp "$F"); chk "모드 600" "$perm" 600
+# R29: 같은 프로세스가 받은 put 에 맞춰 patch id 를 본다. 항목 id 만 쓰면 '부품id.항목id' 로 고쳐 쓰고, 맞는 것이 없으면 거부한다
+bare='{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"build","set":{"state":"ok"}}]}}}'
+nope='{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"plan.nope","set":{"state":"ok"}}]}}}'
+out=$(printf '%s\n%s\n%s\n' "$put" "$bare" "$nope" | run)
+case "$out" in *'"id":6'*'"text":"ok"'*'"id":7'*'no item plan.nope'*'"isError":true'*) ok "R29 항목 id 만 쓴 patch 는 고쳐 받고, 없는 항목은 거부" ;; *) bad "R29 patch id 맞추기: $out" ;; esac
+chk "R29 고친 patch id" "$(tail -1 "$F" | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],o["patches"][0]["id"])')" "patch plan.build"
 
 before=$(wc -c < "$F")
 badcall() { printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | run; }

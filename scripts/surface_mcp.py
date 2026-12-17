@@ -81,7 +81,7 @@ PUT_DESC = (
 )
 PATCH_DESC = (
     "Change parts made with surface_put, several at once; each patch is {id, set}. "
-    "id is a part id or 'partid.itemid'. steps item: state/note/label/task; steps: title; note: text; "
+    "id is a part id or 'partid.itemid' (for example steps.find, not find). steps item: state/note/label/task; steps: title; note: text; "
     "stat: value/note/trend/label; kv: value/label; bar: value/max/label; card: title/desc/tag; warn: text/cond; "
     "check item: state/label/why; range item: label/low/high/icon; strip item: head/value/small/icon. "
     "table and chart cannot be patched: put the whole part again. One call per moment."
@@ -573,12 +573,46 @@ def append_op(op):
     return None
 
 
+# 이 프로세스가 받은 마지막 put 의 모양(서피스 id -> [(부품 id, 항목 id 목록)]). patch id 를 맞춰 보는 데만 쓴다(live-surface R29)
+SHAPES = {}
+
+
+def put_shape(parts):
+    return [(p.get("id"), [i.get("id") for i in p.get("items") or [] if isinstance(i, dict)]) for p in parts if isinstance(p, dict)]
+
+
+def resolve_patch_ids(s, patches):
+    """patch id 를 마지막 put 과 맞춘다. 항목 id 만 쓴 것은 '부품id.항목id' 로 고친다. 모르는 서피스면 그대로 둔다. -> (고친 patches, 오류 글|None)"""
+    shape = SHAPES.get(s)
+    if shape is None:
+        return patches, None
+    pids = [p for p, _ in shape]
+    out = []
+    for x in patches:
+        ids = x["id"].split(".")
+        if len(ids) == 2:
+            if not any(p == ids[0] and ids[1] in items for p, items in shape):
+                return None, "no item %s in surface %s; part ids: %s" % (x["id"], s, ", ".join(pids))
+        elif ids[0] not in pids:
+            hits = [p for p, items in shape if ids[0] in items]
+            if len(hits) != 1:
+                return None, "no part %s in surface %s; use 'partid.itemid' (part ids: %s)" % (ids[0], s, ", ".join(pids))
+            x = dict(x, id=hits[0] + "." + ids[0])
+        out.append(x)
+    return out, None
+
+
 def call_tool(name, args):
     if name not in ("surface_put", "surface_patch"):
         return "unknown tool", True
     err = check_args(name, args)
     if err:
         return err, True
+    if name == "surface_patch":
+        fixed, err = resolve_patch_ids(args["s"], args["patches"])
+        if err:
+            return err, True
+        args = dict(args, patches=fixed)
     op = {"v": 1, "op": "put" if name == "surface_put" else "patch", "s": args["s"], "at": now_ms()}
     if name == "surface_put":
         if "title" in args:
@@ -589,6 +623,9 @@ def call_tool(name, args):
     err = append_op(op)
     if err:
         return err, True
+    if name == "surface_put":
+        old = [(p, items) for p, items in SHAPES.get(args["s"], []) if p not in [q for q, _ in put_shape(args["parts"])]]
+        SHAPES[args["s"]] = old + put_shape(args["parts"])  # 앱처럼 같은 id 의 부품만 바꾸고 나머지는 둔다
     return "ok", False
 
 
