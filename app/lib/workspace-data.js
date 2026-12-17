@@ -1586,10 +1586,10 @@ function spaceOfSid(list, sid, hookOf) {
   }
   return 'me';
 }
-// 띠에 보일 작업 공간: 지금 칸의 것만. 로그인 전용 작업 공간(loginFor)은 어느 칸에서도 보인다
+// 띠에 보일 작업 공간: 지금 칸의 것만
 function spaceRailList(list, space) {
   const cur = validSpace(space) ? space : 'me';
-  return (Array.isArray(list) ? list : []).filter((w) => w && (spaceOfWs(w) === cur || (typeof w.loginFor === 'string' && w.loginFor !== '')));
+  return (Array.isArray(list) ? list : []).filter((w) => w && spaceOfWs(w) === cur);
 }
 // 숨은 칸의 표지: { <칸>: 'wait' | 'unread' | '' } (지금 칸은 ''). 답 대기가 안 읽음보다 앞선다(기존 띠 표지 규칙)
 function spaceBadges(list, current, spaces) {
@@ -1629,6 +1629,40 @@ function spaceRegisterCheck(name, spaces, slugIn) {
   if (cs.some((c) => c.slug === slug || String(c.name).trim().toLowerCase() === n.toLowerCase())) return { ok: false, slug, reason: 'exists' };
   if (cs.length >= COMPANY_MAX) return { ok: false, slug, reason: 'full' };
   return { ok: true, slug, reason: '' };
+}
+// ⌘⌥←/→ 칸 옮기기: 개인, 그 뒤 active 회사들 순서. 끝에서 더 가면 그대로(null)
+function spaceStep(spaces, cur, dir) {
+  const order = ['me', ...(spaces && Array.isArray(spaces.companies) ? spaces.companies : []).filter((c) => c.state === 'active').map((c) => 'company/' + c.slug)];
+  const i = order.indexOf(cur); const j = (i < 0 ? 0 : i) + (dir > 0 ? 1 : -1);
+  return j >= 0 && j < order.length && order[j] !== cur ? order[j] : null;
+}
+// 회사 로그인(`claude auth login`) 출력 읽기: 터미널을 보이지 않으므로 앱이 출력에서 로그인 주소·코드 입력 요청·성공을 찾는다.
+// 주소는 claude.ai·claude.com·anthropic.com(과 그 하위 도메인) https 만 받는다(다른 주소는 열지 않는다)
+const AUTH_URL_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com'];
+function authLoginUrlOk(u) {
+  if (typeof u !== 'string' || u.length > 4000 || /[\s\x00-\x1f\x7f]/.test(u)) return false;
+  let x; try { x = new URL(u); } catch { return false; }
+  if (x.protocol !== 'https:' || x.username || x.password || x.port) return false;
+  return AUTH_URL_HOSTS.some((h) => x.hostname === h || x.hostname.endsWith('.' + h));
+}
+function authLoginParse(raw) {
+  const t = String(typeof raw === 'string' ? raw : '').replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b[@-_]/g, '').replace(/\r/g, '');
+  let url = '';
+  for (const m of t.matchAll(/https:\/\/[^\s"'<>`]+/g)) { const u = m[0].replace(/[).,;]+$/, ''); if (authLoginUrlOk(u)) url = u; }
+  return { url, needCode: /paste\s+(the\s+)?code/i.test(t), success: /login\s+successful|logged\s+in\s+(as|to)|signed\s+in\s+to/i.test(t) };
+}
+// 로그인 코드 붙여 넣기 검사: 한 줄, 1~512자, 제어 문자 없음
+function authCodeOk(c) { return typeof c === 'string' && c.trim().length >= 1 && c.trim().length <= 512 && !/[\x00-\x1f\x7f]/.test(c.trim()); }
+// 회사 이름 바꾸기 검사(폴더·slug·기억 소속 company/<slug> 는 그대로, 보이는 이름만) -> { ok, name, reason }. reason: empty | no-company | exists | same
+function spaceRenameCheck(name, spaces, slug) {
+  const cs = spaces && Array.isArray(spaces.companies) ? spaces.companies : [];
+  const c = cs.find((x) => x.slug === slug);
+  if (!c) return { ok: false, name: '', reason: 'no-company' };
+  const n = typeof name === 'string' ? cleanSpaceName(name, '') : '';
+  if (!n) return { ok: false, name: '', reason: 'empty' };
+  if (n === c.name) return { ok: false, name: n, reason: 'same' };
+  if (cs.some((x) => x.slug !== slug && String(x.name).trim().toLowerCase() === n.toLowerCase())) return { ok: false, name: n, reason: 'exists' };
+  return { ok: true, name: n, reason: '' };
 }
 // 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
@@ -1672,7 +1706,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck,
+  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;

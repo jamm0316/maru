@@ -2305,3 +2305,5 @@ body>.uw-src{display:none}
 .fm-ic{flex:none;width:32px;height:32px;border-radius:8px;background:var(--box2);display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .fm-t h3{margin:0 0 6px;font-size:15px;font-weight:600}
 .fm-t p{margin:0 0 12px;font-size:13px;line-height:1.6;color:var(--soft)}
+.sp-code{display:flex;flex-direction:column;gap:6px}
+.sp-code[hidden]{display:none}

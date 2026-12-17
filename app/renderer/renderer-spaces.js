@@ -84,7 +84,7 @@
   }
   // 칸을 바꾼다: 그 칸의 작업 공간 하나를 활성으로(없으면 회사 칸은 총괄 작업 공간을 만든다)
   async function spEnter(space) {
-    const mine = () => spAllWs().filter((w) => Lib.spaceOfWs(w) === space && !w.loginFor);
+    const mine = () => spAllWs().filter((w) => Lib.spaceOfWs(w) === space);
     let list = mine();
     if (!list.length && space !== 'me') { try { await window.maru.spacesEnsureLead(space); } catch (x) { /* 무시 */ } await syncWs(); list = mine(); }
     const want = list.find((w) => w.id === spLastActive[space]) || list.find((w) => !w.parentId) || list[0];
@@ -98,12 +98,13 @@
     await spEnter(space);
     spSwitching = Date.now(); renderWs(); spRenderAll();
   }
+  window.maru.onSpaceStep((d) => { if (!spData || modalOpen()) return; const nx = Lib.spaceStep(spData.spaces, spCur, d); if (nx) spGo(nx); });
   function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); }
   // syncWs 뒤에 부른다: 활성 작업 공간이 다른 칸이면(⌘숫자·알림으로 옮김) 칸을 따라간다
   function spSync() {
     if (!spData) return;
     const a = wsList.find((w) => w.id === activeId);
-    if (a && !a.loginFor) {
+    if (a) {
       const k = Lib.spaceOfWs(a);
       if (k === spCur) spLastActive[k] = a.id;
       else if (Date.now() - spSwitching > 2500) { spCur = k; window.maru.spacesSetLast(k).catch(() => {}); renderWs(); }
@@ -129,6 +130,7 @@
     m.append(item(T('sp.menu.add'), 'menuitem', () => spRegOpen()));
     const shown = spShown();
     if (shown) m.append(item(T('sp.menu.lists', { name: shown.name }), 'menuitem', () => { if (typeof window.openSpaceListsSettings === 'function') window.openSpaceListsSettings(); else openSettings(); }));
+    if (shown) m.append(item(T('sp.menu.rename', { name: shown.name }), 'menuitem', () => spRenameOpen(shown.slug)));
     const pend = spCompanies().filter((c) => c.state === 'pending');
     if (pend.length) { m.append(sep()); for (const c of pend) m.append(item(T('sp.menu.resume', { name: c.name }), 'menuitem', () => spLoginBegin(c.slug, c.name, false))); }
     m.hidden = false; spMenuEl = anchor; anchor.setAttribute('aria-expanded', 'true');
@@ -140,9 +142,41 @@
   // ---- 회사 등록 창 ①②③ ----
   const spStepList = (n) => { const ol = $('spr-steps'); ol.replaceChildren(); ['sp.step1', 'sp.step2', 'sp.step3'].forEach((k, i) => { const li = el('li', i + 1 === n ? 'current' : i + 1 < n ? 'done' : '', (i + 1) + ' ' + T(k)); ol.append(li); }); };
   function spRegBtns(list) { const b = $('spr-btns'); b.replaceChildren(); for (const x of list) { const e = el('button', 'btn' + (x.primary ? ' primary' : x.ghost ? ' ghost' : ''), x.label); e.type = 'button'; e.id = x.id; e.addEventListener('click', x.fn); b.append(e); } }
+  // 이름 바꾸기: 같은 창(#dlg-spaces)을 단계 없이 쓴다. 폴더·기억은 그대로라고 알린다
+  let spRenBusy = false;
+  function spRenameOpen(slug) {
+    if (modalOpen()) return;
+    spMenuClose();
+    const c = spCompanies().find((x) => x.slug === slug); if (!c) return;
+    $('spr-title').textContent = T('sp.ren.title'); $('spr-steps').replaceChildren(); $('spr-steps').hidden = true;
+    $('spr-err').textContent = ''; $('spr-hint').textContent = '';
+    const body = $('spr-body'); body.replaceChildren();
+    const f1 = el('label', 'field'); f1.append(el('span', 'lbl', T('sp.reg.name')));
+    const inp = el('input', 'co-in'); inp.id = 'spr-name'; inp.type = 'text'; inp.maxLength = 40; inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = c.name;
+    f1.append(inp); body.append(f1);
+    body.append(el('div', 'hint', T('sp.ren.hint')));
+    const go = async () => {
+      if (spRenBusy) return;
+      const chk = Lib.spaceRenameCheck(inp.value, spData && spData.spaces, slug);
+      if (!chk.ok) { if (chk.reason === 'same') { closeModal($('dlg-spaces')); return; } $('spr-err').textContent = T('sp.err.' + (chk.reason === 'no-company' ? 'fail' : chk.reason)); return; }
+      spRenBusy = true; $('spr-ok').disabled = true;
+      let r = null; try { r = await window.maru.spacesRename(slug, chk.name); } catch (x) { r = null; }
+      spRenBusy = false;
+      if (!r || !r.ok) { $('spr-ok').disabled = false; $('spr-err').textContent = T('sp.err.' + (r && r.reason === 'exists' ? 'exists' : 'renfail')); return; }
+      closeModal($('dlg-spaces'));
+      await spRefresh(); spSwKey = ''; await syncWs(); spRenderAll();
+    };
+    inp.addEventListener('input', () => { $('spr-err').textContent = ''; });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } });
+    spRegBtns([{ id: 'spr-cancel', label: T('common.cancel'), ghost: true, fn: () => closeModal($('dlg-spaces')) }, { id: 'spr-ok', label: T('sp.ren.ok'), primary: true, fn: go }]);
+    openModal($('dlg-spaces'), inp, {});
+    inp.select();
+  }
+  const spDlgReg = () => { $('spr-title').textContent = T('sp.reg.title'); $('spr-steps').hidden = false; }; // 이름 바꾸기가 바꾼 제목·단계를 등록 창 모양으로 되돌린다
   function spRegOpen(prefill) {
     if (modalOpen()) return;
     spMenuClose();
+    spDlgReg();
     spStepList(1); $('spr-err').textContent = ''; $('spr-hint').textContent = '';
     const body = $('spr-body'); body.replaceChildren();
     const f1 = el('label', 'field'); f1.append(el('span', 'lbl', T('sp.reg.name')));
@@ -178,28 +212,45 @@
     closeModal($('dlg-spaces'));
     spLoginBegin(chk.slug, name, false);
   }
-  // ② 로그인: 로그인 전용 작업 공간을 열고, 터미널에서 /login 을 마치면 auth status 로 확인해 ③ 으로 넘어간다(자동 재시도 없음)
+  // ② 로그인: 앱이 뒤에서 그 회사 폴더로 `claude auth login` 을 돌리고 브라우저를 연다(터미널을 보이지 않는다, app/CLAUDE.md 제품 전제).
+  // 3초마다 진행(주소·코드 요청)과 auth status 를 본다. 코드를 붙여 넣으라고 하면 카드에 입력칸을 연다. 10분·실패면 ③ 실패(자동 재시도 없음)
   async function spLoginBegin(slug, name, relogin) {
     if (spLogin) return;
     let r = null; try { r = await window.maru.spacesLoginStart(slug); } catch (x) { r = null; }
-    if (!r || !r.ok) { spRegDone(false, slug, name); return; }
-    spLogin = { slug, name, timer: null, at: Date.now(), sawWs: false, relogin: relogin === true, busy: false };
-    await syncWs();
+    if (!r || !r.ok) { if (relogin) { spChecks[slug] = false; spRenderAll(); } else spRegDone(false, slug, name); return; }
+    spLogin = { slug, name, timer: null, at: Date.now(), relogin: relogin === true, busy: false, url: '' };
     $('space-login').hidden = false; $('spl-t').textContent = T('sp.login.busy');
+    $('spl-code').hidden = true; $('spl-code-ok').hidden = true; $('spl-open').hidden = true; $('spl-err').textContent = ''; $('spl-code-in').value = '';
     $('spl-cancel').textContent = relogin ? T('common.cancel') : T('sp.login.cancel');
     spLogin.timer = setInterval(spLoginTick, 3000);
     spRenderAll();
   }
   async function spLoginTick() {
     const L0 = spLogin; if (!L0 || L0.busy) return;
-    const here = wsList.some((w) => w.loginFor === L0.slug);
-    if (here) L0.sawWs = true;
-    if (L0.sawWs && !here) { spLoginEnd(false); return; } // 로그인 작업 공간을 닫았다
     if (Date.now() - L0.at > 10 * 60 * 1000) { spLoginEnd(false); return; }
     L0.busy = true;
+    let st = null; try { st = await window.maru.spacesLoginState(L0.slug); } catch (x) { st = null; }
     let r = null; try { r = await window.maru.spacesCheckLogin(L0.slug); } catch (x) { r = null; }
     L0.busy = false;
-    if (spLogin === L0 && r && r.ok && r.loggedIn === true) spLoginEnd(true);
+    if (spLogin !== L0) return;
+    if (r && r.ok && r.loggedIn === true) { spLoginEnd(true); return; }
+    if (st && st.ok) {
+      if (st.failed || (!st.running && st.url === undefined)) { spLoginEnd(false); return; } // 로그인 명령이 실패로 끝났거나 사라졌다
+      if (!st.running) { L0.doneTicks = (L0.doneTicks || 0) + 1; if (L0.doneTicks >= 3) { spLoginEnd(false); return; } } // 명령은 끝났는데 몇 번 봐도 로그인이 안 됐다
+      $('spl-open').hidden = !st.url;
+      const need = st.needCode === true;
+      if (need && $('spl-code').hidden) { $('spl-code').hidden = false; $('spl-code-ok').hidden = false; $('spl-code-in').focus(); }
+      else if (!need && !$('spl-code').hidden && !$('spl-code-in').value) { $('spl-code').hidden = true; $('spl-code-ok').hidden = true; }
+    }
+  }
+  async function spLoginCode() {
+    const L0 = spLogin; if (!L0) return;
+    const v = $('spl-code-in').value.trim();
+    if (!Lib.authCodeOk(v)) { $('spl-err').textContent = T('sp.login.codeBad'); return; }
+    let r = null; try { r = await window.maru.spacesLoginCode(L0.slug, v); } catch (x) { r = null; }
+    if (!r || !r.ok) { $('spl-err').textContent = T('sp.login.codeBad'); return; }
+    $('spl-code-in').value = ''; $('spl-err').textContent = ''; $('spl-code').hidden = true; $('spl-code-ok').hidden = true;
+    $('spl-t').textContent = T('sp.login.checking');
   }
   async function spLoginEnd(ok) {
     const L0 = spLogin; if (!L0) return;
@@ -220,7 +271,7 @@
   // ③ 성공·실패
   function spRegDone(ok, slug, name) {
     if (modalOpen()) return;
-    spStepList(3); $('spr-err').textContent = '';
+    spDlgReg(); spStepList(3); $('spr-err').textContent = '';
     const body = $('spr-body'); body.replaceChildren();
     const row = el('div', 'sp-res ' + (ok ? 'ok' : 'bad'));
     const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); mark.setAttribute('width', '22'); mark.setAttribute('height', '22'); mark.setAttribute('viewBox', '0 0 24 24'); mark.setAttribute('fill', 'none'); mark.setAttribute('stroke', 'currentColor'); mark.setAttribute('stroke-width', '2.4'); mark.setAttribute('stroke-linecap', 'round'); mark.setAttribute('stroke-linejoin', 'round'); mark.setAttribute('aria-hidden', 'true');
@@ -274,6 +325,10 @@
     });
     document.addEventListener('mousedown', (e) => { if (!$('space-menu').hidden && !$('space-menu').contains(e.target) && !(e.target.closest && e.target.closest('.space-btn'))) { $('space-menu').hidden = true; if (spMenuEl) spMenuEl.setAttribute('aria-expanded', 'false'); spMenuEl = null; } });
     $('spl-cancel').addEventListener('click', spLoginCancel);
+    $('spl-open').addEventListener('click', () => { if (spLogin) window.maru.spacesLoginOpen(spLogin.slug).catch(() => {}); });
+    $('spl-code-ok').addEventListener('click', spLoginCode);
+    $('spl-code-in').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); spLoginCode(); } });
+    $('spl-code-in').addEventListener('input', () => { $('spl-err').textContent = ''; });
     $('space-exp-btn').addEventListener('click', () => { const s = spCur.slice(8); if (s) spLoginBegin(s, spNameOf(spCur), true); });
     $('sm-skip').addEventListener('click', () => spMeetAnswer(false));
     $('sm-yes').addEventListener('click', () => spMeetAnswer(true));
@@ -284,6 +339,8 @@
     spCheckAll(); setInterval(spCheckAll, 60000);
     if (spDev === 'spacesmenu') setTimeout(() => { const b = $('space-sw').querySelector('[data-sp="co"]'); if (b) spMenuOpen(b); }, 700);
     if (spDev === 'spacesreg') setTimeout(() => spRegOpen('Posicube'), 500);
+    if (spDev === 'spaceslogin') setTimeout(() => { spLoginBegin('posicube', 'Posicube', false); setTimeout(spLoginTick, 300); }, 500);
+    if (spDev === 'spacesrename') setTimeout(() => spRenameOpen('posicube'), 500);
   }
 
 // 달력 위젯(renderer-side.js)에서 부른다. 회사 칸에 정한 목록이 없으면 안내와 「목록 정하기」 바로 가기를 붙이고 true.
