@@ -735,8 +735,8 @@
   readSelBtn.append(surfSvgIcon(READ_ACT_ICON_D.reply, 'read-act-ic'), el('span', 'read-sel-reply-t', T('read.sel.reply')));
   readSelBtn.setAttribute('aria-label', T('read.sel.reply.aria'));
   document.body.append(readSelBtn);
-  let readSelText = ''; let readSelTimer = null;
-  function readSelHide() { readSelBtn.hidden = true; readSelText = ''; }
+  let readSelText = ''; let readSelTimer = null; let readSelWs = null;
+  function readSelHide() { readSelBtn.hidden = true; readSelText = ''; readSelWs = null; }
   function readSelRoot(node) { // 고른 글이 든 말풍선 글 칸(답변 .read-a, 질문 .read-q-t). 단추·입력 안이면 null
     const e = node && (node.nodeType === 1 ? node : node.parentElement);
     if (!e || !readList.contains(e) || e.closest('button, input, textarea, .read-acts, .read-bar')) return null;
@@ -747,11 +747,14 @@
     const sel = window.getSelection ? window.getSelection() : null;
     if (!sel || sel.isCollapsed || sel.rangeCount === 0 || readEl.hidden || modalOpen() || !readCurId || readCurId !== activeId) { readSelHide(); return; }
     const a = readSelRoot(sel.anchorNode); const f = readSelRoot(sel.focusNode);
-    const text = String(sel.toString() || '').trim();
+    let text = String(sel.toString() || '');
+    const frag = sel.getRangeAt(0).cloneContents(); const junk = frag.querySelectorAll('button, .read-acts, .read-bar');
+    if (junk.length) { for (const j of junk) j.remove(); text = frag.textContent || ''; } // 코드 블록을 가로지르면 「복사」 같은 단추 글이 섞이지 않게 뺀다
+    text = text.trim();
     if (!a || a !== f || text === '') { readSelHide(); return; } // 말풍선 하나 안에서 고른 글만(둘에 걸치면 띄우지 않는다)
     const rects = Array.from(sel.getRangeAt(0).getClientRects()).filter((r) => r.width > 0 && r.height > 0);
     if (!rects.length) { readSelHide(); return; }
-    readSelText = text; readSelBtn.disabled = readSending || readFillBusy;
+    readSelText = text; readSelWs = readCurId; readSelBtn.disabled = readSending || readFillBusy;
     readSelBtn.hidden = false; readSelBtn.style.visibility = 'hidden';
     const b = readBody.getBoundingClientRect(); const w = readSelBtn.offsetWidth; const h = readSelBtn.offsetHeight;
     const pos = Lib.readSelPos(rects[0], rects[rects.length - 1], { top: b.top, bottom: b.bottom, left: b.left, right: b.right }, w, h);
@@ -761,13 +764,16 @@
   function readSelSoon() { if (readSelTimer) clearTimeout(readSelTimer); readSelTimer = setTimeout(readSelCheck, 120); } // 끄는 동안 깜박이지 않게 멈춘 뒤 한 번
   document.addEventListener('selectionchange', readSelSoon);
   readBody.addEventListener('scroll', readSelHide, { passive: true });
+  readList.addEventListener('scroll', readSelHide, { passive: true, capture: true }); // 코드 블록·표의 가로 스크롤
   window.addEventListener('resize', readSelHide);
+  new MutationObserver(() => { if (!readSelBtn.hidden) { if (readEl.hidden) readSelHide(); else readSelSoon(); } }).observe(readEl, { attributes: true, attributeFilter: ['hidden'] }); // 터미널로 바꾸면 숨긴다
+  new MutationObserver(() => { if (!readSelBtn.hidden) readSelSoon(); }).observe(readList, { childList: true }); // 대화를 다시 그리거나 작업 공간을 바꾸면 선택을 다시 본다
   window.addEventListener('blur', readSelHide);
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !readSelBtn.hidden) readSelHide(); });
   readSelBtn.addEventListener('mousedown', (ev) => ev.preventDefault()); // 눌러도 고른 글이 풀리지 않게
   readSelBtn.addEventListener('click', () => {
-    const t = readSelText; readSelHide();
-    if (!t) return;
+    const t = readSelText; const ws = readSelWs; readSelHide();
+    if (!t || ws !== readCurId || readEl.hidden || readSending || readFillBusy) return; // 띄운 뒤 작업 공간이 바뀌었거나 보내는 중이면 넣지 않는다
     try { window.getSelection().removeAllRanges(); } catch (x) { /* 무시 */ }
     readReplyPick(t);
   });
