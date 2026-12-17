@@ -74,6 +74,21 @@ t('연결: 질문 띠 IPC·미리 불러오기·렌더러 파일·문구', () =>
     for (const lg of ['ko', 'en']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
   }
 });
+t('child R21a: 하위 세션의 질문 도구 카드를 마루 화면에 올리고, 답은 그 마루가 활성일 때 그 하위 세션에만 같은 검증 함수로 쓴다(소스 점검)', () => {
+  const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(/if \(w\.ask && !ASK\.askDoneOf\(w\)\.includes\(w\.ask\.id\) && L\.askTimeLeftOk\(w\.ask\.until, now \/ 1000\)\) \{ out\.push\(\{ kind: 'form'[^\n]*ask: L\.askView\(w\.ask\)/.test(kids), 'pid 확인을 마친 살아 있는 요청만 askView 모양으로');
+  assert.ok(/if \(!it \|\| it\.kind === 'form' \|\|/.test(kids), '선택지 띠 답(kidask:answer)으로는 질문 도구 카드에 보내지 않는다');
+  const op = fs.readFileSync(path.join(APP_DIR, 'main', 'open-past.js'), 'utf8');
+  const h = op.slice(op.indexOf("ipcMain.handle('kidask:form-answer'")); const hb = h.slice(0, h.indexOf('\n});'));
+  const order = ['SYS.wsFrom(e, parentId)', "(payload.action !== 'answer' && payload.action !== 'chat')", 'par.id !== S.activeId', 'wsOf(kidId)', 'w.parentId !== par.id', 'return askAnswerFor(w, payload)'].map((x) => hb.indexOf(x));
+  assert.ok(order.every((x) => x >= 0) && order.every((x, i) => i === 0 || x > order[i - 1]), '검증 순서: ' + order.join());
+  const ra = op.slice(op.indexOf("ipcMain.handle('read:ask-answer'")); assert.ok(/if \(w\.id !== S\.activeId\) return \{ ok: false, reason: 'inactive' \};\n  return askAnswerFor\(w, payload\);/.test(ra), '자기 카드는 지금처럼 활성 작업 공간만');
+  const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
+  assert.ok(/kidFormAnswer: \(parentId, kidId, payload\) => ipcRenderer\.invoke\('kidask:form-answer'[^\n]*action: payload\.action === 'chat' \? 'chat' : 'answer'/.test(pre), '답 보내기와 chat 만 넘긴다(터미널 없음)');
+  const rk = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-kids.js'), 'utf8');
+  assert.ok(/if \(it\.kind === 'form'\) \{ let n = kidFormEls\.get\(it\.id\);/.test(rk) && /window\.maru\.kidFormAnswer\(readCurId, it\.ws, \{ askId: a\.id, action, picks: action === 'answer' \? picks : \[\] \}\)/.test(rk) && !/label: /.test(rk.slice(rk.indexOf('const picks = a.questions'), rk.indexOf('kidFormAnswer(readCurId'))), '번호만 보낸다');
+  for (const lg of ['ko', 'en']) for (const k of ['read.kidq.form.foot', 'read.kidq.form.skip', 'read.kidq.form.skip.tip', 'read.kidq.form.skipped']) assert.ok(typeof I.STR[lg][k] === 'string', lg + ' ' + k);
+});
 t('talkXsNote(child R23): 총괄에 세션 간 글로 들어온 보고를 보고 줄 모양으로, 한 덩이가 아니면 null', () => {
   const raw = '<cross-session-message from="s1" from-name="notification-filter-57">\n\nD-28 실패 로그 수정을 커밋했다: 7d483dff8\n- 실패 이벤트 행: …\n</cross-session-message>';
   const n = L.talkXsNote(raw);
