@@ -383,3 +383,23 @@ t('로그인 계정 바꾸기: 확인 창 뒤 그 회사 폴더만 auth logout, 
   assert.ok(/companyAuthEnv\(\{ CLAUDE_CONFIG_DIR: p\.claude/.test(sp));
   assert.ok(pre.includes('spacesLogout:') && /spRelogin\(/.test(rs) && /sp\.menu\.relogin/.test(rs) && /'sp\.same'/.test(rs));
 });
+t('회사 칸 첫 실행 화면 없애기: 첫 실행 완료·테마 기본값·폴더 신뢰를 채우고 있는 값은 그대로', () => {
+  const m = L.companyFirstRunMerge(null, { theme: 'light', trustDirs: ['/Users/x/maru', '/Users/x/work', 'rel', 5] });
+  assert.strictEqual(m.hasCompletedOnboarding, true); assert.strictEqual(m.theme, 'light');
+  assert.deepStrictEqual(Object.keys(m.projects).sort(), ['/Users/x/maru', '/Users/x/work']);
+  assert.strictEqual(m.projects['/Users/x/maru'].hasTrustDialogAccepted, true);
+  const keep = L.companyFirstRunMerge({ theme: 'dark-daltonized', oauthAccount: { a: 1 }, projects: { '/Users/x/maru': { allowedTools: ['x'] } } }, { theme: 'light', trustDirs: ['/Users/x/maru'] });
+  assert.strictEqual(keep.theme, 'dark-daltonized'); assert.deepStrictEqual(keep.oauthAccount, { a: 1 });
+  assert.deepStrictEqual(keep.projects['/Users/x/maru'], { allowedTools: ['x'], hasTrustDialogAccepted: true });
+  assert.strictEqual(L.companyFirstRunMerge(keep, { trustDirs: ['/Users/x/maru'] }), null); // 바꿀 것이 없으면 쓰지 않는다
+  const sp = srcText('main/spaces.js'); const ws = srcText('main/workspaces.js');
+  assert.ok(/SPACES\.ensureCompanyFirstRun\(w\.space, w\.cwd\)/.test(ws) && /ensureCompanyFirstRun\('company\/' \+ slug\)/.test(sp));
+});
+t('⌘숫자 이동은 지금 칸의 세션만 센다(칸 전환 때 메뉴를 다시 맞춘다)', () => {
+  const ws = srcText('main/workspaces.js'); const sp = srcText('main/spaces.js');
+  assert.ok(/const visibleWsIds = \(\) => L\.visibleWsIds\(L\.hierarchyOrder\(L\.spaceRailList\(\[\.\.\.wss\.values\(\)\]\.filter\(\(w\) => w\.done !== true\), SPACES\.curSpace\(\)\)\)/.test(ws));
+  assert.ok(/cur = space;[\s\S]{0,200}syncMenu\(\)/.test(sp));
+  const list = [{ id: 'a', space: 'me' }, { id: 'b', space: 'company/acme' }, { id: 'c' }];
+  assert.deepStrictEqual(L.spaceRailList(list, 'company/acme').map((w) => w.id), ['b']);
+  assert.deepStrictEqual(L.spaceRailList(list, 'me').map((w) => w.id), ['a', 'c']);
+});

@@ -1646,6 +1646,25 @@ function authAccount(text) {
 }
 // 회사 칸이 개인과 같은 계정으로 로그인됐는가: 이메일이 둘 다 있고 같을 때만(조직이 같아도 사람이 다르면 다른 계정)
 function authSameAccount(a, b) { return !!(a && b && a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()); }
+// 회사 칸 첫 실행 화면 없애기: 회사 설정 폴더의 .claude.json 에 첫 실행 완료·테마 기본값·작업 폴더 신뢰를 채운 새 객체를 돌려준다(바꿀 것이 없으면 null).
+// 제품 전제(터미널을 쓰지 않는다): 회사 세션이 글자 스타일 고르기·폴더 신뢰 질문에서 멈추면 사용자가 터미널 화면에서 답해야 한다. 있는 값(사용자가 고른 테마 등)은 건드리지 않는다
+function companyFirstRunMerge(existing, { theme, trustDirs } = {}) {
+  const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  const out = { ...base };
+  let changed = false;
+  if (out.hasCompletedOnboarding !== true) { out.hasCompletedOnboarding = true; changed = true; }
+  if (typeof out.theme !== 'string' || !out.theme) { out.theme = theme === 'light' ? 'light' : 'dark'; changed = true; }
+  const projects = out.projects && typeof out.projects === 'object' && !Array.isArray(out.projects) ? { ...out.projects } : {};
+  for (const d of Array.isArray(trustDirs) ? trustDirs : []) {
+    if (typeof d !== 'string' || !d.startsWith('/') || d.length > 4096) continue;
+    const cur = projects[d] && typeof projects[d] === 'object' && !Array.isArray(projects[d]) ? projects[d] : {};
+    if (cur.hasTrustDialogAccepted === true) continue;
+    projects[d] = { ...cur, hasTrustDialogAccepted: true }; changed = true;
+  }
+  if (!changed) return null;
+  out.projects = projects;
+  return out;
+}
 // 회사 로그인(`claude auth login`) 출력 읽기: 터미널을 보이지 않으므로 앱이 출력에서 로그인 주소·코드 입력 요청·성공을 찾는다.
 // 주소는 claude.ai·claude.com·anthropic.com(과 그 하위 도메인) https 만 받는다(다른 주소는 열지 않는다)
 const AUTH_URL_HOSTS = ['claude.ai', 'claude.com', 'anthropic.com'];
@@ -1716,7 +1735,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, authLoginParse, authLoginUrlOk, authCodeOk,
+  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;

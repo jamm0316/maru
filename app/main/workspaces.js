@@ -81,6 +81,7 @@ function spawnPty(w, cols, rows) {
   const shellBin = process.env.SHELL || '/bin/zsh';
   const sp = SPACES.envForSpace(w.space); // 칸: 회사 칸인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않는다(개인 계정으로 대신 띄우지 않는다)
   if (sp.ok && w.space && w.space !== 'me') SPACES.syncCompanySettings(SPACES.readSpaces()); // 회사 pty 를 띄우기 직전에 그 회사 settings 가 지금 목록 기준인지 맞춘다
+  if (sp.ok && w.space && w.space !== 'me') SPACES.ensureCompanyFirstRun(w.space, w.cwd); // 첫 실행 화면·폴더 신뢰 질문이 회사 세션을 막지 않게
   if (!sp.ok) {
     dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now();
     sendToRenderer('pty:data', w.id, '\r\n[maru] ' + tr('space.error') + ' (' + sp.reason + ')\r\n');
@@ -668,7 +669,7 @@ const curLang = () => (S.profile ? S.profile.lang : L.defaultLang(app.getLocale(
 const tr = (k, p) => I18N.t(curLang(), k, p);
 // ⌘1~9: 왼쪽 패널 순서(작업 공간들, 이어서 보이는 프로젝트 줄). 렌더러의 번호 힌트와 같은 L.numberTargets 를 쓴다.
 const wsCollapsed = () => (S.projUi && Array.isArray(S.projUi.wsCollapsed) ? S.projUi.wsCollapsed : []); // 접어 둔 부모의 고정 id
-const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder([...wss.values()].filter((w) => w.done !== true)), wsCollapsed(), S.activeId); // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
+const visibleWsIds = () => L.visibleWsIds(L.hierarchyOrder(L.spaceRailList([...wss.values()].filter((w) => w.done !== true), SPACES.curSpace())), wsCollapsed(), S.activeId); // ⌘숫자는 지금 칸의 띠 순서만 센다 // 접힌 부모의 하위 세션은 번호에서 뺀다(활성이면 보인다)
 const gotoTargets = () => L.numberTargets(visibleWsIds(), L.visibleProjectKeys(proj.view.open, proj.view.collapsed));
 function gotoLabel(n, t) {
   if (!t) return tr('menu.gotoNone', { n });

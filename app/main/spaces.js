@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 칸(개인 me / 회사 company/<slug>): spaces.json 읽기·쓰기, 회사 등록·취소, 로그인 확인, 세션 환경. 판정은 lib/workspace-data.js
 // @MX:SPEC docs/specs/spaces.md
-const { ipcMain, shell } = require('electron');
+const { ipcMain, shell, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,7 +9,7 @@ const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
   noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
-  syncCompanySettings, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
+  syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
@@ -190,6 +190,22 @@ function syncCompanySettings(sp, opts) {
   }
   return ok;
 }
+// 회사 칸 첫 실행 화면(글자 스타일 고르기·폴더 신뢰 질문)이 회사 세션을 막지 않게, 회사 pty 를 띄우기 직전과 로그인 직후에 .claude.json 을 채운다.
+// 신뢰는 마루 폴더와 그 세션의 작업 폴더만(실제 경로). 바꿀 것이 없으면 쓰지 않는다. 실패해도 세션은 띄운다(첫 화면이 다시 보일 뿐)
+function ensureCompanyFirstRun(space, cwd) {
+  if (TEST_UI || !ROOT || typeof space !== 'string' || space === 'me' || !L.validSpace(space)) return false;
+  try {
+    const p = L.spacePaths({ root: companyRoot(), slug: space.slice(8), maruHomeReal: realOrNull(ROOT) || ROOT });
+    if (!p || !fs.existsSync(p.claude)) return false;
+    const file = path.join(p.claude, '.claude.json');
+    let existing = null;
+    try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e && e.code !== 'ENOENT') return false; } // 읽을 수 없는 파일은 덮어쓰지 않는다
+    const trustDirs = [realOrNull(ROOT), typeof cwd === 'string' ? realOrNull(cwd) : null].filter(Boolean);
+    const merged = L.companyFirstRunMerge(existing, { theme: nativeTheme.shouldUseDarkColors ? 'dark' : 'light', trustDirs });
+    if (!merged) return true;
+    return !!L.writeJsonAtomic(file, merged, 'claude-json');
+  } catch { return false; }
+}
 // 회사 등록(로그인 전): 폴더 만들기 + settings.json + state pending. 로그인은 startCompanyLogin 자리
 function registerCompany({ name, slug }) {
   const sp = readSpaces();
@@ -339,6 +355,7 @@ async function checkCompanyLogin(slug) {
   const a = L.parseAuthStatus(r.stdout);
   if (!a || a.loggedIn !== true) return { ok: true, loggedIn: a ? false : null };
   if (c.state !== 'active') { c.state = 'active'; if (!writeSpaces(sp)) return { ok: false, reason: 'write-failed' }; syncCompanySettings(sp); }
+  ensureCompanyFirstRun('company/' + slug); // 로그인 직후: 첫 세션이 첫 실행 화면에서 멈추지 않게
   const acct = L.authAccount(r.stdout);
   const mine = await personalAccount();
   return { ok: true, loggedIn: true, email: acct ? acct.email : '', org: acct ? acct.org : '', same: L.authSameAccount(acct, mine) };
@@ -379,7 +396,9 @@ function setLastSpace(space) {
   sp.last = space;
   cur = space;
   if (space !== 'me') syncCompanySettings(sp); // 칸 전환
-  return { ok: writeSpaces(sp) };
+  const ok = writeSpaces(sp);
+  try { require('./workspaces').syncMenu(); } catch { /* ⌘숫자 대상은 다음 목록 갱신 때 맞춰진다 */ }
+  return { ok };
 }
 
 // ---- IPC: 렌더러가 보낸 값은 여기서 다시 검사한다 ----
