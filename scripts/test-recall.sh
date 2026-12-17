@@ -150,6 +150,35 @@ check("clean_ctx 는 숨은 줄·코드 블록·주소를 뺌", _rc.clean_ctx("<
 tl = [json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "배포 준비를 마쳤어요"}]}}, separators=(",", ":"), ensure_ascii=False), json.dumps({"type": "user", "message": {"content": "다음"}}, separators=(",", ":"), ensure_ascii=False)]
 check("ctxdelta.last_reply 는 마지막 답 글", ctxdelta.last_reply(tl) == "배포 준비를 마쳤어요")
 
+print("== 식별자는 하나만 겹쳐도 찾음")
+im = os.path.join(T, "mem-ident")
+for i, d in enumerate(fillers): memfile(im, "filler-%d" % i, d)
+memfile(im, "project-ticket", "DEV2-372 채팅 메뉴 설계 문서 작성", "project")
+memfile(im, "project-pr", "PR 175 시작 오류 고침을 병합했다", "project")
+memfile(im, "project-hash", "커밋 a1b2c3d 에서 서명 단계를 바꿨다", "project")
+memfile(im, "project-file", "lead-guard.sh 가 워크트리 읽기를 막았다", "project")
+memfile(im, "project-dev2", "dev2 팀 일반 메모", "project")
+memfile(im, "project-lines", "175줄 정리 메모", "project")
+memfile(im, "project-branch", "OPS-481 재시도 고침", "project")
+w(os.path.join(im, "MEMORY.md"), "# 기억\n")
+i_docs = recall.candidates(im, "", None, {}, "", D)
+def i_files(q): return [x["doc"]["file"] for x in recall.search(i_docs, q, "", None, [], D)]
+_it = recall.ident_terms("PR 175 와 DEV2-372, utf-8, #12, #333333, node.js, sha-256")
+check("ident_terms: 티켓·PR 번호를 알아보고 흔한 모양은 뺌", _it == {"#175", "dev2-372"}, _it)
+check("티켓 키 하나로 찾음", i_files("DEV2-372")[:1] == ["project-ticket.md"], i_files("DEV2-372"))
+check("PR 번호(#175)로 찾음", i_files("#175 어떻게 됐어")[:1] == ["project-pr.md"], i_files("#175 어떻게 됐어"))
+check("커밋 해시로 찾음", i_files("a1b2c3d 커밋")[:1] == ["project-hash.md"], i_files("a1b2c3d 커밋"))
+check("파일 이름으로 찾음", i_files("lead-guard.sh")[:1] == ["project-file.md"], i_files("lead-guard.sh"))
+check("식별자가 아닌 드문 낱말 하나로는 여전히 못 찾음", i_files("포도") == [], i_files("포도"))
+check("PR 번호는 pr 낱말이 없는 맨 숫자 기억과 겹치지 않음", "project-lines.md" not in i_files("#175 어떻게 됐어"), i_files("#175 어떻게 됐어"))
+check("식별자 조각(dev2)만으로는 못 찾음", "project-dev2.md" not in i_files("dev2"), i_files("dev2"))
+_lk = "https://app.notion.com/p/acme/DEV2-372-AI-MCP-439cda6b86ff8169ac61ec205fdf277d?source=copy_link"
+check("노션 링크만 준 질문으로 찾음(마디 안의 티켓 키)", i_files(_lk + " 이거 작업했던 기억 불러와")[:1] == ["project-ticket.md"], i_files(_lk + " 이거 작업했던 기억 불러와"))
+check("질문의 브랜치 이름 안 티켓 키로 찾음", i_files("feature/ops-481-retry 어떻게 됐지")[:1] == ["project-branch.md"], i_files("feature/ops-481-retry 어떻게 됐지"))
+_it2 = recall.ident_terms("PR 175번, #176를, macos-15, release-2026, dec2026, claude.md")
+check("ident_terms: 한글 조사가 붙은 PR 번호는 잡고 판 이름·연도·낱말·흔한 파일은 뺌", _it2 == {"#175", "#176"}, _it2)
+check("기억 색인 낱말은 그대로(질문 쪽만 티켓 키를 더함)", "dev2-372" not in [t for t, _ in recall.tokens(_lk)])
+
 print("== mem-when.py")
 import time as _tm
 wf = os.path.join(cm, "rule-deploy.md"); old_mt = os.stat(wf).st_mtime_ns
