@@ -48,7 +48,7 @@
       return b;
     };
     const me = mk('me', 'home', T('sp.personal'), T('sp.personal.tip'), spCur === 'me', bd.me);
-    me.addEventListener('click', () => spGo('~me'));
+    me.addEventListener('click', () => spGo('me'));
     sw.append(me);
     if (co) {
       const on = spCur === 'company/' + co.slug;
