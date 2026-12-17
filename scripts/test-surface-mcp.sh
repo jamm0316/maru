@@ -229,5 +229,21 @@ NENV=X=1 npost Bash e1 >/dev/null; chk "재촉: MARU_SURFACE 없으면 출력 �
 rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge
 NENV=MARU_SURFACE=1 npost Bash f1 >/dev/null; chk "재촉: 서버가 안 붙은 세션(MARU_SURFACE_MCP 없음)은 출력 없음" "$(NENV=MARU_SURFACE=1 npost Read f2)" ""
 
+echo "== R30 계획 먼저(PreToolUse 훅 talk-log.sh pre)"
+npre() { local tool=$1 id=$2 extra=${3:-}; printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" pre 2>/dev/null; }
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge "$NA/$NS".gate "$NA/$NS.surf.jsonl"
+gout=$(npre Bash p1)
+case "$gout" in '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Maru plan-first check'*) ok "계획 먼저: 턴의 첫 실제 도구를 한 번 막는다" ;; *) bad "계획 먼저 첫 호출 [$gout]" ;; esac
+if [ -e "$NA/$NS.act.jsonl" ]; then bad "막은 호출이 활동 기록에 남음"; else ok "계획 먼저: 막은 호출은 활동 기록에 남기지 않음"; fi
+chk "계획 먼저: 같은 턴 다시 부르면 통과" "$(npre Bash p1)" ""
+chk "계획 먼저: 같은 턴 다음 도구도 통과" "$(npre Read p2)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate; printf '{"v":1,"op":"put","s":"bg-1","at":%s}\n' "$((NOWS * 1000 + 50))" > "$NA/$NS.surf.jsonl"
+chk "계획 먼저: 이번 턴 서피스가 있으면 막지 않음" "$(npre Bash q1)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate "$NA/$NS.surf.jsonl"
+chk "계획 먼저: 서피스 도구는 막지 않음" "$(npre mcp__maru__surface_put q2)" ""
+chk "계획 먼저: ToolSearch 는 막지 않음" "$(npre ToolSearch q3)" ""
+chk "계획 먼저: 하위 에이전트 안 호출은 막지 않음" "$(npre Bash q4 ',"agent_id":"sub1"')" ""
+chk "계획 먼저: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_SURFACE=1 npre Bash q5)" ""
+
 echo "$N 개 중 $([ $FAIL = 0 ] && echo 모두 통과 || echo 실패 있음)"
 exit $FAIL

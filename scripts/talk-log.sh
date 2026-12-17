@@ -44,7 +44,7 @@
 # 중첩 실행 방지: 앱 세션 안에서 Bash 로 돌린 화면 없는 실행(claude -p)은 MARU_APP_SESSION 을 물려받아 그 질문·답이 부모 세션 기록에 섞인다.
 #   그 실행의 훅 환경에는 CLAUDE_CODE_ENTRYPOINT=sdk-cli 가 있으므로, 정확히 이 값이면 아무것도 하지 않는다(다른 값이나 없음은 기록한다. 허용 목록이 아니라 이 한 값만 거른다).
 # 재귀 방지: 회고·정리의 헤드리스 claude -p 는 AGENT_REFLECTING=1 로 돈다. 그 안에서는 아무것도 하지 않는다.
-# 표준출력·표준오류에는 아무것도 쓰지 않는다(UserPromptSubmit 훅의 표준출력은 세션 컨텍스트에 들어간다). 예외 둘: start 의 화면 블록 지시문, post 의 계획 재촉 JSON 한 줄(live-surface.md R28). 항상 exit 0.
+# 표준출력·표준오류에는 아무것도 쓰지 않는다(UserPromptSubmit 훅의 표준출력은 세션 컨텍스트에 들어간다). 예외 셋: start 의 화면 블록 지시문, post 의 계획 재촉 JSON 한 줄(live-surface.md R28), pre 의 계획 먼저 JSON 한 줄(R30). 항상 exit 0.
 # JSON 처리에는 python3 를 쓴다(/usr/bin 의 고장난 셔임을 피해 폴백 디렉터리를 먼저 본다). 없으면 조용히 끝난다.
 role=${1:-}
 id=${MARU_APP_SESSION:-}
@@ -722,24 +722,79 @@ def tail_lines(p, n=524288):
     finally:
         os.close(fd)
 
-def nudge():
-    # 계획 재촉(live-surface.md R28): 이번 턴의 2번째 실제 도구 호출(post)인데 이번 턴 서피스 put·patch 가 없으면, 턴마다 한 번만 additionalContext 를 낸다.
-    # 서피스 서버가 실제로 붙은 세션(MARU_SURFACE 있음, maru-claude.sh 가 준 MARU_SURFACE_MCP=1, MARU_NO_SURFACE_MCP 아님)만. 하위 에이전트 안 호출·서피스·ToolSearch·TodoWrite·Task*·AskUserQuestion 은 세지 않는다.
-    if kind != "post" or trunc or o.get("agent_id"):
-        return ""
-    if not os.environ.get("MARU_SURFACE") or os.environ.get("MARU_SURFACE_MCP") != "1" or os.environ.get("MARU_NO_SURFACE_MCP") == "1":
-        return ""
-    if tool.startswith("mcp__maru__surface_") or tool in NUDGE_SKIP or tool.startswith("TaskCreate") or tool in ("TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop"):
-        return ""
-    ua = None
+def turn_user_at():
+    # 이번 턴의 user 줄 at(초). 없으면 None
     for ln in reversed(tail_lines(os.path.join(dirpath, sid + ".talk.jsonl"))):
         try:
             e = json.loads(ln)
         except Exception:
             continue
         if isinstance(e, dict) and e.get("role") == "user" and isinstance(e.get("at"), (int, float)):
-            ua = float(e["at"])
-            break
+            return float(e["at"])
+    return None
+
+def turn_has_surface(ua):
+    for ln in tail_lines(os.path.join(dirpath, sid + ".surf.jsonl")):
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if isinstance(e, dict) and e.get("op") in ("put", "patch") and isinstance(e.get("at"), (int, float)) and e["at"] >= ua * 1000 - 1000:
+            return True
+    return False
+
+def surface_session():
+    # 서피스 서버가 실제로 붙은 세션(MARU_SURFACE 있음, maru-claude.sh 가 준 MARU_SURFACE_MCP=1, MARU_NO_SURFACE_MCP 아님)
+    return bool(os.environ.get("MARU_SURFACE")) and os.environ.get("MARU_SURFACE_MCP") == "1" and os.environ.get("MARU_NO_SURFACE_MCP") != "1"
+
+def real_tool(t):
+    # 작업으로 세는 도구: 서피스·ToolSearch·TodoWrite·AskUserQuestion·Task* 는 뺀다
+    return isinstance(t, str) and not t.startswith("mcp__maru__surface_") and t not in NUDGE_SKIP and not t.startswith("Task")
+
+GATE_TEXT = ("Maru plan-first check: this call was held once so the user sees the plan before any work starts. "
+             "If this job has two or more parts, call surface_put now with a steps part (work units in the user's language, the first one run, the rest wait), then make this same call again. "
+             "If it is one quick lookup, make this same call again now. Do not mention this check to the user.")
+
+def gate():
+    # 계획 먼저(live-surface.md R30): 이번 턴의 첫 실제 도구 호출(pre)인데 이번 턴 서피스가 없으면 그 호출을 한 번 막고 계획부터 그리게 한다. 턴마다 한 번만(<세션>.gate 표지).
+    if kind != "pre" or trunc or o.get("agent_id") or not surface_session() or not real_tool(tool):
+        return ""
+    ua = turn_user_at()
+    if ua is None:
+        return ""
+    mk = os.path.join(dirpath, sid + ".gate")
+    key = repr(ua)
+    try:
+        if open(mk, "r").read(64).strip() == key:
+            return ""   # 이 턴에는 이미 한 번 막았다
+    except OSError:
+        pass
+    for ln in tail_lines(path):
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if isinstance(e, dict) and e.get("k") == "pre" and not e.get("ag") and isinstance(e.get("at"), (int, float)) and e["at"] >= ua and real_tool(e.get("tool")):
+            return ""   # 첫 호출이 아니다
+    if turn_has_surface(ua):
+        return ""
+    mfd = os.open(mk, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(mfd, key.encode())
+    finally:
+        os.close(mfd)
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": GATE_TEXT}}, separators=(",", ":"))
+
+def nudge():
+    # 계획 재촉(live-surface.md R28): 이번 턴의 2번째 실제 도구 호출(post)인데 이번 턴 서피스 put·patch 가 없으면, 턴마다 한 번만 additionalContext 를 낸다.
+    # 서피스 서버가 실제로 붙은 세션(MARU_SURFACE 있음, maru-claude.sh 가 준 MARU_SURFACE_MCP=1, MARU_NO_SURFACE_MCP 아님)만. 하위 에이전트 안 호출·서피스·ToolSearch·TodoWrite·Task*·AskUserQuestion 은 세지 않는다.
+    if kind != "post" or trunc or o.get("agent_id"):
+        return ""
+    if not surface_session():
+        return ""
+    if tool.startswith("mcp__maru__surface_") or tool in NUDGE_SKIP or tool.startswith("TaskCreate") or tool in ("TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop"):
+        return ""
+    ua = turn_user_at()
     if ua is None:
         return ""
     mk = os.path.join(dirpath, sid + ".nudge")
@@ -761,13 +816,8 @@ def nudge():
             n += 1
     if n < 2:
         return ""
-    for ln in tail_lines(os.path.join(dirpath, sid + ".surf.jsonl")):
-        try:
-            e = json.loads(ln)
-        except Exception:
-            continue
-        if isinstance(e, dict) and e.get("op") in ("put", "patch") and isinstance(e.get("at"), (int, float)) and e["at"] >= ua * 1000 - 1000:
-            return ""   # 이번 턴 서피스가 있다
+    if turn_has_surface(ua):
+        return ""   # 이번 턴 서피스가 있다
     mfd = os.open(mk, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     try:
         os.write(mfd, key.encode())
@@ -775,6 +825,14 @@ def nudge():
         os.close(mfd)
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": NUDGE_TEXT}}, separators=(",", ":"))
 
+try:
+    gate_out = gate()
+except Exception:
+    gate_out = ""
+if gate_out:
+    sys.stdout.write(gate_out + "\n")   # 막은 호출은 활동 기록에 남기지 않는다(뒤따르는 post 가 없다)
+    sys.stdout.flush()
+    sys.exit(0)
 try:
     nudge_out = nudge()
 except Exception:
@@ -810,9 +868,12 @@ try:
 finally:
     os.close(fd)
 EOF_ACT
-  # 표준출력은 계획 재촉 JSON 한 줄(R28)만 그대로 낸다. 그 밖의 출력은 버린다.
+  # 표준출력은 계획 재촉 JSON 한 줄(post, R28)과 계획 먼저 JSON 한 줄(pre, R30)만 그대로 낸다. 그 밖의 출력은 버린다.
   nout=$("$py" -I -S -c "$ACT" "$role" "$dir" 2>/dev/null)
-  case "$nout" in '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"'*'"}}') printf '%s\n' "$nout" ;; esac
+  case "$role:$nout" in
+    'post:{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"'*'"}}') printf '%s\n' "$nout" ;;
+    'pre:{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"'*'"}}') printf '%s\n' "$nout" ;;
+  esac
   exit 0
 fi
 
