@@ -363,13 +363,17 @@ async function checkCompanyLogin(slug) {
 }
 // 개인 계정(비교용). 1분 동안 기억한다
 let meAcct = { at: 0, v: null };
-async function personalAccount() {
-  if (Date.now() - meAcct.at < 60000) return meAcct.v;
+// 개인 계정 상태: { loggedIn: true, acct } | { loggedIn: false } | null(모름: claude 없음·시간 초과·읽을 수 없는 출력). 아는 결과만 60초 둔다
+async function personalStatus() {
+  if (Date.now() - meAcct.at < 60000 && meAcct.v) return meAcct.v;
   const S = sys(); const bin = await S.resolveClaude(); if (!bin) return null;
   const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true) });
-  meAcct = { at: Date.now(), v: L.authAccount(r.stdout) };
+  const a = L.parseAuthStatus(r.stdout);
+  if (!a || typeof a.loggedIn !== 'boolean') return null;
+  meAcct = { at: Date.now(), v: a.loggedIn ? { loggedIn: true, acct: L.authAccount(r.stdout) } : { loggedIn: false } };
   return meAcct.v;
 }
+async function personalAccount() { const s = await personalStatus(); return s && s.loggedIn ? s.acct : null; }
 // 로그인 계정 바꾸기: 확인 창 뒤 그 회사 CLAUDE_CONFIG_DIR 의 로그인만 지운다(`claude auth logout`). 개인 로그인은 다른 폴더라 그대로다.
 // 지운 뒤 auth status 로 정말 풀렸는지 본다. 다시 로그인은 렌더러가 spLoginBegin(..., relogin) 으로 이어 간다
 async function logoutCompany(slug) {
@@ -412,8 +416,9 @@ ipcMain.handle('spaces:cancel', async (e, slug) => (fromMain(e) && typeof slug =
 ipcMain.handle('spaces:my-account', async (e) => {
   if (!fromMain(e)) return { ok: false, reason: 'invalid' };
   if (TEST_UI) return { ok: true, loggedIn: true, email: 'me@example.com' }; // 시험 전용: claude 를 부르지 않는다
-  const a = await personalAccount();
-  return a && a.email ? { ok: true, loggedIn: true, email: a.email } : { ok: true, loggedIn: false };
+  const s = await personalStatus();
+  if (!s) return { ok: false, reason: 'unknown' }; // 모르면 렌더러는 「확인 중」을 둔다
+  return s.loggedIn ? { ok: true, loggedIn: true, email: s.acct && s.acct.email ? s.acct.email : '' } : { ok: true, loggedIn: false };
 });
 ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:lists-get', (e) => (fromMain(e) ? listsView() : null));

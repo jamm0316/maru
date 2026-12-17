@@ -250,7 +250,7 @@ const ko = {
   'ev.reflect.commit': '회고 완료 · 기억 갱신', 'ev.reflect.noChange': '회고 · 변경 없음',
   'ev.reflect.rollback': '회고 되돌림(변경 폐기)', 'ev.reflect.quests': '새 퀘스트 {n}개 도착',
   // 사용자 칩·메뉴
-  'user.acct.checking': '확인 중…', 'user.acct.signedout': '로그인 안 됨', 'user.acct.tip': '{name} · {space} 칸 로그인: {acct}',
+  'user.acct.checking': '확인 중…', 'user.acct.signedout': '로그인 안 됨', 'user.acct.signedin': '로그인됨', 'user.acct.tip': '{name} · {space} 칸 로그인: {acct}',
   'user.chip.aria': '사용자 메뉴', 'user.chip.aria.notice': '사용자 메뉴, 업그레이드 결과 알림 있음', 'menu.upgrade': '업그레이드 확인',
   'menu.aria': '사용자 메뉴', 'menu.settings': '설정', 'menu.language': '언어', 'menu.theme': '화면', 'theme.system': '시스템', 'theme.dark': '블랙', 'theme.light': '화이트','menu.rename': '이름 바꾸기', 'menu.version': '버전 {v}',
   'menu.terminal': '터미널', 'menu.restart': '터미널 다시 시작', 'menu.openSettings': '설정…',
@@ -814,7 +814,7 @@ const en = {
   'ev.dream.sweep': ['Reviewed {n} missed conversation', 'Reviewed {n} missed conversations'],
   'ev.reflect.commit': 'Reflection done · memory updated', 'ev.reflect.noChange': 'Reflection · no changes',
   'ev.reflect.rollback': 'Reflection rolled back (changes discarded)', 'ev.reflect.quests': ['{n} new task arrived', '{n} new tasks arrived'],
-  'user.acct.checking': 'checking…', 'user.acct.signedout': 'signed out', 'user.acct.tip': '{name} · {space} sign-in: {acct}',
+  'user.acct.checking': 'checking…', 'user.acct.signedout': 'signed out', 'user.acct.signedin': 'signed in', 'user.acct.tip': '{name} · {space} sign-in: {acct}',
   'user.chip.aria': 'User menu', 'user.chip.aria.notice': 'User menu, upgrade result available', 'menu.upgrade': 'Check for upgrades',
   'menu.aria': 'User menu', 'menu.settings': 'Settings', 'menu.language': 'Language', 'menu.theme': 'Appearance', 'theme.system': 'System', 'theme.dark': 'Black', 'theme.light': 'White','menu.rename': 'Change name', 'menu.version': 'Version {v}',
   'menu.terminal': 'Terminal', 'menu.restart': 'Restart Terminal', 'menu.openSettings': 'Settings…',

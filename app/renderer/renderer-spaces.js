@@ -114,9 +114,9 @@
     const v = co ? (spChecks[co] === false ? false : spAcct[co] || null) : spMeAcct;
     const email = v && typeof v.email === 'string' ? v.email : '';
     const short = Lib.acctShort(email);
-    const text = short || T(v === false ? 'user.acct.signedout' : 'user.acct.checking');
+    const text = short || T(v === false ? 'user.acct.signedout' : v ? 'user.acct.signedin' : 'user.acct.checking'); // 로그인됐는데 이메일을 못 읽으면 「로그인됨」
     line.hidden = false; line.textContent = '(' + text + ')';
-    line.classList.toggle('pending', !short && v !== false);
+    line.classList.toggle('pending', !v && v !== false);
     const name = $('user-name') ? $('user-name').textContent : '';
     chip.title = T('user.acct.tip', { name, space: co ? spNameOf(spCur) : T('sp.personal'), acct: email || text });
   }
