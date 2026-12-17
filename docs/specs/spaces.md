@@ -8,6 +8,7 @@
 - R4 스크립트는 `MARU_SPACE=me` 일 때만 `MARU_SPACE_READS` 를 읽는다(`scripts/spaces.py`).
 - R6 회사 칸도 개인 칸과 같은 학습 루프 훅(회고·일지·주입·변경분·행동 단서)과 새벽 정리를 돈다. 칸은 저장 위치만 바꾼다(`memory-loop.md` R50).
 - R5 개인 칸에서 쓴 줄은 소속이 한 회사로 분명할 때만 그 회사에도 쓴다. 판정 못 하면 개인에만.
+- R7 마루의 정책(말투·글쓰기 규칙·스킬)은 모든 칸에 같고 칸은 저장 위치만 다르다. `syncCompanySettings` 가 active 회사마다 `scripts/claude-assets.sh`(install.sh 와 같은 코드·저장소 원본, 개인 `~/.claude` 는 읽지 않는다)를 숨겨 돌려 회사 `claude/CLAUDE.md` 마루 블록(표식 밖 글 보존)과 recall·korean-plain-writing 스킬(`.maru` 표식 있는 것만 덮어씀)을 깐다. uninstall.sh 가 같은 표식 항목을 지운다.
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
@@ -23,7 +24,7 @@
 - 회사 칸 작업 공간인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않고 오류를 보인다. 개인 계정으로 대신 띄우지 않는다. spaces.json 을 못 읽으면 개인 칸은 지금 그대로 뜬다.
 - 등록(`registerCompany`): 폴더를 만들고 `claude/settings.json` 에 sandbox·permissions 키만 합쳐 쓰고(개인 `~/.claude`·개인 data·다른 회사 폴더 deny, 그 회사 claude·data 만 쓰기 허용) state 를 pending 으로 둔다. 취소는 폴더를 휴지통으로 보낸다(pending 만). `claude auth status` 를 그 회사의 CLAUDE_CONFIG_DIR 로 돌려 로그인이 확인되면 active. 로그인 시작(`startCompanyLogin`)은 숨긴 pty 로 `claude auth login` 을 돌린다(아래 ②). 이름 바꾸기(`renameCompany`, `spaceRenameCheck`)는 spaces.json 의 name 만 바꾸고 slug·폴더·기억 소속(company/<slug>)은 그대로다. settings.json 의 sandbox 키 모양은 맥에서 확인하지 못함.
 - settings 다시 쓰기(`syncCompanySettings`): 등록·취소·active 전환·칸 전환·앱 시작·회사 pty 를 띄우기 직전에 모든 회사의 settings.json 을 지금 목록 기준으로 다시 합친다(먼저 등록한 회사도 나중 회사 폴더를 막는다. 이미 넣은 deny 는 남긴다). 개인 data·개인 계정 폴더는 realpath 까지 막고, 개인 계정 파일(`<계정 폴더>/.claude.json`, 계정 폴더 변수가 없으면 `~/.claude.json`)은 `/**` 없이 그 파일로 막는다. 같으면 쓰지 않는다.
-- 회사 칸도 같은 학습 루프 훅·새벽 정리(R6, `memory-loop.md` R50): `syncCompanySettings` 가 `companySettingsMerge({ maruHome })` 로 회사 settings.json 의 `hooks` 에 개인(`install.sh`)과 같은 마루 훅 묶음(`maruHooks`)을 넣는다. 마루 스크립트를 가리키는 명령 항목만 교체하고 사용자가 직접 넣은 다른 훅은 지우지 않으며, 다시 합쳐도 같은 결과다. 새벽 정리(`dream.sh`)는 active 회사마다 그 칸 환경으로 한 번 더 돈다. 설정 화면의 훅 점검은 `checkHooksFor(space)` 가 칸별로 낸다(화면 구획은 다음 작업). 못 고친 길: 훅이 회사 샌드박스 안에서 도는지는 맥에서 확인하지 못함(훅이 샌드박스 밖에서 도는 것으로 알고 있으나 미검증).
+- 회사 칸도 같은 학습 루프 훅·새벽 정리(R6, `memory-loop.md` R50): `syncCompanySettings` 가 `companySettingsMerge({ maruHome })` 로 회사 settings.json 의 `hooks` 에 개인(`install.sh`)과 같은 마루 훅 묶음(`maruHooks`)을 넣는다. 마루 스크립트를 가리키는 명령 항목만 교체하고 사용자가 직접 넣은 다른 훅은 지우지 않으며, 다시 합쳐도 같은 결과다. 새벽 정리(`dream.sh`)는 active 회사마다 그 칸 환경으로 한 번 더 돈다. 설정 화면의 훅 점검은 `checkHooksFor(space)` 가 칸별로 낸다(화면 구획은 아래 「설정 창 구획」). 못 고친 길: 훅이 회사 샌드박스 안에서 도는지는 맥에서 확인하지 못함(훅이 샌드박스 밖에서 도는 것으로 알고 있으나 미검증).
 - 실행 줄(R1 보강): 셸이 `-l` 이라 프로필의 export 가 pty env 를 덮을 수 있다. `claudeLaunchCommand` 가 `exec env CLAUDE_CONFIG_DIR=… MARU_DATA=… MARU_SPACE=… MARU_SPACE_NAME=… MARU_SPACE_READS=… <claude>` 로 칸 변수를 명령 바로 앞에 붙인다(개인 칸은 MARU_SPACE*·READS 만). 스크립트 쪽 방어: `MARU_SPACE=company/<slug>` 인데 `CLAUDE_CONFIG_DIR` 가 `…/<slug>/claude` 로 끝나지 않으면(`spaces.config_mismatch`) `mempick` 은 모델을 부르지 않고 `reads()` 는 비운다.
 - 대화 기록 폴더: 작업 공간의 칸에 맞는 계정 폴더 하나만 허용한다(`spaces.claudeDirFor`: 개인 칸 개인 계정, 회사 칸 그 회사 `claude`). 지난 대화·대화 기록 읽기가 같다. 할 일(개인 data 의 `todo-src`)은 늘 개인 칸이라 이어 열기·마루 작업 공간 채우기·새로 만드는 작업 공간이 개인 칸으로 가고, 개인 sid 를 회사 계정으로 resume 하지 않는다.
 - 회사 칸 요청 채널: 회사 총괄의 `maru open/tell/done` 은 자기 `MARU_DATA/state/app/requests`(`child.py req_base`, 칸 변수가 어긋나면 저장소 data), `maru schedule add` 는 자기 data 의 `schedule-requests` 에 쓴다. 앱은 active 회사들의 두 폴더도 훑는다(`companyDataDirs`). 회사 요청은 보낸 작업 공간(from)이 그 회사 칸일 때만 받고(하위 세션은 부모 칸 상속), 예약은 `space` 를 그 회사로 붙이며 공고 수집(jobs)은 개인 고정이라 거부한다(`note('invalid', company-jobs)`).
@@ -36,7 +37,7 @@
     - 입력창 명령 목록(`read-send.js` `commandItemsReal(cwd, space)`): 작업 폴더 `.claude` 와 그 칸의 계정 폴더만(회사 칸은 개인 `~/.claude` 를 읽지 않는다). 읽기 보내기 실패 로그·피드백 줄도 그 칸 data.
     - 연 적 있는 폴더 목록(`children.js` `dirsOf`·`setDirs`): 개인 칸은 앱 소유 `child-approved.json`, 회사 칸은 그 회사 `data/state/child-dirs.json`. 설정 창 목록·빼기·비우기는 지금 칸, 확인 건너뛰기 판정·신뢰 표시는 그 작업 공간의 칸. 설정(auto·anyDir 등)은 앱 전체다.
     - 스크립트: `lead-guard.sh` 는 `CLAUDE_CONFIG_DIR` 도 마루 자기 폴더로 보고 `MARU_DATA/profile.json` 의 언어를 읽는다. 첫 만남 스킬은 `$CLAUDE_CONFIG_DIR/CLAUDE.md`(없으면 `~/.claude`). `maru_ui.py` `repo_skills` 는 개인 계정이 아니라 저장소 자신의 `.claude/skills` 라 그대로다.
-    - 개인 전용으로 남긴 것: 할 일·일지·`projects.txt`·프로젝트 상태·`profile.json`·`workspaces.json`·`past-sessions.json`·정리 분류(`state/sort`)·알림 읽음 표시(`inbox-seen.json`)·`dream`/`reflect` 로그 알림. 앱 초기화·MCP 창은 다음 작업.
+    - 개인 전용으로 남긴 것: 할 일·일지·`projects.txt`·프로젝트 상태·`profile.json`·`workspaces.json`·`past-sessions.json`·정리 분류(`state/sort`)·알림 읽음 표시(`inbox-seen.json`)·`dream`/`reflect` 로그 알림. 앱 초기화는 칸을 고른다([app-reset.md](app-reset.md) R11). MCP 창은 다음 작업.
   - 못 고친 길: `usage-status.sh` 의 사용량(`data/usage.json`)은 아직 개인 폴더만 읽는다. 오래된 상태 파일 정리(`cleanOldStateFiles`)는 개인 폴더만 돈다.
 - `ensureLead` 는 그 회사가 있고 active 일 때만 총괄 작업 공간을 만든다.
 - IPC: `spaces:list`(칸 목록과 지금 칸 `cur`)·`spaces:register`·`spaces:cancel`·`spaces:check-login`·`spaces:set-last`(지금 칸도 바꾼다)·`spaces:asked`·`spaces:login-start`·`spaces:login-state`·`spaces:login-code`·`spaces:login-open`·`spaces:login-end`·`spaces:rename`·`spaces:ensure-lead`. 렌더러가 준 값은 main 에서 다시 검사한다.
@@ -52,6 +53,11 @@
   - 시험 화면: `MARU_APP_UI=spaces`(회사 칸)·`spacesme`(개인 칸)·`spacesmenu`·`spacesreg`·`spacesmeet`·`spaceswarn`(위는 터미널 화면). 읽기 화면으로 여는 것: `spacesread`(회사 칸, 가짜 대화, 입력창 위 표지)·`spacesmeetread`(개인 칸 시작 화면에 첫 만남 카드). 지어낸 회사 Acme·지어낸 작업 공간만 쓰고 실제 data 를 읽지 않는다(시험 모드의 spaces.json 은 메모리). 접힌 띠는 `MARU_APP_WINSIZE=1000x800`.
 - 계정 표시(12-17): 건물 메뉴 맨 위에 회사 로그인 이메일(`auth status` 의 email 만), 「<회사> 로그인 계정 바꾸기…」는 확인 창 뒤 그 회사 폴더만 `auth logout` 하고 숨긴 로그인 카드를 연다. 개인과 같은 이메일이면 띠 「같은 계정」 경고(`authSameAccount`).
 - 첫 실행 화면 없애기(12-17): 회사 pty 를 띄우기 직전과 로그인 직후 회사 `claude/.claude.json` 에 `hasCompletedOnboarding`·`theme`(없을 때, 개인 첫 설정과 같이 맥 화면 모드 기준)·마루 폴더와 세션 작업 폴더의 `hasTrustDialogAccepted` 를 채운다(`companyFirstRunMerge`). 있는 값은 그대로, 바꿀 것이 없으면 쓰지 않는다. 글자 스타일 고르기·폴더 신뢰 질문이 회사 세션을 막아 터미널 화면에서 답해야 했던 일을 막는다.
+- 설정 창 구획(12-17, 사용자 결정: 설정도 개인·회사를 나눈다): `system.js` `settingsRows` 가 `{ sections: [{ id: 'mac'|'me'|'company/<slug>', title(i18n 열쇠), name?, rows, locked? }], cur, curName }` 를 준다. 머리(제목 옆)에 「지금 칸: 개인」「지금 칸: 회사 · <이름>」. 구획 제목은 위험 칸의 h3 와 같은 계열이고 회사가 둘 이상이면 접어 둔다(`details`).
+  - 「이 맥 전체」(mac): 마루 폴더·새벽 정리·손쉬운 사용·화면 기록·자동화·캘린더·세션 이어 가기·작업 공간 마지막 말·하위 세션 4종·예약 멈춤(모든 칸에 적용된다는 한 줄).
+  - 「개인」(me): Claude 로그인(`checkAuth`)·훅(`checkHooks`)·연 적 있는 폴더·기억 폴더·칸별 목록. 「회사 · <이름>」: 그 회사 로그인(`checkCompanyAuth` → `checkCompanyLogin`, 이메일은 싣지 않는다)·훅(`checkHooksFor(space)`, 빠졌으면 「설치」= `settings:company-hooks` → `syncCompanySettings`)·연 적 있는 폴더·기억 폴더(`checkMemoryFor(space)`, `claudeDirFor`). 회사 로그인 단추는 기존 숨긴 로그인 카드(`spLoginBegin`)로 이어지고 끝나면 설정 줄을 다시 읽는다. 터미널 안내 없음.
+  - 한 방향 공유: 개인 칸은 개인 + 모든 active 회사, 회사 칸은 이 맥 전체 + 지금 회사만(`L.settingsShown`). 회사 칸의 개인 구획은 `locked`(rows 비어 있음)라 main 이 개인 값을 점검하지도 보내지도 않고, 렌더러는 「개인 설정은 개인 칸에서 바꿀 수 있어요」와 개인 칸으로 가는 단추(설정 창을 닫고 `spGo('me')`)만 그린다. `childdirs:list|remove|clear` 는 space 를 받되 회사 칸에서는 그 회사 밖을 거절한다(`dirsSpace`).
+  - 설정 창이 열린 채 칸이 바뀌면(`spRenderAll` → `settingsSpaceChanged`) 다시 읽는다. 시험: `tests/reset.js`(`settingsShown`·소스 점검).
 - ⌘숫자(12-17): 지금 칸의 띠 순서만 센다(`spaceRailList`). 칸을 바꾸면 메뉴를 다시 맞춘다.
 - 코드: 순수 함수는 `app/lib/workspace-data.js` 의 `@MX:ANCHOR [shell-spaces]`, 파일·IPC 는 `app/main/spaces.js`, 시험은 `app/tests/spaces.js`.
 
@@ -67,7 +73,7 @@
 ## 시험
 - `app/tests/spaces.js`: slug·경로·spaces.json 정규화·env(회사 env 에 개인 경로 없음)·settings 합치기·칸 상속·띠 판정.
 - `scripts/test-spaces.sh` 의 「회사 칸 하위 세션 길」: 회사 칸 env 의 `maru open` 요청·`ws list`·보고 쓰기·읽기 훅·훅 상태가 회사 data 아래에만 쓰이고 개인 data 에 새 파일이 없는지. `app/tests/spaces.js`: 칸이 다른 요청 버림(`companyRequestOk`).
-- `scripts/test-spaces.sh`: 개인 칸 카나리가 회사 칸의 주입·회상·고르기 후보·요약에 안 나오는지, `[회사:…]` 표시, 회사 태그 줄 복사, 회사 칸 안내 줄.
+- `scripts/test-spaces.sh`: R7 claude-assets(블록 갱신·사용자 글 보존·멱등·스킬 덮어쓰기 규칙). 개인 칸 카나리가 회사 칸의 주입·회상·고르기 후보·요약에 안 나오는지, `[회사:…]` 표시, 회사 태그 줄 복사, 회사 칸 안내 줄.
 - 못 보는 것: 실제 맥 샌드박스·로그인·캘린더(맥에서 확인).
 
 ## 이력

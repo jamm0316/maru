@@ -751,7 +751,7 @@ t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경�
   assert.ok(/real: keyNow/.test(h) && /stamp: stampNow/.test(h) && /approveDir\(keyNow, stampNow(, par && par\.space)?\)/.test(h) && !/approveDir\(d\.req/.test(h), '목록에 더하는 것은 main 이 구한 실제 경로와 확인 전에 구한 값');
   assert.ok(!/openDirReals|forgottenDirs/.test(m), 'main.js 에 openDirReals·forgottenDirs 가 없다'); assert.ok(!/\bopen:|\bforgotten:/.test(h.slice(h.indexOf('childConsentNeeded'), h.indexOf('askConsent'))), 'childConsentNeeded 에 open·forgotten 인자가 없다');
   assert.ok(!/autoChild/.test(m.replace(/setAutoChild/g, '')) && !/profile\.autoChild/.test(m), 'main.js 가 profile 의 autoChild 를 읽거나 쓰지 않는다');
-  assert.ok(/ipcMain\.handle\('childdirs:remove'/.test(m) && /removeChildDir/.test(pre) && /removeChildDir\(d\.id\)/.test(r) && !/removeChildDir\([^)]*(path|cwd|real)/.test(r), '빼기는 main 이 만든 id 로만 요청한다');
+  assert.ok(/ipcMain\.handle\('childdirs:remove'/.test(m) && /removeChildDir/.test(pre) && /removeChildDir\(d\.id(, space)?\)/.test(r) && !/removeChildDir\([^)]*(path|cwd|real)/.test(r), '빼기는 main 이 만든 id 로만 요청한다');
   assert.ok(/dirIdOf\(x\.real\)/.test(m) && /crypto\.randomBytes\(8\)/.test(m.slice(m.indexOf('function dirIdOf'), m.indexOf('function dirIdOf') + 200)), 'id 는 순번이 아니라 임의 문자열');
   assert.ok(/p\.textContent = d\.path/.test(r), '경로 글은 textContent 로만 그린다');
   assert.ok(/w\.noAsk = false/.test(m.slice(m.indexOf('function activate'), m.indexOf('function activate') + 300)) && /w0\.noAsk = true/.test(h), '알약: 건너뛴 열기에서 켜고 활성화에서 끈다');

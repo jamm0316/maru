@@ -228,9 +228,10 @@ contextBridge.exposeInMainWorld('maru', {
   setAnyChild: (on) => ipcRenderer.invoke('anychild:set', on === true), // 마루가 여는 하위 세션: 처음 보는 폴더도 확인 없이 열기
   setAutoChild: (on) => ipcRenderer.invoke('autochild:set', on === true), // 마루가 여는 하위 세션: 연 적 있는 폴더는 확인 없이 열기
   setKidAuto: (kind, on) => ipcRenderer.invoke('kidauto:set', kind === 'autoDone' ? 'autoDone' : 'autoWake', on === true), // 하위 세션 보고로 마루 깨우기·자동 완료
-  childDirs: () => ipcRenderer.invoke('childdirs:list'), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }
-  removeChildDir: (id) => ipcRenderer.invoke('childdirs:remove', String(id).slice(0, 64)), // main 이 만든 임의 id 로만 뺀다(경로를 보내지 않는다)
-  clearChildDirs: () => ipcRenderer.invoke('childdirs:clear'),
+  childDirs: (space) => ipcRenderer.invoke('childdirs:list', space === undefined ? undefined : String(space).slice(0, 80)), // 설정 화면의 연 적 있는 폴더 목록 { id, path, at }. space 를 주면 그 칸(main 이 다시 검사한다)
+  removeChildDir: (id, space) => ipcRenderer.invoke('childdirs:remove', String(id).slice(0, 64), space === undefined ? undefined : String(space).slice(0, 80)), // main 이 만든 임의 id 로만 뺀다(경로를 보내지 않는다)
+  clearChildDirs: (space) => ipcRenderer.invoke('childdirs:clear', space === undefined ? undefined : String(space).slice(0, 80)),
+  companyHooksSync: (space) => ipcRenderer.invoke('settings:company-hooks', String(space).slice(0, 80)), // 설정 창 회사 구획의 훅 「설치」: 그 회사 settings.json 다시 쓰기
   forgetChildDir: (id) => ipcRenderer.invoke('child:forget-dir', String(id).slice(0, 64)), // 이 하위 세션의 폴더를 다시 확인하게(폴더는 main 이 그 작업 공간에서 구한다)
   getSettings: (recheckCalendar) => ipcRenderer.invoke('settings:get', recheckCalendar === true),
   openPane: (key) => ipcRenderer.invoke('settings:open-pane', String(key)),
@@ -265,7 +266,8 @@ contextBridge.exposeInMainWorld('maru', {
   tipsSetOff:(off) => ipcRenderer.invoke('tips:set-off', off),
   meetStart: (id) => ipcRenderer.invoke('meet:start', String(id)),
   meetDismiss: () => ipcRenderer.invoke('meet:dismiss'),
-  resetStart: () => ipcRenderer.invoke('reset:start'),
+  resetStart: (spaces) => ipcRenderer.invoke('reset:start', Array.isArray(spaces) ? spaces.slice(0, 20).map((s) => String(s).slice(0, 80)) : undefined), // spaces: 초기화할 칸들(main 이 다시 거른다). 없으면 지금 칸
+  resetScopes: () => ipcRenderer.invoke('reset:scopes'), // 고를 수 있는 칸 { cur, scopes: [{ space, name }] }
   onReset: (cb) => { ipcRenderer.on('ui:reset', () => cb()); },
   onResetBusy: (cb) => { ipcRenderer.on('ui:reset-busy', (_e, on) => cb(on === true)); },
   onOpenSettings: (cb) => { ipcRenderer.on('ui:open-settings', () => cb()); },

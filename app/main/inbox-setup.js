@@ -1033,46 +1033,82 @@ const dirCount = (d) => { try { return fs.readdirSync(d).filter((n) => !n.starts
 // @MX:SPEC docs/specs/app-reset.md
 // @MX:WARN 옮기기는 data/ 와 기억 폴더의 사용자 파일을 건드린다. 확인 창 없이, 휴지통 이동 말고 지우기로, 실패 때 되돌리기 없이 바꾸지 않는다
 // @MX:REASON 기억·이름은 되살릴 길이 휴지통뿐이다. 시험은 임시 폴더(MARU_APP_USERDATA, MARU_APP_MANAGED_HOME, CLAUDE_CONFIG_DIR, MARU_APP_TRASH)만 쓴다
-ipcMain.handle('reset:start', async (e) => {
+// 칸 고르기(app-reset R11): 개인 칸에서는 개인과 active 회사들 중에서, 회사 칸에서는 그 회사 하나만. 렌더러가 보낸 칸은 resetScopesPick 이 다시 거른다
+const resetActives = () => { const sp = require('./spaces').readSpaces(); return (sp ? sp.companies : []).filter((c) => c.state === 'active').map((c) => ({ space: 'company/' + c.slug, name: c.name })); };
+const memDirOfSpace = (space) => {
+  if (space === 'me') return ST.memDir();
+  let real; try { real = fs.realpathSync(ROOT); } catch { return null; }
+  return path.join(require('./spaces').claudeDirFor(space), 'projects', L.projectSlug(real), 'memory');
+};
+ipcMain.handle('reset:scopes', (e) => {
+  if (!SYS.fromMain(e) || !ROOT) return { ok: false };
+  const cur = curSp(); const acts = resetActives();
+  const pick = L.resetScopesPick({ cur, req: [cur, ...acts.map((a) => a.space)], actives: acts.map((a) => a.space) });
+  return { ok: true, cur, scopes: pick.map((s) => ({ space: s, name: s === 'me' ? '' : (acts.find((a) => a.space === s) || {}).name || '' })) };
+});
+ipcMain.handle('reset:start', async (e, reqScopes) => {
   if (!SYS.fromMain(e) || !ROOT || SETUP_FAKE || TEST_UI || SMOKE) return { ok: false, reason: 'invalid' };
   if (resetBusy || meetBusy || homeBusy) return { ok: false, reason: 'busy' };
-  resetBusy = true; let keepBusy = false; let lockDir = null;
+  resetBusy = true; let keepBusy = false; const lockDirs = [];
   try {
+    const acts = resetActives();
+    const picked = L.resetScopesPick({ cur: curSp(), req: reqScopes, actives: acts.map((a) => a.space) });
+    if (!picked.length) return { ok: false, reason: 'none' };
+    const hasMe = picked.includes('me');
+    const coNames = picked.filter((s) => s !== 'me').map((s) => (acts.find((a) => a.space === s) || {}).name || s.slice(8)).join(', ');
     const tmp = [os.tmpdir(), '/tmp', '/private/tmp'].map(realOr);
     const allow = L.resetAllowed({ packaged: app.isPackaged, managed: MANAGED, root: realOr(ROOT), claudeDir: realOr(SYS.claudeDir()), userData: realOr(app.getPath('userData')), tmpRoots: tmp });
     if (!allow.ok) return { ok: false, reason: allow.reason };
     const dataDir = path.join(ROOT, 'data');
     const exists = (p) => { try { fs.lstatSync(p); return true; } catch { return false; } };
     const stamp = new Date(); // 확인 창과 휴지통 폴더 이름이 같은 시각을 쓴다
-    const mkPlan = () => L.resetPlan({ memDir: ST.memDir(), dataDir, trashRoot: resetTrashRoot(), now: stamp, exists });
-    let mems = 0; try { mems = (await memListCache.get()).items.length; } catch { mems = 0; }
-    const readText = (f) => { try { return fs.readFileSync(f, 'utf8').slice(0, L.SUGGESTIONS_MAX_BYTES); } catch { return ''; } };
-    const todos = L.resolveTodos({ text: readText(path.join(dataDir, 'todos.txt')), truncated: false }, null).length; // todos.txt 항목만 센다(todo-done.txt 는 옮기되 세지 않는다)
-    const props = L.parseSuggestions(readText(path.join(dataDir, 'suggestions.txt')), false).length + dirCount(path.join(dataDir, 'skill-proposals')) + dirCount(path.join(dataDir, 'squad-proposals'));
+    const scopeOf = (s) => ({ space: s, memDir: memDirOfSpace(s), dataDir: s === 'me' ? dataDir : ST.dataRootOf(s) });
+    const mkPlan = () => L.resetPlan({ trashRoot: resetTrashRoot(), now: stamp, exists, scopes: picked.map(scopeOf) });
     const lg = WS.curLang();
-    const ans = await WS.box({ type: 'warning', buttons: [WS.tr('reset.ok'), WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: WS.tr('reset.title'), detail: WS.tr('reset.detail', { items: L.resetItemsText(lg, { mems, todos, props }), time: L.resetStamp(stamp) }) });
+    let detail = '';
+    if (hasMe) {
+      let mems = 0; try { mems = (await memListCache.get()).items.length; } catch { mems = 0; }
+      const readText = (f) => { try { return fs.readFileSync(f, 'utf8').slice(0, L.SUGGESTIONS_MAX_BYTES); } catch { return ''; } };
+      const todos = L.resolveTodos({ text: readText(path.join(dataDir, 'todos.txt')), truncated: false }, null).length; // todos.txt 항목만 센다(todo-done.txt 는 옮기되 세지 않는다)
+      const props = L.parseSuggestions(readText(path.join(dataDir, 'suggestions.txt')), false).length + dirCount(path.join(dataDir, 'skill-proposals')) + dirCount(path.join(dataDir, 'squad-proposals'));
+      detail = WS.tr('reset.detail', { items: L.resetItemsText(lg, { mems, todos, props }), time: L.resetStamp(stamp) });
+      if (coNames) detail += '\n\n' + WS.tr('reset.detail.also', { names: coNames });
+    } else detail = WS.tr('reset.co.detail', { names: coNames, time: L.resetStamp(stamp) });
+    const ans = await WS.box({ type: 'warning', buttons: [WS.tr('reset.ok'), WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: WS.tr(hasMe ? 'reset.title' : 'reset.co.title', { names: coNames }), detail });
     if (ans.response !== 0) return { ok: false, reason: 'cancel' };
     const sfile = path.join(dataDir, 'setup.json');
-    const stateDir = path.join(dataDir, 'state'); const rfile = path.join(stateDir, 'reset-at');
-    try { fs.mkdirSync(stateDir, { recursive: true }); } catch { return { ok: false, reason: 'fail', failed: 'state' }; }
-    const lk = L.resetLockTry({ lockDir: path.join(stateDir, 'lock.d'), pid: process.pid, io: resetLockIo }); // 회고·새벽 정리가 기억을 쓰는 중이면 옮기지 않는다
-    if (!lk.ok) {
-      if (lk.reason === 'held') { await WS.box({ type: 'warning', buttons: [WS.tr('common.confirm')], defaultId: 0, noLink: true, message: WS.tr('reset.locked.title'), detail: WS.tr('reset.locked.detail') }); return { ok: false, reason: 'locked' }; }
-      return { ok: false, reason: 'fail', failed: 'state' };
+    const stateDir = path.join(dataDir, 'state');
+    const stateOf = (s) => path.join(s === 'me' ? dataDir : ST.dataRootOf(s), 'state');
+    // 고른 칸마다 기억 쓰기 잠금을 쥔다(그 칸 data/state/lock.d). 하나라도 못 얻으면 아무것도 옮기지 않는다
+    const relLocks = () => { while (lockDirs.length) L.resetLockRelease({ lockDir: lockDirs.pop(), pid: process.pid, io: resetLockIo }); };
+    const prevAts = new Map(); // 칸 -> 이전 reset-at 내용(없으면 null)
+    const restoreAt = () => { for (const [s, v] of prevAts) { const f = path.join(stateOf(s), 'reset-at'); try { if (v === null) fs.rmSync(f, { force: true }); else fs.writeFileSync(f, v); } catch { /* 무시 */ } } };
+    for (const s of picked) {
+      try { fs.mkdirSync(stateOf(s), { recursive: true }); } catch { relLocks(); return { ok: false, reason: 'fail', failed: 'state' }; }
+      const lk = L.resetLockTry({ lockDir: path.join(stateOf(s), 'lock.d'), pid: process.pid, io: resetLockIo }); // 회고·새벽 정리가 기억을 쓰는 중이면 옮기지 않는다
+      if (!lk.ok) {
+        relLocks();
+        if (lk.reason === 'held') { await WS.box({ type: 'warning', buttons: [WS.tr('common.confirm')], defaultId: 0, noLink: true, message: WS.tr('reset.locked.title'), detail: WS.tr('reset.locked.detail') }); return { ok: false, reason: 'locked' }; }
+        return { ok: false, reason: 'fail', failed: 'state' };
+      }
+      lockDirs.push(path.join(stateOf(s), 'lock.d'));
     }
-    lockDir = path.join(stateDir, 'lock.d');
     const plan = mkPlan(); // 확인 창이 떠 있던 동안 바뀐 것을 반영한다
-    let prevAt = null; try { prevAt = fs.readFileSync(rfile, 'utf8'); } catch { prevAt = null; }
-    const restoreAt = () => { try { if (prevAt === null) fs.rmSync(rfile, { force: true }); else fs.writeFileSync(rfile, prevAt); } catch { /* 무시 */ } };
     const io = { mkdir: (d) => { fs.mkdirSync(path.dirname(d), { recursive: true }); fs.mkdirSync(d, { mode: 0o700 }); }, rename: (a, b) => fs.renameSync(a, b), exists, rmdir: (d) => fs.rmdirSync(d) };
-    try { fs.writeFileSync(rfile, L.resetAtText(Date.now())); } catch { restoreAt(); return { ok: false, reason: 'fail', failed: 'state' }; } // 회고가 이전 대화를 건너뛰는 기준 시각. 이것이 없으면 옮기지 않는다
-    const prev = L.loadSetupState(sfile) || L.deriveSetupState({ marker: L.readMarker(ROOT), profile: S.profile }) || L.defaultSetupState();
+    for (const s of picked) { // 회고가 이전 대화를 건너뛰는 기준 시각(칸마다). 이것이 없으면 옮기지 않는다
+      const f = path.join(stateOf(s), 'reset-at');
+      let pv = null; try { pv = fs.readFileSync(f, 'utf8'); } catch { pv = null; }
+      prevAts.set(s, pv);
+      try { fs.writeFileSync(f, L.resetAtText(Date.now())); } catch { restoreAt(); return { ok: false, reason: 'fail', failed: 'state' }; }
+    }
+    const prev = hasMe ? (L.loadSetupState(sfile) || L.deriveSetupState({ marker: L.readMarker(ROOT), profile: S.profile }) || L.defaultSetupState()) : null;
     const nfile = path.join(stateDir, 'reset-note'); // 이름 창 안내용: 휴지통 폴더 이름의 시각. 이름을 새로 저장하면 지운다(profile:set)
     WS.sendToRenderer('ui:reset-busy', true);
-    const r = L.resetRun(plan, io, () => { fs.writeFileSync(nfile, path.basename(plan.dir).replace(/^마루 초기화 /, '') + '\n'); return L.saveSetupState(sfile, L.resetSetupState(prev)); });
-    L.resetLockRelease({ lockDir, pid: process.pid, io: resetLockIo }); lockDir = null; // 옮기기가 끝났다: 회고가 다시 쓸 수 있다
+    // 개인을 고르지 않으면 첫 만남 표시(setup.json)와 이름 창 안내는 건드리지 않는다
+    const r = L.resetRun(plan, io, hasMe ? () => { fs.writeFileSync(nfile, path.basename(plan.dir).replace(/^마루 초기화 /, '') + '\n'); return L.saveSetupState(sfile, L.resetSetupState(prev)); } : undefined);
+    relLocks(); // 옮기기가 끝났다: 회고가 다시 쓸 수 있다
     if (!r.ok) {
-      restoreAt(); try { fs.rmSync(nfile, { force: true }); } catch { /* 무시 */ }
+      restoreAt(); if (hasMe) { try { fs.rmSync(nfile, { force: true }); } catch { /* 무시 */ } }
       WS.sendToRenderer('ui:reset-busy', false);
       if (r.stuck.length) {
         const lines = L.resetStuckLines(lg, plan, r.stuck, os.homedir()).join('\n');
@@ -1085,8 +1121,8 @@ ipcMain.handle('reset:start', async (e) => {
     }
     keepBusy = true; // 앱이 다시 시작될 때까지 다른 요청을 받지 않는다
     setTimeout(() => { S.quitting = true; WS.cleanup(); app.relaunch(); app.exit(0); }, 600);
-    return { ok: true, relaunch: true };
-  } finally { if (lockDir) L.resetLockRelease({ lockDir, pid: process.pid, io: resetLockIo }); if (!keepBusy) resetBusy = false; }
+    return { ok: true, relaunch: true, me: hasMe };
+  } finally { while (lockDirs.length) L.resetLockRelease({ lockDir: lockDirs.pop(), pid: process.pid, io: resetLockIo }); if (!keepBusy) resetBusy = false; }
 });
 ipcMain.handle('profile:get', (e) => (SYS.fromMain(e) ? {
   colPos: !app.isPackaged && ['L', 'C', 'R'].includes(process.env.MARU_APP_COLPOS) ? process.env.MARU_APP_COLPOS : null, cols: DEV_COLS, colsStore: !SMOKE && !TEST_UI && !TEST_FX && !DEV_COLS, uiUnsorted: !app.isPackaged && process.env.MARU_APP_UNSORTED === 'open', uiDoneOpen: !app.isPackaged && process.env.MARU_APP_DONE === 'open', uiDay: FAKE_DAY ? fakeDayStr(FAKE_DAY_OFF) : null, uiDayOpen: FAKE_DAY && !app.isPackaged && process.env.MARU_APP_DAY_OPEN === '1',
@@ -1141,16 +1177,25 @@ ipcMain.handle('anychild:set', (e, on) => { // 마루가 여는 하위 세션: �
 // 설정 화면의 연 적 있는 폴더 목록: 렌더러는 경로가 아니라 main 이 만든 임의 id 로 빼기를 요청한다
 // @MX:ANCHOR [child-dirs-ipc] 설정 화면의 폴더 목록, 빼기, 비우기 IPC
 // @MX:SPEC docs/specs/child-sessions.md
-ipcMain.handle('childdirs:list', (e) => (SYS.fromMain(e) ? { ok: true, dirs: [...KIDS.dirsOf(curSp())].reverse().map((x) => ({ id: KIDS.dirIdOf(x.real), path: x.real, at: x.at })) } : { ok: false }));
-ipcMain.handle('childdirs:remove', (e, id) => {
-  if (!SYS.fromMain(e)) return { ok: false };
-  const real = KIDS.dirRealOfId(id, curSp()); if (!real) return { ok: false };
-  KIDS.setDirs(curSp(), L.approvedRemove(KIDS.dirsOf(curSp()), real)); KIDS.dirIds.delete(real); WS.wsChanged(false);
+// 설정 구획이 칸을 정한다: space 를 안 주면 지금 칸. 개인 칸에서는 어느 칸이든, 회사 칸에서는 그 회사 하나만(한 방향 공유). 아니면 null
+const dirsSpace = (space) => {
+  const cur = curSp();
+  if (space === undefined || space === null) return cur;
+  if (typeof space !== 'string' || !L.validSpace(space)) return null;
+  return cur !== 'me' && space !== cur ? null : space;
+};
+ipcMain.handle('childdirs:list', (e, space) => { const sp = dirsSpace(space); return SYS.fromMain(e) && sp ? { ok: true, dirs: [...KIDS.dirsOf(sp)].reverse().map((x) => ({ id: KIDS.dirIdOf(x.real), path: x.real, at: x.at })) } : { ok: false }; });
+ipcMain.handle('childdirs:remove', (e, id, space) => {
+  const sp = dirsSpace(space);
+  if (!SYS.fromMain(e) || !sp) return { ok: false };
+  const real = KIDS.dirRealOfId(id, sp); if (!real) return { ok: false };
+  KIDS.setDirs(sp, L.approvedRemove(KIDS.dirsOf(sp), real)); KIDS.dirIds.delete(real); WS.wsChanged(false);
   return { ok: true };
 });
-ipcMain.handle('childdirs:clear', (e) => {
-  if (!SYS.fromMain(e)) return { ok: false };
-  KIDS.setDirs(curSp(), []); KIDS.dirIds.clear(); WS.wsChanged(false);
+ipcMain.handle('childdirs:clear', (e, space) => {
+  const sp = dirsSpace(space);
+  if (!SYS.fromMain(e) || !sp) return { ok: false };
+  KIDS.setDirs(sp, []); KIDS.dirIds.clear(); WS.wsChanged(false);
   return { ok: true };
 });
 // 하위 세션 줄의 메뉴 "이 폴더는 열 때마다 확인": 렌더러는 작업 공간 id 만 준다. 폴더는 main 이 그 작업 공간에서 직접 구한 실제 경로(활성 여부와 무관). 목록에서 빼는 것과 같다
@@ -1189,7 +1234,16 @@ ipcMain.handle('autocompact:set', (e, on) => {
   S.profile = next;
   return { ok: true, on };
 });
-ipcMain.handle('settings:get', async (e, recheckCalendar) => (SYS.fromMain(e) ? { rows: await SYS.settingsRows(recheckCalendar === true) } : null));
+ipcMain.handle('settings:get', async (e, recheckCalendar) => (SYS.fromMain(e) ? SYS.settingsRows(recheckCalendar === true) : null));
+// 회사 훅 「설치」: 그 회사 settings.json 을 지금 목록 기준으로 다시 합친다(syncCompanySettings). 회사 칸에서는 그 회사만
+ipcMain.handle('settings:company-hooks', (e, space) => {
+  const SP = require('./spaces'); const sp = SP.readSpaces();
+  if (!SYS.fromMain(e) || typeof space !== 'string' || !L.validSpace(space) || space === 'me' || !sp) return { ok: false };
+  if (SP.curSpace() !== 'me' && space !== SP.curSpace()) return { ok: false };
+  if (!sp.companies.some((c) => 'company/' + c.slug === space && c.state === 'active')) return { ok: false };
+  try { SP.syncCompanySettings(sp); } catch { return { ok: false }; }
+  return { ok: true };
+});
 ipcMain.handle('settings:open-pane', (e, key) => SYS.fromMain(e) && SYS.openSettingsPane(key));
 ipcMain.handle('hooks:preview', (e) => (SYS.fromMain(e) ? SYS.previewInstall() : { ok: false, reason: 'invalid' }));
 ipcMain.handle('hooks:install', (e) => (SYS.fromMain(e) ? SYS.runInstall() : { ok: false, reason: 'invalid' }));

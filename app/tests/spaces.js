@@ -463,7 +463,8 @@ t('칸 따르기: 연 적 있는 폴더 목록은 칸별(회사 칸은 그 회�
   const k = srcText('main/children.js'); const i = srcText('main/inbox-setup.js'); const w = srcText('main/workspaces.js');
   assert.ok(k.includes("path.join(ST.dataRootOf(space), 'state', 'child-dirs.json')") && k.includes('function dirsOf(space)') && k.includes('function setDirs(space, list)'));
   assert.ok(k.includes('approved: dirsOf((wsOf(parentId) || {}).space)') && k.includes('approveDir(keyNow, stampNow, par && par.space)'));
-  assert.ok(i.includes('KIDS.dirsOf(curSp())') && i.includes('KIDS.setDirs(curSp(), [])') && i.includes('KIDS.setDirs(w.space, list)'));
+  assert.ok(i.includes('const dirsSpace') && i.includes('KIDS.dirsOf(sp)') && i.includes('KIDS.setDirs(sp, [])') && i.includes('KIDS.setDirs(w.space, list)'), '설정 구획이 정한 칸(없으면 지금 칸)을 쓴다');
+  assert.ok(/cur !== 'me' && space !== cur \? null/.test(i), '회사 칸에서는 그 회사 밖 칸을 거절한다(한 방향 공유)');
   assert.ok(!/S\.approved\.list/.test(i) && w.includes('KIDS.dirsOf(w.space)'));
 });
 t('칸 따르기: 읽기 보내기 로그·피드백은 그 작업 공간 칸의 data 에 쓴다', () => {
@@ -475,4 +476,16 @@ t('칸 따르기: lead-guard 는 CLAUDE_CONFIG_DIR 를 마루 자기 폴더로 �
   assert.ok(g.includes("os.environ.get('CLAUDE_CONFIG_DIR'") && g.includes("OWN.append(os.path.realpath(cc))") && g.includes("os.environ.get('MARU_DATA'") && !g.includes("os.path.join(root, 'data', 'profile.json')"));
   const f = fs.readFileSync(path.join(__dirname, '..', '..', '.claude', 'skills', 'first-meeting', 'SKILL.md'), 'utf8');
   assert.ok(f.includes('$CLAUDE_CONFIG_DIR/CLAUDE.md'));
+});
+
+t('회사 칸에도 마루 블록·스킬을 같은 원본으로 깐다(claude-assets.sh)', () => {
+  const root = path.join(__dirname, '..', '..');
+  const m = srcText('main/spaces.js');
+  assert.ok(/function syncCompanyAssets\(p\)/.test(m) && /claude-assets\.sh/.test(m));
+  assert.ok(/c\.state === 'active'\) syncCompanyAssets\(p\)/.test(m));
+  assert.ok(!/personalClaudeDir\(\)[^\n]*claude-assets/.test(m));
+  const i = fs.readFileSync(path.join(root, 'install.sh'), 'utf8');
+  assert.ok(i.includes('claude-assets.sh') && i.includes('maru_claude_block') && i.includes('maru_skill_copy'));
+  const u = fs.readFileSync(path.join(root, 'uninstall.sh'), 'utf8');
+  assert.ok(u.includes('maru-company') && u.includes('claude-md-remove --file "$cdir/CLAUDE.md"'));
 });

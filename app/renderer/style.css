@@ -368,6 +368,15 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .pill-n{min-width:18px;height:16px;padding:0 5px;border-radius:8px;background:var(--box2);color:var(--soft);font-size:11px;line-height:16px;text-align:center}
 .mi:hover .pill-n,.mi:focus-visible .pill-n{background:var(--line2)}
 /* 설정 창 「위험」 칸 */
+.reset-pick-list{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.reset-pick-list label{display:flex;align-items:center;gap:8px;font-size:13px}
+.set-headl{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.set-cur{font-size:12px;color:var(--soft)}
+.set-sec{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.set-sec:first-child{margin-top:0}
+.set-sec>h3,.set-sec>summary{margin:0;font-size:12px;font-weight:600;color:var(--mute)}
+.set-sec>summary{cursor:pointer}
+.set-sec>.sd{font-size:12px;color:var(--mute);line-height:1.5}
 .danger-sec{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .danger-sec h3{margin:0;font-size:12px;font-weight:600;color:var(--mute)}
 .danger-sec .sd{font-size:12px;color:var(--mute);line-height:1.5}

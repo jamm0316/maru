@@ -321,13 +321,18 @@
   }
 
   // ---- 설정 시트 ----
-  const ROW_IDS = ['auth', 'hooks', 'dream', 'acc', 'screen', 'auto', 'cal', 'mem', 'sched'];
+  // 설정 창은 구획(칸)으로 나뉜다(spaces.md): 「이 맥 전체」(mac), 「개인」(me), 「회사 · <이름>」(company/<slug>).
+  // 개인 칸에서는 모두, 회사 칸에서는 이 맥 전체 + 지금 회사만 온다(main 이 개인 값을 보내지 않는다. 개인 구획은 locked 안내만)
+  const MAC_IDS = ['dream', 'acc', 'screen', 'auto', 'cal', 'resume', 'wspv', 'autochild', 'anychild', 'autowake', 'autodone', 'sched'];
   const PANES = { openAccessibility: 'accessibility', openScreen: 'screen', openAutomation: 'automation', openCalendars: 'calendars' };
   let setRows = null; let setLoading = false; const rowNotes = {};
+  const setCurNow = () => (typeof spCur === 'string' ? spCur : 'me'); // 지금 칸(띠에서 정한다)
+  const rowKey = (r) => (r.space ? r.id + '@' + r.space : r.id); // 구획이 달라도 겹치지 않는 열쇠(포커스·메모)
   function openSettings() {
     if (modalOpen() || su.open) return; // 첫 설정 덮개 위에는 설정 창을 열지 않는다
     openModal($('dlg-settings'), $('set-close'), { close: () => { closeModal($('dlg-settings')); setRows = null; } });
-    setRows = (homeManaged ? ['home', ...ROW_IDS] : ROW_IDS).map((id) => ({ id, status: null }));
+    const cur = setCurNow(); const ph = (ids) => ids.map((id) => ({ id, status: null }));
+    setRows = { cur, curName: '', sections: [{ id: 'mac', title: 'set.sec.mac', rows: ph(homeManaged ? ['home', ...MAC_IDS] : MAC_IDS) }, { id: 'me', title: 'set.sec.me', locked: cur !== 'me', rows: cur === 'me' ? ph(['auth', 'hooks', 'mem']) : [] }] };
     renderSettings();
     loadSettings(false);
   }
@@ -338,36 +343,48 @@
     try { res = await window.maru.getSettings(recheck); } catch (e) { res = null; }
     setLoading = false; $('set-recheck').disabled = false;
     if ($('dlg-settings').hidden) return;
-    if (res && Array.isArray(res.rows)) setRows = res.rows;
-    await loadChildDirs();
-    await loadSpaceLists();
+    if (res && Array.isArray(res.sections)) setRows = res;
+    const cur = setRows.cur || 'me';
+    await loadChildDirs(['me', ...(setRows.sections || []).filter((s) => s.id !== 'mac' && s.id !== 'me').map((s) => s.id)].filter((s) => cur === 'me' || s === cur));
+    if (cur === 'me') await loadSpaceLists();
     renderSettings();
+    if (setCurNow() !== cur) loadSettings(false); // 불러오는 사이 칸이 바뀌었다
   }
-  let childDirs = []; // 연 적 있는 폴더 { id, path }: main 이 준 id 로만 빼기를 요청한다
-  async function loadChildDirs() {
-    let r = null; try { r = await window.maru.childDirs(); } catch (e) { r = null; }
-    childDirs = r && r.ok && Array.isArray(r.dirs) ? r.dirs.filter((d) => d && typeof d.id === 'string' && typeof d.path === 'string') : [];
+  // 칸이 바뀌면(띠·단축키·알림) 열려 있는 설정 창을 새 칸 기준으로 다시 그린다. renderer-spaces.js 가 부른다
+  function settingsSpaceChanged() {
+    try { if (!setRows || $('dlg-settings').hidden || setRows.cur === setCurNow()) return; } catch (e) { return; } // 아직 이 파일이 다 실리기 전이면 할 일이 없다
+    loadSettings(false);
   }
-  function childDirsBlock() { // 설정의 「마루가 여는 하위 세션」 줄 아래. 경로 글은 textContent 로만 그린다
+  function settingsLoginDone() { try { if (!setRows || $('dlg-settings').hidden) return; } catch (e) { return; } loadSettings(true); } // 회사 로그인이 끝나면 설정 창의 로그인 줄을 다시 읽는다
+  let childDirs = {}; // 칸 -> 연 적 있는 폴더 [{ id, path }]: main 이 준 id 로만 빼기를 요청한다
+  async function loadChildDirs(spaces) {
+    for (const sp of spaces) {
+      let r = null; try { r = await window.maru.childDirs(sp); } catch (e) { r = null; }
+      childDirs[sp] = r && r.ok && Array.isArray(r.dirs) ? r.dirs.filter((d) => d && typeof d.id === 'string' && typeof d.path === 'string') : [];
+    }
+  }
+  function childDirsBlock(space) { // 그 구획의 「연 적 있는 폴더」. 경로 글은 textContent 로만 그린다
+    const dirs = childDirs[space] || [];
+    const reload = async () => { await loadChildDirs([space]); renderSettings(); };
     const box = el('div', 'srow cdirs'); box.setAttribute('role', 'listitem');
     const left = el('div', 'sl');
     left.append(el('div', 'sn', T('childdirs.title')));
-    if (!childDirs.length) left.append(el('div', 'sd', T('childdirs.empty')));
+    if (!dirs.length) left.append(el('div', 'sd', T('childdirs.empty')));
     else {
       const ul = el('div', 'cd-list'); ul.setAttribute('role', 'list');
-      for (const d of childDirs) {
+      for (const d of dirs) {
         const it = el('div', 'cd-item'); it.setAttribute('role', 'listitem');
         const p = el('span', 'cd-path'); p.textContent = d.path; p.title = d.path;
-        const b = el('button', 'btn', T('childdirs.remove')); b.type = 'button'; b.dataset.k = 'cd-' + d.id; b.setAttribute('aria-label', T('childdirs.remove.aria', { path: d.path }));
-        b.addEventListener('click', async () => { b.disabled = true; try { await window.maru.removeChildDir(d.id); } catch (e) { /* 다시 읽기에서 반영 */ } await loadChildDirs(); renderSettings(); });
+        const b = el('button', 'btn', T('childdirs.remove')); b.type = 'button'; b.dataset.k = 'cd-' + space + '-' + d.id; b.setAttribute('aria-label', T('childdirs.remove.aria', { path: d.path }));
+        b.addEventListener('click', async () => { b.disabled = true; try { await window.maru.removeChildDir(d.id, space); } catch (e) { /* 다시 읽기에서 반영 */ } await reload(); });
         it.append(p, b); ul.append(it);
       }
       left.append(ul);
     }
     box.append(left);
-    if (childDirs.length) {
-      const right = el('div', 'sr'); const all = el('button', 'btn', T('childdirs.clear')); all.type = 'button'; all.dataset.k = 'cd-all';
-      all.addEventListener('click', async () => { all.disabled = true; try { await window.maru.clearChildDirs(); } catch (e) { /* 다시 읽기에서 반영 */ } await loadChildDirs(); renderSettings(); });
+    if (dirs.length) {
+      const right = el('div', 'sr'); const all = el('button', 'btn', T('childdirs.clear')); all.type = 'button'; all.dataset.k = 'cd-all-' + space;
+      all.addEventListener('click', async () => { all.disabled = true; try { await window.maru.clearChildDirs(space); } catch (e) { /* 다시 읽기에서 반영 */ } await reload(); });
       right.append(all); box.append(right);
     }
     return box;
@@ -430,11 +447,13 @@
     right.append(b); row.append(left, right); sec.append(row);
     return sec;
   }
+  const secOpen = {}; // 접힌 회사 구획의 펼침 상태(다시 그려도 유지)
   function renderSettings() {
     const box = $('set-rows');
     const hadFocus = box.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     box.replaceChildren();
-    for (const r of setRows || []) {
+    { const d = setRows || { cur: 'me' }; $('set-cur').textContent = d.cur === 'me' ? T('set.cur.me') : T('set.cur.co', { name: d.curName || (typeof spNameOf === 'function' ? spNameOf(d.cur) : '') }); }
+    const rowEl = (r) => {
       const row = el('div', 'srow'); row.setAttribute('role', 'listitem');
       const left = el('div', 'sl');
       left.append(el('div', 'sn', T('set.' + r.id + '.name')), el('div', 'sd', T('set.' + r.id + '.desc')));
@@ -443,7 +462,7 @@
         if (r.detail.key === 'mem.ok') p.j = T('mem.journal.' + p.j);
         left.append(el('div', 'sx' + (r.status === 'need' ? ' sx-warn' : ''), T(r.detail.key, p)));
       } else left.append(el('div', 'sx', T('set.checking')));
-      if (rowNotes[r.id]) { const n = el('div', 'sx note', rowNotes[r.id]); n.setAttribute('role', 'status'); left.append(n); }
+      if (rowNotes[rowKey(r)]) { const n = el('div', 'sx note', rowNotes[rowKey(r)]); n.setAttribute('role', 'status'); left.append(n); }
       const right = el('div', 'sr');
       right.append(el('span', 'pill ' + (r.status || 'wait'), r.status ? T('pill.' + r.status) : '…'));
       if (r.toggle) {
@@ -459,21 +478,66 @@
         lab.append(cb, el('span', '', T(r.toggle.kind === 'resume' ? 'resume.toggle' : r.toggle.kind === 'autochild' ? 'autochild.toggle' : r.toggle.kind === 'anychild' ? 'anychild.toggle' : r.toggle.kind === 'autowake' ? 'autowake.toggle' : r.toggle.kind === 'autodone' ? 'autodone.toggle' : r.toggle.kind === 'wspv' ? 'wspv.toggle' : r.toggle.kind === 'sched' ? 'sched.toggle' : 'cal.toggle'))); right.append(lab);
       }
       if (r.action) {
-        const b = el('button', 'btn', T('act.' + r.action)); b.type = 'button'; b.dataset.k = r.id; b.disabled = setLoading;
+        const b = el('button', 'btn', T('act.' + r.action)); b.type = 'button'; b.dataset.k = rowKey(r); b.disabled = setLoading;
         b.addEventListener('click', () => rowAction(r));
         right.append(b);
       }
-      row.append(left, right); box.append(row);
-      if (r.id === 'anychild') box.append(childDirsBlock());
-      if (r.id === 'cal') box.append(spaceListsBlock());
+      row.append(left, right);
+      return row;
+    };
+    // 구획 하나: 제목(h3, 「위험」과 같은 계열) + 줄들. extra(space) 는 연 적 있는 폴더·칸별 목록 같은 덧붙임
+    const secEl = (s, kids, collapsible) => {
+      const title = T(s.title, { name: s.name || '' });
+      const sec = el(collapsible ? 'details' : 'div', 'set-sec'); sec.dataset.sec = s.id; sec.setAttribute('role', 'group'); sec.setAttribute('aria-label', title);
+      if (collapsible) {
+        const sum = el('summary', '', title); sum.dataset.k = 'sec-' + s.id; sec.append(sum);
+        sec.open = secOpen[s.id] === true;
+        sec.addEventListener('toggle', () => { secOpen[s.id] = sec.open; });
+      } else sec.append(el('h3', '', title));
+      for (const k of kids) sec.append(k);
+      return sec;
+    };
+    const data = setRows || { sections: [], cur: 'me' };
+    const secs = data.sections || [];
+    const curCo = data.cur !== 'me';
+    const cos = secs.filter((s) => s.id !== 'mac' && s.id !== 'me');
+    for (const s of secs) {
+      if (s.id === 'mac') box.append(secEl(s, [...s.rows.map(rowEl), el('div', 'sd', T('set.sec.mac.note'))], false));
+      else if (s.id === 'me') {
+        if (s.locked || curCo) { // 회사 칸: 개인 값은 오지 않는다. 안내와 개인 칸으로 가는 단추만
+          const row = el('div', 'srow'); row.setAttribute('role', 'listitem');
+          const left = el('div', 'sl'); left.append(el('div', 'sd', T('set.sec.me.locked')));
+          const right = el('div', 'sr'); const b = el('button', 'btn', T('set.sec.me.go')); b.type = 'button'; b.dataset.k = 'sec-me-go';
+          b.addEventListener('click', async () => { const m = modals.find((x) => x.el === $('dlg-settings')); if (m) m.close(); await spGo('me'); });
+          right.append(b); row.append(left, right);
+          box.append(secEl(s, [row], false));
+        } else {
+          const kids = [];
+          for (const r of s.rows) { kids.push(rowEl(r)); if (r.id === 'hooks') kids.push(childDirsBlock('me')); }
+          kids.push(spaceListsBlock());
+          box.append(secEl(s, kids, false));
+        }
+      }
+    }
+    for (const s of cos) { // 회사 구획: 둘 이상이면 접어 둔다(회사 칸에서는 지금 회사 하나뿐이라 펼쳐 둔다)
+      const kids = [];
+      for (const r of s.rows) { kids.push(rowEl(r)); if (r.id === 'hooks') kids.push(childDirsBlock(s.id)); }
+      box.append(secEl(s, kids, cos.length > 1));
     }
     if (profile) box.append(dangerBlock());
     if (hadFocus) { const n = box.querySelector('[data-k="' + hadFocus + '"]'); if (n && !n.disabled) n.focus(); }
   }
   async function rowAction(r) {
-    if (r.action === 'login') { // 앱 안 로그인(터미널을 열지 않는다, app/CLAUDE.md 제품 전제): 숨긴 pty 로 claude auth login, 브라우저·코드 입력칸은 로그인 창
-      rowNotes.auth = T('act.loginStarted'); renderSettings();
-      spLoginBegin('~me', '', true, (ok, why) => { rowNotes.auth = T(ok ? 'act.loginDone' : why === 'no-claude' ? 'act.loginNoClaude' : why === 'busy' ? 'act.loginBusy' : 'act.loginFail'); loadSettings(true); });
+    if (r.action === 'login') { // 앱 안 로그인(터미널을 열지 않는다, app/CLAUDE.md 제품 전제): 숨긴 pty 로 claude auth login, 브라우저·코드 입력칸은 로그인 창. 회사 구획이면 그 회사 로그인 흐름
+      const k = rowKey(r);
+      rowNotes[k] = T('act.loginStarted'); renderSettings();
+      const done = (ok, why) => { rowNotes[k] = T(ok ? 'act.loginDone' : why === 'no-claude' ? 'act.loginNoClaude' : why === 'busy' ? 'act.loginBusy' : 'act.loginFail'); loadSettings(true); };
+      if (r.space) spLoginBegin(r.space.slice(8), spNameOf(r.space), true); // 회사: 같은 로그인 카드, 끝나면 spLoginEnd 가 settingsLoginDone 으로 다시 읽는다
+      else spLoginBegin('~me', '', true, done);
+    } else if (r.action === 'hooksSync' && r.space) { // 회사 훅: 그 회사 settings.json 을 다시 합쳐 쓴다(터미널 없음)
+      const k = rowKey(r); rowNotes[k] = T('act.hooksSyncing'); renderSettings();
+      let res = null; try { res = await window.maru.companyHooksSync(r.space); } catch (e) { res = null; }
+      rowNotes[k] = T(res && res.ok ? 'act.hooksSynced' : 'act.hooksSyncFail'); loadSettings(false);
     } else if (PANES[r.action]) {
       try { await window.maru.openPane(PANES[r.action]); } catch (e) { /* 무시 */ }
     } else if (r.action === 'install') installFlow();
@@ -1272,13 +1336,41 @@
   $('meet-start').addEventListener('click', () => openMeet()); // 「나를 소개하기」 입구는 첫 만남 창이다(renderer-onboard.js). 예전 /first-meeting 채우기 길은 쓰지 않는다
   $('meet-dismiss').addEventListener('click', async () => { try { await window.maru.meetDismiss(); } catch (e) { /* 무시 */ } startMeetShow = false; meetBannerSync(); startSync(); });
   let resetPending = false; // 확인 창이 떠 있는 동안 다시 누르지 못하게(main 의 resetBusy 와 함께)
+  // 초기화할 칸 고르기 창(app-reset R11): 칸마다 체크 상자, 하나도 안 고르면 「계속」을 누를 수 없다. 고른 칸 배열 또는 null(취소)
+  function resetPickDialog(scopes) {
+    return new Promise((resolve) => {
+      const dlg = $('dlg-reset-pick'); const list = $('reset-pick-list'); const ok = $('reset-pick-ok'); const cancel = $('reset-pick-cancel');
+      $('reset-pick-title').textContent = T('reset.pick.title'); $('reset-pick-desc').textContent = T('reset.pick.desc');
+      ok.textContent = T('reset.pick.ok'); cancel.textContent = T('common.cancel');
+      list.replaceChildren();
+      const boxes = scopes.map((s, i) => {
+        const lab = el('label'); const cb = el('input'); cb.type = 'checkbox'; cb.dataset.k = 'rp-' + s.space; cb.value = s.space; cb.checked = false;
+        lab.append(cb, el('span', '', s.space === 'me' ? T('reset.pick.me') : T('reset.pick.co', { name: s.name || s.space.slice(8) })));
+        list.append(lab); return cb;
+      });
+      const sync = () => { ok.disabled = !boxes.some((b) => b.checked); };
+      boxes.forEach((b) => b.addEventListener('change', sync)); sync();
+      let done = false;
+      const finish = (v) => { if (done) return; done = true; closeModal(dlg); ok.onclick = null; cancel.onclick = null; resolve(v); };
+      ok.onclick = () => finish(boxes.filter((b) => b.checked).map((b) => b.value));
+      cancel.onclick = () => finish(null);
+      openModal(dlg, boxes[0], { close: () => finish(null) });
+    });
+  }
   async function startReset(fromSettings) { // 처음부터 다시 시작(app-reset R1~R8): 확인 창과 옮기기는 main 이 한다. fromSettings: 설정 창 안의 「위험」 칸에서 누른 것(설정 창이 열려 있어도 된다)
     if ((fromSettings !== true && modalOpen()) || resetPending) return;
     resetPending = true;
-    let r = null; try { r = await window.maru.resetStart(); } catch (e) { r = null; } finally { resetPending = false; }
-    if (r && r.ok) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } return; }
+    let r = null;
+    try {
+      // 고를 칸이 둘 이상(개인 칸에서 회사가 있을 때)이면 체크 상자 창을 먼저 보인다. 하나뿐이면(회사 칸 포함) 바로 main 의 확인 창으로 간다
+      let sc = null; try { sc = await window.maru.resetScopes(); } catch (e) { sc = null; }
+      let pick; // 없으면 main 이 지금 칸 하나로 본다
+      if (sc && sc.ok && Array.isArray(sc.scopes) && sc.scopes.length > 1) { pick = await resetPickDialog(sc.scopes); if (!pick) return; }
+      r = await window.maru.resetStart(pick);
+    } catch (e) { r = null; } finally { resetPending = false; }
+    if (r && r.ok) { if (r.me !== false) { try { localStorage.removeItem(Lib.ROLE_KEY); } catch (e) { /* 무시 */ } } return; } // 개인을 고르지 않았으면 직군 표시는 그대로
     const reason = r && r.reason;
-    if (reason === 'cancel' || reason === 'busy' || reason === 'invalid' || reason === 'locked') return;
+    if (reason === 'cancel' || reason === 'busy' || reason === 'invalid' || reason === 'locked' || reason === 'none') return;
     flashNote(T(reason === 'dev' ? 'reset.note.dev' : reason === 'no-root' ? 'reset.note.no-root' : 'reset.note.fail'));
   }
   window.maru.onReset(() => { if (profile && !su.open) startReset(); });

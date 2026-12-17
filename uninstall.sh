@@ -63,6 +63,18 @@ remove_skill recall
 echo "$(T "전역 korean-plain-writing 스킬 제거" "Removing the global korean-plain-writing skill")"
 remove_skill korean-plain-writing
 
+say "$(T "회사 칸의 마루 블록·스킬 제거(있을 때만)" "Removing the maru block and skills in company spaces (only if present)")"
+for cdir in "${MARU_COMPANY_ROOT:-$HOME/maru-company}"/*/claude; do   # 앱이 회사 칸에 깔았던 것(syncCompanySettings)
+  [ -d "$cdir" ] || continue
+  if [ -f "$cdir/CLAUDE.md" ]; then
+    "${CFG[@]}" claude-md-remove --file "$cdir/CLAUDE.md" --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$cdir/CLAUDE.md 블록 제거 실패" "$cdir/CLAUDE.md block removal failed")"
+  fi
+  for s in recall korean-plain-writing; do
+    [ -f "$cdir/skills/$s/.maru" ] || continue
+    if [ -n "$DRY" ]; then echo "  (dry-run) rm -rf $cdir/skills/$s"; else rm -rf "$cdir/skills/$s" && echo "$(T "  삭제: $cdir/skills/$s" "  Deleted: $cdir/skills/$s")" || die "$(T "$cdir/skills/$s 삭제 실패" "$cdir/skills/$s removal failed")"; fi
+  done
+done
+
 say "$(T "저장소용 홈 접근 허용(.claude/settings.local.json) 제거" "Removing the repository home-access setting (.claude/settings.local.json)")"
 "${CFG[@]}" local-settings-remove --file "$MARU_HOME/.claude/settings.local.json" --dir "$HOME" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "settings.local.json 정리 실패" "settings.local.json cleanup failed")"
 

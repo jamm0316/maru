@@ -798,7 +798,11 @@ function resetItemsText(lang, { mems, todos, props }) {
   return koEulReul(['이름', n(mems) ? '기억 ' + n(mems) + '개' : '', n(todos) ? '할 일 ' + n(todos) + '개' : '', n(props) ? '제안 ' + n(props) + '개' : ''].filter(Boolean).join(', '));
 }
 const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], tips: ['사용법 안내 기록', 'usage tips record'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
-function resetLabel(lang, key) { const l = RESET_LABELS[key]; return l ? l[lang === 'en' ? 1 : 0] : String(key); }
+function resetLabel(lang, key) {
+  const m = /^co:([^:]+):(.+)$/.exec(String(key)); // 회사 칸 항목: 「라벨 (회사 <slug>)」
+  if (m) return resetLabel(lang, m[2]) + (lang === 'en' ? ' (company ' : ' (회사 ') + m[1] + ')';
+  const l = RESET_LABELS[key]; return l ? l[lang === 'en' ? 1 : 0] : String(key);
+}
 // 되돌리지 못한 항목의 줄: 「라벨: 원래 자리」(홈 폴더는 ~ 로 줄인다)
 function resetStuckLines(lang, plan, stuck, home) {
   const short = (p) => (home && p.startsWith(home + '/') ? '~' + p.slice(home.length) : p);
@@ -813,16 +817,39 @@ function resetAllowed({ packaged, managed, root, claudeDir, userData, tmpRoots }
   return managed && under(root) && under(claudeDir) && under(userData) ? { ok: true } : { ok: false, reason: 'dev' };
 }
 // -> { dir, items: [{ key, from, to }] }. exists(경로) 가 참인 것만 담는다. memDir 이 null 이면 기억 폴더는 뺀다
-function resetPlan({ memDir, dataDir, trashRoot, now, exists }) {
+// scopes(칸 고르기): [{ space: 'me'|'company/<slug>', memDir, dataDir }]. 주면 칸마다 휴지통 폴더 아래 하위 폴더(개인 「개인」, 회사 「회사-<slug>」)에 담고,
+// 회사 칸 항목의 key 는 'co:<slug>:<항목>' 이다(칸이 달라도 key 가 겹치지 않게). 안 주면 지금처럼 개인 한 칸을 하위 폴더 없이 담는다
+function resetPlan({ memDir, dataDir, trashRoot, now, exists, scopes }) {
   const path = require('path');
   const dir = path.join(trashRoot, '마루 초기화 ' + resetStamp(now));
   const items = [];
-  for (const [key, rel] of RESET_ITEMS) {
-    const from = key === 'memory' ? memDir : path.join(dataDir, rel);
-    if (!from || !exists(from)) continue;
-    items.push({ key, from, to: path.join(dir, key === 'memory' ? 'memory' : rel) });
+  const list = Array.isArray(scopes) ? scopes : [{ space: 'me', memDir, dataDir, flat: true }];
+  for (const sc of list) {
+    const me = sc.space === 'me';
+    const slug = me ? '' : String(sc.space).slice(8);
+    const sub = sc.flat ? dir : path.join(dir, me ? '개인' : '회사-' + slug);
+    for (const [key, rel] of RESET_ITEMS) {
+      const from = key === 'memory' ? sc.memDir : sc.dataDir ? path.join(sc.dataDir, rel) : null;
+      if (!from || !exists(from)) continue;
+      items.push({ key: me ? key : 'co:' + slug + ':' + key, space: sc.space, from, to: path.join(sub, key === 'memory' ? 'memory' : rel) });
+    }
   }
   return { dir, items };
+}
+// 설정 창에 보일 구획(한 방향 공유): 개인 칸은 개인 + active 회사 모두, 회사 칸은 지금 회사 하나뿐이고 개인 값은 없다(me: false)
+// -> { me: boolean, companies: [{ slug, name, space }] }
+function settingsShown({ cur, companies }) {
+  const act = (Array.isArray(companies) ? companies : []).filter((c) => c && c.state === 'active').map((c) => ({ slug: c.slug, name: c.name, space: 'company/' + c.slug }));
+  return { me: cur === 'me', companies: cur === 'me' ? act : act.filter((c) => c.space === cur) };
+}
+// 초기화할 칸 고르기(한 방향 공유): 개인 칸에서는 개인과 active 회사 아무거나, 회사 칸에서는 그 회사 하나만. 렌더러가 보낸 값(req)은 여기서 다시 거른다
+// req 가 배열이 아니면 지금 칸 하나. -> 개인이 있으면 맨 앞, 중복 없음. 못 거르면 빈 배열(아무것도 하지 않는다)
+function resetScopesPick({ cur, req, actives }) {
+  const act = Array.isArray(actives) ? actives : [];
+  const ok = (s) => typeof s === 'string' && (cur === 'me' ? s === 'me' || act.includes(s) : s === cur && act.includes(s));
+  const out = [];
+  for (const s of Array.isArray(req) ? req : [cur]) if (ok(s) && !out.includes(s)) out.push(s);
+  return out.sort((a, b) => (a === 'me' ? -1 : b === 'me' ? 1 : 0));
 }
 // io = { mkdir(dir), rename(from, to), exists?(경로), rmdir?(dir) }(실패하면 던진다). mkdir 은 재귀 없이 새 폴더만 만든다(이미 있으면 EEXIST)
 // 휴지통 폴더를 만들고(이미 있으면 이름 뒤에 「 2」「 3」… 을 붙여 RESET_DIR_TRIES 번까지 다시 만든다) 하나씩 옮기며, 하나라도 실패하면 옮긴 것을 거꾸로 제자리에 돌려 놓는다
@@ -1924,7 +1951,7 @@ const api = {
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,
-  koEulReul, resetItemsText, resetLabel, resetStuckLines, resetStamp, resetAllowed, resetPlan, resetRun, resetSetupState, resetAtText, resetBlocksReflect, resetBlocksRestore, resetLockTry, resetLockRelease,
+  koEulReul, resetItemsText, resetLabel, resetStuckLines, resetStamp, resetAllowed, resetPlan, resetScopesPick, settingsShown, resetRun, resetSetupState, resetAtText, resetBlocksReflect, resetBlocksRestore, resetLockTry, resetLockRelease,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

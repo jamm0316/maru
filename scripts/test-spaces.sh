@@ -203,5 +203,34 @@ has "$G1" "rc=0" && ok "회사 칸 사용량 게이트는 개인 usage.json 을 
 has "$G2" "rc=1" && ok "개인 칸 사용량 게이트는 그대로 닫힌다" || bad "개인 칸 게이트: $G2"
 rm -f "$PH/data/usage.json"
 
+# 회사 칸에도 마루 공통 정책(CLAUDE.md 마루 블록·전역 스킬)을 같은 원본으로 깐다(scripts/claude-assets.sh)
+mkdir -p "$HOME/.claude/skills/recall"; printf 'PERSONALSKILLCANARY\n' > "$HOME/.claude/skills/recall/SKILL.md"; printf 'PERSONALMDCANARY\n' > "$HOME/.claude/CLAUDE.md"
+ASSET() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$REPO" MARU_DATA="$PD" MARU_LANG="${1:-ko}" bash "$S/claude-assets.sh" "$CC" "$CD" "$CM" >/dev/null 2>&1; }
+printf '내 글 앞\n' > "$CC/CLAUDE.md"
+ASSET ko; rc=$?
+[ $rc -eq 0 ] && ok "회사 칸 claude-assets 성공" || bad "claude-assets rc=$rc"
+MD=$(cat "$CC/CLAUDE.md")
+yes "회사 CLAUDE.md 에 마루 블록" "$MD" "<!-- maru:begin -->"
+yes "회사 CLAUDE.md 의 블록 밖 사용자 글 보존" "$MD" "내 글 앞"
+yes "회사 블록의 기억 색인은 그 회사 기억 폴더" "$MD" "$CM/MEMORY.md"
+yes "회사 블록의 스킬 폴더는 회사 claude 아래" "$MD" "$CC/skills/korean-plain-writing/"
+no "회사 블록에 개인 CLAUDE.md 내용이 없다" "$MD" PERSONALMDCANARY
+no "회사 블록에 개인 기억 경로가 없다" "$MD" "$PM"
+[ -f "$CC/skills/recall/.maru" ] && [ -f "$CC/skills/korean-plain-writing/.maru" ] && ok "회사 칸에 recall·korean-plain-writing 복사(.maru 표식)" || bad "회사 칸 스킬 복사 안 됨"
+no "회사 recall 스킬은 개인 복사본이 아니라 저장소 원본" "$(cat "$CC/skills/recall/SKILL.md")" PERSONALSKILLCANARY
+H1=$(cksum < "$CC/CLAUDE.md"); ASSET ko; H2=$(cksum < "$CC/CLAUDE.md")
+[ "$H1" = "$H2" ] && [ "$(grep -c 'maru:begin' "$CC/CLAUDE.md")" = 1 ] && ok "다시 돌려도 같다(멱등, 블록 하나)" || bad "멱등 아님"
+printf '내 글 뒤\n' >> "$CC/CLAUDE.md"; sed -i.bak 's/기억 색인은/OLDWORDING/' "$CC/CLAUDE.md"; rm -f "$CC/CLAUDE.md.bak"; ASSET ko
+MD=$(cat "$CC/CLAUDE.md")
+yes "낡은 블록은 새 글로 교체" "$MD" "기억 색인은"; no "교체 뒤 옛 글 없음" "$MD" OLDWORDING; yes "블록 밖 뒷글 보존" "$MD" "내 글 뒤"
+mkdir -p "$CC/skills/recall"; rm -f "$CC/skills/recall/.maru"; printf 'USERSKILL\n' > "$CC/skills/recall/SKILL.md"; ASSET ko
+[ "$(cat "$CC/skills/recall/SKILL.md")" = USERSKILL ] && ok "표식 없는 같은 이름 스킬은 건드리지 않음" || bad "사용자 스킬을 덮어씀"
+rm -rf "$CC/skills/recall"; mkdir -p "$CC/skills/recall"; printf 'old\n' > "$CC/skills/recall/x.txt"; echo m > "$CC/skills/recall/.maru"; ASSET ko
+[ ! -e "$CC/skills/recall/x.txt" ] && [ -f "$CC/skills/recall/SKILL.md" ] && ok "표식 있는 스킬은 원본으로 덮어씀" || bad "표식 있는 스킬 갱신 안 됨"
+rm -rf "$CC/skills" "$CC/CLAUDE.md"; ASSET en
+yes "영어 설치는 영어 블록" "$(cat "$CC/CLAUDE.md")" "Reply to the user in English"
+[ ! -e "$CC/skills/korean-plain-writing" ] && [ -f "$CC/skills/recall/.maru" ] && ok "영어 설치는 korean-plain-writing 을 깔지 않음" || bad "영어 설치 스킬 목록"
+rm -rf "$CC/skills" "$CC/CLAUDE.md" "$HOME/.claude/skills" "$HOME/.claude/CLAUDE.md"
+
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

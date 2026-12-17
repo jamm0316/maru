@@ -137,7 +137,7 @@ function checkHome() {
   return row('home', 'ok', 'home.ok');
 }
 // 칸별 훅 점검: space 가 비었거나 'me' 면 개인 계정 폴더, 'company/<slug>' 면 그 회사 claude 폴더의 settings.json 을 본다. 행 모양은 같다
-// 회사 칸에서 빠진 훅은 앱이 다시 쓰므로(syncCompanySettings) action 은 두지 않는다
+// 회사 칸에서 빠진 훅은 앱이 다시 쓴다(syncCompanySettings). 여기서는 action 을 두지 않고, 설정 창(settingsRows)이 「hooksSync」(다시 쓰기 단추)를 붙인다
 async function checkHooksFor(space) {
   const company = typeof space === 'string' && space !== 'me' && space !== '';
   const installable = !company && !!ROOT && isFileSafe(path.join(ROOT, 'install.sh'));
@@ -226,10 +226,12 @@ async function checkCalendar() {
   return row('cal', 'need', 'cal.fail', null, 'openCalendars', { toggle });
 }
 
-function checkMemory() {
+// 칸별 기억 폴더 점검: 개인('me')은 개인 계정 폴더, 회사 칸은 그 회사 claudeDirFor 기준
+function checkMemoryFor(space) {
   if (!ROOT) return row('mem', 'unknown', 'set.fail');
   let real; try { real = fs.realpathSync(ROOT); } catch { return row('mem', 'unknown', 'set.fail'); }
-  const mem = path.join(claudeDir(), 'projects', L.projectSlug(real), 'memory');
+  const company = typeof space === 'string' && space !== 'me' && space !== '';
+  const mem = path.join(company ? require('./spaces').claudeDirFor(space) : claudeDir(), 'projects', L.projectSlug(real), 'memory');
   let names;
   try { names = fs.readdirSync(mem, { withFileTypes: true }); } catch { return row('mem', 'need', 'mem.none'); }
   const n = names.filter((d) => d.isFile() && d.name.endsWith('.md') && d.name !== 'MEMORY.md').length;
@@ -240,16 +242,42 @@ function checkMemory() {
   return row('mem', 'ok', 'mem.ok', { n, j: journal ? 'yes' : 'no' });
 }
 
+// 회사 칸 Claude 로그인 줄: 그 회사 CLAUDE_CONFIG_DIR 의 auth status(spaces.checkCompanyLogin). 이메일은 싣지 않는다
+async function checkCompanyAuth(slug) {
+  const r = await require('./spaces').checkCompanyLogin(slug);
+  if (!r || !r.ok || r.loggedIn === null) return row('auth', 'unknown', 'auth.fail', null, 'login');
+  return r.loggedIn ? row('auth', 'ok', 'auth.co.ok') : row('auth', 'need', 'auth.out', null, 'login');
+}
+// 설정 창의 구획(칸). 반환 { sections: [{ id: 'mac'|'me'|'company/<slug>', title, rows, locked? }], cur, curName }
+//   mac: 이 맥 전체(권한·새벽 정리·세션 설정). 개인 칸에서는 me + active 회사 모두, 회사 칸에서는 지금 회사 하나만 싣는다.
+//   회사 칸에서는 개인 값을 읽지도 보내지도 않는다(me 구획은 locked 이고 rows 가 비어 있다). title 은 i18n 열쇠(회사는 이름을 name 에)
 // 각 점검은 병렬·개별 타임아웃. 초과/예외는 '확인 불가'.
 async function settingsRows(recheckCalendar) {
+  const SP = require('./spaces');
+  const cur = SP.curSpace();
   if (recheckCalendar && S.profile && S.profile.calendar) await readCalendar();
-  const guard = (id, fn, ms) => withTimeout(Promise.resolve().then(fn).catch(() => row(id, 'unknown', 'set.fail')), ms, row(id, 'unknown', 'set.fail'));
-  return Promise.all([
-    ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
+  const guard = (id, fn, ms, space) => withTimeout(Promise.resolve().then(fn).catch(() => row(id, 'unknown', 'set.fail')), ms, row(id, 'unknown', 'set.fail')).then((r) => (space ? { ...r, space } : r));
+  const sp = SP.readSpaces();
+  const vis = L.settingsShown({ cur, companies: sp ? sp.companies : [] }); // 회사 칸이면 개인 점검은 아예 돌리지 않는다
+  const shown = vis.companies;
+  const mac = Promise.all([
+    ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
-    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('mem', checkMemory, 3000),
+    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('wspv', checkWsPreview, 1000),
+    guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000),
     guard('sched', checkSchedules, 1000),
   ]);
+  const me = vis.me ? Promise.all([guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('mem', () => checkMemoryFor('me'), 3000)]) : Promise.resolve([]);
+  const cos = Promise.all(shown.map(async (c) => ({
+    id: c.space, title: 'set.sec.co', name: c.name,
+    rows: await Promise.all([guard('auth', () => checkCompanyAuth(c.slug), 20000, c.space), guard('hooks', async () => { const h = await checkHooksFor(c.space); return h.status === 'need' ? { ...h, action: 'hooksSync' } : h; }, 5000, c.space), guard('mem', () => checkMemoryFor(c.space), 3000, c.space)]),
+  })));
+  const [macRows, meRows, coSecs] = await Promise.all([mac, me, cos]);
+  const cs = shown.find((c) => c.space === cur);
+  return {
+    sections: [{ id: 'mac', title: 'set.sec.mac', rows: macRows }, { id: 'me', title: 'set.sec.me', rows: meRows, locked: !vis.me }, ...coSecs],
+    cur, curName: cs ? cs.name : '',
+  };
 }
 
 // 시스템 설정 창 열기: 허용 목록(L.SETTINGS_PANES)의 딥링크만. 그 밖의 URL 은 열지 않는다.

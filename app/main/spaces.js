@@ -163,6 +163,18 @@ function saveSpaceLists(raw) {
   writeCompanyLists(sp);
   return { ok: true };
 }
+// @MX:NOTE 마루 공통 정책(CLAUDE.md 마루 블록, recall·korean-plain-writing 스킬)을 회사 claude 폴더에도 깐다. 원본은 마루 저장소(scripts/claude-assets.sh 가 install.sh 와 같은 코드로 만든다), 개인 ~/.claude 는 읽지 않는다
+// 앱 프로세스가 쓰므로 회사 칸 샌드박스 deny 와 상관없다. 숨긴 자식 프로세스로 돌고(터미널 없음) 같은 회사가 이미 도는 중이면 건너뛴다. 실패해도 세션은 막지 않는다(다음 동기화 때 다시)
+const assetsRunning = new Set();
+function syncCompanyAssets(p) {
+  if (!ROOT || assetsRunning.has(p.claude)) return;
+  const script = path.join(ROOT, 'scripts', 'claude-assets.sh');
+  if (!fs.existsSync(script)) return;
+  assetsRunning.add(p.claude);
+  try {
+    require('child_process').execFile('/bin/bash', [script, p.claude, p.data, p.mem], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env: { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '' } }, () => { assetsRunning.delete(p.claude); });
+  } catch { assetsRunning.delete(p.claude); }
+}
 // @MX:NOTE 모든 회사의 claude/settings.json 을 지금 회사 목록 기준으로 다시 합쳐 쓴다(R3). 나중에 등록한 회사의 폴더도 먼저 등록한 회사가 막는다. 취소된 회사 경로가 남아도 해는 없다
 // 등록·취소·active 전환·앱 시작·회사 pty 를 띄우기 직전에 부른다. 내용이 같으면 쓰지 않는다. strict: 하나라도 못 쓰면 false
 function syncCompanySettings(sp, opts) {
@@ -178,6 +190,7 @@ function syncCompanySettings(sp, opts) {
     if (!p) { ok = false; continue; }
     try {
       if (!fs.existsSync(p.claude)) { if (opts && opts.strict) mkdirPrivate(p.claude); else continue; } // 폴더가 없는 회사(지워졌다)는 만들지 않는다
+      if (c.state === 'active') syncCompanyAssets(p);
       const file = path.join(p.claude, 'settings.json');
       let existing = null;
       try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { existing = null; }

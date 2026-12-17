@@ -483,6 +483,14 @@
 </div>
 
 <!-- 모달: 스쿼드 만들기(마루에게 초안을 요청) -->
+<div class="backdrop" id="dlg-reset-pick" hidden>
+  <div class="dialog narrow" role="dialog" aria-modal="true" aria-labelledby="reset-pick-title">
+    <h2 class="dlg-title serif" id="reset-pick-title"></h2>
+    <p class="dlg-body" id="reset-pick-desc"></p>
+    <div class="reset-pick-list" id="reset-pick-list" role="group" aria-labelledby="reset-pick-title"></div>
+    <div class="btn-row"><button type="button" class="btn ghost" id="reset-pick-cancel"></button><button type="button" class="btn danger" id="reset-pick-ok"></button></div>
+  </div>
+</div>
 <div class="backdrop" id="dlg-reset-busy" hidden>
   <div class="dialog narrow" role="status" aria-live="polite">
     <h2 class="dlg-title serif" id="reset-busy-title"></h2>
@@ -660,7 +668,7 @@
 </div>
 <div class="backdrop" id="dlg-settings" hidden>
   <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="set-title">
-    <div class="dlg-head"><h2 class="dlg-title serif" id="set-title" data-i18n="set.title">설정</h2>
+    <div class="dlg-head"><div class="set-headl"><h2 class="dlg-title serif" id="set-title" data-i18n="set.title">설정</h2><span class="set-cur" id="set-cur" role="status"></span></div>
       <div class="btn-row"><button type="button" class="btn" id="set-recheck" data-i18n="set.recheck">다시 확인</button><button type="button" class="btn ghost" id="set-close" data-i18n="common.close">닫기</button></div></div>
     <div class="rows" id="set-rows" role="list"></div>
     <div class="foot" id="set-foot" data-i18n="set.footer"></div>
