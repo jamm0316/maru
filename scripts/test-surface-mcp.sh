@@ -187,6 +187,7 @@ if mode=="none":
     assert "--mcp-config" not in a, a
     sys.exit(0)
 c=json.loads(a[a.index("--mcp-config")+1])["mcpServers"]["maru"]
+assert c.get("alwaysLoad") is True, c
 assert c["args"][0]=="-I" and c["args"][1].endswith("scripts/surface_mcp.py") and c["env"]["MARU_APP_SESSION"]==sys.argv[3], c
 if mode=="settings":
     al=json.loads(a[a.index("--settings")+1])["permissions"]["allow"]
@@ -204,6 +205,23 @@ wrap "$T/work"
 if wrapcheck none 2>/dev/null; then ok "앱 세션 아님: 붙이지 않음"; else bad "배선(앱 아님)"; fi
 wrap "$R" MARU_APP_SESSION=roottest-1234
 if wrapcheck root roottest-1234 2>/dev/null; then ok "저장소 루트 세션: --mcp-config 만(허용은 .claude/settings.json)"; else bad "배선(루트)"; fi
+
+echo "== R28 계획 재촉(PostToolUse 훅 talk-log.sh post)"
+NR=$T/nr; mkdir -p "$NR/scripts" "$NR/data/state/app"; cp "$REPO/scripts/talk-log.sh" "$NR/scripts/"
+NS=nudgetest-1234; NA=$NR/data/state/app; NOWS=$("$PY" -I -c 'import time;print(int(time.time())-5)')
+printf '{"v":1,"at":%s,"role":"user","text":"q"}\n' "$NOWS" > "$NA/$NS.talk.jsonl"
+npost() { local tool=$1 id=$2 extra=${3:-}; shift 2; [ $# -gt 0 ] && shift; printf '{"session_id":"%s","hook_event_name":"PostToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" post 2>/dev/null; }
+chk "재촉: 1번째 도구에는 출력 없음" "$(npost Bash n1)" ""
+nout=$(npost Read n2)
+case "$nout" in '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"no work-unit checklist'*) ok "재촉: 2번째 도구에서 additionalContext" ;; *) bad "재촉 2번째 [$nout]" ;; esac
+chk "재촉: 같은 턴 3번째는 출력 없음" "$(npost Grep n3)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge; printf '{"v":1,"op":"put","s":"main","at":%s}\n' "$((NOWS * 1000 + 50))" > "$NA/$NS.surf.jsonl"
+npost Bash s1 >/dev/null; chk "재촉: 이번 턴 서피스가 있으면 출력 없음" "$(npost Read s2)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge "$NA/$NS.surf.jsonl"
+npost Bash g1 ',"agent_id":"sub1"' >/dev/null; chk "재촉: 하위 에이전트 안 호출은 세지 않음" "$(npost Read g2 ',"agent_id":"sub1"')" ""
+NENV=X=1 npost Bash e1 >/dev/null; chk "재촉: MARU_SURFACE 없으면 출력 없음" "$(NENV=X=1 npost Read e2)" ""
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge
+NENV=MARU_SURFACE=1 npost Bash f1 >/dev/null; chk "재촉: 서버가 안 붙은 세션(MARU_SURFACE_MCP 없음)은 출력 없음" "$(NENV=MARU_SURFACE=1 npost Read f2)" ""
 
 echo "$N 개 중 $([ $FAIL = 0 ] && echo 모두 통과 || echo 실패 있음)"
 exit $FAIL

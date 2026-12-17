@@ -44,7 +44,7 @@
 # 중첩 실행 방지: 앱 세션 안에서 Bash 로 돌린 화면 없는 실행(claude -p)은 MARU_APP_SESSION 을 물려받아 그 질문·답이 부모 세션 기록에 섞인다.
 #   그 실행의 훅 환경에는 CLAUDE_CODE_ENTRYPOINT=sdk-cli 가 있으므로, 정확히 이 값이면 아무것도 하지 않는다(다른 값이나 없음은 기록한다. 허용 목록이 아니라 이 한 값만 거른다).
 # 재귀 방지: 회고·정리의 헤드리스 claude -p 는 AGENT_REFLECTING=1 로 돈다. 그 안에서는 아무것도 하지 않는다.
-# 표준출력·표준오류에는 아무것도 쓰지 않는다(UserPromptSubmit 훅의 표준출력은 세션 컨텍스트에 들어간다). 항상 exit 0.
+# 표준출력·표준오류에는 아무것도 쓰지 않는다(UserPromptSubmit 훅의 표준출력은 세션 컨텍스트에 들어간다). 예외 둘: start 의 화면 블록 지시문, post 의 계획 재촉 JSON 한 줄(live-surface.md R28). 항상 exit 0.
 # JSON 처리에는 python3 를 쓴다(/usr/bin 의 고장난 셔임을 피해 폴백 디렉터리를 먼저 본다). 없으면 조용히 끝난다.
 role=${1:-}
 id=${MARU_APP_SESSION:-}
@@ -702,6 +702,86 @@ def shrink():
             return False
     return False
 
+NUDGE_SKIP = ("ToolSearch", "TodoWrite", "AskUserQuestion")
+NUDGE_TEXT = ("no work-unit checklist yet for this turn; before your next tool call, surface_put a steps part listing the work units you plan "
+              "(user-language names, not tools or paths), current one run, rest wait, and patch each to ok/fail as it ends; skip this only if you are about to answer now")
+
+def tail_lines(p, n=524288):
+    # 파일 꼬리 n 바이트의 줄들(일반 파일만, 없으면 빈 목록)
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return []
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return []
+        sz = os.fstat(fd).st_size
+        os.lseek(fd, max(0, sz - n), 0)
+        return os.read(fd, n).split(b"\n")
+    finally:
+        os.close(fd)
+
+def nudge():
+    # 계획 재촉(live-surface.md R28): 이번 턴의 2번째 실제 도구 호출(post)인데 이번 턴 서피스 put·patch 가 없으면, 턴마다 한 번만 additionalContext 를 낸다.
+    # 서피스 서버가 실제로 붙은 세션(MARU_SURFACE 있음, maru-claude.sh 가 준 MARU_SURFACE_MCP=1, MARU_NO_SURFACE_MCP 아님)만. 하위 에이전트 안 호출·서피스·ToolSearch·TodoWrite·Task*·AskUserQuestion 은 세지 않는다.
+    if kind != "post" or trunc or o.get("agent_id"):
+        return ""
+    if not os.environ.get("MARU_SURFACE") or os.environ.get("MARU_SURFACE_MCP") != "1" or os.environ.get("MARU_NO_SURFACE_MCP") == "1":
+        return ""
+    if tool.startswith("mcp__maru__surface_") or tool in NUDGE_SKIP or tool.startswith("TaskCreate") or tool in ("TaskUpdate", "TaskList", "TaskGet", "TaskOutput", "TaskStop"):
+        return ""
+    ua = None
+    for ln in reversed(tail_lines(os.path.join(dirpath, sid + ".talk.jsonl"))):
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if isinstance(e, dict) and e.get("role") == "user" and isinstance(e.get("at"), (int, float)):
+            ua = float(e["at"])
+            break
+    if ua is None:
+        return ""
+    mk = os.path.join(dirpath, sid + ".nudge")
+    key = repr(ua)
+    try:
+        if open(mk, "r").read(64).strip() == key:
+            return ""   # 이 턴에는 이미 냈다
+    except OSError:
+        pass
+    n = 1   # 지금 호출
+    for ln in tail_lines(path):
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if (isinstance(e, dict) and e.get("k") == "post" and not e.get("ag") and isinstance(e.get("at"), (int, float)) and e["at"] >= ua
+                and isinstance(e.get("tool"), str) and not e["tool"].startswith("mcp__maru__surface_") and e["tool"] not in NUDGE_SKIP
+                and not e["tool"].startswith("Task") and e.get("id") != tid):
+            n += 1
+    if n < 2:
+        return ""
+    for ln in tail_lines(os.path.join(dirpath, sid + ".surf.jsonl")):
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if isinstance(e, dict) and e.get("op") in ("put", "patch") and isinstance(e.get("at"), (int, float)) and e["at"] >= ua * 1000 - 1000:
+            return ""   # 이번 턴 서피스가 있다
+    mfd = os.open(mk, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(mfd, key.encode())
+    finally:
+        os.close(mfd)
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": NUDGE_TEXT}}, separators=(",", ":"))
+
+try:
+    nudge_out = nudge()
+except Exception:
+    nudge_out = ""
+if nudge_out:
+    sys.stdout.write(nudge_out + "\n")
+    sys.stdout.flush()
+
 try:
     st = os.lstat(path)
 except FileNotFoundError:
@@ -729,7 +809,9 @@ try:
 finally:
     os.close(fd)
 EOF_ACT
-  "$py" -I -S -c "$ACT" "$role" "$dir" >/dev/null 2>&1
+  # 표준출력은 계획 재촉 JSON 한 줄(R28)만 그대로 낸다. 그 밖의 출력은 버린다.
+  nout=$("$py" -I -S -c "$ACT" "$role" "$dir" 2>/dev/null)
+  case "$nout" in '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"'*'"}}') printf '%s\n' "$nout" ;; esac
   exit 0
 fi
 

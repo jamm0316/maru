@@ -104,6 +104,8 @@ INSTRUCTIONS = (
     "Use a new surface id for each job (for example bg-1), not main.\n"
     "- For a unit you run in the background, set that item's task to the id the tool result gave (the agent id or the background shell id). "
     "A child session has no task id: set task to ws-<short name> and patch that item yourself when its report comes.\n"
+    "- Never end a turn by saying you are still working on something (organizing, checking, writing) unless a background job for it is running and shown in the checklist. "
+    "If you are not running anything, finish the work in this turn and give the result; a reminder about being quiet is not a reason to stop early.\n"
     "- Then end the turn with one short sentence in the user's language: what runs, and that they can keep talking.\n"
     "- When the completion notification arrives, the app turns the matching item to ok (completed) or fail (failed, killed, stopped) by itself. "
     "Read the result and answer the user's question with it, as you would have answered directly.\n"

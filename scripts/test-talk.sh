@@ -1045,6 +1045,34 @@ J=$(pj "{'session_id':'$SID','transcript_path':'$T/trlink.jsonl','last_assistant
 check "대화 기록이 심볼릭 링크이면 보지 않음" [ "$(q 'lines[-1]["text"]')" = "링크" ]
 clean
 
+echo "== 계획 재촉(live-surface.md R28): 이번 턴 2번째 실제 도구 호출에서 한 번"
+clean; mkdir -p "$APP"
+NOW=$("$REAL_PY" -I -c 'import time;print(int(time.time())-5)')
+mkuser() { printf '{"v":1,"at":%s,"role":"user","text":"질문"}\n' "$NOW" > "$APP/$SID.talk.jsonl"; }
+tn() { local tool=$1 id=$2; shift 2; tl post "$(mkact post "$tool" "$id" "{}" "$@")" MARU_SURFACE=1 MARU_SURFACE_MCP=1; }
+tnx() { local tool=$1 id=$2 extra=$3; shift 3; tl post "$(mkact post "$tool" "$id" "{}" "$extra")" "$@"; }
+nudged() { grep -q '"additionalContext":"no work-unit checklist' "$T/so"; }
+mkuser
+tn Bash n1; check "1번째 도구: 안 냄" [ ! -s "$T/so" ]
+tn Read n2; checkall "2번째 도구: additionalContext 한 줄을 냄" nudged '&&' [ "$(wc -l < "$T/so")" = 1 ] '&&' [ ! -s "$T/se" ]
+tn Grep n3; check "같은 턴 3번째: 다시 안 냄" [ ! -s "$T/so" ]
+clean; mkdir -p "$APP"; mkuser
+tn Bash m1; printf '{"v":1,"op":"put","s":"main","at":%s}\n' "$((NOW * 1000 + 100))" > "$APP/$SID.surf.jsonl"
+tn Read m2; check "이번 턴 서피스가 있으면 안 냄" [ ! -s "$T/so" ]
+clean; mkdir -p "$APP"; mkuser
+tn Bash a1; tn mcp__maru__surface_put a2; tn ToolSearch a3; tn TodoWrite a4; tn AskUserQuestion a5
+check "서피스·ToolSearch·TodoWrite·AskUserQuestion 은 세지 않음" [ ! -s "$T/so" ]
+tnx Read a6 "{'agent_id':'ag1'}" MARU_SURFACE=1 MARU_SURFACE_MCP=1; tnx Read a7 "{'agent_id':'ag1'}" MARU_SURFACE=1 MARU_SURFACE_MCP=1
+check "하위 에이전트 안 호출은 세지 않음" [ ! -s "$T/so" ]
+clean; mkdir -p "$APP"; mkuser
+tnx Bash b1 "{}"; tnx Read b2 "{}"; check "MARU_SURFACE 없으면 안 냄" [ ! -s "$T/so" ]
+tnx Bash b3 "{}" MARU_SURFACE=1 MARU_SURFACE_MCP=1 MARU_NO_SURFACE_MCP=1; check "MARU_NO_SURFACE_MCP=1 이면 안 냄" [ ! -s "$T/so" ]
+tnx Read b4 "{}" MARU_SURFACE=1; check "서버가 안 붙은 세션(MARU_SURFACE_MCP 없음)은 안 냄" [ ! -s "$T/so" ]
+clean; mkdir -p "$APP"; mkuser
+tn Bash c1; tn Read c2; rm -f "$APP/$SID.act.jsonl"; printf '{"v":1,"at":%s,"role":"user","text":"다음"}\n' "$((NOW + 5))" >> "$APP/$SID.talk.jsonl"
+tn Bash c3; tn Read c4; check "새 턴에서는 다시 한 번 냄" nudged
+clean
+
 echo "== 실제 data/ 에 쓰지 않음"
 if [ -f "$T/stamp" ]; then
   # 열려 있는 실제 세션이 훅으로 다른 이름의 기록 파일을 쓸 수 있으므로, 이 시험이 쓰는 세션 값(sess-12345678·outside-12345 등)의 파일만 본다
