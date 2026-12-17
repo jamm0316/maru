@@ -321,7 +321,7 @@
   }
 
   // ---- 설정 시트 ----
-  const ROW_IDS = ['auth', 'hooks', 'dream', 'acc', 'screen', 'auto', 'cal', 'tg', 'mem', 'sched'];
+  const ROW_IDS = ['auth', 'hooks', 'dream', 'acc', 'screen', 'auto', 'cal', 'mem', 'sched'];
   const PANES = { openAccessibility: 'accessibility', openScreen: 'screen', openAutomation: 'automation', openCalendars: 'calendars' };
   let setRows = null; let setLoading = false; const rowNotes = {};
   function openSettings() {

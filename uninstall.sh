@@ -45,13 +45,9 @@ else
   if [ -f "$PLIST" ]; then rm -f "$PLIST" && echo "$(T "  삭제: $PLIST" "  Deleted: $PLIST")" || die "$(T "$PLIST 삭제 실패" "deleting $PLIST failed")"; fi
 fi
 
-say "$(T "텔레그램 세션 중지 + launchd 작업 com.maru.telegram 제거(있을 때만)" "Stopping the Telegram session and removing launchd job com.maru.telegram (if present)")"
-TGPLIST=$HOME/Library/LaunchAgents/com.maru.telegram.plist
-if [ -n "$DRY" ]; then echo "$(T "  (dry-run) scripts/telegram.sh stop(실행 중이면 세션과 하위 프로세스 종료), launchctl bootout, $TGPLIST 삭제(있으면)" "  (dry-run) scripts/telegram.sh stop (ends the session and child processes if running), launchctl bootout, delete $TGPLIST (if present)")"
-else
-  bash "$MARU_HOME/scripts/telegram.sh" stop || die "$(T "텔레그램 세션 중지 실패" "stopping the Telegram session failed")"
-  launchctl bootout "gui/$(id -u)/com.maru.telegram" >/dev/null 2>&1 && echo "$(T "  bootout 완료" "  bootout done")" || echo "$(T "  로드되어 있지 않음" "  Not loaded")"
-  if [ -f "$TGPLIST" ]; then rm -f "$TGPLIST" && echo "$(T "  삭제: $TGPLIST" "  Deleted: $TGPLIST")" || die "$(T "$TGPLIST 삭제 실패" "deleting $TGPLIST failed")"; fi
+OLDTG=$HOME/Library/LaunchAgents/com.maru.telegram.plist
+if [ -f "$OLDTG" ] && [ -z "$DRY" ]; then   # 옛 버전이 등록한 작업 정리(있을 때만, 오류 무시)
+  launchctl bootout "gui/$(id -u)/com.maru.telegram" >/dev/null 2>&1; rm -f "$OLDTG"
 fi
 
 say "$(T "~/.claude/CLAUDE.md 의 maru 블록 제거" "Removing the maru block from ~/.claude/CLAUDE.md")"

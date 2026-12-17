@@ -253,7 +253,7 @@
     readRender();
     return true;
   }
-  const trickClean = (r) => ({ id: r.id, again: r.again === true, n: Number.isInteger(r.n) ? Math.max(1, Math.min(r.n, 7)) : 1, dots: Array.isArray(r.dots) && r.dots.length === 7 ? r.dots.map((s) => (s === 'past' || s === 'today' ? s : 'rest')) : Lib.TRICK_IDS.map((x) => (x === r.id ? 'today' : 'rest')), last: r.last === true, fake: r.fake === true });
+  const trickClean = (r) => ({ id: r.id, again: r.again === true, n: Number.isInteger(r.n) ? Math.max(1, Math.min(r.n, 6)) : 1, dots: Array.isArray(r.dots) && r.dots.length === 6 ? r.dots.map((s) => (s === 'past' || s === 'today' ? s : 'rest')) : Lib.TRICK_IDS.map((x) => (x === r.id ? 'today' : 'rest')), last: r.last === true, fake: r.fake === true });
   const trickDayKey = () => { const d = new Date(); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
   let trickDay = trickDayKey();
   // 날짜가 바뀌면 어제의 카드와 시작 단추를 거둔다(오늘의 칸을 새로 정한다)
@@ -295,7 +295,7 @@
     if (!trickToday || (tipsState && tipsState.trick && tipsState.trick.used[trickToday.id])) return null;
     return { key: 'trick.' + trickToday.id + '.ex', icon: '🐾', trick: trickToday.id };
   }
-  // 사용법 안내 창의 「오늘의 재주」 구역: 일곱 개를 모두 보인다(봄·씀은 ✓). 이 창의 「해 보기」는 하루 한도에 세지 않는다(pick 을 거치지 않는다)
+  // 사용법 안내 창의 「오늘의 재주」 구역: 여섯 개를 모두 보인다(봄·씀은 ✓). 이 창의 「해 보기」는 하루 한도에 세지 않는다(pick 을 거치지 않는다)
   function trickGuideRows(list, st) {
     list.append(el('h3', 'gd-sec', T('trick.label')));
     const tk = st.trick || { seen: {}, used: {} };

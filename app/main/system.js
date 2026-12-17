@@ -10,7 +10,7 @@ const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
   childEnv, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
-  readMcpList, checkUpdates, checkTelegram, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
+  readMcpList, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
 const { APP_DIR, S, ROOT, MANAGED, SMOKE, VERSION, TEST_UI, FAKE_DAY, FAKE_PROJ, wss, wsOf, wsOrder, INDEX_URL } = ST;
@@ -222,19 +222,6 @@ async function checkCalendar() {
   return row('cal', 'need', 'cal.fail', null, 'openCalendars', { toggle });
 }
 
-// 텔레그램: 토큰·.env 는 읽지 않는다. tmux 세션(maru-telegram)과 launchd 등록 여부만 본다.
-async function checkTelegram() {
-  for (const tmux of ['/opt/homebrew/bin/tmux', '/usr/local/bin/tmux', '/usr/bin/tmux']) {
-    if (!fs.existsSync(tmux)) continue;
-    const r = await exec(tmux, ['has-session', '-t', '=maru-telegram'], { timeout: 3000 });
-    if (r.code === 0) return row('tg', 'ok', 'tg.running');
-    break;
-  }
-  const l = await exec('/bin/launchctl', ['print', 'gui/' + process.getuid() + '/com.maru.telegram'], { timeout: 5000 });
-  if (l.code === 0) return row('tg', 'ok', 'tg.registered');
-  return row('tg', 'optional', 'tg.off');
-}
-
 function checkMemory() {
   if (!ROOT) return row('mem', 'unknown', 'set.fail');
   let real; try { real = fs.realpathSync(ROOT); } catch { return row('mem', 'unknown', 'set.fail'); }
@@ -256,7 +243,7 @@ async function settingsRows(recheckCalendar) {
   return Promise.all([
     ...(MANAGED ? [guard('home', checkHome, 1000)] : []), guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('dream', checkDream, 6000),
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
-    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('tg', checkTelegram, 8000), guard('mem', checkMemory, 3000),
+    guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000), guard('wspv', checkWsPreview, 1000), guard('mem', checkMemory, 3000),
     guard('sched', checkSchedules, 1000),
   ]);
 }

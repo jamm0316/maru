@@ -18,14 +18,14 @@ t('parseMcpList: 이름·종류·상태를 읽고 인자·환경 변수·쿼리�
   const out = L.parseMcpList([
     'Checking MCP server health…', '',
     'claude.ai Notion: https://mcp.notion.com/mcp?token=SECRETVALUE123 - ✔ Connected',
-    'plugin:telegram:telegram: bun run --cwd /Users/x/.claude/plugins --shell - ✗ Failed to connect',
+    'plugin:demo:demo: bun run --cwd /Users/x/.claude/plugins --shell - ✗ Failed to connect',
     'atlassian: https://mcp.atlassian.com/v1/sse (SSE) - ! Needs authentication',
     'plane: /bin/sh -c PLANE_API_KEY="$(security find-generic-password -s plane -w)" exec uvx plane-mcp - ✔ Connected',
     'later: node /opt/x/server.js --key=ABCDEF - Pending approval',
   ].join('\n'));
   assert.deepStrictEqual(out.map((s) => [s.name, s.kind, s.target, s.status]), [
     ['claude.ai Notion', 'http', 'mcp.notion.com', 'connected'],
-    ['plugin:telegram:telegram', 'stdio', 'bun', 'failed'],
+    ['plugin:demo:demo', 'stdio', 'bun', 'failed'],
     ['atlassian', 'sse', 'mcp.atlassian.com', 'auth'],
     ['plane', 'stdio', 'sh', 'connected'],
     ['later', 'stdio', 'node', 'pending'],

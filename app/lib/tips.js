@@ -13,8 +13,8 @@ const TIP_SHOWN_MAX = 3; // 이 횟수만큼 보이면 본 것으로 적는다
 const TIP_GRACE_MS = 24 * 60 * 60 * 1000; // 첫 만남을 마치거나 닫은 뒤 띄우지 않는 시간
 const TIPS_MAX_BYTES = 4096;
 
-// 오늘의 재주 일곱 개. 배열 순서가 날짜로 넘어가는 순서다(docs/specs/tricks.md R1)
-const TRICK_IDS = ['cal', 'widget', 'brief', 'proj', 'mac', 'squad', 'tg'];
+// 오늘의 재주 여섯 개. 배열 순서가 날짜로 넘어가는 순서다(docs/specs/tricks.md R1)
+const TRICK_IDS = ['cal', 'widget', 'brief', 'proj', 'mac', 'squad'];
 const TRICK_SHOWN_MAX = 3; // 이 횟수만큼 보이면 「다음에」를 눌러도 본 것으로 둔다
 
 function defaultTipsState() { return { v: 1, off: false, seen: {}, shown: {}, used: {}, lastShownAt: null, trick: { seen: {}, used: {}, shown: {} } }; }
@@ -120,8 +120,8 @@ function tipUsedState(state, id, now) {
 
 // @MX:ANCHOR [trick-pick] 오늘의 재주 하나를 고르는 판정(순수). 순서·하루 한도(tips 말풍선과 lastShownAt 공유)·씀 신호가 여기에 있다
 // @MX:SPEC docs/specs/tricks.md
-// now, state: pickTip 과 같다. facts: managed, setup, projects, widgets(설치된 위젯 수), briefs(brief 예약 수), telegram(점검이 켜짐). blockers: pickTip 과 같다.
-// -> { id: 재주 이름|null, again: 오늘 이미 띄운 재주를 다시 알리는 것(카드는 붙이지 않는다), mark: [씀으로 적을 이름], n: 「재주 n/7」, dots: 일곱 칸('past'|'today'|'rest'), last: 오늘 칸이 마지막 남은 칸인가 }
+// now, state: pickTip 과 같다. facts: managed, setup, projects, widgets(설치된 위젯 수), briefs(brief 예약 수). blockers: pickTip 과 같다.
+// -> { id: 재주 이름|null, again: 오늘 이미 띄운 재주를 다시 알리는 것(카드는 붙이지 않는다), mark: [씀으로 적을 이름], n: 「재주 n/6」, dots: 여섯 칸('past'|'today'|'rest'), last: 오늘 칸이 마지막 남은 칸인가 }
 function pickTrick({ now, state, facts, blockers }) {
   const none = { id: null, again: false, mark: [] };
   const st = validateTipsState(state) || defaultTipsState();
@@ -129,7 +129,7 @@ function pickTrick({ now, state, facts, blockers }) {
   if (!tipsGateOpen(st, f, now)) return none;
   const num = (v) => (Number.isFinite(v) ? v : 0);
   const tr = st.trick;
-  const sig = { widget: num(f.widgets) >= 1, brief: num(f.briefs) >= 1, proj: num(f.projects) >= 1 || !!st.used.proj, tg: f.telegram === true };
+  const sig = { widget: num(f.widgets) >= 1, brief: num(f.briefs) >= 1, proj: num(f.projects) >= 1 || !!st.used.proj };
   const mark = TRICK_IDS.filter((id) => sig[id] && !tr.used[id]);
   const used = (id) => !!tr.used[id] || mark.includes(id);
   const done = (id) => !!tr.seen[id] || used(id);

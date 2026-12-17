@@ -140,7 +140,7 @@ npm start
 ./install.sh
 ```
 
-可选参数：`--with-cli` 把 `bin/maru` 链接到 `~/.local/bin`（或 `$MARU_BIN_DIR`）；`--with-telegram` 为可选的 Telegram 接入注册一个登录任务（`com.maru.telegram`），且只有完成一次性设置后才会注册（见手册）。两者默认都关闭。
+可选参数：`--with-cli` 把 `bin/maru` 链接到 `~/.local/bin`（或 `$MARU_BIN_DIR`）。默认关闭。
 
 ## 它会改动你机器上的什么
 
@@ -154,7 +154,7 @@ npm start
 - 在仓库的 `.claude/settings.local.json` 中写入许可，让在该处运行的会话可以访问你的主目录。
 - 在 `~/.claude/CLAUDE.md` 中保留一个带标记的块（从 `<!-- maru:begin -->` 到 `<!-- maru:end -->`）。
 
-**如何撤销：** 运行 `./uninstall.sh`（同样支持 `--dry-run`）。它只还原安装程序做过的事：四个钩子、launchd 任务（如果注册过，也包括 Telegram 登录任务）、`CLAUDE.md` 中的块、带有 Maru 标记的 `recall` 副本、主目录访问条目，以及 `~/.maru-work`。`data/`（个人数据、变更历史和备份）和记忆文件夹会保留，想删掉请自行删除。
+**如何撤销：** 运行 `./uninstall.sh`（同样支持 `--dry-run`）。它只还原安装程序做过的事：四个钩子、launchd 任务、`CLAUDE.md` 中的块、带有 Maru 标记的 `recall` 副本、主目录访问条目，以及 `~/.maru-work`。`data/`（个人数据、变更历史和备份）和记忆文件夹会保留，想删掉请自行删除。
 
 ## 信任与局限
 
@@ -171,7 +171,7 @@ npm start
 
 ## 文档
 
-完整的运维手册是 [docs/manual.md](docs/manual.md)（英文版），另有[韩文版](docs/manual.ko.md)，尚无中文版。内容涵盖 CLI（`maru doctor`、`maru status` 等）、设置、squad、可选的 Telegram 接入以及权限模型。
+完整的运维手册是 [docs/manual.md](docs/manual.md)（英文版），另有[韩文版](docs/manual.ko.md)，尚无中文版。内容涵盖 CLI（`maru doctor`、`maru status` 等）、设置、squad 以及权限模型。
 
 Maru 背后的设计笔记和研究（1.6 布局、实时阅读视图、记忆结构等）见 [Wiki](https://github.com/jamm0316/maru/wiki)。
 
