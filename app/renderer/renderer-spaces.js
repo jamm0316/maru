@@ -338,9 +338,9 @@
     await syncWs(); await spEnter(spCur); spSwitching = Date.now() - 2000;
     spCheckAll(); setInterval(spCheckAll, 60000);
     if (spDev === 'spacesmenu') setTimeout(() => { const b = $('space-sw').querySelector('[data-sp="co"]'); if (b) spMenuOpen(b); }, 700);
-    if (spDev === 'spacesreg') setTimeout(() => spRegOpen('Posicube'), 500);
-    if (spDev === 'spaceslogin') setTimeout(() => { spLoginBegin('posicube', 'Posicube', false); setTimeout(spLoginTick, 300); }, 500);
-    if (spDev === 'spacesrename') setTimeout(() => spRenameOpen('posicube'), 500);
+    if (spDev === 'spacesreg') setTimeout(() => spRegOpen('Acme'), 500);
+    if (spDev === 'spaceslogin') setTimeout(() => { spLoginBegin('acme', 'Acme', false); setTimeout(spLoginTick, 300); }, 500);
+    if (spDev === 'spacesrename') setTimeout(() => spRenameOpen('acme'), 500);
   }
 
 // 달력 위젯(renderer-side.js)에서 부른다. 회사 칸에 정한 목록이 없으면 안내와 「목록 정하기」 바로 가기를 붙이고 true.

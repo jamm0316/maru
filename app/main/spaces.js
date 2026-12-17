@@ -13,12 +13,12 @@ Object.assign(module.exports, {
 });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
-// 시험 전용(MARU_APP_UI=...): 실제 data 를 읽지 않고 메모리의 지어낸 목록만 쓴다. spaces* 모드는 지어낸 회사 Posicube, 그 밖의 시험 모드는 빈 목록
+// 시험 전용(MARU_APP_UI=...): 실제 data 를 읽지 않고 메모리의 지어낸 목록만 쓴다. spaces* 모드는 지어낸 회사 Acme, 그 밖의 시험 모드는 빈 목록
 let fakeSp = null;
 function fakeSpaces() {
   if (!fakeSp) {
     const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread', 'spaceslogin', 'spacesrename'].includes(TEST_UI);
-    fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesmeetread' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI) ? 'company/posicube' : 'me', companies: co ? [{ slug: 'posicube', name: 'Posicube', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
+    fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesmeetread' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI) ? 'company/acme' : 'me', companies: co ? [{ slug: 'acme', name: 'Acme', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
   }
   return fakeSp;
 }

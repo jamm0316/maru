@@ -154,7 +154,7 @@ t('회사 등록 입력 검사: 빈 이름·중복·모양', () => {
   assert.strictEqual(L.spaceRegisterCheck('Other Co', SP, 'acme').reason, 'exists');
   assert.strictEqual(L.spaceRegisterCheck('주식회사 마루', SP).reason, 'bad-slug');
   assert.deepStrictEqual(L.spaceRegisterCheck('주식회사 마루', SP, 'maru-co'), { ok: true, slug: 'maru-co', reason: '' });
-  assert.strictEqual(L.spaceRegisterCheck('Posicube', SP).slug, 'posicube');
+  assert.strictEqual(L.spaceRegisterCheck('Acme', SP).slug, 'acme');
 });
 t('로그인 전용 작업 공간만 pending 회사를 쓴다', () => {
   const a = { space: 'company/beta', spaces: SP, root: ROOT, maruHomeReal: MARU };
