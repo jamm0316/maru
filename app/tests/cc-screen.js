@@ -60,6 +60,12 @@ t('cc-screen: 입력줄 상자 빈·글 있는·접힘·이미지', () => {
   assert.deepStrictEqual(L.promptBoxCheck(BOX_TEXT), { ok: false, why: 'notempty' });
   assert.deepStrictEqual(L.promptBoxCheck(BOX_TEXT, 'hello'), { ok: true, why: 'same' });
   assert.deepStrictEqual(L.promptBoxCheck(BOX_FOLD, 'a\nb\nc'), { ok: true, why: 'folded' });
+  { // 끌어다 놓은 맥 파일 경로는 한글이 NFD 일 수 있고 Claude Code 는 NFC 로 그린다: 같은 글로 본다(12-17 「넣었지만 보내지 않았습니다」 버그)
+    const nfc = '"/Users/u/Downloads/송재명_이력서.pdf"'; const nfd = nfc.normalize('NFD'); assert.notStrictEqual(nfc, nfd);
+    assert.deepStrictEqual(L.promptBoxCheck(boxSnap(['❯ ' + nfc]), nfd), { ok: true, why: 'same' });
+    assert.deepStrictEqual(L.promptBoxCheck(boxSnap(['❯ ' + nfc, '  두 번째 줄']), nfd + '\n두 번째 줄'), { ok: true, why: 'prefix' });
+    assert.strictEqual(L.promptBoxCheck(boxSnap(['❯ ' + nfc]), '"/Users/u/Downloads/다른.pdf"').ok, false);
+  }
   assert.deepStrictEqual(L.promptBoxImages(BOX_IMG, 1), { ok: true, why: 'images' });
   assert.strictEqual(L.promptBoxImages(BOX_EMPTY, 1).ok, false);
   assert.deepStrictEqual(L.termPeek({ lines: ['안녕', '', RULE, '❯ ', RULE] }), { lines: ['안녕'] });
