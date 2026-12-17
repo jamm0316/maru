@@ -1324,9 +1324,9 @@ async function transcriptIndexScan(fh, idx, size) {
   }
   idx.end = start; // 끝나지 않은 마지막 줄은 다음에 다시 읽는다
 }
-async function transcriptImage(file, n, at) {
+async function transcriptImage(file, n, at, w) {
   const real = await fs.promises.realpath(file);
-  if (!L.pathInside(real, fs.realpathSync(path.join(SYS.claudeDir(), 'projects'))) || !real.endsWith('.jsonl')) return null;
+  if (!L.pathInside(real, fs.realpathSync(path.join(require('./spaces').claudeDirFor(w && w.space), 'projects'))) || !real.endsWith('.jsonl')) return null;
   const fh = await fs.promises.open(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const st = await fh.stat(); if (!st.isFile() || st.size > READ_IMG_FILE_MAX) return null;
@@ -1350,14 +1350,14 @@ ipcMain.handle('read:img', async (e, arg) => {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return no;
   let tp = null; try { const rec = ST.readAgentState(w); tp = rec && rec.transcript ? rec.transcript : (w.lastTranscript || null); } catch { tp = null; }
   // 이어 연 세션은 첫 글을 보내기 전에는 훅이 경로를 알리지 않는다. 그때는 세션 id 로 대화 기록 파일을 찾는다
-  if (!tp) { try { const sid = OPEN.wsSessionUuid(w); const f = sid && typeof w.cwd === 'string' ? L.transcriptFileFor(OPEN.projectsDirs()[0], fs.realpathSync(w.cwd), sid) : null; if (f && fs.lstatSync(f).isFile()) tp = f; } catch { tp = null; } }
+  if (!tp) { try { const sid = OPEN.wsSessionUuid(w); const f = sid && typeof w.cwd === 'string' ? L.transcriptFileFor(OPEN.projectsDirs(w.space)[0], fs.realpathSync(w.cwd), sid) : null; if (f && fs.lstatSync(f).isFile()) tp = f; } catch { tp = null; } }
   if (!tp) return no;
   const key = tp + '|' + n + '|' + at + '|' + (big ? 'b' : 't');
   const cache = big ? readImgBigs : readImgThumbs; const hit = cache.get(key); if (hit) return hit;
   if (readImgBusy.size >= 4 || readImgBusy.has(key)) return { ok: false, retry: true }; // 한꺼번에 많이 풀지 않는다(화면이 다시 묻는다)
   readImgBusy.add(key);
   try {
-    const c = await transcriptImage(tp, n, at); if (!c) return no;
+    const c = await transcriptImage(tp, n, at, w); if (!c) return no;
     const buf = Buffer.from(c.data, 'base64');
     const px = L.imgHeaderPixels(buf); if (px === null || !Number.isFinite(px) || px < 1 || px > PASTE_PIXELS_MAX) return no;
     let img = null; try { img = nativeImage.createFromBuffer(buf); } catch { img = null; }

@@ -1262,14 +1262,15 @@ if why: print("거부: " + why); sys.exit(1)
 # 회사 소속 줄: 태그(또는 태그/슬러그)가 한 회사의 projects.txt 에만 있고 개인에는 없으면 그 회사 일지에도 쓴다. 판정 못 하면 개인에만. 실패해도 개인 일지는 이미 쓰였다.
 co_n = 0
 if co_reads:
-    own_reg = {(t, s) for t, s, _ in read_projects(regpath)}
+    own_data = os.path.dirname(regpath)
+    by_slug = {}
+    for row in out:   # 판정은 spaces.companies_for 한 곳(개인에도 있거나 둘 이상 회사면 [] -> 개인에만)
+        if not row[2]: continue
+        try: hit = spaces.companies_for(own_data, row[2])
+        except Exception: hit = []
+        for h in hit: by_slug.setdefault(h["slug"], []).append(row)
     for r in co_reads:
-        rows = []
-        for row in out:
-            tg, _, sl = row[2].partition("/")
-            if not tg or any(t == tg for t, _s in own_reg): continue   # 개인에도 있는 태그는 섞인 것으로 보고 개인에만
-            owners = [x for x in co_reads if any(t == tg for t, _s in co_reg[x["slug"]])]
-            if len(owners) == 1 and owners[0] is r: rows.append(row)
+        rows = by_slug.get(r["slug"], [])
         if rows and put_block(r["mem"], rows) is None: co_n += len(rows)
 print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(out), day, dropped, over, ", 회사 일지 %d줄" % co_n if co_n else ""))
 PY

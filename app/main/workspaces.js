@@ -80,6 +80,7 @@ function spawnPty(w, cols, rows) {
   if (!dirOk(w.cwd)) { dropPromptFile(w); w.unavailable = true; wsChanged(false); return false; }
   const shellBin = process.env.SHELL || '/bin/zsh';
   const sp = SPACES.envForSpace(w.space, { loginOnly: !!w.loginFor && w.space === 'company/' + w.loginFor }); // 칸(로그인 전용 작업 공간만 pending 회사도 허용): 회사 칸인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않는다(개인 계정으로 대신 띄우지 않는다)
+  if (sp.ok && w.space && w.space !== 'me') SPACES.syncCompanySettings(SPACES.readSpaces()); // 회사 pty 를 띄우기 직전에 그 회사 settings 가 지금 목록 기준인지 맞춘다
   if (!sp.ok) {
     dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now();
     sendToRenderer('pty:data', w.id, '\r\n[maru] ' + tr('space.error') + ' (' + sp.reason + ')\r\n');
@@ -155,7 +156,7 @@ function spawnPty(w, cols, rows) {
     SYS.withTimeout(SYS.resolveClaude(), 4000, null).then((found) => {
       if (w.term !== self) return;
       const bin = found || SYS.scanClaude([]); // 시간 안에 못 정했으면 고정 위치만 동기로 훑는다. 그래도 없으면 예전 형태
-      const cmd = L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin, pick); if (!cmd) return;
+      const cmd = L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin, pick, sp.env); if (!cmd) return; // 칸 변수는 명령 바로 앞에도 붙인다(로그인 셸 프로필의 export 가 덮지 못하게)
       // 기다리는 동안 맨 셸에서 Enter 가 눌렸다면 셸의 붙여넣기 모드 끔→켬이 claudeUp 으로 잘못 셀 수 있다: 줄을 쓰기 직전에 되돌린다(awaitClaude·launchResumed 는 그대로)
       w.claudeUp = false; w.claudeUpAt = 0; w.claudeProc = ''; w.sawOff = false; w.typedN = 0; w.startedAt = Date.now(); // startedAt: 이어 열기 빠른 실패 판정(resumeFailureDecision)을 claude 를 실제로 띄운 때부터 센다
       w.watchProc = true; w.sawUp = false; markIn(w, 'boot'); w.sawOnSeen = false; w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN; // launchInAt·launchInN: 이 뒤 pty 입력이 없었는지 첫 메시지 길이 본다. 앱이 이 pty 에서 claude 를 띄운다: Claude 화면이 뜬 때 포그라운드 이름을 기억한다(trackBracketed)
@@ -515,6 +516,8 @@ async function closeWorkspace(id) {
 // 회사 칸의 총괄(마루) 작업 공간: 그 칸에 없으면 하나 만든다(기존 총괄 작업 공간과 같은 폴더, space 만 다르다). -> { ok, id, created }
 function ensureLead(space) {
   if (!L.validSpace(space) || space === 'me') return { ok: false };
+  const spx = SPACES.readSpaces(); // 없는 회사·active 가 아닌 회사에는 총괄 작업 공간을 만들지 않는다
+  if (!spx || !spx.companies.some((c) => 'company/' + c.slug === space && c.state === 'active')) return { ok: false };
   const have = [...wss.values()].find((w) => w.space === space && !w.parentId && w.isRoot && !w.loginFor);
   if (have) return { ok: true, id: have.id, created: false };
   if (wss.size >= L.WS_MAX || !ROOT) return { ok: false };

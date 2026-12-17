@@ -27,6 +27,15 @@ def is_company():
     return space().startswith("company/")
 
 
+def config_mismatch(env=None):
+    """MARU_SPACE=company/<slug> 인데 CLAUDE_CONFIG_DIR 가 `…/<slug>/claude` 로 끝나지 않으면 True(셸 프로필이 계정 폴더를 덮었을 수 있다). 이때는 회사 칸으로 보고 모델·개인 읽기를 하지 않는다."""
+    env = os.environ if env is None else env
+    sp = env.get("MARU_SPACE", "")
+    if not sp.startswith("company/"): return False
+    cfg = (env.get("CLAUDE_CONFIG_DIR") or "").rstrip("/")
+    return not cfg.endswith("/" + sp[8:] + "/claude")
+
+
 def _abs(p):
     return isinstance(p, str) and p.startswith("/") and "\0" not in p and ".." not in p.split("/")
 
@@ -34,6 +43,7 @@ def _abs(p):
 def reads(env=None):
     env = os.environ if env is None else env
     if env.get("MARU_SPACE", "") != "me": return []
+    if config_mismatch(env): return []
     raw = env.get("MARU_SPACE_READS", "")
     if not raw: return []
     try:

@@ -1613,23 +1613,26 @@ function spaceRegisterCheck(name, spaces, slugIn) {
   return { ok: true, slug, reason: '' };
 }
 // 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
-function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others } = {}) {
+// extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
+function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles } = {}) {
   const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-  const deny = [personalClaude, personalData, ...(Array.isArray(others) ? others : [])].filter((p) => typeof p === 'string' && p.startsWith('/')).map(trimSlash);
+  const absList = (a) => (Array.isArray(a) ? a : []).filter((p) => typeof p === 'string' && p.startsWith('/') && !/[\0\r\n]/.test(p)).map(trimSlash);
+  const fileDeny = [...new Set(absList(personalFiles))];
+  const deny = [...new Set([...[personalClaude, personalData, ...(Array.isArray(others) ? others : []), ...(Array.isArray(extraDeny) ? extraDeny : [])].filter((p) => typeof p === 'string' && p.startsWith('/')).map(trimSlash)])];
   const uniq = (a) => [...new Set(a)];
   const sb = obj(base.sandbox); const perm = obj(base.permissions);
   const files = Array.isArray(obj(sb.credentials).files) ? obj(sb.credentials).files.filter((x) => x && typeof x === 'object' && typeof x.path === 'string') : [];
-  const keepFiles = files.filter((x) => !deny.includes(x.path));
+  const keepFiles = files.filter((x) => !deny.includes(x.path) && !fileDeny.includes(x.path));
   const allowWrite = Array.isArray(obj(sb.filesystem).allowWrite) ? obj(sb.filesystem).allowWrite.filter((x) => typeof x === 'string') : [];
   // 권한 규칙에서 빗금 하나(/x)는 설정 파일 기준 상대 경로다. 절대 경로는 빗금 둘(//x)로 쓴다(맥 실측 2026-12-17).
-  const rules = deny.flatMap((p) => ['Read(/' + p + '/**)', 'Edit(/' + p + '/**)']);
+  const rules = [...deny.flatMap((p) => ['Read(/' + p + '/**)', 'Edit(/' + p + '/**)']), ...fileDeny.flatMap((p) => ['Read(/' + p + ')', 'Edit(/' + p + ')'])];
   const oldDeny = Array.isArray(perm.deny) ? perm.deny.filter((x) => typeof x === 'string') : [];
   return {
     ...base,
     sandbox: {
       ...sb, enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true,
-      credentials: { ...obj(sb.credentials), files: [...keepFiles, ...deny.map((p) => ({ path: p, mode: 'deny' }))] },
+      credentials: { ...obj(sb.credentials), files: [...keepFiles, ...deny.map((p) => ({ path: p, mode: 'deny' })), ...fileDeny.map((p) => ({ path: p, mode: 'deny' }))] },
       filesystem: { ...obj(sb.filesystem), allowWrite: uniq([...allowWrite, trimSlash(claudeDir), trimSlash(dataDir)]) },
     },
     permissions: { ...perm, deny: uniq([...oldDeny, ...rules]) },

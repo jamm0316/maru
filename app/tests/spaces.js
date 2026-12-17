@@ -245,3 +245,41 @@ t('main 연결: 예약이 칸 env 로 돌고 목록 거르기가 위젯 길에 �
   assert.ok(/filterEvents/.test(srcText('main/state.js')) && /filterReminders/.test(srcText('main/inbox-setup.js')) && /filterMonth/.test(srcText('main/inbox-setup.js')) && /filterDay/.test(srcText('main/inbox-setup.js')));
   assert.ok(/openSpaceListsSettings/.test(srcText('renderer/renderer.js')));
 });
+t('claude 실행 줄: 칸 변수를 명령 바로 앞에 붙인다(셸 프로필이 덮지 못하게), 없으면 예전 그대로', () => {
+  const sid = 'abcd1234-aaaa';
+  assert.strictEqual(L.claudeLaunchCommand(sid, null, null, null, null, false, undefined), L.claudeLaunchCommand(sid, null));
+  const c = L.claudeLaunchCommand(sid, null, null, null, null, false, { CLAUDE_CONFIG_DIR: '/co/acme/claude', MARU_DATA: '/co/acme/data', MARU_SPACE: 'company/acme', MARU_SPACE_NAME: 'Acme Co', MARU_SPACE_READS: '', EVIL: 'x' });
+  assert.ok(c.includes('exec env CLAUDE_CONFIG_DIR=/co/acme/claude MARU_DATA=/co/acme/data MARU_SPACE=company/acme MARU_SPACE_NAME=Acme\\ Co MARU_SPACE_READS=\'\' claude'), c);
+  assert.ok(!c.includes('EVIL'));
+  const me = L.claudeLaunchCommand(sid, '/r/maru-claude.sh', null, null, null, false, { MARU_SPACE: 'me', MARU_SPACE_NAME: '', MARU_SPACE_READS: '[{"a":"b c"}]' });
+  assert.ok(me.includes('exec env MARU_SPACE=me MARU_SPACE_NAME=\'\' MARU_SPACE_READS=\\[\\{\\"a\\":\\"b\\ c\\"\\}\\] /r/maru-claude.sh'), me);
+  assert.ok(!/CLAUDE_CONFIG_DIR|MARU_DATA/.test(me)); // 개인 칸은 계정 폴더·data 를 바꾸지 않는다
+  assert.ok(/claudeLaunchCommand\(sid, wrapper, resume, fresh, bin, pick, sp\.env\)/.test(srcText('main/workspaces.js')));
+});
+t('회사 settings: 개인 계정 파일은 /** 없이, realpath 별칭·다른 회사 폴더는 폴더 규칙으로', () => {
+  const m = L.companySettingsMerge({ existing: null, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b'], extraDeny: ['/priv/Users/kim/maru/data'], personalFiles: ['/Users/kim/.claude.json'] });
+  const d = m.permissions.deny;
+  assert.ok(d.includes('Read(//Users/kim/.claude.json)') && d.includes('Edit(//Users/kim/.claude.json)'));
+  assert.ok(d.includes('Read(//priv/Users/kim/maru/data/**)') && d.includes('Read(//co/b/**)'));
+  assert.ok(m.sandbox.credentials.files.some((x) => x.path === '/Users/kim/.claude.json' && x.mode === 'deny'));
+  const again = L.companySettingsMerge({ existing: m, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b'], extraDeny: ['/priv/Users/kim/maru/data'], personalFiles: ['/Users/kim/.claude.json'] });
+  assert.deepStrictEqual(again, m); // 다시 합쳐도 같다(앱 시작·칸 전환마다 불러도 쓸데없이 바뀌지 않는다)
+  const later = L.companySettingsMerge({ existing: m, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b', '/co/c'] });
+  assert.ok(later.permissions.deny.includes('Read(//co/c/**)')); // 나중에 등록한 회사도 먼저 있던 회사의 settings 에 들어간다
+});
+t('main 연결: 회사 settings 는 모든 회사를 목록 기준으로 다시 쓰고, 총괄은 active 회사에만', () => {
+  const sp = srcText('main/spaces.js');
+  assert.ok(/function syncCompanySettings/.test(sp) && /\.claude\.json/.test(sp) && /realOrNull\(path\.join\(ROOT, 'data'\)\)/.test(sp));
+  assert.ok((sp.match(/syncCompanySettings\(/g) || []).length >= 6); // 등록·취소·로그인 확인·칸 전환·시작
+  assert.ok(/SPACES\.syncCompanySettings\(/.test(srcText('main/workspaces.js')));
+  assert.ok(/c\.state === 'active'/.test(srcText('main/workspaces.js').split('function ensureLead')[1].slice(0, 400)));
+});
+t('main 연결: 할 일은 개인 칸, 대화 기록 폴더는 작업 공간의 칸, 회사 요청 채널', () => {
+  const op = srcText('main/open-past.js');
+  assert.ok(/fillNewSession\(text, dec\.reason, false, 'me'\)/.test(op) && /\(x\.space \|\| 'me'\) === sp/.test(op) && /addWorkspace\(real, undefined, null, false, \{ space: 'me' \}\)/.test(op));
+  assert.ok(/projectsDirs\(w\.space \|\| 'me'\)/.test(op) && /claudeDirFor/.test(op));
+  assert.ok(/projDirOf\(w\)/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'\)\)\) \|\| !real/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'/.test(srcText('main/read-send.js')));
+  assert.ok(/companyDataDirs\(\)/.test(srcText('main/children.js')) && /rw\.space !== item\.space/.test(srcText('main/children.js')));
+  const sc = srcText('main/schedules.js');
+  assert.ok(/companyDataDirs\(\)/.test(sc) && /company-jobs/.test(sc) && /space: item\.space/.test(sc));
+});

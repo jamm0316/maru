@@ -327,7 +327,7 @@ t('드롭·파티·모델 정적 검사: 좁은 preload, sender 검사, textCont
   const h = main.split("ipcMain.handle('files:drop'")[1].split('\n});')[0];
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?wsFrom\(e, id\)/.test(h) && /id !== S\.activeId|w\.id !== S\.activeId/.test(h) && /lstatSync/.test(h) && !/realpath/.test(h) && /w\.bracketed/.test(h) && /buildDropPaste/.test(h));
   assert.ok(!/\\r|\\n/.test(h.split('buildDropPaste')[1] || ''), 'Enter 를 보내지 않는다');
-  assert.ok(/pathInside\(real, fs\.realpathSync\(path\.join\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\), 'projects'\)\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
+  assert.ok(/pathInside\(real, fs\.realpathSync\((?:path\.join\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?claudeDir\(\), 'projects'\)|projDirOf\(w\))\)\)/.test(main) && /TRANSCRIPT_TAIL = 256 \* 1024/.test(main));
   assert.ok(/TEST_UI = !app\.isPackaged && \[[^\]]*'party'/.test(main));
   assert.ok(!/innerHTML/.test(rd));
   assert.ok(/buffer\.active\.type === 'alternate'/.test(rd));

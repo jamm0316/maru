@@ -255,7 +255,7 @@ function notePrevOnClear(w, s) {
   if (!WS.resumeActive() || !w.term) return;
   const old = L.clearPrevSid(s, OPEN.hookSessionUuid(w) || w.claudeSid);
   if (!old) return;
-  let dec = null; try { dec = L.decideTodoOpen({ sid: old, cwd: w.cwd }, { projectsDir: OPEN.projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: [], fs: OPEN.decisionFs }); } catch { dec = null; }
+  let dec = null; try { dec = L.decideTodoOpen({ sid: old, cwd: w.cwd }, { projectsDir: OPEN.projectsDirs(w.space)[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: [], fs: OPEN.decisionFs }); } catch { dec = null; }
   if (!dec || dec.action !== 'resume') return; // 글을 한 번도 보내지 않은 세션에는 대화 기록이 없다: 다시 열 것이 없으므로 적지 않는다(ws:resume-prev 와 같은 판정)
   w.prevSid = old; w.prevClearSid = s.sid; WS.saveWsLater();
 }
@@ -348,10 +348,12 @@ function readSubList(w) {
 // ---- 마루(지휘) 모델: 상태 파일의 model -> transcript 마지막 assistant 항목 -> 프로젝트 설정 -> '—' ----
 const TRANSCRIPT_TAIL = 256 * 1024;
 const modelCache = new Map(); // 실제 경로 -> { mtimeMs, size, model }
-function transcriptModel(file) {
+// 작업 공간의 칸에 맞는 대화 기록 폴더 하나만 허용한다(개인 칸은 개인 계정 폴더, 회사 칸은 그 회사 claude/projects)
+const projDirOf = (w) => path.join(require('./spaces').claudeDirFor(w && w.space), 'projects');
+function transcriptModel(file, w) {
   try {
     const real = fs.realpathSync(file);
-    if (!L.pathInside(real, fs.realpathSync(path.join(SYS.claudeDir(), 'projects'))) || !real.endsWith('.jsonl')) return null;
+    if (!L.pathInside(real, fs.realpathSync(projDirOf(w))) || !real.endsWith('.jsonl')) return null;
     const st = fs.statSync(real);
     if (!st.isFile()) return null;
     const c = modelCache.get(real);
@@ -367,7 +369,7 @@ function leadModel(w) {
   const rec = w ? readAgentState(w) : null;
   if (w && rec && rec.transcript) w.lastTranscript = rec.transcript; // 레코드에 없으면(훅 입력이 잘린 경우 등) 마지막 경로를 쓴다
   const tp = rec && rec.transcript ? rec.transcript : (w && w.lastTranscript);
-  const id = (rec && rec.model) || (tp && transcriptModel(tp)) || null;
+  const id = (rec && rec.model) || (tp && transcriptModel(tp, w)) || null;
   if (w && id) w.lastModel = id; // 한 번도 못 읽었을 때만 프로젝트 설정값
   return L.shortModelName(id) || L.shortModelName(w && w.lastModel) || L.shortModelName(projectModel()) || '—';
 }
@@ -380,7 +382,7 @@ function readLiveReactOf(w, sinceMs) {
     const rec = readAgentState(w); const tp = rec && rec.transcript ? rec.transcript : null;
     if (!tp) return '';
     const real = fs.realpathSync(tp);
-    if (!L.pathInside(real, fs.realpathSync(path.join(SYS.claudeDir(), 'projects'))) || !real.endsWith('.jsonl')) return '';
+    if (!L.pathInside(real, fs.realpathSync(projDirOf(w))) || !real.endsWith('.jsonl')) return '';
     const st = fs.statSync(real);
     if (!st.isFile() || st.mtimeMs < sinceMs - 2000) return ''; // 질문 뒤로 바뀌지 않은 기록
     const c = liveReactCache.get(real);
@@ -399,7 +401,7 @@ function readSignalAtOf(w) {
   try {
     const rec = readAgentState(w); const tp = rec && rec.transcript ? rec.transcript : (w.lastTranscript || null);
     if (!tp) return 0;
-    const projDir = path.join(SYS.claudeDir(), 'projects'); const c = signalRealCache.get(w.id);
+    const projDir = projDirOf(w); const c = signalRealCache.get(w.id);
     let real;
     if (c && c.tp === tp && c.projDir === projDir) real = c.real; // 같은 경로면 realpath 를 다시 풀지 않는다(1초마다 두 번 하지 않게)
     else {
@@ -418,7 +420,7 @@ function readModelOf(w) {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return TEST_UI && TEST_UI.startsWith('read') ? L.readModelLabel('claude-opus-5-5') : ''; // 개발용·스모크 모드는 디스크를 읽지 않는다. 읽기 화면 개발용 모드만 가짜 값을 준다
   try {
     const rec = readAgentState(w); const tp = rec && rec.transcript ? rec.transcript : null;
-    const id = (rec && L.validModelId(rec.model) ? rec.model : null) || (tp ? transcriptModel(tp) : null);
+    const id = (rec && L.validModelId(rec.model) ? rec.model : null) || (tp ? transcriptModel(tp, w) : null);
     if (L.validModelId(id)) w.hookModel = id;
   } catch { /* 읽지 못하면 앞의 값 */ }
   return L.readModelLabel(w.hookModel);

@@ -147,5 +147,17 @@ no  "remember: 개인 태그 줄은 회사 수신함에 없음" "$(cat "$CD/stat
 printf '회사 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" drop "$PD" acme >/dev/null 2>&1
 no  "remember --undo: 회사 수신함에서도 뺌" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "@acme 회사 일은"
 
+# 셸 프로필이 CLAUDE_CONFIG_DIR 를 덮은 경우의 방어: MARU_SPACE=company/x 인데 계정 폴더가 .../x/claude 가 아니면 모델·개인 읽기를 하지 않는다
+MM() { env -i PATH="$PATH" HOME="$HOME" MARU_SPACE="$1" CLAUDE_CONFIG_DIR="$2" "$PY" -I -c "import sys; sys.path.insert(0, '$S'); import spaces, mempick; print(spaces.config_mismatch(), mempick.enabled())"; }
+yes "방어: 회사 칸 + 맞는 계정 폴더 = 정상" "$(MM company/x "$CC")" "False True"
+yes "방어: 회사 칸 + 개인 계정 폴더 = 불일치, 모델 안 부름" "$(MM company/x "$HOME/.claude")" "True False"
+yes "방어: 회사 칸 + 계정 폴더 없음 = 모델 안 부름" "$(MM company/x "")" "True False"
+yes "방어: 개인 칸은 그대로" "$(MM me "$HOME/.claude")" "False True"
+# 회사 칸의 maru open/tell 요청 채널은 자기 MARU_DATA(저장소 data 가 아니다). 개인 칸은 저장소 data
+RB() { env -i PATH="$PATH" HOME="$HOME" MARU_SPACE="$1" MARU_DATA="$2" CLAUDE_CONFIG_DIR="$3" "$PY" -I -c "import sys; sys.path.insert(0, '$S'); import child; print(child.req_base())"; }
+yes "요청 채널: 회사 칸은 회사 data" "$(RB company/x "$CD" "$CC")" "$CD"
+yes "요청 채널: 개인 칸은 저장소 data" "$(RB me "$PD" "$HOME/.claude")" "$REPO/data"
+yes "요청 채널: 계정 폴더가 어긋난 회사 칸은 회사 data 를 쓰지 않는다" "$(RB company/x "$CD" "$HOME/.claude")" "$REPO/data"
+
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

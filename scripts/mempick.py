@@ -87,6 +87,12 @@ def _claim(d):
 def enabled():
     # 회사 칸인데 그 회사 계정 폴더(CLAUDE_CONFIG_DIR)를 모르면 모델을 부르지 않는다(기본 계정 = 개인 계정으로 도는 것을 막는다). 모델은 이 세션의 환경 그대로 돌고, 풀은 이 세션의 data/state 아래라 칸마다 따로다.
     if os.environ.get("MARU_SPACE", "").startswith("company/") and not os.environ.get("CLAUDE_CONFIG_DIR"): return False
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import spaces
+        if spaces.config_mismatch(): return False # 계정 폴더가 그 회사 것이 아니다(프로필이 덮었을 수 있다): 모델을 부르지 않는다
+    except Exception:
+        if os.environ.get("MARU_SPACE", "").startswith("company/"): return False
     return os.environ.get("MARU_PICK", "1") != "0" and not os.environ.get("AGENT_REFLECTING")
 
 

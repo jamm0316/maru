@@ -274,6 +274,10 @@ function handleRequest(item) {
   let o = null; try { o = JSON.parse(item.text); } catch { o = null; }
   const n = L.schedNormalize(o, false);
   if (!n.ok) { note('invalid', { reason: n.reason }); return; }
+  if (item.space) { // 회사 data 에서 온 요청: 공고 수집은 개인(me) 고정이라 거부하고 이유를 남긴다. 요약은 그 회사 칸으로 붙인다(요청이 적은 space 는 무시)
+    if (n.def.kind !== 'brief') { note('invalid', { reason: 'company-jobs' }); return; }
+    n.def = { ...n.def, space: item.space };
+  }
   const store = loadStore();
   if (!store.ok) { note('store'); return; }
   const replace = store.schedules.some((r) => r && r.id === n.def.id);
@@ -285,6 +289,12 @@ function scanRequests() {
   try {
     const r = L.takeChildRequests({ dir: reqDir(), fsx: fs, uid: uid(), rand, handled, nowMs: Date.now(), limit: 1, maxBytes: L.SCHED_REQ_MAX_BYTES });
     for (const it of r.items) handleRequest(it);
+    if (consent) return;
+    for (const cd of require('./spaces').companyDataDirs()) { // 회사 칸의 요청: 그 회사 data/state/app/schedule-requests
+      if (consent) break;
+      const rc = L.takeChildRequests({ dir: path.join(cd.data, 'state', 'app', 'schedule-requests'), fsx: fs, uid: uid(), rand, handled, nowMs: Date.now(), limit: 1, maxBytes: L.SCHED_REQ_MAX_BYTES });
+      for (const it of rc.items) handleRequest({ ...it, space: cd.space });
+    }
   } catch { /* 다음 훑기에 */ }
 }
 // 「등록」: 파일에 정의를 쓰고 그 해시를 앱 설정 폴더에 남긴다. -> 성공 여부

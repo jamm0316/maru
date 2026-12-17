@@ -74,9 +74,22 @@ def ensure_dir(path, create=True):
     return stat.S_ISDIR(st.st_mode)   # 링크면 S_ISDIR 가 거짓
 
 
+def req_base():
+    """요청 채널의 data. 회사 칸(MARU_SPACE=company/<슬러그>, CLAUDE_CONFIG_DIR 가 그 회사 것, MARU_DATA 절대 경로)이면 그 회사 MARU_DATA, 아니면 저장소 data.
+    회사 칸은 개인 data 에 쓸 수 없으므로(R3) 자기 data 의 state/app/requests 에 쓰고, 앱이 active 회사들의 그 폴더를 훑는다."""
+    sp, md = os.environ.get("MARU_SPACE", ""), os.environ.get("MARU_DATA", "")
+    if sp.startswith("company/") and md.startswith("/") and ".." not in md.split("/"):
+        try:
+            import spaces
+            if not spaces.config_mismatch(): return md
+        except Exception:
+            pass
+    return APP_DATA
+
+
 def app_dir(*parts):
     """<앱 data>/state/app/<parts...> 를 단계마다 링크 거부·700 으로 만든다. 경로 또는 None."""
-    p = APP_DATA
+    p = req_base() if parts[:1] == ("requests",) else APP_DATA
     if not os.path.isdir(p):
         try: os.makedirs(p, mode=0o700, exist_ok=True)
         except OSError: return None

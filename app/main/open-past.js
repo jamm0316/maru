@@ -23,15 +23,17 @@ const INBOX = require('./inbox-setup');
 const todoSrcFile = () => path.join(ROOT, 'data', 'todo-src.txt');
 const readSrcEntries = () => (ROOT ? L.readTodoSrcFile(todoSrcFile(), nowSec(), process.getuid()) : []);
 const srcCache = L.ttlCache(3000, readSrcEntries); // 화면 힌트용(클릭 때는 항상 새로 읽는다)
-const projectsDirs = () => {
-  const base = path.join(SYS.claudeDir(), 'projects'); const out = [base];
+// space: 그 칸의 대화 기록 폴더(개인은 개인 계정, 회사는 그 회사 claude). 안 주면 활성 작업 공간의 칸(없으면 지금 칸)
+const activeSpace = () => { const a = wsOf(S.activeId); return a && a.space ? a.space : require('./spaces').curSpace(); };
+const projectsDirs = (space) => {
+  const base = path.join(require('./spaces').claudeDirFor(space === undefined ? activeSpace() : space), 'projects'); const out = [base];
   try { const r = fs.realpathSync(base); if (r !== base) out.push(r); } catch { /* 없음 */ }
   return out;
 };
 // 훅이 알려 주는(상태 파일의 transcript_path 또는 마지막으로 본 값) 세션 uuid
 function hookSessionUuid(w) {
   if (!w || !w.term) return null;
-  const dirs = projectsDirs();
+  const dirs = projectsDirs(w.space || 'me');
   const rec = ST.readAgentState(w);
   return (rec && rec.transcript ? L.transcriptSessionId(rec.transcript, dirs) : null) || (w.lastTranscript ? L.transcriptSessionId(w.lastTranscript, dirs) : null);
 }
@@ -71,7 +73,7 @@ function endedResumeOf(w) {
   if (!ROOT || !WS.resumeActive() || !WS.claudeFound()) return { ok: false, reason: 'not-ready' };
   const sid = w.term ? wsSessionUuid(w) : (L.validSessionUuid(w.endSid) ? w.endSid : (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null));
   if (!sid) return { ok: false, reason: 'no-session' };
-  const dec = L.decideTodoOpen({ sid, cwd: w.cwd }, { projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: decisionFs });
+  const dec = L.decideTodoOpen({ sid, cwd: w.cwd }, { projectsDir: projectsDirs(w.space || 'me')[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: decisionFs });
   return L.endedResumeVerdict(dec, sid);
 }
 // @MX:ANCHOR [read-restart] 끝난 세션을 새로 또는 이어서 띄운다
@@ -144,10 +146,13 @@ async function fillWhenReady(w, text, claudeOnly, timeoutMs = READY_TIMEOUT_MS) 
   }
 }
 // 원래 세션을 쓸 수 없을 때: 활성 마루 작업 공간(없으면 다른 마루 작업 공간, 그것도 없으면 새로 열어)에 채운다
-async function fillNewSession(text, why, canForce) {
+// space: 이 글이 속한 칸(개인 data 의 할 일은 me). 그 칸의 마루 작업 공간에만 채우고, 새로 만드는 작업 공간도 그 칸으로 만든다
+async function fillNewSession(text, why, canForce, space) {
+  const sp = space && L.validSpace(space) ? space : 'me';
+  const inSp = (x) => (x.space || 'me') === sp;
   let w = wsOf(S.activeId);
-  if (!(w && w.term && INBOX.isMaruWs(w))) {
-    w = wsOrder().find((x) => x.term && INBOX.isMaruWs(x)) || null;
+  if (!(w && w.term && INBOX.isMaruWs(w) && inSp(w))) {
+    w = wsOrder().find((x) => x.term && INBOX.isMaruWs(x) && inSp(x)) || null;
     if (w) WS.activate(w.id);
   }
   let claudeOnly = false;
@@ -155,16 +160,17 @@ async function fillNewSession(text, why, canForce) {
     if (!ROOT || !WS.dirOk(ROOT)) return { ok: false, reason: 'no-maru' };
     if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
     if (!WS.claudeFound()) return { ok: false, reason: 'not-ready' };
-    w = WS.addWorkspace(fs.realpathSync(ROOT)); w.expectClaude = true; claudeOnly = true;
+    w = WS.addWorkspace(fs.realpathSync(ROOT), undefined, null, false, { space: sp }); w.expectClaude = true; claudeOnly = true;
     S.activeId = w.id; WS.wsChanged(true);
   }
   const r = await fillWhenReady(w, text, claudeOnly, claudeOnly ? READY_TIMEOUT_MS : READY_EXISTING_MS);
   return { ...r, mode: 'new', fallback: why, ...(canForce ? { canForce: true } : {}) };
 }
 async function openTodoFlow(item, text, choice) {
-  if (choice === 'new') return fillNewSession(text, null, false); // 오래된 세션 안내에서 사용자가 새 세션을 골랐다
+  // 할 일 출처(data/todo-src.txt)는 개인 data 의 것이다: 칸은 늘 me. 지금 칸이 회사여도 개인 세션을 회사 계정으로 이어 열지 않는다
+  if (choice === 'new') return fillNewSession(text, null, false, 'me'); // 오래된 세션 안내에서 사용자가 새 세션을 골랐다
   const entries = readSrcEntries();
-  const dec = L.decideTodoOpen(L.findTodoSrc(entries, item), { projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: choice === 'original', workspaces: openWorkspacesForDecision(), fs: decisionFs });
+  const dec = L.decideTodoOpen(L.findTodoSrc(entries, item), { projectsDir: projectsDirs('me')[0], nowMs: Date.now(), uid: process.getuid(), force: choice === 'original', workspaces: openWorkspacesForDecision(), fs: decisionFs });
   if (dec.action === 'switch') {
     const w = wsOf(dec.wsId);
     if (!w) return { ok: false, reason: 'stale' };
@@ -177,20 +183,20 @@ async function openTodoFlow(item, text, choice) {
     if (dec.recent && !(await INBOX.confirmBox(WS.tr('dlg.resumeLive.title'), WS.tr('dlg.resumeLive.detail'), WS.tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' }; // 방금까지 쓴 세션: 다른 곳에서 열려 있을 수 있다
     if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
     let real = null; try { real = fs.realpathSync(dec.cwd); } catch { real = null; }
-    if (!real || !WS.dirOk(real)) return fillNewSession(text, 'no-folder', false);
-    const w = WS.addWorkspace(real); w.pendingResume = dec.sid; w.expectClaude = true; w.fromTodo = true; // fromTodo: 설정이 꺼져 있으면 저장하지 않는 임시 작업 공간. pty 는 렌더러가 화면에 올릴 때 시작된다(spawnPty 가 --resume 을 붙인다)
+    if (!real || !WS.dirOk(real)) return fillNewSession(text, 'no-folder', false, 'me');
+    const w = WS.addWorkspace(real, undefined, null, false, { space: 'me' }); w.pendingResume = dec.sid; w.expectClaude = true; w.fromTodo = true; // fromTodo: 설정이 꺼져 있으면 저장하지 않는 임시 작업 공간. pty 는 렌더러가 화면에 올릴 때 시작된다(spawnPty 가 --resume 을 붙인다)
     S.activeId = w.id; WS.wsChanged(true);
     const rr = await fillWhenReady(w, text, true);
     if (!rr.ok && w.resumeFailed && wss.get(w.id) === w) { // 이어 열기 실패("No conversation found" 등): 이 탭은 닫고 "원래 세션을 열 수 없음" 경로로
       const tsid = ST.talkSid(w); WS.killPty(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); const idx = wsOrder().findIndex((x) => x.id === w.id); wss.delete(w.id); require('./read-send').surfWatchDrop(w.id);
       if (S.activeId === w.id) { const rest = wsOrder(); S.activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; const nx = wsOf(S.activeId); if (nx) nx.noAsk = false; } // activate() 를 거치지 않고 활성이 된 작업 공간도 표시를 지운다
       WS.wsChanged(true);
-      return fillNewSession(text, 'no-transcript', false);
+      return fillNewSession(text, 'no-transcript', false, 'me');
     }
     return { mode: 'resumed', ...rr };
   }
   if (dec.reason === 'too-old') return { ok: true, filled: false, mode: 'choose', reason: 'too-old' }; // 어디에도 채우지 않고 사용자가 고르게 한다
-  return fillNewSession(text, dec.reason, false);
+  return fillNewSession(text, dec.reason, false, 'me');
 }
 // ---- 지난 대화 창 ----
 // @MX:SPEC docs/specs/app-shell.md
@@ -206,7 +212,7 @@ function pastRemember(w) {
   const sid = w.term ? wsSessionUuid(w) : (L.validSessionUuid(w.endSid) ? w.endSid : (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null));
   if (!sid) return;
   try {
-    const t = fs.lstatSync(L.transcriptFileFor(projectsDirs()[0], fs.realpathSync(w.cwd), sid));
+    const t = fs.lstatSync(L.transcriptFileFor(projectsDirs(w.space || 'me')[0], fs.realpathSync(w.cwd), sid));
     if (!t.isFile()) return;
   } catch { return; }
   const cur = L.readPastFile(pastFile(), process.getuid());
@@ -359,7 +365,7 @@ ipcMain.handle('past:pick', async (e) => {
     let real = null; try { real = fs.realpathSync(r.filePaths[0]); } catch { real = null; }
     if (!real || !WS.dirOk(real)) return { ok: false, reason: 'dir' };
     if (wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
-    const w = WS.addWorkspace(real); w.pendingPick = true; w.expectClaude = true;
+    const w = WS.addWorkspace(real, undefined, null, false, { space: activeSpace() }); w.pendingPick = true; w.expectClaude = true;
     S.activeId = w.id; WS.wsChanged(true);
     return { ok: true, mode: 'pick', id: w.id };
   } catch { return { ok: false, reason: 'invalid' }; } finally { S.picking = false; }

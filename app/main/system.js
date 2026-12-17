@@ -587,7 +587,7 @@ ipcMain.handle('ws:resume-prev', async (e, id) => {
   if (!w || !L.validSessionUuid(w.prevSid) || !w.term || !ROOT || !WS.resumeActive()) return { ok: false, reason: 'invalid' };
   if (S.openingTodo || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy-ui' };
   if (!WS.claudeFound()) return { ok: false, reason: 'not-ready' };
-  const dec = L.decideTodoOpen({ sid: w.prevSid, cwd: w.cwd }, { projectsDir: OPEN.projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: OPEN.openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: OPEN.decisionFs });
+  const dec = L.decideTodoOpen({ sid: w.prevSid, cwd: w.cwd }, { projectsDir: OPEN.projectsDirs(w.space)[0], nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: OPEN.openWorkspacesForDecision().filter((x) => x.id !== w.id), fs: OPEN.decisionFs });
   if (dec.action === 'switch') { WS.activate(dec.wsId); return { ok: true, mode: 'switched' }; } // 이미 다른 탭에서 열려 있다
   if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-transcript' ? 'no-transcript' : 'no-folder' };
   if (dec.recent && !w.prevClearSid && !(await INBOX.confirmBox(WS.tr('dlg.resumeLive.title'), WS.tr('dlg.resumeLive.detail'), WS.tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' };

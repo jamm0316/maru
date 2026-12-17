@@ -130,6 +130,11 @@ let seenMacs = []; // 최근에 받은 mac(재전송 방지)
 // @MX:REASON 빼면 창이 떠 있는 사이 링크를 바꿔치기할 수 있다
 async function handleChildRequest(item) {
   if (item.text === null) { refuseChild(item.reason || 'file', item.name, null); return; }
+  if (item.space) { // 회사 data 의 요청: 보낸 작업 공간(from = 앱 세션 id)이 그 회사 칸에 있을 때만(다른 칸이 이 길로 오지 못한다)
+    let from = null; try { const j = JSON.parse(item.text); from = j && typeof j.from === 'string' ? j.from : null; } catch { from = null; }
+    const rw = from ? [...wss.values()].find((x) => x.sessionId === from) : null;
+    if (!rw || rw.space !== item.space) { refuseChild('from', item.name, null); return; }
+  }
   if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
   if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; } // maru ws done / maru done(v=4): 하위 세션을 완료로 옮긴다(R32)
   const keys = registryKeys();
@@ -675,6 +680,13 @@ async function scanChildRequests() {
     const r = L.takeChildRequests({ dir: REQUEST_DIR(), fsx: fs, uid: process.getuid(), rand: () => crypto.randomBytes(6).toString('hex'), handled: reqHandled, nowMs: Date.now() });
     if (!r.dirOk) return; // 폴더가 안전하지 않으면 채널 전체를 무시한다
     for (const it of r.items) { try { await handleChildRequest(it); } catch { /* 한 건의 오류가 다음 건을 막지 않는다 */ } }
+    // 회사 칸 총괄 세션의 요청: 그 회사 data/state/app/requests. 요청한 작업 공간의 칸이 그 회사일 때만 받는다(handleChildRequest)
+    let cds = []; try { cds = require('./spaces').companyDataDirs(); } catch { cds = []; }
+    for (const cd of cds) {
+      const rc = L.takeChildRequests({ dir: path.join(cd.data, 'state', 'app', 'requests'), fsx: fs, uid: process.getuid(), rand: () => crypto.randomBytes(6).toString('hex'), handled: reqHandled, nowMs: Date.now() });
+      if (!rc.dirOk) continue;
+      for (const it of rc.items) { try { await handleChildRequest({ ...it, space: cd.space }); } catch { /* 다음 건으로 */ } }
+    }
   } catch { /* 다음 훑기에 */ } finally { reqScanning = false; }
 }
 function scheduleScan() { if (reqScanTimer) return; reqScanTimer = setTimeout(() => { reqScanTimer = null; scanChildRequests(); }, 200); reqScanTimer.unref(); }
