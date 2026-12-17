@@ -925,7 +925,7 @@ t('slashPaste: 여러 줄 슬래시 글은 첫 줄과 나머지를 붙여넣기 
 });
 t('slashPathLike: 경로로 시작하는 글은 슬래시 명령이 아니다', () => {
   const items = [{ name: 'clear', desc: '', kind: 'builtin' }, { name: 'deploy', desc: '', kind: 'skill' }, { name: 'daily:standup', desc: '', kind: 'command' }];
-  for (const s of ['/Users/evan/Downloads/a.pdf, /Users/evan/b 를 확인해본 결과', '/tmp/x.txt 를 봐줘', '  /a/b c', '/a/b\n둘째 줄', '/Users/a/한글 파일.png 확인']) assert.strictEqual(L.slashPathLike(s, items), true, s);
+  for (const s of ['/Users/me/Downloads/a.pdf, /Users/me/b 를 확인해본 결과', '/tmp/x.txt 를 봐줘', '  /a/b c', '/a/b\n둘째 줄', '/Users/a/한글 파일.png 확인']) assert.strictEqual(L.slashPathLike(s, items), true, s);
   // 경로 하나만 쓴 글, 낱말 하나인 명령, 명령 이름으로 시작하는 경로, 막는 목록의 이름으로 시작하는 경로는 전처럼 둔다
   for (const s of ['/usr/bin', '/usr/bin ', '/clear', '/clear 지금', '/clear/x y', '/Clear/x y', '/deploy/x y', '/daily:standup/x y', '/model/x y', '/quit/x y', '//a b', '/ a/b c', 'a /b/c d', '/clear.x/y z', '/usr/bin\u00a0x', '/usr/bin\u3000x', '/tmp x/y', '', 5, null]) assert.strictEqual(L.slashPathLike(s, items), false, String(s));
   assert.strictEqual(L.slashPathLike('/tmp/x.txt 를 봐줘', null), false, '목록을 받지 못했으면 판정하지 않는다');
