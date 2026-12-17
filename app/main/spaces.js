@@ -177,6 +177,10 @@ function syncCompanyAssets(p) {
 }
 // @MX:NOTE 모든 회사의 claude/settings.json 을 지금 회사 목록 기준으로 다시 합쳐 쓴다(R3). 나중에 등록한 회사의 폴더도 먼저 등록한 회사가 막는다. 취소된 회사 경로가 남아도 해는 없다
 // 등록·취소·active 전환·앱 시작·회사 pty 를 띄우기 직전에 부른다. 내용이 같으면 쓰지 않는다. strict: 하나라도 못 쓰면 false
+// 훅 정의의 단일 원본(scripts/maru-hooks.json, install.sh 도 같은 파일을 읽는다). 읽지 못하면 null 이라 회사 settings.json 의 훅은 건드리지 않는다
+function hookSpecsOfRoot() {
+  try { return ROOT ? JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'maru-hooks.json'), 'utf8')).hooks : null; } catch { return null; }
+}
 function syncCompanySettings(sp, opts) {
   if (!sp || !ROOT || TEST_UI) return true;
   const home = realOrNull(ROOT) || ROOT;
@@ -196,7 +200,7 @@ function syncCompanySettings(sp, opts) {
       try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { existing = null; }
       const others = sp.companies.filter((x) => x.slug !== c.slug).map((x) => path.join(companyRoot(), x.slug));
       const otherReal = sp.companies.filter((x) => x.slug !== c.slug).map((x) => realOrNull(path.join(companyRoot(), x.slug))).filter(Boolean); // 자기 폴더는 막지 않는다
-      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles, maruHome: ROOT });
+      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles, maruHome: ROOT, hookSpecs: hookSpecsOfRoot() });
       if (existing && JSON.stringify(existing) === JSON.stringify(merged)) continue;
       if (!L.writeJsonAtomic(file, merged, 'settings')) ok = false;
     } catch { ok = false; }

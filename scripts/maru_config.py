@@ -5,6 +5,7 @@
 사용: maru_config.py <명령> [옵션]   (모든 명령은 --dry-run 지원: 바꿀 내용만 출력)
   hook-add     --settings F --command CMD [--event E] [--matcher M] [--backup-dir D]   (E 기본 SessionEnd; SessionStart/Stop/PreCompact 등)
   theme-default --settings F --theme dark|light [--backup-dir D]   (settings.json 의 theme 키가 비어 있을 때만 적는다)
+  hook-list    --file scripts/maru-hooks.json   (훅 정의 원본을 `이벤트:스크립트:matcher` 줄로 낸다)
   hook-remove  --settings F --match S [--event E] [--backup-dir D]
   claude-md    --file F --block-file B [--backup-dir D]       (maru 블록만 추가/교체. 블록 밖은 건드리지 않는다)
   claude-md-remove --file F [--backup-dir D]
@@ -87,6 +88,23 @@ def cmd_hook_add(a):
     if a.dry_run: return
     backup(a.settings, a.backup_dir, False)
     atomic_write(a.settings, dump_json(d, ind, nl))
+
+
+def cmd_hook_list(a):
+    """훅 정의 원본(scripts/maru-hooks.json)을 한 줄에 하나씩 `이벤트:스크립트:matcher` 로 낸다. 모양이 틀리면 아무것도 내지 않고 1 로 끝난다."""
+    import re
+    try:
+        with open(a.file, encoding="utf-8") as f:
+            specs = json.load(f)["hooks"]
+        rows = []
+        for s in specs:
+            ev, mt, sc = s["event"], s.get("matcher", ""), s["script"]
+            if not (re.fullmatch(r"[A-Za-z]{1,40}", ev) and re.fullmatch(r"[A-Za-z0-9_|.*-]{0,60}", mt) and re.fullmatch(r"[a-z0-9-]{1,40}\.sh", sc)):
+                raise ValueError(ev)
+            rows.append(f"{ev}:{sc}:{mt}")
+    except (OSError, ValueError, KeyError, TypeError):
+        sys.exit(1)
+    print("\n".join(rows))
 
 
 def cmd_theme_default(a):
@@ -213,7 +231,7 @@ for o in ("settings", "command", "match", "file", "block-file", "dir", "backup-d
     p.add_argument("--" + o)
 p.add_argument("--dry-run", action="store_true")
 a = p.parse_args()
-{"hook-add": cmd_hook_add, "theme-default": cmd_theme_default, "hook-remove": cmd_hook_remove, "claude-md": cmd_claude_md,
+{"hook-add": cmd_hook_add, "hook-list": cmd_hook_list, "theme-default": cmd_theme_default, "hook-remove": cmd_hook_remove, "claude-md": cmd_claude_md,
  "claude-md-remove": cmd_claude_md_remove, "local-settings": cmd_local_settings,
  "local-settings-remove": cmd_local_settings_remove,
  "dock-check": cmd_dock_check}[a.cmd](a)

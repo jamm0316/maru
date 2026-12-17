@@ -164,7 +164,7 @@
           const row = el('button', 'mv-row' + (m.id === selId ? ' sel' : '') + (fr === 'deprecated' ? ' dep' : '')); row.type = 'button'; row.dataset.id = m.id;
           row.setAttribute('aria-pressed', m.id === selId ? 'true' : 'false'); // 목록 역할 없이 누름 단추로만 둔다
           const dm = disp(m); const r1 = el('div', 'mv-r1'); r1.append(el('span', 'mv-name', dm.title));
-          if (m.spaceName) r1.append(el('span', 'mv-tg', T('mem.space.tag', { name: m.spaceName }))); // 개인 칸에서 보이는 회사 기억의 꼬리표
+          if (m.spaceName) r1.append(el('span', 'mv-tg', T('mem.space.tag', { name: m.spaceName }))); // 회사 기억의 꼬리표
           if (fr !== 'ok') r1.append(el('span', 'mv-tg', T(fr === 'stale' ? 'mem.fresh.stale' : 'mem.fresh.deprecated'))); // 유효면 표시 없음
           r1.append(el('span', 'mv-date', fmtDate(m.modified)));
           row.append(r1);

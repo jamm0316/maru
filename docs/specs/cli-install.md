@@ -46,9 +46,7 @@
 | cli-dispatch | bin/maru | `case "$cmd" in` | 하위 명령 분기 |
 | cli-doctor | bin/maru | `doctor() {` | 읽기 전용 점검 출력 |
 | cli-install-main | install.sh | `say "$(T "요구사항 확인" "Checking requirements")"` | 설치 본류의 시작: 요구사항 판정 |
-| cli-hooks-delta | install.sh | `for spec in "UserPromptSubmit:" "SessionStart:resume"; do` | 변경분 훅 2개(`context-delta.sh`) 전역 등록. 앱 업데이트는 `install.sh` 를 자동으로 다시 돌리지 않으므로 `maru doctor` 가 빠진 등록을 알린다 |
-| cli-hooks-actcue | install.sh | `"${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event PreToolUse --matcher Bash` | 행동 단서 훅 1개(`act-cue.sh`, PreToolUse, matcher `Bash`) 전역 등록. 해제는 `uninstall.sh` 의 `PreToolUse:act-cue.sh`, 빠졌으면 `maru doctor` 가 알린다 |
-| cli-hooks-register | install.sh | `for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh"; do` | 일지 훅 3개 등록 |
+| cli-hooks-register | install.sh | `register_hooks only` | 훅 7개(회고 SessionEnd, 일지 SessionStart·Stop·PreCompact, 변경분 UserPromptSubmit·SessionStart resume, 행동 단서 PreToolUse Bash)를 전역 등록. 정의의 단일 원본은 `scripts/maru-hooks.json`(`maru_config.py hook-list` 로 읽고, 앱의 회사 칸 `maruHooks` 도 같은 파일을 읽는다. 어긋남은 `app/tests/spaces.js` 가 막는다). 앱 업데이트는 `install.sh` 를 자동으로 다시 돌리지 않으므로 `maru doctor` 가 빠진 등록을 알린다. 해제는 `uninstall.sh`(자체 목록이 있다) |
 | cli-uninstall-hooks | uninstall.sh | `hook-remove --settings` | 훅 항목 제거 |
 | cli-launchd-install | scripts/launchd.sh | `install_launchd() {` | 렌더·검증·교체·복원 순서의 plist 설치 |
 | cli-optional-cli | scripts/optional.sh | `install_cli() {` | `--with-cli` 링크 생성 규칙 |

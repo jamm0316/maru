@@ -1696,29 +1696,37 @@ function spaceRenameCheck(name, spaces, slug) {
 }
 // 마루 학습 루프 훅 묶음(회고·일지·주입·변경분·행동 단서). install.sh 가 개인 settings.json 에 넣는 것과 같은 이벤트·matcher·명령이다(칸과 상관없이 정책은 같다)
 // maruHome: 마루 저장소 절대 경로. 못 쓰는 값이면 null. 모양: { 이벤트: [{ matcher?, hooks: [{ type: 'command', command }] }] }
-const MARU_HOOK_SPECS = [
-  ['SessionEnd', '', 'reflect.sh'],
-  ['SessionStart', 'startup|clear|compact', 'session-context.sh'],
-  ['Stop', '', 'journal-tick.sh'],
-  ['PreCompact', '', 'journal-tick.sh'],
-  ['UserPromptSubmit', '', 'context-delta.sh'],
-  ['SessionStart', 'resume', 'context-delta.sh'],
-  ['PreToolUse', 'Bash', 'act-cue.sh'],
-];
-const MARU_HOOK_CMD_RE = /\/scripts\/(reflect|session-context|journal-tick|context-delta|act-cue)\.sh(["'\s;&|)]|$)/;
-function maruHooks(maruHome) {
+// 정의는 scripts/maru-hooks.json 한 곳에만 있다(install.sh 도 같은 파일). main 이 읽어 specs([{ event, matcher, script }])로 넘긴다. 모양이 틀리면 null
+function hookSpecsClean(specs) {
+  if (!Array.isArray(specs) || !specs.length) return null;
+  const out = [];
+  for (const s of specs) {
+    if (!s || typeof s !== 'object' || !/^[A-Za-z]{1,40}$/.test(s.event) || !/^[a-z0-9-]{1,40}\.sh$/.test(s.script)) return null;
+    const matcher = s.matcher === undefined ? '' : s.matcher;
+    if (typeof matcher !== 'string' || !/^[A-Za-z0-9_|.*-]{0,60}$/.test(matcher)) return null;
+    out.push([s.event, matcher, s.script]);
+  }
+  return out;
+}
+// 마루 훅 명령으로 보는 모양(옛 경로의 것도 포함). 정의에 있는 스크립트 이름만
+function maruHookCmdRe(clean) {
+  const names = [...new Set(clean.map((x) => x[2].replace(/\.sh$/, '')))].map((n) => n.replace(/[-]/g, '\\-'));
+  return new RegExp('/scripts/(' + names.join('|') + ')\\.sh(["\'\\s;&|)]|$)');
+}
+function maruHooks(maruHome, specs) {
   if (typeof maruHome !== 'string' || !maruHome.startsWith('/') || /[\0\r\n"$`\\]/.test(maruHome)) return null;
+  const clean = hookSpecsClean(specs); if (!clean) return null;
   const home = trimSlash(maruHome);
   const out = {};
-  for (const [ev, matcher, script] of MARU_HOOK_SPECS) {
+  for (const [ev, matcher, script] of clean) {
     const g = { hooks: [{ type: 'command', command: 'bash "' + home + '/scripts/' + script + '"' }] };
     (out[ev] = out[ev] || []).push(matcher ? { matcher, ...g } : g);
   }
   return out;
 }
 // 기존 hooks 에서 마루 명령 항목만 빼고 새 묶음을 뒤에 붙인다. 사용자가 직접 넣은 다른 훅은 그대로 둔다
-function mergeMaruHooks(existingHooks, maruHome) {
-  const want = maruHooks(maruHome);
+function mergeMaruHooks(existingHooks, maruHome, specs) {
+  const want = maruHooks(maruHome, specs); const cmdRe = want ? maruHookCmdRe(hookSpecsClean(specs)) : null;
   const old = existingHooks && typeof existingHooks === 'object' && !Array.isArray(existingHooks) ? existingHooks : {};
   if (!want) return old;
   const out = {};
@@ -1728,7 +1736,7 @@ function mergeMaruHooks(existingHooks, maruHome) {
     const kept = [];
     for (const g of groups) {
       if (!g || typeof g !== 'object' || !Array.isArray(g.hooks)) { kept.push(g); continue; }
-      const rest = g.hooks.filter((h) => !(h && typeof h === 'object' && typeof h.command === 'string' && MARU_HOOK_CMD_RE.test(h.command)));
+      const rest = g.hooks.filter((h) => !(h && typeof h === 'object' && typeof h.command === 'string' && cmdRe.test(h.command)));
       if (rest.length === g.hooks.length) kept.push(g);
       else if (rest.length) kept.push({ ...g, hooks: rest });
     }
@@ -1739,7 +1747,7 @@ function mergeMaruHooks(existingHooks, maruHome) {
 }
 // 회사 settings.json 합치기: sandbox·permissions 키와(maruHome 이 있으면) hooks 의 마루 항목만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
-function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles, maruHome } = {}) {
+function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles, maruHome, hookSpecs } = {}) {
   if (existing !== null && existing !== undefined && (typeof existing !== 'object' || Array.isArray(existing))) return null; // 객체가 아닌 파일은 덮어쓰지 않는다
   const base = existing || {};
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -1754,7 +1762,7 @@ function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, pe
   // 권한 규칙에서 빗금 하나(/x)는 설정 파일 기준 상대 경로다. 절대 경로는 빗금 둘(//x)로 쓴다(맥 실측 2026-12-17).
   const rules = [...deny.flatMap((p) => ['Read(/' + p + '/**)', 'Edit(/' + p + '/**)']), ...fileDeny.flatMap((p) => ['Read(/' + p + ')', 'Edit(/' + p + ')'])];
   const oldDeny = Array.isArray(perm.deny) ? perm.deny.filter((x) => typeof x === 'string') : [];
-  const hooksPart = maruHooks(maruHome) ? { hooks: mergeMaruHooks(base.hooks, maruHome) } : {};
+  const hooksPart = maruHooks(maruHome, hookSpecs) ? { hooks: mergeMaruHooks(base.hooks, maruHome, hookSpecs) } : {};
   return {
     ...base,
     ...hooksPart,

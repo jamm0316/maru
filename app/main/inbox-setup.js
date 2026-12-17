@@ -551,7 +551,7 @@ function fakeMemories() {
 }
 let fakeMemCache = null;
 // 비동기 읽기: 캐시에는 Promise 가 들어가므로 읽는 중에 온 요청은 같은 Promise 를 나눠 쓴다(중복 읽기 없음). 실패해도 거부하지 않고 빈 목록을 준다.
-// 칸별(spaces.md): 지금 칸 기준. 회사 칸은 그 회사 기억 폴더만(개인 폴더는 읽지 않는다), 개인 칸은 개인 + active 회사들
+// 기억 보기(spaces.md): 어느 칸에서 열든 개인 + active 회사들을 하나로(앱 화면만. Claude 세션의 읽기 규칙은 따로다)
 const memScopesNow = () => { const sp = require('./spaces'); const r = sp.readSpaces(); return L.memScopes(sp.curSpace(), r ? r.companies : []); };
 function memDirOfScope(space) {
   if (space === 'me') return ST.memDir();
@@ -563,42 +563,41 @@ const memListCache0 = L.ttlCache(L.MEMV_CACHE_TTL_MS, () => {
   return Promise.all(memScopesNow().map(async (s) => { const md = memDirOfScope(s.space); const r = md ? await L.readMemoryFiles(md).catch(() => none) : none; return { ...s, items: r.items, skipped: r.skipped, failed: !!r.failed }; }))
     .then((parts) => L.mergeMemoryScopes(parts)).catch(() => none);
 });
-let memListSpace = null;
-const memListCache = { // 칸이 바뀌면 캐시를 버린다
-  get() { const c = require('./spaces').curSpace(); if (c !== memListSpace) { memListCache0.reset(); memMetasCache.reset(); memListSpace = c; memKnown = null; } return memListCache0.get(); },
-  reset() { memListCache0.reset(); },
-};
-// 기억 알림: 기억 폴더의 파일 이름을 주기로 보고, 새로 생긴 파일만 화면에 알린다(제목·종류·slug 만 보낸다. 본문은 보내지 않는다)
-let memKnown = null; const memTries = new Map(); let memMtimes = new Map(); let memWatchSpace = null;
+const memListCache = { get() { return memListCache0.get(); }, reset() { memListCache0.reset(); } }; // 칸과 상관없이 하나의 목록
+// 기억 알림: 기억 폴더(개인 + active 회사)의 파일 이름을 주기로 보고, 새로 생긴 파일만 화면에 알린다(제목·종류·slug 만 보낸다. 본문은 보내지 않는다)
+const memWatchState = new Map(); const memTries = new Map(); // 칸마다 { known, mtimes }
 // 기억 파일 하나를 읽어 화면에 보낼 값(제목·종류·slug)으로. 링크·하드링크·읽기 실패는 null
-function memToastItem(md, n) {
-  try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); const it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; return it ? { slug: L.memViewSlug(require('./spaces').curSpace(), it.slug), type: it.type, name: it.name, titles: it.titles } : null; } } catch {}
+function memToastItem(md, n, space) {
+  try { const p = path.join(md, n); const st = fs.lstatSync(p); if (st.isFile() && st.nlink === 1) { const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); const it = r ? L.parseMemoryFile(r.text, n.slice(0, -3), st.mtimeMs) : null; return it ? { slug: L.memViewSlug(space, it.slug), type: it.type, name: it.name, titles: it.titles } : null; } } catch {}
   return null;
 }
-function memWatch() {
-  const own = require('./spaces').curSpace(); // 알림은 지금 칸의 기억 폴더만 본다(회사 칸에서 개인 폴더를 읽지 않는다)
-  if (own !== memWatchSpace) { memWatchSpace = own; memKnown = null; memMtimes = new Map(); }
-  const md = memDirOfScope(own); if (!md || !S.win || S.win.isDestroyed()) return;
+function memWatchScope(space, out, upd) {
+  const md = memDirOfScope(space); if (!md) return;
   let names; try { names = fs.readdirSync(md); } catch { return; }
   const cur = new Map(); // 수정 시각: 회고가 고친 기억을 「기억 보러가기」가 바로 열게 한다
   for (const n of L.memFileNames(names)) { try { const st = fs.lstatSync(path.join(md, n)); if (st.isFile()) cur.set(n, st.mtimeMs); } catch {} }
-  if (memKnown === null) { memKnown = new Set(L.memFileNames(names)); memMtimes = cur; return; } // 첫 점검: 켤 때 있던 기억은 알리지 않는다
-  const fresh = L.memNewNames(memKnown, names);
-  const changed = L.memChangedNames(memMtimes, cur).filter((n) => memKnown.has(n)); memMtimes = cur;
-  if (!fresh.length && !changed.length) return;
-  const out = [];
+  const stt = memWatchState.get(space);
+  if (!stt) { memWatchState.set(space, { known: new Set(L.memFileNames(names)), mtimes: cur }); return; } // 첫 점검: 켤 때 있던 기억은 알리지 않는다
+  const fresh = L.memNewNames(stt.known, names);
+  const changed = L.memChangedNames(stt.mtimes, cur).filter((n) => stt.known.has(n)); stt.mtimes = cur;
   fresh.forEach((n, k) => {
-    if (k >= L.MEM_TOAST_MAX) { memKnown.add(n); return; }
-    const it = memToastItem(md, n);
-    if (!it) { const c = (memTries.get(n) || 0) + 1; if (c < L.MEM_TOAST_TRIES) { memTries.set(n, c); return; } } // 쓰는 중일 수 있다: 다음 점검에서 다시 본다
-    memTries.delete(n); memKnown.add(n);
+    if (k >= L.MEM_TOAST_MAX) { stt.known.add(n); return; }
+    const it = memToastItem(md, n, space);
+    const key = space + '/' + n;
+    if (!it) { const c = (memTries.get(key) || 0) + 1; if (c < L.MEM_TOAST_TRIES) { memTries.set(key, c); return; } } // 쓰는 중일 수 있다: 다음 점검에서 다시 본다
+    memTries.delete(key); stt.known.add(n);
     if (it) out.push(it);
   });
-  const upd = changed.slice(0, L.MEM_TOAST_MAX).map((n) => memToastItem(md, n)).filter(Boolean);
+  for (const n of changed.slice(0, L.MEM_TOAST_MAX)) { const it = memToastItem(md, n, space); if (it) upd.push(it); }
+}
+function memWatch() {
+  if (!S.win || S.win.isDestroyed()) return;
+  const out = []; const upd = [];
+  for (const s of memScopesNow()) memWatchScope(s.space, out, upd);
   if (!out.length && !upd.length) return;
   memListCache.reset(); memMetasCache.reset(); // 「기억 보러가기」가 새 기억·고친 기억을 바로 찾게 한다
   if (out.length) WS.sendToRenderer('mem:new', out);
-  if (upd.length) WS.sendToRenderer('mem:upd', upd); // 본문은 보내지 않는다
+  if (upd.length) WS.sendToRenderer('mem:upd', upd); // 본문은 보내지 않는다(렌더러가 MEM_TOAST_MAX 로 자른다)
 }
 // 화면은 이 목록만 받는다(경로·파일 이름은 보내지 않는다). 기억 내용은 로그에 남기지 않는다.
 ipcMain.handle('memories:list', (e) => {
@@ -628,7 +627,7 @@ function memEditFake(mode, slug, text) { // 시험 화면(MARU_APP_UI=memory): �
 async function memEditRun(mode, slug, text) {
   if (memEditBusy) return { ok: false, code: 12, msg: I18N.t(S.lang, 'mem.edit.busy') };
   if (TEST_UI) return TEST_UI === 'memory' || TEST_UI === 'memgraph' ? memEditFake(mode, slug, text) : { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.fail') }; // 시험 화면은 실제 data 를 쓰지 않는다
-  const ps = L.memSlugParse(slug, memScopesNow()); // 지금 칸에 보이는 칸의 기억만(회사 칸에서 개인·다른 회사는 거절)
+  const ps = L.memSlugParse(slug, memScopesNow()); // 보이는 칸(개인 + active 회사)의 기억만. 실행 환경은 기억의 주인 칸(ps.space)이다
   const f = ps ? memEditFile(ps.slug) : null; const md = ps ? memDirOfScope(ps.space) : null;
   if (!f || !md || !ROOT || !PERSIST) return { ok: false, code: 2, msg: I18N.t(S.lang, 'mem.edit.fail') };
   memEditBusy = true; // 목록을 기다리는 동안 들어온 두 번째 요청도 막는다

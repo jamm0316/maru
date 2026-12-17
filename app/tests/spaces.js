@@ -1,6 +1,6 @@
 'use strict';
 // 칸(개인 me / 회사 company/<slug>) 순수 함수: slug, 경로, 세션 환경, settings 합치기, spaces.json 정규화, 하위 세션 칸 상속
-const { assert, L, t, fs, path, srcText } = require('./helpers');
+const { assert, L, t, fs, path, srcText, APP_DIR } = require('./helpers');
 
 const HOME = '/Users/kim';
 const MARU = '/Users/kim/maru';
@@ -94,8 +94,20 @@ t('회사 settings.json 합치기', () => {
   assert.strictEqual(L.companySettingsMerge({ ...args, existing: null }).sandbox.enabled, true);
 });
 t('회사 settings.json 에 마루 훅이 들어가고 사용자 훅은 남는다(멱등)', () => {
-  const args = { claudeDir: ROOT + '/acme/claude', dataDir: ROOT + '/acme/data', personalClaude: HOME + '/.claude', personalData: MARU + '/data', others: [], maruHome: MARU };
-  const want = L.maruHooks(MARU);
+  const SPECS = JSON.parse(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'maru-hooks.json'), 'utf8')).hooks; // install.sh 와 같은 단일 원본
+  const args = { claudeDir: ROOT + '/acme/claude', dataDir: ROOT + '/acme/data', personalClaude: HOME + '/.claude', personalData: MARU + '/data', others: [], maruHome: MARU, hookSpecs: SPECS };
+  const want = L.maruHooks(MARU, SPECS);
+  assert.strictEqual(L.maruHooks(MARU), null); assert.strictEqual(L.maruHooks(MARU, [{ event: 'Stop', script: '../x.sh' }]), null);
+  // 원본 = install.sh 가 읽는 목록(hook-list)과 maruHooks 결과가 같은 7개
+  const cp = require('child_process').spawnSync('python3', ['-I', path.join(APP_DIR, '..', 'scripts', 'maru_config.py'), 'hook-list', '--file', path.join(APP_DIR, '..', 'scripts', 'maru-hooks.json')], { encoding: 'utf8' });
+  if (cp.status === 0) {
+    const rows = cp.stdout.trim().split('\n').map((l) => l.split(':'));
+    const flat = []; for (const ev of Object.keys(want)) for (const g of want[ev]) flat.push(ev + ':' + g.hooks[0].command.replace(/^bash "[^"]*\/scripts\//, '').replace(/"$/, '') + ':' + (g.matcher || ''));
+    assert.deepStrictEqual(flat.sort(), rows.map((r) => r[0] + ':' + r[1] + ':' + (r[2] || '')).sort());
+    assert.strictEqual(rows.length, 7);
+    for (const [ev, sc] of Object.entries(L.HOOK_SCRIPTS)) assert.ok(rows.some((r) => r[0] === ev && r[1] === sc), '설정 점검용 HOOK_SCRIPTS 도 원본 안: ' + ev);
+  }
+  assert.ok(/hook-list --file "\$HOOKS_JSON"/.test(fs.readFileSync(path.join(APP_DIR, '..', 'install.sh'), 'utf8')));
   assert.deepStrictEqual(Object.keys(want).sort(), ['PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
   assert.strictEqual(want.SessionEnd[0].hooks[0].command, 'bash "' + MARU + '/scripts/reflect.sh"');
   assert.deepStrictEqual(want.SessionStart.map((g) => g.matcher), ['startup|clear|compact', 'resume']);

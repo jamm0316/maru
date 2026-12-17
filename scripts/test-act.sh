@@ -262,7 +262,7 @@ check "hook-add: PreToolUse 항목에 matcher Bash 와 act-cue.sh" sh -c 'grep -
 check "두 번 등록해도 한 항목(멱등)" [ "$(grep -o 'act-cue.sh' "$S0" | wc -l | tr -d ' ')" = 1 ]
 "$PY" -I "$CFGPY" hook-remove --settings "$S0" --event PreToolUse --match "/x/scripts/act-cue.sh" --backup-dir "$T/bk" >/dev/null 2>&1
 check "hook-remove 로 해제" sh -c '! grep -q "act-cue.sh" "$1"' _ "$S0"
-check "install.sh 가 act-cue.sh 를 PreToolUse·Bash 로 등록" sh -c 'grep -q "act-cue.sh" "$1/install.sh" && grep -q -- "--event PreToolUse --matcher Bash" "$1/install.sh"' _ "$REPO"
+check "훅 정의 원본이 act-cue.sh 를 PreToolUse·Bash 로 두고 install.sh 가 그 원본을 읽음" sh -c 'grep -q "\"PreToolUse\", \"matcher\": \"Bash\", \"script\": \"act-cue.sh\"" "$1/scripts/maru-hooks.json" && grep -q "hook-list" "$1/install.sh"' _ "$REPO"
 check "uninstall.sh 가 PreToolUse:act-cue.sh 를 해제" grep -q 'PreToolUse:act-cue.sh' "$REPO/uninstall.sh"
 check "bin/maru doctor 가 빠진 act-cue 훅을 알림" sh -c 'grep -q "act-cue.sh" "$1/bin/maru" && grep -q "행동 단서 훅" "$1/bin/maru"' _ "$REPO"
 check "bash -n install.sh uninstall.sh bin/maru" sh -c 'bash -n "$1/install.sh" && bash -n "$1/uninstall.sh" && bash -n "$1/bin/maru"' _ "$REPO"

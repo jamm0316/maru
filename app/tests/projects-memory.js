@@ -1696,14 +1696,15 @@ const MEM_COS = [{ slug: 'pc', name: 'Posicube', state: 'active' }, { slug: 'old
 t('memScopes: 개인 칸은 개인 + active 회사(꼬리표), 보관·대기 회사는 뺀다', () => {
   assert.deepStrictEqual(L.memScopes('me', MEM_COS), [{ space: 'me', name: '', tag: false }, { space: 'company/pc', name: 'Posicube', tag: true }]);
 });
-t('memScopes: 회사 칸은 그 회사 하나만(개인 없음), 회사를 못 찾으면 빈 목록', () => {
-  assert.deepStrictEqual(L.memScopes('company/pc', MEM_COS), [{ space: 'company/pc', name: 'Posicube', tag: false }]);
-  assert.deepStrictEqual(L.memScopes('company/old', MEM_COS), []);
-  assert.deepStrictEqual(L.memScopes('company/zzz', MEM_COS), []);
+t('memScopes: 회사 칸에서 열어도 같은 전체(개인 + active 회사, 꼬리표)', () => {
+  const all = L.memScopes('me', MEM_COS);
+  assert.deepStrictEqual(L.memScopes('company/pc', MEM_COS), all);
+  assert.deepStrictEqual(L.memScopes('company/old', MEM_COS), all);
+  assert.deepStrictEqual(L.memScopes('company/zzz', MEM_COS), all);
 });
-t('memSlugParse: 회사 칸은 개인·다른 회사 슬러그를 거절하고, 개인 칸은 회사 슬러그를 받는다', () => {
+t('memSlugParse: 어느 칸에서나 개인·active 회사 슬러그를 받고 보관 회사는 거절한다', () => {
   const co = L.memScopes('company/pc', MEM_COS); const me = L.memScopes('me', MEM_COS);
-  assert.strictEqual(L.memSlugParse('foo', co), null);
+  assert.deepStrictEqual(L.memSlugParse('foo', co), { space: 'me', slug: 'foo' });
   assert.strictEqual(L.memSlugParse('company/other/foo', co), null);
   assert.deepStrictEqual(L.memSlugParse('company/pc/foo', co), { space: 'company/pc', slug: 'foo' });
   assert.deepStrictEqual(L.memSlugParse('foo', me), { space: 'me', slug: 'foo' });
@@ -1720,13 +1721,12 @@ t('mergeMemoryScopes: id 다시 매김·링크 유지·회사 항목에만 꼬�
   assert.deepStrictEqual(r.items.map((m) => m.slug), ['a', 'b', 'company/pc/a', 'company/pc/c']);
   assert.strictEqual(r.items[0].spaceName, undefined); assert.strictEqual(r.items[2].spaceName, 'Posicube'); assert.strictEqual(r.items[2].fileSlug, 'a');
   assert.deepStrictEqual(r.items[0].out, ['m1']); assert.deepStrictEqual(r.items[2].out, ['m3']); assert.deepStrictEqual(r.items[3].in, ['m2']);
-  const only = L.mergeMemoryScopes([{ space: 'company/pc', name: 'Posicube', tag: false, items: co, skipped: 0 }]); // 회사 칸: 꼬리표 없음
-  assert.strictEqual(only.items[0].spaceName, undefined);
 });
-t('기억 보기 main: 칸 기준 목록·편집 대상·알림·레벨 소스 점검', () => {
+t('기억 보기 main: 하나의 목록·편집 환경(주인 칸)·알림·레벨 소스 점검', () => {
   const src = srcText('main/inbox-setup.js');
   assert.ok(/L\.memScopes\(sp\.curSpace\(\)/.test(src) && /L\.memSlugParse\(slug, memScopesNow\(\)\)/.test(src));
-  assert.ok(/ST\.spaceVarsOf\(ps\.space\)/.test(src)); // 개인 칸에서 회사 기억을 고칠 때 그 회사 폴더로
+  assert.ok(/ST\.spaceVarsOf\(ps\.space\)/.test(src)); // 기억의 주인 칸 환경으로(개인 기억은 개인 계정)
+  assert.ok(/for \(const s of memScopesNow\(\)\) memWatchScope\(s\.space, out, upd\)/.test(src)); // 알림도 전체
   assert.ok(/curSpace\(\) !== 'me'\) return \{ show: false/.test(src)); // 회사 칸에서 개인 기억 폴더를 읽지 않는다
   assert.ok(/L\.memScopes\(sp\.curSpace\(\)/.test(srcText('main/state.js')));
 });

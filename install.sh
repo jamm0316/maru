@@ -67,8 +67,21 @@ say "$(T "개인 변경 이력 저장소(hist) 준비" "Preparing the personal c
 if [ -n "$DRY" ]; then echo "  (dry-run) $MARU_DATA/history.git"; else hist_git rev-parse --git-dir >/dev/null || die "$(T "hist 저장소 준비 실패" "hist repository setup failed")"; echo "  $MARU_DATA/history.git"; fi
 
 say "$(T "SessionEnd 훅 등록 (~/.claude/settings.json)" "Registering the SessionEnd hook (~/.claude/settings.json)")"
-"${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --command "bash \"$MARU_HOME/scripts/reflect.sh\"" \
-  --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "SessionEnd 훅 등록 실패" "SessionEnd hook registration failed")"
+# 훅 정의의 단일 원본은 scripts/maru-hooks.json 이다(앱의 회사 칸 설정 maruHooks 도 같은 파일을 읽는다)
+# @MX:ANCHOR [cli-hooks-register] 훅 7개(SessionEnd·SessionStart 2·Stop·PreCompact·UserPromptSubmit·PreToolUse)를 maru-hooks.json 에서 읽어 전역 등록한다
+# @MX:SPEC docs/specs/cli-install.md
+HOOKS_JSON=$MARU_HOME/scripts/maru-hooks.json
+HOOK_ROWS=$("${CFG[@]}" hook-list --file "$HOOKS_JSON") || die "$(T "훅 정의 파일을 읽지 못함: $HOOKS_JSON" "Could not read the hook definitions: $HOOKS_JSON")"
+register_hooks() {   # $1=only(SessionEnd 만)|rest(나머지)
+  local ev sc mt
+  while IFS=: read -r ev sc mt; do
+    [ -n "$ev" ] || continue
+    if [ "$1" = only ]; then [ "$ev" = SessionEnd ] || continue; else [ "$ev" != SessionEnd ] || continue; fi
+    "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event "$ev" ${mt:+--matcher "$mt"} --command "bash \"$MARU_HOME/scripts/$sc\"" \
+      --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "$ev 훅 등록 실패" "$ev hook registration failed")"
+  done <<< "$HOOK_ROWS"
+}
+register_hooks only
 
 # 앱은 설치를 돌릴 때마다 MARU_CLAUDE_THEME 을 준다(첫 설정만이 아니다). 값이 있으면 이 단계가 돌지만, settings.json 의 theme 키가 비어 있을 때만 적는다. 이미 값이 있으면 건드리지 않는다. 적으면 Claude Code 첫 실행의 테마 고르기 화면을 건너뛴다
 if [ -n "${MARU_CLAUDE_THEME:-}" ]; then
@@ -78,28 +91,8 @@ if [ -n "${MARU_CLAUDE_THEME:-}" ]; then
 fi
 
 say "$(T "일지 훅 등록: SessionStart(최근 일지 로드) · Stop/PreCompact(세션 도중 일지)" "Registering journal hooks: SessionStart (load recent journal) · Stop/PreCompact (mid-session journal)")"
-# @MX:ANCHOR [cli-hooks-register] 일지 훅 3개(SessionStart·Stop·PreCompact)를 등록한다
-# @MX:SPEC docs/specs/cli-install.md
-for spec in "SessionStart:session-context.sh" "Stop:journal-tick.sh" "PreCompact:journal-tick.sh"; do
-  mt=""; [ "${spec%%:*}" = SessionStart ] && mt="startup|clear|compact"   # resume 은 이미 컨텍스트가 있으므로 제외
-  "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" ${mt:+--matcher "$mt"} --command "bash \"$MARU_HOME/scripts/${spec#*:}\"" \
-    --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 훅 등록 실패" "${spec%%:*} hook registration failed")"
-done
-
-# 변경분 훅 2개는 위 일지 훅 구역(== 제목)에 이어서 등록한다(구역 제목을 늘리지 않는다).
-# @MX:ANCHOR [cli-hooks-delta] 변경분 훅 2개(UserPromptSubmit·SessionStart resume)를 전역으로 등록한다(하위 세션·다른 저장소 폴더에서도 돌아야 한다)
-# @MX:SPEC docs/specs/cli-install.md
-for spec in "UserPromptSubmit:" "SessionStart:resume"; do
-  mt=${spec#*:}
-  "${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event "${spec%%:*}" ${mt:+--matcher "$mt"} --command "bash \"$MARU_HOME/scripts/context-delta.sh\"" \
-    --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "${spec%%:*} 변경분 훅 등록 실패" "${spec%%:*} context-delta hook registration failed")"
-done
-
-# 행동 단서 훅: Bash 도구 호출 앞(PreToolUse)에서 push·merge·삭제·발신 명령이면 관련 기억 한 줄을 붙인다. 권한 판정은 내지 않는다.
-# @MX:ANCHOR [cli-hooks-actcue] 행동 단서 훅 1개(PreToolUse, matcher Bash)를 전역으로 등록한다
-# @MX:SPEC docs/specs/cli-install.md
-"${CFG[@]}" hook-add --settings "$CLAUDE_DIR/settings.json" --event PreToolUse --matcher Bash --command "bash \"$MARU_HOME/scripts/act-cue.sh\"" \
-  --backup-dir "$MARU_DATA/backups" ${DRYARG[@]+"${DRYARG[@]}"} || die "$(T "PreToolUse 행동 단서 훅 등록 실패" "PreToolUse act-cue hook registration failed")"
+# 나머지 훅 6개(일지·변경분·행동 단서)는 이 구역에서 이어서 등록한다(구역 제목을 늘리지 않는다). SessionStart resume 은 따로 둔 변경분 훅이고 matcher 는 정의 파일이 정한다.
+register_hooks rest
 
 say "$(T "launchd 작업 $LABEL (매일 03:30)" "launchd job $LABEL (daily 03:30)")"
 claude_path_note

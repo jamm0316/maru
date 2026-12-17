@@ -93,16 +93,15 @@ function buildMemoryModel(files) {
     out: outs[i].map((j) => 'm' + j), in: ins[i].map((j) => 'm' + j),
   }));
 }
-// ---- 칸별 기억 보기(spaces.md): 회사 칸은 그 회사 것만, 개인 칸은 개인 + active 회사들(회사 항목에 꼬리표) ----
-// cur: 지금 칸('me' | 'company/<slug>'), companies: [{ slug, name, state }] -> [{ space, name, tag }] (tag: 회사 꼬리표를 붙일 칸)
+// ---- 기억 보기(spaces.md): 어느 칸에서 열든 개인 + active 회사들을 하나로(회사 항목에 꼬리표). 앱 화면(로컬)만이고 Claude 세션의 읽기 규칙과 무관하다 ----
+// cur: 지금 칸(무시한다. 호출부 호환용), companies: [{ slug, name, state }] -> [{ space, name, tag }] (tag: 회사 꼬리표를 붙일 칸)
 function memScopes(cur, companies) {
   const act = (Array.isArray(companies) ? companies : []).filter((c) => c && c.state === 'active' && typeof c.slug === 'string').map((c) => ({ space: 'company/' + c.slug, name: String(c.name || c.slug) }));
-  if (typeof cur === 'string' && cur !== 'me') { const one = act.find((a) => a.space === cur); return one ? [{ ...one, tag: false }] : []; } // 회사 칸: 그 회사 하나만(없으면 빈 목록, 개인으로 돌아가지 않는다)
   return [{ space: 'me', name: '', tag: false }, ...act.map((a) => ({ ...a, tag: true }))];
 }
 // 화면에 보낼 기억 슬러그: 개인은 그대로, 회사 항목은 'company/<slug>/<파일 슬러그>'(칸마다 같은 이름이 있어도 겹치지 않는다)
 const memViewSlug = (space, slug) => (space === 'me' ? slug : space + '/' + slug);
-// 화면이 보낸 슬러그 -> { space, slug } | null. scopes(memScopes 결과)에 없는 칸이면 null(회사 칸에서 개인·다른 회사 접근을 거절한다)
+// 화면이 보낸 슬러그 -> { space, slug } | null. scopes(memScopes 결과)에 없는 칸이면 null(보관·대기 회사 거절)
 function memSlugParse(raw, scopes) {
   if (typeof raw !== 'string' || raw.length > 130) return null;
   const list = Array.isArray(scopes) ? scopes : [];
