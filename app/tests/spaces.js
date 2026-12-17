@@ -413,3 +413,13 @@ t('「개인」 단추는 개인 칸으로 간다(로그인 키 ~me 와 섞이�
   assert.ok(rs.includes("me.addEventListener('click', () => spGo('me'));") && !/spGo\('~me'\)/.test(rs));
   assert.ok(!L.validSpace('~me'));
 });
+t('사용자 칩 둘째 줄: 지금 칸 로그인 계정을 괄호로(긴 로컬 부분은 앞 8자…@도메인)', () => {
+  assert.strictEqual(L.acctShort('kim@acme.example'), 'kim@acme.example');
+  assert.strictEqual(L.acctShort('averyveryverylongname@acme.example'), 'averyver…@acme.example');
+  assert.strictEqual(L.acctShort('bad'), ''); assert.strictEqual(L.acctShort(null), '');
+  const rs = srcText('renderer/renderer-spaces.js'); const html = srcText('renderer/index.html'); const css = srcText('renderer/style.css');
+  assert.ok(/function spAcctPaint\(\)/.test(rs) && /spAcctPaint\(\); \}/.test(rs) && /spacesMyAccount\(\)/.test(rs));
+  assert.ok(html.includes('id="user-acct"') && html.includes('aria-describedby="user-acct"'));
+  assert.ok(css.includes('.rail .uname,.rail .uwho{display:none}') && css.includes('.rail.open .uwho{display:flex}'));
+  assert.ok(/ipcMain\.handle\('spaces:my-account'/.test(srcText('main/spaces.js')) && srcText('preload.js').includes('spacesMyAccount:'));
+});

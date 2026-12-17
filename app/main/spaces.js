@@ -409,6 +409,12 @@ ipcMain.handle('spaces:register', (e, a) => (fromMain(e) && a && typeof a === 'o
 ipcMain.handle('spaces:logout', async (e, slug) => (fromMain(e) && typeof slug === 'string' && !TEST_UI ? logoutCompany(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:rename', (e, a) => (fromMain(e) && a && typeof a === 'object' && typeof a.slug === 'string' && typeof a.name === 'string' && a.name.length <= 80 ? renameCompany(a.slug, a.name) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:cancel', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? cancelCompany(slug) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:my-account', async (e) => {
+  if (!fromMain(e)) return { ok: false, reason: 'invalid' };
+  if (TEST_UI) return { ok: true, loggedIn: true, email: 'me@example.com' }; // 시험 전용: claude 를 부르지 않는다
+  const a = await personalAccount();
+  return a && a.email ? { ok: true, loggedIn: true, email: a.email } : { ok: true, loggedIn: false };
+});
 ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:lists-get', (e) => (fromMain(e) ? listsView() : null));
 ipcMain.handle('spaces:lists-set', (e, raw) => (fromMain(e) && raw && typeof raw === 'object' && !Array.isArray(raw) ? saveSpaceLists(raw) : { ok: false }));
