@@ -225,6 +225,7 @@ contextBridge.exposeInMainWorld('maru', {
   deleteSchedule: (id) => ipcRenderer.invoke('schedules:delete', String(id).slice(0, 32)),
   setSchedulesPaused: (on) => ipcRenderer.invoke('schedules:set-paused', on === true),
   setScheduleEnabled: (id, on) => ipcRenderer.invoke('schedules:set-enabled', String(id).slice(0, 32), on === true),
+  briefAct: (id, act, index, shown) => ipcRenderer.invoke('schedules:brief-act', String(id).slice(0, 32), act === 'start' ? 'start' : 'dismiss', Number.isInteger(index) ? index : -1, String(shown).slice(0, 1000)), // 예약 id·위치·본 글만: 글과 작업 공간은 main 이 정한다
   setScheduleNotFit: (id, url, on) => ipcRenderer.invoke('schedules:not-fit', String(id).slice(0, 32), String(url).slice(0, 500), on === true),
   openScheduleLink: (id, url) => ipcRenderer.invoke('schedules:open', String(id).slice(0, 32), String(url).slice(0, 500)),
   answerSchedule: (token, answer) => ipcRenderer.invoke('schedules:answer', String(token).slice(0, 64), answer === 'open' ? 'open' : 'cancel'),

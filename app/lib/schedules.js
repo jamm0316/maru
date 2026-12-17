@@ -43,6 +43,14 @@ const BRIEF_STORED_KEYS = [...BRIEF_REQUEST_KEYS, 'enabled', 'created'];
 const BRIEF_DEFAULT_DAYS = 'weekdays';
 const BRIEF_DEFAULT_TIMES = ['08:30'];
 const BRIEF_VERDICTS = ['알림', '보류'];
+const BRIEF_KEY_RE = /^[0-9a-f]{24}$/;
+const BRIEF_DISMISS_KEEP_MS = 90 * 24 * 3600 * 1000; // dismissed.jsonl 에 남기는 기간(실행기가 빼는 기간은 30일)
+const BRIEF_DISMISS_MAX_LINES = 500;
+const BRIEF_DISMISS_VIEW_MS = 30 * 24 * 3600 * 1000; // 화면에서 가리는 기간(brief_run.py 의 DISMISS_DAYS 와 같다)
+const BRIEF_SRC_WORDS = {
+  ko: { todos: '할 일', journal: '일지', reports: '보고', inbox: '수신함', schedules: '예약', decisions: '결정' },
+  en: { todos: 'To-do', journal: 'Journal', reports: 'Report', inbox: 'Inbox', schedules: 'Schedule', decisions: 'Decision' },
+};
 const BRIEF_SOURCE_MAX = 20; const BRIEF_TEXT_MAX = 300; const BRIEF_REASON_MAX = 200;
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -274,16 +282,65 @@ function briefParseRun(o) {
     if (!isObj(it) || !BRIEF_VERDICTS.includes(it.verdict) || !BRIEF_INPUTS.includes(it.source)) continue;
     const text = cleanDisplay(it.text, BRIEF_TEXT_MAX);
     if (!text) continue;
-    items.push({ source: it.source, text, verdict: it.verdict, reason: cleanDisplay(it.reason, BRIEF_REASON_MAX), isNew: it.new === true });
+    // key: 실행기가 쓴 값(brief_run.py key_of). 옛 결과에는 없어서 글로 다시 계산한다(실행기의 원문과 다를 수 있다. 그때는 화면에서만 가려진다)
+    const key = typeof it.key === 'string' && BRIEF_KEY_RE.test(it.key) ? it.key : (isNode ? briefKeyOf(it.source, text) : '');
+    items.push({ source: it.source, text, verdict: it.verdict, reason: cleanDisplay(it.reason, BRIEF_REASON_MAX), isNew: it.new === true, key });
   }
   const errors = (Array.isArray(o.errors) ? o.errors : []).slice(0, 5).map((e) => cleanDisplay(e, 200)).filter(Boolean);
   return { kind: 'brief', status: o.status, due: isoOrNull(o.due), started: isoOrNull(o.started), ended: isoOrNull(o.ended), pending: 0, items, errors };
 }
 // 상세에 보일 아침 요약 항목: 가장 최근 ok 실행의 것만(날마다 새로 고르는 목록이라 합치지 않는다). 알림이 앞
-function briefLatestItems(runs) {
+// dismissed: 「맞지 않음」으로 표시한 key 의 Set 또는 배열(briefDismissedKeys 의 결과). 그 항목은 거른다
+// @MX:ANCHOR [brief-latest-items] 상세 화면에 보일 아침 요약 항목을 고른다(알림 먼저, 「맞지 않음」은 뺀다)
+// @MX:SPEC docs/specs/brief.md
+function briefLatestItems(runs, dismissed) {
   const last = (Array.isArray(runs) ? runs : []).find((r) => r && r.kind === 'brief' && r.status === 'ok');
   if (!last) return [];
-  return last.items.map((x, i) => [x, i]).sort((a, b) => BRIEF_VERDICTS.indexOf(a[0].verdict) - BRIEF_VERDICTS.indexOf(b[0].verdict) || a[1] - b[1]).map((p) => p[0]);
+  const skip = new Set(dismissed instanceof Set ? [...dismissed] : Array.isArray(dismissed) ? dismissed : []);
+  return last.items.filter((x) => !(x.key && skip.has(x.key))).map((x, i) => [x, i]).sort((a, b) => BRIEF_VERDICTS.indexOf(a[0].verdict) - BRIEF_VERDICTS.indexOf(b[0].verdict) || a[1] - b[1]).map((p) => p[0]);
+}
+// brief_run.py key_of(source, raw) 와 같은 값: sha256(source + NUL + raw) 의 앞 24자리(UTF-8). main 에서만 부른다
+function briefKeyOf(source, raw) {
+  return require('crypto').createHash('sha256').update(String(source) + '\0' + String(raw), 'utf8').digest('hex').slice(0, 24);
+}
+function briefDismissRows(text) {
+  const rows = [];
+  for (const line of String(text || '').split('\n')) {
+    let o; try { o = JSON.parse(line); } catch { continue; }
+    if (isObj(o) && typeof o.key === 'string' && BRIEF_KEY_RE.test(o.key) && typeof o.at === 'string' && Number.isFinite(Date.parse(o.at))) rows.push({ at: o.at, key: o.key, text: typeof o.text === 'string' ? o.text.slice(0, BRIEF_TEXT_MAX) : '' });
+  }
+  return rows;
+}
+// dismissed.jsonl 글 -> 화면에서 가릴 key 의 Set(30일 안의 것)
+function briefDismissedKeys(text, nowMs) {
+  const from = nowMs - BRIEF_DISMISS_VIEW_MS;
+  return new Set(briefDismissRows(text).filter((r) => Date.parse(r.at) > from).map((r) => r.key));
+}
+// 한 줄을 더한 새 파일 글(순수). 90일 지난 줄과 500줄을 넘는 앞쪽 줄은 버리고, 같은 key 의 옛 줄은 바꾼다. 항목 글은 300자까지
+// @MX:ANCHOR [brief-dismiss-add] 「맞지 않음」 한 줄을 더한 dismissed.jsonl 글을 만든다
+// @MX:SPEC docs/specs/brief.md
+function briefDismissAdd(text, item, nowMs) {
+  if (!isObj(item) || typeof item.key !== 'string' || !BRIEF_KEY_RE.test(item.key)) return null;
+  const at = new Date(nowMs).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const keep = briefDismissRows(text).filter((r) => r.key !== item.key && Date.parse(r.at) > nowMs - BRIEF_DISMISS_KEEP_MS);
+  keep.push({ at, key: item.key, text: cleanDisplay(item.text, BRIEF_TEXT_MAX) });
+  return keep.slice(-BRIEF_DISMISS_MAX_LINES).map((r) => JSON.stringify(r) + '\n').join('');
+}
+// 렌더러가 보낸 (index, shown) 을 main 이 읽은 보이는 목록과 대조한다(todos R8 과 같은 방식). act: 'start' | 'dismiss'
+// -> { ok: true, item } | { ok: false, reason: 'invalid' | 'stale' | 'hold' }
+// @MX:ANCHOR [brief-act-check] 아침 요약 단추의 항목을 main 이 가진 목록과 대조한다
+// @MX:SPEC docs/specs/brief.md
+function briefActCheck(items, act, index, shown) {
+  if (act !== 'start' && act !== 'dismiss') return { ok: false, reason: 'invalid' };
+  if (!Array.isArray(items) || !Number.isInteger(index) || index < 0 || typeof shown !== 'string') return { ok: false, reason: 'invalid' };
+  const it = items[index];
+  if (!it || it.text !== shown) return { ok: false, reason: 'stale' };
+  if (it.verdict !== '알림') return { ok: false, reason: 'hold' };
+  return { ok: true, item: it };
+}
+function briefStartText(text, lang) {
+  const t = cleanDisplay(text, BRIEF_TEXT_MAX);
+  return lang === 'en' ? 'Let\'s pick up this item from the morning brief: ' + t : '아침 요약에서 알린 일을 이어서 하자: ' + t;
 }
 // 파일 이름 비교: 시각 도장, 그다음 접미사 번호('-2' 가 접미사 없는 것보다 뒤)
 function schedNameCmp(a, b) {
@@ -517,8 +574,10 @@ function schedReportText(def, run, lang, missed) {
     if (!tell.length) lines.push(en ? 'Nothing to tell today.' : '오늘 알릴 것은 없어요.');
     else {
       lines.push(en ? 'To tell (' + tell.length + '):' : '알릴 것 ' + tell.length + '건:');
-      for (const it of tell.slice(0, SCHED_REPORT_ITEMS_MAX)) lines.push('- ' + it.text);
+      const SW = BRIEF_SRC_WORDS[en ? 'en' : 'ko'];
+      tell.slice(0, SCHED_REPORT_ITEMS_MAX).forEach((it, i) => lines.push((i + 1) + '. [' + (SW[it.source] || it.source) + '] ' + it.text));
       lines.push(...more(tell.length - SCHED_REPORT_ITEMS_MAX));
+      lines.push(en ? 'You can say "start #1", or continue with "Start" on the schedule screen.' : '「1번 시작해」처럼 말하거나 예약 화면의 「시작」으로 이어 할 수 있어요.');
     }
     if (hold > 0) lines.push(en ? hold + ' more on hold (see the schedule screen).' : '보류 ' + hold + '건은 예약 화면에 있어요.');
   } else {
@@ -564,7 +623,7 @@ function schedReportQueue(q, item) { return [...(Array.isArray(q) ? q : []), ite
 const api = {
   SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue,
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
-  SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems,
+  SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems, briefKeyOf, briefDismissedKeys, briefDismissAdd, briefActCheck, briefStartText, BRIEF_SRC_WORDS,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
   SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedDays, schedDayList, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
   schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns,
