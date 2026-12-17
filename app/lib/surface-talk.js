@@ -184,11 +184,36 @@ function mdTableBuild(rowsRaw, st, maxCols, maxRows, inl) {
   if (cut) { b.cut = true; st.truncated = true; }
   return b;
 }
+// 답 글에 섞인 마루 숨김 표지 걸러 내기(reading-view R48)
+// 마루 숨김 표지(`<!-- maru-react: 👍 -->`·`maru-used`·`maru-tasks` 같은 `<!-- maru-이름: … -->`)는 앱이 읽는 약속이라 어느 자리에 있든 그리지 않는다.
+// 모델이 줄 맨 앞·글 가운데·다른 표지 뒤처럼 정해진 자리를 벗어나 달아도 글로 새지 않게, 코드 펜스와 인라인 코드 밖이면 줄 어디서든 뗀다(예시로 옮겨 적은 표지는 코드 안이라 그대로).
+// 반환: { text, marks: [{ name, val }] }. 표지가 없으면 text 는 받은 그대로다. 표지만 있던 줄은 줄째 없앤다
+const MARU_MARK_G = /<!--[ \t]*maru-([a-z][a-z-]{0,23})[ \t]*:([^\n]{0,4000}?)-->/g; // 한 줄 안에서만(역추적이 줄 길이에 갇힌다)
+function mdDropMarks(text) {
+  if (typeof text !== 'string' || !text.includes('maru-')) return { text: typeof text === 'string' ? text : '', marks: [] };
+  const marks = []; const out = []; let fence = null; let hit = false;
+  for (const line of text.split('\n')) {
+    const fm = /^[ \t]*(?:>[ \t]*)*(`{3,}|~{3,})/.exec(line);
+    if (fence) { if (fm && fm[1][0] === fence[0] && fm[1].length >= fence.length && !line.slice(fm.index + fm[0].length).trim()) fence = null; out.push(line); continue; }
+    if (fm) { fence = fm[1]; out.push(line); continue; }
+    if (!line.includes('maru-')) { out.push(line); continue; }
+    let got = false; // 인라인 코드(`…`) 밖의 조각에서만 뗀다
+    const segs = line.split(/(`+[^`]*`+)/);
+    for (let k = 0; k < segs.length; k += 2) segs[k] = segs[k].replace(MARU_MARK_G, (m0, name, val) => { got = true; if (marks.length < 16) marks.push({ name, val: val.trim() }); return '\u0000'; });
+    if (!got) { out.push(line); continue; }
+    hit = true;
+    const ind = /^[ \t]*/.exec(line)[0];
+    const rest = segs.join('').slice(ind.length).replace(/[ \t]*\u0000[ \t]*/g, ' ').trim();
+    if (rest) out.push(ind + rest);
+  }
+  return hit ? { text: out.join('\n'), marks } : { text, marks };
+}
 function mdParse(text) {
   const st = { truncated: false, full: false, pieces: 0, cells: 0 }; const blocks = []; let clean = '';
   try {
     if (typeof text !== 'string') return { blocks: [], truncated: false };
     if (text.length > MD_INPUT_MAX) { text = mdCut(text, MD_INPUT_MAX); st.truncated = true; }
+    text = mdDropMarks(text).text; // 마루 숨김 표지는 어느 화면(답·보고·노트·미리보기)에서도 글로 그리지 않는다
     // 탭과 \n 만 남기고 BAD_CHARS 에 드는 문자를 지운다. 줄 구분 문자(U+2028/2029)는 \n 으로 바꾼다
     clean = text.replace(/\r\n/g, '\n').replace(BAD_CHARS_G, (c) => (c === '\t' || c === '\n' ? c : c === ' ' || c === ' ' ? '\n' : ''));
     const lines = clean.split('\n');
@@ -874,13 +899,13 @@ function talkMarks(lines) {
 // @MX:ANCHOR [read-react] 답변의 반응 표지 줄 해석
 // @MX:SPEC docs/specs/reading-view.md
 // 마루의 이모지 반응(R42): 답변 글의 첫 줄이나 마지막 줄이 `<!-- maru-react: 👍 -->` 하나뿐이면 그 줄을 떼고 이모지를 돌려준다.
-// 이모지 글자(그림 문자·피부색·ZWJ·변형 선택자·국기 글자)만 받는다. 아니면 글을 그대로 두고 react 는 ''. 코드 블록 안의 줄은 첫·끝 줄이 될 수 없어(펜스가 감싼다) 따로 보지 않는다
+// 이모지 글자(그림 문자·피부색·ZWJ·변형 선택자·국기 글자)만 받는다. 아니면 react 는 ''. 다른 자리의 표지도 mdDropMarks 로 그리지 않는다. 코드 블록 안의 줄은 첫·끝 줄이 될 수 없어(펜스가 감싼다) 따로 보지 않는다
 const READ_REACT_MAX = 32;
 const READ_REACT_LINE = /^<!--\s*maru-react:\s*(\S+)\s*-->$/;
 function readReactValid(e) {
   if (typeof e !== 'string' || !e || e.length > READ_REACT_MAX) return false;
   if (!/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u{1F1E6}-\u{1F1FF}]|\u200d|\ufe0f|\u20e3)+$/u.test(e)) return false;
-  return /[\u{1F000}-\u{1FAFF}]|\ufe0f/u.test(e); // ©·®·™·‼ 같은 글 기호(그림 문자 속성이 있어도)는 받지 않는다: 그림 문자 영역이거나 이모지 변형 선택자가 붙어야 한다
+  return /[\u{1F000}-\u{1FAFF}]|\ufe0f|\p{Emoji_Presentation}/u.test(e); // ✋·✅·⚡ 처럼 기본이 그림 문자인 글자도 받는다. ©·®·™·‼ 같은 글 기호(그림 문자 속성이 있어도)는 받지 않는다: 그림 문자 영역이거나 이모지 변형 선택자가 붙어야 한다
 }
 // 하위 세션의 일 목록 표지 줄(child R30, `<!-- maru-tasks: [...] -->`)은 앱이 보고에서만 읽는다. 읽기 화면에는 그리지 않는다
 const READ_TASKS_LINE = /^[ \t]*<!--[ \t]*maru-tasks:.*-->[ \t]*$/;
@@ -907,6 +932,11 @@ function readReactOf(text) {
   if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
   const du = readDropUsed(text);
   const res = readReactOf1(du.text);
+  const dm = mdDropMarks(res.text); // 정해진 자리(첫 줄·끝 줄)를 벗어난 표지도 그리지 않는다. 반응이 아직 없으면 그 안의 첫 반응 표지를 쓴다
+  if (dm.marks.length) {
+    res.text = dm.text.replace(/^\s*\n/, '').replace(/\s+$/, '');
+    if (!res.react) for (const m of dm.marks) if (m.name === 'react' && readReactValid(m.val)) { res.react = m.val; break; }
+  }
   if (du.used) res.used = du.used;
   return res;
 }
@@ -1856,7 +1886,7 @@ const api = {
   surfFmtShort, surfLabelIdx, surfKvShort, SURF_CHECKS_MAX, SURF_CHECK_ITEM_MAX, SURF_CHECK_BASIS_MAX, SURF_WARN_COND_MAX, SURF_WARN_BOLD_MAX, surfCheckState,
   surfCheckCounts, surfWarnBold, surfTagKind, surfStripsList, surfCardsList, surfChoiceRow, surfFoldEnd, surfItemCount, surfFoldLen, SURF_KEYS, surfaceParse, kidAskOf, reportPlainText, sendProjectCmd, sendProjectSecret, SEND_PROJECT_MSG_MAX,
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
-  TALK_ASK_A_MAX, talkDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
+  TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
