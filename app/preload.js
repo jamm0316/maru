@@ -193,6 +193,11 @@ contextBridge.exposeInMainWorld('maru', {
   setResume: (on) => ipcRenderer.invoke('resume:set', on === true),
   // 예약: id·주소·불리언만 싣는다. 검사는 main 이 다시 한다. 링크는 main 이 https 만 바깥 브라우저로 연다
   getSchedules: () => ipcRenderer.invoke('schedules:get'),
+  spacesList: () => ipcRenderer.invoke('spaces:list'),
+  spacesRegister: (name, slug) => ipcRenderer.invoke('spaces:register', { name, slug }),
+  spacesCancel: (slug) => ipcRenderer.invoke('spaces:cancel', slug),
+  spacesCheckLogin: (slug) => ipcRenderer.invoke('spaces:check-login', slug),
+  spacesSetLast: (space) => ipcRenderer.invoke('spaces:set-last', space),
   scheduleDetail: (id) => ipcRenderer.invoke('schedules:detail', String(id).slice(0, 32)),
   scheduleEditGet: (id) => ipcRenderer.invoke('schedules:edit-get', String(id).slice(0, 32)),
   updateSchedule: (id, def) => ipcRenderer.invoke('schedules:update', String(id).slice(0, 32), def),

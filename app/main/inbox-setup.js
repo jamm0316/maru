@@ -978,16 +978,20 @@ ipcMain.handle('connect:claudeai-open', async (e) => {
   try { await shell.openExternal(L.CLAUDE_AI_CONNECT_URL); return { ok: true }; } catch { return { ok: false }; }
 });
 // 첫 만남 준비 판단: 비동기 사실 모으기(설정 파일·auth status)와 동기 판정(meetGate)을 나눈다. 판정은 lib.js firstMeetingGate(순수)
-const claudeConfigJson = () => (process.env.CLAUDE_CONFIG_DIR && path.isAbsolute(process.env.CLAUDE_CONFIG_DIR) ? path.join(process.env.CLAUDE_CONFIG_DIR, '.claude.json') : path.join(os.homedir(), '.claude.json'));
+// configDir(선택): 칸의 CLAUDE_CONFIG_DIR. 없으면 지금처럼 환경변수·홈을 본다
+const claudeConfigJson = (configDir) => {
+  const d = typeof configDir === 'string' && path.isAbsolute(configDir) ? configDir : process.env.CLAUDE_CONFIG_DIR;
+  return d && path.isAbsolute(d) ? path.join(d, '.claude.json') : path.join(os.homedir(), '.claude.json');
+};
 const CLAUDE_CFG_MAX = 4 << 20; // 설정 파일 읽기 상한(넘으면 모름). readRegular 는 O_NOFOLLOW 로 연다
 // -> { onboarded: true|false|null, loggedIn: true|false|null }. 파일이 없으면 모름(null): 셸 프로필에만 CLAUDE_CONFIG_DIR 가 있어 엉뚱한 파일을 볼 수 있다. auth status 는 onboarded 가 true 가 아닐 때만 부른다
-async function meetFacts() {
-  const cfg = ST.readRegular(claudeConfigJson(), CLAUDE_CFG_MAX, false);
+async function meetFacts(spaceVars) {
+  const cfg = ST.readRegular(claudeConfigJson(spaceVars && spaceVars.CLAUDE_CONFIG_DIR), CLAUDE_CFG_MAX, false);
   const onboarded = !cfg || cfg.truncated ? null : L.parseOnboarded(cfg.text);
   let loggedIn = null;
   if (onboarded !== true) {
     const bin = await SYS.resolveClaude();
-    if (bin) { const r = await SYS.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: SYS.childEnv(true) }); const a = L.parseAuthStatus(r.stdout); loggedIn = a ? a.loggedIn : null; }
+    if (bin) { const r = await SYS.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: SYS.childEnv(true, spaceVars) }); const a = L.parseAuthStatus(r.stdout); loggedIn = a ? a.loggedIn : null; }
   }
   return { onboarded, loggedIn };
 }

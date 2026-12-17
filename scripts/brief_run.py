@@ -132,10 +132,10 @@ def read_todos(data, today, sid):
     return [x for _, x in out]
 
 
-def read_journal(data, today, sid):
+def read_journal(data, today, sid, mem=None):
     lines = []
     for day in (today - datetime.timedelta(days=1), today):
-        path = no_link_dirs(mem_dir(), "journal", day.isoformat() + ".md")
+        path = no_link_dirs(mem or mem_dir(), "journal", day.isoformat() + ".md")
         for line in (read_text(path) if path else "").split("\n"):
             if line.startswith("- ["):
                 lines.append(line[2:].strip())
@@ -369,6 +369,34 @@ def load_brief(data, sid):
     return [x for x in INPUTS if x in inputs]
 
 
+CO_INPUTS = ("todos", "journal", "decisions")   # 회사 칸에서 개인 칸으로 합쳐 읽는 입력: 할 일·일지·프로젝트 결정. 보고·수신함·예약은 칸 자기 것만
+
+
+def merge_company(name, got, today, sid):
+    """개인 칸(MARU_SPACE=me)에서만 회사 할 일·일지·프로젝트 결정을 `[회사:이름]` 표시와 함께 개인 것과 번갈아 합친다. 회사 칸에서는 spaces.reads() 가 빈 목록이라 자기 것만."""
+    if name not in CO_INPUTS:
+        return got
+    try:
+        import spaces
+        rs = spaces.reads()
+    except Exception:
+        return got
+    for r in rs:
+        try:
+            if name == "journal":
+                more = [x for x in read_journal(r["data"], today, sid, r["mem"]) if x]
+            else:
+                more = [x for x in READERS[name](r["data"], today, sid) if x]
+        except Exception:
+            continue
+        more = [dict(x, text=spaces.label(r) + " " + x["text"], key=key_of(r["space"] + name, x["key"])) for x in more]
+        if name == "journal":
+            got = got + more
+        else:   # 중요도 순·앞에서 자르는 입력은 번갈아 넣어 회사 몫이 뒤로 밀려 잘리지 않게 한다
+            got = [x for pair in zip(got, more) for x in pair] + got[len(more):] + more[len(got):]
+    return got
+
+
 def gather(data, inputs, today, sid, skip):
     """입력별로 읽어 이미 알린 key 를 빼고, 입력을 번갈아 골라 ITEM_MAX 개까지."""
     groups, errors, seen = [], [], set(skip)
@@ -378,6 +406,7 @@ def gather(data, inputs, today, sid, skip):
         except Exception as e:  # 한 입력이 깨져도 다른 입력은 읽는다
             errors.append(T("%s: 읽지 못함(%s)", "%s: could not read (%s)") % (name, type(e).__name__))
             continue
+        got = merge_company(name, got, today, sid)
         fresh = []
         for x in got:  # 이미 알린 key 를 먼저 빼고 나서 자른다
             if x["key"] not in seen:

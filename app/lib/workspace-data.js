@@ -197,7 +197,10 @@ function linkWorkspaceParents(list, rawIds, rawParents) {
     if (j !== undefined && j !== i && !rawParents[j] && rawIds[i] && byId.get(rawIds[i]) === i) links.push([i, j]);
   });
   rawIds.forEach((id, i) => { if (id && byId.get(id) === i) list[i].id = id; }); // 모든 작업 공간의 고정 id(겹치면 먼저 나온 것만). 없는 옛 항목은 불러올 때 main 이 새로 정한다
-  for (const [i, j] of links) { list[i].parentId = rawIds[j]; list[i].origin = 'child'; }
+  for (const [i, j] of links) {
+    list[i].parentId = rawIds[j]; list[i].origin = 'child';
+    if (list[j].space) list[i].space = list[j].space; else delete list[i].space; // 하위 세션은 부모의 칸을 물려받는다
+  }
 }
 
 // 저장된 목록 -> { list: [{cwd, title}], active }. 잘못된 항목·없는 폴더는 버리고 6개까지만 쓴다. exists(cwd): boolean
@@ -222,6 +225,7 @@ function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle } = {}) 
     }
     if (validSessionUuid(e.prevSid) && e.prevSid !== entry.claudeSid) entry.prevSid = e.prevSid; // 새로 시작하면서 남겨 둔 옛 세션("원래 세션 열기" 용, 하나뿐)
     if (e.origin === 'child') entry.origin = 'child'; // 하위 세션이었던 적이 있다(부모가 닫혀도 마루 세션이 될 수 없다)
+    if (validSpace(e.space) && e.space !== 'me') entry.space = e.space; // 칸(기본 me 는 적지 않는다). 모르는 값은 버린다
     if (isProjectKey(e.project)) entry.project = e.project; // 하위 세션의 프로젝트 이름표(부모가 닫혀도 남는다)
     if (e.origin === 'child' && typeof e.squad === 'string' && SQUAD_SLUG_RE.test(e.squad)) entry.squad = e.squad; // 하위 세션이 맡은 팀(다시 열 때 같은 팀으로; 없어진 팀이면 래퍼가 무시하고 팀 없이 연다)
     if (e.origin === 'child' && e.by === 'user') entry.by = 'user'; // 사용자가 직접 연 하위 세션(마루가 요청한 것과 구분). 그 밖의 값은 버린다
@@ -1407,6 +1411,101 @@ function parseMemoryFile(text, slug, modifiedMs) {
   return { slug, name: memvLine(name, MEMV_NAME_MAX) || slug, description: memvLine(desc, MEMV_DESC_MAX), titles, descs, type: type || 'reference', tags: cleanTags, body: memvBody(raw), links, modified: mod, okf };
 }
 
+// ---- 칸(space): 개인 `me` 와 회사 `company/<slug>` (계약: two-accounts/contract.md) ----
+// @MX:ANCHOR [shell-spaces] 칸 판정과 세션 환경(순수): 회사 칸 세션에는 개인 경로를 넘기지 않고, 회사를 못 찾으면 개인 계정으로 띄우지 않는다
+// @MX:SPEC docs/specs/app-shell.md
+// @MX:WARN 회사 칸 환경에 개인 경로(개인 CLAUDE_CONFIG_DIR·MARU_HOME/data)가 들어가지 않게 한다
+// @MX:REASON 회사 계정 세션이 개인 기억·로그인 정보를 읽거나 쓰면 계정 분리가 깨진다
+const COMPANY_SLUG_RE = /^[a-z][a-z0-9-]{0,31}$/;
+const COMPANY_MAX = 20;
+const COMPANY_STATES = ['pending', 'active', 'archived'];
+function validCompanySlug(s) { return typeof s === 'string' && COMPANY_SLUG_RE.test(s); }
+// 회사 이름 -> slug 제안(영소문자·숫자·하이픈). 영문이 없으면 빈 문자열(사용자가 직접 적는다)
+function suggestCompanySlug(name) {
+  if (typeof name !== 'string') return '';
+  let s = name.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!s) return '';
+  if (!/^[a-z]/.test(s)) s = 'co-' + s;
+  s = s.slice(0, 32).replace(/-+$/, '');
+  return validCompanySlug(s) ? s : '';
+}
+function validSpace(s) { return s === 'me' || (typeof s === 'string' && s.startsWith('company/') && validCompanySlug(s.slice(8))); }
+// scripts/lib.sh maru_slug 와 같은 규칙: (실제 경로의) 영숫자가 아닌 글자를 -
+function maruSlug(realPath) { return typeof realPath === 'string' ? realPath.replace(/[^A-Za-z0-9]/g, '-') : ''; }
+const trimSlash = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
+// 회사 칸 경로. root: 회사 뿌리(절대), maruHomeReal: MARU_HOME 의 realpath. 틀리면 null
+function spacePaths({ root, slug, maruHomeReal } = {}) {
+  if (typeof root !== 'string' || !root.startsWith('/') || !validCompanySlug(slug) || typeof maruHomeReal !== 'string' || !maruHomeReal.startsWith('/')) return null;
+  const base = trimSlash(root) + '/' + slug;
+  const claude = base + '/claude';
+  return { base, claude, data: base + '/data', mem: claude + '/projects/' + maruSlug(maruHomeReal) + '/memory' };
+}
+const cleanSpaceName = (n, slug) => { const t = typeof n === 'string' ? [...n.replace(/[\u0000-\u001f\u007f]/g, ' ').trim()].slice(0, 40).join('').trim() : ''; return t || slug; };
+// spaces.json 본문 -> 정리된 객체. 모르는 값은 버린다. 못 읽으면 null
+function parseSpaces(text) {
+  let o; try { o = JSON.parse(text); } catch { return null; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== 1) return null;
+  const companies = []; const seen = new Set();
+  for (const c of Array.isArray(o.companies) ? o.companies : []) {
+    if (companies.length >= COMPANY_MAX || !c || typeof c !== 'object' || !validCompanySlug(c.slug) || seen.has(c.slug) || !COMPANY_STATES.includes(c.state)) continue;
+    seen.add(c.slug);
+    const created = typeof c.created === 'string' && c.created.length <= 40 && !Number.isNaN(Date.parse(c.created)) ? c.created : '';
+    companies.push({ slug: c.slug, name: cleanSpaceName(c.name, c.slug), state: c.state, created });
+  }
+  const last = validSpace(o.last) && (o.last === 'me' || companies.some((c) => 'company/' + c.slug === o.last && c.state === 'active')) ? o.last : 'me';
+  return { v: 1, asked: o.asked === true, last, companies };
+}
+function spacesJson(sp) { const n = parseSpaces(JSON.stringify(sp)) || { v: 1, asked: false, last: 'me', companies: [] }; return JSON.stringify(n, null, 2) + '\n'; }
+// 칸 -> { ok:true, company } | { ok:false, reason }. 회사 칸인데 못 찾거나 active 가 아니면 ok:false(개인 계정으로 대신 띄우지 않는다)
+function spaceLookup(space, spaces) {
+  if (space === undefined || space === null || space === 'me') return { ok: true, company: null };
+  if (!validSpace(space)) return { ok: false, reason: 'bad-space' };
+  const c = spaces && Array.isArray(spaces.companies) ? spaces.companies.find((x) => 'company/' + x.slug === space) : null;
+  if (!c) return { ok: false, reason: 'no-company' };
+  if (c.state !== 'active') return { ok: false, reason: 'not-active' };
+  return { ok: true, company: c };
+}
+// 세션 환경(계약 표). -> { ok:true, env } | { ok:false, reason }. spaces 는 parseSpaces 결과|null
+function spaceEnv({ space, spaces, root, maruHomeReal } = {}) {
+  const f = spaceLookup(space, spaces);
+  if (!f.ok) return f;
+  if (f.company) {
+    const p = spacePaths({ root, slug: f.company.slug, maruHomeReal });
+    if (!p) return { ok: false, reason: 'no-root' };
+    return { ok: true, env: { MARU_SPACE: 'company/' + f.company.slug, MARU_SPACE_NAME: f.company.name, CLAUDE_CONFIG_DIR: p.claude, MARU_DATA: p.data, MARU_SPACE_READS: '' } };
+  }
+  const reads = [];
+  for (const c of spaces && Array.isArray(spaces.companies) ? spaces.companies : []) {
+    if (c.state !== 'active') continue;
+    const p = spacePaths({ root, slug: c.slug, maruHomeReal });
+    if (p) reads.push({ space: 'company/' + c.slug, name: c.name, mem: p.mem, data: p.data });
+  }
+  return { ok: true, env: { MARU_SPACE: 'me', MARU_SPACE_NAME: '', MARU_SPACE_READS: reads.length ? JSON.stringify(reads) : '' } };
+}
+// 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
+function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others } = {}) {
+  const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const deny = [personalClaude, personalData, ...(Array.isArray(others) ? others : [])].filter((p) => typeof p === 'string' && p.startsWith('/')).map(trimSlash);
+  const uniq = (a) => [...new Set(a)];
+  const sb = obj(base.sandbox); const perm = obj(base.permissions);
+  const files = Array.isArray(obj(sb.credentials).files) ? obj(sb.credentials).files.filter((x) => x && typeof x === 'object' && typeof x.path === 'string') : [];
+  const keepFiles = files.filter((x) => !deny.includes(x.path));
+  const allowWrite = Array.isArray(obj(sb.filesystem).allowWrite) ? obj(sb.filesystem).allowWrite.filter((x) => typeof x === 'string') : [];
+  // 권한 규칙에서 빗금 하나(/x)는 설정 파일 기준 상대 경로다. 절대 경로는 빗금 둘(//x)로 쓴다(맥 실측 2026-12-17).
+  const rules = deny.flatMap((p) => ['Read(/' + p + '/**)', 'Edit(/' + p + '/**)']);
+  const oldDeny = Array.isArray(perm.deny) ? perm.deny.filter((x) => typeof x === 'string') : [];
+  return {
+    ...base,
+    sandbox: {
+      ...sb, enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true,
+      credentials: { ...obj(sb.credentials), files: [...keepFiles, ...deny.map((p) => ({ path: p, mode: 'deny' }))] },
+      filesystem: { ...obj(sb.filesystem), allowWrite: uniq([...allowWrite, trimSlash(claudeDir), trimSlash(dataDir)]) },
+    },
+    permissions: { ...perm, deny: uniq([...oldDeny, ...rules]) },
+  };
+}
+
 const api = {
   readRegular, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
@@ -1421,6 +1520,8 @@ const api = {
   visibleProjectKeys, numberTargets, canMerge, canSortInto, stateWithStatus, stateWithTitle, stateWithMerge, ttlCache, MEM_LINE_MAX, MEM_FILE_RE, parseMemoryMeta,
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
+  COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, parseSpaces, spacesJson, spaceEnv,
+  companySettingsMerge, spaceLookup,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

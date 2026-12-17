@@ -141,6 +141,17 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - 창: 기본 1440x900, 최소 900x560, 바탕색은 `WIN_BG`(#0A0A0D, 팔레트 블랙의 `--bg` 와 같다. 화이트는 `WIN_BG_LIGHT` #FFFFFF, ui-theme R2).
 - 업데이트 동작: 앱은 릴리스 서버에서 DMG, `SHA256SUMS`, `SHA256SUMS.sig` 를 받는다. ed25519 서명을 먼저 검증하고 체크섬을 대조한다. 허용 호스트는 고정 목록이다. 설치는 교체 헬퍼가 하고 실패하면 되돌린다. 저장소 갱신은 `git pull --ff-only` 만 쓴다. 작업 공간 띠 아래쪽 성장도 단추(#mem-open) 아래의 「업그레이드」 단추(#upgrade-btn)는 panels:get 의 updateAvailable 이 참일 때만 보인다(앱 새 판 또는 저장소 뒤처짐). 단추는 팝오버만 열고 받기·설치를 시작하지 않는다. 시작 때와 6시간마다 도는 확인은 저장소를 fetch 한다. 확인이 error 를 돌려주면 마지막으로 성공한 확인의 결과를 유지한다(none·unconfigured 는 단추를 지운다). 손으로 확인하려면 사용자 메뉴 「업그레이드 확인」을 누른다. 설치 결과 알림은 사용자 칩의 점으로 보인다.
 
+## 칸(개인·회사 계정)
+계약 원문은 공유 폴더 `two-accounts/contract.md`. 화면(띠·등록 창)은 시안 승인 뒤에 따로 한다.
+- 칸은 `me` 또는 `company/<slug>`(slug: 영소문자·숫자·하이픈 1~32자, 맨 앞은 글자). 작업 공간의 `space` 필드(기본 `me`, 저장 때 회사 칸만 적는다). 하위 세션은 부모의 칸을 물려받는다.
+- 회사 폴더: 뿌리 `MARU_COMPANY_ROOT`(기본 `~/maru-company`) 아래 `<slug>/claude`(그 회사의 CLAUDE_CONFIG_DIR), `<slug>/data`(MARU_DATA). 회사 기억 폴더는 `claude/projects/<maruSlug(MARU_HOME 의 realpath)>/memory`(`scripts/lib.sh` 의 `maru_slug` 와 같은 규칙).
+- 목록은 개인 `data/spaces.json`(`v`, `asked`, `last`, `companies[{slug,name,state,created}]`, state 는 pending·active·archived). 앱 본체만 읽고 쓰며(원자적 쓰기), 회사 세션에는 넘기지 않는다. 읽을 때 모르는 값은 버린다.
+- 세션 env(`spaceEnv`): 공통 `MARU_SPACE`·`MARU_SPACE_NAME`. 개인 칸은 CLAUDE_CONFIG_DIR·MARU_DATA 를 그대로 두고 `MARU_SPACE_READS`(active 회사의 이름·기억 폴더·data 의 JSON 배열)를 넣는다. 회사 칸은 CLAUDE_CONFIG_DIR·MARU_DATA 를 회사 것으로 바꾸고 `MARU_SPACE_READS` 는 빈 값이다. 개인 경로가 든 값은 넣지 않는다. pty(`ptyEnv`)와 앱 자식 프로세스(`childEnv`)에 같은 값을 쓴다.
+- 회사 칸 작업 공간인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않고 오류를 보인다. 개인 계정으로 대신 띄우지 않는다. spaces.json 을 못 읽으면 개인 칸은 지금 그대로 뜬다.
+- 등록(`registerCompany`): 폴더를 만들고 `claude/settings.json` 에 sandbox·permissions 키만 합쳐 쓰고(개인 `~/.claude`·개인 data·다른 회사 폴더 deny, 그 회사 claude·data 만 쓰기 허용) state 를 pending 으로 둔다. 취소는 폴더를 휴지통으로 보낸다(pending 만). `claude auth status` 를 그 회사의 CLAUDE_CONFIG_DIR 로 돌려 로그인이 확인되면 active. 로그인 시작(`startCompanyLogin`)은 자리만 있다. settings.json 의 sandbox 키 모양은 맥에서 확인하지 못함.
+- IPC: `spaces:list`·`spaces:register`·`spaces:cancel`·`spaces:check-login`·`spaces:set-last`. 렌더러가 준 값은 main 에서 다시 검사한다.
+- 코드: 순수 함수는 `app/lib/workspace-data.js` 의 `@MX:ANCHOR [shell-spaces]`, 파일·IPC 는 `app/main/spaces.js`, 시험은 `app/tests/spaces.js`.
+
 ## 시험
 - `cd app && npm test`(`node test.js` 가 `tests/` 의 주제 파일 여섯 개를 차례로 읽는다)가 순수 함수, 정적 검사(IPC 목록, innerHTML 금지, 환경 변수 처리), i18n 일치를 본다.
 - `app/updater.test.js` 가 업데이트 모듈을 따로 본다. 이 명세를 쓰는 중에는 실행하지 않았다.

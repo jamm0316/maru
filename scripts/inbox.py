@@ -146,8 +146,28 @@ def cmd_drop(data, scope, text):
     return 0
 
 
+def with_mirror(op, data, scope, text):
+    """개인 칸(MARU_SPACE=me)에서 회사 프로젝트 태그가 붙은 줄은 그 회사 수신함에도 적는다(회사 회고가 그 회사 기억으로 옮긴다).
+    소속을 판정 못 하면(개인에도 있는 태그, 둘 이상 회사, 태그 없음) 개인에만. 회사 쪽 실패는 개인 쓰기 결과를 바꾸지 않는다."""
+    fn = cmd_add if op == "add" else cmd_drop
+    rc = fn(data, scope, text)
+    if rc != 0 and not (op == "drop" and rc == 3): return rc
+    try:
+        import spaces
+        for r in spaces.companies_for(data, scope):
+            try:
+                import contextlib, io
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): fn(r["data"], scope, text)
+            except OSError: pass
+    except Exception:
+        pass
+    return rc
+
+
 def main(argv):
     try:
+        if len(argv) == 4 and argv[1] in ("add", "drop") and not os.environ.get("MARU_SPACE_READS", "") == "":
+            return with_mirror(argv[1], argv[2], argv[3], sys.stdin.read(4096))
         if len(argv) == 4 and argv[1] == "add": return cmd_add(argv[2], argv[3], sys.stdin.read(4096))
         if len(argv) in (3, 4) and argv[1] == "list": return cmd_list(argv[2], int(argv[3]) if len(argv) == 4 else 20)
         if len(argv) in (3, 4) and argv[1] == "ids": return cmd_ids(argv[2], int(argv[3]) if len(argv) == 4 else 20)

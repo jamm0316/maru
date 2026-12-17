@@ -550,7 +550,7 @@ function launchChild(parent, req, real, name, squad, by, auto) {
   const text = L.childPromptText(WS.curLang(), req.prompt, by);
   if (text && ST.claudeWrapper()) file = L.writeChildPromptFile({ dir: PROMPT_DIR(), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
   if (!file && text && ST.claudeWrapper()) childLog('warn', 'prompt-file', name);
-  const w = WS.addWorkspace(real, req.title, null, false, { parentId: parent.id, project: req.project, origin: 'child', squad: ST.claudeWrapper() ? squad : null, by }); // 래퍼를 못 쓰는 경우(입력줄에만 채움)에는 팀을 적용할 수 없다
+  const w = WS.addWorkspace(real, req.title, null, false, { parentId: parent.id, space: parent.space, project: req.project, origin: 'child', squad: ST.claudeWrapper() ? squad : null, by }); // 래퍼를 못 쓰는 경우(입력줄에만 채움)에는 팀을 적용할 수 없다
   w.expectClaude = true; w.autoStart = true; w.childPromptFile = file; w.childBrief = req.prompt; // childBrief: 시작 순간 래퍼를 못 쓰게 되면 같은 내용을 입력줄에 채우려고 시작 전까지만 들고 있는다
   if (WS.wsCollapsed().includes(parent.id)) READ.setWsCollapsed(L.expandParent(WS.wsCollapsed(), parent.id)); // 하위 세션은 숨긴 채 시작하지 않는다
   setBudget(L.recordLaunch(budget.list, Date.now()));

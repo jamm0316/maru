@@ -1183,6 +1183,16 @@ sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, split_project, read_projects
 MAX_BYTES, MAX_LINES, MAX_CHARS = 32768, 8, 160
 registry = {(t, s) for t, s, _ in read_projects(regpath)}   # 등록된 프로젝트만 참조할 수 있다
+# 개인 칸(MARU_SPACE=me)이면 읽을 수 있는 회사의 프로젝트도 참조할 수 있고, 회사 소속 줄은 그 회사 일지에도 쓴다. 회사 칸에서는 reads() 가 빈 목록이라 자기 MEM 에만 쓴다.
+try:
+    import spaces
+    co_reads = spaces.reads()
+except Exception:
+    co_reads = []
+co_reg = {}
+for _r in co_reads:
+    co_reg[_r["slug"]] = {(t, s) for t, s, _ in read_projects(os.path.join(_r["data"], "projects.txt"))}
+    registry |= co_reg[_r["slug"]]
 KINDS = {"done": "한 일", "decision": "결정", "todo": "남은 일"}
 # 정확히 4칸 kind|중요도|태그|문장. 태그 칸은 비어도 되지만(태그 없음) 비어 있지 않은데 태그 형식이 틀리면 줄을 버린다(슬러그만 틀리면 슬러그만 뗀다).
 LINE = re.compile(r"^(done|decision|todo)[ ]*\|[ ]*([0-9]{1,2})[ ]*\|[ ]*([^|]*?)[ ]*\|[ ]*(.+?)[ ]*$")
@@ -1218,33 +1228,50 @@ out = out[:MAX_LINES]
 out.sort(key=lambda t: list(KINDS).index(t[0]))   # 안정 정렬: 한 일 → 결정 → 남은 일
 lab = re.sub(r"[^0-9A-Za-z가-힣._-]+", "-", label).strip("-._")[:24]
 header = "## %s %s(%s)" % (hhmm, lab + " " if lab else "", sid8)
-block = header + "\n" + "".join("- [%s] (%d) %s%s\n" % (KINDS[k], i, "@" + t + " " if t else "", b) for k, i, t, b in out)
-jd = os.path.join(mem, "journal")
-try:
-    if os.path.islink(jd) or (os.path.lexists(jd) and not os.path.isdir(jd)):
-        print("거부: journal 이 심볼릭 링크이거나 폴더가 아님"); sys.exit(1)
-    os.makedirs(jd, mode=0o700, exist_ok=True)
-    os.chmod(jd, 0o700)
-    dst = os.path.join(jd, day + ".md")
-    if os.path.lexists(dst):
-        dst_st = os.lstat(dst)
-        if not stat.S_ISREG(dst_st.st_mode): print("거부: 날짜 파일이 일반 파일 아님"); sys.exit(1)
-        with open(dst, "rb") as f: old = f.read()
-        if not old.endswith(b"\n"): old += b"\n"
-    else:
-        old = ("# %s 일지\n" % day).encode("utf-8")
-    fd, tmp = tempfile.mkstemp(prefix=".tmp.", dir=jd)
+def put_block(mem_dir, rows):
+    """mem_dir/journal/<day>.md 에 블록 하나를 덧붙인다(임시 파일 + rename). 거부 사유 문자열 또는 None."""
+    block = header + "\n" + "".join("- [%s] (%d) %s%s\n" % (KINDS[k], i, "@" + t + " " if t else "", b) for k, i, t, b in rows)
+    jd = os.path.join(mem_dir, "journal")
     try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(old + b"\n" + block.encode("utf-8")); f.flush(); os.fsync(f.fileno())
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, dst)
-    except BaseException:
-        if os.path.exists(tmp): os.unlink(tmp)
-        raise
-except OSError as e:
-    print("거부: 쓰기 실패(%s)" % type(e).__name__); sys.exit(1)
-print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d)" % (len(out), day, dropped, over))
+        if os.path.islink(jd) or (os.path.lexists(jd) and not os.path.isdir(jd)):
+            return "journal 이 심볼릭 링크이거나 폴더가 아님"
+        os.makedirs(jd, mode=0o700, exist_ok=True)
+        os.chmod(jd, 0o700)
+        dst = os.path.join(jd, day + ".md")
+        if os.path.lexists(dst):
+            dst_st = os.lstat(dst)
+            if not stat.S_ISREG(dst_st.st_mode): return "날짜 파일이 일반 파일 아님"
+            with open(dst, "rb") as f: old = f.read()
+            if not old.endswith(b"\n"): old += b"\n"
+        else:
+            old = ("# %s 일지\n" % day).encode("utf-8")
+        fd, tmp = tempfile.mkstemp(prefix=".tmp.", dir=jd)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(old + b"\n" + block.encode("utf-8")); f.flush(); os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, dst)
+        except BaseException:
+            if os.path.exists(tmp): os.unlink(tmp)
+            raise
+    except OSError as e:
+        return "쓰기 실패(%s)" % type(e).__name__
+    return None
+why = put_block(mem, out)
+if why: print("거부: " + why); sys.exit(1)
+# 회사 소속 줄: 태그(또는 태그/슬러그)가 한 회사의 projects.txt 에만 있고 개인에는 없으면 그 회사 일지에도 쓴다. 판정 못 하면 개인에만. 실패해도 개인 일지는 이미 쓰였다.
+co_n = 0
+if co_reads:
+    own_reg = {(t, s) for t, s, _ in read_projects(regpath)}
+    for r in co_reads:
+        rows = []
+        for row in out:
+            tg, _, sl = row[2].partition("/")
+            if not tg or any(t == tg for t, _s in own_reg): continue   # 개인에도 있는 태그는 섞인 것으로 보고 개인에만
+            owners = [x for x in co_reads if any(t == tg for t, _s in co_reg[x["slug"]])]
+            if len(owners) == 1 and owners[0] is r: rows.append(row)
+        if rows and put_block(r["mem"], rows) is None: co_n += len(rows)
+print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(out), day, dropped, over, ", 회사 일지 %d줄" % co_n if co_n else ""))
 PY
   ); rc=$?
   type log >/dev/null 2>&1 && log "일지: ${res:-반영 실패}"

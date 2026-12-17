@@ -85,6 +85,8 @@ def _claim(d):
 
 
 def enabled():
+    # 회사 칸인데 그 회사 계정 폴더(CLAUDE_CONFIG_DIR)를 모르면 모델을 부르지 않는다(기본 계정 = 개인 계정으로 도는 것을 막는다). 모델은 이 세션의 환경 그대로 돌고, 풀은 이 세션의 data/state 아래라 칸마다 따로다.
+    if os.environ.get("MARU_SPACE", "").startswith("company/") and not os.environ.get("CLAUDE_CONFIG_DIR"): return False
     return os.environ.get("MARU_PICK", "1") != "0" and not os.environ.get("AGENT_REFLECTING")
 
 
@@ -93,7 +95,7 @@ def pdir(state):
 
 
 def build_prompt(q, prev, ctx, cands):
-    c = [{"f": r["doc"].get("file", ""), "t": r["doc"].get("mtype"), "n": (r["doc"].get("name") or "")[:60], "d": (r["doc"].get("desc") or "")[:160]} for r in cands]
+    c = [{"f": r["doc"].get("pk") or r["doc"].get("file", ""), "t": r["doc"].get("mtype"), "n": (r["doc"].get("name") or "")[:60], "d": (r["doc"].get("desc") or "")[:160]} for r in cands]
     return PROMPT + json.dumps({"q": (q or "")[:700], "prev": (prev or "")[:200], "ctx": (ctx or "")[-300:], "c": c}, ensure_ascii=False)
 
 
@@ -187,7 +189,7 @@ def ask(state, sid, q, prev, ctx, cands, wait=None):
         os.unlink(out)
     except OSError:
         pass
-    got = parse(text, {r["doc"].get("file") for r in cands})
+    got = parse(text, {r["doc"].get("pk") or r["doc"].get("file") for r in cands})
     _stat(d, "ok" if got is not None else "bad", ms, len(got or []))
     return got
 

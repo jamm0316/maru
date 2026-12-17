@@ -23,9 +23,11 @@ const TUI = require('./session-tui');
 const INBOX = require('./inbox-setup');
 
 // ---- 자식 프로세스 (고정 argv, 셸 문자열 보간 없음) ----
-function childEnv(withClaude) {
+// spaceVars(선택): 칸 환경(L.spaceEnv 의 env). 회사 칸 자식 프로세스는 회사 CLAUDE_CONFIG_DIR·MARU_DATA 로만 돈다
+function childEnv(withClaude, spaceVars) {
   const env = L.sanitizeHostEnv(process.env);
-  for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP')) delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k.startsWith('MARU_SPACE')) delete env[k];
+  if (spaceVars && typeof spaceVars === 'object') for (const k of ['MARU_SPACE', 'MARU_SPACE_NAME', 'MARU_SPACE_READS', 'CLAUDE_CONFIG_DIR', 'MARU_DATA']) if (typeof spaceVars[k] === 'string') env[k] = spaceVars[k];
   const home = os.homedir();
   const extra = [path.join(home, '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
   env.PATH = L.childPath({ extra, current: env.PATH, claudeBin: withClaude ? S.claudeBin : null, isDir: (d) => fs.statSync(d).isDirectory() }); // withClaude: resolveClaude() 가 찾은 claude 폴더를 맨 앞에(install.sh·점검용)

@@ -8,6 +8,7 @@ const fs = require('fs');
 const L = require('./lib');
 const ST = require('./main/state');
 const { S, found, ROOT, SMOKE, REFRESH_MS, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wsOrder } = ST;
+require('./main/spaces');
 const ASK = require('./main/ask');
 const WS = require('./main/workspaces');
 require('./main/session-tui');

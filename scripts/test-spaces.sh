@@ -1,0 +1,139 @@
+#!/bin/bash
+# @MX:NOTE 개인·회사 칸 분리의 카나리 시험: 회사 칸 출력에 개인 카나리가 없고, 개인 칸에는 회사 줄이 [회사:이름] 으로 나오고, 회사 태그 줄이 회사 일지로 복사되는지
+# @MX:SPEC docs/specs/memory-loop.md
+# 시험: session-context·recall·기억 고르기 후보·아침 요약 입력·일지/수신함 쓰기. 모델은 부르지 않는다.
+# 실제 홈·기억 폴더·data/·~/.claude 는 건드리지 않는다: HOME/MARU_*/CLAUDE_CONFIG_DIR 를 mktemp 폴더로 강제한다.
+set -u
+REPO=$(cd "$(dirname "$0")/.." && pwd -P)
+S=$REPO/scripts
+REAL_HOME=${HOME:-}
+T=$(mktemp -d 2>/dev/null) || { echo "mktemp 실패" >&2; exit 1; }
+T=$(cd "$T" && pwd -P)
+case "$T" in ""|/|"$REAL_HOME"|"$REPO"|"$REPO"/*) echo "임시 경로가 아님: $T — 종료" >&2; exit 1;; esac
+trap 'case "$T" in /*/*) rm -rf "$T";; esac' EXIT
+
+FAIL=0; N=0
+ok()  { N=$((N+1)); echo "  ok   $*"; }
+bad() { N=$((N+1)); FAIL=$((FAIL+1)); echo "  FAIL $*"; }
+has()   { case "$1" in *"$2"*) return 0;; *) return 1;; esac; }
+yes()   { if has "$2" "$3"; then ok "$1"; else bad "$1 (없음: $3)"; fi; }
+no()    { if has "$2" "$3"; then bad "$1 (나옴: $3)"; else ok "$1"; fi; }
+
+PY=$(command -v python3) || { echo "python3 없음" >&2; exit 1; }
+slug_of() { printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g'; }
+
+# ---- 임시 세계: 개인(MARU_HOME, 기억, data) + 회사 x(claude, data)
+export HOME=$T/home
+PH=$T/maru; PD=$PH/data
+SL=$(slug_of "$PH")
+PM=$T/home/.claude/projects/$SL/memory
+CROOT=$T/co
+CM=$CROOT/x/claude/projects/$SL/memory; CD=$CROOT/x/data; CC=$CROOT/x/claude
+mkdir -p "$PH" "$PD/state" "$PM/journal" "$CM/journal" "$CD/state" "$CC" "$T/work"
+TODAY=$(date +%F)
+PCAN=PCANARYZQ1; CCAN=CCANARYKX9
+# 기억 파일 + 색인(옛 형식 색인이라 MEMORY.md 경로로 나온다)
+mkmem() { # <폴더> <카나리> <낱말>
+  printf -- '---\nname: %s\ndescription: %s %s 기억\nmetadata:\n  type: feedback\n---\n%s %s 본문\n' "$2" "$3" "$2" "$2" "$3" > "$1/$2.md"
+  printf -- '- [%s](%s.md) — %s %s 기억\n' "$2" "$2" "$3" "$2" > "$1/MEMORY.md"
+}
+mkmem "$PM" $PCAN 개인용뱅쿠
+mkmem "$CM" $CCAN 회사용뱅쿠
+printf '# %s 일지\n\n## 09:00 w (aaaaaaaa)\n- [한 일] (5) %s 개인 일지\n' "$TODAY" $PCAN > "$PM/journal/$TODAY.md"
+printf '# %s 일지\n\n## 09:00 w (bbbbbbbb)\n- [한 일] (5) @acme %s 회사 일지\n' "$TODAY" $CCAN > "$CM/journal/$TODAY.md"
+printf 'mine|p1|개인 프로젝트\n' > "$PD/projects.txt"
+printf 'acme|web|회사 프로젝트\n' > "$CD/projects.txt"
+printf 'mine|9|%s 개인 할 일|프롬프트\n' $PCAN > "$PD/todos.txt"
+printf 'acme|8|%s 회사 할 일|프롬프트\n' $CCAN > "$CD/todos.txt"
+READS=$(printf '[{"space":"company/x","name":"Acme","mem":"%s","data":"%s"}]' "$CM" "$CD")
+BAD_READS=$(printf '[{"space":"company/y","name":"Evil","mem":"%s","data":"%s"}]' "$PM" "$PD")   # 방어 사례: 회사 칸에 개인 경로가 넘어옴
+
+ME() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$PD" CLAUDE_CONFIG_DIR="$HOME/.claude" MEM="$PM" PROJECTS="$HOME/.claude/projects" MARU_SPACE=me MARU_SPACE_READS="$READS" MARU_PICK=0 "$@"; }
+CO() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" CLAUDE_CONFIG_DIR="$CC" MEM="$CM" PROJECTS="$CC/projects" MARU_SPACE=company/x MARU_SPACE_NAME=Acme MARU_SPACE_READS="$BAD_READS" MARU_PICK=0 "$@"; }
+INP="{\"cwd\":\"$T/work\",\"session_id\":\"abcd1234-0001\"}"
+
+echo "== session-context"
+OME=$(printf '%s' "$INP" | ME bash "$S/session-context.sh")
+OCO=$(printf '%s' "$INP" | CO bash "$S/session-context.sh")
+yes "개인 칸: 개인 일지" "$OME" $PCAN
+yes "개인 칸: 회사 일지에 [회사:Acme]" "$OME" "[회사:Acme] - [한 일]"
+yes "개인 칸: 회사 기억 색인" "$OME" "[회사:Acme] - [$CCAN]"
+no  "회사 칸: 개인 카나리 없음(방어 READS 무시)" "$OCO" $PCAN
+yes "회사 칸: 자기 일지" "$OCO" $CCAN
+no  "회사 칸: [회사: 표시 없음" "$OCO" "[회사:"
+[ ${#OME} -le 7500 ] && ok "개인 칸 출력 길이 상한 안(${#OME})" || bad "개인 칸 출력이 너무 김(${#OME})"
+
+echo "== recall"
+RME=$(ME "$PY" -I "$S/recall.py" query "$PM" "$PD" ko "" "$T/work" 개인용뱅쿠 회사용뱅쿠 $PCAN $CCAN 기억 본문 2>&1)
+RCO=$(CO "$PY" -I "$S/recall.py" query "$CM" "$CD" ko "" "$T/work" 개인용뱅쿠 회사용뱅쿠 $PCAN $CCAN 기억 본문 2>&1)
+[ -z "${SPACES_DEBUG:-}" ] || { echo "$RME"; echo "$RCO"; }
+yes "개인 칸 recall: 개인 기억" "$RME" $PCAN
+yes "개인 칸 recall: 회사 기억 [회사:Acme]" "$RME" "[회사:Acme]"
+no  "회사 칸 recall: 개인 카나리 없음" "$RCO" $PCAN
+yes "회사 칸 recall: 자기 기억" "$RCO" $CCAN
+[ -f "$CD/state/recall-cache.json" ] && ok "회사 색인 캐시는 회사 data 에" || bad "회사 캐시 없음"
+case "$(cat "$PD/state/recall-cache.json" 2>/dev/null)" in *$CCAN*) bad "개인 캐시에 회사 문서";; *) ok "개인 캐시에 회사 문서 없음";; esac
+case "$(cat "$CD/state/recall-cache.json" 2>/dev/null)" in *$PCAN*) bad "회사 캐시에 개인 문서";; *) ok "회사 캐시에 개인 문서 없음";; esac
+
+echo "== 스킬 recall(대화 검색)"
+SK=$REPO/.claude/skills/recall/search.py
+mkdir -p "$HOME/.claude/projects/p1" "$CC/projects/c1"
+printf '{"type":"user","message":{"content":"%s 대화검색어"},"sessionId":"s1","cwd":"/a","timestamp":"2026-12-17T01:00:00Z"}\n' $PCAN > "$HOME/.claude/projects/p1/s1.jsonl"
+printf '{"type":"user","message":{"content":"%s 대화검색어"},"sessionId":"s2","cwd":"/b","timestamp":"2026-12-17T01:00:00Z"}\n' $CCAN > "$CC/projects/c1/s2.jsonl"
+SME=$(ME CLAUDE_CONFIG_DIR="$HOME/.claude" "$PY" -I "$SK" 대화검색어 --days 3650)
+SCO=$(CO "$PY" -I "$SK" 대화검색어 --days 3650)
+yes "개인 칸 대화 검색: 회사 것도 [회사:Acme]" "$SME" "[회사:Acme]"
+no  "회사 칸 대화 검색: 개인 카나리 없음" "$SCO" $PCAN
+yes "회사 칸 대화 검색: 자기 것" "$SCO" $CCAN
+
+echo "== mempick 후보(모델 호출 없음)"
+PICK='import os, sys, datetime
+sys.path.insert(0, sys.argv[1]); import recall, mempick
+res = recall.recall(os.environ["MEM"], os.environ["MARU_DATA"], "뱅쿠", use_vec=False, today=datetime.date.today())
+print(mempick.build_prompt("뱅쿠", "", "", recall.pick_cands()))
+print("ENABLED=%s" % mempick.enabled())'
+KME=$(ME "$PY" -I -c "$PICK" "$S"); KCO=$(CO "$PY" -I -c "$PICK" "$S")
+yes "개인 칸 후보: 회사 후보(슬러그:파일)" "$KME" "x:$CCAN.md"
+no  "회사 칸 후보: 개인 카나리 없음" "$KCO" $PCAN
+yes "회사 칸 후보: 자기 기억" "$KCO" "$CCAN.md"
+KNOACC=$(env -i PATH="$PATH" HOME="$HOME" MARU_SPACE=company/x MARU_DATA="$CD" MEM="$CM" "$PY" -I -c "$PICK" "$S")
+yes "회사 칸인데 계정 폴더를 모르면 고르기 꺼짐" "$KNOACC" "ENABLED=False"
+
+echo "== 아침 요약 입력"
+BR='import os, sys, datetime
+sys.path.insert(0, sys.argv[1]); import brief_run as br
+got, _e = br.gather(os.environ["MARU_DATA"], ("todos", "journal", "decisions"), datetime.date.today(), "sid", set())
+print("\n".join(x["text"] for x in got))'
+BME=$(ME "$PY" -I -c "$BR" "$S"); BCO=$(CO "$PY" -I -c "$BR" "$S")
+yes "개인 칸 요약: 개인 할 일" "$BME" $PCAN
+yes "개인 칸 요약: 회사 할 일 [회사:Acme]" "$BME" "[회사:Acme] [acme]"
+yes "개인 칸 요약: 회사 일지 [회사:Acme]" "$BME" "[회사:Acme] [한 일]"
+no  "회사 칸 요약: 개인 카나리 없음" "$BCO" $PCAN
+yes "회사 칸 요약: 자기 할 일" "$BCO" $CCAN
+
+echo "== 쓰기: 일지·수신함"
+printf 'done|5|acme|회사 태그 일을 함\ndone|5|mine|개인 태그 일을 함\ndone|5||태그 없는 일을 함\ndecision|6|acme/web|회사 프로젝트 결정\n' > "$T/journal.txt"
+ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; apply_journal "$2" abcd1234 lbl' _ "$S" "$T/journal.txt" >/dev/null 2>&1
+PJ=$(cat "$PM/journal/$TODAY.md"); CJ=$(cat "$CM/journal/$TODAY.md")
+yes "개인 일지: 회사 태그 줄" "$PJ" "회사 태그 일을 함"
+yes "개인 일지: 개인 태그 줄" "$PJ" "개인 태그 일을 함"
+yes "회사 일지에도: 회사 태그 줄" "$CJ" "회사 태그 일을 함"
+yes "회사 일지에도: 회사 프로젝트 슬러그 줄" "$CJ" "@acme/web 회사 프로젝트 결정"
+no  "회사 일지에 개인 태그 줄 없음" "$CJ" "개인 태그 일을 함"
+no  "회사 일지에 태그 없는 줄 없음(판정 못 하면 개인에만)" "$CJ" "태그 없는 일을 함"
+# 회사 칸 회고는 자기 MEM 에만(방어 READS 가 있어도 개인 일지가 안 바뀐다)
+BEFORE=$(cat "$PM/journal/$TODAY.md")
+printf 'done|5|mine|회사칸이 쓴 줄\n' > "$T/j2.txt"
+CO bash -c '. "$1/lib.sh" >/dev/null 2>&1; apply_journal "$2" cccc1234 lbl' _ "$S" "$T/j2.txt" >/dev/null 2>&1
+[ "$(cat "$PM/journal/$TODAY.md")" = "$BEFORE" ] && ok "회사 칸 쓰기는 개인 일지를 안 건드림" || bad "회사 칸이 개인 일지를 바꿈"
+# maru remember (inbox.py)
+printf '회사 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" add "$PD" acme >/dev/null 2>&1
+printf '개인 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" add "$PD" mine >/dev/null 2>&1
+yes "remember: 개인 수신함" "$(cat "$PD/state/inbox.txt")" "@acme 회사 일은"
+yes "remember: 회사 태그 줄은 회사 수신함에도" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "@acme 회사 일은"
+no  "remember: 개인 태그 줄은 회사 수신함에 없음" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "개인 일은"
+printf '회사 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" drop "$PD" acme >/dev/null 2>&1
+no  "remember --undo: 회사 수신함에서도 뺌" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "@acme 회사 일은"
+
+echo
+if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi
