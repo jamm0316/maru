@@ -408,3 +408,8 @@ t('⌘숫자 힌트·⌘⇧↑↓ 도 지금 칸 목록으로 센다, 객체가 
   assert.ok(srcText('renderer/renderer.js').includes('Lib.visibleWsIds(Lib.hierarchyOrder(spVisible(wsList)), wsCollapsedIds, activeId)'));
   for (const bad of [[], 'x', 5]) assert.strictEqual(L.companyFirstRunMerge(bad, { trustDirs: ['/a'] }), null);
 });
+t('「개인」 단추는 개인 칸으로 간다(로그인 키 ~me 와 섞이지 않는다)', () => {
+  const rs = srcText('renderer/renderer-spaces.js');
+  assert.ok(rs.includes("me.addEventListener('click', () => spGo('me'));") && !/spGo\('~me'\)/.test(rs));
+  assert.ok(!L.validSpace('~me'));
+});
