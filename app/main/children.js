@@ -371,6 +371,23 @@ function maybeWake(w, newestAt) {
 }
 // ---- 자동 완료(R27): 마지막 보고 뒤 10분 동안 아무 입력이 없고, 질문·백그라운드 일·대기 지시가 없는 하위 세션을 완료로 옮긴다(30초마다). 지금 보는 세션은 옮기지 않는다 ----
 let autoDoneBusy = false;
+// 시작 멈춤 판정(child R34): 2초 반복에서 부른다. 훅 기록이 한 번 보이면 그 pty 는 더 보지 않는다(startSeen)
+// @MX:SPEC docs/specs/child-sessions.md
+function startStuckSweep() {
+  if (!ROOT) return;
+  const now = Date.now();
+  for (const w of wsOrder()) {
+    if (w.origin !== 'child' || w.startSeen === true || (!w.term && w.startStuck !== true)) continue;
+    const record = !!w.term && ST.readAgentState(w) !== null;
+    if (record) w.startSeen = true;
+    const stuck = L.startStuckJudge({ child: true, done: w.done === true, fx: !!w.fx, hasTerm: !!w.term, handoff: w.startHandoff === true, hooked: ST.sessionHooked(w), record, startedAt: w.startedAt, nowMs: now });
+    if (stuck === (w.startStuck === true)) continue;
+    w.startStuck = stuck; WS.wsChanged(true);
+    if (!stuck) continue;
+    childLog('warn', 'start-stuck', w.id);
+    const par = wsOf(w.parentId); if (par) setChildNote(par, { kind: 'start-stuck', title: w.title });
+  }
+}
 async function autoDoneSweep() {
   if (!ROOT || autoDoneBusy || S.quitting || S.approved.autoDone === false) return;
   autoDoneBusy = true;
@@ -719,7 +736,7 @@ function startChildChannel() {
   setInterval(() => { // 와처가 놓쳐도 2초 안에 본다(창이 있는 동안만)
     if (!S.win || S.win.isDestroyed()) return;
     if (!reqWatcher) watchRequests();
-    scanChildRequests(); refreshReports(); pumpTells(); pumpDoneAsks();
+    scanChildRequests(); refreshReports(); pumpTells(); pumpDoneAsks(); startStuckSweep();
   }, 2000).unref();
   sweepDone(); setInterval(sweepDone, 3600 * 1000).unref();
   setInterval(() => { if (S.win && !S.win.isDestroyed()) autoDoneSweep(); }, 30 * 1000).unref();

@@ -1161,8 +1161,10 @@ function surfTurnsOf(items) {
   });
   return turns.slice(-SURF_TURNS_MAX);
 }
-function surfOut(ops, items, acts) {
+// kids: Map(하위 세션 id -> { done, startStuck }) 이 작업 공간의 하위 세션. 턴이 끝났을 때 task 달린 항목은 실제 작업(활동 기록의 bg 호출·끝남 알림)이거나 열린 하위 세션(ws-<id>)일 때만 살린다(R25)
+function surfOut(ops, items, acts, kids) {
   const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
+  const keepTask = L.surfTaskKeep({ real: L.surfRealTaskIds(acts, notes), kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
   for (const t of surfTurnsOf(items)) {
     let snap = L.surfBuild(ops, t.since, t.until);
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
@@ -1170,7 +1172,7 @@ function surfOut(ops, items, acts) {
     if (!snap.surfaces.length && !appBg) continue;
     const tasks = L.talkTaskStates(items.filter((x) => x && Number.isFinite(x.at) && x.at * 1000 >= t.since)); // 그 질문 뒤에 온 알림만(옛 실행의 같은 id 로 거짓 체크하지 않게)
     snap = L.surfSettle(L.surfLate(snap, ops, t.until), tasks); // R25: 백그라운드 서피스는 뒤 턴의 patch·끝남 알림까지 받는다
-    if (t.done) snap = L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS);
+    if (t.done) snap = L.surfFreeze(snap, now - t.since < L.SURFP_BG_TTL_MS ? keepTask : false);
     if (appBg) snap = Object.assign({}, snap, { surfaces: snap.surfaces.concat([appBg]) }); // 앱이 만든 목록은 굳히지 않는다(상태를 알림으로만 정한다)
     out.push({ at: t.at, snap });
   }
@@ -1245,7 +1247,9 @@ async function readSurfOf(w, items) {
     const me = typeof process.getuid === 'function' ? process.getuid() : null;
     if (ls && (!ls.isFile() || ls.size > SURF_FILE_MAX || (me !== null && ls.uid !== me))) ls = null;
     const last = items[items.length - 1];
-    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000) + ':' + act.key; // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
+    const kids = new Map(); for (const k of wss.values()) if (k.parentId === w.id) kids.set(k.id, { done: k.done === true, startStuck: k.startStuck === true });
+    const kidKey = [...kids].map(([id, k]) => id + (k.done ? 'd' : '') + (k.startStuck ? 's' : '')).join(',');
+    const tkey = items.length + ':' + last.role + ':' + last.at + ':' + (w.term ? w.term.pid : 0) + ':' + Math.floor(Date.now() / 600000) + ':' + act.key + ':' + kidKey; // 10분마다 다시 만든다(R25 의 6시간 굳히기가 대화가 멈춰도 걸리게)
     const c = surfCache.get(w.id);
     if (c && c.sid === w.sessionId && c.mtime === (ls ? ls.mtimeMs : -1) && c.size === (ls ? ls.size : -1) && c.tkey === tkey) return c.out;
     let ops = [];
@@ -1266,7 +1270,7 @@ async function readSurfOf(w, items) {
         if (ok) ops = L.surfOpsOf(text);
       }
     }
-    const out = surfOut(ops, items, act.items);
+    const out = surfOut(ops, items, act.items, kids);
     if (wss.get(w.id) === w) surfCache.set(w.id, { sid: w.sessionId, mtime: ls ? ls.mtimeMs : -1, size: ls ? ls.size : -1, tkey, out });
     return out;
   } catch { return []; } // 읽기 실패

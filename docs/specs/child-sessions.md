@@ -38,6 +38,7 @@
 - R14. 앱은 마루 입력줄에 글을 채울 때 Enter 를 누르지 않는다. 사용자가 보내야 도착한다.
 - R32. 완료 요청(사용자 요청 2026-12-16: 「완료도 총괄이 직접, 하위 세션도 완료로 넘기라고 하면 완료하고 닫기」). 요청 `v: 4` 를 같은 `requests/` 에 쓴다. ① 마루: `maru ws done <id>` 가 `{v,from,to,at,mac}`(mac = HMAC(키, "4\nfrom\nto\nat\ndone"))를 쓰고, 앱은 요청자가 마루이고 대상이 그 마루의 하위 세션일 때 바로 R19 의 완료(`markDone`, pty 끊기)를 한다. 일하는 중·권한 확인 중·대기 지시가 있으면 `busy` 로 거절한다. ② 하위 세션 자신: 서명 키가 없으므로 `maru done` 은 mac 없는 `{v,from,to,at}` 를 쓰고, 앱은 `from` 의 pty 가 하위 세션이고 그 id 가 `to` 와 같을 때만 받는다(다른 세션을 닫지 못한다). 그 턴이 아직 도는 중이라 바로 옮기지 않고 `doneAsk` 로 적어 두었다가, 2초마다 `pumpDoneAsks` 가 Stop 훅이 요청 뒤에 쉼을 적었고(출력이 잠깐 없는 것은 쉼으로 보지 않는다) 그 쉼이 3초 이어지고 대기 지시가 없으면 옮긴다(`doneAskStep`). 요청을 쓴 시각 뒤에 새 입력(이어 지시·읽기 입력·pty 입력)이 있으면 취소, 30분이 지나면 버린다. 옮기지 못하면 마루 줄에 알린다. 한도는 마루 요청과 자기 완료를 따로 센다(1분 6건씩). 겹친 요청이 먼저 옮겼으면 뒤 요청의 결과도 `done` 이다. `maru ws list` 상태 열에 「완료 대기」를 보인다. 결과는 `tellLog` 에 `done`·`later`·`busy`·`cancel`·`timeout` 으로 남아 보낸 쪽이 읽는다. 옮기면 마루 줄에 「마루가 하위 세션을 완료로 옮겼습니다」 / 「하위 세션이 스스로 완료로 넘어가 닫혔습니다」 알림을 단다. 하위 세션에는 매 턴 규칙(`context-delta.sh`, R30 과 같은 줄)으로 사용자가 완료를 청할 때만 `maru done` 을 쓰게 한다. 되돌리기·다시 열기는 R19 그대로다.
 - R33. 하위 세션에 매 턴 붙는 규칙(`scripts/context-delta.sh` 의 「하위 세션 진행 규칙」 줄)은 보고까지 한 턴에 마치라고 하고, 뒤에서 실제로 도는 일이 없으면 「정리해서 보고하겠다」고 말하고 턴을 끝내지 말며, 도는 일이 있으면 그 작업 단위 체크리스트를 보이라고 적는다(2026-12-17 사용자 지적: 하위 세션이 「판정을 정리해 보고를 씁니다」라고 하고 턴이 끝남). 맡긴 일 머리말은 16KB 전달 한도(4000자 프롬프트) 때문에 늘리지 않는다. 모든 앱 세션에 붙는 서피스 서버 지시(live-surface R26·R28)와 같은 규칙이다.
+- R34. 시작 멈춤(사용자 요청 2026-12-17: 하위 세션이 시작 화면에서 멈춰 첫 턴이 안 열렸는데 앱·총괄 모두 몰랐고 체크리스트가 「진행 중」으로 보였다). 프롬프트 파일을 넘겨 새 pty 로 띄운 하위 세션이 `START_STUCK_MS`(90초) 안에 훅 상태 기록(`readAgentState`)을 하나도 만들지 못하면 `startStuckJudge` 가 멈춤으로 가린다. 래퍼가 훅을 붙인 세션(`sessionHooked`)만 본다(기록이 안 생기는 곳은 알 수 없다). 판정은 2초 반복(`startStuckSweep`)이 한다. 멈춤이면 `w.startStuck=true`, 부모에 알림(`kind:'start-stuck'`, 「<제목> 세션이 시작 화면에서 멈춰 첫 지시가 들어가지 않았어요…」), `childLog('warn','start-stuck')`. 훅 기록이 생기거나 pty 가 끝나거나 새로 뜨면 푼다. `workspaces.json` 에 `startStuck` 을 쓰고(완료한 세션은 빼고) 앱을 다시 켤 때는 읽지 않는다. `maru ws list` 상태 열은 「시작 멈춤(첫 지시 안 들어감)」을 보이고, `maru tell` 결과는 멈춘 세션이면 한 줄을 먼저 알린다. 폴더 신뢰 질문에 앱이 대신 답하지 않는다. 총괄은 `maru open` 뒤 「진행 중」이라 말하기 전에 `maru ws list` 로 확인한다(prompts/sections/child-sessions). 하위 세션 체크리스트 항목의 처리는 live-surface R25.
 
 ## 흐름
 1. 마루가 `maru open <폴더> <<'EOF' 브리핑 EOF` 를 실행한다. `child.py open` 이 폴더·제목·브리핑·`--project`·`--squad` 를 검증하고, 서명해 `state/app/requests/<ms>-<8hex>.json` 에 쓴다. 스쿼드를 지정하면 `v` 가 2다.
@@ -79,6 +80,7 @@
 | child-ask-of | app/lib/surface-talk.js | `function kidAskOf(surf) {` | 보고의 화면 블록에서 답할 수 있는 질문(순수) |
 | report-plain | app/lib/surface-talk.js | `function reportPlainText(text) {` | 보고 창에 보일 글: 화면 블록 원문을 평문 줄로(순수) |
 | child-wake-rules | app/lib/setup-children.js | `function wakeDue(c) {` | 자동 깨움 판정(R26)과 자동 완료 판정 `autoDoneDue`(R27) |
+| child-start-stuck | app/lib/setup-children.js | `function startStuckJudge(c) {` | 시작 멈춤 판정(R34). 반복은 children.js `startStuckSweep` |
 | child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
 | tell-path | app/lib/list-send.js | `function tellPath(c) {` | 이어 지시를 바로·화면 확인 뒤 넣을지, 기다릴지와 까닭(순수) |
 | child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |

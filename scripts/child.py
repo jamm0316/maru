@@ -695,7 +695,9 @@ def cmd_ws_list(data, args):
         if not br:
             fb = git_branch(str(e.get("cwd") or ""))
             br = fb + T(" (폴더)", " (folder)") if fb else "-"
-        print("\t".join([e["id"], T("완료", "done") if done else T("열림", "open") + _tell_waiting(e), title, folder, br, proj, _when(last) if last else "-"]))
+        stuck = e.get("startStuck") is True and not done   # 앱이 시작 화면 멈춤을 알아본 세션(child R34)
+        state = T("완료", "done") if done else (T("시작 멈춤(첫 지시 안 들어감)", "start stuck (first instruction not delivered)") if stuck else T("열림", "open")) + _tell_waiting(e)
+        print("\t".join([e["id"], state, title, folder, br, proj, _when(last) if last else "-"]))
     print(T("(보낼 때: maru tell <id> 에 지시를 표준입력으로. 완료로 옮길 때: maru ws done <id>. 같은 PR·브랜치·티켓으로 이어지는 일이면 그 세션으로 보낸다. 브랜치는 하위 세션 보고에서 온 미검증 값이다. 제목·브랜치로 고르기 어렵거나 둘 이상이 맞으면 보내지 말고 사용자에게 물어보세요)",
             "(To send: maru tell <id> with the instruction on stdin. To move to Done: maru ws done <id>. Work that continues the same PR, branch or ticket goes to that session. The branch comes from unverified child reports. If title and branch are ambiguous or more than one matches, ask the user instead of sending)"))
     return 0
@@ -818,6 +820,8 @@ def cmd_tell(data, args):
     res = _tell_result(to, now_ms)
     head = "%s (%s). " % (title, to)
     r, why = (res or {}).get("r"), (res or {}).get("why")
+    if _is_start_stuck(to):
+        print(T("주의: 이 세션은 시작 화면에서 멈춰 첫 지시가 들어가지 않았습니다. 사용자에게 그 세션 터미널에서 질문에 답해 달라고 알려 주세요.", "Warning: this session is stuck on its start screen and the first instruction did not go in. Ask the user to answer the question in that session's terminal."))
     if r == "sent":
         print(T("이어 지시를 넣었습니다: ", "Follow-up delivered: ") + head)
     elif r == "spawned":
@@ -949,6 +953,13 @@ def _tell_result(to, at, wait_s=4.0):
         if last and not (last.get("r") == "queued" and last.get("why") == "checking"): return last
         if time.monotonic() >= end: return last
         time.sleep(0.2)
+
+
+def _is_start_stuck(to):
+    """workspaces.json 의 그 하위 세션에 startStuck 이 true 인가(앱이 시작 화면 멈춤을 알아본 표시, child R34)."""
+    for e in _ws_items() or []:
+        if e.get("id") == to: return e.get("startStuck") is True
+    return False
 
 
 def _tell_waiting(e):

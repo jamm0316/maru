@@ -430,3 +430,24 @@ t('child R31: maru ws report 분기와 하위 세션 보고 틀 규칙', () => {
   const py = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
   assert.ok(py.includes('예외(R31)') && py.includes('Exception (R31)') && py.includes('maru ws report <id> 로 전문을'));
 });
+// ---- R34 시작 멈춤 ----
+t('startStuckJudge: 훅이 붙은 하위 세션이 90초 안에 훅 기록이 없으면 멈춤, 기록이 생기면 풀림(R34)', () => {
+  const base = { child: true, done: false, fx: null, hasTerm: true, handoff: true, hooked: true, record: false, startedAt: 1000, nowMs: 1000 + L.START_STUCK_MS };
+  assert.strictEqual(L.START_STUCK_MS, 90000);
+  assert.strictEqual(L.startStuckJudge(base), true);
+  assert.strictEqual(L.startStuckJudge({ ...base, nowMs: base.nowMs - 1 }), false, '90초 전');
+  assert.strictEqual(L.startStuckJudge({ ...base, record: true }), false, '훅 기록이 생겼다');
+  for (const k of [{ child: false }, { done: true }, { fx: {} }, { hasTerm: false }, { handoff: false }, { hooked: false }, { startedAt: 0 }, { startedAt: NaN }]) assert.strictEqual(L.startStuckJudge({ ...base, ...k }), false, JSON.stringify(k));
+  assert.strictEqual(L.startStuckJudge(null), false);
+});
+t('startStuck 저장·표시·안내(R34): workspacesToSave, child.py ws list·tell, 렌더러·i18n', () => {
+  const items = [{ id: ME, cwd: '/tmp/a', title: 'm' }, { id: KID, cwd: '/tmp/b', title: 'k', origin: 'child', parentId: ME, startStuck: true }, { id: 'aaaaaaaaaaaaaaaa', cwd: '/tmp/c', title: 'c', origin: 'child', parentId: ME, startStuck: true, done: true }, { id: 'bbbbbbbbbbbbbbbb', cwd: '/tmp/d', title: 'd', startStuck: true }];
+  const l = L.workspacesToSave(items, ME).list;
+  assert.strictEqual(l[1].startStuck, true); assert.ok(!('startStuck' in l[2]), '완료한 세션은 저장하지 않는다'); assert.ok(!('startStuck' in l[3]), '하위 세션이 아니면 저장하지 않는다'); assert.ok(!('startStuck' in l[0]));
+  const py = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
+  assert.ok(py.includes('시작 멈춤(첫 지시 안 들어감)') && py.includes('start stuck (first instruction not delivered)') && py.includes('_is_start_stuck(to)'));
+  const side = fs.readFileSync(path.join(APP_DIR, 'renderer', 'renderer-side.js'), 'utf8'); const i18n = fs.readFileSync(path.join(APP_DIR, 'i18n.js'), 'utf8');
+  assert.ok(side.includes("n.kind === 'start-stuck'") && (i18n.match(/'child\.note\.start-stuck'/g) || []).length === 2);
+  const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(kids.includes('startStuckSweep();') && kids.includes("childLog('warn', 'start-stuck', w.id)") && kids.includes("kind: 'start-stuck'"));
+});
