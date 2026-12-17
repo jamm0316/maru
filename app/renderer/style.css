@@ -374,6 +374,7 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .pill.mcp-failed{color:var(--neg);border-color:color-mix(in srgb,var(--neg) 45%,transparent);background:color-mix(in srgb,var(--neg) 12%,transparent)}
 .pill.mcp-off,.pill.mcp-unknown{color:var(--soft);border-color:var(--line2);border-style:dashed;background:transparent}
 #mcp-rows .empty{padding:16px 4px}
+#mcp-rows .mcp-loading{display:flex;align-items:center;gap:8px}
 #mcp-note{min-height:1.2em}
 /* 스킬 「수정」: 고칠 점 칸, 다시 검사, 이전 판과 차이 */
 .rv-form,.rv-check,.rv-diff{display:flex;flex-direction:column;gap:8px;margin-top:12px}

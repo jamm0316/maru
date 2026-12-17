@@ -171,6 +171,9 @@ t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () 
   const rej = main.slice(main.indexOf("ipcMain.handle('inbox:reject'"), main.indexOf("ipcMain.handle('inbox:install-skill'"));
   assert.ok(rej.includes('L.skillHistoryTrash('), '거절하면 이전판도 휴지 폴더로');
   assert.ok(rd.includes("$('mcp-fill').addEventListener") && rd.includes('Lib.fillNoticeKey'));
+  const rmcp = rd.slice(rd.indexOf('function renderMcp()'), rd.indexOf("if (!mcpData.ok)", rd.indexOf('function renderMcp()')));
+  assert.ok(rmcp.includes("el('span', 'spin')") && rmcp.includes("T('mcp.loading')"), '연결 목록을 읽는 동안 회전 표시를 함께 보인다');
+  assert.ok(srcText('renderer/style.css').includes('#mcp-rows .mcp-loading{display:flex'), '회전 표시와 글을 한 줄에');
   const html = srcText('renderer/index.html');
   for (const id of ['dlg-mcp', 'mcp-rows', 'mcp-refresh', 'mcp-fill', 'mcp-close']) assert.ok(html.includes('id="' + id + '"'), id);
   const side = srcText('renderer/renderer-side.js');
