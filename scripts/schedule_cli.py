@@ -21,7 +21,7 @@ KEYS = ("id", "title", "kind", "days", "times", "criteria", "sources", "links")
 TYPES = ("lever", "html", "sitemap")
 BRIEF_KEYS = ("id", "title", "kind", "days", "times", "inputs", "space")
 SPACE_RE = re.compile(r"^(me|company/[a-z][a-z0-9-]{0,31})$")
-BRIEF_INPUTS = ("todos", "journal", "reports", "inbox", "schedules", "decisions")
+BRIEF_INPUTS = ("todos", "journal", "reports", "inbox", "schedules", "decisions", "calendar")
 
 
 def T(ko, en):
@@ -161,7 +161,7 @@ days 는 요일 배열도 된다: [1,3,5] (0=일 … 6=토).
 상한: times 1~3, sources 1~8, links 0~8. 같은 id 는 기존 예약을 바꾼다.
 아침 요약(이 맥의 파일만 읽는다, 주소 없음):
 {"id":"morning","title":"아침 요약","kind":"brief","days":"weekdays","times":["08:30"],
- "inputs":["todos","journal","reports","inbox","schedules","decisions"]}
+ "inputs":["todos","journal","reports","inbox","schedules","decisions","calendar"]}
 days·times·inputs 는 빼도 된다(평일 08:30, 읽을 것 전부)."""
 FORMAT_EN = """Usage: maru schedule add  (one JSON object on stdin)  |  maru schedule list
 {"id":"my-watch","title":"up to 60 chars","days":"daily|weekdays","times":["09:00"],
@@ -172,7 +172,7 @@ days may also be a list of weekdays: [1,3,5] (0=Sun ... 6=Sat).
 Limits: times 1-3, sources 1-8, links 0-8. The same id replaces the existing schedule.
 Morning brief (reads only local files, no URLs):
 {"id":"morning","title":"Morning brief","kind":"brief","days":"weekdays","times":["08:30"],
- "inputs":["todos","journal","reports","inbox","schedules","decisions"]}
+ "inputs":["todos","journal","reports","inbox","schedules","decisions","calendar"]}
 days, times and inputs may be left out (weekdays 08:30, all inputs)."""
 
 

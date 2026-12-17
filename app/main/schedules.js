@@ -198,6 +198,16 @@ async function startJob(next) {
     // MARU_SCHEDULE_DEF: 승인 해시를 확인한 바로 그 항목. 실행기가 파일을 다시 읽는 사이에 바뀐 내용이 돌지 않는다
     const env = { ...SYS.childEnv(true, spEnv.env), MARU_DATA: spEnv.env.MARU_DATA || dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
     if (claude) env.MARU_CLAUDE_BIN = claude;
+    delete env.MARU_BRIEF_CALENDAR;
+    // 참고 일정(brief R20): 정의에 calendar 가 있고 설정이 켜져 있고 권한이 있어 읽힐 때만. env 로만 넘기고 디스크에 쓰지 않는다
+    if (e.def.kind === 'brief' && Array.isArray(e.def.inputs) && e.def.inputs.includes('calendar') && S.profile && S.profile.calendar) {
+      try {
+        await SYS.readCalendar();
+        const on = !!(S.profile && S.profile.calendar && S.cal && S.cal.ok);
+        const cal = L.briefCalendarEnv(on ? require('./spaces').filterEventsFor(sp, S.cal.events) : [], { inputs: e.def.inputs, on });
+        if (cal) env.MARU_BRIEF_CALENDAR = cal;
+      } catch { /* 일정을 못 읽어도 요약은 돈다 */ }
+    }
     let timedOut = false;
     const finish = (code) => {
       if (done) return;

@@ -8,7 +8,7 @@ const os = require('os');
 const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
-  noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
+  noteLists, spaceView, filterEvents, filterEventsFor, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
   spawnHidden, companyAuthEnv, hookSpecsOfRoot, syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
@@ -125,6 +125,12 @@ function spaceView() {
 const filterOf = (kind, items, names) => { const v = spaceView(); return L.spaceListFilter({ items, kind, names, space: v.space, lists: v.lists, labels: v.labels }); };
 // -> { items, needLists }. 오늘·내일 일정 / 달 일정(맵) / 미리 알림
 function filterEvents(items) { return filterOf('calendar', items, (e) => e.cals || []); }
+// 아침 요약용: 보고 있는 칸이 아니라 그 예약의 칸으로 거른다(회사 칸은 회사 몫만, 개인 칸은 개인 몫만 = 회사 이름표가 붙은 것을 뺀다)
+function filterEventsFor(space, items) {
+  const v = spaceView();
+  const r = L.spaceListFilter({ items, kind: 'calendar', names: (e) => e.cals || [], space, lists: v.lists, labels: v.labels });
+  return space && space !== 'me' ? r.items : r.items.filter((e) => !e.src);
+}
 function filterMonth(map) {
   const out = {}; let need = false;
   for (const d of Object.keys(map || {})) { const r = filterOf('calendar', map[d], (e) => e.cals || []); need = r.needLists; if (r.items.length) out[d] = r.items; }

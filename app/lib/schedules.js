@@ -34,7 +34,9 @@ const SCHED_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'criteria', 
 const SCHED_STORED_KEYS = [...SCHED_REQUEST_KEYS, 'enabled', 'created'];
 // 아침 요약(kind: "brief"): 공고 대신 로컬 파일만 읽는다. 순서는 고정(저장할 때 이 순서로 맞춘다)
 const SCHED_KINDS = ['jobs', 'brief'];
-const BRIEF_INPUTS = ['todos', 'journal', 'reports', 'inbox', 'schedules', 'decisions'];
+const BRIEF_INPUTS = ['todos', 'journal', 'reports', 'inbox', 'schedules', 'decisions', 'calendar'];
+const BRIEF_CAL_MAX = 20;
+const BRIEF_CAL_TITLE = 60;
 const BRIEF_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'inputs', 'space'];
 // 예약이 도는 칸: 'me'(기본) | 'company/<slug>'. 공고 수집은 늘 me. 정의에는 회사 칸일 때만 적는다(me 는 키를 두지 않아 옛 항목의 해시가 그대로다)
 const SCHED_SPACE_RE = /^(me|company\/[a-z][a-z0-9-]{0,31})$/;
@@ -129,7 +131,27 @@ function schedNormalize(o, stored) {
   }
   return { ok: true, def };
 }
-// 읽을 범위 검사: 1~6개, 겹침 없음, 아는 이름만. -> 고정 순서로 맞춘 배열 | null
+// @MX:ANCHOR [brief-calendar-env] 아침 요약 실행기에 넘기는 「참고 일정」 env 값. 날짜·시각·제목(60자)만, 20개까지. 디스크에 쓰지 않는다
+// @MX:SPEC docs/specs/brief.md
+// 정의에 calendar 가 있고 설정이 켜져 있고 읽기가 되었을 때만 값이 있다(아니면 null: env 를 넘기지 않는다). events 는 칸으로 이미 거른 것
+function briefCalendarEnv(events, { inputs, on, now } = {}) {
+  if (!on || !Array.isArray(inputs) || !inputs.includes('calendar') || !Array.isArray(events)) return null;
+  const base = now instanceof Date ? now : new Date();
+  const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const dates = { today: ymd(base), tomorrow: ymd(new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1)) };
+  const out = [];
+  for (const e of events) {
+    if (out.length >= BRIEF_CAL_MAX) break;
+    if (!isObj(e) || !dates[e.day]) continue;
+    const s = cleanDisplay(e.title, BRIEF_CAL_TITLE);
+    if (!s) continue;
+    const t = e.allDay ? '' : (typeof e.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(e.time) ? e.time : null);
+    if (t === null) continue;
+    out.push({ d: dates[e.day], t, s });
+  }
+  return out.length ? JSON.stringify(out) : null;
+}
+// 읽을 범위 검사: 1~7개, 겹침 없음, 아는 이름만. -> 고정 순서로 맞춘 배열 | null
 function briefInputs(v) {
   if (!Array.isArray(v) || v.length < 1 || v.length > BRIEF_INPUTS.length || new Set(v).size !== v.length || !v.every((x) => BRIEF_INPUTS.includes(x))) return null;
   return BRIEF_INPUTS.filter((x) => v.includes(x));
@@ -640,7 +662,7 @@ function schedReportQueue(q, item) { return [...(Array.isArray(q) ? q : []), ite
 const api = {
   SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue, schedReportChat,
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
-  SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems, briefKeyOf, briefDismissedKeys, briefDismissAdd, briefActCheck, briefStartText, BRIEF_SRC_WORDS,
+  SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefCalendarEnv, briefLatestItems, briefKeyOf, briefDismissedKeys, briefDismissAdd, briefActCheck, briefStartText, BRIEF_SRC_WORDS,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
   SCHED_STORE_MAX_BYTES, SCHED_MARKS, schedDays, schedDayList, schedUrl, schedNormalize, schedCanon, schedHash, schedParseStore, schedEntries, schedDueBetween, schedNextDue, schedPlanTick,
   schedQueueNew, schedEnqueue, schedAdvance, schedDropWait, schedRunStamp, schedParseRun, schedNameCmp, schedReadRuns, schedWriteRun, schedRecord, schedExitStatus, schedMergeRuns,

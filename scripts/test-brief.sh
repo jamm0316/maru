@@ -306,6 +306,34 @@ if node:
 else:
     print('  skip node 없음')
 
+print('== 참고 일정(env MARU_BRIEF_CALENDAR)')
+cal_rows = [{'d': today.isoformat(), 't': '10:30', 's': '일정-팀 회의 https://zoom.example/j/1'}, {'d': today.isoformat(), 't': '', 's': '일정-종일 행사'}]
+cal_env = {'MARU_BRIEF_CALENDAR': json.dumps(cal_rows, ensure_ascii=False)}
+d, mem = new_data(inputs=['inbox', 'calendar'])
+rc, p = run(d, mem, mode='hold', extra=cal_env)
+pr = (fake_seen() or {}).get('prompt', '')
+_, _, rest = pr.partition('## 참고 일정')
+tail, _, cands = rest.partition('## 항목 목록')
+check('일정이 프롬프트의 「참고 일정」 칸에 들어간다', rc == 0 and '일정-팀 회의' in tail and '일정-종일 행사' in tail and '10:30' in tail, pr[-500:])
+check('일정은 번호 붙은 후보가 아니다', '일정-' not in cands and '"n": 2' not in cands and '"n": 1' in cands and 'zoom.example' not in pr, cands[-300:])
+check('일정 글도 주소를 지운다', 'https://' not in tail)
+check('결과·told 파일에 일정 글이 없다', all('일정-' not in open(f, encoding='utf-8').read() for f in glob.glob(os.path.join(d, 'schedule-runs', 'morning', '*'))))
+d, mem = new_data(inputs=['inbox', 'calendar'])
+for bad in ('not json', '{"d":"x"}', json.dumps([{'d': '2026', 't': '1', 's': 'x'}, 5, {'d': today.isoformat(), 't': '10:30'}])):
+    rc, p = run(d, mem, mode='hold', extra={'MARU_BRIEF_CALENDAR': bad})
+    pr = (fake_seen() or {}).get('prompt', '')
+    check('형식 오류 env 는 조용히 0개: ' + bad[:12], rc == 0 and '참고 일정' not in pr and '수신-커피' in pr, p.stderr)
+many = json.dumps([{'d': today.isoformat(), 't': '09:00', 's': '일정-%02d ' % i + '가' * 80} for i in range(30)], ensure_ascii=False)
+rc, p = run(d, mem, mode='hold', extra={'MARU_BRIEF_CALENDAR': many})
+pr = (fake_seen() or {}).get('prompt', '')
+check('일정은 20개까지, 제목은 60자까지', pr.count('일정-') == 20 and '가' * 61 not in pr and '일정-19' in pr and '일정-20' not in pr)
+d, mem = new_data(inputs=['inbox'])
+rc, p = run(d, mem, mode='hold', extra=cal_env)
+check('정의에 calendar 가 없으면 env 가 있어도 쓰지 않는다', rc == 0 and '참고 일정' not in (fake_seen() or {}).get('prompt', ''))
+d, mem = new_data(inputs=['calendar'])
+rc, p = run(d, mem, extra=cal_env)
+check('일정만 있으면 모델을 부르지 않고 ok', rc == 0 and fake_seen() is None and results(d)[-1]['status'] == 'ok' and results(d)[-1]['items'] == [])
+
 shutil.rmtree(tmp, ignore_errors=True)
 print('\ntest-brief: %s (%d 항목)' % ('OK' if not fails else 'FAIL %d' % fails, n))
 sys.exit(1 if fails else 0)
