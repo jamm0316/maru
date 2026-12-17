@@ -11,7 +11,7 @@ const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
   markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, addWorkspace, initWorkspaces, claudeFound, derivedState,
-  trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, ensureLead, closeLoginWs, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
+  trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, ensureLead, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
   createWindow, dropPromptFile
 });
 const ST = require('./state');
@@ -79,7 +79,7 @@ function spawnPty(w, cols, rows) {
   if (w.unavailable) { if (dirOk(w.cwd)) { w.unavailable = false; wsChanged(false); } else { dropPromptFile(w); return false; } } // 디스크가 다시 연결됐으면 시작 가능
   if (!dirOk(w.cwd)) { dropPromptFile(w); w.unavailable = true; wsChanged(false); return false; }
   const shellBin = process.env.SHELL || '/bin/zsh';
-  const sp = SPACES.envForSpace(w.space, { loginOnly: !!w.loginFor && w.space === 'company/' + w.loginFor }); // 칸(로그인 전용 작업 공간만 pending 회사도 허용): 회사 칸인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않는다(개인 계정으로 대신 띄우지 않는다)
+  const sp = SPACES.envForSpace(w.space); // 칸: 회사 칸인데 회사를 못 찾거나 active 가 아니면 세션을 띄우지 않는다(개인 계정으로 대신 띄우지 않는다)
   if (sp.ok && w.space && w.space !== 'me') SPACES.syncCompanySettings(SPACES.readSpaces()); // 회사 pty 를 띄우기 직전에 그 회사 settings 가 지금 목록 기준인지 맞춘다
   if (!sp.ok) {
     dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now();
@@ -253,7 +253,7 @@ function saveWsNow(opts) {
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo || !!w.loginFor, parentId: w.parentId, space: w.space, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog })), S.activeId, on);
+  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, space: w.space, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog })), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
@@ -410,7 +410,7 @@ const wsView = () => {
     const own = reportSum.get(w.id) || null;
     const reportAt = reportedAtOf(w);
     const ux = w.ask && w.id !== S.activeId ? 'waiting' : derivedState(w, state); // 다른 작업 공간에서 질문 카드가 기다리고 있다: 목록에 확인 필요로 보인다(열면 카드가 뜬다)
-    const v = { id: w.id, title: w.title, space: w.space || 'me', loginFor: w.loginFor || null, breed: w.breed || null, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, prevClear: !!w.prevSid && !!w.prevClearSid && w.id === S.activeId, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
+    const v = { id: w.id, title: w.title, space: w.space || 'me', breed: w.breed || null, path: L.shortenPath(w.cwd, os.homedir()), state, ux, bp: w.bracketed, bg: L.bgCount(rec, state, now, SUBS_TTL_MS), note: L.noteVisible({ kind: w.noteKind, shownAt: w.noteShownAt, now }) ? w.noteKind : null, prev: !!w.prevSid, prevClear: !!w.prevSid && !!w.prevClearSid && w.id === S.activeId, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: claudeFound() }),
       sess: w.id === S.activeId && w.term ? ST.sessView(w, now) : null, // 살아 있는 세션 시작 표지의 { source, at }(활성 작업 공간만; 아니면 null)
       sub: !w.fx && L.maruEligible(w), // 사용자가 이 작업 공간 아래에 하위 세션을 직접 열 수 있다(마루가 요청한 하위 세션의 부모와 같은 자격)
       parentId: o.depth === 1 ? w.parentId : null, depth: o.depth, project: w.project || null, team: L.teamChip(w.squad, FAKE_SQ_UI ? fakeSquads() : S.squads), loc: L.currentLocation({ recCwd: rec && rec.cwd, cwd: w.cwd, cwdReal: w.cwdReal }),
@@ -533,7 +533,7 @@ function ensureLead(space) {
   if (!L.validSpace(space) || space === 'me') return { ok: false };
   const spx = SPACES.readSpaces(); // 없는 회사·active 가 아닌 회사에는 총괄 작업 공간을 만들지 않는다
   if (!spx || !spx.companies.some((c) => 'company/' + c.slug === space && c.state === 'active')) return { ok: false };
-  const have = [...wss.values()].find((w) => w.space === space && !w.parentId && w.isRoot && !w.loginFor);
+  const have = [...wss.values()].find((w) => w.space === space && !w.parentId && w.isRoot);
   if (have) return { ok: true, id: have.id, created: false };
   if (wss.size >= L.WS_MAX || !ROOT) return { ok: false };
   const w = addWorkspace(ROOT, tr('app.title'), null, false, { space });
@@ -541,17 +541,6 @@ function ensureLead(space) {
   wsChanged(true);
   return { ok: true, id: w.id, created: true };
 }
-// 로그인 전용 작업 공간을 조용히 닫는다(확인 창 없음, 대화 기록도 남기지 않는다)
-function closeLoginWs(slug) {
-  const w = [...wss.values()].find((x) => x.loginFor === slug);
-  if (!w) return { ok: true };
-  killPty(w); ST.removeStateFile(w); dropPromptFile(w);
-  wss.delete(w.id); reportSum.delete(w.id);
-  if (S.activeId === w.id) { const rest = wsOrder(); S.activeId = rest.length ? rest[0].id : null; }
-  wsChanged(true);
-  return { ok: true };
-}
-
 // ---- 종료 ----
 async function confirmQuit() {
   if (S.quitAsking) return;
@@ -720,6 +709,8 @@ function buildMenu() {
       { type: 'separator' },
       { label: tr('menu.nextWs'), accelerator: 'CmdOrCtrl+Shift+]', click: () => activateOffset(1) },
       { label: tr('menu.prevWs'), accelerator: 'CmdOrCtrl+Shift+[', click: () => activateOffset(-1) },
+      { label: tr('menu.spaceNext'), accelerator: 'CmdOrCtrl+Alt+Right', click: () => { showWindow(); sendToRenderer('ui:space-step', 1); } }, // 개인·회사 칸 옮기기(spaces)
+      { label: tr('menu.spacePrev'), accelerator: 'CmdOrCtrl+Alt+Left', click: () => { showWindow(); sendToRenderer('ui:space-step', -1); } },
       { label: tr('menu.rail'), accelerator: 'CmdOrCtrl+\\', click: () => { sendToRenderer('ui:rail-toggle'); } }, // 작업 공간 띠 펼치기/접기(렌더러가 단추와 같은 처리)
       { type: 'separator' },
       ...goto,

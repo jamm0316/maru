@@ -14,6 +14,15 @@
 - `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다. 화면 코드는 `renderer-core.js`, `renderer-startdog.js`, `renderer-read.js`, `renderer-fill.js`, `renderer-kids.js`, `renderer-widgets.js`, `renderer-side.js`, `renderer-done.js`, `renderer-newws.js`, `renderer-tips.js`, `renderer-rail.js`, `renderer-spaces.js`, `renderer-onboard.js`, `renderer.js` 열네 파일이다. `index.html` 의 script 태그가 이 순서로 싣는다.
 - `i18n.js`: 화면 문구. 한국어와 영어를 같이 넣는다.
 
+## 제품 전제: 터미널을 쓰지 않는다
+사용자 결정(2026-12-04, 12-17 다시 확인). 기획·디자인·개발·검토 모두 이 전제를 먼저 본다.
+- 사용자가 터미널을 보거나 열거나 명령을 쳐야만 끝나는 흐름을 만들지 않는다. 로그인·설치·설정·질문 답하기 모두 앱 화면에서 끝난다.
+- 앱이 뒤에서 명령을 돌린다(자식 프로세스·숨긴 pty). 입력이 필요하면 앱 화면(카드·입력칸·버튼)이나 브라우저에서 받는다.
+- 화면 문구에 「터미널에서 하세요」, 「아래 터미널에서」, `/login` 같은 명령 안내를 쓰지 않는다. 답을 「터미널에서 확인하세요」로 자르지 않는다.
+- 「터미널 열기」는 고급 사용자를 위한 선택지로만 남긴다. 기본 흐름이 그것에 기대면 안 된다.
+- Claude Code 가 대화형으로만 하는 일(예: `/login`)이 있으면 먼저 비대화형 명령(예: `claude auth login`, `claude auth status`)을 찾는다. 없으면 앱이 숨긴 pty 로 대신 입력하고 화면에서 입력을 받는다.
+- 어긴 예: 1.9.1 회사 계정 로그인이 「아래 터미널에서 /login」을 시켜 막혔다.
+
 ## 규칙
 - 판정은 `lib/` 에 두고 `tests/` 의 주제에 맞는 파일에 시험을 쓴다.
 - 색은 `renderer/style.css` 의 `:root` 변수만 쓴다.
