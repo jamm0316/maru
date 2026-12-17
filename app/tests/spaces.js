@@ -1,6 +1,6 @@
 'use strict';
 // 칸(개인 me / 회사 company/<slug>) 순수 함수: slug, 경로, 세션 환경, settings 합치기, spaces.json 정규화, 하위 세션 칸 상속
-const { assert, L, t, fs, path, srcText } = require('./helpers');
+const { assert, L, t, fs, path, srcText, APP_DIR } = require('./helpers');
 
 const HOME = '/Users/kim';
 const MARU = '/Users/kim/maru';
@@ -92,6 +92,42 @@ t('회사 settings.json 합치기', () => {
   const again = L.companySettingsMerge({ ...args, existing: m });
   assert.deepStrictEqual(again, m);
   assert.strictEqual(L.companySettingsMerge({ ...args, existing: null }).sandbox.enabled, true);
+});
+t('회사 settings.json 에 마루 훅이 들어가고 사용자 훅은 남는다(멱등)', () => {
+  const SPECS = JSON.parse(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'maru-hooks.json'), 'utf8')).hooks; // install.sh 와 같은 단일 원본
+  const args = { claudeDir: ROOT + '/acme/claude', dataDir: ROOT + '/acme/data', personalClaude: HOME + '/.claude', personalData: MARU + '/data', others: [], maruHome: MARU, hookSpecs: SPECS };
+  const want = L.maruHooks(MARU, SPECS);
+  assert.strictEqual(L.maruHooks(MARU), null); assert.strictEqual(L.maruHooks(MARU, [{ event: 'Stop', script: '../x.sh' }]), null);
+  // 원본 = install.sh 가 읽는 목록(hook-list)과 maruHooks 결과가 같은 7개
+  const cp = require('child_process').spawnSync('python3', ['-I', path.join(APP_DIR, '..', 'scripts', 'maru_config.py'), 'hook-list', '--file', path.join(APP_DIR, '..', 'scripts', 'maru-hooks.json')], { encoding: 'utf8' });
+  if (cp.status === 0) {
+    const rows = cp.stdout.trim().split('\n').map((l) => l.split(':'));
+    const flat = []; for (const ev of Object.keys(want)) for (const g of want[ev]) flat.push(ev + ':' + g.hooks[0].command.replace(/^bash "[^"]*\/scripts\//, '').replace(/"$/, '') + ':' + (g.matcher || ''));
+    assert.deepStrictEqual(flat.sort(), rows.map((r) => r[0] + ':' + r[1] + ':' + (r[2] || '')).sort());
+    assert.strictEqual(rows.length, 7);
+    for (const [ev, sc] of Object.entries(L.HOOK_SCRIPTS)) assert.ok(rows.some((r) => r[0] === ev && r[1] === sc), '설정 점검용 HOOK_SCRIPTS 도 원본 안: ' + ev);
+  }
+  assert.ok(/hook-list --file "\$HOOKS_JSON"/.test(fs.readFileSync(path.join(APP_DIR, '..', 'install.sh'), 'utf8')));
+  assert.deepStrictEqual(Object.keys(want).sort(), ['PreCompact', 'PreToolUse', 'SessionEnd', 'SessionStart', 'Stop', 'UserPromptSubmit']);
+  assert.strictEqual(want.SessionEnd[0].hooks[0].command, 'bash "' + MARU + '/scripts/reflect.sh"');
+  assert.deepStrictEqual(want.SessionStart.map((g) => g.matcher), ['startup|clear|compact', 'resume']);
+  assert.deepStrictEqual(want.PreToolUse.map((g) => g.matcher), ['Bash']);
+  assert.strictEqual(L.maruHooks('relative'), null); assert.strictEqual(L.maruHooks(MARU + '/a"b'), null);
+  const user = { hooks: [{ type: 'command', command: 'echo mine' }] };
+  const stale = { matcher: 'x', hooks: [{ type: 'command', command: 'bash "' + MARU + '/scripts/journal-tick.sh"' }, { type: 'command', command: 'echo keep' }] };
+  const other = { hooks: [{ type: 'command', command: 'bash "/other/project/scripts/journal-tick.sh"' }] }; // 다른 프로젝트의 같은 이름 스크립트는 사용자 훅이라 보존
+  const m = L.companySettingsMerge({ ...args, existing: { model: 'opus', hooks: { Stop: [user, stale, other], Notification: [user] } } });
+  assert.ok(m.hooks.Stop.some((g) => JSON.stringify(g) === JSON.stringify(other)), '다른 경로의 같은 이름 훅 보존');
+  assert.deepStrictEqual(m.hooks.Notification, [user]);
+  assert.deepStrictEqual(m.hooks.Stop[0], user);
+  assert.deepStrictEqual(m.hooks.Stop[1], { matcher: 'x', hooks: [{ type: 'command', command: 'echo keep' }] });
+  assert.strictEqual(m.hooks.Stop.filter((g) => g.hooks.some((h) => h.command.includes(MARU + '/scripts/journal-tick.sh'))).length, 1);
+  for (const ev of Object.keys(want)) for (const g of want[ev]) assert.ok(m.hooks[ev].some((x) => JSON.stringify(x) === JSON.stringify(g)), ev);
+  assert.strictEqual(m.model, 'opus');
+  assert.deepStrictEqual(L.companySettingsMerge({ ...args, existing: m }), m);
+  assert.strictEqual(m.hooks.SessionEnd.length, 1);
+  assert.strictEqual(L.hookStatus(m, [MARU]).SessionEnd, true);
+  assert.deepStrictEqual(L.companySettingsMerge({ ...args, maruHome: undefined, existing: { hooks: { Stop: [user] } } }).hooks, { Stop: [user] });
 });
 t('작업 공간 space: 저장·불러오기·하위 세션 상속', () => {
   const ex = () => true;
@@ -412,6 +448,72 @@ t('「개인」 단추는 개인 칸으로 간다(로그인 키 ~me 와 섞이�
   const rs = srcText('renderer/renderer-spaces.js');
   assert.ok(rs.includes("me.addEventListener('click', () => spGo('me'));") && !/spGo\('~me'\)/.test(rs));
   assert.ok(!L.validSpace('~me'));
+});
+// ---- 칸을 따르는 영역(회사 칸에서 개인 자료를 보거나 개인 쪽에 쓰지 않는다): 소스 시험 ----
+t('칸 따르기: 위젯·결정 후보·스쿼드는 지금 칸의 data 와 환경으로 돈다', () => {
+  const w = srcText('main/widgets.js'); const c = srcText('main/candidates.js'); const i = srcText('main/inbox-setup.js');
+  assert.ok(/const dataDir = \(\) => ST\.dataRootOf\(require\('\.\/spaces'\)\.curSpace\(\)\)/.test(w) && w.includes('ST.spaceVarsOf()') && !w.includes("path.join(ROOT, 'data')"));
+  assert.ok(c.includes('ST.spaceVarsOf()') && c.includes("ST.dataRootOf(require('./spaces').curSpace())") && !c.includes("MARU_DATA: path.join(ROOT, 'data')"));
+  const a = i.indexOf('function squadsCli('); const b = i.indexOf('async function checkSquad(');
+  assert.ok(a > 0 && b > a);
+  const body = i.slice(a, b);
+  assert.ok(body.includes('ST.spaceVarsOf()') && body.includes('MARU_DATA: spData()') && body.includes('MARU_SKILLS_DIR: ST.userSkillsDir()') && !body.includes("path.join(ROOT, 'data')"));
+});
+t('칸 따르기: 스킬 제안·휴지·이전판·설치는 지금 칸, 설치 확인 창은 칸 경로를 쓴다', () => {
+  const i = srcText('main/inbox-setup.js'); const s = srcText('main/state.js');
+  assert.ok(/const proposalBase = .*spData\(\)/.test(i) && /const skillTrashDir = .*spData\(\)/.test(i) && /const skillHistDir = .*spData\(\)/.test(i));
+  assert.ok(i.includes("path.join(spData(), 'squads', slug)"));
+  assert.ok(!i.includes("'~/.claude/skills/' + slug })") && i.includes('dlg.skInstall.destCo') && i.includes('ST.userSkillsDir(spaceAtAsk)') && i.includes('curSp() !== spaceAtAsk'));
+  assert.ok(/function userSkillsDir\(space\)[^\n]*claudeDirFor/.test(s) && !/function userSkillsDir\([^\n]*homedir/.test(s));
+});
+t('칸 따르기: 입력창 명령 목록은 그 작업 공간 칸의 계정 폴더만 읽는다', () => {
+  const r = srcText('main/read-send.js');
+  const a = r.indexOf('function commandItemsReal('); const b = r.indexOf('function cmdItemsOf(');
+  const body = r.slice(a, b);
+  assert.ok(a > 0 && b > a && body.includes('claudeDirFor(space)') && !body.includes('os.homedir()') && !body.includes("path.join(home, '.claude')"));
+  assert.ok(r.includes('commandItemsReal(w.cwd, w.space)'));
+});
+t('칸 따르기: 연 적 있는 폴더 목록은 칸별(회사 칸은 그 회사 data), 읽기·빼기·비우기·신뢰 판정이 같은 칸을 쓴다', () => {
+  const k = srcText('main/children.js'); const i = srcText('main/inbox-setup.js'); const w = srcText('main/workspaces.js');
+  assert.ok(k.includes("path.join(app.getPath('userData'), `child-dirs-${space.slice(8)}.json`)") && k.includes('function dirsOf(space)') && k.includes('function setDirs(space, list)'));
+  assert.ok(k.includes('approved: dirsOf((wsOf(parentId) || {}).space)') && k.includes('approveDir(keyNow, stampNow, par && par.space)'));
+  assert.ok(i.includes('const dirsSpace') && i.includes('KIDS.dirsOf(sp)') && i.includes('KIDS.setDirs(sp, [])') && i.includes('KIDS.setDirs(w.space, list)'), '설정 구획이 정한 칸(없으면 지금 칸)을 쓴다');
+  assert.ok(/cur !== 'me' && space !== cur \? null/.test(i), '회사 칸에서는 그 회사 밖 칸을 거절한다(한 방향 공유)');
+  assert.ok(!/S\.approved\.list/.test(i) && w.includes('KIDS.dirsOf(w.space)'));
+});
+t('칸 따르기: 읽기 보내기 로그·피드백은 그 작업 공간 칸의 data 에 쓴다', () => {
+  const r = srcText('main/read-send.js');
+  assert.ok(r.includes("path.join(ST.dataRootOf(space), 'logs')") && r.includes("path.join(ST.dataRootOf(w.space), 'state')"));
+});
+t('칸 따르기: lead-guard 는 CLAUDE_CONFIG_DIR 를 마루 자기 폴더로 보고 MARU_DATA 의 profile.json 을 읽는다, 첫 만남은 계정 폴더 변수를 따른다', () => {
+  const g = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'lead-guard.sh'), 'utf8');
+  assert.ok(g.includes("os.environ.get('CLAUDE_CONFIG_DIR'") && g.includes("OWN.append(os.path.realpath(cc))") && g.includes("os.environ.get('MARU_DATA'") && !g.includes("os.path.join(root, 'data', 'profile.json')"));
+  const f = fs.readFileSync(path.join(__dirname, '..', '..', '.claude', 'skills', 'first-meeting', 'SKILL.md'), 'utf8');
+  assert.ok(f.includes('$CLAUDE_CONFIG_DIR/CLAUDE.md'));
+});
+
+t('회사 칸에도 마루 블록·스킬을 같은 원본으로 깐다(claude-assets.sh)', () => {
+  const root = path.join(__dirname, '..', '..');
+  const m = srcText('main/spaces.js');
+  assert.ok(/function syncCompanyAssets\(p\)/.test(m) && /claude-assets\.sh/.test(m));
+  assert.ok(/c\.state === 'active'\) syncCompanyAssets\(p\)/.test(m));
+  assert.ok(!/personalClaudeDir\(\)[^\n]*claude-assets/.test(m));
+  const i = fs.readFileSync(path.join(root, 'install.sh'), 'utf8');
+  assert.ok(i.includes('claude-assets.sh') && i.includes('maru_claude_block') && i.includes('maru_skill_copy'));
+  const u = fs.readFileSync(path.join(root, 'uninstall.sh'), 'utf8');
+  assert.ok(u.includes('maru-company') && u.includes('claude-md-remove --file "$cdir/CLAUDE.md"'));
+  assert.ok(u.includes('hook-remove --settings "$cdir/settings.json"') && u.includes('hook-list --file'), '회사 settings.json 의 마루 훅도 제거');
+});
+t('회사 칸 점검 지적: 인증 변수 정리·승인 목록 위치·로고 도메인·초기화 수·훅 결과', () => {
+  const sys = srcText('main/system.js'); const sp = srcText('main/spaces.js');
+  const list = (s) => (s.match(/PERSONAL_AUTH_ENV = (\[[^\]]*\])/) || [])[1];
+  assert.ok(list(sys) && list(sys) === list(sp), '개인 인증 변수 목록이 system.js 와 spaces.js 에서 같다');
+  const a = sys.indexOf('function childEnv('); const body = sys.slice(a, a + 1600);
+  assert.ok(body.includes("startsWith('company/')") && body.includes('PERSONAL_AUTH_ENV'), 'childEnv 가 회사 칸이면 개인 인증 변수를 뺀다');
+  assert.ok(!srcText('main/children.js').includes("ST.dataRootOf(space), 'state', 'child-dirs.json'"), '승인 목록은 회사 data 에 두지 않는다');
+  assert.ok(sys.includes('mcpKnownDomain') && srcText('main/mcp-connect.js').includes('SYS.mcpKnownDomain(space, d)'));
+  assert.ok(srcText('main/inbox-setup.js').includes('.filter((m) => !m.space).length'), '개인 초기화의 기억 수는 개인 것만');
+  assert.ok(srcText('main/inbox-setup.js').includes("reason: 'hooks-source'"));
 });
 t('사용자 칩 둘째 줄: 지금 칸 로그인 계정을 괄호로(긴 로컬 부분은 앞 8자…@도메인)', () => {
   assert.strictEqual(L.acctShort('kim@acme.example'), 'kim@acme.example');

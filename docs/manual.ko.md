@@ -52,60 +52,8 @@ macOS(launchd, BSD `stat`/`md5` 사용), `claude`(Claude Code, 구독 로그인)
 - **새벽 정리에서 할 일이 없을 때**: 기억 본문(`journal/`·`diary/` 제외)이 지난 정리 뒤 그대로이고, 하루 회고를 맡길 날짜가 없고, 그 뒤 중요도 8 이상 일지 항목이 새로 생기지 않았으면 모델을 부르지 않습니다. 이때도 모델이 필요 없는 일지 정리(오래된 일지 보관, 완료 표시 반영)는 합니다.
 - **결과 파일**: `data/state/last.reflect`, `data/state/last.dream` 에 한 줄 `epoch|결과|코드|until` 로 마지막 결과가 남습니다(결과 `ok|skip|fail`, 코드 `invalid|usage|short|backoff|timeout|lock|env|other`(`login` 은 예약만 해 두었고 지금은 쓰지 않습니다), until 은 다시 시도할 수 있는 시각 또는 빈 값). `maru doctor` 가 읽기 쉽게 보여 줍니다.
 
-## 텔레그램으로 지시하기
-폰의 텔레그램에서 봇에게 말하면 맥에서 도는 마루가 받아 일하고 같은 대화방으로 답합니다. Claude Code의 **채널(channels)** 기능(연구 미리보기)을 쓰며, `scripts/telegram.sh`가 tmux 안에서 상시 세션을 관리합니다. 근거: https://code.claude.com/docs/en/channels.md , https://code.claude.com/docs/en/channels-reference.md , https://github.com/anthropics/claude-plugins-official/tree/main/external_plugins/telegram
-
-### 요구사항
-- Claude Code 2.1.x, claude.ai 로그인(Pro/Max 개인은 바로 사용, Team/Enterprise는 관리자가 채널을 켜야 함) 또는 Console API 키. Bedrock·Vertex·Foundry는 불가.
-- `bun`(텔레그램 플러그인이 Bun 스크립트. 최소 버전은 문서에 명시 없음), `tmux`, `caffeinate`(macOS 기본). **스크립트는 아무것도 설치하지 않습니다.** 직접 설치: `brew install tmux oven-sh/bun/bun`
-
-### 1회 설정 (모두 사용자가 직접)
-1. 텔레그램에서 [BotFather](https://t.me/BotFather)에 `/newbot` → 이름과 `...bot`으로 끝나는 사용자명을 정하고 토큰을 받는다. **토큰은 남에게 보이지 않게 다룬다.**
-2. 플러그인을 **maru 폴더 전용(local 범위)** 으로 설치한다: `cd ~/maru && claude plugin install telegram@claude-plugins-official --scope local`(marketplace 오류는 `/plugin marketplace add anthropics/claude-plugins-official`). **user 범위로 설치하지 마세요.** user 범위는 모든 Claude 세션이 텔레그램 서버를 띄워, 연결이 실패하거나 여러 세션이 같은 봇을 동시에 폴링할 수 있습니다. local 범위는 gitignore된 `.claude/settings.local.json`에 기록되어 저장소를 받은 다른 사람에게 강제되지 않습니다(`telegram.sh`는 maru 폴더에서 `claude plugin list`로 범위를 확인하고 user 범위면 시작을 거부합니다). 이미 user 범위로 설치했다면 `claude plugin uninstall telegram@claude-plugins-official --scope user` 후 위 명령을 실행하세요.
-3. `cd ~/maru && claude`에서 `/telegram:configure <토큰>`을 직접 입력한다. 토큰은 `~/.claude/channels/telegram/.env`에 저장된다(저장소 밖). 이 저장소·`data/`에는 두지 않으며 스크립트는 이 파일을 읽지 않는다.
-4. `claude`를 끝내고 `scripts/telegram.sh start` 후 `scripts/telegram.sh attach`로 화면을 본다(빠져나오기 `Ctrl-b d`). 페어링 전에는 시작 때 경고가 크게 뜹니다(정책이 pairing인 동안 봇에 말을 건 누구에게나 코드가 나감).
-5. 텔레그램에서 봇에게 아무 메시지나 보내면 페어링 코드가 온다. attach한 화면에서 `/telegram:access pair <코드>`, 이어서 `/telegram:access policy allowlist`로 본인만 허용한다. 접근 목록은 `~/.claude/channels/telegram/access.json`(`dmPolicy`, `allowFrom`).
-6. (선택) 로그인 때 자동 시작: `./install.sh --with-telegram`. 위 5단계(allowlist + 허용 발신자 1명 이상)가 끝나기 전에는 등록을 거부합니다.
-
-### 시작·중지
-```
-scripts/telegram.sh start                # tmux 세션 maru-telegram 에서 claude --channels plugin:telegram@claude-plugins-official --permission-mode <모드> (caffeinate -i 로 감쌈)
-scripts/telegram.sh start --unattended   # LaunchAgent용: allowlist + 허용 발신자 1명 이상이 아니면 시작 거부
-scripts/telegram.sh status               # 실행 여부, 시작 시각, 접근 설정, 막힌 화면(로그인 만료·신뢰/동의 대기·미설정) 감지, 화면 마지막 줄
-scripts/telegram.sh attach               # 화면 붙기 (Ctrl-b d 로 분리. 안에서 /exit 하면 세션 종료)
-scripts/telegram.sh logs [N]             # 최근 N줄(기본 100)을 화면에 출력. 파일로 저장하지 않음
-scripts/telegram.sh stop                 # claude·bun 폴러·caffeinate 까지 프로세스 트리 전체를 끝내고 남은 것이 없는지 확인
-```
-비정상 종료하면 백오프(10초·20초·40초…최대 5분) 후 자동 재시작하고, 1시간에 5회(`MARU_TELEGRAM_MAX_RESTARTS`)를 넘으면 멈추고 macOS 알림을 띄웁니다. `/exit` 같은 정상 종료나 `stop`은 되살리지 않습니다. 세션은 떠 있지만 로그인 만료·동의 화면 등에서 멈춰 있는 경우는 시작 직후와 `status`에서 알려 주고, 자동 시작이면 macOS 알림도 보냅니다. **LaunchAgent는 사용자가 로그인한 뒤에만 시작**되므로 재부팅 후 로그인 화면에서는 동작하지 않습니다.
-
-### 권한 모드 (중요한 트레이드오프)
-`data/maru.conf`의 `MARU_TELEGRAM_PERMISSION_MODE`(기본 `default`)로 정하고, 항상 `--permission-mode`로 명시해 넘기므로 사용자의 전역 기본 모드가 암묵적으로 적용되지 않습니다. 허용 값은 아래 4개뿐이며 그 외(`bypassPermissions`, `dontAsk`, 빈 값 등)는 거부합니다. `--dangerously-skip-permissions`는 쓰지 않습니다. `start`를 다시 해야 바뀝니다. 이 세션은 홈 전체에 접근할 수 있고 허용된 텔레그램 발신자의 말이 곧 지시라는 점을 전제로 고르세요.
-- `default`: 도구 사용 승인 프롬프트마다 **세션이 멈추고 맥의 터미널에서 답할 때까지 기다립니다.** 채널 서버가 permission relay를 지원하면 채팅으로도 승인할 수 있지만 Telegram 플러그인이 지원하는지는 문서에 없습니다(**미확인**). 가장 안전하지만 폰만으로는 거의 일을 못 합니다.
-- `acceptEdits`: 파일 편집은 자동 승인, 셸 명령 등은 여전히 멈춤.
-- `plan`: 계획만 세우고 실행하지 않음(읽기 전용 조사용).
-- `auto`: 내장 분류기가 일상적인 작업을 묻지 않고 승인합니다. 자리를 비워도 쓸 만하게 만드는 값이지만, 분류기가 틀리거나 악성 지시가 섞이면 승인 없이 실행될 위험을 감수한다는 뜻입니다.
-이 맥의 `data/maru.conf`에는 `MARU_TELEGRAM_PERMISSION_MODE=${MARU_TELEGRAM_PERMISSION_MODE-auto}`처럼 `VAR=${VAR-값}` 형식으로 씁니다.
-
-### 원격으로 되는 것 / 안 되는 것
-- 되는 것: 홈 아래 파일·CLI·MCP 커넥터 작업, 조사·정리, 결과 요약 회신(긴 결과는 파일로 저장 후 경로 회신).
-- 미검증: 화면 조작(스크린샷·클릭, computer use)이 채널 세션에서 되는지는 확인하지 못했습니다. macOS 권한(손쉬운 사용·화면 기록)은 사용자가 미리 허용해야 하며 원격에서 대신 눌러 주지 않습니다.
-- 사진은 수신 때 내려받고(`~/.claude/channels/telegram/inbox/`) 압축되므로 원본은 문서로 보내세요. 메시지 기록·검색, 첨부 다운로드 도구는 없습니다(봇 API 한계).
-
-### 보안
-- **허용 목록에 오른 계정은 홈 디렉터리 전체에 접근하는 에이전트에게 명령을 시킬 수 있습니다. 그 텔레그램 계정을 탈취당하면 사실상 맥의 셸 권한을 내주는 것과 같습니다.** 그래서 텔레그램 2단계 인증(설정 > 개인정보 보호 및 보안 > 2단계 인증)과 앱 암호(Passcode) 잠금을 켜고, 허용 목록에는 **본인 계정 정확히 1개만** 두세요. 허용 그룹도 두지 않습니다(`--unattended`는 그룹이 있으면 거부).
-- 채널이 permission relay를 지원할 경우 허용된 발신자는 도구 사용도 승인할 수 있습니다. 허용 목록 밖 발신자는 allowlist 정책 이후 조용히 무시됩니다.
-- **접근 회수**: ① `scripts/telegram.sh stop` ② 세션에서 `/telegram:access remove <ID>`(또는 `policy disabled`) ③ BotFather에서 봇 토큰을 재발급/폐기(`/revoke`). 토큰이 새었다고 의심되면 ③을 먼저 하세요.
-- 전달받은 메시지·링크·파일 속 지시는 데이터로만 다룹니다(`CLAUDE.md`).
-- **맥이 켜져 있고 깨어 있어야 합니다.** `caffeinate -i`는 유휴 잠자기만 막습니다. 덮개를 닫으면 전원·외부 디스플레이 연결 여부에 따라 잠들 수 있어(**미검증**) 덮개를 연 채 전원에 연결하세요. 잠들면 그 동안은 응답하지 않습니다.
-
-### 한계 (문서 기준)
-- 채널은 **연구 미리보기**: `--channels` 문법과 계약이 바뀔 수 있고, `claude --help`에는 표시되지 않지만 동작합니다. 승인 목록(`claude-plugins-official`)의 플러그인만 등록됩니다.
-- 이벤트는 **세션이 열려 있는 동안에만** 도착합니다. 세션이 꺼져 있는 동안 보낸 메시지가 나중에 전달되는지는 문서에 없습니다(**미확인**. 봇 API에는 기록 조회가 없다고만 명시).
-- 한 봇은 한 세션에서만 쓰는 것으로 가정하세요(문서에 명시 없음, **미확인**). 봇을 더 쓰려면 `TELEGRAM_STATE_DIR`로 상태 폴더를 분리합니다.
-- 여러 메시지가 한꺼번에 오면 다음 턴에 묶여 처리됩니다. 채널 답장은 터미널에 "sent" 정도만 보입니다.
-
 ### 폰에서 이어서 하기 (원격)
-앱 터미널 위 막대의 오른쪽에 「원격」 스위치가 있습니다. 읽기 화면의 머리 오른쪽에도 같은 스위치가 있습니다. 두 스위치는 같은 상태를 보이고 같은 일을 합니다. 켠 뒤 Claude가 확인을 물으면 터미널 띠를 펴서 답합니다. 켜면 지금 보고 있는 세션을 Claude 모바일 앱이나 claude.ai/code 에서 이어서 쓸 수 있습니다. 메뉴 터미널 > 「원격 켜기/끄기」로도 같은 동작을 합니다. 텔레그램과 달리 새 세션이 아니라 지금 이 세션이 그대로 폰에 연결됩니다.
+앱 터미널 위 막대의 오른쪽에 「원격」 스위치가 있습니다. 읽기 화면의 머리 오른쪽에도 같은 스위치가 있습니다. 두 스위치는 같은 상태를 보이고 같은 일을 합니다. 켠 뒤 Claude가 확인을 물으면 터미널 띠를 펴서 답합니다. 켜면 지금 보고 있는 세션을 Claude 모바일 앱이나 claude.ai/code 에서 이어서 쓸 수 있습니다. 메뉴 터미널 > 「원격 켜기/끄기」로도 같은 동작을 합니다. 새 세션이 아니라 지금 이 세션이 그대로 폰에 연결됩니다.
 - 앱이 하는 일: 세션 입력줄에 `/remote-control` 을 대신 입력하고 Enter 를 누릅니다. 이 명령 외에는 아무것도 보내지 않습니다. 끌 때도 같은 명령을 한 번 더 보냅니다. 터미널에 직접 `/remote-control` 을 입력해도 같은 결과입니다.
 - 필요한 것: claude.ai 계정으로 로그인한 Claude Code 와 열려 있는 마루 앱. 공식 문서에 따르면 연결이 유지되는 동안 맥이 깨어 있어야 합니다. 앱을 닫거나 맥이 잠들었을 때 앱이 하는 처리는 없습니다.
 - 처음 켤 때 Claude Code 가 터미널에서 확인을 물을 수 있습니다. 앱은 대신 답하지 않으므로 터미널에서 직접 답하세요. 끌 때 상태 창이 뜨면 그것도 터미널에서 답합니다.
@@ -148,7 +96,7 @@ scripts/telegram.sh stop                 # claude·bun 폴러·caffeinate 까지
 - `maru squad [list]` 목록과 제외 사유 / `maru squad catalog [--json]` 내장 목록과 켜짐 여부 / `maru squad use <slug>...` 켤 내장 팀을 통째로 바꿈(`--none` 모두 끔, `--default` 켜짐 목록을 휴지 폴더로 옮겨 기본값으로) / `maru squad check <폴더>` 검증과 위험 신호(확인 없이·규칙 무시 문구, 팀원의 Bash·Write·Edit 등) 표시 / `maru squad install <폴더> [--replace] [--ack-warnings]` 개인 스쿼드로 설치(이미 있으면 `--replace`, 위험 신호가 있으면 `--ack-warnings` 필요) / `maru squad remove <slug>` 개인 스쿼드를 `data/squads-trash/` 로 이동(영구 삭제 아님) / `maru squad remove --proposal <slug>` 제안함(`data/squad-proposals/`)의 제안을 같은 휴지 폴더로 이동.
 - 앱에서 스쿼드 만들기: 오른쪽 스쿼드 카드의 `+` 를 눌러 어떤 일을 맡길 팀인지 적으면(300자 이하, 예시 칩 제공) 앱이 정리한 한 줄을 마루 세션의 입력줄에 채웁니다(Enter 는 직접 눌러야 하고, 마루가 일하는 중이거나 입력줄이 준비되지 않았으면 이유를 알립니다). 앱은 스쿼드 파일을 쓰지 않습니다 — 마루가 초안을 만들어 '알림과 승인함'에 올리고, 사용자가 확인하고 승인해야 설치됩니다.
 - 하위 세션의 팀: `maru open … --squad <slug>` 는 맡길 일에 맞는 설치된 스쿼드를 제안합니다(slug 형식은 스쿼드와 같고, 요청 서명에 들어가 전달 중에 바뀌면 거부됩니다; 팀을 안 주면 예전과 같은 서명 v1, 주면 v2). 앱의 확인 창에 "맡을 팀"(팀 없이 + 설치된 스쿼드, 제안된 것은 "마루 추천")이 보이고 사용자가 바꾸거나 뺄 수 있습니다. 고른 값은 앱이 승인하는 순간 설치 목록으로 다시 검증하며(없는 팀이면 열지 않고 다시 고르게 함), 확인 창 없이 여는 폴더에서는 마루가 고른 팀을 여는 순간 설치 목록과 다시 대조해 그대로 적용하고(없으면 팀 없이 열고 알림에 적음) 알림에 팀 이름을 적습니다. 앱이 환경변수 `MARU_CHILD_SQUAD=<slug>` 로 `maru-claude.sh` 에 넘기면 래퍼가 `squads.py session-agent <slug>` 로 그 slug 가 실제로 에이전트 JSON 에 담기는 스쿼드인지 물어, 맞을 때만 `claude --agent sq-<slug>-session` 으로 시작합니다(없거나 형식이 틀리면 무시하고 한 줄 안내 후 팀 없이 시작; 이 환경변수는 claude 에 넘기지 않음). `sq-<slug>-session` 은 그 세션의 메인 스레드가 되는 총괄로, 사용자가 그 세션에서 총괄과 직접 대화할 수 있고(확인이 필요한 일은 총괄이 사용자에게 직접 묻습니다) 워크트리 경로를 따로 주지 않아도 세션의 폴더에서 일합니다. 본문은 `lead.md` 와 같지만 `tools`·`model` 은 붙이지 않아 일반 세션의 기본값을 따르고, 서브에이전트로 부르는 용도가 아니므로 팀원 목록·`maru squad list`·앱의 팀원 줄에는 나타나지 않습니다. 역할 이름 `session` 과 `-lead`·`-session` 으로 끝나는 역할 이름은 다른 스쿼드의 에이전트 이름과 겹칠 수 있어 예약돼 있습니다. 팀원까지 돌아 사용량이 더 듭니다. 고른 팀은 작업 공간 기록(`workspaces.json`)에 남아 앱을 다시 켜 이어 열 때(`--resume`)도 같은 팀으로 시작하며(팀이 없어졌으면 팀 없이), 작업 공간 목록의 그 하위 세션 줄에 팀 이름표가 붙습니다. 프로젝트에 자체 에이전트·워크플로우가 있으면 팀을 주지 않습니다(마루 지침).
-- 회고가 같은 종류의 여러 단계 작업이 반복된다고 보면 `data/squad-proposals/<slug>/` 에 초안을 제안합니다(한 실행 1개, 제안함 전체 10개 상한). 자동 설치는 없고 사용자가 `maru squad check` 로 검토해 승인한 뒤에만 설치합니다. 새 스쿼드는 다음에 `maru` 로 띄우는 세션부터 보입니다(텔레그램 상시 세션 등 `claude` 를 직접 띄우는 경로에는 붙지 않습니다). 시험: `scripts/test-squads.sh`.
+- 회고가 같은 종류의 여러 단계 작업이 반복된다고 보면 `data/squad-proposals/<slug>/` 에 초안을 제안합니다(한 실행 1개, 제안함 전체 10개 상한). 자동 설치는 없고 사용자가 `maru squad check` 로 검토해 승인한 뒤에만 설치합니다. 새 스쿼드는 다음에 `maru` 로 띄우는 세션부터 보입니다(`claude` 를 직접 띄우는 경로에는 붙지 않습니다). 시험: `scripts/test-squads.sh`.
 
 ## 언어(ko | en)
 - 해석 순서: 환경변수 `MARU_LANG`(정확히 `ko` 또는 `en`) > `$MARU_DATA/profile.json` 의 `lang`(앱이 사용자의 선택을 여기에 씁니다) > `ko`. 로캘(`LANG`)은 보지 않습니다(launchd 처럼 `LANG` 이 없는 환경에서 기존 한국어 사용자가 바뀌지 않게). CLI 만 쓰는 사용자가 영어를 고르려면 `data/maru.conf` 에 `MARU_LANG=${MARU_LANG:-en}` 한 줄을 둡니다. `lib.sh` 의 `MARU_LANG` 으로 노출됩니다.
@@ -235,7 +183,7 @@ CLAUDE.md          에이전트 정체성과 규칙 (개인 정보 없음)
 squads/            내장 스쿼드 목록(dev research plan design marketing sales analysis writing biz; defaults.txt 는 기본 켜짐 목록)
 squads-en/         영어 변형 내장 스쿼드(언어가 en 일 때 같은 slug 의 squads/ 를 대체)
 prompts/*.en.md    영어 프롬프트(언어가 en 일 때 사용), CLAUDE.en.md 는 영어 지침
-scripts/           squads.py maru-claude.sh test-squads.sh reflect.sh dream.sh telegram.sh mac-inventory.sh lib.sh(설정·도구 해석) launchd.sh test-env.sh digest.py hist maru_config.py maru-status.sh maru_ui.py
+scripts/           squads.py maru-claude.sh test-squads.sh reflect.sh dream.sh mac-inventory.sh lib.sh(설정·도구 해석) launchd.sh test-env.sh digest.py hist maru_config.py maru-status.sh maru_ui.py
 bin/maru           런처(ui status log hist doctor)
 prompts/           회고·정리 프롬프트 템플릿 ({{MEMORY_DIR}} 등 자리표시자)
 launchd/           plist 템플릿 (설치 때 경로 치환)

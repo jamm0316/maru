@@ -93,6 +93,37 @@ function buildMemoryModel(files) {
     out: outs[i].map((j) => 'm' + j), in: ins[i].map((j) => 'm' + j),
   }));
 }
+// ---- 기억 보기(spaces.md): 어느 칸에서 열든 개인 + active 회사들을 하나로(회사 항목에 꼬리표). 앱 화면(로컬)만이고 Claude 세션의 읽기 규칙과 무관하다 ----
+// cur: 지금 칸(무시한다. 호출부 호환용), companies: [{ slug, name, state }] -> [{ space, name, tag }] (tag: 회사 꼬리표를 붙일 칸)
+function memScopes(cur, companies) {
+  const act = (Array.isArray(companies) ? companies : []).filter((c) => c && c.state === 'active' && typeof c.slug === 'string').map((c) => ({ space: 'company/' + c.slug, name: String(c.name || c.slug) }));
+  return [{ space: 'me', name: '', tag: false }, ...act.map((a) => ({ ...a, tag: true }))];
+}
+// 화면에 보낼 기억 슬러그: 개인은 그대로, 회사 항목은 'company/<slug>/<파일 슬러그>'(칸마다 같은 이름이 있어도 겹치지 않는다)
+const memViewSlug = (space, slug) => (space === 'me' ? slug : space + '/' + slug);
+// 화면이 보낸 슬러그 -> { space, slug } | null. scopes(memScopes 결과)에 없는 칸이면 null(보관·대기 회사 거절)
+function memSlugParse(raw, scopes) {
+  if (typeof raw !== 'string' || raw.length > 130) return null;
+  const list = Array.isArray(scopes) ? scopes : [];
+  let space = 'me'; let slug = raw;
+  if (raw.startsWith('company/')) { const m = /^(company\/[a-z][a-z0-9-]{0,31})\/([a-z0-9][a-z0-9_-]{0,79})$/.exec(raw); if (!m) return null; space = m[1]; slug = m[2]; }
+  else if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(raw)) return null;
+  return list.some((s) => s.space === space) ? { space, slug } : null;
+}
+// parts: [{ space, name, tag, items(buildMemoryModel 결과), skipped }] -> { items, skipped }. id 를 다시 매기고 회사 항목에 space·spaceName(꼬리표 칸만)·fileSlug 를 단다
+function mergeMemoryScopes(parts) {
+  const items = []; let skipped = 0;
+  for (const p of Array.isArray(parts) ? parts : []) {
+    const base = items.length; const its = Array.isArray(p.items) ? p.items : []; skipped += Number(p.skipped) || 0;
+    const rid = (id) => 'm' + (base + Number(String(id).slice(1)));
+    for (const m of its) {
+      const o = { ...m, id: rid(m.id), out: (m.out || []).map(rid), in: (m.in || []).map(rid) };
+      if (p.space !== 'me') { o.space = p.space; o.fileSlug = m.slug; o.slug = memViewSlug(p.space, m.slug); if (p.tag) o.spaceName = p.name; }
+      items.push(o);
+    }
+  }
+  return { items, skipped };
+}
 const memvYield = () => new Promise((r) => setImmediate(r)); // 파일 사이에 main 의 다른 일(입력·IPC)이 끼어들 틈을 준다
 // 읽기 전용 파일 읽기(비동기). 일반 파일만(심볼릭 링크·FIFO 거부), 하드링크(nlink !== 1)는 거부. 한도보다 크면 truncated.
 async function memvReadFile(file, maxBytes) {
@@ -948,7 +979,7 @@ function memEditDiff(before, after, max) {
 
 const api = {
   memEditDiff, MEM_EDIT_DIFF_MAX,
-  memFreshness, memTrust, seoulToday, memSourceUrl, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
+  memFreshness, memTrust, seoulToday, memSourceUrl, memViewSlug, memScopes, memSlugParse, mergeMemoryScopes, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
   graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, MEM_UPD_WINDOW_MS, memUpdPick, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,

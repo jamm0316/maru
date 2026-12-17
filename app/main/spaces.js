@@ -9,7 +9,7 @@ const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
   noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
-  syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
+  spawnHidden, companyAuthEnv, hookSpecsOfRoot, syncCompanySettings, ensureCompanyFirstRun, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
 });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
@@ -163,8 +163,24 @@ function saveSpaceLists(raw) {
   writeCompanyLists(sp);
   return { ok: true };
 }
+// @MX:NOTE 마루 공통 정책(CLAUDE.md 마루 블록, recall·korean-plain-writing 스킬)을 회사 claude 폴더에도 깐다. 원본은 마루 저장소(scripts/claude-assets.sh 가 install.sh 와 같은 코드로 만든다), 개인 ~/.claude 는 읽지 않는다
+// 앱 프로세스가 쓰므로 회사 칸 샌드박스 deny 와 상관없다. 숨긴 자식 프로세스로 돌고(터미널 없음) 같은 회사가 이미 도는 중이면 건너뛴다. 실패해도 세션은 막지 않는다(다음 동기화 때 다시)
+const assetsRunning = new Set();
+function syncCompanyAssets(p) {
+  if (!ROOT || assetsRunning.has(p.claude)) return;
+  const script = path.join(ROOT, 'scripts', 'claude-assets.sh');
+  if (!fs.existsSync(script)) return;
+  assetsRunning.add(p.claude);
+  try {
+    require('child_process').execFile('/bin/bash', [script, p.claude, p.data, p.mem], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env: { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '' } }, () => { assetsRunning.delete(p.claude); });
+  } catch { assetsRunning.delete(p.claude); }
+}
 // @MX:NOTE 모든 회사의 claude/settings.json 을 지금 회사 목록 기준으로 다시 합쳐 쓴다(R3). 나중에 등록한 회사의 폴더도 먼저 등록한 회사가 막는다. 취소된 회사 경로가 남아도 해는 없다
 // 등록·취소·active 전환·앱 시작·회사 pty 를 띄우기 직전에 부른다. 내용이 같으면 쓰지 않는다. strict: 하나라도 못 쓰면 false
+// 훅 정의의 단일 원본(scripts/maru-hooks.json, install.sh 도 같은 파일을 읽는다). 읽지 못하면 null 이라 회사 settings.json 의 훅은 건드리지 않는다
+function hookSpecsOfRoot() {
+  try { return ROOT ? JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts', 'maru-hooks.json'), 'utf8')).hooks : null; } catch { return null; }
+}
 function syncCompanySettings(sp, opts) {
   if (!sp || !ROOT || TEST_UI) return true;
   const home = realOrNull(ROOT) || ROOT;
@@ -178,12 +194,13 @@ function syncCompanySettings(sp, opts) {
     if (!p) { ok = false; continue; }
     try {
       if (!fs.existsSync(p.claude)) { if (opts && opts.strict) mkdirPrivate(p.claude); else continue; } // 폴더가 없는 회사(지워졌다)는 만들지 않는다
+      if (c.state === 'active') syncCompanyAssets(p);
       const file = path.join(p.claude, 'settings.json');
       let existing = null;
       try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { existing = null; }
       const others = sp.companies.filter((x) => x.slug !== c.slug).map((x) => path.join(companyRoot(), x.slug));
       const otherReal = sp.companies.filter((x) => x.slug !== c.slug).map((x) => realOrNull(path.join(companyRoot(), x.slug))).filter(Boolean); // 자기 폴더는 막지 않는다
-      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles });
+      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles, maruHome: ROOT, maruRoots: [home], hookSpecs: hookSpecsOfRoot() });
       if (existing && JSON.stringify(existing) === JSON.stringify(merged)) continue;
       if (!L.writeJsonAtomic(file, merged, 'settings')) ok = false;
     } catch { ok = false; }
@@ -283,9 +300,13 @@ async function startPersonalLogin() {
   if (!bin || typeof bin !== 'string' || !bin.startsWith('/')) return { ok: false, reason: 'no-claude' };
   return spawnLogin(PERSONAL_LOGIN, bin, S.childEnv(true));
 }
+// 숨긴 pty 한 개를 띄운다(로그인 계열 공통: auth login, mcp login). 못 띄우면 null
+function spawnHidden(bin, args, env) {
+  try { return require('node-pty').spawn(bin, args, { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return null; }
+}
 function spawnLogin(key, bin, env) {
-  let p;
-  try { p = require('node-pty').spawn(bin, ['auth', 'login'], { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return { ok: false, reason: 'launch' }; }
+  const p = spawnHidden(bin, ['auth', 'login'], env);
+  if (!p) return { ok: false, reason: 'launch' };
   const x = { p, out: '', url: '', needCode: false, exited: false, code: null, timer: null, entered: false };
   logins.set(key, x);
   p.onData((d) => { x.out = (x.out + d).slice(-20000); const r = L.authLoginParse(x.out); if (r.url) x.url = r.url; x.needCode = r.needCode && !r.success; if (r.success && !x.entered) { x.entered = true; try { p.write('\r'); } catch { /* 끝남 */ } } }); // 성공 뒤 Enter 를 기다리는 판이 있다

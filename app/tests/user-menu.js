@@ -18,14 +18,14 @@ t('parseMcpList: 이름·종류·상태를 읽고 인자·환경 변수·쿼리�
   const out = L.parseMcpList([
     'Checking MCP server health…', '',
     'claude.ai Notion: https://mcp.notion.com/mcp?token=SECRETVALUE123 - ✔ Connected',
-    'plugin:telegram:telegram: bun run --cwd /Users/x/.claude/plugins --shell - ✗ Failed to connect',
+    'plugin:demo:demo: bun run --cwd /Users/x/.claude/plugins --shell - ✗ Failed to connect',
     'atlassian: https://mcp.atlassian.com/v1/sse (SSE) - ! Needs authentication',
     'plane: /bin/sh -c PLANE_API_KEY="$(security find-generic-password -s plane -w)" exec uvx plane-mcp - ✔ Connected',
     'later: node /opt/x/server.js --key=ABCDEF - Pending approval',
   ].join('\n'));
   assert.deepStrictEqual(out.map((s) => [s.name, s.kind, s.target, s.status]), [
     ['claude.ai Notion', 'http', 'mcp.notion.com', 'connected'],
-    ['plugin:telegram:telegram', 'stdio', 'bun', 'failed'],
+    ['plugin:demo:demo', 'stdio', 'bun', 'failed'],
     ['atlassian', 'sse', 'mcp.atlassian.com', 'auth'],
     ['plane', 'stdio', 'sh', 'connected'],
     ['later', 'stdio', 'node', 'pending'],
@@ -161,8 +161,13 @@ t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () 
   for (const ch of ['mcp:list', 'mcp:fill', 'inbox:revise-skill', 'inbox:skill-diff', 'inbox:revert-skill']) {
     assert.ok(main.includes("ipcMain.handle('" + ch + "'") && pre.includes("'" + ch + "'"), ch);
   }
-  assert.ok(srcText('main/system.js').includes('function readMcpList()') && srcText('main/system.js').includes('readMcpList, checkUpdates'), 'readMcpList 는 내보낸다');
-  const sys = srcText('main/system.js'); const mcp = sys.slice(sys.indexOf('function readMcpList()'), sys.indexOf('function checkHome()'));
+  assert.ok(srcText('main/system.js').includes('function readMcpList(') && srcText('main/system.js').includes('readMcpList, mcpEnvFor'), 'readMcpList 는 내보낸다');
+  const sys = srcText('main/system.js'); const mcp = sys.slice(sys.indexOf('function readMcpList('), sys.indexOf('function checkHome()'));
+  assert.ok(mcp.includes('mcpReading = new Map()') || sys.includes('const mcpReading = new Map()'), '칸마다 겹침을 따로 막는다');
+  for (const ch of ['mcp:logos', 'mcp:connect', 'mcp:connect-state', 'mcp:connect-paste', 'mcp:connect-open', 'mcp:connect-cancel']) assert.ok(main.includes("ipcMain.handle('" + ch + "'") && pre.includes("'" + ch + "'"), ch);
+  const mc = srcText('main/mcp-connect.js');
+  assert.ok(mc.includes("['mcp', 'login', name]") && mc.includes('SP.spawnHidden') && !mc.includes('childEnv(true)') && !/google\.com\/s2|favicon\.(im|vemetric)|icon\.horse|duckduckgo/.test(mc), '그 칸 환경으로 숨긴 pty, 제3자 파비콘 서비스 없음');
+  assert.ok(mc.includes('LOGO_PAR = 3') && mc.includes('LOGO_MS = 3000') && mc.includes('/favicon.ico'), '로고 한도');
   assert.ok(mcp.includes("['mcp', 'list']") && !/\.claude\.json|\.mcp\.json|readFileSync/.test(mcp.replace(/^\/\/.*$/gm, '')), 'claude mcp list 만 읽는다');
   const fill = main.slice(main.indexOf("ipcMain.handle('mcp:fill'"), main.indexOf('let resetBusy = false;'));
   assert.ok(fill.includes('L.mcpFillPaste(L.MCP_FILL_TEXT)') && !fill.includes("'\\r'") && !/\\r|\\n/.test(fill.replace(/\/\/.*$/gm, '')), 'Enter 를 보내지 않는다');

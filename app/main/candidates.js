@@ -20,7 +20,7 @@ function runPy(args) {
   const script = ROOT ? path.join(ROOT, 'scripts', 'candidates.py') : null;
   const py = script && SYS.isFileSafe(script) ? ST.pythonBin() : null;
   if (!py) return Promise.resolve(null);
-  return SYS.exec(py, ['-I', script, ...args], { timeout: args[0] === 'list' ? 15000 : 30000, maxBuffer: 256 * 1024, env: { ...SYS.childEnv(), MARU_DATA: path.join(ROOT, 'data'), MARU_LANG: require('./workspaces').curLang() === 'en' ? 'en' : 'ko' } });
+  return SYS.exec(py, ['-I', script, ...args], { timeout: args[0] === 'list' ? 15000 : 30000, maxBuffer: 256 * 1024, env: { ...SYS.childEnv(false, ST.spaceVarsOf()), MARU_DATA: ST.dataRootOf(require('./spaces').curSpace()), MARU_LANG: require('./workspaces').curLang() === 'en' ? 'en' : 'ko' } });
 }
 const clean = (s, n) => String(s).replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 async function refresh() {

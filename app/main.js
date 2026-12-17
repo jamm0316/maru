@@ -22,6 +22,7 @@ const SCHED = require('./main/schedules');
 const WIDGETS = require('./main/widgets');
 require('./main/candidates');
 require('./main/tips');
+require('./main/mcp-connect');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;

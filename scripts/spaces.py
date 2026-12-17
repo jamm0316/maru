@@ -94,8 +94,30 @@ def companies_for(own_data, scope):
     return hit if len(hit) == 1 else []
 
 
+def dream_list(own_data, root, home):
+    """새벽 정리를 돌 회사: 개인 data/spaces.json 의 active 회사 중 기억 폴더(<root>/<slug>/claude/projects/<home 의 slug>/memory)가 이미 있는 것.
+    줄마다 `slug<TAB>이름<TAB>claude 폴더<TAB>data 폴더`. 개인 자료는 이 목록(회사 slug·이름)만 읽는다."""
+    if not (_abs(own_data) and _abs(root) and _abs(home)): return []
+    with open(os.path.join(own_data, "spaces.json"), "r", encoding="utf-8") as f:
+        o = json.loads(f.read(1 << 20))
+    out = []
+    hs = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(home))
+    for c in (o.get("companies") if isinstance(o, dict) else None) or []:
+        if not isinstance(c, dict) or c.get("state") != "active": continue
+        sl = c.get("slug")
+        if not isinstance(sl, str) or not SLUG_RE.match(sl): continue
+        cl = os.path.join(root, sl, "claude"); da = os.path.join(root, sl, "data")
+        if not os.path.isdir(os.path.join(cl, "projects", hs, "memory")) or not os.path.isdir(da): continue
+        nm = c.get("name") if isinstance(c.get("name"), str) else sl
+        nm = re.sub(r"[\x00-\x1f\x7f]", " ", nm).strip()[:40] or sl
+        out.append((sl, nm, cl, da))
+    return out
+
+
 if __name__ == "__main__":
     try:
+        if len(sys.argv) == 5 and sys.argv[1] == "dream-list":
+            for sl, nm, cl, da in dream_list(sys.argv[2], sys.argv[3], sys.argv[4]): print("\t".join((sl, nm, cl, da)))
         if len(sys.argv) == 4 and sys.argv[1] == "company-of":
             for r in companies_for(sys.argv[2], sys.argv[3]): print(r["slug"])
     except BaseException:

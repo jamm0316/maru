@@ -22,6 +22,22 @@ log() { echo "$(date '+%F %T') [dream] $*" >> "$LOG"; }
 
 if [ "${1:-}" = "--apply-deletions" ]; then apply_deletions "$2" "$3"; exit $?; fi
 
+# @MX:NOTE 칸 환경이 없는 실행(launchd)은 등록된 active 회사마다 그 칸 환경으로 이 스크립트를 한 번씩 더 돌린다(R50)
+# @MX:SPEC docs/specs/memory-loop.md
+# 회사 칸 실행은 CLAUDE_CONFIG_DIR·MARU_DATA 가 그 회사 것이라 회사 기억·data 만 다룬다. 개인 쪽에서 읽는 것은 회사 slug·이름 목록뿐이다.
+# 회사 쪽 실패는 개인 정리와 종료 코드에 영향을 주지 않는다. 기억 폴더가 아직 없는 회사(세션을 한 번도 안 연 회사)는 건너뛴다
+if [ -z "${MARU_SPACE:-}" ] && [ "$lib_rc" -eq 0 ] && [ -f "$MARU_DATA/spaces.json" ]; then
+  _croot=${MARU_COMPANY_ROOT:-$HOME/maru-company}
+  while IFS=$'\t' read -r _cs _cn _cc _cd; do
+    [ -n "$_cs" ] || continue
+    log "회사 칸 정리 시작: $_cs"
+    env CLAUDE_CONFIG_DIR="$_cc" MARU_DATA="$_cd" MARU_SPACE="company/$_cs" MARU_SPACE_NAME="$_cn" MARU_SPACE_READS= \
+      PROJECTS= SKILLS= MEM= MARU_STATE= MARU_LOGS= MARU_DIGESTS= MARU_STAGE= MARU_WORK= MARU_SKILLS_VIEW= MARU_PROPOSALS= MARU_SQUAD_PROPOSALS= \
+      bash "$SCRIPTS/dream.sh" >/dev/null 2>&1
+    log "회사 칸 정리 끝: $_cs rc=$?"
+  done < <(python3 -I "$SCRIPTS/spaces.py" dream-list "$MARU_DATA" "$_croot" "$MARU_HOME" 2>/dev/null)
+fi
+
 # 환경 오류: 로그 + 실패 횟수(첫 번째에 알림) 후 종료. 이 경우 어떤 세션도 처리 완료로 표시하지 않는다.
 env_fail() { log "환경 오류: $*"; echo "마루 dream: $*" >&2; fail_bump dream env; record_outcome dream fail env; }
 envreason=""

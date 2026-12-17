@@ -1700,9 +1700,78 @@ function spaceRenameCheck(name, spaces, slug) {
   if (cs.some((x) => x.slug !== slug && String(x.name).trim().toLowerCase() === n.toLowerCase())) return { ok: false, name: n, reason: 'exists' };
   return { ok: true, name: n, reason: '' };
 }
-// 회사 settings.json 합치기: sandbox·permissions 키만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
+// 마루 학습 루프 훅 묶음(회고·일지·주입·변경분·행동 단서). install.sh 가 개인 settings.json 에 넣는 것과 같은 이벤트·matcher·명령이다(칸과 상관없이 정책은 같다)
+// maruHome: 마루 저장소 절대 경로. 못 쓰는 값이면 null. 모양: { 이벤트: [{ matcher?, hooks: [{ type: 'command', command }] }] }
+// 정의는 scripts/maru-hooks.json 한 곳에만 있다(install.sh 도 같은 파일). main 이 읽어 specs([{ event, matcher, script }])로 넘긴다. 모양이 틀리면 null
+function hookSpecsClean(specs) {
+  if (!Array.isArray(specs) || !specs.length) return null;
+  const out = [];
+  for (const s of specs) {
+    if (!s || typeof s !== 'object' || !/^[A-Za-z]{1,40}$/.test(s.event) || !/^[a-z0-9-]{1,40}\.sh$/.test(s.script)) return null;
+    const matcher = s.matcher === undefined ? '' : s.matcher;
+    if (typeof matcher !== 'string' || !/^[A-Za-z0-9_|.*-]{0,60}$/.test(matcher)) return null;
+    out.push([s.event, matcher, s.script]);
+  }
+  return out;
+}
+// 마루 훅 명령으로 보는 모양(옛 경로의 것도 포함). 정의에 있는 스크립트 이름만
+// 마루 저장소(roots: 경로와 실경로) 아래 scripts/<정의된 이름>.sh 를 가리키는 명령만 마루 훅이다. 다른 프로젝트의 같은 이름 스크립트는 사용자 훅이라 둔다
+// (memory-settings.js 의 commandPointsTo 와 같은 경계 규칙. 이 파일이 먼저 불러져서 같은 코드를 둔다). test(cmd) 를 가진 객체를 돌려준다
+function maruHookCmdRe(clean, roots) {
+  const names = [...new Set(clean.map((x) => x[2]))];
+  const rs = [...new Set((Array.isArray(roots) ? roots : []).filter((r) => typeof r === 'string' && r.startsWith('/')).map((r) => r.replace(/\/+$/, '')))];
+  return {
+    test(cmd) {
+      if (typeof cmd !== 'string') return false;
+      for (const r of rs) for (const n of names) {
+        const needle = r + '/scripts/' + n;
+        let from = 0; let i;
+        while ((i = cmd.indexOf(needle, from)) !== -1) {
+          const before = i === 0 ? ' ' : cmd[i - 1];
+          const after = i + needle.length >= cmd.length ? ' ' : cmd[i + needle.length];
+          if (/[\s"'=;&|(]/.test(before) && /[\s"';&|)]/.test(after)) return true;
+          from = i + 1;
+        }
+      }
+      return false;
+    },
+  };
+}
+function maruHooks(maruHome, specs) {
+  if (typeof maruHome !== 'string' || !maruHome.startsWith('/') || /[\0\r\n"$`\\]/.test(maruHome)) return null;
+  const clean = hookSpecsClean(specs); if (!clean) return null;
+  const home = trimSlash(maruHome);
+  const out = {};
+  for (const [ev, matcher, script] of clean) {
+    const g = { hooks: [{ type: 'command', command: 'bash "' + home + '/scripts/' + script + '"' }] };
+    (out[ev] = out[ev] || []).push(matcher ? { matcher, ...g } : g);
+  }
+  return out;
+}
+// 기존 hooks 에서 마루 명령 항목만 빼고 새 묶음을 뒤에 붙인다. 사용자가 직접 넣은 다른 훅은 그대로 둔다
+function mergeMaruHooks(existingHooks, maruHome, specs, maruRoots) {
+  const want = maruHooks(maruHome, specs); const cmdRe = want ? maruHookCmdRe(hookSpecsClean(specs), [maruHome, ...(Array.isArray(maruRoots) ? maruRoots : [])]) : null;
+  const old = existingHooks && typeof existingHooks === 'object' && !Array.isArray(existingHooks) ? existingHooks : {};
+  if (!want) return old;
+  const out = {};
+  for (const ev of Object.keys(old)) {
+    const groups = Array.isArray(old[ev]) ? old[ev] : null;
+    if (!groups) { out[ev] = old[ev]; continue; }
+    const kept = [];
+    for (const g of groups) {
+      if (!g || typeof g !== 'object' || !Array.isArray(g.hooks)) { kept.push(g); continue; }
+      const rest = g.hooks.filter((h) => !(h && typeof h === 'object' && typeof h.command === 'string' && cmdRe.test(h.command)));
+      if (rest.length === g.hooks.length) kept.push(g);
+      else if (rest.length) kept.push({ ...g, hooks: rest });
+    }
+    out[ev] = kept;
+  }
+  for (const ev of Object.keys(want)) out[ev] = [...(out[ev] || []), ...want[ev]];
+  return out;
+}
+// 회사 settings.json 합치기: sandbox·permissions 키와(maruHome 이 있으면) hooks 의 마루 항목만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
-function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles } = {}) {
+function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles, maruHome, hookSpecs, maruRoots } = {}) {
   if (existing !== null && existing !== undefined && (typeof existing !== 'object' || Array.isArray(existing))) return null; // 객체가 아닌 파일은 덮어쓰지 않는다
   const base = existing || {};
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
@@ -1717,8 +1786,10 @@ function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, pe
   // 권한 규칙에서 빗금 하나(/x)는 설정 파일 기준 상대 경로다. 절대 경로는 빗금 둘(//x)로 쓴다(맥 실측 2026-12-17).
   const rules = [...deny.flatMap((p) => ['Read(/' + p + '/**)', 'Edit(/' + p + '/**)']), ...fileDeny.flatMap((p) => ['Read(/' + p + ')', 'Edit(/' + p + ')'])];
   const oldDeny = Array.isArray(perm.deny) ? perm.deny.filter((x) => typeof x === 'string') : [];
+  const hooksPart = maruHooks(maruHome, hookSpecs) ? { hooks: mergeMaruHooks(base.hooks, maruHome, hookSpecs, maruRoots) } : {};
   return {
     ...base,
+    ...hooksPart,
     sandbox: {
       ...sb, enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true,
       credentials: { ...obj(sb.credentials), files: [...keepFiles, ...deny.map((p) => ({ path: p, mode: 'deny' })), ...fileDeny.map((p) => ({ path: p, mode: 'deny' }))] },
@@ -1743,7 +1814,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  companySettingsMerge, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
+  companySettingsMerge, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;

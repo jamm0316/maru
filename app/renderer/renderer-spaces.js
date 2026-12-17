@@ -104,7 +104,7 @@
     spSwitching = Date.now(); renderWs(); spRenderAll();
   }
   window.maru.onSpaceStep((d) => { if (!spData || modalOpen()) return; const nx = Lib.spaceStep(spData.spaces, spCur, d); if (nx) spGo(nx); });
-  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); spAcctPaint(); }
+  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); settingsSpaceChanged(); spAcctPaint(); }
   // 왼쪽 아래 사용자 칩 둘째 줄: 지금 칸의 로그인 계정 「(이메일)」. 칸을 바꾸면 그 칸 값으로, 모르면 「확인 중」(이전 칸 값을 남기지 않는다)
   function spAcctPaint() {
     const line = $('user-acct'); const chip = $('user-chip');
@@ -297,7 +297,7 @@
     if (L0.me) { if (L0.onEnd) L0.onEnd(ok); return; }
     await spRefresh(); spSwKey = ''; delete spChecks[L0.slug];
     await syncWs();
-    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); if (ok) spCheckAll(); return; } // 새 계정의 이메일·같은 계정 여부를 다시 받는다
+    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); if (ok) spCheckAll(); settingsLoginDone(); return; } // 새 계정의 이메일·같은 계정 여부를 다시 받는다
     spRegDone(ok, L0.slug, L0.name); spRenderAll();
   }
   async function spLoginCancel() {
