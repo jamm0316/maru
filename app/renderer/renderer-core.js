@@ -1121,10 +1121,29 @@
     if (was) { readMenuEl.replaceChildren(); readMenuEl.hidden = true; }
     if (wasPerm) renderReadInput(); // 권한 카드가 사라지면 입력창 안내도 그때 거둔다
   }
+  // 평점 질문(How is Claude doing this session?)을 앱이 0(Dismiss)으로 닫는다. 같은 질문(sig)에 3번까지 해 보고, 모두 실패하면 거짓을 돌려 카드를 보인다
+  // 세션 환경의 CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1 로 보통은 뜨지 않는다. 이 길은 그 설정 전에 켠 세션·설정이 듣지 않을 때의 대비다
+  let readSurveyAutoSig = ''; let readSurveyAutoN = 0; let readSurveyAutoBusy = false;
+  function readSurveyAuto(m) {
+    const z = Array.isArray(m.opts) ? m.opts.find((o) => o && o.key === '0') : null;
+    if (!z) return false;
+    const id = readCurId; if (!id || id !== activeId) return true;
+    const sig = id + '\u0001' + m.sig;
+    if (sig !== readSurveyAutoSig) { readSurveyAutoSig = sig; readSurveyAutoN = 0; }
+    if (readSurveyAutoBusy) return true;
+    if (readSurveyAutoN >= 3) return false;
+    readSurveyAutoN++; readSurveyAutoBusy = true;
+    Promise.resolve().then(() => window.maru.readSurveyPick(id, '0', m.sig)).catch(() => null).then((res) => {
+      readSurveyAutoBusy = false;
+      if (res && res.ok === true) { readSurveyAutoN = 0; readSurveyAutoSig = ''; }
+    });
+    return true;
+  }
   function readMenuTick() {
     if (!readMenuWant()) { readMenuSync(); return; }
     const m = readAskCur() ? { ok: false } : readMenuRead();
     if (!m.ok) { readMenuHide(); readScreenTick(); return; }
+    if (m.kind === 'survey' && !readDevSurvey && readSurveyAuto(m)) { readMenuHide(); readScreenTick(); return; } // 평점 질문은 카드 없이 늘 「Dismiss」(0)로 닫는다(사용자 결정)
     const key = m.kind + '\u0001' + m.sig + '\u0001' + (m.kind === 'menu' ? m.cur + '\u0001' + m.head.join('\n') : m.kind === 'perm' ? String(m.cur) : '');
     if (key === readMenuKey && !readMenuEl.hidden) { readMenuPaint(); return; } // 같으면 DOM 을 건드리지 않는다
     readMenuKey = key;
