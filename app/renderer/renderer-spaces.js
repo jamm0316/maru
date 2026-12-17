@@ -285,3 +285,15 @@
     if (spDev === 'spacesmenu') setTimeout(() => { const b = $('space-sw').querySelector('[data-sp="co"]'); if (b) spMenuOpen(b); }, 700);
     if (spDev === 'spacesreg') setTimeout(() => spRegOpen('Posicube'), 500);
   }
+
+// 달력 위젯(renderer-side.js)에서 부른다. 회사 칸에 정한 목록이 없으면 안내와 「목록 정하기」 바로 가기를 붙이고 true.
+function spCalNeed(cg, p, evs) {
+  if (!p.calendarNeedLists || evs.length) return false;
+  cg.append(el('div', 'tag-head', T('cal.title')));
+  const hb = el('button', 'cal-need', T('splists.need')); hb.type = 'button';
+  hb.addEventListener('click', () => { if (typeof window.openSpaceListsSettings === 'function') window.openSpaceListsSettings(); });
+  cg.append(hb);
+  return true;
+}
+// 회사 목록의 일정에 붙이는 출처 표시(없으면 빈 배열).
+function spCalSrc(ev) { return typeof ev.src === 'string' && ev.src ? [el('span', 'cal-src', ev.src)] : []; }

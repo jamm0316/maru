@@ -288,8 +288,7 @@
   })();
   const wsCnoteSeen = new Map(); let wsCnoteTimer = null; // 이미 알린 하위 세션 알림(작업 공간 id -> 글). 같은 알림을 다시 그릴 때마다 띄우지 않는다
   function renderWs() {
-    const wsList = spVisible(spAllWs()); // 칸: 띠에는 지금 칸의 작업 공간만 보인다(전체 목록은 spAllWs)
-    if (wsDrag) { wsDragPend = true; return; } // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag 가 그린다)
+    if (wsDrag) { wsDragPend = true; return; } const wsList = spVisible(spAllWs()); // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag). 칸: 띠에는 지금 칸의 작업 공간만
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
     const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate()]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
     if (key === wsKey) return;
@@ -1034,22 +1033,14 @@
     // 일정(opt-in, 읽기 전용): 오늘 → 내일
     const cg = $('cal-group'); cg.replaceChildren();
     const evs = Array.isArray(p.calendar) ? p.calendar : [];
-    const needL = !!p.calendarNeedLists && !evs.length; // 회사 칸에 정한 목록이 없으면 읽지 않는다: 안내와 바로 가기
-    cg.hidden = !evs.length && !needL;
-    if (needL) {
-      cg.append(el('div', 'tag-head', T('cal.title')));
-      const hb = el('button', 'cal-need', T('splists.need')); hb.type = 'button';
-      hb.addEventListener('click', () => { if (typeof window.openSpaceListsSettings === 'function') window.openSpaceListsSettings(); });
-      cg.append(hb);
-    }
+    cg.hidden = !evs.length && !spCalNeed(cg, p, evs); // 회사 칸에 정한 목록이 없으면 안내와 바로 가기(renderer-spaces.js)
     if (evs.length) {
       cg.append(el('div', 'tag-head', T('cal.title')));
       let divided = false;
       for (const ev of evs) {
         if (ev.day === 'tomorrow' && !divided) { divided = true; cg.append(el('div', 'cal-div', T('cal.tomorrow'))); }
         const r = el('div', 'cal-ev');
-        r.append(el('span', 'cal-t', ev.allDay ? T('cal.allday') : ev.time), el('span', 'cal-n', ev.title));
-        if (typeof ev.src === 'string' && ev.src) r.append(el('span', 'cal-src', ev.src)); // 회사 목록의 일정은 출처를 붙인다
+        r.append(el('span', 'cal-t', ev.allDay ? T('cal.allday') : ev.time), el('span', 'cal-n', ev.title), ...spCalSrc(ev)); // 회사 목록의 일정은 출처를 붙인다
         cg.append(r);
       }
     }
