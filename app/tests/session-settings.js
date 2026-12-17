@@ -1518,7 +1518,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     const today = L.parseCalendarOutput(selftest('today'), now);
     assert.ok(today.some((e) => e.day === 'today' && e.allDay && e.title === 'Sample holiday') && today.some((e) => e.day === 'today' && e.time === '09:30' && e.title === 'Sample standup') && today.some((e) => e.day === 'tomorrow'));
     assert.ok(today.every((e) => !/[\x00-\x1f]/.test(e.title)) && today.some((e) => e.title === 'Hostiletitlex')); // RS/US·제어 문자는 도우미가 제거
-    const raw = selftest('today'); assert.ok(raw.split('\x1e').filter(Boolean).every((r) => r.replace(/^[\r\n]+/, '').split('\x1f').length === 4));
+    const raw = selftest('today'); assert.ok(raw.split('\x1e').filter(Boolean).every((r) => r.replace(/^[\r\n]+/, '').split('\x1f').length === 5)); // 오늘·달 줄은 캘린더 이름이 다섯째 칸(spaces R4);
     const mo = L.parseCalendarMonth(selftest('month'), y, m); const ds = String(y) + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
     assert.ok(mo[ds] && mo[ds].some((e) => e.title === 'Sample standup' && e.time === '09:30'));
     const dy = L.parseCalendarDay(selftest('day'), y, m, d); assert.ok(Array.isArray(dy));
