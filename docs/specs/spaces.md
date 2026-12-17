@@ -44,6 +44,8 @@
 - 계정 표시(12-17): 건물 메뉴 맨 위에 회사 로그인 이메일(`auth status` 의 email 만), 「<회사> 로그인 계정 바꾸기…」는 확인 창 뒤 그 회사 폴더만 `auth logout` 하고 숨긴 로그인 카드를 연다. 개인과 같은 이메일이면 띠 「같은 계정」 경고(`authSameAccount`).
 - 첫 실행 화면 없애기(12-17): 회사 pty 를 띄우기 직전과 로그인 직후 회사 `claude/.claude.json` 에 `hasCompletedOnboarding`·`theme`(없을 때, 개인 첫 설정과 같이 맥 화면 모드 기준)·마루 폴더와 세션 작업 폴더의 `hasTrustDialogAccepted` 를 채운다(`companyFirstRunMerge`). 있는 값은 그대로, 바꿀 것이 없으면 쓰지 않는다. 글자 스타일 고르기·폴더 신뢰 질문이 회사 세션을 막아 터미널 화면에서 답해야 했던 일을 막는다.
 - ⌘숫자(12-17): 지금 칸의 띠 순서만 센다(`spaceRailList`). 칸을 바꾸면 메뉴를 다시 맞춘다.
+- 사용자 칩 계정 줄(12-17): 왼쪽 아래 이름 아래 둘째 줄에 지금 칸 로그인 계정 「(이메일)」(11px, `--mute`). 로컬 부분이 12자를 넘으면 앞 8자…@도메인(`acctShort`). 모름은 「확인 중…」, 풀림은 「로그인 안 됨」, 이메일 없는 로그인은 「로그인됨」. 접힌 띠에서는 줄을 숨기고 칩 title 로. 개인 값은 `spaces:my-account`.
+- 오늘 할 일(12-17): 지금 칸의 data 의 todos.txt·suggestions.txt 를 읽는다(`todoDataDir`). 회사를 못 찾으면 비운다. 칸 전환 때 다시 읽는다.
 - 코드: 순수 함수는 `app/lib/workspace-data.js` 의 `@MX:ANCHOR [shell-spaces]`, 파일·IPC 는 `app/main/spaces.js`, 시험은 `app/tests/spaces.js`.
 
 ## 기억과 스크립트

@@ -423,3 +423,9 @@ t('사용자 칩 둘째 줄: 지금 칸 로그인 계정을 괄호로(긴 로컬
   assert.ok(css.includes('.rail .uname,.rail .uwho{display:none}') && css.includes('.rail.open .uwho{display:flex}'));
   assert.ok(/ipcMain\.handle\('spaces:my-account'/.test(srcText('main/spaces.js')) && srcText('preload.js').includes('spacesMyAccount:'));
 });
+t('오늘 할 일은 지금 칸의 data 에서 읽는다(회사 칸에 개인 할 일을 보이지 않음), 칸 전환 때 다시 읽는다', () => {
+  const st = srcText('main/state.js'); const sp = srcText('main/spaces.js');
+  assert.ok(/function todoDataDir\(\)/.test(st) && /path\.join\(todoDir, 'todos\.txt'\)/.test(st) && !/path\.join\(ROOT, 'data', 'todos\.txt'\)/.test(st));
+  assert.ok(/r\.ok && r\.env && r\.env\.MARU_DATA \? r\.env\.MARU_DATA : null/.test(st), '회사를 못 찾으면 개인 것으로 대신 보이지 않는다');
+  assert.ok(/cur = space;[\s\S]{0,400}require\('\.\/state'\)\.refresh\(\)/.test(sp));
+});

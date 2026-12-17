@@ -403,6 +403,7 @@ function setLastSpace(space) {
   if (space !== 'me') syncCompanySettings(sp); // 칸 전환
   const ok = writeSpaces(sp);
   try { require('./workspaces').syncMenu(); } catch { /* ⌘숫자 대상은 다음 목록 갱신 때 맞춰진다 */ }
+  try { require('./state').refresh(); } catch { /* 오늘 할 일은 다음 주기에 그 칸 것으로 바뀐다 */ }
   return { ok };
 }
 
