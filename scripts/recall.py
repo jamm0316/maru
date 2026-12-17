@@ -50,7 +50,7 @@ SESSION_CAP = 6000
 BODY_CAP = 4000
 MAX_FILE = 262144
 MAX_MEM_FILES = 600
-CACHE_VER = 8
+CACHE_VER = 7
 # 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
 RRF_K = 60
 # 안전한 결합(기본): 의미 점수는 순위만 돕는다. 넣을지는 BM25 문턱이 정하고(vpass 1.01 = 유사도만으로는 통과 없음),
@@ -92,14 +92,13 @@ SPLIT_RE = re.compile(r"[_./:\-]+")
 # 식별자: 우연히 겹칠 일이 드문 이름. 질문에 든 식별자는 하나만 겹쳐도 문턱의 단위 수(MIN_UNITS)를 채운다.
 # 새 종류는 이 목록에 한 줄을 더한다. 짝은 tokens() 가 내는 낱말(소문자)과 맞춘다.
 IDENT_RES = [
-    re.compile(r"[a-z][a-z0-9]{1,9}-[0-9]{2,6}"),             # 티켓 키: DEV2-372, PROJ-12
-    re.compile(r"(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}"),   # 커밋 해시(글자와 숫자가 섞인 7~40자)
+    re.compile(r"(?!(?:macos|ios|iphone|ipad|node|python|java|jdk|win|windows|android|ubuntu|debian|release|v)-)[a-z][a-z0-9]{1,9}-(?!(?:19|20)[0-9]{2}(?![0-9]))[0-9]{2,6}"),   # 티켓 키: DEV2-372, PROJ-12(macos-15 같은 판 이름은 뺀다)
+    re.compile(r"(?=[0-9a-f]*(?:[a-f][0-9]+[a-f]|[0-9][a-f]+[0-9]))[0-9a-f]{7,40}"),   # 커밋 해시(글자와 숫자가 번갈아 섞인 7~40자, dec2026 같은 낱말은 뺀다)
     re.compile(r"[a-z0-9][a-z0-9_\-]*\.(?:py|js|mjs|cjs|ts|tsx|jsx|sh|md|json|ya?ml|toml|html|css|java|kt|go|rs|swift|plist)"),   # 파일 이름
 ]
-PR_NUM_RE = re.compile(r"(?:#|\bpr\s*#?\s*)([0-9]{2,5})\b", re.I)   # PR·이슈 번호: #175, PR 175(여섯 자리 #333333 같은 색 코드는 뺀다)
-IDENT_STOP = {"node.js", "vue.js", "next.js", "nuxt.js", "three.js", "d3.js", "sha-256", "sha-512", "aes-128", "aes-256", "iso-8601", "utf-16", "covid-19"}   # 식별자 모양이지만 흔한 이름
-TICKET_IN_RE = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{1,9}-[0-9]{2,6}(?![a-z0-9])")   # 긴 이름 안의 티켓 키: feature/dev2-372-chat, 노션 링크 마디
-URL_RE = re.compile(r"(?:https?|ftp)://[^/]+/?(.*)$")   # 질문·기억 속 링크: 도메인 뒤 경로만 쓴다
+PR_NUM_RE = re.compile(r"(?:#|(?<![a-z0-9])pr\s*#?\s*)([0-9]{2,5})(?![0-9a-z])", re.I)   # PR·이슈 번호: #175, PR 175(여섯 자리 #333333 같은 색 코드는 뺀다)
+IDENT_STOP = {"node.js", "vue.js", "next.js", "nuxt.js", "three.js", "d3.js", "sha-256", "sha-512", "aes-128", "aes-256", "iso-8601", "utf-16", "covid-19", "claude.md", "readme.md", "agents.md", "changelog.md", "package.json", "package-lock.json", "tsconfig.json", "settings.json", "index.html", "index.js", "main.js", "main.py", "style.css"}   # 식별자 모양이지만 흔한 이름
+TICKET_IN_RE = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{1,9}-[0-9]{2,6}(?![a-z0-9])")   # 질문의 긴 이름 안 티켓 키: 노션 링크 마디 dev2-372-ai-mcp, feature/dev2-372-chat
 LINK_RE = re.compile(r"\[\[([^\[\]\n|#]{1,80})(?:[|#][^\]\n]*)?\]\]")
 JHDR = re.compile(r"^## [0-9]{2}:[0-9]{2}")
 JITEM = re.compile(r"^- \[(한 일|결정|남은 일)\] \((10|[1-9])\) @([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + r"]{1,24}))? (.+)$")
@@ -107,42 +106,33 @@ INBOX_RE = re.compile(r"^(?:@([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + 
 
 
 # ---- 글 → 낱말
-def _alnum(s, g, out):
-    """영숫자 덩어리 하나 → 통째·구분자 조각·그 안의 티켓 키. 모두 같은 묶음 g(자리 -1)."""
-    s = s.strip("._/:-")
-    parts = [p for p in SPLIT_RE.split(s) if len(p) >= 2 and p not in STOP and not (p.isdigit() and len(p) < 3)]
-    cand = []
-    if len(s) >= 2 and s not in STOP and not (s.isdigit() and len(s) < 3): cand.append(s)
-    if len(parts) > 1 or (parts and parts[0] != s): cand += [p for p in parts if p != s]
-    cand += [k for k in TICKET_IN_RE.findall(s) if k not in cand]   # 「feature/dev2-372-chat」 안의 「dev2-372」
-    for t in cand: out.append((t, (g, -1)))
-
-
 def tokens(text):
-    """(낱말, (묶음, 자리)) 목록. 한글은 2글자 조각(자리는 이어지는 번호), 영숫자는 통째와 구분자 조각(자리 0).
-    링크(https://…)는 도메인을 버리고 경로의 「/」 마디마다 다른 묶음을 준다: 링크 하나가 문턱의 1단위로만 세어지지 않게."""
+    """(낱말, (묶음, 자리)) 목록. 한글은 2글자 조각(자리는 이어지는 번호), 영숫자는 통째와 구분자 조각(자리 0)."""
     out = []
-    g = 0
-    for m in TOKEN_RE.finditer((text or "").lower()):
+    for g, m in enumerate(TOKEN_RE.finditer((text or "").lower())):
         s = m.group(0)
-        g += 1
         if "가" <= s[0] <= "힣":
             last = len(s) - 1 - (1 if TAIL_DROP and len(s) >= 3 else 0)   # 3글자 이상 낱말의 끝 조각은 조사가 붙은 것이 많아 뺀다
             for i in range(last): out.append((s[i:i + 2], (g, i)))
             continue
-        u = URL_RE.match(s)
-        if u:
-            for seg in u.group(1).split("/"):
-                if seg: _alnum(seg, g, out); g += 1
-            continue
-        _alnum(s, g, out)
+        s = s.strip("._/:-")
+        parts = [p for p in SPLIT_RE.split(s) if len(p) >= 2 and p not in STOP and not (p.isdigit() and len(p) < 3)]
+        cand = []
+        if len(s) >= 2 and s not in STOP and not (s.isdigit() and len(s) < 3): cand.append(s)
+        if len(parts) > 1 or (parts and parts[0] != s): cand += [p for p in parts if p != s]
+        for t in cand: out.append((t, (g, -1)))
     return out
+
+
+def is_ident(t):
+    """낱말 t 가 식별자 모양(IDENT_RES)이고 흔한 이름(IDENT_STOP)이 아닌가."""
+    return t not in IDENT_STOP and any(r.fullmatch(t) for r in IDENT_RES)
 
 
 def ident_terms(text):
     """글에 든 식별자 낱말의 집합(tokens() 가 내는 모양). 문턱에서 하나만 겹쳐도 단위 수를 채운다."""
     low = (text or "").lower()
-    out = {t for t, _p in tokens(low) if t not in IDENT_STOP and any(r.fullmatch(t) for r in IDENT_RES)}
+    out = {t for t, _p in tokens(low) if is_ident(t)}
     out |= {"#" + m.group(1) for m in PR_NUM_RE.finditer(low) if len(m.group(1)) >= 3}   # 두 자리 번호는 tokens() 가 버린다. 「#」 표지는 ident_hit 가 문서 쪽 맥락(pr)을 더 본다
     return out
 
@@ -452,6 +442,8 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     if is_machine(prompt): return []
     q = {}
     ctoks = tokens((prompt or "")[:QUERY_CHARS])
+    _have = {t for t, _ in ctoks}
+    ctoks += [(k, (200000 + i, -1)) for i, k in enumerate(dict.fromkeys(TICKET_IN_RE.findall((prompt or "")[:QUERY_CHARS].lower()))) if k not in _have]   # 노션 링크 마디 안의 티켓 키(질문 쪽만. 기억 색인은 그대로라 다른 질문 결과는 안 바뀐다)
     ptoks = tokens((prev_prompt or "")[:QUERY_CHARS]) if prev_prompt else []
     nc = len({t for t, _ in ctoks})
     pw = PREV_W + (PREV_W_MAX - PREV_W) * max(0.0, (SHORT_HI - nc) / float(SHORT_HI))   # 이번 글이 짧을수록 직전 글을 더 믿는다
@@ -472,7 +464,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     strong_lim = max(RARE_MIN, int(math.ceil(STRONG_FRAC * n)))   # 이번 글의 겹친 낱말 중 하나는 더 드물어야 한다
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}
-    idents = {t for t in ident_terms((prompt or "")[:QUERY_CHARS]) if t.lstrip("#") in strong}   # 이번 글의 드문 식별자
+    idents = {t for t in ident_terms((prompt or "")[:QUERY_CHARS]) | {t for t, (g, _) in ctoks if g >= 200000 and is_ident(t)} if t.lstrip("#") in strong}   # 이번 글의 드문 식별자
     if sims and is_ack(prompt): sims = None   # 맞장구는 의미 검색을 쓰지 않는다(BM25 문턱만)
     if sims and ctx and nc < SHORT_HI and not cur_rare: hp = dict(hp, vpass=1.01)   # 짧은 글의 의미 질의에는 ctx 가 붙었다: 유사도만으로는 넣지 않는다(S10)
     if not cur_rare and not sims: return []
