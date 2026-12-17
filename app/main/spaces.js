@@ -129,7 +129,9 @@ function filterEvents(items) { return filterOf('calendar', items, (e) => e.cals 
 function filterEventsFor(space, items) {
   const v = spaceView();
   const r = L.spaceListFilter({ items, kind: 'calendar', names: (e) => e.cals || [], space, lists: v.lists, labels: v.labels });
-  return space && space !== 'me' ? r.items : r.items.filter((e) => !e.src);
+  if (space && space !== 'me') return r.items;
+  // 개인 칸: 이름표(src) 유무가 아니라 주인으로 거른다(이름표가 비거나 회사가 지워져도 회사 몫 목록이 새지 않게)
+  return r.items.filter((e) => { const l = Array.isArray(e.cals) && e.cals.length ? e.cals : ['']; return l.every((x) => L.spaceListOwner(v.lists, 'calendar', x) === 'me'); });
 }
 function filterMonth(map) {
   const out = {}; let need = false;

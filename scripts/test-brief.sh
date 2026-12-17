@@ -43,6 +43,7 @@ for r in rows:
     n = r['n']
     if mode == 'hold' or n > 4: lines.append('%d|보류' % n)
     else: lines.append('%d|알림|오늘 결정이 필요함 https://evil.example/x 확인' % n)
+if mode == 'calwhy': lines = ['%d|알림|일정-팀 회의 전에 확인' % r['n'] for r in rows]
 if mode == 'badline': lines.insert(0, '판정 결과입니다:')
 if mode == 'dup': lines.append(lines[0])
 if mode == 'range': lines.append('999|보류')
@@ -318,6 +319,11 @@ check('일정이 프롬프트의 「참고 일정」 칸에 들어간다', rc ==
 check('일정은 번호 붙은 후보가 아니다', '일정-' not in cands and '"n": 2' not in cands and '"n": 1' in cands and 'zoom.example' not in pr, cands[-300:])
 check('일정 글도 주소를 지운다', 'https://' not in tail)
 check('결과·told 파일에 일정 글이 없다', all('일정-' not in open(f, encoding='utf-8').read() for f in glob.glob(os.path.join(d, 'schedule-runs', 'morning', '*'))))
+d, mem = new_data(inputs=['inbox', 'calendar'])
+rc, p = run(d, mem, mode='calwhy', extra=cal_env)
+files = glob.glob(os.path.join(d, 'schedule-runs', 'morning', '*'))
+check('근거에 일정 제목이 옮겨 적혀도 결과·told 에 남지 않는다', rc == 0 and files and all('일정-팀 회의' not in open(f, encoding='utf-8').read() for f in files) and any('(일정)' in open(f, encoding='utf-8').read() for f in files), p.stderr[-300:])
+check('프롬프트가 근거에 일정 제목을 쓰지 말라고 한다', '일정 제목을 옮겨 쓰지 않는다' in (fake_seen() or {}).get('prompt', ''))
 d, mem = new_data(inputs=['inbox', 'calendar'])
 for bad in ('not json', '{"d":"x"}', json.dumps([{'d': '2026', 't': '1', 's': 'x'}, 5, {'d': today.isoformat(), 't': '10:30'}])):
     rc, p = run(d, mem, mode='hold', extra={'MARU_BRIEF_CALENDAR': bad})
