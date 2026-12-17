@@ -471,18 +471,23 @@ function wsState(w) {
   }
   return w.exited ? 'exited' : 'pending';
 }
-// ---- 읽기 화면 입력창의 붙여넣은 이미지: main 이 클립보드에서 직접 읽어 STATE_DIR/paste/<hex>.png(사진처럼 크면 .jpg) 로 쓴다. 렌더러는 경로를 모르고 표(token)만 가진다 ----
+// ---- 읽기 화면 입력창의 붙여넣은 이미지: main 이 클립보드에서 직접 읽어 그 작업 공간 칸의 STATE_DIR(space)/paste/<hex>.png(사진처럼 크면 .jpg) 로 쓴다.
+// 칸 폴더에 쓰는 까닭: 회사 세션은 개인 data 읽기가 막혀 있어(companySettingsMerge 의 deny) 개인 폴더의 그림 경로를 붙이면 이미지로 바뀌지 않는다. 렌더러는 경로를 모르고 표(token)만 가진다 ----
 const PASTE_NAME_RE = /^[0-9a-f]{32}\.(?:png|jpg)$/;
 // 받는 원본 바이트 상한. 요즘 사진·화면 캡처는 해상도가 높아 10MB 를 쉽게 넘는다. 저장할 때 줄여 다시 인코딩하므로(PASTE_OUT_MAX) 입구는 넉넉히 둔다
 const PASTE_MAX_BYTES = 50 * 1024 * 1024; const PASTE_PER_WS = 12; // 한 번에 붙이는 수(READ_ATT_MAX)보다 조금 크게: 보내는 중인 표가 잠깐 겹친다
 const pasteTokens = new Map(); // token -> { path(실제 파일 경로; 가짜 모드는 null), wsId, at }
-const pasteDir = () => path.join(STATE_DIR(), 'paste');
-// 폴더를 준비한다(없으면 모드 700; 링크·폴더가 아니면 null). 경로 또는 null
-function pasteDirReady() {
+const pasteDir = (space) => path.join(STATE_DIR(space), 'paste');
+// 칸의 폴더를 준비한다(없으면 모드 700; 링크·폴더가 아니면 null). 경로 또는 null
+function pasteDirReady(space) {
   if (!ROOT) return null;
-  const d = pasteDir();
+  if (typeof space === 'string' && space.startsWith('company/')) { // 등록된 회사가 아니면 dataRootOf 가 개인 data 아래 자리를 준다: 회사 세션이 못 읽으니 저장하지 않는다
+    let cds = []; try { cds = require('./spaces').companyDataDirs(); } catch { cds = []; }
+    if (!cds.some((c) => c.space === space)) return null;
+  }
+  const d = pasteDir(space);
   try {
-    fs.mkdirSync(STATE_DIR(), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(STATE_DIR(space), { recursive: true, mode: 0o700 });
     let st = null; try { st = fs.lstatSync(d); } catch { /* 없음 */ }
     if (!st) { fs.mkdirSync(d, { mode: 0o700 }); st = fs.lstatSync(d); }
     return st.isDirectory() && !st.isSymbolicLink() ? d : null;
@@ -519,18 +524,21 @@ function cleanOldStateFiles() {
   } catch { /* 디렉터리 없음 */ }
   cleanOldPastes();
 }
-function cleanOldPastes() { // 붙여넣은 이미지: 이름이 <32자 hex>.png·.jpg 이고 24시간 넘은 일반 파일만(링크는 건드리지 않는다). 시작 때와 6시간마다
+function cleanOldPastes() { // 붙여넣은 이미지: 이름이 <32자 hex>.png·.jpg 이고 24시간 넘은 일반 파일만(링크는 건드리지 않는다). 개인과 등록된 회사 칸 모두. 시작 때와 6시간마다
   if (!ROOT) return;
-  try {
-    const pd = pasteDir();
-    const ps = fs.lstatSync(pd);
-    if (ps.isDirectory() && !ps.isSymbolicLink()) {
-      for (const name of fs.readdirSync(pd)) {
-        if (!PASTE_NAME_RE.test(name)) continue;
-        try { const f = path.join(pd, name); const st = fs.lstatSync(f); if (st.isFile() && Date.now() - st.mtimeMs > STATE_MAX_AGE_MS) fs.unlinkSync(f); } catch { /* 이 항목만 건너뜀 */ }
+  let spaces = []; try { spaces = require('./spaces').companyDataDirs().map((c) => c.space); } catch { spaces = []; }
+  for (const sp of [undefined, ...spaces]) {
+    try {
+      const pd = pasteDir(sp);
+      const ps = fs.lstatSync(pd);
+      if (ps.isDirectory() && !ps.isSymbolicLink()) {
+        for (const name of fs.readdirSync(pd)) {
+          if (!PASTE_NAME_RE.test(name)) continue;
+          try { const f = path.join(pd, name); const st = fs.lstatSync(f); if (st.isFile() && Date.now() - st.mtimeMs > STATE_MAX_AGE_MS) fs.unlinkSync(f); } catch { /* 이 항목만 건너뜀 */ }
+        }
       }
-    }
-  } catch { /* 폴더 없음 */ }
+    } catch { /* 폴더 없음 */ }
+  }
 }
 const INDEX_URL = pathToFileURL(path.join(APP_DIR, 'renderer', 'index.html')).href;
 // 프로젝트·기억 캐시는 refresh() 가 통째로 바꾸는 cache 와 따로 둔다(예전에 cache = {...} 교체가 memMetasAt 을 지워 관련 기억이 항상 비던 회귀 방지)

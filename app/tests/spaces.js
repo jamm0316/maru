@@ -92,6 +92,11 @@ t('회사 settings.json 합치기', () => {
   const again = L.companySettingsMerge({ ...args, existing: m });
   assert.deepStrictEqual(again, m);
   assert.strictEqual(L.companySettingsMerge({ ...args, existing: null }).sandbox.enabled, true);
+  // 붙여넣은 그림 폴더(<칸 data>/state/app/paste): 개인 것은 회사 세션에 막히고 회사 것은 막히지 않는다(그래서 칸 폴더에 쓴다)
+  const covers = (rule, f) => { const mm = /^Read\(\/(.+)\/\*\*\)$/.exec(rule); return !!mm && (f + '/').startsWith(mm[1] + '/'); };
+  const pasted = (d) => d + '/state/app/paste/' + 'a'.repeat(32) + '.png';
+  assert.ok(m.permissions.deny.some((r) => covers(r, pasted(MARU + '/data'))));
+  assert.ok(!m.permissions.deny.some((r) => covers(r, pasted(ROOT + '/acme/data'))));
 });
 t('회사 settings.json 에 마루 훅이 들어가고 사용자 훅은 남는다(멱등)', () => {
   const SPECS = JSON.parse(fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'maru-hooks.json'), 'utf8')).hooks; // install.sh 와 같은 단일 원본

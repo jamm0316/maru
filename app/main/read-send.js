@@ -775,7 +775,7 @@ function pasteImageSave(w, img) { // 두 길(클립보드·바이트)이 같이 
     if (!buf || !buf.length) return { ok: false, reason: 'noimage' };
   }
   if (buf.length > PASTE_OUT_MAX) return { ok: false, reason: 'toobig' };
-  const dir = ST.pasteDirReady();
+  const dir = ST.pasteDirReady(w.space); // 세션이 읽을 수 있는 그 칸의 폴더
   if (!dir) return { ok: false, reason: 'invalid' };
   const file = path.join(dir, crypto.randomBytes(16).toString('hex') + '.' + ext);
   try { fs.writeFileSync(file, buf, { flag: 'wx', mode: 0o600 }); } catch { return { ok: false, reason: 'invalid' }; }
@@ -797,14 +797,14 @@ ipcMain.handle('read:paste-drop', (e, id, token) => {
   ST.pasteForget(token);
   return { ok: true };
 });
-// 쓰기 직전의 경로 확인(동기): main 이 만든 이름의 보통 파일이고 paste 폴더 안이며 제어 문자가 없다
-function pastePathOk(p) {
+// 쓰기 직전의 경로 확인(동기): main 이 만든 이름의 보통 파일이고 그 작업 공간 칸의 paste 폴더 안이며 제어 문자가 없다
+function pastePathOk(p, space) {
   try {
     const bad = '\u0000-\u001f\u007f\u0080-\u009f  '; // 거부할 글자의 범위: 제어 문자와 줄 구분(U+2028·U+2029)
     if (typeof p !== 'string' || !p || !path.isAbsolute(p) || new RegExp('[' + bad + ']').test(p)) return false;
     if (!PASTE_NAME_RE.test(path.basename(p))) return false;
     if (!fs.lstatSync(p).isFile()) return false;
-    const dirReal = fs.realpathSync(pasteDir());
+    const dirReal = fs.realpathSync(pasteDir(space));
     return fs.realpathSync(p) === path.join(dirReal, path.basename(p));
   } catch { return false; }
 }
@@ -902,7 +902,7 @@ async function readSendImages(w, text, paths, opts) {
     const unsent = mode === 'busy' ? 'busy-unsent' : 'img-unsent';
     const wrote = () => { lastN = w.ptyInN; if (mode === 'stopped') w.stopInN = w.ptyInN; }; // 앱 자신의 붙여넣기는 멈춤을 깨지 않는다(readSendStopped 와 같다)
     for (const p of paths) {
-      if (!pastePathOk(p)) return k === 0 ? failPre({ ok: false, reason: 'invalid' }) : { ok: false, reason: unsent };
+      if (!pastePathOk(p, w.space)) return k === 0 ? failPre({ ok: false, reason: 'invalid' }) : { ok: false, reason: unsent };
       if (k > 0 && !stillOk()) return { ok: false, reason: unsent };
       const pasted = '\x1b[200~' + p + '\x1b[201~';
       lastAt = Date.now();

@@ -718,7 +718,9 @@ t('이미지 붙이기 연결(소스 검사)', () => {
   const plan = fn('function readSendPlanImg(', '\n}\n');
   assert.ok(plan.includes('L.imgSendPlan(cx, L.stopValid(cx, stopInfoOf(w)))'));
   assert.ok(imgs.includes("const canClear = mode === 'force' || mode === 'screen'") && imgs.includes('L.READ_STOP_CLEAR') && imgs.includes("'force-cleared'") && imgs.includes('L.imgModeCtx(mode,') && imgs.includes('L.imgModeBase(mode,'));
-  assert.ok(imgs.includes("'\\x1b[200~' + p + '\\x1b[201~'") && imgs.includes('pastePathOk(p)'));
+  assert.ok(imgs.includes("'\\x1b[200~' + p + '\\x1b[201~'") && imgs.includes('pastePathOk(p, w.space)'));
+  // 붙여넣은 그림은 그 작업 공간 칸의 폴더에 둔다: 회사 세션은 개인 data 읽기가 막혀 있어 개인 폴더 경로는 이미지로 바뀌지 않는다
+  assert.ok(main.includes('ST.pasteDirReady(w.space)') && main.includes('fs.realpathSync(pasteDir(space))') && !main.includes('pasteDirReady()') && !main.includes('pasteDir()'));
   // 경로는 Map 에서만: 렌더러가 준 문자열은 표 조회에만 쓰고 경로로 쓰지 않는다
   const wi = fn('async function readSendWithImages(', '\n}\n');
   assert.ok(wi.includes('pasteTokens.get(t)') && wi.includes('ents.map((v) => v.path)') && wi.includes('v.wsId === w.id') && wi.includes('tk.length > L.READ_ATT_MAX') && L.READ_ATT_MAX === 10 && L.READ_ATT_MAX <= 20);
