@@ -138,10 +138,8 @@
 
 ## 시험
 - `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
-- `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보는 넣지 않음, 검색 항목 표지, 훅 등록. `scripts/test-candidates.sh`: 후보 목록·이미 결정된 줄 빼기·승인·거절·처리 기록·회고 재추가 없음·「도움 안 됨」 감점.
-- `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
-- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`. `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도. `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄.
-- `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
+- `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보는 넣지 않음, 검색 항목 표지, 훅 등록. `scripts/test-candidates.sh`: 후보 목록·이미 결정된 줄 빼기·승인·거절·처리 기록·회고 재추가 없음·「도움 안 됨」 감점. `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원).
+- `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`. `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도. `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄. `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
 - `scripts/test-act.sh`: R33~R36(행동 단서 훅의 걸러내기·한 번만·권한 판정 없음·지연, 줄인 `MEMORY.md`·`INDEX.txt`, `mem_validate` 의 색인 대상, 주입 기록·망각·알림 한 줄, 시작 블록 범위 feedback 전부, 설치·해제).
 - `scripts/test-sections.sh`: R37(절 파일 형식·CLAUDE.md 요지·단서별 주입·한 번만·상한과 보류·SessionStart 초기화·폴더 밖 무주입·영어·심볼릭 링크 거부·act-cue 명령 단서·배포 경로)와 R38(짧은 지시는 직전 글로 채우고 맞장구는 채우지 않음).
 - `scripts/test-store.sh`: 시작 블록(핵심 묶음·범위 색인·상한·옛 형식 폴백), `maru remember` 검증과 수신함 이동, 이전 스크립트 미리보기.
