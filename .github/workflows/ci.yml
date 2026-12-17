@@ -1,7 +1,10 @@
 name: CI
 
+# push: main only. Branches are checked by their pull request, and tags point at commits
+# main already checked. Running both doubled the macOS queue and sent a second failure email.
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -68,8 +71,10 @@ jobs:
 
   # Every scripts/test-*.sh. Advisory for now: a failure does not fail the workflow.
   # Make it required (remove continue-on-error) once it has run green on main.
+  # It takes about 25 minutes on macOS, so it runs on main pushes only and does not hold the PR queue.
   scripts:
     name: scripts/test-*.sh (advisory)
+    if: github.event_name == 'push'
     runs-on: macos-latest
     timeout-minutes: 40
     continue-on-error: true

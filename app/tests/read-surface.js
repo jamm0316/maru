@@ -1299,7 +1299,7 @@ t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크
 t('그래프·아이콘 그리기는 createElementNS 만(innerHTML 없음), 색 변수·표지 한 번', () => {
   const src = srcText('renderer/renderer.js'); const css = fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8');
   const a = src.indexOf('const SVGNS ='); const b = src.indexOf('function readBlock('); assert.ok(a > 0 && b > a);
-  const blk = src.slice(a, b); assert.ok(!blk.includes('innerHTML') && !blk.includes('insertAdjacentHTML') && blk.includes('createElementNS') && blk.includes('svgEl(\'title\''));
+  const fl = srcText('renderer/renderer-fill.js'); const blk = src.slice(a, b) + fl.slice(fl.indexOf('function surfChartTable(')); assert.ok(!blk.includes('innerHTML') && !blk.includes('insertAdjacentHTML') && blk.includes('createElementNS') && blk.includes('svgEl(\'title\''));
   assert.ok(blk.includes("'role': 'img'") || blk.includes('role: \'img\'')); assert.ok(blk.includes("'aria-label'"));
   assert.strictEqual((blk.match(/read-surf-src/g) || []).length, 1); // 표지는 한 번
   assert.ok(!/read-surf-src-top/.test(src) && !/read-surf-src-top/.test(css));
@@ -1982,22 +1982,4 @@ t('surfFreeze: steps 만 바꾸고 새 부품은 그대로 둔다', () => {
   const snap = { surfaces: [] }; LP(snap, [stepsPart([{ id: 'a', label: 'A', state: 'run' }]), { id: 'ck', t: 'check', items: [{ id: 'i', state: 'no', label: 'x' }] }, { id: 's', t: 'stat', label: 'a', value: '1' }, { id: 'g', t: 'chart', kind: 'line', points: [{ label: 'a', value: 1 }] }]);
   const f = L.surfFreeze(snap);
   assert.strictEqual(f.surfaces[0].parts[0].items[0].state, 'unk'); assert.deepStrictEqual(f.surfaces[0].parts.slice(1), snap.surfaces[0].parts.slice(1)); assert.strictEqual(snap.surfaces[0].parts[0].items[0].state, 'run');
-});
-t('새 부품 연결(원문 검사): 렌더러는 readSurfPart 를 다시 쓰고 종류를 키에 넣으며, 개발 화면에 stat·table·chart·check 가 든다', () => {
-  const src = srcText('renderer/renderer-read.js'); const a = src.indexOf('function readLiveFill('); const b = src.indexOf('function readLiveRootFor(');
-  const fill = src.slice(a, b); assert.ok(fill.includes('Lib.surfLiveView(p)') && fill.includes('readSurfPart(d, v') && fill.includes("'p:' + p.t + ':' + p.id") && fill.includes('JSON.stringify(p)'));
-  assert.ok(!fill.includes('innerHTML'));
-  const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function fakeSurfOut('), ms.indexOf('live-surf-main'));
-  for (const k of ["t: 'stat'", "t: 'table'", "t: 'chart'", "t: 'check'"]) assert.ok(f.includes(k), k);
-  assert.ok(L.SURFP_KINDS.length === 12 && L.SURFP_GRAPHS_MAX === 3);
-});
-t('R24 바로 그리기 연결(원문 검사): main 은 폴더를 fs.watch 로 지켜 80ms 묶음으로 surf:changed 를 보내고, preload·렌더러가 readTick 을 부른다', () => {
-  const ms = srcText('main/read-send.js'); const a = ms.indexOf('function surfWatchEnsure('); const w = ms.slice(a, ms.indexOf('live-surf-main'));
-  assert.ok(w.includes('fs.watch(dir') && w.includes("'.surf.jsonl'") && w.includes("send('surf:changed', w.id)") && w.includes('}, 80)') && w.includes('old.sid === w.sessionId'));
-  const rs = ms.slice(ms.indexOf('async function readSurfOf('), ms.indexOf('@MX:ANCHOR [read-talk-get]'));
-  assert.ok(rs.indexOf('surfWatchEnsure(w, dir)') > rs.indexOf('FAKE_TALK') && rs.indexOf('surfWatchEnsure(w, dir)') > rs.indexOf('SMOKE'), '시험 모드에서는 걸지 않는다');
-  assert.ok(srcText('main/workspaces.js').includes('READ.surfWatchDrop(id)') && srcText('main/open-past.js').includes('surfWatchDrop(w.id)'), '작업 공간을 닫으면 푼다');
-  assert.ok(fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8').includes("ipcRenderer.on('surf:changed'"));
-  const rr = srcText('renderer/renderer-read.js'); const f = rr.slice(rr.indexOf('function readSurfChanged('), rr.indexOf("$('read-toggle')"));
-  assert.ok(f.includes('id !== activeId') && f.includes('!readCurOn') && f.includes('readSurfAgain = true') && f.includes('readTick()') && f.includes('onSurfChanged(readSurfChanged)'));
 });

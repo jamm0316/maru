@@ -15,9 +15,7 @@
 - R11. 블록 단추(선택지, next)는 입력창에 채우기만 한다. 보내지 않는다(`surface-block.md`).
 - R12. `mermaid` 코드 블록은 격리 프레임(`sandbox="allow-scripts"`, `allow-same-origin` 없음, 자체 CSP)에서만 그린다. 프레임은 전용 주소 `maru-mm://frame/index.html` 로 열고, main 이 이 체계로 고정된 세 파일(`mermaidFrameKey` 가 판정)만 내준다. 메인 문서는 mermaid 마크업을 받지 않고 프레임이 보낸 높이 수만 쓴다(`mermaidReply`). 한도: 코드 20000자, 한 답변에 그림 6개, 5초(`mermaidDrawVerdict`). 못 그리거나 닫히지 않은 블록은 코드로 보인다. 그림 상자는 테두리와 출처 표지(「mermaid 그림」)가 있다. 프레임 안 링크는 지우고(프레임 스크립트) 이동은 막는다(main 의 `will-frame-navigate`). 읽기 화면을 다시 그릴 때 같은 열쇠(`mermaidBoxKey`)의 그림 상자는 재사용한다. 「크게 보기」(또는 그림 자체를 누름)는 제자리 펼침이 아니라 모달(창 가로 약 92%·세로 약 88%, 앱의 다른 모달과 같은 방식: Esc·「닫기」·배경 클릭으로 닫힘, 포커스는 모달 안, 닫으면 「크게 보기」 단추로 복귀)을 연다. 모달 본문은 새 격리 프레임 하나(같은 sandbox·주소·메시지 약속·5초 한도)이고 코드와 `fit: true`(불리언일 때만)를 보내 프레임이 그림을 보이는 영역에 맞춰 키운다(비율 유지, 원래의 4배까지, 맞춘 배율이 0.5 미만이면 가로 폭에 맞추고 세로로 스크롤). 그림 클릭은 프레임이 `{id, open:true}` 만 보내고(모달 프레임은 보내지 않음) 메인은 `event.source` 와 모양(`mermaidOpenMsg`)을 확인한 뒤 연다. 모달은 한 번에 하나이고, 읽기 화면을 다시 그려도 닫히지 않으며, 작업 공간을 바꾸거나 읽기 화면을 닫으면 닫힌다. 닫으면 그 프레임과 수신 항목을 없앤다. 메인 `index.html` 의 CSP 에는 `frame-src maru-mm:` 만 더하고 다른 지시어는 바꾸지 않는다.
 - R13. 입력창에 커서가 없을 때 `/` 를 누르면 입력창으로 커서만 옮긴다(`readSlashFocus`). 글자는 넣지 않는다. 다른 입력칸·터미널·편집 영역에 커서가 있거나 창이 떠 있으면 아무것도 하지 않는다.
-
 - R14. 압축은 대화 이력에 남는다. PreCompact 훅(`talk-log.sh compact`)이 기록 파일에 `{"v":1,"at","role":"mark","kind":"compact","trigger":"manual"|"auto"}` 한 줄을 덧붙인다(기록 파일이 없거나 링크이면 쓰지 않는다). `talkParse` 는 이 줄을 항목에 넣지 않고 `marks`(최대 50)로 돌려주고, 렌더러가 항목 사이에 구분 줄(`.read-mark`)로 그린다. 같은 압축의 mark 가 있으면 표지 `compact` 의 임시 한 줄은 보이지 않는다. 압축 중 상태 줄(`.read-status.comp`)은 상자 없이 작업 중 머리(R33)처럼 돌아가는 고리와 글 한 줄로 보인다.
-
 - R15. 압축 중(표지 `precompact`)에도 입력창에 쓸 수 있다. Enter 는 터미널에 쓰지 않고 글을 "맡아 둔 글"로 옮긴다(작업 공간마다 하나, 렌더러 메모리에만 둔다, `compHoldAdd`). 이미지·슬래시 명령은 맡지 않는다. 합친 길이는 `READ_SEND_MAX` 이하. 압축 중에 `readSend` 를 부르지 않는다. 권한 확인 대기와 다른 잠금 이유는 바뀌지 않는다.
 - R16. 압축이 끝나면(또는 표지 120초 만료) 렌더러가 `compHoldVerdict` 가 `send` 일 때만 평소의 보내기 길(`window.maru.readSend`)로 한 번 보낸다. 조건: 활성·읽기 화면 보임·모달 없음·보내는 중 아님·질문 카드 없음·세션 안 끝남·`readLock()` 이 ''·끝난 뒤 1.5초 지남. 거부되면 다시 시도하지 않고 글을 입력창 앞에 붙여 되돌린다. 끝난 뒤 60초 안에 조건이 안 맞으면 포기하고 되돌린다. 띠의 「취소」도 되돌린다.
 - R17. 입력창 아래에 세션이 있는 폴더의 git 브랜치를 보인다(`gitReadHead`). git 명령은 실행하지 않는다. 폴더(훅 기록의 `cwd`, 없으면 작업 공간 폴더)에서 위로 12단계까지 `.git` 을 찾아 `HEAD`(4KB 이하 일반 파일)만 읽는다. 워크트리(`.git` 이 파일)는 `gitdir:` 줄을 따라간다. 작업 공간마다 캐시하고 폴더가 바뀌었거나 5초가 지났을 때만 다시 읽는다. 읽을 수 없으면 숨긴다.
@@ -146,7 +144,6 @@
 ## 파일과 데이터
 - `data/state/app/<sid>.talk.jsonl`(대화), `.act.jsonl`(활동), `.sess`(세션 시작 표지), `.ctx`(컨텍스트). 모두 훅이나 상태줄 명령이 쓴다. 환경 변수: `MARU_APP_SESSION`(앱 세션 표지), `MARU_NO_TALK_LOG=1`(기록 끔), `AGENT_REFLECTING`(회고 중 끔). `CLAUDE_CODE_ENTRYPOINT=sdk-cli` 이면 기록하지 않는다.
 - IPC(`app/preload.js`): `talk:get`, `read:send`, `read:menu-pick`, `read:survey-pick`, `read:stop`, `read:restart`, `read:commands`, `read:on`, `read:snap`, `read:mark`, `read:copy`, `read:paste-image`, `read:paste-bytes`, `read:paste-drop`, `read:fill-take`, `read:fill-drop`, `read:drop-paths`.
-
 ## 시험
 - `app/tests/*.js`: 순수 판정 함수(보내기 세 길, 멈춤, 슬래시, 카드, 채우기, 끌어다 놓기, 컨텍스트)와 세 판정 함수의 본문 해시. `scripts/test-talk.sh`: 훅의 기록 형식, 줄이기, 거부 조건. 시험이 못 보는 것: 실제 claude 화면과의 맞물림(출력 가라앉음 판정, 붙여넣기 모드). 확인하지 못함.
 ## 이력

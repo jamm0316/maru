@@ -205,60 +205,6 @@
     return surfSvgIcon(SURF_ICON_D[n], cls);
   }
   const SURF_FILL_D = 'M9 10l-5 5 5 5 M20 4v7a4 4 0 0 1-4 4H4'; // 앱 안의 표시용(선택지 단추의 "입력창에 채움" 꺾인 화살표). 블록의 글로는 고를 수 없다
-  function surfChartTable(p) { // 숫자가 아닌 값이 있어 그래프를 그리지 않을 때: 같은 데이터를 이름·값 두 열의 표로
-    const cell = (v) => [{ s: 'text', v: String(v) }];
-    return readTable({ head: [cell(T('read.surf.col.name')), cell(T('read.surf.col.value'))], align: ['left', 'left'], rows: (Array.isArray(p.rows) ? p.rows : []).map((r) => [cell(Array.isArray(r) ? r[0] : ''), cell(Array.isArray(r) ? r[1] : '')]) });
-  }
-  // @MX:ANCHOR [surf-chart] line 과 bars 그래프를 SVG 로 그린다
-  // @MX:SPEC docs/specs/surface-block.md
-  function surfChart(box, p) {
-    const w = el('div', 'read-surf-gr');
-    const unit = typeof p.unit === 'string' ? p.unit : ''; const title = typeof p.title === 'string' ? p.title : '';
-    if (title || unit) { const h = el('p', 'read-surf-tt', title); if (unit) h.append(el('span', 'read-surf-un', (title ? ' · ' : '') + unit)); w.append(h); }
-    const pts = Array.isArray(p.points) ? p.points.filter((q) => q && Number.isFinite(q.value)) : [];
-    const ax = p.axis && Number.isFinite(p.axis.min) && Number.isFinite(p.axis.max) ? p.axis : null;
-    if (p.fallback === true || !ax || pts.length < 2) { w.append(surfChartTable(p)); box.append(w); return; }
-    const isBars = p.kind === 'bars'; const n = pts.length;
-    const sf = (v) => Lib.surfFmtShort(v, lang); // 눈금·값 글자: 큰 수는 짧게. title 에는 줄이지 않은 값을 넣는다
-    const ticks = (Array.isArray(ax.ticks) ? ax.ticks : []).filter((tk) => Number.isFinite(tk));
-    const tw = (s) => Array.from(String(s)).reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 12.5 : 7.4), 0); // 12px 글자의 대략적 폭(한글은 넓다)
-    let tickW = 0; for (const tk of ticks) tickW = Math.max(tickW, tw(sf(tk)));
-    const W = 640; const H = 190; const L = Math.max(56, Math.ceil(tickW) + 14); const R = 12; const Tp = 14; const B = 32; const pw = W - L - R; const ph = H - Tp - B; // 왼쪽 여백은 가장 긴 눈금 글자에 맞춰 넓힌다
-    const span = ax.max - ax.min || 1; const yv = (v) => Tp + (ax.max - v) / span * ph;
-    const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': (title || T('read.surf.chart')) + (unit ? ' (' + unit + ')' : '') });
-    svg.setAttribute('class', 'read-surf-svg');
-    for (const tk of ticks) {
-      const y = yv(tk);
-      svg.append(svgEl('line', { x1: L, x2: W - R, y1: y, y2: y, class: 'g-grid' }), svgEl('text', { x: L - 6, y: y + 4, class: 'g-tick', 'text-anchor': 'end' }, sf(tk)));
-    }
-    const xs = pts.map((q, k) => (isBars ? L + (k + 0.5) * pw / n : n > 1 ? L + 14 + k * (pw - 28) / (n - 1) : L + pw / 2));
-    const y0 = yv(Math.min(Math.max(0, ax.min), ax.max));
-    if (isBars) svg.append(svgEl('line', { x1: L, x2: W - R, y1: y0, y2: y0, class: 'g-base' }));
-    const labels = (Array.isArray(p.labels) ? p.labels.filter((k) => Number.isInteger(k) && k >= 0 && k < n) : []);
-    const gap = labels.length > 1 ? xs[labels[1]] - xs[labels[0]] : pw; const maxCh = Math.max(2, Math.floor(gap / 11));
-    const cut = (s) => { const a = Array.from(String(s)); return a.length > maxCh ? a.slice(0, maxCh - 1).join('') + '…' : a.join(''); };
-    const tip = (q) => q.name + ': ' + (typeof q.text === 'string' && q.text ? q.text : Lib.surfFmt(q.value)) + (unit ? ' ' + unit : '');
-    if (isBars) {
-      const bw = Math.min(48, pw / n * 0.62);
-      pts.forEach((q, k) => {
-        const y = yv(q.value); const top = Math.min(y, y0); const h = Math.max(1, Math.abs(y - y0));
-        const r = svgEl('rect', { x: xs[k] - bw / 2, y: top, width: bw, height: h, rx: 2, class: 'g-bar' + (q.value < 0 ? ' neg' : '') }); r.append(svgEl('title', {}, tip(q))); svg.append(r);
-        if (n <= 16) svg.append(svgEl('text', { x: xs[k], y: q.value < 0 ? top + h + 12 : top - 4, class: 'g-val', 'text-anchor': 'middle' }, sf(q.value))); // 막대가 16개를 넘으면 값 글자는 없다(title 에는 있다)
-      });
-    } else {
-      svg.append(svgEl('polyline', { points: pts.map((q, k) => xs[k].toFixed(1) + ',' + yv(q.value).toFixed(1)).join(' '), class: 'g-line' }));
-      pts.forEach((q, k) => {
-        const c = svgEl('circle', { cx: xs[k], cy: yv(q.value), r: 4, class: 'g-dot' }); c.append(svgEl('title', {}, tip(q))); svg.append(c);
-        if (n <= 8) svg.append(svgEl('text', { x: xs[k], y: yv(q.value) - 9, class: 'g-val', 'text-anchor': 'middle' }, sf(q.value)));
-      });
-    }
-    for (const k of labels) { // 이름표가 viewBox 를 넘으면 끝점은 끝 맞춤, 첫 이름표는 시작 맞춤
-      const txt = cut(pts[k].name); const half = tw(txt) / 2;
-      const anchor = xs[k] + half > W ? 'end' : xs[k] - half < 0 ? 'start' : 'middle';
-      svg.append(svgEl('text', { x: xs[k], y: H - 10, class: 'g-x', 'text-anchor': anchor }, txt));
-    }
-    w.append(svg); box.append(w);
-  }
   function surfRanges(box, p, items) {
     const mn = Number.isFinite(p.min) ? p.min : 0; const mx = Number.isFinite(p.max) ? p.max : 1; const span = mx - mn;
     const g = el('div', 'read-surf-rg');

@@ -1,6 +1,6 @@
 'use strict';
 // 살아 있는 읽기 화면 R25: 백그라운드 작업 항목(작업 id, 뒤 턴 patch, 끝남 알림 체크, 굳히기 예외). docs/specs/live-surface.md
-const { assert, L, t, srcText } = require('./helpers');
+const { assert, L, fs, path, t, srcText, APP_DIR } = require('./helpers');
 const SJ = (o) => JSON.stringify(Object.assign({ v: 1, at: 1000 }, o));
 const stepsPart = (items) => ({ id: 'plan', t: 'steps', title: '작업', items });
 const LP = (st, parts, s) => L.surfApply(st, { op: 'put', s: s || 'a', at: 1, parts });
@@ -114,4 +114,24 @@ t('R27 연결(원문 검사): main 은 활동 기록을 읽어 서피스 파일�
   assert.ok(srcText('renderer/renderer-read.js').includes("sf.app === true ? T('read.live.bg')"));
   const hook = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'scripts', 'talk-log.sh'), 'utf8');
   assert.ok(hook.includes('ti0.get("run_in_background") is True') && hook.includes('\'"bg":true\'') && hook.includes('"bt":') && hook.includes('blim = time.time() - 6 * 3600'));
+});
+
+// ---- 새 부품 연결·R24 바로 그리기(원문 검사). read-surface.js 가 2,000줄을 넘어 이리 옮겼다 ----
+t('새 부품 연결(원문 검사): 렌더러는 readSurfPart 를 다시 쓰고 종류를 키에 넣으며, 개발 화면에 stat·table·chart·check 가 든다', () => {
+  const src = srcText('renderer/renderer-read.js'); const a = src.indexOf('function readLiveFill('); const b = src.indexOf('function readLiveRootFor(');
+  const fill = src.slice(a, b); assert.ok(fill.includes('Lib.surfLiveView(p)') && fill.includes('readSurfPart(d, v') && fill.includes("'p:' + p.t + ':' + p.id") && fill.includes('JSON.stringify(p)'));
+  assert.ok(!fill.includes('innerHTML'));
+  const ms = srcText('main/read-send.js'); const f = ms.slice(ms.indexOf('function fakeSurfOut('), ms.indexOf('live-surf-main'));
+  for (const k of ["t: 'stat'", "t: 'table'", "t: 'chart'", "t: 'check'"]) assert.ok(f.includes(k), k);
+  assert.ok(L.SURFP_KINDS.length === 12 && L.SURFP_GRAPHS_MAX === 3);
+});
+t('R24 바로 그리기 연결(원문 검사): main 은 폴더를 fs.watch 로 지켜 80ms 묶음으로 surf:changed 를 보내고, preload·렌더러가 readTick 을 부른다', () => {
+  const ms = srcText('main/read-send.js'); const a = ms.indexOf('function surfWatchEnsure('); const w = ms.slice(a, ms.indexOf('live-surf-main'));
+  assert.ok(w.includes('fs.watch(dir') && w.includes("'.surf.jsonl'") && w.includes("send('surf:changed', w.id)") && w.includes('}, 80)') && w.includes('old.sid === w.sessionId'));
+  const rs = ms.slice(ms.indexOf('async function readSurfOf('), ms.indexOf('@MX:ANCHOR [read-talk-get]'));
+  assert.ok(rs.indexOf('surfWatchEnsure(w, dir)') > rs.indexOf('FAKE_TALK') && rs.indexOf('surfWatchEnsure(w, dir)') > rs.indexOf('SMOKE'), '시험 모드에서는 걸지 않는다');
+  assert.ok(srcText('main/workspaces.js').includes('READ.surfWatchDrop(id)') && srcText('main/open-past.js').includes('surfWatchDrop(w.id)'), '작업 공간을 닫으면 푼다');
+  assert.ok(fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8').includes("ipcRenderer.on('surf:changed'"));
+  const rr = srcText('renderer/renderer-read.js'); const f = rr.slice(rr.indexOf('function readSurfChanged('), rr.indexOf("$('read-toggle')"));
+  assert.ok(f.includes('id !== activeId') && f.includes('!readCurOn') && f.includes('readSurfAgain = true') && f.includes('readTick()') && f.includes('onSurfChanged(readSurfChanged)'));
 });
