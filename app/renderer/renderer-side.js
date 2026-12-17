@@ -836,9 +836,9 @@
     let res = null;
     try { res = await window.maru.rcToggle(activeId); } catch (x) { res = null; }
     if (res && res.reason === 'cancel') return; // 「원격 확인 중」 확인 창에서 취소했다: 안내를 띄우지 않는다
-    if (res && res.reason === 'screen') { rcNote(T('rc.err.screen'), 10000); termOpenFocus(); return; } // 터미널에 질문 창이 떠 있을 수 있다: 아무것도 쓰지 않았고, 터미널을 열어 직접 확인하게 한다
+    if (res && res.reason === 'screen') { rcNote(T('rc.err.screen'), 10000); readScreenShow(); return; } // 세션에 질문 창이 떠 있을 수 있다: 아무것도 쓰지 않았고, 읽기 화면 안의 화면 카드로 확인하게 한다
     if (!res || !res.ok) rcNote(T(rcErrKey(res && res.reason)));
-    else { syncWs(); termOpenFocus(); } // 성공: 읽기 화면에서 터미널이 접혀 있으면 열고 포커스를 터미널에 준다. 사용자가 곧바로 Claude 의 확인 질문을 보고 답할 수 있게 한다
+    else { syncWs(); readScreenShow(); } // 성공: 읽기 화면 안에 「세션 화면」 카드를 연다. 사용자가 곧바로 Claude 의 확인 질문을 보고 답할 수 있게 한다
   }
   window.maru.onRcFail((id) => { if (id === activeId) rcNote(T('rc.note.failed'), 12000); }); // 켜기를 요청했는데 꺼짐으로 확정됐다
   for (const b of RC_BTNS) if (b) b.addEventListener('click', rcClick);
@@ -1189,7 +1189,7 @@
   // 결과 문구: 사유 -> 안내(문장은 i18n 에서만, 제안에서 온 문자열은 textContent 로 한 줄)
   function inboxResultText(res, slug) {
     const r = res && res.reason;
-    if (r === 'risky') return T('inbox.err.risky', { cmd: 'maru squad install data/squad-proposals/' + slug + ' --ack-warnings' }) + (res.risks && res.risks.length ? '  ' + res.risks.join(' / ') : '');
+    if (r === 'risky') return T('inbox.err.risky') + (res.risks && res.risks.length ? '  ' + res.risks.join(' / ') : '');
     if (r === 'rejected' || r === 'cand-fail' || r === 'cand-reject') return T(r === 'rejected' ? 'inbox.err.rejected' : r === 'cand-fail' ? 'inbox.err.candFail' : 'inbox.err.candReject', { detail: res.detail || '' });
     if (r === 'check-failed') return T('inbox.err.check');
     if (r === 'install-failed') return T('inbox.err.install');

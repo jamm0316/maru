@@ -5,7 +5,6 @@ const { app, ipcMain, shell, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFile } = require('child_process');
 const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
@@ -842,56 +841,11 @@ ipcMain.handle('setup:prereqs', async (e, force) => {
   if (SETUP_FAKE) return { list: FAKE_PREREQS, ready: false };
   try { if (force === true && prereqRun) await prereqRun.catch(() => {}); if (!prereqRun) prereqRun = checkPrereqs(force === true).finally(() => { prereqRun = null; }); return await prereqRun; } catch { return null; }
 });
-// ---- 첫 설정: 터미널에서 설치·로그인 ----
-// 명령 문자열은 lib.js 의 setupCommand 한 곳에서 정한다(SETUP_INSTALL_CMD). 렌더러는 종류(enum)만 보낸다.
+// ---- 첫 설정: 설치 안내 주소(「도움말」 화면의 「설치 안내 보기」) ----
 const CLAUDE_GUIDE_URL = 'https://code.claude.com/docs/en/setup';
-const setupCmdDir = () => path.join(app.getPath('userData'), 'setup-cmd');
-// 소유자가 나이고 심볼릭 링크가 아닌 0700 폴더를 보장한다(아니면 null)
-function ensureSetupCmdDir() {
-  const d = setupCmdDir();
-  try {
-    fs.mkdirSync(d, { recursive: true, mode: 0o700 });
-    const st = fs.lstatSync(d);
-    if (!st.isDirectory() || st.isSymbolicLink() || st.uid !== process.getuid()) return null;
-    if ((st.mode & 0o777) !== 0o700) fs.chmodSync(d, 0o700);
-    return d;
-  } catch { return null; }
-}
-// 임시 파일 -> rename 으로 원자적으로 쓴다. 종류마다 파일 이름은 고정
-function writeSetupScript(kind, text) {
-  const d = ensureSetupCmdDir(); if (!d) return null;
-  const f = path.join(d, kind + '.command'); const tmp = path.join(d, '.tmp-' + process.pid + '-' + Date.now());
-  try {
-    fs.writeFileSync(tmp, text, { mode: 0o700, flag: 'wx' });
-    fs.chmodSync(tmp, 0o700); fs.renameSync(tmp, f);
-    return f;
-  } catch { try { fs.unlinkSync(tmp); } catch { /* 없음 */ } return null; }
-}
-const openTerminalApp = (file) => new Promise((resolve) => execFile('/usr/bin/open', ['-a', 'Terminal', file], { timeout: 10000 }, (err) => resolve(!err)));
-let setupTermBusy = false;
-// launch: 시험에서만 바꾸는 실행기(file -> Promise<boolean>)
-async function setupTerminal(kind, lang, launch = openTerminalApp) {
-  if (!L.SETUP_KINDS.includes(kind) || setupTermBusy || SETUP_FAKE) return { ok: false, reason: 'invalid' };
-  setupTermBusy = true;
-  try {
-    const lg = I18N.isLang(lang) ? lang : WS.curLang(); const t = (k, p) => I18N.t(lg, k, p);
-    let bin = null;
-    if (kind === 'login') { bin = await SYS.resolveClaude(); if (!bin) return { ok: false, reason: 'prereq' }; }
-    const cmd = L.setupCommand(kind, bin);
-    if (!cmd) return { ok: false, reason: 'prereq' };
-    const r = await WS.box({ type: 'question', title: t('setup.term.confirmTitle'), message: t(kind === 'login' ? 'setup.term.confirmLogin' : 'setup.term.confirmInstall'), detail: t('setup.term.confirmDetail', { cmd }), buttons: [t('setup.term.run'), t('setup.term.cancel')], defaultId: 1, cancelId: 1, noLink: true });
-    if (r.response !== 0) return { ok: false, reason: 'cancelled' };
-    const text = L.buildSetupScript({ kind, claudeBin: bin, strings: { run: t('setup.term.line', { cmd }), done: t('setup.term.done'), fail: t('setup.term.fail', { code: '{code}' }) } });
-    if (!text) return { ok: false, reason: 'prereq' };
-    const f = writeSetupScript(kind, text);
-    if (!f) return { ok: false, reason: 'write' };
-    return (await launch(f)) ? { ok: true } : { ok: false, reason: 'launch' };
-  } catch { return { ok: false, reason: 'launch' }; } finally { setupTermBusy = false; }
-}
-ipcMain.handle('setup:terminal', (e, kind, lang) => (SYS.fromMain(e) ? setupTerminal(typeof kind === 'string' ? kind : '', lang) : { ok: false, reason: 'invalid' }));
 // ---- 첫 설정 2단계(1.6.3): 터미널 창 없이 설치·로그인 ----
 // 설치는 고정 명령(curl | bash), 로그인은 claude auth login 을 자식 프로세스로 돌린다. 브라우저 승인은 사용자가 한다. 끝나면 { ok, output(끝 1500자) }.
-// 실패하면 렌더러가 「터미널로 하기」 화면을 보인다(허용 확인 → 다시 시도 → 명령 두 줄 복사). 입력은 종류(enum)뿐이다.
+// 실패하면 렌더러가 「도움말」 화면을 보인다(허용 확인 → 다시 시도 → 설치 안내). 터미널은 열지 않는다(app/CLAUDE.md 제품 전제). 입력은 종류(enum)뿐이다.
 let setupRunBusy = false;
 ipcMain.handle('setup:run', async (e, kind) => {
   if (!SYS.fromMain(e) || SETUP_FAKE || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return { ok: false, reason: 'invalid' };
@@ -909,11 +863,12 @@ ipcMain.handle('setup:run', async (e, kind) => {
     return { ok: !r.err, output };
   } catch { return { ok: false, reason: 'launch' }; } finally { setupRunBusy = false; }
 });
-// 「터미널로 하기」 화면의 복사 단추: 고정 명령 문자열만 클립보드에 넣는다(종류 enum)
-ipcMain.handle('setup:copy-cmd', async (e, kind) => {
-  if (!SYS.fromMain(e) || typeof kind !== 'string' || !L.SETUP_KINDS.includes(kind)) return false;
-  clipboard.writeText(kind === 'login' ? 'claude auth login' : L.SETUP_INSTALL_CMD);
-  return true;
+// Command Line Tools: `xcode-select --install` 은 macOS 설치 창을 띄우고 바로 끝난다(터미널을 열지 않는다). 이미 깔려 있으면 실패로 끝나지만 점검이 알아본다
+let cltBusy = false;
+ipcMain.handle('setup:install-clt', async (e) => {
+  if (!SYS.fromMain(e) || SETUP_FAKE || cltBusy) return { ok: false };
+  cltBusy = true;
+  try { const r = await SYS.exec('/usr/bin/xcode-select', ['--install'], { timeout: 30000, cwd: os.homedir(), closeStdin: true }); return { ok: !r.err || /already installed/i.test(String(r.stderr)) }; } catch { return { ok: false }; } finally { cltBusy = false; }
 });
 ipcMain.handle('setup:open-guide', (e) => { if (!SYS.fromMain(e)) return false; shell.openExternal(CLAUDE_GUIDE_URL).catch(() => { /* 열기 실패는 무시 */ }); return true; });
 let homeBusy = false;
@@ -1232,7 +1187,6 @@ ipcMain.handle('autocompact:set', (e, on) => {
 });
 ipcMain.handle('settings:get', async (e, recheckCalendar) => (SYS.fromMain(e) ? { rows: await SYS.settingsRows(recheckCalendar === true) } : null));
 ipcMain.handle('settings:open-pane', (e, key) => SYS.fromMain(e) && SYS.openSettingsPane(key));
-ipcMain.handle('settings:copy-login', async (e) => { if (!SYS.fromMain(e)) return false; const bin = await SYS.resolveClaude(); clipboard.writeText(L.setupCommand('login', bin) || 'claude auth login'); return true; }); // 찾은 절대 경로가 있으면 그것으로(PATH 에 없어도 붙여넣어 돌게)
 ipcMain.handle('hooks:preview', (e) => (SYS.fromMain(e) ? SYS.previewInstall() : { ok: false, reason: 'invalid' }));
 ipcMain.handle('hooks:install', (e) => (SYS.fromMain(e) ? SYS.runInstall() : { ok: false, reason: 'invalid' }));
 ipcMain.handle('update:check', (e) => (SYS.fromMain(e) ? SYS.checkUpdates(true) : null)); // 사용자가 업그레이드를 눌렀을 때만 저장소 fetch

@@ -356,7 +356,7 @@ t('작업 중 보내기 화면: 문구 짝·Cmd+Enter 처리·개발용 화면',
   assert.strictEqual(I.STR.ko['read.input.busysendc'], '작업 중입니다. Enter 는 대기열에 넣고, Ctrl+Enter 는 지금 보냅니다.');
   assert.strictEqual(I.STR.ko['read.input.queued'], '대기열에 넣었습니다. 지금 작업이 끝나면 보내집니다.');
   assert.strictEqual(I.STR.ko['read.input.sentnow'], '작업을 멈추고 지금 보냈습니다.');
-  assert.strictEqual(I.STR.ko['read.input.queuednow'], '대기열에 넣었습니다. 지금 보내기는 하지 못했습니다. 터미널에서 할 수 있습니다.');
+  assert.strictEqual(I.STR.ko['read.input.queuednow'], '대기열에 넣었습니다. 지금 보내기는 하지 못했습니다. 작업이 끝나면 이어서 보냅니다.');
   assert.strictEqual(I.STR.ko['read.send.queue'], '대기열에 넣기');
   const kd = src.indexOf("readTa.addEventListener('keydown'"); const kb = src.slice(kd, src.indexOf("readTa.addEventListener('beforeinput'"));
   assert.ok(kb.includes("(e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey") && kb.includes('readSendNow({ now: true })') && /e\.isComposing[^\n]*readComposing[^\n]*e\.repeat\) return/.test(kb));
@@ -468,22 +468,22 @@ t('읽기 입력창 연결: IPC·preload·i18n 키 짝', () => {
   const mainSrc = srcText('main.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');
   assert.ok(mainSrc.includes("ipcMain.handle('read:send'") && pre.includes("'read:send'") && pre.includes('readSend'));
   for (const k of ['read.input.aria', 'read.input.ph', 'read.send', 'read.send.aria', 'read.input.busy', 'read.input.wait', 'read.input.shell', 'read.input.empty', 'read.input.toolong', 'read.input.rate', 'read.input.invalid', 'read.input.draft', 'read.input.settling', 'read.input.notclaude', 'read.input.first', 'read.input.touched', 'read.input.failed', 'read.drop.folded']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
-  assert.strictEqual(I.STR.ko['read.input.draft'], '터미널 입력줄에 쓰던 글이 있습니다. 터미널에서 지우거나 보낸 뒤 다시 시도하세요');
+  assert.strictEqual(I.STR.ko['read.input.draft'], '세션 입력줄에 쓰던 글이 있습니다. 「세션 화면」 카드에서 보내거나 지운 뒤 다시 시도하세요');
   assert.strictEqual(I.STR.ko['read.input.settling'], '세션의 출력이 멈추면 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.input.notclaude'], '세션이 실행 중일 때만 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.input.ph'], '마루에게 보낼 글을 쓰세요. Enter로 보내고 Shift+Enter로 줄을 바꿉니다.');
   assert.strictEqual(I.STR.en['read.input.ph'], 'Write a message. Press Enter to send. Press Shift+Enter for a new line.');
-  assert.strictEqual(I.STR.ko['read.input.wait'], '터미널에서 답하세요'); assert.strictEqual(I.STR.en['read.input.wait'], 'Answer in the terminal.');
+  assert.strictEqual(I.STR.ko['read.input.wait'], '위 카드에서 답하세요'); assert.strictEqual(I.STR.en['read.input.wait'], 'Answer in the card above.');
   for (const k of Object.keys(I.STR.ko).filter((x) => x.startsWith('read.'))) assert.ok(!/Claude/.test(I.STR.ko[k] + I.STR.en[k]), k); // 읽기 화면 문구에 제품 이름이 없다
   assert.ok(!/(Enter|Shift\+Enter) 로/.test(I.STR.ko['read.input.ph']));
   const mainSrc2 = srcText('main.js'); // main 이 read:send 에서 새 판정(readCanSend)을 쓴다
   assert.ok(/read:send[\s\S]*L\.readCanSend\(readCtxOf\(w, now\)\)/.test(mainSrc2));
   assert.strictEqual(I.STR.ko['read.input.first'], '세션이 준비되면 보낼 수 있습니다');
-  assert.strictEqual(I.STR.ko['read.input.touched'], '마지막 답변 뒤에 입력이 있었습니다. 다음 답변이 끝날 때까지 터미널에서 이어 가세요');
+  assert.strictEqual(I.STR.ko['read.input.touched'], '마지막 답변 뒤에 입력이 있었습니다. 다음 답변이 끝나면 여기서 이어 쓸 수 있습니다');
   assert.strictEqual(I.STR.ko['read.input.failed'], '마지막 턴이 답변으로 끝나지 않았습니다. 세션이 준비되면 보낼 수 있습니다');
   assert.strictEqual(I.STR.ko['read.term.open'], '터미널 열기'); assert.strictEqual(I.STR.en['read.term.open'], 'Open terminal');
   assert.strictEqual(I.STR.ko['read.term.fold'], '터미널 접기'); assert.strictEqual(I.STR.en['read.term.fold'], 'Hide terminal');
-  assert.strictEqual(I.STR.ko['read.term.wait.aria'], '터미널을 확인하세요'); assert.strictEqual(I.STR.en['read.term.wait.aria'], 'Check the terminal');
+  assert.strictEqual(I.STR.ko['read.term.wait.aria'], '세션이 답을 기다립니다'); assert.strictEqual(I.STR.en['read.term.wait.aria'], 'The session is waiting for your answer');
   for (const k of ['read.fold', 'read.fold.aria', 'read.rail', 'read.rail.aria']) { assert.ok(!(k in I.STR.ko) && !(k in I.STR.en), k); }
   assert.strictEqual(I.STR.ko['read.toggle.aria'], '읽기 화면'); assert.strictEqual(I.STR.en['read.toggle.aria'], 'Reading view');
 });

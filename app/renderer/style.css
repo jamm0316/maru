@@ -754,6 +754,9 @@ button.mv-tg{cursor:pointer}button.mv-tg:hover,button.mv-tg:focus-visible,.mv-tg
 .su-list{display:flex;flex-direction:column;gap:8px}
 .su-row{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border:1px solid transparent;background:var(--box);border-radius:8px}
 .su-row .rt{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:13px;color:var(--ink)}
+.su-login{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.su-login input{padding:6px 10px;font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid var(--line2);border-radius:8px}
+.su-login .lbl{font-size:12px;color:var(--mute)}
 .su-row .how{font-size:12px;color:var(--mute);user-select:text;-webkit-user-select:text;cursor:text}
 .su-err{color:var(--neg);font-size:13px}
 .su-body>*{flex:0 0 auto}
@@ -1442,6 +1445,12 @@ body.read-sel-on .read-item .read-acts{opacity:0;pointer-events:none}
 .read-menu-err{margin:0;padding:8px 14px;font-size:12px;line-height:1.5;color:var(--neg);background:var(--box)}
 .read-menu-err[hidden]{display:none}
 .read-menu.perm{border-color:var(--or)}
+.read-screen-pre{margin:0;padding:8px 12px;max-height:320px;overflow:auto;font-family:ui-monospace,'SF Mono',Menlo,monospace;font-size:12px;line-height:1.45;color:var(--ink);background:var(--box);border:1px solid var(--line);border-radius:8px;white-space:pre;overflow-wrap:normal}
+.read-screen-keys{display:flex;flex-wrap:wrap;gap:6px}
+.read-screen-key{min-width:44px}
+.read-screen-type{display:flex;gap:6px}
+.read-screen-in{flex:1 1 auto;min-width:0;padding:6px 10px;font:inherit;font-size:13px;color:var(--ink);background:var(--box);border:1px solid var(--line2);border-radius:8px}
+.read-screen-in:focus-visible{outline:2px solid var(--soft);outline-offset:1px}
 .read-perm-head{display:flex;flex-direction:column;gap:2px}
 .read-perm-title{font-size:14px;line-height:1.5;font-weight:700;color:var(--ink)}
 .read-perm-desc{font-size:13px;line-height:1.5;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}

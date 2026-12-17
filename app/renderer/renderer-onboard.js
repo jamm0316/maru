@@ -32,7 +32,7 @@
   // ---- 첫 설정 덮개: 언어와 이름 → Claude 계정 → 마루 폴더 → Claude Code 연결 ----
   const SU_STEPS = Lib.ONBOARD_STEPS;
   const SU_ALIAS = { prereq: 'account', done: 'connect' }; // 옛 이름(시험 모드 MARU_APP_SETUP_STEP)
-  const su = { blocked: null, open: false, step: 'lang', name: '', fake: false, busy: false, err: '', later: false, checking: false, poll: 0, claude: null, auth: null, others: [], ready: false, run: null, fail: null, failOut: '', term: false, termBusy: false, copied: '', preview: '', pvState: 'idle', conn: 'idle' };
+  const su = { blocked: null, open: false, step: 'lang', name: '', fake: false, busy: false, err: '', later: false, checking: false, poll: 0, claude: null, auth: null, others: [], ready: false, run: null, fail: null, failOut: '', term: false, login: null, loginCode: '', loginErr: '', preview: '', pvState: 'idle', conn: 'idle' };
   function suOpen(step, fake, blocked) {
     const st = SU_ALIAS[step] || step;
     su.open = true; su.step = SU_STEPS.includes(st) ? st : 'lang'; su.err = ''; su.busy = false; su.later = false; su.fake = !!fake; su.blocked = blocked || null; su.term = false; su.conn = 'idle';
@@ -70,6 +70,7 @@
   }
   async function acctRun(kind) { // kind: 'install-claude' | 'login'
     if (su.run || su.fake) return;
+    if (kind === 'login') { suLoginBegin(); return; }
     su.run = kind === 'login' ? 'login' : 'install'; su.fail = null; su.failOut = ''; su.err = ''; renderSetup(false);
     let r = null; try { r = await window.maru.setupRun(kind); } catch (e) { r = null; }
     su.run = null;
@@ -78,21 +79,62 @@
     if (!okNow && !(r && r.reason === 'cancelled')) { su.fail = kind === 'login' ? 'login' : 'install'; su.failOut = r && typeof r.output === 'string' ? r.output : ''; }
     if (su.open && su.step === 'account') renderSetup(false);
   }
-  // 「터미널 열기」: main 이 명령을 정하고 확인 창에서 보여 준다(렌더러는 종류만 보낸다)
-  async function suTerm(kind) {
-    if (su.termBusy || su.fake) return;
-    su.termBusy = true; su.err = ''; renderSetup(false);
-    let r = null; try { r = await window.maru.setupTerminal(kind, lang); } catch (e) { r = null; }
-    su.termBusy = false;
-    const reason = r && r.reason;
-    if (!(r && r.ok) && reason !== 'cancelled') su.err = T(['invalid', 'prereq', 'write', 'launch'].includes(reason) ? 'setup.term.err.' + reason : 'setup.term.err.launch');
-    renderSetup(false);
+  // 로그인: 앱이 뒤에서 숨긴 pty 로 `claude auth login` 을 돌리고 브라우저를 연다(터미널을 열지 않는다, app/CLAUDE.md 제품 전제).
+  // 2초마다 진행(주소·코드 요청)을 본다. 로그인 여부는 2초 점검(acctCheck)이 본다. 코드를 붙여 넣으라고 하면 화면에 입력칸을 연다. 10분이면 끝
+  async function suLoginBegin() {
+    su.run = 'login'; su.fail = null; su.failOut = ''; su.err = ''; su.loginCode = ''; su.loginErr = '';
+    const L0 = { url: '', need: false, ticks: 0, at: Date.now(), timer: 0, busy: false }; su.login = L0; renderSetup(false);
+    let r = null; try { r = await window.maru.spacesLoginStart('me'); } catch (e) { r = null; }
+    if (su.login !== L0) return;
+    if (!r || !r.ok) { suLoginEnd(false, r && r.reason); return; }
+    L0.timer = setInterval(suLoginTick, 2000);
   }
-  async function suCopy(kind) {
-    let ok = false; try { ok = await window.maru.setupCopyCmd(kind); } catch (e) { ok = false; }
-    if (!ok) return;
-    su.copied = kind; renderSetup(false);
-    setTimeout(() => { if (su.copied === kind) { su.copied = ''; if (su.open && su.term) renderSetup(false); } }, 1500);
+  async function suLoginTick() {
+    const L0 = su.login; if (!L0 || L0.busy) return;
+    if (su.auth === 'ok') { suLoginEnd(true); return; }
+    if (Date.now() - L0.at > 10 * 60 * 1000) { suLoginEnd(false); return; }
+    L0.busy = true;
+    let st = null; try { st = await window.maru.spacesLoginState('me'); } catch (e) { st = null; }
+    L0.busy = false;
+    if (su.login !== L0) return;
+    if (!(st && st.ok)) return;
+    if (st.failed) { suLoginEnd(false); return; }
+    if (!st.running) { L0.ticks++; if (L0.ticks >= 3) { suLoginEnd(false); return; } } // 명령은 끝났는데 몇 번 봐도 로그인이 안 됐다
+    const was = L0.url + '|' + L0.need;
+    L0.url = typeof st.url === 'string' ? st.url : ''; L0.need = st.needCode === true;
+    if (was !== L0.url + '|' + L0.need && su.open && su.step === 'account') renderSetup(false);
+  }
+  async function suLoginEnd(ok, reason) {
+    const L0 = su.login; if (L0 && L0.timer) clearInterval(L0.timer);
+    su.login = null; su.run = null; su.loginCode = ''; su.loginErr = '';
+    try { await window.maru.spacesLoginEnd('me'); } catch (e) { /* 무시 */ }
+    await acctCheck(true);
+    if (!ok && su.auth !== 'ok' && reason !== 'cancel') { su.fail = 'login'; su.failOut = reason === 'no-claude' ? T('setup.term.err.prereq') : ''; }
+    if (su.open && su.step === 'account') renderSetup(false);
+  }
+  async function suLoginCodeSend() {
+    const L0 = su.login; if (!L0) return;
+    const v = su.loginCode.trim();
+    let r = null; if (Lib.authCodeOk(v)) { try { r = await window.maru.spacesLoginCode('me', v); } catch (e) { r = null; } }
+    if (su.login !== L0) return;
+    if (!r || !r.ok) { su.loginErr = T('sp.login.codeBad'); renderSetup(false); return; }
+    su.loginCode = ''; su.loginErr = ''; L0.need = false; renderSetup(false);
+  }
+  function suLoginBox() { // 로그인 중: 브라우저 다시 열기·코드 입력칸·취소
+    const L0 = su.login; const box = el('div', 'su-login');
+    box.append(el('p', 'hint', T('me.login.hint')));
+    if (L0.need) {
+      const inp = el('input'); inp.type = 'text'; inp.maxLength = 512; inp.autocomplete = 'off'; inp.spellcheck = false; inp.value = su.loginCode; inp.dataset.k = 'su-login-code'; inp.placeholder = T('sp.login.code'); inp.setAttribute('aria-label', T('sp.login.code'));
+      inp.addEventListener('input', () => { su.loginCode = inp.value; });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); suLoginCodeSend(); } });
+      box.append(el('label', 'lbl', T('sp.login.code')), inp);
+      if (su.loginErr) { const er = el('div', 'su-err', su.loginErr); er.setAttribute('role', 'alert'); box.append(er); }
+    }
+    const row = el('div', 'btn-row');
+    if (L0.need) row.append(obBtn(T('sp.login.codeOk'), 'sm primary', suLoginCodeSend));
+    if (L0.url) row.append(obBtn(T('sp.login.open'), 'sm', () => { window.maru.spacesLoginOpen('me').catch(() => {}); }));
+    row.append(obBtn(T('common.cancel'), 'sm ghost', () => suLoginEnd(false, 'cancel')));
+    box.append(row); return box;
   }
   window.addEventListener('focus', () => {
     if (su.open && su.step === 'account' && !su.checking && !su.fake) acctCheck(false);
@@ -150,15 +192,18 @@
       const r = el('div', 'su-row'); const rt = el('div', 'rt'); const rs = el('div', 'rs');
       rs.append(obGlyph(v.k), el('span', '', T('su.acct.' + v.key)));
       for (const a of v.acts) {
-        const label = T('su.acct.' + a.id); const b = obBtn(label, 'sm', () => { if (a.id === 'terminal') { su.term = true; su.err = ''; renderSetup(true); } else acctRun(a.id === 'install' ? 'install-claude' : 'login'); }, a.off === true || !!su.run);
+        const label = T('su.acct.' + a.id); const b = obBtn(label, 'sm', () => { if (a.id === 'help') { su.term = true; su.err = ''; renderSetup(true); } else acctRun(a.id === 'install' || (a.id === 'retry' && v.id === 'claude') ? 'install-claude' : 'login'); }, a.off === true || !!su.run);
         rs.append(b);
       }
-      rt.append(el('span', '', T('su.acct.row.' + v.id)), rs); r.append(rt); list.append(r);
+      rt.append(el('span', '', T('su.acct.row.' + v.id)), rs); r.append(rt);
+      if (v.id === 'auth' && su.run === 'login' && su.login) r.append(suLoginBox());
+      list.append(r);
     }
     for (const x of su.others) { // git·python3·jq·perl 처럼 설치 도구가 쓰는 것이 빠졌을 때(기존 점검 문구를 그대로 쓴다)
       const r = el('div', 'su-row'); const rt = el('div', 'rt');
       rt.append(el('span', '', T('prereq.name.' + x.id) + (x.detail ? ' ' + x.detail : '')), el('span', 'pill need', T('prereq.status.' + x.status))); r.append(rt);
       if (x.how) r.append(el('div', 'how', T(x.how)));
+      if (x.how === 'prereq.how.clt') { const rr = el('div', 'btn-row'); rr.append(obBtn(T(su.cltAsked ? 'su.clt.asked' : 'su.clt.install'), 'sm', suCltInstall, su.cltAsked === true)); r.append(rr); }
       list.append(r);
     }
     body.append(list);
@@ -168,22 +213,25 @@
     const ready = Lib.accountReady(rows) && (su.fake || su.ready);
     row.append(obBtn(T('su.back'), 'ghost', () => suGo('lang')), obBtn(T('su.next'), 'primary', () => suGo('home'), !ready));
   }
-  function suRenderTerm(body, row, err) { // 「터미널로 하기」: 허용 확인 → 다시 시도 → 명령 두 줄 복사
+  function suRenderTerm(body, row, err) { // 「도움말」: 허용 확인 → 다시 시도 → 설치 안내 → 다시 확인. 터미널은 열지 않는다(app/CLAUDE.md 제품 전제)
     const loginFail = su.fail !== 'install';
     body.append(el('h2', '', T('su.term.title')));
     const s1 = el('div', 'tstep'); s1.append(el('p', '', T(loginFail ? 'su.term.s1login' : 'su.term.s1install')));
     const r1 = el('div', 'btn-row'); r1.append(obBtn(T(loginFail ? 'su.term.retryLogin' : 'su.term.retryInstall'), 'sm', () => { su.term = false; acctRun(loginFail ? 'login' : 'install-claude'); }, !!su.run)); s1.append(r1);
     const s2 = el('div', 'tstep'); s2.append(el('p', '', T('su.term.s2')));
-    const r2 = el('div', 'btn-row'); r2.append(obBtn(T('su.term.open'), 'sm', () => suTerm(loginFail ? 'login' : 'install-claude'), su.termBusy)); s2.append(r2);
-    for (const [kind, cmd] of [['install-claude', Lib.SETUP_INSTALL_CMD], ['login', 'claude auth login']]) {
-      const c = el('div', 'cmd'); c.append(el('code', '', cmd), obBtn(T(su.copied === kind ? 'su.term.copied' : 'su.term.copy'), 'sm', () => suCopy(kind))); s2.append(c);
-    }
+    const r2 = el('div', 'btn-row'); r2.append(obBtn(T('setup.term.guide'), 'sm', () => { window.maru.setupOpenGuide().catch(() => {}); })); s2.append(r2);
     const s3 = el('div', 'tstep'); s3.append(el('p', '', T('su.term.s3')));
     const r3 = el('div', 'btn-row'); r3.append(obBtn(T('su.prereq.recheck'), 'sm', async () => { await acctCheck(true); if (su.claude === 'ok' && su.auth === 'ok') { su.term = false; su.fail = null; renderSetup(true); } }, su.checking)); s3.append(r3);
     body.append(s1, s2, s3);
     if (su.failOut) { const d = el('details', 'su-det'); d.append(el('summary', '', T('su.term.err')), el('pre', 'out', su.failOut)); body.append(d); }
     body.append(err());
     row.append(obBtn(T('su.term.back'), 'ghost', () => { su.term = false; renderSetup(true); }));
+  }
+  // Command Line Tools: 앱이 `xcode-select --install` 을 돌려 macOS 설치 창을 띄운다(터미널을 열지 않는다). 설치가 끝나면 2초 점검이 알아본다
+  async function suCltInstall() {
+    if (su.cltAsked || su.fake) return;
+    let r = null; try { r = await window.maru.setupInstallClt(); } catch (e) { r = null; }
+    su.cltAsked = !!(r && r.ok); su.err = r && r.ok ? '' : T('su.clt.fail'); renderSetup(false);
   }
   function suRenderHome(body, row, err) {
     body.append(el('h2', '', T('su.home.title2')), el('p', '', T('su.home.lead')), el('div', 'su-path', '~/.maru'));

@@ -760,25 +760,10 @@ function parseClaudeProbe(out) {
   return found;
 }
 
-// ---- 첫 설정: 터미널에서 돌릴 명령(순수) ----
-// 설치 명령은 여기 한 곳에서만 고친다(확인 창의 상세와 스크립트가 같은 문자열을 쓴다).
+// ---- 첫 설정: 앱이 뒤에서 돌리는 설치 명령(순수) ----
+// 설치 명령은 여기 한 곳에서만 고친다(확인 창의 상세와 setupRunSpec 이 같은 문자열을 쓴다).
 const SETUP_INSTALL_CMD = 'curl -fsSL https://claude.ai/install.sh | bash';
 const SETUP_KINDS = ['install-claude', 'login'];
-// kind -> 명령 문자열. login 은 claudeBin(절대 경로·제어 문자 없음)을 shellQuote 로 인용한 것만 끼운다. 그 밖은 null
-function setupCommand(kind, claudeBin) {
-  if (kind === 'install-claude') return SETUP_INSTALL_CMD;
-  if (kind === 'login') return typeof claudeBin === 'string' && claudeBin.startsWith('/') && !/[\x00-\x1f\x7f]/.test(claudeBin) ? shellQuote(claudeBin) + ' auth login' : null;
-  return null;
-}
-// .command 스크립트 본문. strings: { run, done, fail }(현재 언어 문구; fail 의 {code} 자리에 종료 코드가 들어간다).
-// 문구는 작은따옴표로 인용해 글자 그대로 출력한다(printf '%s'). 명령이 실패하면(pipefail 포함) done 대신 fail 을 출력한다. 잘못된 입력이면 null
-function buildSetupScript({ kind, claudeBin, strings }) {
-  const cmd = setupCommand(kind, claudeBin);
-  const sq = (x) => "'" + String(x).replace(/'/g, "'\\''") + "'";
-  if (!cmd || !strings || typeof strings.run !== 'string' || typeof strings.done !== 'string' || typeof strings.fail !== 'string') return null;
-  const fail = strings.fail.split('{code}').map(sq).join('"$rc"');
-  return '#!/bin/bash\nset -o pipefail\nprintf \'%s\\n\' ' + sq(strings.run) + '\n' + cmd + '\nrc=$?\nif [ "$rc" -eq 0 ]; then\n  printf \'\\n%s\\n\' ' + sq(strings.done) + '\nelse\n  printf \'\\n%s\\n\' ' + fail + '\nfi\nexit $rc\n';
-}
 
 // ---- 첫 만남 배너 ----
 // 기억 파일이 0개이고 metAt·dismissedAt 이 없고 프로필이 있을 때만 보인다. memories = readMemoryFiles 결과({items, skipped})|null
@@ -1774,21 +1759,21 @@ function onboardRoute({ needed, profile }) {
   return profile ? 'none' : 'name';
 }
 // 2단계 두 줄(Claude Code, 로그인). c = { claude: 'ok'|'missing'|'need'|null(확인 중), auth: 'ok'|'need'|'unknown'|null, run: 'install'|'login'|null, fail: 'install'|'login'|null }
-// 줄 = { id, k: 'spin'|'ring'|'ok'|'bad', key: 글 키(su.acct.*), acts: [{ id: 'install'|'login'|'terminal', off?: true }] }
+// 줄 = { id, k: 'spin'|'ring'|'ok'|'bad', key: 글 키(su.acct.*), acts: [{ id: 'install'|'login'|'retry'|'help', off?: true }] }(터미널로 가는 동작은 없다)
 function accountRows(c) {
   const o = c || {};
   const claudeOk = o.claude === 'ok';
   let a;
   if (o.run === 'install') a = { id: 'claude', k: 'spin', key: 'installing', acts: [] };
   else if (claudeOk) a = { id: 'claude', k: 'ok', key: 'installed', acts: [] };
-  else if (o.fail === 'install') a = { id: 'claude', k: 'bad', key: 'installFail', acts: [{ id: 'terminal' }] };
+  else if (o.fail === 'install') a = { id: 'claude', k: 'bad', key: 'installFail', acts: [{ id: 'retry' }, { id: 'help' }] };
   else if (o.claude == null) a = { id: 'claude', k: 'spin', key: 'checking', acts: [] };
   else a = { id: 'claude', k: 'ring', key: 'need', acts: [{ id: 'install' }] };
   let b;
   if (o.run === 'login') b = { id: 'auth', k: 'spin', key: 'loginWait', acts: [] };
   else if (claudeOk && o.auth === 'ok') b = { id: 'auth', k: 'ok', key: 'loggedIn', acts: [] };
   else if (!claudeOk) b = { id: 'auth', k: 'ring', key: 'need', acts: [{ id: 'login', off: true }] };
-  else if (o.fail === 'login') b = { id: 'auth', k: 'bad', key: 'loginFail', acts: [{ id: 'terminal' }] };
+  else if (o.fail === 'login') b = { id: 'auth', k: 'bad', key: 'loginFail', acts: [{ id: 'retry' }, { id: 'help' }] };
   else if (o.auth == null) b = { id: 'auth', k: 'spin', key: 'checking', acts: [] };
   else b = { id: 'auth', k: 'ring', key: 'need', acts: [{ id: 'login' }] };
   return [a, b];
@@ -1796,7 +1781,7 @@ function accountRows(c) {
 // 2단계 화면의 상태 서명(순수): 같으면 다시 그리지 않는다(2초 점검이 말풍선·초점을 지우지 않게). c = { claude, auth, others: [{ id, status }], run, fail, ready }
 const accountSig = (c) => { const o = c || {}; return [o.claude, o.auth, (Array.isArray(o.others) ? o.others : []).map((x) => x && x.id + ':' + x.status).join(','), o.run, o.fail, o.ready === true].map((v) => String(v)).join('|'); };
 const accountReady = (rows) => Array.isArray(rows) && rows.length === 2 && rows.every((r) => r && r.k === 'ok');
-// 숨은 설치·로그인 실행 명세. kind 는 SETUP_KINDS 의 값. 터미널 창 없이 자식 프로세스로 돌린다(실패하면 「터미널로 하기」 화면). login 은 claudeBin(절대 경로·제어 문자 없음)만 쓴다
+// 숨은 설치·로그인 실행 명세. kind 는 SETUP_KINDS 의 값. 터미널 창 없이 자식 프로세스로 돌린다(실패하면 「도움말」 화면). 첫 설정의 로그인은 이제 숨긴 pty(spaces:login-start 'me')를 쓴다. login 은 claudeBin(절대 경로·제어 문자 없음)만 쓴다
 // setup:run 을 받아도 되는가(순수): 첫 설정이 끝나지 않았을 때(상태가 없거나 doneAt 이 비어 있다)만 참
 const setupRunAllowed = (state) => !(state && typeof state === 'object' && state.doneAt);
 const SETUP_RUN_MS = { 'install-claude': 300000, login: 180000 };
@@ -1908,8 +1893,8 @@ const api = {
   FIRST_MEETING_TEXT, safeManifestPath, parseMarker, readMarker, readSyncing, cmpVersion, readPayloadVersion, scanPayload, homeStatus, cleanStaleTmp,
   syncPayload, syncClaudeMd, managedAction, appendSyncLog, parseOnboarded, firstMeetingGate, firstMeetingPaste, MCP_FILL_TEXT, mcpFillPaste, probeMemoryDir, defaultSetupState,
   validateSetupState, parseSetupState, loadSetupState, saveSetupState, deriveSetupState, mergeProfile, setupStage, setupUnfinished, PREREQ_IDS, childPath,
-  findInPath, modelPrereqs, prereqsReady, nvmVersionDirs, claudeCandidates, CLAUDE_PROBE_CMD, parseClaudeProbe, SETUP_INSTALL_CMD, SETUP_KINDS, setupCommand,
-  buildSetupScript, firstMeetingBanner, memoryFresh,CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, cleanPromptText,
+  findInPath, modelPrereqs, prereqsReady, nvmVersionDirs, claudeCandidates, CLAUDE_PROBE_CMD, parseClaudeProbe, SETUP_INSTALL_CMD, SETUP_KINDS,
+   firstMeetingBanner, memoryFresh,CHILD_MAX, CHILD_RATE_MAX, CHILD_RATE_MS, CHILD_DAY_MAX, REQ_MAX_BYTES, REQ_STALE_MS, REQ_NAME_RE, cleanPromptText,
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,

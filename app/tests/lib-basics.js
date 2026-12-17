@@ -1011,7 +1011,7 @@ t('화면이 쓰는 키가 표에 모두 있다', () => {
   for (const m of src.matchAll(/\btr\('([a-z][\w.-]*)'/g)) used.add(m[1]);
   for (const m of src.matchAll(/data-i18n(?:-aria|-title)?="([^"]+)"/g)) used.add(m[1]);
   for (const m of src.matchAll(/\brow\('\w+',\s*'\w+',\s*'([\w.-]+)'/g)) used.add(m[1]);
-  for (const m of src.matchAll(/'(copyLogin|install|open(?!Directory)[A-Z]\w+)'/g)) used.add('act.' + m[1]); // 행 동작 버튼 문구
+  for (const m of src.matchAll(/'(login|install|open(?!Directory)[A-Z]\w+)'/g)) used.add('act.' + m[1]); // 행 동작 버튼 문구
   assert.ok(used.size > 40);
   for (const k of used) if (!k.endsWith('.')) assert.ok(Object.prototype.hasOwnProperty.call(I.STR.ko, k), '표에 없음: ' + k);
 });
@@ -1933,30 +1933,49 @@ t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
 });
 
 // ---- 제품 전제(app/CLAUDE.md): 터미널을 쓰지 않는다 ----
-// 화면 문구가 사용자에게 터미널·명령을 시키면 안 된다. 아래는 이 규칙 전(2026-12-17)부터 있던 문구라 남겨 둔 목록이고, 줄이기만 한다.
-// 새 문구가 걸리면 목록에 더하지 말고 터미널 없이 끝나는 흐름으로 바꾼다
-const TERM_LEGACY = new Set([
-  'su.prereq.intro', 'setup.term.install', 'setup.term.login', 'setup.term.hint', 'setup.term.confirmTitle', 'setup.term.confirmInstall',
-  'setup.term.confirmLogin', 'setup.term.run', 'setup.term.err.launch', 'prereq.how.claude', 'prereq.how.auth', 'prereq.how.clt',
-  'su.done.authCheck', 'su.acct.terminal', 'su.term.title', 'su.term.s2', 'meet.note.setup', 'meet.note.ok',
-  'agent.waiting.sub', 'inbox.check.builtin', 'rc.title', 'rc.err.screen', 'rc.confirm.detail', 'read.wait.term',
-  'read.input.wait', 'read.input.force-screen', 'read.input.force-cleared', 'read.input.force-unsent', 'read.input.draft', 'read.input.touched',
-  'read.ask.term', 'read.menu.term', 'read.menu.moved', 'read.menu.waiting', 'read.menu.other', 'read.ask.termnote',
-  'read.ask.termby', 'read.ask.err.expired', 'read.ask.err.save', 'read.ask.left', 'read.ask.err.invalid', 'read.ask.expired',
-  'read.input.first-screen', 'read.input.first-unsent', 'read.input.slash-term', 'read.input.slash-nosession', 'read.input.slash-unknown', 'read.input.slash-screen',
-  'read.input.slash-unsent', 'read.input.busycmd', 'read.input.queuednow', 'read.input.stop-queued', 'read.input.stop-send-screen', 'read.input.stop-send-unsent',
-  'read.ended.fail', 'read.input.stop-draft', 'read.input.stop-screen', 'read.input.busy-unsent', 'read.input.busy-short', 'read.busy',
-  'read.wait', 'read.input.img-screen', 'read.input.img-unsent', 'act.loginCopied',
-  'inbox.err.risky', 'rc.err.unknown', 'rc.err.busy', 'rc.note.failed', 'read.input.force', 'read.input.first-touched', 'read.survey.title', 'read.survey.foot',
-  'read.perm.foot', 'read.menu.title', 'read.menu.aria', 'read.input.img-nosession', 'read.att.maybe', 'read.kidq.form.foot', 'set.autowake.desc',
-]);
-t('화면 문구가 새로 터미널·명령을 시키지 않는다(제품 전제)', () => {
-  const re = /터미널(에서|을 열|로 하기|입력줄)|\/login\b|claude auth login/;
-  const reEn = /in (the|a) terminal|\/login\b|claude auth login/i;
-  for (const [lang, rx] of [['ko', re], ['en', reEn]]) {
+// 화면 문구가 사용자에게 터미널·명령을 시키면 안 된다. 1.9.3 에서 옛 문구를 모두 걷어 냈으므로 남겨 두는 목록은 없다.
+// 걸리면 목록을 만들지 말고 터미널 없이 끝나는 흐름(「Claude 화면」 카드, 숨긴 로그인, 앱이 띄우는 설치 창)으로 바꾼다.
+// 「터미널 열기」·「터미널 접기」 같은 고급 선택지의 이름과 Cmd+Shift+R 다시 시작 안내는 시키는 문구가 아니라서 걸리지 않는다
+const TERM_RE_KO = /터미널(에서|에 [^.]*(입력|붙여|누르)|을 열|을 확인|로 하기|로 답|로 직접| ?입력줄)|「터미널 열기」로|\/login\b|claude auth login|xcode-select/;
+const TERM_RE_EN = /in (the|a) terminal|open the terminal|check the terminal|use terminal\b|"open terminal"|\/login\b|claude auth login|xcode-select/i;
+t('화면 문구가 터미널·명령을 시키지 않는다(제품 전제)', () => {
+  for (const [lang, rx] of [['ko', TERM_RE_KO], ['en', TERM_RE_EN]]) {
     for (const [k, v] of Object.entries(I.STR[lang])) {
       const s = Array.isArray(v) ? v.join(' ') : String(v);
-      if (rx.test(s)) assert.ok(TERM_LEGACY.has(k), lang + ' ' + k + ': 터미널을 시키는 새 문구');
+      assert.ok(!rx.test(s), lang + ' ' + k + ': 터미널·명령을 시키는 문구');
     }
   }
+  // 거르는 식이 실제로 옛 문구를 잡는지(식이 느슨해지지 않게)
+  for (const s of ['터미널에서 답하세요', '터미널을 열어 확인하세요', '위의 「터미널 열기」로 확인하세요', '터미널에 /remote-control 을 직접 입력하세요', '터미널 입력줄에 쓰던 글']) assert.ok(TERM_RE_KO.test(s), s);
+  for (const s of ['Answer in the terminal.', 'Open the terminal to check.', 'Check the terminal.', 'Use Terminal', 'run claude auth login']) assert.ok(TERM_RE_EN.test(s), s);
+});
+t('터미널로 보내는 첫 설정 길이 없다: Terminal.app 실행·명령 복사 IPC 가 사라졌고, 실패 줄은 다시 시도·도움말만 준다', () => {
+  const pre = srcText('preload.js'); const main = srcText('main/inbox-setup.js');
+  assert.ok(!/setup:terminal|setup:copy-cmd|settings:copy-login|open', \['-a', 'Terminal'/.test(pre + main));
+  const rows = L.accountRows({ claude: 'missing', auth: 'need', fail: 'install' });
+  assert.deepStrictEqual(rows[0].acts.map((a) => a.id), ['retry', 'help']);
+  const rows2 = L.accountRows({ claude: 'ok', auth: 'need', fail: 'login' });
+  assert.deepStrictEqual(rows2[1].acts.map((a) => a.id), ['retry', 'help']);
+  assert.ok(/'spaces:login-start'/.test(srcText('main/spaces.js')) && /slug === 'me'/.test(srcText('main/spaces.js')), '개인 로그인도 숨긴 로그인');
+  assert.ok(/spacesLoginStart\('me'\)/.test(srcText('renderer/renderer-onboard.js')), '첫 설정 로그인은 숨긴 로그인');
+});
+t('세션 화면 카드: 화면 줄 정리·키 글·넣을 글 검사', () => {
+  assert.deepStrictEqual(L.screenCard({ lines: ['', ' a  ', '', '', 'b', '', '  '] }).lines, [' a', '', 'b']);
+  assert.deepStrictEqual(L.screenCard(null).lines, []);
+  assert.deepStrictEqual(L.screenCard({ lines: [1] }).lines, []);
+  const many = Array.from({ length: 60 }, (_, i) => 'L' + i);
+  assert.strictEqual(L.screenCard({ lines: many }).lines.length, L.SCREEN_CARD_DEFAULT);
+  assert.strictEqual(L.screenCard({ lines: many }, 999).lines.length, L.SCREEN_CARD_MAX);
+  assert.strictEqual(L.screenCard({ lines: many }).lines.at(-1), 'L59', '마지막 줄을 남긴다');
+  assert.strictEqual(L.screenCard({ lines: ['a\x1b[31mb\x07'] }).lines[0].includes('\x1b'), false, '제어 문자는 지운다');
+  assert.strictEqual(L.screenKeySeq('up', false), '\x1b[A'); assert.strictEqual(L.screenKeySeq('up', true), '\x1bOA');
+  assert.strictEqual(L.screenKeySeq('down', true), '\x1bOB'); assert.strictEqual(L.screenKeySeq('enter'), '\r');
+  assert.strictEqual(L.screenKeySeq('esc'), '\x1b'); assert.strictEqual(L.screenKeySeq('tab'), '\t'); assert.strictEqual(L.screenKeySeq('rm -rf'), '');
+  for (const k of L.SCREEN_KEYS) { assert.notStrictEqual(L.screenKeySeq(k), ''); for (const lg of I.LANGS) { assert.ok(I.STR[lg]['read.screen.key.' + k]); assert.ok(I.STR[lg]['read.screen.key.' + k + '.aria']); } }
+  assert.strictEqual(L.screenTypeText('1'), '1'); assert.strictEqual(L.screenTypeText('a\nb'), 'a b');
+  for (const bad of ['', '   ', 'x'.repeat(501), 'a\x1bb', 'a\x03', null]) assert.strictEqual(L.screenTypeText(bad), '', JSON.stringify(bad));
+  const core = srcText('renderer/renderer-core.js');
+  assert.ok(/readScreenEl = el\('section', 'read-menu read-screen'\)/.test(core) && /r\.pre\.textContent = /.test(core), '화면 글은 textContent 로만');
+  assert.ok(!/readExpandTerm\(\)/.test(core), '읽기 화면의 카드 단추는 터미널을 펼치지 않는다');
+  assert.ok(/readWaitTermBtn\.addEventListener\('click', \(\) => \{[^}]*readScreenShow\(\)/.test(srcText('renderer/renderer-read.js')), '「화면 보고 답하기」는 카드를 연다');
 });

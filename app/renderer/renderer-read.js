@@ -1556,8 +1556,8 @@
     if (fw && fw.sf === true && noteKey === '') noteKey = 'force';
     const txt = readDropMsg || (noteKey ? T('read.input.' + noteKey, { max: Lib.readPasteNum(Lib.READ_SEND_MAX) }) : '');
     readInputBox.classList.toggle('wait', wait); readInputNote.classList.toggle('wait', wait);
-    const undo = !readDropMsg && noteKey === 'fillswap' && readFillPrev !== null; const sig = txt + (undo ? '\n+undo' : '');
-    if (readNoteSig !== sig) { readNoteSig = sig; if (undo) readInputNote.replaceChildren(document.createTextNode(txt + ' '), noteButton(T('read.input.fillundo'), readFillUndo)); else readInputNote.textContent = txt; } // 「되돌리기」 단추가 있는 동안은 다시 그리지 않는다(포커스를 잃지 않게)
+    const undo = !readDropMsg && noteKey === 'fillswap' && readFillPrev !== null; const scr = !readDropMsg && !undo && READ_SCREEN_NOTE_KEYS.includes(noteKey) && readScreenEl.hidden; const sig = txt + (undo ? '\n+undo' : scr ? '\n+screen' : '');
+    if (readNoteSig !== sig) { readNoteSig = sig; if (undo) readInputNote.replaceChildren(document.createTextNode(txt + ' '), noteButton(T('read.input.fillundo'), readFillUndo)); else if (scr) readInputNote.replaceChildren(document.createTextNode(txt + ' '), noteButton(T('read.screen.open'), readScreenShow)); else readInputNote.textContent = txt; } // 「세션 화면」 카드를 가리키는 안내에는 카드를 여는 단추를 붙인다(터미널을 열지 않는다) // 「되돌리기」 단추가 있는 동안은 다시 그리지 않는다(포커스를 잃지 않게)
     readInputNote.hidden = txt === '';
     const btnCtx = { on: readCurOn && !!readCurId && readCurId === activeId, ux: readUx(), comp: !readDevStop && readSessSrc() === 'precompact', ask: !!readAskCur(), ended: lock === 'ended' };
     const stopOn = Lib.readStopBtnShow(btnCtx); if (readStopBtn.hidden === stopOn) readStopBtn.hidden = !stopOn; // 중단 단추: 작업 중일 때만 보인다(Esc 로 멈추기와 같은 조건)
@@ -1945,7 +1945,7 @@
     else readLbFix = 'send';
   });
   readSendBtn.addEventListener('click', () => { readSendNow(); });
-  readWaitTermBtn.addEventListener('click', () => { if (modalOpen() || !activeId || activeId !== readCurId) return; termOpenFocus(); }); // 터미널을 열고 포커스만 준다. 권한 질문에는 사용자가 터미널에서 직접 답한다(pty 에 아무것도 쓰지 않는다)
+  readWaitTermBtn.addEventListener('click', () => { if (modalOpen() || !activeId || activeId !== readCurId) return; readScreenShow(); }); // 터미널 대신 읽기 화면 안의 「세션 화면」 카드를 연다(app/CLAUDE.md 제품 전제)만 준다. 권한 질문에는 사용자가 터미널에서 직접 답한다(pty 에 아무것도 쓰지 않는다)
   // ---- Esc 로 진행 중인 요청 멈추기: 읽기 화면 안에 포커스가 있고 화면이 작업 중일 때만 main 에 요청한다. 판단과 쓰기는 모두 main(read:stop)이 한다 ----
   // 터미널에서 Esc 로 끊은 턴: 직전에 보낸 글을 읽기 화면 입력창에 되돌린다(입력창이 비어 있고 첨부가 없을 때만, Esc 마다 한 번. 터미널에는 쓰지 않는다)
   const readEscBackSeen = new Map(); // 작업 공간 id -> 처리한 Esc 시각

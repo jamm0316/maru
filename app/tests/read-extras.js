@@ -219,7 +219,7 @@ t('Esc 로 멈추기: talkLastUserText 와 연결(문자열 검사)', () => {
   assert.ok(!/\\x1b'\s*\)|\\x1b"\s*\)/.test(body), '리터럴 Esc 쓰기 없음');
   assert.ok(pre.includes("'read:stop'") && /readStop: \(id, inputClean\)[^\n]*inputClean === true/.test(pre)); assert.ok(ren.includes('window.maru.readStop(id, clean)'));
   for (const k of ['stopped', 'stoprestored', 'stop-draft', 'stop-screen', 'stop-unsure', 'stop-tool', 'stop-queued', 'stop-kept', 'stop-send-screen', 'stop-send-unsent']) for (const lang of I.LANGS) assert.ok(typeof I.STR[lang]['read.input.' + k] === 'string' && I.STR[lang]['read.input.' + k].length > 0, lang + ':' + k);
-  assert.strictEqual(I.STR.ko['read.input.stop-queued'], '대기열에 글이 있어 멈추지 않았습니다. 터미널에서 Esc 를 누르면 멈추고 대기열의 글을 보냅니다.');
+  assert.strictEqual(I.STR.ko['read.input.stop-queued'], '대기열에 글이 있어 멈추지 않았습니다. 「세션 화면」 카드의 Esc 를 누르면 멈추고 대기열의 글을 보냅니다.');
   assert.strictEqual(I.STR.ko['read.input.stop-kept'], '요청을 멈췄습니다. 보낸 글은 위 대화에 남아 있습니다.');
   for (const k of ['stop-unsure', 'stop-tool', 'stop-queued', 'stop-kept', 'stop-send-screen', 'stop-send-unsent']) assert.ok(!/Claude/i.test(I.STR.ko['read.input.' + k] + I.STR.en['read.input.' + k]), '화면 문구에 제품 이름 없음: ' + k);
   assert.ok(ren.includes("r === 'busy-tool' ? 'stop-tool'") && ren.includes("'stop-kept'") && ren.includes('readDrafts.set(id, back)'));
@@ -388,7 +388,7 @@ t('읽기 화면 다시 시작: main·렌더러·문구 연결', () => {
   assert.ok(ren.includes('readEndedHeld') && ren.includes('Date.now() - readEndedAt < 500') && ren.includes("m === 'readended'"));
   for (const k of ['title', 'new', 'resume', 'noresume', 'fail', 'notended', 'nofolder']) for (const lang of I.LANGS) { const s = I.STR[lang]['read.ended.' + k]; assert.ok(typeof s === 'string' && s.length > 0 && !/Claude/i.test(s), lang + ':' + k); }
   assert.strictEqual(I.STR.ko['read.ended.title'], '세션이 끝났습니다.'); assert.strictEqual(I.STR.ko['read.ended.noresume'], '이어 열 세션 기록을 찾지 못했습니다.');
-  assert.strictEqual(I.STR.ko['read.ended.fail'], '다시 시작하지 못했습니다. 터미널을 열어 확인하세요.'); assert.strictEqual(I.STR.ko['read.ended.notended'], '세션이 아직 실행 중입니다.');
+  assert.strictEqual(I.STR.ko['read.ended.fail'], '다시 시작하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); assert.strictEqual(I.STR.ko['read.ended.notended'], '세션이 아직 실행 중입니다.');
 });
 t('채울 글 띠: 대기열 넣기·빼기·한도(순수)', () => {
   assert.strictEqual(L.READ_FILL_MAX, 3);
@@ -1208,9 +1208,9 @@ t('읽기 화면 단추: 자리와 연결(원문 검사). 새 길을 만들지 �
   assert.strictEqual((rd.match(/window\.maru\.readStop\(/g) || []).length, 1, '렌더러에서 read:stop 을 부르는 곳은 readStopNow 하나');
   const sb = rd.split("readStopBtn.addEventListener('click'")[1].split('\n  });')[0];
   assert.ok(/Lib\.readStopBtnShow\(/.test(sb) && /readStopNow\(\)/.test(sb) && !/window\.maru\./.test(sb));
-  // 터미널에서 답하기: 터미널을 열고 포커스만 준다
+  // 화면 보고 답하기: 터미널 대신 읽기 화면 안의 「Claude 화면」 카드만 연다(app/CLAUDE.md 제품 전제). 단추 자체는 pty 에 쓰지 않는다
   const wb = rd.split("readWaitTermBtn.addEventListener('click'")[1].split('\n')[0];
-  assert.ok(/termOpenFocus\(\)/.test(wb) && !/window\.maru\./.test(wb) && !/write|readAskAnswer/.test(wb));
+  assert.ok(/readScreenShow\(\)/.test(wb) && !/termOpenFocus/.test(wb) && !/window\.maru\./.test(wb) && !/write|readAskAnswer/.test(wb));
   // Finder에서 보기: 작업 공간 id 만 보낸다. 거부되면 문구 하나
   const rv = rd.split('async function wsRevealNow(id)')[1].split('\n  }')[0];
   assert.ok(/window\.maru\.revealWorkspace\(id\)/.test(rv) && /T\(Lib\.wsRevealFailKey\(\)\)/.test(rv) && !/cwd|path/.test(rv));
@@ -1367,7 +1367,7 @@ t('질문 카드: main·렌더러·preload·문구·스타일 연결(원문 검�
   assert.strictEqual(L.askSignText({ id: 'toolu_1', questions: [{ question: 'q' }] }, 'chat', {}), 'maru-ask-v2\ntoolu_1\nchat', '더 대화하기도 서명한다(세 줄)');
   assert.strictEqual(L.askAnswerJson({ id: 'toolu_1' }, 'chat', {}, 'ab'), '{"v":2,"id":"toolu_1","action":"chat","answers":{},"sig":"ab"}\n'); assert.strictEqual(L.askSignText({ id: 'toolu_1' }, 'other', {}), null);
   for (const k of ['title', 'meta', 'min', 'sec', 'aria', 'single', 'multi', 'other', 'other.aria', 'foot', 'term', 'send', 'sending', 'termnote', 'done', 'doneby', 'termby', 'expired', 'err.expired', 'err.busy-ui', 'err.save', 'err.stale', 'err.incomplete', 'err.conflict', 'err.badtext', 'err.toolong', 'err.invalid', 'lost.title', 'lost', 'openterm', 'left', 'chat', 'chatnote', 'needtext']) { assert.ok(I.STR.ko['read.ask.' + k] && I.STR.en['read.ask.' + k], k); }
-  assert.ok(I.STR.ko['read.ask.err.toolong'].includes('답이 너무 깁니다(2000자까지)') && I.STR.ko['read.ask.lost'].includes('답이 전달되지 않았을 수 있습니다. 터미널을 확인하세요.'));
+  assert.ok(I.STR.ko['read.ask.err.toolong'].includes('답이 너무 깁니다(2000자까지)') && I.STR.ko['read.ask.lost'].includes('답이 전달되지 않았을 수 있습니다. 「세션 화면」 카드에서 확인하세요.'));
   for (const k of ['read.input.ask', 'read.input.askesc']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   assert.ok(I.t('ko', 'read.ask.meta', { n: 2, time: '9분' }) === '질문 2개 · 9분 안에 답하세요' && I.t('en', 'read.ask.meta', { n: 1, time: '9 min' }) === '1 question · answer within 9 min');
 });

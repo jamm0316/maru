@@ -31,8 +31,8 @@ t('accountRows: 확인 중 → 필요 → 설치 중 → 로그인 대기 → �
   assert.deepStrictEqual(k({ claude: 'ok', auth: 'need' }), ['ok:installed:', 'ring:need:login']);
   assert.deepStrictEqual(k({ claude: 'ok', auth: 'need', run: 'login' }), ['ok:installed:', 'spin:loginWait:']);
   assert.deepStrictEqual(k({ claude: 'ok', auth: 'ok' }), ['ok:installed:', 'ok:loggedIn:']);
-  assert.deepStrictEqual(k({ claude: 'missing', auth: 'need', fail: 'install' }), ['bad:installFail:terminal', 'ring:need:login!']);
-  assert.deepStrictEqual(k({ claude: 'ok', auth: 'need', fail: 'login' }), ['ok:installed:', 'bad:loginFail:terminal']);
+  assert.deepStrictEqual(k({ claude: 'missing', auth: 'need', fail: 'install' }), ['bad:installFail:retry,help', 'ring:need:login!']);
+  assert.deepStrictEqual(k({ claude: 'ok', auth: 'need', fail: 'login' }), ['ok:installed:', 'bad:loginFail:retry,help']);
   assert.deepStrictEqual(k({ claude: 'ok', auth: 'unknown' }), ['ok:installed:', 'ring:need:login']);
 });
 t('accountReady: 두 줄이 모두 완료일 때만 참(로그인 확인 중·필요는 거짓)', () => {
