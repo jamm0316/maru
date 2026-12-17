@@ -46,6 +46,7 @@
     const name = profile ? profile.name : '';
     $('user-name').textContent = name;
     $('avatar-ch').textContent = name ? [...name][0].toUpperCase() : '·';
+    if (typeof spAcctPaint === 'function') spAcctPaint(); // 둘째 줄(지금 칸 계정)의 툴팁에 이름을 다시 넣는다
   }
 
   // ---- 사용자 메뉴(칩 위로 열림) ----
