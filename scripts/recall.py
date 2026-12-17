@@ -29,6 +29,7 @@ FIELD_ONLY = False             # 문턱 단위를 이름·설명·단서에서�
 MIN_SCORE_K = 2.7            # 점수 하한 = 이 값 × ln(후보 수). 후보 1,700개에서 약 20. 문턱을 통과해도 이보다 낮으면 뺀다
 FLOOR_MIN_DOCS = 100           # 후보가 이보다 적으면 점수 하한을 쓰지 않는다
 MIN_UNITS = 2                # 겹친 드문 낱말 단위 수(이번 글에서 1 이상 포함)
+IDENT_UNITS = 2              # 이번 글의 식별자(is_ident: 티켓 키·해시·파일 이름)가 겹치면 이 단위로 센다: 「DEV2-372 알려 줘」 한 낱말로도 통과
 SCOPE_PROJECT, SCOPE_TAG, SCOPE_OTHER = 1.5, 1.2, 0.6
 KIND_W = {"feedback": 1.3, "decision": 1.3, "project": 1.0, "reference": 0.9}
 STALE_W = 0.7
@@ -49,7 +50,7 @@ SESSION_CAP = 6000
 BODY_CAP = 4000
 MAX_FILE = 262144
 MAX_MEM_FILES = 600
-CACHE_VER = 7
+CACHE_VER = 8
 # 하이브리드(의미 유사도) 계수. 유사도 문턱은 모델마다 눈금이 달라 manifest(embed.py MODELS)의 값이 먼저이고, 새벽 조정(recall-tune.json)이 그 위에 덮는다
 RRF_K = 60
 # 안전한 결합(기본): 의미 점수는 순위만 돕는다. 넣을지는 BM25 문턱이 정하고(vpass 1.01 = 유사도만으로는 통과 없음),
@@ -88,6 +89,10 @@ def is_machine(text):
 
 TOKEN_RE = re.compile(r"[가-힣]+|[a-z0-9][a-z0-9_./:\-]*")
 SPLIT_RE = re.compile(r"[_./:\-]+")
+URL_RE = re.compile(r"(?:https?|ftp)://[^/]+/?(.*)$")   # 질문 속 링크: 도메인 뒤 경로만 쓴다
+TICKET_IN_RE = re.compile(r"(?<![a-z0-9])[a-z][a-z0-9]{0,9}-[0-9]{2,6}(?![a-z0-9])")
+IDENT_RE = re.compile(r"[a-z][a-z0-9]{0,9}-[0-9]{2,6}|[0-9a-f]{7,40}")   # 티켓 키(번호 2자리 이상: utf-8·gpt-4 는 뺀다) | 커밋 해시·노션 페이지 번호
+FILE_RE = re.compile(r"[a-z0-9_\-]{2,}\.(?:js|ts|py|sh|md|json|java|kt|yml|yaml|sql|go|rb|css|html)")   # 확장자 붙은 파일 이름
 LINK_RE = re.compile(r"\[\[([^\[\]\n|#]{1,80})(?:[|#][^\]\n]*)?\]\]")
 JHDR = re.compile(r"^## [0-9]{2}:[0-9]{2}")
 JITEM = re.compile(r"^- \[(한 일|결정|남은 일)\] \((10|[1-9])\) @([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + r"]{1,24}))? (.+)$")
@@ -95,22 +100,43 @@ INBOX_RE = re.compile(r"^(?:@([" + TAG_CHARS + r"]{1,12})(?:/([" + SLUG_CHARS + 
 
 
 # ---- 글 → 낱말
+def _alnum(s, g, out):
+    """영숫자 덩어리 하나 → 통째·구분자 조각·식별자(티켓 키) 낱말. 모두 같은 묶음 g(자리 -1)."""
+    s = s.strip("._/:-")
+    parts = [p for p in SPLIT_RE.split(s) if len(p) >= 2 and p not in STOP and not (p.isdigit() and len(p) < 3)]
+    cand = []
+    if len(s) >= 2 and s not in STOP and not (s.isdigit() and len(s) < 3): cand.append(s)
+    if len(parts) > 1 or (parts and parts[0] != s): cand += [p for p in parts if p != s]
+    cand += [k for k in TICKET_IN_RE.findall(s) if k != s and k not in cand]   # 「dev2-372-ai-mcp」 안의 티켓 키 「dev2-372」
+    for t in cand: out.append((t, (g, -1)))
+
+
 def tokens(text):
-    """(낱말, (묶음, 자리)) 목록. 한글은 2글자 조각(자리는 이어지는 번호), 영숫자는 통째와 구분자 조각(자리 0)."""
+    """(낱말, (묶음, 자리)) 목록. 한글은 2글자 조각(자리는 이어지는 번호), 영숫자는 통째와 구분자 조각(자리 0).
+    링크(https://…)는 도메인을 버리고 경로의 「/」 마디마다 따로 묶음을 준다: 링크 하나가 문턱의 1단위로만 세어지지 않게(R27)."""
     out = []
-    for g, m in enumerate(TOKEN_RE.finditer((text or "").lower())):
+    g = 0
+    for m in TOKEN_RE.finditer((text or "").lower()):
         s = m.group(0)
+        g += 1
         if "가" <= s[0] <= "힣":
             last = len(s) - 1 - (1 if TAIL_DROP and len(s) >= 3 else 0)   # 3글자 이상 낱말의 끝 조각은 조사가 붙은 것이 많아 뺀다
             for i in range(last): out.append((s[i:i + 2], (g, i)))
             continue
-        s = s.strip("._/:-")
-        parts = [p for p in SPLIT_RE.split(s) if len(p) >= 2 and p not in STOP and not (p.isdigit() and len(p) < 3)]
-        cand = []
-        if len(s) >= 2 and s not in STOP and not (s.isdigit() and len(s) < 3): cand.append(s)
-        if len(parts) > 1 or (parts and parts[0] != s): cand += [p for p in parts if p != s]
-        for t in cand: out.append((t, (g, -1)))
+        u = URL_RE.match(s)
+        if u:
+            for seg in u.group(1).split("/"):
+                if seg: _alnum(seg, g, out); g += 1
+            continue
+        _alnum(s, g, out)
     return out
+
+
+def is_ident(t):
+    """식별자 낱말(티켓 키·커밋 해시·노션 페이지 번호·확장자 붙은 파일 이름). 우연히 겹칠 일이 거의 없어 혼자서도 문턱을 채운다."""
+    if FILE_RE.fullmatch(t): return True
+    if not IDENT_RE.fullmatch(t): return False
+    return "-" in t or (any(c.isdigit() for c in t) and any(c.isalpha() for c in t))   # 해시는 숫자와 글자가 섞여야(날짜 20261217 은 아니다)
 
 
 def count_terms(text, weight=1.0, into=None):
@@ -429,6 +455,7 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
     strong_lim = max(RARE_MIN, int(math.ceil(STRONG_FRAC * n)))   # 이번 글의 겹친 낱말 중 하나는 더 드물어야 한다
     strong = {t for t in rare if df[t] <= strong_lim and t in {x for x, _ in ctoks}}
     cur_rare = {t for t, _ in ctoks if t in rare}
+    ident = {t for t in cur_rare if is_ident(t)}
     if sims and is_ack(prompt): sims = None   # 맞장구는 의미 검색을 쓰지 않는다(BM25 문턱만)
     if sims and ctx and nc < SHORT_HI and not cur_rare: hp = dict(hp, vpass=1.01)   # 짧은 글의 의미 질의에는 ctx 가 붙었다: 유사도만으로는 넣지 않는다(S10)
     if not cur_rare and not sims: return []
@@ -453,7 +480,9 @@ def search(docs, prompt, prev_prompt, tag, keys, today, sims=None, hp=None, ctx=
         ft = set(d["ft"]) if (FIELD_ONLY and "ft" in d) else tf  # 문턱은 이름·설명·단서에 든 낱말만 센다(긴 본문의 우연한 겹침을 막는다)
         cu = units_of(ctoks, {t for t in cur_rare if t in ft})
         pu = units_of(ptoks, {t for t in rare if t in ft and t not in cur_rare}) if ptoks else []
-        scored.append({"bm": bm, "score": bm * mult, "mult": mult, "cos": cos, "doc": d, "cu": cu, "units": len(cu) + len(pu), "words": cu + pu, "pass": bool(cu) and len(cu) + len(pu) >= MIN_UNITS and any(t in ft for t in strong)})
+        idh = any(t in ft for t in ident)   # 이번 글의 식별자가 이 후보에 있다: 단위 수를 채우고 「더 드문 낱말」 몫도 한다
+        nu = max(len(cu) + len(pu), IDENT_UNITS if idh else 0)
+        scored.append({"bm": bm, "score": bm * mult, "mult": mult, "cos": cos, "doc": d, "cu": cu, "units": nu, "words": cu + pu, "pass": bool(cu) and nu >= MIN_UNITS and (idh or any(t in ft for t in strong))})
     floor = MIN_SCORE_K * math.log(n) if n >= FLOOR_MIN_DOCS else 0.0   # 점수 하한은 말뭉치 크기에 맞춘다(IDF 가 ln n 에 비례). 후보가 적으면 문턱만 쓴다
     if sims:
         fuse(scored, floor, hp)
