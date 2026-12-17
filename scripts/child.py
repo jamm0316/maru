@@ -822,7 +822,7 @@ def cmd_tell(data, args):
     head = "%s (%s). " % (title, to)
     r, why = (res or {}).get("r"), (res or {}).get("why")
     if _is_start_stuck(to):
-        print(T("주의: 이 세션은 시작 화면에서 멈춰 첫 지시가 들어가지 않았습니다. 사용자에게 그 세션 터미널에서 질문에 답해 달라고 알려 주세요.", "Warning: this session is stuck on its start screen and the first instruction did not go in. Ask the user to answer the question in that session's terminal."))
+        print(T("주의: 이 세션은 시작 화면에서 멈춰 첫 지시가 들어가지 않았습니다. 사용자에게 그 세션을 열어 확인해 달라고 알려 주세요.", "Warning: this session is stuck on its start screen and the first instruction did not go in. Ask the user to open that session and check it."))
     if r == "sent":
         print(T("이어 지시를 넣었습니다: ", "Follow-up delivered: ") + head)
     elif r == "spawned":
