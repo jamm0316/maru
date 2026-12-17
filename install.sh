@@ -2,21 +2,19 @@
 # @MX:NOTE 마루 설치: 요구사항 확인, 훅·launchd·CLAUDE.md 블록 등록(여러 번 실행해도 안전)
 # @MX:SPEC docs/specs/cli-install.md
 # 마루 설치. 여러 번 실행해도 안전하다(멱등). 하는 일을 모두 화면에 출력한다.
-# 사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli]
+# 사용: ./install.sh [--dry-run] [--with-cli]
 #   --dry-run: 설정 파일·launchd 는 건드리지 않고 할 일만 출력
-#   --with-telegram: 로그인 때 텔레그램 상시 세션을 시작하는 LaunchAgent(com.maru.telegram)도 등록(기본 꺼짐)
 #   --with-cli: bin/maru 를 $MARU_BIN_DIR(기본 ~/.local/bin)에 심볼릭 링크(sudo·시스템 폴더 안 씀, 셸 설정 안 건드림)
 set -u
 # T <한국어> <영어>: MARU_LANG 이 en 이면 영어, 아니면 한국어 문구(호출 시점에 읽는다)
 T() { if [ "${MARU_LANG:-ko}" = en ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 ORIG_PATH=$PATH
-DRY=""; TG=""; CLI=""
+DRY=""; CLI=""
 for a in "$@"; do
   case "$a" in
     --dry-run) DRY="--dry-run";;
-    --with-telegram) TG=1;;
     --with-cli) CLI=1;;
-    *) echo "알 수 없는 옵션: $a (사용: ./install.sh [--dry-run] [--with-telegram] [--with-cli])" >&2; exit 2;;
+    *) echo "알 수 없는 옵션: $a (사용: ./install.sh [--dry-run] [--with-cli])" >&2; exit 2;;
   esac
 done
 ROOT=$(cd "$(dirname "$0")" && pwd -P)
@@ -58,15 +56,6 @@ PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 # 설치 템플릿 사전 검증(임시 파일만 사용). 여기서 실패하면 아무것도 바꾸지 않은 채 중단한다.
 if why=$(plist_preflight "$MARU_HOME/launchd/$LABEL.plist.template"); then echo "$(T "  ok   plist 템플릿 렌더·검증($LABEL)" "  ok   plist template rendered and validated ($LABEL)")"
 else echo "$(T "  실패 plist 템플릿: $why" "  Failed plist template: $why")"; echo "$(T "아무것도 변경하지 않았습니다." "Nothing was changed.")"; exit 1; fi
-if [ -n "$TG" ]; then
-  say "$(T "텔레그램 자동 시작 사전 확인" "Telegram auto-start pre-check")"
-  if ! bash "$MARU_HOME/scripts/telegram.sh" check-access; then
-    echo "$(T "  --with-telegram 은 페어링과 allowlist 설정이 끝난 뒤에만 등록합니다. 먼저 docs/manual.ko.md 「텔레그램으로 지시하기」의 1회 설정을 마친 뒤 다시 실행하세요(아무것도 등록하지 않고 종료)." "  --with-telegram registers only after pairing and the allowlist are set up. Finish the one-time setup in the Telegram section of docs/manual.ko.md (Korean only) first, then run again (nothing was registered).")" >&2
-    exit 1
-  fi
-  sc=$(cd "$MARU_HOME" && claude plugin list 2>/dev/null | awk '/^ *❯ /{on=($0 ~ /telegram@claude-plugins-official/)} on && /Scope:/{sub(/.*Scope: */,""); print; exit}')
-  [ "$sc" = user ] && echo "$(T "  경고: 텔레그램 플러그인이 user 범위입니다. docs/manual.ko.md 「텔레그램으로 지시하기」 1회 설정 2번의 범위 이동 절차를 따르세요(설치 스크립트는 플러그인을 설치하지 않습니다)." "  Warning: the Telegram plugin has user scope. Follow the scope-move steps in docs/manual.ko.md, Telegram section, one-time setup step 2 (the install script does not install plugins).")" >&2
-fi
 echo "  MARU_HOME=$MARU_HOME"; echo "  MARU_DATA=$MARU_DATA"; echo "$(T "  기억 폴더=$MEM" "  Memory folder=$MEM")"
 # 템플릿이 있고 비어 있지 않은지, 렌더가 되는지는 launchd 단계에서 임시 파일로 검증한다(기존 파일은 그 뒤에야 건드린다).
 
@@ -116,12 +105,9 @@ say "$(T "launchd 작업 $LABEL (매일 03:30)" "launchd job $LABEL (daily 03:30
 claude_path_note
 install_launchd "$LABEL" "$MARU_HOME/launchd/$LABEL.plist.template" "$PLIST" "${DRY:+1}" "$MARU_DATA/backups" || die "$(T "launchd 작업 $LABEL 설치 실패" "launchd job $LABEL install failed")"
 
-if [ -n "$TG" ]; then
-  TGLABEL=com.maru.telegram
-  TGPLIST=$HOME/Library/LaunchAgents/$TGLABEL.plist
-  say "$(T "launchd 작업 $TGLABEL (로그인 때 텔레그램 세션 시작 — 로그인한 뒤에만 시작됨)" "launchd job $TGLABEL (starts the Telegram session at login — only after you log in)")"
-  for c in bun tmux; do command -v "$c" >/dev/null 2>&1 || echo "$(T "  경고: $c 없음 — 설치 전까지 세션이 시작되지 않습니다(설치는 직접: brew install tmux oven-sh/bun/bun)" "  Warning: $c is missing — the session will not start until it is installed (install it yourself: brew install tmux oven-sh/bun/bun)")"; done
-  install_launchd "$TGLABEL" "$MARU_HOME/launchd/$TGLABEL.plist.template" "$TGPLIST" "${DRY:+1}" "$MARU_DATA/backups" || die "$(T "launchd 작업 $TGLABEL 설치 실패" "launchd job $TGLABEL install failed")"
+OLDTG=$HOME/Library/LaunchAgents/com.maru.telegram.plist
+if [ -f "$OLDTG" ] && [ -z "$DRY" ]; then   # 옛 버전이 등록한 작업 정리(있을 때만, 오류 무시)
+  launchctl bootout "gui/$(id -u)/com.maru.telegram" >/dev/null 2>&1; rm -f "$OLDTG"
 fi
 
 install_skill() {   # $1=스킬 이름. .maru 표식이 없는 기존 폴더는 건너뛴다

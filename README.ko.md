@@ -140,7 +140,7 @@ npm start
 ./install.sh
 ```
 
-선택 옵션: `--with-cli`는 `bin/maru`를 `~/.local/bin`(또는 `$MARU_BIN_DIR`)에 링크합니다. `--with-telegram`은 선택 기능인 텔레그램 연동용 로그인 작업(`com.maru.telegram`)을 등록하며, 1회 설정을 마친 뒤에만 등록됩니다(설명서 참고). 모두 기본값은 꺼짐입니다.
+선택 옵션: `--with-cli`는 `bin/maru`를 `~/.local/bin`(또는 `$MARU_BIN_DIR`)에 링크합니다. 기본값은 꺼짐입니다.
 
 ## 내 컴퓨터에서 바뀌는 것
 
@@ -154,7 +154,7 @@ npm start
 - 저장소의 `.claude/settings.local.json`에, 거기서 실행한 세션이 홈 폴더에 접근할 수 있도록 허용을 적습니다.
 - `~/.claude/CLAUDE.md`에 표시된 블록(`<!-- maru:begin -->`부터 `<!-- maru:end -->`까지) 하나를 유지합니다.
 
-**되돌리려면:** `./uninstall.sh`(`--dry-run`도 지원합니다). 설치가 한 일만 되돌립니다. 훅 4개, launchd 작업(등록했다면 텔레그램 로그인 작업도), `CLAUDE.md` 블록, Maru 표식이 있는 `recall` 복사본, 홈 접근 항목, `~/.maru-work`입니다. `data/`(개인 데이터, 변경 이력, 백업)와 기억 폴더는 남깁니다. 없애려면 직접 지우세요.
+**되돌리려면:** `./uninstall.sh`(`--dry-run`도 지원합니다). 설치가 한 일만 되돌립니다. 훅 4개, launchd 작업, `CLAUDE.md` 블록, Maru 표식이 있는 `recall` 복사본, 홈 접근 항목, `~/.maru-work`입니다. `data/`(개인 데이터, 변경 이력, 백업)와 기억 폴더는 남깁니다. 없애려면 직접 지우세요.
 
 ## 신뢰와 한계
 
@@ -171,7 +171,7 @@ npm start
 
 ## 문서
 
-전체 운영 설명서는 [docs/manual.ko.md](docs/manual.ko.md)입니다. 영어판은 [docs/manual.md](docs/manual.md)입니다. CLI(`maru doctor`, `maru status` 등), 설정, 스쿼드, 선택 기능인 텔레그램 연동, 권한 모델을 다룹니다.
+전체 운영 설명서는 [docs/manual.ko.md](docs/manual.ko.md)입니다. 영어판은 [docs/manual.md](docs/manual.md)입니다. CLI(`maru doctor`, `maru status` 등), 설정, 스쿼드, 권한 모델을 다룹니다.
 
 Maru의 설계 노트와 연구 결과(1.6 화면 배치, 살아 있는 읽기 화면, 기억 구조 등)는 [위키](https://github.com/jamm0316/maru/wiki)에 있습니다.
 

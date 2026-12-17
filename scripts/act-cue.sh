@@ -9,7 +9,7 @@
 IN=""
 IFS= read -r -d '' IN || true
 case $IN in *'"Bash"'*) ;; *) exit 0;; esac
-RX='git[[:space:]]+(-[Cc][[:space:]]+([^[:space:]"]|"[^"]*")+[[:space:]]+|--(git-dir|work-tree|namespace|super-prefix|config-env)[[:space:]]+[^[:space:]]+[[:space:]]+|-[^[:space:]]+[[:space:]]+)*(push|merge|clean|branch[[:space:]]+-D|worktree[[:space:]]+remove)|gh[[:space:]]+(pr|issue|repo|release)[[:space:]]|(^|[^[:alnum:]_/.-])(rm|trash|rmdir|sendmail|mail|mutt|msmtp)([[:space:]]|\\|")|telegram|osascript|maru[[:space:]]+(open|decide|squad|project|todo|suggest)|worktree|--squad'
+RX='git[[:space:]]+(-[Cc][[:space:]]+([^[:space:]"]|"[^"]*")+[[:space:]]+|--(git-dir|work-tree|namespace|super-prefix|config-env)[[:space:]]+[^[:space:]]+[[:space:]]+|-[^[:space:]]+[[:space:]]+)*(push|merge|clean|branch[[:space:]]+-D|worktree[[:space:]]+remove)|gh[[:space:]]+(pr|issue|repo|release)[[:space:]]|(^|[^[:alnum:]_/.-])(rm|trash|rmdir|sendmail|mail|mutt|msmtp)([[:space:]]|\\|")|osascript|maru[[:space:]]+(open|decide|squad|project|todo|suggest)|worktree|--squad'
 [[ $IN =~ $RX ]] || exit 0
 exec 2>/dev/null
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 0

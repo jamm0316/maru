@@ -144,14 +144,14 @@ t('기능 소개: 화면은 말풍선(알겠어요·다음에·창 끝 8px·뒤�
 
 // ---- 오늘의 재주(docs/specs/tricks.md) ----
 const TK = L.TRICK_IDS;
-const tfacts = (over) => ({ managed: true, setup: SETUP, projects: 0, widgets: 0, briefs: 0, telegram: false, ...(over || {}) });
+const tfacts = (over) => ({ managed: true, setup: SETUP, projects: 0, widgets: 0, briefs: 0,...(over || {}) });
 const tkSt = (trick, over) => ({ ...L.defaultTipsState(), ...(over || {}), trick: { seen: {}, used: {}, shown: {}, ...(trick || {}) } });
 const trick = (o) => L.pickTrick({ now: NOW, state: L.defaultTipsState(), facts: tfacts(), blockers: {}, ...o });
-t('pickTrick: 일곱 재주가 정해진 순서이고 첫날은 cal, 점 줄은 첫 칸이 오늘', () => {
-  assert.deepStrictEqual(TK, ['cal', 'widget', 'brief', 'proj', 'mac', 'squad', 'tg']);
+t('pickTrick: 여섯 재주가 정해진 순서이고 첫날은 cal, 점 줄은 첫 칸이 오늘', () => {
+  assert.deepStrictEqual(TK, ['cal', 'widget', 'brief', 'proj', 'mac', 'squad']);
   const r = trick();
   assert.strictEqual(r.id, 'cal'); assert.strictEqual(r.again, false); assert.strictEqual(r.n, 1);
-  assert.deepStrictEqual(r.dots, ['today', 'rest', 'rest', 'rest', 'rest', 'rest', 'rest']);
+  assert.deepStrictEqual(r.dots, ['today', 'rest', 'rest', 'rest', 'rest', 'rest']);
 });
 t('pickTrick: 같은 날에는 같은 칸이고, 안 켠 날이 있어도 칸을 건너뛰지 않는다', () => {
   let st = L.trickShownState(L.defaultTipsState(), 'cal', NOW);
@@ -178,18 +178,18 @@ t('pickTrick: 봄·다음에·3번째는 다음에를 눌러도 봄', () => {
   st = L.trickLaterState(st, 'cal'); assert.ok(st.trick.seen.cal);
   assert.strictEqual(L.pickTrick({ now: NOW + 72 * H, state: st, facts: tfacts(), blockers: {} }).id, 'widget');
 });
-t('pickTrick: 씀 신호(위젯·예약·프로젝트·tips 의 proj·텔레그램)는 소개하지 않고 씀으로 적는다', () => {
-  const r = trick({ facts: tfacts({ widgets: 1, briefs: 1, projects: 1, telegram: true }), state: tkSt({ seen: { cal: iso(NOW - 24 * H) } }) });
-  assert.deepStrictEqual(r.mark.sort(), ['brief', 'proj', 'tg', 'widget']);
-  assert.strictEqual(r.id, 'mac'); assert.strictEqual(r.n, 6);
+t('pickTrick: 씀 신호(위젯·예약·프로젝트·tips 의 proj)는 소개하지 않고 씀으로 적는다', () => {
+  const r = trick({ facts: tfacts({ widgets: 1, briefs: 1, projects: 1 }), state: tkSt({ seen: { cal: iso(NOW - 24 * H) } }) });
+  assert.deepStrictEqual(r.mark.sort(), ['brief', 'proj', 'widget']);
+  assert.strictEqual(r.id, 'mac'); assert.strictEqual(r.n, 5);
   assert.strictEqual(trick({ state: tkSt({ seen: { cal: iso(NOW - 24 * H), widget: iso(NOW - 24 * H), brief: iso(NOW - 24 * H) } }, { used: { proj: iso(NOW - H) } }) }).id, 'mac');
   assert.strictEqual(trick({ facts: tfacts({ widgets: 0 }) }).mark.length, 0);
   assert.ok(L.trickUsedState(L.defaultTipsState(), ['mac', 'nope'], NOW).trick.used.mac); assert.ok(!('nope' in L.trickUsedState(L.defaultTipsState(), ['nope'], NOW).trick.used));
 });
-t('pickTrick: 일곱 칸이 다 봄·씀이면 더 뜨지 않고, 마지막 카드는 last', () => {
-  const seen = {}; for (const id of TK.slice(0, 6)) seen[id] = iso(NOW - 24 * H);
+t('pickTrick: 여섯 칸이 다 봄·씀이면 더 뜨지 않고, 마지막 카드는 last', () => {
+  const seen = {}; for (const id of TK.slice(0, 5)) seen[id] = iso(NOW - 24 * H);
   const r = trick({ state: tkSt({ seen }) });
-  assert.strictEqual(r.id, 'tg'); assert.strictEqual(r.last, true); assert.strictEqual(r.n, 7);
+  assert.strictEqual(r.id, 'squad'); assert.strictEqual(r.last, true); assert.strictEqual(r.n, 6);
   const all = {}; for (const id of TK) all[id] = iso(NOW - 24 * H);
   assert.strictEqual(trick({ state: tkSt({ seen: all }) }).id, null);
   assert.strictEqual(trick({ state: tkSt({ used: all }) }).id, null);
@@ -210,7 +210,7 @@ t('trick 칸: 저장하고 읽는다. 모르는 이름·나쁜 값은 버리고 
   assert.strictEqual(L.saveTipsState(f, st), true);
   const back = L.loadTipsState(f); assert.deepStrictEqual(back.trick.used && Object.keys(back.trick.used).sort(), [...TK].sort());
   assert.ok(fs.statSync(f).size < 4096);
-  const v = L.validateTipsState({ v: 1, trick: { seen: { cal: iso(NOW), nope: iso(NOW), mac: 'bad' }, used: [], shown: { cal: 2, tg: -1, proj: 1.5 } } });
+  const v = L.validateTipsState({ v: 1, trick: { seen: { cal: iso(NOW), nope: iso(NOW), mac: 'bad' }, used: [], shown: { cal: 2, squad: -1, proj: 1.5 } } });
   assert.deepStrictEqual(v.trick, { seen: { cal: iso(NOW) }, used: {}, shown: { cal: 2 } });
   assert.deepStrictEqual(L.validateTipsState({ v: 1 }).trick, { seen: {}, used: {}, shown: {} });
 });
@@ -219,7 +219,7 @@ t('오늘의 재주: 문구는 한국어·영어 둘 다 있다', () => {
     for (const id of TK) for (const k of ['t', 'ex']) assert.ok(I.t(lang, 'trick.' + id + '.' + k) !== 'trick.' + id + '.' + k, lang + ' ' + id + k);
     for (const k of ['trick.label', 'trick.n', 'trick.aria', 'trick.try', 'trick.later', 'trick.today', 'trick.eg', 'trick.finale']) assert.ok(I.t(lang, k) !== k, lang + ' ' + k);
   }
-  assert.strictEqual(I.t('ko', 'trick.label'), '오늘의 재주'); assert.strictEqual(I.t('en', 'trick.aria', { n: 3 }), 'Trick 3 of 7'); assert.strictEqual(I.t('ko', 'trick.n', { n: 2 }), '재주 2/7');
+  assert.strictEqual(I.t('ko', 'trick.label'), '오늘의 재주'); assert.strictEqual(I.t('en', 'trick.aria', { n: 3 }), 'Trick 3 of 6'); assert.strictEqual(I.t('ko', 'trick.n', { n: 2 }), '재주 2/6');
 });
 t('오늘의 재주: main 은 신호를 직접 채우고 이름을 대조하며, 화면은 앵커·접근성·변수 색을 가진다', () => {
   const m = srcText('main/tips.js'); const r = srcText('renderer/renderer-tips.js'); const css = srcText('renderer/style.css'); const rd = srcText('renderer/renderer.js');
