@@ -53,10 +53,10 @@ if [ -n "${TURN_SCAN_FAKE_MODEL:-}" ] && [ "${REFLECT_ALLOW_FAKE:-}" = "yes-i-am
 else
 # @MX:WARN 이 호출에 도구를 주지 않는다
 # @MX:REASON 턴 글은 사용자·웹에서 온 데이터라, 도구가 있으면 그 안의 지시로 파일을 읽거나 쓸 수 있다
+tk_json=1   # 대입보다 앞에 둔다: 바로 아래 rc=$? 가 claude 의 종료 코드를 받아야 한다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" \
   claude -p "$prompt" --model "$MODEL" --output-format json --no-session-persistence --permission-mode dontAsk --tools "" \
   --strict-mcp-config --setting-sources "" </dev/null 2>&1)
-tk_json=1
 fi
 rc=$?
 # 토큰 장부(tokenlog.py): 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 훑기를 막지 않는다

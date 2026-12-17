@@ -251,7 +251,7 @@ function runGenModel(bin, prompt) {
       child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
         { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
       genChild = child;
-      child.stdout.on('data', (d) => { if (out.length < GEN_OUT_MAX * 2 + 8192) out += d.toString('utf8'); });
+      child.stdout.on('data', (d) => { if (out.length < GEN_OUT_MAX * 4 + 65536) out += d.toString('utf8'); });
       child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
       child.stdin.end(prompt);

@@ -44,14 +44,19 @@ def split(stdout):
     lines = stdout.split("\n")
     for i in range(len(lines) - 1, -1, -1):
         s = lines[i].strip()
-        if not (s.startswith("{") and s.endswith("}")):
+        if not s.endswith("}"):
+            continue
+        at = s.find('{"')   # 줄바꿈 없이 끝난 경고가 같은 줄 앞에 붙어 있을 수 있다
+        if at < 0:
             continue
         try:
-            o = json.loads(s)
+            o = json.loads(s[at:])
         except (ValueError, RecursionError):
             continue
         if isinstance(o, dict) and o.get("type") == "result" and isinstance(o.get("usage"), dict):
             rest = [x for j, x in enumerate(lines) if j != i and x.strip()]
+            if at > 0:
+                rest.insert(sum(1 for j, x in enumerate(lines) if j < i and x.strip()), s[:at])
             res = o.get("result")
             if isinstance(res, str) and res:
                 rest.append(res)

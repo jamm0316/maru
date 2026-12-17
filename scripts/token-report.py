@@ -15,6 +15,7 @@ input 은 한 번의 모델 호출에 실린 입력 전체(input + cache 쓰기 
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from datetime import datetime, timezone
 MAX_FILE = 256 * 1024 * 1024   # 대화 기록 한 파일의 읽기 상한
 MAX_FILES = 5000
 MAX_LINE = 8 * 1024 * 1024
+KIND_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")   # tokenlog.py 의 종류 이름 형식
 
 
 def _int(v):
@@ -75,9 +77,11 @@ def _is_human(o):
     return False
 
 
-def read_session(path, since):
-    """한 대화 기록 -> {cwd, calls:[(ep, in, cw, cr, out)], turns, compacts, side}. since 뒤의 것만 센다."""
+def read_session(path, since, done=None, all_side=False):
+    """한 대화 기록 -> {cwd, calls:[(ep, in, cw, cr, out)], turns, compacts, side}. since 뒤의 것만 센다.
+    done: 다른 파일에서 이미 센 message.id 모음(이어 연 세션은 앞 기록을 새 파일에 다시 담는다). all_side: 서브에이전트 기록 파일."""
     calls, seen, turns, compacts, side, cwd = {}, 0, 0, 0, 0, ""
+    done = done if done is not None else set()
     try:
         if os.path.islink(path) or os.path.getsize(path) > MAX_FILE:
             return None
@@ -112,14 +116,28 @@ def read_session(path, since):
                     continue
                 seen += 1
                 # 한 답이 블록마다 여러 줄로 적힌다(같은 message.id, 같은 usage). 한 번만 센다
-                key = m.get("id") if isinstance(m.get("id"), str) else "n%d" % seen
-                calls[key] = row
+                key = m.get("id") if isinstance(m.get("id"), str) else None
+                if key is None:
+                    key = "n%d" % seen
+                elif key in done:
+                    continue
+                calls[key] = row[:5] + (row[5] or all_side,)
     except OSError:
         return None
+    done.update(k for k in calls if not k.startswith("n"))
+    if all_side:
+        turns = compacts = 0
     main = [c[:5] for c in calls.values() if not c[5]]
     side = [c[:5] for c in calls.values() if c[5]]
     main.sort()
     return {"cwd": cwd, "calls": main, "side": side, "turns": turns, "compacts": compacts}
+
+
+def _mtime(p):
+    try:
+        return os.path.getmtime(p)
+    except OSError:
+        return 0
 
 
 def _group_sum(rows):
@@ -131,7 +149,7 @@ def _group_sum(rows):
     side = [c for r in rows for c in r["side"]]
     turns = sum(r["turns"] for r in rows)
     return {
-        "sessions": len(rows), "turns": turns, "calls": len(calls),
+        "sessions": sum(1 for r in rows if r["calls"]), "turns": turns, "calls": len(calls),
         "input": tin, "cache_write": tcw, "cache_read": tcr, "output": tout,
         "total": tin + tcw + tcr + tout,
         "cache_hit": ratio(tcr, tin + tcw + tcr),
@@ -139,7 +157,7 @@ def _group_sum(rows):
         "first_call_input_median": pct(first, 0.5),
         "input_per_turn": int(sum(inp) / turns) if turns else 0,
         "compacts": sum(r["compacts"] for r in rows),
-        "compacts_per_session": ratio(sum(r["compacts"] for r in rows), len(rows)),
+        "compacts_per_session": ratio(sum(r["compacts"] for r in rows), sum(1 for r in rows if r["calls"])),
         "subagent_calls": len(side), "subagent_total": sum(c[1] + c[2] + c[3] + c[4] for c in side),
     }
 
@@ -157,7 +175,13 @@ def sessions(projects, home, days, now=None):
                 p = os.path.join(pd, n)
                 try:
                     if n.endswith(".jsonl") and os.path.isfile(p) and os.path.getmtime(p) >= since:
-                        files.append(p)
+                        files.append((p, False))
+                    sd = os.path.join(p, "subagents")   # <세션 id>/subagents/*.jsonl: 서브에이전트 기록
+                    if os.path.isdir(sd) and not os.path.islink(p) and not os.path.islink(sd):
+                        for m in sorted(os.listdir(sd)):
+                            q = os.path.join(sd, m)
+                            if m.endswith(".jsonl") and os.path.isfile(q) and os.path.getmtime(q) >= since:
+                                files.append((q, True))
                 except OSError:
                     continue
                 if len(files) >= MAX_FILES:
@@ -166,8 +190,9 @@ def sessions(projects, home, days, now=None):
         pass
     home = os.path.realpath(home) if home else ""
     groups, by_day = {"lead": [], "other": []}, {}
-    for p in files:
-        r = read_session(p, since)
+    done = set()
+    for p, is_side in sorted(files, key=lambda x: (x[1], _mtime(x[0]))):   # 오래된 파일부터: 이어 연 세션의 겹친 줄은 처음 나온 파일에만 센다
+        r = read_session(p, since, done, is_side)
         if not r or not (r["calls"] or r["side"]):
             continue
         g = "lead" if home and r["cwd"] and os.path.realpath(r["cwd"]) == home else "other"
@@ -179,7 +204,8 @@ def sessions(projects, home, days, now=None):
            "groups": {g: _group_sum(rows) for g, rows in groups.items()},
            "by_day": {d: by_day[d] for d in sorted(by_day)}}
     tot = sum(v["total"] + v["subagent_total"] for v in out["groups"].values())
-    out["total_per_day"] = int(tot / days) if days else 0
+    out["total_per_day"] = int(tot / days) if days else 0   # 기간(--days)으로 나눈 값. 기록이 있는 날 수는 active_days
+    out["active_days"] = len(by_day)
     return out
 
 
@@ -200,7 +226,7 @@ def ledger(logs, days, now=None):
                         bad += 1
                         continue
                     ep = _ts(o.get("t")) if isinstance(o, dict) else None
-                    if ep is None or ep < since or not isinstance(o.get("kind"), str):
+                    if ep is None or ep < since or not isinstance(o.get("kind"), str) or not KIND_RE.match(o["kind"]):
                         continue
                     kinds.setdefault(o["kind"][:32], []).append(o)
                     tot = sum(_int(o.get(k)) for k in ("in", "cw", "cr", "out"))
@@ -227,6 +253,7 @@ def ledger(logs, days, now=None):
         res[k] = one
     return {"kind": "ledger", "days": days, "bad_lines": bad, "kinds": res,
             "by_day": {d: by_day[d] for d in sorted(by_day)},
+            "active_days": len(by_day),
             "total_per_day": int(sum(v["total"] for v in res.values()) / days) if days else 0}
 
 

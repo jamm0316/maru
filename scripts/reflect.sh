@@ -159,6 +159,7 @@ if [ -n "$REFLECT_FAKE_MODEL" ] && [ "$REFLECT_ALLOW_FAKE" = "yes-i-am-testing" 
 else
 # @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다
 # @MX:REASON 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다
+tk_json=1   # 대입보다 앞에 둔다: 바로 아래 rc=$? 가 claude 의 종료 코드를 받아야 한다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   claude -p "$prompt" --model "$MODEL" --output-format json \
   --no-session-persistence --permission-mode dontAsk \
@@ -168,7 +169,6 @@ out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
     "Grep(/$MEM/**)" "Grep(/$SKILLS_VIEW/**)" "Glob(/$MEM/**)" "Glob(/$SKILLS_VIEW/**)" \
     "Edit(/$MEM/**)" "Edit(/$STAGE/**)" \
   </dev/null 2>&1)
-tk_json=1
 fi
 rc=$?
 # 토큰 장부(tokenlog.py): 결과 JSON 의 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 회고를 막지 않는다

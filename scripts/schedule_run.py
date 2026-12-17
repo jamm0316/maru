@@ -833,6 +833,7 @@ def run_model(prompt, timeout, kind="schedule"):
             done = subprocess.run(args, input=prompt.encode("utf-8"), stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, cwd=cwd, env=env, timeout=timeout)
         except subprocess.TimeoutExpired:
+            token_note(kind, "", prompt, 142)
             raise RunTimeout()
         except OSError:
             raise JudgeError(T("claude 를 실행하지 못함", "cannot run claude"))

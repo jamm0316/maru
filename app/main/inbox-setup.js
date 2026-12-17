@@ -363,7 +363,7 @@ function runSortModel(bin, prompt) {
       fs.mkdirSync(work, { recursive: true, mode: 0o700 });
       child = require('child_process').spawn(bin, ['-p', '--model', 'sonnet', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
         { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
-      child.stdout.on('data', (d) => { if (out.length < SORT_OUT_MAX * 2 + 8192) out += d.toString('utf8'); else cut = true; });
+      child.stdout.on('data', (d) => { if (out.length < SORT_OUT_MAX * 4 + 65536) out += d.toString('utf8'); else cut = true; });
       child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
       child.stdin.end(prompt);

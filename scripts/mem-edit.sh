@@ -147,6 +147,7 @@ if [ -n "${MEMEDIT_FAKE_MODEL:-}" ] && [ "${MEMEDIT_ALLOW_FAKE:-}" = "yes-i-am-t
 else
 # @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다
 # @MX:REASON 고치기 허용은 고른 파일과 색인뿐이다. 넓히면 사용자가 고르지 않은 기억까지 바뀐다
+tk_json=1   # 대입보다 앞에 둔다: 바로 아래 rc=$? 가 claude 의 종료 코드를 받아야 한다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   claude -p --model "$MODEL" --output-format json \
   --no-session-persistence --permission-mode dontAsk --strict-mcp-config \
@@ -154,7 +155,6 @@ out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   --tools Read,Grep,Glob,Edit \
   --allowedTools "Read(/$MEM/**)" "Grep(/$MEM/**)" "Glob(/$MEM/**)" "Edit(/$MEM/$f)" "Edit(/$MEM/$IDX)" \
   <<< "$prompt" 2>&1)
-tk_json=1
 fi
 rc=$?
 # 토큰 장부(tokenlog.py): 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 고치기를 막지 않는다

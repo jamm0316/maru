@@ -26,15 +26,18 @@ const INBOX = require('./inbox-setup');
 // 돌려주는 값은 결과 글이다(결과 JSON 이 아니면 받은 글 그대로). 장부를 못 써도 호출한 일을 막지 않는다. 숫자와 종류 이름만 적는다
 function tokenNote(kind, model, stdout, code, prompt) {
   const sp = L.modelJsonSplit(stdout);
+  // 결과 JSON 이 버퍼 상한에서 잘리면 해석이 안 된다. 그 조각은 모델의 답이 아니므로 빈 글로 돌려준다
+  if (!sp.outer && typeof stdout === 'string' && stdout.trimStart().startsWith('{"')) { try { JSON.parse(stdout); } catch { sp.text = ''; } }
   try {
-    const line = ROOT && !TEST_UI ? L.tokenLedgerLine(kind, model, sp.outer, code, typeof prompt === 'string' ? Buffer.byteLength(prompt, 'utf8') : undefined) : '';
+    const line = ROOT && !TEST_UI && !SMOKE ? L.tokenLedgerLine(kind, model, sp.outer, code, typeof prompt === 'string' ? Buffer.byteLength(prompt, 'utf8') : undefined) : '';
     if (line) {
       const dir = path.join(ROOT, 'data', 'logs'); fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       const f = path.join(dir, 'tokens.jsonl');
       let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
       if (!st || (st.isFile() && !st.isSymbolicLink())) {
         if (st && st.size > 4 * 1024 * 1024) fs.renameSync(f, `${f}.1`);
-        fs.appendFileSync(f, line, { mode: 0o600 });
+        const fd = fs.openSync(f, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | (fs.constants.O_NOFOLLOW || 0), 0o600);
+        try { fs.writeSync(fd, line); } finally { fs.closeSync(fd); }
       }
     }
   } catch { /* 기록 실패는 무시 */ }

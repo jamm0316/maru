@@ -48,6 +48,30 @@ check("JSON 이 아니면 받은 글 그대로", tokenlog.split("그냥 글\n{�
 check("type=result 가 아닌 JSON 줄은 결과로 보지 않는다", tokenlog.split('{"a":1}')[1] is None)
 check("usage 없는 result 는 결과로 보지 않는다", tokenlog.split('{"type":"result","result":"x"}')[1] is None)
 check("글이 아닌 입력", tokenlog.split(None) == ("", None))
+check("경고가 같은 줄 앞에 붙어도 결과를 찾는다", tokenlog.split("warn: x" + J) == ("warn: x\n첫 줄\n둘째 줄", outer))
+
+print("== 셸 호출 쪽: 종료 코드와 결과 글")
+import shutil
+fb = os.path.join(T, "fakebin"); os.makedirs(fb)
+with open(os.path.join(fb, "claude"), "w") as f:
+    f.write("#!/bin/bash\ncat \"$FAKE_CLAUDE_OUT\"\nexit \"${FAKE_CLAUDE_RC:-0}\"\n")
+os.chmod(os.path.join(fb, "claude"), 0o755)
+with open(os.path.join(T, "cout.json"), "w") as f: f.write(J + "\n")
+for name in ("reflect.sh", "dream.sh", "mem-edit.sh", "turn-scan.sh"):
+    src = open(os.path.join(repo, "scripts", name), encoding="utf-8").read().split("\n")
+    a = next(i for i, l in enumerate(src) if l.startswith("tk_json=1"))
+    b = next(i for i, l in enumerate(src) if i > a and l.startswith("  tk_out=")) + 2
+    # 실제 스크립트의 「모델 호출 ~ 장부 적기」 구간만 떼어 가짜 claude 로 돌린다
+    body = "\n".join(["if false; then :", "else"] + src[a:b])
+    body = body.replace("perl -e 'alarm shift; exec @ARGV' \"$CLAUDE_TIMEOUT\"", "env").replace("perl -e 'alarm shift; exec @ARGV' \"$TIMEOUT\"", "env")
+    pre = 'SCRIPTS=%s; LOGS=%s; MODEL=haiku; prompt=p; MEM=%s; STAGE=%s; dg=%s; SKILLS_VIEW=%s; MEM_SETTINGS={}; f=x; IDX=y; MARU_HOME=%s; maru_localized() { printf %%s "$1"; }\n' % (
+        os.path.join(repo, "scripts"), os.path.join(T, "shlogs-" + name), T, T, T, T, repo)
+    for rc in (0, 142):
+        r = subprocess.run(["bash", "-c", pre + body + '\nprintf "%s|%s" "$rc" "$out"'], capture_output=True, text=True,
+                           env=dict(os.environ, PATH=fb + ":" + os.path.dirname(sys.executable) + ":" + os.environ["PATH"], FAKE_CLAUDE_OUT=os.path.join(T, "cout.json"), FAKE_CLAUDE_RC=str(rc)))
+        check("%s: rc=%d 가 그대로 남고 out 은 결과 글" % (name, rc), r.stdout == "%d|첫 줄\n둘째 줄" % rc)
+    rows = [json.loads(x) for x in open(os.path.join(T, "shlogs-" + name, "tokens.jsonl"))]
+    check("%s: 장부 두 줄, 실패는 ok=false" % name, [(x["rc"], x["ok"]) for x in rows] == [(0, True), (142, False)])
 
 print("== record")
 logs = os.path.join(T, "logs")
@@ -104,6 +128,8 @@ check("캐시 적중률·중앙값", d["cache_hit"] == 0.9 and d["call_input_med
 check("기억 수 대비 입력·고정 비중", d["input_per_memory_median"] in (100, 300) and d["fixed_share_bytes"] == 0.3)
 check("실패한 호출은 세되 성공 수에서 뺀다", g["kinds"]["mempick"]["calls"] == 1 and g["kinds"]["mempick"]["ok"] == 0)
 check("깨진 줄 수", g["bad_lines"] == 1)
+with open(os.path.join(l3, "tokens.jsonl"), "a") as f: f.write(json.dumps({"t": iso(now), "kind": "사람 글 /Users/x", "in": 1, "ok": True}) + "\n")
+check("형식에 안 맞는 종류 이름은 내지 않는다", list(tr.ledger(l3, 7, now)["kinds"]) == ["dream", "mempick"])
 
 print("== 대화 기록 집계")
 home = os.path.join(T, "maru"); os.makedirs(home)
@@ -140,10 +166,19 @@ check("압축 횟수", L["compacts"] == 1)
 check("서브에이전트 호출은 따로", L["subagent_calls"] == 1 and L["subagent_total"] == 10)
 check("마루 폴더 밖 세션은 other", s["groups"]["other"]["sessions"] == 1 and s["groups"]["other"]["total"] == 10)
 check("기간 밖 호출은 세지 않는다", L["total"] == 4055)
+os.makedirs(os.path.join(proj, "a", "s9", "subagents"))
+with open(os.path.join(proj, "a", "s9", "subagents", "agent-1.jsonl"), "w") as f:
+    f.write(json.dumps(asst("sub1", now - 50, 100, 0, 0, 1)) + "\n")
+with open(os.path.join(proj, "a", "s3.jsonl"), "w") as f:   # 이어 연 세션: 앞 기록(m1~m3)을 다시 담고 새 답 하나
+    f.write("\n".join(json.dumps(x, ensure_ascii=False) for x in lead[:9] + [asst("m4", now - 10, 1, 0, 0, 1)]) + "\n")
+os.utime(os.path.join(proj, "a", "s1.jsonl"), (now - 400, now - 400))
+s2 = tr.sessions(proj, home, 14, now)
+check("이어 연 세션이 다시 담은 답은 한 번만 센다", s2["groups"]["lead"]["calls"] == 4)
+check("subagents 폴더의 기록은 서브에이전트로 센다", s2["groups"]["lead"]["subagent_calls"] == 2 and s2["groups"]["lead"]["subagent_total"] == 111)
 txt = json.dumps(s, ensure_ascii=False)
 check("출력에 경로·글이 없다", home not in txt and "안녕" not in txt and "elsewhere" not in txt)
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "token-report.py"), "sessions", "--projects", proj, "--home", home, "--days", "14"], capture_output=True, text=True)
-check("명령줄 sessions 는 JSON 을 낸다", r.returncode == 0 and json.loads(r.stdout)["groups"]["lead"]["calls"] == 3)
+check("명령줄 sessions 는 JSON 을 낸다", r.returncode == 0 and json.loads(r.stdout)["groups"]["lead"]["calls"] == 4)
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "token-report.py"), "ledger", l3], capture_output=True, text=True)
 check("명령줄 ledger 는 JSON 을 낸다", r.returncode == 0 and json.loads(r.stdout)["kinds"]["dream"]["calls"] == 2)
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "token-report.py"), "sessions", "--projects", os.path.join(T, "없음"), "--home", home], capture_output=True, text=True)
