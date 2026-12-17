@@ -244,7 +244,6 @@ contextBridge.exposeInMainWorld('maru', {
   // 첫 설정·첫 만남: 경로는 받지 않는다(이름·언어 문자열, 작업 공간 id 만)
   setupGet: () => ipcRenderer.invoke('setup:get'),
   setupPrereqs: (force) => ipcRenderer.invoke('setup:prereqs', force === true),
-  setupOpenGuide: () => ipcRenderer.invoke('setup:open-guide'),
   setupInstallClt: () => ipcRenderer.invoke('setup:install-clt'),
   setupRun: (kind) => ipcRenderer.invoke('setup:run', String(kind).slice(0, 20)), // 터미널 창 없이 설치·로그인(종류 enum 만)
   meetDone: () => ipcRenderer.invoke('meet:done'),

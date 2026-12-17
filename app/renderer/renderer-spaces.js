@@ -47,7 +47,7 @@
       return b;
     };
     const me = mk('me', 'home', T('sp.personal'), T('sp.personal.tip'), spCur === 'me', bd.me);
-    me.addEventListener('click', () => spGo('me'));
+    me.addEventListener('click', () => spGo('~me'));
     sw.append(me);
     if (co) {
       const on = spCur === 'company/' + co.slug;
@@ -214,12 +214,12 @@
   }
   // ② 로그인: 앱이 뒤에서 그 회사 폴더로 `claude auth login` 을 돌리고 브라우저를 연다(터미널을 보이지 않는다, app/CLAUDE.md 제품 전제).
   // 3초마다 진행(주소·코드 요청)과 auth status 를 본다. 코드를 붙여 넣으라고 하면 카드에 입력칸을 연다. 10분·실패면 ③ 실패(자동 재시도 없음)
-  // slug 'me': 개인 계정 로그인(설정 화면). onEnd(ok) 를 부르고 회사 목록은 건드리지 않는다
+  // slug '~me': 개인 계정 로그인(설정 화면). onEnd(ok) 를 부르고 회사 목록은 건드리지 않는다
   async function spLoginBegin(slug, name, relogin, onEnd) {
-    if (spLogin) return;
-    const me = slug === 'me';
+    const me = slug === '~me';
+    if (spLogin) { if (me && onEnd) onEnd(false, 'busy'); return; }
     let r = null; try { r = await window.maru.spacesLoginStart(slug); } catch (x) { r = null; }
-    if (!r || !r.ok) { if (me) { if (onEnd) onEnd(false); } else if (relogin) { spChecks[slug] = false; spRenderAll(); } else spRegDone(false, slug, name); return; }
+    if (!r || !r.ok) { if (me) { if (onEnd) onEnd(false, r && r.reason); } else if (relogin) { spChecks[slug] = false; spRenderAll(); } else spRegDone(false, slug, name); return; }
     spLogin = { slug, name, timer: null, at: Date.now(), relogin: relogin === true, busy: false, url: '', me, onEnd: typeof onEnd === 'function' ? onEnd : null };
     const hk = me ? 'me.login.hint' : 'sp.login.hint'; const tk = me ? 'me.login.title' : 'sp.reg.title'; const hp = $('space-login').querySelector('.hint');
     $('spl-title').textContent = T(tk); $('spl-title').setAttribute('data-i18n', tk); if (hp) { hp.textContent = T(hk); hp.setAttribute('data-i18n', hk); }

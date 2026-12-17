@@ -101,7 +101,7 @@ const row = (id, status, key, params, action, extra) => ({ id, status, detail: {
 
 async function checkAuth() {
   const bin = await resolveClaude();
-  if (!bin) return row('auth', 'unknown', 'auth.noClaude', null, 'login');
+  if (!bin) return row('auth', 'unknown', 'auth.noClaude', null, null);
   const r = await exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: childEnv(true) });
   const a = L.parseAuthStatus(r.stdout); // 이메일·조직 필드는 여기서 버려진다
   if (!a) return row('auth', 'unknown', 'auth.fail', null, 'login');

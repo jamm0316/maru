@@ -255,15 +255,16 @@ function loginStop(slug) {
   logins.delete(slug); clearTimeout(x.timer);
   if (!x.exited) { try { x.p.kill(); } catch { /* 이미 끝남 */ } }
 }
-// 개인 칸(me) 로그인: 첫 설정·설정 화면의 로그인도 같은 숨긴 pty·코드 입력칸을 쓴다(터미널을 열지 않는다). 개인 CLAUDE_CONFIG_DIR(앱이 물려받은 값 또는 ~/.claude)
+// 개인 칸 로그인(키 '~me': 회사 slug 규칙으로는 만들 수 없는 이름이라 「Me」 회사와 겹치지 않는다): 첫 설정·설정 화면의 로그인도 같은 숨긴 pty·코드 입력칸을 쓴다(터미널을 열지 않는다). 개인 CLAUDE_CONFIG_DIR(앱이 물려받은 값 또는 ~/.claude)
+const PERSONAL_LOGIN = '~me';
 async function startPersonalLogin() {
-  const have = logins.get('me');
+  const have = logins.get(PERSONAL_LOGIN);
   if (have && !have.exited) return { ok: true };
-  loginStop('me');
+  loginStop(PERSONAL_LOGIN);
   const S = sys();
   const bin = await S.resolveClaude();
   if (!bin || typeof bin !== 'string' || !bin.startsWith('/')) return { ok: false, reason: 'no-claude' };
-  return spawnLogin('me', bin, S.childEnv(true));
+  return spawnLogin(PERSONAL_LOGIN, bin, S.childEnv(true));
 }
 function spawnLogin(key, bin, env) {
   let p;
@@ -276,7 +277,7 @@ function spawnLogin(key, bin, env) {
   return { ok: true };
 }
 async function startCompanyLogin(slug) {
-  if (slug === 'me') return startPersonalLogin();
+  if (slug === PERSONAL_LOGIN) return startPersonalLogin();
   const sp = readSpaces();
   if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
   const c = sp.companies.find((x) => x.slug === slug);
@@ -311,7 +312,7 @@ function loginOpen(slug) {
   shell.openExternal(x.url).catch(() => { /* 열기 실패는 무시 */ });
   return { ok: true };
 }
-function endCompanyLogin(slug) { if (slug !== 'me' && !L.validCompanySlug(slug)) return { ok: false }; loginStop(slug); return { ok: true }; }
+function endCompanyLogin(slug) { if (slug !== PERSONAL_LOGIN && !L.validCompanySlug(slug)) return { ok: false }; loginStop(slug); return { ok: true }; }
 // `claude auth status` 를 그 회사의 CLAUDE_CONFIG_DIR 로 확인하고, 로그인돼 있으면 state 를 active 로
 async function checkPersonalLogin() {
   const S = sys();
@@ -319,10 +320,10 @@ async function checkPersonalLogin() {
   if (!bin) return { ok: false, reason: 'no-claude' };
   const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true) });
   const a = L.parseAuthStatus(r.stdout);
-  return { ok: true, loggedIn: a ? a.loggedIn === true : null };
+  return { ok: true, loggedIn: a ? a.loggedIn === true && a.state === 'ok' : null }; // 만료·만료 임박은 다시 로그인하는 중이므로 끝난 것으로 보지 않는다
 }
 async function checkCompanyLogin(slug) {
-  if (slug === 'me') return TEST_UI ? { ok: true, loggedIn: TEST_UI !== 'melogin' } : checkPersonalLogin();
+  if (slug === PERSONAL_LOGIN) return TEST_UI ? { ok: true, loggedIn: TEST_UI !== 'melogin' } : checkPersonalLogin();
   const sp = readSpaces();
   if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
   const c = sp.companies.find((x) => x.slug === slug);

@@ -1956,8 +1956,12 @@ t('터미널로 보내는 첫 설정 길이 없다: Terminal.app 실행·명령 
   assert.deepStrictEqual(rows[0].acts.map((a) => a.id), ['retry', 'help']);
   const rows2 = L.accountRows({ claude: 'ok', auth: 'need', fail: 'login' });
   assert.deepStrictEqual(rows2[1].acts.map((a) => a.id), ['retry', 'help']);
-  assert.ok(/'spaces:login-start'/.test(srcText('main/spaces.js')) && /slug === 'me'/.test(srcText('main/spaces.js')), '개인 로그인도 숨긴 로그인');
-  assert.ok(/spacesLoginStart\('me'\)/.test(srcText('renderer/renderer-onboard.js')), '첫 설정 로그인은 숨긴 로그인');
+  const spm = srcText('main/spaces.js');
+  assert.ok(/const PERSONAL_LOGIN = '~me';/.test(spm) && /if \(slug === PERSONAL_LOGIN\) return startPersonalLogin\(\);/.test(spm), '개인 로그인도 숨긴 로그인');
+  assert.strictEqual(L.validCompanySlug('~me'), false, '개인 로그인 키는 회사 slug 로 만들 수 없다(「Me」 회사와 겹치지 않게)');
+  assert.ok(/loggedIn === true && a\.state === 'ok'/.test(spm), '만료·만료 임박 상태는 다시 로그인이 끝난 것으로 보지 않는다');
+  assert.ok(/spacesLoginStart\('~me'\)/.test(srcText('renderer/renderer-onboard.js')) && /spLoginBegin\('~me'/.test(srcText('renderer/renderer.js')), '첫 설정·설정 화면 로그인은 숨긴 로그인');
+  assert.ok(!/setup:open-guide|CLAUDE_GUIDE_URL/.test(pre + main), '터미널 절차로 이어지는 설치 안내 페이지를 열지 않는다');
 });
 t('세션 화면 카드: 화면 줄 정리·키 글·넣을 글 검사', () => {
   assert.deepStrictEqual(L.screenCard({ lines: ['', ' a  ', '', '', 'b', '', '  '] }).lines, [' a', '', 'b']);

@@ -1945,7 +1945,7 @@
     else readLbFix = 'send';
   });
   readSendBtn.addEventListener('click', () => { readSendNow(); });
-  readWaitTermBtn.addEventListener('click', () => { if (modalOpen() || !activeId || activeId !== readCurId) return; readScreenShow(); }); // 터미널 대신 읽기 화면 안의 「세션 화면」 카드를 연다(app/CLAUDE.md 제품 전제)만 준다. 권한 질문에는 사용자가 터미널에서 직접 답한다(pty 에 아무것도 쓰지 않는다)
+  readWaitTermBtn.addEventListener('click', () => { if (modalOpen() || !activeId || activeId !== readCurId) return; readScreenShow(); }); // 터미널 대신 읽기 화면 안의 「세션 화면」 카드를 연다(app/CLAUDE.md 제품 전제). 이 단추는 pty 에 쓰지 않는다(키는 카드의 단추가 쓴다)
   // ---- Esc 로 진행 중인 요청 멈추기: 읽기 화면 안에 포커스가 있고 화면이 작업 중일 때만 main 에 요청한다. 판단과 쓰기는 모두 main(read:stop)이 한다 ----
   // 터미널에서 Esc 로 끊은 턴: 직전에 보낸 글을 읽기 화면 입력창에 되돌린다(입력창이 비어 있고 첨부가 없을 때만, Esc 마다 한 번. 터미널에는 쓰지 않는다)
   const readEscBackSeen = new Map(); // 작업 공간 id -> 처리한 Esc 시각

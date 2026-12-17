@@ -841,8 +841,6 @@ ipcMain.handle('setup:prereqs', async (e, force) => {
   if (SETUP_FAKE) return { list: FAKE_PREREQS, ready: false };
   try { if (force === true && prereqRun) await prereqRun.catch(() => {}); if (!prereqRun) prereqRun = checkPrereqs(force === true).finally(() => { prereqRun = null; }); return await prereqRun; } catch { return null; }
 });
-// ---- 첫 설정: 설치 안내 주소(「도움말」 화면의 「설치 안내 보기」) ----
-const CLAUDE_GUIDE_URL = 'https://code.claude.com/docs/en/setup';
 // ---- 첫 설정 2단계(1.6.3): 터미널 창 없이 설치·로그인 ----
 // 설치는 고정 명령(curl | bash), 로그인은 claude auth login 을 자식 프로세스로 돌린다. 브라우저 승인은 사용자가 한다. 끝나면 { ok, output(끝 1500자) }.
 // 실패하면 렌더러가 「도움말」 화면을 보인다(허용 확인 → 다시 시도 → 설치 안내). 터미널은 열지 않는다(app/CLAUDE.md 제품 전제). 입력은 종류(enum)뿐이다.
@@ -870,7 +868,6 @@ ipcMain.handle('setup:install-clt', async (e) => {
   cltBusy = true;
   try { const r = await SYS.exec('/usr/bin/xcode-select', ['--install'], { timeout: 30000, cwd: os.homedir(), closeStdin: true }); return { ok: !r.err || /already installed/i.test(String(r.stderr)) }; } catch { return { ok: false }; } finally { cltBusy = false; }
 });
-ipcMain.handle('setup:open-guide', (e) => { if (!SYS.fromMain(e)) return false; shell.openExternal(CLAUDE_GUIDE_URL).catch(() => { /* 열기 실패는 무시 */ }); return true; });
 let homeBusy = false;
 // 홈 만들기: 입력(이름·언어)은 main 이 다시 검증한다. 네이티브 확인 뒤 payload 를 풀고 프로필·상태를 저장한 다음 앱을 다시 띄운다(ROOT 가 모듈 상수라서 가장 단순하고 안정적인 방법).
 ipcMain.handle('setup:create-home', async (e, input) => {

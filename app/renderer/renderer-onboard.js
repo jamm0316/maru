@@ -46,7 +46,7 @@
     suPollStop();
     if (su.step === 'account') { suPollStart(); acctCheck(true); } else if (su.step === 'connect') suPreview();
   }
-  function suClose() { su.open = false; suPollStop(); $('setup').hidden = true; syncModalState(); focusTerm(); refreshMeet(); const e = terms.get(activeId); if (e) ensureStarted(e); } // 덮개가 열려 있는 동안은 첫 세션을 열지 않는다(ensureStarted 가 막는다)
+  function suClose() { if (su.login) suLoginEnd(false, 'cancel'); su.open = false; suPollStop(); $('setup').hidden = true; syncModalState(); focusTerm(); refreshMeet(); const e = terms.get(activeId); if (e) ensureStarted(e); } // 덮개가 열려 있는 동안은 첫 세션을 열지 않는다(ensureStarted 가 막는다)
   function suGo(step) { su.step = step; su.err = ''; su.term = false; suEnter(); renderSetup(true); }
 
   // 2단계: 2초마다 claude --version, claude auth status 를 읽는다(setup:prereqs). 설치·로그인은 숨은 자식 프로세스로 돌린다
@@ -84,7 +84,7 @@
   async function suLoginBegin() {
     su.run = 'login'; su.fail = null; su.failOut = ''; su.err = ''; su.loginCode = ''; su.loginErr = '';
     const L0 = { url: '', need: false, ticks: 0, at: Date.now(), timer: 0, busy: false }; su.login = L0; renderSetup(false);
-    let r = null; try { r = await window.maru.spacesLoginStart('me'); } catch (e) { r = null; }
+    let r = null; try { r = await window.maru.spacesLoginStart('~me'); } catch (e) { r = null; }
     if (su.login !== L0) return;
     if (!r || !r.ok) { suLoginEnd(false, r && r.reason); return; }
     L0.timer = setInterval(suLoginTick, 2000);
@@ -94,7 +94,7 @@
     if (su.auth === 'ok') { suLoginEnd(true); return; }
     if (Date.now() - L0.at > 10 * 60 * 1000) { suLoginEnd(false); return; }
     L0.busy = true;
-    let st = null; try { st = await window.maru.spacesLoginState('me'); } catch (e) { st = null; }
+    let st = null; try { st = await window.maru.spacesLoginState('~me'); } catch (e) { st = null; }
     L0.busy = false;
     if (su.login !== L0) return;
     if (!(st && st.ok)) return;
@@ -107,7 +107,7 @@
   async function suLoginEnd(ok, reason) {
     const L0 = su.login; if (L0 && L0.timer) clearInterval(L0.timer);
     su.login = null; su.run = null; su.loginCode = ''; su.loginErr = '';
-    try { await window.maru.spacesLoginEnd('me'); } catch (e) { /* 무시 */ }
+    try { await window.maru.spacesLoginEnd('~me'); } catch (e) { /* 무시 */ }
     await acctCheck(true);
     if (!ok && su.auth !== 'ok' && reason !== 'cancel') { su.fail = 'login'; su.failOut = reason === 'no-claude' ? T('setup.term.err.prereq') : ''; }
     if (su.open && su.step === 'account') renderSetup(false);
@@ -115,7 +115,7 @@
   async function suLoginCodeSend() {
     const L0 = su.login; if (!L0) return;
     const v = su.loginCode.trim();
-    let r = null; if (Lib.authCodeOk(v)) { try { r = await window.maru.spacesLoginCode('me', v); } catch (e) { r = null; } }
+    let r = null; if (Lib.authCodeOk(v)) { try { r = await window.maru.spacesLoginCode('~me', v); } catch (e) { r = null; } }
     if (su.login !== L0) return;
     if (!r || !r.ok) { su.loginErr = T('sp.login.codeBad'); renderSetup(false); return; }
     su.loginCode = ''; su.loginErr = ''; L0.need = false; renderSetup(false);
@@ -132,7 +132,7 @@
     }
     const row = el('div', 'btn-row');
     if (L0.need) row.append(obBtn(T('sp.login.codeOk'), 'sm primary', suLoginCodeSend));
-    if (L0.url) row.append(obBtn(T('sp.login.open'), 'sm', () => { window.maru.spacesLoginOpen('me').catch(() => {}); }));
+    if (L0.url) row.append(obBtn(T('sp.login.open'), 'sm', () => { window.maru.spacesLoginOpen('~me').catch(() => {}); }));
     row.append(obBtn(T('common.cancel'), 'sm ghost', () => suLoginEnd(false, 'cancel')));
     box.append(row); return box;
   }
@@ -213,13 +213,13 @@
     const ready = Lib.accountReady(rows) && (su.fake || su.ready);
     row.append(obBtn(T('su.back'), 'ghost', () => suGo('lang')), obBtn(T('su.next'), 'primary', () => suGo('home'), !ready));
   }
-  function suRenderTerm(body, row, err) { // 「도움말」: 허용 확인 → 다시 시도 → 설치 안내 → 다시 확인. 터미널은 열지 않는다(app/CLAUDE.md 제품 전제)
+  function suRenderTerm(body, row, err) { // 「도움말」: 허용 확인 → 다시 시도 → 오류 내용·연결 확인 → 다시 확인. 터미널은 열지 않는다(app/CLAUDE.md 제품 전제)
     const loginFail = su.fail !== 'install';
     body.append(el('h2', '', T('su.term.title')));
     const s1 = el('div', 'tstep'); s1.append(el('p', '', T(loginFail ? 'su.term.s1login' : 'su.term.s1install')));
     const r1 = el('div', 'btn-row'); r1.append(obBtn(T(loginFail ? 'su.term.retryLogin' : 'su.term.retryInstall'), 'sm', () => { su.term = false; acctRun(loginFail ? 'login' : 'install-claude'); }, !!su.run)); s1.append(r1);
     const s2 = el('div', 'tstep'); s2.append(el('p', '', T('su.term.s2')));
-    const r2 = el('div', 'btn-row'); r2.append(obBtn(T('setup.term.guide'), 'sm', () => { window.maru.setupOpenGuide().catch(() => {}); })); s2.append(r2);
+    const r2 = el('div', 'btn-row'); r2.append(obBtn(T('su.term.details'), 'sm', () => { const d = $('su-body').querySelector('.su-det'); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } }, !su.failOut)); s2.append(r2);
     const s3 = el('div', 'tstep'); s3.append(el('p', '', T('su.term.s3')));
     const r3 = el('div', 'btn-row'); r3.append(obBtn(T('su.prereq.recheck'), 'sm', async () => { await acctCheck(true); if (su.claude === 'ok' && su.auth === 'ok') { su.term = false; su.fail = null; renderSetup(true); } }, su.checking)); s3.append(r3);
     body.append(s1, s2, s3);
@@ -232,6 +232,7 @@
     if (su.cltAsked || su.fake) return;
     let r = null; try { r = await window.maru.setupInstallClt(); } catch (e) { r = null; }
     su.cltAsked = !!(r && r.ok); su.err = r && r.ok ? '' : T('su.clt.fail'); renderSetup(false);
+    if (su.cltAsked) setTimeout(() => { su.cltAsked = false; if (su.open && su.step === 'account') renderSetup(false); }, 30000); // 설치 창에서 취소했으면 30초 뒤 다시 누를 수 있다
   }
   function suRenderHome(body, row, err) {
     body.append(el('h2', '', T('su.home.title2')), el('p', '', T('su.home.lead')), el('div', 'su-path', '~/.maru'));

@@ -966,7 +966,7 @@
   // 저절로 뜨는 때: 답 대기인데 질문·권한·선택 카드가 없다. 「화면 보고 답하기」·「화면 보기」를 누르면 닫을 때까지 뜬다. 닫으면 다음 답 대기까지 저절로 뜨지 않는다
   const readScreenEl = el('section', 'read-menu read-screen'); readScreenEl.hidden = true; readScreenEl.setAttribute('role', 'group');
   readMenuEl.after(readScreenEl);
-  let readScreenOpenId = ''; let readScreenShutId = ''; let readScreenSig = ''; let readScreenRefs = null; let readScreenErr = false;
+  let readScreenOpenId = ''; const readScreenShut = new Set(); let readScreenSig = ''; let readScreenRefs = null; let readScreenErr = false;
   // 「세션 화면」 카드에서 확인하라는 안내(app/CLAUDE.md 제품 전제: 터미널 대신 읽기 화면 안의 카드)
   const READ_SCREEN_NOTE_KEYS = ['force-screen', 'force-unsent', 'draft', 'first-screen', 'first-unsent', 'slash-screen', 'slash-unsent', 'queuebox', 'stop-unsure', 'stop-queued', 'stop-send-screen', 'stop-send-unsent', 'stop-draft', 'stop-screen', 'busy-screen', 'busy-unsent', 'img-screen', 'img-unsent', 'touched-rc', 'touched-meet', 'touched-drop', 'touched-sub'];
   function readScreenTerm() { const e = terms.get(readCurId); return e && e.term ? e.term : null; }
@@ -1011,17 +1011,17 @@
   // 부른 곳: 「화면 보고 답하기」, 카드의 「화면 보기」, 입력창 안내의 「화면 보기」, 원격 켜기
   function readScreenShow() {
     if (!readCurId || readCurId !== activeId) return;
-    readScreenOpenId = readCurId; readScreenShutId = '';
+    readScreenOpenId = readCurId; readScreenShut.delete(readCurId);
     readScreenTick();
     if (readScreenEl.hidden) return;
     try { readScreenEl.scrollIntoView({ block: 'nearest' }); } catch (x) { /* 무시 */ }
   }
-  function readScreenClose() { readScreenOpenId = ''; readScreenShutId = readCurId; readScreenHide(); try { readTa.focus(); } catch (x) { /* 무시 */ } }
+  function readScreenClose() { readScreenOpenId = ''; readScreenShut.add(readCurId); readScreenHide(); try { readTa.focus(); } catch (x) { /* 무시 */ } }
   function readScreenTick() {
     const on = readMenuWant() && !!readCurId;
     const waiting = on && readUx() === 'waiting';
-    if (!waiting && readScreenShutId === readCurId) readScreenShutId = ''; // 답 대기가 끝나면 다음 대기에는 다시 저절로 뜬다
-    const want = on && (readScreenOpenId === readCurId || (waiting && readScreenShutId !== readCurId && readMenuEl.hidden && !readAskCur()));
+    if (on && !waiting) readScreenShut.delete(readCurId); // 답 대기가 끝나면 다음 대기에는 다시 저절로 뜬다(작업 공간마다 따로 기억한다)
+    const want = on && (readScreenOpenId === readCurId || (waiting && !readScreenShut.has(readCurId) && readMenuEl.hidden && !readAskCur()));
     if (!want) { readScreenHide(); return; }
     if (readScreenEl.hidden || !readScreenRefs) readFollow(() => { readScreenBuild(); readScreenEl.hidden = false; });
     readScreenPaint();
