@@ -436,7 +436,8 @@
   <h2 class="dlg-title serif" id="spl-title" data-i18n="sp.reg.title"></h2>
   <div class="sp-busy"><span class="sp-dot" aria-hidden="true"></span><span id="spl-t" data-i18n="sp.login.busy"></span></div>
   <p class="hint" data-i18n="sp.login.hint"></p>
-  <div class="btn-row"><button type="button" class="btn ghost" id="spl-cancel" data-i18n="sp.login.cancel"></button></div>
+  <div class="sp-code" id="spl-code" hidden><label class="field"><span class="lbl" data-i18n="sp.login.code"></span><input class="co-in" id="spl-code-in" type="text" maxlength="512" autocomplete="off" spellcheck="false"></label><div class="err" id="spl-err" role="alert"></div></div>
+  <div class="btn-row"><button type="button" class="btn ghost" id="spl-cancel" data-i18n="sp.login.cancel"></button><button type="button" class="btn ghost" id="spl-open" data-i18n="sp.login.open" hidden></button><button type="button" class="btn primary" id="spl-code-ok" data-i18n="sp.login.codeOk" hidden></button></div>
 </div>
 <div class="backdrop" id="dlg-spaces" hidden>
   <div class="dialog dlg-co" role="dialog" aria-modal="true" aria-labelledby="spr-title">

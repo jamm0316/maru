@@ -115,9 +115,9 @@ t('main 연결: 칸 env 가 pty·자식에 들어가고 개인 data 를 쓰지 �
 });
 
 // ---- 칸 화면(띠·첫 만남 카드·표지) 판정 ----
-t('띠에 보일 작업 공간: 지금 칸만, 로그인 전용은 어느 칸에서도', () => {
-  const l = [{ id: 'a' }, { id: 'b', space: 'company/acme' }, { id: 'c', space: 'company/acme', loginFor: 'acme' }, { id: 'd', space: 'bad' }];
-  assert.deepStrictEqual(L.spaceRailList(l, 'me').map((w) => w.id), ['a', 'c', 'd']);
+t('띠에 보일 작업 공간: 지금 칸만', () => {
+  const l = [{ id: 'a' }, { id: 'b', space: 'company/acme' }, { id: 'c', space: 'company/acme' }, { id: 'd', space: 'bad' }];
+  assert.deepStrictEqual(L.spaceRailList(l, 'me').map((w) => w.id), ['a', 'd']);
   assert.deepStrictEqual(L.spaceRailList(l, 'company/acme').map((w) => w.id), ['b', 'c']);
   assert.deepStrictEqual(L.spaceRailList(null, 'me'), []);
 });
@@ -162,11 +162,11 @@ t('로그인 전용 작업 공간만 pending 회사를 쓴다', () => {
   assert.strictEqual(L.spaceEnv({ ...a, loginOnly: true }).ok, true);
   assert.strictEqual(L.spaceEnv({ ...a, space: 'company/old', loginOnly: true }).ok, false);
 });
-t('칸 화면 연결: 새 작업 공간은 지금 칸, 로그인 작업 공간은 저장하지 않는다, 띠는 칸으로 거른다', () => {
+t('칸 화면 연결: 새 작업 공간은 지금 칸, 로그인은 작업 공간을 만들지 않는다, 띠는 칸으로 거른다', () => {
   const w = srcText('main/workspaces.js'); const sp = srcText('main/spaces.js'); const rn = srcText('renderer/renderer-side.js'); const pre = srcText('preload.js');
-  assert.ok(/SPACES\.curSpace\(\)/.test(w) && /loginOnly: !!w\.loginFor/.test(w) && /\|\| !!w\.loginFor,/.test(w));
+  assert.ok(/SPACES\.curSpace\(\)/.test(w) && !/loginFor/.test(w) && !/loginFor|addWorkspace/.test(sp));
   assert.ok(/spaces:asked/.test(sp) && /spaces:login-start/.test(sp) && /spaces:ensure-lead/.test(sp));
-  for (const n of ['spacesAsked', 'spacesLoginStart', 'spacesLoginEnd', 'spacesEnsureLead']) assert.ok(pre.includes(n + ':'), n);
+  for (const n of ['spacesAsked', 'spacesLoginStart', 'spacesLoginEnd', 'spacesEnsureLead', 'spacesLoginState', 'spacesLoginCode', 'spacesLoginOpen', 'spacesRename', 'onSpaceStep']) assert.ok(pre.includes(n + ':'), n);
   assert.ok(/const wsList = spVisible\(spAllWs\(\)\)/.test(rn));
 });
 t('칸 화면 색: .space-* 만의 규칙에는 --or/--accent 를 쓰지 않고, 모두 :root 변수', () => {
@@ -336,4 +336,32 @@ t('main 조각의 먼저 내보내는 이름은 모두 함수 선언이다(const
     assert.ok(m, f);
     for (const n of m[1].split(/[\s,]+/).filter(Boolean)) assert.ok(new RegExp('function ' + n + '\\b').test(src), f + ': ' + n);
   }
+});
+
+// ---- 터미널 없는 회사 로그인·이름 바꾸기·칸 옮기기 ----
+t('회사 로그인 출력 읽기: 허용 주소만, 코드 요청, 성공', () => {
+  const r = L.authLoginParse('\x1b[1mOpening browser…\x1b[0m\r\nIf it did not open: https://claude.ai/oauth/authorize?code=true&state=x)\r\nPaste code here if prompted > ');
+  assert.strictEqual(r.url, 'https://claude.ai/oauth/authorize?code=true&state=x'); assert.strictEqual(r.needCode, true); assert.strictEqual(r.success, false);
+  assert.strictEqual(L.authLoginParse('https://evil.example/claude.ai Login successful').url, '');
+  assert.strictEqual(L.authLoginParse('Login successful. Press Enter').success, true);
+  for (const u of ['https://platform.claude.com/x', 'https://console.anthropic.com/a']) assert.ok(L.authLoginUrlOk(u), u);
+  for (const u of ['http://claude.ai/x', 'https://claude.ai.evil.com/x', 'https://u:p@claude.ai/', 'https://claude.ai:444/', 'javascript:alert(1)', 'https://xclaude.ai/']) assert.ok(!L.authLoginUrlOk(u), u);
+  assert.ok(L.authCodeOk(' abc#def ') && !L.authCodeOk('') && !L.authCodeOk('a\nb') && !L.authCodeOk('x'.repeat(513)) && !L.authCodeOk(5));
+});
+t('회사 이름 바꾸기 검사: 폴더는 그대로, 빈 이름·같은 이름·겹치는 이름', () => {
+  assert.deepStrictEqual(L.spaceRenameCheck('  Acme Korea ', SP, 'acme'), { ok: true, name: 'Acme Korea', reason: '' });
+  assert.strictEqual(L.spaceRenameCheck('  ', SP, 'acme').reason, 'empty');
+  assert.strictEqual(L.spaceRenameCheck('Acme', SP, 'acme').reason, 'same');
+  assert.strictEqual(L.spaceRenameCheck('zeta', SP, 'acme').reason, 'exists');
+  assert.strictEqual(L.spaceRenameCheck('New', SP, 'nope').reason, 'no-company');
+  assert.strictEqual(L.spaceRenameCheck('가'.repeat(50), SP, 'acme').name.length, 40);
+});
+t('칸 옮기기(⌘⌥←/→): 개인 → active 회사 순서, 끝에서는 그대로', () => {
+  assert.strictEqual(L.spaceStep(SP, 'me', 1), 'company/acme');
+  assert.strictEqual(L.spaceStep(SP, 'company/acme', 1), 'company/zeta');
+  assert.strictEqual(L.spaceStep(SP, 'company/zeta', 1), null);
+  assert.strictEqual(L.spaceStep(SP, 'company/acme', -1), 'me');
+  assert.strictEqual(L.spaceStep(SP, 'me', -1), null);
+  assert.strictEqual(L.spaceStep(null, 'me', 1), null);
+  const w = srcText('main/workspaces.js'); assert.ok(/CmdOrCtrl\+Alt\+Right/.test(w) && /CmdOrCtrl\+Alt\+Left/.test(w));
 });

@@ -1931,3 +1931,32 @@ t('오른쪽 카드 접기: 저장값 해석과 화면 연결', () => {
   assert.ok(/#workspaces\{max-height:[^}]*overflow-y:auto/.test(css) && /\.proj-scroll\{max-height:[^}]*overflow-y:auto/.test(css), '작업 공간·프로젝트 목록은 높이 제한 안에서 스크롤');
   for (const k of ['proj.act.askSort', 'proj.sortAsk.tip', 'proj.sortAsk.started', 'proj.sortAsk.running', 'proj.sortAsk.doneNew', 'proj.sortAsk.fail', 'proj.sortAsk.noClaude', 'proj.sortAsk.progress', 'proj.sortAsk.stopped', 'proj.sortAsk.auto', 'proj.sortAsk.empty', 'proj.sortAsk.done', 'proj.sortAsk.bad', 'proj.err.rules', 'squad.base.aria', 'proj.act.sort', 'proj.act.hide', 'proj.sort.title', 'proj.sort.hint', 'proj.sort.none', 'proj.sort.ok', 'dlg.unsortedHide.ok', 'dlg.unsortedHide.title', 'dlg.unsortedHide.detail']) for (const l of ['ko', 'en']) assert.ok(I.t(l, k, { name: 'x', n: 1, tag: 't' }) !== k, l + ' ' + k);
 });
+
+// ---- 제품 전제(app/CLAUDE.md): 터미널을 쓰지 않는다 ----
+// 화면 문구가 사용자에게 터미널·명령을 시키면 안 된다. 아래는 이 규칙 전(2026-12-17)부터 있던 문구라 남겨 둔 목록이고, 줄이기만 한다.
+// 새 문구가 걸리면 목록에 더하지 말고 터미널 없이 끝나는 흐름으로 바꾼다
+const TERM_LEGACY = new Set([
+  'su.prereq.intro', 'setup.term.install', 'setup.term.login', 'setup.term.hint', 'setup.term.confirmTitle', 'setup.term.confirmInstall',
+  'setup.term.confirmLogin', 'setup.term.run', 'setup.term.err.launch', 'prereq.how.claude', 'prereq.how.auth', 'prereq.how.clt',
+  'su.done.authCheck', 'su.acct.terminal', 'su.term.title', 'su.term.s2', 'meet.note.setup', 'meet.note.ok',
+  'agent.waiting.sub', 'inbox.check.builtin', 'rc.title', 'rc.err.screen', 'rc.confirm.detail', 'read.wait.term',
+  'read.input.wait', 'read.input.force-screen', 'read.input.force-cleared', 'read.input.force-unsent', 'read.input.draft', 'read.input.touched',
+  'read.ask.term', 'read.menu.term', 'read.menu.moved', 'read.menu.waiting', 'read.menu.other', 'read.ask.termnote',
+  'read.ask.termby', 'read.ask.err.expired', 'read.ask.err.save', 'read.ask.left', 'read.ask.err.invalid', 'read.ask.expired',
+  'read.input.first-screen', 'read.input.first-unsent', 'read.input.slash-term', 'read.input.slash-nosession', 'read.input.slash-unknown', 'read.input.slash-screen',
+  'read.input.slash-unsent', 'read.input.busycmd', 'read.input.queuednow', 'read.input.stop-queued', 'read.input.stop-send-screen', 'read.input.stop-send-unsent',
+  'read.ended.fail', 'read.input.stop-draft', 'read.input.stop-screen', 'read.input.busy-unsent', 'read.input.busy-short', 'read.busy',
+  'read.wait', 'read.input.img-screen', 'read.input.img-unsent', 'act.loginCopied',
+  'inbox.err.risky', 'rc.err.unknown', 'rc.err.busy', 'rc.note.failed', 'read.input.force', 'read.input.first-touched', 'read.survey.title', 'read.survey.foot',
+  'read.perm.foot', 'read.menu.title', 'read.menu.aria', 'read.input.img-nosession', 'read.att.maybe', 'read.kidq.form.foot', 'set.autowake.desc',
+]);
+t('화면 문구가 새로 터미널·명령을 시키지 않는다(제품 전제)', () => {
+  const re = /터미널(에서|을 열|로 하기|입력줄)|\/login\b|claude auth login/;
+  const reEn = /in (the|a) terminal|\/login\b|claude auth login/i;
+  for (const [lang, rx] of [['ko', re], ['en', reEn]]) {
+    for (const [k, v] of Object.entries(I.STR[lang])) {
+      const s = Array.isArray(v) ? v.join(' ') : String(v);
+      if (rx.test(s)) assert.ok(TERM_LEGACY.has(k), lang + ' ' + k + ': 터미널을 시키는 새 문구');
+    }
+  }
+});
