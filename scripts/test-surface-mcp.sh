@@ -42,8 +42,8 @@ perm=$(stat -c %a "$F" 2>/dev/null || stat -f %Lp "$F"); chk "모드 600" "$perm
 bare='{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"build","set":{"state":"ok"}}]}}}'
 nope='{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"surface_patch","arguments":{"s":"main","patches":[{"id":"plan.nope","set":{"state":"ok"}}]}}}'
 out=$(printf '%s\n%s\n%s\n' "$put" "$bare" "$nope" | run)
-case "$out" in *'"id":6'*'"text":"ok"'*'"id":7'*'no item plan.nope'*'"isError":true'*) ok "R29 항목 id 만 쓴 patch 는 고쳐 받고, 없는 항목은 거부" ;; *) bad "R29 patch id 맞추기: $out" ;; esac
-chk "R29 고친 patch id" "$(tail -1 "$F" | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],o["patches"][0]["id"])')" "patch plan.build"
+case "$out" in *'"id":6'*'"text":"ok"'*'"id":7'*'"text":"ok, but no match for plan.nope'*'"isError":false'*) ok "R29 항목 id 만 쓴 patch 는 고쳐 받고, 맞는 것이 없으면 그대로 보내며 경고" ;; *) bad "R29 patch id 맞추기: $out" ;; esac
+chk "R29 고친 patch id" "$(tail -2 "$F" | head -1 | "$PY" -I -c 'import json,sys;o=json.loads(sys.stdin.read());print(o["op"],o["patches"][0]["id"])')" "patch plan.build"
 
 before=$(wc -c < "$F")
 badcall() { printf '%s\n' "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}" | run; }
