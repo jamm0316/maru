@@ -736,7 +736,7 @@
   readSelBtn.setAttribute('aria-label', T('read.sel.reply.aria'));
   document.body.append(readSelBtn);
   let readSelText = ''; let readSelTimer = null; let readSelWs = null;
-  function readSelHide() { readSelBtn.hidden = true; readSelText = ''; readSelWs = null; }
+  function readSelHide() { readSelBtn.hidden = true; document.body.classList.remove('read-sel-on'); readSelText = ''; readSelWs = null; }
   function readSelRoot(node) { // 고른 글이 든 말풍선 글 칸(답변 .read-a, 질문 .read-q-t). 단추·입력 안이면 null
     const e = node && (node.nodeType === 1 ? node : node.parentElement);
     if (!e || !readList.contains(e) || e.closest('button, input, textarea, .read-acts, .read-bar')) return null;
@@ -759,7 +759,7 @@
     const b = readBody.getBoundingClientRect(); const w = readSelBtn.offsetWidth; const h = readSelBtn.offsetHeight;
     const pos = Lib.readSelPos(rects[0], rects[rects.length - 1], { top: b.top, bottom: b.bottom, left: b.left, right: b.right }, w, h);
     if (!pos) { readSelHide(); return; }
-    readSelBtn.style.top = pos.top + 'px'; readSelBtn.style.left = pos.left + 'px'; readSelBtn.style.visibility = '';
+    readSelBtn.style.top = pos.top + 'px'; readSelBtn.style.left = pos.left + 'px'; readSelBtn.style.visibility = ''; document.body.classList.add('read-sel-on'); // 말풍선 위 단추 줄은 잠시 감춘다(겹쳐 보이지 않게)
   }
   function readSelSoon() { if (readSelTimer) clearTimeout(readSelTimer); readSelTimer = setTimeout(readSelCheck, 120); } // 끄는 동안 깜박이지 않게 멈춘 뒤 한 번
   document.addEventListener('selectionchange', readSelSoon);
