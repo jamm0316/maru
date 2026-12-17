@@ -116,7 +116,7 @@ t('main 연결: 칸 env 가 pty·자식에 들어가고 개인 data 를 쓰지 �
 
 // ---- 칸 화면(띠·첫 만남 카드·표지) 판정 ----
 t('띠에 보일 작업 공간: 지금 칸만', () => {
-  const l = [{ id: 'a' }, { id: 'b', space: 'company/acme' }, { id: 'c', space: 'company/acme', loginFor: 'acme' }, { id: 'd', space: 'bad' }];
+  const l = [{ id: 'a' }, { id: 'b', space: 'company/acme' }, { id: 'c', space: 'company/acme' }, { id: 'd', space: 'bad' }];
   assert.deepStrictEqual(L.spaceRailList(l, 'me').map((w) => w.id), ['a', 'd']);
   assert.deepStrictEqual(L.spaceRailList(l, 'company/acme').map((w) => w.id), ['b', 'c']);
   assert.deepStrictEqual(L.spaceRailList(null, 'me'), []);

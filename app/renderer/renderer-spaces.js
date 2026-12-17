@@ -172,10 +172,11 @@
     openModal($('dlg-spaces'), inp, {});
     inp.select();
   }
+  const spDlgReg = () => { $('spr-title').textContent = T('sp.reg.title'); $('spr-steps').hidden = false; }; // 이름 바꾸기가 바꾼 제목·단계를 등록 창 모양으로 되돌린다
   function spRegOpen(prefill) {
     if (modalOpen()) return;
     spMenuClose();
-    $('spr-title').textContent = T('sp.reg.title'); $('spr-steps').hidden = false;
+    spDlgReg();
     spStepList(1); $('spr-err').textContent = ''; $('spr-hint').textContent = '';
     const body = $('spr-body'); body.replaceChildren();
     const f1 = el('label', 'field'); f1.append(el('span', 'lbl', T('sp.reg.name')));
@@ -235,6 +236,7 @@
     if (r && r.ok && r.loggedIn === true) { spLoginEnd(true); return; }
     if (st && st.ok) {
       if (st.failed || (!st.running && st.url === undefined)) { spLoginEnd(false); return; } // 로그인 명령이 실패로 끝났거나 사라졌다
+      if (!st.running) { L0.doneTicks = (L0.doneTicks || 0) + 1; if (L0.doneTicks >= 3) { spLoginEnd(false); return; } } // 명령은 끝났는데 몇 번 봐도 로그인이 안 됐다
       $('spl-open').hidden = !st.url;
       const need = st.needCode === true;
       if (need && $('spl-code').hidden) { $('spl-code').hidden = false; $('spl-code-ok').hidden = false; $('spl-code-in').focus(); }
@@ -269,7 +271,7 @@
   // ③ 성공·실패
   function spRegDone(ok, slug, name) {
     if (modalOpen()) return;
-    spStepList(3); $('spr-err').textContent = '';
+    spDlgReg(); spStepList(3); $('spr-err').textContent = '';
     const body = $('spr-body'); body.replaceChildren();
     const row = el('div', 'sp-res ' + (ok ? 'ok' : 'bad'));
     const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); mark.setAttribute('width', '22'); mark.setAttribute('height', '22'); mark.setAttribute('viewBox', '0 0 24 24'); mark.setAttribute('fill', 'none'); mark.setAttribute('stroke', 'currentColor'); mark.setAttribute('stroke-width', '2.4'); mark.setAttribute('stroke-linecap', 'round'); mark.setAttribute('stroke-linejoin', 'round'); mark.setAttribute('aria-hidden', 'true');

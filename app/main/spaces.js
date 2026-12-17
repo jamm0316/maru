@@ -245,6 +245,9 @@ async function cancelCompany(slug) {
 // 회사 로그인: 터미널을 보이지 않는다(app/CLAUDE.md 제품 전제). 앱이 그 회사 CLAUDE_CONFIG_DIR 로 `claude auth login` 을 숨긴 pty 에서 돌린다.
 // claude 가 브라우저를 연다. 출력에서 로그인 주소(다시 열기용)·코드 붙여 넣기 요청을 읽어 렌더러 카드에 보이고, 코드는 카드의 입력칸으로 받는다.
 // 끝 판정은 렌더러가 3초마다 부르는 checkCompanyLogin(auth status). 회사마다 하나, 10분이면 끝낸다
+// 회사 계정만 쓰게: 개인 쪽에서 물려받았을 수 있는 자격 증명·주소 환경 변수를 뺀다(auth login·auth status 모두)
+const PERSONAL_AUTH_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_PROFILE'];
+function companyAuthEnv(spaceVars) { const env = sys().childEnv(true, spaceVars); for (const k of PERSONAL_AUTH_ENV) delete env[k]; return env; }
 const logins = new Map(); // slug -> { p, out, url, needCode, exited, code, timer }
 const LOGIN_MS = 10 * 60 * 1000;
 function loginStop(slug) {
@@ -266,17 +269,17 @@ async function startCompanyLogin(slug) {
   const S = sys();
   const bin = await S.resolveClaude();
   if (!bin || typeof bin !== 'string' || !bin.startsWith('/')) return { ok: false, reason: 'no-claude' };
-  const env = S.childEnv(true, e.env);
-  delete env.ANTHROPIC_API_KEY; delete env.ANTHROPIC_AUTH_TOKEN; delete env.CLAUDE_CODE_OAUTH_TOKEN; // 개인 쪽 자격 증명이 회사 로그인을 가리지 않게
+  const env = companyAuthEnv(e.env);
   let p;
   try { p = require('node-pty').spawn(bin, ['auth', 'login'], { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return { ok: false, reason: 'launch' }; }
-  const x = { p, out: '', url: '', needCode: false, exited: false, code: null, timer: null };
+  const x = { p, out: '', url: '', needCode: false, exited: false, code: null, timer: null, entered: false };
   logins.set(slug, x);
-  p.onData((d) => { x.out = (x.out + d).slice(-20000); const r = L.authLoginParse(x.out); if (r.url) x.url = r.url; x.needCode = r.needCode && !r.success; if (r.success) { try { p.write('\r'); } catch { /* 끝남 */ } } }); // 성공 뒤 Enter 를 기다리는 판이 있어 한 번 넣는다
+  p.onData((d) => { x.out = (x.out + d).slice(-20000); const r = L.authLoginParse(x.out); if (r.url) x.url = r.url; x.needCode = r.needCode && !r.success; if (r.success && !x.entered) { x.entered = true; try { p.write('\r'); } catch { /* 끝남 */ } } }); // 성공 뒤 Enter 를 기다리는 판이 있어 한 번 넣는다
   p.onExit(({ exitCode }) => { x.exited = true; x.code = exitCode; x.needCode = false; });
   x.timer = setTimeout(() => loginStop(slug), LOGIN_MS);
   return { ok: true };
 }
+require('electron').app.on('will-quit', () => { for (const k of [...logins.keys()]) loginStop(k); }); // 앱을 끄면 숨긴 로그인도 끝낸다
 function loginState(slug) {
   const x = logins.get(slug);
   if (!x) return { ok: true, running: false };
@@ -284,7 +287,7 @@ function loginState(slug) {
 }
 function loginCode(slug, code) {
   const x = logins.get(slug);
-  if (!x || x.exited || !L.authCodeOk(code)) return { ok: false };
+  if (!x || x.exited || !x.needCode || !L.authCodeOk(code)) return { ok: false };
   try { x.p.write(code.trim() + '\r'); } catch { return { ok: false }; }
   x.needCode = false; x.out = ''; // 같은 요청 문구를 다시 읽지 않게 지금까지 출력을 비운다(주소는 x.url 에 남는다)
   return { ok: true };
@@ -309,7 +312,7 @@ async function checkCompanyLogin(slug) {
   const S = sys();
   const bin = await S.resolveClaude();
   if (!bin) return { ok: false, reason: 'no-claude' };
-  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true, { CLAUDE_CONFIG_DIR: p.claude, MARU_DATA: p.data, MARU_SPACE: 'company/' + slug, MARU_SPACE_NAME: c.name, MARU_SPACE_READS: '' }) });
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: companyAuthEnv({ CLAUDE_CONFIG_DIR: p.claude, MARU_DATA: p.data, MARU_SPACE: 'company/' + slug, MARU_SPACE_NAME: c.name, MARU_SPACE_READS: '' }) });
   const a = L.parseAuthStatus(r.stdout);
   if (!a || a.loggedIn !== true) return { ok: true, loggedIn: a ? false : null };
   if (c.state !== 'active') { c.state = 'active'; if (!writeSpaces(sp)) return { ok: false, reason: 'write-failed' }; syncCompanySettings(sp); }
