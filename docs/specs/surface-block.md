@@ -76,7 +76,7 @@
 | surf-talk-surface | app/lib/surface-talk.js | `function talkSurface(blocks, mdTruncated) {` | 답변의 마지막 블록을 화면 블록으로 바꾼다 |
 | surf-render | app/renderer/renderer-read.js | `function readSurface(host, b, ctx) {` | 부품 목록을 DOM 으로 그리는 입구 |
 | surf-fill-btn | app/renderer/renderer-fill.js | `function readSurfFill(btn, text) {` | 단추가 입력창에 글을 채운다. 보내지 않는다 |
-| surf-chart | app/renderer/renderer-read.js | `function surfChart(box, p) {` | line·bars 그래프를 SVG 로 그린다 |
+| surf-chart | app/renderer/renderer-fill.js | `function surfChart(box, p) {` | line·bars 그래프를 SVG 로 그린다 |
 | surf-icon-draw | app/renderer/renderer-read.js | `function surfIcon(name, cls) {` | 허용 목록의 아이콘만 SVG 로 만든다 |
 | surf-fold | app/renderer/renderer-read.js | `function surfFold(box, sec, body, k, ctx) {` | closed 구역의 접는 머리줄과 몸통 |
 
