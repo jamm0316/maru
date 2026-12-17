@@ -1776,6 +1776,7 @@ function ptyEnv({ host, ws, parentWs, project, promptFile, reqKey, squad, askPub
   for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k === 'MARU_WS' || k.startsWith('MARU_PARENT_') || k === 'MARU_PROJECT' || k.startsWith('MARU_CHILD_') || k.startsWith('MARU_REQ') || k === 'MARU_ASK_PUB' || k.startsWith('MARU_SPACE')) delete env[k];
   if (spaceVars && typeof spaceVars === 'object') for (const k of SPACE_ENV_KEYS) if (typeof spaceVars[k] === 'string') env[k] = spaceVars[k];
   Object.assign(env, childEnvVars({ ws, parentWs, project, promptFile, squad }));
+  env.CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY = '1'; // 「How is Claude doing this session?」 평점 질문을 띄우지 않는다(공식 설정, 사용자 결정: 늘 닫기). 개인·회사 칸 모두
   if (typeof reqKey === 'string' && REQ_KEY_RE.test(reqKey)) env.MARU_REQ_KEY = reqKey;
   if (typeof askPub === 'string' && /^[0-9a-f]{512}$/.test(askPub)) env.MARU_ASK_PUB = askPub; // 질문 카드 답의 서명을 검증할 공개키 n(개인키는 main 안에만 있다)
   return env;

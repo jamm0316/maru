@@ -684,6 +684,12 @@ function skillDirs(dir) {
   } catch { return []; }
 }
 
+// 오늘 할 일 자료 폴더: 개인 칸은 개인 data, 회사 칸은 그 회사 data(MARU_DATA). 회사를 못 찾으면 null(개인 것으로 대신 보이지 않는다)
+function todoDataDir() {
+  let sp = 'me'; try { sp = require('./spaces').curSpace(); } catch { sp = 'me'; }
+  if (!sp || sp === 'me') return path.join(ROOT, 'data');
+  try { const r = require('./spaces').envForSpace(sp); return r.ok && r.env && r.env.MARU_DATA ? r.env.MARU_DATA : null; } catch { return null; }
+}
 let refreshing = false;
 async function refresh() {
   if (FAKE_PROJ) { fakeRefresh(); return; }
@@ -698,8 +704,9 @@ async function refresh() {
     let status = null;
     try { status = st ? JSON.parse(st) : null; } catch { status = null; }
 
-    const sug = readHead(path.join(ROOT, 'data', 'suggestions.txt'), L.SUGGESTIONS_MAX_BYTES);
-    const todoRes = readHead(path.join(ROOT, 'data', 'todos.txt'), L.SUGGESTIONS_MAX_BYTES);
+    const todoDir = todoDataDir(); // 오늘 할 일은 지금 칸의 data 에서 읽는다(회사 칸에 개인 할 일이 보이지 않게)
+    const sug = todoDir ? readHead(path.join(todoDir, 'suggestions.txt'), L.SUGGESTIONS_MAX_BYTES) : null;
+    const todoRes = todoDir ? readHead(path.join(todoDir, 'todos.txt'), L.SUGGESTIONS_MAX_BYTES) : null;
     const logs = ['dream', 'reflect'].map((k) => {
       const r = readTail(path.join(ROOT, 'data', 'logs', `${k}.log`), L.LOG_TAIL_BYTES);
       return r ? L.parseLogEvents(r.text, k, r.truncated) : [];

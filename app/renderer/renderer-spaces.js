@@ -5,6 +5,7 @@
   let spCur = 'me'; // 지금 칸. 띠에는 이 칸의 작업 공간만 보인다
   let spSwitching = 0; // 단추로 칸을 바꾼 시각. 그 뒤 2.5초는 활성 작업 공간이 다른 칸이어도 칸을 되돌리지 않는다
   let spChecks = {}; // slug -> true|false|null (claude auth status)
+  let spMeAcct = null; // 개인 계정 { email } | false(로그인 안 됨) | null(확인 전)
   let spAcct = {}; // slug -> { email, org, same } 로그인된 회사 계정(같은 계정 경고·메뉴 표시)
   let spLogin = null; // 로그인 전용 작업 공간을 연 회사 { slug, name, timer, at, sawWs, relogin }
   let spMeetDone = false; let spMeetFocused = false; let spSwKey = ''; let spDev = '';
@@ -103,7 +104,22 @@
     spSwitching = Date.now(); renderWs(); spRenderAll();
   }
   window.maru.onSpaceStep((d) => { if (!spData || modalOpen()) return; const nx = Lib.spaceStep(spData.spaces, spCur, d); if (nx) spGo(nx); });
-  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); settingsSpaceChanged(); }
+  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); settingsSpaceChanged(); spAcctPaint(); }
+  // 왼쪽 아래 사용자 칩 둘째 줄: 지금 칸의 로그인 계정 「(이메일)」. 칸을 바꾸면 그 칸 값으로, 모르면 「확인 중」(이전 칸 값을 남기지 않는다)
+  function spAcctPaint() {
+    const line = $('user-acct'); const chip = $('user-chip');
+    if (!line || !chip) return;
+    if (!spData) { line.hidden = true; line.textContent = ''; chip.removeAttribute('title'); return; }
+    const co = spCur !== 'me' ? spCur.slice(8) : '';
+    const v = co ? (spChecks[co] === false ? false : spAcct[co] || null) : spMeAcct;
+    const email = v && typeof v.email === 'string' ? v.email : '';
+    const short = Lib.acctShort(email);
+    const text = short || T(v === false ? 'user.acct.signedout' : v ? 'user.acct.signedin' : 'user.acct.checking'); // 로그인됐는데 이메일을 못 읽으면 「로그인됨」
+    line.hidden = false; line.textContent = '(' + text + ')';
+    line.classList.toggle('pending', !v && v !== false);
+    const name = $('user-name') ? $('user-name').textContent : '';
+    chip.title = T('user.acct.tip', { name, space: co ? spNameOf(spCur) : T('sp.personal'), acct: email || text });
+  }
   // syncWs 뒤에 부른다: 활성 작업 공간이 다른 칸이면(⌘숫자·알림으로 옮김) 칸을 따라간다
   function spSync() {
     if (!spData) return;
@@ -329,6 +345,8 @@
   // ---- 로그인 풀림 확인(회사 칸 진입 때와 주기적으로) ----
   async function spCheckAll() {
     if (!spData || spLogin) return;
+    let me = null; try { me = await window.maru.spacesMyAccount(); } catch (x) { me = null; }
+    if (me && me.ok) spMeAcct = me.loggedIn && typeof me.email === 'string' ? { email: me.email } : false;
     for (const c of spCompanies()) {
       if (c.state !== 'active') continue;
       let r = null; try { r = await window.maru.spacesCheckLogin(c.slug); } catch (x) { r = null; }

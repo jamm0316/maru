@@ -1949,6 +1949,17 @@ t('화면 문구가 터미널·명령을 시키지 않는다(제품 전제)', ()
   for (const s of ['터미널에서 답하세요', '터미널을 열어 확인하세요', '위의 「터미널 열기」로 확인하세요', '터미널에 /remote-control 을 직접 입력하세요', '터미널 입력줄에 쓰던 글']) assert.ok(TERM_RE_KO.test(s), s);
   for (const s of ['Answer in the terminal.', 'Open the terminal to check.', 'Check the terminal.', 'Use Terminal', 'run claude auth login']) assert.ok(TERM_RE_EN.test(s), s);
 });
+// 입력창 안내 글(placeholder)은 인터페이스 용어만 쓴다. 특정 회사·사람·예시 문장을 넣지 않는다
+t('입력창 안내 글은 인터페이스 용어만 쓴다(예시·실제 이름 없음)', () => {
+  const bad = /^(예|예시)\s*:|^e\.g\.|\bAcme\b|posicube|evan|나에게|맞춤/i;
+  for (const lang of ['ko', 'en']) {
+    for (const [k, v] of Object.entries(I.STR[lang])) {
+      if (!/\.ph(\.|$)/.test(k)) continue;
+      assert.ok(!bad.test(String(v)), lang + ' ' + k + ': ' + v);
+    }
+  }
+  for (const m of srcText('renderer/index.html').matchAll(/placeholder="([^"]*)"/g)) assert.ok(!bad.test(m[1]), 'index.html: ' + m[1]);
+});
 t('터미널로 보내는 첫 설정 길이 없다: Terminal.app 실행·명령 복사 IPC 가 사라졌고, 실패 줄은 다시 시도·도움말만 준다', () => {
   const pre = srcText('preload.js'); const main = srcText('main/inbox-setup.js');
   assert.ok(!/setup:terminal|setup:copy-cmd|settings:copy-login|open', \['-a', 'Terminal'/.test(pre + main));

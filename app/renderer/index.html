@@ -98,10 +98,10 @@
       <button type="button" class="upd-cta" id="upgrade-btn" hidden aria-haspopup="dialog" aria-expanded="false" aria-controls="pop-update" data-i18n-aria="upd.cta.aria" aria-label="새 버전이 있습니다. 업그레이드 열기"><svg class="upd-cta-ic" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg><span data-i18n="upd.cta">업그레이드</span></button>
     </div>
     <div class="userbar" id="userbar">
-      <button type="button" class="chip-user" id="user-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" data-i18n-aria="user.chip.aria" aria-label="사용자 메뉴">
+      <button type="button" class="chip-user" id="user-chip" aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu" aria-describedby="user-acct" data-i18n-aria="user.chip.aria" aria-label="사용자 메뉴">
         <svg class="avatar" width="30" height="30" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="var(--sel)" stroke="var(--line2)" stroke-width="2"/><circle cx="17" cy="17" r="10" fill="none" stroke="var(--line2)" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/><text id="avatar-ch" x="17" y="22.5" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">?</text></svg>
         <span class="upd-dot" id="upd-dot" aria-hidden="true" hidden></span>
-        <span class="uname" id="user-name"></span>
+        <span class="uwho"><span class="uname" id="user-name"></span><span class="uacct" id="user-acct" hidden></span></span>
       </button>
     </div>
   </nav>
@@ -330,7 +330,7 @@
             <form class="mv-edit" id="mv-edit" hidden>
               <div class="mv-edit-res" id="mv-edit-res" role="status" hidden></div>
               <div class="mv-edit-box">
-                <textarea id="mv-edit-in" class="mv-edit-in" rows="2" maxlength="2000" spellcheck="false" data-i18n-aria="mem.edit.aria" aria-label="이 기억을 말로 고치기" placeholder="이 기억을 어떻게 고칠까요?"></textarea>
+                <textarea id="mv-edit-in" class="mv-edit-in" rows="2" maxlength="2000" spellcheck="false" data-i18n-aria="mem.edit.aria" aria-label="이 기억을 말로 고치기" placeholder="고칠 내용이나 질문"></textarea>
                 <div class="mv-edit-row"><span class="hint mv-edit-hint" data-i18n="mem.edit.hint"></span><button type="submit" class="btn primary" id="mv-edit-go" data-i18n="mem.edit.go" disabled>보내기</button></div>
               </div>
             </form>

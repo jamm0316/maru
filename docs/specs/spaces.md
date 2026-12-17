@@ -59,7 +59,9 @@
   - 「개인」(me): Claude 로그인(`checkAuth`)·훅(`checkHooks`)·연 적 있는 폴더·기억 폴더·칸별 목록. 「회사 · <이름>」: 그 회사 로그인(`checkCompanyAuth` → `checkCompanyLogin`, 이메일은 싣지 않는다)·훅(`checkHooksFor(space)`, 빠졌으면 「설치」= `settings:company-hooks` → `syncCompanySettings`)·연 적 있는 폴더·기억 폴더(`checkMemoryFor(space)`, `claudeDirFor`). 회사 로그인 단추는 기존 숨긴 로그인 카드(`spLoginBegin`)로 이어지고 끝나면 설정 줄을 다시 읽는다. 터미널 안내 없음.
   - 한 방향 공유: 개인 칸은 개인 + 모든 active 회사, 회사 칸은 이 맥 전체 + 지금 회사만(`L.settingsShown`). 회사 칸의 개인 구획은 `locked`(rows 비어 있음)라 main 이 개인 값을 점검하지도 보내지도 않고, 렌더러는 「개인 설정은 개인 칸에서 바꿀 수 있어요」와 개인 칸으로 가는 단추(설정 창을 닫고 `spGo('me')`)만 그린다. `childdirs:list|remove|clear` 는 space 를 받되 회사 칸에서는 그 회사 밖을 거절한다(`dirsSpace`).
   - 설정 창이 열린 채 칸이 바뀌면(`spRenderAll` → `settingsSpaceChanged`) 다시 읽는다. 시험: `tests/reset.js`(`settingsShown`·소스 점검).
-- ⌘숫자(12-17): 지금 칸의 띠 순서만 센다(`spaceRailList`). 칸을 바꾸면 메뉴를 다시 맞춘다.
+- ⌘숫자(12-17): 지금 칸의 띠 순서만 센다(`spaceRailList`). 칸을 바꾸면 메뉴를 다시 맞춘다. 작업 공간 수를 넘는 번호는 아무 데도 가지 않는다(프로젝트 줄로 넘어가던 이동은 뺐다). ⌘ 를 누르고 있는 동안 띠의 작업 공간마다 ⌘숫자 표(`.kbd`)가 뜬다: 펼친 띠는 줄 오른쪽 끝(보고 표지는 그동안 숨김), 접힌 띠는 얼굴 오른쪽 위 모서리.
+- 사용자 칩 계정 줄(12-17): 왼쪽 아래 이름 아래 둘째 줄에 지금 칸 로그인 계정 「(이메일)」(11px, `--mute`). 로컬 부분이 12자를 넘으면 앞 8자…@도메인(`acctShort`). 모름은 「확인 중…」, 풀림은 「로그인 안 됨」, 이메일 없는 로그인은 「로그인됨」. 접힌 띠에서는 줄을 숨기고 칩 title 로. 개인 값은 `spaces:my-account`.
+- 오늘 할 일(12-17): 지금 칸의 data 의 todos.txt·suggestions.txt 를 읽는다(`todoDataDir`). 회사를 못 찾으면 비운다. 칸 전환 때 다시 읽는다.
 - 코드: 순수 함수는 `app/lib/workspace-data.js` 의 `@MX:ANCHOR [shell-spaces]`, 파일·IPC 는 `app/main/spaces.js`, 시험은 `app/tests/spaces.js`.
 
 ## 기억과 스크립트
