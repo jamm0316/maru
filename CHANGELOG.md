@@ -6,6 +6,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-17
+
+### Added
+- You can use a second Claude account for work. Register your company account from the building icon in the workspace rail (or answer "yes" when the first meeting asks), sign in once, and switch between Personal (house) and Company (building) there. Each side keeps its own Claude settings, memory and data folder. Personal can read your company memory, so it can brief you on both; the company side cannot read your personal memory, conversations or files. Company-related notes you make on the personal side are also written to the company memory, so the company account keeps the context.
+- Calendars, reminder lists and scheduled briefs can be assigned to Personal or Company. The company side only reads what is assigned to it.
+- In the reading view you can select part of a message and press "Reply" to quote only that part.
+
+### Fixed
+- The MCP connections window shows a spinner while it reads the connection list.
+
 ## [1.9.0] - 2026-12-17
 
 ### Added
@@ -424,7 +434,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.1...HEAD
+[1.9.1]: https://github.com/jamm0316/maru/compare/v1.9.0...v1.9.1
 [1.9.0]: https://github.com/jamm0316/maru/compare/v1.8.3...v1.9.0
 [1.8.3]: https://github.com/jamm0316/maru/compare/v1.8.2...v1.8.3
 [1.8.2]: https://github.com/jamm0316/maru/compare/v1.8.1...v1.8.2

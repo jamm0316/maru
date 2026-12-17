@@ -41,7 +41,7 @@ function talkViewOf(w) {
   return { preview: pv, lastAt: e && e.last ? e.last.at : null };
 }
 function talkTailOf(w, peek) {
-  const sid = ST.talkSid(w, peek); const file = talkFileOf(sid);
+  const sid = ST.talkSid(w, peek); const file = talkFileOf(sid, w.space);
   if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return null;
   let fd = null;
   try {
@@ -130,12 +130,12 @@ async function readSendFirst(w, text) {
 // 활동 기록(.act.jsonl)에서 짝 없는 pre 의 가장 새 것의 나이(밀리초). 동기로 읽는다(화면을 받은 같은 틱에서 쓰려면 await 가 없어야 한다). 못 읽으면 NaN
 function actOpenAgeOf(w, now) {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return NaN;
-  const file = actFileOf(ST.talkSid(w)); if (!file) return NaN;
+  const file = actFileOf(ST.talkSid(w), w.space); if (!file) return NaN;
   let fd = null;
   try {
     const ls = fs.lstatSync(file);
     if (!ls.isFile() || ls.size > L.ACT_FILE_MAX) return NaN;
-    if (path.dirname(fs.realpathSync(file)) !== fs.realpathSync(STATE_DIR())) return NaN;
+    if (path.dirname(fs.realpathSync(file)) !== fs.realpathSync(STATE_DIR(w.space))) return NaN;
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     const st = fs.fstatSync(fd); if (!st.isFile() || st.size > L.ACT_FILE_MAX) return NaN;
     return L.actOpenPreAge(L.actParse(fs.readFileSync(fd, 'utf8')).items, now);
@@ -144,12 +144,12 @@ function actOpenAgeOf(w, now) {
 // R27: 활동 기록(.act.jsonl)의 항목과 캐시 key(mtime·크기). 동기로 읽는다. 못 읽으면 빈 목록
 function actItemsOf(w) {
   const none = { key: '-', items: [] };
-  const file = actFileOf(ST.talkSid(w)); if (!file) return none;
+  const file = actFileOf(ST.talkSid(w), w.space); if (!file) return none;
   let fd = null;
   try {
     const ls = fs.lstatSync(file);
     if (!ls.isFile() || ls.size > L.ACT_FILE_MAX) return none;
-    if (path.dirname(fs.realpathSync(file)) !== fs.realpathSync(STATE_DIR())) return none;
+    if (path.dirname(fs.realpathSync(file)) !== fs.realpathSync(STATE_DIR(w.space))) return none;
     fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
     const st = fs.fstatSync(fd); if (!st.isFile() || st.size > L.ACT_FILE_MAX) return none;
     return { key: st.mtimeMs + '/' + st.size, items: L.actParse(fs.readFileSync(fd, 'utf8'), { main: true }).items };
@@ -345,7 +345,7 @@ async function readSendChecked(w, text, gate, opts) {
 // 멈춘 턴에는 Stop 훅이 없어 상태 기록이 busy 로 남는다: 멈춤 확인 시각(w.stopOkAt)과 그때의 입력 횟수(w.stopInN)를 적고, 그 뒤 새 상태 기록·다른 입력이 없으면 "멈춤 유효"로 본다
 function stopInfoOf(w) { return w && w.stopOkAt > 0 && w.term ? { okAt: w.stopOkAt, inN: w.stopInN, sameTerm: w.stopTerm === w.term } : null; }
 function talkLastUserTextOf(w) { // 대화 기록 꼬리의 마지막 줄이 user 일 때 그 글(없으면 null). 끝 1MB 만 동기로 읽는다
-  const sid = ST.talkSid(w); const file = talkFileOf(sid);
+  const sid = ST.talkSid(w); const file = talkFileOf(sid, w.space);
   if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return null;
   let fd = null;
   try {
@@ -413,7 +413,7 @@ ipcMain.handle('read:copy', (e, text) => {
 // 활동 기록 파일이 아직 없는가(이 세션에서 도구를 한 번도 쓰지 않았다). 읽지 못한 것과 구분한다
 function actMissing(w) {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return false;
-  const file = actFileOf(ST.talkSid(w)); if (!file) return false;
+  const file = actFileOf(ST.talkSid(w), w.space); if (!file) return false;
   try { fs.lstatSync(file); return false; } catch (x) { return !!x && x.code === 'ENOENT'; }
 }
 // 멈추기 판정용 문맥: 활동 기록 파일이 없다는 것만으로는 "열린 도구 호출 없음"으로 보지 않는다(기록 훅이 이 세션에서 안 도는 것일 수도 있다).
@@ -647,7 +647,7 @@ ipcMain.on('read:mark', (e, kind) => {
   readMarkAt[kind] = now;
   ST.bumpReadStat(kind);
 });
-const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'start' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
+const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'start' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey' || TEST_UI === 'spacesread' || TEST_UI === 'spacesmeetread'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 // @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('read:send', async (e, arg) => {
@@ -986,7 +986,7 @@ async function readSendImages(w, text, paths, opts) {
 // ---- 대화 기록 읽기(읽기 화면): <세션 값>.talk.jsonl -> { key, items, more }. mtime·size 가 같으면 캐시. 읽기는 비동기(최대 16MB) ----
 let fakeTalk = null;
 function fakeTalkRes() {
-  if (!fakeTalk && (TEST_UI === 'readempty' || TEST_UI === 'start')) fakeTalk = { key: 'fake', items: [], more: false }; // 시험 전용: 대화가 빈 읽기 화면
+  if (!fakeTalk && (TEST_UI === 'readempty' || TEST_UI === 'start' || TEST_UI === 'spacesmeetread')) fakeTalk = { key: 'fake', items: [], more: false }; // 시험 전용: 대화가 빈 읽기 화면
   if (!fakeTalk && (TEST_UI === 'readsurf' || TEST_UI === 'readsurftop')) { // 시험 전용: 화면 블록이 든 답변 둘(지난 답변 하나, 마지막 답변 하나). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 3600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const fence = (lines) => '```maru-surface\n' + lines.join('\n') + '\n```\n';
@@ -1114,7 +1114,7 @@ const talkInflight = new Map(); // 작업 공간 id -> { sid, job }: 진행 중�
 async function readTalk(w, key) {
   const empty = { key: '', items: [], more: false };
   if (FAKE_TALK) { const f = fakeBuildDone() || fakeTalkRes(); return key === f.key ? { key: f.key, same: true } : f; }
-  const sid = ST.talkSid(w); const file = talkFileOf(sid); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
+  const sid = ST.talkSid(w); const file = talkFileOf(sid, w.space); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
   const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more, marks: Array.isArray(res.marks) ? res.marks : [] }); // 호출자마다 자기 key 로 판정
   try {
     const ls = await fs.promises.lstat(file); // 없으면 던진다
@@ -1239,7 +1239,7 @@ async function readSurfOf(w, items) {
     if (!w || !Array.isArray(items) || !items.length) return [];
     if (FAKE_TALK) return fakeSurfOut(items);
     if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || !ROOT || !w.term || !L.isSessionId(w.sessionId)) return [];
-    const dir = STATE_DIR(); const file = path.join(dir, w.sessionId + '.surf.jsonl');
+    const dir = STATE_DIR(w.space); const file = path.join(dir, w.sessionId + '.surf.jsonl');
     surfWatchEnsure(w, dir);
     const ds = await fs.promises.lstat(dir); if (!ds.isDirectory()) return [];
     const act = actItemsOf(w); // R27: 백그라운드 호출(bg)은 서피스 파일이 없어도 앱이 진행 목록으로 그린다
@@ -1328,9 +1328,9 @@ async function transcriptIndexScan(fh, idx, size) {
   }
   idx.end = start; // 끝나지 않은 마지막 줄은 다음에 다시 읽는다
 }
-async function transcriptImage(file, n, at) {
+async function transcriptImage(file, n, at, w) {
   const real = await fs.promises.realpath(file);
-  if (!L.pathInside(real, fs.realpathSync(path.join(SYS.claudeDir(), 'projects'))) || !real.endsWith('.jsonl')) return null;
+  if (!L.pathInside(real, fs.realpathSync(path.join(require('./spaces').claudeDirFor(w && w.space), 'projects'))) || !real.endsWith('.jsonl')) return null;
   const fh = await fs.promises.open(real, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const st = await fh.stat(); if (!st.isFile() || st.size > READ_IMG_FILE_MAX) return null;
@@ -1354,14 +1354,14 @@ ipcMain.handle('read:img', async (e, arg) => {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return no;
   let tp = null; try { const rec = ST.readAgentState(w); tp = rec && rec.transcript ? rec.transcript : (w.lastTranscript || null); } catch { tp = null; }
   // 이어 연 세션은 첫 글을 보내기 전에는 훅이 경로를 알리지 않는다. 그때는 세션 id 로 대화 기록 파일을 찾는다
-  if (!tp) { try { const sid = OPEN.wsSessionUuid(w); const f = sid && typeof w.cwd === 'string' ? L.transcriptFileFor(OPEN.projectsDirs()[0], fs.realpathSync(w.cwd), sid) : null; if (f && fs.lstatSync(f).isFile()) tp = f; } catch { tp = null; } }
+  if (!tp) { try { const sid = OPEN.wsSessionUuid(w); const f = sid && typeof w.cwd === 'string' ? L.transcriptFileFor(OPEN.projectsDirs(w.space)[0], fs.realpathSync(w.cwd), sid) : null; if (f && fs.lstatSync(f).isFile()) tp = f; } catch { tp = null; } }
   if (!tp) return no;
   const key = tp + '|' + n + '|' + at + '|' + (big ? 'b' : 't');
   const cache = big ? readImgBigs : readImgThumbs; const hit = cache.get(key); if (hit) return hit;
   if (readImgBusy.size >= 4 || readImgBusy.has(key)) return { ok: false, retry: true }; // 한꺼번에 많이 풀지 않는다(화면이 다시 묻는다)
   readImgBusy.add(key);
   try {
-    const c = await transcriptImage(tp, n, at); if (!c) return no;
+    const c = await transcriptImage(tp, n, at, w); if (!c) return no;
     const buf = Buffer.from(c.data, 'base64');
     const px = L.imgHeaderPixels(buf); if (px === null || !Number.isFinite(px) || px < 1 || px > PASTE_PIXELS_MAX) return no;
     let img = null; try { img = nativeImage.createFromBuffer(buf); } catch { img = null; }
@@ -1436,12 +1436,12 @@ async function readAct(w, key) {
     return key === fakeAct.key ? { key: fakeAct.key, same: true } : fakeAct;
   }
   if (FAKE_TALK) { if (TEST_UI !== 'readlive' && TEST_UI !== 'readbusy' && TEST_UI !== 'readqueue' && TEST_UI !== 'readstop') return empty; const f = fakeActRes(); return key === f.key ? { key: f.key, same: true } : f; }
-  const sid = ST.talkSid(w); const file = actFileOf(sid); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
+  const sid = ST.talkSid(w); const file = actFileOf(sid, w.space); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
   const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more });
   try {
     const ls = await fs.promises.lstat(file); // 없으면 던진다
     if (!ls.isFile() || ls.size > L.ACT_FILE_MAX) return empty;
-    const real = await fs.promises.realpath(file); const dirReal = await fs.promises.realpath(STATE_DIR());
+    const real = await fs.promises.realpath(file); const dirReal = await fs.promises.realpath(STATE_DIR(w.space));
     if (path.dirname(real) !== dirReal) return empty; // 실제 경로가 data/state/app 바로 아래가 아니면 읽지 않는다
     const c = actCache.get(w.id);
     if (c && c.sid === sid && c.mtime === ls.mtimeMs && c.size === ls.size) return answer(c.key, c.res);
@@ -1484,11 +1484,11 @@ function readAgentsOf(w) {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return [];
   const subs = ST.readSubList(w); if (!subs.length) return [];
   let items = []; let fd = null;
-  const file = actFileOf(ST.talkSid(w));
+  const file = actFileOf(ST.talkSid(w), w.space);
   try {
     if (file) {
       const ls = fs.lstatSync(file);
-      if (ls.isFile() && ls.size <= L.ACT_FILE_MAX && path.dirname(fs.realpathSync(file)) === fs.realpathSync(STATE_DIR())) {
+      if (ls.isFile() && ls.size <= L.ACT_FILE_MAX && path.dirname(fs.realpathSync(file)) === fs.realpathSync(STATE_DIR(w.space))) {
         fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
         const st = fs.fstatSync(fd); if (st.isFile() && st.size <= L.ACT_FILE_MAX) items = L.actParse(fs.readFileSync(fd, 'utf8')).items;
       }

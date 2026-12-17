@@ -8,7 +8,8 @@
 exec 2>/dev/null
 [[ "${MARU_WS:-}" =~ ^[A-Za-z0-9_-]{4,64}$ ]] || exit 0   # 앱의 안정적인 작업 공간 id(앱 세션 id 는 pty 재시작 때 바뀐다)
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 0
-DATA=$(dirname "$SCRIPTS")/data   # 앱이 <ROOT>/data 로 고정해 쓰므로 agent-state.sh 와 같이 스크립트 기준으로 구한다(MARU_DATA 를 쓰지 않음)
+APPDATA_DIR=$(dirname "$SCRIPTS")/data; [ -f "$SCRIPTS/app-data.sh" ] && . "$SCRIPTS/app-data.sh" "$(dirname "$SCRIPTS")/data" 2>/dev/null
+DATA=$APPDATA_DIR   # 회사 칸이면 그 회사 MARU_DATA(app-data.sh). 개인 칸은 앱이 <ROOT>/data 로 고정해 쓰므로 agent-state.sh 와 같이 스크립트 기준으로 구한다(MARU_DATA 를 쓰지 않음)
 D=$DATA/state/app/reports/$MARU_WS
 [ -d "$D" ] && [ ! -L "$D" ] || exit 0
 any=""

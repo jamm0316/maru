@@ -1757,9 +1757,12 @@ function childEnvVars({ ws, parentWs, project, promptFile, squad }) {
 // @MX:SPEC docs/specs/app-shell.md
 // @MX:WARN 지우는 변수 목록을 줄이지 않는다
 // @MX:REASON 목록이 줄면 밖에서 온 MARU_* 값이 하위 세션의 인증이나 경로를 바꾼다
-function ptyEnv({ host, ws, parentWs, project, promptFile, reqKey, squad, askPub }) {
+const SPACE_ENV_KEYS = ['MARU_SPACE', 'MARU_SPACE_NAME', 'MARU_SPACE_READS', 'CLAUDE_CONFIG_DIR', 'MARU_DATA'];
+// spaceVars: spaceEnv() 가 만든 env(칸). 물려받은 MARU_SPACE* 는 지우고, 회사 칸이면 CLAUDE_CONFIG_DIR·MARU_DATA 를 회사 것으로 바꾼다
+function ptyEnv({ host, ws, parentWs, project, promptFile, reqKey, squad, askPub, spaceVars }) {
   const env = { ...sanitizeHostEnv(host), TERM: 'xterm-256color', COLORTERM: 'truecolor' };
-  for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k === 'MARU_WS' || k.startsWith('MARU_PARENT_') || k === 'MARU_PROJECT' || k.startsWith('MARU_CHILD_') || k.startsWith('MARU_REQ') || k === 'MARU_ASK_PUB') delete env[k];
+  for (const k of Object.keys(env)) if (k.startsWith('ELECTRON_') || k.startsWith('MARU_APP') || k === 'MARU_WS' || k.startsWith('MARU_PARENT_') || k === 'MARU_PROJECT' || k.startsWith('MARU_CHILD_') || k.startsWith('MARU_REQ') || k === 'MARU_ASK_PUB' || k.startsWith('MARU_SPACE')) delete env[k];
+  if (spaceVars && typeof spaceVars === 'object') for (const k of SPACE_ENV_KEYS) if (typeof spaceVars[k] === 'string') env[k] = spaceVars[k];
   Object.assign(env, childEnvVars({ ws, parentWs, project, promptFile, squad }));
   if (typeof reqKey === 'string' && REQ_KEY_RE.test(reqKey)) env.MARU_REQ_KEY = reqKey;
   if (typeof askPub === 'string' && /^[0-9a-f]{512}$/.test(askPub)) env.MARU_ASK_PUB = askPub; // 질문 카드 답의 서명을 검증할 공개키 n(개인키는 main 안에만 있다)

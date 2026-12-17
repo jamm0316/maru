@@ -30,7 +30,8 @@ exec 2>/dev/null
 _self=${BASH_SOURCE[0]}
 case "$_self" in */*) _sd=${_self%/*} ;; *) _sd=. ;; esac
 here=$(cd "$_sd" 2>/dev/null && pwd -P) || exit 0
-dir=$here/../data/state/app
+APPDATA_DIR=$here/../data; [ -f "$here/app-data.sh" ] && . "$here/app-data.sh" "$here/../data" 2>/dev/null
+dir=$APPDATA_DIR/state/app
 [ -d "$dir" ] && [ ! -L "$dir" ] || exit 0
 
 # 파이썬 찾기: talk-log.sh 와 같다. /usr/bin/python3 는 CLT 가 없는 맥에서 설치 창을 띄우는 셔임이라 후보에서 뺀다

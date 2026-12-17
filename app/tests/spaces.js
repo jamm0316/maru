@@ -1,0 +1,339 @@
+'use strict';
+// 칸(개인 me / 회사 company/<slug>) 순수 함수: slug, 경로, 세션 환경, settings 합치기, spaces.json 정규화, 하위 세션 칸 상속
+const { assert, L, t, fs, path, srcText } = require('./helpers');
+
+const HOME = '/Users/kim';
+const MARU = '/Users/kim/maru';
+const ROOT = '/Users/kim/maru-company';
+const mk = (c) => JSON.stringify({ v: 1, asked: true, last: 'me', companies: c });
+const SP = L.parseSpaces(mk([
+  { slug: 'acme', name: 'Acme', state: 'active', created: '2026-12-01T00:00:00Z' },
+  { slug: 'beta', name: 'Beta', state: 'pending', created: '2026-12-02T00:00:00Z' },
+  { slug: 'old', name: 'Old', state: 'archived', created: '2026-01-01T00:00:00Z' },
+  { slug: 'zeta', name: 'Zeta', state: 'active', created: '2026-12-03T00:00:00Z' },
+]));
+
+t('회사 slug 검사', () => {
+  for (const s of ['a', 'acme', 'a-1', 'a'.repeat(32)]) assert.ok(L.validCompanySlug(s), s);
+  for (const s of ['', '1a', '-a', 'A', 'a_b', 'a b', 'a'.repeat(33), '../x', 'a/b', null, 5]) assert.ok(!L.validCompanySlug(s), String(s));
+});
+t('이름 -> slug 제안', () => {
+  assert.strictEqual(L.suggestCompanySlug('Acme Corp.'), 'acme-corp');
+  assert.strictEqual(L.suggestCompanySlug('  My  Co  '), 'my-co');
+  assert.strictEqual(L.suggestCompanySlug('123 Labs'), 'co-123-labs');
+  assert.strictEqual(L.suggestCompanySlug('주식회사 마루'), '');
+  assert.strictEqual(L.suggestCompanySlug('A'.repeat(50)).length, 32);
+  assert.ok(L.validCompanySlug(L.suggestCompanySlug('Naïve Café 2')));
+});
+t('칸 이름 검사', () => {
+  assert.ok(L.validSpace('me') && L.validSpace('company/acme'));
+  for (const s of ['', 'company/', 'company/A', 'company/a/b', 'x', 'company/../me']) assert.ok(!L.validSpace(s), s);
+});
+t('칸 경로 계산과 maruSlug', () => {
+  assert.strictEqual(L.maruSlug('/Users/kim/maru'), '-Users-kim-maru');
+  assert.strictEqual(L.maruSlug('/Users/김/my app_1'), '-Users---my-app-1');
+  const p = L.spacePaths({ root: ROOT + '/', slug: 'acme', maruHomeReal: MARU });
+  assert.deepStrictEqual(p, { base: ROOT + '/acme', claude: ROOT + '/acme/claude', data: ROOT + '/acme/data', mem: ROOT + '/acme/claude/projects/-Users-kim-maru/memory' });
+  assert.strictEqual(L.spacePaths({ root: 'rel', slug: 'acme', maruHomeReal: MARU }), null);
+  assert.strictEqual(L.spacePaths({ root: ROOT, slug: '../x', maruHomeReal: MARU }), null);
+});
+t('spaces.json 정규화: 모르는 값은 버린다', () => {
+  const sp = L.parseSpaces(JSON.stringify({ v: 1, asked: 'yes', last: 'company/ghost', extra: 1, companies: [
+    { slug: 'ok', name: 'OK', state: 'active', created: '2026-12-01T00:00:00Z', evil: 1 },
+    { slug: 'ok', name: 'dup', state: 'active' }, { slug: 'Bad', name: 'x', state: 'active' }, { slug: 'x1', name: 'x', state: 'weird' }, null, 7,
+    { slug: 'noname', state: 'pending', created: 'garbage' }] }));
+  assert.deepStrictEqual(sp, { v: 1, asked: false, last: 'me', companies: [
+    { slug: 'ok', name: 'OK', state: 'active', created: '2026-12-01T00:00:00Z' }, { slug: 'noname', name: 'noname', state: 'pending', created: '' }] });
+  assert.strictEqual(L.parseSpaces('not json'), null);
+  assert.strictEqual(L.parseSpaces('{"v":2,"companies":[]}'), null);
+  assert.strictEqual(L.parseSpaces(mk([{ slug: 'a', name: 'A', state: 'active' }]).replace('"me"', '"company/a"')).last, 'company/a');
+  assert.strictEqual(L.parseSpaces(mk([{ slug: 'a', name: 'A', state: 'pending' }]).replace('"me"', '"company/a"')).last, 'me');
+  assert.deepStrictEqual(L.parseSpaces(L.spacesJson(sp)), sp);
+});
+t('개인 칸 env: active 회사만 MARU_SPACE_READS', () => {
+  const r = L.spaceEnv({ space: 'me', spaces: SP, root: ROOT, maruHomeReal: MARU });
+  assert.ok(r.ok);
+  assert.strictEqual(r.env.MARU_SPACE, 'me'); assert.strictEqual(r.env.MARU_SPACE_NAME, '');
+  assert.strictEqual('CLAUDE_CONFIG_DIR' in r.env || 'MARU_DATA' in r.env, false);
+  const reads = JSON.parse(r.env.MARU_SPACE_READS);
+  assert.deepStrictEqual(reads.map((x) => x.space), ['company/acme', 'company/zeta']);
+  assert.deepStrictEqual(reads[0], { space: 'company/acme', name: 'Acme', mem: ROOT + '/acme/claude/projects/-Users-kim-maru/memory', data: ROOT + '/acme/data' });
+  assert.strictEqual(L.spaceEnv({ space: 'me', spaces: null, root: ROOT, maruHomeReal: MARU }).env.MARU_SPACE_READS, '');
+  assert.strictEqual(L.spaceEnv({ space: undefined, spaces: SP, root: ROOT, maruHomeReal: MARU }).env.MARU_SPACE, 'me');
+});
+t('회사 칸 env: 모든 값에 개인 경로가 없다', () => {
+  const r = L.spaceEnv({ space: 'company/acme', spaces: SP, root: ROOT, maruHomeReal: MARU });
+  assert.ok(r.ok);
+  assert.deepStrictEqual(r.env, { MARU_SPACE: 'company/acme', MARU_SPACE_NAME: 'Acme', CLAUDE_CONFIG_DIR: ROOT + '/acme/claude', MARU_DATA: ROOT + '/acme/data', MARU_SPACE_READS: '' });
+  for (const v of Object.values(r.env)) { assert.ok(!v.includes(HOME + '/.claude')); assert.ok(!v.includes(MARU + '/data')); }
+  const e = L.ptyEnv({ host: { HOME, PATH: '/usr/bin', CLAUDE_CONFIG_DIR: HOME + '/.claude', MARU_DATA: MARU + '/data', MARU_SPACE: 'me', MARU_SPACE_READS: '[{"x":1}]' }, ws: 'abcd1234abcd1234', spaceVars: r.env });
+  assert.strictEqual(e.CLAUDE_CONFIG_DIR, ROOT + '/acme/claude'); assert.strictEqual(e.MARU_DATA, ROOT + '/acme/data');
+  assert.strictEqual(e.MARU_SPACE, 'company/acme'); assert.strictEqual(e.MARU_SPACE_READS, '');
+  for (const [k, v] of Object.entries(e)) { if (k === 'HOME') continue; assert.ok(!String(v).includes(HOME + '/.claude'), k); assert.ok(!String(v).includes(MARU + '/data'), k); }
+  const me = L.ptyEnv({ host: { HOME, MARU_SPACE: 'company/acme', MARU_SPACE_READS: 'x', MARU_SPACE_NAME: 'x' }, ws: 'abcd1234abcd1234' });
+  assert.deepStrictEqual(Object.keys(me).filter((k) => k.startsWith('MARU_SPACE')), []);
+});
+t('회사를 못 찾거나 active 가 아니면 세션을 띄우지 않는다', () => {
+  for (const space of ['company/ghost', 'company/beta', 'company/old', 'company/BAD']) {
+    const r = L.spaceEnv({ space, spaces: SP, root: ROOT, maruHomeReal: MARU });
+    assert.strictEqual(r.ok, false, space); assert.ok(r.reason);
+  }
+  assert.strictEqual(L.spaceEnv({ space: 'company/acme', spaces: null, root: ROOT, maruHomeReal: MARU }).ok, false);
+});
+t('회사 settings.json 합치기', () => {
+  const args = { claudeDir: ROOT + '/acme/claude', dataDir: ROOT + '/acme/data', personalClaude: HOME + '/.claude', personalData: MARU + '/data', others: [ROOT + '/beta'] };
+  const m = L.companySettingsMerge({ ...args, existing: { model: 'opus', env: { A: '1' }, sandbox: { network: { x: 1 }, enabled: false }, permissions: { allow: ['Bash(ls)'], deny: ['Read(/tmp/**)'] } } });
+  assert.strictEqual(m.model, 'opus'); assert.deepStrictEqual(m.env, { A: '1' }); assert.deepStrictEqual(m.sandbox.network, { x: 1 });
+  assert.strictEqual(m.sandbox.enabled, true); assert.strictEqual(m.sandbox.allowUnsandboxedCommands, false); assert.strictEqual(m.sandbox.failIfUnavailable, true);
+  assert.deepStrictEqual(m.sandbox.credentials.files, [HOME + '/.claude', MARU + '/data', ROOT + '/beta'].map((p) => ({ path: p, mode: 'deny' })));
+  assert.deepStrictEqual(m.sandbox.filesystem.allowWrite, [ROOT + '/acme/claude', ROOT + '/acme/data']);
+  assert.deepStrictEqual(m.permissions.allow, ['Bash(ls)']);
+  assert.ok(m.permissions.deny.includes('Read(/tmp/**)') && m.permissions.deny.includes('Read(/' + HOME + '/.claude/**)') && m.permissions.deny.includes('Edit(/' + ROOT + '/beta/**)'));
+  const again = L.companySettingsMerge({ ...args, existing: m });
+  assert.deepStrictEqual(again, m);
+  assert.strictEqual(L.companySettingsMerge({ ...args, existing: null }).sandbox.enabled, true);
+});
+t('작업 공간 space: 저장·불러오기·하위 세션 상속', () => {
+  const ex = () => true;
+  const n = L.normalizeWorkspaces({ workspaces: [
+    { cwd: '/a', title: 'p', id: '0123456789abcdef', space: 'company/acme' },
+    { cwd: '/b', title: 'c', id: 'fedcba9876543210', parentId: '0123456789abcdef', space: 'me' },
+    { cwd: '/c', title: 'x', space: 'company/BAD' }, { cwd: '/d', title: 'y', space: 'me' }] }, { exists: ex });
+  assert.strictEqual(n.list[0].space, 'company/acme'); assert.strictEqual(n.list[1].space, 'company/acme');
+  assert.strictEqual(n.list[2].space, undefined); assert.strictEqual(n.list[3].space, undefined);
+  const items = [{ id: '0123456789abcdef', cwd: '/a', title: 'p', space: 'company/acme' }, { id: 'fedcba9876543210', cwd: '/b', title: 'c', parentId: '0123456789abcdef' }];
+  const s = L.workspacesToSave(items, items[0].id);
+  assert.strictEqual(s.list[0].space, 'company/acme');
+  const back = JSON.parse(L.workspacesJson(s.list, s.active));
+  assert.strictEqual(back.workspaces[1].space, 'company/acme');
+});
+t('main 연결: 칸 env 가 pty·자식에 들어가고 개인 data 를 쓰지 않는다', () => {
+  assert.ok(/spaceVars: sp\.env/.test(srcText('main/workspaces.js')));
+  assert.ok(/function childEnv\(withClaude, spaceVars\)/.test(srcText('main/system.js')));
+  assert.ok(/space: parent\.space/.test(srcText('main/children.js')));
+  assert.ok(!/usage\.json/.test(srcText('main/spaces.js')));
+});
+
+// ---- 칸 화면(띠·첫 만남 카드·표지) 판정 ----
+t('띠에 보일 작업 공간: 지금 칸만, 로그인 전용은 어느 칸에서도', () => {
+  const l = [{ id: 'a' }, { id: 'b', space: 'company/acme' }, { id: 'c', space: 'company/acme', loginFor: 'acme' }, { id: 'd', space: 'bad' }];
+  assert.deepStrictEqual(L.spaceRailList(l, 'me').map((w) => w.id), ['a', 'c', 'd']);
+  assert.deepStrictEqual(L.spaceRailList(l, 'company/acme').map((w) => w.id), ['b', 'c']);
+  assert.deepStrictEqual(L.spaceRailList(null, 'me'), []);
+});
+t('칸 단추 표지: 숨은 칸의 답 대기가 안 읽음보다 앞선다', () => {
+  const l = [{ id: 'a', unread: true }, { id: 'b', space: 'company/acme', unread: true }, { id: 'c', space: 'company/acme', ux: 'waiting' }, { id: 'd', space: 'company/zeta', unread: true }, { id: 'e', space: 'company/zeta', done: true, ux: 'waiting' }];
+  assert.deepStrictEqual(L.spaceBadges(l, 'me', SP), { me: '', 'company/acme': 'wait', 'company/beta': '', 'company/old': '', 'company/zeta': 'unread' });
+  assert.strictEqual(L.spaceBadges(l, 'company/acme', SP).me, 'unread');
+  assert.strictEqual(L.spaceBadges(l, 'company/acme', SP)['company/acme'], '');
+});
+t('건물 단추의 회사: 지금 > 마지막 > 첫 active', () => {
+  assert.strictEqual(L.spaceCompanyShown(SP, 'company/zeta').slug, 'zeta');
+  assert.strictEqual(L.spaceCompanyShown(SP, 'me').slug, 'acme');
+  assert.strictEqual(L.spaceCompanyShown(L.parseSpaces(mk([{ slug: 'b', name: 'B', state: 'pending', created: '2026-12-01T00:00:00Z' }])), 'me'), null);
+});
+t('첫 만남 카드: 설정이 끝난 뒤 한 번만(물었으면·회사가 있으면 안 보임)', () => {
+  const sp = (asked, cs) => ({ asked, companies: cs || [] });
+  const ok = { setupNeeded: false, setupUnfinished: false, hasProfile: true };
+  assert.ok(L.spaceMeetShow({ spaces: sp(false), ...ok }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(true), ...ok }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false, [{ slug: 'a' }]), ...ok }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false), ...ok, setupNeeded: true }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false), ...ok, setupUnfinished: true }));
+  assert.ok(!L.spaceMeetShow({ spaces: sp(false), ...ok, hasProfile: false }));
+  assert.ok(!L.spaceMeetShow({ spaces: null, ...ok }));
+});
+t('로그인 풀림: active 회사 중 확인 결과가 false 인 것만', () => {
+  assert.deepStrictEqual(L.spaceExpired(SP, { acme: false, beta: false, zeta: true }), ['acme']);
+  assert.deepStrictEqual(L.spaceExpired(SP, { acme: null }), []);
+});
+t('회사 등록 입력 검사: 빈 이름·중복·모양', () => {
+  assert.strictEqual(L.spaceRegisterCheck('  ', SP).reason, 'empty');
+  assert.strictEqual(L.spaceRegisterCheck('Acme', SP).reason, 'exists');
+  assert.strictEqual(L.spaceRegisterCheck('acme', SP).reason, 'exists');
+  assert.strictEqual(L.spaceRegisterCheck('Other Co', SP, 'acme').reason, 'exists');
+  assert.strictEqual(L.spaceRegisterCheck('주식회사 마루', SP).reason, 'bad-slug');
+  assert.deepStrictEqual(L.spaceRegisterCheck('주식회사 마루', SP, 'maru-co'), { ok: true, slug: 'maru-co', reason: '' });
+  assert.strictEqual(L.spaceRegisterCheck('Posicube', SP).slug, 'posicube');
+});
+t('로그인 전용 작업 공간만 pending 회사를 쓴다', () => {
+  const a = { space: 'company/beta', spaces: SP, root: ROOT, maruHomeReal: MARU };
+  assert.strictEqual(L.spaceEnv(a).ok, false);
+  assert.strictEqual(L.spaceEnv({ ...a, loginOnly: true }).ok, true);
+  assert.strictEqual(L.spaceEnv({ ...a, space: 'company/old', loginOnly: true }).ok, false);
+});
+t('칸 화면 연결: 새 작업 공간은 지금 칸, 로그인 작업 공간은 저장하지 않는다, 띠는 칸으로 거른다', () => {
+  const w = srcText('main/workspaces.js'); const sp = srcText('main/spaces.js'); const rn = srcText('renderer/renderer-side.js'); const pre = srcText('preload.js');
+  assert.ok(/SPACES\.curSpace\(\)/.test(w) && /loginOnly: !!w\.loginFor/.test(w) && /\|\| !!w\.loginFor,/.test(w));
+  assert.ok(/spaces:asked/.test(sp) && /spaces:login-start/.test(sp) && /spaces:ensure-lead/.test(sp));
+  for (const n of ['spacesAsked', 'spacesLoginStart', 'spacesLoginEnd', 'spacesEnsureLead']) assert.ok(pre.includes(n + ':'), n);
+  assert.ok(/const wsList = spVisible\(spAllWs\(\)\)/.test(rn));
+});
+t('칸 화면 색: .space-* 만의 규칙에는 --or/--accent 를 쓰지 않고, 모두 :root 변수', () => {
+  const css = srcText('renderer/style.css');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }));
+  const mine = rules.filter((r) => r.sel.split(',').every((s) => /^(\.rail(\.open|:not\(\.open\))? )?\.space-/.test(s.trim()) && !/\.sb\b/.test(s)) || /^\.space-(sw|note|menu)\b/.test(r.sel));
+  assert.ok(mine.length >= 8);
+  for (const r of mine) { assert.ok(!/--or\b|--or2|--accent/.test(r.body), r.sel); assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(r.body), r.sel); }
+  assert.ok(!/--attn/.test(css));
+});
+t('칸 화면 파일 목록: index.html 에 renderer-spaces.js 가 rail 다음 onboard 앞', () => {
+  const html = srcText('renderer/index.html');
+  assert.ok(html.indexOf('src="renderer-spaces.js"') > html.indexOf('src="renderer-rail.js"') && html.indexOf('src="renderer-spaces.js"') < html.indexOf('src="renderer-onboard.js"'));
+});
+t('칸별 목록: 정규화는 모르는 값·없는 회사·개인을 버리고 기본은 개인', () => {
+  const n = L.normalizeSpaceLists({ calendar: { 'Work': 'company/acme', 'Home': 'me', 'X': 'company/ghost', 'Bad': 'company/BAD', '__proto__': 'company/acme', '': 'company/acme', 'N': 5 }, reminders: { 'R': 'company/acme' }, extra: 1 }, ['acme']);
+  assert.deepStrictEqual(n, { calendar: { Work: 'company/acme' }, reminders: { R: 'company/acme' } });
+  assert.deepStrictEqual(L.normalizeSpaceLists(null, ['acme']), { calendar: {}, reminders: {} });
+  assert.deepStrictEqual(L.normalizeSpaceLists({ calendar: [1] }, ['acme']), { calendar: {}, reminders: {} });
+  const sp = L.parseSpaces(JSON.stringify({ v: 1, asked: true, last: 'me', companies: [{ slug: 'acme', name: 'Acme', state: 'active' }], lists: { calendar: { Work: 'company/acme', Z: 'company/zzz' } } }));
+  assert.deepStrictEqual(sp.lists, { calendar: { Work: 'company/acme' }, reminders: {} });
+  assert.strictEqual(L.parseSpaces(mk([{ slug: 'a', name: 'A', state: 'active' }])).lists, undefined);
+  assert.deepStrictEqual(L.parseSpaces(L.spacesJson(sp)), sp);
+  assert.strictEqual(L.spaceListOwner(sp.lists, 'calendar', 'Work'), 'company/acme');
+  assert.strictEqual(L.spaceListOwner(sp.lists, 'calendar', 'Other'), 'me');
+  assert.strictEqual(L.spaceListOwner(sp.lists, 'calendar', 'constructor'), 'me');
+});
+t('칸별 목록: 개인 칸은 전부(회사 목록엔 출처), 회사 칸은 정한 목록만, 없으면 읽지 않음', () => {
+  const lists = { calendar: { Work: 'company/acme' }, reminders: {} };
+  const labels = { 'company/acme': 'Acme' };
+  const evs = [{ title: 'a', cals: ['Home'] }, { title: 'b', cals: ['Work'] }, { title: 'c' }];
+  const me = L.spaceListFilter({ items: evs, kind: 'calendar', names: (e) => e.cals || [], space: 'me', lists, labels });
+  assert.strictEqual(me.items.length, 3); assert.strictEqual(me.items[1].src, 'Acme'); assert.strictEqual(me.items[0].src, undefined); assert.strictEqual(me.needLists, false);
+  const co = L.spaceListFilter({ items: evs, kind: 'calendar', names: (e) => e.cals || [], space: 'company/acme', lists, labels });
+  assert.deepStrictEqual(co.items.map((e) => e.title), ['b']); assert.strictEqual(co.needLists, false);
+  const none = L.spaceListFilter({ items: evs, kind: 'calendar', names: (e) => e.cals || [], space: 'company/acme', lists: null, labels });
+  assert.deepStrictEqual(none.items, []); assert.strictEqual(none.needLists, true);
+  const rem = L.spaceListFilter({ items: [{ list: 'Work' }, { list: 'Home' }], kind: 'reminders', names: (r) => [r.list], space: 'company/acme', lists, labels });
+  assert.deepStrictEqual(rem.items, []); assert.strictEqual(rem.needLists, false);
+  const day = [{ title: 't', time: '09:00', allDay: false, endDay: '', endTime: '10:00', cal: 'Home', loc: 'L', notes: 'secret', more: [{ endDay: '', endTime: '10:00', cal: 'Work', loc: '', notes: 'ok' }] }];
+  const cd = L.spaceDayFilter({ events: day, space: 'company/acme', lists, labels });
+  assert.strictEqual(cd.length, 1); assert.strictEqual(cd[0].cal, 'Work'); assert.strictEqual(cd[0].notes, 'ok'); assert.strictEqual(cd[0].more, undefined);
+  assert.ok(!JSON.stringify(cd).includes('secret'));
+  assert.strictEqual(L.spaceDayFilter({ events: day, space: 'me', lists, labels })[0].src, 'Acme');
+});
+t('칸별 목록: 회사 몫 사본에는 그 회사 목록만', () => {
+  const lists = { calendar: { Work: 'company/acme', Other: 'company/beta' }, reminders: { R: 'company/acme' } };
+  assert.deepStrictEqual(L.companyListsJson(lists, 'company/acme'), { v: 1, space: 'company/acme', calendar: ['Work'], reminders: ['R'] });
+  assert.ok(!JSON.stringify(L.companyListsJson(lists, 'company/beta')).includes('Work'));
+  assert.strictEqual(L.spaceListsEmpty(lists, 'company/zzz'), true);
+});
+t('캘린더 파서: 5번째 칸은 캘린더 이름(cals), 같은 일정이 여러 캘린더에 있으면 모은다', () => {
+  const US = '\x1f'; const RS = '\x1e'; const now = new Date(2026, 10, 30, 9, 0);
+  const out = ['2026-11-30', '14:00', '0', '회의', 'Home'].join(US) + RS + ['2026-11-30', '14:00', '0', '회의', 'Work'].join(US) + RS + ['2026-11-30', '15:00', '0', '옛 형식'].join(US) + RS;
+  const r = L.parseCalendarOutput(out, now);
+  assert.deepStrictEqual(r.map((e) => e.cals), [['Home', 'Work'], undefined]);
+  const m = L.parseCalendarMonth(out, 2026, 11);
+  assert.deepStrictEqual(m['2026-11-30'].map((e) => e.cals), [['Home', 'Work'], undefined]);
+});
+t('예약 space: 아침 요약만 회사 칸을 가질 수 있고 me 는 키를 두지 않는다', () => {
+  const base = { id: 'b1', title: 't', kind: 'brief', days: 'weekdays', times: ['08:30'], inputs: ['todos'] };
+  assert.strictEqual(L.schedNormalize({ ...base, space: 'company/acme' }, false).def.space, 'company/acme');
+  assert.strictEqual('space' in L.schedNormalize({ ...base, space: 'me' }, false).def, false);
+  assert.strictEqual(L.schedNormalize({ ...base, space: 'company/BAD' }, false).ok, false);
+  assert.strictEqual(L.schedNormalize({ id: 'j', title: 't', kind: 'jobs', days: 'daily', times: ['08:00'], criteria: 'c', sources: [], links: [], space: 'company/acme' }, false).ok, false);
+  assert.strictEqual(L.schedSpaceOf({ space: 'company/acme' }), 'company/acme'); assert.strictEqual(L.schedSpaceOf({}), 'me'); assert.strictEqual(L.schedSpaceOf({ space: 'x' }), 'me');
+  const mkw = (id, space) => ({ id, space, parentId: null, reqKey: 'k' });
+  const order = [mkw('m1', 'me'), mkw('c1', 'company/acme')];
+  assert.strictEqual(L.schedReportTarget(order[0], order, (i) => order.find((w) => w.id === i), () => true, 'company/acme').id, 'c1');
+  assert.strictEqual(L.schedReportTarget(order[1], order, (i) => order.find((w) => w.id === i), () => true).id, 'm1');
+  assert.strictEqual(L.schedReportTarget(order[0], [order[0]], () => null, () => true, 'company/acme'), null);
+});
+t('main 연결: 예약이 칸 env 로 돌고 목록 거르기가 위젯 길에 걸려 있다', () => {
+  assert.ok(/childEnv\(true, spEnv\.env\)/.test(srcText('main/schedules.js')));
+  assert.ok(/keyOk, r\.space\)/.test(srcText('main/schedules.js')));
+  assert.ok(/filterEvents/.test(srcText('main/state.js')) && /filterReminders/.test(srcText('main/inbox-setup.js')) && /filterMonth/.test(srcText('main/inbox-setup.js')) && /filterDay/.test(srcText('main/inbox-setup.js')));
+  assert.ok(/openSpaceListsSettings/.test(srcText('renderer/renderer.js')));
+});
+t('claude 실행 줄: 칸 변수를 명령 바로 앞에 붙인다(셸 프로필이 덮지 못하게), 없으면 예전 그대로', () => {
+  const sid = 'abcd1234-aaaa';
+  assert.strictEqual(L.claudeLaunchCommand(sid, null, null, null, null, false, undefined), L.claudeLaunchCommand(sid, null));
+  const c = L.claudeLaunchCommand(sid, null, null, null, null, false, { CLAUDE_CONFIG_DIR: '/co/acme/claude', MARU_DATA: '/co/acme/data', MARU_SPACE: 'company/acme', MARU_SPACE_NAME: 'Acme Co', MARU_SPACE_READS: '', EVIL: 'x' });
+  assert.ok(c.includes('exec env CLAUDE_CONFIG_DIR=/co/acme/claude MARU_DATA=/co/acme/data MARU_SPACE=company/acme MARU_SPACE_NAME=Acme\\ Co MARU_SPACE_READS=\'\' claude'), c);
+  assert.ok(!c.includes('EVIL'));
+  const me = L.claudeLaunchCommand(sid, '/r/maru-claude.sh', null, null, null, false, { MARU_SPACE: 'me', MARU_SPACE_NAME: '', MARU_SPACE_READS: '[{"a":"b c"}]' });
+  assert.ok(me.includes('exec env MARU_SPACE=me MARU_SPACE_NAME=\'\' MARU_SPACE_READS=\\[\\{\\"a\\":\\"b\\ c\\"\\}\\] /r/maru-claude.sh'), me);
+  assert.ok(!/CLAUDE_CONFIG_DIR|MARU_DATA/.test(me)); // 개인 칸은 계정 폴더·data 를 바꾸지 않는다
+  assert.ok(/claudeLaunchCommand\(sid, wrapper, resume, fresh, bin, pick, sp\.env\)/.test(srcText('main/workspaces.js')));
+});
+t('회사 settings: 개인 계정 파일은 /** 없이, realpath 별칭·다른 회사 폴더는 폴더 규칙으로', () => {
+  const m = L.companySettingsMerge({ existing: null, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b'], extraDeny: ['/priv/Users/kim/maru/data'], personalFiles: ['/Users/kim/.claude.json'] });
+  const d = m.permissions.deny;
+  assert.ok(d.includes('Read(//Users/kim/.claude.json)') && d.includes('Edit(//Users/kim/.claude.json)'));
+  assert.ok(d.includes('Read(//priv/Users/kim/maru/data/**)') && d.includes('Read(//co/b/**)'));
+  assert.ok(m.sandbox.credentials.files.some((x) => x.path === '/Users/kim/.claude.json' && x.mode === 'deny'));
+  const again = L.companySettingsMerge({ existing: m, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b'], extraDeny: ['/priv/Users/kim/maru/data'], personalFiles: ['/Users/kim/.claude.json'] });
+  assert.deepStrictEqual(again, m); // 다시 합쳐도 같다(앱 시작·칸 전환마다 불러도 쓸데없이 바뀌지 않는다)
+  const later = L.companySettingsMerge({ existing: m, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b', '/co/c'] });
+  assert.ok(later.permissions.deny.includes('Read(//co/c/**)')); // 나중에 등록한 회사도 먼저 있던 회사의 settings 에 들어간다
+});
+t('main 연결: 회사 settings 는 모든 회사를 목록 기준으로 다시 쓰고, 총괄은 active 회사에만', () => {
+  const sp = srcText('main/spaces.js');
+  assert.ok(/function syncCompanySettings/.test(sp) && /\.claude\.json/.test(sp) && /realOrNull\(path\.join\(ROOT, 'data'\)\)/.test(sp));
+  assert.ok((sp.match(/syncCompanySettings\(/g) || []).length >= 6); // 등록·취소·로그인 확인·칸 전환·시작
+  assert.ok(/SPACES\.syncCompanySettings\(/.test(srcText('main/workspaces.js')));
+  assert.ok(/c\.state === 'active'/.test(srcText('main/workspaces.js').split('function ensureLead')[1].slice(0, 400)));
+});
+t('main 연결: 할 일은 개인 칸, 대화 기록 폴더는 작업 공간의 칸, 회사 요청 채널', () => {
+  const op = srcText('main/open-past.js');
+  assert.ok(/fillNewSession\(text, dec\.reason, false, 'me'\)/.test(op) && /\(x\.space \|\| 'me'\) === sp/.test(op) && /addWorkspace\(real, undefined, null, false, \{ space: 'me' \}\)/.test(op));
+  assert.ok(/projectsDirs\(w\.space \|\| 'me'\)/.test(op) && /claudeDirFor/.test(op));
+  assert.ok(/projDirOf\(w\)/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'\)\)\) \|\| !real/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'/.test(srcText('main/read-send.js')));
+  assert.ok(/companyDataDirs\(\)/.test(srcText('main/children.js')) && /L\.companyRequestOk\(item\.space/.test(srcText('main/children.js')));
+  const sc = srcText('main/schedules.js');
+  assert.ok(/companyDataDirs\(\)/.test(sc) && /company-jobs/.test(sc) && /space: item\.space/.test(sc));
+});
+t('회사 data 의 요청: 칸이 다른 보낸 작업 공간·대상은 버린다', () => {
+  assert.ok(L.companyRequestOk('company/acme', 'company/acme', null));
+  assert.ok(L.companyRequestOk('company/acme', 'company/acme', 'company/acme'));
+  assert.ok(!L.companyRequestOk('company/acme', 'me', null)); // 개인 칸 작업 공간 id 를 쓴 요청
+  assert.ok(!L.companyRequestOk('company/acme', null, null)); // 모르는 작업 공간
+  assert.ok(!L.companyRequestOk('company/acme', 'company/beta', null));
+  assert.ok(!L.companyRequestOk('company/acme', 'company/acme', 'me')); // 대상이 개인 칸
+  assert.ok(!L.companyRequestOk('company/acme', 'company/acme', 'company/beta'));
+  assert.ok(!L.companyRequestOk('me', 'me', null) && !L.companyRequestOk('company/BAD', 'company/BAD', null));
+});
+t('회사 칸 상태 폴더: 프롬프트·보고·상태 파일·작업 공간 사본은 그 칸 data 기준', () => {
+  const st = srcText('main/state.js');
+  assert.ok(/function dataRootOf\(space\)/.test(st) && /STATE_DIR = \(space\)/.test(st) && /PROMPT_DIR = \(space\)/.test(st));
+  assert.ok(/STATE_DIR\(w\.space\), w\.sessionId \+ '\.json'/.test(st));
+  const ch = srcText('main/children.js');
+  assert.ok(/PROMPT_DIR\(parent\.space\)/.test(ch) && /STATE_DIR\(w\.space\), 'reports', w\.id/.test(ch));
+  assert.ok(/function saveCompanyWs/.test(srcText('main/workspaces.js')) && /e\.space === cd\.space/.test(srcText('main/workspaces.js')));
+});
+
+t('세션 id 로 칸을 정한다(훅 파일 읽기): 작업 공간의 칸, 못 찾으면 개인', () => {
+  const list = [{ id: 'a', space: 'me', claudeSid: 'sid-me-1' }, { id: 'b', space: 'company/acme', claudeSid: 'sid-co-1', resumeSid: 'sid-co-r' }, { id: 'c', space: 'company/acme' }];
+  assert.strictEqual(L.spaceOfSid(list, 'sid-co-1'), 'company/acme');
+  assert.strictEqual(L.spaceOfSid(list, 'sid-co-r'), 'company/acme');
+  assert.strictEqual(L.spaceOfSid(list, 'sid-me-1'), 'me');
+  assert.strictEqual(L.spaceOfSid(list, 'sid-none'), 'me');
+  assert.strictEqual(L.spaceOfSid(list, 'hook-uuid', (w) => (w.id === 'c' ? 'hook-uuid' : null)), 'company/acme');
+  assert.strictEqual(L.spaceOfSid(null, 'x'), 'me');
+  assert.strictEqual(L.spaceOfSid(list, ''), 'me');
+});
+t('읽기 쪽 훅 파일(대화·활동·질문·파일목록·표면·ctx)은 칸 state 폴더로 연결된다', () => {
+  const st = srcText('main/state.js'); const rs = srcText('main/read-send.js'); const ak = srcText('main/ask.js');
+  assert.ok(/talkFileOf = \(sid, space\)/.test(st) && /actFileOf = \(sid, space\)/.test(st) && /stateDirOfSid/.test(st));
+  assert.ok(/talkFileOf\(sid, w\.space\)/.test(rs) && /actFileOf\(ST\.talkSid\(w\), w\.space\)/.test(rs) && /STATE_DIR\(w\.space\), w\.sessionId \+ '\.surf\.jsonl'|const dir = STATE_DIR\(w\.space\)/.test(rs));
+  assert.ok(!/STATE_DIR\(\)/.test(rs.replace(/\/\/.*$/gm, '')));
+  assert.ok(/askDirOf\(sid\)/.test(ak) && !/STATE_DIR\(\)/.test(ak));
+  assert.ok(/ctxFile = \(w\) => .*STATE_DIR\(w\.space\)/.test(st));
+});
+
+t('읽기 화면 캡처 모드(spacesread·spacesmeetread)와 풀림 띠 자리·첫 만남 카드 자리', () => {
+  for (const f of ['main/state.js', 'main/read-send.js', 'renderer/renderer-side.js']) assert.ok(srcText(f).includes('spacesmeetread') && srcText(f).includes('spacesread'), f);
+  assert.ok(/'spacesread'/.test(srcText('main/spaces.js')) && /spacesmeetread/.test(srcText('main/spaces.js')));
+  const html = srcText('renderer/index.html'); assert.ok(html.indexOf('id="space-exp"') > html.indexOf('class="read-top"') && html.indexOf('id="space-exp"') < html.indexOf('id="read-drop"'));
+  assert.ok(/\.space-exp\{[^}]*position:static/.test(srcText('renderer/style.css')));
+  assert.ok(/getBoundingClientRect/.test(srcText('renderer/renderer-spaces.js').split('function spMeetPaint')[1].split('async function spMeetAnswer')[0]));
+});
+
+t('main 조각의 먼저 내보내는 이름은 모두 함수 선언이다(const 화살표면 시작 때 TDZ 로 앱이 안 뜬다)', () => {
+  for (const f of ['main/spaces.js']) {
+    const src = srcText(f);
+    const m = src.match(/Object\.assign\(module\.exports, \{([\s\S]*?)\}\);/);
+    assert.ok(m, f);
+    for (const n of m[1].split(/[\s,]+/).filter(Boolean)) assert.ok(new RegExp('function ' + n + '\\b').test(src), f + ': ' + n);
+  }
+});

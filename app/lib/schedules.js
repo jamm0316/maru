@@ -35,7 +35,10 @@ const SCHED_STORED_KEYS = [...SCHED_REQUEST_KEYS, 'enabled', 'created'];
 // 아침 요약(kind: "brief"): 공고 대신 로컬 파일만 읽는다. 순서는 고정(저장할 때 이 순서로 맞춘다)
 const SCHED_KINDS = ['jobs', 'brief'];
 const BRIEF_INPUTS = ['todos', 'journal', 'reports', 'inbox', 'schedules', 'decisions'];
-const BRIEF_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'inputs'];
+const BRIEF_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'inputs', 'space'];
+// 예약이 도는 칸: 'me'(기본) | 'company/<slug>'. 공고 수집은 늘 me. 정의에는 회사 칸일 때만 적는다(me 는 키를 두지 않아 옛 항목의 해시가 그대로다)
+const SCHED_SPACE_RE = /^(me|company\/[a-z][a-z0-9-]{0,31})$/;
+const schedSpaceOf = (def) => (def && typeof def.space === 'string' && SCHED_SPACE_RE.test(def.space) ? def.space : 'me');
 const BRIEF_STORED_KEYS = [...BRIEF_REQUEST_KEYS, 'enabled', 'created'];
 const BRIEF_DEFAULT_DAYS = 'weekdays';
 const BRIEF_DEFAULT_TIMES = ['08:30'];
@@ -138,7 +141,8 @@ function briefNormalize(o, stored) {
   if (!timesOk(times)) return bad('times');
   const inputs = briefInputs(o.inputs === undefined && !stored ? BRIEF_INPUTS : o.inputs);
   if (!inputs) return bad('inputs');
-  const def = { id: o.id, title, kind: 'brief', days, times: [...times].sort(), inputs };
+  if (o.space !== undefined && (typeof o.space !== 'string' || !SCHED_SPACE_RE.test(o.space))) return bad('space');
+  const def = { id: o.id, title, kind: 'brief', days, times: [...times].sort(), inputs, ...(o.space && o.space !== 'me' ? { space: o.space } : {}) };
   if (stored) {
     if (typeof o.enabled !== 'boolean') return bad('enabled');
     if (typeof o.created !== 'string' || !Number.isFinite(Date.parse(o.created))) return bad('created');
@@ -427,7 +431,7 @@ function briefEditCheck(id, input, created) {
   else if (!briefInputs(input.inputs)) add('inputs', 'bad');
   if (typeof input.enabled !== 'boolean') add('form', 'enabled');
   if (errors.length) return { ok: false, errors };
-  const cand = { id, title: input.title, kind: 'brief', days: input.days, times: input.times, inputs: input.inputs, enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
+  const cand = { id, title: input.title, kind: 'brief', days: input.days, times: input.times, inputs: input.inputs, ...(typeof input.space === 'string' ? { space: input.space } : {}), enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
   const n = schedNormalize(cand, true);
   return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
 }
@@ -455,7 +459,8 @@ function schedEditSave(schedules, hashes, id, input, nowIso) {
   const i = list.findIndex((r) => isObj(r) && r.id === id);
   if (i < 0) return { ok: false, reason: 'missing' };
   const created = typeof list[i].created === 'string' && Number.isFinite(Date.parse(list[i].created)) ? list[i].created : nowIso;
-  const c = schedEditCheck(id, input, created, list[i].kind === 'brief' ? 'brief' : 'jobs'); // kind 는 파일의 것을 쓴다(편집으로 바뀌지 않는다)
+  const keepSpace = list[i].kind === 'brief' && isObj(input) && typeof list[i].space === 'string' ? { ...input, space: list[i].space } : input; // 칸은 편집으로 바뀌지 않는다
+  const c = schedEditCheck(id, keepSpace, created, list[i].kind === 'brief' ? 'brief' : 'jobs'); // kind 는 파일의 것을 쓴다(편집으로 바뀌지 않는다)
   if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
   const dropped = list.filter((r, k) => k !== i && isObj(r) && r.id === id); // 겹친 뒤쪽 항목은 .trash 로 남긴다
   const next = list.map((r, k) => (k === i ? c.def : r)).filter((r, k) => k === i || !(isObj(r) && r.id === id));
@@ -546,15 +551,18 @@ function schedReportBody(keyHex, id, title, at, text) {
   return { v: 1, from, at, bg: 0, text, sched: { title: t, mac: schedReportMac(keyHex, from, at, text) } };
 }
 // 보낼 마루 고르기(순수): 지금 보는 작업 공간(하위 세션이면 그 부모) → 사이드바 순서. ok(w) 는 키가 있는 마루 작업 공간인가
-function schedReportTarget(activeWs, order, byId, ok) {
+// space: 예약이 도는 칸(기본 me). 그 칸의 마루 작업 공간만 고른다(없으면 null: 앱이 들고 있다가 그 칸이 뜨면 보낸다)
+function schedReportTarget(activeWs, order, byId, ok, space) {
+  const sp = typeof space === 'string' && SCHED_SPACE_RE.test(space) ? space : 'me';
+  const inSpace = (w) => !!w && (w.space || 'me') === sp && ok(w);
   const a = activeWs && activeWs.parentId ? byId(activeWs.parentId) : activeWs;
-  if (a && ok(a)) return a;
-  return (Array.isArray(order) ? order : []).find((w) => ok(w)) || null;
+  if (a && inSpace(a)) return a;
+  return (Array.isArray(order) ? order : []).find((w) => inSpace(w)) || null;
 }
 function schedReportQueue(q, item) { return [...(Array.isArray(q) ? q : []), item].slice(-SCHED_REPORT_PEND_MAX); }
 
 const api = {
-  SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, schedReportQueue,
+  SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue,
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
   SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,

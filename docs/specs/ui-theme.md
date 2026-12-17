@@ -66,6 +66,9 @@
 - 색 변수: `--bg`, `--panel`, `--box`, `--box2`, `--line`, `--line2`, `--ink`, `--soft`, `--mute`, `--sel`, `--term-sel`, `--accent`, `--accent2`, `--on-accent`, `--accent-a`, `--or`, `--or2`, `--pos`, `--neg`, `--warn`, `--data`, `--shadow-1`, `--shadow-2`, `--shade`, `--on-shade`, 기억 종류 색 `--mt-*`.
 - 환경 변수(개발 실행 전용): `MARU_APP_LANG`(첫 설정 화면의 기본 언어). 화면 모드 `MARU_APP_UI` 는 `app-shell.md` 에 있다.
 
+## 칸 단추(띠)
+- 띠 순서: `.rail-top` → `.space-sw` → `#workspaces`(app-shell 「칸」 절). 칸 단추의 선택은 선택·호버 사다리의 --sel 이며 새 색이 없다. `.space-*` 규칙에는 --or·--accent 를 쓰지 않는다(`app/tests/spaces.js`). 숨은 칸 표지만 기존 알림 표지(--or)를, 로그인 풀림 세모는 --warn 을 쓴다.
+
 ## 시험
 - `cd app && npm test` 가 본다: 두 언어의 키와 자리표시자 일치, `:root` 위치, 직접 쓴 색 금지, 이름 색 금지, 주황·보라 허용 선택자, `--term-sel` 형식과 대비, 선택·호버 사다리, 두 모드의 글자 대비(본문 4.5:1, 보조 3:1), 화면 모드 연결(`theme-boot.js`, `applyTheme`, IPC), `innerHTML` 계열 금지, `WIN_BG`·`WIN_BG_LIGHT` 와 `--bg` 일치, 답변 화면 글자 크기 단계.
 - 시험이 못 보는 것: 실제 화면에서의 보임새와 영어 문구의 자연스러움. 사람이 `MARU_APP_UI` 화면 모드로 확인해야 한다.

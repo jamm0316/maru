@@ -27,7 +27,14 @@ const FEEDBACK_MAX = 500;
 // ---- 파일 위치 ----
 const dataDir = () => path.join(ROOT, 'data');
 const storeFile = () => path.join(dataDir(), 'schedules.json');
-const runsDir = (id) => path.join(dataDir(), 'schedule-runs', id); // id 는 L.SCHED_ID_RE 를 통과한 값만 넣는다
+// 실행 기록 폴더: 회사 칸 예약은 그 회사 data 에 쓰이므로(실행기의 MARU_DATA) 거기서 읽는다. 회사를 못 찾으면 개인 쪽(빈 폴더)
+const idSpace = new Map(); // id -> 칸(entries() 가 갱신)
+function runsBase(id) {
+  const sp = idSpace.get(id);
+  if (sp && sp !== 'me') { try { const r = require('./spaces').envForSpace(sp); if (r.ok && r.env.MARU_DATA) return r.env.MARU_DATA; } catch { /* 개인 쪽으로 */ } }
+  return dataDir();
+}
+const runsDir = (id) => path.join(runsBase(id), 'schedule-runs', id); // id 는 L.SCHED_ID_RE 를 통과한 값만 넣는다
 const reqDir = () => path.join(dataDir(), 'state', 'app', 'schedule-requests');
 const approvedFile = () => path.join(app.getPath('userData'), 'schedule-approved.json'); // 승인 해시: 저장소 밖
 const stateFile = () => path.join(app.getPath('userData'), 'schedule-state.json'); // 타이머 커서와 읽은 시각
@@ -59,7 +66,11 @@ function state() {
   return appState;
 }
 const saveState = () => L.writeJsonAtomic(stateFile(), state(), 'schedule-state');
-const entries = (store) => (store.ok ? L.schedEntries(store.schedules, loadHashes()) : []);
+const entries = (store) => {
+  const list = store.ok ? L.schedEntries(store.schedules, loadHashes()) : [];
+  for (const e of list) idSpace.set(e.id, L.schedSpaceOf(e.raw));
+  return list;
+};
 const entryOf = (id) => (typeof id === 'string' && L.SCHED_ID_RE.test(id) ? entries(loadStore()).find((e) => e.id === id) || null : null);
 
 // ---- 실행 기록 읽기(폴더 수정 시각이 같으면 앞에서 읽은 것) ----
@@ -86,7 +97,7 @@ function note(kind, params) { if (S.win && !S.win.isDestroyed()) S.win.webConten
 let pendReports = []; // 보낼 마루(키가 있는 pty)가 없을 때 들고 있는 보고 [{ id, title, text }]. 앱을 끄면 사라진다(결과는 예약 화면에 남는다)
 const keyOk = (w) => !!w && !w.fx && L.maruEligible(w) && typeof w.reqKey === 'string' && /^[0-9a-f]{64}$/.test(w.reqKey);
 function writeReport(w, r) {
-  const dir = path.join(ST.STATE_DIR(), 'reports', w.id); let at = Date.now(); let f = '';
+  const dir = path.join(ST.STATE_DIR(w.space), 'reports', w.id); let at = Date.now(); let f = '';
   const from = L.schedReportFrom(r.id); if (!from) return true; // 버린다
   try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* 아래 쓰기가 실패한다 */ }
   for (let k = 0; k < 5; k++, at++) { f = path.join(dir, at + '-' + from + '.json'); if (!fs.existsSync(f)) break; } // 같은 밀리초의 다른 보고를 덮어쓰지 않는다
@@ -98,7 +109,7 @@ function writeReport(w, r) {
 // 마루 pty 가 새 키로 다시 뜨면(R20) 아직 안 읽은 예약 보고를 새 키로 다시 서명한다(옛 키 서명은 마루가 믿지 않아 보고가 빠진다)
 function resignReports(w) {
   if (!keyOk(w) || !channelOn()) return;
-  const dir = path.join(ST.STATE_DIR(), 'reports', w.id);
+  const dir = path.join(ST.STATE_DIR(w.space), 'reports', w.id);
   let names = []; try { names = fs.readdirSync(dir).filter((n) => /^\d{13}-sched-[a-z0-9-]{1,32}\.json$/.test(n)); } catch { return; }
   for (const n of names) {
     const f = path.join(dir, n);
@@ -115,15 +126,16 @@ function resignReports(w) {
 }
 function flushReports() {
   if (!pendReports.length || !channelOn()) return;
-  const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (id) => ST.wsOf(id), keyOk);
-  if (!w) return; // 마루가 뜨면 다음 타이머(1분)에 보낸다
   const left = [];
-  for (const r of pendReports) if (!writeReport(w, r)) left.push(r);
+  for (const r of pendReports) { // 보고는 그 예약이 도는 칸의 마루로 간다(회사 칸 결과가 개인 채팅에 나오지 않는다)
+    const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (id) => ST.wsOf(id), keyOk, r.space);
+    if (!w || !writeReport(w, r)) left.push(r); // 그 칸의 마루가 뜨면 다음 타이머(1분)에 보낸다
+  }
   pendReports = left;
 }
 function chatReport(id, def, text) {
   if (!text || !channelOn()) return;
-  pendReports = L.schedReportQueue(pendReports, { id, title: (def && def.title) || id, text });
+  pendReports = L.schedReportQueue(pendReports, { id, title: (def && def.title) || id, text, space: L.schedSpaceOf(def) });
   flushReports();
 }
 // 실행 하나의 보고: 이 실행이 남긴 가장 새 기록을 글로 옮긴다
@@ -174,14 +186,17 @@ async function startJob(next) {
     const store = loadStore();
     const e = entries(store).find((x) => x.id === id);
     if (S.quitting || store.paused || !e || !e.ready || !e.raw.enabled) { fail(null); return; }
-    def = { title: e.def.title, kind: e.def.kind };
+    const sp = e.def.kind === 'brief' ? L.schedSpaceOf(e.def) : 'me'; // 공고 수집은 늘 me
+    def = { title: e.def.title, kind: e.def.kind, space: sp };
+    const spEnv = require('./spaces').envForSpace(sp); // 회사 칸인데 회사를 못 찾으면 개인 계정으로 돌리지 않는다
+    if (!spEnv.ok) { fail('blocked', ['space ' + spEnv.reason]); return; }
     const py = ST.pythonBin();
     // 종류가 실행기를 고른다: 공고 수집은 schedule_run.py, 아침 요약은 brief_run.py(로컬 파일만 읽는다, docs/specs/brief.md)
     const script = path.join(ROOT, 'scripts', e.def.kind === 'brief' ? 'brief_run.py' : 'schedule_run.py');
     if (!py || !SYS.isFileSafe(script)) { fail('blocked', [py ? 'runner not found' : 'python3 not found']); return; }
     const before = runNames(id);
     // MARU_SCHEDULE_DEF: 승인 해시를 확인한 바로 그 항목. 실행기가 파일을 다시 읽는 사이에 바뀐 내용이 돌지 않는다
-    const env = { ...SYS.childEnv(true), MARU_DATA: dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
+    const env = { ...SYS.childEnv(true, spEnv.env), MARU_DATA: spEnv.env.MARU_DATA || dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
     if (claude) env.MARU_CLAUDE_BIN = claude;
     let timedOut = false;
     const finish = (code) => {
@@ -259,6 +274,10 @@ function handleRequest(item) {
   let o = null; try { o = JSON.parse(item.text); } catch { o = null; }
   const n = L.schedNormalize(o, false);
   if (!n.ok) { note('invalid', { reason: n.reason }); return; }
+  if (item.space) { // 회사 data 에서 온 요청: 공고 수집은 개인(me) 고정이라 거부하고 이유를 남긴다. 요약은 그 회사 칸으로 붙인다(요청이 적은 space 는 무시)
+    if (n.def.kind !== 'brief') { note('invalid', { reason: 'company-jobs' }); return; }
+    n.def = { ...n.def, space: item.space };
+  }
   const store = loadStore();
   if (!store.ok) { note('store'); return; }
   const replace = store.schedules.some((r) => r && r.id === n.def.id);
@@ -270,6 +289,12 @@ function scanRequests() {
   try {
     const r = L.takeChildRequests({ dir: reqDir(), fsx: fs, uid: uid(), rand, handled, nowMs: Date.now(), limit: 1, maxBytes: L.SCHED_REQ_MAX_BYTES });
     for (const it of r.items) handleRequest(it);
+    if (consent) return;
+    for (const cd of require('./spaces').companyDataDirs()) { // 회사 칸의 요청: 그 회사 data/state/app/schedule-requests
+      if (consent) break;
+      const rc = L.takeChildRequests({ dir: path.join(cd.data, 'state', 'app', 'schedule-requests'), fsx: fs, uid: uid(), rand, handled, nowMs: Date.now(), limit: 1, maxBytes: L.SCHED_REQ_MAX_BYTES });
+      for (const it of rc.items) handleRequest({ ...it, space: cd.space });
+    }
   } catch { /* 다음 훑기에 */ }
 }
 // 「등록」: 파일에 정의를 쓰고 그 해시를 앱 설정 폴더에 남긴다. -> 성공 여부

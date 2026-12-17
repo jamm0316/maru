@@ -1,0 +1,295 @@
+'use strict';
+// @MX:NOTE 칸(개인 me / 회사 company/<slug>): spaces.json 읽기·쓰기, 회사 등록·취소, 로그인 확인, 세션 환경. 판정은 lib/workspace-data.js
+// @MX:SPEC docs/specs/spaces.md
+const { ipcMain, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const L = require('../lib');
+// 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
+Object.assign(module.exports, {
+  noteLists, spaceView, filterEvents, filterMonth, filterDay, filterReminders, listsView, saveSpaceLists, writeCompanyLists,
+  syncCompanySettings, claudeDirFor, companyDataDirs, companyRoot, readSpaces, writeSpaces, envForSpace, registerCompany, cancelCompany, checkCompanyLogin, startCompanyLogin, endCompanyLogin, setLastSpace, listView, spacesFile, curSpace, restoreCurSpace
+});
+const ST = require('./state');
+const { ROOT, TEST_UI } = ST;
+// 시험 전용(MARU_APP_UI=...): 실제 data 를 읽지 않고 메모리의 지어낸 목록만 쓴다. spaces* 모드는 지어낸 회사 Posicube, 그 밖의 시험 모드는 빈 목록
+let fakeSp = null;
+function fakeSpaces() {
+  if (!fakeSp) {
+    const co = ['spaces', 'spacesme', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI);
+    fakeSp = { v: 1, asked: TEST_UI !== 'spacesmeet' && TEST_UI !== 'spacesmeetread' && TEST_UI !== 'spacesreg' ? true : TEST_UI === 'spacesreg', last: ['spaces', 'spacesmenu', 'spaceswarn', 'spacesread'].includes(TEST_UI) ? 'company/posicube' : 'me', companies: co ? [{ slug: 'posicube', name: 'Posicube', state: 'active', created: '2026-12-17T00:00:00.000Z' }] : [] };
+  }
+  return fakeSp;
+}
+let cur = 'me'; // 지금 칸. 새 작업 공간·새 채팅은 이 칸으로 만들어진다
+function curSpace() { return cur; } // 위 Object.assign 이 먼저 내보내므로 함수 선언(끌어올림)이어야 한다
+
+const sys = () => require('./system'); // 순환을 피하려고 쓸 때 읽는다
+function spacesFile() { return ROOT ? path.join(ROOT, 'data', 'spaces.json') : null; }
+// 회사 뿌리: MARU_COMPANY_ROOT(절대 경로) 아니면 ~/maru-company
+function companyRoot() {
+  const e = process.env.MARU_COMPANY_ROOT;
+  return typeof e === 'string' && path.isAbsolute(e) && !e.includes('\0') ? e : path.join(os.homedir(), 'maru-company');
+}
+const realOrNull = (p) => { try { return fs.realpathSync(p); } catch { return null; } };
+const personalClaudeDir = () => (process.env.CLAUDE_CONFIG_DIR && path.isAbsolute(process.env.CLAUDE_CONFIG_DIR) ? process.env.CLAUDE_CONFIG_DIR : path.join(os.homedir(), '.claude'));
+// -> 정리된 spaces 객체. 파일이 없으면 빈 목록, 있는데 못 읽으면 null
+function readSpaces() {
+  if (TEST_UI) return fakeSpaces();
+  const f = spacesFile();
+  if (!f) return { v: 1, asked: false, last: 'me', companies: [] };
+  let present = true;
+  try { fs.lstatSync(f); } catch { present = false; }
+  if (!present) return { v: 1, asked: false, last: 'me', companies: [] };
+  const r = L.readRegular(f, 256 * 1024, false);
+  return r && !r.truncated && typeof r.text === 'string' ? L.parseSpaces(r.text) : null;
+}
+function writeSpaces(sp) {
+  if (TEST_UI) return true;
+  const f = spacesFile();
+  if (!f) return false;
+  return L.writeJsonAtomic(f, JSON.parse(L.spacesJson(sp)), 'spaces');
+}
+// 작업 공간 하나의 칸 환경. -> { ok:true, env } | { ok:false, reason }. 회사 칸을 못 찾거나 active 가 아니면 ok:false(개인 계정으로 띄우지 않는다)
+function envForSpace(space, opts) {
+  const sp = readSpaces();
+  const home = ROOT ? realOrNull(ROOT) : null;
+  if (!home) return space && space !== 'me' ? { ok: false, reason: 'no-root' } : { ok: true, env: {} };
+  if (!sp && (!space || space === 'me')) return { ok: true, env: {} }; // spaces.json 을 못 읽으면 개인 칸 그대로
+  return L.spaceEnv({ space, spaces: sp, root: companyRoot(), maruHomeReal: home, loginOnly: !!(opts && opts.loginOnly) });
+}
+// 그 칸의 계정 폴더(대화 기록 jsonl 이 있는 곳의 윗길). 개인(또는 모르는 칸)은 개인 계정 폴더, 회사 칸은 그 회사 claude 하나만
+function claudeDirFor(space) {
+  if (typeof space === 'string' && space !== 'me' && L.validSpace(space)) {
+    const p = L.spacePaths({ root: companyRoot(), slug: space.slice(8), maruHomeReal: (ROOT && realOrNull(ROOT)) || '/' });
+    if (p) return p.claude;
+    return path.join(companyRoot(), 'none', 'claude'); // 경로를 못 만들어도 개인 폴더로 돌아가지 않는다
+  }
+  return sys().claudeDir();
+}
+// active 회사들의 { space, data }(회사 총괄 세션이 maru open/tell/schedule 요청을 쓰는 data). 앱이 훑는다
+function companyDataDirs() {
+  if (TEST_UI) return [];
+  const sp = readSpaces();
+  if (!sp || !ROOT) return [];
+  const home = realOrNull(ROOT) || '/';
+  const out = [];
+  for (const c of sp.companies) {
+    if (c.state !== 'active') continue;
+    const p = L.spacePaths({ root: companyRoot(), slug: c.slug, maruHomeReal: home });
+    if (p) out.push({ space: 'company/' + c.slug, data: p.data });
+  }
+  return out;
+}
+function listView() {
+  const sp = readSpaces();
+  return { ok: !!sp, root: companyRoot(), cur, spaces: sp || { v: 1, asked: false, last: 'me', companies: [] } };
+}
+// 앱 시작 때 마지막 칸을 복원한다(active 회사가 아니면 개인)
+function restoreCurSpace() {
+  const sp = readSpaces();
+  if (sp) syncCompanySettings(sp); // 앱 시작: 모든 회사의 settings.json 을 지금 목록 기준으로
+  cur = sp && L.validSpace(sp.last) && (sp.last === 'me' || sp.companies.some((c) => 'company/' + c.slug === sp.last && c.state === 'active')) ? sp.last : 'me';
+  return cur;
+}
+// 첫 만남 질문을 했다고 적는다(「건너뛰기」든 「예」든 한 번만 묻는다)
+function markAsked() {
+  const sp = readSpaces();
+  if (!sp) return { ok: false };
+  if (sp.asked === true) return { ok: true };
+  sp.asked = true;
+  return { ok: writeSpaces(sp) };
+}
+function mkdirPrivate(d) { fs.mkdirSync(d, { recursive: true, mode: 0o700 }); }
+
+// ---- 칸별 목록(맥 캘린더·미리 알림): 정하지 않은 목록은 개인. 회사 칸은 그 회사로 정한 목록만 읽는다 ----
+// @MX:NOTE 개인 data/spaces.json 의 lists 가 원본. 회사 칸 스크립트·세션은 회사 data/state/lists.json(그 회사 몫만)을 본다
+const seenLists = { calendar: new Set(), reminders: new Set() }; // 읽어 본 목록 이름(메모리에만): 설정 화면의 선택지
+function noteLists(kind, names) {
+  const set = seenLists[kind];
+  if (!set) return;
+  for (const n of Array.isArray(names) ? names : []) { const c = L.cleanListName(n); if (c && set.size < 200) set.add(c); }
+}
+let viewCache = { at: 0, v: null };
+// 지금 보는 칸의 거르기 정보. 못 읽으면 개인(전부)
+function spaceView() {
+  if (Date.now() - viewCache.at < 1500 && viewCache.v) return viewCache.v;
+  const sp = readSpaces();
+  const labels = {}; if (sp) for (const c of sp.companies) labels['company/' + c.slug] = c.name;
+  const last = sp && sp.last && sp.last !== 'me' && sp.companies.some((c) => 'company/' + c.slug === sp.last && c.state === 'active') ? sp.last : 'me';
+  const v = { space: last, lists: (sp && sp.lists) || null, labels };
+  viewCache = { at: Date.now(), v };
+  return v;
+}
+const filterOf = (kind, items, names) => { const v = spaceView(); return L.spaceListFilter({ items, kind, names, space: v.space, lists: v.lists, labels: v.labels }); };
+// -> { items, needLists }. 오늘·내일 일정 / 달 일정(맵) / 미리 알림
+function filterEvents(items) { return filterOf('calendar', items, (e) => e.cals || []); }
+function filterMonth(map) {
+  const out = {}; let need = false;
+  for (const d of Object.keys(map || {})) { const r = filterOf('calendar', map[d], (e) => e.cals || []); need = r.needLists; if (r.items.length) out[d] = r.items; }
+  if (!Object.keys(map || {}).length) need = filterOf('calendar', [], () => []).needLists;
+  return { items: out, needLists: need };
+}
+function filterDay(events) { const v = spaceView(); return { items: L.spaceDayFilter({ events, space: v.space, lists: v.lists, labels: v.labels }), needLists: v.space !== 'me' && L.spaceListsEmpty(v.lists, v.space) }; }
+function filterReminders(items) { return filterOf('reminders', items, (r) => [r.list]); }
+// 회사마다 data/state/lists.json 에 그 회사 몫만 쓴다(개인 목록 이름·다른 회사 몫이 들어가지 않는다)
+function writeCompanyLists(sp) {
+  if (!sp || !ROOT) return;
+  const home = realOrNull(ROOT);
+  for (const c of sp.companies) {
+    const p = L.spacePaths({ root: companyRoot(), slug: c.slug, maruHomeReal: home || '' });
+    if (!p || !fs.existsSync(p.data)) continue;
+    try { mkdirPrivate(path.join(p.data, 'state')); L.writeJsonAtomic(path.join(p.data, 'state', 'lists.json'), L.companyListsJson(sp.lists, 'company/' + c.slug), 'lists'); } catch { /* 다음 저장 때 다시 쓴다 */ }
+  }
+}
+function listsView() {
+  const sp = readSpaces();
+  const companies = sp ? sp.companies.filter((c) => c.state === 'active').map((c) => ({ space: 'company/' + c.slug, name: c.name })) : [];
+  const lists = (sp && sp.lists) || { calendar: {}, reminders: {} };
+  const names = { calendar: new Set(seenLists.calendar), reminders: new Set(seenLists.reminders) };
+  for (const k of ['calendar', 'reminders']) for (const n of Object.keys(lists[k] || {})) names[k].add(n);
+  const rows = (k) => [...names[k]].sort().map((n) => ({ name: n, space: lists[k] && lists[k][n] ? lists[k][n] : 'me' }));
+  return { ok: !!sp, companies, calendar: rows('calendar'), reminders: rows('reminders') };
+}
+// 저장: 받은 값을 다시 정리한다(없는 회사·모르는 값은 개인). -> { ok }
+function saveSpaceLists(raw) {
+  const sp = readSpaces();
+  if (!sp) return { ok: false };
+  const n = L.normalizeSpaceLists(raw, sp.companies.filter((c) => c.state === 'active').map((c) => c.slug));
+  if (Object.keys(n.calendar).length || Object.keys(n.reminders).length) sp.lists = n; else delete sp.lists;
+  if (!writeSpaces(sp)) return { ok: false };
+  viewCache = { at: 0, v: null };
+  writeCompanyLists(sp);
+  return { ok: true };
+}
+// @MX:NOTE 모든 회사의 claude/settings.json 을 지금 회사 목록 기준으로 다시 합쳐 쓴다(R3). 나중에 등록한 회사의 폴더도 먼저 등록한 회사가 막는다. 취소된 회사 경로가 남아도 해는 없다
+// 등록·취소·active 전환·앱 시작·회사 pty 를 띄우기 직전에 부른다. 내용이 같으면 쓰지 않는다. strict: 하나라도 못 쓰면 false
+function syncCompanySettings(sp, opts) {
+  if (!sp || !ROOT || TEST_UI) return true;
+  const home = realOrNull(ROOT) || ROOT;
+  const pClaude = personalClaudeDir();
+  const extraDeny = [realOrNull(pClaude), realOrNull(path.join(ROOT, 'data'))].filter(Boolean);
+  const personalFiles = [path.join(pClaude, '.claude.json')];
+  if (!(process.env.CLAUDE_CONFIG_DIR && path.isAbsolute(process.env.CLAUDE_CONFIG_DIR))) personalFiles.push(path.join(os.homedir(), '.claude.json'));
+  let ok = true;
+  for (const c of sp.companies) {
+    const p = L.spacePaths({ root: companyRoot(), slug: c.slug, maruHomeReal: home });
+    if (!p) { ok = false; continue; }
+    try {
+      if (!fs.existsSync(p.claude)) { if (opts && opts.strict) mkdirPrivate(p.claude); else continue; } // 폴더가 없는 회사(지워졌다)는 만들지 않는다
+      const file = path.join(p.claude, 'settings.json');
+      let existing = null;
+      try { existing = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { existing = null; }
+      const others = sp.companies.filter((x) => x.slug !== c.slug).map((x) => path.join(companyRoot(), x.slug));
+      const otherReal = sp.companies.filter((x) => x.slug !== c.slug).map((x) => realOrNull(path.join(companyRoot(), x.slug))).filter(Boolean); // 자기 폴더는 막지 않는다
+      const merged = L.companySettingsMerge({ existing, claudeDir: p.claude, dataDir: p.data, personalClaude: pClaude, personalData: path.join(ROOT, 'data'), others, extraDeny: [...extraDeny, ...otherReal], personalFiles });
+      if (existing && JSON.stringify(existing) === JSON.stringify(merged)) continue;
+      if (!L.writeJsonAtomic(file, merged, 'settings')) ok = false;
+    } catch { ok = false; }
+  }
+  return ok;
+}
+// 회사 등록(로그인 전): 폴더 만들기 + settings.json + state pending. 로그인은 startCompanyLogin 자리
+function registerCompany({ name, slug }) {
+  const sp = readSpaces();
+  if (!sp) return { ok: false, reason: 'unreadable' };
+  if (!ROOT) return { ok: false, reason: 'no-root' };
+  const s = typeof slug === 'string' && slug ? slug : L.suggestCompanySlug(name);
+  if (!L.validCompanySlug(s)) return { ok: false, reason: 'bad-slug' };
+  if (sp.companies.some((c) => c.slug === s)) return { ok: false, reason: 'exists' };
+  if (sp.companies.length >= L.COMPANY_MAX) return { ok: false, reason: 'full' };
+  const home = realOrNull(ROOT);
+  const p = L.spacePaths({ root: companyRoot(), slug: s, maruHomeReal: home || '' });
+  if (!p) return { ok: false, reason: 'no-root' };
+  try {
+    if (fs.existsSync(p.base)) return { ok: false, reason: 'folder-exists' }; // 이미 있는 폴더를 덮지 않는다
+    mkdirPrivate(p.claude); mkdirPrivate(p.data);
+    const cleanName = typeof name === 'string' && name.trim() ? name : s;
+    sp.companies.push({ slug: s, name: cleanName, state: 'pending', created: new Date().toISOString() });
+    if (!syncCompanySettings(sp, { strict: true })) throw new Error('settings'); // 새 회사 것과 먼저 있던 회사들 것을 모두 지금 목록 기준으로 다시 쓴다
+    if (!writeSpaces(sp)) throw new Error('spaces');
+    writeCompanyLists(sp);
+    return { ok: true, slug: s };
+  } catch {
+    return { ok: false, reason: 'write-failed' };
+  }
+}
+// 등록 취소(pending 만): 폴더는 휴지통으로, 목록에서 뺀다
+async function cancelCompany(slug) {
+  const sp = readSpaces();
+  if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
+  const c = sp.companies.find((x) => x.slug === slug);
+  if (!c) return { ok: false, reason: 'no-company' };
+  if (c.state !== 'pending') return { ok: false, reason: 'not-pending' };
+  const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
+  if (!p) return { ok: false, reason: 'no-root' };
+  try { if (fs.existsSync(p.base)) await shell.trashItem(p.base); } catch { return { ok: false, reason: 'trash-failed' }; }
+  sp.companies = sp.companies.filter((x) => x.slug !== slug);
+  if (sp.last === 'company/' + slug) sp.last = 'me';
+  if (!writeSpaces(sp)) return { ok: false, reason: 'write-failed' };
+  syncCompanySettings(sp);
+  return { ok: true };
+}
+// 회사 로그인 시작: 그 회사 CLAUDE_CONFIG_DIR 로 claude 를 띄우는 로그인 전용 작업 공간을 연다(space 는 그 회사).
+// pending 회사도 이 작업 공간만 허용한다(spawnPty 가 loginFor 를 보고 envForSpace 에 loginOnly 를 준다). 다른 세션은 여전히 active 만
+// 사용자가 터미널에서 /login 을 마치면 렌더러가 checkCompanyLogin 으로 확인한다. 자동 재시도는 없다
+function startCompanyLogin(slug) {
+  const sp = readSpaces();
+  if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
+  const c = sp.companies.find((x) => x.slug === slug);
+  if (!c) return { ok: false, reason: 'no-company' };
+  if (c.state === 'archived') return { ok: false, reason: 'archived' };
+  const W = require('./workspaces');
+  const have = [...ST.wss.values()].find((w) => w.loginFor === slug);
+  if (have) { ST.S.activeId = have.id; W.wsChanged(true); return { ok: true, id: have.id }; }
+  if (ST.wss.size >= L.WS_MAX) return { ok: false, reason: 'max' };
+  const w = W.addWorkspace(os.homedir(), W.tr('space.login.ws', { name: c.name }), null, false, { space: 'company/' + slug });
+  w.loginFor = slug;
+  ST.S.activeId = w.id;
+  W.wsChanged(true);
+  return { ok: true, id: w.id };
+}
+function endCompanyLogin(slug) { return L.validCompanySlug(slug) ? require('./workspaces').closeLoginWs(slug) : { ok: false }; }
+// `claude auth status` 를 그 회사의 CLAUDE_CONFIG_DIR 로 확인하고, 로그인돼 있으면 state 를 active 로
+async function checkCompanyLogin(slug) {
+  const sp = readSpaces();
+  if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
+  const c = sp.companies.find((x) => x.slug === slug);
+  if (!c) return { ok: false, reason: 'no-company' };
+  if (c.state === 'archived') return { ok: false, reason: 'archived' };
+  if (TEST_UI) return { ok: true, loggedIn: TEST_UI !== 'spaceswarn' }; // 시험 전용: 디스크·claude 를 부르지 않는다
+  const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
+  if (!p) return { ok: false, reason: 'no-root' };
+  const S = sys();
+  const bin = await S.resolveClaude();
+  if (!bin) return { ok: false, reason: 'no-claude' };
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true, { CLAUDE_CONFIG_DIR: p.claude, MARU_DATA: p.data, MARU_SPACE: 'company/' + slug, MARU_SPACE_NAME: c.name, MARU_SPACE_READS: '' }) });
+  const a = L.parseAuthStatus(r.stdout);
+  if (!a || a.loggedIn !== true) return { ok: true, loggedIn: a ? false : null };
+  if (c.state !== 'active') { c.state = 'active'; if (!writeSpaces(sp)) return { ok: false, reason: 'write-failed' }; syncCompanySettings(sp); }
+  return { ok: true, loggedIn: true };
+}
+function setLastSpace(space) {
+  const sp = readSpaces();
+  if (!sp || !L.validSpace(space)) return { ok: false };
+  if (space !== 'me' && !sp.companies.some((c) => 'company/' + c.slug === space && c.state === 'active')) return { ok: false };
+  sp.last = space;
+  cur = space;
+  if (space !== 'me') syncCompanySettings(sp); // 칸 전환
+  return { ok: writeSpaces(sp) };
+}
+
+// ---- IPC: 렌더러가 보낸 값은 여기서 다시 검사한다 ----
+const fromMain = (e) => sys().fromMain(e);
+ipcMain.handle('spaces:list', (e) => (fromMain(e) ? listView() : null));
+ipcMain.handle('spaces:register', (e, a) => (fromMain(e) && a && typeof a === 'object' && typeof a.name === 'string' && a.name.length <= 80 && (a.slug === undefined || typeof a.slug === 'string') ? registerCompany({ name: a.name, slug: a.slug }) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:cancel', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? cancelCompany(slug) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:lists-get', (e) => (fromMain(e) ? listsView() : null));
+ipcMain.handle('spaces:lists-set', (e, raw) => (fromMain(e) && raw && typeof raw === 'object' && !Array.isArray(raw) ? saveSpaceLists(raw) : { ok: false }));
+ipcMain.handle('spaces:asked', (e) => (fromMain(e) ? markAsked() : { ok: false }));
+ipcMain.handle('spaces:login-start', (e, slug) => (fromMain(e) && typeof slug === 'string' && !TEST_UI ? startCompanyLogin(slug) : { ok: false, reason: 'invalid' }));
+ipcMain.handle('spaces:login-end', (e, slug) => (fromMain(e) && typeof slug === 'string' ? endCompanyLogin(slug) : { ok: false }));
+ipcMain.handle('spaces:ensure-lead', (e, space) => (fromMain(e) && typeof space === 'string' && !TEST_UI ? require('./workspaces').ensureLead(space) : { ok: false }));
+ipcMain.handle('spaces:set-last', (e, space) => (fromMain(e) && typeof space === 'string' ? setLastSpace(space) : { ok: false }));

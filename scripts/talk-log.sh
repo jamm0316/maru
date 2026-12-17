@@ -61,7 +61,8 @@ case "$id" in *[!A-Za-z0-9-]*) exit 0 ;; esac
 _self=${BASH_SOURCE[0]}
 case "$_self" in */*) _sd=${_self%/*} ;; *) _sd=. ;; esac
 here=$(cd "$_sd" 2>/dev/null && pwd -P) || exit 0
-dir=$here/../data/state/app
+APPDATA_DIR=$here/../data; [ -f "$here/app-data.sh" ] && . "$here/app-data.sh" "$here/../data" 2>/dev/null
+dir=$APPDATA_DIR/state/app
 [ -L "$dir" ] && exit 0
 [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || exit 0
 [ -L "$dir" ] && exit 0

@@ -67,11 +67,13 @@ function askVerifyOf(w, id, pid) { // 요청(id+pid)마다 한 번만 확인해 
   return 'pending';
 }
 const ASK_FAKE = () => !!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK || FAKE_HIER); // 시험·스모크·가짜 데이터 모드: 실제 상태 폴더에 쓰지도 읽지도 않는다
-const askFileOf = (sid, ext) => (ROOT && L.isSessionId(sid) ? path.join(STATE_DIR(), sid + ext) : null);
+const askDirOf = (sid) => ST.stateDirOfSid(sid); // 세션이 속한 칸의 state 폴더(회사 칸 훅은 회사 data 에 쓴다)
+const askFileOf = (sid, ext) => (ROOT && L.isSessionId(sid) ? path.join(askDirOf(sid), sid + ext) : null);
 const askDoneOf = (w) => (Array.isArray(w.askDone) ? w.askDone : (w.askDone = []));
-function askDirReady() { // 상태 폴더가 링크가 아닌 폴더인가(없으면 모드 700 으로 만든다)
+function askDirReady(sid) { // 상태 폴더가 링크가 아닌 폴더인가(없으면 모드 700 으로 만든다)
   if (!ROOT) return false;
-  try { fs.mkdirSync(STATE_DIR(), { recursive: true, mode: 0o700 }); const st = fs.lstatSync(STATE_DIR()); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; }
+  const dir = askDirOf(sid);
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const st = fs.lstatSync(dir); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; }
 }
 function askUnlinkFile(f) { if (!f) return; try { if (fs.lstatSync(f).isFile()) fs.unlinkSync(f); } catch { /* 없음 */ } } // 일반 파일만 지운다(링크·폴더는 건드리지 않는다)
 function askonDrop(w, keepRec) { // askon 을 지우고 이 작업 공간의 질문 상태를 비운다(askDone 은 남긴다: 같은 요청이 다시 보여도 두 번 답하지 않는다). keepRec: 답한 기록(askedRec)은 남긴다
@@ -92,7 +94,7 @@ function askonKeep(w, sid, nowMs) { // askon 을 만들고 10초마다 mtime 을
   if (w.askonFile && w.askonFile !== f) { askUnlinkFile(w.askonFile); w.askonFile = null; w.ask = null; w.askCache = null; w.askBad = null; w.askedRec = null; } // 세션 id 가 바뀌었다
   w.askSid = sid;
   if (w.askonFile === f && nowMs - w.askonAt < ASKON_MS) return true;
-  if (!askDirReady()) return false;
+  if (!askDirReady(sid)) return false;
   try {
     let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
     if (!st) fs.writeFileSync(f, '', { mode: 0o600, flag: 'wx' });
@@ -106,7 +108,7 @@ function askReadReq(w, sid, nowSec) { // <sid>.ask.json 을 검증해 읽는다.
   const f = askFileOf(sid, '.ask.json'); if (!f) return null;
   let ls = null;
   w.askBad = null; // 받지 않은 요청의 { id, pid }(있으면 pid 확인 뒤 terminal 답으로 훅을 물러나게 한다)
-  try { const dir = fs.lstatSync(STATE_DIR()); if (dir.isSymbolicLink()) return null; ls = fs.lstatSync(f); } catch { w.askCache = null; return null; }
+  try { const dir = fs.lstatSync(askDirOf(sid)); if (dir.isSymbolicLink()) return null; ls = fs.lstatSync(f); } catch { w.askCache = null; return null; }
   if (!ls.isFile() || ls.size < 2 || ls.size > ASK_REQ_IDENT_MAX || (typeof process.getuid === 'function' && ls.uid !== process.getuid())) { w.askCache = null; return null; }
   let parsed; let ident = null;
   const c = w.askCache;
@@ -129,8 +131,8 @@ function askReqFileExists(sid) { // 요청 파일이 아직 자리에 있는가(
 // @MX:ANCHOR [ask-write-ans] 답 파일을 임시 파일과 rename 으로 쓴다
 // @MX:SPEC docs/specs/ask-hook.md
 function askWriteAns(sid, text) { // 임시 파일 + rename, 모드 600. 자리에 링크·폴더가 있으면 쓰지 않는다
-  const f = askFileOf(sid, '.ask.ans.json'); if (!f || !askDirReady()) return false;
-  const tmp = path.join(STATE_DIR(), '.ask.ans.' + crypto.randomBytes(6).toString('hex') + '.tmp');
+  const f = askFileOf(sid, '.ask.ans.json'); if (!f || !askDirReady(sid)) return false;
+  const tmp = path.join(askDirOf(sid),'.ask.ans.' + crypto.randomBytes(6).toString('hex') + '.tmp');
   try {
     let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
     if (st && !st.isFile()) return false;
