@@ -962,6 +962,70 @@
   const readMenuEl = el('section', 'read-menu'); readMenuEl.hidden = true; readMenuEl.setAttribute('role', 'group');
   $('read-ask').after(readMenuEl);
   const readMenuWant = () => readCurOn && !readEl.hidden && !readEndedFlag();
+  // ---- 세션 화면 카드: 카드로 읽지 못한 질문·확인 창을 터미널 대신 읽기 화면 안에서 보이고 키 단추로 답한다(app/CLAUDE.md 제품 전제) ----
+  // 저절로 뜨는 때: 답 대기인데 질문·권한·선택 카드가 없다. 「화면 보고 답하기」·「화면 보기」를 누르면 닫을 때까지 뜬다. 닫으면 다음 답 대기까지 저절로 뜨지 않는다
+  const readScreenEl = el('section', 'read-menu read-screen'); readScreenEl.hidden = true; readScreenEl.setAttribute('role', 'group');
+  readMenuEl.after(readScreenEl);
+  let readScreenOpenId = ''; const readScreenShut = new Set(); let readScreenSig = ''; let readScreenRefs = null; let readScreenErr = false;
+  // 「세션 화면」 카드에서 확인하라는 안내(app/CLAUDE.md 제품 전제: 터미널 대신 읽기 화면 안의 카드)
+  const READ_SCREEN_NOTE_KEYS = ['force-screen', 'force-unsent', 'draft', 'first-screen', 'first-unsent', 'slash-screen', 'slash-unsent', 'queuebox', 'stop-unsure', 'stop-queued', 'stop-send-screen', 'stop-send-unsent', 'stop-draft', 'stop-screen', 'busy-screen', 'busy-unsent', 'img-screen', 'img-unsent', 'touched-rc', 'touched-meet', 'touched-drop', 'touched-sub'];
+  function readScreenTerm() { const e = terms.get(readCurId); return e && e.term ? e.term : null; }
+  function readScreenBuild() {
+    const refs = { pre: null, input: null, err: null };
+    const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T('read.screen.title')), el('span', 'read-menu-meta', T('read.screen.src')));
+    const body = el('div', 'read-menu-body');
+    refs.pre = el('pre', 'read-screen-pre'); refs.pre.setAttribute('aria-live', 'off'); body.append(refs.pre);
+    const keys = el('div', 'read-screen-keys'); keys.setAttribute('role', 'group'); keys.setAttribute('aria-label', T('read.screen.keys.aria'));
+    for (const k of Lib.SCREEN_KEYS) { const b = el('button', 'btn sm read-screen-key', T('read.screen.key.' + k)); b.type = 'button'; b.setAttribute('aria-label', T('read.screen.key.' + k + '.aria')); b.addEventListener('click', () => { readScreenKey(k); }); keys.append(b); }
+    body.append(keys);
+    const row = el('div', 'read-screen-type');
+    refs.input = el('input', 'read-screen-in'); refs.input.type = 'text'; refs.input.maxLength = 500; refs.input.autocomplete = 'off'; refs.input.spellcheck = false; refs.input.placeholder = T('read.screen.type.ph'); refs.input.setAttribute('aria-label', T('read.screen.type.ph'));
+    const put = el('button', 'btn sm', T('read.screen.type')); put.type = 'button'; put.addEventListener('click', readScreenType);
+    refs.input.addEventListener('keydown', (e) => { if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return; e.preventDefault(); if (!e.repeat) readScreenType(); });
+    row.append(refs.input, put); body.append(row);
+    const foot = el('div', 'read-menu-foot'); const cb = el('button', 'btn read-menu-term', T('read.screen.close')); cb.type = 'button'; cb.addEventListener('click', readScreenClose);
+    foot.append(el('p', 'read-menu-note', T('read.screen.foot')), cb);
+    refs.err = el('p', 'read-menu-err', T('read.screen.err')); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readScreenEl.setAttribute('aria-label', T('read.screen.title'));
+    readScreenEl.replaceChildren(head, body, foot, refs.err); readScreenRefs = refs; readScreenSig = '';
+  }
+  function readScreenWrite(data, esc) {
+    const id = readCurId; if (modalOpen() || !id || id !== activeId || !data) return false;
+    try { if (esc) window.maru.ptyEsc(id); window.maru.ptyWrite(id, data); } catch (x) { return false; }
+    setTimeout(() => { if (readCurId === id) readScreenTick(); }, 150); return true;
+  }
+  function readScreenKey(k) { const t = readScreenTerm(); const ok = readScreenWrite(Lib.screenKeySeq(k, !!(t && t.modes && t.modes.applicationCursorKeysMode)), k === 'esc'); readScreenErr = !ok; readScreenPaint(); }
+  function readScreenType() {
+    const r = readScreenRefs; if (!r) return;
+    const s = Lib.screenTypeText(r.input.value); if (!s) return;
+    const ok = readScreenWrite(s, false); readScreenErr = !ok; if (ok) r.input.value = ''; readScreenPaint();
+  }
+  function readScreenPaint() {
+    const r = readScreenRefs; if (!r) return;
+    const t = readScreenTerm(); let lines = [];
+    try { lines = t ? Lib.screenCard({ lines: termScreenLines(t) }).lines : []; } catch (x) { lines = []; }
+    const sig = lines.join('\n'); if (sig !== readScreenSig) { readScreenSig = sig; r.pre.textContent = sig || T('read.screen.empty'); }
+    r.err.hidden = !readScreenErr;
+  }
+  function readScreenHide() { readScreenRefs = null; readScreenSig = ''; readScreenErr = false; if (!readScreenEl.hidden) { readScreenEl.replaceChildren(); readScreenEl.hidden = true; } }
+  // 부른 곳: 「화면 보고 답하기」, 카드의 「화면 보기」, 입력창 안내의 「화면 보기」, 원격 켜기
+  function readScreenShow() {
+    if (!readCurId || readCurId !== activeId) return;
+    readScreenOpenId = readCurId; readScreenShut.delete(readCurId);
+    readScreenTick();
+    if (readScreenEl.hidden) return;
+    try { readScreenEl.scrollIntoView({ block: 'nearest' }); } catch (x) { /* 무시 */ }
+  }
+  function readScreenClose() { readScreenOpenId = ''; readScreenShut.add(readCurId); readScreenHide(); try { readTa.focus(); } catch (x) { /* 무시 */ } }
+  function readScreenTick() {
+    const on = readMenuWant() && !!readCurId;
+    const waiting = on && readUx() === 'waiting';
+    if (on && !waiting) readScreenShut.delete(readCurId); // 답 대기가 끝나면 다음 대기에는 다시 저절로 뜬다(작업 공간마다 따로 기억한다)
+    const want = on && (readScreenOpenId === readCurId || (waiting && !readScreenShut.has(readCurId) && readMenuEl.hidden && !readAskCur()));
+    if (!want) { readScreenHide(); return; }
+    if (readScreenEl.hidden || !readScreenRefs) readFollow(() => { readScreenBuild(); readScreenEl.hidden = false; });
+    readScreenPaint();
+  }
   function readMenuRead() {
     if (readDevPerm) return readDevPermCard();
     if (readDevSurvey) return { ok: true, kind: 'survey', q: 'How is Claude doing this session? (optional)', opts: [{ key: '1', label: 'Bad' }, { key: '2', label: 'Fine' }, { key: '3', label: 'Good' }, { key: '0', label: 'Dismiss' }], sig: 'dev' };
@@ -1009,8 +1073,8 @@
     body.append(list);
     if (broad.childElementCount) { const g = el('div', 'read-perm-broad'); g.append(el('p', 'read-perm-broad-l', T('read.perm.broad')), broad); body.append(g); }
     refs.wait = el('p', 'read-perm-wait', T('read.perm.wait')); refs.wait.hidden = true; body.append(refs.wait);
-    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.term.open')); tb.type = 'button';
-    tb.addEventListener('click', () => { if (modalOpen()) return; if (readCurId === activeId) readExpandTerm(); });
+    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.screen.open')); tb.type = 'button';
+    tb.addEventListener('click', () => { if (modalOpen()) return; readScreenShow(); });
     foot.append(el('p', 'read-menu-note', T('read.perm.foot')), tb);
     refs.err = el('p', 'read-menu-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
     readMenuEl.setAttribute('aria-label', T('read.perm.title')); readMenuErr = '';
@@ -1031,8 +1095,8 @@
       list.append(b); refs.opts.push(b);
     });
     body.append(list);
-    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.menu.term')); tb.type = 'button';
-    tb.addEventListener('click', () => { if (modalOpen()) return; if (readCurId === activeId) readExpandTerm(); });
+    const foot = el('div', 'read-menu-foot'); const tb = el('button', 'btn read-menu-term', T('read.screen.open')); tb.type = 'button';
+    tb.addEventListener('click', () => { if (modalOpen()) return; readScreenShow(); });
     foot.append(el('p', 'read-menu-note', T(sv ? 'read.survey.foot' : 'read.menu.foot')), tb);
     refs.err = el('p', 'read-menu-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
     readMenuEl.setAttribute('aria-label', T(sv ? 'read.survey.title' : 'read.menu.aria')); readMenuErr = '';
@@ -1060,17 +1124,18 @@
   function readMenuTick() {
     if (!readMenuWant()) { readMenuSync(); return; }
     const m = readAskCur() ? { ok: false } : readMenuRead();
-    if (!m.ok) { readMenuHide(); return; }
+    if (!m.ok) { readMenuHide(); readScreenTick(); return; }
     const key = m.kind + '\u0001' + m.sig + '\u0001' + (m.kind === 'menu' ? m.cur + '\u0001' + m.head.join('\n') : m.kind === 'perm' ? String(m.cur) : '');
     if (key === readMenuKey && !readMenuEl.hidden) { readMenuPaint(); return; } // 같으면 DOM 을 건드리지 않는다
     readMenuKey = key;
     readFollow(() => { readMenuBuild(m); readMenuEl.hidden = false; });
-    if (m.kind === 'perm') renderReadInput(); // 입력창 안내를 바로 카드에 맞춘다(다음 갱신까지 「터미널에서 답하세요」가 남지 않게)
+    if (m.kind === 'perm') renderReadInput(); // 입력창 안내를 바로 카드에 맞춘다(다음 갱신까지 「화면 보고 답하세요」가 남지 않게)
+    readScreenTick();
   }
   function readMenuSync() { // 타이머를 켜고 끈다. renderReadStatus 가 지나갈 때마다 부른다
     if (readMenuWant()) { if (!readMenuTimer) { readMenuTimer = setInterval(readMenuTick, 500); readMenuTick(); } return; }
     if (readMenuTimer) { clearInterval(readMenuTimer); readMenuTimer = null; }
-    readMenuHide();
+    readMenuHide(); readScreenTick();
   }
   function readSumEl(sum, items, label) { // 턴이 끝난 뒤의 한 줄 요약(답변 위. 중단된 질문 아래에도). 누르면 그 턴의 활동 줄 전체를 펼친다(개수와 같은 거름 결과)
     const w = el('div', 'read-act-sumwrap'); const b = el('button', 'read-act-sum', label); b.type = 'button'; b.setAttribute('aria-expanded', String(readSumOpen)); b.setAttribute('aria-label', T('read.act.sum.aria') + ': ' + b.textContent);
@@ -1184,7 +1249,7 @@
     }
     if (lost) {
       const row = el('div', 'read-ask-lost'); row.append(el('span', null, T('read.ask.lost')));
-      const b = el('button', 'btn', T('read.ask.openterm')); b.type = 'button'; b.addEventListener('click', () => { if (modalOpen()) return; readExpandTerm(); });
+      const b = el('button', 'btn', T('read.screen.open')); b.type = 'button'; b.addEventListener('click', () => { if (modalOpen()) return; readScreenShow(); });
       row.append(b); readAskEl.append(row);
     }
   }
@@ -1215,7 +1280,7 @@
     let res = null;
     try { res = await window.maru.readAskAnswer(id, { askId, action, picks: action === 'answer' ? picks : [] }); } catch (x) { res = null; }
     readAskSending = false;
-    if (res && res.ok === true) { readAskStore.delete(askId); if (Lib.readModelAskKept(askId, action, picks) && readModelWant.delete(id) && id === readCurId) { readModelSig = ''; renderReadModel(readModelName); } /* 모델 바꾸기를 취소했다: 고른 이름을 기다리는 표시를 지운다(R46) */ if (action === 'terminal' && id === activeId) readExpandTerm(); if (action === 'chat' && id === activeId) { try { readTa.focus(); } catch (x) { /* 무시 */ } } await syncWs(); renderReadStatus(); return; } // 카드는 main 이 알린 asked 로 바뀐다
+    if (res && res.ok === true) { readAskStore.delete(askId); if (Lib.readModelAskKept(askId, action, picks) && readModelWant.delete(id) && id === readCurId) { readModelSig = ''; renderReadModel(readModelName); } /* 모델 바꾸기를 취소했다: 고른 이름을 기다리는 표시를 지운다(R46) */ if (action === 'terminal' && id === activeId) readScreenShow(); if (action === 'chat' && id === activeId) { try { readTa.focus(); } catch (x) { /* 무시 */ } } await syncWs(); renderReadStatus(); return; } // 카드는 main 이 알린 asked 로 바뀐다
     const r = res && typeof res.reason === 'string' ? res.reason : 'invalid';
     readAskErr = ['expired', 'busy-ui', 'save', 'stale', 'incomplete', 'conflict', 'badtext', 'toolong'].includes(r) ? r : 'invalid';
     const cur = readAskCur(); if (cur && cur.id === askId && readAskRefs) readAskPaint(cur);

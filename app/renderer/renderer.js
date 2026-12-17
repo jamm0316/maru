@@ -471,9 +471,9 @@
     if (hadFocus) { const n = box.querySelector('[data-k="' + hadFocus + '"]'); if (n && !n.disabled) n.focus(); }
   }
   async function rowAction(r) {
-    if (r.action === 'copyLogin') {
-      let ok = false; try { ok = await window.maru.copyLogin(); } catch (e) { ok = false; }
-      rowNotes.auth = ok ? T('act.loginCopied') : T('set.fail'); renderSettings();
+    if (r.action === 'login') { // 앱 안 로그인(터미널을 열지 않는다, app/CLAUDE.md 제품 전제): 숨긴 pty 로 claude auth login, 브라우저·코드 입력칸은 로그인 창
+      rowNotes.auth = T('act.loginStarted'); renderSettings();
+      spLoginBegin('~me', '', true, (ok, why) => { rowNotes.auth = T(ok ? 'act.loginDone' : why === 'no-claude' ? 'act.loginNoClaude' : why === 'busy' ? 'act.loginBusy' : 'act.loginFail'); loadSettings(true); });
     } else if (PANES[r.action]) {
       try { await window.maru.openPane(PANES[r.action]); } catch (e) { /* 무시 */ }
     } else if (r.action === 'install') installFlow();

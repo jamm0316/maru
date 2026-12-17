@@ -87,7 +87,7 @@ t('원격 토글 연결: main 은 고정 문장만 쓰고, 렌더러·메뉴·i1
   assert.strictEqual((fn.match(/term\.write\(/g) || []).length, 0, 'rcToggle 는 rcSend 로만 쓴다'); assert.strictEqual((fn.match(/rcSend\(/g) || []).length, 2, '보통 길과 승인된 길');
   assert.ok(/L\.rcCanSend\(/.test(fn) && /L\.rcCanSendConfirmed\(/.test(fn) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?confirmBox\((?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?tr\('rc\.confirm\.title'\)/.test(fn) && !/setTimeout/.test(fn), '확인 창 한 번, 시간 제한 없음');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?trackRc\(\);/.test(main) && /(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?sendToRenderer\('ui:rc-fail', w\.id\)/.test(main) && /L\.rcOnFailed\(/.test(main));
-  assert.ok(/onRcFail/.test(pre) && /window\.maru\.onRcFail\(/.test(rd) && /termOpenFocus\(\)/.test(rd.slice(rd.indexOf('async function rcClick'), rd.indexOf('window.maru.onRcFail'))), '성공하면 터미널을 열고 포커스');
+  assert.ok(/onRcFail/.test(pre) && /window\.maru\.onRcFail\(/.test(rd) && /readScreenShow\(\)/.test(rd.slice(rd.indexOf('async function rcClick'), rd.indexOf('window.maru.onRcFail'))) && !/termOpenFocus\(\)/.test(rd.slice(rd.indexOf('async function rcClick'), rd.indexOf('window.maru.onRcFail'))), '성공하면 터미널 대신 「Claude 화면」 카드를 연다');
   assert.ok(/S\.picking \|\| S\.closing \|\| S\.quitAsking \|\| S\.restarting/.test(fn) && /w\.id !== S\.activeId/.test(fn) && /L\.rcCanSend\(/.test(fn) && /sendCtxOf\(w, now\), view \}/.test(fn));
   assert.ok(!/typedN/.test(fn.replace(/\/\/.*/g, '')), 'typedN 은 올리지 않는다');
   const ctx = main.slice(main.indexOf('function sendCtxOf('), main.indexOf('function rcToggle(')); // rcToggle 과 읽기 화면 입력창이 같이 쓰는 입력 모음
@@ -158,19 +158,18 @@ t('입력 출처: touched 문구는 출처에 따라 나뉘고 판정은 출처�
   for (const s of L.READ_TOUCH_SRCS) { assert.strictEqual(L.readTouchedKey('touched', s), 'touched-' + s); assert.ok(I.STR.ko['read.input.touched-' + s] && I.STR.en['read.input.touched-' + s], s); assert.ok(!/—/.test(I.STR.ko['read.input.touched-' + s] + I.STR.en['read.input.touched-' + s])); }
   for (const s of ['user', 'read', 'boot', '', undefined, null, 'x', '__proto__']) assert.strictEqual(L.readTouchedKey('touched', s), 'touched', '직접 입력·모르는 출처는 기존 문구 ' + s);
   for (const k of ['busy', 'draft', 'first-touched', '']) assert.strictEqual(L.readTouchedKey(k, 'rc'), k, 'touched 가 아니면 그대로 ' + k);
-  assert.ok(/원격 단추가 터미널에 \/remote-control 을 보냈습니다/.test(I.STR.ko['read.input.touched-rc']) && /「터미널 열기」/.test(I.STR.ko['read.input.touched-rc']));
+  assert.ok(/원격 단추가 \/remote-control 을 보냈습니다/.test(I.STR.ko['read.input.touched-rc']) && /「세션 화면」 카드/.test(I.STR.ko['read.input.touched-rc']));
   for (const k of ['rc.confirm.title', 'rc.confirm.detail', 'rc.confirm.ok', 'rc.note.failed']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   const main = srcText('main.js');
   for (const s of ['rc', 'rate', 'choice', 'stop', 'meet', 'drop', 'sub', 'read', 'user', 'boot']) assert.ok(main.includes("markIn(w, '" + s + "')") || new RegExp("TUI\\.write\\(w, [^\\n]*?, '" + s + "'(?:, term)?\\)").test(main), '출처 ' + s);
   assert.ok(!/ptyInSrc/.test(L.readCanSend.toString()) && !/ptyInSrc|\bsrc\b/.test(srcText('main.js').slice(main.indexOf('function readCtxOf('), main.indexOf('function readCtxOf(') + 2500).replace(/\/\/.*/g, '').replace(/Src/g, '')), '출처는 판정 입력에 들어가지 않는다');
 });
-t('첫 만남 입구(1.6.3): 「나를 소개하기」는 첫 만남 창을 열고, 창의 「마루에게 보내기」가 평소의 보내기 길(readSend)로 보낸다. 예전 채우기 문구는 남아 있다', () => {
+t('첫 만남 입구(1.6.3): 「나를 소개하기」는 첫 만남 창을 열고, 창의 「마루에게 보내기」가 평소의 보내기 길(readSend)로 보낸다', () => {
   const rd = srcText('renderer/renderer.js'); const I = require('../i18n.js');
   assert.ok(/\$\('meet-start'\)\.addEventListener\('click', \(\) => openMeet\(\)\)/.test(rd) && !/async function startMeet\b/.test(rd));
   assert.ok(/window\.maru\.readSend\(activeId, text\)/.test(rd) && /Lib\.meetPrompt\(mt\.ans, T, /.test(rd));
   assert.ok(/function termOpenFocus\(\) \{ if \(readTermFolded\) readExpandTerm\(\); else focusTerm\(\); \}/.test(rd));
-  assert.strictEqual(I.STR.ko['meet.note.ok'], '터미널 입력줄에 "/first-meeting" 을 채웠습니다. 터미널에서 Enter 를 누르면 시작해요.');
-  assert.ok(I.STR.en['meet.note.ok'].includes('terminal input line') && /터미널 입력줄/.test(I.STR.ko['meet.confirm.detail']) && I.STR.en['meet.confirm.detail'].includes('terminal input line'));
+  assert.ok(!('meet.note.ok' in I.STR.ko) && /세션 입력줄/.test(I.STR.ko['meet.confirm.detail']) && I.STR.en['meet.confirm.detail'].includes('session input line'), '옛 채우기 문구는 터미널을 시키지 않는다(1.9.3)');
 });
 
 // ---- 플랜 사용량 띠 ----

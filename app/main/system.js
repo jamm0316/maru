@@ -101,13 +101,13 @@ const row = (id, status, key, params, action, extra) => ({ id, status, detail: {
 
 async function checkAuth() {
   const bin = await resolveClaude();
-  if (!bin) return row('auth', 'unknown', 'auth.noClaude', null, 'copyLogin');
+  if (!bin) return row('auth', 'unknown', 'auth.noClaude', null, null);
   const r = await exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: childEnv(true) });
   const a = L.parseAuthStatus(r.stdout); // 이메일·조직 필드는 여기서 버려진다
-  if (!a) return row('auth', 'unknown', 'auth.fail', null, 'copyLogin');
-  if (!a.loggedIn) return row('auth', 'need', 'auth.out', null, 'copyLogin');
-  if (a.state === 'expired') return row('auth', 'need', 'auth.expired', { date: a.expiresAt }, 'copyLogin');
-  if (a.state === 'soon') return row('auth', 'need', 'auth.soon', { plan: a.plan, date: a.expiresAt, days: a.daysLeft }, 'copyLogin');
+  if (!a) return row('auth', 'unknown', 'auth.fail', null, 'login');
+  if (!a.loggedIn) return row('auth', 'need', 'auth.out', null, 'login');
+  if (a.state === 'expired') return row('auth', 'need', 'auth.expired', { date: a.expiresAt }, 'login');
+  if (a.state === 'soon') return row('auth', 'need', 'auth.soon', { plan: a.plan, date: a.expiresAt, days: a.daysLeft }, 'login');
   return a.expiresAt ? row('auth', 'ok', 'auth.ok', { plan: a.plan, date: a.expiresAt }) : row('auth', 'ok', 'auth.okNoDate', { plan: a.plan });
 }
 

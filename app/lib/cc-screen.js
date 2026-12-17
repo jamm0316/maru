@@ -226,6 +226,45 @@ function termPeek(snap, maxLines) {
   } catch { return { lines: [] }; }
 }
 
+// ---- 세션 화면 카드: 읽기 화면이 카드로 읽지 못한 질문·확인 창을 터미널 대신 앱 안에서 보여 주고 키 단추로 답하게 한다(app/CLAUDE.md 제품 전제) ----
+const SCREEN_CARD_DEFAULT = 24; const SCREEN_CARD_MAX = 40; const SCREEN_CARD_LINE = 200;
+// snap = { lines:[문자열] } -> { lines:[문자열] }: 화면 전체에서 끝 공백·제어 문자를 지우고, 빈 줄은 하나로 줄이고, 위아래 빈 줄을 뺀 마지막 max 줄. 예외를 던지지 않는다
+function screenCard(snap, maxLines) {
+  try {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return { lines: [] };
+    const src = snap.lines;
+    if (src.length < 1 || src.length > PB_MAX_LINES) return { lines: [] };
+    for (const s of src) if (typeof s !== 'string') return { lines: [] };
+    const max = Number.isInteger(maxLines) && maxLines >= 1 ? Math.min(maxLines, SCREEN_CARD_MAX) : SCREEN_CARD_DEFAULT;
+    const out = [];
+    for (const s of src) {
+      const l = [...s.slice(0, PB_MAX_LINE).replace(/\t/g, ' ').replace(BAD_CHARS_G, '')].slice(0, SCREEN_CARD_LINE).join('').trimEnd();
+      if (!l) { if (out.length && out[out.length - 1] !== '') out.push(''); } else out.push(l);
+    }
+    while (out.length && out[out.length - 1] === '') out.pop();
+    const cut = out.slice(-max);
+    while (cut.length && cut[0] === '') cut.shift();
+    return { lines: cut };
+  } catch { return { lines: [] }; }
+}
+// 카드의 키 단추가 pty 에 쓰는 글. appCursor: 터미널이 응용 커서 키 방식이면 방향키를 ESC O 로 보낸다. 모르는 키는 ''
+const SCREEN_KEYS = ['up', 'down', 'enter', 'esc', 'tab'];
+function screenKeySeq(key, appCursor) {
+  if (key === 'up') return appCursor ? '\x1bOA' : '\x1b[A';
+  if (key === 'down') return appCursor ? '\x1bOB' : '\x1b[B';
+  if (key === 'enter') return '\r';
+  if (key === 'esc') return '\x1b';
+  if (key === 'tab') return '\t';
+  return '';
+}
+// 카드의 글 칸에서 넣는 글(Enter 는 따로 누른다): 한 줄, 제어 문자 없음, 500자 안쪽만. 아니면 ''
+function screenTypeText(s) {
+  if (typeof s !== 'string') return '';
+  const t = s.replace(/[\r\n]+/g, ' ');
+  if (!t.trim() || t.length > 500 || /[\x00-\x1f\x7f]/.test(t)) return '';
+  return t;
+}
+
 // ---- 터미널의 선택 창(❯ 표시가 붙은 목록): 읽기 화면이 카드로 그린다 ----
 const TERM_PERM_RE = /do you want|don['’]t ask again|allow|proceed|permission|trust/i;
 const TERM_MENU_HEAD_MAX = 12; const TERM_MENU_HEAD_LINE = 200; const TERM_MENU_OPT_LINE = 120;
@@ -482,7 +521,7 @@ function slashPickName(s) {
 const api = {
   CC_SCREEN, isPromptBorder, promptEdgeRows, promptGhostRaw, slashPickName, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, PB_TRACE_ABOVE, PB_FOLD_MIN, pbNoWs, pbOutsideTrace, promptBoxCheck, promptBoxImages,
   QUEUE_LINE_RE, queueKeyShown, STOP_KEY_RE, stopKeyShown, stopKeyAnywhere, stopScreenState,
-  TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, termMenu, termMenuSig,
+  TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, termMenu, termMenuSig,
   termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey,
 };
 if (isNode) module.exports = api;

@@ -47,7 +47,7 @@
       return b;
     };
     const me = mk('me', 'home', T('sp.personal'), T('sp.personal.tip'), spCur === 'me', bd.me);
-    me.addEventListener('click', () => spGo('me'));
+    me.addEventListener('click', () => spGo('~me'));
     sw.append(me);
     if (co) {
       const on = spCur === 'company/' + co.slug;
@@ -214,12 +214,16 @@
   }
   // ② 로그인: 앱이 뒤에서 그 회사 폴더로 `claude auth login` 을 돌리고 브라우저를 연다(터미널을 보이지 않는다, app/CLAUDE.md 제품 전제).
   // 3초마다 진행(주소·코드 요청)과 auth status 를 본다. 코드를 붙여 넣으라고 하면 카드에 입력칸을 연다. 10분·실패면 ③ 실패(자동 재시도 없음)
-  async function spLoginBegin(slug, name, relogin) {
-    if (spLogin) return;
+  // slug '~me': 개인 계정 로그인(설정 화면). onEnd(ok) 를 부르고 회사 목록은 건드리지 않는다
+  async function spLoginBegin(slug, name, relogin, onEnd) {
+    const me = slug === '~me';
+    if (spLogin) { if (me && onEnd) onEnd(false, 'busy'); return; }
     let r = null; try { r = await window.maru.spacesLoginStart(slug); } catch (x) { r = null; }
-    if (!r || !r.ok) { if (relogin) { spChecks[slug] = false; spRenderAll(); } else spRegDone(false, slug, name); return; }
-    spLogin = { slug, name, timer: null, at: Date.now(), relogin: relogin === true, busy: false, url: '' };
-    $('space-login').hidden = false; $('spl-t').textContent = T('sp.login.busy');
+    if (!r || !r.ok) { if (me) { if (onEnd) onEnd(false, r && r.reason); } else if (relogin) { spChecks[slug] = false; spRenderAll(); } else spRegDone(false, slug, name); return; }
+    spLogin = { slug, name, timer: null, at: Date.now(), relogin: relogin === true, busy: false, url: '', me, onEnd: typeof onEnd === 'function' ? onEnd : null };
+    const hk = me ? 'me.login.hint' : 'sp.login.hint'; const tk = me ? 'me.login.title' : 'sp.reg.title'; const hp = $('space-login').querySelector('.hint');
+    $('spl-title').textContent = T(tk); $('spl-title').setAttribute('data-i18n', tk); if (hp) { hp.textContent = T(hk); hp.setAttribute('data-i18n', hk); }
+    $('space-login').hidden = false; $('spl-t').textContent = T(me ? 'me.login.busy' : 'sp.login.busy');
     $('spl-code').hidden = true; $('spl-code-ok').hidden = true; $('spl-open').hidden = true; $('spl-err').textContent = ''; $('spl-code-in').value = '';
     $('spl-cancel').textContent = relogin ? T('common.cancel') : T('sp.login.cancel');
     spLogin.timer = setInterval(spLoginTick, 3000);
@@ -256,6 +260,7 @@
     const L0 = spLogin; if (!L0) return;
     clearInterval(L0.timer); spLogin = null; $('space-login').hidden = true;
     try { await window.maru.spacesLoginEnd(L0.slug); } catch (x) { /* 무시 */ }
+    if (L0.me) { if (L0.onEnd) L0.onEnd(ok); return; }
     await spRefresh(); spSwKey = ''; delete spChecks[L0.slug];
     await syncWs();
     if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); return; }
@@ -265,6 +270,7 @@
     const L0 = spLogin; if (!L0) return;
     clearInterval(L0.timer); spLogin = null; $('space-login').hidden = true;
     try { await window.maru.spacesLoginEnd(L0.slug); } catch (x) { /* 무시 */ }
+    if (L0.me) { if (L0.onEnd) L0.onEnd(false); return; }
     if (!L0.relogin) { try { await window.maru.spacesCancel(L0.slug); } catch (x) { /* 무시 */ } }
     await spRefresh(); spSwKey = ''; await syncWs(); spRenderAll();
   }

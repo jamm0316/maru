@@ -255,7 +255,29 @@ function loginStop(slug) {
   logins.delete(slug); clearTimeout(x.timer);
   if (!x.exited) { try { x.p.kill(); } catch { /* 이미 끝남 */ } }
 }
+// 개인 칸 로그인(키 '~me': 회사 slug 규칙으로는 만들 수 없는 이름이라 「Me」 회사와 겹치지 않는다): 첫 설정·설정 화면의 로그인도 같은 숨긴 pty·코드 입력칸을 쓴다(터미널을 열지 않는다). 개인 CLAUDE_CONFIG_DIR(앱이 물려받은 값 또는 ~/.claude)
+const PERSONAL_LOGIN = '~me';
+async function startPersonalLogin() {
+  const have = logins.get(PERSONAL_LOGIN);
+  if (have && !have.exited) return { ok: true };
+  loginStop(PERSONAL_LOGIN);
+  const S = sys();
+  const bin = await S.resolveClaude();
+  if (!bin || typeof bin !== 'string' || !bin.startsWith('/')) return { ok: false, reason: 'no-claude' };
+  return spawnLogin(PERSONAL_LOGIN, bin, S.childEnv(true));
+}
+function spawnLogin(key, bin, env) {
+  let p;
+  try { p = require('node-pty').spawn(bin, ['auth', 'login'], { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return { ok: false, reason: 'launch' }; }
+  const x = { p, out: '', url: '', needCode: false, exited: false, code: null, timer: null, entered: false };
+  logins.set(key, x);
+  p.onData((d) => { x.out = (x.out + d).slice(-20000); const r = L.authLoginParse(x.out); if (r.url) x.url = r.url; x.needCode = r.needCode && !r.success; if (r.success && !x.entered) { x.entered = true; try { p.write('\r'); } catch { /* 끝남 */ } } }); // 성공 뒤 Enter 를 기다리는 판이 있다
+  p.onExit(({ exitCode }) => { x.exited = true; x.code = exitCode; x.needCode = false; });
+  x.timer = setTimeout(() => loginStop(key), LOGIN_MS);
+  return { ok: true };
+}
 async function startCompanyLogin(slug) {
+  if (slug === PERSONAL_LOGIN) return startPersonalLogin();
   const sp = readSpaces();
   if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
   const c = sp.companies.find((x) => x.slug === slug);
@@ -269,15 +291,7 @@ async function startCompanyLogin(slug) {
   const S = sys();
   const bin = await S.resolveClaude();
   if (!bin || typeof bin !== 'string' || !bin.startsWith('/')) return { ok: false, reason: 'no-claude' };
-  const env = companyAuthEnv(e.env);
-  let p;
-  try { p = require('node-pty').spawn(bin, ['auth', 'login'], { name: 'xterm-256color', cols: 400, rows: 40, cwd: os.homedir(), env }); } catch { return { ok: false, reason: 'launch' }; }
-  const x = { p, out: '', url: '', needCode: false, exited: false, code: null, timer: null, entered: false };
-  logins.set(slug, x);
-  p.onData((d) => { x.out = (x.out + d).slice(-20000); const r = L.authLoginParse(x.out); if (r.url) x.url = r.url; x.needCode = r.needCode && !r.success; if (r.success && !x.entered) { x.entered = true; try { p.write('\r'); } catch { /* 끝남 */ } } }); // 성공 뒤 Enter 를 기다리는 판이 있어 한 번 넣는다
-  p.onExit(({ exitCode }) => { x.exited = true; x.code = exitCode; x.needCode = false; });
-  x.timer = setTimeout(() => loginStop(slug), LOGIN_MS);
-  return { ok: true };
+  return spawnLogin(slug, bin, companyAuthEnv(e.env));
 }
 require('electron').app.on('will-quit', () => { for (const k of [...logins.keys()]) loginStop(k); }); // 앱을 끄면 숨긴 로그인도 끝낸다
 function loginState(slug) {
@@ -298,9 +312,18 @@ function loginOpen(slug) {
   shell.openExternal(x.url).catch(() => { /* 열기 실패는 무시 */ });
   return { ok: true };
 }
-function endCompanyLogin(slug) { if (!L.validCompanySlug(slug)) return { ok: false }; loginStop(slug); return { ok: true }; }
+function endCompanyLogin(slug) { if (slug !== PERSONAL_LOGIN && !L.validCompanySlug(slug)) return { ok: false }; loginStop(slug); return { ok: true }; }
 // `claude auth status` 를 그 회사의 CLAUDE_CONFIG_DIR 로 확인하고, 로그인돼 있으면 state 를 active 로
+async function checkPersonalLogin() {
+  const S = sys();
+  const bin = await S.resolveClaude();
+  if (!bin) return { ok: false, reason: 'no-claude' };
+  const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true) });
+  const a = L.parseAuthStatus(r.stdout);
+  return { ok: true, loggedIn: a ? a.loggedIn === true && a.state === 'ok' : null }; // 만료·만료 임박은 다시 로그인하는 중이므로 끝난 것으로 보지 않는다
+}
 async function checkCompanyLogin(slug) {
+  if (slug === PERSONAL_LOGIN) return TEST_UI ? { ok: true, loggedIn: TEST_UI !== 'melogin' } : checkPersonalLogin();
   const sp = readSpaces();
   if (!sp || !L.validCompanySlug(slug)) return { ok: false, reason: 'bad-slug' };
   const c = sp.companies.find((x) => x.slug === slug);

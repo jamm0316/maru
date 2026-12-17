@@ -717,7 +717,7 @@ t('inbox: 정적 검사 — 내장 이름 거절·digest 대조·install-skill �
     const d = I.t(lg, 'dlg.sqInstall.detail', { slug: 'x', n: 1, roster: 'R' }); assert.ok(!/안전합니다|is safe|No risk signals were found/.test(d), d);
   }
   assert.ok(I.t('ko', 'dlg.sqInstall.detail', { slug: 'x', n: 1, roster: 'R' }).includes('자동 검사에서 위험 신호가 발견되지 않았습니다(본문은 직접 확인하세요)'));
-  assert.ok(/마루 폴더/.test(I.STR.ko['inbox.err.risky']) && /Maru folder/.test(I.STR.en['inbox.err.risky']));
+  assert.ok(/마루에게/.test(I.STR.ko['inbox.err.risky']) && /ask Maru/i.test(I.STR.en['inbox.err.risky']) && !/\{cmd\}/.test(I.STR.ko['inbox.err.risky']), '설치 명령을 보여 주지 않고 마루에게 다시 제안을 부탁하게 한다');
   assert.ok(/내장 스쿼드와 같은 이름/.test(I.STR.ko['inbox.builtin']));
   assert.ok(/inbox-seen\.json/.test(sec) && /L\.seenToStore\(allNotifs\(\), now\)/.test(sec)); // 3: 본 기준은 min(최근 알림, 지금)
 });

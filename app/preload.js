@@ -233,7 +233,6 @@ contextBridge.exposeInMainWorld('maru', {
   forgetChildDir: (id) => ipcRenderer.invoke('child:forget-dir', String(id).slice(0, 64)), // 이 하위 세션의 폴더를 다시 확인하게(폴더는 main 이 그 작업 공간에서 구한다)
   getSettings: (recheckCalendar) => ipcRenderer.invoke('settings:get', recheckCalendar === true),
   openPane: (key) => ipcRenderer.invoke('settings:open-pane', String(key)),
-  copyLogin: () => ipcRenderer.invoke('settings:copy-login'),
   hooksPreview: () => ipcRenderer.invoke('hooks:preview'),
   hooksInstall: () => ipcRenderer.invoke('hooks:install'),
   updateNotice: () => ipcRenderer.invoke('update:notice'),
@@ -245,10 +244,8 @@ contextBridge.exposeInMainWorld('maru', {
   // 첫 설정·첫 만남: 경로는 받지 않는다(이름·언어 문자열, 작업 공간 id 만)
   setupGet: () => ipcRenderer.invoke('setup:get'),
   setupPrereqs: (force) => ipcRenderer.invoke('setup:prereqs', force === true),
-  setupTerminal: (kind, lang) => ipcRenderer.invoke('setup:terminal', String(kind).slice(0, 20), String(lang).slice(0, 8)), // 명령은 main 이 정한다: 종류(enum)와 안내 언어만
-  setupOpenGuide: () => ipcRenderer.invoke('setup:open-guide'),
+  setupInstallClt: () => ipcRenderer.invoke('setup:install-clt'),
   setupRun: (kind) => ipcRenderer.invoke('setup:run', String(kind).slice(0, 20)), // 터미널 창 없이 설치·로그인(종류 enum 만)
-  setupCopyCmd: (kind) => ipcRenderer.invoke('setup:copy-cmd', String(kind).slice(0, 20)),
   meetDone: () => ipcRenderer.invoke('meet:done'),
   connectNotion: () => ipcRenderer.invoke('connect:notion'),
   connectClaudeAiInfo: () => ipcRenderer.invoke('connect:claudeai-info'),
