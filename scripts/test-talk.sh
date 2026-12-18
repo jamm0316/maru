@@ -605,6 +605,8 @@ tla pre Bash t1 "{'description':'일'}"; tla post Bash t1 "{}" "{'duration_ms':3
 tl user "$(UIN '새 질문')"; rc=$?
 checkall "user: exit 0, 활동 파일은 남지만 비어 있음, talk 파일에 한 줄" [ $rc = 0 ] '&&' [ -f "$AF" ] '&&' [ ! -s "$AF" ] '&&' [ "$(nlines)" = 1 ]
 tl user "$(UIN '두 번째 질문')"; checkall "다시 user: talk 은 한 줄 더, 활동 파일은 비어 있음" [ "$(nlines)" = 2 ] '&&' [ ! -s "$AF" ]
+PF=$APP/$SID.act-past.jsonl
+checkall "user: 비우기 전 그 턴의 pre·post 줄을 지난 턴 활동 파일에 옮김(R33b, 모드 600, 빈 턴은 덧붙이지 않음)" [ "$(wc -l < "$PF" | tr -d ' ')" = 2 ] '&&' [ "$(mode_of "$PF")" = 600 ] '&&' [ "$(head -1 "$PF" | "$REAL_PY" -I -c 'import json,sys;print(json.load(sys.stdin)["id"])')" = t1 ]
 checkall "user 가 비운 뒤에도 잠금 파일은 지우지 않고 둠(모드 600, 크기 0)" [ -f "$APP/$SID.act.lock" ] '&&' [ "$(mode_of "$APP/$SID.act.lock")" = 600 ] '&&' [ ! -s "$APP/$SID.act.lock" ]
 tla pre Bash t2 "{'description':'다음 턴'}"; checkall "비운 뒤에 다시 쓰면 새 줄부터" [ "$(anl)" = 1 ] '&&' [ "$(aq 'lines[0]["id"]')" = t2 ]
 tl assistant "$(AIN '답')"; check "assistant 는 활동 파일을 비우지 않음" [ "$(anl)" = 1 ]
@@ -617,6 +619,12 @@ tl user "$(UIN '처음 질문')"; checkall "같은 질문을 되풀이해도(tal
 clean; mkdir -p "$APP"; ln -s "$T/real-act2" "$AF"; : > "$T/real-act2"; printf 'keep\n' > "$T/real-act2"
 tl user "$(UIN '질문')"; checkall "활동 파일이 링크면 user 가 대상을 비우지 않음" [ "$(cat "$T/real-act2")" = keep ] '&&' [ "$(nlines)" = 1 ]
 rm -f "$AF" "$T/real-act2"
+clean; mkdir -p "$APP"; : > "$T/real-past"; ln -s "$T/real-past" "$APP/$SID.act-past.jsonl"
+tla pre Bash t1 "{}"; tl user "$(UIN '질문')"; checkall "지난 턴 활동 파일이 링크면 따라가 쓰지 않고, 활동 파일은 그래도 비움" [ ! -s "$T/real-past" ] '&&' [ ! -s "$AF" ]
+rm -f "$APP/$SID.act-past.jsonl" "$T/real-past"
+clean; mkdir -p "$APP"; "$REAL_PY" -I -c 'import json,sys;f=open(sys.argv[1],"w");[f.write(json.dumps({"v":1,"at":1700000000+i,"k":"pre","id":"p%d"%i,"tool":"Read","sum":"x"*200})+"\n") for i in range(2400)]' "$APP/$SID.act-past.jsonl"
+tla pre Bash t1 "{}"; tla pre Read s1 "{}" "{'agent_id':'ax1'}"; tl user "$(UIN '질문')"
+checkall "지난 턴 활동 파일이 512KB 를 넘으면 앞에서 버려 384KB 이하(줄 단위), 새 줄은 끝에, 서브에이전트 줄은 옮기지 않음" [ "$(wc -c < "$APP/$SID.act-past.jsonl" | tr -d ' ')" -le 393216 ] '&&' [ "$(tail -1 "$APP/$SID.act-past.jsonl" | "$REAL_PY" -I -c 'import json,sys;print(json.load(sys.stdin)["id"])')" = t1 ] '&&' [ "$(head -1 "$APP/$SID.act-past.jsonl" | "$REAL_PY" -I -c 'import json,sys;print(json.load(sys.stdin)["k"])')" = pre ]
 clean
 TSID=other-sess-123 tl pre "$(TSID=other-sess-123 mkact pre Bash t1 "{}")"
 tla pre Bash t2 "{}"

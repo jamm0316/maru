@@ -22,6 +22,8 @@
 #     평소에는 파일을 읽지 않고 O_APPEND 로 한 줄만 덧붙인다. 크기가 16KB(이 스크립트의 가장 짧은 줄 59바이트 x 300줄 보다 작은 값)를 넘을 때만 잠금을 잡고 읽어
 #     300줄 또는 256KB 를 넘으면 앞에서부터 버려 250줄·200KB 이하로 줄인다. 잠금은 <세션 id>.act.lock(모드 600, 링크 거부, flock LOCK_EX|LOCK_NB 를 0.5초까지 재시도).
 #     못 잡으면 줄이기를 건너뛰고 덧붙이기만 한다. user 동작은 같은 잠금을 잡고(못 잡아도 진행) 그 세션의 .act.jsonl 을 비운다(없으면 만들지 않음. 30분 안의 끝난 Agent·Task 호출 줄과 6시간 안의 백그라운드(bg) 줄은 32줄까지 남긴다). 잠금 파일은 지우지 않는다.
+#     비우기 전에 그 턴의 메인 세션 줄(ag 없는 pre·post)을 <세션 id>.act-past.jsonl 에 덧붙인다(모드 600, 링크 거부, 일반 파일만). 지난 턴의 접힌 「도구 N번」 줄용(reading-view.md R33b).
+#     덧붙인 뒤 512KB 를 넘으면 앞에서부터 줄 단위로 버려 384KB 이하로 줄인다. 실패해도 비우기는 그대로 한다.
 #     tool_input.run_in_background 가 true 인 Bash·Agent·Task(서브에이전트 안 호출 제외)는 pre·post 에 "bg":true 를, Bash post 에는 tool_response 의 백그라운드 작업 id 를 "bt" 로 덧붙인다(live-surface.md R27).
 #     쓰는 조건·모드 600·링크 거부·조용한 종료는 talk 와 같다.
 #     post 에서 Write·Edit·MultiEdit·NotebookEdit 가 성공하고(잘린 입력·is_error·interrupted 아님) tool_input 의 file_path(NotebookEdit 는 notebook_path 도)가 1024자 이하의 제어·방향 제어 글자 없는 절대 경로면
@@ -1049,6 +1051,7 @@ if role == "user":
             except Exception:
                 pass
             keep = b""
+            rows = []
             try:
                 # 앞 턴에 띄운 에이전트의 설명(R44): 30분 안의 끝난(pre·post 짝) Agent·Task 호출 줄만 남긴다(최대 32줄). 서브에이전트 안 호출(ag)은 남기지 않는다
                 if os.lstat(apath).st_size <= 4 * 1024 * 1024:
@@ -1078,6 +1081,42 @@ if role == "user":
                         keep = b"\n".join(kept) + b"\n"
             except Exception:
                 keep = b""
+            try:
+                # 지난 턴 활동(R33b): 메인 세션의 pre·post 줄만 <세션 id>.act-past.jsonl 에 덧붙인다. 512KB 를 넘으면 앞에서부터 버려 384KB 이하로
+                past = []
+                for ln in rows:
+                    try:
+                        j = json.loads(ln)
+                    except Exception:
+                        continue
+                    if isinstance(j, dict) and "ag" not in j and j.get("v") == 1 and j.get("k") in ("pre", "post"):
+                        past.append(ln.strip())
+                if past:
+                    ppath = os.path.join(dirpath, sid + ".act-past.jsonl")
+                    pfd = os.open(ppath, os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW, 0o600)
+                    try:
+                        if not stat.S_ISREG(os.fstat(pfd).st_mode):
+                            raise OSError("not regular")
+                        os.fchmod(pfd, 0o600)
+                        os.write(pfd, b"\n".join(past) + b"\n")
+                        if os.fstat(pfd).st_size > 512 * 1024:
+                            os.lseek(pfd, 0, os.SEEK_SET)
+                            buf = b""
+                            while True:
+                                chunk = os.read(pfd, 1 << 20)
+                                if not chunk:
+                                    break
+                                buf += chunk
+                            tail = buf[-384 * 1024:]
+                            nl = tail.find(b"\n")
+                            tail = tail[nl + 1:] if (nl >= 0 and len(buf) > len(tail)) else tail
+                            os.ftruncate(pfd, 0)
+                            os.lseek(pfd, 0, os.SEEK_SET)
+                            os.write(pfd, tail)
+                    finally:
+                        os.close(pfd)
+            except Exception:
+                pass
             wfd = os.open(apath, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW)
             try:
                 if keep:
