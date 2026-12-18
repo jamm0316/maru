@@ -1857,3 +1857,19 @@ t('readCanSend: 짧은 턴 예외는 답변 기록 뒤의 입력에 쓰이지 �
   assert.strictEqual(L.isPassiveTermInput('\x1b[<35;1;1M'), true);
 });
 
+t('actTurnItems·actSummary(idx): 지난 답변마다 그 턴의 활동(R33b). 사이에 낀 답변 뒤부터, 자리가 답변이 아니면 null', () => {
+  const conv = [{ role: 'user', at: 1000 }, { role: 'assistant', at: 1010 }, { role: 'assistant', at: 1050 }, { role: 'user', at: 2000 }, { role: 'assistant', at: 2082 }];
+  const acts = [{ id: 'a', at: 1002000 }, { id: 'b', at: 1012000 }, { id: 'c', at: 1012001 }, { id: 'd', at: 1040000 }, { id: 'e', at: 2005000 }];
+  assert.deepStrictEqual(L.actTurnItems(acts, conv, 1).map((x) => x.id), ['a', 'b']); // 첫 답변: 질문 - 1초 < at <= 답변 + 2초
+  assert.deepStrictEqual(L.actTurnItems(acts, conv, 2).map((x) => x.id), ['c', 'd']); // 두 번째 답변(질문 없이 다시 답함): 앞 답변 + 2초 뒤부터
+  assert.deepStrictEqual(L.actSummary(acts, conv, 2), { count: 2, ms: 40000 }); // 걸린 시간도 앞 답변부터
+  assert.deepStrictEqual(L.actSummary(acts, conv, 4), { count: 1, ms: 82000 }); assert.deepStrictEqual(L.actSummary(acts, conv), { count: 1, ms: 82000 }); // idx 없으면 마지막
+  assert.strictEqual(L.actTurnItems(acts, conv, 0), null); assert.strictEqual(L.actTurnItems(acts, conv, 3), null); assert.strictEqual(L.actTurnItems(acts, conv, 9), null);
+  assert.strictEqual(L.actSummary([{ id: 'z', at: 1500000 }], conv, 1), null); // 그 턴에 활동이 없으면 줄을 내지 않는다
+});
+t('actMergePast: 지난 턴 활동과 지금 활동을 합치고 같은 id 는 지금 것, 시각 순', () => {
+  const m = L.actMergePast([{ id: 'p1', at: 1 }, { id: 'g', at: 5, done: false }], [{ id: 'g', at: 5, done: true }, { id: 'n', at: 9 }]);
+  assert.deepStrictEqual(m.map((x) => x.id), ['p1', 'g', 'n']); assert.strictEqual(m[1].done, true);
+  assert.deepStrictEqual(L.actMergePast(null, [{ id: 'n', at: 1 }]).map((x) => x.id), ['n']); assert.deepStrictEqual(L.actMergePast([{ id: 'p', at: 1 }], null).map((x) => x.id), ['p']);
+  assert.strictEqual(L.actParse([...Array(300)].map((_, i) => JSON.stringify({ v: 1, at: 1700000000 + i, k: 'pre', id: 'x' + i, tool: 'Read' })).join('\n'), { max: 5000 }).items.length, 300); // 지난 턴용 상한(2000까지)
+});

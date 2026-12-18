@@ -105,7 +105,7 @@ t('main: act:get 은 talk:get 과 같은 폴더·보통 파일·크기 검사를
   const a = main.slice(main.indexOf('async function readAct'), main.indexOf("ipcMain.handle('act:get'"));
   assert.ok(a.includes('STATE_DIR(w.space)') && a.includes('actFileOf(sid, w.space)') && a.includes('isFile()') && a.includes('O_NONBLOCK') && a.includes('O_NOFOLLOW') && a.includes('L.ACT_FILE_MAX') && a.includes('talkKey(sid'));
   assert.ok(main.includes("ipcMain.handle('act:get'") && main.includes('wsFrom(e, arg.id)'));
-  assert.ok(main.includes('[talkFileOf(sid, sp), act, ') && main.includes("name.endsWith('.files.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs')"));
+  assert.ok(main.includes('[talkFileOf(sid, sp), act, ') && main.includes("name.endsWith('.files.lock') ? TALK_MAX_AGE_MS") && main.includes("name.endsWith('.act.jsonl') || name.endsWith('.act-past.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs')"));
   assert.ok(require('fs').readFileSync(require('path').join(APP_DIR, 'preload.js'), 'utf8').includes("ipcRenderer.invoke('act:get'"));
 });
 t('main·렌더러가 쓰는 lib 함수는 모두 내보낸다(빠지면 그 길이 오류로 끝난다)', () => {
