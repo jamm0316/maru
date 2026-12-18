@@ -382,14 +382,39 @@ function pumpTells() {
 function maybeWake(w, newestAt) {
   const now = Date.now();
   if (newestAt > 0 && newestAt <= (w.wokeFor || 0)) return; // 이미 이 보고로 깨웠다(가장 흔한 경우: 상태를 읽지 않는다)
-  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: !!w.term && tellPathOf(w).path === 'direct', draft: w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
+  if (w.wakeSending || (Number.isFinite(w.wakeNextAt) && now < w.wakeNextAt)) return; // 화면 확인 길로 넣는 중이거나, 앞 화면 확인이 실패해 잠시 쉰다
+  // 갈 길(L.wakePath): 앞 턴이 답으로 끝난 idle 이면 바로 쓰고, 끊긴 턴·시작 전(되살린 pty)·답 뒤 입력이면 화면에서 빈 입력줄 상자를 확인하고 넣는다.
+  // 화면 확인 길은 쓰던 글을 지우지 않으므로(상자에 글이 있으면 보내지 않는다) 초안 추측(w.draft)으로 막지 않는다
+  let route = 'wait';
+  if (w.term) { try { route = L.wakePath(READ.readCtxOf(w, now)); } catch { route = 'wait'; } }
+  if (!L.wakeDue({ on: S.approved.autoWake !== false, hasTerm: !!w.term, canSend: route !== 'wait', draft: route === 'direct' && w.draft === true, newestAt, wokeFor: w.wokeFor || 0,
     lastWakeAt: w.lastWakeAt, recent: w.wakeRecent, nowMs: now })) return;
+  const woke = () => {
+    const t = Date.now();
+    w.wokeFor = newestAt; w.lastWakeAt = t; w.wakeRecent = [...(Array.isArray(w.wakeRecent) ? w.wakeRecent : []).filter((x) => t - x < 3600 * 1000), t].slice(-L.WAKE_HOUR_MAX);
+    childLog('woke', route === 'screen' ? 'reports-screen' : 'reports', w.id);
+  };
+  if (route === 'screen') {
+    w.wakeSending = true;
+    const done = (r) => {
+      w.wakeSending = false;
+      if (r && r.ok === true) { woke(); return; }
+      if (r && r.reason === 'force-unsent') { woke(); childLog('refused', 'wake-unsent', w.id); return; } // 글은 넣었지만 Enter 는 못 보냈다: 다시 넣지 않고 간격·시간당 상한에 센다(입력줄에 남은 문장을 사용자가 본다)
+      // 화면 확인 실패(사용자가 입력줄에 쓰는 중 등)·일하는 중: 같은 보고에 대해 10초에서 두 배씩 5분까지 늘려 다시 본다(화면 요청·실패 기록이 쌓이지 않게)
+      const n = w.wakeFailFor === newestAt ? (w.wakeFails || 0) + 1 : 1; w.wakeFailFor = newestAt; w.wakeFails = n;
+      w.wakeNextAt = Date.now() + Math.min(WAKE_SCREEN_RETRY_MS * 2 ** (n - 1), WAKE_SCREEN_RETRY_MAX_MS);
+    };
+    let pr;
+    try { pr = READ.readSendChecked(w, L.wakeText(WS.curLang()), (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true }); } catch { done(null); return; }
+    Promise.resolve(pr).then(done, () => done(null));
+    return;
+  }
   const data = '\x1b[200~' + L.wakeText(WS.curLang()) + '\x1b[201~\r'; // 고정 문장 + Enter
   try { TUI.write(w, data, 'wake'); } catch { return; }
   w.typedN = (w.typedN || 0) + 1; w.draft = L.draftStep(w.draft, data); w.readSendAt = now;
-  w.wokeFor = newestAt; w.lastWakeAt = now; w.wakeRecent = [...(Array.isArray(w.wakeRecent) ? w.wakeRecent : []).filter((t) => now - t < 3600 * 1000), now].slice(-L.WAKE_HOUR_MAX);
-  childLog('woke', 'reports', w.id);
+  woke();
 }
+const WAKE_SCREEN_RETRY_MS = 10000; const WAKE_SCREEN_RETRY_MAX_MS = 5 * 60 * 1000;
 // ---- 자동 완료(R27): 마지막 보고 뒤 10분 동안 아무 입력이 없고, 질문·백그라운드 일·대기 지시가 없는 하위 세션을 완료로 옮긴다(30초마다). 지금 보는 세션은 옮기지 않는다 ----
 let autoDoneBusy = false;
 // 시작 멈춤 판정(child R34): 2초 반복에서 부른다. 훅 기록이 한 번 보이면 그 pty 는 더 보지 않는다(startSeen)

@@ -459,3 +459,14 @@ t('startStuck 저장·표시·안내(R34): workspacesToSave, child.py ws list·t
   const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
   assert.ok(rs.includes('WS.curLang()'), 'tkey 에 언어');
 });
+
+t('wakePath: 답으로 끝난 idle 은 바로, 끊긴 턴·시작 전·답 뒤 입력은 화면 확인 길, waiting·진행 중은 기다림(R26, 2026-12-18 예약 결과가 묻힌 일)', () => {
+  const T0 = 1700000000000;
+  const base = { claudeUp: false, hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', hooked: true, ux: 'idle', bg: 0, bracketed: true, quietMs: 5000, dirty: false, rawState: 'idle', recAt: T0, talkRole: 'assistant', talkAt: T0, inAt: T0 - 60000, startAt: T0 - 600000, talkUserAt: T0 - 30000 };
+  assert.strictEqual(L.wakePath(base), 'direct');
+  for (const over of [{ talkRole: 'user' }, { rawState: 'busy' }, { ux: 'none', rawState: null }, { recAt: T0 - 700000 }, { dirty: true }, { inAt: T0 + 5000, talkRole: 'user' }]) assert.strictEqual(L.wakePath({ ...base, ...over }), 'screen', JSON.stringify(over));
+  for (const over of [{ ux: 'waiting' }, { ux: 'busy' }, { hasTerm: false }, { procName: 'zsh' }, { hooked: false }, { rawState: 'waiting', ux: 'none' }]) assert.strictEqual(L.wakePath({ ...base, rawState: 'busy', ...over }), 'wait', JSON.stringify(over));
+  assert.strictEqual(L.wakePath(null), 'wait');
+  const src = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(src.includes("route = L.wakePath(READ.readCtxOf(w, now))") && src.includes("READ.readSendChecked(w, L.wakeText(WS.curLang()), (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true })"), '화면 확인 길은 쓰던 글을 지우지 않는다(clear 없음)');
+});
