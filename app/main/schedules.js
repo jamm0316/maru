@@ -387,6 +387,27 @@ function feedbackOf(id) {
   const o = readJson(path.join(runsDir(id), 'feedback.json'), L.SCHED_STORE_MAX_BYTES);
   return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 }
+// 예약 화면의 「채팅 보고」 줄(R20): 마루 작업 공간 보고 폴더에서 이 예약의 가장 새 보고를 찾는다. 읽은 곳(read/)에 있으면 마루가 그 보고를 받은 것이다(옮긴 시각은 ctime)
+function chatStateOf(id, runs) {
+  try {
+    const re = new RegExp('^(\\d{13})-sched-' + id + '\\.json$'); const found = [];
+    for (const w of ST.wsOrder()) {
+      if (!L.maruEligible(w) || w.fx) continue;
+      const base = path.join(ST.STATE_DIR(w.space), 'reports', w.id);
+      for (const [dir, read] of [[base, false], [path.join(base, 'read'), true]]) {
+        let names = []; try { names = fs.readdirSync(dir); } catch { continue; }
+        for (const n of names) {
+          const m = re.exec(n); if (!m) continue;
+          let readAt = 0; try { const st = fs.lstatSync(path.join(dir, n)); if (!st.isFile() || st.uid !== uid()) continue; readAt = read ? st.ctimeMs : 0; } catch { continue; }
+          found.push({ at: Number(m[1]), read, readAt, ws: typeof w.title === 'string' ? w.title : '' });
+        }
+      }
+    }
+    const last = (Array.isArray(runs) ? runs : [])[0];
+    const lastAt = last ? Date.parse(last.ended || last.started || '') : NaN;
+    return L.schedReportChat(found, pendReports.some((r) => r.id === id), lastAt);
+  } catch { return null; }
+}
 function detail(id) {
   const c = current();
   const e = c.entries.find((x) => x.id === id);
@@ -400,6 +421,7 @@ function detail(id) {
     items: brief ? L.briefLatestItems(runs) : L.schedMergeRuns(runs, feedbackOf(e.id)),
     pending: runs.find((r) => r.status === 'ok') ? runs.find((r) => r.status === 'ok').pending : 0,
     runs: runs.map((r) => ({ status: r.status, at: r.at, errors: r.errors })),
+    chat: FAKE ? (brief ? { state: 'told', ws: 'maru', at: FAKE_NOW() - 29 * 60000 } : { state: 'wait', ws: 'maru', at: FAKE_NOW() - 60000 }) : chatStateOf(e.id, runs),
   };
 }
 // 상세를 열면 읽음

@@ -744,7 +744,7 @@ t('화면 확인 길(R34): 끊긴 턴·시작 전·백그라운드 작업만 남
   const ren = srcText('renderer/renderer.js'); assert.ok(ren.includes("if (hh && r === 'settling' && (hh.tries || 0) < 5) { hh.tries = (hh.tries || 0) + 1; hh.endAt = null;"), '가라앉기 거부는 맡은 채로 다섯 번까지 다시 보낸다');
   assert.strictEqual(L.readScreenBase({ ...base, bg: 3 }), null); assert.strictEqual(L.readScreenBase(null), 'nosession');
   assert.ok(main.includes("if (rt === 'screen') return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: true, plain: true, screen: true });"), '화면 확인 길은 readSendChecked 로만 쓴다');
-  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 3, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(글과 슬래시 명령, 하위 세션 이어 지시 세 길; 미리 잠금은 lib 의 readSendRouteLock 이 본다)');
+  assert.strictEqual((main.match(/readCanSendScreen\(/g) || []).length, 4, 'main 에서 readCanSendScreen 을 부르는 곳은 readSendChecked 의 gate 뿐이다(글과 슬래시 명령, 하위 세션 이어 지시, 자동 깨움 네 길; 미리 잠금은 lib 의 readSendRouteLock 이 본다)');
   assert.ok(main.includes("READ.readSendChecked(w, head.text, (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true })"), '이어 지시도 readSendChecked 로만 쓴다(쓰던 글은 지우지 않는다)');
   assert.ok(main.includes("if (L.readScreenOk(scan, sc)) return readSendChecked(w, c.text, (cx) => L.readCanSendScreen(cx), { clear: arg.auto !== true, screen: true });"), '슬래시 명령도 화면 확인 길로 보낸다. 맡아 둔 명령(auto)은 쓰던 글을 지우지 않는다');
   { // /compact·/clear 뒤 되살린 작업 공간(claudeUp 거짓)의 슬래시 명령(`/model opus` 등): 첫 메시지 길이 nosession 으로 막으므로 화면 확인 길로 가야 한다(보통 글과 같은 판정)
