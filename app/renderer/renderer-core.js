@@ -770,29 +770,31 @@
   };
   function readSumRefresh() { // 답변(또는 중단된 마지막 질문) 위·아래의 요약 칸만 다시 만든다. 바뀐 것이 없는 칸은 건드리지 않는다
     const slots = Array.from(readList.querySelectorAll('.read-act-sumslot')); if (!slots.length) return;
-    const ch = []; for (const slot of slots) { const n = readSumNode(readSumIdx(slot), slot.dataset.sk || ''); const sig = n ? n.sig : ''; if (slot.dataset.sig !== sig) ch.push([slot, n, sig]); }
+    const ch = []; for (const slot of slots) { const n = readSumNode(readSumIdx(slot), slot.dataset.sk || ''); const sig = n ? n.sig : ''; if (slot.dataset.sig !== sig) ch.push([slot, n, sig]); } // 글을 만들기 전에 표지만 비교한다
     if (!ch.length) return;
-    readFollow(() => { for (const [slot, n, sig] of ch) { slot.dataset.sig = sig; slot.replaceChildren(); if (n) slot.append(n.el); } });
+    readFollow(() => { for (const [slot, n, sig] of ch) { slot.dataset.sig = sig; slot.replaceChildren(); if (n) slot.append(n.mk()); } });
   }
   function readSumIdx(slot) { // 칸이 가리키는 대화 자리. 지난 답변의 노드는 그대로 두고 다시 쓰므로 자리 번호가 아니라 답변 시각(at)으로 다시 찾는다
     const at = slot.dataset.at; if (at === undefined) return Number(slot.dataset.idx);
     for (let i = readItems.length - 1; i >= 0; i--) { const x = readItems[i]; if (x && x.role === 'assistant' && String(x.at) === at) return i; }
     return -1;
   }
-  function readSumSlot(idx, sk) { const slot = el('div', 'read-act-sumslot'); slot.dataset.idx = String(idx); const it = readItems[idx]; if (it && it.role === 'assistant') slot.dataset.at = String(it.at); slot.dataset.sk = sk; const n = readSumNode(idx, sk); slot.dataset.sig = n ? n.sig : ''; if (n) slot.append(n.el); return slot; }
+  function readSumSlot(idx, sk) { const slot = el('div', 'read-act-sumslot'); slot.dataset.idx = String(idx); const it = readItems[idx]; if (it && it.role === 'assistant') slot.dataset.at = String(it.at); slot.dataset.sk = sk; const n = readSumNode(idx, sk); slot.dataset.sig = n ? n.sig : ''; if (n) slot.append(n.mk()); return slot; }
   function readSumErrText(items) { const c = Lib.actErrCount(items); return c > 0 ? ' · ' + T('read.act.err', { n: c }) : ''; } // 요약 줄 끝의 「· 오류 N」(오류 줄이 있을 때만)
+  let readSumMemo = null; // 합친 활동 목록: 두 목록이 그대로면 다시 합치지 않는다(칸마다 부른다)
+  function readSumActs() { if (!readSumMemo || readSumMemo.p !== readActPast || readSumMemo.i !== readActItems) readSumMemo = { p: readActPast, i: readActItems, v: Lib.actMergePast(readActPast, readActItems) }; return readSumMemo.v; }
   function readSumNode(idx, sk) { // 대화의 idx 자리에 보일 요약 { el, sig } 또는 null. 답변이면 그 턴의 활동(거른 결과, 지난 턴은 훅이 옮겨 둔 활동에서, R33b), 중단된 마지막 질문이면 질문 뒤의 활동
     const lastIdx = readItems.length - 1; const it = readItems[idx]; if (!it || !Number.isInteger(idx)) return null;
     const kind = idx === lastIdx ? Lib.actSumKind(it, readActLive()) : it.role === 'assistant' ? 'turn' : 'none'; // 마지막 항목은 작업 중 상자가 보이는 동안 요약을 내지 않는다. 지난 답변은 늘 낸다
-    const acts = Lib.actMergePast(readActPast, readActItems);
+    const acts = readSumActs();
     if (kind === 'turn') {
       const sum = Lib.actSummary(acts, readItems, idx); if (!sum) return null;
       const turn = Lib.actTurnItems(acts, readItems, idx) || [];
-      return { el: readSumEl(sum, turn, T('read.act.sum', { n: sum.count, t: readActDurText(sum.ms) }) + readSumErrText(turn), sk), sig: 'a|' + sum.count + '|' + sum.ms + '|' + Lib.actErrCount(turn) + '|' + (idx === lastIdx ? readActKey : '') + '|' + lang }; // 지난 답변의 칸은 지금 활동이 늘어도 다시 만들지 않는다
+      return { mk: () => readSumEl(sum, turn, T('read.act.sum', { n: sum.count, t: readActDurText(sum.ms) }) + readSumErrText(turn), sk), sig: 'a|' + sum.count + '|' + sum.ms + '|' + Lib.actErrCount(turn) + '|' + (idx === lastIdx ? readActKey : '') + '|' + lang }; // 지난 답변의 칸은 지금 활동이 늘어도 다시 만들지 않는다
     }
     if (kind === 'aborted' && readActAborted()) {
       const since = Lib.actSinceQuestion(readActItems, readItems) || []; if (!since.length) return null;
-      return { el: readSumEl({ count: since.length, ms: 0 }, since, T('read.act.aborted', { n: since.length }) + readSumErrText(since), sk), sig: 'q|' + since.length + '|' + Lib.actErrCount(since) + '|' + readActKey + '|' + lang };
+      return { mk: () => readSumEl({ count: since.length, ms: 0 }, since, T('read.act.aborted', { n: since.length }) + readSumErrText(since), sk), sig: 'q|' + since.length + '|' + Lib.actErrCount(since) + '|' + readActKey + '|' + lang };
     }
     return null;
   }
