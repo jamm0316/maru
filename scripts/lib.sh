@@ -614,7 +614,39 @@ PY
 # @MX:SPEC docs/specs/todos.md
 # @MX:WARN 회고와 새벽 정리가 같은 잠금 안에서 부르는 함수다
 # @MX:REASON 병합과 교체 모드가 섞이면 다른 태그의 할 일이 사라진다
+# 칸(docs/specs/spaces.md 「소속과 원본」): 개인 칸에서 회사 소속 태그의 줄은 그 회사 data 가 원본이라 그쪽 목록에 병합한다(개인 목록에는 남기지 않는다).
+# 회사 몫은 merge 로만 넣고(개인 새벽 정리가 회사 목록을 통째로 바꾸지 않게) 출처 세션은 적지 않는다(개인 세션을 회사 계정으로 이어 열지 않는다).
 apply_todos() {
+  local src=$1 mode=${2:-replace}
+  _space_routed "$src" 0 _apply_todos_one "$mode" "${3:-}" "${4:-}" "${5:-}" || _apply_todos_one "$@"
+  return 0
+}
+# 칸별로 나눠 부르기: _space_routed <stage> <태그 칸 번호> <함수> <개인 몫 인자…>. 회사가 없으면 1(호출 쪽이 지금처럼 한 번에 처리).
+# 회사 몫은 그 회사 data 의 잠금(state/lock.d)을 잡고 `<함수> <파일> merge` 로 부른다(MARU_DATA·STATE 를 그 회사로). 잠금을 못 잡으면 로그만 남기고 그 몫은 버린다.
+_space_routed() {
+  local stage=$1 col=$2 fn=$3 dir rows who data f clock; shift 3
+  [ -f "$stage" ] && [ ! -L "$stage" ] || return 1
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/maru-route.XXXXXX" 2>/dev/null) || return 1
+  python3 -I "$_maru_lib/spaces.py" ask-note "$MARU_DATA" "$stage" "$col" "$STATE/space-ask.txt" 2>/dev/null   # 처음 보는 태그는 소속 질문에
+  rows=$(python3 -I "$_maru_lib/spaces.py" route "$MARU_DATA" "$stage" "$dir" "$col" 2>/dev/null)
+  if [ -z "$rows" ]; then rm -rf "$dir"; return 1; fi
+  while IFS=$'\t' read -r who data f; do
+    [ -n "$who" ] && [ -f "$f" ] || continue
+    if [ "$who" = me ]; then "$fn" "$f" "$@"; continue; fi
+    case "$data" in /*) ;; *) continue ;; esac
+    mkdir -p "$data/state" 2>/dev/null || continue
+    clock=$data/state/lock.d
+    if [ "$clock" != "$STATE/lock.d" ] && ! acquire_lock "$clock" 12; then
+      type log >/dev/null 2>&1 && log "회사 칸($who) 잠금을 못 잡아 회사 몫을 개인에 둠(새벽 정리의 옮기기가 회사로 보낸다)"
+      "$fn" "$f" merge; continue
+    fi
+    MARU_DATA=$data STATE=$data/state "$fn" "$f" merge
+    [ "$clock" != "$STATE/lock.d" ] && rm -rf "$clock"
+  done <<< "$rows"
+  rm -rf "$dir"
+  return 0
+}
+_apply_todos_one() {
   local src=$1 mode=${2:-replace} ssid=${3:-} scwd=${4:-} stp=${5:-} dst=$MARU_DATA/todos.txt tmp stg stmp res
   [ "$mode" = merge ] || mode=replace
   [ -e "$src" ] || [ -L "$src" ] || return 0     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
@@ -770,6 +802,89 @@ PY
   return 0
 }
 
+# ---- 칸 옮기기: space_move sweep | adopt <회사 slug> <태그>...  (scripts/space_move.py, docs/specs/spaces.md 「소속과 원본」)
+# 개인 칸에서만. 개인 잠금($STATE/lock.d)과 active 회사마다 그 data 의 state/lock.d 를 잡고 부른다(못 잡으면 하지 않는다). 결과 한 줄을 출력하고 로그에 남긴다.
+space_move() {
+  local res rc=0 d held=""
+  case "${MARU_SPACE:-}" in ""|me) ;; *) echo "거부: 개인 칸에서만"; return 1 ;; esac
+  mkdir -p "$STATE" 2>/dev/null
+  acquire_lock "$STATE/lock.d" "${MARU_SPACE_MOVE_TRIES:-12}" || { echo "거부: 회고가 기억을 고치는 중(잠금)"; return 1; }
+  while IFS= read -r d; do
+    case "$d" in /*) ;; *) continue ;; esac
+    mkdir -p "$d/state" 2>/dev/null
+    if acquire_lock "$d/state/lock.d" "${MARU_SPACE_MOVE_TRIES:-12}"; then held="$held$d/state/lock.d"$'\n'
+    else rc=1; fi
+  done < <(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)
+  if [ $rc -eq 0 ]; then res=$(python3 -I "$_maru_lib/space_move.py" "${1:-}" "$MARU_DATA" "$MEM" "${@:2}" 2>&1); rc=$?
+  else res="거부: 회사 칸 잠금을 못 잡음"; fi
+  while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <<< "$held"
+  rm -rf "$STATE/lock.d"
+  type log >/dev/null 2>&1 && log "칸 옮기기: $res"
+  printf '%s\n' "$res"
+  return $rc
+}
+
+# ---- 목표 장부: apply_goals <stage의 goals.txt>
+# 새벽 정리(dream.sh)가 할 일과 같은 모델 호출에서 쓴 `목표|기한|관련 산출물|상태|출처 기억 이름` 줄을 검증해 $MARU_DATA/goals.txt 로 원자적으로 통째로 교체한다.
+# 기억 폴더 밖 파일이다(기억 검사·되돌리기 대상이 아님). 읽는 쪽은 아침 요약 실행기(brief_run.py)뿐이고 신뢰하지 않는다. 항상 0 을 반환한다.
+# 검증: 일반 파일(링크 거부)·32KB 이하·UTF-8 / 줄은 정확히 5칸 / 목표 1~40자, 기한은 빈칸이거나 실제 달력 날짜 YYYY-MM-DD, 산출물 0~40자, 상태 0~40자,
+# 출처 0~60자 / 제어·서식 문자 제거 + neutralize_body / 비밀값처럼 보이는 줄·목표 중복은 버림 / 10줄까지.
+# 틀린 줄은 버린다. 맞는 줄이 0개이거나 stage 파일이 없으면 장부를 비운다(옛 장부가 낡은 채 남지 않게). stage 파일 자체가 링크·크기 초과·UTF-8 아님이면 옛 장부를 그대로 둔다.
+# @MX:ANCHOR [goals-apply] 목표 장부 검증과 통째 교체
+# @MX:SPEC docs/specs/todos.md
+# @MX:WARN 기억 폴더 안에 쓰지 않는다
+# @MX:REASON 기억 검사·되돌리기 대상이 되면 장부가 기억 변조로 오인되어 정리가 거부된다
+apply_goals() {
+  local src=$1 dst=$MARU_DATA/goals.txt tmp res
+  mkdir -p "$MARU_DATA" 2>/dev/null || { type log >/dev/null 2>&1 && log "목표 장부: data 폴더 없음 — 건너뜀"; return 0; }
+  [ -d "$dst" ] && { type log >/dev/null 2>&1 && log "목표 장부: 대상이 폴더 — 건너뜀"; return 0; }
+  tmp=$(mktemp "$MARU_DATA/.goals.XXXXXX" 2>/dev/null) || { type log >/dev/null 2>&1 && log "목표 장부: 임시 파일 실패 — 건너뜀"; return 0; }
+  res=$(python3 -I - "$src" "$tmp" "$_maru_lib" <<'PY' 2>&1
+import datetime, os, re, stat, sys
+src, tmp, libdir = sys.argv[1:4]
+sys.path.insert(0, libdir)
+from textclean import strip_bad, neutralize_body, looks_secret, title_key
+MAX_BYTES, MAX_LINES = 32768, 10
+LIM = (40, 10, 40, 40, 60)
+text = ""
+if os.path.lexists(src):
+    try:
+        st = os.lstat(src)
+        if not stat.S_ISREG(st.st_mode): print("거부: 일반 파일 아님(심볼릭 링크 등)"); sys.exit(1)
+        if st.st_size > MAX_BYTES: print("거부: 크기 초과(%d바이트)" % st.st_size); sys.exit(1)
+        with open(src, "rb") as f: text = f.read(MAX_BYTES + 1).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        print("거부: 읽기 실패"); sys.exit(1)
+rows, seen, dropped = [], set(), 0
+for line in text.split("\n"):
+    line = strip_bad(line.rstrip("\r")).strip(" ")
+    if not line: continue
+    parts = line.split("|")
+    if len(parts) != 5: dropped += 1; continue
+    f = [p.strip(" ") for p in parts]
+    if looks_secret("|".join(f)): dropped += 1; continue
+    if f[1]:
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", f[1]): raise ValueError
+            datetime.date.fromisoformat(f[1])
+        except ValueError: dropped += 1; continue
+    g = [f[0], f[1]] + [neutralize_body(x) for x in f[2:]]
+    g[0] = neutralize_body(g[0])
+    if not g[0] or any(len(x) > m for x, m in zip(g, LIM)): dropped += 1; continue
+    k = title_key(g[0])
+    if k in seen: continue
+    seen.add(k); rows.append(g)
+over = max(0, len(rows) - MAX_LINES)
+rows = rows[:MAX_LINES]
+with open(tmp, "w", encoding="utf-8") as fh: fh.write("".join("|".join(r) + "\n" for r in rows))
+print("ok %d줄(버린 줄 %d, 상한 초과 %d)" % (len(rows), dropped, over))
+PY
+  ) && [ -f "$tmp" ] && chmod 600 "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null
+  if [ $? -eq 0 ]; then type log >/dev/null 2>&1 && log "목표 장부 갱신: $res"
+  else rm -f "$tmp"; type log >/dev/null 2>&1 && log "목표 장부 유지(기존 그대로): ${res:-반영 실패}"; fi
+  return 0
+}
+
 # ---- 프로젝트 레지스트리: apply_projects <stage의 projects.txt>
 # 모델이 쓴 `<태그>|<슬러그>|<제목>` 줄을 검증해 $MARU_DATA/projects.txt 에 병합한다(셸 소유; 앱은 읽기만, 사용자 상태는 앱 소유의 data/project-state.json).
 # 검증: 일반 파일(심볼릭 링크 거부)·32KB 이하·UTF-8 / 줄은 정확히 3칸 / 태그 1~12자 [0-9A-Za-z가-힣-], 슬러그 1~24자 [0-9a-z가-힣-],
@@ -781,7 +896,37 @@ PY
 # 다시 쓰기 전에 기존 파일을 projects.txt.bak 으로 남긴다(형식이 틀린 기존 줄이 조용히 사라지지 않게). 유효한 새 줄이 없으면 기존 파일을 그대로 둔다.
 # 항상 0 을 반환한다(실패는 로그만). 일지·할 일 적용보다 먼저 불러야 같은 실행의 새 슬러그가 인정된다.
 # 병합 본체(apply_projects 와 maru project add 가 함께 쓴다 — 규칙은 한 곳). _PROJ_RES 에 결과 문장을 두고 0=병합함 / 1=거부·새 줄 없음 / 2=환경 실패.
+# 칸: 회사 소속 태그의 줄은 그 회사 data/projects.txt 에 병합한다(spaces.py route, 잠금은 그 회사 state/lock.d). _PROJ_DST 에 마지막으로 쓴 레지스트리 경로.
+# 개인 칸에 회사가 있는데 처음 보는 태그면 개인에 등록하되 소속 질문($STATE/space-ask.txt, 앱의 알림과 승인함)에 올린다.
 _projects_merge() {
+  local src=$1 dir rows who data f clock rc=1 r any=0
+  _PROJ_DST=$MARU_DATA/projects.txt
+  [ -f "$src" ] && [ ! -L "$src" ] && python3 -I "$_maru_lib/spaces.py" ask-note "$MARU_DATA" "$src" 0 "$STATE/space-ask.txt" 2>/dev/null
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/maru-route.XXXXXX" 2>/dev/null) || dir=""
+  rows=""
+  [ -n "$dir" ] && [ -f "$src" ] && [ ! -L "$src" ] && rows=$(python3 -I "$_maru_lib/spaces.py" route "$MARU_DATA" "$src" "$dir" 0 2>/dev/null)
+  if [ -z "$rows" ]; then [ -n "$dir" ] && rm -rf "$dir"; _projects_merge_one "$src"; return $?; fi
+  while IFS=$'\t' read -r who data f; do
+    [ -n "$who" ] && [ -f "$f" ] || continue
+    if [ "$who" = me ]; then _projects_merge_one "$f"; r=$?; _PROJ_DST=$MARU_DATA/projects.txt
+    else
+      case "$data" in /*) ;; *) continue ;; esac
+      mkdir -p "$data/state" 2>/dev/null || continue
+      clock=$data/state/lock.d
+      if ! acquire_lock "$clock" 12; then   # 못 잡으면 잃지 않게 개인에 등록(새벽 정리의 옮기기가 회사로 보낸다)
+        _projects_merge_one "$f"; r=$?; _PROJ_DST=$MARU_DATA/projects.txt
+        any=1; { [ $r -eq 0 ] && rc=0; } || { [ $rc -ne 0 ] && rc=$r; }; continue
+      fi
+      MARU_DATA=$data STATE=$data/state _projects_merge_one "$f"; r=$?
+      rm -rf "$clock"; _PROJ_DST=$data/projects.txt
+    fi
+    any=1; { [ $r -eq 0 ] && rc=0; } || { [ $rc -ne 0 ] && rc=$r; }
+  done <<< "$rows"
+  rm -rf "$dir"
+  [ $any -eq 1 ] || return 1
+  return $rc
+}
+_projects_merge_one() {
   local src=$1 dst=$MARU_DATA/projects.txt tmp res addf
   _PROJ_RES=""
   mkdir -p "$MARU_DATA" 2>/dev/null || { _PROJ_RES="data 폴더 없음 — 건너뜀"; return 2; }
@@ -998,7 +1143,7 @@ project_add() {
   fi
   merge_pending_projects
   _projects_merge "$stage"; rc=$?
-  last=$(tail -n 1 "$MARU_DATA/projects.txt" 2>/dev/null)
+  last=$(grep -m1 "^${tag}|${slug}|" "${_PROJ_DST:-$MARU_DATA/projects.txt}" 2>/dev/null || tail -n 1 "$MARU_DATA/projects.txt" 2>/dev/null)
   rm -rf "$lock"; rm -f "$stage"
   if [ $rc -eq 0 ]; then
     printf '%s\n' "$(T "프로젝트 등록: " "Project registered: ")${tag}/${slug} — ${last#*|*|}"
@@ -1083,7 +1228,15 @@ open_projects_text() {
 import sys
 sys.path.insert(0, sys.argv[4])
 from textclean import open_project_lines
-print("\n".join(open_project_lines(sys.argv[1], sys.argv[2], sys.argv[3], 50)))
+import os
+rows = open_project_lines(sys.argv[1], sys.argv[2], sys.argv[3], 50)
+try:   # 개인 칸: 회사 소속 프로젝트(원본은 그 회사 data)도 같은 목록에 넣는다. 회사 칸은 reads() 가 비어 자기 것만
+    import spaces
+    for r in spaces.reads():
+        rows += [l for l in open_project_lines(os.path.join(r["data"], "projects.txt"), os.path.join(r["data"], "project-state.json"), os.path.join(r["mem"], "journal"), 50) if l not in rows]
+except Exception:
+    pass
+print("\n".join(rows[:80]))
 PY
   )
   [ -n "$out" ] && printf '%s\n' "$out" || printf '(없음)\n'
@@ -1170,9 +1323,15 @@ PY
 # @MX:WARN 무해화 규칙을 줄이지 않는다
 # @MX:REASON 모델이 쓴 글이 다음 세션의 컨텍스트로 들어가는 경로라, 줄이면 지시문 주입 통로가 된다
 apply_journal() {
-  local src=$1 sid8=$2 label=${3:-} res rc
+  local src=$1 sid8=$2 label=${3:-} res rc d held=""
   [ -e "$src" ] || [ -L "$src" ] || return 1     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
-  res=$(python3 -I - "$src" "$MEM" "$(date +%F)" "$(date +%H:%M)" "$sid8" "$label" "$_maru_lib" "$MARU_DATA/projects.txt" <<'PY' 2>&1
+  # 회사 일지에 쓰기 전에 그 회사 잠금을 잡는다(회사 회고·정리와 같은 날짜 파일을 동시에 고치지 않게). 못 잡은 회사의 몫은 개인 일지에 두고 새벽 정리의 옮기기가 보낸다
+  while IFS= read -r d; do
+    case "$d" in /*) ;; *) continue ;; esac
+    [ "$d/state/lock.d" = "$STATE/lock.d" ] && continue
+    mkdir -p "$d/state" 2>/dev/null && acquire_lock "$d/state/lock.d" 6 && held="$held$d"$'\n'
+  done < <(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)
+  res=$(MARU_JOURNAL_LOCKED="$held" python3 -I - "$src" "$MEM" "$(date +%F)" "$(date +%H:%M)" "$sid8" "$label" "$_maru_lib" "$MARU_DATA/projects.txt" <<'PY' 2>&1
 import os, re, stat, sys, tempfile
 src, mem, day, hhmm, sid8, label, libdir, regpath = sys.argv[1:9]
 sys.path.insert(0, libdir)
@@ -1253,24 +1412,30 @@ def put_block(mem_dir, rows):
     except OSError as e:
         return "쓰기 실패(%s)" % type(e).__name__
     return None
-why = put_block(mem, out)
-if why: print("거부: " + why); sys.exit(1)
-# 회사 소속 줄: 태그(또는 태그/슬러그)가 한 회사의 projects.txt 에만 있고 개인에는 없으면 그 회사 일지에도 쓴다. 판정 못 하면 개인에만. 실패해도 개인 일지는 이미 쓰였다.
+# 회사 소속 줄(spaces.owner: 태그가 한 회사의 projects.txt 에만 있고 개인에는 없음)은 그 회사 일지가 원본이라 그쪽에만 쓴다. 판정 못 하면 개인에만.
+# 회사 일지에 못 쓰면(폴더 문제) 잃지 않게 개인 일지에 남긴다.
 co_n = 0
-if co_reads:
-    own_data = os.path.dirname(regpath)
-    by_slug = {}
-    for row in out:   # 판정은 spaces.companies_for 한 곳(개인에도 있거나 둘 이상 회사면 [] -> 개인에만)
-        if not row[2]: continue
-        try: hit = spaces.companies_for(own_data, row[2])
-        except Exception: hit = []
-        for h in hit: by_slug.setdefault(h["slug"], []).append(row)
-    for r in co_reads:
-        rows = by_slug.get(r["slug"], [])
-        if rows and put_block(r["mem"], rows) is None: co_n += len(rows)
-print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(out), day, dropped, over, ", 회사 일지 %d줄" % co_n if co_n else ""))
+by_slug, mine = {}, []
+own_data = os.path.dirname(regpath)
+locked = set(l for l in os.environ.get("MARU_JOURNAL_LOCKED", "").split("\n") if l)
+for row in out:
+    hit = None
+    if co_reads and row[2]:
+        try: hit = spaces.owner(own_data, row[2])
+        except Exception: hit = None
+        if hit and hit["data"] not in locked: hit = None   # 잠금을 못 잡은 회사: 개인에 둔다
+    if hit: by_slug.setdefault(hit["slug"], (hit, []))[1].append(row)
+    else: mine.append(row)
+for slug, (r, rows) in by_slug.items():
+    if put_block(r["mem"], rows) is None: co_n += len(rows)
+    else: mine.extend(rows)
+if mine:
+    why = put_block(mem, mine)
+    if why: print("거부: " + why); sys.exit(1)
+print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(mine), day, dropped, over, ", 회사 일지 %d줄" % co_n if co_n else ""))
 PY
   ); rc=$?
+  while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d/state/lock.d"; done <<< "$held"
   type log >/dev/null 2>&1 && log "일지: ${res:-반영 실패}"
   return $((rc != 0))
 }

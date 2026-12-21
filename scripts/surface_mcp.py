@@ -114,8 +114,10 @@ INSTRUCTIONS = (
     "each named in a few words of the user's language for what it achieves (for example: write the script, run A on 149 items, compare and report). "
     "Never name a tool, a command or a file path as an item, and do not add an item per tool call. "
     "Put the unit you start in state run and the rest in wait; patch each item to ok or fail as it ends, and if the plan changes, surface_put the whole steps part again with the same surface id (patch cannot add an item). "
-    "Use a new surface id for each job (for example bg-1), not main.\n"
-    "- For a unit you run in the background, set that item's task to the id the tool result gave (the agent id or the background shell id). "
+    "One request has one checklist: start it with a new surface id (for example bg-1, not main) and keep that id for the rest of the request. "
+    "Never put the same checklist again under a second surface id; the user sees it twice.\n"
+    "- For a unit you run in the background, set that item's task to the id the tool result gave (the agent id or the background shell id) "
+    "with surface_patch on that item (set task), in the same surface. "
     "For a child session, run `maru ws list` after `maru open` and set task to ws-<id>, using the id from that list. Never invent a task name. "
     "Keep the item in wait, and do not say it is in progress, until `maru ws list` shows the state 'open' for that session ('starting' means keep waiting). "
     "If the state is 'start stuck', tell the user. The app turns the item to fail if the child session is stuck on its start screen. Patch the item yourself when the child's report comes.\n"
@@ -632,7 +634,7 @@ def resolve_patch_ids(s, patches):
     return out, warn
 
 
-# ---- 입력 부품(live-surface.md R31~R36): surface_ask. 앱이 카드를 그리고, 사용자가 보낸 값만 서명해 돌려준다 ----
+# ---- 입력 부품(live-surface.md R32~R37): surface_ask. 앱이 카드를 그리고, 사용자가 보낸 값만 서명해 돌려준다 ----
 # 파일(상태 폴더): <세션>.saskon(앱이 10초마다 갱신), <세션>.sask.json(이 서버가 씀), <세션>.sask.ans.json(앱이 씀)
 SASK_PARTS_MAX, SASK_OPTS = 4, (2, 6)
 SASK_LABEL_MAX, SASK_OPT_MAX, SASK_HINT_MAX, SASK_TITLE_MAX, SASK_FIELD_MAX, SASK_FIELD_DEF = 80, 40, 80, 60, 300, 200
@@ -871,7 +873,7 @@ def sask_record(s, rid, title, parts, action, values):
     append_op({"v": 1, "op": "put", "s": s, "at": now_ms(), "parts": [tb]})
 
 
-# @MX:ANCHOR [surf-mcp-ask] 질문 카드를 내고 서명한 답을 기다린다(live-surface R31~R36)
+# @MX:ANCHOR [surf-mcp-ask] 질문 카드를 내고 서명한 답을 기다린다(live-surface R32~R37)
 # @MX:SPEC docs/specs/live-surface.md
 def call_ask(a, rpc_id=None):
     err, parts = check_ask(a)

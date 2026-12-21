@@ -4,7 +4,9 @@
 # 두 방식으로 쓴다.
 #   1) source 해서 maru_claude_block / maru_skill_copy 를 쓴다(install.sh: 개인 ~/.claude).
 #   2) 직접 실행: claude-assets.sh <claude폴더> <data폴더> <기억폴더>  (앱이 회사 칸마다 부른다: syncCompanySettings)
-# 내용의 원본은 이 저장소의 .claude/skills/<이름>/ 과 아래 블록 문구뿐이다. 개인 ~/.claude 의 내용은 읽지 않는다.
+# 블록·recall·korean-plain-writing 의 원본은 이 저장소의 .claude/skills/<이름>/ 과 아래 블록 문구다.
+# 직접 실행(회사 칸)은 거기에 더해 개인 칸의 답·일하는 방식 설정을 한 방향 사본으로 맞춘다(scripts/space_mirror.py, 원본은 늘 개인,
+# 개인 사정이 새지 않게 스킬·에이전트·명령은 space-share.json 의 skip 으로 뺄 수 있고 기억은 scope: global + type: feedback 만). install.sh(source) 는 읽지 않는다.
 # 필요한 것: T(lib.sh), MARU_HOME, MARU_LANG(ko|en), MARU_SKILL_AUTOINSTALL
 
 _ca_short() { printf '%s' "${1/#$HOME/~}"; }
@@ -111,5 +113,9 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       skip "$CD/skills/$s"
     fi
   done
+  # 개인 -> 회사 한 방향 사본(CLAUDE.md 개인 글·스킬·에이전트·명령·답 규칙 기억). 개인 쪽은 읽기만 한다. 설정(권한·샌드박스·훅)은 복사하지 않는다
+  PCD=${MARU_PERSONAL_CLAUDE:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}}
+  PDD=${MARU_PERSONAL_DATA:-${MARU_DATA:-$MARU_HOME/data}}
+  python3 -I "$MARU_HOME/scripts/space_mirror.py" "$PCD" "$PDD" "$CD" "$MD" || rc=1
   exit $rc
 fi

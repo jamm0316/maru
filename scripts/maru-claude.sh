@@ -241,7 +241,7 @@ fi
 mcpa=()
 if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE_MCP:-}" != 1 ] && [ -f "$SCRIPTS/surface_mcp.py" ] && [ ! -L "$SCRIPTS/surface_mcp.py" ]; then
   mpy=$(find_py)
-  # 입력 부품(surface_ask, live-surface R34): 질문 훅이 켜진 실행에서만 답 서명 검증용 공개 모듈러스를 서버에 넘긴다. 없으면 서버는 질문 카드를 내지 않는다
+  # 입력 부품(surface_ask, live-surface R35): 질문 훅이 켜진 실행에서만 답 서명 검증용 공개 모듈러스를 서버에 넘긴다. 없으면 서버는 질문 카드를 내지 않는다
   sask_pub=""; { [ "${MARU_ASK:-}" = 1 ] || [ -n "$ask_root" ]; } && [ "${MARU_NO_ASK:-}" != 1 ] && sask_pub="${MARU_ASK_PUB:-}"
   if [ -n "$mpy" ] && "$mpy" -I -c pass >/dev/null 2>&1 </dev/null; then
     mj=$("$mpy" -I -c '

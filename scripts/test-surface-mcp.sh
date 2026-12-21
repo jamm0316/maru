@@ -212,12 +212,12 @@ if wrapcheck none 2>/dev/null; then ok "MARU_NO_SURFACE_MCP=1: 붙이지 않음"
 wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_NO_SURFACE=1
 if wrapcheck settings wiretest-1234 2>/dev/null; then ok "MARU_NO_SURFACE=1 은 지시문만 끈다(MCP 는 계속 붙는다)"; else bad "MARU_NO_SURFACE=1 배선"; fi
 
-# R34 입력 부품의 공개 모듈러스: 질문 훅이 켜진 실행에서만 서버 env 에 넘긴다
+# R35 입력 부품의 공개 모듈러스: 질문 훅이 켜진 실행에서만 서버 env 에 넘긴다
 PUBX=8$(printf 'a%.0s' $(seq 511))
 wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_ASK_PUB="$PUBX"
-if wrapcheck pub wiretest-1234 2>/dev/null; then ok "R34 질문 훅이 켜진 실행: 서버 env 에 MARU_ASK_PUB"; else bad "R34 MARU_ASK_PUB 배선"; fi
+if wrapcheck pub wiretest-1234 2>/dev/null; then ok "R35 질문 훅이 켜진 실행: 서버 env 에 MARU_ASK_PUB"; else bad "R35 MARU_ASK_PUB 배선"; fi
 wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_ASK_PUB="$PUBX" MARU_NO_ASK=1
-if wrapcheck nopub wiretest-1234 2>/dev/null; then ok "R34 MARU_NO_ASK=1: 서버 env 에 공개 모듈러스 없음"; else bad "R34 MARU_NO_ASK=1 배선"; fi
+if wrapcheck nopub wiretest-1234 2>/dev/null; then ok "R35 MARU_NO_ASK=1: 서버 env 에 공개 모듈러스 없음"; else bad "R35 MARU_NO_ASK=1 배선"; fi
 wrap "$T/work"
 if wrapcheck none 2>/dev/null; then ok "앱 세션 아님: 붙이지 않음"; else bad "배선(앱 아님)"; fi
 wrap "$R" MARU_APP_SESSION=roottest-1234
@@ -262,7 +262,7 @@ chk "계획 먼저: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_S
 printf '{"v":1,"at":%s,"role":"assistant","text":"a"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"; rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate
 chk "계획 먼저: 답이 이미 적힌 턴(사용자 말 없는 알림 턴)은 막지 않음" "$(npre Bash q6)" ""
 
-# R31~R36 입력 부품(surface_ask): 서버를 띄워 두고 요청 파일을 확인한 뒤 서명한 답을 써 넣는다. openssl 이 없으면 건너뛴다
+# R32~R37 입력 부품(surface_ask): 서버를 띄워 두고 요청 파일을 확인한 뒤 서명한 답을 써 넣는다. openssl 이 없으면 건너뛴다
 if command -v openssl >/dev/null 2>&1; then
   openssl genrsa -out "$T/k.pem" 2048 >/dev/null 2>&1
   SD=$T/sask; mkdir -p "$SD"; chmod 700 "$SD"
@@ -349,19 +349,19 @@ e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}); print("stale"
 for r in res: print(*r)
 PYEOF
 )
-  chk "R33 saskon 이 없으면 바로 실패" "$(printf '%s\n' "$out" | grep '^noon')" "noon True True"
-  chk "R34 서명한 답은 도구 결과로" "$(printf '%s\n' "$out" | grep '^answer')" "answer False {'action': 'answer', 'values': {'env': 'production', 'note': '로그인 고침'}}"
-  chk "R35 끝나면 요청·답 파일을 지운다(saskon 은 앱 것)" "$(printf '%s\n' "$out" | grep '^clean')" "clean ['sask1234-test.saskon']"
-  chk "R36 답은 서피스에 표로 남는다" "$(printf '%s\n' "$out" | grep '^record')" "record put main table 배포 [['어디에?', 'production'], ['메모', '로그인 고침']]"
-  chk "R34 위조 서명·선택지 밖 값은 버리고, 서명한 건너뛰기만 받는다" "$(printf '%s\n' "$out" | grep '^forged')" "forged False skip"
-  chk "R36 건너뜀 기록" "$(printf '%s\n' "$out" | grep '^skiprec')" "skiprec 건너뜀"
-  chk "R32 형식이 틀린 질문은 거부(5가지)" "$(printf '%s\n' "$out" | grep -c '^reject True')" 5
-  chk "R33 열린 질문이 있으면 거부" "$(printf '%s\n' "$out" | grep '^busy')" "busy True True"
-  chk "R33 끝난 서버가 남긴 요청 파일은 치우고 묻는다" "$(printf '%s\n' "$out" | grep '^leftover')" "leftover False skip"
-  chk "R32 BOM 뿐인 라벨은 서버도 거부(앱 trim 과 같다)" "$(printf '%s\n' "$out" | grep '^bom')" "bom True"
-  chk "R35 기다리는 동안 ping·patch 에 답하고 두 번째 질문은 거부, 취소 알림이면 답 없이 끝내고 기록" "$(printf '%s\n' "$out" | grep '^during')" "during [8, 9, 10] True True 취소됨"
-  chk "R33 saskon 이 30초 넘게 낡으면 실패" "$(printf '%s\n' "$out" | grep '^stale')" "stale True True"
-  chk "R33 요청 파일: 모드 600, pid 는 서버, 기본 540초" "$(printf '%s\n' "$out" | grep '^req' | head -1)" "req 0o600 True 540"
+  chk "R34 saskon 이 없으면 바로 실패" "$(printf '%s\n' "$out" | grep '^noon')" "noon True True"
+  chk "R35 서명한 답은 도구 결과로" "$(printf '%s\n' "$out" | grep '^answer')" "answer False {'action': 'answer', 'values': {'env': 'production', 'note': '로그인 고침'}}"
+  chk "R36 끝나면 요청·답 파일을 지운다(saskon 은 앱 것)" "$(printf '%s\n' "$out" | grep '^clean')" "clean ['sask1234-test.saskon']"
+  chk "R37 답은 서피스에 표로 남는다" "$(printf '%s\n' "$out" | grep '^record')" "record put main table 배포 [['어디에?', 'production'], ['메모', '로그인 고침']]"
+  chk "R35 위조 서명·선택지 밖 값은 버리고, 서명한 건너뛰기만 받는다" "$(printf '%s\n' "$out" | grep '^forged')" "forged False skip"
+  chk "R37 건너뜀 기록" "$(printf '%s\n' "$out" | grep '^skiprec')" "skiprec 건너뜀"
+  chk "R33 형식이 틀린 질문은 거부(5가지)" "$(printf '%s\n' "$out" | grep -c '^reject True')" 5
+  chk "R34 열린 질문이 있으면 거부" "$(printf '%s\n' "$out" | grep '^busy')" "busy True True"
+  chk "R34 끝난 서버가 남긴 요청 파일은 치우고 묻는다" "$(printf '%s\n' "$out" | grep '^leftover')" "leftover False skip"
+  chk "R33 BOM 뿐인 라벨은 서버도 거부(앱 trim 과 같다)" "$(printf '%s\n' "$out" | grep '^bom')" "bom True"
+  chk "R36 기다리는 동안 ping·patch 에 답하고 두 번째 질문은 거부, 취소 알림이면 답 없이 끝내고 기록" "$(printf '%s\n' "$out" | grep '^during')" "during [8, 9, 10] True True 취소됨"
+  chk "R34 saskon 이 30초 넘게 낡으면 실패" "$(printf '%s\n' "$out" | grep '^stale')" "stale True True"
+  chk "R34 요청 파일: 모드 600, pid 는 서버, 기본 540초" "$(printf '%s\n' "$out" | grep '^req' | head -1)" "req 0o600 True 540"
 else ok "입력 부품 시험 건너뜀(openssl 없음)"; fi
 
 echo "$N 개 중 $([ $FAIL = 0 ] && echo 모두 통과 || echo 실패 있음)"

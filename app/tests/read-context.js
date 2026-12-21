@@ -1725,7 +1725,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.ws .sb.waiting', '.ws .sb.waiting::after', '.space-btn .sb.waiting', '.space-btn .sb.unread', '.space-btn .sb.waiting::after', '.read-more.wait::after', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
     '.read-status.wait', '.read-input-note.wait', '.read-menu.perm', '.sched-row.unread .sched-mark',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
-    '.read-sask', '.read-sask-dot', // 입력 부품 카드: 세션이 답을 기다린다(live-surface R33)
+    '.read-sask', '.read-sask-dot', // 입력 부품 카드: 세션이 답을 기다린다(live-surface R34)
     '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
   ]);
   const allowAccent = new Set([

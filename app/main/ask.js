@@ -86,7 +86,7 @@ function askCleanFiles(w) { // pty 가 끝나거나 새로 뜰 때: 그 세션�
   try { const s = ST.talkSid(w); if (L.isSessionId(s)) sids.add(s); } catch { /* 세션 값을 모른다 */ }
   for (const s of sids) { askUnlinkFile(askFileOf(s, '.ask.json')); askUnlinkFile(askFileOf(s, '.ask.ans.json')); }
   w.askSid = null; w.askVerify = null; w.askLeft = null;
-  saskCleanFiles(w); // 입력 부품의 요청·답·saskon 도 함께(live-surface R35)
+  saskCleanFiles(w); // 입력 부품의 요청·답·saskon 도 함께(live-surface R36)
 }
 // @MX:ANCHOR [ask-askon] askon 을 만들고 10초마다 갱신한다
 // @MX:SPEC docs/specs/ask-hook.md
@@ -213,7 +213,7 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
   return before !== sigOf();
 }
 
-// ---- 입력 부품(live-surface.md R31~R36): 마루 MCP 서버의 surface_ask 요청을 읽어 카드로 그리고, 서명한 답을 쓴다 ----
+// ---- 입력 부품(live-surface.md R32~R37): 마루 MCP 서버의 surface_ask 요청을 읽어 카드로 그리고, 서명한 답을 쓴다 ----
 // 파일은 작업 공간의 앱 세션 id(MARU_APP_SESSION = w.sessionId)로 이름 붙는다: <id>.saskon(앱), <id>.sask.json(서버), <id>.sask.ans.json(앱)
 const SASK_DONE_MAX = 8;
 const saskFileOf = (w, ext) => (ROOT && w && L.isSessionId(w.sessionId) ? path.join(STATE_DIR(w.space), w.sessionId + ext) : null);

@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 입력 부품(surface_ask) 시험: 요청 검증·답 만들기·서명 글·연결(live-surface R31~R36)
+// @MX:NOTE 입력 부품(surface_ask) 시험: 요청 검증·답 만들기·서명 글·연결(live-surface R32~R37)
 // @MX:SPEC docs/specs/live-surface.md
 const { assert, L, fs, path, t, APP_DIR } = require('./helpers');
 const SASK_REQ = { v: 1, id: '0123456789abcdef', pid: 4242, at: 1700000000, until: 1700000540, s: 'main', title: '배포', parts: [

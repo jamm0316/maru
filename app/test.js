@@ -8,6 +8,7 @@ require('./tests/lib-layout');
 require('./tests/projects-memory');
 require('./tests/session-settings');
 require('./tests/spaces');
+require('./tests/space-ask');
 require('./tests/read-surface');
 require('./tests/read-surface-bg');
 require('./tests/read-sask');
