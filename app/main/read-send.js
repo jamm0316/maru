@@ -616,11 +616,11 @@ function commandItemsReal(cwd, space) { // space: 그 작업 공간의 칸(w.spa
     }
   };
   const syncedOf = (p) => (plainDirOf(p) ? readDirLimited(p, 8).filter((d) => d.isDirectory() && !d.isSymbolicLink()).map((d) => path.join(p, d.name)) : []);
-  for (const sdir of syncedOf(path.join(hc, 'skills', 'synced'))) { // 동기화된 스킬 가운데 플러그인으로 묶인 것: `이름:이름`
+  for (const sdir of syncedOf(path.join(hc, 'skills', 'synced'))) { // 동기화된 스킬(claude.ai 계정의 스킬): `anthropic-skills:이름`
     const mf = ST.readRegular(path.join(sdir, 'manifest.json'), CMD_MANIFEST_BYTES, false); if (!mf) continue;
     for (const nm of L.slashSyncedNames(mf.text)) {
       if (items.length >= CMD_MAX) break;
-      const name = L.slashPluginName(nm, nm); if (!name || !plainDirOf(path.join(sdir, nm))) continue;
+      const name = L.slashPluginName(L.SLASH_SYNCED_PLUGIN, nm); if (!name || !plainDirOf(path.join(sdir, nm))) continue;
       const r = ST.readRegular(path.join(sdir, nm, 'SKILL.md'), CMD_FILE_BYTES, false); if (!r) continue;
       const e = L.slashEntryParse(r.text, nm, 'skill'); if (e) add({ name, desc: e.desc }, 'skill');
     }
@@ -672,6 +672,8 @@ ipcMain.handle('read:send', async (e, arg) => {
     const word = /^\/(\S+)/.exec(c.text); // 첫 낱말 전체가 이름과 같아야 한다(`/clear/x` 거부)
     const modelPick = L.readModelCmd(c.text) !== null; // 모델 바꾸기(R46): `/model <별칭>` 한 줄만 목록 밖에서 받는다. 인자 없는 `/model`(선택 창)은 그대로 막는다
     if (!word || word[1].toLowerCase() !== slash || (!modelPick && !L.slashAllowed(slash, cmdItemsOf(w)))) return { ok: false, reason: 'slash-term' };
+    const alias = modelPick ? null : L.slashSyncedAlias(slash, cmdItemsOf(w)); // 회사 칸: `/anthropic-skills:<이름>` 을 사본 스킬 `/<이름>` 으로 바꿔 보낸다
+    if (alias) c.text = '/' + alias + c.text.slice(1 + word[1].length);
     if (SMOKE || FAKE_READ_SEND) return { ok: true };
     if (w.id !== S.activeId || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'invalid' };
     const sc = readCtxOf(w, Date.now());

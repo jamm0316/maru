@@ -1713,7 +1713,7 @@
     if (cardTexts.length && outBase.length > Lib.READ_SEND_MAX) { readNoteKey = 'sendlong'; renderReadInput(); return; } // 카드와 입력창의 글을 합친 길이가 한도를 넘는다(카드가 없으면 main 이 같은 검사를 한다)
     if (reply && out.length > Lib.READ_SEND_MAX) { readNoteKey = 'replylong'; renderReadInput(); return; }
     const busyMode = readBusySend(); // 작업 중 보내기: 이미지 첨부와 슬래시 명령은 보내지 않는다(main 도 막는다)
-    if (busyMode && Lib.readBusyBlock(raw, tokens.length) !== '') { readNoteKey = Lib.readBusyBlock(raw, tokens.length); renderReadInput(); return; }
+    if (busyMode && Lib.readBusyBlock(raw, tokens.length) !== '' && !Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items)) { readNoteKey = Lib.readBusyBlock(raw, tokens.length); renderReadInput(); return; } // 경로·한글이 섞인 첫 낱말(명령이 아닌 보통 글)은 작업 중에도 대기열로
     if (tokens.length === 0 && cardTexts.length === 0 && Lib.readModelCmd(raw) === null) { // 한 줄 슬래시 글은 목록 규칙을 따른다(main 도 허용 목록으로 다시 거른다). `/model <별칭>` 은 목록 밖에서 받는다(R46)
       const act = readSlashAction(raw);
       if (act !== 'send' || (/^\s*\//.test(raw) && !Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items))) { // 경로로 시작하는 글은 목록 규칙 밖

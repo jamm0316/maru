@@ -5,6 +5,8 @@
 맞추는 것(모두 개인 -> 회사, 개인 쪽은 읽기만 한다):
   1. CLAUDE.md  개인 CLAUDE.md 의 마루 블록 밖 사용자 글 -> 회사 CLAUDE.md 맨 앞 `maru:personal` 블록. 글이 없으면 블록을 지운다.
   2. 스킬·에이전트·명령  개인 skills/<이름>/, agents/*.md, commands/*.md -> 회사 같은 자리. 표식이 있는 사본만 덮고 지운다.
+       개인 claude.ai 계정에서 동기화된 스킬(skills/synced/<묶음>/<이름>/, 기본 스킬 빼고)도 회사 skills/<이름>/ 으로 옮긴다.
+       회사 세션은 회사 계정의 동기화만 받으므로, 이것이 없으면 voice-profile-evan 같은 개인 계정 스킬을 회사 칸에서 못 쓴다.
        표식: 스킬 폴더 안 `.maru-mirror`, 에이전트·명령은 <회사claude>/.maru-mirror.json 의 이름 목록. 표식 없는 회사 쪽 기존 항목은 건드리지 않는다.
        제외: 개인 data 의 space-share.json {"skip":[이름…]} 에 든 이름, 그리고 synced·recall·korean-plain-writing.
   3. 기억  개인 기억 중 scope: global + type: feedback + status 가 deprecated 아닌 것 -> 회사 기억 폴더 `me--<이름>.md`(머리말 metadata 에 `mirror: me`).
@@ -132,37 +134,74 @@ def tree_sig(src):
     return h.hexdigest(), files
 
 
+SYNCED_BUILTIN = {"anthropic", "anthropic-example"}  # 모든 계정에 같이 오는 기본 스킬(docx·pdf 등)의 출처
+
+
+def synced_skills(claude, builtin_too):
+    """claude.ai 계정에서 동기화된 스킬: {이름: 폴더}. skills/synced/<묶음>/manifest.json 에 적힌 것만, 폴더에 SKILL.md 가 있는 것만.
+    builtin_too 가 거짓이면 기본 스킬(출처 anthropic·anthropic-example)은 뺀다."""
+    out = {}
+    root = os.path.join(claude, "skills", "synced")
+    if not os.path.isdir(root) or os.path.islink(root): return out
+    try: names = sorted(os.listdir(root))[:8]
+    except OSError: return out
+    for b in names:
+        bd = os.path.join(root, b)
+        if b.startswith(".") or os.path.islink(bd) or not os.path.isdir(bd): continue
+        raw = read_text(os.path.join(bd, "manifest.json"), TEXT_MAX)
+        try: d = json.loads(raw) if raw is not None else None
+        except ValueError: d = None
+        items = d.get("skills") if isinstance(d, dict) else None
+        if not isinstance(items, list): continue
+        for x in items[:LIST_MAX]:
+            if not isinstance(x, dict): continue
+            n = x.get("name")
+            if not valid_name(n) or n in out: continue
+            if not builtin_too and x.get("source") in SYNCED_BUILTIN: continue
+            src = os.path.join(bd, n)
+            if os.path.islink(src) or not os.path.isdir(src) or not os.path.isfile(os.path.join(src, "SKILL.md")): continue
+            out[n] = src
+    return out
+
+
 def sync_skills(pclaude, cclaude, skip):
     psk, csk = os.path.join(pclaude, "skills"), os.path.join(cclaude, "skills")
     wanted = set()
+    srcs = {}  # 이름 -> 개인 쪽 폴더. 개인 skills/<이름>/ 이 먼저, 그다음 개인 계정의 동기화 스킬(회사 계정에 같은 이름이 동기화돼 있으면 뺀다)
     if os.path.isdir(psk) and not os.path.islink(psk):
         for n in sorted(os.listdir(psk)):
             src = os.path.join(psk, n)
             if not valid_name(n) or n in RESERVED or n in skip or os.path.islink(src) or not os.path.isdir(src): continue
-            wanted.add(n)
-            dst = os.path.join(csk, n)
-            if not nolink(cclaude, dst): warn("링크라 건너뜀: " + dst); continue
-            marker = os.path.join(dst, MARK)
-            if os.path.lexists(dst) and not (os.path.isdir(dst) and os.path.isfile(marker) and not os.path.islink(marker)): continue  # 표식 없는 기존 항목은 덮지 않는다
-            got = tree_sig(src)
-            if got is None: warn("스킬 크기 상한을 넘어 건너뜀: " + n); continue
-            sig, files = got
-            if os.path.isfile(marker) and (read_text(marker, 200) or "").strip() == sig: continue
-            tmp = os.path.join(csk, "." + n + ".maru-mirror-tmp")
-            try:
-                if not nolink(cclaude, tmp): warn("링크라 건너뜀: " + tmp); continue
-                if os.path.lexists(tmp): shutil.rmtree(tmp) if os.path.isdir(tmp) and not os.path.islink(tmp) else os.unlink(tmp)
-                os.makedirs(tmp)
-                for rel, p in files:
-                    d = os.path.join(tmp, rel)
-                    os.makedirs(os.path.dirname(d), exist_ok=True)
-                    shutil.copyfile(p, d)
-                    shutil.copymode(p, d)
-                with open(os.path.join(tmp, MARK), "w", encoding="utf-8") as f: f.write(sig + "\n")
-                if os.path.isdir(dst): shutil.rmtree(dst)
-                os.rename(tmp, dst)
-            except OSError as e:
-                warn("스킬 복사 실패 %s: %s" % (n, e))
+            srcs[n] = src
+    company_synced = synced_skills(cclaude, True)
+    for n, src in synced_skills(pclaude, False).items():
+        if n in srcs or n in RESERVED or n in skip or n in company_synced: continue
+        srcs[n] = src
+    for n, src in sorted(srcs.items()):
+        wanted.add(n)
+        dst = os.path.join(csk, n)
+        if not nolink(cclaude, dst): warn("링크라 건너뜀: " + dst); continue
+        marker = os.path.join(dst, MARK)
+        if os.path.lexists(dst) and not (os.path.isdir(dst) and os.path.isfile(marker) and not os.path.islink(marker)): continue  # 표식 없는 기존 항목은 덮지 않는다
+        got = tree_sig(src)
+        if got is None: warn("스킬 크기 상한을 넘어 건너뜀: " + n); continue
+        sig, files = got
+        if os.path.isfile(marker) and (read_text(marker, 200) or "").strip() == sig: continue
+        tmp = os.path.join(csk, "." + n + ".maru-mirror-tmp")
+        try:
+            if not nolink(cclaude, tmp): warn("링크라 건너뜀: " + tmp); continue
+            if os.path.lexists(tmp): shutil.rmtree(tmp) if os.path.isdir(tmp) and not os.path.islink(tmp) else os.unlink(tmp)
+            os.makedirs(tmp)
+            for rel, p in files:
+                d = os.path.join(tmp, rel)
+                os.makedirs(os.path.dirname(d), exist_ok=True)
+                shutil.copyfile(p, d)
+                shutil.copymode(p, d)
+            with open(os.path.join(tmp, MARK), "w", encoding="utf-8") as f: f.write(sig + "\n")
+            if os.path.isdir(dst): shutil.rmtree(dst)
+            os.rename(tmp, dst)
+        except OSError as e:
+            warn("스킬 복사 실패 %s: %s" % (n, e))
     # 원본에서 없어졌거나 제외된 사본(표식 있는 것만)을 지운다
     if os.path.isdir(csk) and nolink(cclaude, csk):
         for n in sorted(os.listdir(csk)):

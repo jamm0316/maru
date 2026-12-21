@@ -983,7 +983,23 @@ t('플러그인 스킬 이름: 플러그인:스킬 꼴, 동기화 목록은 plug
   assert.strictEqual(L.slashPluginName('a'.repeat(40), 'b'.repeat(40)), null);
   assert.strictEqual(L.slashPluginName(null, 'x'), null);
   assert.ok(L.slashAllowed('tools:deploy', [{ name: 'tools:deploy', kind: 'skill' }]));
-  assert.deepStrictEqual(L.slashSyncedNames(JSON.stringify({ skills: [{ name: 'sample-voice', source: 'plugin' }, { name: 'pdf', source: 'anthropic' }, { name: 'bad name', source: 'plugin' }, { name: 'sample-voice', source: 'plugin' }, null] })), ['sample-voice']);
+  assert.deepStrictEqual(L.slashSyncedNames(JSON.stringify({ skills: [{ name: 'sample-voice', source: 'plugin' }, { name: 'pdf', source: 'anthropic' }, { name: 'bad name', source: 'plugin' }, { name: 'sample-voice', source: 'user' }, null] })), ['sample-voice', 'pdf']); // 출처와 관계없이 모두(`anthropic-skills:이름`)
+  assert.strictEqual(L.slashPluginName(L.SLASH_SYNCED_PLUGIN, 'sample-voice'), 'anthropic-skills:sample-voice');
+  { // 회사 칸: 개인 계정 동기화 스킬은 `<이름>` 사본으로 들어온다. `/anthropic-skills:<이름>` 은 그 사본으로 읽는다
+    const its = [{ name: 'clear', kind: 'builtin' }, { name: 'sample-voice', kind: 'skill' }, { name: 'daily', kind: 'command' }, { name: 'anthropic-skills:pdf', kind: 'skill' }];
+    assert.strictEqual(L.slashSyncedAlias('anthropic-skills:sample-voice', its), 'sample-voice');
+    assert.strictEqual(L.slashSyncedAlias('anthropic-skills:pdf', its), null, '목록에 그대로 있으면 바꾸지 않는다');
+    assert.strictEqual(L.slashSyncedAlias('anthropic-skills:daily', its), null, '스킬만');
+    assert.strictEqual(L.slashSyncedAlias('anthropic-skills:clear', its), null); assert.strictEqual(L.slashSyncedAlias('other:sample-voice', its), null); assert.strictEqual(L.slashSyncedAlias('anthropic-skills:nope', its), null);
+    assert.ok(L.slashAllowed('anthropic-skills:sample-voice', its)); assert.ok(!L.slashAllowed('anthropic-skills:nope', its));
+    assert.strictEqual(L.slashEnterAction('/anthropic-skills:sample-voice 이 글을 다듬어 줘', its, false), 'send');
+    // 첫 낱말에 한글이 붙은 글은 명령이 아니라 보통 글이다(Claude Code 도 그렇게 읽는다)
+    assert.strictEqual(L.slashPathLike('/sample-voice을 써서 다시 써 줘', its), true);
+    assert.strictEqual(L.slashEnterAction('/voice-evan-profile을 써서 다시 써 줘', its, false), 'send');
+    assert.strictEqual(L.slashPathLike('/sample-voice 을 써서', its), false, '띄어 쓰면 명령');
+    assert.strictEqual(L.slashPathLike('/sample-voice을', its), false, '뒤에 글이 없으면 판정하지 않는다');
+    for (const t of ['/login한 x', '/clear테스트 foo', '/clear\u200d 지워', '/compact요 x', '/model을 x']) assert.strictEqual(L.slashPathLike(t, its), false, t); // 내장 명령 앞머리·보이지 않는 글자만은 보통 글로 풀지 않는다
+  }
   assert.deepStrictEqual(L.slashSyncedNames('{'), []); assert.deepStrictEqual(L.slashSyncedNames('{"skills":1}'), []);
   const rec = JSON.stringify({ plugins: { 'tools@market': [{ installPath: '/h/plugins/cache/market/tools/1.0' }], 'out@m': [{ installPath: '/etc/x' }], 'up@m': [{ installPath: '/h/plugins/../x' }], 'bad name@m': [{ installPath: '/h/plugins/cache/y' }], 'none@m': [{}] } });
   assert.deepStrictEqual(L.slashInstalledPlugins(rec, '/h/plugins'), [{ plugin: 'tools', dir: '/h/plugins/cache/market/tools/1.0' }]);
