@@ -109,3 +109,67 @@ t('notices: 연결 — IPC·script 태그·승인함 배지·답 알림 자리·
   assert.ok(!/innerHTML/.test(srcText('renderer/renderer-notices.js')), '알림 글은 textContent 로만');
   assert.ok(/if \(!SYS\.fromMain\(e\)\) return \{ ok: false, reason: 'invalid' \};\n  st = \{ cleared: nowAt\(\)/.test(main), 'notice:clear 는 main 창에서만');
 });
+
+t('notices: 종류(R13) — noticeClass·noticeLevel·기본값, 끌 수 없는 넷은 목록만까지', () => {
+  assert.strictEqual(L.noticeClass({ code: 'appr' }), 'appr');
+  assert.strictEqual(L.noticeClass({ code: 'notice.turn', cls: 'mine' }), 'mine');
+  assert.strictEqual(L.noticeClass({ code: 'notice.turn', wait: true }), 'wait', '종류가 없는 옛 답 알림: 답 기다림');
+  assert.strictEqual(L.noticeClass({ code: 'notice.turn' }), 'prog', '종류가 없는 옛 답 알림: 나머지는 진행 소식');
+  assert.strictEqual(L.noticeClass({ code: 'notice.turn', cls: 'nope', wait: false }), 'prog');
+  assert.strictEqual(L.noticeClass({ code: 'notice.mem' }), 'mem'); assert.strictEqual(L.noticeClass({ code: 'decision.auto' }), 'mem');
+  assert.strictEqual(L.noticeClass({ code: 'notice.sched', ok: true }), 'bg'); assert.strictEqual(L.noticeClass({ code: 'notice.sched', ok: false }), 'fail');
+  for (const c of ['reflect.fail', 'dream.rollback', 'reflect.failAuth', 'dream.snapshotFail']) assert.strictEqual(L.noticeClass({ code: c }), 'fail', c);
+  for (const c of ['reflect.commit', 'dream.noChange', 'reflect.quests']) assert.strictEqual(L.noticeClass({ code: c }), 'bg', c);
+  assert.deepStrictEqual(L.noticePrefs(null), L.NOTICE_PREFS_DEFAULT);
+  assert.deepStrictEqual(L.NOTICE_CLASSES.filter((c) => L.NOTICE_PREFS_DEFAULT[c] === 'on'), ['wait', 'appr', 'fail', 'mine']);
+  const p = L.noticePrefs({ wait: 'off', prog: 'off', mem: 'on', bg: 'weird', mine: 'list', x: 'on' });
+  assert.strictEqual(p.wait, 'list', '답 기다림은 끌 수 없다'); assert.strictEqual(p.prog, 'off'); assert.strictEqual(p.mem, 'on'); assert.strictEqual(p.bg, 'list'); assert.strictEqual(p.mine, 'list'); assert.ok(!('x' in p));
+  assert.strictEqual(L.noticeLevel({ code: 'notice.turn', cls: 'prog' }, null), 'list');
+  assert.strictEqual(L.noticeLevel({ code: 'notice.turn', cls: 'prog' }, { prog: 'on' }), 'on');
+  for (const c of L.NOTICE_CLASSES) for (const k of ['notice.cls.' + c, 'notice.cls.' + c + '.d', 'notice.tag.' + c]) { assert.ok(I.t('ko', k) !== k, k); assert.ok(I.t('en', k) !== k, k); }
+});
+
+t('notices: 종류(R13) — noticeTurnOpener 는 답을 시작한 사용자 줄을 가린다', () => {
+  assert.deepStrictEqual(L.noticeTurnOpener(tl('user', '해 줘') + '\n' + tl('assistant', '했어요') + '\n').by, 'user');
+  assert.strictEqual(L.noticeTurnOpener(tl('user', L.TELL_HEADER.ko + '\n\n이것도') + '\n' + tl('assistant', '네') + '\n').by, 'tell');
+  assert.strictEqual(L.noticeTurnOpener(tl('user', '<task-notification>\n<task-id>a</task-id>\n</task-notification>') + '\n' + tl('assistant', '네') + '\n').by, 'task');
+  assert.strictEqual(L.noticeTurnOpener(tl('user', '[Cross-session idle notice] "x", finished a turn at 10:00.') + '\n' + tl('assistant', '전할게요') + '\n').by, 'idle');
+  assert.strictEqual(L.noticeTurnOpener(tl('assistant', '혼자') + '\n'), null);
+  assert.strictEqual(L.noticeTurnOpener(null), null);
+});
+
+t('notices: 종류(R13) — noticeTurnClass: 넘긴 턴·중간 보고는 진행, 하위까지 끝나면 내가 시킨 일', () => {
+  const U = { by: 'user', at: 1 }; const W = { by: 'idle', at: 1 };
+  assert.strictEqual(L.noticeTurnClass({ wait: true, child: true, opener: W }), 'wait', '질문은 어디서든 답 기다림');
+  assert.strictEqual(L.noticeTurnClass({ opener: U }), 'mine');
+  assert.strictEqual(L.noticeTurnClass({ opener: U, handed: true }), 'prog', '「~세션에 넘겼어요」');
+  assert.strictEqual(L.noticeTurnClass({ opener: W, kidsBusy: true }), 'prog', '하위 세션 중간 보고를 전한 턴');
+  assert.strictEqual(L.noticeTurnClass({ opener: W, kidsBusy: false }), 'mine', '하위 세션이 다 끝나 마루가 전하는 턴');
+  assert.strictEqual(L.noticeTurnClass({ opener: U, kidsBusy: true }), 'mine', '사람이 묻고 바로 답한 턴은 다른 하위 세션이 돌아도 알린다');
+  assert.strictEqual(L.noticeTurnClass({ child: true, opener: { by: 'tell', at: 1 } }), 'prog');
+  assert.strictEqual(L.noticeTurnClass({ child: true, opener: U, sentByUser: false }), 'prog', '마루가 맡긴 첫 지시');
+  assert.strictEqual(L.noticeTurnClass({ child: true, opener: U, sentByUser: true }), 'mine', '하위 세션에 사람이 직접 보낸 일');
+  assert.strictEqual(L.noticeTurnClass({ opener: null }), 'mine');
+});
+
+t('notices: 종류(R13) — 설정 저장·끈 종류는 남기지 않음·토스트는 「알림」만·연결', () => {
+  const f = path.join(tmp, 'notices-prefs.json');
+  assert.ok(L.saveNoticeFile(f, { items: [turn({ cls: 'prog' })], prefs: { prog: 'off', wait: 'off' } }, NOW));
+  const r = L.readNoticeFile(f, NOW); assert.strictEqual(r.data.prefs.prog, 'off'); assert.strictEqual(r.data.prefs.wait, 'list'); assert.strictEqual(r.data.items[0].cls, 'prog');
+  assert.strictEqual(L.noticeAdd(r.data, turn({ id: 'abcdef999999' }), NOW).prefs.prog, 'off', '알림을 더해도 설정은 그대로');
+  assert.strictEqual(L.validNotice(turn({ cls: 'nope' })).cls, undefined);
+  const ev = [{ at: at(20), code: 'reflect.commit' }];
+  const e0 = L.noticeNewEvents(null, ev, NOW);
+  const e1 = L.noticeNewEvents(e0.at, [...ev, { at: at(2), code: 'decision.auto' }, { at: at(1), code: 'dream.fail' }], NOW, null);
+  assert.deepStrictEqual(e1.fresh.map((e) => e.code), ['dream.fail'], '결정은 기본 목록만');
+  const e2 = L.noticeNewEvents(e0.at, [...ev, { at: at(2), code: 'decision.auto' }, { at: at(1), code: 'reflect.commit' }], NOW, { mem: 'on', bg: 'on' });
+  assert.strictEqual(e2.fresh.length, 2, '「알림」으로 올리면 토스트');
+  const main = srcText('main.js'); const pre = srcText('preload.js'); const html = srcText('renderer/index.html'); const rn = srcText('renderer/renderer-notices.js');
+  assert.ok(/if \(lv === 'off'\)/.test(main) && /if \(!toast \|\| lv !== 'on'\) return;/.test(main), 'push: 끈 종류는 적지 않고, 「알림」만 토스트·맥 알림');
+  assert.ok(/ipcMain\.handle\('notice:prefs', \(e, cls, level\) => \{\n  if \(!SYS\.fromMain\(e\)\)/.test(main) && /ipcRenderer\.invoke\('notice:prefs', cls, level\)/.test(pre));
+  assert.ok(/noticeLevel\(e, pf\) !== 'off'/.test(main), '끈 종류는 모아 보기 목록에서도 뺀다');
+  assert.ok(/w\.userSentAt = Date\.now\(\);/.test(main) && /noticeOpenerOf/.test(main));
+  assert.ok(/id="nt-tab-need"[^>]*aria-selected="true"/.test(html) && /id="nt-gear"[^>]*aria-controls="nt-prefs"/.test(html) && /id="nt-prefs"/.test(html));
+  assert.ok(/Lib\.noticeLevel\(e, pf\) === 'on'\)\.length \+ ib\.approvals\.length/.test(rn), '종 점은 「알림」 종류만');
+  assert.ok(/ntClearToasts\(\); ntTab = 'need';/.test(rn), '열 때마다 「나에게 필요한 것」');
+});

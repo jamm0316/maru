@@ -5,7 +5,8 @@
 const isNode = typeof module !== 'undefined' && module.exports;
 const { talkLine, logAtMs, plausibleLogAt } = isNode ? require('./base') : globalThis.MaruLibParts;
 const { readRegular, writeJsonAtomic, looksSecret } = isNode ? require('./workspace-data') : globalThis.MaruLibParts;
-const { cleanDisplay } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
+const { cleanDisplay, TELL_HEADER } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
+const { talkUserSys } = isNode ? require('./list-send') : globalThis.MaruLibParts;
 const { talkDropMarks, readReactOf, surfaceParse, talkPreview } = isNode ? require('./surface-talk') : globalThis.MaruLibParts;
 
 const NOTICE_MAX = 200; // 앱이 만든 알림을 이만큼만 남긴다(오래된 것부터 버린다)
@@ -25,6 +26,35 @@ const NOTICE_TOAST_CODES = ['reflect.rollback', 'dream.rollback', 'dream.snapsho
 // 모아 보기 단추의 안 읽음 점을 켜지 않는 조용한 알림(자주 오고 할 일이 없다)
 const NOTICE_QUIET_CODES = ['reflect.commit', 'reflect.noChange', 'reflect.quests', 'dream.commit', 'dream.noChange', 'dream.sweep', 'notice.mem'];
 const noticeQuiet = (e) => !!e && NOTICE_QUIET_CODES.includes(e.code);
+// 알림 종류(나와의 관계 순)와 종류마다 알리는 정도. on: 토스트(앱이 뒤면 맥 알림)·종 단추 점·「나에게 필요한 것」 / list: 「전체」에만 조용히 / off: 남기지 않는다
+const NOTICE_CLASSES = ['wait', 'appr', 'fail', 'mine', 'prog', 'mem', 'bg'];
+const NOTICE_LEVELS = ['on', 'list', 'off'];
+const NOTICE_PREFS_DEFAULT = { wait: 'on', appr: 'on', fail: 'on', mine: 'on', prog: 'list', mem: 'list', bg: 'list' };
+const NOTICE_NO_OFF = ['wait', 'appr', 'fail', 'mine']; // 놓치면 안 되는 넷은 「목록만」까지만 낮춘다(꺼도 원본이 남는 셋만 끌 수 있다)
+const NOTICE_TURN_CLS = ['wait', 'mine', 'prog'];
+const NOTICE_FAIL_CODES = NOTICE_TOAST_CODES.filter((c) => c !== 'decision.auto');
+// 저장된 설정을 검사해 빈 곳은 기본값으로 채운다
+function noticePrefs(raw) {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  for (const c of NOTICE_CLASSES) {
+    const v = Object.prototype.hasOwnProperty.call(o, c) && NOTICE_LEVELS.includes(o[c]) ? o[c] : NOTICE_PREFS_DEFAULT[c];
+    out[c] = v === 'off' && NOTICE_NO_OFF.includes(c) ? 'list' : v;
+  }
+  return out;
+}
+// @MX:ANCHOR [notice-class] 알림 한 건의 종류. 모아 보기 탭·종 단추 점·토스트가 같은 함수를 쓴다
+// @MX:SPEC docs/specs/notices.md
+function noticeClass(e) {
+  const code = e && typeof e.code === 'string' ? e.code : '';
+  if (code === 'appr') return 'appr';
+  if (code === 'notice.turn') return NOTICE_TURN_CLS.includes(e.cls) ? e.cls : e.wait === true ? 'wait' : 'prog'; // 종류가 없는 옛 알림: 답 기다림만 필요한 것으로
+  if (code === 'notice.mem' || code === 'decision.auto') return 'mem';
+  if (code === 'notice.sched') return e.ok === true ? 'bg' : 'fail';
+  if (NOTICE_FAIL_CODES.includes(code)) return 'fail';
+  return 'bg';
+}
+const noticeLevel = (e, prefs) => noticePrefs(prefs)[noticeClass(e)];
 
 const clip = (s, max) => cleanDisplay(typeof s === 'string' ? s : '', max);
 const okAt = (at) => typeof at === 'string' && NOTICE_AT_RE.test(at);
@@ -44,7 +74,7 @@ function validNotice(n) {
   if (!n || typeof n !== 'object' || !NOTICE_KINDS.includes(n.kind) || !okAt(n.at) || !NOTICE_ID_RE.test(String(n.id || ''))) return null;
   const target = noticeTarget(n.target); if (!target) return null;
   const out = { id: n.id, at: n.at, kind: n.kind, space: NOTICE_SPACE_RE.test(String(n.space || '')) ? n.space : 'me', name: clip(n.name, NOTICE_NAME_MAX), l1: clip(n.l1, NOTICE_LINE_MAX), l2: clip(n.l2, NOTICE_LINE_MAX), target };
-  if (n.kind === 'turn') { if (!NOTICE_WS_RE.test(String(n.ws || ''))) return null; out.ws = n.ws; out.wait = n.wait === true; out.breed = typeof n.breed === 'string' && /^[a-z-]{1,24}$/.test(n.breed) ? n.breed : null; }
+  if (n.kind === 'turn') { if (!NOTICE_WS_RE.test(String(n.ws || ''))) return null; out.ws = n.ws; out.wait = n.wait === true; if (NOTICE_TURN_CLS.includes(n.cls)) out.cls = n.cls; out.breed = typeof n.breed === 'string' && /^[a-z-]{1,24}$/.test(n.breed) ? n.breed : null; }
   if (n.kind === 'mem') out.n = Number.isInteger(n.n) && n.n > 0 && n.n < 1000 ? n.n : 1;
   if (n.kind === 'sched') out.ok = n.ok === true;
   return out;
@@ -60,12 +90,12 @@ function noticePrune(items, nowMs = Date.now()) {
 }
 function noticeState(raw, nowMs = Date.now()) {
   const o = raw && typeof raw === 'object' ? raw : {};
-  return { cleared: okAt(o.cleared) ? o.cleared : '', items: noticePrune(o.items, nowMs) };
+  return { cleared: okAt(o.cleared) ? o.cleared : '', items: noticePrune(o.items, nowMs), prefs: noticePrefs(o.prefs) };
 }
 function noticeAdd(st, n, nowMs = Date.now()) {
   const v = validNotice(n); const s = noticeState(st, nowMs);
   if (!v) return s;
-  return { cleared: s.cleared, items: noticePrune([v, ...s.items], nowMs) };
+  return { cleared: s.cleared, items: noticePrune([v, ...s.items], nowMs), prefs: s.prefs };
 }
 // <data>/notices.json: { version:1, cleared, items } — 망가졌으면 null
 function readNoticeFile(file, nowMs = Date.now()) {
@@ -78,7 +108,7 @@ function readNoticeFile(file, nowMs = Date.now()) {
 }
 function saveNoticeFile(file, st, nowMs = Date.now()) {
   const s = noticeState(st, nowMs);
-  return writeJsonAtomic(file, { version: 1, cleared: s.cleared, items: s.items }, 'notices');
+  return writeJsonAtomic(file, { version: 1, cleared: s.cleared, items: s.items, prefs: s.prefs }, 'notices');
 }
 // 모아 보기 목록에 합치는 모양: 로그 알림과 같은 { at, code } 에 알림의 값을 붙인다
 const noticeEvents = (st) => noticeState(st).items.map((n) => ({ ...n, code: 'notice.' + n.kind }));
@@ -109,6 +139,34 @@ function noticeTurnLines(tailText) {
     return title ? { l1: title, l2: clip(first, NOTICE_LINE_MAX) } : { l1: clip(first, NOTICE_LINE_MAX), l2: '' };
   } catch { return null; }
 }
+// 답을 시작한 사용자 기록(답의 마지막 기록 앞에서 가장 가까운 사용자 줄): { by, at } | null.
+// by: 'user'(사람이 쓴 글로 보임) | 'tell'(마루의 이어 지시) | 'wake'·'idle'(하위 세션 보고) | 'task'(뒤 작업 끝남) | 'agent'(다른 에이전트의 글)
+function noticeTurnOpener(tailText) {
+  try {
+    if (typeof tailText !== 'string') return null;
+    const lines = talkDropMarks(tailText).split('\n');
+    for (let i = lines.length - 1; i >= 0; i--) {
+      if (!lines[i].trim()) continue;
+      const c = talkLine(lines[i]);
+      if (!c || c.role !== 'user' || c.lost) continue;
+      const sys = talkUserSys(c.text);
+      if (sys) return { by: sys, at: c.at };
+      const t = c.text.trimStart();
+      return { by: Object.values(TELL_HEADER).some((h) => t.startsWith(h)) ? 'tell' : 'user', at: c.at };
+    }
+    return null;
+  } catch { return null; }
+}
+// 답 알림의 종류(R13). wait: 답 기다림. child: 마루가 연 하위 세션. sentByUser: 이 턴을 연 글을 사람이 앱에서 보냈다.
+// handed: 이 턴에서 하위 세션을 열거나 이어 지시를 보냈다. kidsBusy: 이 작업 공간의 하위 세션 중 아직 일하는 것이 있다
+function noticeTurnClass({ wait, child, opener, sentByUser, handed, kidsBusy }) {
+  if (wait) return 'wait';
+  const by = opener && opener.by;
+  if (child) return by === 'user' && sentByUser ? 'mine' : 'prog'; // 마루가 맡긴 일의 끝은 마루가 전할 때 알린다
+  if (handed) return 'prog'; // 「~세션에 넘겼어요」
+  if (by && by !== 'user' && kidsBusy) return 'prog'; // 하위 세션 중간 보고를 전한 턴
+  return 'mine';
+}
 // 새로 생긴 승인 대기: 처음 부를 때(prev=null)는 알리지 않고 기준만 잡는다
 function noticeNewApprovals(prev, approvals) {
   const list = Array.isArray(approvals) ? approvals.filter((a) => a && typeof a.kind === 'string' && typeof a.slug === 'string') : [];
@@ -117,10 +175,10 @@ function noticeNewApprovals(prev, approvals) {
   return { keys, fresh };
 }
 // 새로 생긴 로그·결정 알림 중 토스트로 띄울 것: 처음(prev=null)은 가장 최근 시각만 기준으로 잡는다
-function noticeNewEvents(prev, events, nowMs = Date.now()) {
+function noticeNewEvents(prev, events, nowMs = Date.now(), prefs = null) {
   const list = (Array.isArray(events) ? events : []).filter((e) => e && typeof e.code === 'string' && plausibleLogAt(e.at, nowMs));
   const newest = list.reduce((m, e) => (e.at > m ? e.at : m), typeof prev === 'string' ? prev : '');
-  const fresh = typeof prev === 'string' ? list.filter((e) => e.at > prev && NOTICE_TOAST_CODES.includes(e.code)) : [];
+  const fresh = typeof prev === 'string' ? list.filter((e) => e.at > prev && noticeLevel(e, prefs) === 'on') : [];
   return { at: newest, fresh };
 }
 // 앱이 앞에 있으면 앱 안 토스트, 뒤에 있으면(숨김·최소화·다른 앱·화면 잠김) 맥 알림
@@ -157,6 +215,7 @@ function noticeToastMerge(stack, t) {
 
 const api = {
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice,
+  NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass,
   noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute,
   noticeText, noticeDay, noticeToastMerge,
 };

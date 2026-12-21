@@ -9,10 +9,13 @@
 - R5. 회고·새벽 정리 스크립트는 앱이 켜져 있으면(`app_alive`: `data/state/app.pid` 가 3분 안에 고쳐졌고 그 pid 가 살아 있음) 실패·되돌림 맥 알림을 직접 띄우지 않는다. 앱이 같은 일을 로그(`연속 실패 N회`, `되돌림`)에서 읽어 알린다. 앱이 꺼져 있으면 예전처럼 osascript 로 띄운다.
 - R6. 승인함 위젯에는 승인 대기와 다가오는 알림만 남는다. 위젯 머리 배지는 승인 대기 수만 센다. 알림 목록은 모아 보기에만 있다.
 - R7. 토스트는 오른쪽에서 밀려 들어와 6초(승인·답 기다림은 12초) 머문다. 마우스를 올리거나 포커스가 안에 있으면 멈춘다. 한 번에 3장까지, 넘치면 「N개 더」. 같은 작업 공간의 답 알림은 새것 하나로 합친다. 움직임 줄이기 설정에서는 움직이지 않는다.
-- R8. 토스트로 띄우는 로그 알림은 `NOTICE_TOAST_CODES`(실패·되돌림·마루가 적은 결정)뿐이다. 실패는 종류(로그인·도구/기억 폴더·그 밖)를 나눠 터미널 명령 없는 문구로 알린다. 회고 완료·변경 없음 같은 조용한 알림은 모아 보기에만 있고 종 단추의 점을 켜지 않는다. 새 기억은 앱이 앞이면 기억 토스트(`#mem-toast`)가 같은 묶음에서 띄우고, 뒤면 맥 알림을 보낸다.
+- R8. 토스트·맥 알림으로 띄우는 것은 R13 의 「알림」 단계인 종류뿐이다(기본: 실패·되돌림은 띄우고, 마루가 적은 결정·새 기억은 목록만). 실패는 종류(로그인·도구/기억 폴더·그 밖)를 나눠 터미널 명령 없는 문구로 알린다. 회고 완료·변경 없음 같은 조용한 알림은 모아 보기에만 있고 종 단추의 점을 켜지 않는다. 새 기억은 앱이 앞이면 기억 토스트(`#mem-toast`, 기억 기능의 것이라 종류 설정과 상관없다)가 같은 묶음에서 띄우고, 뒤면 새 기억 종류가 「알림」일 때만 맥 알림을 보낸다.
 - R12. 앱을 켜기 전에 생긴 로그와 켠 뒤 1분 안에 보이는 승인 대기는 알리지 않는다(기준만 잡는다). 같은 작업 공간의 답 알림이 90초 안에 다시 오면 앞의 것을 바꾸고 맥 알림을 다시 울리지 않는다.
-- R9. 종 단추의 주황 점(`--or`)은 할 일이 있는 새 알림이나 승인 대기가 있을 때 켜진다. 모아 보기를 열면 본 것으로 적는다(`inbox:mark-seen`, 기준 파일은 `data/inbox-seen.json`).
+- R9. 종 단추의 주황 점(`--or`)은 「알림」 종류(R13)의 새 알림이나 승인 대기가 있을 때 켜진다. 모아 보기를 열면 본 것으로 적는다(`inbox:mark-seen`, 기준 파일은 `data/inbox-seen.json`).
 - R10. 「모두 지우기」는 그 시각 앞의 알림을 목록에서 뺀다(`cleared`). 승인 대기는 처리할 때까지 남는다.
+- R13. 알림은 나와의 관계 순으로 일곱 종류다(`noticeClass`): 답 기다림(`wait`), 승인(`appr`), 실패(`fail`, 예약 실패·회고·정리 실패·되돌림), 내가 시킨 일 끝남(`mine`), 진행 소식(`prog`), 새 기억·마루가 적은 결정(`mem`), 뒤에서 한 일 끝남(`bg`, 예약 성공·회고 완료). 종류마다 알림(`on`: 토스트·맥 알림·종 점·「나에게 필요한 것」) / 목록만(`list`: 「전체」에만) / 끄기(`off`: 남기지 않고 목록에서도 뺀다)를 고른다. 기본은 앞의 넷 on, 뒤의 셋 list. 앞의 넷은 끌 수 없다(`noticePrefs` 가 list 로 낮춘다). 설정은 `notices.json` 의 `prefs` 에 둔다.
+- R14. 답 알림의 종류(`noticeTurnClass`): 답 기다림이면 wait. 하위 세션은 사람이 앱에서 보낸 글(`w.userSentAt`)로 시작한 턴만 mine, 나머지는 prog(마루가 전할 때 알린다). 그 밖의 작업 공간은 이 턴에서 하위 세션을 열거나 이어 지시를 보냈으면(`openLog`·하위의 `tellLog`) prog(「~세션에 넘겼어요」), 하위 세션 보고·깨움·뒤 작업 알림으로 시작했고 아직 일하는 하위 세션이 있으면 prog, 아니면 mine. 종류가 없는 옛 알림은 답 기다림만 wait, 나머지 prog.
+- R15. 모아 보기는 열 때마다 「나에게 필요한 것」(on 종류) 탭으로 연다. 「전체」에서 목록만 종류는 한 줄짜리 작은 줄로 그린다. 「나에게 필요한 것」 바닥에 조용한 알림 수와 「전체 보기」를 둔다. 톱니는 패널 안에서 종류별 설정 화면을 연다. 세션 줄 안 읽음 표시(`trackUnread`)는 종류와 상관없이 그대로다.
 - R11. 알림 글은 모두 `textContent` 로 그린다. 파일·IPC 에서 온 알림은 `validNotice` 를 지나야 쓴다. 대상은 `noticeTarget` 으로 다시 검사한다.
 
 ## 흐름
@@ -29,13 +32,14 @@
 | notice-valid | app/lib/notices.js | `function validNotice(` | 앱 알림 한 건의 모양 검사 |
 | notice-text | app/lib/notices.js | `function noticeText(` | 머리·두 줄·단추 글과 갈 곳 |
 | notice-turn | app/main/notices.js | `function turnEnded(` | 답 알림 만들기 |
+| notice-class | app/lib/notices.js | `function noticeClass(` | 알림 종류(R13) |
 | notice-go | app/renderer/renderer-notices.js | `async function ntGo(` | 누르면 갈 곳 |
 | notice-app-alive | scripts/lib.sh | `app_alive() {` | 스크립트가 앱이 켜져 있는지 보기 |
 
 ## 파일과 데이터
-- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched', space, name, l1, l2, target, ws?, wait?, breed?, n?, ok? }] }`.
+- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok? }], prefs:{ wait, appr, fail, mine, prog, mem, bg } }`.
 - `<저장소>/data/state/app.pid`: 앱 pid(1분마다 다시 쓴다, 끝날 때 지운다).
-- IPC: `notice:toast`(main→렌더러), `notice:go`(main→렌더러), `notice:clear`(렌더러→main). 본 것 표시는 `inbox:mark-seen` 을 같이 쓴다.
+- IPC: `notice:toast`(main→렌더러), `notice:go`(main→렌더러), `notice:clear`(렌더러→main), `notice:prefs`(렌더러→main, 종류·단계 또는 'reset'). 본 것 표시는 `inbox:mark-seen` 을 같이 쓴다.
 - 로그 코드: `연속 실패 N회(<누구> <종류>)` 줄 → `reflect.fail`·`failAuth`·`failEnv`, `dream.*` 같은 셋.
 
 ## 시험
@@ -45,3 +49,4 @@
 
 ## 이력
 - 2026-12-17 기획·디자인 판정(시안 `/mnt/project-files/in-app-notify/`), 12-21 사용자 「추천안대로 구현」.
+- 2026-12-21 사용자: 하위 세션 중간 보고까지 다 쌓인다, 필요한 것만 받게. 기획·디자인 판정(시안 `/mnt/project-files/notify-filter/`) 뒤 「A안 1단계」 선택 → R13~R15.

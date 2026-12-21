@@ -1743,7 +1743,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
     '.read-sask', '.read-sask-dot', // 입력 부품 카드: 세션이 답을 기다린다(live-surface R34)
     '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go', // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
-    '.nt-dot', '.nt-badge', '.nt-act.appr', '.nt-new' // 앱 안 알림: 종 단추 안 읽음 점, 승인·답 기다림 얼굴 표지, 「승인함 열기」, 모아 보기 새 줄 점(notices R9)
+    '.nt-dot', '.nt-badge', '.nt-act.appr', '.nt-new', '.nt-tag.t-wait', '.nt-tag.t-appr' // 앱 안 알림: 종 단추 안 읽음 점, 승인·답 기다림 얼굴 표지, 「승인함 열기」, 모아 보기 새 줄 점(notices R9), 답 기다림·승인 꼬리표 글자(R13)
   ]);
   const allowAccent = new Set([
     '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
