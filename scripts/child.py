@@ -516,6 +516,42 @@ def last_surface_block(text):
     return last or ""
 
 
+CHOICE_MIN, CHOICE_MAX, CHOICE_OPT_MAX, CHOICE_Q_MAX, CHOICE_SURF_MAX = 2, 5, 120, 300, 2500
+CHOICE_OPT_RE = re.compile(r"^[ \t]*[-*][ \t]+(.*)$")   # 앱의 SURF_OPT_RE 와 같다
+CHOICE_CMD_RE = re.compile(r"^[!/#]")   # 앱의 SURF_CMD_RE 와 같다: 슬래시 명령·셸 실행·주석처럼 보낼 수 있는 글
+
+
+def report_choice(text):
+    """보고의 마지막 maru-surface 블록에서 선택지 질문 (질문, [선택지]) 을 뽑는다. 없거나 모양이 틀리면 None.
+    앱의 surfaceParse·kidAskOf 와 같은 뜻: choice 줄 뒤(빈 줄 하나 허용)의 「- 」·「* 」 줄들이 선택지(2~5개, 120자 이하). 단추가 되는 첫 묶음만 본다.
+    정리하면 바뀌거나, 명령처럼 보이거나(맨 앞 ! / #, 도구 명령), 비밀값이 섞인 선택지가 하나라도 있으면 그 묶음을 버린다. 질문에 비밀값이 있으면 질문을 비운다."""
+    surf = last_surface_block(text) if isinstance(text, str) else ""
+    if not surf or len(surf) > CHOICE_SURF_MAX: return None
+    lines = surf.split("\n"); rx = tool_command_re(); mark = "\x00"
+    secret = lambda x: redact_secrets(x, mark) != x
+    bad = lambda x: (not x or len(x) > CHOICE_OPT_MAX or clean_text(x) != x or CHOICE_CMD_RE.match(x) or rx.search(x) or secret(x))
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^\s*choice:\s*(.*)$", lines[i]); i += 1
+        if not m: continue
+        if i + 1 < len(lines) and not lines[i].strip() and CHOICE_OPT_RE.match(lines[i + 1]): i += 1
+        opts = []
+        while i < len(lines) and CHOICE_OPT_RE.match(lines[i]): opts.append(CHOICE_OPT_RE.match(lines[i]).group(1).strip()); i += 1
+        if not (CHOICE_MIN <= len(opts) <= CHOICE_MAX) or any(bad(o) for o in opts): continue
+        q = m.group(1).strip()
+        return ("" if secret(q) else q[:CHOICE_Q_MAX], opts)
+    return None
+
+
+def choice_note(ch, frm):
+    """report_choice 결과로 총괄에게 붙일 앱 표지 줄. 질문·선택지의 « » 는 ‹ › 로 바꿔 경계를 위조하지 못하게 한다."""
+    g = lambda x, n: " ".join(neutralize_report(x, n).split()).replace("«", "‹").replace("»", "›")
+    cq = g(ch[0], CHOICE_Q_MAX) or T("(질문 글 가림)", "(question text redacted)")
+    co = " / ".join("«%s»" % g(o, CHOICE_OPT_MAX) for o in ch[1])
+    return T("(앱 표지) 이 보고는 사용자에게 고르라고 묻는 질문으로 끝난다: «%s» 선택지: %s. 이번 답 끝에서 이 질문을 마루의 choice 로 같은 선택지와 함께 묻는다. 결정된 것처럼 바꿔 쓰거나 대신 고르지 않는다. 사용자가 고르면 그 글을 maru tell %s 로 그 세션에 보낸다." % (cq, co, frm),
+             "(app note) This report ends with a question for the user: «%s» options: %s. End this reply by asking the same question as Maru's choice with the same options. Do not restate it as decided or choose for the user. When the user picks, send that text to the session with maru tell %s." % (cq, co, frm))
+
+
 def answer_mac(key_hex, frm, at, q, a):
     """앱이 남기는 「답함」 표지의 서명(앱의 kidAnswerMac 과 같다): HMAC-SHA256(키, "A"·from·at·sha256(q\na)). 키는 마루 pty 의 MARU_REQ_KEY."""
     msg = "\n".join(["A", frm, str(at), hashlib.sha256((q + "\n" + a).encode("utf-8")).hexdigest()])
@@ -1100,6 +1136,12 @@ def cmd_reports_read(data, args):
         fixed = len(head) + len(OPEN) + len(CLOSE) + sum(len(h) for h in heads) + len(chosen) * 30 + 40 + len(tail)
         cut_note = lambda f: "\n" + T("(뒷부분 잘림: 필요하면 maru ws report %s 로 전문을 본다)" % f, "(truncated: run maru ws report %s for the full text if needed)" % f)
         fixed += sum(len(cut_note(c[6])) for c in chosen if not c[6].startswith("sched-"))   # 잘림 표지 자리를 미리 뺀다
+        notes = {}
+        for c in reversed(chosen):   # 마루의 choice 는 한 답에 한 묶음이라, 질문으로 끝나는 보고가 여럿이면 가장 새 보고 하나만 묻게 한다(나머지는 대화 아래 카드에서 답한다)
+            if c[6].startswith("sched-"): continue
+            ch = report_choice(c[5])
+            if ch is not None: notes[c[0]] = choice_note(ch, c[6]); break
+        fixed += sum(len(v) + 1 for v in notes.values())   # 표지 줄 자리를 미리 뺀다
         per = max(200, (READ_TOTAL - fixed) // len(chosen))
         parts = [head, OPEN]
         for (h, t), c in zip(zip(heads, texts), chosen):
@@ -1107,7 +1149,9 @@ def cmd_reports_read(data, args):
             body, cut = cut_at_boundary(neutralize_report(t, FULL_TEXT_MAX), per)
             if not frm_.startswith("sched-") and (cut or os.path.isfile(os.path.join(d, "full", n_[:-5] + ".txt"))):   # 예약 결과는 ws report 대상이 아니다
                 body += cut_note(frm_)
-            parts.append(h); parts.append(body if body else T("(본문 없음: 턴을 마쳤다는 신호)", "(no text: signals that a turn finished)")); parts.append("--- " + T("끝", "end") + " ---")
+            parts.append(h); parts.append(body if body else T("(본문 없음: 턴을 마쳤다는 신호)", "(no text: signals that a turn finished)"))
+            if notes.get(n_): parts.append(notes[n_])   # 하위 세션이 사용자에게 고르라고 물었다: 총괄이 이번 답에서 같은 질문을 묻는다(사용자 요청 2026-12-21)
+            parts.append("--- " + T("끝", "end") + " ---")
         if tail: parts.append(tail)
         parts.append(CLOSE)
         out = "\n".join(parts) + "\n"
