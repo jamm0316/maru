@@ -270,7 +270,7 @@ function saskFakeReq(w) { // 시험 전용(MARU_APP_UI=readsask): 지어낸 요�
   if (!w.saskFakeUntil) w.saskFakeUntil = Math.floor(Date.now() / 1000) + 580;
   return { id: '0123456789abcdef', pid: 2, at: w.saskFakeUntil - 600, until: w.saskFakeUntil, s: 'main', title: en ? 'Deploy target' : '배포 대상', parts: [
     { id: 'env', t: 'select', label: en ? 'Where should I deploy?' : '어디에 배포할까요?', options: ['staging', 'production'], rec: 'staging' },
-    { id: 'note', t: 'field', label: en ? 'Release note' : '릴리스 메모', hint: en ? 'One line, optional' : '한 줄, 비워 둬도 돼요', max: 200, opt: true }] };
+    { id: 'note', t: 'field', label: en ? 'Release note' : '릴리스 메모', hint: en ? 'One line, optional' : '한 줄, 비워 둬도 됩니다', max: 200, opt: true }] };
 }
 // @MX:ANCHOR [sask-poll] 작업 공간마다 saskon 유지와 요청 읽기(조건은 질문 카드의 askWantOn 과 같다). 상태가 바뀌었는지(true) 돌려준다
 // @MX:SPEC docs/specs/live-surface.md

@@ -958,8 +958,8 @@
         readBuildSr.textContent = stg === 3 ? T('read.act.long') : stg === 2 ? T('read.act.quietsr') : stg === 1 ? T('read.act.tools', { n: mine.length }) : '';
       });
     }
-    const hd = Lib.actHead({ wait: readUx() === 'waiting', ph, n: mine.length }); // 머리 한 줄: 단계별 글(매초 「N초 전」만 바뀐다). 확인 대기면 캔버스를 숨기고(hide) 확인은 권한 카드가 맡는다
-    const ht = hd.kind === 'wait' ? T('read.act.head.wait') : hd.kind === 'long' ? T('read.act.long') : hd.kind === 'quiet' ? T('read.act.head.quiet', { t: readActDurText(hd.sec * 1000) }) : hd.kind === 'work' ? T('read.act.head.work', { n: hd.n }) : T('read.act.head.think');
+    const saskOn = !!readSaskCur(); const hd = Lib.actHead({ wait: readUx() === 'waiting' || saskOn, ph, n: mine.length }); // 입력 부품 카드가 기다리면(live-surface R33) 확인 대기처럼 캔버스를 숨긴다 // 머리 한 줄: 단계별 글(매초 「N초 전」만 바뀐다). 확인 대기면 캔버스를 숨기고(hide) 확인은 권한 카드가 맡는다
+    const ht = hd.kind === 'wait' ? T(saskOn ? 'read.sask.wait' : 'read.act.head.wait') : hd.kind === 'long' ? T('read.act.long') : hd.kind === 'quiet' ? T('read.act.head.quiet', { t: readActDurText(hd.sec * 1000) }) : hd.kind === 'work' ? T('read.act.head.work', { n: hd.n }) : T('read.act.head.think');
     if (readActT.textContent !== ht) readActT.textContent = ht;
     const ec = Lib.actErrCount(mine); const et = ec > 0 ? T('read.act.err', { n: ec }) : ''; if (readActErr.textContent !== et) readActErr.textContent = et;
     readActStepsPaint();
