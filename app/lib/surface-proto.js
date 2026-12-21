@@ -373,22 +373,21 @@ function surfBuild(src, sinceMs, untilMs) {
   return store;
 }
 
-// @MX:ANCHOR [surfp-dedupe] R31: 한 턴 안에서 같은 계획을 다른 서피스 id 로 다시 그린 앞 서피스를 뺀다(같은 체크리스트가 두 번 보이던 일)
+// @MX:ANCHOR [surfp-dedupe] R31: 한 턴에는 계획 체크리스트를 하나만 그린다(같은 체크리스트가 두 번·세 번 보이던 일)
 // @MX:SPEC docs/specs/live-surface.md
-// 앞 서피스가 steps 부품만 가졌고 그 항목 이름이 모두 뒤 서피스의 steps 항목 이름 안에 들면 앞 것을 뺀다. 뒤 것이 더 새 상태(작업 id 등)를 가진다. 원본 snap 은 바꾸지 않는다
-function surfDedupe(snap) {
+// 계획 서피스 = steps 부품만 가진 모델 서피스(app-bg 제외). 한 턴 안에 둘 이상이면 마지막으로 put 된 것만 남긴다(모델이 다시 짠 계획이 가장 새 것).
+// 앞 계획에 아직 도는 작업 항목(task 가 달린 wait·run)이 있으면 그 서피스는 남긴다(백그라운드 진행을 잃지 않게). ops 가 없으면 배열 순서를 put 순서로 본다. 원본 snap 은 바꾸지 않는다
+function surfDedupe(snap, ops) {
   if (!snap || !Array.isArray(snap.surfaces) || snap.surfaces.length < 2) return snap;
-  const labels = (sf) => sf.parts.filter((p) => p.t === 'steps').flatMap((p) => p.items.map((i) => String(i.label)));
-  const drop = new Set();
-  snap.surfaces.forEach((a, i) => {
-    if (a.s === SURFP_APP_BG || !a.parts.length || !a.parts.every((p) => p.t === 'steps')) return;
-    const la = labels(a); if (!la.length) return;
-    for (let j = i + 1; j < snap.surfaces.length; j++) {
-      const b = snap.surfaces[j]; if (b.s === SURFP_APP_BG) continue;
-      const lb = new Set(labels(b));
-      if (la.every((x) => lb.has(x))) { drop.add(i); return; }
-    }
-  });
+  const lastPut = new Map();
+  (Array.isArray(ops) ? ops : []).forEach((op, k) => { if (op && op.op === 'put') lastPut.set(op.s, k); });
+  const isPlan = (sf) => sf.s !== SURFP_APP_BG && sf.parts.length > 0 && sf.parts.every((p) => p.t === 'steps');
+  const order = (sf, i) => (lastPut.has(sf.s) ? lastPut.get(sf.s) : -1) * 1000 + i;
+  const plans = snap.surfaces.map((sf, i) => ({ sf, i })).filter((x) => isPlan(x.sf));
+  if (plans.length < 2) return snap;
+  const keep = plans.reduce((m, x) => (order(x.sf, x.i) > order(m.sf, m.i) ? x : m)).i;
+  const liveTask = (sf) => sf.parts.some((p) => p.items.some((it) => it.task && (it.state === 'wait' || it.state === 'run')));
+  const drop = new Set(plans.filter((x) => x.i !== keep && !liveTask(x.sf)).map((x) => x.i));
   return drop.size ? Object.assign({}, snap, { surfaces: snap.surfaces.filter((_, i) => !drop.has(i)) }) : snap;
 }
 
