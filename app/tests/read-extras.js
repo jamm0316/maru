@@ -1359,7 +1359,7 @@ t('작업 중 대기열: 명령은 넣지 않고 이유를 알린다. 이미지�
   assert.strictEqual(L.readBusyBlock('글', 1), ''); assert.strictEqual(L.readBusyBlock('', 3), ''); assert.strictEqual(L.readBusyBlock('글 / 글', 0), ''); assert.strictEqual(L.readBusyBlock('', 0), ''); assert.strictEqual(L.readBusyBlock(null, 0), '');
   for (const k of ['read.input.busycmd']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k], lg + k);
   const rd = srcText('renderer/renderer.js');
-  assert.ok(/readSendBtn\.disabled = readSending \|\| busyBlock !== '' \|\|/.test(rd) && /if \(busyMode && Lib\.readBusyBlock\(raw, tokens\.length\) !== ''\)/.test(rd), '단추를 미리 잠그고, 보내기 직전에도 다시 막는다');
+  assert.ok(/readSendBtn\.disabled = readSending \|\| busyBlock !== '' \|\|/.test(rd) && /if \(busyMode && readBusyBlockOf\(raw, tokens\.length\) !== ''\)/.test(rd) && /function readBusyBlockOf\(raw, n\) \{ return Lib\.slashPathLike\(raw, .*\? '' : Lib\.readBusyBlock\(raw, n\); \}/.test(rd), '단추를 미리 잠그고, 보내기 직전에도 다시 막는다');
 });
 t('질문 카드: 답 없이 시간 한도를 넘기면 이유를 남긴다(askTimedOut)', () => {
   const a = { id: 'x', at: 100, until: 640 };

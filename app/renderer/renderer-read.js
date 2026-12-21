@@ -1491,7 +1491,7 @@
     renderReadEnded(); renderReadFills(); renderReadHolds(); renderReadPastes(); renderReadReply();
     let noteKey =lock === 'ended' ? '' : READ_ALERT_KEYS.includes(readNoteKey) && lock !== 'wait' ? readNoteKey : lockKey || readNoteKey || (bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''); // 잠긴 이유가 보내기 거부 이유보다 먼저다. 단 첫 메시지 길의 거부는 더 알려 주므로(터미널 확인) 일반 잠금 문구(first·draft)보다 앞선다
     const cmdHold = readCmdHoldable(); // 작업 중의 슬래시 명령은 맡아 둔다(R45): 단추를 잠그지 않는다
-    const busyBlock = bsend && !cmdHold ? Lib.readBusyBlock(readTa.value, readAtts.length) : ''; // 맡을 수 없는 슬래시 글(이미지·카드·답글과 함께)은 단추를 잠그고 이유를 미리 알린다
+    const busyBlock = bsend && !cmdHold ? readBusyBlockOf(readTa.value, readAtts.length) : ''; // 맡을 수 없는 슬래시 글(이미지·카드·답글과 함께)은 단추를 잠그고 이유를 미리 알린다
     if (busyBlock !== '' && ['', 'busysend', 'busysendc', 'busycmd', 'busyatt'].includes(noteKey)) noteKey = busyBlock;
     else if (busyBlock === '' && (noteKey === 'busycmd' || noteKey === 'busyatt')) noteKey = bsend ? (readIsMac() ? 'busysend' : 'busysendc') : ''; // 명령·이미지를 지웠거나 작업이 끝났다: 지난 거부 이유를 남기지 않는다
     if (cmdHold && ['', 'busy', 'busysend', 'busysendc', 'comphold', 'readyhold', 'busycmd'].includes(noteKey)) noteKey = 'cmdhold';
@@ -1713,7 +1713,7 @@
     if (cardTexts.length && outBase.length > Lib.READ_SEND_MAX) { readNoteKey = 'sendlong'; renderReadInput(); return; } // 카드와 입력창의 글을 합친 길이가 한도를 넘는다(카드가 없으면 main 이 같은 검사를 한다)
     if (reply && out.length > Lib.READ_SEND_MAX) { readNoteKey = 'replylong'; renderReadInput(); return; }
     const busyMode = readBusySend(); // 작업 중 보내기: 이미지 첨부와 슬래시 명령은 보내지 않는다(main 도 막는다)
-    if (busyMode && Lib.readBusyBlock(raw, tokens.length) !== '' && !Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items)) { readNoteKey = Lib.readBusyBlock(raw, tokens.length); renderReadInput(); return; } // 경로·한글이 섞인 첫 낱말(명령이 아닌 보통 글)은 작업 중에도 대기열로
+    if (busyMode && readBusyBlockOf(raw, tokens.length) !== '') { readNoteKey = readBusyBlockOf(raw, tokens.length); renderReadInput(); return; }
     if (tokens.length === 0 && cardTexts.length === 0 && Lib.readModelCmd(raw) === null) { // 한 줄 슬래시 글은 목록 규칙을 따른다(main 도 허용 목록으로 다시 거른다). `/model <별칭>` 은 목록 밖에서 받는다(R46)
       const act = readSlashAction(raw);
       if (act !== 'send' || (/^\s*\//.test(raw) && !Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items))) { // 경로로 시작하는 글은 목록 규칙 밖
@@ -1769,6 +1769,7 @@
     readCmdTok = Lib.slashTokenAt(v, c); return readCmdTok ? readCmdTok.q : null;
   };
   const readCmdFilter = (items, q) => Lib.slashFilter(readCmdTok && !readCmdTok.whole ? items.filter((x) => x && x.kind !== 'builtin') : items, q); // 정확히 같은 이름 -> 앞머리 -> 포함, 같은 급에서는 기본 명령 먼저. 글 중간에서는 기본 명령(clear 등)을 빼고 스킬·사용자 명령만
+  function readBusyBlockOf(raw, n) { return Lib.slashPathLike(raw, (readCmdCache.get(readCurId) || {}).items) ? '' : Lib.readBusyBlock(raw, n); } // 경로·한글이 섞인 첫 낱말(명령이 아닌 보통 글)은 작업 중에도 대기열로
   function readSlashAction(raw) { // 슬래시 글의 Enter 동작('send'|'fill'|'none'|'wait'): 목록을 받아 온 적이 없으면 null 을 넘겨 기다린다
     const c = readCmdCache.get(readCurId);
     return Lib.slashEnterAction(raw, c ? c.items : null, !readCmdEl.hidden && readCmdShown.length > 0);
