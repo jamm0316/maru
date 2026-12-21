@@ -61,7 +61,7 @@ function push(n, toast) {
   if (v.kind === 'turn') {
     const prev = st.items.find((x) => x.kind === 'turn' && x.ws === v.ws && (x.cls || 'prog') === (v.cls || 'prog'));
     again = !!prev && Date.now() - L.logAtMs(prev.at) < TURN_AGAIN_MS;
-    if (again) st = { cleared: st.cleared, items: st.items.filter((x) => x !== prev) };
+    if (again) st = { ...st, items: st.items.filter((x) => x !== prev) };
   }
   const lv = L.noticeLevel({ ...v, code: 'notice.' + v.kind }, st.prefs);
   if (lv === 'off') { if (again) save(); return; } // 끈 종류는 남기지 않는다

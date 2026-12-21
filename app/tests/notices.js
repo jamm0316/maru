@@ -170,6 +170,8 @@ t('notices: 종류(R13) — 설정 저장·끈 종류는 남기지 않음·토�
   assert.ok(/noticeLevel\(e, pf\) !== 'off'/.test(main), '끈 종류는 모아 보기 목록에서도 뺀다');
   assert.ok(/w\.userSentAt = Date\.now\(\);/.test(main) && /noticeOpenerOf/.test(main));
   assert.ok(/id="nt-tab-need"[^>]*aria-selected="true"/.test(html) && /id="nt-gear"[^>]*aria-controls="nt-prefs"/.test(html) && /id="nt-prefs"/.test(html));
-  assert.ok(/Lib\.noticeLevel\(e, pf\) === 'on'\)\.length \+ ib\.approvals\.length/.test(rn), '종 점은 「알림」 종류만');
+  assert.ok(/Lib\.noticeLevel\(e, pf\) === 'on'\)\.length \+ \(pf\.appr === 'on' \? ib\.approvals\.length : 0\)/.test(rn), '종 점은 「알림」 종류만, 승인을 낮추면 승인 대기도 세지 않는다');
+  assert.ok(/const apShow = ntTab === 'all' \|\| pf\.appr === 'on';/.test(rn), '낮춘 승인은 「전체」에만');
+  assert.ok(/if \(again\) st = \{ \.\.\.st, items:/.test(main), '답 알림을 합칠 때 설정(prefs)을 잃지 않는다');
   assert.ok(/ntClearToasts\(\); ntTab = 'need';/.test(rn), '열 때마다 「나에게 필요한 것」');
 });

@@ -99,7 +99,7 @@
   function ntSync(ib, dev) {
     if (!ib || (ntFake && !dev)) return; ntIb = ib;
     const pf = ib.noticePrefs || Lib.noticePrefs(null);
-    const n = ib.notifications.filter((e) => e.fresh && Lib.noticeLevel(e, pf) === 'on').length + ib.approvals.length; // 점: 「알림」 종류의 새 알림 또는 승인 대기(R13)
+    const n = ib.notifications.filter((e) => e.fresh && Lib.noticeLevel(e, pf) === 'on').length + (pf.appr === 'on' ? ib.approvals.length : 0); // 점: 「알림」 종류의 새 알림 또는 승인 대기(R13, 승인을 낮추면 세지 않는다)
     const b = $('nt-bell'); $('nt-dot').hidden = n === 0;
     b.setAttribute('aria-label', n ? T('notice.bell.aria.n', { n }) : T('notice.bell.aria'));
     if (ntOpen) { ntRenderList(); if (ib.unseen) ntMarkSeen(); }
@@ -131,7 +131,8 @@
     if (key === ntListKey) return; ntListKey = key;
     const box = $('nt-list'); const keep = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('.nt-row,.nt-apv') : null; const keepIdx = keep ? [...box.querySelectorAll('.nt-row,.nt-apv')].indexOf(keep) : -1;
     box.replaceChildren();
-    if (ib.approvals.length) {
+    const apShow = ntTab === 'all' || pf.appr === 'on'; // 승인을 「목록만」으로 낮추면 「전체」에만(R13)
+    if (apShow && ib.approvals.length) {
       box.append(el('div', 'nt-day', T('notice.sec.appr') + ' · ' + ib.approvals.length));
       for (const a of ib.approvals) {
         const e = { code: 'appr', kind: a.kind, slug: a.slug, name: a.name }; const tx = Lib.noticeText(e, T);
@@ -143,9 +144,9 @@
     }
     const need = ib.notifications.filter((e) => Lib.noticeLevel(e, pf) === 'on');
     const quiet = ib.notifications.length - need.length;
-    $('nt-n-need').textContent = String(need.length + ib.approvals.length); $('nt-n-all').textContent = String(ib.notifications.length + ib.approvals.length);
+    $('nt-n-need').textContent = String(need.length + (pf.appr === 'on' ? ib.approvals.length : 0)); $('nt-n-all').textContent = String(ib.notifications.length + ib.approvals.length);
     const list = (ntTab === 'need' ? need : ib.notifications).slice(0, NT_ROWS_MAX);
-    if (!list.length && !ib.approvals.length) box.append(el('div', 'empty', T(ntTab === 'need' && quiet ? 'notice.empty.need' : 'notice.empty')));
+    if (!list.length && !(apShow && ib.approvals.length)) box.append(el('div', 'empty', T(ntTab === 'need' && quiet ? 'notice.empty.need' : 'notice.empty')));
     let day = '';
     for (const e of list) {
       const d = Lib.noticeDay(e.at); if (d !== day) { day = d; box.append(el('div', 'nt-day', T('notice.day.' + d))); }
@@ -184,7 +185,7 @@
   function ntShowPrefs(on) {
     ntPrefsOn = on; $('nt-gear').setAttribute('aria-expanded', String(on));
     $('nt-prefs').hidden = !on; $('nt-list').hidden = on;
-    if (on) ntRenderPrefs();
+    if (on) { ntRenderPrefs(); const f = $('nt-prefs').querySelector('[aria-checked="true"]:not(:disabled)'); if (f) f.focus(); }
   }
   function ntRenderPrefs() {
     const box = $('nt-prefs'); const pf = ntPf(); box.replaceChildren();
@@ -213,7 +214,8 @@
     if (ntIb) ntIb = { ...ntIb, noticePrefs: r.prefs };
     const f = document.activeElement && document.activeElement.closest('.nt-pref'); const fi = f ? [...$('nt-prefs').querySelectorAll('.nt-pref')].indexOf(f) : -1;
     ntRenderPrefs(); ntListKey = '';
-    if (fi >= 0) { const o = $('nt-prefs').querySelectorAll('.nt-pref')[fi].querySelector('[aria-checked="true"]'); if (o) o.focus(); }
+    const o = fi >= 0 ? $('nt-prefs').querySelectorAll('.nt-pref')[fi].querySelector('[aria-checked="true"]') : $('nt-prefs').querySelector('[aria-checked="true"]');
+    if (o) o.focus(); // 「기본값으로」 뒤에는 첫 줄의 고른 칸으로
     poll();
   }
   $('nt-gear').addEventListener('click', () => ntShowPrefs(!ntPrefsOn));
