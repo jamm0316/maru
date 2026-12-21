@@ -150,7 +150,7 @@ else
 tk_json=1   # 대입보다 앞에 둔다: 바로 아래 rc=$? 가 claude 의 종료 코드를 받아야 한다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   claude -p --model "$MODEL" --output-format json \
-  --no-session-persistence --permission-mode dontAsk --strict-mcp-config \
+  --no-session-persistence --permission-mode dontAsk --strict-mcp-config --setting-sources "" \
   --settings "$MEM_SETTINGS" \
   --tools Read,Grep,Glob,Edit \
   --allowedTools "Read(/$MEM/**)" "Grep(/$MEM/**)" "Glob(/$MEM/**)" "Edit(/$MEM/$f)" "Edit(/$MEM/$IDX)" \

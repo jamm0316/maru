@@ -482,7 +482,7 @@ async function judgeDone(w, r) {
     const timer = setTimeout(() => fin(false), DONE_JUDGE_TIMEOUT_MS);
     try {
       const work = path.join(os.homedir(), '.maru-work'); fs.mkdirSync(work, { recursive: true, mode: 0o700 }); // 저장소 밖 빈 폴더: 어느 CLAUDE.md 도 싣지 않는다
-      child = require('child_process').spawn(bin, ['-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config'],
+      child = require('child_process').spawn(bin, ['-p', '--model', 'haiku', '--output-format', 'json', '--no-session-persistence', '--permission-mode', 'dontAsk', '--tools', '', '--strict-mcp-config', '--setting-sources', ''],
         { cwd: work, stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true), AGENT_REFLECTING: '1' } }); // AGENT_REFLECTING: 마루 훅이 이 실행을 기록·회고하지 않는다
       child.stdout.on('data', (d) => { if (buf.length < 16384 * 4 + 65536) buf += d.toString('utf8'); });
       child.on('error', () => fin(false)); child.on('close', (code) => fin(code === 0));
