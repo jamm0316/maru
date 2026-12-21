@@ -1943,6 +1943,7 @@
     if (e.key !== 'Escape' || !e.isTrusted || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     if (e.isComposing || e.keyCode === 229 || readComposing || Date.now() - readComposeEnd < 50) return; // 조합 중의 Esc 는 입력기 몫
     if (modalOpen() || !readCurOn || readEl.hidden || !readCmdEl.hidden || e.defaultPrevented) return;
+    if (findOn) { e.preventDefault(); findClose(true); return; } // ⌘F 찾기가 열려 있으면 Esc 는 찾기만 닫는다(초점이 대화나 입력창에 있어도, docs/specs/find.md R8)
     if (readPasteOpenId !== null) { e.preventDefault(); readPasteClose(true); return; } // 붙여넣은 글 미리보기가 열려 있으면 Esc 는 닫기만 한다(작업 멈추기를 부르지 않는다)
     if (wsMenu || menuOpen || updOpen || detailOpen || repOpenId || colDrag || readDrag || wsEdit) return; // 이 Esc 로 닫을 것(메뉴·팝오버·상세·끌기·이름 입력)이 있으면 멈추기를 부르지 않는다
     if (!readDevStop && readSessSrc() === 'precompact') return; // 대화 압축 중

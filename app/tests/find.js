@@ -42,6 +42,8 @@ t('find: 앱 메뉴 ⌘F·⌘G·⇧⌘G 가 ui:find 를 보내고 preload 가 �
   const m = srcText('main/workspaces.js');
   for (const [acc, d] of [['CmdOrCtrl+F', 'open'], ['CmdOrCtrl+G', 'next'], ['CmdOrCtrl+Shift+G', 'prev']]) assert.ok(new RegExp("accelerator: '" + acc.replace(/\+/g, '\\+') + "'[^\\n]*sendToRenderer\\('ui:find', '" + d + "'\\)").test(m), acc);
   for (const r of ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']) assert.ok(m.includes("{ role: '" + r + "' }"), r);
+  assert.ok(m.includes("{ role: 'editMenu', label: tr('menu.edit'), submenu: ["));
+  assert.ok(/if \(findOn\) \{ e\.preventDefault\(\); findClose\(true\); return; \}/.test(srcText('renderer/renderer-read.js')), '읽기 화면 Esc 가 찾기를 먼저 닫는다');
   const p = srcText('preload.js');
   assert.ok(/onFind: \(cb\) => \{ ipcRenderer\.on\('ui:find', \(_e, d\) => \{ if \(d === 'open' \|\| d === 'next' \|\| d === 'prev'\) cb\(d\);/.test(p));
 });

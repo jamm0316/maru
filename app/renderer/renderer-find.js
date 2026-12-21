@@ -19,14 +19,17 @@
       }
       return readBody;
     };
-    const w = document.createTreeWalker(readBody, NodeFilter.SHOW_TEXT, { acceptNode: (n) => {
+    let brPend = false; // 한 덩어리 안의 <br> 앞뒤도 잇지 않는다
+    const w = document.createTreeWalker(readBody, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: (n) => {
+      if (n.nodeType === 1) return n.matches(FIND_SKIP) ? NodeFilter.FILTER_REJECT : n.tagName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP; // 뺄 요소는 그 안까지 건너뛴다
       const p = n.parentElement;
-      if (!p || !n.data || p.closest(FIND_SKIP) || p.getClientRects().length === 0) return NodeFilter.FILTER_REJECT;
+      if (!p || !n.data || p.getClientRects().length === 0) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     } });
     for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeType === 1) { brPend = true; continue; }
       const b = block(n.parentElement);
-      segs.push({ text: n.data, brk: b !== prevBlock }); nodes.push(n); prevBlock = b;
+      segs.push({ text: n.data, brk: b !== prevBlock || brPend }); nodes.push(n); prevBlock = b; brPend = false;
     }
     return { segs, nodes };
   }
@@ -93,7 +96,7 @@
     if (!findOn) {
       findBack = document.activeElement; findOn = true; findBar.hidden = false;
       findIn.placeholder = T('find.ph');
-      findObs = new MutationObserver(findLater); findObs.observe(readBody, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open', 'class'] });
+      findObs = new MutationObserver(findLater); findObs.observe(readBody, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'open'] });
     }
     if (st && !/[\r\n]/.test(st) && st.length <= Lib.FIND_Q_MAX && st !== findIn.value) { findIn.value = st; findRun(false); } // 고른 글이 있으면 그것을 찾는다(맥 찾기와 같다)
     else if (findIn.value !== '') findRun(false);
@@ -123,6 +126,7 @@
     $('find-prev').addEventListener('click', () => { findStepBy(-1); findIn.focus(); });
     $('find-next').addEventListener('click', () => { findStepBy(1); findIn.focus(); });
     $('find-x').addEventListener('click', () => findClose(true));
+    readBody.addEventListener('click', findLater); // 접힌 머리줄을 펼치는 것처럼 class 만 바뀌는 변화는 관찰하지 않는다(답이 흐르는 동안 너무 자주 돈다). 누른 뒤 한 번 다시 찾는다
     // 읽기 화면이 닫히면 찾기를 닫는다. 작업 공간을 바꾸면 그 대화에서 다시 찾는다(MutationObserver 가 잡는다)
     new MutationObserver(() => { if (findOn && readEl.hidden) findClose(false); }).observe(readEl, { attributes: true, attributeFilter: ['hidden'] });
   }

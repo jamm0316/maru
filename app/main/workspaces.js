@@ -698,7 +698,7 @@ function buildMenu() {
   const goto = Array.from({ length: L.GOTO_MAX }, (_, i) => ({ label: gotoLabel(i + 1, targets[i]), accelerator: 'CmdOrCtrl+' + (i + 1), click: () => gotoNumber(i + 1) })); // 대상이 없는 번호도 키는 삼킨다(터미널로 새지 않게)
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' },
-    { label: tr('menu.edit'), submenu: [ // 기본 편집 메뉴 + 찾기(⌘F·⌘G·⇧⌘G, docs/specs/find.md). 찾기는 렌더러가 읽기 화면에서 한다
+    { role: 'editMenu', label: tr('menu.edit'), submenu: [ // 기본 편집 메뉴 + 찾기(⌘F·⌘G·⇧⌘G, docs/specs/find.md). 찾기는 렌더러가 읽기 화면에서 한다
       { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
       { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'delete' }, { role: 'selectAll' },
       { type: 'separator' },
