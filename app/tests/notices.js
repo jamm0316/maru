@@ -194,7 +194,7 @@ t('notices: 세션별 알림(R16) — noticeWsPrefs·noticeWsLevel·찍힌 단�
   const main = srcText('main.js'); const side = srcText('renderer/renderer-side.js');
   assert.ok(/ipcMain\.handle\('notice:ws-prefs', \(e, id, mode\) => \{\n  if \(!SYS\.fromMain\(e\)\)/.test(main) && /!ST\.wsOf\(id\)/.test(main), '세션 설정은 main 창에서, 있는 작업 공간에만');
   assert.ok(/st = \{ \.\.\.st, cleared: nowAt\(\) \}/.test(main), '「모두 지우기」가 설정을 잃지 않는다');
-  assert.ok(/mk\('notice', T\('ws\.menu\.notice'/.test(side) && /role', 'menuitemradio'/.test(side) && /'ws-nmode'/.test(side));
+  assert.ok(/mk\('notice', T\('ws\.menu\.notice'/.test(side) && /role', 'menuitemradio'/.test(srcText('renderer/renderer-notices.js')) && /'ws-nmode'/.test(srcText('renderer/renderer-notices.js')) && /function wsNoticeOpts\(/.test(srcText('renderer/renderer-notices.js')) && /const ni = ntWsTag\(w\.id\); if \(ni\) \{ main\.append\(ni\)/.test(side), '표시는 접힌 띠에도 보이는 이름(rn) 옆에');
   for (const k of ['ws.menu.notice', 'ws.notice.head', 'ws.notice.until', ...['default', 'need', 'all', 'list', 'mute'].map((m) => 'ws.notice.m.' + m), ...['need', 'all', 'list', 'mute'].map((m) => 'ws.notice.tag.' + m)]) { assert.ok(I.t('ko', k) !== k, k); assert.ok(I.t('en', k) !== k, k); }
 });
 

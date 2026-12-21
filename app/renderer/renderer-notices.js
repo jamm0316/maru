@@ -184,6 +184,24 @@
     } else { ntSeenBase = ''; $('nt-note').textContent = ''; }
   }
   $('nt-bell').addEventListener('click', () => ntPanel(!ntOpen));
+  // 작업 공간 메뉴의 「알림」: 메뉴 내용을 이 세션의 알림 고르기로 바꾼다(notices R16)
+  function wsNoticeOpts(menu, id) {
+    const cur = (ntWsPref(id) || {}).m || 'default';
+    const mh = el('div', 'mh', T('ws.notice.head')); mh.setAttribute('role', 'none'); menu.replaceChildren(mh);
+    for (const m of ['default', 'need', 'all', 'list', 'mute']) {
+      const b = el('button', 'mi' + (m === cur ? ' on' : ''), T('ws.notice.m.' + m)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(m === cur)); b.dataset.k = 'n-' + m;
+      b.addEventListener('click', async (e) => { e.stopPropagation(); closeWsMenu(true); await ntWsPrefSet(id, m); });
+      menu.append(b);
+    }
+    (menu.querySelector('[aria-checked="true"]') || menu.querySelector('[role=menuitemradio]')).focus();
+  }
+  // 세션별 알림 설정이 있는 작업 공간의 이름 옆 작은 표시(R16). 없으면 null
+  function ntWsTag(id) {
+    const np = ntWsPref(id); if (!np) return null;
+    const ni = el('span', 'ws-nmode', T('ws.notice.tag.' + np.m)); ni.setAttribute('aria-hidden', 'true');
+    if (np.m === 'mute') ni.title = T('ws.notice.until', { t: new Date(np.until).toLocaleTimeString(lang === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) });
+    return ni;
+  }
   // ---- 거르기 칩(R17): 칸·세션·종류. 고를 것은 목록에 있는 칸·세션만 ----
   let ntFKey = '';
   function ntFiltersSync(ib) {
@@ -277,5 +295,6 @@
     ntPanel(true);
     if (mode === 'noticesall') ntSetTab('all');
     if (mode === 'noticesprefs') ntShowPrefs(true);
-    if (mode === 'noticesfilter') { ntSetTab('all'); ntF = { ...ntF, cls: 'prog' }; ntFKey = ''; ntListKey = ''; ntRenderList(); renderWs(); }
+    if (mode === 'noticesfilter') { ntSetTab('all'); ntF = { ...ntF, cls: 'prog' }; ntFKey = ''; ntListKey = ''; ntRenderList(); const kr = document.querySelector('#workspaces .ws.kid'); const w1 = kr ? { id: kr.dataset.id } : null; // 보이는 하위 세션 하나에 1시간 끄기를 건 모습
+    if (w1 && ntIb) { ntIb = { ...ntIb, noticeWsPrefs: { [w1.id]: { m: 'mute', until: Date.now() + 3600000 } } }; renderWs(); } }
   }

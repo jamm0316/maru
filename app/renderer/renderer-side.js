@@ -178,17 +178,6 @@
     wsMenu = { id, el: menu, prev };
     menu.querySelector('[role=menuitem]').focus();
   }
-  // 작업 공간 메뉴의 「알림」: 메뉴 내용을 이 세션의 알림 고르기로 바꾼다(notices R16)
-  function wsNoticeOpts(menu, id) {
-    const cur = (ntWsPref(id) || {}).m || 'default';
-    const mh = el('div', 'mh', T('ws.notice.head')); mh.setAttribute('role', 'none'); menu.replaceChildren(mh);
-    for (const m of ['default', 'need', 'all', 'list', 'mute']) {
-      const b = el('button', 'mi', T('ws.notice.m.' + m)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(m === cur)); b.dataset.k = 'n-' + m;
-      b.addEventListener('click', async (e) => { e.stopPropagation(); closeWsMenu(true); await ntWsPrefSet(id, m); });
-      menu.append(b);
-    }
-    (menu.querySelector('[aria-checked="true"]') || menu.querySelector('[role=menuitemradio]')).focus();
-  }
   document.addEventListener('mousedown', (e) => { if (wsMenu && !wsMenu.el.contains(e.target)) closeWsMenu(false); }, true);
   document.addEventListener('scroll', (e) => { const t = e.target; if (wsMenu && (t === document || (t && t.contains && t.contains($('workspaces'))))) closeWsMenu(false); }, true); // 목록이 움직일 때만 닫는다(터미널 출력의 스크롤에는 반응하지 않는다)
   window.addEventListener('resize', () => closeWsMenu(false));
@@ -340,8 +329,6 @@
       const l1 = el('span', 'l1'); const nm = el('span', 'nm');
       if (editing) { const inp = makeWsInput(w, edit); nm.append(inp); wsEdit.input = inp; } else nm.append(el('span', 'n', w.title));
       l1.append(nm); 
-      const np = ntWsPref(w.id); // 세션별 알림 설정이 있으면 이름 옆에 작은 표시(notices R16)
-      if (np && !editing) { const ni = el('span', 'ws-nmode', T('ws.notice.tag.' + np.m)); if (np.m === 'mute') ni.title = T('ws.notice.until', { t: new Date(np.until).toLocaleTimeString(lang === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) }); l1.append(ni); }
       const tl = Lib.wsTimeLabel(kid && Number.isFinite(w.reportAt) ? w.reportAt / 1000 : Number.isFinite(w.lastAt) ? w.lastAt / 1000 : NaN, Date.now()); // 1줄 오른쪽 시각: 하위 세션은 보고 시각, 그 밖은 마지막 기록의 시각
       if (tl) l1.append(el('span', 'wt', tl.kind === 'yesterday' ? T('ws.yesterday') : tl.text));
       const l2 = el('span', 'l2');
@@ -374,7 +361,7 @@
       if (w.noask === true) { const nk = el('span', 'na'); nk.setAttribute('aria-hidden', 'true'); dw.append(nk); } // 아이콘 왼쪽 위 작은 표지(--warn)
       if (!editing && lastOf.has(w.id)) wsFoldAttach(row, main, w, wsList.filter((x) => x.parentId === w.id).length); // 하위가 있는 부모: 접기 단추(aria-expanded 는 단추에 둔다). main 은 아직 row 에 붙기 전이라 단추가 앞에 놓인다
       if (hsig && !editing) main.setAttribute('aria-label', main.getAttribute('aria-label') + ' · ' + T('ws.kids.signal.aria', { n: hid.length }));
-      main.append(dw); if (editing) main.append(c); else { const rn = el('span', 'rn', w.title); rn.setAttribute('aria-hidden', 'true'); main.append(rn); if (num) main.append(kbdHint(num)); } // 펼친 띠의 이름·⌘숫자(접힌 띠에서는 CSS 가 숨긴다)
+      main.append(dw); if (editing) main.append(c); else { const rn = el('span', 'rn', w.title); rn.setAttribute('aria-hidden', 'true'); main.append(rn); const ni = ntWsTag(w.id); if (ni) { main.append(ni); main.setAttribute('aria-label', main.getAttribute('aria-label') + ' · ' + (ni.title || ni.textContent)); } if (num) main.append(kbdHint(num)); } // 펼친 띠의 이름·⌘숫자, 세션별 알림 표시 notices R16(접힌 띠에서는 CSS 가 숨긴다)
       // 띠에는 아이콘만 둔다. 이름·상태·마지막 말은 title·aria-label 로 읽힌다(이름 편집 중에만 입력칸이 있는 c 를 붙인다)
       if (!editing) {
         main.dataset.tip = w.title + ' · ' + T('agent.' + k) + (main.dataset.fold ? ' · ' + main.dataset.fold : ''); // 이름 말풍선(#ws-tip)의 글. title 속성은 쓰지 않는다(브라우저 말풍선과 겹침): 풀이는 aria-label 에 있다
@@ -802,7 +789,6 @@
       syncWs();
     }
   });
-
   // ---- 문구 적용 ----
   // @MX:ANCHOR [ui-apply-static] data-i18n* 요소의 글을 채운다
   // @MX:SPEC docs/specs/ui-theme.md
