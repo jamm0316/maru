@@ -1130,6 +1130,24 @@ function talkLastTwo(text, atStart) {
   if (j >= 0 && !(j === 0 && atStart !== true)) prev = talkLine(lines[j]);
   return { role: last.role, at: last.at, prevRole: prev ? prev.role : null, prevAt: prev ? prev.at * 1000 : null };
 }
+// 대화 기록 끝이 압축 표시(role mark, kind compact)로 끝나는가: 그 표시의 시각(밀리초) | NaN. 압축 뒤에 대화 줄(user·assistant)이 있으면 NaN.
+// 다른 표시 줄(relay 등)은 건너뛴다. 끝에서 20줄까지만 본다. 첫 줄은 잘렸을 수 있어 atStart 가 아니면 믿지 않는다(talkLast 와 같은 규칙)
+const TALK_COMPACT_SCAN = 20;
+function talkCompactAt(text, atStart) {
+  if (typeof text !== 'string') return NaN;
+  const lines = text.split('\n');
+  let seen = 0;
+  for (let i = lines.length - 1; i >= 0 && seen < TALK_COMPACT_SCAN; i--) {
+    if (!lines[i].trim()) continue;
+    if (i === 0 && atStart !== true) return NaN;
+    seen++;
+    let o = null; try { o = JSON.parse(lines[i]); } catch { return NaN; }
+    if (!o || typeof o !== 'object' || Array.isArray(o) || o.role !== 'mark') return NaN; // 대화 줄이거나 모르는 줄: 압축이 마지막 일이 아니다
+    if (o.kind !== 'compact') continue;
+    return typeof o.at === 'number' && Number.isFinite(o.at) && o.at > 0 ? o.at * 1000 : NaN;
+  }
+  return NaN;
+}
 // 입력창이 글을 터미널에 넣어도 되는가. 보내기를 통과하는 조합은 "모든 조건이 맞을 때" 하나뿐이다. 애매하면 거부한다.
 // 원칙: "방금 답변이 정상으로 끝났고 그 뒤로 터미널에 아무 입력도 없었다"가 확인될 때만 보낸다.
 // c = { hasTerm, cc(Claude 화면), procName, knownName, hooked(훅으로 상태가 들어오는 세션), ux(화면에 그리는 상태), bg(백그라운드 작업 수), bracketed, quietMs, dirty,
@@ -1227,7 +1245,7 @@ function readScreenOk(r, c) {
 // wait: 그 밖(권한 확인 창 waiting, 일하는 중 busy, 입력줄에 쓰던 글 draft, 끊긴 턴 failed 등). why 는 TELL_WHYS 중 하나(보낸 쪽과 화면에 보일 까닭)
 // @MX:ANCHOR [tell-path] 이어 지시를 바로 넣을지·화면을 확인하고 넣을지·기다릴지 고른다
 // @MX:SPEC docs/specs/child-sessions.md
-// @MX:WARN screen 은 first 만 넘긴다. touched·draft·failed·waiting·busy 를 이 길로 풀지 않는다
+// @MX:WARN screen 은 first 와 답변 뒤 압축으로 생긴 failed(tellAfterCompact)만 넘긴다. touched·draft·그 밖의 failed·waiting·busy 를 이 길로 풀지 않는다
 // @MX:REASON 사용자가 하위 세션 터미널에 쓰던 글과 권한 확인 창에 마루의 글과 Enter 가 섞이면 안 된다
 const TELL_WHYS = ['busy', 'waiting', 'draft', 'failed', 'settling', 'screen', 'nosession', 'checking']; // checking: 화면 확인 길로 넣는 중(main 이 붙인다)
 function tellWhyOf(reason) {
@@ -1236,11 +1254,25 @@ function tellWhyOf(reason) {
   if (reason === 'first') return 'screen';
   return 'nosession';
 }
+// readCanSend 의 failed 가 답변 뒤 압축 때문인가(순수). 압축은 답변 줄 없이 쉬는 중 기록을 새 시각으로 남겨 두 시각이 어긋난다(2026-12-21, 이어 지시가 30분 대기 뒤 버려짐).
+// 모두 맞을 때만 참: 원래 기록과 표시가 idle, 이 pty 가 뜬 뒤의 기록, 대화 기록이 압축 표시로 끝남(compactAt), 마지막 대화 줄이 그 앞의 답변, 쉬는 중 기록이 압축 시각 이후, 쉬는 중 기록 뒤 터미널 입력·쓰던 글 없음
+function tellAfterCompact(c) {
+  if (c.rawState !== 'idle' || c.ux !== 'idle') return false;
+  const { compactAt, recAt, startAt, talkRole, talkAt } = c;
+  if (![compactAt, recAt, startAt, talkAt].every(Number.isFinite)) return false;
+  if (talkRole !== 'assistant' || recAt < startAt) return false;
+  if (c.dirty !== false || !Number.isFinite(c.inAt) || c.inAt >= recAt) return false; // 압축 뒤 터미널 입력·쓰던 글이 있으면 아니다(readCanSend 는 failed 를 touched·draft 보다 먼저 낸다)
+  return talkAt <= compactAt + 1000 && recAt >= compactAt - 1000; // 기록 시각은 초 단위로 내림된다: 1초를 허용한다
+}
 function tellPath(c) {
   try {
     if (!c || typeof c !== 'object') return { path: 'wait', why: 'nosession' };
     const can = readCanSend(c);
     if (can.ok) return { path: 'direct' };
+    if (can.reason === 'failed' && tellAfterCompact(c)) { // 답변 뒤 압축(자동·/compact)만 있었다: 끊긴 턴이 아니다. 화면을 확인하고 넣는다
+      const sc = readCanSendScreen(c);
+      return sc.ok ? { path: 'screen' } : { path: 'wait', why: tellWhyOf(sc.reason) };
+    }
     if (can.reason !== 'first' || c.rawState != null || c.ux !== 'none') return { path: 'wait', why: tellWhyOf(can.reason) };
     const sc = readCanSendScreen(c);
     return sc.ok ? { path: 'screen' } : { path: 'wait', why: tellWhyOf(sc.reason) };
@@ -1593,7 +1625,7 @@ const api = {
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
-  askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS,
+  askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
   readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,

@@ -32,6 +32,7 @@ const READ_SEND_GAP_MS = 500;
 const TALK_TAIL_BYTES = 1 << 21;
 const talkTailCache = new Map(); // 작업 공간 id -> { sid, mtime, size, last, pv(L.talkPreview 의 결과 | null) }
 function talkLastOf(w) { const e = talkTailOf(w, false); return e ? e.last : null; } // 보내기 판정의 입력: 이전과 같은 값
+function talkCompactOf(w) { const e = talkTailOf(w, false); return e && Number.isFinite(e.compactAt) ? e.compactAt : NaN; } // 대화 기록이 압축 표시로 끝나면 그 시각(이어 지시 tellAfterCompact)
 // @MX:ANCHOR [shell-ws-row-talk] 작업 공간 목록 줄의 마지막 말과 시각을 만든다
 // @MX:SPEC docs/specs/app-shell.md
 // 작업 공간 목록 줄의 값: { preview: { role, text } | null, lastAt(밀리초) | null }. 끄기 설정(profile.wsPreview)이 꺼져 있으면 main 이 preview 를 비운다(시각은 남는다)
@@ -62,7 +63,7 @@ function talkTailOf(w, peek) {
     const len = Math.min(st.size, TALK_TAIL_BYTES); const buf = Buffer.alloc(len);
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
     const last = got === len ? L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null; // 마지막 두 줄(앞 줄이 읽은 범위 밖이면 prev 는 null)
-    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null, buf: got === len ? buf.toString('utf8') : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
+    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, compactAt: got === len ? L.talkCompactAt(buf.toString('utf8'), len === st.size) : NaN, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null, buf: got === len ? buf.toString('utf8') : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
     talkTailCache.set(w.id, ent);
     return ent;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
@@ -76,7 +77,7 @@ function readCtxBase(w, now) {
   const state = ST.wsState(w); const rec = ST.readAgentState(w);
   const last = talkLastOf(w);
   return {
-    rawState: rec ? (rec.state === 'waiting' && L.escInterrupted(rec, w.escAt, now) ? 'busy' : rec.state) : null, recAt: rec ? rec.atMs : NaN, talkRole: last ? last.role : null, talkAt: last ? last.at : NaN, talkUserAt: last && last.role === 'assistant' && last.prevRole === 'user' && Number.isFinite(last.prevAt) ? last.prevAt : null, inAt: Number.isFinite(w.ptyInAt) ? w.ptyInAt : NaN, startAt: Number.isFinite(w.ptyStartAt) ? w.ptyStartAt : NaN, // 새 규칙의 입력: 원래 기록(낮추지 않은 값)·시각(밀리초)·마지막 대화 줄·마지막 pty 입력·pty 시작
+    rawState: rec ? (rec.state === 'waiting' && L.escInterrupted(rec, w.escAt, now) ? 'busy' : rec.state) : null, recAt: rec ? rec.atMs : NaN, talkRole: last ? last.role : null, talkAt: last ? last.at : NaN, compactAt: talkCompactOf(w), talkUserAt: last && last.role === 'assistant' && last.prevRole === 'user' && Number.isFinite(last.prevAt) ? last.prevAt : null, inAt: Number.isFinite(w.ptyInAt) ? w.ptyInAt : NaN, startAt: Number.isFinite(w.ptyStartAt) ? w.ptyStartAt : NaN, // 새 규칙의 입력: 원래 기록(낮추지 않은 값)·시각(밀리초)·마지막 대화 줄·마지막 pty 입력·pty 시작
     hasTerm: !!w.term, cc: !!w.term && L.isClaudeUi({ launched: !!ROOT && !w.fx && !SMOKE, state, claudeFound: WS.claudeFound() }),
     procName: OPEN.termProc(w), knownName: w.claudeProc || '', hooked: !!ROOT && (w.isRoot === true || ST.sessionHooked(w)), ux: WS.derivedState(w, state),
     bg: L.bgCount(rec, state, now, SUBS_TTL_MS), bracketed: w.bracketed === true, quietMs: now - (w.lastOutputAt || 0), dirty: w.draft === true,

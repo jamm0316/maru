@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- A follow-up instruction (`maru tell`) to a sub-session waited 30 minutes and was dropped when the session had compacted its conversation after the last answer. Maru now checks the session's screen and puts the instruction in.
+- `maru tell` and `maru ws list` did not show whether a follow-up instruction went in or why it waits. The result now stays in the saved workspace list.
+- When a follow-up instruction does not go through, Maru explains the reason in plain words and does not ask you to run terminal commands.
+
 ## [1.10.0] - 2026-12-21
 
 ### Added
