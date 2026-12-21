@@ -754,6 +754,14 @@ reset_rp
 mkrep "$((NOW-800))" "$CH" t/alpha MyProj 0 "선택지 없는 보고"
 out=$(cr); check "선택지 없는 보고는 질문 표지 없음" hasnt "$out" "고르라고 묻는 질문"
 reset_rp
+mkrep "$((NOW-700))" "$CH" t/alpha MyProj 0 "$(printf '```maru-surface\nchoice: 어떻게 할까요?\n- /login 해 줘\n- 두기\n```\n')"
+out=$(cr); check "슬래시 명령처럼 보이는 선택지가 섞이면 질문 표지 없음" hasnt "$out" "고르라고 묻는 질문"
+reset_rp
+mkrep "$((NOW-600))" "$CH" t/alpha MyProj 0 "$(printf '```maru-surface\nchoice: 첫 질문\n- 가\n- 나\n```\n')"
+mkrep "$((NOW-500))" "dddddddd-1111-2222-3333-444444444444" null OtherDir 0 "$(printf '```maru-surface\nchoice: 둘째 질문\n\n* 다\n* 라\n```\n')"
+out=$(cr)
+checkall "질문으로 끝나는 보고가 둘이면 가장 새 보고 하나만 표지(빈 줄·* 글머리도 선택지)" [ "$(printf "%s" "$out" | grep -c "고르라고 묻는 질문")" = 1 ] '&&' has "$out" "«둘째 질문»" '&&' has "$out" "«다» / «라»"
+reset_rp
 # 최신 5개만, 나머지는 다음 번
 NOW=$("$REAL_PY" -c 'import time;print(int(time.time()*1000))')
 for i in 1 2 3 4 5 6 7; do mkrep "$((NOW-10000+i*100))" "$CH" t/alpha MyProj 0 "본문 번호 $i"; done
