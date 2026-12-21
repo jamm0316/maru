@@ -12,10 +12,20 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Find in the reading view: ⌘F opens a find bar, ⌘G and ⇧⌘G move between matches, and Esc closes it. "Find…" is also in the Edit menu.
 
 ### Changed
+- Background work (session review, nightly cleanup, memory edits, checks) no longer loads hooks from other tools in your global Claude settings. A background run that took about 3 minutes now takes seconds.
+- Your always-on rules (such as answer style) are loaded in full at the start of every session in every space, not only as a one-line summary.
+- The company space can use your personal Claude account skills (except ones you keep personal), and the `/` list sends their text there too.
+- When a question needs code read and no fitting session is open, Maru opens one right away instead of asking first, and tells you whether it opened.
+- A reply quote shows as a quote box at the top of your message bubble, and the reply line in the input box shows up to two lines.
+- The large mermaid view centers a short diagram vertically.
+- Settings: the per-space calendar and reminder lists moved under "This Mac", work in any space, and list every Mac calendar.
 - When a sub-session's report ends with a question for you, Maru asks you the same question with the same options and sends your pick to that session.
 - Maru reports a sub-session's work as its own report ("I did …") instead of passing it on as hearsay. What it has not checked itself is marked once as not yet checked.
 
 ### Fixed
+- Reopening a large session showed Claude Code's "resume from summary" menu only in the terminal. It now shows as a choice card in the reading view.
+- In the company space, Maru could not open a sub-session for a company project ("project unknown").
+- A reply sent with a pasted picture showed a raw `<reply-to>` tag in the bubble.
 - The plan checklist could still appear two or three times in one turn when the plan changed during the work. A turn now shows one plan.
 - Maru's checklist could end with items marked "Not confirmed" after it handed them to a sub-session. Maru now closes every item before its last answer.
 - "Maru passed along": when Maru hands the work to a sub-session, the items are no longer marked "Not used" against Maru's own answer. The sub-session marks which ones it used.
