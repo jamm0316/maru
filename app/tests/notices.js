@@ -212,3 +212,12 @@ t('notices: 거르기(R17) — noticeFilter·noticeFilterOpts, 칸 없는 알림
   assert.ok(/ntF = \{ space: '', ws: '', cls: '' \}; ntTabsSync\(\)/.test(rn), '열 때마다 거르기를 비운다');
   for (const k of ['notice.f.space', 'notice.f.ws', 'notice.f.cls', 'notice.f.all', 'notice.f.me']) { assert.ok(I.t('ko', k) !== k, k); assert.ok(I.t('en', k) !== k, k); }
 });
+
+t('notices: 세션별 알림(R16) — 새 설정은 앞에(상한에 밀리지 않음), 닫힌 세션은 치움, 전체에서 끈 종류는 그대로 끔', () => {
+  const main = srcText('main.js');
+  assert.ok(/L\.noticeWsPrefs\(mine \? \{ \[id\]: mine, \.\.\.keep \} : keep\)/.test(main) && /filter\(\(\[k\]\) => k !== id && ST\.wsOf\(k\)\)/.test(main));
+  assert.ok(/if \(wsLv === 'list' && L\.noticeLevel\(\{ code: 'notice\.turn', cls \}, st\.prefs\) === 'off'\) wsLv = null;/.test(main));
+  const many = {}; for (let i = 0; i < 205; i++) many['w' + i] = { m: 'list' };
+  assert.strictEqual(Object.keys(L.noticeWsPrefs({ wnew: { m: 'all' }, ...many }, NOW)).length, 200);
+  assert.ok('wnew' in L.noticeWsPrefs({ wnew: { m: 'all' }, ...many }, NOW), '앞에 둔 새 설정은 남는다');
+});

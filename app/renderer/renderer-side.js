@@ -181,7 +181,7 @@
   // 작업 공간 메뉴의 「알림」: 메뉴 내용을 이 세션의 알림 고르기로 바꾼다(notices R16)
   function wsNoticeOpts(menu, id) {
     const cur = (ntWsPref(id) || {}).m || 'default';
-    menu.replaceChildren(el('div', 'mh', T('ws.notice.head')));
+    const mh = el('div', 'mh', T('ws.notice.head')); mh.setAttribute('role', 'none'); menu.replaceChildren(mh);
     for (const m of ['default', 'need', 'all', 'list', 'mute']) {
       const b = el('button', 'mi', T('ws.notice.m.' + m)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(m === cur)); b.dataset.k = 'n-' + m;
       b.addEventListener('click', async (e) => { e.stopPropagation(); closeWsMenu(true); await ntWsPrefSet(id, m); });

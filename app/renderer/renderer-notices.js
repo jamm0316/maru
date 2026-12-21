@@ -157,7 +157,8 @@
     const shown = fOn ? Lib.noticeFilter(ib.notifications, ntF) : ib.notifications;
     const need = shown.filter((e) => Lib.noticeLevel(e, pf) === 'on');
     const quiet = shown.length - need.length;
-    $('nt-n-need').textContent = String(need.length + (pf.appr === 'on' ? ib.approvals.length : 0)); $('nt-n-all').textContent = String(ib.notifications.length + ib.approvals.length);
+    const apF = !ntF.space && !ntF.ws && (!ntF.cls || ntF.cls === 'appr') ? ib.approvals.length : 0; // 거르기에 맞는 승인 대기 수
+    $('nt-n-need').textContent = String(need.length + (pf.appr === 'on' ? apF : 0)); $('nt-n-all').textContent = String(shown.length + apF);
     const list = (ntTab === 'need' ? need : shown).slice(0, NT_ROWS_MAX);
     if (!list.length && !(apShow && ib.approvals.length)) box.append(el('div', 'empty', T(ntTab === 'need' && quiet ? 'notice.empty.need' : 'notice.empty')));
     let day = '';
