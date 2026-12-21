@@ -86,8 +86,9 @@ function refuseChild(reason, name, authedWsId) {
   setChildNote(w, { kind: 'refused', reason: L.childReasonCode(reason) });
 }
 const wsFacts = () => wsOrder().map((w) => ({ id: w.id, sessionId: w.sessionId, hasTerm: !!w.term, proc: OPEN.termProc(w), isRoot: w.isRoot === true, parentId: w.parentId, origin: w.origin, key: w.reqKey || null }));
-function registryKeys() {
-  const reg = ROOT ? readHead(path.join(ROOT, 'data', 'projects.txt'), L.PROJ_REG_MAX_BYTES) : null;
+// 요청한 총괄의 칸(space)의 프로젝트 목록. 회사 칸 총괄은 회사 data/projects.txt 에 등록하므로 개인 목록만 보면 --project 가 늘 project-unknown 으로 거절된다(2026-12-21)
+function registryKeys(space) {
+  const reg = ROOT ? readHead(path.join(ST.dataRootOf(space), 'projects.txt'), L.PROJ_REG_MAX_BYTES) : null;
   return new Set(reg ? L.parseProjectRegistry(reg.text, reg.truncated).map((x) => x.key) : []);
 }
 function realDir(cwd) {
@@ -154,7 +155,7 @@ async function handleChildRequest(item) {
   }
   if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
   if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; } // maru ws done / maru done(v=4): 하위 세션을 완료로 옮긴다(R32)
-  const keys = registryKeys();
+  const keys = registryKeys(item.space); // 회사 칸 요청이면 위에서 보낸 작업 공간이 그 칸임을 확인했다
   const d = L.decideChildRequest({
     name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(), requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), wsCount: wss.size, childCount: totalChildren,
     accepted: childAccepted, launches: budget.list, seen: seenMacs, realDir, projectKnown: (k) => keys.has(k),
