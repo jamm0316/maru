@@ -1402,6 +1402,27 @@ body.read-sel-on .read-item .read-acts{opacity:0;pointer-events:none}
 .read-fill-x:hover:not(:disabled){color:var(--ink)}
 .read-fill-x:disabled{cursor:default;opacity:.75}
 /* 질문 카드(§29): 글 영역(질문·선택지, 모델이 쓴 글)과 단추 영역(앱의 문구)을 선으로 나눈다. 색은 :root 변수만(주황 없음), 글자는 12·14px */
+/* 입력 부품 카드(live-surface R33): 세션이 답을 기다린다. 기존 질문 카드의 선택지·입력 칸 모양을 그대로 쓰고, 주황 점과 고리로 기다림을 알린다 */
+.read-sask{display:flex;flex-direction:column;max-width:560px;margin:12px 0 0;background:var(--panel);border:1px solid var(--soft);border-radius:12px;overflow:hidden;box-shadow:0 0 0 3px color-mix(in srgb,var(--or) 18%,transparent)}
+.read-sask[hidden]{display:none}
+.read-sask-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;font-size:13px;line-height:1.5;border-bottom:1px solid var(--line2)}
+.read-sask-t{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ink)}
+.read-sask-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--or)}
+.read-sask-meta{font-size:12px;color:var(--mute);text-align:right}
+.read-sask-body{display:flex;flex-direction:column;gap:16px;padding:14px}
+.read-sask-sub{margin:0;font-size:12px;line-height:1.5;color:var(--mute);overflow-wrap:anywhere}
+.read-sask-q{display:flex;flex-direction:column;gap:8px;min-width:0}
+.read-sask-ql{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+.read-sask-qt{font-size:14px;font-weight:700;line-height:1.45;color:var(--ink);overflow-wrap:anywhere}
+.read-sask-kind{font-size:12px;color:var(--mute)}
+.read-sask-row{display:flex;flex-wrap:wrap;gap:6px}
+.read-sask-row .read-ask-opt{width:auto;align-items:center;padding:7px 12px}
+.read-sask-row .read-ask-ic{margin-top:0}
+.read-sask-tag{font-size:11px;line-height:1.5;color:var(--mute);border:1px solid var(--line2);border-radius:999px;padding:0 6px}
+.read-sask-in{width:100%;box-sizing:border-box;padding:7px 10px}
+.read-sask-foot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:10px 14px;background:var(--box);border-top:1px solid var(--line2)}
+.read-sask-note{margin:0;flex:1 1 200px;min-width:0;font-size:12px;line-height:1.5;color:var(--mute)}
+.read-sask-acts{display:flex;flex-wrap:wrap;gap:8px}
 .read-ask{display:flex;flex-direction:column;margin:12px 0 0;background:var(--panel);border:1px solid var(--line2);border-radius:12px;overflow:hidden}
 .read-ask[hidden]{display:none}
 .read-ask-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 14px;font-size:14px;line-height:1.5;border-bottom:1px solid var(--line2)}

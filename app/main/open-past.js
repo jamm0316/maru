@@ -469,6 +469,35 @@ ipcMain.on('read:ta-draft', (e, id, on) => {
 // @MX:SPEC docs/specs/ask-hook.md
 // @MX:WARN 앱이 답을 스스로 만들거나 터미널에 쓰는 코드를 넣지 않는다
 // @MX:REASON 넣으면 사용자 대신 답하게 되어 R2·R11 이 깨진다
+// @MX:ANCHOR [sask-answer-ipc] 입력 부품 카드의 답을 받아 검증하고 서명해 쓴다(live-surface R34). 렌더러는 요청 id·action·부품별 값만 보낸다
+// @MX:SPEC docs/specs/live-surface.md
+// @MX:WARN 앱이 답을 스스로 만들거나 모델 글(choice·next 단추)에서 답을 만드는 길을 넣지 않는다
+// @MX:REASON 사용자가 「보내기」를 누른 값만 세션에 가야 한다. 서명이 그 보증이다
+ipcMain.handle('read:sask-answer', (e, id, payload) => {
+  const w = SYS.wsFrom(e, id);
+  if (!w || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'skip')) return { ok: false, reason: 'invalid' };
+  if (w.id !== S.activeId) return { ok: false, reason: 'inactive' };
+  if (S.picking || S.closing || S.quitAsking || S.restarting || S.openingTodo) return { ok: false, reason: 'busy-ui' };
+  const req = w.sask;
+  if (!req || typeof payload.askId !== 'string' || req.id !== payload.askId || ASK.saskDoneOf(w).includes(req.id) || w.readOn !== true) return { ok: false, reason: 'stale' };
+  const nowMs = Date.now();
+  if (!L.askTimeLeftOk(req.until, nowMs / 1000)) return { ok: false, reason: 'expired' }; // 3초 미만 남았으면 서버가 받기 전에 끝난다
+  let built = null;
+  if (payload.action === 'answer') { built = L.saskBuildAnswer(req, payload.values); if (!built.ok) return { ok: false, reason: built.reason }; }
+  const values = built ? built.values : {};
+  if (!ASK.ASK_FAKE()) {
+    if (!w.term) return { ok: false, reason: 'stale' };
+    const live = ASK.saskReadReq(w, nowMs / 1000); // 서버가 이미 끝냈으면(요청 파일이 사라졌다) 쓰지 않는다
+    if (!live || live.id !== req.id || live.pid !== req.pid) return { ok: false, reason: 'stale' };
+    const text = L.saskSignText(req, payload.action, values); const sig = text ? ASK.askSign(text) : '';
+    const json = sig ? L.saskAnswerJson(req, payload.action, values, sig) : null;
+    if (!json || !ASK.saskWriteAns(w, json)) return { ok: false, reason: 'save' };
+  }
+  const done = ASK.saskDoneOf(w); done.push(req.id); while (done.length > ASK.SASK_DONE_MAX) done.shift();
+  w.sask = null;
+  WS.wsChanged(false);
+  return { ok: true };
+});
 ipcMain.handle('read:ask-answer', (e, id, payload) => {
   const w = SYS.wsFrom(e, id);
   if (!w || !payload || typeof payload !== 'object' || Array.isArray(payload) || (payload.action !== 'answer' && payload.action !== 'terminal' && payload.action !== 'chat')) return { ok: false, reason: 'invalid' };

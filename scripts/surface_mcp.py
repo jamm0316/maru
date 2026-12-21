@@ -2,9 +2,12 @@
 # @MX:NOTE 마루 전용 MCP 서버(stdio JSON-RPC): 에이전트가 id 붙은 「단계」 부품을 내보내고 고치면 op 한 줄씩 <id>.surf.jsonl 에 덧붙인다(maru-surf/1)
 # @MX:SPEC docs/specs/live-surface.md
 # 표준 라이브러리만 쓴다. 환경: MARU_APP_SESSION(작업 공간 id), MARU_SURF_DIR(상태 폴더. 없으면 이 저장소의 data/state/app).
+import hashlib
+import hmac
 import json
 import os
 import re
+import signal
 import stat
 import sys
 import time
@@ -86,6 +89,16 @@ PATCH_DESC = (
     "check item: state/label/why; range item: label/low/high/icon; strip item: head/value/small/icon. "
     "table and chart cannot be patched: put the whole part again. One call per moment."
 )
+ASK_DESC = (
+    "Ask the user and wait for the answer, inside the Maru reading view: a card with up to 4 inputs and Skip / Send buttons. "
+    "Use it when you cannot go on without a choice or a short value from the user (a deploy target, a name, which option). "
+    "parts: select{id,t:'select',label,options:[2-6 short texts],rec?} (rec: one option shown as suggested, never picked for the user) "
+    "and field{id,t:'field',label,hint?,max?(1-300, default 200),opt?(true: may be left empty)}; ids match [a-z0-9][a-z0-9_-]{0,31}. "
+    "s: the surface id of your checklist, so the answers are kept there as a table. "
+    "The call blocks until the user sends, skips or the time runs out (wait seconds, 30-540, default 540). "
+    "The result is JSON: action answer (values by part id), skip, or timeout. On skip or timeout do not ask again now. "
+    "Never ask for passwords, keys or tokens. If the reading view cannot show the card, the call fails at once: then ask in your answer text instead."
+)
 # 서버 지시문(initialize 의 instructions): Claude Code 가 시스템 프롬프트에 넣는다. 도구 설명과 달리 도구가 미뤄져도 보인다(live-surface.md R26)
 # @MX:ANCHOR [surf-mcp-bg] 백그라운드로 돌리고 대화를 이어 가는 규칙(모든 앱 세션)
 # @MX:SPEC docs/specs/live-surface.md
@@ -146,6 +159,20 @@ TOOLS = [
                 },
             },
             "required": ["s", "patches"],
+        },
+    },
+    {
+        "name": "surface_ask",
+        "description": ASK_DESC,
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "s": {"type": "string", "description": "surface id of your checklist"},
+                "title": {"type": "string"},
+                "parts": {"type": "array", "items": {"type": "object"}},
+                "wait": {"type": "integer", "minimum": 30, "maximum": 540},
+            },
+            "required": ["parts"],
         },
     },
 ]
@@ -605,8 +632,292 @@ def resolve_patch_ids(s, patches):
     return out, warn
 
 
+# ---- 입력 부품(live-surface.md R31~R36): surface_ask. 앱이 카드를 그리고, 사용자가 보낸 값만 서명해 돌려준다 ----
+# 파일(상태 폴더): <세션>.saskon(앱이 10초마다 갱신), <세션>.sask.json(이 서버가 씀), <세션>.sask.ans.json(앱이 씀)
+SASK_PARTS_MAX, SASK_OPTS = 4, (2, 6)
+SASK_LABEL_MAX, SASK_OPT_MAX, SASK_HINT_MAX, SASK_TITLE_MAX, SASK_FIELD_MAX, SASK_FIELD_DEF = 80, 40, 80, 60, 300, 200
+SASK_WAIT = (30, 540, 540)   # (최소, 최대, 기본) 초
+SASK_FRESH = 30              # saskon 이 이 초 안에 갱신돼 있어야 카드를 낸다
+SASK_STEP = 0.3
+SASK_MAXANS = 65536
+SASK_PUB_RE = re.compile(r"[89a-f][0-9a-f]{511}")
+SASK_SIG_RE = re.compile(r"[0-9a-f]{1,512}")
+SASK_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
+# 줄바꿈·탭을 포함한 제어 문자와 방향 전환 문자(앱 SASK_BAD 와 같다)
+SASK_BAD = re.compile("[\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+SASK_NOT_HERE = ("the Maru reading view cannot show a question card now (the user is not looking at it, or the app is closed). "
+                 "Do not retry; ask the question in your answer text instead.")
+
+
+def sask_text(v, mx, req, what):
+    if not isinstance(v, str):
+        return "%s must be text" % what
+    if req and not v.strip():
+        return "%s is required" % what
+    if ulen(v) > mx:
+        return "%s must be at most %d chars" % (what, mx)
+    if SASK_BAD.search(v):
+        return "%s must be one line without control characters" % what
+    return None
+
+
+def check_ask(a):
+    """surface_ask 인자를 앱 saskParseRequest 와 같은 규칙으로 본다. -> (오류 글|None, 요청에 넣을 부품 목록)"""
+    if not isinstance(a, dict):
+        return "arguments must be an object", None
+    s = a.get("s", "main")
+    if not isinstance(s, str) or not ID_RE.match(s):
+        return "s must match [a-z0-9][a-z0-9_-]{0,31}", None
+    if "title" in a:
+        e = sask_text(a["title"], SASK_TITLE_MAX, True, "title")
+        if e:
+            return e, None
+    w = a.get("wait", SASK_WAIT[2])
+    if isinstance(w, bool) or not isinstance(w, int) or not SASK_WAIT[0] <= w <= SASK_WAIT[1]:
+        return "wait must be an integer from %d to %d" % SASK_WAIT[:2], None
+    ps = a.get("parts")
+    if not isinstance(ps, list) or not 1 <= len(ps) <= SASK_PARTS_MAX:
+        return "parts must be a list of 1 to %d inputs" % SASK_PARTS_MAX, None
+    out, ids = [], set()
+    for i, p in enumerate(ps):
+        w0 = "parts[%d]" % i
+        if not isinstance(p, dict):
+            return w0 + " must be an object", None
+        pid = p.get("id")
+        if not isinstance(pid, str) or not ID_RE.match(pid) or pid in ids:
+            return w0 + ".id must be unique and match [a-z0-9][a-z0-9_-]{0,31}", None
+        ids.add(pid)
+        e = sask_text(p.get("label"), SASK_LABEL_MAX, True, w0 + ".label")
+        if e:
+            return e, None
+        t = p.get("t")
+        if t == "select":
+            opts = p.get("options")
+            if not isinstance(opts, list) or not SASK_OPTS[0] <= len(opts) <= SASK_OPTS[1]:
+                return w0 + ".options must be a list of %d to %d texts" % SASK_OPTS, None
+            for o in opts:
+                e = sask_text(o, SASK_OPT_MAX, True, w0 + ".options[]")
+                if e:
+                    return e, None
+            if len(set(opts)) != len(opts):
+                return w0 + ".options must not repeat", None
+            q = {"id": pid, "t": "select", "label": p["label"], "options": list(opts)}
+            if "rec" in p:
+                if p["rec"] not in opts:
+                    return w0 + ".rec must be one of the options", None
+                q["rec"] = p["rec"]
+        elif t == "field":
+            q = {"id": pid, "t": "field", "label": p["label"]}
+            if "hint" in p:
+                e = sask_text(p["hint"], SASK_HINT_MAX, False, w0 + ".hint")
+                if e:
+                    return e, None
+                if p["hint"]:
+                    q["hint"] = p["hint"]
+            mx = p.get("max", SASK_FIELD_DEF)
+            if isinstance(mx, bool) or not isinstance(mx, int) or not 1 <= mx <= SASK_FIELD_MAX:
+                return w0 + ".max must be an integer from 1 to %d" % SASK_FIELD_MAX, None
+            q["max"] = mx
+            opt = p.get("opt", False)
+            if not isinstance(opt, bool):
+                return w0 + ".opt must be true or false", None
+            q["opt"] = opt
+        else:
+            return w0 + ".t must be select or field", None
+        out.append(q)
+    return None, out
+
+
+def sask_hex(v):
+    return v.encode("utf-8").hex()
+
+
+def sask_sign_text(rid, action, parts, values):
+    lines = ["maru-sask-v1", rid, action]
+    if action == "answer":
+        lines += [sask_hex(p["id"]) + ":" + sask_hex(values[p["id"]]) for p in parts]
+    return "\n".join(lines).encode("utf-8")
+
+
+# @MX:WARN 서명을 파싱하지 않고 기대값과 통째로 비교한다(ask-hook.sh 의 sig_ok 와 같은 방식)
+# @MX:REASON 느슨해지면 같은 계정의 다른 프로세스가 사용자 대신 답을 쓸 수 있다
+def sask_sig_ok(n, sig, msg):
+    if not (isinstance(sig, str) and SASK_SIG_RE.fullmatch(sig)):
+        return False
+    v = int(sig, 16)
+    if not 0 < v < n:
+        return False
+    em = pow(v, 65537, n).to_bytes(256, "big")
+    exp = b"\x00\x01" + b"\xff" * (256 - 3 - 51) + b"\x00" + SASK_DIGEST_INFO + hashlib.sha256(msg).digest()
+    return hmac.compare_digest(em, exp)
+
+
+def sask_values_ok(parts, values):
+    """앱이 보낸 값이 요청의 부품과 맞는가(서명이 맞아도 한 번 더 본다)."""
+    if not isinstance(values, dict) or set(values) != {p["id"] for p in parts}:
+        return False
+    for p in parts:
+        v = values[p["id"]]
+        if not isinstance(v, str) or SASK_BAD.search(v):
+            return False
+        if p["t"] == "select" and v not in p["options"]:
+            return False
+        if p["t"] == "field" and (ulen(v) > p["max"] or v != v.strip() or (not v and not p["opt"])):
+            return False
+    return True
+
+
+def sask_regular(d, name, me):
+    """d 안의 name 이 내 소유의 일반 파일이면 os.lstat 결과, 아니면 None."""
+    try:
+        st = os.lstat(os.path.join(d, name))
+    except OSError:
+        return None
+    return st if stat.S_ISREG(st.st_mode) and st.st_uid == me else None
+
+
+def sask_unlink(d, name, ident=None):
+    """일반 파일만 지운다. ident((dev, ino))를 주면 그 파일일 때만."""
+    path = os.path.join(d, name)
+    try:
+        st = os.lstat(path)
+        if stat.S_ISREG(st.st_mode) and (ident is None or (st.st_dev, st.st_ino) == ident):
+            os.unlink(path)
+    except OSError:
+        pass
+
+
+def sask_read_answer(d, name, me, rid, parts, n):
+    """답 파일을 읽어 검증한다. -> ('answer', values) | ('skip', {}) | None(아직 없음·틀림: 틀린 파일은 지운다)"""
+    st = sask_regular(d, name, me)
+    if st is None:
+        try:
+            os.lstat(os.path.join(d, name))
+            sask_unlink(d, name)   # 일반 파일이 아닌 것이 자리에 있다: 지울 수 있으면 지운다(링크는 따라가지 않는다)
+        except OSError:
+            pass
+        return None
+    try:
+        fd = os.open(os.path.join(d, name), os.O_RDONLY | os.O_NOFOLLOW)
+        try:
+            raw = os.read(fd, SASK_MAXANS + 1)
+        finally:
+            os.close(fd)
+        a = json.loads(raw.decode("utf-8")) if len(raw) <= SASK_MAXANS else None
+    except (OSError, ValueError):
+        a = None
+    ok = isinstance(a, dict) and a.get("v") == 1 and a.get("id") == rid and a.get("action") in ("answer", "skip")
+    if ok:
+        act = a["action"]
+        vals = a.get("values") if act == "answer" else {}
+        ok = (act == "skip" or sask_values_ok(parts, vals)) and sask_sig_ok(n, a.get("sig"), sask_sign_text(rid, act, parts, vals))
+    sask_unlink(d, name, (st.st_dev, st.st_ino))
+    return (a["action"], a.get("values") if a["action"] == "answer" else {}) if ok else None
+
+
+def sask_term(*_):
+    raise SystemExit(0)   # 기다리는 중에 끝나도 finally 가 요청·답 파일을 지운다
+
+
+def sask_lang():
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(state_dir())), "profile.json"), encoding="utf-8") as f:
+            return "en" if json.load(f).get("lang") == "en" else "ko"
+    except (OSError, ValueError, AttributeError):
+        return "ko"
+
+
+def sask_record(s, rid, title, parts, action, values):
+    """답(또는 건너뜀·시간 초과)을 서피스 s 에 표 부품 하나로 남긴다(끝난 턴에도 남는다). 실패해도 질문의 결과는 그대로 돌려준다."""
+    ko = sask_lang() == "ko"
+    if action == "answer":
+        head = title or ("보낸 답" if ko else "Your answer")
+        rows = [[p["label"], values[p["id"]] or ("(비움)" if ko else "(empty)")] for p in parts]
+    else:
+        head = ("건너뜀" if ko else "Skipped") if action == "skip" else ("답 없이 넘어감" if ko else "No answer")
+        if title:
+            head = title + " · " + head
+        rows = [[p["label"], "—"] for p in parts]
+    tb = {"id": "ask-" + rid[:8], "t": "table", "title": head[:TITLE_MAX], "head": ["질문" if ko else "Question", "답" if ko else "Answer"],
+          "rows": [[c[:CELL_MAX] for c in r] for r in rows]}
+    append_op({"v": 1, "op": "put", "s": s, "at": now_ms(), "parts": [tb]})
+
+
+# @MX:ANCHOR [surf-mcp-ask] 질문 카드를 내고 서명한 답을 기다린다(live-surface R31~R36)
+# @MX:SPEC docs/specs/live-surface.md
+def call_ask(a):
+    err, parts = check_ask(a)
+    if err:
+        return err, True
+    sid = os.environ.get("MARU_APP_SESSION", "")
+    pub = os.environ.get("MARU_ASK_PUB", "")
+    if not SESS_RE.match(sid) or not SASK_PUB_RE.fullmatch(pub):
+        return SASK_NOT_HERE, True
+    n = int(pub, 16)
+    d = state_dir()
+    me = os.getuid()
+    try:
+        ds = os.lstat(d)
+    except OSError:
+        return SASK_NOT_HERE, True
+    if stat.S_ISLNK(ds.st_mode) or not stat.S_ISDIR(ds.st_mode) or ds.st_uid != me:
+        return SASK_NOT_HERE, True
+    on = sask_regular(d, sid + ".saskon", me)
+    if on is None or time.time() - on.st_mtime > SASK_FRESH:
+        return SASK_NOT_HERE, True
+    req_name, ans_name = sid + ".sask.json", sid + ".sask.ans.json"
+    if os.path.lexists(os.path.join(d, req_name)):
+        return "another question card is already open; wait for it to finish", True
+    sask_unlink(d, ans_name)   # 지난 답이 남아 있으면 지운다(id 가 달라 쓰이지는 않는다)
+    rid = os.urandom(8).hex()
+    now = time.time()
+    wait = a.get("wait", SASK_WAIT[2])
+    s = a.get("s", "main")
+    req = {"v": 1, "id": rid, "pid": os.getpid(), "at": int(now), "until": int(now) + wait, "s": s, "parts": parts}
+    if "title" in a:
+        req["title"] = a["title"]
+    data = json.dumps(req, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    tmp = os.path.join(d, ".sask.%s.tmp" % rid)
+    ident = None
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            os.write(fd, data)
+            st = os.fstat(fd)
+            ident = (st.st_dev, st.st_ino)
+        finally:
+            os.close(fd)
+        os.link(tmp, os.path.join(d, req_name))   # 자리에 무엇이 있으면 실패한다(덮어쓰지 않는다)
+    except OSError:
+        sask_unlink(d, os.path.basename(tmp))
+        return "could not open the question card", True
+    sask_unlink(d, os.path.basename(tmp))
+    result = ("timeout", {})
+    old = signal.signal(signal.SIGTERM, sask_term)
+    try:
+        while time.time() < req["until"]:
+            got = sask_read_answer(d, ans_name, me, rid, parts, n)
+            if got:
+                result = got
+                break
+            time.sleep(SASK_STEP)
+    finally:
+        sask_unlink(d, req_name, ident)
+        sask_unlink(d, ans_name)
+        signal.signal(signal.SIGTERM, old)
+    act, vals = result
+    sask_record(s, rid, a.get("title", ""), parts, act, vals)
+    if act == "answer":
+        return json.dumps({"action": "answer", "values": vals}, ensure_ascii=False), False
+    if act == "skip":
+        return json.dumps({"action": "skip", "note": "The user skipped this question. Do not ask it again now. Go on without it, or stop and say what is missing."}), False
+    return json.dumps({"action": "timeout", "note": "No answer within %d seconds. Do not ask it again now. Go on without it, or stop and say what is missing." % wait}), False
+
+
 def call_tool(name, args):
     warn = None
+    if name == "surface_ask":
+        return call_ask(args)
     if name not in ("surface_put", "surface_patch"):
         return "unknown tool", True
     err = check_args(name, args)

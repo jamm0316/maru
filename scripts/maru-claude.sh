@@ -234,23 +234,28 @@ if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE:-}" != 1 ]; then
 fi
 # 살아 있는 읽기 화면(maru-surf/1): 화면 블록 지시문과 같은 조건(surf_want=1)에서만 마루 전용 MCP 서버 "maru" 를 `--mcp-config` 로 붙인다.
 # "alwaysLoad": true 로 도구를 지연 로드(도구 찾기 단계) 없이 늘 올린다(live-surface.md R28).
-# 서버는 scripts/surface_mcp.py(python3 표준 라이브러리만). 도구 두 개는 `--settings` 의 permissions.allow 에 넣는다(저장소 루트 세션은 .claude/settings.json 에 이미 있다).
+# 서버는 scripts/surface_mcp.py(python3 표준 라이브러리만). 도구 세 개는 `--settings` 의 permissions.allow 에 넣는다(저장소 루트 세션은 .claude/settings.json 에 이미 있다).
 # MARU_NO_SURFACE_MCP=1 이거나 python3 를 못 찾거나 서버 파일이 보통 파일이 아니면 붙이지 않고 그대로 실행한다.
 # @MX:ANCHOR [surf-mcp-wire] 앱 세션에 surface MCP 서버를 붙이고 도구 허용을 더한다
 # @MX:SPEC docs/specs/live-surface.md
 mcpa=()
 if [ "$surf_want" = 1 ] && [ "${MARU_NO_SURFACE_MCP:-}" != 1 ] && [ -f "$SCRIPTS/surface_mcp.py" ] && [ ! -L "$SCRIPTS/surface_mcp.py" ]; then
   mpy=$(find_py)
+  # 입력 부품(surface_ask, live-surface R34): 질문 훅이 켜진 실행에서만 답 서명 검증용 공개 모듈러스를 서버에 넘긴다. 없으면 서버는 질문 카드를 내지 않는다
+  sask_pub=""; { [ "${MARU_ASK:-}" = 1 ] || [ -n "$ask_root" ]; } && [ "${MARU_NO_ASK:-}" != 1 ] && sask_pub="${MARU_ASK_PUB:-}"
   if [ -n "$mpy" ] && "$mpy" -I -c pass >/dev/null 2>&1 </dev/null; then
     mj=$("$mpy" -I -c '
 import json, sys
-print(json.dumps({"mcpServers": {"maru": {"command": sys.argv[1], "args": ["-I", sys.argv[2]], "alwaysLoad": True, "env": {"MARU_APP_SESSION": sys.argv[3], "MARU_SURF_DIR": sys.argv[4]}}}}, separators=(",", ":")))
-' "$mpy" "$SCRIPTS/surface_mcp.py" "$MARU_APP_SESSION" "${APPDATA_DIR:-${SCRIPTS%/*}/data}/state/app" 2>/dev/null) || mj=""
+env = {"MARU_APP_SESSION": sys.argv[3], "MARU_SURF_DIR": sys.argv[4]}
+if sys.argv[5]:
+    env["MARU_ASK_PUB"] = sys.argv[5]
+print(json.dumps({"mcpServers": {"maru": {"command": sys.argv[1], "args": ["-I", sys.argv[2]], "alwaysLoad": True, "env": env}}}, separators=(",", ":")))
+' "$mpy" "$SCRIPTS/surface_mcp.py" "$MARU_APP_SESSION" "${APPDATA_DIR:-${SCRIPTS%/*}/data}/state/app" "$sask_pub" 2>/dev/null) || mj=""
     case "$mj" in '{"mcpServers":{"maru":'*)
       mcpa=(--mcp-config "$mj")
       if [ "${#sset[@]}" -ge 2 ]; then
         case "${sset[1]}" in
-          '{"hooks":{'*'}'|'{"statusLine":{'*'}') sset[1]="${sset[1]%\}},\"permissions\":{\"allow\":[\"mcp__maru__surface_put\",\"mcp__maru__surface_patch\"]}}" ;;
+          '{"hooks":{'*'}'|'{"statusLine":{'*'}') sset[1]="${sset[1]%\}},\"permissions\":{\"allow\":[\"mcp__maru__surface_put\",\"mcp__maru__surface_patch\",\"mcp__maru__surface_ask\"]}}" ;;
           *) mcpa=() ;;
         esac
       fi ;;
