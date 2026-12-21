@@ -231,6 +231,13 @@ try:
         ctxdelta.snapshot(data_dir, mem, home, sess_id, cwd, env_project)
 except Exception:
     pass
+# 상시 규칙 본문(R51): 칸·세션 종류(마루 세션·하위 세션·다른 폴더)와 상관없이 같은 정의로 맨 앞(언어·칸 안내 다음)에 싣는다. 요지 한 줄만으로는 세부 형식이 전해지지 않는다.
+try:
+    import startmem
+    rules_text = startmem.rules(mem, LANG_EN)
+    if rules_text: out = rules_text + ("\n" + out if out else "")
+except Exception:
+    pass
 # 회사 칸 안내: 개인 내용이 있다·없다를 짐작해 말하지 않게 고정 문장으로 답하게 한다. 이 칸에서 읽어도 되는 캘린더·미리 알림 목록은 회사 data/state/lists.json 에서(그 회사 몫만 있다)
 try:
     sp_env = os.environ.get("MARU_SPACE", "")
@@ -238,10 +245,12 @@ try:
         nm = defang_angle(strip_bad(os.environ.get("MARU_SPACE_NAME", ""))).replace("[", "(").replace("]", ")").strip()[:40] or sp_env[8:]
         if LANG_EN:
             sline = ("[Maru space] This is the company space (" + nm + "). Personal memory and files are not visible from this space. "
-                     "If the user asks about personal content, answer: \"Personal content isn't available here. Ask in your personal space.\"\n")
+                     "If the user asks about personal content, answer: \"Personal content isn't available here. Ask in your personal space.\" "
+                     "The user's answer and working rules (Maru standing rules, `me--` memories) still apply here as they do in the personal space.\n")
         else:
             sline = ("[Maru space] 회사 칸(" + nm + ")입니다. 개인 기억·자료는 이 칸에서 볼 수 없습니다. "
-                     "사용자가 개인 내용을 물으면 『이 칸에서는 개인 내용을 볼 수 없어요. 개인 칸에서 물어봐 주세요.』라고 답합니다.\n")
+                     "사용자가 개인 내용을 물으면 『이 칸에서는 개인 내용을 볼 수 없어요. 개인 칸에서 물어봐 주세요.』라고 답합니다. "
+                     "사용자의 답·일하는 방식 규칙(마루 상시 규칙, `me--` 기억)은 개인 칸과 똑같이 이 칸에도 적용합니다.\n")
         cal, rem = [], []
         try:
             import json
