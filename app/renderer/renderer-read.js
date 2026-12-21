@@ -843,7 +843,7 @@
       const nx = readItems[idx + 1]; // 바로 다음 답변이 단 마루의 반응은 이 질문 아래에 보인다
       const mr = nx && nx.role === 'assistant' && typeof nx.react === 'string' ? nx.react : (!nx && idx === readItems.length - 1 ? readLive : ''); // 답이 끝나기 전에는 대화 기록에서 찾은 반응(readLive)
       wrap.append(readBarEl(readCurId + '|q:' + wrap.dataset.q, parts.xs ? parts.xs.raw : full, mr, text || parts.pastes.map((p) => p.text).join('\n\n')));
-      if (idx === readItems.length - 1) wrap.append(readSumSlot()); // 마지막 질문이 중단됐으면 그 아래에 접힌 요약 한 줄
+      if (idx === readItems.length - 1) wrap.append(readSumSlot(idx, 'q:' + wrap.dataset.q)); // 마지막 질문이 중단됐으면 그 아래에 접힌 요약 한 줄
       return wrap;
     }
     if (it.role === 'assistant') {
@@ -856,7 +856,7 @@
         if (kept && kept.sig === sig && kept.node.parentNode === readList) { mmKeepUsed.add(ik); for (const k of kept.keys) mmUsed.add(k); return kept.node; }
       }
       const wrap = el('div', 'read-item'); wrap.dataset.ik = ik; const box = el('div', 'read-a');
-      if (last) wrap.append(readSumSlot()); // 마지막 답변 위: 그 턴의 활동 한 줄 요약
+      wrap.append(readSumSlot(idx, ik)); // 답변마다 그 위: 그 턴의 활동 한 줄 요약(접힘, R33b)
       const ctx = { last, key: ik, sess: readCurId, ans: String(it.at), mmKeys: [] }; // 단추는 대화의 마지막 항목인 답변에서만 누를 수 있다
       for (const b of Array.isArray(it.blocks) ? it.blocks : []) { try { readBlock(box, b, ctx); } catch (x) { /* 이 블록만 건너뛴다 */ } }
       if (it.lost === true) box.append(el('p', 'read-note', T('read.lost')));
@@ -931,7 +931,6 @@
     for (const k of Array.from(readLiveRoots.keys())) if (!readLiveSurf.some((q) => q.at === k)) readLiveRoots.delete(k);
     putMarks(null);
     if (readQueueOn && readCurId === activeId) { try { frag.push(readQueueEl()); } catch (x) { /* 대기열 표시만 건너뛴다 */ } } // 대기열에 글이 있으면 맨 끝에 그 글과 「지금 바로 보내기」(R42)
-    if (readActLive()) readSumOpen = false; // 다음 질문이 작업 중이면 요약은 사라지고 펼침도 잊는다
     readRevealSnapNow = readRevealSnap(); // 목록을 고치고 상자를 숨기기 전에 캔버스 자리·물결 시점을 잰다(답변 짜임이 이어받는다, R21)
     const keepSet = new Set(frag); // 통째로 바꾸지 않고 맞춘다: 쓰지 않는 노드만 떼고, 이미 제자리에 있는 노드는 건드리지 않는다(떼었다 붙이면 iframe 이 다시 실린다)
     for (const c of Array.from(readList.children)) if (!keepSet.has(c)) c.remove();
@@ -968,7 +967,7 @@
       readKey = res.key; readItems = res.items; readMore = res.more === true; readLoaded = true;
       const qk = Lib.readLastQKey(readItems); // 새 질문이 생겼다: 받아 둔 활동 목록과 키를 비우고 이 틱에서 바로 다시 받는다
       let reAct = false;
-      if (qk !== '' && readActQ !== '' && qk !== readActQ) { readActGen++; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActSig = ''; readActOpen = false; readSumOpen = false; reAct = true; }
+      if (qk !== '' && readActQ !== '' && qk !== readActQ) { readActGen++; readActFetching = false; readActKey = ''; readActPast = Lib.actMergePast(readActPast, readActItems); readActItems = []; readActMore = 0; readActSumKey = null; readActSig = ''; readActOpen = false; reAct = true; } // 방금 끝난 턴의 활동은 지난 턴 활동으로 넘겨 둔다(다음 응답이 훅이 옮긴 것으로 바꾼다). 펼친 요약 줄은 줄마다 그대로 둔다
       if (qk !== '') readActQ = qk;
       readRender(); renderReadStatus(); // 마지막 항목이 바뀌었다: 활동 상자와 작업 중 줄을 다시 정한다
       if (reAct) readActFetch();

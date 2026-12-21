@@ -824,6 +824,67 @@ space_move() {
   return $rc
 }
 
+# ---- 목표 장부: apply_goals <stage의 goals.txt>
+# 새벽 정리(dream.sh)가 할 일과 같은 모델 호출에서 쓴 `목표|기한|관련 산출물|상태|출처 기억 이름` 줄을 검증해 $MARU_DATA/goals.txt 로 원자적으로 통째로 교체한다.
+# 기억 폴더 밖 파일이다(기억 검사·되돌리기 대상이 아님). 읽는 쪽은 아침 요약 실행기(brief_run.py)뿐이고 신뢰하지 않는다. 항상 0 을 반환한다.
+# 검증: 일반 파일(링크 거부)·32KB 이하·UTF-8 / 줄은 정확히 5칸 / 목표 1~40자, 기한은 빈칸이거나 실제 달력 날짜 YYYY-MM-DD, 산출물 0~40자, 상태 0~40자,
+# 출처 0~60자 / 제어·서식 문자 제거 + neutralize_body / 비밀값처럼 보이는 줄·목표 중복은 버림 / 10줄까지.
+# 틀린 줄은 버린다. 맞는 줄이 0개이거나 stage 파일이 없으면 장부를 비운다(옛 장부가 낡은 채 남지 않게). stage 파일 자체가 링크·크기 초과·UTF-8 아님이면 옛 장부를 그대로 둔다.
+# @MX:ANCHOR [goals-apply] 목표 장부 검증과 통째 교체
+# @MX:SPEC docs/specs/todos.md
+# @MX:WARN 기억 폴더 안에 쓰지 않는다
+# @MX:REASON 기억 검사·되돌리기 대상이 되면 장부가 기억 변조로 오인되어 정리가 거부된다
+apply_goals() {
+  local src=$1 dst=$MARU_DATA/goals.txt tmp res
+  mkdir -p "$MARU_DATA" 2>/dev/null || { type log >/dev/null 2>&1 && log "목표 장부: data 폴더 없음 — 건너뜀"; return 0; }
+  [ -d "$dst" ] && { type log >/dev/null 2>&1 && log "목표 장부: 대상이 폴더 — 건너뜀"; return 0; }
+  tmp=$(mktemp "$MARU_DATA/.goals.XXXXXX" 2>/dev/null) || { type log >/dev/null 2>&1 && log "목표 장부: 임시 파일 실패 — 건너뜀"; return 0; }
+  res=$(python3 -I - "$src" "$tmp" "$_maru_lib" <<'PY' 2>&1
+import datetime, os, re, stat, sys
+src, tmp, libdir = sys.argv[1:4]
+sys.path.insert(0, libdir)
+from textclean import strip_bad, neutralize_body, looks_secret, title_key
+MAX_BYTES, MAX_LINES = 32768, 10
+LIM = (40, 10, 40, 40, 60)
+text = ""
+if os.path.lexists(src):
+    try:
+        st = os.lstat(src)
+        if not stat.S_ISREG(st.st_mode): print("거부: 일반 파일 아님(심볼릭 링크 등)"); sys.exit(1)
+        if st.st_size > MAX_BYTES: print("거부: 크기 초과(%d바이트)" % st.st_size); sys.exit(1)
+        with open(src, "rb") as f: text = f.read(MAX_BYTES + 1).decode("utf-8")
+    except (OSError, UnicodeDecodeError):
+        print("거부: 읽기 실패"); sys.exit(1)
+rows, seen, dropped = [], set(), 0
+for line in text.split("\n"):
+    line = strip_bad(line.rstrip("\r")).strip(" ")
+    if not line: continue
+    parts = line.split("|")
+    if len(parts) != 5: dropped += 1; continue
+    f = [p.strip(" ") for p in parts]
+    if looks_secret("|".join(f)): dropped += 1; continue
+    if f[1]:
+        try:
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", f[1]): raise ValueError
+            datetime.date.fromisoformat(f[1])
+        except ValueError: dropped += 1; continue
+    g = [f[0], f[1]] + [neutralize_body(x) for x in f[2:]]
+    g[0] = neutralize_body(g[0])
+    if not g[0] or any(len(x) > m for x, m in zip(g, LIM)): dropped += 1; continue
+    k = title_key(g[0])
+    if k in seen: continue
+    seen.add(k); rows.append(g)
+over = max(0, len(rows) - MAX_LINES)
+rows = rows[:MAX_LINES]
+with open(tmp, "w", encoding="utf-8") as fh: fh.write("".join("|".join(r) + "\n" for r in rows))
+print("ok %d줄(버린 줄 %d, 상한 초과 %d)" % (len(rows), dropped, over))
+PY
+  ) && [ -f "$tmp" ] && chmod 600 "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null
+  if [ $? -eq 0 ]; then type log >/dev/null 2>&1 && log "목표 장부 갱신: $res"
+  else rm -f "$tmp"; type log >/dev/null 2>&1 && log "목표 장부 유지(기존 그대로): ${res:-반영 실패}"; fi
+  return 0
+}
+
 # ---- 프로젝트 레지스트리: apply_projects <stage의 projects.txt>
 # 모델이 쓴 `<태그>|<슬러그>|<제목>` 줄을 검증해 $MARU_DATA/projects.txt 에 병합한다(셸 소유; 앱은 읽기만, 사용자 상태는 앱 소유의 data/project-state.json).
 # 검증: 일반 파일(심볼릭 링크 거부)·32KB 이하·UTF-8 / 줄은 정확히 3칸 / 태그 1~12자 [0-9A-Za-z가-힣-], 슬러그 1~24자 [0-9a-z가-힣-],

@@ -241,6 +241,7 @@ cat > "$T/dreammodel.sh" <<'EOS'
 #!/bin/bash
 [ -n "${FAKE_TODOS:-}" ] && cp "$FAKE_TODOS" "$FAKE_STAGE/todos.txt"
 [ -n "${FAKE_PROJECTS:-}" ] && cp "$FAKE_PROJECTS" "$FAKE_STAGE/projects.txt"
+[ -n "${FAKE_GOALS:-}" ] && cp "$FAKE_GOALS" "$FAKE_STAGE/goals.txt"
 [ -n "${FAKE_TOUCH_JOURNAL:-}" ] && echo x >> "$FAKE_MEM/journal/$FAKE_TOUCH_JOURNAL"
 echo "${FAKE_OUT:-변경 없음}"
 exit "${FAKE_RC:-0}"
@@ -252,8 +253,12 @@ rm -rf "$MEM/journal"; mkdir -p "$MEM/journal"; chmod 700 "$MEM/journal"
 for d in $D15 $D13; do printf '# %s 일지\n' "$d" > "$MEM/journal/$d.md"; done
 rm -f "$DATA/state/dream.marker"
 printf 'maru|7|새벽 할 일|이어서 해줘\n' > "$T/st/dt.txt"
-out=$(dream_run FAKE_TODOS="$T/st/dt.txt"); rc=$?
+printf '%s\n' '이직 준비|2027-03-31|이력서|지원서 작성 중|career-goal.md' '모양 틀린 줄' > "$T/st/dg.txt"
+printf 'old|2027-01-01|a|b|c\n' > "$DATA/goals.txt"
+out=$(dream_run FAKE_TODOS="$T/st/dt.txt" FAKE_GOALS="$T/st/dg.txt"); rc=$?
 check "dream 성공(0)" [ "$rc" -eq 0 ]
+check "dream 이 목표 장부를 통째로 교체(틀린 줄 버림, 기억 폴더 밖)" [ "$(cat "$DATA/goals.txt")" = '이직 준비|2027-03-31|이력서|지원서 작성 중|career-goal.md' ] && [ -z "$(find "$MEM" -name 'goals*')" ]
+rm -f "$DATA/goals.txt"
 check "모델은 journal 을 안 건드렸으니 보관은 변조로 안 잡힘(되돌림 없음)" sh -c '! grep -q "되돌림" "$1"' _ "$DATA/logs/dream.log"
 check "15일 지난 일지는 archive 로, 13일은 그대로" [ -f "$MEM/journal/archive/$D15.md" ] && [ ! -e "$MEM/journal/$D15.md" ] && [ -f "$MEM/journal/$D13.md" ]
 check "dream 이 할 일을 반영" [ "$(cat "$TODOS")" = "maru|7|새벽 할 일|이어서 해줘" ]
@@ -484,6 +489,41 @@ check "consolidate 프롬프트도 같음" sh -c 'printf "%s" "$1" | grep -q "^t
 check "프롬프트 문구: 기존 슬러그 재사용·새 일감만 등록·잔일은 태그만·완료는 모델이 판단하지 않음" sh -c 'for f in reflect-prompt.md consolidate-prompt.md; do p="$1/$f"; grep -q "projects.txt" "$p" && grep -q "며칠 이어질" "$p" && grep -q "프로젝트 없이 태그만" "$p" && grep -q "완료" "$p" || exit 1; done; grep -q "그 슬러그를 그대로" "$1/consolidate-prompt.md" && grep -q "반드시 그 슬러그를 그대로" "$1/reflect-prompt.md"' _ "$REPO/prompts"
 check "dream 승격 문구가 @태그/슬러그 를 다룸" sh -c 'grep -q "@태그/슬러그" "$1" && grep -q "앞의 태그만" "$1"' _ "$REPO/prompts/consolidate-prompt.md"
 rm -f "$REGF"
+
+echo "== apply_goals: 목표 장부 검증·통째 교체(기억 폴더 밖 data/goals.txt)"
+GOALS=$DATA/goals.txt
+AG() { LIBRUN 'apply_goals "$1"; echo "rc=$?"' "$1"; }
+{
+  printf '%s\n' '이직 준비|2027-03-31|이력서|지원서 작성 중|career-goal.md'
+  printf '%s\n' '운동 습관||||'
+  printf '%s\n' '기한 형식 틀림|2027/03/31|a|b|c' '날짜 아님|2027-02-31|a|b|c' '칸이 모자람|2027-01-01|a|b' '칸이|너무|많은|줄|입니다|하나더'
+  printf '%s\n' '|2027-01-01|목표 비어 있음|b|c' '비밀값|2027-01-01|sk-abcdefghijklmnopqrstuvwxyz0123|b|c'
+  printf '%s|2027-01-01|a|b|c\n' "$(printf '가%.0s' $(seq 1 41))"
+  printf '%s\n' '산출물 길이|2027-01-01|'"$(printf '나%.0s' $(seq 1 41))"'|b|c'
+  printf '%s\n' '상태 길이|2027-01-01|a|'"$(printf '다%.0s' $(seq 1 41))"'|c' '출처 길이|2027-01-01|a|b|'"$(printf '라%.0s' $(seq 1 61))"
+  printf '%s\n' '이직 준비|2027-04-01|중복 목표|b|c'
+} > "$T/st/g1.txt"
+out=$(AG "$T/st/g1.txt")
+check "rc=0·ok 2줄" sh -c 'printf "%s" "$1" | grep -q "ok 2줄" && printf "%s" "$1" | tail -1 | grep -qx "rc=0"' _ "$out"
+check "유효한 두 줄만 남음(기한 빈칸 허용, 중복 목표는 먼저 것)" [ "$(cat "$GOALS")" = "$(printf '%s\n%s' '이직 준비|2027-03-31|이력서|지원서 작성 중|career-goal.md' '운동 습관||||')" ]
+check "goals.txt 권한 600" [ "$(stat -c %a "$GOALS" 2>/dev/null || stat -f %Lp "$GOALS")" = 600 ]
+check "임시 파일 잔여 없음" [ -z "$(ls -A "$DATA" | grep '^\.goals')" ]
+check "기억 폴더에는 쓰지 않는다" [ -z "$(find "$MEM" -name 'goals*' 2>/dev/null)" ]
+{ for i in $(seq 1 14); do printf '목표 %d|2027-01-%02d|a|b|c\n' "$i" "$i"; done; } > "$T/st/g2.txt"
+out=$(AG "$T/st/g2.txt")
+check "10줄 상한(앞에서 10줄)" sh -c '[ "$(wc -l < "$1")" -eq 10 ] && tail -1 "$1" | grep -q "^목표 10|" && printf "%s" "$2" | grep -q "상한 초과 4"' _ "$GOALS" "$out"
+printf '`rm -rf` <b>목표</b> [x]|2027-01-01|# @앞쪽|b|c\n' > "$T/st/g3.txt"; AG "$T/st/g3.txt" >/dev/null
+check "무해화(백틱·꺾쇠·대괄호·앞 기호)" [ "$(cat "$GOALS")" = 'rm -rf ‹b›목표‹/b› (x)|2027-01-01|앞쪽|b|c' ]
+printf 'bogus\n|2027||x|y\n' > "$T/st/g4.txt"; out=$(AG "$T/st/g4.txt")
+check "맞는 줄이 0개면 장부를 비운다(옛 장부가 낡지 않게)" sh -c '[ -f "$1" ] && [ ! -s "$1" ]' _ "$GOALS"
+cp "$T/st/g1.txt" "$T/st/g5.txt"; AG "$T/st/g5.txt" >/dev/null
+out=$(AG "$T/st/none-goals.txt")
+check "stage 파일이 없으면 장부를 비운다(모델이 쓸 목표가 없다고 판단)" sh -c '[ -f "$1" ] && [ ! -s "$1" ]' _ "$GOALS"
+AG "$T/st/g1.txt" >/dev/null; cp "$GOALS" "$T/goals.keep"
+ln -sf "$T/st/g1.txt" "$T/st/glink.txt"; out=$(AG "$T/st/glink.txt"); check "심볼릭 링크 거부·옛 장부 유지" sh -c 'printf "%s" "$1" | grep -q "일반 파일 아님" && cmp -s "$2" "$3"' _ "$out" "$GOALS" "$T/goals.keep"
+out=$(AG "$T/st/big.txt"); check "크기 초과 거부·옛 장부 유지" sh -c 'printf "%s" "$1" | grep -q "크기 초과" && cmp -s "$2" "$3"' _ "$out" "$GOALS" "$T/goals.keep"
+out=$(AG "$T/st/bin.txt"); check "UTF-8 아님 거부·옛 장부 유지" sh -c 'printf "%s" "$1" | grep -q "읽기 실패" && cmp -s "$2" "$3"' _ "$out" "$GOALS" "$T/goals.keep"
+rm -f "$GOALS"
 
 echo "== apply_todos merge: 다른 태그 보존·같은 태그 교체·비우기 표지·12줄 상한"
 ATM() { LIBRUN 'apply_todos "$1" merge; echo "rc=$?"' "$1"; }

@@ -1052,13 +1052,8 @@
     if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));
     let prevTag = null;
     p.todos.forEach((it, i) => {
-      const grp = (it.space || 'me') + '\n' + it.tag; // 칸이 다르면 같은 태그여도 다른 묶음
-      if (grp !== prevTag) {
-        prevTag = grp;
-        const th = el('div', 'tag-head', it.tag === '추천' ? T('todo.tag.suggest') : it.tag);
-        if (it.spaceName) th.append(' ', el('span', 'mv-tg', T('mem.space.tag', { name: it.spaceName }))); // 개인 칸에서 보는 회사 항목의 꼬리표(회사 칸에는 spaceName 이 없다)
-        q.append(th);
-      }
+      const grp = (it.space || 'me') + '\n' + it.tag; // 칸이 다르면 같은 태그여도 다른 묶음. 회사 꼬리표는 개인 칸에서만(회사 칸에는 spaceName 이 없다)
+      if (grp !== prevTag) { prevTag = grp; const th = el('div', 'tag-head', it.tag === '추천' ? T('todo.tag.suggest') : it.tag); if (it.spaceName) th.append(' ', el('span', 'mv-tg', T('mem.space.tag', { name: it.spaceName }))); q.append(th); }
       const canFill = !!it.prompt;
       const rowEl = el('div', 'todo-row'); rowEl.dataset.i = String(i); rowEl.dataset.k = Lib.todoKey(it);
       const b = el(canFill ? 'button' : 'div', 'todo todo-main' + (canFill ? '' : ' manual'));
@@ -1135,18 +1130,7 @@
   const inboxStateKey = (st) => 'inbox.state.' + (['ok', 'risk', 'invalid', 'unknown'].includes(st) ? st : 'unknown');
   function approvalRow(a) {
     const row = el('div', 'apv'); row.dataset.kind = a.kind; row.dataset.slug = a.slug;
-    if (a.kind === 'space') { // 소속 질문: 태그가 개인 일인지 회사 일인지. 답은 태그와 회사 slug 만 보낸다(main 이 대조)
-      const q = el('div', 'apv-top'); q.append(el('span', 'apv-kind', T('inbox.kind.space')), el('span', 'apv-name', T('inbox.space.q', { tag: a.name })));
-      const qa = el('div', 'apv-acts');
-      const sbtn = (label, cls, slug) => {
-        const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.act = 'space-' + (slug || 'me');
-        b.addEventListener('click', () => inboxRun(() => window.maru.inboxSpaceAsk(a.slug, slug), (res) => T(res && res.moved ? 'inbox.ok.spaceMoved' : 'inbox.ok.spaceKept', { tag: a.name }), a.slug)); qa.append(b);
-      };
-      sbtn(T('inbox.space.me'), '', '');
-      for (const c of Array.isArray(a.companies) ? a.companies : []) sbtn(T('inbox.space.co', { name: c.name }), 'primary', c.slug);
-      row.append(q, qa);
-      return row;
-    }
+    if (a.kind === 'space') return spaceAskRow(row, a, inboxRun); // 소속 질문(renderer-spaces.js)
     const top = el('div', 'apv-top'); top.append(el('span', 'apv-kind', T('inbox.kind.' + (['squad', 'widget', 'decision'].includes(a.kind) ? a.kind : 'skill'))), el('span', 'apv-name', a.name));
     row.append(top);
     if (a.description) row.append(el('div', 'apv-desc', a.description));
@@ -1586,9 +1570,7 @@
     const acts = $('pd-actions'); acts.replaceChildren();
     const btn = (label, fn, cls, k) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', fn); acts.append(b); return b; };
     if (d.kind === 'unclassified') { // 분류 안 된 작업: 마루가 기록마다 맞는 프로젝트를 찾아 나누거나(분류 안 된 작업 전체), 이 묶음을 목록에서 뺀다(일지 파일은 그대로)
-      if (!d.space || d.space === 'me') { // 마루에게 분류 맡기기는 개인 기록만(회사 기록은 개인 계정 모델에 보내지 않는다)
-        const ab = btn(T(askSortBusy ? 'proj.sortAsk.running' : 'proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip'); ab.classList.add('pj-ask-sort'); ab.disabled = askSortBusy;
-      }
+      if (!d.space || d.space === 'me') { const ab = btn(T(askSortBusy ? 'proj.sortAsk.running' : 'proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip'); ab.classList.add('pj-ask-sort'); ab.disabled = askSortBusy; } // 마루에게 분류 맡기기는 개인 기록만(회사 기록은 개인 계정 모델에 보내지 않는다)
       btn(T('proj.act.hide'), hideUnsorted, '', 'hide');
       return;
     }

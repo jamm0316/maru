@@ -1168,7 +1168,7 @@ function surfOut(ops, items, acts, kids) {
   const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
   const keepTask = L.surfTaskKeep({ kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
   for (const t of surfTurnsOf(items)) {
-    let snap = L.surfBuild(ops, t.since, t.until);
+    let snap = L.surfDedupe(L.surfBuild(ops, t.since, t.until)); // R31: 같은 계획을 새 서피스 id 로 다시 그린 앞 것은 뺀다
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
     const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now, used); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
     if (!snap.surfaces.length && !appBg) continue;
@@ -1426,6 +1426,18 @@ function fakeBuildRes(key) {
 }
 const fakeBuildSignalAt = () => FAKE_BUILD_T0 + Math.max(0, fakeBuildCount() - 1) * FAKE_BUILD_STEP;
 const actInflight = new Map(); // 작업 공간 id -> { sid, job }
+// 지난 턴 활동 파일(<세션>.act-past.jsonl, 훅이 새 질문 때 그 턴의 메인 세션 줄을 옮겨 둔다) -> 항목 목록. 지금 활동 파일과 같은 폴더의 일반 파일만, 상한을 넘거나 못 읽으면 []
+async function readActPast(file) {
+  const pf = file.replace(/\.act\.jsonl$/, '.act-past.jsonl'); if (pf === file) return [];
+  let fh = null;
+  try {
+    const ls = await fs.promises.lstat(pf); if (!ls.isFile() || ls.size > L.ACT_PAST_FILE_MAX) return [];
+    if (path.dirname(await fs.promises.realpath(pf)) !== path.dirname(await fs.promises.realpath(file))) return [];
+    fh = await fs.promises.open(pf, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    const st = await fh.stat(); if (!st.isFile() || st.size > L.ACT_PAST_FILE_MAX) return [];
+    return L.actParse(await fh.readFile({ encoding: 'utf8' }), { main: true, max: L.ACT_PAST_ITEMS_MAX }).items;
+  } catch { return []; } finally { if (fh) { try { await fh.close(); } catch { /* 무시 */ } } }
+}
 async function readAct(w, key) {
   const empty = { key: '', items: [], more: 0 };
   if (FAKE_BUILD) return fakeBuildRes(key);
@@ -1433,13 +1445,14 @@ async function readAct(w, key) {
     if (!fakeAct) {
       const t0 = Math.floor(Date.now() / 1000) - 300 + 105; const tools = ['Read', 'Grep', 'Bash', 'Read', 'Edit', 'Bash', 'Read']; const lines = [];
       tools.forEach((tool, i) => { lines.push(JSON.stringify({ v: 1, at: t0 + i * 8, k: 'pre', id: 'd' + i, tool, sum: 'sample/항목' + i })); lines.push(JSON.stringify({ v: 1, at: t0 + i * 8 + 1, k: 'post', id: 'd' + i, tool, ms: 300 + i * 100 })); });
-      const r = L.actParse(lines.join('\n')); fakeAct = { key: 'fakeactdone', items: r.items, more: r.more };
+      const p0 = t0 - 105; const pl = []; ['Grep', 'Read', 'Bash'].forEach((tool, i) => { pl.push(JSON.stringify({ v: 1, at: p0 + 3 + i * 5, k: 'pre', id: 'p' + i, tool, sum: 'sample/첫째' + i })); pl.push(JSON.stringify({ v: 1, at: p0 + 4 + i * 5, k: 'post', id: 'p' + i, tool, ms: 200 + i * 150 })); }); // 지난 턴(첫 질문) 활동 3개(R33b)
+      const r = L.actParse(lines.join('\n')); fakeAct = { key: 'fakeactdone', items: r.items, more: r.more, past: L.actParse(pl.join('\n')).items };
     }
     return key === fakeAct.key ? { key: fakeAct.key, same: true } : fakeAct;
   }
   if (FAKE_TALK) { if (TEST_UI !== 'readlive' && TEST_UI !== 'readbusy' && TEST_UI !== 'readqueue' && TEST_UI !== 'readstop') return empty; const f = fakeActRes(); return key === f.key ? { key: f.key, same: true } : f; }
   const sid = ST.talkSid(w); const file = actFileOf(sid, w.space); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
-  const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more });
+  const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more, past: Array.isArray(res.past) ? res.past : [] });
   try {
     const ls = await fs.promises.lstat(file); // 없으면 던진다
     if (!ls.isFile() || ls.size > L.ACT_FILE_MAX) return empty;
@@ -1457,6 +1470,7 @@ async function readAct(w, key) {
         if (!st.isFile() || st.size > L.ACT_FILE_MAX) return null;
         const text = await fh.readFile({ encoding: 'utf8' });
         const res = L.actParse(text, { main: true }); const k = L.talkKey(sid, st.mtimeMs, st.size);
+        res.past = await readActPast(file); // 지난 턴 활동(R33b). 새 질문 때 훅이 옮기며 지금 파일도 비우므로 지금 파일의 key 가 바뀔 때만 다시 읽으면 된다
         if (wss.get(w.id) === w && ST.talkSid(w) === sid) actCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, key: k, res });
         return { key: k, res };
       } finally { if (fh) { try { await fh.close(); } catch { /* 무시 */ } } }

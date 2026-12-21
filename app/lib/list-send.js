@@ -1247,6 +1247,18 @@ function tellPath(c) {
   } catch { return { path: 'wait', why: 'nosession' }; }
 }
 
+// 자동 깨움(child R26)이 갈 길(순수): 'direct'(앞 턴이 답으로 끝난 idle: 바로 쓴다) | 'screen'(끊긴 턴·시작 전·되살린 pty·답 뒤 입력·백그라운드 작업만 남음:
+// 화면에서 빈 입력줄 상자를 확인한 뒤 넣는다. 쓰던 글은 지우지 않는다) | 'wait'(waiting·진행 중인 턴·claude 가 아님 등).
+// 2026-12-18 확인: 'failed'·'first' 에서 기다리기만 해서 예약 결과가 사용자의 다음 메시지에 묻혀 들어갔다(schedules R20)
+function wakePath(c) {
+  try {
+    if (!c || typeof c !== 'object') return 'wait';
+    const can = readCanSend(c);
+    if (can.ok) return 'direct';
+    return readScreenOk(can, c) ? 'screen' : 'wait';
+  } catch { return 'wait'; }
+}
+
 // ---- 읽기 화면 입력창: 세션의 첫 메시지만 다루는 길(readCanSend 는 이 경우 'first' 로 거부한다. 거기에는 손대지 않는다) ----
 // 사전 판정(순수). 이 pty 를 띄운 뒤 훅 기록이 하나도 없고(rawState 없음·ux none), 앱이 claude 실행 줄을 쓴 뒤 pty 에 입력이 없고, 출력이 1초 이상 조용하고, claude 가 뜬 지 2초가 지났을 때만 ok.
 // c = readCanSend 의 c + { inN(pty 입력 횟수, markIn 마다 오른다), launchInN(앱이 claude 실행 줄을 쓴 직후의 inN; 없으면 0), claudeUp, claudeUpAt(claudeUp 이 참이 된 시각), now }  -> { ok:true } | { ok:false, reason }
@@ -1582,7 +1594,7 @@ const api = {
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, READ_TALK_SLACK_MS,
-  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPath,
+  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,

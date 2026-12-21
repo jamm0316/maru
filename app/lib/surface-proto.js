@@ -373,6 +373,25 @@ function surfBuild(src, sinceMs, untilMs) {
   return store;
 }
 
+// @MX:ANCHOR [surfp-dedupe] R31: 한 턴 안에서 같은 계획을 다른 서피스 id 로 다시 그린 앞 서피스를 뺀다(같은 체크리스트가 두 번 보이던 일)
+// @MX:SPEC docs/specs/live-surface.md
+// 앞 서피스가 steps 부품만 가졌고 그 항목 이름이 모두 뒤 서피스의 steps 항목 이름 안에 들면 앞 것을 뺀다. 뒤 것이 더 새 상태(작업 id 등)를 가진다. 원본 snap 은 바꾸지 않는다
+function surfDedupe(snap) {
+  if (!snap || !Array.isArray(snap.surfaces) || snap.surfaces.length < 2) return snap;
+  const labels = (sf) => sf.parts.filter((p) => p.t === 'steps').flatMap((p) => p.items.map((i) => String(i.label)));
+  const drop = new Set();
+  snap.surfaces.forEach((a, i) => {
+    if (a.s === SURFP_APP_BG || !a.parts.length || !a.parts.every((p) => p.t === 'steps')) return;
+    const la = labels(a); if (!la.length) return;
+    for (let j = i + 1; j < snap.surfaces.length; j++) {
+      const b = snap.surfaces[j]; if (b.s === SURFP_APP_BG) continue;
+      const lb = new Set(labels(b));
+      if (la.every((x) => lb.has(x))) { drop.add(i); return; }
+    }
+  });
+  return drop.size ? Object.assign({}, snap, { surfaces: snap.surfaces.filter((_, i) => !drop.has(i)) }) : snap;
+}
+
 // @MX:ANCHOR [surfp-freeze] 끝난 턴의 wait·run 항목을 unk(확인 안 됨)로 바꾼 사본. 신호 없이 ok 로 바꾸지 않는다
 // @MX:SPEC docs/specs/live-surface.md
 // keepTask 가 참이면 작업 id(task)가 달린 wait·run 항목은 그대로 둔다(R25: 백그라운드 작업은 턴이 끝나도 돈다)
@@ -530,7 +549,7 @@ function surfLiveView(p) {
 
 const api = {
   SURFP_ID_RE, SURFP_TASK_RE, SURFP_BG_TTL_MS, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
-  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfTaskKeep,surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
+  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfDedupe, surfFreeze, surfTaskKeep,surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

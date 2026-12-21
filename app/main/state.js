@@ -325,7 +325,7 @@ const actCache = new Map(); // 작업 공간 id -> { sid, mtime, size, key, res 
 function removeTalkFile(w, sid) {
   talkCache.delete(w.id); actCache.delete(w.id);
   const sp = w.space || 'me'; const act = actFileOf(sid, sp);
-  for (const f of [talkFileOf(sid, sp), act, act && act.replace(/\.act\.jsonl$/, '.act.lock'), act && act.replace(/\.act\.jsonl$/, '.files.jsonl'), act && act.replace(/\.act\.jsonl$/, '.files.lock')]) { // 만든 파일 목록(.files.jsonl)과 그 잠금도 // 잠금 파일(훅이 만든다)도 함께 지운다
+  for (const f of [talkFileOf(sid, sp), act, act && act.replace(/\.act\.jsonl$/, '.act.lock'), act && act.replace(/\.act\.jsonl$/, '.act-past.jsonl'), act && act.replace(/\.act\.jsonl$/, '.files.jsonl'), act && act.replace(/\.act\.jsonl$/, '.files.lock')]) { // 만든 파일 목록(.files.jsonl)과 그 잠금도 // 잠금 파일(훅이 만든다)도 함께 지운다
     if (!f) continue;
     try { if (fs.lstatSync(f).isFile()) fs.unlinkSync(f); } catch { /* 없음 */ }
   }
@@ -511,7 +511,7 @@ function cleanOldStateFiles() {
     for (const name of fs.readdirSync(dir)) {
       if (name === READ_STATS_FILE) continue; // 사용 횟수 파일은 날짜별 기록이라 나이로 지우지 않는다(60일은 bumpReadStat 이 자른다)
       if (name.endsWith('.askon')) { ASK.askUnlinkFile(path.join(dir, name)); continue; } // 앱이 시작할 때 askon 은 전부 지운다(살아 있는 세션 것은 곧 다시 만든다). 일반 파일만
-      if (!(name.startsWith('.') || name.includes('.ask.json.tmp.') || name.includes('.files.jsonl.tmp.') || name.includes('.ask.ans.json.tmp') || name.endsWith('.json') || name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs') || name.endsWith('.hooked') || name.endsWith('.sess') || name.endsWith('.ctx') || name.endsWith('.surf.jsonl'))) continue;
+      if (!(name.startsWith('.') || name.includes('.ask.json.tmp.') || name.includes('.files.jsonl.tmp.') || name.includes('.act-past.jsonl.tmp.') || name.includes('.ask.ans.json.tmp') || name.endsWith('.json') || name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act-past.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs') || name.endsWith('.hooked') || name.endsWith('.sess') || name.endsWith('.ctx') || name.endsWith('.surf.jsonl'))) continue;
       try { // 항목마다 따로 감싸 하나가 실패해도 나머지를 계속한다
         const f = path.join(dir, name);
         const st = fs.lstatSync(f);
@@ -519,7 +519,7 @@ function cleanOldStateFiles() {
           for (const n of fs.readdirSync(f)) { try { const g = path.join(f, n); if (fs.lstatSync(g).isFile()) fs.unlinkSync(g); } catch { /* 무시 */ } }
           fs.rmdirSync(f); continue;
         }
-        if (st.isFile() && Date.now() - st.mtimeMs > (name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') ? TALK_MAX_AGE_MS : STATE_MAX_AGE_MS)) fs.unlinkSync(f);
+        if (st.isFile() && Date.now() - st.mtimeMs > (name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act-past.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') ? TALK_MAX_AGE_MS : STATE_MAX_AGE_MS)) fs.unlinkSync(f);
       } catch { /* 이 항목만 건너뜀 */ }
     }
   } catch { /* 디렉터리 없음 */ }
