@@ -6,14 +6,22 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-21
+
+### Added
+- Find in the reading view: ⌘F opens a find bar, ⌘G and ⇧⌘G move between matches, and Esc closes it. "Find…" is also in the Edit menu.
+
+### Changed
+- When a sub-session's report ends with a question for you, Maru asks you the same question with the same options and sends your pick to that session.
+- Maru reports a sub-session's work as its own report ("I did …") instead of passing it on as hearsay. What it has not checked itself is marked once as not yet checked.
+
 ### Fixed
-- "Maru passed along": when Maru hands the work to a sub-session instead of answering, the items are no longer marked "Not used" against Maru's own answer. Maru passes them on with the instruction, the sub-session marks which ones it used, and the items show "Used by the sub-session" or "Not used by the sub-session". Until then they show "Handed to a sub-session".
-- A follow-up instruction (`maru tell`) to a sub-session waited 30 minutes and was dropped when the session had compacted its conversation after the last answer. Maru now checks the session's screen and puts the instruction in.
-- `maru tell` and `maru ws list` did not show whether a follow-up instruction went in or why it waits. The result now stays in the saved workspace list.
-- When a follow-up instruction does not go through, Maru explains the reason in plain words and does not ask you to run terminal commands.
-- When a sub-session's report ended with a question for you, Maru passed it on as a warning and did not ask. Maru now asks the same question with the same options, and sends your pick to that session.
-- Moving company work to the company space stopped with "not an active company" when it ran outside the app, and its output had unrelated macOS help text in it.
+- The plan checklist could still appear two or three times in one turn when the plan changed during the work. A turn now shows one plan.
+- Maru's checklist could end with items marked "Not confirmed" after it handed them to a sub-session. Maru now closes every item before its last answer.
+- "Maru passed along": when Maru hands the work to a sub-session, the items are no longer marked "Not used" against Maru's own answer. The sub-session marks which ones it used.
+- A follow-up instruction (`maru tell`) to a sub-session waited 30 minutes and was dropped when the session had compacted its conversation. Maru now puts the instruction in, keeps the result in the workspace list, and explains in plain words when an instruction does not go through.
 - In the personal space, the morning brief linked events only to personal goals. It now also uses company goals, marked with the company name.
+- Moving company work to the company space stopped with "not an active company" when it ran outside the app, and its output had unrelated macOS help text in it.
 
 ## [1.10.0] - 2026-12-21
 
