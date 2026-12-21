@@ -393,6 +393,33 @@ echo "  (300개 파일 session-context 전체 ${ms}ms)"
 check "T6: 300개 파일 출력이 6000자 이하" sh -c '[ "$(printf %s "$1" | wc -m)" -le 6000 ]' _ "$o"
 check "T6: 300개 파일 출력에 기한 지남 표시" has "$o" "(기한 지남 2020-01-02)"
 
+echo "== T6b 상시 규칙 본문(spaces R9)"
+rm -rf "$MEM"; mkdir -p "$MEM"
+: > "$MEM/MEMORY.md"
+mkr() { printf -- '---\nname: %s\ndescription: d\nmetadata:\n  type: %s\n  load: %s\n%s---\n%s\n' "$1" "$2" "$3" "$4" "$5" > "$MEM/$1.md"; }
+mkr me--answer-form feedback always "" '**첫 줄**: `[유형 N → 양식명]` 이다.
+<script>x</script>'
+mkr cuerule feedback cue "" '큐 규칙 본문'
+mkr deprule feedback always "  status: deprecated
+" '폐기 규칙 본문'
+mkr userfact user always "" '사용자 사실 본문'
+big=$(for i in $(seq 1 400); do printf '긴 줄 %s 번째\n' "$i"; done)
+mkr bigrule feedback always "" "$big"
+o=$(SC6 MARU_LANG=ko)
+check "T6b: 상시 feedback 본문이 형식 그대로 실림" has "$o" '**첫 줄**: `[유형 N → 양식명]` 이다.'
+check "T6b: 머리 문장과 블록" sh -c 'printf %s "$1" | grep -q "^\[마루 상시 규칙\]" && printf %s "$1" | grep -q "^<maru-rules>$" && printf %s "$1" | grep -q "^</maru-rules>$"' _ "$o"
+check "T6b: < > 는 ‹ › 로 바뀜" sh -c 'printf %s "$1" | grep -q "‹script›" && ! printf %s "$1" | grep -q "<script>"' _ "$o"
+check "T6b: cue·폐기·user 종류는 본문이 안 실림" sh -c '! printf %s "$1" | grep -qe "큐 규칙 본문" -e "폐기 규칙 본문" -e "사용자 사실 본문"' _ "$o"
+check "T6b: 긴 규칙은 1,500자 안쪽에서 줄 단위로 잘림" sh -c 'printf %s "$1" | grep -q "^긴 줄 1 번째$" && ! printf %s "$1" | grep -q "^긴 줄 400 번째$"' _ "$o"
+o=$(SC6 MARU_LANG=ko MARU_SPACE=company/acme MARU_SPACE_NAME=Acme)
+check "T6b: 회사 칸도 같은 본문이 실리고 칸 안내가 규칙 적용을 밝힘" sh -c 'printf %s "$1" | grep -qF "[유형 N → 양식명]" && printf %s "$1" | grep -q "이 칸에도 적용합니다"' _ "$o"
+check "T6b: 회사 칸 안내가 맨 앞" sh -c '[ "$(printf %s "$1" | grep -v "^\[마루 언어" | head -1 | cut -c1-12)" = "[Maru space]" ]' _ "$o"
+o=$(SC6 MARU_LANG=en)
+check "T6b: 영어 머리 문장" has "$o" "[Maru standing rules]"
+rm -f "$MEM"/*.md; : > "$MEM/MEMORY.md"
+o=$(SC6 MARU_LANG=ko)
+check "T6b: 상시 규칙이 없으면 블록도 없음" sh -c '! printf %s "$1" | grep -q "maru-rules"' _ "$o"
+
 echo "== T8 저장 구조 키(load·scope·cues·supersedes)"
 chk() { local d="$T/c$N$RANDOM"; mk "$d" a.md "$1"; "$PY" -I "$MM" check "$d" >"$T/chk.out" 2>&1; }   # T7 이 chk 를 다른 뜻으로 다시 정의했으므로 T1 의 정의를 되돌린다
 good "load: always/scope/cue" $'  load: scope\n  scope: global\n  cues: [release, sk]\n  supersedes: [old-note]'

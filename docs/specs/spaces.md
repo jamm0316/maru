@@ -10,11 +10,13 @@
 - R5 개인 칸에서 쓴 줄은 소속이 한 회사로 분명할 때만 그 회사에도 쓴다. 판정 못 하면 개인에만.
 - R7 마루의 정책(말투·글쓰기 규칙·스킬)은 모든 칸에 같고 칸은 저장 위치만 다르다. `syncCompanySettings` 가 active 회사마다 `scripts/claude-assets.sh`(install.sh 와 같은 코드·저장소 원본)를 숨겨 돌려 회사 `claude/CLAUDE.md` 마루 블록(표식 밖 글 보존)과 recall·korean-plain-writing 스킬(`.maru` 표식 있는 것만 덮어씀)을 깐다. uninstall.sh 가 같은 표식 항목을 지운다. 사용자 결정(2026-12-21): 개인 섹션 안에 회사 섹션이 들어가고 전체 설정은 개인을 따른다. 그래서 같은 스크립트가 `scripts/space_mirror.py` 로 **개인 -> 회사 한 방향 사본**을 sync 때마다 다시 맞춘다(원본은 늘 개인, 개인 쪽은 읽기만). (a) 개인 `CLAUDE.md` 의 마루 블록 밖 글 -> 회사 `CLAUDE.md` 맨 앞 `<!-- maru:personal:begin/end -->` 블록(글이 없으면 블록을 지움). (b) 개인 `skills/<이름>/`(synced·recall·korean-plain-writing 제외), `agents/*.md`, `commands/*.md` -> 회사 같은 자리. 사본 표식은 스킬 폴더 `.maru-mirror`, 에이전트·명령은 `<회사 claude>/.maru-mirror.json` 목록이고 표식 없는 회사 쪽 기존 항목은 덮지 않는다. 개인에서 없어졌거나 제외된 사본은 지운다. 제외는 개인 data 의 `space-share.json` `{"skip":[이름…]}`(앱 소유지만 입력으로 믿지 않아 이름 형식을 검사). (c) 기억은 개인 기억 중 `scope: global` 이고 `type: feedback` 이며 deprecated 가 아닌 것만 회사 기억 폴더에 `me--<이름>.md` 로 복사하고 metadata 에 `mirror: me` 를 더한다(기존 파서는 모르는 키를 버린다). 이력서·이직·생활 같은 개인 사정이 회사 계정으로 흘러가지 않게 project·user·reference 형과 scope 가 global 이 아닌 기억은 복사하지 않는다. 회사 회고·새벽 정리가 `me--*` 를 고치거나 지우지 못하게 막는 장치는 없고 sync 가 매번 원본대로 되돌린다. 앱 기억 보기·레벨은 회사의 `me--*` 를 개인 원본과 겹치니 빼고 센다. 회사 `settings.json`(권한·샌드박스·훅)은 개인 것을 복사하지 않고 회사 것 그대로다. 회사 쪽 대상·부모가 링크면 건너뛰고 개인 쪽 링크 원본은 따라가지 않으며, 스킬 폴더 하나는 5MB·400파일까지다.
 - R8 앱을 다시 켤 때 작업 공간을 이어 열지 판정(`decideRestore`, `restoreDecisions`)은 그 작업 공간 칸의 대화 기록 폴더(`claudeDirFor(w.space)/projects`)를 본다. 회사 칸 세션의 기록은 회사 `CLAUDE_CONFIG_DIR` 아래에 있으므로, 개인 폴더만 보면 앱을 바꾸거나 다시 켤 때 회사 칸 작업 공간이 빈 새 대화로 시작한다(2026-12-21 사용자 보고).
+- R9 사용자가 정한 답·일하는 방식 규칙(`load: always` 이고 `type: feedback`, 폐기 아님. 회사 칸에서는 R7 (c) 의 `me--*` 사본)은 요지 한 줄이 아니라 본문을 세션 시작 블록에 싣는다(`startmem.py rules`, `session-context.sh`). 칸·세션 종류(마루 저장소 안·밖, 하위 세션)와 상관없이 같은 정의다. 최근 수정 순, 규칙 하나 1,500자·전체 6,000자 안쪽에서 줄 단위로 자르고 `< >` 만 `‹ ›` 로 바꾼다(형식 규칙의 `[ ]`·백틱은 그대로). 머리 문장은 과거 기록이 아니라 사용자가 정한 규칙이라고 밝히고, 회사 칸 안내 문장은 이 규칙·`me--` 기억이 그 칸에도 적용된다고 밝힌다. `load: always` 는 사용자 근거가 있을 때만 남는다(memory-loop R29·R47). 까닭(2026-12-21 맥): 요지만 받은 앱 세션은 본문을 직접 열기 전까지 「첫 줄 `[유형 N → 양식명]`」 같은 세부 형식을 지키지 않았다(회사 세션 3개 0번, 개인 세션도 본문을 읽기 전 18턴 0번).
 
 ## 코드 위치
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | shell-spaces | `app/lib/workspace-data.js` | `[shell-spaces]` | 칸 판정과 세션 환경(순수) |
+| mem-rules-body | `scripts/startmem.py` | `RULE_CHARS = 1500` | 상시 규칙 본문을 모든 칸 세션 시작에 싣는다(R9) |
 
 ## 앱
 계약 원문은 공유 폴더 `two-accounts/contract.md`. 화면(띠·등록 창)은 시안 승인 뒤에 따로 한다.
@@ -84,6 +86,7 @@
 - `app/tests/spaces.js`: slug·경로·spaces.json 정규화·env(회사 env 에 개인 경로 없음)·settings 합치기·칸 상속·띠 판정.
 - `scripts/test-spaces.sh` 의 「회사 칸 하위 세션 길」: 회사 칸 env 의 `maru open` 요청·`ws list`·보고 쓰기·읽기 훅·훅 상태가 회사 data 아래에만 쓰이고 개인 data 에 새 파일이 없는지. `app/tests/spaces.js`: 칸이 다른 요청 버림(`companyRequestOk`).
 - `scripts/test-spaces.sh`: R7 claude-assets(블록 갱신·사용자 글 보존·멱등·스킬 덮어쓰기 규칙)와 개인 -> 회사 사본(space_mirror.py: 개인 글 블록·스킬·에이전트·명령·답 규칙 기억의 복사·삭제·제외·표식 없는 항목 보존·링크·크기 상한). 개인 칸 카나리가 회사 칸의 주입·회상·고르기 후보·요약에 안 나오는지, `[회사:…]` 표시, 회사 태그 줄 복사, 회사 칸 안내 줄.
+- `scripts/test-memmeta.sh` T6b: R9 상시 규칙 본문(형식 그대로·종류 거르기·상한·회사 칸 안내).
 - 못 보는 것: 실제 맥 샌드박스·로그인·캘린더(맥에서 확인).
 
 ## 이력

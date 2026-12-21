@@ -113,6 +113,52 @@ def render(mem, cwd, env_project, data_dir, lang_en=False, today=None):
     return out + hint + "\n"
 
 
+# @MX:ANCHOR [mem-rules-body] 상시 규칙(load: always + type: feedback)의 본문을 모든 칸·모든 세션의 시작 블록에 싣는다(spaces R9)
+# @MX:SPEC docs/specs/spaces.md
+# 한 줄 요지만으로는 「첫 줄 [유형 N → 양식명]」 같은 세부 형식이 전해지지 않아, 에이전트가 본문을 직접 열기 전까지 규칙이 안 지켜졌다(12-21 맥 확인).
+RULE_CHARS = 1500
+RULES_CHARS = 6000
+
+
+def rules(mem, lang_en=False, today=None):
+    """상시 규칙 본문 블록. 해당 기억이 없으면 빈 글. 최근 수정 순, 규칙 하나 1,500자·전체 6,000자 안쪽(줄 단위로 자른다).
+    본문의 `[ ]`·백틱은 형식 규칙(예: `[유형 N → 양식명]`)이라 그대로 두고, < > 만 ‹ › 로 바꿔 태그를 닫지 못하게 한다."""
+    try: names = sorted(n for n in os.listdir(mem) if n.endswith(".md") and n != "MEMORY.md")[:MAX_FILES]
+    except OSError: return ""
+    picked = []
+    for n in names:
+        p = os.path.join(mem, n)
+        raw = recall.read_raw(p)
+        if raw is None: continue
+        meta, body = recall.parse_front(raw)
+        if meta["status"] == "deprecated" or meta["load"] != "always" or meta["type"] != "feedback": continue
+        try: mt = os.stat(p).st_mtime
+        except OSError: mt = 0.0
+        picked.append((-mt, n, body))
+    picked.sort()
+    parts, used = [], 0
+    for _mt, n, body in picked:
+        lines, size = ["### " + defang_angle(n[:-3])], 0
+        for l in body.split("\n"):
+            l = defang_angle(l.rstrip())
+            if not l.strip() and (len(lines) == 1 or not lines[-1].strip()): continue
+            if size + len(l) + 1 > RULE_CHARS: break
+            lines.append(l); size += len(l) + 1
+        while len(lines) > 1 and not lines[-1].strip(): lines.pop()
+        if len(lines) == 1: continue
+        text = "\n".join(lines) + "\n"
+        if used + len(text) > RULES_CHARS: break
+        parts.append(text); used += len(text)
+    if not parts: return ""
+    if lang_en:
+        head = ("[Maru standing rules] Rules the user set for answers and ways of working. They apply to every answer in every space "
+                "(personal and company), together with the reading-view block rules. `me--` files are the user's own rules copied into this space.")
+    else:
+        head = ("[마루 상시 규칙] 사용자가 정한 답·일하는 방식 규칙이다. 개인·회사 어느 칸에서도 모든 답에 적용하고, 화면 블록 지시문과 함께 지킨다. "
+                "`me--` 파일은 사용자 본인의 규칙을 이 칸에 옮긴 사본이다.")
+    return head + "\n<maru-rules>\n" + "\n".join(parts) + "</maru-rules>\n"
+
+
 if __name__ == "__main__":
     # 점검용: startmem.py <기억 폴더> <cwd> <MARU_PROJECT> <data>
     try:
