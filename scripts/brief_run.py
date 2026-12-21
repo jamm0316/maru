@@ -441,6 +441,24 @@ def read_goals(data):
     return out
 
 
+def read_goals_all(data):
+    """R22·todos R19: 개인 칸(MARU_SPACE=me)은 개인 장부 + active 회사 칸 장부를 번갈아 합쳐 GOAL_MAX 까지(회사 목표엔 [회사:이름]).
+    회사 칸은 spaces.reads() 가 빈 목록이라 자기 장부만. 장부는 칸마다 그 칸 기억에서 새벽 정리가 쓰므로 회사 목표의 원본은 회사 칸이다."""
+    got = read_goals(data)
+    try:
+        import spaces
+        rs = spaces.reads()
+    except Exception:
+        return got
+    for r in rs:
+        try:
+            more = [dict(g, goal=(spaces.label(r) + " " + g["goal"])[:60]) for g in read_goals(r["data"])]
+        except Exception:
+            continue
+        got = [x for pair in zip(got, more) for x in pair] + got[len(more):] + more[len(got):]
+    return got[:GOAL_MAX]
+
+
 def todo_titles(data):
     out = []
     for line in read_text(os.path.join(data, "todos.txt"), 64 * 1024).split("\n"):
@@ -622,7 +640,7 @@ def run(sid):
                 result["errors"].append(T("판정 시간 %d초를 넘김", "judging exceeded %d seconds") % MODEL_SECS)
                 return finish("timeout")
         tell = []
-        goals = read_goals(data) if cal else []
+        goals = read_goals_all(data) if cal else []
         left = int(RUN_BUDGET_SECS - (time.monotonic() - t0))
         if cal and goals and left < WEAVE_MIN_SECS:  # 판정이 오래 걸린 날은 엮기를 건너뛴다(앱이 죽이면 판정 결과까지 잃는다)
             result["errors"].append(T("엮기 건너뜀: 남은 시간 부족", "weave skipped: not enough time left"))

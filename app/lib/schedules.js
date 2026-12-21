@@ -54,7 +54,7 @@ const BRIEF_SRC_WORDS = {
   en: { todos: 'To-do', journal: 'Journal', reports: 'Report', inbox: 'Inbox', schedules: 'Schedule', decisions: 'Decision', followup: 'Follow-up' },
 };
 const BRIEF_FOLLOWUP = 'followup'; // 엮기(brief.md R22~R23)가 만든 항목의 출처. 정의 inputs 에는 없고 결과 출처로만 받는다
-const BRIEF_FOLLOWUP_PROMPT_MAX = 300; const BRIEF_FOLLOWUP_EVENT_MAX = 60; const BRIEF_FOLLOWUP_GOAL_MAX = 40;
+const BRIEF_FOLLOWUP_PROMPT_MAX = 300; const BRIEF_FOLLOWUP_EVENT_MAX = 60; const BRIEF_FOLLOWUP_GOAL_MAX = 60;
 const BRIEF_SOURCE_MAX = 20; const BRIEF_TEXT_MAX = 300; const BRIEF_REASON_MAX = 200;
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
