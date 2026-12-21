@@ -1858,8 +1858,10 @@ function mergeMaruHooks(existingHooks, maruHome, specs, maruRoots) {
 // @MX:ANCHOR [company-sandbox-work] 회사 칸 샌드박스가 일을 막지 않게 여는 것(spaces R10). 개인 폴더 가림(credentials deny)은 그대로다
 // @MX:SPEC docs/specs/spaces.md
 // 빌드 도구 캐시는 쓰기만 열어 울타리 안에 둔다. 작업 트리를 바꾸는 git 은 저장소 안 .claude/ 쓰기를 Claude Code 가 울타리 안에서 늘 막아 밖에서 돌린다
-const COMPANY_SANDBOX_WRITE = ['~/.gradle', '~/.m2', '~/.npm', '~/.cache'];
-const COMPANY_SANDBOX_EXCLUDE = ['git switch *', 'git checkout *', 'git restore *', 'git stash *', 'git merge *', 'git rebase *', 'git cherry-pick *', 'git reset *', 'git pull *'];
+// 캐시는 내려받은 것만 두는 하위 폴더로 좁힌다(~/.gradle/init.d·~/.m2/settings.xml 처럼 나중에 개인 칸 빌드가 실행할 자리는 열지 않는다)
+// git 은 임의 명령을 띄우는 옵션이 없는 것만 뺀다(rebase --exec·pull --upload-pack 같은 길이 있는 명령은 넣지 않는다). 훅·.git/config 는 울타리 안에서 쓰지 못한다
+const COMPANY_SANDBOX_WRITE = ['~/.gradle/caches', '~/.gradle/wrapper', '~/.gradle/native', '~/.gradle/daemon', '~/.gradle/.tmp', '~/.gradle/notifications', '~/.gradle/jdks', '~/.m2/repository', '~/.npm/_cacache'];
+const COMPANY_SANDBOX_EXCLUDE = ['git switch *', 'git checkout *', 'git restore *', 'git stash *'];
 // 회사 settings.json 합치기: sandbox·permissions 키와(maruHome 이 있으면) hooks 의 마루 항목만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
 function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles, maruHome, hookSpecs, maruRoots } = {}) {

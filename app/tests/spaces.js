@@ -86,14 +86,14 @@ t('회사 settings.json 합치기', () => {
   assert.strictEqual(m.model, 'opus'); assert.deepStrictEqual(m.env, { A: '1' }); assert.deepStrictEqual(m.sandbox.network, { x: 1 });
   assert.strictEqual(m.sandbox.enabled, true); assert.strictEqual(m.sandbox.allowUnsandboxedCommands, false); assert.strictEqual(m.sandbox.failIfUnavailable, true);
   assert.deepStrictEqual(m.sandbox.credentials.files, [HOME + '/.claude', MARU + '/data', ROOT + '/beta'].map((p) => ({ path: p, mode: 'deny' })));
-  assert.deepStrictEqual(m.sandbox.filesystem.allowWrite, [ROOT + '/acme/claude', ROOT + '/acme/data', '~/.gradle', '~/.m2', '~/.npm', '~/.cache']);
+  assert.deepStrictEqual(m.sandbox.filesystem.allowWrite, [ROOT + '/acme/claude', ROOT + '/acme/data', '~/.gradle/caches', '~/.gradle/wrapper', '~/.gradle/native', '~/.gradle/daemon', '~/.gradle/.tmp', '~/.gradle/notifications', '~/.gradle/jdks', '~/.m2/repository', '~/.npm/_cacache']);
   // R10: 작업 트리를 바꾸는 git 은 밖에서, 사용자가 넣은 제외 명령은 그대로 두고 앞에 둔다. 개인 폴더 가림은 그대로
-  assert.ok(m.sandbox.excludedCommands.includes('git switch *') && m.sandbox.excludedCommands.includes('git cherry-pick *'));
-  assert.ok(!m.sandbox.excludedCommands.some((x) => /^git (push|clone|show|log|diff|-C)/.test(x)));
+  assert.ok(m.sandbox.excludedCommands.includes('git switch *') && m.sandbox.excludedCommands.includes('git stash *'));
+  assert.ok(!m.sandbox.excludedCommands.some((x) => /^git (push|pull|clone|show|log|diff|rebase|merge|reset|cherry-pick|config|-C|-c)/.test(x)));
   const own = L.companySettingsMerge({ ...args, existing: { sandbox: { excludedCommands: ['./gradlew *', 7], filesystem: { allowWrite: ['/w'] } } } });
   assert.strictEqual(own.sandbox.excludedCommands[0], './gradlew *'); assert.ok(!own.sandbox.excludedCommands.includes(7));
   assert.strictEqual(own.sandbox.filesystem.allowWrite[0], '/w');
-  assert.ok(!m.sandbox.filesystem.allowWrite.some((w) => w === '~' || w === '~/' || w.startsWith('~/.claude') || w.startsWith('~/maru')));
+  assert.ok(!m.sandbox.filesystem.allowWrite.some((w) => w === '~' || w === '~/' || w.startsWith('~/.claude') || w.startsWith('~/maru') || /init\.d|settings\.xml|^~\/\.cache$|^~\/\.(gradle|m2|npm)$/.test(w)));
   assert.deepStrictEqual(m.permissions.allow, ['Bash(ls)']);
   assert.ok(m.permissions.deny.includes('Read(/tmp/**)') && m.permissions.deny.includes('Read(/' + HOME + '/.claude/**)') && m.permissions.deny.includes('Edit(/' + ROOT + '/beta/**)'));
   const again = L.companySettingsMerge({ ...args, existing: m });
