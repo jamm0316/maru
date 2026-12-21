@@ -842,9 +842,13 @@ def cmd_ws_report(data, args):
     return 0
 
 
-def tell_mac(key_hex, frm, to, at, prompt):
-    """HMAC-SHA256(키 = 32바이트 원문, 메시지 = "3"·from·to·at·sha256(prompt) 16진수를 \\n 으로 이은 UTF-8). 앱의 tellMacMessage 와 같다."""
-    msg = "\n".join(["3", frm, to, str(at), hashlib.sha256(prompt.encode("utf-8")).hexdigest()])
+def tell_mac(key_hex, frm, to, at, prompt, mode=None):
+    """HMAC-SHA256(키 = 32바이트 원문, 메시지 = "3"·from·to·at·sha256(prompt) 16진수[·mode]를 \\n 으로 이은 UTF-8). 앱의 tellMacMessage 와 같다.
+    mode(inject·after, child R36·R37)가 있으면 여섯째 줄로 붙는다."""
+    parts = ["3", frm, to, str(at), hashlib.sha256(prompt.encode("utf-8")).hexdigest()]
+    if mode is not None:
+        parts.append(mode)
+    msg = "\n".join(parts)
     return hmac.new(bytes.fromhex(key_hex), msg.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
@@ -864,8 +868,12 @@ def cmd_tell(data, args):
     if not env:
         say_err(T("maru tell 은 마루 세션에서만 쓸 수 있습니다(하위 세션은 다른 세션에 지시하지 못합니다).", "maru tell only works in the Maru session (child sessions cannot instruct other sessions).")); return 3
     sess, key, me = env
+    mode = "inject"   # 기본: 일하는 중이어도 끼워 넣는다(R36). --after: 지금 하는 일이 끝난 뒤에 넣는다(R37)
+    if "--after" in args:
+        mode = "after"
+        args = [a for a in args if a != "--after"]
     if len(args) != 1 or not WSID_RE.fullmatch(args[0]):
-        say_err(T("사용법: maru tell <하위 세션 id>  (지시는 표준입력으로. id 는 maru ws list 로 확인)", "Usage: maru tell <child session id>  (instruction on stdin; see maru ws list for ids)")); return 2
+        say_err(T("사용법: maru tell <하위 세션 id> [--after]  (지시는 표준입력으로. id 는 maru ws list 로 확인. --after: 그 세션이 지금 하는 일을 마친 뒤에 넣는다)", "Usage: maru tell <child session id> [--after]  (instruction on stdin; see maru ws list for ids. --after: deliver after that session finishes its current work)")); return 2
     to = args[0]
     items = _ws_items()
     if items is None:
@@ -886,8 +894,8 @@ def cmd_tell(data, args):
         say_err(T("거부: 지시가 %d자를 넘습니다(%d자)." % (PROMPT_MAX, len(prompt)), "Rejected: the instruction is longer than %d characters (%d)." % (PROMPT_MAX, len(prompt)))); return 2
     prompt = _hand(data, prompt)
     now_ms = int(time.time() * 1000)
-    d = {"v": 3, "from": sess, "to": to, "prompt": prompt, "at": now_ms}
-    d["mac"] = tell_mac(key, sess, to, now_ms, prompt)
+    d = {"v": 3, "from": sess, "to": to, "prompt": prompt, "at": now_ms, "mode": mode}
+    d["mac"] = tell_mac(key, sess, to, now_ms, prompt, mode)
     body = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     if len(body.encode("utf-8")) > REQ_MAX_BYTES:
         say_err(T("거부: 요청이 16KB 를 넘습니다. 지시를 줄여 주세요.", "Rejected: the request exceeds 16 KB. Shorten the instruction.")); return 2
@@ -908,6 +916,10 @@ def cmd_tell(data, args):
         print(T("주의: 이 세션은 시작 화면에서 멈춰 첫 지시가 들어가지 않았습니다. 사용자에게 그 세션을 열어 확인해 달라고 알려 주세요.", "Warning: this session is stuck on its start screen and the first instruction did not go in. Ask the user to open that session and check it."))
     if r == "sent":
         print(T("이어 지시를 넣었습니다: ", "Follow-up delivered: ") + head)
+    elif r == "injected":
+        print(T("이어 지시를 일하는 중인 세션에 끼워 넣었습니다: ", "Follow-up was slipped into the working session: ") + head + T("그 세션은 하던 일을 계속하며 이 일을 백그라운드로 함께 진행합니다. 사용자에게 「하던 일은 계속하고 이 일도 같이 진행한다」고 알려 주세요.", "That session keeps its current work and runs this alongside it in the background. Tell the user the current work continues and this runs alongside it."))
+    elif r == "queued" and why == "after":
+        print(T("이어 지시가 대기 중입니다: ", "Follow-up is waiting: ") + head + T("그 세션이 지금 하는 일(백그라운드 일 포함)을 마치면 넣습니다. 12시간까지 기다리고, 앱을 끄면 사라집니다. 사용자에게 「지금 하는 일이 끝나면 들어간다」고 알려 주세요.", "It goes in when that session finishes its current work (background work included). The app waits up to 12 hours; it is lost if the app quits. Tell the user it goes in when the current work is done."))
     elif r == "spawned":
         print(T("이어 지시를 보냈습니다: ", "Follow-up sent: ") + head + T("멈춘 세션이라 앱이 원래 대화로 이어 열며 첫 입력으로 넣습니다.", "The session was stopped, so the app reopens the original conversation with it as the first input."))
     elif r == "queued" and why == "checking":
@@ -1012,6 +1024,7 @@ TELL_WHY_TEXT = {
     "screen": ("입력줄을 화면에서 확인하지 못함", "could not confirm the input line on screen"),
     "nosession": ("Claude 화면이 아님", "Claude is not on screen"),
     "checking": ("화면을 확인하며 넣는 중", "checking the screen before sending"),
+    "after": ("지금 하는 일이 끝나면 넣음", "goes in when the current work is done"),
 }
 
 

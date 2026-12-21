@@ -124,10 +124,15 @@ t('talkCompactAt: 대화 기록이 압축 표시로 끝날 때만 그 시각(밀
 t('연결: 이어 지시는 claudeUp 을 보지 않고 tellPath 로 고르며, 화면 확인 길은 활성 작업 공간이 아니어도 쓴다', () => {
   const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(!kids.includes('tellCanSend'), '예전 판정(claudeUp 요구)이 남지 않는다');
-  assert.ok(kids.includes('L.tellPath(READ.readCtxOf(w, Date.now()))'));
+  assert.ok(kids.includes("L.tellPathMode(READ.readCtxOf(w, now), mode || null, mode === 'inject' ? READ.readCtxBusy(w, now) : null)"));
+  assert.ok(kids.includes("READ.readSendBusy(w, head.text, { tell: true })"), '끼워넣기는 읽기 화면의 작업 중 보내기 길(판정·화면 확인·같은 틱 Enter)을 쓴다(R36)');
+  assert.ok(kids.includes("if (p.path === 'busy') { tellBusy(w, head); break; }"));
+  assert.ok(kids.includes('L.tellWaitMs(x.mode)'), 'after 는 12시간, 그 밖은 30분(R37)');
   assert.ok(kids.includes("READ.readSendChecked(w, head.text, (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true })"), '쓰던 글을 지우지 않는다(clear 없음)');
   const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
   assert.ok(rs.includes('const wsOk = () => (tell || w.id === S.activeId) && !S.picking'));
+  assert.ok(rs.includes("const wsOk = tell ? () => !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId"), '끼워넣기는 보이지 않는 하위 세션에 넣는다');
+  assert.ok(rs.includes("const wantNow = !tell && "), '끼워넣기는 지금 보내기(Ctrl+X Ctrl+S)를 쓰지 않는다');
 });
 t('이어 지시 결과 기록(tellLog): 하위 세션에만 최근 5개를 저장하고, 모양이 틀린 항목은 버린다', () => {
   const log = [1, 2, 3, 4, 5, 6].map((i) => ({ at: NOW + i, r: 'queued', why: 'busy' }));
@@ -164,6 +169,69 @@ t('child.py tell 의 서명은 앱의 tellMac 과 같다(같은 입력 → 같�
   const py = 'import sys; sys.path.insert(0, sys.argv[1]); import child; print(child.tell_mac(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6]))';
   const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), KEY, SESS, KID, String(NOW), '지시 ✓ 줄\n둘'], { encoding: 'utf8' }).trim();
   assert.strictEqual(out, L.tellMac(KEY, { from: SESS, to: KID, at: NOW, prompt: '지시 ✓ 줄\n둘' }));
+});
+t('R36·R37: mode(inject·after)는 서명 여섯째 줄에 들고, 예전 요청(mode 없음)의 서명은 그대로다', () => {
+  for (const mode of ['inject', 'after']) {
+    const d = L.decideTellRequest(tctx(tellBody({ mode })));
+    assert.ok(d.ok, mode); assert.strictEqual(d.req.mode, mode);
+  }
+  assert.strictEqual(L.decideTellRequest(tctx(tellBody())).req.mode, null, '예전 요청');
+  assert.strictEqual(L.decideTellRequest(tctx(tellBody({ mode: 'now' }))).reason, 'shape', '모르는 mode');
+  assert.strictEqual(L.decideTellRequest(tctx(tellBody({ mode: null }))).reason, 'shape');
+  const f = { from: SESS, to: KID, at: NOW, prompt: 'p' };
+  assert.notStrictEqual(L.tellMac(KEY, { ...f, mode: 'inject' }), L.tellMac(KEY, f));
+  assert.notStrictEqual(L.tellMac(KEY, { ...f, mode: 'inject' }), L.tellMac(KEY, { ...f, mode: 'after' }));
+  // mode 를 바꿔치기하면(서명은 inject 로, 본문은 after) 거부한다
+  const forged = JSON.parse(tellBody({ mode: 'inject' })); forged.mode = 'after';
+  assert.strictEqual(L.decideTellRequest(tctx(JSON.stringify(forged))).reason, 'auth');
+  // mode 를 떼어 내면(예전 요청인 척) 서명이 맞지 않는다
+  const stripped = JSON.parse(tellBody({ mode: 'after' })); delete stripped.mode;
+  assert.strictEqual(L.decideTellRequest(tctx(JSON.stringify(stripped))).reason, 'auth');
+});
+t('R36·R37: 머리말(inject 는 병렬 머리말)과 기다리는 시간(after 12시간, 그 밖 30분)', () => {
+  assert.ok(L.tellPromptText('ko', 'x', 'inject').startsWith(L.TELL_HEADER_INJECT.ko + '\n\n'));
+  assert.ok(L.tellPromptText('en', 'x', 'inject').startsWith(L.TELL_HEADER_INJECT.en + '\n\n'));
+  assert.ok(L.tellPromptText('ko', 'x', 'after').startsWith(L.TELL_HEADER.ko + '\n\n'));
+  assert.ok(L.tellPromptText('ko', 'x').startsWith(L.TELL_HEADER.ko + '\n\n'));
+  assert.strictEqual(L.tellWaitMs('after'), L.TELL_AFTER_WAIT_MS); assert.strictEqual(L.TELL_AFTER_WAIT_MS, 12 * 3600 * 1000);
+  assert.strictEqual(L.tellWaitMs('inject'), L.TELL_WAIT_MS); assert.strictEqual(L.tellWaitMs(null), L.TELL_WAIT_MS);
+  assert.ok(L.TELL_WHYS.includes('after'));
+});
+t('R36 tellPathMode: inject 만 백그라운드 일만 남은 쉼(화면 확인)과 작업 중 턴(대기열)을 열고, after·예전 요청은 tellPath 그대로', () => {
+  const BUSY = { hasTerm: true, cc: true, procName: 'claude', knownName: 'claude', claudeUp: true, hooked: true, ux: 'busy', rawState: 'busy', bg: 0, bracketed: true, recAt: NOW - 1000, startAt: NOW - 60000, dirty: false, openPreAge: Infinity, precompact: false };
+  const turn = { ...RESTORED_TURN, ux: 'busy', rawState: 'busy' };
+  assert.deepStrictEqual(L.tellPathMode(turn, 'inject', BUSY), { path: 'busy' });
+  assert.deepStrictEqual(L.tellPathMode(turn, 'inject', null), { path: 'wait', why: 'busy' }, '작업 중 문맥이 없으면 기다린다');
+  assert.deepStrictEqual(L.tellPathMode(turn, 'inject', { ...BUSY, ux: 'waiting', rawState: 'waiting' }), { path: 'wait', why: 'busy' }, '권한 확인 창');
+  assert.deepStrictEqual(L.tellPathMode(turn, 'inject', { ...BUSY, dirty: true }), { path: 'wait', why: 'busy' }, '쓰던 글');
+  assert.deepStrictEqual(L.tellPathMode(turn, 'inject', { ...BUSY, openPreAge: 500 }), { path: 'wait', why: 'busy' }, '막 열린 도구 호출');
+  assert.deepStrictEqual(L.tellPathMode(turn, 'inject', { ...BUSY, precompact: true }), { path: 'wait', why: 'busy' }, '압축 중');
+  assert.deepStrictEqual(L.tellPathMode(turn, 'after', BUSY), { path: 'wait', why: 'busy' });
+  assert.deepStrictEqual(L.tellPathMode(turn, null, BUSY), { path: 'wait', why: 'busy' });
+  const bgOnly = { ...RESTORED_TURN, bg: 2 };
+  assert.deepStrictEqual(L.tellPathMode(bgOnly, 'inject', null), { path: 'screen' }, '쉬는데 백그라운드 일만 남음');
+  assert.deepStrictEqual(L.tellPathMode({ ...bgOnly, quietMs: 10 }, 'inject', null), { path: 'wait', why: 'settling' });
+  assert.deepStrictEqual(L.tellPathMode(bgOnly, 'after', null), { path: 'wait', why: 'busy' }, 'after 는 백그라운드 일도 끝나길 기다린다');
+  assert.deepStrictEqual(L.tellPathMode(bgOnly, null, null), { path: 'wait', why: 'busy' });
+  // inject 가 열지 않는 상태: waiting·draft·touched·끊긴 턴
+  assert.deepStrictEqual(L.tellPathMode({ ...RESTORED_TURN, ux: 'waiting', rawState: 'waiting' }, 'inject', BUSY), { path: 'wait', why: 'waiting' });
+  assert.deepStrictEqual(L.tellPathMode({ ...RESTORED_TURN, dirty: true }, 'inject', BUSY), { path: 'wait', why: 'draft' });
+  assert.deepStrictEqual(L.tellPathMode({ ...RESTORED_TURN, inAt: NOW - 1000 }, 'inject', BUSY), { path: 'wait', why: 'draft' });
+  assert.deepStrictEqual(L.tellPathMode({ ...RESTORED_TURN, rawState: 'busy', ux: 'idle' }, 'inject', BUSY), { path: 'wait', why: 'failed' });
+  assert.deepStrictEqual(L.tellPathMode({ ...bgOnly, dirty: true }, 'inject', null), { path: 'wait', why: 'draft' }, '쓰던 글이 있으면 백그라운드 쉼도 열지 않는다');
+  // 쉬면 어느 방식이든 바로
+  for (const m of ['inject', 'after', null]) assert.deepStrictEqual(L.tellPathMode(RESTORED_TURN, m, BUSY), { path: 'direct' });
+  assert.deepStrictEqual(L.tellPathMode(null, 'inject', null), { path: 'wait', why: 'nosession' });
+});
+t('child.py tell 의 mode 서명도 앱과 같고, --after 를 고른다', () => {
+  const py = 'import sys; sys.path.insert(0, sys.argv[1]); import child; print(child.tell_mac(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6], sys.argv[7]))';
+  for (const mode of ['inject', 'after']) {
+    const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), KEY, SESS, KID, String(NOW), '지시', mode], { encoding: 'utf8' }).trim();
+    assert.strictEqual(out, L.tellMac(KEY, { from: SESS, to: KID, at: NOW, prompt: '지시', mode }));
+  }
+  const src = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
+  assert.ok(/mode = "inject"/.test(src) && /"--after" in args/.test(src) && /"mode": mode/.test(src));
+  assert.ok(src.includes('elif r == "injected":'));
 });
 t('doneGroups: 프로젝트 → 폴더 이름 → 기타로 묶고, 묶음·항목 모두 최근 순. done 아닌 것은 뺀다', () => {
   const g = L.doneGroups([

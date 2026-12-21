@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  talkViewOf, noticeLinesOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
+  talkViewOf, noticeLinesOf, readCtxOf, readSnapOf, readSendChecked, readSendBusy, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, reportSum, STATE_DIR, talkFileOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir } = ST;
@@ -175,8 +175,9 @@ async function readSendBusy(w, text, opts) {
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
-  const wsOk = () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
-  const wantNow = !!(opts && opts.now === true);
+  const tell = !!(opts && opts.tell === true); // 이어 지시 끼워넣기(child R36): 보이지 않는 하위 세션에 넣는다. 지금 보는 작업 공간이 아니어도 된다
+  const wsOk = tell ? () => !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wantNow = !tell && !!(opts && opts.now === true);
   try {
     const term = w.term;
     if (!term) return { ok: false, reason: 'nosession' };
@@ -210,7 +211,7 @@ async function readSendBusy(w, text, opts) {
       break;
     }
     const queuedInN = w.ptyInN;
-    ST.bumpReadStat('sent');
+    if (!tell) ST.bumpReadStat('sent');
     if (L.shouldDropPrev({ data: paste + '\r', typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
     w.draft = L.draftStep(w.draft, paste + '\r');
     if (!wantNow) return { ok: true, queued: true, now: false };

@@ -213,8 +213,9 @@ function handleTellRequest(item) {
   tellDay = [...tellDay.filter((t) => Date.now() - t < 24 * 3600 * 1000), Date.now()].slice(-L.TELL_DAY_MAX);
   const w = wsOf(d.req.to); const parent = wsOf(d.parentId);
   if (!w || !parent) { refuseChild('tell-target', item.name, d.parentId); return; }
-  const text = L.tellPromptText(WS.curLang(), d.req.prompt);
-  const r = tellDeliver(w, text, d.req.at);
+  const mode = L.TELL_MODES.includes(d.req.mode) ? d.req.mode : null; // R36·R37. null: 예전 요청(일하는 중이면 끝난 뒤, 30분)
+  const text = L.tellPromptText(WS.curLang(), d.req.prompt, mode);
+  const r = tellDeliver(w, text, d.req.at, mode);
   if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
   const qd = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null;
   childLog(r === 'refused' ? 'refused' : 'told', r === 'queued' && qd ? 'queued-' + qd.why : r, item.name);
@@ -277,8 +278,8 @@ async function pumpDoneAsks() {
 }
 // markDone 결과를 보낸 쪽이 읽을 이름으로: 겹친 요청이 먼저 옮겼으면 done, 일하는 중이면 busy, 그 밖(옮길 수 없는 대상)은 refused
 function doneResult(w, r) { return r.ok || w.done === true ? 'done' : r.reason === 'busy' ? 'busy' : 'refused'; }
-// -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'. reqAt: 요청의 at(보낸 쪽이 결과를 찾는 열쇠, 없으면 null)
-function tellDeliver(w, text, reqAt) {
+// -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'. reqAt: 요청의 at(보낸 쪽이 결과를 찾는 열쇠, 없으면 null). mode: 'inject' | 'after' | null(예전 요청)
+function tellDeliver(w, text, reqAt, mode) {
   if (!w.term) {
     if (S.quitting || !ST.claudeWrapper() || !WS.claudeFound()) return 'refused'; // 앱이 끝나는 중에는 새 pty 를 띄우지 않는다
     const file = L.writeChildPromptFile({ dir: PROMPT_DIR(w.space), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
@@ -290,21 +291,28 @@ function tellDeliver(w, text, reqAt) {
     return 'spawned';
   }
   const q = Array.isArray(w.tellQueue) ? w.tellQueue : [];
-  const p = tellPathOf(w);
+  const md = L.TELL_MODES.includes(mode) ? mode : null;
+  const p = tellPathOf(w, md);
   const route = L.tellRoute({ hasTerm: true, canSend: p.path === 'direct', draft: w.draft === true, queued: q.length });
   if (route === 'send' && !q.length) return tellWrite(w, text) ? 'sent' : 'refused';
   if (route === 'full') return 'full';
-  const why = q.length && q[0].why !== 'checking' ? q[0].why : p.path === 'wait' ? p.why : 'checking'; // 앞에 대기가 있으면 그 까닭(맨 앞이 막혀 있다). checking: 화면을 확인하며 곧 넣는다
-  w.tellQueue = [...q, { text, at: Date.now(), reqAt: Number.isFinite(reqAt) ? reqAt : null, why }];
+  // 까닭: 같은 방식의 앞 대기가 막혀 있으면 그 까닭(그 뒤에 선다). 끼워넣기는 after·예전 대기를 앞지를 수 있다(pumpTells 가 넣을 수 있는 첫 지시를 고른다)
+  const same = q.find((x) => (x.mode || null) === md && x.why !== 'checking');
+  const why = p.path !== 'wait' ? 'checking' : md === 'after' ? 'after' : same ? same.why : p.why; // checking: 화면을 확인하며 곧 넣는다
+  w.tellQueue = [...q, { text, at: Date.now(), reqAt: Number.isFinite(reqAt) ? reqAt : null, why, mode: md }];
   if (why === 'checking') setImmediate(pumpTells);
   return 'queued';
 }
 // 지금 어떻게 넣을지(L.tellPath). 예전에는 claudeUp 이 참이어야 보냈는데, 앱을 다시 켜며 되살린 작업 공간은 claudeUp 이 늘 거짓이라 대기만 하다 30분 뒤 버려졌다.
 // 또 되살린 뒤 아직 턴이 없으면 훅 기록이 없어 readCanSend 가 first 로 막는다: 그때는 화면 확인 길(readSendChecked + readCanSendScreen)로 넣는다
-function tellPathOf(w) {
+// mode 가 inject 면 작업 중 길(readCtxBusy)도 본다(R36, L.tellPathMode)
+function tellPathOf(w, mode) {
   if (!w.term) return { path: 'wait', why: 'nosession' };
   if (w.draft === true) return { path: 'wait', why: 'draft' };
-  try { return L.tellPath(READ.readCtxOf(w, Date.now())); } catch { return { path: 'wait', why: 'nosession' }; }
+  try {
+    const now = Date.now();
+    return L.tellPathMode(READ.readCtxOf(w, now), mode || null, mode === 'inject' ? READ.readCtxBusy(w, now) : null);
+  } catch { return { path: 'wait', why: 'nosession' }; }
 }
 // 열기 결과 기록(maru open): 요청한 총괄 작업 공간에 요청 시각(at)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py open 이 읽고 「열었다/확인 창/거절(까닭)」을 총괄에게 바로 알린다.
 // 거절이 화면 알림에만 가면 총괄이 「열었다」고 잘못 말한다(2026-12-21). r: 'opened' | 'asking' | 'refused'. why: 거절 까닭 코드(decideChildRequest·childLaunchCheck 의 이유, 'cancel', 'start')
@@ -324,16 +332,17 @@ function tellLogSet(w, reqAt, r, why) {
   w.tellLog = [...list, { at: reqAt, r, ...(why ? { why } : {}) }].slice(-5);
   WS.wsChanged(true);
 }
-// 대기 중인 맨 앞 지시의 까닭을 바꾼다. 처음 까닭이 정해질 때 한 번만 마루 작업 공간에 알린다(사용자 화면). settling 은 잠깐이라 앞서 알린 까닭을 덮지 않는다
+// 대기 중인 지시의 까닭을 바꾼다. after 는 늘 'after' 로 보인다(무엇을 기다리는지가 까닭이다). 처음 까닭이 정해질 때 한 번만 마루 작업 공간에 알린다(사용자 화면). settling 은 잠깐이라 앞서 알린 까닭을 덮지 않는다
 function tellWhySet(w, head, why) {
+  if (head.mode === 'after' && why !== 'checking') why = 'after';
   if (why === 'settling') return; // 잠깐 가라앉는 중(다음 2초에 다시 본다): 넣는 중(checking)이나 앞서 알린 까닭을 덮지 않는다
   if (head.why === why) return;
   head.why = why; tellLogSet(w, head.reqAt, 'queued', why);
   if (!head.noted) { head.noted = true; const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'tell-queued', title: w.title, why }); }
 }
-function tellSentOk(w, head) {
+function tellSentOk(w, head, r) {
   const parent = wsOf(w.parentId);
-  tellLogSet(w, head.reqAt, 'sent');
+  tellLogSet(w, head.reqAt, r || 'sent'); // injected: 일하는 중인 턴에 끼워 넣었다(R36)
   if (parent) setChildNote(parent, { kind: 'told', title: w.title });
   if (head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a);
 }
@@ -343,10 +352,10 @@ function tellScreen(w, head) {
   w.tellSending = true;
   const done = (r) => {
     w.tellSending = false;
-    if (!Array.isArray(w.tellQueue) || w.tellQueue[0] !== head) return; // 기다리는 사이 완료·닫기로 대기열이 바뀌었다
-    if (r && r.ok === true) { w.tellQueue = w.tellQueue.slice(1); tellSentOk(w, head); return; }
+    if (!Array.isArray(w.tellQueue) || !w.tellQueue.includes(head)) return; // 기다리는 사이 완료·닫기로 대기열이 바뀌었다
+    if (r && r.ok === true) { tellDrop(w, head); tellSentOk(w, head); return; }
     if (r && r.reason === 'force-unsent') {
-      w.tellQueue = w.tellQueue.slice(1); tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
+      tellDrop(w, head); tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
       const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-unsent' });
       return;
     }
@@ -365,7 +374,30 @@ function tellWrite(w, text) {
   w.typedN = (w.typedN || 0) + 1; w.draft = L.draftStep(w.draft, data); w.readSendAt = Date.now();
   return true;
 }
-// 기다리는 이어 지시를 보낸다(2초마다): 하나씩, 보낼 수 있을 때만. 30분이 지나면 버리고 마루에게 알린다
+function tellDrop(w, head) { w.tellQueue = (Array.isArray(w.tellQueue) ? w.tellQueue : []).filter((x) => x !== head); }
+// 끼워넣기(R36): 일하는 중인 턴에 Claude Code 대기열로 넣는다(READ.readSendBusy 의 tell 길: 판정 readCanSendBusy, 화면 확인, 같은 틱 Enter). 비동기, 작업 공간마다 하나씩.
+// 아무것도 쓰지 못했으면 대기열에 남겨 5초 뒤 다시 본다. 글만 넣고 Enter 를 못 보냈으면(busy-unsent) 다시 넣지 않고 알린다(입력줄에 글이 남는다)
+const TELL_BUSY_WHY = { waiting: 'waiting', draft: 'draft', rate: 'settling', 'busy-screen': 'screen', nosession: 'nosession', notclaude: 'nosession' };
+function tellBusy(w, head) {
+  w.tellSending = true;
+  const done = (r) => {
+    w.tellSending = false;
+    if (!Array.isArray(w.tellQueue) || !w.tellQueue.includes(head)) return;
+    if (r && r.ok === true) { tellDrop(w, head); tellSentOk(w, head, 'injected'); childLog('told', 'injected', w.id); return; }
+    if (r && r.reason === 'busy-unsent') {
+      tellDrop(w, head); tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
+      const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-unsent' });
+      return;
+    }
+    head.nextAt = Date.now() + 5000;
+    tellWhySet(w, head, (r && TELL_BUSY_WHY[r.reason]) || 'busy');
+  };
+  let pr;
+  try { pr = READ.readSendBusy(w, head.text, { tell: true }); } catch { done(null); return; }
+  Promise.resolve(pr).then(done, () => done(null));
+}
+// 기다리는 이어 지시를 보낸다(2초마다): 작업 공간마다 하나씩, 보낼 수 있을 때만. 기다린 시간이 L.tellWaitMs(mode)(예전·inject 30분, after 12시간)를 넘으면 버리고 마루에게 알린다.
+// 고르는 순서(R36·R37): 대기열 앞에서부터 지금 넣을 수 있는 첫 지시. 같은 방식끼리는 순서를 지키고, 끼워넣기는 결과를 기다리는 after·예전 대기를 앞지른다
 function pumpTells() {
   if (S.quitting) return;
   for (const w of wsOrder()) {
@@ -374,21 +406,28 @@ function pumpTells() {
     const parent = wsOf(w.parentId);
     if (w.tellSending) continue; // 화면을 확인하며 넣는 중
     if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다
-      const head = w.tellQueue[0]; w.tellQueue = w.tellQueue.slice(1);
-      const r0 = tellDeliver(w, head.text, head.reqAt);
+      const head = w.tellQueue[0]; tellDrop(w, head);
+      const r0 = tellDeliver(w, head.text, head.reqAt, head.mode);
       tellLogSet(w, head.reqAt, r0, null);
       if (r0 === 'refused' && parent) setChildNote(parent, { kind: 'refused', reason: 'tell-gone' });
       else if (r0 !== 'refused' && head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a);
       continue;
     }
-    const head = w.tellQueue[0];
-    if (now - head.at > L.TELL_WAIT_MS) { w.tellQueue = w.tellQueue.slice(1); tellLogSet(w, head.reqAt, 'timeout', head.why); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); continue; }
-    if (Number.isFinite(head.nextAt) && now < head.nextAt) continue;
-    const p = tellPathOf(w);
-    if (p.path === 'wait') { tellWhySet(w, head, p.why); continue; }
-    if (p.path === 'screen') { tellScreen(w, head); continue; }
-    w.tellQueue = w.tellQueue.slice(1);
-    if (tellWrite(w, head.text)) tellSentOk(w, head); else tellLogSet(w, head.reqAt, 'refused', null);
+    for (const x of w.tellQueue.slice()) {
+      if (now - x.at > L.tellWaitMs(x.mode)) { tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
+    }
+    const paths = {};
+    for (const head of w.tellQueue.slice()) {
+      const k = head.mode || '-';
+      if (Number.isFinite(head.nextAt) && now < head.nextAt) { if (!paths[k]) paths[k] = { path: 'wait', why: head.why === 'checking' ? 'screen' : head.why }; continue; } // 쉬는 지시 뒤의 같은 방식 지시가 앞지르지 않게
+      const p = paths[k] || (paths[k] = tellPathOf(w, head.mode || null));
+      if (p.path === 'wait') { tellWhySet(w, head, p.why); continue; }
+      if (p.path === 'screen') { tellScreen(w, head); break; }
+      if (p.path === 'busy') { tellBusy(w, head); break; }
+      tellDrop(w, head);
+      if (tellWrite(w, head.text)) tellSentOk(w, head); else tellLogSet(w, head.reqAt, 'refused', null);
+      break;
+    }
   }
 }
 

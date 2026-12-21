@@ -1236,16 +1236,32 @@ function decideChildRequest(c) {
 // 요청 파일은 maru open 과 같은 폴더·이름·서명 키를 쓴다. 본문 키는 v(3)·from·to(하위 세션의 작업 공간 id)·prompt·at·mac 뿐이다.
 // mac 메시지 = "3\nfrom\nto\nat\nsha256(prompt)". 받는 쪽 판정(decideTellRequest)은 요청자 검사(마루 세션, 깊이 1)와 대상이 그 마루의 하위 세션인지를 본다
 const TELL_KEYS = ['v', 'from', 'to', 'prompt', 'at', 'mac'];
+// 전달 방식(R36·R37, 사용자 결정 2026-12-21): 요청에 mode 키가 있으면 그 값이 서명 메시지의 여섯째 줄이 된다. 없으면 예전 요청(일하는 중이면 끝난 뒤, 30분)
+//  inject: 일하는 중이어도 넣는다(쉬는데 백그라운드 일만 남았으면 화면 확인 길, 턴이 도는 중이면 Claude Code 대기열). 받는 세션은 하던 일을 멈추지 않고 이 일을 백그라운드로 띄운다
+//  after: 하위 세션이 지금 하는 일(백그라운드 일 포함)을 마치고 쉴 때 넣는다. 30분에 버리지 않고 TELL_AFTER_WAIT_MS 까지 기다린다
+const TELL_MODES = ['inject', 'after'];
+const TELL_AFTER_WAIT_MS = 12 * 3600 * 1000;
 const TELL_RATE_MAX = 6; const TELL_DAY_MAX = 60; // 1분에 받는 이어 지시, 24시간에 받는 이어 지시(앱 메모리 안)
 const TELL_QUEUE_MAX = 3; const TELL_WAIT_MS = 30 * 60 * 1000; // 하위 세션이 일하는 중이면 기다리는 지시 수와 기다리는 시간
 const TELL_HEADER = {
   ko: '[마루의 이어 지시] 총괄 에이전트 마루가 이 세션에 이어서 맡기는 일입니다. 앞의 맥락을 이어 받아 하고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요. 앞 대화가 영어였어도 답과 보고는 한국어로 쓰세요.',
   en: '[Follow-up from Maru] Maru, the coordinating agent, is handing this session more work. Continue from the earlier context, and when you finish, briefly report what you did and what remains.',
 };
-function tellPromptText(lang, prompt) { const p = cleanPromptText(prompt); return p ? (TELL_HEADER[lang] || TELL_HEADER.ko) + '\n\n' + p : ''; }
+// 끼워넣기(inject) 머리말: 받는 세션이 일하는 중일 수 있다. 하던 일을 끊지 말고 이 일을 백그라운드로 띄우라고 적는다
+const TELL_HEADER_INJECT = {
+  ko: '[마루의 이어 지시 · 병렬] 총괄 에이전트 마루가 이 세션에 더 맡기는 일입니다. 지금 하던 일이 있으면 멈추거나 바꾸지 말고, 이 일을 앞의 맥락을 담은 지시문으로 백그라운드 에이전트에 맡긴 뒤 하던 일로 돌아가세요. 하던 일이 없으면 바로 하세요. 일 목록(maru-tasks)에 이 일을 더하고, 끝나면 무엇을 했고 무엇이 남았는지 짧게 보고하세요. 앞 대화가 영어였어도 답과 보고는 한국어로 쓰세요.',
+  en: '[Follow-up from Maru · parallel] Maru, the coordinating agent, is handing this session more work. If you are in the middle of something, do not stop or change it: hand this work to a background agent with a brief that carries the earlier context, then go back to what you were doing. If you are not busy, just do it. Add it to your task list (maru-tasks), and when it is done, briefly report what you did and what remains.',
+};
+function tellPromptText(lang, prompt, mode) {
+  const p = cleanPromptText(prompt); if (!p) return '';
+  const h = mode === 'inject' ? TELL_HEADER_INJECT : TELL_HEADER;
+  return (h[lang] || h.ko) + '\n\n' + p;
+}
 function tellMacMessage(f) {
   const sha = require('crypto').createHash('sha256').update(String(f.prompt), 'utf8').digest('hex');
-  return ['3', f.from, f.to, String(f.at), sha].join('\n');
+  const lines = ['3', f.from, f.to, String(f.at), sha];
+  if (f.mode !== undefined) lines.push(String(f.mode)); // mode 가 있는 요청만 여섯째 줄(예전 요청의 서명은 그대로다)
+  return lines.join('\n');
 }
 function tellMac(keyHex, f) { return require('crypto').createHmac('sha256', Buffer.from(keyHex, 'hex')).update(tellMacMessage(f), 'utf8').digest('hex'); }
 // 「답함」 표지의 서명(child.py answer_mac 과 같다): HMAC-SHA256(마루 pty 의 키, "A"·from·at·sha256(q\na)). 마루의 보고 읽기가 이 서명이 맞는 표지만 믿는다
@@ -1267,15 +1283,18 @@ function parseTellRequest(text) {
   let o; try { o = JSON.parse(text); } catch { return bad('json'); }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return bad('shape');
   const keys = Object.keys(o);
-  if (keys.length !== TELL_KEYS.length || !TELL_KEYS.every((k) => hasOwn(o, k))) return bad('shape');
+  const hasMode = hasOwn(o, 'mode');
+  if (keys.length !== TELL_KEYS.length + (hasMode ? 1 : 0) || !TELL_KEYS.every((k) => hasOwn(o, k))) return bad('shape');
   if (o.v !== 3) return bad('version');
+  if (hasMode && !TELL_MODES.includes(o.mode)) return bad('shape');
+  const mode = hasMode ? o.mode : null;
   if (!isSessionId(o.from) || !validWsId(o.to)) return bad('shape');
   if (typeof o.mac !== 'string' || !REQ_KEY_RE.test(o.mac)) return bad('auth');
   const prompt = cleanPromptText(o.prompt);
   if (typeof o.prompt !== 'string' || !prompt || cpLen(prompt) > REQ_PROMPT_MAX) return bad('prompt');
-  if (Buffer.byteLength(tellPromptText('ko', prompt), 'utf8') > PROMPT_FILE_MAX || Buffer.byteLength(tellPromptText('en', prompt), 'utf8') > PROMPT_FILE_MAX) return bad('prompt-size');
+  if (Buffer.byteLength(tellPromptText('ko', prompt, mode), 'utf8') > PROMPT_FILE_MAX || Buffer.byteLength(tellPromptText('en', prompt, mode), 'utf8') > PROMPT_FILE_MAX) return bad('prompt-size');
   if (!Number.isSafeInteger(o.at) || o.at < 1e12 || o.at > 1e14) return bad('shape');
-  return { ok: true, req: { from: o.from, to: o.to, prompt, at: o.at }, raw: { from: o.from, to: o.to, at: o.at, prompt: o.prompt, mac: o.mac } };
+  return { ok: true, req: { from: o.from, to: o.to, prompt, at: o.at, mode }, raw: { from: o.from, to: o.to, at: o.at, prompt: o.prompt, mac: o.mac, ...(hasMode ? { mode: o.mode } : {}) } };
 }
 // 이어 지시를 받을지(순수). c: { name, size, mtimeMs, text, nowMs, monoMs, requester(from), target(id) -> { parentId, unavailable }|null, accepted(단조 ms 배열), day(벽시계 ms 배열), seen }
 //  -> { ok: true, req, parentId, mac } | { ok: false, reason, parentId? }
@@ -1381,6 +1400,8 @@ function doneAskStep(c) {
 }
 // 하위 세션에 이어 지시를 어떻게 건넬지(순수). c: { hasTerm, claudeUp, canSend(boolean: 지금 입력줄로 보내도 되나), busy(boolean), draft, queued(대기 수) }
 //  -> 'spawn'(pty 가 없다: 원래 대화로 이어 열며 첫 입력으로) | 'send'(지금 보낸다) | 'queue'(끝날 때까지 기다린다) | 'full'(대기가 찼다)
+// 대기열의 지시 하나를 얼마나 기다릴지(밀리초): after 는 TELL_AFTER_WAIT_MS, 그 밖(예전 요청·inject)은 TELL_WAIT_MS
+function tellWaitMs(mode) { return mode === 'after' ? TELL_AFTER_WAIT_MS : TELL_WAIT_MS; }
 function tellRoute(c) {
   if (!c || c.hasTerm !== true) return 'spawn';
   if (c.canSend === true && c.draft !== true) return 'send';
@@ -1947,7 +1968,7 @@ const api = {
   validAbsDir, childMacMessage, childMac, childMacOk, maruEligible, requesterOf, parseChildRequest, budgetOk, recordLaunch, validateBudget, readBudgetFile,
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
-  childLaunchCheck, parentUsable, TELL_KEYS, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest, WAKE_TEXT_OLD,
+  childLaunchCheck, parentUsable, TELL_KEYS, TELL_MODES, TELL_AFTER_WAIT_MS, TELL_HEADER_INJECT, tellWaitMs, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest, WAKE_TEXT_OLD,
   parseTellRequest, decideTellRequest, tellRoute, DONE_ASK_WAIT_MS, DONE_ASK_SETTLE_MS, doneMacMessage, doneMac, isDoneRequest, parseDoneRequest, decideDoneRequest, doneAskStep, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, START_STUCK_MS, startStuckJudge, startWaitJudge,tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,

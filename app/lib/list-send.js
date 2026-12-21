@@ -1257,7 +1257,7 @@ function readScreenOk(r, c) {
 // @MX:SPEC docs/specs/child-sessions.md
 // @MX:WARN screen 은 first 와 답변 뒤 압축으로 생긴 failed(tellAfterCompact)만 넘긴다. touched·draft·그 밖의 failed·waiting·busy 를 이 길로 풀지 않는다
 // @MX:REASON 사용자가 하위 세션 터미널에 쓰던 글과 권한 확인 창에 마루의 글과 Enter 가 섞이면 안 된다
-const TELL_WHYS = ['busy', 'waiting', 'draft', 'failed', 'settling', 'screen', 'nosession', 'checking']; // checking: 화면 확인 길로 넣는 중(main 이 붙인다)
+const TELL_WHYS = ['busy', 'waiting', 'draft', 'failed', 'settling', 'screen', 'nosession', 'checking', 'after']; // checking: 화면 확인 길로 넣는 중(main 이 붙인다)
 function tellWhyOf(reason) {
   if (reason === 'busy' || reason === 'waiting' || reason === 'failed' || reason === 'settling') return reason;
   if (reason === 'touched' || reason === 'draft') return 'draft';
@@ -1287,6 +1287,31 @@ function tellPath(c) {
     const sc = readCanSendScreen(c);
     return sc.ok ? { path: 'screen' } : { path: 'wait', why: tellWhyOf(sc.reason) };
   } catch { return { path: 'wait', why: 'nosession' }; }
+}
+
+// 전달 방식(child R36·R37)을 더한 길(순수). c = readCtxOf 의 값, mode = 요청의 mode(null 이면 예전 요청), busy = readCtxBusy 의 값(없으면 작업 중 길을 보지 않는다)
+// -> tellPath 의 값 | { path: 'busy' }(턴이 도는 중: Claude Code 대기열에 넣는다, 판정은 readCanSendBusy)
+// inject 만 tellPath 가 busy 로 기다리게 한 두 상태를 연다: ① 쉬는데 백그라운드 일만 남음(readScreenOk 의 bgOnly 와 같은 조건) -> 화면 확인 길
+// ② 턴이 도는 중이고 readCanSendBusy 통과 -> 작업 중 길. waiting·draft·touched·failed 는 열지 않는다(tellPath 의 WARN 그대로)
+// after·예전 요청은 tellPath 그대로다(after 는 쉬고 백그라운드 일도 없을 때만 direct 가 된다)
+// @MX:ANCHOR [tell-path-mode] 이어 지시의 전달 방식(inject·after)에 따라 길을 고른다
+// @MX:SPEC docs/specs/child-sessions.md
+// @MX:WARN inject 가 여는 것은 bgOnly 화면 확인과 readCanSendBusy 통과 두 가지뿐이다
+// @MX:REASON 권한 확인 창·사용자가 쓰던 글에 마루의 글과 Enter 가 섞이면 안 된다
+function tellPathMode(c, mode, busy) {
+  const p = tellPath(c);
+  if (mode !== 'inject' || p.path !== 'wait' || p.why !== 'busy') return p;
+  try {
+    const can = readCanSend(c);
+    const bgOnly = can.ok === false && can.reason === 'busy' && c.ux !== 'busy' && c.rawState !== 'busy' && typeof c.bg === 'number' && c.bg > 0;
+    if (bgOnly) { // 백그라운드 일이 없다고 치고 readCanSend 를 다시 본다: 답변으로 끝난 쉼이고 쓰던 글·답변 뒤 입력이 없을 때만 화면 확인 길
+      const nob = readCanSend({ ...c, bg: 0 });
+      if (!nob.ok) return { path: 'wait', why: tellWhyOf(nob.reason) };
+      const sc = readCanSendScreen(c); return sc.ok ? { path: 'screen' } : { path: 'wait', why: tellWhyOf(sc.reason) };
+    }
+    if (busy && typeof busy === 'object' && readCanSendBusy(busy).ok) return { path: 'busy' };
+  } catch { /* 아래 */ }
+  return p;
 }
 
 // 자동 깨움(child R26)이 갈 길(순수): 'direct'(앞 턴이 답으로 끝난 idle: 바로 쓴다) | 'screen'(끊긴 턴·시작 전·되살린 pty·답 뒤 입력·백그라운드 작업만 남음:
@@ -1636,7 +1661,7 @@ const api = {
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
-  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPath, wakePath,
+  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
