@@ -19,6 +19,7 @@
 - R17. 훅과 상태 스크립트(`agent-state.sh`, `ask-hook.sh`, `talk-log.sh`, `usage-status.sh`, `maru-claude.sh` 의 `find_py`)는 `python3` 후보에서 `/usr/bin` 을 뺀다. 코드 주석의 이유는 "개발 도구(CLT)가 없는 맥에서 `/usr/bin/python3` 가 설치 창을 띄우는 셔임이기 때문"이다.
 - R19. 앱이 `MARU_CLAUDE_THEME`(dark·light)를 주면 `install.sh` 가 `maru_config.py theme-default` 로 `~/.claude/settings.json` 의 `theme` 를 비어 있을 때만 적는다(백업 먼저, `--dry-run` 존중). 값이 있으면 건드리지 않고 다른 키는 쓰지 않는다.
 - R18. `lib.sh` 는 `python3` 와 `git` 를 실제로 실행해 본다. 실패하면 `MARU_TOOL_DIRS`(기본 CLT `usr/bin`, `/opt/homebrew/bin`, `/usr/local/bin`)에서 동작하는 것을 PATH 앞에 둔다. 없으면 exit 69(soft 모드는 return 1)다.
+- R21. CLAUDE.md 마루 블록(한국어·영어 모두, `claude-assets.sh` 의 `maru_claude_block`)에 사실 판정 규칙 여섯 줄과 터미널 금지 한 줄을 싣는다. 결론 줄·화면 제목에는 이번 턴에 확인한 것만, 빈 출력·0건은 같음의 증거가 아님(양성 대조나 개수), 셸이 zsh 이면 따옴표 없는 변수가 나뉘지 않음, 브랜치 반영은 커밋이 아니라 내용으로, 까닭·의도 추측은 「추측」 표시, 되물음에 바로 동의·번복하지 않음, 사용자에게 터미널 명령을 시키지 않고 샌드박스에 막힌 빌드는 `&&` 로 잇지 않고 단독으로 한 번 더(`cd` 는 앞선 호출에서 따로). 까닭(2026-12-21 회사 칸 맥): 한 세션이 zsh 에서 `$files` 가 안 나뉜 빈 diff 를 「19개 파일 main 과 같음」으로, `git cherry` 의 24건을 「SK 가 일부러 넣지 않음」으로 단정했고, `cd … && ./gradlew` 가 샌드박스 제외 패턴에 안 맞아 막히자 사용자에게 터미널 명령을 시켰다. 사용자의 답 양식(첫 줄 결론·Roger)은 본문으로 늘 실리지만 「추정 대신 확인」 기억은 단서가 맞을 때만 실려, 양식이 단정을 앞당겼다. 회사 칸은 sync 때마다, 개인은 `install.sh` 때 갱신된다.
 - R20. `session-context.sh` 는 `MARU_LANG=en` 이면 늘 `[Maru language: English]` 한 줄을 맨 앞에 낸다. `ko` 이면 세션 폴더가 마루 폴더 밖일 때(하위 세션 등)만 `[마루 언어: 한국어]` 한 줄을 낸다. 마루 폴더 안에서는 한국어 CLAUDE.md 가 로드되므로 내지 않는다. 하위 세션의 맡긴 일 첫 줄(한국어)도 「답과 보고는 한국어로 쓰세요」로 끝난다. 앱이 띄운 세션(`MARU_APP_SESSION`)에 `--settings` 를 붙일 때는 Claude Code 의 답하는 언어 `language` 도 넣는다(`ko`→`korean`, `en`→`english`; `MARU_LANG` → `profile.json` 의 `lang` → `ko`). 이어 연 세션(--resume)도 같은 언어로 답하게 하기 위해서다. 현재 폴더의 `.claude/settings.local.json`·`settings.json`·사용자 설정 중 하나에 `language` 가 있으면 넣지 않는다. 이어 지시(`maru tell`)의 한국어 머리말도 「답과 보고는 한국어로」로 끝난다.
 
 ## 흐름
@@ -37,7 +38,7 @@
 1. 요구사항 확인과 plist 템플릿 사전 검증(여기까지는 아무것도 바꾸지 않는다).
 2. `data/` 하위 폴더와 기억 폴더 생성, 이력 저장소(`hist_git`) 준비.
 3. 훅 4개 등록(일지 훅 구역에 변경분 훅 2개가 더해진다: UserPromptSubmit, SessionStart `resume`), `com.maru.dream`(매일 03:30) 등록.
-4. 전역 `recall` 스킬 복사(`.maru` 표식). 설치 언어가 한국어일 때만(`MARU_LANG` 이 `en` 이 아닐 때) `korean-plain-writing` 도 같은 규칙으로 복사한다(표식 없는 기존 폴더는 건너뜀). 저장소용 `settings.local.json`, CLAUDE.md 블록 갱신. 한국어 블록 끝에는 `korean-plain-writing` 스킬을 가리키는 글쓰기 규칙 여덟 줄이 붙고, 영어 블록에는 없다.
+4. 전역 `recall` 스킬 복사(`.maru` 표식). 설치 언어가 한국어일 때만(`MARU_LANG` 이 `en` 이 아닐 때) `korean-plain-writing` 도 같은 규칙으로 복사한다(표식 없는 기존 폴더는 건너뜀). 저장소용 `settings.local.json`, CLAUDE.md 블록 갱신. 한국어 블록 끝에는 `korean-plain-writing` 스킬을 가리키는 글쓰기 규칙 여덟 줄이 붙고, 영어 블록에는 없다. 두 언어 블록 모두 그 앞에 사실 판정 규칙(R21)이 붙는다.
 5. `--with-cli` 처리.
 
 ## 코드 위치

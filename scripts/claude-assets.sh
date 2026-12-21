@@ -30,6 +30,13 @@ maru_claude_block() {
 - When a session ends, \`$($short "$MARU_HOME")/scripts/reflect.sh\` reflects on the conversation and updates memory. See the change history with \`$($short "$MARU_HOME")/scripts/hist log\`.
 $pl
 - Every day at 03:30 \`$($short "$MARU_HOME")/scripts/dream.sh\` reflects on missed sessions and consolidates memory (launchd \`$label\`). The log is \`$($short "$logs")/dream.log\`.
+- State facts (same, present, absent, cause) only from results you ran in this turn. Even when the user's answer format puts the conclusion first, the conclusion line and the screen title hold only what you verified. If an unverified point decides the answer, say the answer is not yet verified.
+  - Empty output or zero matches is not proof of "same" or "absent". A wrong path or variable also gives empty output. Check that the same command catches a known difference, or print how many things you compared.
+  - If the Bash tool's shell is zsh (the Mac default), take care: zsh does not split an unquoted \`\$var\` into words. Pass file lists with \`xargs\` or \`while read\`, or run the script with \`bash -c\`.
+  - Do not decide whether a change is on a branch from commit comparison alone (\`git cherry\`, \`git log --grep\`). Cherry-picks, squashes and conflict fixes change the commits. Check file content (\`git diff A B -- file\`) or a code marker (\`git grep\`).
+  - Do not give a reason or intent ("left out on purpose") as evidence unless a record shows it. If you write it, mark it as a guess.
+  - When the user pushes back ("isn't it ...?"), do not agree or reverse at once. Check again and answer from that result. If you change an earlier answer, say in one line what you got wrong.
+- Never ask the user to run a command in a terminal. If the sandbox blocks a build or test, run that command once more on its own, not chained with \`&&\`. If the folder differs, run \`cd\` in an earlier, separate call . The Bash tool keeps the folder between calls, and a sandbox-excluded command may not match when chained. If it is still blocked, say what was blocked and what is still unverified.
 - Reply to the user in English, and write memory in English.
 <!-- maru:end -->
 BLOCK
@@ -47,6 +54,13 @@ BLOCK
 - 세션이 끝나면 \`$($short "$MARU_HOME")/scripts/reflect.sh\` 가 대화를 회고해 기억을 갱신한다. 변경 이력은 \`$($short "$MARU_HOME")/scripts/hist log\` 로 본다.
 $pl
 - 매일 03:30 \`$($short "$MARU_HOME")/scripts/dream.sh\` 가 놓친 세션을 회고하고 기억을 정리한다(launchd \`$label\`). 로그는 \`$($short "$logs")/dream.log\`.
+- 사실 판정(같다·있다·없다·원인)은 이번 턴에 직접 돌린 결과로만 말한다. 사용자가 정한 답 양식이 결론을 먼저 쓰라고 해도 결론 줄과 화면 제목에는 확인한 것만 쓴다. 확인 못 한 점이 결론을 좌우하면 결론을 「확인 전」으로 쓴다.
+  - 빈 출력과 0건은 「같다·없다」의 증거가 아니다. 경로나 변수가 틀려도 출력은 비어 있다. 알려진 차이를 같은 명령이 잡는지 보거나, 비교한 대상의 개수를 함께 찍는다.
+  - Bash 도구의 셸이 zsh 이면(맥 기본) 조심한다. zsh 는 따옴표 없는 \`\$변수\` 를 낱말로 나누지 않는다. 파일 목록은 \`xargs\`·\`while read\` 로 넘기거나 \`bash -c\` 로 돌린다.
+  - 변경이 브랜치에 들어갔는지는 커밋 비교(\`git cherry\`·\`git log --grep\`)만으로 정하지 않는다. 체리픽·스쿼시·충돌 해결로 커밋 모양이 바뀐다. 파일 내용(\`git diff A B -- 파일\`)이나 코드 표지(\`git grep\`)로 확인한다.
+  - 까닭과 의도(「일부러 넣지 않았다」)는 기록으로 확인하지 못했으면 근거에 쓰지 않는다. 쓸 때는 「추측」이라고 붙인다.
+  - 사용자가 「~아닌가?」로 되물으면 바로 동의하거나 뒤집지 않는다. 다시 확인한 결과로 답한다. 앞 판단을 바꾸면 무엇을 잘못 봤는지 한 줄로 밝힌다.
+- 사용자에게 터미널에서 명령을 돌려 달라고 하지 않는다. 빌드·시험이 샌드박스에 막히면 그 명령을 \`&&\` 로 잇지 않고 단독으로 한 번 더 돌린다. 폴더가 다르면 \`cd\` 를 앞선 호출에서 따로 돌려 둔다. Bash 도구는 호출 사이에 폴더를 이어 가고, 샌드박스 제외 명령은 이어 붙이면 맞지 않을 수 있다. 그래도 막히면 무엇이 막혀 무엇을 확인하지 못했는지 말한다.
 - 한국어로 쓰는 모든 답변·보고·지시문은 \`korean-plain-writing\` 스킬(\`$skills/korean-plain-writing/\`)의 규칙으로 쓴다. 요점은 아래와 같다.
   - 한 문장에 한 정보·한 지시. 셋 이상의 단계·조건은 목록으로 쓴다.
   - 능동으로 쓴다. 행위자가 둘 이상이면 주어를 밝힌다.
