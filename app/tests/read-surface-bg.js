@@ -148,3 +148,23 @@ t('R29 점 없는 patch id: 목록 항목 하나와만 맞으면 그 항목을 �
   L.surfApply(st2, { op: 'patch', s: 'a', at: 2, patches: [{ id: 'x', set: { state: 'ok' } }] });
   assert.strictEqual(st2.dropped, 1, '두 부품에 같은 항목 id 가 있으면 고르지 않는다');
 });
+
+// ---- R31 같은 계획 한 번만(2026-12-21: 계획을 main 과 bg-1 로 두 번 put 해 체크리스트가 두 번 보였다) ----
+t('R31 surfDedupe: 같은 계획을 뒤 서피스 id 로 다시 그리면 앞 것을 빼고, 다른 내용·app-bg 는 남긴다', () => {
+  const items = (task) => [{ id: 'a', label: '브랜치 확인', state: 'run' }, { id: 'b', label: 'PR 정리', state: 'wait', ...(task ? { task } : {}) }];
+  const ops = [{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items('ws-0123456789abcdef'))] }].map((o) => L.surfOpParse(SJ(o)));
+  const snap = L.surfBuild(ops, 0, 1000);
+  assert.strictEqual(snap.surfaces.length, 2);
+  const d = L.surfDedupe(snap);
+  assert.deepStrictEqual(d.surfaces.map((x) => x.s), ['bg-1'], '뒤 것(작업 id 가 달린 새 상태)만 남는다');
+  assert.strictEqual(snap.surfaces.length, 2, '원본은 그대로');
+  const grow = L.surfBuild([{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items().concat([{ id: 'c', label: '보고', state: 'wait' }]))] }].map((o) => L.surfOpParse(SJ(o))), 0, 1000);
+  assert.deepStrictEqual(L.surfDedupe(grow).surfaces.map((x) => x.s), ['bg-1'], '계획이 늘어난 다시 그리기도 한 번만');
+  const diff = L.surfBuild([{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart([{ id: 'z', label: '다른 일', state: 'run' }])] }].map((o) => L.surfOpParse(SJ(o))), 0, 1000);
+  assert.strictEqual(L.surfDedupe(diff), diff, '다른 계획은 둘 다 남는다');
+  const withNote = L.surfBuild([{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items()), { id: 'n', t: 'note', text: '메모' }] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items())] }].map((o) => L.surfOpParse(SJ(o))), 0, 1000);
+  assert.strictEqual(L.surfDedupe(withNote).surfaces.length, 2, 'steps 밖의 부품이 있는 앞 서피스는 빼지 않는다');
+  const app = { surfaces: [{ s: 'main', title: '', parts: [stepsPart(items())] }, { s: L.SURFP_APP_BG, title: '', app: true, parts: [{ id: 'jobs', t: 'steps', items: items() }] }], dropped: 0 };
+  assert.strictEqual(L.surfDedupe(app).surfaces.length, 2, '앱이 만든 목록과는 맞대지 않는다');
+  assert.ok(srcText('main/read-send.js').includes('L.surfDedupe(L.surfBuild(ops, t.since, t.until))'), 'surfOut 이 턴 스냅숏에 건다');
+});

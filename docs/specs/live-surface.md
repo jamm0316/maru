@@ -39,6 +39,7 @@
 - R28. 계획이 오게 하는 두 장치(2026-12-16 사용자 지적: 도구를 여러 번 쓰는 턴에 계획 없이 물결만 남음). (1) `maru-claude.sh` 가 만드는 서버 설정에 `"alwaysLoad": true` 를 넣는다. 도구가 지연 로드되면 모델이 도구 찾기를 거치지 않고는 `surface_put` 을 못 부른다. 도구가 둘이라 비용이 작다. (2) 재촉: PostToolUse 훅(`talk-log.sh post`)이 이번 턴(마지막 user 줄 `at` 이후)의 2번째 실제 도구 호출에서, 이번 턴 서피스 기록(`<세션>.surf.jsonl` 의 put·patch, `at` 가 user `at` 1초 전 이후)이 없으면 표준출력에 `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"…"}}` 한 줄을 낸다(영어, 계획 단위를 사용자 말로 steps 에 그리라는 문구). 턴마다 한 번만 낸다(`<세션>.nudge` 표지에 그 턴의 user `at` 를 적는다). 세지 않는 호출: `mcp__maru__surface_*`, ToolSearch, TodoWrite·Task*, AskUserQuestion, 서브에이전트 안(`agent_id`). `MARU_SURFACE` 가 없거나 `MARU_NO_SURFACE_MCP=1` 이면 내지 않는다. 실패하면 아무것도 내지 않고 0 으로 끝난다. 시험: `test-talk.sh`, `test-surface-mcp.sh`. 재촉은 maru-claude.sh 가 서버를 실제로 붙였을 때 넘기는 `MARU_SURFACE_MCP=1` 이 있을 때만 낸다. 지시문(R26)에는 「뒤에서 도는 일이 없으면 『정리하는 중』처럼 말하고 턴을 끝내지 않는다, 조용하다는 알림은 일찍 멈출 까닭이 아니다」를 둔다(2026-12-17 맥 기록: 백그라운드 일 없이 「목록으로 정리하는 중이에요」를 쓰고 턴이 끝남).
 - R29. 점 없는 patch id(사용자 보고 2026-12-17: 총괄이 `find` 로 보낸 patch 가 조용히 버려져 끝난 항목이 「확인 안 됨」으로 굳었다): 앱(`surfpPatch`)은 id 가 부품 id 가 아니고 steps·목록 부품 중 그 id 의 항목이 정확히 하나면 `부품id.항목id` 로 본다. 둘 이상이거나 없으면 지금처럼 버린다. MCP 서버(`scripts/surface_mcp.py`)는 같은 프로세스가 받은 put 의 모양으로 patch id 를 맞춰, 항목 id 만 쓴 것은 고쳐 쓰고, 맞는 것이 없으면 그대로 보내며 결과 글에 경고(`ok, but no match …`)를 단다. 거부하지 않는다: 서버의 모양은 프로세스가 다시 뜨거나 앞 턴의 put 이 남아 앱의 턴별 서피스와 다를 수 있다. 서버가 항목을 세는 종류는 앱과 같다(steps·check·range·strip).
 - R30. 계획 먼저(사용자 지적 2026-12-17: 체크리스트가 도구 활동과 조립 골격 뒤에야 떠서 두 단계로 보인다. R28 재촉은 2번째 도구 뒤에 와서 늦다): PreToolUse 훅(`talk-log.sh pre`)은 이번 턴(마지막 user 줄 `at` 이후)의 첫 실제 도구 호출에서 이번 턴 서피스 기록이 없으면 그 호출을 한 번 막는다. 표준출력에 `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"…"}}` 한 줄을 낸다(영어: surface_put 으로 계획을 그린 뒤 같은 호출을 다시 한다. 한 번에 끝나는 조회도 항목 하나로 그린다. 빠져나갈 길을 두지 않는다: 2026-12-17 압축 뒤 턴에서 모델이 「한 번에 끝나는 조회면 다시 불러라」 길로 계획 없이 도구 4번을 돌렸다). 서피스가 생길 때까지 막되, 턴마다 2번까지만 막는다(`<세션>.gate` 표지에 「그 턴의 user `at` 막은 수」. 서피스 서버가 고장 나도 턴이 멈추지 않게). 기록의 마지막 user·assistant 줄이 user 가 아니면(앞 턴의 답이 이미 적힌 뒤의 끝남 알림처럼 사용자 말이 없는 턴) 막지 않는다. 막은 호출은 활동 기록에 남기지 않는다. 세는 도구와 대상 세션은 R28 과 같다(서피스·ToolSearch·TodoWrite·AskUserQuestion·Task* 와 하위 에이전트 안 호출은 빼고, 서피스 서버가 붙은 세션만). 대가: 도구를 쓰는 턴마다 모델 왕복이 한 번 늘 수 있다. R28 재촉은 계획 없이 다시 부른 경우를 위해 남긴다.
+- R31. 같은 계획 한 번만(사용자 보고 2026-12-21: 읽기 화면에 같은 체크리스트가 두 번씩 나옴. 서버 지시문의 「작업마다 새 서피스 id」를 모델이 계획을 다른 id 로 다시 put 하라는 뜻으로 읽었다). (1) 서버 지시문은 한 요청에 서피스 하나, 그 id 를 끝까지 쓰고, 작업 id 는 그 항목에 patch(set.task)로 붙이라고 쓴다. (2) 앱(`surfDedupe`, `surfOut` 이 턴 스냅숏을 만든 직후)은 한 턴 안에서 steps 부품만 가진 앞 서피스의 항목 이름이 모두 뒤 서피스(앱 목록 `app-bg` 제외)의 steps 항목 이름 안에 들면 앞 서피스를 뺀다. 뒤 것이 더 새 상태다.
 
 ## 흐름
 1. `maru-claude.sh` 가 서버 "maru" 를 `--mcp-config` 로 붙이고 도구 둘을 `permissions.allow` 에 넣는다.
@@ -83,6 +84,7 @@
 | surf-mcp-template | scripts/surface_mcp.py | `def expand_template(tpl, data):` | R22 템플릿을 표준 부품으로 펼친다 |
 | surf-mcp-rows | scripts/surface_mcp.py | `def rows_to_items(p):` | R23 줄 배열 항목을 객체로 바꾼다 |
 | live-surf-watch | app/main/read-send.js | `function surfWatchEnsure(w, dir) {` | R24 폴더 감시, 80ms 묶음으로 surf:changed |
+| surfp-dedupe | app/lib/surface-proto.js | `function surfDedupe(snap) {` | R31 한 턴 안의 같은 계획을 한 번만 |
 | surfp-late | app/lib/surface-proto.js | `function surfLate(snap, src, untilMs) {` | R25 턴 뒤의 patch 를 백그라운드 서피스에 |
 | surfp-settle | app/lib/surface-proto.js | `function surfSettle(snap, tasks) {` | R25 끝남 알림으로 작업 항목 ok·fail |
 | surfp-task-keep | app/lib/surface-proto.js | `function surfTaskKeep(ctx) {` | R25 턴이 끝났을 때 task 항목을 살릴지(실제 작업·열린 하위 세션) |
@@ -109,6 +111,7 @@
 - `scripts/test-surface-mcp.sh`: initialize → tools/list → tools/call, 거부, 링크 거부, 갈아엎기, 래퍼 배선, 템플릿 셋 펼침·섞기·id 겹침·모르는 템플릿·필수 칸·칸 넘침(R22), 줄 배열 항목 변환(R23), 도구 설명 2.6KB.
 - `node app/tests/read-surface.js` 의 「R24 바로 그리기 연결」: surf:changed 배선 원문 검사(실제 fs.watch 동작은 시험하지 않음).
 - R25·R26·R27: `app/tests/read-surface-bg.js`(R27: actParse 의 bg·bt, surfAppBg 짝짓기·unk, talkTaskNotes, 연결 원문 검사)(작업 id 정리·patch, 뒤 턴 patch, 뒤 put 에서 멈춤, 알림으로 ok·fail, 굳히기 예외와 6시간), `scripts/test-surface-mcp.sh`(instructions, task 형식 거부).
+- R31: `app/tests/read-surface-bg.js`(같은 계획을 다른 id 로 다시 그린 앞 서피스 빼기, 다른 내용·app-bg 는 남김)
 - R29: `app/tests/read-surface-bg.js`(점 없는 patch id), `scripts/test-surface-mcp.sh`(서버가 고쳐 쓰기·거부)
 - R30: `scripts/test-surface-mcp.sh`(R30 계획 먼저)
 - 시험이 못 보는 것: 실제 모델이 도구를 제때 쓰는지·백그라운드로 돌리는지, 실제 끝남 알림이 기록에 들어오는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
