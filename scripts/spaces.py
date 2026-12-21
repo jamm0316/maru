@@ -6,7 +6,11 @@
   reads()            [{"space","slug","name","mem","data"}] 개인 칸일 때만. 회사 칸·모르는 칸이면 늘 빈 목록(방어: 회사 칸 환경에 개인 경로가 들어와도 무시한다).
   label(r)           줄 앞에 붙는 출처 표시 `[회사:이름]`
   companies_for(own_data, scope)   `태그` 또는 `태그/슬러그` 가 어느 회사 data/projects.txt 에만 있으면 그 회사 목록. 개인에도 있거나 둘 이상이면 판정 못 한 것으로 빈 목록.
+  owner(own_data, scope)           companies_for 가 회사 하나를 고르면 그 회사, 아니면 None. 쓰는 쪽(할 일·프로젝트·일지·수신함·결정)이 이 한 곳으로 줄을 회사 원본에 보낸다.
+  unknown_tag(own_data, tag)       개인 칸에 회사가 있는데 이 태그가 개인·회사 어느 레지스트리에도 없으면 True(소속 질문 대상)
+환경에 MARU_SPACE_READS 가 없는 개인 실행(launchd 새벽 정리, 앱의 숨긴 실행)은 개인 data/spaces.json 의 active 회사로 같은 목록을 만든다.
 사용: spaces.py company-of <개인 data> <태그[/슬러그]>  → 회사 슬러그를 한 줄씩(없으면 아무것도 안 낸다)
+      spaces.py route <개인 data> <stage> <outdir> <태그 칸 번호>  → stage 줄을 주인별로 나눠 outdir 에 쓰고 `me|<slug>\t<data>\t<파일>` 을 낸다(회사가 없으면 아무것도 안 낸다)
 """
 import json
 import os
@@ -40,12 +44,44 @@ def _abs(p):
     return isinstance(p, str) and p.startswith("/") and "\0" not in p and ".." not in p.split("/")
 
 
+def _derived_reads(env):
+    """MARU_SPACE_READS 를 받지 못한 개인 실행(MARU_SPACE 가 비었거나 me)에서 개인 data/spaces.json 의 active 회사로 같은 모양의 목록을 만든다.
+    회사 data 에는 spaces.json 이 없어(앱 본체만 개인 data 에 쓴다) 회사 칸에서는 늘 빈 목록이다."""
+    data = env.get("MARU_DATA", "")
+    if not _abs(data): return []
+    cfg = (env.get("CLAUDE_CONFIG_DIR") or "").rstrip("/")
+    root = env.get("MARU_COMPANY_ROOT") or os.path.join(os.path.expanduser("~"), "maru-company")
+    if not _abs(root): return []
+    if cfg and os.path.realpath(cfg).startswith(os.path.realpath(root).rstrip("/") + "/"): return []   # 회사 계정 폴더로 도는 실행
+    home = env.get("MARU_HOME") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        with open(os.path.join(data, "spaces.json"), "r", encoding="utf-8") as f:
+            o = json.loads(f.read(1 << 20))
+    except (OSError, ValueError):
+        return []
+    hs = re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(home))
+    arr = []
+    for c in (o.get("companies") if isinstance(o, dict) else None) or []:
+        if not isinstance(c, dict) or c.get("state") != "active": continue
+        sl = c.get("slug")
+        if not isinstance(sl, str) or not SLUG_RE.match(sl): continue
+        nm = c.get("name") if isinstance(c.get("name"), str) else sl
+        arr.append({"space": "company/" + sl, "name": nm, "mem": os.path.join(root, sl, "claude", "projects", hs, "memory"), "data": os.path.join(root, sl, "data")})
+    return arr
+
+
 def reads(env=None):
     env = os.environ if env is None else env
-    if env.get("MARU_SPACE", "") != "me": return []
+    sp = env.get("MARU_SPACE", "")
+    if sp not in ("", "me"): return []
     if config_mismatch(env): return []
     raw = env.get("MARU_SPACE_READS", "")
-    if not raw: return []
+    if not raw:
+        try: arr = _derived_reads(env)
+        except Exception: arr = []
+        if not arr: return []
+        raw = json.dumps(arr)
+    elif sp != "me": return []
     try:
         arr = json.loads(raw)
     except ValueError:
@@ -80,18 +116,88 @@ def _project_keys(data):
 
 
 def companies_for(own_data, scope):
-    """소속 판정. 회사 하나에만 그 태그(또는 태그/슬러그)가 있고 개인 레지스트리에는 없을 때만 그 회사. 그 밖에는 [] (개인에만 쓴다)."""
+    """소속 판정(최상위 태그 기준). 회사 하나의 data/projects.txt 에만 그 태그가 있고 개인 레지스트리에는 없을 때만 그 회사.
+    그 밖에는 [] (개인에만 쓴다). 회사 레지스트리에 태그가 있으면 아직 등록 안 된 슬러그도 그 회사 것이다."""
     rs = reads()
     if not rs or not scope or scope == "-": return []
-    tag, _, slug = scope.partition("/")
+    tag = scope.partition("/")[0]
     def has(data):
-        return any(t == tag and (not slug or s == slug) for t, s in _project_keys(data))
+        return any(t == tag for t, s in _project_keys(data))
     try:
         if own_data and has(own_data): return []
     except Exception:
         return []
     hit = [r for r in rs if has(r["data"])]
     return hit if len(hit) == 1 else []
+
+
+def owner(own_data, scope):
+    hit = companies_for(own_data, scope)
+    return hit[0] if len(hit) == 1 else None
+
+
+def unknown_tag(own_data, tag):
+    """소속을 사용자에게 물을 태그: 개인 칸에 active 회사가 있는데 개인·회사 어느 레지스트리에도 없는 새 태그."""
+    rs = reads()
+    if not rs or not tag: return False
+    tag = tag.partition("/")[0]
+    if any(t == tag for t, _ in _project_keys(own_data)): return False
+    return not any(any(t == tag for t, _ in _project_keys(r["data"])) for r in rs)
+
+
+ASK_MAX = 20
+
+
+def ask_note(own_data, stage, col, askfile):
+    """stage 의 태그 가운데 소속을 물을 새 태그를 askfile(`<epoch>|<태그>`, 최대 20줄, 같은 태그 한 번)에 덧붙인다. 앱이 알림과 승인함에 「개인/회사」로 묻는다."""
+    import time
+    if not reads(): return 0
+    with open(stage, "rb") as f: text = f.read(1 << 20).decode("utf-8", "replace")
+    tags = []
+    for line in text.split("\n"):
+        cells = line.split("|")
+        t = cells[col].strip().partition("/")[0] if len(cells) > col else ""
+        if t and t not in tags and re.fullmatch(r"[0-9A-Za-z가-힣-]{1,12}", t) and unknown_tag(own_data, t): tags.append(t)
+    if not tags: return 0
+    cur = []
+    try:
+        if not os.path.islink(askfile):
+            with open(askfile, "r", encoding="utf-8") as f: cur = [l.rstrip("\n") for l in f.read(65536).split("\n") if l.strip()]
+    except OSError:
+        cur = []
+    have = {l.partition("|")[2] for l in cur}
+    add = ["%d|%s" % (int(time.time()), t) for t in tags if t not in have]
+    if not add: return 0
+    rows = (cur + add)[-ASK_MAX:]
+    os.makedirs(os.path.dirname(askfile), exist_ok=True)
+    tmp = askfile + ".tmp%d" % os.getpid()
+    with open(tmp, "w", encoding="utf-8") as f: f.write("\n".join(rows) + "\n")
+    os.chmod(tmp, 0o600); os.replace(tmp, askfile)
+    return len(add)
+
+
+def route(own_data, stage, outdir, col):
+    """stage(줄마다 `|` 로 나뉜 칸, col 번째가 태그[/슬러그])를 주인별 파일로 나눈다. 회사가 없으면 [] (호출 쪽이 지금처럼 한 번에 처리).
+    -> [(주인 'me'|slug, data, 파일)]. 태그가 없는 줄·판정 못 한 줄은 개인."""
+    rs = reads()
+    if not rs: return []
+    with open(stage, "rb") as f: raw = f.read(1 << 20)
+    text = raw.decode("utf-8", "replace")
+    parts, order = {}, []
+    for line in text.split("\n"):
+        if not line.strip(): continue
+        cells = line.split("|")
+        scope = cells[col].strip() if len(cells) > col else ""
+        r = owner(own_data, scope) if scope else None
+        key = (r["slug"], r["data"]) if r else ("me", own_data)
+        if key not in parts: parts[key] = []; order.append(key)
+        parts[key].append(line)
+    out = []
+    for who, data in order:
+        p = os.path.join(outdir, who + ".txt")
+        with open(p, "w", encoding="utf-8") as f: f.write("\n".join(parts[(who, data)]) + "\n")
+        out.append((who, data, p))
+    return out
 
 
 def dream_list(own_data, root, home):
@@ -118,6 +224,14 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 5 and sys.argv[1] == "dream-list":
             for sl, nm, cl, da in dream_list(sys.argv[2], sys.argv[3], sys.argv[4]): print("\t".join((sl, nm, cl, da)))
+        if len(sys.argv) == 6 and sys.argv[1] == "route":
+            for who, da, p in route(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])): print("\t".join((who, da, p)))
+        if len(sys.argv) == 2 and sys.argv[1] == "data-dirs":
+            for r in reads(): print(r["data"])
+        if len(sys.argv) == 6 and sys.argv[1] == "ask-note":
+            ask_note(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5])
+        if len(sys.argv) == 4 and sys.argv[1] == "unknown":
+            if unknown_tag(sys.argv[2], sys.argv[3]): print("unknown")
         if len(sys.argv) == 4 and sys.argv[1] == "company-of":
             for r in companies_for(sys.argv[2], sys.argv[3]): print(r["slug"])
     except BaseException:

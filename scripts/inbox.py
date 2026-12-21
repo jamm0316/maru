@@ -147,26 +147,32 @@ def cmd_drop(data, scope, text):
 
 
 def with_mirror(op, data, scope, text):
-    """개인 칸(MARU_SPACE=me)에서 회사 프로젝트 태그가 붙은 줄은 그 회사 수신함에도 적는다(회사 회고가 그 회사 기억으로 옮긴다).
-    소속을 판정 못 하면(개인에도 있는 태그, 둘 이상 회사, 태그 없음) 개인에만. 회사 쪽 실패는 개인 쓰기 결과를 바꾸지 않는다."""
+    """개인 칸에서 회사 소속 태그(spaces.owner)가 붙은 줄은 그 회사 수신함이 원본이라 그쪽에만 적는다(회사 회고가 그 회사 기억으로 옮긴다).
+    소속을 판정 못 하면(개인에도 있는 태그, 둘 이상 회사, 태그 없음) 개인에만. 지우기(--undo)는 회사 쪽에서 먼저 찾고 없으면 개인에서(옛 사본)."""
     fn = cmd_add if op == "add" else cmd_drop
-    rc = fn(data, scope, text)
-    if rc != 0 and not (op == "drop" and rc == 3): return rc
+    r = None
     try:
         import spaces
-        for r in spaces.companies_for(data, scope):
-            try:
-                import contextlib, io
-                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): fn(r["data"], scope, text)
-            except OSError: pass
+        r = spaces.owner(data, scope)
     except Exception:
-        pass
-    return rc
+        r = None
+    if r is None: return fn(data, scope, text)
+    if op == "add":
+        try: return fn(r["data"], scope, text)
+        except OSError: return fn(data, scope, text)   # 회사 폴더에 못 쓰면 잃지 않게 개인에
+    try:
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()): rc = fn(r["data"], scope, text)
+    except OSError:
+        rc = 1
+    if rc == 0:
+        return 0
+    return fn(data, scope, text)
 
 
 def main(argv):
     try:
-        if len(argv) == 4 and argv[1] in ("add", "drop") and not os.environ.get("MARU_SPACE_READS", "") == "":
+        if len(argv) == 4 and argv[1] in ("add", "drop") and os.environ.get("MARU_SPACE", "") in ("", "me"):
             return with_mirror(argv[1], argv[2], argv[3], sys.stdin.read(4096))
         if len(argv) == 4 and argv[1] == "add": return cmd_add(argv[2], argv[3], sys.stdin.read(4096))
         if len(argv) in (3, 4) and argv[1] == "list": return cmd_list(argv[2], int(argv[3]) if len(argv) == 4 else 20)

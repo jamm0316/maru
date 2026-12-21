@@ -13,7 +13,7 @@ Object.assign(module.exports, {
   safeOwned, removeStateFile, ctxOf, gitOf, sessLive, sessPeek, sessView, talkSid, bumpReadStat, removeTalkFile, sessionHooked, readSubs, readSubList, readModelOf, readLiveReactOf, readSignalAtOf,
   readAgentState, wsState, pasteDirReady, pasteForget, pasteForgetWs, cleanOldStateFiles, cleanOldPastes, memDir, loadProjState, loadProjUi, recomputeProjects,
   fakeDayDetail, fakeMonthEvents, loadTodoDone, commitTodoDone, rememberMarks, readRegular, refresh, pythonBin, readSquadsNow, refreshSquads, claudeWrapper, userSkillsDir, spaceVarsOf,
-  panels
+  panels, viewSources, projSpaceOf, projStateFile, todoDoneFile
 });
 
 const APP_DIR = path.join(__dirname, '..'); // main.js 가 있는 app 폴더(조각 파일은 app/main/ 에 있다)
@@ -35,9 +35,10 @@ const S = {
   cache: {
     status: null, todosRaw: [], todos: [], skills: [], notifs: [], battery: null, disk: null,
   },
-  projState: {},
+  projState: {}, // 보이는 출처들의 프로젝트 상태를 합친 것(키마다 주인 칸 파일의 값). 쓰기는 주인 칸 파일 하나에만(commitProjState)
+  projStateBy: {}, // { <칸>: 그 칸 data 의 project-state.json 내용 }
   projUi: L.defaultProjectUi(), // 카테고리·프로젝트 순서, 접힘(data/project-ui.json). PERSIST 가 아니면 메모리에만 둔다
-  todoDone: [],
+  todoDone: {}, // { <칸>: 그 칸 data 의 todo-done.txt 항목 배열 }. 항목의 주인 칸 파일에만 쓴다
   squads: [],
   picking: false,
   closing: false,
@@ -542,12 +543,34 @@ function cleanOldPastes() { // 붙여넣은 이미지: 이름이 <32자 hex>.png
 }
 const INDEX_URL = pathToFileURL(path.join(APP_DIR, 'renderer', 'index.html')).href;
 // 프로젝트·기억 캐시는 refresh() 가 통째로 바꾸는 cache 와 따로 둔다(예전에 cache = {...} 교체가 memMetasAt 을 지워 관련 기억이 항상 비던 회귀 방지)
-const proj = { raw: { registry: [], entries: [] }, diaries: new Map(), list: [], view: { open: [], done: [], doneCount: 0, unsorted: [] } };
+const proj = { raw: { registry: [], entries: [] }, diaries: new Map(), owners: new Map(), list: [], view: { open: [], done: [], doneCount: 0, unsorted: [] } };
 const memMetasCache = L.ttlCache(20000, () => { const md = memDir(); return md ? L.readMemoryMetas(md) : []; });
 
 // ---- 프로젝트 추적(lib.js 의 순수 함수로 계산; 여기서는 파일 읽기·쓰기와 IPC 만) ----
 const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const projStateFile = () => path.join(ROOT, 'data', 'project-state.json');
+// 지금 칸이 보는 자료 출처(docs/specs/spaces.md 「소속과 원본」): 개인 칸은 개인 + active 회사들, 회사 칸은 그 회사 하나만(못 찾으면 []).
+// -> [{ space, name, company, data, mem }]. 회사 칸에는 개인 경로가 들어가지 않는다
+function viewSources(space) {
+  const sp = require('./spaces');
+  const cur = space === undefined ? sp.curSpace() : space;
+  let r = null; try { r = sp.readSpaces(); } catch { r = null; }
+  const scopes = L.viewSourceScopes(cur, r ? r.companies : []);
+  let home = null; try { home = ROOT ? fs.realpathSync(ROOT) : null; } catch { home = null; }
+  const out = [];
+  for (const s of scopes) {
+    if (s.space === 'me') {
+      if (ROOT) out.push({ space: 'me', name: '', company: false, data: path.join(ROOT, 'data'), mem: memDir() });
+      continue;
+    }
+    const p = home ? L.spacePaths({ root: sp.companyRoot(), slug: s.space.slice(8), maruHomeReal: home }) : null;
+    if (p) out.push({ space: s.space, name: s.name, company: true, data: p.data, mem: p.mem });
+  }
+  return out;
+}
+const viewSourceOf = (space) => viewSources().find((x) => x.space === space) || null;
+function projStateFile(space) { const s = viewSourceOf(space === undefined ? 'me' : space); return s ? path.join(s.data, 'project-state.json') : null; }
+// 프로젝트(키)의 주인 칸. 모르면 개인
+function projSpaceOf(key) { return (proj.owners && proj.owners.get(key)) || 'me'; }
 const projUiFile = () => path.join(ROOT, 'data', 'project-ui.json');
 let projUiLoaded = false;
 function memDir() {
@@ -557,9 +580,20 @@ function memDir() {
 }
 function loadProjState() {
   if (FAKE_PROJ) return;
-  const r = L.readProjectStateFile(projStateFile());
-  if (r.status === 'corrupt') L.backupCorruptFile(projStateFile()); // 망가진 파일은 .bak 으로 옮기고 새로 시작(workspaces.json 과 같다)
-  S.projState = r.data;
+  const by = {};
+  for (const src of viewSources()) {
+    const f = path.join(src.data, 'project-state.json');
+    const r = L.readProjectStateFile(f);
+    if (r.status === 'corrupt') L.backupCorruptFile(f); // 망가진 파일은 .bak 으로 옮기고 새로 시작(workspaces.json 과 같다)
+    by[src.space] = r.data;
+  }
+  S.projStateBy = by;
+  S.projState = L.mergeProjectStates(projParts(), proj.owners || new Map());
+}
+// 출처별 { space, name, company, registry, entries, todos, state }: 주인 칸 판정·합치기의 입력
+function projParts() {
+  const base = Array.isArray(proj.raw.parts) ? proj.raw.parts : [{ space: 'me', name: '', company: false, registry: proj.raw.registry, entries: proj.raw.entries }];
+  return base.map((p) => ({ ...p, todos: S.cache.todos.filter((t) => (t.space || 'me') === p.space), state: S.projStateBy[p.space] }));
 }
 function loadProjUi() {
   if (!ROOT) return;
@@ -569,15 +603,26 @@ function loadProjUi() {
   projUiLoaded = true;
 }
 function recomputeProjects() {
-  proj.list = L.buildProjects({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, today: todayStr(), sorted: S.projUi.unsorted, picks: S.projUi.entrySort });
+  const parts = projParts();
+  proj.owners = L.projectOwnerMap(parts);
+  if (!FAKE_PROJ) S.projState = L.mergeProjectStates(parts, proj.owners);
+  const nameOf = new Map(parts.filter((p) => p.company).map((p) => [p.space, p.name]));
+  proj.list = L.buildProjects({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, today: todayStr(), sorted: S.projUi.unsorted, picks: S.projUi.entrySort })
+    .map((p) => { const sp = proj.owners.get(p.key) || 'me'; return { ...p, space: sp, ...(nameOf.has(sp) ? { spaceName: nameOf.get(sp) } : {}) }; });
   proj.view = { ...L.groupProjects(proj.list, S.projUi), collapsed: L.pruneProjectUi(S.projUi, proj.list).collapsed }; // 접힌 태그는 존재하는 것만 렌더러에 보낸다
   WS.syncMenu();
 }
 function readProjectsRaw() {
-  const md = memDir();
-  const reg = readHead(path.join(ROOT, 'data', 'projects.txt'), L.PROJ_REG_MAX_BYTES);
-  proj.raw = { registry: reg ? L.parseProjectRegistry(reg.text, reg.truncated) : [], entries: md ? L.readJournalEntries(md) : [] };
-  proj.diaries = md ? L.readDiaries(md) : new Map(); // 하루 회고(셸이 쓴 diary/*.md, 읽기 전용): 일지와 같은 주기로만 읽는다
+  const parts = []; const diaryParts = [];
+  for (const src of viewSources()) { // 보이는 출처마다 읽어 합친다(회사 칸은 그 회사 하나)
+    const reg = readHead(path.join(src.data, 'projects.txt'), L.PROJ_REG_MAX_BYTES);
+    parts.push({ space: src.space, name: src.name, company: src.company, registry: reg ? L.parseProjectRegistry(reg.text, reg.truncated) : [], entries: src.mem ? L.readJournalEntries(src.mem) : [] });
+    diaryParts.push({ company: src.company, name: src.name, diaries: src.mem ? L.readDiaries(src.mem) : new Map() }); // 하루 회고(셸이 쓴 diary/*.md, 읽기 전용): 일지와 같은 주기로만 읽는다
+  }
+  const seen = new Set(); const registry = [];
+  for (const p of parts) for (const r of p.registry) if (!seen.has(r.key)) { seen.add(r.key); registry.push(r); } // 키가 겹치면 앞(개인) 것
+  proj.raw = { registry, entries: L.mergeSourceEntries(parts.map((p) => p.entries)), parts };
+  proj.diaries = L.mergeDiaries(diaryParts);
 }
 // ---- 시험 전용(MARU_APP_UI=project|day): 지어낸 중립 데이터. 디스크·캘린더를 읽지 않는다 ----
 const fakeDayStr = (off) => { const d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -636,27 +681,38 @@ const projectMetas = () => (FAKE_PROJ ? [] : memMetasCache.get()); // 시험용 
 
 // ---- 할 일 완료/안 함 표시(앱 소유 data/todo-done.txt; data/todos.txt 는 셸 소유라 건드리지 않는다) ----
 const nowSec = () => Math.floor(Date.now() / 1000);
-const todoDoneFile = () => path.join(ROOT, 'data', 'todo-done.txt');
-let todoDoneLoaded = false;
+// 칸마다 그 칸 data 의 todo-done.txt 를 쓴다. 지금 칸이 보는 출처가 아니면 null(쓰지 않는다)
+function todoDoneFile(space) { const s = viewSourceOf(space); return s ? path.join(s.data, 'todo-done.txt') : null; }
+const todoDoneReady = () => viewSources().every((s) => Array.isArray(S.todoDone[s.space]));
 function loadTodoDone() {
   if (!ROOT) return;
-  const r = L.readTodoDoneFile(todoDoneFile());
-  if (r.status === 'error') return; // EMFILE·EACCES 같은 일시 오류: 메모리 값을 그대로 두고 파일은 .bak 으로 치우지 않는다
-  if (r.status === 'corrupt' && PERSIST) L.backupCorruptFile(todoDoneFile()); // 시험·스모크 실행은 실제 data 를 건드리지 않는다
-  S.todoDone = r.data; todoDoneLoaded = true;
+  const by = {};
+  for (const src of viewSources()) {
+    const f = path.join(src.data, 'todo-done.txt');
+    const r = L.readTodoDoneFile(f);
+    if (r.status === 'error') { by[src.space] = S.todoDone[src.space] || []; continue; } // EMFILE·EACCES 같은 일시 오류: 메모리 값을 그대로 두고 파일은 .bak 으로 치우지 않는다
+    if (r.status === 'corrupt' && PERSIST) L.backupCorruptFile(f); // 시험·스모크 실행은 실제 data 를 건드리지 않는다
+    by[src.space] = r.data;
+  }
+  S.todoDone = by;
 }
-function applyTodoFilter() { S.cache.todos = L.filterTodos(S.cache.todosRaw, S.todoDone, nowSec()); }
-// 새 기록 목록을 쓰고(PERSIST 가 아니면 메모리에만) 화면용 목록·프로젝트 요약을 다시 만든다
-function commitTodoDone(next) {
-  if (PERSIST && (!ROOT || !L.saveTodoDone(todoDoneFile(), next))) return false;
-  S.todoDone = next; applyTodoFilter(); recomputeProjects(); WS.refreshTray();
+function applyTodoFilter() {
+  const parts = Array.isArray(S.cache.todoParts) ? S.cache.todoParts : [{ space: 'me', items: S.cache.todosRaw }];
+  S.cache.todos = L.filterTodosBySource(parts, S.todoDone, nowSec(), L.filterTodos);
+}
+// 한 칸(항목의 주인)의 새 기록 목록을 쓰고(PERSIST 가 아니면 메모리에만) 화면용 목록·프로젝트 요약을 다시 만든다
+function commitTodoDone(space, next) {
+  const f = todoDoneFile(space);
+  if (!f && (PERSIST || space !== 'me')) return false;
+  if (PERSIST && (!ROOT || !L.saveTodoDone(f, next))) return false;
+  S.todoDone = { ...S.todoDone, [space]: next }; applyTodoFilter(); recomputeProjects(); WS.refreshTray();
   return true;
 }
-const recentMarks = new Map(); // 되돌리기용: main 이 방금 쓴 줄만 기억한다(id -> entries)
-function rememberMarks(entries) {
+const recentMarks = new Map(); // 되돌리기용: main 이 방금 쓴 줄만 기억한다(id -> { space(주인 칸), entries })
+function rememberMarks(entries, space) {
   const id = crypto.randomBytes(8).toString('hex');
   if (recentMarks.size >= 20) recentMarks.delete(recentMarks.keys().next().value);
-  recentMarks.set(id, entries);
+  recentMarks.set(id, { space: space || 'me', entries });
   return id;
 }
 
@@ -692,11 +748,13 @@ function skillDirs(dir) {
   } catch { return []; }
 }
 
-// 오늘 할 일 자료 폴더: 개인 칸은 개인 data, 회사 칸은 그 회사 data(MARU_DATA). 회사를 못 찾으면 null(개인 것으로 대신 보이지 않는다)
-function todoDataDir() {
-  let sp = 'me'; try { sp = require('./spaces').curSpace(); } catch { sp = 'me'; }
-  if (!sp || sp === 'me') return path.join(ROOT, 'data');
-  try { const r = require('./spaces').envForSpace(sp); return r.ok && r.env && r.env.MARU_DATA ? r.env.MARU_DATA : null; } catch { return null; }
+// 오늘 할 일: 보이는 출처마다 todos.txt(없으면 suggestions.txt)를 읽고 항목에 주인 칸을 달아 합친다. 회사를 못 찾으면 [](개인 것으로 대신 보이지 않는다)
+function readTodoParts() {
+  return viewSources().map((src) => {
+    const sug = readHead(path.join(src.data, 'suggestions.txt'), L.SUGGESTIONS_MAX_BYTES);
+    const todoRes = readHead(path.join(src.data, 'todos.txt'), L.SUGGESTIONS_MAX_BYTES);
+    return { space: src.space, items: L.annotateTodos(L.resolveTodos(todoRes, sug), src) }; // todos.txt 우선, 없거나 유효 항목이 없으면 suggestions.txt
+  });
 }
 let refreshing = false;
 async function refresh() {
@@ -712,16 +770,15 @@ async function refresh() {
     let status = null;
     try { status = st ? JSON.parse(st) : null; } catch { status = null; }
 
-    const todoDir = todoDataDir(); // 오늘 할 일은 지금 칸의 data 에서 읽는다(회사 칸에 개인 할 일이 보이지 않게)
-    const sug = todoDir ? readHead(path.join(todoDir, 'suggestions.txt'), L.SUGGESTIONS_MAX_BYTES) : null;
-    const todoRes = todoDir ? readHead(path.join(todoDir, 'todos.txt'), L.SUGGESTIONS_MAX_BYTES) : null;
+    const todoParts = readTodoParts(); // 회사 칸에는 개인 할 일이 들어오지 않는다(viewSources)
     const logs = ['dream', 'reflect'].map((k) => {
       const r = readTail(path.join(ROOT, 'data', 'logs', `${k}.log`), L.LOG_TAIL_BYTES);
       return r ? L.parseLogEvents(r.text, k, r.truncated) : [];
     });
     S.cache = {
       status,
-      todosRaw: L.resolveTodos(todoRes, sug), // todos.txt 우선, 없거나 유효 항목이 없으면 suggestions.txt. 화면·번호·⌘목록은 완료 표시를 걸러 낸 todos 를 쓴다
+      todoParts,
+      todosRaw: todoParts.flatMap((p) => p.items), // 화면·번호·⌘목록은 출처마다 완료 표시를 걸러 낸 todos 를 쓴다
       todos: [],
       skills: L.mergeSkillNames(
         skillDirs(userSkillsDir()),
@@ -731,7 +788,7 @@ async function refresh() {
       battery: batt ? L.parseBattery(batt) : null,
       disk: df ? L.parseDiskFree(df) : null,
     };
-    if (PERSIST || !todoDoneLoaded) loadTodoDone(); // 시험·스모크에서는 처음 한 번만 읽는다(메모리 변경을 덮지 않게)
+    if (PERSIST || !todoDoneReady()) loadTodoDone(); // 시험·스모크에서는 처음(또는 새 출처가 보일 때) 한 번만 읽는다(메모리 변경을 덮지 않게)
     applyTodoFilter();
     loadProjState();
     if (PERSIST || !projUiLoaded) loadProjUi(); // 시험·스모크에서는 처음 한 번만 읽는다(메모리 변경을 덮지 않게)
@@ -823,7 +880,7 @@ const memCountCache = L.ttlCache(20000, () => {
     for (const s of L.memScopes(sp.curSpace(), r ? r.companies : [])) {
       const md = s.space === 'me' ? memDir() : path.join(sp.claudeDirFor(s.space), 'projects', L.projectSlug(real), 'memory');
       if (!md) continue;
-      try { for (const e of fs.readdirSync(md, { withFileTypes: true })) if (e.isFile() && e.name.endsWith('.md') && e.name !== 'MEMORY.md') n++; } catch { /* 폴더 없음 */ }
+      try { for (const e of fs.readdirSync(md, { withFileTypes: true })) if (e.isFile() && e.name.endsWith('.md') && e.name !== 'MEMORY.md' && !(s.space !== 'me' && e.name.startsWith('me--'))) n++; } catch { /* 폴더 없음 */ }
     }
     return n;
   } catch { return null; }
@@ -845,7 +902,7 @@ function panels() {
     lastReflect: st.lastReflect || null,
     lastDream: st.lastDream || null,
     pendingSkillProposals: typeof st.pendingSkillProposals === 'number' ? st.pendingSkillProposals : 0,
-    todos: S.cache.todos.map((t) => { const h = L.todoSrcHint(L.findTodoSrc(OPEN.srcCache.get(), t)); return h ? { ...t, src: h } : t; }), // src: 폴더 이름·시각만(경로 전체는 보내지 않는다)
+    todos: S.cache.todos.map((t) => { if (t.space && t.space !== 'me') return t; const h = L.todoSrcHint(L.findTodoSrc(OPEN.srcCache.get(), t)); return h ? { ...t, src: h } : t; }), // src: 폴더 이름·시각만(경로 전체는 보내지 않는다)
     projects: proj.view, // 목록은 가볍게(요약만). 상세는 projects:detail 로 요청 시
     skills: S.cache.skills,
     inbox: INBOX.inboxView(),
@@ -870,7 +927,7 @@ Object.assign(module.exports, {
   APP_DIR, S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, REFRESH_MS, VERSION, TEST_UI, FAKE_DAY, FAKE_HIER, FAKE_RC, FAKE_PROJ,
   FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, spaceOfSid, stateDirOfSid, stateFile, sessCache, talkFileOf, askViewOf, askLeftOf,
   askedViewOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir, INDEX_URL, proj,
-  memMetasCache, todayStr, projStateFile, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, recentMarks, readHead, fakeSquads,
+  memMetasCache, todayStr, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, recentMarks, readHead, fakeSquads,
   FAKE_SQ_UI, DEV_COLS, DEV_W, DEV_H
 });
 

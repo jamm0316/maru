@@ -103,6 +103,7 @@ contextBridge.exposeInMainWorld('maru', {
   inboxReject: (kind, slug) => ipcRenderer.invoke('inbox:reject', String(kind).slice(0, 8), String(slug).slice(0, 48)),
   inboxInstallSkill: (slug) => ipcRenderer.invoke('inbox:install-skill', String(slug).slice(0, 48)),
   inboxCandidate: (act, id) => ipcRenderer.invoke('inbox:candidate', ['accept', 'undo'].includes(act) ? act : 'reject', String(id).slice(0, 12)), // 결정 후보: 결정으로 적기·버리기, 마루가 적은 결정 되돌리기. 판단과 쓰기는 main 이 한다
+  inboxSpaceAsk: (tag, slug) => ipcRenderer.invoke('inbox:space-ask', String(tag).slice(0, 12), String(slug || '').slice(0, 32)), // 소속 질문의 답: 태그와 회사 slug(빈 값은 개인)만 싣는다. 대조와 실행은 main 이 한다
   inboxReviseSkill: (id, slug, ask) => ipcRenderer.invoke('inbox:revise-skill', String(id), String(slug).slice(0, 48), String(ask).slice(0, 1200)), // 고칠 점 글은 main 이 다시 정리한다
   inboxSkillDiff: (slug, n) => ipcRenderer.invoke('inbox:skill-diff', String(slug).slice(0, 48), Number(n)),
   inboxRevertSkill: (slug, n) => ipcRenderer.invoke('inbox:revert-skill', String(slug).slice(0, 48), Number(n)),

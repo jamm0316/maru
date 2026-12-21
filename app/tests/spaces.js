@@ -315,6 +315,11 @@ t('main 연결: 회사 settings 는 모든 회사를 목록 기준으로 다시 
   assert.ok(/SPACES\.syncCompanySettings\(/.test(srcText('main/workspaces.js')));
   assert.ok(/c\.state === 'active'/.test(srcText('main/workspaces.js').split('function ensureLead')[1].slice(0, 400)));
 });
+t('main 연결: 개인 -> 회사 사본(me--) 은 개인 경로를 env 로 받고, 레벨 개수에서 회사 쪽 me-- 를 뺀다', () => {
+  const sp = srcText('main/spaces.js');
+  assert.ok(/MARU_PERSONAL_CLAUDE: personalClaudeDir\(\)/.test(sp) && /MARU_PERSONAL_DATA: path\.join\(ROOT, 'data'\)/.test(sp));
+  assert.ok(/s\.space !== 'me' && e\.name\.startsWith\('me--'\)/.test(srcText('main/state.js')));
+});
 t('main 연결: 할 일은 개인 칸, 대화 기록 폴더는 작업 공간의 칸, 회사 요청 채널', () => {
   const op = srcText('main/open-past.js');
   assert.ok(/fillNewSession\(text, dec\.reason, false, 'me'\)/.test(op) && /\(x\.space \|\| 'me'\) === sp/.test(op) && /addWorkspace\(real, undefined, null, false, \{ space: 'me' \}\)/.test(op));
@@ -532,8 +537,8 @@ t('사용자 칩 둘째 줄: 지금 칸 로그인 계정을 괄호로(긴 로컬
 });
 t('오늘 할 일은 지금 칸의 data 에서 읽는다(회사 칸에 개인 할 일을 보이지 않음), 칸 전환 때 다시 읽는다', () => {
   const st = srcText('main/state.js'); const sp = srcText('main/spaces.js');
-  assert.ok(/function todoDataDir\(\)/.test(st) && /path\.join\(todoDir, 'todos\.txt'\)/.test(st) && !/path\.join\(ROOT, 'data', 'todos\.txt'\)/.test(st));
-  assert.ok(/r\.ok && r\.env && r\.env\.MARU_DATA \? r\.env\.MARU_DATA : null/.test(st), '회사를 못 찾으면 개인 것으로 대신 보이지 않는다');
+  assert.ok(/function readTodoParts\(\)/.test(st) && /path\.join\(src\.data, 'todos\.txt'\)/.test(st) && !/path\.join\(ROOT, 'data', 'todos\.txt'\)/.test(st));
+  assert.ok(/L\.viewSourceScopes\(cur, r \? r\.companies : \[\]\)/.test(st), '출처는 viewSourceScopes 가 정한다(회사를 못 찾으면 개인 것으로 대신 보이지 않는다)');
   assert.ok(/cur = space;[\s\S]{0,400}require\('\.\/state'\)\.refresh\(\)/.test(sp));
 });
 t('modelJsonSplit: 결과 JSON 이면 글과 바깥 JSON, 아니면 받은 글 그대로', () => {
@@ -558,4 +563,73 @@ t('tokenLedgerLine: 숫자와 종류 이름만, 실패·형식 밖 값', () => {
   assert.strictEqual(JSON.parse(L.tokenLedgerLine('widget', 'sonnet', { ...outer, is_error: true }, 0, 1, at)).ok, false);
   assert.strictEqual(JSON.parse(L.tokenLedgerLine('widget', 'sonnet', outer, 1, 1, at)).ok, false);
   assert.strictEqual(JSON.parse(L.tokenLedgerLine('widget', 'sonnet', { usage: { input_tokens: -3, output_tokens: '9' } }, 0, 1, at)).in, 0);
+});
+t('viewSourceScopes: 개인 칸은 개인 + active 회사, 회사 칸은 그 회사 하나(개인·보관·대기 없음)', () => {
+  const cs = SP.companies;
+  assert.deepStrictEqual(L.viewSourceScopes('me', cs).map((s) => s.space), ['me', 'company/acme', 'company/zeta']);
+  assert.deepStrictEqual(L.viewSourceScopes('company/acme', cs), [{ space: 'company/acme', name: 'Acme', company: true }]);
+  assert.deepStrictEqual(L.viewSourceScopes('company/beta', cs), []); // 대기
+  assert.deepStrictEqual(L.viewSourceScopes('company/old', cs), []); // 보관
+  assert.deepStrictEqual(L.viewSourceScopes('company/nope', cs), []);
+  for (const bad of [undefined, null, '', 'x', 'company/', 'me/../x']) assert.deepStrictEqual(L.viewSourceScopes(bad, cs), []);
+  assert.ok(!L.viewSourceScopes('company/zeta', cs).some((s) => s.space === 'me'));
+});
+t('오늘 할 일 합치기: 항목에 주인 칸, 완료 표시는 출처별 파일로만 거른다', () => {
+  const p = (txt) => L.parseTodos(txt);
+  const me = { space: 'me', name: '', company: false };
+  const co = { space: 'company/acme', name: 'Acme', company: true };
+  const parts = [
+    { space: 'me', items: L.annotateTodos(p('home|5|Water plants|run it'), me) },
+    { space: 'company/acme', items: L.annotateTodos(p('home|5|Water plants|run it\nacme|6|Ship report|'), co) },
+  ];
+  assert.deepStrictEqual(parts[0].items.map((x) => [x.space, x.spaceName]), [['me', undefined]]);
+  assert.deepStrictEqual(parts[1].items.map((x) => [x.space, x.spaceName]), [['company/acme', 'Acme'], ['company/acme', 'Acme']]);
+  const now = 1800000000;
+  const mark = L.makeTodoDone(parts[1].items[0], 'done', now); // 회사 쪽 표시
+  const all = L.filterTodosBySource(parts, { me: [], 'company/acme': [mark] }, now, L.filterTodos);
+  assert.deepStrictEqual(all.map((x) => x.title), ['Water plants', 'Ship report']); // 개인의 같은 제목은 남는다
+  assert.strictEqual(all[0].space, 'me');
+  const both = L.filterTodosBySource(parts, { me: [mark] }, now, L.filterTodos); // 주인이 아닌 파일의 표시는 다른 칸 항목을 가리지 않는다
+  assert.strictEqual(both.length, 3 - 1);
+  assert.strictEqual(L.annotateTodos(p('home|5|x|'), me)[0].spaceName, undefined);
+});
+t('프로젝트 주인 칸: 레지스트리·일지·상태 순, 개인이 먼저, 합치기·쓰기 몫·칸이 다른 합치기 거절', () => {
+  const reg = (k, title) => { const [tag, slug] = k.split('/'); return { key: k, tag, slug, title }; };
+  const parts = [
+    { space: 'me', registry: [reg('home/garden', 'Garden')], entries: [{ tag: 'misc', slug: null }], todos: [], state: { 'home/garden': { status: 'done' } } },
+    { space: 'company/acme', registry: [reg('acme/site', 'Site'), reg('home/garden', 'Dup')], entries: [{ tag: 'acme', slug: 'site' }, { tag: 'ops', slug: null }], todos: [{ tag: 'team', title: 't' }], state: { 'acme/site': { status: 'done', doneAt: '2026-12-01' }, 'home/garden': { status: 'open' } } },
+  ];
+  const own = L.projectOwnerMap(parts);
+  assert.strictEqual(own.get('home/garden'), 'me'); // 겹치면 개인
+  assert.strictEqual(own.get('acme/site'), 'company/acme');
+  assert.strictEqual(own.get('misc'), 'me'); assert.strictEqual(own.get('ops'), 'company/acme'); assert.strictEqual(own.get('team'), 'company/acme');
+  const merged = L.mergeProjectStates(parts, own);
+  assert.deepStrictEqual(merged, { 'home/garden': { status: 'done' }, 'acme/site': { status: 'done', doneAt: '2026-12-01' } }); // 주인 아닌 파일의 값은 버림
+  const next = { ...merged, 'acme/site': { status: 'open' } };
+  assert.deepStrictEqual(L.projectStateSlice(next, own, 'company/acme', 'me'), { 'acme/site': { status: 'open' } });
+  assert.deepStrictEqual(L.projectStateSlice(next, own, 'me', 'me'), { 'home/garden': { status: 'done' } });
+  assert.strictEqual(L.sameProjectSpace(own, 'acme/site', 'home/garden'), false);
+  assert.strictEqual(L.sameProjectSpace(own, 'home/garden', 'home/garden'), true);
+  const list = [{ key: 'a/x', kind: 'project', status: 'open', tag: 'a', space: 'me' }, { key: 'a/y', kind: 'project', status: 'open', tag: 'a', space: 'company/acme' }, { key: 'a/z', kind: 'project', status: 'open', tag: 'a', space: 'me' }];
+  assert.strictEqual(L.canMerge(list, 'a/x', 'a/y'), false);
+  assert.strictEqual(L.canMerge(list, 'a/x', 'a/z'), true);
+});
+t('일지·하루 회고 합치기: 날짜 내림차순, 개인 칸에서만 회사 회고에 [이름] 꼬리표, 회사 칸(출처 하나)은 그대로', () => {
+  const e = (day, tag) => ({ day, tag, time: '09:00', kind: 'done', importance: 5, slug: null, text: 'x', seq: 0 });
+  assert.deepStrictEqual(L.mergeSourceEntries([[e('2026-12-01', 'a'), e('2026-11-30', 'a')], [e('2026-12-02', 'b')]]).map((x) => x.day), ['2026-12-02', '2026-12-01', '2026-11-30']);
+  const m = (o) => new Map(Object.entries(o));
+  const both = L.mergeDiaries([{ company: false, name: '', diaries: m({ '2026-12-01': { title: 'Mine', body: 'a' } }) }, { company: true, name: 'Acme', diaries: m({ '2026-12-01': { title: 'Work', body: 'b' }, '2026-12-02': { title: 'Only', body: '' } }) }]);
+  assert.deepStrictEqual(both.get('2026-12-01'), { title: 'Mine', body: 'a\n\n[Acme] Work\nb' });
+  assert.deepStrictEqual(both.get('2026-12-02'), { title: '[Acme] Only', body: '' });
+  const solo = L.mergeDiaries([{ company: true, name: 'Acme', diaries: m({ '2026-12-02': { title: 'Only', body: '' } }) }]);
+  assert.deepStrictEqual(solo.get('2026-12-02'), { title: 'Only', body: '' });
+});
+t('칸 규칙 소스 검사: 상태·완료 표시는 주인 칸 파일에, 회사 항목은 출처 세션을 찾지 않고, 분류 맡기기는 개인 기록만', () => {
+  const st = srcText('main/state.js'); const ib = srcText('main/inbox-setup.js'); const op = srcText('main/open-past.js'); const rd = srcText('renderer/renderer-side.js');
+  assert.ok(/function viewSources\(space\)/.test(st) && /L\.viewSourceScopes\(cur,/.test(st));
+  assert.ok(/ST\.projStateFile\(owner\)/.test(ib) && /sameProjectSpace\(proj\.owners, key, into\)/.test(ib));
+  assert.ok(/curSp\(\) !== 'me'\) return \{ ok: false, reason: 'space' \}/.test(ib) && /function personalSortInput\(\)/.test(ib));
+  assert.ok(/item\.space && item\.space !== 'me'\) return fillNewSession\(/.test(op) && /commitTodoDone\(owner,/.test(op) && /recentMarks\.get\(id\)/.test(op));
+  assert.ok(/it\.spaceName/.test(rd) && /d\.space === 'me'/.test(rd));
+  assert.ok(!/path\.join\(ROOT, 'data', 'project-state\.json'\)|path\.join\(ROOT, 'data', 'todo-done\.txt'\)/.test(st), '개인 data 경로를 칸과 상관없이 쓰지 않는다');
 });

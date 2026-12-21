@@ -167,7 +167,9 @@ async function fillNewSession(text, why, canForce, space) {
   return { ...r, mode: 'new', fallback: why, ...(canForce ? { canForce: true } : {}) };
 }
 async function openTodoFlow(item, text, choice) {
-  // 할 일 출처(data/todo-src.txt)는 개인 data 의 것이다: 칸은 늘 me. 지금 칸이 회사여도 개인 세션을 회사 계정으로 이어 열지 않는다
+  // 회사 항목은 출처 세션을 찾지 않는다(개인 세션 id 를 회사 계정으로 이어 열면 안 된다). 지금 칸의 마루 작업 공간에 채우기만 한다
+  if (item && item.space && item.space !== 'me') return fillNewSession(text, null, false, require('./spaces').curSpace());
+  // 할 일 출처(data/todo-src.txt)는 개인 data 의 것이다: 개인 항목은 칸이 me. 개인 세션을 회사 계정으로 이어 열지 않는다
   if (choice === 'new') return fillNewSession(text, null, false, 'me'); // 오래된 세션 안내에서 사용자가 새 세션을 골랐다
   const entries = readSrcEntries();
   const dec = L.decideTodoOpen(L.findTodoSrc(entries, item), { projectsDir: projectsDirs('me')[0], nowMs: Date.now(), uid: process.getuid(), force: choice === 'original', workspaces: openWorkspacesForDecision(), fs: decisionFs });
@@ -409,16 +411,17 @@ ipcMain.handle('todos:mark', (e, index, shown, kind) => {
   if (!item) return { ok: false, reason: 'stale' };
   const entry = L.makeTodoDone(item, kind, nowSec());
   if (!entry) return { ok: false, reason: 'unsupported' }; // | · 개행 · 제어문자가 든 제목은 기록하지 않는다
+  const owner = item.space || 'me'; // 표시는 항목의 주인 칸 todo-done.txt 에만 쓴다
   if (PERSIST) ST.loadTodoDone(); // 파일을 직접 고친 경우를 반영
-  if (!ST.commitTodoDone(L.addTodoDone(S.todoDone, [entry], nowSec()))) return { ok: false, reason: 'save' };
-  return { ok: true, id: ST.rememberMarks([entry]) };
+  if (!ST.commitTodoDone(owner, L.addTodoDone(S.todoDone[owner], [entry], nowSec()))) return { ok: false, reason: 'save' };
+  return { ok: true, id: ST.rememberMarks([entry], owner) };
 });
 // 되돌리기: main 이 방금 쓴 그 줄만 파일에서 뺀다(id 는 main 이 준 것만)
 ipcMain.handle('todos:undo', (e, id) => {
   if (!SYS.fromMain(e) || typeof id !== 'string' || !recentMarks.has(id)) return { ok: false, reason: 'invalid' };
-  const entries = recentMarks.get(id);
+  const { space: owner, entries } = recentMarks.get(id); // 되돌리기도 그 줄을 쓴 주인 칸 파일에서만 뺀다
   if (PERSIST) ST.loadTodoDone();
-  if (!ST.commitTodoDone(L.removeTodoDone(S.todoDone, entries))) return { ok: false, reason: 'save' };
+  if (!ST.commitTodoDone(owner, L.removeTodoDone(S.todoDone[owner], entries))) return { ok: false, reason: 'save' };
   recentMarks.delete(id);
   return { ok: true };
 });
