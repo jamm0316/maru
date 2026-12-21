@@ -766,6 +766,17 @@ t('talkParse marks: relay 전달 표지(R48) 해석·나쁜 k 버림·120자 자
   assert.strictEqual([...long].length, 120); assert.ok(long.endsWith('…') && !long.includes('\u001b'));
   assert.strictEqual(marks(line({ items: Array.from({ length: 12 }, () => ({ k: 'decision', t: 'x' })) }))[0].items.length, 8);
 });
+t('talkParse marks: 하위 세션에 넘긴 전달(relay-hand)은 그 전달 표지에 붙고 따로 그리지 않는다(R48)', () => {
+  const user = JSON.stringify({ v: 1, at: 1700000000, role: 'user', text: '질문' }); const rel = JSON.stringify({ v: 1, at: 1700000010, role: 'mark', kind: 'relay', items: [{ k: 'search', t: 'a', r: 'r1', id: 'a'.repeat(12) }, { k: 'search', t: 'b', r: 'r2', id: 'b'.repeat(12) }] });
+  const hand = (o) => JSON.stringify(Object.assign({ v: 1, at: 1700000020, role: 'mark', kind: 'relay-hand', ref: 1700000010 }, o));
+  const marks = (...ls) => L.talkParse([user, rel, ...ls].join('\n')).marks;
+  const sent = marks(hand({ st: 'sent' }));
+  assert.strictEqual(sent.length, 1); assert.strictEqual(sent[0].hand, 'sent');
+  const judged = marks(hand({ st: 'sent' }), hand({ at: 1700000090, st: 'judged', used: ['r2', 'x1', 5] }), hand({ at: 1700000099, st: 'sent' }));
+  assert.strictEqual(judged[0].hand, 'judged'); assert.deepStrictEqual(judged[0].handUsed, ['r2']); // 판정 뒤 넘김이 또 와도 판정이 남는다
+  assert.strictEqual(marks(hand({ ref: 1700000011, st: 'judged', used: ['r1'] }))[0].hand, undefined); // 다른 전달의 판정은 붙지 않는다
+  const du = L.readReactOf('답\n<!-- maru-used: r1,h2 -->'); assert.strictEqual(du.text, '답'); assert.deepStrictEqual(du.used, ['r1']); // h 번호 줄도 화면에서 뗀다
+});
 t('talkParse marks: 모르는 kind·at 이 수가 아님·깨진 줄은 버린다', () => {
   const r = L.talkParse([tl('user', '질문'), tm({ kind: 'other' }), tm({ kind: undefined }), tm({ at: '5' }), tm({ at: null }), tm({ at: -1 }), tm({ at: 0 }), '{깨짐 "mark"', tm({ role: 'mark2' }), tm({ at: 1700000099 })].join('\n'));
   assert.deepStrictEqual(r.marks, [{ at: 1700000099, kind: 'compact', trigger: 'manual' }]);

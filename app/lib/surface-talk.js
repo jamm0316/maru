@@ -853,14 +853,18 @@ function wsTimeLabel(atSec, nowMs) {
   return { kind: 'date', text: (d.getMonth() + 1) + '/' + d.getDate() };
 }
 function talkMarks(lines) {
-  const out = [];
+  const out = []; const hands = [];
   for (const ln of lines) {
     if (ln.indexOf('"mark"') < 0) continue;
     let o; try { o = JSON.parse(ln); } catch { continue; }
     if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
     const has = (k) => Object.prototype.hasOwnProperty.call(o, k);
-    if (!has('role') || o.role !== 'mark' || !has('kind') || (o.kind !== 'compact' && o.kind !== 'ask' && o.kind !== 'relay')) continue;
+    if (!has('role') || o.role !== 'mark' || !has('kind') || (o.kind !== 'compact' && o.kind !== 'ask' && o.kind !== 'relay' && o.kind !== 'relay-hand')) continue;
     if (!has('at') || typeof o.at !== 'number' || !Number.isFinite(o.at) || o.at <= 0) continue;
+    if (o.kind === 'relay-hand') { // 하위 세션에 넘긴 전달(R48): 표지는 따로 그리지 않고 아래에서 그 전달 표지(ref)에 붙인다
+      if (Number.isInteger(o.ref) && o.ref > 0) hands.push({ ref: o.ref, st: o.st === 'judged' && Array.isArray(o.used) ? 'judged' : 'sent', used: Array.isArray(o.used) ? o.used.filter((u) => typeof u === 'string' && /^r\d{1,2}$/.test(u)).slice(0, 8) : [] });
+      continue;
+    }
     if (o.kind === 'relay') { // 마루가 세션에 넣은 결정·기억 바뀜(R48): 종류가 넷 밖이거나 글이 없는 항목은 버리고, 남는 것이 없으면 표지를 버린다
       const items = [];
       for (const x of has('items') && Array.isArray(o.items) ? o.items.slice(0, TALK_RELAY_MAX) : []) {
@@ -896,6 +900,10 @@ function talkMarks(lines) {
     }
     out.push({ at: o.at, kind: 'compact', trigger: has('trigger') && o.trigger === 'manual' ? 'manual' : 'auto' });
   }
+  for (const h of hands) { // 넘김 → 하위 세션 판정 순으로 덮는다(판정이 있으면 판정)
+    const m = out.find((x) => x.kind === 'relay' && x.at === h.ref);
+    if (m && (m.hand !== 'judged' || h.st === 'judged')) { m.hand = h.st; m.handUsed = h.used; }
+  }
   return out.length > TALK_MARKS_MAX ? out.slice(out.length - TALK_MARKS_MAX) : out;
 }
 // @MX:ANCHOR [read-react] 답변의 반응 표지 줄 해석
@@ -918,7 +926,7 @@ function readDropTasks(text) { // 마지막 비지 않은 줄이 표지일 때 �
 }
 // 전달 항목의 쓰임 표시 줄(memory-loop R42, `<!-- maru-used: r1,r3 -->`)은 그리지 않는다. 마지막 비지 않은 줄일 때만 떼고 번호 목록을 돌려준다(없으면 null).
 // 하위 세션은 답 끝에 일 목록 표지(maru-tasks)도 달므로 두 표지의 순서는 어느 쪽이든 된다: 마지막 줄이 일 목록 표지면 그 바로 앞 줄을 본다(일 목록 줄은 readDropTasks 가 뗀다)
-const READ_USED_LINE = /^<!--\s*maru-used:([r0-9,\s]{0,80})-->$/; // 겹치는 반복 없이(역추적이 선형)
+const READ_USED_LINE = /^<!--\s*maru-used:([rh0-9,\s]{0,80})-->$/; // 겹치는 반복 없이(역추적이 선형). h 번호는 총괄이 넘긴 항목(하위 세션의 답)
 function readDropUsed(text) {
   if (!text.includes('maru-used')) return { text, used: null };
   const lines = text.replace(/\s+$/, '').split('\n');

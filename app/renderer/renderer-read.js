@@ -560,7 +560,10 @@
     const used = readRelayUsed(m); // 이 턴 답의 쓰임 표시(R42). 없으면 null 이고 칸도 없다
     for (const x of items) {
       const row = x.k === 'search' ? readRelaySearchRow(x) : el('div', 'read-relay-row', T('read.relay.k.' + x.k) + ' · ' + String(x.t));
-      if (used && x.r) row.append(el('span', 'read-relay-used' + (used.includes(x.r) ? ' on' : ''), T(used.includes(x.r) ? 'read.relay.used' : 'read.relay.unused')));
+      if (m.hand && x.r) { // 하위 세션에 넘긴 턴: 총괄 답이 아니라 넘긴 세션의 답으로 판정한다(판정 전에는 「하위 세션에 넘김」)
+        const on = m.hand === 'judged' && Array.isArray(m.handUsed) && m.handUsed.includes(x.r);
+        row.append(el('span', 'read-relay-used' + (on ? ' on' : ''), T(m.hand !== 'judged' ? 'read.relay.handed' : on ? 'read.relay.kidUsed' : 'read.relay.kidUnused')));
+      } else if (used && x.r) row.append(el('span', 'read-relay-used' + (used.includes(x.r) ? ' on' : ''), T(used.includes(x.r) ? 'read.relay.used' : 'read.relay.unused')));
       d.append(row);
     }
     if (Number.isInteger(m.more) && m.more > 0) d.append(el('div', 'read-relay-row', T('read.relay.more', { n: m.more })));
