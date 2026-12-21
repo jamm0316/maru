@@ -1560,6 +1560,8 @@
         if (it.verdict === '알림') { const dot = el('span', 'sd-new', '●'); dot.setAttribute('aria-hidden', 'true'); top.append(dot); }
         top.append(el('span', 'pill sd-grade', T(it.verdict === '알림' ? 'sched.brief.tell' : 'sched.brief.hold')), el('span', 'sd-src', T('sched.src.' + it.source)));
         row.append(top, el('div', 'sd-text', it.text));
+        // 후속 작업: 일정·목표 한 줄은 근거 앞에(textContent)
+        if (it.source === 'followup' && it.event && it.goal) row.append(el('p', 'sd-reason sd-follow', T('sched.brief.follow', { event: it.event, goal: it.goal })));
         if (it.reason) row.append(el('p', 'sd-reason', it.reason));
         if (it.verdict === '알림') { // 보류 항목에는 단추가 없다. 보내는 값은 id·위치·본 글뿐(main 이 대조한다)
           const foot = el('div', 'sd-foot');

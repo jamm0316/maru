@@ -228,6 +228,7 @@ if [ -z "$reason" ]; then   # 추천·할 일 목록: 기억 트랜잭션과 독
   apply_projects "$STAGE/projects.txt"         # 새 프로젝트 등록: 아래 할 일이 새 슬러그를 참조할 수 있게 먼저(lib.sh)
   apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식)
   apply_todos "$STAGE/todos.txt" replace       # 정리는 전체를 보고 전체 목록을 내므로 통째로 교체(옛 추천보다 우선)
+  apply_goals "$STAGE/goals.txt"               # 목표 장부(기억 폴더 밖 data/goals.txt, 아침 요약의 엮기 재료): 같은 모델 호출에서 나온 것을 통째로 교체
 fi
 rm -rf "$STAGE"
 # 기억의 「쓰는 상황」(when): 없는 기억 채우기 → 쓰임 기록으로 고치기. 같은 잠금 안, 각 10개·300초 안쪽, 실패해도 정리는 계속(docs/specs/memory-search.md S11)

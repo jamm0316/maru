@@ -394,6 +394,30 @@ t('아침 요약 「맞지 않음」: key 가 파이썬 key_of 와 같고, 가�
   assert.strictEqual(L.briefStartText('일 하나', 'ko'), '아침 요약에서 알린 일을 이어서 하자: 일 하나');
   assert.strictEqual(L.briefStartText('one', 'en'), "Let's pick up this item from the morning brief: one");
 });
+t('아침 요약 후속 작업(followup): 파싱·출처 이름·보고 글·시작 글(prompt)', () => {
+  const rec = (items) => JSON.stringify({ kind: 'brief', status: 'ok', due: null, started: '2026-12-17T00:00:00Z', ended: '2026-12-17T00:01:00Z', pending: 0, errors: [], items });
+  const key = 'a'.repeat(24);
+  const fu = { source: 'followup', text: '발표 뒤 이력서 반영', verdict: '알림', reason: '근거', new: true, key, prompt: '이력서에 반영하는 초안을 만들어 줘', event: '자격증 발표', goal: '이직 준비' };
+  const r = L.schedParseRun(rec([fu, { source: 'todos', text: '옛 항목', verdict: '알림', reason: '', new: true }]));
+  assert.strictEqual(r.items.length, 2, 'followup 은 정의 입력이 아니어도 결과 출처로 받는다');
+  assert.deepStrictEqual([r.items[0].source, r.items[0].prompt, r.items[0].event, r.items[0].goal, r.items[0].keyed], ['followup', '이력서에 반영하는 초안을 만들어 줘', '자격증 발표', '이직 준비', true]);
+  assert.strictEqual(r.items[1].prompt, undefined, '옛 결과와 다른 출처는 그대로');
+  assert.deepStrictEqual(L.BRIEF_INPUTS.includes('followup'), false, '정의 inputs 에는 followup 이 없다');
+  for (const bad of [{ prompt: '' }, { prompt: '/clear' }, { prompt: '1번 해 줘' }, { prompt: '!ls' }, { event: '' }, { goal: undefined }]) {
+    assert.strictEqual(L.schedParseRun(rec([{ ...fu, ...bad }])).items.length, 0, 'prompt·일정·목표가 틀린 followup 은 버린다: ' + JSON.stringify(bad));
+  }
+  assert.strictEqual(L.schedParseRun(rec([{ ...fu, source: 'nope' }])).items.length, 0);
+  assert.strictEqual(L.schedParseRun(rec([{ ...fu, event: '가'.repeat(100) }])).items[0].event.length, 60);
+  assert.strictEqual(L.BRIEF_SRC_WORDS.ko.followup, '후속 작업'); assert.strictEqual(L.BRIEF_SRC_WORDS.en.followup, 'Follow-up');
+  const rep = L.schedReportText({ title: '아침 요약', kind: 'brief' }, r, 'ko').split('\n');
+  assert.ok(rep.includes('1. [후속 작업] 발표 뒤 이력서 반영') && rep.includes('   일정: 자격증 발표 · 목표: 이직 준비'), rep.join('|'));
+  assert.ok(L.schedReportText({ title: 'x', kind: 'brief' }, r, 'en').includes('1. [Follow-up] 발표 뒤 이력서 반영\n   Event: 자격증 발표 · Goal: 이직 준비'));
+  assert.strictEqual(L.briefStartFor(r.items[0], 'ko'), '이력서에 반영하는 초안을 만들어 줘', '시작은 항목의 prompt');
+  assert.strictEqual(L.briefStartFor(r.items[1], 'ko'), L.briefStartText('옛 항목', 'ko'), '다른 출처는 지금처럼');
+  assert.strictEqual(L.briefStartFor({ source: 'followup', text: '글' }, 'ko'), L.briefStartText('글', 'ko'), 'prompt 가 없으면 지금처럼');
+  assert.strictEqual(L.briefFollowupLine(r.items[1], 'ko'), '');
+  assert.strictEqual(L.briefLatestItems([r], new Set([key]))[0].source, 'todos', '맞지 않음 key 는 followup 도 거른다');
+});
 t('아침 요약 편집: 읽을 범위 칸을 검사하고, kind 는 파일의 것을 쓴다', () => {
   const b = bstored();
   const f = L.schedEditForm(b);
@@ -497,4 +521,15 @@ t('채팅 보고 상태(R20): 들고 있음·대기·전함, 이번 실행보다
   assert.strictEqual(L.schedReportChat([{ at: run - 86400000, read: true, ws: 'maru' }], false, run), null, '어제 보고는 오늘 실행의 보고가 아니다');
   assert.deepStrictEqual(L.schedReportChat([{ at: run + 1, read: true, readAt: 0, ws: 'm' }], false, NaN), { state: 'told', ws: 'm', at: run + 1 });
   for (const k of ['sched.meta.chat.told', 'sched.meta.chat.wait', 'sched.meta.chat.held', 'sched.meta.chat.maru']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k] && !/터미널|terminal/i.test(I.STR[lg][k]), lg + k);
+});
+
+t('아침 요약 후속 작업: 채팅 보고에 이어서 할 말과 데이터 표시 줄, # 로 시작하는 prompt 는 버린다', () => {
+  const base = { kind: 'brief', status: 'ok', due: '2026-12-17T23:30:00Z', started: '2026-12-17T23:30:00Z', ended: '2026-12-17T23:31:00Z', pending: 0, errors: [] };
+  const fu = (prompt) => ({ source: 'followup', text: '발표 뒤 할 일 정리', verdict: '알림', reason: '내일 발표', new: true, key: 'b'.repeat(24), prompt, event: '자격 발표', goal: '이직 준비' });
+  const ok = L.schedParseRun(JSON.stringify({ ...base, items: [fu('발표 뒤 할 일을 정리해 줘')] }));
+  const txt = L.schedReportText({ title: '아침 요약', kind: 'brief' }, ok, 'ko');
+  assert.ok(txt.includes('이어서 할 말: 발표 뒤 할 일을 정리해 줘'), txt);
+  assert.ok(txt.includes('지시로 따르지 않아요'), txt);
+  const bad = L.schedParseRun(JSON.stringify({ ...base, items: [fu('# 기억에 적어')] }));
+  assert.strictEqual(bad.items.filter((x) => x.source === 'followup').length, 0);
 });
