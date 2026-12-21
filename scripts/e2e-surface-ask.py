@@ -102,6 +102,8 @@ def main():
         left = sorted(os.listdir(sd))
         want = ("production" in out and "e2e" in out) if mode == "answer" else ("skip" in out.lower() or "건너" in out)
         ok = p.returncode == 0 and "asked_at" in log and "answered_at" in log and want and not [f for f in left if ".sask." in f or f.startswith(".a.")]
+        for k in ("asked_at", "answered_at"):   # 띄운 뒤 몇 초에 물었고 답했는지(나머지는 답 뒤 마무리)
+            if k in log: log[k[:-3] + "_s"] = round(log[k] - t0, 1)
         log.update(rc=p.returncode, asked="asked_at" in log, answered="answered_at" in log, got_answer=want, left=left)
         print(("PASS " if ok else "FAIL ") + json.dumps({k: v for k, v in log.items() if not k.endswith("_at")}, ensure_ascii=False))
         if not ok:
