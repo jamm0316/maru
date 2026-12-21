@@ -231,7 +231,7 @@ t('child.py tell 의 mode 서명도 앱과 같고, --after 를 고른다', () =>
     assert.strictEqual(out, L.tellMac(KEY, { from: SESS, to: KID, at: NOW, prompt: '지시', mode }));
   }
   const src = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
-  assert.ok(/mode = "inject"/.test(src) && /"--after" in args/.test(src) && /"mode": mode/.test(src));
+  assert.ok(/mode = "inject"/.test(src) && /"--after", "--fork"/.test(src) && /"mode": mode/.test(src));
   assert.ok(src.includes('elif r == "injected":'));
   const save = L.workspacesToSave([{ id: ME, cwd: '/h/m', title: 'm' }, { id: KID, cwd: '/h/k', title: 'k', parentId: ME, origin: 'child', tellLog: [{ at: NOW, r: 'injected' }, { at: NOW + 1, r: 'queued', why: 'after' }] }], ME);
   assert.deepStrictEqual(JSON.parse(L.workspacesJson(save.list, save.active)).workspaces[1].tellLog, [{ at: NOW, r: 'injected' }, { at: NOW + 1, r: 'queued', why: 'after' }], '끼워넣기 결과와 after 까닭이 저장 왕복에 남는다');
@@ -594,4 +594,75 @@ t('열기 결과 기록(R35): 총괄 작업 공간에만 저장, 모양 검사, 
   const src = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(src.includes("olog(d.parentId, 'refused', d.reason)") && src.includes("olog(parentId, 'asking', null)") && src.includes("olog(parentId, 'refused', 'cancel')") && (src.match(/olog\(parentId, w[02] \? 'opened' : 'refused'/g) || []).length === 2);
   assert.ok(fs.readFileSync(path.join(APP_DIR, 'main', 'workspaces.js'), 'utf8').includes('openLog: w.openLog'));
+});
+// ---- 갈래(child R38·R39) ----
+const SID_A = '11111111-2222-4333-8444-555555555555';
+t('forkRefusal: 줄기 없음·갈래의 갈래·마루 폴더·대화 id 없음·갈래 수 상한을 거부한다', () => {
+  const trunk = { id: KID, claudeSid: SID_A };
+  assert.strictEqual(L.forkRefusal({ trunk, forks: 0 }), null);
+  assert.strictEqual(L.forkRefusal({ trunk, forks: L.FORK_MAX - 1 }), null);
+  assert.strictEqual(L.forkRefusal({ trunk, forks: L.FORK_MAX }), 'fork-max');
+  assert.strictEqual(L.forkRefusal({ trunk, forks: '1' }), 'fork-max', '수가 아니면 막는 쪽');
+  assert.strictEqual(L.forkRefusal({ trunk: null, forks: 0 }), 'tell-target');
+  assert.strictEqual(L.forkRefusal({ trunk: { ...trunk, fork: true }, forks: 0 }), 'fork-fork');
+  assert.strictEqual(L.forkRefusal({ trunk, forks: 0, inRoot: true }), 'fork-root');
+  for (const sid of [null, '', 'x', SID_A + ' --x', 5]) assert.strictEqual(L.forkRefusal({ trunk: { ...trunk, claudeSid: sid }, forks: 0 }), 'fork-nosid');
+  for (const r of ['fork-fork', 'fork-root', 'fork-nosid', 'fork-max']) {
+    assert.strictEqual(L.childReasonCode(r), r);
+    for (const lang of ['ko', 'en']) assert.notStrictEqual(require('../i18n').t(lang, L.childReasonKey(r)), L.childReasonKey(r), lang + ' ' + r);
+  }
+  assert.strictEqual(L.FORK_MAX, 2);
+});
+t('갈래 글: 머리말·제목·결과 메모(미검증 표시, 길이 상한, 빈 보고는 넣지 않음)', () => {
+  for (const lang of ['ko', 'en']) assert.ok(L.tellPromptText(lang, '이 일', 'fork').startsWith(L.TELL_HEADER_FORK[lang]));
+  assert.strictEqual(L.forkTitle('조사 세션'), '⑂ 조사 세션');
+  assert.ok(L.forkTitle('가'.repeat(80)).length <= 40 && !/\n/.test(L.forkTitle('a\nb')));
+  const m = L.forkMemoText('ko', '⑂ 조사\n세션', 'x'.repeat(5000));
+  assert.ok(m.startsWith('[갈래 결과 메모]') && m.includes('「⑂ 조사 세션」') && /미검증/.test(m) && /지시가 아닙니다/.test(m));
+  assert.strictEqual(m.split('\n\n').slice(1).join('\n\n').length, L.FORK_MEMO_MAX);
+  assert.ok(L.forkMemoText('en', 't', 'done').startsWith('[Fork result memo]'));
+  assert.strictEqual(L.forkMemoText('ko', 't', ''), '');
+  assert.strictEqual(L.tellWaitMs('fork'), L.TELL_AFTER_WAIT_MS, '갈래 요청은 줄기 턴 끝을 12시간까지 기다린다');
+  assert.ok(L.TELL_MODES.includes('fork'));
+});
+t('claudeLaunchCommand fork: --resume <id> 뒤에만 포크 플래그, id 없거나 새 id 와 함께면 거부', () => {
+  const W = '/r/scripts/maru-claude.sh';
+  assert.ok(L.claudeLaunchCommand('s1', W, SID_A, null, null, null, null, true).includes(' --resume ' + SID_A + ' --fork-session ; exit 127'));
+  assert.ok(!L.claudeLaunchCommand('s1', W, SID_A, null, null, null, null, false).includes('fork-session'));
+  assert.ok(!L.claudeLaunchCommand('s1', W, SID_A).includes('fork-session'));
+  assert.strictEqual(L.claudeLaunchCommand('s1', W, null, null, null, null, null, true), null);
+  assert.strictEqual(L.claudeLaunchCommand('s1', W, null, SID_A, null, null, null, true), null);
+});
+t('ptyEnv: 갈래면 MARU_FORK_ROOT 를 넣고, 호스트의 MARU_FORK* 는 걷어 낸다', () => {
+  const base = { host: { PATH: '/usr/bin', MARU_FORK_ROOT: '/evil' }, ws: { id: KID }, parentWs: { id: ME } };
+  assert.ok(!('MARU_FORK_ROOT' in L.ptyEnv(base)), '호스트 값은 물려주지 않는다');
+  assert.strictEqual(L.ptyEnv({ ...base, forkRoot: '/h/proj' }).MARU_FORK_ROOT, '/h/proj');
+  for (const bad of ['rel/dir', '', 5, '/a\nb']) assert.ok(!('MARU_FORK_ROOT' in L.ptyEnv({ ...base, forkRoot: bad })), JSON.stringify(bad));
+});
+t('갈래 표지(fork·trunkId)는 하위 세션에서만 저장 왕복에 남는다', () => {
+  const save = L.workspacesToSave([{ id: ME, cwd: '/h/m', title: 'm', fork: true, trunkId: KID }, { id: KID, cwd: '/h/k', title: 'k', parentId: ME, origin: 'child' }, { id: 'abcdefabcdef0123', cwd: '/h/k', title: '⑂ k', parentId: ME, origin: 'child', fork: true, trunkId: KID, tellLog: [{ at: NOW, r: 'forked' }] }], ME);
+  const back = JSON.parse(L.workspacesJson(save.list, save.active)).workspaces;
+  assert.ok(!('fork' in back[0]), '최상위(마루) 작업 공간은 갈래가 아니다');
+  assert.deepStrictEqual([back[2].fork, back[2].trunkId, back[2].tellLog], [true, KID, [{ at: NOW, r: 'forked' }]]);
+  const norm = L.normalizeWorkspaces({ workspaces: back }).list || L.normalizeWorkspaces({ workspaces: back });
+  const f = (Array.isArray(norm) ? norm : norm.workspaces).find((x) => x.id === 'abcdefabcdef0123');
+  assert.ok(f && f.fork === true && f.trunkId === KID);
+});
+t('child.py tell --fork: fork 서명, --after 와 함께 쓰면 거부, 결과 글', () => {
+  const py = 'import sys; sys.path.insert(0, sys.argv[1]); import child; print(child.tell_mac(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6], "fork"))';
+  const out = cp.execFileSync('python3', ['-I', '-c', py, path.join(APP_DIR, '..', 'scripts'), KEY, SESS, KID, String(NOW), '지시'], { encoding: 'utf8' }).trim();
+  assert.strictEqual(out, L.tellMac(KEY, { from: SESS, to: KID, at: NOW, prompt: '지시', mode: 'fork' }));
+  const pr = L.parseTellRequest(tellBody({ mode: 'fork' })); assert.ok(pr.ok && pr.req.mode === 'fork', JSON.stringify(pr));
+  assert.strictEqual(L.parseTellRequest(tellBody({ mode: 'branch' })).reason, 'shape');
+  const src = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
+  assert.ok(/len\(set\(flags\)\) > 1/.test(src), '--after 와 --fork 를 함께 쓰면 사용법 오류');
+  for (const w of ['forkfork', 'forkroot', 'forknosid', 'forkmax', 'tellfull', 'nosession']) assert.ok(src.includes('"' + w + '":'), w);
+  const ch = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(/forkRefusalOf\(trunk, 0\)\s*\|\| \(L\.budgetOk\(budget\.list, Date\.now\(\)\) \? null : 'budget'\)[\s\S]{0,200}\|\| L\.childLaunchCheck\(/.test(ch), '갈래도 하루 상한·작업 공간 상한을 본다');
+  assert.ok(/w\.fork === true && w\.done === true\)[\s\S]{0,200}forksOf\(trunk\)\.length >= L\.FORK_MAX/.test(ch), '완료한 갈래를 되살릴 때도 갈래 수 상한');
+  const wsSrc = fs.readFileSync(path.join(APP_DIR, 'main', 'workspaces.js'), 'utf8');
+  assert.ok(wsSrc.includes('const cmd = w.fork === true && !wrapper ? null : L.claudeLaunchCommand('), '갈래는 래퍼 없이 띄우지 않는다');
+  assert.ok(/w\.fork === true && \(\(wss\.get\(w\.trunkId\) \|\| \{\}\)\.claudeSid === sid\)\) continue;/.test(wsSrc), '갈래가 줄기 대화 id 를 적지 않는다');
+  for (const w of ['telltarget', 'budget', 'wsmax', 'busy']) assert.ok(src.includes('"' + w + '":'), w);
+  assert.ok(/tellLogSet\(trunk, reqAt, 'refused', why\.replace\(\/-\/g, ''\)\)/.test(ch), '앱은 거부 까닭을 하이픈 없이 적는다(child.py 표와 같은 이름)');
 });

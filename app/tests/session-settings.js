@@ -219,7 +219,11 @@ t('할 일 열기 흐름은 pty 에 직접 쓰지 않고(writePrompt 만), 위�
   const main = srcText('main.js'); const lib = srcText('lib.js');
   const flow = main.split('// ---- 할 일 클릭 -> 원래 세션으로')[1].split("ipcMain.handle('todos:retry-fill'")[0];
   assert.ok(!/term\.write/.test(flow), 'pty 에 직접 쓰지 않는다');
-  assert.ok(!/fork-session|--dangerously|skip-permissions|--bare/.test(main + lib));
+  assert.ok(!/fork-session/.test(flow), '할 일 열기는 갈래를 쓰지 않는다');
+  // --fork-session 은 갈래(child R38)의 FORK_FLAG 한 줄에만 있다
+  assert.strictEqual((lib.match(/fork-session/g) || []).length, 1); assert.ok(/const FORK_FLAG = ' --fork-session';/.test(lib));
+  assert.ok(!/fork-session/.test(main));
+  assert.ok(!/--dangerously|skip-permissions|--bare/.test(main + lib));
 });
 // ---- 입력줄 안전장치(순수 함수) ----
 t('isShellProcessName: 셸·login 만 거부하고 모르는·빈 이름은 통과', () => {

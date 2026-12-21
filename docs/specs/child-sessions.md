@@ -42,6 +42,8 @@
 - R35. 열기 결과 돌려주기(사용자 지적 2026-12-21: 회사 칸에서 열기가 거절됐는데 총괄이 「열기 요청이 들어갔다, 승인 창이 뜨면 승인해 달라」고 말했다). 앱은 열기 요청을 판정할 때마다 요청한 총괄 작업 공간의 `openLog`(요청의 at 마다 하나, 최근 5개)에 `opened`·`asking`(확인 창)·`refused`(+까닭 코드: 판정 이유, `cancel`, `start`)를 적고(`openLogSet`), `workspaces.json` 에 최상위 작업 공간만 저장한다(`openLogClean`, 앱을 다시 켜면 비움). 인증 전 거절은 누가 보냈는지 몰라 적지 않는다. `child.py open` 은 `MARU_WS` 가 있으면 `MARU_OPEN_WAIT`(기본 8초, 30초 상한) 동안 그 기록을 기다려 「열었습니다」(0)·「확인 창을 띄웠습니다」(0)·「열지 못했습니다 - 까닭」(4, stderr)·「앱의 답이 아직 없습니다」(0)를 낸다. 총괄은 「열었습니다」일 때만 열었다고 말한다(CLAUDE.md 「위임 원칙」, prompts/sections/child-sessions).
 - R36. 끼워넣기(사용자 결정 2026-12-21: 「한 세션에 일을 시키면 하나가 끝날 때까지 다른 일을 못 시킨다」, 설계는 노션 문서 DB 「한 하위 세션에 여러 일을 병렬로 맡기는 구조」 1단계). `maru tell <id>` 는 요청에 `mode: "inject"` 를 넣는다(`--after` 면 `"after"`). `mode` 가 있으면 서명 메시지의 여섯째 줄이 되고(`tellMacMessage`), 없는 예전 요청은 전과 같다. 값이 둘 밖이면 `shape`. inject 글은 병렬 머리말(`TELL_HEADER_INJECT`: 하던 일을 멈추지 말고 이 일을 백그라운드 에이전트로 띄운 뒤 돌아가라)을 붙인다. 길(`tellPathMode`)은 `tellPath` 가 `busy` 로 기다리게 한 두 상태만 연다. ① 쉬는데 백그라운드 일만 남음: 백그라운드 일이 없다고 치고 `readCanSend` 가 통과할 때만 화면 확인 길(R28 과 같은 `tellScreen`). ② 턴이 도는 중: `readCanSendBusy` 가 통과하면 읽기 화면의 작업 중 보내기(reading-view, `readSendBusy` 의 `tell` 길: 화면 확인, 같은 틱 Enter, 지금 보내기 없음, 보이지 않는 작업 공간이어도 됨)로 Claude Code 대기열에 넣는다. 결과는 `tellLog` 의 `injected`. 글만 넣고 Enter 를 못 보냈으면 `unsent`, 아무것도 못 썼으면 5초 뒤 다시 본다. waiting·draft·touched·끊긴 턴은 열지 않는다. 대기열에서는 넣을 수 있는 첫 지시를 고르므로 끼워넣기가 after·예전 대기를 앞지른다(같은 방식끼리는 순서를 지킨다).
 - R37. 결과 기다리기(`maru tell <id> --after`): 하위 세션의 지금 일 결과가 있어야 하는 지시. 길은 `tellPath` 그대로라 쉬고 백그라운드 일도 없을 때만 넣는다. 30분에 버리지 않고 `TELL_AFTER_WAIT_MS`(12시간)까지 기다리며(`tellWaitMs`), 까닭은 늘 `after`(「지금 하는 일이 끝나면 넣음」)로 보인다. 총괄 지침(CLAUDE.md 「프로젝트 하위 세션과 설계 문서」, 이어 지시 절): 그 세션이 일하는 중이어도 기다리지 말고 보내고, 지금 일의 결과가 있어야 하는 일만 `--after`.
+- R38. 갈래(사용자 결정 2026-12-21: 설계 2단계, 같은 폴더 허용 + 쓰기 막기, 줄기마다 2개). `maru tell <id> --fork`(`mode: "fork"`, `--after` 와 함께면 사용법 오류)는 그 하위 세션(줄기)의 대화를 `claude --resume <줄기 claudeSid> --fork-session` 으로 복사한 새 하위 세션(제목 `⑂ <줄기 제목>`, 같은 부모·폴더·칸·프로젝트·팀)을 열고, 갈래 머리말(`TELL_HEADER_FORK`)을 붙인 지시를 첫 입력으로 넣는다. 거부(`forkRefusal`): 갈래의 갈래 `fork-fork`, 마루 저장소 안 줄기 `fork-root`, 대화 id 없음 `fork-nosid`, 끝나지 않은 갈래가 `FORK_MAX`(2) `fork-max`. 줄기의 턴이 돌거나 확인 창이 떠 있으면 대기하고(백그라운드 일만 남은 쉼은 연다, 12시간까지) 턴이 끝나면 연다. 결과는 `tellLog` 의 `forked`·`queued`(busy)·`refused`(까닭은 하이픈 없이). 갈래는 `fork`·`trunkId` 를 저장하고 다시 켜도 같은 막기로 뜬다. 앱은 갈래 pty 에 `MARU_FORK_ROOT`(줄기 폴더)를 주고, 래퍼는 `fork-guard.sh` 를 `PreToolUse`(Edit·Write·MultiEdit·NotebookEdit) 훅으로 붙인다. 훅은 실제 경로가 그 폴더 안이고 `.claude/worktrees/` 아래가 아니면 막는다(입력이 깨졌거나 python3 가 없으면 막는 쪽). 훅을 붙이지 못하면 래퍼는 claude 를 띄우지 않고 3 으로 끝난다. 앱도 래퍼가 없으면 갈래를 띄우지 않고(처음·복원·이어 열기 모두), 갈래가 줄기의 대화 id 를 제 것으로 적지 않는다. 갈래를 열 때 하루 상한·작업 공간 상한·창·부모를 보통 열기처럼 보고(`budget`·`ws-max`·`busy`·`from`), 완료한 갈래를 이어 지시로 되살릴 때도 갈래 수 상한을 본다.
+- R39. 갈래 결과 메모: 갈래를 완료로 옮기면 그 마지막 보고(`finalReport`, `FORK_MEMO_MAX` 1500자)를 미검증 자료라고 밝힌 머리말(`FORK_MEMO_HEADER`)과 함께 줄기의 대기열에 after 로 넣는다(줄기가 쉴 때, 대기열은 `TELL_QUEUE_MAX`+2 까지). 보고가 비었거나 줄기가 완료면 넣지 않는다.
 
 ## 흐름
 1. 마루가 `maru open <폴더> <<'EOF' 브리핑 EOF` 를 실행한다. `child.py open` 이 폴더·제목·브리핑·`--project`·`--squad` 를 검증하고, 서명해 `state/app/requests/<ms>-<8hex>.json` 에 쓴다. 스쿼드를 지정하면 `v` 가 2다.
@@ -87,6 +89,8 @@
 | child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
 | tell-path | app/lib/list-send.js | `function tellPath(c) {` | 이어 지시를 바로·화면 확인 뒤 넣을지, 기다릴지와 까닭(순수) |
 | tell-path-mode | app/lib/list-send.js | `function tellPathMode(c, mode, busy) {` | 전달 방식(inject·after)에 따른 길: 백그라운드 쉼의 화면 확인·작업 중 대기열(순수, R36) |
+| child-fork | app/main/children.js | `function forkLaunch(` | 갈래 작업 공간을 만들어 포크 플래그로 띄운다(R38). 대기는 `forkRequest`, 메모는 `forkMemo`(R39) |
+| fork-refusal | app/lib/setup-children.js | `function forkRefusal(c) {` | 갈래를 열 수 있는지와 거부 까닭(순수, R38) |
 | child-done | app/main/children.js | `function markDone(` | 완료로 옮기기 |
 | child-done-decide | app/lib/setup-children.js | `function decideDoneRequest(c) {` | 완료 요청(v4)을 받을지 판정(R32) |
 | child-done-request | app/main/children.js | `async function handleDoneRequest(item) {` | 완료 요청 처리와 자기 완료 대기(`pumpDoneAsks`) |
@@ -120,7 +124,7 @@
 - `bash scripts/test-todos.sh`(R29): 잠금을 쥔 동안 `project add` 가 3초 안에 rc 5·대기 파일 하나(600)·같은 키 중복 없음·en 문구, `list` 의 대기 줄, 잠금을 잡은 `add` 와 `apply_projects` 가 대기 줄을 합치고 지움.
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
 - `app/tests/child-ask.js`: 보고 줄 해석, 질문 뽑기, 보고 파일의 surf·answered, child.py 의 블록 담기, 연결.
-- `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지, R36 mode 포함)·전달 길(R36 `tellPathMode`, R37 기다리는 시간), 완료 묶음·만료, 저장 왕복, 2일 규칙 제외, 보고의 브랜치와 `maru ws list` 브랜치 열(R22, 실제 git·report-write·ws-list 를 돈다).
+- `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지, R36 mode 포함)·전달 길(R36 `tellPathMode`, R37 기다리는 시간), 완료 묶음·만료, 저장 왕복, 2일 규칙 제외, 보고의 브랜치와 `maru ws list` 브랜치 열(R22, 실제 git·report-write·ws-list 를 돈다). R38·R39: `forkRefusal`·갈래 글·포크 실행 줄·`MARU_FORK_ROOT`·저장 왕복·child.py `--fork`. `bash scripts/test-fork-guard.sh`: 막기·통과 경로, 링크, 깨진 입력, 래퍼 연결과 훅 없을 때 종료 3.
 - `app/tests/child-tell-done.js`(R26·R27): `wakeDue` 의 조건마다 거부, `wakeText` 를 읽기 화면이 알림 줄로 알아봄, `autoDoneDue` 의 조건마다 거부, child-approved.json 의 `autoWake`·`autoDone` 저장 왕복.
 - R30: `app/tests/child-tell-done.js`(목록이 모두 done 일 때만·판정 대체·보고 목록 읽기·판정 지시문과 출력·읽기 화면 표지 숨김), `scripts/test-child.sh`(보고 쓰기의 tasks), `scripts/test-ctxdelta.sh`(하위 세션에만 규칙).
 - `bash scripts/test-lead-guard.sh`: 다른 프로젝트 코드의 Read·Grep·Bash 막기, 허용 조회, 예외 세 가지, 하위 세션·회고·끔 통과, 깨진 입력, settings.json 배선, CLAUDE.md 의 규칙(R25).
@@ -132,7 +136,7 @@
 - 기본 설정(`anyDir` 켜짐)에서는 마루 저장소 밖의 어느 폴더에서든 마루가 쓴 브리핑이 확인 없이 첫 입력이 된다. 연 적 있는 폴더에서는 `anyDir` 을 꺼도 그렇다. 마루가 외부 글에 속아 요청해도 코드는 막지 않는다. 막는 것은 마루의 지침(CLAUDE.md)뿐이다.
 - `cfg` 는 `.claude` 의 설정 파일 두 개만 본다. `CLAUDE.md`, `.mcp.json`, 사용자 홈의 설정, 하위 폴더의 설정이 바뀌어도 알지 못한다. 설정 파일이 가리키는 훅 스크립트의 본문, `.claude/agents`, `.mcp.json`, `CLAUDE.md` 가 바뀌어도 다시 확인하지 않는다.
 - 설정을 끄거나 폴더를 뺀 뒤에도 이미 지나간 열기는 되돌리지 못한다.
-- 이어 지시로 실제 `claude --resume <id> -- <글>` 이 이어지는지, 일하는 중 대기 글이 끝난 뒤 들어가는지는 맥에서 확인하지 못했다. R36 의 끼워넣기가 도구 호출 사이에 들어가는지, 받는 세션이 하던 일을 끊지 않고 백그라운드로 띄우는지도 맥에서 확인하지 못했다(근거는 Claude Code 이슈 보고). after 대기는 앱을 끄면 사라진다.
+- 이어 지시로 실제 `claude --resume <id> -- <글>` 이 이어지는지, 일하는 중 대기 글이 끝난 뒤 들어가는지는 맥에서 확인하지 못했다. R36 의 끼워넣기가 도구 호출 사이에 들어가는지, 받는 세션이 하던 일을 끊지 않고 백그라운드로 띄우는지도 맥에서 확인하지 못했다(근거는 Claude Code 이슈 보고). after 대기는 앱을 끄면 사라진다. 갈래(R38)는 맥에서 확인하지 못했다(`--fork-session` 이 새 대화 id 로 뜨는지, 훅이 실제로 막는지). 갈래의 Bash 로 쓰는 것(sed·리다이렉트·git)은 막지 않는다. 갈래 대기와 결과 메모도 앱을 끄면 사라진다. 래퍼가 훅을 못 붙여 3 으로 끝나도 앱은 이미 `forked` 를 적었다(화면에는 오류 한 줄과 빈 셸).
 - 되살린 세션에 화면 확인 길로 이어 지시가 들어가는지(R28)는 맥에서 확인하지 못했다. 대기 중인 지시는 앱을 끄면 사라진다(보낸 쪽은 `maru ws list` 에서 대기 표시가 없어진 것으로만 안다).
 - 30일 지난 완료는 기록 파일이 있을 때만 지난 대화에 남는다. 「요약만」 표시는 아직 없다. 완료 줄을 누르면 요약 화면 없이 바로 다시 연다.
 - 「이어 열기」 설정이 꺼져 있으면 대화 id 를 저장하지 않아, 앱을 다시 켠 뒤 완료 세션은 원래 대화로 잇지 못하고 새로 시작한다. 이어 지시는 `claudeSid` 로 잇는다(`endSid` 는 보지 않는다).
