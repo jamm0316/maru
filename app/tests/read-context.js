@@ -1559,6 +1559,14 @@ t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2 +
   assert.strictEqual(S.frameOf('golden', 'sleep0'), S.FRAMES.golden.sleep[0]);
   assert.strictEqual(S.frameOf('golden', 'dance9'), S.FRAMES.golden.stand[0]);
 });
+t('dogsprites.js: 달리기는 시소다(앞발 디딤 1·2장보다 뒷발 디딤 5·6장에서 엉덩이가 가슴보다 더 내려간다)', () => {
+  const S = require('../renderer/dogsprites.js');
+  const cy = (r, a, b) => { let s = 0, n = 0; for (let y = 0; y < 27; y++) for (let x = a; x < b; x++) if (r[y][x] !== '.') { s += y; n++; } return s / n; }; // 몸통 윗부분 채운 칸의 평균 y
+  for (const b of Object.keys(S.FRAMES)) {
+    const pitch = S.FRAMES[b].run.map((r) => cy(r, 12, 22) - cy(r, 28, 38)); // 엉덩이 - 가슴(클수록 엉덩이가 낮다)
+    assert.ok(pitch[5] + pitch[6] - pitch[1] - pitch[2] >= 3, b + ' 시소 ' + pitch.map((v) => v.toFixed(1)).join(','));
+  }
+});
 t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레임에는 x 와 . 외 글자가 없다, style.css 에 --dog-run 한 변수뿐)', () => {
   const S = require('../renderer/dogsprites.js');
   const css = paletteRead('style.css');
