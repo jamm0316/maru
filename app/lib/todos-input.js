@@ -466,7 +466,7 @@ function workspacesToSave(items, activeId, withSid = true) {
   return { list: keep.map((x) => {
     const p = parentOf(x);
     return { cwd: x.cwd, title: x.title, ...(withSid && validSessionUuid(x.claudeSid) ? { claudeSid: x.claudeSid, claudeSidAt: x.claudeSidAt } : {}), ...(withSid && validSessionUuid(x.prevSid) ? { prevSid: x.prevSid } : {}),
-      ...(typeof x.space === 'string' && /^company\/[a-z][a-z0-9-]{0,31}$/.test(x.space) ? { space: x.space } : {}), ...(isProjectKey(x.project) ? { project: x.project } : {}),...(typeof x.squad === 'string' && SQUAD_SLUG_RE.test(x.squad) && (x.origin === 'child' || p) ? { squad: x.squad } : {}), ...(x.origin === 'child' || p ? { origin: 'child' } : {}), ...((x.origin === 'child' || p) && x.done === true ? { done: true, ...(Number.isSafeInteger(x.doneAt) && x.doneAt > 1e11 ? { doneAt: x.doneAt } : {}), ...(typeof x.finalReport === 'string' && x.finalReport ? { finalReport: x.finalReport.slice(0, 4000) } : {}) } : {}), ...(x.by === 'user' && (x.origin === 'child' || p) ? { by: 'user' } : {}), ...(x.noAsk === true && (x.origin === 'child' || p) ? { noAsk: true } : {}), ...(validBreed(x.breed) ? { breed: x.breed } : {}), ...((x.origin === 'child' || p) && tellLogClean(x.tellLog).length ? { tellLog: tellLogClean(x.tellLog) } : {}), ...((x.origin === 'child' || p) && x.done !== true && x.startStuck === true ? { startStuck: true } : {}), ...((x.origin === 'child' || p) && x.done !== true && x.startWait === true && x.startStuck !== true ? { startWait: true } : {}), ...(validWsId(x.id) ? { id: x.id } : {}), ...(p ? { parentId: p.id } : {}) };
+      ...(typeof x.space === 'string' && /^company\/[a-z][a-z0-9-]{0,31}$/.test(x.space) ? { space: x.space } : {}), ...(isProjectKey(x.project) ? { project: x.project } : {}),...(typeof x.squad === 'string' && SQUAD_SLUG_RE.test(x.squad) && (x.origin === 'child' || p) ? { squad: x.squad } : {}), ...(x.origin === 'child' || p ? { origin: 'child' } : {}), ...((x.origin === 'child' || p) && x.done === true ? { done: true, ...(Number.isSafeInteger(x.doneAt) && x.doneAt > 1e11 ? { doneAt: x.doneAt } : {}), ...(typeof x.finalReport === 'string' && x.finalReport ? { finalReport: x.finalReport.slice(0, 4000) } : {}) } : {}), ...(x.by === 'user' && (x.origin === 'child' || p) ? { by: 'user' } : {}), ...(x.noAsk === true && (x.origin === 'child' || p) ? { noAsk: true } : {}), ...(validBreed(x.breed) ? { breed: x.breed } : {}), ...((x.origin === 'child' || p) && tellLogClean(x.tellLog).length ? { tellLog: tellLogClean(x.tellLog) } : {}), ...(!(x.origin === 'child' || p) && openLogClean(x.openLog).length ? { openLog: openLogClean(x.openLog) } : {}), ...((x.origin === 'child' || p) && x.done !== true && x.startStuck === true ? { startStuck: true } : {}), ...((x.origin === 'child' || p) && x.done !== true && x.startWait === true && x.startStuck !== true ? { startWait: true } : {}), ...(validWsId(x.id) ? { id: x.id } : {}), ...(p ? { parentId: p.id } : {}) };
   }), active: a >= 0 ? a : 0 };
 }
 // 하위 세션 이어 지시 결과 기록(main 의 tellLogSet)을 저장할 모양으로(순수): 최근 5개, at 은 ms 정수, r·why 는 짧은 소문자 이름만. 보낸 쪽(child.py tell·ws list)이 읽는다
@@ -475,6 +475,13 @@ function tellLogClean(a) {
   if (!Array.isArray(a)) return [];
   return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && TELL_LOG_RS.includes(e.r)).slice(-5)
     .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z]{1,12}$/.test(e.why) ? { why: e.why } : {}) }));
+}
+// 하위 세션 열기 결과 기록(main 의 openLogSet)을 저장할 모양으로(순수): 최상위(총괄) 작업 공간에만, 최근 5개. why 는 거절 까닭 코드(소문자·- 만). child.py open 이 읽는다(child R35)
+const OPEN_LOG_RS = ['opened', 'asking', 'refused'];
+function openLogClean(a) {
+  if (!Array.isArray(a)) return [];
+  return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && OPEN_LOG_RS.includes(e.r)).slice(-5)
+    .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z][a-z-]{0,23}$/.test(e.why) ? { why: e.why } : {}) }));
 }
 const WS_ID_RE = /^[0-9a-f]{16}$/;
 const STABLE_ID_RE = /^[A-Za-z0-9_-]{4,64}$/; // 스크립트와 맞춘 고정 작업 공간 id 형식(앱이 만드는 id 는 16 hex 로 이 안에 든다)
@@ -790,7 +797,7 @@ const api = {
   TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, RESUME_RECENT_MS, RETRY_TTL_MS, validSessionUuid, validSrcCwd, parseTodoSrc,
   readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, claudeSeenStep,
   RESTART_TICKET_MS, restartTicketOk, ENDED_RESUME_SLACK_MS, endedResumeRecent, endedResumeVerdict, isShellProcessName, isUserInput, bpStep, claudeUpAfter,
-  READY_QUIET_MS, fillStep, retryCheck, sessionUuidOf, workspacesToSave, tellLogClean, TELL_LOG_RS, validStableId, validWsId, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS,
+  READY_QUIET_MS, fillStep, retryCheck, sessionUuidOf, workspacesToSave, tellLogClean, TELL_LOG_RS, openLogClean, OPEN_LOG_RS, validStableId, validWsId, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS,
   pickAliveAt, startupMode, resumeFailureDecision, noteVisible, clearPrevSid, prevSidDrop, shouldDropPrev, decideRestore, fillNoticeKey, cleanQuestText,
   isSafeQuestStart, imeCanReset, isShiftEnter, isNewlineKey, isLineNavKey, isBufNavKey, isPromptBorder, promptEdgeRows, bufNavSeq, isStepKey, isFoldKey,
   foldTarget, stepTarget, arrowInput, isClaudeUi, keyToSeq, DROP_MAX, DROP_PATH_MAX, validDropPath, shellQuote, buildDropPaste, buildDropText,

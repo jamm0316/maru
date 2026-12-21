@@ -243,8 +243,12 @@ def cmd_open(data, args):
         write_json_atomic(rd, name, body)
     except OSError:
         say_err(T("실패: 요청 파일을 쓰지 못했습니다.", "Failed: could not write the request file.")); return 2
-    print(T("요청을 보냈습니다: ", "Request sent: ") + "%s (%s)" % (title, os.path.basename(cwd.rstrip("/")) or "/"))
-    return 0
+    label = "%s (%s)" % (title, os.path.basename(cwd.rstrip("/")) or "/")
+    me = os.environ.get("MARU_WS", "")
+    if not WS_RE.fullmatch(me):   # 내 작업 공간 id 를 모르면 결과를 찾을 수 없다(예전 동작)
+        print(T("요청을 보냈습니다: ", "Request sent: ") + label)
+        return 0
+    return _open_report(me, now_ms, label)
 
 
 # ------------------------------------------------------------------ 실행기용: 프롬프트 파일·추가 폴더
@@ -1014,6 +1018,59 @@ TELL_WHY_TEXT = {
 def _tell_why(why):
     t = TELL_WHY_TEXT.get(why if isinstance(why, str) else "")
     return T(t[0], t[1]) if t else T("알 수 없음", "unknown")
+
+
+# maru open 결과(child R35): 앱이 요청한 총괄 작업 공간의 openLog 에 {at, r, why} 를 적는다. 거절이 화면 알림에만 가면 총괄이 「열었다」고 잘못 말한다(2026-12-21)
+OPEN_WHY_TEXT = {
+    "project-unknown": ("이 칸에 등록되지 않은 프로젝트입니다. --project 없이 다시 열 수 있습니다", "the project is not registered in this space; you can reopen without --project"),
+    "cancel": ("사용자가 확인 창에서 열지 않았습니다", "the user did not open it in the confirmation window"),
+    "children-max": ("하위 세션이 너무 많습니다", "too many child sessions"),
+    "ws-max": ("작업 공간이 너무 많습니다", "too many workspaces"),
+    "rate": ("짧은 사이에 너무 많이 열었습니다. 잠시 뒤에 다시 하세요", "too many opens in a short time; try again shortly"),
+    "budget": ("오늘 열 수 있는 수를 넘었습니다", "today's open limit is used up"),
+    "cwd": ("그 폴더를 열 수 없습니다", "that folder cannot be opened"),
+    "start": ("앱이 세션을 시작하지 못했습니다", "the app could not start the session"),
+    "busy": ("앱이 끝나는 중이거나 마루 창이 닫혀·가려져 있습니다", "the app is quitting, or the Maru window is closed or hidden"),
+    "from": ("요청한 마루 작업 공간을 찾지 못했습니다", "the requesting Maru workspace was not found"),
+    "replay": ("같은 요청을 이미 받았습니다", "the same request was already received"),
+}
+
+
+def _open_entry(me, at):
+    for e in _ws_items() or []:
+        if e.get("id") != me: continue
+        for x in e.get("openLog") or []:
+            if isinstance(x, dict) and x.get("at") == at and isinstance(x.get("r"), str): return x
+    return None
+
+
+def _open_report(me, at, label, wait_s=None):
+    """앱이 열기 요청을 처리할 때까지 잠깐 기다려 결과를 한 줄로 알린다. 0: 열림·확인 창, 4: 거절, 0+안내: 답 없음."""
+    if wait_s is None:
+        try: wait_s = float(os.environ.get("MARU_OPEN_WAIT", "8"))
+        except ValueError: wait_s = 8.0
+    end = time.monotonic() + max(0.0, min(wait_s, 30.0)); x = None
+    while True:
+        x = _open_entry(me, at)
+        if x and x.get("r") != "asking": break
+        if time.monotonic() >= end: break
+        time.sleep(0.25)
+    r = x.get("r") if x else None
+    if r == "opened":
+        print(T("열었습니다: ", "Opened: ") + label + T(". maru ws list 로 진행을 볼 수 있습니다.", ". See progress with maru ws list."))
+        return 0
+    if r == "asking":
+        print(T("확인 창을 띄웠습니다: ", "Confirmation window shown: ") + label + T(". 사용자가 「열기」를 눌러야 열립니다. 아직 열렸다고 말하지 마세요.", ". It opens only after the user presses Open. Do not say it is open yet."))
+        return 0
+    if r == "refused":
+        why = x.get("why") if isinstance(x.get("why"), str) else ""
+        t = OPEN_WHY_TEXT.get(why)
+        reason = T(t[0], t[1]) if t else T("앱이 거절했습니다", "the app refused it") + (" (%s)" % why if re.fullmatch(r"[a-z][a-z-]{0,23}", why) else "")
+        say_err(T("열지 못했습니다: ", "Not opened: ") + label + " - " + reason + T(". 사용자에게 열렸다고 말하지 마세요.", ". Do not tell the user it opened."))
+        return 4
+    print(T("요청을 보냈지만 앱의 답이 아직 없습니다: ", "Request sent, but the app has not answered yet: ") + label
+          + T(". 열렸는지 maru ws list 로 확인하기 전에는 열었다고 말하지 마세요(마루 창이 닫혀 있거나 가려져 있으면 받지 않습니다).", ". Check maru ws list before saying it opened (the app does not take requests while the Maru window is closed or hidden)."))
+    return 0
 
 
 def _tell_entry(to, at):

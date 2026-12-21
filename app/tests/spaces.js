@@ -334,6 +334,8 @@ t('main 연결: 할 일은 개인 칸, 대화 기록 폴더는 작업 공간의 
   assert.ok(/projectsDirs\(w\.space \|\| 'me'\)/.test(op) && /claudeDirFor/.test(op));
   assert.ok(/projDirOf\(w\)/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'\)\)\) \|\| !real/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'/.test(srcText('main/read-send.js')));
   assert.ok(/companyDataDirs\(\)/.test(srcText('main/children.js')) && /L\.companyRequestOk\(item\.space/.test(srcText('main/children.js')));
+  // 회사 칸 총괄의 maru open --project 는 회사 projects.txt 로 확인한다(개인 목록만 보면 project-unknown 으로 거절됐다, 2026-12-21)
+  assert.ok(/registryKeys\(item\.space\)/.test(srcText('main/children.js')) && /ST\.dataRootOf\(space\), 'projects\.txt'/.test(srcText('main/children.js')));
   const sc = srcText('main/schedules.js');
   assert.ok(/companyDataDirs\(\)/.test(sc) && /company-jobs/.test(sc) && /space: item\.space/.test(sc));
 });

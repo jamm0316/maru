@@ -152,6 +152,7 @@ hooks = [(e.get('matcher'), h.get('command', '')) for e in s['hooks']['PreToolUs
 check('settings.json PreToolUse 에 Read|Grep|Bash → lead-guard.sh', any(m == 'Read|Grep|Bash' and c.endswith('/scripts/lead-guard.sh') for m, c in hooks), hooks)
 claude = open(os.path.join(repo, 'CLAUDE.md'), encoding='utf-8').read()
 check('CLAUDE.md 위임 원칙(늘 불러옴)에 규칙이 있음', '다른 프로젝트의 소스 코드' in claude.split('## 위임 원칙', 1)[1].split('\n## ', 1)[0])
+check('맞는 세션이 없으면 묻지 않고 바로 연다(2026-12-21)', '묻지 않고 그 프로젝트 폴더로 바로 `maru open`' in claude and '물은 뒤 연다' not in claude and '물은 뒤' not in msg)
 en = open(os.path.join(repo, 'CLAUDE.en.md'), encoding='utf-8').read()
 check('CLAUDE.en.md 에도 있음', "another project's source code" in en.split('## Delegation principles', 1)[1].split('\n## ', 1)[0])
 

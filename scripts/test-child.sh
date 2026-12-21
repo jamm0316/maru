@@ -153,6 +153,26 @@ out=$(printf 'x' | open_run "$PA" "$T/w/plain" 2>&1 | tail -1); check "한 줄 �
 rm -rf "$REQ"
 out=$(printf 'x' | OPEN_ENV=MARU_LANG=en open_run "$PA" "$T/w/plain"); check "en 출력" [ "$out" = "Request sent: plain (plain)" ]
 rm -rf "$REQ"
+# R35: MARU_WS 가 있으면 앱이 적은 결과(workspaces.json 의 openLog)를 기다려 알린다. 거절은 rc 4 + 까닭, 열림은 「열었습니다」, 답이 없으면 열었다고 말하지 말라는 안내
+open_answer() { # $1=r $2=why: 요청 파일이 생기면 그 at 으로 결과를 적는다(앱 흉내)
+  local i=0; while [ $i -lt 40 ] && [ -z "$(ls "$REQ" 2>/dev/null)" ]; do sleep 0.1; i=$((i+1)); done
+  "$REAL_PY" -I -c '
+import json, os, sys
+d = os.path.join(sys.argv[1], "state", "app", "requests"); f = sorted(os.listdir(d))[0]
+at = json.load(open(os.path.join(d, f), encoding="utf-8"))["at"]
+e = {"at": at, "r": sys.argv[2]}
+if sys.argv[3]: e["why"] = sys.argv[3]
+json.dump([{"id": "ws-parent_1", "cwd": "/", "openLog": [e]}], open(os.path.join(sys.argv[1], "workspaces.json"), "w"))' "$DATA" "$1" "$2"; }
+WSF0=$DATA/workspaces.json
+open_answer refused project-unknown & out=$(printf 'x' | OPEN_ENV="MARU_WS=ws-parent_1 MARU_OPEN_WAIT=5" open_run "$PA" "$T/w/plain" 2>&1); rc=$?; wait
+checkall "R35 거절: rc 4, 까닭과 「열렸다고 말하지 마세요」" [ "$rc" -eq 4 ] '&&' has "$out" "열지 못했습니다" '&&' has "$out" "등록되지 않은 프로젝트" '&&' has "$out" "열렸다고 말하지"
+rm -rf "$REQ" "$WSF0"
+open_answer opened "" & out=$(printf 'x' | OPEN_ENV="MARU_WS=ws-parent_1 MARU_OPEN_WAIT=5" open_run "$PA" "$T/w/plain" 2>&1); rc=$?; wait
+checkall "R35 열림: rc 0, 「열었습니다」" [ "$rc" -eq 0 ] '&&' has "$out" "열었습니다: plain (plain)"
+rm -rf "$REQ" "$WSF0"
+out=$(printf 'x' | OPEN_ENV="MARU_WS=ws-parent_1 MARU_OPEN_WAIT=0.3" open_run "$PA" "$T/w/plain" 2>&1); rc=$?
+checkall "R35 답 없음: rc 0, 열었다고 말하지 말라는 안내" [ "$rc" -eq 0 ] '&&' has "$out" "앱의 답이 아직 없습니다" '&&' has "$out" "maru ws list"
+rm -rf "$REQ" "$WSF0"
 
 echo "== maru open: 프로젝트·제목"
 out=$(printf 'x' | open_run "$PA" "$T/w/plain" --project t/alpha); F=$(ls "$REQ" | head -1)
