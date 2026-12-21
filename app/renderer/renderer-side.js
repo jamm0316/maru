@@ -154,6 +154,7 @@
         try { await window.maru.forgetChildDir(id); } catch (e) { /* 다음 갱신에서 반영 */ }
         await syncWs();
       })] : []),
+      mk('notice', T('ws.menu.notice', { v: T('ws.notice.m.' + ((ntWsPref(id) || {}).m || 'default')) }), () => wsNoticeOpts(menu, id)), // 이 세션의 알림(notices R16): 같은 메뉴 안에서 고를 것으로 바뀐다
       ...(w.kidOf === true ? [mk('done', T('ws.menu.done'), () => { closeWsMenu(false); doneMove(id); })] : []), // 하위 세션: 완료 묶음으로 옮긴다(일하는 중이면 main 이 거부한다)
       mk('remove', T('ws.menu.remove'), async () => {
         closeWsMenu(false);
@@ -163,7 +164,7 @@
       }),
     );
     menu.addEventListener('keydown', (e) => {
-      const items = [...menu.querySelectorAll('[role=menuitem]')]; const i = items.indexOf(document.activeElement);
+      const items = [...menu.querySelectorAll('[role=menuitem],[role=menuitemradio]')]; const i = items.indexOf(document.activeElement);
       if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
       else if (e.key === 'Home') { e.preventDefault(); items[0].focus(); }
@@ -176,6 +177,17 @@
     menu.style.top = Math.max(M, Math.min(y, window.innerHeight - r.height - M)) + 'px';
     wsMenu = { id, el: menu, prev };
     menu.querySelector('[role=menuitem]').focus();
+  }
+  // 작업 공간 메뉴의 「알림」: 메뉴 내용을 이 세션의 알림 고르기로 바꾼다(notices R16)
+  function wsNoticeOpts(menu, id) {
+    const cur = (ntWsPref(id) || {}).m || 'default';
+    menu.replaceChildren(el('div', 'mh', T('ws.notice.head')));
+    for (const m of ['default', 'need', 'all', 'list', 'mute']) {
+      const b = el('button', 'mi', T('ws.notice.m.' + m)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(m === cur)); b.dataset.k = 'n-' + m;
+      b.addEventListener('click', async (e) => { e.stopPropagation(); closeWsMenu(true); await ntWsPrefSet(id, m); });
+      menu.append(b);
+    }
+    (menu.querySelector('[aria-checked="true"]') || menu.querySelector('[role=menuitemradio]')).focus();
   }
   document.addEventListener('mousedown', (e) => { if (wsMenu && !wsMenu.el.contains(e.target)) closeWsMenu(false); }, true);
   document.addEventListener('scroll', (e) => { const t = e.target; if (wsMenu && (t === document || (t && t.contains && t.contains($('workspaces'))))) closeWsMenu(false); }, true); // 목록이 움직일 때만 닫는다(터미널 출력의 스크롤에는 반응하지 않는다)
@@ -194,7 +206,7 @@
   function openWsDev(mode) {
     if (mode === 'wsdrag') { const mark = () => { const rs = wsRows(); if (rs[1]) rs[1].classList.add('grip-on'); const t = rs[3] || rs[rs.length - 1]; if (t && t !== rs[1]) t.classList.add('drop-before'); }; mark(); new MutationObserver(mark).observe($('workspaces'), { childList: true }); return; } // 시험 전용: 둘째 행에 끌기 손잡이, 넷째 행 위에 놓을 자리 선(목록을 다시 그려도 유지)
     const row = wsRows()[1]; if (!row) return;
-    if (mode === 'wsmenu') { const b = row.getBoundingClientRect(); openWsMenu(row.dataset.id, b.left + 40, b.top + 30); } else startWsEdit(row.dataset.id);
+    if (mode === 'wsmenu' || mode === 'wsnotice') { const b = row.getBoundingClientRect(); openWsMenu(row.dataset.id, b.left + 40, b.top + 30); if (mode === 'wsnotice' && wsMenu) wsNoticeOpts(wsMenu.el, row.dataset.id); } else startWsEdit(row.dataset.id);
   }
   // ---- 작업 공간 순서 바꾸기: 끌어 놓기 + ⌥↑/⌥↓. 같은 형제 묶음(최상위끼리·한 부모의 자식끼리)만. 검증은 main(L.reorderWs). 프로젝트 끌기·파일 놓기와는 자체 타입·상태로 분리 ----
   const WS_DRAG_TYPE = 'application/x-maru-ws'; let wsDrag = null; let wsDragPend = false; // wsDrag: { id, group }. 끄는 동안은 renderWs 를 미룬다(DOM 을 바꾸면 dragend 가 오지 않을 수 있다)
@@ -290,7 +302,7 @@
   function renderWs() {
     if (wsDrag) { wsDragPend = true; return; } const wsList = spVisible(spAllWs()); // 끄는 동안은 다시 그리지 않는다(끝난 뒤 endWsDrag). 칸: 띠에는 지금 칸의 작업 공간만
     if (wsEdit && !wsList.some((w) => w.id === wsEdit.id)) wsEdit = null; // 편집하던 작업 공간이 사라졌다
-    const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate()]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
+    const key = JSON.stringify([wsList, activeId, lang, wsCollapsedIds, wsEdit ? wsEdit.id : null, new Date().getDate(), wsList.map((w) => ntWsPref(w.id))]); // 날짜가 바뀌면 시각 표지(어제·M/D)를 다시 그린다
     if (key === wsKey) return;
     if (wsTipFor && !(document.activeElement && document.activeElement === wsTipFor)) wsTipHide(); // 행을 실제로 새로 그릴 때만 마우스 말풍선은 거둔다(포커스 말풍선은 refocus 가 다시 띄운다)
     if (wsEdit && wsEdit.composing) return; // 한글 조합 중에는 입력칸을 바꿔 끼우지 않는다(조합이 끊긴다). wsKey 를 갱신하지 않았으니 다음 주기에 다시 그린다
@@ -328,6 +340,8 @@
       const l1 = el('span', 'l1'); const nm = el('span', 'nm');
       if (editing) { const inp = makeWsInput(w, edit); nm.append(inp); wsEdit.input = inp; } else nm.append(el('span', 'n', w.title));
       l1.append(nm); 
+      const np = ntWsPref(w.id); // 세션별 알림 설정이 있으면 이름 옆에 작은 표시(notices R16)
+      if (np && !editing) { const ni = el('span', 'ws-nmode', T('ws.notice.tag.' + np.m)); if (np.m === 'mute') ni.title = T('ws.notice.until', { t: new Date(np.until).toLocaleTimeString(lang === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) }); l1.append(ni); }
       const tl = Lib.wsTimeLabel(kid && Number.isFinite(w.reportAt) ? w.reportAt / 1000 : Number.isFinite(w.lastAt) ? w.lastAt / 1000 : NaN, Date.now()); // 1줄 오른쪽 시각: 하위 세션은 보고 시각, 그 밖은 마지막 기록의 시각
       if (tl) l1.append(el('span', 'wt', tl.kind === 'yesterday' ? T('ws.yesterday') : tl.text));
       const l2 = el('span', 'l2');

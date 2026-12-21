@@ -54,7 +54,32 @@ function noticeClass(e) {
   if (NOTICE_FAIL_CODES.includes(code)) return 'fail';
   return 'bg';
 }
-const noticeLevel = (e, prefs) => noticePrefs(prefs)[noticeClass(e)];
+// 세션별 알림 설정(R16)이 정한 단계가 알림에 찍혀 있으면(wsLv) 그것을 따른다
+const noticeLevel = (e, prefs) => (e && e.code === 'notice.turn' && (e.wsLv === 'on' || e.wsLv === 'list') ? e.wsLv : noticePrefs(prefs)[noticeClass(e)]);
+// 세션별 알림 설정(R16): need(답 기다림만 알림) | all(이 세션의 답은 모두 알림) | list(모두 목록만) | mute(정한 때까지 목록만). 없으면 기본 설정
+const NOTICE_WS_MODES = ['need', 'all', 'list', 'mute'];
+const NOTICE_MUTE_MS = 60 * 60 * 1000;
+const NOTICE_WS_PREFS_MAX = 200;
+function noticeWsPrefs(raw, nowMs = Date.now()) {
+  const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const out = {}; let n = 0;
+  for (const id of Object.keys(o)) {
+    if (n >= NOTICE_WS_PREFS_MAX) break;
+    const v = o[id];
+    if (!NOTICE_WS_RE.test(id) || !v || typeof v !== 'object' || !NOTICE_WS_MODES.includes(v.m)) continue;
+    if (v.m === 'mute') { if (!Number.isFinite(v.until) || v.until <= nowMs || v.until > nowMs + 2 * NOTICE_MUTE_MS) continue; out[id] = { m: 'mute', until: v.until }; } else out[id] = { m: v.m };
+    n++;
+  }
+  return out;
+}
+// 그 세션 설정이 이 답 알림의 단계를 바꾸면 'on'|'list', 아니면 null(기본 설정을 따른다)
+function noticeWsLevel(cls, o, nowMs = Date.now()) {
+  if (!o || !NOTICE_WS_MODES.includes(o.m) || !NOTICE_TURN_CLS.includes(cls)) return null;
+  if (o.m === 'mute') return Number.isFinite(o.until) && o.until > nowMs ? 'list' : null;
+  if (o.m === 'all') return 'on';
+  if (o.m === 'need') return cls === 'wait' ? 'on' : 'list';
+  return 'list';
+}
 
 const clip = (s, max) => cleanDisplay(typeof s === 'string' ? s : '', max);
 const okAt = (at) => typeof at === 'string' && NOTICE_AT_RE.test(at);
@@ -74,7 +99,7 @@ function validNotice(n) {
   if (!n || typeof n !== 'object' || !NOTICE_KINDS.includes(n.kind) || !okAt(n.at) || !NOTICE_ID_RE.test(String(n.id || ''))) return null;
   const target = noticeTarget(n.target); if (!target) return null;
   const out = { id: n.id, at: n.at, kind: n.kind, space: NOTICE_SPACE_RE.test(String(n.space || '')) ? n.space : 'me', name: clip(n.name, NOTICE_NAME_MAX), l1: clip(n.l1, NOTICE_LINE_MAX), l2: clip(n.l2, NOTICE_LINE_MAX), target };
-  if (n.kind === 'turn') { if (!NOTICE_WS_RE.test(String(n.ws || ''))) return null; out.ws = n.ws; out.wait = n.wait === true; if (NOTICE_TURN_CLS.includes(n.cls)) out.cls = n.cls; out.breed = typeof n.breed === 'string' && /^[a-z-]{1,24}$/.test(n.breed) ? n.breed : null; }
+  if (n.kind === 'turn') { if (!NOTICE_WS_RE.test(String(n.ws || ''))) return null; out.ws = n.ws; out.wait = n.wait === true; if (NOTICE_TURN_CLS.includes(n.cls)) out.cls = n.cls; if (n.wsLv === 'on' || n.wsLv === 'list') out.wsLv = n.wsLv; out.breed = typeof n.breed === 'string' && /^[a-z-]{1,24}$/.test(n.breed) ? n.breed : null; }
   if (n.kind === 'mem') out.n = Number.isInteger(n.n) && n.n > 0 && n.n < 1000 ? n.n : 1;
   if (n.kind === 'sched') out.ok = n.ok === true;
   return out;
@@ -90,12 +115,12 @@ function noticePrune(items, nowMs = Date.now()) {
 }
 function noticeState(raw, nowMs = Date.now()) {
   const o = raw && typeof raw === 'object' ? raw : {};
-  return { cleared: okAt(o.cleared) ? o.cleared : '', items: noticePrune(o.items, nowMs), prefs: noticePrefs(o.prefs) };
+  return { cleared: okAt(o.cleared) ? o.cleared : '', items: noticePrune(o.items, nowMs), prefs: noticePrefs(o.prefs), wsPrefs: noticeWsPrefs(o.wsPrefs, nowMs) };
 }
 function noticeAdd(st, n, nowMs = Date.now()) {
   const v = validNotice(n); const s = noticeState(st, nowMs);
   if (!v) return s;
-  return { cleared: s.cleared, items: noticePrune([v, ...s.items], nowMs), prefs: s.prefs };
+  return { ...s, items: noticePrune([v, ...s.items], nowMs) };
 }
 // <data>/notices.json: { version:1, cleared, items } — 망가졌으면 null
 function readNoticeFile(file, nowMs = Date.now()) {
@@ -108,7 +133,7 @@ function readNoticeFile(file, nowMs = Date.now()) {
 }
 function saveNoticeFile(file, st, nowMs = Date.now()) {
   const s = noticeState(st, nowMs);
-  return writeJsonAtomic(file, { version: 1, cleared: s.cleared, items: s.items, prefs: s.prefs }, 'notices');
+  return writeJsonAtomic(file, { version: 1, cleared: s.cleared, items: s.items, prefs: s.prefs, wsPrefs: s.wsPrefs }, 'notices');
 }
 // 모아 보기 목록에 합치는 모양: 로그 알림과 같은 { at, code } 에 알림의 값을 붙인다
 const noticeEvents = (st) => noticeState(st).items.map((n) => ({ ...n, code: 'notice.' + n.kind }));
@@ -167,6 +192,21 @@ function noticeTurnClass({ wait, child, opener, sentByUser, handed, kidsBusy }) 
   if (by && by !== 'user' && kidsBusy) return 'prog'; // 하위 세션 중간 보고를 전한 턴
   return 'mine';
 }
+// 모아 보기 거르기(R17): 칸·세션·종류. 빈 값은 모두. 칸이 없는 알림(로그·결정)은 개인 칸으로 본다
+function noticeFilter(list, f) {
+  const q = f && typeof f === 'object' ? f : {};
+  return (Array.isArray(list) ? list : []).filter((e) => e && (!q.space || (e.space || 'me') === q.space) && (!q.ws || e.ws === q.ws) && (!q.cls || noticeClass(e) === q.cls));
+}
+// 거르기 칩의 선택지: 목록에 있는 칸과 세션(최신 이름). 세션은 최근 것부터 최대 30개
+function noticeFilterOpts(list) {
+  const spaces = []; const ws = [];
+  for (const e of Array.isArray(list) ? list : []) {
+    if (!e) continue;
+    const sp = e.space || 'me'; if (!spaces.includes(sp)) spaces.push(sp);
+    if (e.ws && NOTICE_WS_RE.test(e.ws) && !ws.some((x) => x.id === e.ws) && ws.length < 30) ws.push({ id: e.ws, name: clip(e.name, NOTICE_NAME_MAX) || e.ws });
+  }
+  return { spaces, ws };
+}
 // 새로 생긴 승인 대기: 처음 부를 때(prev=null)는 알리지 않고 기준만 잡는다
 function noticeNewApprovals(prev, approvals) {
   const list = Array.isArray(approvals) ? approvals.filter((a) => a && typeof a.kind === 'string' && typeof a.slug === 'string') : [];
@@ -216,6 +256,7 @@ function noticeToastMerge(stack, t) {
 const api = {
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice,
   NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass,
+  NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts,
   noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute,
   noticeText, noticeDay, noticeToastMerge,
 };
