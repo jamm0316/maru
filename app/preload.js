@@ -116,6 +116,9 @@ contextBridge.exposeInMainWorld('maru', {
   mcpConnectOpen: (name) => ipcRenderer.invoke('mcp:connect-open', String(name).slice(0, 80)),
   mcpConnectCancel: (name) => ipcRenderer.invoke('mcp:connect-cancel', String(name).slice(0, 80)),
   inboxMarkSeen: () => ipcRenderer.invoke('inbox:mark-seen'),
+  noticeClear: () => ipcRenderer.invoke('notice:clear'), // 앱 안 알림 「모두 지우기」
+  onNoticeToast: (cb) => { ipcRenderer.on('notice:toast', (_e, n) => cb(n && typeof n === 'object' ? n : null)); }, // 앱이 앞에 있을 때 띄울 토스트 하나
+  onNoticeGo: (cb) => { ipcRenderer.on('notice:go', (_e, t) => cb(t && typeof t === 'object' ? t : null)); }, // 맥 알림을 눌렀다: 그 자리로 간다
   // 사용자 위젯(widgets): id 문자열·digest·불리언만 싣는다. 위젯 화면의 글은 싣지 않는다. 설치·거절·빼기는 main 이 네이티브 확인 창을 띄운다
   widgetsList: () => ipcRenderer.invoke('widgets:list'),
   widgetData: (id, force) => ipcRenderer.invoke('widgets:data', String(id).slice(0, 48), force === true),

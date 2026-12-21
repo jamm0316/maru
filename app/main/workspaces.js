@@ -445,6 +445,7 @@ function trackUnread() {
   let changed = false;
   for (const w of wsOrder()) {
     const ux = derivedState(w, ST.wsState(w)); const u = L.unreadNext({ prev: w.prevUx, next: ux, unread: !!w.unread, looking: looking(w) });
+    if (u && !w.unread) { try { require('./notices').turnEnded(w, ux); } catch { /* 알림이 실패해도 안 읽음 표시는 그대로 */ } }
     w.prevUx = ux; if (u !== !!w.unread) { w.unread = u; changed = true; }
   }
   if (changed) wsChanged(false); // 저장하지 않는다(메모리 상태)
