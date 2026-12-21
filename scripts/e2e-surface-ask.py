@@ -94,7 +94,7 @@ def main():
                                        "env": {"MARU_APP_SESSION": SID, "MARU_SURF_DIR": sd, "MARU_ASK_PUB": format(n, "x")}}}}
         env = dict(os.environ, AGENT_REFLECTING="1")
         cmd = [os.environ.get("MARU_CLAUDE_BIN", "claude"), "-p", "--model", os.environ.get("E2E_MODEL", "haiku"),
-               "--mcp-config", json.dumps(mcp), "--allowedTools", "mcp__maru__surface_ask", PARTS_PROMPT]
+               "--mcp-config", json.dumps(mcp), "--allowedTools", "mcp__maru__surface_ask", "--", PARTS_PROMPT]   # -- 없으면 프롬프트를 도구 목록 값으로 읽는다
         t0 = time.time()
         p = subprocess.run(cmd, cwd=tmp, env=env, capture_output=True, text=True, timeout=wait + 600)
         log["secs"] = round(time.time() - t0, 1)
