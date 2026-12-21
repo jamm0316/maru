@@ -732,6 +732,22 @@ function readUserPartsIn(raw, inner) {
   for (const p of pastes) delete p.wrap;
   return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), pastes };
 }
+// 길어서 잘린 사용자 글(cut): 닫는 줄이 잘려 나간 붙여넣은 글 표지를 글 끝에 닫아 준다. 그래야 readUserParts 가 카드로 가르고 표지 줄이 글자 그대로 보이지 않는다.
+// 여는 줄(앞에 [Image #N] 표시가 붙은 꼴 포함)마다 짝 닫는 줄을 쌓고, 닫는 줄을 만나면 거기까지 걷는다. 마지막 줄이 닫는 줄의 앞 조각(잘린 닫는 줄)이면 그 줄을 버린다
+function readPasteCloseCut(raw) {
+  if (typeof raw !== 'string' || raw.indexOf('<') < 0) return typeof raw === 'string' ? raw : '';
+  const lines = raw.replace(/\r\n?/g, '\n').split('\n'); const open = [];
+  for (const l of lines) {
+    const k = open.lastIndexOf(l);
+    if (k >= 0) { open.length = k; continue; }
+    const m = READ_PASTE_OPEN_RE.exec(l.replace(/^(?:\[Image #[1-9][0-9]{0,4}\][ \t]*)+/, ''));
+    if (m) open.push(m[1] ? '</' + m[1] + '>' : m[2] ? '</pasted_content id="' + m[2] + '">' : '</pasted_content>');
+  }
+  if (!open.length) return raw;
+  const last = lines[lines.length - 1];
+  if (last.startsWith('</') && open.some((c) => c.startsWith(last))) lines.pop();
+  return lines.join('\n') + '\n' + open.reverse().join('\n');
+}
 function readFillClean(raw, keepLines) {
   const base = keepLines === true ? raw : cleanQuestText(raw);
   const r = readCleanSend(base);
@@ -1655,7 +1671,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow, readSelPos,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, readPasteCloseCut, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow, readSelPos,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

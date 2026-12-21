@@ -24,7 +24,7 @@ const {
 } = isNode ? require('./cc-screen') : globalThis.MaruLibParts;
 const {
   readCleanSend, talkUserSys, readCanSend, readForceOk, readScreenOk, readCanSendFirst, readCanSendScreen,
-  readFirstBase, readCanSendForce, readForceBase, readScreenBase, readScreenCtx,
+  readFirstBase, readCanSendForce, readForceBase, readScreenBase, readScreenCtx, readPasteCloseCut,
 } = isNode ? require('./list-send') : globalThis.MaruLibParts;
 
 // ---- 마크다운 해석(읽기 화면용). 글 -> 블록 목록. 렌더러는 textContent 로만 그리므로 이스케이프하지 않는다 ----
@@ -709,10 +709,10 @@ function surfaceParse(text) {
 
 // ---- 대화 기록(읽기 화면용). data/state/app/<세션 값>.talk.jsonl 의 글 -> 최근 항목 목록 ----
 const TALK_MAX_DEFAULT = 80; // 돌려줄 항목 수 기본값(최근 것부터)
-const TALK_USER_MAX = 20000; // 질문 글 길이 상한(UTF-16 단위, 넘으면 자르고 cut)
+const TALK_USER_MAX = 200000; // 질문 글 길이 상한(UTF-16 단위, 넘으면 자르고 cut). 기록 훅의 글 상한(talk-log.sh MAXTEXT)과 같다: 기록한 글을 화면에서 다시 자르지 않는다
 const TALK_BLOCKS_MAX = 3000; // 결과 전체의 블록 수 상한(질문 하나는 블록 1개로 센다)
 const TALK_FILE_MAX = 16 * 1024 * 1024; // 이보다 큰 기록 파일은 읽지 않는다(훅이 8MB 근처에서 줄인다)
-const TALK_USER_TOTAL_MAX = 200000; // 결과 전체의 질문 글 길이 합계 상한(UTF-16 단위). 넘으면 오래된 항목부터 버린다
+const TALK_USER_TOTAL_MAX = 800000; // 결과 전체의 질문 글 길이 합계 상한(UTF-16 단위). 넘으면 오래된 항목부터 버린다
 // 읽기 결과의 key: <세션 값>:<mtimeMs>-<size>. 세션 값이 다르면 파일 시각·크기가 같아도 key 가 다르다
 function talkKey(sid, mtimeMs, size) { return String(sid) + ':' + mtimeMs + '-' + size; }
 // 호출자가 가진 key 가 지금 key 와 같은가(빈 key 는 같지 않다). 호출자마다 자기 key 로 판정한다
@@ -1054,6 +1054,7 @@ function talkParse(text, opts) {
       if (c.role === 'user') {
         let t = c.text; let cut = c.cut;
         if (t.length > TALK_USER_MAX) { t = mdCut(t, TALK_USER_MAX); cut = true; }
+        if (cut) t = readPasteCloseCut(t); // 잘린 글: 닫는 줄을 잃은 붙여넣은 글 표지를 닫아 카드 모양을 지킨다
         it = { role: 'user', at: c.at, text: talkCleanText(t) };
         const sys = talkUserSys(c.text);
         if (sys) it.sys = sys;
