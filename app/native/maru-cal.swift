@@ -6,11 +6,13 @@
 //   maru-cal status                authorized | denied | restricted | notDetermined (권한을 묻지 않는다)
 //   maru-cal reminders             끝내지 않은 미리 알림 중 마감이 오늘 0시 7일 전부터 60일 뒤까지인 것(미리 알림 권한, 따로 묻는다)
 //   maru-cal rstatus               미리 알림 권한 상태(status 와 같은 단어, 권한을 묻지 않는다)
+//   maru-cal lists calendar|reminders   맥에 있는 캘린더(또는 미리 알림 목록) 이름 전체(권한을 묻지 않는다, 허용 전이면 3)
 //   maru-cal selftest [today|month|day]   가상 일정으로 같은 서식 코드만 실행(EventKit 접근 없음)
 // 출력: 필드는 US(0x1F), 레코드는 RS(0x1E)로 끝낸다.
 //   today/month: 날짜 yyyy-MM-dd, 시각 HH:mm 또는 빈 값, 종일 1|0, 제목
 //   day: 시작 날짜, 시작 시각, 종일, 제목, 끝 날짜, 끝 시각, 캘린더 이름, 장소, 메모
 //   reminders: 마감 날짜, 마감 시각 HH:mm 또는 빈 값(날짜만), 제목, 목록 이름 (마감순, 최대 40개)
+//   lists: 목록 이름 하나(80자), 이름순·중복 없음, 최대 200개
 // 종료 코드: 0 정상, 1 기타 오류, 2 사용법, 3 권한 없음(거부·제한·쓰기 전용·요청 뒤에도 허용 안 됨), 4 권한 요청 시간 초과(60초 동안 답이 없음)만.
 // 크기 상한(앱 파서보다 같거나 크게; 앱은 제목 60자·종류별 일정 수는 오늘 8 / 하루 상세 30 / 달 하루 12·한 달 400, 장소 200·캘린더 이름 80·메모 600자를 남긴다):
 //   제목 80, 장소 200, 캘린더 이름 80, 메모 800자. 하루 보기 최대 60개, 오늘 최대 20개, 달 보기는 하루 12개·최대 31*12개(날짜별 종일 먼저·시각순으로 앞에서부터).
@@ -20,7 +22,7 @@ import EventKit
 setvbuf(stdout, nil, _IOFBF, 1 << 16)
 
 func usage() -> Never {
-    FileHandle.standardError.write("usage: maru-cal today | month <YYYY> <M> | day <YYYY> <M> <D> | status | reminders | rstatus | selftest [today|month|day|reminders]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: maru-cal today | month <YYYY> <M> | day <YYYY> <M> <D> | status | reminders | rstatus | lists calendar|reminders | selftest [today|month|day|reminders|lists]\n".data(using: .utf8)!)
     exit(2)
 }
 func die(_ code: Int32) -> Never { fflush(stdout); exit(code) }
@@ -208,7 +210,26 @@ if cmd == "status" || cmd == "rstatus" {
     print(statusWord(cmd == "rstatus" ? .reminder : .event)); die(0)
 }
 
+// 목록 이름: 자르고 정리한 뒤 빈 것·중복을 빼고 이름순으로 최대 200개
+func formatListNames(_ names: [String]) -> String {
+    var seen = Set<String>(), out: [String] = []
+    for n in names { let c = clean(n, max: 80).trimmingCharacters(in: .whitespacesAndNewlines); if !c.isEmpty && !seen.contains(c) { seen.insert(c); out.append(c) } }
+    return out.sorted().prefix(200).map { $0 + "\u{1E}" }.joined()
+}
+
+if cmd == "lists" { // 설정 「칸별 목록」의 선택지. 권한 창을 띄우지 않는다(일정 읽기가 먼저 묻는다)
+    guard args.count == 2, args[1] == "calendar" || args[1] == "reminders" else { usage() }
+    let kind: EKEntityType = args[1] == "reminders" ? .reminder : .event
+    if statusWord(kind) != "authorized" { die(3) }
+    print(formatListNames(EKEventStore().calendars(for: kind).map { $0.title }), terminator: "")
+    die(0)
+}
+
 if cmd == "selftest" {
+    if args.count == 2 && args[1] == "lists" { // 목록 서식만(가상 이름, EventKit 접근 없음)
+        print(formatListNames(["Work", "Home", "Work", "", "Li\u{1F}st\u{1E}x", String(repeating: "c", count: 200)]), terminator: "")
+        die(0)
+    }
     if args.count > 3 || (args.count == 3 && args[2] != "many") { usage() }
     if args.count >= 2 && args[1] == "reminders" { // 미리 알림 서식만(가상 자료, EventKit 접근 없음)
         let s0 = greg.startOfDay(for: Date())

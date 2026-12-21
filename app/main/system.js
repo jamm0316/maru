@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  childEnv, tokenNote, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick,
+  childEnv, tokenNote, exec, claudeOk, scanClaude, resolveClaude, settingsRows, openSettingsPane, previewInstall, runInstall, calMonthGet, calDayGet, readCalendar, readReminders, readRemindersTick, readListNames,
   readMcpList, mcpEnvFor, mcpKnownName, mcpKnownDomain, checkUpdates, finishPendingInstall, fromMain, escBackOf, openAnnotate, rcViewOf, trackRc
 });
 const ST = require('./state');
@@ -530,6 +530,19 @@ function readReminders() {
   else { p = calFirstGate.then(run, run); calFirstGate = p.catch(() => {}); } // 권한을 아직 모르면 캘린더 읽기와 한 줄로 세운다(시스템 권한 창이 겹치지 않게)
   const mine = remRun = p.finally(() => { if (remRun === mine) remRun = null; });
   return mine;
+}
+
+// ---- 칸별 목록의 선택지: 맥에 있는 캘린더·미리 알림 목록 이름 전체(일정이 없는 캘린더도). 권한이 확인된 뒤에만 부른다(권한 창을 띄우지 않는다) ----
+async function readListNames() {
+  const helper = calOn() && !FAKE_DAY ? calHelperChoice() : null;
+  if (!helper) return;
+  for (const [kind, ok] of [['calendar', calHelperOk], ['reminders', remHelperOk]]) {
+    if (!ok) continue;
+    try {
+      const r = await exec(helper, L.calHelperArgs('lists-' + kind), { timeout: L.CAL_HELPER_MS, maxBuffer: 1 << 20, cwd: os.homedir() });
+      if (L.calHelperExit(r.code) === 'ok') require('./spaces').noteLists(kind, L.parseListNames(r.stdout));
+    } catch { /* 못 읽으면 일정에서 본 이름만 */ }
+  }
 }
 
 // ---- 업그레이드(다른 모듈 updater.js 계약에 연결만) ----

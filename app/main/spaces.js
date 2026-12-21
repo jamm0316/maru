@@ -451,7 +451,7 @@ ipcMain.handle('spaces:my-account', async (e) => {
   return s.loggedIn ? { ok: true, loggedIn: true, email: s.acct && s.acct.email ? s.acct.email : '' } : { ok: true, loggedIn: false };
 });
 ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));
-ipcMain.handle('spaces:lists-get', (e) => (fromMain(e) ? listsView() : null));
+ipcMain.handle('spaces:lists-get', async (e) => { if (!fromMain(e)) return null; try { await require('./system').readListNames(); } catch { /* 선택지는 본 이름만 */ } return listsView(); });
 ipcMain.handle('spaces:lists-set', (e, raw) => (fromMain(e) && raw && typeof raw === 'object' && !Array.isArray(raw) ? saveSpaceLists(raw) : { ok: false }));
 ipcMain.handle('spaces:asked', (e) => (fromMain(e) ? markAsked() : { ok: false }));
 ipcMain.handle('spaces:login-start', (e, slug) => (fromMain(e) && typeof slug === 'string' && !TEST_UI ? startCompanyLogin(slug) : TEST_UI === 'spaceslogin' ? { ok: true } : { ok: false, reason: 'invalid' }));

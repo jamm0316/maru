@@ -347,7 +347,7 @@
     if (res && Array.isArray(res.sections)) setRows = res;
     const cur = setRows.cur || 'me';
     await loadChildDirs(['me', ...(setRows.sections || []).filter((s) => s.id !== 'mac' && s.id !== 'me').map((s) => s.id)].filter((s) => cur === 'me' || s === cur));
-    if (cur === 'me') await loadSpaceLists();
+    await loadSpaceLists(); // 칸별 목록은 어느 칸에서든 보인다
     renderSettings();
     if (setCurNow() !== cur) loadSettings(false); // 불러오는 사이 칸이 바뀌었다
   }
@@ -503,7 +503,12 @@
     const curCo = data.cur !== 'me';
     const cos = secs.filter((s) => s.id !== 'mac' && s.id !== 'me');
     for (const s of secs) {
-      if (s.id === 'mac') box.append(secEl(s, [...s.rows.map(rowEl), el('div', 'sd', T('set.sec.mac.note'))], false));
+      if (s.id === 'mac') { // 칸별 목록은 맥 캘린더·미리 알림 설정이라 「이 맥 전체」 캘린더 줄 밑에 둔다(회사 칸에서도 고를 수 있게. 원본은 개인 spaces.json)
+        const kids = [];
+        for (const r of s.rows) { kids.push(rowEl(r)); if (r.id === 'cal') kids.push(spaceListsBlock()); }
+        if (!kids.some((k) => k.id === 'set-splists')) kids.push(spaceListsBlock());
+        box.append(secEl(s, [...kids, el('div', 'sd', T('set.sec.mac.note'))], false));
+      }
       else if (s.id === 'me') {
         if (s.locked || curCo) { // 회사 칸: 개인 값은 오지 않는다. 안내와 개인 칸으로 가는 단추만
           const row = el('div', 'srow'); row.setAttribute('role', 'listitem');
@@ -515,7 +520,6 @@
         } else {
           const kids = [];
           for (const r of s.rows) { kids.push(rowEl(r)); if (r.id === 'hooks') kids.push(childDirsBlock('me')); }
-          kids.push(spaceListsBlock());
           box.append(secEl(s, kids, false));
         }
       }
