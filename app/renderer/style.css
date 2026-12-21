@@ -255,6 +255,7 @@ button.todo:hover,button.todo:focus-visible{background:var(--box2);outline:none}
 .apv-acts{display:flex;gap:6px;flex-wrap:wrap}
 .apv-acts .btn{padding:3px 10px;font-size:12px}
 .inbox-toggle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;font:inherit;color:inherit;background:transparent;border:0;border-top:1px solid var(--line);padding:8px 0 0;cursor:pointer;text-align:left}
+.inbox-toggle[hidden]{display:none}
 .inbox-toggle:hover .eyebrow,.inbox-toggle:focus-visible .eyebrow{color:var(--ink)}
 .inbox-toggle:focus-visible{outline:none;box-shadow:0 -2px 0 0 color-mix(in srgb,var(--accent2) 40%,transparent)}
 .inbox-toggle .eyebrow::before{content:'\25BE';display:inline-block;width:12px;font-size:10px;transition:transform .15s}
@@ -2425,7 +2426,7 @@ div.nt-main{cursor:default}
 .nt-x:hover,.nt-x:focus-visible{color:var(--ink);outline:none}
 .nt-act{align-self:flex-start;margin:8px 0 0 46px;font-size:12px;padding:4px 10px}
 .nt-act.appr{background:var(--or);border-color:var(--or);color:var(--bg)}
-.nt-more{align-self:flex-end;border:0;background:transparent;color:var(--mute);font:inherit;font-size:12px;padding:2px 4px;cursor:pointer}
+.nt-more{align-self:flex-end;border:1px solid var(--line2);background:var(--box2);box-shadow:var(--shadow-1);border-radius:999px;color:var(--soft);font:inherit;font-size:12px;padding:3px 10px;cursor:pointer}
 .nt-more:hover,.nt-more:focus-visible{color:var(--ink);outline:none}
 .nt-panel{position:fixed;top:64px;right:16px;z-index:46;width:360px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);display:flex;flex-direction:column;background:var(--box);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow-1);color:var(--ink)}
 .nt-panel[hidden]{display:none}
