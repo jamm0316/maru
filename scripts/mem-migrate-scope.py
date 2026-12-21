@@ -187,7 +187,7 @@ def haiku_refine(plans, raws, timeout=120, batch=8):
         env = dict(os.environ); env["AGENT_REFLECTING"] = "1"
         try:
             r = subprocess.run(["claude", "-p", HAIKU_PROMPT + "\n" + "\n\n".join(parts), "--model", "haiku", "--no-session-persistence",
-                                "--tools", "", "--permission-mode", "dontAsk",
+                                "--tools", "", "--permission-mode", "dontAsk", "--strict-mcp-config", "--setting-sources", "",
                                 "--settings", '{"disableAllHooks":true}'], capture_output=True, text=True, timeout=timeout, env=env, stdin=subprocess.DEVNULL)
             m = re.search(r"\{.*\}", r.stdout, re.S)
             return chunk, (json.loads(m.group(0)) if m else {})
