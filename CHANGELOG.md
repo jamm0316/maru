@@ -22,6 +22,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - A follow-up instruction (`maru tell`) to a sub-session waited 30 minutes and was dropped when the session had compacted its conversation. Maru now puts the instruction in, keeps the result in the workspace list, and explains in plain words when an instruction does not go through.
 - In the personal space, the morning brief linked events only to personal goals. It now also uses company goals, marked with the company name.
 - Moving company work to the company space stopped with "not an active company" when it ran outside the app, and its output had unrelated macOS help text in it.
+- After the app was replaced or restarted, a session in the company space opened as an empty new conversation. It now reopens its earlier conversation, like personal sessions do.
 
 ## [1.10.0] - 2026-12-21
 
