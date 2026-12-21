@@ -11,6 +11,7 @@ require('./tests/spaces');
 require('./tests/space-ask');
 require('./tests/read-surface');
 require('./tests/read-surface-bg');
+require('./tests/read-sask');
 require('./tests/read-context');
 require('./tests/read-activity');
 require('./tests/read-extras');
