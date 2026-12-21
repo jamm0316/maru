@@ -2464,6 +2464,45 @@ div.nt-main{cursor:default}
 .nt-row.fresh .nt-at{padding-right:12px}
 .nt-row .brief-dec{display:flex;flex-direction:column;gap:2px;font-size:12px}
 .nt-row .brief-dec .btn{align-self:flex-start;margin-top:4px}
+/* 모아 보기 탭·종류 꼬리표·설정(notices R13). 주황은 종 단추 점·안 읽음 점·답 기다림/승인 꼬리표 글자에만 */
+.nt-tabs{display:flex;align-items:center;gap:6px;padding:2px 14px 8px 14px}
+.nt-tab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border:1px solid var(--line2);border-radius:14px;background:transparent;color:var(--soft);font:inherit;font-size:13px;cursor:pointer}
+.nt-tab:hover{background:var(--box2)}
+.nt-tab[aria-selected="true"]{background:var(--sel);border-color:var(--sel);color:var(--ink);font-weight:600}
+.nt-tab:focus-visible,.nt-gear:focus-visible,.nt-seg-o:focus-visible,.nt-back:focus-visible,.nt-hidden-go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.nt-n{font-size:12px;font-weight:400;color:var(--mute)}
+.nt-n:empty{display:none}
+.nt-gear{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--soft);cursor:pointer}
+.nt-gear:hover,.nt-gear[aria-expanded="true"]{background:var(--sel);color:var(--ink)}
+.nt-list[hidden],.nt-prefs[hidden]{display:none}
+.nt-tag{display:inline-block;margin-right:6px;padding:0 6px;height:18px;line-height:18px;border-radius:4px;background:var(--box);font-size:11px;font-weight:600;vertical-align:1px;color:var(--mute)}
+.nt-card .nt-tag{background:var(--box)}
+.nt-tag.t-wait,.nt-tag.t-appr{color:var(--or2)}
+.nt-tag.t-fail{color:var(--neg)}
+.nt-tag.t-mine{color:var(--pos)}
+.nt-row.quiet{background:transparent;border-color:transparent;padding:6px 10px}
+.nt-row.quiet:hover{background:var(--box2)}
+.nt-row.quiet .nt-face{width:24px;height:24px;border-radius:7px}
+.nt-row.quiet .nt-face svg{border-radius:7px}
+.nt-row.quiet .nt-head{font-weight:400;color:var(--soft)}
+.nt-row.quiet .nt-l1{-webkit-line-clamp:1;font-size:12px;color:var(--mute)}
+.nt-row.quiet .nt-tag{height:16px;line-height:16px;font-size:10px}
+.nt-hidden{display:flex;align-items:center;gap:8px;margin-top:4px;padding:8px 10px;border-radius:10px;background:var(--box2);color:var(--mute);font-size:12px}
+.nt-hidden>span{flex:1;min-width:0}
+.nt-hidden-go,.nt-back{border:0;background:transparent;color:var(--soft);font:inherit;font-size:12px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.nt-hidden-go:hover,.nt-back:hover{color:var(--ink);background:var(--sel)}
+.nt-prefs{overflow-y:auto;padding:0 14px 14px 14px;display:flex;flex-direction:column}
+.nt-prefs>.nt-back{align-self:flex-start;margin:0 0 2px -6px}
+.nt-pref{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.nt-pref-lb{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nt-pref-name{font-size:13px;color:var(--ink)}
+.nt-pref-d{font-size:11px;color:var(--mute)}
+.nt-seg{flex:none;display:flex;gap:2px;padding:2px;border-radius:8px;background:var(--box2)}
+.nt-seg-o{width:52px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--mute);font:inherit;font-size:11px;cursor:pointer}
+.nt-seg-o:hover:not(:disabled){color:var(--ink)}
+.nt-seg-o[aria-checked="true"]{background:var(--sel);color:var(--ink);font-weight:600}
+.nt-seg-o:disabled{opacity:.35;cursor:not-allowed}
+.nt-pref-note{margin:10px 0 4px;font-size:12px;line-height:1.5;color:var(--mute)}
 /* ⌘F 화면 글 찾기(docs/specs/find.md): 읽기 화면 머리줄 아래 오른쪽에 뜨는 막대. 맞은 곳은 글을 고치지 않고 ::highlight 로 칠한다 */
 .find-bar{position:absolute;top:52px;right:14px;z-index:30;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 10px;background:var(--box);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow-1);font-size:13px}
 .find-bar[hidden]{display:none}

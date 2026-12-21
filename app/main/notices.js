@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { events, cleared, turnEnded, memAdded, startNotices });
+Object.assign(module.exports, { events, cleared, prefs, turnEnded, memAdded, startNotices });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 const WS = require('./workspaces');
@@ -30,6 +30,8 @@ function save() { if (ROOT && PERSIST) L.saveNoticeFile(file(), st); }
 // 모아 보기 목록에 합칠 앱 알림(로그 알림과 같은 { at, code } 모양)
 function events() { return L.noticeEvents(st); }
 function cleared() { return st.cleared; }
+// 종류마다 알리는 정도(R13). 모아 보기·승인함 목록과 렌더러가 같은 값을 본다
+function prefs() { return st.prefs; }
 const nowAt = () => L.fmtLogAt(new Date());
 const newId = () => crypto.randomBytes(8).toString('hex');
 const tr = (k, p) => WS.tr(k, p);
@@ -57,12 +59,14 @@ function push(n, toast) {
   if (!v) return;
   let again = false;
   if (v.kind === 'turn') {
-    const prev = st.items.find((x) => x.kind === 'turn' && x.ws === v.ws);
+    const prev = st.items.find((x) => x.kind === 'turn' && x.ws === v.ws && (x.cls || 'prog') === (v.cls || 'prog'));
     again = !!prev && Date.now() - L.logAtMs(prev.at) < TURN_AGAIN_MS;
-    if (again) st = { cleared: st.cleared, items: st.items.filter((x) => x !== prev) };
+    if (again) st = { ...st, items: st.items.filter((x) => x !== prev) };
   }
+  const lv = L.noticeLevel({ ...v, code: 'notice.' + v.kind }, st.prefs);
+  if (lv === 'off') { if (again) save(); return; } // 끈 종류는 남기지 않는다
   st = L.noticeAdd(st, v); save();
-  if (!toast) return;
+  if (!toast || lv !== 'on') return; // 「목록만」은 「전체」에만 조용히
   const e = { ...v, code: 'notice.' + v.kind };
   if (toast === 'os' || again) { if (!foreground()) { if (!again) deliver(e); } else if (again) WS.sendToRenderer('notice:toast', e); return; }
   deliver(e);
@@ -71,8 +75,21 @@ function push(n, toast) {
 // @MX:SPEC docs/specs/notices.md
 function turnEnded(w, ux) {
   if (!live() || !w) return;
-  let lines = null; try { lines = require('./read-send').noticeLinesOf(w); } catch { lines = null; }
-  push({ kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', wait: ux === 'waiting', target: { t: 'ws', id: w.id } }, true);
+  const RS = require('./read-send');
+  let lines = null; try { lines = RS.noticeLinesOf(w); } catch { lines = null; }
+  let opener = null; try { opener = RS.noticeOpenerOf(w); } catch { opener = null; }
+  const cls = L.noticeTurnClass(turnFacts(w, ux, opener));
+  push({ kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', wait: ux === 'waiting', cls, target: { t: 'ws', id: w.id } }, true);
+}
+// 답 알림의 종류를 정할 사실(R13): 하위 세션인지, 사람이 앱에서 보낸 글로 시작했는지, 이 턴에서 하위 세션에 넘겼는지, 아직 일하는 하위 세션이 있는지
+const SENT_BEFORE_MS = 30 * 60 * 1000; const SENT_AFTER_MS = 60 * 1000; // 보낸 글이 대기열에서 기다렸다 들어간 때까지 본다
+function turnFacts(w, ux, opener) {
+  const at = opener && Number.isFinite(opener.at) ? opener.at : null;
+  const sent = Number.isFinite(w.userSentAt) && at !== null && w.userSentAt >= at - SENT_BEFORE_MS && w.userSentAt <= at + SENT_AFTER_MS;
+  const kids = ST.wsOrder().filter((c) => c.parentId === w.id && c.done !== true);
+  const since = (log, ok) => at !== null && (Array.isArray(log) ? log : []).some((x) => x && Number.isFinite(x.at) && x.at >= at && ok.includes(x.r));
+  const handed = since(w.openLog, ['opened', 'asking']) || kids.some((c) => since(c.tellLog, ['sent', 'spawned', 'queued']));
+  return { wait: ux === 'waiting', child: w.origin === 'child' || !!w.parentId, opener, sentByUser: sent, handed, kidsBusy: kids.some((c) => c.prevUx === 'busy') };
 }
 // 새 기억(inbox-setup.js memWatch). 앱이 앞이면 기억 토스트(renderer.js)가 이미 띄우므로 뒤에 있을 때만 맥 알림
 function memAdded(items) {
@@ -88,8 +105,9 @@ function tick() {
     const ib = require('./inbox-setup').inboxView();
     const a = L.noticeNewApprovals(apprKeys, ib.approvals); apprKeys = a.keys;
     if (logAt === null) logAt = L.fmtLogAt(new Date(startedAt)); // 앱을 켜기 전에 생긴 로그는 알리지 않는다(첫 읽기가 끝나기 전이라도)
-    for (const x of Date.now() - startedAt < START_QUIET_MS ? [] : a.fresh.slice(0, 3)) deliver({ code: 'appr', kind: x.kind, slug: x.slug, name: x.name, key: 'appr:' + x.kind + ':' + x.slug });
-    const ev = L.noticeNewEvents(logAt, ib.notifications.filter((e) => !String(e.code).startsWith('notice.'))); logAt = ev.at;
+    const apOn = L.noticeLevel({ code: 'appr' }, st.prefs) === 'on';
+    for (const x of Date.now() - startedAt < START_QUIET_MS || !apOn ? [] : a.fresh.slice(0, 3)) deliver({ code: 'appr', kind: x.kind, slug: x.slug, name: x.name, key: 'appr:' + x.kind + ':' + x.slug });
+    const ev = L.noticeNewEvents(logAt, ib.notifications.filter((e) => !String(e.code).startsWith('notice.')), Date.now(), st.prefs); logAt = ev.at;
     for (const e of ev.fresh.slice(0, 3)) deliver({ ...e, key: 'log:' + e.code + ':' + e.at });
   } catch { /* 다음 점검에서 다시 */ }
 }
@@ -119,6 +137,15 @@ require('electron').app.on('will-quit', () => { try { if (ROOT && PERSIST && fs.
 // 「모두 지우기」: 지금까지의 알림을 목록에서 뺀다(승인 대기는 승인함에 그대로 남는다)
 ipcMain.handle('notice:clear', (e) => {
   if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
-  st = { cleared: nowAt(), items: st.items }; save();
+  st = { cleared: nowAt(), items: st.items, prefs: st.prefs }; save();
   return { ok: true };
+});
+// 종류마다 알리는 정도 바꾸기(설정 화면). 끌 수 없는 종류의 off 는 noticePrefs 가 list 로 낮춘다. 끈 종류의 남은 알림은 목록에서 바로 뺀다
+ipcMain.handle('notice:prefs', (e, cls, level) => {
+  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+  if (cls === 'reset') st = { ...st, prefs: L.noticePrefs(null) };
+  else if (L.NOTICE_CLASSES.includes(cls) && L.NOTICE_LEVELS.includes(level)) st = { ...st, prefs: L.noticePrefs({ ...st.prefs, [cls]: level }) };
+  else return { ok: false, reason: 'invalid' };
+  save();
+  return { ok: true, prefs: st.prefs };
 });

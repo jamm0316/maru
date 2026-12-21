@@ -1559,6 +1559,14 @@ t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2 +
   assert.strictEqual(S.frameOf('golden', 'sleep0'), S.FRAMES.golden.sleep[0]);
   assert.strictEqual(S.frameOf('golden', 'dance9'), S.FRAMES.golden.stand[0]);
 });
+t('dogsprites.js: 달리기는 시소다(앞발 디딤 1·2장보다 뒷발 디딤 5·6장에서 엉덩이가 가슴보다 더 내려간다)', () => {
+  const S = require('../renderer/dogsprites.js');
+  const cy = (r, a, b) => { let s = 0, n = 0; for (let y = 0; y < 27; y++) for (let x = a; x < b; x++) if (r[y][x] !== '.') { s += y; n++; } return s / n; }; // 몸통 윗부분 채운 칸의 평균 y
+  for (const b of Object.keys(S.FRAMES)) {
+    const pitch = S.FRAMES[b].run.map((r) => cy(r, 12, 22) - cy(r, 28, 38)); // 엉덩이 - 가슴(클수록 엉덩이가 낮다)
+    assert.ok(pitch[5] + pitch[6] - pitch[1] - pitch[2] >= 3, b + ' 시소 ' + pitch.map((v) => v.toFixed(1)).join(','));
+  }
+});
 t('dogsprites.js: 한 색 평면이다(색표는 x 하나로 --dog-run, 프레임에는 x 와 . 외 글자가 없다, style.css 에 --dog-run 한 변수뿐)', () => {
   const S = require('../renderer/dogsprites.js');
   const css = paletteRead('style.css');
@@ -1743,7 +1751,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
     '.read-sask', '.read-sask-dot', // 입력 부품 카드: 세션이 답을 기다린다(live-surface R34)
     '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go', // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
-    '.nt-dot', '.nt-badge', '.nt-act.appr', '.nt-new' // 앱 안 알림: 종 단추 안 읽음 점, 승인·답 기다림 얼굴 표지, 「승인함 열기」, 모아 보기 새 줄 점(notices R9)
+    '.nt-dot', '.nt-badge', '.nt-act.appr', '.nt-new', '.nt-tag.t-wait', '.nt-tag.t-appr' // 앱 안 알림: 종 단추 안 읽음 점, 승인·답 기다림 얼굴 표지, 「승인함 열기」, 모아 보기 새 줄 점(notices R9), 답 기다림·승인 꼬리표 글자(R13)
   ]);
   const allowAccent = new Set([
     '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
