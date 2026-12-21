@@ -286,6 +286,14 @@ t('main 연결: 예약이 칸 env 로 돌고 목록 거르기가 위젯 길에 �
   assert.ok(/filterEvents/.test(srcText('main/state.js')) && /filterReminders/.test(srcText('main/inbox-setup.js')) && /filterMonth/.test(srcText('main/inbox-setup.js')) && /filterDay/.test(srcText('main/inbox-setup.js')));
   assert.ok(/openSpaceListsSettings/.test(srcText('renderer/renderer.js')));
 });
+t('설정: 칸별 목록은 「이 맥 전체」에 있어 회사 칸에서도 보인다(개인 구획은 회사 칸에서 잠긴다)', () => {
+  const src = srcText('renderer/renderer.js');
+  const mac = src.slice(src.indexOf("if (s.id === 'mac')"), src.indexOf("else if (s.id === 'me')"));
+  assert.ok(/spaceListsBlock\(\)/.test(mac), '칸별 목록이 맥 구획에 없다');
+  const me = src.slice(src.indexOf("else if (s.id === 'me')"), src.indexOf('for (const s of cos)'));
+  assert.ok(!/spaceListsBlock\(\)/.test(me), '개인 구획에만 두면 회사 칸에서 안 보인다');
+  assert.ok(!/if \(cur === 'me'\) await loadSpaceLists\(\)/.test(src), '회사 칸에서도 목록을 읽어야 한다');
+});
 t('claude 실행 줄: 칸 변수를 명령 바로 앞에 붙인다(셸 프로필이 덮지 못하게), 없으면 예전 그대로', () => {
   const sid = 'abcd1234-aaaa';
   assert.strictEqual(L.claudeLaunchCommand(sid, null, null, null, null, false, undefined), L.claudeLaunchCommand(sid, null));
