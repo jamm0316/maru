@@ -64,7 +64,8 @@ const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 's
 // 알림 = 새벽 정리·회고 로그 + 마루가 적은 결정(되돌리기 단추, memory-loop R24). 결정 알림은 로그 알림의 개수 상한에 밀리지 않는다
 function allNotifs() {
   let dn = []; try { dn = require('./candidates').notifs(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
-  return L.mergeBriefing([S.cache.notifs || [], dn], L.INBOX_NOTIF_MAX + dn.length);
+  let nv = []; let cl = ''; try { const N = require('./notices'); nv = N.events(); cl = N.cleared(); } catch { /* 알림 모듈이 없으면 빈 목록 */ }
+  return L.noticeAfter(L.mergeBriefing([S.cache.notifs || [], dn, nv], L.INBOX_NOTIF_MAX + dn.length + nv.length), cl); // 앱 알림(notices)은 상한에 밀리지 않는다. 「모두 지우기」 뒤의 것만
 }
 function inboxView() {
   const f = INBOX_FAKE ? fakeInbox() : null;
@@ -72,10 +73,11 @@ function inboxView() {
   const m = L.markUnseen(f ? f.notifs : allNotifs(), f ? f.seen : inboxSeen);
   let uw = []; try { uw = require('./widgets').approvals(); } catch { /* 위젯 모듈이 없으면 빈 목록 */ }
   let dc = []; try { dc = require('./candidates').approvals(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
+  let sa = []; try { sa = require('./space-ask').approvals(); } catch { /* 소속 질문 모듈이 없으면 빈 목록 */ }
   const rem0 = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
   const fr = f ? { items: rem0.items, needLists: false } : require('./spaces').filterReminders(rem0.items); // 칸별 목록
   const rem = { ...rem0, items: fr.items, needLists: fr.needLists };
-  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc], notifications: m.list, unseen: m.unseen, reminders: rem };
+  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc, ...(f ? [] : sa)], notifications: m.list, unseen: m.unseen, reminders: rem };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
 ipcMain.handle('inbox:mark-seen', (e) => {
@@ -416,15 +418,22 @@ async function sortInBackground(first) {
     if (!b || !b.ok) { err = 'save'; sortLog(`round=${round} apply failed`); break; }
     sortLog(`round=${round} moved=${b.moved} hidden=${b.hidden} left=${b.left} adds=${o.adds.length}`);
     tot.moved += b.moved; tot.hidden += b.hidden; tot.left += Math.max(0, snap.items.length - b.moved - b.hidden);
-    snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list, skip: tried });
+    snap = L.unsortedSnapshot({ ...personalSortInput(), state: S.projState, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list, skip: tried });
   }
   if (snap && snap.items.length) tot.left += snap.items.length + (snap.left | 0); // 묶음 상한·오류로 이번에 반영하지 못한 것(오류 난 묶음 포함)
   if (err && round === 1 && !tot.moved && !tot.hidden) { fail(err); return; }
   WS.sendToRenderer('proj:sorted', { ok: true, moved: tot.moved, hidden: tot.hidden, added: tot.added, left: tot.left, ...(err ? { partial: err } : {}) });
 }
+// 분류 맡기기는 개인 칸에서만, 개인 기록만 개인 계정 모델에 보낸다(회사 기록은 회사 칸 밖으로 나가지 않는다)
+function personalSortInput() {
+  if (!Array.isArray(proj.raw.parts)) return { registry: proj.raw.registry, entries: proj.raw.entries, todos: S.cache.todos }; // 시험용 가짜 데이터
+  const me = proj.raw.parts.find((p) => p.space === 'me');
+  return { registry: me ? me.registry : [], entries: me ? me.entries : [], todos: S.cache.todos.filter((t) => (t.space || 'me') === 'me') };
+}
 function startSort() {
   if (sortRunning) return { ok: false, reason: 'running' };
-  const snap = L.unsortedSnapshot({ registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list });
+  if (curSp() !== 'me') return { ok: false, reason: 'space' };
+  const snap = L.unsortedSnapshot({ ...personalSortInput(), state: S.projState, sorted: S.projUi.unsorted, picks: S.projUi.entrySort, list: proj.list });
   if (!snap.items.length) return { ok: false, reason: 'empty' };
   if (!PERSIST || !ROOT) return { ok: false, reason: 'save' }; // 시험·스모크는 실제 data 에 쓰지 않고 claude 도 띄우지 않는다
   try { fs.mkdirSync(sortDir(), { recursive: true, mode: 0o700 }); } catch { return { ok: false, reason: 'save' }; }
@@ -599,7 +608,7 @@ function memWatch() {
   for (const s of memScopesNow()) memWatchScope(s.space, out, upd);
   if (!out.length && !upd.length) return;
   memListCache.reset(); memMetasCache.reset(); // 「기억 보러가기」가 새 기억·고친 기억을 바로 찾게 한다
-  if (out.length) WS.sendToRenderer('mem:new', out);
+  if (out.length) { WS.sendToRenderer('mem:new', out); try { require('./notices').memAdded(out); } catch { /* 무시 */ } }
   if (upd.length) WS.sendToRenderer('mem:upd', upd); // 본문은 보내지 않는다(렌더러가 MEM_TOAST_MAX 로 자른다)
 }
 // 화면은 이 목록만 받는다(경로·파일 이름은 보내지 않는다). 기억 내용은 로그에 남기지 않는다.
@@ -680,9 +689,10 @@ ipcMain.handle('projects:detail', (e, key) => {
   const s = findProject(key);
   if (!s) return null;
   const d = L.buildProjectDetail({ summary: s, registry: proj.raw.registry, entries: proj.raw.entries, state: S.projState, todos: S.cache.todos, memories: projectMetas(), list: proj.list, today: todayStr(), sorted: S.projUi.unsorted, picks: S.projUi.entrySort });
+  if (d) { d.space = s.space || 'me'; if (s.spaceName) d.spaceName = s.spaceName; } // 주인 칸(렌더러가 꼬리표·분류 맡기기 단추에 쓴다)
   if (d && Array.isArray(d.todos)) { // 눌러서 원래 세션으로 갈 수 있는 항목 표시(프롬프트가 있을 때)와 출처 힌트
     const src = OPEN.srcCache.get();
-    d.todos = d.todos.map((t) => { const it = S.cache.todos[t.idx]; const h = it ? L.todoSrcHint(L.findTodoSrc(src, it)) : null; return { ...t, canOpen: !!(it && it.prompt), ...(h ? { src: h } : {}) }; });
+    d.todos = d.todos.map((t) => { const it = S.cache.todos[t.idx]; const h = it && (!it.space || it.space === 'me') ? L.todoSrcHint(L.findTodoSrc(src, it)) : null; return { ...t, canOpen: !!(it && it.prompt), ...(h ? { src: h } : {}) }; });
   }
   return d;
 });
@@ -706,10 +716,14 @@ ipcMain.handle('days:detail', (e, day) => {
   const d = proj.diaries.get(day) || null;
   return { day, isToday: day === todayStr(), diary: d ? { title: d.title, body: d.body } : null, groups: L.buildDayGroups({ entries: proj.raw.entries, day, registry: proj.raw.registry, state: S.projState, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }), calendarOn: on, events };
 });
-function commitProjState(next) {
-  if (!next || !L.projectStateFits(next)) return { ok: false, reason: 'size' }; // 읽기 상한을 넘는 상태는 쓰지 않는다(다음 읽기에서 손상으로 치워지므로)
-  if (FAKE_PROJ || !ROOT || !L.saveProjectState(projStateFile(), next)) return { ok: false, reason: 'save' }; // 시험용 가짜 데이터는 저장하지 않는다
-  S.projState = next; ST.recomputeProjects();
+// 상태 쓰기는 프로젝트(key)의 주인 칸 project-state.json 한 곳에만 한다(합친 상태에서 주인이 그 칸인 키만 잘라 쓴다)
+function commitProjState(next, key) {
+  const owner = ST.projSpaceOf(key);
+  const slice = L.projectStateSlice(next, proj.owners, owner, 'me');
+  if (!next || !L.projectStateFits(slice)) return { ok: false, reason: 'size' }; // 읽기 상한을 넘는 상태는 쓰지 않는다(다음 읽기에서 손상으로 치워지므로)
+  const f = ST.projStateFile(owner);
+  if (FAKE_PROJ || !ROOT || !f || !L.saveProjectState(f, slice)) return { ok: false, reason: 'save' }; // 시험용 가짜 데이터는 저장하지 않는다
+  S.projStateBy = { ...S.projStateBy, [owner]: slice }; ST.recomputeProjects();
   return { ok: true };
 }
 // "완료로 옮기기": 남은 일이 있으면 네이티브 창으로 먼저 알리고, 승인하면 그 항목들을 '안 함'으로 기록한 뒤 완료 처리한다.
@@ -721,7 +735,7 @@ ipcMain.handle('projects:set-status', async (e, key, status) => {
   if (!s || s.kind !== 'project' || (status !== 'open' && status !== 'done')) return { ok: false, reason: 'invalid' };
   ST.loadProjState(); // 파일을 직접 고친 경우를 반영
   const pend = status === 'done' ? L.projectOpenTodos({ summary: s, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }) : [];
-  if (!pend.length) return commitProjState(L.stateWithStatus(S.projState, s.key, status, todayStr()));
+  if (!pend.length) return commitProjState(L.stateWithStatus(S.projState, s.key, status, todayStr()), s.key);
   if (projDoneAsking) return { ok: false, reason: 'busy' };
   projDoneAsking = true;
   try {
@@ -734,13 +748,21 @@ ipcMain.handle('projects:set-status', async (e, key, status) => {
     const t = nowSec();
     const nextState = L.stateWithStatus(S.projState, s2.key, 'done', todayStr());
     if (!nextState || !L.projectStateFits(nextState)) return { ok: false, reason: 'size' }; // 저장할 수 없는 상태면 표시를 쓰기 전에 거부한다
-    const entries = L.projectOpenTodos({ summary: s2, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }).filter((p) => shownKeys.has(todoMarkId(p.item))).map((p) => L.makeTodoDone(p.item, 'skip', t)).filter(Boolean);
+    const bySpace = new Map(); // 표시는 할 일의 주인 칸 todo-done.txt 에 쓴다
+    L.projectOpenTodos({ summary: s2, registry: proj.raw.registry, state: S.projState, todos: S.cache.todos, sorted: S.projUi.unsorted, picks: S.projUi.entrySort }).filter((p) => shownKeys.has(todoMarkId(p.item))).forEach((p) => {
+      const en = L.makeTodoDone(p.item, 'skip', t); if (!en) return;
+      const sp = p.item.space || 'me'; bySpace.set(sp, [...(bySpace.get(sp) || []), en]);
+    });
     if (PERSIST) ST.loadTodoDone();
-    if (entries.length && !ST.commitTodoDone(L.addTodoDone(S.todoDone, entries, t))) return { ok: false, reason: 'save' };
-    const r = commitProjState(nextState);
-    if (!r.ok && entries.length) { // 완료 처리가 실패하면 방금 쓴 줄을 거둔다. 거두지도 못하면 따로 알린다
+    const written = [];
+    for (const [sp, es] of bySpace) {
+      if (!ST.commitTodoDone(sp, L.addTodoDone(S.todoDone[sp], es, t))) { for (const [wsp, wes] of written) ST.commitTodoDone(wsp, L.removeTodoDone(S.todoDone[wsp], wes)); return { ok: false, reason: 'save' }; }
+      written.push([sp, es]);
+    }
+    const r = commitProjState(nextState, s2.key);
+    if (!r.ok && written.length) { // 완료 처리가 실패하면 방금 쓴 줄을 거둔다. 거두지도 못하면 따로 알린다
       if (PERSIST) ST.loadTodoDone();
-      if (!ST.commitTodoDone(L.removeTodoDone(S.todoDone, entries))) return { ok: false, reason: 'rollback' };
+      for (const [wsp, wes] of written) if (!ST.commitTodoDone(wsp, L.removeTodoDone(S.todoDone[wsp], wes))) return { ok: false, reason: 'rollback' };
     }
     return r;
   } finally { projDoneAsking = false; }
@@ -750,12 +772,13 @@ ipcMain.handle('projects:rename', (e, key, title) => {
   if (!s || s.kind !== 'project') return { ok: false, reason: 'invalid' };
   if (!L.cleanProjectTitle(title)) return { ok: false, reason: 'title' }; // 1~40자, 무해화 후에도 비면 거부
   ST.loadProjState();
-  return commitProjState(L.stateWithTitle(S.projState, s.key, title));
+  return commitProjState(L.stateWithTitle(S.projState, s.key, title), s.key);
 });
 ipcMain.handle('projects:merge', (e, key, into) => {
   if (!SYS.fromMain(e) || !findProject(key) || !findProject(into) || !L.canMerge(proj.list, key, into)) return { ok: false, reason: 'invalid' };
   ST.loadProjState();
-  return commitProjState(L.stateWithMerge(S.projState, key, into));
+  if (!L.sameProjectSpace(proj.owners, key, into)) return { ok: false, reason: 'space' }; // 칸이 다른 두 프로젝트는 합치지 않는다
+  return commitProjState(L.stateWithMerge(S.projState, key, into), key);
 });
 // 순서·접힘: 렌더러가 보낸 태그·키는 main 이 가진 목록과 대조하고, 다른 카테고리로의 이동은 거부한다. 저장은 pruneProjectUi 를 거친다.
 function commitProjUi(next) {

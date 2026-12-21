@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  talkViewOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
+  talkViewOf, noticeLinesOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, reportSum, STATE_DIR, talkFileOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir } = ST;
@@ -41,6 +41,13 @@ function talkViewOf(w) {
   const pv = e && e.pv && L.wsPreviewOn(S.profile) ? { role: e.pv.role, text: e.pv.text } : null;
   return { preview: pv, lastAt: e && e.last ? e.last.at : null };
 }
+// 앱 안 알림의 두 줄(화면 블록 제목·첫 문장, notices R3). 파일이 바뀔 때 한 번만 계산한다
+function noticeLinesOf(w) {
+  const e = talkTailOf(w, true);
+  if (!e || !e.buf) return null;
+  if (e.nl === undefined) e.nl = L.noticeTurnLines(e.buf);
+  return e.nl;
+}
 function talkTailOf(w, peek) {
   const sid = ST.talkSid(w, peek); const file = talkFileOf(sid, w.space);
   if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return null;
@@ -56,7 +63,7 @@ function talkTailOf(w, peek) {
     const len = Math.min(st.size, TALK_TAIL_BYTES); const buf = Buffer.alloc(len);
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
     const last = got === len ? L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null; // 마지막 두 줄(앞 줄이 읽은 범위 밖이면 prev 는 null)
-    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, compactAt: got === len ? L.talkCompactAt(buf.toString('utf8'), len === st.size) : NaN, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
+    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, compactAt: got === len ? L.talkCompactAt(buf.toString('utf8'), len === st.size) : NaN, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null, buf: got === len ? buf.toString('utf8') : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
     talkTailCache.set(w.id, ent);
     return ent;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }
@@ -1087,7 +1094,7 @@ function fakeTalkRes() {
     ].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
-  if (!fakeTalk && TEST_UI === 'readsurflive') { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
+  if (!fakeTalk && (TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역을 점검해 줘.'), row(1, 'assistant', '점검을 마쳤습니다. 가상 구역 두 곳을 확인했습니다.'), row(2, 'user', '이어서 빌드하고 시험까지 돌려 줘.')].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
@@ -1169,7 +1176,7 @@ function surfOut(ops, items, acts, kids) {
   const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
   const keepTask = L.surfTaskKeep({ kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
   for (const t of surfTurnsOf(items)) {
-    let snap = L.surfBuild(ops, t.since, t.until);
+    let snap = L.surfDedupe(L.surfBuild(ops, t.since, t.until)); // R31: 같은 계획을 새 서피스 id 로 다시 그린 앞 것은 뺀다
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
     const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now, used); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
     if (!snap.surfaces.length && !appBg) continue;
@@ -1183,7 +1190,7 @@ function surfOut(ops, items, acts, kids) {
 }
 let fakeSurfT0 = 0;
 function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어낸 op 열을 시간에 맞춰 재생한다. 디스크를 읽지 않는다
-  if (TEST_UI !== 'readsurflive') return [];
+  if (!(TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) return [];
   if (!fakeSurfT0) fakeSurfT0 = Date.now();
   const el = Date.now() - fakeSurfT0;
   const us = items.filter((x) => x && x.role === 'user');
@@ -1427,6 +1434,18 @@ function fakeBuildRes(key) {
 }
 const fakeBuildSignalAt = () => FAKE_BUILD_T0 + Math.max(0, fakeBuildCount() - 1) * FAKE_BUILD_STEP;
 const actInflight = new Map(); // 작업 공간 id -> { sid, job }
+// 지난 턴 활동 파일(<세션>.act-past.jsonl, 훅이 새 질문 때 그 턴의 메인 세션 줄을 옮겨 둔다) -> 항목 목록. 지금 활동 파일과 같은 폴더의 일반 파일만, 상한을 넘거나 못 읽으면 []
+async function readActPast(file) {
+  const pf = file.replace(/\.act\.jsonl$/, '.act-past.jsonl'); if (pf === file) return [];
+  let fh = null;
+  try {
+    const ls = await fs.promises.lstat(pf); if (!ls.isFile() || ls.size > L.ACT_PAST_FILE_MAX) return [];
+    if (path.dirname(await fs.promises.realpath(pf)) !== path.dirname(await fs.promises.realpath(file))) return [];
+    fh = await fs.promises.open(pf, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
+    const st = await fh.stat(); if (!st.isFile() || st.size > L.ACT_PAST_FILE_MAX) return [];
+    return L.actParse(await fh.readFile({ encoding: 'utf8' }), { main: true, max: L.ACT_PAST_ITEMS_MAX }).items;
+  } catch { return []; } finally { if (fh) { try { await fh.close(); } catch { /* 무시 */ } } }
+}
 async function readAct(w, key) {
   const empty = { key: '', items: [], more: 0 };
   if (FAKE_BUILD) return fakeBuildRes(key);
@@ -1434,13 +1453,14 @@ async function readAct(w, key) {
     if (!fakeAct) {
       const t0 = Math.floor(Date.now() / 1000) - 300 + 105; const tools = ['Read', 'Grep', 'Bash', 'Read', 'Edit', 'Bash', 'Read']; const lines = [];
       tools.forEach((tool, i) => { lines.push(JSON.stringify({ v: 1, at: t0 + i * 8, k: 'pre', id: 'd' + i, tool, sum: 'sample/항목' + i })); lines.push(JSON.stringify({ v: 1, at: t0 + i * 8 + 1, k: 'post', id: 'd' + i, tool, ms: 300 + i * 100 })); });
-      const r = L.actParse(lines.join('\n')); fakeAct = { key: 'fakeactdone', items: r.items, more: r.more };
+      const p0 = t0 - 105; const pl = []; ['Grep', 'Read', 'Bash'].forEach((tool, i) => { pl.push(JSON.stringify({ v: 1, at: p0 + 3 + i * 5, k: 'pre', id: 'p' + i, tool, sum: 'sample/첫째' + i })); pl.push(JSON.stringify({ v: 1, at: p0 + 4 + i * 5, k: 'post', id: 'p' + i, tool, ms: 200 + i * 150 })); }); // 지난 턴(첫 질문) 활동 3개(R33b)
+      const r = L.actParse(lines.join('\n')); fakeAct = { key: 'fakeactdone', items: r.items, more: r.more, past: L.actParse(pl.join('\n')).items };
     }
     return key === fakeAct.key ? { key: fakeAct.key, same: true } : fakeAct;
   }
   if (FAKE_TALK) { if (TEST_UI !== 'readlive' && TEST_UI !== 'readbusy' && TEST_UI !== 'readqueue' && TEST_UI !== 'readstop') return empty; const f = fakeActRes(); return key === f.key ? { key: f.key, same: true } : f; }
   const sid = ST.talkSid(w); const file = actFileOf(sid, w.space); if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return empty;
-  const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more });
+  const answer = (k, res) => (L.talkSame(key, k) ? { key: k, same: true } : { key: k, items: res.items, more: res.more, past: Array.isArray(res.past) ? res.past : [] });
   try {
     const ls = await fs.promises.lstat(file); // 없으면 던진다
     if (!ls.isFile() || ls.size > L.ACT_FILE_MAX) return empty;
@@ -1458,6 +1478,7 @@ async function readAct(w, key) {
         if (!st.isFile() || st.size > L.ACT_FILE_MAX) return null;
         const text = await fh.readFile({ encoding: 'utf8' });
         const res = L.actParse(text, { main: true }); const k = L.talkKey(sid, st.mtimeMs, st.size);
+        res.past = await readActPast(file); // 지난 턴 활동(R33b). 새 질문 때 훅이 옮기며 지금 파일도 비우므로 지금 파일의 key 가 바뀔 때만 다시 읽으면 된다
         if (wss.get(w.id) === w && ST.talkSid(w) === sid) actCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, key: k, res });
         return { key: k, res };
       } finally { if (fh) { try { await fh.close(); } catch { /* 무시 */ } } }

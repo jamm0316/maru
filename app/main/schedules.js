@@ -10,7 +10,7 @@ const { spawn } = require('child_process');
 const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
-  startScheduler, current, resignReports
+  startScheduler, current, resignReports, viewItems
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
@@ -198,6 +198,16 @@ async function startJob(next) {
     // MARU_SCHEDULE_DEF: 승인 해시를 확인한 바로 그 항목. 실행기가 파일을 다시 읽는 사이에 바뀐 내용이 돌지 않는다
     const env = { ...SYS.childEnv(true, spEnv.env), MARU_DATA: spEnv.env.MARU_DATA || dataDir(), MARU_LANG: require('./workspaces').curLang(), MARU_SCHEDULE_DUE: new Date(due).toISOString(), MARU_SCHEDULE_DEF: JSON.stringify(e.raw) };
     if (claude) env.MARU_CLAUDE_BIN = claude;
+    delete env.MARU_BRIEF_CALENDAR;
+    // 참고 일정(brief R20): 정의에 calendar 가 있고 설정이 켜져 있고 권한이 있어 읽힐 때만. env 로만 넘기고 디스크에 쓰지 않는다
+    if (e.def.kind === 'brief' && Array.isArray(e.def.inputs) && e.def.inputs.includes('calendar') && S.profile && S.profile.calendar) {
+      try {
+        await SYS.readCalendar();
+        const on = !!(S.profile && S.profile.calendar && S.cal && S.cal.ok);
+        const cal = L.briefCalendarEnv(on ? require('./spaces').filterEventsFor(sp, S.cal.events) : [], { inputs: e.def.inputs, on });
+        if (cal) env.MARU_BRIEF_CALENDAR = cal;
+      } catch { /* 일정을 못 읽어도 요약은 돈다 */ }
+    }
     let timedOut = false;
     const finish = (code) => {
       if (done) return;
@@ -334,9 +344,10 @@ function fakeRuns(id) {
   const item = (company, title, grade, isNew, slug) => ({ company, title, url: 'https://careers.example.org/jobs/' + slug, grade, reasons: grade === '맞지않음' ? ['영업 직무입니다.', '개발 업무가 없습니다.'] : ['요구 기술이 판정 기준과 겹칩니다.', '원격 근무가 가능하다고 적혀 있습니다.'], isNew });
   const run = (status, ago, items, errors, pending) => ({ name: 'f' + ago, status, at: now - ago * h, due: now - ago * h, started: now - ago * h, ended: now - ago * h, pending: pending || 0, items: items || [], errors: errors || [] });
   if (id === 'morning-brief') {
-    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true });
+    const b = (source, text, verdict, reason) => ({ source, text, verdict, reason, isNew: true, key: L.briefKeyOf(source, text), keyed: true });
     return [
-      { ...run('ok', 1, [b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
+      { ...run('ok', 1, [{ ...b('followup', '발표 뒤 이력서 반영', '알림', '자격증 결과가 이직 준비 목표의 재료다'), prompt: '자격증 발표 결과를 이력서에 반영하는 초안을 만들어 줘', event: '자격증 발표', goal: '이직 준비' },
+        b('reports', '[예시 작업] 하위 세션: 결제 모듈 리팩터를 마쳤고 시험 120건이 통과했다. 병합 여부를 정해야 한다', '알림', '사용자의 결정을 기다리는 일이라 오늘 할 일을 바꾼다'),
         b('todos', '[career] 지원서 초안 정리 (중요도 8, 마감 금요일)', '알림', '마감이 사흘 남아 지금 알려야 제때 닿는다'),
         b('journal', '[남은 일] 예시 프로젝트의 설계 문서 검토는 아직 하지 않았다', '보류', ''),
         b('inbox', '@maru 커피는 디카페인으로', '보류', '')]), kind: 'brief' },
@@ -375,6 +386,7 @@ function current() {
   const store = loadStore();
   return { paused: store.ok && store.paused, entries: entries(store) };
 }
+function viewItems() { return view().items; } // 앱 안 알림(notices.js)이 예약 결과가 새로 왔는지 본다
 function view() {
   const c = current();
   const fakeConsent = TEST_UI === 'schedconsent' ? fakeDefs()[0] : TEST_UI === 'schedbrief-consent' ? fakeDefs()[3] : null;
@@ -387,6 +399,27 @@ function feedbackOf(id) {
   const o = readJson(path.join(runsDir(id), 'feedback.json'), L.SCHED_STORE_MAX_BYTES);
   return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 }
+// 예약 화면의 「채팅 보고」 줄(R20): 마루 작업 공간 보고 폴더에서 이 예약의 가장 새 보고를 찾는다. 읽은 곳(read/)에 있으면 마루가 그 보고를 받은 것이다(옮긴 시각은 ctime)
+function chatStateOf(id, runs) {
+  try {
+    const re = new RegExp('^(\\d{13})-sched-' + id + '\\.json$'); const found = [];
+    for (const w of ST.wsOrder()) {
+      if (!L.maruEligible(w) || w.fx) continue;
+      const base = path.join(ST.STATE_DIR(w.space), 'reports', w.id);
+      for (const [dir, read] of [[base, false], [path.join(base, 'read'), true]]) {
+        let names = []; try { names = fs.readdirSync(dir); } catch { continue; }
+        for (const n of names) {
+          const m = re.exec(n); if (!m) continue;
+          let readAt = 0; try { const st = fs.lstatSync(path.join(dir, n)); if (!st.isFile() || st.uid !== uid()) continue; readAt = read ? st.ctimeMs : 0; } catch { continue; }
+          found.push({ at: Number(m[1]), read, readAt, ws: typeof w.title === 'string' ? w.title : '' });
+        }
+      }
+    }
+    const last = (Array.isArray(runs) ? runs : [])[0];
+    const lastAt = last ? Date.parse(last.ended || last.started || '') : NaN;
+    return L.schedReportChat(found, pendReports.some((r) => r.id === id), lastAt);
+  } catch { return null; }
+}
 function detail(id) {
   const c = current();
   const e = c.entries.find((x) => x.id === id);
@@ -397,9 +430,10 @@ function detail(id) {
   return {
     ...v, kind: brief ? 'brief' : 'jobs', inputs: brief ? e.def.inputs : [],
     paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def && !brief ? e.def.links : [],
-    items: brief ? L.briefLatestItems(runs) : L.schedMergeRuns(runs, feedbackOf(e.id)),
+    items: brief ? L.briefLatestItems(runs, dismissedKeysOf(e.id)) : L.schedMergeRuns(runs, feedbackOf(e.id)),
     pending: runs.find((r) => r.status === 'ok') ? runs.find((r) => r.status === 'ok').pending : 0,
     runs: runs.map((r) => ({ status: r.status, at: r.at, errors: r.errors })),
+    chat: FAKE ? (brief ? { state: 'told', ws: 'maru', at: FAKE_NOW() - 29 * 60000 } : { state: 'wait', ws: 'maru', at: FAKE_NOW() - 60000 }) : chatStateOf(e.id, runs),
   };
 }
 // 상세를 열면 읽음
@@ -509,6 +543,54 @@ function setNotFit(id, url, on) {
   return L.writeJsonAtomic(path.join(runsDir(id), 'feedback.json'), kept, 'feedback');
 }
 
+// ---- 아침 요약 「시작」·「맞지 않음」(brief R18·R19) ----
+const dismissedFile = (id) => path.join(runsDir(id), 'dismissed.jsonl');
+const fakeDismissed = new Set(); // 시험 모드: 메모리에만 둔다(파일을 쓰지 않는다)
+function dismissedKeysOf(id) {
+  if (FAKE) return fakeDismissed;
+  const r = L.readRegular(dismissedFile(id), 512 * 1024, true); // 링크·일반 파일이 아니면 null. 잘린 첫 줄은 해석에서 빠진다
+  return L.briefDismissedKeys(r ? r.text : '', Date.now());
+}
+function briefVisible(id) { return L.briefLatestItems(FAKE ? fakeRuns(id) : runsOf(id), dismissedKeysOf(id)); }
+// 렌더러는 예약 id, 위치, 본 글만 준다. 항목은 main 이 읽은 목록에서 대조해 고른다(todos R8 과 같다). act: 'start' | 'dismiss'
+// @MX:ANCHOR [brief-act] 아침 요약의 「시작」(입력줄 채우기만)과 「맞지 않음」(dismissed.jsonl 쓰기)을 처리한다
+// @MX:SPEC docs/specs/brief.md
+// @MX:WARN 「시작」은 입력줄에 채우기만 하고 Enter 를 보내지 않는다. 채우기는 todos 와 같은 deliverPrompt 만 쓴다
+// @MX:REASON 사용자 몰래 마루에게 일을 시키면 R19 가 깨진다
+function briefAct(id, act, index, shown) {
+  const def = FAKE ? fakeDefsNow().find((d) => d.id === id) : (entryOf(id) || {}).def;
+  if (!def || def.kind !== 'brief') return { ok: false, reason: 'invalid' };
+  const chk = L.briefActCheck(briefVisible(id), act, index, shown);
+  if (!chk.ok) return chk;
+  const item = chk.item;
+  if (act === 'dismiss') {
+    if (FAKE) { if (item.key) fakeDismissed.add(item.key); changed(); return { ok: true }; }
+    if (!channelOn() || !item.key || item.keyed !== true) return { ok: false, reason: 'invalid' };
+    const file = dismissedFile(id);
+    let st = null; try { st = fs.lstatSync(file); } catch { /* 아직 없음 */ }
+    if (st && !st.isFile()) return { ok: false, reason: 'store' }; // 링크나 폴더이면 쓰지 않는다
+    const cur = st ? L.readRegular(file, 512 * 1024, true) : null;
+    const next = L.briefDismissAdd(cur ? cur.text : '', item, Date.now());
+    if (!next || !require('../lib/base').writeTextAtomic(file, next, 'dismissed')) return { ok: false, reason: 'store' };
+    changed();
+    return { ok: true };
+  }
+  if (FAKE) return { ok: true, fake: true }; // 시험 모드는 작업 공간에 아무것도 쓰지 않는다
+  if (S.openingTodo || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
+  const WSM = require('./workspaces'); const OPEN = require('./open-past');
+  const space = idSpace.get(id) || 'me';
+  const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (x) => ST.wsOf(x), (x) => !!x && !x.fx && L.maruEligible(x), space);
+  if (!w) return { ok: false, reason: 'no-maru' };
+  if (!w.term) return { ok: false, reason: 'no-term' };
+  const held = w.readOn === true;
+  if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
+  if (!held && OPEN.agentBusy(w)) return { ok: false, reason: 'agent-busy' };
+  const r = OPEN.deliverPrompt(w, L.briefStartFor(item, WSM.curLang()));
+  if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
+  WSM.activate(w.id);
+  return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
+}
+
 // ---- IPC: 렌더러의 값(id, url, 토큰)은 여기서 다시 확인한다 ----
 const okId = (id) => typeof id === 'string' && L.SCHED_ID_RE.test(id);
 ipcMain.handle('schedules:get', (e) => (SYS.fromMain(e) ? view() : null));
@@ -524,6 +606,10 @@ ipcMain.handle('schedules:delete', (e, id) => (SYS.fromMain(e) && okId(id) ? rem
 ipcMain.handle('schedules:set-paused', (e, on) => ({ ok: SYS.fromMain(e) && typeof on === 'boolean' && setPaused(on) }));
 ipcMain.handle('schedules:set-enabled', (e, id, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof on === 'boolean' && setEnabled(id, on) }));
 ipcMain.handle('schedules:not-fit', (e, id, url, on) => ({ ok: SYS.fromMain(e) && okId(id) && typeof url === 'string' && typeof on === 'boolean' && setNotFit(id, url, on) }));
+ipcMain.handle('schedules:brief-act', (e, id, act, index, shown) => {
+  if (!SYS.fromMain(e) || !okId(id) || typeof act !== 'string' || !Number.isInteger(index) || typeof shown !== 'string' || shown.length > 1000) return { ok: false, reason: 'invalid' };
+  try { return briefAct(id, act, index, shown); } catch { return { ok: false, reason: 'invalid' }; }
+});
 ipcMain.handle('schedules:open', (e, id, url) => {
   if (!SYS.fromMain(e) || !okId(id) || typeof url !== 'string') return false;
   const safe = openable(id, url);

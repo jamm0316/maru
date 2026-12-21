@@ -1539,6 +1539,8 @@
     if (d.days) meta.push(schedWhen(d.days, d.times));
     if (d.paused) meta.push(T('sched.meta.paused')); else if (d.next) meta.push(T('sched.meta.next', { when: schedDate(d.next) }));
     if (d.pending) meta.push(T('sched.meta.pending', { n: d.pending }));
+    const ch = d.chat; // 채팅 보고(R20): 실행 결과가 마루 채팅에 닿았는지. 「성공」은 실행만 뜻한다
+    if (ch && (ch.state === 'told' || ch.state === 'wait' || ch.state === 'held')) meta.push(T('sched.meta.chat.' + ch.state, { ws: ch.ws || T('sched.meta.chat.maru'), when: ch.at ? schedDate(ch.at) : '' }));
     $('sd-meta').textContent = meta.join(' · ');
     const cb = $('sd-enabled'); cb.checked = d.enabled; cb.disabled = d.state === 'check';
     if (d.state === 'check') $('sd-note').textContent = T('sched.check.note');
@@ -1551,16 +1553,35 @@
     const box = $('sd-items'); box.replaceChildren();
     if (!d.items.length) box.append(el('div', 'empty', T(brief ? 'sched.brief.none' : 'sched.items.none')));
     if (brief) {
-      // 아침 요약: 알림·보류 표, 출처, 항목 글, 근거 한 줄. 글은 로컬 파일과 모델에서 왔으니 textContent 로만 그린다. 링크·「맞지 않음」은 없다
-      for (const it of d.items) {
+      // 아침 요약: 알림·보류 표, 출처, 항목 글, 근거 한 줄. 글은 로컬 파일과 모델에서 왔으니 textContent 로만 그린다. 링크는 없고, 알림 항목에만 「시작」·「맞지 않음」
+      d.items.forEach((it, i) => {
         const row = el('div', 'sd-item' + (it.verdict === '알림' ? '' : ' hold'));
         const top = el('div', 'sd-top');
         if (it.verdict === '알림') { const dot = el('span', 'sd-new', '●'); dot.setAttribute('aria-hidden', 'true'); top.append(dot); }
-        top.append(el('span', 'pill sd-grade', T(it.verdict === '알림' ? 'sched.brief.tell' : 'sched.brief.hold')), el('span', 'sd-src', T('sched.in.' + it.source)));
+        top.append(el('span', 'pill sd-grade', T(it.verdict === '알림' ? 'sched.brief.tell' : 'sched.brief.hold')), el('span', 'sd-src', T('sched.src.' + it.source)));
         row.append(top, el('div', 'sd-text', it.text));
+        // 후속 작업: 일정·목표 한 줄은 근거 앞에(textContent)
+        if (it.source === 'followup' && it.event && it.goal) row.append(el('p', 'sd-reason sd-follow', T('sched.brief.follow', { event: it.event, goal: it.goal })));
         if (it.reason) row.append(el('p', 'sd-reason', it.reason));
+        if (it.verdict === '알림') { // 보류 항목에는 단추가 없다. 보내는 값은 id·위치·본 글뿐(main 이 대조한다)
+          const foot = el('div', 'sd-foot');
+          const run = async (act, btn) => {
+            for (const b of foot.querySelectorAll('button')) b.disabled = true;
+            let r = null; try { r = await window.maru.briefAct(d.id, act, i, it.text); } catch (x) { r = null; }
+            if (!r || !r.ok) { $('sd-note').textContent = T(r && r.reason === 'stale' ? 'sched.brief.stale' : r && ['no-maru', 'not-ready', 'agent-busy', 'busy', 'no-term'].includes(r.reason) ? 'sched.brief.err.' + (r.reason === 'no-term' ? 'not-ready' : r.reason) : 'sched.fail'); for (const b of foot.querySelectorAll('button')) b.disabled = false; if (r && r.reason === 'stale') fetchSched(false); return; }
+            $('sd-note').textContent = '';
+            if (act === 'dismiss') { fetchSched(false); return; }
+            if (r.fake === true) { for (const b of foot.querySelectorAll('button')) b.disabled = false; return; }
+            closeDetail(true); await syncWs(); if (r.held === true) readTa.focus(); else focusTerm();
+          };
+          const go = el('button', 'btn ghost sd-nf', T('sched.brief.start')); go.type = 'button'; go.dataset.k = 'bs' + i; go.setAttribute('aria-label', T('sched.brief.start.aria', { text: it.text }));
+          go.addEventListener('click', () => run('start', go));
+          const no = el('button', 'btn ghost sd-nf', T('sched.notfit')); no.type = 'button'; no.dataset.k = 'bn' + i; no.setAttribute('aria-label', T('sched.notfit.aria', { title: it.text }));
+          no.addEventListener('click', () => run('dismiss', no));
+          foot.append(go); if (it.keyed === true) foot.append(no); row.append(foot); // 옛 결과(key 없음)는 「맞지 않음」을 받지 않는다
+        }
         box.append(row);
-      }
+      });
     } else d.items.forEach((it, i) => {
       const row = el('div', 'sd-item' + (it.notFit ? ' notfit' : ''));
       const top = el('div', 'sd-top');
@@ -1703,7 +1724,7 @@
     for (const n of ['se-sources', 'se-links', 'se-times', 'se-inputs']) $(n).replaceChildren();
     if (seKind === 'brief') for (const k of Lib.BRIEF_INPUTS) {
       const lab = el('label', 'tog'); const cb = el('input'); cb.type = 'checkbox'; cb.value = k; cb.checked = f.inputs.includes(k);
-      lab.append(cb, el('span', '', T('sched.in.' + k))); $('se-inputs').append(lab);
+      lab.append(cb, el('span', '', T('sched.in.' + k + (k === 'calendar' ? '.short' : '')))); $('se-inputs').append(lab);
     }
     (f.sources || []).forEach(seAddSource); (f.links || []).forEach(seAddLink); f.times.forEach(seAddTime); seSync();
     seClearErrors();
@@ -1789,6 +1810,7 @@
       });
     }
     if (init && init.uiOpen === 'widgets') setTimeout(() => { for (const id of ['u-release-dday', 'u-new-downloads']) if (!wgShownNow(id)) wgToggle(id); }, 1500); // 시험 전용(MARU_APP_UI=widgets): 예시 위젯 둘을 펼친다
+    if (init && (init.uiOpen === 'notices' || init.uiOpen === 'noticespanel')) setTimeout(() => ntDev(init.uiOpen), 1200); // 시험 전용: 지어낸 앱 안 알림(토스트·모아 보기)
     if (init && init.uiOpen === 'widgetsappr') setTimeout(() => openInboxDetail('widget', 'u-new-downloads'), 1500); // 시험 전용(widgetsappr): 위젯 제안 상세(미리보기)를 연다
     if (init && /^widgetgen/.test(init.uiOpen || '')) setTimeout(() => { uwAskNew(); $('wgn-text').value = T('uw.gen.ex1'); wgnCount(); wgnMake().then(() => { if (init.uiOpen === 'widgetgenapply') setTimeout(wgnApply, 600); }); }, 1500); // 시험 전용: 위젯 만들기 창에서 예시로 만들고(widgetgenapply 는 적용까지)
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다

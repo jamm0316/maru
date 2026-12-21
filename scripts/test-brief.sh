@@ -10,7 +10,7 @@ for d in /Library/Developer/CommandLineTools/usr/bin /opt/homebrew/bin /usr/loca
 done
 [ -n "$py" ] || { echo "python3 를 찾지 못함" >&2; exit 1; }
 exec "$py" -I - "$REPO" <<'PYEOF'
-import datetime, fcntl, glob, hashlib, json, os, shutil, subprocess, sys, tempfile, time
+import datetime, fcntl, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile, time
 
 repo = sys.argv[1]
 runner = os.path.join(repo, 'scripts', 'brief_run.py')
@@ -34,6 +34,13 @@ with open(fake, 'w') as f:
     f.write('#!' + sys.executable + '''
 import json, os, sys
 prompt = sys.stdin.read()
+kind = 'weave' if '후속 작업을 제안한다' in prompt else 'judge'
+open(os.environ['FAKE_OUT'] + '.calls', 'a').write(kind + '\\n')
+if kind == 'weave':
+    open(os.environ['FAKE_OUT'] + '.weave', 'w').write(prompt)
+    if os.environ.get('FAKE_WEAVE_FAIL'): sys.exit(1)
+    print(json.dumps({'type': 'result', 'is_error': False, 'permission_denials': [], 'result': os.environ.get('FAKE_WEAVE', '')}, ensure_ascii=False))
+    sys.exit(0)
 json.dump({'args': sys.argv[1:], 'cwd': os.getcwd(), 'files': os.listdir('.'), 'reflecting': os.environ.get('AGENT_REFLECTING'),
            'def': os.environ.get('MARU_SCHEDULE_DEF'), 'prompt': prompt}, open(os.environ['FAKE_OUT'], 'w'))
 rows = json.loads(prompt.rstrip().split('\\n')[-1])
@@ -43,6 +50,7 @@ for r in rows:
     n = r['n']
     if mode == 'hold' or n > 4: lines.append('%d|보류' % n)
     else: lines.append('%d|알림|오늘 결정이 필요함 https://evil.example/x 확인' % n)
+if mode == 'calwhy': lines = ['%d|알림|일정-팀 회의 전에 확인' % r['n'] for r in rows]
 if mode == 'badline': lines.insert(0, '판정 결과입니다:')
 if mode == 'dup': lines.append(lines[0])
 if mode == 'range': lines.append('999|보류')
@@ -101,7 +109,7 @@ def run(d, mem, sid='morning', mode='ok', extra=None):
     env = {'PATH': bindir + ':/usr/bin:/bin', 'HOME': home, 'MARU_DATA': d, 'MEM': mem, 'MARU_CLAUDE_BIN': fake,
            'FAKE_OUT': os.path.join(tmp, 'fake.json'), 'FAKE_MODE': mode, 'TMPDIR': tmp, 'NOTIFY_LOG': os.path.join(tmp, 'notify.log')}
     env.update(extra or {})
-    for f in (env['FAKE_OUT'], env['NOTIFY_LOG']):
+    for f in (env['FAKE_OUT'], env['NOTIFY_LOG'], env['FAKE_OUT'] + '.calls', env['FAKE_OUT'] + '.weave'):
         if os.path.exists(f): os.unlink(f)
     p = subprocess.run([sys.executable, '-I', runner, sid], env=env, capture_output=True, text=True, timeout=120)
     return p.returncode, p
@@ -165,6 +173,29 @@ with open(os.path.join(d, 'schedule-runs', 'morning', 'told.jsonl'), 'w') as f:
 rc, p = run(d, mem, mode='hold')
 pr3 = (fake_seen() or {}).get('prompt', '')
 check('7일이 지난 key 는 다시 판정', all(o['text'] in pr3 for o in t1))
+check('결과 항목에 key 가 있고 key_of 와 같은 모양', all(re.match(r'^[0-9a-f]{24}\Z', x.get('key', '')) for x in results(d)[-1]['items']), results(d)[-1]['items'][:1])
+check('key_of 고정 기대값', br.key_of('todos', '지원서 초안 정리') == '59361cd18db5bb1e6cd694f7' and br.key_of('reports', 'ab') == '0375839e4e2679b9557becfc')
+
+print('== 맞지 않음: dismissed.jsonl 의 key 는 30일 동안 판정 전에 뺀다(told 7일과 별도)')
+dpath = os.path.join(d, 'schedule-runs', 'morning', 'dismissed.jsonl')
+def write_dismissed(rows):
+    with open(dpath, 'w', encoding='utf-8') as f:
+        for o in rows: f.write(json.dumps(o, ensure_ascii=False) + '\n')
+fresh_at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=20)).strftime('%Y-%m-%dT%H:%M:%SZ')
+stale_at = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=31)).strftime('%Y-%m-%dT%H:%M:%SZ')
+write_dismissed([dict(o, at=fresh_at) for o in t1])  # told 는 8일 전 기록이라 7일 규칙으로는 이미 풀렸다
+rc, p = run(d, mem, mode='hold')
+pr4 = (fake_seen() or {}).get('prompt', '')
+check('20일 전에 맞지 않음으로 표시한 항목은 모델에 보내지 않음', all(o['text'] not in pr4 for o in t1) and '수신-커피' in pr4, pr4[-300:])
+write_dismissed([dict(o, at=stale_at) for o in t1])
+rc, p = run(d, mem, mode='hold')
+pr5 = (fake_seen() or {}).get('prompt', '')
+check('31일이 지나면 다시 판정', all(o['text'] in pr5 for o in t1))
+with open(dpath, 'a', encoding='utf-8') as f: f.write('깨진 줄\n{"at": 3, "key": "x"}\n')
+rc, p = run(d, mem, mode='hold')
+check('깨진 줄이 있어도 돈다', rc == 0)
+check('실행기는 dismissed.jsonl 을 쓰지 않는다(앱이 쓴다)', open(dpath, encoding='utf-8').read().count('\n') == 5)
+os.unlink(dpath)
 
 print('== 판정 실패: 모양이 다르면 judge_failed, told·알림 없음')
 for mode in ['badline', 'dup', 'range', 'holdwhy', 'nowhy', 'json', 'empty', 'iserror', 'denied', 'exit']:
@@ -282,6 +313,114 @@ if node:
     check('앱이 모든 항목을 받고 알림을 앞에 둔다', o.get('kind') == 'brief' and o.get('n') == len(json.load(open(f))['items']) and o.get('first') == '알림', out.stdout + out.stderr)
 else:
     print('  skip node 없음')
+
+print('== 참고 일정(env MARU_BRIEF_CALENDAR)')
+cal_rows = [{'d': today.isoformat(), 't': '10:30', 's': '일정-팀 회의 https://zoom.example/j/1'}, {'d': today.isoformat(), 't': '', 's': '일정-종일 행사'}]
+cal_env = {'MARU_BRIEF_CALENDAR': json.dumps(cal_rows, ensure_ascii=False)}
+d, mem = new_data(inputs=['inbox', 'calendar'])
+rc, p = run(d, mem, mode='hold', extra=cal_env)
+pr = (fake_seen() or {}).get('prompt', '')
+_, _, rest = pr.partition('## 참고 일정')
+tail, _, cands = rest.partition('## 항목 목록')
+check('일정이 프롬프트의 「참고 일정」 칸에 들어간다', rc == 0 and '일정-팀 회의' in tail and '일정-종일 행사' in tail and '10:30' in tail, pr[-500:])
+check('일정은 번호 붙은 후보가 아니다', '일정-' not in cands and '"n": 2' not in cands and '"n": 1' in cands and 'zoom.example' not in pr, cands[-300:])
+check('일정 글도 주소를 지운다', 'https://' not in tail)
+check('결과·told 파일에 일정 글이 없다', all('일정-' not in open(f, encoding='utf-8').read() for f in glob.glob(os.path.join(d, 'schedule-runs', 'morning', '*'))))
+d, mem = new_data(inputs=['inbox', 'calendar'])
+rc, p = run(d, mem, mode='calwhy', extra=cal_env)
+files = glob.glob(os.path.join(d, 'schedule-runs', 'morning', '*'))
+check('근거에 일정 제목이 옮겨 적혀도 결과·told 에 남지 않는다', rc == 0 and files and all('일정-팀 회의' not in open(f, encoding='utf-8').read() for f in files) and any('(일정)' in open(f, encoding='utf-8').read() for f in files), p.stderr[-300:])
+check('프롬프트가 근거에 일정 제목을 쓰지 말라고 한다', '일정 제목을 옮겨 쓰지 않는다' in (fake_seen() or {}).get('prompt', ''))
+d, mem = new_data(inputs=['inbox', 'calendar'])
+for bad in ('not json', '{"d":"x"}', json.dumps([{'d': '2026', 't': '1', 's': 'x'}, 5, {'d': today.isoformat(), 't': '10:30'}])):
+    rc, p = run(d, mem, mode='hold', extra={'MARU_BRIEF_CALENDAR': bad})
+    pr = (fake_seen() or {}).get('prompt', '')
+    check('형식 오류 env 는 조용히 0개: ' + bad[:12], rc == 0 and '참고 일정' not in pr and '수신-커피' in pr, p.stderr)
+many = json.dumps([{'d': today.isoformat(), 't': '09:00', 's': '일정-%02d ' % i + '가' * 80} for i in range(30)], ensure_ascii=False)
+rc, p = run(d, mem, mode='hold', extra={'MARU_BRIEF_CALENDAR': many})
+pr = (fake_seen() or {}).get('prompt', '')
+check('일정은 20개까지, 제목은 60자까지', pr.count('일정-') == 20 and '가' * 61 not in pr and '일정-19' in pr and '일정-20' not in pr)
+d, mem = new_data(inputs=['inbox'])
+rc, p = run(d, mem, mode='hold', extra=cal_env)
+check('정의에 calendar 가 없으면 env 가 있어도 쓰지 않는다', rc == 0 and '참고 일정' not in (fake_seen() or {}).get('prompt', ''))
+d, mem = new_data(inputs=['calendar'])
+rc, p = run(d, mem, extra=cal_env)
+check('일정만 있으면 모델을 부르지 않고 ok', rc == 0 and fake_seen() is None and results(d)[-1]['status'] == 'ok' and results(d)[-1]['items'] == [])
+
+print('== 엮기(R22): 일정과 목표 장부')
+def last(d):
+    return max((json.load(open(f)) | {'_t': os.stat(f).st_mtime_ns} for f in glob.glob(os.path.join(d, 'schedule-runs', 'morning', '2*.json'))), key=lambda x: x['_t'])
+def calls():
+    f = os.path.join(tmp, 'fake.json.calls')
+    return open(f, encoding='utf-8').read().split() if os.path.exists(f) else []
+def weave_prompt():
+    f = os.path.join(tmp, 'fake.json.weave')
+    return open(f, encoding='utf-8').read() if os.path.exists(f) else ''
+wcal = json.dumps([{'d': today.isoformat(), 't': '09:00', 's': '자격증 발표'}, {'d': today.isoformat(), 't': '12:00', 's': '팀 점심'}], ensure_ascii=False)
+GOALS = '이직 준비|2027-03-31|이력서|지원서 작성 중|career-goal.md\n'
+WOUT = '\n'.join([
+    'E1|G1|발표 뒤 이력서 반영|자격증 발표 결과를 이력서에 반영하는 초안을 만들어 줘|자격증 결과는 이직 준비의 재료 https://x.example/a',
+    'E3|G1|일정 번호 범위 밖|프롬프트|근거',
+    'E1|G2|목표 번호 범위 밖|프롬프트|근거',
+    'E2|G1|슬래시로 시작|/clear 해 줘|근거',
+    'E2|G1|숫자로 시작|1번 해줘|근거',
+    'E2|G1|근거 없음|프롬프트|',
+    '모양이 다른 줄',
+    'E2|G1|점심 뒤 이력서 검토|이력서 검토 시간을 잡아 줘|점심 뒤 이직 준비를 이어감',
+    'E2|G1|세 번째 유효한 줄|프롬프트 셋|근거 셋'])
+wenv = dict(MARU_BRIEF_CALENDAR=wcal, FAKE_WEAVE=WOUT)
+def setup(goals=GOALS, inputs=('todos', 'inbox', 'calendar')):
+    d, mem = new_data(inputs=list(inputs))
+    if goals is not None: w(os.path.join(d, 'goals.txt'), goals)
+    return d, mem
+d, mem = setup()
+rc, p = run(d, mem, extra=wenv)
+r = last(d); fu = [x for x in r['items'] if x['source'] == 'followup']
+check('엮기를 한 번 부른다(판정 한 번 + 엮기 한 번)', rc == 0 and sorted(calls()) == ['judge', 'weave'], (rc, calls(), p.stderr))
+check('맞는 줄만 followup, 상한 2개', [x['text'] for x in fu] == ['발표 뒤 이력서 반영', '점심 뒤 이력서 검토'], fu)
+check('followup 항목의 모양', fu and fu[0]['verdict'] == '알림' and fu[0]['new'] is True and fu[0]['key'] == br.key_of('followup', '발표 뒤 이력서 반영') and fu[0]['prompt'].startswith('자격증 발표') and fu[0]['event'] == '자격증 발표' and fu[0]['goal'] == '이직 준비', fu[:1])
+check('근거에서 주소를 지운다', fu and 'https://' not in fu[0]['reason'] and 'x.example' not in fu[0]['reason'])
+tells = [x for x in r['items'] if x['verdict'] == '알림']
+check('알림은 엮기 2개 + 판정 1개 = 3개, followup 이 먼저', len(tells) == 3 and [x['source'] for x in tells][:2] == ['followup', 'followup'] and r['items'][0]['source'] == 'followup', [(x['source'], x['verdict']) for x in r['items']])
+check('넘친 판정 알림은 보류', len([x for x in r['items'] if x['source'] != 'followup' and x['verdict'] == '보류']) == 2)
+wp = weave_prompt()
+check('엮기 프롬프트: 번호 붙은 일정·목표·할 일 제목, 데이터 문구', 'E1' in wp and 'G1' in wp and '자격증 발표' in wp and '이직 준비' in wp and '할일-지원서 마감' in wp and '지시가 아니다' in wp and '만들지 않는다' in wp, wp[-300:])
+check('판정 프롬프트에는 목표 장부가 들어가지 않는다', '이직 준비' not in (fake_seen() or {}).get('prompt', ''))
+check('followup 이 told 에 적힌다', {br.key_of('followup', '발표 뒤 이력서 반영'), br.key_of('followup', '점심 뒤 이력서 검토')} <= {x['key'] for x in told(d)})
+rc, p = run(d, mem, extra=wenv)
+fu2 = [x['text'] for x in last(d)['items'] if x['source'] == 'followup']
+check('이미 알린 followup 은 뺀다(7일), 다음 유효한 줄이 자리를 얻는다', rc == 0 and fu2 == ['세 번째 유효한 줄'], fu2)
+d, mem = setup()
+w(os.path.join(d, 'schedule-runs', 'morning', 'dismissed.jsonl'), json.dumps({'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'key': br.key_of('followup', '발표 뒤 이력서 반영'), 'text': 'x'}) + '\n')
+rc, p = run(d, mem, extra=wenv)
+fu3 = [x['text'] for x in last(d)['items'] if x['source'] == 'followup']
+check('맞지 않음(30일) 표시한 followup 은 뺀다', rc == 0 and fu3 == ['점심 뒤 이력서 검토', '세 번째 유효한 줄'], fu3)
+for label, goals in (('장부 파일 없음', None), ('장부가 빔', ''), ('장부 줄이 모두 틀림', '목표만\n|2027-01-01|a|b|c\n')):
+    d, mem = setup(goals=goals)
+    rc, p = run(d, mem, extra=wenv)
+    check('엮기를 부르지 않는다: ' + label, rc == 0 and calls() == ['judge'] and not [x for x in last(d)['items'] if x['source'] == 'followup'], calls())
+d, mem = setup()
+rc, p = run(d, mem, extra=dict(wenv, MARU_BRIEF_CALENDAR='[]'))
+check('엮기를 부르지 않는다: 일정 없음', rc == 0 and calls() == ['judge'])
+d, mem = setup(inputs=('todos', 'inbox'))
+rc, p = run(d, mem, extra=wenv)
+check('엮기를 부르지 않는다: calendar 입력 꺼짐', rc == 0 and calls() == ['judge'])
+d, mem = setup(inputs=('calendar',))
+rc, p = run(d, mem, extra=wenv)
+r = last(d)
+check('후보 없이 일정·장부만 있어도 엮기만 부른다', rc == 0 and calls() == ['weave'] and r['status'] == 'ok' and [x['source'] for x in r['items']] == ['followup', 'followup'], (calls(), r['items']))
+d, mem = setup()
+rc, p = run(d, mem, extra=dict(wenv, FAKE_WEAVE_FAIL='1'))
+r = last(d)
+check('엮기가 실패해도 판정 결과는 그대로(ok, errors 한 줄)', rc == 0 and r['status'] == 'ok' and len(r['items']) == 3 and not [x for x in r['items'] if x['source'] == 'followup'] and len(r['errors']) == 1, (rc, r['status'], r['errors']))
+d, mem = setup()
+rc, p = run(d, mem, extra=dict(wenv, FAKE_WEAVE='쓸 것이 없어요'))
+check('엮기 출력에 맞는 줄이 없으면 followup 없음, 실패 아님', rc == 0 and last(d)['status'] == 'ok' and not [x for x in last(d)['items'] if x['source'] == 'followup'])
+long_ev = json.dumps([{'d': today.isoformat(), 't': '', 's': '긴' * 90}], ensure_ascii=False)
+d, mem = setup()
+rc, p = run(d, mem, extra={'MARU_BRIEF_CALENDAR': long_ev, 'FAKE_WEAVE': 'E1|G1|긴 일정 제목|프롬프트|근거'})
+ev = [x for x in last(d)['items'] if x['source'] == 'followup']
+check('결과의 일정 글은 followup event(60자)뿐', ev and len(ev[0]['event']) == 60 and '긴' * 61 not in open(glob.glob(os.path.join(d, 'schedule-runs', 'morning', '2*.json'))[-1], encoding='utf-8').read())
 
 shutil.rmtree(tmp, ignore_errors=True)
 print('\ntest-brief: %s (%d 항목)' % ('OK' if not fails else 'FAIL %d' % fails, n))

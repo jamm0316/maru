@@ -86,6 +86,7 @@ function askCleanFiles(w) { // pty 가 끝나거나 새로 뜰 때: 그 세션�
   try { const s = ST.talkSid(w); if (L.isSessionId(s)) sids.add(s); } catch { /* 세션 값을 모른다 */ }
   for (const s of sids) { askUnlinkFile(askFileOf(s, '.ask.json')); askUnlinkFile(askFileOf(s, '.ask.ans.json')); }
   w.askSid = null; w.askVerify = null; w.askLeft = null;
+  saskCleanFiles(w); // 입력 부품의 요청·답·saskon 도 함께(live-surface R36)
 }
 // @MX:ANCHOR [ask-askon] askon 을 만들고 10초마다 갱신한다
 // @MX:SPEC docs/specs/ask-hook.md
@@ -211,10 +212,88 @@ function askPollWs(w, nowMs) { // 한 작업 공간: askon 유지·요청 읽기
   if (!ASK_FAKE() && why) w.askHist = L.askHistPush(w.askHist, nowMs, why);
   return before !== sigOf();
 }
+
+// ---- 입력 부품(live-surface.md R32~R37): 마루 MCP 서버의 surface_ask 요청을 읽어 카드로 그리고, 서명한 답을 쓴다 ----
+// 파일은 작업 공간의 앱 세션 id(MARU_APP_SESSION = w.sessionId)로 이름 붙는다: <id>.saskon(앱), <id>.sask.json(서버), <id>.sask.ans.json(앱)
+const SASK_DONE_MAX = 8;
+const saskFileOf = (w, ext) => (ROOT && w && L.isSessionId(w.sessionId) ? path.join(STATE_DIR(w.space), w.sessionId + ext) : null);
+const saskDoneOf = (w) => (Array.isArray(w.saskDone) ? w.saskDone : (w.saskDone = []));
+function saskDirReady(w) { // 상태 폴더가 링크가 아닌 내 폴더인가(없으면 모드 700 으로 만든다)
+  if (!ROOT) return false;
+  const dir = STATE_DIR(w.space);
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const st = fs.lstatSync(dir); return st.isDirectory() && !st.isSymbolicLink() && (typeof process.getuid !== 'function' || st.uid === process.getuid()); } catch { return false; }
+}
+function saskonDrop(w) { const f = w.saskonFile; w.saskonFile = null; w.saskonAt = 0; w.sask = null; w.saskCache = null; askUnlinkFile(f); }
+function saskCleanFiles(w) { for (const ext of ['.sask.json', '.sask.ans.json']) askUnlinkFile(saskFileOf(w, ext)); saskonDrop(w); w.saskDone = []; }
+// @MX:ANCHOR [sask-saskon] saskon 을 만들고 10초마다 갱신한다(서버는 30초 안에 갱신된 saskon 이 있을 때만 질문을 낸다)
+// @MX:SPEC docs/specs/live-surface.md
+function saskonKeep(w, nowMs) {
+  const f = saskFileOf(w, '.saskon'); if (!f) return false;
+  if (w.saskonFile && w.saskonFile !== f) saskonDrop(w); // 세션 값이 바뀌었다
+  if (w.saskonFile === f && nowMs - w.saskonAt < ASKON_MS) return true;
+  if (!saskDirReady(w)) return false;
+  try {
+    let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
+    if (!st) fs.writeFileSync(f, '', { mode: 0o600, flag: 'wx' });
+    else if (st.isFile()) { const t = new Date(); fs.utimesSync(f, t, t); } else return false;
+  } catch { return false; }
+  w.saskonFile = f; w.saskonAt = nowMs; return true;
+}
+// @MX:ANCHOR [sask-read-req] 요청 파일을 검증해 읽는다(일반 파일·내 소유·64KB 이하·검증 통과). 같은 파일(mtime·크기)은 다시 파싱하지 않는다
+// @MX:SPEC docs/specs/live-surface.md
+function saskReadReq(w, nowSec) {
+  const f = saskFileOf(w, '.sask.json'); if (!f) return null;
+  let ls;
+  try { ls = fs.lstatSync(f); } catch { w.saskCache = null; return null; }
+  if (!ls.isFile() || ls.size < 2 || ls.size > L.SASK_REQ_MAX_BYTES || (typeof process.getuid === 'function' && ls.uid !== process.getuid())) { w.saskCache = null; return null; }
+  const c = w.saskCache; let parsed;
+  if (c && c.f === f && c.mtime === ls.mtimeMs && c.size === ls.size) parsed = c.parsed;
+  else { const rr = ST.readRegular(f, L.SASK_REQ_MAX_BYTES, false); parsed = rr && !rr.truncated ? L.saskParseRequest(rr.text) : { ok: false }; w.saskCache = { f, mtime: ls.mtimeMs, size: ls.size, parsed }; }
+  if (!parsed.ok || !(parsed.req.until > nowSec)) return null;
+  return parsed.req;
+}
+// @MX:ANCHOR [sask-write-ans] 답 파일을 임시 파일 + rename(모드 600)으로 쓴다. 자리에 링크·폴더가 있으면 쓰지 않는다
+// @MX:SPEC docs/specs/live-surface.md
+function saskWriteAns(w, text) {
+  const f = saskFileOf(w, '.sask.ans.json'); if (!f || !saskDirReady(w)) return false;
+  const tmp = path.join(STATE_DIR(w.space), '.sask.ans.' + crypto.randomBytes(6).toString('hex') + '.tmp');
+  try {
+    let st = null; try { st = fs.lstatSync(f); } catch { /* 없음 */ }
+    if (st && !st.isFile()) return false;
+    fs.writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, f);
+    return true;
+  } catch { askUnlinkFile(tmp); return false; }
+}
+function saskFakeReq(w) { // 시험 전용(MARU_APP_UI=readsask): 지어낸 요청(디스크 없음)
+  const en = WS.curLang() === 'en';
+  if (!w.saskFakeUntil) w.saskFakeUntil = Math.floor(Date.now() / 1000) + 580;
+  return { id: '0123456789abcdef', pid: 2, at: w.saskFakeUntil - 600, until: w.saskFakeUntil, s: 'main', title: en ? 'Deploy target' : '배포 대상', parts: [
+    { id: 'env', t: 'select', label: en ? 'Where should I deploy?' : '어디에 배포할까요?', options: ['staging', 'production'], rec: 'staging' },
+    { id: 'note', t: 'field', label: en ? 'Release note' : '릴리스 메모', hint: en ? 'One line, optional' : '한 줄, 비워 둬도 됩니다', max: 200, opt: true }] };
+}
+// @MX:ANCHOR [sask-poll] 작업 공간마다 saskon 유지와 요청 읽기(조건은 질문 카드의 askWantOn 과 같다). 상태가 바뀌었는지(true) 돌려준다
+// @MX:SPEC docs/specs/live-surface.md
+function saskPollWs(w, nowMs) {
+  const before = w.sask ? w.sask.id : '';
+  if (ASK_FAKE()) {
+    if (TEST_UI === 'readsask' && w.readOn === true && !saskDoneOf(w).includes('0123456789abcdef')) w.sask = saskFakeReq(w);
+  } else {
+    const want = !w.fx && L.askWantOn({ readOn: w.readOn === true, winVisible: askWinVisible(), locked: S.screenLocked, hasTerm: !!w.term }) && L.isSessionId(w.sessionId);
+    if (!want) { if (w.saskonFile || w.sask) saskonDrop(w); }
+    else if (!saskonKeep(w, nowMs)) w.sask = null;
+    else {
+      const req = saskReadReq(w, nowMs / 1000);
+      if (req && !saskDoneOf(w).includes(req.id) && askVerifyOf(w, 'sask:' + req.id, req.pid) === 'ok') w.sask = req; // pid 가 이 작업 공간 pty 의 후손일 때만(확인이 끝나기 전에는 그리지 않는다)
+      else w.sask = null;
+    }
+  }
+  return before !== (w.sask ? w.sask.id : '');
+}
 function askPoll() {
   if (!ROOT && !ASK_FAKE()) return;
   const nowMs = Date.now(); let changed = false;
-  for (const w of wsOrder()) { try { if (askPollWs(w, nowMs)) changed = true; } catch { /* 한 작업 공간의 실패가 다른 곳을 막지 않는다 */ } }
+  for (const w of wsOrder()) { try { if (askPollWs(w, nowMs)) changed = true; } catch { /* 한 작업 공간의 실패가 다른 곳을 막지 않는다 */ } try { if (saskPollWs(w, nowMs)) changed = true; } catch { /* 입력 부품의 실패가 질문 카드를 막지 않는다 */ } }
   if (changed) WS.wsChanged(false);
 }
 
@@ -393,5 +472,5 @@ ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  ASK_DONE_MAX, ASK_FAKE, askDoneOf
+  ASK_DONE_MAX, ASK_FAKE, askDoneOf, SASK_DONE_MAX, saskDoneOf, saskReadReq, saskWriteAns, saskCleanFiles, saskonDrop
 });

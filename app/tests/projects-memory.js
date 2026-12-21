@@ -561,8 +561,8 @@ t('main·preload·renderer 정적 검사: 완료/안 함 IPC 와 UI', () => {
   assert.ok(/recentMarks\.has\(id\)/.test(main));
   assert.ok(/L\.projectOpenTodos[\s\S]*dlg\.projDone\.title[\s\S]*makeTodoDone\(p\.item, 'skip'/.test(main));
   const sd = main.split("ipcMain.handle('projects:set-status'")[1].split('\n});')[0];
-  assert.ok(/shownKeys\.has\(/.test(sd) && sd.indexOf('projectStateFits') < sd.indexOf('ST.commitTodoDone(L.addTodoDone') && /reason: 'rollback'/.test(sd)); // 창에 보인 항목만, 저장 가능 검사가 표시보다 먼저, 되돌림 실패는 따로
-  assert.ok(/status === 'error'\) return/.test(main.split('function loadTodoDone')[1].split('\n}')[0]));
+  assert.ok(/shownKeys\.has\(/.test(sd) && sd.indexOf('projectStateFits') < sd.indexOf('ST.commitTodoDone(sp, L.addTodoDone') && /reason: 'rollback'/.test(sd)); // 창에 보인 항목만, 저장 가능 검사가 표시보다 먼저, 되돌림 실패는 따로
+  assert.ok(/status === 'error'\) \{[^}]*continue/.test(main.split('function loadTodoDone')[1].split('\n}')[0])); // 일시 오류는 그 칸의 메모리 값을 그대로 둔다
   assert.ok(/class="[^"]*todo-main|'todo todo-main/.test(rd) && !/todo-act[\s\S]{0,40}b\.append\(todoActs/.test(rd)); // 본문 단추와 별도 단추
   assert.ok(/6000/.test(rd.split('function markNote')[1].split('async function markTodo')[0]) && /undoTodoMark/.test(rd));
   assert.ok(/aria-label/.test(rd.split('function todoActs')[1].split('let markTimer')[0]) && /\.todo-act:focus-visible/.test(css));
@@ -1725,6 +1725,14 @@ t('mergeMemoryScopes: id 다시 매김·링크 유지·회사 항목에만 꼬�
   assert.deepStrictEqual(r.items.map((m) => m.slug), ['a', 'b', 'company/pc/a', 'company/pc/c']);
   assert.strictEqual(r.items[0].spaceName, undefined); assert.strictEqual(r.items[2].spaceName, 'Posicube'); assert.strictEqual(r.items[2].fileSlug, 'a');
   assert.deepStrictEqual(r.items[0].out, ['m1']); assert.deepStrictEqual(r.items[2].out, ['m3']); assert.deepStrictEqual(r.items[3].in, ['m2']);
+});
+t('mergeMemoryScopes: 회사의 me-- 사본은 목록에서 빠지고 id·링크가 이어진다(개인 칸의 me-- 이름은 그대로)', () => {
+  const mk = (names) => L.buildMemoryModel(names.map(([slug, links]) => ({ slug, name: slug, description: '', links, tags: [], type: 'user', body: '', modified: 1 })));
+  const me = mk([['me--x', []], ['a', []]]); const co = mk([['c1', ['me--x']], ['me--x', ['c1']], ['c2', ['c1']]]);
+  const r = L.mergeMemoryScopes([{ space: 'me', name: '', tag: false, items: me, skipped: 0 }, { space: 'company/pc', name: 'Pc', tag: true, items: co, skipped: 0 }]);
+  assert.deepStrictEqual(r.items.map((m) => m.slug), ['me--x', 'a', 'company/pc/c1', 'company/pc/c2']);
+  assert.deepStrictEqual(r.items.map((m) => m.id), ['m0', 'm1', 'm2', 'm3']);
+  assert.deepStrictEqual(r.items[2].out, []); assert.deepStrictEqual(r.items[2].in, ['m3']); assert.deepStrictEqual(r.items[3].out, ['m2']);
 });
 t('기억 보기 main: 하나의 목록·편집 환경(주인 칸)·알림·레벨 소스 점검', () => {
   const src = srcText('main/inbox-setup.js');

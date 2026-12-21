@@ -1725,7 +1725,9 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.ws .sb.waiting', '.ws .sb.waiting::after', '.space-btn .sb.waiting', '.space-btn .sb.unread', '.space-btn .sb.waiting::after', '.read-more.wait::after', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
     '.read-status.wait', '.read-input-note.wait', '.read-menu.perm', '.sched-row.unread .sched-mark',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)
-    '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go' // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
+    '.read-sask', '.read-sask-dot', // 입력 부품 카드: 세션이 답을 기다린다(live-surface R34)
+    '.ws.unread .dog', '.chip.unread', '.chip .cdot', '.wg-dot', '.read-appr-dot', '.read-appr-go', // 승인 대기·안 읽음 표지(app-shell R19: 칩 점, 위젯 머리 점, 입력창 위 승인 띠)
+    '.nt-dot', '.nt-badge', '.nt-act.appr', '.nt-new' // 앱 안 알림: 종 단추 안 읽음 점, 승인·답 기다림 얼굴 표지, 「승인함 열기」, 모아 보기 새 줄 점(notices R9)
   ]);
   const allowAccent = new Set([
     '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
@@ -1857,3 +1859,19 @@ t('readCanSend: 짧은 턴 예외는 답변 기록 뒤의 입력에 쓰이지 �
   assert.strictEqual(L.isPassiveTermInput('\x1b[<35;1;1M'), true);
 });
 
+t('actTurnItems·actSummary(idx): 지난 답변마다 그 턴의 활동(R33b). 사이에 낀 답변 뒤부터, 자리가 답변이 아니면 null', () => {
+  const conv = [{ role: 'user', at: 1000 }, { role: 'assistant', at: 1010 }, { role: 'assistant', at: 1050 }, { role: 'user', at: 2000 }, { role: 'assistant', at: 2082 }];
+  const acts = [{ id: 'a', at: 1002000 }, { id: 'b', at: 1012000 }, { id: 'c', at: 1012001 }, { id: 'd', at: 1040000 }, { id: 'e', at: 2005000 }];
+  assert.deepStrictEqual(L.actTurnItems(acts, conv, 1).map((x) => x.id), ['a', 'b']); // 첫 답변: 질문 - 1초 < at <= 답변 + 2초
+  assert.deepStrictEqual(L.actTurnItems(acts, conv, 2).map((x) => x.id), ['c', 'd']); // 두 번째 답변(질문 없이 다시 답함): 앞 답변 + 2초 뒤부터
+  assert.deepStrictEqual(L.actSummary(acts, conv, 2), { count: 2, ms: 40000 }); // 걸린 시간도 앞 답변부터
+  assert.deepStrictEqual(L.actSummary(acts, conv, 4), { count: 1, ms: 82000 }); assert.deepStrictEqual(L.actSummary(acts, conv), { count: 1, ms: 82000 }); // idx 없으면 마지막
+  assert.strictEqual(L.actTurnItems(acts, conv, 0), null); assert.strictEqual(L.actTurnItems(acts, conv, 3), null); assert.strictEqual(L.actTurnItems(acts, conv, 9), null);
+  assert.strictEqual(L.actSummary([{ id: 'z', at: 1500000 }], conv, 1), null); // 그 턴에 활동이 없으면 줄을 내지 않는다
+});
+t('actMergePast: 지난 턴 활동과 지금 활동을 합치고 같은 id 는 지금 것, 시각 순', () => {
+  const m = L.actMergePast([{ id: 'p1', at: 1 }, { id: 'g', at: 5, done: false }], [{ id: 'g', at: 5, done: true }, { id: 'n', at: 9 }]);
+  assert.deepStrictEqual(m.map((x) => x.id), ['p1', 'g', 'n']); assert.strictEqual(m[1].done, true);
+  assert.deepStrictEqual(L.actMergePast(null, [{ id: 'n', at: 1 }]).map((x) => x.id), ['n']); assert.deepStrictEqual(L.actMergePast([{ id: 'p', at: 1 }], null).map((x) => x.id), ['p']);
+  assert.strictEqual(L.actParse([...Array(300)].map((_, i) => JSON.stringify({ v: 1, at: 1700000000 + i, k: 'pre', id: 'x' + i, tool: 'Read' })).join('\n'), { max: 5000 }).items.length, 300); // 지난 턴용 상한(2000까지)
+});

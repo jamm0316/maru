@@ -27,6 +27,7 @@ if [ "${1:-}" = "--apply-deletions" ]; then apply_deletions "$2" "$3"; exit $?; 
 # 회사 칸 실행은 CLAUDE_CONFIG_DIR·MARU_DATA 가 그 회사 것이라 회사 기억·data 만 다룬다. 개인 쪽에서 읽는 것은 회사 slug·이름 목록뿐이다.
 # 회사 쪽 실패는 개인 정리와 종료 코드에 영향을 주지 않는다. 기억 폴더가 아직 없는 회사(세션을 한 번도 안 연 회사)는 건너뛴다
 if [ -z "${MARU_SPACE:-}" ] && [ "$lib_rc" -eq 0 ] && [ -f "$MARU_DATA/spaces.json" ]; then
+  space_move sweep >/dev/null 2>&1   # 개인에 남은 회사 소속 줄을 회사 원본으로(spaces.md 「소속과 원본」). 실패해도 정리는 계속
   _croot=${MARU_COMPANY_ROOT:-$HOME/maru-company}
   while IFS=$'\t' read -r _cs _cn _cc _cd; do
     [ -n "$_cs" ] || continue
@@ -228,6 +229,7 @@ if [ -z "$reason" ]; then   # 추천·할 일 목록: 기억 트랜잭션과 독
   apply_projects "$STAGE/projects.txt"         # 새 프로젝트 등록: 아래 할 일이 새 슬러그를 참조할 수 있게 먼저(lib.sh)
   apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식)
   apply_todos "$STAGE/todos.txt" replace       # 정리는 전체를 보고 전체 목록을 내므로 통째로 교체(옛 추천보다 우선)
+  apply_goals "$STAGE/goals.txt"               # 목표 장부(기억 폴더 밖 data/goals.txt, 아침 요약의 엮기 재료): 같은 모델 호출에서 나온 것을 통째로 교체
 fi
 rm -rf "$STAGE"
 # 기억의 「쓰는 상황」(when): 없는 기억 채우기 → 쓰임 기록으로 고치기. 같은 잠금 안, 각 10개·300초 안쪽, 실패해도 정리는 계속(docs/specs/memory-search.md S11)

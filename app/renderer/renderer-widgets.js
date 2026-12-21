@@ -667,14 +667,16 @@
       try { const c = Lib.layoutColLoad(localStorage.getItem(Lib.LAYOUT_COLW_KEY), localStorage.getItem(Lib.LAYOUT_COLW_KEY_V2)); colwPos = c.pos; colwR = c.n; } catch (x) { /* 기본: 가운데·자동 폭 */ }
     } else if (init && Lib.LAYOUT_POS.includes(init.colPos)) colwPos = init.colPos; // 시험 전용(MARU_APP_COLPOS): 저장하지 않는다
     wgBuild(); colwBuild(); colposBuild(); new ResizeObserver(() => wgPass()).observe(colsEl);
-    $('read-appr').addEventListener('click', () => {
-      if (!wgShownNow('inbox')) wgToggle('inbox');
-      const r = wgRes.inbox; if (!(r && r.open)) return; // 빈자리가 없어 펴지지 않았다(알림은 wgToggle 이 띄운다)
-      if (!$('prev').hidden && r.side === 'R') { prevClose(); wgPass(); } // 미리보기 칸이 열려 있으면 오른쪽 여백의 위젯이 숨으므로 미리보기 칸을 닫는다
-      const sh = wgEls.get('inbox').sh; if (sh.hidden) return;
-      sh.classList.add('hl'); sh.scrollIntoView({ block: 'nearest' }); setTimeout(() => sh.classList.remove('hl'), 1200);
-    });
+    $('read-appr').addEventListener('click', () => wgShowInbox());
     wgPass(); wgRefresh();
     uwSync(); window.maru.onWidgetsChanged(() => { uwSync(); });
+  }
+  // 승인함 위젯을 펴고 잠깐 강조한다(읽기 화면 「승인 대기」 단추, 앱 안 알림의 승인 알림)
+  function wgShowInbox() {
+    if (!wgShownNow('inbox')) wgToggle('inbox');
+    const r = wgRes.inbox; if (!(r && r.open)) return; // 빈자리가 없어 펴지지 않았다(알림은 wgToggle 이 띄운다)
+    if (!$('prev').hidden && r.side === 'R') { prevClose(); wgPass(); } // 미리보기 칸이 열려 있으면 오른쪽 여백의 위젯이 숨으므로 미리보기 칸을 닫는다
+    const sh = wgEls.get('inbox').sh; if (sh.hidden) return;
+    sh.classList.add('hl'); sh.scrollIntoView({ block: 'nearest' }); setTimeout(() => sh.classList.remove('hl'), 1200);
   }
   function refreshFoldLabels() { wgRefresh(); } // 화면 문구를 다시 채운 뒤 제목·칩 글을 다시 채운다

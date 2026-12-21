@@ -147,7 +147,7 @@ echo "== 쓰기: 일지·수신함"
 printf 'done|5|acme|회사 태그 일을 함\ndone|5|mine|개인 태그 일을 함\ndone|5||태그 없는 일을 함\ndecision|6|acme/web|회사 프로젝트 결정\n' > "$T/journal.txt"
 ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; apply_journal "$2" abcd1234 lbl' _ "$S" "$T/journal.txt" >/dev/null 2>&1
 PJ=$(cat "$PM/journal/$TODAY.md"); CJ=$(cat "$CM/journal/$TODAY.md")
-yes "개인 일지: 회사 태그 줄" "$PJ" "회사 태그 일을 함"
+no  "개인 일지: 회사 태그 줄은 개인에 없음(회사 일지가 원본)" "$PJ" "회사 태그 일을 함"
 yes "개인 일지: 개인 태그 줄" "$PJ" "개인 태그 일을 함"
 yes "회사 일지에도: 회사 태그 줄" "$CJ" "회사 태그 일을 함"
 yes "회사 일지에도: 회사 프로젝트 슬러그 줄" "$CJ" "@acme/web 회사 프로젝트 결정"
@@ -161,11 +161,87 @@ CO bash -c '. "$1/lib.sh" >/dev/null 2>&1; apply_journal "$2" cccc1234 lbl' _ "$
 # maru remember (inbox.py)
 printf '회사 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" add "$PD" acme >/dev/null 2>&1
 printf '개인 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" add "$PD" mine >/dev/null 2>&1
-yes "remember: 개인 수신함" "$(cat "$PD/state/inbox.txt")" "@acme 회사 일은"
+no  "remember: 회사 태그 줄은 개인 수신함에 없음(회사가 원본)" "$(cat "$PD/state/inbox.txt" 2>/dev/null)" "@acme 회사 일은"
 yes "remember: 회사 태그 줄은 회사 수신함에도" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "@acme 회사 일은"
 no  "remember: 개인 태그 줄은 회사 수신함에 없음" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "개인 일은"
 printf '회사 일은 이렇게 한다\n' | ME "$PY" -I "$S/inbox.py" drop "$PD" acme >/dev/null 2>&1
 no  "remember --undo: 회사 수신함에서도 뺌" "$(cat "$CD/state/inbox.txt" 2>/dev/null)" "@acme 회사 일은"
+
+echo "== 소속과 원본: 할 일·프로젝트는 주인 칸 data 에, 개인 칸은 둘 다 읽는다"
+printf 'acme|7|회사 새 할 일|회사 일 이어서\nmine|6|개인 새 할 일|개인 일 이어서\nacme/web|5|회사 프로젝트 할 일|\n' > "$T/todos.stage"
+ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; log() { :; }; apply_todos "$2" merge' _ "$S" "$T/todos.stage" >/dev/null 2>&1
+yes "할 일: 회사 태그 줄은 회사 목록에" "$(cat "$CD/todos.txt")" "acme|7|회사 새 할 일"
+yes "할 일: 회사 프로젝트 슬러그 유지(회사 레지스트리로 확인)" "$(cat "$CD/todos.txt")" "acme/web|5|회사 프로젝트 할 일"
+no  "할 일: 개인 목록에 회사 줄 없음" "$(cat "$PD/todos.txt")" "회사 새 할 일"
+yes "할 일: 개인 태그 줄은 개인 목록에" "$(cat "$PD/todos.txt")" "개인 새 할 일"
+yes "할 일: 회사 추천도 회사 목록으로" "$(cat "$CD/suggestions.txt" 2>/dev/null)" "회사 일 이어서"
+no  "할 일: 개인 추천에 회사 프롬프트 없음" "$(cat "$PD/suggestions.txt" 2>/dev/null)" "회사 일 이어서"
+[ ! -e "$CD/todo-src.txt" ] || ! grep -q "회사" "$CD/todo-src.txt" && ok "할 일: 회사 몫에 개인 세션 출처를 적지 않음" || bad "회사 todo-src 에 개인 세션"
+[ ! -d "$CD/state/lock.d" ] && ok "할 일: 회사 잠금을 풀고 끝남" || bad "회사 잠금이 남음"
+OUT=$(ME "$PY" -I "$S/todo_cli.py")
+yes "maru todo(개인 칸): 회사 할 일도 보임" "$OUT" "회사 새 할 일"
+OUT=$(CO "$PY" -I "$S/todo_cli.py")
+yes "maru todo(회사 칸): 회사 할 일" "$OUT" "회사 새 할 일"
+no  "maru todo(회사 칸): 개인 할 일 없음" "$OUT" "개인 새 할 일"
+# 프로젝트 등록: 회사 레지스트리에 있는 태그의 새 슬러그는 회사로, 처음 보는 태그는 개인 + 소속 질문
+OUT=$(ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; log() { :; }; project_add acme api "회사 API"' _ "$S" 2>&1)
+yes "project add: 회사 태그는 회사 레지스트리에" "$(cat "$CD/projects.txt")" "acme|api|회사 API"
+no  "project add: 개인 레지스트리에 회사 줄 없음" "$(cat "$PD/projects.txt")" "acme|api"
+yes "project add: 결과 문장에 그 줄 제목" "$OUT" "회사 API"
+ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; log() { :; }; project_add newtag p "새 태그 일"' _ "$S" >/dev/null 2>&1
+yes "project add: 처음 보는 태그는 개인에" "$(cat "$PD/projects.txt")" "newtag|p|"
+yes "project add: 처음 보는 태그는 소속 질문에" "$(cat "$PD/state/space-ask.txt" 2>/dev/null)" "|newtag"
+ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; log() { :; }; project_add mine p2 "개인 둘째"' _ "$S" >/dev/null 2>&1
+no  "project add: 이미 개인인 태그는 묻지 않음" "$(cat "$PD/state/space-ask.txt" 2>/dev/null)" "|mine"
+OUT=$(ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; open_projects_text' _ "$S")
+yes "열린 프로젝트(개인 칸): 회사 프로젝트도" "$OUT" "acme/web"
+OUT=$(CO bash -c '. "$1/lib.sh" >/dev/null 2>&1; open_projects_text' _ "$S")
+no  "열린 프로젝트(회사 칸): 개인 프로젝트 없음" "$OUT" "mine/p1"
+# 결정(designdoc): 회사 프로젝트 문서는 회사 data 에
+printf '회사 결정 한 줄\n' | ME env MARU_LANG=ko bash -c '. "$1/lib.sh" >/dev/null 2>&1; _design_py decide acme/web' _ "$S" >/dev/null 2>&1
+yes "decide: 회사 프로젝트 문서는 회사 data" "$(cat "$CD/projects/acme/web/design.md" 2>/dev/null)" "회사 결정 한 줄"
+[ ! -e "$PD/projects/acme" ] && ok "decide: 개인 data 에 회사 문서 없음" || bad "개인 data 에 회사 문서가 생김"
+printf '섞인 결정\n' | ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; _design_py decide acme/web,mine/p1' _ "$S" >/dev/null 2>&1
+[ $? -ne 0 ] && ok "decide: 개인·회사 섞인 키는 거부" || bad "섞인 키를 적음"
+# 칸 변수 없는 개인 실행(launchd 새벽 정리): spaces.json 으로 같은 목록을 만든다
+printf '{"v":1,"companies":[{"slug":"x","name":"Acme","state":"active"}]}' > "$PD/spaces.json"
+NOENV() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$PD" MARU_COMPANY_ROOT="$CROOT" MEM="$PM" "$@"; }
+OUT=$(NOENV "$PY" -I "$S/spaces.py" data-dirs)
+yes "칸 변수 없는 개인 실행: 회사 data 를 안다" "$OUT" "$CD"
+OUT=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" MARU_COMPANY_ROOT="$CROOT" CLAUDE_CONFIG_DIR="$CC" "$PY" -I "$S/spaces.py" data-dirs)
+[ -z "$OUT" ] && ok "회사 계정 폴더로 도는 실행은 목록 없음" || bad "회사 실행이 회사 목록을 만듦: $OUT"
+# 옮기기: 개인에 남은 회사 소속 줄(adopt 로 소속을 정한 태그)을 회사 원본으로
+printf 'mine|p1|개인 프로젝트\nold|a|옛 회사 일\nmine|p2|개인 둘째\n' > "$PD/projects.txt"
+printf 'old/a|8|옛 회사 할 일|옛 일 이어서\nmine|5|남을 개인 일|\n' > "$PD/todos.txt"
+printf '%s|done|old/a|옛 끝낸 일\n%s|done|mine|개인 끝낸 일\n' "$(date +%s)" "$(date +%s)" > "$PD/todo-done.txt"
+printf '{"old/a":{"status":"open"},"mine/p1":{"status":"open"}}' > "$PD/project-state.json"
+mkdir -p "$PD/projects/old/a"; printf '# 옛 문서\n' > "$PD/projects/old/a/design.md"
+printf '@old/a 옛 회사 규칙\n@mine 개인 규칙\n' > "$PD/state/inbox.txt"
+printf '\n## 10:00 w (cccccccc)\n- [한 일] (5) @old/a 옛 회사 일지 줄\n- [한 일] (5) @mine 개인 일지 줄\n' >> "$PM/journal/$TODAY.md"
+OUT=$(NOENV bash -c '. "$1/lib.sh" >/dev/null 2>&1; MARU_SPACE_MOVE_TRIES=1 space_move adopt x old' _ "$S" 2>&1)
+yes "adopt: 결과 ok" "$OUT" "ok "
+yes "adopt: 프로젝트 줄이 회사 레지스트리로" "$(cat "$CD/projects.txt")" "old|a|옛 회사 일"
+no  "adopt: 개인 레지스트리에서 빠짐" "$(cat "$PD/projects.txt")" "old|a"
+yes "adopt: 할 일이 회사로" "$(cat "$CD/todos.txt")" "옛 회사 할 일"
+no  "adopt: 개인 할 일에서 빠짐" "$(cat "$PD/todos.txt")" "옛 회사 할 일"
+yes "adopt: 개인 할 일 남음" "$(cat "$PD/todos.txt")" "남을 개인 일"
+yes "adopt: 완료 표시가 회사로" "$(cat "$CD/todo-done.txt")" "옛 끝낸 일"
+no  "adopt: 개인 완료 표시에서 빠짐" "$(cat "$PD/todo-done.txt")" "옛 끝낸 일"
+yes "adopt: 프로젝트 상태가 회사로" "$(cat "$CD/project-state.json")" "old/a"
+no  "adopt: 개인 프로젝트 상태에서 빠짐" "$(cat "$PD/project-state.json")" "old/a"
+[ -f "$CD/projects/old/a/design.md" ] && [ ! -e "$PD/projects/old/a" ] && ok "adopt: 설계 문서 폴더가 회사로" || bad "설계 문서가 안 옮겨짐"
+yes "adopt: 수신함 줄이 회사로" "$(cat "$CD/state/inbox.txt")" "옛 회사 규칙"
+no  "adopt: 개인 수신함에서 빠짐" "$(cat "$PD/state/inbox.txt")" "옛 회사 규칙"
+yes "adopt: 일지 줄이 회사 일지로" "$(cat "$CM/journal/$TODAY.md")" "옛 회사 일지 줄"
+no  "adopt: 개인 일지에서 빠짐" "$(cat "$PM/journal/$TODAY.md")" "옛 회사 일지 줄"
+yes "adopt: 개인 일지 줄은 남음" "$(cat "$PM/journal/$TODAY.md")" "개인 일지 줄"
+ls "$PD/backups"/space-move-personal-*.tgz >/dev/null 2>&1 && ok "adopt: 개인 백업을 남김" || bad "개인 백업 없음"
+[ ! -d "$PD/state/lock.d" ] && [ ! -d "$CD/state/lock.d" ] && ok "adopt: 잠금을 모두 풂" || bad "잠금이 남음"
+B1=$(cat "$CD/todos.txt" "$PD/todos.txt" "$CM/journal/$TODAY.md")
+NOENV bash -c '. "$1/lib.sh" >/dev/null 2>&1; MARU_SPACE_MOVE_TRIES=1 space_move sweep' _ "$S" >/dev/null 2>&1
+[ "$(cat "$CD/todos.txt" "$PD/todos.txt" "$CM/journal/$TODAY.md")" = "$B1" ] && ok "sweep: 두 번 돌려도 같음(멱등)" || bad "sweep 이 다시 바꿈"
+OUT=$(CO bash -c '. "$1/lib.sh" >/dev/null 2>&1; space_move sweep' _ "$S" 2>&1)
+yes "회사 칸에서는 옮기기 거부" "$OUT" "거부"
 
 # 셸 프로필이 CLAUDE_CONFIG_DIR 를 덮은 경우의 방어: MARU_SPACE=company/x 인데 계정 폴더가 .../x/claude 가 아니면 모델·개인 읽기를 하지 않는다
 MM() { env -i PATH="$PATH" HOME="$HOME" MARU_SPACE="$1" CLAUDE_CONFIG_DIR="$2" "$PY" -I -c "import sys; sys.path.insert(0, '$S'); import spaces, mempick; print(spaces.config_mismatch(), mempick.enabled())"; }
@@ -234,7 +310,8 @@ yes "회사 CLAUDE.md 에 마루 블록" "$MD" "<!-- maru:begin -->"
 yes "회사 CLAUDE.md 의 블록 밖 사용자 글 보존" "$MD" "내 글 앞"
 yes "회사 블록의 기억 색인은 그 회사 기억 폴더" "$MD" "$CM/MEMORY.md"
 yes "회사 블록의 스킬 폴더는 회사 claude 아래" "$MD" "$CC/skills/korean-plain-writing/"
-no "회사 블록에 개인 CLAUDE.md 내용이 없다" "$MD" PERSONALMDCANARY
+no "회사 마루 블록 안에는 개인 CLAUDE.md 내용이 없다(개인 글은 따로 표식 된 블록)" "$(printf '%s' "$MD" | awk '/maru:begin/{f=1} f')" PERSONALMDCANARY
+yes "개인 CLAUDE.md 글은 maru:personal 블록으로 회사에 따라온다" "$(printf '%s' "$MD" | awk '/maru:personal:begin/{f=1} /maru:personal:end/{f=0} f')" PERSONALMDCANARY
 no "회사 블록에 개인 기억 경로가 없다" "$MD" "$PM"
 [ -f "$CC/skills/recall/.maru" ] && [ -f "$CC/skills/korean-plain-writing/.maru" ] && ok "회사 칸에 recall·korean-plain-writing 복사(.maru 표식)" || bad "회사 칸 스킬 복사 안 됨"
 no "회사 recall 스킬은 개인 복사본이 아니라 저장소 원본" "$(cat "$CC/skills/recall/SKILL.md")" PERSONALSKILLCANARY
@@ -267,6 +344,86 @@ ln -s "$LT/personal.md" "$CC/CLAUDE.md.maru-tmp"
 "$PY" -I "$S/maru_config.py" claude-md --file "$CC/CLAUDE.md" --block-file "$S/../README.md" --backup-dir "$CD/backups" >/dev/null 2>&1
 [ "$(cat "$LT/personal.md")" = PERSONALTRAP ] && ok "링크 tmp: 따라가서 쓰지 않음" || bad "링크 tmp 를 따라가 개인 파일을 덮음"
 rm -rf "$CC/skills" "$CC/CLAUDE.md" "$CC/CLAUDE.md.maru-tmp" "$CD/backups"
+
+# 개인 -> 회사 한 방향 사본(scripts/space_mirror.py): CLAUDE.md 개인 글·스킬·에이전트·명령·답 규칙 기억
+echo "== 개인 -> 회사 사본"
+PC=$HOME/.claude
+rm -rf "$CC" "$PC/skills" "$PC/agents" "$PC/commands"; mkdir -p "$CC" "$PC/skills/zz-one" "$PC/skills/zz-skip" "$PC/skills/synced" "$PC/skills/recall" "$PC/agents" "$PC/commands"
+printf '개인 앞 글 MIRRORTXT\n<!-- maru:begin -->\n개인 블록 PBLOCKCANARY\n<!-- maru:end -->\n개인 뒤 글\n' > "$PC/CLAUDE.md"
+printf 'ONE\n' > "$PC/skills/zz-one/SKILL.md"; printf 'SKIP\n' > "$PC/skills/zz-skip/SKILL.md"; printf 'SYN\n' > "$PC/skills/synced/SKILL.md"; printf 'PERSONALRECALL\n' > "$PC/skills/recall/SKILL.md"
+printf 'AG1\n' > "$PC/agents/ag-one.md"; printf 'AG2\n' > "$PC/agents/ag-skip.md"; printf 'CM1\n' > "$PC/commands/cm-one.md"
+printf '{"skip":["zz-skip","ag-skip","../bad"]}\n' > "$PD/space-share.json"
+mkdir -p "$CC/skills/zz-own" "$CC/agents"; printf 'COMPANYOWN\n' > "$CC/skills/zz-own/SKILL.md"; printf 'COMPANYAG\n' > "$CC/agents/ag-one.md"
+mkdir -p "$PC/skills/zz-own"; printf 'PERSONALOWN\n' > "$PC/skills/zz-own/SKILL.md"
+printf '회사 사용자 글 CTXT\n' > "$CC/CLAUDE.md"
+# 기억: 대상 1(scope global + feedback), 비대상(project 형, scope 없음, deprecated)
+mkgm() { printf -- '---\nname: %s\ndescription: %s 설명\nmetadata:\n  type: %s\n  scope: %s\n  status: %s\n---\n%s 본문\n' "$1" "$1" "$2" "$3" "$4" "$1" > "$PM/$1.md"; }
+mkgm rule-one feedback global stable; mkgm rule-proj project global stable; mkgm rule-loc feedback tag:me stable; mkgm rule-dep feedback global deprecated
+mkdir -p "$CM"; printf '#idx\n' > "$CM/MEMORY.md"; printf 'KEEPME\n' > "$CM/me--user-made.md"
+ASSET ko; rc=$?
+[ $rc -eq 0 ] && ok "사본: 성공(rc=0)" || bad "사본: rc=$rc"
+MD=$(cat "$CC/CLAUDE.md")
+yes "사본: 개인 글이 회사 CLAUDE.md 에" "$MD" "개인 앞 글 MIRRORTXT"
+yes "사본: 개인 글 표식" "$MD" "<!-- maru:personal:begin -->"
+no  "사본: 개인 마루 블록은 옮기지 않음" "$MD" PBLOCKCANARY
+yes "사본: 회사 사용자 글 보존" "$MD" "회사 사용자 글 CTXT"
+yes "사본: 회사 마루 블록 유지" "$MD" "<!-- maru:begin -->"
+[ "$(printf '%s' "$MD" | head -1)" = "<!-- maru:personal:begin -->" ] && ok "사본: 개인 블록이 맨 앞" || bad "사본: 개인 블록 위치"
+[ -f "$CC/skills/zz-one/.maru-mirror" ] && [ "$(cat "$CC/skills/zz-one/SKILL.md")" = ONE ] && ok "사본: 스킬 복사+표식" || bad "사본: 스킬"
+[ ! -e "$CC/skills/zz-skip" ] && [ ! -e "$CC/skills/synced" ] && ok "사본: 제외 목록·synced 는 복사 안 함" || bad "사본: 제외 스킬이 복사됨"
+[ ! -e "$CC/skills/recall/.maru-mirror" ] && [ "$(cat "$CC/skills/recall/SKILL.md")" != PERSONALRECALL ] && ok "사본: recall 은 마루 원본 그대로(개인 것으로 덮지 않음)" || bad "사본: recall 이 개인 것으로 덮임"
+[ "$(cat "$CC/skills/zz-own/SKILL.md")" = COMPANYOWN ] && ok "사본: 표식 없는 회사 스킬 보존" || bad "사본: 회사 스킬을 덮음"
+[ "$(cat "$CC/agents/ag-one.md")" = COMPANYAG ] && ok "사본: 표식 없는(목록에 없는) 회사 에이전트 보존" || bad "사본: 회사 에이전트를 덮음"
+[ ! -e "$CC/agents/ag-skip.md" ] && [ "$(cat "$CC/commands/cm-one.md")" = CM1 ] && ok "사본: 명령 복사·제외 에이전트 없음" || bad "사본: 에이전트·명령"
+has "$(cat "$CC/.maru-mirror.json")" '"cm-one"' && ok "사본: 사본 목록 파일" || bad "사본: 목록 파일"
+[ "$(cat "$CM/me--rule-one.md")" != "" ] && has "$(cat "$CM/me--rule-one.md")" "  mirror: me" && has "$(cat "$CM/me--rule-one.md")" "name: me--rule-one" && ok "사본: 답 규칙 기억 복사+mirror 표식" || bad "사본: 기억 복사"
+[ ! -e "$CM/me--rule-proj.md" ] && [ ! -e "$CM/me--rule-loc.md" ] && [ ! -e "$CM/me--rule-dep.md" ] && ok "사본: project 형·scope 아님·deprecated 기억은 복사 안 함" || bad "사본: 비대상 기억이 복사됨"
+[ "$(cat "$CM/me--user-made.md")" = KEEPME ] && ok "사본: 표식 없는 me-- 파일 보존" || bad "사본: 사용자 me-- 파일을 덮음"
+has "$(cat "$CM/MEMORY.md")" "(me--rule-one.md)" && ok "사본: 색인 줄 추가" || bad "사본: 색인"
+no  "사본: 회사 기억에 개인 비대상 카나리 없음" "$(cat "$CM"/me--*.md)" "rule-proj 본문"
+# 회사 기억에서 개인 기억이 recall 로 찾힌다
+# 멱등 + 원본이 바뀌면 따라감
+MT() { "$PY" -I -c 'import os,sys;print([os.stat(p).st_mtime_ns for p in sys.argv[1:]])' "$CC/skills/zz-one/SKILL.md" "$CM/me--rule-one.md" "$CC/agents/ag-one.md" "$CC/commands/cm-one.md" "$CC/.maru-mirror.json"; }
+M1=$(MT)
+sleep 0.05
+ASSET ko
+M2=$(MT)
+[ "$M1" = "$M2" ] && ok "사본: 두 번째 sync 는 아무것도 다시 쓰지 않음(멱등)" || bad "사본: 멱등 아님"
+printf 'ONE2\n' > "$PC/skills/zz-one/SKILL.md"; printf '바뀐 개인 글\n' > "$PC/CLAUDE.md"; mkgm rule-one feedback global stable; printf 'AGX\n' > "$PC/agents/ag-new.md"
+ASSET ko
+[ "$(cat "$CC/skills/zz-one/SKILL.md")" = ONE2 ] && ok "사본: 원본 변경이 스킬에 반영" || bad "사본: 스킬 갱신"
+has "$(cat "$CC/CLAUDE.md")" "바뀐 개인 글" && no "사본: 이전 개인 글은 사라짐" "$(cat "$CC/CLAUDE.md")" MIRRORTXT || bad "사본: CLAUDE.md 갱신"
+[ "$(cat "$CC/agents/ag-new.md")" = AGX ] && ok "사본: 새 에이전트 복사" || bad "사본: 새 에이전트"
+# 사라진 원본·새 제외·조건이 깨진 기억의 사본 삭제
+rm -rf "$PC/skills/zz-one" "$PC/agents/ag-new.md"; mkgm rule-one feedback tag:me stable
+printf '{"skip":["cm-one"]}\n' > "$PD/space-share.json"
+ASSET ko
+[ ! -e "$CC/skills/zz-one" ] && [ ! -e "$CC/agents/ag-new.md" ] && ok "사본: 원본이 사라진 스킬·에이전트 사본 삭제" || bad "사본: 사라진 사본이 남음"
+[ ! -e "$CC/commands/cm-one.md" ] && ok "사본: 새로 제외된 명령 사본 삭제" || bad "사본: 제외된 명령이 남음"
+[ ! -e "$CM/me--rule-one.md" ] && ok "사본: 조건이 깨진 기억 사본 삭제" || bad "사본: 기억 사본이 남음"
+no "사본: 삭제된 기억 사본의 색인 줄도 빠짐" "$(cat "$CM/MEMORY.md")" "(me--rule-one.md)"
+[ "$(cat "$CC/skills/zz-own/SKILL.md")" = COMPANYOWN ] && [ "$(cat "$CC/agents/ag-one.md")" = COMPANYAG ] && ok "사본: 삭제 때도 표식 없는 회사 항목 보존" || bad "사본: 회사 항목이 지워짐"
+# 개인 글이 없으면 블록을 지운다
+printf '<!-- maru:begin -->\nonly block\n<!-- maru:end -->\n' > "$PC/CLAUDE.md"
+ASSET ko
+no "사본: 개인 글이 없으면 개인 블록 삭제" "$(cat "$CC/CLAUDE.md")" "maru:personal"
+yes "사본: 회사 사용자 글은 여전히 보존" "$(cat "$CC/CLAUDE.md")" "회사 사용자 글 CTXT"
+# 링크 안전: 회사 쪽 링크 대상은 따라가지 않고, 개인 쪽 링크 원본은 읽지 않는다
+LT2=$T/linktrap2; mkdir -p "$LT2/target"; printf 'T\n' > "$LT2/target/SKILL.md"; printf 'EXT\n' > "$LT2/ext.md"
+mkdir -p "$PC/skills/zz-link" "$PC/skills/zz-two"; printf 'L\n' > "$PC/skills/zz-link/SKILL.md"; printf 'TWO\n' > "$PC/skills/zz-two/SKILL.md"; ln -s "$LT2/ext.md" "$PC/skills/zz-two/leak.md"
+ln -s "$LT2/target" "$PC/skills/zz-psym"; ln -s "$LT2/ext.md" "$PC/agents/ag-psym.md"
+ln -s "$LT2/target" "$CC/skills/zz-link"; printf '개인 글 N\n' > "$PC/CLAUDE.md"
+ASSET ko
+[ "$(cat "$LT2/target/SKILL.md")" = T ] && [ ! -e "$LT2/target/.maru-mirror" ] && ok "링크: 회사 쪽 링크 폴더에 쓰지 않음" || bad "링크: 회사 링크를 따라가 씀"
+[ ! -e "$CC/skills/zz-psym" ] && [ ! -e "$CC/agents/ag-psym.md" ] && [ ! -e "$CC/skills/zz-two/leak.md" ] && [ -f "$CC/skills/zz-two/SKILL.md" ] && ok "링크: 개인 쪽 링크 원본은 복사하지 않음" || bad "링크: 개인 링크를 따라감"
+rm -f "$CC/CLAUDE.md"; ln -s "$LT2/ext.md" "$CC/CLAUDE.md"
+ASSET ko
+[ "$(cat "$LT2/ext.md")" = EXT ] && ok "링크: 회사 CLAUDE.md 가 링크면 건너뜀" || bad "링크: CLAUDE.md 링크를 따라가 씀"
+# 크기 상한: 5MB 넘는 스킬은 건너뜀
+mkdir -p "$PC/skills/zz-big"; head -c 5300000 /dev/zero > "$PC/skills/zz-big/blob.bin"
+ASSET ko
+[ ! -e "$CC/skills/zz-big" ] && ok "상한: 5MB 넘는 스킬은 복사 안 함" || bad "상한: 큰 스킬이 복사됨"
+rm -rf "$CC" "$PC/skills" "$PC/agents" "$PC/commands" "$PC/CLAUDE.md" "$PD/space-share.json" "$CM"/me--*.md
 
 echo
 if [ $FAIL -eq 0 ]; then echo "test-spaces: $N 통과"; exit 0; else echo "test-spaces: $FAIL/$N 실패"; exit 1; fi

@@ -114,10 +114,14 @@ function memSlugParse(raw, scopes) {
 function mergeMemoryScopes(parts) {
   const items = []; let skipped = 0;
   for (const p of Array.isArray(parts) ? parts : []) {
-    const base = items.length; const its = Array.isArray(p.items) ? p.items : []; skipped += Number(p.skipped) || 0;
-    const rid = (id) => 'm' + (base + Number(String(id).slice(1)));
+    const base = items.length; skipped += Number(p.skipped) || 0;
+    // 회사 칸의 `me--*` 는 개인 원본의 사본(scripts/space_mirror.py)이라 목록·개수·레벨에서 뺀다. 남은 항목 순서대로 id 를 다시 매기고 뺀 항목으로 가는 링크는 버린다
+    const its = (Array.isArray(p.items) ? p.items : []).filter((m) => p.space === 'me' || !(m && typeof m.slug === 'string' && m.slug.startsWith('me--')));
+    const pos = new Map(its.map((m, i) => [m.id, i]));
+    const rid = (id) => 'm' + (base + pos.get(id));
+    const keep = (ids) => (ids || []).filter((x) => pos.has(x)).map(rid);
     for (const m of its) {
-      const o = { ...m, id: rid(m.id), out: (m.out || []).map(rid), in: (m.in || []).map(rid) };
+      const o = { ...m, id: rid(m.id), out: keep(m.out), in: keep(m.in) };
       if (p.space !== 'me') { o.space = p.space; o.fileSlug = m.slug; o.slug = memViewSlug(p.space, m.slug); if (p.tag) o.spaceName = p.name; }
       items.push(o);
     }

@@ -373,6 +373,25 @@ function surfBuild(src, sinceMs, untilMs) {
   return store;
 }
 
+// @MX:ANCHOR [surfp-dedupe] R31: 한 턴 안에서 같은 계획을 다른 서피스 id 로 다시 그린 앞 서피스를 뺀다(같은 체크리스트가 두 번 보이던 일)
+// @MX:SPEC docs/specs/live-surface.md
+// 앞 서피스가 steps 부품만 가졌고 그 항목 이름이 모두 뒤 서피스의 steps 항목 이름 안에 들면 앞 것을 뺀다. 뒤 것이 더 새 상태(작업 id 등)를 가진다. 원본 snap 은 바꾸지 않는다
+function surfDedupe(snap) {
+  if (!snap || !Array.isArray(snap.surfaces) || snap.surfaces.length < 2) return snap;
+  const labels = (sf) => sf.parts.filter((p) => p.t === 'steps').flatMap((p) => p.items.map((i) => String(i.label)));
+  const drop = new Set();
+  snap.surfaces.forEach((a, i) => {
+    if (a.s === SURFP_APP_BG || !a.parts.length || !a.parts.every((p) => p.t === 'steps')) return;
+    const la = labels(a); if (!la.length) return;
+    for (let j = i + 1; j < snap.surfaces.length; j++) {
+      const b = snap.surfaces[j]; if (b.s === SURFP_APP_BG) continue;
+      const lb = new Set(labels(b));
+      if (la.every((x) => lb.has(x))) { drop.add(i); return; }
+    }
+  });
+  return drop.size ? Object.assign({}, snap, { surfaces: snap.surfaces.filter((_, i) => !drop.has(i)) }) : snap;
+}
+
 // @MX:ANCHOR [surfp-freeze] 끝난 턴의 wait·run 항목을 unk(확인 안 됨)로 바꾼 사본. 신호 없이 ok 로 바꾸지 않는다
 // @MX:SPEC docs/specs/live-surface.md
 // keepTask 가 참이면 작업 id(task)가 달린 wait·run 항목은 그대로 둔다(R25: 백그라운드 작업은 턴이 끝나도 돈다)
@@ -528,9 +547,89 @@ function surfLiveView(p) {
   return null;
 }
 
+// ---- 입력 부품(live-surface.md R32~R37): surface_ask 요청 검증·답 만들기·서명할 글. 서버(scripts/surface_mcp.py)와 같은 규칙 ----
+const SASK_VER = 1;
+const SASK_ID_RE = /^[0-9a-f]{16,32}$/; // 요청 id(서버가 무작위로 만든다)
+const SASK_REQ_MAX_BYTES = 65536; // 요청·답 파일 상한
+const SASK_PARTS_MAX = 4; // 한 질문의 입력 부품
+const SASK_OPTS_MIN = 2; const SASK_OPTS_MAX = 6; // 고르기 칸의 선택지
+const SASK_LABEL_MAX = 80; const SASK_OPT_MAX = 40; const SASK_HINT_MAX = 80; const SASK_TITLE_MAX = 60;
+const SASK_FIELD_MAX = 300; const SASK_FIELD_DEF = 200; // 한 줄 칸 글자 상한(UTF-16 단위)
+const SASK_WAIT_MAX = 570; // 요청이 살아 있는 최대 초(서버의 기다림 한도)
+// 줄바꿈·탭을 포함한 제어 문자와 방향 전환 문자(보이지 않는 글자가 소스에 들어가지 않게 코드 번호로 만든다)
+const SASK_BAD = new RegExp('[\\u0000-\\u001F\\u007F-\\u009F' + [0x2028, 0x2029, 0x061C, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2066, 0x2067, 0x2068, 0x2069].map((c) => String.fromCodePoint(c)).join('') + ']');
+const saskText = (v, max, req) => typeof v === 'string' && (req ? v.trim().length > 0 : true) && v.length <= max && !SASK_BAD.test(v);
+// 요청 파일 한 개를 검증한다(순수). 시간 판정은 하지 않는다(부르는 쪽이 until 과 지금을 비교한다). -> { ok, req } | { ok:false }
+function saskParseRequest(text) {
+  const bad = { ok: false };
+  if (typeof text !== 'string' || text.length > SASK_REQ_MAX_BYTES) return bad;
+  let o; try { o = JSON.parse(text); } catch { return bad; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || o.v !== SASK_VER) return bad;
+  if (typeof o.id !== 'string' || !SASK_ID_RE.test(o.id)) return bad;
+  if (!Number.isSafeInteger(o.pid) || o.pid < 2) return bad;
+  if (!Number.isFinite(o.at) || !Number.isFinite(o.until) || !(o.until > o.at) || o.until - o.at > SASK_WAIT_MAX + 5) return bad;
+  if (typeof o.s !== 'string' || !SURFP_ID_RE.test(o.s)) return bad;
+  if (o.title !== undefined && !saskText(o.title, SASK_TITLE_MAX, true)) return bad;
+  if (!Array.isArray(o.parts) || o.parts.length < 1 || o.parts.length > SASK_PARTS_MAX) return bad;
+  const ids = new Set(); const parts = [];
+  for (const p of o.parts) {
+    if (!p || typeof p !== 'object' || Array.isArray(p) || typeof p.id !== 'string' || !SURFP_ID_RE.test(p.id) || ids.has(p.id)) return bad;
+    ids.add(p.id);
+    if (!saskText(p.label, SASK_LABEL_MAX, true)) return bad;
+    if (p.t === 'select') {
+      if (!Array.isArray(p.options) || p.options.length < SASK_OPTS_MIN || p.options.length > SASK_OPTS_MAX) return bad;
+      if (!p.options.every((x) => saskText(x, SASK_OPT_MAX, true)) || new Set(p.options).size !== p.options.length) return bad;
+      if (p.rec !== undefined && !p.options.includes(p.rec)) return bad;
+      parts.push({ id: p.id, t: 'select', label: p.label, options: p.options.slice(), ...(p.rec !== undefined ? { rec: p.rec } : {}) });
+    } else if (p.t === 'field') {
+      if (p.hint !== undefined && !saskText(p.hint, SASK_HINT_MAX, false)) return bad;
+      const max = p.max === undefined ? SASK_FIELD_DEF : p.max;
+      if (!Number.isSafeInteger(max) || max < 1 || max > SASK_FIELD_MAX) return bad;
+      if (p.opt !== undefined && typeof p.opt !== 'boolean') return bad;
+      parts.push({ id: p.id, t: 'field', label: p.label, max, opt: p.opt === true, ...(p.hint ? { hint: p.hint } : {}) });
+    } else return bad;
+  }
+  return { ok: true, req: { id: o.id, pid: o.pid, at: o.at, until: o.until, s: o.s, ...(o.title !== undefined ? { title: o.title } : {}), parts } };
+}
+// 화면의 값(부품 id -> 글)을 검증해 답 값으로 바꾼다(순수). 고르기는 선택지 중 하나, 한 줄 칸은 앞뒤 공백을 떼고 한도 안, 비울 수 있는 칸만 빈 글
+function saskBuildAnswer(req, values) {
+  if (!req || !Array.isArray(req.parts) || !values || typeof values !== 'object' || Array.isArray(values)) return { ok: false, reason: 'invalid' };
+  const out = {}; const summary = [];
+  for (const p of req.parts) {
+    const raw = Object.prototype.hasOwnProperty.call(values, p.id) ? values[p.id] : undefined;
+    if (p.t === 'select') {
+      if (typeof raw !== 'string' || !p.options.includes(raw)) return { ok: false, reason: 'empty' };
+      out[p.id] = raw;
+    } else {
+      const v = typeof raw === 'string' ? raw.trim() : '';
+      if (!v && !p.opt) return { ok: false, reason: 'empty' };
+      if (v.length > p.max || SASK_BAD.test(v)) return { ok: false, reason: 'invalid' };
+      out[p.id] = v;
+    }
+    summary.push({ label: p.label, value: out[p.id] });
+  }
+  return { ok: true, values: out, summary };
+}
+const saskHex = (s) => Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, '0')).join('');
+// 서명할 글(순수): maru-sask-v1, id, action, 답이면 부품 순서대로 <부품 id hex>:<값 hex>. 줄바꿈으로 잇는다
+function saskSignText(req, action, values) {
+  if (!req || typeof req.id !== 'string' || !SASK_ID_RE.test(req.id) || (action !== 'answer' && action !== 'skip')) return null;
+  const lines = ['maru-sask-v1', req.id, action];
+  if (action === 'answer') {
+    if (!Array.isArray(req.parts) || !values) return null;
+    for (const p of req.parts) { const v = values[p.id]; if (typeof v !== 'string') return null; lines.push(saskHex(p.id) + ':' + saskHex(v)); }
+  }
+  return lines.join('\n');
+}
+function saskAnswerJson(req, action, values, sig) {
+  if (typeof sig !== 'string' || !/^[0-9a-f]{2,1024}$/.test(sig) || !req || (action !== 'answer' && action !== 'skip')) return null;
+  return JSON.stringify({ v: SASK_VER, id: req.id, action, values: action === 'answer' ? values : {}, sig }) + '\n';
+}
+
 const api = {
   SURFP_ID_RE, SURFP_TASK_RE, SURFP_BG_TTL_MS, SURFP_LINE_MAX, SURFP_SURFACES_MAX, SURFP_PARTS_MAX, SURFP_ITEMS_MAX, SURFP_PATCHES_MAX, SURFP_STATES, SURFP_KINDS, SURFP_GRAPHS_MAX,
-  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfFreeze, surfTaskKeep,surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
+  surfOpParse, surfApply, surfHelloOf, surfOpsOf, surfBuild, surfDedupe, surfFreeze, surfTaskKeep,surfLate, surfSettle, surfAppBg, SURFP_APP_BG, surfLiveView,
+  SASK_ID_RE, SASK_REQ_MAX_BYTES, SASK_PARTS_MAX, SASK_FIELD_MAX, SASK_WAIT_MAX, saskParseRequest, saskBuildAnswer, saskSignText, saskAnswerJson,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

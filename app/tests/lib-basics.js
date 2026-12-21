@@ -1886,7 +1886,7 @@ t('화면 시험 모드·상세와 터미널 전환 정적 검사', () => {
   assert.ok(/uiOpen === 'project'\) openFirstProject/.test(rd) && /all\[0\] \|\| \(projView\.unsorted/.test(rd));
   assert.ok(/closeDetail\(false\); showActive\(true\)/.test(rd)); // 작업 공간이 바뀌면 상세를 닫고 나서 그린다
   assert.ok(/function showActive\(focus\) \{\s*if \(detailOpen\) return;/.test(rd)); // 숨은 컨테이너에서 xterm open 금지
-  assert.ok(/reason === 'size'/.test(rd) && /projectStateFits\(next\)/.test(main));
+  assert.ok(/reason === 'size'/.test(rd) && /projectStateFits\(slice\)/.test(main));
   for (const lg of I.LANGS) assert.ok(I.STR[lg]['proj.err.size'], lg);
 });
 t('프로젝트 문구(ko·en): 이어서 하기 템플릿은 안전하게 시작하고 제목만 끼운다', () => {

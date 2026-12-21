@@ -396,3 +396,9 @@ function spCalNeed(cg, p, evs) {
 }
 // 회사 목록의 일정에 붙이는 출처 표시(없으면 빈 배열).
 function spCalSrc(ev) { return typeof ev.src === 'string' && ev.src ? [el('span', 'cal-src', ev.src)] : []; }
+// 승인함의 소속 질문 줄: 태그가 개인 일인지 회사 일인지. 답은 태그와 회사 slug 만 보낸다(main 이 파일·회사 목록과 대조). inboxRun 은 승인함의 실행 도우미
+function spaceAskRow(row, a, inboxRun) {
+  const q = el('div', 'apv-top'); q.append(el('span', 'apv-kind', T('inbox.kind.space')), el('span', 'apv-name', T('inbox.space.q', { tag: a.name }))); const qa = el('div', 'apv-acts');
+  const sbtn = (label, cls, slug) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.act = 'space-' + (slug || 'me'); b.addEventListener('click', () => inboxRun(() => window.maru.inboxSpaceAsk(a.slug, slug), (res) => T(res && res.moved ? 'inbox.ok.spaceMoved' : 'inbox.ok.spaceKept', { tag: a.name }), a.slug)); qa.append(b); };
+  sbtn(T('inbox.space.me'), '', ''); for (const c of Array.isArray(a.companies) ? a.companies : []) sbtn(T('inbox.space.co', { name: c.name }), 'primary', c.slug); row.append(q, qa); return row;
+}

@@ -1105,7 +1105,7 @@ function numberTargets(wsIds, projectKeys, max = GOTO_MAX) {
 // 합치기 가능 여부(렌더러가 보낸 키는 main 의 요약 목록과 대조한 뒤 이 함수로 한 번 더 본다)
 function canMerge(list, key, into) {
   const a = (list || []).find((x) => x.key === key); const b = (list || []).find((x) => x.key === into);
-  return !!a && !!b && a.kind === 'project' && b.kind === 'project' && key !== into && a.status === 'open' && b.status === 'open' && a.tag === b.tag;
+  return !!a && !!b && a.kind === 'project' && b.kind === 'project' && key !== into && a.status === 'open' && b.status === 'open' && a.tag === b.tag && (a.space || 'me') === (b.space || 'me'); // 칸이 다른 둘은 합치지 않는다
 }
 // ---- 마루에게 분류 맡기기: 앱이 분류 안 된 기록 목록(스냅샷)을 파일로 넘기고, 마루가 쓴 답 파일을 앱이 검증해 entrySort 에 넣는다 ----
 const SORT_SNAP_MAX = 100; // 한 묶음에 넘기는 기록·할 일 수(최근 것부터). 300건은 맥에서 4분 가까이 걸려 실행 제한에 걸렸다
@@ -1580,6 +1580,85 @@ function spaceEnv({ space, spaces, root, maruHomeReal, loginOnly } = {}) {
   }
   return { ok: true, env: { MARU_SPACE: 'me', MARU_SPACE_NAME: '', MARU_SPACE_READS: reads.length ? JSON.stringify(reads) : '' } };
 }
+// ---- 칸이 보는 자료 출처(할 일·프로젝트·일지·하루 회고) ----
+// 규칙: 같은 회사 몫은 어느 칸에서 보든 같은 원본(그 회사 칸 폴더)에서 같게 보인다. 개인 칸은 개인 + active 회사들, 회사 칸은 그 회사 하나만.
+// 개인 칸이 아닌데 개인 출처가 들어가면 안 된다. cur: 지금 칸, companies: [{ slug, name, state }] -> [{ space, name, company }]. 회사를 못 찾거나 active 가 아니면 []
+function viewSourceScopes(cur, companies) {
+  const act = (Array.isArray(companies) ? companies : []).filter((c) => c && c.state === 'active' && validCompanySlug(c.slug)).map((c) => ({ space: 'company/' + c.slug, name: cleanSpaceName(c.name, c.slug), company: true }));
+  if (cur === 'me') return [{ space: 'me', name: '', company: false }, ...act];
+  if (typeof cur === 'string' && validSpace(cur)) return act.filter((a) => a.space === cur);
+  return [];
+}
+// 출처의 할 일 목록에 주인 칸을 단다(회사면 이름도). 원본 항목은 바꾸지 않는다
+function annotateTodos(items, src) {
+  return (Array.isArray(items) ? items : []).map((t) => ({ ...t, space: src.space, ...(src.company ? { spaceName: src.name } : {}) }));
+}
+// 칸별 완료 표시: { <칸>: entries } 에서 항목 주인 칸의 것으로만 거른다. parts: [{ space, items }] -> 합친 목록(출처 순서 유지)
+function filterTodosBySource(parts, doneBy, nowSec, filter) {
+  const out = [];
+  for (const p of Array.isArray(parts) ? parts : []) out.push(...filter(p.items, doneBy && Array.isArray(doneBy[p.space]) ? doneBy[p.space] : [], nowSec));
+  return out;
+}
+// 프로젝트 키(태그/슬러그, 분류 안 된 묶음은 태그) -> 주인 칸. 출처 순서(개인이 먼저)로 레지스트리, 일지·할 일, 상태 파일 순으로 먼저 본 칸이 주인이다.
+// parts: [{ space, registry, entries, todos, state }]
+function projectOwnerMap(parts) {
+  const out = new Map();
+  const list = Array.isArray(parts) ? parts : [];
+  // 셸(scripts/spaces.py owner)과 같은 규칙: 최상위 태그가 한 회사 레지스트리에만 있고 개인 레지스트리에 없으면 그 태그의 모든 키는 그 회사
+  const tagsOf = (p) => new Set((Array.isArray(p.registry) ? p.registry : []).map((r) => (typeof r.key === 'string' ? r.key.split('/')[0] : '')).filter(Boolean));
+  const meTags = new Set(); const coTags = new Map();
+  for (const p of list) { const ts = tagsOf(p); if (p.space === 'me') ts.forEach((t) => meTags.add(t)); else ts.forEach((t) => { if (!coTags.has(t)) coTags.set(t, new Set()); coTags.get(t).add(p.space); }); }
+  const tagOwner = (k) => { const t = k.split('/')[0]; if (meTags.has(t)) return null; const c = coTags.get(t); return c && c.size === 1 ? [...c][0] : null; };
+  const put = (k, s) => { if (typeof k === 'string' && k && !out.has(k)) out.set(k, tagOwner(k) || s); };
+  for (const p of list) for (const r of Array.isArray(p.registry) ? p.registry : []) put(r.key, p.space);
+  for (const p of list) {
+    for (const e of Array.isArray(p.entries) ? p.entries : []) { if (e && e.tag) put(e.slug ? e.tag + '/' + e.slug : e.tag, p.space); }
+    for (const t of Array.isArray(p.todos) ? p.todos : []) { if (t && t.tag) put(t.project && t.project.startsWith(t.tag + '/') ? t.project : t.tag, p.space); }
+  }
+  for (const p of list) if (p.state && typeof p.state === 'object') for (const k of Object.keys(p.state)) put(k, p.space);
+  return out;
+}
+// 출처별 프로젝트 상태를 하나로(키마다 주인 칸 파일의 값만 쓴다. 주인이 아닌 파일의 같은 키는 버린다)
+function mergeProjectStates(parts, owners) {
+  const out = {};
+  for (const p of Array.isArray(parts) ? parts : []) {
+    if (!p.state || typeof p.state !== 'object') continue;
+    for (const k of Object.keys(p.state)) if ((owners.get(k) || p.space) === p.space) out[k] = p.state[k];
+  }
+  return out;
+}
+// 합친 상태에서 한 칸이 쓸 몫: 주인이 그 칸인 키만(주인을 모르는 키는 fallback 칸)
+function projectStateSlice(state, owners, space, fallback) {
+  const out = {};
+  if (!state || typeof state !== 'object') return out;
+  for (const k of Object.keys(state)) if ((owners.get(k) || fallback || 'me') === space) out[k] = state[k];
+  return out;
+}
+// 두 프로젝트 키의 주인이 같은 칸인가(칸이 다른 프로젝트 합치기는 거절한다)
+function sameProjectSpace(owners, a, b) { return (owners.get(a) || 'me') === (owners.get(b) || 'me'); }
+// 일지 항목 합치기: 날짜 내림차순(같은 날은 출처 순서). 출처마다 하나씩
+function mergeSourceEntries(lists) {
+  const all = [];
+  for (const l of Array.isArray(lists) ? lists : []) all.push(...(Array.isArray(l) ? l : []));
+  return all.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+}
+// 하루 회고 합치기: parts [{ company, name, diaries(Map day -> {title, body}) }] -> Map. 같은 날 여럿이면 앞(개인) 것이 앞이고 뒤 것은 「[이름] 제목」 머리를 달아 이어 붙인다.
+// 개인 칸에서 회사 것만 있는 날은 제목 앞에 [이름]을 단다. 회사 칸(출처 하나)은 그대로
+function mergeDiaries(parts) {
+  const list = Array.isArray(parts) ? parts : [];
+  const out = new Map();
+  const multi = list.length > 1;
+  for (const p of list) {
+    if (!(p.diaries instanceof Map)) continue;
+    for (const [day, d] of p.diaries) {
+      const tagged = multi && p.company ? '[' + p.name + '] ' : '';
+      const prev = out.get(day);
+      if (!prev) out.set(day, { title: tagged + d.title, body: d.body });
+      else out.set(day, { title: prev.title, body: (prev.body ? prev.body + '\n\n' : '') + tagged + d.title + (d.body ? '\n' + d.body : '') });
+    }
+  }
+  return out;
+}
 // ---- 칸 화면 판정(띠에 보일 작업 공간, 칸 단추 표지, 첫 만남 카드, 로그인 풀림) ----
 // 작업 공간의 칸. 없으면 me
 function spaceOfWs(w) { return w && validSpace(w.space) ? w.space : 'me'; }
@@ -1820,6 +1899,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
+  viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
   companySettingsMerge, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };

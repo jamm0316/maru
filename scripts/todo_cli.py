@@ -62,6 +62,12 @@ def main(argv, runner=None, out=None):
     out = out or sys.stdout
     data = os.environ.get("MARU_DATA") or os.path.join(os.environ.get("MARU_HOME") or os.path.dirname(HERE), "data")
     items = hide_done(load_todos(os.path.join(data, "todos.txt")), os.path.join(data, "todo-done.txt"), time.time())
+    try:   # 개인 칸: 회사 소속 할 일(원본은 그 회사 data)도 그 회사의 완료 표시로 걸러 합친다. 회사 칸은 reads() 가 비어 자기 것만
+        import spaces
+        for r in spaces.reads():
+            items += hide_done(load_todos(os.path.join(r["data"], "todos.txt")), os.path.join(r["data"], "todo-done.txt"), time.time())
+    except Exception:
+        pass
     args = argv[1:]
     if not args:
         if not items:
