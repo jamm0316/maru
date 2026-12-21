@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  talkViewOf, noticeLinesOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
+  talkViewOf, noticeLinesOf, noticeOpenerOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, reportSum, STATE_DIR, talkFileOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir } = ST;
@@ -47,6 +47,13 @@ function noticeLinesOf(w) {
   if (!e || !e.buf) return null;
   if (e.nl === undefined) e.nl = L.noticeTurnLines(e.buf);
   return e.nl;
+}
+// 알림 종류(notices R13): 답을 시작한 사용자 기록 { by, at }
+function noticeOpenerOf(w) {
+  const e = talkTailOf(w, true);
+  if (!e || !e.buf) return null;
+  if (e.op === undefined) e.op = L.noticeTurnOpener(e.buf);
+  return e.op;
 }
 function talkTailOf(w, peek) {
   const sid = ST.talkSid(w, peek); const file = talkFileOf(sid, w.space);
@@ -663,6 +670,7 @@ const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'r
 ipcMain.handle('read:send', async (e, arg) => {
   const w = arg && typeof arg === 'object' ? SYS.wsFrom(e, arg.id) : null;
   if (!w) return { ok: false, reason: 'invalid' };
+  w.userSentAt = Date.now(); // 알림 종류(notices R13): 사람이 앱에서 보낸 글로 시작한 턴인지 본다(메모리에만)
   if (Array.isArray(arg.tokens) && arg.tokens.length > 0 && L.slashCmdOf(arg.text) && !L.slashPathLike(arg.text, cmdItemsOf(w))) return { ok: false, reason: 'img-slash' }; // 이미지와 슬래시 명령은 함께 보내지 않는다. 경로로 시작하는 글은 명령이 아니므로 보낸다
   if (Array.isArray(arg.tokens) && arg.tokens.length > 0) return readSendWithImages(w, arg); // 이미지가 있을 때만 따로 가는 길. tokens 가 없거나 비면 아래 기존 경로 그대로
   const c = L.readCleanSend(arg.text);

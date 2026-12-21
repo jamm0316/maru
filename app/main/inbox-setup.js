@@ -64,8 +64,8 @@ const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 's
 // 알림 = 새벽 정리·회고 로그 + 마루가 적은 결정(되돌리기 단추, memory-loop R24). 결정 알림은 로그 알림의 개수 상한에 밀리지 않는다
 function allNotifs() {
   let dn = []; try { dn = require('./candidates').notifs(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
-  let nv = []; let cl = ''; try { const N = require('./notices'); nv = N.events(); cl = N.cleared(); } catch { /* 알림 모듈이 없으면 빈 목록 */ }
-  return L.noticeAfter(L.mergeBriefing([S.cache.notifs || [], dn, nv], L.INBOX_NOTIF_MAX + dn.length + nv.length), cl); // 앱 알림(notices)은 상한에 밀리지 않는다. 「모두 지우기」 뒤의 것만
+  let nv = []; let cl = ''; let pf = null; try { const N = require('./notices'); nv = N.events(); cl = N.cleared(); pf = N.prefs(); } catch { /* 알림 모듈이 없으면 빈 목록 */ }
+  return L.noticeAfter(L.mergeBriefing([S.cache.notifs || [], dn, nv], L.INBOX_NOTIF_MAX + dn.length + nv.length), cl).filter((e) => L.noticeLevel(e, pf) !== 'off'); // 끈 종류는 목록에서도 뺀다(notices R13) // 앱 알림(notices)은 상한에 밀리지 않는다. 「모두 지우기」 뒤의 것만
 }
 function inboxView() {
   const f = INBOX_FAKE ? fakeInbox() : null;
@@ -77,7 +77,8 @@ function inboxView() {
   const rem0 = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
   const fr = f ? { items: rem0.items, needLists: false } : require('./spaces').filterReminders(rem0.items); // 칸별 목록
   const rem = { ...rem0, items: fr.items, needLists: fr.needLists };
-  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc, ...(f ? [] : sa)], notifications: m.list, unseen: m.unseen, reminders: rem };
+  let pf = null; try { pf = require('./notices').prefs(); } catch { /* 기본값 */ }
+  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc, ...(f ? [] : sa)], notifications: m.list, unseen: m.unseen, reminders: rem, noticePrefs: L.noticePrefs(pf) };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
 ipcMain.handle('inbox:mark-seen', (e) => {
