@@ -287,6 +287,31 @@ check "쓰기 실패에도 exit 0 과 출력 유지" sh -c '[ "$1" = 0 ]' _ "$rc
 check "쓰기 실패에도 변경분 출력" has "$r4" "쓰기실패"
 printf '%s\n' "$DOCBAK" > "$DOC"
 
+echo "== 빠른 길(R24a): 래퍼가 푼 값이 있으면 lib.sh 를 다시 읽지 않는다"
+REC=$T/good/python3-rec; RECLOG=$T/py-rec.log
+printf '%s\n' '#!/bin/sh' "echo called >> \"$RECLOG\"" "exec \"$REAL_PY\" \"\$@\"" > "$REC"; chmod +x "$REC"
+KEY="$REPO|$DATA||||$PROJ|$FAKE_HOME"
+FAST=(MARU_HOME="$REPO" MARU_HOOK_MEM="$MEM" MARU_LANG=ko MARU_HOOK_PY="$REC" MARU_HOOK_KEY="$KEY")
+for i in 1 2 3 4 5 6; do start sid-f$i >/dev/null; done
+mkdoc "$DOC" '- D-1 (2026-12-01): 처음 결정' '- D-77 (2026-12-21): 빠른 길 시험'
+slow=$(ev UserPromptSubmit sid-f1 "x" MARU_HOME="$REPO"); rm -f "$RECLOG"
+fast=$(ev UserPromptSubmit sid-f2 "x" "${FAST[@]}")
+check "빠른 길이 래퍼의 python 으로 돌았다(lib.sh 안 읽음)" [ -s "$RECLOG" ]
+check "빠른 길의 출력이 lib.sh 길과 같다" sh -c '[ -n "$1" ] && [ "$1" = "$2" ]' _ "$slow" "$fast"
+rm -f "$RECLOG"
+out=$(ev UserPromptSubmit sid-f3 "x" "${FAST[@]}" MARU_HOOK_KEY="$REPO|/elsewhere||")
+check "열쇠가 다르면(다른 data 로 물려받음) lib.sh 길로 돈다" sh -c '[ ! -s "$1" ] && [ "$2" = "$3" ]' _ "$RECLOG" "$out" "$slow"
+rm -f "$RECLOG"
+out=$(ev UserPromptSubmit sid-f4 "x" "${FAST[@]}" MARU_LANG=)
+check "언어 값이 없으면 lib.sh 길로 돈다" sh -c '[ ! -s "$1" ] && [ "$2" = "$3" ]' _ "$RECLOG" "$out" "$slow"
+rm -f "$RECLOG"
+out=$(ev UserPromptSubmit sid-f5 "x" "${FAST[@]}" MARU_HOOK_MEM="$PROJ/../x/memory")
+check "기억 폴더에 .. 이 있으면 lib.sh 길로 돈다" sh -c '[ ! -s "$1" ] && [ "$2" = "$3" ]' _ "$RECLOG" "$out" "$slow"
+rm -f "$RECLOG"; out=$(ev UserPromptSubmit sid-f6 "x" "${FAST[@]}" PROJECTS="$T/other")
+check "PROJECTS 가 다르게 물려받히면 lib.sh 길로 돈다" [ ! -s "$RECLOG" ]
+check "래퍼가 lib.sh 로 푼 값을 넘긴다" sh -c 'grep -q "export MARU_HOOK_MEM MARU_HOOK_PY MARU_HOOK_KEY" "$1"' _ "$REPO/scripts/maru-claude.sh"
+printf '%s\n' "$DOCBAK" > "$DOC"
+
 echo "== install·uninstall·doctor 훅 등록"
 SJ=$T/settings.json; : > /dev/null
 IT=$T/inst; mkdir -p "$IT/claude" "$IT/data"
