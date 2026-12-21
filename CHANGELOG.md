@@ -13,6 +13,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - When a follow-up instruction does not go through, Maru explains the reason in plain words and does not ask you to run terminal commands.
 - When a sub-session's report ended with a question for you, Maru passed it on as a warning and did not ask. Maru now asks the same question with the same options, and sends your pick to that session.
 - Moving company work to the company space stopped with "not an active company" when it ran outside the app, and its output had unrelated macOS help text in it.
+- In the personal space, the morning brief linked events only to personal goals. It now also uses company goals, marked with the company name.
 
 ## [1.10.0] - 2026-12-21
 
