@@ -482,10 +482,15 @@ def write_relay_mark(data, sid, pairs, found=(), out="", lang="ko"):
     try:
         if stat.S_ISREG(os.fstat(fd).st_mode): os.write(fd, line)
     finally: os.close(fd)
+    if n:
+        try:
+            import relayhand
+            relayhand.note(data, sid, rec["at"], its[:8])   # 총괄 세션이면 넘길 때 붙일 수 있게 남긴다(하위 세션은 아무것도 안 함)
+        except Exception: pass
     return out
 
 
-USED_RE = re.compile(r"^<!--\s*maru-used:([r0-9,\s]{0,80})-->$")  # 겹치는 반복 없이(역추적이 선형)
+USED_RE = re.compile(r"^<!--\s*maru-used:([rh0-9,\s]{0,80})-->$")  # h 번호는 총괄이 넘긴 항목(relayhand). 겹치는 반복 없이(역추적이 선형)
 TASKS_TAIL_RE = re.compile(r"^[ \t]*<!--[ \t]*maru-tasks:.*-->[ \t]*$")  # 하위 세션의 일 목록 표지(child R30): 쓰임 표시 뒤에 붙을 수 있다
 
 
@@ -536,6 +541,10 @@ def relay_feedback(data, sid, at):
         elif mark is not None and ans is not None and o.get("role") == "user": break
     used = used_of(ans) if mark is not None else None
     if used is None: return
+    try:
+        import relayhand
+        if relayhand.handed(data, sid, at): return   # 하위 세션에 넘긴 턴: 총괄 답으로 판정·감점하지 않는다(넘긴 세션의 답이 판정한다)
+    except Exception: pass
     now = int(time.time())
     rows = [{"t": now, "k": x["id"], "v": "used" if x.get("r") in used else "unused",
              "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3], "q": strip_bad(q)[:120]} for x in mark.get("items") or []
@@ -628,6 +637,11 @@ def delta(data, mem, home, lang, env_project, inp):
         out_lines = set(out.split("\n"))
         try: out = write_relay_mark(data, sid, [(items[i], kinds[i]) for i in used_idx if i < len(kinds) and kinds[i]],
                                     [f for f in found if f["line"].split("\n")[0] in out_lines], out, lang)
+        except Exception: pass
+    if not LAST_RELAY[0] and not resume:
+        try:
+            import relayhand
+            relayhand.note(data, sid, int(time.time()), [])   # 전달이 없는 턴도 남겨, 이 턴에 넘길 때 지난 턴의 전달이 붙지 않게 한다
         except Exception: pass
     for k in [ikeys[i] for i in used_idx if i < len(ikeys) and ikeys[i]] + [k for k, t in skeys if t.split("\n")[0] in out]:
         if k not in sh_set: sh.append(k); sh_set.add(k)

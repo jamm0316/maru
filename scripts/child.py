@@ -212,6 +212,7 @@ def cmd_open(data, args):
         say_err(T("거부: 브리핑이 비어 있습니다.", "Rejected: the brief is empty.")); return 2
     if len(prompt) > PROMPT_MAX:
         say_err(T("거부: 브리핑이 %d자를 넘습니다(%d자). 줄여서 다시 보내 주세요." % (PROMPT_MAX, len(prompt)), "Rejected: the brief is longer than %d characters (%d). Shorten it and resend." % (PROMPT_MAX, len(prompt)))); return 2
+    prompt = _hand(data, prompt)
     now_ms = int(time.time() * 1000)
     ver = 2 if squad else 1   # 스쿼드를 지정한 요청만 v=2(서명에 squad 가 들어간다). 아니면 예전 v=1 그대로
     d = {"v": ver, "from": sess, "cwd": cwd, "title": title, "prompt": prompt, "at": now_ms}
@@ -386,7 +387,7 @@ def clean_text(s):
 # 하위 세션이 답 끝에 다는 일 목록 표지(child R30): `<!-- maru-tasks: [{"task":"…","state":"done|open","note":"…"}] -->` 한 줄.
 # 답의 마지막 줄일 때만 읽고 그 줄을 보고 글에서 뗀다. 모양이 틀리면 목록 없음(None): 앱이 자동 완료 전에 모델 판정으로 대신한다
 TASKS_LINE_RE = re.compile(r"[ \t]*<!--[ \t]*maru-tasks:[ \t]*(.*?)[ \t]*-->[ \t]*")
-USED_LINE_RE = re.compile(r"<!--\s*maru-used:[r0-9,\s]{0,80}-->")  # 앱 화면용 쓰임 표시 줄(겹치는 반복 없이)
+USED_LINE_RE = re.compile(r"<!--\s*maru-used:[rh0-9,\s]{0,80}-->")  # 앱 화면용 쓰임 표시 줄(겹치는 반복 없이)
 TASKS_MAX = 12
 TASK_TEXT_MAX = 80
 
@@ -437,6 +438,11 @@ def cmd_report_write(data, args):
     else:
         tp = o.get("transcript_path")
         text = last_assistant_text(tp if isinstance(tp, str) else "", projects_root)
+    try:   # 총괄이 넘긴 전달을 이 답의 쓰임 표시로 판정한다(memory-loop R42, scripts/relayhand.py)
+        import relayhand
+        tp = o.get("transcript_path")
+        relayhand.judge(data, parent, tp if isinstance(tp, str) else "", text)
+    except Exception: pass
     text, tasks = take_tasks(text)
     text = redact_secrets(text, T("[비밀값 가림]", "[secret redacted]"))   # 쓸 때 가린다(읽을 때 한 번 더 가린다)
     surf = last_surface_block(text)   # 자르기 전에 마지막 화면 블록을 따로 담는다(앱이 선택지를 다시 해석한다. 마루의 컨텍스트에는 넣지 않는다)
@@ -840,6 +846,15 @@ def tell_mac(key_hex, frm, to, at, prompt):
 
 # @MX:ANCHOR [child-tell] 하위 세션 하나에 이어 지시하는 요청 파일을 쓴다(새 세션을 열지 않는다)
 # @MX:SPEC docs/specs/child-sessions.md
+def _hand(data, prompt):
+    """이번 턴에 마루가 받은 전달 항목을 넘기는 지시 끝에 붙인다(memory-loop R42, scripts/relayhand.py). 어떤 실패에도 prompt 그대로."""
+    try:
+        import relayhand
+        return relayhand.attach(data, prompt, PROMPT_MAX, "en" if T("ko", "en") == "en" else "ko")
+    except Exception:
+        return prompt
+
+
 def cmd_tell(data, args):
     env = _maru_env()
     if not env:
@@ -865,6 +880,7 @@ def cmd_tell(data, args):
         say_err(T("거부: 지시가 비어 있습니다.", "Rejected: the instruction is empty.")); return 2
     if len(prompt) > PROMPT_MAX:
         say_err(T("거부: 지시가 %d자를 넘습니다(%d자)." % (PROMPT_MAX, len(prompt)), "Rejected: the instruction is longer than %d characters (%d)." % (PROMPT_MAX, len(prompt)))); return 2
+    prompt = _hand(data, prompt)
     now_ms = int(time.time() * 1000)
     d = {"v": 3, "from": sess, "to": to, "prompt": prompt, "at": now_ms}
     d["mac"] = tell_mac(key, sess, to, now_ms, prompt)
