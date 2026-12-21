@@ -1722,7 +1722,7 @@
     for (const n of ['se-sources', 'se-links', 'se-times', 'se-inputs']) $(n).replaceChildren();
     if (seKind === 'brief') for (const k of Lib.BRIEF_INPUTS) {
       const lab = el('label', 'tog'); const cb = el('input'); cb.type = 'checkbox'; cb.value = k; cb.checked = f.inputs.includes(k);
-      lab.append(cb, el('span', '', T('sched.in.' + k))); $('se-inputs').append(lab);
+      lab.append(cb, el('span', '', T('sched.in.' + k + (k === 'calendar' ? '.short' : '')))); $('se-inputs').append(lab);
     }
     (f.sources || []).forEach(seAddSource); (f.links || []).forEach(seAddLink); f.times.forEach(seAddTime); seSync();
     seClearErrors();

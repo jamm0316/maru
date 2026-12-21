@@ -290,6 +290,41 @@ t('아침 요약 정의: 빠진 칸은 평일 08:30·읽을 범위 전부로 채
   for (const k of ['days', 'times', 'inputs']) { const s = bstored(); delete s[k]; assert.strictEqual(L.schedNormalize(s, true).ok, false, '저장된 항목은 ' + k + ' 를 채우지 않는다'); }
   assert.strictEqual(why({ kind: 'mail' }), 'kind', '모르는 종류');
 });
+t('아침 요약 calendar 입력: 새 값 받음, 옛 정의(여섯 개) 그대로 통과, 새 등록 기본값에 들어감', () => {
+  assert.deepStrictEqual(L.BRIEF_INPUTS, ['todos', 'journal', 'reports', 'inbox', 'schedules', 'decisions', 'calendar']);
+  assert.ok(L.schedNormalize(breq(), false).def.inputs.includes('calendar'), '새 등록 기본값');
+  const old = L.BRIEF_INPUTS.slice(0, 6);
+  const s = bstored({ inputs: old });
+  const n = L.schedNormalize(s, true);
+  assert.strictEqual(n.ok, true); assert.deepStrictEqual(n.def.inputs, old, '저장된 정의는 바꾸지 않는다');
+  assert.strictEqual(L.schedEntries([s], { morning: L.schedHash(s) })[0].ready, true, '옛 정의의 승인 해시는 그대로');
+  const withCal = bstored({ inputs: ['calendar', 'todos'] });
+  assert.deepStrictEqual(L.schedNormalize(withCal, true).def.inputs, ['todos', 'calendar']);
+  assert.strictEqual(L.schedEntries([withCal], { morning: L.schedHash(withCal) })[0].ready, true);
+  assert.strictEqual(L.briefInputs(['calendar']).length, 1);
+  assert.strictEqual(L.briefInputs(L.BRIEF_INPUTS).length, 7);
+  assert.strictEqual(L.briefInputs([...L.BRIEF_INPUTS, 'x']), null);
+});
+t('briefCalendarEnv: 칸 거르기 뒤 날짜·시각·제목만, 20개·60자, 꺼짐이면 없음', () => {
+  const now = new Date(2026, 11, 17, 8, 0);
+  const ev = [
+    { day: 'today', allDay: false, time: '09:30', title: '팀 회의', cals: ['업무'], src: 'X', location: '본사', notes: '비밀' },
+    { day: 'tomorrow', allDay: true, time: '', title: '가'.repeat(100) },
+    { day: 'later', allDay: false, time: '10:00', title: '버림' },
+    { day: 'today', allDay: false, time: '25:99', title: '시각 틀림' },
+    { day: 'today', allDay: false, time: '10:00', title: '   ' }
+  ];
+  const on = { inputs: ['todos', 'calendar'], on: true, now };
+  const out = JSON.parse(L.briefCalendarEnv(ev, on));
+  assert.deepStrictEqual(out, [{ d: '2026-12-17', t: '09:30', s: '팀 회의' }, { d: '2026-12-18', t: '', s: '가'.repeat(60) }]);
+  assert.ok(!/업무|본사|비밀|X/.test(JSON.stringify(out)), '메모·장소·캘린더 이름은 넘기지 않는다');
+  const many = Array.from({ length: 30 }, (_, i) => ({ day: 'today', allDay: false, time: '09:00', title: 'e' + i }));
+  assert.strictEqual(JSON.parse(L.briefCalendarEnv(many, on)).length, 20);
+  assert.strictEqual(L.briefCalendarEnv(ev, { ...on, on: false }), null, '꺼짐');
+  assert.strictEqual(L.briefCalendarEnv(ev, { ...on, inputs: ['todos'] }), null, '정의에 calendar 없음');
+  assert.strictEqual(L.briefCalendarEnv([], on), null);
+  assert.strictEqual(L.briefCalendarEnv('x', on), null);
+});
 t('아침 요약 승인 해시와 판정: jobs 와 같은 해시·시각 판정을 쓴다', () => {
   const b = bstored();
   const e = L.schedEntries([b, { ...b, id: 'other', inputs: ['todos', 'zzz'] }], { morning: L.schedHash(b), other: 'x' });
