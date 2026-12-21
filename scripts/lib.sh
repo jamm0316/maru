@@ -179,16 +179,16 @@ mem_index_prepare() { command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/mem
 mem_reconcile() {
   local out l
   [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] && [ ! -L "$1/INDEX.txt" ] || return 0
-  out=$(python3 -I "$_maru_lib/memindex.py" reconcile "$1" 2>&1) || { type log >/dev/null 2>&1 && log "색인 맞추기 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
+  out=$(python3 -I "$_maru_lib/memindex.py" reconcile "$1" 2>&1) || { declare -F log >/dev/null && log "색인 맞추기 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
   [ -n "$out" ] || return 0
-  printf '%s\n' "$out" | while IFS= read -r l; do type log >/dev/null 2>&1 && log "색인 맞춤: $l"; done
+  printf '%s\n' "$out" | while IFS= read -r l; do declare -F log >/dev/null && log "색인 맞춤: $l"; done
   hist_git add -A -- "$1/INDEX.txt" >/dev/null 2>&1 && { hist_git diff --cached --quiet -- "$1/INDEX.txt" 2>/dev/null || hist_git commit -q -m "reconcile: INDEX.txt 를 기억 파일에 맞춤" -- "$1/INDEX.txt" >/dev/null 2>&1; }
   return 0
 }
 # 모델 호출 뒤, mem_validate 앞: 본 세션이 싣는 MEMORY.md 를 상시 핵심과 maru 범위 줄만으로 다시 만든다. mem_regen_short <memdir> <snapdir>
 mem_regen_short() {
   [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] || return 0
-  python3 -I "$_maru_lib/memindex.py" short "$1" >/dev/null 2>&1 || { type log >/dev/null 2>&1 && log "MEMORY.md 줄이기 오류"; return 1; }
+  python3 -I "$_maru_lib/memindex.py" short "$1" >/dev/null 2>&1 || { declare -F log >/dev/null && log "MEMORY.md 줄이기 오류"; return 1; }
   txn_after "$1" "$2"
   return 0
 }
@@ -196,8 +196,8 @@ mem_regen_short() {
 mem_sweep_unused() {
   local out
   [ -f "$_maru_lib/memuse.py" ] || return 0
-  out=$(python3 -I "$_maru_lib/memuse.py" sweep "$1" "$MARU_DATA/state" 2>&1 >/dev/null) || { type log >/dev/null 2>&1 && log "망각 정리 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
-  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memuse: $l"; done; }
+  out=$(python3 -I "$_maru_lib/memuse.py" sweep "$1" "$MARU_DATA/state" 2>&1 >/dev/null) || { declare -F log >/dev/null && log "망각 정리 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "memuse: $l"; done; }
   txn_after "$1" "$2"
   return 0
 }
@@ -236,7 +236,7 @@ mem_validate() {
   if command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ]; then
     python3 -I "$_maru_lib/memmeta.py" check "$mem" || return 1
   else
-    type log >/dev/null 2>&1 && log "memmeta 검사 건너뜀(python3 또는 memmeta.py 없음)"
+    declare -F log >/dev/null && log "memmeta 검사 건너뜀(python3 또는 memmeta.py 없음)"
   fi
   if [ $((before - after)) -gt 5 ] || [ $(((before - after) * 5)) -gt "$before" ]; then
     echo "기억 파일 수 급감($before→$after)"; return 1
@@ -250,8 +250,8 @@ mem_fold_sources() {
   local out
   command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ] || return 0
   out=$(python3 -I "$_maru_lib/memmeta.py" fold-sources "$1" 2>&1) || {
-    type log >/dev/null 2>&1 && log "sources 접기 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
-  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
+    declare -F log >/dev/null && log "sources 접기 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
   return 0
 }
 # 기억 수신함(data/state/inbox.txt): inbox_snapshot <파일> 은 회고에 넘길 줄(최대 20)을 그 파일에 쓰고 같은 글을 낸다. 비면 「(없음)」.
@@ -273,8 +273,8 @@ mem_promote_always() {
   local out
   [ -f "$_maru_lib/memmeta.py" ] || return 0
   out=$(MARU_FEEDBACK="$MARU_DATA/state/feedback.jsonl" python3 -I "$_maru_lib/memmeta.py" promote-always "$1" "$MARU_DATA" 2>&1 >/dev/null) || {
-    type log >/dev/null 2>&1 && log "상시 규칙 올림 오류(건너뜀): $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 0; }
-  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
+    declare -F log >/dev/null && log "상시 규칙 올림 오류(건너뜀): $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 0; }
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
   return 0
 }
 # 모델 호출 뒤, mem_validate 앞에서 부른다. 모델이 올린 `load: always` 가 사용자 발화 근거 없이 쓰였거나 15개·1,500자를 넘으면 scope 로 내린다.
@@ -283,8 +283,8 @@ mem_enforce_always() {
   local out
   [ -f "$_maru_lib/memmeta.py" ] || return 0
   out=$(MARU_FEEDBACK="$MARU_DATA/state/feedback.jsonl" python3 -I "$_maru_lib/memmeta.py" enforce-always "$1" 2>&1 >/dev/null) || {
-    type log >/dev/null 2>&1 && log "상시 규칙 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
-  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
+    declare -F log >/dev/null && log "상시 규칙 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "memmeta: $l"; done; }
   txn_after "$1" "$2"
   return 0
 }
@@ -294,11 +294,11 @@ mem_enforce_always() {
 # @MX:SPEC docs/specs/memory-loop.md
 mem_strip_verified() {
   local out
-  [ -f "$_maru_lib/memmeta.py" ] || { type log >/dev/null 2>&1 && log "memmeta.py 없음 — verified 정리 실패"; return 1; }
+  [ -f "$_maru_lib/memmeta.py" ] || { declare -F log >/dev/null && log "memmeta.py 없음 — verified 정리 실패"; return 1; }
   out=$(python3 -I "$_maru_lib/memmeta.py" strip-verified "$2" "$1" --model 2>&1 >/dev/null) || {
-    type log >/dev/null 2>&1 && log "verified 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
+    declare -F log >/dev/null && log "verified 정리 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
   # 사유 줄은 고정 접두어 "verified 정리: " 로 시작한다. 그 밖의 줄(파이썬 경고 등)은 일반 로그로만 남긴다
-  [ -z "$out" ] || { type log >/dev/null 2>&1 && printf '%s\n' "$out" | while IFS= read -r l; do
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do
     case $l in "verified 정리: "*) log "verified 제거: ${l#verified 정리: }";; *) log "memmeta: $l";; esac; done; }
   txn_after "$1" "$2"
   return 0
@@ -317,15 +317,15 @@ mem_archive_deprecated() {
   moved=$(python3 -I "$_maru_lib/memmeta.py" archive "$MEM" "$today" 2>>"${LOG:-/dev/null}")
   if [ $? -ne 0 ]; then
     txn_after "$MEM" "$txn"; txn_restore "$MEM" "$txn"
-    type log >/dev/null 2>&1 && log "기억 보관 실패 — 되돌림"
+    declare -F log >/dev/null && log "기억 보관 실패 — 되돌림"
   elif [ -n "$moved" ]; then
     txn_after "$MEM" "$txn"
     n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
     if reason=$(mem_validate "$MEM" "$n"); then
-      type log >/dev/null 2>&1 && log "기억 보관: $(printf '%s' "$moved" | tr '\n' ' ')"
+      declare -F log >/dev/null && log "기억 보관: $(printf '%s' "$moved" | tr '\n' ' ')"
     else
       txn_restore "$MEM" "$txn"
-      type log >/dev/null 2>&1 && log "기억 보관 검증 실패 — 되돌림: $reason"
+      declare -F log >/dev/null && log "기억 보관 검증 실패 — 되돌림: $reason"
     fi
   fi
   txn_end "$txn"
@@ -397,7 +397,7 @@ fail_bump() {
   local seen; seen=$(cat "$f.notified" 2>/dev/null) || seen=-
   if [ "$n" -ge "$thr" ] && { [ "$seen" = - ] || { [ "$thr" = 1 ] && [ "$seen" != "${2:-}" ]; }; }; then
     printf '%s' "${2:-}" > "$f.notified"; notify_fail "$1" "${2:-}" "${3:-}"
-    type log >/dev/null 2>&1 && log "연속 실패 $n회($1${2:+ $2}) — 알림 시도"
+    declare -F log >/dev/null && log "연속 실패 $n회($1${2:+ $2}) — 알림 시도"
   fi
   return 0
 }
@@ -432,8 +432,8 @@ notify_rejected() {
 record_outcome() {
   local name=$1 res=$2 code=${3:-} utl=${4:-} f tmp
   case $res in
-    skip) type log >/dev/null 2>&1 && log "${OUTCOME_TAG:-}skip code=$code${utl:+ until=$utl}" ;;
-    fail) type log >/dev/null 2>&1 && log "${OUTCOME_TAG:-}fail code=$code" ;;
+    skip) declare -F log >/dev/null && log "${OUTCOME_TAG:-}skip code=$code${utl:+ until=$utl}" ;;
+    fail) declare -F log >/dev/null && log "${OUTCOME_TAG:-}fail code=$code" ;;
   esac
   f=$STATE/last.$name
   [ -L "$STATE" ] && return 0
@@ -564,8 +564,8 @@ apply_deletions() {
 apply_suggestions() {
   local src=$1 dst=$MARU_DATA/suggestions.txt tmp res
   [ -e "$src" ] || [ -L "$src" ] || return 0     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
-  mkdir -p "$MARU_DATA" 2>/dev/null || { type log >/dev/null 2>&1 && log "추천 목록: data 폴더 없음 — 건너뜀"; return 0; }
-  tmp=$(mktemp "$MARU_DATA/.suggestions.XXXXXX" 2>/dev/null) || { type log >/dev/null 2>&1 && log "추천 목록: 임시 파일 실패 — 건너뜀"; return 0; }
+  mkdir -p "$MARU_DATA" 2>/dev/null || { declare -F log >/dev/null && log "추천 목록: data 폴더 없음 — 건너뜀"; return 0; }
+  tmp=$(mktemp "$MARU_DATA/.suggestions.XXXXXX" 2>/dev/null) || { declare -F log >/dev/null && log "추천 목록: 임시 파일 실패 — 건너뜀"; return 0; }
   res=$(python3 -I - "$src" "$tmp" "$_maru_lib" <<'PY' 2>&1
 import os, stat, sys
 src, tmp = sys.argv[1:3]
@@ -595,8 +595,8 @@ with open(tmp, "w", encoding="utf-8") as f: f.write("\n".join(out[:MAX_LINES]) +
 print("ok %d줄(버린 줄 %d, 상한 초과 %d)" % (len(out[:MAX_LINES]), dropped, over))
 PY
   ) && [ -s "$tmp" ] && chmod 600 "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null
-  if [ $? -eq 0 ]; then type log >/dev/null 2>&1 && log "추천 목록 갱신: $res"
-  else rm -f "$tmp"; type log >/dev/null 2>&1 && log "추천 목록 유지(기존 목록 그대로): ${res:-반영 실패}"; fi
+  if [ $? -eq 0 ]; then declare -F log >/dev/null && log "추천 목록 갱신: $res"
+  else rm -f "$tmp"; declare -F log >/dev/null && log "추천 목록 유지(기존 목록 그대로): ${res:-반영 실패}"; fi
   return 0
 }
 
@@ -649,7 +649,7 @@ _space_routed() {
     mkdir -p "$data/state" 2>/dev/null || continue
     clock=$data/state/lock.d
     if [ "$clock" != "$STATE/lock.d" ] && ! acquire_lock "$clock" 12; then
-      type log >/dev/null 2>&1 && log "회사 칸($who) 잠금을 못 잡아 회사 몫을 개인에 둠(새벽 정리의 옮기기가 회사로 보낸다)"
+      declare -F log >/dev/null && log "회사 칸($who) 잠금을 못 잡아 회사 몫을 개인에 둠(새벽 정리의 옮기기가 회사로 보낸다)"
       "$fn" "$f" merge; continue
     fi
     MARU_DATA=$data STATE=$data/state "$fn" "$f" merge
@@ -662,9 +662,9 @@ _apply_todos_one() {
   local src=$1 mode=${2:-replace} ssid=${3:-} scwd=${4:-} stp=${5:-} dst=$MARU_DATA/todos.txt tmp stg stmp res
   [ "$mode" = merge ] || mode=replace
   [ -e "$src" ] || [ -L "$src" ] || return 0     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
-  mkdir -p "$MARU_DATA" 2>/dev/null || { type log >/dev/null 2>&1 && log "할 일 목록: data 폴더 없음 — 건너뜀"; return 0; }
-  tmp=$(mktemp "$MARU_DATA/.todos.XXXXXX" 2>/dev/null) || { type log >/dev/null 2>&1 && log "할 일 목록: 임시 파일 실패 — 건너뜀"; return 0; }
-  stg=$(mktemp "$MARU_DATA/.todos-sug.XXXXXX" 2>/dev/null) || { rm -f "$tmp"; type log >/dev/null 2>&1 && log "할 일 목록: 임시 파일 실패 — 건너뜀"; return 0; }
+  mkdir -p "$MARU_DATA" 2>/dev/null || { declare -F log >/dev/null && log "할 일 목록: data 폴더 없음 — 건너뜀"; return 0; }
+  tmp=$(mktemp "$MARU_DATA/.todos.XXXXXX" 2>/dev/null) || { declare -F log >/dev/null && log "할 일 목록: 임시 파일 실패 — 건너뜀"; return 0; }
+  stg=$(mktemp "$MARU_DATA/.todos-sug.XXXXXX" 2>/dev/null) || { rm -f "$tmp"; declare -F log >/dev/null && log "할 일 목록: 임시 파일 실패 — 건너뜀"; return 0; }
   stmp=$(mktemp "$MARU_DATA/.todo-src.XXXXXX" 2>/dev/null) || stmp=""   # 출처 파일 임시본(못 만들면 출처만 건너뜀)
   res=$(python3 -I - "$src" "$tmp" "$stg" "$_maru_lib" "$MARU_DATA/projects.txt" "$mode" "$dst" "$MARU_DATA/todo-done.txt" "$(date +%s)" "$ssid" "$scwd" "$stp" "$MARU_DATA/todo-src.txt" "$stmp" <<'PY' 2>&1
 import os, re, stat, sys
@@ -804,12 +804,12 @@ print("ok %d줄(버린 줄 %d, 상한 초과 %d%s)" % (len(out), dropped, over, 
 PY
   ) && [ -f "$tmp" ] && chmod 600 "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null
   if [ $? -eq 0 ]; then
-    type log >/dev/null 2>&1 && log "할 일 목록 갱신($mode): $res"
+    declare -F log >/dev/null && log "할 일 목록 갱신($mode): $res"
     [ -n "$stmp" ] && [ -f "$stmp" ] && [ ! -L "$stmp" ] && chmod 600 "$stmp" && mv -f "$stmp" "$MARU_DATA/todo-src.txt" 2>/dev/null
     if [ -s "$stg" ]; then apply_suggestions "$stg"
     else : > "$stg" && chmod 600 "$stg" && mv -f "$stg" "$MARU_DATA/suggestions.txt" 2>/dev/null   # 프롬프트가 있는 할 일이 없으면 추천도 비운다
     fi
-  else rm -f "$tmp"; type log >/dev/null 2>&1 && log "할 일 목록 유지(기존 목록 그대로): ${res:-반영 실패}"; fi
+  else rm -f "$tmp"; declare -F log >/dev/null && log "할 일 목록 유지(기존 목록 그대로): ${res:-반영 실패}"; fi
   rm -f "$stg" "$stmp"
   return 0
 }
@@ -831,7 +831,7 @@ space_move() {
   else res="거부: 회사 칸 잠금을 못 잡음"; fi
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <<< "$held"
   rm -rf "$STATE/lock.d"
-  type log >/dev/null 2>&1 && log "칸 옮기기: $res"
+  declare -F log >/dev/null && log "칸 옮기기: $res"
   printf '%s\n' "$res"
   return $rc
 }
@@ -848,9 +848,9 @@ space_move() {
 # @MX:REASON 기억 검사·되돌리기 대상이 되면 장부가 기억 변조로 오인되어 정리가 거부된다
 apply_goals() {
   local src=$1 dst=$MARU_DATA/goals.txt tmp res
-  mkdir -p "$MARU_DATA" 2>/dev/null || { type log >/dev/null 2>&1 && log "목표 장부: data 폴더 없음 — 건너뜀"; return 0; }
-  [ -d "$dst" ] && { type log >/dev/null 2>&1 && log "목표 장부: 대상이 폴더 — 건너뜀"; return 0; }
-  tmp=$(mktemp "$MARU_DATA/.goals.XXXXXX" 2>/dev/null) || { type log >/dev/null 2>&1 && log "목표 장부: 임시 파일 실패 — 건너뜀"; return 0; }
+  mkdir -p "$MARU_DATA" 2>/dev/null || { declare -F log >/dev/null && log "목표 장부: data 폴더 없음 — 건너뜀"; return 0; }
+  [ -d "$dst" ] && { declare -F log >/dev/null && log "목표 장부: 대상이 폴더 — 건너뜀"; return 0; }
+  tmp=$(mktemp "$MARU_DATA/.goals.XXXXXX" 2>/dev/null) || { declare -F log >/dev/null && log "목표 장부: 임시 파일 실패 — 건너뜀"; return 0; }
   res=$(python3 -I - "$src" "$tmp" "$_maru_lib" <<'PY' 2>&1
 import datetime, os, re, stat, sys
 src, tmp, libdir = sys.argv[1:4]
@@ -892,8 +892,8 @@ with open(tmp, "w", encoding="utf-8") as fh: fh.write("".join("|".join(r) + "\n"
 print("ok %d줄(버린 줄 %d, 상한 초과 %d)" % (len(rows), dropped, over))
 PY
   ) && [ -f "$tmp" ] && chmod 600 "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null
-  if [ $? -eq 0 ]; then type log >/dev/null 2>&1 && log "목표 장부 갱신: $res"
-  else rm -f "$tmp"; type log >/dev/null 2>&1 && log "목표 장부 유지(기존 그대로): ${res:-반영 실패}"; fi
+  if [ $? -eq 0 ]; then declare -F log >/dev/null && log "목표 장부 갱신: $res"
+  else rm -f "$tmp"; declare -F log >/dev/null && log "목표 장부 유지(기존 그대로): ${res:-반영 실패}"; fi
   return 0
 }
 
@@ -1006,8 +1006,8 @@ merge_pending_projects() {
     [ -e "$f" ] || [ -L "$f" ] || continue
     if [ -f "$f" ] && [ ! -L "$f" ]; then
       _projects_merge "$f"
-      if [ $? -eq 2 ]; then type log >/dev/null 2>&1 && log "등록 대기 남김(환경 실패): $_PROJ_RES"; continue; fi   # 다음 잠금 때 다시
-      n=$((n+1)); type log >/dev/null 2>&1 && log "등록 대기 합침: $_PROJ_RES"
+      if [ $? -eq 2 ]; then declare -F log >/dev/null && log "등록 대기 남김(환경 실패): $_PROJ_RES"; continue; fi   # 다음 잠금 때 다시
+      n=$((n+1)); declare -F log >/dev/null && log "등록 대기 합침: $_PROJ_RES"
     fi
     rm -f "$f"
   done
@@ -1019,9 +1019,9 @@ apply_projects() {
   [ -e "$src" ] || [ -L "$src" ] || return 0     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
   _projects_merge "$src"
   case $? in
-    0) type log >/dev/null 2>&1 && log "프로젝트 목록 갱신: $_PROJ_RES" ;;
-    2) type log >/dev/null 2>&1 && log "프로젝트 목록: $_PROJ_RES" ;;
-    *) type log >/dev/null 2>&1 && log "프로젝트 목록 유지(기존 그대로): $_PROJ_RES" ;;
+    0) declare -F log >/dev/null && log "프로젝트 목록 갱신: $_PROJ_RES" ;;
+    2) declare -F log >/dev/null && log "프로젝트 목록: $_PROJ_RES" ;;
+    *) declare -F log >/dev/null && log "프로젝트 목록 유지(기존 그대로): $_PROJ_RES" ;;
   esac
   return 0
 }
@@ -1086,8 +1086,8 @@ with open(tmp, "w", encoding="utf-8") as f: f.write("".join(l + "\n" for l in cu
 os.chmod(tmp, 0o600); os.replace(tmp, dst)
 print("ok 새 %d줄 → 전체 %d줄(버린 줄 %d)" % (len(added), len(cur) + len(added), dropped))
 PY
-  ) && { type log >/dev/null 2>&1 && log "결정 후보: $res"; true; } \
-    || { type log >/dev/null 2>&1 && log "결정 후보 없음: $res"; true; }
+  ) && { declare -F log >/dev/null && log "결정 후보: $res"; true; } \
+    || { declare -F log >/dev/null && log "결정 후보 없음: $res"; true; }
   return 0
 }
 
@@ -1216,16 +1216,16 @@ apply_design_docs() {
   for f in "$dir"/*.md; do
     [ -e "$f" ] || [ -L "$f" ] || continue
     n=$(basename "$f" .md)
-    case "$n" in *__*) key="${n%%__*}/${n#*__}" ;; *) type log >/dev/null 2>&1 && log "[$short] 설계 문서 거부(파일 이름): $(printf '%s' "$n" | cut -c1-40 | tr -c 'A-Za-z0-9가-힣._-' '?')"; continue ;; esac
-    cnt=$((cnt+1)); [ $cnt -le 3 ] || { type log >/dev/null 2>&1 && log "[$short] 설계 문서 거부(한 실행에 3개까지)"; continue; }
-    if ! grep -qxF -- "$key" "$keys" 2>/dev/null; then type log >/dev/null 2>&1 && log "[$short] 설계 문서 $(printf '%s' "$key" | cut -c1-40 | tr -c 'A-Za-z0-9가-힣._/-' '?') 거부(이번 프롬프트에 없던 프로젝트)"; continue; fi
+    case "$n" in *__*) key="${n%%__*}/${n#*__}" ;; *) declare -F log >/dev/null && log "[$short] 설계 문서 거부(파일 이름): $(printf '%s' "$n" | cut -c1-40 | tr -c 'A-Za-z0-9가-힣._-' '?')"; continue ;; esac
+    cnt=$((cnt+1)); [ $cnt -le 3 ] || { declare -F log >/dev/null && log "[$short] 설계 문서 거부(한 실행에 3개까지)"; continue; }
+    if ! grep -qxF -- "$key" "$keys" 2>/dev/null; then declare -F log >/dev/null && log "[$short] 설계 문서 $(printf '%s' "$key" | cut -c1-40 | tr -c 'A-Za-z0-9가-힣._/-' '?') 거부(이번 프롬프트에 없던 프로젝트)"; continue; fi
     design_commit "design: $key — $(T "수정 전 상태" "state before update")" "$key"
     res=$(_design_py install "$key" "$f" 2>/dev/null); rc=$?
     res=$(printf '%s' "$res" | head -n 1 | cut -c1-120 | tr -d '\000-\037')
     case $rc in
-      0) design_commit "reflect: $short — design $key" "$key"; type log >/dev/null 2>&1 && log "[$short] 설계 문서 갱신: $key${res:+ (버린 줄 ${res#dropped })}" ;;
-      10) type log >/dev/null 2>&1 && log "[$short] 설계 문서 변경 없음: $key${res:+ (버린 줄 ${res#dropped })}" ;;
-      *) type log >/dev/null 2>&1 && log "[$short] 설계 문서 거부($key): ${res:-검증 실패} — 기존 문서 유지" ;;
+      0) design_commit "reflect: $short — design $key" "$key"; declare -F log >/dev/null && log "[$short] 설계 문서 갱신: $key${res:+ (버린 줄 ${res#dropped })}" ;;
+      10) declare -F log >/dev/null && log "[$short] 설계 문서 변경 없음: $key${res:+ (버린 줄 ${res#dropped })}" ;;
+      *) declare -F log >/dev/null && log "[$short] 설계 문서 거부($key): ${res:-검증 실패} — 기존 문서 유지" ;;
     esac
   done
   return 0
@@ -1448,7 +1448,7 @@ print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(min
 PY
   ); rc=$?
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d/state/lock.d"; done <<< "$held"
-  type log >/dev/null 2>&1 && log "일지: ${res:-반영 실패}"
+  declare -F log >/dev/null && log "일지: ${res:-반영 실패}"
   return $((rc != 0))
 }
 
@@ -1488,7 +1488,7 @@ for n in sorted(os.listdir(jd)):
 print("보관 %d개 이동(거부·건너뜀 %d)" % (moved, refused) if moved or refused else "")
 PY
   )
-  [ -z "$res" ] || { type log >/dev/null 2>&1 && log "일지 보관: $res"; }
+  [ -z "$res" ] || { declare -F log >/dev/null && log "일지 보관: $res"; }
   return 0
 }
 
@@ -1610,7 +1610,7 @@ for n in names:
 PY
   )
   while IFS= read -r line; do
-    [ -n "$line" ] && type log >/dev/null 2>&1 && log "하루 회고: $line"
+    [ -n "$line" ] && declare -F log >/dev/null && log "하루 회고: $line"
   done <<< "$res"
   return 0
 }

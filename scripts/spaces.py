@@ -47,13 +47,13 @@ def _abs(p):
 def _derived_reads(env):
     """MARU_SPACE_READS 를 받지 못한 개인 실행(MARU_SPACE 가 비었거나 me)에서 개인 data/spaces.json 의 active 회사로 같은 모양의 목록을 만든다.
     회사 data 에는 spaces.json 이 없어(앱 본체만 개인 data 에 쓴다) 회사 칸에서는 늘 빈 목록이다."""
-    data = env.get("MARU_DATA", "")
+    home = env.get("MARU_HOME") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    data = env.get("MARU_DATA") or os.path.join(home, "data")   # lib.sh 의 기본값과 같게(셸이 MARU_DATA 를 export 하지 않아도)
     if not _abs(data): return []
     cfg = (env.get("CLAUDE_CONFIG_DIR") or "").rstrip("/")
     root = env.get("MARU_COMPANY_ROOT") or os.path.join(os.path.expanduser("~"), "maru-company")
     if not _abs(root): return []
     if cfg and os.path.realpath(cfg).startswith(os.path.realpath(root).rstrip("/") + "/"): return []   # 회사 계정 폴더로 도는 실행
-    home = env.get("MARU_HOME") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     try:
         with open(os.path.join(data, "spaces.json"), "r", encoding="utf-8") as f:
             o = json.loads(f.read(1 << 20))

@@ -210,6 +210,9 @@ OUT=$(NOENV "$PY" -I "$S/spaces.py" data-dirs)
 yes "칸 변수 없는 개인 실행: 회사 data 를 안다" "$OUT" "$CD"
 OUT=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_DATA="$CD" MARU_COMPANY_ROOT="$CROOT" CLAUDE_CONFIG_DIR="$CC" "$PY" -I "$S/spaces.py" data-dirs)
 [ -z "$OUT" ] && ok "회사 계정 폴더로 도는 실행은 목록 없음" || bad "회사 실행이 회사 목록을 만듦: $OUT"
+OUT=$(env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$PH" MARU_COMPANY_ROOT="$CROOT" "$PY" -I "$S/spaces.py" data-dirs)
+yes "MARU_DATA 를 export 하지 않은 셸(앱 밖 maru space): 기본 data 로 회사를 안다" "$OUT" "$CD"
+grep -ln 'type log' "$S"/*.sh "$S/../bin/maru" 2>/dev/null | grep -qv /test- && bad "type log 는 맥 /usr/bin/log 도 참이 된다(declare -F log)" || ok "log 확인은 함수만 본다"
 # 옮기기: 개인에 남은 회사 소속 줄(adopt 로 소속을 정한 태그)을 회사 원본으로
 printf 'mine|p1|개인 프로젝트\nold|a|옛 회사 일\nmine|p2|개인 둘째\n' > "$PD/projects.txt"
 printf 'old/a|8|옛 회사 할 일|옛 일 이어서\nmine|5|남을 개인 일|\n' > "$PD/todos.txt"
