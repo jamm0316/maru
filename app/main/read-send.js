@@ -31,8 +31,8 @@ const READ_SEND_GAP_MS = 500;
 // 줄 해석·단위 변환(초 -> 밀리초)은 L.talkLast. 파일이 없거나 일반 파일이 아니거나 읽지 못하면 null(= 거부 쪽)
 const TALK_TAIL_BYTES = 1 << 21;
 const talkTailCache = new Map(); // 작업 공간 id -> { sid, mtime, size, last, pv(L.talkPreview 의 결과 | null) }
-function talkLastOf(w) { const e = talkTailOf(w, false); return e ? e.last : null; }
-function talkCompactOf(w) { const e = talkTailOf(w, false); return e && Number.isFinite(e.compactAt) ? e.compactAt : NaN; } // 대화 기록이 압축 표시로 끝나면 그 시각(이어 지시 tellAfterCompact) // 보내기 판정의 입력: 이전과 같은 값
+function talkLastOf(w) { const e = talkTailOf(w, false); return e ? e.last : null; } // 보내기 판정의 입력: 이전과 같은 값
+function talkCompactOf(w) { const e = talkTailOf(w, false); return e && Number.isFinite(e.compactAt) ? e.compactAt : NaN; } // 대화 기록이 압축 표시로 끝나면 그 시각(이어 지시 tellAfterCompact)
 // @MX:ANCHOR [shell-ws-row-talk] 작업 공간 목록 줄의 마지막 말과 시각을 만든다
 // @MX:SPEC docs/specs/app-shell.md
 // 작업 공간 목록 줄의 값: { preview: { role, text } | null, lastAt(밀리초) | null }. 끄기 설정(profile.wsPreview)이 꺼져 있으면 main 이 preview 를 비운다(시각은 남는다)

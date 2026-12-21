@@ -1255,12 +1255,13 @@ function tellWhyOf(reason) {
   return 'nosession';
 }
 // readCanSend 의 failed 가 답변 뒤 압축 때문인가(순수). 압축은 답변 줄 없이 쉬는 중 기록을 새 시각으로 남겨 두 시각이 어긋난다(2026-12-21, 이어 지시가 30분 대기 뒤 버려짐).
-// 모두 맞을 때만 참: 원래 기록과 표시가 idle, 이 pty 가 뜬 뒤의 기록, 대화 기록이 압축 표시로 끝남(compactAt), 마지막 대화 줄이 그 앞의 답변, 쉬는 중 기록이 압축 시각 이후
+// 모두 맞을 때만 참: 원래 기록과 표시가 idle, 이 pty 가 뜬 뒤의 기록, 대화 기록이 압축 표시로 끝남(compactAt), 마지막 대화 줄이 그 앞의 답변, 쉬는 중 기록이 압축 시각 이후, 쉬는 중 기록 뒤 터미널 입력·쓰던 글 없음
 function tellAfterCompact(c) {
   if (c.rawState !== 'idle' || c.ux !== 'idle') return false;
   const { compactAt, recAt, startAt, talkRole, talkAt } = c;
   if (![compactAt, recAt, startAt, talkAt].every(Number.isFinite)) return false;
   if (talkRole !== 'assistant' || recAt < startAt) return false;
+  if (c.dirty !== false || !Number.isFinite(c.inAt) || c.inAt >= recAt) return false; // 압축 뒤 터미널 입력·쓰던 글이 있으면 아니다(readCanSend 는 failed 를 touched·draft 보다 먼저 낸다)
   return talkAt <= compactAt + 1000 && recAt >= compactAt - 1000; // 기록 시각은 초 단위로 내림된다: 1초를 허용한다
 }
 function tellPath(c) {

@@ -104,6 +104,9 @@ t('tellPath: 답변 뒤 압축만 있었던 세션(failed)은 화면 확인 길�
   assert.deepStrictEqual(L.tellPath({ ...AFTER, procName: 'zsh' }).path, 'wait');
   assert.deepStrictEqual(L.tellPath({ ...AFTER, ux: 'waiting', rawState: 'waiting' }), { path: 'wait', why: 'waiting' });
   assert.deepStrictEqual(L.tellPath({ ...AFTER, bg: 1 }), { path: 'wait', why: 'busy' });
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, dirty: true }), { path: 'wait', why: 'failed' }, '압축 뒤 입력줄에 쓰던 글이 있으면 기다린다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, inAt: CMP + 500 }), { path: 'wait', why: 'failed' }, '쉬는 중 기록 뒤 터미널 입력이 있으면 기다린다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, inAt: NaN }), { path: 'wait', why: 'failed' });
 });
 t('talkCompactAt: 대화 기록이 압축 표시로 끝날 때만 그 시각(밀리초), 대화 줄이 뒤에 있으면 NaN', () => {
   const ans = JSON.stringify({ v: 1, at: 1797501310, role: 'assistant', text: '끝' });
