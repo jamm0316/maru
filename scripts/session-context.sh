@@ -231,7 +231,7 @@ try:
         ctxdelta.snapshot(data_dir, mem, home, sess_id, cwd, env_project)
 except Exception:
     pass
-# 상시 규칙 본문(R51): 칸·세션 종류(마루 세션·하위 세션·다른 폴더)와 상관없이 같은 정의로 맨 앞(언어·칸 안내 다음)에 싣는다. 요지 한 줄만으로는 세부 형식이 전해지지 않는다.
+# 상시 규칙 본문(spaces R9): 칸·세션 종류(마루 세션·하위 세션·다른 폴더)와 상관없이 같은 정의로 맨 앞(언어·칸 안내 다음)에 싣는다. 요지 한 줄만으로는 세부 형식이 전해지지 않는다.
 try:
     import startmem
     rules_text = startmem.rules(mem, LANG_EN)

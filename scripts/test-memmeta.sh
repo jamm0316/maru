@@ -393,7 +393,7 @@ echo "  (300개 파일 session-context 전체 ${ms}ms)"
 check "T6: 300개 파일 출력이 6000자 이하" sh -c '[ "$(printf %s "$1" | wc -m)" -le 6000 ]' _ "$o"
 check "T6: 300개 파일 출력에 기한 지남 표시" has "$o" "(기한 지남 2020-01-02)"
 
-echo "== T6b 상시 규칙 본문(R51)"
+echo "== T6b 상시 규칙 본문(spaces R9)"
 rm -rf "$MEM"; mkdir -p "$MEM"
 : > "$MEM/MEMORY.md"
 mkr() { printf -- '---\nname: %s\ndescription: d\nmetadata:\n  type: %s\n  load: %s\n%s---\n%s\n' "$1" "$2" "$3" "$4" "$5" > "$MEM/$1.md"; }

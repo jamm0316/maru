@@ -113,8 +113,8 @@ def render(mem, cwd, env_project, data_dir, lang_en=False, today=None):
     return out + hint + "\n"
 
 
-# @MX:ANCHOR [mem-rules-body] 상시 규칙(load: always + type: feedback)의 본문을 모든 칸·모든 세션의 시작 블록에 싣는다(memory-loop R51)
-# @MX:SPEC docs/specs/memory-loop.md
+# @MX:ANCHOR [mem-rules-body] 상시 규칙(load: always + type: feedback)의 본문을 모든 칸·모든 세션의 시작 블록에 싣는다(spaces R9)
+# @MX:SPEC docs/specs/spaces.md
 # 한 줄 요지만으로는 「첫 줄 [유형 N → 양식명]」 같은 세부 형식이 전해지지 않아, 에이전트가 본문을 직접 열기 전까지 규칙이 안 지켜졌다(12-21 맥 확인).
 RULE_CHARS = 1500
 RULES_CHARS = 6000
