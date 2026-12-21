@@ -176,7 +176,7 @@ async function readSendBusy(w, text, opts) {
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
   w.readFirstBusy = true;
   const tell = !!(opts && opts.tell === true); // 이어 지시 끼워넣기(child R36): 보이지 않는 하위 세션에 넣는다. 지금 보는 작업 공간이 아니어도 된다
-  const wsOk = tell ? () => !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
+  const wsOk = tell ? () => !S.picking && !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   const wantNow = !tell && !!(opts && opts.now === true);
   try {
     const term = w.term;

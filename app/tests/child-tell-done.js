@@ -128,10 +128,11 @@ t('연결: 이어 지시는 claudeUp 을 보지 않고 tellPath 로 고르며, �
   assert.ok(kids.includes("READ.readSendBusy(w, head.text, { tell: true })"), '끼워넣기는 읽기 화면의 작업 중 보내기 길(판정·화면 확인·같은 틱 Enter)을 쓴다(R36)');
   assert.ok(kids.includes("if (p.path === 'busy') { tellBusy(w, head); break; }"));
   assert.ok(kids.includes('L.tellWaitMs(x.mode)'), 'after 는 12시간, 그 밖은 30분(R37)');
-  assert.ok(kids.includes("READ.readSendChecked(w, head.text, (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true })"), '쓰던 글을 지우지 않는다(clear 없음)');
+  assert.ok(kids.includes("READ.readSendChecked(w, head.text, gate, { plain: true, screen: true, tell: true })"), '쓰던 글을 지우지 않는다(clear 없음)');
+  assert.ok(kids.includes("const TELL_SCREEN_GATE = (cx) => L.readCanSendScreen(cx);") && kids.includes("const gate = head.mode === 'inject' ? TELL_INJECT_GATE : TELL_SCREEN_GATE;"), '끼워넣기의 화면 확인 길은 쓰기 직전에 쓰던 글·답변 뒤 입력도 다시 본다');
   const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
   assert.ok(rs.includes('const wsOk = () => (tell || w.id === S.activeId) && !S.picking'));
-  assert.ok(rs.includes("const wsOk = tell ? () => !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId"), '끼워넣기는 보이지 않는 하위 세션에 넣는다');
+  assert.ok(rs.includes("const wsOk = tell ? () => !S.picking && !S.closing && !S.quitAsking && !S.restarting && w.done !== true : () => w.id === S.activeId"), '끼워넣기는 보이지 않는 하위 세션에 넣는다');
   assert.ok(rs.includes("const wantNow = !tell && "), '끼워넣기는 지금 보내기(Ctrl+X Ctrl+S)를 쓰지 않는다');
 });
 t('이어 지시 결과 기록(tellLog): 하위 세션에만 최근 5개를 저장하고, 모양이 틀린 항목은 버린다', () => {
@@ -232,6 +233,8 @@ t('child.py tell 의 mode 서명도 앱과 같고, --after 를 고른다', () =>
   const src = fs.readFileSync(path.join(APP_DIR, '..', 'scripts', 'child.py'), 'utf8');
   assert.ok(/mode = "inject"/.test(src) && /"--after" in args/.test(src) && /"mode": mode/.test(src));
   assert.ok(src.includes('elif r == "injected":'));
+  const save = L.workspacesToSave([{ id: ME, cwd: '/h/m', title: 'm' }, { id: KID, cwd: '/h/k', title: 'k', parentId: ME, origin: 'child', tellLog: [{ at: NOW, r: 'injected' }, { at: NOW + 1, r: 'queued', why: 'after' }] }], ME);
+  assert.deepStrictEqual(JSON.parse(L.workspacesJson(save.list, save.active)).workspaces[1].tellLog, [{ at: NOW, r: 'injected' }, { at: NOW + 1, r: 'queued', why: 'after' }], '끼워넣기 결과와 after 까닭이 저장 왕복에 남는다');
 });
 t('doneGroups: 프로젝트 → 폴더 이름 → 기타로 묶고, 묶음·항목 모두 최근 순. done 아닌 것은 뺀다', () => {
   const g = L.doneGroups([

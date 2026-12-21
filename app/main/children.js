@@ -348,6 +348,9 @@ function tellSentOk(w, head, r) {
 }
 // 화면 확인 길로 맨 앞 지시를 넣는다(비동기, 작업 공간마다 하나씩). 빈 입력줄 상자가 보이고 `esc to interrupt`·선택 창·권한 질문이 없을 때만 붙여넣고, 글이 상자에 보인 뒤에 Enter 를 보낸다.
 // 쓰던 글은 지우지 않는다(clear 아님). 아무것도 쓰지 못했으면 대기열에 남기고, 글만 넣고 Enter 를 못 보냈으면 다시 넣지 않고 알린다
+// gate: 쓰기 직전 판정. 끼워넣기의 백그라운드 쉼 길은 tellPathMode 를 다시 보아 쓰던 글·답변 뒤 입력도 막는다(R36)
+const TELL_SCREEN_GATE = (cx) => L.readCanSendScreen(cx);
+const TELL_INJECT_GATE = (cx) => { const p = L.tellPathMode(cx, 'inject', null); return p.path === 'screen' ? TELL_SCREEN_GATE(cx) : { ok: false, reason: p.path === 'wait' && p.why === 'draft' ? 'draft' : 'busy' }; };
 function tellScreen(w, head) {
   w.tellSending = true;
   const done = (r) => {
@@ -365,7 +368,8 @@ function tellScreen(w, head) {
     tellWhySet(w, head, why);
   };
   let pr;
-  try { pr = READ.readSendChecked(w, head.text, (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true }); } catch { done(null); return; }
+  const gate = head.mode === 'inject' ? TELL_INJECT_GATE : TELL_SCREEN_GATE;
+  try { pr = READ.readSendChecked(w, head.text, gate, { plain: true, screen: true, tell: true }); } catch { done(null); return; }
   Promise.resolve(pr).then(done, () => done(null));
 }
 function tellWrite(w, text) {
@@ -416,12 +420,12 @@ function pumpTells() {
     for (const x of w.tellQueue.slice()) {
       if (now - x.at > L.tellWaitMs(x.mode)) { tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
     }
-    const paths = {};
+    const paths = {}; let shown = false;
     for (const head of w.tellQueue.slice()) {
-      const k = head.mode || '-';
+      const k = head.mode === 'inject' ? 'inject' : 'seq'; // after 와 예전 요청은 같은 길(tellPath)이라 한 줄로 순서를 지킨다
       if (Number.isFinite(head.nextAt) && now < head.nextAt) { if (!paths[k]) paths[k] = { path: 'wait', why: head.why === 'checking' ? 'screen' : head.why }; continue; } // 쉬는 지시 뒤의 같은 방식 지시가 앞지르지 않게
       const p = paths[k] || (paths[k] = tellPathOf(w, head.mode || null));
-      if (p.path === 'wait') { tellWhySet(w, head, p.why); continue; }
+      if (p.path === 'wait') { if (shown) head.noted = true; shown = true; tellWhySet(w, head, p.why); continue; } // 화면 알림은 기다리는 첫 지시 하나만(기록·까닭은 모두 고친다)
       if (p.path === 'screen') { tellScreen(w, head); break; }
       if (p.path === 'busy') { tellBusy(w, head); break; }
       tellDrop(w, head);
