@@ -1956,3 +1956,13 @@ t('renderer 조각: index.html 의 script 순서, RENDERER_PARTS, renderer 폴�
   assert.deepStrictEqual([...h.matchAll(/<script src="(renderer[^"/]*\.js)"><\/script>/g)].map((m) => 'renderer/' + m[1]), RENDERER_PARTS, 'index.html 이 조각을 RENDERER_PARTS 순서로 읽는다');
   assert.ok(require('../package.json').build.files.includes('renderer/**'), '번들 목록에 renderer 폴더가 있다');
 });
+t('readUserParts: 그림을 붙인 답글([Image #1] <reply-to>…)도 인용을 떼고 그림 표시는 남긴다(R43)', () => {
+  const r = L.readUserParts('[Image #1] <reply-to>\n앞 글\n둘째 줄\n</reply-to>\n\n내 답');
+  assert.strictEqual(r.reply, '앞 글\n둘째 줄');
+  assert.strictEqual(r.text, '[Image #1]\n내 답');
+  assert.deepStrictEqual(L.readUserImgNums(r.text), [1]);
+  assert.strictEqual(L.readUserImgHide(r.text), '내 답');
+  const r2 = L.readUserParts('[Image #1]\n[Image #2]\n<reply-to>\n인용\n</reply-to>\n\n답');
+  assert.strictEqual(r2.reply, '인용'); assert.deepStrictEqual(L.readUserImgNums(r2.text), [1, 2]);
+  assert.strictEqual(L.readUserParts('[Image #1] 그냥 글').reply, undefined);
+});
