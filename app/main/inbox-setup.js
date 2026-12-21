@@ -77,8 +77,8 @@ function inboxView() {
   const rem0 = f ? (f.reminders || { state: 'off', items: [] }) : (S.rem || { state: 'off', items: [] }); // 미리 알림 앱의 다가오는 알림(메모리에만, system.js readReminders)
   const fr = f ? { items: rem0.items, needLists: false } : require('./spaces').filterReminders(rem0.items); // 칸별 목록
   const rem = { ...rem0, items: fr.items, needLists: fr.needLists };
-  let pf = null; try { pf = require('./notices').prefs(); } catch { /* 기본값 */ }
-  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc, ...(f ? [] : sa)], notifications: m.list, unseen: m.unseen, reminders: rem, noticePrefs: L.noticePrefs(pf) };
+  let pf = null; let wp = {}; try { const N = require('./notices'); pf = N.prefs(); wp = N.wsPrefs(); } catch { /* 기본값 */ }
+  return { approvals: [...(f ? f.approvals : inbox.approvals), ...uw, ...dc, ...(f ? [] : sa)], notifications: m.list, unseen: m.unseen, reminders: rem, noticePrefs: L.noticePrefs(pf), noticeWsPrefs: wp };
 }
 // 알림을 본 것으로 표시: 기준은 main 이 가진 가장 최근 알림 시각(렌더러가 시각을 보내지 않는다)
 ipcMain.handle('inbox:mark-seen', (e) => {

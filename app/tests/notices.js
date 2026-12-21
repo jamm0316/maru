@@ -107,7 +107,7 @@ t('notices: 연결 — IPC·script 태그·승인함 배지·답 알림 자리·
   assert.ok(/const total = ib\.approvals\.length;/.test(ren) && /tg\.hidden = true;/.test(ren), '승인함 배지는 승인 대기만, 알림 목록은 모아 보기로');
   assert.ok(/L\.noticeRoute\(/.test(main) && /new Notification\(/.test(main) && /WS\.sendToRenderer\('notice:go'/.test(main));
   assert.ok(!/innerHTML/.test(srcText('renderer/renderer-notices.js')), '알림 글은 textContent 로만');
-  assert.ok(/if \(!SYS\.fromMain\(e\)\) return \{ ok: false, reason: 'invalid' \};\n  st = \{ cleared: nowAt\(\)/.test(main), 'notice:clear 는 main 창에서만');
+  assert.ok(/if \(!SYS\.fromMain\(e\)\) return \{ ok: false, reason: 'invalid' \};\n  st = \{ \.\.\.st, cleared: nowAt\(\) \}/.test(main), 'notice:clear 는 main 창에서만');
 });
 
 t('notices: 종류(R13) — noticeClass·noticeLevel·기본값, 끌 수 없는 넷은 목록만까지', () => {
@@ -171,7 +171,53 @@ t('notices: 종류(R13) — 설정 저장·끈 종류는 남기지 않음·토�
   assert.ok(/w\.userSentAt = Date\.now\(\);/.test(main) && /noticeOpenerOf/.test(main));
   assert.ok(/id="nt-tab-need"[^>]*aria-selected="true"/.test(html) && /id="nt-gear"[^>]*aria-controls="nt-prefs"/.test(html) && /id="nt-prefs"/.test(html));
   assert.ok(/Lib\.noticeLevel\(e, pf\) === 'on'\)\.length \+ \(pf\.appr === 'on' \? ib\.approvals\.length : 0\)/.test(rn), '종 점은 「알림」 종류만, 승인을 낮추면 승인 대기도 세지 않는다');
-  assert.ok(/const apShow = ntTab === 'all' \|\| pf\.appr === 'on';/.test(rn), '낮춘 승인은 「전체」에만');
+  assert.ok(/const apShow = \(ntTab === 'all' \|\| pf\.appr === 'on'\)/.test(rn), '낮춘 승인은 「전체」에만');
   assert.ok(/if \(again\) st = \{ \.\.\.st, items:/.test(main), '답 알림을 합칠 때 설정(prefs)을 잃지 않는다');
   assert.ok(/ntClearToasts\(\); ntTab = 'need';/.test(rn), '열 때마다 「나에게 필요한 것」');
+});
+
+t('notices: 세션별 알림(R16) — noticeWsPrefs·noticeWsLevel·찍힌 단계(wsLv)를 따른다', () => {
+  const now = NOW;
+  const p = L.noticeWsPrefs({ w1: { m: 'need' }, w2: { m: 'mute', until: now + 1000 }, w3: { m: 'mute', until: now - 1 }, 'a/b': { m: 'all' }, w4: { m: 'x' }, w5: { m: 'mute', until: now + 99 * 3600000 } }, now);
+  assert.deepStrictEqual(p, { w1: { m: 'need' }, w2: { m: 'mute', until: now + 1000 } }, '끝난 mute·나쁜 id·모르는 값·너무 먼 until 은 버린다');
+  assert.strictEqual(L.noticeWsLevel('prog', { m: 'all' }, now), 'on');
+  assert.strictEqual(L.noticeWsLevel('wait', { m: 'need' }, now), 'on'); assert.strictEqual(L.noticeWsLevel('mine', { m: 'need' }, now), 'list');
+  assert.strictEqual(L.noticeWsLevel('wait', { m: 'list' }, now), 'list');
+  assert.strictEqual(L.noticeWsLevel('mine', { m: 'mute', until: now + 5 }, now), 'list'); assert.strictEqual(L.noticeWsLevel('mine', { m: 'mute', until: now - 5 }, now), null);
+  assert.strictEqual(L.noticeWsLevel('prog', null, now), null); assert.strictEqual(L.noticeWsLevel('appr', { m: 'all' }, now), null, '답 알림만');
+  assert.strictEqual(L.noticeLevel({ code: 'notice.turn', cls: 'mine', wsLv: 'list' }, null), 'list');
+  assert.strictEqual(L.noticeLevel({ code: 'notice.turn', cls: 'prog', wsLv: 'on' }, null), 'on');
+  assert.strictEqual(L.validNotice(turn({ wsLv: 'on' })).wsLv, 'on'); assert.strictEqual(L.validNotice(turn({ wsLv: 'off' })).wsLv, undefined);
+  const f = path.join(tmp, 'notices-ws.json');
+  assert.ok(L.saveNoticeFile(f, { items: [], wsPrefs: { w1: { m: 'all' } } }, NOW));
+  assert.deepStrictEqual(L.readNoticeFile(f, NOW).data.wsPrefs, { w1: { m: 'all' } });
+  const main = srcText('main.js'); const side = srcText('renderer/renderer-side.js');
+  assert.ok(/ipcMain\.handle\('notice:ws-prefs', \(e, id, mode\) => \{\n  if \(!SYS\.fromMain\(e\)\)/.test(main) && /!ST\.wsOf\(id\)/.test(main), '세션 설정은 main 창에서, 있는 작업 공간에만');
+  assert.ok(/st = \{ \.\.\.st, cleared: nowAt\(\) \}/.test(main), '「모두 지우기」가 설정을 잃지 않는다');
+  assert.ok(/mk\('notice', T\('ws\.menu\.notice'/.test(side) && /role', 'menuitemradio'/.test(srcText('renderer/renderer-notices.js')) && /'ws-nmode'/.test(srcText('renderer/renderer-notices.js')) && /function wsNoticeOpts\(/.test(srcText('renderer/renderer-notices.js')) && /const ni = ntWsTag\(w\.id\); if \(ni\) \{ main\.append\(ni\)/.test(side), '표시는 접힌 띠에도 보이는 이름(rn) 옆에');
+  for (const k of ['ws.menu.notice', 'ws.notice.head', 'ws.notice.until', ...['default', 'need', 'all', 'list', 'mute'].map((m) => 'ws.notice.m.' + m), ...['need', 'all', 'list', 'mute'].map((m) => 'ws.notice.tag.' + m)]) { assert.ok(I.t('ko', k) !== k, k); assert.ok(I.t('en', k) !== k, k); }
+});
+
+t('notices: 거르기(R17) — noticeFilter·noticeFilterOpts, 칸 없는 알림은 개인', () => {
+  const list = [{ code: 'notice.turn', ws: 'w1', name: 'A', space: 'company/acme', cls: 'prog' }, { code: 'notice.turn', ws: 'w2', name: 'B', cls: 'wait' }, { code: 'reflect.fail' }, { code: 'notice.turn', ws: 'w1', name: 'A old', cls: 'mine', space: 'company/acme' }];
+  assert.strictEqual(L.noticeFilter(list, {}).length, 4);
+  assert.strictEqual(L.noticeFilter(list, { space: 'me' }).length, 2);
+  assert.strictEqual(L.noticeFilter(list, { ws: 'w1' }).length, 2);
+  assert.deepStrictEqual(L.noticeFilter(list, { cls: 'fail' }).map((e) => e.code), ['reflect.fail']);
+  assert.strictEqual(L.noticeFilter(list, { space: 'company/acme', cls: 'mine' }).length, 1);
+  const o = L.noticeFilterOpts(list);
+  assert.deepStrictEqual(o.spaces, ['company/acme', 'me']); assert.deepStrictEqual(o.ws, [{ id: 'w1', name: 'A' }, { id: 'w2', name: 'B' }], '세션 이름은 최근 것');
+  const html = srcText('renderer/index.html'); const rn = srcText('renderer/renderer-notices.js');
+  assert.ok(/id="nt-f-space"/.test(html) && /id="nt-f-ws"/.test(html) && /id="nt-f-cls"/.test(html));
+  assert.ok(/ntF = \{ space: '', ws: '', cls: '' \}; ntTabsSync\(\)/.test(rn), '열 때마다 거르기를 비운다');
+  for (const k of ['notice.f.space', 'notice.f.ws', 'notice.f.cls', 'notice.f.all', 'notice.f.me']) { assert.ok(I.t('ko', k) !== k, k); assert.ok(I.t('en', k) !== k, k); }
+});
+
+t('notices: 세션별 알림(R16) — 새 설정은 앞에(상한에 밀리지 않음), 닫힌 세션은 치움, 전체에서 끈 종류는 그대로 끔', () => {
+  const main = srcText('main.js');
+  assert.ok(/L\.noticeWsPrefs\(mine \? \{ \[id\]: mine, \.\.\.keep \} : keep\)/.test(main) && /filter\(\(\[k\]\) => k !== id && ST\.wsOf\(k\)\)/.test(main));
+  assert.ok(/if \(wsLv === 'list' && L\.noticeLevel\(\{ code: 'notice\.turn', cls \}, st\.prefs\) === 'off'\) wsLv = null;/.test(main));
+  const many = {}; for (let i = 0; i < 205; i++) many['w' + i] = { m: 'list' };
+  assert.strictEqual(Object.keys(L.noticeWsPrefs({ wnew: { m: 'all' }, ...many }, NOW)).length, 200);
+  assert.ok('wnew' in L.noticeWsPrefs({ wnew: { m: 'all' }, ...many }, NOW), '앞에 둔 새 설정은 남는다');
 });

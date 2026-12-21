@@ -7,6 +7,16 @@
   let ntOpen = false; let ntSeenBase = ''; let ntListKey = ''; let ntIb = null;
   let ntTab = 'need'; let ntPrefsOn = false; // 모아 보기 탭(나에게 필요한 것·전체)과 설정 화면(R13)
   const ntPf = () => (ntIb && ntIb.noticePrefs) || Lib.noticePrefs(null);
+  let ntF = { space: '', ws: '', cls: '' }; // 모아 보기 거르기(R17): 칸·세션·종류. 패널을 열 때마다 비운다
+  // 세션별 알림 설정(R16): 작업 공간 메뉴의 「알림」과 목록 표시가 쓴다
+  function ntWsPref(id) { const p = (ntIb && ntIb.noticeWsPrefs) || {}; return Object.prototype.hasOwnProperty.call(p, id) ? p[id] : null; }
+  async function ntWsPrefSet(id, mode) {
+    let r = null; try { r = await window.maru.noticeWsPrefs(id, mode); } catch (x) { r = null; }
+    if (!(r && r.ok)) return false;
+    if (ntIb) ntIb = { ...ntIb, noticeWsPrefs: r.wsPrefs };
+    renderWs();
+    return true;
+  }
   const ntStackEl = $('nt-stack');
   function ntFace(e, inPanel) {
     const w = e.ws ? wsList.find((x) => x.id === e.ws) : null;
@@ -95,7 +105,7 @@
 
   // ---- 모아 보기: 머리줄 오른쪽 끝 종 단추. 승인 대기(맨 위) + 지나간 알림(오늘·어제·이전) ----
   const NT_ROWS_MAX = 120;
-  let ntFake = false; // 시험 전용(ntDev): 지어낸 목록을 폴링이 덮지 않게
+  let ntFake = false; let ntIbDevWs = {}; // 시험 전용(ntDev): 지어낸 목록을 폴링이 덮지 않게
   function ntSync(ib, dev) {
     if (!ib || (ntFake && !dev)) return; ntIb = ib;
     const pf = ib.noticePrefs || Lib.noticePrefs(null);
@@ -127,11 +137,11 @@
   function ntRenderList() {
     const ib = ntIb; if (!ib) return;
     const pf = ntPf();
-    const key = JSON.stringify([ib.approvals.map((a) => [a.kind, a.slug, a.name]), ib.notifications.map((e) => [e.at, e.code, e.id, e.fresh, e.undone]), ntSeenBase, lang, new Date().getMinutes(), ntTab, pf]);
+    const key = JSON.stringify([ib.approvals.map((a) => [a.kind, a.slug, a.name]), ib.notifications.map((e) => [e.at, e.code, e.id, e.fresh, e.undone]), ntSeenBase, lang, new Date().getMinutes(), ntTab, pf, ntF]);
     if (key === ntListKey) return; ntListKey = key;
     const box = $('nt-list'); const keep = document.activeElement && box.contains(document.activeElement) ? document.activeElement.closest('.nt-row,.nt-apv') : null; const keepIdx = keep ? [...box.querySelectorAll('.nt-row,.nt-apv')].indexOf(keep) : -1;
     box.replaceChildren();
-    const apShow = ntTab === 'all' || pf.appr === 'on'; // 승인을 「목록만」으로 낮추면 「전체」에만(R13)
+    const apShow = (ntTab === 'all' || pf.appr === 'on') && !ntF.space && !ntF.ws && (!ntF.cls || ntF.cls === 'appr'); // 승인을 「목록만」으로 낮추면 「전체」에만(R13). 칸·세션으로 거르면 승인은 뺀다(R17)
     if (apShow && ib.approvals.length) {
       box.append(el('div', 'nt-day', T('notice.sec.appr') + ' · ' + ib.approvals.length));
       for (const a of ib.approvals) {
@@ -142,10 +152,14 @@
         m.addEventListener('click', () => ntGo(tx.target)); row.append(m); box.append(row);
       }
     }
-    const need = ib.notifications.filter((e) => Lib.noticeLevel(e, pf) === 'on');
-    const quiet = ib.notifications.length - need.length;
-    $('nt-n-need').textContent = String(need.length + (pf.appr === 'on' ? ib.approvals.length : 0)); $('nt-n-all').textContent = String(ib.notifications.length + ib.approvals.length);
-    const list = (ntTab === 'need' ? need : ib.notifications).slice(0, NT_ROWS_MAX);
+    ntFiltersSync(ib);
+    const fOn = !!(ntF.space || ntF.ws || ntF.cls);
+    const shown = fOn ? Lib.noticeFilter(ib.notifications, ntF) : ib.notifications;
+    const need = shown.filter((e) => Lib.noticeLevel(e, pf) === 'on');
+    const quiet = shown.length - need.length;
+    const apF = !ntF.space && !ntF.ws && (!ntF.cls || ntF.cls === 'appr') ? ib.approvals.length : 0; // 거르기에 맞는 승인 대기 수
+    $('nt-n-need').textContent = String(need.length + (pf.appr === 'on' ? apF : 0)); $('nt-n-all').textContent = String(shown.length + apF);
+    const list = (ntTab === 'need' ? need : shown).slice(0, NT_ROWS_MAX);
     if (!list.length && !(apShow && ib.approvals.length)) box.append(el('div', 'empty', T(ntTab === 'need' && quiet ? 'notice.empty.need' : 'notice.empty')));
     let day = '';
     for (const e of list) {
@@ -163,13 +177,49 @@
     if (on === ntOpen) { if (on) { const f = $('nt-list').querySelector('button'); if (f) f.focus(); } return; }
     ntOpen = on; const p = $('nt-panel'); p.hidden = !on; $('nt-bell').setAttribute('aria-expanded', String(on));
     if (on) {
-      ntClearToasts(); ntTab = 'need'; ntTabsSync(); ntShowPrefs(false); // 열 때마다 「나에게 필요한 것」으로
+      ntClearToasts(); ntTab = 'need'; ntF = { space: '', ws: '', cls: '' }; ntTabsSync(); ntShowPrefs(false); // 열 때마다 「나에게 필요한 것」으로
       ntSeenBase = ntIb ? ntIb.notifications.filter((e) => e.fresh).map((e) => e.at).sort()[0] || '' : ''; // 연 동안은 방금 새것이던 줄을 표시해 둔다
       ntListKey = ''; ntRenderList(); ntMarkSeen();
       const f = $('nt-list').querySelector('button') || $('nt-close'); f.focus();
     } else { ntSeenBase = ''; $('nt-note').textContent = ''; }
   }
   $('nt-bell').addEventListener('click', () => ntPanel(!ntOpen));
+  // 작업 공간 메뉴의 「알림」: 메뉴 내용을 이 세션의 알림 고르기로 바꾼다(notices R16)
+  function wsNoticeOpts(menu, id) {
+    const cur = (ntWsPref(id) || {}).m || 'default';
+    const mh = el('div', 'mh', T('ws.notice.head')); mh.setAttribute('role', 'none'); menu.replaceChildren(mh);
+    for (const m of ['default', 'need', 'all', 'list', 'mute']) {
+      const b = el('button', 'mi' + (m === cur ? ' on' : ''), T('ws.notice.m.' + m)); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(m === cur)); b.dataset.k = 'n-' + m;
+      b.addEventListener('click', async (e) => { e.stopPropagation(); closeWsMenu(true); await ntWsPrefSet(id, m); });
+      menu.append(b);
+    }
+    (menu.querySelector('[aria-checked="true"]') || menu.querySelector('[role=menuitemradio]')).focus();
+  }
+  // 세션별 알림 설정이 있는 작업 공간의 이름 옆 작은 표시(R16). 없으면 null
+  function ntWsTag(id) {
+    const np = ntWsPref(id); if (!np) return null;
+    const ni = el('span', 'ws-nmode', T('ws.notice.tag.' + np.m)); ni.setAttribute('aria-hidden', 'true');
+    if (np.m === 'mute') ni.title = T('ws.notice.until', { t: new Date(np.until).toLocaleTimeString(lang === 'en' ? 'en-US' : 'ko-KR', { hour: '2-digit', minute: '2-digit' }) });
+    return ni;
+  }
+  // ---- 거르기 칩(R17): 칸·세션·종류. 고를 것은 목록에 있는 칸·세션만 ----
+  let ntFKey = '';
+  function ntFiltersSync(ib) {
+    const o = Lib.noticeFilterOpts(ib.notifications);
+    if (ntF.space && !o.spaces.includes(ntF.space)) ntF.space = ''; // 목록에서 사라진 값은 모두로
+    if (ntF.ws && !o.ws.some((x) => x.id === ntF.ws)) ntF.ws = '';
+    const k = JSON.stringify([o, ntF, lang]); if (k === ntFKey) return; ntFKey = k;
+    const spName = (sp) => (sp === 'me' ? T('notice.f.me') : (typeof spNameOf === 'function' && spNameOf(sp)) || sp);
+    const fill = (id, label, opts, val) => {
+      const s = $(id); s.replaceChildren(); s.setAttribute('aria-label', label);
+      for (const [v, t] of opts) { const op = document.createElement('option'); op.value = v; op.textContent = t; s.append(op); }
+      s.value = val; s.classList.toggle('on', !!val); s.hidden = opts.length < 2;
+    };
+    fill('nt-f-space', T('notice.f.space'), [['', T('notice.f.space') + ': ' + T('notice.f.all')], ...(o.spaces.length > 1 ? o.spaces.map((sp) => [sp, spName(sp)]) : [])], ntF.space);
+    fill('nt-f-ws', T('notice.f.ws'), [['', T('notice.f.ws') + ': ' + T('notice.f.all')], ...o.ws.map((x) => [x.id, x.name])], ntF.ws);
+    fill('nt-f-cls', T('notice.f.cls'), [['', T('notice.f.cls') + ': ' + T('notice.f.all')], ...Lib.NOTICE_CLASSES.map((c) => [c, T('notice.cls.' + c)])], ntF.cls);
+  }
+  for (const [id, k] of [['nt-f-space', 'space'], ['nt-f-ws', 'ws'], ['nt-f-cls', 'cls']]) $(id).addEventListener('change', (ev) => { ntF = { ...ntF, [k]: ev.target.value }; ntFKey = ''; ntListKey = ''; ntRenderList(); });
   // ---- 탭과 설정 화면(R13) ----
   function ntTabsSync() { for (const t of ['need', 'all']) $('nt-tab-' + t).setAttribute('aria-selected', String(ntTab === t)); }
   function ntSetTab(t, focus) {
@@ -184,7 +234,7 @@
   });
   function ntShowPrefs(on) {
     ntPrefsOn = on; $('nt-gear').setAttribute('aria-expanded', String(on));
-    $('nt-prefs').hidden = !on; $('nt-list').hidden = on;
+    $('nt-prefs').hidden = !on; $('nt-list').hidden = on; $('nt-panel').querySelector('.nt-filters').hidden = on;
     if (on) { ntRenderPrefs(); const f = $('nt-prefs').querySelector('[aria-checked="true"]:not(:disabled)'); if (f) f.focus(); }
   }
   function ntRenderPrefs() {
@@ -237,10 +287,14 @@
     const fail = { code: 'reflect.failAuth', at: ago(0), key: 'log:dev' };
     if (mode === 'notices') { ntToast({ ...sched, at: ago(2) }); ntToast({ ...turn, at: ago(1) }); ntToast(appr); ntToast(fail); ntHover = true; ntPause(); return; }
     ntFake = true;
-    const prog = (i, m, nm, l1) => ({ code: 'notice.turn', id: 'devprog0000' + i, ws, name: nm, l1, l2: '', cls: 'prog', at: ago(m), target: { t: 'ws', id: ws } });
-    const notifs = [{ code: 'notice.turn', id: 'devwait00001', ws, name: '마루', l1: 'Task 2 와 Task 3 중 무엇을 먼저 할지 골라 주세요.', l2: '', wait: true, cls: 'wait', at: ago(0), fresh: true, target: { t: 'ws', id: ws } }, prog(1, 8, '마루', '구현을 「로그인 화면 고치기」 세션에 넘겼어요.'), prog(2, 10, '로그인 화면 고치기', '남은 옛 표현 8곳을 모두 고쳤어요.'), prog(3, 14, '마루', '설계서에 확정 4건을 반영했어요.'), { ...turn, cls: 'mine', at: ago(1), fresh: true }, { ...sched, at: ago(25), fresh: true }, { code: 'reflect.rollback', at: ago(40) }, { code: 'notice.mem', id: 'dev000000003', name: '앱 교체 지시', n: 1, at: ago(60 * 20), target: { t: 'mem', slug: '' } }, { code: 'reflect.commit', at: ago(60 * 26) }];
-    ntSync({ approvals: [{ kind: 'skill', slug: 'weekly-review', name: 'weekly-review', description: '한 주의 일지를 모아 회고 문서 초안을 만든다' }], notifications: notifs, unseen: 0 }, true);
+    const ws2 = wsList[1] ? wsList[1].id : 'w2';
+    const prog = (i, m, nm, l1, w2) => ({ code: 'notice.turn', id: 'devprog0000' + i, ws: w2 ? ws2 : ws, name: nm, l1, l2: '', cls: 'prog', at: ago(m), space: w2 ? 'company/acme' : 'me', target: { t: 'ws', id: w2 ? ws2 : ws } });
+    const notifs = [{ code: 'notice.turn', id: 'devwait00001', ws, name: '마루', l1: 'Task 2 와 Task 3 중 무엇을 먼저 할지 골라 주세요.', l2: '', wait: true, cls: 'wait', at: ago(0), fresh: true, target: { t: 'ws', id: ws } }, prog(1, 8, '마루', '구현을 「로그인 화면 고치기」 세션에 넘겼어요.'), prog(2, 10, '결제 화면 조사', '남은 옛 표현 8곳을 모두 고쳤어요.', true), prog(3, 14, '마루', '설계서에 확정 4건을 반영했어요.'), { ...turn, cls: 'mine', at: ago(1), fresh: true }, { ...sched, at: ago(25), fresh: true }, { code: 'reflect.rollback', at: ago(40) }, { code: 'notice.mem', id: 'dev000000003', name: '앱 교체 지시', n: 1, at: ago(60 * 20), target: { t: 'mem', slug: '' } }, { code: 'reflect.commit', at: ago(60 * 26) }];
+    if (mode === 'noticesfilter') ntIbDevWs = { [ws2]: { m: 'mute', until: Date.now() + 3600000 } };
+    ntSync({ noticeWsPrefs: ntIbDevWs, approvals: [{ kind: 'skill', slug: 'weekly-review', name: 'weekly-review', description: '한 주의 일지를 모아 회고 문서 초안을 만든다' }], notifications: notifs, unseen: 0 }, true);
     ntPanel(true);
     if (mode === 'noticesall') ntSetTab('all');
     if (mode === 'noticesprefs') ntShowPrefs(true);
+    if (mode === 'noticesfilter') { ntSetTab('all'); ntF = { ...ntF, cls: 'prog' }; ntFKey = ''; ntListKey = ''; ntRenderList(); const kr = document.querySelector('#workspaces .ws.kid'); const w1 = kr ? { id: kr.dataset.id } : null; // 보이는 하위 세션 하나에 1시간 끄기를 건 모습
+    if (w1 && ntIb) { ntIb = { ...ntIb, noticeWsPrefs: { [w1.id]: { m: 'mute', until: Date.now() + 3600000 } } }; renderWs(); } }
   }

@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { events, cleared, prefs, turnEnded, memAdded, startNotices });
+Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, memAdded, startNotices });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 const WS = require('./workspaces');
@@ -32,6 +32,8 @@ function events() { return L.noticeEvents(st); }
 function cleared() { return st.cleared; }
 // 종류마다 알리는 정도(R13). 모아 보기·승인함 목록과 렌더러가 같은 값을 본다
 function prefs() { return st.prefs; }
+// 세션별 알림 설정(R16). 끝난 1시간 끄기는 뺀 값
+function wsPrefs() { return L.noticeWsPrefs(st.wsPrefs); }
 const nowAt = () => L.fmtLogAt(new Date());
 const newId = () => crypto.randomBytes(8).toString('hex');
 const tr = (k, p) => WS.tr(k, p);
@@ -79,7 +81,9 @@ function turnEnded(w, ux) {
   let lines = null; try { lines = RS.noticeLinesOf(w); } catch { lines = null; }
   let opener = null; try { opener = RS.noticeOpenerOf(w); } catch { opener = null; }
   const cls = L.noticeTurnClass(turnFacts(w, ux, opener));
-  push({ kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', wait: ux === 'waiting', cls, target: { t: 'ws', id: w.id } }, true);
+  let wsLv = L.noticeWsLevel(cls, wsPrefs()[w.id]); // 세션별 설정이 있으면 그 단계를 알림에 찍는다(R16)
+  if (wsLv === 'list' && L.noticeLevel({ code: 'notice.turn', cls }, st.prefs) === 'off') wsLv = null; // 세션을 줄여도 전체 설정에서 끈 종류는 그대로 끈다
+  push({ ...(wsLv ? { wsLv } : {}), kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', wait: ux === 'waiting', cls, target: { t: 'ws', id: w.id } }, true);
 }
 // 답 알림의 종류를 정할 사실(R13): 하위 세션인지, 사람이 앱에서 보낸 글로 시작했는지, 이 턴에서 하위 세션에 넘겼는지, 아직 일하는 하위 세션이 있는지
 const SENT_BEFORE_MS = 30 * 60 * 1000; const SENT_AFTER_MS = 60 * 1000; // 보낸 글이 대기열에서 기다렸다 들어간 때까지 본다
@@ -137,8 +141,17 @@ require('electron').app.on('will-quit', () => { try { if (ROOT && PERSIST && fs.
 // 「모두 지우기」: 지금까지의 알림을 목록에서 뺀다(승인 대기는 승인함에 그대로 남는다)
 ipcMain.handle('notice:clear', (e) => {
   if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
-  st = { cleared: nowAt(), items: st.items, prefs: st.prefs }; save();
+  st = { ...st, cleared: nowAt() }; save();
   return { ok: true };
+});
+// 세션별 알림 설정(R16, 작업 공간 메뉴의 「알림」): mode 는 default(지우기)·need·all·list·mute(지금부터 1시간)
+ipcMain.handle('notice:ws-prefs', (e, id, mode) => {
+  if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' };
+  if (typeof id !== 'string' || !ST.wsOf(id) || (mode !== 'default' && !L.NOTICE_WS_MODES.includes(mode))) return { ok: false, reason: 'invalid' };
+  const keep = Object.fromEntries(Object.entries(wsPrefs()).filter(([k]) => k !== id && ST.wsOf(k))); // 닫힌 세션의 설정은 이때 치운다
+  const mine = mode === 'mute' ? { m: 'mute', until: Date.now() + L.NOTICE_MUTE_MS } : mode !== 'default' ? { m: mode } : null;
+  st = { ...st, wsPrefs: L.noticeWsPrefs(mine ? { [id]: mine, ...keep } : keep) }; save(); // 새 설정을 앞에 둔다(상한에 밀리지 않게)
+  return { ok: true, wsPrefs: st.wsPrefs };
 });
 // 종류마다 알리는 정도 바꾸기(설정 화면). 끌 수 없는 종류의 off 는 noticePrefs 가 list 로 낮춘다. 끈 종류의 남은 알림은 목록에서 바로 뺀다
 ipcMain.handle('notice:prefs', (e, cls, level) => {
