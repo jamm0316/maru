@@ -5,7 +5,8 @@
 맞추는 것(모두 개인 -> 회사, 개인 쪽은 읽기만 한다):
   1. CLAUDE.md  개인 CLAUDE.md 의 마루 블록 밖 사용자 글 -> 회사 CLAUDE.md 맨 앞 `maru:personal` 블록. 글이 없으면 블록을 지운다.
   2. 스킬·에이전트·명령  개인 skills/<이름>/, agents/*.md, commands/*.md -> 회사 같은 자리. 표식이 있는 사본만 덮고 지운다.
-       개인 claude.ai 계정에서 동기화된 스킬(skills/synced/<묶음>/<이름>/, 기본 스킬 빼고)도 회사 skills/<이름>/ 으로 옮긴다.
+       개인 claude.ai 계정에서 동기화된 스킬도 회사 skills/<이름>/ 으로 옮긴다: 계정에 올린 스킬(plugins/synced/<묶음>/<플러그인>/skills/<이름>/,
+       manifest 의 marketplaceKind account_uploads 만)과 skills/synced/<묶음>/<이름>/(기본 스킬 빼고). skip 은 스킬 이름과 플러그인 이름 둘 다 본다.
        회사 세션은 회사 계정의 동기화만 받으므로, 이것이 없으면 voice-profile-evan 같은 개인 계정 스킬을 회사 칸에서 못 쓴다.
        표식: 스킬 폴더 안 `.maru-mirror`, 에이전트·명령은 <회사claude>/.maru-mirror.json 의 이름 목록. 표식 없는 회사 쪽 기존 항목은 건드리지 않는다.
        제외: 개인 data 의 space-share.json {"skip":[이름…]} 에 든 이름, 그리고 synced·recall·korean-plain-writing.
@@ -164,6 +165,40 @@ def synced_skills(claude, builtin_too):
     return out
 
 
+def upload_skills(claude):
+    """claude.ai 계정에 올린 스킬(계정 플러그인, marketplaceKind account_uploads): {스킬이름: (플러그인이름, 폴더)}.
+    plugins/synced/<묶음>/manifest.json 의 plugins[] 가운데 account_uploads 만, 폴더 <묶음>/<플러그인>/skills/<스킬>/SKILL.md 가 있는 것만.
+    Claude Code 는 이 스킬을 `플러그인:스킬` 로 부른다(개인 칸 예: voice-profile-evan:voice-profile-evan)."""
+    out = {}
+    root = os.path.join(claude, "plugins", "synced")
+    if not os.path.isdir(root) or os.path.islink(root): return out
+    try: names = sorted(os.listdir(root))[:8]
+    except OSError: return out
+    for b in names:
+        bd = os.path.join(root, b)
+        if b.startswith(".") or os.path.islink(bd) or not os.path.isdir(bd): continue
+        raw = read_text(os.path.join(bd, "manifest.json"), TEXT_MAX)
+        try: d = json.loads(raw) if raw is not None else None
+        except ValueError: d = None
+        items = d.get("plugins") if isinstance(d, dict) else None
+        if not isinstance(items, list): continue
+        for x in items[:LIST_MAX]:
+            if not isinstance(x, dict) or x.get("marketplaceKind") != "account_uploads": continue
+            pn = x.get("name")
+            if not valid_name(pn): continue
+            sk = os.path.join(bd, pn, "skills")
+            if not nolink(bd, sk) or not os.path.isdir(sk): continue
+            try: subs = sorted(os.listdir(sk))[:LIST_MAX]
+            except OSError: continue
+            for n in subs:
+                src = os.path.join(sk, n)
+                if not valid_name(n) or n in out or os.path.islink(src) or not os.path.isdir(src): continue
+                f = os.path.join(src, "SKILL.md")
+                if os.path.islink(f) or not os.path.isfile(f): continue
+                out[n] = (pn, src)
+    return out
+
+
 def sync_skills(pclaude, cclaude, skip):
     psk, csk = os.path.join(pclaude, "skills"), os.path.join(cclaude, "skills")
     wanted = set()
@@ -176,6 +211,10 @@ def sync_skills(pclaude, cclaude, skip):
     company_synced = synced_skills(cclaude, True)
     for n, src in synced_skills(pclaude, False).items():
         if n in srcs or n in RESERVED or n in skip or n in company_synced: continue
+        srcs[n] = src
+    company_uploads = upload_skills(cclaude)
+    for n, (pn, src) in upload_skills(pclaude).items():  # 개인 계정에 올린 스킬 -> 회사 skills/<스킬> (회사에서는 `/스킬` 로 부른다)
+        if n in srcs or n in RESERVED or n in skip or pn in skip or n in company_synced or n in company_uploads: continue
         srcs[n] = src
     for n, src in sorted(srcs.items()):
         wanted.add(n)

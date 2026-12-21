@@ -990,6 +990,8 @@ t('플러그인 스킬 이름: 플러그인:스킬 꼴, 동기화 목록은 plug
     assert.strictEqual(L.slashSyncedAlias('anthropic-skills:sample-voice', its), 'sample-voice');
     assert.strictEqual(L.slashSyncedAlias('anthropic-skills:pdf', its), null, '목록에 그대로 있으면 바꾸지 않는다');
     assert.strictEqual(L.slashSyncedAlias('anthropic-skills:daily', its), null, '스킬만');
+    assert.strictEqual(L.slashSyncedAlias('sample-voice:sample-voice', its), 'sample-voice', '계정에 올린 스킬의 개인 칸 이름(플러그인:스킬)');
+    assert.strictEqual(L.slashSyncedAlias('other:sample-voice', its), null, '다른 플러그인 이름은 바꾸지 않는다');
     assert.strictEqual(L.slashSyncedAlias('anthropic-skills:clear', its), null); assert.strictEqual(L.slashSyncedAlias('other:sample-voice', its), null); assert.strictEqual(L.slashSyncedAlias('anthropic-skills:nope', its), null);
     assert.ok(L.slashAllowed('anthropic-skills:sample-voice', its)); assert.ok(!L.slashAllowed('anthropic-skills:nope', its));
     assert.strictEqual(L.slashEnterAction('/anthropic-skills:sample-voice 이 글을 다듬어 줘', its, false), 'send');

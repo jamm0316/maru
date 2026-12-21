@@ -1610,13 +1610,15 @@ function slashSyncedNames(text) {
     return out;
   } catch { return []; }
 }
-// 목록에 없는 `anthropic-skills:<이름>` 을 목록에 있는 `<이름>` 스킬로 읽는다(순수). 회사 칸은 개인 계정의 동기화 스킬을 그냥 `<이름>` 사본으로 받는다
-// -> 실제로 보낼 이름 | null(바꿀 것 없음)
+// 목록에 없는 계정 스킬 이름을 목록에 있는 `<이름>` 스킬로 읽는다(순수). 회사 칸은 개인 계정의 스킬을 그냥 `<이름>` 사본으로 받는다.
+// 받는 꼴: `anthropic-skills:<이름>`(동기화 기본 스킬), `<이름>:<이름>`(계정에 올린 스킬, 개인 칸에서 Claude Code 가 부르는 이름) -> 실제로 보낼 이름 | null(바꿀 것 없음)
 function slashSyncedAlias(name, items) {
   try {
-    if (typeof name !== 'string' || !Array.isArray(items) || !name.startsWith(SLASH_SYNCED_PLUGIN + ':')) return null;
+    if (typeof name !== 'string' || !Array.isArray(items)) return null;
+    const i = name.indexOf(':'); if (i < 1) return null;
+    const plugin = name.slice(0, i); const base = name.slice(i + 1);
+    if (plugin !== SLASH_SYNCED_PLUGIN && plugin !== base) return null;
     if (items.some((x) => x && typeof x === 'object' && x.name === name)) return null;
-    const base = name.slice(SLASH_SYNCED_PLUGIN.length + 1);
     if (!SLASH_PART_RE.test(base) || SLASH_BLOCK.has(base) || SLASH_BASE.includes(base)) return null;
     return items.some((x) => x && typeof x === 'object' && x.name === base && x.kind === 'skill') ? base : null;
   } catch { return null; }
