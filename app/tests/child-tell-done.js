@@ -512,3 +512,15 @@ t('wakePath: 답으로 끝난 idle 은 바로, 끊긴 턴·시작 전·답 뒤 �
   const src = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(src.includes("route = L.wakePath(READ.readCtxOf(w, now))") && src.includes("READ.readSendChecked(w, L.wakeText(WS.curLang()), (cx) => L.readCanSendScreen(cx), { plain: true, screen: true, tell: true })"), '화면 확인 길은 쓰던 글을 지우지 않는다(clear 없음)');
 });
+t('열기 결과 기록(R35): 총괄 작업 공간에만 저장, 모양 검사, 판정 분기마다 기록', () => {
+  assert.deepStrictEqual(L.openLogClean([{ at: NOW, r: 'refused', why: 'project-unknown' }, { at: NOW + 1, r: 'nope' }, { at: NOW + 2, r: 'opened', why: 'Bad Why!' }]),
+    [{ at: NOW, r: 'refused', why: 'project-unknown' }, { at: NOW + 2, r: 'opened' }]);
+  const par = { id: 'a'.repeat(16), cwd: '/m', title: 'maru', openLog: [{ at: NOW, r: 'opened' }] };
+  const kid = { id: 'b'.repeat(16), cwd: '/k', title: 'k', parentId: par.id, origin: 'child', openLog: [{ at: NOW, r: 'opened' }] };
+  const out = L.workspacesToSave([par, kid], par.id).list;
+  assert.deepStrictEqual(out[0].openLog, [{ at: NOW, r: 'opened' }]);
+  assert.ok(!('openLog' in out[1]), '하위 세션에는 저장하지 않는다');
+  const src = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
+  assert.ok(src.includes("olog(d.parentId, 'refused', d.reason)") && src.includes("olog(parentId, 'asking', null)") && src.includes("olog(parentId, 'refused', 'cancel')") && (src.match(/olog\(parentId, w[02] \? 'opened' : 'refused'/g) || []).length === 2);
+  assert.ok(fs.readFileSync(path.join(APP_DIR, 'main', 'workspaces.js'), 'utf8').includes('openLog: w.openLog'));
+});

@@ -160,15 +160,16 @@ async function handleChildRequest(item) {
     name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(), requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), wsCount: wss.size, childCount: totalChildren,
     accepted: childAccepted, launches: budget.list, seen: seenMacs, realDir, projectKnown: (k) => keys.has(k),
   });
-  if (!d.ok) { refuseChild(d.reason, item.name, d.parentId || null); return; } // 알림은 인증을 통과한 요청에만(parentId 가 있을 때)
+  const reqAt = reqAtOf(item.text); const olog = (id, r, why) => openLogSet(id, reqAt, r, why); // 보낸 총괄(child.py open)이 결과를 읽는다
+  if (!d.ok) { olog(d.parentId, 'refused', d.reason); refuseChild(d.reason, item.name, d.parentId || null); return; } // 알림은 인증을 통과한 요청에만(parentId 가 있을 때)
   seenMacs = L.rememberMac(seenMacs, d.mac, Date.now());
   const mono = monoMs(); childAccepted = [...childAccepted.filter((t) => mono - t < L.CHILD_RATE_MS), mono].slice(-10);
   const parentId = d.parentId;
-  if (!wsOf(parentId) || !WS.claudeFound()) { refuseChild('start', item.name, parentId); return; }
+  if (!wsOf(parentId) || !WS.claudeFound()) { olog(parentId, 'refused', 'start'); refuseChild('start', item.name, parentId); return; }
   // 처음 보는 폴더는 동의를 받는다: 폴더·제목·맡길 내용 전체를 보여 주는 창이 관문이다. 건너뛰는 조건은 하나: 앱 소유 목록 파일의 auto 가 켜져 있고, 여는 순간 구한 실제 경로·폴더 번호·설정 파일 내용이 목록 항목과 모두 같을 때(위의 인증·한도·폴더 검증은 이미 모두 거쳤다)
   const wrapperOk = !!ST.claudeWrapper();
   const teams = wrapperOk ? await ST.readSquadsNow() : []; // 래퍼를 못 쓰면 팀을 적용할 수 없으니 고르는 칸을 보이지 않는다
-  if (!wsOf(parentId) || S.quitting) { refuseChild(S.quitting ? 'busy' : 'from', item.name, parentId); return; } // 팀 목록을 읽는 사이 바뀌었다
+  if (!wsOf(parentId) || S.quitting) { olog(parentId, 'refused', S.quitting ? 'busy' : 'from'); refuseChild(S.quitting ? 'busy' : 'from', item.name, parentId); return; } // 팀 목록을 읽는 사이 바뀌었다
   const realNow = realDir(d.req.cwd);
   const keyNow = approvalReal(d.real); // 목록의 열쇠(NFC 실제 경로)와 그 폴더의 지금 값. 실제로 열 폴더(d.real) 하나에서 모두 구한다. 확인 창을 띄우기 전에 구해 두고 「열기」 뒤 목록에 그 값을 쓴다
   const stampNow = keyNow ? L.dirStamp(keyNow) : null;
@@ -176,20 +177,23 @@ async function handleChildRequest(item) {
   if (need === null) {
     const par0 = wsOf(parentId);
     const why0 = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par0, eligible: !!par0 && L.maruEligible(par0) }), children: totalChildren(), wsCount: wss.size, realNow, approvedReal: d.real });
-    if (why0) { refuseChild(why0, item.name, parentId); return; }
+    if (why0) { olog(parentId, 'refused', why0); refuseChild(why0, item.name, parentId); return; }
     const pick = L.autoOpenSquad(teams, d.req.squad, wrapperOk); // 마루가 고른 팀은 여는 순간 설치된 목록과 다시 대조한다
     const first = !S.approved.noticed; // 앱이 처음으로 확인을 건너뛴다: 안내를 한 번만 보인다
     const w0 = launchChild(par0, d.req, d.real, item.name, pick.squad, undefined, { dir: subDisplay(d.real), team: pick.name, missing: pick.missing, why: pick.why, first });
+    olog(parentId, w0 ? 'opened' : 'refused', w0 ? null : 'start');
     if (w0) { w0.noAsk = true; if (first) setApproved({ noticed: true }); WS.wsChanged(true); } // 확인 없이 연 폴더는 목록에 더하지 않는다(설정을 끄면 처음 보는 폴더는 다시 확인한다) // true: 「확인 없이 열림」 표시를 작업 공간 파일에 바로 저장한다
     return;
   }
+  olog(parentId, 'asking', null); // 확인 창: 사용자가 「열기」를 눌러야 열린다
   const ans = await askConsent(L.consentView({ token: crypto.randomBytes(16).toString('hex'), folder: d.real, project: d.req.project, title: d.req.title, prompt: d.req.prompt, paste: !wrapperOk, squads: teams, squad: d.req.squad }));
-  if (ans.answer !== 'open') { childLog('cancelled', 'trust-cancel', item.name); setChildNote(wsOf(parentId), { kind: 'cancel' }); return; }
+  if (ans.answer !== 'open') { olog(parentId, 'refused', 'cancel'); childLog('cancelled', 'trust-cancel', item.name); setChildNote(wsOf(parentId), { kind: 'cancel' }); return; }
   // 동의를 기다리는 사이 바뀌었을 수 있다(앱 종료·창·부모·자리·링크 바꿔치기). 마루 pty 가 다시 시작됐어도 같은 작업 공간이면 계속한다(요청의 키는 이미 검증을 마쳤다)
   const par = wsOf(parentId);
   const why = L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!par, eligible: !!par && L.maruEligible(par) }), children: totalChildren(), wsCount: wss.size, realNow: realDir(d.req.cwd), approvedReal: d.real });
-  if (why) { refuseChild(why, item.name, parentId); return; }
+  if (why) { olog(parentId, 'refused', why); refuseChild(why, item.name, parentId); return; }
   const w2 = launchChild(par, d.req, d.real, item.name, ans.squad);
+  olog(parentId, w2 ? 'opened' : 'refused', w2 ? null : 'start');
   if (w2 && keyNow && stampNow) approveDir(keyNow, stampNow, par && par.space); // 「열기」를 누르고 실제로 열린 폴더만 더한다(취소·거부는 더하지 않는다). 값은 확인 창을 띄우기 전에 구한 것이라 그 사이 설정 파일이 바뀌었으면 다음에 다시 확인한다
 }
 // ---- 이어 지시(maru tell): 마루의 하위 세션 하나에 글을 보낸다. 새 세션을 열지 않는다 ----
@@ -301,6 +305,16 @@ function tellPathOf(w) {
   if (!w.term) return { path: 'wait', why: 'nosession' };
   if (w.draft === true) return { path: 'wait', why: 'draft' };
   try { return L.tellPath(READ.readCtxOf(w, Date.now())); } catch { return { path: 'wait', why: 'nosession' }; }
+}
+// 열기 결과 기록(maru open): 요청한 총괄 작업 공간에 요청 시각(at)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py open 이 읽고 「열었다/확인 창/거절(까닭)」을 총괄에게 바로 알린다.
+// 거절이 화면 알림에만 가면 총괄이 「열었다」고 잘못 말한다(2026-12-21). r: 'opened' | 'asking' | 'refused'. why: 거절 까닭 코드(decideChildRequest·childLaunchCheck 의 이유, 'cancel', 'start')
+function reqAtOf(text) { try { const j = JSON.parse(text); return j && Number.isSafeInteger(j.at) ? j.at : null; } catch { return null; } }
+function openLogSet(id, reqAt, r, why) {
+  const w = id ? wsOf(id) : null;
+  if (!w || !Number.isSafeInteger(reqAt)) return;
+  const list = (Array.isArray(w.openLog) ? w.openLog : []).filter((x) => x.at !== reqAt);
+  w.openLog = [...list, { at: reqAt, r, ...(why ? { why } : {}) }].slice(-5);
+  WS.wsChanged(true);
 }
 // 이어 지시 결과 기록: 요청 시각(reqAt)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py tell(보낸 쪽)·maru ws list 가 읽는다. 앱을 다시 켜면 비운다(대기열이 메모리에만 있다)
 // r: 'sent' | 'spawned' | 'queued' | 'full' | 'refused' | 'unsent' | 'timeout'. why: 대기 까닭(L.TELL_WHYS)
