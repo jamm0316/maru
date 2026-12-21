@@ -1810,6 +1810,7 @@
       });
     }
     if (init && init.uiOpen === 'widgets') setTimeout(() => { for (const id of ['u-release-dday', 'u-new-downloads']) if (!wgShownNow(id)) wgToggle(id); }, 1500); // 시험 전용(MARU_APP_UI=widgets): 예시 위젯 둘을 펼친다
+    if (init && (init.uiOpen === 'notices' || init.uiOpen === 'noticespanel')) setTimeout(() => ntDev(init.uiOpen), 1200); // 시험 전용: 지어낸 앱 안 알림(토스트·모아 보기)
     if (init && init.uiOpen === 'widgetsappr') setTimeout(() => openInboxDetail('widget', 'u-new-downloads'), 1500); // 시험 전용(widgetsappr): 위젯 제안 상세(미리보기)를 연다
     if (init && /^widgetgen/.test(init.uiOpen || '')) setTimeout(() => { uwAskNew(); $('wgn-text').value = T('uw.gen.ex1'); wgnCount(); wgnMake().then(() => { if (init.uiOpen === 'widgetgenapply') setTimeout(wgnApply, 600); }); }, 1500); // 시험 전용: 위젯 만들기 창에서 예시로 만들고(widgetgenapply 는 적용까지)
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다

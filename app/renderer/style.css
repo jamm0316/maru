@@ -255,6 +255,7 @@ button.todo:hover,button.todo:focus-visible{background:var(--box2);outline:none}
 .apv-acts{display:flex;gap:6px;flex-wrap:wrap}
 .apv-acts .btn{padding:3px 10px;font-size:12px}
 .inbox-toggle{display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%;font:inherit;color:inherit;background:transparent;border:0;border-top:1px solid var(--line);padding:8px 0 0;cursor:pointer;text-align:left}
+.inbox-toggle[hidden]{display:none}
 .inbox-toggle:hover .eyebrow,.inbox-toggle:focus-visible .eyebrow{color:var(--ink)}
 .inbox-toggle:focus-visible{outline:none;box-shadow:0 -2px 0 0 color-mix(in srgb,var(--accent2) 40%,transparent)}
 .inbox-toggle .eyebrow::before{content:'\25BE';display:inline-block;width:12px;font-size:10px;transition:transform .15s}
@@ -2412,3 +2413,55 @@ body>.uw-src{display:none}
 .sp-code{display:flex;flex-direction:column;gap:6px}
 .sp-code[hidden]{display:none}
 .mi-info{font-size:12px;color:var(--mute);padding:2px 10px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- 앱 안 알림(notices): 오른쪽 위 토스트, 머리줄 종 단추, 모아 보기 ---- */
+.nt-bell{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;margin-left:4px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--soft);cursor:pointer}
+.nt-bell:hover,.nt-bell:focus-visible,.nt-bell[aria-expanded="true"]{background:var(--box2);color:var(--ink);outline:none}
+.nt-dot{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:var(--or);box-shadow:0 0 0 2px var(--bg)}
+.nt-dot[hidden]{display:none}
+.nt-stack{position:fixed;top:64px;right:16px;z-index:45;width:340px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.nt-stack>*{pointer-events:auto}
+.nt-stack .mem-toast{position:static;transform:none;order:-1;max-width:none;border-radius:14px;box-shadow:var(--shadow-1)}
+.nt-card{position:relative;display:flex;flex-direction:column;background:var(--box2);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--shadow-1);padding:10px 12px 10px 10px;color:var(--ink)}
+.nt-card.nt-in{animation:nt-in .24s cubic-bezier(.2,.8,.2,1)}
+.nt-card.nt-out{animation:nt-out .2s ease-in forwards}
+@keyframes nt-in{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes nt-out{to{opacity:0;transform:translateX(28px)}}
+.nt-stack.stacked .nt-card:last-of-type{box-shadow:var(--shadow-1),0 6px 0 -3px var(--box2),0 6px 0 -2px var(--line2)}
+.nt-main{display:flex;align-items:flex-start;gap:10px;width:100%;min-width:0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+div.nt-main{cursor:default}
+.nt-main:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+.nt-face{position:relative;flex:none;width:36px;height:36px;border-radius:10px;background:var(--box);overflow:visible}
+.nt-face svg{display:block;width:100%;height:100%;border-radius:10px;filter:drop-shadow(.75px 0 0 var(--dog-ink)) drop-shadow(-.75px 0 0 var(--dog-ink)) drop-shadow(0 .75px 0 var(--dog-ink)) drop-shadow(0 -.75px 0 var(--dog-ink))}
+.nt-badge{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;background:var(--or);color:var(--bg);font-size:11px;font-weight:700;line-height:16px;text-align:center;box-shadow:0 0 0 2px var(--box2)}
+.nt-b{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
+.nt-top{display:flex;align-items:baseline;gap:6px;min-width:0}
+.nt-head{font-size:13px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-sp{flex:none;font-size:11px;color:var(--mute);border:1px solid var(--line2);border-radius:6px;padding:0 5px}
+.nt-at{margin-left:auto;flex:none;font-size:11px;color:var(--mute);padding-right:16px}
+.nt-row .nt-at,.nt-apv .nt-at{padding-right:0}
+.nt-l1{font-size:13px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.nt-l2{font-size:12px;color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.nt-x{position:absolute;top:-8px;left:-8px;width:20px;height:20px;padding:0;border:1px solid var(--line2);border-radius:50%;background:var(--box2);color:var(--mute);font-size:10px;line-height:18px;cursor:pointer;opacity:0;transition:opacity .12s}
+.nt-card:hover .nt-x,.nt-card:focus-within .nt-x{opacity:1}
+.nt-x:hover,.nt-x:focus-visible{color:var(--ink);outline:none}
+.nt-act{align-self:flex-start;margin:8px 0 0 46px;font-size:12px;padding:4px 10px}
+.nt-act.appr{background:var(--or);border-color:var(--or);color:var(--bg)}
+.nt-more{align-self:flex-end;border:1px solid var(--line2);background:var(--box2);box-shadow:var(--shadow-1);border-radius:999px;color:var(--soft);font:inherit;font-size:12px;padding:3px 10px;cursor:pointer}
+.nt-more:hover,.nt-more:focus-visible{color:var(--ink);outline:none}
+.nt-panel{position:fixed;top:64px;right:16px;z-index:46;width:360px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);display:flex;flex-direction:column;background:var(--box);border:1px solid var(--line2);border-radius:16px;box-shadow:var(--shadow-1);color:var(--ink)}
+.nt-panel[hidden]{display:none}
+.nt-ph{display:flex;align-items:center;gap:6px;padding:14px 14px 6px 18px}
+.nt-title{margin:0;font-size:15px;font-weight:600}
+.nt-clear,.nt-close{border:0;background:transparent;color:var(--soft);font:inherit;font-size:12px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.nt-clear:hover,.nt-clear:focus-visible,.nt-close:hover,.nt-close:focus-visible{color:var(--ink);background:var(--box2);outline:none}
+.nt-note{padding:0 18px;min-height:0}
+.nt-note:empty{display:none}
+.nt-list{overflow-y:auto;padding:4px 12px 14px;display:flex;flex-direction:column;gap:6px}
+.nt-day{font-size:12px;color:var(--mute);padding:8px 6px 2px}
+.nt-row,.nt-apv{background:var(--box2);border:1px solid var(--line2);border-radius:12px;padding:10px}
+.nt-row .nt-main,.nt-apv .nt-main{position:relative}
+.nt-new{position:absolute;top:4px;right:0;width:7px;height:7px;border-radius:50%;background:var(--or)}
+.nt-row.fresh .nt-at{padding-right:12px}
+.nt-row .brief-dec{display:flex;flex-direction:column;gap:2px;font-size:12px}
+.nt-row .brief-dec .btn{align-self:flex-start;margin-top:4px}

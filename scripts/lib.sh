@@ -349,9 +349,20 @@ one_line120() {
 }
 # @MX:ANCHOR [mem-fail-notify] 실패 종류별 알림 문구와 문턱. 로그인 문구는 auth 일 때만 낸다
 # @MX:SPEC docs/specs/memory-loop.md
+# @MX:ANCHOR [notice-app-alive] 앱이 켜져 있는가: 앱이 $STATE/app.pid 에 pid 를 적고 1분마다 고친다(app/main/notices.js).
+# @MX:SPEC docs/specs/notices.md
+# 3분 넘게 안 고쳤거나 그 pid 가 없으면 꺼진 것으로 본다. 켜져 있으면 회고·정리 실패와 되돌림은 앱이 로그에서 읽어 앱 안 알림으로 띄우므로 맥 알림을 직접 띄우지 않는다
+app_alive() {
+  local f="$STATE/app.pid" p
+  [ -f "$f" ] && [ ! -L "$f" ] || return 1
+  [ -n "$(find "$f" -mmin -3 2>/dev/null)" ] || return 1
+  p=$(head -c 16 "$f" 2>/dev/null | tr -d '[:space:]'); [[ "$p" =~ ^[0-9]{1,9}$ ]] || return 1
+  kill -0 "$p" 2>/dev/null
+}
 # notify_fail <reflect|dream> [종류] [까닭]
 notify_fail() {
   command -v osascript >/dev/null 2>&1 || return 0
+  app_alive && return 0
   local who why msg
   who=$(T "회고" "Reflection"); [ "$1" = dream ] && who=$(T "새벽 정리" "Nightly cleanup")
   case "${2:-}" in
@@ -386,7 +397,7 @@ fail_bump() {
   local seen; seen=$(cat "$f.notified" 2>/dev/null) || seen=-
   if [ "$n" -ge "$thr" ] && { [ "$seen" = - ] || { [ "$thr" = 1 ] && [ "$seen" != "${2:-}" ]; }; }; then
     printf '%s' "${2:-}" > "$f.notified"; notify_fail "$1" "${2:-}" "${3:-}"
-    type log >/dev/null 2>&1 && log "연속 실패 $n회($1) — 알림 시도"
+    type log >/dev/null 2>&1 && log "연속 실패 $n회($1${2:+ $2}) — 알림 시도"
   fi
   return 0
 }
@@ -404,6 +415,7 @@ notify_clear() { rm -f "$STATE/$1.notified"; }
 # @MX:SPEC docs/specs/memory-loop.md
 # notify_rejected <reflect|dream> <검사 메시지>. 문구에 까닭을 한 줄(120자 이하)로 넣는다. 항상 0.
 notify_rejected() {
+  app_alive && return 0   # 앱이 켜져 있으면 로그의 「되돌림」 줄을 앱이 알린다(notices R5)
   local why; why=$(one_line120 "$2")
   if [ "$1" = dream ]; then
     notify_once rejected.dream "$(T "새벽 정리가 기억 검사에 걸려 되돌려졌습니다: $why" "Nightly cleanup was rolled back by the memory check: $why")"

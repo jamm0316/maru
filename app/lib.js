@@ -23,6 +23,7 @@ const P = isNode
     require('./lib/schedules'),
     require('./lib/widgets'),
     require('./lib/tips'),
+    require('./lib/notices'),
     require('./lib/space-ask'))
   : globalThis.MaruLibParts;
 const {
@@ -140,6 +141,7 @@ const {
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
   TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState, TRICK_IDS, TRICK_SHOWN_MAX, tipsGateOpen, pickTrick, trickShownState, trickLaterState, trickUsedState,
+  NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice, noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute, noticeText, noticeDay, noticeToastMerge,
   ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag,
 } = P;
 
@@ -205,6 +207,7 @@ const api = {
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
   TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState, TRICK_IDS, TRICK_SHOWN_MAX, tipsGateOpen, pickTrick, trickShownState, trickLaterState, trickUsedState,
+  NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice, noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute, noticeText, noticeDay, noticeToastMerge,
   ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

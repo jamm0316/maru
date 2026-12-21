@@ -64,7 +64,8 @@ const INBOX_FAKE = TEST_UI === 'inbox' || TEST_UI === 'layout' || TEST_UI === 's
 // 알림 = 새벽 정리·회고 로그 + 마루가 적은 결정(되돌리기 단추, memory-loop R24). 결정 알림은 로그 알림의 개수 상한에 밀리지 않는다
 function allNotifs() {
   let dn = []; try { dn = require('./candidates').notifs(); } catch { /* 결정 후보 모듈이 없으면 빈 목록 */ }
-  return L.mergeBriefing([S.cache.notifs || [], dn], L.INBOX_NOTIF_MAX + dn.length);
+  let nv = []; let cl = ''; try { const N = require('./notices'); nv = N.events(); cl = N.cleared(); } catch { /* 알림 모듈이 없으면 빈 목록 */ }
+  return L.noticeAfter(L.mergeBriefing([S.cache.notifs || [], dn, nv], L.INBOX_NOTIF_MAX + dn.length + nv.length), cl); // 앱 알림(notices)은 상한에 밀리지 않는다. 「모두 지우기」 뒤의 것만
 }
 function inboxView() {
   const f = INBOX_FAKE ? fakeInbox() : null;
@@ -607,7 +608,7 @@ function memWatch() {
   for (const s of memScopesNow()) memWatchScope(s.space, out, upd);
   if (!out.length && !upd.length) return;
   memListCache.reset(); memMetasCache.reset(); // 「기억 보러가기」가 새 기억·고친 기억을 바로 찾게 한다
-  if (out.length) WS.sendToRenderer('mem:new', out);
+  if (out.length) { WS.sendToRenderer('mem:new', out); try { require('./notices').memAdded(out); } catch { /* 무시 */ } }
   if (upd.length) WS.sendToRenderer('mem:upd', upd); // 본문은 보내지 않는다(렌더러가 MEM_TOAST_MAX 로 자른다)
 }
 // 화면은 이 목록만 받는다(경로·파일 이름은 보내지 않는다). 기억 내용은 로그에 남기지 않는다.

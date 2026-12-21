@@ -10,7 +10,7 @@ const { spawn } = require('child_process');
 const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
-  startScheduler, current, resignReports
+  startScheduler, current, resignReports, viewItems
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
@@ -386,6 +386,7 @@ function current() {
   const store = loadStore();
   return { paused: store.ok && store.paused, entries: entries(store) };
 }
+function viewItems() { return view().items; } // 앱 안 알림(notices.js)이 예약 결과가 새로 왔는지 본다
 function view() {
   const c = current();
   const fakeConsent = TEST_UI === 'schedconsent' ? fakeDefs()[0] : TEST_UI === 'schedbrief-consent' ? fakeDefs()[3] : null;

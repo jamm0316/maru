@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  talkViewOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
+  talkViewOf, noticeLinesOf, readCtxOf, readSnapOf, readSendChecked, readCtxBusy, stopInfoOf, talkLastUserTextOf, subsCountOf, setWsCollapsed
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, reportSum, STATE_DIR, talkFileOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir } = ST;
@@ -40,6 +40,13 @@ function talkViewOf(w) {
   const pv = e && e.pv && L.wsPreviewOn(S.profile) ? { role: e.pv.role, text: e.pv.text } : null;
   return { preview: pv, lastAt: e && e.last ? e.last.at : null };
 }
+// 앱 안 알림의 두 줄(화면 블록 제목·첫 문장, notices R3). 파일이 바뀔 때 한 번만 계산한다
+function noticeLinesOf(w) {
+  const e = talkTailOf(w, true);
+  if (!e || !e.buf) return null;
+  if (e.nl === undefined) e.nl = L.noticeTurnLines(e.buf);
+  return e.nl;
+}
 function talkTailOf(w, peek) {
   const sid = ST.talkSid(w, peek); const file = talkFileOf(sid, w.space);
   if (!file || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK) return null;
@@ -55,7 +62,7 @@ function talkTailOf(w, peek) {
     const len = Math.min(st.size, TALK_TAIL_BYTES); const buf = Buffer.alloc(len);
     const got = fs.readSync(fd, buf, 0, len, st.size - len);
     const last = got === len ? L.talkLastTwo(L.talkDropMarks(buf.toString('utf8')), len === st.size) : null; // 마지막 두 줄(앞 줄이 읽은 범위 밖이면 prev 는 null)
-    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
+    const ent = { sid, mtime: st.mtimeMs, size: st.size, last, pv: got === len ? L.talkPreview(buf.toString('utf8')) : null, buf: got === len ? buf.toString('utf8') : null }; // 미리 보기는 파일이 바뀔 때 한 번만 계산한다
     talkTailCache.set(w.id, ent);
     return ent;
   } catch { return null; } finally { if (fd !== null) { try { fs.closeSync(fd); } catch { /* 무시 */ } } }

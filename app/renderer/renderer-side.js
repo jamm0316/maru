@@ -1089,6 +1089,7 @@
     renderProjects(p.projects);
     if (detailOpen && detailMode === 'project') fetchDetail(false);
     renderInbox(p.inbox);
+    ntSync(p.inbox); // 머리줄 종 단추의 안 읽음 점과 열려 있는 모아 보기(renderer-notices.js)
     if (detailOpen && detailMode === 'inbox') refreshInboxDetail();
     if (detailOpen && detailMode === 'day') fetchDay(false);
     refreshCal();
@@ -1160,7 +1161,7 @@
   }
   function renderInbox(ib) {
     if (!ib) return;
-    const total = ib.approvals.length + ib.unseen; // 머리말 배지: 승인 대기 + 새 알림(승인 대기 개수는 아래 구역 제목에 따로)
+    const total = ib.approvals.length; // 머리말 배지: 승인 대기만. 알림은 머리줄 종 단추의 모아 보기로 옮겼다(notices R6)
     const bd = $('inbox-badge'); bd.hidden = total === 0; bd.textContent = String(total); bd.setAttribute('aria-label', T('inbox.badge.aria', { n: total }));
     $('inbox-appr-count').textContent = ib.approvals.length ? String(ib.approvals.length) : '';
     const box = $('inbox-approvals');
@@ -1173,6 +1174,7 @@
     $('inbox-toggle-t').textContent = T('inbox.sec.notifs');
     $('inbox-toggle-n').textContent = ib.unseen ? T('inbox.new.n', { n: ib.unseen }) : (ib.notifications.length ? String(ib.notifications.length) : '');
     tg.setAttribute('aria-label', T('inbox.notifs.toggle.aria', { n: ib.notifications.length, state: T(notifsOpen ? 'inbox.notifs.open' : 'inbox.notifs.closed') }) + (ib.unseen ? ', ' + T('inbox.new.n', { n: ib.unseen }) : ''));
+    tg.hidden = true; // 알림 목록은 모아 보기(종 단추)에 있다: 승인함에는 승인 대기와 다가오는 알림만 남는다(notices R6)
     const nb = $('inbox-notifs'); nb.hidden = !notifsOpen; nb.replaceChildren();
     if (!notifsOpen) return;
     if (!ib.notifications.length) nb.append(el('div', 'empty', T('inbox.notifs.empty')));
