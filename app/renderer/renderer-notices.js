@@ -93,8 +93,9 @@
 
   // ---- 모아 보기: 머리줄 오른쪽 끝 종 단추. 승인 대기(맨 위) + 지나간 알림(오늘·어제·이전) ----
   const NT_ROWS_MAX = 120;
-  function ntSync(ib) {
-    if (!ib) return; ntIb = ib;
+  let ntFake = false; // 시험 전용(ntDev): 지어낸 목록을 폴링이 덮지 않게
+  function ntSync(ib, dev) {
+    if (!ib || (ntFake && !dev)) return; ntIb = ib;
     const n = ib.notifications.filter((e) => e.fresh && !Lib.noticeQuiet(e)).length + ib.approvals.length; // 점: 할 일이 있는 새 알림 또는 승인 대기
     const b = $('nt-bell'); $('nt-dot').hidden = n === 0;
     b.setAttribute('aria-label', n ? T('notice.bell.aria.n', { n }) : T('notice.bell.aria'));
@@ -163,3 +164,17 @@
   });
   $('nt-panel').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); ntPanel(false); $('nt-bell').focus(); } });
   document.addEventListener('mousedown', (ev) => { if (ntOpen && !$('nt-panel').contains(ev.target) && !$('nt-bell').contains(ev.target)) ntPanel(false); });
+  // 시험 전용(MARU_APP_UI=notices|noticespanel): 지어낸 알림. 실제 데이터·main 은 건드리지 않는다
+  function ntDev(mode) {
+    const ago = (m) => Lib.fmtLogAt(new Date(Date.now() - m * 60000));
+    const ws = wsList[0] ? wsList[0].id : 'w1';
+    const turn = { code: 'notice.turn', id: 'dev000000001', ws, name: '로그인 화면 고치기', l1: 'D-11 구현과 U-7 체리픽 커밋 완료', l2: 'D-11 을 구현하고, main 기준 브랜치와 로컬 브랜치에 커밋까지 마쳤습니다. 아무것도 push 하지 않았습니다.', target: { t: 'ws', id: ws } };
+    const appr = { code: 'appr', kind: 'skill', slug: 'weekly-review', name: 'weekly-review', key: 'appr:skill:weekly-review' };
+    const sched = { code: 'notice.sched', id: 'dev000000002', name: '아침 브리핑', ok: true, target: { t: 'sched', id: 'brief' } };
+    const fail = { code: 'reflect.failAuth', at: ago(0), key: 'log:dev' };
+    if (mode === 'notices') { ntToast({ ...sched, at: ago(2) }); ntToast({ ...turn, at: ago(1) }); ntToast(appr); ntToast(fail); ntHover = true; ntPause(); return; }
+    ntFake = true;
+    const notifs = [{ ...turn, at: ago(1), fresh: true }, { ...sched, at: ago(25), fresh: true }, { code: 'reflect.rollback', at: ago(40) }, { code: 'notice.mem', id: 'dev000000003', name: '앱 교체 지시', n: 1, at: ago(60 * 20), target: { t: 'mem', slug: '' } }, { code: 'reflect.commit', at: ago(60 * 26) }];
+    ntSync({ approvals: [{ kind: 'skill', slug: 'weekly-review', name: 'weekly-review', description: '한 주의 일지를 모아 회고 문서 초안을 만든다' }], notifications: notifs, unseen: 0 }, true);
+    ntPanel(true);
+  }
