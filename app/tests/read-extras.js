@@ -46,6 +46,28 @@ t('termMenu 권한 확인 문구·번호 모양·바닥 줄 위치·상자 테�
   no(['╰' + '─'.repeat(30) + '╯', ' 제목', '', ' ❯ 가', '   나', '', ' Enter to confirm']);
   assert.strictEqual(L.termMenu({ lines: mbMenu(mbOpts) }).ok, true);
 });
+// 큰 세션 이어 열기 창(2026-12-21 실제 화면): 번호 선택지·소문자 바닥 줄·Don't ask again 을 이 창에서만 읽는다
+const RESUME = ['이전 답변', MB, ' This session is 2h 24m old and 324.1k tokens.', '', ' Resuming the full session uses a lot of your usage limits. Resuming from a summary uses less.', '',
+  ' ❯ 1. Resume from summary (instant, recommended)', '   2. Resume full session as-is', '   3. Don\'t ask again', '', ' enter to confirm · esc to cancel', ''];
+t('termMenu 큰 세션 이어 열기 창을 읽는다', () => {
+  const r = L.termMenu({ lines: RESUME });
+  assert.strictEqual(r.ok, true); assert.strictEqual(r.cur, 0);
+  assert.deepStrictEqual(r.opts, ['1. Resume from summary (instant, recommended)', '2. Resume full session as-is', '3. Don\'t ask again']);
+  assert.strictEqual(r.head[0], 'This session is 2h 24m old and 324.1k tokens.');
+  assert.strictEqual(r.foot, 'enter to confirm · esc to cancel');
+  const r2 = L.termMenu({ lines: RESUME.map((l) => l.replace(' ❯ 1.', '   1.').replace('   2.', ' ❯ 2.')) });
+  assert.strictEqual(r2.ok, true); assert.strictEqual(r2.cur, 1); assert.strictEqual(L.termMenuSig(r), L.termMenuSig(r2));
+  assert.strictEqual(L.termPerm({ lines: RESUME }).ok, false);
+});
+t('termMenu 번호 선택지는 이름 아는 창에서만, 이어진 번호일 때만 읽는다', () => {
+  const no = (lines) => assert.deepStrictEqual(L.termMenu({ lines }), { ok: false });
+  no(RESUME.map((l) => l.replace('This session is 2h 24m old and 324.1k tokens.', '제목 줄')));
+  no(RESUME.map((l) => l.replace('This session is', 'Do you want: This session is')));
+  no(RESUME.map((l) => l.replace('3. Don', '4. Don')));
+  no(RESUME.map((l) => l.replace('   2. Resume full session as-is', '   Resume full session as-is')));
+  no(RESUME.slice(2));
+  no(mbMenu([' ❯ 1. Yes', '   2. No']).map((l) => l.replace('Enter to confirm', 'enter to confirm')));
+});
 t('termMenuSig 머리글이 다르면 sig 도 다르다', () => {
   const a = L.termMenu({ lines: mbMenu(mbOpts) });
   const b = L.termMenu({ lines: mbMenu(mbOpts).map((l) => l.replace('제목 줄', '다른 제목')) });
