@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # @MX:NOTE surface_ask 실제 claude 손 시험: 앱 대신 서명한 답을 늦게 써 넣어 도구 호출이 끊기지 않고 답이 닿는지 본다(CI 아님)
+# @MX:SPEC docs/specs/live-surface.md
 """surface_ask 실제 claude 확인(손으로 돌리는 시험, CI 아님). 앱 창을 띄우지 않는다.
 
 실제 `claude -p` 가 maru MCP 서버(scripts/surface_mcp.py)의 surface_ask 를 부르면, 이 스크립트가 앱 대신
