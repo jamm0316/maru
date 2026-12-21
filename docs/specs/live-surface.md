@@ -47,6 +47,7 @@
 - R35. 답: 사용자가 「보내기」 또는 「건너뛰기」를 누를 때만 main 이 값을 검증(`saskBuildAnswer`: 고르기는 선택지 중 하나, 칸은 앞뒤 공백을 떼고 필수·한도)하고 질문 카드의 RSA 키로 서명해(`maru-sask-v1`, id, action, 부품 순서대로 `<부품 id hex>:<값 hex>`) `<세션>.sask.ans.json` 을 임시 파일 + rename(모드 600)으로 쓴다. 3초보다 적게 남았거나 요청 파일이 바뀌었으면 쓰지 않는다. 서버는 서명(`sask_sig_ok`, 통째 비교)과 값이 맞을 때만 받고, 틀린 답 파일은 지우고 계속 기다린다. 공개 모듈러스는 질문 훅이 켜진 실행에서만 서버 env(`MARU_ASK_PUB`)로 넘긴다.
 - R36. 결과: 도구 결과는 JSON `{action:"answer",values}` · `{action:"skip"}` · `{action:"timeout"}`(뒤 둘은 「지금 다시 묻지 말라」 안내). 서버는 끝날 때(신호로 끝나도) 자기가 만든 요청·답 파일만 지운다. 앱은 pty 를 다시 띄우거나 작업 공간을 닫을 때 요청·답·saskon 을 지운다(`askCleanFiles`).
 - R37. 기록: 서버는 결과를 서피스 `s`(기본 `main`)에 표 부품 `ask-<id 앞 8자>` 로 put 한다(「보낸 답」 또는 「건너뜀」·「답 없이 넘어감」, 질문·답 두 열, 비운 칸은 「(비움)」). 끝난 턴에도 서피스와 함께 남는다. 문구 언어는 `data/profile.json` 의 lang.
+- R38. 체크리스트 끝맺음(사용자 지적 2026-12-21: 총괄 세션의 체크리스트가 「확인 안 됨」으로 끝남. 총괄이 계획 먼저(R30) 때문에 항목 하나를 그리고 `maru tell` 로 넘긴 뒤 patch 없이 답만 쓰고 턴을 끝냈다). (1) 서버 지시문(R26): 마지막 답 전에 wait·run 항목을 ok·fail·skip 으로 patch 한다. 하위 세션에 넘기는 항목은 `maru open`·`maru tell` 이 성공하면 ok 다. task 로 추적하는 항목은 열어 둔다. (2) Stop 훅(`talk-log.sh assistant`): 서피스 서버가 붙은 세션(R28 과 같은 조건)에서 이번 턴(마지막 user 줄 `at` 1초 전 이후)의 put·patch 로 steps 항목을 다시 지어, 화면에 남을 서피스(R31 로 버려지는 앞 계획 제외)에 task 없는 wait·run 항목이 있으면 `{"decision":"block","reason":"Maru checklist check…"}` 한 줄을 낸다(영어: 열린 항목의 `s 부품.항목 "이름"` 8개까지, surface_patch 로 ok·fail·skip, 백그라운드면 task, 답은 이미 보이니 patch 뒤 글 없이 끝내라). 턴마다 한 번만(`<세션>.stopchk` 에 그 턴의 user `at`), `stop_hook_active` 인 Stop·서브에이전트·답이 이미 적힌 턴(사용자 말 없는 알림 턴)은 막지 않는다. 막아도 답 글은 그대로 기록한다(사용자는 바로 본다). 다시 불린 Stop 의 120자 이하 맺음말은 기록하지 않는다(답이 두 개로 보이지 않게). 앱의 `surfFreeze`(R8·R19)는 그대로다: 신호 없이 ok 로 바꾸지 않고, 그래도 남은 항목은 「확인 안 됨」으로 굳는다. 대가: 열린 항목이 남은 턴마다 모델 왕복이 한 번 는다.
 
 ## 흐름
 1. `maru-claude.sh` 가 서버 "maru" 를 `--mcp-config` 로 붙이고 도구 둘을 `permissions.allow` 에 넣는다.
@@ -97,6 +98,7 @@
 | surfp-task-keep | app/lib/surface-proto.js | `function surfTaskKeep(ctx) {` | R25 턴이 끝났을 때 task 항목을 살릴지(실제 작업·열린 하위 세션) |
 | surfp-app-bg | app/lib/surface-proto.js | `function surfAppBg(acts, notes, sinceMs, untilMs, now) {` | R27 활동 기록으로 앱이 만드는 백그라운드 목록 |
 | surf-mcp-bg | scripts/surface_mcp.py | `INSTRUCTIONS = (` | R26 백그라운드 규칙(서버 지시문) |
+| surf-stop-check | scripts/talk-log.sh | `def open_items():` | R38 끝난 턴에 열린 체크리스트 항목이 남으면 한 번 막는다 |
 | surf-mcp-ask | scripts/surface_mcp.py | `def call_ask(a):` | R32~R37 질문 카드를 내고 서명한 답을 기다린다 |
 | sask-saskon | app/main/ask.js | `function saskonKeep(w, nowMs) {` | R34 saskon 유지 |
 | sask-read-req | app/main/ask.js | `function saskReadReq(w, nowSec) {` | R34 요청 파일 검증 |
@@ -131,6 +133,7 @@
 - R31: `app/tests/read-surface-bg.js`(같은 계획·바뀐 계획 모두 마지막 put 만, 도는 작업 항목·steps 밖 부품·app-bg 는 남김)
 - R29: `app/tests/read-surface-bg.js`(점 없는 patch id), `scripts/test-surface-mcp.sh`(서버가 고쳐 쓰기·거부)
 - R30: `scripts/test-surface-mcp.sh`(R30 계획 먼저)
+- R38: `scripts/test-surface-mcp.sh`(R38 체크리스트 끝맺음: 열린 항목 막기·답 기록·한 번만·task·R31·알림 턴·앞 턴)
 - R32~R37: `app/tests/read-sask.js`(요청 검증, 답 만들기, 서명 글이 서버와 같은지, 연결 원문 검사), `scripts/test-surface-mcp.sh`(saskon 없음·낡음, 서명한 답·건너뛰기, 위조 서명·선택지 밖 값 거부, 파일 정리, 표 기록, 형식 거부, 공개 모듈러스 배선. openssl 이 없으면 건너뜀).
 - 시험이 못 보는 것: 실제 claude 와 맞물린 surface_ask(도구 호출 대기 시간 한도: Claude Code stdio 의 idle 한도 30분 안이라 540초는 통과할 것으로 봄, 맥에서 확인 전). 실제 모델이 도구를 제때 쓰는지·백그라운드로 돌리는지, 실제 끝남 알림이 기록에 들어오는지, 실제 화면의 부분 교체와 스크롤. 실제 앱에서 보지 못함.
 
