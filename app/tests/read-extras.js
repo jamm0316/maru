@@ -865,6 +865,22 @@ t('사용자 말풍선: 짝이 맞는 붙여넣기 표지만 가르고 나머지
     assert.strictEqual(L.readUserImgHide(null), ''); assert.strictEqual(L.readUserImgHide('그림 없음'), '그림 없음');
   }
   for (const lg of ['ko', 'en']) assert.ok(I.t(lg, 'read.qpaste.label1') !== 'read.qpaste.label1' && !/lines/.test(I.t(lg, 'read.qpaste.label1')));
+  { // 잘린 글의 붙여넣은 글 표지 닫기(readPasteCloseCut)
+    const C = L.readPasteCloseCut;
+    assert.strictEqual(C('<pasted_content id="ab">\n<PASTED1>\nx\ny'), '<pasted_content id="ab">\n<PASTED1>\nx\ny\n</PASTED1>\n</pasted_content id="ab">');
+    assert.strictEqual(C('<PASTED1>\nx\n</PAS'), '<PASTED1>\nx\n</PASTED1>'); // 잘린 닫는 줄 조각은 버린다
+    assert.strictEqual(C('<pasted_content id="ab">\n<PASTED1>\nx\n</PASTED1>\n뒤'), '<pasted_content id="ab">\n<PASTED1>\nx\n</PASTED1>\n뒤\n</pasted_content id="ab">'); // 닫힌 것은 그대로
+    assert.strictEqual(C('[Image #1] <pasted_content>\na'), '[Image #1] <pasted_content>\na\n</pasted_content>');
+    for (const s of ['짝 맞음 <PASTED1>', '<PASTED1>\na\n</PASTED1>', '글만', '', null]) assert.strictEqual(C(s), typeof s === 'string' ? s : '');
+    const U = (text) => JSON.stringify({ v: 1, at: 1, role: 'user', text });
+    assert.strictEqual(L.TALK_USER_MAX, 200000); // 기록 훅의 글 상한(talk-log.sh MAXTEXT)과 같다: 기록한 글을 화면에서 다시 자르지 않는다
+    const mid = 'ㄴ'.repeat(30000); const midR = L.talkParse(U(mid)).items[0]; assert.strictEqual(midR.text, mid); assert.strictEqual(midR.cut, undefined); // 2만 자를 넘는 붙여넣기도 그대로
+    // 잘린 긴 붙여넣기(사용자 화면 12-21): 감싼 덩이와 <PASTED1> 의 닫는 줄이 잘려 나가도 카드로 갈라진다(표지 줄이 글자 그대로 보이지 않는다)
+    const big = '<pasted_content id="fb73">\n<PASTED1>\n' + 'gradle 출력 줄\n'.repeat(30000) + '</PASTED1>\n\n빌드 통과했어\n</pasted_content id="fb73">';
+    const bi = L.talkParse(U(big)).items[0]; assert.strictEqual(bi.cut, true);
+    const bp = L.readUserParts(bi.text); assert.strictEqual(bp.pastes.length, 1); assert.ok(!/<\/?(PASTED|pasted_content)/.test(bp.text), bp.text.slice(0, 80)); assert.ok(bp.pastes[0].head.startsWith('gradle'));
+    const r = L.readUserParts(C('<pasted_content id="fb73">\n<PASTED1>\nevan@mac % ./gradlew\n줄')); assert.strictEqual(r.pastes.length, 1); assert.strictEqual(r.text, '');
+  }
   assert.deepStrictEqual(L.readUserParts(null), { text: '', pastes: [] }); assert.strictEqual(L.readUserParts('a\r\nb').text, 'a\nb');
   const rd = srcText('renderer/renderer.js'); const seg = rd.slice(rd.indexOf('function openReadPaste'), rd.indexOf("if (it.lost === true)"));
   assert.ok(/Lib\.readUserParts\(full\)/.test(seg) && !/innerHTML/.test(seg) && /\$\('rp-text'\)\.textContent = text/.test(seg));
