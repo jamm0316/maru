@@ -541,10 +541,11 @@ function decideRestore(entries, ctx) {
     if (ctx.otherInstance === true) return { action: 'fresh', prev: cands[0], note: 'other', reason: 'other-instance' };
     if (e.unavailable) return { action: 'fresh', prev: cands[0], reason: 'unavailable' }; // 폴더가 잠시 없을 수 있다: 포인터는 남기고 지금은 새로 시작
     let last = { action: 'fresh', prev: null, reason: 'no-transcript' };
+    const pd = typeof ctx.projectsDirFor === 'function' ? ctx.projectsDirFor(e) : ctx.projectsDir; // 회사 칸 작업 공간의 대화 기록은 그 회사 계정 폴더에 있다(spaces R8)
     for (const sid of cands) {
       if (seen.has(sid)) { last = { action: 'fresh', prev: null, reason: 'duplicate' }; continue; }
       if (sid === e.claudeSid && Number.isFinite(e.claudeSidAt) && e.claudeSidAt > ctx.nowMs + RESTORE_ALIVE_SLACK_MS) { last = { action: 'fresh', prev: null, reason: 'future' }; continue; } // 시계가 되돌아갔다
-      const d = decideTodoOpen({ sid, cwd: e.cwd }, { projectsDir: ctx.projectsDir, nowMs: ctx.nowMs, uid: ctx.uid, force: e.origin === 'child', workspaces: [], fs: ctx.fs }); // 하위 세션은 2일이 지나도 원래 대화로 잇는다(pty 는 열 때·이어 지시가 올 때만 뜨므로 그때만 불러온다)
+      const d = decideTodoOpen({ sid, cwd: e.cwd }, { projectsDir: pd, nowMs: ctx.nowMs, uid: ctx.uid, force: e.origin === 'child', workspaces: [], fs: ctx.fs }); // 하위 세션은 2일이 지나도 원래 대화로 잇는다(pty 는 열 때·이어 지시가 올 때만 뜨므로 그때만 불러온다)
       if (d.action === 'resume') {
         if (Number.isFinite(ctx.aliveAtMs) && d.lastMs > ctx.aliveAtMs + RESTORE_ALIVE_SLACK_MS) return { action: 'fresh', prev: sid, note: 'moved', reason: 'moved' };
         seen.add(sid);
