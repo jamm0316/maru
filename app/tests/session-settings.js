@@ -1405,6 +1405,12 @@ t('managedWsTitle: 관리형 홈의 기본/".maru" 제목만 제품 이름으로
 t('calHelperArgs: 검증된 정수만 인자 배열로, 잘못이면 null', () => {
   assert.deepStrictEqual(L.calHelperArgs('today'), ['today']);
   assert.deepStrictEqual(L.calHelperArgs('reminders'), ['reminders']);
+  assert.deepStrictEqual(L.calHelperArgs('lists-calendar'), ['lists', 'calendar']);
+  assert.deepStrictEqual(L.calHelperArgs('lists-reminders'), ['lists', 'reminders']);
+  assert.deepStrictEqual(L.parseListNames('Work\x1eHome\x1eWork\x1e\x1e  Li\x1fst  \x1e'), ['Work', 'Home', 'Li st']);
+  assert.strictEqual(L.parseListNames('c'.repeat(300))[0].length, 80);
+  assert.strictEqual(L.parseListNames(Array.from({ length: 300 }, (_, i) => 'n' + i).join('\x1e')).length, 200);
+  assert.deepStrictEqual(L.parseListNames(null), []);
   assert.deepStrictEqual(L.calHelperArgs('month', 2026, 11), ['month', '2026', '11']);
   assert.deepStrictEqual(L.calHelperArgs('day', 2024, 2, 29), ['day', '2024', '2', '29']);
   for (const bad of [['month', 1999, 1], ['month', 2101, 1], ['month', 2026, 0], ['month', 2026, 13], ['month', '2026', 1], ['month', 2026.5, 1], ['day', 2026, 2, 30], ['day', 2026, 11, 0], ['day', 2026, 11, '1'], ['day', 2026, 11], ['x'], [], ['month', NaN, 1]]) assert.strictEqual(L.calHelperArgs(...bad), null, JSON.stringify(bad));
@@ -1498,6 +1504,7 @@ t('캘린더 권한 없음 문구가 ko·en 모두 있고 렌더러가 쓴다', 
     const mm = L.parseCalendarMonth(selftest('month').replace(/^/, ''), y, m); assert.ok(Object.values(mm).every((v) => v.length <= 12));
     assert.ok(raw.length < 4000);
     const dayRaw = selftest('day'); assert.ok(dayRaw.split('\x1e').filter(Boolean).every((r) => r.replace(/^[\r\n]+/, '').split('\x1f').length === 9));
+    const ln = L.parseListNames(selftest('lists')); assert.ok(ln.includes('Work') && ln.includes('Home') && ln.filter((x) => x === 'Work').length === 1 && ln.every((x) => x.length <= 80 && !/[\x1e\x1f]/.test(x)));
   });
 }
 

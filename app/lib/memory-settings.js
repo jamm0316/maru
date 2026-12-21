@@ -901,12 +901,22 @@ function calHelperArgs(kind, year, month, day) {
   const int = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;
   if (kind === 'today') return ['today'];
   if (kind === 'reminders') return ['reminders'];
+  if (kind === 'lists-calendar') return ['lists', 'calendar'];
+  if (kind === 'lists-reminders') return ['lists', 'reminders'];
   if (kind === 'month') return int(year, 2000, 2100) && int(month, 1, 12) ? ['month', String(year), String(month)] : null;
   if (kind === 'day') {
     if (!int(year, 2000, 2100) || !int(month, 1, 12) || !int(day, 1, 31)) return null;
     return validDay(String(year) + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0')) ? ['day', String(year), String(month), String(day)] : null;
   }
   return null;
+}
+// 도우미 `maru-cal lists calendar|reminders` 출력 -> 목록 이름 배열(정리·중복 없음·최대 200개). 설정 「칸별 목록」의 선택지
+function parseListNames(text) {
+  if (typeof text !== 'string' || text.length > CAL_MAX_BYTES) return [];
+  const clean = (n) => [...n.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, 80).join('').trim();
+  const out = [];
+  for (const rec of text.split('\x1e')) { const n = clean(rec); if (n && !out.includes(n) && out.length < 200) out.push(n); }
+  return out;
 }
 // ---- 미리 알림(Reminders) ----
 // 도우미 `maru-cal reminders` 출력 -> [{ date:'YYYY-MM-DD', time:'HH:MM'|'', title, list, when:'overdue'|'today'|'tomorrow'|'later' }]
@@ -991,7 +1001,7 @@ const api = {
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,
   sanitizeUpdate, updCtaView, updKeepAvailable, SETTINGS_PANES, settingsPaneUrl, CAL_SCRIPT, calMonthDateSetup, calMonthScript, parseCalendarOutput,
   parseCalendarMonth, calDayDateSetup, calDayScript, CAL_DAY_FRESH_MS, calDayJobStale, calDayVictim, calDayAfterFail, calNotes, parseCalendarDay,
-  CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, calStatusWord, calChooseReader, REM_MAX, parseReminders,
+  CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, parseListNames, calStatusWord, calChooseReader, REM_MAX, parseReminders,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
