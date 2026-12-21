@@ -215,6 +215,11 @@ function handleTellRequest(item) {
   if (!w || !parent) { refuseChild('tell-target', item.name, d.parentId); return; }
   const mode = L.TELL_MODES.includes(d.req.mode) ? d.req.mode : null; // R36·R37. null: 예전 요청(일하는 중이면 끝난 뒤, 30분)
   const text = L.tellPromptText(WS.curLang(), d.req.prompt, mode);
+  if (mode === 'fork') { forkRequest(w, parent, text, d.req.at, item.name); return; }
+  if (w.fork === true && w.done === true) { // 완료한 갈래를 되살리면 갈래 수가 늘어난다: 상한을 다시 본다(R38)
+    const trunk = wsOf(w.trunkId);
+    if (trunk && forksOf(trunk).length >= L.FORK_MAX) { forkRefuse(w, parent, d.req.at, 'fork-max', item.name); return; }
+  }
   const r = tellDeliver(w, text, d.req.at, mode);
   if (r !== 'refused' && r !== 'full') { w.toldAt = Date.now(); if (w.done === true) { w.done = false; w.doneAt = null; } } // 전달됐을 때만 완료 묶음에서 작업 공간 목록으로 되돌린다
   const qd = r === 'queued' ? w.tellQueue[w.tellQueue.length - 1] : null;
@@ -278,6 +283,68 @@ async function pumpDoneAsks() {
 }
 // markDone 결과를 보낸 쪽이 읽을 이름으로: 겹친 요청이 먼저 옮겼으면 done, 일하는 중이면 busy, 그 밖(옮길 수 없는 대상)은 refused
 function doneResult(w, r) { return r.ok || w.done === true ? 'done' : r.reason === 'busy' ? 'busy' : 'refused'; }
+// ---- 갈래(R38): 줄기(하위 세션)의 대화를 포크 플래그로 복사한 새 하위 세션을 연다 ----
+function forksOf(trunk) { return wsOrder().filter((x) => x.fork === true && x.trunkId === trunk.id && x.done !== true); }
+function forkRefusalOf(trunk, extra) {
+  return L.forkRefusal({ trunk, forks: forksOf(trunk).length + (extra || 0), inRoot: trunk.inRoot === true || trunk.isRoot === true });
+}
+// 줄기의 대화가 한 턴의 끝에서 멈춰 있는가: pty 가 없거나, 턴이 도는 중이 아니고(백그라운드 일만 남은 쉼은 된다) 확인 창도 없다. 턴 한가운데를 복사하면 끝나지 않은 도구 호출이 들어간다
+function forkReady(trunk) {
+  if (!trunk.term) return true;
+  const p = tellPathOf(trunk, 'inject');
+  return p.path === 'direct' || p.path === 'screen' || (p.path === 'wait' && p.why === 'draft'); // 사용자가 줄기 입력줄에 쓰던 글은 대화 기록에 없다
+}
+function forkRefuse(trunk, parent, reqAt, why, name) {
+  tellLogSet(trunk, reqAt, 'refused', why.replace(/-/g, '')); refuseChild(why, name, parent ? parent.id : null);
+}
+function forkRequest(trunk, parent, text, reqAt, name) {
+  const why = forkRefusalOf(trunk, (Array.isArray(trunk.tellQueue) ? trunk.tellQueue : []).filter((x) => x.mode === 'fork').length);
+  if (why) { forkRefuse(trunk, parent, reqAt, why, name); return; }
+  if (forkReady(trunk) && !(trunk.tellQueue || []).some((x) => x.mode === 'fork')) { forkLaunch(trunk, parent, text, reqAt); return; }
+  const q = Array.isArray(trunk.tellQueue) ? trunk.tellQueue : [];
+  if (q.length >= L.TELL_QUEUE_MAX) { forkRefuse(trunk, parent, reqAt, 'tell-full', name); return; }
+  trunk.tellQueue = [...q, { text, at: Date.now(), reqAt: Number.isFinite(reqAt) ? reqAt : null, why: 'busy', mode: 'fork', noted: true }]; // 턴이 끝나면 연다(pumpTells)
+  tellLogSet(trunk, reqAt, 'queued', 'busy'); childLog('told', 'fork-queued', name);
+  setChildNote(parent, { kind: 'tell-queued', title: trunk.title, why: 'busy' });
+  WS.wsChanged(true);
+}
+// 갈래 작업 공간을 만들고 띄운다. -> 갈래 작업 공간 | null
+// @MX:ANCHOR [child-fork] 줄기의 대화를 복사한 갈래 하위 세션을 연다(R38)
+// @MX:SPEC docs/specs/child-sessions.md
+function forkLaunch(trunk, parent, text, reqAt) {
+  if (S.quitting || !ST.claudeWrapper() || !WS.claudeFound()) { tellLogSet(trunk, reqAt, 'refused', 'nosession'); return null; } // 래퍼가 없으면 쓰기 막는 훅을 붙이지 못한다
+  const sid = trunk.term ? OPEN.wsSessionUuid(trunk) : null; if (L.validSessionUuid(sid) && sid !== trunk.claudeSid) { trunk.claudeSid = sid; trunk.claudeSidAt = Date.now(); } // 탭 안에서 /resume·/clear 했으면 지금 대화로
+  const real = trunk.cwdReal || null;
+  const why = forkRefusalOf(trunk, 0)
+    || (L.budgetOk(budget.list, Date.now()) ? null : 'budget') // 갈래도 하위 세션 하나다: 하루 상한·작업 공간 상한·창·부모를 보통 열기와 같이 본다
+    || L.childLaunchCheck({ quitting: S.quitting, windowOk: windowReady(), parentAlive: L.parentUsable({ exists: !!wsOf(parent.id), eligible: L.maruEligible(parent) }), children: totalChildren(), wsCount: wss.size, realNow: real, approvedReal: real });
+  if (why) { forkRefuse(trunk, parent, reqAt, why, '-'); return null; }
+  const file = L.writeChildPromptFile({ dir: PROMPT_DIR(parent.space), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
+  if (!file) { tellLogSet(trunk, reqAt, 'refused', 'nosession'); return null; }
+  const w = WS.addWorkspace(trunk.cwd, L.forkTitle(trunk.title), null, false, { parentId: parent.id, space: trunk.space, project: trunk.project, origin: 'child', squad: trunk.squad || null });
+  w.fork = true; w.trunkId = trunk.id; w.pendingResume = trunk.claudeSid; w.pendingFork = true;
+  w.expectClaude = true; w.childPromptFile = file; w.childBrief = null; // 여기서 바로 띄운다(autoStart 를 두지 않는다: 띄우기에 실패하면 화면이 갈래 아닌 보통 세션을 다시 띄운다)
+  if (!WS.spawnPty(w, trunk.cols || 100, trunk.rows || 30)) { WS.dropPromptFile(w); w.pendingFork = false; tellLogSet(trunk, reqAt, 'refused', 'nosession'); WS.wsChanged(true); return null; }
+  setBudget(L.recordLaunch(budget.list, Date.now()));
+  tellLogSet(trunk, reqAt, 'forked'); childLog('opened', 'fork', w.id);
+  setChildNote(parent, { kind: 'opened', title: w.title });
+  WS.wsChanged(true);
+  return w;
+}
+// 갈래를 마치면(완료로 옮김) 그 마지막 보고를 줄기에 결과 메모로 넣는다. 줄기가 쉴 때 넣는다(after 와 같은 길, 12시간)
+function forkMemo(fork) {
+  const trunk = fork && fork.fork === true ? wsOf(fork.trunkId) : null;
+  if (!trunk || trunk.done === true) return;
+  const text = L.forkMemoText(WS.curLang(), fork.title, fork.finalReport || '');
+  if (!text) return;
+  const q = Array.isArray(trunk.tellQueue) ? trunk.tellQueue : [];
+  if (q.length >= L.TELL_QUEUE_MAX + 2) return; // 메모로 대기열을 끝없이 늘리지 않는다
+  trunk.tellQueue = [...q, { text, at: Date.now(), reqAt: null, why: 'after', mode: 'after', noted: true, memo: true }];
+  childLog('told', 'fork-memo', trunk.id);
+  if (trunk.term) setImmediate(pumpTells);
+  WS.wsChanged(true);
+}
+
 // -> 'spawned' | 'sent' | 'queued' | 'full' | 'refused'. reqAt: 요청의 at(보낸 쪽이 결과를 찾는 열쇠, 없으면 null). mode: 'inject' | 'after' | null(예전 요청)
 function tellDeliver(w, text, reqAt, mode) {
   if (!w.term) {
@@ -409,8 +476,13 @@ function pumpTells() {
     const now = Date.now();
     const parent = wsOf(w.parentId);
     if (w.tellSending) continue; // 화면을 확인하며 넣는 중
-    if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다
-      const head = w.tellQueue[0]; tellDrop(w, head);
+    if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다(갈래 요청은 그대로 갈래를 연다, 결과 메모는 줄기가 다시 뜰 때까지 둔다)
+      const fk = w.tellQueue.find((x) => x.mode === 'fork');
+      if (fk) { tellDrop(w, fk); const par = wsOf(w.parentId); if (par) forkLaunch(w, par, fk.text, fk.reqAt); continue; }
+      for (const x of w.tellQueue.filter((m) => m.memo === true && now - m.at > L.tellWaitMs(m.mode))) tellDrop(w, x); // 줄기가 뜨지 않은 채 오래 남은 결과 메모는 버린다(대기 칸을 차지하지 않게)
+      const head = w.tellQueue.find((x) => x.memo !== true);
+      if (!head) continue;
+      tellDrop(w, head);
       const r0 = tellDeliver(w, head.text, head.reqAt, head.mode);
       tellLogSet(w, head.reqAt, r0, null);
       if (r0 === 'refused' && parent) setChildNote(parent, { kind: 'refused', reason: 'tell-gone' });
@@ -418,10 +490,15 @@ function pumpTells() {
       continue;
     }
     for (const x of w.tellQueue.slice()) {
-      if (now - x.at > L.tellWaitMs(x.mode)) { tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
+      if (now - x.at > L.tellWaitMs(x.mode)) { tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent && x.memo !== true) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
     }
     const paths = {}; let shown = false;
     for (const head of w.tellQueue.slice()) {
+      if (head.mode === 'fork') { // 갈래 요청: 줄기가 턴의 끝에 있으면 연다(R38). 대기열의 다른 지시와 순서를 다투지 않는다
+        if (!forkReady(w)) continue;
+        tellDrop(w, head); const par = wsOf(w.parentId); if (par) forkLaunch(w, par, head.text, head.reqAt);
+        continue;
+      }
       const k = head.mode === 'inject' ? 'inject' : 'seq'; // after 와 예전 요청은 같은 길(tellPath)이라 한 줄로 순서를 지킨다
       if (Number.isFinite(head.nextAt) && now < head.nextAt) { if (!paths[k]) paths[k] = { path: 'wait', why: head.why === 'checking' ? 'screen' : head.why }; continue; } // 쉬는 지시 뒤의 같은 방식 지시가 앞지르지 않게
       const p = paths[k] || (paths[k] = tellPathOf(w, head.mode || null));
@@ -570,7 +647,7 @@ async function lastReportOf(w) {
 async function markDone(id, auto) { // auto: 자동 완료(R27)의 { inAt: 판정 때의 마지막 입력 시각 }
   const w = wsOf(id);
   if (!w || w.fx) return { ok: false, reason: 'invalid' };
-  const busy = () => !L.doneAllowed(w, ST.wsState(w)) || (Array.isArray(w.tellQueue) && w.tellQueue.length > 0); // 보낼 이어 지시가 남아 있으면 완료하지 않는다(말없이 버리지 않는다)
+  const busy = () => !L.doneAllowed(w, ST.wsState(w)) || (Array.isArray(w.tellQueue) && w.tellQueue.some((x) => x.memo !== true)); // 보낼 이어 지시가 남아 있으면 완료하지 않는다(말없이 버리지 않는다). 갈래 결과 메모는 완료를 막지 않는다
   if (busy()) return { ok: false, reason: w.done === true ? 'invalid' : 'busy' };
   const told0 = w.toldAt || 0;
   const rep = await lastReportOf(w);
@@ -581,6 +658,7 @@ async function markDone(id, auto) { // auto: 자동 완료(R27)의 { inAt: 판�
   WS.killPty(w); w.exited = false; w.tellQueue = [];
   w.done = true; w.doneAt = Date.now(); w.finalReport = rep;
   w.pendingResume = L.validSessionUuid(w.claudeSid) ? w.claudeSid : null; // 다시 열면(행을 누르거나 이어 지시) 원래 대화로
+  if (w.fork === true) forkMemo(w); // 갈래(R38): 줄기에 결과 메모
   if (S.activeId === id) { const p = wsOf(w.parentId); const rest = wsOrder().filter((x) => x.done !== true); S.activeId = p && p.done !== true ? p.id : rest.length ? rest[0].id : null; }
   WS.wsChanged(true);
   return { ok: true };

@@ -294,6 +294,8 @@ check "ko 기본(MARU_LANG·프로필·LANG 없음)으로 install --dry-run 하�
 # korean-plain-writing 스킬: 한국어 설치에만 복사, 한국어 블록에만 언급(dry-run 출력으로 본다)
 checkall "ko dry-run: korean-plain-writing 복사 예정(.maru 표식 포함)" has "$ok_" 'korean-plain-writing 스킬을 전역으로 복사' '&&' has "$ok_" '.claude/skills/korean-plain-writing →' '&&' has "$ok_" 'skills/korean-plain-writing (.maru 표식 포함)'
 checkall "en dry-run: korean-plain-writing 복사 안 함·블록에도 없음" hasnt "$oe" 'korean-plain-writing' '&&' has "$oe" 'recall'
+checkall "ko 블록에 사실 판정·터미널 금지 규칙(cli-install R21)" has "$ok_" '| - 사실 판정(같다·있다·없다·원인)은 이번 턴에 직접 돌린 결과로만 말한다.' '&&' has "$ok_" '따옴표 없는 `$변수` 를 낱말로 나누지 않는다' '&&' has "$ok_" '| - 사용자에게 터미널에서 명령을 돌려 달라고 하지 않는다.'
+checkall "en 블록에 사실 판정·터미널 금지 규칙(cli-install R21)" has "$oe" '| - State facts (same, present, absent, cause) only from results you ran in this turn.' '&&' has "$oe" 'unquoted `$var` into words' '&&' has "$oe" '| - Never ask the user to run a command in a terminal.'
 checkall "ko 블록에 korean-plain-writing 규칙 여덟 줄" has "$ok_" '| - 한국어로 쓰는 모든 답변·보고·지시문은 `korean-plain-writing` 스킬(`~/.claude/skills/korean-plain-writing/`)' '&&' has "$ok_" '번역투를 쓰지 않는다' '&&' has "$ok_" '사용자가 정한 말투·응답 양식이 이 규칙보다 우선한다.'
 check "스킬 원본 3개가 저장소에 있음" sh -c 'cd "$1/.claude/skills/korean-plain-writing" && [ -f SKILL.md ] && [ -f references/checklist.md ] && [ -f references/sources.md ]' _ "$REPO"
 check "스킬 원본에 사용자 이름·실제 경로가 없음" sh -c '! grep -rIl "/Users/" "$1/.claude/skills/korean-plain-writing" | grep -q .' _ "$REPO"

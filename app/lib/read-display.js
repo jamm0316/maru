@@ -690,15 +690,18 @@ function spaceLaunchVars(v) {
 // PATH 맨 뒤에 그 폴더를 덧붙인다(앞이 아니라 뒤: 사용자 도구를 가리지 않는다). `[ -x bin ] || command -v claude` 라서 저장된 경로가 낡았어도 PATH 의 claude 가 있으면 그대로 간다.
 // 실행 대상은 래퍼(있으면) 아니면 이름 claude — 사용자 셸이 고른 claude 가 먼저고 덧붙인 폴더는 대비책이다. 래퍼가 이름으로 부르는 claude 도 같은 PATH 로 찾는다. { } 묶음은 쓰지 않는다(fish 호환).
 // 맨 앞 \x15(Ctrl-U)는 셸에 이미 쳐 둔 글자가 이 줄과 섞이지 않게 줄을 지운다(예전 형태에도 붙였다: 이 변경이 예전 형태의 유일한 차이).
+const FORK_FLAG = ' --fork-session'; // 갈래(child R38)
 // @MX:ANCHOR [shell-launch-command] 셸에 쓸 claude 실행 한 줄을 만든다
 // @MX:SPEC docs/specs/app-shell.md
-function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick, spaceVars) {
+// fork(R38): 참이면 resumeId 대화를 복사한 새 세션으로 연다(--resume <id> + FORK_FLAG). resumeId 가 없으면 거부(null). 이 플래그를 붙이는 곳은 여기 하나다
+function claudeLaunchCommand(sid, wrapper, resumeId, freshId, claudeBin, pick, spaceVars, fork) {
   const pathOk = (p) => typeof p === 'string' && p.startsWith('/') && p.length <= 1024 && !hasBadChars(p) && !/[\r\n]/.test(p);
   const ok = pathOk(wrapper);
   const has = (v) => v !== undefined && v !== null;
   if ((has(resumeId) && !validSessionUuid(resumeId)) || (has(freshId) && !validSessionUuid(freshId)) || (has(resumeId) && has(freshId))) return null; // 둘 다 주면 거부(--resume 과 --session-id 는 함께 쓰지 않는다)
   if (pick === true && (has(resumeId) || has(freshId))) return null;
-  const arg = pick === true ? ' --resume' : resumeId ? ' --resume ' + resumeId : freshId ? ' --session-id ' + freshId : ''; // freshId: 새 세션에 앱이 정한 uuid(그 작업 공간의 claudeSid)
+  if (fork === true && !resumeId) return null;
+  const arg = pick === true ? ' --resume' : resumeId ? ' --resume ' + resumeId + (fork === true ? FORK_FLAG : '') : freshId ? ' --session-id ' + freshId : ''; // freshId: 새 세션에 앱이 정한 uuid(그 작업 공간의 claudeSid)
   const env = sid ? 'MARU_APP_SESSION=' + sid + ' ' : '';
   const sv = spaceLaunchVars(spaceVars); // 칸 변수는 명령 바로 앞에 붙여 셸 프로필의 export 보다 나중에 적용되게 한다
   if (pathOk(claudeBin)) {

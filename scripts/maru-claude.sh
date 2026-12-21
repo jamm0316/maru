@@ -116,8 +116,10 @@ if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
       else [ -n "$tk_arg" ] && ask_arg="$SCRIPTS/ask-hook.sh"; fi
     fi
   fi
+  fg_arg=""   # 갈래(child R38): MARU_FORK_ROOT 가 있으면 쓰기 막는 훅
+  if [ -n "${MARU_FORK_ROOT:-}" ] && [ -f "$SCRIPTS/fork-guard.sh" ] && [ ! -L "$SCRIPTS/fork-guard.sh" ] && [ -x "$SCRIPTS/fork-guard.sh" ]; then fg_arg="$SCRIPTS/fork-guard.sh"; fi
   if [ -f "$SCRIPTS/usage-status.sh" ] && [ ! -L "$SCRIPTS/usage-status.sh" ] && [ -x "$SCRIPTS/usage-status.sh" ] && [ -z "${MARU_NO_USAGE_STATUS:-}" ]; then su_arg="$SCRIPTS/usage-status.sh"; fi
-  if [ -n "$sh_arg$su_arg" ]; then
+  if [ -n "$sh_arg$su_arg$fg_arg" ]; then
     spy=$(find_py)
     [ -n "$spy" ] && ! "$spy" -I -c pass >/dev/null 2>&1 </dev/null && spy=""   # 실제로 돌아가는 python3 만 쓴다(안 돌면 붙이지 않는다: 사용자의 statusLine 을 가리지 않게)
     sj=""
@@ -151,6 +153,9 @@ if sys.argv[1]:
         # 세션 시작 표지 훅(SessionStart·PreCompact): 상태 훅이 없는 이벤트라 이 훅만 든 항목을 새로 만든다
         for ev, a in (("SessionStart", "start"), ("PreCompact", "compact")):
             d["hooks"][ev] = [{"hooks": [{"type": "command", "command": q + " " + a, "timeout": 5}]}]
+if sys.argv[6]:   # 갈래(child R38): 줄기 작업 폴더 쓰기를 막는 훅. 붙이지 못하면 아래에서 실행을 멈춘다
+    import shlex
+    d.setdefault("hooks", {}).setdefault("PreToolUse", []).append({"matcher": "Edit|Write|MultiEdit|NotebookEdit", "hooks": [{"type": "command", "command": shlex.quote(sys.argv[6]), "timeout": 10}]})
 if sys.argv[2]:
     d["statusLine"] = {"type": "command", "command": shlex.quote(sys.argv[2])}
     # padding: usage-status.sh 가 통과시킬 사용자 statusLine 과 같은 파일(현재 폴더의 .claude/settings.local.json, settings.json, 사용자 설정 순)에서, 숫자(0~20 정수)일 때만 가져온다
@@ -186,7 +191,7 @@ if d and sys.argv[5] in ("ko", "en"):
     if not own:
         d["language"] = "korean" if sys.argv[5] == "ko" else "english"
 print(json.dumps(d, separators=(",", ":")))
-' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" 2>/dev/null) || sj=""
+' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" "$fg_arg" 2>/dev/null) || sj=""
     case "$sj" in
       '{"hooks":{'*|'{"statusLine":{'*)
         sset=(--settings "$sj")
@@ -201,6 +206,13 @@ print(json.dumps(d, separators=(",", ":")))
         ;;
     esac
   fi
+fi
+# 갈래(child R38): 쓰기 막는 훅을 붙이지 못했으면 뜨지 않는다(줄기 폴더를 지키는 쪽으로 실패)
+if [ -n "${MARU_FORK_ROOT:-}" ]; then
+  case "${sj:-}" in *fork-guard.sh*) ;; *)
+    echo "마루: 갈래 세션의 쓰기 막기 훅을 붙이지 못해 열지 않습니다. / Maru: could not attach the fork write guard; not starting." >&2
+    exit 3 ;;
+  esac
 fi
 # 화면 블록 지시문: talk-log 훅이 실제로 --settings 에 들어갔을 때(surf_want=1)만, MARU_NO_SURFACE=1 이 아니고 사용자 인자에 시스템 프롬프트 옵션이 없을 때만
 # prompts/read-surface.md(prompts 폴더와 파일이 링크가 아닌 보통 파일, 1~6144바이트)를 `--append-system-prompt` 로 붙인다. 하나라도 어긋나면 붙이지 않는다.

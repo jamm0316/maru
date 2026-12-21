@@ -869,11 +869,12 @@ def cmd_tell(data, args):
         say_err(T("maru tell 은 마루 세션에서만 쓸 수 있습니다(하위 세션은 다른 세션에 지시하지 못합니다).", "maru tell only works in the Maru session (child sessions cannot instruct other sessions).")); return 3
     sess, key, me = env
     mode = "inject"   # 기본: 일하는 중이어도 끼워 넣는다(R36). --after: 지금 하는 일이 끝난 뒤에 넣는다(R37)
-    if "--after" in args:
-        mode = "after"
-        args = [a for a in args if a != "--after"]
-    if len(args) != 1 or not WSID_RE.fullmatch(args[0]):
-        say_err(T("사용법: maru tell <하위 세션 id> [--after]  (지시는 표준입력으로. id 는 maru ws list 로 확인. --after: 그 세션이 지금 하는 일을 마친 뒤에 넣는다)", "Usage: maru tell <child session id> [--after]  (instruction on stdin; see maru ws list for ids. --after: deliver after that session finishes its current work)")); return 2
+    flags = [a for a in args if a in ("--after", "--fork")]
+    args = [a for a in args if a not in ("--after", "--fork")]
+    if flags:
+        mode = flags[0][2:]   # --fork: 그 세션의 대화를 복사한 갈래 세션을 새로 열어 맡긴다(R38)
+    if len(set(flags)) > 1 or len(args) != 1 or not WSID_RE.fullmatch(args[0]):
+        say_err(T("사용법: maru tell <하위 세션 id> [--after | --fork]  (지시는 표준입력으로. id 는 maru ws list 로 확인. --after: 그 세션이 지금 하는 일을 마친 뒤에 넣는다. --fork: 그 세션의 대화를 복사한 갈래 세션을 새로 열어 맡긴다)", "Usage: maru tell <child session id> [--after | --fork]  (instruction on stdin; see maru ws list for ids. --after: deliver after that session finishes its current work. --fork: open a new fork session that copies that session's conversation and give it the work)")); return 2
     to = args[0]
     items = _ws_items()
     if items is None:
@@ -914,6 +915,8 @@ def cmd_tell(data, args):
     r, why = (res or {}).get("r"), (res or {}).get("why")
     if _is_start_stuck(to):
         print(T("주의: 이 세션은 시작 화면에서 멈춰 첫 지시가 들어가지 않았습니다. 사용자에게 그 세션을 열어 확인해 달라고 알려 주세요.", "Warning: this session is stuck on its start screen and the first instruction did not go in. Ask the user to open that session and check it."))
+    if mode == "fork" and r in ("forked", "queued", "refused"):
+        return _fork_result(r, why, head)
     if r == "sent":
         print(T("이어 지시를 넣었습니다: ", "Follow-up delivered: ") + head)
     elif r == "injected":
@@ -1012,6 +1015,35 @@ def cmd_done_self(data, args):
         return 0
     print(T("완료 요청을 남겼지만 앱이 받았는지 확인하지 못했습니다(앱이 꺼져 있거나 거절). 사용자에게 앱에서 「완료」를 눌러 달라고 알려 주세요.",
             "The done request was written but the app did not confirm it (not running or refused). Ask the user to press Done in the app."))
+    return 4
+
+
+FORK_WHY_TEXT = {
+    "forkfork": ("갈래 세션에서 다시 갈래를 열 수 없습니다. 그 갈래의 줄기 세션 id 로 보내세요", "a fork cannot be forked again; send to its trunk session id"),
+    "forkroot": ("마루 폴더에서 일하는 세션은 갈래를 열 수 없습니다", "a session working in the Maru folder cannot be forked"),
+    "forknosid": ("그 세션의 대화 id 가 아직 없습니다. --fork 없이 보내세요", "that session has no conversation id yet; send without --fork"),
+    "forkmax": ("한 세션의 갈래는 둘까지입니다. 갈래 하나를 완료로 넘긴 뒤 다시 보내세요", "a session can have at most two forks; mark one done and try again"),
+    "tellfull": ("대기가 가득 찼습니다", "the wait queue is full"),
+    "nosession": ("앱이 새 세션을 띄우지 못했습니다", "the app could not start a new session"),
+    "telltarget": ("그 세션을 찾지 못했습니다", "that session was not found"),
+    "budget": ("오늘 열 수 있는 하위 세션 수를 넘었습니다", "today's limit on opening child sessions is reached"),
+    "wsmax": ("작업 공간이 가득 찼습니다", "the workspace list is full"),
+    "childrenmax": ("하위 세션이 너무 많습니다", "too many child sessions"),
+    "busy": ("앱 창이 보이지 않거나 앱이 끝나는 중입니다", "the app window is not visible or the app is quitting"),
+    "from": ("이 마루 세션을 확인하지 못했습니다", "could not confirm this Maru session"),
+    "cwd": ("그 세션의 폴더를 확인하지 못했습니다", "could not confirm that session's folder"),
+}
+
+
+def _fork_result(r, why, head):
+    if r == "forked":
+        print(T("갈래 세션을 열어 맡겼습니다: ", "Opened a fork session for it: ") + head + T("그 세션의 지금까지 대화를 복사한 새 세션이 이 일을 따로 진행합니다. 줄기 폴더의 파일은 고치지 못하고(.claude/worktrees 아래 워크트리는 됩니다), 갈래를 완료로 넘기면 마지막 보고가 줄기 세션에 메모로 들어갑니다. maru ws list 에 「⑂」로 시작하는 제목으로 보입니다.", "A new session that copies that session's conversation so far runs this separately. It cannot edit files in the trunk folder (worktrees under .claude/worktrees are fine); when the fork is marked done its final report goes to the trunk as a memo. It shows in maru ws list with a title starting with \u2442."))
+        return 0
+    if r == "queued":
+        print(T("갈래 요청이 대기 중입니다: ", "Fork request is waiting: ") + head + T("그 세션이 지금 턴을 마치면(백그라운드 일만 남아도 됨) 대화를 복사해 갈래를 엽니다. 12시간까지 기다리고, 앱을 끄면 사라집니다. 사용자에게 「지금 턴이 끝나면 갈래로 열린다」고 알려 주세요.", "When that session finishes its current turn (background work may continue) the app copies the conversation and opens the fork. It waits up to 12 hours; it is lost if the app quits. Tell the user the fork opens when the current turn ends."))
+        return 0
+    t = FORK_WHY_TEXT.get(why if isinstance(why, str) else "")
+    print(T("갈래를 열지 못했습니다: ", "Fork NOT opened: ") + head + T("까닭: ", "Reason: ") + (T(t[0], t[1]) if t else T("알 수 없음", "unknown")) + ". " + T("다시 같은 모양으로 보내지 말고 사용자에게 알려 주세요.", "Do not resend the same way; tell the user."))
     return 4
 
 

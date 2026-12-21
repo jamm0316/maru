@@ -303,7 +303,7 @@ t('claude 실행 줄: 칸 변수를 명령 바로 앞에 붙인다(셸 프로필
   const me = L.claudeLaunchCommand(sid, '/r/maru-claude.sh', null, null, null, false, { MARU_SPACE: 'me', MARU_SPACE_NAME: '', MARU_SPACE_READS: '[{"a":"b c"}]' });
   assert.ok(me.includes('exec env MARU_SPACE=me MARU_SPACE_NAME=\'\' MARU_SPACE_READS=\\[\\{\\"a\\":\\"b\\ c\\"\\}\\] /r/maru-claude.sh'), me);
   assert.ok(!/CLAUDE_CONFIG_DIR|MARU_DATA/.test(me)); // 개인 칸은 계정 폴더·data 를 바꾸지 않는다
-  assert.ok(/claudeLaunchCommand\(sid, wrapper, resume, fresh, bin, pick, sp\.env\)/.test(srcText('main/workspaces.js')));
+  assert.ok(/claudeLaunchCommand\(sid, wrapper, resume, fresh, bin, pick, sp\.env(?:, forkLaunch)?\)/.test(srcText('main/workspaces.js')));
 });
 t('회사 settings: 개인 계정 파일은 /** 없이, realpath 별칭·다른 회사 폴더는 폴더 규칙으로', () => {
   const m = L.companySettingsMerge({ existing: null, claudeDir: '/co/a/claude', dataDir: '/co/a/data', personalClaude: '/Users/kim/.claude', personalData: '/Users/kim/maru/data', others: ['/co/b'], extraDeny: ['/priv/Users/kim/maru/data'], personalFiles: ['/Users/kim/.claude.json'] });
