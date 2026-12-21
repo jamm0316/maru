@@ -2466,7 +2466,7 @@ div.nt-main{cursor:default}
 .nt-row .brief-dec{display:flex;flex-direction:column;gap:2px;font-size:12px}
 .nt-row .brief-dec .btn{align-self:flex-start;margin-top:4px}
 /* ⌘F 화면 글 찾기(docs/specs/find.md): 읽기 화면 머리줄 아래 오른쪽에 뜨는 막대. 맞은 곳은 글을 고치지 않고 ::highlight 로 칠한다 */
-.find-bar{position:absolute;top:46px;right:14px;z-index:30;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 10px;background:var(--box);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow-1);font-size:13px}
+.find-bar{position:absolute;top:52px;right:14px;z-index:30;display:flex;align-items:center;gap:4px;padding:4px 4px 4px 10px;background:var(--box);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow-1);font-size:13px}
 .find-bar[hidden]{display:none}
 .find-i{flex:none;color:var(--mute)}
 .find-in{width:200px;min-width:0;font:inherit;color:var(--ink);background:transparent;border:0;outline:none;padding:4px 2px}
