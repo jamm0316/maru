@@ -780,6 +780,21 @@ def context_index(data, journal_dir, libdir, lang):
     return head + OPEN + "\n".join(out) + "\n" + extra + CLOSE if out else ""
 
 
+def _owner_data(data, keys):
+    """키들의 주인 data. 모두 개인(또는 회사 없음)이면 None, 모두 한 회사면 그 회사 data, 섞이면 False."""
+    try:
+        import spaces
+    except Exception:
+        return None
+    owners = set()
+    for k in keys:
+        try: r = spaces.owner(data, k)
+        except Exception: r = None
+        owners.add(r["data"] if r else None)
+    if len(owners) > 1: return False
+    return owners.pop() if owners else None
+
+
 def main():
     global LANG
     a = sys.argv[1:]
@@ -787,6 +802,19 @@ def main():
     data = os.environ.get("MARU_DATA", "")
     if not a or not data.startswith("/"): return 2
     sub, rest = a[0], a[1:]
+    # 칸(docs/specs/spaces.md 「소속과 원본」): 개인 칸에서 회사 소속 태그의 문서는 그 회사 data 가 원본이다. 키가 모두 한 주인일 때만 그 주인으로.
+    if sub in ("ensure", "commit", "doc", "install", "decide"):
+        keys = []
+        if sub == "decide":
+            first = next((x for x in rest if not x.startswith("-") and (rest.index(x) == 0 or rest[rest.index(x) - 1] != "--supersede")), "")
+            keys = [k for k in first.split(",") if k]
+        else:
+            keys = [x for x in rest[:1] if not x.startswith("-")]
+        owned = _owner_data(data, keys)
+        if owned is False:
+            sys.stderr.write(T("개인 프로젝트와 회사 프로젝트(또는 다른 회사)를 한 번에 적을 수 없음. 주인별로 나눠서 다시 적기\n",
+                               "Personal and company projects (or two companies) cannot be written together. Split them by owner\n")); return 2
+        if owned: data = owned
     if sub == "ensure":
         if len(rest) != 1: return 2
         rows = {k: ti for k, ti, _ in registry(data)}

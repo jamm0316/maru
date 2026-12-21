@@ -22,7 +22,8 @@ const P = isNode
     require('./lib/layout'),
     require('./lib/schedules'),
     require('./lib/widgets'),
-    require('./lib/tips'))
+    require('./lib/tips'),
+    require('./lib/space-ask'))
   : globalThis.MaruLibParts;
 const {
   modelJsonSplit, tokenLedgerLine, busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
@@ -85,6 +86,7 @@ const {
   todoMarkable, formatTodoDone, parseTodoDone, pruneTodoDone, addTodoDone, removeTodoDone, filterTodos, readTodoDoneFile, saveTodoDone, projectOpenTodos,
   confirmClose, confirmRestart, closeRequestAction, lookupWs, ringFrameInterval, readWorkspacesFile, backupCorruptFile, WS_MAX, WS_TITLE_MAX, WS_STATES,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
+  viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
   companySettingsMerge, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
   workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, saveWorkspaces, workspaceDirOk,
@@ -138,6 +140,7 @@ const {
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
   TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState, TRICK_IDS, TRICK_SHOWN_MAX, tipsGateOpen, pickTrick, trickShownState, trickLaterState, trickUsedState,
+  ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag,
 } = P;
 
 const api = {
@@ -173,6 +176,7 @@ const api = {
   TODO_DONE_MAX, TODO_DONE_MAX_BYTES, fitTodoDone, todoMarkKey, TODO_DONE_KEEP_SEC, TODO_DONE_HIDE_SEC, titleKey, todoTitleRecordable, validTodoDoneEntry, makeTodoDone, todoMarkable, formatTodoDone, parseTodoDone, pruneTodoDone, addTodoDone, removeTodoDone, filterTodos, readTodoDoneFile, saveTodoDone, projectOpenTodos,
   confirmClose, confirmRestart, closeRequestAction, lookupWs, ringFrameInterval, readWorkspacesFile, backupCorruptFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
+  viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
   companySettingsMerge, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
   WS_MAX, WS_TITLE_MAX, WS_STATES, workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, saveWorkspaces, workspaceDirOk, newSessionId, shortenPath,
@@ -201,6 +205,7 @@ const api = {
   validWidgetId, widgetPathError, widgetRealOk, parseWidgetManifest, widgetDigest, readWidgetPackage, installWidgetPackage, parseWidgetApprovals, widgetApproved,
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
   TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState, TRICK_IDS, TRICK_SHOWN_MAX, tipsGateOpen, pickTrick, trickShownState, trickLaterState, trickUsedState,
+  ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출

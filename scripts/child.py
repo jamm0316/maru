@@ -176,13 +176,20 @@ def cmd_open(data, args):
         say_err(T("거부: 폴더 경로가 올바르지 않습니다(제어 문자·| 또는 너무 긺).", "Rejected: invalid folder path (control characters, |, or too long).")); return 2
     ptitle = None
     if project is not None:
-        reg, err = read_projects_checked(os.path.join(data, "projects.txt"))
         tag, _, slug = project.partition("/")
+        pdata = data
+        try:   # 개인 칸: 회사 소속 프로젝트는 그 회사 data 의 레지스트리·상태가 원본
+            import spaces
+            r = spaces.owner(data, project)
+            if r: pdata = r["data"]
+        except Exception:
+            pdata = data
+        reg, err = read_projects_checked(os.path.join(pdata, "projects.txt"))
         found = [(t, s, ti) for t, s, ti in reg if t == tag and s == slug] if (valid_tag(tag) and valid_slug(slug)) else []
         if not found:
             say_err(T("거부: 등록된 프로젝트가 아닙니다(maru project list 로 확인): ", "Rejected: not a registered project (see maru project list): ") + strip_bad(project)[:60]); return 2
         ptitle = found[0][2]
-        st_map = load_state(os.path.join(data, "project-state.json"))
+        st_map = load_state(os.path.join(pdata, "project-state.json"))
         e = st_map.get(project)
         if e and e.get("title"): ptitle = e["title"]
     explicit = title is not None
