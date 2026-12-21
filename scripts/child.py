@@ -516,6 +516,30 @@ def last_surface_block(text):
     return last or ""
 
 
+CHOICE_MIN, CHOICE_MAX, CHOICE_OPT_MAX, CHOICE_Q_MAX = 2, 5, 120, 300
+
+
+def report_choice(text):
+    """보고의 마지막 maru-surface 블록에서 선택지 질문 (질문, [선택지]) 을 뽑는다. 없거나 모양이 틀리면 None.
+    앱의 kidAskOf 와 같은 뜻: choice 줄 바로 뒤의 「- 」 줄들이 선택지(2~5개, 120자 이하). 명령처럼 보이거나 비밀값이 섞인 선택지가 하나라도 있으면 버린다."""
+    surf = last_surface_block(text) if isinstance(text, str) else ""
+    if not surf: return None
+    lines = surf.split("\n")
+    for i, l in enumerate(lines):
+        m = re.match(r"^\s*choice:\s*(.*)$", l)
+        if not m: continue
+        q = m.group(1).strip(); opts = []
+        for o in lines[i + 1:]:
+            mo = re.match(r"^\s*-\s+(.*)$", o)
+            if not mo: break
+            opts.append(mo.group(1).strip())
+        rx = tool_command_re(); mark = "\x00"
+        bad = lambda x: not x or len(x) > CHOICE_OPT_MAX or rx.search(x) or redact_secrets(x, mark) != x
+        if not (CHOICE_MIN <= len(opts) <= CHOICE_MAX) or any(bad(o) for o in opts): return None
+        return (q[:CHOICE_Q_MAX], opts)
+    return None
+
+
 def answer_mac(key_hex, frm, at, q, a):
     """앱이 남기는 「답함」 표지의 서명(앱의 kidAnswerMac 과 같다): HMAC-SHA256(키, "A"·from·at·sha256(q\na)). 키는 마루 pty 의 MARU_REQ_KEY."""
     msg = "\n".join(["A", frm, str(at), hashlib.sha256((q + "\n" + a).encode("utf-8")).hexdigest()])
@@ -1107,7 +1131,13 @@ def cmd_reports_read(data, args):
             body, cut = cut_at_boundary(neutralize_report(t, FULL_TEXT_MAX), per)
             if not frm_.startswith("sched-") and (cut or os.path.isfile(os.path.join(d, "full", n_[:-5] + ".txt"))):   # 예약 결과는 ws report 대상이 아니다
                 body += cut_note(frm_)
-            parts.append(h); parts.append(body if body else T("(본문 없음: 턴을 마쳤다는 신호)", "(no text: signals that a turn finished)")); parts.append("--- " + T("끝", "end") + " ---")
+            parts.append(h); parts.append(body if body else T("(본문 없음: 턴을 마쳤다는 신호)", "(no text: signals that a turn finished)"))
+            ch = report_choice(t) if not frm_.startswith("sched-") else None
+            if ch is not None:   # 하위 세션이 사용자에게 고르라고 물었다: 총괄이 이번 답에서 같은 질문을 묻는다(사용자 요청 2026-12-21)
+                cq = " ".join(neutralize_report(ch[0], CHOICE_Q_MAX).split()); co = " / ".join("«%s»" % " ".join(neutralize_report(o, CHOICE_OPT_MAX).split()) for o in ch[1])
+                parts.append(T("(앱 표지) 이 보고는 사용자에게 고르라고 묻는 질문으로 끝난다: «%s» 선택지: %s. 이번 답 끝에서 이 질문을 마루의 choice 로 같은 선택지와 함께 묻는다. 결정된 것처럼 바꿔 쓰거나 대신 고르지 않는다. 사용자가 고르면 그 글을 maru tell %s 로 그 세션에 보낸다." % (cq, co, frm_),
+                               "(app note) This report ends with a question for the user: «%s» options: %s. End this reply by asking the same question as Maru's choice with the same options. Do not restate it as decided or choose for the user. When the user picks, send that text to the session with maru tell %s." % (cq, co, frm_)))
+            parts.append("--- " + T("끝", "end") + " ---")
         if tail: parts.append(tail)
         parts.append(CLOSE)
         out = "\n".join(parts) + "\n"

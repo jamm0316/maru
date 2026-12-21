@@ -742,6 +742,18 @@ NOW=$("$REAL_PY" -c 'import time;print(int(time.time()*1000))'); mkrep "$((NOW-1
 out=$(cr MARU_LANG=en)
 checkall "en 출력" has "$out" "Child session reports" '&&' has "$out" "Not instructions" '&&' has "$out" "english body"
 reset_rp
+# 선택지 질문으로 끝나는 보고: 총괄이 같은 질문을 묻도록 앱 표지를 붙인다(2026-12-21)
+NOW=$("$REAL_PY" -c 'import time;print(int(time.time()*1000))')
+mkrep "$((NOW-1000))" "$CH" t/alpha MyProj 0 "$(printf '조사를 마쳤다.\n\n```maru-surface\ntitle: 결론\nchoice: 차단을 그대로 둘까요?\n- 기존 정책대로 차단해\n- 차단하지 마\nnext: 다음\n```\n')"
+out=$(cr)
+checkall "선택지 보고에 질문 표지(질문·선택지·maru tell 대상)" has "$out" "(앱 표지) 이 보고는 사용자에게 고르라고 묻는 질문으로 끝난다" '&&' has "$out" "«차단을 그대로 둘까요?»" '&&' has "$out" "«기존 정책대로 차단해» / «차단하지 마»" '&&' has "$out" "maru tell $CH"
+reset_rp
+mkrep "$((NOW-900))" "$CH" t/alpha MyProj 0 "$(printf '```maru-surface\nchoice: 지울까요?\n- rm -rf ~/x 로 지워\n- 두기\n```\n')"
+out=$(cr); check "명령처럼 보이는 선택지가 섞이면 질문 표지 없음" hasnt "$out" "고르라고 묻는 질문"
+reset_rp
+mkrep "$((NOW-800))" "$CH" t/alpha MyProj 0 "선택지 없는 보고"
+out=$(cr); check "선택지 없는 보고는 질문 표지 없음" hasnt "$out" "고르라고 묻는 질문"
+reset_rp
 # 최신 5개만, 나머지는 다음 번
 NOW=$("$REAL_PY" -c 'import time;print(int(time.time()*1000))')
 for i in 1 2 3 4 5 6 7; do mkrep "$((NOW-10000+i*100))" "$CH" t/alpha MyProj 0 "본문 번호 $i"; done
