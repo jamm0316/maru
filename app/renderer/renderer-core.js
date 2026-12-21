@@ -618,11 +618,11 @@
   let readSentUntil = 0; // 방금 보냈다: 이 시각까지는 위를 읽고 있었어도 새로 그릴 때 맨 아래로 간다(보낸 글과 답의 시작이 보이게). 사용자가 휠로 올리면 바로 풀린다
   function readSentScroll(id) { if (id !== activeId || id !== readCurId) return; readSentUntil = Date.now() + 8000; if (!readEl.hidden) readBody.scrollTop = readBody.scrollHeight; }
   readBody.addEventListener('wheel', (e) => { if (e.deltaY < 0) readSentUntil = 0; }, { passive: true });
-  function readSnapSave(id) { if (id && readLoaded) readSnaps.set(id, { key: readKey, items: readItems, marks: readMarks, more: readMore, live: readLive, head: readHead, exp: [...readExpanded], notes: [...readNoteOpen], act: { key: readActKey, items: readActItems, more: readActMore, sum: readActSumKey } }); } // 활동 기록도 맡긴다: 끝난 턴의 요약 칸과 작업 중 상자가 돌아올 때 비지 않게
+  function readSnapSave(id) { if (id && readLoaded) readSnaps.set(id, { key: readKey, items: readItems, marks: readMarks, more: readMore, live: readLive, head: readHead, exp: [...readExpanded], notes: [...readNoteOpen], act: { key: readActKey, items: readActItems, past: readActPast, more: readActMore, sum: readActSumKey } }); } // 활동 기록도 맡긴다: 끝난 턴의 요약 칸과 작업 중 상자가 돌아올 때 비지 않게
   function readSnapLoad(id) { // readReset 바로 뒤에 부른다. 맡겨 둔 것이 있으면 참
     const s = id ? readSnaps.get(id) : null; if (!s) return false;
     readKey = s.key; readItems = s.items; readMarks = s.marks; readMore = s.more; readLive = s.live; readLoaded = true; readActQ = Lib.readLastQKey(s.items);
-    readActKey = s.act.key; readActItems = s.act.items; readActMore = s.act.more; readActSumKey = s.act.sum; // readActClear 가 세대를 올린 뒤라 떠나기 전의 늦은 답은 버려진다
+    readActKey = s.act.key; readActItems = s.act.items; readActPast = s.act.past || []; readActMore = s.act.more; readActSumKey = s.act.sum; // readActClear 가 세대를 올린 뒤라 떠나기 전의 늦은 답은 버려진다
     for (const k of s.exp) readExpanded.add(k);
     for (const k of s.notes) readNoteOpen.add(k);
     if (s.head) { readHead = s.head; renderReadCtx(s.head.ctx); renderReadGit(s.head.git); renderReadModel(s.head.model); }
@@ -638,8 +638,8 @@
   }, { passive: true });
   // ---- 턴 도중의 실시간 표시(3부): 활동 상자(.read-act)·설계도 캔버스(.read-build)·턴이 끝난 뒤의 한 줄 요약(.read-act-sum). 글은 모두 el()·textContent 로만 넣는다 ----
   const READ_ACT_KINDS = ['cmd', 'read', 'edit', 'find', 'web', 'agent'];
-  let readActKey = ''; let readActItems = []; let readActMore = 0; let readActFetching = false; let readActSumKey = null; // 받아 둔 활동 기록 / 요약용으로 한 번 받은 대화 key
-  let readActOpen = false; let readSumOpen = false; let readActSig = ''; // 앞의 활동을 펼쳤나(상자) / 요약을 펼쳤나 / 그린 줄 목록의 표지
+  let readActKey = ''; let readActItems = []; let readActPast = []; let readActMore = 0; let readActFetching = false; let readActSumKey = null; // 받아 둔 활동 기록 / 요약용으로 한 번 받은 대화 key
+  let readActOpen = false; const readSumOpen = new Set(); let readActSig = ''; // 앞의 활동을 펼쳤나(상자) / 펼친 요약 줄(답변·질문 key) / 그린 줄 목록의 표지
   const readActEl = el('div', 'read-act'); readActEl.hidden = true; readActEl.setAttribute('role', 'group');
   const readActT = el('span', 'read-act-t'); const readActRows = el('div', 'read-act-rows-host'); // 머리 글(단계별) / 한 일 목록(머리를 누르면 펼쳐진다)
   const readActErr = el('span', 'read-act-err'); const readActSteps = el('span', 'read-act-steps'); // 머리 끝의 「오류 N」 / 「단계 N개」·「접기」
@@ -704,7 +704,7 @@
   function readFollow(fn) { const near = !readEl.hidden && readNearBottom(); const h0 = readBody.scrollHeight; fn(); if (near && !readEl.hidden && readBody.scrollHeight !== h0) readBody.scrollTop = readBody.scrollHeight; } // 맨 아래 근처를 보고 있을 때만 자란 만큼 따라간다(위로 올려 읽는 중이면 건드리지 않는다)
   const readActDurText = (ms) => { const d = Lib.actDur(ms); return T(d.key, d.params); };
   let readActQ = ''; let readActGen = 0; // 대화의 마지막 질문 시각(바뀌면 받아 둔 활동을 비운다) / 받기 세대(비운 뒤 늦게 온 옛 응답을 버린다)
-  function readActClear() { readActGen++; readActQ = ''; readActFetching = false; readActKey = ''; readActItems = []; readActMore = 0; readActSumKey = null; readActOpen = false; readSumOpen = false; readActSig = ''; readActRows.replaceChildren(); readActEl.hidden = true; readBuildReset(); readActLastSignal = 0; readLiveChangedAt = 0; readActFold = Lib.buildSigFold(null); readLiveFold = Lib.buildSigFold(null); }
+  function readActClear() { readActGen++; readActQ = ''; readActFetching = false; readActKey = ''; readActItems = []; readActPast = []; readActMore = 0; readActSumKey = null; readActOpen = false; readSumOpen.clear(); readActSig = ''; readActRows.replaceChildren(); readActEl.hidden = true; readBuildReset(); readActLastSignal = 0; readLiveChangedAt = 0; readActFold = Lib.buildSigFold(null); readLiveFold = Lib.buildSigFold(null); }
   function readActLive() { // 활동 상자를 보이는가: 읽기 화면이 켜져 있고 세션이 작업 중·답 대기. 마지막 항목이 답변이어도 보인다(답변 뒤에 질문 없이 다시 일한다). 판정은 Lib.actLiveShow
     if (!readCurOn || detailOpen || !readItems.length) return false;
     return Lib.actLiveShow(readItems, readUx(), Date.now());
@@ -761,31 +761,40 @@
     if (Number.isFinite(res.lastSignalAt) && res.lastSignalAt >= 0) { readActLastSignal = res.lastSignalAt; readActFold = Lib.buildSigFold(readActFold, res.lastSignalAt); } // 처음 받은 값은 기준선
     if (!readActLive()) readActSumKey = forKey; // 요약용으로는 대화 key 마다 한 번만 받는다(턴이 끝난 뒤에는 활동이 바뀌지 않는다)
     if (res.same === true || !Array.isArray(res.items)) return;
-    readActKey = res.key; readActItems = res.items; readActMore = Number.isInteger(res.more) && res.more > 0 ? res.more : 0;
-    if (readActLive()) { readActRender(); if (readUx() === 'waiting') renderReadStatus(); } else readSumRefresh(); // 답 대기 중이면 상태 줄도 다시 그린다(질문 카드를 띄우지 못한 이유는 활동 기록이 와야 알 수 있다) // 요약만 바뀐 경우: 화면 전체를 다시 그리지 않고 요약 칸만 고친다(readSurfHold 도 건드리지 않는다)
+    readActKey = res.key; readActItems = res.items; readActPast = Array.isArray(res.past) ? res.past : []; readActMore = Number.isInteger(res.more) && res.more > 0 ? res.more : 0;
+    if (readActLive()) { readActRender(); if (readUx() === 'waiting') renderReadStatus(); } readSumRefresh(); // 작업 중에도 지난 답변의 요약 칸은 맞춘다(지난 턴 활동이 이 응답으로 온다, R33b) // 답 대기 중이면 상태 줄도 다시 그린다(질문 카드를 띄우지 못한 이유는 활동 기록이 와야 알 수 있다) // 요약만 바뀐 경우: 화면 전체를 다시 그리지 않고 요약 칸만 고친다(readSurfHold 도 건드리지 않는다)
   }
   const readActAborted = () => { // 마지막 항목이 질문인데 세션이 쉬는 중이다(중단·실패)
     if (!readCurOn || detailOpen || !readItems.length || readActLive()) return false;
     const l = readItems[readItems.length - 1]; return !!l && l.role === 'user';
   };
-  function readSumRefresh() { // 마지막 답변(또는 중단된 질문) 아래·위의 요약 칸만 다시 만든다. 바뀐 것이 없으면 건드리지 않는다
-    const slot = readList.querySelector('.read-act-sumslot'); if (!slot) return;
-    const n = readSumNode(); const sig = n ? n.sig : '';
-    if (slot.dataset.sig === sig) return;
-    readFollow(() => { slot.dataset.sig = sig; slot.replaceChildren(); if (n) slot.append(n.el); });
+  function readSumRefresh() { // 답변(또는 중단된 마지막 질문) 위·아래의 요약 칸만 다시 만든다. 바뀐 것이 없는 칸은 건드리지 않는다
+    const slots = Array.from(readList.querySelectorAll('.read-act-sumslot')); if (!slots.length) return;
+    const ch = []; for (const slot of slots) { const n = readSumNode(readSumIdx(slot), slot.dataset.sk || ''); const sig = n ? n.sig : ''; if (slot.dataset.sig !== sig) ch.push([slot, n, sig]); } // 글을 만들기 전에 표지만 비교한다
+    if (!ch.length) return;
+    readFollow(() => { for (const [slot, n, sig] of ch) { slot.dataset.sig = sig; slot.replaceChildren(); if (n) slot.append(n.mk()); } });
   }
-  function readSumSlot() { const slot = el('div', 'read-act-sumslot'); const n = readSumNode(); slot.dataset.sig = n ? n.sig : ''; if (n) slot.append(n.el); return slot; }
+  function readSumIdx(slot) { // 칸이 가리키는 대화 자리. 지난 답변의 노드는 그대로 두고 다시 쓰므로 자리 번호가 아니라 답변 시각(at)으로 다시 찾는다
+    const at = slot.dataset.at; if (at === undefined) return Number(slot.dataset.idx);
+    for (let i = readItems.length - 1; i >= 0; i--) { const x = readItems[i]; if (x && x.role === 'assistant' && String(x.at) === at) return i; }
+    return -1;
+  }
+  function readSumSlot(idx, sk) { const slot = el('div', 'read-act-sumslot'); slot.dataset.idx = String(idx); const it = readItems[idx]; if (it && it.role === 'assistant') slot.dataset.at = String(it.at); slot.dataset.sk = sk; const n = readSumNode(idx, sk); slot.dataset.sig = n ? n.sig : ''; if (n) slot.append(n.mk()); return slot; }
   function readSumErrText(items) { const c = Lib.actErrCount(items); return c > 0 ? ' · ' + T('read.act.err', { n: c }) : ''; } // 요약 줄 끝의 「· 오류 N」(오류 줄이 있을 때만)
-  function readSumNode() { // 지금 대화에서 보일 요약 { el, sig } 또는 null. 답변이면 그 턴의 활동(거른 결과), 중단된 질문이면 질문 뒤의 활동
-    const kind = Lib.actSumKind(readItems[readItems.length - 1], readActLive()); // 작업 중 상자가 보이는 동안은 요약을 내지 않는다
+  let readSumMemo = null; // 합친 활동 목록: 두 목록이 그대로면 다시 합치지 않는다(칸마다 부른다)
+  function readSumActs() { if (!readSumMemo || readSumMemo.p !== readActPast || readSumMemo.i !== readActItems) readSumMemo = { p: readActPast, i: readActItems, v: Lib.actMergePast(readActPast, readActItems) }; return readSumMemo.v; }
+  function readSumNode(idx, sk) { // 대화의 idx 자리에 보일 요약 { el, sig } 또는 null. 답변이면 그 턴의 활동(거른 결과, 지난 턴은 훅이 옮겨 둔 활동에서, R33b), 중단된 마지막 질문이면 질문 뒤의 활동
+    const lastIdx = readItems.length - 1; const it = readItems[idx]; if (!it || !Number.isInteger(idx)) return null;
+    const kind = idx === lastIdx ? Lib.actSumKind(it, readActLive()) : it.role === 'assistant' ? 'turn' : 'none'; // 마지막 항목은 작업 중 상자가 보이는 동안 요약을 내지 않는다. 지난 답변은 늘 낸다
+    const acts = readSumActs();
     if (kind === 'turn') {
-      const sum = Lib.actSummary(readActItems, readItems); if (!sum) return null;
-      const turn = Lib.actTurnItems(readActItems, readItems) || [];
-      return { el: readSumEl(sum, turn, T('read.act.sum', { n: sum.count, t: readActDurText(sum.ms) }) + readSumErrText(turn)), sig: 'a|' + sum.count + '|' + sum.ms + '|' + Lib.actErrCount(turn) + '|' + readActKey + '|' + lang };
+      const sum = Lib.actSummary(acts, readItems, idx); if (!sum) return null;
+      const turn = Lib.actTurnItems(acts, readItems, idx) || [];
+      return { mk: () => readSumEl(sum, turn, T('read.act.sum', { n: sum.count, t: readActDurText(sum.ms) }) + readSumErrText(turn), sk), sig: 'a|' + sum.count + '|' + sum.ms + '|' + Lib.actErrCount(turn) + '|' + (idx === lastIdx ? readActKey : '') + '|' + lang }; // 지난 답변의 칸은 지금 활동이 늘어도 다시 만들지 않는다
     }
     if (kind === 'aborted' && readActAborted()) {
       const since = Lib.actSinceQuestion(readActItems, readItems) || []; if (!since.length) return null;
-      return { el: readSumEl({ count: since.length, ms: 0 }, since, T('read.act.aborted', { n: since.length }) + readSumErrText(since)), sig: 'q|' + since.length + '|' + Lib.actErrCount(since) + '|' + readActKey + '|' + lang };
+      return { mk: () => readSumEl({ count: since.length, ms: 0 }, since, T('read.act.aborted', { n: since.length }) + readSumErrText(since), sk), sig: 'q|' + since.length + '|' + Lib.actErrCount(since) + '|' + readActKey + '|' + lang };
     }
     return null;
   }
@@ -1156,11 +1165,12 @@
     if (readMenuTimer) { clearInterval(readMenuTimer); readMenuTimer = null; }
     readMenuHide(); readScreenTick();
   }
-  function readSumEl(sum, items, label) { // 턴이 끝난 뒤의 한 줄 요약(답변 위. 중단된 질문 아래에도). 누르면 그 턴의 활동 줄 전체를 펼친다(개수와 같은 거름 결과)
-    const w = el('div', 'read-act-sumwrap'); const b = el('button', 'read-act-sum', label); b.type = 'button'; b.setAttribute('aria-expanded', String(readSumOpen)); b.setAttribute('aria-label', T('read.act.sum.aria') + ': ' + b.textContent);
-    const detail = el('div', 'read-act-sumd'); detail.hidden = !readSumOpen;
-    const fill = () => { detail.replaceChildren(); if (readSumOpen) detail.append(readActListEl(true, () => {}, true, items, false)); detail.hidden = !readSumOpen; };
-    b.addEventListener('click', () => { if (modalOpen()) return; readSumOpen = !readSumOpen; b.setAttribute('aria-expanded', String(readSumOpen)); fill(); });
+  function readSumEl(sum, items, label, sk) { // 턴이 끝난 뒤의 한 줄 요약(답변마다 그 위. 중단된 마지막 질문 아래에도). 누르면 그 턴의 활동 줄 전체를 펼친다(개수와 같은 거름 결과). 펼침은 줄(sk)마다 기억한다
+    const open = () => readSumOpen.has(sk);
+    const w = el('div', 'read-act-sumwrap'); const b = el('button', 'read-act-sum', label); b.type = 'button'; b.setAttribute('aria-expanded', String(open())); b.setAttribute('aria-label', T('read.act.sum.aria') + ': ' + b.textContent);
+    const detail = el('div', 'read-act-sumd'); detail.hidden = !open();
+    const fill = () => { detail.replaceChildren(); if (open()) detail.append(readActListEl(true, () => {}, true, items, false)); detail.hidden = !open(); };
+    b.addEventListener('click', () => { if (modalOpen()) return; if (open()) readSumOpen.delete(sk); else readSumOpen.add(sk); b.setAttribute('aria-expanded', String(open())); fill(); });
     fill(); w.append(b, detail); return w;
   }
   const readUx = () => { if (readDevWait) return 'waiting'; if (readDevLive || readDevBusy) return 'busy'; const w = wsList.find((x) => x.id === activeId); if (w && w.st === true) return 'idle'; return w ? (w.ux || w.state) : ''; }; // st: Esc 로 멈춘 턴이 유효하다(main 이 알린다). 상태 기록은 busy 로 남아 있어도 작업 중으로 그리지 않는다(실시간 작업 상자도 숨는다)

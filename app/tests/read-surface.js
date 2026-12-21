@@ -1580,7 +1580,7 @@ t('작업 공간을 옮겨도 읽기 화면이 비었다 나타나지 않는다(
   assert.ok(lay.indexOf('readSnapSave(readCurId)') >= 0 && lay.indexOf('readSnapSave(readCurId)') < lay.indexOf('readReset()'), '비우기 전에 맡긴다');
   assert.ok(lay.indexOf('snapBack = readSnapLoad(id)') > lay.indexOf('readReset()'), '비운 뒤 되살린다');
   assert.ok(/if \(snapBack\) \{ readRender\(\);/.test(lay), '같은 틱에 다시 그린다(빈 칼럼이 그려지지 않는다)');
-  assert.ok(/act: \{ key: readActKey, items: readActItems, more: readActMore, sum: readActSumKey \}/.test(src) && /readActKey = s\.act\.key; readActItems = s\.act\.items;/.test(src), '활동 기록(요약 칸)도 되살린다');
+  assert.ok(/act: \{ key: readActKey, items: readActItems, past: readActPast, more: readActMore, sum: readActSumKey \}/.test(src) && /readActKey = s\.act\.key; readActItems = s\.act\.items; readActPast = s\.act\.past \|\| \[\];/.test(src), '활동 기록(요약 칸)도 되살린다');
   const reset = src.slice(src.indexOf('function readReset()'), src.indexOf('const readNearBottom'));
   assert.ok(/readFetching = false;/.test(reset), '떠난 작업 공간의 받기가 새 작업 공간의 첫 받기를 막지 않는다');
   assert.ok(/finally \{ if \(my === readSeq\) readFetching = false; \}/.test(src));
@@ -1664,8 +1664,8 @@ t('활동 상자: 마지막 항목이 답변이어도 작업 중이면 보인다
   assert.ok(src.includes('const readActLiveItems = () => Lib.actLiveItems(readActItems, readItems) || [];'));
   assert.ok(src.includes('const from = Lib.actLiveFrom(readActItems, readItems);'));
   assert.ok(/busy && !boxOn \? T\('read\.busy'\)/.test(src));
-  const sn = src.slice(src.indexOf('function readSumNode()'), src.indexOf('function readActPoll()'));
-  assert.ok(sn.includes('const kind = Lib.actSumKind(readItems[readItems.length - 1], readActLive());') && sn.includes("if (kind === 'turn') {") && sn.includes("if (kind === 'aborted' && readActAborted()) {") && !sn.includes('if (readActLastAssistant())'));
+  const sn = src.slice(src.indexOf('function readSumNode(idx, sk)'), src.indexOf('function readActPoll()'));
+  assert.ok(sn.includes("const kind = idx === lastIdx ? Lib.actSumKind(it, readActLive()) : it.role === 'assistant' ? 'turn' : 'none';") && sn.includes("if (kind === 'turn') {") && sn.includes("if (kind === 'aborted' && readActAborted()) {") && !sn.includes('if (readActLastAssistant())'));
   assert.ok(src.includes("readActOpen = false; readActSetExpanded(false); if (was) readSumRefresh(); return; }"));
   assert.ok(src.includes('const shown = readActEl.hidden; readActEl.hidden = false;') && src.includes('if (shown) readSumRefresh();'));
 });
