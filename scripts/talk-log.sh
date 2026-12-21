@@ -7,6 +7,7 @@
 #   입력이 상한에서 잘려 JSON 해석에 실패하면 원문에서 정규식 "session_id"\s*:\s*"([A-Za-z0-9-]{8,64})" 로 값을 찾고, 못 찾으면 쓰지 않는다.
 #   talk-log.sh user      : UserPromptSubmit 훅. 훅 JSON 의 prompt 를 쓴다.
 #   talk-log.sh assistant : Stop 훅. 훅 JSON 의 last_assistant_message 를 쓴다.
+#     서피스 서버가 붙은 세션에서 이번 턴 체크리스트에 열린 항목이 남으면 기록한 뒤 표준출력에 decision block JSON 한 줄을 낸다(live-surface.md R38, 턴마다 한 번).
 #   talk-log.sh pre | post : PreToolUse·PostToolUse 훅. 활동 기록 data/state/app/<session_id>.act.jsonl 에 한 줄을 덧붙인다(docs/plans/surface-panel.md 14.3).
 #     {"v":1,"at":<초, 소수 3자리>,"k":"pre","id":"<tool_use_id>","tool":"<tool_name>","sum":"<요약 160자까지>"}
 #     {"v":1,"at":…,"k":"post","id":…,"tool":…[,"ms":<duration_ms 정수 0~86400000>][,"err":true]}   (err: tool_response 의 is_error 또는 interrupted 가 true)
@@ -46,7 +47,7 @@
 # 중첩 실행 방지: 앱 세션 안에서 Bash 로 돌린 화면 없는 실행(claude -p)은 MARU_APP_SESSION 을 물려받아 그 질문·답이 부모 세션 기록에 섞인다.
 #   그 실행의 훅 환경에는 CLAUDE_CODE_ENTRYPOINT=sdk-cli 가 있으므로, 정확히 이 값이면 아무것도 하지 않는다(다른 값이나 없음은 기록한다. 허용 목록이 아니라 이 한 값만 거른다).
 # 재귀 방지: 회고·정리의 헤드리스 claude -p 는 AGENT_REFLECTING=1 로 돈다. 그 안에서는 아무것도 하지 않는다.
-# 표준출력·표준오류에는 아무것도 쓰지 않는다(UserPromptSubmit 훅의 표준출력은 세션 컨텍스트에 들어간다). 예외 셋: start 의 화면 블록 지시문, post 의 계획 재촉 JSON 한 줄(live-surface.md R28), pre 의 계획 먼저 JSON 한 줄(R30). 항상 exit 0.
+# 표준출력·표준오류에는 아무것도 쓰지 않는다(UserPromptSubmit 훅의 표준출력은 세션 컨텍스트에 들어간다). 예외 넷: start 의 화면 블록 지시문, post 의 계획 재촉 JSON 한 줄(live-surface.md R28), pre 의 계획 먼저 JSON 한 줄(R30), assistant 의 체크리스트 끝맺음 JSON 한 줄(R38). 항상 exit 0.
 # JSON 처리에는 python3 를 쓴다(/usr/bin 의 고장난 셔임을 피해 폴백 디렉터리를 먼저 본다). 없으면 조용히 끝난다.
 role=${1:-}
 id=${MARU_APP_SESSION:-}
@@ -902,6 +903,134 @@ input=""; hitlimit=0
 input=${input%x}
 [ "$(printf '%s' "$input" | LC_ALL=C wc -c | tr -d ' ')" -ge 4194304 ] 2>/dev/null && hitlimit=1
 [ -n "$input" ] || exit 0
+# 체크리스트 끝맺음(live-surface.md R38, 2026-12-21 사용자 지적: 총괄의 체크리스트가 「확인 안 됨」으로 끝남): Stop 에서 이번 턴 서피스에
+# 작업 id 없는 wait·run 항목이 남았으면 턴마다 한 번 끝내기를 막고(decision block) 그 항목을 ok·fail·skip 으로 patch 하게 한다.
+# 답 글은 아래에서 그대로 기록하므로 사용자는 바로 본다. 다시 불린 Stop(stop_hook_active)은 막지 않는다(되풀이 없음).
+# 아래 heredoc(EOF_STOP)은 파이썬 본문이다. 앵커 자리 `def open_items():` 가 그 안에 있어 heredoc 바로 위에 둔다.
+# @MX:ANCHOR [surf-stop-check] 끝난 턴에 열린 체크리스트 항목이 남으면 한 번 막고 정리하게 한다(heredoc 안 def open_items)
+# @MX:SPEC docs/specs/live-surface.md
+stopout=""
+if [ "$role" = assistant ] && [ -n "${MARU_SURFACE:-}" ] && [ "${MARU_SURFACE_MCP:-}" = 1 ] && [ "${MARU_NO_SURFACE_MCP:-}" != 1 ]; then
+  STOPPY=""
+  read -r -d '' STOPPY <<'EOF_STOP'
+import json, os, re, stat, sys
+dirpath = sys.argv[1]
+SID_RE = re.compile(r"[A-Za-z0-9-]{8,64}")
+o = json.loads(sys.stdin.buffer.read())
+if not isinstance(o, dict) or o.get("stop_hook_active") is True or o.get("agent_id"):
+    sys.exit(0)
+sid = o.get("session_id")
+if not (isinstance(sid, str) and SID_RE.fullmatch(sid)):
+    sys.exit(0)
+
+def tail_lines(p, n=524288):
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return []
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return []
+        sz = os.fstat(fd).st_size
+        os.lseek(fd, max(0, sz - n), 0)
+        return os.read(fd, n).split(b"\n")
+    finally:
+        os.close(fd)
+
+def jl(lines):
+    for ln in lines:
+        try:
+            e = json.loads(ln)
+        except Exception:
+            continue
+        if isinstance(e, dict):
+            yield e
+
+ua = None
+last = None
+for e in jl(tail_lines(os.path.join(dirpath, sid + ".talk.jsonl"))):
+    if e.get("role") in ("user", "assistant"):
+        last = e["role"]
+        if e["role"] == "user" and isinstance(e.get("at"), (int, float)):
+            ua = float(e["at"])
+if ua is None or last != "user":
+    sys.exit(0)   # 이번 턴의 답이 이미 적혔거나(사용자 말 없는 알림 턴) 질문이 없다
+
+def open_items():
+    # 이번 턴(user at 1초 전 이후)의 put·patch 로 steps 항목 상태를 다시 짓고, 화면에 남을 서피스의 작업 id 없는 wait·run 항목을 돌려준다
+    sf = {}      # s -> {"parts": {pid: [items]}, "other": bool, "seq": put 순번}
+    seq = 0
+    for e in jl(tail_lines(os.path.join(dirpath, sid + ".surf.jsonl"))):
+        if e.get("op") == "hello":
+            continue
+        if not isinstance(e.get("at"), (int, float)) or e["at"] < ua * 1000 - 1000 or not isinstance(e.get("s"), str):
+            continue
+        s = sf.setdefault(e["s"], {"parts": {}, "other": False, "seq": 0})
+        if e.get("op") == "put":
+            seq += 1
+            s["seq"] = seq
+            for p in e.get("parts") or []:
+                if not isinstance(p, dict) or not isinstance(p.get("id"), str):
+                    continue
+                if p.get("t") == "steps":
+                    s["parts"][p["id"]] = [dict(i) for i in p.get("items") or [] if isinstance(i, dict) and isinstance(i.get("id"), str)]
+                else:
+                    s["other"] = True
+        elif e.get("op") == "patch":
+            for pt in e.get("patches") or []:
+                if not isinstance(pt, dict) or not isinstance(pt.get("id"), str) or not isinstance(pt.get("set"), dict):
+                    continue
+                pid, _, iid = pt["id"].partition(".")
+                if not iid:
+                    hits = [(k, v) for k, v in s["parts"].items() for i in v if i["id"] == pid]
+                    if len(hits) != 1:
+                        continue
+                    pid, iid = hits[0][0], pt["id"]
+                for i in s["parts"].get(pid, []):
+                    if i["id"] == iid:
+                        st = pt["set"].get("state")
+                        if st in ("wait", "run", "ok", "fail", "skip"):
+                            i["state"] = st
+                        if "task" in pt["set"]:
+                            i["task"] = pt["set"]["task"] or None
+    # R31: steps 만 가진 서피스가 둘 이상이면 앱은 마지막 put 만 남긴다
+    only = [k for k, v in sf.items() if v["parts"] and not v["other"]]
+    keep = max(only, key=lambda k: sf[k]["seq"]) if only else None
+    out = []
+    for k, v in sf.items():
+        if not v["other"] and k != keep:
+            continue
+        for pid, items in v["parts"].items():
+            for i in items:
+                if i.get("state", "wait") in ("wait", "run") and not i.get("task"):
+                    lab = i.get("label") if isinstance(i.get("label"), str) else ""
+                    out.append('%s %s.%s "%s"' % (k, pid, i["id"], lab[:40].replace('"', "'")))
+    return out
+
+items = open_items()
+if not items:
+    sys.exit(0)
+mk = os.path.join(dirpath, sid + ".stopchk")
+key = repr(ua)
+try:
+    if open(mk, "r").read(64).strip() == key:
+        sys.exit(0)   # 이 턴에는 이미 한 번 막았다
+except OSError:
+    pass
+mfd = os.open(mk, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+try:
+    os.write(mfd, key.encode())
+finally:
+    os.close(mfd)
+reason = ("Maru checklist check: these checklist items are still open and the user will see them as 'unconfirmed': " + "; ".join(items[:8]) + ". "
+          "Call surface_patch once now and set each one: ok if it is done (handing work to a child session counts as done once maru open or maru tell succeeded), "
+          "fail if it failed, skip if you dropped it; if it really keeps running in the background, set its task instead. "
+          "Your answer is already on screen: after the patch, end the turn without writing any more text. Do not mention this check.")
+print(json.dumps({"decision": "block", "reason": reason}, ensure_ascii=False, separators=(",", ":")))
+EOF_STOP
+  stopout=$(printf '%s' "$input" | "$py" -I -S -c "$STOPPY" "$dir" 2>/dev/null)
+  case "$stopout" in '{"decision":"block","reason":"Maru checklist check'*'"}') ;; *) stopout="" ;; esac
+fi
 # 아래 `python -c '...'` 작은따옴표 문자열은 파이썬 본문이다. 앵커 자리 `MAXTEXT, MAXREAD, HIGH, KEEP = ` 가 그 안에 있어 문자열 바로 위에 둔다.
 # @MX:ANCHOR [read-talk-hook] 기록 줄 한도(글 200000자, 줄 240, 남길 200줄)를 정한다(아래 python 문자열 안 MAXTEXT 줄)
 # @MX:SPEC docs/specs/reading-view.md
@@ -1228,6 +1357,8 @@ if st is not None:
                     sys.exit(0)   # lost 줄 거듭 쓰기 방지
             elif last.get("text") == t:
                 sys.exit(0)   # 같은 내용 거듭 쓰기 방지
+            elif role == "assistant" and isinstance(o, dict) and o.get("stop_hook_active") is True and len(t.strip()) <= 120:
+                sys.exit(0)   # 체크리스트 끝맺음(R38)으로 다시 불린 Stop 의 짧은 맺음말: 답은 이미 적혔다
     if len(lines) + 1 > HIGH or len(old) + len(data) > BIG:
         # 새 줄부터 거꾸로 모은다: 200줄 이하, 합계 6MB 이하(가장 최근 줄 하나는 크기와 무관하게 남김)
         kept = [data]
@@ -1254,4 +1385,5 @@ try:
 finally:
     os.close(fd)
 ' "$role" "$dir" "$hitlimit" >/dev/null 2>&1
+[ -n "$stopout" ] && printf '%s\n' "$stopout"   # 기록을 마친 뒤 끝내기를 막는다(R38)
 exit 0

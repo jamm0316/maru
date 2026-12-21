@@ -262,6 +262,36 @@ chk "계획 먼저: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_S
 printf '{"v":1,"at":%s,"role":"assistant","text":"a"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"; rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate
 chk "계획 먼저: 답이 이미 적힌 턴(사용자 말 없는 알림 턴)은 막지 않음" "$(npre Bash q6)" ""
 
+echo "== R38 체크리스트 끝맺음(Stop 훅 talk-log.sh assistant)"
+NS=stoptest-1234
+nstop() { local text=$1 extra=${2:-}; printf '{"session_id":"%s","hook_event_name":"Stop","last_assistant_message":"%s"%s}' "$NS" "$text" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" assistant 2>/dev/null; }
+sreset() { rm -f "$NA/$NS".stopchk "$NA/$NS.surf.jsonl"; printf '{"v":1,"at":%s,"role":"user","text":"q"}\n' "$NOWS" > "$NA/$NS.talk.jsonl"; }
+sput() { printf '{"v":1,"op":"put","s":"%s","at":%s,"parts":[{"id":"steps","t":"steps","items":%s}]}\n' "$1" "$((NOWS * 1000 + ${3:-50}))" "$2" >> "$NA/$NS.surf.jsonl"; }
+spatch() { printf '{"v":1,"op":"patch","s":"%s","at":%s,"patches":%s}\n' "$1" "$((NOWS * 1000 + 900))" "$2" >> "$NA/$NS.surf.jsonl"; }
+sreset; sput bg-1 '[{"id":"s1","label":"세션에 맡기기","state":"run"},{"id":"s2","label":"보고","state":"ok"}]'
+sout=$(nstop "넘겼어요.")
+case "$sout" in '{"decision":"block","reason":"Maru checklist check'*'bg-1 steps.s1 \"세션에 맡기기\"'*) ok "끝맺음: 열린 항목이 남으면 한 번 막고 그 항목을 알린다" ;; *) bad "끝맺음 막기 [$sout]" ;; esac
+case "$sout" in *'steps.s2'*) bad "끝맺음: 끝난 항목까지 알림" ;; *) ok "끝맺음: ok 항목은 알리지 않음" ;; esac
+if grep -q '"role":"assistant","text":"넘겼어요."' "$NA/$NS.talk.jsonl"; then ok "끝맺음: 막아도 답 글은 바로 기록"; else bad "끝맺음: 답 기록 없음"; fi
+spatch bg-1 '[{"id":"steps.s1","set":{"state":"ok"}}]'
+chk "끝맺음: 다시 불린 Stop(stop_hook_active)은 막지 않음" "$(nstop "정리했어요." ',"stop_hook_active":true')" ""
+if grep -q '정리했어요' "$NA/$NS.talk.jsonl"; then bad "끝맺음: 다시 불린 Stop 의 짧은 맺음말이 기록됨"; else ok "끝맺음: 다시 불린 Stop 의 짧은 맺음말은 기록하지 않음"; fi
+sreset; sput bg-1 '[{"id":"s1","label":"a","state":"run"}]'; spatch bg-1 '[{"id":"s1","set":{"state":"ok"}}]'
+chk "끝맺음: 점 없는 patch 로 끝낸 항목은 막지 않음" "$(nstop "끝")" ""
+sreset; sput bg-1 '[{"id":"s1","label":"a","state":"run","task":"abc123"}]'
+chk "끝맺음: 작업 id 가 달린(백그라운드) 항목은 막지 않음" "$(nstop "돌려요")" ""
+sreset; sput bg-1 '[{"id":"s1","label":"옛 계획","state":"run"}]' 50; sput bg-2 '[{"id":"s1","label":"새 계획","state":"ok"}]' 60
+chk "끝맺음: 앱이 버리는 앞 계획(R31)은 세지 않음" "$(nstop "됐어요")" ""
+sreset; sput bg-1 '[{"id":"s1","label":"a","state":"wait"}]'
+nstop "하나" >/dev/null; printf '{"v":1,"at":%s,"role":"user","text":"q"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"
+chk "끝맺음: 한 턴에 한 번만 막는다" "$(nstop "둘")" ""
+sreset; sput bg-1 '[{"id":"s1","label":"a","state":"wait"}]'
+chk "끝맺음: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_SURFACE=1 nstop "셋")" ""
+sreset; sput bg-1 '[{"id":"s1","label":"a","state":"wait"}]'; printf '{"v":1,"at":%s,"role":"assistant","text":"앞 답"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"
+chk "끝맺음: 답이 이미 적힌 턴(알림 턴)은 막지 않음" "$(nstop "넷")" ""
+sreset; printf '{"v":1,"op":"put","s":"bg-1","at":%s,"parts":[{"id":"steps","t":"steps","items":[{"id":"s1","label":"a","state":"run"}]}]}\n' "$((NOWS * 1000 - 60000))" > "$NA/$NS.surf.jsonl"
+chk "끝맺음: 앞 턴의 서피스는 세지 않음" "$(nstop "다섯")" ""
+
 # R32~R37 입력 부품(surface_ask): 서버를 띄워 두고 요청 파일을 확인한 뒤 서명한 답을 써 넣는다. openssl 이 없으면 건너뛴다
 if command -v openssl >/dev/null 2>&1; then
   openssl genrsa -out "$T/k.pem" 2048 >/dev/null 2>&1
