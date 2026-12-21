@@ -175,6 +175,14 @@
           <button type="button" class="mi" id="read-close" role="menuitem" data-i18n="read.close" data-i18n-aria="read.close.aria" aria-label="읽기 화면 끄기">닫기</button>
         </div>
       </div>
+      <div class="find-bar" id="find-bar" role="search" data-i18n-aria="find.aria" aria-label="화면 글 찾기" hidden>
+        <svg class="find-i" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input type="text" class="find-in" id="find-in" maxlength="200" spellcheck="false" autocomplete="off" data-i18n-aria="find.aria" aria-label="화면 글 찾기">
+        <span class="find-n" id="find-n" role="status"></span>
+        <button type="button" class="find-b" id="find-prev" data-i18n-aria="find.prev.aria" data-i18n-title="find.prev.aria" aria-label="이전 찾기" title="이전 찾기"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 7.5L6 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="find-b" id="find-next" data-i18n-aria="find.next.aria" data-i18n-title="find.next.aria" aria-label="다음 찾기" title="다음 찾기"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="find-b" id="find-x" data-i18n-aria="find.close.aria" data-i18n-title="find.close.aria" aria-label="찾기 닫기" title="찾기 닫기"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      </div>
       <div id="space-exp" class="warn space-exp" role="status" hidden><span id="space-exp-t"></span><button type="button" class="btn" id="space-exp-btn" data-i18n="sp.exp.btn">다시 로그인</button></div>
       <div class="read-drop" id="read-drop" aria-hidden="true" hidden><span class="read-drop-msg" id="read-drop-msg"></span></div>
       <div class="read-body" id="read-body" role="log" aria-live="off" tabindex="0" data-i18n-aria="read.log.aria" aria-label="질문과 답변">
@@ -763,6 +771,7 @@
 <script src="../lib/tips.js"></script>
 <script src="../lib/notices.js"></script>
 <script src="../lib/space-ask.js"></script>
+<script src="../lib/find-text.js"></script>
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>
@@ -782,6 +791,7 @@
 <script src="renderer-rail.js"></script>
 <script src="renderer-spaces.js"></script>
 <script src="renderer-onboard.js"></script>
+<script src="renderer-find.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

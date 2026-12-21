@@ -698,7 +698,15 @@ function buildMenu() {
   const goto = Array.from({ length: L.GOTO_MAX }, (_, i) => ({ label: gotoLabel(i + 1, targets[i]), accelerator: 'CmdOrCtrl+' + (i + 1), click: () => gotoNumber(i + 1) })); // 대상이 없는 번호도 키는 삼킨다(터미널로 새지 않게)
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { role: 'appMenu' },
-    { role: 'editMenu' },
+    { label: tr('menu.edit'), submenu: [ // 기본 편집 메뉴 + 찾기(⌘F·⌘G·⇧⌘G, docs/specs/find.md). 찾기는 렌더러가 읽기 화면에서 한다
+      { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+      { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'pasteAndMatchStyle' }, { role: 'delete' }, { role: 'selectAll' },
+      { type: 'separator' },
+      { label: tr('menu.find'), accelerator: 'CmdOrCtrl+F', click: () => { showWindow(); sendToRenderer('ui:find', 'open'); } },
+      { label: tr('menu.findNext'), accelerator: 'CmdOrCtrl+G', click: () => { sendToRenderer('ui:find', 'next'); } },
+      { label: tr('menu.findPrev'), accelerator: 'CmdOrCtrl+Shift+G', click: () => { sendToRenderer('ui:find', 'prev'); } },
+      ...(process.platform === 'darwin' ? [{ type: 'separator' }, { label: tr('menu.speech'), submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] }] : []),
+    ] },
     { label: tr('menu.workspace'), submenu: [
       { label: tr('menu.newWs'), accelerator: 'CmdOrCtrl+T', click: () => { newWorkspaceFlow(); } },
       { label: tr('menu.past'), click: () => { showWindow(); sendToRenderer('ui:open-past'); } },
