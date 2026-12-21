@@ -218,12 +218,14 @@ function restoreDecisions(data) {
   const aliveAtMs = L.pickAliveAt(readAliveMs(), data.aliveAt, wsMtime); // 알려진 것 중 가장 새 시각(없으면 NaN → 시각 비교를 하지 않는다)
   const mode = L.startupMode({ cleanExit: data.cleanExit === true, aliveAtMs, nowMs: Date.now() });
   startupInfo = { mode };
-  const projectsDir = path.join(SYS.claudeDir(), 'projects');
-  const dec = L.decideRestore(data.list, { enabled: resumeActive(), otherInstance: mode === 'other-instance', projectsDir, nowMs: Date.now(), uid: process.getuid(), aliveAtMs, fs: { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p) } });
+  // 대화 기록 폴더는 작업 공간의 칸을 따른다: 회사 칸 세션은 그 회사 CLAUDE_CONFIG_DIR 아래에 기록된다(spaces R8). 개인 폴더만 보면 앱을 다시 켤 때 회사 칸 세션이 모두 새로 시작했다
+  const projectsDirOf = (space) => path.join(SPACES.claudeDirFor(space || 'me'), 'projects');
+  const projectsDirFor = (e) => { try { return projectsDirOf(e && e.space); } catch { return projectsDirOf('me'); } };
+  const dec = L.decideRestore(data.list, { enabled: resumeActive(), otherInstance: mode === 'other-instance', projectsDirFor, nowMs: Date.now(), uid: process.getuid(), aliveAtMs, fs: { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p) } });
   let resetAtSec = NaN; try { resetAtSec = Number(fs.readFileSync(path.join(ROOT, 'data', 'state', 'reset-at'), 'utf8').trim()); } catch { /* 초기화한 적 없음 */ }
-  const birthSecOf = (sid, cwd) => { // 대화 기록 파일의 생성 시각(초). 실제 경로와 적힌 경로를 차례로 본다
+  const birthSecOf = (sid, cwd, e) => { // 대화 기록 파일의 생성 시각(초). 실제 경로와 적힌 경로를 차례로 본다
     let real = cwd; try { real = fs.realpathSync(cwd); } catch { /* 폴더가 없으면 적힌 대로 */ }
-    for (const c of [real, cwd]) { try { return fs.lstatSync(L.transcriptFileFor(projectsDir, c, sid)).birthtimeMs / 1000; } catch { /* 다음 후보 */ } }
+    for (const c of [real, cwd]) { try { return fs.lstatSync(L.transcriptFileFor(projectsDirFor(e), c, sid)).birthtimeMs / 1000; } catch { /* 다음 후보 */ } }
     return NaN;
   };
   return L.resetBlocksRestore(dec, data.list, { resetAtSec, birthSecOf }); // 초기화 이전의 대화 기록은 이어 열지 않고 새로 시작한다(app-reset R9)

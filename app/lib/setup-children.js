@@ -901,7 +901,7 @@ function resetBlocksRestore(decisions, entries, { resetAtSec, birthSecOf }) {
   return decisions.map((d, i) => {
     const sid = d && (d.action === 'resume' ? d.sid : d.prev);
     if (!sid) return d;
-    let born = NaN; try { born = birthSecOf(sid, entries && entries[i] ? entries[i].cwd : ''); } catch { born = NaN; }
+    let born = NaN; try { born = birthSecOf(sid, entries && entries[i] ? entries[i].cwd : '', entries && entries[i]); } catch { born = NaN; }
     return resetBlocksReflect({ resetAtSec, startedAtSec: born }) ? { action: 'fresh', prev: null, reason: 'reset' } : d;
   });
 }

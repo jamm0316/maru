@@ -408,6 +408,17 @@ t('기록 폴더 이름이 겹치는 두 한글 폴더: 추측하지 않으므�
   const r = L.decideRestore([{ cwd: '/p/가나', claudeSid: U1 }, { cwd: '/p/다라', claudeSid: U2 }], rctx(spec));
   assert.deepStrictEqual(r.map((x) => [x.action, x.sid]), [['resume', U1], ['resume', U2]]);
 });
+t('decideRestore: 회사 칸 작업 공간은 그 칸의 기록 폴더(projectsDirFor)에서 찾아 이어 연다(spaces R8)', () => {
+  const CPD = '/h/company/acme/claude/projects';
+  const spec = { ...rspec([['/p/a', U1, RN - 7200e3]]), [CPD]: { kind: 'dir' }, [CPD + '/' + L.projectSlug('/p/b')]: { kind: 'dir' }, [CPD + '/' + L.projectSlug('/p/b') + '/' + U2 + '.jsonl']: { kind: 'file', mtimeMs: RN - 7200e3 }, '/p/b': { kind: 'dir' } };
+  const dirFor = (e) => (e.space === 'company/acme' ? CPD : RPD);
+  const list = [{ cwd: '/p/a', claudeSid: U1, space: 'me' }, { cwd: '/p/b', claudeSid: U2, space: 'company/acme' }];
+  assert.deepStrictEqual(L.decideRestore(list, rctx(spec, { projectsDirFor: dirFor })).map((x) => [x.action, x.sid || null]), [['resume', U1], ['resume', U2]]);
+  assert.strictEqual(L.decideRestore(list, rctx(spec))[1].reason, 'no-transcript'); // 개인 폴더만 보면 회사 세션은 못 찾는다(고치기 전 동작)
+  const born = [];
+  L.resetBlocksRestore([{ action: 'resume', sid: U2 }], [list[1]], { resetAtSec: 1, birthSecOf: (sid, cwd, e) => { born.push(e && e.space); return 2; } });
+  assert.deepStrictEqual(born, ['company/acme']); // 초기화 판정도 항목(칸)을 받는다
+});
 t('startupMode: 정상 종료면 바로 다시 켜도 normal, 비정상 종료 + alive 가 45초 안이면 다른 앱 창, 오래됐으면 normal', () => {
   const n = 1.8e12;
   assert.strictEqual(L.startupMode({ cleanExit: true, aliveAtMs: n - 1000, nowMs: n }), 'normal');
