@@ -273,6 +273,55 @@ function qlInline(html, att) {
 // 미리보기 칸을 대화 칸 옆에 둘지 덮을지: 대화 칸이 360px 아래로 줄면 덮는다
 const PREV_W_DEF = 480; const PREV_W_MIN = 360; const PREV_READ_MIN = 360;
 function prevOver(readW, prevW) { return !(Number.isFinite(readW) && Number.isFinite(prevW)) || readW - prevW - 12 < PREV_READ_MIN; }
+// ---- 미리보기 칸의 폭·확대·짚기(file-preview R1~R3) ----
+// 끌어서 바꾼 칸 폭: 360px 아래로는 줄지 않고, 무대 폭에서 양옆 여백(32px)을 뺀 것보다 넓어지지 않는다. 값이 이상하면 null
+const PREV_W_KEY = 'maru.prevw.v1';
+function prevWClamp(w, stageW) {
+  if (!Number.isFinite(w)) return null;
+  const max = Number.isFinite(stageW) ? Math.max(PREV_W_MIN, Math.floor(stageW) - 32) : Infinity;
+  return Math.round(Math.max(PREV_W_MIN, Math.min(max, w)));
+}
+// 저장값 읽기: 360~4000 사이의 정수만 받는다. 아니면 null(기본 폭을 쓴다)
+function prevWLoad(raw) { const n = Number(raw); return Number.isInteger(n) && n >= PREV_W_MIN && n <= 4000 ? n : null; }
+// 확대 배율: 50%~300%, 정해진 단계로만 움직인다. dir 은 +1·-1, 0 은 100%
+const PREV_ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+function prevZoomStep(z, dir) {
+  if (dir === 0) return 1;
+  const cur = Number.isFinite(z) ? z : 1; const S = PREV_ZOOM_STEPS;
+  if (dir > 0) { for (const s of S) if (s > cur + 0.001) return s; return S[S.length - 1]; }
+  for (let i = S.length - 1; i >= 0; i--) if (S[i] < cur - 0.001) return S[i];
+  return S[0];
+}
+function prevZoomLabel(z) { return Math.round((Number.isFinite(z) ? z : 1) * 100) + '%'; }
+// 짚은 곳의 글 한 줄: 공백을 하나로, PREV_PIN_TEXT_MAX 자에서 자른다
+const PREV_PIN_TEXT_MAX = 200;
+function prevPinText(raw) {
+  const t = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  const cs = [...t];
+  return cs.length > PREV_PIN_TEXT_MAX ? cs.slice(0, PREV_PIN_TEXT_MAX).join('').trimEnd() + '…' : t;
+}
+// 짚은 곳을 세션에 넘길 인용 글(순수). pin: { name, dir, page, x, y, line, row, col, text, view }. x·y 는 0~1(쪽이나 그림 안의 자리).
+// lb 는 화면 문구(i18n)를 넣은 표: head, file, where, page, line, row, col, pos, view, text. 글은 파일에서 읽은 것이므로 인용 정리는 readReplyQuote 가 한다
+// @MX:ANCHOR [prev-pin-quote] 짚은 곳을 세션에 넘길 인용 글
+// @MX:SPEC docs/specs/file-preview.md
+function prevPinQuote(pin, lb) {
+  const p = pin && typeof pin === 'object' ? pin : {}; const L = lb && typeof lb === 'object' ? lb : {};
+  const f = (k, v) => String(L[k] || '').replace('{n}', () => String(v)); // 함수로 넣는다: 파일 글의 $& 같은 문자가 치환 규칙으로 읽히지 않게
+  const pct = (v) => Math.round(Math.max(0, Math.min(1, v)) * 100);
+  const lines = [String(L.head || '')];
+  const name = String(p.name || '').replace(/\s+/g, ' ').trim(); const dir = String(p.dir || '').replace(/\s+/g, ' ').trim();
+  if (name) lines.push(f('file', (dir ? dir.replace(/\/$/, '') + '/' : '') + name));
+  const where = [];
+  if (Number.isInteger(p.page) && p.page > 0) where.push(f('page', p.page));
+  if (Number.isInteger(p.line) && p.line > 0) where.push(f('line', p.line));
+  if (Number.isInteger(p.row) && p.row > 0) where.push(f('row', p.row));
+  if (typeof p.col === 'string' && p.col.trim()) where.push(f('col', prevPinText(p.col)));
+  if (Number.isFinite(p.x) && Number.isFinite(p.y)) where.push(String(L.pos || '').replace('{x}', () => String(pct(p.x))).replace('{y}', () => String(pct(p.y))) + (p.view ? ' ' + String(L.view || '') : ''));
+  if (where.length) lines.push(String(L.where || '') + where.join(', '));
+  const t = prevPinText(p.text);
+  if (t) lines.push(f('text', t));
+  return lines.filter((l) => l.trim() !== '').join('\n');
+}
 function validOpenToken(t) { return typeof t === 'string' && /^[0-9a-f]{24}$/.test(t); }
 function readOpenFailKey() { return 'read.open.fail'; }
 
@@ -1025,7 +1074,7 @@ const api = {
   validModelId, shortModelName, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX,
   readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, surfPathSlots, FILE_CAT_EXTS, FILE_CATS, FILE_TEXT_MAX, FILE_IMG_MAX, FILE_CSV_ROWS,
   FILE_LIST_MAX, FILE_LOG_MAX, fileCatOf, fileKindOf, fileSecretName, FILE_DENY_DIRS, fileDenied, fileOutsideOk, fileOpenVerdict, filesFromLog, fileShortDir, fileTimeLabel, fileSizeLabel,
-  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
+  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, PREV_W_KEY, prevWClamp, prevWLoad, PREV_ZOOM_STEPS, prevZoomStep, prevZoomLabel, PREV_PIN_TEXT_MAX, prevPinText, prevPinQuote, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,

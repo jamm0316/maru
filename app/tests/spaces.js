@@ -536,3 +536,26 @@ t('오늘 할 일은 지금 칸의 data 에서 읽는다(회사 칸에 개인 �
   assert.ok(/r\.ok && r\.env && r\.env\.MARU_DATA \? r\.env\.MARU_DATA : null/.test(st), '회사를 못 찾으면 개인 것으로 대신 보이지 않는다');
   assert.ok(/cur = space;[\s\S]{0,400}require\('\.\/state'\)\.refresh\(\)/.test(sp));
 });
+t('modelJsonSplit: 결과 JSON 이면 글과 바깥 JSON, 아니면 받은 글 그대로', () => {
+  const outer = { type: 'result', result: '첫 줄\n둘째', usage: { input_tokens: 1 }, num_turns: 2 };
+  assert.deepStrictEqual(L.modelJsonSplit(`${JSON.stringify(outer)}\n`), { text: '첫 줄\n둘째', outer });
+  assert.deepStrictEqual(L.modelJsonSplit('그냥 글'), { text: '그냥 글', outer: null });
+  assert.deepStrictEqual(L.modelJsonSplit('{"type":"result","result":"x"}'), { text: '{"type":"result","result":"x"}', outer: null });
+  assert.deepStrictEqual(L.modelJsonSplit('{"a":'), { text: '{"a":', outer: null });
+  assert.deepStrictEqual(L.modelJsonSplit(null), { text: '', outer: null });
+  assert.strictEqual(L.modelJsonSplit(JSON.stringify({ type: 'result', usage: {}, result: 3 })).text, '');
+});
+t('tokenLedgerLine: 숫자와 종류 이름만, 실패·형식 밖 값', () => {
+  const outer = { type: 'result', result: '비밀 글', session_id: 'SID', is_error: false, num_turns: 2, duration_ms: 900, usage: { input_tokens: 5, cache_creation_input_tokens: 6, cache_read_input_tokens: 7, output_tokens: 8 } };
+  const at = new Date('2026-12-17T00:00:00Z');
+  const line = L.tokenLedgerLine('done-judge', 'haiku', outer, 0, 123, at);
+  assert.deepStrictEqual(JSON.parse(line), { t: '2026-12-17T00:00:00.000Z', kind: 'done-judge', model: 'haiku', in: 5, cw: 6, cr: 7, out: 8, turns: 2, ms: 900, ok: true, rc: 0, var: 123 });
+  assert.ok(line.endsWith('\n') && !/비밀|SID/.test(line));
+  assert.strictEqual(L.tokenLedgerLine('Bad Kind', 'haiku', outer, 0, 1, at), '');
+  assert.strictEqual(L.tokenLedgerLine(null, 'haiku', outer, 0, 1, at), '');
+  const fail = JSON.parse(L.tokenLedgerLine('sort', 'son net', null, -1, undefined, at));
+  assert.deepStrictEqual(fail, { t: '2026-12-17T00:00:00.000Z', kind: 'sort', ok: false, nojson: true, rc: 255 });
+  assert.strictEqual(JSON.parse(L.tokenLedgerLine('widget', 'sonnet', { ...outer, is_error: true }, 0, 1, at)).ok, false);
+  assert.strictEqual(JSON.parse(L.tokenLedgerLine('widget', 'sonnet', outer, 1, 1, at)).ok, false);
+  assert.strictEqual(JSON.parse(L.tokenLedgerLine('widget', 'sonnet', { usage: { input_tokens: -3, output_tokens: '9' } }, 0, 1, at)).in, 0);
+});

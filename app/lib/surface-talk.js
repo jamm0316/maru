@@ -1079,7 +1079,9 @@ function talkParse(text, opts) {
 // ---- 활동 기록(읽기 화면 3부). data/state/app/<세션 값>.act.jsonl 의 글 -> 항목 목록. 한 턴의 도구 호출만 담는다. 내용은 신뢰하지 않는다 ----
 const ACT_TEXT_MAX = 512 * 1024; // 읽는 글 상한(UTF-16 단위). 넘으면 뒤쪽만 읽고 첫 줄은 버린다
 const ACT_FILE_MAX = 4 * 1024 * 1024; // 이보다 큰 활동 파일은 읽지 않는다(훅은 256KB 근처에서 줄인다)
+const ACT_PAST_FILE_MAX = 1024 * 1024; // 지난 턴 활동 파일(<세션>.act-past.jsonl) 상한. 훅은 512KB 를 넘으면 앞에서부터 버려 384KB 이하로 줄인다
 const ACT_ITEMS_MAX = 200; // 돌려줄 항목 수(최근 것)
+const ACT_PAST_ITEMS_MAX = 2000; // 지난 턴 활동에서 돌려줄 항목 수 상한(최근 것)
 const ACT_SUM_MAX = 160; // 요약 글자 수 상한(코드 포인트)
 const ACT_MS_MAX = 86400000; // 걸린 시간 상한(하루)
 const ACT_AT_MAX = 1e11; // 시각(초 단위) 상한: 약 5138년. 밀리초 값이 잘못 들어온 줄을 버린다
@@ -1135,7 +1137,8 @@ function actParse(text, opts) { // opts.main: 서브에이전트 안의 호출(a
     const all = [];
     const mainOnly = !!(opts && opts.main === true);
     for (const it of pres.values()) { if (mainOnly && it.ag) continue; const p = posts.get(it.id); if (p) { it.done = true; it.ms = p.ms; it.err = p.err; if (p.sa) it.sa = p.sa; if (p.bt) it.bt = p.bt; } all.push(it); }
-    const more = Math.max(0, all.length - ACT_ITEMS_MAX);
+    const cap = opts && Number.isInteger(opts.max) && opts.max > 0 ? Math.min(opts.max, ACT_PAST_ITEMS_MAX) : ACT_ITEMS_MAX; // opts.max: 지난 턴 활동용 상한
+    const more = Math.max(0, all.length - cap);
     return { items: more ? all.slice(more) : all, more };
   } catch { return { items: [], more: 0 }; }
 }
@@ -1220,16 +1223,33 @@ function actWindow(items, more, expanded, maxShown) {
 }
 // 턴이 끝난 뒤 한 줄 요약을 보일지. items: 활동 항목들(at 밀리초), conv: 대화 항목들(role, at 초). 마지막 항목이 답변이고, 바로 앞 질문보다 뒤의 활동이 1개 이상이면 { count, ms }, 아니면 null
 const ACT_TURN_PRE_MS = 1000; const ACT_TURN_POST_MS = 2000; // 대화 시각은 초 단위라 앞뒤로 오차를 둔다
-// 마지막 답변 턴의 활동만 거른다. 질문 시각 - 1초 < at <= 답변 시각 + 2초. 마지막 항목이 답변이 아니거나 앞 질문이 없으면 null. 요약의 개수와 펼친 목록이 같은 결과를 쓴다
-function actTurnItems(items, conv) {
+// 답변 턴의 활동만 거른다. 앞 질문 시각 - 1초 < at <= 답변 시각 + 2초. 질문과 이 답변 사이에 다른 답변이 있으면(백그라운드 결과로 다시 답함) 그 답변 시각 + 2초보다 뒤만 센다(한 활동을 두 답변에 세지 않는다)
+// idx: 대화에서 답변의 자리(없으면 마지막). 그 자리가 답변이 아니거나 앞 질문이 없으면 null. 요약의 개수와 펼친 목록이 같은 결과를 쓴다
+function actTurnBounds(conv, idx) {
+  if (!Array.isArray(conv) || conv.length < 2) return null;
+  const i = Number.isInteger(idx) ? idx : conv.length - 1; if (i < 1 || i >= conv.length) return null;
+  const a = conv[i]; if (!a || a.role !== 'assistant' || !Number.isFinite(a.at)) return null;
+  let q = null; let prev = null;
+  for (let j = i - 1; j >= 0; j--) { const c = conv[j]; if (!c) continue; if (c.role === 'user') { q = c; break; } if (!prev && c.role === 'assistant' && Number.isFinite(c.at)) prev = c; }
+  if (!q || !Number.isFinite(q.at)) return null;
+  const lo = Math.max(q.at * 1000 - ACT_TURN_PRE_MS, prev ? prev.at * 1000 + ACT_TURN_POST_MS : -Infinity);
+  return { lo, hi: a.at * 1000 + ACT_TURN_POST_MS, ms: Math.max(0, a.at * 1000 - (prev ? prev.at : q.at) * 1000) };
+}
+function actTurnItems(items, conv, idx) {
   try {
-    if (!Array.isArray(items) || !Array.isArray(conv) || conv.length < 2) return null;
-    const last = conv[conv.length - 1]; if (!last || last.role !== 'assistant' || !Number.isFinite(last.at)) return null;
-    let q = null; for (let i = conv.length - 2; i >= 0; i--) if (conv[i] && conv[i].role === 'user') { q = conv[i]; break; }
-    if (!q || !Number.isFinite(q.at)) return null;
-    const lo = q.at * 1000 - ACT_TURN_PRE_MS; const hi = last.at * 1000 + ACT_TURN_POST_MS;
-    return items.filter((it) => it && Number.isFinite(it.at) && it.at > lo && it.at <= hi);
+    if (!Array.isArray(items)) return null;
+    const b = actTurnBounds(conv, idx); if (!b) return null;
+    return items.filter((it) => it && Number.isFinite(it.at) && it.at > b.lo && it.at <= b.hi);
   } catch { return null; }
+}
+// 지난 턴 활동(훅이 새 질문 때 옮겨 둔 <세션>.act-past.jsonl)과 지금 활동을 합친다. 같은 id 는 지금 것이 앞선다(앞 턴의 에이전트 줄은 두 파일에 다 있을 수 있다). 시각 순
+function actMergePast(past, items) {
+  try {
+    const cur = Array.isArray(items) ? items.filter((it) => it && typeof it === 'object') : [];
+    const ids = new Set(cur.map((it) => it.id));
+    const old = Array.isArray(past) ? past.filter((it) => it && typeof it === 'object' && !ids.has(it.id)) : [];
+    return old.length ? old.concat(cur).sort((a, b) => (a.at || 0) - (b.at || 0)) : cur;
+  } catch { return []; }
 }
 // 마지막 항목이 질문일 때 그 질문 시각 - 1초보다 뒤의 활동(작업 중 상자·중단된 턴의 요약용). 마지막 항목이 질문이 아니면 null
 function actSinceQuestion(items, conv) {
@@ -1388,11 +1408,10 @@ function actSumKind(last, live) {
   if (live === true || !last) return 'none';
   return last.role === 'assistant' ? 'turn' : last.role === 'user' ? 'aborted' : 'none';
 }
-function actSummary(items, conv) {
+function actSummary(items, conv, idx) {
   try {
-    const turn = actTurnItems(items, conv); if (!turn || turn.length < 1) return null;
-    const last = conv[conv.length - 1]; let q = null; for (let i = conv.length - 2; i >= 0; i--) if (conv[i] && conv[i].role === 'user') { q = conv[i]; break; }
-    return { count: turn.length, ms: Math.max(0, last.at * 1000 - q.at * 1000) };
+    const turn = actTurnItems(items, conv, idx); if (!turn || turn.length < 1) return null;
+    return { count: turn.length, ms: actTurnBounds(conv, idx).ms };
   } catch { return null; }
 }
 // 이미지 보내기가 따를 길(순수). 원칙: 읽기 화면에서 보내면 글과 똑같이 터미널 입력줄로 간다. 그래서 글과 같은 길 판정(readSendRoute)을 쓴다.
@@ -1890,7 +1909,7 @@ const api = {
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
-  readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actSinceQuestion, actLiveBase,
+  readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actMergePast, ACT_PAST_FILE_MAX, ACT_PAST_ITEMS_MAX, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,

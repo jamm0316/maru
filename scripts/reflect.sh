@@ -159,8 +159,9 @@ if [ -n "$REFLECT_FAKE_MODEL" ] && [ "$REFLECT_ALLOW_FAKE" = "yes-i-am-testing" 
 else
 # @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다
 # @MX:REASON 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다
+tk_json=1   # 대입보다 앞에 둔다: 바로 아래 rc=$? 가 claude 의 종료 코드를 받아야 한다
 out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
-  claude -p "$prompt" --model "$MODEL" \
+  claude -p "$prompt" --model "$MODEL" --output-format json \
   --no-session-persistence --permission-mode dontAsk \
   --settings "$MEM_SETTINGS" \
   --tools Read,Grep,Glob,Write,Edit \
@@ -170,6 +171,11 @@ out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   </dev/null 2>&1)
 fi
 rc=$?
+# 토큰 장부(tokenlog.py): 결과 JSON 의 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 회고를 막지 않는다
+if [ -n "${tk_json:-}" ]; then
+  tk_kind=reflect-end; [ -n "${MARU_TICK_RUN:-}" ] && tk_kind=reflect-tick; [ -n "${MARU_TICK_PRECOMPACT:-}" ] && tk_kind=reflect-compact; [ -n "${MARU_SWEEP:-}" ] && tk_kind=reflect-sweep
+  tk_out=$(printf '%s' "$out" | python3 -I "$SCRIPTS/tokenlog.py" record "$tk_kind" "$LOGS" --rc "$rc" --model "$MODEL" --fixed "$(wc -c < "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" 2>/dev/null | tr -d ' ')" --var "$(wc -c < "$dg" 2>/dev/null | tr -d ' ')" 2>/dev/null) && out=$tk_out
+fi
 txn_after "$MEM" "$TXN"
 [ $rc -eq 142 ] && log "[$short] claude ${CLAUDE_TIMEOUT}s 초과 — 강제 종료"
 log "[$short] claude 종료 rc=$rc"

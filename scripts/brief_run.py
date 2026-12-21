@@ -341,7 +341,7 @@ def judge(items, today):
     rows = [{"n": i, "source": it["source"], "text": it["text"]} for i, it in enumerate(items, 1)]
     prompt = PROMPT % (today.isoformat(), T("한국어로", "in English"), json.dumps(rows, ensure_ascii=False))
     try:
-        stdout = sr.run_model(prompt, MODEL_SECS)
+        stdout = sr.run_model(prompt, MODEL_SECS, kind="brief")
     except sr.JudgeError as e:
         raise JudgeError(str(e))
     return parse_verdicts(stdout, len(items))

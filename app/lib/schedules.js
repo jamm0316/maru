@@ -620,10 +620,25 @@ function schedReportTarget(activeWs, order, byId, ok, space) {
   if (a && inSpace(a)) return a;
   return (Array.isArray(order) ? order : []).find((w) => inSpace(w)) || null;
 }
+// 예약 화면의 「채팅 보고」 상태(순수, R20). found: 마루 작업 공간 보고 폴더에서 찾은 이 예약의 보고들
+// [{ at(이름의 ms), read(읽은 곳 read/ 에 있나), readAt(옮긴 시각 ms, 모르면 0), ws(작업 공간 제목) }], held: 앱이 들고 있는 보고가 있나, lastRunAt: 가장 새 실행 기록 시각(ms).
+// 가장 새 실행보다 오래된 보고는 이번 실행의 보고가 아니다(앱을 꺼서 보내지 못한 경우 등). 반환 null(보일 것 없음) | { state: 'held'|'wait'|'told', ws, at }
+function schedReportChat(found, held, lastRunAt) {
+  const run = Number.isFinite(lastRunAt) ? lastRunAt : 0;
+  if (held === true) return { state: 'held', ws: '', at: 0 };
+  let best = null;
+  for (const f of Array.isArray(found) ? found : []) {
+    if (!f || !Number.isFinite(f.at) || f.at < run - 60000) continue; // 실행이 끝난 뒤에 쓴다: 1분 여유
+    if (!best || f.at > best.at) best = f;
+  }
+  if (!best) return null;
+  const ws = typeof best.ws === 'string' ? best.ws.slice(0, 80) : '';
+  return best.read === true ? { state: 'told', ws, at: Number.isFinite(best.readAt) && best.readAt > 0 ? best.readAt : best.at } : { state: 'wait', ws, at: best.at };
+}
 function schedReportQueue(q, item) { return [...(Array.isArray(q) ? q : []), item].slice(-SCHED_REPORT_PEND_MAX); }
 
 const api = {
-  SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue,
+  SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue, schedReportChat,
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
   SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefLatestItems, briefKeyOf, briefDismissedKeys, briefDismissAdd, briefActCheck, briefStartText, BRIEF_SRC_WORDS,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,

@@ -452,3 +452,14 @@ t('아침 요약: 실행기가 쓴 key 가 없는 옛 결과 항목은 keyed=fal
   assert.strictEqual(now.items[0].keyed, true);
   assert.strictEqual(now.items[0].key, 'a'.repeat(24));
 });
+
+t('채팅 보고 상태(R20): 들고 있음·대기·전함, 이번 실행보다 오래된 보고는 보이지 않음', () => {
+  const run = 1797552058000;
+  assert.deepStrictEqual(L.schedReportChat([], true, run), { state: 'held', ws: '', at: 0 });
+  assert.strictEqual(L.schedReportChat([], false, run), null);
+  assert.deepStrictEqual(L.schedReportChat([{ at: run + 900, read: false, ws: 'maru' }], false, run), { state: 'wait', ws: 'maru', at: run + 900 });
+  assert.deepStrictEqual(L.schedReportChat([{ at: run + 900, read: true, readAt: run + 1700000, ws: 'maru' }, { at: run - 86400000, read: true, readAt: run - 80000000, ws: 'x' }], false, run), { state: 'told', ws: 'maru', at: run + 1700000 });
+  assert.strictEqual(L.schedReportChat([{ at: run - 86400000, read: true, ws: 'maru' }], false, run), null, '어제 보고는 오늘 실행의 보고가 아니다');
+  assert.deepStrictEqual(L.schedReportChat([{ at: run + 1, read: true, readAt: 0, ws: 'm' }], false, NaN), { state: 'told', ws: 'm', at: run + 1 });
+  for (const k of ['sched.meta.chat.told', 'sched.meta.chat.wait', 'sched.meta.chat.held', 'sched.meta.chat.maru']) for (const lg of I.LANGS) assert.ok(I.STR[lg][k] && !/터미널|terminal/i.test(I.STR[lg][k]), lg + k);
+});

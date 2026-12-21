@@ -6,6 +6,19 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-18
+
+### Added
+- The file preview can be resized by dragging its edge, made large with "Expand", and zoomed in and out (⌘+ / ⌘−). "Pin" lets you click a place in a document and send what to change there straight to the session.
+
+### Changed
+- Memory search finds memories from one identifier: a ticket key (`DEV2-372`), a commit hash, a PR number (`#175`, `PR 175`) or a file name. A ticket key inside a Notion link or a branch name in your question also counts.
+- The checklist always comes first. Maru does not run tools until the plan is on the screen.
+
+### Fixed
+- In the company space, a pasted picture stopped with "stopped while adding to the session". Pictures are now saved in that space's folder.
+- Sending a dragged file whose name has Korean letters stopped with "added to the input line but not sent".
+
 ## [1.9.5] - 2026-12-17
 
 ### Fixed
@@ -483,7 +496,8 @@ Full notes: [docs/releases/v1.1.0.md](docs/releases/v1.1.0.md)
 
 Initial public release.
 
-[Unreleased]: https://github.com/jamm0316/maru/compare/v1.9.5...HEAD
+[Unreleased]: https://github.com/jamm0316/maru/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/jamm0316/maru/compare/v1.9.5...v1.10.0
 [1.9.5]: https://github.com/jamm0316/maru/compare/v1.9.4...v1.9.5
 [1.9.4]: https://github.com/jamm0316/maru/compare/v1.9.3...v1.9.4
 [1.9.3]: https://github.com/jamm0316/maru/compare/v1.9.2...v1.9.3

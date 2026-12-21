@@ -22,12 +22,14 @@
 | 질문 카드와 질문 훅 | [ask-hook.md](ask-hook.md) | `scripts/ask-hook.sh`, `app/` | `scripts/test-ask.sh`, `app/tests/*.js` |
 | 하위 세션과 설계 문서 | [child-sessions.md](child-sessions.md) | `scripts/child.py`, `scripts/designdoc.py`, `app/` | `scripts/test-child.sh`, `app/tests/*.js` |
 | 앱 뼈대(작업 공간, pty, 창, 설정, 업데이트) | [app-shell.md](app-shell.md) | `app/main.js`, `app/main/*.js`, `app/preload.js`, `app/updater.js` | `app/tests/*.js` |
+| 파일 보기 창 도구(폭 끌기, 크게 보기, 확대, 짚기) | [file-preview.md](file-preview.md) | `app/renderer/renderer-prev.js`, `app/renderer/pdf-frame.js`, `app/lib/read-display.js` | `app/tests/read-extras.js` |
 | 칸(개인·회사 계정 나눠 쓰기) | [spaces.md](spaces.md) | `app/lib/workspace-data.js`, `app/main/spaces.js`, `app/renderer/renderer-spaces.js`, `scripts/spaces.py` | `app/tests/spaces.js`, `scripts/test-spaces.sh` |
 | 처음부터 다시 시작(초기화) | [app-reset.md](app-reset.md) | `app/main/inbox-setup.js`, `app/lib/setup-children.js`, `scripts/lib.sh` | `app/tests/*.js`, `scripts/test-reset.sh` |
 | 사용자 메뉴, MCP 연결 창, 스킬 「수정」 | [user-menu.md](user-menu.md) | `app/renderer/renderer.js`, `app/renderer/renderer-side.js`, `app/main/system.js`, `app/main/inbox-setup.js`, `app/lib/setup-children.js` | `app/tests/*.js` |
 | 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |
 | 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
 | 기억 의미 검색(하이브리드, 선택 설치) | [memory-search.md](memory-search.md) | `scripts/recall.py`, `scripts/embed.py`, `scripts/embedc.py` | `scripts/test-embed.sh` |
+| 토큰 장부와 토큰 집계(뒤에서 도는 호출의 사용량 기록) | [token-ledger.md](token-ledger.md) | `scripts/tokenlog.py`, `scripts/token-report.py`, `app/lib/base.js`, `app/main/system.js` | `scripts/test-tokenlog.sh`, `app/tests/spaces.js` |
 | 매 턴 가볍게 훑기(할 일·결정 바로 적기) | [turn-scan.md](turn-scan.md) | `scripts/turn-scan.sh`, `scripts/turnscan.py`, `prompts/turn-scan-prompt.md` | `scripts/test-turnscan.sh` |
 | 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
 | 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |
