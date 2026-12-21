@@ -1539,6 +1539,8 @@
     if (d.days) meta.push(schedWhen(d.days, d.times));
     if (d.paused) meta.push(T('sched.meta.paused')); else if (d.next) meta.push(T('sched.meta.next', { when: schedDate(d.next) }));
     if (d.pending) meta.push(T('sched.meta.pending', { n: d.pending }));
+    const ch = d.chat; // 채팅 보고(R20): 실행 결과가 마루 채팅에 닿았는지. 「성공」은 실행만 뜻한다
+    if (ch && (ch.state === 'told' || ch.state === 'wait' || ch.state === 'held')) meta.push(T('sched.meta.chat.' + ch.state, { ws: ch.ws || T('sched.meta.chat.maru'), when: ch.at ? schedDate(ch.at) : '' }));
     $('sd-meta').textContent = meta.join(' · ');
     const cb = $('sd-enabled'); cb.checked = d.enabled; cb.disabled = d.state === 'check';
     if (d.state === 'check') $('sd-note').textContent = T('sched.check.note');
