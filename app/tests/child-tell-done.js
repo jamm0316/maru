@@ -86,6 +86,38 @@ t('tellPath: 되살린 세션은 바로(턴 뒤) 또는 화면 확인 뒤(턴 �
   assert.ok(I.STR.ko['child.note.tell-queued'].includes('{why}') && I.STR.en['child.note.tell-queued'].includes('{why}'));
   assert.strictEqual(L.childReasonCode('tell-unsent'), 'tell-unsent');
 });
+t('tellPath: 답변 뒤 압축만 있었던 세션(failed)은 화면 확인 길로 넣고, 그 밖의 끊긴 턴은 기다린다', () => {
+  // 실제 사례(2026-12-21): 답변 09:55, 자동 압축과 쉬는 중 기록 10:49. readCanSend 는 두 시각이 어긋나 failed 를 낸다
+  const ANS = NOW - 3.2e6; const CMP = NOW - 30000;
+  const AFTER = { ...RESTORED_TURN, recAt: CMP, talkAt: ANS, compactAt: CMP };
+  assert.deepStrictEqual(L.readCanSend(AFTER), { ok: false, reason: 'failed' });
+  assert.strictEqual(L.tellAfterCompact(AFTER), true);
+  assert.deepStrictEqual(L.tellPath(AFTER), { path: 'screen' });
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, recAt: CMP + 20000, inAt: NOW - 50000 }), { path: 'screen' }, '압축이 길어 쉬는 중 기록이 늦어도 된다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, compactAt: NaN }), { path: 'wait', why: 'failed' }, '압축 표시가 끝에 없으면 끊긴 턴으로 본다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, recAt: CMP - 5000 }), { path: 'wait', why: 'failed' }, '쉬는 중 기록이 압축보다 앞서면 아니다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, talkAt: CMP + 20000 }), { path: 'wait', why: 'failed' }, '답변이 압축 뒤면 아니다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, talkRole: 'user' }), { path: 'wait', why: 'failed' });
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, rawState: 'busy' }), { path: 'wait', why: 'failed' }, '원래 기록이 busy 인 끊긴 턴은 풀지 않는다');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, startAt: CMP + 1000 }).path, 'wait', '이 pty 가 뜨기 전의 기록');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, quietMs: 10 }), { path: 'wait', why: 'settling' });
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, procName: 'zsh' }).path, 'wait');
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, ux: 'waiting', rawState: 'waiting' }), { path: 'wait', why: 'waiting' });
+  assert.deepStrictEqual(L.tellPath({ ...AFTER, bg: 1 }), { path: 'wait', why: 'busy' });
+});
+t('talkCompactAt: 대화 기록이 압축 표시로 끝날 때만 그 시각(밀리초), 대화 줄이 뒤에 있으면 NaN', () => {
+  const ans = JSON.stringify({ v: 1, at: 1797501310, role: 'assistant', text: '끝' });
+  const cmp = JSON.stringify({ v: 1, at: 1797504558, role: 'mark', kind: 'compact', trigger: 'auto' });
+  const rel = JSON.stringify({ v: 1, at: 1797504600, role: 'mark', kind: 'relay', items: [] });
+  const usr = JSON.stringify({ v: 1, at: 1797504700, role: 'user', text: '다음' });
+  assert.strictEqual(L.talkCompactAt([ans, cmp, ''].join('\n'), true), 1797504558000);
+  assert.strictEqual(L.talkCompactAt([ans, cmp, rel].join('\n'), true), 1797504558000, '다른 표시 줄은 건너뛴다');
+  assert.ok(Number.isNaN(L.talkCompactAt([ans, cmp, usr].join('\n'), true)));
+  assert.ok(Number.isNaN(L.talkCompactAt([ans].join('\n'), true)));
+  assert.ok(Number.isNaN(L.talkCompactAt(cmp, false)), '잘렸을 수 있는 첫 줄은 믿지 않는다');
+  assert.ok(Number.isNaN(L.talkCompactAt([ans, '{bad'].join('\n'), true)));
+  assert.ok(Number.isNaN(L.talkCompactAt(null, true)));
+});
 t('연결: 이어 지시는 claudeUp 을 보지 않고 tellPath 로 고르며, 화면 확인 길은 활성 작업 공간이 아니어도 쓴다', () => {
   const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(!kids.includes('tellCanSend'), '예전 판정(claudeUp 요구)이 남지 않는다');
@@ -100,6 +132,13 @@ t('이어 지시 결과 기록(tellLog): 하위 세션에만 최근 5개를 저�
   assert.ok(!('tellLog' in save.list[0]), '최상위 작업 공간에는 붙지 않는다');
   assert.deepStrictEqual(save.list[1].tellLog.map((x) => x.at), [NOW + 3, NOW + 4, NOW + 5, NOW + 6, NOW + 10]);
   assert.deepStrictEqual(save.list[1].tellLog[4], { at: NOW + 10, r: 'sent' });
+  const json = JSON.parse(L.workspacesJson(save.list, save.active));
+  assert.deepStrictEqual(json.workspaces[1].tellLog, save.list[1].tellLog, '파일에 쓰는 본문에도 남는다(예전에는 여기서 지워졌다)');
+  assert.ok(!('tellLog' in json.workspaces[0]));
+  const st = L.workspacesToSave([{ id: ME, cwd: '/h/m', title: 'm' }, { id: KID, cwd: '/h/k', title: 'k', parentId: ME, origin: 'child', startStuck: true }]);
+  assert.strictEqual(JSON.parse(L.workspacesJson(st.list, st.active)).workspaces[1].startStuck, true, '시작 멈춤 표시도 남는다');
+  const back = L.normalizeWorkspaces(json, { exists: () => true });
+  assert.ok(!('tellLog' in back.list[1]), '시작 때 읽기는 실행 중 표시를 되살리지 않는다');
 });
 t('child.py: tell 이 앱이 적은 결과(대기와 까닭)를 읽고, ws list 상태 열에 지시 대기를 붙인다', () => {
   const data = fs.mkdtempSync(path.join(tmp, 'tell-res-')); const K2 = '2222222222222222';

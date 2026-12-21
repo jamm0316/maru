@@ -7,7 +7,7 @@ const {
   writeTextAtomic, SQUAD_SLUG_RE, isProjectKey, DOG_SUB, DOG_HASH, validBreed,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
 const {
-  cleanQuestText, hasBadChars, validSessionUuid, validWsId, TODO_TAG_RE, PROJ_SLUG_RE, BAD_CHARS_G,
+  cleanQuestText, hasBadChars, validSessionUuid, validWsId, TODO_TAG_RE, PROJ_SLUG_RE, BAD_CHARS_G, tellLogClean,
 } = isNode ? require('./todos-input') : globalThis.MaruLibParts;
 const {
   isSessionId,
@@ -204,7 +204,8 @@ function linkWorkspaceParents(list, rawIds, rawParents) {
 }
 
 // 저장된 목록 -> { list: [{cwd, title}], active }. 잘못된 항목·없는 폴더는 버리고 6개까지만 쓴다. exists(cwd): boolean
-function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle } = {}) {
+// keepLive: 저장할 때만(workspacesJson) 하위 세션의 실행 중 표시(tellLog·startStuck·startWait)를 남긴다. 보낸 쪽(child.py tell·ws list)이 읽는다. 시작 때 읽기는 이 값을 쓰지 않는다
+function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle, keepLive = false } = {}) {
   const out = { list: [], active: 0 };
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.workspaces)) return out;
   const origIdx = []; const rawIds = []; const rawParents = [];
@@ -234,6 +235,11 @@ function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle } = {}) 
       entry.done = true;
       if (Number.isSafeInteger(e.doneAt) && e.doneAt >= 1e11 && e.doneAt <= 99999999999999) entry.doneAt = e.doneAt;
       if (typeof e.finalReport === 'string') { const fr = [...cleanQuestText(e.finalReport.replace(/\n+/g, ' '))].slice(0, 2000).join('').trim(); if (fr) entry.finalReport = fr; }
+    }
+    if (keepLive && e.origin === 'child') { // 실행 중 표시(저장 때만). 모양이 맞는 것만
+      const tl = tellLogClean(e.tellLog); if (tl.length) entry.tellLog = tl;
+      if (e.done !== true && e.startStuck === true) entry.startStuck = true;
+      else if (e.done !== true && e.startWait === true) entry.startWait = true;
     }
     if (e.origin === 'child' && e.noAsk === true) entry.noAsk = true; // 「확인 없이 열림」 표시(사용자가 그 작업 공간을 활성화할 때까지). 불리언 true 만 받는다
     rawIds.push(validWsId(e.id) ? e.id : null); rawParents.push(validWsId(e.parentId) ? e.parentId : null);
@@ -272,7 +278,7 @@ function backupCorruptFile(file) {
 // 저장: cwd·제목·활성 위치만(다른 필드는 쓰지 않는다)
 // 파일에 쓸 JSON 본문(순수). 내용이 같으면 쓰지 않으려고 호출 쪽이 이전 본문과 비교한다. aliveAt 은 더 이상 여기에 쓰지 않는다(별도 alive 파일)
 function workspacesJson(list, active, { cleanExit } = {}) {
-  const n = normalizeWorkspaces({ workspaces: list, active }, { exists: () => true });
+  const n = normalizeWorkspaces({ workspaces: list, active }, { exists: () => true, keepLive: true });
   return JSON.stringify({ version: 1, active: n.active, ...(cleanExit === true ? { cleanExit: true } : {}), workspaces: n.list }, null, 2) + '\n';
 }
 function saveWorkspaces(file, list, active, opts) { return writeTextAtomic(file, workspacesJson(list, active, opts || {}), 'workspaces'); }
