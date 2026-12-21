@@ -21,7 +21,7 @@ const NOTICE_WS_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const NOTICE_SPACE_RE = /^(?:me|company\/[a-z0-9][a-z0-9-]{0,39})$/;
 const NOTICE_AT_RE = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 // 로그·결정 알림 중 토스트로 띄우는 것(사용자가 알아야 하는 실패·되돌림·마루가 적은 결정). 나머지(회고 완료·변경 없음 등)는 모아 보기에만
-const NOTICE_TOAST_CODES = ['reflect.rollback', 'dream.rollback', 'dream.snapshotFail', 'reflect.fail', 'dream.fail', 'decision.auto'];
+const NOTICE_TOAST_CODES = ['reflect.rollback', 'dream.rollback', 'dream.snapshotFail', 'reflect.fail', 'dream.fail', 'reflect.failAuth', 'dream.failAuth', 'reflect.failEnv', 'dream.failEnv', 'decision.auto'];
 // 모아 보기 단추의 안 읽음 점을 켜지 않는 조용한 알림(자주 오고 할 일이 없다)
 const NOTICE_QUIET_CODES = ['reflect.commit', 'reflect.noChange', 'reflect.quests', 'dream.commit', 'dream.noChange', 'dream.sweep', 'notice.mem'];
 const noticeQuiet = (e) => !!e && NOTICE_QUIET_CODES.includes(e.code);

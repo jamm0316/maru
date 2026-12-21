@@ -1051,14 +1051,14 @@ function parseLogEvents(text, kind, truncated = false) {
       else if (/기억 변경 없음/.test(body)) t = 'dream.noChange';
       else if (/커밋 완료/.test(body)) t = 'dream.commit';
       else if (/되돌림/.test(body)) t = 'dream.rollback';
-      else if (/^연속 실패 \d+회/.test(body)) t = 'dream.fail';
+      else if ((x = /^연속 실패 \d+회\(\w+(?: (\w+))?\)/.exec(body))) t = x[1] === 'auth' ? 'dream.failAuth' : x[1] === 'env' ? 'dream.failEnv' : 'dream.fail';
       else if ((x = /sweep 끝:.*처리 (\d+)개/.exec(body)) && Number(x[1]) > 0) { t = 'dream.sweep'; n = Number(x[1]); }
     } else {
       let x;
       if (/^커밋 완료/.test(body)) t = 'reflect.commit';
       else if (/^변경 없음\(커밋/.test(body)) t = 'reflect.noChange';
       else if (/^되돌림/.test(body)) t = 'reflect.rollback';
-      else if (/^연속 실패 \d+회/.test(body)) t = 'reflect.fail';
+      else if ((x = /^연속 실패 \d+회\(\w+(?: (\w+))?\)/.exec(body))) t = x[1] === 'auth' ? 'reflect.failAuth' : x[1] === 'env' ? 'reflect.failEnv' : 'reflect.fail';
       else if ((x = /^추천 목록 갱신: ok (\d+)줄/.exec(m[2])) && Number(x[1]) > 0) { t = 'reflect.quests'; n = Number(x[1]); }
     }
     if (t) events.push(n === undefined ? { at, code: t } : { at, code: t, n });

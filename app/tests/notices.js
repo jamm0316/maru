@@ -93,6 +93,9 @@ t('notices: noticeDay·noticeToastMerge·조용한 알림', () => {
   const m = L.noticeToastMerge([{ ws: 'w1', key: 'ws:w1' }, { key: 'x' }], { ws: 'w1', key: 'ws:w1', n: 2 }); assert.deepStrictEqual(m.map((x) => x.key), ['ws:w1', 'x']); assert.strictEqual(m[0].n, 2);
   assert.ok(L.noticeQuiet({ code: 'reflect.commit' }) && !L.noticeQuiet({ code: 'reflect.rollback' }));
   assert.deepStrictEqual(L.parseLogEvents('2026-12-21 10:00:00 연속 실패 2회(reflect) — 알림 시도', 'reflect'), [{ at: '2026-12-21 10:00:00', code: 'reflect.fail' }]);
+  assert.deepStrictEqual(L.parseLogEvents('2026-12-21 10:00:00 연속 실패 1회(reflect auth) — 알림 시도', 'reflect').map((e) => e.code), ['reflect.failAuth']);
+  assert.deepStrictEqual(L.parseLogEvents('2026-12-21 10:00:00 [dream] 연속 실패 1회(dream env) — 알림 시도', 'dream').map((e) => e.code), ['dream.failEnv']);
+  for (const k of ['ev.reflect.failAuth', 'ev.dream.failEnv']) for (const lg of ['ko', 'en']) { assert.notStrictEqual(I.t(lg, k), k); assert.ok(!/터미널|terminal|claude auth|maru doctor/i.test(I.t(lg, k)), '터미널 안내 없이'); }
 });
 
 t('notices: 연결 — IPC·script 태그·승인함 배지·답 알림 자리·맥 알림 경로', () => {

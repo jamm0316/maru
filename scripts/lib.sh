@@ -397,7 +397,7 @@ fail_bump() {
   local seen; seen=$(cat "$f.notified" 2>/dev/null) || seen=-
   if [ "$n" -ge "$thr" ] && { [ "$seen" = - ] || { [ "$thr" = 1 ] && [ "$seen" != "${2:-}" ]; }; }; then
     printf '%s' "${2:-}" > "$f.notified"; notify_fail "$1" "${2:-}" "${3:-}"
-    type log >/dev/null 2>&1 && log "연속 실패 $n회($1) — 알림 시도"
+    type log >/dev/null 2>&1 && log "연속 실패 $n회($1${2:+ $2}) — 알림 시도"
   fi
   return 0
 }
