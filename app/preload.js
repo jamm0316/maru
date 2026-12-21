@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('maru', {
   onRcFail: (cb) => { ipcRenderer.on('ui:rc-fail', (_e, id) => cb(String(id))); }, // 켜기를 요청했는데 꺼짐으로 확정됐다: 이유를 한 번 알린다
   onSpaceStep: (cb) => { ipcRenderer.on('ui:space-step', (_e, d) => { if (d === 1 || d === -1) cb(d); }); }, // 앱 메뉴 ⌘⌥←/→ 칸 옮기기
   onRailToggle: (cb) => { ipcRenderer.on('ui:rail-toggle', () => cb()); }, // 앱 메뉴 "작업 공간 띠 펼치기/접기"(⌘\)
+  onFind: (cb) => { ipcRenderer.on('ui:find', (_e, d) => { if (d === 'open' || d === 'next' || d === 'prev') cb(d); }); }, // 앱 메뉴 찾기(⌘F·⌘G·⇧⌘G)
   onRcToggle: (cb) => { ipcRenderer.on('ui:rc-toggle', () => cb()); }, // 앱 메뉴 "원격 켜기/끄기": 단추와 같은 처리를 렌더러가 한다
   // 파일 끌어다 놓기: sandbox 렌더러에는 File.path 가 없어 webUtils 로 경로 문자열만 얻어 보낸다(내용은 읽지 않는다)
   dropFiles: (id, files) => {

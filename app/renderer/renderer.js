@@ -1786,7 +1786,7 @@
     initCols(init); initRead(init);
     if (homeNotice) { $('home-warn').textContent = T('home.warn.' + homeNotice); $('home-warn').hidden = false; }
     renderBusy('none');
-    wgInit(init); railInit(init); spInit(init); setInterval(wgTick, 1000);
+    wgInit(init); railInit(init); spInit(init); findInit(); setInterval(wgTick, 1000);
     let sg = null; try { sg = await window.maru.setupGet(); } catch (e) { sg = null; }
     suUnfinished = !!(sg && sg.unfinished);
     const route = Lib.onboardRoute({ needed: !!(sg && sg.needed), profile }); // 무엇을 열지는 이 함수 하나가 정한다(예전 else if 사슬은 설정 덮개가 열리면 이름 창과 환영을 막았다)
