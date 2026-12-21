@@ -269,6 +269,10 @@ function screenTypeText(s) {
 // ---- 터미널의 선택 창(❯ 표시가 붙은 목록): 읽기 화면이 카드로 그린다 ----
 const TERM_PERM_RE = /do you want|don['’]t ask again|allow|proceed|permission|trust/i;
 const TERM_MENU_HEAD_MAX = 12; const TERM_MENU_HEAD_LINE = 200; const TERM_MENU_OPT_LINE = 120;
+// 번호 선택지를 받는 이름 아는 선택 창(머리글 첫 줄로 가린다). 권한 질문이 아닌 것만 둔다. 이 창들은 바닥 줄을 소문자(`enter to confirm`)로 쓰고 선택지에 `Don't ask again` 이 들 수 있다
+// - 큰 세션 이어 열기(`claude --resume`): `This session is 2h 24m old and 324.1k tokens.` → 1. Resume from summary 2. Resume full session as-is 3. Don't ask again (2026-12-21 실제 화면)
+const TERM_MENU_NUM_HEADS = [/^This session is \S.{0,40} old and \S.{0,40} tokens\.?$/u];
+const TERM_MENU_NUM_OPT_RE = /^(\d)\. \S/u;
 // snap = { lines:[문자열], … } -> { ok:true, head:[문자열], opts:[문자열], cur, foot } | { ok:false }. 예외를 던지지 않는다
 function termMenu(snap) {
   const no = { ok: false };
@@ -279,7 +283,7 @@ function termMenu(snap) {
     for (const s of src) if (typeof s !== 'string' || s.length > PB_MAX_LINE) return no;
     let f = src.length - 1;
     while (f >= 0 && !src[f].trim()) f--;
-    if (f < 1 || !src[f].trim().startsWith('Enter to confirm')) return no;
+    if (f < 1 || !/^enter to confirm\b/i.test(src[f].trim())) return no;
     let end = f - 1;
     while (end >= 0 && !src[end].trim()) end--;
     if (end < 0) return no;
@@ -307,10 +311,13 @@ function termMenu(snap) {
         text = raw.slice(lead);
       }
       text = text.replace(/[\s]+$/, '');
-      if (!text || [...text].length > TERM_MENU_OPT_LINE || /^[(（[]?\s*[0-9０-９]/.test(text) || TERM_PERM_RE.test(text)) return no;
+      if (!text || [...text].length > TERM_MENU_OPT_LINE) return no;
       if (text.replace(BAD_CHARS_G, '') !== text) return no;
       opts.push(text);
     }
+    // 번호 선택지는 1부터 이어질 때만 번호 창 후보로 본다(머리글이 이름 아는 창인지는 아래에서 본다)
+    const numbered = opts.every((o, i) => { const m = TERM_MENU_NUM_OPT_RE.exec(o); return !!m && Number(m[1]) === i + 1; });
+    for (const o of opts) if (!numbered && (/^[(（[]?\s*[0-9０-９]/.test(o) || TERM_PERM_RE.test(o))) return no;
     if (new Set(opts).size !== opts.length) return no;
     for (let i = start; i <= f; i++) if (isPromptBorder(src[i])) return no;
     for (let i = end + 1; i < src.length; i++) if (isPromptBorder(src[i])) return no;
@@ -325,6 +332,7 @@ function termMenu(snap) {
     while (head.length && head[0] === '') head.shift();
     while (head.length && head[head.length - 1] === '') head.pop();
     if (head.length < 1 || head.length > TERM_MENU_HEAD_MAX || head.some((l) => TERM_PERM_RE.test(l))) return no;
+    if (numbered && !TERM_MENU_NUM_HEADS.some((re) => re.test(head[0]))) return no; // 번호 선택지는 이름 아는 창에서만 읽는다(머리가 잘린 권한 상자를 읽지 않게)
     return { ok: true, head, opts, cur, foot: src[f].replace(BAD_CHARS_G, '').trim() };
   } catch { return no; }
 }
@@ -522,7 +530,7 @@ function slashPickName(s) {
 const api = {
   CC_SCREEN, isPromptBorder, promptEdgeRows, promptGhostRaw, slashPickName, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, PB_TRACE_ABOVE, PB_FOLD_MIN, pbNoWs, pbOutsideTrace, promptBoxCheck, promptBoxImages,
   QUEUE_LINE_RE, queueKeyShown, STOP_KEY_RE, stopKeyShown, stopKeyAnywhere, stopScreenState,
-  TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, termMenu, termMenuSig,
+  TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, TERM_MENU_NUM_HEADS, termMenu, termMenuSig,
   termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey,
 };
 if (isNode) module.exports = api;
