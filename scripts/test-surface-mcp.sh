@@ -8,7 +8,12 @@ T=$(mktemp -d 2>/dev/null) || { echo "mktemp 실패" >&2; exit 1; }
 T=$(cd "$T" && pwd -P)
 case "$T" in ""|/|"$REPO"|"$REPO"/*) echo "임시 경로가 아님 — 종료" >&2; exit 1;; esac
 trap 'case "$T" in /*/*) rm -rf "$T";; esac' EXIT
-PY=${PYTHON3:-python3}
+# 래퍼·훅(find_py)은 /usr/bin/python3 를 쓰지 않는다(CLT 없는 맥의 설치 창 셔임). 시험도 같은 순서로 골라야 맥에서 배선·훅 시험이 돈다.
+PY=${PYTHON3:-}
+if [ -z "$PY" ]; then
+  for d in /Library/Developer/CommandLineTools/usr/bin /opt/homebrew/bin /usr/local/bin; do [ -x "$d/python3" ] && { PY=$d/python3; break; }; done
+  [ -n "$PY" ] || PY=$(command -v python3)
+fi
 SRV=$REPO/scripts/surface_mcp.py
 SID=abcd1234-aaaa
 FAIL=0; N=0
