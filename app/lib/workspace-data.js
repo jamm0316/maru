@@ -1855,6 +1855,11 @@ function mergeMaruHooks(existingHooks, maruHome, specs, maruRoots) {
   for (const ev of Object.keys(want)) out[ev] = [...(out[ev] || []), ...want[ev]];
   return out;
 }
+// @MX:ANCHOR [company-sandbox-work] 회사 칸 샌드박스가 일을 막지 않게 여는 것(spaces R10). 개인 폴더 가림(credentials deny)은 그대로다
+// @MX:SPEC docs/specs/spaces.md
+// 빌드 도구 캐시는 쓰기만 열어 울타리 안에 둔다. 작업 트리를 바꾸는 git 은 저장소 안 .claude/ 쓰기를 Claude Code 가 울타리 안에서 늘 막아 밖에서 돌린다
+const COMPANY_SANDBOX_WRITE = ['~/.gradle', '~/.m2', '~/.npm', '~/.cache'];
+const COMPANY_SANDBOX_EXCLUDE = ['git switch *', 'git checkout *', 'git restore *', 'git stash *', 'git merge *', 'git rebase *', 'git cherry-pick *', 'git reset *', 'git pull *'];
 // 회사 settings.json 합치기: sandbox·permissions 키와(maruHome 이 있으면) hooks 의 마루 항목만 건드리고 나머지 키는 그대로 둔다. others: 다른 회사 폴더(<뿌리>/<slug>) 들
 // extraDeny: 같은 폴더의 다른 이름(realpath 등). personalFiles: 개인 계정 파일(`~/.claude.json` 처럼 폴더가 아닌 것, 규칙에 `/**` 를 붙이지 않는다)
 function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, personalData, others, extraDeny, personalFiles, maruHome, hookSpecs, maruRoots } = {}) {
@@ -1869,6 +1874,7 @@ function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, pe
   const files = Array.isArray(obj(sb.credentials).files) ? obj(sb.credentials).files.filter((x) => x && typeof x === 'object' && typeof x.path === 'string') : [];
   const keepFiles = files.filter((x) => !deny.includes(x.path) && !fileDeny.includes(x.path));
   const allowWrite = Array.isArray(obj(sb.filesystem).allowWrite) ? obj(sb.filesystem).allowWrite.filter((x) => typeof x === 'string') : [];
+  const excluded = Array.isArray(sb.excludedCommands) ? sb.excludedCommands.filter((x) => typeof x === 'string') : [];
   // 권한 규칙에서 빗금 하나(/x)는 설정 파일 기준 상대 경로다. 절대 경로는 빗금 둘(//x)로 쓴다(맥 실측 2026-12-17).
   const rules = [...deny.flatMap((p) => ['Read(/' + p + '/**)', 'Edit(/' + p + '/**)']), ...fileDeny.flatMap((p) => ['Read(/' + p + ')', 'Edit(/' + p + ')'])];
   const oldDeny = Array.isArray(perm.deny) ? perm.deny.filter((x) => typeof x === 'string') : [];
@@ -1878,8 +1884,9 @@ function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, pe
     ...hooksPart,
     sandbox: {
       ...sb, enabled: true, allowUnsandboxedCommands: false, failIfUnavailable: true,
+      excludedCommands: uniq([...excluded, ...COMPANY_SANDBOX_EXCLUDE]),
       credentials: { ...obj(sb.credentials), files: [...keepFiles, ...deny.map((p) => ({ path: p, mode: 'deny' })), ...fileDeny.map((p) => ({ path: p, mode: 'deny' }))] },
-      filesystem: { ...obj(sb.filesystem), allowWrite: uniq([...allowWrite, trimSlash(claudeDir), trimSlash(dataDir)]) },
+      filesystem: { ...obj(sb.filesystem), allowWrite: uniq([...allowWrite, trimSlash(claudeDir), trimSlash(dataDir), ...COMPANY_SANDBOX_WRITE]) },
     },
     permissions: { ...perm, deny: uniq([...oldDeny, ...rules]) },
   };
@@ -1901,7 +1908,7 @@ const api = {
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
   viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
-  companySettingsMerge, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
+  companySettingsMerge, COMPANY_SANDBOX_WRITE, COMPANY_SANDBOX_EXCLUDE, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;
