@@ -1594,18 +1594,31 @@ function slashPluginName(plugin, name) {
     return slashDiskOk(full) ? full : null;
   } catch { return null; }
 }
-// 동기화된 스킬 목록 파일(JSON 글) -> 플러그인으로 묶인 스킬의 폴더 이름들(source 가 plugin 인 것만. 이 스킬의 명령 이름은 `이름:이름` 이다). 잘못된 글은 []
+// 동기화된 스킬(claude.ai 계정의 스킬)은 Claude Code 에서 `anthropic-skills:<이름>` 으로 부른다. 회사 칸에 사본으로 들어온 개인 스킬은 그냥 `<이름>` 이다
+const SLASH_SYNCED_PLUGIN = 'anthropic-skills';
+// 동기화된 스킬 목록 파일(JSON 글) -> 스킬 폴더 이름들(출처와 관계없이 모두. 명령 이름은 `anthropic-skills:이름` 이다). 잘못된 글은 []
 function slashSyncedNames(text) {
   try {
     const j = JSON.parse(text); const out = [];
     if (!j || typeof j !== 'object' || !Array.isArray(j.skills)) return [];
     for (const x of j.skills) {
       if (out.length >= 200) break;
-      if (!x || typeof x !== 'object' || x.source !== 'plugin' || typeof x.name !== 'string') continue;
+      if (!x || typeof x !== 'object' || typeof x.name !== 'string') continue;
       if (SLASH_PART_RE.test(x.name.toLowerCase()) && !out.includes(x.name)) out.push(x.name);
     }
     return out;
   } catch { return []; }
+}
+// 목록에 없는 `anthropic-skills:<이름>` 을 목록에 있는 `<이름>` 스킬로 읽는다(순수). 회사 칸은 개인 계정의 동기화 스킬을 그냥 `<이름>` 사본으로 받는다
+// -> 실제로 보낼 이름 | null(바꿀 것 없음)
+function slashSyncedAlias(name, items) {
+  try {
+    if (typeof name !== 'string' || !Array.isArray(items) || !name.startsWith(SLASH_SYNCED_PLUGIN + ':')) return null;
+    if (items.some((x) => x && typeof x === 'object' && x.name === name)) return null;
+    const base = name.slice(SLASH_SYNCED_PLUGIN.length + 1);
+    if (!SLASH_PART_RE.test(base) || SLASH_BLOCK.has(base) || SLASH_BASE.includes(base)) return null;
+    return items.some((x) => x && typeof x === 'object' && x.name === base && x.kind === 'skill') ? base : null;
+  } catch { return null; }
 }
 // 설치된 플러그인 기록(JSON 글)과 플러그인 폴더(절대 경로) -> [{ plugin, dir }]. 키는 `이름@마켓` 꼴이고 dir 은 플러그인 폴더 아래의 절대 경로일 때만 받는다. 잘못된 글은 []
 function slashInstalledPlugins(text, root) {
@@ -1634,7 +1647,7 @@ function slashInstalledPlugins(text, root) {
 function slashAllowed(name, items) {
   try {
     if (typeof name !== 'string' || !SLASH_NAME_RE.test(name) || SLASH_BLOCK.has(name) || !Array.isArray(items)) return false;
-    const it = items.find((x) => x && typeof x === 'object' && x.name === name); if (!it) return false;
+    const it = items.find((x) => x && typeof x === 'object' && x.name === name); if (!it) return slashSyncedAlias(name, items) !== null;
     return SLASH_BASE.includes(name) ? it.kind === 'builtin' : (it.kind === 'skill' || it.kind === 'command');
   } catch { return false; }
 }
@@ -1682,12 +1695,17 @@ function slashEnterAction(text, items, open) {
     return 'none';
   } catch { return 'none'; }
 }
-// 글이 경로로 시작하는 보통 글인가(순수). 네 조건이 모두 맞아야 true: 정리한 글이 / 로 시작한다, 첫 낱말에 / 가 더 있다, 첫 낱말 뒤에 글이 더 있다,
+// 글이 명령이 아닌 보통 글인가(순수). 첫 낱말에 ASCII 밖 글자(한글 등)가 있고 뒤에 글이 더 있으면 true. 아니면 경로로 시작하는 글인지 본다. 네 조건이 모두 맞아야 true: 정리한 글이 / 로 시작한다, 첫 낱말에 / 가 더 있다, 첫 낱말 뒤에 글이 더 있다,
 // 첫 마디(`/Users/a` 의 users)와 그 앞머리가 막는 목록(SLASH_BLOCK)·기본 명령(SLASH_BASE)·명령 목록(items)에 없다. 첫 낱말 뒤의 공백은 빈칸·탭·줄바꿈만 센다. 목록을 받지 못했으면(items 가 배열이 아니면) false
 function slashPathLike(text, items) {
   try {
     if (!Array.isArray(items)) return false;
     const c = readCleanSend(text); if (!c.ok || c.text[0] !== '/') return false;
+    const w = /^\/(\S+)[ \t\n]+\S/.exec(c.text);
+    if (w && /[^\x00-\x7f]/u.test(w[1]) && /\p{L}/u.test(w[1].replace(/[\x00-\x7f]/g, ''))) { // 첫 낱말에 한글 같은 글자가 섞였다(`/스킬이름을 써서 ...`): Claude Code 도 명령으로 읽지 않고 보통 글로 보낸다
+      const head = slashCmdOf(c.text); // 보이지 않는 글자만 섞인 것은 빼고, 내장 명령 이름이 앞머리면(`/clear테스트`) 조심해서 명령으로 둔다
+      if (!head || !(SLASH_BLOCK.has(head) || SLASH_BASE.includes(head))) return true;
+    }
     const m = /^\/([^\/\s]+)\/\S*[ \t\n]+\S/.exec(c.text); if (!m) return false;
     const names = [m[1].toLowerCase(), slashCmdOf(c.text)]; // 첫 마디 전체(`clear.x`)와 slashCmdOf 가 읽는 앞머리(`clear`)를 둘 다 본다
     const known = (n) => typeof n === 'string' && (SLASH_BLOCK.has(n) || SLASH_BASE.includes(n) || items.some((x) => x && typeof x === 'object' && typeof x.name === 'string' && x.name.toLowerCase() === n));
@@ -1921,7 +1939,7 @@ const api = {
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
-  slashEnterAction, slashPathLike, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
+  slashEnterAction, slashPathLike, slashSyncedAlias, SLASH_SYNCED_PLUGIN, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, AUTO_COMPACT_PCT, AUTO_COMPACT_REARM_PCT, AUTO_COMPACT_IDLE_MS, autoCompactOn, autoCompactStep, autoCompactDraft, chatClearBlock, anySessionWorking, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,
 };
 if (isNode) module.exports = api;

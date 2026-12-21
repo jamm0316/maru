@@ -358,6 +358,11 @@ printf 'AG1\n' > "$PC/agents/ag-one.md"; printf 'AG2\n' > "$PC/agents/ag-skip.md
 printf '{"skip":["zz-skip","ag-skip","../bad"]}\n' > "$PD/space-share.json"
 mkdir -p "$CC/skills/zz-own" "$CC/agents"; printf 'COMPANYOWN\n' > "$CC/skills/zz-own/SKILL.md"; printf 'COMPANYAG\n' > "$CC/agents/ag-one.md"
 mkdir -p "$PC/skills/zz-own"; printf 'PERSONALOWN\n' > "$PC/skills/zz-own/SKILL.md"
+# 동기화 스킬: 개인 계정의 것(voice)은 회사로, 기본 스킬(pdf)·회사 계정에도 있는 것(both)·제외 목록(zz-skip)은 안 옮김
+SB="$PC/skills/synced/b1"; mkdir -p "$SB/zz-voice" "$SB/zz-pdf" "$SB/zz-both"
+printf '{"skills":[{"name":"zz-voice","source":"user"},{"name":"zz-pdf","source":"anthropic"},{"name":"zz-both","source":"user"},{"name":"zz-gone","source":"user"}]}' > "$SB/manifest.json"
+printf 'VOICE\n' > "$SB/zz-voice/SKILL.md"; printf 'PDF\n' > "$SB/zz-pdf/SKILL.md"; printf 'BOTH\n' > "$SB/zz-both/SKILL.md"
+mkdir -p "$CC/skills/synced/c1/zz-both"; printf '{"skills":[{"name":"zz-both","source":"anthropic"}]}' > "$CC/skills/synced/c1/manifest.json"; printf 'CBOTH\n' > "$CC/skills/synced/c1/zz-both/SKILL.md"
 printf '회사 사용자 글 CTXT\n' > "$CC/CLAUDE.md"
 # 기억: 대상 1(scope global + feedback), 비대상(project 형, scope 없음, deprecated)
 mkgm() { printf -- '---\nname: %s\ndescription: %s 설명\nmetadata:\n  type: %s\n  scope: %s\n  status: %s\n---\n%s 본문\n' "$1" "$1" "$2" "$3" "$4" "$1" > "$PM/$1.md"; }
@@ -373,7 +378,9 @@ yes "사본: 회사 사용자 글 보존" "$MD" "회사 사용자 글 CTXT"
 yes "사본: 회사 마루 블록 유지" "$MD" "<!-- maru:begin -->"
 [ "$(printf '%s' "$MD" | head -1)" = "<!-- maru:personal:begin -->" ] && ok "사본: 개인 블록이 맨 앞" || bad "사본: 개인 블록 위치"
 [ -f "$CC/skills/zz-one/.maru-mirror" ] && [ "$(cat "$CC/skills/zz-one/SKILL.md")" = ONE ] && ok "사본: 스킬 복사+표식" || bad "사본: 스킬"
-[ ! -e "$CC/skills/zz-skip" ] && [ ! -e "$CC/skills/synced" ] && ok "사본: 제외 목록·synced 는 복사 안 함" || bad "사본: 제외 스킬이 복사됨"
+[ ! -e "$CC/skills/zz-skip" ] && [ ! -e "$CC/skills/synced/SKILL.md" ] && [ ! -e "$CC/skills/synced/b1" ] && ok "사본: 제외 목록·synced 폴더 자체는 복사 안 함" || bad "사본: 제외 스킬이 복사됨"
+[ -f "$CC/skills/zz-voice/.maru-mirror" ] && [ "$(cat "$CC/skills/zz-voice/SKILL.md")" = VOICE ] && ok "사본: 개인 계정 동기화 스킬은 회사 skills/<이름> 으로" || bad "사본: 동기화 스킬이 안 옮겨짐"
+[ ! -e "$CC/skills/zz-pdf" ] && [ ! -e "$CC/skills/zz-both" ] && [ ! -e "$CC/skills/zz-gone" ] && ok "사본: 기본 스킬·회사에도 있는 동기화 스킬·폴더 없는 것은 안 옮김" || bad "사본: 동기화 스킬 거르기"
 [ ! -e "$CC/skills/recall/.maru-mirror" ] && [ "$(cat "$CC/skills/recall/SKILL.md")" != PERSONALRECALL ] && ok "사본: recall 은 마루 원본 그대로(개인 것으로 덮지 않음)" || bad "사본: recall 이 개인 것으로 덮임"
 [ "$(cat "$CC/skills/zz-own/SKILL.md")" = COMPANYOWN ] && ok "사본: 표식 없는 회사 스킬 보존" || bad "사본: 회사 스킬을 덮음"
 [ "$(cat "$CC/agents/ag-one.md")" = COMPANYAG ] && ok "사본: 표식 없는(목록에 없는) 회사 에이전트 보존" || bad "사본: 회사 에이전트를 덮음"
