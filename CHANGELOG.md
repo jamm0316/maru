@@ -6,18 +6,30 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
-## [1.10.0] - 2026-12-18
+## [1.10.0] - 2026-12-21
 
 ### Added
 - The file preview can be resized by dragging its edge, made large with "Expand", and zoomed in and out (⌘+ / ⌘−). "Pin" lets you click a place in a document and send what to change there straight to the session.
+- In-app notifications. When Maru is in front, a toast slides in at the top right. When it is behind, a macOS notification appears. A bell button in the header collects past notifications. Clicking one goes to its place: the session, the inbox item, "View memories" or the schedule.
+- The morning brief has "Start" and "Not for me" buttons on each item. "Start" fills the input line without sending. "Not for me" hides that item for 30 days.
+- The morning brief can look at today's and tomorrow's calendar events to judge what is timely. With a goals list kept by the nightly cleanup, it can suggest up to two follow-up tasks that connect an event and a goal.
+- A session can ask with a card in the reading view: a choice list or a one-line field, with "Send" and "Skip".
+- When a new project tag in the personal space could belong to the company, Maru asks "Personal or company?" in the inbox instead of guessing.
 
 ### Changed
+- Company work has one home. To-dos, projects, the journal, decisions and done marks that belong to a company are stored in the company space. The personal space shows personal and company items together, and the company space shows the same company items.
+- The company space follows your personal writing and working rules: your personal CLAUDE.md text, skills, agents, commands and your global feedback memories (such as answer style). Personal history stays out. You can keep some skills personal-only.
 - Memory search finds memories from one identifier: a ticket key (`DEV2-372`), a commit hash, a PR number (`#175`, `PR 175`) or a file name. A ticket key inside a Notion link or a branch name in your question also counts.
 - The checklist always comes first. Maru does not run tools until the plan is on the screen.
+- The tool log line stays under each answer after the turn ends.
+- The "Notifications and inbox" widget now shows the inbox only. Past notifications moved to the bell button.
 
 ### Fixed
 - In the company space, a pasted picture stopped with "stopped while adding to the session". Pictures are now saved in that space's folder.
 - Sending a dragged file whose name has Korean letters stopped with "added to the input line but not sent".
+- A scheduled result such as the morning brief could succeed but not appear in the chat. Maru now delivers it and shows the delivery state in the schedule details.
+- The same checklist could appear twice in the reading view.
+- The company space showed no to-dos while the personal space showed company to-dos.
 
 ## [1.9.5] - 2026-12-17
 
