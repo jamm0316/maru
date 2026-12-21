@@ -92,7 +92,7 @@ function spawnPty(w, cols, rows) {
   // MARU_REQ_KEY(요청 인증 키)는 마루가 될 수 있는 작업 공간(최상위·저장소 루트·하위 세션이었던 적 없음)에만, 시작할 때마다 새로 정한다. 부모의 앱 세션 id 는 어떤 하위 세션에도 넘기지 않는다
   const ho = L.promptHandoff({ file: typeof w.childPromptFile === 'string' ? w.childPromptFile : null, wrapperOk: !!ST.claudeWrapper() });
   const reqKey = !w.fx && L.maruEligible(w) ? crypto.randomBytes(32).toString('hex') : null;
-  const env = L.ptyEnv({ host: process.env, ws: w.fx ? null : w.id, parentWs: w.parentId, project: w.project, promptFile: ho.env, reqKey, squad: w.origin === 'child' ? w.squad : null, askPub: ASK.askPubHexNow(), spaceVars: sp.env }); // Claude Code 호스트 환경을 물려주지 않는다(로그인 셸이 프로필의 사용자 설정은 다시 읽는다)
+  const env = L.ptyEnv({ host: process.env, ws: w.fx ? null : w.id, parentWs: w.parentId, project: w.project, promptFile: ho.env, reqKey, squad: w.origin === 'child' ? w.squad : null, askPub: ASK.askPubHexNow(), spaceVars: sp.env, forkRoot: w.fork === true ? (w.cwdReal || w.cwd) : null }); // Claude Code 호스트 환경을 물려주지 않는다(로그인 셸이 프로필의 사용자 설정은 다시 읽는다)
   if (ho.deleteFile) dropPromptFile(w); // 승인 뒤 래퍼를 못 쓰게 됐다: 전달 파일은 지우고 같은 내용을 입력줄에(Enter 는 사용자가)
   const sid = L.newSessionId(() => crypto.randomUUID()); // 셸 env 에는 넣지 않고 claude 실행 명령에만 붙인다
   let self;
@@ -107,10 +107,12 @@ function spawnPty(w, cols, rows) {
   w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다
   w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
   const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
-  w.resumeSid = resume; w.pendingResume = null; w.startedAt = Date.now(); w.cols = cols; w.rows = rows; w.launchResumed = !!resume;
+  const forkLaunch = !!resume && w.pendingFork === true; w.pendingFork = false; // 갈래(child R38): resume 은 줄기의 대화. 새 대화 id 는 Claude 가 정하고 훅이 알려 준다(syncHookSids)
+  w.resumeSid = forkLaunch ? null : resume; w.pendingResume = null; w.startedAt = Date.now(); w.cols = cols; w.rows = rows; w.launchResumed = !!resume;
   const pick = !resume && w.pendingPick === true; w.pendingPick = false;
   const fresh = !resume && !pick && !w.fx && !SMOKE && resumeActive() ? crypto.randomUUID().toLowerCase() : null; // 새 세션의 uuid 는 앱이 정한다(--session-id): 그 uuid 가 이 작업 공간의 claudeSid
-  if (resume) { w.claudeSid = resume; w.claudeSidAt = Date.now(); saveWsLater(); } else if (fresh) { w.claudeSid = fresh; w.claudeSidAt = Date.now(); saveWsLater(); } else if (!w.fx) { w.claudeSid = null; w.claudeSidAt = null; }
+  if (forkLaunch) { w.claudeSid = null; w.claudeSidAt = null; } // 줄기의 대화 id 를 갈래의 것으로 적지 않는다(적으면 다음 이어 열기가 줄기 대화에 쓴다)
+  else if (resume) { w.claudeSid = resume; w.claudeSidAt = Date.now(); saveWsLater(); } else if (fresh) { w.claudeSid = fresh; w.claudeSidAt = Date.now(); saveWsLater(); } else if (!w.fx) { w.claudeSid = null; w.claudeSidAt = null; }
   if (w.startNote) { w.noteKind = w.startNote; w.noteShownAt = null; w.startNote = null; } // 이어 열었거나 새로 시작한 이유(탭 안내용): 처음 보일 때까지 남고, 보인 뒤 몇 초만 // 앱을 다시 켜며 이어 열었거나 새로 시작한 이유(탭 안내용, 몇 초만)
   w.awaitClaude = !!w.expectClaude || !!resume; w.expectClaude = false; w.sawOff = false; w.claudeUp = false; w.claudeProc = ''; w.typedN = 0; rcReset(w);
   w.launchInAt = 0; w.launchInN = 0; w.firstPasteInAt = 0; w.firstPasteInN = 0; w.claudeUpAt = 0; w.sessSeenAt = null; w.sessSeenSid = null; w.sessSeenSrc = null; w.sessInN = null; sessCache.delete(w.id); // 첫 메시지 길: claude 실행 줄을 쓴 직후의 ptyInAt·ptyInN, 첫 붙여넣기 직후의 같은 값, claudeUp 이 참이 된 시각(새 pty 마다 지운다)
@@ -158,7 +160,7 @@ function spawnPty(w, cols, rows) {
     SYS.withTimeout(SYS.resolveClaude(), 4000, null).then((found) => {
       if (w.term !== self) return;
       const bin = found || SYS.scanClaude([]); // 시간 안에 못 정했으면 고정 위치만 동기로 훑는다. 그래도 없으면 예전 형태
-      const cmd = L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin, pick, sp.env); if (!cmd) return; // 칸 변수는 명령 바로 앞에도 붙인다(로그인 셸 프로필의 export 가 덮지 못하게)
+      const cmd = w.fork === true && !wrapper ? null : L.claudeLaunchCommand(sid, wrapper, resume, fresh, bin, pick, sp.env, forkLaunch); if (!cmd) return; // 갈래(R38)는 쓰기 막기 훅을 붙이는 래퍼 없이 띄우지 않는다(재시작 복원·이어 열기 포함) // 칸 변수는 명령 바로 앞에도 붙인다(로그인 셸 프로필의 export 가 덮지 못하게)
       // 기다리는 동안 맨 셸에서 Enter 가 눌렸다면 셸의 붙여넣기 모드 끔→켬이 claudeUp 으로 잘못 셀 수 있다: 줄을 쓰기 직전에 되돌린다(awaitClaude·launchResumed 는 그대로)
       w.claudeUp = false; w.claudeUpAt = 0; w.claudeProc = ''; w.sawOff = false; w.typedN = 0; w.startedAt = Date.now(); // startedAt: 이어 열기 빠른 실패 판정(resumeFailureDecision)을 claude 를 실제로 띄운 때부터 센다
       w.watchProc = true; w.sawUp = false; markIn(w, 'boot'); w.sawOnSeen = false; w.launchInAt = w.ptyInAt; w.launchInN = w.ptyInN; // launchInAt·launchInN: 이 뒤 pty 입력이 없었는지 첫 메시지 길이 본다. 앱이 이 pty 에서 claude 를 띄운다: Claude 화면이 뜬 때 포그라운드 이름을 기억한다(trackBracketed)
@@ -238,6 +240,7 @@ function syncHookSids() {
     if (!w.term) continue;
     const sid = OPEN.hookSessionUuid(w);
     if (!sid) continue;
+    if (w.fork === true && ((wss.get(w.trunkId) || {}).claudeSid === sid)) continue; // 갈래(R38)가 줄기 대화 id 를 제 것으로 적으면 다음 이어 열기가 줄기 대화에 쓴다
     if (sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); changed = true; }
     if (L.prevSidDrop(sid, w.prevSid, w.prevSid ? w.prevClearSid : null)) { w.prevSid = null; w.prevClearSid = null; changed = true; } // 훅이 보였다 = 새 세션에서 첫 프롬프트가 나갔다: 옛 세션 포인터를 버린다. /clear 로 적은 포인터는 훅이 새 세션을 가리킬 때만 버린다
   }
@@ -371,6 +374,7 @@ function initWorkspaces() {
       const made = r.data.list.map((e, i) => { // 폴더가 없어도 버리지 않는다. 하위 세션 관계·프로젝트 이름표도 되살린다(프롬프트 파일은 다시 만들지 않는다)
         const w = addWorkspace(e.cwd, e.title, null, e.unavailable, { id: e.id, parentId: e.parentId, space: e.space || 'me', project: e.project, origin: e.origin, squad: e.squad, by: e.by, breed: e.breed });
         if (e.noAsk === true) w.noAsk = true;
+        if (e.fork === true && L.validWsId(e.trunkId)) { w.fork = true; w.trunkId = e.trunkId; } // 갈래(child R38): 다시 띄워도 MARU_FORK_ROOT 로 쓰기 막는 훅을 붙인다
         if (e.done === true) { w.done = true; w.doneAt = e.doneAt || null; w.finalReport = e.finalReport || ''; } // 완료한 하위 세션: 띠 아래 「완료」 묶음에 둔다(열면 원래 대화로 이어 연다) // 「확인 없이 열림」 표시는 앱을 다시 켜도 남는다(그 작업 공간을 활성화할 때까지)
         const d = dec[i];
         if (d && d.action === 'resume') { w.pendingResume = d.sid; w.claudeSid = d.sid; w.claudeSidAt = e.claudeSidAt; w.startNote = 'resumed'; } // 알림·입력 없이 실행만: spawnPty 가 --resume 을 붙인다

@@ -241,6 +241,7 @@ function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle, keepLiv
       if (e.done !== true && e.startStuck === true) entry.startStuck = true;
       else if (e.done !== true && e.startWait === true) entry.startWait = true;
     }
+    if (e.origin === 'child' && e.fork === true && validWsId(e.trunkId)) { entry.fork = true; entry.trunkId = e.trunkId; } // 갈래(child R38): 다시 켜도 쓰기 막는 훅을 다시 붙인다
     if (e.origin === 'child' && e.noAsk === true) entry.noAsk = true; // 「확인 없이 열림」 표시(사용자가 그 작업 공간을 활성화할 때까지). 불리언 true 만 받는다
     rawIds.push(validWsId(e.id) ? e.id : null); rawParents.push(validWsId(e.parentId) ? e.parentId : null);
     out.list.push(entry);
