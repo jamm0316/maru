@@ -814,10 +814,10 @@
         const xh = el('div', 'read-q-xs', parts.xs.from ? T('read.xs.from', { name: parts.xs.from }) : T('read.xs.head'));
         xh.title = T('read.xs.note'); wrap.append(xh);
       }
-      if (parts.reply) { // 답글로 보낸 글: 인용한 말풍선의 글을 말풍선 위에 한 줄로(R43)
-        const rq = el('div', 'read-q-reply'); rq.title = Lib.readReplyQuote(parts.reply).slice(0, 600);
-        rq.append(surfSvgIcon(READ_ACT_ICON_D.reply, 'read-act-ic'), el('span', 'read-q-reply-t', Lib.readReplyShow(parts.reply)));
-        wrap.append(rq);
+      let rq = null;
+      if (parts.reply) { // 답글로 보낸 글: 인용한 글을 말풍선 안 맨 위에 왼쪽 세로줄 인용 상자로(R43). 길면 몇 줄에서 자른다
+        rq = el('blockquote', 'read-q-reply', Lib.readReplyQuote(parts.reply)); rq.title = Lib.readReplyQuote(parts.reply).slice(0, 600);
+        rq.setAttribute('aria-label', T('read.reply.label', { t: Lib.readReplyShow(parts.reply) }));
       }
       if (parts.pastes.length || nums.length) {
         const row = el('div', 'read-q-atts'); let pi = 0;
@@ -839,8 +839,9 @@
           if (readExpanded.has(k)) readExpanded.delete(k); else readExpanded.add(k);
           const o = readExpanded.has(k); tx.classList.toggle('fold', !o); btn.textContent = T(o ? 'read.less' : 'read.more'); btn.setAttribute('aria-expanded', String(o));
         });
+        if (rq) q.append(rq);
         q.append(tx, btn); wrap.append(q);
-      }
+      } else if (rq) { const q = el('div', 'read-q'); q.append(rq); wrap.append(q); } // 그림만 보낸 답글: 인용 상자만 든 말풍선
       if (it.lost === true) wrap.append(el('p', 'read-note', T('read.lost')));
       if (it.cut === true) wrap.append(el('p', 'read-note', T('read.cut')));
       const nx = readItems[idx + 1]; // 바로 다음 답변이 단 마루의 반응은 이 질문 아래에 보인다
@@ -1415,11 +1416,11 @@
     readReplyEl.hidden = !r;
     if (!r) { readReplyEl.replaceChildren(); if (had) { try { readTa.focus(); } catch (x) { /* 무시 */ } } return; }
     const show = Lib.readReplyShow(r.text);
-    const t = el('span', 'read-reply-t', '\u201C' + show + '\u201D'); t.title = Lib.readReplyQuote(r.text).slice(0, 600);
+    const t = el('span', 'read-reply-t', Lib.readReplyQuote(r.text)); t.title = Lib.readReplyQuote(r.text).slice(0, 600);
     const x = el('button', 'read-reply-x', '×'); x.type = 'button'; x.disabled = dis; x.setAttribute('aria-label', T('read.reply.cancel')); x.title = T('read.reply.cancel');
     x.addEventListener('click', () => { if (readCurId) readReplies.delete(readCurId); readReplySig = ''; renderReadInput(); try { readTa.focus(); } catch (e) { /* 무시 */ } });
     readReplyEl.setAttribute('aria-label', T('read.reply.label', { t: show }));
-    readReplyEl.replaceChildren(surfSvgIcon(READ_ACT_ICON_D.reply, 'read-act-ic'), t, x);
+    readReplyEl.replaceChildren(t, x); // 왼쪽 세로줄 인용 상자: 인용은 두 줄까지 보이고 나머지는 말줄임
   }
   function renderReadPastes() {
     const on = readCurOn && !readEl.hidden && !readEndedFlag();

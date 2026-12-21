@@ -694,8 +694,18 @@ function readUserParts(raw, inner) {
   }
   const r = readUserPartsIn(raw, inner);
   if (inner === true) return r;
-  const s = readReplySplit(r.text);
+  const s = readReplySplitLead(r.text);
   return s ? { text: s.text, pastes: r.pastes, reply: s.quote } : r; // 인용이 없으면 reply 키를 두지 않는다
+}
+// 그림을 붙여 보낸 답글은 Claude Code 가 글 맨 앞에 [Image #N] 표시를 둔다([Image #1] <reply-to>…). 앞의 표시를 떼고 인용을 나눈 뒤 표시는 남은 글 앞에 되돌린다(그림 번호를 뽑게)
+function readReplySplitLead(raw) {
+  const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n') : '';
+  const m = /^\s*((?:\[Image #[1-9][0-9]{0,4}\][ \t]*\n?)+)/.exec(src);
+  if (!m) return readReplySplit(src);
+  const s = readReplySplit(src.slice(m[0].length));
+  if (!s) return null;
+  const marks = m[1].match(READ_IMG_MARK_RE) || [];
+  return { quote: s.quote, text: (marks.join(' ') + '\n' + s.text).trim() };
 }
 function readUserPartsIn(raw, inner) {
   const src = typeof raw === 'string' ? raw.replace(/\r\n?/g, '\n') : '';
