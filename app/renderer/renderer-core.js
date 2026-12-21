@@ -1404,8 +1404,8 @@
     try { res = await window.maru.readSaskAnswer(id, { askId, action, values }); } catch (x) { res = null; }
     readSaskSending = false;
     if (res && res.ok === true) { readSaskStore.delete(askId); syncWs(); return; }
-    const r = res && typeof res.reason === 'string' ? res.reason : 'invalid';
-    readSaskErr = ['expired', 'busy-ui', 'save', 'stale', 'empty'].includes(r) ? r : 'invalid';
+    const r0 = res && typeof res.reason === 'string' ? res.reason : 'invalid'; const r = r0 === 'inactive' ? 'stale' : r0;
+    readSaskErr = ['expired', 'busy-ui', 'save', 'stale', 'empty', 'invalid'].includes(r) ? r : 'save'; // 모르는 까닭은 「다시 보내세요」
     const cur = readSaskCur(); if (cur && cur.id === askId && readSaskRefs) readSaskPaint(cur);
     if (r === 'stale' || r === 'expired') syncWs();
   }

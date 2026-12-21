@@ -645,6 +645,8 @@ SASK_SIG_RE = re.compile(r"[0-9a-f]{1,512}")
 SASK_DIGEST_INFO = bytes.fromhex("3031300d060960864801650304020105000420")
 # 줄바꿈·탭을 포함한 제어 문자와 방향 전환 문자(앱 SASK_BAD 와 같다)
 SASK_BAD = re.compile("[\u0000-\u001f\u007f-\u009f\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+# 앱(JS String.prototype.trim)과 같은 공백 집합. 파이썬 str.strip() 은 U+FEFF 를 지우지 않는다
+SASK_WS = " \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 SASK_NOT_HERE = ("the Maru reading view cannot show a question card now (the user is not looking at it, or the app is closed). "
                  "Do not retry; ask the question in your answer text instead.")
 
@@ -652,7 +654,7 @@ SASK_NOT_HERE = ("the Maru reading view cannot show a question card now (the use
 def sask_text(v, mx, req, what):
     if not isinstance(v, str):
         return "%s must be text" % what
-    if req and not v.strip():
+    if req and not v.strip(SASK_WS):
         return "%s is required" % what
     if ulen(v) > mx:
         return "%s must be at most %d chars" % (what, mx)
@@ -762,7 +764,7 @@ def sask_values_ok(parts, values):
             return False
         if p["t"] == "select" and v not in p["options"]:
             return False
-        if p["t"] == "field" and (ulen(v) > p["max"] or v != v.strip() or (not v and not p["opt"])):
+        if p["t"] == "field" and (ulen(v) > p["max"] or v != v.strip(SASK_WS) or (not v and not p["opt"])):
             return False
     return True
 
@@ -815,6 +817,32 @@ def sask_read_answer(d, name, me, rid, parts, n):
     return (a["action"], a.get("values") if a["action"] == "answer" else {}) if ok else None
 
 
+def sask_stale_req(d, name, me):
+    """남은 요청 파일이 끝난 것(기한이 지났거나 쓴 서버가 없다)이면 지우고 True. SIGKILL 로 죽은 서버의 파일이 다음 질문을 막지 않게"""
+    st = sask_regular(d, name, me)
+    if st is None:
+        return False
+    try:
+        with open(os.path.join(d, name), "rb") as f:
+            o = json.loads(f.read(SASK_MAXANS).decode("utf-8"))
+        pid, until = int(o["pid"]), float(o["until"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pid, until = 0, 0
+    alive = False
+    if pid > 1 and time.time() < until:
+        try:
+            os.kill(pid, 0)
+            alive = True
+        except PermissionError:
+            alive = True
+        except OSError:
+            alive = False
+    if alive:
+        return False
+    sask_unlink(d, name, (st.st_dev, st.st_ino))
+    return True
+
+
 def sask_term(*_):
     raise SystemExit(0)   # 기다리는 중에 끝나도 finally 가 요청·답 파일을 지운다
 
@@ -834,7 +862,7 @@ def sask_record(s, rid, title, parts, action, values):
         head = title or ("보낸 답" if ko else "Your answer")
         rows = [[p["label"], values[p["id"]] or ("(비움)" if ko else "(empty)")] for p in parts]
     else:
-        head = ("건너뜀" if ko else "Skipped") if action == "skip" else ("답 없이 넘어감" if ko else "No answer")
+        head = {"skip": "건너뜀" if ko else "Skipped", "cancel": "취소됨" if ko else "Cancelled"}.get(action, "답 없이 넘어감" if ko else "No answer")
         if title:
             head = title + " · " + head
         rows = [[p["label"], "—"] for p in parts]
@@ -845,7 +873,7 @@ def sask_record(s, rid, title, parts, action, values):
 
 # @MX:ANCHOR [surf-mcp-ask] 질문 카드를 내고 서명한 답을 기다린다(live-surface R31~R36)
 # @MX:SPEC docs/specs/live-surface.md
-def call_ask(a):
+def call_ask(a, rpc_id=None):
     err, parts = check_ask(a)
     if err:
         return err, True
@@ -866,7 +894,7 @@ def call_ask(a):
     if on is None or time.time() - on.st_mtime > SASK_FRESH:
         return SASK_NOT_HERE, True
     req_name, ans_name = sid + ".sask.json", sid + ".sask.ans.json"
-    if os.path.lexists(os.path.join(d, req_name)):
+    if os.path.lexists(os.path.join(d, req_name)) and not sask_stale_req(d, req_name, me):
         return "another question card is already open; wait for it to finish", True
     sask_unlink(d, ans_name)   # 지난 답이 남아 있으면 지운다(id 가 달라 쓰이지는 않는다)
     rid = os.urandom(8).hex()
@@ -893,20 +921,32 @@ def call_ask(a):
         return "could not open the question card", True
     sask_unlink(d, os.path.basename(tmp))
     result = ("timeout", {})
-    old = signal.signal(signal.SIGTERM, sask_term)
+    old = (signal.signal(signal.SIGTERM, sask_term), signal.signal(signal.SIGHUP, sask_term))
+    global ASKING
+    ASKING = {"rpc": rpc_id, "cancel": False}
     try:
         while time.time() < req["until"]:
             got = sask_read_answer(d, ans_name, me, rid, parts, n)
             if got:
                 result = got
                 break
-            time.sleep(SASK_STEP)
+            # 기다리는 동안에도 다른 요청(surface_put·patch·ping)에 답하고, 이 호출의 취소 알림을 받는다
+            line = READER.readline(SASK_STEP)
+            if line is not None:
+                dispatch(line)
+            if ASKING["cancel"]:
+                result = ("cancel", {})
+                break
     finally:
+        ASKING = None
         sask_unlink(d, req_name, ident)
         sask_unlink(d, ans_name)
-        signal.signal(signal.SIGTERM, old)
+        signal.signal(signal.SIGTERM, old[0])
+        signal.signal(signal.SIGHUP, old[1])
     act, vals = result
     sask_record(s, rid, a.get("title", ""), parts, act, vals)
+    if act == "cancel":
+        return None, False   # 취소된 요청에는 답하지 않는다(MCP notifications/cancelled)
     if act == "answer":
         return json.dumps({"action": "answer", "values": vals}, ensure_ascii=False), False
     if act == "skip":
@@ -914,10 +954,15 @@ def call_ask(a):
     return json.dumps({"action": "timeout", "note": "No answer within %d seconds. Do not ask it again now. Go on without it, or stop and say what is missing." % wait}), False
 
 
-def call_tool(name, args):
+ASKING = None   # 기다리는 surface_ask: {"rpc": JSON-RPC id, "cancel": 취소 알림을 받았는가}
+
+
+def call_tool(name, args, rpc_id=None):
     warn = None
     if name == "surface_ask":
-        return call_ask(args)
+        if ASKING is not None:
+            return "another question card is already open; wait for it to finish", True
+        return call_ask(args, rpc_id)
     if name not in ("surface_put", "surface_patch"):
         return "unknown tool", True
     err = check_args(name, args)
@@ -957,6 +1002,11 @@ def handle(msg):
         return
     method = msg.get("method")
     rid = msg.get("id")
+    if method == "notifications/cancelled" and ASKING is not None:
+        cp = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+        if cp.get("requestId") == ASKING["rpc"]:
+            ASKING["cancel"] = True
+        return
     if method is None or rid is None:
         return  # 알림(notifications/initialized 등)이나 응답은 답하지 않는다
     p = msg.get("params")
@@ -974,26 +1024,68 @@ def handle(msg):
     elif method == "tools/list":
         reply(rid, {"tools": TOOLS})
     elif method == "tools/call":
-        text, is_err = call_tool(p.get("name"), p.get("arguments"))
-        reply(rid, {"content": [{"type": "text", "text": text}], "isError": is_err})
+        text, is_err = call_tool(p.get("name"), p.get("arguments"), rid)
+        if text is not None:
+            reply(rid, {"content": [{"type": "text", "text": text}], "isError": is_err})
     else:
         reply(rid, error={"code": -32601, "message": "method not found"})
 
 
+class Reader:
+    """표준입력을 줄 단위로 읽는다. surface_ask 가 기다리는 동안에도 시간 한도를 두고 다음 줄을 볼 수 있게 직접 버퍼를 둔다."""
+
+    def __init__(self, fd):
+        self.fd, self.buf, self.eof = fd, b"", False
+
+    def readline(self, timeout=None):
+        import select
+        end = None if timeout is None else time.time() + timeout
+        while True:
+            i = self.buf.find(b"\n")
+            if i >= 0:
+                line, self.buf = self.buf[:i], self.buf[i + 1:]
+                return line.decode("utf-8", "replace")
+            if self.eof:
+                if self.buf:
+                    line, self.buf = self.buf, b""
+                    return line.decode("utf-8", "replace")
+                if timeout is not None:
+                    time.sleep(max(0.0, end - time.time()))
+                return None
+            left = None if end is None else max(0.0, end - time.time())
+            r, _, _ = select.select([self.fd], [], [], left)
+            if not r:
+                return None
+            chunk = os.read(self.fd, 65536)
+            if not chunk:
+                self.eof = True
+            self.buf += chunk
+
+
+READER = Reader(0)
+
+
+def dispatch(raw):
+    raw = raw.strip()
+    if not raw:
+        return
+    try:
+        msg = json.loads(raw)
+    except ValueError:
+        return
+    try:
+        handle(msg)
+    except Exception:
+        if isinstance(msg, dict) and msg.get("id") is not None:
+            reply(msg["id"], error={"code": -32603, "message": "internal error"})
+
+
 def main():
-    for raw in sys.stdin:
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            msg = json.loads(raw)
-        except ValueError:
-            continue
-        try:
-            handle(msg)
-        except Exception:
-            if isinstance(msg, dict) and msg.get("id") is not None:
-                reply(msg["id"], error={"code": -32603, "message": "internal error"})
+    while True:
+        line = READER.readline()
+        if line is None:
+            break
+        dispatch(line)
 
 
 if __name__ == "__main__":

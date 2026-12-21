@@ -510,7 +510,7 @@ function cleanOldStateFiles() {
     if (fs.lstatSync(dir).isSymbolicLink()) return;
     for (const name of fs.readdirSync(dir)) {
       if (name === READ_STATS_FILE) continue; // 사용 횟수 파일은 날짜별 기록이라 나이로 지우지 않는다(60일은 bumpReadStat 이 자른다)
-      if (name.endsWith('.askon')) { ASK.askUnlinkFile(path.join(dir, name)); continue; } // 앱이 시작할 때 askon 은 전부 지운다(살아 있는 세션 것은 곧 다시 만든다). 일반 파일만
+      if (name.endsWith('.askon') || name.endsWith('.saskon')) { ASK.askUnlinkFile(path.join(dir, name)); continue; } // 앱이 시작할 때 askon 은 전부 지운다(살아 있는 세션 것은 곧 다시 만든다). 일반 파일만
       if (!(name.startsWith('.') || name.includes('.ask.json.tmp.') || name.includes('.files.jsonl.tmp.') || name.includes('.act-past.jsonl.tmp.') || name.includes('.ask.ans.json.tmp') || name.endsWith('.json') || name.endsWith('.talk.jsonl') || name.endsWith('.act.jsonl') || name.endsWith('.act-past.jsonl') || name.endsWith('.act.lock') || name.endsWith('.files.jsonl') || name.endsWith('.files.lock') || name.endsWith('.subs') || name.endsWith('.hooked') || name.endsWith('.sess') || name.endsWith('.ctx') || name.endsWith('.surf.jsonl'))) continue;
       try { // 항목마다 따로 감싸 하나가 실패해도 나머지를 계속한다
         const f = path.join(dir, name);

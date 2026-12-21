@@ -290,8 +290,13 @@ def call(args, answer=None, pre=None):
     p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "surface_ask", "arguments": args}}) + "\n"); p.stdin.flush()
     if answer:
         rq = os.path.join(d, SID + ".sask.json"); t0 = time.time()
-        while not os.path.exists(rq) and time.time() - t0 < 5: time.sleep(0.05)
-        req = json.load(open(rq)); res.append(("req", oct(os.stat(rq).st_mode & 0o777), req["pid"] == p.pid, req["until"] - req["at"]))
+        req = {}
+        while "id" not in req and time.time() - t0 < 5:
+            time.sleep(0.05)
+            try: req = json.load(open(rq))
+            except (OSError, ValueError): req = {}
+        if "id" not in req: p.kill(); raise SystemExit("no request")
+        res.append(("req", oct(os.stat(rq).st_mode & 0o777), req["pid"] == p.pid, req["until"] - req["at"]))
         for a in answer(req):
             tmp = os.path.join(d, ".a.tmp"); open(tmp, "w").write(json.dumps(a)); os.replace(tmp, os.path.join(d, SID + ".sask.ans.json")); time.sleep(0.8)
     out, _ = p.communicate(timeout=20)
@@ -318,8 +323,27 @@ lines = [json.loads(x) for x in open(os.path.join(d, SID + ".surf.jsonl"))]; pri
 for a in [{"parts": []}, {"parts": [{"id": "a", "t": "select", "label": "x", "options": ["one"]}]}, {"parts": [{"id": "a", "t": "field", "label": "x\ny"}]},
           {"parts": [{"id": "a", "t": "field", "label": "x"}], "wait": 10}, {"parts": [{"id": "a", "t": "select", "label": "x", "options": ["a", "b"], "rec": "c"}]}]:
     e, t = call(a); print("reject", e)
-open(os.path.join(d, SID + ".sask.json"), "w").write("{}")
-e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}); print("busy", e, "already open" in t); os.unlink(os.path.join(d, SID + ".sask.json"))
+open(os.path.join(d, SID + ".sask.json"), "w").write(json.dumps({"pid": os.getpid(), "until": time.time() + 100}))
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}); print("busy", e, "already open" in t)
+open(os.path.join(d, SID + ".sask.json"), "w").write(json.dumps({"pid": os.getpid(), "until": time.time() - 1}))
+def skip1(req): return [{"v": 1, "id": req["id"], "action": "skip", "values": {}, "sig": sign(stext(req["id"], "skip", [], {}))}]
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}, skip1); print("leftover", e, json.loads(t)["action"])
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "\ufeff"}]}); print("bom", e)
+# 기다리는 동안 다른 요청에 답하고, 취소 알림을 받으면 답 없이 끝낸다
+p = subprocess.Popen([sys.executable, "-I", srv], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True)
+def send(o): p.stdin.write(json.dumps(o) + "\n"); p.stdin.flush()
+send({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "surface_ask", "arguments": {"s": "main", "parts": [{"id": "a", "t": "field", "label": "x"}]}}})
+rq = os.path.join(d, SID + ".sask.json"); t0 = time.time()
+while not os.path.exists(rq) and time.time() - t0 < 5: time.sleep(0.05)
+send({"jsonrpc": "2.0", "id": 8, "method": "ping"})
+send({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "surface_patch", "arguments": {"s": "main", "patches": [{"id": "x.y", "set": {"state": "ok"}}]}}})
+send({"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "surface_ask", "arguments": {"parts": [{"id": "a", "t": "field", "label": "x"}]}}})
+got = [json.loads(p.stdout.readline())["id"] for _ in range(3)]
+send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7}})
+time.sleep(1.2); gone = not os.path.exists(rq)
+out, _ = p.communicate(timeout=10)
+lines = [json.loads(x) for x in open(os.path.join(d, SID + ".surf.jsonl"))]
+print("during", got, gone, out.strip() == "", lines[-1]["parts"][0]["title"])
 os.utime(os.path.join(d, SID + ".saskon"), (time.time() - 60, time.time() - 60))
 e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}); print("stale", e, "cannot show" in t)
 for r in res: print(*r)
@@ -333,6 +357,9 @@ PYEOF
   chk "R36 건너뜀 기록" "$(printf '%s\n' "$out" | grep '^skiprec')" "skiprec 건너뜀"
   chk "R32 형식이 틀린 질문은 거부(5가지)" "$(printf '%s\n' "$out" | grep -c '^reject True')" 5
   chk "R33 열린 질문이 있으면 거부" "$(printf '%s\n' "$out" | grep '^busy')" "busy True True"
+  chk "R33 끝난 서버가 남긴 요청 파일은 치우고 묻는다" "$(printf '%s\n' "$out" | grep '^leftover')" "leftover False skip"
+  chk "R32 BOM 뿐인 라벨은 서버도 거부(앱 trim 과 같다)" "$(printf '%s\n' "$out" | grep '^bom')" "bom True"
+  chk "R35 기다리는 동안 ping·patch 에 답하고 두 번째 질문은 거부, 취소 알림이면 답 없이 끝내고 기록" "$(printf '%s\n' "$out" | grep '^during')" "during [8, 9, 10] True True 취소됨"
   chk "R33 saskon 이 30초 넘게 낡으면 실패" "$(printf '%s\n' "$out" | grep '^stale')" "stale True True"
   chk "R33 요청 파일: 모드 600, pid 는 서버, 기본 540초" "$(printf '%s\n' "$out" | grep '^req' | head -1)" "req 0o600 True 540"
 else ok "입력 부품 시험 건너뜀(openssl 없음)"; fi
