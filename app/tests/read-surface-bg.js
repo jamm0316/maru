@@ -149,22 +149,27 @@ t('R29 점 없는 patch id: 목록 항목 하나와만 맞으면 그 항목을 �
   assert.strictEqual(st2.dropped, 1, '두 부품에 같은 항목 id 가 있으면 고르지 않는다');
 });
 
-// ---- R31 같은 계획 한 번만(2026-12-21: 계획을 main 과 bg-1 로 두 번 put 해 체크리스트가 두 번 보였다) ----
-t('R31 surfDedupe: 같은 계획을 뒤 서피스 id 로 다시 그리면 앞 것을 빼고, 다른 내용·app-bg 는 남긴다', () => {
+// ---- R31 한 턴에 계획 체크리스트 하나(2026-12-21: 같은 계획을 main·bg-1 로 두 번, 1.10.0 에서 바뀐 계획을 새 id 로 다시 put) ----
+t('R31 surfDedupe: 한 턴의 계획 서피스는 마지막 put 만 남기고, 도는 작업·steps 밖 부품·app-bg 는 남긴다', () => {
+  const P = (o) => L.surfOpParse(SJ(o));
   const items = (task) => [{ id: 'a', label: '브랜치 확인', state: 'run' }, { id: 'b', label: 'PR 정리', state: 'wait', ...(task ? { task } : {}) }];
-  const ops = [{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items('ws-0123456789abcdef'))] }].map((o) => L.surfOpParse(SJ(o)));
-  const snap = L.surfBuild(ops, 0, 1000);
-  assert.strictEqual(snap.surfaces.length, 2);
-  const d = L.surfDedupe(snap);
-  assert.deepStrictEqual(d.surfaces.map((x) => x.s), ['bg-1'], '뒤 것(작업 id 가 달린 새 상태)만 남는다');
+  const same = [P({ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }), P({ op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items('ws-0123456789abcdef'))] })];
+  const snap = L.surfBuild(same, 0, 1000);
+  assert.deepStrictEqual(L.surfDedupe(snap, same).surfaces.map((x) => x.s), ['bg-1'], '같은 계획: 뒤 것만');
   assert.strictEqual(snap.surfaces.length, 2, '원본은 그대로');
-  const grow = L.surfBuild([{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items().concat([{ id: 'c', label: '보고', state: 'wait' }]))] }].map((o) => L.surfOpParse(SJ(o))), 0, 1000);
-  assert.deepStrictEqual(L.surfDedupe(grow).surfaces.map((x) => x.s), ['bg-1'], '계획이 늘어난 다시 그리기도 한 번만');
-  const diff = L.surfBuild([{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items())] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart([{ id: 'z', label: '다른 일', state: 'run' }])] }].map((o) => L.surfOpParse(SJ(o))), 0, 1000);
-  assert.strictEqual(L.surfDedupe(diff), diff, '다른 계획은 둘 다 남는다');
-  const withNote = L.surfBuild([{ op: 'put', s: 'main', at: 100, parts: [stepsPart(items()), { id: 'n', t: 'note', text: '메모' }] }, { op: 'put', s: 'bg-1', at: 200, parts: [stepsPart(items())] }].map((o) => L.surfOpParse(SJ(o))), 0, 1000);
-  assert.strictEqual(L.surfDedupe(withNote).surfaces.length, 2, 'steps 밖의 부품이 있는 앞 서피스는 빼지 않는다');
+  const re = [P({ op: 'put', s: 'bg-1', at: 100, parts: [stepsPart([{ id: 'a', label: '구조 파악', state: 'run' }, { id: 'b', label: 'KPI 고르기', state: 'wait' }])] }),
+    P({ op: 'put', s: 'bg-2', at: 200, parts: [stepsPart([{ id: 'a', label: '구조 파악', state: 'ok' }, { id: 'c', label: 'Plane 대조', state: 'wait' }])] }),
+    P({ op: 'put', s: 'bg-3', at: 300, parts: [stepsPart([{ id: 'p', label: '프로젝트 만들기', state: 'ok' }, { id: 'q', label: 'Plane 대조', state: 'run' }])] })];
+  assert.deepStrictEqual(L.surfDedupe(L.surfBuild(re, 0, 1000), re).surfaces.map((x) => x.s), ['bg-3'], '이름이 바뀐 계획도 마지막 하나만');
+  const back = re.concat([P({ op: 'put', s: 'bg-1', at: 400, parts: [stepsPart([{ id: 'a', label: '다시 짠 계획', state: 'run' }])] })]);
+  assert.deepStrictEqual(L.surfDedupe(L.surfBuild(back, 0, 1000), back).surfaces.map((x) => x.s), ['bg-1'], '먼저 만든 id 에 다시 put 하면 그것이 마지막');
+  const live = [P({ op: 'put', s: 'bg-1', at: 100, parts: [stepsPart([{ id: 'a', label: '조사', state: 'run', task: 'agent_1' }])] }), P({ op: 'put', s: 'bg-2', at: 200, parts: [stepsPart([{ id: 'b', label: '정리', state: 'run' }])] })];
+  assert.strictEqual(L.surfDedupe(L.surfBuild(live, 0, 1000), live).surfaces.length, 2, '도는 작업 항목이 있는 앞 계획은 남긴다');
+  const done = [P({ op: 'put', s: 'bg-1', at: 100, parts: [stepsPart([{ id: 'a', label: '조사', state: 'ok', task: 'agent_1' }])] }), live[1]];
+  assert.deepStrictEqual(L.surfDedupe(L.surfBuild(done, 0, 1000), done).surfaces.map((x) => x.s), ['bg-2'], '끝난 작업 항목뿐이면 뺀다');
+  const withNote = [P({ op: 'put', s: 'main', at: 100, parts: [stepsPart(items()), { id: 'n', t: 'note', text: '메모' }] }), same[1]];
+  assert.strictEqual(L.surfDedupe(L.surfBuild(withNote, 0, 1000), withNote).surfaces.length, 2, 'steps 밖의 부품이 있는 서피스는 건드리지 않는다');
   const app = { surfaces: [{ s: 'main', title: '', parts: [stepsPart(items())] }, { s: L.SURFP_APP_BG, title: '', app: true, parts: [{ id: 'jobs', t: 'steps', items: items() }] }], dropped: 0 };
   assert.strictEqual(L.surfDedupe(app).surfaces.length, 2, '앱이 만든 목록과는 맞대지 않는다');
-  assert.ok(srcText('main/read-send.js').includes('L.surfDedupe(L.surfBuild(ops, t.since, t.until))'), 'surfOut 이 턴 스냅숏에 건다');
+  assert.ok(srcText('main/read-send.js').includes('L.surfDedupe(L.surfBuild(ops, t.since, t.until), ops)'), 'surfOut 이 턴 스냅숏에 건다');
 });

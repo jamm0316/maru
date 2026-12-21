@@ -1176,7 +1176,7 @@ function surfOut(ops, items, acts, kids) {
   const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
   const keepTask = L.surfTaskKeep({ kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
   for (const t of surfTurnsOf(items)) {
-    let snap = L.surfDedupe(L.surfBuild(ops, t.since, t.until)); // R31: 같은 계획을 새 서피스 id 로 다시 그린 앞 것은 뺀다
+    let snap = L.surfDedupe(L.surfBuild(ops, t.since, t.until), ops); // R31: 한 턴에 계획 체크리스트는 마지막 것 하나만
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
     const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now, used); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
     if (!snap.surfaces.length && !appBg) continue;
