@@ -197,9 +197,13 @@ assert c.get("alwaysLoad") is True, c
 assert c["args"][0]=="-I" and c["args"][1].endswith("scripts/surface_mcp.py") and c["env"]["MARU_APP_SESSION"]==sys.argv[3], c
 if mode=="settings":
     al=json.loads(a[a.index("--settings")+1])["permissions"]["allow"]
-    assert al==["mcp__maru__surface_put","mcp__maru__surface_patch"], al
+    assert al==["mcp__maru__surface_put","mcp__maru__surface_patch","mcp__maru__surface_ask"], al
 if mode=="root":
     assert "hooks" not in json.loads(a[a.index("--settings")+1])
+if mode=="pub":
+    assert c["env"].get("MARU_ASK_PUB")=="8"+"a"*511, c
+if mode=="nopub":
+    assert "MARU_ASK_PUB" not in c["env"], c
 ' "$T/argv.out" "$1" "${2:-}"; }
 wrap "$T/work" MARU_APP_SESSION=wiretest-1234
 if wrapcheck settings wiretest-1234 2>/dev/null; then ok "저장소 밖 세션: --mcp-config 와 permissions.allow"; else bad "배선(밖)"; fi
@@ -207,6 +211,13 @@ wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_NO_SURFACE_MCP=1
 if wrapcheck none 2>/dev/null; then ok "MARU_NO_SURFACE_MCP=1: 붙이지 않음"; else bad "배선(끔)"; fi
 wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_NO_SURFACE=1
 if wrapcheck settings wiretest-1234 2>/dev/null; then ok "MARU_NO_SURFACE=1 은 지시문만 끈다(MCP 는 계속 붙는다)"; else bad "MARU_NO_SURFACE=1 배선"; fi
+
+# R35 입력 부품의 공개 모듈러스: 질문 훅이 켜진 실행에서만 서버 env 에 넘긴다
+PUBX=8$(printf 'a%.0s' $(seq 511))
+wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_ASK_PUB="$PUBX"
+if wrapcheck pub wiretest-1234 2>/dev/null; then ok "R35 질문 훅이 켜진 실행: 서버 env 에 MARU_ASK_PUB"; else bad "R35 MARU_ASK_PUB 배선"; fi
+wrap "$T/work" MARU_APP_SESSION=wiretest-1234 MARU_ASK_PUB="$PUBX" MARU_NO_ASK=1
+if wrapcheck nopub wiretest-1234 2>/dev/null; then ok "R35 MARU_NO_ASK=1: 서버 env 에 공개 모듈러스 없음"; else bad "R35 MARU_NO_ASK=1 배선"; fi
 wrap "$T/work"
 if wrapcheck none 2>/dev/null; then ok "앱 세션 아님: 붙이지 않음"; else bad "배선(앱 아님)"; fi
 wrap "$R" MARU_APP_SESSION=roottest-1234
@@ -250,6 +261,108 @@ chk "계획 먼저: 하위 에이전트 안 호출은 막지 않음" "$(npre Bas
 chk "계획 먼저: 서버가 안 붙은 세션은 막지 않음" "$(NENV=MARU_SURFACE=1 npre Bash q5)" ""
 printf '{"v":1,"at":%s,"role":"assistant","text":"a"}\n' "$NOWS" >> "$NA/$NS.talk.jsonl"; rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate
 chk "계획 먼저: 답이 이미 적힌 턴(사용자 말 없는 알림 턴)은 막지 않음" "$(npre Bash q6)" ""
+
+# R32~R37 입력 부품(surface_ask): 서버를 띄워 두고 요청 파일을 확인한 뒤 서명한 답을 써 넣는다. openssl 이 없으면 건너뛴다
+if command -v openssl >/dev/null 2>&1; then
+  openssl genrsa -out "$T/k.pem" 2048 >/dev/null 2>&1
+  SD=$T/sask; mkdir -p "$SD"; chmod 700 "$SD"
+  KT=$(openssl rsa -in "$T/k.pem" -text -noout 2>/dev/null)
+  out=$("$PY" -I - "$SRV" "$SD" "$KT" <<'PYEOF'
+import json, os, re, subprocess, sys, time, hashlib
+srv, d, kt = sys.argv[1], sys.argv[2], sys.argv[3]
+def num(name):
+    m = re.search(name + r":\s*\n((?:\s+[0-9a-f:]+\n)+)", kt + "\n")
+    return int(m.group(1).replace(":", "").replace(" ", "").replace("\n", ""), 16)
+n, dd = num("modulus"), num("privateExponent")
+pub = format(n, "x"); assert len(pub) == 512
+DI = bytes.fromhex("3031300d060960864801650304020105000420")
+def sign(msg):
+    em = b"\x00\x01" + b"\xff" * (256 - 3 - 51) + b"\x00" + DI + hashlib.sha256(msg).digest()
+    return format(pow(int.from_bytes(em, "big"), dd, n), "x")
+def stext(rid, act, parts, vals):
+    l = ["maru-sask-v1", rid, act] + ([p["id"].encode().hex() + ":" + vals[p["id"]].encode().hex() for p in parts] if act == "answer" else [])
+    return "\n".join(l).encode()
+SID = "sask1234-test"
+env = dict(os.environ, MARU_APP_SESSION=SID, MARU_SURF_DIR=d, MARU_ASK_PUB=pub)
+res = []
+def call(args, answer=None, pre=None):
+    p = subprocess.Popen([sys.executable, "-I", srv], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True)
+    p.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "surface_ask", "arguments": args}}) + "\n"); p.stdin.flush()
+    if answer:
+        rq = os.path.join(d, SID + ".sask.json"); t0 = time.time()
+        req = {}
+        while "id" not in req and time.time() - t0 < 5:
+            time.sleep(0.05)
+            try: req = json.load(open(rq))
+            except (OSError, ValueError): req = {}
+        if "id" not in req: p.kill(); raise SystemExit("no request")
+        res.append(("req", oct(os.stat(rq).st_mode & 0o777), req["pid"] == p.pid, req["until"] - req["at"]))
+        for a in answer(req):
+            tmp = os.path.join(d, ".a.tmp"); open(tmp, "w").write(json.dumps(a)); os.replace(tmp, os.path.join(d, SID + ".sask.ans.json")); time.sleep(0.8)
+    out, _ = p.communicate(timeout=20)
+    r = json.loads(out)["result"]
+    return r["isError"], r["content"][0]["text"]
+parts = [{"id": "env", "t": "select", "label": "어디에?", "options": ["staging", "production"], "rec": "staging"}, {"id": "note", "t": "field", "label": "메모", "opt": True}]
+e, t = call({"s": "main", "parts": parts}); print("noon", e, "cannot show" in t)
+open(os.path.join(d, SID + ".saskon"), "w").close()
+def good(req):
+    v = {"env": "production", "note": "로그인 고침"}
+    return [{"v": 1, "id": req["id"], "action": "answer", "values": v, "sig": sign(stext(req["id"], "answer", req["parts"], v))}]
+e, t = call({"s": "main", "title": "배포", "parts": parts}, good); print("answer", e, json.loads(t))
+print("clean", sorted(x for x in os.listdir(d) if not x.endswith(".surf.jsonl")))
+lines = [json.loads(x) for x in open(os.path.join(d, SID + ".surf.jsonl"))]
+tb = lines[-1]["parts"][0]; print("record", lines[-1]["op"], lines[-1]["s"], tb["t"], tb["title"], tb["rows"])
+def forged(req):
+    v = {"env": "staging", "note": ""}
+    bad = {"v": 1, "id": req["id"], "action": "answer", "values": v, "sig": sign(b"other")}
+    off = {"v": 1, "id": req["id"], "action": "answer", "values": {"env": "dev", "note": ""}, "sig": sign(stext(req["id"], "answer", req["parts"], {"env": "dev", "note": ""}))}
+    sk = {"v": 1, "id": req["id"], "action": "skip", "values": {}, "sig": sign(stext(req["id"], "skip", [], {}))}
+    return [bad, off, sk]
+e, t = call({"s": "main", "parts": parts}, forged); print("forged", e, json.loads(t)["action"])
+lines = [json.loads(x) for x in open(os.path.join(d, SID + ".surf.jsonl"))]; print("skiprec", lines[-1]["parts"][0]["title"])
+for a in [{"parts": []}, {"parts": [{"id": "a", "t": "select", "label": "x", "options": ["one"]}]}, {"parts": [{"id": "a", "t": "field", "label": "x\ny"}]},
+          {"parts": [{"id": "a", "t": "field", "label": "x"}], "wait": 10}, {"parts": [{"id": "a", "t": "select", "label": "x", "options": ["a", "b"], "rec": "c"}]}]:
+    e, t = call(a); print("reject", e)
+open(os.path.join(d, SID + ".sask.json"), "w").write(json.dumps({"pid": os.getpid(), "until": time.time() + 100}))
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}); print("busy", e, "already open" in t)
+open(os.path.join(d, SID + ".sask.json"), "w").write(json.dumps({"pid": os.getpid(), "until": time.time() - 1}))
+def skip1(req): return [{"v": 1, "id": req["id"], "action": "skip", "values": {}, "sig": sign(stext(req["id"], "skip", [], {}))}]
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}, skip1); print("leftover", e, json.loads(t)["action"])
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "\ufeff"}]}); print("bom", e)
+# 기다리는 동안 다른 요청에 답하고, 취소 알림을 받으면 답 없이 끝낸다
+p = subprocess.Popen([sys.executable, "-I", srv], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True)
+def send(o): p.stdin.write(json.dumps(o) + "\n"); p.stdin.flush()
+send({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "surface_ask", "arguments": {"s": "main", "parts": [{"id": "a", "t": "field", "label": "x"}]}}})
+rq = os.path.join(d, SID + ".sask.json"); t0 = time.time()
+while not os.path.exists(rq) and time.time() - t0 < 5: time.sleep(0.05)
+send({"jsonrpc": "2.0", "id": 8, "method": "ping"})
+send({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": "surface_patch", "arguments": {"s": "main", "patches": [{"id": "x.y", "set": {"state": "ok"}}]}}})
+send({"jsonrpc": "2.0", "id": 10, "method": "tools/call", "params": {"name": "surface_ask", "arguments": {"parts": [{"id": "a", "t": "field", "label": "x"}]}}})
+got = [json.loads(p.stdout.readline())["id"] for _ in range(3)]
+send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7}})
+time.sleep(1.2); gone = not os.path.exists(rq)
+out, _ = p.communicate(timeout=10)
+lines = [json.loads(x) for x in open(os.path.join(d, SID + ".surf.jsonl"))]
+print("during", got, gone, out.strip() == "", lines[-1]["parts"][0]["title"])
+os.utime(os.path.join(d, SID + ".saskon"), (time.time() - 60, time.time() - 60))
+e, t = call({"parts": [{"id": "a", "t": "field", "label": "x"}]}); print("stale", e, "cannot show" in t)
+for r in res: print(*r)
+PYEOF
+)
+  chk "R34 saskon 이 없으면 바로 실패" "$(printf '%s\n' "$out" | grep '^noon')" "noon True True"
+  chk "R35 서명한 답은 도구 결과로" "$(printf '%s\n' "$out" | grep '^answer')" "answer False {'action': 'answer', 'values': {'env': 'production', 'note': '로그인 고침'}}"
+  chk "R36 끝나면 요청·답 파일을 지운다(saskon 은 앱 것)" "$(printf '%s\n' "$out" | grep '^clean')" "clean ['sask1234-test.saskon']"
+  chk "R37 답은 서피스에 표로 남는다" "$(printf '%s\n' "$out" | grep '^record')" "record put main table 배포 [['어디에?', 'production'], ['메모', '로그인 고침']]"
+  chk "R35 위조 서명·선택지 밖 값은 버리고, 서명한 건너뛰기만 받는다" "$(printf '%s\n' "$out" | grep '^forged')" "forged False skip"
+  chk "R37 건너뜀 기록" "$(printf '%s\n' "$out" | grep '^skiprec')" "skiprec 건너뜀"
+  chk "R33 형식이 틀린 질문은 거부(5가지)" "$(printf '%s\n' "$out" | grep -c '^reject True')" 5
+  chk "R34 열린 질문이 있으면 거부" "$(printf '%s\n' "$out" | grep '^busy')" "busy True True"
+  chk "R34 끝난 서버가 남긴 요청 파일은 치우고 묻는다" "$(printf '%s\n' "$out" | grep '^leftover')" "leftover False skip"
+  chk "R33 BOM 뿐인 라벨은 서버도 거부(앱 trim 과 같다)" "$(printf '%s\n' "$out" | grep '^bom')" "bom True"
+  chk "R36 기다리는 동안 ping·patch 에 답하고 두 번째 질문은 거부, 취소 알림이면 답 없이 끝내고 기록" "$(printf '%s\n' "$out" | grep '^during')" "during [8, 9, 10] True True 취소됨"
+  chk "R34 saskon 이 30초 넘게 낡으면 실패" "$(printf '%s\n' "$out" | grep '^stale')" "stale True True"
+  chk "R34 요청 파일: 모드 600, pid 는 서버, 기본 540초" "$(printf '%s\n' "$out" | grep '^req' | head -1)" "req 0o600 True 540"
+else ok "입력 부품 시험 건너뜀(openssl 없음)"; fi
 
 echo "$N 개 중 $([ $FAIL = 0 ] && echo 모두 통과 || echo 실패 있음)"
 exit $FAIL

@@ -6,10 +6,10 @@
     if (colsStore) { try { startOffNow = Lib.startOff(localStorage.getItem(Lib.START_KEY)); roleSt = Lib.roleLoad(localStorage.getItem(Lib.ROLE_KEY)); } catch (x) { startOffNow = false; } } // 새 시작 화면 끄기(reading-view R51)와 직군 저장값(R54)
     const m = init && typeof init.uiOpen === 'string' ? init.uiOpen : '';
     prevDevN = m === 'readfiles' && Number.isInteger(init.prevN) ? init.prevN : -1; // 시험 전용(readfiles): 목록을 받은 뒤 이 번호의 파일을 미리보기로 연다(-2 는 목록 보기)
-    if (m === 'read' || m === 'readfiles' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || m === 'readsurflive' || m === 'readlivedone' || m === 'readbusy' || m === 'readqueue' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey' || m === 'spacesread' || m === 'spacesmeetread') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
+    if (m === 'read' || m === 'readfiles' || m === 'readbg' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readwait' ||m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readlive' || (m === 'readsurflive' || m === 'readsask') || m === 'readlivedone' || m === 'readbusy' || m === 'readqueue' || m === 'readstop' || m === 'readended' || m === 'readfill' || m === 'readhold' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'readmenu' || m === 'readsurvey' || m === 'spacesread' || m === 'spacesmeetread') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: m !== 'readhold' && m !== 'read' && m !== 'readmermaid' && m !== 'readmermaidbig' && m !== 'readask'&& m !== 'readasked' && m !== 'readsurf' && m !== 'readsurftop' && m !== 'readsurfwx' && m !== 'readsurfpx' && m !== 'readsurfste' && m !== 'readsurfsteopen' && m !== 'readfill' && m !== 'readpaste' && m !== 'readpasteopen' && m !== 'readdrop' }; // 시험 전용: 저장값이 없는 작업 공간은 켜진 채로
     else if (!colsStore) readDevDefault = { on: false, w: Lib.READ_TERM_DEFAULT, rail: false }; // 스모크·다른 가짜 화면은 새 기본값(읽기 화면 켜짐)을 따르지 않고 예전 화면 그대로 둔다
     if (m === 'layout') readDevDefault = { on: true, w: Lib.READ_TERM_DEFAULT, rail: true }; // 시험 전용(MARU_APP_UI=layout): 화면 배치 캡처. 읽기 화면이 칼럼에 보인다
-    readDevWait = m === 'readwait'; readDevLive = m === 'readlive' || m === 'readsurflive'; readDevBusy = m === 'readbusy' || m === 'readstop' || m === 'readqueue'; readDevQueue = m === 'readqueue'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'spacesread' || m === 'spacesmeetread'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
+    readDevWait = m === 'readwait'; readDevLive = m === 'readlive' || (m === 'readsurflive' || m === 'readsask'); readDevBusy = m === 'readbusy' || m === 'readstop' || m === 'readqueue'; readDevQueue = m === 'readqueue'; readDevStop = m === 'readstop'; readDevMmBig = m === 'readmermaidbig'; readDevSend = m === 'read' || m === 'readmermaid' || m === 'readmermaidbig' || m === 'readrail' || m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurf' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx' || m === 'readempty' || m === 'start' || m === 'readcmd' || m === 'readatt' || m === 'readghost' || m === 'readfill' || m === 'readpaste' || m === 'readpasteopen' || m === 'readdrop' || m === 'readask' || m === 'readasked' || m === 'spacesread' || m === 'spacesmeetread'; readDevAsk = m === 'readask'; readDevMenu = m === 'readmenu'; readDevPerm = m === 'readperm' || m === 'readpermpart'; readDevPermPart = m === 'readpermpart'; readDevSurvey = m === 'readsurvey'; readDevDropShow = m === 'readdrop'; if (readDevDropShow) setReadDrop(false); readDevFill = m === 'readfill'; readDevHold = m === 'readhold'; readDevPaste = m === 'readpaste' || m === 'readpasteopen'; readDevPasteOpen = m === 'readpasteopen'; readDevGhost = m === 'readghost'; readDevCmd = m === 'readcmd'; readDevAtt = m === 'readatt'; readDevSteOpen = m === 'readsurfsteopen'; readDevTop = m === 'readsurfste' || m === 'readsurfsteopen' || m === 'readsurftop' || m === 'readsurfwx' || m === 'readsurfpx';
     applyReadLayout();
   }
 
@@ -1052,7 +1052,8 @@
     if (!p.todos.length) q.append(el('div', 'empty', T('todo.empty')));
     let prevTag = null;
     p.todos.forEach((it, i) => {
-      if (it.tag !== prevTag) { prevTag = it.tag; q.append(el('div', 'tag-head', it.tag === '추천' ? T('todo.tag.suggest') : it.tag)); }
+      const grp = (it.space || 'me') + '\n' + it.tag; // 칸이 다르면 같은 태그여도 다른 묶음. 회사 꼬리표는 개인 칸에서만(회사 칸에는 spaceName 이 없다)
+      if (grp !== prevTag) { prevTag = grp; const th = el('div', 'tag-head', it.tag === '추천' ? T('todo.tag.suggest') : it.tag); if (it.spaceName) th.append(' ', el('span', 'mv-tg', T('mem.space.tag', { name: it.spaceName }))); q.append(th); }
       const canFill = !!it.prompt;
       const rowEl = el('div', 'todo-row'); rowEl.dataset.i = String(i); rowEl.dataset.k = Lib.todoKey(it);
       const b = el(canFill ? 'button' : 'div', 'todo todo-main' + (canFill ? '' : ' manual'));
@@ -1130,6 +1131,7 @@
   const inboxStateKey = (st) => 'inbox.state.' + (['ok', 'risk', 'invalid', 'unknown'].includes(st) ? st : 'unknown');
   function approvalRow(a) {
     const row = el('div', 'apv'); row.dataset.kind = a.kind; row.dataset.slug = a.slug;
+    if (a.kind === 'space') return spaceAskRow(row, a, inboxRun); // 소속 질문(renderer-spaces.js)
     const top = el('div', 'apv-top'); top.append(el('span', 'apv-kind', T('inbox.kind.' + (['squad', 'widget', 'decision'].includes(a.kind) ? a.kind : 'skill'))), el('span', 'apv-name', a.name));
     row.append(top);
     if (a.description) row.append(el('div', 'apv-desc', a.description));
@@ -1192,6 +1194,7 @@
     const r = res && res.reason;
     if (r === 'risky') return T('inbox.err.risky') + (res.risks && res.risks.length ? '  ' + res.risks.join(' / ') : '');
     if (r === 'rejected' || r === 'cand-fail' || r === 'cand-reject') return T(r === 'rejected' ? 'inbox.err.rejected' : r === 'cand-fail' ? 'inbox.err.candFail' : 'inbox.err.candReject', { detail: res.detail || '' });
+    if (r === 'space-fail') return T('inbox.err.spaceFail', { detail: res.detail || '' });
     if (r === 'check-failed') return T('inbox.err.check');
     if (r === 'install-failed') return T('inbox.err.install');
     if (['exists', 'changed', 'builtin', 'trash', 'save', 'busy', 'not-maru', 'sk-problem', 'sk-risky', 'sk-layout'].includes(r)) return T('inbox.err.' + r);
@@ -1317,6 +1320,7 @@
     else if (it.needsCheck) cnt = el('span', 'cnt check', T('proj.check'));
     else cnt = el('span', 'cnt', T('proj.todos', { n: it.openTodos }));
     const pr = el('span', 'pr'); pr.append(cnt);
+    if (it.spaceName) pr.prepend(el('span', 'mv-tg', T('mem.space.tag', { name: it.spaceName }))); // 개인 칸에서 보는 회사 프로젝트의 꼬리표
     if (canDrag && it.kind === 'project') { const gr = el('span', 'grip', '⋮⋮'); gr.setAttribute('aria-hidden', 'true'); b.append(gr); } // 끌 수 있다는 표시(마우스를 올리면 보인다)
     b.append(el('span', 'pt', name), pr);
     b.title = canDrag && it.kind === 'project' ? name + '\n' + T('proj.row.tip') : showTag && it.doneAt ? name + '\n' + it.tag + ' · ' + it.doneAt : name;
@@ -1568,7 +1572,7 @@
     const acts = $('pd-actions'); acts.replaceChildren();
     const btn = (label, fn, cls, k) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.dataset.k = k; b.addEventListener('click', fn); acts.append(b); return b; };
     if (d.kind === 'unclassified') { // 분류 안 된 작업: 마루가 기록마다 맞는 프로젝트를 찾아 나누거나(분류 안 된 작업 전체), 이 묶음을 목록에서 뺀다(일지 파일은 그대로)
-      const ab = btn(T(askSortBusy ? 'proj.sortAsk.running' : 'proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip'); ab.classList.add('pj-ask-sort'); ab.disabled = askSortBusy;
+      if (!d.space || d.space === 'me') { const ab = btn(T(askSortBusy ? 'proj.sortAsk.running' : 'proj.act.askSort'), askMaruSort, 'primary', 'ask'); ab.title = T('proj.sortAsk.tip'); ab.classList.add('pj-ask-sort'); ab.disabled = askSortBusy; } // 마루에게 분류 맡기기는 개인 기록만(회사 기록은 개인 계정 모델에 보내지 않는다)
       btn(T('proj.act.hide'), hideUnsorted, '', 'hide');
       return;
     }

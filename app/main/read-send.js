@@ -1093,7 +1093,7 @@ function fakeTalkRes() {
     ].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
-  if (!fakeTalk && TEST_UI === 'readsurflive') { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
+  if (!fakeTalk && (TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역을 점검해 줘.'), row(1, 'assistant', '점검을 마쳤습니다. 가상 구역 두 곳을 확인했습니다.'), row(2, 'user', '이어서 빌드하고 시험까지 돌려 줘.')].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
@@ -1175,7 +1175,7 @@ function surfOut(ops, items, acts, kids) {
   const out = []; const now = Date.now(); const notes = L.talkTaskNotes(items); const used = new Set(); // 알림 하나는 한 줄에만(턴을 넘어서도)
   const keepTask = L.surfTaskKeep({ kids: kids instanceof Map ? kids : new Map(), stuckNote: WS.tr('surf.kid.stuck') });
   for (const t of surfTurnsOf(items)) {
-    let snap = L.surfBuild(ops, t.since, t.until);
+    let snap = L.surfDedupe(L.surfBuild(ops, t.since, t.until)); // R31: 같은 계획을 새 서피스 id 로 다시 그린 앞 것은 뺀다
     const modelBg = snap.surfaces.some((sf) => sf.s === L.SURFP_APP_BG || sf.parts.some((p) => p.t === 'steps' && p.items.some((i) => i.task)));
     const appBg = modelBg ? null : L.surfAppBg(acts, notes, t.since, t.until, now, used); // R27: 모델이 작업 id 목록을 그렸으면 앱은 따로 그리지 않는다
     if (!snap.surfaces.length && !appBg) continue;
@@ -1189,7 +1189,7 @@ function surfOut(ops, items, acts, kids) {
 }
 let fakeSurfT0 = 0;
 function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어낸 op 열을 시간에 맞춰 재생한다. 디스크를 읽지 않는다
-  if (TEST_UI !== 'readsurflive') return [];
+  if (!(TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) return [];
   if (!fakeSurfT0) fakeSurfT0 = Date.now();
   const el = Date.now() - fakeSurfT0;
   const us = items.filter((x) => x && x.role === 'user');

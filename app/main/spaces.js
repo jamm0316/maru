@@ -180,7 +180,7 @@ function syncCompanyAssets(p) {
   if (!fs.existsSync(script)) return;
   assetsRunning.add(p.claude);
   try {
-    require('child_process').execFile('/bin/bash', [script, p.claude, p.data, p.mem], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env: { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '' } }, () => { assetsRunning.delete(p.claude); });
+    require('child_process').execFile('/bin/bash', [script, p.claude, p.data, p.mem], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env: { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '', MARU_PERSONAL_CLAUDE: personalClaudeDir(), MARU_PERSONAL_DATA: path.join(ROOT, 'data') } }, () => { assetsRunning.delete(p.claude); });
   } catch { assetsRunning.delete(p.claude); }
 }
 // @MX:NOTE 모든 회사의 claude/settings.json 을 지금 회사 목록 기준으로 다시 합쳐 쓴다(R3). 나중에 등록한 회사의 폴더도 먼저 등록한 회사가 막는다. 취소된 회사 경로가 남아도 해는 없다

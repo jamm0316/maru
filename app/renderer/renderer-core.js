@@ -958,8 +958,8 @@
         readBuildSr.textContent = stg === 3 ? T('read.act.long') : stg === 2 ? T('read.act.quietsr') : stg === 1 ? T('read.act.tools', { n: mine.length }) : '';
       });
     }
-    const hd = Lib.actHead({ wait: readUx() === 'waiting', ph, n: mine.length }); // 머리 한 줄: 단계별 글(매초 「N초 전」만 바뀐다). 확인 대기면 캔버스를 숨기고(hide) 확인은 권한 카드가 맡는다
-    const ht = hd.kind === 'wait' ? T('read.act.head.wait') : hd.kind === 'long' ? T('read.act.long') : hd.kind === 'quiet' ? T('read.act.head.quiet', { t: readActDurText(hd.sec * 1000) }) : hd.kind === 'work' ? T('read.act.head.work', { n: hd.n }) : T('read.act.head.think');
+    const saskOn = !!readSaskCur(); const hd = Lib.actHead({ wait: readUx() === 'waiting' || saskOn, ph, n: mine.length }); // 입력 부품 카드가 기다리면(live-surface R34) 확인 대기처럼 캔버스를 숨긴다 // 머리 한 줄: 단계별 글(매초 「N초 전」만 바뀐다). 확인 대기면 캔버스를 숨기고(hide) 확인은 권한 카드가 맡는다
+    const ht = hd.kind === 'wait' ? T(saskOn ? 'read.sask.wait' : 'read.act.head.wait') : hd.kind === 'long' ? T('read.act.long') : hd.kind === 'quiet' ? T('read.act.head.quiet', { t: readActDurText(hd.sec * 1000) }) : hd.kind === 'work' ? T('read.act.head.work', { n: hd.n }) : T('read.act.head.think');
     if (readActT.textContent !== ht) readActT.textContent = ht;
     const ec = Lib.actErrCount(mine); const et = ec > 0 ? T('read.act.err', { n: ec }) : ''; if (readActErr.textContent !== et) readActErr.textContent = et;
     readActStepsPaint();
@@ -1315,6 +1315,100 @@
     const cur = readAskCur(); if (cur && cur.id === askId && readAskRefs) readAskPaint(cur);
     if (r === 'stale' || r === 'expired') syncWs();
   }
+  // ---- 입력 부품 카드(live-surface R34): 세션이 surface_ask 로 묻고 기다린다. 라벨·선택지는 모델이 쓴 글이라 textContent 로만 그린다.
+  // 기본으로 골라진 것이 없고(추천은 표시만), 사용자가 「보내기」를 누른 값만 main 에 보낸다(서명은 main 이 한다). 모델이 쓴 choice·next 단추는 이 길을 쓰지 않는다 ----
+  const readSaskEl = $('read-sask');
+  const readSaskStore = new Map(); // 요청 id -> 부품별 값(렌더러 메모리에만)
+  let readSaskId = ''; let readSaskVals = null; let readSaskRefs = null; let readSaskSending = false; let readSaskErr = ''; let readSaskSig = ''; let readSaskGone = null; let readSaskLast = null;
+  function readSaskCur() { // 지금 보일 입력 부품 요청(읽기 화면이 켜져 있고 세션이 끝나지 않았을 때만)
+    const w = readAskW();
+    return w && readCurOn && !readEl.hidden && !readEndedFlag() && w.sask && typeof w.sask === 'object' && Array.isArray(w.sask.parts) && typeof w.sask.id === 'string' ? w.sask : null;
+  }
+  const readSaskPartOk = (p, v) => (p.t === 'select' ? typeof v === 'string' && p.options.includes(v) : p.opt === true || (typeof v === 'string' && v.trim() !== ''));
+  const readSaskComplete = (a) => a.parts.every((p) => readSaskPartOk(p, readSaskVals[p.id]));
+  function readSaskPaint(a) { // 골라진 표시·단추 잠금·남은 시간·실패 이유만 고친다(글 칸의 포커스를 지킨다)
+    const R = readSaskRefs; if (!R) return;
+    for (const p of a.parts) { const r = R.parts[p.id]; if (!r || !r.opts) continue; r.opts.forEach((b, oi) => { const on = readSaskVals[p.id] === p.options[oi]; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); }
+    const mt = T('read.sask.meta', { time: readAskTime(a.until) }); if (R.meta.textContent !== mt) R.meta.textContent = mt;
+    R.send.disabled = readSaskSending || !readSaskComplete(a); R.skip.disabled = readSaskSending;
+    const st = T(readSaskSending ? 'read.sask.sending' : 'read.sask.send'); if (R.send.textContent !== st) R.send.textContent = st;
+    const et = readSaskErr ? T('read.sask.err.' + readSaskErr) : ''; if (R.err.textContent !== et) R.err.textContent = et; R.err.hidden = et === '';
+  }
+  // @MX:ANCHOR [sask-card] 입력 부품 카드를 짓는다(고르기 칸·한 줄 칸, 건너뛰기·보내기)
+  // @MX:SPEC docs/specs/live-surface.md
+  function readSaskBuild(a) {
+    readSaskId = a.id; readSaskErr = ''; readSaskSending = false;
+    readSaskVals = readSaskStore.get(a.id) || {}; readSaskStore.set(a.id, readSaskVals); while (readSaskStore.size > 8) readSaskStore.delete(readSaskStore.keys().next().value);
+    const refs = { parts: {}, meta: el('span', 'read-sask-meta'), send: null, skip: null, err: null };
+    const head = el('div', 'read-sask-head'); const ht = el('span', 'read-sask-t'); const dot = el('span', 'read-sask-dot'); dot.setAttribute('aria-hidden', 'true');
+    ht.append(dot, document.createTextNode(T('read.sask.title'))); head.append(ht, refs.meta);
+    const body = el('div', 'read-sask-body');
+    if (a.title) body.append(el('p', 'read-sask-sub', String(a.title)));
+    for (const p of a.parts) {
+      const box = el('div', 'read-sask-q'); const lab = el('div', 'read-sask-ql'); lab.append(el('span', 'read-sask-qt', String(p.label)));
+      const r = {};
+      if (p.t === 'select') {
+        lab.append(el('span', 'read-sask-kind', T('read.ask.single')));
+        const row = el('div', 'read-sask-row'); row.setAttribute('role', 'radiogroup'); row.setAttribute('aria-label', String(p.label)); r.opts = [];
+        p.options.forEach((op) => {
+          const b = el('button', 'read-ask-opt'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', 'false');
+          const ic = el('span', 'read-ask-ic'); ic.setAttribute('aria-hidden', 'true'); b.append(ic, el('span', 'read-ask-ol', String(op)));
+          if (p.rec === op) b.append(el('span', 'read-sask-tag', T('read.sask.rec')));
+          b.addEventListener('click', () => { if (modalOpen() || readSaskSending) return; const cur = readSaskCur(); if (!cur || cur.id !== readSaskId) return; readSaskVals[p.id] = readSaskVals[p.id] === op ? undefined : op; readSaskErr = ''; readSaskPaint(cur); }); // 다시 누르면 풀린다
+          row.append(b); r.opts.push(b);
+        });
+        box.append(lab, row);
+      } else {
+        const sub = p.hint || (p.opt ? T('read.sask.opt') : ''); if (sub) lab.append(el('span', 'read-sask-kind', String(sub)));
+        const inp = el('input', 'read-ask-in read-sask-in'); inp.type = 'text'; inp.maxLength = p.max; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', String(p.label));
+        inp.value = typeof readSaskVals[p.id] === 'string' ? readSaskVals[p.id] : '';
+        inp.addEventListener('input', () => { const cur = readSaskCur(); if (!cur || cur.id !== readSaskId) return; readSaskVals[p.id] = inp.value; readSaskErr = ''; readSaskPaint(cur); });
+        const comp = { on: false, end: 0 }; inp.addEventListener('compositionstart', () => { comp.on = true; }); inp.addEventListener('compositionend', () => { comp.on = false; comp.end = Date.now(); });
+        inp.addEventListener('keydown', (e) => { // Enter: 모두 채워졌으면 보낸다. 한글 조합을 확정하는 Enter 는 막지 않는다
+          if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229 || comp.on || Date.now() - comp.end < 50) return;
+          e.preventDefault(); if (e.repeat || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+          const cur = readSaskCur(); if (cur && cur.id === readSaskId && readSaskComplete(cur)) readSaskSend('answer');
+        });
+        r.input = inp; box.append(lab, inp);
+      }
+      refs.parts[p.id] = r; body.append(box);
+    }
+    const foot = el('div', 'read-sask-foot'); const acts = el('div', 'read-sask-acts');
+    refs.skip = el('button', 'btn', T('read.sask.skip')); refs.skip.type = 'button'; refs.skip.addEventListener('click', () => { readSaskSend('skip'); });
+    refs.send = el('button', 'btn read-ask-send', T('read.sask.send')); refs.send.type = 'button'; refs.send.addEventListener('click', () => { readSaskSend('answer'); });
+    acts.append(refs.skip, refs.send); foot.append(el('p', 'read-sask-note', T('read.sask.foot')), acts);
+    refs.err = el('p', 'read-ask-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readSaskEl.replaceChildren(head, body, foot, refs.err); readSaskRefs = refs;
+  }
+  function renderReadSask() { // 1초마다 지나간다(남은 시간). 카드는 요청이 바뀔 때만 다시 짓는다
+    const w = readAskW(); const a = readSaskCur();
+    if (!w || (readSaskLast && readSaskLast.wsId !== w.id)) { readSaskLast = null; readSaskGone = null; }
+    if (a) { readSaskLast = { id: a.id, until: a.until, wsId: w.id }; readSaskGone = null; }
+    else if (readSaskLast) { if (Date.now() / 1000 >= readSaskLast.until - 3) readSaskGone = { wsId: readSaskLast.wsId, at: Date.now() }; readSaskLast = null; } // 답하지 않고 시간이 지났다: 상태 줄이 잠시 알린다
+    const sig = a ? a.id : '';
+    if (sig !== readSaskSig) {
+      const had = readSaskEl.contains(document.activeElement); readSaskSig = sig;
+      readFollow(() => { if (a) { readSaskBuild(a); readSaskEl.hidden = false; } else { readSaskRefs = null; readSaskId = ''; readSaskEl.replaceChildren(); readSaskEl.hidden = true; } });
+      if (had && !readSaskEl.contains(document.activeElement)) { try { readTa.focus(); } catch (x) { /* 무시 */ } }
+    }
+    if (a && readSaskRefs) readSaskPaint(a);
+  }
+  const readSaskExpiredShow = () => !!readSaskGone && readSaskGone.wsId === activeId && Date.now() - readSaskGone.at < 120000;
+  async function readSaskSend(action) {
+    const a = readSaskCur(); if (!a || a.id !== readSaskId || readSaskSending || modalOpen()) return;
+    if (action === 'answer' && !readSaskComplete(a)) { readSaskErr = 'empty'; readSaskPaint(a); return; }
+    const id = activeId; const askId = a.id;
+    const values = {}; if (action === 'answer') for (const p of a.parts) values[p.id] = typeof readSaskVals[p.id] === 'string' ? readSaskVals[p.id] : '';
+    readSaskSending = true; readSaskErr = ''; readSaskPaint(a);
+    let res = null;
+    try { res = await window.maru.readSaskAnswer(id, { askId, action, values }); } catch (x) { res = null; }
+    readSaskSending = false;
+    if (res && res.ok === true) { readSaskStore.delete(askId); syncWs(); return; }
+    const r0 = res && typeof res.reason === 'string' ? res.reason : 'invalid'; const r = r0 === 'inactive' ? 'stale' : r0;
+    readSaskErr = ['expired', 'busy-ui', 'save', 'stale', 'empty', 'invalid'].includes(r) ? r : 'save'; // 모르는 까닭은 「다시 보내세요」
+    const cur = readSaskCur(); if (cur && cur.id === askId && readSaskRefs) readSaskPaint(cur);
+    if (r === 'stale' || r === 'expired') syncWs();
+  }
   function readTermBtnPaint(wait) { // 읽기 화면 머리의 터미널 단추: 문구(열기/접기)와 대기 점
     const b = $('read-term'); const key = readTermFolded ? 'read.term.open' : 'read.term.fold'; const t = b.querySelector('.read-term-t');
     if (t.textContent !== T(key)) t.textContent = T(key); t.setAttribute('data-i18n', key);
@@ -1323,11 +1417,11 @@
     if (wait === true) b.setAttribute('aria-description', T('read.term.wait.aria')); else b.removeAttribute('aria-description');
   }
   function renderReadStatus() { // 작업 중·답 기다림 표시(읽기 영역 맨 아래 줄)와 접힌 띠의 점·테두리
-    renderReadAsk(); startSync();
+    renderReadAsk(); renderReadSask(); startSync();
     const ux = readCurOn ? readUx() : ''; const wait = ux === 'waiting'; const sessSrc = readCurOn ? readSessSrc() : ''; const comp = sessSrc === 'precompact'; const busy = ux === 'busy' || comp;
     readActRender(); const boxOn = !readActEl.hidden && !comp; // 활동 상자가 보이면 작업 중 한 줄은 상자의 머리가 대신한다(답 대기 안내는 그대로)
     const whyTxt = wait ? readAskWhyTxt() : '';
-    const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : busy && !boxOn ? T('read.busy') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
+    const txt = wait ? (whyTxt ? T('read.wait') + ' ' + whyTxt : T('read.wait')) : comp ? T('read.compacting') : readSaskCur() && !boxOn ? T('read.sask.wait') : busy && !boxOn ? T('read.busy') : readSaskExpiredShow() ? T('read.sask.err.expired') : readAskExpiredShow() ? T('read.ask.expired') : readAskLeftShow() ? T('read.ask.left') : '';
     const lastAt = readItems.length && readItems[readItems.length - 1] && Number.isFinite(readItems[readItems.length - 1].at) ? readItems[readItems.length - 1].at : 0; const markShown = readMarks.some((m) => m.kind === 'compact' && m.at >= lastAt); // 이 압축의 구분 줄이 이력에 있다
     const cOn = sessSrc === 'compact' && !markShown; if (readCompactedEl.hidden === cOn) { const nr = readNearBottom(); readCompactedEl.textContent = T('read.compacted'); readCompactedEl.hidden = !cOn; if (nr && !readEl.hidden) readBody.scrollTop = readBody.scrollHeight; } else if (cOn && readCompactedEl.textContent !== T('read.compacted')) readCompactedEl.textContent = T('read.compacted'); // 압축을 마쳤다: 대화 끝에 흐린 한 줄(앱이 만든 줄. 다음 질문이 오면 표지가 죽어 사라진다)
     const near = readNearBottom(); const was = readStatusEl.hidden;

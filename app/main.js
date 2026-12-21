@@ -24,6 +24,7 @@ require('./main/candidates');
 require('./main/tips');
 require('./main/mcp-connect');
 const NOTICES = require('./main/notices');
+require('./main/space-ask');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
