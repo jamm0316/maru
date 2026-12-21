@@ -1708,7 +1708,7 @@ body.read-sel-on .read-item .read-acts{opacity:0;pointer-events:none}
 .sd-link{align-self:flex-start;font:inherit;font-size:14px;font-weight:600;text-align:left;color:var(--ink);background:transparent;border:0;padding:0;cursor:pointer;overflow-wrap:anywhere}
 .sd-link:hover,.sd-link:focus-visible{text-decoration:underline;outline:none}
 .sd-why{margin:0;padding-left:18px;font-size:13px;color:var(--soft);line-height:1.6;overflow-wrap:anywhere}
-.sd-foot{display:flex;justify-content:flex-end}
+.sd-foot{display:flex;justify-content:flex-end;gap:6px}
 .sd-nf{font-size:12px;padding:4px 10px}
 #sd-runs .pd-row .sched-mark{align-self:center}
 .se-dlg{gap:14px}

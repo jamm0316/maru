@@ -31,7 +31,8 @@ TEXT_MAX = 300          # 항목 글 길이
 REASON_MAX = 200
 TELL_MAX = 3            # 한 번에 알리는 최대 수
 TOLD_DAYS = 7           # 같은 key 는 이 기간 안에 다시 알리지 않는다
-TOLD_KEEP_DAYS = 30     # told.jsonl 에 남기는 기간
+DISMISS_DAYS = 30       # 「맞지 않음」 key 는 이 기간 판정 전에 뺀다(told 7일과 별도)
+TOLD_KEEP_DAYS = 30    # told.jsonl 에 남기는 기간
 TOLD_MAX_LINES = 2000
 MODEL_SECS = 240
 FILE_MAX = 256 * 1024
@@ -242,9 +243,9 @@ READERS = {"todos": read_todos, "journal": read_journal, "reports": read_reports
 
 # ---- 알린 기록 data/schedule-runs/<id>/told.jsonl: 한 줄에 {at, key, text} ----
 
-def read_told(run_dir):
+def read_told(run_dir, name="told.jsonl"):
     out = []
-    for line in read_text(os.path.join(run_dir, "told.jsonl"), 1024 * 1024).split("\n"):
+    for line in read_text(os.path.join(run_dir, name), 1024 * 1024).split("\n"):
         try:
             o = json.loads(line)
         except (ValueError, RecursionError):
@@ -264,6 +265,12 @@ def parse_at(s):
 def recent_keys(told, now):
     keep = now - datetime.timedelta(days=TOLD_DAYS)
     return {o["key"] for o in told if (parse_at(o["at"]) or keep) > keep}
+
+
+def dismissed_keys(run_dir, now):
+    """사용자가 앱에서 「맞지 않음」으로 표시한 key(dismissed.jsonl, 앱이 쓴다). DISMISS_DAYS 안의 것만."""
+    keep = now - datetime.timedelta(days=DISMISS_DAYS)
+    return {o["key"] for o in read_told(run_dir, "dismissed.jsonl") if (parse_at(o["at"]) or keep) > keep}
 
 
 def write_told(run_dir, told, new, now):
@@ -455,7 +462,7 @@ def run(sid):
         now = datetime.datetime.now(datetime.timezone.utc)
         today = datetime.date.today()
         told = read_told(run_dir)
-        items, errs = gather(data, inputs, today, sid, recent_keys(told, now))
+        items, errs = gather(data, inputs, today, sid, recent_keys(told, now) | dismissed_keys(run_dir, now))
         result["errors"].extend(errs)
         if not items:
             return finish("ok")
@@ -474,7 +481,7 @@ def run(sid):
             verdict, why = verdicts[n]
             if verdict == "알림" and len(tell) >= TELL_MAX:
                 verdict = "보류"  # 한 번에 3개까지만 알린다. 넘친 것은 다음 실행에 다시 판정한다
-            row = {"source": it["source"], "text": it["text"], "verdict": verdict, "reason": why, "new": True}
+            row = {"source": it["source"], "text": it["text"], "verdict": verdict, "reason": why, "new": True, "key": it["key"]}
             result["items"].append(row)
             if verdict == "알림":
                 tell.append(it)
