@@ -8,7 +8,7 @@
 #   앱이 띄운 세션이면 context_window 의 사용 비율·창 크기·입력 토큰도 data/state/app/<MARU_APP_SESSION>.ctx 에 쓴다(아래 "컨텍스트 사용량").
 # 병합: 쓰기 전에 기존 usage.json 과 창별로 합친다(여러 세션이 한 파일을 공유한다). resets_at 이 더 늦은 쪽이 이기고, 같으면 pct 가 높은 쪽, 들어온 창이 없으면 기존 창을 둔다.
 #   이미 지난 resets_at 을 가진 기존 창은 더 새로운 들어온 창을 이기지 못한다. 합친 결과가 기존과 같으면(들어온 값이 아무것도 앞서지 못하면) 파일을 건드리지 않는다(at 도 그대로).
-#   한계: 모든 세션이 data/usage.json 하나를 공유하므로, 작업 공간마다 다른 계정으로 로그인해 있으면 수치가 섞인다.
+#   한계: 같은 칸의 세션은 usage.json 하나를 공유하므로, 한 칸 안에서 작업 공간마다 다른 계정으로 로그인해 있으면 수치가 섞인다.
 # 통과: 사용자의 statusLine 을 읽기만 해서(순서: $PWD/.claude/settings.local.json, $PWD/.claude/settings.json, 사용자 설정 $CLAUDE_CONFIG_DIR 또는 ~/.claude 의 settings.json)
 #   처음 나오는 command 형을 같은 입력으로 실행해 그 출력을 그대로 내보낸다(마지막에 exec 해서 대기하는 셸이 남지 않는다). 없으면 아무것도 출력하지 않는다.
 #   이 스크립트 자신을 가리키면(재귀) 건너뛴다. ~/.claude 아래에는 절대 쓰지 않는다.
@@ -17,7 +17,9 @@
 input=""
 if [ ! -t 0 ]; then { input=$(head -c 262144 2>/dev/null); cat >/dev/null 2>&1; } 2>/dev/null; fi
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd -P) || exit 0
-dir=$here/../data
+# 쓰는 폴더: 칸을 따른다(app-data.sh). 회사 칸 세션은 자기 MARU_DATA 에 쓴다. 앱이 그 칸의 state/app 에서 .ctx 를 찾고, 회사 계정의 사용량이 개인 usage.json 에 섞이지 않는다.
+APPDATA_DIR=$here/../data; [ -f "$here/app-data.sh" ] && . "$here/app-data.sh" "$here/../data" 2>/dev/null
+dir=$APPDATA_DIR
 
 # python3 찾기: 폴백 후보 디렉터리 먼저, 없으면 PATH. 못 찾으면 비움.
 py=""

@@ -211,4 +211,14 @@ mkdir -p "$R/data/state/app"; ln -s "$T/ctx.before" "$CD/ctxsess-0004.ctx"; us '
 check "ctx: 대상이 링크면 쓰지 않음" sh -c '[ -L "$1" ] && ! grep -q 77 "$2"' _ "$CD/ctxsess-0004.ctx" "$T/ctx.before"
 rm -rf "$R/data/state"
 
+# ---- 칸: 회사 칸 세션은 자기 MARU_DATA 에만 쓴다(spaces.md 상태 폴더). 앱은 그 칸의 state/app 에서 .ctx 를 읽는다 ----
+CO=$T/co/acme; mkdir -p "$CO/claude" "$CO/data/state/app" "$R/data/state/app"; cp "$UJ" "$T/uj.before" 2>/dev/null || : > "$T/uj.before"
+SPIN='{"context_window":{"used_percentage":33,"context_window_size":200000,"total_input_tokens":66000},"rate_limits":{"five_hour":{"used_percentage":88,"resets_at":4000000000}}}'
+us "$SPIN" MARU_APP_SESSION=ctxsess-co01 MARU_SPACE=company/acme CLAUDE_CONFIG_DIR="$CO/claude" MARU_DATA="$CO/data" >/dev/null
+check "칸: 회사 칸의 ctx 는 회사 state/app 에 쓰고 개인에는 없음" sh -c 'grep -q "\"tok\":66000" "$1" && [ ! -e "$2" ]' _ "$CO/data/state/app/ctxsess-co01.ctx" "$CD/ctxsess-co01.ctx"
+check "칸: 회사 칸의 사용량은 회사 usage.json 에 쓰고 개인 것은 그대로" sh -c 'grep -q "\"pct\":88" "$1" && { [ -f "$2" ] || : > "$2.none"; cmp -s "$2" "$3" || [ -e "$2.none" ]; }' _ "$CO/data/usage.json" "$UJ" "$T/uj.before"
+us "$SPIN" MARU_APP_SESSION=ctxsess-co02 MARU_SPACE=company/acme MARU_DATA="$CO/data" >/dev/null
+check "칸: 칸 변수가 어긋나면(계정 폴더 다름) 저장소 data 에 쓰고 회사 폴더에는 쓰지 않음" [ -f "$CD/ctxsess-co02.ctx" -a ! -e "$CO/data/state/app/ctxsess-co02.ctx" ]
+rm -rf "$R/data/state"
+
 echo; if [ $FAIL = 0 ]; then echo "test-usage: OK ($N 항목)"; exit 0; else echo "test-usage: 실패 $FAIL / $N"; exit 1; fi
