@@ -17,7 +17,7 @@ const picks = (a) => (Array.isArray(a) ? a.slice(0, 8).map((p) => ({ q: p && Num
 // 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
-  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 64) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), items: Array.isArray(v.items) ? v.items : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
+  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
   'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },

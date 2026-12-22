@@ -67,7 +67,9 @@ t('모바일: 맥 알림은 허용된 채널만, 회사 칸 작업 공간의 알
 });
 t('모바일: 답은 채널마다 보낼 것만 남긴다(대화의 브랜치·컨텍스트는 빼고, 그 밖은 성공 여부만)', () => {
   const v = L.mobileCallOut('talk:get', { key: 'k', items: [{ role: 'user' }], more: false, ctx: { pct: 3 }, git: 'main', model: 'opus', live: '', surf: null });
-  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'live', 'more', 'surf']);
+  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'live', 'more', 'same', 'surf']);
+  assert.strictEqual(L.mobileCallOut('talk:get', { key: 'k', same: true }).same, true); // 폰이 2초마다 다시 읽을 때 기록이 그대로면 목록을 다시 받지 않는다
+  assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'w1', key: 'x'.repeat(100) }] }, dev, me).args[0].key.length, 100); // 맥의 기록 key(세션 id·시각·크기)를 자르지 않는다
   assert.deepStrictEqual(L.mobileCallOut('read:send', { ok: false, reason: 'busy', path: '/Users/x' }), { ok: false, reason: 'busy' });
   assert.strictEqual(L.mobileCallOut('read:stop', true), true);
   assert.strictEqual(L.mobileCallOut('read:stop', '/Users/x'), null);
