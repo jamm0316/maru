@@ -192,7 +192,10 @@ function syncPersonalAssets() {
   const script = path.join(ROOT, 'scripts', 'claude-assets.sh');
   if (!fs.existsSync(script)) return;
   personalAssetsRunning = true;
+  let lang = '';
+  try { lang = require('./workspaces').curLang() === 'en' ? 'en' : 'ko'; } catch { lang = ''; } // install.sh 를 돌릴 때(system.js)와 같은 언어 판정
   const env = { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '', MARU_DATA: path.join(ROOT, 'data'), CLAUDE_CONFIG_DIR: personalClaudeDir() };
+  if (lang) env.MARU_LANG = lang;
   try {
     require('child_process').execFile('/bin/bash', [script, '--personal'], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env }, () => { personalAssetsRunning = false; });
   } catch { personalAssetsRunning = false; }
