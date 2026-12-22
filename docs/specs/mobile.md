@@ -79,7 +79,7 @@
 | 폰 표지 | `app/main/system.js` | `function fromMain` | 폰 이벤트는 `MOB.eventOk` 만 통과(R2) |
 | 폰 화면 | `app/renderer/mobile/` | `m.js`·`sw.js` | 폰 웹 화면, 서비스 워커(껍데기·푸시 알림) |
 | 맥 창 | `app/renderer/renderer.js` | `function openMobile` | 「폰 연결」: 켜기·Tailscale 로 열기·QR·기기 끊기 |
-| 푸시 | `app/main/mobile-push.js` · `app/main/mobile.js` | `[mobile-push]` | VAPID·aes128gcm, `mobileNotify`(notices.js `push` 가 부른다) |
+| mobile-push | app/main/mobile.js | `function mobileNotify(` | 앱 알림을 폰 푸시로(notices.js `push` 가 부른다). 암호화는 `app/main/mobile-push.js`(VAPID·aes128gcm) |
 | 푸시 판정 | `app/lib/mobile.js` | `mobilePushPick` | 보낼 알림 종류·칸, 구독 주소 검사(`mobilePushSubOk`) |
 | 시험 | `app/tests/mobile.js` | | 순수 판정과 소스 구역 |
 
