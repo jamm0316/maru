@@ -5,8 +5,8 @@
   let spCur = 'me'; // 지금 칸. 띠에는 이 칸의 작업 공간만 보인다
   let spSwitching = 0; // 단추로 칸을 바꾼 시각. 그 뒤 2.5초는 활성 작업 공간이 다른 칸이어도 칸을 되돌리지 않는다
   let spChecks = {}; // slug -> true|false|null (claude auth status)
-  let spMeAcct = null; // 개인 계정 { email } | false(로그인 안 됨) | null(확인 전)
-  let spAcct = {}; // slug -> { email, org, same } 로그인된 회사 계정(같은 계정 경고·메뉴 표시)
+  let spMeAcct = null; // 개인 계정 { email, plan } | false(로그인 안 됨) | null(확인 전)
+  let spAcct = {}; // slug -> { email, org, same, plan } 로그인된 회사 계정(같은 계정 경고·메뉴 표시)
   let spLogin = null; // 로그인 전용 작업 공간을 연 회사 { slug, name, timer, at, sawWs, relogin }
   let spMeetDone = false; let spMeetFocused = false; let spSwKey = ''; let spDev = '';
   const spLastActive = {};
@@ -99,12 +99,14 @@
     if (!Lib.validSpace(space) || space === spCur || modalOpen()) return;
     spCur = space; spSwitching = Date.now(); spMenuClose();
     try { await window.maru.spacesSetLast(space); } catch (x) { /* 무시: 이번 실행에서는 그대로 */ }
-    renderWs(); spRenderAll();
+    renderWs(); spRenderAll(); poll(); // 플랜 사용량 같은 칸별 값을 다음 주기까지 기다리지 않고 바꾼다
     await spEnter(space);
     spSwitching = Date.now(); renderWs(); spRenderAll();
   }
   window.maru.onSpaceStep((d) => { if (!spData || modalOpen()) return; const nx = Lib.spaceStep(spData.spaces, spCur, d); if (nx) spGo(nx); });
-  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); settingsSpaceChanged(); spAcctPaint(); }
+  function spRenderAll() { spRenderSw(); spRenderNote(); spRenderExp(); spMeetPaint(); settingsSpaceChanged(); wgSetPlan(spPlanNow()); spAcctPaint(); }
+  // 지금 칸 계정의 플랜 이름. 확인 전이거나 로그인이 풀렸으면 ''(다른 칸 값을 남기지 않는다)
+  function spPlanNow() { const co = spCur !== 'me' ? spCur.slice(8) : ''; const v = co ? (spChecks[co] === false ? null : spAcct[co]) : spMeAcct; return v && typeof v.plan === 'string' ? v.plan : ''; }
   // 왼쪽 아래 사용자 칩 둘째 줄: 지금 칸의 로그인 계정 「(이메일)」. 칸을 바꾸면 그 칸 값으로, 모르면 「확인 중」(이전 칸 값을 남기지 않는다)
   function spAcctPaint() {
     const line = $('user-acct'); const chip = $('user-chip');
@@ -127,7 +129,7 @@
     if (a) {
       const k = Lib.spaceOfWs(a);
       if (k === spCur) spLastActive[k] = a.id;
-      else if (Date.now() - spSwitching > 2500) { spCur = k; window.maru.spacesSetLast(k).catch(() => {}); renderWs(); }
+      else if (Date.now() - spSwitching > 2500) { spCur = k; window.maru.spacesSetLast(k).then(() => poll(), () => {}); renderWs(); }
     }
     spRenderAll();
   }
@@ -346,11 +348,11 @@
   async function spCheckAll() {
     if (!spData || spLogin) return;
     let me = null; try { me = await window.maru.spacesMyAccount(); } catch (x) { me = null; }
-    if (me && me.ok) spMeAcct = me.loggedIn && typeof me.email === 'string' ? { email: me.email } : false;
+    if (me && me.ok) spMeAcct = me.loggedIn && typeof me.email === 'string' ? { email: me.email, plan: typeof me.plan === 'string' ? me.plan : '' } : false;
     for (const c of spCompanies()) {
       if (c.state !== 'active') continue;
       let r = null; try { r = await window.maru.spacesCheckLogin(c.slug); } catch (x) { r = null; }
-      if (r && r.ok && typeof r.loggedIn === 'boolean') { spChecks[c.slug] = r.loggedIn; spAcct[c.slug] = r.loggedIn ? { email: typeof r.email === 'string' ? r.email : '', org: typeof r.org === 'string' ? r.org : '', same: r.same === true } : null; }
+      if (r && r.ok && typeof r.loggedIn === 'boolean') { spChecks[c.slug] = r.loggedIn; spAcct[c.slug] = r.loggedIn ? { email: typeof r.email === 'string' ? r.email : '', org: typeof r.org === 'string' ? r.org : '', same: r.same === true, plan: typeof r.plan === 'string' ? r.plan : '' } : null; }
     }
     spRenderAll();
   }

@@ -384,6 +384,42 @@ t('읽기 쪽 훅 파일(대화·활동·질문·파일목록·표면·ctx)은 �
   assert.ok(/ctxFile = \(w\) => .*STATE_DIR\(w\.space\)/.test(st));
 });
 
+t('플랜 이름: auth status 의 값을 보기 좋게 바꾸고, 모르면 빈 글이며 지금 칸 계정 것만 쓴다', () => {
+  assert.deepStrictEqual(['max', 'team', 'pro', 'enterprise', 'team_premium'].map(L.planLabel), ['Max', 'Team', 'Pro', 'Enterprise', 'Team Premium']);
+  for (const bad of ['?', '', null, undefined, 5, '<b>', 'x'.repeat(30)]) assert.strictEqual(L.planLabel(bad), '');
+  const src = srcText('renderer/renderer-spaces.js'); const line = src.split('\n').find((l) => l.includes('function spPlanNow()'));
+  const at = (spCur, spChecks, spAcct, spMeAcct) => new Function('spCur', 'spChecks', 'spAcct', 'spMeAcct', line + '; return spPlanNow();')(spCur, spChecks, spAcct, spMeAcct);
+  const co = { acme: { plan: 'Team' } }; const me = { plan: 'Max' };
+  assert.strictEqual(at('me', {}, co, me), 'Max'); assert.strictEqual(at('company/acme', {}, co, me), 'Team');
+  assert.strictEqual(at('company/acme', { acme: false }, co, me), ''); assert.strictEqual(at('company/zed', {}, co, me), ''); assert.strictEqual(at('me', {}, co, false), '');
+  assert.ok(/function spRenderAll\(\) \{[^\n]*wgSetPlan\(spPlanNow\(\)\)/.test(src));
+  assert.ok(/d\.id === 'usage' && wgPlan \? t \+ ' \(' \+ wgPlan \+ '\)' : t/.test(srcText('renderer/renderer-widgets.js')));
+  assert.ok(/spacesSetLast\(k\)\.then\(\(\) => poll\(\)/.test(src), '⌘숫자로 칸이 바뀌어도 바로 다시 읽는다');
+});
+t('플랜 사용량은 지금 칸 data 에서 읽고, 값이 없으면 개인 값 대신 없다고 적는다', () => {
+  const st = srcText('main/state.js'); const fn = st.slice(st.indexOf('function readUsage()'), st.indexOf('const memCountCache'));
+  const files = { '/p/usage.json': 7, '/c/usage.json': 61 }; let cur = 'me'; let reads = 0;
+  const run = new Function('env', 'with (env) { const usageCache = { file: "", mtime: -1, size: -1, val: null }; let fakeUsage = null; ' + fn + '; return readUsage; }')({
+    FAKE_USAGE: null, ROOT: '/r', SMOKE: false, TEST_UI: null, TEST_FX: null, FAKE_PROJ: false, path,
+    dataRootOf: (s) => (s === 'me' ? '/p' : s === 'company/a' ? '/c' : '/none'),
+    require: () => ({ curSpace: () => cur }),
+    fs: { lstatSync: (f) => { if (!(f in files)) throw new Error('ENOENT'); return { isFile: () => true, mtimeMs: 1, size: 9 }; } },
+    readHead: (f) => { reads++; return { text: String(files[f]) }; },
+    L: { USAGE_MAX_BYTES: 4096, parseUsage: (x) => Number(x) },
+  });
+  assert.strictEqual(run(), 7); assert.strictEqual(run(), 7); assert.strictEqual(reads, 1, '같은 칸은 캐시');
+  cur = 'company/a'; assert.strictEqual(run(), 61, '시각·크기가 같아도 칸이 바뀌면 다시 읽는다');
+  cur = 'company/b'; assert.strictEqual(run(), null, '값이 없는 회사는 null');
+  cur = 'me'; assert.strictEqual(run(), 7);
+  const cl = st.slice(st.indexOf('function clearCompanyUsage('), st.indexOf('// 레벨·「기억 N개」')); const gone = [];
+  const clear = new Function('fs', 'path', 'ROOT', 'dataRootOf', cl + '; return clearCompanyUsage;')({ unlinkSync: (f) => gone.push(f) }, path, '/r', (s) => '/co/' + s.slice(8));
+  clear('company/a'); clear('me'); clear(undefined); assert.deepStrictEqual(gone, ['/co/a/usage.json'], '로그인을 지운 회사 것만 지운다');
+  assert.ok(/still-in[^\n]*\n[^\n]*clearCompanyUsage\('company\/' \+ slug\)/.test(srcText('main/spaces.js')));
+  const side = srcText('renderer/renderer-side.js');
+  assert.ok(/\$\('u-none'\)\.hidden = !!v/.test(side) && /\$\('usage'\)\.hidden = false/.test(side));
+  assert.ok(/spacesSetLast\(space\)[^\n]*\n[^\n]*poll\(\)/.test(srcText('renderer/renderer-spaces.js')));
+});
+
 t('읽기 화면 캡처 모드(spacesread·spacesmeetread)와 풀림 띠 자리·첫 만남 카드 자리', () => {
   for (const f of ['main/state.js', 'main/read-send.js', 'renderer/renderer-side.js']) assert.ok(srcText(f).includes('spacesmeetread') && srcText(f).includes('spacesread'), f);
   assert.ok(/'spacesread'/.test(srcText('main/spaces.js')) && /spacesmeetread/.test(srcText('main/spaces.js')));
