@@ -3,6 +3,7 @@
 // 바깥에서 온 글은 textContent 로만 그린다. 열쇠는 이 기기의 localStorage 에만 둔다.
 (function () {
 const KEY = 'maru.mobile.key';
+const BUILD = '1222e'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -364,6 +365,16 @@ function liveBox(host, snap) {
     if (box.childNodes.length) host.appendChild(box);
   }
 }
+// 화면 높이 진단(12-22 실기: 홈 화면 앱 바닥 띠). 설정 시트 맨 아래 작은 글로 보인다. 숫자만, 개인 정보 없음
+function diagText() {
+  const probe = (h) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1px;visibility:hidden;pointer-events:none;height:' + h; document.body.appendChild(d); const v = Math.round(d.getBoundingClientRect().height); d.remove(); return v; };
+  const v = window.visualViewport; const r = $app.getBoundingClientRect();
+  const sb = probe('env(safe-area-inset-bottom)'); const stp = probe('env(safe-area-inset-top)');
+  const sa = (navigator.standalone === true || (matchMedia && matchMedia('(display-mode: standalone)').matches)) ? 'app' : 'web';
+  return ['v' + BUILD + ' ' + sa, 'scr ' + screen.width + 'x' + screen.height + ' in ' + innerWidth + 'x' + innerHeight + ' doc ' + document.documentElement.clientHeight,
+    'vv ' + (v ? Math.round(v.height) + '@' + Math.round(v.offsetTop) + ' s' + v.scale.toFixed(2) : '-') + ' app ' + Math.round(r.top) + '-' + Math.round(r.bottom),
+    'dvh ' + probe('100dvh') + ' lvh ' + probe('100lvh') + ' svh ' + probe('100svh') + ' safe ' + stp + '/' + sb].join('\n');
+}
 function busyText() { const n = inSpace().filter((w) => w.state === 'busy').length; return n ? T('busyN', { n }) : T('idle'); }
 function sheetBox(cls) {
   const sc = el('div', 'scrim'); sc.onclick = () => { st.sheet = null; render(); };
@@ -402,12 +413,14 @@ function renderSheet() {
     const sh = sheetBox('me');
     sh.appendChild(el('div', 'h1', T('settings')));
     sh.appendChild(el('div', 'sub', st.off ? T('macOff') : T('macOn')));
+    setTimeout(() => { const d = sh.querySelector('.diag'); if (d) d.textContent = diagText(); }, 0);
     const out = el('button', 'opt neg', T('unpair')); out.onclick = async () => { if (!confirm(T('unpairQ'))) return; try { await call('mobile:forget-me'); } catch { /* 맥이 꺼져 있으면 폰에서만 지운다 */ } forget(); };
     const seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', T('theme'));
     for (const [v, k] of [['', 'thSys'], ['dark', 'thDark'], ['light', 'thLight']]) { const b = el('button', st.theme === v ? 'on' : '', T(k)); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(st.theme === v)); b.onclick = () => { st.theme = v; if (v) localStorage.setItem('maru.mobile.theme', v); else localStorage.removeItem('maru.mobile.theme'); applyTheme(); render(); }; seg.appendChild(b); }
     sh.appendChild(seg);
     renderNoti(sh);
     sh.appendChild(out);
+    sh.appendChild(el('div', 'diag'));
   }
 }
 // ---- 알림(웹 푸시, 1c). iOS 는 홈 화면에 추가한 앱에서만, 사용자가 단추를 눌렀을 때만 허락을 묻는다 ----
