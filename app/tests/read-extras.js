@@ -1043,7 +1043,7 @@ t('지난 대화: main 은 세션 uuid 만 받고 폴더를 다시 찾으며 pty
   assert.ok(/pastRows\(sid\)\.find\(\(x\) => x\.row\.sid === sid\)/.test(blk), '폴더는 main 이 다시 만든 목록에서 찾는다');
   assert.ok(/ipcMain\.handle\('past:list', \(e\) => \{\s*if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\)/.test(blk) && /ipcMain\.handle\('past:pick', async \(e\) => \{\s*if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?fromMain\(e\)\)/.test(blk));
   assert.ok(/dialog\.showOpenDialog/.test(blk) && /w\.pendingPick = true/.test(blk) && !/askConsent/.test(blk));
-  assert.ok(/function (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastRemember\(w\) \{\s*if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?resumeActive\(\)/.test(blk) && /lstatSync\(L\.transcriptFileFor/.test(blk), '설정이 꺼져 있으면 적지 않고 기록 파일은 존재만 본다');
+  assert.ok(/function (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastRemember\(w\) \{\s*if \(!(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?resumeActive\(\)/.test(blk) && /lstatSync\(L\.transcriptFind\(/.test(blk), '설정이 꺼져 있으면 적지 않고 기록 파일은 존재만 본다');
   assert.ok(/(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastRemember\(w\);\s*const tsid = (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?talkSid\(w\); (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?killPty\(w\)/.test(main) && /if \(!on\) (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?pastForget\(\);/.test(main));
   assert.ok(/const pick = !resume && w\.pendingPick === true; w\.pendingPick = false;/.test(main) && /!resume && !pick && !w\.fx/.test(main));
   assert.ok(/pastOpen: \(sid\) => ipcRenderer\.invoke\('past:open', String\(sid\)\.slice\(0, 64\)\)/.test(pre) && /pastPick: \(\) => ipcRenderer\.invoke\('past:pick'\)/.test(pre));

@@ -49,7 +49,7 @@ function openWorkspacesForDecision() {
     return { id: w.id, sid: wsSessionUuid(w), atMs: Math.max(rec && Number.isFinite(rec.atMs) ? rec.atMs : 0, w.lastOutputAt || 0), live: true };
   }).filter((x) => x.sid);
 }
-const decisionFs = { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p) };
+const decisionFs = { lstat: (p) => fs.lstatSync(p), stat: (p) => fs.statSync(p), realpath: (p) => fs.realpathSync(p), readdir: (p) => fs.readdirSync(p), readText: (p) => fs.readFileSync(p, 'utf8') };
 // ---- 읽기 화면: 세션이 끝난 뒤 다시 시작(read:restart) ----
 // 끝났다는 판정은 L.readEnded(순수). 애매하면 거짓이다. 시험·스모크 모드는 개발용 모드 readended 일 때만 참이다
 function readEndedOf(w, now) {
@@ -214,7 +214,7 @@ function pastRemember(w) {
   const sid = w.term ? wsSessionUuid(w) : (L.validSessionUuid(w.endSid) ? w.endSid : (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null));
   if (!sid) return;
   try {
-    const t = fs.lstatSync(L.transcriptFileFor(projectsDirs(w.space || 'me')[0], fs.realpathSync(w.cwd), sid));
+    const t = fs.lstatSync(L.transcriptFind(projectsDirs(w.space || 'me')[0], fs.realpathSync(w.cwd), sid, decisionFs)); // 없으면 null → 던진다
     if (!t.isFile()) return;
   } catch { return; }
   const cur = L.readPastFile(pastFile(), process.getuid());
