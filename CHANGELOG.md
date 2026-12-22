@@ -6,6 +6,24 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-22
+
+### Added
+- In-app notices by kind: each of seven kinds (waiting for your answer, approval, failure, work you asked for done, progress, new memory or decision, background work) can notify, only list, or be off. The panel has a "Needed by me" tab and filters by space, session and kind.
+- Per-session notices: the workspace menu sets a session to follow the default, needed only, all, list only, or off for an hour.
+- An instruction to a working sub-session goes in right away and runs alongside its current work. `maru tell --after` waits until the current work ends (up to 12 hours).
+- `maru tell --fork` opens a side session that copies a sub-session's conversation for long side work (up to two per session).
+
+### Changed
+- Every session follows fact-checking rules: it states only what it checked, says when a check came back empty, and does not hand you terminal commands.
+- Answers start faster: the memory hook that runs every turn no longer reloads its setup.
+- The running dog moves like a seesaw instead of sliding.
+
+### Fixed
+- The company space sandbox no longer blocks builds (Gradle, Maven, npm caches) or branch switches.
+- Skills you uploaded to your personal Claude account now appear in the company space.
+- A long pasted question is no longer cut short, and its paste card shows instead of raw tags.
+
 ## [1.10.1] - 2026-12-21
 
 ### Added
