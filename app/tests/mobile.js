@@ -18,11 +18,27 @@ t('모바일: 작업 공간 인자는 칸을 본다(회사 칸은 기기에서 �
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'c1' }] }, { ...dev, company: true }, me).ok, true);
   assert.strictEqual(L.mobileCallCheck({ name: 'read:stop', args: ['zz'] }, dev, me).reason, 'no-ws');
 });
-t('모바일: 보내기는 빈 글·너무 긴 글을 거절하고, 이미지 표·auto 는 넘기지 않는다', () => {
+t('모바일: 보내기는 빈 글·너무 긴 글을 거절하고, 이미지 표는 맥이 준 모양만, auto 는 넘기지 않는다', () => {
   assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '  ' }] }, dev, me).reason, 'bad-args');
   assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: 'x'.repeat(L.MOBILE_TEXT_MAX + 1) }] }, dev, me).reason, 'bad-args');
-  const r = L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '안녕', tokens: ['a'], auto: true, now: true }] }, dev, me);
-  assert.deepStrictEqual(r.args, [{ id: 'w1', text: '안녕', now: true }]);
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '안녕', tokens: ['a'] }] }, dev, me).reason, 'bad-args', '이상한 표는 거절');
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '', tokens: Array(5).fill(0).map((_, i) => String(i).repeat(32)) }] }, dev, me).reason, 'bad-args', '사진은 4장까지');
+  const tk = 'ab'.repeat(16);
+  const r = L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '안녕', tokens: [tk], auto: true, now: true }] }, dev, me);
+  assert.deepStrictEqual(r.args, [{ id: 'w1', text: '안녕', tokens: [tk], now: true }]);
+  assert.ok(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '', tokens: [tk] }] }, dev, me).ok, '사진만 보내기');
+});
+
+t('모바일: 사진 붙이기는 base64 JPEG·PNG 머리만, 3MB 까지 받는다', () => {
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)]).toString('base64');
+  const r = L.mobileCallCheck({ name: 'read:paste-bytes', args: ['w1', jpg] }, dev, me);
+  assert.ok(r.ok && r.args[1] instanceof Uint8Array && r.args[1].length === 104);
+  assert.strictEqual(L.mobileImgBytes(Buffer.from('GIF89a' + 'x'.repeat(20)).toString('base64')), null, 'GIF 등은 거절');
+  assert.strictEqual(L.mobileImgBytes('not base64!'), null);
+  assert.strictEqual(L.mobileImgBytes(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(3 * 1024 * 1024)]).toString('base64')), null, '3MB 넘으면 거절');
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:paste-bytes', args: ['c1', jpg] }, dev, me).reason, 'space', '회사 칸은 켠 기기만');
+  const o = L.mobileCallOut('read:paste-bytes', { ok: true, token: 'ab'.repeat(16), w: 10, path: '/secret', thumb: 'data:image/png;base64,AA' });
+  assert.deepStrictEqual(Object.keys(o).sort(), ['ok', 'reason', 'thumb', 'token']);
 });
 t('모바일: 질문 답하기는 기기에서 허용한 때만, 「터미널에서」 답은 거절한다', () => {
   assert.strictEqual(L.mobileCallCheck({ name: 'read:perm-pick', args: ['w1', 0, 'sig'] }, { ...dev, answer: false }, me).reason, 'no-answer');

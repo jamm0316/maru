@@ -61,7 +61,7 @@ const rand = (n) => crypto.randomBytes(n).toString('base64url');
 const shortCode = () => Array.from({ length: 8 }, () => L.MOBILE_PAIR_SHORT_ABC[crypto.randomInt(L.MOBILE_PAIR_SHORT_ABC.length)]).join(''); // 홈 화면 앱에서 손으로 치는 코드
 
 // ---- 서버 ----
-const BODY_MAX = 256 * 1024;
+const BODY_MAX = 256 * 1024; const CALL_BODY_MAX = 4 * 1024 * 1024; // 짝짓기는 작게, 열쇠를 낸 요청만 사진(base64)을 담을 만큼
 function hostOk(req) {
   const h = String(req.headers.host || '').toLowerCase();
   // DNS 다시 묶기 막기: 루프백 이름이거나 Tailscale 기기 이름(*.ts.net)만
@@ -83,10 +83,11 @@ function send(res, code, obj) {
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
   res.end(body);
 }
-function readBody(req) {
+function readBody(req, max) {
+  const lim = Number.isInteger(max) ? max : BODY_MAX;
   return new Promise((resolve) => {
     let n = 0; const parts = [];
-    req.on('data', (c) => { n += c.length; if (n > BODY_MAX) { req.destroy(); resolve(null); } else parts.push(c); });
+    req.on('data', (c) => { n += c.length; if (n > lim) { req.destroy(); resolve(null); } else parts.push(c); });
     req.on('end', () => { try { resolve(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { resolve(null); } });
     req.on('error', () => resolve(null));
   });
@@ -118,7 +119,7 @@ async function onPair(req, res) {
   send(res, 200, { ok: true, key, device: { id: dev.id, name } });
 }
 async function onCall(req, res, dev) {
-  const b = await readBody(req);
+  const b = await readBody(req, CALL_BODY_MAX);
   const chk = L.mobileCallCheck(b, dev, wsSpace);
   if (!chk.ok) {
     if (chk.reason === 'not-allowed') console.error('[mobile] 허용 목록 밖 요청 거절: ' + String(b && b.name).slice(0, 64).replace(/[^\w:.-]/g, '?')); // R6: 거절을 남긴다
@@ -134,7 +135,7 @@ async function onCall(req, res, dev) {
   if (chk.name === 'mobile:push-key') { if (!PUSH.vapidOk(cfg.vapid)) { cfg.vapid = PUSH.vapidNew(); save(); } return send(res, 200, { ok: true, value: PUSH.vapidPublic(cfg.vapid) }); }
   if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }
   if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); return; }
-  if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null } }); }
+  if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null, company: dev.company === true } }); } // company: 이 기기에 회사 칸을 켰는지(폰이 회사 탭 안내에 쓴다)
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
   try { const value = await fn(mobileEvent(dev), ...chk.args); send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, value) }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
@@ -185,7 +186,7 @@ const STATIC = {
   '/icon-512.png': [path.join(RDIR, 'mobile', 'icon-512.png'), 'image/png'],
   '/apple-touch-icon.png': [path.join(RDIR, 'mobile', 'icon-180.png'), 'image/png'],
 };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function sendStatic(res, [f, type]) {
   let body; try { body = fs.readFileSync(f); } catch { return send(res, 404, { ok: false }); }
   res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
