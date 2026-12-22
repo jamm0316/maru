@@ -28,6 +28,7 @@ require('./tests/notices');
 require('./tests/user-menu');
 require('./tests/mcp-connect');
 require('./tests/sign-release');
+require('./tests/mobile');
 require('./tests/onboard');
 require('./tests/main-load');
 require('./tests/find');

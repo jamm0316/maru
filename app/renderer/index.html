@@ -707,6 +707,21 @@
   </div>
 </div>
 
+<!-- 모달: 폰 연결(모바일 화면, docs/specs/mobile.md). 켜기·QR·연결된 기기. 내용은 renderer.js 가 채운다 -->
+<div class="backdrop" id="dlg-mob" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="mob-title">
+    <div class="dlg-head"><h2 class="dlg-title serif" id="mob-title" data-i18n="mob.title">폰 연결</h2>
+      <div class="btn-row"><button type="button" class="btn ghost" id="mob-close" data-i18n="common.close">닫기</button></div></div>
+    <div class="hint" data-i18n="mob.sub">핸드폰에서 마루와 이어서 이야기하고 질문에 답할 수 있어요. 맥이 켜져 있을 때만 이어져요.</div>
+    <div class="mob-on"><span id="mob-state" role="status"></span><button type="button" class="btn" id="mob-toggle"></button></div>
+    <div class="mob-qr" id="mob-qr" hidden><canvas id="mob-qrc" width="232" height="232" aria-label="QR"></canvas><div class="hint" id="mob-qr-note" role="status"></div></div>
+    <div class="hint" id="mob-note" role="status"></div>
+    <div class="btn-row" id="mob-acts"></div>
+    <div class="mlabel" id="mob-dev-h" data-i18n="mob.devices" hidden>연결된 기기</div>
+    <div class="rows" id="mob-devs" role="list"></div>
+  </div>
+</div>
+
 <!-- 모달: MCP 연결 관리(읽기 전용 목록, 내용은 renderer.js 가 채운다). 끄기·다시 연결은 「/mcp 열기」로 입력줄에 /mcp 를 채워 Claude Code 안에서 한다 -->
 <div class="backdrop" id="dlg-mcp" hidden>
   <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="mcp-title">
@@ -776,6 +791,7 @@
 <script src="../lib/notices.js"></script>
 <script src="../lib/space-ask.js"></script>
 <script src="../lib/find-text.js"></script>
+<script src="../lib/mobile.js"></script>
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>

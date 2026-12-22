@@ -25,7 +25,8 @@ const P = isNode
     require('./lib/tips'),
     require('./lib/notices'),
     require('./lib/space-ask'),
-    require('./lib/find-text'))
+    require('./lib/find-text'),
+    require('./lib/mobile'))
   : globalThis.MaruLibParts;
 const {
   modelJsonSplit, tokenLedgerLine, busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
@@ -145,6 +146,7 @@ const {
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice, NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass, NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts, noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute, noticeText, noticeDay, noticeToastMerge,
   ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag,
   FIND_Q_MAX, FIND_MAX, FIND_DEBOUNCE_MS, findFold, findInSegments, findStep, findCountLabel,
+  MOBILE_CALLS, mobileCallOut, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq,
 } = P;
 
 const api = {
@@ -212,6 +214,7 @@ const api = {
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice, NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass, NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts, noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute, noticeText, noticeDay, noticeToastMerge,
   ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag,
   FIND_Q_MAX, FIND_MAX, FIND_DEBOUNCE_MS, findFold, findInSegments, findStep, findCountLabel,
+  MOBILE_CALLS, mobileCallOut, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출

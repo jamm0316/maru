@@ -98,6 +98,7 @@
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.settings'), 'menuitem', openSettings));
     m.append(item(T('menu.mcp'), 'menuitem', openMcp));
+    m.append(item(T('menu.mobile'), 'menuitem', openMobile)); // 폰 연결(docs/specs/mobile.md)
     const nAppr = lastPanels && lastPanels.inbox ? lastPanels.inbox.approvals.length : 0;
     const inboxItem = item(T('menu.inbox'), 'menuitem', openInboxCard);
     if (nAppr > 0) { inboxItem.append(el('span', 'pill-n', String(nAppr))); inboxItem.setAttribute('aria-label', T('menu.inbox.aria', { n: nAppr })); }
@@ -583,6 +584,62 @@
   let mcpLogos = {}; let mcpConn = {}; let mcpRowNote = {}; let mcpPoll = null; let mcpSpace = 'me';
   function mcpStopPoll() { if (mcpPoll) { clearInterval(mcpPoll); mcpPoll = null; } }
   function mcpReset() { mcpData = null; mcpNote = ''; mcpLogos = {}; mcpRowNote = {}; mcpStopPoll(); for (const n of Object.keys(mcpConn)) { try { window.maru.mcpConnectCancel(n); } catch (e) { /* 무시 */ } } mcpConn = {}; }
+  // ---- 폰 연결(모바일 화면, docs/specs/mobile.md): 켜기·끄기, Tailscale 로 열기, QR, 연결된 기기 끊기 ----
+  let mobTimer = 0;
+  function openMobile() {
+    if (modalOpen() || su.open) return;
+    openModal($('dlg-mob'), $('mob-close'), { close: () => { clearTimeout(mobTimer); closeModal($('dlg-mob')); } });
+    $('mob-qr').hidden = true; $('mob-note').textContent = ''; $('mob-acts').textContent = '';
+    mobLoad(true);
+  }
+  async function mobLoad(withQr) {
+    let st = null; try { st = await window.maru.mobileStatus(); } catch (e) { st = null; }
+    if ($('dlg-mob').hidden || !st) return;
+    $('mob-state').textContent = T(st.running ? 'mob.on' : 'mob.off');
+    const tg = $('mob-toggle'); tg.textContent = T(st.enabled ? 'mob.turnOff' : 'mob.turnOn');
+    tg.onclick = async () => { await window.maru.mobileSetEnabled(!st.enabled); $('mob-qr').hidden = true; mobLoad(!st.enabled); };
+    const devs = $('mob-devs'); devs.textContent = ''; $('mob-dev-h').hidden = !st.devices.length;
+    for (const d of st.devices) {
+      const row = el('div', 'mob-dev'); row.setAttribute('role', 'listitem');
+      const t = el('div'); t.append(el('div', '', d.name), el('div', 'hint', d.last ? T('mob.last', { t: new Date(d.last).toLocaleString() }) : T('mob.never')));
+      const b = el('button', 'btn ghost', T('mob.revoke')); b.type = 'button';
+      b.onclick = async () => { if (!window.confirm(T('mob.revoke.confirm', { name: d.name }))) return; await window.maru.mobileRevoke(d.id); mobLoad(false); };
+      row.append(t, b); devs.append(row);
+    }
+    if (st.running && withQr) mobPair();
+  }
+  async function mobPair() {
+    clearTimeout(mobTimer);
+    let p = null; try { p = await window.maru.mobilePairStart(); } catch (e) { p = null; }
+    if ($('dlg-mob').hidden || !p) return;
+    const acts = $('mob-acts'); acts.textContent = ''; $('mob-note').textContent = '';
+    if (!p.ts.found) { $('mob-note').textContent = T('mob.ts.none'); return; }
+    if (!p.ts.online) { $('mob-note').textContent = T('mob.ts.offline'); return; }
+    if (!p.url) { $('mob-note').textContent = T('mob.ts.noName'); return; }
+    if (!p.ts.serving) {
+      $('mob-note').textContent = T('mob.ts.serveNote');
+      const b = el('button', 'btn primary', T('mob.ts.serve')); b.type = 'button';
+      b.onclick = async () => {
+        b.disabled = true; const r = await window.maru.mobileTsServe();
+        if (r && r.ok) return mobPair();
+        b.disabled = false; $('mob-note').textContent = T(r && r.reason === 'busy' ? 'mob.ts.busy' : r && r.reason === 'enable' ? 'mob.ts.enable' : 'mob.ts.fail');
+        if (r && r.reason === 'enable' && !$('mob-ts-en')) { const en = el('button', 'btn', T('mob.ts.enableBtn')); en.type = 'button'; en.id = 'mob-ts-en'; en.onclick = () => window.maru.mobileTsEnable(); acts.append(en); }
+      };
+      acts.append(b); return;
+    }
+    mobDrawQr(p.qr); $('mob-qr').hidden = false; $('mob-qr-note').textContent = T('mob.qr.note', { m: Math.max(1, Math.round((p.expiresAt - Date.now()) / 60000)) });
+    const again = el('button', 'btn ghost', T('mob.qr.again')); again.type = 'button'; again.onclick = mobPair; acts.append(again);
+    mobTimer = setTimeout(() => { if (!$('dlg-mob').hidden) mobLoad(false); }, Math.max(0, p.expiresAt - Date.now()) + 1000);
+  }
+  function mobDrawQr(qr) {
+    const c = $('mob-qrc'); const x = c.getContext('2d'); const n = qr && Number.isInteger(qr.n) ? qr.n : 0;
+    const cs = getComputedStyle(document.documentElement); // QR 은 밝은 바탕에 어두운 칸이어야 카메라가 읽는다(테마와 무관한 고정 변수)
+    x.fillStyle = cs.getPropertyValue('--qr-bg').trim() || 'white'; x.fillRect(0, 0, c.width, c.height);
+    if (!n || typeof qr.cells !== 'string' || qr.cells.length !== n * n) return;
+    const q = 4; const s = Math.floor(c.width / (n + q * 2)); const o = Math.floor((c.width - s * n) / 2);
+    x.fillStyle = cs.getPropertyValue('--qr-fg').trim() || 'black';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.cells[r * n + k] === '1') x.fillRect(o + k * s, o + r * s, s, s);
+  }
   function openMcp() {
     if (modalOpen() || su.open) return;
     openModal($('dlg-mcp'), $('mcp-close'), { close: () => { closeModal($('dlg-mcp')); mcpReset(); } });

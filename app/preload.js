@@ -16,6 +16,14 @@ contextBridge.exposeInMainWorld('maru', {
   onPtyExit: (cb) => { ipcRenderer.on('pty:exit', (_e, id, c) => cb(String(id), c)); },
   onPtyRestart: (cb) => { ipcRenderer.on('pty:restart-request', (_e, id) => cb(String(id))); },
   getWorkspaces: () => ipcRenderer.invoke('ws:get'),
+  // 모바일 화면(폰) 연결: 켜기·끄기, 짝짓기 코드, 기기 보기·끊기(docs/specs/mobile.md). 열쇠는 렌더러에 오지 않는다
+  mobileStatus: () => ipcRenderer.invoke('mobile:status'),
+  mobileSetEnabled: (on) => ipcRenderer.invoke('mobile:set-enabled', on === true),
+  mobilePairStart: () => ipcRenderer.invoke('mobile:pair-start'),
+  mobileTsServe: () => ipcRenderer.invoke('mobile:ts-serve'),
+  mobileTsEnable: () => ipcRenderer.invoke('mobile:ts-enable'),
+  mobileRevoke: (id) => ipcRenderer.invoke('mobile:revoke', String(id).slice(0, 32)),
+  mobileSetDevice: (id, o) => ipcRenderer.invoke('mobile:set-device', String(id).slice(0, 32), { company: !!(o && o.company === true), answer: !(o && o.answer === false) }),
   activateWorkspace: (id) => ipcRenderer.invoke('ws:activate', String(id)),
   newWsPick: () => ipcRenderer.invoke('ws:new-pick'), // main 이 폴더 선택창을 연다. 돌려받는 것은 표시용 문자열·폴더 이름·표(token)
   newWsDefault: () => ipcRenderer.invoke('ws:new-default'), // 인자 없음: main 이 마루 폴더를 검사해 표시용 문자열·이름·표(token)만 돌려준다
