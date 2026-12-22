@@ -185,6 +185,47 @@ mem_reconcile() {
   hist_git add -A -- "$1/INDEX.txt" >/dev/null 2>&1 && { hist_git diff --cached --quiet -- "$1/INDEX.txt" 2>/dev/null || hist_git commit -q -m "reconcile: INDEX.txt 를 기억 파일에 맞춤" -- "$1/INDEX.txt" >/dev/null 2>&1; }
   return 0
 }
+# 모델 호출 앞(잠금을 쥔 채, mem_reconcile 다음): 대화 세션이 기억을 직접 고치며 만든 머리말 문제를 다룬다(R51).
+# (1) 여러 줄 목록 접기와 cues 상한 맞추기처럼 뜻을 바꾸지 않는 것은 코드가 고쳐 이력에 남긴다.
+# (2) 못 고치는 파일은 `이름<탭>사유` 로 MEM_KNOWN_BAD 에 적는다. mem_validate 는 그 문제만 봐주므로 파일 하나가 틀려도 회고 전체가 멈추지 않는다.
+# 까닭(2026-12-21): cues 가 10개인 기억 하나 때문에 두 칸의 회고가 하루 가까이 모두 건너뛰어졌다.
+# mem_settle_bad <memdir> <기록 이름(reflect|dream|mem-edit)>. 항상 0.
+# @MX:ANCHOR [mem-settle-bad] 틀린 기억 파일을 고치거나 따로 적어 두고 회고를 계속하게 한다
+# @MX:SPEC docs/specs/memory-loop.md
+MEM_KNOWN_BAD=""
+mem_settle_bad() {
+  local mem=$1 f name out l files
+  MEM_KNOWN_BAD=""
+  command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ] || return 0
+  out=$({ python3 -I "$_maru_lib/memmeta.py" fold-sources "$mem"; python3 -I "$_maru_lib/memmeta.py" trim-cues "$mem"; } 2>/dev/null | sort -u)
+  if [ -n "$out" ]; then
+    while IFS= read -r l; do
+      declare -F log >/dev/null && log "머리말 고침: $l"
+      hist_git add -A -- "$mem/$l" >/dev/null 2>&1
+      hist_git diff --cached --quiet -- "$mem/$l" 2>/dev/null || hist_git commit -q -m "settle: 머리말 목록을 형식에 맞춤" -- "$mem/$l" >/dev/null 2>&1
+    done <<< "$out"
+  fi
+  mkdir -p "$STATE" 2>/dev/null
+  f="$STATE/known-bad.$2"
+  [ -L "$f" ] && return 0
+  { for l in "$mem"/*.md; do
+      [ -e "$l" ] || continue
+      name=$(basename "$l"); [ "$name" = MEMORY.md ] && continue
+      if [ ! -s "$l" ]; then printf '%s\t%s\n' "$name" "빈 파일"
+      elif ! mem_head_ok "$l"; then printf '%s\t%s\n' "$name" "frontmatter 없음"; fi
+    done
+    python3 -I "$_maru_lib/memmeta.py" problems "$mem" 2>/dev/null
+  } > "$f" 2>/dev/null || return 0
+  if [ ! -s "$f" ]; then rm -f "$f"; notify_clear badfile.memory; return 0; fi
+  MEM_KNOWN_BAD=$f
+  [ "$2" = mem-edit ] && return 0   # 앱은 회고·정리 로그만 읽는다. 여기서 알림 표지를 남기면 회고가 알릴 기회를 잃는다
+  files=$(cut -f1 "$f" | sort -u | head -3 | tr '\n' ' ' | sed 's/ $//')
+  notify_state badfile.memory "$files" "기억 파일 형식 오류 — 그 파일만 빼고 계속: $(head -n 3 "$f" | cut -f1,2 | tr '\t\n' ': ')" \
+    "$(T "형식이 틀린 기억 파일이 있습니다($files). 나머지 기억은 계속 정리합니다. 마루에게 「형식이 틀린 기억 파일을 고쳐 줘」라고 말하면 됩니다." "Some memory files have a format error ($files). The rest is still being updated. Ask Maru to fix the memory files with a format error.")"
+  return 0
+}
+mem_head_ok() { awk 'NR==1{ if($0!="---") exit 1; next } /^---[[:space:]]*$/{exit (n?0:1)} /^name:/{n=1} END{exit (n?0:1)}' "$1"; }
+mem_is_known_bad() { [ -n "$MEM_KNOWN_BAD" ] && [ -f "$MEM_KNOWN_BAD" ] && grep -qxF "$(printf '%s\t%s' "$1" "$2")" "$MEM_KNOWN_BAD"; }
 # 모델 호출 뒤, mem_validate 앞: 본 세션이 싣는 MEMORY.md 를 상시 핵심과 maru 범위 줄만으로 다시 만든다. mem_regen_short <memdir> <snapdir>
 mem_regen_short() {
   [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] || return 0
@@ -224,9 +265,9 @@ mem_validate() {
     [ -e "$f" ] || continue
     name=$(basename "$f"); [ "$name" = MEMORY.md ] && continue
     after=$((after+1))
-    [ -s "$f" ] || { echo "빈 파일: $name"; return 1; }
-    awk 'NR==1{ if($0!="---") exit 1; next } /^---[[:space:]]*$/{exit (n?0:1)} /^name:/{n=1} END{exit (n?0:1)}' "$f" \
-      || { echo "frontmatter(--- / name:) 없음: $name"; return 1; }
+    if [ ! -s "$f" ]; then mem_is_known_bad "$name" "빈 파일" || { echo "빈 파일: $name"; return 1; }
+    elif ! mem_head_ok "$f"; then mem_is_known_bad "$name" "frontmatter 없음" || { echo "frontmatter(--- / name:) 없음: $name"; return 1; }
+    fi
     grep -qF "($name)" "$idx" || { echo "$idxname에 없음: $name"; return 1; }
   done
   for n in $(grep -o '([a-z0-9][a-z0-9-]*\.md)' "$idx" | tr -d '()' | sort -u); do
@@ -234,7 +275,7 @@ mem_validate() {
   done
   # 머리말 metadata 의 새 키 5개(sources 등) 형식 검사(R18). python3 가 없으면 건너뛴다.
   if command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ]; then
-    python3 -I "$_maru_lib/memmeta.py" check "$mem" || return 1
+    python3 -I "$_maru_lib/memmeta.py" check "$mem" ${MEM_KNOWN_BAD:+"$MEM_KNOWN_BAD"} || return 1
   else
     declare -F log >/dev/null && log "memmeta 검사 건너뜀(python3 또는 memmeta.py 없음)"
   fi
@@ -252,6 +293,9 @@ mem_fold_sources() {
   out=$(python3 -I "$_maru_lib/memmeta.py" fold-sources "$1" 2>&1) || {
     declare -F log >/dev/null && log "sources 접기 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
   [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
+  # 검색 단서(cues·when)만 틀렸으면 그 단서를 맞추거나 빼고 계속한다(R51). 사실·출처·적용 범위가 틀리면 아래 mem_validate 가 거부한다.
+  out=$({ python3 -I "$_maru_lib/memmeta.py" trim-cues "$1"; python3 -I "$_maru_lib/memmeta.py" drop-bad-hints "$1" ${MEM_KNOWN_BAD:+"$MEM_KNOWN_BAD"}; } 2>/dev/null | sort -u)
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "틀린 검색 단서 고침: $l"; done; }
   return 0
 }
 # 기억 수신함(data/state/inbox.txt): inbox_snapshot <파일> 은 회고에 넘길 줄(최대 20)을 그 파일에 쓰고 같은 글을 낸다. 비면 「(없음)」.
@@ -366,10 +410,10 @@ notify_fail() {
   local who why msg
   who=$(T "회고" "Reflection"); [ "$1" = dream ] && who=$(T "새벽 정리" "Nightly cleanup")
   case "${2:-}" in
-    env) msg=$(T "도구 실행 또는 기억 폴더 문제로 회고/정리가 실패했습니다. 터미널에서 maru doctor 를 실행해 확인하세요." \
-                 "Reflection/cleanup failed because a tool could not run or the memory folder could not be found. Run maru doctor in a terminal.") ;;
-    auth) msg=$(T "$who 모델이 인증 오류로 끝났습니다. 로그인 만료 여부를 확인하세요: claude auth login" \
-                  "$who stopped with an authentication error. Check whether your sign-in expired: claude auth login") ;;
+    env) msg=$(T "도구 실행 또는 기억 폴더 문제로 회고/정리가 실패했습니다. 마루에게 「회고가 왜 멈췄는지 확인해 줘」라고 말하세요." \
+                 "Reflection/cleanup failed because a tool could not run or the memory folder could not be found. Ask Maru to check why reflection stopped.") ;;
+    auth) msg=$(T "$who 모델이 인증 오류로 끝났습니다. 로그인이 풀렸는지 마루 앱에서 확인해 주세요." \
+                  "$who stopped with an authentication error. Check in the Maru app whether you are still signed in.") ;;
     *) why=$(one_line120 "${3:-}"); [ -n "$why" ] || why=$(T "까닭 기록 없음" "no reason recorded")
        msg=$(T "${who}가 연속 실패했습니다: $why (로그: data/logs/$1.log)" "$who failed repeatedly: $why (log: data/logs/$1.log)") ;;
   esac
@@ -411,6 +455,17 @@ notify_once() {
   return 0
 }
 notify_clear() { rm -f "$STATE/$1.notified"; }
+# 상태가 바뀔 때만 한 번 알림: notify_state <이름> <상태> <로그 줄> <문구>. 같은 상태면 아무것도 하지 않는다(notify_clear 가 풀면 다시).
+# 로그 줄은 늘 남긴다. 앱이 켜져 있으면 앱이 그 줄을 읽어 알리고(parseLogEvents), 꺼져 있으면 맥 알림을 띄운다(notices R5).
+notify_state() {
+  local f="$STATE/$1.notified"
+  mkdir -p "$STATE" 2>/dev/null
+  [ -e "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ] && return 0
+  printf '%s\n' "$2" > "$f" 2>/dev/null
+  declare -F log >/dev/null && log "$3"
+  app_alive || notify_text "$4"
+  return 0
+}
 # @MX:ANCHOR [mem-reject-notify] 기억 검사(mem_validate) 실패로 되돌렸을 때 한 번 알린다(성공하면 notify_clear 로 다시 알릴 수 있게 된다)
 # @MX:SPEC docs/specs/memory-loop.md
 # notify_rejected <reflect|dream> <검사 메시지>. 문구에 까닭을 한 줄(120자 이하)로 넣는다. 항상 0.

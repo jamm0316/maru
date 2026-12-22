@@ -191,6 +191,54 @@ check "dream 은 어긋난 기억에도 모델을 부름" [ "$(calls)" = $((c0+1
 check "그래도 어긋나 있으면 되돌리고 last.dream = fail" sh -c 'printf "%s" "$1" | grep -Eq "^[0-9]+\|fail\|other\|$"' _ "$(last_of dream)"
 check "로그에 fail code=other" grep -q "\[dream\] fail code=other$" "$DATA/logs/dream.log"
 
+echo "== 틀린 기억 파일 하나로 회고가 멈추지 않음(R51)"
+t51() { local name=$1; shift; if eval "$1"; then ok "$name"; else bad "$name"; fi; }
+bad_mem() { # <metadata 줄> : note.md 는 그대로, bad.md 를 더한다
+  printf '%s\n' '- [노트](note.md) — 시험용 기억' '- [나쁨](bad.md) — 형식이 틀린 기억' > "$MEM/MEMORY.md"
+  printf '%s\n' '---' 'name: bad' 'description: 시험' 'metadata:' '  type: feedback' "  $1" '---' '본문' > "$MEM/bad.md"
+}
+reset_all; SID=$(mk_session 21); bad_mem 'cues: [a1, a2, a3, a4, a5, a6, a7, a8, a9, a10]'
+out=$(reflect_run "$SID"); rc=$?
+t51 "cues 10개: 앞의 8개로 줄이고 회고가 성공" '[ "$rc" -eq 0 ] && [ "$(calls)" = 1 ] && grep -qxF "  cues: [a1, a2, a3, a4, a5, a6, a7, a8]" "$MEM/bad.md" && grep -q "본문" "$MEM/bad.md"'
+t51 "고칠 수 있는 것은 알리지 않음" '[ ! -s "$NOTIFY" ] && [ ! -e "$ST/known-bad.reflect" ]'
+reset_all; SID=$(mk_session 22); bad_mem 'load: often'
+out=$(reflect_run "$SID"); rc=$?
+t51 "못 고치는 파일은 그대로 두고 회고가 성공" '[ "$rc" -eq 0 ] && [ "$(calls)" = 1 ] && [ -s "$ST/$SID.lines" ] && grep -qx "  load: often" "$MEM/bad.md"'
+t51 "파일 이름을 넣어 한 번 알리고 로그 한 줄, 터미널 안내 없음" '[ "$(wc -l < "$NOTIFY" | tr -d " ")" = 1 ] && grep -q "bad.md" "$NOTIFY" && ! grep -qE "터미널|maru doctor" "$NOTIFY" && [ "$(grep -c "기억 파일 형식 오류" "$DATA/logs/reflect.log")" = 1 ]'
+SID2=$(mk_session 23); out=$(reflect_run "$SID2"); out=$(dream_run)
+t51 "계속 틀려 있어도 다시 알리지 않고, 새벽 정리도 성공" '[ "$(wc -l < "$NOTIFY" | tr -d " ")" = 1 ] && [ "$(field "$(last_of dream)" 2)" = ok ]'
+cat > "$T/worse.sh" <<'EOF'
+#!/bin/bash
+echo called >> "$FAKE_CALLS"
+printf '%s\n' '---' 'name: note' 'description: 시험' 'metadata:' '  load: never' '---' '본문' > "$FAKE_MEM/note.md"
+EOF
+chmod +x "$T/worse.sh"
+cat > "$T/hints.sh" <<'EOF'
+#!/bin/bash
+echo called >> "$FAKE_CALLS"
+printf '%s\n' '---' 'name: note' 'description: 시험' 'metadata:' '  type: user' '  when:' '    - 설계 문서를 찾을 때' '    - 결정, 번호를 볼 때' '  cues: 낱말하나' '---' '새 본문' > "$FAKE_MEM/note.md"
+EOF
+chmod +x "$T/hints.sh"
+SIDH=$(mk_session 27); out=$(reflect_run "$SIDH" REFLECT_FAKE_MODEL="$T/hints.sh"); rc=$?
+t51 "모델이 검색 단서만 틀리게 쓰면 단서만 고치고 성공(여러 줄 when 은 접고 틀린 cues 는 뺀다)" '[ "$rc" -eq 0 ] && grep -qxF "  when: [설계 문서를 찾을 때, 결정 번호를 볼 때]" "$MEM/note.md" && ! grep -q "cues" "$MEM/note.md" && grep -q "새 본문" "$MEM/note.md"'
+MARK=$ST/badfile.memory.notified; sed -i.bak 's/^  load: often$/  sources: [zzz]/' "$MEM/bad.md"; rm -f "$MEM/bad.md.bak"
+cat > "$T/secret.sh" <<'EOF'
+#!/bin/bash
+echo called >> "$FAKE_CALLS"
+printf '%s\n' '---' 'name: bad' 'description: 시험' 'metadata:' '  sources: [zzz, ghp_abcdefghijklmnopqrstuvwxyz0123456789]' '---' '본문' > "$FAKE_MEM/bad.md"
+EOF
+chmod +x "$T/secret.sh"
+SIDS=$(mk_session 28); out=$(reflect_run "$SIDS" REFLECT_FAKE_MODEL="$T/secret.sh"); rc=$?
+t51 "이미 틀린 sources 에 비밀값을 더하면 되돌림" '[ "$rc" -eq 11 ] && ! grep -q "ghp_" "$MEM/bad.md"'
+rm -f "$MARK"; out=$(LIBRUN 'mem_settle_bad "$1" mem-edit' "$MEM"); t51 "말로 고치기는 알림 표지를 남기지 않음(회고가 알린다)" '[ ! -e "$MARK" ]'
+SID3=$(mk_session 24); out=$(reflect_run "$SID3" REFLECT_FAKE_MODEL="$T/worse.sh"); rc=$?
+t51 "모델이 새로 만든 문제는 여전히 되돌림" '[ "$rc" -eq 11 ] && ! grep -q "load: never" "$MEM/note.md"'
+reset_mem; SID4=$(mk_session 25); out=$(reflect_run "$SID4")
+t51 "고쳐지면 표지와 목록이 풀림" '[ ! -e "$ST/badfile.memory.notified" ] && [ ! -e "$ST/known-bad.reflect" ]'
+reset_all; SID=$(mk_session 26); printf '%s\n' '- [노트](note.md) — 시험용 기억' '- [빈](empty.md) — 빈 파일' > "$MEM/MEMORY.md"; : > "$MEM/empty.md"
+out=$(reflect_run "$SID"); rc=$?
+t51 "빈 기억 파일이 있어도 회고가 성공" '[ "$rc" -eq 0 ] && grep -q "empty.md" "$NOTIFY"'
+
 echo "== 기억 검사 실패로 되돌리면 알림(R22)"
 # chk <이름> '<식>': && 나 | 로 이은 단언 전체를 판정한다(check 는 첫 명령만 판정한다)
 chk() { local name=$1; shift; if eval "$1"; then ok "$name"; else bad "$name"; fi; }
@@ -217,23 +265,23 @@ check "새벽 정리: 모델 rc 실패는 이 알림을 내지 않음" [ ! -e "$
 
 echo "== 실패 알림의 종류(R43): 로그인 문구는 인증 오류일 때만"
 reset_all; SID=$(mk_session 20); out=$(reflect_run "$SID" FAKE_BLOAT=1); SID2=$(mk_session 21); out=$(reflect_run "$SID2" FAKE_BLOAT=1)
-chk "회고: 기억 검사 거부가 2번 이어져도 로그인 알림 없음(횟수는 셈)" '[ "$(cat "$ST/fail.reflect")" = 2 ] && [ ! -e "$ST/fail.reflect.notified" ] && ! grep -q "claude auth login" "$NOTIFY" && [ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ]'
+chk "회고: 기억 검사 거부가 2번 이어져도 로그인 알림 없음(횟수는 셈)" '[ "$(cat "$ST/fail.reflect")" = 2 ] && [ ! -e "$ST/fail.reflect.notified" ] && ! grep -q "로그인이 풀렸는지" "$NOTIFY" && [ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ]'
 reset_all; SID=$(mk_session 22); out=$(reflect_run "$SID" FAKE_RC=1); SID2=$(mk_session 23); out=$(reflect_run "$SID2" FAKE_RC=1)
-chk "회고: 그 밖의 실패는 2번째에 까닭과 로그 위치를 알림" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ] && grep -qF "회고가 연속 실패했습니다: 모델 rc=1 (로그: data/logs/reflect.log)" "$NOTIFY" && ! grep -q "claude auth login" "$NOTIFY"'
+chk "회고: 그 밖의 실패는 2번째에 까닭과 로그 위치를 알림" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 1 ] && grep -qF "회고가 연속 실패했습니다: 모델 rc=1 (로그: data/logs/reflect.log)" "$NOTIFY" && ! grep -q "로그인이 풀렸는지" "$NOTIFY"'
 reset_all; SID=$(mk_session 24); out=$(reflect_run "$SID" FAKE_RC=1 "FAKE_OUT=Invalid API key · Please run /login")
-chk "회고: 인증 오류 출력이면 첫 실패에서 로그인 알림, last.reflect=login" 'grep -q "회고 모델이 인증 오류로 끝났습니다.*claude auth login" "$NOTIFY" && printf "%s" "$(last_of reflect)" | grep -Eq "^[0-9]+\|fail\|login\|$"'
+chk "회고: 인증 오류 출력이면 첫 실패에서 로그인 알림, last.reflect=login" 'grep -q "회고 모델이 인증 오류로 끝났습니다.*로그인이 풀렸는지" "$NOTIFY" && printf "%s" "$(last_of reflect)" | grep -Eq "^[0-9]+\|fail\|login\|$"'
 reset_all; SID=$(mk_session 25); out=$(reflect_run "$SID" FAKE_RC=0 "FAKE_OUT=Please run /login" FAKE_BLOAT=1)
-chk "회고: 모델이 정상 종료했으면 출력에 그 문구가 있어도 로그인 알림 없음" '! grep -q "claude auth login" "$NOTIFY"'
+chk "회고: 모델이 정상 종료했으면 출력에 그 문구가 있어도 로그인 알림 없음" '! grep -q "로그인이 풀렸는지" "$NOTIFY"'
 reset_all; out=$(dream_run FAKE_RC=1 "FAKE_OUT=OAuth token has expired")
 chk "새벽 정리: 인증 오류 출력이면 로그인 알림, last.dream=login" 'grep -q "새벽 정리 모델이 인증 오류로 끝났습니다" "$NOTIFY" && printf "%s" "$(last_of dream)" | grep -Eq "^[0-9]+\|fail\|login\|$"'
 reset_all; out=$(dream_run FAKE_BLOAT=1); out=$(dream_run FAKE_BLOAT=1)
-chk "새벽 정리: 기억 검사 거부 반복에 로그인 알림 없음" '[ "$(cat "$ST/fail.dream")" = 2 ] && ! grep -q "claude auth login" "$NOTIFY"'
+chk "새벽 정리: 기억 검사 거부 반복에 로그인 알림 없음" '[ "$(cat "$ST/fail.dream")" = 2 ] && ! grep -q "로그인이 풀렸는지" "$NOTIFY"'
 reset_all; SID=$(mk_session 26); out=$(reflect_run "$SID" FAKE_RC=1); SID2=$(mk_session 27); out=$(reflect_run "$SID2" FAKE_RC=1); SID3=$(mk_session 28); out=$(reflect_run "$SID3" FAKE_RC=1 "FAKE_OUT=Not logged in")
-chk "회고: 그 밖의 연속 실패를 알린 뒤에 온 인증 오류도 로그인 알림" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 2 ] && grep -q "claude auth login" "$NOTIFY"'
+chk "회고: 그 밖의 연속 실패를 알린 뒤에 온 인증 오류도 로그인 알림" '[ "$(wc -l < "$NOTIFY" | tr -d "[:space:]")" = 2 ] && grep -q "로그인이 풀렸는지" "$NOTIFY"'
 SID4=$(mk_session 29); out=$(reflect_run "$SID4" FAKE_RC=1 "FAKE_OUT=Not logged in")
-chk "회고: 인증 오류가 이어지면 로그인 알림은 한 번만" '[ "$(grep -c "claude auth login" "$NOTIFY")" = 1 ]'
+chk "회고: 인증 오류가 이어지면 로그인 알림은 한 번만" '[ "$(grep -c "로그인이 풀렸는지" "$NOTIFY")" = 1 ]'
 reset_all; SID=$(mk_session 30); out=$(reflect_run "$SID" FAKE_RC=142 "FAKE_OUT=Please run /login"); SID2=$(mk_session 31); out=$(reflect_run "$SID2" FAKE_RC=142)
-chk "회고: 시간 초과(142)는 출력에 인증 문구가 있어도 timeout, 알림에 초과 문구" '! grep -q "claude auth login" "$NOTIFY" && grep -q "모델 [0-9]*초 초과" "$NOTIFY" && printf "%s" "$(last_of reflect)" | grep -Eq "^[0-9]+\|fail\|timeout\|$"'
+chk "회고: 시간 초과(142)는 출력에 인증 문구가 있어도 timeout, 알림에 초과 문구" '! grep -q "로그인이 풀렸는지" "$NOTIFY" && grep -q "모델 [0-9]*초 초과" "$NOTIFY" && printf "%s" "$(last_of reflect)" | grep -Eq "^[0-9]+\|fail\|timeout\|$"'
 reset_all; awk 'BEGIN{for(i=0;i<90;i++){printf "## 채움%03d ",i; for(j=0;j<80;j++) printf "가"; printf "\n"}}' >> "$MEM/MEMORY.md"
 out=$(dream_run)
 check "새벽 정리: 성공 뒤에도 80% 를 넘으면 로그에 남김" grep -q "색인 크기 [0-9]*바이트 — 줄이기 기준(20480) 초과가 남음" "$DATA/logs/dream.log"
