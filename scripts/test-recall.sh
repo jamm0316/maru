@@ -116,6 +116,13 @@ for bad in (b"", b"garbage", b"{\"session_id\": 5}", b"[1,2]"):
     r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "ctxdelta.py"), "delta", mem, T, data, "ko", ""], input=bad, capture_output=True)
     check("0바이트·exit 0: %r" % bad[:12], r.returncode == 0 and r.stdout == b"", r.stdout[:80])
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "recall.py"), "query", mem, data, "ko", "t/alpha", T, "릴리스 브랜치 직접 푸시"], capture_output=True, text=True)
+_m2, _d2 = os.path.join(T, "mem2"), os.path.join(T, "data2")
+for _i in range(200): memfile(_m2, "note-%d" % _i, ("로비플로우 화면 " if _i < 30 else "다른 주제 ") + "기록%d" % _i, "project", "본문%d" % _i)
+_q2 = lambda *a: subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "recall.py"), "query", _m2, _d2, "ko", "", T] + list(a), capture_output=True, text=True).stdout
+os.makedirs(_d2, exist_ok=True)
+check("S18 많이 나오는 낱말 하나도 찾음(안내 한 줄 + 결과)", _q2("로비플로우").startswith("꼭 맞는 기억은 없고") and "note-" in _q2("로비플로우"), _q2("로비플로우")[:160])
+check("S18 겹치는 낱말이 없으면 0건", "찾지 못했다" in _q2("코끼리"), _q2("코끼리")[:120])
+check("S18 턴마다 넣는 검색의 문턱은 그대로", not recall.recall(_m2, _d2, "로비플로우", "", None))
 check("recall.py query 가 결과를 한 줄 이상 냄", r.returncode == 0 and "feedback-release.md" in r.stdout, r.stdout[:120] + r.stderr[:80])
 r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "recall.py"), "query", os.path.join(T, "없음"), data, "ko", "", T, "아무말"], capture_output=True, text=True)
 check("기억 폴더가 없어도 오류 없이 끝남", r.returncode == 0, r.stderr[:120])

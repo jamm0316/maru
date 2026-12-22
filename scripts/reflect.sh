@@ -276,11 +276,13 @@ fi
 jcwd=$(sed -n '2s/^cwd: //p' "$dg" 2>/dev/null | head -1)   # 출처 세션 기록에도 쓴다(apply_todos 가 형식·transcript 폴더와의 일치를 검증)
 jlabel=$(basename "${jcwd:-/}" 2>/dev/null); [ "$jlabel" = / ] && jlabel=""
 journaled=""
+# 이 세션의 마지막 대화 시각(epoch). 일지는 이 날짜에 적고, 할 일은 더 새 세션이 적은 태그를 덮지 않는다(R6, todos.md R20). 못 구하면 비워 지금 시각을 쓴다.
+MARU_SESSION_AT=$(python3 -I "$SCRIPTS/session_at.py" "$tp" "$total" 2>/dev/null); export MARU_SESSION_AT
 apply_projects "$STAGE/projects.txt"          # 새 프로젝트 등록: 아래 일지·할 일이 같은 실행의 새 슬러그를 참조할 수 있게 먼저 적용(lib.sh)
 apply_design_docs "$STAGE/design" "$DKEYS" "$short"   # 프로젝트 설계 문서: 검증을 통과한 것만 설치, 거부되면 기존 문서 유지(lib.sh). 새벽 정리(dream)는 문서를 고치지 않는다
 apply_decision_candidates "$STAGE/decisions.txt"   # 놓친 결정 후보: 검증 뒤 data/state/decision-candidates.txt 에 쌓기만 한다(설계 문서의 결정은 고치지 않는다; lib.sh)
 apply_journal "$STAGE/journal.txt" "$short" "$jlabel" && journaled=1
-apply_todo_marks && journaled=1             # 사용자가 앱에서 표시한 완료/안 함을 일지에 한 번만 반영(lib.sh)
+MARU_SESSION_AT= apply_todo_marks && journaled=1             # 사용자가 앱에서 표시한 완료/안 함을 일지에 한 번만 반영(lib.sh)
 apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식) 추천 목록: 기억 트랜잭션과 독립, 실패해도 로그만(lib.sh)
 apply_todos "$STAGE/todos.txt" merge "$sid" "$jcwd" "$tp"   # 오늘 할 일: 이 세션이 다룬 태그만 교체하고 나머지는 보존(검증 후 data/todos.txt + suggestions.txt 재생성, 위 옛 추천보다 우선)
 rm -rf "$STAGE"; rm -f "$DKEYS"

@@ -7,6 +7,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Fixed
+- Work reviewed late is written to the journal of the day you did it, not the day of the review.
+- A late review of an old session no longer replaces newer to-dos.
+- A resumed session no longer holds its first tool calls when its plan is already on screen.
+- `maru recall` finds records by a single common name. Before, it could return nothing.
+- One memory source that looks like a secret no longer discards the whole session review. Notion page links are accepted.
 - A sub-session that moved into a git worktree while working comes back with its conversation after you update or restart the app. Before, it opened as an empty chat.
 - A work memory now lives only in the company space. Before, the same memory could sit in both the personal and company spaces, and new work memories saved from the personal space did not reach the company space. Existing copies are cleaned up overnight, with a backup.
 

@@ -113,7 +113,7 @@ cur=$(mem_body_hash "$MEM")
 mk=$(cat "$MARKER" 2>/dev/null); mk_hash=""; mk_at=0
 mk_re='^v2 ([0-9a-f]{32}) ([0-9]+)$'
 if [[ "$mk" =~ $mk_re ]]; then mk_hash=${BASH_REMATCH[1]}; mk_at=${BASH_REMATCH[2]}; fi
-if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] && [ "$(journal_high_since "$MEM" "$mk_at")" = 0 ]; then
+if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] && [ "$(journal_high_since "$MEM" "$mk_at")" = 0 ] && [ ! "$STATE/journal.late" -nt "$MARKER" ]; then
   log "기억 변경 없음 — 정리 건너뜀"
   # 모델 출력에 기대지 않는 정리만 한다: 일지 완료 표시 반영·오래된 일지 보관(기억 쓰기 잠금 아래에서)
   RLOCK=$STATE/lock.d
