@@ -13,27 +13,28 @@ const picks = (a) => (Array.isArray(a) ? a.slice(0, 8).map((p) => ({ q: p && Num
 // 폰이 부를 수 있는 IPC 채널의 전부(R6). args 는 폰이 보낸 배열, 돌려주는 것은 처리기에 넘길 인자 배열(거절이면 null).
 // ws: 작업 공간 id 가 있는 인자의 자리(칸 가리기 R9 에 쓴다). 숫자는 배열 자리, 'id' 는 첫 인자 객체의 id.
 // 터미널 입출력(pty*), 파일, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
+// out: 처리기의 답에서 폰에 보낼 것만 남긴다(R7). 없으면 성공 여부와 까닭만 보낸다(mobileCallOut).
+// 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
-  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 64) }] },
-  'act:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 64) }] },
-  'agents:get': { ws: 0, args: (a) => [id64(a[0])] },
+  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 64) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), items: Array.isArray(v.items) ? v.items : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
   'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || !o.text.trim() || o.text.length > MOBILE_TEXT_MAX) return null; const r = { id: id64(o.id), text: o.text }; if (o.now === true) r.now = true; return [r]; } },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), false] },
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 200000)] },
   'read:ask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; if (p.action === 'terminal') return null; return [id64(a[0]), { askId: str(p.askId, 160), action: p.action === 'chat' ? 'chat' : 'answer', picks: picks(p.picks) }]; } },
   'read:sask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; const v = p.values && typeof p.values === 'object' && !Array.isArray(p.values) ? Object.fromEntries(Object.entries(p.values).slice(0, 4).map(([k, x]) => [String(k).slice(0, 32), String(x).slice(0, 400)])) : {}; return [id64(a[0]), { askId: str(p.askId, 64), action: p.action === 'skip' ? 'skip' : 'answer', values: v }]; } },
-  'kidask:list': { ws: 0, args: (a) => [id64(a[0])] },
-  'kidask:answer': { ws: 0, answer: true, args: (a) => [id64(a[0]), id64(a[1]), Number.isInteger(a[2]) ? a[2] : -1] },
-  'schedules:get': { ws: -1, args: () => [] },
-  'profile:get': { ws: -1, args: () => [] },
-  'tips:get': { ws: -1, args: () => [] },
 };
+function mobileCallOut(name, v) {
+  const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null;
+  if (c && c.out) return c.out(v);
+  if (v === true || v === false) return v;
+  return v && typeof v === 'object' ? { ok: v.ok === true, reason: str(v.reason, 40) } : null;
+}
 // 맥이 폰으로 흘려보내도 되는 알림 채널(R6). 값은 폰에 넘길 인자를 다듬는다.
 const MOBILE_EVENTS = {
   'surf:changed': (a) => [id64(a[0])],
   'ws:changed': () => [],
-  'notice:toast': (a) => [a[0] && typeof a[0] === 'object' ? { kind: str(a[0].kind, 32), title: str(a[0].title, 200), body: str(a[0].body, 400), wsId: id64(a[0].wsId) } : null],
+  'notice:toast': (a) => [a[0] && typeof a[0] === 'object' ? { kind: str(a[0].kind, 32), ws: id64(a[0].ws), space: str(a[0].space, 64), name: str(a[0].name, 200), l1: str(a[0].l1, 400), l2: str(a[0].l2, 400), wait: a[0].wait === true } : null],
 };
 
 // 요청 한 건을 판정한다. req: { name, args }, dev: { company, answer }, wsSpace: id → 'me'|'company/…'|undefined
@@ -58,8 +59,11 @@ function mobileSpaceOk(space, dev) { return space === 'me' || (typeof space === 
 function mobileEventOut(ch, args, dev, wsSpace) {
   if (!Object.prototype.hasOwnProperty.call(MOBILE_EVENTS, ch)) return null;
   const out = MOBILE_EVENTS[ch](Array.isArray(args) ? args : []);
-  const wid = ch === 'surf:changed' ? out[0] : ch === 'notice:toast' && out[0] ? out[0].wsId : '';
-  if (wid) { const sp = typeof wsSpace === 'function' ? wsSpace(wid) : undefined; if (!sp || !mobileSpaceOk(sp, dev)) return null; }
+  // 칸 판정: 작업 공간 알림은 그 작업 공간의 칸, 앱 알림은 적힌 칸(없으면 개인 칸)
+  let sp = 'me';
+  if (ch === 'surf:changed') sp = typeof wsSpace === 'function' ? wsSpace(out[0]) : undefined;
+  else if (ch === 'notice:toast') { if (!out[0]) return null; sp = out[0].space || (out[0].ws ? (typeof wsSpace === 'function' ? wsSpace(out[0].ws) : undefined) : 'me'); }
+  if (!sp || !mobileSpaceOk(sp, dev)) return null;
   return { ch, args: out };
 }
 // 작업 공간 목록: 폰에 보일 칸만, 경로·폴더는 빼고(R7) 보일 것만 남긴다
@@ -114,7 +118,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

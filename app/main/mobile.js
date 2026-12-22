@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const L = require('../lib');
-Object.assign(module.exports, { mobileMark, eventOk, mobileStart, mobileStop, handlerOf });
+Object.assign(module.exports, { mobileEventVerdict, mobileStart, mobileStop, handlerOf });
 
 // ---- 처리기 적어 두기: ipcMain.handle 을 감싸 채널 → 함수를 기억한다(등록 동작은 그대로) ----
 const handlers = new Map();
@@ -19,9 +19,10 @@ function handlerOf(ch) { return handlers.get(ch) || null; }
 
 // ---- 폰 요청의 표지: 이 조각만 만들 수 있는 이벤트. fromMain(system.js)이 이것을 맥 화면 대신 받아 준다 ----
 const MARK = Symbol('maru-mobile');
-function mobileMark() { return MARK; }
 const liveEvents = new WeakSet();
 function eventOk(e) { return !!e && e[MARK] === true && liveEvents.has(e); }
+// fromMain 이 묻는다: 폰 표지가 없으면 null(맥 화면 검사로), 있으면 이 조각이 만든 이벤트인지
+function mobileEventVerdict(e) { return e && typeof e === 'object' && Object.prototype.hasOwnProperty.call(e, MARK) ? eventOk(e) : null; }
 function mobileEvent(dev) {
   const e = { [MARK]: true, mobile: { id: dev.id }, sender: { send() {}, isDestroyed: () => false, id: -1 }, senderFrame: null };
   liveEvents.add(e);
@@ -34,7 +35,9 @@ const lazy = () => { if (!ST) { ST = require('./state'); WS = require('./workspa
 const DEFAULT_PORT = 47321;
 let cfg = { enabled: false, port: DEFAULT_PORT, devices: [] };
 let pair = null; // { code, at, used }
-let fail = { fails: [], lockUntil: 0 };
+let fail = { fails: [], lockUntil: 0 }; // 틀린 열쇠
+let pairFail = { fails: [], lockUntil: 0 }; // 틀린 짝짓기 코드(따로 센다: 짝지은 폰을 막지 않게)
+const STREAMS_PER_DEV = 3;
 let server = null;
 const streams = new Set(); // { res, dev }
 const file = () => (ST.ROOT ? path.join(ST.ROOT, 'data', 'mobile.json') : null);
@@ -54,7 +57,18 @@ const BODY_MAX = 256 * 1024;
 function hostOk(req) {
   const h = String(req.headers.host || '').toLowerCase();
   // DNS 다시 묶기 막기: 루프백 이름이거나 Tailscale 기기 이름(*.ts.net)만
-  return h === `127.0.0.1:${cfg.port}` || h === `localhost:${cfg.port}` || /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net(:443)?$/.test(h);
+  if (h === `127.0.0.1:${cfg.port}` || h === `localhost:${cfg.port}`) return true;
+  if (!/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net(:443)?$/.test(h)) return false;
+  // Tailscale funnel(공개 인터넷)으로 온 요청은 받지 않는다(R5). serve 는 tailnet 사용자 표지를 붙인다
+  if (req.headers['tailscale-funnel-request'] !== undefined) return false;
+  return typeof req.headers['tailscale-user-login'] === 'string' && req.headers['tailscale-user-login'].length > 0;
+}
+// 다른 사이트의 페이지가 보낸 요청 막기: Origin 이 있으면 같은 Host 여야 하고, POST 는 JSON 만
+function originOk(req) {
+  const o = req.headers.origin;
+  if (o !== undefined) { let host = ''; try { host = new URL(String(o)).host.toLowerCase(); } catch { return false; } if (host !== String(req.headers.host || '').toLowerCase()) return false; }
+  if (req.method === 'POST' && !/^application\/json(;|$)/i.test(String(req.headers['content-type'] || ''))) return false;
+  return true;
 }
 function send(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -78,18 +92,18 @@ function wsSpace(id) { lazy(); const w = typeof id === 'string' ? ST.wsOf(id) : 
 
 async function onPair(req, res) {
   const now = Date.now();
-  if (L.mobileLocked(fail, now)) return send(res, 429, { ok: false, reason: 'locked' });
+  if (L.mobileLocked(pairFail, now)) return send(res, 429, { ok: false, reason: 'locked' });
   const b = await readBody(req);
   const r = L.mobilePairUse(pair, b && b.code, now);
   pair = r.pair;
-  if (!r.ok) { fail = L.mobileFailStep(fail, now, true); return send(res, 403, { ok: false, reason: 'code' }); }
+  if (!r.ok) { pairFail = L.mobileFailStep(pairFail, now, true); return send(res, 403, { ok: false, reason: 'code' }); }
   if (cfg.devices.length >= L.MOBILE_DEVICES_MAX) return send(res, 409, { ok: false, reason: 'full' });
   const name = L.mobileDevName(b && b.name);
   lazy();
   // 사용자가 맥에서 「연결」을 눌러야 한다(R8, 짝짓기 2단계)
   let yes = false;
   try { yes = (await WS.box({ type: 'question', buttons: [WS.tr('mobile.pair.ok'), WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: WS.tr('mobile.pair.title'), detail: WS.tr('mobile.pair.detail', { name }) })).response === 0; } catch { yes = false; }
-  if (!yes) return send(res, 403, { ok: false, reason: 'denied' });
+  if (!yes || !cfg.enabled || !server) return send(res, 403, { ok: false, reason: 'denied' }); // 확인 창이 떠 있는 동안 꺼졌으면 저장하지 않는다
   const key = rand(32);
   const dev = { id: crypto.randomBytes(8).toString('hex'), name, hash: sha(key), created: now, last: now, company: false, answer: true };
   cfg.devices = L.mobileDevicesClean([...cfg.devices, dev]); save();
@@ -98,18 +112,28 @@ async function onPair(req, res) {
 async function onCall(req, res, dev) {
   const b = await readBody(req);
   const chk = L.mobileCallCheck(b, dev, wsSpace);
-  if (!chk.ok) return send(res, 400, { ok: false, reason: chk.reason });
+  if (!chk.ok) {
+    if (chk.reason === 'not-allowed') console.error('[mobile] 허용 목록 밖 요청 거절: ' + String(b && b.name).slice(0, 64).replace(/[^\w:.-]/g, '?')); // R6: 거절을 남긴다
+    return send(res, 400, { ok: false, reason: chk.reason });
+  }
   lazy();
-  if (chk.name === 'mobile:ws-list') return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: ST.S.activeId } });
+  if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null } }); }
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
-  try { const value = await fn(mobileEvent(dev), ...chk.args); send(res, 200, { ok: true, value: value === undefined ? null : value }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
+  try { const value = await fn(mobileEvent(dev), ...chk.args); send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, value) }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
 }
 function onEvents(req, res, dev) {
+  let mine = 0; for (const x of streams) if (x.dev.id === dev.id) mine++;
+  if (mine >= STREAMS_PER_DEV) return send(res, 429, { ok: false, reason: 'streams' });
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   const s = { res, dev }; streams.add(s); hookWin();
   res.write(JSON.stringify({ ch: 'hello', args: [] }) + '\n');
-  const beat = setInterval(() => { try { res.write('{"ch":"ping","args":[]}\n'); } catch { /* 끊김 */ } }, 25000);
+  const beat = setInterval(() => {
+    // 끊긴 기기·만료된 열쇠의 흐름은 닫는다. 창이 새로 만들어졌으면 다시 감싼다
+    if (!cfg.devices.some((d) => d.id === dev.id && L.mobileKeyFind([d], d.hash, Date.now()))) { endStream(s); return; }
+    hookWin(); writeLine(s, '{"ch":"ping","args":[]}\n');
+  }, 25000);
+  s.beat = beat;
   req.on('close', () => { clearInterval(beat); streams.delete(s); });
 }
 // 맥 화면으로 가는 알림을 엿봐 허용된 것만 붙은 폰에 흘려보낸다(R6). 창이 새로 만들어져도 다시 감싼다
@@ -122,20 +146,27 @@ function hookWin() {
 }
 function fanOut(ch, args) {
   if (!streams.size) return;
-  for (const s of streams) {
+  for (const s of [...streams]) {
     const out = L.mobileEventOut(ch, args, s.dev, wsSpace);
-    if (out) { try { s.res.write(JSON.stringify(out) + '\n'); } catch { /* 끊김 */ } }
+    if (out) writeLine(s, JSON.stringify(out) + '\n');
   }
 }
+// 느린 폰: 쓰기 버퍼가 차면 그 흐름을 닫는다(폰이 다시 붙어 talkGet 으로 채운다, R11)
+function writeLine(s, line) { try { if (!s.res.write(line)) endStream(s); } catch { endStream(s); } }
+function endStream(s) { if (s.beat) clearInterval(s.beat); streams.delete(s); try { s.res.end(); } catch { /* 끊김 */ } }
 async function route(req, res) {
   if (!hostOk(req)) return send(res, 421, { ok: false, reason: 'host' });
   const u = String(req.url || '').split('?')[0];
-  if (req.method === 'POST' && u === '/api/pair') return onPair(req, res);
+  if (req.method === 'POST' && u === '/api/pair') return originOk(req) ? onPair(req, res) : send(res, 403, { ok: false, reason: 'origin' });
   if (u.startsWith('/api/')) {
+    if (!originOk(req)) return send(res, 403, { ok: false, reason: 'origin' });
     const now = Date.now();
-    if (L.mobileLocked(fail, now)) return send(res, 429, { ok: false, reason: 'locked' });
-    const dev = devOf(req);
-    if (!dev) { fail = L.mobileFailStep(fail, now, true); return send(res, 401, { ok: false, reason: 'key' }); }
+    const dev = devOf(req); // 맞는 열쇠는 잠금보다 먼저 통과한다(남이 틀린 열쇠로 짝지은 폰을 막지 못하게)
+    if (!dev) {
+      if (L.mobileLocked(fail, now)) return send(res, 429, { ok: false, reason: 'locked' });
+      if (req.headers.authorization !== undefined) fail = L.mobileFailStep(fail, now, true);
+      return send(res, 401, { ok: false, reason: 'key' });
+    }
     if (now - dev.last > 60 * 1000) { dev.last = now; save(); }
     if (req.method === 'POST' && u === '/api/call') return onCall(req, res, dev);
     if (req.method === 'GET' && u === '/api/events') return onEvents(req, res, dev);
@@ -153,12 +184,11 @@ function mobileStart() {
   return true;
 }
 function mobileStop() {
-  for (const s of streams) { try { s.res.end(); } catch { /* 끊김 */ } }
-  streams.clear();
+  for (const s of [...streams]) endStream(s);
   if (server) { try { server.close(); } catch { /* 이미 닫힘 */ } server = null; }
 }
 // 끊은 기기의 열린 흐름을 바로 닫는다(짝짓기 5단계)
-function dropDevice(id) { for (const s of streams) if (s.dev.id === id) { try { s.res.end(); } catch { /* 끊김 */ } streams.delete(s); } }
+function dropDevice(id) { for (const s of [...streams]) if (s.dev.id === id) endStream(s); }
 
 // ---- 맥 화면(렌더러)용 IPC: 켜기·끄기, 짝짓기 코드 만들기, 기기 보기·끊기 ----
 const fromMac = (e) => { const SYS = require('./system'); return SYS.fromMain(e) && !(e && e[MARK]); };

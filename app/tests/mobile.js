@@ -7,7 +7,7 @@ const me = (id) => (id === 'w1' ? 'me' : id === 'c1' ? 'company/acme' : undefine
 const dev = { id: 'abcdef0123456789', company: false, answer: true };
 
 t('모바일: 허용 목록에 없는 채널은 거절한다(터미널·파일·설정·메뉴 고르기 포함)', () => {
-  for (const name of ['pty:write', 'pty:start', 'ws:close', 'read:menu-pick', 'read:survey-pick', 'mobile:revoke', 'mobile:set-device', 'files:list', 'toString', '__proto__', 'constructor']) {
+  for (const name of ['agents:get', 'profile:get', 'schedules:get', 'kidask:answer', 'pty:write', 'pty:start', 'ws:close', 'read:menu-pick', 'read:survey-pick', 'mobile:revoke', 'mobile:set-device', 'files:list', 'toString', '__proto__', 'constructor']) {
     assert.strictEqual(L.mobileCallCheck({ name, args: ['w1'] }, dev, me).reason, 'not-allowed', name);
   }
   assert.strictEqual(L.mobileCallCheck(null, dev, me).ok, false);
@@ -16,7 +16,7 @@ t('모바일: 작업 공간 인자는 칸을 본다(회사 칸은 기기에서 �
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'w1', key: '' }] }, dev, me).ok, true);
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'c1' }] }, dev, me).reason, 'space');
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'c1' }] }, { ...dev, company: true }, me).ok, true);
-  assert.strictEqual(L.mobileCallCheck({ name: 'agents:get', args: ['zz'] }, dev, me).reason, 'no-ws');
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:stop', args: ['zz'] }, dev, me).reason, 'no-ws');
 });
 t('모바일: 보내기는 빈 글·너무 긴 글을 거절하고, 이미지 표·auto 는 넘기지 않는다', () => {
   assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '  ' }] }, dev, me).reason, 'bad-args');
@@ -42,6 +42,19 @@ t('모바일: 맥 알림은 허용된 채널만, 회사 칸 작업 공간의 알
   assert.deepStrictEqual(L.mobileEventOut('surf:changed', ['w1'], dev, me), { ch: 'surf:changed', args: ['w1'] });
   assert.strictEqual(L.mobileEventOut('surf:changed', ['c1'], dev, me), null);
   assert.deepStrictEqual(L.mobileEventOut('ws:changed', [], dev, me).args, []);
+  const n = { kind: 'turn', ws: 'w1', space: 'me', name: '정리', l1: '끝났어요', l2: '', wait: false, target: { t: 'ws' } };
+  assert.deepStrictEqual(L.mobileEventOut('notice:toast', [n], dev, me).args[0], { kind: 'turn', ws: 'w1', space: 'me', name: '정리', l1: '끝났어요', l2: '', wait: false });
+  assert.strictEqual(L.mobileEventOut('notice:toast', [{ ...n, ws: 'c1', space: 'company/acme' }], dev, me), null);
+  assert.strictEqual(L.mobileEventOut('notice:toast', [{ kind: 'mem', space: 'company/acme' }], dev, me), null);
+  assert.ok(L.mobileEventOut('notice:toast', [{ kind: 'mem' }], dev, me));
+  assert.strictEqual(L.mobileEventOut('notice:toast', [null], dev, me), null);
+});
+t('모바일: 답은 채널마다 보낼 것만 남긴다(대화의 브랜치·컨텍스트는 빼고, 그 밖은 성공 여부만)', () => {
+  const v = L.mobileCallOut('talk:get', { key: 'k', items: [{ role: 'user' }], more: false, ctx: { pct: 3 }, git: 'main', model: 'opus', live: '', surf: null });
+  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'live', 'more', 'surf']);
+  assert.deepStrictEqual(L.mobileCallOut('read:send', { ok: false, reason: 'busy', path: '/Users/x' }), { ok: false, reason: 'busy' });
+  assert.strictEqual(L.mobileCallOut('read:stop', true), true);
+  assert.strictEqual(L.mobileCallOut('read:stop', '/Users/x'), null);
 });
 t('모바일: 짝짓기 코드는 5분 안에 한 번만 쓴다', () => {
   const code = 'A'.repeat(32); const p = { code, at: 1000, used: false };
@@ -67,7 +80,9 @@ t('모바일: 저장된 기기 목록의 모양을 다시 본다(깨진 줄은 �
 });
 t('모바일: fromMain 은 모바일 표지 이벤트를 mobile.js 의 확인에만 맡기고, 맥 화면용 mobile:* IPC 는 폰 이벤트를 받지 않는다', () => {
   const s = srcText('main.js');
-  assert.ok(/function fromMain\(e\) \{\n[^\n]*\n  if \(e && Object\.prototype\.hasOwnProperty\.call\(e, MOB\.mobileMark\(\)\)\) return MOB\.eventOk\(e\);/.test(s));
+  assert.ok(/function fromMain\(e\) \{\n[^\n]*\n  const mv = MOB\.mobileEventVerdict\(e\); if \(mv !== null\) return mv;/.test(s));
   assert.ok(/const fromMac = \(e\) => \{[^\n]*SYS\.fromMain\(e\) && !\(e && e\[MARK\]\)/.test(s));
+  assert.ok(!/mobileMark|MARK,/.test(s.slice(s.indexOf('Object.assign(module.exports, { mobileEventVerdict'), s.indexOf('Object.assign(module.exports, { mobileEventVerdict') + 120)), '표지 자체는 내보내지 않는다');
+  assert.ok(/tailscale-funnel-request/.test(s), 'funnel 요청은 받지 않는다');
   assert.ok(/server\.listen\(cfg\.port, '127\.0\.0\.1'\)/.test(s), '서버는 루프백에만 귀를 연다(R5)');
 });

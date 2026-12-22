@@ -578,7 +578,7 @@ const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 // @MX:REASON 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다
 function fromMain(e) {
   // 폰 요청(main/mobile.js 가 만든 이벤트): 허용 목록·칸·인자 검사를 거친 것만 여기까지 온다(docs/specs/mobile.md R2·R6)
-  if (e && Object.prototype.hasOwnProperty.call(e, MOB.mobileMark())) return MOB.eventOk(e);
+  const mv = MOB.mobileEventVerdict(e); if (mv !== null) return mv;
   if (!S.win || S.win.isDestroyed() || e.sender !== S.win.webContents) return false;
   const fr = e.senderFrame;
   return !!fr && fr === S.win.webContents.mainFrame && fr.url === INDEX_URL;
