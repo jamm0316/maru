@@ -12,7 +12,7 @@ const STR = {
 const LANG = /^ko\b/i.test(navigator.language || '') ? 'ko' : 'en';
 document.documentElement.lang = LANG;
 function T(k, p) { let s = (STR[LANG][k] !== undefined ? STR[LANG][k] : STR.ko[k]) || k; if (p) for (const x in p) s = s.split('{' + x + '}').join(String(p[x])); return s; }
-const st = { coOn: false, atts: [], theme: ['dark', 'light'].includes(localStorage.getItem('maru.mobile.theme')) ? localStorage.getItem('maru.mobile.theme') : '', space: localStorage.getItem('maru.mobile.space') === 'co' ? 'co' : 'me', pushOn: false, key: localStorage.getItem(KEY) || '', list: [], active: null, cur: null, talk: [], perm: null, sheet: null, off: false, offAt: 0, draft: '', busy: false, talkKey: '', surf: [], sentAt: 0 };
+const st = { coOn: false, atts: [], theme: ['dark', 'light'].includes(localStorage.getItem('maru.mobile.theme')) ? localStorage.getItem('maru.mobile.theme') : '', space: localStorage.getItem('maru.mobile.space') === 'co' ? 'co' : 'me', pushOn: false, key: localStorage.getItem(KEY) || '', list: [], active: null, cur: null, talk: [], perm: null, sheet: null, off: false, offAt: 0, draft: '', busy: false, talkFor: null, talkKey: '', surf: [], sentAt: 0 };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function svg(d) { const NS = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); for (const x of d) { const p = document.createElementNS(NS, x[0]); for (const k in x[1]) p.setAttribute(k, x[1][k]); s.appendChild(p); } return s; }
@@ -71,7 +71,7 @@ function nudge() {
   if (!st.key || document.visibilityState !== 'visible') return;
   if (wakeUp) wakeUp(); else if (evAbort && Date.now() - lastLineAt > 20000) evAbort.abort(); // 줄이 잘 오고 있으면 그대로 둔다
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nudge(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { nudge(); runDogs(); } });
 window.addEventListener('online', nudge);
 window.addEventListener('pageshow', (e) => { if (e.persisted) nudge(); });
 let reloadT = 0;
@@ -91,9 +91,10 @@ const waiting = () => inSpace().filter((w) => w.state === 'waiting');
 const waitingIn = (sp) => st.list.filter((w) => spaceOf(w) === sp && w.state === 'waiting').length;
 // 맥 화면은 1초마다 대화를 다시 읽는다. 폰은 알림 줄만 믿으면 답·진행 표시를 놓치므로(대화 기록이 바뀌어도 알림이 없다) 스스로 다시 읽는다:
 // 일하는 중·방금 보낸 뒤는 2초, 아니면 10초. 화면이 숨었거나 질문 창을 연 동안은 쉰다
-let pollT = 0;
-function pollLater() { clearTimeout(pollT); const fast = Date.now() - st.sentAt < 60000 || inSpace().some((w) => w.state === 'busy'); pollT = setTimeout(pollTick, fast ? 2000 : 10000); }
-async function pollTick() { try { if (st.key && !document.hidden && !st.busy && st.sheet !== 'ask') await refresh(); } finally { pollLater(); } }
+let pollT = 0; let composing = false; // 한글을 조합하는 동안은 다시 그리지 않는다(조합 중인 글자가 끊기지 않게)
+document.addEventListener('compositionstart', () => { composing = true; }); document.addEventListener('compositionend', () => { composing = false; });
+function pollLater() { clearTimeout(pollT); const fast = !st.off && Date.now() - st.sentAt < 60000 || inSpace().some((w) => w.state === 'busy'); pollT = setTimeout(pollTick, fast ? 2000 : 10000); }
+async function pollTick() { try { if (st.key && !document.hidden && !st.busy && !st.sheet && !composing) await refresh(); } finally { pollLater(); } }
 async function refresh() {
   try { const v = await call('mobile:ws-list'); const ls = JSON.stringify([v.list, v.company]); if (ls !== st.listSig) { st.listSig = ls; st.dirty = true; } st.list = v.list; st.active = v.active; st.coOn = v.company === true; } catch { return; }
   if (!st.cur || !inSpace().some((w) => w.id === st.cur)) st.cur = lead() ? lead().id : null;
@@ -101,15 +102,16 @@ async function refresh() {
   pollLater(); // 상태가 바뀌었을 수 있다: 다음 읽기 간격을 다시 정한다
 }
 async function loadTalk() {
-  if (!st.cur) { st.talk = []; render(); return; }
-  const id = st.cur; const same0 = st.talkFor === id && st.talk.length > 0;
+  if (!st.cur) { const ch = st.talk.length > 0 || st.dirty || st.talkFor !== null; st.talk = []; st.talkFor = null; st.dirty = false; if (ch) render(); return; } // 그대로면 다시 그리지 않는다(쓰던 글 보호)
+  const id = st.cur; const same0 = st.talkFor === id;
   try {
     const v = await call('talk:get', { id, key: same0 ? st.talkKey : '' });
     if (st.cur !== id || !v) return; // 그 사이 대화를 옮겼다
     const surf = Array.isArray(v.surf) ? v.surf : [];
     const sig = JSON.stringify(surf);
-    if (v.same === true && same0 && sig === st.surfSig && !st.dirty && curBusy() === st.wasBusy) return; // 맥 기록이 그대로면 다시 그리지 않는다(쓰는 글·스크롤 유지)
-    if (v.same !== true || !same0) { st.talk = Array.isArray(v.items) ? v.items : []; st.talkKey = typeof v.key === 'string' ? v.key : ''; st.talkFor = id; }
+    const unchanged = v.same === true || (same0 && v.key === '' && st.talkKey === '' && !(Array.isArray(v.items) && v.items.length) && !st.talk.length); // 빈 대화는 key 가 늘 '' 다
+    if (unchanged && same0 && sig === st.surfSig && !st.dirty && curBusy() === st.wasBusy) return; // 맥 기록이 그대로면 다시 그리지 않는다(쓰는 글·스크롤 유지)
+    if (!unchanged || !same0) { st.talk = Array.isArray(v.items) ? v.items : []; st.talkKey = typeof v.key === 'string' ? v.key : ''; st.talkFor = id; }
     st.surf = surf; st.surfSig = sig;
   } catch { /* 그대로 둔다 */ }
   st.dirty = false; st.wasBusy = curBusy();
@@ -120,7 +122,7 @@ async function focus(id) { if (st.active !== id) { await call('ws:activate', id)
 async function sendText(text) {
   const id = st.cur; if (!id || st.busy) return;
   st.busy = true;
-  try { await focus(id); const tokens = myAtts(id).map((a) => a.token); const r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text }); st.sentAt = Date.now(); pollLater(); if (r && r.ok === false) toast(T('cantSend')); else { st.draft = ''; st.atts = st.atts.filter((a) => !tokens.includes(a.token)); await loadTalk(); } }
+  try { await focus(id); const tokens = myAtts(id).map((a) => a.token); const r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text }); if (r && r.ok === false) toast(T('cantSend')); else { st.sentAt = Date.now(); pollLater(); st.draft = ''; st.atts = st.atts.filter((a) => !tokens.includes(a.token)); await loadTalk(); } }
   catch (e) { toast(e.message === 'key' ? T('lost') : T('sendFail')); }
   finally { st.busy = false; render(); }
 }
@@ -147,7 +149,7 @@ async function pick(i) {
 function render() {
   // 다시 그려도 쓰던 입력창의 초점·커서를 지킨다(맥 알림마다 다시 그린다)
   const ae = document.activeElement; const refocus = ae && ae.tagName === 'TEXTAREA' && ae.closest('.cmp') ? [ae.selectionStart, ae.selectionEnd] : null;
-  const of = $app.querySelector('.feed'); const keep = of && of.scrollHeight - of.scrollTop - of.clientHeight > 120 ? of.scrollTop : null; // 위로 올려 읽는 중이면 그 자리를 지킨다
+  const of = $app.querySelector('.feed'); const keep = of && of.dataset.ws === String(st.cur) && of.scrollHeight - of.scrollTop - of.clientHeight > 120 ? of.scrollTop : null; // 위로 올려 읽는 중이면 그 자리를 지킨다
   $app.textContent = '';
   $app.className = 'app' + (st.off ? ' off' : '') + ($app.classList.contains('kb') ? ' kb' : '');
   if (!st.key) return renderPair();
@@ -166,7 +168,7 @@ function render() {
     for (const [sp, k] of [['me', 'spMe'], ['co', 'spCo']]) {
       const b = el('button', 'tab' + (st.space === sp ? ' on' : ''), T(k)); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(st.space === sp));
       if (st.space !== sp && waitingIn(sp)) b.appendChild(el('i', 'dot'));
-      b.onclick = () => { if (st.space === sp) return; st.space = sp; localStorage.setItem('maru.mobile.space', sp); st.cur = lead() ? lead().id : null; st.talk = []; render(); loadTalk(); };
+      b.onclick = () => { if (st.space === sp) return; st.space = sp; localStorage.setItem('maru.mobile.space', sp); st.cur = lead() ? lead().id : null; st.talk = []; st.talkFor = null; render(); loadTalk(); };
       tabs.appendChild(b);
     }
     th.appendChild(tabs);
@@ -179,7 +181,7 @@ function render() {
     const acts = el('div', 'acts'); const b = el('button', 'b pri', T('answer')); b.onclick = () => openAsk(wt[0]); acts.appendChild(b); nc.appendChild(acts);
     now.appendChild(nc); th.appendChild(now);
   }
-  const feed = el('div', 'feed');
+  const feed = el('div', 'feed'); feed.dataset.ws = String(st.cur);
   if (st.space === 'co' && !st.coOn) feed.appendChild(el('div', 'empty', T('coOff')));
   else if (!st.talk.length) feed.appendChild(el('div', 'empty', T('empty')));
   for (const it of st.talk.slice(-60)) {
@@ -330,7 +332,7 @@ function curBusy() { const w = st.list.find((x) => x.id === st.cur); return !st.
 // 달리는 강아지: data-run 이 붙은 캔버스를 run0~7 로 돌린다(화면에 하나라도 있을 때만)
 let runT = 0; let runF = 0;
 function runDogs() {
-  if (runT) return;
+  if (runT || (matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return; // 움직임 줄이기를 켠 폰은 첫 장 그대로
   runT = setInterval(() => {
     const cs = document.querySelectorAll('canvas[data-run]');
     if (!cs.length || document.hidden) { clearInterval(runT); runT = 0; return; }
