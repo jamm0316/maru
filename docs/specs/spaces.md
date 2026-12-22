@@ -19,6 +19,7 @@
 | shell-spaces | `app/lib/workspace-data.js` | `[shell-spaces]` | 칸 판정과 세션 환경(순수) |
 | company-sandbox-work | `app/lib/workspace-data.js` | `[company-sandbox-work]` | 회사 칸 샌드박스가 빌드·브랜치 전환을 막지 않게 여는 것(R10) |
 | mem-rules-body | `scripts/startmem.py` | `RULE_CHARS = 1500` | 상시 규칙 본문을 모든 칸 세션 시작에 싣는다(R9) |
+| space-move-mem | `scripts/space_move.py` | `def _mem_raw(path)` | 회사 소속 기억 파일을 회사 기억 폴더(원본)로 옮기고 겹친 사본을 뺀다 |
 
 ## 앱
 계약 원문은 공유 폴더 `two-accounts/contract.md`. 화면(띠·등록 창)은 시안 승인 뒤에 따로 한다.
