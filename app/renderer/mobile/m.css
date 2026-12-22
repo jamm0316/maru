@@ -13,9 +13,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .av .dog{--s:1}
 .av i{display:none}
 .off .av i{background:var(--mute)}
-.who b{display:block;font-size:17px;font-weight:650;letter-spacing:-.02em}
-.who small{display:block;font-size:13px;color:var(--mute);margin-top:2px}
-.ic{margin-left:auto;position:relative;width:40px;height:40px;border-radius:50%;background:var(--glass);border:1px solid var(--glassb);backdrop-filter:blur(20px);display:grid;place-items:center}
+.who{min-width:0;margin-right:auto}
+.ic+.ic{margin-left:-4px}
+.who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-size:17px;font-weight:650;letter-spacing:-.02em}
+.who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.ic{position:relative;width:44px;height:44px;border-radius:50%;background:var(--glass);border:1px solid var(--glassb);backdrop-filter:blur(20px);display:grid;place-items:center}
 .ic svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .ic em{position:absolute;top:-2px;right:-2px;min-width:18px;height:18px;border-radius:9px;background:var(--fill2);color:var(--ink);backdrop-filter:blur(10px);font:600 11px/18px -apple-system,Pretendard;text-align:center;font-style:normal;padding:0 5px}
 .dog{width:calc(56px*var(--s));height:calc(40px*var(--s));background:var(--gold);-webkit-mask:var(--m) 0 0/100% 100%;mask:var(--m) 0 0/100% 100%;image-rendering:pixelated}
