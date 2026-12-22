@@ -872,10 +872,17 @@ PY
 # ---- 칸 옮기기: space_move sweep | adopt <회사 slug> <태그>...  (scripts/space_move.py, docs/specs/spaces.md 「소속과 원본」)
 # 개인 칸에서만. 개인 잠금($STATE/lock.d)과 active 회사마다 그 data 의 state/lock.d 를 잡고 부른다(못 잡으면 하지 않는다). 결과 한 줄을 출력하고 로그에 남긴다.
 space_move() {
-  local res rc=0 d held=""
+  local rc
   case "${MARU_SPACE:-}" in ""|me) ;; *) echo "거부: 개인 칸에서만"; return 1 ;; esac
   mkdir -p "$STATE" 2>/dev/null
   acquire_lock "$STATE/lock.d" "${MARU_SPACE_MOVE_TRIES:-12}" || { echo "거부: 회고가 기억을 고치는 중(잠금)"; return 1; }
+  _space_move_held "$@"; rc=$?
+  rm -rf "$STATE/lock.d"
+  return $rc
+}
+# 개인 잠금을 이미 쥔 채 부른다(space_move, 회고 끝의 space_move_mem). 기억 폴더가 바뀌면 이력 저장소에 커밋한다.
+_space_move_held() {
+  local res rc=0 d held=""
   while IFS= read -r d; do
     case "$d" in /*) ;; *) continue ;; esac
     mkdir -p "$d/state" 2>/dev/null
@@ -885,10 +892,21 @@ space_move() {
   if [ $rc -eq 0 ]; then res=$(python3 -I "$_maru_lib/space_move.py" "${1:-}" "$MARU_DATA" "$MEM" "${@:2}" 2>&1); rc=$?
   else res="거부: 회사 칸 잠금을 못 잡음"; fi
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <<< "$held"
-  rm -rf "$STATE/lock.d"
+  case "$res" in *기억*)
+    hist_git add -A -- "$MEM" >/dev/null 2>&1
+    hist_git diff --cached --quiet -- "$MEM" 2>/dev/null || hist_git commit -q -m "space-move: 회사 소속 기억을 회사 칸으로" -- "$MEM" >/dev/null 2>&1 ;;
+  esac
   declare -F log >/dev/null && log "칸 옮기기: $res"
   printf '%s\n' "$res"
   return $rc
+}
+# 회고가 끝난 자리(되돌림 스냅샷을 지운 뒤, 개인 잠금을 쥔 채): 방금 만든 회사 소속 기억을 바로 회사 칸으로 보낸다.
+# 회사 칸 잠금을 바로 못 잡으면 그만두고 새벽 정리의 sweep 에 맡긴다. 항상 0.
+space_move_mem() {
+  case "${MARU_SPACE:-}" in ""|me) ;; *) return 0 ;; esac
+  [ -n "$(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)" ] || return 0
+  MARU_SPACE_MOVE_TRIES=1 _space_move_held sweep-mem >/dev/null
+  return 0
 }
 
 # ---- 목표 장부: apply_goals <stage의 goals.txt>

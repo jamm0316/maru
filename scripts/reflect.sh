@@ -302,4 +302,5 @@ if ! hist_git diff --cached --quiet -- "${paths[@]:-$MEM}" 2>/dev/null; then
 else
   log "[$short] 변경 없음(커밋 안 함)"
 fi
+space_move_mem   # 회사 소속 기억은 회사 칸이 원본이다(spaces.md). 이 회고의 커밋 뒤, 잠금을 쥔 채
 exit 0
