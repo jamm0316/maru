@@ -90,6 +90,7 @@ function listView() {
 function restoreCurSpace() {
   const sp = readSpaces();
   if (sp) syncCompanySettings(sp); // 앱 시작: 모든 회사의 settings.json 을 지금 목록 기준으로
+  syncPersonalAssets(); // 앱 시작: 개인 CLAUDE.md 마루 블록도 지금 문구로
   cur = sp && L.validSpace(sp.last) && (sp.last === 'me' || sp.companies.some((c) => 'company/' + c.slug === sp.last && c.state === 'active')) ? sp.last : 'me';
   return cur;
 }
@@ -182,6 +183,22 @@ function syncCompanyAssets(p) {
   try {
     require('child_process').execFile('/bin/bash', [script, p.claude, p.data, p.mem], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env: { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '', MARU_PERSONAL_CLAUDE: personalClaudeDir(), MARU_PERSONAL_DATA: path.join(ROOT, 'data') } }, () => { assetsRunning.delete(p.claude); });
   } catch { assetsRunning.delete(p.claude); }
+}
+// @MX:NOTE 앱이 켜질 때 개인 ~/.claude/CLAUDE.md 의 마루 블록을 지금 저장소 문구로 다시 쓴다(cli-install R22). 앱 업데이트만 한 사용자도 새 규칙(R21 등)을 받게.
+// 블록이 이미 있을 때만 바꾸고(claude-assets.sh --personal), 숨긴 자식 프로세스라 터미널이 없다. 실패해도 앱은 막지 않는다
+let personalAssetsRunning = false;
+function syncPersonalAssets() {
+  if (!ROOT || TEST_UI || personalAssetsRunning) return;
+  const script = path.join(ROOT, 'scripts', 'claude-assets.sh');
+  if (!fs.existsSync(script)) return;
+  personalAssetsRunning = true;
+  let lang = '';
+  try { lang = require('./workspaces').curLang() === 'en' ? 'en' : 'ko'; } catch { lang = ''; } // install.sh 를 돌릴 때(system.js)와 같은 언어 판정
+  const env = { ...L.sanitizeHostEnv(process.env), MARU_HOME: ROOT, MARU_SPACE: '', MARU_DATA: path.join(ROOT, 'data'), CLAUDE_CONFIG_DIR: personalClaudeDir() };
+  if (lang) env.MARU_LANG = lang;
+  try {
+    require('child_process').execFile('/bin/bash', [script, '--personal'], { timeout: 30000, windowsHide: true, cwd: os.homedir(), env }, () => { personalAssetsRunning = false; });
+  } catch { personalAssetsRunning = false; }
 }
 // @MX:NOTE 모든 회사의 claude/settings.json 을 지금 회사 목록 기준으로 다시 합쳐 쓴다(R3). 나중에 등록한 회사의 폴더도 먼저 등록한 회사가 막는다. 취소된 회사 경로가 남아도 해는 없다
 // 등록·취소·active 전환·앱 시작·회사 pty 를 띄우기 직전에 부른다. 내용이 같으면 쓰지 않는다. strict: 하나라도 못 쓰면 false
