@@ -323,8 +323,9 @@ function applyTheme() {
 function fitViewport() {
   const v = window.visualViewport; if (!v || v.scale > 1.01) return; // 손가락으로 확대한 동안은 키보드로 보지 않는다
   const kb = innerHeight - v.height > 120;
+  // 키보드가 없을 땐 화면 전체(position:fixed; inset:0)를 쓴다. iOS 홈 화면 앱은 visualViewport 높이가 아래 안전 영역만큼 짧게 나와 바닥에 띠가 남았다(12-22 실기)
   document.documentElement.style.setProperty('--vvh', Math.round(v.height) + 'px');
-  $app.style.transform = v.offsetTop ? 'translateY(' + Math.round(v.offsetTop) + 'px)' : '';
+  $app.style.transform = kb && v.offsetTop ? 'translateY(' + Math.round(v.offsetTop) + 'px)' : '';
   $app.classList.toggle('kb', kb);
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
