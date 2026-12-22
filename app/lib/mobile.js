@@ -20,13 +20,29 @@ const MOBILE_CALLS = {
   'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 64) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), items: Array.isArray(v.items) ? v.items : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
-  'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: v.sig.slice(0, 200000), title: str(v.title, 400), desc: str(v.desc, 2000), q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
+  'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
   'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || !o.text.trim() || o.text.length > MOBILE_TEXT_MAX) return null; const r = { id: id64(o.id), text: o.text }; if (o.now === true) r.now = true; return [r]; } },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), false] },
-  'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 200000)] },
+  'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 64)] }, // 셋째 값은 폰에 준 질문 표(해시), main 이 맥의 원문 sig 로 바꾼다
+  'mobile:forget-me': { ws: -1, args: () => [] }, // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
   'read:ask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; if (p.action === 'terminal') return null; return [id64(a[0]), { askId: str(p.askId, 160), action: p.action === 'chat' ? 'chat' : 'answer', picks: picks(p.picks) }]; } },
   'read:sask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; const v = p.values && typeof p.values === 'object' && !Array.isArray(p.values) ? Object.fromEntries(Object.entries(p.values).slice(0, 4).map(([k, x]) => [String(k).slice(0, 32), String(x).slice(0, 400)])) : {}; return [id64(a[0]), { askId: str(p.askId, 64), action: p.action === 'skip' ? 'skip' : 'answer', values: v }]; } },
 };
+// Tailscale serve 상태(JSON 글)에서 이 포트가 아닌 다른 것이 「/」를 쓰고 있는지
+function mobileServeBusy(out, port) {
+  let j = null; try { j = JSON.parse(String(out || '')); } catch { return false; }
+  const web = j && typeof j === 'object' && j.Web && typeof j.Web === 'object' ? j.Web : {};
+  for (const k of Object.keys(web)) {
+    const h = web[k] && web[k].Handlers && web[k].Handlers['/'];
+    if (h && !(typeof h.Proxy === 'string' && h.Proxy.replace(/\/$/, '') === `http://127.0.0.1:${port}`)) return true;
+  }
+  return false;
+}
+// tailscale CLI 출력에서 Serve 켜기 주소를 뽑는다(login.tailscale.com 의 https 주소만)
+function mobileTsEnableLink(out) {
+  const m = String(out || '').match(/https:\/\/login\.tailscale\.com\/[A-Za-z0-9._~\/?&=%-]{1,300}/);
+  return m ? m[0] : '';
+}
 function mobileCallOut(name, v) {
   const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null;
   if (c && c.out) return c.out(v);
@@ -121,7 +137,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

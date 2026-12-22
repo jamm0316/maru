@@ -11,7 +11,7 @@ function svg(d) { const NS = 'http://www.w3.org/2000/svg'; const s = document.cr
 function dog(pose, scale) {
   const D = globalThis.MaruDogSprites; const c = document.createElement('canvas');
   c.width = D.W; c.height = D.H; c.className = 'dogc'; c.style.width = D.W * scale + 'px'; c.style.height = D.H * scale + 'px';
-  try { D.paint(c.getContext('2d'), 'golden', pose, st.off ? () => '#8a8a90' : undefined); } catch { /* 그림 실패: 빈 칸 */ }
+  try { D.paint(c.getContext('2d'), 'golden', pose, st.off ? () => getComputedStyle(document.documentElement).getPropertyValue('--dogoff').trim() || 'gray' : undefined); } catch { /* 그림 실패: 빈 칸 */ }
   return c;
 }
 function toast(t) { const x = el('div', 'toast', t); $app.appendChild(x); setTimeout(() => x.remove(), 2600); }
@@ -77,7 +77,14 @@ async function sendText(text) {
 }
 async function openAsk(w) {
   st.cur = w.id; st.perm = null; st.sheet = 'ask'; render();
-  try { await focus(w.id); st.perm = await call('mobile:perm', w.id); } catch { st.perm = null; }
+  st.permTry = 0;
+  try { await focus(w.id); } catch { /* 아래에서 다시 읽는다 */ }
+  // 맥 화면이 막 바뀌었으면 질문이 아직 안 그려졌을 수 있다: 몇 번 더 읽고, 끝내 못 읽으면 맥에서 확인해 달라고 한다
+  for (let i = 0; i < 5 && st.sheet === 'ask' && st.cur === w.id; i++) {
+    try { st.perm = await call('mobile:perm', w.id); } catch { st.perm = null; }
+    if (st.perm) break;
+    st.permTry = i + 1; render(); await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
   await loadTalk();
 }
 async function pick(i) {
@@ -156,9 +163,9 @@ function renderSheet() {
     const sh = sheetBox(); const w = st.list.find((x) => x.id === st.cur);
     if (w) sh.appendChild(el('span', 'chip', w.title));
     const p = st.perm;
-    if (!p) { sh.appendChild(el('h2', '', '질문을 읽는 중이에요')); sh.appendChild(el('div', 'note', '맥 화면에 질문이 보이면 여기에도 나와요. 폴더 사용 허락은 맥에서 확인해 주세요.')); return; }
+    if (!p) { sh.appendChild(el('h2', '', st.permTry >= 5 ? '이 질문은 맥에서 답해 주세요' : '질문을 읽는 중이에요')); sh.appendChild(el('div', 'note', '맥 화면에 질문이 보이면 여기에도 나와요. 폴더 사용 허락은 맥에서 확인해 주세요.')); return; }
     sh.appendChild(el('h2', '', p.q || p.title || '이 일을 허락할까요?'));
-    const body = [p.title, p.desc].concat(Array.isArray(p.body) ? p.body : []).filter(Boolean).join('\n');
+    const body = [p.title].concat(Array.isArray(p.desc) ? p.desc : [], Array.isArray(p.body) ? p.body : []).filter(Boolean).join('\n');
     if (body) sh.appendChild(el('div', 'pbody', body));
     (p.opts || []).forEach((o, i) => {
       const b = el('button', 'opt' + (i === 0 ? ' pri' : o.kind === 'no' ? ' neg' : ''), (o.lines || []).join(' ').replace(/^\s*\d+\.\s*/, ''));
@@ -169,7 +176,7 @@ function renderSheet() {
     const sh = sheetBox('me'); const big = el('div', 'big'); big.appendChild(dog('sit0', 2)); sh.appendChild(big);
     sh.appendChild(el('div', 'h1', '마루'));
     sh.appendChild(el('div', 'sub', st.off ? '맥이 쉬는 중이에요' : '맥과 연결됨'));
-    const out = el('button', 'opt neg', '이 폰 연결 끊기'); out.onclick = () => { if (confirm('이 폰의 연결을 끊을까요? 다시 쓰려면 맥에서 QR 을 찍어야 해요.')) forget(); };
+    const out = el('button', 'opt neg', '이 폰 연결 끊기'); out.onclick = async () => { if (!confirm('이 폰의 연결을 끊을까요? 다시 쓰려면 맥에서 QR 을 찍어야 해요.')) return; try { await call('mobile:forget-me'); } catch { /* 맥이 꺼져 있으면 폰에서만 지운다 */ } forget(); };
     sh.appendChild(out);
   }
 }

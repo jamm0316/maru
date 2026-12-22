@@ -614,14 +614,20 @@
     if ($('dlg-mob').hidden || !p) return;
     const acts = $('mob-acts'); acts.textContent = ''; $('mob-note').textContent = '';
     if (!p.ts.found) { $('mob-note').textContent = T('mob.ts.none'); return; }
-    if (!p.ts.online || !p.url) { $('mob-note').textContent = T('mob.ts.offline'); return; }
+    if (!p.ts.online) { $('mob-note').textContent = T('mob.ts.offline'); return; }
+    if (!p.url) { $('mob-note').textContent = T('mob.ts.noName'); return; }
     if (!p.ts.serving) {
       $('mob-note').textContent = T('mob.ts.serveNote');
       const b = el('button', 'btn primary', T('mob.ts.serve')); b.type = 'button';
-      b.onclick = async () => { b.disabled = true; const r = await window.maru.mobileTsServe(); if (r && r.ok) mobPair(); else { $('mob-note').textContent = T('mob.ts.fail'); b.disabled = false; } };
+      b.onclick = async () => {
+        b.disabled = true; const r = await window.maru.mobileTsServe();
+        if (r && r.ok) return mobPair();
+        b.disabled = false; $('mob-note').textContent = T(r && r.reason === 'busy' ? 'mob.ts.busy' : r && r.reason === 'enable' ? 'mob.ts.enable' : 'mob.ts.fail');
+        if (r && r.reason === 'enable' && !$('mob-ts-en')) { const en = el('button', 'btn', T('mob.ts.enableBtn')); en.type = 'button'; en.id = 'mob-ts-en'; en.onclick = () => window.maru.mobileTsEnable(); acts.append(en); }
+      };
       acts.append(b); return;
     }
-    mobDrawQr(p.qr); $('mob-qr').hidden = false; $('mob-qr-note').textContent = T('mob.qr.note');
+    mobDrawQr(p.qr); $('mob-qr').hidden = false; $('mob-qr-note').textContent = T('mob.qr.note', { m: Math.max(1, Math.round((p.expiresAt - Date.now()) / 60000)) });
     const again = el('button', 'btn ghost', T('mob.qr.again')); again.type = 'button'; again.onclick = mobPair; acts.append(again);
     mobTimer = setTimeout(() => { if (!$('dlg-mob').hidden) mobLoad(false); }, Math.max(0, p.expiresAt - Date.now()) + 1000);
   }

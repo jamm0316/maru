@@ -86,3 +86,22 @@ t('모바일: fromMain 은 모바일 표지 이벤트를 mobile.js 의 확인에
   assert.ok(/tailscale-funnel-request/.test(s), 'funnel 요청은 받지 않는다');
   assert.ok(/server\.listen\(cfg\.port, '127\.0\.0\.1'\)/.test(s), '서버는 루프백에만 귀를 연다(R5)');
 });
+
+t('모바일: 권한 질문은 원문 sig 대신 짧은 표만 폰에 주고, 설명(desc 줄들)은 줄 그대로 보낸다', () => {
+  const o = L.mobileCallOut('mobile:perm', { sig: 'a'.repeat(32), title: 'T', desc: ['줄1', '줄2'], q: 'Q', body: [], opts: [{ lines: ['Yes'], kind: 'yes' }] });
+  assert.deepStrictEqual(o.desc, ['줄1', '줄2']);
+  assert.strictEqual(L.mobileCallOut('mobile:perm', { sig: 'x'.repeat(5000), desc: [] }).sig.length, 64, '긴 sig 는 잘린다');
+  const r = L.mobileCallCheck({ name: 'read:perm-pick', args: ['w1', 0, 'z'.repeat(9000)] }, { id: 'd', company: false, answer: true }, () => 'me');
+  assert.ok(r.ok && r.args[2].length === 64, '폰이 보낸 셋째 값도 짧은 표만 받는다');
+  const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'mobile.js'), 'utf8');
+  assert.ok(/permSigs\.set\(w\.id, \{ tok, raw \}\)/.test(s) && /chk\.args\[2\] = k\.raw/.test(s), 'main 이 표를 맥의 원문 sig 로 바꿔 넘긴다');
+  assert.ok(!/unsafe-inline/.test(s), 'CSP 에 unsafe-inline 이 없다');
+});
+
+t('모바일: Tailscale serve 는 남의 「/」를 덮지 않고, 켜기 주소는 login.tailscale.com 만 뽑는다', () => {
+  assert.strictEqual(L.mobileServeBusy('', 47321), false);
+  assert.strictEqual(L.mobileServeBusy(JSON.stringify({ Web: { 'm.x.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:47321' } } } } }), 47321), false);
+  assert.strictEqual(L.mobileServeBusy(JSON.stringify({ Web: { 'm.x.ts.net:443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:3000' } } } } }), 47321), true);
+  assert.strictEqual(L.mobileTsEnableLink('Serve is not enabled. To enable, visit:\n\n https://login.tailscale.com/f/serve?node=abc123\n'), 'https://login.tailscale.com/f/serve?node=abc123');
+  assert.strictEqual(L.mobileTsEnableLink('visit https://evil.example.com/x'), '');
+});

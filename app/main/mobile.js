@@ -3,7 +3,7 @@
 // @MX:SPEC docs/specs/mobile.md
 // main.js 가 다른 조각보다 먼저 읽어 들인다: 아래 ipcMain.handle 감싸기가 뒤 조각들의 처리기를 모두 적어 둬야 한다.
 // 서버는 127.0.0.1 에만 귀를 연다(R5). 폰까지 바이트를 옮기는 일은 연결 층(Tailscale serve 등)이 한다(R12).
-const { ipcMain } = require('electron');
+const { ipcMain, shell } = require('electron');
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -50,6 +50,8 @@ function save() {
   lazy(); const f = file(); if (!f || !ST.PERSIST) return;
   try { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cfg, null, 1), { mode: 0o600 }); fs.renameSync(tmp, f); } catch { /* 쓰기 실패: 다음에 다시 */ }
 }
+let tsEnable = ''; // Tailscale 이 알려 준 Serve 켜기 주소(login.tailscale.com 만)
+const permSigs = new Map(); // ws id → { tok, raw }: 폰에 보인 권한 질문의 표와 맥 쪽 원문
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = (n) => crypto.randomBytes(n).toString('base64url');
 
@@ -120,9 +122,11 @@ async function onCall(req, res, dev) {
   lazy();
   if (chk.name === 'mobile:perm') {
     const w = ST.wsOf(chk.args[0]); let p = null;
-    if (w && w.term && w.id === ST.S.activeId) { let snap = null; try { snap = await require('./read-send').readSnapOf(w); } catch { snap = null; } const r = snap && Number.isInteger(snap.cursorY) && Number.isInteger(snap.cols) ? L.termPerm(snap) : null; if (r && r.ok) p = { ...r, sig: L.termPermSig(r) }; }
+    if (w && w.term && w.id === ST.S.activeId) { let snap = null; try { snap = await require('./read-send').readSnapOf(w); } catch { snap = null; } const r = snap && Number.isInteger(snap.cursorY) && Number.isInteger(snap.cols) ? L.termPerm(snap) : null; if (r && r.ok) { const raw = L.termPermSig(r); const tok = sha(raw).slice(0, 32); permSigs.set(w.id, { tok, raw }); p = { ...r, sig: tok }; } } // 원문 sig(경로 등 날글)는 맥에 두고 폰에는 표만 준다(R7)
     return send(res, 200, { ok: true, value: L.mobileCallOut('mobile:perm', p) });
   }
+  if (chk.name === 'read:perm-pick') { const k = permSigs.get(chk.args[0]); if (!k || !L.mobileSafeEq(k.tok, chk.args[2])) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.args[2] = k.raw; permSigs.delete(chk.args[0]); }
+  if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); return; }
   if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null } }); }
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
@@ -168,7 +172,7 @@ const STATIC = {
   '/m.css': [path.join(RDIR, 'mobile', 'm.css'), 'text/css; charset=utf-8'],
   '/dogsprites.js': [path.join(RDIR, 'dogsprites.js'), 'text/javascript; charset=utf-8'],
 };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function sendStatic(res, [f, type]) {
   let body; try { body = fs.readFileSync(f); } catch { return send(res, 404, { ok: false }); }
   res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
@@ -234,8 +238,19 @@ ipcMain.handle('mobile:pair-start', async (e) => {
 ipcMain.handle('mobile:ts-serve', async (e) => {
   if (!fromMac(e) || !server) return { ok: false, reason: 'off' };
   const bin = tsBin(); if (!bin) return { ok: false, reason: 'no-tailscale' };
+  // 이미 다른 것이 tailnet 주소의 「/」를 쓰고 있으면 덮어쓰지 않는다(사용자의 기존 serve 설정 보호)
+  const sv = await run(bin, ['serve', 'status', '--json']);
+  if (L.mobileServeBusy(sv.out, cfg.port)) return { ok: false, reason: 'busy' };
   const r = await run(bin, ['serve', '--bg', `http://127.0.0.1:${cfg.port}`]);
-  return { ok: r.ok, reason: r.ok ? '' : 'serve' };
+  if (r.ok) { tsEnable = ''; return { ok: true, reason: '' }; }
+  // tailnet 에서 Serve 가 꺼져 있으면 CLI 가 켜는 주소를 내고 기다린다: 그 주소를 맥 화면 단추로 연다
+  tsEnable = L.mobileTsEnableLink(r.out);
+  return { ok: false, reason: tsEnable ? 'enable' : 'serve' };
+});
+ipcMain.handle('mobile:ts-enable', (e) => {
+  if (!fromMac(e) || !tsEnable) return false;
+  shell.openExternal(tsEnable).catch(() => { /* 열기 실패는 무시 */ });
+  return true;
 });
 ipcMain.handle('mobile:revoke', (e, id) => {
   if (!fromMac(e) || typeof id !== 'string') return false; lazy(); load();
@@ -263,7 +278,7 @@ async function tsInfo() {
   try { const j = JSON.parse(st.out); const d = j && j.Self && typeof j.Self.DNSName === 'string' ? j.Self.DNSName.replace(/\.$/, '').toLowerCase() : ''; if (/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(d)) dns = d; online = !!(j && j.Self && j.Self.Online); } catch { /* 모양이 다름 */ }
   const sv = await run(bin, ['serve', 'status', '--json']);
   const serving = sv.ok && sv.out.includes(`127.0.0.1:${cfg.port}`);
-  return { found: true, online, dns, serving };
+  return { found: true, online, dns, serving, magic: !!dns };
 }
 // QR 칸(0·1 글자열). 그리기는 맥 화면이 캔버스로 한다(마크업을 넘기지 않는다)
 function qrCells(text) {
