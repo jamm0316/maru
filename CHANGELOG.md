@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- A sub-session that moved into a git worktree while working comes back with its conversation after you update or restart the app. Before, it opened as an empty chat.
+
 ## [1.10.2] - 2026-12-22
 
 ### Added

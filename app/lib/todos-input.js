@@ -295,6 +295,42 @@ function todoSrcHint(src) {
 function transcriptFileFor(projectsDir, cwd, sid) {
   return String(projectsDir).replace(/\/+$/, '') + '/' + projectSlug(cwd) + '/' + sid + '.jsonl';
 }
+// 경로 계산(순수): 이 파일은 렌더러에서도 불러 node 의 path 를 쓰지 못한다
+function absPath(base, p) { const out = []; for (const x of (p.startsWith('/') ? p : base + '/' + p).split('/')) { if (x === '..') out.pop(); else if (x && x !== '.') out.push(x); } return '/' + out.join('/'); }
+const parentDir = (p) => absPath(p, '..');
+// 작업 폴더와 같은 git 저장소의 다른 작업 트리 폴더들(순수: 파일 시스템은 fsx 로만). 지금 있는 폴더만. git 저장소가 아니거나 읽지 못하면 빈 목록
+function gitWorktreeDirs(real, fsx) {
+  if (!fsx || typeof fsx.readdir !== 'function' || typeof fsx.readText !== 'function' || typeof real !== 'string' || !real.startsWith('/')) return [];
+  const st = (p) => { try { return fsx.lstat(p); } catch { return null; } };
+  const line = (p) => { const s = st(p); if (!s || !s.isFile() || !(s.size <= 4096)) return ''; try { return String(fsx.readText(p)).split('\n')[0].trim(); } catch { return ''; } };
+  let top = absPath('/', real); let g = st(absPath(top, '.git'));
+  while (!g && top !== '/') { top = parentDir(top); g = st(absPath(top, '.git')); }
+  if (!g) return [];
+  let common = absPath(top, '.git');
+  if (g.isFile()) { // 작업 트리 안이다: .git 파일이 가리키는 폴더의 commondir 이 원래 저장소다
+    const m = /^gitdir: (.+)$/.exec(line(common)); if (!m) return [];
+    const gd = absPath(top, m[1]); const c = line(gd + '/commondir'); common = c ? absPath(gd, c) : gd;
+  } else if (!g.isDirectory()) return [];
+  const out = common.endsWith('/.git') ? [parentDir(common)] : [];
+  let names = []; try { names = fsx.readdir(common + '/worktrees'); } catch { names = []; }
+  for (const n of names) { const f = line(common + '/worktrees/' + n + '/gitdir'); if (f) out.push(parentDir(absPath(common + '/worktrees/' + n, f))); }
+  return [...new Set(out)].filter((d) => { const s = st(d); return !!s && s.isDirectory(); });
+}
+// 세션 uuid 의 대화 기록 파일을 찾는다(순수) -> 경로 | null. 먼저 작업 폴더의 자리를 본다. 무엇이든 있으면 그것을 돌려준다(링크·소유자 검사는 부르는 쪽).
+// 세션이 일하다 워크트리로 들어가면 Claude 가 기록 파일을 그 워크트리 폴더 이름 아래로 옮긴다. 그 자리에 없으면 같은 저장소의 작업 트리 자리를 본다(app-shell R21).
+// 무관한 폴더의 기록은 찾지 않는다: Claude 의 --resume 도 같은 저장소의 작업 트리만 본다
+function transcriptFind(projectsDir, cwd, sid, fsx) {
+  if (typeof projectsDir !== 'string' || !projectsDir || !validSessionUuid(sid) || !fsx) return null;
+  const at = (p) => { try { return fsx.lstat(p) || null; } catch { return null; } };
+  const first = transcriptFileFor(projectsDir, cwd, sid);
+  if (at(first)) return first;
+  let best = null; let bestMs = -Infinity;
+  for (const d of gitWorktreeDirs(cwd, fsx)) {
+    const f = transcriptFileFor(projectsDir, d, sid); const t = at(f);
+    if (t && t.isFile() && t.mtimeMs > bestMs) { best = f; bestMs = t.mtimeMs; }
+  }
+  return best;
+}
 // 상태 파일의 transcript_path -> Claude 세션 uuid(없으면 null). <projects>/<slug>/<uuid>.jsonl 형태만 받는다(하위 에이전트 기록·바깥 경로·.. 조각·대문자 uuid 는 거부)
 function transcriptSessionId(p, projectsDirs) {
   if (!validTranscriptPath(p) || p.includes('//') || p.split('/').some((seg) => seg === '.' || seg === '..')) return null;
@@ -332,9 +368,10 @@ function decideTodoOpen(src, ctx) {
   } catch { return { action: 'new', reason: 'no-folder' }; }
   let lastMs;
   try {
-    const pb = ctx.projectsDir.replace(/\/+$/, '');
-    for (const dd of [pb, pb + '/' + projectSlug(real)]) { const d = ctx.fs.lstat(dd); if (!d || !d.isDirectory() || d.isSymbolicLink()) return { action: 'new', reason: 'no-transcript' }; } // 링크 폴더는 거부
-    const t = ctx.fs.lstat(transcriptFileFor(ctx.projectsDir, real, src.sid));
+    const file = transcriptFind(ctx.projectsDir, real, src.sid, ctx.fs); // 워크트리로 옮겨 간 기록도 찾는다. Claude 는 같은 git 저장소의 워크트리 세션을 원래 폴더에서 --resume 할 수 있다
+    if (!file) return { action: 'new', reason: 'no-transcript' };
+    for (const dd of [ctx.projectsDir.replace(/\/+$/, ''), parentDir(file)]) { const d = ctx.fs.lstat(dd); if (!d || !d.isDirectory() || d.isSymbolicLink()) return { action: 'new', reason: 'no-transcript' }; } // 링크 폴더는 거부
+    const t = ctx.fs.lstat(file);
     if (!t || !t.isFile() || (typeof t.isSymbolicLink === 'function' && t.isSymbolicLink()) || !Number.isFinite(t.mtimeMs)) return { action: 'new', reason: 'no-transcript' };
     if (t.uid !== ctx.uid) return { action: 'new', reason: 'no-transcript' }; // 다른 사용자 소유의 기록은 이어 열지 않는다
     lastMs = t.mtimeMs;
@@ -795,7 +832,7 @@ const api = {
   TODO_DONE_KEEP_SEC, TODO_DONE_HIDE_SEC, TODO_DONE_MAX_BYTES, titleKey, todoTitleRecordable, validTodoDoneEntry, makeTodoDone, todoMarkable, formatTodoDone,
   fitTodoDone, parseTodoDone, pruneTodoDone, addTodoDone, removeTodoDone, todoMarkKey, filterTodos, readTodoDoneFile, saveTodoDone, TODO_SRC_MAX_BYTES,
   TODO_SRC_MAX_LINES, TODO_SRC_TTL_SEC, TODO_SRC_CWD_MAX, TODO_RESUME_STALE_SEC, RESUME_RECENT_MS, RETRY_TTL_MS, validSessionUuid, validSrcCwd, parseTodoSrc,
-  readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, claudeSeenStep,
+  readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptFind, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, claudeSeenStep,
   RESTART_TICKET_MS, restartTicketOk, ENDED_RESUME_SLACK_MS, endedResumeRecent, endedResumeVerdict, isShellProcessName, isUserInput, bpStep, claudeUpAfter,
   READY_QUIET_MS, fillStep, retryCheck, sessionUuidOf, workspacesToSave, tellLogClean, TELL_LOG_RS, openLogClean, OPEN_LOG_RS, validStableId, validWsId, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS,
   pickAliveAt, startupMode, resumeFailureDecision, noteVisible, clearPrevSid, prevSidDrop, shouldDropPrev, decideRestore, fillNoticeKey, cleanQuestText,

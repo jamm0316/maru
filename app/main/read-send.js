@@ -1375,7 +1375,7 @@ ipcMain.handle('read:img', async (e, arg) => {
   if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return no;
   let tp = null; try { const rec = ST.readAgentState(w); tp = rec && rec.transcript ? rec.transcript : (w.lastTranscript || null); } catch { tp = null; }
   // 이어 연 세션은 첫 글을 보내기 전에는 훅이 경로를 알리지 않는다. 그때는 세션 id 로 대화 기록 파일을 찾는다
-  if (!tp) { try { const sid = OPEN.wsSessionUuid(w); const f = sid && typeof w.cwd === 'string' ? L.transcriptFileFor(OPEN.projectsDirs(w.space)[0], fs.realpathSync(w.cwd), sid) : null; if (f && fs.lstatSync(f).isFile()) tp = f; } catch { tp = null; } }
+  if (!tp) { try { const sid = OPEN.wsSessionUuid(w); const f = sid && typeof w.cwd === 'string' ? L.transcriptFind(OPEN.projectsDirs(w.space)[0], fs.realpathSync(w.cwd), sid, OPEN.decisionFs) : null; if (f && fs.lstatSync(f).isFile()) tp = f; } catch { tp = null; } }
   if (!tp) return no;
   const key = tp + '|' + n + '|' + at + '|' + (big ? 'b' : 't');
   const cache = big ? readImgBigs : readImgThumbs; const hit = cache.get(key); if (hit) return hit;
