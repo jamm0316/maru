@@ -72,7 +72,7 @@
 - 템플릿: `launchd/com.maru.dream.plist.template`. 자리표시자 `{{MARU_HOME}}`, `{{MARU_DATA}}`, `{{HOME}}`, `{{CLAUDE_CONFIG_ENV}}`, `{{CLAUDE_BIN_DIR}}`. `claude` 폴더가 표준 폴더 밖이면 PATH 맨 뒤에 덧붙인다.
 - `scripts/maru_config.py`: `hook-add`, `hook-remove`, `claude-md`, `claude-md-remove`, `local-settings`, `local-settings-remove`, `dock-check`(정리용).
 - 웹 한 줄 설치 `site/install.sh` 는 릴리스 dmg 를 SHA-256 으로 확인해 앱을 복사한다.
-- 상태 파일: `data/usage.json`, `data/state/app/<id>.json`, `<id>.subs/`, `<id>.ctx`, `<id>.hooked`.
+- 상태 파일(회사 칸 세션은 그 회사 data 아래, `docs/specs/spaces.md`): `data/usage.json`, `data/state/app/<id>.json`, `<id>.subs/`, `<id>.ctx`, `<id>.hooked`.
 - 환경 변수: `MARU_HOME`, `MARU_DATA`, `MARU_LANG`, `MARU_BIN_DIR`, `MARU_TOOL_DIRS`, `MARU_PATH_PREFIX`, `MARU_APP_BUNDLE`, `MARU_NO_USAGE_STATUS`, `MARU_USAGE_PASS`. 시험용: `MARU_LAUNCHCTL`, `MARU_PLUTIL`, `MARU_PLIST_RENDER`.
 
 ## 시험

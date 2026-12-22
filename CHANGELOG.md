@@ -6,7 +6,12 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- The plan usage widget shows the account of the current space. Before, it always showed the personal account. When an account has sent no values, the widget says so.
+- The plan usage widget shows the plan name next to its title, for example "Plan usage (Max)".
+
 ### Fixed
+- The company space shows context usage below the input box. Before, it appeared only in the personal space.
 - Work reviewed late is written to the journal of the day you did it, not the day of the review.
 - A late review of an old session no longer replaces newer to-dos.
 - A resumed session no longer holds its first tool calls when its plan is already on screen.

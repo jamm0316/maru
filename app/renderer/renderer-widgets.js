@@ -148,14 +148,16 @@
     const e = wgEls.get(id); if (!e || e.sh.hidden) return;
     const more = e.body.scrollHeight - e.body.scrollTop - e.body.clientHeight > 2; if (e.sh.classList.contains('more') !== more) e.sh.classList.toggle('more', more);
   }
+  let wgPlan = ''; // 지금 칸 계정의 플랜 이름(Max·Team). 플랜 사용량 위젯 제목 옆 괄호에 쓴다. 모르면 ''
+  function wgSetPlan(p) { if (p === wgPlan) return; wgPlan = p; wgLabels(); }
   function wgLabels() { // 제목·개수·표지(문구가 바뀌거나 내용이 바뀔 때)
     if (wgAddChip) { const t = T('uw.add'); if (wgAddChip.textContent !== t) wgAddChip.textContent = t; wgSet(wgAddChip, 'aria-label', T('uw.add.aria')); wgSet(wgAddChip, 'title', T('uw.add.aria')); }
     for (const d of WG_DEFS) {
       const e = wgEls.get(d.id); const c = wgChips.get(d.id); if (!e) continue;
       const t = d.title(); const n = d.list ? wgCountOf(d) : 0; const at = wgAttn(d); const un = wgUnseen(d); const r = wgRes[d.id]; const auto = !!(r && r.auto);
-      if (e.ttl.textContent !== t) e.ttl.textContent = t;
+      const tt = d.id === 'usage' && wgPlan ? t + ' (' + wgPlan + ')' : t; if (e.ttl.textContent !== tt) e.ttl.textContent = tt; // 칩은 짧게 제목만 둔다
       const ns = n > 0 ? String(n) : ''; if (e.cnt.textContent !== ns) e.cnt.textContent = ns;
-      wgSet(e.sh, 'aria-label', t + (n > 0 ? ' ' + n : '')); // 매초 불리므로 값이 바뀔 때만 쓴다
+      wgSet(e.sh, 'aria-label', tt + (n > 0 ? ' ' + n : '')); // 매초 불리므로 값이 바뀔 때만 쓴다
       const gl = T('wg.grip.aria'); wgSet(e.grip, 'aria-label', gl); wgSet(e.grip, 'title', gl); wgSet(e.grip, 'aria-description', T('wg.kbd.hint'));
       if (e.dot.hidden !== !at) e.dot.hidden = !at;
       wgFade(d.id);

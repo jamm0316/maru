@@ -547,7 +547,7 @@ backoff_until() {
 }
 
 # ---- 사용량 게이트: usage_gate. 열려 있으면(모델을 불러도 됨) 0, 닫혀 있으면 1 과 이유(`five_hour 92>=90`)를 출력한다.
-# 읽는 파일은 usage-status.sh(쓰는 쪽)·앱과 같은 <저장소>/data/usage.json 이다(MARU_DATA 와 무관: 저장소 = 이 lib.sh 의 상위 폴더).
+# 읽는 파일은 앱의 플랜 사용량 위젯과 같은 <저장소>/data/usage.json(개인 칸 세션의 usage-status.sh 가 쓴다)이다(MARU_DATA 와 무관: 저장소 = 이 lib.sh 의 상위 폴더).
 # ({"v":1,"at":epoch,"five_hour":{"pct","resets_at"},"seven_day":{...}})을 읽는다.
 # 파일이 없음·읽을 수 없음·형식 오류·at 이 6시간보다 오래됨·python3 없음이면 열린다. resets_at 이 지난 창은 0% 로 본다.
 # 기준 MARU_USAGE_GATE_5H(기본 90)·MARU_USAGE_GATE_7D(기본 95): 사용률 >= 기준이면 닫힌다. 0 이면 그 기준은 끈다. 0~100 정수가 아니면 기본값.
@@ -557,7 +557,7 @@ usage_gate() {
   local t5=${MARU_USAGE_GATE_5H:-90} t7=${MARU_USAGE_GATE_7D:-95} out
   case $t5 in ''|*[!0-9]*) t5=90;; *) if [ ${#t5} -le 3 ] && [ $((10#$t5)) -le 100 ]; then t5=$((10#$t5)); else t5=90; fi;; esac
   case $t7 in ''|*[!0-9]*) t7=95;; *) if [ ${#t7} -le 3 ] && [ $((10#$t7)) -le 100 ]; then t7=$((10#$t7)); else t7=95; fi;; esac
-  case ${MARU_SPACE:-} in company/*) return 0 ;; esac   # 사용량 파일은 개인 data 에 있다. 회사 칸은 개인 자료를 읽지 않으므로 이 게이트를 열어 둔다
+  case ${MARU_SPACE:-} in company/*) return 0 ;; esac   # 이 파일은 개인 계정의 사용량이다(회사 칸 값은 회사 data 의 usage.json). 회사 칸은 개인 자료를 읽지 않으므로 이 게이트를 열어 둔다
   command -v python3 >/dev/null 2>&1 || return 0
   out=$(python3 -I - "$_maru_lib/../data/usage.json" "$t5" "$t7" <<'PY' 2>/dev/null
 import json, math, sys, time

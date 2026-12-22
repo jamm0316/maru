@@ -1791,7 +1791,7 @@
     ver.hidden = !version;
     ver.textContent = version ? 'v' + version : '';
     ver.title = version ? T('menu.version', { v: version }) : '';
-    $('usage').hidden = !v && !version;
+    $('usage').hidden = false; $('u-none').hidden = !!v; // 값이 없으면 빈 위젯 대신 「아직 받은 사용량이 없어요」를 적는다
     $('usage').querySelector('.u-label').hidden = !v;
     $('u-age').hidden = !v;
     if (!v) { $('u-five').hidden = true; $('u-week').hidden = true; return; }

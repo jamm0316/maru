@@ -1732,6 +1732,11 @@ function authAccount(text) {
 }
 // 회사 칸이 개인과 같은 계정으로 로그인됐는가: 이메일이 둘 다 있고 같을 때만(조직이 같아도 사람이 다르면 다른 계정)
 function authSameAccount(a, b) { return !!(a && b && a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()); }
+// 플랜 사용량 위젯 제목 옆 괄호에 쓸 플랜 이름: parseAuthStatus 의 plan('max'·'team' 등) -> 'Max'·'Team'. 모르거나 이상한 값이면 ''(괄호를 안 붙인다)
+function planLabel(plan) {
+  if (typeof plan !== 'string' || !/^[A-Za-z][A-Za-z0-9_ -]{0,23}$/.test(plan)) return '';
+  return plan.split(/[_ -]+/).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1)).join(' ');
+}
 // 왼쪽 아래 사용자 칩 둘째 줄의 계정 표시: email -> 「(이메일)」. 로컬 부분이 12자를 넘으면 앞 8자…@도메인(도메인은 남긴다). 이메일이 없으면 ''
 function acctShort(email) {
   if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+$/.test(email)) return '';
@@ -1910,7 +1915,7 @@ const api = {
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
   viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
-  companySettingsMerge, COMPANY_SANDBOX_WRITE, COMPANY_SANDBOX_EXCLUDE, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
+  companySettingsMerge, COMPANY_SANDBOX_WRITE, COMPANY_SANDBOX_EXCLUDE, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, planLabel, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
 if (isNode) module.exports = api;

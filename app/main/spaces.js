@@ -392,7 +392,7 @@ async function checkCompanyLogin(slug) {
   const c = sp.companies.find((x) => x.slug === slug);
   if (!c) return { ok: false, reason: 'no-company' };
   if (c.state === 'archived') return { ok: false, reason: 'archived' };
-  if (TEST_UI) return TEST_UI === 'spacessame' ? { ok: true, loggedIn: true, email: 'me@example.com', org: 'Example', same: true } : { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin', email: 'kim@acme.example', org: 'Acme', same: false }; // 시험 전용: 디스크·claude 를 부르지 않는다
+  if (TEST_UI) return TEST_UI === 'spacessame' ? { ok: true, loggedIn: true, email: 'me@example.com', org: 'Example', same: true } : { ok: true, loggedIn: TEST_UI !== 'spaceswarn' && TEST_UI !== 'spaceslogin', email: 'kim@acme.example', org: 'Acme', same: false, plan: 'Team' }; // 시험 전용: 디스크·claude 를 부르지 않는다
   const p = L.spacePaths({ root: companyRoot(), slug, maruHomeReal: (ROOT && realOrNull(ROOT)) || '' });
   if (!p) return { ok: false, reason: 'no-root' };
   const S = sys();
@@ -405,18 +405,18 @@ async function checkCompanyLogin(slug) {
   ensureCompanyFirstRun('company/' + slug); // 로그인 직후: 첫 세션이 첫 실행 화면에서 멈추지 않게
   const acct = L.authAccount(r.stdout);
   const mine = await personalAccount();
-  return { ok: true, loggedIn: true, email: acct ? acct.email : '', org: acct ? acct.org : '', same: L.authSameAccount(acct, mine) };
+  return { ok: true, loggedIn: true, email: acct ? acct.email : '', org: acct ? acct.org : '', same: L.authSameAccount(acct, mine), plan: a.state === 'expired' ? '' : L.planLabel(a.plan) };
 }
 // 개인 계정(비교용). 1분 동안 기억한다
 let meAcct = { at: 0, v: null };
-// 개인 계정 상태: { loggedIn: true, acct } | { loggedIn: false } | null(모름: claude 없음·시간 초과·읽을 수 없는 출력). 아는 결과만 60초 둔다
+// 개인 계정 상태: { loggedIn: true, acct, plan } | { loggedIn: false } | null(모름: claude 없음·시간 초과·읽을 수 없는 출력). 아는 결과만 60초 둔다
 async function personalStatus() {
   if (Date.now() - meAcct.at < 60000 && meAcct.v) return meAcct.v;
   const S = sys(); const bin = await S.resolveClaude(); if (!bin) return null;
   const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env: S.childEnv(true) });
   const a = L.parseAuthStatus(r.stdout);
   if (!a || typeof a.loggedIn !== 'boolean') return null;
-  meAcct = { at: Date.now(), v: a.loggedIn ? { loggedIn: true, acct: L.authAccount(r.stdout) } : { loggedIn: false } };
+  meAcct = { at: Date.now(), v: a.loggedIn ? { loggedIn: true, acct: L.authAccount(r.stdout), plan: a.state === 'expired' ? '' : L.planLabel(a.plan) } : { loggedIn: false } };
   return meAcct.v;
 }
 async function personalAccount() { const s = await personalStatus(); return s && s.loggedIn ? s.acct : null; }
@@ -438,7 +438,9 @@ async function logoutCompany(slug) {
   await S.exec(bin, ['auth', 'logout'], { timeout: 15000, cwd: os.homedir(), env });
   const r = await S.exec(bin, ['auth', 'status'], { timeout: 10000, cwd: os.homedir(), env });
   const a = L.parseAuthStatus(r.stdout);
-  return a && a.loggedIn === false ? { ok: true } : { ok: false, reason: 'still-in' };
+  if (!a || a.loggedIn !== false) return { ok: false, reason: 'still-in' };
+  require('./state').clearCompanyUsage('company/' + slug);
+  return { ok: true };
 }
 function setLastSpace(space) {
   const sp = readSpaces();
@@ -462,10 +464,10 @@ ipcMain.handle('spaces:rename', (e, a) => (fromMain(e) && a && typeof a === 'obj
 ipcMain.handle('spaces:cancel', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? cancelCompany(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:my-account', async (e) => {
   if (!fromMain(e)) return { ok: false, reason: 'invalid' };
-  if (TEST_UI) return { ok: true, loggedIn: true, email: 'me@example.com' }; // 시험 전용: claude 를 부르지 않는다
+  if (TEST_UI) return { ok: true, loggedIn: true, email: 'me@example.com', plan: 'Max' }; // 시험 전용: claude 를 부르지 않는다
   const s = await personalStatus();
   if (!s) return { ok: false, reason: 'unknown' }; // 모르면 렌더러는 「확인 중」을 둔다
-  return s.loggedIn ? { ok: true, loggedIn: true, email: s.acct && s.acct.email ? s.acct.email : '' } : { ok: true, loggedIn: false };
+  return s.loggedIn ? { ok: true, loggedIn: true, email: s.acct && s.acct.email ? s.acct.email : '', plan: s.plan || '' } : { ok: true, loggedIn: false };
 });
 ipcMain.handle('spaces:check-login', async (e, slug) => (fromMain(e) && typeof slug === 'string' ? checkCompanyLogin(slug) : { ok: false, reason: 'invalid' }));
 ipcMain.handle('spaces:lists-get', async (e) => { if (!fromMain(e)) return null; try { await require('./system').readListNames(); } catch { /* 선택지는 본 이름만 */ } return listsView(); });
