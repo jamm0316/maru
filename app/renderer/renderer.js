@@ -604,7 +604,10 @@
       const t = el('div'); t.append(el('div', '', d.name), el('div', 'hint', d.last ? T('mob.last', { t: new Date(d.last).toLocaleString() }) : T('mob.never')));
       const b = el('button', 'btn ghost', T('mob.revoke')); b.type = 'button';
       b.onclick = async () => { if (!window.confirm(T('mob.revoke.confirm', { name: d.name }))) return; await window.maru.mobileRevoke(d.id); mobLoad(false); };
-      row.append(t, b); devs.append(row);
+      const co = el('button', 'btn ghost', T(d.company ? 'mob.co.on' : 'mob.co.off')); co.type = 'button'; co.setAttribute('aria-pressed', String(!!d.company)); co.title = T('mob.co.hint');
+      co.onclick = async () => { await window.maru.mobileSetDevice(d.id, { company: !d.company, answer: d.answer !== false }); mobLoad(false); };
+      const bs = el('div', 'btn-row'); bs.append(co, b);
+      row.append(t, bs); devs.append(row);
     }
     if (st.running && withQr) mobPair();
   }
@@ -627,7 +630,7 @@
       };
       acts.append(b); return;
     }
-    mobDrawQr(p.qr); $('mob-qr').hidden = false; $('mob-qr-note').textContent = T('mob.qr.note', { m: Math.max(1, Math.round((p.expiresAt - Date.now()) / 60000)) });
+    mobDrawQr(p.qr); $('mob-code').textContent = typeof p.short === 'string' ? p.short : ''; $('mob-qr').hidden = false; $('mob-qr-note').textContent = T('mob.qr.note', { m: Math.max(1, Math.round((p.expiresAt - Date.now()) / 60000)) });
     const again = el('button', 'btn ghost', T('mob.qr.again')); again.type = 'button'; again.onclick = mobPair; acts.append(again);
     mobTimer = setTimeout(() => { if (!$('dlg-mob').hidden) mobLoad(false); }, Math.max(0, p.expiresAt - Date.now()) + 1000);
   }

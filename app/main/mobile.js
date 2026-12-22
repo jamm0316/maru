@@ -58,6 +58,7 @@ const pushAt = new Map(); // 기기 id → 마지막으로 보낸 때
 const permSigs = new Map(); // ws id → { tok, raw }: 폰에 보인 권한 질문의 표와 맥 쪽 원문
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = (n) => crypto.randomBytes(n).toString('base64url');
+const shortCode = () => Array.from({ length: 8 }, () => L.MOBILE_PAIR_SHORT_ABC[crypto.randomInt(L.MOBILE_PAIR_SHORT_ABC.length)]).join(''); // 홈 화면 앱에서 손으로 치는 코드
 
 // ---- 서버 ----
 const BODY_MAX = 256 * 1024;
@@ -139,8 +140,9 @@ async function onCall(req, res, dev) {
   try { const value = await fn(mobileEvent(dev), ...chk.args); send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, value) }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
 }
 function onEvents(req, res, dev) {
-  let mine = 0; for (const x of streams) if (x.dev.id === dev.id) mine++;
-  if (mine >= STREAMS_PER_DEV) return send(res, 429, { ok: false, reason: 'streams' });
+  // 폰이 뒤로 가거나 망이 바뀌면 끊긴 줄 모르는 흐름이 남는다: 한도에 닿으면 새 흐름을 거절하지 않고 그 기기의 가장 오래된 흐름을 닫는다(거절하면 폰이 「맥이 쉬는 중」에 갇힌다)
+  const mine = [...streams].filter((x) => x.dev.id === dev.id);
+  for (let k = 0; k <= mine.length - STREAMS_PER_DEV; k++) endStream(mine[k]);
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   const s = { res, dev }; streams.add(s); hookWin();
   res.write(JSON.stringify({ ch: 'hello', args: [] }) + '\n');
@@ -148,7 +150,7 @@ function onEvents(req, res, dev) {
     // 끊긴 기기·만료된 열쇠의 흐름은 닫는다. 창이 새로 만들어졌으면 다시 감싼다
     if (!cfg.devices.some((d) => d.id === dev.id && L.mobileKeyFind([d], d.hash, Date.now()))) { endStream(s); return; }
     hookWin(); writeLine(s, '{"ch":"ping","args":[]}\n');
-  }, 25000);
+  }, 15000); // 폰은 45초 동안 아무 줄도 없으면 끊긴 것으로 보고 다시 붙는다
   s.beat = beat;
   req.on('close', () => { clearInterval(beat); streams.delete(s); });
 }
@@ -261,10 +263,10 @@ ipcMain.handle('mobile:set-enabled', (e, on) => {
 // 짝짓기 시작: 한 번 쓰는 코드와, Tailscale 이름이 있으면 폰이 열 주소·QR 칸을 준다(코드는 맥 화면에만 보인다)
 ipcMain.handle('mobile:pair-start', async (e) => {
   if (!fromMac(e) || !server) return null;
-  pair = { code: rand(24), at: Date.now(), used: false };
+  pair = { code: rand(24), short: shortCode(), at: Date.now(), used: false };
   const ts = await tsInfo();
   const url = ts.dns ? `https://${ts.dns}/#p=${pair.code}` : null;
-  return { expiresAt: pair.at + L.MOBILE_PAIR_CODE_MS, url, qr: url ? qrCells(url) : null, ts: { found: ts.found, online: ts.online, serving: ts.serving } };
+  return { expiresAt: pair.at + L.MOBILE_PAIR_CODE_MS, short: pair.short.slice(0, 4) + '-' + pair.short.slice(4), url, qr: url ? qrCells(url) : null, ts: { found: ts.found, online: ts.online, serving: ts.serving } };
 });
 // Tailscale 연결 켜기: 사용자가 맥 화면에서 누른 때만. tailnet 안에서만 HTTPS 로 127.0.0.1 서버를 들여보낸다(funnel 아님, R5)
 ipcMain.handle('mobile:ts-serve', async (e) => {

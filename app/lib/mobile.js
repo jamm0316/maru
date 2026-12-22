@@ -122,10 +122,16 @@ const MOBILE_DEVICES_MAX = 8;
 const MOBILE_KEY_IDLE_MS = 30 * 24 * 3600 * 1000; // 30일 동안 안 쓰면 열쇠가 만료된다
 const MOBILE_FAIL_MAX = 5; const MOBILE_FAIL_WINDOW_MS = 60 * 1000; const MOBILE_LOCK_MS = 5 * 60 * 1000;
 // 코드 하나를 쓴다: 맞고, 5분 안이고, 아직 안 썼을 때만. 돌려주는 pair 는 다음 상태(쓰면 비운다)
+// 손으로 치는 짧은 코드(홈 화면 앱은 사파리와 저장소가 따로라 QR 로 연 사파리의 열쇠를 못 쓴다). 헷갈리는 0·O·1·I·L 은 뺀다
+const MOBILE_PAIR_SHORT_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const MOBILE_PAIR_SHORT_RE = /^[A-HJKMNP-Z2-9]{8}$/;
+function mobilePairShortNorm(s) { return typeof s === 'string' ? s.toUpperCase().replace(/[\s-]/g, '').slice(0, 16) : ''; }
 function mobilePairUse(pair, code, now) {
-  if (!pair || typeof code !== 'string' || !MOBILE_PAIR_CODE_RE.test(code)) return { ok: false, pair };
+  const short = mobilePairShortNorm(code);
+  const isShort = MOBILE_PAIR_SHORT_RE.test(short);
+  if (!pair || typeof code !== 'string' || !(MOBILE_PAIR_CODE_RE.test(code) || isShort)) return { ok: false, pair };
   if (pair.used || !(now - pair.at >= 0 && now - pair.at <= MOBILE_PAIR_CODE_MS)) return { ok: false, pair: null };
-  if (!mobileSafeEq(pair.code, code)) return { ok: false, pair };
+  if (isShort ? !(typeof pair.short === 'string' && mobileSafeEq(pair.short, short)) : !mobileSafeEq(pair.code, code)) return { ok: false, pair };
   return { ok: true, pair: null };
 }
 function mobileDevName(v) { const s = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, MOBILE_DEV_NAME_MAX) : ''; return s || 'phone'; }
@@ -156,7 +162,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

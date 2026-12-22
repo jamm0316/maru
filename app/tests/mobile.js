@@ -150,3 +150,15 @@ t('모바일 푸시: aes128gcm 본문은 폰 열쇠로 풀리고(RFC 8291), VAPI
   const n = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'notices.js'), 'utf8');
   assert.ok(/require\('\.\/mobile'\)\.mobileNotify\(e\)/.test(n), '앱 알림이 폰 푸시로도 간다');
 });
+
+t('모바일: 홈 화면 앱용 짧은 코드(8자, 헷갈리는 글자 없음)로도 짝짓고, 틀리면 코드를 태우지 않는다', () => {
+  const now = 1e12; const pair = { code: 'A'.repeat(32), short: 'K7M2P9QX', at: now, used: false };
+  assert.strictEqual(L.mobilePairUse(pair, 'k7m2-p9qx', now + 1000).ok, true, '소문자·하이픈은 맞춘다');
+  assert.strictEqual(L.mobilePairUse(pair, 'K7M2P9QY', now).ok, false);
+  assert.strictEqual(L.mobilePairUse(pair, 'K7M2P9QY', now).pair, pair, '틀려도 코드는 남는다(잠금이 막는다)');
+  assert.strictEqual(L.mobilePairUse(pair, 'K7M2P9QX', now + L.MOBILE_PAIR_CODE_MS + 1).ok, false, '5분 지나면 못 쓴다');
+  assert.strictEqual(L.mobilePairUse({ code: 'A'.repeat(32), at: now }, 'K7M2P9QX', now).ok, false, '짧은 코드가 없는 짝짓기는 긴 코드만');
+  assert.ok(!/[01ILO]/.test(L.MOBILE_PAIR_SHORT_ABC));
+  const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'mobile.js'), 'utf8');
+  assert.ok(!/reason: 'streams'/.test(s) && /endStream\(mine\[k\]\)/.test(s), '흐름 한도에 닿으면 거절하지 않고 오래된 흐름을 닫는다');
+});
