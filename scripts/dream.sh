@@ -113,7 +113,7 @@ cur=$(mem_body_hash "$MEM")
 mk=$(cat "$MARKER" 2>/dev/null); mk_hash=""; mk_at=0
 mk_re='^v2 ([0-9a-f]{32}) ([0-9]+)$'
 if [[ "$mk" =~ $mk_re ]]; then mk_hash=${BASH_REMATCH[1]}; mk_at=${BASH_REMATCH[2]}; fi
-if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] && [ "$(journal_high_since "$MEM" "$mk_at")" = 0 ]; then
+if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] && [ "$(journal_high_since "$MEM" "$mk_at")" = 0 ] && [ ! "$STATE/journal.late" -nt "$MARKER" ]; then
   log "기억 변경 없음 — 정리 건너뜀"
   # 모델 출력에 기대지 않는 정리만 한다: 일지 완료 표시 반영·오래된 일지 보관(기억 쓰기 잠금 아래에서)
   RLOCK=$STATE/lock.d
@@ -146,6 +146,7 @@ rm -rf "$STAGE"; mkdir -p "$STAGE"
 CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 기록되는 일지 블록 시각과 비교하므로 한 분 앞)
 TXN=$STATE/txn.dream
 mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45, 스냅샷 앞: 모델이 실패해 되돌려도 남는다)
+mem_settle_bad "$MEM" dream   # 머리말이 틀린 파일은 고치거나 따로 적고 계속한다(R51)
 mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 DIARY_DAYS=$(diary_days_text)   # 하루 회고를 맡길 날짜(셸이 고른다, 최대 2개)

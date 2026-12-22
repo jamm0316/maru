@@ -412,6 +412,37 @@ t('기록 폴더 이름이 겹치는 두 한글 폴더: 추측하지 않으므�
   const r = L.decideRestore([{ cwd: '/p/가나', claudeSid: U1 }, { cwd: '/p/다라', claudeSid: U2 }], rctx(spec));
   assert.deepStrictEqual(r.map((x) => [x.action, x.sid]), [['resume', U1], ['resume', U2]]);
 });
+t('decideRestore: 일하다 워크트리로 들어간 세션은 기록이 다른 폴더로 옮겨 가 있어도 원래 대화로 잇는다(실제 파일)', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'wtr-'))); const proj = path.join(root, 'my proj'); const wt = path.join(proj, '.claude', 'worktrees', 'feat');
+  const pd = path.join(root, 'projects'); const home = path.join(pd, L.projectSlug(proj)); const moved = path.join(pd, L.projectSlug(wt));
+  const gwt = path.join(proj, '.git', 'worktrees', 'feat');
+  for (const d of [wt, home, moved, gwt]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(gwt, 'gitdir'), path.join(wt, '.git') + '\n'); fs.writeFileSync(path.join(gwt, 'commondir'), '../..\n'); fs.writeFileSync(path.join(wt, '.git'), 'gitdir: ' + gwt + '\n');
+  const mf = path.join(moved, U1 + '.jsonl'); fs.writeFileSync(mf, '{}\n');
+  const fsx = { lstat: fs.lstatSync, stat: fs.statSync, realpath: fs.realpathSync, readdir: fs.readdirSync, readText: (p) => fs.readFileSync(p, 'utf8') };
+  const ctx = { enabled: true, projectsDir: pd, nowMs: Date.now(), uid: process.getuid(), aliveAtMs: Date.now(), fs: fsx };
+  const kid = [{ cwd: proj, origin: 'child', claudeSid: U1 }];
+  assert.strictEqual(L.transcriptFind(pd, proj, U1, fsx), mf);
+  assert.deepStrictEqual(L.decideRestore(kid, ctx), [{ action: 'resume', sid: U1 }]);
+  assert.strictEqual(L.decideRestore([{ ...kid[0], claudeSid: U2 }], ctx)[0].reason, 'no-transcript'); // 어디에도 없는 세션
+  fs.rmdirSync(home); assert.strictEqual(L.decideRestore(kid, ctx)[0].action, 'resume'); // 작업 폴더의 기록 폴더가 아예 없어도
+  fs.mkdirSync(home); fs.writeFileSync(path.join(home, U1 + '.jsonl'), '{}\n');
+  assert.strictEqual(L.transcriptFind(pd, proj, U1, fsx), path.join(home, U1 + '.jsonl')); // 작업 폴더의 자리가 먼저
+  fs.unlinkSync(path.join(home, U1 + '.jsonl')); fs.unlinkSync(mf);
+  fs.writeFileSync(path.join(home, U2 + '.jsonl'), '{}\n');
+  assert.strictEqual(L.transcriptFind(pd, wt, U2, fsx), path.join(home, U2 + '.jsonl')); // 워크트리에서 연 세션이 원래 폴더로 돌아간 경우
+  const un = path.join(pd, '-totally-unrelated'); fs.mkdirSync(un); fs.writeFileSync(path.join(un, U1 + '.jsonl'), '{}\n');
+  assert.strictEqual(L.transcriptFind(pd, proj, U1, fsx), null); // 무관한 폴더의 기록은 찾지 않는다
+  fs.symlinkSync(path.join(un, U1 + '.jsonl'), mf); assert.strictEqual(L.decideRestore(kid, ctx)[0].reason, 'no-transcript'); // 링크 파일
+  fs.unlinkSync(mf); fs.rmdirSync(moved); fs.symlinkSync(un, moved); assert.strictEqual(L.decideRestore(kid, ctx)[0].reason, 'no-transcript'); // 링크 폴더
+  fs.unlinkSync(moved); fs.mkdirSync(moved); fs.writeFileSync(mf, '{}\n'); assert.strictEqual(L.decideRestore(kid, ctx)[0].action, 'resume');
+  fs.rmSync(wt, { recursive: true }); assert.strictEqual(L.decideRestore(kid, ctx)[0].reason, 'no-transcript'); // 지운 워크트리: Claude 도 이어 열지 못한다
+  assert.strictEqual(L.transcriptFind(pd, proj, '../' + U1, fsx), null);
+});
+t('main 의 기록 찾기는 모두 transcriptFind 를 쓰고, 파일 시스템 묶음에 readdir 이 있다', () => {
+  const src = ['open-past.js', 'read-send.js', 'workspaces.js'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'main', f), 'utf8')).join('\n');
+  assert.ok(!src.includes('L.transcriptFileFor(')); assert.ok(/const decisionFs = \{[^\n]*readdir:[^\n]*readText:/.test(src)); assert.ok(/L\.decideRestore\(data\.list, \{[^\n]*fs: OPEN\.decisionFs/.test(src));
+});
 t('decideRestore: 회사 칸 작업 공간은 그 칸의 기록 폴더(projectsDirFor)에서 찾아 이어 연다(spaces R8)', () => {
   const CPD = '/h/company/acme/claude/projects';
   const spec = { ...rspec([['/p/a', U1, RN - 7200e3]]), [CPD]: { kind: 'dir' }, [CPD + '/' + L.projectSlug('/p/b')]: { kind: 'dir' }, [CPD + '/' + L.projectSlug('/p/b') + '/' + U2 + '.jsonl']: { kind: 'file', mtimeMs: RN - 7200e3 }, '/p/b': { kind: 'dir' } };

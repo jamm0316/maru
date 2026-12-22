@@ -8,9 +8,20 @@
 exec 2>/dev/null
 SCRIPTS=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P) || exit 0
 input=$(cat)
-MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
-unset MARU_LIB_SOFT
-printf '%s' "$input" | python3 -I "$SCRIPTS/ctxdelta.py" delta "$MEM" "$MARU_HOME" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" || true
+# 빠른 길(R24a): 앱 래퍼(maru-claude.sh)가 세션을 띄울 때 lib.sh 로 푼 값(MARU_HOOK_*)이 있고 열쇠가 지금 환경과 같으면 lib.sh 를 다시 읽지 않는다.
+# lib.sh 는 1,800줄을 읽고 python3·git·jq 를 띄워 맥에서 턴마다 약 0.2초가 든다. 언어는 lib.sh 처럼 환경의 MARU_LANG(ko|en)을 쓴다(래퍼가 내보낸다).
+# 값이 하나라도 어긋나면 지금처럼 lib.sh 로 푼다.
+PY=python3
+if [ -n "${MARU_HOOK_KEY:-}" ] && [ "$MARU_HOOK_KEY" = "${MARU_HOME:-}|${MARU_DATA:-}|${CLAUDE_CONFIG_DIR:-}|${MARU_SPACE:-}|${MEM:-}|${PROJECTS:-}|${HOME:-}" ] \
+   && case "${MARU_HOOK_MEM:-}" in */../*|*/./*|*//*) false;; /*/memory) true;; *) false;; esac \
+   && case "${MARU_LANG:-}" in ko|en) true;; *) false;; esac \
+   && case "${MARU_HOOK_PY:-}" in /*) [ -x "$MARU_HOOK_PY" ];; *) false;; esac; then
+  MEM=$MARU_HOOK_MEM; PY=$MARU_HOOK_PY
+else
+  MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
+  unset MARU_LIB_SOFT
+fi
+printf '%s' "$input" | "$PY" -I "$SCRIPTS/ctxdelta.py" delta "$MEM" "$MARU_HOME" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" || true
 # 하위 세션(마루가 연 세션: MARU_PARENT_WS·MARU_WS 가 형식에 맞고 서로 다르다)에는 매 턴 일 목록 표지 규칙(child R30)과 보고 틀 규칙(child R31)을 붙인다.
 # 앱은 목록의 모든 일이 done 일 때만 이 세션을 자동 완료한다. 사용자가 완료로 넘기라고 하면 maru done 을 쓰게 한다(child R32). 이어 연 세션·이어 지시에도 같이 붙도록 시스템 프롬프트가 아닌 이 훅에서 낸다
 case "${MARU_PARENT_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *) case "${MARU_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *)

@@ -243,6 +243,69 @@ ls "$PD/backups"/space-move-personal-*.tgz >/dev/null 2>&1 && ok "adopt: 개인 
 B1=$(cat "$CD/todos.txt" "$PD/todos.txt" "$CM/journal/$TODAY.md")
 NOENV bash -c '. "$1/lib.sh" >/dev/null 2>&1; MARU_SPACE_MOVE_TRIES=1 space_move sweep' _ "$S" >/dev/null 2>&1
 [ "$(cat "$CD/todos.txt" "$PD/todos.txt" "$CM/journal/$TODAY.md")" = "$B1" ] && ok "sweep: 두 번 돌려도 같음(멱등)" || bad "sweep 이 다시 바꿈"
+# 기억 파일: 회사 소속은 회사 폴더에만(원본 하나)
+mm() { printf -- '---\nname: %s\ndescription: %s 설명\nmetadata:\n  type: project\n  load: cue\n  scope: %s\n  tags: [%s]\n---\n%s\n' "$2" "$2" "$3" "$4" "$5" > "$1/$2.md"; }
+mm "$PM" m-new project:old/a old '새 회사 기억'
+mm "$PM" m-mixed tag:old 'old, mine' '섞인 기억'
+mm "$PM" m-mine tag:mine mine '개인 기억'
+mm "$PM" m-same tag:old old '같은 본문';  mm "$CM" m-same tag:old old '같은 본문'
+mm "$PM" m-stale tag:old old '옛 개인 글'; mm "$CM" m-stale tag:old old '새 회사 글'; touch -t 202601010000 "$PM/m-stale.md"
+mm "$PM" m-newer tag:old old '새 개인 글'; mm "$CM" m-newer tag:old old '옛 회사 글'; touch -t 202601010000 "$CM/m-newer.md"
+mm "$PM" m-rule global eng '공통 규칙'; mm "$CM" m-rule global eng '공통 규칙'; mm "$CM" me--m-rule global eng '공통 규칙'
+mm "$PM" m-both global eng '사본 없는 규칙'; mm "$CM" m-both global eng '사본 없는 규칙'
+ln -s "$PM/m-mine.md" "$PM/m-link.md"
+touch -t 202602020000 "$PM/m-new.md"
+for d in "$PM" "$CM"; do : > "$d/INDEX.txt"; "$PY" -I "$S/memindex.py" reconcile "$d" >/dev/null; done
+MV() { NOENV bash -c '. "$1/lib.sh" >/dev/null 2>&1; MARU_SPACE_MOVE_TRIES=1 '"$1" _ "$S" 2>&1; }
+OUT=$(MV 'space_move sweep')
+yes "기억 옮기기: 결과에 수" "$OUT" "기억 2, 겹친 기억 3"
+[ ! -e "$PM/m-new.md" ] && grep -q '새 회사 기억' "$CM/m-new.md" && ok "기억: 회사 소속은 회사로 옮김" || bad "회사 소속 기억이 안 옮겨짐"
+[ -n "$(find "$CM/m-new.md" ! -newermt 2026-02-03)" ] && ok "기억: 수정 시각 유지" || bad "수정 시각이 바뀜"
+[ -f "$PM/m-mixed.md" ] && [ ! -e "$CM/m-mixed.md" ] && ok "기억: 개인 태그가 섞이면 개인에 둠" || bad "섞인 기억을 옮김"
+[ -f "$PM/m-mine.md" ] && [ ! -e "$CM/m-mine.md" ] && [ ! -e "$CM/m-link.md" ] && ok "기억: 개인 기억·링크는 안 옮김" || bad "개인 기억이 새어 나감"
+[ ! -e "$PM/m-same.md" ] && [ -f "$CM/m-same.md" ] && ok "기억: 같은 본문이면 회사 것만" || bad "같은 기억이 두 벌"
+[ ! -e "$PM/m-stale.md" ] && grep -q '새 회사 글' "$CM/m-stale.md" && ok "기억: 회사 것이 새것이면 회사 것만" || bad "낡은 개인 사본 처리 틀림"
+[ ! -e "$PM/m-newer.md" ] && grep -q '옛 회사 글' "$CM/m-newer.md" && grep -q '새 개인 글' "$CM/m-newer-2.md" && grep -q '^name: m-newer-2$' "$CM/m-newer-2.md" && ok "기억: 개인 것이 새것이면 -2 로 넘김" || bad "새 개인 글을 잃음"
+[ -f "$PM/m-rule.md" ] && [ ! -e "$CM/m-rule.md" ] && [ -f "$CM/me--m-rule.md" ] && ok "기억: 개인 규칙의 회사 사본은 me-- 하나" || bad "개인 규칙 사본이 두 벌"
+[ -f "$PM/m-both.md" ] && [ -f "$CM/m-both.md" ] && ok "기억: me-- 사본이 없으면 건드리지 않음" || bad "me-- 없는 규칙을 뺌"
+yes "기억: 회사 색인에 더함" "$(cat "$CM/INDEX.txt")" "(m-new.md)"
+no  "기억: 회사 색인에서 뺀 파일 줄 없음" "$(cat "$CM/INDEX.txt")" "(m-rule.md)"
+no  "기억: 개인 색인에서 뺌" "$(cat "$PM/INDEX.txt")" "(m-same.md)"
+yes "기억: 개인 백업에 뺀 파일" "$(for f in "$PD/backups"/space-move-memory-*.tgz; do tar tzf "$f"; done)" "memory/m-stale.md"
+yes "기억: 회사 백업에 뺀 파일" "$(for f in "$CD/backups"/space-move-memory-*.tgz; do tar tzf "$f"; done)" "memory/m-rule.md"
+yes "기억: 두 번째는 옮길 것 없음(멱등)" "$(MV 'space_move sweep')" "옮길 것 없음"
+# 회고 끝의 길: 개인 잠금을 쥔 채 기억만 옮긴다. 회사 잠금이 잡혀 있으면 두고 넘어간다
+mm "$PM" m-late tag:old old '늦은 회사 기억'
+mkdir -p "$CD/state/lock.d"; echo $$ > "$CD/state/lock.d/pid"
+MV 'space_move_mem' >/dev/null
+[ -f "$PM/m-late.md" ] && [ ! -e "$CM/m-late.md" ] && [ -d "$CD/state/lock.d" ] && ok "회고 끝: 회사 잠금이 잡혀 있으면 그대로 둠" || bad "잠금을 어기고 옮김"
+rm -rf "$CD/state/lock.d"; mkdir -p "$PD/state/lock.d"; echo $$ > "$PD/state/lock.d/pid"
+MV 'space_move_mem' >/dev/null
+[ ! -e "$PM/m-late.md" ] && [ -f "$CM/m-late.md" ] && [ -d "$PD/state/lock.d" ] && [ ! -d "$CD/state/lock.d" ] && ok "회고 끝: 회사로 옮기고 개인 잠금은 그대로" || bad "회고 끝 옮기기 틀림"
+rm -rf "$PD/state/lock.d"
+# 이름이 부딪히는 경우·섞인 기억·머리말만 새것·한 줄에 링크 둘
+mm "$PM" c-a tag:old old '새 개인 글 A'; mm "$CM" c-a tag:old old '옛 회사 글 A'; mm "$PM" c-a-2 tag:old old '따로 있던 기억'
+mm "$PM" c-mix tag:old 'old, mine' '섞인 새 글'; mm "$CM" c-mix tag:old old '회사 글'
+mm "$PM" c-head tag:old old '같은 글'; mm "$CM" c-head tag:old old '같은 글'; perl -pi -e 's/^  load: cue/  load: cue\n  status: deprecated/' "$PM/c-head.md"
+mm "$PM" c-half tag:old old '반쯤 옮긴 글'; mm "$CM" c-half tag:old old '옛 글'; mm "$CM" c-half-2 tag:old old '반쯤 옮긴 글'
+mm "$PM" c-keep tag:mine mine '남는 기억'
+touch -t 202601010000 "$CM"/c-*.md
+printf -- '- [k](c-keep.md) — [[old]], [둘째](c-a.md)\n' >> "$PM/INDEX.txt"
+MV 'space_move sweep' >/dev/null
+grep -q '새 개인 글 A' "$CM/c-a-3.md" 2>/dev/null && grep -q '따로 있던 기억' "$CM/c-a-2.md" && ok "기억: 넘길 이름이 같은 실행의 다른 기억과 부딪히지 않음" || bad "기억을 덮어씀"
+[ -f "$PM/c-mix.md" ] && ! grep -rq '섞인 새 글' "$CM" && ok "기억: 섞인 기억의 새 글은 회사로 안 감" || bad "섞인 글이 샘"
+[ ! -e "$PM/c-head.md" ] && grep -q 'status: deprecated' "$CM/c-head.md" && ok "기억: 본문이 같으면 새 머리말을 남김" || bad "폐기 표시를 잃음"
+[ ! -e "$PM/c-half.md" ] && [ ! -e "$CM/c-half-3.md" ] && ok "기억: 멈췄다 다시 돌아도 사본이 늘지 않음" || bad "사본이 늘어남"
+no "기억: 한 줄의 둘째 링크도 정리" "$(cat "$PM/INDEX.txt")" "(c-a.md)"
+yes "기억: 그 줄의 첫 링크는 남음" "$(cat "$PM/INDEX.txt")" "(c-keep.md)"
+rm -f "$PM"/c-*.md "$CM"/c-*.md
+# 회사 색인이 상한에 가까우면 옮기지 않는다(상한을 넘기면 회사 회고가 멈춘다)
+mm "$PM" m-full tag:old old '넘칠 기억'
+cp "$CM/INDEX.txt" "$T/idx.keep"; for i in $(seq 200); do echo "글 $i"; done >> "$CM/INDEX.txt"
+MV 'space_move sweep' >/dev/null
+[ -f "$PM/m-full.md" ] && [ ! -e "$CM/m-full.md" ] && ok "기억: 회사 색인에 자리가 없으면 개인에 둠" || bad "색인 상한을 넘겨 옮김"
+cp "$T/idx.keep" "$CM/INDEX.txt"; rm -f "$PM"/m-*.md "$CM"/m-*.md "$CM/me--m-rule.md" "$PM/INDEX.txt" "$CM/INDEX.txt"
+
 OUT=$(CO bash -c '. "$1/lib.sh" >/dev/null 2>&1; space_move sweep' _ "$S" 2>&1)
 yes "회사 칸에서는 옮기기 거부" "$OUT" "거부"
 
@@ -331,6 +394,20 @@ rm -rf "$CC/skills" "$CC/CLAUDE.md"; ASSET en
 yes "영어 설치는 영어 블록" "$(cat "$CC/CLAUDE.md")" "Reply to the user in English"
 [ ! -e "$CC/skills/korean-plain-writing" ] && [ -f "$CC/skills/recall/.maru" ] && ok "영어 설치는 korean-plain-writing 을 깔지 않음" || bad "영어 설치 스킬 목록"
 rm -rf "$CC/skills" "$CC/CLAUDE.md" "$HOME/.claude/skills" "$HOME/.claude/CLAUDE.md"
+
+# 개인 칸(--personal, cli-install R22): 앱이 켜질 때 개인 CLAUDE.md 에 이미 있는 마루 블록만 지금 문구로 바꾼다
+PA() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$REPO" MARU_DATA="$PD" MARU_LANG=ko bash "$S/claude-assets.sh" --personal >/dev/null 2>&1; }
+mkdir -p "$HOME/.claude"; printf '내 개인 글\n' > "$HOME/.claude/CLAUDE.md"; PA; rc=$?
+[ $rc -eq 0 ] && [ "$(cat "$HOME/.claude/CLAUDE.md")" = "내 개인 글" ] && ok "개인: 블록이 없으면 쓰지 않음(설치 전·제거 뒤)" || bad "개인: 블록 없는데 바뀜 rc=$rc"
+printf '내 개인 글\n\n<!-- maru:begin -->\nOLDPERSONALBLOCK\n<!-- maru:end -->\n\n뒤 글\n' > "$HOME/.claude/CLAUDE.md"; PA; rc=$?
+MD=$(cat "$HOME/.claude/CLAUDE.md")
+[ $rc -eq 0 ] && ok "개인 --personal 성공" || bad "개인 --personal rc=$rc"
+no "개인: 낡은 블록 교체" "$MD" OLDPERSONALBLOCK; yes "개인: 새 블록에 사실 판정 규칙(R21)" "$MD" "빈 출력"; yes "개인: 블록 밖 글 보존" "$MD" "내 개인 글"; yes "개인: 블록 뒤 글 보존" "$MD" "뒤 글"
+no "개인 블록에 회사 기억 경로가 없다" "$MD" "$CM"
+H1=$(cksum < "$HOME/.claude/CLAUDE.md"); PA; H2=$(cksum < "$HOME/.claude/CLAUDE.md")
+[ "$H1" = "$H2" ] && [ "$(grep -c 'maru:begin' "$HOME/.claude/CLAUDE.md")" = 1 ] && ok "개인: 다시 돌려도 같다" || bad "개인: 멱등 아님"
+[ ! -e "$HOME/.claude/skills" ] && ok "개인: 스킬은 건드리지 않음" || bad "개인: 스킬 폴더를 만듦"
+rm -f "$HOME/.claude/CLAUDE.md"
 
 # 링크 함정: 회사 claude 폴더 안의 링크가 개인 파일을 가리켜도 읽어 백업하거나 덮지 않는다
 LT=$T/linktrap; mkdir -p "$LT/personal-skill"; printf 'PERSONALTRAP\n' > "$LT/personal.md"; printf 'PSK\n' > "$LT/personal-skill/SKILL.md"

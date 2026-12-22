@@ -6,6 +6,42 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- The plan usage widget shows the account of the current space. Before, it always showed the personal account. When an account has sent no values, the widget says so.
+- The plan usage widget shows the plan name next to its title, for example "Plan usage (Max)".
+
+### Fixed
+- The company space shows context usage below the input box. Before, it appeared only in the personal space.
+- Work reviewed late is written to the journal of the day you did it, not the day of the review.
+- A late review of an old session no longer replaces newer to-dos.
+- A resumed session no longer holds its first tool calls when its plan is already on screen.
+- `maru recall` finds records by a single common name. Before, it could return nothing.
+- One memory source that looks like a secret no longer discards the whole session review. Notion page links are accepted.
+- A sub-session that moved into a git worktree while working comes back with its conversation after you update or restart the app. Before, it opened as an empty chat.
+- A work memory now lives only in the company space. Before, the same memory could sit in both the personal and company spaces, and new work memories saved from the personal space did not reach the company space. Existing copies are cleaned up overnight, with a backup.
+
+## [1.10.2] - 2026-12-22
+
+### Added
+- In-app notices by kind: each of seven kinds (waiting for your answer, approval, failure, work you asked for done, progress, new memory or decision, background work) can notify, only list, or be off. The panel has a "Needed by me" tab and filters by space, session and kind.
+- Per-session notices: the workspace menu sets a session to follow the default, needed only, all, list only, or off for an hour.
+- An instruction to a working sub-session goes in right away and runs alongside its current work. `maru tell --after` waits until the current work ends (up to 12 hours).
+- `maru tell --fork` opens a side session that copies a sub-session's conversation for long side work (up to two per session).
+
+### Changed
+- Every session follows fact-checking rules: it states only what it checked, says when a check came back empty, and does not hand you terminal commands.
+- Answers start faster: the memory hook that runs every turn no longer reloads its setup.
+- The running dog moves like a seesaw instead of sliding.
+
+### Fixed
+- After an app update, the personal space also gets the new session rules (such as fact-checking). Before, only a fresh install refreshed them.
+- One memory file with a format error no longer stops session review. Maru fixes what it can, skips the rest, and notifies you in the app.
+- Session review is no longer thrown away when search hints are written over several lines.
+- Maru compares your project's decisions, including a linked outside design doc, before it lists something as undecided.
+- The company space sandbox no longer blocks builds (Gradle, Maven, npm caches) or branch switches.
+- Skills you uploaded to your personal Claude account now appear in the company space.
+- A long pasted question is no longer cut short, and its paste card shows instead of raw tags.
+
 ## [1.10.1] - 2026-12-21
 
 ### Added

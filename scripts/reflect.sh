@@ -121,10 +121,11 @@ if [ -z "$bypass" ] && ! ug=$(usage_gate); then
   log "[$short] 사용량 게이트 닫힘($ug) — 건너뜀"; record_outcome reflect skip usage; exit 13
 fi
 mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45, 사전 검사 앞)
+mem_settle_bad "$MEM" reflect   # 머리말이 틀린 파일은 고치거나 따로 적고 계속한다(R51)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 if ! pre=$(mem_validate "$MEM" "$before_n"); then
   log "[$short] 기억 폴더 검증 실패 — 회고 건너뜀(고쳐질 때까지 계속 건너뜀): $pre"
-  notify_once invalid.reflect "$(T "기억 폴더가 서로 맞지 않아 회고를 건너뜁니다. 터미널에서 maru doctor 를 실행해 확인하세요." "The memory folder is inconsistent, so reflection is skipped. Run maru doctor in a terminal to check.")"
+  notify_state invalid.reflect stopped "회고 멈춤: $pre" "$(T "기억 폴더의 색인이 맞지 않아 회고를 건너뜁니다. 마루에게 「회고가 왜 멈췄는지 확인해 줘」라고 말하세요." "The memory index is inconsistent, so reflection is skipped. Ask Maru to check why reflection stopped.")"
   record_outcome reflect skip invalid; exit 13
 fi
 notify_clear invalid.reflect
@@ -275,11 +276,13 @@ fi
 jcwd=$(sed -n '2s/^cwd: //p' "$dg" 2>/dev/null | head -1)   # 출처 세션 기록에도 쓴다(apply_todos 가 형식·transcript 폴더와의 일치를 검증)
 jlabel=$(basename "${jcwd:-/}" 2>/dev/null); [ "$jlabel" = / ] && jlabel=""
 journaled=""
+# 이 세션의 마지막 대화 시각(epoch). 일지는 이 날짜에 적고, 할 일은 더 새 세션이 적은 태그를 덮지 않는다(R6, todos.md R20). 못 구하면 비워 지금 시각을 쓴다.
+MARU_SESSION_AT=$(python3 -I "$SCRIPTS/session_at.py" "$tp" "$total" 2>/dev/null); export MARU_SESSION_AT
 apply_projects "$STAGE/projects.txt"          # 새 프로젝트 등록: 아래 일지·할 일이 같은 실행의 새 슬러그를 참조할 수 있게 먼저 적용(lib.sh)
 apply_design_docs "$STAGE/design" "$DKEYS" "$short"   # 프로젝트 설계 문서: 검증을 통과한 것만 설치, 거부되면 기존 문서 유지(lib.sh). 새벽 정리(dream)는 문서를 고치지 않는다
 apply_decision_candidates "$STAGE/decisions.txt"   # 놓친 결정 후보: 검증 뒤 data/state/decision-candidates.txt 에 쌓기만 한다(설계 문서의 결정은 고치지 않는다; lib.sh)
 apply_journal "$STAGE/journal.txt" "$short" "$jlabel" && journaled=1
-apply_todo_marks && journaled=1             # 사용자가 앱에서 표시한 완료/안 함을 일지에 한 번만 반영(lib.sh)
+MARU_SESSION_AT= apply_todo_marks && journaled=1             # 사용자가 앱에서 표시한 완료/안 함을 일지에 한 번만 반영(lib.sh)
 apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식) 추천 목록: 기억 트랜잭션과 독립, 실패해도 로그만(lib.sh)
 apply_todos "$STAGE/todos.txt" merge "$sid" "$jcwd" "$tp"   # 오늘 할 일: 이 세션이 다룬 태그만 교체하고 나머지는 보존(검증 후 data/todos.txt + suggestions.txt 재생성, 위 옛 추천보다 우선)
 rm -rf "$STAGE"; rm -f "$DKEYS"
@@ -301,4 +304,5 @@ if ! hist_git diff --cached --quiet -- "${paths[@]:-$MEM}" 2>/dev/null; then
 else
   log "[$short] 변경 없음(커밋 안 함)"
 fi
+space_move_mem   # 회사 소속 기억은 회사 칸이 원본이다(spaces.md). 이 회고의 커밋 뒤, 잠금을 쥔 채
 exit 0

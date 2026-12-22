@@ -941,7 +941,8 @@ body.col-drag #terminal,body.col-drag .proj-detail{pointer-events:none}
 .u-fill.lv-warn{background:var(--warn)}.u-fill.lv-crit{background:var(--neg)}
 .u-pct{color:var(--soft)}.u-pct.lv-warn{color:var(--warn)}.u-pct.lv-crit{color:var(--neg)}
 .u-right{margin-left:auto;display:flex;align-items:center;gap:8px}
-.u-label[hidden],.u-age[hidden],.u-ver[hidden]{display:none}
+.u-none{white-space:normal;line-height:1.5}
+.u-label[hidden],.u-none[hidden],.u-age[hidden],.u-ver[hidden]{display:none}
 .u-age:not([hidden])+.u-ver::before{content:"·";margin-right:8px}
 @media (max-width:1100px){.u-reset,.u-age{display:none}.u-right>.u-age+.u-ver::before{content:none}}
 @media (max-width:720px){.u-label{display:none}}
@@ -2006,6 +2007,8 @@ body.mod .rail:not(.open) .ws-main>.kbd{display:block;position:absolute;top:0;ri
 .wg-body>.usage .u-meter{flex-wrap:wrap}
 .wg-body>.usage .u-track{flex:1 1 60px;width:auto}
 .wg-body>.usage .u-right{margin-left:0}
+.wg .wg-body>.usage>.u-meter[hidden]{display:none!important}
+.wg-body>.usage .u-none{font-size:12px}
 .wg-rz{position:absolute;right:0;bottom:0;width:20px;height:20px;z-index:1;display:flex;align-items:flex-end;justify-content:flex-end;cursor:nwse-resize;opacity:0;transition:opacity .15s;touch-action:none}
 .wg-rz:hover,.wg-rz:focus-visible{opacity:1}
 .wg-rz svg{display:block;pointer-events:none}

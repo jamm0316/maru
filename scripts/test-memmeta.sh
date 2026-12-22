@@ -529,6 +529,19 @@ rm -f "$PD/state/recall-feedback.jsonl"
 "$PY" -I "$MM" promote-always "$PM2" "$PD" >"$T/pa.out" 2>&1; rc=$?
 check "자료 파일이 없으면 조용히 0" sh -c '[ "$1" = 0 ] && [ ! -s "$2" ]' _ "$rc" "$T/pa.out"
 
+echo "== 비밀값처럼 보이는 출처는 그 항목만 뺀다(R51)"
+S8="$T/m8"; mkdir -p "$S8"; HEX=0123456789abcdef0123456789abcdef
+mk8() { printf '%s\n' '---' "name: $1" 'description: d' 'metadata:' '  type: user' "  sources: [$2]" '---' '본문' > "$S8/$1.md"; }
+mk8 mix "session:abcd1234, url:https://example.com/$HEX"; mk8 only "url:https://example.com/$HEX"; mk8 notion "url:https://www.notion.so/Page-Title-$HEX"; mk8 fake "url:https://notion.so.example.com/$HEX"
+mk8 query "url:https://www.notion.so/Page?x=$HEX"
+"$PY" -I "$MM" drop-bad-hints "$S8" >/dev/null
+check "노션 주소라도 쿼리의 긴 16진수는 빠짐" sh -c '! grep -q sources "$1"' _ "$S8/query.md"
+check "섞인 목록은 비밀값 항목만 빠짐" grep -qx '  sources: \[session:abcd1234\]' "$S8/mix.md"
+check "남는 항목이 없으면 sources 줄이 없음" sh -c '! grep -q sources "$1" && grep -q "type: user" "$1"' _ "$S8/only.md"
+check "노션 페이지 주소는 그대로" grep -q "Page-Title-$HEX" "$S8/notion.md"
+check "노션을 흉내 낸 주소는 빠짐" sh -c '! grep -q sources "$1"' _ "$S8/fake.md"
+check "고친 뒤 검사 통과" "$PY" -I "$MM" check "$S8"
+
 echo "== 가드"
 check "시험이 쓰는 데이터 폴더는 모두 임시 폴더 안" sh -c 'case "$1" in "$2"/*) exit 0;; esac; exit 1' _ "$DATA" "$T"
 check "추적 파일에 개인 절대 경로가 없음" sh -c '! grep -Il "/Us""ers/" "$1/scripts/memmeta.py" "$1/scripts/test-memmeta.sh" | grep -q .' _ "$REPO"

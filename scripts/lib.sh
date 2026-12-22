@@ -185,6 +185,47 @@ mem_reconcile() {
   hist_git add -A -- "$1/INDEX.txt" >/dev/null 2>&1 && { hist_git diff --cached --quiet -- "$1/INDEX.txt" 2>/dev/null || hist_git commit -q -m "reconcile: INDEX.txt 를 기억 파일에 맞춤" -- "$1/INDEX.txt" >/dev/null 2>&1; }
   return 0
 }
+# 모델 호출 앞(잠금을 쥔 채, mem_reconcile 다음): 대화 세션이 기억을 직접 고치며 만든 머리말 문제를 다룬다(R51).
+# (1) 여러 줄 목록 접기와 cues 상한 맞추기처럼 뜻을 바꾸지 않는 것은 코드가 고쳐 이력에 남긴다.
+# (2) 못 고치는 파일은 `이름<탭>사유` 로 MEM_KNOWN_BAD 에 적는다. mem_validate 는 그 문제만 봐주므로 파일 하나가 틀려도 회고 전체가 멈추지 않는다.
+# 까닭(2026-12-21): cues 가 10개인 기억 하나 때문에 두 칸의 회고가 하루 가까이 모두 건너뛰어졌다.
+# mem_settle_bad <memdir> <기록 이름(reflect|dream|mem-edit)>. 항상 0.
+# @MX:ANCHOR [mem-settle-bad] 틀린 기억 파일을 고치거나 따로 적어 두고 회고를 계속하게 한다
+# @MX:SPEC docs/specs/memory-loop.md
+MEM_KNOWN_BAD=""
+mem_settle_bad() {
+  local mem=$1 f name out l files
+  MEM_KNOWN_BAD=""
+  command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ] || return 0
+  out=$({ python3 -I "$_maru_lib/memmeta.py" fold-sources "$mem"; python3 -I "$_maru_lib/memmeta.py" trim-cues "$mem"; } 2>/dev/null | sort -u)
+  if [ -n "$out" ]; then
+    while IFS= read -r l; do
+      declare -F log >/dev/null && log "머리말 고침: $l"
+      hist_git add -A -- "$mem/$l" >/dev/null 2>&1
+      hist_git diff --cached --quiet -- "$mem/$l" 2>/dev/null || hist_git commit -q -m "settle: 머리말 목록을 형식에 맞춤" -- "$mem/$l" >/dev/null 2>&1
+    done <<< "$out"
+  fi
+  mkdir -p "$STATE" 2>/dev/null
+  f="$STATE/known-bad.$2"
+  [ -L "$f" ] && return 0
+  { for l in "$mem"/*.md; do
+      [ -e "$l" ] || continue
+      name=$(basename "$l"); [ "$name" = MEMORY.md ] && continue
+      if [ ! -s "$l" ]; then printf '%s\t%s\n' "$name" "빈 파일"
+      elif ! mem_head_ok "$l"; then printf '%s\t%s\n' "$name" "frontmatter 없음"; fi
+    done
+    python3 -I "$_maru_lib/memmeta.py" problems "$mem" 2>/dev/null
+  } > "$f" 2>/dev/null || return 0
+  if [ ! -s "$f" ]; then rm -f "$f"; notify_clear badfile.memory; return 0; fi
+  MEM_KNOWN_BAD=$f
+  [ "$2" = mem-edit ] && return 0   # 앱은 회고·정리 로그만 읽는다. 여기서 알림 표지를 남기면 회고가 알릴 기회를 잃는다
+  files=$(cut -f1 "$f" | sort -u | head -3 | tr '\n' ' ' | sed 's/ $//')
+  notify_state badfile.memory "$files" "기억 파일 형식 오류 — 그 파일만 빼고 계속: $(head -n 3 "$f" | cut -f1,2 | tr '\t\n' ': ')" \
+    "$(T "형식이 틀린 기억 파일이 있습니다($files). 나머지 기억은 계속 정리합니다. 마루에게 「형식이 틀린 기억 파일을 고쳐 줘」라고 말하면 됩니다." "Some memory files have a format error ($files). The rest is still being updated. Ask Maru to fix the memory files with a format error.")"
+  return 0
+}
+mem_head_ok() { awk 'NR==1{ if($0!="---") exit 1; next } /^---[[:space:]]*$/{exit (n?0:1)} /^name:/{n=1} END{exit (n?0:1)}' "$1"; }
+mem_is_known_bad() { [ -n "$MEM_KNOWN_BAD" ] && [ -f "$MEM_KNOWN_BAD" ] && grep -qxF "$(printf '%s\t%s' "$1" "$2")" "$MEM_KNOWN_BAD"; }
 # 모델 호출 뒤, mem_validate 앞: 본 세션이 싣는 MEMORY.md 를 상시 핵심과 maru 범위 줄만으로 다시 만든다. mem_regen_short <memdir> <snapdir>
 mem_regen_short() {
   [ -f "$_maru_lib/memindex.py" ] && [ -f "$1/INDEX.txt" ] || return 0
@@ -224,9 +265,9 @@ mem_validate() {
     [ -e "$f" ] || continue
     name=$(basename "$f"); [ "$name" = MEMORY.md ] && continue
     after=$((after+1))
-    [ -s "$f" ] || { echo "빈 파일: $name"; return 1; }
-    awk 'NR==1{ if($0!="---") exit 1; next } /^---[[:space:]]*$/{exit (n?0:1)} /^name:/{n=1} END{exit (n?0:1)}' "$f" \
-      || { echo "frontmatter(--- / name:) 없음: $name"; return 1; }
+    if [ ! -s "$f" ]; then mem_is_known_bad "$name" "빈 파일" || { echo "빈 파일: $name"; return 1; }
+    elif ! mem_head_ok "$f"; then mem_is_known_bad "$name" "frontmatter 없음" || { echo "frontmatter(--- / name:) 없음: $name"; return 1; }
+    fi
     grep -qF "($name)" "$idx" || { echo "$idxname에 없음: $name"; return 1; }
   done
   for n in $(grep -o '([a-z0-9][a-z0-9-]*\.md)' "$idx" | tr -d '()' | sort -u); do
@@ -234,7 +275,7 @@ mem_validate() {
   done
   # 머리말 metadata 의 새 키 5개(sources 등) 형식 검사(R18). python3 가 없으면 건너뛴다.
   if command -v python3 >/dev/null 2>&1 && [ -f "$_maru_lib/memmeta.py" ]; then
-    python3 -I "$_maru_lib/memmeta.py" check "$mem" || return 1
+    python3 -I "$_maru_lib/memmeta.py" check "$mem" ${MEM_KNOWN_BAD:+"$MEM_KNOWN_BAD"} || return 1
   else
     declare -F log >/dev/null && log "memmeta 검사 건너뜀(python3 또는 memmeta.py 없음)"
   fi
@@ -252,6 +293,9 @@ mem_fold_sources() {
   out=$(python3 -I "$_maru_lib/memmeta.py" fold-sources "$1" 2>&1) || {
     declare -F log >/dev/null && log "sources 접기 오류: $(printf '%s' "$out" | head -n 3 | tr '\n' ' ')"; return 1; }
   [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "sources 한 줄로 접음: $l"; done; }
+  # 검색 단서(cues·when)만 틀렸으면 그 단서를 맞추거나 빼고 계속한다(R51). 사실·출처·적용 범위가 틀리면 아래 mem_validate 가 거부한다.
+  out=$({ python3 -I "$_maru_lib/memmeta.py" trim-cues "$1"; python3 -I "$_maru_lib/memmeta.py" drop-bad-hints "$1" ${MEM_KNOWN_BAD:+"$MEM_KNOWN_BAD"}; } 2>/dev/null | sort -u)
+  [ -z "$out" ] || { declare -F log >/dev/null && printf '%s\n' "$out" | while IFS= read -r l; do log "틀린 검색 단서 고침: $l"; done; }
   return 0
 }
 # 기억 수신함(data/state/inbox.txt): inbox_snapshot <파일> 은 회고에 넘길 줄(최대 20)을 그 파일에 쓰고 같은 글을 낸다. 비면 「(없음)」.
@@ -366,10 +410,10 @@ notify_fail() {
   local who why msg
   who=$(T "회고" "Reflection"); [ "$1" = dream ] && who=$(T "새벽 정리" "Nightly cleanup")
   case "${2:-}" in
-    env) msg=$(T "도구 실행 또는 기억 폴더 문제로 회고/정리가 실패했습니다. 터미널에서 maru doctor 를 실행해 확인하세요." \
-                 "Reflection/cleanup failed because a tool could not run or the memory folder could not be found. Run maru doctor in a terminal.") ;;
-    auth) msg=$(T "$who 모델이 인증 오류로 끝났습니다. 로그인 만료 여부를 확인하세요: claude auth login" \
-                  "$who stopped with an authentication error. Check whether your sign-in expired: claude auth login") ;;
+    env) msg=$(T "도구 실행 또는 기억 폴더 문제로 회고/정리가 실패했습니다. 마루에게 「회고가 왜 멈췄는지 확인해 줘」라고 말하세요." \
+                 "Reflection/cleanup failed because a tool could not run or the memory folder could not be found. Ask Maru to check why reflection stopped.") ;;
+    auth) msg=$(T "$who 모델이 인증 오류로 끝났습니다. 로그인이 풀렸는지 마루 앱에서 확인해 주세요." \
+                  "$who stopped with an authentication error. Check in the Maru app whether you are still signed in.") ;;
     *) why=$(one_line120 "${3:-}"); [ -n "$why" ] || why=$(T "까닭 기록 없음" "no reason recorded")
        msg=$(T "${who}가 연속 실패했습니다: $why (로그: data/logs/$1.log)" "$who failed repeatedly: $why (log: data/logs/$1.log)") ;;
   esac
@@ -411,6 +455,17 @@ notify_once() {
   return 0
 }
 notify_clear() { rm -f "$STATE/$1.notified"; }
+# 상태가 바뀔 때만 한 번 알림: notify_state <이름> <상태> <로그 줄> <문구>. 같은 상태면 아무것도 하지 않는다(notify_clear 가 풀면 다시).
+# 로그 줄은 늘 남긴다. 앱이 켜져 있으면 앱이 그 줄을 읽어 알리고(parseLogEvents), 꺼져 있으면 맥 알림을 띄운다(notices R5).
+notify_state() {
+  local f="$STATE/$1.notified"
+  mkdir -p "$STATE" 2>/dev/null
+  [ -e "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ] && return 0
+  printf '%s\n' "$2" > "$f" 2>/dev/null
+  declare -F log >/dev/null && log "$3"
+  app_alive || notify_text "$4"
+  return 0
+}
 # @MX:ANCHOR [mem-reject-notify] 기억 검사(mem_validate) 실패로 되돌렸을 때 한 번 알린다(성공하면 notify_clear 로 다시 알릴 수 있게 된다)
 # @MX:SPEC docs/specs/memory-loop.md
 # notify_rejected <reflect|dream> <검사 메시지>. 문구에 까닭을 한 줄(120자 이하)로 넣는다. 항상 0.
@@ -492,7 +547,7 @@ backoff_until() {
 }
 
 # ---- 사용량 게이트: usage_gate. 열려 있으면(모델을 불러도 됨) 0, 닫혀 있으면 1 과 이유(`five_hour 92>=90`)를 출력한다.
-# 읽는 파일은 usage-status.sh(쓰는 쪽)·앱과 같은 <저장소>/data/usage.json 이다(MARU_DATA 와 무관: 저장소 = 이 lib.sh 의 상위 폴더).
+# 읽는 파일은 앱의 플랜 사용량 위젯과 같은 <저장소>/data/usage.json(개인 칸 세션의 usage-status.sh 가 쓴다)이다(MARU_DATA 와 무관: 저장소 = 이 lib.sh 의 상위 폴더).
 # ({"v":1,"at":epoch,"five_hour":{"pct","resets_at"},"seven_day":{...}})을 읽는다.
 # 파일이 없음·읽을 수 없음·형식 오류·at 이 6시간보다 오래됨·python3 없음이면 열린다. resets_at 이 지난 창은 0% 로 본다.
 # 기준 MARU_USAGE_GATE_5H(기본 90)·MARU_USAGE_GATE_7D(기본 95): 사용률 >= 기준이면 닫힌다. 0 이면 그 기준은 끈다. 0~100 정수가 아니면 기본값.
@@ -502,7 +557,7 @@ usage_gate() {
   local t5=${MARU_USAGE_GATE_5H:-90} t7=${MARU_USAGE_GATE_7D:-95} out
   case $t5 in ''|*[!0-9]*) t5=90;; *) if [ ${#t5} -le 3 ] && [ $((10#$t5)) -le 100 ]; then t5=$((10#$t5)); else t5=90; fi;; esac
   case $t7 in ''|*[!0-9]*) t7=95;; *) if [ ${#t7} -le 3 ] && [ $((10#$t7)) -le 100 ]; then t7=$((10#$t7)); else t7=95; fi;; esac
-  case ${MARU_SPACE:-} in company/*) return 0 ;; esac   # 사용량 파일은 개인 data 에 있다. 회사 칸은 개인 자료를 읽지 않으므로 이 게이트를 열어 둔다
+  case ${MARU_SPACE:-} in company/*) return 0 ;; esac   # 이 파일은 개인 계정의 사용량이다(회사 칸 값은 회사 data 의 usage.json). 회사 칸은 개인 자료를 읽지 않으므로 이 게이트를 열어 둔다
   command -v python3 >/dev/null 2>&1 || return 0
   out=$(python3 -I - "$_maru_lib/../data/usage.json" "$t5" "$t7" <<'PY' 2>/dev/null
 import json, math, sys, time
@@ -724,6 +779,25 @@ try: now = int(nowstr)
 except ValueError: now = 0
 donepairs = {(m[2], m[5]) for m in read_todo_done(donepath, now)} if now else set()
 def notdone(x): return (x[0], title_key(x[3])) not in donepairs
+# 옛 세션(마지막 대화가 1시간 넘게 지남)의 회고: 그 태그의 기존 항목이 더 새 세션에서 왔거나 출처를 모르면 그 태그는 그대로 둔다(todos.md R20)
+sess = os.environ.get("MARU_SESSION_AT", "")
+sess = int(sess) if merge and now and re.fullmatch("[0-9]{9,11}", sess) and int(sess) < now - 3600 else 0
+held, newer = set(), set()   # newer: 이 세션보다 새 기존 항목(출처를 모르면 새것으로 본다)의 (태그, 제목 키)
+if sess:
+    try: cur_items = parse(read_text(dstpath), False)[0]
+    except (OSError, UnicodeDecodeError, ValueError): cur_items = []
+    src_at = {}
+    for e in (read_todo_src_checked(srcpath, now)[0] or []):
+        k = (e[3].split("/")[0], e[4]); src_at[k] = max(src_at.get(k, 0), e[0])
+    newer = {(x[0], title_key(x[3])) for x in cur_items if notdone(x) and src_at.get((x[0], title_key(x[3])), now) > sess}
+    held = {t for t, _ in newer}
+    keep_titles = {k for _, k in newer}
+    n_all = len(items) + len(markers)
+    items = [x for x in items if x[0] not in held and title_key(x[3]) not in keep_titles]
+    items = sorted(items, key=lambda x: -x[2])[:max(0, MAX_TOTAL - len(newer))]   # 새 항목이 상한 때문에 밀려나지 않게 빈자리만큼만
+    markers = [t for t in markers if t not in held]
+    n_held = n_all - len(items) - len(markers)
+    if not items and not markers: print("그대로 둠: 옛 세션의 할 일이라 더 새 목록을 덮지 않음(%d줄)" % n_held); sys.exit(1)
 newtags_all = {x[0] for x in items} | set(markers)   # 태그 교체 판단은 모델이 낸 줄 기준(표시로 가려진 줄도 그 태그를 새로 냈다는 뜻)
 n_hidden = len(items)
 items = [x for x in items if notdone(x)]
@@ -755,6 +829,7 @@ if merge:
         kept = [kept[i] for i in keepidx]
     items = kept + items
     note = ", 보존 %d·교체 %d·상한으로 뺌 %d·비우기 표지 %d%s" % (len(kept), replaced, trimmed, len(markers), (", " + oldnote) if oldnote else "")
+if held and n_held: note += ", 옛 세션이라 넘김 %d" % n_held
 if n_hidden: note += ", 완료 표시로 뺌 %d" % n_hidden
 groups, order = {}, []
 for it in items:
@@ -776,7 +851,7 @@ try:
             elif not valid_src_cwd(a_cwd): why_not = "cwd 형식"
             elif not a_tp or os.path.basename(a_tp) != sid_l + ".jsonl": why_not = "transcript 파일 이름이 세션 id 와 다름(또는 경로 없음)"
             elif os.path.basename(os.path.dirname(a_tp)) != claude_project_slug(a_cwd): why_not = "transcript 폴더와 cwd 불일치"
-            else: newsrc = [(now, sid_l, a_cwd, x[0] + ("/" + x[1] if x[1] else ""), title_key(x[3])) for x in fresh]
+            else: newsrc = [(sess or now, sid_l, a_cwd, x[0] + ("/" + x[1] if x[1] else ""), title_key(x[3])) for x in fresh]
         live = {(x[0], title_key(x[3])) for x in out}
         oldsrc, rerr = read_todo_src_checked(srcpath, now)
         if rerr: raise RuntimeError(rerr)   # 읽을 수 없는 기존 파일은 덮어쓰지 않는다(빈 목록으로 출처가 모두 사라지는 것 방지)
@@ -817,10 +892,17 @@ PY
 # ---- 칸 옮기기: space_move sweep | adopt <회사 slug> <태그>...  (scripts/space_move.py, docs/specs/spaces.md 「소속과 원본」)
 # 개인 칸에서만. 개인 잠금($STATE/lock.d)과 active 회사마다 그 data 의 state/lock.d 를 잡고 부른다(못 잡으면 하지 않는다). 결과 한 줄을 출력하고 로그에 남긴다.
 space_move() {
-  local res rc=0 d held=""
+  local rc
   case "${MARU_SPACE:-}" in ""|me) ;; *) echo "거부: 개인 칸에서만"; return 1 ;; esac
   mkdir -p "$STATE" 2>/dev/null
   acquire_lock "$STATE/lock.d" "${MARU_SPACE_MOVE_TRIES:-12}" || { echo "거부: 회고가 기억을 고치는 중(잠금)"; return 1; }
+  _space_move_held "$@"; rc=$?
+  rm -rf "$STATE/lock.d"
+  return $rc
+}
+# 개인 잠금을 이미 쥔 채 부른다(space_move, 회고 끝의 space_move_mem). 기억 폴더가 바뀌면 이력 저장소에 커밋한다.
+_space_move_held() {
+  local res rc=0 d held=""
   while IFS= read -r d; do
     case "$d" in /*) ;; *) continue ;; esac
     mkdir -p "$d/state" 2>/dev/null
@@ -830,10 +912,21 @@ space_move() {
   if [ $rc -eq 0 ]; then res=$(python3 -I "$_maru_lib/space_move.py" "${1:-}" "$MARU_DATA" "$MEM" "${@:2}" 2>&1); rc=$?
   else res="거부: 회사 칸 잠금을 못 잡음"; fi
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <<< "$held"
-  rm -rf "$STATE/lock.d"
+  case "$res" in *기억*)
+    hist_git add -A -- "$MEM" >/dev/null 2>&1
+    hist_git diff --cached --quiet -- "$MEM" 2>/dev/null || hist_git commit -q -m "space-move: 회사 소속 기억을 회사 칸으로" -- "$MEM" >/dev/null 2>&1 ;;
+  esac
   declare -F log >/dev/null && log "칸 옮기기: $res"
   printf '%s\n' "$res"
   return $rc
+}
+# 회고가 끝난 자리(되돌림 스냅샷을 지운 뒤, 개인 잠금을 쥔 채): 방금 만든 회사 소속 기억을 바로 회사 칸으로 보낸다.
+# 회사 칸 잠금을 바로 못 잡으면 그만두고 새벽 정리의 sweep 에 맡긴다. 항상 0.
+space_move_mem() {
+  case "${MARU_SPACE:-}" in ""|me) ;; *) return 0 ;; esac
+  [ -n "$(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)" ] || return 0
+  MARU_SPACE_MOVE_TRIES=1 _space_move_held sweep-mem >/dev/null
+  return 0
 }
 
 # ---- 목표 장부: apply_goals <stage의 goals.txt>
@@ -1344,8 +1437,13 @@ apply_journal() {
     mkdir -p "$d/state" 2>/dev/null && acquire_lock "$d/state/lock.d" 6 && held="$held$d"$'\n'
   done < <(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)
   res=$(MARU_JOURNAL_LOCKED="$held" python3 -I - "$src" "$MEM" "$(date +%F)" "$(date +%H:%M)" "$sid8" "$label" "$_maru_lib" "$MARU_DATA/projects.txt" <<'PY' 2>&1
-import os, re, stat, sys, tempfile
+import datetime, os, re, stat, sys, tempfile
 src, mem, day, hhmm, sid8, label, libdir, regpath = sys.argv[1:9]
+# 밀린 세션을 나중에 회고해도 대화한 날의 일지에 적는다(R6). 보관 기한(14일) 안의 지난 날짜일 때만 바꾸고, 아니면 지금 날짜를 쓴다
+_at = os.environ.get("MARU_SESSION_AT", "")
+if re.fullmatch("[0-9]{9,11}", _at):
+    _d = datetime.datetime.fromtimestamp(int(_at))
+    if 0 < (datetime.date.fromisoformat(day) - _d.date()).days < 14: day, hhmm = _d.strftime("%Y-%m-%d"), _d.strftime("%H:%M")
 sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, split_project, read_projects
 MAX_BYTES, MAX_LINES, MAX_CHARS = 32768, 8, 160
@@ -1448,6 +1546,8 @@ print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(min
 PY
   ); rc=$?
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d/state/lock.d"; done <<< "$held"
+  # 지난 날짜에 적었으면 표지를 남긴다: 새벽 정리는 머리 시각으로 새 일지를 세므로 이 표지가 없으면 놓친다(dream.sh)
+  [ "$rc" = 0 ] && case "$res" in *"journal/$(date +%F).md"*) ;; *) : > "$STATE/journal.late" 2>/dev/null ;; esac
   declare -F log >/dev/null && log "일지: ${res:-반영 실패}"
   return $((rc != 0))
 }

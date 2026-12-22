@@ -43,6 +43,7 @@ JOURNAL_DAYS = 14
 LINK_SEEDS, LINK_W = 3, 0.3
 TURN_ITEMS, TURN_CAP = 4, 1200
 JOURNAL_SLOTS = 1              # 한 턴에 넣는 일지 줄 수 상한. 검색 대상의 90% 가 일지 줄이라 그대로 두면 기억이 4자리 밖으로 밀린다(memory-search S15)
+LOOSE_FRAC = 0.34  # `maru recall` 의 느슨한 검색: 문서 3분의 1 넘게 나오는 낱말만 뺀다(S18)
 PICK_CANDS = 20   # 작은 모델에 보이는 기억 후보 수(S17)
 LAST = []         # 직전 search 의 전체 점수 목록(문턱 전). pick_cands 가 읽는다
 DESC_CAP, HOW_CAP = 160, 300
@@ -619,13 +620,13 @@ def render_item(r, mem, lang, with_how):
     return head
 
 
-def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS):
+def pick(results, mem, lang, shown=(), room=TURN_CAP, n=TURN_ITEMS, slots=JOURNAL_SLOTS):
     """예산 안에서 고른 [(id, 글)]. 세션에서 이미 낸 것은 건너뛴다. feedback 1위만 How to apply 줄을 더한다."""
     out, used, how_done, nj = [], 0, False, 0
     for r in results:
         if r["doc"]["id"] in shown: continue
         if r["doc"].get("kind") == "journal" and r["doc"].get("mtype") != "decision":
-            if nj >= JOURNAL_SLOTS: continue
+            if nj >= slots: continue
             nj += 1
         wh = (not how_done) and r["doc"].get("mtype") == "feedback"
         text = render_item(r, mem, lang, wh)
@@ -693,6 +694,15 @@ def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd=
     return search(docs, prompt, prev_prompt, tag, list(keys), today, sims, hp, ctx)
 
 
+def search_loose(docs, prompt, tag, keys, today):
+    """사람이 직접 찾을 때(`maru recall`)만: 문턱을 넘은 것이 없으면 낱말 하나만 겹쳐도 점수순으로 낸다. 턴마다 넣는 검색에는 쓰지 않는다(memory-search S18)."""
+    global RARE_FRAC, STRONG_FRAC, MIN_UNITS, MIN_SCORE_K
+    old = RARE_FRAC, STRONG_FRAC, MIN_UNITS, MIN_SCORE_K
+    RARE_FRAC, STRONG_FRAC, MIN_UNITS, MIN_SCORE_K = LOOSE_FRAC, LOOSE_FRAC, 1, 0.0
+    try: return search(docs, prompt, "", tag, list(keys), today)
+    finally: RARE_FRAC, STRONG_FRAC, MIN_UNITS, MIN_SCORE_K = old
+
+
 def main(argv):
     try:
         if len(argv) < 7 or argv[1] != "query": return 0
@@ -703,7 +713,11 @@ def main(argv):
         keys = ctxdelta.scope_keys(data, tag, proj) if tag else []
         decs = {k: ctxdelta.decisions(data, k) for k in keys}
         res = recall(mem, data, text, "", tag, keys, decs, cwd)
-        items = pick(res, mem, lang, (), 4000, 8)
+        if not res:
+            today = datetime.date.today()
+            res = search_loose(candidates(mem, data, tag, decs, cwd, today), text, tag, keys, today)
+            if res: print("꼭 맞는 기억은 없고, 낱말이 겹친 기록입니다." if lang != "en" else "No close match. These records share a word.")
+        items = pick(res, mem, lang, (), 4000, 8, 4)   # 직접 찾을 때는 일지 줄을 4개까지(S18)
         if not items: print("관련 기억을 찾지 못했다." if lang != "en" else "No related memory found.")
         for _i, t in items: print(t)
     except BaseException as e:   # 도구 명령이므로 오류는 한 줄로 알리되 exit 0 은 지키지 않아도 된다

@@ -846,9 +846,9 @@ function claudeWrapper() {
   } catch { return null; }
 }
 
-// 플랜 사용량: data/usage.json(scripts/usage-status.sh 가 쓴다). 파일 수정 시각이 바뀔 때만 다시 읽는다. 지어낸 값·시험·스모크에서는 실제 data 를 읽지 않는다.
+// 플랜 사용량: 지금 칸 data 의 usage.json(scripts/usage-status.sh 가 칸마다 따로 쓴다. 회사 칸에는 회사 계정 값만, 없으면 null 이고 개인 값으로 대신하지 않는다). 파일 수정 시각이 바뀔 때만 다시 읽는다. 지어낸 값·시험·스모크에서는 실제 data 를 읽지 않는다.
 let fakeUsage = null;
-const usageCache = { mtime: -1, size: -1, val: null };
+const usageCache = { file: '', mtime: -1, size: -1, val: null };
 function readUsage() {
   if (FAKE_USAGE) {
     if (!fakeUsage) {
@@ -861,16 +861,22 @@ function readUsage() {
   }
   if (!ROOT || SMOKE || TEST_UI || TEST_FX || FAKE_PROJ) return null;
   try {
-    const f = path.join(ROOT, 'data', 'usage.json');
+    const f = path.join(dataRootOf(require('./spaces').curSpace()), 'usage.json');
     const st = fs.lstatSync(f);
     if (!st.isFile()) return null;
-    if (st.mtimeMs !== usageCache.mtime || st.size !== usageCache.size) {
+    if (f !== usageCache.file || st.mtimeMs !== usageCache.mtime || st.size !== usageCache.size) {
       const r = readHead(f, L.USAGE_MAX_BYTES);
-      usageCache.mtime = st.mtimeMs; usageCache.size = st.size;
+      usageCache.file = f; usageCache.mtime = st.mtimeMs; usageCache.size = st.size;
       usageCache.val = r ? L.parseUsage(r.text) : null;
     }
     return usageCache.val;
   } catch { usageCache.mtime = -1; return null; }
+}
+
+// 회사 칸의 로그인을 지웠을 때: 이전 계정의 사용량이 새 계정 값처럼 보이지 않게 그 회사 usage.json 만 지운다(다음 응답 때 다시 쓰인다)
+function clearCompanyUsage(space) {
+  if (typeof space !== 'string' || !space.startsWith('company/') || !ROOT) return;
+  try { fs.unlinkSync(path.join(dataRootOf(space), 'usage.json')); } catch { /* 없음 */ }
 }
 
 // 레벨·「기억 N개」: 기억 보기와 같은 범위(어느 칸에서나 개인 + active 회사들). 20초 캐시. 시험 화면·읽기 실패는 status 의 값을 쓴다
@@ -909,7 +915,7 @@ function panels() {
     inbox: INBOX.inboxView(),
     battery: S.cache.battery,
     disk: S.cache.disk,
-    usage: readUsage(), // 플랜 사용량(없으면 null: 띠를 숨긴다). 남은 시간·경과는 렌더러가 지금 시각으로 계산한다
+    usage: readUsage(), // 플랜 사용량(없으면 null: 위젯에 값이 없다고 적는다). 남은 시간·경과는 렌더러가 지금 시각으로 계산한다
     party, // 기본 팀. name null = 앱 이름(i18n app.title)
     squads: L.squadView(FAKE_SQ_UI ? fakeSquads() : S.squads, party[0].model), // 스쿼드별 묶음(총괄 + 팀원)
     subs: TEST_UI === 'party' ? [{ type: 'worker', count: 2 }, { type: 'Explore', count: 1 }, { type: 'sq-dev-lead', count: 1 }, { type: 'sq-dev-builder', count: 2 }, { type: 'sq-ghost-lead', count: 1 }] : (wsOf(S.activeId) ? readSubs(wsOf(S.activeId)) : []),
@@ -926,7 +932,7 @@ const DEV_W = DEV_SIZE ? Number(DEV_SIZE[1]) : 0; const DEV_H = DEV_SIZE ? Numbe
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
   APP_DIR, S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, REFRESH_MS, VERSION, TEST_UI, FAKE_DAY, FAKE_HIER, FAKE_RC, FAKE_PROJ,
-  FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, spaceOfSid, stateDirOfSid, stateFile, sessCache, talkFileOf, askViewOf, saskViewOf, askLeftOf,
+  FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, clearCompanyUsage, spaceOfSid, stateDirOfSid, stateFile, sessCache, talkFileOf, askViewOf, saskViewOf, askLeftOf,
   askedViewOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir, INDEX_URL, proj,
   memMetasCache, todayStr, projUiFile, fakeDayStr, FAKE_DAY_OFF, findProject, projectMetas, nowSec, recentMarks, readHead, fakeSquads,
   FAKE_SQ_UI, DEV_COLS, DEV_W, DEV_H

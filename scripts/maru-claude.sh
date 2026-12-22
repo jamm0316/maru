@@ -23,9 +23,16 @@ json=""; lib_ok=""
 # @MX:REASON 이 폴백이 깨지면 스쿼드 문제 하나로 마루 세션이 뜨지 않는다
 if [ -n "$SCRIPTS" ] && [ -z "${MARU_NO_SQUADS:-}" ]; then
   # lib.sh 가 python3 를 실제로 실행해 보고(필요하면 폴백 경로를 PATH 앞에 둠) 판정한다. 실패하면 스쿼드 없이 간다.
+  # 변경분 훅의 빠른 길 열쇠(R24a)에 넣을, lib.sh 가 읽기 전의 값(lib.sh 는 MEM·PROJECTS 를 내보내지 않으므로 훅은 이 원래 값을 본다)
+  _hk_pre="${MEM:-}|${PROJECTS:-}|${HOME:-}"
   if MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" 2>/dev/null; then
     lib_ok=1
     export MARU_HOME MARU_DATA
+    # 매 턴 도는 변경분 훅(context-delta.sh)이 lib.sh 를 다시 읽지 않게(맥에서 턴마다 약 0.2초) 여기서 푼 값을 넘긴다(memory-loop R24a).
+    # 언어는 lib.sh 가 MARU_LANG 으로 내보내므로 따로 넘기지 않는다. 열쇠가 훅 환경과 다르면(다른 칸·data·기억 폴더로 물려받음) 훅은 lib.sh 를 읽는다.
+    MARU_HOOK_MEM=$MEM MARU_HOOK_PY=$(command -v python3 2>/dev/null) || MARU_HOOK_PY=""
+    MARU_HOOK_KEY="$MARU_HOME|$MARU_DATA|${CLAUDE_CONFIG_DIR:-}|${MARU_SPACE:-}|$_hk_pre"
+    export MARU_HOOK_MEM MARU_HOOK_PY MARU_HOOK_KEY
     # @MX:ANCHOR [squad-launch-json] JSON 생성 실패를 빈 값으로 삼켜 폴백한다
     # @MX:SPEC docs/specs/squads.md
     json=$(python3 -I "$SCRIPTS/squads.py" json </dev/null) || json=""
