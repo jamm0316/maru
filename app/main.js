@@ -6,6 +6,7 @@ const { app, ipcMain, powerMonitor, session, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const L = require('./lib');
+const MOB = require('./main/mobile'); // 다른 조각보다 먼저: ipcMain.handle 을 감싸 처리기를 적어 둔다(모바일 화면)
 const ST = require('./main/state');
 const { S, found, ROOT, SMOKE, REFRESH_MS, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wsOrder } = ST;
 require('./main/spaces');
@@ -94,6 +95,7 @@ app.whenReady().then(() => {
   if (!SMOKE && !FAKE_PROJ) { SYS.readCalendar(); setInterval(SYS.readCalendar, 15 * 60 * 1000).unref(); setInterval(SYS.readRemindersTick, 60 * 1000).unref(); } // 스모크에서는 캘린더를 읽지 않는다. 미리 알림은 마루가 방금 넣은 것도 곧 보이게 1분마다
   if (!SMOKE) { SYS.finishPendingInstall().then(() => SYS.checkUpdates(true)); setInterval(() => SYS.checkUpdates(true), 6 * 3600 * 1000).unref(); }
   if (!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)) setInterval(ST.cleanOldPastes, 6 * 3600 * 1000).unref(); // 보낸 이미지 파일: 24시간 넘은 것을 6시간마다 지운다
+  if (!(SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK)) MOB.mobileStart(); // 모바일 화면 서버: 설정에서 켠 때만(기본 끔)
   if (SMOKE) setTimeout(() => { console.error('SMOKE FAIL: 15초 초과 (pty-output/rendered 미충족)'); app.exit(1); }, 15000);
 });
 // 시스템 종료·재시작·로그아웃: 확인 창으로 막지 않는다. 이 신호 뒤에 오는 before-quit 은 확인된 것으로 취급한다.
@@ -106,7 +108,7 @@ app.on('activate', WS.showWindow); // Dock 아이콘 클릭
 app.on('before-quit', (e) => {
   if (S.quitting) return;
   if (!(!app.isPackaged && (SMOKE || TEST_FX)) && WS.attention().length) { e.preventDefault(); WS.confirmQuit(); return; }
-  S.quitting = true; WS.cleanup();
+  S.quitting = true; MOB.mobileStop(); WS.cleanup();
 });
 app.on('will-quit', WS.cleanup);
 app.on('window-all-closed', () => { if (S.quitting) { WS.cleanup(); app.quit(); } }); // 창만 닫힌 것은 종료가 아니다

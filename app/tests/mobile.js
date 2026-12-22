@@ -1,0 +1,73 @@
+'use strict';
+// @MX:NOTE 모바일 화면(폰) 요청 판정: 허용 목록, 인자 다듬기, 칸 가리기, 짝짓기 코드·열쇠, 잠깐 막기
+// @MX:SPEC docs/specs/mobile.md
+const { assert, L, t, srcText } = require('./helpers');
+
+const me = (id) => (id === 'w1' ? 'me' : id === 'c1' ? 'company/acme' : undefined);
+const dev = { id: 'abcdef0123456789', company: false, answer: true };
+
+t('모바일: 허용 목록에 없는 채널은 거절한다(터미널·파일·설정·메뉴 고르기 포함)', () => {
+  for (const name of ['pty:write', 'pty:start', 'ws:close', 'read:menu-pick', 'read:survey-pick', 'mobile:revoke', 'mobile:set-device', 'files:list', 'toString', '__proto__', 'constructor']) {
+    assert.strictEqual(L.mobileCallCheck({ name, args: ['w1'] }, dev, me).reason, 'not-allowed', name);
+  }
+  assert.strictEqual(L.mobileCallCheck(null, dev, me).ok, false);
+});
+t('모바일: 작업 공간 인자는 칸을 본다(회사 칸은 기기에서 켠 때만, 없는 id 는 거절)', () => {
+  assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'w1', key: '' }] }, dev, me).ok, true);
+  assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'c1' }] }, dev, me).reason, 'space');
+  assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'c1' }] }, { ...dev, company: true }, me).ok, true);
+  assert.strictEqual(L.mobileCallCheck({ name: 'agents:get', args: ['zz'] }, dev, me).reason, 'no-ws');
+});
+t('모바일: 보내기는 빈 글·너무 긴 글을 거절하고, 이미지 표·auto 는 넘기지 않는다', () => {
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '  ' }] }, dev, me).reason, 'bad-args');
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: 'x'.repeat(L.MOBILE_TEXT_MAX + 1) }] }, dev, me).reason, 'bad-args');
+  const r = L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '안녕', tokens: ['a'], auto: true, now: true }] }, dev, me);
+  assert.deepStrictEqual(r.args, [{ id: 'w1', text: '안녕', now: true }]);
+});
+t('모바일: 질문 답하기는 기기에서 허용한 때만, 「터미널에서」 답은 거절한다', () => {
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:perm-pick', args: ['w1', 0, 'sig'] }, { ...dev, answer: false }, me).reason, 'no-answer');
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:perm-pick', args: ['w1', 0, 'sig'] }, dev, me).ok, true);
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:ask-answer', args: ['w1', { askId: 'a', action: 'terminal' }] }, dev, me).reason, 'bad-args');
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:stop', args: ['w1', true] }, dev, me).args[1], false);
+});
+t('모바일: 작업 공간 목록은 경로를 빼고, 회사 칸은 켠 기기에만 보인다', () => {
+  const list = [{ id: 'w1', title: 'A', space: 'me', path: '~/x', ux: 'busy', loc: '/Users/x' }, { id: 'c1', title: 'B', space: 'company/acme', path: '~/y' }];
+  const v = L.mobileWsView(list, dev);
+  assert.strictEqual(v.length, 1); assert.strictEqual(v[0].state, 'busy');
+  assert.ok(!('path' in v[0]) && !('loc' in v[0]));
+  assert.strictEqual(L.mobileWsView(list, { ...dev, company: true }).length, 2);
+});
+t('모바일: 맥 알림은 허용된 채널만, 회사 칸 작업 공간의 알림은 막는다', () => {
+  assert.strictEqual(L.mobileEventOut('pty:data', ['w1', 'x'], dev, me), null);
+  assert.deepStrictEqual(L.mobileEventOut('surf:changed', ['w1'], dev, me), { ch: 'surf:changed', args: ['w1'] });
+  assert.strictEqual(L.mobileEventOut('surf:changed', ['c1'], dev, me), null);
+  assert.deepStrictEqual(L.mobileEventOut('ws:changed', [], dev, me).args, []);
+});
+t('모바일: 짝짓기 코드는 5분 안에 한 번만 쓴다', () => {
+  const code = 'A'.repeat(32); const p = { code, at: 1000, used: false };
+  assert.strictEqual(L.mobilePairUse(p, 'B'.repeat(32), 2000).ok, false);
+  assert.strictEqual(L.mobilePairUse(p, 'B'.repeat(32), 2000).pair, p);
+  const ok = L.mobilePairUse(p, code, 2000); assert.strictEqual(ok.ok, true); assert.strictEqual(ok.pair, null);
+  assert.strictEqual(L.mobilePairUse(ok.pair, code, 2000).ok, false);
+  assert.strictEqual(L.mobilePairUse(p, code, 1000 + L.MOBILE_PAIR_CODE_MS + 1).ok, false);
+  assert.strictEqual(L.mobilePairUse(p, 'short', 2000).ok, false);
+});
+t('모바일: 열쇠는 해시로 찾고 30일 안 쓰면 만료, 틀리면 다섯 번에 잠깐 막는다', () => {
+  const h = 'a'.repeat(64); const ds = [{ id: 'abcdef0123456789', hash: h, created: 0, last: 1000 }];
+  assert.strictEqual(L.mobileKeyFind(ds, h, 2000).id, 'abcdef0123456789');
+  assert.strictEqual(L.mobileKeyFind(ds, 'b'.repeat(64), 2000), null);
+  assert.strictEqual(L.mobileKeyFind(ds, h, 1000 + L.MOBILE_KEY_IDLE_MS + 1), null);
+  let st = null; for (let i = 0; i < L.MOBILE_FAIL_MAX; i++) st = L.mobileFailStep(st, 5000 + i, true);
+  assert.strictEqual(L.mobileLocked(st, 6000), true);
+  assert.strictEqual(L.mobileLocked(st, 5000 + L.MOBILE_LOCK_MS + 10), false);
+});
+t('모바일: 저장된 기기 목록의 모양을 다시 본다(깨진 줄은 버리고 회사 칸은 기본 끔)', () => {
+  const v = L.mobileDevicesClean([{ id: 'abcdef01', hash: 'f'.repeat(64), name: '<b>내 폰</b>' }, { id: 'X', hash: 'f'.repeat(64) }, null, { id: 'abcdef02', hash: 'zz' }]);
+  assert.strictEqual(v.length, 1); assert.strictEqual(v[0].company, false); assert.strictEqual(v[0].answer, true); assert.strictEqual(v[0].name, 'b내 폰/b');
+});
+t('모바일: fromMain 은 모바일 표지 이벤트를 mobile.js 의 확인에만 맡기고, 맥 화면용 mobile:* IPC 는 폰 이벤트를 받지 않는다', () => {
+  const s = srcText('main.js');
+  assert.ok(/function fromMain\(e\) \{\n[^\n]*\n  if \(e && Object\.prototype\.hasOwnProperty\.call\(e, MOB\.mobileMark\(\)\)\) return MOB\.eventOk\(e\);/.test(s));
+  assert.ok(/const fromMac = \(e\) => \{[^\n]*SYS\.fromMain\(e\) && !\(e && e\[MARK\]\)/.test(s));
+  assert.ok(/server\.listen\(cfg\.port, '127\.0\.0\.1'\)/.test(s), '서버는 루프백에만 귀를 연다(R5)');
+});
