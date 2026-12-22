@@ -543,6 +543,27 @@ cp "$T/todos.base" "$TODOS"; LIBRUN 'apply_todos "$1" replace' "$T/st/m1.txt" >/
 check "replace 지정도 같음" [ "$(cat "$TODOS")" = "robi|9|로비 새 일|p3" ]
 cp "$T/todos.base" "$TODOS"; LIBRUN 'apply_todos "$1" bogus' "$T/st/m1.txt" >/dev/null
 check "알 수 없는 모드는 replace 로 취급(보존하지 않음)" [ "$(cat "$TODOS")" = "robi|9|로비 새 일|p3" ]
+# 밀린 회고(R20): 옛 세션은 더 새 목록을 덮지 않는다
+NOWT=$(date +%s); SRCF=$DATA/todo-src.txt; U1=11111111-1111-4111-8111-111111111111; cp "$SRCF" "$T/src.keep" 2>/dev/null
+ATO() { run_env MARU_SESSION_AT="$2" -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; apply_todos "$2" merge' _ "$REPO" "$1"; }
+rm -f "$SRCF"; cp "$T/todos.base" "$TODOS"; out=$(ATO "$T/st/m1.txt" $((NOWT - 90000)))
+check "옛 세션: 출처를 모르는 기존 태그는 그대로 둠" cmp -s "$T/todos.base" "$TODOS"
+printf '%s\n' 'robi|9|로비 새 일|p3' 'fresh|4|없던 태그|' > "$T/st/m1b.txt"; ATO "$T/st/m1b.txt" $((NOWT - 90000)) >/dev/null
+check "옛 세션: 목록에 없던 태그만 더함" sh -c 'grep -q "^robi|7|로비 옛 일|p2$" "$1" && ! grep -q "로비 새 일" "$1" && grep -q "^fresh|4|없던 태그|$" "$1"' _ "$TODOS"
+printf '%s\n' 'robi|0||' > "$T/st/m1c.txt"; ATO "$T/st/m1c.txt" $((NOWT - 90000)) >/dev/null
+check "옛 세션: 비우기 표지도 넘김" grep -q '로비 옛 일' "$TODOS"
+cp "$T/todos.base" "$TODOS"; printf '%s|%s|/tmp|robi|로비 옛 일\n' $((NOWT - 180000)) "$U1" > "$SRCF"; ATO "$T/st/m1.txt" $((NOWT - 90000)) >/dev/null
+check "옛 세션이라도 기존 항목이 더 옛것이면 교체" sh -c 'grep -q "로비 새 일" "$1" && ! grep -q "로비 옛 일" "$1"' _ "$TODOS"
+for i in 1 2 3 4 5 6 7 8 9 10 11; do echo "today|3|오늘 일 $i|"; done > "$TODOS"
+printf '%s\n' 'late|9|옛 일 하나|' 'late|8|옛 일 둘|' 'late|10|오늘 일 1|' > "$T/st/m1d.txt"; rm -f "$SRCF"; ATO "$T/st/m1d.txt" $((NOWT - 90000)) >/dev/null
+check "옛 세션: 상한이 차도 오늘 할 일은 안 밀리고 빈자리만 채움, 같은 제목은 오늘 것" sh -c '[ "$(grep -c "^today|" "$1")" = 11 ] && [ "$(grep "^late|" "$1")" = "late|9|옛 일 하나|" ]' _ "$TODOS"
+printf '%s\n' 'q|5|이틀 전 일|' > "$T/st/q2.txt"; printf '%s\n' 'q|5|어제 일|' > "$T/st/q1.txt"
+ATS() { run_env MARU_SESSION_AT="$2" -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { :; }; apply_todos "$2" merge "$3" "$4" "$5"' _ "$REPO" "$1" "$U1" /tmp/qq "$T/p/-tmp-qq/$U1.jsonl"; }
+for ord in "q2 180000 q1 90000" "q1 90000 q2 180000"; do set -- $ord; rm -f "$SRCF" "$TODOS"; ATS "$T/st/$1.txt" $((NOWT - $2)) >/dev/null; ATS "$T/st/$3.txt" $((NOWT - $4)) >/dev/null
+  check "밀린 세션은 순서($1 먼저)와 상관없이 가장 새 세션이 이김" [ "$(cat "$TODOS")" = 'q|5|어제 일|' ]; done
+rm -f "$SRCF"; cp "$T/todos.base" "$TODOS"; ATO "$T/st/m1.txt" $((NOWT - 600)) >/dev/null
+check "방금 끝난 세션은 지금처럼 교체" grep -q '로비 새 일' "$TODOS"
+rm -f "$SRCF"; [ -f "$T/src.keep" ] && cp "$T/src.keep" "$SRCF"
 # 같은 태그 교체: 슬러그 뗀 태그 기준
 printf '%s\n' 'maru|desktop-app|데스크톱 앱' > "$REGF"
 printf '%s\n' 'maru/desktop-app|8|앱 마무리|p1' 'life|3|생활 일|' > "$TODOS"

@@ -158,6 +158,10 @@ _URL_SECRET_Q_RE = re.compile(r"[?&;#](?:[A-Za-z0-9_.-]*(?:token|key|secret|pass
 _URL_USERINFO_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/?#]*@")
 
 
+_NOTION_HOST_RE = re.compile(r"https://(?:[a-z0-9-]+\.)*notion\.(?:so|com|site)/", re.ASCII)
+_NOTION_ID_RE = re.compile(r"(?:^|-)[0-9a-f]{32}$", re.ASCII)
+
+
 def _source_secret(it):
     """sources 항목 하나가 비밀값처럼 보이면 True. file:/url: 은 `/` 조각마다 검사한다."""
     if _FIXED_SRC_RE.fullmatch(it): return False
@@ -165,6 +169,10 @@ def _source_secret(it):
     if kind in ("file", "url"):
         if kind == "url":
             if _URL_USERINFO_RE.match(rest) or _URL_SECRET_Q_RE.search(rest): return True
+        notion = kind == "url" and _NOTION_HOST_RE.match(rest)
+        if notion:   # 노션 주소의 페이지 id(경로 마디 끝의 32자 16진수)는 비밀값이 아니다. 쿼리·조각은 그대로 본다
+            path, tail = re.match(r"([^?#;]*)(.*)", rest, re.S).groups()
+            rest = "/".join(_NOTION_ID_RE.sub("", x) for x in path.split("/")) + tail
         for piece in re.split(r"[/?&=#;]", rest):
             if piece and _looks_secret(piece): return True
         return False
@@ -633,8 +641,11 @@ def _known_bad(path):
 
 
 def _file_problems(memdir, n):
-    try: meta = read_meta(os.path.join(memdir, n))
+    try: return problems(read_meta(os.path.join(memdir, n)))
     except OSError as e: return ["읽을 수 없음(%s)" % e.strerror]
+
+
+def problems(meta):
     # sources 의 사유는 첫 오류만 말하므로 값의 해시를 붙인다. 이미 틀린 파일의 sources 에 비밀값을 더해도 「전부터 있던 문제」로 넘어가지 않게
     tag = "\t" + hashlib.sha256((meta or {}).get("sources", "").encode("utf-8")).hexdigest()[:12]
     return [re.sub(r"[\t\r\n]", " ", x) + (tag if x.startswith("sources") else "") for x in check(meta)]
@@ -694,16 +705,36 @@ def drop_bad_hints(lines, meta, known=()):
     return [ln for i, ln in enumerate(lines) if i not in drop] if drop else None
 
 
+def drop_secret_sources(lines, meta, known=()):
+    """sources 에서 비밀값처럼 보이는 항목만 뺀다(남는 항목이 없으면 줄째). 바꿨으면 새 줄 목록, 아니면 None."""
+    if not any(p.startswith("sources 항목이 비밀값처럼 보임") and p not in known for p in problems(meta)): return None
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    span = _meta_span(txt, close) if close is not None else None
+    if span is None: return None
+    hits = [k for k in range(span[0], span[1]) if _key_of(txt[k])[0] == "sources"]
+    if len(hits) != 1: return None
+    k = hits[0]
+    items = _list_items(_key_of(txt[k])[1].strip()) or []
+    keep = [x for x in items if not _source_secret(x)]
+    if len(keep) == len(items): return None
+    eol = b"\r\n" if lines[k].endswith(b"\r\n") else b"\n"
+    return lines[:k] + ([("  sources: [%s]" % ", ".join(keep)).encode("utf-8") + eol] if keep else []) + lines[k + 1:]
+
+
 def cmd_drop_bad_hints(memdir, known=None):
     """모델 호출 뒤: 단서 키 하나가 틀렸다고 실행 전체를 되돌리지 않게 그 키만 뺀다. 실행 전부터 있던 문제는 건드리지 않는다(R51)."""
     skip = _known_bad(known) if known else set()
     for n in _memfiles(memdir):
         p = os.path.join(memdir, n)
         if os.path.islink(p) or not os.path.isfile(p): continue
-        new = drop_bad_hints(_lines(_read_bytes(p)), read_meta(p), {l.partition("\t")[2] for l in skip if l.startswith(n + "\t")})
-        if new is None: continue
-        _write_bytes(p, b"".join(new))
-        print(n)
+        mine = {l.partition("\t")[2] for l in skip if l.startswith(n + "\t")}
+        done = False
+        for fix in (drop_bad_hints, drop_secret_sources):
+            new = fix(_lines(_read_bytes(p)), read_meta(p), mine)
+            if new is None: continue
+            _write_bytes(p, b"".join(new)); done = True
+        if done: print(n)
     return 0
 
 

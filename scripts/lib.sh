@@ -779,6 +779,25 @@ try: now = int(nowstr)
 except ValueError: now = 0
 donepairs = {(m[2], m[5]) for m in read_todo_done(donepath, now)} if now else set()
 def notdone(x): return (x[0], title_key(x[3])) not in donepairs
+# 옛 세션(마지막 대화가 1시간 넘게 지남)의 회고: 그 태그의 기존 항목이 더 새 세션에서 왔거나 출처를 모르면 그 태그는 그대로 둔다(todos.md R20)
+sess = os.environ.get("MARU_SESSION_AT", "")
+sess = int(sess) if merge and now and re.fullmatch("[0-9]{9,11}", sess) and int(sess) < now - 3600 else 0
+held, newer = set(), set()   # newer: 이 세션보다 새 기존 항목(출처를 모르면 새것으로 본다)의 (태그, 제목 키)
+if sess:
+    try: cur_items = parse(read_text(dstpath), False)[0]
+    except (OSError, UnicodeDecodeError, ValueError): cur_items = []
+    src_at = {}
+    for e in (read_todo_src_checked(srcpath, now)[0] or []):
+        k = (e[3].split("/")[0], e[4]); src_at[k] = max(src_at.get(k, 0), e[0])
+    newer = {(x[0], title_key(x[3])) for x in cur_items if notdone(x) and src_at.get((x[0], title_key(x[3])), now) > sess}
+    held = {t for t, _ in newer}
+    keep_titles = {k for _, k in newer}
+    n_all = len(items) + len(markers)
+    items = [x for x in items if x[0] not in held and title_key(x[3]) not in keep_titles]
+    items = sorted(items, key=lambda x: -x[2])[:max(0, MAX_TOTAL - len(newer))]   # 새 항목이 상한 때문에 밀려나지 않게 빈자리만큼만
+    markers = [t for t in markers if t not in held]
+    n_held = n_all - len(items) - len(markers)
+    if not items and not markers: print("그대로 둠: 옛 세션의 할 일이라 더 새 목록을 덮지 않음(%d줄)" % n_held); sys.exit(1)
 newtags_all = {x[0] for x in items} | set(markers)   # 태그 교체 판단은 모델이 낸 줄 기준(표시로 가려진 줄도 그 태그를 새로 냈다는 뜻)
 n_hidden = len(items)
 items = [x for x in items if notdone(x)]
@@ -810,6 +829,7 @@ if merge:
         kept = [kept[i] for i in keepidx]
     items = kept + items
     note = ", 보존 %d·교체 %d·상한으로 뺌 %d·비우기 표지 %d%s" % (len(kept), replaced, trimmed, len(markers), (", " + oldnote) if oldnote else "")
+if held and n_held: note += ", 옛 세션이라 넘김 %d" % n_held
 if n_hidden: note += ", 완료 표시로 뺌 %d" % n_hidden
 groups, order = {}, []
 for it in items:
@@ -831,7 +851,7 @@ try:
             elif not valid_src_cwd(a_cwd): why_not = "cwd 형식"
             elif not a_tp or os.path.basename(a_tp) != sid_l + ".jsonl": why_not = "transcript 파일 이름이 세션 id 와 다름(또는 경로 없음)"
             elif os.path.basename(os.path.dirname(a_tp)) != claude_project_slug(a_cwd): why_not = "transcript 폴더와 cwd 불일치"
-            else: newsrc = [(now, sid_l, a_cwd, x[0] + ("/" + x[1] if x[1] else ""), title_key(x[3])) for x in fresh]
+            else: newsrc = [(sess or now, sid_l, a_cwd, x[0] + ("/" + x[1] if x[1] else ""), title_key(x[3])) for x in fresh]
         live = {(x[0], title_key(x[3])) for x in out}
         oldsrc, rerr = read_todo_src_checked(srcpath, now)
         if rerr: raise RuntimeError(rerr)   # 읽을 수 없는 기존 파일은 덮어쓰지 않는다(빈 목록으로 출처가 모두 사라지는 것 방지)
@@ -1417,8 +1437,13 @@ apply_journal() {
     mkdir -p "$d/state" 2>/dev/null && acquire_lock "$d/state/lock.d" 6 && held="$held$d"$'\n'
   done < <(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)
   res=$(MARU_JOURNAL_LOCKED="$held" python3 -I - "$src" "$MEM" "$(date +%F)" "$(date +%H:%M)" "$sid8" "$label" "$_maru_lib" "$MARU_DATA/projects.txt" <<'PY' 2>&1
-import os, re, stat, sys, tempfile
+import datetime, os, re, stat, sys, tempfile
 src, mem, day, hhmm, sid8, label, libdir, regpath = sys.argv[1:9]
+# 밀린 세션을 나중에 회고해도 대화한 날의 일지에 적는다(R6). 보관 기한(14일) 안의 지난 날짜일 때만 바꾸고, 아니면 지금 날짜를 쓴다
+_at = os.environ.get("MARU_SESSION_AT", "")
+if re.fullmatch("[0-9]{9,11}", _at):
+    _d = datetime.datetime.fromtimestamp(int(_at))
+    if 0 < (datetime.date.fromisoformat(day) - _d.date()).days < 14: day, hhmm = _d.strftime("%Y-%m-%d"), _d.strftime("%H:%M")
 sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, split_project, read_projects
 MAX_BYTES, MAX_LINES, MAX_CHARS = 32768, 8, 160
@@ -1521,6 +1546,8 @@ print("ok %d줄 → journal/%s.md(버린 줄 %d, 상한 초과 %d%s)" % (len(min
 PY
   ); rc=$?
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d/state/lock.d"; done <<< "$held"
+  # 지난 날짜에 적었으면 표지를 남긴다: 새벽 정리는 머리 시각으로 새 일지를 세므로 이 표지가 없으면 놓친다(dream.sh)
+  [ "$rc" = 0 ] && case "$res" in *"journal/$(date +%F).md"*) ;; *) : > "$STATE/journal.late" 2>/dev/null ;; esac
   declare -F log >/dev/null && log "일지: ${res:-반영 실패}"
   return $((rc != 0))
 }

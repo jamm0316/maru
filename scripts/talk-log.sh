@@ -747,8 +747,12 @@ def last_talk_role():
             return e["role"]
     return None
 
+def surf_path():
+    # 서피스 기록의 이름은 앱 세션 id(MARU_APP_SESSION)다. 이어 연 세션은 Claude 세션 id 와 다르므로 sid 로 찾지 않는다(live-surface.md R30)
+    return os.path.join(dirpath, (os.environ.get("MARU_APP_SESSION") or sid) + ".surf.jsonl")
+
 def turn_has_surface(ua):
-    for ln in tail_lines(os.path.join(dirpath, sid + ".surf.jsonl")):
+    for ln in tail_lines(surf_path()):
         try:
             e = json.loads(ln)
         except Exception:
@@ -960,7 +964,7 @@ def open_items():
     # 이번 턴(user at 1초 전 이후)의 put·patch 로 steps 항목 상태를 다시 짓고, 화면에 남을 서피스의 작업 id 없는 wait·run 항목을 돌려준다
     sf = {}      # s -> {"parts": {pid: [items]}, "other": bool, "seq": put 순번}
     seq = 0
-    for e in jl(tail_lines(os.path.join(dirpath, sid + ".surf.jsonl"))):
+    for e in jl(tail_lines(os.path.join(dirpath, (os.environ.get("MARU_APP_SESSION") or sid) + ".surf.jsonl"))):
         if e.get("op") == "hello":
             continue
         if not isinstance(e.get("at"), (int, float)) or e["at"] < ua * 1000 - 1000 or not isinstance(e.get("s"), str):

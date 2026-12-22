@@ -232,7 +232,7 @@ echo "== R28 계획 재촉(PostToolUse 훅 talk-log.sh post)"
 NR=$T/nr; mkdir -p "$NR/scripts" "$NR/data/state/app"; cp "$REPO/scripts/talk-log.sh" "$NR/scripts/"
 NS=nudgetest-1234; NA=$NR/data/state/app; NOWS=$("$PY" -I -c 'import time;print(int(time.time())-5)')
 printf '{"v":1,"at":%s,"role":"user","text":"q"}\n' "$NOWS" > "$NA/$NS.talk.jsonl"
-npost() { local tool=$1 id=$2 extra=${3:-}; shift 2; [ $# -gt 0 ] && shift; printf '{"session_id":"%s","hook_event_name":"PostToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" post 2>/dev/null; }
+npost() { local tool=$1 id=$2 extra=${3:-}; shift 2; [ $# -gt 0 ] && shift; printf '{"session_id":"%s","hook_event_name":"PostToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=${NAPP:-$NS} ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" post 2>/dev/null; }
 chk "재촉: 1번째 도구에는 출력 없음" "$(npost Bash n1)" ""
 nout=$(npost Read n2)
 case "$nout" in '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"no work-unit checklist'*) ok "재촉: 2번째 도구에서 additionalContext" ;; *) bad "재촉 2번째 [$nout]" ;; esac
@@ -246,7 +246,7 @@ rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge
 NENV=MARU_SURFACE=1 npost Bash f1 >/dev/null; chk "재촉: 서버가 안 붙은 세션(MARU_SURFACE_MCP 없음)은 출력 없음" "$(NENV=MARU_SURFACE=1 npost Read f2)" ""
 
 echo "== R30 계획 먼저(PreToolUse 훅 talk-log.sh pre)"
-npre() { local tool=$1 id=$2 extra=${3:-}; printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" pre 2>/dev/null; }
+npre() { local tool=$1 id=$2 extra=${3:-}; printf '{"session_id":"%s","hook_event_name":"PreToolUse","tool_name":"%s","tool_use_id":"%s","tool_input":{}%s}' "$NS" "$tool" "$id" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=${NAPP:-$NS} ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" pre 2>/dev/null; }
 rm -f "$NA/$NS".act.jsonl "$NA/$NS".nudge "$NA/$NS".gate "$NA/$NS.surf.jsonl"
 gout=$(npre Bash p1)
 case "$gout" in '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Maru plan-first check'*) ok "계획 먼저: 턴의 첫 실제 도구를 한 번 막는다" ;; *) bad "계획 먼저 첫 호출 [$gout]" ;; esac
@@ -260,6 +260,11 @@ rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate "$NA/$NS.surf.jsonl"
 npre Bash r1 >/dev/null; printf '{"v":1,"op":"put","s":"bg-1","at":%s}\n' "$((NOWS * 1000 + 50))" > "$NA/$NS.surf.jsonl"
 chk "계획 먼저: 막힌 뒤 계획을 그리면 다시 부른 호출은 통과" "$(npre Bash r1)" ""
 rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate "$NA/$NS.surf.jsonl"
+printf '{"v":1,"op":"put","s":"main","at":%s}\n' "$((NOWS * 1000 + 50))" > "$NA/appsess-9999.surf.jsonl"
+chk "계획 먼저: 이어 연 세션(앱 세션 id 가 다름)도 앱 세션 이름의 서피스를 본다" "$(NAPP=appsess-9999 npre Bash r2)" ""
+NAPP=appsess-9999 npost Bash r3 >/dev/null; chk "재촉: 이어 연 세션도 앱 세션 이름의 서피스를 본다" "$(NAPP=appsess-9999 npost Read r4)" ""
+rm -f "$NA/appsess-9999.surf.jsonl" "$NA/$NS".act.jsonl "$NA/$NS".gate
+rm -f "$NA/$NS".act.jsonl "$NA/$NS".gate "$NA/$NS.surf.jsonl"
 chk "계획 먼저: 서피스 도구는 막지 않음" "$(npre mcp__maru__surface_put q2)" ""
 chk "계획 먼저: ToolSearch 는 막지 않음" "$(npre ToolSearch q3)" ""
 chk "계획 먼저: 하위 에이전트 안 호출은 막지 않음" "$(npre Bash q4 ',"agent_id":"sub1"')" ""
@@ -269,7 +274,7 @@ chk "계획 먼저: 답이 이미 적힌 턴(사용자 말 없는 알림 턴)은
 
 echo "== R38 체크리스트 끝맺음(Stop 훅 talk-log.sh assistant)"
 NS=stoptest-1234
-nstop() { local text=$1 extra=${2:-}; printf '{"session_id":"%s","hook_event_name":"Stop","last_assistant_message":"%s"%s}' "$NS" "$text" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=$NS ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" assistant 2>/dev/null; }
+nstop() { local text=$1 extra=${2:-}; printf '{"session_id":"%s","hook_event_name":"Stop","last_assistant_message":"%s"%s}' "$NS" "$text" "$extra" | env -i PATH="$PATH" MARU_TOOL_DIRS="$(dirname "$(command -v "$PY")")" MARU_APP_SESSION=${NAPP:-$NS} ${NENV:-MARU_SURFACE=1 MARU_SURFACE_MCP=1} bash "$NR/scripts/talk-log.sh" assistant 2>/dev/null; }
 sreset() { rm -f "$NA/$NS".stopchk "$NA/$NS.surf.jsonl"; printf '{"v":1,"at":%s,"role":"user","text":"q"}\n' "$NOWS" > "$NA/$NS.talk.jsonl"; }
 sput() { printf '{"v":1,"op":"put","s":"%s","at":%s,"parts":[{"id":"steps","t":"steps","items":%s}]}\n' "$1" "$((NOWS * 1000 + ${3:-50}))" "$2" >> "$NA/$NS.surf.jsonl"; }
 spatch() { printf '{"v":1,"op":"patch","s":"%s","at":%s,"patches":%s}\n' "$1" "$((NOWS * 1000 + 900))" "$2" >> "$NA/$NS.surf.jsonl"; }
