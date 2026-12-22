@@ -20,6 +20,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The running dog moves like a seesaw instead of sliding.
 
 ### Fixed
+- One memory file with a format error no longer stops session review. Maru fixes what it can, skips the rest, and notifies you in the app.
+- Session review is no longer thrown away when search hints are written over several lines.
+- Maru compares your project's decisions, including a linked outside design doc, before it lists something as undecided.
 - The company space sandbox no longer blocks builds (Gradle, Maven, npm caches) or branch switches.
 - Skills you uploaded to your personal Claude account now appear in the company space.
 - A long pasted question is no longer cut short, and its paste card shows instead of raw tags.
