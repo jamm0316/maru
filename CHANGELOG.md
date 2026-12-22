@@ -9,7 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [1.10.3] - 2026-12-22
 
 ### Added
-- Use Maru from your phone (first stage): "Connect phone" in the user menu pairs a phone with a one-time code and a QR, and the phone opens Maru on your Mac as a home-screen web app over Tailscale. A home-screen app connects with an 8-character code shown under the QR. You can read answers as they appear on the Mac (headings, lists, tables, cards), answer questions Maru is waiting on, and get push notices when Maru needs an answer or your work is done. The company space stays hidden on the phone unless you turn on "Show company space" for that device.
+- Use Maru from your phone (first stage): "Connect phone" in the user menu pairs a phone with a one-time code and a QR, and the phone opens Maru on your Mac as a home-screen web app over Tailscale. A home-screen app connects with an 8-character code shown under the QR. You can read answers as they appear on the Mac (headings, lists, tables, cards), answer questions Maru is waiting on, and get push notices when Maru needs an answer or your work is done. The phone has personal and company tabs, but the company tab shows only after you turn on "Show company space" for that device on the Mac. The input box grows with longer text and sits right above the keyboard, the "+" button attaches photos, and the "Me" sheet picks a light, dark or system theme.
 
 ### Changed
 - The plan usage widget shows the account of the current space. Before, it always showed the personal account. When an account has sent no values, the widget says so.
