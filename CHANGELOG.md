@@ -20,6 +20,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - The running dog moves like a seesaw instead of sliding.
 
 ### Fixed
+- After an app update, the personal space also gets the new session rules (such as fact-checking). Before, only a fresh install refreshed them.
 - One memory file with a format error no longer stops session review. Maru fixes what it can, skips the rest, and notifies you in the app.
 - Session review is no longer thrown away when search hints are written over several lines.
 - Maru compares your project's decisions, including a linked outside design doc, before it lists something as undecided.

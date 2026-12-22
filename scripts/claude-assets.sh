@@ -85,6 +85,25 @@ maru_skill_copy() {
   echo "maru 가 설치함. uninstall.sh 가 이 표식이 있을 때만 지운다" > "$DST/.maru"
 }
 
+# @MX:NOTE 직접 실행 --personal(앱이 켜질 때 부른다: syncPersonalAssets, cli-install R22): 개인 CLAUDE.md 에 이미 있는 마루 블록만 지금 저장소 문구로 다시 쓴다.
+# 블록이 없으면(설치 전·uninstall 뒤) 아무것도 쓰지 않는다. 경로(CLAUDE_DIR·MARU_DATA·MEM·PROPOSALS·LOGS)는 install.sh 와 같은 lib.sh 로 푼다. 블록 밖과 스킬은 건드리지 않는다
+if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${1:-}" = --personal ]; then
+  [ $# -eq 1 ] || { echo "usage: claude-assets.sh --personal" >&2; exit 64; }
+  _root=$(cd "$(dirname "$0")/.." && pwd -P)
+  MARU_HOME=${MARU_HOME:-$_root}
+  . "$MARU_HOME/scripts/lib.sh" >/dev/null 2>&1 || exit 69   # MEM 을 못 풀면 lib.sh 가 스스로 끝낸다
+  [ -n "${MEM:-}" ] || exit 69
+  f=$CLAUDE_DIR/CLAUDE.md
+  [ -f "$f" ] && [ ! -L "$f" ] || exit 0
+  grep -q '<!-- maru:begin -->' "$f" || exit 0
+  blk=$(mktemp) || exit 1
+  if maru_claude_block "$blk" "$CLAUDE_DIR" "$MARU_DATA" "$MEM" "$PROPOSALS" "$LOGS"; then
+    python3 -I "$MARU_HOME/scripts/maru_config.py" claude-md --file "$f" --block-file "$blk" --backup-dir "$MARU_DATA/backups" >/dev/null; rc=$?
+  else rc=1; fi
+  rm -f "$blk"
+  exit $rc
+fi
+
 # 직접 실행(앱이 회사 칸마다 부른다): 블록과 스킬을 그 폴더에 깐다. 터미널 입력은 없다
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   [ $# -eq 3 ] || { echo "usage: claude-assets.sh <claude-dir> <data-dir> <memory-dir>" >&2; exit 64; }

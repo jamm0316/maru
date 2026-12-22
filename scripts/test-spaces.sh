@@ -332,6 +332,20 @@ yes "영어 설치는 영어 블록" "$(cat "$CC/CLAUDE.md")" "Reply to the user
 [ ! -e "$CC/skills/korean-plain-writing" ] && [ -f "$CC/skills/recall/.maru" ] && ok "영어 설치는 korean-plain-writing 을 깔지 않음" || bad "영어 설치 스킬 목록"
 rm -rf "$CC/skills" "$CC/CLAUDE.md" "$HOME/.claude/skills" "$HOME/.claude/CLAUDE.md"
 
+# 개인 칸(--personal, cli-install R22): 앱이 켜질 때 개인 CLAUDE.md 에 이미 있는 마루 블록만 지금 문구로 바꾼다
+PA() { env -i PATH="$PATH" HOME="$HOME" MARU_HOME="$REPO" MARU_DATA="$PD" MARU_LANG=ko bash "$S/claude-assets.sh" --personal >/dev/null 2>&1; }
+mkdir -p "$HOME/.claude"; printf '내 개인 글\n' > "$HOME/.claude/CLAUDE.md"; PA; rc=$?
+[ $rc -eq 0 ] && [ "$(cat "$HOME/.claude/CLAUDE.md")" = "내 개인 글" ] && ok "개인: 블록이 없으면 쓰지 않음(설치 전·제거 뒤)" || bad "개인: 블록 없는데 바뀜 rc=$rc"
+printf '내 개인 글\n\n<!-- maru:begin -->\nOLDPERSONALBLOCK\n<!-- maru:end -->\n\n뒤 글\n' > "$HOME/.claude/CLAUDE.md"; PA; rc=$?
+MD=$(cat "$HOME/.claude/CLAUDE.md")
+[ $rc -eq 0 ] && ok "개인 --personal 성공" || bad "개인 --personal rc=$rc"
+no "개인: 낡은 블록 교체" "$MD" OLDPERSONALBLOCK; yes "개인: 새 블록에 사실 판정 규칙(R21)" "$MD" "빈 출력"; yes "개인: 블록 밖 글 보존" "$MD" "내 개인 글"; yes "개인: 블록 뒤 글 보존" "$MD" "뒤 글"
+no "개인 블록에 회사 기억 경로가 없다" "$MD" "$CM"
+H1=$(cksum < "$HOME/.claude/CLAUDE.md"); PA; H2=$(cksum < "$HOME/.claude/CLAUDE.md")
+[ "$H1" = "$H2" ] && [ "$(grep -c 'maru:begin' "$HOME/.claude/CLAUDE.md")" = 1 ] && ok "개인: 다시 돌려도 같다" || bad "개인: 멱등 아님"
+[ ! -e "$HOME/.claude/skills" ] && ok "개인: 스킬은 건드리지 않음" || bad "개인: 스킬 폴더를 만듦"
+rm -f "$HOME/.claude/CLAUDE.md"
+
 # 링크 함정: 회사 claude 폴더 안의 링크가 개인 파일을 가리켜도 읽어 백업하거나 덮지 않는다
 LT=$T/linktrap; mkdir -p "$LT/personal-skill"; printf 'PERSONALTRAP\n' > "$LT/personal.md"; printf 'PSK\n' > "$LT/personal-skill/SKILL.md"
 rm -rf "$CC/skills" "$CC/CLAUDE.md" "$CC/CLAUDE.md.maru-tmp" "$CD/backups"; mkdir -p "$CC" "$CD"
