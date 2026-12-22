@@ -61,7 +61,7 @@ const rand = (n) => crypto.randomBytes(n).toString('base64url');
 const shortCode = () => Array.from({ length: 8 }, () => L.MOBILE_PAIR_SHORT_ABC[crypto.randomInt(L.MOBILE_PAIR_SHORT_ABC.length)]).join(''); // 홈 화면 앱에서 손으로 치는 코드
 
 // ---- 서버 ----
-const BODY_MAX = 256 * 1024; const CALL_BODY_MAX = 4 * 1024 * 1024; // 짝짓기는 작게, 열쇠를 낸 요청만 사진(base64)을 담을 만큼
+const BODY_MAX = 256 * 1024; const CALL_BODY_MAX = 4.5 * 1024 * 1024; // 짝짓기는 작게, 열쇠를 낸 요청만 사진(base64)을 담을 만큼
 function hostOk(req) {
   const h = String(req.headers.host || '').toLowerCase();
   // DNS 다시 묶기 막기: 루프백 이름이거나 Tailscale 기기 이름(*.ts.net)만

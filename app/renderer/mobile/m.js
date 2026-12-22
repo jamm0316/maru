@@ -104,7 +104,7 @@ async function focus(id) { if (st.active !== id) { await call('ws:activate', id)
 async function sendText(text) {
   const id = st.cur; if (!id || st.busy) return;
   st.busy = true;
-  try { await focus(id); const tokens = st.atts.map((a) => a.token); const r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text }); if (r && r.ok === false) toast(T('cantSend')); else { st.draft = ''; st.atts = []; await loadTalk(); } }
+  try { await focus(id); const tokens = myAtts(id).map((a) => a.token); const r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text }); if (r && r.ok === false) toast(T('cantSend')); else { st.draft = ''; st.atts = st.atts.filter((a) => !tokens.includes(a.token)); await loadTalk(); } }
   catch (e) { toast(e.message === 'key' ? T('lost') : T('sendFail')); }
   finally { st.busy = false; render(); }
 }
@@ -180,16 +180,16 @@ function render() {
   // 입력창
   $app.appendChild(el('div', 'fade'));
   const cmp = el('div', 'cmp');
-  if (st.atts.length) { // 붙인 사진: 작은 미리보기, 눌러서 뺀다
+  if (myAtts(st.cur).length) { // 붙인 사진: 지금 대화에 붙인 것만 작은 미리보기로, 눌러서 뺀다
     const row = el('div', 'atts');
-    st.atts.forEach((a, k) => { const b = el('button', 'att'); b.setAttribute('aria-label', T('unattach')); if (a.thumb) { const im = el('img'); im.src = a.thumb; im.alt = ''; b.appendChild(im); } b.appendChild(el('span', 'x', '×')); b.onclick = () => dropAtt(k); row.appendChild(b); });
+    st.atts.forEach((a, k) => { if (a.ws !== st.cur) return; const b = el('button', 'att'); b.setAttribute('aria-label', T('unattach')); if (a.thumb) { const im = el('img'); im.src = a.thumb; im.alt = ''; b.appendChild(im); } b.appendChild(el('span', 'x', '×')); b.onclick = () => dropAtt(k); row.appendChild(b); });
     cmp.appendChild(row);
   }
   const line = el('div', 'line');
   const ta = el('textarea'); ta.rows = 1; ta.placeholder = st.off ? T('memo') : T('say'); ta.value = st.draft;
   ta.oninput = () => { st.draft = ta.value; grow(ta); };
   const sendB = el('button', 'send'); sendB.setAttribute('aria-label', 'send'); sendB.appendChild(svg([['path', { d: 'M12 19V5M6 11l6-6 6 6' }]]));
-  sendB.disabled = st.off; sendB.onclick = () => { const t = ta.value.trim(); if ((t || st.atts.length) && !st.off) sendText(t); };
+  sendB.disabled = st.off; sendB.onclick = () => { const t = ta.value.trim(); if ((t || myAtts(st.cur).length) && !st.off) sendText(t); };
   // + : 사진 붙이기(사진 보관함·카메라). 맥에 올려 표를 받아 두고, 보낼 때 표만 낸다
   const plus = el('label', 'plus'); plus.setAttribute('aria-label', T('attach')); plus.appendChild(document.createTextNode('+'));
   const fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = true; fi.hidden = true; fi.disabled = st.off;
@@ -276,7 +276,7 @@ async function addAtts(files) {
   const id = st.cur; if (!id || !files.length) return;
   try { await focus(id); } catch { /* 아래에서 실패를 알린다 */ }
   for (const f of files) {
-    if (st.atts.length >= 4) { toast(T('attMax')); break; }
+    if (myAtts(id).length >= 4) { toast(T('attMax')); break; }
     try {
       const b64 = await shrink(f);
       const r = await call('read:paste-bytes', id, b64);
@@ -285,16 +285,21 @@ async function addAtts(files) {
     } catch { toast(T('attFail')); }
   }
 }
+// 사진은 붙인 대화에 묶인다(맥이 다른 대화로 보내기를 막는다). 대화를 옮겨도 남겨 두고, 돌아오면 다시 보인다
+function myAtts(id) { return st.atts.filter((a) => a.ws === id); }
 function dropAtt(k) { const a = st.atts[k]; st.atts.splice(k, 1); render(); if (a) call('read:paste-drop', a.ws, a.token).catch(() => { /* 맥이 하루 뒤 지운다 */ }); }
 // 화면(테마): 기기 설정·어둡게·밝게
 function applyTheme() {
   const t = st.theme; if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
   const dark = t ? t === 'dark' : !(matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
-  for (const m of document.querySelectorAll('meta[name=theme-color]')) { m.content = dark ? '#0d0d0f' : '#f6f4f0'; m.removeAttribute('media'); }
+  for (const m of document.querySelectorAll('meta[name=theme-color]')) {
+    if (!m.dataset.media) m.dataset.media = m.getAttribute('media') || '';
+    if (t) { m.content = dark ? '#0d0d0f' : '#f6f4f0'; m.removeAttribute('media'); } else { m.content = /light/.test(m.dataset.media) ? '#f6f4f0' : '#0d0d0f'; if (m.dataset.media) m.setAttribute('media', m.dataset.media); }
+  }
 }
 // 키보드: iOS 는 키보드가 떠도 화면 높이가 그대로라 입력창이 떠 보인다. 보이는 영역(visualViewport)에 화면을 맞춘다
 function fitViewport() {
-  const v = window.visualViewport; if (!v) return;
+  const v = window.visualViewport; if (!v || v.scale > 1.01) return; // 손가락으로 확대한 동안은 키보드로 보지 않는다
   const kb = innerHeight - v.height > 120;
   document.documentElement.style.setProperty('--vvh', Math.round(v.height) + 'px');
   $app.style.transform = v.offsetTop ? 'translateY(' + Math.round(v.offsetTop) + 'px)' : '';
