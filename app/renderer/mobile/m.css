@@ -180,3 +180,16 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .seg{display:flex;gap:4px;margin:14px auto 4px;padding:3px;border-radius:999px;background:var(--fill);width:max-content}
 .seg button{font-size:14px;font-weight:600;padding:7px 14px;border-radius:999px;color:var(--mute)}
 .seg button.on{background:var(--fill2);color:var(--ink)}
+/* 진행 표시: 맥 읽기 화면의 체크리스트와 달리는 강아지 */
+.sf.live{align-self:stretch}
+.sf-st{font-size:13px;color:var(--mute);margin:6px 0 2px}
+.lv-it{display:flex;gap:10px;align-items:flex-start;padding:5px 0;font-size:15px;line-height:1.45}
+.lv-mk{flex:none;width:16px;text-align:center;color:var(--mute)}
+.lv-it.st-ok .lv-mk{color:var(--ok)}
+.lv-it.st-fail .lv-mk{color:var(--need)}
+.lv-it.st-run .lv-mk::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--gold);border-right-color:transparent;animation:lvspin .9s linear infinite;vertical-align:-1px}
+.lv-tx{display:flex;flex-direction:column;min-width:0}
+.lv-tx small{font-size:13px;color:var(--mute)}
+.typing{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px}
+@keyframes lvspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.lv-it.st-run .lv-mk::before{animation:none}}
