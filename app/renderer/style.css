@@ -7,7 +7,7 @@
 /* @MX:SPEC docs/specs/ui-theme.md */
 /* @MX:WARN 색은 이 :root 에만 쓰고 밖에 직접 쓴 색을 두지 않는다 */
 /* @MX:REASON 어기면 배색 시험이 깨지고 한 곳에서 바꿀 수 없다 */
-:root{--bg:#0A0A0D;--panel:#121217;--box:#1A1A21;--box2:#23232C;--line:#26262F;--line2:#363642;--ink:#F2F1F7;--soft:#C8C6D3;--mute:#9A98A8;--sel:#2C2B38;
+:root{--bg:#0A0A0D;--qr-bg:#FFFFFF;--qr-fg:#000000;--panel:#121217;--box:#1A1A21;--box2:#23232C;--line:#26262F;--line2:#363642;--ink:#F2F1F7;--soft:#C8C6D3;--mute:#9A98A8;--sel:#2C2B38;
 --accent:#7F4CF0;--accent2:#C4B5FD;--on-accent:#FFFFFF;--accent-a:#7F4CF029;--on-warn:#0A0A0D;
 --or:#FF8A2A;--or2:#FFB46B;
 --shadow-1:0 12px 32px #00000073;--shadow-2:0 20px 48px #000000A6;
@@ -2529,3 +2529,9 @@ div.nt-main{cursor:default}
 .find-bar:focus-within{border-color:var(--mute)}
 ::highlight(maru-find){background-color:color-mix(in srgb,var(--warn) 38%,transparent)}
 ::highlight(maru-find-cur){background-color:var(--warn);color:var(--on-warn)}
+
+/* 폰 연결 모달(docs/specs/mobile.md) */
+.mob-on{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 6px}
+.mob-qr{display:flex;flex-direction:column;align-items:center;gap:8px;margin:10px 0}
+.mob-qr canvas{width:232px;height:232px;border-radius:12px;image-rendering:pixelated}
+.mob-dev{display:flex;align-items:center;justify-content:space-between;gap:10px}

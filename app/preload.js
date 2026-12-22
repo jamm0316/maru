@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('maru', {
   mobileStatus: () => ipcRenderer.invoke('mobile:status'),
   mobileSetEnabled: (on) => ipcRenderer.invoke('mobile:set-enabled', on === true),
   mobilePairStart: () => ipcRenderer.invoke('mobile:pair-start'),
+  mobileTsServe: () => ipcRenderer.invoke('mobile:ts-serve'),
   mobileRevoke: (id) => ipcRenderer.invoke('mobile:revoke', String(id).slice(0, 32)),
   mobileSetDevice: (id, o) => ipcRenderer.invoke('mobile:set-device', String(id).slice(0, 32), { company: !!(o && o.company === true), answer: !(o && o.answer === false) }),
   activateWorkspace: (id) => ipcRenderer.invoke('ws:activate', String(id)),

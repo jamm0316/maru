@@ -18,6 +18,9 @@ const picks = (a) => (Array.isArray(a) ? a.slice(0, 8).map((p) => ({ q: p && Num
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
   'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 64) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), items: Array.isArray(v.items) ? v.items : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
+  'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
+  // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
+  'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: v.sig.slice(0, 200000), title: str(v.title, 400), desc: str(v.desc, 2000), q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
   'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || !o.text.trim() || o.text.length > MOBILE_TEXT_MAX) return null; const r = { id: id64(o.id), text: o.text }; if (o.now === true) r.now = true; return [r]; } },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), false] },
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 200000)] },

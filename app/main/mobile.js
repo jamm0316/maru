@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const L = require('../lib');
+const { execFile } = require('child_process');
 Object.assign(module.exports, { mobileEventVerdict, mobileStart, mobileStop, handlerOf });
 
 // ---- 처리기 적어 두기: ipcMain.handle 을 감싸 채널 → 함수를 기억한다(등록 동작은 그대로) ----
@@ -117,6 +118,11 @@ async function onCall(req, res, dev) {
     return send(res, 400, { ok: false, reason: chk.reason });
   }
   lazy();
+  if (chk.name === 'mobile:perm') {
+    const w = ST.wsOf(chk.args[0]); let p = null;
+    if (w && w.term && w.id === ST.S.activeId) { let snap = null; try { snap = await require('./read-send').readSnapOf(w); } catch { snap = null; } const r = snap && Number.isInteger(snap.cursorY) && Number.isInteger(snap.cols) ? L.termPerm(snap) : null; if (r && r.ok) p = { ...r, sig: L.termPermSig(r) }; }
+    return send(res, 200, { ok: true, value: L.mobileCallOut('mobile:perm', p) });
+  }
   if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null } }); }
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
@@ -154,6 +160,20 @@ function fanOut(ch, args) {
 // 느린 폰: 쓰기 버퍼가 차면 그 흐름을 닫는다(폰이 다시 붙어 talkGet 으로 채운다, R11)
 function writeLine(s, line) { try { if (!s.res.write(line)) endStream(s); } catch { endStream(s); } }
 function endStream(s) { if (s.beat) clearInterval(s.beat); streams.delete(s); try { s.res.end(); } catch { /* 끊김 */ } }
+// 모바일 웹 앱(정적 파일): 고정 표에 있는 것만. 열쇠 없이 받지만 자료는 들어 있지 않다
+const RDIR = path.join(__dirname, '..', 'renderer');
+const STATIC = {
+  '/': [path.join(RDIR, 'mobile', 'index.html'), 'text/html; charset=utf-8'],
+  '/m.js': [path.join(RDIR, 'mobile', 'm.js'), 'text/javascript; charset=utf-8'],
+  '/m.css': [path.join(RDIR, 'mobile', 'm.css'), 'text/css; charset=utf-8'],
+  '/dogsprites.js': [path.join(RDIR, 'dogsprites.js'), 'text/javascript; charset=utf-8'],
+};
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+function sendStatic(res, [f, type]) {
+  let body; try { body = fs.readFileSync(f); } catch { return send(res, 404, { ok: false }); }
+  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
+  res.end(body);
+}
 async function route(req, res) {
   if (!hostOk(req)) return send(res, 421, { ok: false, reason: 'host' });
   const u = String(req.url || '').split('?')[0];
@@ -172,7 +192,7 @@ async function route(req, res) {
     if (req.method === 'GET' && u === '/api/events') return onEvents(req, res, dev);
     return send(res, 404, { ok: false });
   }
-  // 모바일 웹 앱(정적 파일)은 1b 에서 붙인다
+  if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(STATIC, u)) return sendStatic(res, STATIC[u]);
   return send(res, 404, { ok: false });
 }
 function mobileStart() {
@@ -202,10 +222,20 @@ ipcMain.handle('mobile:set-enabled', (e, on) => {
   if (on) mobileStart(); else { mobileStop(); pair = null; }
   return true;
 });
-ipcMain.handle('mobile:pair-start', (e) => {
+// 짝짓기 시작: 한 번 쓰는 코드와, Tailscale 이름이 있으면 폰이 열 주소·QR 칸을 준다(코드는 맥 화면에만 보인다)
+ipcMain.handle('mobile:pair-start', async (e) => {
   if (!fromMac(e) || !server) return null;
   pair = { code: rand(24), at: Date.now(), used: false };
-  return { code: pair.code, expiresAt: pair.at + L.MOBILE_PAIR_CODE_MS, port: cfg.port };
+  const ts = await tsInfo();
+  const url = ts.dns ? `https://${ts.dns}/#p=${pair.code}` : null;
+  return { expiresAt: pair.at + L.MOBILE_PAIR_CODE_MS, url, qr: url ? qrCells(url) : null, ts: { found: ts.found, online: ts.online, serving: ts.serving } };
+});
+// Tailscale 연결 켜기: 사용자가 맥 화면에서 누른 때만. tailnet 안에서만 HTTPS 로 127.0.0.1 서버를 들여보낸다(funnel 아님, R5)
+ipcMain.handle('mobile:ts-serve', async (e) => {
+  if (!fromMac(e) || !server) return { ok: false, reason: 'off' };
+  const bin = tsBin(); if (!bin) return { ok: false, reason: 'no-tailscale' };
+  const r = await run(bin, ['serve', '--bg', `http://127.0.0.1:${cfg.port}`]);
+  return { ok: r.ok, reason: r.ok ? '' : 'serve' };
 });
 ipcMain.handle('mobile:revoke', (e, id) => {
   if (!fromMac(e) || typeof id !== 'string') return false; lazy(); load();
@@ -220,3 +250,26 @@ ipcMain.handle('mobile:set-device', (e, id, o) => {
   save(); dropDevice(id); // 범위가 바뀌면 다시 붙게 한다
   return true;
 });
+
+// ---- Tailscale(연결 층 첫 구현, R12). 앱 안 CLI 를 뒤에서 부른다(사용자에게 명령을 시키지 않는다) ----
+const TS_BINS = ['/Applications/Tailscale.app/Contents/MacOS/Tailscale', '/opt/homebrew/bin/tailscale', '/usr/local/bin/tailscale'];
+function tsBin() { for (const b of TS_BINS) { try { fs.accessSync(b, fs.constants.X_OK); return b; } catch { /* 다음 */ } } return null; }
+function run(bin, args) {
+  return new Promise((resolve) => { execFile(bin, args, { timeout: 8000, maxBuffer: 1 << 20 }, (err, out) => resolve({ ok: !err, out: String(out || '') })); });
+}
+async function tsInfo() {
+  const bin = tsBin(); if (!bin) return { found: false, online: false, dns: null, serving: false };
+  const st = await run(bin, ['status', '--json']); let dns = null; let online = false;
+  try { const j = JSON.parse(st.out); const d = j && j.Self && typeof j.Self.DNSName === 'string' ? j.Self.DNSName.replace(/\.$/, '').toLowerCase() : ''; if (/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(d)) dns = d; online = !!(j && j.Self && j.Self.Online); } catch { /* 모양이 다름 */ }
+  const sv = await run(bin, ['serve', 'status', '--json']);
+  const serving = sv.ok && sv.out.includes(`127.0.0.1:${cfg.port}`);
+  return { found: true, online, dns, serving };
+}
+// QR 칸(0·1 글자열). 그리기는 맥 화면이 캔버스로 한다(마크업을 넘기지 않는다)
+function qrCells(text) {
+  const qrcode = require('../renderer/vendor/qrcode.js');
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let cells = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) cells += q.isDark(r, c) ? '1' : '0';
+  return { n, cells };
+}
