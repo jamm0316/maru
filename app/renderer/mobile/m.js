@@ -11,7 +11,7 @@ function svg(d) { const NS = 'http://www.w3.org/2000/svg'; const s = document.cr
 function dog(pose, scale) {
   const D = globalThis.MaruDogSprites; const c = document.createElement('canvas');
   c.width = D.W; c.height = D.H; c.className = 'dogc'; c.style.width = D.W * scale + 'px'; c.style.height = D.H * scale + 'px';
-  try { D.paint(c.getContext('2d'), 'golden', pose, st.off ? () => getComputedStyle(document.documentElement).getPropertyValue('--dogoff').trim() || 'gray' : undefined); } catch { /* 그림 실패: 빈 칸 */ }
+  try { const col = getComputedStyle(document.documentElement).getPropertyValue(st.off ? '--dogoff' : '--gold').trim() || 'gray'; D.paint(c.getContext('2d'), 'golden', pose, () => col); /* 시안대로 한 색(금색, 쉬는 중엔 회색) */ } catch { /* 그림 실패: 빈 칸 */ }
   return c;
 }
 function toast(t) { const x = el('div', 'toast', t); $app.appendChild(x); setTimeout(() => x.remove(), 2600); }
@@ -135,7 +135,7 @@ function render() {
   ta.oninput = () => { st.draft = ta.value; };
   const sendB = el('button', 'send'); sendB.appendChild(svg([['path', { d: 'M12 19V5M6 11l6-6 6 6' }]]));
   sendB.disabled = st.off; sendB.onclick = () => { const t = ta.value.trim(); if (t && !st.off) sendText(t); };
-  cmp.append(el('span', 'plus'), ta, sendB); $app.appendChild(cmp);
+  cmp.append(el('span', 'plus', '+'), ta, sendB); $app.appendChild(cmp);
   if (st.sheet) renderSheet();
 }
 function busyText() { const n = st.list.filter((w) => w.state === 'busy').length; return n ? n + '개 일하는 중' : '쉬는 중'; }

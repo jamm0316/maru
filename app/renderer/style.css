@@ -2532,6 +2532,8 @@ div.nt-main{cursor:default}
 
 /* 폰 연결 모달(docs/specs/mobile.md) */
 .mob-on{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 6px}
+.mob-qr[hidden]{display:none}
+#dlg-mob .hint{word-break:keep-all;overflow-wrap:anywhere}
 .mob-qr{display:flex;flex-direction:column;align-items:center;gap:8px;margin:10px 0}
 .mob-qr canvas{width:232px;height:232px;border-radius:12px;image-rendering:pixelated}
 .mob-dev{display:flex;align-items:center;justify-content:space-between;gap:10px}
