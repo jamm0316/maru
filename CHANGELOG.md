@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Fixed
 - A sub-session that moved into a git worktree while working comes back with its conversation after you update or restart the app. Before, it opened as an empty chat.
+- A work memory now lives only in the company space. Before, the same memory could sit in both the personal and company spaces, and new work memories saved from the personal space did not reach the company space. Existing copies are cleaned up overnight, with a backup.
 
 ## [1.10.2] - 2026-12-22
 

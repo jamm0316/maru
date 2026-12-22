@@ -4,7 +4,8 @@
 """개인 칸(MARU_SPACE 가 비었거나 me)에서만 돈다. 잠금(개인·회사 state/lock.d)은 호출 쪽(lib.sh space_move)이 쥔다.
 
   adopt <개인 data> <개인 기억> <회사 slug> <태그>...   그 태그들의 프로젝트 줄을 회사 projects.txt 로 옮겨 소속을 정한 뒤 sweep
-  sweep <개인 data> <개인 기억>                         회사 레지스트리에만 있는 태그(spaces.owner)의 할 일·완료 표시·프로젝트 상태·설계 문서·수신함·일지 줄을 회사로 옮긴다
+  sweep <개인 data> <개인 기억>                         회사 레지스트리에만 있는 태그(spaces.owner)의 할 일·완료 표시·프로젝트 상태·설계 문서·수신함·일지 줄·기억 파일을 회사로 옮긴다
+  sweep-mem <개인 data> <개인 기억>                     기억 파일만(회고가 끝날 때마다)
 
 옮기기 전에 바뀌는 파일을 data/backups/space-move-<시각>.tgz 로 남긴다(개인·회사 각각). 같은 것을 두 번 돌려도 결과가 같다(멱등).
 출력: `ok <요약>` 또는 `거부: <이유>`. 종료 코드 0 / 1.
@@ -20,11 +21,14 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import memindex  # noqa: E402
+import recall  # noqa: E402
 import spaces  # noqa: E402
 from textclean import read_projects, title_key  # noqa: E402
 
 TAG_RE = re.compile(r"^[0-9A-Za-z가-힣-]{1,12}$")
 JLINE_RE = re.compile(r"^- \[[^\]]{1,8}\] \([0-9]{1,2}\) @([0-9A-Za-z가-힣-]{1,12})(?:/[0-9a-z가-힣-]{1,24})? ")
+MEM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\.md$")
 MAX = 1 << 20
 
 
@@ -88,6 +92,8 @@ def _journal_files(mem):
 
 def owned_tags(own, r):
     mine = {t for t, _, _ in read_projects(os.path.join(own, "projects.txt"))}
+    for o in spaces.reads():   # 두 회사에 있는 태그는 소속을 판정하지 않는다(spaces.companies_for 와 같은 규칙)
+        if o["slug"] != r["slug"]: mine |= {t for t, _, _ in read_projects(os.path.join(o["data"], "projects.txt"))}
     return {t for t, _, _ in read_projects(os.path.join(r["data"], "projects.txt"))} - mine
 
 
@@ -201,13 +207,164 @@ def sweep_one(own, mem, r, owned):
     return n
 
 
-def sweep(own, mem, only=None):
+# @MX:ANCHOR [space-move-mem] 회사 소속 기억 파일을 회사 기억 폴더(원본)로 옮기고 겹친 사본을 뺀다
+# @MX:SPEC docs/specs/spaces.md
+def _mem_raw(path):
+    """일반 파일(링크·하드링크 아님)의 바이트. 아니면 None."""
+    try: st = os.lstat(path)
+    except OSError: return None
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_size > MAX: return None
+    with open(path, "rb") as f: return f.read(MAX)
+
+
+def _mem_parse(raw):
+    return recall.parse_front(raw.decode("utf-8", "replace"))
+
+
+def _mem_names(mem):
+    if os.path.islink(mem) or not os.path.isdir(mem): return []
+    return sorted(n for n in os.listdir(mem) if MEM_RE.match(n) and n != "MEMORY.md" and not n.startswith("me--"))
+
+
+def mem_owned(meta, owned):
+    """기억의 소속: 적용 범위(tag:·project:)의 태그, 범위가 없거나 global 이면 대표(첫) 태그가 회사 것인가."""
+    kind, _, v = meta["scope"].partition(":")
+    top = _top(v) if kind in ("tag", "project") else (meta["tags"][0] if meta["tags"] else "")
+    return top in owned
+
+
+def _put_mem(path, raw, mtime):
+    """새로 쓰고 수정 시각을 원본대로 둔다(화면의 수정일과 새것 판정에 쓴다)."""
+    tmp = "%s.mv%d" % (path, os.getpid())
+    with open(tmp, "wb") as f:
+        f.write(raw); f.flush(); os.fsync(f.fileno())
+    os.chmod(tmp, 0o600); os.utime(tmp, (mtime, mtime))
+    os.replace(tmp, path)
+
+
+def _rename_raw(raw, stem):
+    """머리말의 name 을 새 파일 이름에 맞춘다."""
+    return re.sub(rb"(?m)^name:.*$", b"name: " + stem.encode(), raw, count=1)
+
+
+def _index_room(mem):
+    """회사 색인에 더 넣을 수 있는 줄 수. 상한을 넘기면 그 칸의 회고가 멈추므로 넉넉히 남긴다(한 줄을 400바이트로 센다)."""
+    try:
+        with open(recall.index_path(mem), "rb") as f: b = f.read()
+    except OSError:
+        return memindex.INDEX_MAX_LINES
+    return max(0, min(memindex.INDEX_MAX_LINES - 5 - b.count(b"\n"), (memindex.INDEX_MAX_BYTES - len(b)) // 400))
+
+
+def _unlink_index(mem, names):
+    """한 줄에 링크가 둘 이상이면 reconcile 이 첫 링크만 보므로, 뺀 파일을 가리키는 나머지 링크는 글자만 남긴다(남으면 회고의 사전 검사가 계속 실패한다)."""
+    p = recall.index_path(mem)
+    if os.path.islink(p) or not os.path.isfile(p): return
+    out = []
+    old = _read(p)
+    for l in old.split("\n"):
+        m = memindex.POINTER.match(l)
+        head = m.end() if m else 0
+        tail = re.sub(r"\[([^\]]*)\]\(([^()/]+\.md)\)", lambda x: x.group(1) if x.group(2) in names else x.group(0), l[head:])
+        out.append(l[:head] + tail)
+    new = "\n".join(out)
+    if new != old: _write(p, new)
+
+
+def _fix_index(mem):
+    if os.path.isfile(os.path.join(mem, "INDEX.txt")):
+        if memindex.reconcile(mem): memindex.short(mem)
+        return
+    p = os.path.join(mem, "MEMORY.md")   # 옛 형식 폴더: MEMORY.md 가 전체 목록이다
+    if os.path.islink(p): return
+    files = [n for n in os.listdir(mem) if n.endswith(".md") and n != "MEMORY.md" and not n.startswith(".")]
+    keep = []
+    for l in _lines(_read(p)):
+        m = memindex.POINTER.match(l)
+        if not m or m.group(1) in files: keep.append(l)
+    text = "\n".join(keep)
+    for n in sorted(files):
+        if "(%s)" % n in text: continue
+        meta, _ = _mem_parse(_mem_raw(os.path.join(mem, n)) or b"")
+        keep.append("- [%s](%s) — %s" % ((meta["name"] or n[:-3]).replace("[", "(").replace("]", ")"), n, meta["description"][:90]))
+    _write(p, "\n".join(keep) + "\n")
+
+
+def sweep_mem(own, mem, r, owned):
+    """기억 하나는 한 곳에만 둔다. 돌려주는 값은 {"기억": 옮긴 수, "겹친 기억": 뺀 사본 수}.
+    - 회사 소속이고 회사에 없으면 옮긴다. 보조 태그가 개인 태그면 섞인 기억이라 개인에 둔다.
+    - 회사에 같은 이름이 있으면: 회사 것이 더 새것이면 개인 사본을 뺀다. 개인 것이 더 새것이면 본문이 같을 때는 머리말까지 개인 것으로 바꾸고,
+      다를 때는 `<이름>-2` 로 넘겨 회사 새벽 정리가 합친다(섞인 기억이면 넘기지 않고 둔다).
+    - 개인 소속인데 회사에 본문이 같은 사본이 있고 회사의 `me--` 사본도 있으면, 회사 쪽 사본을 뺀다.
+    빼는 파일은 먼저 그 칸 data/backups 에 남긴다. 회사에 쓴 뒤에 개인에서 지운다(중간에 멈춰도 잃지 않는다)."""
+    cm, cd = r["mem"], r["data"]
+    if not owned or not os.path.isdir(cm) or os.path.islink(cm) or os.path.realpath(cm) == os.path.realpath(mem): return {}
+    mine = {t for t, _, _ in read_projects(os.path.join(own, "projects.txt"))}
+    room = _index_room(cm)
+    taken = set()
+    put, over, gone, cgone = [], [], [], []   # 새로 쓸 것·회사 것을 바꿀 것 (이름, 내용, 수정 시각), 개인에서 뺄 이름, 회사에서 뺄 이름
+    for n in _mem_names(mem):
+        raw = _mem_raw(os.path.join(mem, n))
+        if raw is None: continue
+        meta, body = _mem_parse(raw)
+        there = os.path.join(cm, n)
+        craw = _mem_raw(there)
+        if craw is None and os.path.lexists(there): continue
+        mt = os.lstat(os.path.join(mem, n)).st_mtime
+        if not mem_owned(meta, owned):
+            if craw is not None and _mem_parse(craw)[1].strip() == body.strip() and _mem_raw(os.path.join(cm, "me--" + n)) is not None: cgone.append(n)
+            continue
+        mixed = any(t in mine for t in meta["tags"])
+        if craw is not None:
+            same = _mem_parse(craw)[1].strip() == body.strip()
+            if os.lstat(there).st_mtime >= mt or raw == craw or (same and mixed): gone.append(n); continue
+            if mixed: continue
+            if same: over.append((n, raw, mt)); gone.append(n); continue
+            stems = ["%s-%d" % (n[:-3], i) for i in range(2, 10)]
+            if any(_mem_parse(_mem_raw(os.path.join(cm, x + ".md")) or b"")[1].strip() == body.strip() for x in stems): gone.append(n); continue   # 앞선 실행이 쓰고 멈췄다
+            stem = next((x for x in stems if x + ".md" not in taken and not os.path.lexists(os.path.join(cm, x + ".md")) and not os.path.lexists(os.path.join(mem, x + ".md"))), None)
+            if stem is None or room <= 0: continue
+            taken.add(stem + ".md")
+            put.append((stem + ".md", _rename_raw(raw, stem), mt)); gone.append(n); room -= 1
+            continue
+        if mixed or room <= 0 or n in taken: continue
+        taken.add(n)
+        put.append((n, raw, mt)); gone.append(n); room -= 1
+    if not gone and not cgone: return {}
+    if gone: _backup_mem(own, mem, gone)
+    if cgone or over: _backup_mem(cd, cm, cgone + [x[0] for x in over])
+    for n, raw, mt in put + over: _put_mem(os.path.join(cm, n), raw, mt)
+    for n in gone: os.unlink(os.path.join(mem, n))
+    for n in cgone: os.unlink(os.path.join(cm, n))
+    if cgone: _unlink_index(cm, set(cgone))
+    if put or cgone: _fix_index(cm)
+    if gone: _unlink_index(mem, set(gone)); _fix_index(mem)
+    out = {}
+    if put: out["기억"] = len(put)
+    dup = len(gone) - len(put) + len(cgone)
+    if dup: out["겹친 기억"] = dup
+    return out
+
+
+def _backup_mem(data, mem, names):
+    bd = os.path.join(data, "backups")
+    os.makedirs(bd, mode=0o700, exist_ok=True)
+    base = os.path.join(bd, "space-move-memory-%s" % time.strftime("%Y%m%d-%H%M%S"))
+    out, i = base + ".tgz", 2
+    while os.path.lexists(out): out, i = "%s-%d.tgz" % (base, i), i + 1
+    with tarfile.open(out, "w:gz") as t:
+        for n in names: t.add(os.path.join(mem, n), arcname="memory/" + n)
+    os.chmod(out, 0o600)
+
+
+def sweep(own, mem, only=None, mem_only=False):
     out = []
     for r in spaces.reads():
         if only and r["slug"] != only: continue
         owned = {t for t in owned_tags(own, r) if TAG_RE.match(t)}
         if not owned: continue
-        n = sweep_one(own, mem, r, owned)
+        n = {} if mem_only else sweep_one(own, mem, r, owned)
+        n.update(sweep_mem(own, mem, r, owned))
         if n: out.append("%s: %s" % (r["slug"], ", ".join("%s %d" % kv for kv in n.items())))
     return out
 
@@ -237,10 +394,12 @@ def main(argv):
     try:
         if len(argv) == 4 and argv[1] == "sweep":
             out = sweep(argv[2], argv[3])
+        elif len(argv) == 4 and argv[1] == "sweep-mem":
+            out = sweep(argv[2], argv[3], mem_only=True)
         elif len(argv) >= 6 and argv[1] == "adopt":
             out = adopt(argv[2], argv[3], argv[4], argv[5:])
         else:
-            print("사용법: space_move.py sweep <data> <mem> | adopt <data> <mem> <slug> <태그>..."); return 1
+            print("사용법: space_move.py sweep|sweep-mem <data> <mem> | adopt <data> <mem> <slug> <태그>..."); return 1
     except (OSError, ValueError) as e:
         print("거부: %s" % e); return 1
     print("ok " + ("; ".join(out) if out else "옮길 것 없음"))
