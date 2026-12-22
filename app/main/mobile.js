@@ -214,7 +214,7 @@ async function route(req, res) {
 // @MX:SPEC docs/specs/mobile.md
 function mobileNotify(n) {
   try {
-    lazy(); load();
+    lazy(); // 켜져 있으면 mobileStart 가 이미 읽어 둔 cfg 를 쓴다(알림마다 디스크를 다시 읽지 않는다)
     if (!cfg.enabled || !server || !PUSH.vapidOk(cfg.vapid)) return;
     const now = Date.now();
     for (const d of cfg.devices) {
@@ -225,7 +225,7 @@ function mobileNotify(n) {
       const sub = d.push;
       PUSH.send(sub, JSON.stringify(p), cfg.vapid, PUSH_SUBJECT).then((r) => {
         if (!r.gone) return;
-        load(); const x = cfg.devices.find((y) => y.id === d.id);
+        const x = cfg.devices.find((y) => y.id === d.id);
         if (x && x.push && x.push.endpoint === sub.endpoint) { delete x.push; save(); } // 끝난 구독은 지운다
       }).catch(() => { /* 보내기 실패: 다음 알림에 다시 */ });
     }

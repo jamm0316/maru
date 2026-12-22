@@ -31,3 +31,4 @@ self.addEventListener('notificationclick', (e) => {
     return self.clients.openWindow(url);
   }));
 });
+// 브라우저가 구독을 바꾸면(pushsubscriptionchange) 다음에 폰 화면을 열 때 m.js pushState 가 새 구독을 맥에 다시 적는다(서비스 워커에는 열쇠가 없다)

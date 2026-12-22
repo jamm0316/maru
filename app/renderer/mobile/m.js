@@ -205,27 +205,30 @@ const keyBytes = (s) => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/')
 async function pushOn() {
   try {
     if ((await Notification.requestPermission()) !== 'granted') { toast(T('notiDenied')); return; }
-    const reg = await navigator.serviceWorker.ready;
+    const reg = await swReady();
     const k = await call('mobile:push-key');
     let sub = await reg.pushManager.getSubscription();
     if (sub) await sub.unsubscribe();
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k) });
-    await call('mobile:push-sub', sub.toJSON());
-    st.pushOn = true;
+    st.pushOn = (await call('mobile:push-sub', sub.toJSON())) === true;
+    if (!st.pushOn) throw new Error('sub');
   } catch { toast(T('notiFail')); }
 }
 async function pushOff() {
-  try { const reg = await navigator.serviceWorker.ready; const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch { /* 이미 없음 */ }
+  try { const reg = await swReady(); const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch { /* 이미 없음 */ }
   try { await call('mobile:push-sub', null); } catch { /* 맥이 쉬는 중: 다음에 맥이 끝난 구독을 지운다 */ }
   st.pushOn = false;
 }
 async function pushState() {
   if (!pushable() || Notification.permission !== 'granted') return;
-  try { const reg = await navigator.serviceWorker.ready; st.pushOn = !!(await reg.pushManager.getSubscription()); } catch { st.pushOn = false; }
+  // 맥이 끝난 구독을 지웠을 수 있으니, 이 폰의 구독을 열 때마다 다시 적는다
+  try { const reg = await swReady(); const sub = await reg.pushManager.getSubscription(); st.pushOn = !!sub && (await call('mobile:push-sub', sub.toJSON())) === true; } catch { st.pushOn = false; }
 }
+// 서비스 워커 등록이 실패하면 ready 가 끝나지 않는다: 8초 뒤에는 포기한다
+function swReady() { return Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('sw')), 8000))]); }
 // 알림을 눌러 열면 그 작업으로 간다(#w=작업 id)
 function goHash() {
-  const m = /^#w=([A-Za-z0-9_-]{1,64})$/.exec(location.hash); if (!m) return;
+  const m = /^#w=([A-Za-z0-9_-]{1,64})$/.exec(location.hash); if (!m || !st.key) return;
   st.cur = m[1]; history.replaceState(null, '', '/'); loadTalk();
 }
 // 짝짓기 화면: 맥의 QR 로 연 주소(#p=코드)를 쓴다. 맥에서 「연결」을 누를 때까지 기다린다
@@ -251,10 +254,10 @@ async function doPair(code) {
     start();
   } catch { renderPair('fail'); }
 }
-function start() { render(); refresh().then(goHash); stream(); pushState(); }
+function start() { render(); refresh().finally(goHash); stream(); pushState(); }
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* 껍데기 담기 실패: 그냥 웹으로 쓴다 */ });
-  navigator.serviceWorker.addEventListener('message', (e) => { const ws = e.data && typeof e.data.go === 'string' ? e.data.go : ''; if (ws && /^[A-Za-z0-9_-]{1,64}$/.test(ws)) { st.cur = ws; st.sheet = null; loadTalk(); } });
+  navigator.serviceWorker.addEventListener('message', (e) => { const ws = e.data && typeof e.data.go === 'string' ? e.data.go : ''; if (ws && st.key && /^[A-Za-z0-9_-]{1,64}$/.test(ws)) { st.cur = ws; st.sheet = null; loadTalk(); } });
 }
 if (st.key) start(); else renderPair();
 })();
