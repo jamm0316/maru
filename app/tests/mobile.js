@@ -105,3 +105,48 @@ t('모바일: Tailscale serve 는 남의 「/」를 덮지 않고, 켜기 주소
   assert.strictEqual(L.mobileTsEnableLink('Serve is not enabled. To enable, visit:\n\n https://login.tailscale.com/f/serve?node=abc123\n'), 'https://login.tailscale.com/f/serve?node=abc123');
   assert.strictEqual(L.mobileTsEnableLink('visit https://evil.example.com/x'), '');
 });
+
+t('모바일 푸시: 알려진 푸시 서버의 https 구독만 받고, 답 기다림·내 일 끝남만 볼 수 있는 칸에 보낸다', () => {
+  const k = { p256dh: 'B' + 'A'.repeat(86), auth: 'C'.repeat(22) };
+  assert.ok(L.mobilePushSubOk({ endpoint: 'https://web.push.apple.com/QF', keys: k }));
+  assert.ok(L.mobilePushSubOk({ endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys: k }));
+  for (const e of ['http://web.push.apple.com/x', 'https://127.0.0.1/x', 'https://evil.com/x', 'https://web.push.apple.com.evil.com/x', 'https://web.push.apple.com:8443/x', 'https://u:p@web.push.apple.com/x']) assert.strictEqual(L.mobilePushSubOk({ endpoint: e, keys: k }), null, e);
+  assert.strictEqual(L.mobilePushSubOk({ endpoint: 'https://web.push.apple.com/x', keys: { p256dh: 'x', auth: k.auth } }), null);
+  const sub = L.mobilePushSubOk({ endpoint: 'https://web.push.apple.com/QF', keys: k });
+  const d = { id: 'abcdef0123456789', company: false, answer: true, push: sub };
+  assert.deepStrictEqual(L.mobilePushPick({ kind: 'turn', cls: 'wait', ws: 'w1', space: 'me', name: 'A' }, d), { k: 'wait', n: 'A', ws: 'w1' });
+  assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'mine', ws: 'w1', space: 'me', name: 'A' }, d).k, 'done');
+  assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'prog', ws: 'w1', space: 'me' }, d), null, '진행 알림은 보내지 않는다');
+  assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'wait', ws: 'c1', space: 'company/acme' }, d), null, '회사 칸은 기본 끔');
+  assert.strictEqual(L.mobilePushPick({ kind: 'turn', cls: 'wait', ws: 'w1', space: 'me' }, { ...d, push: undefined }), null, '구독 없으면 안 보냄');
+  assert.strictEqual(L.mobileDevicesClean([{ ...d, hash: 'a'.repeat(64), push: { endpoint: 'https://evil.com/x', keys: k } }])[0].push, undefined, '저장된 이상한 구독은 버린다');
+  const r = L.mobileCallCheck({ name: 'mobile:push-sub', args: [{ endpoint: 'https://evil.com/x', keys: k }] }, d, me);
+  assert.strictEqual(r.reason, 'bad-args');
+  assert.ok(L.mobileCallCheck({ name: 'mobile:push-sub', args: [null] }, d, me).ok, 'null 은 구독 지우기');
+});
+
+t('모바일 푸시: aes128gcm 본문은 폰 열쇠로 풀리고(RFC 8291), VAPID 서명은 공개 열쇠로 맞는다', () => {
+  const crypto = require('crypto');
+  const P = require('../main/mobile-push');
+  const ua = crypto.createECDH('prime256v1'); ua.generateKeys(); const auth = crypto.randomBytes(16);
+  const sub = { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: P.b64u(ua.getPublicKey()), auth: P.b64u(auth) } };
+  const body = P.encrypt(sub, '{"k":"wait"}');
+  // 받는 쪽(폰 브라우저)과 같은 순서로 푼다
+  const salt = body.subarray(0, 16); const idlen = body[20]; const asPub = body.subarray(21, 21 + idlen); const ct = body.subarray(21 + idlen);
+  const h = (k, d) => crypto.createHmac('sha256', k).update(d).digest();
+  const ikm = h(h(auth, ua.computeSecret(asPub)), Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPub, Buffer.from([1])]));
+  const prk = h(salt, ikm);
+  const dc = crypto.createDecipheriv('aes-128-gcm', h(prk, Buffer.from('Content-Encoding: aes128gcm\0\x01')).subarray(0, 16), h(prk, Buffer.from('Content-Encoding: nonce\0\x01')).subarray(0, 12));
+  dc.setAuthTag(ct.subarray(ct.length - 16));
+  const pt = Buffer.concat([dc.update(ct.subarray(0, ct.length - 16)), dc.final()]);
+  assert.strictEqual(pt.subarray(0, pt.length - 1).toString(), '{"k":"wait"}'); assert.strictEqual(pt[pt.length - 1], 2);
+  const v = P.vapidNew(); assert.ok(P.vapidOk(v));
+  const a = P.vapidAuth(v, sub.endpoint, 'https://github.com/jamm0316/maru');
+  const m = /^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(a); assert.ok(m);
+  assert.strictEqual(JSON.parse(P.unb64u(m[2])).aud, 'https://web.push.apple.com');
+  const pub = crypto.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: v.x, y: v.y }, format: 'jwk' });
+  assert.ok(crypto.verify('sha256', Buffer.from(m[1] + '.' + m[2]), { key: pub, dsaEncoding: 'ieee-p1363' }, P.unb64u(m[3])));
+  assert.strictEqual(m[4], P.vapidPublic(v));
+  const n = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'notices.js'), 'utf8');
+  assert.ok(/require\('\.\/mobile'\)\.mobileNotify\(e\)/.test(n), '앱 알림이 폰 푸시로도 간다');
+});

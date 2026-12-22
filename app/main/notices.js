@@ -70,6 +70,7 @@ function push(n, toast) {
   st = L.noticeAdd(st, v); save();
   if (!toast || lv !== 'on') return; // 「목록만」은 「전체」에만 조용히
   const e = { ...v, code: 'notice.' + v.kind };
+  require('./mobile').mobileNotify(e); // 폰 푸시(docs/specs/mobile.md 1c). 맥 알림과 따로 간다
   if (toast === 'os' || again) { if (!foreground()) { if (!again) deliver(e); } else if (again) WS.sendToRenderer('notice:toast', e); return; }
   deliver(e);
 }

@@ -67,6 +67,7 @@
 - 1a 서버 뼈대: 맥 앱 서버(연결 층 인터페이스 + Tailscale 용 첫 구현), 짝짓기 QR·확인·열쇠, 허용 목록과 R2 검사, 기기 목록·끊기. 시험: 허용 밖 이름 거절, 열쇠 틀림, 코드 재사용 거절.
 - 1b 읽고 보내기: 흉내판, 모바일 채팅·작업 공간 목록·질문 카드, 사진 첨부, 맥 잠듦 표시(R11). 시험: 보내기 규칙이 맥 화면과 같은 결과, R4 폰 선택만 전달.
 - 1c 오늘과 알림: 오늘 화면, 알림 모아 보기, PWA 설치·오프라인 껍데기, 웹 푸시(iOS 16.4+ 홈 화면 PWA. 페이지는 HTTPS 로 열려야 하고 — Tailscale 은 기기 주소용 인증서를 준다 — 푸시 자체는 맥이 바깥으로 보내므로 연결 층과 무관하다).
+- 1c 구현(12-22): PWA(`manifest.webmanifest`, 아이콘, `sw.js` 껍데기 담기, /api 는 담지 않음), 웹 푸시(맥이 VAPID 열쇠를 `data/mobile.json` 에 만들고, 폰이 「알림 받기」를 눌러 구독. 보내는 것은 답 기다림·내 일 끝남만, 그 기기가 볼 수 있는 칸만, 폰 화면이 열려 있지 않을 때만, 기기마다 20초에 한 번. 내용은 종류·작업 이름·id 뿐이고 aes128gcm 으로 폰만 푼다. 구독 주소는 알려진 푸시 서버의 https 만 받는다(SSRF 막기)), 폰 화면 문구 한국어·영어. 오늘 화면·알림 모아 보기는 v2 시안에서 대화 한 줄 홈으로 대신해 뺐다.
 - 1d 다듬기: 회사 칸 켜기(기기별, R9), 연결 층 두 번째 구현(마루 중계), 접근성·다국어.
 
 ## 코드 위치
@@ -76,6 +77,10 @@
 | 서버 | `app/main/mobile.js` | `mobileStart` | 127.0.0.1 서버, `/api/pair`·`/api/call`·`/api/events`(R5) |
 | 처리기 적기 | `app/main/mobile.js` | `ipcMain.handle =` | main.js 가 맨 먼저 읽어 처리기를 적어 둔다 |
 | 폰 표지 | `app/main/system.js` | `function fromMain` | 폰 이벤트는 `MOB.eventOk` 만 통과(R2) |
+| 폰 화면 | `app/renderer/mobile/` | `m.js`·`sw.js` | 폰 웹 화면, 서비스 워커(껍데기·푸시 알림) |
+| 맥 창 | `app/renderer/renderer.js` | `function openMobile` | 「폰 연결」: 켜기·Tailscale 로 열기·QR·기기 끊기 |
+| 푸시 | `app/main/mobile-push.js` · `app/main/mobile.js` | `[mobile-push]` | VAPID·aes128gcm, `mobileNotify`(notices.js `push` 가 부른다) |
+| 푸시 판정 | `app/lib/mobile.js` | `mobilePushPick` | 보낼 알림 종류·칸, 구독 주소 검사(`mobilePushSubOk`) |
 | 시험 | `app/tests/mobile.js` | | 순수 판정과 소스 구역 |
 
 연결 층(R12) 첫 구현은 Tailscale serve 로 정했다(서버는 루프백만, Tailscale 이 HTTPS 이름 `*.ts.net` 으로 들여보낸다). 아직 앱이 켜 주지 않는다(1b).

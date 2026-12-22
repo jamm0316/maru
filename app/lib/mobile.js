@@ -24,7 +24,9 @@ const MOBILE_CALLS = {
   'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || !o.text.trim() || o.text.length > MOBILE_TEXT_MAX) return null; const r = { id: id64(o.id), text: o.text }; if (o.now === true) r.now = true; return [r]; } },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), false] },
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 64)] }, // 셋째 값은 폰에 준 질문 표(해시), main 이 맥의 원문 sig 로 바꾼다
-  'mobile:forget-me': { ws: -1, args: () => [] }, // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
+  'mobile:forget-me': { ws: -1, args: () => [] },
+  'mobile:push-key': { ws: -1, args: () => [] }, // 푸시 구독에 쓸 맥의 VAPID 공개 열쇠
+  'mobile:push-sub': { ws: -1, args: (a) => (a[0] === null ? [null] : mobilePushSubOk(a[0]) ? [mobilePushSubOk(a[0])] : null) }, // 이 폰의 푸시 구독을 적거나(null 이면) 지운다 // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
   'read:ask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; if (p.action === 'terminal') return null; return [id64(a[0]), { askId: str(p.askId, 160), action: p.action === 'chat' ? 'chat' : 'answer', picks: picks(p.picks) }]; } },
   'read:sask-answer': { ws: 0, answer: true, args: (a) => { const p = a[1]; if (!p || typeof p !== 'object') return null; const v = p.values && typeof p.values === 'object' && !Array.isArray(p.values) ? Object.fromEntries(Object.entries(p.values).slice(0, 4).map(([k, x]) => [String(k).slice(0, 32), String(x).slice(0, 400)])) : {}; return [id64(a[0]), { askId: str(p.askId, 64), action: p.action === 'skip' ? 'skip' : 'answer', values: v }]; } },
 };
@@ -42,6 +44,23 @@ function mobileServeBusy(out, port) {
 function mobileTsEnableLink(out) {
   const m = String(out || '').match(/https:\/\/login\.tailscale\.com\/[A-Za-z0-9._~\/?&=%-]{1,300}/);
   return m ? m[0] : '';
+}
+// 폰 브라우저가 준 푸시 구독의 모양을 본다. 맥이 아무 주소로나 요청을 보내지 않게 알려진 푸시 서버만 받는다
+const MOBILE_PUSH_HOSTS = [/^web\.push\.apple\.com$/, /^[a-z0-9-]+\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/];
+function mobilePushSubOk(s) {
+  if (!s || typeof s !== 'object' || typeof s.endpoint !== 'string' || s.endpoint.length > 1000 || !s.keys || typeof s.keys !== 'object') return null;
+  let u = null; try { u = new URL(s.endpoint); } catch { return null; }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password || !MOBILE_PUSH_HOSTS.some((re) => re.test(u.hostname))) return null;
+  const { p256dh, auth } = s.keys;
+  if (typeof p256dh !== 'string' || !/^[A-Za-z0-9_-]{86,88}={0,2}$/.test(p256dh) || typeof auth !== 'string' || !/^[A-Za-z0-9_-]{22,24}={0,2}$/.test(auth)) return null;
+  return { endpoint: u.href, keys: { p256dh: p256dh.replace(/=+$/, ''), auth: auth.replace(/=+$/, '') } };
+}
+// 앱 알림 한 건을 폰 푸시로 보낼지와 그 내용. 답 기다림(wait)과 내가 맡긴 일의 끝(done)만, 그 기기가 볼 수 있는 칸만
+function mobilePushPick(n, dev) {
+  if (!n || typeof n !== 'object' || n.kind !== 'turn' || !dev || !mobilePushSubOk(dev.push)) return null;
+  const k = n.cls === 'wait' || (!n.cls && n.wait === true) ? 'wait' : n.cls === 'mine' ? 'done' : null;
+  if (!k || !mobileSpaceOk(n.space || 'me', dev)) return null;
+  return { k, n: typeof n.name === 'string' ? n.name.slice(0, 80) : '', ws: typeof n.ws === 'string' ? n.ws.slice(0, 64) : '' };
 }
 function mobileCallOut(name, v) {
   const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null;
@@ -130,14 +149,14 @@ function mobileDevicesClean(raw) {
   const out = [];
   for (const d of Array.isArray(raw) ? raw : []) {
     if (!d || typeof d.id !== 'string' || !/^[a-z0-9]{8,32}$/.test(d.id) || typeof d.hash !== 'string' || !/^[0-9a-f]{64}$/.test(d.hash)) continue;
-    out.push({ id: d.id, name: mobileDevName(d.name), hash: d.hash, created: Number.isFinite(d.created) ? d.created : 0, last: Number.isFinite(d.last) ? d.last : 0, company: d.company === true, answer: d.answer !== false });
+    out.push({ id: d.id, name: mobileDevName(d.name), hash: d.hash, created: Number.isFinite(d.created) ? d.created : 0, last: Number.isFinite(d.last) ? d.last : 0, company: d.company === true, answer: d.answer !== false, ...(mobilePushSubOk(d.push) ? { push: mobilePushSubOk(d.push) } : {}) });
     if (out.length >= MOBILE_DEVICES_MAX) break;
   }
   return out;
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

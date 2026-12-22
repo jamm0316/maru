@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const L = require('../lib');
 const { execFile } = require('child_process');
-Object.assign(module.exports, { mobileEventVerdict, mobileStart, mobileStop, handlerOf });
+Object.assign(module.exports, { mobileEventVerdict, mobileStart, mobileStop, handlerOf, mobileNotify });
 
 // ---- 처리기 적어 두기: ipcMain.handle 을 감싸 채널 → 함수를 기억한다(등록 동작은 그대로) ----
 const handlers = new Map();
@@ -44,13 +44,17 @@ const streams = new Set(); // { res, dev }
 const file = () => (ST.ROOT ? path.join(ST.ROOT, 'data', 'mobile.json') : null);
 function load() {
   lazy(); const f = file(); if (!f) return;
-  try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); cfg = { enabled: j.enabled === true, port: Number.isInteger(j.port) && j.port >= 1024 && j.port <= 65535 ? j.port : DEFAULT_PORT, devices: L.mobileDevicesClean(j.devices) }; } catch { /* 없음·깨짐: 기본값 */ }
+  try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); cfg = { enabled: j.enabled === true, port: Number.isInteger(j.port) && j.port >= 1024 && j.port <= 65535 ? j.port : DEFAULT_PORT, devices: L.mobileDevicesClean(j.devices), ...(PUSH.vapidOk(j.vapid) ? { vapid: { d: j.vapid.d, x: j.vapid.x, y: j.vapid.y } } : {}) }; } catch { /* 없음·깨짐: 기본값 */ }
 }
 function save() {
   lazy(); const f = file(); if (!f || !ST.PERSIST) return;
   try { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(cfg, null, 1), { mode: 0o600 }); fs.renameSync(tmp, f); } catch { /* 쓰기 실패: 다음에 다시 */ }
 }
 let tsEnable = ''; // Tailscale 이 알려 준 Serve 켜기 주소(login.tailscale.com 만)
+const PUSH = require('./mobile-push');
+const PUSH_SUBJECT = 'https://github.com/jamm0316/maru'; // 푸시 서버가 요구하는 연락처(앱의 공개 저장소, 사용자 정보가 아니다)
+const PUSH_GAP_MS = 20 * 1000; // 같은 기기에 푸시를 이보다 자주 보내지 않는다
+const pushAt = new Map(); // 기기 id → 마지막으로 보낸 때
 const permSigs = new Map(); // ws id → { tok, raw }: 폰에 보인 권한 질문의 표와 맥 쪽 원문
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = (n) => crypto.randomBytes(n).toString('base64url');
@@ -126,6 +130,8 @@ async function onCall(req, res, dev) {
     return send(res, 200, { ok: true, value: L.mobileCallOut('mobile:perm', p) });
   }
   if (chk.name === 'read:perm-pick') { const k = permSigs.get(chk.args[0]); if (!k || !L.mobileSafeEq(k.tok, chk.args[2])) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.args[2] = k.raw; permSigs.delete(chk.args[0]); }
+  if (chk.name === 'mobile:push-key') { if (!PUSH.vapidOk(cfg.vapid)) { cfg.vapid = PUSH.vapidNew(); save(); } return send(res, 200, { ok: true, value: PUSH.vapidPublic(cfg.vapid) }); }
+  if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }
   if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); return; }
   if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null } }); }
   const fn = handlerOf(chk.name);
@@ -171,8 +177,13 @@ const STATIC = {
   '/m.js': [path.join(RDIR, 'mobile', 'm.js'), 'text/javascript; charset=utf-8'],
   '/m.css': [path.join(RDIR, 'mobile', 'm.css'), 'text/css; charset=utf-8'],
   '/dogsprites.js': [path.join(RDIR, 'dogsprites.js'), 'text/javascript; charset=utf-8'],
+  '/sw.js': [path.join(RDIR, 'mobile', 'sw.js'), 'text/javascript; charset=utf-8'],
+  '/manifest.webmanifest': [path.join(RDIR, 'mobile', 'manifest.webmanifest'), 'application/manifest+json; charset=utf-8'],
+  '/icon-192.png': [path.join(RDIR, 'mobile', 'icon-192.png'), 'image/png'],
+  '/icon-512.png': [path.join(RDIR, 'mobile', 'icon-512.png'), 'image/png'],
+  '/apple-touch-icon.png': [path.join(RDIR, 'mobile', 'icon-180.png'), 'image/png'],
 };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function sendStatic(res, [f, type]) {
   let body; try { body = fs.readFileSync(f); } catch { return send(res, 404, { ok: false }); }
   res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
@@ -198,6 +209,27 @@ async function route(req, res) {
   }
   if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(STATIC, u)) return sendStatic(res, STATIC[u]);
   return send(res, 404, { ok: false });
+}
+// @MX:ANCHOR [mobile-push] 앱 알림 하나를 폰 푸시로(notices.js push 가 부른다). 답 기다림·내 일 끝남만, 폰 화면이 열려 있지 않은 기기에만
+// @MX:SPEC docs/specs/mobile.md
+function mobileNotify(n) {
+  try {
+    lazy(); load();
+    if (!cfg.enabled || !server || !PUSH.vapidOk(cfg.vapid)) return;
+    const now = Date.now();
+    for (const d of cfg.devices) {
+      const p = L.mobilePushPick(n, d); if (!p) continue;
+      if ([...streams].some((s) => s.dev.id === d.id)) continue; // 폰 화면이 열려 있으면 화면 안 알림으로 충분하다
+      if (now - (pushAt.get(d.id) || 0) < PUSH_GAP_MS) continue;
+      pushAt.set(d.id, now);
+      const sub = d.push;
+      PUSH.send(sub, JSON.stringify(p), cfg.vapid, PUSH_SUBJECT).then((r) => {
+        if (!r.gone) return;
+        load(); const x = cfg.devices.find((y) => y.id === d.id);
+        if (x && x.push && x.push.endpoint === sub.endpoint) { delete x.push; save(); } // 끝난 구독은 지운다
+      }).catch(() => { /* 보내기 실패: 다음 알림에 다시 */ });
+    }
+  } catch { /* 폰 푸시 실패는 맥 알림에 영향 없음 */ }
 }
 function mobileStart() {
   lazy(); load();

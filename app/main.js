@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const L = require('./lib');
 const MOB = require('./main/mobile'); // 다른 조각보다 먼저: ipcMain.handle 을 감싸 처리기를 적어 둔다(모바일 화면)
+require('./main/mobile-push'); // 폰 웹 푸시(mobile.js 가 쓴다, MAIN_PARTS 순서를 맞춘다)
 const ST = require('./main/state');
 const { S, found, ROOT, SMOKE, REFRESH_MS, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wsOrder } = ST;
 require('./main/spaces');
