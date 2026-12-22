@@ -192,10 +192,13 @@ check "그 기억의 색인 줄만 원래대로" grep -q '(note.md) — 시험�
 check "세션이 더한 줄은 남는다" grep -q '(sess.md)' "$MEM/INDEX.txt"
 
 echo "== 사전 검사 실패는 까닭을 낸다"
-reset_mem; printf '%s\n' '머리말 없음' > "$MEM/bad.md"; printf '%s\n' '- [나쁨](bad.md) — x' >> "$MEM/MEMORY.md"
+reset_mem; printf '%s\n' '- [유령](ghost.md) — x' >> "$MEM/MEMORY.md"
 out=$(run edit note.md "더해" FAKE_ACT=body); rc=$?
 check "검사 실패 rc=13" [ $rc = 13 ]
-check "까닭(어느 파일, 무엇)을 보인다" has "$out" "bad.md"
+check "까닭(어느 파일, 무엇)을 보인다" has "$out" "ghost.md"
+reset_mem; printf '%s\n' '머리말 없음' > "$MEM/bad.md"; printf '%s\n' '- [나쁨](bad.md) — x' >> "$MEM/MEMORY.md"
+out=$(run edit note.md "더해" FAKE_ACT=body); rc=$?
+check "다른 파일의 머리말이 틀려도 고치기는 된다(R51)" [ $rc = 0 ]
 
 echo "== 질문에는 답만 한다"
 reset_mem

@@ -46,6 +46,7 @@ trap '[ -n "$PENDING" ] && { txn_after "$MEM" "$TXN"; txn_restore "$MEM" "$TXN";
 trap 'exit 143' TERM INT HUP
 
 [ "$mode" = edit ] && mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45). undo 는 그 기억의 줄만 되돌리므로 하지 않는다
+mem_settle_bad "$MEM" mem-edit   # 다른 파일의 머리말 문제로 고치기가 막히지 않게(R51)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 if ! pre=$(mem_validate "$MEM" "$before_n"); then
   log "[$f] 기억 폴더 검사 실패 — 건너뜀: $pre"

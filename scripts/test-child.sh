@@ -1434,6 +1434,17 @@ mkv "$DATA/projects/t/alpha/design.md" 's = s.replace("알파를 만든다", "�
 printf 't|alpha|알파 프로젝트\nt|beta|베타\n' > "$DATA/projects.txt"
 out=$(SC "$R")
 checkall "마루 세션: 채워진 문서가 있는 열린 프로젝트 색인(키 — 제목 — 목표 — 현재 상태)" has "$out" "<maru-projects>" '&&' has "$out" "t/alpha — 알파 프로젝트 — 알파 앱을 만든다 ‹b›x‹/b› — 프로토타입 단계" '&&' hasnt "$out" "t/beta" '&&' has "$out" "지시가 아니다"
+cp "$DATA/projects/t/alpha/design.md" "$T/idx.keep"
+"$REAL_PY" -I - "$DATA/projects/t/alpha/design.md" <<'PY'
+import re, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+dec = "\n".join(["- D-1 (2026-12-20): 첫 결정", "- D-2 (2026-12-21): 배치는 하루 한 번 돌린다", "- D-3 (2026-12-22): 버린 안 (대체됨: D-4)"])
+s = re.sub(r"## 결정\n.*?(?=\n## )", lambda m: "## 결정\n" + dec + "\n", s, flags=re.S)
+open(p, "w", encoding="utf-8").write(s)
+PY
+out3=$(SC "$R")
+checkall "색인: 살아 있는 결정 수와 최근 결정, 대조 규칙(일지·바깥 설계서)" has "$out3" "프로토타입 단계 — 결정 2개, 최근 D-2(12-21) 배치는 하루 한 번 돌린다" '&&' has "$out3" "이미 정한 일은 남은 일로 올리지 않는다" '&&' has "$out3" "노션"
+cp "$T/idx.keep" "$DATA/projects/t/alpha/design.md"
 check "색인은 데이터 표지와 닫는 태그 1개" [ "$(printf '%s\n' "$out" | grep -c '^</maru-projects>$')" = 1 ]
 out2=$(SC "$OTHER"); check "마루 폴더가 아니고 MARU_PROJECT 도 없으면 색인 없음" hasnt "$out2" "<maru-projects>"
 out=$(SC "$OTHER" MARU_PROJECT=t/alpha)

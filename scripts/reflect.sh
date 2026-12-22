@@ -121,10 +121,11 @@ if [ -z "$bypass" ] && ! ug=$(usage_gate); then
   log "[$short] 사용량 게이트 닫힘($ug) — 건너뜀"; record_outcome reflect skip usage; exit 13
 fi
 mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45, 사전 검사 앞)
+mem_settle_bad "$MEM" reflect   # 머리말이 틀린 파일은 고치거나 따로 적고 계속한다(R51)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 if ! pre=$(mem_validate "$MEM" "$before_n"); then
   log "[$short] 기억 폴더 검증 실패 — 회고 건너뜀(고쳐질 때까지 계속 건너뜀): $pre"
-  notify_once invalid.reflect "$(T "기억 폴더가 서로 맞지 않아 회고를 건너뜁니다. 터미널에서 maru doctor 를 실행해 확인하세요." "The memory folder is inconsistent, so reflection is skipped. Run maru doctor in a terminal to check.")"
+  notify_state invalid.reflect stopped "회고 멈춤: $pre" "$(T "기억 폴더의 색인이 맞지 않아 회고를 건너뜁니다. 마루에게 「회고가 왜 멈췄는지 확인해 줘」라고 말하세요." "The memory index is inconsistent, so reflection is skipped. Ask Maru to check why reflection stopped.")"
   record_outcome reflect skip invalid; exit 13
 fi
 notify_clear invalid.reflect

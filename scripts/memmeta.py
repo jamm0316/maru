@@ -6,6 +6,9 @@
   memmeta.py check <memdir>                         첫 문제를 `<파일>: <사유>` 한 줄로 내고 1 로 끝난다
   memmeta.py strip-verified <snapdir> <memdir> [--model]   바꾼 파일 이름을 줄마다 낸다(사유는 stderr)
   memmeta.py fold-sources <memdir>                  여러 줄로 쓴 sources 목록을 한 줄 [a, b] 로 바꾸고 바꾼 파일 이름을 낸다
+  memmeta.py problems <memdir>                      머리말이 틀린 기억을 `이름<탭>사유` 로 모두 낸다(check 의 셋째 인자로 주면 그 문제는 봐준다)
+  memmeta.py trim-cues <memdir>                     한 줄 cues 를 상한·형식에 맞추고 바꾼 파일 이름을 낸다
+  memmeta.py drop-bad-hints <memdir> [문제 목록]    검사에 걸리는 cues·when 만 빼고 바꾼 파일 이름을 낸다
   memmeta.py enforce-always <memdir>                load: always 안전장치(근거 없음·15개·1,500자 초과는 scope 로 내리고 바꾼 파일 이름을 낸다)
   memmeta.py promote-always <memdir> <data> [--dry-run]   쓰임 기록으로 자주 쓰인 feedback·user 기억을 load: always 로 올리고(하루 3개, 상한 안) 올린 파일 이름을 낸다
   memmeta.py archive <memdir> <today>              옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
@@ -546,11 +549,12 @@ _ITEM_RE = re.compile(r"^\s{2,}-(?:\s+(.*))?$")
 
 # @MX:ANCHOR [mem-fold-sources] 모델이 여러 줄 목록으로 쓴 sources 를 한 줄 [a, b] 로 바꾼다(검사 앞)
 # @MX:SPEC docs/specs/memory-loop.md
-FOLD_KEYS = ("sources", "cues", "supersedes")
+FOLD_KEYS = ("sources", "cues", "when", "supersedes")
+HINT_KEYS = ("cues", "when")   # 검색 단서일 뿐이라 틀리면 그 키만 버려도 기억의 사실은 그대로다
 
 
 def fold_sources(lines):
-    """sources·cues·supersedes 를 차례로 접는다. 하나라도 바꿨으면 새 줄 목록, 아니면 None."""
+    """sources·cues·when·supersedes 를 차례로 접는다. 하나라도 바꿨으면 새 줄 목록, 아니면 None."""
     changed = False
     for key in FOLD_KEYS:
         new = _fold_key(lines, key)
@@ -578,6 +582,8 @@ def _fold_key(lines, want):
         if j < span[1] and _key_of(txt[j])[0] is None: return None   # 빈 줄·주석 등으로 목록이 끊기면 접지 않는다(뒤 항목을 잃지 않게)
         if want == "cues":
             items = [c for c in (re.sub(r"\s+", "-", it.strip()) for it in items) if CUE_RE.fullmatch(c)][:CUES_MAX]
+        if want == "when":   # 구절 안 쉼표·대괄호는 빈칸으로. 그래도 형식에 안 맞는 구절은 뺀다
+            items = [w for w in (re.sub(r"[\s,\[\]]+", " ", it).strip() for it in items) if WHEN_RE.fullmatch(w)][:WHEN_MAX]
         if not items or any(not it or any(c in it for c in ",[]") for it in items): return None
         eol = b"\r\n" if lines[k].endswith(b"\r\n") else b"\n"
         return lines[:k] + [("  %s: [%s]" % (want, ", ".join(items))).encode("utf-8") + eol] + lines[j:]
@@ -618,16 +624,97 @@ def _restore(cur, snap):
     return out
 
 
-def cmd_check(memdir):
+def _known_bad(path):
+    """실행 전부터 있던 문제 목록 파일(`이름<탭>사유` 줄)을 집합으로. 없으면 빈 집합."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f: return {l.rstrip("\n") for l in f if l.strip()}
+    except OSError:
+        return set()
+
+
+def _file_problems(memdir, n):
+    try: meta = read_meta(os.path.join(memdir, n))
+    except OSError as e: return ["읽을 수 없음(%s)" % e.strerror]
+    # sources 의 사유는 첫 오류만 말하므로 값의 해시를 붙인다. 이미 틀린 파일의 sources 에 비밀값을 더해도 「전부터 있던 문제」로 넘어가지 않게
+    tag = "\t" + hashlib.sha256((meta or {}).get("sources", "").encode("utf-8")).hexdigest()[:12]
+    return [re.sub(r"[\t\r\n]", " ", x) + (tag if x.startswith("sources") else "") for x in check(meta)]
+
+
+def cmd_check(memdir, known=None):
+    """known: 실행 전부터 있던 문제 목록 파일. 거기 있는 (이름, 사유)만 봐주고 새 문제는 그대로 거부한다(R51)."""
+    skip = _known_bad(known) if known else set()
+    for n in _memfiles(memdir):
+        for prob in _file_problems(memdir, n):
+            if "%s\t%s" % (n, prob) in skip: continue
+            print("%s: %s" % (n, prob.split("\t")[0])); return 1
+    return 0
+
+
+def cmd_problems(memdir):
+    """머리말이 틀린 기억을 모두 `이름<탭>사유` 로 낸다(R51). 문제가 있어도 0."""
+    for n in _memfiles(memdir):
+        for prob in _file_problems(memdir, n): print("%s\t%s" % (n, prob))
+    return 0
+
+
+# @MX:ANCHOR [mem-trim-cues] 한 줄로 쓴 cues 가 상한을 넘거나 형식이 틀린 항목을 품으면 앞에서부터 쓸 수 있는 것만 남긴다(모델 호출 앞)
+# @MX:SPEC docs/specs/memory-loop.md
+def trim_cues(lines):
+    """바꿨으면 새 줄 목록, 아니면 None. 남는 항목이 없거나 한 줄 목록이 아니면 건드리지 않는다."""
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    span = _meta_span(txt, close) if close is not None else None
+    if span is None: return None
+    hits = [k for k in range(span[0], span[1]) if _key_of(txt[k])[0] == "cues"]
+    if len(hits) != 1: return None
+    k = hits[0]
+    items = _list_items(_key_of(txt[k])[1].strip())
+    if not items: return None
+    keep = [c for c in (re.sub(r"\s+", "-", it.strip()) for it in items) if CUE_RE.fullmatch(c)][:CUES_MAX]
+    if not keep or keep == items: return None
+    eol = b"\r\n" if lines[k].endswith(b"\r\n") else b"\n"
+    return lines[:k] + [("  cues: [%s]" % ", ".join(keep)).encode("utf-8") + eol] + lines[k + 1:]
+
+
+def drop_bad_hints(lines, meta, known=()):
+    """검색 단서 키(cues·when) 중 검사에 걸리는 것만(known 에 있는 사유는 빼고) 줄째 뺀다. 바꿨으면 새 줄 목록, 아니면 None."""
+    bad = [k for k in HINT_KEYS if any(p.startswith(k + " ") and p not in known for p in check(meta))]
+    if not bad: return None
+    txt = [ln.decode("utf-8", errors="replace").rstrip("\r\n") for ln in lines]
+    close = _frontmatter_span(txt)
+    span = _meta_span(txt, close) if close is not None else None
+    if span is None: return None
+    drop, k = set(), span[0]
+    while k < span[1]:
+        if _key_of(txt[k])[0] in bad:
+            drop.add(k); k += 1
+            while k < span[1] and _key_of(txt[k])[0] is None: drop.add(k); k += 1   # 그 키에 딸린 줄(항목·빈 줄)까지
+            continue
+        k += 1
+    return [ln for i, ln in enumerate(lines) if i not in drop] if drop else None
+
+
+def cmd_drop_bad_hints(memdir, known=None):
+    """모델 호출 뒤: 단서 키 하나가 틀렸다고 실행 전체를 되돌리지 않게 그 키만 뺀다. 실행 전부터 있던 문제는 건드리지 않는다(R51)."""
+    skip = _known_bad(known) if known else set()
     for n in _memfiles(memdir):
         p = os.path.join(memdir, n)
-        try:
-            meta = read_meta(p)
-        except OSError as e:
-            print("%s: 읽을 수 없음(%s)" % (n, e)); return 1
-        probs = check(meta)
-        if probs:
-            print("%s: %s" % (n, probs[0])); return 1
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        new = drop_bad_hints(_lines(_read_bytes(p)), read_meta(p), {l.partition("\t")[2] for l in skip if l.startswith(n + "\t")})
+        if new is None: continue
+        _write_bytes(p, b"".join(new))
+        print(n)
+    return 0
+
+
+def cmd_trim_cues(memdir):
+    for n in _memfiles(memdir):
+        p = os.path.join(memdir, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        new = trim_cues(_lines(_read_bytes(p)))
+        if new is None: continue
+        _write_bytes(p, b"".join(new))
+        print(n)
     return 0
 
 
@@ -884,7 +971,10 @@ def main(argv):
             today = None
             if "--today" in rest and rest.index("--today") + 1 < len(rest): today = rest[rest.index("--today") + 1]
             return cmd_migrate(argv[2], "--apply" in rest, today or datetime.datetime.now(KST).date().isoformat())
-        if len(argv) >= 3 and argv[1] == "check": return cmd_check(argv[2])
+        if len(argv) in (3, 4) and argv[1] == "check": return cmd_check(argv[2], argv[3] if len(argv) == 4 else None)
+        if len(argv) == 3 and argv[1] == "problems": return cmd_problems(argv[2])
+        if len(argv) == 3 and argv[1] == "trim-cues": return cmd_trim_cues(argv[2])
+        if len(argv) in (3, 4) and argv[1] == "drop-bad-hints": return cmd_drop_bad_hints(argv[2], argv[3] if len(argv) == 4 else None)
         if len(argv) >= 4 and argv[1] == "strip-verified":
             return cmd_strip_verified(argv[2], argv[3], "--model" in argv[4:])
         if len(argv) == 3 and argv[1] == "fold-sources": return cmd_fold_sources(argv[2])
