@@ -21,7 +21,9 @@ const MOBILE_CALLS = {
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
   'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
-  'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || !o.text.trim() || o.text.length > MOBILE_TEXT_MAX) return null; const r = { id: id64(o.id), text: o.text }; if (o.now === true) r.now = true; return [r]; } },
+  'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || o.text.length > MOBILE_TEXT_MAX) return null; const tk = Array.isArray(o.tokens) ? o.tokens : []; if (tk.length > MOBILE_ATT_MAX || !tk.every((t) => typeof t === 'string' && /^[a-f0-9]{32}$/.test(t))) return null; if (!o.text.trim() && !tk.length) return null; const r = { id: id64(o.id), text: o.text }; if (tk.length) r.tokens = tk.slice(); if (o.now === true) r.now = true; return [r]; } }, // 사진은 read:paste-bytes 가 준 표(tokens)로만
+  'read:paste-bytes': { ws: 0, args: (a) => { const b = mobileImgBytes(a[1]); return b ? [id64(a[0]), b] : null; }, out: (v) => (v && typeof v === 'object' ? { ok: v.ok === true, token: str(v.token, 64), reason: str(v.reason, 24), thumb: typeof v.thumb === 'string' && v.thumb.startsWith('data:image/png;base64,') ? v.thumb.slice(0, 400000) : '' } : null) }, // 폰 사진 붙이기: base64 JPEG·PNG 만
+  'read:paste-drop': { ws: 0, args: (a) => (typeof a[1] === 'string' && /^[a-f0-9]{32}$/.test(a[1]) ? [id64(a[0]), a[1]] : null) },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), false] },
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 64)] }, // 셋째 값은 폰에 준 질문 표(해시), main 이 맥의 원문 sig 로 바꾼다
   'mobile:forget-me': { ws: -1, args: () => [] }, // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
@@ -61,6 +63,15 @@ function mobilePushPick(n, dev) {
   const k = n.cls === 'wait' || (!n.cls && n.wait === true) ? 'wait' : n.cls === 'mine' ? 'done' : null;
   if (!k || !mobileSpaceOk(n.space || 'me', dev)) return null;
   return { k, n: typeof n.name === 'string' ? n.name.slice(0, 80) : '', ws: typeof n.ws === 'string' ? n.ws.slice(0, 64) : '' };
+}
+// 폰이 보낸 사진(base64)을 바이트로. JPEG·PNG 머리만, 3MB 까지(폰이 긴 변 2048 로 줄여 보낸다). node 에서만 쓴다(main 의 판정)
+const MOBILE_ATT_MAX = 4; const MOBILE_IMG_MAX = 3 * 1024 * 1024;
+function mobileImgBytes(s) {
+  if (typeof s !== 'string' || s.length > Math.ceil(MOBILE_IMG_MAX / 3) * 4 + 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s) || typeof Buffer === 'undefined') return null;
+  const b = Buffer.from(s, 'base64');
+  if (b.length < 8 || b.length > MOBILE_IMG_MAX) return null;
+  const jpg = b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff; const png = b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  return jpg || png ? new Uint8Array(b.buffer, b.byteOffset, b.length) : null;
 }
 function mobileCallOut(name, v) {
   const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null;
@@ -162,7 +173,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();
