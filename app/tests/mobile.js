@@ -289,3 +289,9 @@ t('폰 말풍선: 붙여넣은 글·답글·그림 표지를 맥과 같은 규�
   const sys = { role: 'user', at: 1, sys: 'task', text: '<pasted_content>\n가\n</pasted_content>' }; const an = { role: 'assistant', at: 2, copy: '<PASTED1>' };
   assert.deepStrictEqual(L.mobileCallOut('talk:get', { key: 'k', items: [sys, an] }).items, [sys, an]);
 });
+t('readReactOf: 답 맨 앞의 분류 표지([유형 N → 양식])는 그리지 않는다(R42)', () => {
+  assert.deepStrictEqual(L.readReactOf('<!-- maru-react: 👍 -->\n[유형 1 → 양식 없음]\n\n네, 맞아요.'), { text: '네, 맞아요.', react: '👍' });
+  assert.strictEqual(L.readReactOf('**[유형 3 -> 비교표]** 본문').text, '본문'); assert.strictEqual(L.readReactOf('`[유형 2 → 보고]`\n본문').text, '본문');
+  for (const keep of ['[유형 1 → 양식 없음]', '본문\n[유형 1 → 양식 없음]\n끝', '[유형별 표](a.md)를 봐요', '[유형 1] 은 버그예요', '```\n[유형 1 → 가]\n```\n끝']) assert.strictEqual(L.readReactOf(keep).text, keep, keep);
+  const a = L.talkParse(JSON.stringify({ v: 1, at: 1, role: 'assistant', text: '[유형 1 → 양식 없음]\n\n답' })).items[0]; assert.strictEqual(a.copy, '답'); assert.ok(!JSON.stringify(a.blocks).includes('유형'));
+});

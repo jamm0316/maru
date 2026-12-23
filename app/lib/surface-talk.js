@@ -938,6 +938,7 @@ function readDropUsed(text) {
   const tail = lines.slice(k + 1).join('\n').replace(/^\s+/, '');
   return { text: tail ? head + '\n' + tail : head, used: Array.from(new Set(m[1].match(/r\d{1,2}/g) || [])).slice(0, 8) };
 }
+const READ_TYPE_LABEL = /^\s*(?:\*\*|`)?\[유형[^\]\n]{0,60}(?:→|->)[^\]\n]{0,60}\](?:\*\*|`)?[ \t]*\n*(?=[\s\S]*\S)/; // 답 맨 앞의 분류 표지(「[유형 1 → 양식 없음]」)는 답 양식을 고르는 속 표시라 그리지 않는다(R42). 그 줄뿐인 답은 그대로 둔다
 function readReactOf(text) {
   if (typeof text !== 'string' || !text) return { text: typeof text === 'string' ? text : '', react: '' };
   const du = readDropUsed(text);
@@ -947,7 +948,7 @@ function readReactOf(text) {
     res.text = dm.text.replace(/^\s*\n/, '').replace(/\s+$/, '');
     if (!res.react) for (const m of dm.marks) if (m.name === 'react' && readReactValid(m.val)) { res.react = m.val; break; }
   }
-  if (du.used) res.used = du.used;
+  res.text = res.text.replace(READ_TYPE_LABEL, ''); if (du.used) res.used = du.used;
   return res;
 }
 function readReactOf1(text) {
