@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 메인 프로세스 조각: 폰의 「대화」 목록에서 하는 일(새 대화·이름 바꾸기·닫기·지난 대화 열기, R25)
+// @MX:NOTE 메인 프로세스 조각: 폰의 「대화」 목록에서 하는 일(새 대화·이름 바꾸기·닫기·지난 대화 열기, R26)
 // @MX:SPEC docs/specs/mobile.md
 // 폴더는 늘 마루 폴더(ROOT)다. 폰은 작업 공간 id 와 세션 id 만 보내고, 칸은 그 작업 공간의 칸을 쓴다(칸 허락은 lib/mobile.js 가 먼저 본다).
 const fs = require('fs');

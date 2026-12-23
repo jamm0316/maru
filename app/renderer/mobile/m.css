@@ -198,6 +198,21 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .nm.on small{height:18px;opacity:1}.nm.need small{color:var(--need)}
 /* 말풍선: 마루는 왼쪽 회색, 나는 오른쪽 금색. 이어서 온 말풍선은 붙여 놓는다 */
 .g{display:flex;flex-direction:column;align-items:flex-start;gap:4px}.g+.g{margin-top:-8px}
+/* 답 위의 하위 세션 라벨(child R41): 회색 제목과 말풍선으로 굽어 내려오는 선. 누르는 자리는 44px */
+.kl{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding:8px 0 0 40px;margin-bottom:-4px;max-width:86%;min-width:0;font-size:13px;line-height:18px;color:var(--mute)}
+.kl::before{content:"";position:absolute;left:20px;top:19px;bottom:-3px;width:14px;border-left:1.5px solid var(--mute);border-top:1.5px solid var(--mute);border-top-left-radius:14px;opacity:.55;pointer-events:none}
+.kl-row{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;height:22px}
+.kl-go,.kl-more{position:relative;font:inherit;color:inherit;background:none;border:0;padding:0;height:22px;border-radius:6px}
+.kl-go{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto}
+.kl-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kl-done,.kl-more{flex:none;white-space:nowrap}
+.kl-go::after,.kl-more::after{content:"";position:absolute;left:-4px;right:-4px;top:-18px;bottom:-4px}
+.kl-more{min-width:44px;font-weight:600;text-align:left}
+.kl.open .kl-row{height:44px}
+.kl.open::before{top:30px}
+.kl.open .kl-go::after,.kl.open .kl-more::after{top:-11px;bottom:-11px}
+.kl-go:active,.kl-more:active{color:var(--ink)}
+.kl-go:focus-visible,.kl-more:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .a,.u{max-width:86%;min-width:0;padding:10px 15px;border-radius:21px;font-size:16px;line-height:1.48}
 .a{background:var(--a);overflow-wrap:anywhere}
 .g .a:not(:last-child){border-bottom-left-radius:7px}.g .a:not(:first-child){border-top-left-radius:7px}
@@ -253,7 +268,7 @@ button.press,.cmp .plus.press,summary.press{background:var(--pressbg);color:var(
 .u-paste[open]>summary b{display:none}
 .u-paste>summary.press{transform:none;color:inherit;background:var(--pastebg)}
 .u-pt{padding:0 12px 10px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
-/* 「대화」 시트(R25) */
+/* 「대화」 시트(R26) */
 .sheet.chats{padding-bottom:0}
 .row .tx{flex:1;min-width:0;text-align:left;border-radius:12px;padding:13px 0;margin:-13px 0;color:var(--ink)}
 .row .tx b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

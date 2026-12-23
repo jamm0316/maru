@@ -23,6 +23,10 @@ function mobileUserItem(it) {
   return o;
 }
 
+// 답 위의 하위 세션 라벨(child R41): 답 시각과 세션 id·제목·완료만
+function mobileKidLabels(v) {
+  return (Array.isArray(v) ? v : []).filter((x) => x && Number.isFinite(x.at) && Array.isArray(x.list)).map((x) => ({ at: x.at, list: x.list.slice(0, 20).map((k) => ({ id: id64(k && k.id), title: str(k && k.title, 200), done: !!k && k.done === true })).filter((k) => k.id) }));
+}
 // 폰이 부를 수 있는 IPC 채널의 전부(R6). args 는 폰이 보낸 배열, 돌려주는 것은 처리기에 넘길 인자 배열(거절이면 null).
 // ws: 작업 공간 id 가 있는 인자의 자리(칸 가리기 R9 에 쓴다). 숫자는 배열 자리, 'id' 는 첫 인자 객체의 id.
 // 터미널 입출력(pty*), 파일, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
@@ -50,7 +54,7 @@ function mobileResumeMenu(m) {
 }
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
-  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
+  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf, kids: mobileKidLabels(v.kids) } : null) },
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
   'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), kind: v.kind === 'resume' ? 'resume' : '', title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
@@ -59,7 +63,7 @@ const MOBILE_CALLS = {
   'read:paste-drop': { ws: 0, args: (a) => (typeof a[1] === 'string' && /^[a-f0-9]{32}$/.test(a[1]) ? [id64(a[0]), a[1]] : null) },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), a[1] === true], out: (v) => (v === true || v === false ? v : v && typeof v === 'object' ? { ok: v.ok === true, reason: str(v.reason, 40), restored: typeof v.restored === 'string' ? v.restored : '' } : null) }, // 둘째 값: 폰 입력창이 비어 있다. 그때만 맥 입력줄에 되돌아온 글을 비우고 폰으로 돌려준다(남으면 다음 보내기가 막힌다)
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 64)] }, // 셋째 값은 폰에 준 질문 표(해시), main 이 맥의 원문 sig 로 바꾼다
-  // 대화 만들기·관리(R25). 첫 값은 늘 그 칸의 작업 공간 id 다(칸 검사 R9 를 같은 길로 받는다). 폴더·경로는 받지 않는다
+  // 대화 만들기·관리(R26). 첫 값은 늘 그 칸의 작업 공간 id 다(칸 검사 R9 를 같은 길로 받는다). 폴더·경로는 받지 않는다
   'mobile:chat-new': { ws: 0, mac: true, args: (a) => [id64(a[0])], out: chatOut },
   'mobile:chat-name': { ws: 0, args: (a) => (typeof a[1] === 'string' && a[1].trim() ? [id64(a[0]), a[1].slice(0, 200)] : null), out: chatOut },
   'mobile:chat-close': { ws: 0, mac: true, args: (a) => [id64(a[0]), a[1] === true], out: chatOut }, // 둘째 값: 일하는 중이어도 닫겠다고 폰에서 골랐다

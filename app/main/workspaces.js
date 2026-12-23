@@ -549,7 +549,7 @@ function createNewWorkspace(p) {
   return { ok: true };
 }
 
-// asked: 폰에서 이미 물어보고 닫는 때(mobile R25). 맥 확인 창을 띄우지 않는다
+// asked: 폰에서 이미 물어보고 닫는 때(mobile R26). 맥 확인 창을 띄우지 않는다
 async function closeWorkspace(id, asked) {
   const w = wsOf(id);
   if (!w) return { ok: false, reason: 'invalid' };

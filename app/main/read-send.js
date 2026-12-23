@@ -679,7 +679,7 @@ ipcMain.handle('read:send', async (e, arg) => {
   try { r = await readSendAny(e, arg); return r; } finally {
     if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
     if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
-    if (w && r && r.ok === true && !(e && e.mobile)) w.phoneNew = false; // 첫 말을 맥에서 보냈다: 나중에 폰이 보낸 말로 이름을 짓지 않는다(mobile R25)
+    if (w && r && r.ok === true && !(e && e.mobile)) w.phoneNew = false; // 첫 말을 맥에서 보냈다: 나중에 폰이 보낸 말로 이름을 짓지 않는다(mobile R26)
   }
 });
 async function readSendAny(e, arg) {
@@ -1120,6 +1120,14 @@ function fakeTalkRes() {
     ].join('\n'));
     fakeTalk = { key: 'fake', items: r.items, more: r.more };
   }
+  if (!fakeTalk && TEST_UI === 'readkids') { // 시험 전용: 답 위의 하위 세션 라벨(child R41). 하나·여럿·완료·긴 제목. 데이터는 모두 가상이다
+    const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
+    const r = L.talkParse([row(0, 'user', '독서 모임 안내문은 어디까지 됐어?'), row(1, 'assistant', '초안을 마쳤어요. 날짜와 장소만 정하면 바로 보낼 수 있어요.'), row(2, 'user', '좋아. 나머지도 진행해 줘.'), row(3, 'assistant', '세 가지를 모두 맡겼어요. 끝나는 대로 결과를 알려 드릴게요.'),
+      row(4, 'user', '사진 정리는 끝났어?'), row(5, 'assistant', '네, 끝났어요. 겹치는 사진 12장은 따로 모아 두었어요.'), row(6, 'user', '고마워. 오늘 날씨는 어때?'), row(7, 'assistant', '맑고 조금 쌀쌀해요.')].join('\n'));
+    const at = (i) => (t0 + i * 60) * 1000;
+    fakeTalk = { key: 'fake', items: r.items, more: r.more, kids: [{ id: 'kid-0001', title: '독서 모임 안내문 쓰기', done: false }, { id: 'kid-0002', title: '사진 폴더 정리', done: true }, { id: 'kid-0003', title: '가을 여행 일정과 숙소 후보를 비교해서 한 장으로 정리하고 예산까지 다시 계산하기', done: false }],
+      turns: [{ at: at(0), k: 'report', ids: ['kid-0001'] }, { at: at(3) - 5000, k: 'tell', ids: ['kid-0003'] }, { at: at(3) - 4000, k: 'tell', ids: ['kid-0001'] }, { at: at(3) - 3000, k: 'tell', ids: ['kid-0002'] }, { at: at(5) - 3000, k: 'read', ids: ['kid-0002'] }] };
+  }
   if (!fakeTalk && (TEST_UI === 'readsurflive' || TEST_UI === 'readsask')) { // 시험 전용: 끝난 턴 하나(서피스는 확인 안 됨으로 굳음)와 진행 중인 턴 하나(서피스가 시간에 따라 바뀜). 데이터는 모두 가상이다
     const t0 = Math.floor(Date.now() / 1000) - 600; const row = (i, role, text) => JSON.stringify({ v: 1, at: t0 + i * 60, role, text });
     const r = L.talkParse([row(0, 'user', '가상 구역을 점검해 줘.'), row(1, 'assistant', '점검을 마쳤습니다. 가상 구역 두 곳을 확인했습니다.'), row(2, 'user', '이어서 빌드하고 시험까지 돌려 줘.')].join('\n'));
@@ -1313,6 +1321,21 @@ async function readSurfOf(w, items) {
     return out;
   } catch { return []; } // 읽기 실패
 }
+// 이 총괄의 턴 기록(reports/<총괄>/turns.jsonl, child.py kid_turn 이 쓴다)과 지금 하위 세션 목록으로 답마다의 라벨을 만든다. 하위 세션의 대화면 빈 목록
+const kidTurnCache = new Map(); // 작업 공간 id -> { mtime, size, turns }
+async function kidLabelsOf(w, items) {
+  if (FAKE_TALK) return TEST_UI === 'readkids' && fakeTalk ? L.kidLabels(items, fakeTalk.turns, fakeTalk.kids) : [];
+  if (w.parentId || w.origin === 'child') return [];
+  const kids = [...wss.values()].filter((x) => x.parentId === w.id).map((x) => ({ id: x.id, title: x.title, done: x.done === true }));
+  if (!kids.length) return [];
+  let turns = [];
+  try {
+    const file = path.join(STATE_DIR(w.space), 'reports', w.id, 'turns.jsonl'); const st = await fs.promises.lstat(file); const c = kidTurnCache.get(w.id);
+    if (c && c.mtime === st.mtimeMs && c.size === st.size) turns = c.turns;
+    else if (st.isFile() && st.uid === process.getuid() && st.size <= 256 * 1024) { turns = L.kidTurnParse(await fs.promises.readFile(file, { encoding: 'utf8', flag: fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0) })); kidTurnCache.set(w.id, { mtime: st.mtimeMs, size: st.size, turns }); }
+  } catch { turns = []; } // 기록이 없으면 답의 표지만 본다
+  return L.kidLabels(items, turns, kids);
+}
 // @MX:ANCHOR [read-talk-get] 기록 파일을 읽어 렌더러에 넘긴다
 // @MX:SPEC docs/specs/reading-view.md
 ipcMain.handle('talk:get', async (e, arg) => {
@@ -1336,7 +1359,12 @@ ipcMain.handle('talk:get', async (e, arg) => {
     const c = talkCache.get(w.id); const items = Array.isArray(res.items) ? res.items : (c && c.key === res.key ? c.res.items : (FAKE_TALK && fakeTalk ? fakeTalk.items : null));
     if (items) surf = await readSurfOf(w, items);
   } catch { surf = []; }
-  return { ...res, ctx, git, model, live, surf };
+  let kids = []; // 총괄 답 위의 하위 세션 라벨(child R41): 제목·완료가 바뀌므로 대화가 그대로여도 매번 만든다
+  try {
+    const c = talkCache.get(w.id); const items = Array.isArray(res.items) ? res.items : (c && c.key === res.key ? c.res.items : (FAKE_TALK && fakeTalk ? fakeTalk.items : null));
+    if (items) kids = await kidLabelsOf(w, items);
+  } catch { kids = []; }
+  return { ...res, ctx, git, model, live, surf, kids };
 });
 // ---- 사용자 말풍선의 그림(읽기 화면): 훅 기록이 가리키는 대화 기록(.jsonl)에서 그림 n 을 찾아 PNG data: 글로 돌려준다 ----
 // 렌더러는 작업 공간 id·그림 번호·말풍선 시각·크기 종류만 준다(경로는 받지 않는다). 대화 기록은 ~/.claude/projects 아래의 보통 .jsonl 파일일 때만 읽는다

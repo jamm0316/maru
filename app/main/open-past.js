@@ -276,7 +276,7 @@ function pastScope() {
   if (!w || w.fx || typeof w.cwd !== 'string') return null;
   try { return { w, cwd: w.cwd, real: fs.realpathSync(w.cwd) }; } catch { return null; }
 }
-// scope: 폰은 활성 작업 공간 대신 마루 폴더와 칸을 정해서 부른다({ cwd, real, space }, mobile R25)
+// scope: 폰은 활성 작업 공간 대신 마루 폴더와 칸을 정해서 부른다({ cwd, real, space }, mobile R26)
 function pastRows(only, scope) {
   if (FAKE_PAST) return fakePastRows();
   if (!ROOT) return [];

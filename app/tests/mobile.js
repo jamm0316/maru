@@ -29,6 +29,11 @@ t('모바일: 보내기는 빈 글·너무 긴 글을 거절하고, 이미지 �
   assert.ok(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '', tokens: [tk] }] }, dev, me).ok, '사진만 보내기');
 });
 
+t('모바일: 답 위의 하위 세션 라벨은 시각·id·제목·완료만 넘긴다(child R41)', () => {
+  const o = L.mobileCallOut('talk:get', { key: 'k', items: [], kids: [{ at: 5, list: [{ id: 'kid-0001', title: '제목', done: true, cwd: '/secret' }, { title: 'x' }] }, { at: 'x', list: [] }, null] });
+  assert.deepStrictEqual(o.kids, [{ at: 5, list: [{ id: 'kid-0001', title: '제목', done: true }] }]);
+  assert.deepStrictEqual(L.mobileCallOut('talk:get', { key: 'k', items: [] }).kids, []);
+});
 t('모바일: 사진 붙이기는 base64 JPEG·PNG 머리만, 3MB 까지 받는다', () => {
   const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)]).toString('base64');
   const r = L.mobileCallCheck({ name: 'read:paste-bytes', args: ['w1', jpg] }, dev, me);
@@ -68,7 +73,7 @@ t('모바일: 맥 알림은 허용된 채널만, 회사 칸 작업 공간의 알
 });
 t('모바일: 답은 채널마다 보낼 것만 남긴다(대화의 브랜치·컨텍스트는 빼고, 그 밖은 성공 여부만)', () => {
   const v = L.mobileCallOut('talk:get', { key: 'k', items: [{ role: 'user' }], more: false, ctx: { pct: 3 }, git: 'main', model: 'opus', live: '', surf: null });
-  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'live', 'more', 'same', 'surf']);
+  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'kids', 'live', 'more', 'same', 'surf']);
   assert.strictEqual(L.mobileCallOut('talk:get', { key: 'k', same: true }).same, true); // 폰이 2초마다 다시 읽을 때 기록이 그대로면 목록을 다시 받지 않는다
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'w1', key: 'x'.repeat(100) }] }, dev, me).args[0].key.length, 100); // 맥의 기록 key(세션 id·시각·크기)를 자르지 않는다
   assert.deepStrictEqual(L.mobileCallOut('read:send', { ok: false, reason: 'busy', path: '/Users/x' }), { ok: false, reason: 'busy' });
@@ -323,7 +328,7 @@ t('끊긴 턴 뒤·/clear 뒤에도 말이 보내진다: 옛 busy 기록이 되�
   for (const x of [s('compact', 2e6), s('resume', 2e6), s('clear', 5e5), null]) assert.strictEqual(L.clearedRec(rec, x, 0, 3e6), rec, '압축·이어 열기·옛 표지는 도는 턴을 지우지 않는다');
   assert.strictEqual(L.effectiveAgent(rec, 9e6, 9e6, 20000, 0, 1e6), 'idle'); assert.strictEqual(L.effectiveAgent({ state: 'busy', atMs: 2e6 }, 2e6, 2e6, 20000, 0, 1e6), 'busy', '새 기록이 오면 풀린다');
 });
-t('폰의 「대화」 목록: 새 대화·이름·닫기·지난 대화가 마루 폴더와 그 칸 안에서만 된다(R25, 실제 main 길)', () => {
+t('폰의 「대화」 목록: 새 대화·이름·닫기·지난 대화가 마루 폴더와 그 칸 안에서만 된다(R26, 실제 main 길)', () => {
   const fs = require('fs'); const path = require('path'); const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'maru-chats-'));
   try {
     for (const d of ['scripts', 'data', '.local/bin']) fs.mkdirSync(path.join(home, d), { recursive: true });
@@ -340,7 +345,7 @@ t('폰의 「대화」 목록: 새 대화·이름·닫기·지난 대화가 마�
     assert.deepStrictEqual(o.live, ['live', true]); assert.strictEqual(o.cross, 'stale', '다른 칸의 대화는 열지 않는다'); assert.strictEqual(o.busy, 'busy');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
-t('폰의 「대화」 부름은 칸 허락을 지나고 세션 id 꼴만 받는다, 이어 열기 창만 폰에 준다(R25)', () => {
+t('폰의 「대화」 부름은 칸 허락을 지나고 세션 id 꼴만 받는다, 이어 열기 창만 폰에 준다(R26)', () => {
   const sid = '00000000-0000-4000-8000-000000000001'; const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; const chk = (name, args, d) => L.mobileCallCheck({ name, args }, d || { company: false }, sp);
   assert.strictEqual(chk('mobile:chat-new', ['w1']).ok, true); assert.strictEqual(chk('mobile:chat-new', ['c1']).reason, 'space'); assert.strictEqual(chk('mobile:past', ['c1']).reason, 'space'); assert.strictEqual(chk('mobile:chat-new', []).reason, 'no-ws');
   assert.strictEqual(chk('mobile:past-open', ['w1', '../x']).reason, 'bad-args'); assert.deepStrictEqual(chk('mobile:past-open', ['w1', sid, 1]).args, ['w1', sid, false]);
