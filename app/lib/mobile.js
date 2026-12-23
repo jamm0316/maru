@@ -4,11 +4,24 @@
 // Electron·파일·네트워크에 기대지 않는다. 난수와 해시는 부르는 쪽(main/mobile.js)이 넘긴다. 시험: app/tests/mobile.js
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
+const PARTS = isNode ? require('./list-send') : globalThis.MaruLibParts; // 사용자 글 가르기(맥 화면과 같은 규칙)
 const MOBILE_ID_MAX = 64;
 const MOBILE_TEXT_MAX = 20000; // 폰에서 보내는 한 번의 글. 맥 main 의 보내기 검사가 다시 본다
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
 const id64 = (v) => str(v, MOBILE_ID_MAX);
 const picks = (a) => (Array.isArray(a) ? a.slice(0, 8).map((p) => ({ q: p && Number.isInteger(p.q) ? p.q : -1, labels: p && Array.isArray(p.labels) ? p.labels.slice(0, 8).map((n) => (Number.isInteger(n) ? n : -1)) : [], other: p && typeof p.other === 'string' ? p.other.slice(0, 4000) : '' })) : []);
+
+// 사용자가 쓴 말: 붙여넣은 글 표지·답글 인용·그림 표시를 맥 화면과 같은 규칙으로 갈라 보낸다(R22). 폰은 표지를 모르고 그리기만 한다. 앱이 넣은 알림(sys)과 답은 그대로 둔다
+function mobileUserItem(it) {
+  if (!it || it.role !== 'user' || it.sys || typeof it.text !== 'string') return it;
+  const p = PARTS.readUserParts(it.cut === true ? PARTS.readPasteCloseCut(it.text) : it.text);
+  const o = { ...it, text: PARTS.readUserImgHide(p.text).trim() }; const imgs = PARTS.readUserImgNums(p.text).length;
+  if (p.pastes.length) o.pastes = p.pastes.map((x) => ({ text: x.text, lines: x.lines, head: x.head }));
+  if (p.reply) o.reply = PARTS.readReplyShow(p.reply);
+  if (p.xs) o.from = p.xs.from || '';
+  if (imgs) o.imgs = imgs;
+  return o;
+}
 
 // 폰이 부를 수 있는 IPC 채널의 전부(R6). args 는 폰이 보낸 배열, 돌려주는 것은 처리기에 넘길 인자 배열(거절이면 null).
 // ws: 작업 공간 id 가 있는 인자의 자리(칸 가리기 R9 에 쓴다). 숫자는 배열 자리, 'id' 는 첫 인자 객체의 id.
@@ -17,7 +30,7 @@ const picks = (a) => (Array.isArray(a) ? a.slice(0, 8).map((p) => ({ q: p && Num
 // 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
-  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
+  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
   'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
