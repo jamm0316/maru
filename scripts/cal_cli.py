@@ -139,15 +139,21 @@ def main():
         st, rst, names = ex.submit(call, helper, "status"), ex.submit(call, helper, "rstatus"), ex.submit(call, helper, "lists", "calendar")
         if st.result()[1].strip() != "authorized":
             stop(3, T("캘린더 읽기가 허용되어 있지 않습니다. 앱 설정에서 캘린더 읽기를 켜야 합니다.", "Calendar access is not allowed. Turn on calendar reading in the app's Settings."))
-        # 권한이 온전하지 않으면 오류 없이 빈 결과가 온다. 캘린더가 하나도 안 보이면 「일정 없음」이 아니라 실패다
-        if names.result()[0] == 0 and not names.result()[1].strip("\x1e\r\n "):
-            stop(3, T("캘린더가 하나도 보이지 않습니다. 일정이 없는 것이 아니라 이 세션에서 읽지 못한 것입니다.", "No calendars are visible. This session could not read them; it does not mean there are no events."))
         rem_ok = rst.result()[1].strip() == "authorized"
         rem = ex.submit(call, helper, "reminders") if rem_ok else None
         got = list(ex.map(lambda d: call(helper, "day", str(d.year), str(d.month), str(d.day)), dates))
         rem = rem.result() if rem else (None, "")
     if any(c != 0 for c, _ in got):
         stop(1, T("일정을 읽지 못했습니다.", "Could not read events."))
+
+    # 권한이 모자라면 status 가 authorized 여도 오류 없이 빈 결과가 온다(이름 하나짜리 자리 표시 캘린더만 보인다).
+    # 일정이 0건이고 캘린더가 하나 이하이면 앞뒤 달까지 보고, 거기도 비었으면 「일정 없음」이 아니라 실패로 끝낸다
+    code, out = names.result()
+    if not any(records(o, 9) for _, o in got) and (code != 0 or len([n for n in out.split("\x1e") if n.strip()]) <= 1):
+        m = dt.date.today().replace(day=1)
+        near = [m - dt.timedelta(days=1), m, m + dt.timedelta(days=31)]
+        if not any(records(call(helper, "month", str(d.year), str(d.month))[1], 5) for d in near):
+            stop(3, T("캘린더가 보이지 않습니다. 일정이 없는 것이 아니라 이 세션에서 읽지 못한 것일 수 있습니다.", "No calendars are visible. This session may not be able to read them; it does not mean there are no events."))
 
     notes, seen, by_day = [], set(), {}
     for d, (_, out) in zip(dates, got):

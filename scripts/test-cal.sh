@@ -18,7 +18,8 @@ rec() { local IFS=$'\x1f'; printf '%s\x1e' "$*"; }
 case "$1" in
   status) echo "${FAKE_ST:-authorized}" ;;
   rstatus) echo "${FAKE_RST:-authorized}" ;;
-  lists) [ -n "${FAKE_EMPTY:-}" ] || printf 'Home\x1eWork\x1e' ;;
+  lists) case "${FAKE_CALS:-two}" in none) ;; one) printf 'Calendar\x1e' ;; *) printf 'Home\x1eWork\x1e' ;; esac ;;
+  month) [ -z "${FAKE_NEAR:-}" ] || rec 2030-02-01 10:00 0 "Near" Calendar ;;
   reminders) rec 2030-03-01 "" "Too early" Home; rec 2030-03-05 18:00 "Pay rent" Home; rec 2030-03-06 "" "File report" Work; rec 2030-04-20 "" "Too late" Home ;;
   day)
     [ "${FAKE_FAIL:-}" = "$4" ] && exit 1
@@ -55,7 +56,9 @@ LG=en; run -- 3 --from 2030-03-04; check "영어 출력" has "$out" "## 2030-03-
 run FAKE_ST=denied -- 3; check "권한이 없으면 3" [ "$rc" = 3 ]
 : > "$FAKE_LOG"; run FAKE_ST=notDetermined -- 3
 check "묻기 전이면 읽지 않는다(권한 창 없음)" [ "$rc:$(grep -c '^day \|^reminders' "$FAKE_LOG")" = 3:0 ]
-run FAKE_EMPTY=1 -- 3 --from 2030-03-04; check "캘린더가 안 보이면 일정 없음이 아니라 실패" [ "$rc" = 3 ]
+run FAKE_CALS=none -- 3 --from 2030-03-20; check "캘린더가 안 보이면 일정 없음이 아니라 실패" [ "$rc" = 3 ]
+run FAKE_CALS=one -- 3 --from 2030-03-20; check "자리 표시 캘린더 하나뿐이고 앞뒤 달도 비었으면 실패" [ "$rc" = 3 ]
+run FAKE_CALS=one FAKE_NEAR=1 -- 3 --from 2030-03-20; check "캘린더가 하나여도 앞뒤 달에 일정이 있으면 일정 없음" sh -c '[ "$1" = 0 ] && case "$2" in *"(일정 없음)"*) ;; *) exit 1;; esac' _ "$rc" "$out"
 run FAKE_FAIL=5 -- 3 --from 2030-03-04; check "하루라도 못 읽으면 1" [ "$rc" = 1 ]
 run FAKE_RST=denied -- 3 --from 2030-03-04; check "미리 알림만 막히면 일정은 보이고 알린다" sh -c '[ "$1" = 0 ] && case "$2" in *Trip*"미리 알림은 읽지 못했습니다"*) ;; *) exit 1;; esac' _ "$rc" "$out"
 run MARU_APP_BUNDLE="$T/none" -- 3; check "도우미가 없으면 4" [ "$rc" = 4 ]
