@@ -278,3 +278,14 @@ t('폰 누름과 보내기: 거절은 알리고 다시 보내며, 누르면 색�
   st.talk = [{ role: 'user', at: 4, text: '보내는 글' }, { role: 'user', at: 9, sys: true, text: '보내는 글' }, { role: 'user', at: 8, text: '다른 말' }]; assert.strictEqual(f.pendOn().length, 1, '옛 말·알림·다른 말로는 거두지 않는다');
   st.talk.push({ role: 'user', at: 10, text: '보내는  글' }); assert.strictEqual(f.pendOn().length, 0);
 });
+t('폰 말풍선: 붙여넣은 글·답글·그림 표지를 맥과 같은 규칙으로 갈라 보낸다(mobile R22)', () => {
+  const f = (text, more) => L.mobileCallOut('talk:get', { key: 'k', items: [{ role: 'user', at: 1, text, ...more }] }).items[0];
+  assert.deepStrictEqual(f('<pasted_content id="12ad">\n정리해 줘\n\n파일.zip\n</pasted_content id="12ad">'), { role: 'user', at: 1, text: '정리해 줘\n\n파일.zip' }, '전체를 감싼 겉은 벗긴다');
+  const p = f('이 글 봐 줘\n<pasted_content id="ab">\n첫 줄\n둘째 줄\n</pasted_content id="ab">'); assert.strictEqual(p.text, '이 글 봐 줘'); assert.deepStrictEqual(p.pastes, [{ text: '첫 줄\n둘째 줄', lines: 2, head: '첫 줄' }]);
+  const r = f('[Image #1] <pasted_content id="ab">\n<reply-to>\n앞의 답\n</reply-to>\n\n고마워\n</pasted_content id="ab">'); assert.deepStrictEqual([r.text, r.reply, r.imgs], ['고마워', '앞의 답', 1]);
+  const im = f('[Image #1] [Image #2]'); assert.deepStrictEqual([im.text, im.imgs], ['', 2]);
+  assert.ok(!f('<pasted_content id="ab">\n잘린 글', { cut: true }).text.includes('pasted_content'), '잘린 글도 표지가 남지 않는다');
+  assert.strictEqual(f('<pasted_content id="ab"> 이게 뭐야?').text, '<pasted_content id="ab"> 이게 뭐야?', '직접 쓴 글은 지우지 않는다');
+  const sys = { role: 'user', at: 1, sys: 'task', text: '<pasted_content>\n가\n</pasted_content>' }; const an = { role: 'assistant', at: 2, copy: '<PASTED1>' };
+  assert.deepStrictEqual(L.mobileCallOut('talk:get', { key: 'k', items: [sys, an] }).items, [sys, an]);
+});
