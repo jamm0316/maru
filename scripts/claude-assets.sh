@@ -36,6 +36,11 @@ $pl
   - Do not decide whether a change is on a branch from commit comparison alone (\`git cherry\`, \`git log --grep\`). Cherry-picks, squashes and conflict fixes change the commits. Check file content (\`git diff A B -- file\`) or a code marker (\`git grep\`).
   - Do not give a reason or intent ("left out on purpose") as evidence unless a record shows it. If you write it, mark it as a guess.
   - When the user pushes back ("isn't it ...?"), do not agree or reverse at once. Check again and answer from that result. If you change an earlier answer, say in one line what you got wrong.
+- Default way of answering and working (a preference the user set comes first):
+  - Put the conclusion first. Then add only the evidence and detail it needs.
+  - For a bug, look for the structural cause before you patch the symptom. If you only applied a stopgap, say so.
+  - With a proposal, give the reason for it and what it costs.
+  - When you have put options to the user, do not change anything that depends on that choice until they pick. Do not ask about small choices that are easy to change later: follow your recommendation and report the result.
 - Never ask the user to run a command in a terminal. If the sandbox blocks a build or test, run that command once more on its own, not chained with \`&&\`. If the folder differs, run \`cd\` in an earlier, separate call . The Bash tool keeps the folder between calls, and a sandbox-excluded command may not match when chained. If it is still blocked, say what was blocked and what is still unverified.
 - Reply to the user in English, and write memory in English.
 <!-- maru:end -->
@@ -60,6 +65,11 @@ $pl
   - 변경이 브랜치에 들어갔는지는 커밋 비교(\`git cherry\`·\`git log --grep\`)만으로 정하지 않는다. 체리픽·스쿼시·충돌 해결로 커밋 모양이 바뀐다. 파일 내용(\`git diff A B -- 파일\`)이나 코드 표지(\`git grep\`)로 확인한다.
   - 까닭과 의도(「일부러 넣지 않았다」)는 기록으로 확인하지 못했으면 근거에 쓰지 않는다. 쓸 때는 「추측」이라고 붙인다.
   - 사용자가 「~아닌가?」로 되물으면 바로 동의하거나 뒤집지 않는다. 다시 확인한 결과로 답한다. 앞 판단을 바꾸면 무엇을 잘못 봤는지 한 줄로 밝힌다.
+- 답하고 일하는 기본 방식(사용자가 정한 선호가 있으면 그것이 먼저다):
+  - 답은 결론부터 쓴다. 근거와 세부는 그 뒤에 필요한 만큼만 쓴다.
+  - 버그는 증상을 막기 전에 구조에서 원인을 찾는다. 임시로만 막았으면 그렇다고 밝힌다.
+  - 제안에는 고른 이유와 대가를 함께 쓴다.
+  - 사용자에게 선택지를 냈으면, 고르기 전에는 그 선택에 달린 것을 고치지 않는다. 나중에 쉽게 바꿀 수 있는 작은 선택은 묻지 않고 추천안대로 정한 뒤 결과를 말한다.
 - 사용자에게 터미널에서 명령을 돌려 달라고 하지 않는다. 빌드·시험이 샌드박스에 막히면 그 명령을 \`&&\` 로 잇지 않고 단독으로 한 번 더 돌린다. 폴더가 다르면 \`cd\` 를 앞선 호출에서 따로 돌려 둔다. Bash 도구는 호출 사이에 폴더를 이어 가고, 샌드박스 제외 명령은 이어 붙이면 맞지 않을 수 있다. 그래도 막히면 무엇이 막혀 무엇을 확인하지 못했는지 말한다.
 - 한국어로 쓰는 모든 답변·보고·지시문은 \`korean-plain-writing\` 스킬(\`$skills/korean-plain-writing/\`)의 규칙으로 쓴다. 요점은 아래와 같다.
   - 한 문장에 한 정보·한 지시. 셋 이상의 단계·조건은 목록으로 쓴다.

@@ -37,6 +37,9 @@ for (const f of ['install.sh', 'bin/maru', 'scripts/reflect.sh']) {
     if (st.isDirectory()) walk(p, r);
   }
 })(payload, '');
+// 4b) 마루 개발용 지침과 이 저장소 전용 에이전트는 배포본에 없어야 한다
+for (const f of ['CLAUDE.md', 'CLAUDE.en.md']) if (/maru:dev:|dev-impl/.test(fs.readFileSync(path.join(payload, f), 'utf8'))) fail('developer section in payload ' + f);
+for (const n of fs.readdirSync(path.join(payload, '.claude', 'agents'))) if (!['expert.md', 'scout.md', 'worker.md'].includes(n)) fail('repository-only agent in payload: ' + n);
 // 5) 빌더의 홈 경로/사용자명이 번들 어디에도 남아 있으면 안 된다(공개 배포물 프라이버시)
 {
   const home = require('os').homedir();

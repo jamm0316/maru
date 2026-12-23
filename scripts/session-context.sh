@@ -96,7 +96,7 @@ elif not inside:
         import memmeta
         t0 = time.monotonic()
         memmeta.READ_MAX = 8192
-        kst_today = _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=9))).date().isoformat()
+        local_today = _dt.date.today().isoformat()
         LINK = re.compile(r"\(([^()/\\\s]+\.md)\)")
         stale_word = "stale since" if LANG_EN else "기한 지남"
         marked, nfiles = [], 0
@@ -108,7 +108,7 @@ elif not inside:
             if nfiles == 100 and time.monotonic() - t0 > 0.07: memmeta.READ_MAX = 4096
             try:
                 meta = memmeta.read_meta(os.path.join(mem, m.group(1)))
-                fr = memmeta.freshness(meta, kst_today) if meta else "ok"
+                fr = memmeta.freshness(meta, local_today) if meta else "ok"
             except Exception:
                 fr, meta = "ok", None
             if fr == "deprecated": continue

@@ -426,7 +426,7 @@ mem_strip_verified() {
 mem_archive_deprecated() {
   local txn=$STATE/txn.archive today moved n reason
   [ -f "$_maru_lib/memmeta.py" ] || return 0
-  today=$(TZ=Asia/Seoul date +%F)
+  today=$(date +%F)
   txn_begin "$MEM" "$txn" || { txn_end "$txn"; return 0; }
   moved=$(python3 -I "$_maru_lib/memmeta.py" archive "$MEM" "$today" 2>>"${LOG:-/dev/null}")
   if [ $? -ne 0 ]; then
@@ -1947,14 +1947,14 @@ for kv in sys.argv[2:]:
 sys.stdout.write(t)' "$@"
 }
 
-# 한국 시각 오늘(YYYY-MM-DD)에 N일을 더한 날짜: kst_date_plus [N]. 프롬프트의 {{TODAY}}·{{DUE30}}·{{DUE90}} 에 쓴다.
+# 이 맥 시간대의 오늘(YYYY-MM-DD)에 N일을 더한 날짜: local_date_plus [N]. 프롬프트의 {{TODAY}}·{{DUE30}}·{{DUE90}} 에 쓴다.
 # python3 가 없으면 GNU/BSD date 로 계산하고, 그것도 안 되면 오늘로 대신하지 않고 실패(1)한다.
-kst_date_plus() {
-  local n=${1:-0} t r; t=$(TZ=Asia/Seoul date +%F)
+local_date_plus() {
+  local n=${1:-0} t r; t=$(date +%F)
   case $n in ''|*[!0-9]*) return 1;; esac
   if r=$(python3 -I -c 'import datetime,sys;print(datetime.date.fromisoformat(sys.argv[1])+datetime.timedelta(days=int(sys.argv[2])))' "$t" "$n" 2>/dev/null) && [ -n "$r" ]; then printf '%s\n' "$r"; return 0; fi
   if [ "$n" = 0 ]; then printf '%s\n' "$t"; return 0; fi
-  r=$(TZ=Asia/Seoul date -d "$t +$n day" +%F 2>/dev/null) || r=$(TZ=Asia/Seoul date -j -v+"$n"d -f %F "$t" +%F 2>/dev/null) || return 1
+  r=$(date -d "$t +$n day" +%F 2>/dev/null) || r=$(date -j -v+"$n"d -f %F "$t" +%F 2>/dev/null) || return 1
   [ -n "$r" ] || return 1
   printf '%s\n' "$r"
 }

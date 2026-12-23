@@ -45,7 +45,7 @@ stg=$(mktemp -d "${TMPDIR:-/tmp}/maru-turn.XXXXXX") || exit 0
 maru_resolve_lang 2>/dev/null
 tmpl=$MARU_HOME/prompts/turn-scan-prompt.md
 [ "${MARU_LANG:-ko}" = en ] && [ -f "$MARU_HOME/prompts/turn-scan-prompt.en.md" ] && tmpl=$MARU_HOME/prompts/turn-scan-prompt.en.md
-prompt=$(python3 -I "$SCRIPTS/turnscan.py" prompt "$job" "$tmpl" "$MARU_DATA/projects.txt" "$(kst_date_plus 0)") || exit 0
+prompt=$(python3 -I "$SCRIPTS/turnscan.py" prompt "$job" "$tmpl" "$MARU_DATA/projects.txt" "$(local_date_plus 0)") || exit 0
 mkdir -p "$MARU_WORK" && cd "$MARU_WORK" || exit 0
 # 테스트 훅: TURN_SCAN_FAKE_MODEL + REFLECT_ALLOW_FAKE=yes-i-am-testing 가 둘 다 있을 때만 claude 대신 실행(지시문은 표준입력으로 받는다)
 if [ -n "${TURN_SCAN_FAKE_MODEL:-}" ] && [ "${REFLECT_ALLOW_FAKE:-}" = "yes-i-am-testing" ]; then
