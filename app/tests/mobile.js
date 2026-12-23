@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 모바일 화면(폰) 요청 판정: 허용 목록, 인자 다듬기, 칸 가리기, 짝짓기 코드·열쇠, 잠깐 막기
 // @MX:SPEC docs/specs/mobile.md
-const { assert, L, t, srcText } = require('./helpers');
+const { assert, L, t, ta, srcText } = require('./helpers');
 
 const me = (id) => (id === 'w1' ? 'me' : id === 'c1' ? 'company/acme' : undefined);
 const dev = { id: 'abcdef0123456789', company: false, answer: true };
@@ -294,4 +294,18 @@ t('readReactOf: 답 맨 앞의 분류 표지([유형 N → 양식])는 그리지
   assert.strictEqual(L.readReactOf('**[유형 3 -> 비교표]** 본문').text, '본문'); assert.strictEqual(L.readReactOf('`[유형 2 → 보고]`\n본문').text, '본문');
   for (const keep of ['[유형 1 → 양식 없음]', '본문\n[유형 1 → 양식 없음]\n끝', '[유형별 표](a.md)를 봐요', '[유형 1] 은 버그예요', '```\n[유형 1 → 가]\n```\n끝']) assert.strictEqual(L.readReactOf(keep).text, keep, keep);
   const a = L.talkParse(JSON.stringify({ v: 1, at: 1, role: 'assistant', text: '[유형 1 → 양식 없음]\n\n답' })).items[0]; assert.strictEqual(a.copy, '답'); assert.ok(!JSON.stringify(a.blocks).includes('유형'));
+});
+ta('맥의 확인 창이 폰을 막지 않는다: 취소로 거두고 보내며, 거절한 까닭을 말한다(mobile R24)', async () => {
+  const fs = require('fs'); const path = require('path'); const rd = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  assert.deepStrictEqual(['read:send', 'read:stop', 'read:perm-pick', 'read:ask-answer', 'read:sask-answer', 'talk:get', 'mobile:perm', 'ws:activate', 'toString'].map((n) => L.mobileNeedsMac(n)), [true, true, true, true, true, false, false, false, false]);
+  const w = rd('main/workspaces.js'); const src = w.slice(w.indexOf('const askCuts = '), w.indexOf('function newWorkspaceFlow('));
+  const mk = () => { const S = { quitting: false }; const box = (o) => new Promise((k) => o.signal.addEventListener('abort', () => k({ response: o.cancelId }))); return { S, ...new Function('S', 'box', src + 'return { askBox, phoneUnask };')(S, box) }; };
+  const a = mk(); assert.strictEqual(await a.phoneUnask(), '', '창이 없으면 그대로 보낸다');
+  a.S.quitAsking = true; const q = a.askBox({ cancelId: 1 }).then((r) => { a.S.quitAsking = false; return r; });
+  assert.strictEqual(await a.phoneUnask(), ''); assert.strictEqual((await q).response, 1, '종료하지 않고 취소로 거둔다');
+  const b = mk(); b.S.picking = true; assert.strictEqual(await b.phoneUnask(), 'macbox', '거둘 수 없는 창이면 막힌 채로 알린다');
+  b.S.picking = false; b.S.quitting = true; assert.strictEqual(await b.phoneUnask(), 'quitting');
+  for (const k of ['close', 'quit', 'restart']) assert.ok(w.includes("await askBox({ type: 'warning', buttons: [tr('dlg." + k + ".ok')"), k);
+  const m = rd('main/mobile.js'); assert.ok(m.indexOf('WS.phoneUnask()') > 0 && m.indexOf('WS.phoneUnask()') < m.indexOf('await fn(mobileEvent(dev)'));
+  const p = rd('renderer/mobile/m.js'); assert.ok(p.includes("back(whyNot(r, 'cantSend'))") && /macbox: 'noMacbox'/.test(p));
 });

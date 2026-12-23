@@ -154,6 +154,8 @@ async function onCall(req, res, dev) {
     if (w && w.term && w.id === ST.S.activeId) { let snap = null; try { snap = await require('./read-send').readSnapOf(w); } catch { snap = null; } const r = snap && Number.isInteger(snap.cursorY) && Number.isInteger(snap.cols) ? L.termPerm(snap) : null; if (r && r.ok) { const raw = L.termPermSig(r); const tok = sha(raw).slice(0, 32); permSigs.set(w.id, { tok, raw }); p = { ...r, sig: tok }; } } // 원문 sig(경로 등 날글)는 맥에 두고 폰에는 표만 준다(R7)
     return send(res, 200, { ok: true, value: L.mobileCallOut('mobile:perm', p) });
   }
+  // 맥에 「마루 종료」 같은 확인 창이 떠 있으면 보내기가 모두 막힌다. 폰에서 쓰는 사람은 그 창을 누를 수 없으므로 취소로 거두고 보낸다(R24)
+  if (L.mobileNeedsMac(chk.name)) { const why = await WS.phoneUnask(); if (why) return send(res, 200, { ok: true, value: { ok: false, reason: why } }); }
   if (chk.name === 'read:perm-pick') { const k = permSigs.get(chk.args[0]); if (!k || !L.mobileSafeEq(k.tok, chk.args[2])) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.args[2] = k.raw; permSigs.delete(chk.args[0]); }
   if (chk.name === 'mobile:push-key') { if (!PUSH.vapidOk(cfg.vapid)) { cfg.vapid = PUSH.vapidNew(); save(); } return send(res, 200, { ok: true, value: PUSH.vapidPublic(cfg.vapid) }); }
   if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }

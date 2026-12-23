@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- A quit, close, or restart question left open on the Mac no longer stops messages from the phone. Maru cancels the question and sends the message.
+- When a message can't be sent from the phone, Maru says why.
+
 ## [1.10.13] - 2026-12-23
 
 ### Changed

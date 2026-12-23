@@ -11,7 +11,7 @@ const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
   markIn, claudeUpNow, sendToRenderer, writeFxState, spawnPty, killPty, dirOk, saveWsLater, wsChanged, addWorkspace, initWorkspaces, claudeFound, derivedState,
-  trackUnread, activate, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, ensureLead, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
+  trackUnread, activate, phoneUnask, showWindow, newWorkspaceFlow, pickNewFolder, newFolderDefault, createNewWorkspace, closeWorkspace, ensureLead, confirmQuit, cleanup, createTray, refreshTray, checkSmoke, syncMenu, buildMenu,
   createWindow, dropPromptFile
 });
 const ST = require('./state');
@@ -494,6 +494,18 @@ function showWindow() {
   try { app.focus({ steal: true }); } catch { /* 무시 */ }
 }
 const box = (opts) => (S.win && !S.win.isDestroyed() ? dialog.showMessageBox(S.win, opts) : dialog.showMessageBox(opts));
+// 종료·닫기·다시 시작을 묻는 창: 떠 있는 동안 보내기를 모두 막으므로(S.quitAsking 등) 폰에서 말을 보내면 취소로 거둘 수 있게 한다(mobile R24). 기본값·취소가 모두 「취소」인 창에만 쓴다
+const askCuts = new Set();
+async function askBox(opts) { const c = new AbortController(); askCuts.add(c); try { return await box({ ...opts, signal: c.signal }); } finally { askCuts.delete(c); } }
+async function phoneUnask() { // -> 막는 창이 없으면 ''. 폴더 고르기처럼 거둘 수 없는 창이면 'macbox', 앱이 끝나는 중이면 'quitting'
+  const on = () => S.picking || S.closing || S.quitAsking || S.restarting;
+  if (S.quitting) return 'quitting';
+  if (!on()) return '';
+  if (S.picking) return 'macbox'; // 어차피 못 보낸다: 다른 창도 그대로 둔다
+  for (const c of askCuts) c.abort();
+  for (let i = 0; i < 30 && on(); i++) await new Promise((k) => setTimeout(k, 50));
+  return S.quitting ? 'quitting' : on() ? 'macbox' : '';
+}
 
 // 새 작업 공간: 메뉴(⌘T)·트레이·띠 단추는 렌더러의 「새 채팅」 창을 연다. 창에서 폴더를 고르면(pickNewFolder) main 이 경로를 검증해
 // 짧게 사는 표(token)로만 렌더러에 알리고, 「만들기」(createNewWorkspace)는 그 표와 이름·강아지만 받는다. 렌더러는 경로를 보내지 않는다(R1)
@@ -545,7 +557,7 @@ async function closeWorkspace(id) {
   try {
     const st = ST.wsState(w);
     if (L.confirmClose(st)) {
-      const ans = await box({ type: 'warning', buttons: [tr('dlg.close.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.close.title', { title: w.title }), detail: tr('dlg.close.detail') });
+      const ans = await askBox({ type: 'warning', buttons: [tr('dlg.close.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.close.title', { title: w.title }), detail: tr('dlg.close.detail') });
       if (ans.response !== 0) return { ok: false, reason: 'cancel' };
       if (!wss.has(id)) return { ok: true };
     }
@@ -580,7 +592,7 @@ async function confirmQuit() {
   try {
     showWindow();
     const n = attention().length;
-    const ans = await box({ type: 'warning', buttons: [tr('dlg.quit.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.quit.title'), detail: tr('dlg.quit.detail', { n }) });
+    const ans = await askBox({ type: 'warning', buttons: [tr('dlg.quit.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.quit.title'), detail: tr('dlg.quit.detail', { n }) });
     if (ans.response === 0) { S.quitting = true; app.quit(); }
   } finally { S.quitAsking = false; }
 }
@@ -591,7 +603,7 @@ async function restartActive() {
   if (L.confirmRestart(ST.wsState(w))) {
     S.restarting = true;
     try {
-      const ans = await box({ type: 'warning', buttons: [tr('dlg.restart.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.restart.title', { title: w.title }), detail: tr('dlg.restart.detail') });
+      const ans = await askBox({ type: 'warning', buttons: [tr('dlg.restart.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.restart.title', { title: w.title }), detail: tr('dlg.restart.detail') });
       if (ans.response !== 0) return;
     } finally { S.restarting = false; }
     if (!wss.has(w.id)) return;

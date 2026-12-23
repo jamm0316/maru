@@ -100,6 +100,8 @@ const MOBILE_EVENTS = {
 };
 
 // 요청 한 건을 판정한다. req: { name, args }, dev: { company, answer }, wsSpace: id → 'me'|'company/…'|undefined
+// 맥의 확인 창(종료·닫기·다시 시작)이 막는 부름: 보내기·멈추기·질문에 답하기(R24)
+function mobileNeedsMac(name) { const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null; return !!c && (name === 'read:send' || name === 'read:stop' || c.answer === true) && name !== 'mobile:perm'; }
 function mobileCallCheck(req, dev, wsSpace) {
   if (!req || typeof req !== 'object' || typeof req.name !== 'string' || !Object.prototype.hasOwnProperty.call(MOBILE_CALLS, req.name)) return { ok: false, reason: 'not-allowed' };
   const c = MOBILE_CALLS[req.name];
@@ -187,7 +189,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();
