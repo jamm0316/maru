@@ -664,7 +664,7 @@ PY
 # 모드(기본 replace):
 #  - replace(dream.sh: 전체를 보고 목록 전체를 낸다): 7개를 넘으면 중요도 높은 순(안정)으로 7개만 남기고 기존 목록을 통째로 교체한다. 유효한 줄이 없으면 기존 목록 유지.
 #  - merge(reflect.sh: 한 세션만 본다): 항목 단위로 합친다. 새 줄(최대 7줄)은 더하고(제목이 같으면 바꾼다), 말하지 않은 기존 항목은 같은 태그여도 보존한다(todos.md R21).
-#    `<태그>|0|<기존 제목>|<까닭>` 은 "그 항목 하나를 뺀다"는 줄이다(최상위 태그와 제목 키가 모두 맞는 것만, 한 실행에 최대 12개; replace 에서는 버린다). 뺀 항목은
+#    `<태그>|0|<기존 제목>|<까닭>` 은 "그 항목 하나를 뺀다"는 줄이다(최상위 태그와 제목 키가 모두 맞는 것만, 한 실행에 최대 8개; 같은 태그의 새 줄이 버려졌으면 빼지 않는다; replace 에서는 버린다). 뺀 항목은
 #    MARU_TODO_CLOSED 가 가리키는 파일에 일지 줄로 덧붙여, 호출 쪽(reflect.sh)이 일지에 남긴다(새벽 정리가 되살리지 않게).
 #    기존 data/todos.txt 는 신뢰하지 않고 같은 검증을 다시 거쳐 읽는다(읽기 실패·링크·크기 초과면 보존분 없이 새 것만). 제목이 겹치면 새 것이 이긴다.
 #    `<태그>|0||`(중요도 0·빈 제목·빈 프롬프트)는 "그 태그의 할 일을 비운다" 표지로만 해석한다(목록에 안 들어감, 한 실행에 최대 3개, 태그 검증 동일; replace 에서는 무시).
@@ -731,7 +731,9 @@ sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, safe_start, split_project, read_projects, read_todo_done, title_key
 from textclean import valid_session_uuid, valid_src_cwd, claude_project_slug, read_todo_src_checked, merge_todo_src, format_todo_src
 MAX_BYTES, MAX_NEW, MAX_TOTAL, MAX_MARKERS, MAX_TITLE, MAX_PROMPT = 32768, 7, 12, 3, 60, 120
-MAX_CLOSE, MAX_REASON = 12, 60
+MAX_CLOSE, MAX_REASON = 8, 60   # 8 은 apply_journal 의 한 번 상한과 같다(뺀 항목이 모두 일지에 남게)
+lost = set()   # 새 줄이 버려진 태그. 「옛 항목 빼기 + 고친 새 줄」에서 새 줄만 버려지면 할 일이 사라지므로 이 태그는 빼지 않는다
+def close_key(t): return title_key(t).replace("{", "(").replace("}", ")")   # 지시문에는 중괄호가 괄호로 보인다(current_todos_text)
 merge = mode == "merge"
 registry = {(t, s) for t, s, _ in read_projects(regpath)}   # 등록된 프로젝트만 참조할 수 있다
 
@@ -747,14 +749,16 @@ def why(e):
 def parse(text, markers_ok):
     """검증을 통과한 줄 -> (항목 [(태그, 슬러그, 중요도, 제목, 프롬프트)], 비우기 표지 태그 목록, 버린 줄 수, 빼기 줄 [(태그, 제목 키, 까닭)]). 제목 중복은 먼저 나온 것만."""
     items, markers, closes, seen, dropped = [], [], [], set(), 0
+    def bad(t):
+        if markers_ok: lost.add(split_project(t.strip(" "))[0])
     for line in text.split("\n"):
         line = strip_bad(line.rstrip("\r")).strip(" ")
         if not line: continue
         parts = line.split("|")
-        if len(parts) != 4: dropped += 1; continue
+        if len(parts) != 4: dropped += 1; bad(parts[0]); continue
         tag, imp, title, prompt = [p.strip(" ") for p in parts]
         tag, slug = split_project(tag)
-        if looks_secret("|".join((tag, imp, title, prompt))): dropped += 1; continue   # 틀린 슬러그(길면 비밀값처럼 보일 수 있다)는 이미 떼었으므로 줄을 버리지 않는다
+        if looks_secret("|".join((tag, imp, title, prompt))): dropped += 1; bad(tag); continue   # 틀린 슬러그(길면 비밀값처럼 보일 수 있다)는 이미 떼었으므로 줄을 버리지 않는다
         if imp == "0" and not title and not prompt:   # `태그|0||` = 그 태그 비우기 표지(merge 에서만 의미)
             if not markers_ok: continue
             if not valid_tag(tag) or len(markers) >= MAX_MARKERS: dropped += 1; continue
@@ -763,13 +767,13 @@ def parse(text, markers_ok):
         if imp == "0" and title and markers_ok:   # `태그|0|기존 제목|까닭` = 그 항목 하나 빼기(merge 에서만 의미)
             title = neutralize_body(title)
             if not valid_tag(tag) or not title or len(title) > MAX_TITLE or len(closes) >= MAX_CLOSE: dropped += 1; continue
-            closes.append((tag, title_key(title), neutralize_body(prompt)[:MAX_REASON].strip()))
+            closes.append((tag, close_key(title), neutralize_body(prompt)[:MAX_REASON].strip()))
             continue
-        if not valid_tag(tag) or not re.fullmatch("[0-9]{1,2}", imp) or not 1 <= int(imp) <= 10: dropped += 1; continue
+        if not valid_tag(tag) or not re.fullmatch("[0-9]{1,2}", imp) or not 1 <= int(imp) <= 10: dropped += 1; bad(tag); continue
         if slug and (tag, slug) not in registry: slug = None
-        if not title or len(title) > MAX_TITLE or len(prompt) > MAX_PROMPT: dropped += 1; continue
+        if not title or len(title) > MAX_TITLE or len(prompt) > MAX_PROMPT: dropped += 1; bad(tag); continue
         title, prompt = neutralize_body(title), neutralize_body(prompt)
-        if not title or len(title) > MAX_TITLE or len(prompt) > MAX_PROMPT: dropped += 1; continue
+        if not title or len(title) > MAX_TITLE or len(prompt) > MAX_PROMPT: dropped += 1; bad(tag); continue
         if prompt and not safe_start(prompt): prompt = ""   # 숫자·!·/ 로 시작하는 프롬프트는 비운다(직접 할 일로 남김)
         key = " ".join(title.split()).casefold()
         if key in seen: continue
@@ -802,10 +806,12 @@ if sess:
     held = {t for t, _ in newer}
     keep_titles = {k for _, k in newer}
     n_all = len(items) + len(markers) + len(closes)
+    offered = items
     items = [x for x in items if x[0] not in held and title_key(x[3]) not in keep_titles]
     items = sorted(items, key=lambda x: -x[2])[:max(0, MAX_TOTAL - len(newer))]   # 새 항목이 상한 때문에 밀려나지 않게 빈자리만큼만
+    lost |= {x[0] for x in offered if x not in items}
     markers = [t for t in markers if t not in held]
-    closes = [c for c in closes if (c[0], c[1]) not in newer]
+    closes = [c for c in closes if (c[0], c[1]) not in {(t, close_key(k)) for t, k in newer} and c[0] not in lost]
     n_held = n_all - len(items) - len(markers) - len(closes)
     if not items and not markers and not closes: print("그대로 둠: 옛 세션의 할 일이라 더 새 목록을 덮지 않음(%d줄)" % n_held); sys.exit(1)
 n_hidden = len(items)
@@ -813,6 +819,7 @@ items = [x for x in items if notdone(x)]
 n_hidden -= len(items)
 over = max(0, len(items) - MAX_NEW)
 keep = sorted(range(len(items)), key=lambda i: (-items[i][2], i))[:MAX_NEW]   # 중요도 높은 순(안정)으로 7개
+lost |= {x[0] for i, x in enumerate(items) if i not in keep}
 items = [items[i] for i in sorted(keep)]
 note = ""
 fresh = list(items)   # 이 실행이 추가·갱신하는 항목(출처 기록 대상)
@@ -828,9 +835,10 @@ if merge:
     except FileNotFoundError: pass
     except (OSError, UnicodeDecodeError, ValueError) as e: oldnote = "기존 목록을 읽을 수 없어 보존분 없음(%s)" % why(e)
     newtitles = {title_key(x[3]) for x in items}
-    why_closed = {(c[0], c[1]): c[2] for c in closes if c[1] not in newtitles}   # 같은 실행이 다시 낸 제목은 빼지 않는다
-    closed = [(x, why_closed[(x[0], title_key(x[3]))]) for x in old if (x[0], title_key(x[3])) in why_closed]
-    if not items and not markers and not closed: print("거부: 유효한 줄 없음(버린 줄 %d, 목록에 없는 빼기 %d)" % (dropped, len(closes))); sys.exit(1)
+    newkeys = {close_key(x[3]) for x in items}
+    why_closed = {(c[0], c[1]): c[2] for c in closes if c[1] not in newkeys and c[0] not in lost}   # 같은 실행이 다시 낸 제목은 빼지 않는다
+    closed = [(x, why_closed[(x[0], close_key(x[3]))]) for x in old if (x[0], close_key(x[3])) in why_closed]
+    if not items and not markers and not closed: print("거부: 유효한 줄 없음(버린 줄 %d, 적용 못 한 빼기 %d)" % (dropped, len(closes))); sys.exit(1)
     gone = {id(x) for x, _ in closed}
     kept = [x for x in old if id(x) not in gone and x[0] not in markers and title_key(x[3]) not in newtitles]
     replaced = len(old) - len(kept) - len(closed)
@@ -1382,7 +1390,8 @@ items = rows(data)
 if own != "own":
     try:
         import spaces
-        for r in spaces.reads(): items += rows(r["data"])
+        for r in spaces.reads():   # 빼기 줄이 그 회사로 갈 태그만(소속을 못 정하는 태그의 빼기는 개인으로 가서 버려진다)
+            items += [x for x in rows(r["data"]) if (spaces.owner(data, x[0]) or {}).get("data") == r["data"]]
     except Exception: pass
 def clean(t): return neutralize_body(t).replace("{", "(").replace("}", ")")
 for tag, imp, title, prompt, slug in items:

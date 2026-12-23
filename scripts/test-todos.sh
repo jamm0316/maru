@@ -575,13 +575,23 @@ check "로그에 뺀 수" has "$out" "끝나서 뺌 1"
 cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'maru|0|앱 마무리|' > "$T/st/x2.txt"; ATC "$T/st/x2.txt" >/dev/null
 check "빼기 줄만 있어도 적용(까닭 없이도)" sh -c '! grep -q "앱 마무리|p1" "$1" && grep -q "마루 일 둘" "$1" && [ "$(cat "$2")" = "decision|4|maru/desktop-app|할 일에서 뺌: 앱 마무리" ]' _ "$TODOS" "$T/closed"
 cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'life|0|앱 마무리|x' 'maru|0|없는 일|x' > "$T/st/x3.txt"; out=$(ATC "$T/st/x3.txt")
-checkall "태그가 다르거나 목록에 없는 제목은 빼지 않음(목록 그대로·일지 줄 없음)" cmp -s "$T/todos.cl" "$TODOS" '&&' [ ! -s "$T/closed" ] '&&' has "$out" "목록에 없는 빼기 2"
+checkall "태그가 다르거나 목록에 없는 제목은 빼지 않음(목록 그대로·일지 줄 없음)" cmp -s "$T/todos.cl" "$TODOS" '&&' [ ! -s "$T/closed" ] '&&' has "$out" "적용 못 한 빼기 2"
 cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'maru|0|앱 마무리|x' 'maru|9|앱 마무리|p9' > "$T/st/x4.txt"; ATC "$T/st/x4.txt" >/dev/null
 checkall "같은 실행이 다시 낸 제목은 빼지 않음" grep -q '^maru|9|앱 마무리|p9$' "$TODOS" '&&' [ ! -s "$T/closed" ]
 cp "$T/todos.cl" "$TODOS"; mv "$SRCF" "$T/src.keep2" 2>/dev/null; ATC "$T/st/x2.txt" $((NOWT - 90000)) >/dev/null
 checkall "옛 세션은 더 새 항목을 빼지 못함(R20)" cmp -s "$T/todos.cl" "$TODOS" '&&' [ ! -s "$T/closed" ]; mv "$T/src.keep2" "$SRCF" 2>/dev/null
 cp "$T/todos.cl" "$TODOS"; out=$(ATC "$T/st/x2.txt" "" replace); check "replace 에서는 빼기 줄이 의미 없음(유효한 줄 없음 → 기존 유지)" cmp -s "$T/todos.cl" "$TODOS"
 check "빼기 임시 파일 잔여 없음" sh -c '[ -z "$(ls -A "$1" | grep "^\.todo-closed")" ]' _ "$DATA"
+cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'maru|0|앱 마무리|고침' "maru|6|$("$REAL_PY" -c 'print("가"*61)')|" > "$T/st/x5.txt"; ATC "$T/st/x5.txt" >/dev/null
+check "짝인 새 줄이 버려지면 옛 항목을 빼지 않음" cmp -s "$T/todos.cl" "$TODOS"
+mv "$SRCF" "$T/src.keep2" 2>/dev/null; printf '%s\n' 'x|5|옛 항목|' 'x|5|새 항목|' > "$TODOS"; cp "$TODOS" "$T/todos.x6"; printf '%s|%s|/tmp|x|옛 항목\n' $((NOWT - 180000)) "$U1" > "$SRCF"
+printf '%s\n' 'x|0|옛 항목|고침' 'x|6|옛 항목 둘째 판|p' > "$T/st/x6.txt"; ATC "$T/st/x6.txt" $((NOWT - 90000)) >/dev/null
+check "밀린 회고: 고친 새 줄을 넘기면 옛 항목도 빼지 않음" cmp -s "$T/todos.x6" "$TODOS"
+printf '%s\n' 'x|0|옛 항목|끝남' > "$T/st/x7.txt"; ATC "$T/st/x7.txt" $((NOWT - 90000)) >/dev/null
+check "밀린 회고: 더 옛 항목을 빼기만 하는 줄은 적용" [ "$(cat "$TODOS")" = 'x|5|새 항목|' ]
+rm -f "$SRCF"; mv "$T/src.keep2" "$SRCF" 2>/dev/null
+printf '%s\n' 'x|5|{키} 고치기|' > "$TODOS"; printf '%s\n' 'x|0|(키) 고치기|끝남' > "$T/st/x8.txt"; ATC "$T/st/x8.txt" >/dev/null
+check "지시문에 괄호로 보인 중괄호 제목도 빠짐" [ ! -s "$TODOS" ]; cp "$T/todos.cl" "$TODOS"
 # 지시문에 넣는 지금 목록과 최근 결정
 printf '%s|done|maru|마루 일 둘\n' "$NOWT" > "$DATA/todo-done.txt"; printf '%s\n' 'x|5|괄호 {{TODAY}}|' >> "$TODOS"
 check "current_todos_text: 슬러그까지 보이고 완료 표시한 것은 빠지며 {{키}} 는 풀림" [ "$(LIBRUN 'current_todos_text')" = "$(printf '%s\n' 'maru/desktop-app|8|앱 마무리|p1' 'life|3|앱 마무리 2|' 'x|5|괄호 ((TODAY))|')" ]
