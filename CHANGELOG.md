@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.8] - 2026-12-23
+
 ### Added
 - The approvals question "Which space does this work belong to?" now has a Delete button. It removes the projects, to-dos, journal lines and memories saved for that work, keeps a backup on your Mac, and Maru does not save that work again.
 
