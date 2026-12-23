@@ -131,6 +131,7 @@
       if (k === spCur) spLastActive[k] = a.id;
       else if (Date.now() - spSwitching > 2500) { spCur = k; window.maru.spacesSetLast(k).then(() => poll(), () => {}); renderWs(); }
     }
+    rcSpaceSync();
     spRenderAll();
   }
   // ---- 건물 메뉴 ----

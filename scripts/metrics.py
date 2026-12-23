@@ -77,7 +77,7 @@ def proj_name(path):
 
 def scan_transcripts(projects, want, extra=()):
     """날짜 -> {sessions, no_mem, inject[], corrections}. want 는 셀 날짜 집합."""
-    out = {d: {"sessions": 0, "no_mem": 0, "inject": [], "corrections": 0} for d in want}
+    out = {d: {"sessions": 0, "no_mem": 0, "inject": [], "corrections": 0, "asks": 0, "files": set()} for d in want}
     for f in glob.glob(os.path.join(projects, "*", "*.jsonl")):
         if skip_dir(os.path.basename(os.path.dirname(f)), extra):
             continue
@@ -109,10 +109,17 @@ def scan_transcripts(projects, want, extra=()):
                     txt = user_text(o)
                     if txt:
                         active.add(d)
+                        if not o.get("isSidechain"):
+                            out[d]["asks"] += 1
                         out[d]["corrections"] += len(CORRECTION_RE.findall(txt))
                 elif t == "assistant" and not o.get("isSidechain"):
                     for b in (o.get("message") or {}).get("content") or []:
                         if isinstance(b, dict) and b.get("type") == "tool_use":
+                            if b.get("name") in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+                                i = b.get("input") if isinstance(b.get("input"), dict) else {}
+                                fp = i.get("file_path") or i.get("notebook_path")
+                                if isinstance(fp, str) and fp:
+                                    out[d]["files"].add(fp)
                             s = json.dumps(b.get("input"), ensure_ascii=False)
                             if MEM_READ_RE.search(s) or (b.get("name") == "Skill" and "recall" in s):
                                 memread.add(d)
@@ -505,6 +512,7 @@ def cmd_collect(args):
             "no_mem_read_pct": round(100 * t["no_mem"] / t["sessions"]) if t["sessions"] else None,
             "start_inject_chars_median": int(statistics.median(t["inject"])) if t["inject"] else None,
             "corrections": t["corrections"],
+            "asks": t["asks"], "files": len(t["files"]),
             "decide_same_turn": dec[d],
             "missed_decisions": cand[d],
             "thumbs_up": thumbs[d],

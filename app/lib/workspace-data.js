@@ -547,6 +547,8 @@ const CHECK_DAYS = 3; // 남은 일이 없고 마지막 기록이 이만큼 지�
 const JOURNAL_FILE_MAX_BYTES = 256 * 1024; // session-context.sh 의 MAX_FILE 과 같다
 const JOURNAL_TOTAL_MAX_BYTES = 4 * 1024 * 1024;
 const JOURNAL_FILES_MAX = 400;
+const JOURNAL_RANGE_FILES_MAX = 4000; // 기간 읽기(마루 리캡): 한 해치 일지와 나뉜 보관 파일을 모두 읽는다
+const JOURNAL_RANGE_MAX_BYTES = 16 * 1024 * 1024; // 기간을 정해 읽을 때(마루 리캡, 한 해)의 합계 상한
 const MEM_HEAD_BYTES = 8192;
 const MEM_FILES_MAX = 500;
 const MEM_NAME_MAX = 64;
@@ -634,7 +636,8 @@ function validDay(d) {
 // <기억 폴더>/journal/*.md 와 journal/archive/*.md 읽기(Node 전용). journal·archive 가 심볼릭 링크이거나 폴더가 아니면 읽지 않고,
 // 파일은 일반 파일만(readRegular: O_NOFOLLOW), 파일당·전체·개수 상한을 넘으면 건너뛴다(최신 날짜 우선).
 function isRealDir(d) { const fs = require('fs'); try { const st = fs.lstatSync(d); return st.isDirectory() && !st.isSymbolicLink(); } catch { return false; } }
-function readJournalEntries(memDir) {
+// range(선택): { from, to } 이면 그 기간의 날짜 파일만 읽는다(docs/specs/recap.md)
+function readJournalEntries(memDir, range) {
   const fs = require('fs'); const path = require('path');
   const out = [];
   const jd = path.join(memDir, 'journal');
@@ -644,15 +647,15 @@ function readJournalEntries(memDir) {
     if (!isRealDir(dir)) continue;
     let names = [];
     try { names = fs.readdirSync(dir); } catch { names = []; }
-    for (const n of names) { const m = JOURNAL_NAME_RE.exec(n); if (m && validDay(m[1])) files.push({ day: m[1], file: path.join(dir, n), name: n }); }
+    for (const n of names) { const m = JOURNAL_NAME_RE.exec(n); if (m && validDay(m[1]) && (!range || (m[1] >= range.from && m[1] <= range.to))) files.push({ day: m[1], file: path.join(dir, n), name: n }); }
   }
   files.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : (a.name < b.name ? 1 : a.name > b.name ? -1 : 0)));
   let total = 0;
-  for (const f of files.slice(0, JOURNAL_FILES_MAX)) {
+  for (const f of files.slice(0, range ? JOURNAL_RANGE_FILES_MAX : JOURNAL_FILES_MAX)) {
     const r = readRegular(f.file, JOURNAL_FILE_MAX_BYTES, false);
     if (!r || r.truncated) continue;
     total += Buffer.byteLength(r.text, 'utf8');
-    if (total > JOURNAL_TOTAL_MAX_BYTES) break;
+    if (total > (range ? JOURNAL_RANGE_MAX_BYTES : JOURNAL_TOTAL_MAX_BYTES)) break;
     out.push(...parseJournalText(r.text, f.day));
   }
   return out;

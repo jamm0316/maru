@@ -781,8 +781,8 @@ function memoryFresh({ memories, probe }) {
 }
 
 // ---- 처음부터 다시 시작(초기화, app-shell R59): 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮긴다. 파일 쓰기는 main 이 한다 ----
-// 옮길 항목: 기억 폴더, data/profile.json, todos.txt, todo-done.txt, suggestions.txt, skill-proposals, squad-proposals. data/state·홈 설치본·연결·위젯·일정·프로젝트는 남긴다
-const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals'], ['tips', 'tips.json']];
+// 옮길 항목: 기억 폴더, data/profile.json, todos.txt, todo-done.txt, suggestions.txt, skill-proposals, squad-proposals, tips.json, recap(마루 리캡). data/state·홈 설치본·연결·위젯·일정·프로젝트는 남긴다
+const RESET_ITEMS = [['memory', null], ['profile', 'profile.json'], ['todos', 'todos.txt'], ['todoDone', 'todo-done.txt'], ['suggestions', 'suggestions.txt'], ['skillProposals', 'skill-proposals'], ['squadProposals', 'squad-proposals'], ['tips', 'tips.json'], ['recap', 'recap']];
 // 휴지통 폴더 이름에 붙는 시각. 콜론은 Finder 에서 슬래시로 보이므로 쓰지 않는다
 function resetStamp(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + '.' + pad2(d.getMinutes()); }
 // 받침이 있으면 「을」, 없으면 「를」을 붙인다(한글이 아닌 끝 글자는 읽는 소리를 알 수 없으므로 「을(를)」)
@@ -797,7 +797,7 @@ function resetItemsText(lang, { mems, todos, props }) {
   if (lang === 'en') return ['your name', n(mems) ? 'memories (' + n(mems) + ')' : '', n(todos) ? 'to-dos (' + n(todos) + ')' : '', n(props) ? 'suggestions (' + n(props) + ')' : ''].filter(Boolean).join(', ');
   return koEulReul(['이름', n(mems) ? '기억 ' + n(mems) + '개' : '', n(todos) ? '할 일 ' + n(todos) + '개' : '', n(props) ? '제안 ' + n(props) + '개' : ''].filter(Boolean).join(', '));
 }
-const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], tips: ['사용법 안내 기록', 'usage tips record'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
+const RESET_LABELS = { memory: ['기억 폴더', 'memories'], profile: ['이름(프로필)', 'name (profile)'], todos: ['할 일', 'to-dos'], todoDone: ['할 일 완료 표시', 'to-do done marks'], suggestions: ['추천 문장', 'suggestions'], skillProposals: ['스킬 제안', 'skill proposals'], squadProposals: ['스쿼드 제안', 'squad proposals'], tips: ['사용법 안내 기록', 'usage tips record'], recap: ['마루 리캡', 'Maru recaps'], trash: ['휴지통 폴더', 'Trash folder'], setup: ['설정 파일(setup.json)', 'settings file (setup.json)'] };
 function resetLabel(lang, key) {
   const m = /^co:([^:]+):(.+)$/.exec(String(key)); // 회사 칸 항목: 「라벨 (회사 <slug>)」
   if (m) return resetLabel(lang, m[2]) + (lang === 'en' ? ' (company ' : ' (회사 ') + m[1] + ')';

@@ -48,6 +48,8 @@
 
 --mt-user 는 --accent 를 쓴다. 답변 화면의 --surf-pos, --surf-neg, --surf-warn, --surf-box 는 --pos, --neg, --warn, --box 를 가리킨다. --dog-tan·--dog-gold 는 주황 계열이지만 털 색일 뿐이다. 털은 칸의 왼쪽·아래 가장자리까지 닿는다.
 
+마루 리캡 카드의 색(`--rc-*`)은 `:root` 에 한 번만 두고 `.recap` 안에서만 쓴다. 두 모드에서 값이 같다(docs/specs/recap.md R15).
+
 ## 2. 판과 상자
 
 - 판(.card, .read-wrap, .term-wrap, .mv-graph)의 테두리는 투명이다. 기억 보기 상세 판(.mv-detail)은 --box 바탕이고 그 안의 .mv-pre 는 --box2 다(같은 색 판 위에서 묻히지 않게). 바탕 밝기로 구분한다.
