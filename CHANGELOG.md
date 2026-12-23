@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- On the phone, buttons change color while you press them, and a double tap no longer zooms the screen. You can still zoom with two fingers.
+- On the phone, your message appears right away when you tap Send.
+- On the phone, Maru uses only one or two emoji in an answer, and none inside cards.
+
+### Fixed
+- On the phone, a message no longer fails to send without telling you. If your Mac is not ready for a moment, the phone tries again by itself. If it still cannot send, your text goes back to the text box and a message tells you.
+
 ## [1.10.9] - 2026-12-23
 
 ### Changed

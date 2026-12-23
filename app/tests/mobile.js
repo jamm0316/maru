@@ -258,8 +258,23 @@ t('폰에서 보낸 말의 표지: 폰 보내기는 새로 쓰고 맥 보내기�
 });
 t('폰 화면 블록: 아이콘 이름이 맥과 같고 띠의 덧붙임·접힌 묶음을 그린다(소스 점검, mobile R20)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8');
-  const names = /const SF_ICON = \{([^}]*)\}/.exec(src)[1].match(/[a-z]+(?=:)/g);
-  assert.deepStrictEqual(names.sort(), [...L.SURF_ICONS].sort());
+  const icons = (t, n) => { const m = new RegExp('const ' + n + ' = \\{([\\s\\S]*?)\\n *\\};').exec(t); return Object.fromEntries([...m[1].matchAll(/([a-z]+): '([^']+)'/g)].map((x) => [x[1], x[2]])); };
+  const pc = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'renderer-read.js'), 'utf8');
+  assert.deepStrictEqual(icons(src, 'SF_ICON'), icons(pc, 'SURF_ICON_D')); assert.deepStrictEqual(Object.keys(icons(src, 'SF_ICON')).sort(), [...L.SURF_ICONS].sort());
   assert.ok(/left = p\.len/.test(src) && /p\.cond/.test(src) && /p\.t === 'project'/.test(src), '접힌 묶음은 맥이 센 만큼만, 위험의 조건·Project 전달도 그린다');
   assert.ok(/if \(c\.sub\)/.test(src) && /el\('details', 'sf-fold'\)/.test(src) && /foldOpen\.has\(key\)/.test(src));
+});
+t('폰 누름과 보내기: 거절은 알리고 다시 보내며, 누르면 색이 바뀌고, 두 번 눌러 확대되지 않는다(소스 점검, mobile R21)', () => {
+  const fs = require('fs'); const path = require('path'); const m = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8'); const css = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'mobile', 'm.css'), 'utf8');
+  assert.ok(/function toast\([^\n]*document\.body\.appendChild/.test(m), '알림은 다시 그려도 남는 자리에 둔다');
+  assert.ok(m.includes("const SEND_AGAIN = ['settling', 'rate'];"), '아무것도 쓰지 않은 거절만 다시 보낸다');
+  const send = m.slice(m.indexOf('async function sendText('), m.indexOf('async function stopWork(')); assert.ok(send.indexOf("call('ws:activate', id)") > 0 && send.indexOf("call('ws:activate', id)") < send.indexOf("call('read:send'"), '보내기 전에 늘 작업 공간을 맞춘다');
+  assert.ok(/touch-action:manipulation/.test(css) && /\.send\.press\{background:var\(--gold\)/.test(css) && /\.toast\{position:fixed/.test(css));
+  // 보내는 중인 글은 저장해 두고, 기록에 오른 말만 임시 말풍선을 거둔다
+  const st = { drafts: new Map([['a', '이어 쓴 글']]), pends: [{ id: 'w', dk: 'a', text: '보내는 글', since: 5, okAt: 0 }], talkFor: 'w', talk: [], cur: 'w' }; const store = {};
+  const pick = (a, b) => m.slice(m.indexOf(a), m.indexOf(b, m.indexOf(a)));
+  const f = new Function('st', 'localStorage', 'DRAFT', 'curBusy', pick('function saveDrafts(', 'const hm =') + pick('const PEND_MS', 'async function stopWork(') + 'return { saveDrafts, pendOn };')(st, { setItem: (k, v) => { store[k] = v; } }, 'd', () => true);
+  f.saveDrafts(); assert.deepStrictEqual(JSON.parse(store.d), { a: '보내는 글\n이어 쓴 글' }); st.pends[0].okAt = 1; f.saveDrafts(); assert.deepStrictEqual(JSON.parse(store.d), { a: '이어 쓴 글' });
+  st.talk = [{ role: 'user', at: 4, text: '보내는 글' }, { role: 'user', at: 9, sys: true, text: '보내는 글' }, { role: 'user', at: 8, text: '다른 말' }]; assert.strictEqual(f.pendOn().length, 1, '옛 말·알림·다른 말로는 거두지 않는다');
+  st.talk.push({ role: 'user', at: 10, text: '보내는  글' }); assert.strictEqual(f.pendOn().length, 0);
 });
