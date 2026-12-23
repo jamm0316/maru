@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 폰 화면 위 가운데의 3D 강아지. 라이브러리 없이 거리장(SDF) 셰이더 하나로 그린다. 시안: 사용자 승인 2026-12-23(mobile-app/v4-messenger)
+// @MX:NOTE 폰 화면 위 가운데의 3D 강아지. 라이브러리 없이 거리장(SDF) 셰이더 하나로 그린다. 얼굴 1번, 사용자 결정 2026-12-23(시안 mobile-app/v4-messenger)
 // @MX:SPEC docs/specs/mobile.md
 /* global module */
 (function () {
@@ -26,16 +26,16 @@ vec2 map(vec3 p){
   vec3 t=p-vec3(.34,-.84,-.22);t.xy*=rot(-wag);
   b=smin(b,cap(t,vec3(0.),vec3(.34,.16,-.02),.11),.12);b=smin(b,ell(t-vec3(.46,.33,-.02),vec3(.15,.2,.14)),.12);
   vec3 q=hs(p);vec3 e=vec3(sqrt(q.x*q.x+.006),q.yz);
-  float h=ell(q-vec3(0.,.44,0.),vec3(.62,.55,.54));
+  float h=ell(q-vec3(0.,.44,0.),vec3(.68,.6,.56));
   h=smin(h,ell(e-vec3(.27,.24,.26),vec3(.27,.24,.26)),.2);
   h=smin(h,ell(q-vec3(0.,.25,.46),vec3(.25,.18,.2)),.12);
   h=smin(h,ell(q-vec3(.02,.97,.1),vec3(.1,.07,.1)),.1);
   vec2 r=vec2(smin(b,h,.06),1.);
   vec3 a=e-vec3(.44,.8,-.02);a.xy*=rot(mix(-.2,-.72,perk));
   float er=ell(a-vec3(.09,-.32,.03),vec3(.19,.42,.24));r=un(r,vec2(er,2.));
-  float n=ell(q-vec3(0.,.345,.655),vec3(.085,.06,.055));r=un(r,vec2(smin(n,ell(q-vec3(0.,.31,.655),vec3(.04,.05,.04)),.03),3.));
+  float n=ell(q-vec3(0.,.345,.655),vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(q-vec3(0.,.31,.655),vec3(.04,.05,.04)),.03),3.));
   vec3 ey=e-vec3(.245,.485,.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
-  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey,vec3(.098,.12*(1.-B)+.01,.075)),4.));
+  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)),4.));
   r.x*=min(1.,sq)*.95;return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
@@ -50,23 +50,22 @@ void main(){
   float inHead=step(-.12,hq.y)*step(hq.y,1.2);
   if(m<1.5){c=G;
     float w=1.-smoothstep(.25,.33,length((hq-vec3(0.,.21,.5))*vec3(.85,1.2,.8)));
-    w=max(w,(1.-smoothstep(.0,.04,abs(hq.x)-.02-.16*(hq.y-.56)))*smoothstep(.5,.6,hq.y)*step(0.,hq.z)*(1.-smoothstep(.86,1.,hq.y)));
     w*=inHead*step(-.02,hq.y+.06);
     float ch=1.-smoothstep(.2,.36,length((q-vec3(0.,mix(-.5,-.75,lie),.42))*vec3(1.1,.75,.6)));
     float pw=smoothstep(-.88,-.97,q.y-max(pawL*step(q.x,0.),pawR*step(0.,q.x)))*step(.25,q.z);
     float tl=smoothstep(.62,.76,q.x-lie*.2)*step(q.z,.0)*step(q.y,0.);
     c=mix(c,W,clamp(max(max(w,ch*(1.-inHead*step(.1,hq.y))),max(pw,tl)),0.,1.));
-    float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z));
+    float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z)*.5);
     if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
   }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else c=vec3(.05,.03,.03);
-  if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);c*=.97+.05*ns(q*30.);}
+  if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);}
   vec3 l=normalize(vec3(-.55,.85,.75));float d=dot(n,l),w=clamp(d*.6+.4,0.,1.);
   float ao=1.;{float s=1.;for(int i=1;i<4;i++){float k=.07*float(i);ao-=s*(k-map(p+n*k).x)*1.5;s*=.6;}ao=clamp(ao,.35,1.);}
   float f=pow(1.-max(dot(n,-rd),0.),2.4);
   vec3 o=c*(w*vec3(1.12,1.04,.95)+vec3(.2,.19,.24)*(.6+.4*n.y))*mix(vec3(.75,.5,.38),vec3(1.),ao);
   if(m<2.5)o+=c*f*.45;
-  if(m>2.5){vec3 r=reflect(rd,n);o+=pow(max(dot(r,l),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:.5);}
-  if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=vec3(abs(hq.x)-.245,hq.y-.485,0.);vec2 k=vec2(hq.x-sign(hq.x)*.245+.03-look.x*.01,e.y-.035-look.y*.012);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
+  if(m>2.5){vec3 r=reflect(rd,n),g=l;if(m>3.5&&hq.x>0.)g.x=-g.x;o+=pow(max(dot(r,g),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:.5);}
+  if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=vec3(abs(hq.x)-.245,hq.y-.485,0.);vec2 k=vec2(hq.x-(hq.x<0.?-.275:.191)-look.x*.01,e.y-.035-look.y*.012);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
   o=mix(o,vec3(dot(o,vec3(.3,.55,.15)))*vec3(.82,.82,.88),off*.9);
   o=pow(clamp(o,0.,1.),vec3(.86));
   gl_FragColor=vec4(o*al,al);}`;
