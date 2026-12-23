@@ -9,6 +9,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 - The approvals question "Which space does this work belong to?" now has a Delete button. It removes the projects, to-dos, journal lines and memories saved for that work, keeps a backup on your Mac, and Maru does not save that work again.
 
+### Changed
+- When you write from your phone, Maru answers like a chat: a few short messages with the answer first. When you write from your Mac, answers stay as they are.
+
 ### Fixed
 - Maru no longer asks where work tagged "personal" belongs, and does not ask again after you answer "Personal".
 

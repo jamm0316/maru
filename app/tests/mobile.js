@@ -234,3 +234,25 @@ t('모바일 화면: 하는 말과 하는 일이 같다(소스 점검, mobile R1
   assert.ok(/\(display-mode:standalone\)[^{]*\{html,body\{height:100vh\}\}/.test(srcText('renderer/mobile/m.css')), '홈 화면 앱은 화면 전체 높이');
   assert.ok(/if \(coOff\) \{[^\n]*return; \}/.test(m), '꺼진 칸에는 입력창이 없다');
 });
+t('폰에서 보낸 말의 표지: 폰 보내기는 새로 쓰고 맥 보내기는 지운다. 링크는 따라가지 않는다(mobile R19)', () => {
+  const fs = require('fs'); const os = require('os'); const path = require('path'); const Module = require('module');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'maru-phone-')); const dir = path.join(root, 'state', 'app');
+  const at = require.resolve('../main/ask.js'); const orig = Module._load; const old = require.cache[at]; delete require.cache[at];
+  try {
+    Module._load = function (req, parent) {
+      if (parent && parent.filename === at && req === 'electron') return { ipcMain: { handle() {}, on() {} } };
+      if (parent && parent.filename === at && req === './state') return { S: {}, ROOT: root, wsOrder: [], STATE_DIR: () => dir };
+      if (parent && parent.filename === at && /^\.\/(?!.*lib)/.test(req)) return {};
+      return orig.apply(this, arguments);
+    };
+    const { phoneMark } = require(at); const w = { sessionId: 'abcd1234-0000-0000-0000-000000000000', space: 'me' }; const f = path.join(dir, w.sessionId + '.phone');
+    assert.strictEqual(phoneMark(w, true), false); assert.ok(fs.lstatSync(f).isFile());
+    fs.utimesSync(f, 1, 1); phoneMark(w, true); assert.ok(Date.now() - fs.statSync(f).mtimeMs < 60000, '다시 보내면 때가 새로 적힌다');
+    assert.strictEqual(phoneMark(w, false), true, '거절되면 되돌릴 값'); assert.ok(!fs.existsSync(f));
+    const out = path.join(root, 'out'); fs.writeFileSync(out, '그대로'); fs.symlinkSync(out, f); phoneMark(w, true); assert.strictEqual(fs.readFileSync(out, 'utf8'), '그대로');
+    phoneMark({ sessionId: '../x' }, true); assert.deepStrictEqual(fs.readdirSync(dir), [path.basename(f)]);
+  } finally { Module._load = orig; delete require.cache[at]; if (old) require.cache[at] = old; fs.rmSync(root, { recursive: true, force: true }); }
+  const src = fs.readFileSync(path.join(__dirname, '..', 'main', 'read-send.js'), 'utf8'); const h = src.slice(src.indexOf("ipcMain.handle('read:send',"));
+  const k = h.indexOf('ASK.phoneMark(w, !!(e && e.mobile))'); assert.ok(k > 0 && k < h.indexOf('await readSendAny(e, arg)'), '보내기 전에 적는다');
+  assert.ok(/finally \{ if \(w && !\(r && r\.ok === true\)\) ASK\.phoneMark\(w, was\); \}/.test(h), '거절되면 되돌린다');
+});
