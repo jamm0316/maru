@@ -18,7 +18,7 @@ for line in sys.stdin:
     open(os.environ["FAKE_LOG"], "a").write(("pick " if t.startswith("찾은 기억 후보다") else "need ") + str(os.getpid()) + "\n")
     time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
     print(json.dumps({"type": "system"}), flush=True)
-    print(json.dumps({"type": "result", "result": os.environ.get("FAKE_OUT", "[]") if t.startswith("찾은 기억 후보다") else os.environ.get("FAKE_NEED", '{"need": true, "kw": ["워크트리", "배포"]}')}), flush=True)
+    print(json.dumps({"type": "result", "result": os.environ.get("FAKE_OUT", "{}") if t.startswith("찾은 기억 후보다") else os.environ.get("FAKE_NEED", '{"need": 2, "kw": ["워크트리", "배포"]}')}), flush=True)
 F
 chmod +x "$T/fake.py"
 export FAKE_LOG="$T/fake.log"; : > "$FAKE_LOG"
@@ -43,14 +43,14 @@ stopall() { pkill -f "mempick.py warm $T"; sleep 0.5; }
 today=$(date +%Y%m%d); STAT="$ST/pick/stat.$today"; LATE="$ST/pick/late"
 
 ok "$(start)" "False" "띄워 둔 것이 없으면 맡기지 못함"
-export FAKE_OUT='["project-deploy.md", "없는-파일.md", "feedback-worktree.md"]'
+export FAKE_OUT='{"feedback-worktree.md": 2, "없는-파일.md": 3, "project-deploy.md": 3, "reference-lunch.md": 1}'
 warm; ready; warm; sleep 0.5
 ok "$(pgrep -f "mempick.py warm $T" | wc -l | tr -d ' ')" "1" "자리마다 지킴이는 하나"
 ok "$(python3 -I "$SCRIPTS/mempick.py" warm "$ST" 9; pgrep -f "mempick.py warm $T" | wc -l | tr -d ' ')" "1" "자리 수 밖의 번호는 띄우지 않음"
 mv "$ST/pick/pool-0.at" "$ST/pick/pool-0.at.claim"
 printf 'garbage\n{"id":"0000000000000000","at":1,"sid":"abcdef12-0000","q":"old","job":{}}\n' > "$ST/pick/pool-0.fifo"; sleep 6
 ok "$([ -f "$ST/pick/pool-0.at" ] && echo back)" "back" "찜만 하고 맡기지 않은 자리는 다시 내놓음"
-ok "$(start) $(take 3)" "True m:project-deploy.md m:feedback-worktree.md" "키워드로 찾아 고른 순서대로, 후보에 없는 이름은 버림"
+ok "$(start) $(take 3)" "True m:project-deploy.md m:feedback-worktree.md" "키워드로 찾아 점수순으로, 후보에 없는 이름과 낮은 점수는 버림"
 ok "$(awk '{print $1}' "$FAKE_LOG" | tr '\n' ' ')$(awk '{print $2}' "$FAKE_LOG" | sort -u | wc -l | tr -d ' ')" "need pick 1" "판단과 고르기를 같은 프로그램에 이어 묻는다"
 ok "$(take 0)" "" "한 번 가져간 기억은 다시 내지 않음"
 ok "$(start)" "False" "방금 다시 띄운 자리는 아직 준비 전이라 맡기지 못함"
@@ -65,7 +65,7 @@ ok "$(MARU_PICK=0 start)$(AGENT_REFLECTING=1 start)" "FalseFalse" "끄기(MARU_P
 stopall
 ok "$(ls "$ST/pick" | grep -c 'fifo$\|\.at')" "0" "끝나면 FIFO·자리 표지를 지움"
 ok "$(pgrep -f "$T/fake.py" | wc -l | tr -d ' ')" "0" "끝나면 모델 프로그램도 끝남"
-: > "$FAKE_LOG"; FAKE_NEED='{"need": false}' warm; ready
+: > "$FAKE_LOG"; FAKE_NEED='{"need": 0}' warm; ready
 ok "$(start) $(take 3)$(ls "$LATE" | grep -c 'json$' | tr -d ' ')$(grep -c pick "$FAKE_LOG")" "True 00" "기억이 필요 없는 글이면 고르기를 묻지 않고 아무것도 남기지 않음"
 ok "$(grep -c '^none ' "$STAT")" "1" "필요 없음 기록"
 stopall
@@ -145,7 +145,7 @@ ready; reset
 ok "$(has "$(APP= nxt '워크트리 코드 수정 배포 금요일')" '새 워크트리')" "y" "앱이 띄우지 않은 세션은 도구 훅이 없으니 낱말 검색 결과를 넣음"
 ok "$(nxt '[마루 자동 알림] 하위 세션 보고')$(ls "$LATE" 2>/dev/null | grep -c 'json$' | tr -d ' ')" "0" "앱의 고정 문장은 맡기지 않음"
 stopall
-ok "$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import mempick; print(mempick.parse("[\"a\",\"a\",\"b\",1]", {"a","b"}))' "$SCRIPTS")" "['a', 'b']" "parse 중복·비문자 제거"
+ok "$(python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); import mempick; print(mempick.parse("{\"a\": 2, \"b\": 3, \"c\": 1, \"x\": 3, \"d\": 2, \"e\": 2}", set("abcde")))' "$SCRIPTS")" "['b', 'a', 'd']" "parse 점수순 3개, 1점과 모르는 이름은 뺌"
 # apply_picks: 고른 기억이 앞, 기억이 아닌 결과는 유지, 고르지 않은 기억은 빠짐
 ok "$(python3 -I -c '
 import sys; sys.path.insert(0, sys.argv[1]); import recall

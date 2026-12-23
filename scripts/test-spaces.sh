@@ -122,7 +122,7 @@ echo "== mempick 후보(모델 호출 없음)"
 PICK='import os, sys, datetime
 sys.path.insert(0, sys.argv[1]); import recall, mempick
 res = recall.recall(os.environ["MEM"], os.environ["MARU_DATA"], "뱅쿠", use_vec=False, today=datetime.date.today())
-print(mempick.pick_prompt(recall.pick_cands()))
+print(mempick.pick_prompt("뱅쿠", recall.pick_cands()))
 print("ENABLED=%s" % mempick.enabled())'
 KME=$(ME "$PY" -I -c "$PICK" "$S"); KCO=$(CO "$PY" -I -c "$PICK" "$S")
 yes "개인 칸 후보: 회사 후보(슬러그:파일)" "$KME" "x:$CCAN.md"
