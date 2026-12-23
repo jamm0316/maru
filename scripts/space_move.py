@@ -6,6 +6,9 @@
   adopt <개인 data> <개인 기억> <회사 slug> <태그>...   그 태그들의 프로젝트 줄을 회사 projects.txt 로 옮겨 소속을 정한 뒤 sweep
   sweep <개인 data> <개인 기억>                         회사 레지스트리에만 있는 태그(spaces.owner)의 할 일·완료 표시·프로젝트 상태·설계 문서·수신함·일지 줄·기억 파일을 회사로 옮긴다
   sweep-mem <개인 data> <개인 기억>                     기억 파일만(회고가 끝날 때마다)
+  forget <개인 data> <개인 기억> <태그>                 소속 질문의 「지우기」: 그 태그를 적지 않을 태그로 정하고 개인에 적힌 것을 모두 뺀다(백업은 남긴다)
+  unforget <개인 data> <개인 기억> <태그> <슬러그>      슬러그가 올바르면 그 태그를 다시 적게 한다(뺀 것을 되돌리지는 않는다)
+sweep·sweep-mem 은 먼저 「지우기」로 답한 태그의 새 줄·기억도 뺀다.
 
 옮기기 전에 바뀌는 파일을 data/backups/space-move-<시각>.tgz 로 남긴다(개인·회사 각각). 같은 것을 두 번 돌려도 결과가 같다(멱등).
 출력: `ok <요약>` 또는 `거부: <이유>`. 종료 코드 0 / 1.
@@ -24,7 +27,7 @@ sys.path.insert(0, HERE)
 import memindex  # noqa: E402
 import recall  # noqa: E402
 import spaces  # noqa: E402
-from textclean import read_projects, title_key  # noqa: E402
+from textclean import read_projects, title_key, valid_slug  # noqa: E402
 
 TAG_RE = re.compile(r"^[0-9A-Za-z가-힣-]{1,12}$")
 JLINE_RE = re.compile(r"^- \[[^\]]{1,8}\] \([0-9]{1,2}\) @([0-9A-Za-z가-힣-]{1,12})(?:/[0-9a-z가-힣-]{1,24})? ")
@@ -73,7 +76,9 @@ def _backup(base, files, label):
     if not have: return None
     bd = os.path.join(base, "backups")
     os.makedirs(bd, mode=0o700, exist_ok=True)
-    out = os.path.join(bd, "space-move-%s-%s.tgz" % (label, time.strftime("%Y%m%d-%H%M%S")))
+    stem = os.path.join(bd, "space-move-%s-%s" % (label, time.strftime("%Y%m%d-%H%M%S")))
+    out, i = stem + ".tgz", 2
+    while os.path.lexists(out): out, i = "%s-%d.tgz" % (stem, i), i + 1
     with tarfile.open(out, "w:gz") as t:
         for f in have: t.add(f, arcname=os.path.relpath(f, base))
     os.chmod(out, 0o600)
@@ -384,6 +389,8 @@ def adopt(own, mem, slug, tags):
     if r is None: raise ValueError("active 회사가 아님: " + slug)
     tags = [t for t in tags if TAG_RE.match(t)]
     if not tags: raise ValueError("태그 없음")
+    for t in tags:
+        if t in spaces.answers(own): _answer(own, t, "")   # 회사 소속으로 정했으니 앞선 「개인」·「지우기」 답을 거둔다
     reg = os.path.join(own, "projects.txt")
     keep, move = _split_file(reg, 0, set(tags))
     _backup(own, [reg], "registry")
@@ -398,18 +405,105 @@ def adopt(own, mem, slug, tags):
     return ["%s: 프로젝트 %d" % (slug, len(move))] + sweep(own, mem, slug)
 
 
+# @MX:ANCHOR [space-forget] 소속 질문의 「지우기」: 그 태그의 프로젝트·할 일·일지 줄·기억 파일을 백업한 뒤 개인에서 뺀다
+# @MX:SPEC docs/specs/spaces.md
+def _answer(own, tag, ans):
+    p = os.path.join(own, "state", "space-answered.txt")
+    keep = [l for l in _lines(_read(p)) if l.split("|")[1:2] != [tag]]
+    if ans: keep.append("%d|%s|%s" % (int(time.time()), tag, ans))
+    _write(p, "".join(l + "\n" for l in keep))
+
+
+def _in_company(tag):
+    return any(tag in {t for t, _, _ in read_projects(os.path.join(r["data"], "projects.txt"))} for r in spaces.reads())
+
+
+def forget_sweep(own, mem, extra=()):
+    """「지우기」로 답한 태그의 것을 개인에서 뺀다. 회사 레지스트리에 있는 태그와 다른 태그가 섞인 기억은 두고, 뺄 것이 없으면 아무것도 쓰지 않는다. -> {종류: 수}"""
+    tags = {t for t in spaces.forgotten(own) | set(extra) if TAG_RE.match(t) and not _in_company(t)}
+    if not tags: return {}
+    n, files, writes = {}, [], []
+    def plan(path, keep, label=None, count=0):
+        files.append(path); writes.append((path, "".join(l + "\n" for l in keep)))
+        if label: n[label] = n.get(label, 0) + count
+    for name, col, label in (("projects.txt", 0, "프로젝트"), ("todos.txt", 0, "할 일"), ("todos-maru.txt", 0, "마루 몫"), ("todo-done.txt", 2, "완료 표시"), ("todo-src.txt", 3, None)):
+        p = os.path.join(own, name)
+        keep, move = _split_file(p, col, tags)
+        if not move: continue
+        plan(p, keep, label, len(move))
+        if name == "todos.txt":
+            plan(os.path.join(own, "suggestions.txt"), [l.split("|")[3] for l in keep if len(l.split("|")) == 4 and l.split("|")[3].strip()])
+    p = os.path.join(own, "project-state.json")
+    try: po = json.loads(_read(p) or "{}")
+    except ValueError: po = {}
+    if isinstance(po, dict) and any(_top(k) in tags for k in po):
+        files.append(p); writes.append((p, json.dumps({k: v for k, v in po.items() if _top(k) not in tags}, ensure_ascii=False, indent=2) + "\n"))
+    p = os.path.join(own, "state", "inbox.txt")
+    old = _lines(_read(p))
+    keep = [l for l in old if not ((m := re.match(r"^@([0-9A-Za-z가-힣-]{1,12})[/ ]", l)) and m.group(1) in tags)]
+    if len(keep) != len(old): plan(p, keep, "수신함", len(old) - len(keep))
+    dirs = [d for d in (os.path.join(own, "projects", t) for t in sorted(tags)) if os.path.isdir(d) and not os.path.islink(d)]
+    jw = []
+    for p in _journal_files(mem):
+        old = (_read(p) or "").split("\n")
+        keep = [l for l in old if not ((m := JLINE_RE.match(l)) and m.group(1) in tags)]
+        if len(keep) != len(old): jw.append((p, "\n".join(keep))); n["일지"] = n.get("일지", 0) + len(old) - len(keep)
+    gone = []
+    for name in _mem_names(mem):
+        raw = _mem_raw(os.path.join(mem, name))
+        if raw is None: continue
+        meta, _ = _mem_parse(raw)
+        if mem_owned(meta, tags) and all(_top(t) in tags for t in meta["tags"]): gone.append(name)
+    if files or dirs: _backup(own, files + dirs, "forget")
+    names = [os.path.relpath(p, mem) for p, _ in jw] + gone
+    if names: _backup_mem(own, mem, names)
+    for p, text in writes + jw: _write(p, text)
+    for d in dirs:   # 설계 문서 폴더는 지우지 않고 백업 자리로 옮긴다
+        dst = os.path.join(own, "backups", "space-forget-%s-%s" % (os.path.basename(d), time.strftime("%Y%m%d-%H%M%S")))
+        if not os.path.lexists(dst): os.rename(d, dst); n["설계 문서"] = n.get("설계 문서", 0) + 1
+    if gone:
+        for name in gone: os.unlink(os.path.join(mem, name))
+        _unlink_index(mem, set(gone)); _fix_index(mem)
+        n["기억"] = len(gone)
+    return n
+
+
+def forget(own, mem, tag):
+    if not TAG_RE.match(tag) or tag in spaces.ASK_SKIP: raise ValueError("태그가 올바르지 않음")
+    if _in_company(tag): raise ValueError("회사 소속 태그")
+    n = forget_sweep(own, mem, [tag])
+    _answer(own, tag, "forget")   # 빼기가 끝난 뒤에 적는다: 실패했다고 알린 지우기가 나중에 저절로 돌지 않게
+    return ["지움 %s: %s" % (tag, _count(n))]
+
+
+def _forget_quiet(own, mem):
+    """sweep 앞의 지우기. 실패해도 회사로 옮기기는 계속한다."""
+    try: n = forget_sweep(own, mem)
+    except (OSError, ValueError) as e: return ["지우기 건너뜀(%s)" % e]
+    return ["지움: " + _count(n)] if n else []
+
+
+def _count(n):
+    return ", ".join("%s %d" % kv for kv in n.items()) or "적힌 것 없음"
+
+
 def main(argv):
     if os.environ.get("MARU_SPACE", "") not in ("", "me"):
         print("거부: 개인 칸에서만 돈다"); return 1
     try:
         if len(argv) == 4 and argv[1] == "sweep":
-            out = sweep(argv[2], argv[3])
+            out = _forget_quiet(argv[2], argv[3]) + sweep(argv[2], argv[3])
         elif len(argv) == 4 and argv[1] == "sweep-mem":
-            out = sweep(argv[2], argv[3], mem_only=True)
+            out = _forget_quiet(argv[2], argv[3]) + sweep(argv[2], argv[3], mem_only=True)
+        elif len(argv) == 5 and argv[1] == "forget":
+            out = forget(argv[2], argv[3], argv[4])
+        elif len(argv) == 6 and argv[1] == "unforget":
+            if valid_slug(argv[5]) and argv[4] in spaces.forgotten(argv[2]): _answer(argv[2], argv[4], "")
+            out = []
         elif len(argv) >= 6 and argv[1] == "adopt":
             out = adopt(argv[2], argv[3], argv[4], argv[5:])
         else:
-            print("사용법: space_move.py sweep|sweep-mem <data> <mem> | adopt <data> <mem> <slug> <태그>..."); return 1
+            print("사용법: space_move.py sweep|sweep-mem <data> <mem> | adopt <data> <mem> <slug> <태그>... | forget <data> <mem> <태그> | unforget <data> <mem> <태그> <슬러그>"); return 1
     except (OSError, ValueError) as e:
         print("거부: %s" % e); return 1
     print("ok " + ("; ".join(out) if out else "옮길 것 없음"))
