@@ -162,8 +162,8 @@ async function sendText(text) {
   const id = st.cur; if (st.busy) { toast(T('sendBusy')); return; }
   if (!id) { toast(T('noWork')); return; } // 보낼 대화가 없으면 말없이 넘기지 않는다
   st.busy = true; const dk = draftKey(); const atts = myAtts(id); const tokens = atts.map((a) => a.token);
-  // since: 이보다 새 질문만 이 말로 본다. 아직 기록을 못 읽은 대화면 맥 시계와 조금 어긋날 수 있어 1분을 뺀다
-  const pend = { id, dk, text, n: tokens.length, since: st.talkFor === id ? Math.max(0, ...st.talk.filter((x) => x.role === 'user').map((x) => x.at || 0)) : Date.now() - 60000, okAt: 0 };
+  // since: 이보다 새 질문만 이 말로 본다. 기록의 때(at)는 초다. 아직 기록을 못 읽은 대화면 맥 시계와 조금 어긋날 수 있어 1분을 뺀다
+  const pend = { id, dk, text, n: tokens.length, since: st.talkFor === id ? Math.max(0, ...st.talk.filter((x) => x.role === 'user').map((x) => x.at || 0)) : Math.floor(Date.now() / 1000) - 60, okAt: 0 };
   st.pends.push(pend); st.atts = st.atts.filter((a) => !tokens.includes(a.token)); setDraft('', dk); revealStop(); st.scroll = null; render();
   const back = (msg) => {
     st.pends = st.pends.filter((p) => p !== pend); toast(msg); if (!st.key) return; // 연결이 끊겼으면 폰에 글을 남기지 않는다
