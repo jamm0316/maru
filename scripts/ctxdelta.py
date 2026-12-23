@@ -17,7 +17,8 @@ TURN_CAP = 1600          # 한 턴에 내는 글자 수 상한
 RESUME_DEC_CAP = 2400    # 재개 때 자기 프로젝트 결정 전체의 상한
 INDEX_TAG_CAP = 2400     # 기억 색인에서 범위 태그 절이 쓰는 상한
 SEARCH_CAP = 1200        # 검색기 블록 상한(recall.TURN_CAP 과 같다)
-SESSION_SEARCH_CAP = 6000   # 한 세션에서 검색기 블록이 낼 수 있는 글자 합계
+SESSION_SEARCH_CAP = 6000   # 검색기 블록이 몰아서 낼 수 있는 글자 합계(세션의 통). 쓴 만큼 차고 사용자 글마다 SEARCH_REFILL 만큼 빈다
+SEARCH_REFILL = 600      # 글마다 비우는 양. 기억 한 줄(약 300자)과 머리말·맺음 줄이 늘 들어가야 긴 대화에서 검색이 멈추지 않는다(2026-12-23: 평생 합계였을 때 대화 207개 중 36개에서 멈춤)
 SEARCH_DEC_PROJECTS = 40 # 검색 후보로 읽는 열린 프로젝트 설계 문서 수
 SHOWN_KEEP = 400         # 세션 동안 기억하는 「이미 보여 준 줄」 해시 수
 DEC_LINE, MEM_LINE = 300, 300
@@ -469,7 +470,7 @@ def late_hook(data, sid, tool, inp):
     LAST_RELAY[0] = 0
     try: out = write_relay_mark(data, sid, [], found, out, lang, n0, state["lr"] if isinstance(state.get("lr"), int) else 0)
     except Exception: pass
-    state.update(rs=(rs + ids)[-80:], rc=rc + len(search), sh=(sh + [k for k, _t in skeys])[-SHOWN_KEEP:], lr2=LAST_RELAY[0])
+    state.update(rs=(rs + ids)[-SHOWN_KEEP:], rc=rc + len(search), sh=(sh + [k for k, _t in skeys])[-SHOWN_KEEP:], lr2=LAST_RELAY[0])
     save_state(data, sid, state)
     hold = chg and any(x.get("m") == "feedback" for x in items)
     mempick.note(st, "hold" if hold else "tool", len(items))
@@ -695,6 +696,7 @@ def delta(data, mem, home, lang, env_project, inp):
     rs = list(state["rs"]) if state and isinstance(state.get("rs"), list) else []
     rc = state["rc"] if state and isinstance(state.get("rc"), int) else 0
     if prompt and not resume:
+        rc = max(0, min(rc, SESSION_SEARCH_CAP) - SEARCH_REFILL)
         try:
             sdecs = search_decisions(data, env_project) if data else {}
             tl = transcript_tail(inp)
@@ -704,7 +706,7 @@ def delta(data, mem, home, lang, env_project, inp):
                                               sh_set | {k for k in ikeys if k}, ctx, sid)
         except Exception:
             search, ids, skeys, found = "", [], [], []
-        if search: rs = (rs + ids)[-80:]; rc += len(search)
+        if search: rs = (rs + ids)[-SHOWN_KEEP:]; rc += len(search)
     out, used_idx = compose(items, search, lang, TURN_CAP if state is not None else TURN_CAP + RESUME_DEC_CAP)
     lrs = [state[k] for k in ("lr", "lr2") if isinstance(state.get(k), int) and state[k]] if state is not None and not resume else []   # lr 은 글과 함께, lr2 는 도구를 쓸 때 넣은 표지
     if lrs:
