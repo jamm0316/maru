@@ -9,9 +9,11 @@ Object.assign(module.exports, { approvals });
 const ST = require('./state');
 const { ROOT, TEST_UI } = ST;
 const SYS = require('./system');
+const WS = require('./workspaces');
 
 let busy = false;
 const askFile = () => path.join(ROOT, 'data', 'state', 'space-ask.txt');
+const answeredFile = () => path.join(ROOT, 'data', 'state', 'space-answered.txt');
 function approvals() {
   if (TEST_UI || !ROOT) return [];
   const sp = require('./spaces');
@@ -21,7 +23,7 @@ function approvals() {
   return L.askApprovals(L.readAskRows(askFile()), s.companies);
 }
 
-// slug: 회사 slug 또는 '' (개인). 어느 쪽이든 끝나면 그 태그 줄을 뺀다
+// slug: 회사 slug, '' (개인), L.ASK_FORGET(지우기: 확인 창 뒤 `maru space forget`). 어느 쪽이든 끝나면 그 태그 줄을 뺀다
 ipcMain.handle('inbox:space-ask', async (e, tag, slug) => {
   if (!SYS.fromMain(e) || TEST_UI || !ROOT) return { ok: false, reason: 'invalid' };
   if (typeof tag !== 'string' || (slug !== '' && typeof slug !== 'string')) return { ok: false, reason: 'invalid' };
@@ -33,13 +35,16 @@ ipcMain.handle('inbox:space-ask', async (e, tag, slug) => {
     const s = sp.readSpaces();
     const v = L.checkAskAnswer(L.readAskRows(askFile()), s ? s.companies : [], tag, slug);
     if (!v.ok) return v.reason === 'gone' ? { ok: true, gone: true } : { ok: false, reason: 'invalid' };
-    if (slug === '') { L.removeAskTag(askFile(), tag); return { ok: true, kept: true }; }
+    if (slug === '') { if (!L.noteAskKept(answeredFile(), tag, Date.now())) return { ok: false, reason: 'save' }; L.removeAskTag(askFile(), tag); return { ok: true, kept: true }; }
     const bin = path.join(ROOT, 'bin', 'maru');
     if (!SYS.isFileSafe(bin)) return { ok: false, reason: 'space-fail', detail: '' };
+    const forget = slug === L.ASK_FORGET;
+    if (forget && !(await require('./inbox-setup').confirmBox(WS.tr('dlg.spaceForget.title', { tag }), WS.tr('dlg.spaceForget.detail'), WS.tr('inbox.space.forget')))) return { ok: false, reason: 'cancel' };
     // 잠금 대기(개인·회사 각 3회×5초)가 시간 한도 안에 끝나게 한다(한도에 걸려 bash 만 죽고 python 이 잠금 밖에서 쓰는 일을 막는다)
-    const r = await SYS.exec(bin, ['space', 'adopt', slug, tag], { timeout: 180000, closeStdin: true, env: { ...SYS.childEnv(false), MARU_SPACE_MOVE_TRIES: '3' } });
+    const r = await SYS.exec(bin, forget ? ['space', 'forget', tag] : ['space', 'adopt', slug, tag], { timeout: 180000, closeStdin: true, env: { ...SYS.childEnv(false), MARU_SPACE_MOVE_TRIES: '3' } });
     const d = L.adoptVerdict(r.stdout, r.stderr);
     if (d.ok) L.removeAskTag(askFile(), tag); // 실패하면 질문을 남겨 다시 답할 수 있게
-    return d.ok ? { ok: true, moved: true } : { ok: false, reason: 'space-fail', detail: d.detail };
+    if (!d.ok) return { ok: false, reason: forget ? 'space-forget-fail' : 'space-fail', detail: d.detail };
+    return forget ? { ok: true, forgot: true } : { ok: true, moved: true };
   } finally { busy = false; }
 });

@@ -9,6 +9,8 @@ const { readRegular } = isNode ? require('./workspace-data') : globalThis.MaruLi
 const ASK_MAX_BYTES = 64 * 1024;
 const ASK_MAX_ROWS = 20;
 const ASK_LINE_RE = /^([0-9]{1,12})\|([0-9A-Za-z가-힣-]{1,12})$/;
+const ASK_SKIP = ['개인', 'me', 'personal']; // 칸 이름을 태그로 쓴 줄은 묻지 않는다(scripts/spaces.py ASK_SKIP 과 같다)
+const ASK_FORGET = '!forget'; // 「지우기」 답. 회사 slug 는 글자로 시작하므로 겹치지 않는다
 const askTagOf = (line) => { const m = ASK_LINE_RE.exec(String(line).replace(/\r$/, '')); return m ? m[2] : null; };
 
 // 파일 글 -> [{ at, tag }] (틀린 줄은 버린다. 같은 태그는 한 번, 최대 20줄)
@@ -16,7 +18,7 @@ function parseAskLines(text) {
   const out = []; const seen = new Set();
   for (const raw of String(text || '').split('\n')) {
     const m = ASK_LINE_RE.exec(raw.replace(/\r$/, ''));
-    if (!m || seen.has(m[2])) continue;
+    if (!m || seen.has(m[2]) || ASK_SKIP.includes(m[2])) continue;
     seen.add(m[2]); out.push({ at: Number(m[1]), tag: m[2] });
     if (out.length >= ASK_MAX_ROWS) break;
   }
@@ -36,7 +38,7 @@ function askApprovals(rows, companies) {
 // 렌더러가 보낸 (태그, 회사 slug) 를 지금 줄·회사 목록과 대조한다. slug 가 비면 「개인」. -> { ok, reason? }
 function checkAskAnswer(rows, companies, tag, slug) {
   if (typeof tag !== 'string' || !rows.some((r) => r.tag === tag)) return { ok: false, reason: 'gone' };
-  if (slug === null || slug === undefined || slug === '') return { ok: true };
+  if (slug === null || slug === undefined || slug === '' || slug === ASK_FORGET) return { ok: true };
   const hit = (Array.isArray(companies) ? companies : []).some((c) => c && c.state === 'active' && c.slug === slug);
   return hit ? { ok: true } : { ok: false, reason: 'invalid' };
 }
@@ -71,8 +73,18 @@ function removeAskTag(file, tag) {
     return true;
   } catch (e) { return !!(e && e.code === 'ENOENT'); }
 }
+// 「개인」 답을 남긴다(`<epoch초>|<태그>|me`). 레지스트리에 없는 태그를 회고 때마다 다시 묻지 않게 한다. 읽는 쪽은 scripts/spaces.py answers. -> boolean
+function noteAskKept(file, tag, now) {
+  const fs = require('fs'); let fd = null;
+  if (typeof tag !== 'string' || askTagOf('1|' + tag) !== tag) return false;
+  try {
+    fd = fs.openSync(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_APPEND | fs.constants.O_NOFOLLOW, 0o600);
+    fs.writeSync(fd, Math.floor(now / 1000) + '|' + tag + '|me\n');
+    return true;
+  } catch { return false; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
+}
 
-const api = { ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag };
+const api = { ASK_LINE_RE, ASK_FORGET, noteAskKept, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

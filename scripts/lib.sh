@@ -1038,7 +1038,7 @@ PY
   return 0
 }
 
-# ---- 칸 옮기기: space_move sweep | adopt <회사 slug> <태그>...  (scripts/space_move.py, docs/specs/spaces.md 「소속과 원본」)
+# ---- 칸 옮기기: space_move sweep | adopt <회사 slug> <태그>... | forget <태그>  (scripts/space_move.py, docs/specs/spaces.md 「소속과 원본」)
 # 개인 칸에서만. 개인 잠금($STATE/lock.d)과 active 회사마다 그 data 의 state/lock.d 를 잡고 부른다(못 잡으면 하지 않는다). 결과 한 줄을 출력하고 로그에 남긴다.
 space_move() {
   local rc
@@ -1061,7 +1061,8 @@ _space_move_held() {
   if [ $rc -eq 0 ]; then res=$(python3 -I "$_maru_lib/space_move.py" "${1:-}" "$MARU_DATA" "$MEM" "${@:2}" 2>&1); rc=$?
   else res="거부: 회사 칸 잠금을 못 잡음"; fi
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <<< "$held"
-  case "$res" in *기억*)
+  case "$res" in *지움*기억*|*지움*일지*) hist_commit "space-move: 지우기로 답한 태그의 기억을 뺌" "$MEM" ;;
+  *기억*)
     hist_commit "space-move: 회사 소속 기억을 회사 칸으로" "$MEM" ;;
   esac
   declare -F log >/dev/null && log "칸 옮기기: $res"
@@ -1369,6 +1370,7 @@ project_add() {
   [ "$tries" -ge 1 ] || tries=1; [ "$tries" -le 12 ] || tries=12
   lock=$STATE/lock.d
   mkdir -p "$STATE" 2>/dev/null
+  python3 -I "$_maru_lib/space_move.py" unforget "$MARU_DATA" "$MEM" "$tag" "$slug" >/dev/null 2>&1   # 사용자가 다시 시작한 일: 「지우기」 답을 거둔다(등록 대기로 끝나도 나중에 합쳐지게 잠금 앞에서)
   if ! acquire_lock "$lock" "$tries"; then
     # 회고·정리가 잠금을 쥐고 있다: 기다리지 않고 대기 파일로 남긴다(그쪽이 합친다). 같은 태그/슬러그가 이미 대기 중이면 새로 남기지 않는다
     local pd pf n

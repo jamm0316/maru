@@ -1194,7 +1194,7 @@
     const r = res && res.reason;
     if (r === 'risky') return T('inbox.err.risky') + (res.risks && res.risks.length ? '  ' + res.risks.join(' / ') : '');
     if (r === 'rejected' || r === 'cand-fail' || r === 'cand-reject') return T(r === 'rejected' ? 'inbox.err.rejected' : r === 'cand-fail' ? 'inbox.err.candFail' : 'inbox.err.candReject', { detail: res.detail || '' });
-    if (r === 'space-fail') return T('inbox.err.spaceFail', { detail: res.detail || '' });
+    if (r === 'space-fail' || r === 'space-forget-fail') return T(r === 'space-fail' ? 'inbox.err.spaceFail' : 'inbox.err.spaceForgetFail', { detail: res.detail || '' });
     if (r === 'check-failed') return T('inbox.err.check');
     if (r === 'install-failed') return T('inbox.err.install');
     if (['exists', 'changed', 'builtin', 'trash', 'save', 'busy', 'not-maru', 'sk-problem', 'sk-risky', 'sk-layout'].includes(r)) return T('inbox.err.' + r);

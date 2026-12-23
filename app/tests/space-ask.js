@@ -60,6 +60,16 @@ t('소속 질문: adopt 결과 첫 줄 ok 만 성공, 실패는 이유 한 줄',
 });
 t('소속 질문: main 은 회사 칸에서 읽지 않고, 렌더러는 태그·slug 만 보낸다', () => {
   const m = fs.readFileSync(path.join(__dirname, '..', 'main', 'space-ask.js'), 'utf8');
-  assert.ok(/curSpace\(\) !== 'me'\) return \[\]/.test(m) && /\['space', 'adopt', slug, tag\]/.test(m) && /childEnv\(false\)/.test(m));
+  assert.ok(/curSpace\(\) !== 'me'\) return \[\]/.test(m) && /\['space', 'adopt', slug, tag\]/.test(m) && /confirmBox\([\s\S]*\['space', 'forget', tag\]/.test(m) && /childEnv\(false\)/.test(m));
   assert.ok(/inboxSpaceAsk\(a\.slug, slug\)/.test(srcText('renderer/renderer.js')));
+});
+t('소속 질문: 칸 이름 태그는 묻지 않고, 「지우기」도 지금 줄과 대조하며, 「개인」 답을 남긴다', () => {
+  assert.deepStrictEqual(L.parseAskLines('1|개인\n2|me\n3|garden\n').map((r) => r.tag), ['garden']);
+  const rows = [{ at: 1, tag: 'garden' }];
+  assert.deepStrictEqual(L.checkAskAnswer(rows, COS, 'garden', L.ASK_FORGET), { ok: true });
+  assert.strictEqual(L.checkAskAnswer(rows, COS, 'other', L.ASK_FORGET).reason, 'gone');
+  const f = path.join(fs.mkdtempSync(path.join(tmp, 'ans-')), 'space-answered.txt');
+  assert.ok(L.noteAskKept(f, 'garden', 5000));
+  assert.ok(!L.noteAskKept(f, 'a|b', 5000));
+  assert.strictEqual(fs.readFileSync(f, 'utf8'), '5|garden|me\n');
 });
