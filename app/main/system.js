@@ -205,7 +205,7 @@ const checkHooks = () => checkHooksFor('me');
 async function checkDream() {
   const r = await exec('/bin/launchctl', ['print', 'gui/' + process.getuid() + '/com.maru.dream'], { timeout: 5000 });
   if (r.code === 0) return row('dream', 'ok', 'dream.ok');
-  if (r.code !== null) return row('dream', 'need', 'dream.no');
+  if (r.code !== null) return row('dream', 'need', 'dream.no', null, ROOT && isFileSafe(path.join(ROOT, 'install.sh')) ? 'install' : undefined);
   return row('dream', 'unknown', 'set.fail');
 }
 
@@ -247,10 +247,6 @@ function checkAutoDone() { // 일을 마치고 조용해진 하위 세션을 완
   const on = S.approved.autoDone !== false;
   return row('autodone', on ? 'ok' : 'optional', on ? 'autodone.on' : 'autodone.off', null, null, { toggle: { on, available: true, kind: 'autodone' } });
 }
-function checkSchedules() { // 「예약 모두 멈춤」: 켜져 있으면(paused) 어떤 예약도 돌지 않는다
-  const on = require('./schedules').current().paused;
-  return row('sched', on ? 'optional' : 'ok', on ? 'sched.set.on' : 'sched.set.off', null, null, { toggle: { on, available: !!ROOT, kind: 'sched' } });
-}
 async function checkCalendar() {
   const on = !!(S.profile && S.profile.calendar);
   const toggle = { on, available: !!S.profile };
@@ -289,9 +285,9 @@ async function checkCompanyAuth(slug) {
   if (!r || !r.ok || r.loggedIn === null) return row('auth', 'unknown', 'auth.fail', null, 'login');
   return r.loggedIn ? row('auth', 'ok', 'auth.co.ok') : row('auth', 'need', 'auth.out', null, 'login');
 }
-// 설정 창의 구획(칸). 반환 { sections: [{ id: 'mac'|'me'|'company/<slug>', title, rows, locked? }], cur, curName }
+// 설정 창의 구획(칸). 반환 { sections: [{ id: 'mac'|'me'|'company/<slug>', name?, rows, locked? }], cur, curName }
 //   mac: 이 맥 전체(권한·새벽 정리·세션 설정). 개인 칸에서는 me + active 회사 모두, 회사 칸에서는 지금 회사 하나만 싣는다.
-//   회사 칸에서는 개인 값을 읽지도 보내지도 않는다(me 구획은 locked 이고 rows 가 비어 있다). title 은 i18n 열쇠(회사는 이름을 name 에)
+//   회사 칸에서는 개인 값을 읽지도 보내지도 않는다(me 구획은 locked 이고 rows 가 비어 있다). 회사는 이름을 name 에 싣는다. 화면 묶음은 L.settingsGroups 가 나눈다
 // 각 점검은 병렬·개별 타임아웃. 초과/예외는 '확인 불가'.
 async function settingsRows(recheckCalendar) {
   const SP = require('./spaces');
@@ -306,17 +302,16 @@ async function settingsRows(recheckCalendar) {
     guard('acc', checkAccessibility, 3000), guard('screen', checkScreen, 3000), guard('auto', checkAutomation, 1000),
     guard('cal', checkCalendar, 1000), guard('resume', checkResume, 1000), guard('wspv', checkWsPreview, 1000),
     guard('autochild', checkAutoChild, 1000), guard('anychild', checkAnyChild, 1000), guard('autowake', checkAutoWake, 1000), guard('autodone', checkAutoDone, 1000),
-    guard('sched', checkSchedules, 1000),
   ]);
   const me = vis.me ? Promise.all([guard('auth', checkAuth, 20000), guard('hooks', checkHooks, 5000), guard('mem', () => checkMemoryFor('me'), 3000)]) : Promise.resolve([]);
   const cos = Promise.all(shown.map(async (c) => ({
-    id: c.space, title: 'set.sec.co', name: c.name,
+    id: c.space, name: c.name,
     rows: await Promise.all([guard('auth', () => checkCompanyAuth(c.slug), 20000, c.space), guard('hooks', async () => { const h = await checkHooksFor(c.space); return h.status === 'need' ? { ...h, action: 'hooksSync' } : h; }, 5000, c.space), guard('mem', () => checkMemoryFor(c.space), 3000, c.space)]),
   })));
   const [macRows, meRows, coSecs] = await Promise.all([mac, me, cos]);
   const cs = shown.find((c) => c.space === cur);
   return {
-    sections: [{ id: 'mac', title: 'set.sec.mac', rows: macRows }, { id: 'me', title: 'set.sec.me', rows: meRows, locked: !vis.me }, ...coSecs],
+    sections: [{ id: 'mac', rows: macRows }, { id: 'me', rows: meRows, locked: !vis.me }, ...coSecs],
     cur, curName: cs ? cs.name : '',
   };
 }

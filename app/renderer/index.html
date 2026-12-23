@@ -120,7 +120,7 @@
 
   <div id="root-missing" class="warn" role="alert" data-i18n="root.missing" hidden>마루 저장소를 찾지 못했습니다. ~/.config/maru/root 에 경로를 적어 주세요.</div>
   <div id="home-warn" class="warn" role="alert" hidden></div>
-  <div id="meet-banner" class="warn meet" role="region" hidden data-i18n-aria="meet.banner" aria-label="">
+  <div id="meet-banner" class="meet" role="region" hidden data-i18n-aria="meet.banner" aria-label="">
     <span id="meet-text" data-i18n="meet.banner"></span>
     <button type="button" class="btn primary" id="meet-start" data-i18n="meet.start"></button>
     <button type="button" class="btn ghost" id="meet-dismiss" data-i18n="meet.dismiss" data-i18n-aria="meet.dismiss.aria"></button>
@@ -153,7 +153,7 @@
         <div id="proj-note" class="hint proj-note" role="status"></div>
       </section>
       <section class="card sched-card" id="sched-card" role="group" data-i18n-aria="sched.card.aria" hidden>
-        <div class="head"><h2 class="eyebrow" data-i18n="sched.eyebrow">예약</h2><span class="pill unknown" id="sched-paused" data-i18n="sched.paused" hidden>멈춤</span></div>
+        <div class="head"><h2 class="eyebrow" data-i18n="sched.eyebrow">예약</h2><span class="sched-run" id="sched-run"></span></div>
         <div id="sched-list" class="stack gap4" role="list"></div>
       </section>
       <section class="card cal-card" id="cal-card" role="group" data-i18n-aria="cal.card.aria">
@@ -707,11 +707,12 @@
   </div>
 </div>
 <div class="backdrop" id="dlg-settings" hidden>
-  <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="set-title">
-    <div class="dlg-head"><div class="set-headl"><h2 class="dlg-title serif" id="set-title" data-i18n="set.title">설정</h2><span class="set-cur" id="set-cur" role="status"></span></div>
-      <div class="btn-row"><button type="button" class="btn" id="set-recheck" data-i18n="set.recheck">다시 확인</button><button type="button" class="btn ghost" id="set-close" data-i18n="common.close">닫기</button></div></div>
-    <div class="rows" id="set-rows" role="list"></div>
-    <div class="foot" id="set-foot" data-i18n="set.footer"></div>
+  <div class="dialog st" role="dialog" aria-modal="true" aria-labelledby="set-title">
+    <nav class="st-side" aria-labelledby="set-title"><h2 class="st-title" id="set-title" data-i18n="set.title">설정</h2><div class="st-navs" id="set-nav"></div></nav>
+    <div class="st-main">
+      <div class="st-head"><h3 class="st-group" id="set-group"></h3><span class="set-cur" id="set-cur" role="status"></span><button type="button" class="st-x" id="set-close" data-k="close" data-i18n-aria="common.close" data-i18n-title="common.close" aria-label="닫기">×</button></div>
+      <div class="st-rows" id="set-rows" role="list" aria-labelledby="set-group"></div>
+    </div>
   </div>
 </div>
 
@@ -822,6 +823,7 @@
 <script src="renderer-onboard.js"></script>
 <script src="renderer-find.js"></script>
 <script src="renderer-recap.js"></script>
+<script src="renderer-settings.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

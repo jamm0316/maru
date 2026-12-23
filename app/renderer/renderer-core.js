@@ -65,7 +65,7 @@
   function trapTab(e) {
     const top = modals[modals.length - 1];
     if (!top) return;
-    const f = [...top.el.querySelectorAll('button, input, textarea, [tabindex]:not([tabindex="-1"]), pre[tabindex]')].filter((n) => !n.disabled && !n.hidden && n.offsetParent !== null);
+    const f = [...top.el.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"]), pre[tabindex]')].filter((n) => !n.disabled && !n.hidden && n.offsetParent !== null);
     if (!f.length) { e.preventDefault(); return; }
     const first = f[0]; const last = f[f.length - 1];
     if (e.shiftKey && (document.activeElement === first || !top.el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }

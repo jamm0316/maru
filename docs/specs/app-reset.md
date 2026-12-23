@@ -1,5 +1,5 @@
 # 처음부터 다시 시작(초기화)
-설정 창 맨 아래 「위험」 칸과 앱 메뉴의 「처음부터 다시 시작」은(사용자 메뉴에는 없다. [user-menu.md](user-menu.md) R3·R4) 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮기고 앱을 다시 시작한다. 옛 「첫 만남 다시 하기」(`/first-meeting` 붙여넣기)를 바꾼 것이다. 새 사용자에게 보이는 첫 만남 띠(`meet:start`)는 그대로 둔다. 앱 뼈대 규칙은 [app-shell.md](app-shell.md) 를 따른다.
+설정 창 「고급」 묶음 맨 아래 단추와 앱 메뉴의 「처음부터 다시 시작」은(사용자 메뉴에는 없다. [user-menu.md](user-menu.md) R3·R4) 개인 기억·이름·할 일·제안을 휴지통 폴더 하나로 옮기고 앱을 다시 시작한다. 옛 「첫 만남 다시 하기」(`/first-meeting` 붙여넣기)를 바꾼 것이다. 새 사용자에게 보이는 첫 만남 띠(`meet:start`)는 그대로 둔다. 앱 뼈대 규칙은 [app-shell.md](app-shell.md) 를 따른다.
 
 ## 약속
 - R1. 옮길 것: 기억 폴더(`CLAUDE_CONFIG_DIR` 를 따르는 `memDir`), `data/profile.json`, `todos.txt`, `todo-done.txt`, `suggestions.txt`, `skill-proposals/`, `squad-proposals/`, `tips.json`(기능 소개 기록, tips.md), `recap/`(마루 리캡, recap.md). 휴지통(`~/.Trash`)의 「마루 초기화 <시각>」 폴더 하나로 `rename` 한다. 영구 삭제는 하지 않는다. 있는 항목만 옮긴다. 휴지통 폴더는 재귀 없이 새로 만든다. 같은 분에 이미 있으면(`EEXIST`) 이름 뒤에 「 2」「 3」… 을 붙여 20번까지 다시 만들고, 넘으면 실패로 끝낸다(앞서 옮긴 것을 덮지 않는다). 옮기기 전마다 대상 경로가 없는지 보고, 있으면 덮지 않고 `EEXIST` 실패로 되돌린다.
@@ -15,7 +15,7 @@
 - R11. 칸 고르기(칸 설계 [spaces.md](spaces.md)): 개인 칸에서 active 회사가 있으면 렌더러가 칸 체크 상자 창(`#dlg-reset-pick`, 개인·회사 이름들, 처음에는 모두 비어 있고 하나도 안 고르면 「계속」이 꺼져 있다)을 먼저 보이고, 고른 칸 배열을 `reset:start` 로 보낸다(고를 칸이 하나뿐이면 창 없이 곧장 R3 확인 창). 회사 칸에서 열면 그 회사 하나만 고를 수 있다(개인·다른 회사는 `resetScopesPick` 이 main 에서 걸러 낸다, 한 방향 공유). 고른 칸마다 R1 과 같은 항목(그 칸 data 아래 같은 파일들, 그 칸 `claudeDirFor` 의 기억 폴더)을 같은 휴지통 폴더 아래 칸별 하위 폴더(`개인/`, `회사-<slug>/`)로 옮긴다. 칸마다 그 칸 `data/state/lock.d` 를 쥐고 `reset-at` 을 쓰며(R4·R10), 하나라도 실패하면 모두 되돌린다(R5). 회사 로그인·회사 등록(`spaces.json`)·회사 `settings.json` 은 옮기지 않는다. 개인을 고르지 않으면 `setup.json`·`reset-note` 를 건드리지 않아 첫 만남으로 돌아가지 않고, 렌더러도 `maru.role.v1` 을 지우지 않는다(`reset:start` 결과 `me:false`). 확인 창 본문(R3)은 개인이 있으면 지금처럼 + 회사 이름 줄, 회사만이면 `reset.co.detail`. 못 고친 길: 회사 칸 옛 대화를 앱이 다시 켤 때 이어 열지 않는 R9 판정은 개인 `reset-at` 만 본다(회사 칸 이어 열기는 막지 못함).
 
 ## 흐름
-1. 설정 창 「위험」 칸(`startReset(true)`) 또는 앱 메뉴(`ui:reset`) → 렌더러 `startReset` → `maru.resetStart()` → main `reset:start`.
+1. 설정 창 「고급」 묶음의 단추(`startReset(true)`) 또는 앱 메뉴(`ui:reset`) → 렌더러 `startReset` → `maru.resetStart()` → main `reset:start`.
 2. main 이 `resetAllowed` 로 허용 여부를 보고, 개수를 세어 확인 창을 띄운다.
 3. 확인하면 `resetPlan` 이 옮길 목록을 만들고 `reset-at` 을 쓴다.
 4. `resetRun` 이 폴더를 만들고 항목을 옮기며 마지막에 `resetSetupState` 로 `setup.json` 을 쓴다.
