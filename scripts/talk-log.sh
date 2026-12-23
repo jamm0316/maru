@@ -857,6 +857,31 @@ if gate_out:
     sys.stdout.write(gate_out + "\n")   # 막은 호출은 활동 기록에 남기지 않는다(뒤따르는 post 가 없다)
     sys.stdout.flush()
     sys.exit(0)
+def late():
+    # 작은 모델이 옆에서 찾은 기억(memory-search.md S17): 찾는 중이거나 찾아 둔 것이 있을 때만 ctxdelta 를 읽는다. 하위 에이전트의 호출에는 넣지 않는다
+    if kind != "pre" or trunc or o.get("agent_id"):
+        return None
+    data = os.path.dirname(os.path.dirname(dirpath))
+    p = os.path.join(data, "state", "pick", "late", sid + ".json")
+    if not os.path.lexists(p):
+        try:   # 방금 다른 호출에 내줬으면(2초 안) 같은 메시지의 고치는 호출인지 late_hook 이 본다
+            if time.time() - os.lstat(p + ".told").st_mtime > 2:
+                return None
+        except OSError:
+            return None
+    sys.path.insert(0, sys.argv[3])
+    import ctxdelta
+    return ctxdelta.late_hook(data, sid, tool, o.get("tool_input"))
+
+try:
+    late_out = late()
+except Exception:
+    late_out = None
+if late_out:
+    sys.stdout.write(json.dumps(late_out, ensure_ascii=False, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+    if "permissionDecision" in late_out["hookSpecificOutput"]:
+        sys.exit(0)   # 멈춘 호출은 활동 기록에 남기지 않는다(gate 와 같다)
 try:
     nudge_out = nudge()
 except Exception:
@@ -892,11 +917,12 @@ try:
 finally:
     os.close(fd)
 EOF_ACT
-  # 표준출력은 계획 재촉 JSON 한 줄(post, R28)과 계획 먼저 JSON 한 줄(pre, R30)만 그대로 낸다. 그 밖의 출력은 버린다.
-  nout=$("$py" -I -S -c "$ACT" "$role" "$dir" 2>/dev/null)
+  # 표준출력은 계획 재촉 JSON 한 줄(post, R28)과 계획 먼저 JSON 한 줄(pre, R30), 옆에서 찾은 기억 한 줄(pre, memory-search S17)만 그대로 낸다. 그 밖의 출력은 버린다.
+  nout=$("$py" -I -S -c "$ACT" "$role" "$dir" "$here" 2>/dev/null)
   case "$role:$nout" in
     'post:{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"'*'"}}') printf '%s\n' "$nout" ;;
     'pre:{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"'*'"}}') printf '%s\n' "$nout" ;;
+    'pre:{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"'*'"}}') printf '%s\n' "$nout" ;;   # 옆에서 찾은 기억(memory-search.md S17)
   esac
   exit 0
 fi
