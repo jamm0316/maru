@@ -668,7 +668,14 @@ ipcMain.on('read:mark', (e, kind) => {
 const FAKE_READ_SEND = !!TEST_UI && (TEST_UI === 'readmermaid' || TEST_UI === 'readmermaidbig' || TEST_UI === 'readsurfste' || TEST_UI === 'readsurfsteopen' || TEST_UI === 'read' || TEST_UI === 'readrail' || TEST_UI === 'readwait' || TEST_UI === 'readsurf' || TEST_UI === 'readsurftop' || TEST_UI === 'readsurfwx' || TEST_UI === 'readsurfpx' || TEST_UI === 'readempty' || TEST_UI === 'start' || TEST_UI === 'readcmd' || TEST_UI === 'readatt' || TEST_UI === 'readghost' || TEST_UI === 'readbusy' || TEST_UI === 'readqueue' || TEST_UI === 'readstop' || TEST_UI === 'readended' || TEST_UI === 'readfill' || TEST_UI === 'readhold' || TEST_UI === 'readpaste' || TEST_UI === 'readpasteopen' || TEST_UI === 'readdrop' || TEST_UI === 'readask' || TEST_UI === 'readasked' || TEST_UI === 'readmenu' || TEST_UI === 'readperm' || TEST_UI === 'readpermpart' || TEST_UI === 'readsurvey' || TEST_UI === 'spacesread' || TEST_UI === 'spacesmeetread'); // 시험 전용: 실제로 쓰지 않고 성공만 돌려준다
 // @MX:ANCHOR [read-send-ipc] 보내기 입구: 슬래시, 이미지, 세 길을 가른다
 // @MX:SPEC docs/specs/reading-view.md
+// 폰에서 보낸 말이면 답을 채팅 말투로(mobile R19): 훅이 제출 때 읽으므로 보내기 전에 적고, 거절되면 되돌린다. e.mobile 은 mobile.js 가 만든 이벤트에만 있다
 ipcMain.handle('read:send', async (e, arg) => {
+  const w = arg && typeof arg === 'object' && arg.auto !== true ? SYS.wsFrom(e, arg.id) : null; // 맡아 둔 명령을 앱이 보낼 때(auto)는 표지를 그대로 둔다
+  const was = w ? ASK.phoneMark(w, !!(e && e.mobile)) : false;
+  let r = null;
+  try { r = await readSendAny(e, arg); return r; } finally { if (w && !(r && r.ok === true)) ASK.phoneMark(w, was); }
+});
+async function readSendAny(e, arg) {
   const w = arg && typeof arg === 'object' ? SYS.wsFrom(e, arg.id) : null;
   if (!w) return { ok: false, reason: 'invalid' };
   w.userSentAt = Date.now(); // 알림 종류(notices R13): 사람이 앱에서 보낸 글로 시작한 턴인지 본다(메모리에만)
@@ -718,7 +725,7 @@ ipcMain.handle('read:send', async (e, arg) => {
   if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); } // 새 세션에서 첫 프롬프트를 보냈다
   w.draft = L.draftStep(w.draft, data); // 붙여넣기 뒤의 Enter 가 초안을 비운다
   return { ok: true };
-});
+}
 
 // ---- 읽기 화면 입력창: 이미지 붙이기 ----
 // 클립보드의 이미지를 main 이 직접 읽어 파일로 쓰고 표(token)만 돌려준다. 경로는 렌더러에 주지 않는다

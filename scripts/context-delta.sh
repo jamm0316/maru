@@ -37,4 +37,17 @@ case "${MARU_PARENT_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *) case "${MARU_WS:-}" in 
       fi
     fi ;;
 esac ;; esac
+# 폰에서 보낸 말(mobile R19): 앱이 폰 보내기 때 data/state/app/<앱 세션>.phone 을 쓰고, 맥에서 보내면 지운다. 있으면 이 턴의 답을 채팅 말투로 쓰게 한다.
+# 하위 세션의 답은 마루에게 가는 보고(child R31)라 붙이지 않는다. 12시간이 지난 표지는 보지 않는다.
+case "${MARU_APP_SESSION:-}" in ''|*[!A-Za-z0-9-]*) ;; *)
+  pf="${MARU_DATA:-${MARU_HOME:-}/data}/state/app/$MARU_APP_SESSION.phone"
+  if { [ -z "${MARU_PARENT_WS:-}" ] || [ "$MARU_PARENT_WS" = "${MARU_WS:-}" ]; } && [ "${#MARU_APP_SESSION}" -ge 8 ] && [ "${#MARU_APP_SESSION}" -le 64 ] \
+     && [ -f "$pf" ] && [ ! -L "$pf" ] && [ -O "$pf" ] && [ -n "$(find "$pf" -mmin -720)" ] && printf '%s' "$input" | grep -q '"hook_event_name": *"UserPromptSubmit"'; then
+    if [ "${MARU_LANG:-ko}" = en ]; then
+      printf '%s\n' '[Maru phone reply rule] The user sent this from the phone, where each paragraph becomes one chat bubble. For this answer only, write as if texting: 2 to 5 short paragraphs, blank line between them, one idea and one or two sentences each. The first paragraph is the answer (the maru-react line still goes before it). No headings, no tables, no title line. Use a list only for 3 or more parallel items, at most 5 lines. This replaces the rule to write structured answers as a maru-surface block: use one block only for a chart, a choice the user must make, or a message to another Project (project line). If there is much more to say, give the gist and say in one line what else you can tell. Never drop a failure, a risk, or something you did not verify to be short. Keep the tone and labels the user set. Files, code and messages you write for others keep their normal form.'
+    else
+      printf '%s\n' '[마루 폰 답 규칙] 사용자가 이 말을 폰에서 보냈다. 폰에서는 문단 하나가 채팅 말풍선 하나가 된다. 이번 답만 메신저로 말하듯 쓴다: 짧은 문단 2~5개, 문단 사이는 빈 줄, 문단마다 한 가지 이야기를 한두 문장으로. 답을 맨 앞 문단에 둔다(maru-react 줄은 그대로 먼저 낸다). 제목·표·머리말은 쓰지 않는다. 목록은 나란한 것이 셋 이상일 때만 다섯 줄까지. 구조가 있는 답을 maru-surface 블록으로 쓰라는 규칙 대신 이 규칙을 따른다: 블록은 그래프, 사용자가 골라야 하는 선택, 다른 Project 에 전할 말(project 줄)이 있을 때만 하나 쓴다. 할 말이 훨씬 많으면 요점만 말하고 무엇을 더 말해 줄 수 있는지 한 줄로 알린다. 짧게 쓰려고 실패·위험·확인 못 한 것을 빼지 않는다. 사용자가 정한 말투와 표시는 지킨다. 파일·코드·남에게 보낼 글은 원래 형식대로 쓴다.'
+    fi
+  fi ;;
+esac
 exit 0

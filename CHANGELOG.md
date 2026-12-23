@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- When you write from your phone, Maru answers like a chat: a few short messages with the answer first. When you write from your Mac, answers stay as they are.
+
 ## [1.10.7] - 2026-12-23
 
 ### Changed

@@ -332,6 +332,20 @@ check "부모와 자기 id 가 같으면 붙지 않는다" sh -c '[ -z "$1" ]' _
 check "id 형식이 틀리면 붙지 않는다" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit $SID "일해" "MARU_PARENT_WS=pa;rent" MARU_WS=child00001)"
 check "회고 실행(AGENT_REFLECTING)에는 붙지 않는다" sh -c '[ -z "$1" ]' _ "$(ev UserPromptSubmit $SID "일해" MARU_PARENT_WS=parent0001 MARU_WS=child00001 AGENT_REFLECTING=1)"
 
+echo "== 폰에서 보낸 말의 답 규칙(mobile R19)"
+PS=abcd1234-0000-0000-0000-000000000000; PF="$DATA/state/app/$PS.phone"; mkdir -p "$DATA/state/app"
+empty() { [ -z "$1" ]; }
+check "표지가 없으면(맥에서 보냄) 붙지 않는다" empty "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=$PS)"
+: > "$PF"
+check "폰 표지가 있으면 붙는다" has "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=$PS)" "[마루 폰 답 규칙]"
+check "영어 사용자에게는 영어 규칙" has "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=$PS MARU_LANG=en)" "[Maru phone reply rule]"
+check "다른 세션에는 붙지 않는다" empty "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=abcd9999-0000-0000-0000-000000000000)"
+check "하위 세션(보고가 답)에는 붙지 않는다" hasnt "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=$PS MARU_PARENT_WS=parent0001 MARU_WS=child00001)" "폰 답 규칙"
+check "이어 열기(resume)에는 붙지 않는다" hasnt "$(ev SessionStart $SID "" MARU_APP_SESSION=$PS)" "폰 답 규칙"
+check "세션 id 형식이 틀리면 붙지 않는다" empty "$(ev UserPromptSubmit $SID "일해" "MARU_APP_SESSION=../app/$PS")"
+touch -t 202001010000 "$PF"; check "오래된 표지는 보지 않는다" empty "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=$PS)"
+rm -f "$PF"; ln -s /dev/null "$PF"; check "링크는 보지 않는다" empty "$(ev UserPromptSubmit $SID "일해" MARU_APP_SESSION=$PS)"; rm -f "$PF"
+
 check "hook-add 로 두 이벤트에 등록됨" sh -c '[ "$(grep -c "context-delta.sh" "$1")" -ge 2 ] && grep -q "\"resume\"" "$1" && grep -q UserPromptSubmit "$1"' _ "$SJ"
 check "훅 정의 원본(maru-hooks.json)에 같은 훅 두 개가 있고 install.sh 가 그 원본을 읽음" sh -c 'grep -q "UserPromptSubmit" "$1/scripts/maru-hooks.json" && grep -q "\"resume\"" "$1/scripts/maru-hooks.json" && grep -q "hook-list" "$1/install.sh"' _ "$REPO"
 check "uninstall.sh 가 context-delta 훅을 제거하는 줄을 가짐" sh -c 'grep -q "hook-list --file" "$1" && grep -q "context-delta.sh" "$2"' _ "$REPO/uninstall.sh" "$REPO/scripts/maru-hooks.json"

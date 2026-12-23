@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const L = require('../lib');
 Object.assign(module.exports, {
-  askKeyPair, askPubHexNow, askSign, askUnlinkFile, askonDrop, askCleanFiles, askReadReq, askWriteAns, askPoll, askAncestorWalk
+  askKeyPair, askPubHexNow, askSign, askUnlinkFile, askonDrop, askCleanFiles, askReadReq, askWriteAns, askPoll, askAncestorWalk, phoneMark
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_HIER, FAKE_PROJ, FAKE_TALK, TEST_FX, wsOrder, STATE_DIR } = ST;
@@ -224,7 +224,15 @@ function saskDirReady(w) { // 상태 폴더가 링크가 아닌 내 폴더인가
   try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); const st = fs.lstatSync(dir); return st.isDirectory() && !st.isSymbolicLink() && (typeof process.getuid !== 'function' || st.uid === process.getuid()); } catch { return false; }
 }
 function saskonDrop(w) { const f = w.saskonFile; w.saskonFile = null; w.saskonAt = 0; w.sask = null; w.saskCache = null; askUnlinkFile(f); }
-function saskCleanFiles(w) { for (const ext of ['.sask.json', '.sask.ans.json']) askUnlinkFile(saskFileOf(w, ext)); saskonDrop(w); w.saskDone = []; }
+function saskCleanFiles(w) { for (const ext of ['.sask.json', '.sask.ans.json', '.phone']) askUnlinkFile(saskFileOf(w, ext)); saskonDrop(w); w.saskDone = []; }
+// 폰에서 보낸 말의 표지(mobile R19): 폰 보내기면 <id>.phone 을 새로 쓰고, 맥 보내기면 지운다. 훅(context-delta.sh)이 읽어 그 턴의 답을 채팅 말투로 쓰게 한다. 못 써도 보내기는 그대로 간다. 돌려주는 값: 전에 표지가 있었는지
+function phoneMark(w, on) {
+  const f = ASK_FAKE() ? null : saskFileOf(w, '.phone'); if (!f) return false;
+  let was = false; try { was = fs.lstatSync(f).isFile(); } catch { /* 없음 */ }
+  askUnlinkFile(f);
+  if (on && saskDirReady(w)) { try { fs.writeFileSync(f, '', { mode: 0o600, flag: 'wx' }); } catch { /* 표지 없이 보통 답이 온다 */ } }
+  return was;
+}
 // @MX:ANCHOR [sask-saskon] saskon 을 만들고 10초마다 갱신한다(서버는 30초 안에 갱신된 saskon 이 있을 때만 질문을 낸다)
 // @MX:SPEC docs/specs/live-surface.md
 function saskonKeep(w, nowMs) {
