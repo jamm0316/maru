@@ -28,6 +28,8 @@ if [ -n "$SCRIPTS" ] && [ -z "${MARU_NO_SQUADS:-}" ]; then
   if MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" 2>/dev/null; then
     lib_ok=1
     export MARU_HOME MARU_DATA
+    # 앱으로 설치한 맥에는 ~/.local/bin/maru 링크(install.sh --with-cli)가 없다. 세션이 maru 명령을 찾게 이 저장소의 bin 을 PATH 맨 뒤에 붙인다(cli-install R24)
+    case ":$PATH:" in *":$MARU_HOME/bin:"*) ;; *) PATH="$PATH:$MARU_HOME/bin"; export PATH ;; esac
     # 매 턴 도는 변경분 훅(context-delta.sh)이 lib.sh 를 다시 읽지 않게(맥에서 턴마다 약 0.2초) 여기서 푼 값을 넘긴다(memory-loop R24a).
     # 언어는 lib.sh 가 MARU_LANG 으로 내보내므로 따로 넘기지 않는다. 열쇠가 훅 환경과 다르면(다른 칸·data·기억 폴더로 물려받음) 훅은 lib.sh 를 읽는다.
     MARU_HOOK_MEM=$MEM MARU_HOOK_PY=$(command -v python3 2>/dev/null) || MARU_HOOK_PY=""

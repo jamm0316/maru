@@ -23,7 +23,8 @@ description: 사용자가 이 맥 자체에서 뭔가를 해 달라고 할 때 �
 | 배터리·디스크·메모리·프로세스·네트워크 | `pmset` `df` `top` `ps` `networksetup` `scutil` | cli.md 시스템 상태 |
 | 설정 읽기·변경 | `defaults` (보안 설정은 금지) | cli.md 설정 |
 | 설치·업데이트 확인 | `brew`, `softwareupdate -l`(읽기 전용) | cli.md 소프트웨어 |
-| 캘린더·미리 알림·메모 | AppleScript (자동화 권한 필요) | applescript.md |
+| 일정·미리 알림 조회 | `maru cal [일수] [--from YYYY-MM-DD]` 한 번(다른 조회보다 먼저) | reference/apps/calendar.md |
+| 캘린더·미리 알림 쓰기, 메모 | AppleScript (자동화 권한 필요) | applescript.md |
 | Safari/Chrome 탭 | AppleScript | applescript.md |
 | 클립보드 | `pbcopy` `pbpaste` | cli.md |
 | 알림·소리·화면 유지 | `display notification`, `say`, `caffeinate` | cli.md |
