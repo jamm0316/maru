@@ -42,6 +42,7 @@
   const ntKeyOf = (e) => (e.code === 'notice.turn' && e.ws ? 'ws:' + e.ws : e.key || e.id || e.code + ':' + e.at);
   function ntToast(e) {
     if (!e || typeof e !== 'object') return;
+    if (e.code === 'notice.recap' && e.target && rcSeeing(e.target)) return; // 리캡 창에서 이미 보고 있다(목록에는 남는다)
     const tx = Lib.noticeText(e, T); const key = ntKeyOf(e);
     const card = el('div', 'nt-card nt-in'); card.dataset.key = key;
     const main = el('button', 'nt-main'); main.type = 'button'; main.append(ntFace(e), ntBody(e, tx, e.at, true));
@@ -98,6 +99,7 @@
     if (t.t === 'appr') { if (t.kind === 'decision') wgShowInbox(); else openInboxDetail(t.kind, t.slug); return; }
     if (t.t === 'mem') { const p = detailOpen && detailMode === 'memory' ? memView.show('list') : openMemory('list'); if (t.slug) Promise.resolve(p).then(() => memView.selectSlug(t.slug)); return; }
     if (t.t === 'sched') { openSchedDetail(t.id); return; }
+    if (t.t === 'recap') { if (rcSeeing(t)) return; if (rcOpen()) rcClose(); if (modalOpen()) return; if (detailOpen) closeDetail(false); if (t.space !== spCur) await spGo(t.space); if (t.space === spCur) openRecap(t.id); return; }
     ntPanel(true);
   }
   window.maru.onNoticeToast((e) => ntToast(e));
@@ -285,7 +287,7 @@
     const appr = { code: 'appr', kind: 'skill', slug: 'weekly-review', name: 'weekly-review', key: 'appr:skill:weekly-review' };
     const sched = { code: 'notice.sched', id: 'dev000000002', name: '아침 브리핑', ok: true, target: { t: 'sched', id: 'brief' } };
     const fail = { code: 'reflect.failAuth', at: ago(0), key: 'log:dev' };
-    if (mode === 'notices') { ntToast({ ...sched, at: ago(2) }); ntToast({ ...turn, at: ago(1) }); ntToast(appr); ntToast(fail); ntHover = true; ntPause(); return; }
+    if (mode === 'notices') { ntToast({ code: 'notice.recap', id: 'dev000000003', ok: true, at: ago(0), target: { t: 'recap', id: '2026-Y', space: 'me' } }); ntToast({ ...turn, at: ago(1) }); ntToast(appr); ntToast(fail); ntHover = true; ntPause(); return; }
     ntFake = true;
     const ws2 = wsList[1] ? wsList[1].id : 'w2';
     const prog = (i, m, nm, l1, w2) => ({ code: 'notice.turn', id: 'devprog0000' + i, ws: w2 ? ws2 : ws, name: nm, l1, l2: '', cls: 'prog', at: ago(m), space: w2 ? 'company/acme' : 'me', target: { t: 'ws', id: w2 ? ws2 : ws } });
