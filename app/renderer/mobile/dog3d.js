@@ -4,7 +4,7 @@
 /* global module */
 (function () {
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
-// map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈, 5 혀
+// map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈
 const FS = `precision highp float;
 uniform vec2 R;uniform float blink,lie,smile,perk,hop,br,wag,pawL,pawR,off;uniform vec3 hr;const float zoom=1.08,cy=.3;uniform vec2 look;uniform float D,spin,sq,wink;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -36,7 +36,6 @@ vec2 map(vec3 p){
   float n=ell(q-vec3(0.,.345,.655),vec3(.085,.06,.055));r=un(r,vec2(smin(n,ell(q-vec3(0.,.31,.655),vec3(.04,.05,.04)),.03),3.));
   vec3 ey=e-vec3(.245,.485,.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
   float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey,vec3(.098,.12*(1.-B)+.01,.075)),4.));
-  if(smile>.02)r=un(r,vec2(ell(q-vec3(0.,.158-.01*smile,.57),vec3(.062,.07*smile,.05)),5.));
   r.x*=min(1.,sq)*.95;return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
@@ -59,7 +58,7 @@ void main(){
     c=mix(c,W,clamp(max(max(w,ch*(1.-inHead*step(.1,hq.y))),max(pw,tl)),0.,1.));
     float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z));
     if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
-  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else if(m<4.5)c=vec3(.05,.03,.03);else c=vec3(.95,.4,.38);
+  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else c=vec3(.05,.03,.03);
   if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);c*=.97+.05*ns(q*30.);}
   vec3 l=normalize(vec3(-.55,.85,.75));float d=dot(n,l),w=clamp(d*.6+.4,0.,1.);
   float ao=1.;{float s=1.;for(int i=1;i<4;i++){float k=.07*float(i);ao-=s*(k-map(p+n*k).x)*1.5;s*=.6;}ao=clamp(ao,.35,1.);}
