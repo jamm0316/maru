@@ -47,6 +47,7 @@ function stateDisplay({ state, hasTerm, outsideRoot, reportedAt, lastOutputAt })
 function unreadNext({ prev, next, unread, looking }) {
   if (looking === true) return false;
   if (next === 'busy') return false; // 다시 작업 중이면 아직 끝난 답변이 아니다(조용한 구간을 대기로 잘못 본 표시를 거둔다). 진짜로 끝나면 다시 표시된다
+  if (next === 'pending' || next === 'unavailable') return false; // 연결 안 된 작업 공간에는 표시하지 않는다(세션이 끝난 exited 는 남긴다: 못 본 답이 화면에 있다)
   if (unread === true) return true;
   if (prev === 'busy') return next === 'idle' || next === 'waiting' || next === 'turnEnded';
   return prev === 'unknown' && next === 'turnEnded';

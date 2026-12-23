@@ -1176,6 +1176,7 @@ t('안 읽은 답변: busy→idle/waiting/turnEnded·unknown→turnEnded 에서 
   for (const [p, nx] of [[null, 'idle'], [undefined, 'turnEnded'], ['none', 'idle'], ['pending', 'idle'], ['busy', 'exited'], ['busy', 'busy'], ['idle', 'waiting'], ['idle', 'turnEnded'], ['unknown', 'idle'], ['unknown', 'unknown'], ['busy', 'unknown'], ['busy', 'none']]) assert.strictEqual(un({ prev: p, next: nx, unread: false, looking: false }), false, p + '→' + nx);
   for (const p of ['idle', 'waiting', 'busy', 'turnEnded']) assert.strictEqual(un({ prev: p, next: 'busy', unread: true, looking: false }), false); // 다시 작업 중이면 거둔다(끝나면 다시 켜진다)
   for (const [p, nx] of [['idle', 'idle'], ['busy', 'exited'], ['waiting', 'idle'], [null, 'none']]) assert.strictEqual(un({ prev: p, next: nx, unread: true, looking: false }), true, '유지 ' + p + '→' + nx); // 볼 때까지 남는다
+  for (const nx of ['pending', 'unavailable']) assert.strictEqual(un({ prev: 'idle', next: nx, unread: true, looking: false }), false, '연결 안 됨 ' + nx);
   for (const u of [true, false]) assert.strictEqual(un({ prev: 'busy', next: 'idle', unread: u, looking: true }), false); // 보고 있으면 끈다·켜지 않는다
 });
 t('상태 "알 수 없음": 훅이 없는 저장소 밖 폴더는 대기인 척하지 않는다 · 읽지 않은 보고가 있고 이후 출력이 없으면 턴 끝남', () => {

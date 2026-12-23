@@ -175,6 +175,14 @@ t('칸 단추 표지: 숨은 칸의 답 대기가 안 읽음보다 앞선다', (
   assert.strictEqual(L.spaceBadges(l, 'company/acme', SP).me, 'unread');
   assert.strictEqual(L.spaceBadges(l, 'company/acme', SP)['company/acme'], '');
 });
+t('칸 단추 표지: 연결 안 된 작업 공간·쉬는 작업 공간·저절로 나가는 이어 지시에는 켜지 않는다', () => {
+  const co = 'company/acme'; const of = (w) => L.spaceBadges([{ id: 'a', space: co, ...w }], 'me', SP)[co];
+  for (const ux of ['pending', 'unavailable', 'exited', 'idle', 'busy', 'unknown', 'turnEnded', 'none']) assert.strictEqual(of({ ux }), '', ux);
+  for (const why of ['busy', 'settling', 'checking', 'after']) assert.strictEqual(of({ ux: 'busy', tq: { n: 1, why } }), '', why);
+  for (const why of ['draft', 'failed', 'waiting']) { assert.strictEqual(of({ ux: 'idle', tq: { n: 1, why } }), 'wait', why); assert.strictEqual(of({ ux: 'pending', tq: { n: 1, why } }), '', 'pending ' + why); }
+  assert.strictEqual(of({ ux: 'pending', unread: true }), '');
+  assert.strictEqual(of({ ux: 'idle', unread: true }), 'unread'); assert.strictEqual(of({ ux: 'waiting', unread: true }), 'wait');
+});
 t('건물 단추의 회사: 지금 > 마지막 > 첫 active', () => {
   assert.strictEqual(L.spaceCompanyShown(SP, 'company/zeta').slug, 'zeta');
   assert.strictEqual(L.spaceCompanyShown(SP, 'me').slug, 'acme');

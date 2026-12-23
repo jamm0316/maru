@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- The orange dot on the Personal and company buttons no longer shows for a workspace that is not connected. It shows only when a session waits for your answer or has an answer that you did not read.
+
 ## [1.10.6] - 2026-12-23
 
 ### Changed
