@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.17] - 2026-12-23
+
 ### Added
 - On the phone, the list button now opens Chats. You can start a new chat next to your ongoing chat with Maru, rename or close it, clear the ongoing chat, and open past chats again.
 
