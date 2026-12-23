@@ -663,10 +663,12 @@ PY
 # 제목·프롬프트는 neutralize_body 로 무해화(일지와 같은 함수) / 비밀값처럼 보이는 줄·제목 중복은 버림.
 # 모드(기본 replace):
 #  - replace(dream.sh: 전체를 보고 목록 전체를 낸다): 7개를 넘으면 중요도 높은 순(안정)으로 7개만 남기고 기존 목록을 통째로 교체한다. 유효한 줄이 없으면 기존 목록 유지.
-#  - merge(reflect.sh: 한 세션만 본다): 새 목록(최대 7줄)에 등장한 태그(슬러그 뗀 태그 기준)의 기존 항목은 새 것으로 바꾸고, 없는 태그의 기존 항목은 보존한다.
+#  - merge(reflect.sh: 한 세션만 본다): 항목 단위로 합친다. 새 줄(최대 7줄)은 더하고(제목이 같으면 바꾼다), 말하지 않은 기존 항목은 같은 태그여도 보존한다(todos.md R21).
+#    `<태그>|0|<기존 제목>|<까닭>` 은 "그 항목 하나를 뺀다"는 줄이다(최상위 태그와 제목 키가 모두 맞는 것만, 한 실행에 최대 12개; replace 에서는 버린다). 뺀 항목은
+#    MARU_TODO_CLOSED 가 가리키는 파일에 일지 줄로 덧붙여, 호출 쪽(reflect.sh)이 일지에 남긴다(새벽 정리가 되살리지 않게).
 #    기존 data/todos.txt 는 신뢰하지 않고 같은 검증을 다시 거쳐 읽는다(읽기 실패·링크·크기 초과면 보존분 없이 새 것만). 제목이 겹치면 새 것이 이긴다.
 #    `<태그>|0||`(중요도 0·빈 제목·빈 프롬프트)는 "그 태그의 할 일을 비운다" 표지로만 해석한다(목록에 안 들어감, 한 실행에 최대 3개, 태그 검증 동일; replace 에서는 무시).
-#    표지 줄에 제목·프롬프트가 붙으면 중요도 0 이 범위 밖이라 일반 줄 검증에서 버려진다. 병합 결과는 최대 12줄이고 넘으면 보존된(옛) 항목 중 중요도 낮은 것부터 뺀다(새 항목은 안 뺀다).
+#    제목 없이 프롬프트만 붙은 표지 줄은 일반 줄 검증에서 버려진다. 병합 결과는 최대 12줄이고 넘으면 보존된(옛) 항목 중 중요도 낮은 것부터 뺀다(새 항목은 안 뺀다).
 # 완료 표시(data/todo-done.txt, 최근 7일): 최상위 태그(`/` 앞)와 제목 키가 모두 같은 항목은 새 항목·기존 항목 모두에서 먼저 뺀 뒤(상위 7개 선택·병합·상한 계산 전) 나머지로 계산한다.
 # 제목만 같고 태그가 다르면 가리지 않는다(앱도 같은 규칙).
 # 정렬: 태그 묶음을 묶음 안 최고 중요도 내림차순으로, 묶음 안은 중요도 내림차순(안정). 성공하면 비어 있지 않은 프롬프트로 data/suggestions.txt 도 병합 결과로 다시 만든다
@@ -714,20 +716,22 @@ _space_routed() {
   return 0
 }
 _apply_todos_one() {
-  local src=$1 mode=${2:-replace} ssid=${3:-} scwd=${4:-} stp=${5:-} dst=$MARU_DATA/todos.txt tmp stg stmp res
+  local src=$1 mode=${2:-replace} ssid=${3:-} scwd=${4:-} stp=${5:-} dst=$MARU_DATA/todos.txt tmp stg stmp ctmp res
   [ "$mode" = merge ] || mode=replace
   [ -e "$src" ] || [ -L "$src" ] || return 0     # 파일이 없으면 모델이 쓸 게 없다고 판단한 것
   mkdir -p "$MARU_DATA" 2>/dev/null || { declare -F log >/dev/null && log "할 일 목록: data 폴더 없음 — 건너뜀"; return 0; }
   tmp=$(mktemp "$MARU_DATA/.todos.XXXXXX" 2>/dev/null) || { declare -F log >/dev/null && log "할 일 목록: 임시 파일 실패 — 건너뜀"; return 0; }
   stg=$(mktemp "$MARU_DATA/.todos-sug.XXXXXX" 2>/dev/null) || { rm -f "$tmp"; declare -F log >/dev/null && log "할 일 목록: 임시 파일 실패 — 건너뜀"; return 0; }
   stmp=$(mktemp "$MARU_DATA/.todo-src.XXXXXX" 2>/dev/null) || stmp=""   # 출처 파일 임시본(못 만들면 출처만 건너뜀)
-  res=$(python3 -I - "$src" "$tmp" "$stg" "$_maru_lib" "$MARU_DATA/projects.txt" "$mode" "$dst" "$MARU_DATA/todo-done.txt" "$(date +%s)" "$ssid" "$scwd" "$stp" "$MARU_DATA/todo-src.txt" "$stmp" <<'PY' 2>&1
+  ctmp=""; [ -n "${MARU_TODO_CLOSED:-}" ] && ctmp=$(mktemp "$MARU_DATA/.todo-closed.XXXXXX" 2>/dev/null)   # 뺀 항목의 일지 줄(목록 교체에 성공한 뒤에만 넘긴다)
+  res=$(python3 -I - "$src" "$tmp" "$stg" "$_maru_lib" "$MARU_DATA/projects.txt" "$mode" "$dst" "$MARU_DATA/todo-done.txt" "$(date +%s)" "$ssid" "$scwd" "$stp" "$MARU_DATA/todo-src.txt" "$stmp" "$ctmp" <<'PY' 2>&1
 import os, re, stat, sys
-src, tmp, stg, libdir, regpath, mode, dstpath, donepath, nowstr, a_sid, a_cwd, a_tp, srcpath, srctmp = sys.argv[1:15]
+src, tmp, stg, libdir, regpath, mode, dstpath, donepath, nowstr, a_sid, a_cwd, a_tp, srcpath, srctmp, closedtmp = sys.argv[1:16]
 sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, safe_start, split_project, read_projects, read_todo_done, title_key
 from textclean import valid_session_uuid, valid_src_cwd, claude_project_slug, read_todo_src_checked, merge_todo_src, format_todo_src
 MAX_BYTES, MAX_NEW, MAX_TOTAL, MAX_MARKERS, MAX_TITLE, MAX_PROMPT = 32768, 7, 12, 3, 60, 120
+MAX_CLOSE, MAX_REASON = 12, 60
 merge = mode == "merge"
 registry = {(t, s) for t, s, _ in read_projects(regpath)}   # 등록된 프로젝트만 참조할 수 있다
 
@@ -741,8 +745,8 @@ def why(e):
     return str(e) if type(e) is ValueError else "읽기 실패(%s)" % type(e).__name__
 
 def parse(text, markers_ok):
-    """검증을 통과한 줄 -> (항목 [(태그, 슬러그, 중요도, 제목, 프롬프트)], 비우기 표지 태그 목록, 버린 줄 수). 제목 중복은 먼저 나온 것만."""
-    items, markers, seen, dropped = [], [], set(), 0
+    """검증을 통과한 줄 -> (항목 [(태그, 슬러그, 중요도, 제목, 프롬프트)], 비우기 표지 태그 목록, 버린 줄 수, 빼기 줄 [(태그, 제목 키, 까닭)]). 제목 중복은 먼저 나온 것만."""
+    items, markers, closes, seen, dropped = [], [], [], set(), 0
     for line in text.split("\n"):
         line = strip_bad(line.rstrip("\r")).strip(" ")
         if not line: continue
@@ -756,6 +760,11 @@ def parse(text, markers_ok):
             if not valid_tag(tag) or len(markers) >= MAX_MARKERS: dropped += 1; continue
             if tag not in markers: markers.append(tag)
             continue
+        if imp == "0" and title and markers_ok:   # `태그|0|기존 제목|까닭` = 그 항목 하나 빼기(merge 에서만 의미)
+            title = neutralize_body(title)
+            if not valid_tag(tag) or not title or len(title) > MAX_TITLE or len(closes) >= MAX_CLOSE: dropped += 1; continue
+            closes.append((tag, title_key(title), neutralize_body(prompt)[:MAX_REASON].strip()))
+            continue
         if not valid_tag(tag) or not re.fullmatch("[0-9]{1,2}", imp) or not 1 <= int(imp) <= 10: dropped += 1; continue
         if slug and (tag, slug) not in registry: slug = None
         if not title or len(title) > MAX_TITLE or len(prompt) > MAX_PROMPT: dropped += 1; continue
@@ -765,14 +774,14 @@ def parse(text, markers_ok):
         key = " ".join(title.split()).casefold()
         if key in seen: continue
         seen.add(key); items.append((tag, slug, int(imp), title, prompt))
-    return items, markers, dropped
+    return items, markers, dropped, closes
 
 try:
     text = read_text(src)
 except (OSError, UnicodeDecodeError, ValueError) as e:
     print("거부: %s" % why(e)); sys.exit(1)
-items, markers, dropped = parse(text, merge)
-if not items and not markers: print("거부: 유효한 줄 없음(버린 줄 %d)" % dropped); sys.exit(1)
+items, markers, dropped, closes = parse(text, merge)
+if not items and not markers and not closes: print("거부: 유효한 줄 없음(버린 줄 %d)" % dropped); sys.exit(1)
 # 사용자가 최근 7일 안에 완료/안 함으로 표시한 할 일은 (최상위 태그, 제목 키)가 모두 같으면 뺀다(슬러그는 비교하지 않는다; 제목만 같고 태그가 다르면 안 뺀다).
 # 앱 소유 파일을 읽기만 한다. 상위 7개 선택·병합·자리 계산보다 먼저, 새 항목과 기존 항목 모두에 적용한다(가려질 항목이 자리를 차지하지 않게).
 try: now = int(nowstr)
@@ -792,13 +801,13 @@ if sess:
     newer = {(x[0], title_key(x[3])) for x in cur_items if notdone(x) and src_at.get((x[0], title_key(x[3])), now) > sess}
     held = {t for t, _ in newer}
     keep_titles = {k for _, k in newer}
-    n_all = len(items) + len(markers)
+    n_all = len(items) + len(markers) + len(closes)
     items = [x for x in items if x[0] not in held and title_key(x[3]) not in keep_titles]
     items = sorted(items, key=lambda x: -x[2])[:max(0, MAX_TOTAL - len(newer))]   # 새 항목이 상한 때문에 밀려나지 않게 빈자리만큼만
     markers = [t for t in markers if t not in held]
-    n_held = n_all - len(items) - len(markers)
-    if not items and not markers: print("그대로 둠: 옛 세션의 할 일이라 더 새 목록을 덮지 않음(%d줄)" % n_held); sys.exit(1)
-newtags_all = {x[0] for x in items} | set(markers)   # 태그 교체 판단은 모델이 낸 줄 기준(표시로 가려진 줄도 그 태그를 새로 냈다는 뜻)
+    closes = [c for c in closes if (c[0], c[1]) not in newer]
+    n_held = n_all - len(items) - len(markers) - len(closes)
+    if not items and not markers and not closes: print("그대로 둠: 옛 세션의 할 일이라 더 새 목록을 덮지 않음(%d줄)" % n_held); sys.exit(1)
 n_hidden = len(items)
 items = [x for x in items if notdone(x)]
 n_hidden -= len(items)
@@ -807,6 +816,7 @@ keep = sorted(range(len(items)), key=lambda i: (-items[i][2], i))[:MAX_NEW]   # 
 items = [items[i] for i in sorted(keep)]
 note = ""
 fresh = list(items)   # 이 실행이 추가·갱신하는 항목(출처 기록 대상)
+closed = []           # 이 실행이 뺀 기존 항목 [(항목, 까닭)]
 if merge:
     old, oldnote = [], "기존 목록 없음"
     try:
@@ -817,10 +827,13 @@ if merge:
         n_hidden += n_old - len(old)
     except FileNotFoundError: pass
     except (OSError, UnicodeDecodeError, ValueError) as e: oldnote = "기존 목록을 읽을 수 없어 보존분 없음(%s)" % why(e)
-    newtags = newtags_all
-    newtitles = {" ".join(x[3].split()).casefold() for x in items}
-    kept = [x for x in old if x[0] not in newtags and " ".join(x[3].split()).casefold() not in newtitles]
-    replaced = len(old) - len(kept)
+    newtitles = {title_key(x[3]) for x in items}
+    why_closed = {(c[0], c[1]): c[2] for c in closes if c[1] not in newtitles}   # 같은 실행이 다시 낸 제목은 빼지 않는다
+    closed = [(x, why_closed[(x[0], title_key(x[3]))]) for x in old if (x[0], title_key(x[3])) in why_closed]
+    if not items and not markers and not closed: print("거부: 유효한 줄 없음(버린 줄 %d, 목록에 없는 빼기 %d)" % (dropped, len(closes))); sys.exit(1)
+    gone = {id(x) for x, _ in closed}
+    kept = [x for x in old if id(x) not in gone and x[0] not in markers and title_key(x[3]) not in newtitles]
+    replaced = len(old) - len(kept) - len(closed)
     room = MAX_TOTAL - len(items)
     trimmed = 0
     if len(kept) > room:   # 보존된(옛) 항목 중 중요도 낮은 것부터 뺀다(같으면 뒤쪽부터). 새 항목은 빼지 않는다
@@ -828,7 +841,7 @@ if merge:
         trimmed = len(kept) - len(keepidx)
         kept = [kept[i] for i in keepidx]
     items = kept + items
-    note = ", 보존 %d·교체 %d·상한으로 뺌 %d·비우기 표지 %d%s" % (len(kept), replaced, trimmed, len(markers), (", " + oldnote) if oldnote else "")
+    note = ", 보존 %d·교체 %d·끝나서 뺌 %d·상한으로 뺌 %d·비우기 표지 %d%s" % (len(kept), replaced, len(closed), trimmed, len(markers), (", " + oldnote) if oldnote else "")
 if held and n_held: note += ", 옛 세션이라 넘김 %d" % n_held
 if n_hidden: note += ", 완료 표시로 뺌 %d" % n_hidden
 groups, order = {}, []
@@ -840,6 +853,9 @@ out = []
 for t in order: out.extend(sorted(groups[t], key=lambda x: -x[2]))         # 안정 정렬
 with open(tmp, "w", encoding="utf-8") as f: f.write("".join("%s|%d|%s|%s\n" % (x[0] + ("/" + x[1] if x[1] else ""), x[2], x[3], x[4]) for x in out))
 with open(stg, "w", encoding="utf-8") as f: f.write("".join(x[4] + "\n" for x in out if x[4]))
+if closed and closedtmp:   # 일지 줄(결정, 중요도 4: 기억으로 승격되지 않게 낮게)
+    with open(closedtmp, "w", encoding="utf-8") as f:
+        f.write("".join("decision|4|%s|할 일에서 뺌: %s%s\n" % (x[0] + ("/" + x[1] if x[1] else ""), x[3], (" — " + w) if w else "") for x, w in closed))
 # 출처 세션: 새로 쓰는 todos.txt 에 남는 항목만. 실패해도 할 일 목록 반영에는 영향 없다(여기서만 예외를 삼킨다)
 wrote = False
 try:
@@ -880,12 +896,13 @@ PY
   ) && [ -f "$tmp" ] && chmod 600 "$tmp" && mv -f "$tmp" "$dst" 2>/dev/null
   if [ $? -eq 0 ]; then
     declare -F log >/dev/null && log "할 일 목록 갱신($mode): $res"
+    [ -n "$ctmp" ] && [ -s "$ctmp" ] && cat "$ctmp" >> "$MARU_TODO_CLOSED" 2>/dev/null
     [ -n "$stmp" ] && [ -f "$stmp" ] && [ ! -L "$stmp" ] && chmod 600 "$stmp" && mv -f "$stmp" "$MARU_DATA/todo-src.txt" 2>/dev/null
     if [ -s "$stg" ]; then apply_suggestions "$stg"
     else : > "$stg" && chmod 600 "$stg" && mv -f "$stg" "$MARU_DATA/suggestions.txt" 2>/dev/null   # 프롬프트가 있는 할 일이 없으면 추천도 비운다
     fi
   else rm -f "$tmp"; declare -F log >/dev/null && log "할 일 목록 유지(기존 목록 그대로): ${res:-반영 실패}"; fi
-  rm -f "$stg" "$stmp"
+  rm -f "$stg" "$stmp"; [ -n "$ctmp" ] && rm -f "$ctmp"
   return 0
 }
 
@@ -1342,6 +1359,75 @@ try:   # 개인 칸: 회사 소속 프로젝트(원본은 그 회사 data)도 �
 except Exception:
     pass
 print("\n".join(rows[:80]))
+PY
+  )
+  [ -n "$out" ] && printf '%s\n' "$out" || printf '(없음)\n'
+  return 0
+}
+
+# 회고·정리 프롬프트에 넣을 지금 할 일 목록(`태그[/슬러그]|중요도|제목|프롬프트` 줄, 완료 표시한 것은 뺌; 없으면 `(없음)`): current_todos_text [own]
+# 이 목록이 없으면 모델이 무엇을 뺄지 몰라 할 일을 아예 안 쓰거나 남의 항목까지 지운다(todos.md R21). 개인 칸 회고에는 회사 목록도 넣고, own(새벽 정리)이면 자기 칸 것만 넣는다.
+# @MX:ANCHOR [todo-current] 회고·새벽 정리 지시문에 넣을 지금 할 일 목록
+# @MX:SPEC docs/specs/todos.md
+current_todos_text() {
+  local out
+  out=$(python3 -I - "$MARU_DATA" "$_maru_lib" "$(date +%s)" "${1:-}" <<'PY' 2>/dev/null
+import os, sys
+data, libdir, now, own = sys.argv[1:5]
+sys.path.insert(0, libdir)
+from textclean import neutralize_body, looks_secret
+from todo_cli import load_rows, hide_done
+def rows(d): return hide_done(load_rows(os.path.join(d, "todos.txt")), os.path.join(d, "todo-done.txt"), int(now))
+items = rows(data)
+if own != "own":
+    try:
+        import spaces
+        for r in spaces.reads(): items += rows(r["data"])
+    except Exception: pass
+def clean(t): return neutralize_body(t).replace("{", "(").replace("}", ")")
+for tag, imp, title, prompt, slug in items:
+    line = "%s|%d|%s|%s" % (tag + ("/" + slug if slug else ""), imp, clean(title), clean(prompt))
+    if not looks_secret(line): print(line)
+PY
+  )
+  [ -n "$out" ] && printf '%s\n' "$out" || printf '(없음)\n'
+  return 0
+}
+
+# 새벽 정리 프롬프트에 넣을 최근 7일의 설계 문서 결정(`태그/슬러그 D-n (날짜): 문장`, 새것 먼저 최대 40줄·줄마다 200자; 없으면 `(없음)`). 자기 칸 문서만 본다.
+# 정한 일이 일지에 안 남아도 「~ 정하기」 할 일을 뺄 수 있게 하는 근거다(todos.md R21). 문서는 신뢰하지 않는 데이터로 읽는다(링크·256KB 초과는 건너뜀).
+recent_decisions_text() {
+  local out
+  out=$(python3 -I - "$MARU_DATA/projects" "$_maru_lib" "$(date +%s)" <<'PY' 2>/dev/null
+import datetime, os, re, stat, sys
+root, libdir, now = sys.argv[1:4]
+sys.path.insert(0, libdir)
+from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, split_project
+today = datetime.date.fromtimestamp(int(now)); rows = []
+def isdir(p):
+    try: return stat.S_ISDIR(os.lstat(p).st_mode)
+    except OSError: return False
+if not isdir(root): sys.exit(0)
+for tag in sorted(os.listdir(root)):
+    if not valid_tag(tag) or not isdir(os.path.join(root, tag)): continue
+    for slug in sorted(os.listdir(os.path.join(root, tag))):
+        key = tag + "/" + slug
+        if split_project(key) != (tag, slug) or not isdir(os.path.join(root, key)): continue
+        p = os.path.join(root, key, "design.md")
+        try:
+            st = os.lstat(p)
+            if not stat.S_ISREG(st.st_mode) or st.st_size > 262144: continue
+            with open(p, encoding="utf-8") as f: lines = f.read().split("\n")
+        except (OSError, UnicodeDecodeError): continue
+        for l in lines:
+            m = re.match(r"\s*[-*+]\s*D-(\d{1,4}) \((\d{4}-\d{2}-\d{2})\):\s*(.+)", strip_bad(l))
+            if not m or looks_secret(l): continue
+            try: d = datetime.date.fromisoformat(m[2])
+            except ValueError: continue
+            if not -1 <= (today - d).days <= 7: continue
+            rows.append((d, int(m[1]), key, neutralize_body(m[3])[:200].replace("{", "(").replace("}", ")")))
+rows.sort(key=lambda x: (x[0], x[1]), reverse=True)
+print("\n".join("%s D-%d (%s): %s" % (k, n, d, t) for d, n, k, t in rows[:40]))
 PY
   )
   [ -n "$out" ] && printf '%s\n' "$out" || printf '(없음)\n'

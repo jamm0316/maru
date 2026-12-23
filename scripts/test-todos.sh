@@ -525,16 +525,16 @@ out=$(AG "$T/st/big.txt"); check "크기 초과 거부·옛 장부 유지" sh -c
 out=$(AG "$T/st/bin.txt"); check "UTF-8 아님 거부·옛 장부 유지" sh -c 'printf "%s" "$1" | grep -q "읽기 실패" && cmp -s "$2" "$3"' _ "$out" "$GOALS" "$T/goals.keep"
 rm -f "$GOALS"
 
-echo "== apply_todos merge: 다른 태그 보존·같은 태그 교체·비우기 표지·12줄 상한"
+echo "== apply_todos merge: 항목 단위 병합·끝난 항목 빼기·비우기 표지·12줄 상한"
 ATM() { LIBRUN 'apply_todos "$1" merge; echo "rc=$?"' "$1"; }
 rm -f "$REGF" "$TODOS" "$SUGS"
 printf '%s\n' 'maru|8|마루 일 하나|p1' 'maru|5|마루 일 둘|' 'robi|7|로비 옛 일|p2' 'life|3|생활 일|p4' > "$TODOS"
 cp "$TODOS" "$T/todos.base"
 printf '%s\n' 'robi|9|로비 새 일|p3' > "$T/st/m1.txt"
 out=$(ATM "$T/st/m1.txt")
-check "merge: 새 목록에 등장한 태그만 교체하고 나머지는 보존(묶음은 최고 중요도순)" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'robi|9|로비 새 일|p3' 'maru|8|마루 일 하나|p1' 'maru|5|마루 일 둘|' 'life|3|생활 일|p4')" ]
-check "로그에 모드·보존·교체 수" sh -c 'printf "%s" "$1" | grep -q "할 일 목록 갱신(merge)" && printf "%s" "$1" | grep -q "보존 3·교체 1"' _ "$out"
-check "suggestions.txt 도 병합 결과의 프롬프트로(보존분 포함)" [ "$(cat "$SUGS")" = "$(printf '%s\n' p3 p1 p4)" ]
+check "merge: 새 줄을 더하고 같은 태그의 기존 항목도 보존(묶음은 최고 중요도순)" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'robi|9|로비 새 일|p3' 'robi|7|로비 옛 일|p2' 'maru|8|마루 일 하나|p1' 'maru|5|마루 일 둘|' 'life|3|생활 일|p4')" ]
+check "로그에 모드·보존·교체 수" sh -c 'printf "%s" "$1" | grep -q "할 일 목록 갱신(merge)" && printf "%s" "$1" | grep -q "보존 4·교체 0"' _ "$out"
+check "suggestions.txt 도 병합 결과의 프롬프트로(보존분 포함)" [ "$(cat "$SUGS")" = "$(printf '%s\n' p3 p2 p1 p4)" ]
 check "todos.txt 권한 600·임시 파일 잔여 없음" sh -c '[ "$(stat -f %Lp "$1")" = 600 ] && [ -z "$(ls -A "$2" | grep "^\.todos")" ]' _ "$TODOS" "$DATA"
 # 기본(인자 없음)은 replace 그대로
 cp "$T/todos.base" "$TODOS"; out=$(AT "$T/st/m1.txt")
@@ -553,24 +553,48 @@ check "옛 세션: 목록에 없던 태그만 더함" sh -c 'grep -q "^robi|7|�
 printf '%s\n' 'robi|0||' > "$T/st/m1c.txt"; ATO "$T/st/m1c.txt" $((NOWT - 90000)) >/dev/null
 check "옛 세션: 비우기 표지도 넘김" grep -q '로비 옛 일' "$TODOS"
 cp "$T/todos.base" "$TODOS"; printf '%s|%s|/tmp|robi|로비 옛 일\n' $((NOWT - 180000)) "$U1" > "$SRCF"; ATO "$T/st/m1.txt" $((NOWT - 90000)) >/dev/null
-check "옛 세션이라도 기존 항목이 더 옛것이면 교체" sh -c 'grep -q "로비 새 일" "$1" && ! grep -q "로비 옛 일" "$1"' _ "$TODOS"
+check "옛 세션이라도 기존 항목이 더 옛것이면 새 줄을 더함" sh -c 'grep -q "로비 새 일" "$1" && grep -q "로비 옛 일" "$1"' _ "$TODOS"
 for i in 1 2 3 4 5 6 7 8 9 10 11; do echo "today|3|오늘 일 $i|"; done > "$TODOS"
 printf '%s\n' 'late|9|옛 일 하나|' 'late|8|옛 일 둘|' 'late|10|오늘 일 1|' > "$T/st/m1d.txt"; rm -f "$SRCF"; ATO "$T/st/m1d.txt" $((NOWT - 90000)) >/dev/null
 check "옛 세션: 상한이 차도 오늘 할 일은 안 밀리고 빈자리만 채움, 같은 제목은 오늘 것" sh -c '[ "$(grep -c "^today|" "$1")" = 11 ] && [ "$(grep "^late|" "$1")" = "late|9|옛 일 하나|" ]' _ "$TODOS"
 printf '%s\n' 'q|5|이틀 전 일|' > "$T/st/q2.txt"; printf '%s\n' 'q|5|어제 일|' > "$T/st/q1.txt"
 ATS() { run_env MARU_SESSION_AT="$2" -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { :; }; apply_todos "$2" merge "$3" "$4" "$5"' _ "$REPO" "$1" "$U1" /tmp/qq "$T/p/-tmp-qq/$U1.jsonl"; }
 for ord in "q2 180000 q1 90000" "q1 90000 q2 180000"; do set -- $ord; rm -f "$SRCF" "$TODOS"; ATS "$T/st/$1.txt" $((NOWT - $2)) >/dev/null; ATS "$T/st/$3.txt" $((NOWT - $4)) >/dev/null
-  check "밀린 세션은 순서($1 먼저)와 상관없이 가장 새 세션이 이김" [ "$(cat "$TODOS")" = 'q|5|어제 일|' ]; done
+  check "밀린 세션은 순서($1 먼저)와 상관없이 가장 새 세션의 할 일이 남음" grep -q '^q|5|어제 일|$' "$TODOS"; done
 rm -f "$SRCF"; cp "$T/todos.base" "$TODOS"; ATO "$T/st/m1.txt" $((NOWT - 600)) >/dev/null
-check "방금 끝난 세션은 지금처럼 교체" grep -q '로비 새 일' "$TODOS"
+check "방금 끝난 세션은 지금처럼 반영" grep -q '로비 새 일' "$TODOS"
 rm -f "$SRCF"; [ -f "$T/src.keep" ] && cp "$T/src.keep" "$SRCF"
-# 같은 태그 교체: 슬러그 뗀 태그 기준
+# 끝난 항목 빼기(R21): `태그|0|기존 제목|까닭`
+ATC() { rm -f "$T/closed"; run_env MARU_TODO_CLOSED="$T/closed" MARU_SESSION_AT="${2:-}" -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; apply_todos "$2" "${3:-merge}"' _ "$REPO" "$1" "${3:-merge}"; }
 printf '%s\n' 'maru|desktop-app|데스크톱 앱' > "$REGF"
-printf '%s\n' 'maru/desktop-app|8|앱 마무리|p1' 'life|3|생활 일|' > "$TODOS"
-printf '%s\n' 'maru|6|슬러그 없는 새 줄|p5' > "$T/st/m2.txt"; ATM "$T/st/m2.txt" >/dev/null
-check "슬러그 있는 기존 항목도 같은 태그면 교체(슬러그 뗀 태그 기준)" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'maru|6|슬러그 없는 새 줄|p5' 'life|3|생활 일|')" ]
-printf '%s\n' 'maru/desktop-app|6|새 슬러그 줄|p5' > "$T/st/m2.txt"; printf '%s\n' 'maru|8|옛 줄|p1' 'life|3|생활 일|' > "$TODOS"; ATM "$T/st/m2.txt" >/dev/null
-check "새 줄의 슬러그도 태그 기준으로 매칭" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'maru/desktop-app|6|새 슬러그 줄|p5' 'life|3|생활 일|')" ]
+printf '%s\n' 'maru/desktop-app|8|앱 마무리|p1' 'maru|5|마루 일 둘|' 'life|3|앱 마무리 2|' > "$TODOS"; cp "$TODOS" "$T/todos.cl"
+printf '%s\n' 'maru|0|앱  마무리|이미 정함' 'maru|6|새 줄|p5' > "$T/st/x1.txt"; out=$(ATC "$T/st/x1.txt")
+check "빼기 줄: 그 항목만 빠지고(슬러그·공백 차이 무시) 같은 태그의 나머지는 보존" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'maru|6|새 줄|p5' 'maru|5|마루 일 둘|' 'life|3|앱 마무리 2|')" ]
+check "뺀 항목이 일지 줄로 나옴(프로젝트 표기·까닭 포함)" [ "$(cat "$T/closed")" = 'decision|4|maru/desktop-app|할 일에서 뺌: 앱 마무리 — 이미 정함' ]
+check "로그에 뺀 수" has "$out" "끝나서 뺌 1"
+cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'maru|0|앱 마무리|' > "$T/st/x2.txt"; ATC "$T/st/x2.txt" >/dev/null
+check "빼기 줄만 있어도 적용(까닭 없이도)" sh -c '! grep -q "앱 마무리|p1" "$1" && grep -q "마루 일 둘" "$1" && [ "$(cat "$2")" = "decision|4|maru/desktop-app|할 일에서 뺌: 앱 마무리" ]' _ "$TODOS" "$T/closed"
+cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'life|0|앱 마무리|x' 'maru|0|없는 일|x' > "$T/st/x3.txt"; out=$(ATC "$T/st/x3.txt")
+checkall "태그가 다르거나 목록에 없는 제목은 빼지 않음(목록 그대로·일지 줄 없음)" cmp -s "$T/todos.cl" "$TODOS" '&&' [ ! -s "$T/closed" ] '&&' has "$out" "목록에 없는 빼기 2"
+cp "$T/todos.cl" "$TODOS"; printf '%s\n' 'maru|0|앱 마무리|x' 'maru|9|앱 마무리|p9' > "$T/st/x4.txt"; ATC "$T/st/x4.txt" >/dev/null
+checkall "같은 실행이 다시 낸 제목은 빼지 않음" grep -q '^maru|9|앱 마무리|p9$' "$TODOS" '&&' [ ! -s "$T/closed" ]
+cp "$T/todos.cl" "$TODOS"; mv "$SRCF" "$T/src.keep2" 2>/dev/null; ATC "$T/st/x2.txt" $((NOWT - 90000)) >/dev/null
+checkall "옛 세션은 더 새 항목을 빼지 못함(R20)" cmp -s "$T/todos.cl" "$TODOS" '&&' [ ! -s "$T/closed" ]; mv "$T/src.keep2" "$SRCF" 2>/dev/null
+cp "$T/todos.cl" "$TODOS"; out=$(ATC "$T/st/x2.txt" "" replace); check "replace 에서는 빼기 줄이 의미 없음(유효한 줄 없음 → 기존 유지)" cmp -s "$T/todos.cl" "$TODOS"
+check "빼기 임시 파일 잔여 없음" sh -c '[ -z "$(ls -A "$1" | grep "^\.todo-closed")" ]' _ "$DATA"
+# 지시문에 넣는 지금 목록과 최근 결정
+printf '%s|done|maru|마루 일 둘\n' "$NOWT" > "$DATA/todo-done.txt"; printf '%s\n' 'x|5|괄호 {{TODAY}}|' >> "$TODOS"
+check "current_todos_text: 슬러그까지 보이고 완료 표시한 것은 빠지며 {{키}} 는 풀림" [ "$(LIBRUN 'current_todos_text')" = "$(printf '%s\n' 'maru/desktop-app|8|앱 마무리|p1' 'life|3|앱 마무리 2|' 'x|5|괄호 ((TODAY))|')" ]
+rm -f "$DATA/todo-done.txt" "$TODOS"
+check "current_todos_text: 목록이 없으면 (없음)" [ "$(LIBRUN 'current_todos_text own')" = "(없음)" ]
+mkdir -p "$DATA/projects/maru/zz-dec"; D0=$("$REAL_PY" -c 'import datetime;print(datetime.date.today())'); D9=$("$REAL_PY" -c 'import datetime;print(datetime.date.today()-datetime.timedelta(9))')
+printf '%s\n' '## 결정' "- D-1 ($D9): 옛 결정" "- D-2 ($D0): 색은 파랑" '- D-3: 날짜 없음' > "$DATA/projects/maru/zz-dec/design.md"
+check "recent_decisions_text: 최근 7일의 D-n 만" [ "$(LIBRUN 'recent_decisions_text')" = "maru/zz-dec D-2 ($D0): 색은 파랑" ]
+rm -rf "$DATA/projects/maru/zz-dec"; check "recent_decisions_text: 없으면 (없음)" [ "$(LIBRUN 'recent_decisions_text')" = "(없음)" ]
+for l in "" .en; do
+  checkall "지시문$l 에 지금 목록·최근 결정 자리표시자" grep -q '{{CURRENT_TODOS}}' "$REPO/prompts/reflect-prompt$l.md" '&&' grep -q '{{CURRENT_TODOS}}' "$REPO/prompts/consolidate-prompt$l.md" '&&' grep -q '{{RECENT_DECISIONS}}' "$REPO/prompts/consolidate-prompt$l.md"
+done
+checkall "회고·정리가 자리표시자를 채우고, 회고는 뺀 항목을 일지에 적음" grep -q 'CURRENT_TODOS="$(current_todos_text)"' "$REPO/scripts/reflect.sh" '&&' grep -q 'CURRENT_TODOS="$(current_todos_text own)" RECENT_DECISIONS=' "$REPO/scripts/dream.sh" '&&' grep -q 'apply_journal "$TODO_CLOSED"' "$REPO/scripts/reflect.sh"
 rm -f "$REGF"
 # 제목 중복은 새 것이 이긴다
 printf '%s\n' 'life|9|같은 제목|old' 'maru|4|다른 일|' > "$TODOS"; printf '%s\n' 'robi|5|같은  제목|new' > "$T/st/m3.txt"; ATM "$T/st/m3.txt" >/dev/null
@@ -579,7 +603,7 @@ check "다른 태그의 기존 항목과 제목이 겹치면 새 것만 남음" 
 rm -f "$TODOS"; ATM "$T/st/m1.txt" >/dev/null; check "기존 목록이 없으면 새 것만" [ "$(cat "$TODOS")" = "robi|9|로비 새 일|p3" ]
 # 비우기 표지
 cp "$T/todos.base" "$TODOS"; printf '%s\n' 'maru|0||' 'robi|6|로비 새 일|' > "$T/st/k1.txt"; out=$(ATM "$T/st/k1.txt")
-check "비우기 표지: 그 태그의 기존 항목이 사라지고 표지 자체는 목록에 안 들어감" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'robi|6|로비 새 일|' 'life|3|생활 일|p4')" ]
+check "비우기 표지: 그 태그의 기존 항목이 사라지고 표지 자체는 목록에 안 들어감" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'robi|7|로비 옛 일|p2' 'robi|6|로비 새 일|' 'life|3|생활 일|p4')" ]
 check "표지는 슬러그를 떼고 태그로 해석·로그에 표지 수" has "$out" "비우기 표지 1"
 cp "$T/todos.base" "$TODOS"; printf '%s\n' 'maru|0||' > "$T/st/k2.txt"; out=$(ATM "$T/st/k2.txt")
 check "표지만 있는 목록도 적용(새 항목 없음)" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'robi|7|로비 옛 일|p2' 'life|3|생활 일|p4')" ]
@@ -745,10 +769,10 @@ checkall "(B) 10줄 중 높은 중요도 3줄이 표시돼도 표시 안 된 7�
 # 9줄(표시 3줄) -> 6줄
 head -n 9 "$T/st/mk3.txt" > "$T/st/mk4.txt"; rm -f "$TODOS"; out=$(AT "$T/st/mk4.txt")
 checkall "(B') 9줄 중 3줄 표시 -> 표시 안 된 6줄" [ "$(wc -l < "$TODOS" | tr -d ' ')" = 6 ] '&&' hasnt "$(cat "$TODOS")" "높은 일"
-# merge: 모델이 낸 태그의 새 줄이 모두 표시돼도 그 태그의 기존 항목은 새 목록으로 교체된다(되살아나지 않음)
+# merge: 새 줄이 모두 표시돼도 그 태그의 다른 항목은 남고, 표시된 것은 되살아나지 않는다
 printf '%s\n' 'newt|5|옛 일 Z|' > "$TODOS"; printf '%s\n' 'newt|6|새 일 Q|' > "$T/st/mk5.txt"; printf '%s|done|newt|새 일 Q\n' "$NOW" > "$DONEF"
 out=$(LIBRUN 'apply_todos "$1" merge; echo "rc=$?"' "$T/st/mk5.txt")
-checkall "merge: 새 줄이 전부 표시돼도 그 태그의 옛 항목은 새 목록으로 교체됨(표시된 것도 되살아나지 않음)" [ ! -s "$TODOS" ] '&&' has "$out" "rc=0"
+checkall "merge: 새 줄이 전부 표시돼도 말하지 않은 옛 항목은 남음(표시된 것은 되살아나지 않음)" [ "$(cat "$TODOS")" = 'newt|5|옛 일 Z|' ] '&&' has "$out" "rc=0"
 rm -f "$DONEF" "$TODOS"
 # 주입 시도: 칸 수·제어문자·system-reminder·긴 제목·잘못된 종류/epoch/미래/태그
 printf '%s\n' 'maru|8|할 일 A|pa' 'maru|7|할 일 B|pb' > "$T/st/td3.txt"
@@ -912,7 +936,7 @@ checkall "replace: 살아남은 a 는 출처 유지, 제목이 바뀐 b·사라�
 out=$(ATS "$T/st/s4.txt" replace "$S2" "$CWD2" "$TP2")
 check "replace 에 세션을 넘겨도 새 줄을 더하지 않음" [ -z "$(srcfield d 1)" ]
 # 같은 제목을 두 태그가 내면 목록에는 먼저 나온 것만 남고(제목 중복은 버림) 출처도 그 한 줄뿐
-printf '%s\n' 'a|5|공통|p' 'e|5|공통|p' > "$T/st/s5.txt"
+rm -f "$TODOS"; printf '%s\n' 'a|5|공통|p' 'e|5|공통|p' > "$T/st/s5.txt"
 out=$(ATS "$T/st/s5.txt" merge "$S1" "$CWD1" "$TP1")
 checkall "같은 제목 두 태그: 출처는 먼저 나온 a 의 한 줄뿐(이전 줄은 목록에서 사라져 정리됨)" [ "$(srccount)" = 1 ] '&&' [ "$(srcfield a 1 공통)" = "$S1" ] '&&' [ -z "$(srcfield e 1)" ] '&&' [ "$(cut -d'|' -f2-5 "$SRCF")" = "$S1|$CWD1|a|공통" ]
 # 30일: 목록에 있어도 30일 지난 줄은 쓸 때 지운다
