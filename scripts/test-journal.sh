@@ -597,13 +597,14 @@ out=$(reflect_run FAKE_PROJECTS="$T/pr2.txt" FAKE_RC=1); rc=$?
 check "모델 실패(11)면 프로젝트 등록도 없음" sh -c '[ "$1" -eq 11 ] && cmp -s "$2" "$3"' _ "$rc" "$REGF" "$T/reg.before"
 rm -f "$REGF"
 
-echo "== reflect.sh: 오늘 할 일은 merge(이 세션이 다룬 태그만 교체, 다른 태그는 보존)"
+echo "== reflect.sh: 오늘 할 일은 항목 단위(새 줄은 더하고 끝난 항목만 뺀다, 나머지는 보존)"
 printf '%s\n' 'maru|8|마루 일|p1' 'robi|5|옛 로비 일|' 'life|3|생활 일|' > "$DATA/todos.txt"
 SID=$(mk_session 23)
-printf '%s\n' 'robi|7|새 로비 일|p2' 'life|0||' > "$T/td1.txt"
+printf '%s\n' 'robi|7|새 로비 일|p2' 'life|0|생활 일|사용자가 정함' > "$T/td1.txt"
 out=$(reflect_run FAKE_TODOS="$T/td1.txt"); rc=$?
 check "reflect 성공(0)" [ "$rc" -eq 0 ]
-check "robi 는 새 것으로 교체·life 는 표지로 비움·maru 는 보존" [ "$(cat "$DATA/todos.txt")" = "$(printf '%s\n' 'maru|8|마루 일|p1' 'robi|7|새 로비 일|p2')" ]
+check "robi 새 줄이 더해지고·끝난 life 항목만 빠지고·나머지는 보존" [ "$(cat "$DATA/todos.txt")" = "$(printf '%s\n' 'maru|8|마루 일|p1' 'robi|7|새 로비 일|p2' 'robi|5|옛 로비 일|')" ]
+check "뺀 항목이 일지에 결정으로 남음·임시 파일 없음" sh -c 'grep -rqF "[결정] (4) @life 할 일에서 뺌: 생활 일 — 사용자가 정함" "$1/journal" && [ -z "$(ls "$2/state" | grep todo-closed)" ]' _ "$MEM" "$DATA"
 check "suggestions.txt 도 병합 결과로" [ "$(cat "$DATA/suggestions.txt")" = "$(printf '%s\n' p1 p2)" ]
 check "로그에 merge 모드" sh -c 'grep -q "할 일 목록 갱신(merge)" "$1"' _ "$DATA/logs/reflect.log"
 rm -f "$DATA/todos.txt" "$DATA/suggestions.txt"
