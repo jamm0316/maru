@@ -300,10 +300,11 @@ ta('맥의 확인 창이 폰을 막지 않는다: 취소로 거두고 보내며,
   assert.deepStrictEqual(['read:send', 'read:stop', 'read:perm-pick', 'read:ask-answer', 'read:sask-answer', 'talk:get', 'mobile:perm', 'ws:activate', 'toString'].map((n) => L.mobileNeedsMac(n)), [true, true, true, true, true, false, false, false, false]);
   const w = rd('main/workspaces.js'); const src = w.slice(w.indexOf('const askCuts = '), w.indexOf('function newWorkspaceFlow('));
   const mk = () => { const S = { quitting: false }; const box = (o) => new Promise((k) => o.signal.addEventListener('abort', () => k({ response: o.cancelId }))); return { S, ...new Function('S', 'box', src + 'return { askBox, phoneUnask };')(S, box) }; };
-  const a = mk(); assert.strictEqual(await a.phoneUnask(), true, '창이 없으면 그대로 보낸다');
+  const a = mk(); assert.strictEqual(await a.phoneUnask(), '', '창이 없으면 그대로 보낸다');
   a.S.quitAsking = true; const q = a.askBox({ cancelId: 1 }).then((r) => { a.S.quitAsking = false; return r; });
-  assert.strictEqual(await a.phoneUnask(), true); assert.strictEqual((await q).response, 1, '종료하지 않고 취소로 거둔다');
-  const b = mk(); b.S.picking = true; assert.strictEqual(await b.phoneUnask(), false, '거둘 수 없는 창이면 막힌 채로 알린다');
+  assert.strictEqual(await a.phoneUnask(), ''); assert.strictEqual((await q).response, 1, '종료하지 않고 취소로 거둔다');
+  const b = mk(); b.S.picking = true; assert.strictEqual(await b.phoneUnask(), 'macbox', '거둘 수 없는 창이면 막힌 채로 알린다');
+  b.S.picking = false; b.S.quitting = true; assert.strictEqual(await b.phoneUnask(), 'quitting');
   for (const k of ['close', 'quit', 'restart']) assert.ok(w.includes("await askBox({ type: 'warning', buttons: [tr('dlg." + k + ".ok')"), k);
   const m = rd('main/mobile.js'); assert.ok(m.indexOf('WS.phoneUnask()') > 0 && m.indexOf('WS.phoneUnask()') < m.indexOf('await fn(mobileEvent(dev)'));
   const p = rd('renderer/mobile/m.js'); assert.ok(p.includes("back(whyNot(r, 'cantSend'))") && /macbox: 'noMacbox'/.test(p));

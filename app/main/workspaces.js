@@ -497,12 +497,14 @@ const box = (opts) => (S.win && !S.win.isDestroyed() ? dialog.showMessageBox(S.w
 // 종료·닫기·다시 시작을 묻는 창: 떠 있는 동안 보내기를 모두 막으므로(S.quitAsking 등) 폰에서 말을 보내면 취소로 거둘 수 있게 한다(mobile R24). 기본값·취소가 모두 「취소」인 창에만 쓴다
 const askCuts = new Set();
 async function askBox(opts) { const c = new AbortController(); askCuts.add(c); try { return await box({ ...opts, signal: c.signal }); } finally { askCuts.delete(c); } }
-async function phoneUnask() { // -> 폰이 보내도 되는가. 폴더 고르기 창처럼 거둘 수 없는 창이면 false
+async function phoneUnask() { // -> 막는 창이 없으면 ''. 폴더 고르기처럼 거둘 수 없는 창이면 'macbox', 앱이 끝나는 중이면 'quitting'
   const on = () => S.picking || S.closing || S.quitAsking || S.restarting;
-  if (!on()) return true;
+  if (S.quitting) return 'quitting';
+  if (!on()) return '';
+  if (S.picking) return 'macbox'; // 어차피 못 보낸다: 다른 창도 그대로 둔다
   for (const c of askCuts) c.abort();
   for (let i = 0; i < 30 && on(); i++) await new Promise((k) => setTimeout(k, 50));
-  return !on() && !S.quitting;
+  return S.quitting ? 'quitting' : on() ? 'macbox' : '';
 }
 
 // 새 작업 공간: 메뉴(⌘T)·트레이·띠 단추는 렌더러의 「새 채팅」 창을 연다. 창에서 폴더를 고르면(pickNewFolder) main 이 경로를 검증해
