@@ -22,6 +22,11 @@ MAX_BYTES, MAX_ITEMS = 64 * 1024, 12   # apply_todos 의 병합 결과 상한과
 # @MX:SPEC docs/specs/todos.md
 def load_todos(path):
     """[(tag, importance, title, prompt)] — 형식이 틀린 줄은 버린다. 파일 순서를 그대로 유지한다."""
+    return [r[:4] for r in load_rows(path)]
+
+
+def load_rows(path):
+    """load_todos 와 같되 끝에 슬러그(없으면 None)를 붙인다: [(tag, importance, title, prompt, slug)]"""
     try:
         st = os.lstat(path)
         if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_BYTES:
@@ -37,14 +42,14 @@ def load_todos(path):
         if len(parts) != 4 or has_bad(line):
             continue
         tag, imp, title, prompt = parts
-        tag, _slug = split_project(tag)   # `태그/슬러그` 도 받는다(묶음은 태그 기준, 슬러그는 CLI 에서 안 씀)
+        tag, slug = split_project(tag)   # `태그/슬러그` 도 받는다(묶음은 태그 기준)
         if not valid_tag(tag) or not re.fullmatch(r"[0-9]{1,2}", imp) or not 1 <= int(imp) <= 10:
             continue
         if not title or len(title) > 60 or len(prompt) > 120:
             continue
         if prompt and not safe_start(prompt):
             prompt = ""   # 숫자·!·/ 로 시작하는 프롬프트는 복사하지 않는다(직접 할 일 취급; 셸이 이미 비우지만 파일을 믿지 않는다)
-        out.append((tag, int(imp), title, prompt))
+        out.append((tag, int(imp), title, prompt, slug))
     return out[:MAX_ITEMS]
 
 
