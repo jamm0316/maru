@@ -5,13 +5,17 @@
 const KEY = 'maru.mobile.key';
 const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 다시 열어도 남긴다(R11). 이 기기에만 두고, 보내거나 연결을 끊으면 지운다
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
-const BUILD = '1223c'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
+let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
+const BUILD = '1223d'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
-  ko: { offAt: '맥이 쉬는 중 · 마지막 {t}', waitN: '답을 기다리는 일이 {n}개', offPill: '맥이 깨면 바로 이어져요. 쓰던 글은 남겨 둘게요.', need: '답이 필요해요', waitsFor: '「{n}」가 답을 기다려요', answer: '답하기', empty: '아직 대화가 없어요.', memo: '맥이 깨면 보낼 수 있어요', sayChild: '이 작업에 말하기', backLead: '마루로 돌아가기', loading: '대화를 불러오는 중이에요.', emptyOff: '지금은 대화를 불러올 수 없어요. 맥이 깨면 보여 드릴게요.', offNever: '맥이 쉬는 중', more: '모두 보기', lessTx: '접기', say: '마루에게 말하기', busyN: '{n}개 일하는 중', workList: '작업 목록', settings: '설정', working: '마루가 일하는 중',  idle: '쉬는 중', work: '작업', doing: '하는 중', other: '그 밖', ended: '끝남', child: '하위 세션', maru: '마루', noWork: '열린 작업이 없어요.', askMac: '이 질문은 맥에서 답해 주세요', reading: '질문을 읽는 중이에요', readingNote: '맥 화면에 질문이 보이면 여기에도 나와요. 폴더 사용 허락은 맥에서 확인해 주세요.', allow: '이 일을 허락할까요?', pickNote: '고른 답만 맥으로 보내요. 마루가 대신 고르지 않아요.', macOff: '맥이 쉬는 중이에요', macOn: '맥과 연결됨', unpair: '이 폰 연결 끊기', unpairQ: '이 폰의 연결을 끊을까요? 다시 쓰려면 맥에서 QR 을 찍어야 해요.', pairing: '맥과 연결하는 중', pairingP: '맥의 마루 화면에서\n「연결」을 눌러 주세요.', pairFail: '연결하지 못했어요', pairFailP: '맥의 마루에서 「폰 연결」을 눌러 새 QR 을 찍어 주세요.', pairQ: '이 폰을 마루에 연결할까요?', pairGo: '연결하기', spMe: '개인', spCo: '회사', coOff: '이 폰에는 회사 칸이 꺼져 있어요. 맥의 마루에서 설정의 「폰 연결」을 열고 이 기기의 「회사 칸 보기」를 켜 주세요.', attach: '사진 붙이기', attFail: '사진을 붙이지 못했어요.', attBig: '사진이 너무 커요.', attMax: '사진은 한 번에 4장까지예요.', theme: '화면', thSys: '기기 설정', thDark: '어둡게', thLight: '밝게', unattach: '사진 빼기', pairNeed: '마루와 연결해 주세요', pairNeedP: '맥의 마루에서 「폰 연결」을 누르고, 나오는 QR 을 이 폰 카메라로 찍어 주세요.', pairCodeP: '맥의 마루에서 「폰 연결」을 누르면 QR 아래에 8자리 코드가 나와요. 그 코드를 넣어 주세요.', codePh: '8자리 코드', orCode: '코드로 연결하기', badCode: '코드를 다시 확인해 주세요. 맥에서 「새 QR」을 누르면 새 코드가 나와요.', nextQ: '이어서 말하기', choose: '골라서 답하기', cantSend: '지금은 보낼 수 없어요. 잠시 뒤에 다시 보내 주세요.', lost: '연결이 끊겼어요.', sendFail: '보내지 못했어요.', changed: '질문이 바뀌었어요. 다시 확인해 주세요.', answerFail: '답을 보내지 못했어요.', notiOn: '알림 받기', notiOff: '알림 끄기', notiOnNow: '답이 필요할 때 이 폰에 알려 드려요.', notiInstall: '알림을 받으려면 공유 단추에서 「홈 화면에 추가」를 누르고 홈 화면의 마루로 열어 주세요. 홈 화면 앱은 사파리와 따로라서, 처음 한 번 맥의 8자리 코드로 다시 연결해요.', notiDenied: '알림이 꺼져 있어요. 폰 설정의 알림에서 마루를 켜 주세요.', notiFail: '알림을 켜지 못했어요.', notiNone: '이 브라우저는 알림을 받을 수 없어요.' },
-  en: { offAt: 'Mac is resting · last {t}', waitN: '{n} waiting for your answer', offPill: 'This picks up as soon as your Mac wakes. Your draft stays here.', need: 'Needs your answer', waitsFor: '"{n}" is waiting for you', answer: 'Answer', empty: 'No messages yet.', memo: 'You can send when your Mac wakes', sayChild: 'Message this task', backLead: 'Back to Maru', loading: 'Loading the conversation.', emptyOff: 'The conversation cannot be loaded now. It will show when your Mac wakes.', offNever: 'Mac is resting', more: 'Show all', lessTx: 'Show less', say: 'Message Maru', busyN: '{n} working', workList: 'Work list', settings: 'Settings', working: 'Maru is working',  idle: 'Resting', work: 'Work', doing: 'In progress', other: 'Other', ended: 'Done', child: 'Sub-session', maru: 'Maru', noWork: 'No open work.', askMac: 'Please answer this one on your Mac', reading: 'Reading the question', readingNote: 'When the question shows on your Mac, it shows here too. Folder access is confirmed on the Mac.', allow: 'Allow this?', pickNote: 'Only the answer you pick goes to your Mac. Maru never picks for you.', macOff: 'Your Mac is resting', macOn: 'Connected to your Mac', unpair: 'Disconnect this phone', unpairQ: 'Disconnect this phone? To use it again, scan the QR on your Mac.', pairing: 'Connecting to your Mac', pairingP: 'Click Connect\nin Maru on your Mac.', pairFail: 'Could not connect', pairFailP: 'Open Connect phone in Maru on your Mac and scan the new QR.', pairQ: 'Connect this phone to Maru?', pairGo: 'Connect', spMe: 'Personal', spCo: 'Company', coOff: 'Company tasks are off on this phone. In Maru on your Mac, open Settings, then Connect phone, and turn on Show company tasks for this device.', attach: 'Attach photo', attFail: 'Could not attach the photo.', attBig: 'The photo is too large.', attMax: 'Up to 4 photos at a time.', theme: 'Appearance', thSys: 'System', thDark: 'Dark', thLight: 'Light', unattach: 'Remove photo', pairNeed: 'Connect to Maru', pairNeedP: 'Open Connect phone in Maru on your Mac, then scan the QR with this phone\'s camera.', pairCodeP: 'Open Connect phone in Maru on your Mac. An 8-character code shows under the QR. Enter it here.', codePh: '8-character code', orCode: 'Connect with a code', badCode: 'Please check the code. Click New QR on your Mac for a new one.', nextQ: 'Continue with', choose: 'Pick an answer', cantSend: 'Can\'t send right now. Please try again in a moment.', lost: 'Disconnected.', sendFail: 'Could not send.', changed: 'The question changed. Please check again.', answerFail: 'Could not send your answer.', notiOn: 'Get notifications', notiOff: 'Turn off notifications', notiOnNow: 'This phone will be notified when Maru needs your answer.', notiInstall: 'To get notifications, tap Share, choose Add to Home Screen, then open Maru from your Home Screen. The Home Screen app is separate from Safari, so connect it once with the 8-character code on your Mac.', notiDenied: 'Notifications are off. Turn them on for Maru in your phone settings.', notiFail: 'Could not turn on notifications.', notiNone: 'This browser can\'t receive notifications.' },
+  ko: { noteWake: '보고가 와서 마루가 확인합니다', noteKid: '하위 세션 보고', noteTask: '백그라운드 작업 알림', noteAgent: '에이전트 보고', offAt: '맥이 쉬는 중 · 마지막 {t}', waitN: '답을 기다리는 일이 {n}개', offPill: '맥이 깨면 바로 이어져요. 쓰던 글은 남겨 둘게요.', need: '답이 필요해요', waitsFor: '「{n}」가 답을 기다려요', answer: '답하기', empty: '아직 대화가 없어요.', memo: '맥이 깨면 보낼 수 있어요', sayChild: '이 작업에 말하기', backLead: '마루로 돌아가기', loading: '대화를 불러오는 중이에요.', emptyOff: '지금은 대화를 불러올 수 없어요. 맥이 깨면 보여 드릴게요.', offNever: '맥이 쉬는 중', more: '모두 보기', lessTx: '접기', say: '마루에게 말하기', busyN: '{n}개 일하는 중', workList: '작업 목록', settings: '설정', working: '마루가 일하는 중',  idle: '쉬는 중', work: '작업', doing: '하는 중', other: '그 밖', ended: '끝남', child: '하위 세션', maru: '마루', noWork: '열린 작업이 없어요.', askMac: '이 질문은 맥에서 답해 주세요', reading: '질문을 읽는 중이에요', readingNote: '맥 화면에 질문이 보이면 여기에도 나와요. 폴더 사용 허락은 맥에서 확인해 주세요.', allow: '이 일을 허락할까요?', pickNote: '고른 답만 맥으로 보내요. 마루가 대신 고르지 않아요.', macOff: '맥이 쉬는 중이에요', macOn: '맥과 연결됨', unpair: '이 폰 연결 끊기', unpairQ: '이 폰의 연결을 끊을까요? 다시 쓰려면 맥에서 QR 을 찍어야 해요.', pairing: '맥과 연결하는 중', pairingP: '맥의 마루 화면에서\n「연결」을 눌러 주세요.', pairFar: '맥에 닿지 못하고 있어요.\n맥과 두 기기의 Tailscale 이 켜져 있는지 봐 주세요.', pairFail: '연결하지 못했어요', pairFailP: '맥의 마루에서 「폰 연결」을 눌러 새 QR 을 찍어 주세요.', pairQ: '이 폰을 마루에 연결할까요?', pairGo: '연결하기', spMe: '개인', spCo: '회사', coOff: '이 폰에는 회사 칸이 꺼져 있어요. 맥의 마루에서 설정의 「폰 연결」을 열고 이 기기의 「회사 칸 보기」를 켜 주세요.', attach: '사진 붙이기', attFail: '사진을 붙이지 못했어요.', attBig: '사진이 너무 커요.', attMax: '사진은 한 번에 4장까지예요.', theme: '화면', thSys: '기기 설정', thDark: '어둡게', thLight: '밝게', unattach: '사진 빼기', pairNeed: '마루와 연결해 주세요', pairNeedP: '맥의 마루에서 「폰 연결」을 누르고, 나오는 QR 을 이 폰 카메라로 찍어 주세요.', pairCodeP: '맥의 마루에서 「폰 연결」을 누르면 QR 아래에 8자리 코드가 나와요. 그 코드를 넣어 주세요.', codePh: '8자리 코드', orCode: '코드로 연결하기', badCode: '코드를 다시 확인해 주세요. 맥에서 「새 QR」을 누르면 새 코드가 나와요.', nextQ: '이어서 말하기', choose: '골라서 답하기', cantSend: '지금은 보낼 수 없어요. 잠시 뒤에 다시 보내 주세요.', lost: '연결이 끊겼어요.', sendFail: '보내지 못했어요.', changed: '질문이 바뀌었어요. 다시 확인해 주세요.', answerFail: '답을 보내지 못했어요.', notiOn: '알림 받기', notiOff: '알림 끄기', notiOnNow: '답이 필요할 때 이 폰에 알려 드려요.', notiInstall: '알림을 받으려면 공유 단추에서 「홈 화면에 추가」를 누르고 홈 화면의 마루로 열어 주세요. 홈 화면 앱은 사파리와 따로라서, 처음 한 번 맥의 8자리 코드로 다시 연결해요.', notiDenied: '알림이 꺼져 있어요. 폰 설정의 알림에서 마루를 켜 주세요.', notiFail: '알림을 켜지 못했어요.', notiNone: '이 브라우저는 알림을 받을 수 없어요.' },
+  en: { noteWake: 'A report arrived, Maru is reading it', noteKid: 'Sub-session report', noteTask: 'Background task notice', noteAgent: 'Agent report', offAt: 'Mac is resting · last {t}', waitN: '{n} waiting for your answer', offPill: 'This picks up as soon as your Mac wakes. Your draft stays here.', need: 'Needs your answer', waitsFor: '"{n}" is waiting for you', answer: 'Answer', empty: 'No messages yet.', memo: 'You can send when your Mac wakes', sayChild: 'Message this task', backLead: 'Back to Maru', loading: 'Loading the conversation.', emptyOff: 'The conversation cannot be loaded now. It will show when your Mac wakes.', offNever: 'Mac is resting', more: 'Show all', lessTx: 'Show less', say: 'Message Maru', busyN: '{n} working', workList: 'Work list', settings: 'Settings', working: 'Maru is working',  idle: 'Resting', work: 'Work', doing: 'In progress', other: 'Other', ended: 'Done', child: 'Sub-session', maru: 'Maru', noWork: 'No open work.', askMac: 'Please answer this one on your Mac', reading: 'Reading the question', readingNote: 'When the question shows on your Mac, it shows here too. Folder access is confirmed on the Mac.', allow: 'Allow this?', pickNote: 'Only the answer you pick goes to your Mac. Maru never picks for you.', macOff: 'Your Mac is resting', macOn: 'Connected to your Mac', unpair: 'Disconnect this phone', unpairQ: 'Disconnect this phone? To use it again, scan the QR on your Mac.', pairing: 'Connecting to your Mac', pairingP: 'Click Connect\nin Maru on your Mac.', pairFar: 'Can\'t reach your Mac.\nCheck that the Mac is on and Tailscale is on for both.', pairFail: 'Could not connect', pairFailP: 'Open Connect phone in Maru on your Mac and scan the new QR.', pairQ: 'Connect this phone to Maru?', pairGo: 'Connect', spMe: 'Personal', spCo: 'Company', coOff: 'Company tasks are off on this phone. In Maru on your Mac, open Settings, then Connect phone, and turn on Show company tasks for this device.', attach: 'Attach photo', attFail: 'Could not attach the photo.', attBig: 'The photo is too large.', attMax: 'Up to 4 photos at a time.', theme: 'Appearance', thSys: 'System', thDark: 'Dark', thLight: 'Light', unattach: 'Remove photo', pairNeed: 'Connect to Maru', pairNeedP: 'Open Connect phone in Maru on your Mac, then scan the QR with this phone\'s camera.', pairCodeP: 'Open Connect phone in Maru on your Mac. An 8-character code shows under the QR. Enter it here.', codePh: '8-character code', orCode: 'Connect with a code', badCode: 'Please check the code. Click New QR on your Mac for a new one.', nextQ: 'Continue with', choose: 'Pick an answer', cantSend: 'Can\'t send right now. Please try again in a moment.', lost: 'Disconnected.', sendFail: 'Could not send.', changed: 'The question changed. Please check again.', answerFail: 'Could not send your answer.', notiOn: 'Get notifications', notiOff: 'Turn off notifications', notiOnNow: 'This phone will be notified when Maru needs your answer.', notiInstall: 'To get notifications, tap Share, choose Add to Home Screen, then open Maru from your Home Screen. The Home Screen app is separate from Safari, so connect it once with the 8-character code on your Mac.', notiDenied: 'Notifications are off. Turn them on for Maru in your phone settings.', notiFail: 'Could not turn on notifications.', notiNone: 'This browser can\'t receive notifications.' },
 };
+// 사용자가 쓰지 않은 기록(맥이 sys 로 표시)은 말풍선 대신 한 줄로 그린다(reading-view R37)
+const NOTE = { wake: 'noteWake', idle: 'noteKid', task: 'noteTask', agent: 'noteAgent' };
 const LANG = /^ko\b/i.test(navigator.language || '') ? 'ko' : 'en';
 document.documentElement.lang = LANG;
 function T(k, p) { let s = (STR[LANG][k] !== undefined ? STR[LANG][k] : STR.ko[k]) || k; if (p) for (const x in p) s = s.split('{' + x + '}').join(String(p[x])); return s; }
@@ -210,7 +214,7 @@ function render() {
   if (coOff && st.listSig) feed.appendChild(el('div', 'empty', T('coOff')));
   else if (!st.talk.length) feed.appendChild(el('div', 'empty', T(st.off ? 'emptyOff' : !st.listSig || (st.cur && st.talkFor !== st.cur) ? 'loading' : 'empty'))); // 아직 못 읽은 것을 「대화가 없다」로 말하지 않는다
   for (const it of st.talk.slice(-60)) {
-    if (it.role === 'user') { feed.appendChild(el('div', 'u', String(it.text || ''))); const lv = st.surf.find((x) => x && x.at === it.at); if (lv) liveBox(feed, lv.snap); }
+    if (it.role === 'user') { feed.appendChild(it.sys ? el('div', 'note', T(NOTE[it.sys] || 'noteAgent')) : el('div', 'u', String(it.text || ''))); const lv = st.surf.find((x) => x && x.at === it.at); if (lv) liveBox(feed, lv.snap); }
     else if (it.role === 'assistant') {
       const m = el('div', 'm');
       const bs = Array.isArray(it.blocks) ? it.blocks : [];
@@ -499,7 +503,7 @@ function goHash() {
 function renderPair(state) {
   const box = el('div', 'pair'); const big = el('div', 'big'); big.appendChild(dog('sit0', 3)); box.appendChild(big);
   const code = (/^#p=([A-Za-z0-9_-]{22,64})$/.exec(location.hash) || [])[1];
-  if (state === 'wait') { box.appendChild(el('h1', '', T('pairing'))); box.appendChild(el('p', '', T('pairingP'))); const d = el('div', 'dots'); d.append(el('i'), el('i'), el('i')); box.appendChild(d); }
+  if (state === 'wait' || state === 'far') { box.appendChild(el('h1', '', T('pairing'))); box.appendChild(el('p', '', T(state === 'far' ? 'pairFar' : 'pairingP'))); const d = el('div', 'dots'); d.append(el('i'), el('i'), el('i')); box.appendChild(d); const b = el('button', 'b', T('orCode')); b.style.marginTop = '24px'; b.onclick = () => { pairStop(); renderPair(); }; box.appendChild(b); }
   else if (state === 'fail') { box.appendChild(el('h1', '', T('pairFail'))); box.appendChild(el('p', '', T('pairFailP'))); const b = el('button', 'b', T('orCode')); b.style.marginTop = '20px'; b.onclick = () => { history.replaceState(null, '', '/'); renderPair(); }; box.appendChild(b); }
   else if (code) { box.appendChild(el('h1', '', T('pairQ'))); const b = el('button', 'b pri', T('pairGo')); b.style.marginTop = '24px'; b.onclick = () => doPair(code); box.appendChild(b); }
   else {
@@ -515,17 +519,40 @@ function renderPair(state) {
   box.querySelector('p') && (box.querySelector('p').style.whiteSpace = 'pre-line');
   $app.textContent = ''; $app.className = 'app'; $app.appendChild(box);
 }
-async function doPair(code) {
-  renderPair('wait');
+// 맥에서 「연결」을 누를 때까지 같은 요청을 되풀이해 묻는다. 요청이 끊기거나 화면이 꺼져도 다음 물음에서 열쇠를 받고, 앱을 다시 열어도 이어 묻는다
+function pairSaved() { try { const p = JSON.parse(localStorage.getItem(TICKET) || 'null'); return p && typeof p.ticket === 'string' && typeof p.code === 'string' && Date.now() - p.at < PAIR_WAIT_MS ? p : null; } catch { return null; } }
+// 기다리기를 그만둔다. 맥에도 알려 뒤늦게 「연결」을 눌러도 이 폰이 등록되지 않게 한다(못 알리면 맥이 10분 뒤 스스로 거절한다)
+function pairStop() {
+  const p = pairRun || pairSaved(); pairRun = null; localStorage.removeItem(TICKET);
+  if (p) fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: p.ticket, cancel: true }) }).catch(() => { /* 맥에 닿지 않음 */ });
+}
+function doPair(code) {
+  pairStop();
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  const p = { code, ticket: btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), at: Date.now() };
+  try { localStorage.setItem(TICKET, JSON.stringify(p)); } catch { /* 저장 공간이 없으면 이번에만 */ }
+  history.replaceState(null, '', '/');
+  return pairWait(p);
+}
+async function pairWait(p) {
+  pairRun = p; renderPair('wait'); let far = 0;
   const name = /iPhone/.test(navigator.userAgent) ? 'iPhone' : /iPad/.test(navigator.userAgent) ? 'iPad' : /Android/.test(navigator.userAgent) ? 'Android' : 'phone';
-  try {
-    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, name }) });
-    const j = await r.json();
-    if (!j.ok || !j.key) throw new Error('pair');
-    localStorage.setItem(KEY, j.key); st.key = j.key;
-    history.replaceState(null, '', '/');
-    start();
-  } catch { renderPair('fail'); }
+  let key = '';
+  while (!key && pairRun === p && Date.now() - p.at < PAIR_WAIT_MS) {
+    const ac = new AbortController(); const cut = setTimeout(() => ac.abort(), 10000); let j = null;
+    try { const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: p.code, ticket: p.ticket, name }), signal: ac.signal }); j = await r.json(); } catch { /* 끊김: 다시 묻는다 */ }
+    clearTimeout(cut);
+    if (pairRun !== p) return; // 그 사이 그만뒀다
+    const was = far >= 2; far = j ? 0 : far + 1; if (was !== (far >= 2)) renderPair(far >= 2 ? 'far' : 'wait');
+    if (j && j.ok === true && typeof j.key === 'string' && j.key) key = j.key;
+    else if (j && j.ok === false && j.reason) break; // 맥이 거절했다(취소·틀린 코드·꽉 참)
+    else await new Promise((r) => setTimeout(r, 1500));
+  }
+  if (pairRun !== p) return;
+  if (!key) { pairStop(); renderPair('fail'); return; }
+  pairRun = null; localStorage.removeItem(TICKET);
+  localStorage.setItem(KEY, key); st.key = key;
+  start();
 }
 function start() { render(); refresh().finally(goHash); stream(); pushState(); }
 if ('serviceWorker' in navigator) {
@@ -533,5 +560,6 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => { const ws = e.data && typeof e.data.go === 'string' ? e.data.go : ''; if (ws && st.key && /^[A-Za-z0-9_-]{1,64}$/.test(ws)) { const w = st.list.find((x) => x.id === ws); if (w) st.space = spaceOf(w); st.sheet = null; goTalk(ws); } });
 }
 applyTheme(); fitViewport(); pollLater();
-if (st.key) start(); else renderPair();
+const pairing = pairSaved();
+if (st.key) start(); else if (pairing && !/^#p=/.test(location.hash)) pairWait(pairing); else renderPair();
 })();

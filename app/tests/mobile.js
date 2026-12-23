@@ -180,6 +180,18 @@ t('모바일: 홈 화면 앱용 짧은 코드(8자, 헷갈리는 글자 없음)�
   const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'mobile.js'), 'utf8');
   assert.ok(!/reason: 'streams'/.test(s) && /endStream\(mine\[k\]\)/.test(s), '흐름 한도에 닿으면 거절하지 않고 오래된 흐름을 닫는다');
 });
+t('모바일 짝짓기: 답을 놓쳐도 같은 표로 열쇠를 받고, 앱을 다시 켜도 연결이 남는다(실제 서버)', () => {
+  const r = require('child_process').spawnSync(process.execPath, [require('path').join(__dirname, 'mobile-pair-run.js')], { encoding: 'utf8', timeout: 30000 });
+  assert.ok(/PAIR-OK/.test(r.stdout || ''), (r.stdout || '') + (r.stderr || '').slice(0, 800));
+});
+t('폰 연결 창: 닫기가 이어져 있고, 기기가 바뀌면 바로 다시 읽는다. 다른 창의 닫기 단추도 모두 이어져 있다', () => {
+  const fs = require('fs'); const dir = require('path').join(__dirname, '..', 'renderer');
+  const src = fs.readdirSync(dir).filter((f) => /^(renderer.*|memview)\.js$/.test(f)).map((f) => fs.readFileSync(require('path').join(dir, f), 'utf8')).join('\n');
+  const ids = [...fs.readFileSync(require('path').join(dir, 'index.html'), 'utf8').matchAll(/<button[^>]*\bid="([a-z]+-close)"/g)].map((m) => m[1]);
+  assert.ok(ids.includes('mob-close') && ids.length > 4);
+  for (const id of ids) assert.ok(src.includes("$('" + id + "').addEventListener('click'") || src.includes("$('" + id + "').onclick"), id + ' 에 누름 처리가 없다');
+  assert.ok(/onMobileChanged\(\(v\) => \{[\s\S]{0,400}mobLoad\(false\)/.test(src));
+});
 t('모바일 화면: 하는 말과 하는 일이 같다(소스 점검, mobile R11·R14·R15)', () => {
   const m = srcText('renderer/mobile/m.js');
   assert.ok(m.includes("T('backLead')") && m.includes("child ? 'sayChild' : 'say'"), '하위 세션: 돌아가기와 받는 곳을 말하는 입력창');
@@ -188,5 +200,7 @@ t('모바일 화면: 하는 말과 하는 일이 같다(소스 점검, mobile R1
   assert.ok(m.includes('st.drafts.get(draftKey())') && m.includes("setDraft('', dk)"), '초안은 대화마다 따로');
   assert.ok((m.match(/goTalk\(/g) || []).length >= 6, '대화를 옮기는 곳은 모두 goTalk 을 거친다');
   assert.ok(m.includes("el('button', 'opt pick'") && !/'opt' \+ \(i === 0/.test(m), '권한 답은 모두 같은 모양');
+  assert.ok(m.includes("it.sys ? el('div', 'note'"), '사용자가 쓰지 않은 기록은 말풍선으로 그리지 않는다');
+  assert.ok(/\(display-mode:standalone\)[^{]*\{html,body\{height:100vh\}\}/.test(srcText('renderer/mobile/m.css')), '홈 화면 앱은 화면 전체 높이');
   assert.ok(/if \(coOff\) \{[^\n]*return; \}/.test(m), '꺼진 칸에는 입력창이 없다');
 });

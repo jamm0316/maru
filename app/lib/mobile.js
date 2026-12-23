@@ -126,6 +126,7 @@ function mobileWsView(list, dev) {
 
 // ---- 짝짓기와 열쇠 ----
 const MOBILE_PAIR_CODE_MS = 5 * 60 * 1000; // QR 의 한 번 쓰는 코드는 5분
+const MOBILE_TICKET_MS = 10 * 60 * 1000; // 맥에서 정한 짝짓기 결과를 폰이 받아 갈 수 있는 시간
 const MOBILE_PAIR_CODE_RE = /^[A-Za-z0-9_-]{22,64}$/;
 const MOBILE_KEY_RE = /^[A-Za-z0-9_-]{40,128}$/;
 const MOBILE_DEV_NAME_MAX = 40;
@@ -173,7 +174,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

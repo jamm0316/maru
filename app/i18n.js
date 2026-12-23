@@ -95,7 +95,7 @@ const ko = {
   'mob.ts.noName': 'Tailscale 관리 화면에서 MagicDNS 를 켜야 폰이 이 맥을 찾을 수 있어요.', 'mob.ts.busy': '이 맥의 Tailscale 주소를 이미 다른 것이 쓰고 있어요. 덮어쓰지 않았어요.', 'mob.ts.enable': '내 Tailscale 에서 Serve 를 한 번 켜야 해요. 아래 단추로 Tailscale 페이지를 열어 켠 뒤 다시 눌러 주세요.', 'mob.ts.enableBtn': 'Tailscale 에서 켜기',
  
   'mob.code.note': '홈 화면에 추가한 마루 앱에서는 이 코드를 넣어 주세요.',
-  'mob.qr.note': '폰 카메라로 찍어 주세요. {m}분 동안 한 번만 쓸 수 있어요. 찍은 뒤 이 맥에서 「연결」을 눌러요.', 'mob.qr.again': '새 QR', 'mob.revoke.confirm': '「{name}」의 연결을 끊을까요?',
+  'mob.qr.note': '폰 카메라로 찍어 주세요. {m}분 동안 한 번만 쓸 수 있어요. 찍은 뒤 이 맥에서 「연결」을 눌러요.', 'mob.qr.again': '새 QR', 'mob.paired': '「{name}」이 연결됐어요.', 'mob.revoke.confirm': '「{name}」의 연결을 끊을까요?',
   'mcp.title': 'MCP 연결', 'mcp.sub': '이 칸의 Claude Code 에 연결된 서버예요. 연결이 안 된 서버는 「연결」을 눌러 이어요.', 'mcp.refresh': '새로 고침', 'mcp.fill': '/mcp 열기',
   'mcp.foot': '끄기와 연결 해제는 이 창에서 하지 않아요. 연결한 뒤에는 열려 있던 채팅을 새로 열어야 적용돼요.',
   'mcp.conn.btn': '연결', 'mcp.conn.retry': '다시', 'mcp.conn.continue': '브라우저에서 계속하세요', 'mcp.conn.fail': '연결하지 못했어요. 「다시」를 누르거나, 아래 「/mcp 열기」로 이어 보세요.',
@@ -745,7 +745,7 @@ const en = {
   'mob.ts.noName': 'Turn on MagicDNS in the Tailscale admin page so your phone can find this Mac.', 'mob.ts.busy': 'Something else already uses this Mac\'s Tailscale address. Maru did not replace it.', 'mob.ts.enable': 'Serve must be turned on once in your Tailscale. Open the Tailscale page with the button below, turn it on, then click again.', 'mob.ts.enableBtn': 'Turn on in Tailscale',
  
   'mob.code.note': 'In the Maru app on your Home Screen, enter this code instead.',
-  'mob.qr.note': 'Scan with your phone camera. It works once, for {m} minutes. After scanning, click Connect on this Mac.', 'mob.qr.again': 'New QR', 'mob.revoke.confirm': 'Disconnect "{name}"?',
+  'mob.qr.note': 'Scan with your phone camera. It works once, for {m} minutes. After scanning, click Connect on this Mac.', 'mob.qr.again': 'New QR', 'mob.paired': '"{name}" is connected.', 'mob.revoke.confirm': 'Disconnect "{name}"?',
   'mcp.title': 'MCP connections', 'mcp.sub': 'These are the servers connected to Claude Code in this space. Press "Connect" on one that is not connected.', 'mcp.refresh': 'Refresh', 'mcp.fill': 'Open /mcp',
   'mcp.foot': 'Turning servers off or disconnecting is not done in this window. After connecting, open a new chat to pick it up.',
   'mcp.conn.btn': 'Connect', 'mcp.conn.retry': 'Retry', 'mcp.conn.continue': 'Continue in your browser', 'mcp.conn.fail': 'Could not connect. Press "Retry", or continue with "Open /mcp" below.',
