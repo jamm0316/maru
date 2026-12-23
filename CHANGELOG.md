@@ -10,6 +10,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 - On the phone, Maru picks emoji that fit what it says, two or three in an answer, instead of using the paw every time.
+- The phone Home Screen icon is now Maru's 3D dog winking. To see it on an iPhone, add Maru to the Home Screen again.
 
 ### Fixed
 - In long conversations, Maru keeps finding your memories. Before, the search stopped for the rest of a conversation after a set amount.
