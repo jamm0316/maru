@@ -1554,6 +1554,12 @@ function sessAlive(sess, recAt, startAt, o) {
   if (Number.isFinite(recAt) && !(sess.at > recAt)) return false;
   return true;
 }
+// 새 대화(/clear)를 연 뒤에 남은 옛 대화의 busy·waiting 기록은 끝난 것으로 본다(순수). /clear 는 턴이 도는 중에 실행되지 않고, 새 대화의 첫 글은 표지보다 새 기록을 쓴다.
+// 압축(compact)·이어 열기는 도는 턴 안에서도 표지를 쓰므로 넣지 않는다
+function clearedRec(rec, sess, startAt, now) {
+  if (!rec || (rec.state !== 'busy' && rec.state !== 'waiting') || !sess || sess.source !== 'clear' || !Number.isFinite(rec.atMs)) return rec;
+  return sessAlive(sess, rec.atMs, startAt, { now }) ? { ...rec, state: 'idle' } : rec;
+}
 // 표지를 처음 본 때의 입력 횟수 기준값(sessInN): 기준 시각(표지 시각과 main 이 표지를 처음 본 시각 seenAt 중 앞선 것) 뒤로 입력이 없었으면 지금의 횟수, 있었으면 -1
 function sessBaseInN(sess, ptyInAt, ptyInN, seenAt) {
   const n = Number.isSafeInteger(ptyInN) ? ptyInN : 0;
@@ -1941,7 +1947,7 @@ const api = {
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
   readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actMergePast, ACT_PAST_FILE_MAX, ACT_PAST_ITEMS_MAX, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
-  SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
+  SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, clearedRec, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,
   slashEnterAction, slashPathLike, slashSyncedAlias, SLASH_SYNCED_PLUGIN, slashCmdOf, slashPaste, SLASH_DESC_MAX, slashEntryParse, promptBoxSlash, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels,
   READ_MODEL_ALIASES, readModelCmd, READ_MODEL_PENDING_MS, readModelPending, AUTO_COMPACT_PCT, AUTO_COMPACT_REARM_PCT, AUTO_COMPACT_IDLE_MS, autoCompactOn, autoCompactStep, autoCompactDraft, chatClearBlock, anySessionWorking, readModelAskKept, READ_CMD_HOLD_MAX, cmdHoldAdd,

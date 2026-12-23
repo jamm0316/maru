@@ -254,7 +254,7 @@ t('폰에서 보낸 말의 표지: 폰 보내기는 새로 쓰고 맥 보내기�
   } finally { Module._load = orig; delete require.cache[at]; if (old) require.cache[at] = old; fs.rmSync(root, { recursive: true, force: true }); }
   const src = fs.readFileSync(path.join(__dirname, '..', 'main', 'read-send.js'), 'utf8'); const h = src.slice(src.indexOf("ipcMain.handle('read:send',"));
   const k = h.indexOf('ASK.phoneMark(w, !!(e && e.mobile))'); assert.ok(k > 0 && k < h.indexOf('await readSendAny(e, arg)'), '보내기 전에 적는다');
-  assert.ok(/finally \{ if \(w && !\(r && r\.ok === true\)\) ASK\.phoneMark\(w, was\); \}/.test(h), '거절되면 되돌린다');
+  assert.ok(/finally \{\n    if \(w && !\(r && r\.ok === true\)\) \{ ASK\.phoneMark\(w, was\);/.test(h), '거절되면 되돌린다');
 });
 t('폰 화면 블록: 아이콘 이름이 맥과 같고 띠의 덧붙임·접힌 묶음을 그린다(소스 점검, mobile R20)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8');
@@ -308,4 +308,18 @@ ta('맥의 확인 창이 폰을 막지 않는다: 취소로 거두고 보내며,
   for (const k of ['close', 'quit', 'restart']) assert.ok(w.includes("await askBox({ type: 'warning', buttons: [tr('dlg." + k + ".ok')"), k);
   const m = rd('main/mobile.js'); assert.ok(m.indexOf('WS.phoneUnask()') > 0 && m.indexOf('WS.phoneUnask()') < m.indexOf('await fn(mobileEvent(dev)'));
   const p = rd('renderer/mobile/m.js'); assert.ok(p.includes("back(whyNot(r, 'cantSend'))") && /macbox: 'noMacbox'/.test(p));
+});
+t('끊긴 턴 뒤·/clear 뒤에도 말이 보내진다: 옛 busy 기록이 되살아나지 않는다(reading-view R34, 실제 보내기 길)', () => {
+  const fs = require('fs'); const path = require('path'); const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'maru-stale-'));
+  try {
+    fs.mkdirSync(path.join(home, 'scripts')); fs.mkdirSync(path.join(home, 'data')); fs.writeFileSync(path.join(home, 'CLAUDE.md'), 'x'); fs.writeFileSync(path.join(home, 'scripts', 'maru-status.sh'), 'x');
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'stale-busy-run.js')], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, HOME: home, MARU_HOME: home } });
+    const m = /RESULT (.*)/.exec(r.stdout || ''); assert.ok(m, (r.stdout || '') + (r.stderr || '').slice(0, 600));
+    assert.deepStrictEqual(JSON.parse(m[1]), [['stopped', 'idle', 'sent', 1], ['clear', 'idle', 'sent', 1], ['filled', 'idle', 'sent', 1], ['slash', 'idle', 'sent', 1], ['waiting', 'waiting', 'waiting', 0], ['working', 'idle', 'busy', 0], ['revive', 'idle', 'force-unsent', 0]]);
+    const log = fs.readFileSync(path.join(home, 'data', 'logs', 'read-send.log'), 'utf8'); assert.ok(/ waiting why=mac/.test(log) && !log.includes('안녕하세요'), '까닭만 남기고 글은 적지 않는다');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  const rec = { state: 'busy', atMs: 1e6 }; const s = (source, at) => ({ source, at, sid: 'abcdef12-3456' });
+  assert.strictEqual(L.clearedRec(rec, s('clear', 2e6), 0, 3e6).state, 'idle'); assert.strictEqual(L.clearedRec({ ...rec, state: 'waiting' }, s('clear', 2e6), 0, 3e6).state, 'idle');
+  for (const x of [s('compact', 2e6), s('resume', 2e6), s('clear', 5e5), null]) assert.strictEqual(L.clearedRec(rec, x, 0, 3e6), rec, '압축·이어 열기·옛 표지는 도는 턴을 지우지 않는다');
+  assert.strictEqual(L.effectiveAgent(rec, 9e6, 9e6, 20000, 0, 1e6), 'idle'); assert.strictEqual(L.effectiveAgent({ state: 'busy', atMs: 2e6 }, 2e6, 2e6, 20000, 0, 1e6), 'busy', '새 기록이 오면 풀린다');
 });

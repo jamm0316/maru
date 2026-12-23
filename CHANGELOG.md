@@ -7,6 +7,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Fixed
+- After you stop a turn, or stop one and start a new conversation with `/clear`, messages from the phone and the Mac are sent again. Before, Maru typed the message but never pressed Enter.
 - A quit, close, or restart question left open on the Mac no longer stops messages from the phone. Maru cancels the question and sends the message.
 - When a message can't be sent from the phone, Maru says why.
 
