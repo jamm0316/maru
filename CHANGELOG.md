@@ -7,6 +7,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Changed
+- The phone screen now looks like a messenger. A 3D dog sits at the top, blinks, moves and shows what Maru is doing. Maru's answers arrive as separate bubbles that unfold and fill in, and bar and line charts are drawn as charts.
+- On the phone, the send button becomes a stop button while Maru works.
 - The to-do list now shows only what needs you: choices that are hard to undo, and things only you can do. Maru looks after small checks, research and fixes itself, and no longer lists them.
 - Maru checks for itself whether open to-dos are already finished, using its journal, your decisions, recent commits and pull requests, and removes the finished ones.
 
