@@ -39,7 +39,7 @@
 | notice-app-alive | scripts/lib.sh | `app_alive() {` | 스크립트가 앱이 켜져 있는지 보기 |
 
 ## 파일과 데이터
-- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched'|'recap', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
+- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched'|'recap', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok?, ask? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
 - `<저장소>/data/state/app.pid`: 앱 pid(1분마다 다시 쓴다, 끝날 때 지운다).
 - IPC: `notice:toast`(main→렌더러), `notice:go`(main→렌더러), `notice:clear`(렌더러→main), `notice:prefs`(렌더러→main, 종류·단계 또는 'reset'), `notice:ws-prefs`(렌더러→main, 세션 id·default|need|all|list|mute). 본 것 표시는 `inbox:mark-seen` 을 같이 쓴다.
 - 로그 코드: `연속 실패 N회(<누구> <종류>)` 줄 → `reflect.fail`·`failAuth`·`failEnv`, `dream.*` 같은 셋.

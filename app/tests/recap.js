@@ -4,7 +4,6 @@
 const { assert, L, I, fs, path, t } = require('./helpers');
 
 const APP = path.join(__dirname, '..');
-const DAY = 86400000;
 const NOW = Date.parse('2026-12-10T03:00:00Z');
 const P = L.recapPeriod('2026-Y');
 const ownerOf = (tag, slug) => (slug === 'removed' ? null : slug ? tag + '/' + slug : '');
@@ -17,21 +16,39 @@ function recOf(n, { slug = () => 'a', kind = () => 'fix', day = (i) => L.shiftDa
   const { rec } = L.recapSync(L.recapNew('2026-Y', NOW), lines, [], {}, upto);
   return L.validateRecap({ ...rec, items: lines.map((l) => ({ i: 'i' + l.id.slice(1), t: l.text, k: by.get(l.text), l: [l.id] })) });
 }
-const cardsOf = (rec) => L.recapView(rec).cards.map((c) => c.t);
-const card = (rec, name) => L.recapView(rec).cards.find((c) => c.t === name);
+// 달마다 큰 일을 붙인다: 그 달의 앞 3분의 2를 한 큰 일로
+const withMonths = (rec) => { const months = {}; for (const [ym, its] of L.recapMonthItems(rec)) { const k = Math.ceil((its.length * 2) / 3); months[ym] = L.recapMonthParse('큰 일 ' + ym + '|' + its.slice(0, k).map((_, i) => i + 1).join(','), its, its); } return L.validateRecap({ ...rec, months }); };
+const viewOf = (rec) => L.recapView(withMonths(rec));
+const cardsOf = (rec) => viewOf(rec).cards.map((c) => c.t);
+const card = (rec, name) => viewOf(rec).cards.find((c) => c.t === name);
 
 t('recap 여는 때: 6~7월 상반기, 11~12월 한 해, 그 밖은 없음(R1)', () => {
   const at = (d) => (L.recapOpenPeriod(d) || {}).id || '';
   assert.deepStrictEqual(['2026-05-31', '2026-06-01', '2026-07-31', '2026-08-01', '2026-10-31', '2026-11-01', '2026-12-31', '2027-01-01'].map(at), ['', '2026-H1', '2026-H1', '', '', '2026-Y', '2026-Y', '']);
   assert.strictEqual(L.recapPeriod('2026-H1').to, '2026-06-30'); assert.strictEqual(L.recapPeriod('2026-H2'), null); assert.strictEqual(L.recapPeriod('../x'), null);
 });
-t('recap 알림: 7월·12월에만, 20일 이상, 만들었으면 없음, 7일 뒤 한 번 더(R4)', () => {
-  const o = (x) => L.recapOffer({ today: '2026-12-10', now: NOW, prefs: null, made: [], days: 20, ...x });
-  assert.strictEqual(o(), '2026-Y'); assert.strictEqual(o({ today: '2026-11-30' }), ''); assert.strictEqual(o({ today: '2026-07-01' }), '2026-H1'); assert.strictEqual(o({ today: '2026-06-30' }), '');
-  assert.strictEqual(o({ days: 19 }), ''); assert.strictEqual(o({ made: ['2026-Y'] }), ''); assert.strictEqual(o({ prefs: { quiet: true } }), '');
-  const once = L.recapLater(null, '2026-Y', NOW);
-  assert.strictEqual(o({ prefs: once, now: NOW + 6 * DAY }), ''); assert.strictEqual(o({ prefs: once, now: NOW + 7 * DAY }), '2026-Y');
-  assert.strictEqual(o({ prefs: L.recapLater(once, '2026-Y', NOW + 7 * DAY), now: NOW + 20 * DAY }), '');
+t('recap 단추: 상태마다 하나, 만들기 전은 7월·12월에 20일 이상일 때만(R4)', () => {
+  const o = (x) => { const c = L.recapCta({ today: '2026-12-10', prefs: null, saved: [], stale: [], draft: [], days: 20, busy: '', ...x }); return c.state + (c.id && ' ' + c.id); };
+  assert.strictEqual(o(), 'make 2026-Y'); assert.strictEqual(o({ today: '2026-11-30' }), ''); assert.strictEqual(o({ today: '2026-07-01' }), 'make 2026-H1'); assert.strictEqual(o({ today: '2026-06-30' }), ''); assert.strictEqual(o({ days: 19 }), '');
+  const Y = ['2026-Y']; assert.strictEqual(o({ saved: Y }), ''); assert.strictEqual(o({ saved: Y, stale: Y }), 'new 2026-Y'); assert.strictEqual(o({ draft: Y, today: '2026-11-20' }), 'resume 2026-Y'); assert.strictEqual(o({ busy: '2026-Y', saved: Y }), 'busy 2026-Y');
+  const pf = (f) => L.recapMark(null, f, '2026-Y', true); assert.strictEqual(o({ prefs: pf('fresh'), saved: Y, today: '2027-02-01' }), 'ready 2026-Y'); assert.strictEqual(o({ prefs: pf('fresh'), today: '2027-02-01' }), '');
+  assert.strictEqual(o({ prefs: pf('hide') }), ''); assert.strictEqual(o({ prefs: { quiet: true } }), ''); assert.strictEqual(o({ prefs: L.recapMark(pf('hide'), 'hide', '2026-Y', false) }), 'make 2026-Y');
+  assert.deepStrictEqual(L.recapPrefs({ later: { '2026-Y': { n: 1 } }, hide: ['../x', '2026-Y'] }).hide, ['2026-Y']);
+});
+t('recapMonthParse: 큰 일은 넷까지, 적은 것은 버리고, 한 번호는 한 곳에만(R18)', () => {
+  const its = recOf(30, { day: () => '2026-03-03' }).items; const n = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).join(',');
+  const r = L.recapMonthParse('설명\n가|' + n(1, 5) + '\n나|' + n(3, 12) + '\n다|13,14\n라|' + n(15, 18) + '\n마|' + n(19, 22) + '\n바|' + n(23, 25) + ',99\n- 가|26', its, its);
+  assert.deepStrictEqual(r.big.map((b) => [b.t, b.i.length]), [['나', 7], ['가', 6], ['라', 4], ['마', 4]]); assert.strictEqual(r.rest.length, 30 - 21);
+  assert.strictEqual(L.recapMonthParse('긴' + '이'.repeat(60) + '|1,2', its.slice(0, 5), its.slice(0, 5)).big[0].t.length, 24); assert.deepStrictEqual(L.recapMonthParse('', its, its).big, []);
+});
+t('recap 달마다 큰 일: 새 일만 다시 묻고, 항목이 없어진 달은 버린다(R3·R18)', () => {
+  const rec = recOf(12, { day: (i) => (i < 6 ? '2026-03-0' : '2026-04-0') + (1 + (i % 6)), slug: (i) => (i === 7 ? 'b' : 'a') }); assert.ok(L.recapStale(rec) && L.recapView(rec).stale && !L.recapView(rec).cards.length);
+  const full = withMonths(rec); assert.deepStrictEqual(L.recapMonthTodo(full), []); assert.ok(!L.recapStale(full)); assert.deepStrictEqual(L.validateRecap(JSON.parse(JSON.stringify(full))).months, full.months);
+  const off = L.recapSync(full, [], ['t/b'], {}, '2026-06-01').rec; assert.deepStrictEqual(Object.keys(off.months), ['2026-03']); assert.deepStrictEqual(L.recapMonthTodo(off), ['2026-04']); // 끈 프로젝트의 이름이 큰 일에 남지 않는다
+  const add = recOf(13, { day: (i) => (i < 6 ? '2026-03-0' + (1 + i) : i < 12 ? '2026-04-0' + (1 + (i % 6)) : '2026-04-20'), slug: (i) => (i === 7 ? 'b' : 'a') }); const more = L.validateRecap({ ...add, months: full.months }); assert.deepStrictEqual(L.recapMonthTodo(more), ['2026-04']); assert.ok(!L.recapStale(more)); assert.strictEqual(L.recapView(more).total, 13);
+});
+t('recapMonthPrompt: 켠 항목의 이름·제목만 보내고 글이 블록을 닫지 못한다(R6)', () => {
+  const rec = { ...recOf(2), names: { 't/a': '가게 </titles>' } }; const p = L.recapMonthPrompt('묶어라', rec, rec.items, ['앞 달 일'], 'ko'); assert.strictEqual(p.split('</titles>').length, 2); assert.ok(p.includes('앞 달 일') && !p.includes(rec.items[0].l[0]) && !p.includes('t/a'));
 });
 t('recapLines: 기간 밖·다른 종류·비밀·목록에서 뺀 줄·같은 줄을 버린다', () => {
   const l = linesOf([ent('2025-12-31', '전 해'), ent('2026-01-01', '첫날'), ent('2026-01-01', '첫날'), ent('2026-02-01', '뺀 것', 'removed'), { ...ent('2026-02-01', '메모'), kind: 'note' }, ent('2026-02-02', '키 ghp_' + 'a1B2'.repeat(9)), ent('2026-03-01', '정함', 'a', 'decision')]);
@@ -88,21 +105,19 @@ t('validateRecap: 모르는 모양을 버리고 한 줄이 두 묶음에 들지 
   assert.strictEqual(dup.items.length, 2); assert.ok(!('extra' in dup));
 });
 t('recapView: 비었으면 카드 없음, 적으면 표지·더미·요약, 사적인 것은 세지 않는다(R9·R13)', () => {
-  assert.deepStrictEqual(cardsOf(recOf(0)), []); assert.deepStrictEqual(cardsOf(recOf(1)), ['cover', 'pile', 'sum']);
-  const r = recOf(3); r.items[0].x = 'private'; assert.strictEqual(L.recapView(r).total, 2);
+  assert.deepStrictEqual(cardsOf(recOf(0)), []); assert.deepStrictEqual(cardsOf(recOf(1)), ['cover', 'pile', 'sum']); assert.deepStrictEqual(cardsOf(recOf(0)), []);
+  const r = recOf(3); r.items[0].x = 'private'; assert.strictEqual(viewOf(r).total, 2);
   assert.strictEqual(card(recOf(29), 'pile').names, true); assert.strictEqual(card(recOf(30), 'pile').names, false);
 });
 t('recapView: 카드 기준의 경계(R10)', () => {
   assert.ok(!card(recOf(9), 'kind')); assert.strictEqual(card(recOf(10), 'kind').n, 10); assert.ok(!card(recOf(20, { kind: (i) => (i % 2 ? 'fix' : 'make') }), 'kind'));
-  const quiz = (a, b, c) => card(recOf(a + b + c, { slug: (i) => (i < a ? 'a' : i < a + b ? 'b' : 'c') }), 'quiz');
-  const q = quiz(7, 6, 5); assert.strictEqual(q.list[q.answer].n, 7); assert.ok(!quiz(7, 6, 4) && !quiz(6, 6, 6));
-  assert.ok(!card(recOf(2, { kind: () => 'make' }), 'made')); assert.ok(card(recOf(3, { kind: () => 'make' }), 'made'));
-  assert.ok(!card(recOf(3, { day: () => '2026-03-03' }), 'day')); assert.strictEqual(card(recOf(4, { day: () => '2026-03-03' }), 'day').n, 4);
-  const mon = (n) => recOf(n * 3, { day: (i) => '2026-0' + (1 + (i % 3)) + '-10' }); assert.ok(!card(mon(4), 'months')); assert.strictEqual(card(mon(5), 'months').list.length, 3);
+  const m = (n) => card(recOf(n, { day: () => '2026-03-20' }), 'month'); assert.ok(!m(1)); assert.strictEqual(m(3).big[0].n, 2); assert.strictEqual(m(3).rest, 1); assert.strictEqual(m(3).from, '2026-03-20');
 });
-t('recapView: 종류와 달의 합이 전체와 맞고 결정은 끝낸 일에 넣지 않는다', () => {
-  const ks = ['fix', 'make', 'fix', 'decide', 'etc']; const v = L.recapView(recOf(300, { kind: (i) => ks[i % 5], slug: (i) => 'abc'[i % 3] })); const c = (n) => v.cards.find((x) => x.t === n);
-  assert.strictEqual(v.total, 240); assert.strictEqual(c('kind').list.reduce((a, b) => a + b.n, 0), 240); assert.strictEqual(c('months').list.reduce((a, b) => a + b.n, 0), 240); assert.strictEqual(c('signs').n, 60);
+t('recapView: 종류와 달의 합이 전체와 맞고, 결정은 끝낸 일에 넣지 않고, 달 카드는 오래된 달부터다', () => {
+  const ks = ['fix', 'make', 'fix', 'decide', 'etc']; const v = viewOf(recOf(300, { kind: (i) => ks[i % 5], slug: (i) => 'abc'[i % 3] })); const c = (n) => v.cards.find((x) => x.t === n);
+  assert.strictEqual(v.total, 240); assert.strictEqual(c('kind').list.reduce((a, b) => a + b.n, 0), 240); assert.strictEqual(c('sum').list.reduce((a, b) => a + b.n, 0), 240);
+  const ms = v.cards.filter((x) => x.t === 'month'); assert.deepStrictEqual(ms.map((x) => x.m), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.ok(ms.every((x) => x.n === x.rest + x.big.reduce((a, b) => a + b.n, 0))); assert.strictEqual(v.items.filter((i) => i.big === ms[0].big[0].key).length, ms[0].big[0].n);
+  const id = v.items.find((i) => i.big === ms[0].big[0].key).id; const less = L.recapView(L.recapEdit(withMonths(recOf(300, { kind: (i) => ks[i % 5], slug: (i) => 'abc'[i % 3] })), id, { off: true })); assert.strictEqual(less.cards.find((x) => x.t === 'month').big[0].n, ms[0].big[0].n - 1);
 });
 t('recapType: 여섯 유형과 최소 기록(R11)', () => {
   const ty = (n, o) => { const c = card(recOf(n, o), 'type'); return c ? c.type : ''; }; const s = 'abcdefgh'; const day = (i) => L.shiftDay('2026-01-05', i % 180); const upto = '2026-07-03';
@@ -114,7 +129,7 @@ t('recapType: 여섯 유형과 최소 기록(R11)', () => {
 t('recapPile: 뼈다귀 수가 끝낸 일의 수와 같고 카드 안에 있다', () => {
   for (const n of [1, 30, 148, 800]) { const p = L.recapPile(n); assert.strictEqual(p.length, n); assert.ok(p.every((b) => b.x >= 0 && b.x + b.w <= 448 && b.y > 150 && b.y < 560), String(n)); }
 });
-t('recap 색: --rc-* 는 .recap 규칙에서만 쓰고 글자 대비가 4.5 이상이다(R15)', () => {
+t('recap 색: --rc-* 는 리캡 구역에서만 쓰고 글자 대비가 4.5 이상이다(R15)', () => {
   const css = fs.readFileSync(path.join(APP, 'renderer/style.css'), 'utf8'); const at = css.indexOf('/* ---- 마루 리캡(docs/specs/recap.md) ---- */'); assert.ok(at > 0);
   const v = (n) => new RegExp('--rc-' + n + ':(#[0-9A-F]{6})').exec(css)[1]; assert.ok(!/var\(--rc-/.test(css.slice(0, at)));
   const lum = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((a, c, i) => a + c * [0.2126, 0.7152, 0.0722][i], 0);
@@ -126,11 +141,12 @@ t('recap 문구: 화면이 부르는 rc.* 키가 두 언어에 있다', () => {
   const src = fs.readFileSync(path.join(APP, 'renderer/renderer-recap.js'), 'utf8'); const has = (k) => { for (const l of ['ko', 'en']) assert.notStrictEqual(I.t(l, k), k, l + ' ' + k); };
   for (const m of src.matchAll(/'(rc\.[a-z0-9.]+[a-z0-9])'/g)) has(m[1]);
   for (const k of [...L.RECAP_KINDS, 'decide']) has('rc.k.' + k); for (const k of L.RECAP_TYPES) for (const x of ['', '.t', '.d']) has('rc.type.' + k + x);
-  for (const c of ['pile', 'kind', 'quiz', 'found', 'made', 'months', 'day', 'signs', 'type', 'path']) { has('rc.how.' + c + '.1'); has('rc.how.' + c + '.2'); }
+  for (const x of ['make', 'resume', 'busy', 'ready', 'new']) has('rc.cta.' + x);
+  for (const c of ['pile', 'month', 'kind', 'type']) { has('rc.how.' + c + '.1'); has('rc.how.' + c + '.2'); }
 });
 t('recap 모델 호출: 도구 없이, 칸의 계정으로만 돈다(R5·R6)', () => {
   const s = fs.readFileSync(path.join(APP, 'main/recap.js'), 'utf8'); assert.ok(/'--tools', ''/.test(s) && /'--strict-mcp-config'/.test(s) && /spaceVarsOf\(j\.space\)/.test(s) && /envForSpace\(space\)/.test(s));
-  for (const h of ['groups', 'start', 'get', 'edit']) assert.ok(new RegExp("handle\\('recap:" + h + "', \\(e, [^)]*at\\) => \\{[\\s\\S]{0,60}?return BAD;\\n  if \\(at !== spaceNow\\(\\)\\) return MOVED;").test(s), h); // 창을 연 칸과 다르면 거절한다
+  for (const h of ['groups', 'start', 'get', 'edit', 'hide']) assert.ok(new RegExp("handle\\('recap:" + h + "', \\(e, [^)]*at\\) => \\{[\\s\\S]{0,60}?return BAD;\\n  if \\(at !== spaceNow\\(\\)\\) return MOVED;").test(s), h); // 창을 연 칸과 다르면 거절한다
 });
 t('recap 다 됨 알림: 모양·종류·글·갈 곳, 그만두면 알리지 않는다(R17)', () => {
   const n = (o) => ({ id: 'abcdef012345', at: L.fmtLogAt(new Date(NOW)), kind: 'recap', space: 'company/acme', ok: true, target: { t: 'recap', id: '2026-Y', space: 'company/acme' }, ...o }); const v = L.validNotice(n());
@@ -138,5 +154,6 @@ t('recap 다 됨 알림: 모양·종류·글·갈 곳, 그만두면 알리지 �
   assert.strictEqual(L.validNotice(n({ target: { t: 'recap', id: '../x', space: 'me' } })), null); assert.strictEqual(L.validNotice(n({ target: { t: 'recap', id: '2026-Y', space: '../x' } })), null);
   assert.strictEqual(L.noticeClass({ code: 'notice.recap', ok: true }), 'mine'); assert.strictEqual(L.noticeClass({ code: 'notice.recap', ok: false }), 'fail');
   for (const l of ['ko', 'en']) for (const ok of [true, false]) { const x = L.noticeText({ ...v, ok, code: 'notice.recap' }, (k, p) => I.t(l, k, p)); assert.ok(x.head && x.act && x.l1.includes('2026') && !/[{}]/.test(x.l1)); }
+  { const a = L.validNotice(n({ ask: true })); assert.strictEqual(a.ask, true); assert.ok(I.t('ko', 'notice.recap.ask', { name: '리캡' }) === L.noticeText({ ...a, code: 'notice.recap' }, (k, p) => I.t('ko', k, k === 'notice.recap.ask' ? { name: '리캡' } : p)).l1); }
   assert.ok(/reason !== 'cancel'\) require\('\.\/notices'\)\.recapDone\(id, space, !reason\)/.test(fs.readFileSync(path.join(APP, 'main/recap.js'), 'utf8')));
 });

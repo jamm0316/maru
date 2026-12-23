@@ -7,7 +7,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ## [Unreleased]
 
 ### Fixed
-- Maru tells you when a recap is ready or could not finish: a notification appears, stays under the bell, and opens the recap when you click it. Before, only one line showed for 8 seconds.
+- Maru Recap now shows each month as a few big things instead of small task titles, so you can recall what you did at a glance. Click a big thing to see the tasks in it. A recap you already made can switch to the new look without starting over.
+- A recap button now appears at the top of the window, next to the bell, when a recap can be made, is being made, or is ready. Before, you had to find it in the user menu.
+- Maru tells you when a recap can be made, is ready, or could not finish: a notification appears, stays under the bell, and opens the recap when you click it. Before, only one line showed for 8 seconds.
 - Finished and already decided items now leave "Today's todos" soon after the conversation. Before, Maru could not see the current list while it reviewed a conversation, so it often left the list unchanged for fear of erasing other items. The nightly cleanup now also checks the list against recent decisions.
 
 ## [1.10.4] - 2026-12-23

@@ -13,7 +13,9 @@ const RECAP_MERGE_MAX = 900; // 같은 일 다시 묶기에 한 번에 보내는
 const RECAP_TITLE_MAX = 40;
 const RECAP_FILE_MAX = 8 * 1024 * 1024;
 const RECAP_NOTICE_DAYS = 20; // 기록한 날이 이보다 적으면 먼저 알리지 않는다
-const RECAP_LATER_MS = 7 * 24 * 60 * 60 * 1000;
+const RECAP_BIG_MAX = 4; // 달마다 큰 일의 수
+const RECAP_BIG_TITLE = 24;
+const RECAP_MONTH_ASK = 600; // 한 달에 모델에 보내는 제목 수
 const RECAP_ID_RE = /^(\d{4})-(H1|Y)$/;
 const LINE_ID_RE = /^j[0-9a-f]{12}$/;
 const ITEM_ID_RE = /^i[0-9a-f]{12}$/;
@@ -33,25 +35,29 @@ function recapOpenPeriod(today) {
   const mon = Number(today.slice(5, 7));
   return mon === 6 || mon === 7 ? recapPeriod(today.slice(0, 4) + '-H1') : mon >= 11 ? recapPeriod(today.slice(0, 4) + '-Y') : null;
 }
+// quiet: 먼저 알리지 않기, hide: 위쪽 단추를 치운 기간, told: 「만들 수 있어요」를 알린 기간, fresh: 다 됐는데 아직 열지 않은 기간
 function recapPrefs(o) {
-  const out = { v: 1, quiet: false, off: [], later: {} };
+  const out = { v: 1, quiet: false, off: [], hide: [], told: [], fresh: [] };
   if (!plain(o)) return out;
   out.quiet = o.quiet === true;
   if (Array.isArray(o.off)) out.off = [...new Set(o.off.filter((k) => typeof k === 'string' && k.length <= 64))].slice(0, 500);
-  if (plain(o.later)) for (const k of Object.keys(o.later)) if (RECAP_ID_RE.test(k) && plain(o.later[k])) out.later[k] = { n: Math.max(1, Math.min(9, Number(o.later[k].n) || 1)), at: Number.isFinite(o.later[k].at) ? o.later[k].at : 0 };
+  for (const f of ['hide', 'told', 'fresh']) if (Array.isArray(o[f])) out[f] = [...new Set(o[f].filter((k) => typeof k === 'string' && RECAP_ID_RE.test(k)))].slice(-20);
   return out;
 }
-// 채팅 알림 카드를 띄울 기간 id | ''. 7월(상반기)·12월(한 해)에만, 아직 만들지 않았고, 기록한 날이 20일 이상일 때. 「나중에」는 7일 뒤 한 번 더
-function recapOffer({ today, now, prefs, made, days }) {
-  const p = recapOpenPeriod(today); const pf = recapPrefs(prefs);
-  if (!p || pf.quiet || !['07', '12'].includes(today.slice(5, 7)) || (made || []).includes(p.id) || !(days >= RECAP_NOTICE_DAYS)) return '';
-  const l = pf.later[p.id];
-  if (l && (l.n > 1 || now - l.at < RECAP_LATER_MS)) return '';
-  return p.id;
+function recapMark(prefs, field, id, on) {
+  const pf = recapPrefs(prefs); if (!RECAP_ID_RE.test(id) || !['hide', 'told', 'fresh'].includes(field)) return pf;
+  return { ...pf, [field]: pf[field].filter((x) => x !== id).concat(on ? [id] : []) };
 }
-function recapLater(prefs, id, now) {
-  const pf = recapPrefs(prefs); if (!RECAP_ID_RE.test(id)) return pf;
-  return { ...pf, later: { ...pf.later, [id]: { n: (pf.later[id] ? pf.later[id].n : 0) + 1, at: now } } };
+// 위쪽 리캡 단추의 상태 -> { state: ''|'make'|'resume'|'busy'|'ready'|'new', id }. saved: 만든 기간, stale: 달마다 큰 일이 없는 옛 리캡, draft: 만들다 끊긴 기간, days: 기록한 날 수
+// 만들기 전 단추는 7월(상반기)·12월(한 해)에만, 기록한 날이 20일 이상일 때
+function recapCta({ today, prefs, saved, stale, draft, days, busy }) {
+  const pf = recapPrefs(prefs); const at = (state, id) => ({ state, id }); const none = at('', '');
+  if (busy) return at('busy', busy);
+  const fresh = pf.fresh.filter((x) => (saved || []).includes(x)).pop(); if (fresh) return at('ready', fresh);
+  const p = recapOpenPeriod(today); if (!p || pf.hide.includes(p.id)) return none;
+  if ((draft || []).includes(p.id)) return at('resume', p.id);
+  if ((saved || []).includes(p.id)) return (stale || []).includes(p.id) ? at('new', p.id) : none;
+  return !pf.quiet && ['07', '12'].includes(today.slice(5, 7)) && days >= RECAP_NOTICE_DAYS ? at('make', p.id) : none;
 }
 
 // ---- 재료 ----
@@ -141,12 +147,57 @@ function recapMergeApply(rec, ask, text, fresh) {
   return rec.items.filter((it) => !gone.has(it.i)).map((it) => repl.get(it.i) || it);
 }
 
+// ---- 달마다 큰 일 ----
+// rec.months: { 'YYYY-MM': { big: [{ t, i: [항목 id] }], rest: [항목 id] } }. rest 는 물어봤지만 큰 일에 들지 않은 것. 여기에 없는 항목이 있는 달만 다시 묻는다
+const bigMin = (n) => (n < 20 ? 2 : 3); // 큰 일로 치는 가장 적은 가지 수
+const countable = (it) => !it.x && it.k !== 'decide';
+function recapMonthItems(rec) {
+  const by = new Map(); const rows = rec.items.filter(countable).map((it) => ({ it, day: itemDay(rec, it) })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  for (const r of rows) { const ym = r.day.slice(0, 7); if (!by.has(ym)) by.set(ym, []); by.get(ym).push(r.it); }
+  return by;
+}
+// 큰 일을 물어야 하는 달(오래된 것부터)
+function recapMonthTodo(rec) {
+  const ms = rec.months || {}; const out = [];
+  for (const [ym, its] of recapMonthItems(rec)) { const m = own(ms, ym) ? ms[ym] : null; const seen = new Set(m ? [...m.big.flatMap((b) => b.i), ...m.rest] : []); if (its.some((it) => !seen.has(it.i))) out.push(ym); }
+  return out;
+}
+// 세 가지 이상 끝냈는데 한 번도 묻지 않은 달이 있으면 옛 모양(이거나 끊긴 것)이다. 카드 대신 「새 모양으로 바꾸기」를 보인다
+const recapStale = (rec) => [...recapMonthItems(rec)].some(([ym, its]) => its.length >= 3 && !own(rec.months || {}, ym));
+function recapMonthPrompt(instructions, rec, its, before, lang) {
+  const name = (it) => { const k = itemKey(rec, it); const n = own(rec.names, k) ? rec.names[k] : ''; return n && !looksSecret(n) ? n : ''; };
+  const rows = its.map((it, i) => ({ n: i + 1, day: itemDay(rec, it), ...(name(it) ? { p: name(it) } : {}), title: it.t }));
+  return `${String(instructions || '').trim()}\n\n이름의 언어: ${lang === 'en' ? 'English' : '한국어'}\n\n<before>\n${esc(JSON.stringify(before))}\n</before>\n\n<titles>\n${esc(rows.map((r) => JSON.stringify(r)).join('\n'))}\n</titles>\n`;
+}
+// 답 `이름|번호,번호` -> { big, rest }. 항목은 한 큰 일에만(먼저 나온 것). 너무 적은 것과 넷을 넘는 것은 rest 로 보낸다
+function recapMonthParse(text, its, all) {
+  const used = new Set(); const by = new Map();
+  for (const raw of String(typeof text === 'string' ? text : '').split('\n')) {
+    const m = /^\s*([^|]+?)\s*\|\s*(\d+(?:\s*,\s*\d+)*)\s*$/.exec(raw); if (!m) continue;
+    const t = cut(neutralizeBody(m[1]).replace(/^[-*\s]+/, '').replace(/\s+/g, ' ').trim(), RECAP_BIG_TITLE); if (!t || looksSecret(t)) continue;
+    for (const x of m[2].split(',')) { const it = its[Number(x) - 1]; if (!it || used.has(it.i)) continue; used.add(it.i); if (!by.has(t)) by.set(t, []); by.get(t).push(it.i); }
+  }
+  const big = [...by].map(([t, i]) => ({ t, i })).filter((b) => b.i.length >= bigMin(all.length)).sort((a, b) => b.i.length - a.i.length).slice(0, RECAP_BIG_MAX);
+  const inBig = new Set(big.flatMap((b) => b.i)); return { big, rest: all.map((it) => it.i).filter((i) => !inBig.has(i)) };
+}
+// 저장된 큰 일을 검사한다. 가리키는 항목이 없어졌거나(끈 프로젝트·합쳐짐) 다른 달로 옮겨 갔으면 그 달을 버려 다시 묻는다
+function validMonths(rec, ms) {
+  const out = {}; if (!plain(ms)) return out; const day = new Map(rec.items.map((it) => [it.i, itemDay(rec, it).slice(0, 7)]));
+  for (const ym of Object.keys(ms).slice(0, 12)) {
+    const m = ms[ym]; if (!/^\d{4}-\d{2}$/.test(ym) || !plain(m) || !Array.isArray(m.big) || !Array.isArray(m.rest)) continue;
+    const seen = new Set(); let ok = true; const take = (a) => a.filter((i) => { if (day.get(i) !== ym) { ok = false; return false; } if (seen.has(i)) return false; seen.add(i); return true; });
+    const big = m.big.slice(0, RECAP_BIG_MAX).filter((b) => plain(b) && typeof b.t === 'string' && Array.isArray(b.i)).map((b) => ({ t: cut(neutralizeBody(b.t), RECAP_BIG_TITLE), i: take(b.i) })).filter((b) => b.t && b.i.length && !looksSecret(b.t)); const rest = take(m.rest);
+    if (ok) out[ym] = { big, rest };
+  }
+  return out;
+}
+
 // ---- 저장 모양 ----
-// { v, id, upto, made, off, names, lines: { 줄 id: [날, 프로젝트 키, 결정 0|1, 글] }, skip: [묶지 못한 줄 id], items: [{ i, t, k, l, x?: 'private'|'user', u?: 사용자가 고침 }] }
-function recapNew(id, now) { return { v: 1, id, upto: '', made: new Date(now).toISOString(), off: [], names: {}, lines: {}, skip: [], items: [] }; }
+// { v, id, upto, made, off, names, lines: { 줄 id: [날, 프로젝트 키, 결정 0|1, 글] }, skip: [묶지 못한 줄 id], months: 달마다 큰 일, items: [{ i, t, k, l, x?: 'private'|'user', u?: 사용자가 고침 }] }
+function recapNew(id, now) { return { v: 1, id, upto: '', made: new Date(now).toISOString(), off: [], names: {}, lines: {}, skip: [], items: [], months: {} }; }
 function validateRecap(o) {
   if (!plain(o) || o.v !== 1 || !recapPeriod(o.id) || !plain(o.lines) || !Array.isArray(o.items)) return null;
-  const out = { v: 1, id: o.id, upto: validDay(o.upto) ? o.upto : '', made: typeof o.made === 'string' ? o.made.slice(0, 40) : '', off: recapPrefs({ off: o.off }).off, names: {}, lines: {}, skip: [], items: [] };
+  const out = { v: 1, id: o.id, upto: validDay(o.upto) ? o.upto : '', made: typeof o.made === 'string' ? o.made.slice(0, 40) : '', off: recapPrefs({ off: o.off }).off, names: {}, lines: {}, skip: [], items: [], months: {} };
   if (plain(o.names)) for (const k of Object.keys(o.names).slice(0, 500)) if (typeof o.names[k] === 'string') out.names[k] = cut(neutralizeBody(o.names[k]), 60);
   for (const id of Object.keys(o.lines).slice(0, RECAP_LINES_MAX)) {
     const l = o.lines[id];
@@ -162,6 +213,7 @@ function validateRecap(o) {
     out.items.push({ i: it.i, t: recapTitle(it.t, out.lines[l[0]][3]), k: dec ? 'decide' : RECAP_KINDS.includes(it.k) ? it.k : 'etc', l, ...(it.x === 'private' || it.x === 'user' ? { x: it.x } : {}), ...(it.u === true ? { u: true } : {}) });
   }
   if (Array.isArray(o.skip)) out.skip = [...new Set(o.skip.filter((id) => own(out.lines, id) && !used.has(id)))];
+  out.months = validMonths(out, o.months);
   return out;
 }
 // 묻다가 끊긴 진행분(draft)을 완성된 리캡 위에 얹는다. draft 는 새로 묶은 것만 담은 같은 모양의 기록이다. -> { rec, fresh: [아직 합치기를 거치지 않은 항목 id] }
@@ -182,7 +234,8 @@ function recapSync(rec, lines, off, names, today) {
   let n = Object.keys(all).length;
   for (const l of lines) if (!known.has(l.id) && !offs.has(l.key) && n < RECAP_LINES_MAX) { all[l.id] = [l.day, l.key, l.dec ? 1 : 0, l.text]; todo.push(l); n++; }
   const items = rec.items.map((it) => ({ ...it, l: it.l.filter((id) => own(all, id)) })).filter((it) => it.l.length);
-  return { rec: { ...rec, off: [...offs], names: { ...rec.names, ...names }, lines: all, items, skip: rec.skip.filter((id) => own(all, id)), upto: today < p.to ? today : p.to }, todo };
+  const next = { ...rec, lines: all, items };
+  return { rec: { ...next, months: validMonths(next, rec.months), off: [...offs], names: { ...rec.names, ...names }, lines: all, items, skip: rec.skip.filter((id) => own(all, id)), upto: today < p.to ? today : p.to }, todo };
 }
 // 사용자가 항목 하나를 고친다. ch: { off: 불리언 } | { kind }
 function recapEdit(rec, itemId, ch) {
@@ -196,7 +249,6 @@ function recapEdit(rec, itemId, ch) {
 const countBy = (list, f) => { const m = new Map(); for (const x of list) { const k = f(x); m.set(k, (m.get(k) || 0) + 1); } return m; };
 const topOf = (m) => [...m].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
 function weekdaysBetween(a, b) { let n = 0; for (let d = a, i = 0; d <= b && i < 400; d = shiftDay(d, 1), i++) { const w = new Date(d + 'T00:00:00Z').getUTCDay(); if (w > 0 && w < 6) n++; } return n; }
-const spread = (list, n) => (list.length <= n ? list.slice() : Array.from({ length: n }, (_, i) => list[Math.round((i * (list.length - 1)) / (n - 1))]));
 // 끝낸 일의 모양 -> { type, ...까닭의 수 } | null(기록한 날 40일·100줄 미만). 위에서부터 처음 맞는 것 하나
 function recapType({ lines, items, from, upto }) {
   const done = lines.filter((l) => !l.dec); const days = topOf(countBy(done, (l) => l.day));
@@ -248,46 +300,27 @@ function recapView(rec) {
   const dayset = [...new Set(lines.map((l) => l.day))].sort(); const from = dayset[0] || p.from; const upto = rec.upto || p.to;
   const out = { id: rec.id, kind: p.kind, year: p.year, from, upto, done: upto >= p.to, total, items: on, removed: full.filter((it) => it.off), cards: [] };
   if (!total) return out;
-  const c = out.cards; const short = (it) => ({ id: it.id, title: it.title, day: it.day });
+  if (recapStale(rec)) { out.stale = true; return out; }
+  const c = out.cards; const months = [...countBy(items, (i) => i.day.slice(0, 7))].map(([ym, n]) => {
+    const m = own(rec.months, ym) ? rec.months[ym] : { big: [] };
+    const big = m.big.map((b, i) => { const ids = new Set(b.i); const its = items.filter((x) => ids.has(x.id)); for (const x of its) x.big = ym + '#' + i; return { t: b.t, n: its.length, key: ym + '#' + i }; }).filter((b) => b.n).sort((a, b) => b.n - a.n);
+    return { ym, m: Number(ym.slice(5)), n, big, rest: n - big.reduce((s, b) => s + b.n, 0) };
+  });
+  if (months[0].ym === from.slice(0, 7) && Number(from.slice(8)) > 7) months[0].from = from;
+  const lm = months[months.length - 1]; if (lm.ym === upto.slice(0, 7) && shiftDay(upto, 1).slice(0, 7) === lm.ym) lm.upto = upto;
   c.push({ t: 'cover' });
   const wd = weekdaysBetween(from, upto); const rate = wd ? total / wd : 0;
   c.push({ t: 'pile', n: total, names: total < 30, rate: total < 30 || wd < 10 ? '' : rate > 1 ? 'day' : rate > 0.5 ? 'two' : rate > 0.2 ? 'week' : '' });
+  for (const m of months) if (m.big.length) c.push({ t: 'month', ...m });
   const kinds = topOf(countBy(items, (i) => i.kind)); const kn = kinds.filter((k) => k[0] !== 'etc').concat(kinds.filter((k) => k[0] === 'etc'));
   if (kn[0][0] !== 'etc' && kn[0][1] >= 10 && (!kn[1] || kn[0][1] > kn[1][1])) c.push({ t: 'kind', kind: kn[0][0], n: kn[0][1], every: Math.max(1, Math.round((daysBetween(upto, from) + 1) / kn[0][1])), list: kn.map(([kind, n]) => ({ kind, n })) });
-  const proj = topOf(countBy(items.filter((i) => i.named), (i) => i.key));
-  if (proj.length >= 3 && proj[2][1] >= 5 && proj[0][1] > proj[1][1]) {
-    const q = proj.slice(0, 3).map(([key, n]) => ({ name: nameOf(key), n })); const at = rec.id.charCodeAt(3) % 3; // 답의 자리는 해마다 다르고 다시 열어도 같다
-    const rest = q.slice(1); c.push({ t: 'quiz', answer: at, list: [0, 1, 2].map((i) => (i === at ? q[0] : rest.shift())) });
-  }
-  const early = items.filter((i) => i.n === 1 && daysBetween(i.day, from) <= 60 && daysBetween(upto, i.day) >= 45); const eb = []; const ek = new Set();
-  for (const i of [...early].sort((a, b) => [...a.title].length - [...b.title].length)) if (!ek.has(i.key) && eb.length < 3) { ek.add(i.key); eb.push(i); }
-  for (const i of early) if (eb.length < 3 && !eb.includes(i)) eb.push(i);
-  if (eb.length >= 2) c.push({ t: 'found', list: eb.sort((a, b) => (a.day < b.day ? -1 : 1)).map(short) });
-  const made = items.filter((i) => i.kind === 'make');
-  if (made.length >= 3) c.push({ t: 'made', n: made.length, list: spread(made, 5).map(short) });
-  const months = topOf(countBy(items, (i) => i.day.slice(0, 7))).filter((m) => m[1] >= 5).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([ym, n]) => {
-    const list = items.filter((i) => i.day.slice(0, 7) === ym); const pr = topOf(countBy(list.filter((i) => i.named), (i) => i.name)); const best = pr.filter((x) => x[1] === pr[0][1]).map((x) => x[0]);
-    const pick = [...list].reverse().find((i) => i.kind === 'make') || list[list.length - 1];
-    return { ym, m: Number(ym.slice(5)), n, names: best.length > 2 ? [] : best, pick: pick.title };
-  });
-  if (months.length >= 3) {
-    const lo = months.reduce((a, b) => (b.n < a.n ? b : a)); let bi = 0; months.forEach((m, i) => { if (m.n > months[bi].n) bi = i; });
-    if (months[bi].n / lo.n >= 1.5) months[bi].times = { m: lo.m, x: Math.floor((months[bi].n / lo.n) * 2) / 2 };
-    c.push({ t: 'months', best: bi, list: months });
-  }
-  const bd = topOf(countBy(items, (i) => i.day))[0];
-  if (bd[1] >= 4) c.push({ t: 'day', day: bd[0], n: bd[1], list: items.filter((i) => i.day === bd[0]).map(short) });
-  if (decs.length >= 2) c.push({ t: 'signs', n: decs.length, list: spread(decs, 3).map((d) => ({ ...short(d), text: d.src[d.src.length - 1].text })) });
   const ty = recapType({ lines, items, from, upto });
   if (ty) c.push({ t: 'type', ...ty });
-  const sc = []; const last = items[total - 1];
-  for (const i of items) { const ym = i.day.slice(0, 7); if (!sc.length) sc.push(i); else if (ym !== last.day.slice(0, 7) && !sc.some((s) => s.day.slice(0, 7) === ym)) { const mm = items.filter((x) => x.day.slice(0, 7) === ym); sc.push([...mm].sort((a, b) => (b.kind === 'make') - (a.kind === 'make') || b.n - a.n)[0]); } }
-  if (sc.length && last.day.slice(0, 7) !== sc[0].day.slice(0, 7)) { const mid = spread(sc.slice(1), Math.min(3, sc.length - 1)); const five = [sc[0], ...mid, last]; if (five.length >= 3) c.push({ t: 'path', list: five.map(short) }); }
-  c.push({ t: 'sum' });
+  c.push({ t: 'sum', list: months });
   return out;
 }
 
-const api = { RECAP_KINDS, RECAP_TYPES, RECAP_BATCH, RECAP_LINES_MAX, RECAP_FILE_MAX, RECAP_ID_RE, RECAP_PILE_MAX, recapPeriod, recapOpenPeriod, recapPrefs, recapOffer, recapLater, recapLines, recapSensitive, recapGroups, recapPrompt, recapParse, recapMergeAsk, recapMergePrompt, recapMergeApply, recapNew, validateRecap, recapResume, recapSync, recapEdit, recapType, recapPile, recapView };
+const api = { RECAP_KINDS, RECAP_TYPES, RECAP_BATCH, RECAP_LINES_MAX, RECAP_FILE_MAX, RECAP_ID_RE, RECAP_PILE_MAX, recapPeriod, recapOpenPeriod, recapPrefs, recapMark, recapCta, recapMonthItems, recapMonthTodo, recapStale, recapMonthPrompt, recapMonthParse, RECAP_MONTH_ASK, recapLines, recapSensitive, recapGroups, recapPrompt, recapParse, recapMergeAsk, recapMergePrompt, recapMergeApply, recapNew, validateRecap, recapResume, recapSync, recapEdit, recapType, recapPile, recapView };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

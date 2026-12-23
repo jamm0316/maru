@@ -11,12 +11,13 @@ const { S, ROOT, PERSIST, TEST_UI, todayStr, readHead } = ST;
 const SYS = require('./system');
 const WS = require('./workspaces');
 
-const FAKE = /^recap/.test(TEST_UI || ''); // 시험 전용(MARU_APP_UI=recap|recappick|recapcard): 지어낸 기록. 디스크도 모델도 쓰지 않는다
+const FAKE = /^recap/.test(TEST_UI || ''); // 시험 전용(MARU_APP_UI=recap|recappick|recapold|recapcta-<상태>): 지어낸 기록. 디스크도 모델도 쓰지 않는다
 const TIMEOUT_MS = 300000;
 const OUT_MAX = 256 * 1024;
 const PARALLEL = 3;
 let job = null; // { space, id, done, total, kids:Set, cancel }
-let daysSeen = null; // 알림 판정: 기록한 날 수를 하루·칸마다 한 번만 센다
+let daysSeen = null; // 단추 판정: 기록한 날 수를 하루·칸마다 한 번만 센다
+let staleSeen = null; // 단추 판정: 옛 모양인지를 파일이 바뀔 때만 다시 본다
 let fake = null;
 
 const spaceNow = () => require('./spaces').curSpace();
@@ -86,16 +87,17 @@ const sendState = (o) => WS.sendToRenderer('recap:state', o);
 // 끝난 묶음은 바로 <기간>.part.json 에 적는다(그만두기·실패·앱 종료 뒤 이어서 한다). 완성본은 마지막에 한 번만 바꾼다
 const draftName = (id) => id + '.part';
 const loadDraft = (space, id) => (FAKE ? null : L.validateRecap(readJson(path.join(recapDir(space), draftName(id) + '.json'), L.RECAP_FILE_MAX)));
+const hasDraft = (space, id) => !FAKE && fs.existsSync(path.join(recapDir(space), draftName(id) + '.json'));
 function dropDraft(space, id) { try { fs.unlinkSync(path.join(recapDir(space), draftName(id) + '.json')); } catch { /* 없으면 그대로 */ } }
 
 // @MX:ANCHOR [recap-build] 새 줄만 묶음으로 나눠 모델에 묻고, 검사한 답을 저장한다. 전에 묶은 줄은 다시 묻지 않아 이미 센 수가 흔들리지 않는다
 // @MX:SPEC docs/specs/recap.md
 async function build(j, rec, todo, before) { // before: 진행분에서 이어받아 아직 합치기를 거치지 않은 항목 id
   const env = SYS.childEnv(true, ST.spaceVarsOf(j.space));
-  const ask = readPrompt('recap-group.md'); const askMerge = readPrompt('recap-merge.md');
+  const ask = readPrompt('recap-group.md'); const askMerge = readPrompt('recap-merge.md'); const askMonth = readPrompt('recap-months.md');
   const bin = await SYS.resolveClaude();
   if (!bin) return 'claude';
-  if (!ask || !askMerge) return 'run';
+  if (!ask || !askMerge || !askMonth) return 'run';
   const lang = S.profile && S.profile.lang === 'en' ? 'en' : 'ko';
   const parts = []; for (let i = 0; i < todo.length; i += L.RECAP_BATCH) parts.push(todo.slice(i, i + L.RECAP_BATCH));
   const old = new Set(before); const items = rec.items.filter((it) => old.has(it.i)); const base = rec.items.filter((it) => !old.has(it.i)); const skip = []; let next = 0; let fail = false;
@@ -103,7 +105,8 @@ async function build(j, rec, todo, before) { // before: 진행분에서 이어�
     const lines = {}; for (const id of [...items.flatMap((it) => it.l), ...skip]) lines[id] = rec.lines[id];
     return save(j.space, draftName(j.id), { ...L.recapNew(j.id, Date.now()), lines, items, skip }, 'recap-part');
   };
-  j.total = parts.length + 1; sendState({ id: j.id, space: j.space, busy: true, done: 0, total: j.total });
+  const monthsOf = (r) => new Set(r.items.map((it) => it.l[it.l.length - 1]).concat(todo.map((l) => l.id)).map((id) => r.lines[id][0].slice(0, 7))).size;
+  j.total = parts.length + (parts.length || before.length ? 1 : 0) + (parts.length || before.length ? monthsOf(rec) : L.recapMonthTodo(rec).length); sendState({ id: j.id, space: j.space, busy: true, done: 0, total: j.total });
   const worker = async () => {
     while (next < parts.length && !fail && !j.cancel) {
       const part = parts[next++];
@@ -131,7 +134,23 @@ async function build(j, rec, todo, before) { // before: 진행분에서 이어�
   }
   out = L.validateRecap(out);
   if (!out || !save(j.space, j.id, out, 'recap')) return 'save';
-  dropDraft(j.space, j.id); return '';
+  dropDraft(j.space, j.id);
+  // 달마다 큰 일: 앞 달부터 하나씩 묻고 바로 저장한다. 여기서 끊기면 다시 눌렀을 때 남은 달만 묻는다
+  const yms = L.recapMonthTodo(out); if (parts.length || before.length) j.done = parts.length + 1; j.total = j.done + yms.length;
+  for (const ym of yms) {
+    sendState({ id: j.id, space: j.space, busy: true, done: j.done, total: j.total });
+    const all = L.recapMonthItems(out).get(ym); const its = all.slice(-L.RECAP_MONTH_ASK); const prior = Object.keys(out.months).filter((x) => x < ym).sort().pop(); let got = null;
+    if (all.length < 2) got = { big: [], rest: all.map((it) => it.i) };
+    for (let n = 0; n < 2 && !got; n++) {
+      const r = await runModel(bin, L.recapMonthPrompt(askMonth, out, its, prior ? out.months[prior].big.map((b) => b.t) : [], lang), env, j); if (j.cancel) return 'cancel';
+      const x = r.ok ? L.recapMonthParse(r.text, its, all) : null; if (x && (x.big.length || (n && all.length < 20))) got = x; // 이름을 하나도 못 받으면 한 번 더 묻고, 적은 달이면 큰 일 없이 넘어간다
+    }
+    if (!got) return 'run';
+    out = L.validateRecap({ ...out, months: { ...out.months, [ym]: got } });
+    if (!out || !save(j.space, j.id, out, 'recap')) return 'save';
+    j.done++;
+  }
+  return '';
 }
 function stopJob() { if (!job) return; job.cancel = true; for (const c of job.kids) { try { c.kill('SIGKILL'); } catch { /* 이미 끝남 */ } } }
 app.on('will-quit', stopJob);
@@ -146,7 +165,7 @@ ipcMain.handle('recap:list', (e) => {
   return { ok: true, space, open: open ? open.id : '', saved, busy: job ? { id: job.id, space: job.space, done: job.done, total: job.total } : null };
 });
 // 만들기 전 고르기 창. 만들 수 있는 때이거나, 이미 만든 리캡이거나, 만들다 끊긴 진행분이 있어야 한다
-function mayBuild(space, id) { const p = L.recapPeriod(id); if (!p) return null; const o = L.recapOpenPeriod(todayStr()); return (o && o.id === id) || savedIds(space).includes(id) || fs.existsSync(path.join(recapDir(space), draftName(id) + '.json')) ? p : null; }
+function mayBuild(space, id) { const p = L.recapPeriod(id); if (!p) return null; const o = L.recapOpenPeriod(todayStr()); return (o && o.id === id) || savedIds(space).includes(id) || hasDraft(space, id) ? p : null; }
 ipcMain.handle('recap:groups', (e, id, at) => {
   if (!from(e)) return BAD;
   if (at !== spaceNow()) return MOVED;
@@ -169,11 +188,12 @@ ipcMain.handle('recap:start', (e, id, on, at) => {
   const prev = old ? old.off : loadPrefs(space).off;
   const onSet = new Set(on); const offs = [...new Set([...[...keys].filter((k) => !onSet.has(k)), ...prev.filter((k) => !keys.has(k))])]; // 이번 목록에 없던 프로젝트의 끔은 그대로 둔다
   const dr = L.recapResume(old || L.recapNew(id, Date.now()), loadDraft(space, id)); const y = L.recapSync(dr.rec, lines, offs, names, todayStr()); const had = new Set(dr.fresh); const before = y.rec.items.filter((it) => had.has(it.i)).map((it) => it.i);
+  const needMonths = L.recapMonthTodo(y.rec).length > 0;
   if (!y.todo.length && !before.length && !old) return { ok: false, reason: 'empty' };
   const pf = loadPrefs(space); save(space, 'prefs', { ...pf, off: offs }, 'recap-prefs');
-  if (!y.todo.length && !before.length) return save(space, id, y.rec, 'recap') ? { ok: true, ready: true } : { ok: false, reason: 'save' };
+  if (!y.todo.length && !before.length && !needMonths) return save(space, id, y.rec, 'recap') ? { ok: true, ready: true } : { ok: false, reason: 'save' };
   const j = { space, id, done: 0, total: Math.ceil(y.todo.length / L.RECAP_BATCH) + 1, kids: new Set(), cancel: false }; job = j;
-  build(j, y.rec, y.todo, before).catch(() => 'run').then((reason) => { if (job === j) job = null; sendState({ id, space, busy: false, ok: !reason, reason }); if (reason !== 'cancel') require('./notices').recapDone(id, space, !reason); });
+  build(j, y.rec, y.todo, before).catch(() => 'run').then((reason) => { if (job === j) job = null; if (!reason) save(space, 'prefs', L.recapMark(loadPrefs(space), 'fresh', id, true), 'recap-prefs'); sendState({ id, space, busy: false, ok: !reason, reason }); if (reason !== 'cancel') require('./notices').recapDone(id, space, !reason); });
   return { ok: true, ready: false, total: j.total };
 });
 ipcMain.handle('recap:cancel', (e) => {
@@ -183,7 +203,9 @@ ipcMain.handle('recap:cancel', (e) => {
 ipcMain.handle('recap:get', (e, id, at) => {
   if (!from(e)) return BAD;
   if (at !== spaceNow()) return MOVED;
-  const rec = loadRec(spaceNow(), id); return rec ? { ok: true, view: L.recapView(rec) } : { ok: false, reason: 'none' };
+  const space = spaceNow(); const rec = loadRec(space, id); if (!rec) return { ok: false, reason: 'none' };
+  const pf = loadPrefs(space); if (pf.fresh.includes(id)) save(space, 'prefs', L.recapMark(pf, 'fresh', id, false), 'recap-prefs'); // 열어 봤다: 위쪽 단추를 거둔다
+  return { ok: true, view: L.recapView(rec) };
 });
 ipcMain.handle('recap:edit', (e, id, item, ch, at) => {
   if (!from(e)) return BAD;
@@ -193,20 +215,30 @@ ipcMain.handle('recap:edit', (e, id, item, ch, at) => {
   if (!n) return BAD;
   return save(space, id, n, 'recap') ? { ok: true, view: L.recapView(n) } : { ok: false, reason: 'save' };
 });
-// 채팅 알림 카드: 지금 띄울 기간 id | ''
-ipcMain.handle('recap:offer', (e) => {
-  if (!from(e)) return '';
-  if (FAKE) return TEST_UI === 'recapcard' ? '2026-Y' : '';
-  const space = spaceNow(); const today = todayStr(); const q = { today, now: Date.now(), prefs: loadPrefs(space), made: savedIds(space) };
-  const id = job ? '' : L.recapOffer({ ...q, days: Infinity }); if (!id) return '';
-  if (!daysSeen || daysSeen.k !== today + space) daysSeen = { k: today + space, n: new Set(material(space, L.recapPeriod(id)).lines.map((l) => l.day)).size };
-  return L.recapOffer({ ...q, days: daysSeen.n });
+// 위쪽 리캡 단추: 지금 칸의 상태. 「만들기」가 처음 뜰 때 알림도 한 번 남긴다
+function staleOf(space, id) {
+  let mt = 0; try { mt = fs.statSync(path.join(recapDir(space), id + '.json')).mtimeMs; } catch { return false; }
+  const k = space + id + mt; if (!staleSeen || staleSeen.k !== k) { const rec = loadRec(space, id); staleSeen = { k, v: !!rec && L.recapStale(rec) }; }
+  return staleSeen.v;
+}
+ipcMain.handle('recap:cta', (e) => {
+  const none = { state: '', id: '' }; if (!from(e)) return none;
+  const space = spaceNow();
+  if (FAKE) return { state: /^recapcta-(make|resume|busy|ready|new)$/.test(TEST_UI) ? TEST_UI.slice(9) : '', id: '2026-Y', space, done: 2, total: 14 };
+  const today = todayStr(); const p = L.recapOpenPeriod(today); const pf = loadPrefs(space); const saved = savedIds(space); const here = job && job.space === space;
+  const q = { today, prefs: pf, saved, stale: p && saved.includes(p.id) && staleOf(space, p.id) ? [p.id] : [], draft: p && hasDraft(space, p.id) ? [p.id] : [], busy: here ? job.id : '' };
+  let c = L.recapCta({ ...q, days: Infinity });
+  if (c.state === 'make') {
+    if (!daysSeen || daysSeen.k !== today + space) daysSeen = { k: today + space, n: new Set(material(space, p).lines.map((l) => l.day)).size };
+    c = L.recapCta({ ...q, days: daysSeen.n });
+    if (c.state === 'make' && !pf.told.includes(c.id) && save(space, 'prefs', L.recapMark(pf, 'told', c.id, true), 'recap-prefs')) require('./notices').recapReady(c.id, space);
+  }
+  return { ...c, space, done: here ? job.done : 0, total: here ? job.total : 0 };
 });
-ipcMain.handle('recap:offer-act', (e, id, act) => {
-  if (!from(e) || !L.recapPeriod(id)) return { ok: false };
-  const space = spaceNow(); const pf = loadPrefs(space);
-  const n = act === 'never' ? { ...pf, quiet: true } : act === 'later' ? L.recapLater(pf, id, Date.now()) : null;
-  return { ok: !!n && save(space, 'prefs', n, 'recap-prefs') };
+ipcMain.handle('recap:hide', (e, id, at) => {
+  if (!from(e) || !L.recapPeriod(id)) return BAD;
+  if (at !== spaceNow()) return MOVED;
+  return { ok: FAKE || save(at, 'prefs', L.recapMark(loadPrefs(at), 'hide', id, true), 'recap-prefs') };
 });
 ipcMain.handle('recap:copy', (e, text) => {
   if (!SYS.fromMain(e) || typeof text !== 'string' || !text || text.length > 20000) return { ok: false };
@@ -238,7 +270,10 @@ function fakeRec() {
     const day = n % 29 === 7 ? '2026-10-14' : L.shiftDay('2026-03-02', Math.floor((n * 303) / N)); const k = mix[n % mix.length]; const key = keys[n % 9 === 1 ? 0 : (n * 7 + (n % 3)) % 6]; const id = 'j' + hex(n); const t = T[k][(at[k] = (at[k] || 0) + 1) % T[k].length];
     lines[id] = [day, key, k === 'decide' ? 1 : 0, t + ' (지어낸 기록)']; items.push({ i: 'i' + hex(n), t, k, l: [id] });
   }
-  return L.validateRecap({ v: 1, id: '2026-Y', upto: '2026-12-30', made: '', off: [], names: FAKE_NAMES, lines, skip: [], items });
+  const rec = { v: 1, id: '2026-Y', upto: '2026-12-30', made: '', off: [], names: FAKE_NAMES, lines, skip: [], items }; const months = {};
+  const big = { 'shop/booking': ['예약 페이지 새로 열기', '예약 달력 다시 그리기'], 'shop/care': ['문의 답장 빨리 하기', '자주 묻는 것 정리하기'], 'shop/metrics': ['주간 보고 자동으로 받기', '지표 이름 하나로 맞추기'], 'shop/pay': ['결제 화면 바꾸기', '휴대폰 결제 붙이기'], 'team/wiki': ['신입 안내서 쓰기', '사내 위키 옮기기'], 'team/hire': ['디자이너 뽑기', '채용 페이지 열기'] };
+  if (TEST_UI !== 'recapold') for (const [ym, its] of L.recapMonthItems(rec)) { const by = keys.map((k) => its.filter((it) => lines[it.l[0]][1] === k)); const m = Number(ym.slice(5)); const pick = by.map((v, i) => ({ t: big[keys[i]][m % 2], i: v.map((it) => it.i) })).filter((b) => b.i.length > 1).sort((a, b) => b.i.length - a.i.length).slice(0, 2 + (m % 3)); const on = new Set(pick.flatMap((b) => b.i)); months[ym] = { big: pick, rest: its.map((it) => it.i).filter((i) => !on.has(i)) }; }
+  return L.validateRecap({ ...rec, months });
 }
 function fakeGroups() { return L.recapGroups(Object.values(fake.lines).map((l) => ({ key: l[1] })), { ...FAKE_NAMES }, [], []).concat([{ key: 'me/health', name: '건강 기록', n: 14, hint: true, on: false }]); }
 if (FAKE) fake = fakeRec();

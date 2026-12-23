@@ -105,6 +105,7 @@ function validNotice(n) {
   if (n.kind === 'turn') { if (!NOTICE_WS_RE.test(String(n.ws || ''))) return null; out.ws = n.ws; out.wait = n.wait === true; if (NOTICE_TURN_CLS.includes(n.cls)) out.cls = n.cls; if (n.wsLv === 'on' || n.wsLv === 'list') out.wsLv = n.wsLv; out.breed = typeof n.breed === 'string' && /^[a-z-]{1,24}$/.test(n.breed) ? n.breed : null; }
   if (n.kind === 'mem') out.n = Number.isInteger(n.n) && n.n > 0 && n.n < 1000 ? n.n : 1;
   if (n.kind === 'sched' || n.kind === 'recap') out.ok = n.ok === true;
+  if (n.kind === 'recap' && n.ask === true) out.ask = true;
   return out;
 }
 // 오래된 것·형식 밖을 버리고 최신순으로 상한까지
@@ -238,7 +239,7 @@ function noticeText(e, T) {
   }
   if (code === 'notice.mem') return { head: T('notice.mem.head'), l1: e.n > 1 ? T('mem.toast.many', { t: e.name, n: e.n - 1 }) : T('mem.toast.one', { t: e.name }), l2: '', act: T('notice.act.mem'), target: e.target };
   if (code === 'notice.sched') return { head: e.name || T('notice.sched.head'), l1: T(e.ok ? 'notice.sched.ok' : 'notice.sched.fail'), l2: '', act: T('notice.act.view'), target: e.target };
-  if (code === 'notice.recap') { const id = String((e.target && e.target.id) || ''); return { head: T('rc.brand'), l1: T(e.ok ? 'notice.recap.ok' : 'notice.recap.fail', { name: T(id.endsWith('H1') ? 'rc.name.half' : 'rc.name.year', { y: id.slice(0, 4) }) }), l2: '', act: T('notice.act.view'), target: e.target }; }
+  if (code === 'notice.recap') { const id = String((e.target && e.target.id) || ''); return { head: T('rc.brand'), l1: T(e.ask ? 'notice.recap.ask' : e.ok ? 'notice.recap.ok' : 'notice.recap.fail', { name: T(id.endsWith('H1') ? 'rc.name.half' : 'rc.name.year', { y: id.slice(0, 4) }) }), l2: '', act: T('notice.act.view'), target: e.target }; }
   if (code === 'appr') return { head: T('notice.appr.head'), l1: T('inbox.kind.' + (['squad', 'widget', 'decision'].includes(e.kind) ? e.kind : 'skill')) + ' · ' + clip(e.name, NOTICE_LINE_MAX), l2: '', act: T('notice.act.appr'), target: { t: 'appr', kind: e.kind, slug: e.slug }, appr: true };
   const head = code.startsWith('dream.') ? T('notice.head.dream') : code === 'decision.auto' ? T('notice.head.decision') : T('notice.head.reflect');
   const l1 = code === 'decision.auto' ? clip(e.text, NOTICE_LINE_MAX) : T('ev.' + code, { n: e.n });
