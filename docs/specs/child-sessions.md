@@ -90,6 +90,7 @@
 | child-start-stuck | app/lib/setup-children.js | `function startStuckJudge(c) {` | 시작 멈춤 판정(R34). 반복은 children.js `startStuckSweep` |
 | child-tell-handle | app/main/children.js | `function handleTellRequest(item) {` | 이어 지시 전달(이어 열기·보내기·대기) |
 | tell-path | app/lib/list-send.js | `function tellPath(c) {` | 이어 지시를 바로·화면 확인 뒤 넣을지, 기다릴지와 까닭(순수) |
+| child-kid-labels | app/lib/list-send.js | `function kidLabels(items, turns, kids) {` | 총괄 답마다 어느 하위 세션 건인지 고른다(순수, R41) |
 | tell-path-mode | app/lib/list-send.js | `function tellPathMode(c, mode, busy) {` | 전달 방식(inject·after)에 따른 길: 백그라운드 쉼의 화면 확인·작업 중 대기열(순수, R36) |
 | child-fork | app/main/children.js | `function forkLaunch(` | 갈래 작업 공간을 만들어 포크 플래그로 띄운다(R38). 대기는 `forkRequest`, 메모는 `forkMemo`(R39) |
 | fork-refusal | app/lib/setup-children.js | `function forkRefusal(c) {` | 갈래를 열 수 있는지와 거부 까닭(순수, R38) |
@@ -127,8 +128,7 @@
 - `bash scripts/test-todos.sh`(R29): 잠금을 쥔 동안 `project add` 가 3초 안에 rc 5·대기 파일 하나(600)·같은 키 중복 없음·en 문구, `list` 의 대기 줄, 잠금을 잡은 `add` 와 `apply_projects` 가 대기 줄을 합치고 지움.
 - `bash scripts/test-child.sh`(6분쯤): Part A `maru open`, Part B `maru-claude.sh`, Part C 보고 쓰기·읽기, Part D 설계 문서. 임시 폴더에서 돈다.
 - `app/tests/child-ask.js`: 보고 줄 해석, 질문 뽑기, 보고 파일의 surf·answered, child.py 의 블록 담기, 연결.
-- `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지, R36 mode 포함)·전달 길(R36 `tellPathMode`, R37 기다리는 시간), 완료 묶음·만료, 저장 왕복, 2일 규칙 제외, 보고의 브랜치와 `maru ws list` 브랜치 열(R22, 실제 git·report-write·ws-list 를 돈다). R38·R39: `forkRefusal`·갈래 글·포크 실행 줄·`MARU_FORK_ROOT`·저장 왕복·child.py `--fork`. `bash scripts/test-fork-guard.sh`: 막기·통과 경로, 링크, 깨진 입력, 래퍼 연결과 훅 없을 때 종료 3.
-- `app/tests/child-tell-done.js`(R26·R27): `wakeDue` 의 조건마다 거부, `wakeText` 를 읽기 화면이 알림 줄로 알아봄, `autoDoneDue` 의 조건마다 거부, child-approved.json 의 `autoWake`·`autoDone` 저장 왕복.
+- `app/tests/child-tell-done.js`: 이어 지시 판정·서명(파이썬과 같은지, R36 mode 포함)·전달 길(R36 `tellPathMode`, R37 기다리는 시간), 완료 묶음·만료, 저장 왕복, 2일 규칙 제외, 보고의 브랜치와 `maru ws list` 브랜치 열(R22, 실제 git·report-write·ws-list 를 돈다). R38·R39: `forkRefusal`·갈래 글·포크 실행 줄·`MARU_FORK_ROOT`·저장 왕복·child.py `--fork`. `bash scripts/test-fork-guard.sh`: 막기·통과 경로, 링크, 깨진 입력, 래퍼 연결과 훅 없을 때 종료 3. R26·R27: `wakeDue` 의 조건마다 거부, `wakeText` 를 읽기 화면이 알림 줄로 알아봄, `autoDoneDue` 의 조건마다 거부, child-approved.json 의 `autoWake`·`autoDone` 저장 왕복.
 - R30: `app/tests/child-tell-done.js`(목록이 모두 done 일 때만·판정 대체·보고 목록 읽기·판정 지시문과 출력·읽기 화면 표지 숨김), `scripts/test-child.sh`(보고 쓰기의 tasks), `scripts/test-ctxdelta.sh`(하위 세션에만 규칙).
 - `bash scripts/test-lead-guard.sh`: 다른 프로젝트 코드의 Read·Grep·Bash 막기, 허용 조회, 예외 세 가지, 하위 세션·회고·끔 통과, 깨진 입력, settings.json 배선, CLAUDE.md 의 규칙(R25).
 - `app/tests/*.js`: 요청 판정, 서명, 건너뛰기 판정, 목록 파일, 폴더 값, 팀 적용, 「+ 하위」 순수 함수.
