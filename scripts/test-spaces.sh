@@ -308,6 +308,43 @@ MV 'space_move sweep' >/dev/null
 [ -f "$PM/m-full.md" ] && [ ! -e "$CM/m-full.md" ] && ok "기억: 회사 색인에 자리가 없으면 개인에 둠" || bad "색인 상한을 넘겨 옮김"
 cp "$T/idx.keep" "$CM/INDEX.txt"; rm -f "$PM"/m-*.md "$CM"/m-*.md "$CM/me--m-rule.md" "$PM/INDEX.txt" "$CM/INDEX.txt"
 
+# 소속 질문의 답: 칸 이름 태그·답한 태그는 다시 묻지 않고, 「지우기」는 그 태그의 것을 빼고 다시 적지 않는다
+STG() { printf "$1" > "$T/ask.stage"; ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; log() { :; }; apply_todos "$2" merge' _ "$S" "$T/ask.stage" >/dev/null 2>&1; }
+printf '5|kept|me\n' >> "$PD/state/space-answered.txt"
+STG '개인|5|칸 이름 할 일|\nkept|5|개인이라 답한 할 일|\njuju|6|지울 할 일|지울 프롬프트\n'
+ASKS=$(cat "$PD/state/space-ask.txt" 2>/dev/null)
+no  "소속 질문: 칸 이름 태그는 묻지 않음" "$ASKS" "|개인"
+no  "소속 질문: 개인이라 답한 태그는 다시 묻지 않음" "$ASKS" "|kept"
+yes "소속 질문: 새 태그는 물음" "$ASKS" "|juju"
+printf 'juju|p|지울 프로젝트\n' >> "$PD/projects.txt"; mkdir -p "$PD/projects/juju/p"; echo '문서' > "$PD/projects/juju/p/design.md"
+printf -- '- [한 일] (5) @juju/p 지울 일지 줄\n- [한 일] (5) @mine 남길 일지 줄\n' >> "$PM/journal/$TODAY.md"
+for d in "$PM" "$CM"; do : > "$d/INDEX.txt"; done; mm "$CM" f-co tag:old old '회사 기억'
+mm "$PM" f-gone project:juju/p juju '지울 기억'; mm "$PM" f-mix tag:juju 'juju, mine' '섞인 기억'
+"$PY" -I "$S/memindex.py" reconcile "$PM" >/dev/null
+yes "지우기: 결과 첫 줄 ok" "$(MV 'space_move forget juju')" "ok 지움 juju"
+no  "지우기: 할 일·추천·프로젝트에서 뺌" "$(cat "$PD/todos.txt" "$PD/suggestions.txt" "$PD/projects.txt")" "지울"
+yes "지우기: 다른 할 일은 남음" "$(cat "$PD/todos.txt")" "개인이라 답한 할 일"
+no  "지우기: 일지 줄을 뺌" "$(cat "$PM/journal/$TODAY.md")" "지울 일지 줄"
+yes "지우기: 다른 일지 줄은 남음" "$(cat "$PM/journal/$TODAY.md")" "남길 일지 줄"
+[ ! -e "$PM/f-gone.md" ] && [ -f "$PM/f-mix.md" ] && [ ! -e "$PD/projects/juju" ] && ok "지우기: 기억·설계 문서를 빼고 섞인 기억은 남김" || bad "지우기의 기억 처리 틀림"
+no  "지우기: 색인에서 뺌" "$(cat "$PM/INDEX.txt")" "(f-gone.md)"
+yes "지우기: 기억 백업" "$(for f in "$PD/backups"/space-move-memory-*.tgz; do tar tzf "$f"; done)" "memory/f-gone.md"
+yes "지우기: 할 일 백업" "$(for f in "$PD/backups"/space-move-forget-*.tgz; do tar xzOf "$f" todos.txt; done)" "지울 할 일"
+B2=$(cat "$PD/todos.txt"); rm -f "$PD/state/space-ask.txt"; STG 'juju|9|지울 할 일 또|\n'
+[ "$(cat "$PD/todos.txt")" = "$B2" ] && ok "지우기: 그 뒤 온 줄만 있으면 목록이 그대로" || bad "지운 태그의 줄이 목록을 바꿈"
+no  "지우기: 다시 묻지 않음" "$(cat "$PD/state/space-ask.txt" 2>/dev/null)" "juju"
+mm "$PM" f-late tag:juju juju '늦게 온 기억'; MV 'space_move_mem' >/dev/null
+[ ! -e "$PM/f-late.md" ] && ok "지우기: 회고 끝에 새 기억도 뺌" || bad "지운 태그의 새 기억이 남음"
+truncate -s 1100000 "$PM/journal/2026-01-01.md"
+yes "지우기: 못 읽는 일지가 있으면 거부" "$(MV 'space_move forget kept')" "거부"
+no  "지우기: 실패하면 답을 남기지 않음" "$(cat "$PD/state/space-answered.txt")" "kept|forget"
+yes "지우기: 실패하면 할 일은 그대로" "$(cat "$PD/todos.txt")" "개인이라 답한 할 일"
+rm -f "$PM/journal/2026-01-01.md"
+yes "지우기: 회사 소속 태그는 거부" "$(MV 'space_move forget old')" "거부"
+[ -f "$CM/f-co.md" ] && ok "지우기: 회사 기억은 그대로" || bad "회사 기억을 지움"
+ME bash -c '. "$1/lib.sh" >/dev/null 2>&1; log() { :; }; project_add juju "BAD SLUG" "틀린 등록"; mkdir -p "$STATE/lock.d"; echo $$ > "$STATE/lock.d/pid"; grep -q "juju|forget" "$STATE/space-answered.txt" && echo KEPT > "$MARU_DATA/kept.flag"; project_add juju q "다시 시작"; rm -rf "$STATE/lock.d"; merge_pending_projects' _ "$S" >/dev/null 2>&1
+[ -f "$PD/kept.flag" ] && ok "지우기: 틀린 등록은 답을 거두지 않음" || bad "틀린 등록이 답을 거둠"
+yes "지우기: 직접 다시 등록하면 받는다" "$(cat "$PD/projects.txt")" "juju|q|다시 시작"
 OUT=$(CO bash -c '. "$1/lib.sh" >/dev/null 2>&1; space_move sweep' _ "$S" 2>&1)
 yes "회사 칸에서는 옮기기 거부" "$OUT" "거부"
 

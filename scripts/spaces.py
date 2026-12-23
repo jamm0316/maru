@@ -146,18 +146,40 @@ def unknown_tag(own_data, tag):
 
 
 ASK_MAX = 20
+ASK_SKIP = {"개인", "me", "personal"}   # 칸 이름을 태그로 쓴 줄: 이미 개인이라는 뜻이므로 묻지 않는다(앱 space-ask.js 와 같은 목록)
+
+
+def answers(own_data):
+    """소속 질문에 이미 답한 태그 {태그: 'me' | 'forget'}. <개인 data>/state/space-answered.txt 의 `<epoch>|<태그>|<답>`, 나중 줄이 이긴다. 못 읽으면 {}."""
+    p = os.path.join(own_data, "state", "space-answered.txt")
+    out = {}
+    try:
+        if os.path.islink(p): return {}
+        with open(p, "r", encoding="utf-8", errors="replace") as f: text = f.read(1 << 18)
+    except OSError:
+        return {}
+    for l in text.split("\n"):
+        m = re.fullmatch(r"[0-9]{1,12}\|([0-9A-Za-z가-힣-]{1,12})\|(me|forget)", l.strip())
+        if m: out[m.group(1)] = m.group(2)
+    return out
+
+
+def forgotten(own_data):
+    """사용자가 「지우기」로 답한 태그. 새 줄이 와도 적지 않는다."""
+    return {t for t, a in answers(own_data).items() if a == "forget" and t not in ASK_SKIP}
 
 
 def ask_note(own_data, stage, col, askfile):
     """stage 의 태그 가운데 소속을 물을 새 태그를 askfile(`<epoch>|<태그>`, 최대 20줄, 같은 태그 한 번)에 덧붙인다. 앱이 알림과 승인함에 「개인/회사」로 묻는다."""
     import time
     if not reads(): return 0
+    done = answers(own_data)
     with open(stage, "rb") as f: text = f.read(1 << 20).decode("utf-8", "replace")
     tags = []
     for line in text.split("\n"):
         cells = line.split("|")
         t = cells[col].strip().partition("/")[0] if len(cells) > col else ""
-        if t and t not in tags and re.fullmatch(r"[0-9A-Za-z가-힣-]{1,12}", t) and unknown_tag(own_data, t): tags.append(t)
+        if t and t not in tags and t not in ASK_SKIP and t not in done and re.fullmatch(r"[0-9A-Za-z가-힣-]{1,12}", t) and unknown_tag(own_data, t): tags.append(t)
     if not tags: return 0
     cur = []
     try:
@@ -184,14 +206,17 @@ def route(own_data, stage, outdir, col):
     with open(stage, "rb") as f: raw = f.read(1 << 20)
     text = raw.decode("utf-8", "replace")
     parts, order = {}, []
+    drop = forgotten(own_data)
     for line in text.split("\n"):
         if not line.strip(): continue
         cells = line.split("|")
         scope = cells[col].strip() if len(cells) > col else ""
         r = owner(own_data, scope) if scope else None
+        if r is None and scope.partition("/")[0] in drop: continue   # 「지우기」로 답한 태그는 다시 적지 않는다
         key = (r["slug"], r["data"]) if r else ("me", own_data)
         if key not in parts: parts[key] = []; order.append(key)
         parts[key].append(line)
+    if not parts and drop: parts[("me", own_data)] = []; order.append(("me", own_data))   # 모두 지운 태그면 빈 개인 몫(빈 목록을 내면 호출 쪽이 나누지 않은 원본을 쓴다)
     out = []
     for who, data in order:
         p = os.path.join(outdir, who + ".txt")

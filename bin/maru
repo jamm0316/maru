@@ -296,13 +296,14 @@ case "$cmd" in
     need_env
     exec python3 "$MARU_HOME/scripts/maru_ui.py" --suggest "$@" ;;
   space)
-    # 칸 옮기기(scripts/space_move.py): sweep 은 개인에 남은 회사 소속 줄을 회사 원본으로, adopt <회사> <태그>... 는 그 태그를 회사 소속으로 정한 뒤 옮긴다. 앱의 소속 질문 답이 부른다.
+    # 칸 옮기기(scripts/space_move.py): sweep 은 개인에 남은 회사 소속 줄을 회사 원본으로, adopt <회사> <태그>... 는 그 태그를 회사 소속으로 정한 뒤 옮긴다. forget <태그> 는 그 태그를 적지 않기로 하고 적힌 것을 뺀다. 앱의 소속 질문 답이 부른다.
     need_env
     sub=${1:-}; [ $# -gt 0 ] && shift
     case "$sub" in
       sweep) [ $# -eq 0 ] || { echo "space sweep" >&2; exit 2; }; space_move sweep; exit $? ;;
       adopt) [ $# -ge 2 ] || { echo "space adopt <회사> <태그>..." >&2; exit 2; }; space_move adopt "$@"; exit $? ;;
-      *) echo "space: sweep | adopt <회사> <태그>..." >&2; exit 2 ;;
+      forget) [ $# -eq 1 ] || { echo "space forget <태그>" >&2; exit 2; }; space_move forget "$1"; exit $? ;;
+      *) echo "space: sweep | adopt <회사> <태그>... | forget <태그>" >&2; exit 2 ;;
     esac ;;
   todo)
     need_env

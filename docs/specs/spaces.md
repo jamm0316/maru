@@ -20,6 +20,7 @@
 | company-sandbox-work | `app/lib/workspace-data.js` | `[company-sandbox-work]` | 회사 칸 샌드박스가 빌드·브랜치 전환을 막지 않게 여는 것(R10) |
 | mem-rules-body | `scripts/startmem.py` | `RULE_CHARS = 1500` | 상시 규칙 본문을 모든 칸 세션 시작에 싣는다(R9) |
 | space-move-mem | `scripts/space_move.py` | `def _mem_raw(path)` | 회사 소속 기억 파일을 회사 기억 폴더(원본)로 옮기고 겹친 사본을 뺀다 |
+| space-forget | `scripts/space_move.py` | `def forget_sweep(own, mem)` | 「지우기」로 답한 태그의 것을 백업한 뒤 개인에서 뺀다 |
 
 ## 앱
 계약 원문은 공유 폴더 `two-accounts/contract.md`. 화면(띠·등록 창)은 시안 승인 뒤에 따로 한다.
@@ -74,7 +75,7 @@
   - 개인 칸의 화면은 회사 항목(할 일 묶음 머리·프로젝트 줄)에 기억 보기와 같은 「회사 · <이름>」 꼬리표(`mem.space.tag`)를 단다. 회사 칸에는 없다.
   - 출처 세션 이어 열기(`todo-src.txt`)는 개인 항목만이다. 회사 항목은 출처를 찾지 않고 지금 칸의 마루 작업 공간에 채운다.
   - 마루에게 분류 맡기기는 개인 칸에서만 돌고 개인 기록만 모델에 보낸다(회사 상세에서는 단추를 숨긴다).
-- 소속 질문(12-21): 개인 칸의 「알림과 승인함」에 `<개인 data>/state/space-ask.txt`(셸이 덧붙이는 `<epoch초>|<태그>`, 믿지 않는 파일)의 새 태그마다 「<태그> 일은 어디 소속인가요?」와 「개인」·「회사 · <이름>」(active 회사마다) 단추를 띄운다. active 회사가 없거나 회사 칸 화면이면 띄우지 않는다. 「회사」는 main 이 숨긴 자식 프로세스로 `bin/maru space adopt <slug> <태그>` 를 개인 칸 환경으로 돌려 첫 줄 `ok` 면 성공, 아니면 이유 한 줄을 보인다. 「개인」은 옮기지 않는다. 어느 쪽이든 그 태그 줄만 원자적으로(다시 읽고 임시 파일 + rename) 뺀다. 렌더러는 태그·slug 만 보내고 main 이 지금 파일·회사 목록과 대조한다. 코드: `app/lib/space-ask.js`, `app/main/space-ask.js`.
+- 소속 질문(12-21): 개인 칸의 「알림과 승인함」에 `<개인 data>/state/space-ask.txt`(셸이 덧붙이는 `<epoch초>|<태그>`, 믿지 않는 파일)의 새 태그마다 「<태그> 일은 어디 소속인가요?」와 「개인」·「회사 · <이름>」(active 회사마다) 단추를 띄운다. active 회사가 없거나 회사 칸 화면이면 띄우지 않는다. 「회사」는 main 이 숨긴 자식 프로세스로 `bin/maru space adopt <slug> <태그>` 를 개인 칸 환경으로 돌려 첫 줄 `ok` 면 성공, 아니면 이유 한 줄을 보인다. 「개인」은 옮기지 않고 `state/space-answered.txt` 에 `<epoch초>|<태그>|me` 를 남겨 다시 묻지 않는다. 「지우기」(12-23)는 확인 창 뒤 `maru space forget <태그>` 를 돌린다: 개인의 프로젝트·할 일·완료 표시·상태·수신함·일지 줄·설계 문서·기억 파일에서 그 태그의 것을 뺀다(뺀 것은 `data/backups`, 다른 태그가 섞인 기억과 회사 소속 태그는 두고, 대화 기록은 건드리지 않는다. 범위가 global 이어도 태그가 그것뿐인 기억은 뺀다). 다 뺀 뒤에만 답 `forget` 을 남긴다. 그 뒤 온 줄은 `spaces.route` 가 버리고, 회고 끝(`sweep-mem`)과 새벽 정리(`sweep`)가 새 일지 줄·기억을 뺀다. `maru project add` 로 그 태그를 다시 등록하면 답을 거둔다. 칸 이름을 쓴 태그(개인·me·personal)는 묻지 않는다. 어느 쪽이든 그 태그 줄만 원자적으로(다시 읽고 임시 파일 + rename) 뺀다. 렌더러는 태그·slug 만 보내고 main 이 지금 파일·회사 목록과 대조한다. 코드: `app/lib/space-ask.js`, `app/main/space-ask.js`.
 - 코드: 순수 함수는 `app/lib/workspace-data.js` 의 `@MX:ANCHOR [shell-spaces]`, 파일·IPC 는 `app/main/spaces.js`, 시험은 `app/tests/spaces.js`.
 
 ## 기억과 스크립트
