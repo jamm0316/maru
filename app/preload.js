@@ -289,6 +289,18 @@ contextBridge.exposeInMainWorld('maru', {
   tipsTrickUsed: (id) => ipcRenderer.invoke('tips:trick-used', id),
   tipsTrickLater: (id) => ipcRenderer.invoke('tips:trick-later', id),
   tipsSetOff:(off) => ipcRenderer.invoke('tips:set-off', off),
+  // 마루 리캡(docs/specs/recap.md): 기간 id, 항목 id, 켠 프로젝트 키와 창을 연 칸(main 이 지금 칸과 비교만 한다)을 보낸다
+  recapList: () => ipcRenderer.invoke('recap:list'),
+  recapGroups: (id, at) => ipcRenderer.invoke('recap:groups', String(id), String(at)),
+  recapStart: (id, on, at) => ipcRenderer.invoke('recap:start', String(id), Array.isArray(on) ? on.slice(0, 500).map((k) => String(k)) : [], String(at)),
+  recapCancel: () => ipcRenderer.invoke('recap:cancel'),
+  recapGet: (id, at) => ipcRenderer.invoke('recap:get', String(id), String(at)),
+  recapEdit: (id, item, ch, at) => ipcRenderer.invoke('recap:edit', String(id), String(item), ch && typeof ch.off === 'boolean' ? { off: ch.off } : { kind: String(ch && ch.kind) }, String(at)),
+  recapOffer: () => ipcRenderer.invoke('recap:offer'),
+  recapOfferAct: (id, act) => ipcRenderer.invoke('recap:offer-act', String(id), String(act)),
+  recapCopy: (text) => ipcRenderer.invoke('recap:copy', String(text).slice(0, 20000)),
+  recapSaveImage: (r, id) => ipcRenderer.invoke('recap:save-image', { x: Number(r.x), y: Number(r.y), width: Number(r.width), height: Number(r.height) }, String(id)),
+  onRecapState: (cb) => { ipcRenderer.on('recap:state', (_e, s) => cb(s)); },
   meetStart: (id) => ipcRenderer.invoke('meet:start', String(id)),
   meetDismiss: () => ipcRenderer.invoke('meet:dismiss'),
   resetStart: (spaces) => ipcRenderer.invoke('reset:start', Array.isArray(spaces) ? spaces.slice(0, 20).map((s) => String(s).slice(0, 80)) : undefined), // spaces: 초기화할 칸들(main 이 다시 거른다). 없으면 지금 칸

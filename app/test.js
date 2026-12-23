@@ -24,6 +24,7 @@ require('./tests/child-tell-done');
 require('./tests/child-ask');
 require('./tests/send-project');
 require('./tests/tips');
+require('./tests/recap');
 require('./tests/notices');
 require('./tests/user-menu');
 require('./tests/mcp-connect');

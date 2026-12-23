@@ -13,6 +13,8 @@
 </head>
 <body>
 <svg class="defs" aria-hidden="true" focusable="false">
+<symbol id="rc-paw" viewBox="0 0 24 24"><ellipse cx="12" cy="16" rx="6" ry="5"/><ellipse cx="4.6" cy="10.5" rx="2.4" ry="3"/><ellipse cx="9.2" cy="6" rx="2.4" ry="3.2"/><ellipse cx="14.8" cy="6" rx="2.4" ry="3.2"/><ellipse cx="19.4" cy="10.5" rx="2.4" ry="3"/></symbol>
+<symbol id="rc-bone" viewBox="0 0 100 44"><path d="M22 14C18-4-2 2 6 18C-6 28 8 48 22 32H78C92 48 106 28 94 18C102 2 82-4 78 14Z"/></symbol>
 <symbol id="dog-golden" viewBox="0 0 24 24">
  <g fill="var(--dog-gold)">
  <path d="M-1 25V13.2C2.4 12.2 6.4 13 9.4 15.6C12 17.8 13.6 21 14.2 25Z"/>
@@ -604,6 +606,11 @@
     <div class="btn-row"><button type="button" class="btn ghost" id="tg-close" data-i18n="common.close">닫기</button></div>
   </div>
 </div>
+<!-- 마루 리캡: 넣을 것 고르기, 만드는 중, 카드 넘겨 보기(내용은 renderer-recap.js 가 채운다) -->
+<div class="backdrop recap" id="dlg-recap" tabindex="-1" role="dialog" aria-modal="true" data-i18n-aria="rc.brand" hidden>
+  <button type="button" class="rc-x" id="rc-x" data-i18n-aria="common.close">✕</button>
+  <div class="rc-st" id="rc-st"><div class="rc-pg" id="rc-pg"></div><div class="rc-dk" id="rc-dk"></div><div class="rc-br" id="rc-br"></div><div class="rc-ms" id="rc-ms" role="status"></div><div class="sr-only" id="rc-live" role="status"></div></div>
+</div>
 <div class="backdrop" id="dlg-newws" hidden>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="nw-title" aria-describedby="nw-under">
     <h2 class="dlg-title serif" id="nw-title"></h2>
@@ -792,6 +799,7 @@
 <script src="../lib/space-ask.js"></script>
 <script src="../lib/find-text.js"></script>
 <script src="../lib/mobile.js"></script>
+<script src="../lib/recap.js"></script>
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>
@@ -812,6 +820,7 @@
 <script src="renderer-spaces.js"></script>
 <script src="renderer-onboard.js"></script>
 <script src="renderer-find.js"></script>
+<script src="renderer-recap.js"></script>
 <script src="renderer.js"></script>
 </body>
 </html>

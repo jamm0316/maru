@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- Finished and already decided items now leave "Today's todos" soon after the conversation. Before, Maru could not see the current list while it reviewed a conversation, so it often left the list unchanged for fear of erasing other items. The nightly cleanup now also checks the list against recent decisions.
+
+## [1.10.4] - 2026-12-23
+
+### Added
+- Maru Recap: flip through what you finished, card by card. You can make a half-year recap in June and July, and a year recap in November and December, from "Maru Recap" in the user menu. You choose what to leave out first. Every number opens the list behind it, where you can take things out or change their kind.
+
 ## [1.10.3] - 2026-12-22
 
 ### Added

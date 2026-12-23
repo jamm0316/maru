@@ -140,7 +140,7 @@ build_skills_view
 DKEYS=$STATE/design-keys.$$
 INBOX_SNAP=$STATE/inbox-snap.$$   # 회고에 넘긴 수신함 줄(성공하면 inbox_consume 이 수신함에서 뺀다)
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
 
 ---
 다이제스트 파일: $dg"
@@ -284,7 +284,10 @@ apply_decision_candidates "$STAGE/decisions.txt"   # 놓친 결정 후보: 검�
 apply_journal "$STAGE/journal.txt" "$short" "$jlabel" && journaled=1
 MARU_SESSION_AT= apply_todo_marks && journaled=1             # 사용자가 앱에서 표시한 완료/안 함을 일지에 한 번만 반영(lib.sh)
 apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식) 추천 목록: 기억 트랜잭션과 독립, 실패해도 로그만(lib.sh)
-apply_todos "$STAGE/todos.txt" merge "$sid" "$jcwd" "$tp"   # 오늘 할 일: 이 세션이 다룬 태그만 교체하고 나머지는 보존(검증 후 data/todos.txt + suggestions.txt 재생성, 위 옛 추천보다 우선)
+TODO_CLOSED=$STATE/todo-closed.$$; rm -f "$TODO_CLOSED"
+MARU_TODO_CLOSED=$TODO_CLOSED apply_todos "$STAGE/todos.txt" merge "$sid" "$jcwd" "$tp"   # 오늘 할 일: 새 줄은 더하고 끝난 항목만 뺀다. 나머지는 보존(todos.md R21; data/todos.txt + suggestions.txt 재생성, 위 옛 추천보다 우선)
+[ -s "$TODO_CLOSED" ] && apply_journal "$TODO_CLOSED" "$short" "$jlabel" && journaled=1   # 뺀 항목을 일지에 남겨 새벽 정리가 되살리지 않게 한다
+rm -f "$TODO_CLOSED"
 rm -rf "$STAGE"; rm -f "$DKEYS"
 
 [ $rc -eq 0 ] && echo "$total" > "$LINES_FILE" && { [ -f "$FB_SEEN.new" ] && mv -f "$FB_SEEN.new" "$FB_SEEN"; true; }
