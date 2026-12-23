@@ -460,7 +460,7 @@ function readModelOf(w) {
 function readAgentState(w) {
   const f = stateFile(w);
   const r = f ? readRegular(f, 8192, false) : null; // 훅 기록(cwd 포함)이 들어가는 크기(lib.js AGENT_STATE_MAX 와 같다)
-  return r ? L.refineAgentAt(L.parseAgentRecord(r.text), r.mtimeMs) : null;
+  return r ? L.clearedRec(L.refineAgentAt(L.parseAgentRecord(r.text), r.mtimeMs), sessOf(w), w.ptyStartAt, Date.now()) : null;
 }
 // busy | idle | waiting | none | pending(시작 전) | exited | unavailable(폴더 없음)
 function wsState(w) {
@@ -470,7 +470,7 @@ function wsState(w) {
   if (w.term) {
     const rec = readAgentState(w); const now = Date.now();
     if (L.escInterrupted(rec, w.escAt, now)) w.subsCutoff = w.escAt; // Esc 로 끊긴 턴의 서브에이전트 표시는 앱 화면에서만 지운다(파일은 그대로)
-    return L.effectiveAgent(rec, now, w.lastOutputAt, undefined, w.escAt);
+    return L.effectiveAgent(rec, now, w.lastOutputAt, undefined, w.escAt, w.staleRecAt);
   }
   return w.exited ? 'exited' : 'pending';
 }

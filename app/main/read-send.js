@@ -285,6 +285,8 @@ ipcMain.handle('read:send-queued', async (e, id) => {
 // opts.plain: 슬래시 명령이 아닌 보통 글(사후 확인은 L.promptBoxCheck, 이유는 force-screen·force-unsent). opts.clear: 읽기 화면 우선 보내기. 입력줄 상자에 글이 남아 있으면 Ctrl+C 한 번으로 지우고, 상자가 빈 것을 화면에서 확인한 뒤에 이어 간다
 // @MX:WARN opts.clear 의 Ctrl+C 는 화면에서 입력줄 상자에 글이 있고 `esc to interrupt` 가 없는 것을 본 같은 틱에서만 쓴다
 // @MX:REASON 상자가 빈 화면의 Ctrl+C 는 종료 안내를 띄우고, 작업 중의 Ctrl+C 는 턴을 멈춘다
+// 끊긴 줄 알았던 턴이 다시 돌면(`esc to interrupt`) 옛 기록을 쉬는 중으로 보던 것(staleRecAt)을 푼다
+function backToWork(w, sn) { const s = sn ? L.stopScreenState(sn) : null; if (!s || !s.key) return false; w.staleRecAt = 0; return true; }
 async function readSendChecked(w, text, gate, opts) {
   const plain = !!(opts && opts.plain === true); const clear = !!(opts && opts.clear === true);
   const screen = !!(opts && opts.screen === true); // 화면 확인 길(R34): 공통 조건에서 claudeUp 과 백그라운드 작업 수를 보지 않는다(L.readScreenBase 의 설명)
@@ -294,7 +296,7 @@ async function readSendChecked(w, text, gate, opts) {
   const reasonBase = plain ? 'nosession' : 'slash-nosession'; const reasonScreen = plain ? 'force-screen' : 'slash-screen'; const reasonUnsent = plain ? 'force-unsent' : 'slash-unsent';
   if (w.readFirstBusy) return { ok: false, reason: 'rate' };
   if (Date.now() - (w.readSendAt || 0) < READ_SEND_GAP_MS) return { ok: false, reason: 'rate' };
-  w.readFirstBusy = true;
+  w.readFirstBusy = true; let sent = false;
   const wsOk = () => (tell || w.id === S.activeId) && !S.picking && !S.closing && !S.quitAsking && !S.restarting;
   try {
     const term = w.term;
@@ -340,6 +342,7 @@ async function readSendChecked(w, text, gate, opts) {
       const live = w.term === term && wsOk();
       const snapAt = Date.now();
       const sn = live ? await readSnapOf(w) : null;
+      if ((clear || screen) && backToWork(w, sn)) return { ok: false, reason: reasonUnsent }; // 붙여넣은 사이에 멎었던 턴이 다시 돈다: Enter 를 누르지 않는다
       const boxOk = sn ? (plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok) : false;
       const n = Date.now();
       const v = L.firstSendVerdict({ elapsedMs: n - t0, now: n, pasteAt, lastOutputAt: w.lastOutputAt, snapAt, boxOk, ctx: screen ? L.readScreenCtx(readCtxOf(w, n)) : clear || upOk ? { ...readCtxOf(w, n), claudeUp: true } : readCtxOf(w, n), sameWs: live && wsOk(), sameTerm: w.term === term, ptyInN: w.ptyInN, firstPasteInN: w.firstPasteInN });
@@ -350,10 +353,10 @@ async function readSendChecked(w, text, gate, opts) {
       const data = paste + '\r';
       if (!tell) ST.bumpReadStat('sent');
       if (L.shouldDropPrev({ data, typedN: w.typedN, hasPrev: !!w.prevSid })) { w.prevSid = null; WS.saveWsLater(); }
-      w.draft = L.draftStep(w.draft, data);
+      w.draft = L.draftStep(w.draft, data); sent = true;
       return { ok: true };
     }
-  } finally { w.readFirstBusy = false; }
+  } finally { w.readFirstBusy = false; if (!sent) w.staleRecAt = 0; }
 }
 // ---- Esc 로 멈추기(read:stop)와 멈춘 뒤 보내기 ----
 // 원칙: 앱은 권한 확인 창·선택 창에 사용자 대신 답하지 않는다(그 창에서 Esc 는 거절이다). 확신이 없으면 \x1b 을 쓰지 않는다.
@@ -673,7 +676,10 @@ ipcMain.handle('read:send', async (e, arg) => {
   const w = arg && typeof arg === 'object' && arg.auto !== true ? SYS.wsFrom(e, arg.id) : null; // 맡아 둔 명령을 앱이 보낼 때(auto)는 표지를 그대로 둔다
   const was = w ? ASK.phoneMark(w, !!(e && e.mobile)) : false;
   let r = null;
-  try { r = await readSendAny(e, arg); return r; } finally { if (w && !(r && r.ok === true)) ASK.phoneMark(w, was); }
+  try { r = await readSendAny(e, arg); return r; } finally {
+    if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
+    if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
+  }
 });
 async function readSendAny(e, arg) {
   const w = arg && typeof arg === 'object' ? SYS.wsFrom(e, arg.id) : null;
@@ -995,6 +1001,7 @@ async function readSendImages(w, text, paths, opts) {
       const live = w.term === term && wsOk();
       const snapAt = Date.now();
       const sn = live ? await readSnapOf(w) : null;
+      if (canClear && backToWork(w, sn)) return { ok: false, reason: 'img-unsent' };
       const boxOk = !!sn && L.promptBoxImages(sn, k, text || undefined).ok && (mode !== 'stopped' || L.stopScreenState(sn).key === false);
       const n = Date.now();
       const si = stopInfoOf(w);

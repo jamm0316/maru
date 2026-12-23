@@ -15,6 +15,7 @@ const SYS = require('./system');
 // 세션에 쓴다: 입력 집계(markIn)를 하고 pty 에 쓴다. term 은 부르는 쪽이 앞서 확인해 둔 같은 터미널을 쓰고 싶을 때만 넘긴다(없으면 w.term).
 // w.term 이 없으면 TypeError 를 던진다(옮기기 전 w.term.write 와 같다: 부르는 쪽의 try 가 받는다)
 function write(w, data, src, term) {
+  if (src === 'read') { const rec = ST.readAgentState(w); if (rec && rec.state === 'busy' && ST.wsState(w) === 'idle') w.staleRecAt = rec.atMs; } // 끊긴 턴의 옛 busy 기록(R34): 지금 넣는 글의 화면 출력으로 되살아나지 않게 적어 둔다
   WS.markIn(w, src);
   (term || w.term).write(data);
 }

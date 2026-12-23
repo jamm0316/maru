@@ -45,6 +45,7 @@ maru — 개인 에이전트 마루 런처
   maru project doc <태그/슬러그> [--show]   설계 문서 경로·상태(골격인지) / 내용 보기 / maru project docs: 열린 프로젝트의 문서 현황
   maru recall <찾을 말>   기억·최근 일지·설계 결정·수신함에서 말과 겹치는 줄을 찾아 보임(읽기만 함)
   maru day [오늘|어제|YYYY-MM-DD]   그날 일지 전체를 새것부터 보임(개인 칸은 회사 일지도 함께; 읽기만 함)
+  maru cal [일수] [--from YYYY-MM-DD]   맥 캘린더 일정과 미리 알림을 한 번에 읽어 날짜순으로 보임(기본 오늘부터 14일; 읽기만 함)
   maru remember [<태그[/슬러그]>|-] <<'EOF'   사용자가 기억해 달라고 한 한 줄(300자 이하)을 수신함에 바로 적는다(검색기가 바로 읽고 회고가 기억 파일로 옮김)
   maru remember --undo [<태그[/슬러그]>|-] <<'EOF'   「기억하지 마」: 방금 적은 같은 줄을 수신함에서 지움(없으면 3, 이미 기억 파일로 옮겨졌을 수 있음)
   maru decide <태그/슬러그>[,<태그/슬러그>…] [--supersede <키>:D-<n>] <<'EOF'   사용자가 정한 결정 한 줄(300자 이하)을 설계 문서 `## 결정` 에 번호를 매겨 기록(여러 프로젝트면 한 번에, 하나라도 실패하면 전체 무변경)
@@ -223,6 +224,10 @@ case "$cmd" in
     need_env
     export MARU_DATA
     exec python3 -I "$MARU_HOME/scripts/recall.py" day "$MEM" "${MARU_LANG:-ko}" "$@" ;;
+  cal)
+    # 맥 캘린더 일정과 미리 알림을 앱의 도우미(maru-cal)로 한 번에 읽는다(scripts/cal_cli.py). 저장하지 않고 부를 때마다 새로 읽는다.
+    need_env
+    exec python3 -I "$MARU_HOME/scripts/cal_cli.py" "$MARU_DATA" "${MARU_LANG:-ko}" "$@" ;;
   embed)
     # 의미 검색 도우미(scripts/embed.py): install 은 data/embed 에 venv·모델을 받고, status 는 상태 한 줄, remove 는 data/embed 를 옆으로 옮긴다. 사용자 도움말에는 싣지 않는다(앱이 알아서 받는다). 개발·평가용.
     sub=${1:-status}; shift || true

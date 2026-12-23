@@ -22,6 +22,8 @@
 - R21. CLAUDE.md 마루 블록(한국어·영어 모두, `claude-assets.sh` 의 `maru_claude_block`)에 사실 판정 규칙 여섯 줄과 터미널 금지 한 줄을 싣는다. 결론 줄·화면 제목에는 이번 턴에 확인한 것만, 빈 출력·0건은 같음의 증거가 아님(양성 대조나 개수), 셸이 zsh 이면 따옴표 없는 변수가 나뉘지 않음, 브랜치 반영은 커밋이 아니라 내용으로, 까닭·의도 추측은 「추측」 표시, 되물음에 바로 동의·번복하지 않음, 사용자에게 터미널 명령을 시키지 않고 샌드박스에 막힌 빌드는 `&&` 로 잇지 않고 단독으로 한 번 더(`cd` 는 앞선 호출에서 따로). 까닭(2026-12-21 회사 칸 맥): 한 세션이 zsh 에서 `$files` 가 안 나뉜 빈 diff 를 「19개 파일 main 과 같음」으로, `git cherry` 의 24건을 「SK 가 일부러 넣지 않음」으로 단정했고, `cd … && ./gradlew` 가 샌드박스 제외 패턴에 안 맞아 막히자 사용자에게 터미널 명령을 시켰다. 사용자의 답 양식(첫 줄 결론·Roger)은 본문으로 늘 실리지만 「추정 대신 확인」 기억은 단서가 맞을 때만 실려, 양식이 단정을 앞당겼다. 회사 칸은 sync 때마다, 개인은 `install.sh` 때와 앱이 켜질 때(R22) 갱신된다.
 - R22. 앱이 켜질 때(`spaces.js` `restoreCurSpace` → `syncPersonalAssets`) 숨긴 자식 프로세스로 `claude-assets.sh --personal` 을 돌려, 개인 `CLAUDE.md`(`CLAUDE_CONFIG_DIR` 또는 `~/.claude`)에 이미 있는 마루 블록만 지금 저장소 문구로 다시 쓴다. 경로는 `install.sh` 와 같은 `lib.sh` 로 풀고(앱의 `MARU_HOME`·`MARU_DATA` 기준, 언어는 앱이 `install.sh` 를 돌릴 때와 같은 `curLang`), 블록이 없으면(설치 전·`uninstall.sh` 뒤) 쓰지 않으며, 링크 파일은 건너뛰고, 블록 밖 글과 스킬은 건드리지 않는다. 내용이 같으면 쓰지 않고, 바뀌면 `data/backups` 에 백업한다. 실패해도 앱은 막지 않는다. 까닭(2026-12-22 맥): 1.10.2 로 앱만 바꾼 뒤 회사 칸 블록에는 R21 이 들어갔지만 개인 블록은 12-10 설치 때 그대로라 개인 칸 세션에는 사실 판정 규칙이 없었다.
 - R20. `session-context.sh` 는 `MARU_LANG=en` 이면 늘 `[Maru language: English]` 한 줄을 맨 앞에 낸다. `ko` 이면 세션 폴더가 마루 폴더 밖일 때(하위 세션 등)만 `[마루 언어: 한국어]` 한 줄을 낸다. 마루 폴더 안에서는 한국어 CLAUDE.md 가 로드되므로 내지 않는다. 하위 세션의 맡긴 일 첫 줄(한국어)도 「답과 보고는 한국어로 쓰세요」로 끝난다. 앱이 띄운 세션(`MARU_APP_SESSION`)에 `--settings` 를 붙일 때는 Claude Code 의 답하는 언어 `language` 도 넣는다(`ko`→`korean`, `en`→`english`; `MARU_LANG` → `profile.json` 의 `lang` → `ko`). 이어 연 세션(--resume)도 같은 언어로 답하게 하기 위해서다. 현재 폴더의 `.claude/settings.local.json`·`settings.json`·사용자 설정 중 하나에 `language` 가 있으면 넣지 않는다. 이어 지시(`maru tell`)의 한국어 머리말도 「답과 보고는 한국어로」로 끝난다.
+- R23. `maru cal [일수] [--from YYYY-MM-DD]`(`scripts/cal_cli.py`)는 앱의 도우미 `maru-cal` 로 일정과 마감 있는 미리 알림을 한 번에 읽는다. 저장·캐시하지 않는다. 도우미의 `status` 가 `authorized` 일 때만 읽어 권한 창을 띄우지 않는다. 일정이 0건이고 캘린더가 하나 이하이며 앞뒤 달도 비었으면 「일정 없음」이 아니라 실패(3)로 끝낸다(권한이 모자라면 오류 없이 자리 표시 캘린더 하나만 보인다). 회사 칸은 `data/state/lists.json` 의 목록만 읽고, 개인 칸은 전부 읽되 회사 목록에 회사 이름표를 붙인다. 총괄은 일정 질문에 이 명령을 먼저 쓴다(CLAUDE.md 「맥 통제」).
+- R24. 앱이 띄우는 세션은 `--with-cli` 링크가 없어도 `maru` 명령을 쓸 수 있다: `maru-claude.sh` 가 `$MARU_HOME/bin` 을 PATH 맨 뒤에 붙인다. 사용자가 이미 둔 `maru` 가 앞선다.
 
 ## 흐름
 `maru <명령>` 분기:
@@ -29,6 +31,7 @@
 |---|---|
 | (없음) | 저장소로 이동해 `maru-claude.sh` 를 exec(스쿼드는 squads.md) |
 | `squad`, `project`, `open`, `ui`, `suggest`, `todo` | `need_env`(= `lib.sh` 검증) 뒤 `squads.py`, `lib.sh` 의 함수, `child.py`, `maru_ui.py`, `todo_cli.py` 로 넘긴다. `open` 은 `MARU_APP_SESSION` 이 있을 때만 |
+| `cal` | `need_env` 뒤 `cal_cli.py`(R23) |
 | `app` | 설치된 앱은 `open -a`, 없으면 `app/` 에서 `npm start`(호스트 세션 표지는 지움) |
 | `status` | `maru-status.sh` 에 인자를 넘긴다 |
 | `log [reflect\|dream]` | 로그 끝 50줄 |
@@ -49,6 +52,7 @@
 | cli-doctor | bin/maru | `doctor() {` | 읽기 전용 점검 출력 |
 | cli-install-main | install.sh | `say "$(T "요구사항 확인" "Checking requirements")"` | 설치 본류의 시작: 요구사항 판정 |
 | cli-hooks-register | install.sh | `register_hooks only` | 훅 7개(회고 SessionEnd, 일지 SessionStart·Stop·PreCompact, 변경분 UserPromptSubmit·SessionStart resume, 행동 단서 PreToolUse Bash)를 전역 등록. 정의의 단일 원본은 `scripts/maru-hooks.json`(`maru_config.py hook-list` 로 읽고, 앱의 회사 칸 `maruHooks` 도 같은 파일을 읽는다. 어긋남은 `app/tests/spaces.js` 가 막는다). 앱 업데이트는 `install.sh` 를 자동으로 다시 돌리지 않으므로 `maru doctor` 가 빠진 등록을 알린다. 해제는 `uninstall.sh`(자체 목록이 있다) |
+| cli-cal | scripts/cal_cli.py | `def main():` | 기간의 일정·미리 알림을 한 번에 읽어 날짜순으로 낸다 |
 | cli-uninstall-hooks | uninstall.sh | `hook-remove --settings` | 훅 항목 제거 |
 | cli-launchd-install | scripts/launchd.sh | `install_launchd() {` | 렌더·검증·교체·복원 순서의 plist 설치 |
 | cli-optional-cli | scripts/optional.sh | `install_cli() {` | `--with-cli` 링크 생성 규칙 |
@@ -79,7 +83,8 @@
 - `scripts/test-env.sh`: 도구 폴백, 기억 폴더 검증, plist 렌더 실패 시 보존, `agent-state.sh`, plist PATH.
 - `scripts/test-optional.sh`: `--with-cli`, 정리용 `uninstall --with-cmux`, `dock-check`. `scripts/test-install-web.sh`: `site/install.sh`.
 - `scripts/test-lang.sh`: `MARU_LANG` 해석, `install.sh --dry-run` 의 영어 블록. `scripts/test-usage.sh`: `usage-status.sh` 와 `--settings` 배선.
-- 시험이 못 보는 것: 실제 `launchctl`, `maru status` 의 `claude auth status` 호출.
+- `scripts/test-cal.sh`: 가짜 도우미로 `maru cal` 의 날짜순·여러 날 일정·칸 거르기·권한 없음·빈 캘린더.
+- 시험이 못 보는 것: 실제 `launchctl`, 실제 캘린더 읽기, `maru status` 의 `claude auth status` 호출.
 
 ## 이력
 `docs/plans/` 에 이 도메인을 다루는 문서가 없다(`ask-hook.md`, `palette.md`, `surface-panel.md` 만 있음).

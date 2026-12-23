@@ -116,7 +116,7 @@ function spawnPty(w, cols, rows) {
   { const b = L.briefAtSpawn(ho, w.childBrief); w.childBrief = null; if (b) { KIDS.setChildNote(wsOf(w.parentId), { kind: 'paste', title: w.title }); KIDS.prefillChild(w, b); } }
   ST.removeStateFile(w);
   w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다
-  w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
+  w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.staleRecAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
   relinkChild(w);
   const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
   const forkLaunch = !!resume && w.pendingFork === true; w.pendingFork = false; // 갈래(child R38): resume 은 줄기의 대화. 새 대화 id 는 Claude 가 정하고 훅이 알려 준다(syncHookSids)

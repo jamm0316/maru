@@ -1,5 +1,8 @@
 # Reminders (com.apple.reminders)
 
+## 조회
+- 마감이 있는 미리 알림은 `maru cal` 이 일정과 함께 보여 준다(calendar.md). 마감이 없는 것은 나오지 않으므로 그때만 AppleScript 로 읽는다.
+
 ## 미리 알림 만들기 (검증됨)
 - `tell application "Reminders" to make new reminder at end of list "<목록>" with properties {name:…, body:…, due date:d}`
 - 날짜는 `current date` 를 복사해 year/month/day/hours/minutes/seconds 를 하나씩 설정한다.
