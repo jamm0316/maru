@@ -1358,7 +1358,21 @@ body.read-sel-on .read-item .read-acts{opacity:0;pointer-events:none}
 .read-att-x{flex:none;margin:0;padding:0 6px;border:0;border-radius:999px;background:transparent;color:var(--mute);font:inherit;font-size:14px;line-height:1.5;cursor:pointer}
 .read-att-x:hover:not(:disabled){color:var(--ink)}
 .read-att-maybe{color:var(--mute);font-size:11px;opacity:.75;white-space:nowrap}
-.read-act-sumslot:empty{display:none}
+.read-act-sumslot:empty,.read-kl-slot:empty{display:none}
+/* 답 위의 하위 세션 라벨(child R41): 회색 제목 한 줄과 답으로 이어지는 굽은 선 */
+.read-kl-slot{min-width:0;max-width:100%}
+.read-kl{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding-left:24px;margin-bottom:4px;min-width:0;max-width:100%;font-size:12px;line-height:18px;color:var(--mute)}
+.read-kl::before{content:"";position:absolute;left:6px;top:12px;bottom:-4px;width:12px;border-left:1.5px solid var(--mute);border-top:1.5px solid var(--mute);opacity:.55;border-top-left-radius:10px;pointer-events:none}
+.read-kl-row{display:flex;align-items:center;gap:8px;min-width:0;max-width:min(100%,480px);height:24px}
+.read-kl-go,.read-kl-more{font:inherit;color:inherit;background:transparent;border:0;padding:0;height:24px;cursor:pointer}
+.read-kl-go{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto}
+.read-kl-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.read-kl-done,.read-kl-more{flex:none;white-space:nowrap}
+.read-kl-more{font-weight:600}
+.read-kl-go:hover,.read-kl-more:hover{color:var(--ink)}
+.read-kl-go:hover .read-kl-t{text-decoration:underline;text-underline-offset:2px}
+.read-kl-go:active,.read-kl-more:active{color:var(--soft)}
+.read-kl-go:focus-visible,.read-kl-more:focus-visible{outline:2px solid var(--accent2);outline-offset:2px;border-radius:4px}
 .read-att-x:disabled{cursor:default;opacity:.75}
 .read-input:focus-within{border-color:var(--mute)}
 .read-input{position:relative}

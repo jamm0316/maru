@@ -23,6 +23,10 @@ function mobileUserItem(it) {
   return o;
 }
 
+// 답 위의 하위 세션 라벨(child R41): 답 시각과 세션 id·제목·완료만
+function mobileKidLabels(v) {
+  return (Array.isArray(v) ? v : []).filter((x) => x && Number.isFinite(x.at) && Array.isArray(x.list)).map((x) => ({ at: x.at, list: x.list.slice(0, 20).map((k) => ({ id: id64(k && k.id), title: str(k && k.title, 200), done: !!k && k.done === true })).filter((k) => k.id) }));
+}
 // 폰이 부를 수 있는 IPC 채널의 전부(R6). args 는 폰이 보낸 배열, 돌려주는 것은 처리기에 넘길 인자 배열(거절이면 null).
 // ws: 작업 공간 id 가 있는 인자의 자리(칸 가리기 R9 에 쓴다). 숫자는 배열 자리, 'id' 는 첫 인자 객체의 id.
 // 터미널 입출력(pty*), 파일, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
@@ -30,7 +34,7 @@ function mobileUserItem(it) {
 // 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
-  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf } : null) },
+  'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf, kids: mobileKidLabels(v.kids) } : null) },
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
   'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },

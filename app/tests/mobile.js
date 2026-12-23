@@ -29,6 +29,11 @@ t('모바일: 보내기는 빈 글·너무 긴 글을 거절하고, 이미지 �
   assert.ok(L.mobileCallCheck({ name: 'read:send', args: [{ id: 'w1', text: '', tokens: [tk] }] }, dev, me).ok, '사진만 보내기');
 });
 
+t('모바일: 답 위의 하위 세션 라벨은 시각·id·제목·완료만 넘긴다(child R41)', () => {
+  const o = L.mobileCallOut('talk:get', { key: 'k', items: [], kids: [{ at: 5, list: [{ id: 'kid-0001', title: '제목', done: true, cwd: '/secret' }, { title: 'x' }] }, { at: 'x', list: [] }, null] });
+  assert.deepStrictEqual(o.kids, [{ at: 5, list: [{ id: 'kid-0001', title: '제목', done: true }] }]);
+  assert.deepStrictEqual(L.mobileCallOut('talk:get', { key: 'k', items: [] }).kids, []);
+});
 t('모바일: 사진 붙이기는 base64 JPEG·PNG 머리만, 3MB 까지 받는다', () => {
   const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)]).toString('base64');
   const r = L.mobileCallCheck({ name: 'read:paste-bytes', args: ['w1', jpg] }, dev, me);
@@ -68,7 +73,7 @@ t('모바일: 맥 알림은 허용된 채널만, 회사 칸 작업 공간의 알
 });
 t('모바일: 답은 채널마다 보낼 것만 남긴다(대화의 브랜치·컨텍스트는 빼고, 그 밖은 성공 여부만)', () => {
   const v = L.mobileCallOut('talk:get', { key: 'k', items: [{ role: 'user' }], more: false, ctx: { pct: 3 }, git: 'main', model: 'opus', live: '', surf: null });
-  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'live', 'more', 'same', 'surf']);
+  assert.deepStrictEqual(Object.keys(v).sort(), ['items', 'key', 'kids', 'live', 'more', 'same', 'surf']);
   assert.strictEqual(L.mobileCallOut('talk:get', { key: 'k', same: true }).same, true); // 폰이 2초마다 다시 읽을 때 기록이 그대로면 목록을 다시 받지 않는다
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'w1', key: 'x'.repeat(100) }] }, dev, me).args[0].key.length, 100); // 맥의 기록 key(세션 id·시각·크기)를 자르지 않는다
   assert.deepStrictEqual(L.mobileCallOut('read:send', { ok: false, reason: 'busy', path: '/Users/x' }), { ok: false, reason: 'busy' });

@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- Maru's answers show which sub-session they are about, in a small label above the answer. Select the label to open that session, on the Mac or on the phone.
+
 ## [1.10.15] - 2026-12-23
 
 ### Added
