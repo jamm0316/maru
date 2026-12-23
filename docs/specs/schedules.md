@@ -66,7 +66,7 @@
 - 명령: `maru schedule add|list|help`.
 - `data/schedule-runs/.trash/<id>-<YYYYMMDDTHHMMSSZ>-<ms>.json`: 삭제한 정의(같은 id 가 겹쳐 있었으면 배열).
 - IPC: `schedules:get`, `schedules:detail`, `schedules:set-paused`, `schedules:set-enabled`, `schedules:not-fit`, `schedules:brief-act`(아침 요약 「시작」·「맞지 않음」, brief.md R18·R19), `schedules:open`, `schedules:answer`, `schedules:edit-get`, `schedules:update`, `schedules:delete`. main 이 보내는 알림은 `schedules:changed`, `schedules:note`.
-- 화면: 왼쪽 열 「예약」 카드(예약이 없으면 숨김), 가운데 상세(「편집」 단추), 편집 창, 설정의 「예약 모두 멈춤」.
+- 화면: 왼쪽 열 「예약」 카드(예약이 없으면 숨김), 가운데 상세(「편집」 단추), 편집 창, 카드 머리의 「예약 실행」 스위치(끄면 모두 멈춘다. 저장값은 `paused`).
 
 ## 시험
 - `bash scripts/test-schedule.sh`: 실행기의 받기·robots·한도·판정 검사·결과 파일. 임시 폴더, 127.0.0.1, 가짜 `claude` 만 쓴다.

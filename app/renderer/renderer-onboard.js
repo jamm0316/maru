@@ -204,6 +204,7 @@
       rt.append(el('span', '', T('prereq.name.' + x.id) + (x.detail ? ' ' + x.detail : '')), el('span', 'pill need', T('prereq.status.' + x.status))); r.append(rt);
       if (x.how) r.append(el('div', 'how', T(x.how)));
       if (x.how === 'prereq.how.clt') { const rr = el('div', 'btn-row'); rr.append(obBtn(T(su.cltAsked ? 'su.clt.asked' : 'su.clt.install'), 'sm', suCltInstall, su.cltAsked === true)); r.append(rr); }
+      if (x.how === 'prereq.how.jq') { const rr = el('div', 'btn-row'); rr.append(obBtn(T('su.macos.update'), 'sm', () => { window.maru.openPane('softwareUpdate').catch(() => { /* 열기 실패는 무시 */ }); })); r.append(rr); }
       list.append(r);
     }
     body.append(list);

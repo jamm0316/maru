@@ -676,9 +676,30 @@ const SETTINGS_PANES = {
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
   automation: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
+  softwareUpdate: 'x-apple.systempreferences:com.apple.Software-Update-Settings.extension', // jq 가 든 macOS 15 로 올리기
   calendars: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars',
   reminders: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders',
 };
+// ---- 설정 창 묶음 ----
+// main 의 settingsRows 가 준 구획(이 맥·개인·회사)을 화면 묶음 7개로 다시 나눈다. 순서가 화면 순서다
+const SET_GROUPS = ['general', 'account', 'cal', 'kids', 'memory', 'perm', 'adv'];
+const SET_ROWS = { general: ['resume', 'wspv'], account: ['auth'], cal: ['cal'], kids: ['autochild', 'anychild', 'autowake', 'autodone'], memory: ['hooks', 'mem'], perm: ['acc', 'screen', 'auto'], adv: ['home'] };
+// 고칠 것이 있는 줄인가. 권한을 안 준 것(acc·screen)은 고를 일이지 고장이 아니라 「!」를 붙이지 않는다. 기억이 아직 없는 것도 고장이 아니다
+function settingsRowBad(r) { return !!r && r.status === 'need' && !['acc', 'screen', 'mem'].includes(r.id); }
+function settingsShows(d, space) { return space === 'me' ? d.cur === 'me' : d.cur === 'me' || d.cur === space; }
+// 새벽 정리(dream)는 훅과 함께 깔리므로 「자동 기억」(hooks) 한 줄로 합친다: 훅이 멀쩡한데 새벽 정리가 빠졌으면 그 까닭과 「설치」를 보인다
+function settingsGroups(d) {
+  const secs = d && Array.isArray(d.sections) ? d.sections : [];
+  const find = (id) => secs.find((s) => s.id === id) || { rows: [] };
+  const mac = find('mac').rows; const me = find('me').rows; const dream = mac.find((r) => r.id === 'dream');
+  const top = [...mac, ...me].map((r) => (r.id === 'hooks' && r.status === 'ok' && dream && dream.status === 'need' ? { ...r, status: 'need', detail: dream.detail, action: dream.action } : r));
+  const cos = secs.filter((s) => s.id !== 'mac' && s.id !== 'me');
+  return SET_GROUPS.map((id) => {
+    const pick = (rows) => SET_ROWS[id].map((x) => rows.find((r) => r.id === x)).filter(Boolean);
+    const parts = [{ space: '', name: '', rows: pick(top) }, ...cos.map((s) => ({ space: s.id, name: s.name || '', rows: pick(s.rows || []) })).filter((p) => p.rows.length)];
+    return { id, parts, bad: parts.some((p) => p.rows.some(settingsRowBad)) };
+  });
+}
 function settingsPaneUrl(key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(SETTINGS_PANES, key) ? SETTINGS_PANES[key] : null; }
 
 // ---- 캘린더 ----
@@ -999,7 +1020,7 @@ const api = {
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,
   closeRequestAction, lookupWs, ringFrameInterval, WS_STATES, traySummary, trayTitle, trayTodoTitles, trayMenuModel, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,
-  sanitizeUpdate, updCtaView, updKeepAvailable, SETTINGS_PANES, settingsPaneUrl, CAL_SCRIPT, calMonthDateSetup, calMonthScript, parseCalendarOutput,
+  sanitizeUpdate, updCtaView, updKeepAvailable, SET_GROUPS, settingsRowBad, settingsShows, settingsGroups, SETTINGS_PANES, settingsPaneUrl, CAL_SCRIPT, calMonthDateSetup, calMonthScript, parseCalendarOutput,
   parseCalendarMonth, calDayDateSetup, calDayScript, CAL_DAY_FRESH_MS, calDayJobStale, calDayVictim, calDayAfterFail, calNotes, parseCalendarDay,
   CAL_HELPER_FIRST_MS, CAL_HELPER_MS, CAL_OSA_MS, calHelperArgs, calHelperExit, parseListNames, calStatusWord, calChooseReader, REM_MAX, parseReminders,
 };

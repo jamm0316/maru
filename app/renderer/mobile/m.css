@@ -197,3 +197,11 @@ canvas.dogc{image-rendering:pixelated;display:block}
 @keyframes lvspin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.lv-it.st-run .lv-mk::before{animation:none}}
 .diag{margin-top:14px;font:11px/1.5 ui-monospace,Menlo,monospace;color:var(--mute);white-space:pre-wrap;text-align:center;user-select:text;-webkit-user-select:text}
+/* 하위 세션에서 마루로 돌아가기 */
+.back{flex:none;width:44px;height:44px;margin:0 -10px 0 -14px;display:grid;place-items:center;border-radius:50%}
+.back svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 권한 질문: 답마다 같은 모양(어느 쪽도 권하지 않는다), 긴 답은 줄을 바꾼다 */
+.opt.pick{height:auto;min-height:54px;padding:12px 18px;line-height:1.4;overflow-wrap:anywhere}
+.pbody.all{max-height:none}
+.pmore{display:block;width:100%;min-height:44px;font-size:14px;font-weight:600;color:var(--soft)}
+.pmore[hidden]{display:none}

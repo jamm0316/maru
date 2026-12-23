@@ -119,7 +119,7 @@ t('처음부터 다시 시작: tips.json 도 휴지통 폴더로 옮긴다', () 
 t('기능 소개: 문구는 한국어·영어 둘 다 있고, 소개 이름마다 제목·본문이 있다', () => {
   for (const lang of ['ko', 'en']) {
     for (const id of L.TIP_IDS) for (const k of ['t', 'b']) assert.ok(I.t(lang, 'tip.' + id + '.' + k) !== 'tip.' + id + '.' + k, lang + ' tip.' + id + '.' + k);
-    for (const k of ['tip.ok', 'tip.later', 'tipg.title', 'tipg.show', 'menu.tips', 'menu.tips.on', 'menu.tips.off']) assert.ok(I.t(lang, k) !== k, lang + ' ' + k);
+    for (const k of ['tip.ok', 'tip.later', 'tipg.title', 'tipg.show', 'menu.tips', 'set.tips.name', 'set.tips.desc']) assert.ok(I.t(lang, k) !== k, lang + ' ' + k);
   }
   assert.strictEqual(I.t('ko', 'tip.ok'), '알겠어요'); assert.strictEqual(I.t('ko', 'tip.later'), '다음에');
 });
@@ -132,10 +132,10 @@ t('기능 소개: main 은 setup.json 에 쓰지 않고 보낸 값을 다시 거
   const pre = fs.readFileSync(path.join(__dirname, '..', 'preload.js'), 'utf8');
   for (const ch of ['tips:get', 'tips:pick', 'tips:ok', 'tips:used', 'tips:set-off']) { assert.ok(pre.includes("'" + ch + "'"), ch); assert.ok(m.includes("'" + ch + "'"), ch); }
 });
-t('기능 소개: 화면은 말풍선(알겠어요·다음에·창 끝 8px·뒤집기)과 메뉴 두 줄, 안내 창을 가진다', () => {
+t('기능 소개: 화면은 말풍선(알겠어요·다음에·창 끝 8px·뒤집기)과 메뉴 줄, 설정 스위치, 안내 창을 가진다', () => {
   const r = srcText('renderer/renderer-tips.js'); const rd = srcText('renderer/renderer.js'); const css = srcText('renderer/style.css'); const html = srcText('renderer/index.html');
   assert.ok(/TIP_EDGE = 8/.test(r) && /opp\[dir\]/.test(r) && /tip\.ok/.test(r) && /tip\.later/.test(r));
-  assert.ok(/tipsGuideOpen/.test(rd) && /tipsToggle/.test(rd) && /menu\.tips\.on/.test(rd));
+  assert.ok(/tipsGuideOpen/.test(rd) && /tipsToggle/.test(rd) && /set\.tips\.name/.test(rd));
   assert.ok(/\.tip\.d-right::before/.test(css) && /\.tip \.btn\.no/.test(css) && /\.gd-row/.test(css));
   assert.ok(/id="dlg-tips"/.test(html) && /renderer-tips\.js/.test(html) && /lib\/tips\.js/.test(html));
   assert.ok(!/#[0-9a-fA-F]{3,8}\b/.test(r.replace(/\/\/.*$/gm, '').replace(/'#[a-z-]+[^']*'/g, '')), '색값을 직접 쓰지 않는다');

@@ -798,7 +798,7 @@ t('sanitizeUpdate', () => {
 
 // ---- 시스템 설정 허용 목록 ----
 t('설정 창 딥링크 허용 목록', () => {
-  assert.deepStrictEqual(Object.keys(L.SETTINGS_PANES).sort(), ['accessibility', 'automation', 'calendars', 'reminders', 'screen']);
+  assert.deepStrictEqual(Object.keys(L.SETTINGS_PANES).sort(), ['accessibility', 'automation', 'calendars', 'reminders', 'screen', 'softwareUpdate']);
   for (const k of Object.keys(L.SETTINGS_PANES)) assert.ok(L.settingsPaneUrl(k).startsWith('x-apple.systempreferences:'));
   for (const bad of ['', 'unknown', 'https://evil.example', 'file:///etc/passwd', 'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera', '__proto__', 'constructor', 'toString', 'hasOwnProperty', null, undefined, 3, {}, ['accessibility']]) assert.strictEqual(L.settingsPaneUrl(bad), null, String(bad));
 });
@@ -876,7 +876,7 @@ t('캘린더: 제목의 RS/US 로 만든 위조 레코드는 버려진다', () =
 t('캘린더 스크립트는 고정 문자열 배열', () => {
   assert.ok(Array.isArray(L.CAL_SCRIPT) && L.CAL_SCRIPT.every((l) => typeof l === 'string' && !/[\r\n]/.test(l)));
   assert.ok(L.CAL_SCRIPT.includes('tell application "Calendar"'));
-  for (const l of ['ko', 'en']) assert.ok(/(일정을 읽어|reads events from your Calendar)/.test(I.t(l, 'set.cal.desc')) && /(메모리에만|in memory)/.test(I.t(l, 'set.cal.desc')) && /(macOS가 캘린더 접근 허용을 묻습니다|macOS asks you to allow Calendar)/.test(I.t(l, 'set.cal.desc')) && !/(반복 일정은|Recurring events may)/.test(I.t(l, 'set.cal.desc'))); // 두 경로 모두 참인 문구: 읽음·메모리에만·처음 읽을 때 macOS 가 묻는다
+  for (const l of ['ko', 'en']) assert.ok(/(저장하지 않아요|Nothing is saved)/.test(I.t(l, 'set.cal.desc')) && I.t(l, 'cal.ask') !== 'cal.ask' && !/(반복 일정은|Recurring events may)/.test(I.t(l, 'set.cal.desc'))); // 두 경로 모두 참인 문구: 저장하지 않는다. 처음 읽을 때 macOS 가 묻는다는 말은 상태 줄(cal.ask)이 한다
 });
 
 // ---- 좌우 패널 너비 ----
@@ -1820,7 +1820,7 @@ t('새 시작 화면: startVisible 판정, startExamples 목록, 문구 짝, 화
   const a = L.startExamples(false); const b = L.startExamples(true);
   assert.deepStrictEqual(a.map((x) => x.icon), ['📅', '📂', '🔎', '✍️']); assert.ok(a.every((x) => !x.meet));
   assert.strictEqual(b.length, 4); assert.strictEqual(b[0].meet, true); assert.strictEqual(b[0].icon, '🐾'); assert.deepStrictEqual(b.slice(1).map((x) => x.key), a.slice(0, 3).map((x) => x.key));
-  for (const lg of I.LANGS) for (const k of ['start.aria', 'start.title', 'start.sub', 'start.note', 'start.ex.aria', 'start.ex.meet', 'menu.start.on', 'menu.start.off', ...a.map((x) => x.key)]) assert.ok(I.STR[lg][k], lg + ':' + k);
+  for (const lg of I.LANGS) for (const k of ['start.aria', 'start.title', 'start.sub', 'start.note', 'start.ex.aria', 'start.ex.meet', 'set.start.name', 'set.start.desc', ...a.map((x) => x.key)]) assert.ok(I.STR[lg][k], lg + ':' + k);
   const main = srcText('main.js'); const ui = /!app\.isPackaged && \[([^\]]*)\]\.includes\(process\.env\.MARU_APP_UI\)/.exec(main);
   assert.ok(ui && ui[1].includes("'start'")); assert.ok(/TEST_UI === 'start'\) return \{ show: true, fresh: true \}/.test(main));
   const rd = srcText('renderer/renderer.js'); const pk = /function startPick\(ex\) \{[\s\S]*?\n  \}/.exec(rd);

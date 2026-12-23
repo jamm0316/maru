@@ -787,7 +787,7 @@ t('확인 없이 열 때의 팀: 설치된 팀만 적용하고 없으면 팀 없
   assert.deepStrictEqual(L.autoOpenSquad([], 'dev', true).squad, null); assert.deepStrictEqual(L.autoOpenSquad(null, 'dev', true).squad, null);
   assert.deepStrictEqual(L.autoOpenSquad(sq, '../x', true), { squad: null, name: null, missing: null, why: null }, '형식이 틀린 이름은 쓰지 않는다');
   assert.ok(I.STR.ko['child.note.auto'].includes('확인 없이') && I.STR.en['child.note.auto'].includes('without asking'));
-  for (const k of ['child.note.auto', 'child.note.auto.team', 'child.note.auto.missing', 'child.note.auto.nowrapper', 'set.autochild.name', 'set.autochild.desc', 'autochild.toggle', 'autochild.on', 'autochild.off', 'ws.menu.forget', 'sub.kbd']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
+  for (const k of ['child.note.auto', 'child.note.auto.team', 'child.note.auto.missing', 'child.note.auto.nowrapper', 'set.ask.name', 'set.ask.desc', 'set.ask.always', 'set.ask.new', 'set.ask.never', 'autochild.on', 'autochild.off', 'ws.menu.forget', 'sub.kbd']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
 });
 t('연 적 있는 폴더 연결: main 은 인증 뒤에 판정하고 실제 경로만 더한다(소스 점검)', () => {
   const m = srcText('main.js'); const r = srcText('renderer/renderer.js'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8');

@@ -145,16 +145,16 @@ t('skillRecheck: 문제·주의·위험을 가르고 위험이면 설치를 권�
   assert.ok(L.skillRecheck(nm.base, 'demo-skill', UID).problems.includes('bad-name'));
 });
 
-t('사용자 메뉴: 묶음 순서와 승인함 줄, 처음부터 다시 시작 없음', () => {
+t('사용자 메뉴: 순서, 설정값 없음, 처음부터 다시 시작 없음', () => {
   const rd = srcText('renderer/renderer.js');
   const a = rd.indexOf('function buildMenu()'); const b = rd.indexOf('function openMenu()');
   const m = rd.slice(a, b);
-  const order = ["T('menu.finishSetup')", "T('menu.rename')", "T('menu.language')", "T('menu.theme')", "'menu.rail.close'", "T('wg.reset')", "'menu.start.off'", "T('menu.tips')", "T('menu.settings')", "T('menu.mcp')", "T('menu.inbox')", "T('menu.upgrade')", "T('menu.version'"];
+  const order = ["T('menu.finishSetup')", "T('menu.meet')", "T('menu.settings')", "T('menu.recap')", "T('menu.tips')", "T('menu.upgrade')", "T('menu.version'"];
   let at = -1;
   for (const k of order) { const i = m.indexOf(k); assert.ok(i > at, k + ' 가 앞 항목 뒤에 있어야 한다'); at = i; }
   assert.ok(!m.includes('menu.reset') && !m.includes('startReset'));
-  assert.ok(m.includes("el('span', 'pill-n'") && m.includes('nAppr > 0'), '대기 수 알약은 1건 이상일 때만');
-  assert.ok(srcText('renderer/style.css').includes('.pill-n{') && rd.includes('function openInboxCard()'));
+  assert.ok(!/menu\.(language|theme|mcp|mobile|rename)/.test(m), '설정값은 설정 창에만 둔다');
+  for (const k of ["T('menu.language')", "T('menu.theme')", "goRow('mcp', openMcp)", "goRow('mobile', openMobile)", "openNameDialog('rename')"]) assert.ok(srcText('renderer/renderer-settings.js').includes(k), k);
 });
 t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () => {
   const main = srcText('main.js'); const pre = srcText('preload.js'); const rd = srcText('renderer/renderer.js');
@@ -184,7 +184,7 @@ t('MCP·스킬 수정 연결: IPC·preload·앵커·문구가 이어진다', () 
   const side = srcText('renderer/renderer-side.js');
   assert.ok(side.includes("btn('revise'") && side.includes('renderSkillExtras(d, body)') && rd.includes('inboxRevertSkill'));
   assert.ok(!/innerHTML|insertAdjacentHTML/.test(rd.slice(rd.indexOf('function reviseForm'), rd.indexOf('function renderSkillExtras'))), '고칠 점·차이는 textContent 로만 그린다');
-  const keys = ['menu.mcp', 'menu.inbox', 'menu.inbox.aria', 'set.danger.title', 'set.danger.reset.desc', 'mcp.title', 'mcp.sub', 'mcp.refresh', 'mcp.fill', 'mcp.foot', 'mcp.loading', 'mcp.empty', 'mcp.err.noClaude', 'mcp.err.fail', 'mcp.err.fill', 'mcp.filled',
+  const keys = ['menu.mcp', 'set.danger.title', 'set.danger.reset.desc', 'mcp.title', 'mcp.sub', 'mcp.refresh', 'mcp.fill', 'mcp.foot', 'mcp.loading', 'mcp.empty', 'mcp.err.noClaude', 'mcp.err.fail', 'mcp.err.fill', 'mcp.filled',
     'mcp.kind.stdio', 'mcp.kind.http', 'mcp.kind.sse', 'mcp.status.connected', 'mcp.status.auth', 'mcp.status.failed', 'mcp.status.pending', 'mcp.status.off', 'mcp.status.unknown',
     'inbox.skillRevise', 'inbox.act.revise', 'inbox.act.revert', 'inbox.revise.title', 'inbox.revise.label', 'inbox.revise.ph', 'inbox.revise.go', 'inbox.revise.note', 'inbox.ok.revise', 'inbox.ok.revise.held', 'inbox.ok.revert',
     'inbox.hist.title', 'inbox.hist.pick', 'inbox.hist.ver', 'inbox.hist.loading', 'inbox.hist.fail', 'inbox.hist.same', 'inbox.hist.big', 'inbox.hist.revert.aria', 'inbox.hist.file.changed', 'inbox.hist.file.added', 'inbox.hist.file.removed',

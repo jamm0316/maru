@@ -1834,7 +1834,7 @@ t('작업 공간 목록 줄: 마지막 말·시각·압축 중·끄기 설정의
   assert.ok(/\.ws \.pv\{[^}]*font-size:12px[^}]*font-weight:400[^}]*var\(--soft\)/.test(css) && /\.ws\.unread \.pv\{color:var\(--ink\)\}/.test(css) && /\.ws:hover \.wt,\.ws:focus-within \.wt\{opacity:0\}/.test(css), '마지막 말 12px/400 --soft(안 읽음 --ink), 호버·포커스 때 시각 숨김');
   assert.ok(/@container left \(max-width:219px\)\{\.ws \.pv\{display:none\}/.test(css), '왼쪽 열이 220px 보다 좁으면 마지막 말을 숨긴다');
   assert.ok(!/\.ws \.(pv|wt|st)[^{]*\{[^}]*var\(--or/.test(css), '새 자리에 주황 없음');
-  for (const k of ['ws.yesterday', 'ws.you', 'ws.comp', 'set.wspv.name', 'set.wspv.desc', 'wspv.toggle', 'wspv.on', 'wspv.off']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
+  for (const k of ['ws.yesterday', 'ws.you', 'ws.comp', 'set.wspv.name', 'set.wspv.desc', 'wspv.on', 'wspv.off']) assert.ok(I.t('ko', k) !== k && I.t('en', k) !== k, k);
   assert.ok(/guard\('wspv', checkWsPreview/.test(mainSrc) && /ipcMain\.handle\('wspv:set'/.test(mainSrc) && /setWsPreview/.test(fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8')));
   const base = { name: 'a', lang: 'ko', calendar: false, createdAt: '2030-01-01T00:00:00.000Z' };
   assert.strictEqual(L.wsPreviewOn(null), true); assert.strictEqual(L.wsPreviewOn(base), true); assert.strictEqual(L.wsPreviewOn({ ...base, wsPreview: false }), false);

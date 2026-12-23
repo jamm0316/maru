@@ -300,7 +300,7 @@
     if (L0.me) { if (L0.onEnd) L0.onEnd(ok); return; }
     await spRefresh(); spSwKey = ''; delete spChecks[L0.slug];
     await syncWs();
-    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); if (ok) spCheckAll(); settingsLoginDone(); return; } // 새 계정의 이메일·같은 계정 여부를 다시 받는다
+    if (L0.relogin) { spChecks[L0.slug] = ok ? true : false; spRenderAll(); if (ok) spCheckAll(); settingsLoginDone('company/' + L0.slug, ok); return; } // 새 계정의 이메일·같은 계정 여부를 다시 받는다
     spRegDone(ok, L0.slug, L0.name); spRenderAll();
   }
   async function spLoginCancel() {
@@ -310,6 +310,7 @@
     if (L0.me) { if (L0.onEnd) L0.onEnd(false); return; }
     if (!L0.relogin) { try { await window.maru.spacesCancel(L0.slug); } catch (x) { /* 무시 */ } }
     await spRefresh(); spSwKey = ''; await syncWs(); spRenderAll();
+    if (L0.relogin) settingsLoginDone('company/' + L0.slug, false);
   }
   // ③ 성공·실패
   function spRegDone(ok, slug, name) {
