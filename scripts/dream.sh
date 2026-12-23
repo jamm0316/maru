@@ -72,6 +72,13 @@ if [ $mrc -eq 0 ]; then log "${mres:0:200}"; else log "metrics 실패 rc=$mrc(�
 # 의미 검색 계수 맞추기(설치했을 때만, 300초 안쪽, 실패해도 정리는 계속; docs/specs/memory-search.md S9)
 tres=$(python3 -I "$MARU_HOME/scripts/recall-tune.py" --mem "$MEM" --data "$MARU_DATA" 2>&1 | tail -1)
 [ -n "$tres" ] && log "${tres:0:200}"
+# 지난 질문마다 필요했던 규칙 가리기(R53). 뒤의 mem_promote_always 가 이 수로 상시 규칙을 고른다. 600초 안쪽, 실패해도 정리는 계속.
+# 사용량이 한도에 가까우면 부르지 않는다(다음 밤에 이어서 본다)
+rm -f "$STATE/always-auto.txt.prev"
+if [ -z "${DREAM_FAKE_MODEL:-}" ] && command -v claude >/dev/null 2>&1 && usage_gate >/dev/null; then
+  nres=$(perl -e 'alarm shift; exec @ARGV' 600 python3 -I "$MARU_HOME/scripts/mem-needed.py" "$MEM" "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" --lang "$MARU_LANG" --model "${NEEDED_MODEL:-sonnet}" 2>&1 | tail -1)
+  [ -n "$nres" ] && log "${nres:0:200}"
+fi
 
 # @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
 # @MX:SPEC docs/specs/memory-loop.md
@@ -202,6 +209,7 @@ if [ -z "$reason" ] && comm -3 "$TXN.A" "$TXN.B" | grep -Eq ' \./diary(/|$)'; th
 fi
 if [ -n "$reason" ]; then
   txn_restore "$MEM" "$TXN"
+  [ -f "$STATE/always-auto.txt.prev" ] && mv -f "$STATE/always-auto.txt.prev" "$STATE/always-auto.txt"   # 판정으로 올린 규칙 목록도 기억 폴더와 함께 되돌린다(R53)
   log "되돌림(변경 폐기, 커밋·삭제 없음): $reason"
   [ -n "$vfail" ] && notify_rejected dream "$vfail"
   # 실패 종류(R43): 기억 검사 거부는 횟수만 세고, 로그인 문구는 모델 출력에 인증 실패 문구가 있을 때만 낸다

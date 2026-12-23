@@ -10,7 +10,7 @@
   memmeta.py trim-cues <memdir>                     한 줄 cues 를 상한·형식에 맞추고 바꾼 파일 이름을 낸다
   memmeta.py drop-bad-hints <memdir> [문제 목록]    검사에 걸리는 cues·when 만 빼고 바꾼 파일 이름을 낸다
   memmeta.py enforce-always <memdir>                load: always 안전장치(근거 없음·15개·1,500자 초과는 scope 로 내리고 바꾼 파일 이름을 낸다)
-  memmeta.py promote-always <memdir> <data> [--dry-run]   쓰임 기록으로 자주 쓰인 feedback·user 기억을 load: always 로 올리고(하루 3개, 상한 안) 올린 파일 이름을 낸다
+  memmeta.py promote-always <memdir> <data> [--dry-run]   자주 필요했던(mem-needed)·자주 쓰인 feedback·user 기억을 load: always 로 올리고, 필요 판정으로 올렸던 것이 순위에서 밀리면 내린다(상한 안). 바꾼 파일 이름을 낸다
   memmeta.py archive <memdir> <today>              옮긴 파일 이름을 줄마다 낸다(건너뜀 사유는 stderr)
   memmeta.py scan <memdir> <today>                  파일마다 `slug|freshness|trust|stale_after`
   memmeta.py migrate <memdir> [--apply] [--today D] 옛 머리말을 새 키로 이전(기본은 미리보기; scripts/mem-migrate-okf.sh 가 부른다)
@@ -496,17 +496,81 @@ def _set_load_always(lines):
     return out
 
 
-# @MX:NOTE 쓰임 기록(recall-feedback.jsonl)으로 자주 쓰인 규칙·사용자 기억을 load: always 로 올린다. 15개·1,500자 상한, 하루 3개
+NEED_FILE = "mem-needed.jsonl"      # mem-needed.py 가 쌓는 「이 글에 필요했던 기억」 판정
+NEED_AUTO = "always-auto.txt"       # 그 판정으로 올린 상시 규칙. 순위에서 밀리면 이 목록에 있는 것만 도로 내린다
+NEED_MIN_ASKS = 30                  # 판정한 글이 이보다 적으면 쓰지 않는다
+NEED_TOP = 10                       # 가장 자주 필요했던 기억을 이 수까지 상시로 둔다
+NEED_KEEP = 15                      # 올린 것이 이 순위 밖으로 밀리면 내린다(NEED_TOP 과 사이를 두어 날마다 오르내리지 않게)
+
+
+def need_rows(path):
+    """판정 줄 [{"t", "q", "f"}]. 꼴이 어긋난 줄은 건너뛴다. 파일이 없으면 빈 목록."""
+    out = []
+    try: f = open(path, encoding="utf-8", errors="replace")
+    except OSError: return out
+    with f:
+        for l in f:
+            try: d = json.loads(l)
+            except ValueError: continue
+            if isinstance(d, dict) and type(d.get("t")) in (int, float) and isinstance(d.get("q"), str) and isinstance(d.get("f"), dict): out.append(d)
+    return out
+
+
+def _auto_lists(state):
+    """(판정으로 올린 파일 이름, 그 뒤 다른 손이 내려 다시 올리지 않을 파일 이름). 파일에서 뒤의 것은 `-이름` 줄이다."""
+    try:
+        with open(os.path.join(state, NEED_AUTO), encoding="utf-8", errors="replace") as f: ls = {l.strip() for l in f if l.strip()}
+    except OSError:
+        ls = set()
+    return {l for l in ls if l[0] != "-"}, {l[1:] for l in ls if l[0] == "-"}
+
+
+def auto_always(state):
+    """판정으로 올린 상시 규칙 파일 이름 집합."""
+    return _auto_lists(state)[0]
+
+
+def _need_rank(state, now):
+    """(최근 PROMOTE_DAYS 일에 판정한 글 수, [(점수, 파일, 글 수)] 점수 내림차순). 점수 = 등급 합(꼭 필요 2·도움 1). 글 PROMOTE_MIN_Q 개·PROMOTE_MIN_DAYS 일 이상만."""
+    asks, rows = set(), {}
+    for d in need_rows(os.path.join(state, NEED_FILE)):
+        if not 0 <= now - d["t"] <= PROMOTE_DAYS * 86400 or d["q"] in asks: continue   # 같은 글을 되풀이해도 한 번만 센다
+        asks.add(d["q"])
+        day = datetime.datetime.fromtimestamp(d["t"], KST).date().isoformat()
+        for n, g in d["f"].items():
+            if g not in (1, 2): continue
+            e = rows.setdefault(n, [0, 0, set()])
+            e[0] += g; e[1] += 1; e[2].add(day)
+    rank = [(v[0], n, v[1]) for n, v in rows.items() if v[1] >= PROMOTE_MIN_Q and len(v[2]) >= PROMOTE_MIN_DAYS]
+    return len(asks), sorted(rank, key=lambda x: (-x[0], x[1]))
+
+
+def _set_load(memdir, n, fn):
+    """기억 파일의 load 를 fn(_set_load_always·_set_load_scope)으로 바꾼다. 바꿨으면 True."""
+    p = os.path.join(memdir, n)
+    new = fn(_lines(_read_bytes(p)))
+    if new is None: return False
+    _write_bytes(p, b"".join(new))   # 수정 시각은 지금으로 둔다: 같은 밤의 망각 정리(memuse sweep, 30일 안 고친 상시 규칙을 내림)가 방금 올린 것을 도로 내리지 않게
+    return True
+
+
+# @MX:NOTE 자주 필요했던(mem-needed.jsonl)·자주 쓰인(recall-feedback.jsonl) 규칙·사용자 기억을 load: always 로 올린다. 15개·1,500자 상한
 # @MX:SPEC docs/specs/memory-loop.md
 def cmd_promote_always(memdir, data, dry_run=False):
-    """최근 30일 쓰임 표시에서 「씀」이 서로 다른 질문 3개·서로 다른 날 2일 이상이고 안 씀보다 적지 않은 feedback·user 기억을 상시로 올린다.
-    올린(--dry-run 이면 올릴) 파일 이름을 줄마다 낸다(사유는 stderr). 자료가 없으면 조용히 0."""
+    """먼저 필요 판정(R53): 최근 30일 글에서 가장 자주 필요했던 feedback·user 기억 NEED_TOP 개를 상시로 올리고, 전에 이렇게 올렸으나 순위 NEED_KEEP 밖으로 밀린 것은 내린다.
+    다음 쓰임 표시(R47): 「씀」이 서로 다른 질문 3개·서로 다른 날 2일 이상이고 안 씀보다 적지 않은 것을 하루 3개까지 올린다.
+    올리거나 내린(--dry-run 이면 바꿀) 파일 이름을 줄마다 낸다(사유는 stderr). 자료가 없으면 조용히 0."""
     import recall
-    raw = recall.read_raw(os.path.join(data, "state", recall.FEEDBACK_FILE), 1 << 20)
-    if not raw: return 0
-    keymap, cur, rows = {}, [], {}
+    state = os.path.join(data, "state")
+    raw = recall.read_raw(os.path.join(state, recall.FEEDBACK_FILE), 1 << 20) or ""
+    now = time.time()
+    asks, rank = _need_rank(state, now)
+    if asks < NEED_MIN_ASKS: rank = None
+    if not raw and rank is None: return 0
+    keymap, cur, rows = {}, {}, {}
     rdays = react_days(os.environ.get("MARU_FEEDBACK", ""))
     count = chars = 0
+    always, pinned, scoped = {}, set(), set()
     for n in _memfiles(memdir):
         p = os.path.join(memdir, n)
         if os.path.islink(p) or not os.path.isfile(p): continue
@@ -517,10 +581,35 @@ def cmd_promote_always(memdir, data, dry_run=False):
         if doc: keymap[recall.content_key(doc.get("scope"), doc.get("desc", ""))] = n
         dl = min(len(_top_description(p)), CORE_DESC_CHARS)
         if meta.get("load") == "always":
-            if _has_user_evidence(meta, rdays): count += 1; chars += dl
+            if _has_user_evidence(meta, rdays): count += 1; chars += dl; always[n] = dl
+            if (meta.get("verified") or "").startswith("user@"): pinned.add(n)
         elif meta.get("type") in ("feedback", "user") and _has_user_evidence(meta, rdays):
-            cur.append((n, dl))
-    now = time.time()
+            cur[n] = dl
+            if meta.get("scope", "global") != "global": scoped.add(n)
+    say = lambda what, n, why: print("상시 규칙 %s%s: %s (%s)" % (what, " 후보" if dry_run else "", n, why), file=sys.stderr)
+    if rank is not None:
+        auto, off = _auto_lists(state)
+        off = {n for n in off | (auto - set(always)) if n in cur}   # 올린 뒤 다른 손(사용자·회고)이 내린 것은 다시 올리지 않는다. 누가 도로 상시로 바꾸면 풀린다
+        auto &= set(always)
+        prev = "".join(l + "\n" for l in sorted(auto) + sorted("-" + n for n in off))
+        # 상시 규칙은 모든 세션에 실리므로 특정 태그·프로젝트의 기억은 후보에서 뺀다
+        rank = [r for r in rank if r[1] in always or (r[1] in cur and r[1] not in scoped and r[1] not in off)]
+        keep = {n for _s, n, _c in rank[:NEED_KEEP]}
+        for n in sorted(auto - keep - pinned):
+            if not dry_run and not _set_load(memdir, n, _set_load_scope): continue
+            auto.discard(n); count -= 1; chars -= always.pop(n)
+            say("내림", n, "필요 순위 %d위 밖" % NEED_KEEP); print(n)
+        for score, n, c in rank[:NEED_TOP]:
+            if n not in cur or count >= ALWAYS_MAX or chars + cur[n] > ALWAYS_CHARS: continue
+            if not dry_run and not _set_load(memdir, n, _set_load_always): continue
+            auto.add(n); count += 1; chars += cur.pop(n)
+            say("올림", n, "글 %d개 가운데 %d개에 필요" % (asks, c)); print(n)
+        if not dry_run:
+            # .prev 는 dream.sh 가 기억 폴더를 되돌릴 때 목록도 함께 되돌리는 데 쓴다
+            for name, txt in ((NEED_AUTO + ".prev", prev), (NEED_AUTO, "".join(l + "\n" for l in sorted(auto) + sorted("-" + n for n in off)))):
+                tmp = os.path.join(state, name + ".tmp")
+                with open(tmp, "w", encoding="utf-8") as f: f.write(txt)
+                os.replace(tmp, os.path.join(state, name))
     for l in raw.split("\n")[-2000:]:
         try: d = json.loads(l)
         except ValueError: continue
@@ -531,7 +620,7 @@ def cmd_promote_always(memdir, data, dry_run=False):
         e[d["v"]].add(q)
         if d["v"] == "used": e["days"].add(datetime.datetime.fromtimestamp(t, KST).date().isoformat())
     ranked = []
-    for n, dl in cur:
+    for n, dl in cur.items():
         e = rows.get(n)
         if not e or len(e["used"]) < PROMOTE_MIN_Q or len(e["days"]) < PROMOTE_MIN_DAYS or len(e["used"]) < len(e["unused"]): continue
         ranked.append((-len(e["used"]), n, dl))
@@ -541,13 +630,9 @@ def cmd_promote_always(memdir, data, dry_run=False):
         if done >= PROMOTE_PER_RUN or count >= ALWAYS_MAX: break
         if chars + dl > ALWAYS_CHARS: continue
         e = rows[n]
-        if not dry_run:
-            p = os.path.join(memdir, n)
-            new = _set_load_always(_lines(_read_bytes(p)))
-            if new is None: continue
-            _write_bytes(p, b"".join(new))   # 수정 시각은 지금으로 둔다: 같은 밤의 망각 정리(memuse sweep, 30일 안 고친 상시 규칙을 내림)가 방금 올린 것을 도로 내리지 않게
+        if not dry_run and not _set_load(memdir, n, _set_load_always): continue
         count += 1; chars += dl; done += 1
-        print("상시 규칙 %s: %s (씀 %d·안 씀 %d)" % ("올릴 후보" if dry_run else "올림", n, len(e["used"]), len(e["unused"])), file=sys.stderr)
+        say("올림", n, "씀 %d·안 씀 %d" % (len(e["used"]), len(e["unused"])))
         print(n)
     return 0
 

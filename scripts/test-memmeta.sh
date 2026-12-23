@@ -529,6 +529,82 @@ rm -f "$PD/state/recall-feedback.jsonl"
 "$PY" -I "$MM" promote-always "$PM2" "$PD" >"$T/pa.out" 2>&1; rc=$?
 check "자료 파일이 없으면 조용히 0" sh -c '[ "$1" = 0 ] && [ ! -s "$2" ]' _ "$rc" "$T/pa.out"
 
+echo "== T11 필요했던 기억 판정(mem-needed)과 상시 규칙 고르기(R53)"
+NM="$T/nmem"; ND="$T/ndata"; NP="$T/nproj"; mkdir -p "$NM" "$ND/state" "$NP/-Users-x-app" "$NP/-Users-x-maru-work"
+for i in $(seq -w 1 12); do pm "$NM" "n$i.md" feedback "$UE"; done
+pm "$NM" noev.md feedback '  sources: [session:aaaaaaaa]'; pm "$NM" proj.md project "$UE"; pm "$NM" old.md feedback $'  sources: [user:2026-12-09]\n  load: always'
+cat > "$T/mktr.py" <<'PYEOF'
+import sys, json, time, datetime
+root, maru, given = sys.argv[1:4]
+iso = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+now = time.time(); rows = []
+def u(t, text, **k): rows.append(dict({"type": "user", "timestamp": iso(t), "message": {"content": text}}, **k))
+for i in range(40): u(now - 5 * 86400 + i * 7200, "질문 %02d 코드를 고쳐 줘%s" % (i, "\ud83d" if i == 3 else ""))
+u(now - 3000, "[마루 자동 알림] 하위 세션 보고가 도착했어요."); u(now - 2900, "좋아"); u(now - 2800, "사이드 질문이에요", isSidechain=True)
+u(now - 2700, "요약 줄이에요", isCompactSummary=True); u(now - 40 * 86400, "아주 옛날 질문이에요")
+rows += [{"type": "user", "message": "꼴이 어긋남"}, {"type": "user", "message": {"content": [{"type": "text", "text": None}]}}]
+open(root + "/-Users-x-app/a.jsonl", "w").write("".join(json.dumps(r) + "\n" for r in rows))
+open(root + "/-Users-x-maru-work/b.jsonl", "w").write(json.dumps({"type": "user", "timestamp": iso(now - 100), "message": {"content": "작업 폴더 글이에요"}}) + "\n")
+# n01 이 가장 자주, n12 가 가장 드물게 필요했다. noev·proj 는 필요했어도 올릴 수 없다. 목록 밖 이름과 틀린 등급은 버린다
+def ans(i): return dict([("n%02d.md" % k, 2) for k in range(1, 13) if i % (k + 2) == 0], **{"noev.md": 2, "proj.md": 2, "없는.md": 2, "old.md": 7})
+json.dump([{str(j + 1): ans(b * 30 + j) for j in range(30 if b == 0 else 10)} for b in range(2)], open(given, "w"))
+PYEOF
+"$PY" -I "$T/mktr.py" "$NP" x "$T/given.json"
+NEED() { "$PY" -I "$REPO/scripts/mem-needed.py" "$NM" "$ND" --projects "$NP" --exclude "/Us""ers/x/maru-work" "$@"; }
+check "대상은 사용자가 쓴 글 40개뿐(자동 알림·맞장구·사이드·요약·옛 글·작업 폴더 제외)" [ "$(NEED --dry-run)" = "필요했던 기억 판정: 대상 글 40개, 규칙 14개" ]
+check "--dry-run 은 아무것도 쓰지 않음" [ ! -e "$ND/state/mem-needed.jsonl" ]
+echo '[{"1": {}}]' > "$T/bad.json"; NEED --from-json "$T/bad.json" >/dev/null
+check "읽지 못한 답은 적지 않고 그 묶음만 건너뜀" [ "$(wc -c < "$ND/state/mem-needed.jsonl" | tr -d ' ')$(NEED --dry-run)" = "0필요했던 기억 판정: 대상 글 10개, 규칙 14개" ]
+echo nan > "$ND/state/mem-needed.at"
+check "어디까지 봤는지가 깨졌으면 처음부터" [ "$(NEED --dry-run)" = "필요했던 기억 판정: 대상 글 40개, 규칙 14개" ]
+"$PY" -c 'import json,sys; json.dump(json.load(open(sys.argv[1]))[:1], open(sys.argv[2],"w"))' "$T/given.json" "$T/half.json"
+NEED --from-json "$T/half.json" >/dev/null
+check "둘째 묶음에서 모델을 못 불러도 첫 묶음 30개는 남음" [ "$(wc -l < "$ND/state/mem-needed.jsonl" | tr -d ' ')" = 30 ]
+check "이어서 할 글은 남은 10개" [ "$(NEED --dry-run)" = "필요했던 기억 판정: 대상 글 10개, 규칙 14개" ]
+"$PY" -c 'import json,sys; json.dump(json.load(open(sys.argv[1]))[1:], open(sys.argv[2],"w"))' "$T/given.json" "$T/rest.json"
+NEED --from-json "$T/rest.json" >/dev/null
+check "다 하면 40줄, 다시 부르면 할 일 없음" [ "$(wc -l < "$ND/state/mem-needed.jsonl" | tr -d ' ')$(NEED --dry-run)" = 40 ]
+check "글 자체와 목록 밖 이름·틀린 등급은 남기지 않음" sh -c '! grep -q "질문\|없는.md\|old.md\|proj.md" "$1"' _ "$ND/state/mem-needed.jsonl"
+chg=$("$PY" -I "$MM" promote-always "$NM" "$ND" --dry-run 2>/dev/null | wc -l | tr -d ' ')
+check "--dry-run 은 자주 필요했던 10개를 내고 목록 파일을 만들지 않음" [ "$chg" = 10 -a ! -e "$ND/state/always-auto.txt" ]
+"$PY" -I "$MM" promote-always "$NM" "$ND" >/dev/null 2>"$T/need.err"
+check "자주 필요했던 10개를 올림(근거 없는 noev 와 드문 n11·n12 는 아님)" [ "$(grep -l '^  load: always$' "$NM"/n*.md | wc -l | tr -d ' ')$(grep -c 'load: always' "$NM/noev.md" "$NM/n11.md" "$NM/n12.md" | grep -c ':0$')" = 103 ]
+check "사유는 필요한 글 수" grep -q '글 40개 가운데 14개에 필요' "$T/need.err"
+check "올린 뒤에도 check 통과" "$PY" -I "$MM" check "$NM"
+check "다시 불러도 바뀌지 않음" [ -z "$("$PY" -I "$MM" promote-always "$NM" "$ND" 2>/dev/null)" ]
+# 순위에서 밀리면 이렇게 올린 것만 내린다. 사용자가 확인한 것과 전부터 있던 상시 규칙은 두고, 30일 안 쓰임 정리도 올린 것은 건너뛴다
+"$PY" - "$ND/state/mem-needed.jsonl" <<'PYEOF'
+import json, sys
+R = [json.loads(l) for l in open(sys.argv[1])]
+for r in R: r["f"].pop("n01.md", None); r["f"].pop("n02.md", None)
+open(sys.argv[1], "w").write("".join(json.dumps(r) + "\n" for r in R))
+PYEOF
+sed -i.bak 's/^  load: always$/  load: always\n  verified: user@2026-12-20/' "$NM/n02.md"; rm -f "$NM/n02.md.bak"
+chg=$("$PY" -I "$MM" promote-always "$NM" "$ND" 2>/dev/null | tr '\n' ' ')
+check "밀린 n01 은 내리고 사용자가 확인한 n02·전부터 있던 old 는 둠" sh -c 'case " $1" in *" n01.md "*) ;; *) exit 1;; esac; grep -q "^  load: scope$" "$2/n01.md" && grep -q "^  load: always$" "$2/n02.md" && grep -q "^  load: always$" "$2/old.md"' _ "$chg" "$NM"
+sed -i.bak 's/^  load: always$/  load: scope/' "$NM/n03.md"; rm -f "$NM/n03.md.bak"
+sed -i.bak 's/^  load: scope$/  scope: tag:acme/' "$NM/n01.md"; rm -f "$NM/n01.md.bak"
+"$PY" -I "$MM" promote-always "$NM" "$ND" >/dev/null 2>&1; "$PY" -I "$MM" promote-always "$NM" "$ND" >/dev/null 2>&1
+check "사용자가 내린 n03 은 다시 올리지 않음" sh -c 'grep -q "^  load: scope$" "$1/n03.md" && grep -qx -- "-n03.md" "$2/state/always-auto.txt"' _ "$NM" "$ND"
+"$PY" - "$ND/state/mem-needed.jsonl" <<'PYEOF'
+import json, sys
+R = [json.loads(l) for l in open(sys.argv[1])]
+for r in R: r["f"]["n01.md"] = 2
+open(sys.argv[1], "w").write("".join(json.dumps(r) + "\n" for r in R))
+PYEOF
+check "특정 태그의 기억은 가장 자주 필요했어도 올리지 않음" sh -c '! "$1" -I "$2" promote-always "$3" "$4" 2>/dev/null | grep -q n01' _ "$PY" "$MM" "$NM" "$ND"
+head -20 "$ND/state/mem-needed.jsonl" > "$T/few"; mv "$T/few" "$ND/state/mem-needed.jsonl"
+check "판정한 글이 30개보다 적으면 올리지도 내리지도 않음" [ -z "$("$PY" -I "$MM" promote-always "$NM" "$ND" 2>/dev/null)" ]
+"$PY" -I - "$REPO/scripts" "$NM" "$ND/state" > "$T/sweep.out" 2>/dev/null <<'PYEOF'
+import sys, os, time, json, glob
+sys.path.insert(0, sys.argv[1]); import memuse
+mem, state = sys.argv[2:4]; now = time.time()
+open(os.path.join(state, "mem-use.jsonl"), "w").write("".join(json.dumps({"t": now - d * 86400, "k": "read", "f": ["x.md"]}) + "\n" for d in range(40, 0, -2)))
+for p in glob.glob(mem + "/*.md"): os.utime(p, (now - 35 * 86400,) * 2)
+print(" ".join(memuse.sweep(mem, state, now)[0]))
+PYEOF
+check "30일 안 쓰임 정리는 판정으로 올린 것을 건너뛰고 old 만 내림" [ "$(cat "$T/sweep.out")" = "old.md" ]
+
 echo "== 비밀값처럼 보이는 출처는 그 항목만 뺀다(R51)"
 S8="$T/m8"; mkdir -p "$S8"; HEX=0123456789abcdef0123456789abcdef
 mk8() { printf '%s\n' '---' "name: $1" 'description: d' 'metadata:' '  type: user' "  sources: [$2]" '---' '본문' > "$S8/$1.md"; }
