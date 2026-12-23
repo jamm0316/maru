@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.10] - 2026-12-23
+
 ### Changed
 - On the phone, buttons change color while you press them, and a double tap no longer zooms the screen. You can still zoom with two fingers.
 - On the phone, your message appears right away when you tap Send.
