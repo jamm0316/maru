@@ -159,6 +159,8 @@ async function onCall(req, res, dev) {
   if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }
   if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); tellMac(''); return; }
   if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null, company: dev.company === true } }); } // company: 이 기기에 회사 칸을 켰는지(폰이 회사 탭 안내에 쓴다)
+  // 맥에 「마루 종료」 같은 확인 창이 떠 있으면 보내기가 모두 막힌다. 폰에서 쓰는 사람은 그 창을 누를 수 없으므로 취소로 거두고 보낸다(R24)
+  if (L.mobileNeedsMac(chk.name) && !(await WS.phoneUnask())) return send(res, 200, { ok: true, value: { ok: false, reason: 'macbox' } });
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
   try { const value = await fn(mobileEvent(dev), ...chk.args); send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, value) }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
