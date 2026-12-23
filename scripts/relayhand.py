@@ -99,9 +99,10 @@ def _talk_append(data, sid, rec):
         pass
 
 
-def note(data, sid, at, items):
+def note(data, sid, at, items, prev=0):
     """총괄 세션의 이번 턴을 남긴다(번호 붙은 항목만, 없으면 빈 턴). 넘길 때는 가장 최근 턴의 것만 붙이므로, 전달이 없는 턴도 남겨
-    지난 턴의 전달이 붙지 않게 한다. 하위 세션이면 아무것도 하지 않는다."""
+    지난 턴의 전달이 붙지 않게 한다. 하위 세션이면 아무것도 하지 않는다.
+    prev: 같은 턴에 먼저 쓴 표지의 시각(도구를 쓸 때 기억을 더 넣은 경우). 아직 넘기지 않았으면 그 기록과 한 묶음으로 합친다."""
     ws = _lead_ws()
     its = [{k: x[k] for k in ("r", "k", "t", "id", "w") if k in x} for x in items if isinstance(x, dict) and x.get("r")][:ITEMS_MAX]
     if not ws or not SID_RE.match(sid or "") or not data: return
@@ -112,7 +113,11 @@ def note(data, sid, at, items):
         if not lk.ok: return
         recs = [r for r in _read(p) if not (r["sid"] == sid and r["at"] == at)]
         if not its and recs and not recs[-1]["items"] and not recs[-1]["hand"]: recs.pop()   # 빈 턴은 하나만 남긴다
-        recs.append({"sid": sid, "at": at, "items": its, "hand": []})
+        rec = {"sid": sid, "at": at, "items": its, "hand": []}
+        if prev and recs and recs[-1]["sid"] == sid and recs[-1]["at"] == prev and not recs[-1]["hand"]:
+            rec["items"] = (recs.pop()["items"] + its)[:ITEMS_MAX]
+            rec["prev"] = prev
+        recs.append(rec)
         _write(p, recs)
 
 
@@ -135,10 +140,15 @@ def attach(data, prompt, limit, lang="ko"):
             if len(out) > limit: return prompt
             r["hand"].append({"tok": tok, "t": int(time.time()), "done": False})
             _write(p, recs)
-        _talk_append(data, r["sid"], {"v": 1, "at": int(time.time()), "role": "mark", "kind": "relay-hand", "ref": r["at"], "st": "sent"})
+        for ref in _refs(r): _talk_append(data, r["sid"], {"v": 1, "at": int(time.time()), "role": "mark", "kind": "relay-hand", "ref": ref, "st": "sent"})
         return out
     except Exception:
         return prompt
+
+
+def _refs(r):
+    """기록 하나가 가리키는 전달 표지들의 시각(같은 턴에 두 번 넣었으면 둘)."""
+    return ([r["prev"]] if isinstance(r.get("prev"), int) and r["prev"] else []) + [r["at"]]
 
 
 def handed(data, sid, at):
@@ -146,7 +156,7 @@ def handed(data, sid, at):
     ws = _lead_ws()
     d = _dir(data, False) if ws else None
     if not d: return False
-    return any(r["sid"] == sid and r["at"] == at and r["hand"] for r in _read(os.path.join(d, ws + ".json")))
+    return any(r["sid"] == sid and at in _refs(r) and r["hand"] for r in _read(os.path.join(d, ws + ".json")))
 
 
 def used_h(text):
@@ -198,7 +208,7 @@ def judge(data, parent, transcript, text):
         now = int(time.time())
         for r in hits:
             used = [x["r"] for i, x in enumerate(r["items"]) if "h%d" % (i + 1) in hs]
-            _talk_append(data, r["sid"], {"v": 1, "at": now, "role": "mark", "kind": "relay-hand", "ref": r["at"], "st": "judged", "used": used})
+            for ref in _refs(r): _talk_append(data, r["sid"], {"v": 1, "at": now, "role": "mark", "kind": "relay-hand", "ref": ref, "st": "judged", "used": used})
             rows = [{"t": now, "k": x["id"], "v": "used" if x["r"] in used else "unused", "w": [str(w)[:20] for w in (x.get("w") or []) if isinstance(w, str)][:3], "q": ""}
                     for x in r["items"] if x.get("k") == "search" and re.match(r"^[0-9a-f]{12}$", str(x.get("id", "")))]
             if rows: _feedback(data, rows)

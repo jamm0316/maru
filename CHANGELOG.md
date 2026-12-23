@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - Text across the whole app is 10% larger. To change the size, use "Bigger Text" (⌘+), "Smaller Text" (⌘-) and "Default Text Size" (⌘0) in the new View menu. Maru remembers your choice.
 - Maru remembers the right rules more often. Each night it checks which of your preferences and work rules your recent messages needed, and keeps the ones you need most ready in every conversation.
+- Maru starts on your message right away and looks for memories while it works. Before it changes files or sends work out, it reads the rules that it found. If Maru answers first, it uses the memories with your next message.
 - When several conversations run at once, Maru more often picks the memories that fit each message, because it can now handle three at a time instead of two.
 - Settings is now divided into seven groups: General, Accounts & connections, Calendar, Child sessions, Memory, Permissions and Advanced. Each row shows a name, one line and one control. Only the things that need your attention show a "!".
 - The user menu is shorter. Name, language, appearance, the start screen, how-to tips, MCP connections and phone connection are now in Settings.
