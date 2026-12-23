@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 하위 세션 이어 지시(maru tell, v=3)·완료 묶음·하위 세션의 2일 규칙 제외 시험
 // @MX:SPEC docs/specs/child-sessions.md
-const { assert, L, fs, path, t, tmp, APP_DIR } = require('./helpers');
+const { assert, L, fs, path, t, tmp, APP_DIR, srcText } = require('./helpers');
 const cp = require('child_process');
 const crypto = require('crypto');
 
@@ -261,6 +261,61 @@ t('작업 공간 저장·읽기: 하위 세션의 완료 표시·시각·요약�
   assert.deepStrictEqual([r.list[1].done, r.list[1].doneAt, r.list[1].finalReport], [true, NOW, 'PR 을 올렸다']);
   const bad = L.normalizeWorkspaces({ workspaces: [{ cwd: '/h/k', origin: 'child', done: 'yes', doneAt: 'x' }] }, { exists: () => true });
   assert.ok(!('done' in bad.list[0]));
+});
+t('회사 칸 완료 세션: 기록을 못 찾은 재시작을 한 번 거쳐도 id 가 남고, 다시 열 때 원래 대화로 잇는다(실제 파일)', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'relink-'))); const cwd = path.join(root, 'DB & Search'); fs.mkdirSync(cwd);
+  const me = path.join(root, 'me', 'projects'); const co = path.join(root, 'co', 'projects');
+  const A = '11111111-1111-4111-8111-111111111111'; const B = '22222222-2222-4222-8222-222222222222';
+  for (const d of [me, co]) fs.mkdirSync(path.join(d, L.projectSlug(cwd)), { recursive: true });
+  const rec = path.join(co, L.projectSlug(cwd), A + '.jsonl'); fs.writeFileSync(rec, '{}\n');
+  const old = new Date(Date.now() - 5 * 86400e3); fs.utimesSync(rec, old, old);
+  const fsx = { lstat: fs.lstatSync, stat: fs.statSync, realpath: fs.realpathSync, readdir: fs.readdirSync, readText: (p) => fs.readFileSync(p, 'utf8') };
+  const ctx = (o) => ({ enabled: true, nowMs: Date.now(), uid: process.getuid(), aliveAtMs: Date.now(), fs: fsx, ...o });
+  const kid = (o) => ({ id: 'aaaaaaaaaaaaaaa1', cwd, title: 'k', origin: 'child', space: 'company/acme', done: true, doneAt: 1.79e12, finalReport: '끝', ...o });
+  // 1) 개인 폴더만 보던 판(1.10.1 이하)의 재시작: 회사 기록을 찾지 못한다. id 는 남아야 한다
+  const d1 = L.decideRestore([kid({ claudeSid: A })], ctx({ projectsDir: me }))[0];
+  assert.deepStrictEqual(d1, { action: 'fresh', prev: A, reason: 'no-transcript' });
+  // 2) 열지 않은 채 저장하고 다시 켜면 회사 폴더에서 찾아 잇는다
+  const saved = L.workspacesToSave([kid({ prevSid: d1.prev })], null).list[0];
+  assert.strictEqual(saved.prevSid, A);
+  assert.deepStrictEqual(L.decideRestore([saved], ctx({ projectsDirFor: () => co })), [{ action: 'resume', sid: A }]);
+  // 새 세션 id(B)에 기록이 없는 채 여러 번 다시 켜도 실제로 쓰던 대화(A)를 남긴다
+  assert.strictEqual(L.decideRestore([kid({ claudeSid: B, prevSid: A })], ctx({ projectsDir: me }))[0].prev, A);
+  // 3) 재시작 없이 그 자리에서 다시 열 때(relinkChild): main 의 함수를 그대로 돌린다
+  const src = srcText('main.js'); const a = src.indexOf('function relinkChild(w) {'); const fn = src.slice(a, src.indexOf('\n}\n', a) + 2);
+  const dirs = { me, 'company/acme': co };
+  const run = (w, o = {}) => { new Function('L', 'OPEN', 'resumeActive', 'resetGuard', 'projectsDirFor', 'process', 'const bootAt = ' + (Date.now() - 60000) + ';' + fn + '; return relinkChild;')(L, { pastOpenWs: () => o.open || [], decisionFs: fsx }, () => o.off !== true, o.guard || ((x) => x), (e) => dirs[e.space || 'me'], process)(w); return [w.pendingResume || null, w.prevSid || null, w.startNote || null]; };
+  assert.deepStrictEqual(run(kid({ prevSid: A })), [A, null, 'resumed']); // 회사 칸
+  assert.deepStrictEqual(run(kid({ prevSid: A, startNote: 'other' })), [A, null, 'resumed']); // 다른 창 판정으로 미뤄 둔 것도 열 때 잇는다
+  assert.deepStrictEqual(run(kid({ prevSid: A, space: 'me' })), [null, A, 'failed']); // 개인 칸에는 이 기록이 없다: 회사 기록을 개인 계정으로 열지 않는다. id 는 남긴다
+  fs.copyFileSync(rec, path.join(me, L.projectSlug(cwd), B + '.jsonl')); fs.utimesSync(path.join(me, L.projectSlug(cwd), B + '.jsonl'), old, old);
+  assert.deepStrictEqual(run(kid({ prevSid: B, space: 'me' })), [B, null, 'resumed']); // 개인 칸도 같은 길
+  assert.deepStrictEqual(run(kid({ pendingResume: A })), [A, null, null]); // 평소: 정해 둔 대화 그대로
+  assert.deepStrictEqual(run(kid({ pendingResume: B, prevSid: A })), [A, null, 'resumed']); // 정해 둔 대화의 기록이 없으면 남겨 둔 것으로
+  assert.deepStrictEqual(run(kid({})), [null, null, 'failed']); // 이미 id 를 잃은 완료 세션: 말없이 빈 대화로 열지 않는다
+  assert.deepStrictEqual(run(kid({ done: false, finalReport: '' })), [null, null, null]); // 처음 여는 하위 세션에는 안내가 없다
+  assert.deepStrictEqual(run(kid({ ptyGen: 1 })), [null, null, null]); // 사용자가 고른 새로 시작
+  assert.deepStrictEqual(run(kid({ prevSid: A, prevClearSid: B, ptyGen: 1 })), [null, A, null]); // /clear 로 비운 대화는 스스로 되살리지 않는다
+  assert.deepStrictEqual(run(kid({ prevSid: A }), { open: [{ id: 'x', sid: A, atMs: 1, live: true }] })[0], null); // 다른 탭에서 열려 있다
+  assert.deepStrictEqual(run(kid({ prevSid: A }), { guard: () => [{ action: 'fresh', prev: null, reason: 'reset' }] })[0], null); // 초기화 이전 대화
+  assert.deepStrictEqual(run(kid({ prevSid: A }), { off: true }), [null, A, null]);
+  assert.deepStrictEqual(run(kid({ prevSid: A, fellBack: true, ptyGen: 1 })), [null, A, null]); // 이어 열기에 실패한 뒤 되풀이하지 않는다
+  assert.deepStrictEqual(run(kid({ origin: undefined, prevSid: A })), [null, A, null]); // 최상위 작업 공간은 사용자가 단추로 되돌린다
+  const now = new Date(); fs.utimesSync(rec, now, now); assert.strictEqual(run(kid({ prevSid: A }))[0], null); // 앱을 켠 뒤 다른 곳에서 쓴 기록: 다른 창이 쓰고 있을 수 있다
+  assert.strictEqual(run(kid({ prevSid: A, doneAt: Date.now() + 1000 }))[0], A); // 이 세션이 직접 쓰고 완료한 기록은 방금 쓴 것이어도 잇는다
+  const before = new Date(Date.now() - 90000); fs.utimesSync(rec, before, before); assert.strictEqual(run(kid({ prevSid: A }))[0], A); // 앱을 켜기 직전까지 쓰던 대화(강제 종료 뒤 바로 다시 켬)
+  for (const o of [{ otherInstance: true }, {}]) assert.strictEqual(L.decideRestore([kid({ claudeSid: B, prevSid: A, ...(o.otherInstance ? {} : { unavailable: true }) })], ctx({ projectsDir: co, ...o }))[0].prev, A); // 첫 글 전의 빈 대화 id 대신 쓰던 대화를 남긴다
+  assert.ok(/function tellDeliver[\s\S]{0,900}w\.fellBack = false/.test(src) && /w\.tellQueue = \[\]; w\.fellBack = false;/.test(src)); // 다시 띄울 때는 되돌림 표시를 푼다
+  { // 초기화 시각은 그 칸의 것만 본다
+    const ga = src.indexOf('function resetGuard(dec, entries) {'); const gf = src.slice(ga, src.indexOf('\n}\n', ga) + 2);
+    for (const d of ['home/data/state', 'codata/state']) fs.mkdirSync(path.join(root, d), { recursive: true });
+    const g = new Function('L', 'fs', 'path', 'ROOT', 'ST', 'OPEN', 'projectsDirFor', gf + '; return resetGuard;')(L, fs, path, path.join(root, 'home'), { dataRootOf: () => path.join(root, 'codata') }, { decisionFs: fsx }, (e) => dirs[e.space || 'me']);
+    const later = String(Math.floor(Date.now() / 1000) + 100) + '\n'; const dec = [{ action: 'resume', sid: A }];
+    fs.writeFileSync(path.join(root, 'home/data/state/reset-at'), later); assert.deepStrictEqual(g(dec, [kid({})]), dec); // 개인만 초기화: 회사 대화는 그대로
+    fs.writeFileSync(path.join(root, 'codata/state/reset-at'), later); assert.strictEqual(g(dec, [kid({})])[0].reason, 'reset');
+  }
+  assert.ok(/relinkChild\(w\);\n\s*const resume = /.test(src)); // spawnPty 가 대화를 정하기 바로 앞에서 부른다
+  assert.ok(/fb === 'fallback'\)[\s\S]{0,400}w\.prevSid = w\.claudeSid/.test(src)); // 이어 열기 실패도 id 를 지우지 않는다
 });
 t('decideRestore: 하위 세션(origin child)은 2일이 지나도 원래 대화로 잇는다(최상위는 그대로 새로 시작)', () => {
   const RPD = '/h/.claude/projects'; const U1 = '11111111-1111-4111-8111-111111111111';
