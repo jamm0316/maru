@@ -3,7 +3,7 @@
 // 바깥에서 온 글은 textContent 로만 그린다. 열쇠는 이 기기의 localStorage 에만 둔다.
 (function () {
 const KEY = 'maru.mobile.key';
-const BUILD = '1222e'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1223a'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -123,7 +123,7 @@ async function focus(id) { if (st.active !== id) { await call('ws:activate', id)
 async function sendText(text) {
   const id = st.cur; if (!id || st.busy) return;
   st.busy = true;
-  try { await focus(id); const tokens = myAtts(id).map((a) => a.token); const r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text }); if (r && r.ok === false) toast(T('cantSend')); else { st.sentAt = Date.now(); pollLater(); st.draft = ''; st.atts = st.atts.filter((a) => !tokens.includes(a.token)); await loadTalk(); } }
+  try { await focus(id); const tokens = myAtts(id).map((a) => a.token); const r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text }); if (r && r.ok === false) toast(T('cantSend')); else { st.sentAt = Date.now(); st.scroll = null; pollLater(); st.draft = ''; st.atts = st.atts.filter((a) => !tokens.includes(a.token)); await loadTalk(); } }
   catch (e) { toast(e.message === 'key' ? T('lost') : T('sendFail')); }
   finally { st.busy = false; render(); }
 }
@@ -150,7 +150,8 @@ async function pick(i) {
 function render() {
   // 다시 그려도 쓰던 입력창의 초점·커서를 지킨다(맥 알림마다 다시 그린다)
   const ae = document.activeElement; const refocus = ae && ae.tagName === 'TEXTAREA' && ae.closest('.cmp') ? [ae.selectionStart, ae.selectionEnd] : null;
-  const of = $app.querySelector('.feed'); const keep = of && of.dataset.ws === String(st.cur) && of.scrollHeight - of.scrollTop - of.clientHeight > 120 ? of.scrollTop : null; // 위로 올려 읽는 중이면 그 자리를 지킨다
+  // 위로 올려 읽는 중이면 그 자리를 지킨다. 자리는 사용자가 실제로 굴린 값(onscroll)으로만 기억한다: 한 프레임에 두 번 그리면 새 피드의 scrollTop 이 아직 0 이라 맨 위로 튀었다(12-23 실기)
+  const keep = st.scroll && st.scroll.ws === String(st.cur) && !st.scroll.bottom ? st.scroll.top : null;
   $app.textContent = '';
   $app.className = 'app' + (st.off ? ' off' : '') + ($app.classList.contains('kb') ? ' kb' : '');
   if (!st.key) return renderPair();
@@ -184,6 +185,7 @@ function render() {
     now.appendChild(nc); th.appendChild(now);
   }
   const feed = el('div', 'feed'); feed.dataset.ws = String(st.cur);
+  feed.addEventListener('scroll', () => { if (feed.isConnected && feed.dataset.ready) st.scroll = { ws: feed.dataset.ws, top: feed.scrollTop, bottom: feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120 }; }, { passive: true });
   if (st.space === 'co' && !st.coOn) feed.appendChild(el('div', 'empty', T('coOff')));
   else if (!st.talk.length) feed.appendChild(el('div', 'empty', T('empty')));
   for (const it of st.talk.slice(-60)) {
@@ -199,7 +201,8 @@ function render() {
   if (curBusy()) { const ty = el('div', 'typing'); const c = dog('run0', 1); c.dataset.run = '1'; ty.appendChild(c); ty.appendChild(el('span', '', T('working'))); feed.appendChild(ty); }
   th.appendChild(feed); $app.appendChild(th);
   runDogs();
-  requestAnimationFrame(() => { feed.scrollTop = keep === null ? feed.scrollHeight : keep; });
+  const pin = () => { feed.scrollTop = keep === null ? feed.scrollHeight : keep; };
+  requestAnimationFrame(() => { pin(); feed.dataset.ready = '1'; requestAnimationFrame(() => { if (keep === null && st.scroll && st.scroll.bottom !== false) pin(); }); }); // 입력창 높이가 한 박자 늦게 바뀌면 한 번 더 바닥에 붙인다
   // 입력창
   $app.appendChild(el('div', 'fade'));
   const cmp = el('div', 'cmp');
