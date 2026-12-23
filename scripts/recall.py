@@ -79,11 +79,11 @@ def is_ack(text):
     return len(t) <= 2 or bool(ACK_RE.match(t[:40]))
 
 
-MACHINE_RE = re.compile(r"^\s*(?:<(?:agent-message|cross-session-message|task-notification|coordinator-relay)\b|\[(?:Cross-session idle notice|Subagent hand-back|SYSTEM NOTIFICATION)\b)")
+MACHINE_RE = re.compile(r"^\s*(?:<(?:agent-message|cross-session-message|task-notification|coordinator-relay)\b|\[(?:Cross-session idle notice|Subagent hand-back|SYSTEM NOTIFICATION|마루 자동 알림|Maru auto notice)\b)")
 
 
 def is_machine(text):
-    """사람이 쓴 글이 아니라 기계가 넣은 턴(서브에이전트 보고·작업 알림·다른 세션 전달문). 길어서 낱말이 많이 겹치지만 질문이 아니므로 검색하지 않는다(memory-search S14).
+    """사람이 쓴 글이 아니라 기계가 넣은 턴(서브에이전트 보고·작업 알림·다른 세션 전달문·앱의 자동 깨움 문장 WAKE_TEXT). 길어서 낱말이 많이 겹치지만 질문이 아니므로 검색하지 않는다(memory-search S14).
     붙여 넣은 글(<pasted_content>)과 그림 표지([Image #n])는 사용자의 글이라 검색한다."""
     return bool(MACHINE_RE.match((text or "")[:200]))
 

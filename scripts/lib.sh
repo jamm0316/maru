@@ -312,7 +312,7 @@ inbox_consume() {
   rm -f "$1"
   return 0
 }
-# 새벽 정리의 모델 호출 뒤, mem_enforce_always 앞에서 부른다. 쓰임 기록으로 자주 쓰인 규칙을 load: always 로 올린다(memory-loop R47). 실패해도 0(정리는 계속).
+# 새벽 정리의 모델 호출 뒤, mem_enforce_always 앞에서 부른다. 지난 질문에 자주 필요했던 규칙(R53)과 쓰임 기록으로 자주 쓰인 규칙(R47)을 load: always 로 올린다(memory-loop). 실패해도 0(정리는 계속).
 mem_promote_always() {
   local out
   [ -f "$_maru_lib/memmeta.py" ] || return 0

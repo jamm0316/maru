@@ -8,6 +8,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 - Text across the whole app is 10% larger. To change the size, use "Bigger Text" (⌘+), "Smaller Text" (⌘-) and "Default Text Size" (⌘0) in the new View menu. Maru remembers your choice.
+- Maru remembers the right rules more often. Each night it checks which of your preferences and work rules your recent messages needed, and keeps the ones you need most ready in every conversation.
+- When several conversations run at once, Maru more often picks the memories that fit each message, because it can now handle three at a time instead of two.
+
+### Fixed
+- Maru no longer looks up memories for its own automatic notices, so unrelated memories no longer appear there.
 
 ## [1.10.5] - 2026-12-23
 
