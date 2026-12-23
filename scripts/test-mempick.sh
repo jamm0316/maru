@@ -15,10 +15,10 @@ cat > "$T/fake.py" <<'F'
 import json, os, sys, time
 for line in sys.stdin:
     t = json.loads(line)["message"]["content"][0]["text"]
-    open(os.environ["FAKE_LOG"], "a").write(("pick " if t.startswith("찾은 기억 후보다") else "need ") + str(os.getpid()) + "\n")
+    open(os.environ["FAKE_LOG"], "a").write(("pick " if t.startswith("찾은 기억 후보") else "need ") + str(os.getpid()) + "\n")
     time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
     print(json.dumps({"type": "system"}), flush=True)
-    print(json.dumps({"type": "result", "result": os.environ.get("FAKE_OUT", "{}") if t.startswith("찾은 기억 후보다") else os.environ.get("FAKE_NEED", '{"need": 2, "kw": ["워크트리", "배포"]}')}), flush=True)
+    print(json.dumps({"type": "result", "result": os.environ.get("FAKE_OUT", "{}") if t.startswith("찾은 기억 후보") else os.environ.get("FAKE_NEED", '{"need": 2, "kw": ["워크트리", "배포"]}')}), flush=True)
 F
 chmod +x "$T/fake.py"
 export FAKE_LOG="$T/fake.log"; : > "$FAKE_LOG"
