@@ -292,7 +292,7 @@ contextBridge.exposeInMainWorld('maru', {
   // 마루 리캡(docs/specs/recap.md): 기간 id, 항목 id, 켠 프로젝트 키와 창을 연 칸(main 이 지금 칸과 비교만 한다)을 보낸다
   recapList: () => ipcRenderer.invoke('recap:list'),
   recapGroups: (id, at) => ipcRenderer.invoke('recap:groups', String(id), String(at)),
-  recapStart: (id, on, at) => ipcRenderer.invoke('recap:start', String(id), Array.isArray(on) ? on.slice(0, 500).map((k) => String(k)) : [], String(at)),
+  recapStart: (id, on, at) => ipcRenderer.invoke('recap:start', String(id), Array.isArray(on) ? on.slice(0, 500).map((k) => String(k)) : null, String(at)),
   recapCancel: () => ipcRenderer.invoke('recap:cancel'),
   recapGet: (id, at) => ipcRenderer.invoke('recap:get', String(id), String(at)),
   recapEdit: (id, item, ch, at) => ipcRenderer.invoke('recap:edit', String(id), String(item), ch && typeof ch.off === 'boolean' ? { off: ch.off } : { kind: String(ch && ch.kind) }, String(at)),

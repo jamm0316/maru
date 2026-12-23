@@ -152,7 +152,7 @@ for (const m of (v.cards.find((c) => c.t === 'sum') || { list: [] }).list) if (m
     const e = rcEl('div', 'rc-list'); const head = rcEl('div', 'rc-lh'); const x = rcBtn('', T('common.close'), () => { if (f.t === 'bare') { rcHome(rcId); return; } e.remove(); $('rc-br').inert = false; const c = dk.querySelector('.rc-card'); if (c) c.inert = false; const g = $('rc-br').querySelector('.go'); if (g) g.focus({ preventScroll: true }); });
     x.dataset.x = '1'; head.append(rcEl('b', '', (f.t === 'all' || f.t === 'bare' ? T('rc.list.all') : f.t === 'kind' ? rcKind(f.v) : f.t === 'big' ? f.name : f.t === 'month' ? T('rc.list.on', { d: rcMon(Number(f.v.slice(5))) }) : T('rc.list.on', { d: rcDay(f.v) })) + ' ' + rcNum(its.length)), x);
     const body = rcEl('div', 'rc-lb'); body.tabIndex = 0;
-    const edit = async (it, ch) => { const top = body.scrollTop; const r = await window.maru.recapEdit(rcId, it.id, ch, rcList.space).catch(() => null); if (!rcOpen()) return; if (r && r.reason === 'moved') { rcClose(); return; } if (!r || !r.ok) { rcSay(T(r && r.reason === 'busy' ? 'rc.fail.busy' : 'rc.fail.save')); rcListOpen(f, top); return; } const now = rcShown()[rcAt]; const t = now ? now.t : ''; rcView = r.view; rcMoving = false; if (!rcView.cards.length) { rcBare(); return; } const n = rcShown().findIndex((c) => c.t === t); rcGo(n >= 0 ? n : Math.min(rcAt, rcShown().length - 1), 0); rcListOpen(now ? f : { t: 'all' }, top); };
+    const edit = async (it, ch) => { const top = body.scrollTop; const r = await window.maru.recapEdit(rcId, it.id, ch, rcList.space).catch(() => null); if (!rcOpen()) return; if (r && r.reason === 'moved') { rcClose(); return; } if (!r || !r.ok) { rcSay(T(r && r.reason === 'busy' ? 'rc.fail.busy' : 'rc.fail.save')); rcListOpen(f, top); return; } const now = rcShown()[rcAt]; const t = now ? rcKey(now) : ''; rcView = r.view; rcMoving = false; if (!rcView.cards.length) { rcBare(); return; } const n = rcShown().findIndex((c) => rcKey(c) === t); rcGo(n >= 0 ? n : Math.min(rcAt, rcShown().length - 1), 0); rcListOpen(now ? f : { t: 'all' }, top); };
     const row = (it, gone) => {
       const d = rcEl('div', 'rc-row' + (gone ? ' gone' : '')); const src = rcEl('div', 'rc-src'); src.hidden = true; for (const s of it.src) src.append(rcEl('p', '', rcDay(s.day) + ' · ' + s.text));
       const t = rcBtn('rc-rt', it.title, () => { src.hidden = !src.hidden; t.setAttribute('aria-expanded', String(!src.hidden)); }); t.setAttribute('aria-expanded', 'false'); t.title = T('rc.src');
@@ -203,8 +203,8 @@ for (const m of (v.cards.find((c) => c.t === 'sum') || { list: [] }).list) if (m
   function rcUpgrade(id) {
     const err = rcEl('p', 'rc-err'); err.setAttribute('role', 'alert');
     const go = rcBtn('go', T('rc.new.go'), async () => {
-      const seq = ++rcSeq; go.disabled = true; const g = await window.maru.recapGroups(id, rcList.space).catch(() => null); if (seq !== rcSeq || !rcOpen()) return;
-      const x = g && g.ok ? await window.maru.recapStart(id, g.groups.filter((k) => k.on).map((k) => k.key), rcList.space).catch(() => null) : g; if (seq !== rcSeq || !rcOpen()) return; go.disabled = false;
+      const seq = ++rcSeq; go.disabled = true; const x = await window.maru.recapStart(id, null, rcList.space).catch(() => null); // null: 새 기록은 넣지 않고 이미 묶은 일의 큰 일만 묻는다
+      if (seq !== rcSeq || !rcOpen()) return; go.disabled = false;
       if (x && x.reason === 'moved') { rcClose(); return; } if (!x || !x.ok) { err.textContent = T('rc.fail.' + (x && ['busy', 'space', 'empty', 'save'].includes(x.reason) ? x.reason : 'run')); return; }
       if (x.ready) rcShow(id); else rcBusy({ id, done: 0, total: x.total });
     });

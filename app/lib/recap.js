@@ -14,7 +14,7 @@ const RECAP_TITLE_MAX = 40;
 const RECAP_FILE_MAX = 8 * 1024 * 1024;
 const RECAP_NOTICE_DAYS = 20; // 기록한 날이 이보다 적으면 먼저 알리지 않는다
 const RECAP_BIG_MAX = 4; // 달마다 큰 일의 수
-const RECAP_BIG_TITLE = 24;
+const RECAP_BIG_TITLE = 30;
 const RECAP_MONTH_ASK = 600; // 한 달에 모델에 보내는 제목 수
 const RECAP_ID_RE = /^(\d{4})-(H1|Y)$/;
 const LINE_ID_RE = /^j[0-9a-f]{12}$/;
@@ -162,8 +162,8 @@ function recapMonthTodo(rec) {
   for (const [ym, its] of recapMonthItems(rec)) { const m = own(ms, ym) ? ms[ym] : null; const seen = new Set(m ? [...m.big.flatMap((b) => b.i), ...m.rest] : []); if (its.some((it) => !seen.has(it.i))) out.push(ym); }
   return out;
 }
-// 세 가지 이상 끝냈는데 한 번도 묻지 않은 달이 있으면 옛 모양(이거나 끊긴 것)이다. 카드 대신 「새 모양으로 바꾸기」를 보인다
-const recapStale = (rec) => [...recapMonthItems(rec)].some(([ym, its]) => its.length >= 3 && !own(rec.months || {}, ym));
+// 세 가지 이상(사용자가 고친 것은 빼고) 끝냈는데 한 번도 묻지 않은 달이 있으면 옛 모양(이거나 끊긴 것)이다. 카드 대신 「새 모양으로 바꾸기」를 보인다
+const recapStale = (rec) => [...recapMonthItems(rec)].some(([ym, its]) => its.filter((it) => !it.u).length >= 3 && !own(rec.months || {}, ym));
 function recapMonthPrompt(instructions, rec, its, before, lang) {
   const name = (it) => { const k = itemKey(rec, it); const n = own(rec.names, k) ? rec.names[k] : ''; return n && !looksSecret(n) ? n : ''; };
   const rows = its.map((it, i) => ({ n: i + 1, day: itemDay(rec, it), ...(name(it) ? { p: name(it) } : {}), title: it.t }));
@@ -303,7 +303,7 @@ function recapView(rec) {
   if (recapStale(rec)) { out.stale = true; return out; }
   const c = out.cards; const months = [...countBy(items, (i) => i.day.slice(0, 7))].map(([ym, n]) => {
     const m = own(rec.months, ym) ? rec.months[ym] : { big: [] };
-    const big = m.big.map((b, i) => { const ids = new Set(b.i); const its = items.filter((x) => ids.has(x.id)); for (const x of its) x.big = ym + '#' + i; return { t: b.t, n: its.length, key: ym + '#' + i }; }).filter((b) => b.n).sort((a, b) => b.n - a.n);
+    const big = m.big.map((b, i) => { const ids = new Set(b.i); const its = items.filter((x) => ids.has(x.id)); for (const x of full) if (ids.has(x.id)) x.big = ym + '#' + i; return { t: b.t, n: its.length, key: ym + '#' + i }; }).filter((b) => b.n).sort((a, b) => b.n - a.n);
     return { ym, m: Number(ym.slice(5)), n, big, rest: n - big.reduce((s, b) => s + b.n, 0) };
   });
   if (months[0].ym === from.slice(0, 7) && Number(from.slice(8)) > 7) months[0].from = from;

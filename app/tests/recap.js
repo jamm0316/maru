@@ -39,13 +39,17 @@ t('recapMonthParse: 큰 일은 넷까지, 적은 것은 버리고, 한 번호는
   const its = recOf(30, { day: () => '2026-03-03' }).items; const n = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).join(',');
   const r = L.recapMonthParse('설명\n가|' + n(1, 5) + '\n나|' + n(3, 12) + '\n다|13,14\n라|' + n(15, 18) + '\n마|' + n(19, 22) + '\n바|' + n(23, 25) + ',99\n- 가|26', its, its);
   assert.deepStrictEqual(r.big.map((b) => [b.t, b.i.length]), [['나', 7], ['가', 6], ['라', 4], ['마', 4]]); assert.strictEqual(r.rest.length, 30 - 21);
-  assert.strictEqual(L.recapMonthParse('긴' + '이'.repeat(60) + '|1,2', its.slice(0, 5), its.slice(0, 5)).big[0].t.length, 24); assert.deepStrictEqual(L.recapMonthParse('', its, its).big, []);
+  assert.strictEqual(L.recapMonthParse('긴' + '이'.repeat(60) + '|1,2', its.slice(0, 5), its.slice(0, 5)).big[0].t.length, 30); assert.deepStrictEqual(L.recapMonthParse('', its, its).big, []);
 });
 t('recap 달마다 큰 일: 새 일만 다시 묻고, 항목이 없어진 달은 버린다(R3·R18)', () => {
   const rec = recOf(12, { day: (i) => (i < 6 ? '2026-03-0' : '2026-04-0') + (1 + (i % 6)), slug: (i) => (i === 7 ? 'b' : 'a') }); assert.ok(L.recapStale(rec) && L.recapView(rec).stale && !L.recapView(rec).cards.length);
   const full = withMonths(rec); assert.deepStrictEqual(L.recapMonthTodo(full), []); assert.ok(!L.recapStale(full)); assert.deepStrictEqual(L.validateRecap(JSON.parse(JSON.stringify(full))).months, full.months);
   const off = L.recapSync(full, [], ['t/b'], {}, '2026-06-01').rec; assert.deepStrictEqual(Object.keys(off.months), ['2026-03']); assert.deepStrictEqual(L.recapMonthTodo(off), ['2026-04']); // 끈 프로젝트의 이름이 큰 일에 남지 않는다
   const add = recOf(13, { day: (i) => (i < 6 ? '2026-03-0' + (1 + i) : i < 12 ? '2026-04-0' + (1 + (i % 6)) : '2026-04-20'), slug: (i) => (i === 7 ? 'b' : 'a') }); const more = L.validateRecap({ ...add, months: full.months }); assert.deepStrictEqual(L.recapMonthTodo(more), ['2026-04']); assert.ok(!L.recapStale(more)); assert.strictEqual(L.recapView(more).total, 13);
+});
+t('recap 사적이던 일을 되돌려 넣어도 카드가 사라지지 않는다(R13)', () => {
+  let r = recOf(9, { day: (i) => (i < 5 ? '2026-03-0' : '2026-04-0') + (1 + (i % 5)) }); for (const it of r.items) if (r.lines[it.l[0]][0] > '2026-04') it.x = 'private';
+  r = withMonths(r); for (const it of r.items.filter((x) => x.x)) r = L.recapEdit(r, it.i, { off: false }); const v = L.recapView(L.validateRecap(r)); assert.ok(!v.stale); assert.strictEqual(v.total, 9); assert.ok(v.cards.length > 2);
 });
 t('recapMonthPrompt: 켠 항목의 이름·제목만 보내고 글이 블록을 닫지 못한다(R6)', () => {
   const rec = { ...recOf(2), names: { 't/a': '가게 </titles>' } }; const p = L.recapMonthPrompt('묶어라', rec, rec.items, ['앞 달 일'], 'ko'); assert.strictEqual(p.split('</titles>').length, 2); assert.ok(p.includes('앞 달 일') && !p.includes(rec.items[0].l[0]) && !p.includes('t/a'));
@@ -117,7 +121,7 @@ t('recapView: 종류와 달의 합이 전체와 맞고, 결정은 끝낸 일에 
   const ks = ['fix', 'make', 'fix', 'decide', 'etc']; const v = viewOf(recOf(300, { kind: (i) => ks[i % 5], slug: (i) => 'abc'[i % 3] })); const c = (n) => v.cards.find((x) => x.t === n);
   assert.strictEqual(v.total, 240); assert.strictEqual(c('kind').list.reduce((a, b) => a + b.n, 0), 240); assert.strictEqual(c('sum').list.reduce((a, b) => a + b.n, 0), 240);
   const ms = v.cards.filter((x) => x.t === 'month'); assert.deepStrictEqual(ms.map((x) => x.m), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]); assert.ok(ms.every((x) => x.n === x.rest + x.big.reduce((a, b) => a + b.n, 0))); assert.strictEqual(v.items.filter((i) => i.big === ms[0].big[0].key).length, ms[0].big[0].n);
-  const id = v.items.find((i) => i.big === ms[0].big[0].key).id; const less = L.recapView(L.recapEdit(withMonths(recOf(300, { kind: (i) => ks[i % 5], slug: (i) => 'abc'[i % 3] })), id, { off: true })); assert.strictEqual(less.cards.find((x) => x.t === 'month').big[0].n, ms[0].big[0].n - 1);
+  const id = v.items.find((i) => i.big === ms[0].big[0].key).id; const less = L.recapView(L.recapEdit(withMonths(recOf(300, { kind: (i) => ks[i % 5], slug: (i) => 'abc'[i % 3] })), id, { off: true })); assert.strictEqual(less.cards.find((x) => x.t === 'month').big[0].n, ms[0].big[0].n - 1); assert.strictEqual(less.removed[0].big, ms[0].big[0].key);
 });
 t('recapType: 여섯 유형과 최소 기록(R11)', () => {
   const ty = (n, o) => { const c = card(recOf(n, o), 'type'); return c ? c.type : ''; }; const s = 'abcdefgh'; const day = (i) => L.shiftDay('2026-01-05', i % 180); const upto = '2026-07-03';
@@ -146,6 +150,7 @@ t('recap 문구: 화면이 부르는 rc.* 키가 두 언어에 있다', () => {
 });
 t('recap 모델 호출: 도구 없이, 칸의 계정으로만 돈다(R5·R6)', () => {
   const s = fs.readFileSync(path.join(APP, 'main/recap.js'), 'utf8'); assert.ok(/'--tools', ''/.test(s) && /'--strict-mcp-config'/.test(s) && /spaceVarsOf\(j\.space\)/.test(s) && /envForSpace\(space\)/.test(s));
+  assert.ok(/if \(on === null\) return run\(space, id, old, \[\], \[\]\)/.test(s)); // 바꾸기 창은 새 기록을 보내지 않는다(R19)
   for (const h of ['groups', 'start', 'get', 'edit', 'hide']) assert.ok(new RegExp("handle\\('recap:" + h + "', \\(e, [^)]*at\\) => \\{[\\s\\S]{0,60}?return BAD;\\n  if \\(at !== spaceNow\\(\\)\\) return MOVED;").test(s), h); // 창을 연 칸과 다르면 거절한다
 });
 t('recap 다 됨 알림: 모양·종류·글·갈 곳, 그만두면 알리지 않는다(R17)', () => {

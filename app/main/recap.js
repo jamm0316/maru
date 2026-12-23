@@ -134,7 +134,7 @@ async function build(j, rec, todo, before) { // before: 진행분에서 이어�
   }
   out = L.validateRecap(out);
   if (!out || !save(j.space, j.id, out, 'recap')) return 'save';
-  dropDraft(j.space, j.id);
+  if (parts.length || before.length) dropDraft(j.space, j.id); // 큰 일만 물을 때는 새 기록의 진행분을 그대로 둔다
   // 달마다 큰 일: 앞 달부터 하나씩 묻고 바로 저장한다. 여기서 끊기면 다시 눌렀을 때 남은 달만 묻는다
   const yms = L.recapMonthTodo(out); if (parts.length || before.length) j.done = parts.length + 1; j.total = j.done + yms.length;
   for (const ym of yms) {
@@ -182,9 +182,10 @@ ipcMain.handle('recap:start', (e, id, on, at) => {
   if (!from(e) || FAKE) return BAD;
   if (at !== spaceNow()) return MOVED;
   if (job) return { ok: false, reason: 'busy' };
-  const space = spaceNow(); const p = mayBuild(space, id); if (!p || !Array.isArray(on)) return BAD;
+  const space = spaceNow(); const p = mayBuild(space, id); const old = loadRec(space, id); if (!p || !(Array.isArray(on) || (on === null && old))) return BAD;
   const sp = require('./spaces').envForSpace(space); if (!sp || !sp.ok) return { ok: false, reason: 'space' }; // 회사를 못 찾으면 개인 계정으로 대신 돌리지 않는다
-  const { lines, names } = material(space, p); const keys = new Set(lines.map((l) => l.key)); const old = loadRec(space, id);
+  if (on === null) return run(space, id, old, [], []); // 이미 묶은 일의 큰 일만 묻는다. 새 기록은 읽지도 보내지도 않는다
+  const { lines, names } = material(space, p); const keys = new Set(lines.map((l) => l.key));
   const prev = old ? old.off : loadPrefs(space).off;
   const onSet = new Set(on); const offs = [...new Set([...[...keys].filter((k) => !onSet.has(k)), ...prev.filter((k) => !keys.has(k))])]; // 이번 목록에 없던 프로젝트의 끔은 그대로 둔다
   const dr = L.recapResume(old || L.recapNew(id, Date.now()), loadDraft(space, id)); const y = L.recapSync(dr.rec, lines, offs, names, todayStr()); const had = new Set(dr.fresh); const before = y.rec.items.filter((it) => had.has(it.i)).map((it) => it.i);
@@ -192,10 +193,14 @@ ipcMain.handle('recap:start', (e, id, on, at) => {
   if (!y.todo.length && !before.length && !old) return { ok: false, reason: 'empty' };
   const pf = loadPrefs(space); save(space, 'prefs', { ...pf, off: offs }, 'recap-prefs');
   if (!y.todo.length && !before.length && !needMonths) return save(space, id, y.rec, 'recap') ? { ok: true, ready: true } : { ok: false, reason: 'save' };
-  const j = { space, id, done: 0, total: Math.ceil(y.todo.length / L.RECAP_BATCH) + 1, kids: new Set(), cancel: false }; job = j;
-  build(j, y.rec, y.todo, before).catch(() => 'run').then((reason) => { if (job === j) job = null; if (!reason) save(space, 'prefs', L.recapMark(loadPrefs(space), 'fresh', id, true), 'recap-prefs'); sendState({ id, space, busy: false, ok: !reason, reason }); if (reason !== 'cancel') require('./notices').recapDone(id, space, !reason); });
-  return { ok: true, ready: false, total: j.total };
+  if (old && !save(space, id, { ...L.recapSync(old, lines, offs, names, todayStr()).rec, upto: old.upto }, 'recap')) return { ok: false, reason: 'save' }; // 끈 프로젝트의 글과 이름은 모델을 부르기 전에 지운다
+  return run(space, id, y.rec, y.todo, before);
 });
+function run(space, id, rec, todo, before) {
+  const j = { space, id, done: 0, total: Math.ceil(todo.length / L.RECAP_BATCH) + 1, kids: new Set(), cancel: false }; job = j;
+  build(j, rec, todo, before).catch(() => 'run').then((reason) => { if (job === j) job = null; if (!reason) save(space, 'prefs', L.recapMark(loadPrefs(space), 'fresh', id, true), 'recap-prefs'); sendState({ id, space, busy: false, ok: !reason, reason }); if (reason !== 'cancel') require('./notices').recapDone(id, space, !reason); });
+  return { ok: true, ready: false, total: j.total };
+}
 ipcMain.handle('recap:cancel', (e) => {
   if (!SYS.fromMain(e) || !job) return { ok: false };
   stopJob(); return { ok: true };
