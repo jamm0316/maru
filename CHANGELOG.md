@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.12] - 2026-12-23
+
 ### Changed
 - On the phone, Maru picks emoji that fit what it says, two or three in an answer, instead of using the paw every time.
 
