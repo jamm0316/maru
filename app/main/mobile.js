@@ -99,25 +99,48 @@ function devOf(req) {
 }
 function wsSpace(id) { lazy(); const w = typeof id === 'string' ? ST.wsOf(id) : null; return w ? (w.space || 'me') : undefined; }
 
+// 짝짓기: 폰이 만든 표(ticket)로 같은 요청을 되풀이해 묻는다(명세 「짝짓기와 인증」 2단계). 요청 하나를 「연결」을 누를 때까지 잡아 두면
+// 폰이 1분쯤 뒤 스스로 끊거나 화면이 꺼질 때 답을 잃어, 맥에는 연결됐는데 폰은 「연결하지 못했어요」가 된다.
+const tickets = new Map(); // 표 → { state: 'wait'|'ok'|'denied'|'full', key, dev }. 정해지고 10분 뒤 지운다
+function ticketReply(res, x) {
+  if (x.state === 'wait') return send(res, 200, { ok: true, state: 'wait' });
+  if (x.state === 'ok') return send(res, 200, { ok: true, state: 'ok', key: x.key });
+  return send(res, x.state === 'full' ? 409 : 403, { ok: false, reason: x.state });
+}
+// 폰 연결 창에 기기 목록이 바뀌었다고 알린다. live: 지금 창의 QR 코드를 아직 쓸 수 있는지, name: 방금 연결된 기기
+function tellMac(name) { lazy(); const w = ST.S.win; try { if (w && !w.isDestroyed()) w.webContents.send('mobile:changed', { live: !!pair, name: name || '' }); } catch { /* 창이 닫히는 중 */ } }
 async function onPair(req, res) {
-  const now = Date.now();
+  const b = await readBody(req); const now = Date.now();
+  const tk = b && typeof b.ticket === 'string' && L.MOBILE_KEY_RE.test(b.ticket) ? b.ticket : '';
+  const had = tk ? tickets.get(tk) : null;
+  if (had && b.cancel === true && had.state === 'wait') had.state = 'denied'; // 폰이 기다리기를 그만뒀다: 뒤늦게 「연결」을 눌러도 저장하지 않는다
+  if (had) return ticketReply(res, had);
+  if (b && b.cancel === true) return send(res, 200, { ok: false, reason: 'denied' });
   if (L.mobileLocked(pairFail, now)) return send(res, 429, { ok: false, reason: 'locked' });
-  const b = await readBody(req);
-  const r = L.mobilePairUse(pair, b && b.code, now);
+  if (!tk) return send(res, 400, { ok: false, reason: 'ticket' });
+  const r = L.mobilePairUse(pair, b.code, now);
   pair = r.pair;
   if (!r.ok) { pairFail = L.mobileFailStep(pairFail, now, true); return send(res, 403, { ok: false, reason: 'code' }); }
-  if (cfg.devices.length >= L.MOBILE_DEVICES_MAX) return send(res, 409, { ok: false, reason: 'full' });
-  const name = L.mobileDevName(b && b.name);
-  lazy();
-  // 사용자가 맥에서 「연결」을 눌러야 한다(R8, 짝짓기 2단계)
+  const x = { state: 'wait', key: '', dev: '' }; tickets.set(tk, x);
+  pairAsk(tk, x, L.mobileDevName(b.name));
+  return ticketReply(res, x);
+}
+// 사용자가 맥에서 「연결」을 눌러야 한다(R8, 짝짓기 2단계). 정해지면 표에 적고 폰은 다음 물음에서 받아 간다
+async function pairAsk(tk, x, name) {
+  lazy(); const asked = Date.now();
+  const end = (state) => { x.state = state; setTimeout(() => tickets.delete(tk), L.MOBILE_TICKET_MS).unref(); tellMac(state === 'ok' ? name : ''); };
+  if (cfg.devices.length >= L.MOBILE_DEVICES_MAX) return end('full');
   let yes = false;
   try { yes = (await WS.box({ type: 'question', buttons: [WS.tr('mobile.pair.ok'), WS.tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: WS.tr('mobile.pair.title'), detail: WS.tr('mobile.pair.detail', { name }) })).response === 0; } catch { yes = false; }
-  if (!yes || !cfg.enabled || !server) return send(res, 403, { ok: false, reason: 'denied' }); // 확인 창이 떠 있는 동안 꺼졌으면 저장하지 않는다
-  const key = rand(32);
-  const dev = { id: crypto.randomBytes(8).toString('hex'), name, hash: sha(key), created: now, last: now, company: false, answer: true };
-  cfg.devices = L.mobileDevicesClean([...cfg.devices, dev]); save();
-  send(res, 200, { ok: true, key, device: { id: dev.id, name } });
+  const now = Date.now();
+  if (!yes || x.state !== 'wait' || !cfg.enabled || !server || now - asked > L.MOBILE_TICKET_MS) return end('denied'); // 확인 창이 떠 있는 동안 꺼졌거나 폰이 이미 기다리기를 그만뒀으면 저장하지 않는다
+  if (cfg.devices.length >= L.MOBILE_DEVICES_MAX) return end('full'); // 확인 창이 떠 있는 동안 다른 폰이 채웠다
+  x.key = rand(32); x.dev = crypto.randomBytes(8).toString('hex');
+  cfg.devices = L.mobileDevicesClean([...cfg.devices, { id: x.dev, name, hash: sha(x.key), created: now, last: now, company: false, answer: true }]); save();
+  end('ok');
 }
+// 폰이 열쇠를 받아 쓰기 시작했거나 기기를 끊었으면 맥에 남은 열쇠 원문을 버린다
+function ticketDrop(id) { for (const [k, x] of tickets) if (x.dev === id) tickets.delete(k); }
 async function onCall(req, res, dev) {
   const b = await readBody(req, CALL_BODY_MAX);
   const chk = L.mobileCallCheck(b, dev, wsSpace);
@@ -134,7 +157,7 @@ async function onCall(req, res, dev) {
   if (chk.name === 'read:perm-pick') { const k = permSigs.get(chk.args[0]); if (!k || !L.mobileSafeEq(k.tok, chk.args[2])) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.args[2] = k.raw; permSigs.delete(chk.args[0]); }
   if (chk.name === 'mobile:push-key') { if (!PUSH.vapidOk(cfg.vapid)) { cfg.vapid = PUSH.vapidNew(); save(); } return send(res, 200, { ok: true, value: PUSH.vapidPublic(cfg.vapid) }); }
   if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }
-  if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); return; }
+  if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); tellMac(''); return; }
   if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null, company: dev.company === true } }); } // company: 이 기기에 회사 칸을 켰는지(폰이 회사 탭 안내에 쓴다)
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
@@ -205,6 +228,7 @@ async function route(req, res) {
       if (req.headers.authorization !== undefined) fail = L.mobileFailStep(fail, now, true);
       return send(res, 401, { ok: false, reason: 'key' });
     }
+    ticketDrop(dev.id);
     if (now - dev.last > 60 * 1000) { dev.last = now; save(); }
     if (req.method === 'POST' && u === '/api/call') return onCall(req, res, dev);
     if (req.method === 'GET' && u === '/api/events') return onEvents(req, res, dev);
@@ -247,7 +271,7 @@ function mobileStop() {
   if (server) { try { server.close(); } catch { /* 이미 닫힘 */ } server = null; }
 }
 // 끊은 기기의 열린 흐름을 바로 닫는다(짝짓기 5단계)
-function dropDevice(id) { for (const s of [...streams]) if (s.dev.id === id) endStream(s); }
+function dropDevice(id) { ticketDrop(id); for (const s of [...streams]) if (s.dev.id === id) endStream(s); }
 
 // ---- 맥 화면(렌더러)용 IPC: 켜기·끄기, 짝짓기 코드 만들기, 기기 보기·끊기 ----
 const fromMac = (e) => { const SYS = require('./system'); return SYS.fromMain(e) && !(e && e[MARK]); };

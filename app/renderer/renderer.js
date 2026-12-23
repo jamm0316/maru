@@ -341,6 +341,14 @@
     $('mob-qr').hidden = true; $('mob-note').textContent = ''; $('mob-acts').textContent = '';
     mobLoad(true);
   }
+  $('mob-close').addEventListener('click', () => { const m = modals.find((x) => x.el === $('dlg-mob')); if (m) m.close(); });
+  // 폰이 연결되거나 폰에서 끊으면 창을 연 채로 기기 목록을 바로 고친다. 이미 쓴 QR·코드는 감춘다
+  window.maru.onMobileChanged((v) => {
+    if ($('dlg-mob').hidden || !v) return;
+    if (!v.live && !$('mob-qr').hidden) { clearTimeout(mobTimer); $('mob-qr').hidden = true; }
+    if (v.name) $('mob-note').textContent = T('mob.paired', { name: v.name });
+    mobLoad(false);
+  });
   async function mobLoad(withQr) {
     let st = null; try { st = await window.maru.mobileStatus(); } catch (e) { st = null; }
     if ($('dlg-mob').hidden || !st) return;
@@ -352,7 +360,7 @@
       const row = el('div', 'mob-dev'); row.setAttribute('role', 'listitem');
       const t = el('div'); t.append(el('div', '', d.name), el('div', 'hint', d.last ? T('mob.last', { t: new Date(d.last).toLocaleString() }) : T('mob.never')));
       const b = el('button', 'btn ghost', T('mob.revoke')); b.type = 'button';
-      b.onclick = async () => { if (!window.confirm(T('mob.revoke.confirm', { name: d.name }))) return; await window.maru.mobileRevoke(d.id); mobLoad(false); };
+      b.onclick = async () => { if (!window.confirm(T('mob.revoke.confirm', { name: d.name }))) return; await window.maru.mobileRevoke(d.id); $('mob-note').textContent = ''; mobLoad(false); };
       const co = el('div', 'mob-co'); // 켜짐·꺼짐이 상태인지 할 일인지 헷갈리지 않게 스위치로 둔다
       co.append(el('span', 'hint', T('mob.co.show')), swEl(!!d.company, T('mob.co.show') + ' · ' + d.name, 'mob-co-' + d.id, async (want) => { await window.maru.mobileSetDevice(d.id, { company: want, answer: d.answer !== false }); mobLoad(false); }));
       const bs = el('div', 'btn-row'); bs.append(co, b);

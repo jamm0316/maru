@@ -4,6 +4,8 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Text","Pretendard","Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.01em;word-break:keep-all;text-wrap:pretty}
 button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+/* iOS 26 홈 화면 앱은 문서가 100% 면 화면을 상태 줄 높이(62px)만큼 짧게 줘 바닥에 띠가 남는다(실기 진단 in 812, lvh 874). 문서를 100vh 로 두면 화면 전체로 커진다. 브라우저 탭은 100% 그대로 */
+@media (display-mode:standalone),(display-mode:fullscreen){html,body{height:100vh}}
 .app{position:fixed;inset:0;overflow:hidden;isolation:isolate}
 .app.kb{bottom:auto;height:var(--vvh,100dvh)}
 .app::before{content:"";position:absolute;inset:-20% -30% auto;height:420px;background:radial-gradient(closest-side,var(--glow),transparent 70%);z-index:-1;transition:.4s}
