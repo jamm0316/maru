@@ -323,3 +323,32 @@ t('끊긴 턴 뒤·/clear 뒤에도 말이 보내진다: 옛 busy 기록이 되�
   for (const x of [s('compact', 2e6), s('resume', 2e6), s('clear', 5e5), null]) assert.strictEqual(L.clearedRec(rec, x, 0, 3e6), rec, '압축·이어 열기·옛 표지는 도는 턴을 지우지 않는다');
   assert.strictEqual(L.effectiveAgent(rec, 9e6, 9e6, 20000, 0, 1e6), 'idle'); assert.strictEqual(L.effectiveAgent({ state: 'busy', atMs: 2e6 }, 2e6, 2e6, 20000, 0, 1e6), 'busy', '새 기록이 오면 풀린다');
 });
+t('폰의 「대화」 목록: 새 대화·이름·닫기·지난 대화가 마루 폴더와 그 칸 안에서만 된다(R25, 실제 main 길)', () => {
+  const fs = require('fs'); const path = require('path'); const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'maru-chats-'));
+  try {
+    for (const d of ['scripts', 'data', '.local/bin']) fs.mkdirSync(path.join(home, d), { recursive: true });
+    for (const f of ['CLAUDE.md', 'scripts/maru-status.sh', '.local/bin/claude']) fs.writeFileSync(path.join(home, f), '#!/bin/sh\n', { mode: 0o755 });
+    const r = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'mobile-chats-run.js')], { encoding: 'utf8', timeout: 30000, env: { PATH: process.env.PATH, HOME: home, MARU_HOME: home } });
+    const m = /RESULT (.*)/.exec(r.stdout || ''); assert.ok(m, (r.stdout || '') + (r.stderr || '').slice(0, 600)); const o = JSON.parse(m[1]); const nw = o.slash; const nm = '제주도 여행 일정을 같이 짜 보자 렌…';
+    assert.deepStrictEqual(o.made, [true, true, 'me', nw, true, null], '마루 폴더·같은 칸에 최상위로 열고 활성으로');
+    assert.deepStrictEqual([o.named, o.kept], [nm, nm], '첫 말로 한 번만 이름을 짓는다(명령은 건너뛴다)');
+    assert.deepStrictEqual(o.co, [true, 'company/acme']); assert.deepStrictEqual(o.roles, [['마루', 'lead'], ['하위', ''], ['회사 마루', 'lead'], [nm, 'conv'], [nw, 'conv']], '이어지는 마루는 칸마다 하나');
+    assert.deepStrictEqual(o.rename, [true, '여행', false, false]); assert.deepStrictEqual(o.noClose, [false, false], '이어지는 마루와 하위 작업은 폰에서 닫지 않는다');
+    assert.deepStrictEqual(o.close, ['working', true, false], '일하는 중이면 폰이 묻고 나서 닫는다');
+    assert.deepStrictEqual(o.past, [['방금 쓴 대화', '냉장고 고르기'], ['회사 대화']], '지난 대화는 그 칸의 것만');
+    assert.deepStrictEqual(o.old, [true, true, '냉장고 고르기', 'me']); assert.strictEqual(o.again, true, '이미 연 대화는 두 번 열지 않는다'); assert.deepStrictEqual(o.listed, ['방금 쓴 대화']);
+    assert.deepStrictEqual(o.live, ['live', true]); assert.strictEqual(o.cross, 'stale', '다른 칸의 대화는 열지 않는다'); assert.strictEqual(o.busy, 'busy');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+t('폰의 「대화」 부름은 칸 허락을 지나고 세션 id 꼴만 받는다, 이어 열기 창만 폰에 준다(R25)', () => {
+  const sid = '00000000-0000-4000-8000-000000000001'; const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; const chk = (name, args, d) => L.mobileCallCheck({ name, args }, d || { company: false }, sp);
+  assert.strictEqual(chk('mobile:chat-new', ['w1']).ok, true); assert.strictEqual(chk('mobile:chat-new', ['c1']).reason, 'space'); assert.strictEqual(chk('mobile:past', ['c1']).reason, 'space'); assert.strictEqual(chk('mobile:chat-new', []).reason, 'no-ws');
+  assert.strictEqual(chk('mobile:past-open', ['w1', '../x']).reason, 'bad-args'); assert.deepStrictEqual(chk('mobile:past-open', ['w1', sid, 1]).args, ['w1', sid, false]);
+  assert.deepStrictEqual(L.mobileCallOut('mobile:past', [{ sid, title: 't', at: 5, path: '/Users/x' }]), [{ sid, title: 't', at: 5 }]);
+  for (const n of ['mobile:chat-new', 'mobile:chat-close', 'mobile:past-open']) assert.strictEqual(L.mobileNeedsMac(n), true); assert.strictEqual(L.mobileNeedsMac('mobile:past'), false);
+  assert.strictEqual(L.mobileChatName('\n  안녕  하세요 \n둘째'), '안녕 하세요'); assert.strictEqual(L.mobileChatName('<x>'), '');
+  const rule = '─'.repeat(40); const menu = (head, opts) => L.termMenu({ lines: [rule, ' ' + head, '', ...opts.map((o, i) => (i ? '   ' : ' ❯ ') + o), '', ' enter to confirm · esc to cancel'] });
+  const big = menu('This session is 2h 24m old and 324.1k tokens.', ['1. Resume from summary (recommended)', '2. Resume full session as-is', "3. Don't ask again"]);
+  const p = L.mobileResumeMenu(big); assert.strictEqual(p.opts.length, 2, '설정을 바꾸는 셋째는 빼 둔다'); assert.strictEqual(L.mobileCallOut('mobile:perm', { ...p, sig: 'a' }).kind, 'resume');
+  assert.strictEqual(L.mobileResumeMenu(menu('Pick a model', ['Opus', 'Sonnet'])), null); assert.strictEqual(L.mobileResumeMenu({ ok: false }), null);
+});

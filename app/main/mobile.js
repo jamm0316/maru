@@ -151,19 +151,21 @@ async function onCall(req, res, dev) {
   lazy();
   if (chk.name === 'mobile:perm') {
     const w = ST.wsOf(chk.args[0]); let p = null;
-    if (w && w.term && w.id === ST.S.activeId) { let snap = null; try { snap = await require('./read-send').readSnapOf(w); } catch { snap = null; } const r = snap && Number.isInteger(snap.cursorY) && Number.isInteger(snap.cols) ? L.termPerm(snap) : null; if (r && r.ok) { const raw = L.termPermSig(r); const tok = sha(raw).slice(0, 32); permSigs.set(w.id, { tok, raw }); p = { ...r, sig: tok }; } } // 원문 sig(경로 등 날글)는 맥에 두고 폰에는 표만 준다(R7)
+    if (w && w.term && w.id === ST.S.activeId) { let snap = null; try { snap = await require('./read-send').readSnapOf(w); } catch { snap = null; } const r = snap && Number.isInteger(snap.cursorY) && Number.isInteger(snap.cols) ? L.termPerm(snap) : null; const m = snap && !(r && r.ok) ? L.termMenu(snap) : null; const rm = L.mobileResumeMenu(m); if (rm) { const raw = L.termMenuSig(m); const tok = sha(raw).slice(0, 32); permSigs.set(w.id, { tok, raw, menu: true }); p = { ...rm, sig: tok }; } else if (r && r.ok) { const raw = L.termPermSig(r); const tok = sha(raw).slice(0, 32); permSigs.set(w.id, { tok, raw }); p = { ...r, sig: tok }; } } // 원문 sig(경로 등 날글)는 맥에 두고 폰에는 표만 준다(R7)
     return send(res, 200, { ok: true, value: L.mobileCallOut('mobile:perm', p) });
   }
   // 맥에 「마루 종료」 같은 확인 창이 떠 있으면 보내기가 모두 막힌다. 폰에서 쓰는 사람은 그 창을 누를 수 없으므로 취소로 거두고 보낸다(R24)
   if (L.mobileNeedsMac(chk.name)) { const why = await WS.phoneUnask(); if (why) return send(res, 200, { ok: true, value: { ok: false, reason: why } }); }
-  if (chk.name === 'read:perm-pick') { const k = permSigs.get(chk.args[0]); if (!k || !L.mobileSafeEq(k.tok, chk.args[2])) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.args[2] = k.raw; permSigs.delete(chk.args[0]); }
+  if (chk.name === 'read:perm-pick') { const k = permSigs.get(chk.args[0]); if (!k || !L.mobileSafeEq(k.tok, chk.args[2])) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.args[2] = k.raw; permSigs.delete(chk.args[0]); if (k.menu) { if (chk.args[1] !== 0 && chk.args[1] !== 1) return send(res, 200, { ok: true, value: { ok: false, reason: 'changed' } }); chk.name = 'read:menu-pick'; } } // 이어 열기 창(R25)은 권한 질문이 아니라 선택 창 처리기로 넘긴다
   if (chk.name === 'mobile:push-key') { if (!PUSH.vapidOk(cfg.vapid)) { cfg.vapid = PUSH.vapidNew(); save(); } return send(res, 200, { ok: true, value: PUSH.vapidPublic(cfg.vapid) }); }
   if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }
   if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); tellMac(''); return; }
   if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null, company: dev.company === true } }); } // company: 이 기기에 회사 칸을 켰는지(폰이 회사 탭 안내에 쓴다)
+  const chat = require('./mobile-chats');
+  const act = chat.chatDo(chk.name); if (act) { let v = null; try { v = await act(...chk.args); } catch { v = { ok: false, reason: 'error' }; } return send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, v) }); }
   const fn = handlerOf(chk.name);
   if (!fn) return send(res, 404, { ok: false, reason: 'no-handler' });
-  try { const value = await fn(mobileEvent(dev), ...chk.args); send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, value) }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
+  try { const value = await fn(mobileEvent(dev), ...chk.args); if (chk.name === 'read:send' && value && value.ok === true) chat.nameFrom(chk.args[0]); send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, value) }); } catch { send(res, 500, { ok: false, reason: 'error' }); }
 }
 function onEvents(req, res, dev) {
   // 폰이 뒤로 가거나 망이 바뀌면 끊긴 줄 모르는 흐름이 남는다: 한도에 닿으면 새 흐름을 거절하지 않고 그 기기의 가장 오래된 흐름을 닫는다(거절하면 폰이 「맥이 쉬는 중」에 갇힌다)

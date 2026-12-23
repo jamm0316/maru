@@ -745,6 +745,7 @@ ipcMain.handle('ws:rename', (e, id, title) => {
   if (!w) return { ok: false, reason: 'invalid' };
   const clean = L.cleanWsTitle(title);
   if (!clean) return { ok: false, reason: 'title' };
+  w.phoneNew = false; // 사용자가 지은 이름을 폰의 첫 말이 덮지 않는다(mobile R25)
   const next = L.uniqueTitle(clean, [...wss.values()].filter((o) => o !== w).map((o) => o.title));
   if (next === w.title) return { ok: true, title: w.title }; // 같은 제목이면 아무것도 하지 않는다
   w.title = next;
