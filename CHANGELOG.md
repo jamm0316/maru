@@ -8,6 +8,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Changed
 - Text across the whole app is 10% larger. To change the size, use "Bigger Text" (⌘+), "Smaller Text" (⌘-) and "Default Text Size" (⌘0) in the new View menu. Maru remembers your choice.
+- Settings is now divided into seven groups: General, Accounts & connections, Calendar, Child sessions, Memory, Permissions and Advanced. Each row shows a name, one line and one control. Only the things that need your attention show a "!".
+- The user menu is shorter. Name, language, appearance, the start screen, how-to tips, MCP connections and phone connection are now in Settings.
+- The Schedules card has one "Run schedules" switch. Before, the switch in Settings was on when schedules were paused.
+- On the phone, a child session shows a button to go back to Maru, and the text box says who gets your message. All answers to a permission question look the same, and you can see the full command.
+
+### Fixed
+- On the phone, a message you started to write is still there when you open the app again.
+- On the phone, the "Mac is resting" message shows the time of the last contact with your Mac, not the time when the phone noticed.
+- On the phone, the Company tab no longer shows a text box that does nothing when that space is off.
+- When a tool that Maru needs is missing, setup opens Software Update for you. Before, it told you to run a command.
 
 ## [1.10.5] - 2026-12-23
 

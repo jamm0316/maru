@@ -180,3 +180,13 @@ t('모바일: 홈 화면 앱용 짧은 코드(8자, 헷갈리는 글자 없음)�
   const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'mobile.js'), 'utf8');
   assert.ok(!/reason: 'streams'/.test(s) && /endStream\(mine\[k\]\)/.test(s), '흐름 한도에 닿으면 거절하지 않고 오래된 흐름을 닫는다');
 });
+t('모바일 화면: 하는 말과 하는 일이 같다(소스 점검, mobile R11·R14·R15)', () => {
+  const m = srcText('renderer/mobile/m.js');
+  assert.ok(m.includes("T('backLead')") && m.includes("child ? 'sayChild' : 'say'"), '하위 세션: 돌아가기와 받는 곳을 말하는 입력창');
+  assert.ok(m.includes('st.offAt = lastLineAt') && !m.includes('st.offAt = Date.now()'), '끊긴 시각은 마지막으로 이어졌던 때');
+  assert.ok(/localStorage\.setItem\(DRAFT/.test(m) && /function forget\(\) \{[^\n]*removeItem\(DRAFT\)/.test(m), '쓰던 글은 남기고, 연결을 끊으면 지운다');
+  assert.ok(m.includes('st.drafts.get(draftKey())') && m.includes("setDraft('', dk)"), '초안은 대화마다 따로');
+  assert.ok((m.match(/goTalk\(/g) || []).length >= 6, '대화를 옮기는 곳은 모두 goTalk 을 거친다');
+  assert.ok(m.includes("el('button', 'opt pick'") && !/'opt' \+ \(i === 0/.test(m), '권한 답은 모두 같은 모양');
+  assert.ok(/if \(coOff\) \{[^\n]*return; \}/.test(m), '꺼진 칸에는 입력창이 없다');
+});

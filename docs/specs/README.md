@@ -25,7 +25,7 @@
 | 파일 보기 창 도구(폭 끌기, 크게 보기, 확대, 짚기) | [file-preview.md](file-preview.md) | `app/renderer/renderer-prev.js`, `app/renderer/pdf-frame.js`, `app/lib/read-display.js` | `app/tests/read-extras.js` |
 | 칸(개인·회사 계정 나눠 쓰기) | [spaces.md](spaces.md) | `app/lib/workspace-data.js`, `app/main/spaces.js`, `app/renderer/renderer-spaces.js`, `scripts/spaces.py` | `app/tests/spaces.js`, `scripts/test-spaces.sh` |
 | 처음부터 다시 시작(초기화) | [app-reset.md](app-reset.md) | `app/main/inbox-setup.js`, `app/lib/setup-children.js`, `scripts/lib.sh` | `app/tests/*.js`, `scripts/test-reset.sh` |
-| 사용자 메뉴, MCP 연결 창, 스킬 「수정」 | [user-menu.md](user-menu.md) | `app/renderer/renderer.js`, `app/renderer/renderer-side.js`, `app/main/system.js`, `app/main/inbox-setup.js`, `app/lib/setup-children.js` | `app/tests/*.js` |
+| 사용자 메뉴, 설정 창, MCP 연결 창, 스킬 「수정」 | [user-menu.md](user-menu.md) | `app/renderer/renderer.js`, `app/renderer/renderer-settings.js`, `app/renderer/renderer-side.js`, `app/main/system.js`, `app/main/inbox-setup.js`, `app/lib/setup-children.js` | `app/tests/*.js` |
 | 화면 공통(배색, 글자, 다국어) | [ui-theme.md](ui-theme.md) | `app/renderer/style.css`, `app/i18n.js` | `app/tests/*.js` |
 | 기억과 학습 루프(회고, 새벽 정리, 일지, 이력) | [memory-loop.md](memory-loop.md) | `scripts/reflect.sh`, `scripts/dream.sh`, `prompts/` | `scripts/test-journal.sh`, `scripts/test-diary.sh`, `scripts/test-quota.sh` |
 | 기억 의미 검색(하이브리드, 선택 설치) | [memory-search.md](memory-search.md) | `scripts/recall.py`, `scripts/embed.py`, `scripts/embedc.py` | `scripts/test-embed.sh` |
