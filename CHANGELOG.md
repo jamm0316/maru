@@ -6,8 +6,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.15] - 2026-12-23
+
 ### Added
 - Maru answers questions about your schedule faster. It now reads Calendar and Reminders in one step instead of working out how to read them each time. Every answer uses your current events.
+
+### Fixed
+- On a Mac where Maru was installed as an app only, Maru can now find its own `maru` command in its sessions.
 
 ## [1.10.14] - 2026-12-23
 

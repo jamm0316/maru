@@ -74,5 +74,10 @@ run MARU_SPACE=company/acme -- 14 --from 2030-03-04
 check "회사 칸은 회사 목록만" sh -c 'case "$1" in *Trip*|*Night*|*"Pay rent"*) exit 1;; *"[Work]"*"File report"*) ;; *) exit 1;; esac' _ "$out"
 printf 'broken' > "$D/state/lists.json"
 run MARU_SPACE=company/acme -- 3; check "회사 칸 목록 파일이 깨지면 읽지 않는다" [ "$rc" = 3 ]
+# 링크(--with-cli)가 없는 맥: 래퍼가 띄운 세션에서 maru 명령을 찾는다
+mkdir -p "$T/bin" "$T/home"; printf '#!/bin/bash\ncommand -v maru\n' > "$T/bin/claude"; chmod 755 "$T/bin/claude"
+got=$(env -i HOME="$T/home" MARU_DATA="$T/data" MARU_PATH_PREFIX= PATH="$T/bin:/usr/bin:/bin" /bin/bash "$REPO/scripts/maru-claude.sh" 2>/dev/null | tail -1)
+check "링크가 없어도 세션이 maru 를 찾는다" [ "$got" = "$REPO/bin/maru" ]
+
 echo
 if [ "$FAIL" = 0 ]; then echo "test-cal: OK ($N 항목)"; exit 0; else echo "test-cal: $FAIL/$N 실패"; exit 1; fi
