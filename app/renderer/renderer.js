@@ -94,6 +94,7 @@
     m.append(item(T(railExpanded() ? 'menu.rail.close' : 'menu.rail.open'), 'menuitem', railToggle)); // 작업 공간 띠 펼치기/접기(app-shell R19 (1))
     m.append(item(T('wg.reset'), 'menuitem', wgReset)); // 위젯 배치를 기본값으로(app-shell R19)
     m.append(item(T(startOffNow ? 'menu.start.off' : 'menu.start.on'), 'menuitem', startToggle)); // 새 시작 화면 보이기(reading-view R51)
+    m.append(item(T('menu.recap'), 'menuitem', () => openRecap(''))); // 마루 리캡(recap.md)
     if (tipsMenuShown()) { m.append(item(T('menu.tips'), 'menuitem', tipsGuideOpen)); m.append(item(T(tipsState && tipsState.off ? 'menu.tips.off' : 'menu.tips.on'), 'menuitem', tipsToggle)); } // 사용법 안내(tips.md): 「화면」 묶음의 끝
     m.append(el('div', 'sep')); m.lastChild.setAttribute('role', 'separator');
     m.append(item(T('menu.settings'), 'menuitem', openSettings));
@@ -1877,6 +1878,8 @@
     if (init && ['notices', 'noticespanel', 'noticesall', 'noticesprefs', 'noticesfilter'].includes(init.uiOpen)) setTimeout(() => ntDev(init.uiOpen), 1200); // 시험 전용: 지어낸 앱 안 알림(토스트·모아 보기)
     if (init && init.uiOpen === 'widgetsappr') setTimeout(() => openInboxDetail('widget', 'u-new-downloads'), 1500); // 시험 전용(widgetsappr): 위젯 제안 상세(미리보기)를 연다
     if (init && /^widgetgen/.test(init.uiOpen || '')) setTimeout(() => { uwAskNew(); $('wgn-text').value = T('uw.gen.ex1'); wgnCount(); wgnMake().then(() => { if (init.uiOpen === 'widgetgenapply') setTimeout(wgnApply, 600); }); }, 1500); // 시험 전용: 위젯 만들기 창에서 예시로 만들고(widgetgenapply 는 적용까지)
+    if (init && init.uiOpen === 'recapcard') setTimeout(() => trickEval('turn'), 1500); // 시험 전용: 마루 리캡 알림 카드
+    if (init && /^recap(pick)?$/.test(init.uiOpen || '')) setTimeout(() => openRecap('').then(() => new Promise((r) => setTimeout(r, 300))).then(() => { if (init.uiOpen === 'recappick') rcHome(rcId); else if (Number(init.uiRecap) > 0) rcGo(Number(init.uiRecap), 0); }), 800); // 시험 전용(MARU_APP_UI=recap, MARU_APP_RECAP=<장 번호, 0부터>)
     if (init && init.uiOpen === 'past') openPast(); // 시험 전용(MARU_APP_UI=past): 지난 대화 창을 연 채로 둔다
     if (init && init.uiOpen === 'memupd') { memUpdList = [{ at: Date.now() - 240000, item: { slug: 'dry-run-first', type: 'feedback', name: 'dry-run-first', titles: { ko: '먼저 시험 실행', en: 'Dry run first' } } }]; memUpdShow(0); } // 시험 전용(MARU_APP_UI=memupd): 회고 완료 알림(사라지지 않는다)
     if (init && init.uiOpen === 'memgraph' && (init.uiMemZoom || init.uiMemSel || init.uiMemHover)) setTimeout(() => memView.devPose({ zoom: Number(init.uiMemZoom) || 0, sel: init.uiMemSel === true, hover: init.uiMemHover === true }), 600); if (init && init.uiOpen === 'inbox') { setNotifsOpen(true); $('inbox').scrollIntoView({ block: 'end' }); } if (init && (init.uiOpen === 'wsmenu' || init.uiOpen === 'wsnotice' || init.uiOpen === 'wsrename' || init.uiOpen === 'wsdrag')) openWsDev(init.uiOpen); }); // 시험 전용(MARU_APP_UI=project): 화면 확인용으로 상세를 연 채 둔다

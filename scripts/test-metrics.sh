@@ -39,7 +39,8 @@ w(P+"/-proj-a/b.jsonl",[ss(t1,"s2",400),ss(t1,"s3",9999,"compact"),u(t1,"<system
 # 회고 작업 폴더(--exclude 로 뺌)와 답글 인용 속 낱말
 os.makedirs(P+"/-w-work",exist_ok=True); w(P+"/-w-work/r.jsonl",[u(t1,"까먹 까먹")])
 w(P+"/-proj-a/d.jsonl",[u(t1,"<reply-to>말했잖아</reply-to>그래")])
-w(P+"/-proj-a/c.jsonl",[{"type":"user","timestamp":t2,"message":{"content":[{"type":"tool_result","content":"까먹"}]}},u(t2,"고마워")])
+def wr(ts,n,p): return {"type":"assistant","timestamp":ts,"message":{"content":[{"type":"tool_use","name":n,"input":{"file_path":p}}]}}
+w(P+"/-proj-a/c.jsonl",[wr(t2,"Write","/x/a.txt"),wr(t2,"Edit","/x/a.txt"),wr(t2,"Edit","/x/b.txt"),wr(t2,"Read","/x/c.txt"),{"type":"user","timestamp":t2,"message":{"content":[{"type":"tool_result","content":"까먹"}]}},u(t2,"고마워")])
 # 제외 폴더(헤드리스·시험 세션)
 w(P+"/-private-tmp-x/z.jsonl",[u(t1,"까먹 까먹")])
 EOF
@@ -78,6 +79,7 @@ check "첫날 시작 주입 중앙값: startup 묶음(300, 400) → 350, 압축 
 check "첫날 지적 2번(훅 블록·답글 인용·제외 폴더 제외)" [ "$(val $D1 corrections)" = 2 ]
 check "첫날 같은 턴 결정 2번" [ "$(val $D1 decide_same_turn)" = 2 ]
 check "둘째 날 세션 1개, 도구 결과 속 낱말은 지적 아님" [ "$(val $D2 sessions)" = 1 -a "$(val $D2 corrections)" = 0 ]
+check "부탁한 횟수와 만들고 고친 파일 수(같은 파일은 하나, 경로는 남기지 않음)" [ "$(val $D1 asks)/$(val $D1 files)/$(val $D2 asks)/$(val $D2 files)" = 4/0/1/2 -a -z "$(grep /x/ "$D/state/metrics.jsonl")" ]
 check "둘째 날 놓친 결정 3줄(.1 로그 포함)" [ "$(val $D2 missed_decisions)" = 3 ]
 check "전달: 첫날 2턴·3항목·반복 1·쓰임 1·도움 안 됨 1" [ "$(val $D1 relay_turns)/$(val $D1 relay_items)/$(val $D1 relay_repeat)/$(val $D1 relay_used)/$(val $D1 relay_unhelpful)" = 2/3/1/1/1 ]
 check "쓰임 표시를 따름: 둘째 날 4항목 중 판정 3·쓰임 2" [ "$(val $D2 relay_items)/$(val $D2 relay_judged)/$(val $D2 relay_used)" = 4/3/2 ]
