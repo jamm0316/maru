@@ -1,8 +1,8 @@
 'use strict';
 // 마루 모바일 서비스 워커(docs/specs/mobile.md 1c): 홈 화면 앱의 껍데기를 담아 두고, 맥이 보낸 푸시를 알림으로 띄운다.
 // /api/ 는 담지 않는다(대화·열쇠는 늘 맥에서 새로 받는다). 알림 글은 여기서 만든다(푸시에는 종류·작업 이름만 온다).
-const SHELL = 'maru-shell-v1';
-const FILES = ['/', '/m.js', '/m.css', '/dogsprites.js', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
+const SHELL = 'maru-shell-v2';
+const FILES = ['/', '/m.js', '/m.css', '/dogsprites.js', '/dog3d.js', '/bubbles.js', '/manifest.webmanifest', '/icon-192.png', '/apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 // 껍데기: 먼저 맥에서 받고(새 판), 맥이 쉬는 중이면 담아 둔 것을 쓴다

@@ -44,7 +44,8 @@ t('모바일: 질문 답하기는 기기에서 허용한 때만, 「터미널에
   assert.strictEqual(L.mobileCallCheck({ name: 'read:perm-pick', args: ['w1', 0, 'sig'] }, { ...dev, answer: false }, me).reason, 'no-answer');
   assert.strictEqual(L.mobileCallCheck({ name: 'read:perm-pick', args: ['w1', 0, 'sig'] }, dev, me).ok, true);
   assert.strictEqual(L.mobileCallCheck({ name: 'read:ask-answer', args: ['w1', { askId: 'a', action: 'terminal' }] }, dev, me).reason, 'bad-args');
-  assert.strictEqual(L.mobileCallCheck({ name: 'read:stop', args: ['w1', true] }, dev, me).args[1], false);
+  assert.strictEqual(L.mobileCallCheck({ name: 'read:stop', args: ['w1', true] }, dev, me).args[1], true); // 폰 입력창이 비었을 때만 맥 입력줄에 되돌아온 글을 비운다(R18). 글자 그대로의 true 만 받는다
+  for (const v of ['true', 1, {}, undefined]) assert.strictEqual(L.mobileCallCheck({ name: 'read:stop', args: ['w1', v] }, dev, me).args[1], false);
 });
 t('모바일: 작업 공간 목록은 경로를 빼고, 회사 칸은 켠 기기에만 보인다', () => {
   const list = [{ id: 'w1', title: 'A', space: 'me', path: '~/x', ux: 'busy', loc: '/Users/x' }, { id: 'c1', title: 'B', space: 'company/acme', path: '~/y' }];
@@ -71,7 +72,7 @@ t('모바일: 답은 채널마다 보낼 것만 남긴다(대화의 브랜치·�
   assert.strictEqual(L.mobileCallOut('talk:get', { key: 'k', same: true }).same, true); // 폰이 2초마다 다시 읽을 때 기록이 그대로면 목록을 다시 받지 않는다
   assert.strictEqual(L.mobileCallCheck({ name: 'talk:get', args: [{ id: 'w1', key: 'x'.repeat(100) }] }, dev, me).args[0].key.length, 100); // 맥의 기록 key(세션 id·시각·크기)를 자르지 않는다
   assert.deepStrictEqual(L.mobileCallOut('read:send', { ok: false, reason: 'busy', path: '/Users/x' }), { ok: false, reason: 'busy' });
-  assert.strictEqual(L.mobileCallOut('read:stop', true), true);
+  assert.strictEqual(L.mobileCallOut('read:stop', true), true); assert.deepStrictEqual(L.mobileCallOut('read:stop', { ok: true, restored: '글', path: '/x' }), { ok: true, reason: '', restored: '글' });
   assert.strictEqual(L.mobileCallOut('read:stop', '/Users/x'), null);
 });
 t('모바일: 짝짓기 코드는 5분 안에 한 번만 쓴다', () => {
@@ -191,6 +192,35 @@ t('폰 연결 창: 닫기가 이어져 있고, 기기가 바뀌면 바로 다시
   assert.ok(ids.includes('mob-close') && ids.length > 4);
   for (const id of ids) assert.ok(src.includes("$('" + id + "').addEventListener('click'") || src.includes("$('" + id + "').onclick"), id + ' 에 누름 처리가 없다');
   assert.ok(/onMobileChanged\(\(v\) => \{[\s\S]{0,400}mobLoad\(false\)/.test(src));
+});
+t('모바일 말풍선: 문단마다 하나, 목록은 앞 문단에, 제목은 한 덩어리, 화면 블록은 넓게, 최대 12개(mobile R17)', () => {
+  const B = require('../renderer/mobile/bubbles.js');
+  const kinds = (xs) => B.bubblesOf(xs).map((b) => (b.wide ? 'W:' : '') + b.blocks.map((x) => x.t).join('+'));
+  const p = { t: 'p' }; const h = { t: 'h' }; const ul = { t: 'ul' }; const sf = { t: 'surface' };
+  assert.deepStrictEqual(kinds([p, p, ul, p]), ['p', 'p+ul', 'p']);
+  assert.deepStrictEqual(kinds([h, p, p, ul, h, h, p]), ['h+p+p+ul', 'h+h+p']);
+  assert.deepStrictEqual(kinds([p, sf, ul, p]), ['p', 'W:surface', 'ul', 'p']);
+  assert.deepStrictEqual(kinds([h, p, { t: 'hr' }, p]), ['h+p', 'p']);
+  assert.deepStrictEqual(kinds(null), []); assert.deepStrictEqual(kinds([null, 'x', p]), ['p']);
+  const many = B.bubblesOf([...Array(30).fill(p), sf]);
+  assert.strictEqual(many.length, B.MAX); assert.ok(many[many.length - 1].wide); assert.strictEqual(many.reduce((n, b) => n + b.blocks.length, 0), 31, '합쳐도 블록을 잃지 않는다');
+  assert.strictEqual(B.bubblesOf(Array(20).fill(sf)).length, 20, '화면 블록은 합치지 않는다');
+});
+t('모바일 강아지: 상태 우선순위와 동작이 처음 자세로 돌아온다(mobile R16)', () => {
+  const { stageOf } = require('../renderer/mobile/bubbles.js'); const { ACTS } = require('../renderer/mobile/dog3d.js');
+  const all = { off: true, waiting: 1, busy: true, steps: true, done: true, typing: true };
+  const seen = [stageOf(all), stageOf({ ...all, off: false }), stageOf({ ...all, off: false, waiting: 0 }), stageOf({ busy: true }), stageOf({ done: true, typing: true }), stageOf({ typing: true }), stageOf({}), stageOf(null)];
+  assert.deepStrictEqual(seen, ['off', 'need', 'work', 'think', 'done', 'listen', 'idle', 'idle']);
+  for (const [n, [T, f]] of Object.entries(ACTS)) {
+    const a = f(T); const turns = (a.spin || 0) / (Math.PI * 2);
+    assert.ok(Math.abs(a.lean || 0) < 1e-6 && Math.abs(a.hop || 0) < 1e-6 && Math.abs((a.sq || 1) - 1) < 1e-6 && Math.abs(turns - Math.round(turns)) < 1e-6, n + ' 이 끝나면 튀지 않는다');
+    for (let x = 0; x <= T; x += 50) for (const v of Object.values(f(x))) assert.ok(typeof v === 'boolean' || Number.isFinite(v), n);
+  }
+});
+t('모바일 화면: 새 파일이 서버·서비스 워커·화면에 모두 있고 화면은 바깥 글을 HTML 로 넣지 않는다', () => {
+  for (const f of ['/m.js', '/m.css', '/dog3d.js', '/bubbles.js', '/dogsprites.js']) for (const s of ['main/mobile.js', 'renderer/mobile/sw.js']) assert.ok(srcText(s).includes("'" + f + "'"), s + ' ' + f);
+  const h = srcText('renderer/mobile/index.html'); assert.ok(h.indexOf('/dog3d.js') > 0 && h.indexOf('/bubbles.js') > 0 && h.indexOf('/bubbles.js') < h.indexOf('/m.js') && h.indexOf('/dog3d.js') < h.indexOf('/m.js'));
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(srcText('renderer/mobile/m.js')));
 });
 t('모바일 화면: 하는 말과 하는 일이 같다(소스 점검, mobile R11·R14·R15)', () => {
   const m = srcText('renderer/mobile/m.js');
