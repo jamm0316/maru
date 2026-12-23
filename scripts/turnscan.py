@@ -132,7 +132,7 @@ def cmd_parse(out, stage, todos_path, projfile, job):
             keys, sent, ctx, mode = p[1:]
             ks = [k.strip() for k in keys.split(",") if k.strip()]
             if ks and all(scope_ok(k, reg, True) for k in ks) and 4 <= len(sent) <= 160 and len(ctx) <= 200 and mode in ("ask", "auto"):
-                if not user_decided: mode = "ask"   # 사용자 글에 결정 단서가 없으면(답 글에서 나온 결정일 수 있다) 마루가 적지 않고 묻는다
+                if not user_decided: continue   # 사용자 글에 결정 단서가 없으면(답 글에서 나온 결정일 수 있다) 적지도 묻지도 않는다. 세션 끝 회고가 대화 전체를 보고 다시 가린다
                 D.append(",".join(ks) + "|" + sent + "|" + ctx + "|" + mode)
     if D:
         with open(os.path.join(stage, "decisions.txt"), "w", encoding="utf-8") as f: f.write("\n".join(D) + "\n")

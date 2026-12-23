@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Maru no longer asks you to confirm decisions you already made in conversation. It records them and lists them in notifications with "Undo". The approval inbox asks only when a decision would let Maru do something hard to reverse, such as a release, a deletion or a message, without asking you first.
+
 ### Fixed
 - Finished and already decided items now leave "Today's todos" soon after the conversation. Before, Maru could not see the current list while it reviewed a conversation, so it often left the list unchanged for fear of erasing other items. The nightly cleanup now also checks the list against recent decisions.
 

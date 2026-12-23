@@ -1145,9 +1145,9 @@ apply_projects() {
 }
 
 # ---- 놓친 결정 후보: apply_decision_candidates <stage의 decisions.txt>
-# 회고가 쓴 `태그/슬러그[,…]|문장[|맥락|ask|auto]` 줄을 검증해 $STATE/decision-candidates.txt 에 쌓는다. 설계 문서의 `## 결정` 은 고치지 않는다(마루 세션이 사용자에게 묻고 maru decide 로 적는다).
+# 회고가 쓴 `태그/슬러그[,…]|문장[|맥락|ask|auto]` 줄을 검증해 $STATE/decision-candidates.txt 에 쌓는다. 여기서는 설계 문서의 `## 결정` 을 고치지 않는다(적는 일은 scripts/candidates.py).
 # 검증: 일반 파일·8KB 이하·UTF-8 / 줄은 정확히 2칸 / 앞 칸은 쉼표로 나눈 1~5개의 `태그/슬러그`, 모두 data/projects.txt 에 등록돼 있어야 한다 /
-# 맥락은 200자 이하(어떤 일에서 나왔고 적으면 무엇이 바뀌는지, 쉬운 말), 끝 칸은 ask|auto(중요도는 scripts/candidates.py 가 낱말로 다시 가린다) / 문장은 160자 이하 한 줄, `#`·`@`·`<`·백틱으로 시작하지 않는다 / 제어·서식 문자나 비밀값 모양이 든 줄은 거부(고쳐 쓰지 않는다).
+# 맥락은 200자 이하(어떤 일에서 나왔고 적으면 무엇이 바뀌는지, 쉬운 말), 끝 칸은 ask|auto(형식으로만 남음. 물을지는 scripts/candidates.py 가 문장을 보고 정한다) / 문장은 160자 이하 한 줄, `#`·`@`·`<`·백틱으로 시작하지 않는다 / 제어·서식 문자나 비밀값 모양이 든 줄은 거부(고쳐 쓰지 않는다).
 # 상한: 실행당 3줄, 파일 전체 10줄(가득 차면 새 줄을 버린다). 같은 줄은 한 번만. 승인함에서 처리한 줄(decision-candidates-done.txt)은 다시 올리지 않는다. 항상 0 을 반환한다(실패는 로그만).
 apply_decision_candidates() {
   local src=$1 dst="$STATE/decision-candidates.txt" res

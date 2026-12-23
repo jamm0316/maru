@@ -49,7 +49,7 @@ check "사용자 글에 결정 단서가 있으면 auto 를 그대로" true
 echo '{"user":"내일까지 해 줘"}' > "$T/job2.json"; rm -rf "$st"; mkdir -p "$st"
 echo 'D|maru/recall|답에서 나온 결정|x|auto' > "$T/out2.txt"
 $PY parse "$T/out2.txt" "$st" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt" "$T/job2.json" >/dev/null
-check "사용자 글에 결정 단서가 없으면 auto 를 ask 로" grep -q "|ask$" "$st/decisions.txt"
+check "사용자 글에 결정 단서가 없으면 결정 후보를 버림(묻지 않음)" [ ! -e "$st/decisions.txt" ]
 rm -rf "$st"; mkdir -p "$st"; for i in 1 2 3 4 5 6 7; do echo "maru|5|일$i|"; done > "$T/many.txt"
 echo 'T|maru|5|새 일|' > "$T/out3.txt"
 check "그 태그 할 일이 많으면 더하지 않음(밀려나지 않게)" bash -c '[ "$($1 parse "$2" "$3" "$4" "$5" "$6")" = "T 0 D 0" ]' _ "$PY" "$T/out3.txt" "$st" "$T/many.txt" "$MARU_DATA/projects.txt" "$T/job2.json"

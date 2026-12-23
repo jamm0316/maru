@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 메인 프로세스 조각: 중요한 결정 후보는 승인함에(「결정으로 적기」·「버리기」), 마루가 적은 결정은 알림에(「되돌리기」) 올린다.
+// @MX:NOTE 메인 프로세스 조각: 결정 후보는 마루가 묻지 않고 적어 알림에(「되돌리기」) 올리고, 확인을 건너뛰게 만드는 드문 후보만 승인함에(「결정으로 적기」·「버리기」) 올린다.
 // @MX:SPEC docs/specs/memory-loop.md
 // 후보는 대화에 넣지 않는다(memory-loop R24). 처리는 scripts/candidates.py 가 하고(설계 문서 쓰기는 maru decide 와 같은 경로), 여기서는 고정 argv 로 부르기만 한다.
 const { ipcMain } = require('electron');
