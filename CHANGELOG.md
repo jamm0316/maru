@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.6] - 2026-12-23
+
 ### Changed
 - Text across the whole app is 10% larger. To change the size, use "Bigger Text" (⌘+), "Smaller Text" (⌘-) and "Default Text Size" (⌘0) in the new View menu. Maru remembers your choice.
 - Maru remembers the right rules more often. Each night it checks which of your preferences and work rules your recent messages needed, and keeps the ones you need most ready in every conversation.
@@ -17,6 +19,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - On the phone, a child session shows a button to go back to Maru, and the text box says who gets your message. All answers to a permission question look the same, and you can see the full command.
 
 ### Fixed
+- Reopening a finished child session opens its earlier conversation instead of an empty one.
+- Maru keeps your data safer: a side session keeps its marker after a restart, a file Maru could not read is no longer treated as empty, and undoing a memory change and saving history no longer fail quietly.
 - Maru no longer looks up memories for its own automatic notices, so unrelated memories no longer appear there.
 - On the phone, a message you started to write is still there when you open the app again.
 - On the phone, the "Mac is resting" message shows the time of the last contact with your Mac, not the time when the phone noticed.
