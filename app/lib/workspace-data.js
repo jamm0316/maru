@@ -1684,14 +1684,16 @@ function spaceRailList(list, space) {
   const cur = validSpace(space) ? space : 'me';
   return (Array.isArray(list) ? list : []).filter((w) => w && spaceOfWs(w) === cur);
 }
-// 숨은 칸의 표지: { <칸>: 'wait' | 'unread' | '' } (지금 칸은 ''). 답 대기가 안 읽음보다 앞선다(기존 띠 표지 규칙)
+// 숨은 칸의 표지: { <칸>: 'wait' | 'unread' | '' } (지금 칸은 ''). 답 대기가 안 읽음보다 앞선다. 연결 안 된 작업 공간(pending·unavailable)은 세지 않는다.
+// 이어 지시(tq)는 사용자가 풀어야 나가는 까닭일 때만 답 대기로 센다(일하는 중처럼 저절로 나가는 것은 아니다)
+const TQ_USER_WHYS = ['waiting', 'draft', 'failed'];
 function spaceBadges(list, current, spaces) {
   const out = { me: '' };
   for (const c of spaces && Array.isArray(spaces.companies) ? spaces.companies : []) out['company/' + c.slug] = '';
   for (const w of Array.isArray(list) ? list : []) {
     const k = spaceOfWs(w);
-    if (!w || k === current || w.done === true || !(k in out)) continue;
-    if (w.ux === 'waiting' || w.ux === 'pending' || w.tq) out[k] = 'wait';
+    if (!w || k === current || w.done === true || !(k in out) || w.ux === 'pending' || w.ux === 'unavailable') continue;
+    if (w.ux === 'waiting' || (w.tq && TQ_USER_WHYS.includes(w.tq.why))) out[k] = 'wait';
     else if (w.unread === true && out[k] !== 'wait') out[k] = 'unread';
   }
   return out;
