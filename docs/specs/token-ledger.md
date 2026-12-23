@@ -13,6 +13,7 @@
   | `turn-scan` | `scripts/turn-scan.sh` |
   | `schedule`·`brief` | `scripts/schedule_run.py` 의 `run_model` |
   | `mem-when` | `scripts/mem-when.py` |
+  | `mem-needed` | `scripts/mem-needed.py` |
   | `mempick` | `scripts/mempick.py`(stream-json 의 result 줄) |
   | `done-judge`·`widget`·`sort` | `app/main/children.js`·`widgets.js`·`inbox-setup.js`(`SYS.tokenNote`) |
 - K3. 기록은 호출한 일을 막지 않는다. 결과 JSON 을 못 찾으면 받은 글을 그대로 돌려주고(`nojson` 한 줄), 장부를 못 써도 글은 돌려준다. `tokenlog.py` 는 늘 0 으로 끝난다. 시험용 가짜 모델로 돌 때는 적지 않는다.

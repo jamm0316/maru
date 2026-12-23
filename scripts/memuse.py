@@ -110,6 +110,7 @@ def sweep(mem, state, now=None):
     old_enough = first is not None and now - first >= ALWAYS_IDLE_DAYS * DAY   # 기록이 30일 쌓이기 전에는 근거가 없다
     cue_ok = first is not None and now - first >= CUE_IDLE_DAYS * DAY
     names = memmeta._memfiles(mem)
+    auto = memmeta.auto_always(state)   # 필요 판정으로 올린 것은 promote-always 가 순위로 내린다
     demoted, decay = [], []
     for n in names:
         p = os.path.join(mem, n)
@@ -119,7 +120,7 @@ def sweep(mem, state, now=None):
         if not meta or meta.get("status") == "deprecated": continue
         if (meta.get("verified") or "").startswith("user@"): continue
         load = meta.get("load")
-        if load == "always" and old_enough and now - mt >= ALWAYS_IDLE_DAYS * DAY and now - used.get(n, 0) >= ALWAYS_IDLE_DAYS * DAY:
+        if load == "always" and n not in auto and old_enough and now - mt >= ALWAYS_IDLE_DAYS * DAY and now - used.get(n, 0) >= ALWAYS_IDLE_DAYS * DAY:
             new = memmeta._set_load_scope(memmeta._lines(memmeta._read_bytes(p)))
             if new is not None:
                 memmeta._write_bytes(p, b"".join(new)); demoted.append(n)

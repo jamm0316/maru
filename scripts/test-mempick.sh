@@ -94,8 +94,8 @@ D=$(mktemp -d); mkdir -p "$D/state"
 t0=$(date +%s); echo '{"session_id":"abcdef12-0000"}' | MARU_DATA="$D" MARU_PICK_FAKE="$T/fake.sh" MARU_PICK_IDLE=5 bash "$SCRIPTS/mem-pick.sh"; rc=$?; t1=$(date +%s)
 ok "$rc" "0" "mem-pick.sh exit 0"
 ok "$([ $((t1 - t0)) -le 2 ] && echo fast)" "fast" "mem-pick.sh 는 기다리지 않고 돌아온다"
-for _ in $(seq 30); do [ -p "$D/state/pick/pool-1.fifo" ] && break; sleep 0.1; done
-ok "$(ls "$D/state/pick" | grep -c 'fifo$')" "2" "mem-pick.sh 가 자리 둘을 띄운다"
+for _ in $(seq 30); do [ -p "$D/state/pick/pool-2.fifo" ] && break; sleep 0.1; done
+ok "$(ls "$D/state/pick" | grep -c 'fifo$')" "3" "mem-pick.sh 가 자리 셋을 띄운다"
 pkill -f "mempick.py warm $D"; sleep 0.3; rm -rf "$D"
 echo "test-mempick: $pass 통과, $fail 실패"
 [ "$fail" = 0 ]
