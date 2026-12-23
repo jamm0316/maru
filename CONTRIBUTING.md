@@ -44,7 +44,11 @@ Other `scripts/test-*.sh` files exist. Run the scripts that relate to the code y
 
 ## Continuous integration
 
-The workflow `.github/workflows/ci.yml` runs on a macOS runner. It runs `npm run build:native` and `npm test`. A second job runs `npm ci --ignore-scripts` and `npm run lint` (ESLint, settings in `app/eslint.config.js`). It runs for every push and every pull request.
+The workflow `.github/workflows/ci.yml` runs on Linux runners, for every pull request and every push to `main`. It has three jobs: `npm test`, `npm run lint` (ESLint, settings in `app/eslint.config.js`), and `scripts/test-mx.sh` with `scripts/test-devcheck.sh`.
+
+A failed job shows as a red check, but the run itself ends as success, so that GitHub sends no failure email. Look at each check, not at the run result.
+
+CI does not build the Swift helper or run the macOS-only tests. On a Mac, run `bash scripts/ci-local.sh` before you merge.
 
 ## Code signing
 

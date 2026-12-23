@@ -5,7 +5,7 @@
 - R1. 알림 목록은 하나다. 모아 보기는 승인함과 같은 `inboxView().notifications`(로그 알림 + 마루가 적은 결정 + 앱 알림)를 그린다. 앱 알림은 `<저장소>/data/notices.json` 에 최대 200개, 30일까지 남긴다.
 - R2. 같은 일은 한 번만 알린다. 앱이 앞에 있으면(창이 보이고 포커스가 있고 화면이 잠기지 않음) 앱 안 토스트만, 아니면 맥 알림(Electron `Notification`)만 보낸다. 맥 알림을 누르면 창을 띄우고 토스트와 같은 곳으로 간다.
 - R3. 작업의 답 알림은 안 읽음이 켜지는 순간(`trackUnread`)에만 만든다. 보고 있는 작업 공간(활성 + 창 포커스)에서는 생기지 않는다. 글은 세션 이름 + 답의 화면 블록 제목 + 첫 문장이다. 화면 블록이 없으면 첫 문장만 두 줄까지. 비밀처럼 보이는 글은 쓰지 않는다.
-- R4. 누르면 가는 곳: 답 알림은 그 작업 공간(다른 칸이면 칸도 바뀐다), 승인 알림은 승인함의 그 항목(결정 후보는 승인함 위젯), 새 기억은 기억 보기의 그 기억, 예약 결과는 예약 상세, 그 밖의 로그 알림은 모아 보기.
+- R4. 누르면 가는 곳: 답 알림은 그 작업 공간(다른 칸이면 칸도 바뀐다), 승인 알림은 승인함의 그 항목(결정 후보는 승인함 위젯), 새 기억은 기억 보기의 그 기억, 예약 결과는 예약 상세, 마루 리캡은 그 칸의 리캡 창(recap.md R17), 그 밖의 로그 알림은 모아 보기.
 - R5. 회고·새벽 정리 스크립트는 앱이 켜져 있으면(`app_alive`: `data/state/app.pid` 가 3분 안에 고쳐졌고 그 pid 가 살아 있음) 실패·되돌림 맥 알림을 직접 띄우지 않는다. 앱이 같은 일을 로그(`연속 실패 N회`, `되돌림`)에서 읽어 알린다. 앱이 꺼져 있으면 예전처럼 osascript 로 띄운다.
 - R6. 승인함 위젯에는 승인 대기와 다가오는 알림만 남는다. 위젯 머리 배지는 승인 대기 수만 센다. 알림 목록은 모아 보기에만 있다.
 - R7. 토스트는 오른쪽에서 밀려 들어와 6초(승인·답 기다림은 12초) 머문다. 마우스를 올리거나 포커스가 안에 있으면 멈춘다. 한 번에 3장까지, 넘치면 「N개 더」. 같은 작업 공간의 답 알림은 새것 하나로 합친다. 움직임 줄이기 설정에서는 움직이지 않는다.
@@ -39,7 +39,7 @@
 | notice-app-alive | scripts/lib.sh | `app_alive() {` | 스크립트가 앱이 켜져 있는지 보기 |
 
 ## 파일과 데이터
-- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
+- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched'|'recap', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok?, ask? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
 - `<저장소>/data/state/app.pid`: 앱 pid(1분마다 다시 쓴다, 끝날 때 지운다).
 - IPC: `notice:toast`(main→렌더러), `notice:go`(main→렌더러), `notice:clear`(렌더러→main), `notice:prefs`(렌더러→main, 종류·단계 또는 'reset'), `notice:ws-prefs`(렌더러→main, 세션 id·default|need|all|list|mute). 본 것 표시는 `inbox:mark-seen` 을 같이 쓴다.
 - 로그 코드: `연속 실패 N회(<누구> <종류>)` 줄 → `reflect.fail`·`failAuth`·`failEnv`, `dream.*` 같은 셋.

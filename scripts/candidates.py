@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-# @MX:NOTE 결정 후보 대기열(data/state/decision-candidates.txt)을 처리한다: 중요한 후보만 승인함에서 묻고, 나머지는 마루가 적은 뒤 알림에 되돌리기와 함께 보인다
+# @MX:NOTE 결정 후보 대기열(data/state/decision-candidates.txt)을 처리한다: 거의 모두 마루가 적은 뒤 알림에 되돌리기와 함께 보인다
 # @MX:SPEC docs/specs/memory-loop.md
 """결정 후보 대기열. 회고가 쌓은 `태그/슬러그[,…]|문장[|맥락|ask|auto]` 줄을 처리한다(대화에는 넣지 않는다, memory-loop R24).
 
-중요한 후보(배포·push·병합·출시, 삭제, 발신, 돈, 권한·보안, 기존 결정 뒤집기)는 승인함에서 사용자에게 묻는다.
-나머지는 list 가 부를 때 마루가 maru decide 와 같은 경로로 적고, data/state/decision-auto.json 에 남겨 알림에 되돌리기와 함께 보인다.
-회고가 ask 라고 하지 않았어도 중요 낱말이 있으면 묻는다(important). 자동 기록이 거부되면 묻는 쪽으로 돌린다.
+후보는 사용자가 이미 말로 정한 것이므로 묻지 않는다. list 가 부를 때 마루가 maru decide 와 같은 경로로 적고, data/state/decision-auto.json 에 남겨 알림에 되돌리기와 함께 보인다.
+되돌리기 어려운 일을 앞으로 묻지 않고 하게 만드는 후보만(needs_ask) 승인함에서 묻는다. 줄 끝의 ask|auto 는 형식으로만 남아 있고 판정에 쓰지 않는다.
+적을 프로젝트가 없는 후보는 묻지 않고 drop 으로 치우고, 문서가 거부한 후보는 묻지 않고 대기열에 남겨 다음에 다시 적는다.
 
 사용: MARU_DATA=<data> candidates.py list            → JSON {"ask":[{id, keys, text, ctx}], "auto":[{id, at, keys, text, ctx, d, undone}]}
       MARU_DATA=<data> candidates.py accept <id>     → 그 줄을 maru decide 로 적고 대기열에서 뺀다
       MARU_DATA=<data> candidates.py reject <id>     → 대기열에서 뺀다(같은 줄은 회고가 다시 올리지 못한다)
       MARU_DATA=<data> candidates.py undo <id>       → 마루가 적은 결정 줄을 설계 문서에서 뺀다(자동 기록의 id)
 종료 코드: 0 성공 / 1 실패(표준오류 한 줄) / 2 사용법 / 3 그 id 가 없음 / 4 잠금(잠시 뒤 다시) / 5 accept 가 거부됨(다시 눌러도 같다, 까닭 한 줄).
-accept 는 사용자가 직접 누른 것이므로 완료된 프로젝트에도 적고, 합쳐진 프로젝트는 대표 프로젝트에 적는다.
-처리한 줄은 data/state/decision-candidates-done.txt 에 `accept|reject|auto|decided<TAB>줄` 로 남긴다(200줄까지).
+완료된 프로젝트에도 적고, 합쳐진 프로젝트는 대표 프로젝트에 적는다.
+처리한 줄은 data/state/decision-candidates-done.txt 에 `accept|reject|auto|decided|drop<TAB>줄` 로 남긴다(200줄까지).
 """
 import json, os, re, stat, sys, tempfile, time
 
@@ -24,15 +24,17 @@ QUEUE, DONE, AUTO = "decision-candidates.txt", "decision-candidates-done.txt", "
 DONE_KEEP, AUTO_KEEP, AUTO_RUN = 200, 20, 3
 MAX_FILE = 65536
 CAND_RE = re.compile(r"^([^|]{3,200})\|([^|]{1,160})(?:\|([^|]{0,200})\|(ask|auto))?$")
-# 사람에게 물어야 하는 결정(사용자 결정 2026-12-15): 배포·push·병합·출시, 삭제, 발신, 돈, 권한·보안, 기존 결정(D-n) 뒤집기
-IMPORTANT_RE = re.compile(
-    r"배포|출시|릴리스|릴리즈|공개|업로드|푸시|병합|머지|삭제|지우|지운|폐기|발신|보내|메일|전송|게시|초대|공유|"
-    r"결제|송금|비용|요금|가격|돈|주문|구매|구독|권한|보안|비밀|토큰|인증|키를|키는|관리자|접근|"
-    r"되돌|뒤집|대체|대신|취소|D-\d|"
-    r"\b(?:deploy\w*|release\w*|ship\w*|launch\w*|publish\w*|upload\w*|push\w*|merg\w*|main|delet\w*|remov\w*|drop\w*|send\w*|sent|email\w*|mail|post\w*|invit\w*|shar\w*|"
-    r"pay\w*|pric\w*|cost\w*|billing|order\w*|buy\w*|purchas\w*|subscri\w*|"
-    r"permission\w*|secur\w*|secret\w*|token\w*|auth\w*|credential\w*|keys?|access\w*|sudo|admin\w*|"
-    r"revert\w*|revers\w*|supersed\w*|overrid\w*|cancel\w*|replac\w*|instead)\b", re.I)
+# 사람에게 묻는 결정(사용자 결정 2026-12-23): 되돌리기 어려운 일을 앞으로 묻지 않고 하게 만드는 것만. 아래 두 낱말 묶음이 문장에 함께 있을 때다.
+# 후보는 사용자가 이미 말로 정한 것이라, 배포·삭제 같은 낱말이 있다는 까닭만으로 다시 묻지 않는다.
+NOASK_RE = re.compile(
+    r"묻지\s*(?:않|말|도)|물어보지|안\s*(?:묻|물어)|(?:확인|승인|허락|동의)(?:을|은|도)?\s*(?:없이|받지\s*(?:않|말)|안\s*받|생략|건너|필요\s*없)|"
+    r"자동으로|알아서|자동\s*(?:배포|출시|게시|푸시|병합|머지|삭제|발송|전송|제출|결제|송금|주문|구매)|"
+    r"\b(?:without\s+(?:(?:my|user|any|the)\s+)?(?:asking|confirm\w*|approv\w*|permission)|(?:don't|do\s+not|never|no\s+need\s+to)\s+(?:ask|confirm)|no\s+(?:confirmation|approval)|skip\w*\s+(?:the\s+)?(?:confirm\w*|approv\w*)|automatically|auto[- ]?(?:merge|deploy|publish|release|push|delete|send|submit|pay)\w*)\b", re.I)
+RISKY_RE = re.compile(
+    r"배포|출시|릴리스|릴리즈|공개|게시|업로드|푸시|병합|머지|삭제|지우|지운|폐기|발신|발송|전송|보내|보낸|초대|제출|결제|송금|주문|구매|구독|돈|권한|보안|"
+    r"(?<![a-z])(?:deploy|releas|ship|launch|publish|upload|push|merg|delet|remov|drop|send|sent|email|mail|post|invit|submit|pay|order|buy|purchas|subscri|permission|secur|sudo)[a-z]*", re.I)
+# 「확인 없이 하지 않는다」처럼 확인을 지키라는 문장은 묻지 않는다
+KEEP_RE = re.compile(r"(?:없이|않고|자동으로|알아서)\s*[^.]{0,20}(?:지\s*(?:않|말|못)|금지)|\b(?:never|not|don't)\b[^.]{0,60}\b(?:without|automatically)\b", re.I)
 
 
 def _h(s):
@@ -65,16 +67,18 @@ def norm(s):
 
 
 def parse(line):
-    """(키 목록, 문장, 맥락, ask 여부) 또는 None. 옛 두 칸 줄은 맥락 없이 낱말로만 가린다."""
+    """(키 목록, 문장, 맥락, ask 여부) 또는 None. 옛 두 칸 줄은 맥락이 없다. ask 여부는 문장만 보고 정한다(needs_ask)."""
     m = CAND_RE.match(line)
     if not m or looks_secret(line): return None
     keys = [k.strip() for k in m.group(1).split(",") if k.strip()]
     text, ctx = strip_bad(m.group(2)).strip(), strip_bad(m.group(3) or "").strip()
-    return keys, text, ctx, m.group(4) != "auto" or important(text + " " + ctx)
+    text = re.sub(r"\bD-(\d+)", r"결정 \1", text)   # 설계 문서는 문장 속 D-n 을 거부한다: 옛 결정을 뒤집는 후보를 잃지 않게 풀어 쓴다
+    return keys, text, ctx, needs_ask(text)
 
 
-def important(s):
-    return IMPORTANT_RE.search(s or "") is not None
+def needs_ask(s):
+    s = s or ""
+    return bool(NOASK_RE.search(s) and RISKY_RE.search(s) and not KEEP_RE.search(s))
 
 
 def decided(data, keys, text):
@@ -143,27 +147,28 @@ def resolve_keys(data, keys):
     return out, dropped
 
 
-def _decide(data, keys, text, user=False):
-    """maru decide 와 같은 경로로 적는다. 성공하면 {키: D 번호}, 잠금이면 "busy", 쓰기 실패면 "retry", 거부면 None(까닭은 표준오류 한 줄).
-    합쳐진 프로젝트는 대표 프로젝트에 적는다. user=True(사용자가 「결정으로 적기」를 누름)이면 완료된 프로젝트에도 적고, 목록에 없는 키는 빼고 적는다."""
+def _decide(data, keys, text):
+    """maru decide 와 같은 경로로 적는다. 성공하면 {키: D 번호}, 잠금이면 "busy", 쓰기 실패면 "retry", 적을 프로젝트가 없으면 None, 문서가 거부하면 "refused"(둘 다 까닭은 표준오류 한 줄).
+    합쳐진 프로젝트는 대표 프로젝트에, 완료된 프로젝트는 그 문서에 적고, 목록에 없는 키는 빼고 적는다."""
     import contextlib, io, designdoc
     designdoc.LANG = "en" if os.environ.get("MARU_LANG") == "en" else "ko"
     en = designdoc.LANG == "en"
     rkeys, dropped = resolve_keys(data, keys)
-    if not rkeys or (dropped and not user):
+    if not rkeys:
+        if not designdoc.registry(data): return "retry"   # 프로젝트 목록을 못 읽었다: 후보 탓이 아니다
         sys.stderr.write(("No project to record this in (not in the project list: %s). Use Reject to clear it.\n" if en else
                           "적을 프로젝트가 없습니다(프로젝트 목록에 없음: %s). 「거절」로 치울 수 있어요.\n") % ", ".join(dropped or keys)[:120])
         return None
     buf, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
-        rc = designdoc.cmd_decide(data, [",".join(rkeys)], stdin=text.encode("utf-8"), allow_closed=user)
+        rc = designdoc.cmd_decide(data, [",".join(rkeys)], stdin=text.encode("utf-8"), allow_closed=True)
     if rc == 4: return "busy"   # 다른 결정 기록이 잠금을 잡고 있다: 거부가 아니다
     if rc != 0:
         # 첫 줄이 까닭이다. 뒤따르는 「아무 문서도 바꾸지 않았다」·「maru decide …」 안내는 앱 사용자에게 쓸모가 없다
         why = next((l for l in err.getvalue().split("\n") if l.strip()), "")
         sys.stderr.write(why + "\n")
         # 쓰기 실패(모두 되돌림)는 다시 누르면 될 수 있다: 거부와 나눈다
-        return "retry" if why.startswith(("쓰기 실패", "write failed")) else None
+        return "retry" if why.startswith(("쓰기 실패", "write failed")) else "refused"
     d = {}
     for l in buf.getvalue().split("\n"):
         m = re.match(r"^(\S+) D-(\d+)$", l.strip())
@@ -186,7 +191,7 @@ def cand_lock(state):
 
 
 def auto_record(data, items):
-    """중요하지 않은 후보를 마루가 적는다(한 번에 AUTO_RUN 개까지). 거부되면 그 줄을 묻는 쪽(ask)으로 바꿔 둔다. 남은 항목을 돌려준다.
+    """묻지 않을 후보를 마루가 적는다(한 번에 AUTO_RUN 개까지). 적을 프로젝트가 없으면 치우고(처리 기록에 drop), 문서가 거부하면 묻지 않고 대기열에 둔다. 남은 항목을 돌려준다.
     다른 list·undo 가 돌고 있으면(잠금) 적지 않고 그대로 돌려준다. 잠금 안에서 줄이 아직 대기열에 있고 결정에 없는지 다시 본다(두 번 적지 않게)."""
     state = os.path.join(data, "state")
     path = os.path.join(state, QUEUE)
@@ -205,14 +210,13 @@ def _auto_record(data, items, state, path):
         cid, line, keys, text, ctx, ask = it
         if ask or n >= AUTO_RUN: rest.append(it); continue
         if line not in _read(path) or decided(data, keys, text): continue   # 다른 실행이 이미 처리했다
-        n += 1
         d = _decide(data, keys, text)
         q = _read(path)
-        if d in ("busy", "retry"): rest.append(it); continue   # 다음 갱신에 다시
-        if d is None:   # 자동으로 못 적었다: 사람에게 묻는다
-            nl = ",".join(keys) + "|" + text + "|" + ctx.replace("|", " ") + "|ask"
-            _write(path, [nl if l == line else l for l in q])
-            rest.append((_h(nl), nl, keys, text, ctx, True)); continue
+        if d in ("busy", "retry", "refused"): rest.append(it); continue   # 다음 갱신에 다시
+        if d is None:   # 다시 해도 못 적는다: 사용자가 눌러도 같으므로 묻지 않는다
+            _write(path, [l for l in q if l != line])
+            record_done(state, "drop", line); continue
+        n += 1   # 적은 것만 센다: 못 적는 줄이 뒤의 줄을 막지 않게
         rec = {"id": cid, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "keys": keys, "text": text, "ctx": ctx, "d": d, "undone": False}
         _write(os.path.join(state, AUTO), [json.dumps((read_auto(state) + [rec])[-AUTO_KEEP:], ensure_ascii=False)])
         _write(path, [l for l in q if l != line])
@@ -281,12 +285,12 @@ def main(argv):
     if not hit: return 3
     cid, line, keys, text = hit[0][:4]
     if cmd == "accept":
-        d = _decide(data, keys, text, user=True)
+        d = _decide(data, keys, text)
         if d == "busy":
             sys.stderr.write("Another decision is being recorded. Try again in a moment.\n" if os.environ.get("MARU_LANG") == "en" else "다른 결정을 적는 중입니다. 잠시 뒤 다시 눌러 주세요.\n")
             return 4
         if d == "retry": return 1
-        if d is None: return 5
+        if d in (None, "refused"): return 5
     state = os.path.join(data, "state")
     path = os.path.join(state, QUEUE)
     try:

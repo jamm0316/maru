@@ -9,7 +9,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - Text across the whole app is 10% larger. To change the size, use "Bigger Text" (⌘+), "Smaller Text" (⌘-) and "Default Text Size" (⌘0) in the new View menu. Maru remembers your choice.
 
+## [1.10.5] - 2026-12-23
+
+### Changed
+- Maru no longer asks you to confirm decisions you already made in conversation. It records them and lists them in notifications with "Undo". The approval inbox asks only when a decision would let Maru do something hard to reverse, such as a release, a deletion or a message, without asking you first.
+
 ### Fixed
+- Maru Recap now shows each month as a few big things instead of small task titles, so you can recall what you did at a glance. Click a big thing to see the tasks in it. A recap you already made can switch to the new look without starting over.
+- A recap button now appears at the top of the window, next to the bell, when a recap can be made, is being made, or is ready. Before, you had to find it in the user menu.
+- Maru tells you when a recap can be made, is ready, or could not finish: a notification appears, stays under the bell, and opens the recap when you click it. Before, only one line showed for 8 seconds.
+- On the phone, the conversation no longer jumps to the top after you send a message.
 - Finished and already decided items now leave "Today's todos" soon after the conversation. Before, Maru could not see the current list while it reviewed a conversation, so it often left the list unchanged for fear of erasing other items. The nightly cleanup now also checks the list against recent decisions.
 
 ## [1.10.4] - 2026-12-23

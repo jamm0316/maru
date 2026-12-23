@@ -245,11 +245,11 @@
     if (it) { if (trickCur.turn !== null && turnAt === trickCur.turn && (!nx || nx.role === 'user')) frag.push(trickCur.el); return; }
     frag.push(trickCur.el); // 그 턴을 못 찾으면 맨 아래
   }
-  function trickAttach(r, card) { // card: 다른 카드(마루 리캡 알림)를 같은 자리에 둘 때
+  function trickAttach(r) {
     if (trickCur || !activeId || readCurId !== activeId || readEl.hidden) return false;
     let turn = null;
     for (let i = readItems.length - 1; i >= 0; i--) { const x = readItems[i]; if (x && x.role === 'user' && Number.isFinite(x.at)) { turn = x.at; break; } }
-    trickCur = { id: r.id, ws: activeId, turn, el: card || trickCard(r) };
+    trickCur = { id: r.id, ws: activeId, turn, el: trickCard(r) };
     readRender();
     return true;
   }
@@ -269,7 +269,6 @@
     trickBusy = true;
     try {
       trickRollDay();
-      if (kind === 'turn' && await rcOffer()) return; // 마루 리캡 알림(recap.md R4)이 먼저다
       if (!tipsState) await tipsLoad();
       if (!tipsState.enabled || tipsState.off) return;
       const peek = kind === 'start';

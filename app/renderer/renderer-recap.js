@@ -1,12 +1,15 @@
 'use strict';
-// @MX:NOTE 렌더러 조각: 마루 리캡 창(넣을 것 고르기, 만드는 중, 카드 넘겨 보기, 목록)과 채팅 알림 카드. 세기는 lib/recap.js, 저장과 모델 호출은 main/recap.js
+// @MX:NOTE 렌더러 조각: 마루 리캡 창(넣을 것 고르기, 만드는 중, 카드 넘겨 보기, 목록)과 위쪽 막대의 리캡 단추. 세기는 lib/recap.js, 저장과 모델 호출은 main/recap.js
 // @MX:SPEC docs/specs/recap.md
 // 일지에서 온 글은 el()·textContent 로만 넣는다. 색은 style.css :root 의 --rc-* 만 쓴다
   const rcCalm = window.matchMedia('(prefers-reduced-motion:reduce)');
-  const RC_BG = { cover: 'blue', pile: 'yellow', kind: 'coral', quiz: 'green', found: 'teal', made: 'sky', months: 'red', day: 'ink', signs: 'forest', type: 'pink', path: 'sand', sum: 'navy' };
+  const RC_BG = { cover: 'blue', pile: 'yellow', kind: 'coral', type: 'pink', sum: 'navy' }; const RC_MONTH_BG = ['sky', 'green', 'sand', 'pink', 'teal', 'yellow', 'coral'];
+  const rcBg = (c) => (c.t === 'month' ? RC_MONTH_BG[(c.m - 1) % RC_MONTH_BG.length] : RC_BG[c.t]);
+  const rcKey = (c) => (c.t === 'month' ? 'month' + c.ym : c.t);
   const RC_DOG = { beagle: 'beagle', corgi: 'corgi', poodle: 'poodle', retriever: 'golden', maltese: 'maltese', mix: 'golden' };
   let rcView = null; let rcAt = 0; let rcHide = new Set(); let rcId = ''; let rcMode = ''; let rcMoving = false; let rcFresh = 0;
   let rcList = null; let rcWalk = 0; let rcMsgT = 0; let rcDragX = null; let rcDragged = false; let rcSeq = 0;
+  const rcSeeing = (t) => rcOpen() && !!rcList && rcList.space === t.space && rcId === t.id; // 알림(notices.md)이 가리키는 리캡의 창이 열려 있나
   const rcOpen = () => modals.some((m) => m.el === $('dlg-recap'));
 
   // ---- 만들기 도우미 ----
@@ -24,7 +27,7 @@
   const rcKind = (k) => T('rc.k.' + k);
   const rcNum = (n) => T(n === 1 ? 'rc.n1' : 'rc.n', { n });
 
-  // ---- 카드 열두 가지. 카드마다 앞면에 넣을 요소 배열을 준다 ----
+  // ---- 카드 여섯 가지(달 카드는 달마다 한 장). 카드마다 앞면에 넣을 요소 배열을 준다 ----
   const rcH = (text, cls, css) => rcEl('h2', 'rc-h ' + (cls || ''), text, css);
   const rcAll = (f, css) => rcBtn('rc-all', T('rc.all'), () => rcListOpen(f), css);
   const RC_CARD = {
@@ -62,65 +65,18 @@
       });
       return out;
     },
-    quiz(c) {
-      const bone = rcIcon('rc-bone', '-2 -4 104 52', 'rc-qbone', { left: px(16 + c.answer * 144) });
-      const dog = rcDog('sniff0', 3, { left: '20px', top: '203px' }); const cap = rcEl('p', 'rc-qcap', T('rc.quiz.ask')); cap.setAttribute('role', 'status');
-      const mounds = []; const btns = []; const label = (i) => { const b = btns[i]; b.replaceChildren(rcEl('span', '', c.list[i].name), rcEl('span', '', rcNum(c.list[i].n))); };
-      c.list.forEach((q, i) => {
-        mounds.push(rcEl('div', 'rc-mound', undefined, { left: px(16 + i * 144) }));
-        const b = rcBtn('rc-qb', undefined, () => {
-          label(i); mounds[i].classList.add('dug'); if (bone.classList.contains('on')) return;
-          if (i !== c.answer) { cap.textContent = T('rc.quiz.no', { n: q.n }); return; }
-          btns.forEach((_, j) => label(j)); bone.classList.add('on'); cap.textContent = T('rc.quiz.yes', { n: q.n });
-          if (!c.answer) dog.style.left = '150px'; let n = 0; rcPaint(dog, 'wag0'); if (!rcCalm.matches) { const t = setInterval(() => { if (!dog.isConnected || n++ > 12) { clearInterval(t); return; } rcPaint(dog, 'wag' + (n % 2)); }, 140); }
-        }, { left: px(16 + i * 144) });
-        b.append(rcEl('span', '', q.name)); b.title = q.name; btns.push(b);
+    // 그 달의 큰 일. 많은 순서대로 칸의 높이가 다르고, 누르면 거기 든 일이 목록으로 나온다
+    month(c) {
+      const H = [[376], [228, 140], [200, 96, 64], [176, 84, 100, 100]][c.big.length - 1]; let top = 160;
+      const sub = rcNum(c.n) + (c.from ? ' · ' + T('rc.month.from', { d: rcDay(c.from) }) : c.upto ? ' · ' + T('rc.month.upto', { d: rcDay(c.upto) }) : '');
+      const out = [rcH(rcMon(c.m), 'rc-big rc-monn', { top: '14px' }), rcEl('p', 'rc-h rc-mons', T('rc.month.done', { n: sub }), { top: '118px' }), rcAll({ t: 'month', v: c.ym }, { right: '24px', top: '24px' }), rcDog('stand', 1.3, { right: '34px', top: '110px', transform: 'scaleX(-1)' })];
+      c.big.forEach((g, i) => {
+        const half = H.length === 4 && i > 1;
+        const b = rcBtn('rc-bigw b' + (H.length === 3 && i === 2 ? 's' : Math.min(i, 2)), undefined, () => rcListOpen({ t: 'big', v: g.key, name: g.t }), { left: px(half && i === 3 ? 228 : 24), top: px(top), width: px(half ? 196 : 400), height: px(H[i]), 'animation-delay': 0.15 + i * 0.13 + 's' });
+        b.append(rcEl('b', '', g.t), rcEl('span', '', rcNum(g.n))); if (!i) b.append(rcIcon('rc-bone', '-2 -4 104 52', 'rc-fy')); b.setAttribute('aria-label', g.t + ', ' + rcNum(g.n) + ', ' + T('rc.all')); out.push(b);
+        if (!half || i === 3) top += H[i] + 8;
       });
-      return [rcH(T('rc.quiz.h'), 'rc-pre', { top: '28px', 'font-size': '38px', 'line-height': '44px' }), rcEl('div', 'rc-soil'), bone, ...mounds, ...btns, dog, cap];
-    },
-    found(c) {
-      const h = rcH('', '', { top: '26px', 'font-size': '46px', 'line-height': '52px' }); h.append(rcEl('span', 'rc-small', T('rc.found.s')), T('rc.found.h'));
-      const out = [h];
-      c.list.forEach((r, i) => {
-        const b = rcEl('div', 'rc-ball', undefined, { left: px([18, 216, 64][i]), top: px([128, 206, 340][i]), 'animation-delay': i * 0.12 + 's' });
-        b.append(rcSvg('svg', { viewBox: '0 0 212 212', 'aria-hidden': 'true' }, rcSvg('circle', { cx: 106, cy: 106, r: 104 }), rcSvg('path', { d: 'M34 32Q74 -2 178 32M34 180Q138 214 178 180' })), rcEl('b', '', rcDay(r.day)), rcEl('span', '', r.title)); out.push(b);
-      });
-      out.push(rcDog('perk0', 2.4, { left: '292px', bottom: '8px', transform: 'scaleX(-1)' })); return out;
-    },
-    made(c) {
-      const h = rcH('', 'rc-big', { top: '24px', 'font-size': '72px', 'line-height': '78px' }); h.append(rcEl('span', 'rc-over', T('rc.made.h')), String(c.n), rcEl('span', 'rc-unit', T('rc.unit')));
-      return [h, rcAll({ t: 'kind', v: 'make' }, { right: '24px', top: '28px' }), ...c.list.map((d, i) => { const s = rcEl('div', 'rc-stick', undefined, { left: px([24, 52, 30, 58, 22][i]), top: px(150 + i * 70), rotate: [-2, 1.5, -1.5, 2, -1][i] + 'deg', 'animation-delay': i * 0.09 + 's' }); s.append(rcEl('i'), rcEl('b', '', d.title), rcEl('span', '', rcDay(d.day))); return s; }), rcDog('stand', 1.2, { right: '16px', bottom: '0', transform: 'scaleX(-1)' })];
-    },
-    months(c) {
-      const tag = rcEl('div', 'rc-tag'); const cap = rcEl('p', 'rc-h rc-s20 rc-c', '', { top: '432px' }); const row = rcEl('div', 'rc-mos' + (c.list.length > 6 ? ' many' : ''));
-      const box = rcEl('div', 'rc-tagt'); const m1 = rcEl('div', 'rc-big'); const nm = rcEl('div', 'rc-tagn'); const n1 = rcBtn('rc-big rc-tagc', '');
-      box.append(m1, nm, n1);
-      tag.append(rcSvg('svg', { viewBox: '-20 14 488 416', 'aria-hidden': 'true' }, rcSvg('path', { d: 'M-20 110Q224 190 468 110', class: 'rc-collar' }), rcSvg('ellipse', { cx: 224, cy: 160, rx: 19, ry: 32, class: 'rc-ring' }), rcSvg('circle', { cx: 224, cy: 296, r: 122, class: 'rc-fy' }), rcSvg('circle', { cx: 224, cy: 296, r: 108, class: 'rc-ln' })), box);
-      let cur = c.list[c.best];
-      const show = (i, first) => {
-        const m = c.list[i]; cur = m; m1.textContent = rcMon(m.m); nm.textContent = m.names.length ? T('rc.month.of', { p: m.names.join(' · ') }) : T('rc.month.many'); n1.textContent = rcNum(m.n); n1.setAttribute('aria-label', rcNum(m.n) + ', ' + T('rc.all'));
-        cap.textContent = m.times ? T(m.times.x >= 2 ? 'rc.month.times' : 'rc.month.times15', { m: rcMon(m.times.m), x: m.times.x }) : m.pick;
-        [...row.children].forEach((b, j) => { b.classList.toggle('on', j === i); b.setAttribute('aria-pressed', String(j === i)); });
-        if (!first && !rcCalm.matches) { tag.style.animation = 'none'; void tag.offsetWidth; tag.style.animation = ''; }
-      };
-      n1.addEventListener('click', () => { if (!rcDragged) rcListOpen({ t: 'month', v: cur.ym }); });
-      c.list.forEach((m, i) => row.append(rcBtn('rc-mo', rcMon(m.m), () => show(i, false)))); show(c.best, true);
-      return [rcH(T('rc.month.h'), '', { top: '26px', 'font-size': '34px', 'line-height': '40px' }), tag, cap, row];
-    },
-    day(c) {
-      const out = [rcH(T('rc.day.h', { d: rcDay(c.day) }), '', { top: '28px', 'font-size': '32px', 'line-height': '38px' })];
-      const b = rcBtn('rc-big rc-dayn' + (c.n > 9 ? ' two' : ''), undefined, () => rcListOpen({ t: 'day', v: c.day })); b.append(String(c.n), rcEl('span', '', T('rc.unit'))); b.setAttribute('aria-label', rcNum(c.n) + ', ' + T('rc.all')); out.push(b);
-      const shown = c.list.length > 7 ? 6 : 7;
-      c.list.slice(0, shown).forEach((a, i) => { const r = rcEl('div', 'rc-dayr', undefined, { top: px(300 + i * 34), 'animation-delay': i * 0.12 + 's' }); r.append(rcIcon('rc-paw', '0 0 24 24', ''), rcEl('span', '', a.title)); out.push(r); });
-      if (c.list.length > shown) { const r = rcEl('div', 'rc-dayr', undefined, { top: px(300 + shown * 34) }); r.append(rcIcon('rc-paw', '0 0 24 24', ''), rcEl('span', '', T('rc.more', { n: c.list.length - shown }))); out.push(r); }
       return out;
-    },
-    signs(c) {
-      const h = rcH('', '', { top: '26px', 'font-size': '34px', 'line-height': '40px' }); const n = rcBtn('rc-big rc-signn', T('rc.sign.n', { n: c.n }), () => rcListOpen({ t: 'kind', v: 'decide' })); h.append(n, T('rc.sign.h'));
-      return [h, rcEl('div', 'rc-post'), ...c.list.map((d, i) => {
-        const b = rcBtn('rc-sign s' + i, undefined, () => { const o = b.classList.toggle('open'); b.setAttribute('aria-expanded', String(o)); b.replaceChildren(...(o ? [rcEl('span', 'rc-why', d.text)] : [rcEl('b', '', d.title), rcEl('span', '', rcDay(d.day))])); }, { top: px(172 + i * 112), 'animation-delay': i * 0.12 + 's' });
-        b.setAttribute('aria-expanded', 'false'); b.append(rcEl('b', '', d.title), rcEl('span', '', rcDay(d.day))); return b;
-      })];
     },
     type(c) {
       const face = rcIcon('dog-' + RC_DOG[c.type], '0 0 24 24', 'rc-face rc-pop' + (c.type === 'mix' ? ' mix' : ''), { left: '-40px', top: '140px', width: '528px', height: '528px' }); face.addEventListener('click', () => { if (!rcDragged) face.classList.toggle('tilt'); });
@@ -128,30 +84,24 @@
       const w = rcEl('div', 'rc-why2'); w.append(rcEl('b', '', T('rc.type.' + c.type + '.t', c)), rcEl('span', '', T('rc.type.' + c.type + '.d', c)));
       return [face, h, w];
     },
-    path(c) {
-      const X = (i) => (i % 2 ? 104 : 56); const Y = (i) => 156 + 76 * i; let d = 'M56 156'; for (let i = 1; i < c.list.length; i++) d += 'C' + X(i - 1) + ' ' + (Y(i - 1) + 38) + ' ' + X(i) + ' ' + (Y(i) - 38) + ' ' + X(i) + ' ' + Y(i);
-      const dog = rcDog('stand', 1.8, { left: '0', top: '0' }); const to = (i) => { dog.style.transform = 'translate(' + (X(i) - 50) + 'px,' + (Y(i) - 68) + 'px)'; }; dog.classList.add('walk'); to(c.list.length - 1);
-      const svg = rcSvg('svg', { viewBox: '0 0 448 560', class: 'rc-road', 'aria-hidden': 'true' }, rcSvg('path', { d, pathLength: 1 }), ...c.list.map((_, i) => rcSvg('circle', { cx: X(i), cy: Y(i), r: 13 })));
-      return [rcH(T('rc.path.h'), 'rc-pre', { top: '26px', 'font-size': '34px', 'line-height': '41px' }), svg, ...c.list.map((s, i) => { const b = rcBtn('rc-stop', undefined, () => to(i), { top: px(132 + 76 * i) }); b.append(rcEl('b', '', rcDay(s.day)), rcEl('span', '', s.title)); return b; }), dog];
-    },
-    sum() {
+    // 한눈에: 달마다 가장 큰 일. 달 수에 따라 줄 → 두 칸 → 달력이 된다. 누르면 그 달 카드로 간다
+    sum(c) {
       const h = rcH('', '', { top: '18px', 'font-size': '28px', 'line-height': '36px' }); h.append(rcEl('span', 'rc-small', rcName(rcView.id)), rcEl('span', 'rc-big rc-sumn', rcNum(rcView.total)), T('rc.sum.h'));
-      const V = { kind: (c) => [c.n, rcKind(c.kind)], made: (c) => [c.n, T('rc.made.h')], months: (c) => { const m = c.list[c.best]; return [m.n, T('rc.sum.month', { m: rcMon(m.m) })]; }, day: (c) => [c.n, T('rc.sum.day', { d: rcDay(c.day) })], signs: (c) => [T('rc.sign.n', { n: c.n }), T('rc.sign.h')], type: (c) => [T('rc.type.' + c.type), T('rc.sum.type')], found: (c) => [c.list.length, T('rc.found.h')], path: (c) => [rcDay(c.list[0].day), T('rc.sum.first')] };
-      const cards = rcShown().filter((c) => V[c.t]); const pick = ['kind', 'made', 'months', 'day', 'signs', 'type', 'found', 'path'].map((t) => cards.find((c) => c.t === t)).filter(Boolean).slice(0, 6);
-      return [h, ...pick.map((c, i) => {
-        const [a, b] = V[c.t](c); const x = rcBtn('rc-tile rc-bg-' + RC_BG[c.t], undefined, () => rcGo(rcShown().indexOf(c), -1), { left: px(24 + (i % 2) * 204), top: px(128 + (i >> 1) * 112), 'animation-delay': i * 0.07 + 's' });
-        x.append(c.t === 'type' ? rcIcon('dog-' + RC_DOG[c.type], '0 0 24 24', c.type === 'mix' ? 'mix' : '') : rcIcon(c.t === 'made' || c.t === 'kind' ? 'rc-bone' : 'rc-paw', c.t === 'made' || c.t === 'kind' ? '-2 -4 104 52' : '0 0 24 24', 'rc-tint'), rcEl('b', '', typeof a === 'number' ? rcNum(a) : a), rcEl('span', '', b)); return x;
-      }), rcDog('sleep0', 1.7, { left: '24px', bottom: '12px' }), rcEl('div', 'rc-mark', T('rc.brand'))];
+      const n = c.list.length; const cols = n <= 4 ? 1 : n <= 6 ? 2 : 3; const rows = Math.max(2, Math.ceil(n / cols)); const w = (400 - 8 * (cols - 1)) / cols; const ht = Math.min(164, (352 - 8 * (rows - 1)) / rows); const most = c.list.reduce((a, b) => (b.n > a.n ? b : a));
+      return [h, ...c.list.map((m, i) => {
+        const x = rcBtn('rc-tile c' + cols + (n <= 2 ? ' wide' : '') + (m === most && n > 1 ? ' most' : ''), undefined, () => { const at = rcShown().findIndex((k) => k.ym === m.ym); if (at >= 0) rcGo(at, -1); else rcListOpen({ t: 'month', v: m.ym }); }, { left: px(24 + (i % cols) * (w + 8)), top: px(122 + Math.floor(i / cols) * (ht + 8)), width: px(w), height: px(ht), 'animation-delay': i * 0.06 + 's' });
+        x.append(rcEl('b', '', rcMon(m.m))); const names = m.big.slice(0, n <= 2 ? 3 : 1).map((g) => g.t); const p = rcEl('span', 'rc-tn'); for (const t of names.length ? names : [rcNum(m.n)]) p.append(rcEl('i', '', t)); x.append(p); return x;
+      }), rcDog('sleep0', 1.4, { left: '24px', bottom: '6px' }), rcEl('div', 'rc-mark', T('rc.brand'))];
     },
   };
   // 카드 뒷면(어떻게 셌나요?): 셈의 근거 두 줄까지
-  const RC_HOW = { pile: 2, kind: 2, quiz: 2, found: 2, made: 2, months: 2, day: 2, signs: 2, type: 2, path: 2 };
+  const RC_HOW = { pile: 2, month: 2, kind: 2, type: 2 };
   const rcDone = () => rcView.items.filter((i) => i.kind !== 'decide');
-  const rcShown = () => rcView.cards.filter((c) => !rcHide.has(c.t));
+  const rcShown = () => rcView.cards.filter((c) => !rcHide.has(rcKey(c)));
 
   // ---- 넘기기 ----
   function rcCardEl(c) {
-    const e = rcEl('div', 'rc-card rc-bg-' + RC_BG[c.t]); const f = rcEl('div', 'rc-f rc-t-' + c.t); f.append(...RC_CARD[c.t](c)); e.append(f);
+    const e = rcEl('div', 'rc-card rc-bg-' + rcBg(c)); const f = rcEl('div', 'rc-f rc-t-' + c.t); f.append(...RC_CARD[c.t](c)); e.append(f);
     if (RC_HOW[c.t]) { const b = rcEl('div', 'rc-b'); b.inert = true; b.append(rcEl('h3', '', T('rc.how'))); for (let i = 1; i <= RC_HOW[c.t]; i++) b.append(rcEl('p', '', T('rc.how.' + c.t + '.' + i, { n: rcView.total }))); e.append(b); }
     return e;
   }
@@ -167,8 +117,8 @@
     if (rcAt) add('rc.prev', '', () => rcStep(-1)); else if (rcList && (rcList.saved.length > 1 || (rcList.open && rcList.open !== rcId))) add('rc.others', '', () => rcHome(rcList.open && rcList.open !== rcId ? rcList.open : ''));
     if (c.t === 'cover') { if (rcFresh) add('rc.update', '', () => rcHome(rcId)).title = T('rc.update.tip', { n: rcFresh }); add('rc.open', 'go', () => rcStep(1)); }
     else if (c.t === 'sum') { add('rc.png', '', rcPng); add('rc.copy', 'go', rcCopy); }
-    else { if (RC_HOW[c.t]) { const h = add('rc.how', '', () => { const e = $('rc-dk').querySelector('.rc-card:not(.out)'); const o = e.classList.toggle('bk'); e.querySelector('.rc-f').inert = o; e.querySelector('.rc-b').inert = !o; h.textContent = T(o ? 'rc.front' : 'rc.how'); }); } add('rc.drop', '', () => { const at = rcAt; rcHide.add(c.t); rcGo(Math.min(at, rcShown().length - 1), 1); rcSay(T('rc.dropped'), () => { rcHide.delete(c.t); rcGo(Math.max(0, rcShown().indexOf(c)), -1); }); }); add('rc.next', 'go', () => rcStep(1)); }
-    const nx = l[rcAt + 1]; const dk = $('rc-dk'); const o = dk.querySelector('.rc-nx'); if (o) o.remove(); if (nx) { const b = rcBtn('rc-nx rc-bg-' + RC_BG[nx.t], undefined, () => rcStep(1)); b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); dk.prepend(b); }
+    else { if (RC_HOW[c.t]) { const h = add('rc.how', '', () => { const e = $('rc-dk').querySelector('.rc-card:not(.out)'); const o = e.classList.toggle('bk'); e.querySelector('.rc-f').inert = o; e.querySelector('.rc-b').inert = !o; h.textContent = T(o ? 'rc.front' : 'rc.how'); }); } add('rc.drop', '', () => { const at = rcAt; rcHide.add(rcKey(c)); rcGo(Math.min(at, rcShown().length - 1), 1); rcSay(T('rc.dropped'), () => { rcHide.delete(rcKey(c)); rcGo(Math.max(0, rcShown().indexOf(c)), -1); }); }); add('rc.next', 'go', () => rcStep(1)); }
+    const nx = l[rcAt + 1]; const dk = $('rc-dk'); const o = dk.querySelector('.rc-nx'); if (o) o.remove(); if (nx) { const b = rcBtn('rc-nx rc-bg-' + rcBg(nx), undefined, () => rcStep(1)); b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); dk.prepend(b); }
   }
   function rcGo(k, dir) {
     const l = rcShown(); if (rcMoving || k < 0 || k >= l.length) return;
@@ -190,19 +140,19 @@
   // 옮겨 쓸 글: 가지 수, 종류, 만든 것, 정한 것. 프로젝트 이름은 넣지 않는다
   function rcText() {
     const v = rcView; const L1 = [rcName(v.id) + ' (' + rcDay(v.from) + ' ~ ' + rcDay(v.upto) + ')', T('rc.txt.total', { n: v.total })]; const by = Lib.RECAP_KINDS.map((k) => [k, rcDone().filter((i) => i.kind === k)]).filter((x) => x[1].length);
-    L1.push(by.map(([k, a]) => rcKind(k) + ' ' + a.length).join(', ')); const sec = (h, a) => { if (a.length) L1.push('', h, ...a.map((i) => '- ' + i.title + ' (' + rcDay(i.day) + ')')); };
-    sec(T('rc.made.h'), rcDone().filter((i) => i.kind === 'make').slice(-30)); sec(T('rc.k.decide'), v.items.filter((i) => i.kind === 'decide').slice(-15)); L1.push('', T('rc.limit')); return L1.join('\n');
+    L1.push(by.map(([k, a]) => rcKind(k) + ' ' + a.length).join(', ')); 
+for (const m of (v.cards.find((c) => c.t === 'sum') || { list: [] }).list) if (m.big.length) L1.push('', rcMon(m.m) + ' (' + rcNum(m.n) + ')', ...m.big.map((g) => '- ' + g.t + ' (' + rcNum(g.n) + ')')); L1.push('', T('rc.limit')); return L1.join('\n');
   }
   async function rcCopy() { const r = await window.maru.recapCopy(rcText()).catch(() => null); rcSay(T(r && r.ok ? 'rc.copied' : 'rc.fail.copy')); }
 
   // ---- 목록: 숫자를 누르면 센 것을 모두 보인다. 빼기·종류 바꾸기는 바로 다시 센다 ----
   function rcListOpen(f, keepTop) {
     const dk = $('rc-dk'); const o = dk.querySelector('.rc-list'); if (o) o.remove();
-    const hit = (i) => f.t === 'bare' || (f.t === 'all' ? i.kind !== 'decide' : f.t === 'kind' ? i.kind === f.v : i.kind !== 'decide' && (f.t === 'month' ? i.day.slice(0, 7) : i.day) === f.v); const its = rcView.items.filter(hit); const off = rcView.removed.filter(hit);
+    const hit = (i) => f.t === 'bare' || (f.t === 'all' ? i.kind !== 'decide' : f.t === 'kind' ? i.kind === f.v : f.t === 'big' ? i.big === f.v : i.kind !== 'decide' && (f.t === 'month' ? i.day.slice(0, 7) : i.day) === f.v); const its = rcView.items.filter(hit); const off = rcView.removed.filter(hit);
     const e = rcEl('div', 'rc-list'); const head = rcEl('div', 'rc-lh'); const x = rcBtn('', T('common.close'), () => { if (f.t === 'bare') { rcHome(rcId); return; } e.remove(); $('rc-br').inert = false; const c = dk.querySelector('.rc-card'); if (c) c.inert = false; const g = $('rc-br').querySelector('.go'); if (g) g.focus({ preventScroll: true }); });
-    x.dataset.x = '1'; head.append(rcEl('b', '', (f.t === 'all' || f.t === 'bare' ? T('rc.list.all') : f.t === 'kind' ? rcKind(f.v) : f.t === 'month' ? T('rc.list.on', { d: rcMon(Number(f.v.slice(5))) }) : T('rc.list.on', { d: rcDay(f.v) })) + ' ' + rcNum(its.length)), x);
+    x.dataset.x = '1'; head.append(rcEl('b', '', (f.t === 'all' || f.t === 'bare' ? T('rc.list.all') : f.t === 'kind' ? rcKind(f.v) : f.t === 'big' ? f.name : f.t === 'month' ? T('rc.list.on', { d: rcMon(Number(f.v.slice(5))) }) : T('rc.list.on', { d: rcDay(f.v) })) + ' ' + rcNum(its.length)), x);
     const body = rcEl('div', 'rc-lb'); body.tabIndex = 0;
-    const edit = async (it, ch) => { const top = body.scrollTop; const r = await window.maru.recapEdit(rcId, it.id, ch, rcList.space).catch(() => null); if (!rcOpen()) return; if (r && r.reason === 'moved') { rcClose(); return; } if (!r || !r.ok) { rcSay(T(r && r.reason === 'busy' ? 'rc.fail.busy' : 'rc.fail.save')); rcListOpen(f, top); return; } const now = rcShown()[rcAt]; const t = now ? now.t : ''; rcView = r.view; rcMoving = false; if (!rcView.cards.length) { rcBare(); return; } const n = rcShown().findIndex((c) => c.t === t); rcGo(n >= 0 ? n : Math.min(rcAt, rcShown().length - 1), 0); rcListOpen(now ? f : { t: 'all' }, top); };
+    const edit = async (it, ch) => { const top = body.scrollTop; const r = await window.maru.recapEdit(rcId, it.id, ch, rcList.space).catch(() => null); if (!rcOpen()) return; if (r && r.reason === 'moved') { rcClose(); return; } if (!r || !r.ok) { rcSay(T(r && r.reason === 'busy' ? 'rc.fail.busy' : 'rc.fail.save')); rcListOpen(f, top); return; } const now = rcShown()[rcAt]; const t = now ? rcKey(now) : ''; rcView = r.view; rcMoving = false; if (!rcView.cards.length) { rcBare(); return; } const n = rcShown().findIndex((c) => rcKey(c) === t); rcGo(n >= 0 ? n : Math.min(rcAt, rcShown().length - 1), 0); rcListOpen(now ? f : { t: 'all' }, top); };
     const row = (it, gone) => {
       const d = rcEl('div', 'rc-row' + (gone ? ' gone' : '')); const src = rcEl('div', 'rc-src'); src.hidden = true; for (const s of it.src) src.append(rcEl('p', '', rcDay(s.day) + ' · ' + s.text));
       const t = rcBtn('rc-rt', it.title, () => { src.hidden = !src.hidden; t.setAttribute('aria-expanded', String(!src.hidden)); }); t.setAttribute('aria-expanded', 'false'); t.title = T('rc.src');
@@ -246,7 +196,19 @@
   async function rcShow(id) {
     const seq = ++rcSeq; const [r, g] = await Promise.all([window.maru.recapGet(id, rcList.space).catch(() => null), window.maru.recapGroups(id, rcList.space).catch(() => null)]); if (seq !== rcSeq || !rcOpen()) return;
     rcId = id; rcFresh = g && g.ok ? g.fresh : 0; if (r && r.reason === 'moved') { rcClose(); return; } if (!r || !r.ok || !(r.view.items.length + r.view.removed.length)) { rcHome(id); return; }
+    rcCtaSync(); if (r.view.stale) { rcUpgrade(id); return; }
     rcView = r.view; rcHide = new Set(); rcMode = 'cards'; rcMoving = false; $('rc-br').inert = false; $('rc-dk').replaceChildren(); $('rc-pg').replaceChildren(); if (rcView.cards.length) rcGo(0, 0); else rcBare();
+  }
+  // 달마다 큰 일이 없는 리캡(옛 모양이거나 만들다 끊긴 것): 묶어 둔 일은 그대로 두고 큰 일만 묻는다. 누르기 전에는 모델을 부르지 않는다
+  function rcUpgrade(id) {
+    const err = rcEl('p', 'rc-err'); err.setAttribute('role', 'alert');
+    const go = rcBtn('go', T('rc.new.go'), async () => {
+      const seq = ++rcSeq; go.disabled = true; const x = await window.maru.recapStart(id, null, rcList.space).catch(() => null); // null: 새 기록은 넣지 않고 이미 묶은 일의 큰 일만 묻는다
+      if (seq !== rcSeq || !rcOpen()) return; go.disabled = false;
+      if (x && x.reason === 'moved') { rcClose(); return; } if (!x || !x.ok) { err.textContent = T('rc.fail.' + (x && ['busy', 'space', 'empty', 'save'].includes(x.reason) ? x.reason : 'run')); return; }
+      if (x.ready) rcShow(id); else rcBusy({ id, done: 0, total: x.total });
+    });
+    rcSheet(rcDog('perk0', 3), rcEl('h2', '', T('rc.new.h')), rcEl('p', '', T('rc.new.d')), rcEl('p', 'rc-fine', T('rc.new.fine')), err, rcFoot(rcBtn('', T('common.close'), rcClose), go)).classList.add('short'); go.focus();
   }
   // 셀 것이 하나도 없을 때(모두 뺐거나 사적인 일로 보임): 카드 대신 목록을 열어 다시 넣을 수 있게 한다
   function rcBare() { rcAt = 0; clearInterval(rcWalk); $('rc-dk').replaceChildren(); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); rcListOpen({ t: 'bare' }); }
@@ -257,10 +219,10 @@
   async function openRecap(id) {
     let r = null; try { r = await window.maru.recapList(); } catch (e) { r = null; } if (rcOpen() || modalOpen()) return;
     rcList = r && r.ok ? r : { open: '', saved: [], busy: null }; openModal($('dlg-recap'), $('rc-x'), { close: rcEsc }); rcFit();
-    if (rcList.busy && rcList.busy.space === rcList.space) { rcBusy(rcList.busy); return; }
+    if (rcList.busy && rcList.busy.space === rcList.space && !(id && id !== rcList.busy.id && rcList.saved.includes(id))) { rcBusy(rcList.busy); return; }
     const to = id || rcList.open || rcList.saved[0] || ''; if (rcList.saved.includes(to)) rcShow(to); else rcHome(to);
   }
-  const rcSpaceSync = () => { if (rcOpen() && rcList && rcList.space && rcList.space !== spCur) rcClose(); }; // 칸이 바뀌면 닫는다(다른 칸의 기록 위에서 고르거나 고치지 않게)
+  const rcSpaceSync = () => { if (rcOpen() && rcList && rcList.space && rcList.space !== spCur) rcClose(); if (rcCtaAt !== spCur) { rcCta = null; rcCtaPaint(); rcCtaSync(); } }; // 칸이 바뀌면 닫는다(다른 칸의 기록 위에서 고르거나 고치지 않게)
   $('rc-x').addEventListener('click', rcClose);
   window.addEventListener('resize', rcFit);
   $('dlg-recap').addEventListener('keydown', (e) => { if (rcMode !== 'cards' || $('rc-dk').querySelector('.rc-list') || e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'ArrowRight') { e.preventDefault(); rcStep(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); rcStep(-1); } });
@@ -268,23 +230,24 @@
   window.addEventListener('pointerup', (e) => { if (rcDragX === null) return; const d = e.clientX - rcDragX; rcDragX = null; if (Math.abs(d) > 50 && rcOpen()) { rcDragged = true; setTimeout(() => { rcDragged = false; }, 60); rcStep(d < 0 ? 1 : -1); } });
   window.maru.onRecapState((s) => {
     if (!s || typeof s !== 'object') return;
+    if (s.space === spCur) { if (s.busy) { rcCtaSeq++; rcCta = { state: 'busy', id: s.id, space: s.space, done: s.done, total: s.total }; rcCtaPaint(); } else rcCtaSync(); }
     if (s.busy) { if (rcOpen() && rcMode === 'busy' && rcId === s.id && rcList.space === s.space) rcProg(s); return; }
     const mine = rcOpen() && rcList && rcList.space === s.space; const here = mine && rcMode === 'busy' && rcId === s.id; if (s.ok && mine && !rcList.saved.includes(s.id)) rcList.saved.unshift(s.id);
-    if (here && s.ok) rcShow(s.id); else if (here) rcHome(s.id).then(() => { const e = $('rc-dk').querySelector('.rc-err'); if (e && s.reason !== 'cancel') e.textContent = T('rc.fail.' + (['claude', 'save'].includes(s.reason) ? s.reason : 'run')); }); else if (s.reason !== 'cancel') flashNote(T(s.ok ? 'rc.note.ok' : 'rc.note.fail'));
+    if (here && s.ok) rcShow(s.id); else if (here) rcHome(s.id).then(() => { const e = $('rc-dk').querySelector('.rc-err'); if (e && s.reason !== 'cancel') e.textContent = T('rc.fail.' + (['claude', 'save'].includes(s.reason) ? s.reason : 'run')); });
   });
 
-  // ---- 채팅 알림 카드(7월·12월에 한 번): 오늘의 재주와 같은 자리를 쓴다 ----
-  function rcOfferCard(id) {
-    const c = el('div', 'trick-card'); c.setAttribute('role', 'group'); c.setAttribute('aria-label', T('rc.brand')); const gone = () => { if (trickCur && trickCur.el === c) trickCur = null; c.remove(); };
-    const act = el('div', 'trick-act'); const b = (cls, k, fn) => { const x = el('button', cls, T(k)); x.type = 'button'; x.addEventListener('click', fn); act.append(x); };
-    b('btn sm', 'rc.offer.go', () => { gone(); openRecap(id); }); b('btn sm no', 'rc.offer.later', gone); b('btn sm no', 'rc.offer.never', () => { window.maru.recapOfferAct(id, 'never').catch(() => { /* 무시 */ }); gone(); });
-    c.append(el('div', 'trick-label', T('rc.brand')), el('div', 'trick-t', T(id.endsWith('H1') ? 'rc.offer.half' : 'rc.offer.year')), el('div', 'trick-d', T('rc.offer.d')), act); return c;
+  // ---- 위쪽 막대의 리캡 단추(종 단추 옆): 만들 수 있을 때, 만드는 중, 다 됐는데 아직 안 열었을 때만 보인다 ----
+  let rcCta = null; let rcCtaAt = ''; let rcCtaSeq = 0;
+  function rcCtaPaint() {
+    const box = $('rc-cta'); const c = rcCta; box.hidden = !c || !c.state; if (box.hidden) return;
+    const busy = c.state === 'busy'; const y = c.id.slice(0, 4); const long = T('rc.cta.' + c.state, { y, n: Math.min(c.done + 1, c.total), all: c.total }); const was = box.dataset.s;
+    box.dataset.s = c.state; $('rc-cta-l').textContent = long; $('rc-cta-s').textContent = T('rc.cta.short'); $('rc-cta-go').title = long; $('rc-cta-go').setAttribute('aria-label', long);
+    $('rc-cta-x').hidden = busy || c.state === 'ready'; rcPaint($('rc-cta-d'), 'stand'); box.classList.toggle('hop', c.state === 'ready' && was !== 'ready');
   }
-  // trickEval 이 답이 끝났을 때 먼저 부른다. 참이면 오늘의 재주는 이번에 띄우지 않는다
-  async function rcOffer() {
-    if (trickCur) return trickCur.id === 'recap'; const b = tipsBlockers(); if (b.modal || b.meeting || b.ask || b.update) return false;
-    let id = ''; try { id = await window.maru.recapOffer(); } catch (e) { id = ''; }
-    if (typeof id !== 'string' || !Lib.RECAP_ID_RE.test(id) || !trickAttach({ id: 'recap' }, rcOfferCard(id))) return false;
-    window.maru.recapOfferAct(id, 'later').catch(() => { /* 무시 */ }); // 보인 것으로 적는다: 만들지 않으면 7일 뒤 한 번 더 뜨고 끝난다
-    return true;
+  async function rcCtaSync() {
+    const seq = ++rcCtaSeq; rcCtaAt = spCur; let c = null; try { c = await window.maru.recapCta(); } catch (e) { c = null; }
+    if (seq !== rcCtaSeq) return; rcCta = c && typeof c === 'object' && ['make', 'resume', 'busy', 'ready', 'new'].includes(c.state) && Lib.RECAP_ID_RE.test(c.id) ? c : null; rcCtaPaint();
   }
+  $('rc-cta-go').addEventListener('click', () => { if (rcCta && rcCta.id) openRecap(rcCta.id); });
+  $('rc-cta-x').addEventListener('click', async () => { const c = rcCta; if (!c) return; rcCta = null; rcCtaPaint(); $('nt-bell').focus(); await window.maru.recapHide(c.id, c.space).catch(() => null); rcCtaSync(); });
+  rcCtaSync(); setInterval(rcCtaSync, 30 * 60 * 1000); // 달이 바뀌는 때를 놓치지 않는다

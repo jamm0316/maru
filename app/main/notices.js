@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, memAdded, startNotices });
+Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, memAdded, recapDone, recapReady, startNotices });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 const WS = require('./workspaces');
@@ -103,6 +103,10 @@ function memAdded(items) {
   const sp = /^company\/[a-z0-9][a-z0-9-]{0,39}(?=\/)/.exec(v.slug);
   push({ kind: 'mem', space: sp ? sp[0] : 'me', name: v.title, n: items.length, target: { t: 'mem', slug: v.slug } }, 'os');
 }
+// 마루 리캡 만들기가 끝남·실패(recap.js). 창을 닫고 기다리는 사람이 놓치지 않게 앞이면 토스트, 뒤면 맥 알림으로 알리고 목록에 남긴다
+function recapDone(id, space, ok) { if (live()) push({ kind: 'recap', space, ok, target: { t: 'recap', id, space } }, true); }
+// 리캡을 만들 때가 됐다(기간마다 한 번)
+function recapReady(id, space) { if (live()) push({ kind: 'recap', space, ok: true, ask: true, target: { t: 'recap', id, space } }, true); }
 // 새 승인 대기·실패 로그·예약 결과를 2초마다 본다(처음 한 번은 기준만 잡는다)
 function tick() {
   if (!live()) return;
