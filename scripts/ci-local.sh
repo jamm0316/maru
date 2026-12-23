@@ -3,7 +3,7 @@
 # @MX:SPEC docs/specs/README.md
 # 쓰기: bash scripts/ci-local.sh   (저장소 루트 어디서든)
 # PR 을 main 에 병합하기 전에 PR 브랜치에서 돌린다. CI 를 기다리지 않고 병합할 때 main 이 빨개지지 않게 하는 마지막 확인이다.
-# npm test 는 맥(swiftc 로 캘린더 도우미를 만든다)에서만 돈다. 리눅스에서는 맥 전용 시험이 환경 차이로 실패하므로 건너뛴다.
+# npm test 는 맥(swiftc 로 캘린더 도우미를 만든다)에서만 돈다. 리눅스에서는 컨테이너 환경 차이(root·zsh 없음)로 실패할 수 있어 건너뛰고, PR 의 「npm test」 검사(ubuntu)를 본다.
 # 끝 코드: 모두 통과 0, 하나라도 실패 1.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
