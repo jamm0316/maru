@@ -773,7 +773,10 @@ function uiZoomNow() {
 function uiZoomApply() {
   if (!S.win || S.win.isDestroyed()) return;
   S.win.webContents.setZoomFactor(uiZoomNow());
-  if (!DEV_W) S.win.setMinimumSize(...L.uiZoomMinSize(uiZoomNow(), screen.getDisplayMatching(S.win.getBounds()).workArea));
+  if (DEV_W) return;
+  const [mw, mh] = L.uiZoomMinSize(uiZoomNow(), screen.getDisplayMatching(S.win.getBounds()).workArea);
+  S.win.setMinimumSize(mw, mh);
+  const [w, h] = S.win.getSize(); if (w < mw || h < mh) S.win.setSize(Math.max(w, mw), Math.max(h, mh)); // 최소 크기를 올려도 열린 창은 저절로 커지지 않는다
 }
 function uiZoomBy(dir) {
   const z = L.uiZoomStep(uiZoomNow(), dir); if (z === uiZoom) return;

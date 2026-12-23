@@ -283,7 +283,6 @@ function prevWClamp(w, stageW) {
 }
 // 저장값 읽기: 360~4000 사이의 정수만 받는다. 아니면 null(기본 폭을 쓴다)
 function prevWLoad(raw) { const n = Number(raw); return Number.isInteger(n) && n >= PREV_W_MIN && n <= 4000 ? n : null; }
-// 확대 배율: 50%~300%, 정해진 단계로만 움직인다. dir 은 +1·-1, 0 은 100%
 // 앱 전체 글자 크기(화면 배율, ui-theme R12): 기본 1.1 이면 대화 본문 14px 이 15.4px 로 보인다
 const UI_ZOOM_STEPS = [0.9, 1, 1.1, 1.25]; const UI_ZOOM_DEF = 1.1;
 const uiZoomLoad = (raw) => { let v = null; try { v = JSON.parse(raw).zoom; } catch { /* 없거나 깨짐 */ } return UI_ZOOM_STEPS.includes(v) ? v : UI_ZOOM_DEF; };
@@ -291,6 +290,7 @@ const uiZoomLoad = (raw) => { let v = null; try { v = JSON.parse(raw).zoom; } ca
 const uiZoomStep = (z, dir) => { const i = UI_ZOOM_STEPS.indexOf(z); return !dir || i < 0 ? UI_ZOOM_DEF : UI_ZOOM_STEPS[Math.max(0, Math.min(UI_ZOOM_STEPS.length - 1, i + dir))]; };
 // 창의 최소 크기: 배율 1 의 900x560 이 담던 만큼을 지키되 화면보다 크지 않게
 const uiZoomMinSize = (z, area) => [Math.min(Math.round(900 * z), area.width), Math.min(Math.round(560 * z), area.height)];
+// 확대 배율: 50%~300%, 정해진 단계로만 움직인다. dir 은 +1·-1, 0 은 100%
 const PREV_ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 function prevZoomStep(z, dir) {
   if (dir === 0) return 1;
