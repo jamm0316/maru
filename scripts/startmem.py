@@ -152,10 +152,12 @@ def rules(mem, lang_en=False, today=None):
     if not parts: return ""
     if lang_en:
         head = ("[Maru standing rules] Rules the user set for answers and ways of working. They apply to every answer in every space "
-                "(personal and company), together with the reading-view block rules. `me--` files are the user's own rules copied into this space.")
+                "(personal and company), together with the reading-view block rules. `me--` files are the user's own rules copied into this space. "
+                "If a rule asks you to pick a question type or an answer format, pick it silently: never write the type or format label (such as `[유형 1 → …]`) in the answer.")
     else:
         head = ("[마루 상시 규칙] 사용자가 정한 답·일하는 방식 규칙이다. 개인·회사 어느 칸에서도 모든 답에 적용하고, 화면 블록 지시문과 함께 지킨다. "
-                "`me--` 파일은 사용자 본인의 규칙을 이 칸에 옮긴 사본이다.")
+                "`me--` 파일은 사용자 본인의 규칙을 이 칸에 옮긴 사본이다. "
+                "규칙이 질문 유형이나 답 양식을 고르라고 하면 속으로만 고르고, 고른 유형·양식의 이름이나 표지(`[유형 1 → …]` 같은 것)는 답에 쓰지 않는다.")
     return head + "\n<maru-rules>\n" + "\n".join(parts) + "</maru-rules>\n"
 
 

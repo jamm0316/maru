@@ -408,6 +408,7 @@ mkr bigrule feedback always "" "$big"
 o=$(SC6 MARU_LANG=ko)
 check "T6b: 상시 feedback 본문이 형식 그대로 실림" has "$o" '**첫 줄**: `[유형 N → 양식명]` 이다.'
 check "T6b: 머리 문장과 블록" sh -c 'printf %s "$1" | grep -q "^\[마루 상시 규칙\]" && printf %s "$1" | grep -q "^<maru-rules>$" && printf %s "$1" | grep -q "^</maru-rules>$"' _ "$o"
+check "T6b: 유형·양식 표지는 답에 쓰지 않는다고 머리에서 밝힘" sh -c 'printf %s "$1" | grep "^\[마루 상시 규칙\]" | grep -q "답에 쓰지 않는다"' _ "$o"
 check "T6b: < > 는 ‹ › 로 바뀜" sh -c 'printf %s "$1" | grep -q "‹script›" && ! printf %s "$1" | grep -q "<script>"' _ "$o"
 check "T6b: cue·폐기·user 종류는 본문이 안 실림" sh -c '! printf %s "$1" | grep -qe "큐 규칙 본문" -e "폐기 규칙 본문" -e "사용자 사실 본문"' _ "$o"
 check "T6b: 긴 규칙은 1,500자 안쪽에서 줄 단위로 잘림" sh -c 'printf %s "$1" | grep -q "^긴 줄 1 번째$" && ! printf %s "$1" | grep -q "^긴 줄 400 번째$"' _ "$o"
