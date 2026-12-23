@@ -145,8 +145,8 @@ ipcMain.handle('recap:list', (e) => {
   const space = spaceNow(); const open = L.recapOpenPeriod(FAKE ? '2026-12-30' : todayStr()); const saved = savedIds(space);
   return { ok: true, space, open: open ? open.id : '', saved, busy: job ? { id: job.id, space: job.space, done: job.done, total: job.total } : null };
 });
-// 만들기 전 고르기 창. 만들 수 있는 때이거나 이미 만든 리캡이어야 한다
-function mayBuild(space, id) { const p = L.recapPeriod(id); if (!p) return null; const o = L.recapOpenPeriod(todayStr()); return (o && o.id === id) || savedIds(space).includes(id) ? p : null; }
+// 만들기 전 고르기 창. 만들 수 있는 때이거나, 이미 만든 리캡이거나, 만들다 끊긴 진행분이 있어야 한다
+function mayBuild(space, id) { const p = L.recapPeriod(id); if (!p) return null; const o = L.recapOpenPeriod(todayStr()); return (o && o.id === id) || savedIds(space).includes(id) || fs.existsSync(path.join(recapDir(space), draftName(id) + '.json')) ? p : null; }
 ipcMain.handle('recap:groups', (e, id, at) => {
   if (!from(e)) return BAD;
   if (at !== spaceNow()) return MOVED;

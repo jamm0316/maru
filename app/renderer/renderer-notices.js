@@ -99,7 +99,7 @@
     if (t.t === 'appr') { if (t.kind === 'decision') wgShowInbox(); else openInboxDetail(t.kind, t.slug); return; }
     if (t.t === 'mem') { const p = detailOpen && detailMode === 'memory' ? memView.show('list') : openMemory('list'); if (t.slug) Promise.resolve(p).then(() => memView.selectSlug(t.slug)); return; }
     if (t.t === 'sched') { openSchedDetail(t.id); return; }
-    if (t.t === 'recap') { if (detailOpen) closeDetail(false); if (t.space !== spCur) await spGo(t.space); if (t.space === spCur) openRecap(t.id); return; }
+    if (t.t === 'recap') { if (rcSeeing(t)) return; if (rcOpen()) rcClose(); if (modalOpen()) return; if (detailOpen) closeDetail(false); if (t.space !== spCur) await spGo(t.space); if (t.space === spCur) openRecap(t.id); return; }
     ntPanel(true);
   }
   window.maru.onNoticeToast((e) => ntToast(e));

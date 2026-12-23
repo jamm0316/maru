@@ -258,7 +258,7 @@
   async function openRecap(id) {
     let r = null; try { r = await window.maru.recapList(); } catch (e) { r = null; } if (rcOpen() || modalOpen()) return;
     rcList = r && r.ok ? r : { open: '', saved: [], busy: null }; openModal($('dlg-recap'), $('rc-x'), { close: rcEsc }); rcFit();
-    if (rcList.busy && rcList.busy.space === rcList.space) { rcBusy(rcList.busy); return; }
+    if (rcList.busy && rcList.busy.space === rcList.space && !(id && id !== rcList.busy.id && rcList.saved.includes(id))) { rcBusy(rcList.busy); return; }
     const to = id || rcList.open || rcList.saved[0] || ''; if (rcList.saved.includes(to)) rcShow(to); else rcHome(to);
   }
   const rcSpaceSync = () => { if (rcOpen() && rcList && rcList.space && rcList.space !== spCur) rcClose(); }; // 칸이 바뀌면 닫는다(다른 칸의 기록 위에서 고르거나 고치지 않게)
