@@ -109,7 +109,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | `unknown` | `--mute` | 빈 원 점선 1.5px | 없음 |
 | none | 없음 | 표지 없음 | 없음 |
 
-표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다.
+표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다. 안 읽음 고리는 연결 안 된 상태(`pending`·`unavailable`)가 되면 끈다(`unreadNext`). `exited` 에서는 볼 때까지 남긴다.
 - STATUS 그림 자세: `app/lib/workspace-data.js` 의 `dogPose(st, mode)`. 상태마다 자세가 다르다.
 
 | 상태 | 자세 | 장 수 | 속도 | 동작 줄이기 |
