@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.7] - 2026-12-23
+
 ### Changed
 - The phone screen now looks like a messenger. A 3D dog sits at the top, blinks, moves and shows what Maru is doing. Maru's answers arrive as separate bubbles that unfold and fill in, and bar and line charts are drawn as charts.
 - On the phone, the send button becomes a stop button while Maru works.
@@ -13,6 +15,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Maru checks for itself whether open to-dos are already finished, using its journal, your decisions, recent commits and pull requests, and removes the finished ones.
 
 ### Fixed
+- Phone connection is steadier: the phone stays connected after the Mac app restarts, the connected devices list is easier to manage, the home-screen app no longer leaves an empty band at the bottom, and Maru's automatic notices show as their own bubbles.
 - The orange dot on the Personal and company buttons no longer shows for a workspace that is not connected. It shows only when a session waits for your answer or has an answer that you did not read.
 
 ## [1.10.6] - 2026-12-23
