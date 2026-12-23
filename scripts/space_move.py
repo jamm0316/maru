@@ -101,7 +101,7 @@ def sweep_one(own, mem, r, owned):
     cd, cm = r["data"], r["mem"]
     n = {}
     jfiles = _journal_files(mem)
-    pfiles = [os.path.join(own, x) for x in ("todos.txt", "suggestions.txt", "todo-done.txt", "todo-src.txt", "project-state.json", os.path.join("state", "inbox.txt"))]
+    pfiles = [os.path.join(own, x) for x in ("todos.txt", "todos-maru.txt", "suggestions.txt", "todo-done.txt", "todo-src.txt", "project-state.json", os.path.join("state", "inbox.txt"))]
     pdirs = [os.path.join(own, "projects", t) for t in sorted(owned)]
     _backup(own, pfiles + pdirs, "personal")
     # 일지는 기억 폴더 안에 backups 를 만들지 않고 개인 data/backups 에 따로 남긴다
@@ -111,7 +111,7 @@ def sweep_one(own, mem, r, owned):
         with tarfile.open(jb, "w:gz") as t:
             for f in jfiles: t.add(f, arcname=os.path.relpath(f, mem))
         os.chmod(jb, 0o600)
-    _backup(cd, [os.path.join(cd, x) for x in ("todos.txt", "suggestions.txt", "todo-done.txt", "project-state.json", os.path.join("state", "inbox.txt"))], "company")
+    _backup(cd, [os.path.join(cd, x) for x in ("todos.txt", "todos-maru.txt", "suggestions.txt", "todo-done.txt", "project-state.json", os.path.join("state", "inbox.txt"))], "company")
     cj = os.path.join(cm, "journal")
     if jfiles and os.path.isdir(cj) and not os.path.islink(cj):   # 회사 일지도 고치기 전에 회사 data/backups 에
         os.makedirs(os.path.join(cd, "backups"), mode=0o700, exist_ok=True)
@@ -133,6 +133,16 @@ def sweep_one(own, mem, r, owned):
         _write(os.path.join(own, "todos.txt"), "".join(l + "\n" for l in keep))
         _write(os.path.join(own, "suggestions.txt"), "".join(l.split("|")[3] + "\n" for l in keep if len(l.split("|")) == 4 and l.split("|")[3].strip()))
         n["할 일"] = min(len(add), room)
+    # 마루 몫(todos.md R23): 같은 규칙으로 옮긴다. 회사의 두 목록 어느 쪽에든 이미 있는 일은 더하지 않는다
+    keep, move = _split_file(os.path.join(own, "todos-maru.txt"), 0, owned)
+    if move:
+        cur = _lines(_read(os.path.join(cd, "todos-maru.txt")))
+        have = {title_key(l.split("|")[2]) for l in cur + _lines(_read(os.path.join(cd, "todos.txt"))) if len(l.split("|")) == 4}
+        add = [l for l in move if len(l.split("|")) == 4 and title_key(l.split("|")[2]) not in have]
+        room = max(0, 12 - len(cur))
+        _write(os.path.join(cd, "todos-maru.txt"), "".join(l + "\n" for l in cur + add[:room]))
+        _write(os.path.join(own, "todos-maru.txt"), "".join(l + "\n" for l in keep + add[room:]))
+        n["마루 몫"] = min(len(add), room)
     # 완료 표시(`epoch|done|태그|제목`): 회사 파일로
     keep, move = _split_file(os.path.join(own, "todo-done.txt"), 2, owned)
     if move:

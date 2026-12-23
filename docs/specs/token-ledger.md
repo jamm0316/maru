@@ -11,6 +11,7 @@
   | `dream` | `scripts/dream.sh` |
   | `mem-edit` | `scripts/mem-edit.sh` |
   | `turn-scan` | `scripts/turn-scan.sh` |
+  | `todo-settle` | `scripts/todo-settle.sh` |
   | `schedule`·`brief` | `scripts/schedule_run.py` 의 `run_model` |
   | `mem-when` | `scripts/mem-when.py` |
   | `mem-needed` | `scripts/mem-needed.py` |
