@@ -9,6 +9,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Added
 - Maru answers questions about your schedule faster. It now reads Calendar and Reminders in one step instead of working out how to read them each time. Every answer uses your current events.
 
+## [1.10.14] - 2026-12-23
+
 ### Fixed
 - After you stop a turn, or stop one and start a new conversation with `/clear`, messages from the phone and the Mac are sent again. Before, Maru typed the message but never pressed Enter.
 - A quit, close, or restart question left open on the Mac no longer stops messages from the phone. Maru cancels the question and sends the message.
