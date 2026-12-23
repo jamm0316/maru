@@ -310,4 +310,6 @@ case $hrc in
   2) log "[$short] 변경 없음(커밋 안 함)" ;;
 esac   # 1(실패)은 hist_commit 이 로그와 알림을 남겼다
 space_move_mem   # 회사 소속 기억은 회사 칸이 원본이다(spaces.md). 이 회고의 커밋 뒤, 잠금을 쥔 채
+# 새벽 정리가 부른 밀린 회고(MARU_SWEEP)에서는 하지 않는다: 정리가 곧 전체를 대조하고, 잠금을 오래 쥔다
+[ -z "${MARU_SWEEP:-}" ] && nohup bash "$SCRIPTS/todo-settle.sh" "$jcwd" </dev/null >/dev/null 2>&1 &   # 남은 할 일이 이미 끝났는지 스스로 확인(todos.md R25). 떼어 내 돌고, 이 회고의 잠금이 풀린 뒤에 쓴다
 exit 0

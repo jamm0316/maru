@@ -216,6 +216,19 @@ try:
 except Exception:
     design_text = ""
 if design_text: out = (out + "\n" if out else "") + design_text
+# 마루 세션: 마루가 맡은 일(todos-maru.txt, todos.md R24). 사용자의 할 일 목록에는 보이지 않으므로 여기서 마루가 안다.
+try:
+    if data_dir.startswith("/") and not env_project and cwd and os.path.realpath(cwd) == os.path.realpath(home):
+        import time, todo_share
+        datas = [("", data_dir)]
+        try:
+            import spaces
+            datas += [(spaces.label(r), r["data"]) for r in spaces.reads()]
+        except Exception: pass
+        own_work = todo_share.context(datas, int(time.time()), LANG_EN)
+        if own_work: out = (out + "\n" if out else "") + own_work
+except Exception:
+    pass
 # 마루 세션 시작: 지난 정리에서 상시 규칙을 올리거나 내린 것을 한 줄로 알린다(승인 요청 아님). 읽으면 비운다.
 try:
     if data_dir.startswith("/") and not env_project and cwd and os.path.realpath(cwd) == os.path.realpath(home):

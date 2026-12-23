@@ -71,9 +71,9 @@ SUGS=$DATA/suggestions.txt
 mkdir -p "$T/st"
 
 echo "== 정적 검사"
-for f in lib.sh reflect.sh dream.sh session-context.sh test-todos.sh; do check "bash -n $f" bash -n "$REPO/scripts/$f"; done
+for f in lib.sh reflect.sh dream.sh session-context.sh todo-settle.sh test-todos.sh; do check "bash -n $f" bash -n "$REPO/scripts/$f"; done
 check "bash -n bin/maru" bash -n "$REPO/bin/maru"
-for f in textclean.py todo_cli.py; do check "py_compile $f" "$REAL_PY" -I -c 'import ast,sys;ast.parse(open(sys.argv[1]).read())' "$REPO/scripts/$f"; done
+for f in textclean.py todo_cli.py todo_share.py todo_settle.py; do check "py_compile $f" "$REAL_PY" -I -c 'import ast,sys;ast.parse(open(sys.argv[1]).read())' "$REPO/scripts/$f"; done
 
 echo "== apply_todos: 검증"
 {
@@ -739,6 +739,88 @@ console.log(l.filter((x) => x.kind === "project" && x.status === "open").map((x)
   check "셸과 앱이 같은 프로젝트를 열린 것으로 봄(합친 대상이 없으면 무시, 순환은 둘 다 열림)" [ "$sh_keys" = "$js_keys " ] && has "$js_keys" "t/d"
   rm -f "$REGF" "$STATEF"
 fi
+
+echo "== 몫 나누기(R23): decide·act 는 todos.txt, maru 는 todos-maru.txt"
+SH=$DATA/todos-maru.txt
+cp "$TODOS" "$T/share.keep" 2>/dev/null; cp "$DATA/todo-done.txt" "$T/share.done" 2>/dev/null; rm -f "$TODOS" "$SH" "$DATA/todo-done.txt"
+ATX() { LIBRUN 'apply_todos "$1" "$2"; echo "rc=$?"' "$1" "$2"; }
+printf '%s\n' 'qa|8|공개할지 정하기|배포안을 정리해 줘|decide' 'qa|7|지원서 내기||act' 'qa|6|병합됐는지 확인|병합됐는지 봐 줘|maru' 'qa|5|옛 형식 줄|' > "$T/st/sh1.txt"
+out=$(ATX "$T/st/sh1.txt" merge)
+check "사용자 몫만 todos.txt 에(4칸 그대로)" [ "$(cat "$TODOS")" = "$(printf '%s\n' 'qa|8|공개할지 정하기|배포안을 정리해 줘' 'qa|7|지원서 내기|' 'qa|5|옛 형식 줄|')" ]
+check "마루 몫은 todos-maru.txt 에" [ "$(cat "$SH")" = 'qa|6|병합됐는지 확인|병합됐는지 봐 줘' ]
+check "마루 몫 파일 권한 600" [ "$("$REAL_PY" -c 'import os,sys;print(oct(os.stat(sys.argv[1]).st_mode&511))' "$SH")" = 0o600 ]
+check "current_todos_text: 마루 몫은 다섯째 칸 maru" has "$(LIBRUN 'current_todos_text own')" 'qa|6|병합됐는지 확인|병합됐는지 봐 줘|maru'
+printf '%s\n' 'qa|5|옛 형식 줄||maru' > "$T/st/sh2.txt"; rm -f "$T/st/closed"
+LIBRUN 'MARU_TODO_CLOSED="$2" apply_todos "$1" merge' "$T/st/sh2.txt" "$T/st/closed" >/dev/null
+check "같은 제목을 maru 로 다시 내면 사용자 목록에서 마루 몫으로 옮김" sh -c '! grep -q "옛 형식" "$1" && grep -q "옛 형식" "$2" && [ "$(wc -l < "$1" | tr -d " ")" = 2 ]' _ "$TODOS" "$SH"
+check "옮긴 것은 끝난 일로 일지에 적지 않음" [ ! -s "$T/st/closed" ]
+printf '%s\n' 'qa|0|병합됐는지 확인|병합됨' > "$T/st/sh3.txt"
+LIBRUN 'MARU_TODO_CLOSED="$2" apply_todos "$1" merge' "$T/st/sh3.txt" "$T/st/closed" >/dev/null
+check "빼기 줄은 마루 몫에도 듣고 일지 줄을 남김" sh -c '! grep -q "병합됐는지" "$1" && grep -qx "decision|4|qa|할 일에서 뺌: 병합됐는지 확인 — 병합됨" "$2"' _ "$SH" "$T/st/closed"
+printf '%s\n' 'qa|9|옛 형식 줄||act' > "$T/st/sh4.txt"; ATX "$T/st/sh4.txt" merge >/dev/null
+check "사용자 몫으로 올라오면 마루 몫에서 빠짐" sh -c 'grep -q "옛 형식" "$1" && ! grep -q "옛 형식" "$2"' _ "$TODOS" "$SH"
+printf '%s\n' 'qa|6|조사하기||maru' > "$T/st/sh5.txt"; ATX "$T/st/sh5.txt" replace >/dev/null
+check "정리가 마루 몫만 내면 사용자 목록은 빈다" [ ! -s "$TODOS" ]
+check "추천도 함께 빈다(앱이 추천으로 대신 채우지 않게)" [ ! -s "$SUGS" ]
+check "마루 몫은 통째로 교체" [ "$(cat "$SH")" = 'qa|6|조사하기|' ]
+printf '%s\n' 'qa|6|몫 없는 정리 줄|' > "$T/st/sh6.txt"; ATX "$T/st/sh6.txt" replace >/dev/null
+check "몫을 안 적은 옛 형식 정리는 마루 몫을 건드리지 않음" [ "$(cat "$SH")" = 'qa|6|조사하기|' ]
+printf '%s\n' 'qa|6|이상한 몫||whoever' > "$T/st/sh7.txt"; ATX "$T/st/sh7.txt" merge >/dev/null
+check "모르는 몫은 사용자 목록에 둔다(조용히 사라지지 않게)" grep -q "이상한 몫" "$TODOS"
+run_env MARU_SESSION_AT=1700000000 -- bash -c '. "$1/scripts/lib.sh"; log() { :; }; printf "%s\n" "qa|0|조사하기|끝" "qa|4|밀린 새 일||maru" > "$2"; apply_todos "$2" merge' _ "$REPO" "$T/st/sh8.txt"
+check "밀린 회고는 마루 몫을 빼지 못하고 더하기만" sh -c 'grep -q "조사하기" "$1" && grep -q "밀린 새 일" "$1"' _ "$SH"
+printf '%s|done|qa|조사하기\n' "$(date +%s)" > "$DATA/todo-done.txt"
+check "사용자가 끝냈다고 한 일은 마루 몫에도 안 보임" hasnt "$(LIBRUN 'current_todos_text own')" "조사하기"
+out=$(printf '{"cwd":"%s","session_id":"s1"}' "$REPO" | run_env -- bash "$REPO/scripts/session-context.sh")
+check "마루 세션 시작에 마루 몫이 들어감" has "$out" "@qa 밀린 새 일"
+out=$(printf '{"cwd":"%s","session_id":"s1"}' "$T" | run_env -- bash "$REPO/scripts/session-context.sh")
+check "다른 폴더 세션에는 들어가지 않음" hasnt "$out" "maru-own-work"
+L130=$(printf '긴 글 %.0s' $(seq 40))
+printf 'qa|6|배포 확인|\n' > "$TODOS"; rm -f "$SH"; printf 'qa|6|배포 확인|%s|maru\n' "$L130" > "$T/st/sh9.txt"; ATX "$T/st/sh9.txt" merge >/dev/null
+check "긴 프롬프트로 옮겨도 사라지지 않음(프롬프트만 비움)" grep -qx "qa|6|배포 확인|" "$SH"
+printf 'qa|2|낮은 일|\n' > "$TODOS"; for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo "qa|5|일$i|"; done > "$SH"; cp "$SH" "$T/st/full"
+printf 'qa|2|낮은 일||maru\n' > "$T/st/sh10.txt"; ATX "$T/st/sh10.txt" merge >/dev/null
+check "마루 몫이 차 있어도 방금 옮긴 항목은 남음(12줄)" sh -c 'grep -q "낮은 일" "$1" && [ "$(wc -l < "$1" | tr -d " ")" = 12 ]' _ "$SH"
+cp "$T/st/full" "$SH"; printf 'qa|9|밀린 일||maru\n' > "$T/st/sh11.txt"
+run_env MARU_SESSION_AT=1700000000 -- bash -c '. "$1/scripts/lib.sh"; log() { :; }; apply_todos "$2" merge' _ "$REPO" "$T/st/sh11.txt"
+check "밀린 회고는 찬 마루 몫을 밀어내지 않음" cmp -s "$SH" "$T/st/full"
+printf 'qa|6|남을 일|\n' > "$TODOS"; printf 'qa|99|틀린 줄||maru\n' > "$T/st/sh12.txt"; ATX "$T/st/sh12.txt" replace >/dev/null
+check "정리의 마루 줄이 모두 틀리면 두 목록 그대로" sh -c 'grep -q "남을 일" "$1" && cmp -s "$2" "$3"' _ "$TODOS" "$SH" "$T/st/full"
+printf 'qa|5|멀쩡|\nqa|5|깨\377짐|\n' > "$SH"; printf 'qa|4|더한 일||maru\n' > "$T/st/sh13.txt"; ATX "$T/st/sh13.txt" merge >/dev/null
+check "깨진 줄만 버리고 원본은 .bak 에" sh -c 'grep -q "멀쩡" "$1" && grep -q "더한 일" "$1" && [ -f "$1.bak" ] && [ "$(wc -l < "$1" | tr -d " ")" = 2 ]' _ "$SH"
+printf 'qa|5|멀쩡|\n' > "$T/st/sh14.txt"; ATX "$T/st/sh14.txt" replace >/dev/null
+check "몫 없는 정리도 두 목록에 겹치지 않게" sh -c 'grep -q "멀쩡" "$1" && ! grep -q "멀쩡" "$2"' _ "$TODOS" "$SH"
+rm -f "$SH.bak"
+printf 'qa|6|링크 때 일|\n' > "$TODOS"; rm -f "$SH"; ln -s "$T/st/full" "$SH"; printf 'qa|6|링크 때 일||maru\n' > "$T/st/sh15.txt"; ATX "$T/st/sh15.txt" merge >/dev/null
+check "마루 몫을 쓸 수 없으면 사용자 목록에 남음" grep -q "링크 때 일" "$TODOS"
+rm -f "$SH"; ln -s "$T/st/sh1.txt" "$SH"; ATX "$T/st/sh2.txt" merge >/dev/null
+check "마루 몫 파일이 링크면 쓰지 않음" [ -L "$SH" ]
+rm -f "$SH" "$DATA/todo-done.txt"
+
+echo "== 할 일 스스로 확인(todo-settle.sh, R25)"
+cat > "$T/settlemodel.sh" <<'EOS'
+#!/bin/bash
+cat > "$SETTLE_SEEN"
+printf '%s\n' "${SETTLE_OUT:-NONE}"
+EOS
+chmod +x "$T/settlemodel.sh"
+mkdir -p "$T/srepo" "$MEM/journal"; ( cd "$T/srepo" && git init -q . && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "내보내기 고침 병합" )
+printf '# %s 일지\n\n## 10:00 p (abcd0001)\n- [한 일] (5) @qa 내보내기 고침을 병합했다\n- [남은 일] (5) @qa 근거가 아닌 줄\n' "$TODAY" > "$MEM/journal/$TODAY.md"
+printf '%s\n' 'qa|6|내보내기 고침 병합 확인|' 'qa|7|공개할지 정하기|' > "$TODOS"; printf 'qa|5|측정하기|\n' > "$SH"
+settle() { rm -f "$DATA/state/todo-settle.at" "$T/seen.txt"; settle2 "$@"; }
+settle2() { run_env REFLECT_ALLOW_FAKE=yes-i-am-testing TODO_SETTLE_FAKE_MODEL="$T/settlemodel.sh" SETTLE_SEEN="$T/seen.txt" "$@" -- bash "$REPO/scripts/todo-settle.sh" "$T/srepo"; }
+settle SETTLE_OUT='C|2|999|없는 근거'
+seen=$(cat "$T/seen.txt" 2>/dev/null)
+check "지시문에 사용자·마루 몫과 일지·커밋 근거가 들어감" sh -c 'for w in "내보내기 고침 병합 확인" "측정하기" "내보내기 고침을 병합했다" "커밋 srepo"; do case "$1" in *"$w"*) ;; *) exit 1;; esac; done' _ "$seen"
+check "남은 일은 근거로 넣지 않음" hasnt "$seen" "근거가 아닌 줄"
+check "없는 근거 번호로는 빼지 않음" grep -q "공개할지 정하기" "$TODOS"
+cp "$TODOS" "$T/st/settle.keep"; rm -f "$T/seen.txt"; settle2 SETTLE_OUT='C|1|1|또'
+check "두 시간 안에는 다시 부르지 않음" [ ! -e "$T/seen.txt" ]
+settle SETTLE_OUT="$(printf 'C|1|1|일지에 병합 기록\nC|3|1|측정 끝남')"
+checkall "근거가 있으면 두 몫에서 모두 빼고 나머지는 둠" [ "$(cat "$TODOS")" = 'qa|7|공개할지 정하기|' ] '&&' [ ! -s "$SH" ]
+checkall "뺀 것을 일지에 남김" grep -q "할 일에서 뺌: 내보내기 고침 병합 확인" "$MEM/journal/$TODAY.md" '&&' grep -q "할 일에서 뺌: 측정하기" "$MEM/journal/$TODAY.md"
+check "잠금을 놓음" [ ! -e "$DATA/state/lock.d" ]
+rm -f "$TODOS" "$SH" "$DATA/state/todo-settle.at" "$MEM/journal/$TODAY.md"; cp "$T/share.keep" "$TODOS" 2>/dev/null; cp "$T/share.done" "$DATA/todo-done.txt" 2>/dev/null
 
 echo "== 완료/안 함 표시(data/todo-done.txt): apply_todos 가 거름"
 DONEF=$DATA/todo-done.txt

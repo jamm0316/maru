@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- The to-do list now shows only what needs you: choices that are hard to undo, and things only you can do. Maru looks after small checks, research and fixes itself, and no longer lists them.
+- Maru checks for itself whether open to-dos are already finished, using its journal, your decisions, recent commits and pull requests, and removes the finished ones.
+
 ## [1.10.6] - 2026-12-23
 
 ### Changed

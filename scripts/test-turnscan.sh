@@ -33,6 +33,7 @@ st=$T/stage; mkdir -p "$st"
 cat > "$T/out.txt" <<'E'
 T|maru|7|임베딩 평가 돌리기 (~12/20)|eval-hybrid 를 맥에서 돌려 줘
 T|maru|6|기존 일|
+T|maru|4|마루가 볼 일||maru
 T|없는태그/x|5|잘못|
 T|개인|99|중요도 틀림|
 D|maru/recall|PR 116 은 금요일까지 병합한다|하이브리드 검색 PR|ask
@@ -42,8 +43,9 @@ D|maru/recall|토큰 sk-ant-abcdefghijklmnopqrstuvwxyz0123456789 저장|x|auto
 E
 printf '%s\n' "$out" > "$T/job.json"
 res=$($PY parse "$T/out.txt" "$st" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt" "$T/job.json")
-check "검증된 것만: T 1 D 1" test "$res" = "T 1 D 1"
+check "검증된 것만: T 2 D 1" test "$res" = "T 2 D 1"
 check "할 일은 그 태그의 기존 줄을 앞에 함께(더하기만)" bash -c 'grep -qx "maru|6|기존 일|" "$1" && grep -q "임베딩 평가" "$1" && ! grep -q 장보기 "$1"' _ "$st/todos.txt"
+check "몫 칸을 다섯째 칸으로 넘김" grep -qx "maru|4|마루가 볼 일||maru" "$st/todos.txt"
 check "결정 후보 줄 형식" grep -qx "maru/recall|PR 116 은 금요일까지 병합한다|하이브리드 검색 PR|ask" "$st/decisions.txt"
 check "사용자 글에 결정 단서가 있으면 auto 를 그대로" true
 echo '{"user":"내일까지 해 줘"}' > "$T/job2.json"; rm -rf "$st"; mkdir -p "$st"

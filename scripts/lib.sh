@@ -758,7 +758,22 @@ PY
 # 회사 몫은 merge 로만 넣고(개인 새벽 정리가 회사 목록을 통째로 바꾸지 않게) 출처 세션은 적지 않는다(개인 세션을 회사 계정으로 이어 열지 않는다).
 apply_todos() {
   local src=$1 mode=${2:-replace}
-  _space_routed "$src" 0 _apply_todos_one "$mode" "${3:-}" "${4:-}" "${5:-}" || _apply_todos_one "$@"
+  _space_routed "$src" 0 _apply_todos_shared "$mode" "${3:-}" "${4:-}" "${5:-}" || _apply_todos_shared "$@"
+  return 0
+}
+# 다섯째 칸(decide|act|maru)으로 사용자 몫과 마루 몫을 나눠 반영한다(todos.md R23). 다섯째 칸이 없는 줄은 예전처럼 사용자 몫이다.
+_apply_todos_shared() {
+  local src=$1 mode=${2:-replace} part n users maru res now=$(date +%s)
+  [ "$mode" = merge ] || mode=replace
+  part=$(mktemp "${TMPDIR:-/tmp}/maru-todo.XXXXXX" 2>/dev/null) || { _apply_todos_one "$@"; return 0; }
+  # 링크·크기 초과·깨진 파일은 나누지 않고 _apply_todos_one 이 까닭을 적고 거부하게 한다
+  n=$(python3 -I "$_maru_lib/todo_share.py" split "$src" "$part" "$MARU_DATA" "$mode" "$now" 2>/dev/null) || { rm -f "$part"; _apply_todos_one "$@"; return 0; }
+  read -r users maru <<< "$n"
+  if [ "${maru:-0}" -gt 0 ] && [ "${users:-0}" -eq 0 ]; then MARU_TODO_NO_USER=1 _apply_todos_one "$part" "$mode" "${@:3}"
+  else _apply_todos_one "$part" "$mode" "${@:3}"; fi
+  rm -f "$part"
+  res=$(python3 -I "$_maru_lib/todo_share.py" apply "$src" "$MARU_DATA" "$mode" "$now" "${MARU_TODO_CLOSED:-}" 2>/dev/null)
+  [ -n "$res" ] && declare -F log >/dev/null && log "마루가 맡은 일($mode): $res"
   return 0
 }
 # 칸별로 나눠 부르기: _space_routed <stage> <태그 칸 번호> <함수> <개인 몫 인자…>. 회사가 없으면 1(호출 쪽이 지금처럼 한 번에 처리).
@@ -879,7 +894,8 @@ try:
 except (OSError, UnicodeDecodeError, ValueError) as e:
     print("거부: %s" % why(e)); sys.exit(1)
 items, markers, dropped, closes = parse(text, merge)
-if not items and not markers and not closes: print("거부: 유효한 줄 없음(버린 줄 %d)" % dropped); sys.exit(1)
+no_user = os.environ.get("MARU_TODO_NO_USER") == "1"   # 정리가 낸 일이 모두 마루 몫이다: 사용자 목록은 비운다(R23)
+if not items and not markers and not closes and not (no_user and not merge): print("거부: 유효한 줄 없음(버린 줄 %d)" % dropped); sys.exit(1)
 # 사용자가 최근 7일 안에 완료/안 함으로 표시한 할 일은 (최상위 태그, 제목 키)가 모두 같으면 뺀다(슬러그는 비교하지 않는다; 제목만 같고 태그가 다르면 안 뺀다).
 # 앱 소유 파일을 읽기만 한다. 상위 7개 선택·병합·자리 계산보다 먼저, 새 항목과 기존 항목 모두에 적용한다(가려질 항목이 자리를 차지하지 않게).
 try: now = int(nowstr)
@@ -968,6 +984,8 @@ for t in order: out.extend(sorted(groups[t], key=lambda x: -x[2]))         # 안
 with open(tmp, "w", encoding="utf-8") as f: f.write("".join("%s|%d|%s|%s\n" % (x[0] + ("/" + x[1] if x[1] else ""), x[2], x[3], x[4]) for x in out))
 with open(stg, "w", encoding="utf-8") as f: f.write("".join(x[4] + "\n" for x in out if x[4]))
 if closed and closedtmp:   # 일지 줄(결정, 중요도 4: 기억으로 승격되지 않게 낮게)
+    from todo_share import MOVED   # 마루 몫으로 옮긴 것은 끝난 일이 아니므로 일지에 적지 않는다
+    closed = [c for c in closed if c[1] != MOVED]
     with open(closedtmp, "w", encoding="utf-8") as f:
         f.write("".join("decision|4|%s|할 일에서 뺌: %s%s\n" % (x[0] + ("/" + x[1] if x[1] else ""), x[3], (" — " + w) if w else "") for x, w in closed))
 # 출처 세션: 새로 쓰는 todos.txt 에 남는 항목만. 실패해도 할 일 목록 반영에는 영향 없다(여기서만 예외를 삼킨다)
@@ -1490,7 +1508,9 @@ data, libdir, now, own = sys.argv[1:5]
 sys.path.insert(0, libdir)
 from textclean import neutralize_body, looks_secret
 from todo_cli import load_rows, hide_done
-def rows(d): return hide_done(load_rows(os.path.join(d, "todos.txt")), os.path.join(d, "todo-done.txt"), int(now))
+def rows(d):   # 마루 몫(todos-maru.txt)은 다섯째 칸 maru 를 붙여 함께 보인다(R23)
+    f = lambda n: hide_done(load_rows(os.path.join(d, n)), os.path.join(d, "todo-done.txt"), int(now))
+    return [x + ("",) for x in f("todos.txt")] + [x + ("|maru",) for x in f("todos-maru.txt")]
 items = rows(data)
 if own != "own":
     try:
@@ -1499,8 +1519,8 @@ if own != "own":
             items += [x for x in rows(r["data"]) if (spaces.owner(data, x[0]) or {}).get("data") == r["data"]]
     except Exception: pass
 def clean(t): return neutralize_body(t).replace("{", "(").replace("}", ")")
-for tag, imp, title, prompt, slug in items:
-    line = "%s|%d|%s|%s" % (tag + ("/" + slug if slug else ""), imp, clean(title), clean(prompt))
+for tag, imp, title, prompt, slug, share in items:
+    line = "%s|%d|%s|%s%s" % (tag + ("/" + slug if slug else ""), imp, clean(title), clean(prompt), share)
     if not looks_secret(line): print(line)
 PY
   )

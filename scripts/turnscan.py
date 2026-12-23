@@ -13,6 +13,7 @@ import fcntl, hashlib, json, os, re, stat, sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 from textclean import strip_bad, has_bad, looks_secret, valid_tag, valid_slug, read_projects, title_key   # noqa: E402
+from todo_cli import load_rows   # noqa: E402
 
 TAIL = 524288
 USER_CAP, ASST_CAP = 3000, 1500
@@ -124,10 +125,11 @@ def cmd_parse(out, stage, todos_path, projfile, job):
         l = l.strip().strip("`").strip()
         if not l or has_bad(l) or looks_secret(l): continue
         p = [x.strip() for x in l.split("|")]
-        if p[0] == "T" and len(p) == 5 and len(T) < MAX_T:
-            sc, imp, title, prompt = p[1:]
+        if p[0] == "T" and len(p) in (5, 6) and len(T) < MAX_T:
+            sc, imp, title, prompt = p[1:5]
+            kind = p[5].casefold() if len(p) == 6 else ""   # 누구 몫(todos.md R23). 모르는 낱말이면 사용자 몫으로 둔다
             if scope_ok(sc, reg, False) and imp.isdigit() and 1 <= int(imp) <= 10 and 2 <= len(title) <= 60 and len(prompt) <= 120:
-                T.append((sc, int(imp), title, prompt))
+                T.append((sc, int(imp), title, prompt, "|" + kind if kind in ("decide", "act", "maru") else ""))
         elif p[0] == "D" and len(p) == 5 and len(D) < MAX_D:
             keys, sent, ctx, mode = p[1:]
             ks = [k.strip() for k in keys.split(",") if k.strip()]
@@ -147,8 +149,9 @@ def cmd_parse(out, stage, todos_path, projfile, job):
         except OSError:
             pass
         keep = [l for l in cur if l.split("|")[0].partition("/")[0] in tags]
-        have = {title_key(l.split("|")[2]) for l in cur}   # 다른 태그에 같은 제목이 있어도 더하지 않는다(apply_todos 가 그쪽을 지운다)
-        new = ["%s|%d|%s|%s" % (sc, imp, title, prompt) for sc, imp, title, prompt in T if title_key(title) not in have]
+        share = load_rows(os.path.join(os.path.dirname(todos_path), "todos-maru.txt"))   # 마루 몫에 이미 있는 일도 더하지 않는다
+        have = {title_key(l.split("|")[2]) for l in cur} | {title_key(x[2]) for x in share}   # 다른 태그에 같은 제목이 있어도 더하지 않는다(apply_todos 가 그쪽을 지운다)
+        new = ["%s|%d|%s|%s%s" % (sc, imp, title, prompt, kind) for sc, imp, title, prompt, kind in T if title_key(title) not in have]
         if len(keep) + len(new) > TODO_NEW_MAX: new = []   # 넘치면 기존 할 일이 밀려나므로 이번 턴은 적지 않는다(세션 끝 회고가 고른다)
         if new:
             with open(os.path.join(stage, "todos.txt"), "w", encoding="utf-8") as f: f.write("\n".join(keep + new) + "\n")
