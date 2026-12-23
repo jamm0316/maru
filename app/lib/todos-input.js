@@ -573,8 +573,9 @@ function shouldDropPrev({ data, typedN, hasPrev }) {
 // 앱을 다시 켤 때 작업 공간마다 이어 열지 정한다(순수). entries: 저장된 목록 [{cwd, unavailable?, claudeSid?, claudeSidAt?, prevSid?}]
 // ctx: { enabled, otherInstance, projectsDir, nowMs, uid, aliveAtMs, fs }
 //  -> [{ action: 'resume', sid } | { action: 'fresh', prev: uuid|null, note?: 'moved'|'old'|'other', reason }] (entries 와 같은 길이·순서)
-// 새로 시작하면서도 prev 에 옛 세션을 남기는 경우(too-old·moved·unavailable·other-instance): 사용자가 "원래 세션 열기" 로 되돌릴 수 있게. 기록이 없거나(no-transcript)
-// 같은 sid 가 이미 쓰였거나(duplicate) 시계가 어긋났거나(future)·꺼짐(off)이면 포인터를 지운다. claudeSid 의 기록이 없으면(첫 프롬프트 전) prevSid 를 대신 판단한다
+// 새로 시작하면서도 prev 에 옛 세션을 남기는 경우(too-old·moved·unavailable·other-instance): 사용자가 "원래 세션 열기" 로 되돌릴 수 있게. 기록을 못 찾았을 때(no-transcript·no-folder·future)도 남긴다:
+// 이번 판정이 틀렸거나 잠시 못 읽은 것이어도 id 를 지우면 다시는 원래 대화로 잇지 못한다(2026-12-23 회사 칸 완료 세션). 같은 sid 가 이미 쓰였거나(duplicate) 꺼짐(off)이면 포인터를 지운다.
+// claudeSid 의 기록이 없으면(첫 프롬프트 전) prevSid 를 대신 판단한다. 둘 다 있는데 잇지 못하면 prevSid 를 남긴다(prevSid 는 새 대화에 첫 글이 나가면 버리므로, 남아 있으면 그쪽이 실제로 쓰던 대화다)
 function decideRestore(entries, ctx) {
   const seen = new Set();
   return (Array.isArray(entries) ? entries : []).map((e) => {
@@ -582,13 +583,13 @@ function decideRestore(entries, ctx) {
     for (const c of [e && e.claudeSid, e && e.prevSid]) if (validSessionUuid(c) && !cands.includes(c)) cands.push(c);
     if (!cands.length) return { action: 'fresh', prev: null, reason: 'none' };
     if (!ctx || ctx.enabled !== true) return { action: 'fresh', prev: null, reason: 'off' };
-    if (ctx.otherInstance === true) return { action: 'fresh', prev: cands[0], note: 'other', reason: 'other-instance' };
-    if (e.unavailable) return { action: 'fresh', prev: cands[0], reason: 'unavailable' }; // 폴더가 잠시 없을 수 있다: 포인터는 남기고 지금은 새로 시작
+    if (ctx.otherInstance === true) return { action: 'fresh', prev: cands[cands.length - 1], note: 'other', reason: 'other-instance' };
+    if (e.unavailable) return { action: 'fresh', prev: cands[cands.length - 1], reason: 'unavailable' }; // 폴더가 잠시 없을 수 있다: 포인터는 남기고 지금은 새로 시작
     let last = { action: 'fresh', prev: null, reason: 'no-transcript' };
     const pd = typeof ctx.projectsDirFor === 'function' ? ctx.projectsDirFor(e) : ctx.projectsDir; // 회사 칸 작업 공간의 대화 기록은 그 회사 계정 폴더에 있다(spaces R8)
     for (const sid of cands) {
       if (seen.has(sid)) { last = { action: 'fresh', prev: null, reason: 'duplicate' }; continue; }
-      if (sid === e.claudeSid && Number.isFinite(e.claudeSidAt) && e.claudeSidAt > ctx.nowMs + RESTORE_ALIVE_SLACK_MS) { last = { action: 'fresh', prev: null, reason: 'future' }; continue; } // 시계가 되돌아갔다
+      if (sid === e.claudeSid && Number.isFinite(e.claudeSidAt) && e.claudeSidAt > ctx.nowMs + RESTORE_ALIVE_SLACK_MS) { last = { action: 'fresh', prev: sid, reason: 'future' }; continue; } // 시계가 되돌아갔다
       const d = decideTodoOpen({ sid, cwd: e.cwd }, { projectsDir: pd, nowMs: ctx.nowMs, uid: ctx.uid, force: e.origin === 'child', workspaces: [], fs: ctx.fs }); // 하위 세션은 2일이 지나도 원래 대화로 잇는다(pty 는 열 때·이어 지시가 올 때만 뜨므로 그때만 불러온다)
       if (d.action === 'resume') {
         if (Number.isFinite(ctx.aliveAtMs) && d.lastMs > ctx.aliveAtMs + RESTORE_ALIVE_SLACK_MS) return { action: 'fresh', prev: sid, note: 'moved', reason: 'moved' };
@@ -596,10 +597,24 @@ function decideRestore(entries, ctx) {
         return { action: 'resume', sid };
       }
       if (d.reason === 'too-old') return { action: 'fresh', prev: sid, note: 'old', reason: 'too-old' };
-      last = { action: 'fresh', prev: null, reason: d.reason }; // no-transcript·no-folder·bad-source: 다음 후보를 본다
+      last = { action: 'fresh', prev: sid, reason: d.reason }; // no-transcript·no-folder·bad-source: 다음 후보를 본다
     }
     return last;
   });
+}
+
+// @MX:ANCHOR [child-resume-pick] 하위 세션의 pty 를 띄우기 직전에 이어 열 대화를 고른다(순수)
+// @MX:SPEC docs/specs/child-sessions.md
+// pending = 정해 둔 대화, prev = 앱을 다시 켤 때 잇지 못해 남겨 둔 대화, decide(sid) = decideTodoOpen 의 결과(그 칸의 기록 폴더로 판정)
+// pending 의 기록이 있으면(또는 prev 가 없으면) pending 그대로. 기록이 없는 것이 확실할 때만 prev 로 바꾼다. prev 는 기록이 있고 다른 탭이 맡지 않았고, 마지막으로 쓰인 때가 since(앱을 켠 때·이 세션이 끝난 때, ms) 이전일 때만 쓴다(그 뒤에 쓰였으면 다른 창이 쓰는 중일 수 있다)
+// -> { sid: uuid|null, from: 'pending'|'prev'|null }
+function childResumePick({ pending, prev, decide, since } = {}) {
+  const look = (sid) => { try { return decide(sid) || {}; } catch { return {}; } };
+  const pend = validSessionUuid(pending) ? pending : null; const old = validSessionUuid(prev) && prev !== pend ? prev : null;
+  const keep = { sid: pend, from: pend ? 'pending' : null };
+  if (!old || (pend && look(pend).reason !== 'no-transcript')) return keep;
+  const d = look(old);
+  return d.action === 'resume' && Number.isFinite(since) && d.lastMs <= since + ENDED_RESUME_SLACK_MS ? { sid: old, from: 'prev' } : keep;
 }
 
 // 채우기 거부 사유 -> 문구 키(문구는 i18n.js 의 'fill.<사유>')
@@ -835,7 +850,7 @@ const api = {
   readTodoSrcFile, findTodoSrc, todoSrcHint, transcriptFileFor, transcriptFind, transcriptSessionId, decideTodoOpen, openNoticeKey, readEnded, claudeSeenStep,
   RESTART_TICKET_MS, restartTicketOk, ENDED_RESUME_SLACK_MS, endedResumeRecent, endedResumeVerdict, isShellProcessName, isUserInput, bpStep, claudeUpAfter,
   READY_QUIET_MS, fillStep, retryCheck, sessionUuidOf, workspacesToSave, tellLogClean, TELL_LOG_RS, openLogClean, OPEN_LOG_RS, validStableId, validWsId, RESTORE_ALIVE_SLACK_MS, OTHER_INSTANCE_MS, RESUME_FAIL_MS,
-  pickAliveAt, startupMode, resumeFailureDecision, noteVisible, clearPrevSid, prevSidDrop, shouldDropPrev, decideRestore, fillNoticeKey, cleanQuestText,
+  pickAliveAt, startupMode, resumeFailureDecision, noteVisible, clearPrevSid, prevSidDrop, shouldDropPrev, decideRestore, childResumePick, fillNoticeKey, cleanQuestText,
   isSafeQuestStart, imeCanReset, isShiftEnter, isNewlineKey, isLineNavKey, isBufNavKey, isPromptBorder, promptEdgeRows, bufNavSeq, isStepKey, isFoldKey,
   foldTarget, stepTarget, arrowInput, isClaudeUi, keyToSeq, DROP_MAX, DROP_PATH_MAX, validDropPath, shellQuote, buildDropPaste, buildDropText,
   buildDropMessage, readDropWhy, readDropCan, READ_DROP_RATE_MAX, READ_DROP_RATE_MS, readDropRate, readDropGate, readDropPlan, readSlashFocus, readDropInsert,

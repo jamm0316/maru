@@ -352,7 +352,7 @@ function tellDeliver(w, text, reqAt, mode) {
     const file = L.writeChildPromptFile({ dir: PROMPT_DIR(w.space), text, rand: () => crypto.randomBytes(8).toString('hex'), fsx: fs, uid: process.getuid() });
     if (!file) return 'refused';
     WS.dropPromptFile(w); // 이전에 남은 전달 파일이 있으면 치운다
-    w.childPromptFile = file; w.childBrief = null; w.expectClaude = true; w.exited = false; w.fromTodo = false;
+    w.childPromptFile = file; w.childBrief = null; w.expectClaude = true; w.exited = false; w.fromTodo = false; w.fellBack = false; // 새로 띄우는 것이다: 앞 pty 의 이어 열기 실패 표시를 잇지 않는다
     if (L.validSessionUuid(w.claudeSid) && !L.validSessionUuid(w.pendingResume)) w.pendingResume = w.claudeSid; // 원래 대화로 잇는다(기록이 없으면 spawnPty 의 되돌림이 새 세션으로 한 번 시작한다)
     if (!WS.spawnPty(w, w.cols || 100, w.rows || 30)) { WS.dropPromptFile(w); return 'refused'; }
     return 'spawned';
@@ -655,7 +655,7 @@ async function markDone(id, auto) { // auto: 자동 완료(R27)의 { inAt: 판�
   if (busy() || (w.toldAt || 0) !== told0) return { ok: false, reason: 'busy' };
   if (auto && (S.activeId === id || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) !== auto.inAt)) return { ok: false, reason: 'busy' }; // 판정 뒤 사용자가 그 세션을 골랐거나 입력했다 // 보고를 읽는 사이 이어 지시가 왔다: 방금 보낸 일을 끊지 않는다
   const sid = w.term ? OPEN.wsSessionUuid(w) : null; if (L.validSessionUuid(sid) && sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); } // 탭 안에서 /resume·/clear 했으면 마지막 세션으로
-  WS.killPty(w); w.exited = false; w.tellQueue = [];
+  WS.killPty(w); w.exited = false; w.tellQueue = []; w.fellBack = false;
   w.done = true; w.doneAt = Date.now(); w.finalReport = rep;
   w.pendingResume = L.validSessionUuid(w.claudeSid) ? w.claudeSid : null; // 다시 열면(행을 누르거나 이어 지시) 원래 대화로
   if (w.fork === true) forkMemo(w); // 갈래(R38): 줄기에 결과 메모

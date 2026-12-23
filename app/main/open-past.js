@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  hookSessionUuid, wsSessionUuid, openWorkspacesForDecision, readEndedOf, endedResumeCached, pastForget, pastRemember, writePrompt, deliverPrompt
+  hookSessionUuid, wsSessionUuid, openWorkspacesForDecision, pastOpenWs, readEndedOf, endedResumeCached, pastForget, pastRemember, writePrompt, deliverPrompt
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, wsOrder, nowSec, recentMarks } = ST;

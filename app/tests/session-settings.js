@@ -351,10 +351,10 @@ t('decideRestore: 이어 열 수 있으면 resume, 정보가 없으면 새로(�
   assert.deepStrictEqual(L.decideRestore([{ cwd: '/p/a', claudeSid: U1, claudeSidAt: RN - 7200e3 }, { cwd: '/p/b' }], rctx(spec)), [{ action: 'resume', sid: U1 }, { action: 'fresh', prev: null, reason: 'none' }]);
   assert.deepStrictEqual(L.decideRestore(null, rctx(spec)), []);
 });
-t('decideRestore: 기록 없음은 포인터를 지우고, 폴더 없음·링크·소유자 다름도 새로 시작', () => {
+t('decideRestore: 기록 없음은 새로 시작하되 포인터를 남기고, 폴더 없음·링크·소유자 다름도 새로 시작', () => {
   const noTr = L.decideRestore([{ cwd: '/p/a', claudeSid: U1 }], rctx(rspec([['/p/a', null]])));
-  assert.deepStrictEqual(noTr[0], { action: 'fresh', prev: null, reason: 'no-transcript' });
-  assert.deepStrictEqual(L.decideRestore([{ cwd: '/p/gone', claudeSid: U1 }], rctx({ [RPD]: { kind: 'dir' } }))[0], { action: 'fresh', prev: null, reason: 'no-folder' });
+  assert.deepStrictEqual(noTr[0], { action: 'fresh', prev: U1, reason: 'no-transcript' });
+  assert.deepStrictEqual(L.decideRestore([{ cwd: '/p/gone', claudeSid: U1 }], rctx({ [RPD]: { kind: 'dir' } }))[0], { action: 'fresh', prev: U1, reason: 'no-folder' });
   const sp = rspec([['/p/a', U1, RN - 7200e3]]); sp[rslug('/p/a')] = { kind: 'link' };
   assert.strictEqual(L.decideRestore([{ cwd: '/p/a', claudeSid: U1 }], rctx(sp))[0].action, 'fresh'); // 링크 폴더
   const sp2 = rspec([['/p/a', U1, RN - 7200e3]]); sp2[RPD] = { kind: 'link' };
@@ -386,7 +386,7 @@ t('decideRestore: 같은 sid 는 앞의 것만, 미래 sidAt 은 무시, 꺼짐�
   const spec = rspec([['/p/a', U1, RN - 7200e3], ['/p/b', U1, RN - 7200e3]]);
   const r = L.decideRestore([{ cwd: '/p/a', claudeSid: U1 }, { cwd: '/p/b', claudeSid: U1 }], rctx(spec));
   assert.deepStrictEqual([r[0].action, r[1].action, r[1].reason, r[1].prev], ['resume', 'fresh', 'duplicate', null]);
-  assert.deepStrictEqual(L.decideRestore([{ cwd: '/p/a', claudeSid: U1, claudeSidAt: RN + 3600e3 }], rctx(spec))[0], { action: 'fresh', prev: null, reason: 'future' });
+  assert.deepStrictEqual(L.decideRestore([{ cwd: '/p/a', claudeSid: U1, claudeSidAt: RN + 3600e3 }], rctx(spec))[0], { action: 'fresh', prev: U1, reason: 'future' });
   assert.strictEqual(L.decideRestore([{ cwd: '/p/a', claudeSid: U1, claudeSidAt: RN + 30e3 }], rctx(spec))[0].action, 'resume'); // 60초 안의 어긋남은 허용
   const off = L.decideRestore([{ cwd: '/p/a', claudeSid: U1, prevSid: U2 }, { cwd: '/p/c' }], rctx(spec, { enabled: false }));
   assert.deepStrictEqual(off.map((x) => [x.action, x.prev]), [['fresh', null], ['fresh', null]]);
