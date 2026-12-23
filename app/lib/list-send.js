@@ -687,6 +687,49 @@ function talkXsNote(text) {
   const first = x.text.split('\n').find((l) => l.trim()) || '';
   return { name: x.from, at: '', head: talkNoteLine(first, TALK_NOTE_HEAD_MAX), body: talkNoteBody(x.text) };
 }
+// ---- 총괄 답 위의 하위 세션 라벨(child R41): 총괄 턴 기록(reports/<총괄>/turns.jsonl)과 답의 maru-kid 표지로 답마다 관련 하위 세션을 고른다(순수) ----
+const KID_TURN_KINDS = ['tell', 'open', 'done', 'read', 'report']; // 라벨의 차례: 이 턴에 직접 한 일이 먼저, 자동으로 붙은 보고가 나중
+const KID_TURN_NEAR_MS = 20000; // 보고를 읽는 훅과 질문을 적는 훅은 같은 때 따로 돈다: 이 안에서 가장 가까운 사용자 줄의 턴으로 본다
+function kidTurnParse(text) {
+  const out = [];
+  for (const ln of typeof text === 'string' ? text.split('\n') : []) {
+    if (!ln) continue;
+    let o; try { o = JSON.parse(ln); } catch { continue; }
+    if (!o || o.v !== 1 || !Number.isSafeInteger(o.at) || o.at <= 0 || !KID_TURN_KINDS.includes(o.k) || !Array.isArray(o.ids)) continue;
+    const ids = o.ids.filter((x) => typeof x === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(x)).slice(0, 5);
+    if (ids.length) out.push({ at: o.at, k: o.k, ids });
+  }
+  return out.slice(-300);
+}
+// items: talkParse 의 항목, turns: kidTurnParse 의 기록, kids: 이 총괄의 지금 하위 세션 [{ id, title, done }]. 반환 [{ at(답 시각, 초), list: [{ id, title, done }] }]
+// 답에 maru-kid 표지가 있으면 그것만 쓴다(빈 표지는 라벨 없음, 아는 id 가 하나도 없으면 기록으로). 바로 앞 항목이 같은 세션들의 답이면 되풀이하지 않는다
+// @MX:ANCHOR [child-kid-labels] 총괄 답마다 어느 하위 세션 건인지 고른다
+// @MX:SPEC docs/specs/child-sessions.md
+function kidLabels(items, turns, kids) {
+  const its = Array.isArray(items) ? items : []; const by = new Map((Array.isArray(kids) ? kids : []).map((k) => [k.id, k])); const got = new Map();
+  if (!by.size) return [];
+  const isAns = (it) => !!it && it.role === 'assistant' && Number.isFinite(it.at); const isUser = (it) => !!it && it.role === 'user' && Number.isFinite(it.at);
+  const first = its.find((it) => it && Number.isFinite(it.at)); if (!first) return [];
+  for (const e of Array.isArray(turns) ? turns : []) {
+    if (e.at < first.at * 1000 - KID_TURN_NEAR_MS) continue; // 화면에 없는 옛 턴
+    let from = -1;
+    if (e.k === 'report') { let best = KID_TURN_NEAR_MS + 1; its.forEach((it, i) => { if (!isUser(it)) return; const d = Math.abs(it.at * 1000 + 500 - e.at); if (d < best) { best = d; from = i; } }); }
+    const i = its.findIndex((it, j) => isAns(it) && (from >= 0 ? j > from : it.at * 1000 + 999 >= e.at));
+    if (i < 0) continue;
+    if (its.slice(from + 1, i).some((it) => isUser(it) && !it.sys && !talkXsNote(it.text) && (from >= 0 || it.at * 1000 > e.at))) continue; // 그 사이 사용자가 새로 말했다: 멈춘 턴의 기록을 다음 질문의 답에 붙이지 않는다(그 답이 정말 그 세션 건이면 표지가 맡는다)
+    if (!got.has(i)) got.set(i, []); got.get(i).push(e);
+  }
+  const out = []; let prev = ''; let prevI = -2;
+  its.forEach((it, i) => {
+    if (!isAns(it)) return;
+    let ids = Array.isArray(it.kid) ? it.kid.filter((x) => by.has(x)) : null;
+    if (!ids || (!ids.length && it.kid.length)) ids = (got.get(i) || []).slice().sort((a, b) => KID_TURN_KINDS.indexOf(a.k) - KID_TURN_KINDS.indexOf(b.k)).flatMap((e) => e.ids).filter((x) => by.has(x));
+    ids = [...new Set(ids)]; const key = [...ids].sort().join(',');
+    if (ids.length && !(key === prev && prevI === i - 1)) out.push({ at: it.at, list: ids.map((x) => { const k = by.get(x); return { id: k.id, title: k.title, done: k.done === true }; }) });
+    prev = key; prevI = i;
+  });
+  return out;
+}
 // 사용자 말풍선의 글 나누기: 붙여넣은 글 카드(pastes), 답글 인용(reply), 다른 세션의 지시 표지(xs: { from })를 있을 때만 떼고 남은 글(text)
 function readUserParts(raw, inner) {
   if (inner !== true) {
@@ -1672,7 +1715,7 @@ const api = {
   readTermWait, readTermWidth, readIsNumText, readTableAligns, readParseStore, readDefault, readStoreStart, readStoreSet, readCleanSend, READ_PASTE_MIN_CHARS,
   READ_PASTE_MAX_CARDS, readPasteShouldFold, readPasteNum, readPasteInfo, readPasteName, readPasteSend, readPasteAccept, readPasteCmdBlock, readPasteUnfold,
   READ_FILL_MAX, READ_USER_PASTE_MAX, READ_ATT_MAX, READ_USER_IMG_MAX, READ_IMG_DATA_MAX, READ_IMG_URL_MAX, readUserImgNums, readUserImgHide, transcriptImageOf,
-  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, readXsSplit, readPasteCloseCut, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow, readSelPos,
+  transcriptImageMeta, transcriptIndexPick, cachePut, READ_IMG_NO_HOLD, readImgNoKeep, transcriptImagePick, talkUserSys, talkUserNote, talkIdleNote, talkXsNote, kidTurnParse, kidLabels, readXsSplit, readPasteCloseCut, talkNoteNames, talkNoteReportIds, talkTaskStates, talkTaskNotes, TALK_NOTE_HEAD_MAX, TALK_NOTE_BODY_MAX, readUserParts, readFillClean, READ_REPLY_MAX, READ_REPLY_SHOW_MAX, readReplyQuote, readReplySend, readReplySplit, readReplyShow, readSelPos,
   readFillPush, readFillTake, GIT_FILE_MAX, GIT_UP_MAX, GIT_CACHE_MS, gitNameOk, gitHeadParse, gitDirPointer, gitRefLabel, gitView, gitViewText, gitCacheStale,
   COMP_HOLD_GIVEUP_MS, COMP_HOLD_SETTLE_MS, compHoldAdd, compHoldRestore, compHoldVerdict, readFillPlan, readFillPrevNext, readFillView, readFillAppend,
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,

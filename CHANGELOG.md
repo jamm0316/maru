@@ -14,6 +14,16 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 - Maru uses your Mac's time zone for "today". Before, it used Korean time, so due dates and memory dates could be a day off in other time zones.
 - Instructions and agents meant only for developing Maru are no longer included in the app.
 
+## [1.10.17] - 2026-12-23
+
+### Added
+- On the phone, the list button now opens Chats. You can start a new chat next to your ongoing chat with Maru, rename or close it, clear the ongoing chat, and open past chats again.
+
+## [1.10.16] - 2026-12-23
+
+### Added
+- Maru's answers show which sub-session they are about, in a small label above the answer. Select the label to open that session, on the Mac or on the phone.
+
 ## [1.10.15] - 2026-12-23
 
 ### Added

@@ -7,12 +7,12 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1223l'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1223n'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
-  ko: { noMacbox: '맥에 확인 창이 떠 있어서 보낼 수 없어요. 맥에서 그 창을 닫아 주세요.', noWait: '먼저 답이 필요한 질문이 있어요.', noSess: '맥에서 이 대화가 아직 준비되지 않았어요. 꺼져 있으면 맥 마루에서 다시 열어 주세요.', noSlash: '이 명령은 폰에서 보낼 수 없어요.', noImgSlash: '사진과 명령은 함께 보낼 수 없어요.', pasteN: '붙여 넣은 글 · {n}줄', fromSess: '다른 세션이 보낸 말', sendBusy: '앞에 쓴 말을 보내는 중이에요', photoN: '사진 {n}장', projMac: '전하기는 맥 앱에서 눌러 주세요', sNeed: '확인이 필요해요', sThink: '생각하는 중', sWork: '일하는 중', sListen: '듣는 중', sendA: '보내기', petDog: '마루 부르기', stop: '멈추기', cantStop: '지금은 멈출 수 없어요.', stopped: '멈췄어요.', noteWake: '보고가 와서 마루가 확인합니다', noteKid: '하위 세션 보고', noteTask: '백그라운드 작업 알림', noteAgent: '에이전트 보고', offAt: '맥이 쉬는 중 · 마지막 {t}', waitN: '답을 기다리는 일이 {n}개', offPill: '맥이 깨면 바로 이어져요. 쓰던 글은 남겨 둘게요.', need: '답이 필요해요', waitsFor: '「{n}」가 답을 기다려요', answer: '답하기', empty: '아직 대화가 없어요.', memo: '맥이 깨면 보낼 수 있어요', sayChild: '이 작업에 말하기', backLead: '마루로 돌아가기', loading: '대화를 불러오는 중이에요.', emptyOff: '지금은 대화를 불러올 수 없어요. 맥이 깨면 보여 드릴게요.', offNever: '맥이 쉬는 중', more: '모두 보기', lessTx: '접기', say: '마루에게 말하기', busyN: '{n}개 일하는 중', workList: '작업 목록', settings: '설정', working: '마루가 일하는 중',  idle: '쉬는 중', work: '작업', doing: '하는 중', other: '그 밖', ended: '끝남', child: '하위 세션', maru: '마루', noWork: '열린 작업이 없어요.', askMac: '이 질문은 맥에서 답해 주세요', reading: '질문을 읽는 중이에요', readingNote: '맥 화면에 질문이 보이면 여기에도 나와요. 폴더 사용 허락은 맥에서 확인해 주세요.', allow: '이 일을 허락할까요?', pickNote: '고른 답만 맥으로 보내요. 마루가 대신 고르지 않아요.', macOff: '맥이 쉬는 중이에요', macOn: '맥과 연결됨', unpair: '이 폰 연결 끊기', unpairQ: '이 폰의 연결을 끊을까요? 다시 쓰려면 맥에서 QR 을 찍어야 해요.', pairing: '맥과 연결하는 중', pairingP: '맥의 마루 화면에서\n「연결」을 눌러 주세요.', pairFar: '맥에 닿지 못하고 있어요.\n맥과 두 기기의 Tailscale 이 켜져 있는지 봐 주세요.', pairFail: '연결하지 못했어요', pairFailP: '맥의 마루에서 「폰 연결」을 눌러 새 QR 을 찍어 주세요.', pairQ: '이 폰을 마루에 연결할까요?', pairGo: '연결하기', spMe: '개인', spCo: '회사', coOff: '이 폰에는 회사 칸이 꺼져 있어요. 맥의 마루에서 설정의 「폰 연결」을 열고 이 기기의 「회사 칸 보기」를 켜 주세요.', attach: '사진 붙이기', attFail: '사진을 붙이지 못했어요.', attBig: '사진이 너무 커요.', attMax: '사진은 한 번에 4장까지예요.', theme: '화면', thSys: '기기 설정', thDark: '어둡게', thLight: '밝게', unattach: '사진 빼기', pairNeed: '마루와 연결해 주세요', pairNeedP: '맥의 마루에서 「폰 연결」을 누르고, 나오는 QR 을 이 폰 카메라로 찍어 주세요.', pairCodeP: '맥의 마루에서 「폰 연결」을 누르면 QR 아래에 8자리 코드가 나와요. 그 코드를 넣어 주세요.', codePh: '8자리 코드', orCode: '코드로 연결하기', badCode: '코드를 다시 확인해 주세요. 맥에서 「새 QR」을 누르면 새 코드가 나와요.', nextQ: '이어서 말하기', choose: '골라서 답하기', cantSend: '지금은 보낼 수 없어요. 잠시 뒤에 다시 보내 주세요.', lost: '연결이 끊겼어요.', sendFail: '보내지 못했어요.', changed: '질문이 바뀌었어요. 다시 확인해 주세요.', answerFail: '답을 보내지 못했어요.', notiOn: '알림 받기', notiOff: '알림 끄기', notiOnNow: '답이 필요할 때 이 폰에 알려 드려요.', notiInstall: '알림을 받으려면 공유 단추에서 「홈 화면에 추가」를 누르고 홈 화면의 마루로 열어 주세요. 홈 화면 앱은 사파리와 따로라서, 처음 한 번 맥의 8자리 코드로 다시 연결해요.', notiDenied: '알림이 꺼져 있어요. 폰 설정의 알림에서 마루를 켜 주세요.', notiFail: '알림을 켜지 못했어요.', notiNone: '이 브라우저는 알림을 받을 수 없어요.' },
-  en: { noMacbox: 'A dialog is open on your Mac. Close it there, then send again.', noWait: 'A question needs your answer first.', noSess: 'This conversation isn\'t ready on your Mac. If it is closed, open it again in Maru there.', noSlash: 'This command can\'t be sent from the phone.', noImgSlash: 'Photos and commands can\'t be sent together.', pasteN: 'Pasted text · lines: {n}', fromSess: 'Sent by another session', sendBusy: 'Still sending your last message', photoN: 'Photos: {n}', projMac: 'Send this from the Mac app', sNeed: 'Needs your answer', sThink: 'Thinking', sWork: 'Working', sListen: 'Listening', sendA: 'Send', petDog: 'Call Maru', stop: 'Stop', cantStop: 'Can\'t stop right now.', stopped: 'Stopped.', noteWake: 'A report arrived, Maru is reading it', noteKid: 'Sub-session report', noteTask: 'Background task notice', noteAgent: 'Agent report', offAt: 'Mac is resting · last {t}', waitN: '{n} waiting for your answer', offPill: 'This picks up as soon as your Mac wakes. Your draft stays here.', need: 'Needs your answer', waitsFor: '"{n}" is waiting for you', answer: 'Answer', empty: 'No messages yet.', memo: 'You can send when your Mac wakes', sayChild: 'Message this task', backLead: 'Back to Maru', loading: 'Loading the conversation.', emptyOff: 'The conversation cannot be loaded now. It will show when your Mac wakes.', offNever: 'Mac is resting', more: 'Show all', lessTx: 'Show less', say: 'Message Maru', busyN: '{n} working', workList: 'Work list', settings: 'Settings', working: 'Maru is working',  idle: 'Resting', work: 'Work', doing: 'In progress', other: 'Other', ended: 'Done', child: 'Sub-session', maru: 'Maru', noWork: 'No open work.', askMac: 'Please answer this one on your Mac', reading: 'Reading the question', readingNote: 'When the question shows on your Mac, it shows here too. Folder access is confirmed on the Mac.', allow: 'Allow this?', pickNote: 'Only the answer you pick goes to your Mac. Maru never picks for you.', macOff: 'Your Mac is resting', macOn: 'Connected to your Mac', unpair: 'Disconnect this phone', unpairQ: 'Disconnect this phone? To use it again, scan the QR on your Mac.', pairing: 'Connecting to your Mac', pairingP: 'Click Connect\nin Maru on your Mac.', pairFar: 'Can\'t reach your Mac.\nCheck that the Mac is on and Tailscale is on for both.', pairFail: 'Could not connect', pairFailP: 'Open Connect phone in Maru on your Mac and scan the new QR.', pairQ: 'Connect this phone to Maru?', pairGo: 'Connect', spMe: 'Personal', spCo: 'Company', coOff: 'Company tasks are off on this phone. In Maru on your Mac, open Settings, then Connect phone, and turn on Show company tasks for this device.', attach: 'Attach photo', attFail: 'Could not attach the photo.', attBig: 'The photo is too large.', attMax: 'Up to 4 photos at a time.', theme: 'Appearance', thSys: 'System', thDark: 'Dark', thLight: 'Light', unattach: 'Remove photo', pairNeed: 'Connect to Maru', pairNeedP: 'Open Connect phone in Maru on your Mac, then scan the QR with this phone\'s camera.', pairCodeP: 'Open Connect phone in Maru on your Mac. An 8-character code shows under the QR. Enter it here.', codePh: '8-character code', orCode: 'Connect with a code', badCode: 'Please check the code. Click New QR on your Mac for a new one.', nextQ: 'Continue with', choose: 'Pick an answer', cantSend: 'Can\'t send right now. Please try again in a moment.', lost: 'Disconnected.', sendFail: 'Could not send.', changed: 'The question changed. Please check again.', answerFail: 'Could not send your answer.', notiOn: 'Get notifications', notiOff: 'Turn off notifications', notiOnNow: 'This phone will be notified when Maru needs your answer.', notiInstall: 'To get notifications, tap Share, choose Add to Home Screen, then open Maru from your Home Screen. The Home Screen app is separate from Safari, so connect it once with the 8-character code on your Mac.', notiDenied: 'Notifications are off. Turn them on for Maru in your phone settings.', notiFail: 'Could not turn on notifications.', notiNone: 'This browser can\'t receive notifications.' },
+  ko: { chats: '대화', chMain: '이어지는 대화', chHere: '보는 중', chOther: '다른 대화', chKids: '하위 작업', chPast: '지난 대화', chMore: '더 보기', chNew: '새 대화', chNewWait: '새 대화를 여는 중이에요', chOpenWait: '대화를 여는 중이에요', chMenu: '「{n}」 관리', chRename: '이름 바꾸기', chName: '대화 이름', chSave: '저장', chClose: '닫기', chCloseNote: '닫으면 지난 대화로 옮겨져요. 다시 열 수 있어요.', chCloseQ: '아직 하던 일이 있어요. 멈추고 닫을까요?', chClear: '대화 비우기', chClearNote: '비운 대화는 지난 대화에서 다시 열 수 있어요.', chClearQ: '지금까지의 대화를 비우고 새로 시작할까요?', chFail: '지금은 할 수 없어요. 잠시 뒤에 다시 해 주세요.', chLiveQ: '방금까지 쓴 대화예요. 다른 곳에서 열려 있을 수 있어요. 그래도 여기서 열까요?', chGone: '이 대화는 이제 열 수 없어요.', chFresh: '무엇이든 물어보세요. 마루 대화는 그대로 있어요.', rsQ: '긴 대화예요. 어떻게 이어 갈까요?', rsSum: '요약해서 이어 가기', rsFull: '전체를 그대로 이어 가기', rsNote: '요약하면 사용량이 적게 들어요.', today: '오늘', yday: '어제', klOpen: '「{t}」 하위 세션 열기', klView: '끝난 하위 세션 「{t}」 보기', klDone: '끝남', klMore: '외 {n}개', klMoreA: '다른 하위 세션 {n}개 펼치기', klFold: '접기', klFoldA: '하위 세션 목록 접기', noMacbox: '맥에 확인 창이 떠 있어서 보낼 수 없어요. 맥에서 그 창을 닫아 주세요.', noWait: '먼저 답이 필요한 질문이 있어요.', noSess: '맥에서 이 대화가 아직 준비되지 않았어요. 꺼져 있으면 맥 마루에서 다시 열어 주세요.', noSlash: '이 명령은 폰에서 보낼 수 없어요.', noImgSlash: '사진과 명령은 함께 보낼 수 없어요.', pasteN: '붙여 넣은 글 · {n}줄', fromSess: '다른 세션이 보낸 말', sendBusy: '앞에 쓴 말을 보내는 중이에요', photoN: '사진 {n}장', projMac: '전하기는 맥 앱에서 눌러 주세요', sNeed: '확인이 필요해요', sThink: '생각하는 중', sWork: '일하는 중', sListen: '듣는 중', sendA: '보내기', petDog: '마루 부르기', stop: '멈추기', cantStop: '지금은 멈출 수 없어요.', stopped: '멈췄어요.', noteWake: '보고가 와서 마루가 확인합니다', noteKid: '하위 세션 보고', noteTask: '백그라운드 작업 알림', noteAgent: '에이전트 보고', offAt: '맥이 쉬는 중 · 마지막 {t}', waitN: '답을 기다리는 일이 {n}개', offPill: '맥이 깨면 바로 이어져요. 쓰던 글은 남겨 둘게요.', need: '답이 필요해요', waitsFor: '「{n}」가 답을 기다려요', answer: '답하기', empty: '아직 대화가 없어요.', memo: '맥이 깨면 보낼 수 있어요', sayChild: '이 작업에 말하기', backLead: '마루로 돌아가기', loading: '대화를 불러오는 중이에요.', emptyOff: '지금은 대화를 불러올 수 없어요. 맥이 깨면 보여 드릴게요.', offNever: '맥이 쉬는 중', more: '모두 보기', lessTx: '접기', say: '마루에게 말하기', busyN: '{n}개 일하는 중', settings: '설정', working: '마루가 일하는 중',  idle: '쉬는 중', ended: '끝남', maru: '마루', noWork: '열린 작업이 없어요.', askMac: '이 질문은 맥에서 답해 주세요', reading: '질문을 읽는 중이에요', readingNote: '맥 화면에 질문이 보이면 여기에도 나와요. 폴더 사용 허락은 맥에서 확인해 주세요.', allow: '이 일을 허락할까요?', pickNote: '고른 답만 맥으로 보내요. 마루가 대신 고르지 않아요.', macOff: '맥이 쉬는 중이에요', macOn: '맥과 연결됨', unpair: '이 폰 연결 끊기', unpairQ: '이 폰의 연결을 끊을까요? 다시 쓰려면 맥에서 QR 을 찍어야 해요.', pairing: '맥과 연결하는 중', pairingP: '맥의 마루 화면에서\n「연결」을 눌러 주세요.', pairFar: '맥에 닿지 못하고 있어요.\n맥과 두 기기의 Tailscale 이 켜져 있는지 봐 주세요.', pairFail: '연결하지 못했어요', pairFailP: '맥의 마루에서 「폰 연결」을 눌러 새 QR 을 찍어 주세요.', pairQ: '이 폰을 마루에 연결할까요?', pairGo: '연결하기', spMe: '개인', spCo: '회사', coOff: '이 폰에는 회사 칸이 꺼져 있어요. 맥의 마루에서 설정의 「폰 연결」을 열고 이 기기의 「회사 칸 보기」를 켜 주세요.', attach: '사진 붙이기', attFail: '사진을 붙이지 못했어요.', attBig: '사진이 너무 커요.', attMax: '사진은 한 번에 4장까지예요.', theme: '화면', thSys: '기기 설정', thDark: '어둡게', thLight: '밝게', unattach: '사진 빼기', pairNeed: '마루와 연결해 주세요', pairNeedP: '맥의 마루에서 「폰 연결」을 누르고, 나오는 QR 을 이 폰 카메라로 찍어 주세요.', pairCodeP: '맥의 마루에서 「폰 연결」을 누르면 QR 아래에 8자리 코드가 나와요. 그 코드를 넣어 주세요.', codePh: '8자리 코드', orCode: '코드로 연결하기', badCode: '코드를 다시 확인해 주세요. 맥에서 「새 QR」을 누르면 새 코드가 나와요.', nextQ: '이어서 말하기', choose: '골라서 답하기', cantSend: '지금은 보낼 수 없어요. 잠시 뒤에 다시 보내 주세요.', lost: '연결이 끊겼어요.', sendFail: '보내지 못했어요.', changed: '질문이 바뀌었어요. 다시 확인해 주세요.', answerFail: '답을 보내지 못했어요.', notiOn: '알림 받기', notiOff: '알림 끄기', notiOnNow: '답이 필요할 때 이 폰에 알려 드려요.', notiInstall: '알림을 받으려면 공유 단추에서 「홈 화면에 추가」를 누르고 홈 화면의 마루로 열어 주세요. 홈 화면 앱은 사파리와 따로라서, 처음 한 번 맥의 8자리 코드로 다시 연결해요.', notiDenied: '알림이 꺼져 있어요. 폰 설정의 알림에서 마루를 켜 주세요.', notiFail: '알림을 켜지 못했어요.', notiNone: '이 브라우저는 알림을 받을 수 없어요.' },
+  en: { chats: 'Chats', chMain: 'Ongoing chat', chHere: 'open now', chOther: 'Other chats', chKids: 'Sub-sessions', chPast: 'Past chats', chMore: 'Show more', chNew: 'New chat', chNewWait: 'Opening a new chat', chOpenWait: 'Opening the chat', chMenu: 'Manage "{n}"', chRename: 'Rename', chName: 'Chat name', chSave: 'Save', chClose: 'Close', chCloseNote: 'Closed chats move to Past chats. You can open them again.', chCloseQ: 'This chat is still working. Stop it and close?', chClear: 'Clear chat', chClearNote: 'You can open the cleared chat again from Past chats.', chClearQ: 'Clear this chat and start fresh?', chFail: 'Can\'t do that right now. Please try again in a moment.', chLiveQ: 'This chat was used a few minutes ago and may be open elsewhere. Open it here anyway?', chGone: 'This chat can no longer be opened.', chFresh: 'Ask anything. Your chat with Maru stays as it is.', rsQ: 'This is a long chat. How do you want to continue?', rsSum: 'Continue from a summary', rsFull: 'Continue with the full chat', rsNote: 'A summary uses less of your plan.', today: 'Today', yday: 'Yesterday', klOpen: 'Open sub-session “{t}”', klView: 'View completed sub-session “{t}”', klDone: 'Done', klMore: '+{n} more', klMoreA: 'Show other sub-sessions: {n}', klFold: 'Collapse', klFoldA: 'Collapse sub-session list', noMacbox: 'A dialog is open on your Mac. Close it there, then send again.', noWait: 'A question needs your answer first.', noSess: 'This conversation isn\'t ready on your Mac. If it is closed, open it again in Maru there.', noSlash: 'This command can\'t be sent from the phone.', noImgSlash: 'Photos and commands can\'t be sent together.', pasteN: 'Pasted text · lines: {n}', fromSess: 'Sent by another session', sendBusy: 'Still sending your last message', photoN: 'Photos: {n}', projMac: 'Send this from the Mac app', sNeed: 'Needs your answer', sThink: 'Thinking', sWork: 'Working', sListen: 'Listening', sendA: 'Send', petDog: 'Call Maru', stop: 'Stop', cantStop: 'Can\'t stop right now.', stopped: 'Stopped.', noteWake: 'A report arrived, Maru is reading it', noteKid: 'Sub-session report', noteTask: 'Background task notice', noteAgent: 'Agent report', offAt: 'Mac is resting · last {t}', waitN: '{n} waiting for your answer', offPill: 'This picks up as soon as your Mac wakes. Your draft stays here.', need: 'Needs your answer', waitsFor: '"{n}" is waiting for you', answer: 'Answer', empty: 'No messages yet.', memo: 'You can send when your Mac wakes', sayChild: 'Message this task', backLead: 'Back to Maru', loading: 'Loading the conversation.', emptyOff: 'The conversation cannot be loaded now. It will show when your Mac wakes.', offNever: 'Mac is resting', more: 'Show all', lessTx: 'Show less', say: 'Message Maru', busyN: '{n} working', settings: 'Settings', working: 'Maru is working',  idle: 'Resting', ended: 'Done', maru: 'Maru', noWork: 'No open work.', askMac: 'Please answer this one on your Mac', reading: 'Reading the question', readingNote: 'When the question shows on your Mac, it shows here too. Folder access is confirmed on the Mac.', allow: 'Allow this?', pickNote: 'Only the answer you pick goes to your Mac. Maru never picks for you.', macOff: 'Your Mac is resting', macOn: 'Connected to your Mac', unpair: 'Disconnect this phone', unpairQ: 'Disconnect this phone? To use it again, scan the QR on your Mac.', pairing: 'Connecting to your Mac', pairingP: 'Click Connect\nin Maru on your Mac.', pairFar: 'Can\'t reach your Mac.\nCheck that the Mac is on and Tailscale is on for both.', pairFail: 'Could not connect', pairFailP: 'Open Connect phone in Maru on your Mac and scan the new QR.', pairQ: 'Connect this phone to Maru?', pairGo: 'Connect', spMe: 'Personal', spCo: 'Company', coOff: 'Company tasks are off on this phone. In Maru on your Mac, open Settings, then Connect phone, and turn on Show company tasks for this device.', attach: 'Attach photo', attFail: 'Could not attach the photo.', attBig: 'The photo is too large.', attMax: 'Up to 4 photos at a time.', theme: 'Appearance', thSys: 'System', thDark: 'Dark', thLight: 'Light', unattach: 'Remove photo', pairNeed: 'Connect to Maru', pairNeedP: 'Open Connect phone in Maru on your Mac, then scan the QR with this phone\'s camera.', pairCodeP: 'Open Connect phone in Maru on your Mac. An 8-character code shows under the QR. Enter it here.', codePh: '8-character code', orCode: 'Connect with a code', badCode: 'Please check the code. Click New QR on your Mac for a new one.', nextQ: 'Continue with', choose: 'Pick an answer', cantSend: 'Can\'t send right now. Please try again in a moment.', lost: 'Disconnected.', sendFail: 'Could not send.', changed: 'The question changed. Please check again.', answerFail: 'Could not send your answer.', notiOn: 'Get notifications', notiOff: 'Turn off notifications', notiOnNow: 'This phone will be notified when Maru needs your answer.', notiInstall: 'To get notifications, tap Share, choose Add to Home Screen, then open Maru from your Home Screen. The Home Screen app is separate from Safari, so connect it once with the 8-character code on your Mac.', notiDenied: 'Notifications are off. Turn them on for Maru in your phone settings.', notiFail: 'Could not turn on notifications.', notiNone: 'This browser can\'t receive notifications.' },
 };
 // 사용자가 쓰지 않은 기록(맥이 sys 로 표시)은 말풍선 대신 한 줄로 그린다(reading-view R37)
 const NOTE = { wake: 'noteWake', idle: 'noteKid', task: 'noteTask', agent: 'noteAgent' };
@@ -20,7 +20,7 @@ const LANG = /^ko\b/i.test(navigator.language || '') ? 'ko' : 'en';
 document.documentElement.lang = LANG;
 function T(k, p) { let s = (STR[LANG][k] !== undefined ? STR[LANG][k] : STR.ko[k]) || k; if (p) for (const x in p) s = s.split('{' + x + '}').join(String(p[x])); return s; }
 function readDrafts() { try { const o = JSON.parse(localStorage.getItem(DRAFT) || '{}'); return new Map(Object.entries(o && typeof o === 'object' ? o : {}).filter((x) => typeof x[1] === 'string')); } catch { return new Map(); } }
-const st = { pends: [], goAt: 0, coOn: localStorage.getItem(CO_ON) === '1', atts: [], theme: ['dark', 'light'].includes(localStorage.getItem('maru.mobile.theme')) ? localStorage.getItem('maru.mobile.theme') : '', space: localStorage.getItem('maru.mobile.space') === 'co' ? 'co' : 'me', pushOn: false, key: localStorage.getItem(KEY) || '', list: [], active: null, cur: null, talk: [], perm: null, sheet: null, off: false, offAt: 0, drafts: readDrafts(), busy: false, talkFor: null, talkKey: '', surf: [], sentAt: 0 };
+const st = { kids: [], klOpen: new Set(), pends: [], goAt: 0, coOn: localStorage.getItem(CO_ON) === '1', atts: [], theme: ['dark', 'light'].includes(localStorage.getItem('maru.mobile.theme')) ? localStorage.getItem('maru.mobile.theme') : '', space: localStorage.getItem('maru.mobile.space') === 'co' ? 'co' : 'me', pushOn: false, key: localStorage.getItem(KEY) || '', list: [], active: null, cur: null, talk: [], perm: null, sheet: null, off: false, offAt: 0, drafts: readDrafts(), busy: false, talkFor: null, talkKey: '', surf: [], sentAt: 0 };
 
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function svg(d) { const NS = 'http://www.w3.org/2000/svg'; const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); for (const x of d) { const p = document.createElementNS(NS, x[0]); for (const k in x[1]) p.setAttribute(k, x[1][k]); s.appendChild(p); } return s; }
@@ -47,14 +47,16 @@ function saveDrafts() {
 const hm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 
 // ---- 서버 ----
+const CHAT_CALL = /^mobile:(chat-|past)/;
 async function call(name, ...args) {
-  const r = await fetch('/api/call', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.key }, body: JSON.stringify({ name, args }) });
+  const r = await fetch('/api/call', { method: 'POST', signal: CHAT_CALL.test(name) ? AbortSignal.timeout(20000) : undefined, // 맥이 도중에 잠들어도 「대화」 단추가 잠기지 않게
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.key }, body: JSON.stringify({ name, args }) });
   if (r.status === 401) { forget(); throw new Error('key'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.reason || 'error');
   return j.value;
 }
-function forget() { localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); localStorage.removeItem(CO_ON); st.drafts.clear(); st.coOn = false; st.key = ''; render(); }
+function forget() { localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); localStorage.removeItem(CO_ON); st.drafts.clear(); st.coOn = false; st.key = ''; st.sheet = null; render(); }
 // 맥에서 오는 알림 줄. 45초 동안 아무 줄(15초마다 ping)도 없으면 끊긴 것으로 보고 다시 붙는다.
 // 폰이 앞으로 돌아오면 기다리지 않고 바로 다시 붙는다. 「맥이 쉬는 중」은 다시 붙기를 한 번 더 실패했을 때만 보인다(R11)
 let evAbort = null; let wakeUp = null; let upAt = 0; let lastLineAt = 0;
@@ -107,7 +109,7 @@ function onEvent(ev) {
 const spaceOf = (w) => (w && typeof w.space === 'string' && w.space.startsWith('company/') ? 'co' : 'me');
 const inSpace = () => st.list.filter((w) => spaceOf(w) === st.space);
 const hasCo = () => st.list.some((w) => spaceOf(w) === 'co');
-const lead = () => { const xs = inSpace(); return xs.find((w) => w.depth === 0 && !w.done) || xs[0] || null; };
+const lead = () => { const xs = inSpace(); return xs.find((w) => w.role === 'lead') || xs.find((w) => w.depth === 0 && !w.done) || xs[0] || null; }; // 이어지는 마루 대화(맥이 매긴다)
 const waiting = () => inSpace().filter((w) => w.state === 'waiting');
 const waitingIn = (sp) => st.list.filter((w) => spaceOf(w) === sp && w.state === 'waiting').length;
 // 맥 화면은 1초마다 대화를 다시 읽는다. 폰은 알림 줄만 믿으면 답·진행 표시를 놓치므로(대화 기록이 바뀌어도 알림이 없다) 스스로 다시 읽는다:
@@ -118,12 +120,25 @@ function pollLater() { clearTimeout(pollT); const fast = !st.off && Date.now() -
 async function pollTick() { try { if (st.key && !document.hidden && !st.busy && !st.sheet && !composing) await refresh(); } finally { pollLater(); } }
 async function refresh() {
   try { const v = await call('mobile:ws-list'); const ls = JSON.stringify([v.list, v.company]); if (ls !== st.listSig) { st.listSig = ls; st.dirty = true; } st.list = v.list; st.active = v.active; st.coOn = v.company === true; localStorage.setItem(CO_ON, st.coOn ? '1' : '0'); } catch { return; }
-  if (!st.cur || !inSpace().some((w) => w.id === st.cur)) { const had = st.cur; st.cur = lead() ? lead().id : null; if (had && had !== st.cur) { clearTalk(); render(); } } // 보던 대화가 사라졌다: 앞 대화 화면이 남은 채 다른 대화로 보내지 않게 바로 그린다
+  if (!st.cur || !inSpace().some((w) => w.id === st.cur) && !(st.young && st.young.id === st.cur && Date.now() - st.young.at < 5000)) { // 방금 연 대화는 그 전에 떠난 목록에 아직 없을 수 있다
+    const had = st.cur; st.cur = lead() ? lead().id : null; if (had && had !== st.cur) { clearTalk(); render(); } } // 보던 대화가 사라졌다: 앞 대화 화면이 남은 채 다른 대화로 보내지 않게 바로 그린다
   await loadTalk();
   pollLater(); // 상태가 바뀌었을 수 있다: 다음 읽기 간격을 다시 정한다
 }
 // 다른 대화로 옮긴다: 앞 대화 글을 먼저 지우고 그려, 보이는 대화와 보내는 곳이 늘 같다
-function clearTalk() { revealStop(); st.askAt = null; st.talk = []; st.talkFor = null; st.talkKey = ''; st.surf = []; st.surfSig = ''; st.react = ''; st.scroll = null; st.doneAt = 0; st.revAt = st.revLive = null; }
+function clearTalk() { revealStop(); st.askAt = null; st.talk = []; st.talkFor = null; st.talkKey = ''; st.surf = []; st.kids = []; st.surfSig = ''; st.react = ''; st.scroll = null; st.doneAt = 0; st.revAt = st.revLive = null; }
+// 답 위의 하위 세션 라벨(child R41): 누르면 그 대화로 옮긴다. 목록에 없는 세션은 옮길 곳이 없어 그리지 않는다
+function kidLab(at) {
+  const x = st.kids.find((k) => k.at === at); const list = (x ? x.list : []).filter((k) => st.list.some((w) => w.id === k.id)); if (!list.length) return null;
+  const key = st.cur + ':' + at; const open = list.length > 1 && st.klOpen.has(key); const box = el('div', 'kl' + (open ? ' open' : ''));
+  const row = (...n) => { const r = el('div', 'kl-row'); r.append(...n); box.appendChild(r); };
+  const go = (k) => { const b = el('button', 'kl-go'); b.append(el('span', 'kl-t', k.title)); if (k.done) b.append(el('span', 'kl-done', '· ' + T('klDone'))); b.setAttribute('aria-label', T(k.done ? 'klView' : 'klOpen', { t: k.title })); b.onclick = () => goTalk(k.id); return b; };
+  const more = (s, a) => { const b = el('button', 'kl-more', s); b.setAttribute('aria-expanded', String(open)); b.setAttribute('aria-label', a); b.onclick = () => { if (open) st.klOpen.delete(key); else st.klOpen.add(key); render(); }; return b; };
+  if (open) { for (const k of list) row(go(k)); row(more(T('klFold'), T('klFoldA'))); }
+  else if (list.length > 1) row(go(list[0]), more(T('klMore', { n: list.length - 1 }), T('klMoreA', { n: list.length - 1 })));
+  else row(go(list[0]));
+  return box;
+}
 function goTalk(id) { if (st.cur !== id || st.talkFor !== id) { st.cur = id; clearTalk(); } render(); loadTalk(); }
 async function loadTalk() {
   if (!st.cur) { const ch = st.talk.length > 0 || st.dirty || st.talkFor !== null; st.talk = []; st.talkFor = null; st.dirty = false; if (ch) render(); return; } // 그대로면 다시 그리지 않는다(쓰던 글 보호)
@@ -132,11 +147,11 @@ async function loadTalk() {
     const v = await call('talk:get', { id, key: same0 ? st.talkKey : '' });
     if (st.cur !== id || !v) return; // 그 사이 대화를 옮겼다
     const surf = Array.isArray(v.surf) ? v.surf : []; const was = st.wasBusy; const prevAns = st.ansKey; const prevAsk = st.askAt; const react = typeof v.live === 'string' ? v.live : '';
-    const sig = JSON.stringify([surf, react]);
+    const kids = Array.isArray(v.kids) ? v.kids : []; const sig = JSON.stringify([surf, react, kids]);
     const unchanged = v.same === true || (same0 && v.key === '' && st.talkKey === '' && !(Array.isArray(v.items) && v.items.length) && !st.talk.length); // 빈 대화는 key 가 늘 '' 다
     if (unchanged && same0 && sig === st.surfSig && !st.dirty && curBusy() === st.wasBusy) return; // 맥 기록이 그대로면 다시 그리지 않는다(쓰는 글·스크롤 유지)
     if (!unchanged || !same0) { st.talk = Array.isArray(v.items) ? v.items : []; st.talkKey = typeof v.key === 'string' ? v.key : ''; st.talkFor = id; }
-    st.surf = surf; st.surfSig = sig; st.react = react;
+    st.surf = surf; st.kids = kids; st.surfSig = sig; st.react = react;
     // 일하는 것을 보고 있던 대화에 새 말풍선이 오면 하나씩 펼쳐지게 그린다(R17). 처음 읽은 기록과 옮겨 온 대화는 그대로 놓는다
     const last = st.talk[st.talk.length - 1]; st.ansKey = last && last.role === 'assistant' ? id + ':' + last.at : '';
     const ask = [...st.talk].reverse().find((x) => x.role === 'user'); st.askAt = ask ? ask.at : null;
@@ -158,6 +173,8 @@ async function focus(id) { if (st.active !== id) { await call('ws:activate', id)
 // 누르자마자 내 말풍선을 흐리게 놓고 입력창을 비운다. 못 보내면 글을 입력창에 돌려주고 알린다(R21).
 // 맥이 방금 답을 마쳐 화면이 가라앉는 중(settling)이거나 앞 보내기와 겹쳤으면(rate) 아무것도 쓰지 않고 돌려준 것이라 잠시 뒤 다시 보낸다
 const SEND_AGAIN = ['settling', 'rate']; const SEND_AGAIN_MS = 6000;
+// 방금 연 대화는 맥에서 Claude 가 뜨는 데 몇 초 걸린다: 그동안의 거절(모두 아무것도 쓰기 전)도 기다렸다 다시 보낸다(R26)
+const YOUNG_AGAIN = [...SEND_AGAIN, 'nosession', 'shell', 'notclaude', 'first-screen', 'force-screen', 'img-nosession', 'img-screen']; const YOUNG_MS = 25000;
 // 맥이 거절한 까닭을 사용자가 할 수 있는 일로 말한다(R24). 모르는 까닭이면 잠시 뒤 다시
 const WHY = { macbox: 'noMacbox', waiting: 'noWait', shell: 'noSess', nosession: 'noSess', notclaude: 'noSess', 'slash-nosession': 'noSess', 'img-nosession': 'noSess', 'slash-term': 'noSlash', 'img-slash': 'noImgSlash' };
 const whyNot = (r, k) => T((r && Object.prototype.hasOwnProperty.call(WHY, r.reason) && WHY[r.reason]) || k);
@@ -174,14 +191,14 @@ async function sendText(text) {
   };
   const sent = async () => { st.sentAt = pend.okAt = Date.now(); st.sentTo = id; saveDrafts(); pollLater(); setTimeout(() => { if (st.pends.includes(pend)) { st.dirty = true; refresh(); } }, PEND_MS + 200); await loadTalk(); };
   try {
-    const t0 = Date.now(); let r = null;
+    const t0 = Date.now(); let r = null; const young = !!st.young && st.young.id === id && t0 - st.young.at < 60000;
     await call('ws:activate', id); st.active = id; // 맥에서 다른 작업 공간을 열었을 수 있다: 폰이 기억한 값을 믿지 않고 늘 맞춘다(이미 열려 있으면 맥은 아무것도 하지 않는다)
     for (;;) {
       r = await call('read:send', tokens.length ? { id, text, tokens } : { id, text });
-      if (!r || r.ok !== false || !SEND_AGAIN.includes(r.reason) || Date.now() - t0 > SEND_AGAIN_MS) break;
+      if (!r || r.ok !== false || !(young ? YOUNG_AGAIN : SEND_AGAIN).includes(r.reason) || Date.now() - t0 > (young ? YOUNG_MS : SEND_AGAIN_MS)) break;
       await new Promise((k) => setTimeout(k, 500));
     }
-    if (r && r.ok === false) back(whyNot(r, 'cantSend')); else await sent();
+    if (r && r.ok === false) { back(whyNot(r, 'cantSend')); askResume(id, 1); } else await sent();
   } catch (e) {
     // 맥은 받았는데 대답만 끊겼을 수 있다: 기록에 올라와 있으면 보낸 것으로 본다(다시 보내 두 번 들어가지 않게)
     if (st.key && st.cur === id) await loadTalk().catch(() => {});
@@ -224,6 +241,67 @@ async function openAsk(w) {
   }
   await loadTalk();
 }
+// 큰 대화를 이어 열면 Claude 가 요약으로 이을지 묻는다. 훅이 알리지 않는 창이라 연 뒤 잠깐 스스로 살핀다(R26)
+async function askResume(id, tries) {
+  for (let i = 0; i < tries && st.key && st.cur === id && !st.sheet; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1000));
+    let p = null; try { p = await call('mobile:perm', id); } catch { p = null; }
+    if (p && p.kind === 'resume' && st.cur === id && !st.sheet) { st.perm = p; st.sheet = 'ask'; render(); return; }
+  }
+}
+// ---- 대화 만들기·관리(R26) ----
+async function act(name, ...args) { try { const r = await call(name, ...args); return r || { ok: false }; } catch (e) { return { ok: false, reason: e.message === 'key' ? 'key' : '' }; } }
+const CH_WHY = { stale: 'chGone', macbox: 'noMacbox', key: 'lost' };
+const chFail = (r) => toast(T((r && Object.prototype.hasOwnProperty.call(CH_WHY, r.reason) && CH_WHY[r.reason]) || 'chFail'));
+function openList() { st.sheet = 'chats'; st.sheetTop = 0; st.pastAll = false; render(); loadPast(); }
+async function loadPast() {
+  const l = lead(); if (!l) return; const sp = st.space;
+  let v = null; try { v = await call('mobile:past', l.id); } catch { return; } // 못 읽으면 앞에 읽은 것을 둔다
+  if (sp !== st.space) return; st.past = { sp, rows: Array.isArray(v) ? v : [] }; if (st.sheet === 'chats') render();
+}
+async function go(r, resumed) { // 맥이 새로 연 대화로 옮긴다
+  for (const o of document.querySelectorAll('.toast')) o.remove(); // 「여는 중」 알림은 열리면 거둔다
+  st.sheet = null; st.active = r.id; st.young = { id: r.id, at: Date.now() }; st.cur = r.id; clearTalk(); await refresh(); render();
+  if (resumed) askResume(r.id, 20);
+}
+async function newChat() {
+  const l = lead(); if (!l || st.chBusy || st.off) return; st.chBusy = true; toast(T('chNewWait'));
+  try { const r = await act('mobile:chat-new', l.id); if (r.ok) await go(r); else chFail(r); } finally { st.chBusy = false; }
+}
+async function openPast(sid) {
+  const l = lead(); if (!l || st.chBusy || st.off) return; st.chBusy = true; toast(T('chOpenWait'));
+  try {
+    let r = await act('mobile:past-open', l.id, sid);
+    if (!r.ok && r.reason === 'live') { if (!confirm(T('chLiveQ'))) return; r = await act('mobile:past-open', l.id, sid, true); }
+    if (r.ok) await go(r, true); else { chFail(r); loadPast(); }
+  } finally { st.chBusy = false; }
+}
+async function closeChat(w) {
+  if (st.chBusy || st.off) return; st.chBusy = true;
+  try {
+    let r = await act('mobile:chat-close', w.id);
+    if (!r.ok && r.reason === 'working') { if (!confirm(T('chCloseQ'))) return; r = await act('mobile:chat-close', w.id, true); }
+    if (!r.ok) { chFail(r); return; }
+    setDraft('', w.id); st.sheet = 'chats'; await refresh(); render(); loadPast();
+  } finally { st.chBusy = false; }
+}
+async function renameChat(w) {
+  const v = (st.nameV || '').trim(); if (st.off) { toast(T('macOff')); return; } if (!v || st.chBusy) return; st.chBusy = true;
+  try { const r = await act('mobile:chat-name', w.id, v); if (!r.ok) { chFail(r); return; } st.sheet = 'chats'; await refresh(); render(); } finally { st.chBusy = false; }
+}
+async function clearChat(w) { // 맥 입력줄의 /clear 와 같다. 비운 대화는 지난 대화에 남는다
+  if (st.chBusy || st.off || st.busy || !confirm(T('chClearQ'))) return; st.chBusy = st.busy = true;
+  try {
+    const t0 = Date.now(); let r = null;
+    do { if (r) await new Promise((k) => setTimeout(k, 500)); await call('ws:activate', w.id); r = await act('read:send', { id: w.id, text: '/clear' }); } while (!r.ok && SEND_AGAIN.includes(r.reason) && Date.now() - t0 < SEND_AGAIN_MS);
+    if (!r.ok) { toast(whyNot(r, 'chFail')); return; }
+    st.active = w.id; st.sheet = null; st.cur = w.id; clearTalk();
+  } catch { chFail(null); } finally { st.chBusy = st.busy = false; await refresh(); render(); }
+}
+function dayOf(ms) { // 지난 대화의 날짜: 오늘·어제·12월 20일
+  if (!ms) return ''; const d = new Date(ms); const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); const n = Math.round((day(new Date()) - day(d)) / 86400000);
+  return n <= 0 ? T('today') : n === 1 ? T('yday') : d.toLocaleDateString(LANG === 'ko' ? 'ko-KR' : 'en-US', { month: 'long', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+}
 async function pick(i) {
   const p = st.perm; if (!p) return;
   try { const r = await call('read:perm-pick', st.cur, i, p.sig); if (r && r.ok === false) toast(whyNot(r, 'changed')); }
@@ -261,6 +339,8 @@ function userRow(it) {
 function render() {
   if (press.on) { press.pend = true; return; }
   press.pend = false;
+  if (st.sheet === 'name' && document.querySelector('.name-in')) { st.dirty = true; return; } // 이름을 쓰는 동안은 다시 그리지 않는다(한글 조합·키보드가 끊기지 않게)
+  const oldSh = document.querySelector('.sheet.tall'); if (oldSh) st.sheetTop = oldSh.scrollTop;
   // 다시 그려도 쓰던 입력창의 초점·커서를 지킨다(맥 알림마다 다시 그린다)
   const ae = document.activeElement; const refocus = ae && ae.tagName === 'TEXTAREA' && ae.closest('.cmp') ? [ae.selectionStart, ae.selectionEnd] : null;
   // 위로 올려 읽는 중이면 그 자리를 지킨다. 자리는 사용자가 실제로 굴린 값(onscroll)으로만 기억한다: 한 프레임에 두 번 그리면 새 피드의 scrollTop 이 아직 0 이라 맨 위로 튀었다(12-23 실기)
@@ -272,12 +352,12 @@ function render() {
   if (!st.key) return renderPair();
   const th = el('div', 'th');
   const w = st.list.find((x) => x.id === st.cur);
-  const wt = waiting(); const child = !!(w && w.depth > 0);
+  const wt = waiting(); const child = !!(w && w.depth > 0); const side = !!(w && lead() && lead().id !== w.id); // side: 이어지는 마루 대화가 아닌 곳(다른 대화·하위 작업)
   // 머리: 왼쪽에 칸 탭(하위 세션을 보는 동안은 돌아가기), 오른쪽에 [작업 목록][설정]. 가운데는 강아지(stage)가 앉는다
   const hd = el('div', 'hd');
-  const ic = el('button', 'ic'); ic.setAttribute('aria-label', T('workList')); ic.appendChild(svg([['path', { d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' }]])); ic.onclick = () => { st.sheet = 'work'; render(); };
+  const ic = el('button', 'ic'); ic.setAttribute('aria-label', T('chats')); ic.appendChild(svg([['path', { d: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01' }]])); ic.onclick = openList;
   const gear = el('button', 'ic set'); gear.setAttribute('aria-label', T('settings')); gear.appendChild(svg([['circle', { cx: 12, cy: 12, r: 3 }], ['path', { d: 'M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z' }]])); gear.onclick = () => { st.sheet = 'me'; render(); };
-  if (child && lead() && lead().id !== st.cur) { // 하위 세션을 보는 동안: 마루 대화로 바로 돌아간다. 다른 곳에 답이 필요한 일이 있으면 점으로 알린다
+  if (side) { // 다른 대화나 하위 작업을 보는 동안: 마루 대화로 바로 돌아간다. 다른 곳에 답이 필요한 일이 있으면 점으로 알린다
     const bk = el('button', 'back'); bk.setAttribute('aria-label', T('backLead')); bk.appendChild(svg([['path', { d: 'M15 5l-7 7 7 7' }]]));
     if (waitingIn(st.space === 'me' ? 'co' : 'me') || wt.some((x) => x.id !== st.cur)) bk.appendChild(el('i', 'dot'));
     bk.onclick = () => { const l = lead(); if (!l) return; goTalk(l.id); };
@@ -297,7 +377,7 @@ function render() {
   feed.addEventListener('scroll', () => { if (feed.isConnected && feed.dataset.ready) st.scroll = { ws: feed.dataset.ws, top: feed.scrollTop, bottom: feed.scrollHeight - feed.scrollTop - feed.clientHeight < 120 }; }, { passive: true });
   const coOff = st.space === 'co' && !st.coOn;
   if (coOff && st.listSig) feed.appendChild(el('div', 'empty', T('coOff')));
-  else if (!st.talk.length) feed.appendChild(el('div', 'empty', T(st.off ? 'emptyOff' : !st.listSig || (st.cur && st.talkFor !== st.cur) ? 'loading' : 'empty'))); // 아직 못 읽은 것을 「대화가 없다」로 말하지 않는다
+  else if (!st.talk.length) feed.appendChild(el('div', 'empty', T(st.off ? 'emptyOff' : !st.listSig || (st.cur && st.talkFor !== st.cur) ? 'loading' : side && !child ? 'chFresh' : 'empty'))); // 아직 못 읽은 것을 「대화가 없다」로 말하지 않는다
   let lastN = 0; let ub = null; // ub: 마루의 이모지 반응을 달 사용자 말풍선
   for (const it of st.talk.slice(-60)) {
     if (it.role === 'user') {
@@ -312,7 +392,7 @@ function render() {
         const nx = [...m.querySelectorAll('.sf-next')]; for (const n of nx) n.remove(); // 이어서 말하기 칩은 말풍선 밖, 바로 아래에 둔다
         if (m.textContent.trim()) g.appendChild(m); g.append(...nx);
       }
-      if (g.childNodes.length) feed.appendChild(g); lastN = g.childNodes.length;
+      if (g.childNodes.length) { const kl = kidLab(it.at); if (kl) feed.appendChild(kl); feed.appendChild(g); } lastN = g.childNodes.length;
     }
   }
   st.shownN = lastN; st.popAt = null;
@@ -565,7 +645,7 @@ function stageSync() {
   const w = st.list.find((x) => x.id === st.cur); const live = liveNow(); const ae = document.activeElement; const done = Date.now() - (st.doneAt || 0) < DONE_MS;
   const s = B.stageOf({ off: st.off, waiting: waiting().length, busy: curBusy(), steps: !!live, done, typing: !!(ae && ae.tagName === 'TEXTAREA' && ae.closest('.cmp')) });
   const say = s === 'off' ? (st.offAt ? T('offAt', { t: hm(st.offAt) }) : T('offNever')) : s === 'need' ? T('sNeed') : s === 'work' ? live : s === 'think' ? T('sThink') : s === 'listen' ? T('sListen') : '';
-  const name = w && w.depth > 0 && w.title ? w.title : T('maru'); if (stage.name.textContent !== name) stage.name.textContent = name;
+  const ld = lead(); const name = w && ld && w.id !== ld.id && w.title ? w.title : T('maru'); if (stage.name.textContent !== name) stage.name.textContent = name;
   if (s !== stage.s) { stage.s = s; stage.at = performance.now(); if (s === 'need') stageAct('lean'); }
   if (stage.say.textContent !== say) stage.say.textContent = say;
   stage.nm.classList.toggle('on', !!say); stage.nm.classList.toggle('need', s === 'need');
@@ -669,27 +749,58 @@ function sheetBox(cls) {
   const sh = el('div', 'sheet' + (cls ? ' ' + cls : '')); sh.appendChild(el('div', 'grab'));
   $app.append(sc, sh); return sh;
 }
+// 「대화」 시트(R26): 이어지는 마루, 다른 대화, 하위 작업, 지난 대화, 맨 아래 「새 대화」
+function chatRow(w, sub) {
+  const row = el('div', 'row' + (w.id === st.cur ? ' here' : '')); row.appendChild(el('i', 'st ' + (w.state === 'waiting' ? 'need' : w.state === 'busy' ? 'run' : 'done')));
+  const t = el('button', 'tx'); t.append(el('b', '', w === lead() ? T('maru') : w.title), el('small', '', sub)); row.appendChild(t);
+  t.onclick = () => { if (w.state === 'waiting') openAsk(w); else { st.sheet = null; goTalk(w.id); } };
+  if (w.role && !st.off) {
+    const m = el('button', 'mo'); m.setAttribute('aria-label', T('chMenu', { n: w === lead() ? T('maru') : w.title })); m.appendChild(svg([['path', { d: 'M5 12h.01M12 12h.01M19 12h.01' }]]));
+    m.onclick = () => { st.convId = w.id; st.sheet = 'conv'; render(); }; row.appendChild(m);
+  }
+  return row;
+}
+function renderChats() {
+  const sh = sheetBox('tall chats'); sh.appendChild(el('div', 'h1', T('chats')));
+  const stOf = (w) => (w.state === 'waiting' ? T('need') : w.state === 'busy' ? T('sWork') : w.done ? T('ended') : T('idle')); const here = (w, s) => (w.id === st.cur ? s + ' · ' + T('chHere') : s);
+  const l = lead(); const xs = inSpace().filter((w) => w !== l); const rank = (w) => (w.state === 'waiting' ? 0 : w.state === 'busy' ? 1 : w.done ? 3 : 2);
+  if (l) sh.appendChild(chatRow(l, here(l, l.state === 'waiting' || l.state === 'busy' ? stOf(l) : T('chMain')))); else sh.appendChild(el('div', 'empty', T('noWork')));
+  for (const [k, f] of [['chOther', (w) => w.depth === 0], ['chKids', (w) => w.depth > 0]]) {
+    const ys = xs.filter(f).sort((a, b) => rank(a) - rank(b)); if (!ys.length) continue;
+    sh.appendChild(el('div', 'sec', T(k))); for (const w of ys) sh.appendChild(chatRow(w, here(w, stOf(w))));
+  }
+  const ps = st.past && st.past.sp === st.space ? st.past.rows : [];
+  if (ps.length) {
+    sh.appendChild(el('div', 'sec', T('chPast')));
+    for (const p of st.pastAll ? ps : ps.slice(0, 5)) { const row = el('div', 'row'); row.appendChild(el('i', 'st done')); const t = el('button', 'tx'); t.disabled = st.off; t.append(el('b', '', p.title), el('small', '', dayOf(p.at))); t.onclick = () => openPast(p.sid); row.appendChild(t); sh.appendChild(row); }
+    if (!st.pastAll && ps.length > 5) { const m = el('button', 'pmore', T('chMore')); m.onclick = () => { st.pastAll = true; render(); }; sh.appendChild(m); }
+  }
+  if (l) { const f = el('div', 'foot'); const b = el('button', 'opt pri', '+ ' + T('chNew')); b.disabled = st.off; b.onclick = newChat; f.appendChild(b); sh.appendChild(f); }
+  sh.scrollTop = st.sheetTop || 0;
+}
+// ⋯ 시트: 다른 대화는 이름 바꾸기·닫기, 이어지는 마루는 비우기만
+function renderConv() {
+  const w = st.list.find((x) => x.id === st.convId); if (!w || !w.role) { st.sheet = 'chats'; return; }
+  const sh = sheetBox('conv'); sh.previousSibling.onclick = () => { st.sheet = 'chats'; render(); };
+  const main = w.role === 'lead'; sh.appendChild(el('h2', '', w === lead() ? T('maru') : w.title));
+  if (st.sheet === 'name') {
+    const i = el('input', 'name-in'); i.type = 'text'; i.maxLength = 60; i.value = st.nameV; i.setAttribute('aria-label', T('chName')); i.enterKeyHint = 'done';
+    const b = el('button', 'opt pri', T('chSave')); b.disabled = !st.nameV.trim(); i.oninput = () => { st.nameV = i.value; b.disabled = !i.value.trim(); }; i.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) renameChat(w); };
+    b.onclick = () => renameChat(w); sh.append(i, b); i.focus(); return;
+  }
+  if (main) { const b = el('button', 'opt', T('chClear')); b.onclick = () => clearChat(w); sh.append(b, el('div', 'note', T('chClearNote'))); return; }
+  const r = el('button', 'opt', T('chRename')); r.onclick = () => { st.nameV = w.title; st.sheet = 'name'; render(); };
+  const c = el('button', 'opt', T('chClose')); c.onclick = () => closeChat(w); sh.append(r, c, el('div', 'note', T('chCloseNote')));
+}
 function renderSheet() {
-  if (st.sheet === 'work') {
-    const sh = sheetBox('tall'); sh.appendChild(el('div', 'h1', T('work')));
-    const groups = [[T('need'), (w) => w.state === 'waiting', 'need'], [T('doing'), (w) => w.state === 'busy', 'run'], [T('other'), (w) => w.state !== 'waiting' && w.state !== 'busy' && !w.done, 'done'], [T('ended'), (w) => w.done, 'done']];
-    for (const [name, f, cls] of groups) {
-      const xs = inSpace().filter(f); if (!xs.length) continue;
-      sh.appendChild(el('div', 'sec', name));
-      for (const w of xs) {
-        const row = el('div', 'row'); row.appendChild(el('i', 'st ' + cls));
-        const t = el('div'); t.appendChild(el('b', '', w.title)); t.appendChild(el('small', '', w.depth > 0 ? T('child') : T('maru'))); row.appendChild(t);
-        row.onclick = () => { if (w.state === 'waiting') openAsk(w); else { st.sheet = null; goTalk(w.id); } };
-        sh.appendChild(row);
-      }
-    }
-    if (!inSpace().length) sh.appendChild(el('div', 'empty', T('noWork')));
+  if (st.sheet === 'chats' || st.sheet === 'conv' || st.sheet === 'name') {
+    renderChats(); if (st.sheet !== 'chats') renderConv();
   } else if (st.sheet === 'ask') {
     const sh = sheetBox(); const w = st.list.find((x) => x.id === st.cur);
     if (w) sh.appendChild(el('span', 'chip', w.title));
     const p = st.perm;
     if (!p) { sh.appendChild(el('h2', '', st.permTry >= 5 ? T('askMac') : T('reading'))); sh.appendChild(el('div', 'note', T('readingNote'))); return; }
-    sh.appendChild(el('h2', '', p.q || p.title || T('allow')));
+    const rs = p.kind === 'resume'; sh.appendChild(el('h2', '', rs ? T('rsQ') : p.q || p.title || T('allow')));
     const body = [p.title].concat(Array.isArray(p.desc) ? p.desc : [], Array.isArray(p.body) ? p.body : []).filter(Boolean).join('\n');
     if (body) { // 긴 명령은 잘렸다는 것을 알리고 모두 볼 수 있게 한다(읽지 않고 허락하지 않게)
       const pb = el('div', 'pbody' + (st.permAll === p.sig ? ' all' : ''), body); sh.appendChild(pb);
@@ -697,10 +808,10 @@ function renderSheet() {
       sh.appendChild(mo); mo.hidden = st.permAll !== p.sig && pb.scrollHeight <= pb.clientHeight + 1;
     }
     (p.opts || []).forEach((o, i) => {
-      const b = el('button', 'opt pick', (o.lines || []).join(' ').replace(/^\s*\d+\.\s*/, ''));
+      const b = el('button', 'opt pick', rs ? T(o.kind === 'sum' ? 'rsSum' : 'rsFull') : (o.lines || []).join(' ').replace(/^\s*\d+\.\s*/, ''));
       b.onclick = () => pick(i); sh.appendChild(b);
     });
-    sh.appendChild(el('div', 'note', T('pickNote')));
+    sh.appendChild(el('div', 'note', T(rs ? 'rsNote' : 'pickNote')));
   } else if (st.sheet === 'me') {
     const sh = sheetBox('me');
     sh.appendChild(el('div', 'h1', T('settings')));

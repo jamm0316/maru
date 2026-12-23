@@ -19,6 +19,9 @@ bash -n "$0" || exit 1
 exec "$py" -I - "$REPO" "$T" <<'PYEOF'
 import datetime, json, os, subprocess, sys
 repo, T = sys.argv[1], sys.argv[2]
+# 이 맥의 실제 회사 칸(<저장소>/data/spaces.json)이 후보에 섞이지 않게 자료 폴더와 칸을 시험 폴더로 못 박는다
+for k in [k for k in os.environ if k.startswith("MARU_") or k == "CLAUDE_CONFIG_DIR"]: del os.environ[k]
+os.environ["MARU_DATA"] = os.path.join(T, "no-spaces"); os.environ["MARU_COMPANY_ROOT"] = os.path.join(T, "no-company")
 sys.path.insert(0, os.path.join(repo, "scripts"))
 import recall, ctxdelta
 fails = n = 0

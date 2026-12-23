@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  hookSessionUuid, wsSessionUuid, openWorkspacesForDecision, pastOpenWs, readEndedOf, endedResumeCached, pastForget, pastRemember, writePrompt, deliverPrompt
+  hookSessionUuid, wsSessionUuid, openWorkspacesForDecision, pastOpenWs, pastRows, pastCtx, readEndedOf, endedResumeCached, pastForget, pastRemember, writePrompt, deliverPrompt
 });
 const ST = require('./state');
 const { S, ROOT, SMOKE, TEST_UI, FAKE_PROJ, FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, wsOrder, nowSec, recentMarks } = ST;
@@ -235,7 +235,7 @@ function pastOpenWs() {
   }
   return out;
 }
-const pastCtx = (force) => ({ projectsDir: projectsDirs()[0], nowMs: Date.now(), uid: process.getuid(), force: force === true, workspaces: pastOpenWs(), fs: decisionFs });
+function pastCtx(force, space) { return { projectsDir: projectsDirs(space)[0], nowMs: Date.now(), uid: process.getuid(), force: force === true, workspaces: pastOpenWs(), fs: decisionFs }; }
 function fakePastRows() { // 시험 전용(MARU_APP_UI=past): 지어낸 줄. 디스크를 읽지 않는다
   const now = Date.now();
   const mk = (i, title, dir, backMin, dec) => ({ row: { sid: '00000000-0000-4000-8000-00000000000' + i, cwd: path.join(os.homedir(), 'work', dir), title, atMs: now - backMin * 60000, wsId: null }, dec });
@@ -248,10 +248,10 @@ function fakePastRows() { // 시험 전용(MARU_APP_UI=past): 지어낸 줄. 디
   ];
 }
 // 한 폴더의 대화 기록 파일 목록(새것부터 PAST_SCAN_MAX 개). 일반 파일·내 소유만 본다. 제목을 찾지 못한 파일은 뺀다(빈 대화)
-function pastScan(cwd, real, only) {
+function pastScan(cwd, real, only, space) {
   const uid = process.getuid(); const out = [];
   try {
-    const base = projectsDirs()[0]; const dir = path.join(base, L.projectSlug(real));
+    const base = projectsDirs(space)[0]; const dir = path.join(base, L.projectSlug(real));
     for (const d of [base, dir]) { if (!fs.lstatSync(d).isDirectory()) return []; } // 링크 폴더는 보지 않는다(decideTodoOpen 과 같다)
     const found = [];
     for (const name of only ? [only + '.jsonl'] : fs.readdirSync(dir)) { // only: 고른 세션 하나만 본다(열 때)
@@ -276,10 +276,11 @@ function pastScope() {
   if (!w || w.fx || typeof w.cwd !== 'string') return null;
   try { return { w, cwd: w.cwd, real: fs.realpathSync(w.cwd) }; } catch { return null; }
 }
-function pastRows(only) {
+// scope: 폰은 활성 작업 공간 대신 마루 폴더와 칸을 정해서 부른다({ cwd, real, space }, mobile R26)
+function pastRows(only, scope) {
   if (FAKE_PAST) return fakePastRows();
   if (!ROOT) return [];
-  const sc = pastScope();
+  const sc = scope || pastScope();
   if (!sc) return [];
   const memo = new Map();
   const here = (x) => { // 같은 폴더의 항목만 남긴다
@@ -288,8 +289,8 @@ function pastRows(only) {
     return memo.get(x.cwd);
   };
   const closed = WS.resumeActive() ? L.readPastFile(pastFile(), process.getuid()).filter(here) : [];
-  const ctx = pastCtx(false); const forced = { ...ctx, force: true };
-  return L.pastMerge({ files: pastScan(sc.cwd, sc.real, L.validSessionUuid(only) ? only : null), open: ctx.workspaces.filter(here), closed, todos: readSrcEntries().filter(here), max: L.PAST_SCAN_MAX }).map((row) => {
+  const ctx = pastCtx(false, sc.space); const forced = { ...ctx, force: true };
+  return L.pastMerge({ files: pastScan(sc.cwd, sc.real, L.validSessionUuid(only) ? only : null, sc.space), open: ctx.workspaces.filter(here), closed, todos: readSrcEntries().filter(here), max: L.PAST_SCAN_MAX }).map((row) => {
     let dec = L.decideTodoOpen({ sid: row.sid, cwd: row.cwd }, ctx);
     if (dec.action === 'new' && dec.reason === 'too-old') { const f = L.decideTodoOpen({ sid: row.sid, cwd: row.cwd }, forced); if (f.action === 'resume') dec = { ...dec, lastMs: f.lastMs }; } // 줄에 보일 마지막 시각
     return { row, dec };

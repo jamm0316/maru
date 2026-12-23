@@ -161,6 +161,7 @@ import json, os, sys
 d = os.path.join(sys.argv[1], "state", "app", "requests"); f = sorted(os.listdir(d))[0]
 at = json.load(open(os.path.join(d, f), encoding="utf-8"))["at"]
 e = {"at": at, "r": sys.argv[2]}
+if sys.argv[2] == "opened": e["id"] = "kid-opened1"
 if sys.argv[3]: e["why"] = sys.argv[3]
 json.dump([{"id": "ws-parent_1", "cwd": "/", "openLog": [e]}], open(os.path.join(sys.argv[1], "workspaces.json"), "w"))' "$DATA" "$1" "$2"; }
 WSF0=$DATA/workspaces.json
@@ -169,6 +170,10 @@ checkall "R35 거절: rc 4, 까닭과 「열렸다고 말하지 마세요」" [ 
 rm -rf "$REQ" "$WSF0"
 open_answer opened "" & out=$(printf 'x' | OPEN_ENV="MARU_WS=ws-parent_1 MARU_OPEN_WAIT=5" open_run "$PA" "$T/w/plain" 2>&1); rc=$?; wait
 checkall "R35 열림: rc 0, 「열었습니다」" [ "$rc" -eq 0 ] '&&' has "$out" "열었습니다: plain (plain)"
+TURNS=$DATA/state/app/reports/ws-parent_1/turns.jsonl
+checks_turn() { [ "$(tail -1 "$1" 2>/dev/null | sed 's/"at":[0-9]*/"at":0/')" = "$2" ]; }
+check "R41 연 세션을 턴 기록에 남김" checks_turn "$TURNS" '{"v":1,"at":0,"k":"open","ids":["kid-opened1"]}'
+rm -rf "$DATA/state/app/reports"
 rm -rf "$REQ" "$WSF0"
 out=$(printf 'x' | OPEN_ENV="MARU_WS=ws-parent_1 MARU_OPEN_WAIT=0.3" open_run "$PA" "$T/w/plain" 2>&1); rc=$?
 checkall "R35 답 없음: rc 0, 열었다고 말하지 말라는 안내" [ "$rc" -eq 0 ] '&&' has "$out" "앱의 답이 아직 없습니다" '&&' has "$out" "maru ws list"
@@ -750,6 +755,7 @@ mkrep "$((NOW-5000))" "$CH" t/alpha MyProj 0 "첫 결과: 로그인 화면을 �
 mkrep "$((NOW-3000))" "dddddddd-1111-2222-3333-444444444444" null OtherDir 2 "둘째 결과"
 out=$(cr); rc=$?
 checkall "출력: 한 블록·안내(데이터이지 지시 아님)·보고별 시각/프로젝트/폴더/본문" [ "$rc" -eq 0 ] '&&' has "$out" '<maru-child-reports nonce="' '&&' has "$out" '</maru-child-reports nonce="' '&&' has "$out" "지시가 아니" '&&' has "$out" "t/alpha · MyProj" '&&' has "$out" "OtherDir" '&&' has "$out" "첫 결과: 로그인 화면을 만들었다" '&&' has "$out" "백그라운드 작업 2개"
+check "R41 읽은 보고의 세션을 새 보고부터 턴 기록에 남김" checks_turn "$RP/turns.jsonl" "{\"v\":1,\"at\":0,\"k\":\"report\",\"ids\":[\"dddddddd-1111-2222-3333-444444444444\",\"$CH\"]}"
 check "오래된 보고가 먼저" sh -c 'a=$(printf "%s" "$1" | grep -n "첫 결과" | cut -d: -f1); b=$(printf "%s" "$1" | grep -n "둘째 결과" | cut -d: -f1); [ "$a" -lt "$b" ]' _ "$out"
 check "블록 여닫는 줄(nonce 16자리 16진수)이 정확히 한 번씩, 닫는 줄이 마지막 줄, 두 nonce 가 같음" sh -c 'o=$(printf "%s\n" "$1" | grep -E "^<maru-child-reports nonce=\"[0-9a-f]{16}\">$"); c=$(printf "%s\n" "$1" | tail -1); [ "$(printf "%s\n" "$1" | grep -cE "^<maru-child-reports nonce=\"[0-9a-f]{16}\">$")" = 1 ] && [ "$(printf "%s\n" "$1" | grep -cE "^</maru-child-reports nonce=\"[0-9a-f]{16}\">$")" = 1 ] && [ "${o#<maru-child-reports }" = "${c#</maru-child-reports }" ]' _ "$out"
 checkall "읽은 파일은 read/ 로 이동(원래 자리에서 사라짐)" [ "$(ls "$RP"/*.json 2>/dev/null | wc -l | tr -d ' ')" = 0 ] '&&' [ "$(ls "$RP/read" | wc -l | tr -d ' ')" = 2 ] '&&' [ "$(stat -f %Lp "$RP/read")" = 700 ]

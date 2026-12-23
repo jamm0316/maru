@@ -549,14 +549,15 @@ function createNewWorkspace(p) {
   return { ok: true };
 }
 
-async function closeWorkspace(id) {
+// asked: 폰에서 이미 물어보고 닫는 때(mobile R26). 맥 확인 창을 띄우지 않는다
+async function closeWorkspace(id, asked) {
   const w = wsOf(id);
   if (!w) return { ok: false, reason: 'invalid' };
   if (S.closing) return { ok: false, reason: 'busy' };
   S.closing = true;
   try {
     const st = ST.wsState(w);
-    if (L.confirmClose(st)) {
+    if (L.confirmClose(st) && asked !== true) {
       const ans = await askBox({ type: 'warning', buttons: [tr('dlg.close.ok'), tr('common.cancel')], defaultId: 1, cancelId: 1, noLink: true, message: tr('dlg.close.title', { title: w.title }), detail: tr('dlg.close.detail') });
       if (ans.response !== 0) return { ok: false, reason: 'cancel' };
       if (!wss.has(id)) return { ok: true };
