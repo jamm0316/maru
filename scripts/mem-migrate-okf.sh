@@ -44,6 +44,7 @@ if ! reason=$(mem_validate "$MEM" "$n"); then
   txn_restore "$MEM" "$TXN"
   echo "검증 실패 — 되돌림: $reason"; log "검증 실패 — 되돌림: $reason"; exit 1
 fi
+txn_ok "$TXN"   # 통과했다: 여기서 끊겨도 다음 실행이 되돌리지 않는다
 # 해시 포함 줄로 비교해 내용이 바뀐 파일을 잡는다
 changed=$(comm -3 <(sort "$TXN.A") <(sort "$TXN.B") | sed 's/^[[:space:]]*[0-9a-f]\{32\} //' | sort -u)
 paths=()

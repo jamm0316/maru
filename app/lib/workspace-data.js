@@ -29,6 +29,26 @@ function readRegular(file, maxBytes, fromEnd) {
   } catch { return null; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
 }
 
+// 상태 파일 읽기: { status: 'missing'|'corrupt'|'error'|'ok', data }. parse(readRegular 결과) 가 null 이면 corrupt.
+// corrupt = 링크·폴더·상한 초과·나쁜 내용 -> 호출 쪽이 .bak 으로 치운다. error = 잠깐의 읽기 오류(EMFILE·EACCES 등) -> 호출 쪽은 파일을 치우지도 덮어쓰지도 않는다
+function readStateFile(file, maxBytes, parse) {
+  const fs = require('fs');
+  const gone = (err) => !!err && (err.code === 'ENOENT' || err.code === 'ENOTDIR');
+  let fd = null;
+  try {
+    if (!fs.lstatSync(file).isFile()) return { status: 'corrupt', data: null };
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.size > maxBytes) return { status: 'corrupt', data: null };
+    const buf = Buffer.alloc(st.size);
+    const n = fs.readSync(fd, buf, 0, st.size, 0);
+    const data = parse({ text: buf.toString('utf8', 0, n), truncated: false, mtimeMs: st.mtimeMs });
+    return data ? { status: 'ok', data } : { status: 'corrupt', data: null };
+  } catch (err) {
+    return { status: gone(err) ? 'missing' : err && err.code === 'ELOOP' ? 'corrupt' : 'error', data: null }; // O_NOFOLLOW 로 링크가 막히면 ELOOP
+  } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* 무시 */ } }
+}
+
 // ---- 프로필 (<저장소>/data/profile.json) ----
 const NAME_MIN_CHARS = 1;
 const NAME_MAX_CHARS = 24;
@@ -262,19 +282,17 @@ function parseWorkspaces(res, exists, extra) {
   return normalizeWorkspaces(o, { exists, ...(extra || {}) });
 }
 function loadWorkspaces(file, exists, extra) { return parseWorkspaces(readRegular(file, WS_FILE_MAX_BYTES, false), exists, extra); }
-// 시작 때 읽기: { status: 'missing' | 'corrupt' | 'ok', data }. 파일이 있는데 못 읽으면 corrupt(링크·잘림·나쁜 JSON·형식 오류 포함).
-function readWorkspacesFile(file, exists, extra) {
-  const fs = require('fs');
-  let present = true;
-  try { fs.lstatSync(file); } catch { present = false; }
-  if (!present) return { status: 'missing', data: null };
-  const data = loadWorkspaces(file, exists, extra);
-  return data ? { status: 'ok', data } : { status: 'corrupt', data: null };
-}
-// 망가진 파일을 <file>.bak 으로 옮긴다(예전 .bak 은 덮어씀). 성공 여부.
+// 시작 때 읽기: readStateFile 과 같은 { status, data }
+function readWorkspacesFile(file, exists, extra) { return readStateFile(file, WS_FILE_MAX_BYTES, (res) => parseWorkspaces(res, exists, extra)); }
+// 망가진 파일을 <file>.bak 으로 옮긴다. 예전 .bak 은 .bak2 로 한 번 더 남긴다. 성공 여부.
 function backupCorruptFile(file) {
   const fs = require('fs');
+  try { fs.lstatSync(file); fs.renameSync(file + '.bak', file + '.bak2'); } catch { /* 옮길 파일이나 예전 .bak 이 없다 */ }
   try { fs.renameSync(file, file + '.bak'); return true; } catch { return false; }
+}
+// 실행 중 작업 공간(app/main 의 w) -> 저장할 한 줄. normalizeWorkspaces 가 되읽는 필드를 여기서 빠뜨리면 앱을 다시 켤 때 조용히 사라진다(갈래 표시가 그랬다)
+function wsSaveRow(w) {
+  return { id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, space: w.space, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog, openLog: w.openLog, startStuck: w.startStuck === true, startWait: w.startWait === true, fork: w.fork === true, trunkId: w.trunkId };
 }
 // 저장: cwd·제목·활성 위치만(다른 필드는 쓰지 않는다)
 // 파일에 쓸 JSON 본문(순수). 내용이 같으면 쓰지 않으려고 호출 쪽이 이전 본문과 비교한다. aliveAt 은 더 이상 여기에 쓰지 않는다(별도 alive 파일)
@@ -784,15 +802,8 @@ function parseProjectState(res) {
   if (!res || res.truncated || typeof res.text !== 'string') return null;
   try { return validateProjectState(JSON.parse(res.text)); } catch { return null; }
 }
-// 시작·갱신 때 읽기: { status: 'missing'|'corrupt'|'ok', data }
-function readProjectStateFile(file) {
-  const fs = require('fs');
-  let present = true;
-  try { fs.lstatSync(file); } catch { present = false; }
-  if (!present) return { status: 'missing', data: {} };
-  const data = parseProjectState(readRegular(file, PROJ_STATE_MAX_BYTES, false));
-  return data ? { status: 'ok', data } : { status: 'corrupt', data: {} };
-}
+// 시작·갱신 때 읽기: readStateFile 과 같다(ok 가 아니면 data 는 빈 상태)
+function readProjectStateFile(file) { const r = readStateFile(file, PROJ_STATE_MAX_BYTES, parseProjectState); return { status: r.status, data: r.data || {} }; }
 // 직렬화한 크기가 읽기 상한 안인가(넘는 상태를 쓰면 다음 읽기에서 '손상'으로 치워지므로 쓰기 전에 거부한다)
 function projectStateFits(state) { return Buffer.byteLength(JSON.stringify(state, null, 2) + '\n', 'utf8') <= PROJ_STATE_MAX_BYTES; }
 function saveProjectState(file, state) {
@@ -1032,15 +1043,8 @@ function parseProjectUi(res) {
   if (!res || res.truncated || typeof res.text !== 'string') return null;
   try { return validateProjectUi(JSON.parse(res.text)); } catch { return null; }
 }
-// { status: 'missing'|'corrupt'|'ok', data } (없거나 손상이면 data 는 기본값)
-function readProjectUiFile(file) {
-  const fs = require('fs');
-  let present = true;
-  try { fs.lstatSync(file); } catch { present = false; }
-  if (!present) return { status: 'missing', data: defaultProjectUi() };
-  const data = parseProjectUi(readRegular(file, PROJ_UI_MAX_BYTES, false));
-  return data ? { status: 'ok', data } : { status: 'corrupt', data: defaultProjectUi() };
-}
+// readStateFile 과 같다(ok 가 아니면 data 는 기본값)
+function readProjectUiFile(file) { const r = readStateFile(file, PROJ_UI_MAX_BYTES, parseProjectUi); return { status: r.status, data: r.data || defaultProjectUi() }; }
 function projectUiFits(ui) { return Buffer.byteLength(JSON.stringify(ui, null, 2) + '\n', 'utf8') <= PROJ_UI_MAX_BYTES; }
 // 요약 목록(buildProjects 결과)에 없는 태그·키를 걸러 낸다. 빈 순서 목록은 지운다.
 function pruneProjectUi(ui, list) {
@@ -1903,7 +1907,7 @@ function companySettingsMerge({ existing, claudeDir, dataDir, personalClaude, pe
 }
 
 const api = {
-  readRegular, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
+  readRegular, readStateFile, wsSaveRow, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
   workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
   workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, dogBreed, breedCounts, freeBreed,

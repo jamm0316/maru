@@ -593,7 +593,7 @@ t('열기 결과 기록(R35): 총괄 작업 공간에만 저장, 모양 검사, 
   assert.ok(!('openLog' in out[1]), '하위 세션에는 저장하지 않는다');
   const src = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(src.includes("olog(d.parentId, 'refused', d.reason)") && src.includes("olog(parentId, 'asking', null)") && src.includes("olog(parentId, 'refused', 'cancel')") && (src.match(/olog\(parentId, w[02] \? 'opened' : 'refused'/g) || []).length === 2);
-  assert.ok(fs.readFileSync(path.join(APP_DIR, 'main', 'workspaces.js'), 'utf8').includes('openLog: w.openLog'));
+  assert.ok('openLog' in L.wsSaveRow({}));
 });
 // ---- 갈래(child R38·R39) ----
 const SID_A = '11111111-2222-4333-8444-555555555555';
@@ -647,6 +647,19 @@ t('갈래 표지(fork·trunkId)는 하위 세션에서만 저장 왕복에 남�
   const norm = L.normalizeWorkspaces({ workspaces: back }).list || L.normalizeWorkspaces({ workspaces: back });
   const f = (Array.isArray(norm) ? norm : norm.workspaces).find((x) => x.id === 'abcdefabcdef0123');
   assert.ok(f && f.fork === true && f.trunkId === KID);
+});
+t('wsSaveRow: 실행 중 작업 공간의 갈래 표지가 저장과 되읽기에 남고, 되읽는 필드를 빠뜨리지 않는다', () => {
+  const F = 'abcdefabcdef0123';
+  const live = [{ id: ME, cwd: '/h/m', title: 'm' }, { id: KID, cwd: '/h/k', title: 'k', parentId: ME, origin: 'child' }, { id: F, cwd: '/h/k', title: '⑂ k', parentId: ME, origin: 'child', fork: true, trunkId: KID, term: {} }];
+  const keep = L.workspacesToSave(live.map(L.wsSaveRow), ME);
+  const back = L.normalizeWorkspaces(JSON.parse(L.workspacesJson(keep.list, keep.active)), { exists: () => true }).list;
+  const f = back.find((x) => x.id === F);
+  assert.ok(f && f.fork === true && f.trunkId === KID);
+  assert.ok(!('fork' in back.find((x) => x.id === KID)));
+  const src = fs.readFileSync(path.join(APP_DIR, 'lib', 'workspace-data.js'), 'utf8');
+  const body = src.slice(src.indexOf('function normalizeWorkspaces('), src.indexOf('function parseWorkspaces('));
+  const read = new Set([...body.matchAll(/\be\.([a-zA-Z]+)/g)].map((m) => m[1])); const row = L.wsSaveRow({});
+  assert.ok(read.size > 15); assert.deepStrictEqual([...read].filter((k) => !(k in row)), [], '되읽는 필드가 저장 줄에 없다');
 });
 t('child.py tell --fork: fork 서명, --after 와 함께 쓰면 거부, 결과 글', () => {
   const py = 'import sys; sys.path.insert(0, sys.argv[1]); import child; print(child.tell_mac(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6], "fork"))';

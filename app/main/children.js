@@ -677,7 +677,7 @@ function sweepDone() {
   for (const w of wsOrder()) {
     if (w.done !== true || !L.doneExpired(w, Date.now()) || w.term || w.id === S.activeId) continue;
     OPEN.pastRemember(w); const tsid = ST.talkSid(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); WS.dropPromptFile(w); // 닫기(closeWorkspace)와 같은 정리
-    wss.delete(w.id); reportSum.delete(w.id); ST.pasteForgetWs(w.id); READ.surfWatchDrop(w.id); changed = true;
+    wss.delete(w.id); reportSum.delete(w.id); ST.pasteForgetWs(w.id); READ.forgetWs(w.id); changed = true;
   }
   if (changed) WS.wsChanged(true);
 }

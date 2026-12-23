@@ -40,6 +40,7 @@ fi
 
 LOCK=$STATE/lock.d
 acquire_lock "$LOCK" "${MEMEDIT_LOCK_TRIES:-6}" || { say "$(T "회고나 새벽 정리가 기억을 고치는 중입니다. 잠시 뒤 다시 해 주세요." "Reflection is updating memory right now. Try again shortly.")"; exit 12; }
+txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
 TXN=$STATE/txn.mem-edit
 PENDING=""   # 스냅샷 뒤 아직 끝맺지 않았으면 1: 신호(앱의 시간 초과 TERM 등)로 끝나도 EXIT 가 되돌린다
 trap '[ -n "$PENDING" ] && { txn_after "$MEM" "$TXN"; txn_restore "$MEM" "$TXN"; log "[$f] 중단되어 되돌림"; }; txn_end "$TXN"; rm -rf "$LOCK"' EXIT
@@ -105,8 +106,7 @@ commit_hist() { # commit_hist <메시지>
   local p paths=()
   while IFS= read -r p; do [ -n "$p" ] && paths+=("$MEM/${p#./}"); done < <(changed_paths)
   [ ${#paths[@]} -gt 0 ] || return 0
-  hist_git add -A -- "${paths[@]}" >> "$LOG" 2>&1
-  hist_git diff --cached --quiet -- "${paths[@]}" 2>/dev/null || hist_git commit -q -m "$1" -- "${paths[@]}" >> "$LOG" 2>&1
+  hist_commit "$1" "${paths[@]}"
   return 0
 }
 
@@ -127,7 +127,7 @@ if [ "$mode" = undo ]; then
     txn_restore "$MEM" "$TXN"; PENDING=""; log "[$f] 되돌리기 거부: $reason"
     say "$(T "되돌린 결과가 기억 검사를 통과하지 못해 그대로 두었습니다: " "Undo failed the memory check, so nothing changed: ")$reason"; exit 11
   fi
-  PENDING=""
+  PENDING=""; txn_ok "$TXN"
   commit_hist "mem-edit: $f — $(T "되돌리기" "undo")"
   rm -rf "$EDIR"; log "[$f] 되돌림"
   say "$(T "직전 고침을 되돌렸습니다." "Undid the last edit.")"; exit 0
@@ -187,7 +187,7 @@ if [ -n "$reason" ]; then
 fi
 # 되돌리기 자료(직전 1건): 고치기 전 파일·색인과 고친 뒤 해시
 rm -rf "$EDIR"; mkdir -p "$EDIR/prev" && chmod 700 "$EDIR"
-PENDING=""   # 여기부터는 고친 것을 남긴다(되돌리기 자료·커밋이 실패해도 고침은 유효하다)
+PENDING=""; txn_ok "$TXN"   # 여기부터는 고친 것을 남긴다(되돌리기 자료·커밋이 실패해도 고침은 유효하다)
 if cp -p "$TXN/$f" "$EDIR/prev/$f" && { ! changed_paths | grep -qx "./$IDX" || cp -p "$TXN/$IDX" "$EDIR/prev/$IDX"; }; then
   printf '%s %s %s\n' "$f" "$(fhash "$MEM/$f")" "$(lhash "$MEM/$IDX")" > "$EDIR/last"
 else rm -rf "$EDIR"; fi

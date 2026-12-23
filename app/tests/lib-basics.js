@@ -1399,6 +1399,9 @@ t('readWorkspacesFile: 없음·정상·망가짐 구분, 망가진 파일은 .ba
   assert.strictEqual(L.readWorkspacesFile(f, wsExists).data.list[0].cwd, '/h/y');
   fs.writeFileSync(f, '[]'); assert.strictEqual(L.readWorkspacesFile(f, wsExists).status, 'corrupt'); // 형식 오류도 망가진 파일
   assert.strictEqual(L.backupCorruptFile(path.join(dir, 'nope.json')), false);
+  fs.writeFileSync(f + '.bak', '첫째'); fs.writeFileSync(f, '둘째'); assert.strictEqual(L.backupCorruptFile(f), true); // 예전 .bak 은 .bak2 로 한 번 더 남는다
+  assert.deepStrictEqual([fs.readFileSync(f + '.bak', 'utf8'), fs.readFileSync(f + '.bak2', 'utf8')], ['둘째', '첫째']);
+  assert.strictEqual(L.backupCorruptFile(f), false); assert.strictEqual(fs.readFileSync(f + '.bak', 'utf8'), '둘째'); // 옮길 파일이 없으면 .bak 도 그대로
 });
 t('ringFrameInterval: 조용하면 30fps, 가라앉으면 멈춤, 활동 중엔 매 프레임', () => {
   const busyS = runRing(L.ringInit(), 2000, 'busy');

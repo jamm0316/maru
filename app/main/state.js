@@ -37,6 +37,7 @@ const S = {
   },
   projState: {}, // 보이는 출처들의 프로젝트 상태를 합친 것(키마다 주인 칸 파일의 값). 쓰기는 주인 칸 파일 하나에만(commitProjState)
   projStateBy: {}, // { <칸>: 그 칸 data 의 project-state.json 내용 }
+  projStateBad: new Set(), projUiBad: false, // 마지막에 읽지 못한 칸·파일(그동안 저장하지 않는다: 빈 값이 원래 내용을 덮지 않게)
   projUi: L.defaultProjectUi(), // 카테고리·프로젝트 순서, 접힘(data/project-ui.json). PERSIST 가 아니면 메모리에만 둔다
   todoDone: {}, // { <칸>: 그 칸 data 의 todo-done.txt 항목 배열 }. 항목의 주인 칸 파일에만 쓴다
   squads: [],
@@ -581,14 +582,16 @@ function memDir() {
 }
 function loadProjState() {
   if (FAKE_PROJ) return;
-  const by = {};
+  const by = {}; const bad = new Set();
   for (const src of viewSources()) {
     const f = path.join(src.data, 'project-state.json');
     const r = L.readProjectStateFile(f);
-    if (r.status === 'corrupt') L.backupCorruptFile(f); // 망가진 파일은 .bak 으로 옮기고 새로 시작(workspaces.json 과 같다)
+    if (r.status === 'error' || (r.status === 'corrupt' && !L.backupCorruptFile(f))) { // 망가진 파일은 .bak 으로 옮기고 새로 시작(workspaces.json 과 같다)
+      bad.add(src.space); by[src.space] = S.projStateBy[src.space] || {}; continue; // 잠깐 못 읽었거나 옮기지 못함: 메모리 값을 두고, 다시 읽힐 때까지 저장하지 않는다(commitProjState)
+    }
     by[src.space] = r.data;
   }
-  S.projStateBy = by;
+  S.projStateBy = by; S.projStateBad = bad;
   S.projState = L.mergeProjectStates(projParts(), proj.owners || new Map());
 }
 // 출처별 { space, name, company, registry, entries, todos, state }: 주인 칸 판정·합치기의 입력
@@ -599,7 +602,9 @@ function projParts() {
 function loadProjUi() {
   if (!ROOT) return;
   const r = L.readProjectUiFile(projUiFile());
-  if (r.status === 'corrupt' && PERSIST) L.backupCorruptFile(projUiFile()); // 시험·스모크 실행은 실제 data 를 건드리지 않는다
+  const stuck = r.status === 'corrupt' && PERSIST && !L.backupCorruptFile(projUiFile()); // 시험·스모크 실행은 실제 data 를 건드리지 않는다
+  S.projUiBad = r.status === 'error' || stuck; // 잠깐 못 읽음: 메모리 값을 두고, 다시 읽힐 때까지 저장하지 않는다(commitProjUi)
+  if (S.projUiBad) return;
   S.projUi = r.data; // 없는 태그·키는 적용 때 무시되고(applyProjectUi), 다음 저장 때 사라진다(pruneProjectUi)
   projUiLoaded = true;
 }

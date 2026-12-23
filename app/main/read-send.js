@@ -1225,6 +1225,8 @@ function fakeSurfOut(items) { // 시험 전용(MARU_APP_UI=readsurflive): 지어
 // @MX:ANCHOR [live-surf-watch] R24 작업 공간의 surf 파일 변경을 폴더 감시로 알아(80ms 묶음) 렌더러에 surf:changed 를 보낸다. 세션이 바뀌면 다시 걸고 작업 공간이 닫히면 푼다
 // @MX:SPEC docs/specs/live-surface.md
 const surfWatches = new Map(); // 작업 공간 id -> { sid, watcher, timer }
+// 닫은 작업 공간: 감시를 멈추고 그 작업 공간의 캐시를 지운다(wss.delete 하는 곳이 부른다)
+function forgetWs(id) { surfWatchDrop(id); talkTailCache.delete(id); cmdCache.delete(id); surfCache.delete(id); }
 function surfWatchDrop(id) {
   const e = surfWatches.get(id); if (!e) return;
   surfWatches.delete(id);
@@ -1595,5 +1597,5 @@ async function autoCompactTick() {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  sleepMs, surfWatchDrop, autoCompactTick
+  sleepMs, surfWatchDrop, forgetWs, autoCompactTick
 });

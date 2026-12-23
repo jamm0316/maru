@@ -84,6 +84,7 @@ echo "called" >> "$FAKE_CALLS"
 [ -n "${FAKE_JOURNAL:-}" ] && cp "$FAKE_JOURNAL" "$FAKE_STAGE/journal.txt"
 # FAKE_BLOAT=1: 색인에 제목 줄을 더해 25,600바이트 상한을 넘긴다(줄 수 200 은 넘기지 않는다)
 [ -n "${FAKE_BLOAT:-}" ] && awk 'BEGIN{for(i=0;i<120;i++){printf "## 채움%03d ",i; for(j=0;j<80;j++) printf "가"; printf "\n"}}' >> "$FAKE_MEM/MEMORY.md"
+[ -n "${FAKE_APPEND:-}" ] && echo "모델이 더한 줄" >> "$FAKE_MEM/note.md"
 echo "${FAKE_OUT:-변경 없음}"
 exit "${FAKE_RC:-0}"
 EOF
@@ -475,7 +476,7 @@ echo "== 커밋 로그에 hash"
 reset_all; SID=$(mk_session 11); mkdir -p "$T/st"; printf '%s\n' 'done|7||시험 일을 했다' > "$T/st/j.txt"
 out=$(reflect_run "$SID" FAKE_JOURNAL="$T/st/j.txt"); rc=$?
 check "reflect 커밋 줄 = [sid8] 커밋 완료 hash=<7자>" sh -c 'grep -Eq "\[aaaaaaaa\] 커밋 완료 hash=[0-9a-f]{7}$" "$1"' _ "$DATA/logs/reflect.log"
-rm -f "$ST/dream.marker"; echo "더" >> "$MEM/note.md"; out=$(dream_run)
+rm -f "$ST/dream.marker"; echo "더" >> "$MEM/note.md"; out=$(dream_run FAKE_APPEND=1)   # 정리 앞에 이미 있던 변경은 「pre:」 커밋에, 모델이 바꾼 것은 정리 커밋에 들어간다
 check "dream 커밋 줄 = [dream] 커밋 완료 hash=<7자>" sh -c 'grep -Eq "\[dream\] 커밋 완료 hash=[0-9a-f]{7}$" "$1"' _ "$DATA/logs/dream.log"
 
 echo "== 결과 파일: 심볼릭 링크 거부·형식"
