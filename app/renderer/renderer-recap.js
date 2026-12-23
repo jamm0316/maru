@@ -7,6 +7,7 @@
   const RC_DOG = { beagle: 'beagle', corgi: 'corgi', poodle: 'poodle', retriever: 'golden', maltese: 'maltese', mix: 'golden' };
   let rcView = null; let rcAt = 0; let rcHide = new Set(); let rcId = ''; let rcMode = ''; let rcMoving = false; let rcFresh = 0;
   let rcList = null; let rcWalk = 0; let rcMsgT = 0; let rcDragX = null; let rcDragged = false; let rcSeq = 0;
+  const rcSeeing = (t) => rcOpen() && !!rcList && rcList.space === t.space && rcId === t.id; // 알림(notices.md)이 가리키는 리캡의 창이 열려 있나
   const rcOpen = () => modals.some((m) => m.el === $('dlg-recap'));
 
   // ---- 만들기 도우미 ----
@@ -270,7 +271,7 @@
     if (!s || typeof s !== 'object') return;
     if (s.busy) { if (rcOpen() && rcMode === 'busy' && rcId === s.id && rcList.space === s.space) rcProg(s); return; }
     const mine = rcOpen() && rcList && rcList.space === s.space; const here = mine && rcMode === 'busy' && rcId === s.id; if (s.ok && mine && !rcList.saved.includes(s.id)) rcList.saved.unshift(s.id);
-    if (here && s.ok) rcShow(s.id); else if (here) rcHome(s.id).then(() => { const e = $('rc-dk').querySelector('.rc-err'); if (e && s.reason !== 'cancel') e.textContent = T('rc.fail.' + (['claude', 'save'].includes(s.reason) ? s.reason : 'run')); }); else if (s.reason !== 'cancel') flashNote(T(s.ok ? 'rc.note.ok' : 'rc.note.fail'));
+    if (here && s.ok) rcShow(s.id); else if (here) rcHome(s.id).then(() => { const e = $('rc-dk').querySelector('.rc-err'); if (e && s.reason !== 'cancel') e.textContent = T('rc.fail.' + (['claude', 'save'].includes(s.reason) ? s.reason : 'run')); });
   });
 
   // ---- 채팅 알림 카드(7월·12월에 한 번): 오늘의 재주와 같은 자리를 쓴다 ----

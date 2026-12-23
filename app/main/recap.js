@@ -173,7 +173,7 @@ ipcMain.handle('recap:start', (e, id, on, at) => {
   const pf = loadPrefs(space); save(space, 'prefs', { ...pf, off: offs }, 'recap-prefs');
   if (!y.todo.length && !before.length) return save(space, id, y.rec, 'recap') ? { ok: true, ready: true } : { ok: false, reason: 'save' };
   const j = { space, id, done: 0, total: Math.ceil(y.todo.length / L.RECAP_BATCH) + 1, kids: new Set(), cancel: false }; job = j;
-  build(j, y.rec, y.todo, before).catch(() => 'run').then((reason) => { if (job === j) job = null; sendState({ id, space, busy: false, ok: !reason, reason }); });
+  build(j, y.rec, y.todo, before).catch(() => 'run').then((reason) => { if (job === j) job = null; sendState({ id, space, busy: false, ok: !reason, reason }); if (reason !== 'cancel') require('./notices').recapDone(id, space, !reason); });
   return { ok: true, ready: false, total: j.total };
 });
 ipcMain.handle('recap:cancel', (e) => {

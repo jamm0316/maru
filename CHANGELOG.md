@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- Maru tells you when a recap is ready or could not finish: a notification appears, stays under the bell, and opens the recap when you click it. Before, only one line showed for 8 seconds.
+
 ## [1.10.4] - 2026-12-23
 
 ### Added

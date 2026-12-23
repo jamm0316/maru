@@ -13,8 +13,9 @@ const NOTICE_MAX = 200; // 앱이 만든 알림을 이만큼만 남긴다(오래
 const NOTICE_KEEP_DAYS = 30; // 이보다 오래된 알림은 버린다
 const NOTICE_FILE_MAX = 256 * 1024;
 const NOTICE_NAME_MAX = 80; const NOTICE_LINE_MAX = 160;
-const NOTICE_KINDS = ['turn', 'mem', 'sched'];
-const NOTICE_TARGETS = ['ws', 'appr', 'mem', 'sched', 'bell'];
+const NOTICE_KINDS = ['turn', 'mem', 'sched', 'recap'];
+const NOTICE_TARGETS = ['ws', 'appr', 'mem', 'sched', 'recap', 'bell'];
+const NOTICE_RECAP_RE = /^\d{4}-(?:H1|Y)$/;
 const NOTICE_TOAST_MS = 6000; const NOTICE_TOAST_LONG_MS = 12000; // 보통 알림 / 승인·답 기다림(사용자가 할 일이 있다)
 const NOTICE_TOAST_SHOW = 3; // 한 번에 보이는 토스트 수. 넘치면 뒤로 겹친 장과 「N개 더」
 const NOTICE_ID_RE = /^[a-z0-9]{6,24}$/;
@@ -51,6 +52,7 @@ function noticeClass(e) {
   if (code === 'notice.turn') return NOTICE_TURN_CLS.includes(e.cls) ? e.cls : e.wait === true ? 'wait' : 'prog'; // 종류가 없는 옛 알림: 답 기다림만 필요한 것으로
   if (code === 'notice.mem' || code === 'decision.auto') return 'mem';
   if (code === 'notice.sched') return e.ok === true ? 'bg' : 'fail';
+  if (code === 'notice.recap') return e.ok === true ? 'mine' : 'fail'; // 사용자가 「만들기」를 누른 일
   if (NOTICE_FAIL_CODES.includes(code)) return 'fail';
   return 'bg';
 }
@@ -91,6 +93,7 @@ function noticeTarget(t) {
   if (t.t === 'appr') return ['squad', 'skill', 'widget', 'decision'].includes(t.kind) && /^[A-Za-z0-9._-]{1,80}$/.test(String(t.slug || '')) ? { t: 'appr', kind: t.kind, slug: t.slug } : null;
   if (t.t === 'mem') return { t: 'mem', slug: typeof t.slug === 'string' && /^(?:company\/[a-z0-9][a-z0-9-]{0,39}\/)?[a-z0-9][a-z0-9_-]{0,79}$/.test(t.slug) ? t.slug : '' };
   if (t.t === 'sched') return /^[a-z0-9][a-z0-9-]{0,63}$/.test(String(t.id || '')) ? { t: 'sched', id: t.id } : null;
+  if (t.t === 'recap') return NOTICE_RECAP_RE.test(String(t.id || '')) && NOTICE_SPACE_RE.test(String(t.space || '')) ? { t: 'recap', id: t.id, space: t.space } : null;
   return { t: 'bell' };
 }
 // @MX:ANCHOR [notice-valid] 앱이 만든 알림 한 건의 모양. 파일·IPC 에서 온 값은 이 함수를 지나야 쓴다
@@ -101,7 +104,7 @@ function validNotice(n) {
   const out = { id: n.id, at: n.at, kind: n.kind, space: NOTICE_SPACE_RE.test(String(n.space || '')) ? n.space : 'me', name: clip(n.name, NOTICE_NAME_MAX), l1: clip(n.l1, NOTICE_LINE_MAX), l2: clip(n.l2, NOTICE_LINE_MAX), target };
   if (n.kind === 'turn') { if (!NOTICE_WS_RE.test(String(n.ws || ''))) return null; out.ws = n.ws; out.wait = n.wait === true; if (NOTICE_TURN_CLS.includes(n.cls)) out.cls = n.cls; if (n.wsLv === 'on' || n.wsLv === 'list') out.wsLv = n.wsLv; out.breed = typeof n.breed === 'string' && /^[a-z-]{1,24}$/.test(n.breed) ? n.breed : null; }
   if (n.kind === 'mem') out.n = Number.isInteger(n.n) && n.n > 0 && n.n < 1000 ? n.n : 1;
-  if (n.kind === 'sched') out.ok = n.ok === true;
+  if (n.kind === 'sched' || n.kind === 'recap') out.ok = n.ok === true;
   return out;
 }
 // 오래된 것·형식 밖을 버리고 최신순으로 상한까지
@@ -235,6 +238,7 @@ function noticeText(e, T) {
   }
   if (code === 'notice.mem') return { head: T('notice.mem.head'), l1: e.n > 1 ? T('mem.toast.many', { t: e.name, n: e.n - 1 }) : T('mem.toast.one', { t: e.name }), l2: '', act: T('notice.act.mem'), target: e.target };
   if (code === 'notice.sched') return { head: e.name || T('notice.sched.head'), l1: T(e.ok ? 'notice.sched.ok' : 'notice.sched.fail'), l2: '', act: T('notice.act.view'), target: e.target };
+  if (code === 'notice.recap') { const id = String((e.target && e.target.id) || ''); return { head: T('rc.brand'), l1: T(e.ok ? 'notice.recap.ok' : 'notice.recap.fail', { name: T(id.endsWith('H1') ? 'rc.name.half' : 'rc.name.year', { y: id.slice(0, 4) }) }), l2: '', act: T('notice.act.view'), target: e.target }; }
   if (code === 'appr') return { head: T('notice.appr.head'), l1: T('inbox.kind.' + (['squad', 'widget', 'decision'].includes(e.kind) ? e.kind : 'skill')) + ' · ' + clip(e.name, NOTICE_LINE_MAX), l2: '', act: T('notice.act.appr'), target: { t: 'appr', kind: e.kind, slug: e.slug }, appr: true };
   const head = code.startsWith('dream.') ? T('notice.head.dream') : code === 'decision.auto' ? T('notice.head.decision') : T('notice.head.reflect');
   const l1 = code === 'decision.auto' ? clip(e.text, NOTICE_LINE_MAX) : T('ev.' + code, { n: e.n });

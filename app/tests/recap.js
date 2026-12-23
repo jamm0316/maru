@@ -132,3 +132,11 @@ t('recap 모델 호출: 도구 없이, 칸의 계정으로만 돈다(R5·R6)', (
   const s = fs.readFileSync(path.join(APP, 'main/recap.js'), 'utf8'); assert.ok(/'--tools', ''/.test(s) && /'--strict-mcp-config'/.test(s) && /spaceVarsOf\(j\.space\)/.test(s) && /envForSpace\(space\)/.test(s));
   for (const h of ['groups', 'start', 'get', 'edit']) assert.ok(new RegExp("handle\\('recap:" + h + "', \\(e, [^)]*at\\) => \\{[\\s\\S]{0,60}?return BAD;\\n  if \\(at !== spaceNow\\(\\)\\) return MOVED;").test(s), h); // 창을 연 칸과 다르면 거절한다
 });
+t('recap 다 됨 알림: 모양·종류·글·갈 곳, 그만두면 알리지 않는다(R17)', () => {
+  const n = (o) => ({ id: 'abcdef012345', at: L.fmtLogAt(new Date(NOW)), kind: 'recap', space: 'company/acme', ok: true, target: { t: 'recap', id: '2026-Y', space: 'company/acme' }, ...o }); const v = L.validNotice(n());
+  assert.strictEqual(v.ok, true); assert.deepStrictEqual(v.target, { t: 'recap', id: '2026-Y', space: 'company/acme' });
+  assert.strictEqual(L.validNotice(n({ target: { t: 'recap', id: '../x', space: 'me' } })), null); assert.strictEqual(L.validNotice(n({ target: { t: 'recap', id: '2026-Y', space: '../x' } })), null);
+  assert.strictEqual(L.noticeClass({ code: 'notice.recap', ok: true }), 'mine'); assert.strictEqual(L.noticeClass({ code: 'notice.recap', ok: false }), 'fail');
+  for (const l of ['ko', 'en']) for (const ok of [true, false]) { const x = L.noticeText({ ...v, ok, code: 'notice.recap' }, (k, p) => I.t(l, k, p)); assert.ok(x.head && x.act && x.l1.includes('2026') && !/[{}]/.test(x.l1)); }
+  assert.ok(/reason !== 'cancel'\) require\('\.\/notices'\)\.recapDone\(id, space, !reason\)/.test(fs.readFileSync(path.join(APP, 'main/recap.js'), 'utf8')));
+});
