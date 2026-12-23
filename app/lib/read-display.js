@@ -939,10 +939,12 @@ function escBackView(escAt, now, interrupted, text) {
 
 // busy 인데 기록이 오래되고(staleMs) pty 출력도 그동안 없으면 idle 로 낮춘다(Esc 중단 등 Stop 훅이 없는 경우)
 // escAt: 이 작업 공간 터미널에서 busy/waiting 중에 사용자가 Esc 를 누른 시각(ms, 앱 메모리에만 둔다). 0 이면 없음
-function effectiveAgent(rec, now, lastOutputAt, staleMs = 20000, escAt = 0) {
+// staleAt: 앱이 이미 끊긴 턴으로 보고 글을 넣은 busy 기록의 시각(TUI.write 가 적는다). 그 글이 화면에 그려지는 출력 때문에 같은 옛 기록이 다시 busy 로 읽히지 않게 한다. 새 기록이 오면 시각이 달라져 저절로 풀린다
+function effectiveAgent(rec, now, lastOutputAt, staleMs = 20000, escAt = 0, staleAt = 0) {
   if (!rec) return 'none';
   if (escInterrupted(rec, escAt, now)) return 'idle';
   if (rec.state !== 'busy') return rec.state;
+  if (staleAt > 0 && rec.atMs === staleAt) return 'idle';
   const quiet = now - lastOutputAt > staleMs;
   const old = !Number.isFinite(rec.atMs) || now - rec.atMs > staleMs;
   return old && quiet ? 'idle' : 'busy';
