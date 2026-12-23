@@ -72,6 +72,17 @@ function writeFxState(w) {
 
 // 원격 제어 표시용 상태(작업 공간마다, 메모리에만): rcTail 터미널 마커 검색 꼬리, rcSeenAt 마커를 본 시각, rcAsked/rcAskedAt 사용자가 토글을 요청한 방향·시각, draft 입력줄에 보내지 않은 글이 있을 것 같은가
 function rcReset(w) { w.rcTail = ''; w.rcSeenAt = 0; w.rcAsked = null; w.rcAskedAt = 0; w.draft = false; }
+// 하위 세션(개인·회사 칸, 완료에서 다시 열기·이어 지시·앱 재시작 뒤 모두 이 길): 정해 둔 대화가 없거나 그 기록이 없으면 남겨 둔 원래 대화(prevSid)를 그 칸의 기록 폴더에서 다시 찾아 잇는다(child R19).
+// 끝내 못 찾으면 말없이 빈 대화로 열지 않고 'failed' 안내를 붙인다. 사용자가 고른 새로 시작(pty:restart)은 prevSid 를 비우고 ptyGen 이 있어 여기 걸리지 않는다
+const bootAt = Date.now();
+function relinkChild(w) {
+  if (w.origin !== 'child' || w.fx || w.pendingFork === true || w.pendingPick === true || w.fellBack === true || !resumeActive()) return;
+  const others = OPEN.pastOpenWs().filter((x) => x.id !== w.id); // 아직 띄우지 않은 탭이 이어 열기로 한 대화도 센다
+  const decide = (sid) => resetGuard([L.decideTodoOpen({ sid, cwd: w.cwd }, { projectsDir: projectsDirFor(w), nowMs: Date.now(), uid: process.getuid(), force: true, workspaces: others, fs: OPEN.decisionFs })], [w])[0];
+  const p = L.childResumePick({ pending: w.pendingResume, prev: w.prevClearSid ? null : w.prevSid, decide, since: Math.max(bootAt, w.startedAt || 0, w.exitedAt || 0, w.doneAt || 0) });
+  if (p.from === 'prev') { w.pendingResume = p.sid; w.prevSid = null; w.startNote = 'resumed'; }
+  else if (!p.sid && !w.startNote && !(w.ptyGen > 0) && (w.finalReport || L.validSessionUuid(w.prevSid))) w.startNote = 'failed';
+}
 // @MX:ANCHOR [shell-spawn-pty] pty 를 띄우고 claude 실행 줄을 쓴다(이어 열기가 실패하면 한 번 새 세션으로 돌아간다)
 // @MX:SPEC docs/specs/app-shell.md
 function spawnPty(w, cols, rows) {
@@ -106,6 +117,7 @@ function spawnPty(w, cols, rows) {
   ST.removeStateFile(w);
   w.readFills = []; // 읽기 화면 "채울 글 띠": pty 가 새로 뜨면 비운다
   w.sessionId = sid; w.term = self; w.exited = false; w.bracketed = false; w.seqTail = ''; w.lastOutputAt = 0; w.escAt = 0; w.subsCutoff = 0; w.stopOkAt = 0; w.stopInN = 0; w.stopTerm = null; w.stopReqAt = 0;
+  relinkChild(w);
   const resume = L.validSessionUuid(w.pendingResume) ? w.pendingResume : null; // 할 일 클릭이 정한 이어 열기 대상(검증된 uuid 만). 한 번만 쓴다(다시 시작은 새 세션)
   const forkLaunch = !!resume && w.pendingFork === true; w.pendingFork = false; // 갈래(child R38): resume 은 줄기의 대화. 새 대화 id 는 Claude 가 정하고 훅이 알려 준다(syncHookSids)
   w.resumeSid = forkLaunch ? null : resume; w.pendingResume = null; w.startedAt = Date.now(); w.cols = cols; w.rows = rows; w.launchResumed = !!resume;
@@ -135,9 +147,10 @@ function spawnPty(w, cols, rows) {
     if (w.term !== self) return;
     const fb = L.resumeFailureDecision({ resumed: w.launchResumed === true, exitCode, ageMs: Date.now() - (w.startedAt || 0), ready: w.claudeUp === true, fellBack: w.fellBack === true });
     if (fb === 'fallback' && w.fromTodo) w.resumeFailed = true; // 할 일 클릭으로 연 탭: 흐름이 알아서 "원래 세션을 열 수 없음" 경로로 간다
-    else if (fb === 'fallback') { // 이어 열기 실패(No conversation found 등): 저장된 세션을 지우고 한 번만 새 세션으로 다시 띄운다(되풀이 금지)
+    else if (fb === 'fallback') { // 이어 열기 실패(No conversation found 등): 한 번만 새 세션으로 다시 띄운다(되풀이 금지)
       w.term = null; w.bracketed = false; w.resumeSid = null; w.claudeUp = false; w.claudeProc = ''; rcReset(w); ST.removeStateFile(w);
-      w.fellBack = true; w.claudeSid = null; w.claudeSidAt = null; w.prevSid = null; w.startNote = 'failed';
+      if (!L.validSessionUuid(w.prevSid) && L.validSessionUuid(w.claudeSid)) { w.prevSid = w.claudeSid; w.prevClearSid = null; } // 이번에 못 연 것이지 대화가 없어졌다는 뜻이 아니다: id 를 남겨 「원래 세션 열기」와 다음 재시작이 다시 찾게 한다
+      w.fellBack = true; w.claudeSid = null; w.claudeSidAt = null; w.startNote = 'failed';
       sendToRenderer('pty:data', w.id, '\x1b[2J\x1b[3J\x1b[H');
       spawnPty(w, w.cols || 80, w.rows || 24);
       return;
@@ -215,22 +228,29 @@ function readAliveMs() {
   } catch { return NaN; }
 }
 let startupInfo = { mode: 'normal' };
+const projectsDirFor = (e) => { const of = (space) => path.join(SPACES.claudeDirFor(space || 'me'), 'projects'); try { return of(e && e.space); } catch { return of('me'); } };
+// 초기화 이전에 만든 대화는 이어 열지 않는다(app-reset R9). 앱을 켤 때의 판정과 하위 세션을 띄우기 직전의 판정(relinkChild)이 함께 쓴다
+function resetGuard(dec, entries) {
+  const birthSecOf = (sid, cwd, e) => { // 대화 기록 파일의 생성 시각(초). 실제 경로와 적힌 경로를 차례로 본다
+    let real = cwd; try { real = fs.realpathSync(cwd); } catch { /* 폴더가 없으면 적힌 대로 */ }
+    for (const c of [real, cwd]) { try { return fs.lstatSync(L.transcriptFind(projectsDirFor(e), c, sid, OPEN.decisionFs)).birthtimeMs / 1000; } catch { /* 다음 후보 */ } }
+    return NaN;
+  };
+  // 초기화 시각은 칸마다 따로 적힌다: 개인 칸 것 하나로 보면 개인만 초기화해도 회사 칸 대화 id 가 지워진다
+  return (Array.isArray(dec) ? dec : []).map((d, i) => {
+    const e = entries[i]; const sp = e && e.space ? e.space : 'me';
+    let resetAtSec = NaN; try { resetAtSec = Number(fs.readFileSync(path.join(sp === 'me' ? path.join(ROOT, 'data') : ST.dataRootOf(sp), 'state', 'reset-at'), 'utf8').trim()); } catch { /* 초기화한 적 없음 */ }
+    return L.resetBlocksRestore([d], [e], { resetAtSec, birthSecOf })[0];
+  });
+}
 function restoreDecisions(data) {
   let wsMtime = NaN; try { wsMtime = fs.statSync(wsFile()).mtimeMs; } catch { /* 없음 */ }
   const aliveAtMs = L.pickAliveAt(readAliveMs(), data.aliveAt, wsMtime); // 알려진 것 중 가장 새 시각(없으면 NaN → 시각 비교를 하지 않는다)
   const mode = L.startupMode({ cleanExit: data.cleanExit === true, aliveAtMs, nowMs: Date.now() });
   startupInfo = { mode };
   // 대화 기록 폴더는 작업 공간의 칸을 따른다: 회사 칸 세션은 그 회사 CLAUDE_CONFIG_DIR 아래에 기록된다(spaces R8). 개인 폴더만 보면 앱을 다시 켤 때 회사 칸 세션이 모두 새로 시작했다
-  const projectsDirOf = (space) => path.join(SPACES.claudeDirFor(space || 'me'), 'projects');
-  const projectsDirFor = (e) => { try { return projectsDirOf(e && e.space); } catch { return projectsDirOf('me'); } };
   const dec = L.decideRestore(data.list, { enabled: resumeActive(), otherInstance: mode === 'other-instance', projectsDirFor, nowMs: Date.now(), uid: process.getuid(), aliveAtMs, fs: OPEN.decisionFs });
-  let resetAtSec = NaN; try { resetAtSec = Number(fs.readFileSync(path.join(ROOT, 'data', 'state', 'reset-at'), 'utf8').trim()); } catch { /* 초기화한 적 없음 */ }
-  const birthSecOf = (sid, cwd, e) => { // 대화 기록 파일의 생성 시각(초). 실제 경로와 적힌 경로를 차례로 본다
-    let real = cwd; try { real = fs.realpathSync(cwd); } catch { /* 폴더가 없으면 적힌 대로 */ }
-    for (const c of [real, cwd]) { try { return fs.lstatSync(L.transcriptFind(projectsDirFor(e), c, sid, OPEN.decisionFs)).birthtimeMs / 1000; } catch { /* 다음 후보 */ } }
-    return NaN;
-  };
-  return L.resetBlocksRestore(dec, data.list, { resetAtSec, birthSecOf }); // 초기화 이전의 대화 기록은 이어 열지 않고 새로 시작한다(app-reset R9)
+  return resetGuard(dec, data.list); // 초기화 이전의 대화 기록은 이어 열지 않고 새로 시작한다(app-reset R9)
 }
 // 훅(maru 폴더)이 알려 주는 transcript_path 가 앱이 아는 uuid 와 다르면(/clear·/resume 을 탭 안에서 썼다) 그것으로 바꾼다. 상태 파일 몇 개만 읽는다(폴더를 훑지 않는다). 바뀐 게 있으면 true
 function syncHookSids() {
