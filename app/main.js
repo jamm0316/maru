@@ -28,6 +28,7 @@ require('./main/mcp-connect');
 const NOTICES = require('./main/notices');
 require('./main/space-ask');
 require('./main/recap');
+require('./main/mobile-chats'); // 폰의 「대화」 목록(mobile.js 가 쓴다)
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;

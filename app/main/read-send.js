@@ -679,6 +679,7 @@ ipcMain.handle('read:send', async (e, arg) => {
   try { r = await readSendAny(e, arg); return r; } finally {
     if (w && !(r && r.ok === true)) { ASK.phoneMark(w, was); w.staleRecAt = 0; } // 못 보냈으면 옛 기록의 판정도 되돌린다
     if (w && !(r && (r.ok === true || r.reason === 'rate' || r.reason === 'settling'))) screenFailLog((r && r.reason) || 'error', e && e.mobile ? 'phone' : 'mac', null, w.space); // 못 보낸 까닭을 남긴다(글은 적지 않는다)
+    if (w && r && r.ok === true && !(e && e.mobile)) w.phoneNew = false; // 첫 말을 맥에서 보냈다: 나중에 폰이 보낸 말로 이름을 짓지 않는다(mobile R26)
   }
 });
 async function readSendAny(e, arg) {

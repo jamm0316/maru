@@ -268,3 +268,17 @@ button.press,.cmp .plus.press,summary.press{background:var(--pressbg);color:var(
 .u-paste[open]>summary b{display:none}
 .u-paste>summary.press{transform:none;color:inherit;background:var(--pastebg)}
 .u-pt{padding:0 12px 10px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+/* 「대화」 시트(R26) */
+.sheet.chats{padding-bottom:0}
+.row .tx{flex:1;min-width:0;text-align:left;border-radius:12px;padding:13px 0;margin:-13px 0;color:var(--ink)}
+.row .tx b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .tx.press{background:none;transform:none;opacity:.55}
+.row .mo{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;margin:-6px -10px -6px 0}
+.row .mo svg{width:20px;height:20px;stroke:var(--mute);fill:none;stroke-width:3.4;stroke-linecap:round}
+.row.here{background:var(--fill);border-radius:14px;margin:0 -10px;padding-left:10px;padding-right:10px;border-color:transparent}
+.sheet .foot{position:sticky;bottom:0;background:var(--sheet);padding:2px 0 calc(env(safe-area-inset-bottom) + 18px);margin-top:10px}
+.sheet .foot .opt:disabled,.sheet.conv .opt:disabled{opacity:.4}
+.sheet.conv h2{font-size:21px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet.conv .note{margin-top:12px;font-size:13px}
+.name-in{width:100%;height:52px;border-radius:16px;border:1px solid var(--hair);background:var(--fill);color:var(--ink);font-family:inherit;font-size:16px;font-weight:500;padding:0 16px;outline:none}
+.name-in:focus{border-color:var(--gold)}

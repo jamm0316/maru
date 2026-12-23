@@ -32,17 +32,43 @@ function mobileKidLabels(v) {
 // 터미널 입출력(pty*), 파일, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
 // out: 처리기의 답에서 폰에 보낼 것만 남긴다(R7). 없으면 성공 여부와 까닭만 보낸다(mobileCallOut).
 // 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
+const MOBILE_PAST_MAX = 30; const MOBILE_NAME_MAX = 20;
+const chatOut = (v) => (v && typeof v === 'object' ? { ok: v.ok === true, reason: str(v.reason, 40), id: v.id ? id64(v.id) : '' } : null);
+// 새 대화의 이름: 처음 보낸 말의 첫 줄 앞 20자(모델을 부르지 않는다). 명령이나 표지로 시작하면 짓지 않는다('')
+function mobileChatName(text) {
+  const l = String(text || '').split('\n').map((x) => x.trim()).find(Boolean) || '';
+  if (/^[/<]/.test(l)) return '';
+  const c = [...l.replace(/\s+/g, ' ')]; return c.length > MOBILE_NAME_MAX ? c.slice(0, MOBILE_NAME_MAX).join('').trim() + '…' : c.join('');
+}
+// 칸마다 이어지는 마루 대화 하나(lead)와, 폰에서 이름을 바꾸고 닫을 수 있는 나머지 마루 대화(conv). list: wsView 순서. sub 는 맥이 매긴 「마루 세션」 자격이다
+function mobileChatRole(list, id) {
+  const w = list.find((x) => x && x.id === id); if (!w || w.sub !== true || w.done === true) return '';
+  const first = list.find((x) => x && x.sub === true && x.done !== true && (x.space || 'me') === (w.space || 'me'));
+  return first === w ? 'lead' : 'conv';
+}
+// 큰 대화를 이어 열 때 Claude 가 묻는 창(요약으로 이을지, 전체로 이을지)만 폰에 준다. 권한 질문이 아니고, 셋째 「다시 묻지 않기」는 설정이라 빼 둔다(R10)
+function mobileResumeMenu(m) {
+  if (!m || m.ok !== true || !/^This session is /.test(m.head[0] || '')) return null;
+  const at = (re) => m.opts.findIndex((o) => re.test(o)); const a = at(/resume from summary/i); const b = at(/resume full session/i);
+  return a === 0 && b === 1 ? { kind: 'resume', title: '', desc: [], q: '', body: [], opts: [{ lines: [m.opts[0]], kind: 'sum' }, { lines: [m.opts[1]], kind: 'full' }] } : null;
+}
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
   'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf, kids: mobileKidLabels(v.kids) } : null) },
   'ws:activate': { ws: 0, args: (a) => [id64(a[0])] },
   // 권한 질문 상자 읽기: 맥 main 이 터미널 화면에서 읽어 서명과 함께 준다(R4: 폴더 신뢰·원격 동의는 termPerm 이 고르지 않는다)
-  'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
+  'mobile:perm': { ws: 0, answer: true, args: (a) => [id64(a[0])], out: (v) => (v && typeof v === 'object' && typeof v.sig === 'string' ? { sig: str(v.sig, 64), kind: v.kind === 'resume' ? 'resume' : '', title: str(v.title, 400), desc: Array.isArray(v.desc) ? v.desc.slice(0, 20).map((x) => str(x, 400)) : [], q: str(v.q, 400), body: Array.isArray(v.body) ? v.body.slice(-40).map((x) => str(x, 400)) : [], opts: Array.isArray(v.opts) ? v.opts.slice(0, 6).map((o) => ({ lines: Array.isArray(o && o.lines) ? o.lines.slice(0, 4).map((x) => str(x, 200)) : [], kind: str(o && o.kind, 16) })) : [] } : null) },
   'read:send': { ws: 'id', args: (a) => { const o = a[0]; if (!o || typeof o !== 'object' || typeof o.text !== 'string' || o.text.length > MOBILE_TEXT_MAX) return null; const tk = Array.isArray(o.tokens) ? o.tokens : []; if (tk.length > MOBILE_ATT_MAX || !tk.every((t) => typeof t === 'string' && /^[a-f0-9]{32}$/.test(t))) return null; if (!o.text.trim() && !tk.length) return null; const r = { id: id64(o.id), text: o.text }; if (tk.length) r.tokens = tk.slice(); if (o.now === true) r.now = true; return [r]; } }, // 사진은 read:paste-bytes 가 준 표(tokens)로만
   'read:paste-bytes': { ws: 0, args: (a) => { const b = mobileImgBytes(a[1]); return b ? [id64(a[0]), b] : null; }, out: (v) => (v && typeof v === 'object' ? { ok: v.ok === true, token: str(v.token, 64), reason: str(v.reason, 24), thumb: typeof v.thumb === 'string' && v.thumb.startsWith('data:image/png;base64,') ? v.thumb.slice(0, 400000) : '' } : null) }, // 폰 사진 붙이기: base64 JPEG·PNG 만
   'read:paste-drop': { ws: 0, args: (a) => (typeof a[1] === 'string' && /^[a-f0-9]{32}$/.test(a[1]) ? [id64(a[0]), a[1]] : null) },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), a[1] === true], out: (v) => (v === true || v === false ? v : v && typeof v === 'object' ? { ok: v.ok === true, reason: str(v.reason, 40), restored: typeof v.restored === 'string' ? v.restored : '' } : null) }, // 둘째 값: 폰 입력창이 비어 있다. 그때만 맥 입력줄에 되돌아온 글을 비우고 폰으로 돌려준다(남으면 다음 보내기가 막힌다)
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 64)] }, // 셋째 값은 폰에 준 질문 표(해시), main 이 맥의 원문 sig 로 바꾼다
+  // 대화 만들기·관리(R26). 첫 값은 늘 그 칸의 작업 공간 id 다(칸 검사 R9 를 같은 길로 받는다). 폴더·경로는 받지 않는다
+  'mobile:chat-new': { ws: 0, mac: true, args: (a) => [id64(a[0])], out: chatOut },
+  'mobile:chat-name': { ws: 0, args: (a) => (typeof a[1] === 'string' && a[1].trim() ? [id64(a[0]), a[1].slice(0, 200)] : null), out: chatOut },
+  'mobile:chat-close': { ws: 0, mac: true, args: (a) => [id64(a[0]), a[1] === true], out: chatOut }, // 둘째 값: 일하는 중이어도 닫겠다고 폰에서 골랐다
+  'mobile:past': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (Array.isArray(v) ? v.slice(0, MOBILE_PAST_MAX).map((x) => ({ sid: str(x && x.sid, 36), title: str(x && x.title, 120), at: x && Number.isFinite(x.at) ? x.at : 0 })) : []) },
+  'mobile:past-open': { ws: 0, mac: true, args: (a) => (typeof a[1] === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(a[1]) ? [id64(a[0]), a[1], a[2] === true] : null), out: chatOut }, // 셋째 값: 다른 곳에서 열려 있을 수 있어도 열겠다고 폰에서 골랐다
   'mobile:forget-me': { ws: -1, args: () => [] }, // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
   'mobile:push-key': { ws: -1, args: () => [] }, // 푸시 구독에 쓸 맥의 VAPID 공개 열쇠
   'mobile:push-sub': { ws: -1, args: (a) => (a[0] === null ? [null] : mobilePushSubOk(a[0]) ? [mobilePushSubOk(a[0])] : null) }, // 이 폰의 푸시 구독을 적거나(null 이면) 지운다
@@ -105,7 +131,7 @@ const MOBILE_EVENTS = {
 
 // 요청 한 건을 판정한다. req: { name, args }, dev: { company, answer }, wsSpace: id → 'me'|'company/…'|undefined
 // 맥의 확인 창(종료·닫기·다시 시작)이 막는 부름: 보내기·멈추기·질문에 답하기(R24)
-function mobileNeedsMac(name) { const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null; return !!c && (name === 'read:send' || name === 'read:stop' || c.answer === true) && name !== 'mobile:perm'; }
+function mobileNeedsMac(name) { const c = Object.prototype.hasOwnProperty.call(MOBILE_CALLS, name) ? MOBILE_CALLS[name] : null; return !!c && (name === 'read:send' || name === 'read:stop' || c.answer === true || c.mac === true) && name !== 'mobile:perm'; }
 function mobileCallCheck(req, dev, wsSpace) {
   if (!req || typeof req !== 'object' || typeof req.name !== 'string' || !Object.prototype.hasOwnProperty.call(MOBILE_CALLS, req.name)) return { ok: false, reason: 'not-allowed' };
   const c = MOBILE_CALLS[req.name];
@@ -139,7 +165,7 @@ function mobileWsView(list, dev) {
   return (Array.isArray(list) ? list : []).filter((w) => w && mobileSpaceOk(w.space || 'me', dev)).map((w) => ({
     id: id64(w.id), title: str(w.title, 200), space: w.space || 'me', breed: typeof w.breed === 'string' ? w.breed.slice(0, 16) : null,
     state: str(w.ux || w.state, 24), bg: Number.isInteger(w.bg) ? w.bg : 0, parentId: w.parentId ? id64(w.parentId) : null, depth: Number.isInteger(w.depth) ? w.depth : 0,
-    done: w.done === true, doneAt: Number.isFinite(w.doneAt) ? w.doneAt : null, reports: Number.isInteger(w.reports) ? w.reports : 0,
+    role: mobileChatRole(list, w.id), done: w.done === true, doneAt: Number.isFinite(w.doneAt) ? w.doneAt : null, reports: Number.isInteger(w.reports) ? w.reports : 0,
   }));
 }
 
@@ -193,7 +219,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, MOBILE_PAST_MAX, mobileChatName, mobileChatRole, mobileResumeMenu, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();
