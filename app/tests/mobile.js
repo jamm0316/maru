@@ -256,3 +256,10 @@ t('폰에서 보낸 말의 표지: 폰 보내기는 새로 쓰고 맥 보내기�
   const k = h.indexOf('ASK.phoneMark(w, !!(e && e.mobile))'); assert.ok(k > 0 && k < h.indexOf('await readSendAny(e, arg)'), '보내기 전에 적는다');
   assert.ok(/finally \{ if \(w && !\(r && r\.ok === true\)\) ASK\.phoneMark\(w, was\); \}/.test(h), '거절되면 되돌린다');
 });
+t('폰 화면 블록: 아이콘 이름이 맥과 같고 띠의 덧붙임·접힌 묶음을 그린다(소스 점검, mobile R20)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'mobile', 'm.js'), 'utf8');
+  const names = /const SF_ICON = \{([^}]*)\}/.exec(src)[1].match(/[a-z]+(?=:)/g);
+  assert.deepStrictEqual(names.sort(), [...L.SURF_ICONS].sort());
+  assert.ok(/left = p\.len/.test(src) && /p\.cond/.test(src) && /p\.t === 'project'/.test(src), '접힌 묶음은 맥이 센 만큼만, 위험의 조건·Project 전달도 그린다');
+  assert.ok(/if \(c\.sub\)/.test(src) && /el\('details', 'sf-fold'\)/.test(src) && /foldOpen\.has\(key\)/.test(src));
+});

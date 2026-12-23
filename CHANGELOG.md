@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- When you write from your phone, Maru first sums up the answer in a few short messages with emoji, then shows lists, numbers and schedules as one card that fits the phone.
+- On the phone, cards show schedule icons and notes, and folded sections open with a tap.
+
 ## [1.10.8] - 2026-12-23
 
 ### Added
