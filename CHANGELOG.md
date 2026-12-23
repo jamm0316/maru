@@ -9,6 +9,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - On the phone, Maru picks emoji that fit what it says, two or three in an answer, instead of using the paw every time.
 
+### Fixed
+- In long conversations, Maru keeps finding your memories. Before, the search stopped for the rest of a conversation after a set amount.
+- When you ask what you did today, Maru reads the whole day's journal, newest first, so recent work is no longer left out.
+
 ## [1.10.11] - 2026-12-23
 
 ### Fixed

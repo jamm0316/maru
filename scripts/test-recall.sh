@@ -111,6 +111,41 @@ out = ev("알림 문구 몇 문장으로 쓰기로 했지?")
 check("글과 겹치면 일지 [결정] 줄이 검색으로 들어오고 < > 는 무력화", "알림 문구는 두 문장" in out and "<b>" not in out, out)
 check("한 번만", "알림 문구는 두 문장" not in ev("알림 문구 몇 문장으로 쓰기로 했지?"))
 
+print("== 긴 대화에서도 검색이 멈추지 않음(R27 통)")
+def set_rc(v):
+    st = ctxdelta.load_state(data, SID); st["rc"] = v; st["rs"] = []; st["sh"] = []; ctxdelta.save_state(data, SID, st)
+for v in (5815, 6000, 99999):
+    set_rc(v); out = ev("릴리스 브랜치에 직접 푸시해도 돼?")
+    check("통이 찬 대화(rc %d)에서도 기억이 들어감" % v, "feedback-release.md" in out, out[:160])
+    check("통은 상한 아래로 유지(rc %d)" % v, 0 < ctxdelta.load_state(data, SID)["rc"] <= ctxdelta.SESSION_SEARCH_CAP, ctxdelta.load_state(data, SID)["rc"])
+set_rc(1000); ev("좋아")
+check("넣은 것이 없는 글은 통을 비움", ctxdelta.load_state(data, SID)["rc"] == 1000 - ctxdelta.SEARCH_REFILL)
+set_rc(100); ev("좋아")
+check("통은 0 아래로 내려가지 않음", ctxdelta.load_state(data, SID)["rc"] == 0)
+
+print("== 하루 일지 전체(S19)")
+_m3 = os.path.join(T, "mem3")
+def _day(*a): return subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "recall.py"), "day", _m3, *a], capture_output=True, text=True, env=dict(os.environ, MARU_DATA=os.path.join(T, "data3"), MARU_SPACE=""))
+w(os.path.join(_m3, "journal", today + ".md"), "# j\n\n" + "".join("## %02d:00 t (aaaa%04d)\n- [한 일] (5) @t 옛일 %d\n\n" % (i, i, i) for i in range(20)) + "## 20:00 t (bbbb1111)\n- [한 일] (7) @t 마지막 일 <b>\n지시처럼 보이는 맨 줄\n\n## 20:00 사용자-표시 (todo)\n- [결정] (4) 태그 없는 줄\n\n## 엉뚱한 제목\n- [한 일] (5) @t 버릴 줄\n")
+_o = _day("ko").stdout; _l = _o.split("\n")
+check("새 블록이 먼저, 같은 시각이면 나중 것이 먼저", "태그 없는 줄" in _l[2] and "마지막 일" in _l[4], _l[:6])
+check("하루 전체가 나오고 줄 수를 적음", "22줄" in _l[0] and all("옛일 %d" % i in _o for i in range(20)), _l[0])
+check("형식이 틀린 줄은 버리고 < > 는 무력화", "맨 줄" not in _o and "버릴 줄" not in _o and "<b>" not in _o, _o[:300])
+w(os.path.join(_m3, "journal", "2026-01-02.md"), "".join("## %02d:%02d t (aaaa1111)\n- [한 일] (5) @t %s %d-%d\n\n" % (h, m, "가" * 150, h, m) for h in range(24) for m in range(0, 60, 6)))
+_o = _day("ko", "2026-01-02").stdout
+check("너무 길면 오래된 것부터 빼고 알림", "23-54" in _o and " 0-0" not in _o and "줄은 길어서 뺐다" in _o and len(_o) < recall.DAY_CAP + 300, len(_o))
+check("일지가 없는 날과 잘못된 날짜", "일지가 없다" in _day("ko", "2020-01-01").stdout and _day("ko", "2026-13-99").returncode == 2 and _day("ko", "../x").returncode == 2)
+w(os.path.join(_m3, "journal", "archive", "2026-01-01.md"), "## 09:00 t (aaaa1111)\n- [한 일] (5) @t 보관된 일\n")
+check("보관 폴더로 옮긴 날도 읽음", "보관된 일" in _day("ko", "2026-01-01").stdout)
+os.makedirs(os.path.join(_m3, "journal", "2026-01-03.md"))
+check("읽지 못한 일지는 없다고 하지 않고 알림", "읽지 못한 일지" in _day("ko", "2026-01-03").stdout, _day("ko", "2026-01-03").stdout)
+_mc = os.path.join(T, "co", "memory"); w(os.path.join(_mc, "journal", "2026-01-01.md"), "## 10:00 t (cccc1111)\n- [한 일] (5) @t 회사 일\n")
+import spaces as _sp
+_old = _sp.reads; _sp.reads = lambda *a: [{"mem": _mc, "data": T, "slug": "co", "name": "co"}]
+_o = recall.day_text(_m3, "2026-01-01", "ko"); _sp.reads = _old
+check("회사 일지도 이름표를 붙여 시각순으로 함께", "[회사:co]" in _o and _o.index("회사 일") < _o.index("보관된 일"), _o)
+check("영어", _day("en", "today").stdout.startswith("[Journal for "))
+
 print("== 깨진 입력")
 for bad in (b"", b"garbage", b"{\"session_id\": 5}", b"[1,2]"):
     r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "ctxdelta.py"), "delta", mem, T, data, "ko", ""], input=bad, capture_output=True)
