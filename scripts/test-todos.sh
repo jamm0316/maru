@@ -654,9 +654,16 @@ rm -f "$TODOS"; printf '%s\n' 'maru|6|링크 대상|p' > "$T/todos.target"; ln -
 check "기존 todos.txt 가 링크면 보존분 없이 새 것만(링크 대상은 읽지도 바꾸지도 않음)" sh -c '[ "$(cat "$1")" = "robi|6|새 줄|" ] && [ "$(cat "$2")" = "maru|6|링크 대상|p" ]' _ "$TODOS" "$T/todos.target"
 check "로그에 읽을 수 없는 이유" has "$out" "기존 목록을 읽을 수 없어 보존분 없음"
 rm -f "$TODOS"; printf 'maru|6|정상|p\n\xff\xfe\n' > "$TODOS"; out=$(ATM "$T/st/b1.txt")
-check "기존 파일이 UTF-8 이 아니면 새 것만" [ "$(cat "$TODOS")" = "robi|6|새 줄|" ]
+checkall "기존 파일에 깨진 바이트가 있으면 그 줄만 버리고 나머지는 보존, 원본은 .bak(600)" [ "$(sort "$TODOS")" = "$(printf '%s\n' 'maru|6|정상|p' 'robi|6|새 줄|' | sort)" ] '&&' grep -q '정상' "$TODOS.bak" '&&' [ "$(stat -f %Lp "$TODOS.bak")" = 600 ] '&&' has "$out" "깨진 줄 1개를 빼고 읽음"
+printf 'maru|6|둘째|p\n\xff\xfe\n' > "$TODOS"; printf '%s\n' 'robi|6|통째 새 목록|' > "$T/st/rp.txt"; out=$(AT "$T/st/rp.txt")
+checkall "통째 교체도 깨진 기존 목록은 .bak 에, 앞선 .bak 은 .bak2 에 남김" [ "$(cat "$TODOS")" = "robi|6|통째 새 목록|" ] '&&' grep -aq '둘째' "$TODOS.bak" '&&' grep -aq '정상' "$TODOS.bak2"
+rm -f "$TODOS.bak" "$TODOS.bak2"
+if [ "$(id -u)" != 0 ]; then
+  printf '%s\n' 'maru|6|지키기|p' > "$TODOS"; chmod 000 "$TODOS"; out=$(ATM "$T/st/b1.txt"); chmod 600 "$TODOS"
+  checkall "기존 목록을 잠깐 못 읽으면(권한 등) 병합을 거부하고 그대로 둠" [ "$(cat "$TODOS")" = "maru|6|지키기|p" ] '&&' has "$out" "거부: 기존 목록 읽기 실패"
+fi
 rm -f "$TODOS"; "$REAL_PY" -c 'print("maru|5|" + "가" * 60 + "|")' > "$T/big.line"; for i in $(seq 1 400); do cat "$T/big.line"; done > "$TODOS"
-out=$(ATM "$T/st/b1.txt"); check "기존 파일이 크기 초과면 새 것만" [ "$(cat "$TODOS")" = "robi|6|새 줄|" ]
+out=$(ATM "$T/st/b1.txt"); checkall "기존 파일이 크기 초과면 새 것만, 원본은 .bak" [ "$(cat "$TODOS")" = "robi|6|새 줄|" ] '&&' [ "$(wc -l < "$TODOS.bak" | tr -d ' ')" = 400 ]; rm -f "$TODOS.bak"
 # 새 목록 파일이 틀리면 기존 목록은 그대로
 cp "$T/todos.base" "$TODOS"; printf 'bogus\n' > "$T/st/b2.txt"; out=$(ATM "$T/st/b2.txt")
 check "새 목록에 유효한 줄이 없으면 기존 유지(merge)" [ "$(cat "$TODOS")" = "$(cat "$T/todos.base")" ]

@@ -120,20 +120,55 @@ PY
 # 알려진 한계: 세션 도중(journal-tick) 회고가 실패해 되돌려질 때, 그 실행 시간대에 다른 살아 있는 세션이 쓴 기억 파일도 함께 되돌려질 수 있다.
 # 한계(남는 경합): A~B 사이 약 수십 초 동안 같은 파일을 다른 세션이 고치면 그 변경도 이번 실행의 것으로 보고 되돌린다.
 # 그 밖의 시간대·다른 파일에 대한 쓰기는 보존된다. 그래서 txn_begin 은 모델 호출 직전에, txn_after 는 직후에 부른다.
+# 되돌리기 전에는 지금 내용을 data/backups/txn-kept/ 에 남긴다(_txn_keep_dir): 다른 세션이 쓴 기억이 함께 되돌려져도 거기서 찾을 수 있다.
 # txn_begin <memdir> <snapdir> / txn_after <memdir> <snapdir> / txn_restore <memdir> <snapdir> [부분경로] / txn_end <snapdir>
 # txn_restore 에 부분경로(예: diary)를 주면 그 하위만 실행 전 상태로 되돌린다(추가된 파일 삭제·바뀐/지워진 파일 복원·빈 폴더 정리). 나머지 변경은 그대로 둔다.
 # @MX:ANCHOR [mem-txn] 기억 폴더 스냅샷과 되돌림(txn_restore)
 # @MX:SPEC docs/specs/memory-loop.md
-txn_begin() { rm -rf "$2" "$2.A" "$2.B"; mkdir -p "$2" && cp -Rp "$1/." "$2/" && mem_snap "$1" > "$2.A"; }
+# 곁 파일: .A·.B 체크섬 목록, .pid 주인, .del 셸이 지운 기억 이름(apply_deletions), .ok 검사 통과 표지(txn_ok: 끊겨도 되돌리지 않는다)
+txn_begin() { txn_end "$2"; echo $$ > "$2.pid"; mkdir -p "$2" && cp -Rp "$1/." "$2/" && mem_snap "$1" > "$2.A.tmp" && mv -f "$2.A.tmp" "$2.A"; }   # .A 가 있으면 스냅샷이 온전하다(txn_recover 가 믿는다)
 txn_after() { mem_snap "$1" > "$2.B"; }
+txn_ok() { : > "$1.ok"; }
+# 되돌리기 직전 내용을 둘 새 폴더 경로를 낸다: _txn_keep_dir <snapdir>. 폴더는 되돌리는 쪽이 남길 것이 있을 때만 만든다. 14일 지난 것과 30개를 넘는 옛것은 지운다.
+_txn_keep_dir() {
+  local base="$MARU_DATA/backups/txn-kept" name d
+  [ -L "$MARU_DATA/backups" ] || [ -L "$base" ] && return 0
+  name=${1##*/}; name=${name#txn.}
+  if [ -d "$base" ]; then
+    find "$base" -mindepth 1 -maxdepth 1 -type d -name '20*' -mtime +14 -exec rm -rf {} + 2>/dev/null
+    find "$base" -mindepth 1 -maxdepth 1 -type d -name '20*' 2>/dev/null | sort -r | tail -n +30 | while IFS= read -r d; do rm -rf "$d"; done
+  fi
+  printf '%s' "$base/$(date +%Y%m%d-%H%M%S)-$name-$$-$RANDOM"
+}
 # @MX:WARN 되돌림은 기억 폴더 전체를 복원한다
-# @MX:REASON 같은 시간대에 다른 세션이 쓴 기억도 함께 되돌릴 수 있다(알려진 한계)
+# @MX:REASON 같은 시간대에 다른 세션이 쓴 기억도 함께 되돌릴 수 있다(알려진 한계). 그래서 되돌리기 전 내용을 남긴다
+# 넷째 인자 recover 는 txn_recover 전용: 바뀐 시각이 그 실행의 창 안인 파일만 되돌리고, 사라진 파일은 그 실행의 셸이 지운 것(.del)만 되살린다. 되돌리다 실패하면 1.
 txn_restore() {
   [ -f "$2.B" ] || txn_after "$1" "$2"
-  python3 -I - "$1" "$2" "${3:-}" <<'PY'
-import os, shutil, sys
-mem, snap, sub = sys.argv[1:4]
+  local out rc
+  out=$(python3 -I - "$1" "$2" "${3:-}" "$(_txn_keep_dir "$2")" "${4:-}" <<'PY'
+import os, shutil, stat, sys
+mem, snap, sub, keep, recover = sys.argv[1:6]
 sub = sub.strip("/")
+WINDOW = 660   # 모델 시간 제한(최대 600초)에 여유를 더한 값
+t0 = os.stat(snap + ".A").st_mtime if recover else 0
+deleted = set()
+if recover and os.path.isfile(snap + ".del"): deleted = {"./" + l for l in open(snap + ".del", encoding="utf-8", errors="replace").read().split("\n") if l}
+kept, unkept, left = 0, 0, 0
+def keep_copy(p):
+    """되돌리기 전 내용을 남긴다. 실패해도 되돌리기는 한다."""
+    global kept, unkept
+    cur = os.path.join(mem, p)
+    try:
+        if not stat.S_ISREG(os.lstat(cur).st_mode): return
+        if not keep: raise OSError("보관 폴더 없음")
+        old = os.umask(0o077)
+        try:
+            to = os.path.join(keep, p); os.makedirs(os.path.dirname(to), exist_ok=True); shutil.copy2(cur, to); os.chmod(to, 0o600)
+        finally: os.umask(old)
+        kept += 1
+    except FileNotFoundError: pass
+    except OSError: unkept += 1
 if sub and os.path.islink(os.path.join(mem, sub)): os.remove(os.path.join(mem, sub))   # 링크로 바꿔 놓았으면 링크만 걷어내고 복원(링크 너머로 쓰지 않는다)
 def load(f):
     d = {}
@@ -146,6 +181,11 @@ for p in sorted(set(A) | set(B)):
     if A.get(p) == B.get(p): continue
     if sub and not p.startswith("./" + sub + "/"): continue
     dst, src = os.path.join(mem, p), os.path.join(snap, p)
+    if recover:
+        try: mt = os.lstat(dst).st_mtime
+        except OSError: mt = None
+        if mt is None and p not in deleted or mt is not None and not t0 - 2 <= mt <= t0 + WINDOW: left += 1; continue
+    keep_copy(p)
     if p in A:
         os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(src, dst)
     elif os.path.lexists(dst):
@@ -156,9 +196,40 @@ if sub:   # 모델이 새로 만든 빈 폴더 정리(실행 전에 없던 폴�
         if not os.path.isdir(os.path.join(snap, rel)) and not os.listdir(root):
             try: os.rmdir(root)
             except OSError: pass
+msg = []
+if kept: msg.append("되돌리기 전 기억 %d개를 남김: backups/txn-kept/%s" % (kept, os.path.basename(keep)))
+if unkept: msg.append("되돌리기 전 내용을 남기지 못한 파일 %d개" % unkept)
+if left: msg.append("그 실행 뒤에 바뀌거나 사라진 파일 %d개는 그대로 둠" % left)
+if msg: print(", ".join(msg))
 PY
+  ); rc=$?
+  [ $rc -eq 0 ] || out="기억 되돌리기 오류(rc=$rc) — 일부가 되돌려지지 않았을 수 있음${out:+, $out}"
+  [ -n "$out" ] && declare -F log >/dev/null && log "$out"
+  [ $rc -eq 0 ]
 }
-txn_end() { rm -rf "$1" "$1.A" "$1.B"; }
+txn_end() { rm -rf "$1" "$1.A" "$1.B" "$1.A.tmp" "$1.pid" "$1.del" "$1.ok"; }
+# 앞선 실행이 도중에 강제로 끝나 스냅샷이 남았으면, 검사받지 않은 기억을 그 실행 전으로 되돌리고 스냅샷을 지운다.
+# lock.d 를 쥔 직후에만 부른다. 2시간 넘은 잠금은 주인이 살아 있어도 넘어오므로, 주인(.pid)이 살아 있는 스냅샷은 건드리지 않는다.
+# 되돌리지 못한 스냅샷은 txn.stuck-<이름> 으로 두고 다음에 다시 한다. txn_recover <memdir>. 항상 0.
+txn_recover() {
+  local s n x pid
+  for s in "$STATE"/txn.*; do
+    n=${s##*/txn.}; n=${n%%.*}; s=$STATE/txn.$n
+    ls -d "$s" "$s".* >/dev/null 2>&1 || continue   # 앞 바퀴에서 치웠다
+    pid=$(cat "$s.pid" 2>/dev/null)
+    if [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" != $$ ] && kill -0 "$pid" 2>/dev/null; then continue; fi
+    if [ -d "$s" ] && [ ! -L "$s" ] && [ -f "$s.A" ] && [ ! -e "$s.ok" ]; then
+      declare -F log >/dev/null && log "중단된 실행 정리: txn.$n 의 검사받지 않은 기억을 실행 전으로 돌림"
+      txn_after "$1" "$s"
+      if ! txn_restore "$1" "$s" "" recover; then
+        case $n in stuck-*) ;; *) txn_end "$STATE/txn.stuck-$n"; for x in "" .A .B .del; do [ -e "$s$x" ] && mv -f "$s$x" "$STATE/txn.stuck-$n$x"; done ;; esac
+        continue
+      fi
+    fi
+    txn_end "$s"
+  done
+  return 0
+}
 
 # 색인(MEMORY.md) 크기 상한(바이트). mem_validate 가 넘으면 거부한다.
 # 새벽 정리는 MEM_INDEX_SHRINK_AT(상한의 80%)을 넘으면 설명을 줄여 MEM_INDEX_TARGET(75%) 아래로 맞춘다(consolidate-prompt 3번).
@@ -182,7 +253,7 @@ mem_reconcile() {
   out=$(python3 -I "$_maru_lib/memindex.py" reconcile "$1" 2>&1) || { declare -F log >/dev/null && log "색인 맞추기 오류: $(printf '%s' "$out" | head -n 2 | tr '\n' ' ')"; return 0; }
   [ -n "$out" ] || return 0
   printf '%s\n' "$out" | while IFS= read -r l; do declare -F log >/dev/null && log "색인 맞춤: $l"; done
-  hist_git add -A -- "$1/INDEX.txt" >/dev/null 2>&1 && { hist_git diff --cached --quiet -- "$1/INDEX.txt" 2>/dev/null || hist_git commit -q -m "reconcile: INDEX.txt 를 기억 파일에 맞춤" -- "$1/INDEX.txt" >/dev/null 2>&1; }
+  hist_commit "reconcile: INDEX.txt 를 기억 파일에 맞춤" "$1/INDEX.txt"
   return 0
 }
 # 모델 호출 앞(잠금을 쥔 채, mem_reconcile 다음): 대화 세션이 기억을 직접 고치며 만든 머리말 문제를 다룬다(R51).
@@ -201,8 +272,7 @@ mem_settle_bad() {
   if [ -n "$out" ]; then
     while IFS= read -r l; do
       declare -F log >/dev/null && log "머리말 고침: $l"
-      hist_git add -A -- "$mem/$l" >/dev/null 2>&1
-      hist_git diff --cached --quiet -- "$mem/$l" 2>/dev/null || hist_git commit -q -m "settle: 머리말 목록을 형식에 맞춤" -- "$mem/$l" >/dev/null 2>&1
+      hist_commit "settle: 머리말 목록을 형식에 맞춤" "$mem/$l"
     done <<< "$out"
   fi
   mkdir -p "$STATE" 2>/dev/null
@@ -607,6 +677,7 @@ apply_deletions() {
     log "삭제 목록 거부(${n}개 > 한도: 최대 ${MAX_DELETE}개·${total}개의 20%)"; bad=1
   fi
   if [ "$bad" = 1 ]; then log "삭제 목록 전체 거부 — 아무것도 지우지 않음"; return 1; fi
+  [ "$n" -gt 0 ] && [ -n "${TXN:-}" ] && [ -f "$TXN.A" ] && printf '%s\n' "${ok[@]}" > "$TXN.del"   # 여기서 끊기면 txn_recover 가 되살린다(합친 새 기억만 지워지고 옛 기억도 없는 일을 막는다)
   for name in "${ok[@]}"; do rm -f -- "$mem/$name" && log "삭제: $name"; done
   return 0
 }
@@ -725,7 +796,7 @@ _apply_todos_one() {
   stmp=$(mktemp "$MARU_DATA/.todo-src.XXXXXX" 2>/dev/null) || stmp=""   # 출처 파일 임시본(못 만들면 출처만 건너뜀)
   ctmp=""; [ -n "${MARU_TODO_CLOSED:-}" ] && ctmp=$(mktemp "$MARU_DATA/.todo-closed.XXXXXX" 2>/dev/null)   # 뺀 항목의 일지 줄(목록 교체에 성공한 뒤에만 넘긴다)
   res=$(python3 -I - "$src" "$tmp" "$stg" "$_maru_lib" "$MARU_DATA/projects.txt" "$mode" "$dst" "$MARU_DATA/todo-done.txt" "$(date +%s)" "$ssid" "$scwd" "$stp" "$MARU_DATA/todo-src.txt" "$stmp" "$ctmp" <<'PY' 2>&1
-import os, re, stat, sys
+import os, re, shutil, stat, sys
 src, tmp, stg, libdir, regpath, mode, dstpath, donepath, nowstr, a_sid, a_cwd, a_tp, srcpath, srctmp, closedtmp = sys.argv[1:16]
 sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, safe_start, split_project, read_projects, read_todo_done, title_key
@@ -742,6 +813,29 @@ def read_text(path):
     if not stat.S_ISREG(st.st_mode): raise ValueError("일반 파일 아님(심볼릭 링크 등)")
     if st.st_size > MAX_BYTES: raise ValueError("크기 초과(%d바이트)" % st.st_size)
     with open(path, "rb") as f: return f.read(MAX_BYTES + 1).decode("utf-8")
+
+saved = []
+def save_bad(path):
+    """읽을 수 없는 기존 목록을 덮기 전에 원본을 todos.txt.bak 으로 남긴다(예전 .bak 은 .bak2). 링크는 원본이 따로 있으므로 남기지 않는다."""
+    if saved: return
+    st = os.lstat(path)
+    if not stat.S_ISREG(st.st_mode): return
+    part = path + ".bak.part"   # 다 옮긴 뒤에만 앞선 .bak 을 민다(읽기가 실패해 빈 .bak 이 정상 백업을 밀어내지 않게)
+    with open(path, "rb") as f:
+        if os.path.lexists(part): os.unlink(part)
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as g: shutil.copyfileobj(f, g)
+    if os.path.lexists(path + ".bak"): os.replace(path + ".bak", path + ".bak2")
+    os.replace(part, path + ".bak")
+    saved.append(path)
+
+def read_old(path):
+    """기존 목록 -> (글, 덧붙일 말). 깨진 바이트가 있으면 원본을 남기고 그 줄만 버린다. 링크·크기 초과는 ValueError, 잠깐의 읽기 오류는 OSError."""
+    try: return read_text(path), ""
+    except UnicodeDecodeError:
+        save_bad(path)
+        with open(path, "rb") as f: lines = f.read(MAX_BYTES + 1).decode("utf-8", "replace").split("\n")
+        good = [l for l in lines if "\ufffd" not in l]
+        return "\n".join(good), "깨진 줄 %d개를 빼고 읽음(원본은 todos.txt.bak)" % (len(lines) - len(good))
 
 def why(e):
     return str(e) if type(e) is ValueError else "읽기 실패(%s)" % type(e).__name__
@@ -797,8 +891,9 @@ sess = os.environ.get("MARU_SESSION_AT", "")
 sess = int(sess) if merge and now and re.fullmatch("[0-9]{9,11}", sess) and int(sess) < now - 3600 else 0
 held, newer = set(), set()   # newer: 이 세션보다 새 기존 항목(출처를 모르면 새것으로 본다)의 (태그, 제목 키)
 if sess:
-    try: cur_items = parse(read_text(dstpath), False)[0]
-    except (OSError, UnicodeDecodeError, ValueError): cur_items = []
+    try: cur_items = parse(read_old(dstpath)[0], False)[0]
+    except (FileNotFoundError, ValueError): cur_items = []
+    except OSError as e: print("거부: 기존 목록 %s" % why(e)); sys.exit(1)
     src_at = {}
     for e in (read_todo_src_checked(srcpath, now)[0] or []):
         k = (e[3].split("/")[0], e[4]); src_at[k] = max(src_at.get(k, 0), e[0])
@@ -827,13 +922,17 @@ closed = []           # 이 실행이 뺀 기존 항목 [(항목, 까닭)]
 if merge:
     old, oldnote = [], "기존 목록 없음"
     try:
-        old = parse(read_text(dstpath), False)[0]
-        oldnote = ""
+        oldtext, oldnote = read_old(dstpath)
+        old = parse(oldtext, False)[0]
         n_old = len(old)
         old = [x for x in old if notdone(x)]
         n_hidden += n_old - len(old)
     except FileNotFoundError: pass
-    except (OSError, UnicodeDecodeError, ValueError) as e: oldnote = "기존 목록을 읽을 수 없어 보존분 없음(%s)" % why(e)
+    except ValueError as e:   # 링크·크기 초과: 이어 쓸 수 없는 파일이다. 일반 파일이면 원본을 남기고 새로 쓴다
+        try: save_bad(dstpath)
+        except OSError as e2: print("거부: 기존 목록 보관 실패(%s)" % type(e2).__name__); sys.exit(1)
+        oldnote = "기존 목록을 읽을 수 없어 보존분 없음(%s)" % why(e)
+    except OSError as e: print("거부: 기존 목록 %s" % why(e)); sys.exit(1)   # 잠깐의 읽기 오류로 기존 할 일을 버리지 않는다
     newtitles = {title_key(x[3]) for x in items}
     newkeys = {close_key(x[3]) for x in items}
     why_closed = {(c[0], c[1]): c[2] for c in closes if c[1] not in newkeys and c[0] not in lost}   # 같은 실행이 다시 낸 제목은 빼지 않는다
@@ -850,6 +949,13 @@ if merge:
         kept = [kept[i] for i in keepidx]
     items = kept + items
     note = ", 보존 %d·교체 %d·끝나서 뺌 %d·상한으로 뺌 %d·비우기 표지 %d%s" % (len(kept), replaced, len(closed), trimmed, len(markers), (", " + oldnote) if oldnote else "")
+else:   # 통째로 바꿀 때도 읽을 수 없는 기존 목록은 원본을 남긴다
+    try: read_text(dstpath)
+    except FileNotFoundError: pass
+    except OSError as e: print("거부: 기존 목록 %s" % why(e)); sys.exit(1)
+    except ValueError as e:
+        try: save_bad(dstpath)
+        except OSError: print("거부: 기존 목록 %s" % why(e)); sys.exit(1)
 if held and n_held: note += ", 옛 세션이라 넘김 %d" % n_held
 if n_hidden: note += ", 완료 표시로 뺌 %d" % n_hidden
 groups, order = {}, []
@@ -938,8 +1044,7 @@ _space_move_held() {
   else res="거부: 회사 칸 잠금을 못 잡음"; fi
   while IFS= read -r d; do [ -n "$d" ] && rm -rf "$d"; done <<< "$held"
   case "$res" in *기억*)
-    hist_git add -A -- "$MEM" >/dev/null 2>&1
-    hist_git diff --cached --quiet -- "$MEM" 2>/dev/null || hist_git commit -q -m "space-move: 회사 소속 기억을 회사 칸으로" -- "$MEM" >/dev/null 2>&1 ;;
+    hist_commit "space-move: 회사 소속 기억을 회사 칸으로" "$MEM" ;;
   esac
   declare -F log >/dev/null && log "칸 옮기기: $res"
   printf '%s\n' "$res"
@@ -1885,6 +1990,39 @@ if not os.path.exists(out) or open(out).read() != new:
 PY
   git --git-dir="$gd" --work-tree="$CLAUDE_DIR" "$@"
 }
+# 이력 저장: hist_commit <메시지> <경로…>. 0=커밋함, 2=바뀐 것 없음, 1=실패(로그 한 줄 + 상태가 바뀔 때 한 번 알림. 다음에 성공하면 풀린다).
+# 실패를 「변경 없음」으로 적지 않는다. 강제 종료가 남긴 git 잠금(index.lock 등)은 10분이 지났을 때만 치운다. 기억 파일은 건드리지 않는다.
+hist_commit() {
+  local msg=$1 out rc p ign keep=() lk; shift
+  for lk in refs/heads/main.lock HEAD.lock index.lock; do   # 마지막이 index.lock: 아래에서 다시 본다
+    lk=$MARU_DATA/history.git/$lk
+    if [ -f "$lk" ] && [ -n "$(find "$lk" -mmin +10 2>/dev/null)" ]; then rm -f "$lk"; declare -F log >/dev/null && log "이력 저장소의 오래된 잠금을 치움: ${lk##*/}"; fi
+  done
+  out=$(hist_git add -A -- "$@" 2>&1); rc=$?
+  if [ $rc -ne 0 ] && [ ! -e "$lk" ]; then   # 추적하지 않는 파일(.DS_Store 등)이나 생겼다 사라진 경로가 섞이면 add 가 통째로 실패로 끝난다: 그것만 빼고 다시 한다
+    ign=$(hist_git -c core.quotePath=false check-ignore -- "$@" 2>/dev/null)
+    for p in "$@"; do
+      printf '%s\n' "$ign" | grep -qxF -- "$p" && continue
+      [ -e "$p" ] || hist_git ls-files --error-unmatch -- "$p" >/dev/null 2>&1 || continue
+      keep+=("$p")
+    done
+    [ ${#keep[@]} -gt 0 ] || return 2
+    if [ ${#keep[@]} -lt $# ]; then set -- "${keep[@]}"; out=$(hist_git add -A -- "$@" 2>&1); rc=$?; fi
+  fi
+  if [ $rc -eq 0 ]; then
+    out=$(hist_git diff --cached --quiet -- "$@" 2>&1); rc=$?
+    if [ $rc -eq 0 ]; then notify_clear hist.memory; return 2; fi
+    if [ $rc -eq 1 ] && out=$(hist_git commit -q -m "$msg" -- "$@" 2>&1); then notify_clear hist.memory; return 0; fi
+  fi
+  out=$(printf '%s' "$out" | tr '\n\t' '  ' | cut -c1-200)
+  declare -F log >/dev/null && log "이력 커밋 오류: ${out:-까닭 모름}"
+  case "${LOG:-}" in */reflect.log|*/dream.log) ;; *) return 1 ;; esac   # 앱은 회고·정리 로그만 읽는다. 다른 곳에서 표지를 남기면 회고가 알릴 기회를 잃는다
+  notify_state hist.memory failed "이력 저장 실패: ${out:-까닭 모름}" \
+    "$(T "기억의 변경 이력을 저장하지 못했습니다. 기억은 그대로 있습니다. 마루에게 「기억 이력이 왜 저장되지 않는지 확인해 줘」라고 말하세요." "Could not save the memory history. Your memories are intact. Ask Maru to check why the memory history is not being saved.")"
+  return 1
+}
+# 모델을 부르기 직전(txn_begin 앞): 아직 이력에 없는 기억(대화 세션이 직접 쓴 것)을 먼저 저장한다. 되돌림이 이것을 지워도 이력에서 찾을 수 있다. 항상 0.
+hist_save_before() { hist_commit "pre: $1 전 상태" "$MEM"; return 0; }
 
 # ============ 환경 해석(파일 맨 끝, source 시 1회 실행) ========================
 # 1) python3/git 를 실제로 실행해 본다(출력은 버리고 종료 코드만). Xcode 라이선스 미동의 등으로 /usr/bin 셔임이

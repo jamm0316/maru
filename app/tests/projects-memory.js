@@ -352,7 +352,7 @@ t('메뉴·화면 연결 정적 검사: ⌘1~9 는 numberTargets, 번호 힌트�
   for (const ch of ['projects:set-collapsed', 'projects:reorder']) { assert.ok(main.includes("'" + ch + "'") && pre.includes("'" + ch + "'"), ch); assert.ok(new RegExp("ipcMain\\.handle\\('" + ch + "', \\(e,[^)]*\\) => \\{\\n  if \\(!(?:[A-Z]+\\.)?fromMain\\(e\\)").test(main), 'sender 검사 ' + ch); }
   assert.ok(/projects:reorder[\s\S]*L\.moveInOrder\(g\.items\.filter/.test(main)); // 다른 카테고리 키는 moveInOrder 가 거부
   assert.ok(/ui:goto/.test(main) && /ui:goto/.test(pre));
-  assert.ok(/PERSIST && \(!ROOT \|\| !L\.saveProjectUi/.test(main) && /r\.status === 'corrupt' && PERSIST/.test(main)); // 스모크·시험에서는 저장·.bak 이동을 하지 않는다
+  assert.ok(/PERSIST && \(!ROOT \|\| S\.projUiBad \|\| !L\.saveProjectUi/.test(main) && /r\.status === 'corrupt' && PERSIST/.test(main)); // 스모크·시험에서는 저장·.bak 이동을 하지 않는다
   assert.ok(/DRAG_TYPE = 'application\/x-maru-reorder'/.test(rd) && !/setData\('text/.test(rd));
   assert.ok(/DRAG_TYPE\) < 0/.test(rd) &&/'Files'\) >= 0/.test(rd)); // 터미널 drop 은 Files 타입만 받는다(그대로)
   assert.ok(/aria-expanded/.test(rd) && /e\.altKey/.test(rd));
@@ -1747,4 +1747,26 @@ t('talkParse: 찾은 기억 항목의 회사 이름(c)을 지킨다(없으면 �
   const P = require('../lib/surface-talk.js');
   assert.strictEqual(P.talkParse('{"v":1,"at":1797496761,"role":"user","text":"hi"}\n' + mk({ c: 'Posicube' }) + '\n').marks[0].items[0].c, 'Posicube');
   assert.strictEqual('c' in P.talkParse('{"v":1,"at":1797496761,"role":"user","text":"hi"}\n' + mk({}) + '\n').marks[0].items[0], false);
+});
+t('상태 파일 읽기: 잠깐의 읽기 오류(EMFILE·EACCES)는 망가짐이 아니라 error', () => {
+  const f = path.join(tmp, 'state-read.json'); fs.writeFileSync(f, '{}');
+  const reads = [(x) => L.readWorkspacesFile(x, () => true), L.readProjectStateFile, L.readProjectUiFile];
+  const real = fs.openSync;
+  try {
+    for (const [code, want] of [['EMFILE', 'error'], ['EACCES', 'error'], ['ELOOP', 'corrupt'], ['ENOENT', 'missing']]) {
+      fs.openSync = () => { throw Object.assign(new Error(code), { code }); };
+      for (const r of reads) assert.strictEqual(r(f).status, want, code);
+    }
+  } finally { fs.openSync = real; }
+  assert.strictEqual(L.readProjectStateFile(f).status, 'ok');
+  assert.strictEqual(L.readProjectStateFile(path.join(f, 'x')).status, 'missing');
+  const src = (n) => fs.readFileSync(path.join(__dirname, '..', 'main', n), 'utf8');
+  assert.ok(/S\.projStateBad\.has\(owner\) \|\| !L\.saveProjectState/.test(src('inbox-setup.js')) && /S\.projUiBad \|\| !L\.saveProjectUi/.test(src('inbox-setup.js')), '못 읽은 파일은 저장하지 않는다');
+});
+t('작업 공간을 지우는 곳은 모두 캐시도 지운다(forgetWs)', () => {
+  const src = (n) => fs.readFileSync(path.join(__dirname, '..', 'main', n), 'utf8');
+  for (const n of fs.readdirSync(path.join(__dirname, '..', 'main')).filter((x) => x.endsWith('.js'))) {
+    for (const line of src(n).split('\n')) if (/\bwss\.delete\(/.test(line)) assert.ok(/forgetWs\(/.test(line), n + ': ' + line.trim().slice(0, 80));
+  }
+  assert.ok(/function forgetWs\(id\) \{ surfWatchDrop\(id\); talkTailCache\.delete\(id\); cmdCache\.delete\(id\); surfCache\.delete\(id\); \}/.test(src('read-send.js')));
 });

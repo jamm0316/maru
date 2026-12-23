@@ -723,7 +723,7 @@ function commitProjState(next, key) {
   const slice = L.projectStateSlice(next, proj.owners, owner, 'me');
   if (!next || !L.projectStateFits(slice)) return { ok: false, reason: 'size' }; // 읽기 상한을 넘는 상태는 쓰지 않는다(다음 읽기에서 손상으로 치워지므로)
   const f = ST.projStateFile(owner);
-  if (FAKE_PROJ || !ROOT || !f || !L.saveProjectState(f, slice)) return { ok: false, reason: 'save' }; // 시험용 가짜 데이터는 저장하지 않는다
+  if (FAKE_PROJ || !ROOT || !f || S.projStateBad.has(owner) || !L.saveProjectState(f, slice)) return { ok: false, reason: 'save' }; // 시험용 가짜 데이터는 저장하지 않는다
   S.projStateBy = { ...S.projStateBy, [owner]: slice }; ST.recomputeProjects();
   return { ok: true };
 }
@@ -785,7 +785,7 @@ ipcMain.handle('projects:merge', (e, key, into) => {
 function commitProjUi(next) {
   const v = L.pruneProjectUi(next, proj.list);
   if (!L.projectUiFits(v)) return { ok: false, reason: 'size' };
-  if (PERSIST && (!ROOT || !L.saveProjectUi(projUiFile(), v))) return { ok: false, reason: 'save' };
+  if (PERSIST && (!ROOT || S.projUiBad || !L.saveProjectUi(projUiFile(), v))) return { ok: false, reason: 'save' };
   S.projUi = v; ST.recomputeProjects();
   return { ok: true };
 }

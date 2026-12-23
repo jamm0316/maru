@@ -119,14 +119,12 @@ if [ -n "$mk_hash" ] && [ "$cur" = "$mk_hash" ] && [ -z "$(diary_days_text)" ] &
   RLOCK=$STATE/lock.d
   acquire_lock "$RLOCK" 180 || { log "reflect 잠금 실패 — 일지 정리 건너뜀"; record_outcome dream skip lock; exit 0; }
   trap 'merge_pending_projects; rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT
+  txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
   apply_todo_marks
   archive_journal 14
   mem_promote_always "$MEM"   # R47: 기억이 안 바뀐 밤에도 쓰임 기록은 쌓인다. 올린 것이 있으면 기억 해시가 달라져 다음 밤 정리가 색인(MEMORY.md)을 다시 만든다
   mem_note_always "$MEM"
-  hist_git add -A -- "$MEM" >> "$LOG" 2>&1
-  if ! hist_git diff --cached --quiet -- "$MEM" 2>/dev/null; then
-    hist_git commit -q -m "dream: $(date +%F) — 일지 정리" -- "$MEM" >> "$LOG" 2>&1 && log "일지 정리 커밋 hash=$(hist_head7)"
-  fi
+  hist_commit "dream: $(date +%F) — 일지 정리" "$MEM" && log "일지 정리 커밋 hash=$(hist_head7)"
   record_outcome dream ok
   exit 0
 fi
@@ -142,6 +140,7 @@ fi
 RLOCK=$STATE/lock.d
 acquire_lock "$RLOCK" 180 || { log "reflect 잠금 실패 — 정리 건너뜀"; record_outcome dream skip lock; exit 0; }
 trap 'merge_pending_projects; rm -rf "$RLOCK" "$DLOCK"; rotate_log "$LOG"' EXIT   # 잠금을 놓기 전에 등록 대기를 합친다(child R29)
+txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
 rm -rf "$STAGE"; mkdir -p "$STAGE"
 CONSOLIDATE_AT=$(( $(date +%s) / 60 * 60 - 60 ))   # 마커 epoch(분 단위로 기록되는 일지 블록 시각과 비교하므로 한 분 앞)
 TXN=$STATE/txn.dream
@@ -153,6 +152,7 @@ DIARY_DAYS=$(diary_days_text)   # 하루 회고를 맡길 날짜(셸이 고른�
 prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/consolidate-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" DIARY_DAYS="$DIARY_DAYS" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" CURRENT_TODOS="$(current_todos_text own)" RECENT_DECISIONS="$(recent_decisions_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INDEX_SHRINK_AT="$MEM_INDEX_SHRINK_AT" INDEX_TARGET="$MEM_INDEX_TARGET")"
 mkdir -p "$MARU_WORK" && cd "$MARU_WORK" || { env_fail "작업 폴더를 만들 수 없음: $MARU_WORK"; exit 1; }
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
+hist_save_before "정리"
 txn_begin "$MEM" "$TXN" || { env_fail "기억 폴더 스냅샷 실패 — 정리 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; exit 1; }
 log "정리 시작"
 # 테스트 훅: DREAM_FAKE_MODEL(스크립트 경로)이 claude 호출을 대신한다. 사고 방지를 위해
@@ -212,6 +212,7 @@ if [ -n "$reason" ]; then
   fcode=other; [ $rc -eq 142 ] && fcode=timeout; [ "$fkind" = auth ] && fcode=login
   record_outcome dream fail "$fcode"
 else
+  txn_end "$TXN"   # 검사를 통과했다: 아래 단계에서 끊겨도 다음 실행이 통과한 정리를 되돌리지 않게 스냅샷을 먼저 지운다
   # 모델의 journal/ 변조 검사가 끝난 뒤에 셸이 오래된 일지를 archive/ 로 옮긴다(검사에 걸리지 않는 순서). 보관 뒤 스냅샷으로 마커를 기록한다.
   apply_todo_marks   # 사용자가 표시한 완료/안 함을 일지에 한 번만 반영(모델의 journal 변조 검사 뒤, 보관·마커 기록 앞)
   archive_journal 14
@@ -255,9 +256,8 @@ summary=$(printf '%s\n' "$out" | grep -v '^Warning: this sign-in' | grep -v '^$'
 # 일지 승격으로 만들거나 고친 기억 파일 목록(요약 출력의 `승격:` 줄, 모델이 쓴 그대로 — 검증하지 않은 로그용)
 promoted=$(printf '%s\n' "$out" | grep -m1 -E '^(승격|Promoted):' | cut -c1-300)
 [ -n "$promoted" ] && log "일지 승격 보고 — $promoted"
-hist_git add -A -- "$MEM" >> "$LOG" 2>&1
-if ! hist_git diff --cached --quiet -- "$MEM" 2>/dev/null; then
-  hist_git commit -q -m "dream: $(date +%F) — ${summary:-정리}" -- "$MEM" >> "$LOG" 2>&1 && log "커밋 완료 hash=$(hist_head7)"
-else
-  log "변경 없음(커밋 안 함)"
-fi
+hist_commit "dream: $(date +%F) — ${summary:-정리}" "$MEM"
+case $? in
+  0) log "커밋 완료 hash=$(hist_head7)" ;;
+  2) log "변경 없음(커밋 안 함)" ;;
+esac   # 1(실패)은 hist_commit 이 로그와 알림을 남겼다

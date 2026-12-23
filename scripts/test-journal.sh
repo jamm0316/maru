@@ -72,6 +72,7 @@ cat > "$T/fakemodel.sh" <<'EOF'
 [ -n "${FAKE_TODOS:-}" ] && cp "$FAKE_TODOS" "$FAKE_STAGE/todos.txt"
 [ -n "${FAKE_SKILLS:-}" ] && cp -R "$FAKE_SKILLS"/. "$FAKE_STAGE/"
 [ -n "${FAKE_TOUCH_JOURNAL:-}" ] && { mkdir -p "$FAKE_MEM/journal"; echo x > "$FAKE_MEM/journal/2000-01-01.md"; }
+[ -n "${FAKE_WRITE:-}" ] && printf '%s\n' '---' 'name: w' 'description: 시험' 'metadata:' '  type: user' '---' "모델 실행 중에 쓴 글" > "$FAKE_MEM/$FAKE_WRITE"
 [ -n "${FAKE_JOURNAL_FILE:-}" ] && echo x > "$FAKE_MEM/journal"
 echo "${FAKE_OUT:-변경 없음}"
 exit "${FAKE_RC:-0}"
@@ -834,6 +835,57 @@ import sys; s = open(sys.argv[1], encoding="utf-8").read().replace("## 결정\n"
 open(sys.argv[2], "w", encoding="utf-8").write(s)' "$DDOC" "$T/dsd/dc__alpha.md"
 out=$(run_env -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; apply_design_docs "$2" "$3" abcd1234' _ "$REPO" "$T/dsd" "$T/dkeys")
 checkall "결정을 바꾼 회고 문서는 거부되고 기존 문서 유지" cmp -s "$DDOC" "$T/ddoc.good" '&&' has "$out" '설계 문서 거부(dc/alpha)'
+
+echo "== 되돌리기 전 보관·중단된 실행 정리·이력 저장 실패(memory-loop R3a·R3b)"
+mkdir -p "$T/noti"; printf '%s\n' '#!/bin/sh' "echo x >> \"$T/noti.called\"" > "$T/noti/osascript"; chmod +x "$T/noti/osascript"   # 진짜 알림을 띄우지 않는다
+NP=PATH="$T/noti:$BASEPATH"; KEPT=$DATA/backups/txn-kept; HG() { "$REAL_GIT" --git-dir="$DATA/history.git" "$@"; }
+LR() { run_env "$NP" LOG="$DATA/logs/reflect.log" -- bash -c '. "$1/scripts/lib.sh" || exit 9; log() { echo "LOG: $*"; }; '"$1" _ "$REPO"; }
+rm -rf "$KEPT"; SID=$(mk_session 7191); printf '%s\n' '세션이 직접 더한 줄' >> "$MEM/note.md"
+out=$(reflect_run "$NP" FAKE_WRITE=other.md FAKE_RC=1); rc=$?
+checkall "실패한 회고: 새 파일은 되돌려지고 되돌리기 전 내용이 txn-kept 에 남음(600)" [ "$rc" -eq 11 ] '&&' [ ! -e "$MEM/other.md" ] '&&' grep -q '모델 실행 중에 쓴 글' "$KEPT"/*-reflect-*/other.md '&&' [ "$(stat -f %Lp "$KEPT"/*-reflect-*/other.md)" = 600 ]
+check "로그에 남긴 자리" grep -q '되돌리기 전 기억 1개를 남김: backups/txn-kept/' "$DATA/logs/reflect.log"
+checkall "회고를 부르기 전 상태가 이력에 먼저 저장됨" sh -c '"$1" --git-dir="$2/history.git" log --format=%s | grep -q "^pre: 회고 전 상태"' _ "$REAL_GIT" "$DATA" '&&' sh -c '"$1" --git-dir="$2/history.git" log -p --format= | grep -q "^+세션이 직접 더한 줄"' _ "$REAL_GIT" "$DATA"
+rm -f "$DATA/state/fail.reflect"* "$DATA/state/$SID.backoff"
+# 중단: 스냅샷이 남은 채 끝난 실행. 창 안의 변경만 되돌리고, 나중에 바뀐 파일과 사라진 파일은 그대로
+cp "$MEM/note.md" "$T/note.keep"; for n in late gone; do cp "$MEM/note.md" "$MEM/$n.md"; done
+LR 'txn_begin "$MEM" "$STATE/txn.reflect"' >/dev/null
+echo '검사받지 않은 줄' >> "$MEM/note.md"; echo '반쯤 쓴 새 기억' > "$MEM/half.md"; echo '나중 세션의 글' >> "$MEM/late.md"; rm -f "$MEM/gone.md"
+"$REAL_PY" -c 'import os,sys,time; t=time.time()+3600; os.utime(sys.argv[1],(t,t))' "$MEM/late.md"
+out=$(LR 'txn_recover "$MEM"')
+checkall "중단된 실행의 변경은 되돌리고(보관), 창 밖 변경과 사라진 파일은 그대로" cmp -s "$MEM/note.md" "$T/note.keep" '&&' [ ! -e "$MEM/half.md" ] '&&' grep -q '반쯤 쓴 새 기억' "$KEPT"/*/half.md '&&' grep -q '나중 세션의 글' "$MEM/late.md" '&&' [ ! -e "$MEM/gone.md" ] '&&' has "$out" "중단된 실행 정리: txn.reflect" '&&' has "$out" "2개는 그대로 둠"
+check "스냅샷은 지워짐" [ -z "$(ls -d "$DATA/state"/txn.* 2>/dev/null)" ]
+# 합치기 도중 끊김: 셸이 지운 옛 기억은 되살아난다. 검사를 통과한 실행(.ok)과 주인이 살아 있는 스냅샷은 되돌리지 않는다
+cp "$MEM/note.md" "$MEM/old.md"
+LR 'TXN=$STATE/txn.dream; MAX_DELETE=5; for i in 1 2 3 4 5; do cp "$MEM/note.md" "$MEM/x$i.md"; done; txn_begin "$MEM" "$TXN"; echo "합친 글" > "$MEM/merged.md"; echo old.md > "$MARU_DATA/del.txt"; apply_deletions "$MEM" "$MARU_DATA/del.txt"' >/dev/null
+check "합치기 준비: 옛 기억이 지워진 상태" [ ! -e "$MEM/old.md" ]
+LR 'txn_recover "$MEM"' >/dev/null
+checkall "합치다 끊기면 옛 기억을 되살리고 합친 글은 보관" cmp -s "$MEM/old.md" "$T/note.keep" '&&' [ ! -e "$MEM/merged.md" ] '&&' grep -q '합친 글' "$KEPT"/*/merged.md
+rm -f "$MEM/old.md" "$MEM"/x[1-5].md
+LR 'txn_begin "$MEM" "$STATE/txn.mem-edit"; echo 통과 > "$MEM/passed.md"; txn_ok "$STATE/txn.mem-edit"' >/dev/null; LR 'txn_recover "$MEM"' >/dev/null
+checkall "검사를 통과한 뒤 끊긴 고침은 남고 스냅샷만 지움" [ -e "$MEM/passed.md" ] '&&' [ ! -e "$DATA/state/txn.mem-edit.ok" ]; rm -f "$MEM/passed.md"
+LR 'txn_begin "$MEM" "$STATE/txn.reflect"' >/dev/null; echo $$ > "$DATA/state/txn.reflect.pid"; LR 'txn_recover "$MEM"' >/dev/null
+check "주인이 살아 있는 스냅샷은 건드리지 않음" [ -f "$DATA/state/txn.reflect.A" ]; rm -rf "$DATA/state"/txn.*
+LR 'txn_begin "$MEM" "$STATE/txn.reflect"; echo 나쁨 >> "$MEM/note.md"; rm -f "$STATE/txn.reflect/note.md"' >/dev/null; out=$(LR 'txn_recover "$MEM"')
+checkall "되돌리지 못하면 로그를 남기고 스냅샷을 다음까지 둔다" has "$out" "기억 되돌리기 오류" '&&' [ -f "$DATA/state/txn.stuck-reflect.A" ]
+rm -rf "$DATA/state"/txn.*; cp "$T/note.keep" "$MEM/note.md"
+rm -f "$MEM/late.md"; mkdir -p "$DATA/state/txn.dream"; echo x > "$DATA/state/txn.dream.A.tmp"; h1=$(md5 -q "$MEM/note.md")
+out=$(LR 'txn_recover "$MEM"'); checkall "반쯤 뜬 스냅샷(.A 없음)은 믿지 않고 지우기만" [ -z "$(ls -d "$DATA/state"/txn.* 2>/dev/null)" ] '&&' [ "$(md5 -q "$MEM/note.md")" = "$h1" ] '&&' hasnt "$out" "중단된 실행"
+LR 'txn_begin "$MEM" "$STATE/txn.dream"' >/dev/null; echo '반쯤' > "$MEM/half2.md"; SID=$(mk_session 7192); out=$(reflect_run "$NP" FAKE_JOURNAL="$T/j2.txt"); rc=$?
+checkall "다음 회고가 시작할 때 정리하고 정상으로 끝남" [ "$rc" -eq 0 ] '&&' [ ! -e "$MEM/half2.md" ] '&&' grep -q '중단된 실행 정리: txn.dream' "$DATA/logs/reflect.log"
+for i in $(seq 10 45); do mkdir -p "$KEPT/20990101-0000$i-x"; done; LR '_txn_keep_dir "$STATE/txn.x" >/dev/null' >/dev/null
+check "보관 폴더는 새것까지 30개" [ "$(ls "$KEPT" | wc -l | tr -d ' ')" -le 29 ]
+check "새벽 정리는 검사를 통과하면 스냅샷부터 지움" sh -c 'awk "/^else\$/{e=NR} /^  txn_end \"\\\$TXN\"/{t=NR} /^  apply_todo_marks   # 사용자/{a=NR} END{exit !(t && e < t && t < a)}" "$1"' _ "$REPO/scripts/dream.sh"
+# 이력 잠금
+: > "$DATA/history.git/index.lock"; : > "$DATA/logs/reflect.log"; rm -f "$T/noti.called"
+SID=$(mk_session 7193); out=$(reflect_run "$NP" FAKE_JOURNAL="$T/j2.txt"); rc=$?; SID=$(mk_session 7194); out=$(reflect_run "$NP" FAKE_JOURNAL="$T/j2.txt")
+checkall "이력 저장 실패: 회고는 성공, 「변경 없음」으로 적지 않고, 알림 줄은 두 번 돌아도 하나" [ "$rc" -eq 0 ] '&&' [ "$(grep -c '이력 저장 실패' "$DATA/logs/reflect.log")" = 1 ] '&&' [ "$(wc -l < "$T/noti.called" | tr -d ' ')" = 1 ] '&&' sh -c '! grep -q "변경 없음(커밋" "$1"' _ "$DATA/logs/reflect.log"
+check "10분 안 된 잠금은 건드리지 않음" [ -e "$DATA/history.git/index.lock" ]
+for l in index HEAD refs/heads/main; do : > "$DATA/history.git/$l.lock"; touch -t 202601010000 "$DATA/history.git/$l.lock"; done; out=$(LR 'hist_commit 시험 "$MEM"; echo "rc=$?"')
+checkall "오래된 잠금은 치우고 밀린 변경까지 저장, 알림 표지도 풀림" has "$out" "rc=0" '&&' [ ! -e "$DATA/history.git/index.lock" ] '&&' [ ! -e "$DATA/state/hist.memory.notified" ]
+: > "$MEM/.DS_Store"; echo '한 줄' >> "$MEM/note.md"
+out=$(LR 'hist_commit 섞임 "$MEM/.DS_Store" "$MEM/없는파일.md" "$MEM/note.md"; echo "rc=$?"'); check "추적하지 않는 파일·사라진 경로가 섞여도 나머지는 저장" has "$out" "rc=0"
+out=$(LR 'hist_commit 없음 "$MEM/.DS_Store" "$MEM/없는파일.md"; echo "rc=$?"'); check "저장할 것이 없으면 2(실패 아님)" has "$out" "rc=2"
+rm -f "$MEM/.DS_Store"; cp "$T/note.keep" "$MEM/note.md"
 
 echo "== 가드"
 # 실제 회고·정리 훅(이 시험과 동시에 돌 수 있음)이 만지는 경로(logs·state·digests·stage·history.git·할 일·추천·프로젝트 목록 등)는 감시에서 뺀다.

@@ -252,15 +252,16 @@ setInterval(() => { // 살아 있는 동안만(설정이 꺼져 있으면 아무
   if (syncHookSids()) saveWsLater();
 }, 30000).unref();
 let lastWsJson = null; // 마지막으로 쓴(또는 읽은) 본문: 같으면 다시 쓰지 않는다
+let wsFileStuck = false; // 못 읽은 목록을 .bak 으로도 못 옮겼다: 이번 실행 동안 저장하지 않는다(원래 목록을 덮지 않게)
 // @MX:ANCHOR [shell-ws-persist] 작업 공간 목록을 workspaces.json 에 쓴다
 // @MX:SPEC docs/specs/app-shell.md
 function saveWsNow(opts) {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!PERSIST || !ROOT) return;
+  if (!PERSIST || !ROOT || wsFileStuck) return;
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
-  const keep = L.workspacesToSave(order.map((w) => ({ id: w.id, cwd: w.cwd, title: w.title, claudeSid: w.claudeSid, claudeSidAt: w.claudeSidAt, prevSid: w.prevSid, transient: !!w.fromTodo, parentId: w.parentId, space: w.space, project: w.project, origin: w.origin, squad: w.squad, by: w.by, breed: w.breed, noAsk: w.noAsk === true, done: w.done === true, doneAt: w.doneAt, finalReport: w.finalReport, tellLog: w.tellLog, openLog: w.openLog, startStuck: w.startStuck === true, startWait: w.startWait === true })), S.activeId, on);
+  const keep = L.workspacesToSave(order.map(L.wsSaveRow), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);
   const body = L.workspacesJson(keep.list, keep.active, { cleanExit: clean });
@@ -367,8 +368,10 @@ function initWorkspaces() {
     return;
   }
   if (PERSIST && ROOT) {
-    const r = L.readWorkspacesFile(wsFile(), dirOk, { fallbackTitle: tr('ws.untitled') });
-    if (r.status === 'corrupt') L.backupCorruptFile(wsFile()); // 망가진 파일은 .bak 으로 옮기고(예전 .bak 은 덮어씀) 새로 시작
+    const read = () => L.readWorkspacesFile(wsFile(), dirOk, { fallbackTitle: tr('ws.untitled') });
+    let r = read();
+    for (let i = 0; i < 5 && r.status === 'error'; i++) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); r = read(); } // 잠깐의 읽기 오류면 잠시 뒤 다시 읽는다
+    if (r.status === 'corrupt' || r.status === 'error') wsFileStuck = !L.backupCorruptFile(wsFile()); // 끝내 못 읽은 파일은 .bak 으로 옮기고 새로 시작(새 목록이 옛 목록을 덮지 않게)
     else if (r.status === 'ok' && r.data.list.length) {
       const dec = restoreDecisions(r.data);
       const made = r.data.list.map((e, i) => { // 폴더가 없어도 버리지 않는다. 하위 세션 관계·프로젝트 이름표도 되살린다(프롬프트 파일은 다시 만들지 않는다)
@@ -529,7 +532,7 @@ async function closeWorkspace(id) {
     OPEN.pastRemember(w);
     const tsid = ST.talkSid(w); killPty(w); ST.removeStateFile(w); ST.removeTalkFile(w, tsid); dropPromptFile(w);
     const idx = wsOrder().findIndex((x) => x.id === id);
-    wss.delete(id); reportSum.delete(id); ST.pasteForgetWs(id); READ.surfWatchDrop(id);
+    wss.delete(id); reportSum.delete(id); ST.pasteForgetWs(id); READ.forgetWs(id);
     for (const k of wss.values()) if (k.parentId === id) k.parentId = null; // 부모를 닫아도 하위 세션은 닫지 않는다: 최상위가 되고 프로젝트 이름표는 남는다
     if (S.activeId === id) { const rest = wsOrder(); S.activeId = rest.length ? rest[Math.min(idx, rest.length - 1)].id : null; const nx = wsOf(S.activeId); if (nx) nx.noAsk = false; } // activate() 를 거치지 않고 활성이 된 작업 공간도 표시를 지운다
     wsChanged(true);

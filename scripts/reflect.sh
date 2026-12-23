@@ -97,6 +97,8 @@ trap 'housekeeping; merge_pending_projects; rm -rf "$LOCK"' EXIT   # 어느 길�
 # 잠금을 기다리는 사이 앱이 「처음부터 다시 시작」 했을 수 있다: 잠금을 쥔 뒤 한 번 더 본다
 if reset_blocks "$tp"; then log "[$short] 잠금 대기 중 처음부터 다시 시작됨 — 회고하지 않음"; record_outcome reflect skip reset; exit 10; fi
 
+txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
+
 # 진행 상태: 이미 다이제스트한 transcript 줄 수
 LINES_FILE=$STATE/$sid.lines
 from=$(cat "$LINES_FILE" 2>/dev/null); [[ "$from" =~ ^[0-9]+$ ]] || from=0
@@ -147,6 +149,7 @@ prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.m
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
 TXN=$STATE/txn.reflect
 mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
+hist_save_before "회고"
 txn_begin "$MEM" "$TXN" || { env_fail "[$short] 기억 폴더 스냅샷 실패 — 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; rm -rf "$STAGE"; exit 11; }
 before=$(mem_snap "$MEM")
 # cwd는 저장소 밖의 빈 전용 폴더(lib.sh 설명 참고): cwd 아래 읽기는 자동 허용되므로 넓은 곳에서 돌리면 읽기 제한이 무력화됨
@@ -301,11 +304,10 @@ paths=()
 while IFS= read -r f; do [ -n "$f" ] && paths+=("$MEM/${f#./}"); done <<< "$changed"
 # 모델의 "변경 없음" 표지는 언어별로 다르다(ko: 변경 없음 / en: No changes). 둘 다 같은 뜻으로 받는다.
 case "${summary:-변경 없음}" in "변경 없음"|"No changes") [ -n "$journaled" ] && summary="일지 기록";; esac
-if [ ${#paths[@]} -gt 0 ]; then hist_git add -A -- "${paths[@]}" >> "$LOG" 2>&1; fi
-if ! hist_git diff --cached --quiet -- "${paths[@]:-$MEM}" 2>/dev/null; then
-  hist_git commit -q -m "reflect: $short — ${summary:-회고}" -- "${paths[@]}" >> "$LOG" 2>&1 && { hh=$(hist_head7); log "[$short] 커밋 완료${hh:+ hash=$hh}"; }
-else
-  log "[$short] 변경 없음(커밋 안 함)"
-fi
+hrc=2; if [ ${#paths[@]} -gt 0 ]; then hist_commit "reflect: $short — ${summary:-회고}" "${paths[@]}"; hrc=$?; fi
+case $hrc in
+  0) hh=$(hist_head7); log "[$short] 커밋 완료${hh:+ hash=$hh}" ;;
+  2) log "[$short] 변경 없음(커밋 안 함)" ;;
+esac   # 1(실패)은 hist_commit 이 로그와 알림을 남겼다
 space_move_mem   # 회사 소속 기억은 회사 칸이 원본이다(spaces.md). 이 회고의 커밋 뒤, 잠금을 쥔 채
 exit 0

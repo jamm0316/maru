@@ -4,7 +4,7 @@
 ## 약속
 - R1. 훅(`reflect.sh` 훅 모드, `journal-tick.sh`, `session-context.sh`)은 세션을 막지 않는다. 오류가 나도 exit 0 이다.
 - R2. 모델 호출은 `claude -p`, `--permission-mode dontAsk`, 도구 `Read,Grep,Glob,Write,Edit` 이다. 작업 폴더는 저장소 밖의 빈 폴더(`MARU_WORK`)다. 쓰기 허용은 기억 폴더와 임시 폴더(`STAGE`)뿐이다.
-- R3. 모델을 부르기 직전에 기억 폴더를 스냅샷한다. 모델 종료 코드, 삭제 목록, `journal/` 변조, `mem_validate` 중 하나라도 실패하면 기억 폴더를 실행 전으로 되돌리고 커밋하지 않는다.
+- R3. 모델을 부르기 직전에 기억 폴더를 스냅샷한다. 모델 종료 코드, 삭제 목록, `journal/` 변조, `mem_validate` 중 하나라도 실패하면 기억 폴더를 실행 전으로 되돌리고 커밋하지 않는다. (R3a) 되돌리기 전에 바뀐 파일의 지금 내용을 `data/backups/txn-kept/<시각>-<실행>/`(폴더 700·파일 600, 14일·30개까지)에 남기고 로그에 자리를 적는다. 강제 종료로 스냅샷이 남으면 다음 회고·새벽 정리·말로 고치기가 잠금을 쥔 직후 `txn_recover` 로 검사받지 않은 기억을 되돌린다: 스냅샷 시각부터 660초 안에 바뀐 파일만 되돌리고(보관 뒤), 그 뒤에 바뀐 파일은 그대로 둔다. 사라진 파일은 그 실행의 `apply_deletions` 가 지운 것만 되살린다. 검사를 통과한 실행과 주인 프로세스가 살아 있는 스냅샷은 되돌리지 않는다. 되돌리지 못하면 `txn.stuck-*` 로 두고 다음에 다시 한다. (R3b) 회고·새벽 정리는 스냅샷 직전에 기억 폴더를 이력에 먼저 저장한다(`pre: … 전 상태`). 이력 저장(`hist_commit`)이 실패하면 「변경 없음」으로 적지 않고 로그 `이력 저장 실패:` 와 알림을 상태가 바뀔 때 한 번 낸다. 10분 지난 git 잠금(`index.lock`·`HEAD.lock`·`main.lock`)은 치우고 다시 한다.
 - R4. dream 은 모델이 `diary/` 만 건드렸을 때 `diary/` 만 되돌리고 나머지 변경은 둔다.
 - R5. 모델은 `journal/` 과 `diary/` 에 직접 쓰지 못한다. 모델은 임시 폴더의 `journal.txt`, `diary/<날짜>.txt` 를 쓰고, 셸(`apply_journal`, `apply_diary`)이 검증해 설치한다.
 - R6. 일지 줄은 정확히 4칸 `kind|중요도|태그|문장` 이다. 한 번에 8줄까지, 문장은 160자 이하다. 비밀값처럼 보이는 줄과 중복 줄은 버린다. 날짜와 시각은 셸이 세션의 마지막 대화 시각(`session_at.py`, `MARU_SESSION_AT`)으로 정한다: 지난 날짜(14일 안)면 그날 파일에 그 시각으로, 아니면 지금 날짜·시각으로 쓴다. 밀린 회고가 어제 일을 오늘 일지에 적지 않게 한다(2026-12-22). 완료 표시(`apply_todo_marks`)는 늘 오늘 날짜다. 지난 날짜에 적으면 `state/journal.late` 를 남겨 새벽 정리가 건너뛰지 않게 한다. 이미 쓴 하루 회고는 다시 쓰지 않는다.
@@ -100,8 +100,8 @@
 | mem-sections | scripts/sections.py | `SECTION_CAP = 9000` | CLAUDE.md 절 본문 주입의 상한·단서 일치·한 번만·보류(R37) |
 | mem-recall | scripts/recall.py | `K1, B_LEN = 1.2, 0.75` | 검색기의 점수 계수·문턱·턴 예산·캐시 형식(R27) |
 | mem-hist-readonly | scripts/hist | `ls-files) shift ;;` | 읽기 전용 하위 명령 허용 목록 |
-| mem-hist-git | scripts/lib.sh | `hist_git() {` | 이력 저장소 초기화·허용 목록 재생성·git 실행 |
-| mem-txn | scripts/lib.sh | `txn_begin() {` | 기억 폴더 스냅샷과 되돌림(`txn_restore`) |
+| mem-hist-git | scripts/lib.sh | `hist_git() {` | 이력 저장소 초기화·허용 목록 재생성·git 실행. 커밋은 `hist_commit`(R3b) |
+| mem-txn | scripts/lib.sh | `txn_begin() {` | 기억 폴더 스냅샷과 되돌림(`txn_restore`), 끊긴 실행 정리(`txn_recover`, R3a) |
 | mem-validate | scripts/lib.sh | `mem_validate() {` | 색인과 기억 파일이 서로 맞는지 검사 |
 | mem-reject-notify | scripts/lib.sh | `notify_rejected() {` | 기억 검사 실패로 되돌렸을 때 까닭을 넣어 한 번 알림(R22) |
 | mem-fail-notify | scripts/lib.sh | `notify_fail() {` | 실패 종류(env·auth·rejected·그 밖)별 알림 문구와 문턱(R42) |
@@ -140,7 +140,7 @@
 - 글 정리 `textclean.py`: `strip_bad`, `safe_text`, `neutralize_body`, `looks_secret` 등. `lib.sh` 의 `python3 -I` 블록과 `session-context.sh`, `squads.py` 가 가져다 쓴다.
 
 ## 시험
-- `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료.
+- `scripts/test-journal.sh`: `apply_journal`, 일지 경로의 롤백·증분, `journal-tick.sh`, `session-context.sh`, 훅 등록, `AGENT_REFLECTING` 즉시 종료. 되돌리기 전 보관·끊긴 실행 정리·이력 저장 실패(R3a·R3b).
 - `scripts/test-ctxdelta.sh`: 변경 없으면 0바이트, 새 결정 한 번만, resume, 1,600자 상한, 깨진 상태 파일, 색인 순서, 낱말 검색, 후보는 넣지 않음, 검색 항목 표지, 훅 등록. `scripts/test-candidates.sh`: 후보 목록·이미 결정된 줄 빼기·승인·거절·처리 기록·회고 재추가 없음·「도움 안 됨」 감점. `scripts/test-diary.sh`: `diary_days_text`, `apply_diary`, dream 연동(`diary/` 변조 복원). `scripts/test-quota.sh`: 사용량 게이트, 백오프, dream 의 건너뛰기 조건, 결과 파일, `maru doctor`, 틀린 기억 파일 하나로 멈추지 않음(R51). `scripts/test-pasttalks.sh`: `past-talks.sh` 의 범위 출력, 사용자 글만 내기, 값 가리기, 한도. `scripts/test-migrate-okf.sh`: 이전 미리보기·적용·재실행·수정 시각 보존·실패 시 되돌림·잠금. `scripts/test-lang.sh`: 영어 프롬프트의 자리표시자와 `session-context.sh` 의 영어 한 줄. `scripts/test-memmeta.sh`: 새 키 형식 검사, 저장 구조 키 검사, 상시 규칙 안전장치, `strip-verified`, 폐기 기억 보관.
 - `scripts/test-act.sh`: R33~R36(행동 단서 훅의 걸러내기·한 번만·권한 판정 없음·지연, 줄인 `MEMORY.md`·`INDEX.txt`, `mem_validate` 의 색인 대상, 주입 기록·망각·알림 한 줄, 시작 블록 범위 feedback 전부, 설치·해제). `scripts/test-sections.sh`: R37(절 파일 형식·CLAUDE.md 요지·단서별 주입·한 번만·상한과 보류·SessionStart 초기화·폴더 밖 무주입·영어·심볼릭 링크 거부·act-cue 명령 단서·배포 경로)와 R38(짧은 지시는 직전 글로 채우고 맞장구는 채우지 않음).
 - `scripts/test-store.sh`: 시작 블록(핵심 묶음·범위 색인·상한·옛 형식 폴백), `maru remember` 검증과 수신함 이동, 이전 스크립트 미리보기. `scripts/test-memedit.sh`: R44·R45(색인 맞춤, 사전 검사 까닭, 질문에 답, 입력 거부, 고치기·되돌리기, 색인 줄, 허용 밖 변경·머리말 깨짐 되돌림, 모델 실패, 변경 없음, verified 제거, 잠금).

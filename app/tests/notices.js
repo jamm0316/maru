@@ -12,7 +12,9 @@ const ko = (k, p) => I.t('ko', k, p);
 t('로그 파서: 회고 멈춤과 틀린 기억 파일은 실패 알림이 된다', () => {
   const r = ['2026-12-21 12:08:00 [e78a16cc] 기억 폴더 검증 실패 — 회고 건너뜀(고쳐질 때까지 계속 건너뜀): x', '2026-12-21 12:08:00 [e78a16cc] 회고 멈춤: x', '2026-12-21 12:09:00 [e78a16cc] 기억 파일 형식 오류 — 그 파일만 빼고 계속: bad.md:x'].join('\n');
   assert.deepStrictEqual(L.parseLogEvents(r, 'reflect').map(x => x.code), ['reflect.failInvalid', 'reflect.badFile']);
-  for (const c of ['reflect.failInvalid', 'reflect.badFile']) assert.strictEqual(L.noticeClass({ code: c }), 'fail');
+  for (const k of ['reflect', 'dream']) assert.deepStrictEqual(L.parseLogEvents('2026-12-21 12:10:00 이력 저장 실패: index.lock\n', k).map(x => x.code), ['reflect.histFail']);
+  assert.ok(ko('ev.reflect.histFail').includes('이력'));
+  for (const c of ['reflect.failInvalid', 'reflect.badFile', 'reflect.histFail']) assert.strictEqual(L.noticeClass({ code: c }), 'fail');
 });
 t('notices: validNotice 는 형식 밖 값·모르는 대상·나쁜 id 를 버리고 글을 다듬는다', () => {
   assert.ok(L.validNotice(turn()));
