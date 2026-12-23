@@ -866,7 +866,7 @@
       if (it.lost === true) box.append(el('p', 'read-note', T('read.lost')));
       if (it.cut === true) box.append(el('p', 'read-note', T('read.cut')));
       if (it.truncated === true) box.append(el('p', 'read-note', T('read.trunc')));
-      if (box.firstChild || !it.react) wrap.append(box, readBarEl(ik + ':a', typeof it.copy === 'string' ? it.copy : '', '', typeof it.copy === 'string' ? it.copy : '', { id: readCurId, at: it.at })); // 반응만 단 답변은 말풍선을 그리지 않는다
+      if (box.firstChild || !it.react) wrap.append(readKidSlot(it.at), box, readBarEl(ik + ':a', typeof it.copy === 'string' ? it.copy : '', '', typeof it.copy === 'string' ? it.copy : '', { id: readCurId, at: it.at })); // 반응만 단 답변은 말풍선을 그리지 않는다
       if (!wrap.firstChild && it.react) return null;
       if (!last && ctx.mmKeys.length) { mmKeep.set(ik, { sig, node: wrap, keys: ctx.mmKeys }); mmKeepUsed.add(ik); }
       return wrap;
@@ -962,6 +962,7 @@
       if (my !== readSeq || id !== activeId || !readCurOn) return; // 그 사이 작업 공간이 바뀌었거나 꺼졌다
       if (res && typeof res === 'object') { readHead = { ctx: res.ctx, git: res.git, model: res.model }; renderReadCtx(res.ctx); renderReadGit(res.git); renderReadModel(res.model); } // 대화가 그대로여도 사용량과 브랜치는 매번 다시 그린다(같은 값이면 DOM 은 그대로)
       if (res && typeof res === 'object' && Array.isArray(res.surf)) { try { readLiveSet(res.surf); } catch (x) { /* 살아 있는 화면만 건너뛴다 */ } } // 살아 있는 화면(live-surface.md): 대화가 그대로여도 매번 받는다
+      if (res && typeof res === 'object') { try { readKidSet(res.kids); } catch (x) { /* 라벨만 건너뛴다 */ } } // 답 위의 하위 세션 라벨(child R41)
       const lv = res && typeof res === 'object' && typeof res.live === 'string' && Lib.readReactValid(res.live) ? res.live : ''; // 답이 끝나기 전의 마루 반응(R42)
       if (res && typeof res === 'object' && res.same === true && lv !== readLive) { readLive = lv; readRender(); return; }
       readLive = lv;

@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- Maru's answers show which sub-session they are about, in a small label above the answer. Select the label to open that session, on the Mac or on the phone.
+
 ### Fixed
 - A quit, close, or restart question left open on the Mac no longer stops messages from the phone. Maru cancels the question and sends the message.
 - When a message can't be sent from the phone, Maru says why.

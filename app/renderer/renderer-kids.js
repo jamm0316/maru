@@ -30,6 +30,37 @@
     fill(); w.append(body); return w;
   }
 
+  // ---- 답 위의 하위 세션 라벨(child R41): 총괄의 답이 어느 하위 세션 건인지. 누르면 그 세션을 연다. 지난 답의 노드는 다시 쓰므로(sig) 칸만 따로 갱신한다 ----
+  let readKidLabs = new Map(); let readKidSig = ''; const readKidOpen = new Set(); // 답 시각 -> [{ id, title, done }] / 펼친 답
+  function readKidSet(v) { // 1초 poll 의 답(talk:get 의 kids)
+    const a = Array.isArray(v) ? v.filter((x) => x && Number.isFinite(x.at) && Array.isArray(x.list)) : []; const sig = JSON.stringify(a);
+    if (sig === readKidSig) return;
+    readKidSig = sig; readKidLabs = new Map(a.map((x) => [String(x.at), x.list]));
+    readFollow(() => { for (const s of readList.querySelectorAll('.read-kl-slot')) readKidFill(s); });
+  }
+  function readKidSlot(at) { const s = el('div', 'read-kl-slot'); s.dataset.at = String(at); readKidFill(s); return s; }
+  function readKidFill(slot, focus) {
+    const list = readKidLabs.get(slot.dataset.at) || []; const key = readCurId + ':' + slot.dataset.at; const open = list.length > 1 && readKidOpen.has(key);
+    const sig = JSON.stringify([list, open, lang]); if (slot.dataset.sig === sig) return;
+    slot.dataset.sig = sig; slot.replaceChildren(); if (!list.length) return;
+    const box = el('div', 'read-kl'); const row = (...n) => { const r = el('div', 'read-kl-row'); r.append(...n); box.append(r); };
+    const go = (k) => {
+      const b = el('button', 'read-kl-go'); b.type = 'button'; b.append(el('span', 'read-kl-t', k.title)); if (k.done) b.append(el('span', 'read-kl-done', '· ' + T('read.kl.done')));
+      b.title = k.title; b.setAttribute('aria-label', T(k.done ? 'read.kl.reopen' : 'read.kl.open', { title: k.title }));
+      b.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(k.id); });
+      return b;
+    };
+    const more = (label, aria) => {
+      const b = el('button', 'read-kl-more', label); b.type = 'button'; b.setAttribute('aria-expanded', String(open)); b.setAttribute('aria-label', aria);
+      b.addEventListener('click', () => { if (open) readKidOpen.delete(key); else readKidOpen.add(key); readKidFill(slot, true); });
+      return b;
+    };
+    if (open) { for (const k of list) row(go(k)); row(more(T('read.kl.fold'), T('read.kl.foldaria'))); }
+    else if (list.length > 1) row(go(list[0]), more(T('read.kl.more', { n: list.length - 1 }), T('read.kl.morearia', { n: list.length - 1 })));
+    else row(go(list[0]));
+    slot.append(box); if (focus) { const m = slot.querySelector('.read-kl-more'); if (m) m.focus(); }
+  }
+
   // 지금 보는 작업 공간이 하위 세션인가(세션 간 글이 「마루의 지시」인지 「하위 세션 보고」인지 가른다, child R23)
   function readCurIsKid() { const cur = [...wsList, ...doneList].find((x) => x && x.id === readCurId); return !!(cur && cur.parentId); }
 
@@ -40,7 +71,7 @@
   const KID_ASK_SHOW = 5;
   const kidAskBusy = new Set(); // 보내는 중인 보고 이름: 다시 그려도 단추를 꺼 둔다
   // 작업 공간을 옮기면(readReset) 이전 공간의 카드를 바로 치우고 새 공간 것을 묻는다(다음 3초를 기다리면 잘못 누를 수 있다)
-  function kidAskClear() { kidAskSeq++; kidAskList = []; kidAskSent.clear(); kidAskBusy.clear(); kidFormEls.clear(); kidAskSig = ''; const box = $('read-kidq'); box.replaceChildren(); box.hidden = true; setTimeout(kidAskPoll, 0); }
+  function kidAskClear() { kidAskSeq++; kidAskList = []; kidAskSent.clear(); kidAskBusy.clear(); kidFormEls.clear(); kidAskSig = ''; const box = $('read-kidq'); box.replaceChildren(); box.hidden = true; readKidLabs = new Map(); readKidSig = ''; setTimeout(kidAskPoll, 0); }
   function kidAskRender() {
     const box = $('read-kidq'); const now = Date.now();
     for (const [k, v] of kidAskSent) if (v.until < now) kidAskSent.delete(k);

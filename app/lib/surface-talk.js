@@ -948,6 +948,7 @@ function readReactOf(text) {
     res.text = dm.text.replace(/^\s*\n/, '').replace(/\s+$/, '');
     if (!res.react) for (const m of dm.marks) if (m.name === 'react' && readReactValid(m.val)) { res.react = m.val; break; }
   }
+  const km = dm.marks.filter((m) => m.name === 'kid'); if (km.length) res.kid = km.flatMap((m) => String(m.val).split(/[\s,]+/)).filter((x) => /^[A-Za-z0-9_-]{4,64}$/.test(x)).slice(0, 5); // 이 답이 다루는 하위 세션(child R41). 빈 목록은 「라벨 없음」
   res.text = res.text.replace(READ_TYPE_LABEL, ''); if (du.used) res.used = du.used;
   return res;
 }
@@ -1069,6 +1070,7 @@ function talkParse(text, opts) {
         const m = c.lost ? { blocks: [], truncated: false } : mdParse(rx.text);
         it = { role: 'assistant', at: c.at, blocks: m.blocks, truncated: m.truncated };
         if (rx.react) it.react = rx.react;
+        if (rx.kid) it.kid = rx.kid; // 답이 스스로 밝힌 하위 세션 id 들(child R41)
         if (rx.used) it.used = rx.used; // 전달 항목 중 이 답이 쓴 번호(R42). 표시가 없으면 칸도 없다
         if (!c.lost && rx.text && rx.text.length <= 200000) it.copy = rx.text; // 말풍선의 복사 단추가 쓰는 원래 글(마크다운)
         if (c.cut) it.cut = true;

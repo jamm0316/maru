@@ -518,7 +518,7 @@ const OPEN_LOG_RS = ['opened', 'asking', 'refused'];
 function openLogClean(a) {
   if (!Array.isArray(a)) return [];
   return a.filter((e) => e && Number.isSafeInteger(e.at) && e.at > 0 && OPEN_LOG_RS.includes(e.r)).slice(-5)
-    .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z][a-z-]{0,23}$/.test(e.why) ? { why: e.why } : {}) }));
+    .map((e) => ({ at: e.at, r: e.r, ...(typeof e.why === 'string' && /^[a-z][a-z-]{0,23}$/.test(e.why) ? { why: e.why } : {}), ...(e.r === 'opened' && validStableId(e.id) ? { id: e.id } : {}) })); // id: 연 하위 세션(R41)
 }
 const WS_ID_RE = /^[0-9a-f]{16}$/;
 const STABLE_ID_RE = /^[A-Za-z0-9_-]{4,64}$/; // 스크립트와 맞춘 고정 작업 공간 id 형식(앱이 만드는 id 는 16 hex 로 이 안에 든다)

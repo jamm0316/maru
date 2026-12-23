@@ -650,6 +650,36 @@ t('열기 결과 기록(R35): 총괄 작업 공간에만 저장, 모양 검사, 
   assert.ok(src.includes("olog(d.parentId, 'refused', d.reason)") && src.includes("olog(parentId, 'asking', null)") && src.includes("olog(parentId, 'refused', 'cancel')") && (src.match(/olog\(parentId, w[02] \? 'opened' : 'refused'/g) || []).length === 2);
   assert.ok('openLog' in L.wsSaveRow({}));
 });
+// ---- 답 위의 하위 세션 라벨(child R41) ----
+t('라벨(R41): 답의 maru-kid 표지를 떼어 id 로 넘기고 글에는 그리지 않는다', () => {
+  const at = 1800000000; const row = (i, role, text) => JSON.stringify({ v: 1, at: at + i, role, text });
+  const p = L.talkParse([row(0, 'user', 'q'), row(1, 'assistant', '<!-- maru-react: 👍 -->\n<!-- maru-kid: kid-0001, kid-0002 -->\n답이에요'), row(2, 'user', 'q'), row(3, 'assistant', '<!-- maru-kid: - -->\n답'), row(4, 'user', 'q'), row(5, 'assistant', '답')].join('\n')).items;
+  assert.deepStrictEqual(p[1].kid, ['kid-0001', 'kid-0002']); assert.strictEqual(p[1].react, '👍'); assert.ok(!p[1].copy.includes('maru-kid'));
+  assert.deepStrictEqual(p[3].kid, []); assert.ok(!('kid' in p[5]));
+});
+t('라벨(R41): 턴 기록을 답에 붙인다(보고는 그 질문의 답, 지시는 다음 답), 직접 한 일이 먼저, 없는 세션은 뺀다', () => {
+  const A = (at, x) => ({ role: 'assistant', at, ...x }); const U = (at) => ({ role: 'user', at });
+  const kids = [{ id: 'kid-0001', title: '하나', done: false }, { id: 'kid-0002', title: '둘', done: true }];
+  const items = [U(1000), A(1010), U(1011), A(1100), U(1200), A(1210)];
+  const lab = (turns, its) => L.kidLabels(its || items, turns, kids).map((x) => [x.at, x.list.map((k) => k.id)]);
+  assert.deepStrictEqual(lab([{ at: 1010500, k: 'report', ids: ['kid-0001'] }]), [[1100, ['kid-0001']]], '질문 줄보다 조금 먼저 읽은 보고도 앞 답이 아니라 그 질문의 답');
+  assert.deepStrictEqual(lab([{ at: 1011500, k: 'report', ids: ['kid-0001'] }, { at: 1050000, k: 'tell', ids: ['kid-0002', 'gone-001'] }]), [[1100, ['kid-0002', 'kid-0001']]]);
+  assert.deepStrictEqual(lab([{ at: 1220000, k: 'tell', ids: ['kid-0001'] }]), [], '아직 답이 없는 턴');
+  assert.deepStrictEqual(lab([{ at: 500000, k: 'tell', ids: ['kid-0001'] }]), [], '화면에 없는 옛 턴');
+  assert.deepStrictEqual(lab([{ at: 1050000, k: 'tell', ids: ['kid-0002'] }], [U(1000), A(1100, { kid: ['kid-0001'] })]), [[1100, ['kid-0001']]], '표지가 먼저');
+  assert.deepStrictEqual(lab([{ at: 1050000, k: 'tell', ids: ['kid-0002'] }], [U(1000), A(1100, { kid: [] })]), [], '빈 표지는 라벨 없음');
+  assert.deepStrictEqual(lab([{ at: 1050000, k: 'tell', ids: ['kid-0002'] }], [U(1000), A(1100, { kid: ['nope-0001'] })]), [[1100, ['kid-0002']]], '모르는 id 뿐이면 기록으로');
+  assert.deepStrictEqual(lab([], [U(1000), A(1100, { kid: ['kid-0001'] }), A(1101, { kid: ['kid-0001'] }), U(1102), A(1103, { kid: ['kid-0001'] })]), [[1100, ['kid-0001']], [1103, ['kid-0001']]], '바로 이어진 같은 답은 되풀이하지 않는다');
+  assert.deepStrictEqual(lab([{ at: 1050000, k: 'tell', ids: ['kid-0002'] }, { at: 1000500, k: 'report', ids: ['kid-0001'] }], [U(1000), U(1100), A(1200)]), [], '멈춘 턴의 기록은 다음 질문의 답에 붙지 않는다');
+  assert.deepStrictEqual(lab([{ at: 1050000, k: 'tell', ids: ['kid-0002'] }], [U(1000), { ...U(1100), sys: 'idle' }, A(1200)]), [[1200, ['kid-0002']]], '알림 줄은 끊지 않는다');
+  assert.strictEqual(L.kidLabels(items, [{ at: 1050000, k: 'tell', ids: ['kid-0002'] }], kids)[0].list[0].done, true);
+  assert.deepStrictEqual(L.kidLabels(null, null, null), []);
+});
+t('라벨(R41): 턴 기록 읽기는 모양이 틀린 줄을 버리고, 열기 기록은 연 세션 id 를 저장한다', () => {
+  const ok = { v: 1, at: NOW, k: 'tell', ids: ['kid-0001', '../x'] };
+  assert.deepStrictEqual(L.kidTurnParse([JSON.stringify(ok), '{', JSON.stringify({ ...ok, k: 'x' }), JSON.stringify({ ...ok, at: '1' }), JSON.stringify({ ...ok, ids: ['..'] }), 'null'].join('\n')), [{ at: NOW, k: 'tell', ids: ['kid-0001'] }]);
+  assert.deepStrictEqual(L.openLogClean([{ at: NOW, r: 'opened', id: 'b'.repeat(16) }, { at: NOW + 1, r: 'opened', id: '../x' }, { at: NOW + 2, r: 'refused', id: 'b'.repeat(16) }]), [{ at: NOW, r: 'opened', id: 'b'.repeat(16) }, { at: NOW + 1, r: 'opened' }, { at: NOW + 2, r: 'refused' }]);
+});
 // ---- 갈래(child R38·R39) ----
 const SID_A = '11111111-2222-4333-8444-555555555555';
 t('forkRefusal: 줄기 없음·갈래의 갈래·마루 폴더·대화 id 없음·갈래 수 상한을 거부한다', () => {
