@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.13] - 2026-12-23
+
 ### Changed
 - Answers no longer start with a label such as `[유형 1 → 양식 없음]`, on the Mac and on the phone. Earlier answers that have the label are shown without it.
 
