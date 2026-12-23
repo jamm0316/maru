@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 메인 프로세스 조각: pty, 작업 공간 관리, 세션 이어 가기, 종료, 트레이, 프로필·언어. main.js 가 읽어 들인다(app/main/)
 // @MX:SPEC docs/specs/app-shell.md
-const { app, BrowserWindow, Menu, Tray, nativeImage, systemPreferences, dialog, ipcMain, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, systemPreferences, dialog, ipcMain, nativeTheme, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -713,6 +713,12 @@ function buildMenu() {
       { label: tr('menu.findPrev'), accelerator: 'CmdOrCtrl+Shift+G', click: () => { sendToRenderer('ui:find', 'prev'); } },
       ...(process.platform === 'darwin' ? [{ type: 'separator' }, { label: tr('menu.speech'), submenu: [{ role: 'startSpeaking' }, { role: 'stopSpeaking' }] }] : []),
     ] },
+    { label: tr('menu.view'), submenu: [ // 앱 전체 글자 크기(ui-theme R12). 미리보기 칸에 포커스가 있으면 칸이 키를 먼저 받아 그 칸만 확대한다
+      { label: tr('menu.textBigger'), accelerator: 'CmdOrCtrl+Plus', click: () => uiZoomBy(1) },
+      { label: tr('menu.textBigger'), accelerator: 'CmdOrCtrl+=', visible: false, acceleratorWorksWhenHidden: true, click: () => uiZoomBy(1) }, // Shift 없이 누른 ⌘=
+      { label: tr('menu.textSmaller'), accelerator: 'CmdOrCtrl+-', click: () => uiZoomBy(-1) },
+      { label: tr('menu.textReset'), accelerator: 'CmdOrCtrl+0', click: () => uiZoomBy(0) },
+    ] },
     { label: tr('menu.workspace'), submenu: [
       { label: tr('menu.newWs'), accelerator: 'CmdOrCtrl+T', click: () => { newWorkspaceFlow(); } },
       { label: tr('menu.past'), click: () => { showWindow(); sendToRenderer('ui:open-past'); } },
@@ -756,6 +762,27 @@ ipcMain.on('win:theme', (e, mode) => {
   if (!SYS.fromMain(e) || (mode !== 'dark' && mode !== 'light')) return;
   if (S.win && !S.win.isDestroyed()) S.win.setBackgroundColor(mode === 'light' ? WIN_BG_LIGHT : WIN_BG);
 });
+// @MX:ANCHOR [ui-zoom] 앱 전체 글자 크기(화면 배율)를 읽고 적용하고 저장한다
+// @MX:SPEC docs/specs/ui-theme.md
+const uiZoomFile = () => path.join(app.getPath('userData'), 'ui-zoom.json');
+let uiZoom = 0; // 0 = 아직 읽지 않음
+function uiZoomNow() {
+  if (!uiZoom) { let raw = ''; try { raw = fs.readFileSync(uiZoomFile(), 'utf8'); } catch { /* 처음 */ } uiZoom = L.uiZoomLoad(raw); }
+  return uiZoom;
+}
+function uiZoomApply() {
+  if (!S.win || S.win.isDestroyed()) return;
+  S.win.webContents.setZoomFactor(uiZoomNow());
+  if (DEV_W) return;
+  const [mw, mh] = L.uiZoomMinSize(uiZoomNow(), screen.getDisplayMatching(S.win.getBounds()).workArea);
+  S.win.setMinimumSize(mw, mh);
+  const [w, h] = S.win.getSize(); if (w < mw || h < mh) S.win.setSize(Math.max(w, mw), Math.max(h, mh)); // 최소 크기를 올려도 열린 창은 저절로 커지지 않는다
+}
+function uiZoomBy(dir) {
+  const z = L.uiZoomStep(uiZoomNow(), dir); if (z === uiZoom) return;
+  uiZoom = z; uiZoomApply();
+  try { fs.writeFileSync(uiZoomFile(), JSON.stringify({ zoom: z })); } catch { /* 저장하지 못해도 이번 실행에는 적용된다 */ }
+}
 // @MX:ANCHOR [shell-window] 창과 보안 옵션을 만들고 렌더러를 복구한다(닫기는 숨기기)
 // @MX:SPEC docs/specs/app-shell.md
 function createWindow() {
@@ -765,7 +792,7 @@ function createWindow() {
     webPreferences: {
       preload: path.join(APP_DIR, 'preload.js'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
-      webSecurity: true, spellcheck: false,
+      webSecurity: true, spellcheck: false, zoomFactor: uiZoomNow(),
     },
   });
   S.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -775,6 +802,7 @@ function createWindow() {
   // 하위 프레임(mermaid 그림 프레임)의 이동: 정확히 전용 주소일 때만 허용한다. 최상위 프레임은 위 will-navigate 가 맡는다
   S.win.webContents.on('will-frame-navigate', (e) => { if (e.isMainFrame) return; if (e.url !== 'maru-mm://frame/index.html' && e.url !== 'maru-mm://pdf/index.html' && e.url !== 'about:srcdoc' && !(L.widgetFrameKey(e.url) || {}).id) e.preventDefault(); else if (L.widgetFrameKey(e.url) && e.frame && L.widgetFrameKey(String(e.frame.url || ''))) e.preventDefault(); }); // about:srcdoc: 파일 미리보기의 html(sandbox iframe, app-shell R18). 그 안의 링크 이동은 막힌다
   S.win.webContents.on('will-attach-webview', (e) => e.preventDefault());
+  S.win.webContents.on('dom-ready', uiZoomApply); // 다시 불러온 화면에도 같은 배율
   S.win.loadFile(path.join(APP_DIR, 'renderer', 'index.html'));
   // 화면(렌더러) 복구: pty 는 main 에 그대로 있으므로 다시 불러오기만 하면 된다. 다시 붙을 때 작업 공간 목록을 렌더러가 새로 요청하고,
   // 붙여넣기 모드(bracketed)는 main 이 가진 값을 쓴다. 1분에 3번을 넘게 죽으면 더는 자동으로 다시 불러오지 않는다.

@@ -252,6 +252,7 @@ ipcMain.handle('recap:copy', (e, text) => {
 // 지금 보이는 카드 자리를 그림으로 저장한다. 자리는 렌더러가 주고 창 안으로 자른다. 저장할 곳은 사용자가 고른다
 ipcMain.handle('recap:save-image', async (e, r, id) => {
   if (!SYS.fromMain(e) || !S.win || !L.recapPeriod(id) || !r || ![r.x, r.y, r.width, r.height].every(Number.isFinite)) return BAD;
+  const z = S.win.webContents.getZoomFactor(); r = { x: r.x * z, y: r.y * z, width: r.width * z, height: r.height * z }; // 렌더러의 CSS px 를 창 px 로(글자 크기 배율)
   const b = S.win.getContentBounds(); const x = Math.max(0, Math.round(r.x)); const y = Math.max(0, Math.round(r.y));
   const rect = { x, y, width: Math.min(Math.round(r.width), b.width - x), height: Math.min(Math.round(r.height), b.height - y) };
   if (rect.width < 50 || rect.height < 50) return BAD;
