@@ -615,7 +615,7 @@ t('welcomeView: 환영 단계는 onboard 에서만, 이름은 글자 그대로',
   assert.strictEqual(L.welcomeView('onboard', '하나', null), null);
   assert.ok(/const TEST_UI = !app\.isPackaged && \[[^\]]*'welcome'/.test(srcText('main.js')));
 });
-t('환영 효과: 색종이 초기값·진행·끝 판정, 동작 줄이기, 팡파레 시간표, 달리는 강아지', () => {
+t('환영 효과: 색종이 초기값·진행·끝 판정, 동작 줄이기, 팡파레 시간표, 걸어 들어오는 마루', () => {
   let s = 12345; const rand = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
   const org = [{ x: 100, y: 50, dir: 1 }, { x: 900, y: 50, dir: -1 }];
   const st = L.confettiInit(org, rand, false, undefined, 8);
@@ -642,12 +642,10 @@ t('환영 효과: 색종이 초기값·진행·끝 판정, 동작 줄이기, 팡
   assert.ok(fn.every((n, i) => n.g <= 0.06 && (i === 0 || n.f > fn[i - 1].f && n.at > fn[i - 1].at)), '상행 네 음, 작은 음량');
   const end = Math.max(...fn.map((n) => n.at + n.dur));
   assert.ok(end > 0.8 && end < 1.0);
-  assert.ok(/^run[0-7]$/.test(L.welcomeDog(0, false).pose) && L.welcomeDog(0, false).x === 0);
-  assert.ok(L.welcomeDog(800, false).x > 0 && L.welcomeDog(800, false).x < 1);
-  assert.deepStrictEqual(L.welcomeDog(1600, false), { pose: 'sit0', x: 1 });
-  assert.strictEqual(L.welcomeDog(1600 + 150, false).pose, 'sit1');
-  assert.deepStrictEqual(L.welcomeDog(0, true), { pose: 'sit0', x: 1 });
-  assert.deepStrictEqual(L.welcomeDog(5000, true), { pose: 'sit0', x: 1 });
+  assert.deepStrictEqual(L.welcomeDog(0, false), { state: 'walk', x: 0 });
+  assert.ok(L.welcomeDog(1300, false).x > 0 && L.welcomeDog(1300, false).x < 1 && L.welcomeDog(1300, false).state === 'walk');
+  assert.deepStrictEqual(L.welcomeDog(2600, false), { state: 'done', x: 1 });
+  assert.deepStrictEqual(L.welcomeDog(0, true), { state: 'done', x: 1 });
   assert.deepStrictEqual(L.welcomeDog(NaN, false), L.welcomeDog(0, false));
 });
 t('cleanName 규칙', () => {
@@ -1307,55 +1305,6 @@ t('LOGO 도안: 135 타일, 지정한 반지름·선 굵기, 헤더 SVG 와 일�
   assert.ok(/<span class="rail-logo"[^>]*>m<\/span>/.test(html) && /\.rail-logo\{[^}]*background:var\(--accent\);color:var\(--on-accent\)/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')), '화면의 로고는 띠 위의 「m」(--accent 채움, --on-accent 글자). 도안(LOGO)은 앱 아이콘·트레이용');
   assert.ok(mark.includes(L.LOGO.color));
 });
-const runRing = (st, ms, mode, step = 16) => { let s = st; for (let t0 = 0; t0 < ms; t0 += step) s = L.stepRing(s, step, mode); return s; };
-t('stepRing: busy 로 빠르게 가속(400ms 에 목표의 90% 가까이)', () => {
-  const s0 = L.ringInit();
-  const s = runRing(s0, 400, 'busy', 10);
-  const frac = (s.v - L.RING.vDrift) / (L.RING.vBusy - L.RING.vDrift);
-  assert.ok(frac > 0.88 && frac < 0.95, 'frac ' + frac);
-  assert.ok(runRing(s0, 2000, 'busy').v > 0.99 * L.RING.vBusy);
-  const w = runRing(s0, 3000, 'waiting'); assert.ok(Math.abs(w.v - L.RING.vWaiting) < 2);
-  assert.strictEqual(runRing(s0, 3000, 'exited').v < 0.5, true);
-});
-t('stepRing: busy→idle 은 마찰처럼 천천히(300ms 에 여전히 빠름, 2s 에 15% 미만, 단조 감소)', () => {
-  let s = runRing(L.ringInit(), 3000, 'busy');
-  const vb = s.v; assert.ok(vb > 530);
-  let prev = vb; let v300 = null; let v2000 = null; let t = 0;
-  for (; t < 5000; t += 10) {
-    s = L.stepRing(s, 10, 'idle');
-    assert.ok(s.v <= prev + 1e-9, '단조 감소'); prev = s.v;
-    if (t + 10 === 300) v300 = s.v;
-    if (t + 10 === 2000) v2000 = s.v;
-  }
-  assert.ok(v300 > 0.5 * vb, 'v300 ' + v300);
-  assert.ok(v2000 < 0.15 * vb, 'v2000 ' + v2000);
-  assert.ok(s.v < 12 && s.v >= L.RING.vDrift - 1e-9); // 결국 drift 로 안정
-  assert.ok(s.busy < 0.05); // 호 숨쉬기·점 맥동 진폭도 같은 곡선으로 사라진다
-});
-t('stepRing: dt 상한(50ms)·각도 범위·진폭 포락선·뜨는 느낌', () => {
-  const a = L.stepRing(L.ringInit(), 5000, 'busy'); const b = L.stepRing(L.ringInit(), 50, 'busy');
-  assert.deepStrictEqual(a, b);
-  assert.deepStrictEqual(L.stepRing(L.ringInit(), -10, 'busy'), L.stepRing(L.ringInit(), 0, 'busy'));
-  assert.deepStrictEqual(L.stepRing(L.ringInit(), NaN, 'busy'), L.stepRing(L.ringInit(), 0, 'busy'));
-  let s = L.ringInit(); for (let i = 0; i < 2000; i++) s = L.stepRing(s, 16, 'busy');
-  assert.ok(s.a1 >= 0 && s.a1 < 360 && s.a2 >= 0 && s.a2 < 360);
-  const busyV = []; let u = s; for (let i = 0; i < 200; i++) { u = L.stepRing(u, 16, 'busy'); busyV.push(L.ringView(u)); }
-  assert.ok(Math.max(...busyV.map((v) => v.dot)) > 1.1 && Math.min(...busyV.map((v) => v.dot)) < 0.9); // 점 ±12%
-  assert.ok(Math.max(...busyV.map((v) => v.arc)) > 160 && Math.min(...busyV.map((v) => v.arc)) < 80); // 호가 숨쉰다
-  assert.ok(busyV.every((v) => Math.abs(v.ty) < 0.5 && Math.abs(v.scale - 1) < 0.01)); // busy 에서는 떠오르지 않는다
-  let i2 = L.ringInit(); const idleV = []; for (let i = 0; i < 600; i++) { i2 = L.stepRing(i2, 16, 'idle'); idleV.push(L.ringView(i2)); }
-  assert.ok(Math.max(...idleV.map((v) => v.ty)) > 2.5 && Math.min(...idleV.map((v) => v.ty)) < -2.5 && idleV.every((v) => Math.abs(v.ty) <= 3 + 1e-9)); // ±3px
-  assert.ok(idleV.every((v) => v.scale <= 1.015 + 1e-9 && v.scale >= 0.985 - 1e-9 && v.dot === 1));
-  const rot = L.stepRing(L.stepRing(L.ringInit(), 50, 'busy'), 50, 'busy'); assert.ok(rot.a1 > 0 && rot.a2 > 180); // 안쪽 고리는 반대 방향(−0.6×)
-});
-t('stepRing: reduced-motion 이면 정지 상태', () => {
-  let s = runRing(L.ringInit(), 1000, 'busy');
-  for (const mode of ['busy', 'idle', 'waiting', 'exited']) {
-    s = L.stepRing(s, 16, mode, true);
-    assert.deepStrictEqual(s, { a1: 0, a2: 0, v: 0, busy: 0, fl: 0, t: 0 });
-    const v = L.ringView(s); assert.deepStrictEqual([v.rot1, v.rot2, v.ty, v.scale, v.dot, v.arc], [0, 0, 0, 1, 1, 120]);
-  }
-});
 t('main.js: 시스템 종료(powerMonitor shutdown)는 확인 창 없이 종료 허용', () => {
   const main = srcText('main.js');
   assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?cleanup\(\); \}\)/.test(main));
@@ -1403,18 +1352,6 @@ t('readWorkspacesFile: 없음·정상·망가짐 구분, 망가진 파일은 .ba
   fs.writeFileSync(f + '.bak', '첫째'); fs.writeFileSync(f, '둘째'); assert.strictEqual(L.backupCorruptFile(f), true); // 예전 .bak 은 .bak2 로 한 번 더 남는다
   assert.deepStrictEqual([fs.readFileSync(f + '.bak', 'utf8'), fs.readFileSync(f + '.bak2', 'utf8')], ['둘째', '첫째']);
   assert.strictEqual(L.backupCorruptFile(f), false); assert.strictEqual(fs.readFileSync(f + '.bak', 'utf8'), '둘째'); // 옮길 파일이 없으면 .bak 도 그대로
-});
-t('ringFrameInterval: 조용하면 30fps, 가라앉으면 멈춤, 활동 중엔 매 프레임', () => {
-  const busyS = runRing(L.ringInit(), 2000, 'busy');
-  assert.strictEqual(L.ringFrameInterval(busyS, 'busy'), 0);
-  assert.strictEqual(L.ringFrameInterval(busyS, 'idle'), 0); // 아직 도는 중(감속)
-  assert.strictEqual(L.ringFrameInterval(L.ringInit(), 'idle'), 33);
-  assert.strictEqual(L.ringFrameInterval(L.ringInit(), 'none'), 33);
-  assert.strictEqual(L.ringFrameInterval(L.ringInit(), 'waiting'), 0);
-  const settled = runRing(L.ringInit(), 20000, 'exited');
-  assert.strictEqual(L.ringFrameInterval(settled, 'exited'), -1);
-  assert.strictEqual(L.ringFrameInterval(settled, 'pending'), -1);
-  assert.notStrictEqual(L.ringFrameInterval(L.ringInit(), 'pending'), -1);
 });
 t('작업 공간 상태 문구(시작 전·사용 불가)와 요약', () => {
   assert.strictEqual(I.t('ko', 'agent.pending'), '시작 전'); assert.strictEqual(I.t('en', 'agent.pending'), 'Not started');

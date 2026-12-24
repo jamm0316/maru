@@ -403,7 +403,7 @@
     const a = wsList.find((w) => w.id === activeId);
     $('term-name').textContent = a ? a.title : T('app.title');
     $('term-cwd').textContent = a ? a.path : '';
-    renderBusy(a ? a.state : 'none', a ? a.bg : 0, a ? a.ux : null, a ? Lib.dogBreed(a) : 'golden');
+    renderBusy(a ? a.state : 'none', a ? a.bg : 0, a ? a.ux : null);
     headSync();
     renderRc();
     if (repOpenId) repRefresh();
@@ -1726,48 +1726,26 @@
   $('pj-cancel').addEventListener('click', () => { if (!pjBusy) closeModal($('dlg-proj')); });
   $('pj-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitProjDialog(); } });
 
-  // ---- 상태 링 움직임(lib.js stepRing 으로 속도가 부드럽게 바뀐다) ----
-  let ringKey = ''; let ringBreed = 'golden';
+  // ---- STATUS 의 마루(maru3d.js). 상태는 lib dogState 가 정한다 ----
   const dogColorCache = Object.create(null);
   const dogColorOf = (name) => {
-    if (!dogColorCache[name]) dogColorCache[name] = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    return dogColorCache[name];
+    const k = (document.documentElement.dataset.theme || '') + name; // 화면 테마를 바꾸면 다시 읽는다
+    if (!dogColorCache[k]) dogColorCache[k] = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return dogColorCache[k];
   };
-  let ringMode = 'none'; let ringBg = 0; let ringSt = Lib.ringInit(); let ringRaf = 0; let ringLast = 0;
   const reducedMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   const reduced = () => !!(reducedMq && reducedMq.matches);
-  function paintRing() {
-    const pose = Lib.dogPose(ringSt, ringMode, ringBg);
-    const key = ringBreed + '/' + pose;
-    if (key !== ringKey) { ringKey = key; window.MaruDogSprites.paint($('core-dog').getContext('2d'), ringBreed, pose, dogColorOf); }
-  }
-  function ringFrame(now) {
-    ringRaf = 0;
-    if (document.hidden) return; // 숨겨진 동안 멈춘다. 다시 보이면 kickRing 이 이어서(점프 없이) 돈다
-    const iv = Lib.ringFrameInterval(ringSt, ringMode);
-    if (iv > 0 && ringLast && now - ringLast < iv - 2) { ringRaf = requestAnimationFrame(ringFrame); return; } // 조용할 때는 약 30fps
-    const dt = ringLast ? now - ringLast : 0; ringLast = now;
-    ringSt = Lib.stepRing(ringSt, dt, ringMode, false);
-    paintRing();
-    if (Lib.ringFrameInterval(ringSt, ringMode) < 0) return; // 완전히 가라앉았으면 멈춘다(상태가 바뀌면 kickRing 이 다시 돌림)
-    ringRaf = requestAnimationFrame(ringFrame);
-  }
-  function kickRing() {
-    if (reduced()) { cancelAnimationFrame(ringRaf); ringRaf = 0; ringSt = Lib.stepRing(ringSt, 0, ringMode, true); paintRing(); return; }
-    if (!ringRaf && !document.hidden) { ringLast = 0; ringRaf = requestAnimationFrame(ringFrame); }
-  }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(ringRaf); ringRaf = 0; } else kickRing(); });
-  if (reducedMq && reducedMq.addEventListener) reducedMq.addEventListener('change', () => { if (!reduced()) ringSt = Lib.ringInit(); kickRing(); });
+  const coreDog = window.MaruBody.put($('core-dog'), { state: 'off' });
 
   let lastAgent = 'none';
-  function renderBusy(agent, bg, ux, breed) {
-    lastAgent = agent; ringBreed = breed || 'golden'; renderParty();
+  function renderBusy(agent, bg, ux) {
+    lastAgent = agent; renderParty();
     const core = document.querySelector('.core');
     const k = stateKey(agent);
     core.classList.toggle('idle', agent !== 'busy' && agent !== 'waiting');
     core.classList.toggle('still', k === 'exited' || k === 'pending' || k === 'unavailable' || k === 'none' || ux === 'unknown');
     core.classList.toggle('busy', k === 'busy');
-    ringMode = ux === 'unknown' ? 'unknown' : k; ringBg = Number.isInteger(bg) && bg > 0 ? bg : 0; kickRing();
+    coreDog.set(Lib.dogState(ux === 'unknown' ? 'unknown' : k, bg));
     core.classList.toggle('waiting', agent === 'waiting');
     const sx = Lib.agentStatusText(k, bg);
     const known = ux === 'unknown' || ux === 'turnEnded'; // 훅이 없는 폴더: 대기인 척하지 않는다

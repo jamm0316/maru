@@ -39,7 +39,7 @@
 | --dog-brown | #6B4732 | 같음 | 강아지 털 색(짙은 갈색). 상태 뜻 없음 |
 | --dog-silver | #B3AFAA | 같음 | 강아지 털 색(회색 계열). 상태 뜻 없음 |
 | --dog-white | #EAE5DC | 같음 | 강아지 털 색(흰색 계열). 상태 뜻 없음 |
-| --dog-run | #B9B9BF | #8A8A8A | STATUS 도트 강아지(dogsprites.js)의 한 색 평면 실루엣, 시작 화면 강아지 무대의 강아지와 소품 |
+| --dog-run | #B9B9BF | #8A8A8A | 도트 강아지(dogsprites.js)의 한 색 평면 실루엣. 리캡 카드와 리캡 단추 |
 | --dog-ink | #22180F | 같음 | 목록 얼굴의 윤곽 필터 |
 | --dog-eye | var(--bg) | #1F1A17 | 목록 얼굴의 눈·코·입(화이트에서 바탕색을 쓰면 흰 눈이 된다) |
 | --dog-bg-golden / corgi / beagle / poodle / maltese | #C3CCE2 / #BACDD3 / #B8B1CB / #DBD3BE / #DBBEC9 | 같음 | 목록 얼굴 칸 바탕. 파스텔 |

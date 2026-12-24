@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Maru on your Mac is now the same 3D dog as on your phone, and it walks on two feet. You see it on the start screen, in the status widget, on the welcome screen, and while a recap is made.
+
 ## [1.10.18] - 2026-12-24
 
 ### Changed

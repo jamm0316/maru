@@ -12,6 +12,7 @@
 - `main.js`: 파일·프로세스·IPC. 렌더러가 보낸 값은 여기서 다시 확인한다.
 - `preload.js`: 렌더러가 부를 수 있는 IPC 의 전부.
 - `renderer/`: 화면. 외부에서 온 글은 `textContent` 로만 그린다. 화면 코드는 `renderer-core.js`, `renderer-startdog.js`, `renderer-read.js`, `renderer-fill.js`, `renderer-kids.js`, `renderer-widgets.js`, `renderer-side.js`, `renderer-prev.js`, `renderer-done.js`, `renderer-notices.js`, `renderer-newws.js`, `renderer-tips.js`, `renderer-rail.js`, `renderer-spaces.js`, `renderer-onboard.js`, `renderer-find.js`, `renderer-recap.js`, `renderer-settings.js`, `renderer.js` 열아홉 파일이다. `index.html` 의 script 태그가 이 순서로 싣는다.
+- `renderer/maru3d.js`: PC 화면의 두 발로 선 3D 마루(`MaruBody.put`). 폰은 `renderer/mobile/dog3d.js` 를 따로 쓴다. 한쪽을 고쳐도 다른 쪽은 바뀌지 않는다.
 - `i18n.js`: 화면 문구. 한국어와 영어를 같이 넣는다.
 
 ## 제품 전제: 터미널을 쓰지 않는다

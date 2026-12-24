@@ -166,6 +166,7 @@
     const fx = welcomeFx; welcomeFx = null;
     if (!fx) return;
     if (fx.raf) cancelAnimationFrame(fx.raf);
+    if (fx.dog) fx.dog.stop();
     if (fx.cv && fx.cv.parentNode) fx.cv.parentNode.removeChild(fx.cv);
   }
   function playFanfare() {
@@ -196,15 +197,15 @@
     playFanfare();
     // 강아지
     const dogCv = $('welcome-dog'); const track = $('name-run');
-    const ctx = dogCv.getContext('2d'); let lastPose = '';
+    const dog = window.MaruBody.put(dogCv, { far: true, state: rd ? 'done' : 'walk' }); fx.dog = dog;
     const drawDog = (t) => {
       const d = Lib.welcomeDog(t, rd);
-      if (d.pose !== lastPose) { lastPose = d.pose; window.MaruDogSprites.paint(ctx, 'golden', d.pose, dogColorOf); }
-      const room = Math.max(0, track.clientWidth - 112) / 2; // 가운데쯤에서 멈춘다
+      dog.set(d.state);
+      const room = Math.max(0, track.clientWidth - 120) / 2; // 가운데쯤에서 멈춘다
       dogCv.style.transform = 'translateX(' + Math.round(d.x * room) + 'px)';
     };
     drawDog(0);
-    if (rd) return; // 동작 줄이기: 색종이·달리기 없이 sit0 한 장
+    if (rd) return; // 동작 줄이기: 색종이·걷기 없이 한 장
     // 색종이
     const cv = document.createElement('canvas'); cv.id = 'welcome-confetti'; cv.setAttribute('aria-hidden', 'true');
     const dpr = window.devicePixelRatio || 1;
@@ -232,7 +233,7 @@
         }
         cx.globalAlpha = 1;
       } else if (fx.cv) { fx.cv.parentNode && fx.cv.parentNode.removeChild(fx.cv); fx.cv = null; }
-      // 색종이가 끝난 뒤에도 강아지는 앉아 헥헥을 이어 간다(창이 닫히면 stopWelcomeFx 가 멈춘다)
+      // 색종이가 끝난 뒤에도 마루는 계속 반긴다(창이 닫히면 stopWelcomeFx 가 멈춘다)
       fx.raf = requestAnimationFrame(frame);
     };
     fx.raf = requestAnimationFrame(frame);

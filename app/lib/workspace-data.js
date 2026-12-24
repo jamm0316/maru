@@ -75,7 +75,7 @@ function welcomeView(mode, name, t) {
 
 // 환영 단계의 효과(색종이·팡파레·달리는 강아지). 판단은 모두 여기 순수 함수에 둔다. 난수 rand 는 0 이상 1 미만을 돌려주는 함수를 인자로 받는다.
 const CONFETTI_N = 120, CONFETTI_MS = 2800, CONFETTI_FADE_MS = 600, CONFETTI_G = 900;
-const WELCOME_RUN_MS = 1600, WELCOME_RUN_FRAME_MS = 90;
+const WELCOME_WALK_MS = 2600;
 // origins: [{x, y, dir}] (dir 1 이면 오른쪽 위, -1 이면 왼쪽 위로 터뜨림). 동작 줄이기(isReduced)면 조각 0개.
 // 조각 shape: 0 작은 네모, 1 긴 네모, 2 원. c 는 색 번호(0 이상 nColors 미만)
 function confettiInit(origins, rand, isReduced, n, nColors) {
@@ -122,15 +122,11 @@ function fanfareNotes() {
     { f: 1046.5, at: 0.42, dur: 0.48, g: 0.05 }
   ];
 }
-// 달리는 강아지: 달리기 WELCOME_RUN_MS 동안 run 8장을 돌며 가운데(x=1)로 다가가고, 그 뒤 앉아 헥헥. x 는 0~1(달리기 구간의 진행). 동작 줄이기면 sit0 한 장
+// 환영 창의 마루: WELCOME_WALK_MS 동안 두 발로 걸어 가운데(x=1)로 오고, 그 뒤 두 팔을 들고 반긴다. x 는 0~1. 동작 줄이기면 가운데에서 바로 반기는 한 장
 function welcomeDog(tMs, isReduced) {
-  if (isReduced) return { pose: 'sit0', x: 1 };
   const t = Number.isFinite(tMs) && tMs > 0 ? tMs : 0;
-  if (t < WELCOME_RUN_MS) {
-    const u = t / WELCOME_RUN_MS;
-    return { pose: 'run' + (Math.floor(t / WELCOME_RUN_FRAME_MS) % DOG_RUN_N), x: 1 - (1 - u) * (1 - u) };
-  }
-  return { pose: 'sit' + (Math.floor((t - WELCOME_RUN_MS) / DOG_PANT_MS) % DOG_SIT_N), x: 1 };
+  if (isReduced || t >= WELCOME_WALK_MS) return { state: 'done', x: 1 };
+  const u = t / WELCOME_WALK_MS; return { state: 'walk', x: 1 - (1 - u) * (1 - u) };
 }
 
 // @MX:ANCHOR [ui-default-lang] 로캘로 기본 언어를 정한다
@@ -349,40 +345,6 @@ function logoShapesSvg(color, variant) {
     `<circle cx="${c}" cy="${c}" r="${LOGO.dot.r}" fill="${color}"/>`;
 }
 
-// ---- 상태 링 움직임(속도 기반) ----
-// 상태: { a1, a2, v, busy, fl, t }. 속도 v 가 목표 vTarget 을 쫓는다: 올릴 때는 빠르게(400ms 에 90%), 내릴 때는 마찰처럼 천천히(시정수 650ms).
-const RING = { vBusy: 540, vWaiting: 120, vDrift: 6, upMs: 400 / Math.LN10, downMs: 650, fadeMs: 650, dtMax: 50 };
-function ringInit() { return { a1: 0, a2: 0, v: RING.vDrift, busy: 0, fl: 1, t: 0 }; }
-function ringTarget(mode) {
-  if (mode === 'busy') return RING.vBusy;
-  if (mode === 'waiting') return RING.vWaiting;
-  if (mode === 'idle' || mode === 'none') return RING.vDrift;
-  return 0; // exited·알 수 없음
-}
-const chase = (cur, target, dt) => cur + (target - cur) * (1 - Math.exp(-dt / (target > cur ? RING.upMs : RING.downMs)));
-// reduced: 움직임 없이 정지 상태(색·투명도로만 표시)
-function stepRing(st, dtMs, mode, reduced) {
-  if (reduced) return { a1: 0, a2: 0, v: 0, busy: 0, fl: 0, t: 0 };
-  const s = st || ringInit();
-  const dt = Math.max(0, Math.min(RING.dtMax, Number.isFinite(dtMs) ? dtMs : 0));
-  const v = chase(s.v, ringTarget(mode), dt);
-  const busy = chase(s.busy, mode === 'busy' ? 1 : 0, dt);
-  const fl = chase(s.fl, mode === 'idle' || mode === 'none' ? 1 : 0, dt);
-  const mod = (x) => ((x % 360) + 360) % 360;
-  return { a1: mod(s.a1 + v * dt / 1000), a2: mod(s.a2 - 0.6 * v * dt / 1000), v, busy, fl, t: (s.t + dt) % 1e7 };
-}
-// 상태 -> 그릴 값(회전각, 바깥 호 길이, 점 배율, 떠오름 이동·배율)
-function ringView(st) {
-  const TAU = Math.PI * 2;
-  return {
-    rot1: st.a1, rot2: st.a2,
-    arc: 120 + 50 * st.busy * Math.sin(TAU * st.t / 1200),
-    dot: 1 + 0.12 * st.busy * Math.sin(TAU * st.t / 600),
-    ty: 3 * st.fl * Math.sin(TAU * st.t / 4000),
-    scale: 1 + 0.015 * st.fl * Math.sin(TAU * st.t / 3300 + 1),
-  };
-}
-
 // 강아지 얼굴: 사용자가 고른 종류(w.breed)가 있으면 그것, 없으면 작업 공간 id(16자리 hex)에서 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 고른 종류가 없을 때만 골든
 function dogBreed(w) {
   if (w && validBreed(w.breed)) return w.breed; // 마루 작업 공간도 새 작업 공간 창·「강아지 바꾸기」에서 고른 종류를 따른다(D-8)
@@ -402,152 +364,55 @@ function freeBreed(list) {
   const c = breedCounts(list);
   return DOG_SUB.reduce((best, b) => (c[b] < c[best] ? b : best), DOG_SUB[0]);
 }
-// STATUS 그림의 강아지 자세: busy 는 달리기 8장(a1 이 45도마다 한 장), waiting 은 앉아 헥헥(150ms 마다 2장), idle·turnEnded(입력 대기)는 앉아서 꼬리 흔들기(350ms 마다 2장, 헥헥거리는 waiting 과 달리 혀 없이 입을 다문다), 그중 백그라운드 작업(bg>0)이 돌면 귀를 쫑긋 세우고 꼬리 흔들기(같은 박자), 나머지(exited·pending·unavailable·unknown·none)는 숨 없이 엎드려 자기(한 장).
-// 동작 줄이기(stepRing 이 t=0, a1=0 을 돌려준다)는 run0·sit0·wag0(백그라운드 작업 중이면 perk0) 이 된다
-const DOG_RUN_N = 8, DOG_SIT_N = 2, DOG_SLEEP_N = 2, DOG_WAG_N = 2, DOG_PANT_MS = 150, DOG_BREATH_MS = 1400, DOG_WAG_MS = 350;
-function dogPose(st, mode, bg) {
-  const t = st && Number.isFinite(st.t) ? st.t : 0;
-  if (mode === 'busy') {
-    const a = st && Number.isFinite(st.a1) ? st.a1 : 0;
-    return 'run' + (Math.floor(a / (360 / DOG_RUN_N)) % DOG_RUN_N);
-  }
-  if (mode === 'waiting') return 'sit' + (Math.floor(t / DOG_PANT_MS) % DOG_SIT_N);
-  if (mode === 'idle' || mode === 'turnEnded') return (Number.isInteger(bg) && bg > 0 ? 'perk' : 'wag') + (Math.floor(t / DOG_WAG_MS) % DOG_WAG_N);
-  return 'sleep0'; // 종료됨·시작 전·사용 불가·신호 없음: 숨 쉬는 움직임 없이 흐리게 잠든 모습(흐림은 .core.still)
+// STATUS 그림의 마루 상태(renderer/maru3d.js): 일하는 중이면 걷고, 답을 기다리면 손을 흔들고, 입력 대기면 서 있다. 입력 대기인데 백그라운드 작업(bg>0)이 돌면 귀를 세운다.
+// 종료됨·시작 전·사용 불가·신호 없음은 앉아서 존다(회색)
+function dogState(mode, bg) {
+  if (mode === 'busy') return 'work';
+  if (mode === 'waiting') return 'need';
+  if (mode === 'idle' || mode === 'turnEnded') return Number.isInteger(bg) && bg > 0 ? 'alert' : 'idle';
+  return 'off';
 }
 
-// ---- 시작 화면 강아지(읽기 화면 「무엇을 맡길까요?」 위의 무대) ----
-// 무대는 240x40 격자(강아지 한 장은 56x40), 100ms 마다 한 칸. 행동 사이에 4~12초 쉬고(앉기·꼬리·서기),
-// 꽃 3·밥 3·공 3·똥 1 의 비중으로 다음 행동을 고른다. 직전 행동은 빼고 똥은 5분에 한 번까지. 똥은 15초 남는다.
-// 계획(startDogPlan)은 칸마다 {x, flip, dy, pose, props, drop?} 를 담은 배열이다(dy 는 강아지를 위로 올린 칸, 음수가 위; 소품 y 는 바닥에서 띄운 칸). 렌더러는 그대로 한 칸씩 그리기만 한다
-const SDOG_W = 240, SDOG_DOG_W = 56, SDOG_TICK_MS = 100, SDOG_RUN_PX = 4, SDOG_REST_MIN_MS = 4000, SDOG_REST_MAX_MS = 12000;
-const SDOG_SLEEP_AFTER_MS = 60000, SDOG_POOP_GAP_MS = 300000, SDOG_POOP_KEEP_MS = 15000, SDOG_TYPE_HOLD_MS = 5000;
-const SDOG_ACTS = [['flower', 3], ['food', 3], ['ball', 3], ['poop', 1]];
-const SDOG_XMAX = SDOG_W - SDOG_DOG_W;
+// ---- 시작 화면 마루(읽기 화면 「무엇을 맡길까요?」 위의 무대) ----
+// 무대는 350x110 px, x 는 마루의 가운데. 쉼(4~9초)과 행동(꽃·밥·공, 직전 행동은 뺀다)을 번갈아 한다.
+// 계획(startDogPlan)은 걸음 { s: 상태, dir, props, act? } 의 배열이다. 걷기는 to(닿을 x), 나머지는 ms 로 끝난다. 재생(startDogStep)이 시간만큼 옮긴다
+const SDOG_W = 350, SDOG_H = 110, SDOG_MIN = 46, SDOG_MAX = 304, SDOG_SPEED = 31, SDOG_REST_MIN_MS = 4000, SDOG_REST_MAX_MS = 9000, SDOG_FIRST_MS = 1800;
+const SDOG_SLEEP_AFTER_MS = 60000, SDOG_TYPE_HOLD_MS = 5000, SDOG_ROLL_MS = 900;
+const SDOG_ACTS = ['flower', 'food', 'ball'];
+const SDOG_REST_ACTS = ['look', 'tilt', 'wink', 'shake'];
 const sdogR = (rand) => { const r = typeof rand === 'function' ? Number(rand()) : 0; return Number.isFinite(r) && r >= 0 && r < 1 ? r : 0; };
-const sdogClamp = (x) => Math.max(0, Math.min(SDOG_XMAX, Math.round(x)));
-// 다음 행동: prev 를 빼고, 똥은 마지막 똥(lastPoopAt, 없으면 null)에서 5분이 지나야 후보다
-function startDogPick(prev, lastPoopAt, now, rand) {
-  const poopOk = !Number.isFinite(lastPoopAt) || !Number.isFinite(now) || now - lastPoopAt >= SDOG_POOP_GAP_MS;
-  const c = SDOG_ACTS.filter(([k]) => k !== prev && (k !== 'poop' || poopOk));
-  const total = c.reduce((a, [, w]) => a + w, 0);
-  let r = sdogR(rand) * total;
-  for (const [k, w] of c) { if (r < w) return k; r -= w; }
-  return c[c.length - 1][0];
-}
-function startDogRestMs(rand) { return SDOG_REST_MIN_MS + Math.floor(sdogR(rand) * (SDOG_REST_MAX_MS - SDOG_REST_MIN_MS + 1)); }
-// st: {x, flip}. kind: rest|sleep|flower|food|ball|poop. 모르는 kind 는 rest.
-// first: 시작 화면을 연 뒤 첫 쉼이면 true. 첫 장면은 혀를 내민 앉기(sit)를 빼고 꼬리·서기에서만 고른다(헥헥거리는 앉기는 멈춘 것처럼 보인다)
-// 디즈니 12법칙 중 쓰는 것: 예비 동작(놀자 자세·움츠리기), 찌그러짐과 늘어남(공이 땅에 닿을 때·착지), 천천히 시작·끝(걸음 가감속, 빙글빙글 느림→빠름→느림),
-// 호(공의 포물선·점프·빙글빙글 원 궤도), 이어지는 동작(착지 뒤 멈칫·꼬리), 부수 동작(뒷발 차기·꼬리 흔들기), 타이밍(킁킁은 빠르게, 먹기는 느리게)
+const sdogClamp = (x) => Math.max(SDOG_MIN, Math.min(SDOG_MAX, Math.round(x)));
+function startDogPick(prev, rand) { const c = SDOG_ACTS.filter((k) => k !== prev); return c[Math.floor(sdogR(rand) * c.length)]; }
+// st: {x, dir}. kind: rest|sleep|flower|food|ball. 모르는 kind 는 rest. first: 시작 화면을 연 뒤 첫 쉼(짧게 쉬고 바로 움직인다)
 function startDogPlan(kind, st, rand, first) {
-  const out = []; let x = sdogClamp(st && Number.isFinite(st.x) ? st.x : SDOG_XMAX / 2); let flip = !!(st && st.flip === true);
-  let props = []; let dy = 0;
-  const push = (pose, n, extra) => { for (let i = 0; i < (n || 1); i++) out.push(Object.assign({ x, flip, dy, pose: typeof pose === 'function' ? pose(i) : pose, props: props.map((p) => Object.assign({}, p)) }, extra || {})); };
-  const top = 2 + 2 * sdogR(rand); // 행동마다 최고 걸음(칸당 px)이 조금씩 다르다(VS Code Pets 의 속도 ±)
-  let runI = 0;
-  // 천천히 시작해 빨라지고, 닿기 전에 줄인다. carry 가 있으면 칸마다 소품(입에 문 공)을 강아지에 붙여 옮긴다
-  const runTo = (tx, vmax, carry) => {
-    tx = sdogClamp(tx); if (tx === x) return;
-    flip = tx < x; let fx = x; let v = 1;
-    const cap = vmax || SDOG_RUN_PX + top;
-    while (Math.abs(tx - fx) > 0.5) {
-      const left = Math.abs(tx - fx);
-      v = Math.min(cap, v + 1.2, 1 + left / 3);
-      fx += Math.sign(tx - fx) * Math.min(v, left); x = Math.round(fx);
-      if (carry) carry();
-      push('run' + (runI++ % 8));
-    }
-    x = tx;
-  };
-  const alt = (a, b, every) => (i) => (Math.floor(i / every) % 2 ? b : a);
-  const mouth = () => ({ k: 'ball', mouth: true }); // 입에 문 공: 자리는 그리는 쪽(paintStage)이 그 장의 코끝에서 정한다
-  const faceTo = (px, w) => { flip = px + w / 2 < x + SDOG_DOG_W / 2; };
-  if (kind === 'sleep') { push(alt('sleep0', 'sleep1', 10), 80); return out; }
-  if (kind === 'flower' || kind === 'food') {
-    const isF = kind === 'flower'; const w = isF ? 9 : 12;
-    // 코끝: 오른쪽을 볼 때 열 51(킁킁·먹기 모두), 왼쪽을 볼 때 열 4
-    const right = x < SDOG_XMAX / 2;
-    const lo = right ? x + SDOG_DOG_W + 20 : 0; const hi = right ? SDOG_W - w : Math.max(0, x - 20 - w);
-    let px = Math.round(lo + sdogR(rand) * Math.max(0, hi - lo)); px = Math.max(0, Math.min(SDOG_W - w, px));
-    props = [{ k: isF ? 'flower' : 'bowl', x: px }];
-    faceTo(px, w); push('stand0', 6); push('stand1', 2); // 알아차림: 잠깐 멈춰 본다
-    const tx = right ? px + (isF ? 0 : 6) - 51 : px + (isF ? 8 : 6) - 4;
-    runTo(tx); faceTo(px, w);
-    if (isF) {
-      push('stand0', 3); // 다가가서 멈칫(이어지는 동작)
-      push(alt('sniff0', 'sniff1', 1), 14); push('sniff0', 5); push(alt('sniff0', 'sniff1', 1), 10); // 빠른 킁킁 → 멈춤 → 다시
-      push('stand0', 3); push(alt('stand0', 'stand1', 2), 12);
-      const away = flip ? x + 50 : x - 50; runTo(sdogClamp(away) === x ? (flip ? x - 50 : x + 50) : away);
-    } else {
-      push('stand0', 3);
-      push(alt('eat0', 'eat1', 3), 36); // 먹기는 킁킁보다 느린 박자
-      props = [{ k: 'bowl0', x: px }]; push('eat0', 6); push('stand0', 4); push(alt('stand0', 'stand1', 2), 14);
-      const away = flip ? x + 40 : x - 40; runTo(sdogClamp(away) === x ? (flip ? x - 40 : x + 40) : away);
-    }
-    props = []; push('stand0', 2);
-    return out;
-  }
-  if (kind === 'poop') {
-    // 빙글빙글: 원을 그리며 8방향(옆·3/4·정면·3/4·옆·3/4·뒤·3/4)을 지난다. 느리게 → 빠르게 → 느리게
-    const views = [['stand0', false], ['turn0', false], ['turn1', false], ['turn0', true], ['stand0', true], ['turn0', true], ['turn2', false], ['turn0', false]];
-    const cx = x; const r0 = flip ? 4 : 0;
-    const per = [3, 3, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3]; // 두 바퀴, 칸 수 = 한 방향을 보이는 칸
-    let k = r0;
-    for (const n of per) { // 두 바퀴를 돌면 처음 방향으로 돌아온다(16 은 8 의 배수)
-      const [p, fl] = views[k % 8]; const ang = (k % 8) * Math.PI / 4;
-      x = sdogClamp(cx + Math.round(6 * Math.sin(ang))); flip = fl; dy = -Math.round(Math.abs(Math.sin(ang)));
-      push(p, n); k++;
-    }
-    x = cx; dy = 0; flip = !!(st && st.flip === true);
-    push('squat', 4); push('squat', 1, { dy: 1 }); push('squat', 8); // 움츠렸다가 힘주기
-    push('squat', 1, { drop: Math.max(0, Math.min(SDOG_W - 5, flip ? x + 46 : x + 4)) }); push('squat', 1);
-    push('stand0', 3); push(alt('run6', 'stand0', 1), 6); // 뒷발로 흙을 찬다(부수 동작)
-    const away = flip ? x - 30 : x + 30; runTo(sdogClamp(away) === x ? (flip ? x + 30 : x - 30) : away);
-    push(alt('stand0', 'stand1', 2), 10);
-    return out;
+  const x = sdogClamp(st && Number.isFinite(st.x) ? st.x : SDOG_W / 2); const dir = st && st.dir === -1 ? -1 : 1;
+  const d = x < SDOG_W / 2 ? 1 : -1; const room = (d > 0 ? SDOG_MAX : SDOG_MIN) - x; // 넓은 쪽으로 간다(room 은 부호가 있다)
+  if (kind === 'sleep') return [{ s: 'nap', ms: SDOG_SLEEP_AFTER_MS, dir, props: [] }];
+  if (kind === 'food') return [{ s: 'idle', ms: 500, dir, props: [] }, { s: 'eat', ms: 3400, dir, props: [{ k: 'bowl', x }] }, { s: 'idle', ms: 1500, dir, props: [], act: 'wink' }];
+  if (kind === 'flower') {
+    const at = x + d * (70 + sdogR(rand) * (Math.abs(room) - 70)); const props = [{ k: 'flower', x: Math.round(at) + d * 27 }]; const near = sdogClamp(at);
+    return [{ s: 'idle', ms: 500, dir: d, props }, { s: 'walk', to: near, dir: d, props }, { s: 'sniff', ms: 2400, dir: d, props }, { s: 'idle', ms: 1000, dir: d, props, act: 'nod' }, { s: 'walk', to: sdogClamp(near - d * 60), dir: -d, props }, { s: 'idle', ms: 300, dir: -d, props: [] }];
   }
   if (kind === 'ball') {
-    const fromRight = x < SDOG_XMAX / 2; const dir = fromRight ? -1 : 1;
-    flip = !fromRight;
-    let bx = fromRight ? SDOG_W - 5 : 0;
-    // 공이 통통 튀며 들어온다: 높이가 줄어드는 포물선 세 번, 땅에 닿을 때마다 납작한 공 한 칸
-    const arcs = [[16, 10], [9, 8], [4, 6], [1, 4]];
-    let watch = 0;
-    for (const [h, n] of arcs) {
-      for (let i = 1; i <= n; i++) { const t = i / n; bx += dir * 3; props = [{ k: 'ball', x: bx, y: Math.round(4 * h * t * (1 - t)) }]; push(watch++ < 10 ? 'stand0' : 'bow0'); }
-      props = [{ k: 'ballsq', x: bx - 1 }]; push(watch++ < 10 ? 'stand0' : 'bow0');
-    }
-    for (let v = 3; v > 0; v--) { bx += dir * v; props = [{ k: 'ball', x: bx }]; push('bow0'); } // 굴러가다 멈춘다(천천히 끝)
-    push('bow0', 3); // 놀자 자세로 엉덩이를 든 채 기다림(예비 동작)
-    // 달려가 덮친다: 공 앞 20px 에서 점프, 포물선으로 날아 공을 문다
-    const jumpAt = fromRight ? bx - 51 - 14 : bx + 5 - 4 + 14;
-    runTo(jumpAt, 7); flip = !fromRight; // 공 쪽 경계 근처에서 출발해 뒤로 물러났어도 공을 보고 뛴다
-    const land = fromRight ? bx - 48 : bx + 2;
-    const n = 6; const sx = x;
-    for (let i = 1; i <= n; i++) { const t = i / n; x = sdogClamp(Math.round(sx + (land - sx) * t)); dy = -Math.round(4 * 9 * t * (1 - t)); push(i <= 2 ? 'run0' : i <= 4 ? 'run4' : 'run0'); }
-    dy = 0; props = [mouth()];
-    push('bow1', 2); push('bow1', 1); push('stand0', 2); // 착지: 찌그러졌다가 돌아온다
-    push(alt('stand0', 'stand1', 2), 10);
-    // 공을 물고 가운데로 뛰어온다
-    const mid = Math.round(SDOG_XMAX / 2 + (fromRight ? -30 : 30));
-    runTo(mid, 5);
-    // 내려놓고 코로 툭 쳐서 무대 밖으로 굴려 보낸다
-    let by = 20; bx = flip ? x + 2 : x + 49;
-    for (let i = 0; i < 4; i++) { by = Math.max(0, by - 6 - i * 2); props = [{ k: 'ball', x: bx, y: by }]; push('stand0'); }
-    props = [{ k: 'ballsq', x: bx - 1 }]; push('stand0');
-    props = [{ k: 'ball', x: bx, y: 3 }]; push('stand0'); props = [{ k: 'ball', x: bx }]; push('stand0', 2);
-    push('bow0', 3); // 툭 치기 전 예비 동작
-    const bdir = flip ? -1 : 1; let v = 7;
-    while (bx > -6 && bx < SDOG_W + 1) { bx += bdir * Math.round(v); v = Math.max(3, v * 0.93); props = bx > -6 && bx < SDOG_W + 1 ? [{ k: 'ball', x: bx }] : []; push(out.length % 4 < 2 ? 'stand0' : 'stand1'); }
-    props = []; push(alt('stand0', 'stand1', 2), 8);
-    return out;
+    const near = x + d * 24; const from = near + d * 24; const to = from + d * 80; const ball = (at) => [{ k: 'ball', x: from, to, at }]; // at: 이 걸음이 시작된 뒤 공이 구르기 시작하는 ms
+    return [{ s: 'idle', ms: 500, dir: d, props: ball(Infinity) }, { s: 'walk', to: near, dir: d, props: ball(Infinity) }, { s: 'kick', ms: 700, dir: d, props: ball(300) }, { s: 'walk', to: sdogClamp(to - d * 24), dir: d, props: ball(-400) }, { s: 'idle', ms: 1700, dir: d, props: ball(-SDOG_ROLL_MS), act: 'hop' }];
   }
-  const rps = first === true ? ['wag', 'stand'] : ['sit', 'wag', 'stand'];
-  const rp = rps[Math.min(rps.length - 1, Math.floor(sdogR(rand) * rps.length))];
-  const n = Math.max(1, Math.round(startDogRestMs(rand) / SDOG_TICK_MS));
-  push((i) => rp + (Math.floor(i / 10) % 2), n);
-  return out;
+  const ms = first === true ? SDOG_FIRST_MS : SDOG_REST_MIN_MS + Math.floor(sdogR(rand) * (SDOG_REST_MAX_MS - SDOG_REST_MIN_MS + 1));
+  if (first === true) return [{ s: 'idle', ms, dir, props: [] }];
+  const act = SDOG_REST_ACTS[Math.floor(sdogR(rand) * SDOG_REST_ACTS.length)];
+  return [{ s: 'idle', ms: Math.floor(ms / 3), dir, props: [] }, { s: 'idle', ms: ms - Math.floor(ms / 3), dir, props: [], act }];
+}
+// 한 걸음을 dt ms 만큼 진행한다. t 는 이 걸음이 시작된 뒤 ms. 끝났으면 done
+function startDogStep(p, x, t, dt) {
+  const d = Math.max(0, Number.isFinite(dt) ? dt : 0); const nt = t + d;
+  if (p.s !== 'walk') return { x, t: nt, done: nt >= p.ms };
+  const left = p.to - x; const go = SDOG_SPEED * d / 1000;
+  return Math.abs(left) <= go ? { x: p.to, t: nt, done: true } : { x: x + Math.sign(left) * go, t: nt, done: false };
+}
+// 소품의 지금 자리. 공은 점점 느려지며 구른다(r 은 구른 각도)
+function startDogProp(q, t) {
+  if (q.k !== 'ball') return { k: q.k, x: q.x, r: 0 };
+  const u = Math.max(0, Math.min(1, (t - q.at) / SDOG_ROLL_MS)); const x = q.x + (q.to - q.x) * (1 - (1 - u) * (1 - u)); return { k: 'ball', x, r: (x - q.x) / 8 };
 }
 
 // ---- 프로젝트 추적(카테고리(태그) > 프로젝트 > 작업 기록) ----
@@ -1912,8 +1777,8 @@ const api = {
   readRegular, readStateFile, wsSaveRow, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
   workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
-  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, dogBreed, breedCounts, freeBreed,
-  DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_WAG_N, DOG_PANT_MS, DOG_BREATH_MS, DOG_WAG_MS, dogPose, SDOG_W, SDOG_DOG_W, SDOG_TICK_MS, SDOG_SLEEP_AFTER_MS, SDOG_POOP_GAP_MS, SDOG_POOP_KEEP_MS, SDOG_TYPE_HOLD_MS, SDOG_ACTS, startDogPick, startDogRestMs, startDogPlan, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
+  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, dogBreed, breedCounts, freeBreed,
+  dogState, SDOG_W, SDOG_H, SDOG_MIN, SDOG_MAX, SDOG_SLEEP_AFTER_MS, SDOG_TYPE_HOLD_MS, SDOG_ACTS, startDogPick, startDogPlan, startDogStep, startDogProp, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,
   monthLayout, buildMonthSummary, buildDayGroups, validateProjectState, parseProjectState, readProjectStateFile, projectStateFits, saveProjectState,

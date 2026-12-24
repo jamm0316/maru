@@ -20,6 +20,8 @@
   const px = (n) => n + 'px';
   function rcIcon(id, box, cls, css) { const s = rcSvg('svg', { viewBox: box, class: cls, 'aria-hidden': 'true' }, rcUse(id, id === 'rc-bone' ? { width: 100, height: 44 } : {})); if (css) for (const k of Object.keys(css)) s.style.setProperty(k, css[k]); return s; }
   function rcPaint(c, pose) { if (window.MaruDogSprites) { const col = getComputedStyle(c).color; window.MaruDogSprites.paint(c.getContext('2d'), 'golden', pose, () => col); } }
+  // 카드 안의 그림은 도트(인쇄물처럼 카드 글자색 하나), 카드 밖에서 움직이는 마루는 3D(maru3d.js)
+  function rcMaru(state, size, cls) { const c = rcEl('canvas', cls || '', undefined, { width: px(size), height: px(size) }); c.width = c.height = Math.min(256, size * 2); c.setAttribute('aria-hidden', 'true'); c.maru = window.MaruBody.put(c, { state, far: true }); return c; }
   function rcDog(pose, scale, css) { const c = rcEl('canvas', 'rc-dog', undefined, { width: px(56 * scale), height: px(40 * scale), ...css }); c.width = 56; c.height = 40; c.dataset.pose = pose; c.setAttribute('aria-hidden', 'true'); return c; }
   const rcMon = (m) => (lang === 'en' ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] : m + '월');
   const rcDay = (d) => (lang === 'en' ? rcMon(Number(d.slice(5, 7))) + ' ' + Number(d.slice(8)) : Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8)) + '일');
@@ -107,12 +109,12 @@
   }
   function rcBars(run) {
     const l = rcShown(); const w = 372 / Math.max(1, l.length - 1); const pg = $('rc-pg'); let dog = pg.querySelector('canvas');
-    if (!dog) { dog = rcDog('stand', 0.79); pg.append(dog); }
+    if (!dog) { dog = rcMaru('idle', 44); pg.append(dog); }
     for (const x of pg.querySelectorAll('svg,.rc-pn')) x.remove();
     l.forEach((_, j) => { if (j !== rcAt) pg.append(rcIcon('rc-paw', '0 0 24 24', j < rcAt ? 'on' : '', { left: px(j * w * 0.94 + 12) })); });
     pg.append(rcEl('div', 'rc-pn', rcAt + 1 + ' / ' + l.length));
-    dog.style.transform = 'translateX(' + rcAt * w * 0.94 + 'px) scaleX(' + (run < 0 ? -1 : 1) + ')'; clearInterval(rcWalk); rcPaint(dog, 'stand');
-    if (run && !rcCalm.matches) { let q = 0; rcWalk = setInterval(() => { if (q > 8 || !rcOpen()) { clearInterval(rcWalk); rcPaint(dog, 'stand'); return; } rcPaint(dog, 'run' + (q++ % 8)); }, 45); }
+    dog.style.transform = 'translateX(' + rcAt * w * 0.94 + 'px)'; clearTimeout(rcWalk); dog.maru.set('idle');
+    if (run && !rcCalm.matches) { dog.maru.set('walk', run < 0 ? -1 : 1); rcWalk = setTimeout(() => dog.maru.set('idle'), 420); }
     const c = l[rcAt]; const br = $('rc-br'); br.replaceChildren(); const add = (k, cls, fn) => { const b = rcBtn('rc-bb ' + (cls || ''), T(k), fn); br.append(b); return b; };
     if (rcAt) add('rc.prev', '', () => rcStep(-1)); else if (rcList && (rcList.saved.length > 1 || (rcList.open && rcList.open !== rcId))) add('rc.others', '', () => rcHome(rcList.open && rcList.open !== rcId ? rcList.open : ''));
     if (c.t === 'cover') { if (rcFresh) add('rc.update', '', () => rcHome(rcId)).title = T('rc.update.tip', { n: rcFresh }); add('rc.open', 'go', () => rcStep(1)); }
@@ -164,7 +166,7 @@ for (const m of (v.cards.find((c) => c.t === 'sum') || { list: [] }).list) if (m
   }
 
   // ---- 시작 창·만드는 중 ----
-  function rcSheet(...kids) { rcMode = 'sheet'; clearInterval(rcWalk); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); $('rc-br').inert = false; const s = rcEl('div', 'rc-sheet'); s.append(...kids); $('rc-dk').replaceChildren(s); for (const c of s.querySelectorAll('canvas')) rcPaint(c, c.dataset.pose); return s; }
+  function rcSheet(...kids) { rcMode = 'sheet'; clearTimeout(rcWalk); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); $('rc-br').inert = false; const s = rcEl('div', 'rc-sheet'); s.append(...kids); $('rc-dk').replaceChildren(s); for (const c of s.querySelectorAll('canvas[data-pose]')) rcPaint(c, c.dataset.pose); return s; }
   const rcFoot = (...b) => { const f = rcEl('div', 'rc-sf'); f.append(...b); return f; };
   function rcSaved(except) { const l = rcList.saved.filter((x) => x !== except); if (!l.length) return []; const p = rcEl('div', 'rc-sv'); p.append(rcEl('span', '', T('rc.saved')), ...l.map((x) => rcBtn('', rcName(x), () => rcShow(x)))); return [p]; }
   async function rcHome(id) {
@@ -187,10 +189,10 @@ for (const m of (v.cards.find((c) => c.t === 'sum') || { list: [] }).list) if (m
     const s = rcSheet(h, rcEl('p', '', T('rc.pick')), box, rcEl('p', 'rc-fine', T('rc.fine')), err, ...rcSaved(id), rcFoot(rcBtn('', T('common.close'), rcClose), go)); s.dataset.pick = '1'; go.focus();
   }
   function rcBusy(st) {
-    ++rcSeq; rcId = st.id; const dog = rcDog('run0', 3); const p = rcEl('p', 'rc-prog'); p.setAttribute('role', 'status'); const bar = rcEl('div', 'rc-bar'); const fill = rcEl('i'); bar.append(fill);
+    ++rcSeq; rcId = st.id; const dog = rcMaru('work', 120); const p = rcEl('p', 'rc-prog'); p.setAttribute('role', 'status'); const bar = rcEl('div', 'rc-bar'); const fill = rcEl('i'); bar.append(fill);
     rcSheet(dog, rcEl('h2', '', T('rc.busy')), bar, p, rcEl('p', 'rc-fine', T('rc.busy.hint')), rcFoot(rcBtn('', T('rc.stop'), () => window.maru.recapCancel()), rcBtn('go', T('common.close'), rcClose))).classList.add('short'); rcMode = 'busy';
     rcProg = (x) => { p.textContent = T('rc.prog', { n: Math.min(x.done + 1, x.total), all: x.total }); fill.style.width = Math.round((100 * x.done) / Math.max(1, x.total)) + '%'; }; rcProg(st);
-    if (!rcCalm.matches) { let q = 0; rcWalk = setInterval(() => { if (!dog.isConnected) { clearInterval(rcWalk); return; } rcPaint(dog, 'run' + (q++ % 8)); }, 70); } $('rc-dk').querySelector('.go').focus();
+    $('rc-dk').querySelector('.go').focus();
   }
   let rcProg = () => {};
   async function rcShow(id) {
@@ -208,12 +210,12 @@ for (const m of (v.cards.find((c) => c.t === 'sum') || { list: [] }).list) if (m
       if (x && x.reason === 'moved') { rcClose(); return; } if (!x || !x.ok) { err.textContent = T('rc.fail.' + (x && ['busy', 'space', 'empty', 'save'].includes(x.reason) ? x.reason : 'run')); return; }
       if (x.ready) rcShow(id); else rcBusy({ id, done: 0, total: x.total });
     });
-    rcSheet(rcDog('perk0', 3), rcEl('h2', '', T('rc.new.h')), rcEl('p', '', T('rc.new.d')), rcEl('p', 'rc-fine', T('rc.new.fine')), err, rcFoot(rcBtn('', T('common.close'), rcClose), go)).classList.add('short'); go.focus();
+    rcSheet(rcMaru('need', 120), rcEl('h2', '', T('rc.new.h')), rcEl('p', '', T('rc.new.d')), rcEl('p', 'rc-fine', T('rc.new.fine')), err, rcFoot(rcBtn('', T('common.close'), rcClose), go)).classList.add('short'); go.focus();
   }
   // 셀 것이 하나도 없을 때(모두 뺐거나 사적인 일로 보임): 카드 대신 목록을 열어 다시 넣을 수 있게 한다
-  function rcBare() { rcAt = 0; clearInterval(rcWalk); $('rc-dk').replaceChildren(); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); rcListOpen({ t: 'bare' }); }
+  function rcBare() { rcAt = 0; clearTimeout(rcWalk); $('rc-dk').replaceChildren(); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); rcListOpen({ t: 'bare' }); }
   function rcFit() { if (!rcOpen()) return; const s = Math.min(1.15, (window.innerWidth - 24) / 448, (window.innerHeight - 44) / 676); $('rc-st').style.transform = 'scale(' + s + ') translate(-50%,-338px)'; }
-  function rcClose() { ++rcSeq; clearInterval(rcWalk); clearTimeout(rcMsgT); $('rc-ms').classList.remove('on'); $('rc-ms').replaceChildren(); $('rc-br').inert = false; closeModal($('dlg-recap')); $('rc-dk').replaceChildren(); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); rcMode = ''; rcView = null; rcMoving = false; }
+  function rcClose() { ++rcSeq; clearTimeout(rcWalk); clearTimeout(rcMsgT); $('rc-ms').classList.remove('on'); $('rc-ms').replaceChildren(); $('rc-br').inert = false; closeModal($('dlg-recap')); $('rc-dk').replaceChildren(); $('rc-pg').replaceChildren(); $('rc-br').replaceChildren(); rcMode = ''; rcView = null; rcMoving = false; }
   // Esc: 목록이 열려 있으면 목록만 닫는다
   function rcEsc() { const x = $('rc-dk').querySelector('.rc-list [data-x]'); if (x) x.click(); else rcClose(); }
   async function openRecap(id) {
