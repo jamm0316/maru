@@ -337,7 +337,7 @@ async function newChat() {
   if (!chStart()) return; const sp = st.space; const lid = lead().id; let r = null; render();
   try {
     if (st.made && (st.made.sp !== sp || Date.now() - st.made.at > 10 * 60000)) st.made = null;
-    if (st.made) { st.made.read = false; r = await chMade(2); if (!r && st.made && !st.made.read) r = { ok: false }; else else if (!r) st.made = null; if (st.space !== sp) return; }
+    if (st.made) { st.made.read = false; r = await chMade(2); if (!r && st.made && !st.made.read) r = { ok: false }; else if (!r) st.made = null; if (st.space !== sp) return; }
     if (!r) {
       const m = { sp, at: Date.now(), read: false, had: new Set(st.list.map((w) => w.id)) };
       r = await act('mobile:chat-new', lid);
