@@ -58,6 +58,8 @@ t('모바일: 작업 공간 목록은 경로를 빼고, 회사 칸은 켠 기기
   assert.strictEqual(v.length, 1); assert.strictEqual(v[0].state, 'busy');
   assert.ok(!('path' in v[0]) && !('loc' in v[0]));
   assert.strictEqual(L.mobileWsView(list, { ...dev, company: true }).length, 2);
+  const brd = (o) => { const w = { id: '00000000000000ab', title: 'K', space: 'me', depth: 0, ...o }; const b = L.mobileWsView([w], dev)[0].breed; assert.strictEqual(b, L.dogBreed(w)); return b; }; // 강아지(R16): 맥 띠와 같은 규칙
+  assert.strictEqual(brd({ breed: 'corgi' }), 'corgi'); assert.ok(L.DOG_SUB.includes(brd({}))); assert.ok(L.DOG_SUB.includes(brd({ breed: '../x' })));
   const grp = (o) => L.mobileWsView([{ id: 'k', title: 'K', space: 'me', depth: 0, ...o }], dev)[0].grp; // 완료 묶음 이름(R26): 맥과 같은 규칙, 경로는 폴더 이름만
   assert.deepStrictEqual([grp({ done: true, project: 'maru/mobile', path: '~/work/x' }), grp({ done: true, path: '~/work/iam' }), grp({ done: true }), grp({ path: '~/work/iam' })], ['maru/mobile', 'iam', '', '']);
 });

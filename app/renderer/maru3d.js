@@ -279,13 +279,13 @@ const engine = {
     }
     return 'gl';
   },
-  pic(br) { // 문맥이나 프로그램을 못 만들거나 도중에 잃으면 그림 한 장. 다 읽으면 다시 깨운다
-    if (this.pics[br] === undefined) { this.pics[br] = null; const im = new Image(); im.onload = () => { this.pics[br] = im; wakeAll(); }; im.src = PICS[br]; }
-    return this.pics[br];
+  pic(br, face) { // 문맥이나 프로그램을 못 만들거나 도중에 잃으면 그림 한 장. 다 읽으면 다시 깨운다
+    const k = face ? 'f' + br : br; if (this.pics[k] === undefined) { this.pics[k] = null; const im = new Image(); im.onload = () => { this.pics[k] = im; wakeAll(); }; im.src = face ? 'dogs/face-' + BREEDS[br] + '.png' : PICS[br]; }
+    return this.pics[k];
   },
   // 2D 문맥 c 의 (x, y) 에 size 크기로 그린다. px 는 셰이더로 그리는 한 변의 화소 수
   draw(c, pose, px, x, y, size, br, face) {
-    if (this.use(br, true) !== 'gl') { const im = this.pic(br); if (im) c.drawImage(im, x, y, size, size); return; }
+    if (this.use(br, true) !== 'gl') { const im = this.pic(br, face); if (im) c.drawImage(im, x, y, size, size); return; }
     const g = this.g; const { p, u } = this.progs[br]; const [zoom, cy] = (face ? FACE : BODY)[br];
     g.useProgram(p); g.viewport(0, 0, px, px); g.uniform2f(u.R, px, px); g.uniform1f(u.zoom, zoom); g.uniform1f(u.cy, cy);
     for (const n in pose) { const q = pose[n]; if (!Array.isArray(q)) g.uniform1f(u[n], q); else if (q.length === 3) g.uniform3f(u[n], q[0], q[1], q[2]); else g.uniform2f(u[n], q[0], q[1]); }
@@ -309,7 +309,7 @@ function wakeAll() { for (const o of spots.values()) o.due = 0; clearTimeout(tim
 function run() {
   timer = 0; if (document.hidden) return; const now = performance.now(); let next = Infinity;
   for (const o of spots.values()) {
-    if (!o.vis) continue;
+    if (!o.vis || o.rest) continue;
     if (now >= o.due - 2) { try { paint(o, now); } catch (e) { o.due = Infinity; } } // 그림이 실패해도 다른 자리는 이어 돈다
     next = Math.min(next, o.due);
   }
@@ -317,7 +317,7 @@ function run() {
 }
 function paint(o, now) {
   const how = engine.use(o.breed); if (how === 'wait') { o.due = now + FAST_MS; return; } // 처음 쓰는 종류를 준비하는 동안은 앞 그림을 둔다
-  if (how === 'pic' && !engine.pic(o.breed)) { o.due = Infinity; return; } // 대신할 그림을 읽는 동안도 같다. 다 읽으면 깨운다
+  if (how === 'pic' && !engine.pic(o.breed, o.face)) { o.due = Infinity; return; } // 대신할 그림을 읽는 동안도 같다. 다 읽으면 깨운다
   const still = calm(); const dt = Math.min(100, Math.max(0, now - o.last)); o.last = now;
   if (o.tick && !still) o.tick(dt, now); // 무대가 상태·방향·자리를 정한다
   const want = still && o.tick ? 'idle' : o.want; // 동작 줄이기면 무대는 선 한 장
@@ -325,20 +325,22 @@ function paint(o, now) {
   if (now > o.blink + 130) o.blink = now + 2000 + Math.random() * 2000;
   const s = o.state; const pose = o.rig.step(s, now - o.at, now, now >= o.blink, still, o.far); const c = o.cv.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, o.cv.width, o.cv.height);
-  const px = Math.min(PX, o.px); if (o.scene) o.scene(c, (x, y, size) => engine.draw(c, pose, px, x, y, size, o.breed), still); else engine.draw(c, pose, px, 0, 0, o.cv.width, o.breed);
+  const px = Math.min(PX, o.px); if (o.scene) o.scene(c, (x, y, size) => engine.draw(c, pose, px, x, y, size, o.breed), still); else engine.draw(c, pose, px, 0, 0, o.cv.width, o.breed, o.face);
   o.due = still || how === 'pic' && !o.tick || s === 'off' && o.age > SETTLE_MS ? Infinity : now + (o.rig.act ? FAST_MS : SLOW[s] || FAST_MS);
 }
-// 캔버스 cv 에 강아지를 둔다. breed: 종류 이름(없으면 골든, 곧 마루), px: 그리는 화소 수(정사각형), far: 늘 온몸, tick·scene: 무대 전용(칸마다 상태를 정하고 소품과 함께 그린다)
+// 캔버스 cv 에 강아지를 둔다. breed: 종류 이름(없으면 골든, 곧 마루), px: 그리는 화소 수(정사각형), far: 늘 온몸, face: 얼굴 카메라(폰의 동그라미), tick·scene: 무대 전용(칸마다 상태를 정하고 소품과 함께 그린다)
 function put(cv, opt) {
   setup(); const p = opt || {}; const old = spots.get(cv); if (old) drop(old);
   const t0 = performance.now(); for (const q of spots.values()) if (!q.cv.isConnected && t0 - q.born > 1000) drop(q); // 보이기 전에 떼어 낸 자리 정리
-  const o = { cv, rig: new MaruRig(), breed: breedNo(p.breed), px: p.px || cv.width, far: !!p.far, tick: p.tick || null, scene: p.scene || null, want: p.state || 'idle', state: '', at: 0, age: 0, born: t0, last: t0, blink: 0, due: 0, vis: false, seen: false };
+  const o = { cv, rig: new MaruRig(), breed: breedNo(p.breed), px: p.px || cv.width, far: !!p.far, face: !!p.face, tick: p.tick || null, scene: p.scene || null, want: p.state || 'idle', state: '', at: 0, age: 0, born: t0, last: t0, blink: 0, due: 0, vis: false, seen: false };
   spots.set(cv, o); io.observe(cv);
   return {
     set(s, dir) { if (dir) o.rig.dir = dir; if (o.want !== s) { o.want = s; wake(o); } },
     pose(s, dir) { o.want = s; if (dir) o.rig.dir = dir; }, // tick 안에서 부른다(다시 깨우지 않는다)
     breed(n) { const b = breedNo(n); if (o.breed !== b) { o.breed = b; wake(o); } },
     play(n) { if (!calm()) { o.rig.play(n, performance.now()); } },
+    live: () => spots.get(cv) === o, // 화면에서 떼인 자리는 스스로 정리된다: 다시 붙였으면 새로 둔다
+    rest(on) { if (!!o.rest !== on) { o.rest = on; wake(o); } }, // 가려진 동안(폰의 시트) 그리지 않는다
     stop() { if (spots.get(cv) === o) drop(o); const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); },
   };
 }
