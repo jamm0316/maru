@@ -34,14 +34,13 @@
 | --shadow-1 | 0 12px 32px #00000073 | 0 1px 2px #0000000A, 0 8px 24px #00000014 | 떠 있는 작은 층(.pop) |
 | --shadow-2 | 0 20px 48px #000000A6 | 0 2px 4px #0000000F, 0 16px 40px #0000001F | 대화 상자(.dialog) |
 | --term-sel | #F2F1F747 | #17171738 | 터미널 선택 영역(--ink 의 알파가 든 8자리 hex) |
-| --dog-gold | #D9A85E | 같음 | 강아지 털 색(골든·푸들 등). 상태 뜻 없음 |
+| --dog-gold | #D9A85E | 같음 | 평면 강아지(리캡 카드 `rcdog-*`)의 털 색(골든). 목록 얼굴은 3D 그림이라 쓰지 않는다. 상태 뜻 없음 |
 | --dog-tan | #B8794A | 같음 | 강아지 털 색(갈색 무늬). 상태 뜻 없음 |
 | --dog-brown | #6B4732 | 같음 | 강아지 털 색(짙은 갈색). 상태 뜻 없음 |
 | --dog-silver | #B3AFAA | 같음 | 강아지 털 색(회색 계열). 상태 뜻 없음 |
 | --dog-white | #EAE5DC | 같음 | 강아지 털 색(흰색 계열). 상태 뜻 없음 |
 | --dog-run | #B9B9BF | #8A8A8A | 도트 강아지(dogsprites.js)의 한 색 평면 실루엣. 리캡 카드와 리캡 단추 |
-| --dog-ink | #22180F | 같음 | 목록 얼굴의 윤곽 필터 |
-| --dog-eye | var(--bg) | #1F1A17 | 목록 얼굴의 눈·코·입(화이트에서 바탕색을 쓰면 흰 눈이 된다) |
+| --dog-eye | var(--bg) | #1F1A17 | 리캡 카드 평면 얼굴의 눈·코·입(화이트에서 바탕색을 쓰면 흰 눈이 된다) |
 | --dog-bg-golden / corgi / beagle / poodle / maltese | #C3CCE2 / #BACDD3 / #B8B1CB / #DBD3BE / #DBBEC9 | 같음 | 목록 얼굴 칸 바탕. 파스텔 |
 | --shade, --on-shade | #000000, #FFFFFF | 같음 | 그림자·덮개의 검정 반투명, 강아지 귀 음영, 어두운 덮개 위의 흰 글자 |
 | --mt-feedback / project / reference | #8FCB8F / #6FB1E8 / #E8A5C8 | #2E7D32 / #1D6FB8 / #B03A7E | 기억 종류 색 |

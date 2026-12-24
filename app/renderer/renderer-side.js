@@ -1745,6 +1745,7 @@
     core.classList.toggle('idle', agent !== 'busy' && agent !== 'waiting');
     core.classList.toggle('still', k === 'exited' || k === 'pending' || k === 'unavailable' || k === 'none' || ux === 'unknown');
     core.classList.toggle('busy', k === 'busy');
+    const br = activeBreed(); coreDog.breed(br); if (sdog.ref) sdog.ref.breed(br); // 고른 작업 공간의 친구
     coreDog.set(Lib.dogState(ux === 'unknown' ? 'unknown' : k, bg));
     core.classList.toggle('waiting', agent === 'waiting');
     const sx = Lib.agentStatusText(k, bg);

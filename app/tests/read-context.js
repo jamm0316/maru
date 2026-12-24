@@ -1492,13 +1492,29 @@ t('시작 화면 마루 무대(원문 검사): 캔버스 크기, 입력 중이�
 });
 t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STATUS 는 canvas 를 쓴다', () => {
   const h = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  for (const b of ['golden', 'poodle', 'maltese', 'corgi', 'beagle']) assert.ok(h.includes('id="dog-' + b + '"'), 'dog-' + b);
+  const { BREEDS } = require('../renderer/maru3d.js'); assert.deepStrictEqual([...BREEDS].sort(), ['beagle', 'corgi', 'golden', 'maltese', 'poodle']);
+  for (const b of BREEDS) {
+    assert.ok(h.includes('<symbol id="dog-' + b + '" viewBox="0 0 24 24"><image href="dogs/face-' + b + '.png"'), 'dog-' + b); assert.ok(h.includes('id="rcdog-' + b + '"'), '리캡 카드의 평면 그림 ' + b);
+    for (const f of ['face-' + b, ...(b === 'golden' ? [] : ['stand-' + b])]) assert.ok(fs.existsSync(path.join(APP_DIR, 'renderer', 'dogs', f + '.png')), f);
+  }
+  assert.ok(!/'dog-/.test(srcText('renderer/renderer-recap.js')), '리캡 카드는 440px 넘게 키우므로 작은 얼굴 그림을 쓰지 않는다');
   assert.ok(!/id="sil-/.test(h), '몸통 symbol 은 지웠다');
   assert.ok(/<canvas id="core-dog" width="176" height="176" aria-hidden="true">/.test(h));
   assert.ok(!h.includes('core-ring') && !h.includes('core-ground'), '원·땅선 svg 는 지웠다');
   const core = h.slice(h.indexOf('id="core"'), h.indexOf('</div>', h.indexOf('id="core"')));
   assert.ok(!core.includes('<svg'), '#core 안에 svg 가 없다');
   assert.ok(h.indexOf('lib.js') < h.indexOf('dogsprites.js') && h.indexOf('dogsprites.js') < h.indexOf('maru3d.js') && h.indexOf('maru3d.js') < h.indexOf('renderer-core.js'), '스크립트 순서: lib.js, dogsprites.js, maru3d.js, renderer-*.js');
+});
+t('고른 작업 공간의 친구: STATUS 와 시작 화면이 같은 종류를 쓰고, 고른 곳이 없으면 골든이며, maru3d.js 는 종류마다 셰이더와 대신할 그림을 둔다', () => {
+  const pick = (all, activeId, shown) => new Function('Lib', 'spAllWs', 'spVisible', 'activeId', srcText('renderer/renderer-startdog.js').match(/const activeBreed = [^\n]*/)[0] + '\nreturn activeBreed();')(L, () => all, (l) => shown || l, activeId);
+  const list = [{ id: '0123456789abcdef', breed: 'corgi' }, { id: '0123456789abcde0', sub: true }];
+  assert.strictEqual(pick(list, list[0].id), 'corgi'); assert.strictEqual(pick(list, list[1].id), 'golden'); assert.strictEqual(pick(list, null), 'golden'); assert.strictEqual(pick([], 'x'), 'golden');
+  assert.strictEqual(pick(list, list[0].id, []), 'golden', '다른 칸의 작업 공간이면 고른 곳이 없는 것이다');
+  assert.ok(/coreDog\.breed\(br\); if \(sdog\.ref\) sdog\.ref\.breed\(br\)/.test(srcText('renderer/renderer-side.js')) && /put\(\$\('read-start-dog'\), \{ breed: activeBreed\(\)/.test(srcText('renderer/renderer-startdog.js')));
+  const m = srcText('renderer/maru3d.js'); const pics = m.match(/const PICS = \[([^\]]*)\]/)[1].match(/[\w/-]+\.png/g);
+  assert.strictEqual(pics.length, 5); for (const p of pics) assert.ok(fs.existsSync(path.join(APP_DIR, 'renderer', p)), p);
+  for (const n of ['NOSE', 'BODY', 'FACE']) assert.strictEqual(new Function('return ' + m.match(new RegExp('const ' + n + ' = (\\[[^;]*);'))[1])().length, 5, n);
+  for (const n of [1, 2, 3, 4]) assert.ok(m.includes('BR==' + n), '셰이더 종류 ' + n);
 });
 t('dogsprites.js: 종류 5개 × (달리기 8 + 서기 2 + 앉기 2 + 자기 2 + 꼬리 흔들기 2 + 귀 쫑긋 2) 프레임이 40줄 × 56글자이고 색표 키·변수 이름이 맞다', () => {
   const S = require('../renderer/dogsprites.js');
