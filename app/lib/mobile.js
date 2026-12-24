@@ -5,6 +5,7 @@
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
 const PARTS = isNode ? require('./list-send') : globalThis.MaruLibParts; // 사용자 글 가르기(맥 화면과 같은 규칙)
+const { doneGroups } = isNode ? require('./setup-children') : globalThis.MaruLibParts; // 완료 묶음(맥 띠 아래와 같은 규칙)
 const MOBILE_ID_MAX = 64;
 const MOBILE_TEXT_MAX = 20000; // 폰에서 보내는 한 번의 글. 맥 main 의 보내기 검사가 다시 본다
 const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
@@ -190,7 +191,7 @@ function mobileWsView(list, dev) {
   return (Array.isArray(list) ? list : []).filter((w) => w && mobileSpaceOk(w.space || 'me', dev)).map((w) => ({
     id: id64(w.id), title: str(w.title, 200), space: w.space || 'me', breed: typeof w.breed === 'string' ? w.breed.slice(0, 16) : null,
     state: str(w.ux || w.state, 24), bg: Number.isInteger(w.bg) ? w.bg : 0, parentId: w.parentId ? id64(w.parentId) : null, depth: Number.isInteger(w.depth) ? w.depth : 0,
-    role: mobileChatRole(list, w.id), done: w.done === true, doneAt: Number.isFinite(w.doneAt) ? w.doneAt : null, reports: Number.isInteger(w.reports) ? w.reports : 0,
+    role: mobileChatRole(list, w.id), done: w.done === true, doneAt: Number.isFinite(w.doneAt) ? w.doneAt : null, grp: w.done === true ? str((doneGroups([w])[0] || {}).label, 80) : '', reports: Number.isInteger(w.reports) ? w.reports : 0,
   }));
 }
 
