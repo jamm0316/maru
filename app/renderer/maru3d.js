@@ -323,13 +323,14 @@ function paint(o, now) {
   if (now > o.blink + 130) o.blink = now + 2000 + Math.random() * 2000;
   const s = o.state; const pose = o.rig.step(s, now - o.at, now, now >= o.blink, still, o.far); const c = o.cv.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, o.cv.width, o.cv.height);
-  const px = Math.min(PX, o.px); if (o.scene) o.scene(c, (x, y, size) => engine.draw(c, pose, px, x, y, size, o.breed), still); else engine.draw(c, pose, px, 0, 0, o.cv.width, o.breed);
+  const px = Math.min(engine.cv.width, o.px); if (o.scene) o.scene(c, (x, y, size) => engine.draw(c, pose, px, x, y, size, o.breed), still); else engine.draw(c, pose, px, 0, 0, o.cv.width, o.breed);
   o.due = still || how === 'pic' && !o.tick || s === 'off' && o.age > SETTLE_MS ? Infinity : now + (o.rig.act ? FAST_MS : SLOW[s] || FAST_MS);
 }
-// 캔버스 cv 에 강아지를 둔다. breed: 종류 이름(없으면 골든, 곧 마루), px: 그리는 화소 수(정사각형), far: 늘 온몸, tick·scene: 무대 전용(칸마다 상태를 정하고 소품과 함께 그린다)
+// 캔버스 cv 에 강아지를 둔다. breed: 종류 이름(없으면 골든, 곧 마루), px: 그리는 화소 수(정사각형), far: 늘 온몸, max: 기본 상한(PX)보다 크게 그릴 때의 화소 수(랜딩의 큰 강아지 전용), tick·scene: 무대 전용(칸마다 상태를 정하고 소품과 함께 그린다)
 function put(cv, opt) {
   setup(); const p = opt || {}; const old = spots.get(cv); if (old) drop(old);
   const t0 = performance.now(); for (const q of spots.values()) if (!q.cv.isConnected && t0 - q.born > 1000) drop(q); // 보이기 전에 떼어 낸 자리 정리
+  if (p.max > engine.cv.width) engine.cv.width = engine.cv.height = p.max;
   const o = { cv, rig: new MaruRig(), breed: breedNo(p.breed), px: p.px || cv.width, far: !!p.far, tick: p.tick || null, scene: p.scene || null, want: p.state || 'idle', state: '', at: 0, age: 0, born: t0, last: t0, blink: 0, due: 0, vis: false, seen: false };
   spots.set(cv, o); io.observe(cv);
   return {
@@ -340,12 +341,14 @@ function put(cv, opt) {
     stop() { if (spots.get(cv) === o) drop(o); const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); },
   };
 }
-// 그림 파일을 만드는 도구(tools/make-dogs.js) 전용: 얼굴이나 선 모습 한 장을 cv 크기의 4배로 그려 줄인다. 앱 화면에서는 부르지 않는다.
+// 그림 파일을 만드는 도구(tools/make-dogs.js, 랜딩 그림은 tools/make-icon.js) 전용: 얼굴이나 선 모습 한 장을 cv 크기의 4배로 그려 줄인다. 앱 화면에서는 부르지 않는다.
 // 얼굴은 앱 아이콘(tools/make-icon.js 의 FACE)과 같은 눈·표정·고개·구도다(사용자 요청 2026-12-24)
-function shoot(cv, breed, face) {
+// state: 선 모습 대신 그릴 상태, more: 그 위에 덮을 값(예: 웃는 얼굴)
+function shoot(cv, breed, face, state, more) {
   engine.start(); const W = cv.width; const px = W * 4; engine.cv.width = engine.cv.height = px; const br = breedNo(breed);
   if (engine.use(br, true) !== 'gl') return false;
-  const rig = new MaruRig(); let p; for (let t = 0; t <= 1500; t += 33) p = rig.step('idle', t, 1000 + t, false, !face, true);
+  const rig = new MaruRig(); let p; for (let t = 0; t <= 1500; t += 33) p = rig.step(state || 'idle', t, 1000 + t, false, !face, true);
+  Object.assign(p, more);
   if (face) Object.assign(p, { hr: [0, -0.08, -0.14], look: [0, 0], smile: 1, blink: 0, wink: 1, perk: 0.15, wag: 2.6 });
   const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; if (!face) c.clearRect(0, 0, W, W); engine.draw(c, p, px, 0, 0, W, br, face); return true;
 }
