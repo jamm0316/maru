@@ -223,7 +223,7 @@ t('모바일 강아지: 상태 우선순위와 동작이 처음 자세로 돌아
   }
 });
 t('모바일 화면: 새 파일이 서버·서비스 워커·화면에 모두 있고 화면은 바깥 글을 HTML 로 넣지 않는다', () => {
-  for (const f of ['/m.js', '/m.css', '/dog3d.js', '/bubbles.js', '/dogsprites.js']) for (const s of ['main/mobile.js', 'renderer/mobile/sw.js']) assert.ok(srcText(s).includes("'" + f + "'"), s + ' ' + f);
+  for (const f of ['/m.js', '/m.css', '/dog3d.js', '/bubbles.js', '/greet.js', '/dogsprites.js']) for (const s of ['main/mobile.js', 'renderer/mobile/sw.js']) assert.ok(srcText(s).includes("'" + f + "'"), s + ' ' + f);
   const h = srcText('renderer/mobile/index.html'); assert.ok(h.indexOf('/dog3d.js') > 0 && h.indexOf('/bubbles.js') > 0 && h.indexOf('/bubbles.js') < h.indexOf('/m.js') && h.indexOf('/dog3d.js') < h.indexOf('/m.js'));
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(srcText('renderer/mobile/m.js')));
 });
@@ -342,8 +342,22 @@ t('폰의 「대화」 목록: 새 대화·이름·닫기·지난 대화가 마�
     assert.deepStrictEqual(o.close, ['working', true, false], '일하는 중이면 폰이 묻고 나서 닫는다');
     assert.deepStrictEqual(o.past, [['방금 쓴 대화', '냉장고 고르기'], ['회사 대화']], '지난 대화는 그 칸의 것만');
     assert.deepStrictEqual(o.old, [true, true, '냉장고 고르기', 'me']); assert.strictEqual(o.again, true, '이미 연 대화는 두 번 열지 않는다'); assert.deepStrictEqual(o.listed, ['방금 쓴 대화']);
-    assert.deepStrictEqual(o.live, ['live', true]); assert.strictEqual(o.cross, 'stale', '다른 칸의 대화는 열지 않는다'); assert.strictEqual(o.busy, 'busy');
+    assert.deepStrictEqual(o.live, ['live', true]); assert.strictEqual(o.cross, 'stale', '다른 칸의 대화는 열지 않는다'); assert.deepStrictEqual(o.greet, [[{ title: '발표 자료 정리', prompt: '발표 자료를 정리해 줘' }, { title: '책상 정리', prompt: '책상 정리를 도와줘' }], ['회사 보고']], '권할 일은 그 칸 것만, 중요한 순'); assert.strictEqual(o.busy, 'busy');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+t('폰을 열면 먼저 말을 거는 때와 권할 일(R27)', () => {
+  const G = require('../renderer/mobile/greet.js'); const H = 3600000; const now = new Date(2026, 11, 24, 15, 20).getTime(); const due = (last, lastAt, askAt) => G.due({ now, last: last && now - last * H, lastAt: lastAt && now - lastAt * H, askAt: askAt && now - askAt * H });
+  assert.strictEqual(G.GAP_MS, H, '1시간(사용자 결정 2026-12-24)');
+  assert.deepStrictEqual([due(2, 3, 3), due(0.5, 3, 3), due(2, 0.5, 3), due(0, 0, 0), due(0, 3, 3)], [true, false, false, true, true]);
+  assert.strictEqual(due(5, 4, 6), false, '폰에서 묻고 나간 뒤 온 답은 그 답이 먼저다'); assert.strictEqual(due(5, 3, 4), true, '그 뒤 맥에서 이어 말했으면 이미 읽었다');
+  assert.strictEqual(G.due({ now, last: now - 5 * H, askAt: now - 5 * H + 2000, lastAt: now - 5 * H + 60000, sentAt: now - 5 * H - 1000 }), false, '보내고 바로 잠가 기록이 한발 늦게 올라와도 못 읽은 답이다');
+  const hi = (h, ago) => { const n = new Date(2026, 11, 24, h).getTime(); return G.hello({ now: n, last: ago && n - ago * H }); };
+  assert.deepStrictEqual([hi(15, 2), hi(15, 72), hi(15, 0), hi(8, 10)], ['grBack', 'grLong', 'grHi', 'grMorning']);
+  const xs = [{ title: '가', prompt: 'a' }, { title: '나', prompt: 'b' }]; const rest = G.restAdd({ old: now - 1 }, 'me', '가', now + H, now); assert.deepStrictEqual(Object.keys(rest), ['me\n가'], '지난 것은 버린다');
+  assert.deepStrictEqual([G.pick(xs, rest, 'me', now).title, G.pick(xs, rest, 'co', now).title, G.pick(xs, rest, 'me', now + 2 * H).title, G.pick([], {}, 'me', now)], ['나', '가', '가', null]);
+  for (const y of ['응', '네!', '좋아요', '해 줘', '그래 해줘', '그래 좋아', '좋아👍', 'ㅇㅋㅇㅋ', 'ok']) assert.ok(G.isYes(y), y); for (const n of ['응 근데 내일 하자', '아니', '해 줘 메일 정리', '']) assert.ok(!G.isYes(n), n);
+  const m = (title, prompt, importance) => ({ title, prompt, importance }); assert.deepStrictEqual(L.mobileGreetList([m('a', '정리해 줘', 1), m('b', '', 9), m('c', '/Users/x/a.md 봐 줘', 9), m('d', 'https://x.y 봐 줘', 9), m('e', 'PC/폰 비교해 줘', 5), m('f', 'app/main/state.js 고쳐 줘', 9), m('g', 'example.com/x 봐 줘', 9), m('h', '/tmp 봐 줘', 9), m('i', '경로:/Users/x 봐 줘', 9)]).map((x) => x.title), ['e', 'a']);
+  const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; assert.strictEqual(L.mobileCallCheck({ name: 'mobile:greet', args: ['c1'] }, { company: false }, sp).reason, 'space'); assert.deepStrictEqual(L.mobileCallOut('mobile:greet', [{ title: 't', prompt: 'p', src: 'x' }]), [{ title: 't', prompt: 'p' }]);
 });
 t('폰의 「대화」 부름은 칸 허락을 지나고 세션 id 꼴만 받는다, 이어 열기 창만 폰에 준다(R26)', () => {
   const sid = '00000000-0000-4000-8000-000000000001'; const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; const chk = (name, args, d) => L.mobileCallCheck({ name, args }, d || { company: false }, sp);

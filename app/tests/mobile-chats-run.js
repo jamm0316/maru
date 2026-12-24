@@ -33,6 +33,12 @@ const talk = (space, n, title, ageMs) => { // 그 칸의 대화 기록 파일 �
   out.again = CHATS['mobile:past-open'](me.id, sid(1)).id === o.id; out.listed = CHATS['mobile:past'](me.id).map((x) => x.title);
   out.live = [CHATS['mobile:past-open'](me.id, sid(2)).reason, CHATS['mobile:past-open'](me.id, sid(2), true).ok];
   out.cross = CHATS['mobile:past-open'](me.id, sid(3), true).reason;
+  // 먼저 말 걸기에 권할 일(R27): 그 칸의 원본만, 완료한 것·맡길 문장이 없는 것은 뺀다
+  const put = (dir, f, s) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, f), s); }; const now = Math.floor(Date.now() / 1000);
+  put(path.join(home, 'data'), 'todos.txt', 'maru|3|책상 정리|책상 정리를 도와줘\nmaru|9|직접 할 일|\nmaru|8|끝난 일|끝난 일을 해 줘\nmaru|7|발표 자료 정리|발표 자료를 정리해 줘\n'); put(path.join(home, 'data'), 'todo-done.txt', now + '|done|maru|끝난 일\n');
+  put(path.join(home, 'data'), 'spaces.json', JSON.stringify({ v: 1, asked: true, last: 'me', companies: [{ slug: 'acme', name: 'Acme', state: 'active', created: '' }] }));
+  put(ST.viewSources('company/acme').find((x) => x.space === 'company/acme').data, 'todos.txt', 'acme|5|회사 보고|회사 보고를 써 줘\n');
+  out.greet = [CHATS['mobile:greet'](me.id), CHATS['mobile:greet'](co.id).map((x) => x.title)];
   ST.S.picking = true; out.busy = CHATS['mobile:chat-new'](me.id).reason;
   process.stdout.write('RESULT ' + JSON.stringify(out) + '\n'); process.exit(0);
 })().catch((e) => { process.stdout.write('ERR ' + (e && e.stack) + '\n'); process.exit(1); });
