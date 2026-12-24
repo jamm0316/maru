@@ -9,6 +9,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - Maru on your Mac is now the same 3D dog as on your phone, and it walks on two feet. You see it on the start screen, in the status widget, on the welcome screen, and while a recap is made.
 
+### Fixed
+- Maru's own tests no longer show false "reflection is skipped" or "cleanup was rolled back" notifications on your Mac. Notifications about real failures still appear.
+
 ## [1.10.18] - 2026-12-24
 
 ### Changed
