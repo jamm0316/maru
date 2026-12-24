@@ -108,7 +108,8 @@ t('이어 지시: 하위 세션 입력줄의 글을 지키면서 보내고, 넣�
   const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'maru-tell-'));
   try {
     fs.mkdirSync(path.join(home, 'scripts')); fs.mkdirSync(path.join(home, 'data')); fs.writeFileSync(path.join(home, 'CLAUDE.md'), 'x'); fs.writeFileSync(path.join(home, 'scripts', 'maru-status.sh'), 'x');
-    const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tell-draft-run.js')], { encoding: 'utf8', timeout: 120000, env: { PATH: process.env.PATH, HOME: home, MARU_HOME: home } });
+    fs.mkdirSync(path.join(home, 'bin')); fs.writeFileSync(path.join(home, 'bin', 'claude'), '#!/bin/sh\n', { mode: 0o755 }); // claude 가 깔리지 않은 CI 에서도 Claude 화면으로 본다
+    const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tell-draft-run.js')], { encoding: 'utf8', timeout: 120000, env: { PATH: path.join(home, 'bin') + path.delimiter + process.env.PATH, HOME: home, MARU_HOME: home } });
     const m = /RESULT (.*)/.exec(r.stdout || ''); assert.ok(m, (r.stdout || '') + (r.stderr || '').slice(0, 600));
     const got = Object.fromEntries(JSON.parse(m[1]).map((x) => [x[0], x.slice(2)])); const D = '사용자가 쓰던 글';
     assert.deepStrictEqual(got.clean, ['sent', ['심사해 줘'], '', '', false]);
