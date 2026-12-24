@@ -16,7 +16,7 @@
 
 ## 흐름
 1. 렌더러가 xterm 버퍼에서 화면 줄을 뽑는다(`termScreenLines`). main 은 pty 출력으로 스냅숏을 만든다(`readSnapOf`).
-2. 화면 줄을 `cc-screen` 의 읽기 함수에 넣는다: `termPerm`, `termMenu`, `termSurvey`, `termPeek`, `promptBoxCheck`, `promptEdgeRows`, `stopScreenState`, `queueKeyShown` 등.
+2. 화면 줄을 `cc-screen` 의 읽기 함수에 넣는다: `termPerm`, `termTrust`, `termMenu`, `termSurvey`, `termPeek`, `promptBoxCheck`, `promptEdgeRows`, `stopScreenState`, `queueKeyShown` 등.
 3. 읽기 결과를 판정 함수(`readCanSend*`, `stopVerdict`, 카드 그리기)가 받는다.
 4. 사용자 답을 넣기 직전에는 화면을 다시 읽어 같은 읽기 함수로 비교한다(`read:perm-pick`, `read:menu-pick`).
 
@@ -24,6 +24,7 @@
 | 앵커 | 파일 | 붙일 자리 | 하는 일 |
 |---|---|---|---|
 | cc-screen | app/lib/cc-screen.js | `const CC_SCREEN =` | 어댑터 서술자와 화면 읽기 함수 모음의 시작 |
+| term-trust | app/lib/cc-screen.js | `function termTrust(` | 터미널 화면에서 폴더 신뢰 질문을 읽는다(reading-view R19a) |
 | session-tui | app/main/session-tui.js | `const TUI_ADAPTER =` | main 이 세션에 쓰고 화면을 읽고 상태를 보는 한 곳(R8~R11) |
 
 ## 파일과 데이터

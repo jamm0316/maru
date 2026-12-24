@@ -91,6 +91,11 @@
       open.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
       head.append(dot, el('span', 'read-kidq-title', T('read.kidq.title')), el('span', 'read-kidq-who', it.title), open); c.append(head);
       const body = el('div', 'read-kidq-body');
+      if (it.kind === 'start') { // 시작 질문에서 멈춘 하위 세션(child R34a): 그 세션을 열면 답할 카드가 있다
+        body.append(el('p', 'read-kidq-q', T('read.kidq.start'))); const go = el('button', 'read-kidq-opt', T('read.kidq.start.open')); go.type = 'button';
+        go.addEventListener('click', () => { if (!modalOpen()) window.maru.activateWorkspace(it.ws); });
+        const sr = el('div', 'read-kidq-opts'); sr.append(go); body.append(sr); c.append(body); box.append(c); continue;
+      }
       if (it.q) body.append(el('p', 'read-kidq-q', it.q));
       const row = el('div', 'read-kidq-opts');
       it.opts.forEach((o, i) => { const b = el('button', 'read-kidq-opt', o); b.type = 'button'; b.disabled = kidAskBusy.has(it.id); b.addEventListener('click', () => kidAskSend(it, i, row)); row.append(b); });

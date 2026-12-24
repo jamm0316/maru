@@ -1473,6 +1473,8 @@ function startWaitJudge(c) {
   const age = startAge(c);
   return age !== null && age >= 0 && age < START_STUCK_MS;
 }
+const START_PROBE_MS = 3000; // claude 가 첫 화면을 그릴 틈. 그 뒤부터 화면에 시작 질문이 떠 있는지 본다(R34a)
+function startProbeDue(c) { const age = startAge(c); return age !== null && age >= START_PROBE_MS; }
 // 첫 턴을 기다리는 하위 세션이면 pty 를 띄운 뒤 지난 시간(밀리초), 아니면 null
 function startAge(c) {
   if (!c || c.child !== true || c.done === true || c.fx || c.hasTerm !== true || c.handoff !== true || c.hooked !== true || c.record === true) return null;
@@ -1987,7 +1989,7 @@ const api = {
   saveBudgetFile, APPROVED_MAX, CFG_UNREADABLE, validateApproved, readApprovedFile, saveApprovedFile, approvedFind, approvedHas, approvedAdd, approvedRemove,
   dirStamp, isMaruRootTree, isUnderMaruRootById, childConsentNeeded, autoOpenSquad, macSeen, rememberMac, noticeOk, logGate, decideChildRequest,
   childLaunchCheck, parentUsable, TELL_KEYS, TELL_MODES, FORK_MAX, FORK_MEMO_MAX, TELL_HEADER_FORK, FORK_MEMO_HEADER, forkMemoText, forkRefusal, forkTitle, TELL_AFTER_WAIT_MS, TELL_HEADER_INJECT, tellWaitMs, TELL_RATE_MAX, TELL_DAY_MAX, TELL_QUEUE_MAX, TELL_WAIT_MS, TELL_HEADER, tellPromptText, tellMacMessage, tellMac, kidAnswerMac, tellMacOk, isTellRequest, WAKE_TEXT_OLD,
-  parseTellRequest, decideTellRequest, tellRoute, DONE_ASK_WAIT_MS, DONE_ASK_SETTLE_MS, doneMacMessage, doneMac, isDoneRequest, parseDoneRequest, decideDoneRequest, doneAskStep, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, START_STUCK_MS, startStuckJudge, startWaitJudge,tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
+  parseTellRequest, decideTellRequest, tellRoute, DONE_ASK_WAIT_MS, DONE_ASK_SETTLE_MS, doneMacMessage, doneMac, isDoneRequest, parseDoneRequest, decideDoneRequest, doneAskStep, WAKE_SETTLE_MS, WAKE_GAP_MS, WAKE_HOUR_MAX, wakeText, wakeDue, AUTO_DONE_IDLE_MS, autoDoneDue, autoDoneQuiet, START_STUCK_MS, startStuckJudge, startWaitJudge, startProbeDue,tasksAllDone, DONE_KEEP_MS, DONE_GROUP_SHOW, DONE_REPORT_MAX, doneAllowed, doneExpired, doneGroups, doneReportText, childWindowReady, expandParent, consentAnswer, consentSlot, consentArmed, CONSENT_ARM_MS, childReasonCode, childReasonKey, reqDirOk, takeChildRequests,
   purgeChildRequests, consentView, squadChoices, consentChoice, SQUAD_ASK_MAX, cleanSquadAsk, SUB_TITLE_MAX, SUB_BRIEF_MAX, SUB_DRAFT_MS, SUB_DRAFT_MAX,
   parseSubOpen, subDraftAdd, subDraftCheck, subDraftUse, subLimitCheck, cleanNoticePart, subNoticeLine, CHILD_HEADER, CHILD_HEADER_USER, PROMPT_FILE_MAX,
   childPromptText, promptHandoff, childBriefPlan, briefAtSpawn, isMaruRootDir, writeChildPromptFile, cleanStalePromptFiles, childEnvVars, ptyEnv, reorderWs,

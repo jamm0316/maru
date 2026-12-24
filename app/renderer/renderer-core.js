@@ -1045,6 +1045,8 @@
       const snap = termSnapNow(e.term);
       const pm = Lib.termPerm(snap);
       if (pm.ok) return { ...pm, kind: 'perm', sig: Lib.termPermSig(pm) };
+      const tr = Lib.termTrust(snap);
+      if (tr.ok) return { ...tr, kind: 'trust', sig: Lib.termMenuSig(tr) };
       const m = Lib.termMenu(snap);
       if (m.ok) return { ...m, kind: 'menu', sig: Lib.termMenuSig(m) };
       const s = Lib.termSurvey(snap);
@@ -1089,9 +1091,28 @@
     readMenuEl.setAttribute('aria-label', T('read.perm.title')); readMenuErr = '';
     readMenuEl.replaceChildren(head, body, foot, refs.err); readMenuRefs = refs; readMenuPaint();
   }
+  function readTrustBuild(m) { // 폴더 신뢰 질문 카드(R19a). 기본으로 골라진 답은 없다. 경로는 세션 화면에서 읽은 글이라 textContent 로만 넣는다
+    const refs = { opts: [], err: null }; const repo = m.what === 'repository'; // 저장소의 아래 폴더에서 열면 저장소 전체를 신뢰할지 묻는다
+    const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T('read.trust.title')), el('span', 'read-menu-meta', T('read.menu.src')));
+    const body = el('div', 'read-menu-body');
+    body.append(el('div', 'read-menu-text', T(repo ? 'read.trust.q.repo' : 'read.trust.q')), el('pre', 'read-perm-body', m.path), el('div', 'read-perm-desc', T('read.trust.desc')));
+    if (m.extra) body.append(el('div', 'read-perm-part', m.extra)); // 세션 화면에 더 적힌 경고는 원문 그대로 보인다
+    const list = el('div', 'read-menu-opts'); list.setAttribute('role', 'group'); list.setAttribute('aria-label', T('read.menu.opts.aria'));
+    for (const i of [m.yes, 1 - m.yes]) {
+      const b = el('button', 'read-menu-opt', T(i !== m.yes ? 'read.trust.no' : repo ? 'read.trust.yes.repo' : 'read.trust.yes')); b.type = 'button';
+      b.addEventListener('click', () => { readMenuPick(m, i); });
+      list.append(b); refs.opts[i] = b;
+    }
+    body.append(list);
+    refs.err = el('p', 'read-menu-err'); refs.err.setAttribute('role', 'alert'); refs.err.hidden = true;
+    readMenuEl.setAttribute('aria-label', T('read.trust.title')); readMenuErr = '';
+    const foot = el('div', 'read-menu-foot'); foot.append(el('p', 'read-menu-note', T('read.trust.foot')));
+    readMenuEl.replaceChildren(head, body, foot, refs.err); readMenuRefs = refs; readMenuPaint();
+  }
   function readMenuBuild(m) {
-    readMenuEl.classList.toggle('perm', m.kind === 'perm');
+    readMenuEl.classList.toggle('perm', m.kind === 'perm' || m.kind === 'trust');
     if (m.kind === 'perm') { readPermBuild(m); return; }
+    if (m.kind === 'trust') { readTrustBuild(m); return; }
     const sv = m.kind === 'survey'; const refs = { opts: [], err: null };
     const head = el('div', 'read-menu-head'); head.append(el('span', 'read-menu-title', T(sv ? 'read.survey.title' : 'read.menu.title')), el('span', 'read-menu-meta', T('read.menu.src')));
     const body = el('div', 'read-menu-body'); body.append(el('div', 'read-menu-text', sv ? m.q : m.head.join('\n')));

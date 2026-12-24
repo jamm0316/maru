@@ -110,7 +110,7 @@ function spawnPty(w, cols, rows) {
   try {
     self = pty.spawn(shellBin, ['-l'], { name: 'xterm-256color', cols, rows, cwd: w.cwd, env });
   } catch { dropPromptFile(w); w.exited = true; w.watchProc = false; w.sawUp = false; w.sawOnSeen = false; w.exitCode = null; w.exitedAt = Date.now(); wsChanged(false); return false; } // 앞 pty 의 표지를 남기지 않는다(남기면 띄우지도 못한 pty 가 끝남으로 보인다)
-  w.startHandoff = !!ho.env; w.startSeen = false; w.startStuck = false; w.startWait = false; w.startNoted = false; // 프롬프트 파일을 넘겨 띄웠나(R34 시작 멈춤 판정). 새로 띄우면 멈춤 표시를 푼다
+  w.startHandoff = !!ho.env; w.startSeen = false; w.startStuck = false; w.startWait = false; w.startNoted = false; w.startAsk = false; w.startBox = false; w.startPickAt = 0; // 프롬프트 파일을 넘겨 띄웠나(R34 시작 멈춤 판정). 새로 띄우면 멈춤 표시를 푼다
   w.spawnPromptFile = ho.env; w.childPromptFile = null; w.reqKey = reqKey; // 래퍼가 읽고 지운다. 아직 남아 있으면 끝날 때 앱이 지운다
   if (reqKey) try { require('./schedules').resignReports(w); } catch { /* 예약 보고 다시 서명 실패: 그 보고만 빠진다(결과는 예약 화면에 남는다) */ } // schedules R20
   { const b = L.briefAtSpawn(ho, w.childBrief); w.childBrief = null; if (b) { KIDS.setChildNote(wsOf(w.parentId), { kind: 'paste', title: w.title }); KIDS.prefillChild(w, b); } }
@@ -462,6 +462,7 @@ const wsView = () => {
       eb: w.id === S.activeId && w.term ? SYS.escBackOf(w, now) : null, // eb: 터미널에서 Esc 로 끊은 턴의 직전에 보낸 글(읽기 화면 입력창을 채우는 데만 쓴다)
       sf: w.id === S.activeId && w.term ? (() => { const cx = READ.readCtxOf(w, now); if (L.stopValid(cx, READ.stopInfoOf(w))) return false; return L.readForceOk(L.readCanSend(cx), cx); })() : false, // 읽기 화면 우선 보내기로 나갈 상태인가(안내 문구용. 최종 판단은 read:send)
       bs: w.id === S.activeId && w.term ? (() => { const cx = READ.readCtxOf(w, now); if (L.stopValid(cx, READ.stopInfoOf(w))) return false; return L.readCanSend(cx).reason === 'busy' && L.readCanSendBusy(READ.readCtxBusy(w, now)).ok; })() : false }; // bs: 작업 중에도 대기열에 넣어 보낼 수 있는가(렌더러는 입력창을 잠그지 않는다; 판단은 read:send 가 다시 한다) // sr: 읽기 화면 입력창의 미리 잠금용(활성 작업 공간만; 최종 판단은 read:send 가 다시 한다). rc 는 시간에 따라 바뀐다: 렌더러가 1초마다 ws:get 을 하므로 60초 진행 중 표시가 끝나는 순간도 따로 알릴 필요가 없다
+    if (KIDS.startWaiting(w)) v.ux = 'waiting'; // 시작 질문에서 멈춘 하위 세션(child R34a). derivedState 에 넣지 않는다: readCtxOf 도 그 값을 써서 카드의 고르기(menuPickBlock)가 막힌다
     if (FAKE_HIER && w.fakeView) return { ...v, ...(FAKE_RC ? { rc: FAKE_RC, cc: true } : {}), ...w.fakeView, state: w.fakeView.state || state }; // fakeView 에 rc 를 직접 줄 수도 있다
     return v;
   });

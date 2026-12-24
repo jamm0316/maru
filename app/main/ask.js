@@ -335,7 +335,7 @@ async function menuSettle(w, term, expectN, check) {
 }
 // @MX:ANCHOR [read-menu-pick] 사용자가 읽기 화면에서 고른 선택지를 터미널의 선택 창에 넣는다
 // @MX:SPEC docs/specs/reading-view.md
-// @MX:WARN 방향키와 Enter 말고는 쓰지 않는다. 권한 확인 창에는 쓰지 않는다
+// @MX:WARN 방향키와 Enter 말고는 쓰지 않는다. 권한 확인 창에는 쓰지 않는다. 폴더 신뢰 질문(termTrust)에는 사용자가 카드에서 고른 답만 넣는다
 // @MX:REASON 화면을 잘못 읽으면 다른 선택지가 눌린다. 권한 확인 창에 쓰면 사용자 대신 답하게 된다
 ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
   const w = SYS.wsFrom(e, typeof id === 'string' ? id : '');
@@ -349,7 +349,7 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
   try {
     const b0 = menuPickBlock(w, term); if (b0) return { ok: false, reason: b0 };
     const n0 = w.ptyInN; let expectN = n0;
-    const m0 = L.termMenu(await READ.readSnapOf(w));
+    const m0 = L.termPick(await READ.readSnapOf(w));
     if (!m0.ok || L.termMenuSig(m0) !== sig || index >= m0.opts.length) return { ok: false, reason: 'menu-gone' };
     const b1 = menuPickBlock(w, term); if (b1) return { ok: false, reason: b1 };
     if (m0.cur !== index) {
@@ -362,16 +362,17 @@ ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
       for (;;) {
         await READ.sleepMs(L.READ_FIRST_POLL_MS);
         if (w.ptyInN !== expectN || menuPickBlock(w, term)) return { ok: false, reason: 'menu-moved' };
-        const m = L.termMenu(await READ.readSnapOf(w));
+        const m = L.termPick(await READ.readSnapOf(w));
         if (m.ok && L.termMenuSig(m) === sig && m.cur === index) break;
         if (Date.now() - t0 >= 1500) return { ok: false, reason: 'menu-moved' };
       }
     }
-    const ok = (s) => { const m = L.termMenu(s); return m.ok && L.termMenuSig(m) === sig && m.cur === index; };
+    const ok = (s) => { const m = L.termPick(s); return m.ok && L.termMenuSig(m) === sig && m.cur === index; };
     const st = await menuSettle(w, term, expectN, ok);
     if (!st) return { ok: false, reason: 'menu-moved' };
     if (menuPickBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== st.mark) return { ok: false, reason: 'menu-moved' };
     try { TUI.write(w, '\r', 'choice', term); } catch { return { ok: false, reason: 'menu-moved' }; }
+    w.startPickAt = Date.now(); // 시작 질문이었으면 답 대기 표시를 바로 거둔다(child R34a)
     return { ok: true };
   } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
 });

@@ -339,6 +339,49 @@ function termMenu(snap) {
 // 같은 선택 창인지 비교하는 값
 function termMenuSig(m) { return m && Array.isArray(m.opts) && Array.isArray(m.head) ? m.head.join('\n') + '\n\n' + m.opts.join('\n') : ''; }
 
+// ---- 시작할 때 뜨는 폴더 신뢰 질문: 읽기 화면이 카드로 그린다(R19a). 답은 사용자가 카드에서 고른 것만 넣는다 ----
+// 모양(2.1.358, 실제 화면으로 확인): 맨 위 ─ 가로줄, `Trust this folder?`(저장소의 아래 폴더에서는 `repository`), 경로, 설명, `No, exit`·`Yes, I trust this …` 두 선택지, `enter to confirm` 바닥 줄.
+// 긴 경로는 줄마다 `│ ` 를 붙여 나눈다. Claude Code 2.1.232부터 안쪽 git 저장소는 상위 폴더를 신뢰했어도 따로 묻는다
+// @MX:ANCHOR [term-trust] 터미널 화면에서 폴더 신뢰 질문을 읽는다
+// @MX:SPEC docs/specs/session-adapter.md
+// 모양이 하나라도 다르면 읽지 않는다. { ok:true, what:'folder'|'repository', path(나뉜 줄은 \n), extra, head, opts, cur, yes(신뢰 선택지의 번호) } | { ok:false }
+const TERM_TRUST_NOTE_RE = /^Files here can run code without asking\.(?: Learn more(?:: https:\/\/code\.claude\.com\/docs\/\S+)?)?$/u;
+function termTrust(snap) {
+  const no = { ok: false };
+  try {
+    if (!snap || typeof snap !== 'object' || !Array.isArray(snap.lines)) return no;
+    const src = snap.lines;
+    if (src.length < 1 || src.length > PB_MAX_LINES || src.some((s) => typeof s !== 'string' || s.length > PB_MAX_LINE)) return no;
+    let f = src.length - 1;
+    while (f >= 0 && !src[f].trim()) f--;
+    if (f < 1 || !/^enter to confirm\b/i.test(src[f].trim())) return no;
+    let top = -1;
+    for (let i = f; i >= 0; i--) if (isPromptBorder(src[i])) { top = i; break; }
+    if (top < 0) return no;
+    const rows = src.slice(top + 1, f).map((l) => l.replace(/\s+$/, ''));
+    while (rows.length && !rows[0]) rows.shift();
+    while (rows.length && !rows[rows.length - 1]) rows.pop();
+    const t = /^Trust this (folder|repository)\?$/.exec((rows[0] || '').trim());
+    if (!t || rows.length < 6 || rows.length > 40) return no;
+    const opts = rows.slice(-2); let cur = -1;
+    const labels = opts.map((l, i) => { const m = /^\s*❯\s+(.*)$/u.exec(l); if (m) cur = cur === -1 ? i : -2; return m ? m[1] : l.trim(); });
+    const yes = labels.indexOf('Yes, I trust this ' + t[1]);
+    if (cur < 0 || yes < 0 || labels[1 - yes] !== 'No, exit' || rows[rows.length - 3]) return no;
+    let i = 1; while (i < rows.length - 3 && !rows[i]) i++;
+    const parts = [];
+    for (; i < rows.length - 3 && rows[i]; i++) parts.push(rows[i]);
+    if (parts.length > 1 && !parts.every((l) => /^\s*│ /u.test(l))) return no; // 나뉜 경로는 줄마다 `│ ` 가 붙는다. 다른 글을 경로로 읽지 않는다
+    const p = parts.map((l) => l.replace(parts.length > 1 ? /^\s*│ /u : /^\s*(?:│ )?/u, '')).join('\n'); // 나뉜 자리의 빈칸은 화면에서 알 수 없다: 이어 붙이지 않고 줄 그대로 둔다
+    const note = rows.slice(i, -3).map((l) => l.trim()).filter(Boolean).join(' ');
+    if (!/^[/~]/.test(p) || p.length > 2000 || [p.replace(/\n/g, ''), note].some((s) => s.replace(BAD_CHARS_G, '') !== s)) return no;
+    // extra: 늘 있는 안내 말고 더 적힌 글(미리 허락된 규칙 등의 경고). 카드가 숨기지 않고 그대로 보인다
+    const extra = TERM_TRUST_NOTE_RE.test(note) ? '' : note;
+    return { ok: true, what: t[1], path: p, extra, head: rows.slice(0, -3).map((l) => l.trim()), opts: labels, cur, yes };
+  } catch { return no; }
+}
+// 카드에서 고를 수 있는 창(폴더 신뢰 질문 또는 선택 창). main 의 고르기(read:menu-pick)와 시작 질문 살피기가 함께 쓴다
+function termPick(snap) { const t = termTrust(snap); return t.ok ? t : termMenu(snap); }
+
 // ---- 터미널의 권한 질문 상자: 읽기 화면이 카드로 그린다(R35) ----
 // 권한 질문 상자는 termMenu 가 읽지 않는다(번호 선택지·권한 문구를 거부한다). 이 판정만 권한 질문을 읽는다.
 // 상자 모양: 맨 위 ─ 가로줄, 제목 줄, 설명 줄들, ╌ 점선, 내용, ╌ 점선, `Do you want …?` 질문 줄, 번호 선택지(` ❯ 1. Yes`, 이어지는 줄은 6칸 들여쓰기), 끝 안내 줄(없을 수 있다). 상자 아래에는 아무것도 없다.
@@ -531,7 +574,7 @@ const api = {
   CC_SCREEN, isPromptBorder, promptEdgeRows, promptGhostRaw, slashPickName, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, PB_TRACE_ABOVE, PB_FOLD_MIN, pbNoWs, pbOutsideTrace, promptBoxCheck, promptBoxImages,
   QUEUE_LINE_RE, queueKeyShown, STOP_KEY_RE, stopKeyShown, stopKeyAnywhere, stopScreenState,
   TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, TERM_MENU_NUM_HEADS, termMenu, termMenuSig,
-  termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey,
+  termTrust, termPick, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
