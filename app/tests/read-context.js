@@ -332,7 +332,7 @@ t('작업 중 보내기 연결: Enter·지금 보내기 키 앞의 확인, 기�
   const body = main.slice(s0, main.indexOf('\n}\n', s0));
   const pbc = body.indexOf('L.promptBoxCheck(snap)'); const can = body.indexOf('L.readCanSendBusy('); const paste = body.indexOf('TUI.write(w, paste');
   assert.ok(can > 0 && can < pbc && pbc > 0 && paste > pbc && body.indexOf('TUI.write(') === paste, '사전 판정·사전 화면 확인이 붙여넣기보다 앞이다');
-  const p1 = body.indexOf('L.readCanSendBusy(', can + 5); assert.ok(p1 > pbc && p1 < paste, '쓰기 직전 재판정');
+  const p1 = body.lastIndexOf('L.readCanSendBusy(', paste); assert.ok(p1 > pbc && p1 < paste, '쓰기 직전 재판정');
   const cr = [...body.matchAll(/TUI\.write\(w, '\\r'/g)].map((m) => m.index); assert.strictEqual(cr.length, 1);
   const vd = body.indexOf('L.busySendVerdict('); const gate = body.indexOf("v.act !== 'send'");
   assert.ok(vd > paste && gate > vd && cr[0] > gate, '\\r 은 send 판정 뒤에만');
@@ -1149,7 +1149,7 @@ t('슬래시 연결: 쓰기 전 거부·기존 경로 보존·발신 창 확인'
   assert.ok(iBlock > 0 && iWrite > iBlock && h.indexOf("reason: 'slash-term'") > 0 && h.indexOf("reason: 'slash-term'") < h.indexOf("TUI.write(w, ") && !h.includes('L.SLASH_BLOCK'));
   assert.ok(h.indexOf('cmdItemsOf(w)') < h.indexOf('if (SMOKE || FAKE_READ_SEND) return { ok: true };')); // 허용 목록 판정이 가짜 성공보다 앞이다
   const rsc = main.slice(main.indexOf('async function readSendChecked'), main.indexOf('// ---- 입력창의 명령 목록'));
-  assert.ok(!rsc.includes("'slash-term'") && (rsc.match(/'slash-nosession'/g) || []).length === 1 && (rsc.match(/reason: reasonBase/g) || []).length === 3 && rsc.includes("const reasonBase = plain ? 'nosession' : 'slash-nosession';") && rsc.includes('plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok') && !rsc.includes('L.promptBoxCheck(await readSnapOf(w), text)'));
+  assert.ok(!rsc.includes("'slash-term'") && (rsc.match(/'slash-nosession'/g) || []).length === 1 && (rsc.match(/reason: reasonBase/g) || []).length === 4 && rsc.includes("const reasonBase = plain ? 'nosession' : 'slash-nosession';") && rsc.includes('plain ? L.promptBoxCheck(sn, text).ok : L.promptBoxSlash(sn, text).ok') && !rsc.includes('L.promptBoxCheck(await readSnapOf(w), text)'));
   assert.ok(main.includes("cmdItemsOf(w) { // 작업 공간의 명령 목록") && main.includes("return { items: cmdItemsOf(w) };"));
   assert.ok(!h.includes("c.text.includes('\\n')) return { ok: false, reason: 'invalid' }")); // 여러 줄 슬래시 글도 보낸다(R8)
   assert.ok(rsc.includes("const paste = plain ? '\\x1b[200~' + text + '\\x1b[201~' : L.slashPaste(text);")); // 슬래시 명령은 첫 줄을 따로 넣는다

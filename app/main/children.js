@@ -375,10 +375,9 @@ function tellDeliver(w, text, reqAt, mode) {
 // mode 가 inject 면 작업 중 길(readCtxBusy)도 본다(R36, L.tellPathMode)
 function tellPathOf(w, mode) {
   if (!w.term) return { path: 'wait', why: 'nosession' };
-  if (w.draft === true) return { path: 'wait', why: 'draft' };
   try {
-    const now = Date.now();
-    return L.tellPathMode(READ.readCtxOf(w, now), mode || null, mode === 'inject' ? READ.readCtxBusy(w, now) : null);
+    const now = Date.now(); // 쓰던 글이 있어도 기다리지 않는다: 화면을 확인하고 글을 맡아 둔 뒤 넣는다(R28a, L.tellPathDraft)
+    return L.tellPathDraft(READ.readCtxOf(w, now), mode || null, mode === 'inject' ? READ.readCtxBusy(w, now) : null, { typedAgoMs: now - (w.ptyInAt || 0), own: !!w.tellLeft && w.tellLeft.term === w.term });
   } catch { return { path: 'wait', why: 'nosession' }; }
 }
 // 열기 결과 기록(maru open): 요청한 총괄 작업 공간에 요청 시각(at)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py open 이 읽고 「열었다/확인 창/거절(까닭)」을 총괄에게 바로 알린다.
@@ -414,24 +413,22 @@ function tellSentOk(w, head, r) {
   if (head.ans) kidAnsweredNote(head.ans.parentId, w, head.ans.q, head.ans.a);
 }
 // 화면 확인 길로 맨 앞 지시를 넣는다(비동기, 작업 공간마다 하나씩). 빈 입력줄 상자가 보이고 `esc to interrupt`·선택 창·권한 질문이 없을 때만 붙여넣고, 글이 상자에 보인 뒤에 Enter 를 보낸다.
-// 쓰던 글은 지우지 않는다(clear 아님). 아무것도 쓰지 못했으면 대기열에 남기고, 글만 넣고 Enter 를 못 보냈으면 다시 넣지 않고 알린다
+// 쓰던 글은 지우지 않는다(clear 아님): Ctrl+S 로 맡아 두고 넣으면 보낸 뒤 저절로 되돌아온다(R28a). 아무것도 쓰지 못했으면 대기열에 남긴다.
+// 글만 넣고 Enter 를 못 보냈으면 대기열에 남겨 두고 다음 번에 그 글을 마저 보낸다(tellKeepLeft). 그 사이 다른 입력이 있었으면 알리고 그만둔다
 // gate: 쓰기 직전 판정. 끼워넣기의 백그라운드 쉼 길은 tellPathMode 를 다시 보아 쓰던 글·답변 뒤 입력도 막는다(R36)
 const TELL_SCREEN_GATE = (cx) => L.readCanSendScreen(cx);
-const TELL_INJECT_GATE = (cx) => { const p = L.tellPathMode(cx, 'inject', null); return p.path === 'screen' ? TELL_SCREEN_GATE(cx) : { ok: false, reason: p.path === 'wait' && p.why === 'draft' ? 'draft' : 'busy' }; };
+// settling 은 그대로 돌려준다: 쓰던 글을 맡아 둔 직후 화면이 가라앉기를 기다리는 데 쓴다
+const TELL_INJECT_GATE = (cx) => { const p = L.tellPathDraft(cx, 'inject', null, { own: true }); return p.path === 'screen' || p.path === 'direct' ? TELL_SCREEN_GATE(cx) : { ok: false, reason: p.path === 'wait' ? p.why : 'busy' }; };
 function tellScreen(w, head) {
   w.tellSending = true;
   const done = (r) => {
     w.tellSending = false;
     if (!Array.isArray(w.tellQueue) || !w.tellQueue.includes(head)) return; // 기다리는 사이 완료·닫기로 대기열이 바뀌었다
     if (r && r.ok === true) { tellDrop(w, head); tellSentOk(w, head); return; }
-    if (r && r.reason === 'force-unsent') {
-      tellDrop(w, head); tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
-      const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-unsent' });
-      return;
-    }
+    if (r && r.reason === 'force-unsent') { tellKeepLeft(w, head); return; }
     const rs = r ? r.reason : '';
-    const why = rs === 'busy' || rs === 'waiting' ? rs : rs === 'rate' || rs === 'settling' ? 'settling' : rs === 'notclaude' || rs === 'nosession' ? 'nosession' : 'screen';
-    if (why === 'screen') head.nextAt = Date.now() + 10000; // 화면 확인 실패: 10초 뒤에 다시 본다(화면 기록이 2초마다 쌓이지 않게)
+    const why = rs === 'busy' || rs === 'waiting' || rs === 'draft' ? rs : rs === 'rate' || rs === 'settling' ? 'settling' : rs === 'notclaude' || rs === 'nosession' ? 'nosession' : 'screen';
+    if (why === 'screen' || why === 'draft') head.nextAt = Date.now() + 10000; // 화면 확인 실패: 10초 뒤에 다시 본다(화면 기록이 2초마다 쌓이지 않게)
     tellWhySet(w, head, why);
   };
   let pr;
@@ -445,9 +442,20 @@ function tellWrite(w, text) {
   w.typedN = (w.typedN || 0) + 1; w.draft = L.draftStep(w.draft, data); w.readSendAt = Date.now();
   return true;
 }
+function tellUnsent(w, head) {
+  tellDrop(w, head); if (w.tellLeft && w.tellLeft.text === head.text) w.tellLeft = null;
+  tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
+  const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-unsent' });
+}
+// 앱이 붙여넣은 지시가 Enter 없이 입력줄에 남았다. 그대로 두면 그 글이 「쓰던 글」로 보여 다음 지시까지 막았다(2026-12-25). w.tellLeft 가 살아 있으면(그 뒤 다른 입력이 없음) 대기열에 두고 2초 뒤 마저 보낸다
+function tellKeepLeft(w, head) {
+  head.leftN = (head.leftN || 0) + 1; if (!tellLeftOf(w, head) || head.leftN > 10) { tellUnsent(w, head); return; } // 열 번 해도 안 되면 뒤의 지시를 막지 않게 그만둔다
+  head.nextAt = Date.now() + 2000; tellWhySet(w, head, 'screen');
+}
+function tellLeftOf(w, head) { const k = w.tellLeft; return !!k && k.term === w.term && k.text === head.text && k.inN === w.ptyInN; }
 function tellDrop(w, head) { w.tellQueue = (Array.isArray(w.tellQueue) ? w.tellQueue : []).filter((x) => x !== head); }
 // 끼워넣기(R36): 일하는 중인 턴에 Claude Code 대기열로 넣는다(READ.readSendBusy 의 tell 길: 판정 readCanSendBusy, 화면 확인, 같은 틱 Enter). 비동기, 작업 공간마다 하나씩.
-// 아무것도 쓰지 못했으면 대기열에 남겨 5초 뒤 다시 본다. 글만 넣고 Enter 를 못 보냈으면(busy-unsent) 다시 넣지 않고 알린다(입력줄에 글이 남는다)
+// 아무것도 쓰지 못했으면 대기열에 남겨 5초 뒤 다시 본다. 글만 넣고 Enter 를 못 보냈으면(busy-unsent) 다음 번에 마저 보낸다(tellKeepLeft)
 const TELL_BUSY_WHY = { waiting: 'waiting', draft: 'draft', rate: 'settling', 'busy-screen': 'screen', nosession: 'nosession', notclaude: 'nosession' };
 function tellBusy(w, head) {
   w.tellSending = true;
@@ -455,11 +463,7 @@ function tellBusy(w, head) {
     w.tellSending = false;
     if (!Array.isArray(w.tellQueue) || !w.tellQueue.includes(head)) return;
     if (r && r.ok === true) { tellDrop(w, head); tellSentOk(w, head, 'injected'); childLog('told', 'injected', w.id); return; }
-    if (r && r.reason === 'busy-unsent') {
-      tellDrop(w, head); tellLogSet(w, head.reqAt, 'unsent'); childLog('refused', 'tell-unsent', '-');
-      const parent = wsOf(w.parentId); if (parent) setChildNote(parent, { kind: 'refused', reason: 'tell-unsent' });
-      return;
-    }
+    if (r && r.reason === 'busy-unsent') { tellKeepLeft(w, head); return; }
     head.nextAt = Date.now() + 5000;
     tellWhySet(w, head, (r && TELL_BUSY_WHY[r.reason]) || 'busy');
   };
@@ -476,7 +480,7 @@ function pumpTells() {
     const now = Date.now();
     const parent = wsOf(w.parentId);
     if (w.tellSending) continue; // 화면을 확인하며 넣는 중
-    if (!w.term) { // 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다(갈래 요청은 그대로 갈래를 연다, 결과 메모는 줄기가 다시 뜰 때까지 둔다)
+    if (!w.term) { w.tellLeft = null; // 옛 입력줄은 없어졌다: 넣다 만 지시도 다시 넣는다. 세션이 끝났다: 다음 지시는 원래 대화로 이어 열며 건넨다(갈래 요청은 그대로 갈래를 연다, 결과 메모는 줄기가 다시 뜰 때까지 둔다)
       const fk = w.tellQueue.find((x) => x.mode === 'fork');
       if (fk) { tellDrop(w, fk); const par = wsOf(w.parentId); if (par) forkLaunch(w, par, fk.text, fk.reqAt); continue; }
       for (const x of w.tellQueue.filter((m) => m.memo === true && now - m.at > L.tellWaitMs(m.mode))) tellDrop(w, x); // 줄기가 뜨지 않은 채 오래 남은 결과 메모는 버린다(대기 칸을 차지하지 않게)
@@ -490,10 +494,13 @@ function pumpTells() {
       continue;
     }
     for (const x of w.tellQueue.slice()) {
-      if (now - x.at > L.tellWaitMs(x.mode)) { tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent && x.memo !== true) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
+      if (now - x.at > L.tellWaitMs(x.mode)) { if (w.tellLeft && w.tellLeft.text === x.text) { tellUnsent(w, x); continue; } tellDrop(w, x); tellLogSet(w, x.reqAt, 'timeout', x.why); if (parent && x.memo !== true) setChildNote(parent, { kind: 'refused', reason: 'tell-timeout' }); }
     }
     const paths = {}; let shown = false;
-    for (const head of w.tellQueue.slice()) {
+    const left = w.tellLeft ? w.tellQueue.find((x) => x.text === w.tellLeft.text) : null; // 넣다 만 지시가 입력줄에 있다: 그것부터 끝낸다(다른 지시가 앞질러 그 글을 맡아 두지 않게)
+    if (!left) w.tellLeft = null;
+    else if (!tellLeftOf(w, left)) { tellUnsent(w, left); continue; } // 그 뒤 다른 입력이 있었다: 사용자가 보냈거나 고쳤을 수 있어 다시 넣지 않는다
+    for (const head of left ? [left] : w.tellQueue.slice()) {
       if (head.mode === 'fork') { // 갈래 요청: 줄기가 턴의 끝에 있으면 연다(R38). 대기열의 다른 지시와 순서를 다투지 않는다
         if (!forkReady(w)) continue;
         tellDrop(w, head); const par = wsOf(w.parentId); if (par) forkLaunch(w, par, head.text, head.reqAt);
@@ -674,7 +681,7 @@ async function markDone(id, auto) { // auto: 자동 완료(R27)의 { inAt: 판�
   if (busy() || (w.toldAt || 0) !== told0) return { ok: false, reason: 'busy' };
   if (auto && (S.activeId === id || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) !== auto.inAt)) return { ok: false, reason: 'busy' }; // 판정 뒤 사용자가 그 세션을 골랐거나 입력했다 // 보고를 읽는 사이 이어 지시가 왔다: 방금 보낸 일을 끊지 않는다
   const sid = w.term ? OPEN.wsSessionUuid(w) : null; if (L.validSessionUuid(sid) && sid !== w.claudeSid) { w.claudeSid = sid; w.claudeSidAt = Date.now(); } // 탭 안에서 /resume·/clear 했으면 마지막 세션으로
-  WS.killPty(w); w.exited = false; w.tellQueue = []; w.fellBack = false;
+  WS.killPty(w); w.exited = false; w.tellQueue = []; w.fellBack = false; w.tellLeft = null;
   w.done = true; w.doneAt = Date.now(); w.finalReport = rep;
   w.pendingResume = L.validSessionUuid(w.claudeSid) ? w.claudeSid : null; // 다시 열면(행을 누르거나 이어 지시) 원래 대화로
   if (w.fork === true) forkMemo(w); // 갈래(R38): 줄기에 결과 메모
@@ -959,5 +966,5 @@ function startChildChannel() {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  dirIds, monoMs, consentView
+  dirIds, monoMs, consentView, tellDeliver, pumpTells
 });

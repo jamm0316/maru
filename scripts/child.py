@@ -957,6 +957,8 @@ def cmd_tell(data, args):
     elif r == "queued":
         print(T("이어 지시가 대기 중입니다(아직 넣지 않음): ", "Follow-up is WAITING (not delivered yet): ") + head + T("까닭: ", "Reason: ") + _tell_why(why) + ". "
               + T("앱이 30분 동안 기다렸다 넣을 수 있을 때 넣고, 못 넣으면 버립니다(앱을 끄면 사라집니다). 사용자에게 대기 중이라고 알려 주세요.", "The app retries for 30 minutes and drops it if it still cannot send (it is lost if the app quits). Tell the user it is waiting."))
+        if why == "draft":
+            print(T("사용자가 지금 치는 중이거나 이미 맡아 둔 글이 있어 잠시 기다립니다. 앱이 쓰던 글을 맡아 두고 넣은 뒤 되돌리므로, 입력줄을 비워 달라고 하지 마세요.", "Someone may be typing there right now, or a draft is already stashed. The app stashes the draft, sends this, and restores it, so do not ask the user to clear the input line."))
     elif r == "unsent":
         print(T("이어 지시를 입력줄에 넣었지만 Enter 를 보내지 못했습니다: ", "Follow-up was typed into the input line but Enter was NOT sent: ") + head + T("하위 세션 입력줄에 글이 남아 있습니다. 다시 보내지 말고 사용자에게 알려 주세요.", "The text is still in the child input line. Do not resend; tell the user."))
         return 4

@@ -1374,6 +1374,22 @@ function tellPathMode(c, mode, busy) {
   return p;
 }
 
+// 입력줄에 쓰던 글이 있을 수 있을 때(draft·touched) 이어 지시가 갈 길(순수, child R28a). 쓰던 글이 없다고 치고 tellPathMode 를 다시 보되, 바로 쓰는 길(direct)은 화면 확인 길로 낮춘다.
+// 화면에 정말 글이 있으면 main 이 Ctrl+S 로 맡아 두고 넣는다(보내면 Claude Code 가 저절로 되돌린다). 쓰던 글 밖의 까닭(waiting·busy·failed 등)은 그대로 기다린다
+// typedAgoMs: 이 pty 에 마지막으로 입력이 들어온 뒤 지난 시간. TELL_TYPING_MS 안이면 사용자가 치는 중일 수 있어 기다린다(own: 앱이 넣다 만 지시를 마저 보낼 때는 보지 않는다)
+// @MX:WARN direct 를 돌려주지 않는다. 화면 확인 없이 쓰면 사용자의 글과 마루의 글이 섞여 보내진다
+// @MX:REASON 쓰던 글이 있는지는 입력 기록으로 짐작한 값이라 화면으로만 확정할 수 있다
+const TELL_TYPING_MS = 5000;
+function tellPathDraft(c, mode, busy, o) {
+  const p = tellPathMode(c, mode, busy);
+  const dirty = !!c && typeof c === 'object' && c.dirty !== false;
+  if (!dirty && !(p.path === 'wait' && p.why === 'draft')) return p;
+  const q = tellPathMode({ ...c, dirty: false, inAt: 0 }, mode, busy && typeof busy === 'object' ? { ...busy, dirty: false } : busy);
+  if (q.path === 'wait') return q;
+  if (!(o && o.own === true) && !(o && o.typedAgoMs >= TELL_TYPING_MS)) return { path: 'wait', why: 'draft' };
+  return q.path === 'direct' ? { path: 'screen' } : q;
+}
+
 // 자동 깨움(child R26)이 갈 길(순수): 'direct'(앞 턴이 답으로 끝난 idle: 바로 쓴다) | 'screen'(끊긴 턴·시작 전·되살린 pty·답 뒤 입력·백그라운드 작업만 남음:
 // 화면에서 빈 입력줄 상자를 확인한 뒤 넣는다. 쓰던 글은 지우지 않는다) | 'wait'(waiting·진행 중인 턴·claude 가 아님 등).
 // 2026-12-18 확인: 'failed'·'first' 에서 기다리기만 해서 예약 결과가 사용자의 다음 메시지에 묻혀 들어갔다(schedules R20)
@@ -1721,7 +1737,7 @@ const api = {
   ASK_REQ_MAX_BYTES, ASK_VALUE_MAX, askParseRequest, askRequestIdent, ASK_ANCESTOR_MAX, askAncestorStep, askAncestorOf, askWantOn, ASK_WHYS, askTimedOut,
   askOffReason, askHistPush, askWhyAt, ASK_MIN_LEFT_SEC, askTimeLeftOk, ASK_ACK_MS, askAckState, askPubHex, askPickStep, askSelState, askSignText,
   askRemainingSec, askView, askBuildAnswer, askAnswerJson, isClaudeFront, isTermReply, isPassiveTermInput, talkLast, talkLastTwo, talkCompactAt, tellAfterCompact, READ_TALK_SLACK_MS,
-  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPath, wakePath,
+  readCanSend, readCanSendForce, readForceOk, readForceBase, readScreenCtx, readScreenBase, readCanSendScreen, readScreenOk, readFirstBase, readCanSendFirst, TELL_WHYS, tellWhyOf, tellPathMode, tellPathDraft, TELL_TYPING_MS, tellPath, wakePath,
   PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, promptBoxCheck, promptGhost, promptBoxImages, READ_FIRST_WAIT_MS, READ_FIRST_POLL_MS, firstSendVerdict,
   READ_BUSY_TOOL_MS, READ_BUSY_WAIT_MS, READ_BUSY_POLL_MS, READ_NOW_KEY, actOpenPreAge, readCanSendBusy, readBusyBlock, busySendVerdict, busyTextRisky,
   queueKeyShown, nowSendVerdict, queuedNowVerdict, READ_STOP_WAIT_MS, READ_STOP_POLL_MS, READ_STOP_GAP_MS, READ_STOP_SNAP_MS, READ_STOP_ESC, READ_STOP_CLEAR, stopKeyShown,
