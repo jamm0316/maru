@@ -18,6 +18,7 @@
 - R15. 모아 보기는 열 때마다 「나에게 필요한 것」(on 종류) 탭으로 연다. 「전체」에서 목록만 종류는 한 줄짜리 작은 줄로 그린다. 「나에게 필요한 것」 바닥에 조용한 알림 수와 「전체 보기」를 둔다. 톱니는 패널 안에서 종류별 설정 화면을 연다. 세션 줄 안 읽음 표시(`trackUnread`)는 종류와 상관없이 그대로다.
 - R16. 세션별 알림 설정(작업 공간 메뉴 「알림」): 기본 설정 따르기 / 답 기다림만 알림(need) / 답이 끝날 때마다 알림(all) / 목록만(list) / 1시간 동안 끄기(mute, 지금부터 1시간 목록만). 그 세션의 답 알림을 만들 때 단계(`wsLv`: on|list)를 알림에 찍고(`noticeWsLevel`), 그 뒤로는 그 값을 따른다(나중에 설정을 바꿔도 지난 알림은 그대로). 설정은 `notices.json` 의 `wsPrefs`(세션 id → { m, until? }, 200개까지)에 두고, 끝난 mute 는 읽을 때 버린다. 설정이 있는 세션은 목록 이름 옆에 작은 표시(알림 줄임·모두 알림·알림 끔·1시간 끔)를 단다.
 - R17. 모아 보기 거르기 칩: 칸·세션·종류(`noticeFilter`). 고를 것은 지금 목록에 있는 칸·세션(최근 30개)만이고(`noticeFilterOpts`), 패널을 열 때마다 모두로 돌아간다. 칸이 없는 알림(로그·결정)은 개인 칸으로 본다. 칸·세션으로 거르면 승인 대기는 보이지 않는다(종류를 승인으로 고르면 보인다). 설정 화면에서는 칩을 숨긴다.
+- R18. 시험이 일부러 만든 실패는 맥 알림으로 새지 않는다. 자료 폴더나 상태 폴더가 임시 폴더(`/tmp`, `/var/folders`, `TMPDIR`)이면 스크립트는 진짜 `/usr/bin/osascript` 를 부르지 않는다(`notify_allowed`). 시험이 둔 가짜 osascript 는 부르고, 실제 자료 폴더의 알림은 그대로 띄운다. 시험마다 따로 끄지 않는다.
 - R11. 알림 글은 모두 `textContent` 로 그린다. 파일·IPC 에서 온 알림은 `validNotice` 를 지나야 쓴다. 대상은 `noticeTarget` 으로 다시 검사한다.
 
 ## 흐름
@@ -37,6 +38,7 @@
 | notice-class | app/lib/notices.js | `function noticeClass(` | 알림 종류(R13) |
 | notice-go | app/renderer/renderer-notices.js | `async function ntGo(` | 누르면 갈 곳 |
 | notice-app-alive | scripts/lib.sh | `app_alive() {` | 스크립트가 앱이 켜져 있는지 보기 |
+| notice-test-mute | scripts/lib.sh | `notify_allowed() {` | 시험의 가짜 실패가 맥 알림으로 새지 않게 하기(R18) |
 
 ## 파일과 데이터
 - `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched'|'recap', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok?, ask? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
@@ -46,10 +48,11 @@
 
 ## 시험
 - `app/tests/notices.js`: 모양 검사·정리·두 줄 뽑기·새것 비교·경로 고르기·글 만들기·묶기, 연결(IPC·script 태그·승인함 배지) 확인.
-- `scripts/test-notices.sh`: `app_alive` 가 낡은 표지·죽은 pid 를 꺼진 것으로 본다.
+- `scripts/test-notices.sh`: `app_alive` 가 낡은 표지·죽은 pid 를 꺼진 것으로 본다. 임시 자료 폴더에서는 진짜 osascript 를 부르지 않고 실제 자리에서는 부른다(R18).
 - 시험이 못 보는 것: 실제 맥 알림 표시와 클릭(맥에서 확인), 토스트 움직임.
 
 ## 이력
 - 2026-12-17 기획·디자인 판정(시안 `/mnt/project-files/in-app-notify/`), 12-21 사용자 「추천안대로 구현」.
 - 2026-12-21 사용자: 하위 세션 중간 보고까지 다 쌓인다, 필요한 것만 받게. 기획·디자인 판정(시안 `/mnt/project-files/notify-filter/`) 뒤 「A안 1단계」 선택 → R13~R15.
 - 2026-12-21 사용자 「2단계로 이어서」 → R16(세션별 알림·1시간 끄기)·R17(칸·세션·종류 거르기).
+- 2026-12-24 사용자가 「회고를 건너뜁니다」·「되돌려졌습니다」 알림을 실제 오류로 오해했다. `test-memmeta.sh` 의 가짜 실패가 샌 것이었다 → R18.

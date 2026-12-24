@@ -473,9 +473,25 @@ app_alive() {
   p=$(head -c 16 "$f" 2>/dev/null | tr -d '[:space:]'); [[ "$p" =~ ^[0-9]{1,9}$ ]] || return 1
   kill -0 "$p" 2>/dev/null
 }
+# 맥 알림을 띄워도 되는가. 시험은 자료 폴더를 임시 폴더에 두고 일부러 실패를 만들므로, 자료·상태 폴더가 임시 폴더이면 진짜 osascript 를 부르지 않는다.
+# 시험이 PATH 에 둔 가짜 osascript 는 그대로 부른다. 실제 사용은 자료 폴더가 임시 폴더가 아니라서 늘 통과한다.
+# @MX:ANCHOR [notice-test-mute] 시험이 만든 가짜 실패가 진짜 맥 알림으로 새지 않게 한다
+# @MX:SPEC docs/specs/notices.md
+notify_allowed() {
+  local o; o=$(type -P osascript 2>/dev/null) || return 1   # perl 의 exec 가 부르는 것은 함수가 아니라 PATH 의 실행 파일이다
+  [ "$o" = "${MARU_REAL_OSASCRIPT:-/usr/bin/osascript}" ] || return 0
+  ! is_tmp_path "$MARU_DATA" && ! is_tmp_path "$STATE"
+}
+is_tmp_path() {
+  local t=${TMPDIR:-}; t=${t%/}
+  case "$1" in /tmp/*|/private/tmp/*|/var/folders/*|/private/var/folders/*) return 0 ;; esac
+  [ -n "$t" ] || return 1
+  case "$1" in "$t"/*|/private"$t"/*) return 0 ;; esac
+  return 1
+}
 # notify_fail <reflect|dream> [종류] [까닭]
 notify_fail() {
-  command -v osascript >/dev/null 2>&1 || return 0
+  notify_allowed || return 0
   app_alive && return 0
   local who why msg
   who=$(T "회고" "Reflection"); [ "$1" = dream ] && who=$(T "새벽 정리" "Nightly cleanup")
@@ -494,7 +510,7 @@ end run' "$msg" >/dev/null 2>&1 </dev/null || true
 }
 # 임의 문구 macOS 알림: notify_text <문구>. 실패해도 스크립트에는 영향 없음.
 notify_text() {
-  command -v osascript >/dev/null 2>&1 || return 0
+  notify_allowed || return 0
   perl -e 'alarm 10; exec @ARGV' osascript -e 'on run argv
 display notification (item 1 of argv) with title "마루"
 end run' "$1" >/dev/null 2>&1 </dev/null || true
