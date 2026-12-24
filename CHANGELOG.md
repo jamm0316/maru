@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.21] - 2026-12-24
+
+### Added
+- When you open the phone after more than an hour away, Maru says hello first and suggests one thing to do. You can turn this off in Settings.
+
 ### Fixed
 - The dogs on your Mac and your phone keep the same eye size when they turn their heads. Before, the nearer eye shrank and the farther one grew.
 
