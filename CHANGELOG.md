@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.19] - 2026-12-24
+
 ### Changed
 - Maru on your Mac is now the same 3D dog as on your phone, and it walks on two feet. You see it on the start screen, in the status widget, on the welcome screen, and while a recap is made.
 - Maru has one face everywhere. The Mac app icon, the logo in the app and the website now show the same winking dog as the phone app.
