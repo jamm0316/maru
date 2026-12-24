@@ -30,7 +30,7 @@ function mobileKidLabels(v) {
 }
 // 폰이 부를 수 있는 IPC 채널의 전부(R6). args 는 폰이 보낸 배열, 돌려주는 것은 처리기에 넘길 인자 배열(거절이면 null).
 // ws: 작업 공간 id 가 있는 인자의 자리(칸 가리기 R9 에 쓴다). 숫자는 배열 자리, 'id' 는 첫 인자 객체의 id.
-// 터미널 입출력(pty*), 파일, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
+// 터미널 입출력(pty*), 파일 목록·바깥 앱으로 열기, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
 // out: 처리기의 답에서 폰에 보낼 것만 남긴다(R7). 없으면 성공 여부와 까닭만 보낸다(mobileCallOut).
 // 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
 const MOBILE_PAST_MAX = 30; const MOBILE_NAME_MAX = 20;
@@ -58,6 +58,23 @@ function mobileGreetList(todos) {
   return (Array.isArray(todos) ? todos : []).filter((t) => t && t.title && t.prompt && !/:\/\/|~\/|(^|[^\w가-힣])\/[\w.-]|\w(\/[\w.-]+)+\.\w|\b[\w-]+\.(com|net|org|io|kr|app|dev)\b/i.test(t.title + ' ' + t.prompt))
     .sort((a, b) => b.importance - a.importance).map((t) => ({ title: t.title, prompt: t.prompt }));
 }
+// 답 속 파일의 내용(R28): 맥의 files:read 답을 폰이 그릴 수 있는 것만으로. 경로는 보내지 않고, md 는 맥에서 블록으로, csv 는 줄로 나눠 보낸다
+const MOBILE_PDF_MAX = 20 * 1024 * 1024; const MOBILE_FILE_TEXT_MAX = 200000; const MOBILE_FILE_ROWS = 300;
+function mobileFileOut(v) {
+  if (!v || typeof v !== 'object' || v.ok !== true) return { ok: false, reason: str(v && v.reason, 40) };
+  const o = { ok: true, name: str(v.name, 255), kind: str(v.kind, 12), size: Number.isFinite(v.size) ? v.size : 0, mtime: Number.isFinite(v.mtime) ? v.mtime : 0, cut: v.cut === true };
+  const card = (why) => ({ ...o, kind: 'card', why: str(why, 16) });
+  const text = str(v.text, MOBILE_FILE_TEXT_MAX); if (typeof v.text === 'string' && v.text.length > text.length) o.cut = true;
+  if (o.kind === 'gone') return o;
+  if (o.kind === 'md') { const S = isNode ? require('./surface-talk') : PARTS; const m = S.mdParse(text); return { ...o, blocks: Array.isArray(m.blocks) ? m.blocks : [] }; }
+  if (o.kind === 'text') return { ...o, text };
+  if (o.kind === 'csv') { const D = isNode ? require('./read-display') : PARTS; const r = D.csvRows(text, v.sep, MOBILE_FILE_ROWS); return { ...o, cut: o.cut || r.more, rows: r.rows }; }
+  if (o.kind === 'html') return { ...o, cut: v.cut === true, html: String(v.text || '') }; // 중간에서 자르면 문서가 깨진다. 맥이 1MB 로 잘라 준 그대로
+  if (o.kind === 'img') return typeof v.data === 'string' && /^data:image\/[a-z+]+;base64,/.test(v.data) ? { ...o, data: v.data, thumb: v.thumb === true } : card('');
+  if (o.kind === 'office') return Array.isArray(v.sheets) ? { ...o, sheets: v.sheets.filter((x) => x && typeof x.html === 'string').map((x) => ({ name: str(x.name, 80), html: x.html })) } : typeof v.html === 'string' ? { ...o, html: v.html } : card('');
+  if (o.kind === 'pdf') return !(v.bytes instanceof Uint8Array) ? card('') : v.bytes.length > MOBILE_PDF_MAX ? card('big') : { ...o, pdf: Buffer.from(v.bytes.buffer, v.bytes.byteOffset, v.bytes.length).toString('base64') };
+  return card(v.why);
+}
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
   'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf, kids: mobileKidLabels(v.kids) } : null) },
@@ -69,6 +86,8 @@ const MOBILE_CALLS = {
   'read:paste-drop': { ws: 0, args: (a) => (typeof a[1] === 'string' && /^[a-f0-9]{32}$/.test(a[1]) ? [id64(a[0]), a[1]] : null) },
   'read:stop': { ws: 0, args: (a) => [id64(a[0]), a[1] === true], out: (v) => (v === true || v === false ? v : v && typeof v === 'object' ? { ok: v.ok === true, reason: str(v.reason, 40), restored: typeof v.restored === 'string' ? v.restored : '' } : null) }, // 둘째 값: 폰 입력창이 비어 있다. 그때만 맥 입력줄에 되돌아온 글을 비우고 폰으로 돌려준다(남으면 다음 보내기가 막힌다)
   'read:perm-pick': { ws: 0, answer: true, args: (a) => [id64(a[0]), Number.isInteger(a[1]) ? a[1] : -1, str(a[2], 64)] }, // 셋째 값은 폰에 준 질문 표(해시), main 이 맥의 원문 sig 로 바꾼다
+  // 답 속 파일 열어 보기(R28): 폰은 맥이 답에 붙인 표(토큰)만 낸다. 맥이 그 표로 경로를 찾아 다시 판정한다
+  'files:read': { ws: 0, args: (a) => (typeof a[1] === 'string' && /^[0-9a-f]{24}$/.test(a[1]) ? [id64(a[0]), a[1]] : null), out: mobileFileOut },
   // 대화 만들기·관리(R26). 첫 값은 늘 그 칸의 작업 공간 id 다(칸 검사 R9 를 같은 길로 받는다). 폴더·경로는 받지 않는다
   'mobile:chat-new': { ws: 0, mac: true, args: (a) => [id64(a[0])], out: chatOut },
   'mobile:chat-name': { ws: 0, args: (a) => (typeof a[1] === 'string' && a[1].trim() ? [id64(a[0]), a[1].slice(0, 200)] : null), out: chatOut },
