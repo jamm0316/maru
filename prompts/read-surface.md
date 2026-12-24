@@ -29,6 +29,7 @@ One item holds one fact in ONE sentence. Never two sentences. title: the verifie
 Card tag for a status: use one fixed word and the app adds an icon. Safe: ok, 안전. Caution: warn, 주의. Fail: fail, 실패. Other words get no icon.
 check: ok = verified, no = could not verify, skip = did not do. At most 8 check lines per block. Write the no and skip rows; add an ok row only for a thing the user may doubt (at most 2). The basis is a short phrase (about 40).
 warn: only for a risk the user must act on (data loss, a wrong action, a cost, a security hole). A notable fact is a note, not a warn. Most answers have no warn. Write the result first as one sentence; when it happens goes in the second cell.
+Files: for a file that you, a command or a child session made for the user, write its full absolute path alone (as a kv value outside closed sections, or as inline code). The app turns it into a button that opens the file. Never only say where it is.
 Put evidence that does not change the verdict (card, kv, table) under a closed section.
 Pick items by the kind of question: trend over time is line, size comparison is bars, lowest to highest or start to end is range, time slots or steps in order is strip, rows with 3 or more columns is table.
 At most 4 stat, 9 card, 4 note, 2 warn, 6 section.

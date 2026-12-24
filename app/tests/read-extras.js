@@ -1201,6 +1201,19 @@ t('PDF·오피스 보기: main 은 셸 없이 시간 한도를 걸어 변환하�
   for (const k of ['prev.slow', 'prev.card.mac', 'prev.card.timeout', 'prev.card.noprev', 'prev.thumb', 'prev.sheets.aria', 'prev.pdf.loading', 'prev.pdf.fail', 'prev.pdf.more']) assert.ok(I.STR.ko[k] && I.STR.en[k], k);
   const fr = srcText('renderer/pdf-frame.html'); assert.ok(fr.includes(L.PDF_FRAME_CSP), 'pdf 틀 메타 CSP 가 응답 머리와 같다');
 });
+t('만든 파일: 명령·하위 세션이 만든 파일은 이 대화가 시작한 뒤 바뀐 결과물만 연다(fileMadeCand·fileMadeOk)', () => {
+  const home = '/Users/e'; const st = (m, b) => ({ mtimeMs: m, birthtimeMs: b === undefined ? m : b });
+  for (const p of ['.resume-jd/jd/a/resume.md', 'Downloads/b.pdf', 'x/표.csv', 'x/그림.png', 'Library/Mobile Documents/com~apple~CloudDocs/a.md']) assert.ok(L.fileMadeCand(home + '/' + p, home), p);
+  for (const p of ['.claude/projects/x/memory/a.md', '.claude.json', '.config/a/b.md', 'Library/Application Support/x/a.html', '.ssh/a.md', 'p/a.js', 'p/settings.json', 'p/.env', 'p/noext']) assert.ok(!L.fileMadeCand(home + '/' + p, home), p);
+  for (const p of ['/etc/a.md', '/Users/other/a.md', '/Users/e2/a.md', '']) assert.ok(!L.fileMadeCand(p, home), p);
+  const real = home + '/.resume-jd/jd/a/resume.md';
+  assert.ok(L.fileMadeOk({ real, home, st: st(2000), since: 1000 })); assert.ok(L.fileMadeOk({ real, home, st: st(10, 2000), since: 1000 }), '옛 시각을 지킨 채 복사한 파일은 만들어진 때로 본다');
+  assert.ok(!L.fileMadeOk({ real, home, st: st(999), since: 1000 }), '대화 전부터 있던 파일');
+  for (const since of [0, NaN, undefined, Infinity]) assert.ok(!L.fileMadeOk({ real, home, st: st(2000), since }), '시작한 때를 모르면 열지 않는다');
+  assert.ok(!L.fileMadeOk({ real: home + '/.claude/a.md', home, st: st(2000), since: 1000 })); assert.ok(!L.fileMadeOk());
+  for (const p of ['Library/Mail/x.txt', 'library/mail/x.txt', '.SSH/a.md', '.codex/a.md', 'x/secrets.txt']) assert.ok(!L.fileMadeCand(home + '/' + p, home), p);
+  assert.strictEqual(L.talkFirstAt('{"at":12,"role":"user"}\n{"at":5}'), 12); for (const x of ['', 'x', '{}', null]) assert.strictEqual(L.talkFirstAt(x), 0);
+});
 t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 다시 판정하며, html 은 스크립트 없는 iframe 에만 그린다(원문 검사)', () => {
   const fsrc = fs.readFileSync(path.join(APP_DIR, 'main', 'files.js'), 'utf8'); const pre = fs.readFileSync(path.join(APP_DIR, 'preload.js'), 'utf8'); const rd = srcText('renderer/renderer.js');
   for (const ch of ['files:list', 'files:read', 'files:open', 'files:reveal']) assert.ok(fsrc.includes("ipcMain.handle('" + ch + "', async (e, id"), ch);
@@ -1212,8 +1225,8 @@ t('만든 파일: 미리보기 통로는 id 와 토큰만 받고, 읽기 전에 
   assert.ok(/ASK\.ASK_FAKE\(\)/.test(oh) && /L\.READ_OPEN_EXTS\.includes\(L\.readOpenExt\(v\.path\)\)/.test(oh), '바깥 앱은 허용 확장자만, 시험 모드에서는 부르지 않는다');
   const rc = fsrc.slice(fsrc.indexOf('async function resolveCand('), fsrc.indexOf('async function pathOfTok('));
   const jd = fsrc.slice(fsrc.indexOf('async function judge('), fsrc.indexOf('async function resolveCand('));
-  assert.ok(/if \(v\.ok && v\.out\) \{ const k = knownPaths\(w\); if \(!k\.has\(abs\) && !k\.has\(real\)\) return \{ ok: false, reason: 'outside' \}; \}/.test(jd), '작업 공간 밖(realpath)은 이 세션이 만든 파일일 때만: 폴더 링크로 밖을 열지 못한다');
-  assert.ok(rc.indexOf('known.has(abs)') > 0 && rc.indexOf('known.has(abs)') < rc.indexOf('await judge('), '작업 공간 밖이고 이 세션이 만들지 않은 경로는 파일 시스템을 보기 전에 거부한다');
+  assert.ok(/if \(v\.ok && v\.out\) \{ const k = knownPaths\(w\); if \(!k\.has\(abs\) && !k\.has\(real\) && !L\.fileMadeOk\(\{ real, home: home\(\), st, since: sinceOf\(w\) \}\)\) return \{ ok: false, reason: 'outside' \}; \}/.test(jd), '작업 공간 밖(realpath)은 이 세션이 만든 파일이거나 이 대화가 시작한 뒤 바뀐 결과물일 때만: 폴더 링크로 밖을 열지 못한다');
+  assert.ok(rc.indexOf('known.has(abs)') > 0 && rc.indexOf('known.has(abs)') < rc.indexOf('await judge(') && rc.indexOf('!L.fileMadeCand(abs, home())) return null') > 0 && rc.indexOf('!L.fileMadeCand(abs, home())) return null') < rc.indexOf('await judge('), '작업 공간 밖이고 이 세션이 만들지 않았고 결과물 자리도 아닌 경로는 파일 시스템을 보기 전에 거부한다');
   const lh = fsrc.slice(fsrc.indexOf("ipcMain.handle('files:list'"), fsrc.indexOf('const MIME'));
   assert.ok(!/\bp: x\.p|path: x\.p/.test(lh), '목록에는 절대 경로를 넣지 않는다');
   for (const k of ['filesList', 'filesRead', 'filesOpen', 'filesReveal']) assert.ok(new RegExp(k + ': \\(id[,)]').test(pre), k);
