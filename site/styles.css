@@ -427,13 +427,13 @@ details p{padding:0 40px 22px 0;color:var(--text2);font-size:17px}
 @media(max-width:400px){.demo-dot{font-size:12.5px}}
 @media(prefers-reduced-motion:reduce){.dm-flow.dm-in>*{animation:none}}
 
-/* Maru, the two-legged 3D dog from the Mac app, on top of the window. A still picture first; main.js swaps in the live canvas and walks it along the edge. */
-.maru3d{position:absolute;right:calc(50% - var(--dog) / 2);bottom:100%;width:var(--dog);height:var(--dog);margin-bottom:calc(var(--dog) * -.05);cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* Maru, the 3D dog from the phone app, behind the window. A still picture first; main.js swaps in the live canvas when WebGL works. */
+.maru3d{position:absolute;right:calc(50% - var(--dog) / 2);bottom:100%;width:var(--dog);height:var(--dog);margin-bottom:-6px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .maru3d img,.maru3d canvas{position:absolute;inset:0;width:100%;height:100%}
 .maru3d [hidden]{display:none}
 .mem-night p{flex:1;min-width:0}
-.mem-dog{flex:none;align-self:flex-end;width:68px;height:auto;margin-bottom:-16px}
-@media(max-width:520px){.mem-night .mem-dog{width:58px;margin:0 0 0 auto;align-self:center}.mem-night p{order:1;flex:0 0 100%}}
+.mem-dog{flex:none;align-self:flex-end;width:96px;height:auto;margin-bottom:-16px}
+@media(max-width:520px){.mem-night .mem-dog{width:72px;margin:0 0 0 auto;align-self:center}.mem-night p{order:1;flex:0 0 100%}}
 /* Maru speaking: a cream bubble next to a still picture */
 .dog-say{display:flex;align-items:flex-start;justify-content:flex-end;gap:4px}
 .dog-say img{flex:none;display:block}

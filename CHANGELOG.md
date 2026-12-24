@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- The dog on your phone keeps the same eye size when it turns its head. Before, the nearer eye shrank and the farther one grew.
+
 ## [1.10.20] - 2026-12-24
 
 ### Changed

@@ -28,7 +28,7 @@ Until they exist, the page shows a placeholder with the logo. The first paint of
 
 ## Maru pictures
 
-The logo, favicon, link preview (`og.png`) and the dog stills (`maru-*.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog in the hero is `assets/maru3d.js`, a copy of `app/renderer/maru3d.js`. Copy it again when the source changes.
+The logo, favicon, link preview (`og.png`) and the dog stills (`maru-*.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog in the hero is `assets/dog3d.js`, a copy of `app/renderer/mobile/dog3d.js`. Copy it again when the source changes.
 
 ## Copy check
 

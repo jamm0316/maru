@@ -105,44 +105,39 @@
 
   apply();
 
-  // Maru in the hero: strolls on two legs along the top of the window, looks at the pointer, does a small act now and then, and hops when clicked.
+  // Maru in the hero: looks at the pointer, blinks, does a small act now and then, and hops when clicked.
   (function () {
-    var box = document.querySelector('.maru3d'), B = window.MaruBody;
-    if (!box || !B || reduced || !('IntersectionObserver' in window)) return;
-    var cv = box.querySelector('canvas'), still = box.querySelector('img'), floor = box.parentNode.querySelector('.mock');
-    var px = Math.min(640, Math.round(box.clientWidth * (window.devicePixelRatio || 1)));
-    var aim = { x: 0, y: 0 }, eye = { x: 0, y: 0 }, up = 0, x = 0, to = 0, side = 1, walking = false, wait = 1500, actIn = 700, acts = ['wink', 'tilt', 'look', 'nod', 'lean'], i = 0;
-    var step = B.MaruRig.prototype.step;
-    B.MaruRig.prototype.step = function (s) { // the head follows the pointer while Maru stands
-      var p = step.apply(this, arguments), on = s === 'idle' && !this.act;
-      eye.x += ((on ? aim.x : 0) - eye.x) * 0.2; eye.y += ((on ? aim.y : 0) - eye.y) * 0.2;
-      p.hr[0] -= eye.y * 0.2; p.hr[1] += eye.x * 0.45; p.look[0] += eye.x; p.look[1] += eye.y;
-      up = p.hop; p.hop = 0; // jumps move the whole box, so the ears are not cut off by the canvas edge
-      return p;
-    };
-    function tick(dt) {
-      var size = box.clientWidth;
-      if (walking) {
-        var d = to - x, go = size * 0.33 * dt / 1000; // matches the stride, so the feet do not slide
-        if (Math.abs(d) <= go) { x = to; walking = false; wait = 5000 + Math.random() * 3000; actIn = 900; dog.pose('idle'); } else { x += d > 0 ? go : -go; dog.pose('walk', d > 0 ? 1 : -1); }
-        return;
-      }
-      wait -= dt; actIn -= dt;
-      if (actIn <= 0 && wait > 2400) { dog.play(acts[i++ % acts.length]); actIn = Infinity; }
-      if (wait <= 0) { to = side * Math.max(0, (floor.clientWidth - size * 0.6) / 2); side = -side; walking = Math.abs(to - x) > 1; if (!walking) wait = 5000; }
+    var box = document.querySelector('.maru3d'), D3 = window.MaruDog3D;
+    if (!box || !D3 || reduced || !('IntersectionObserver' in window)) return;
+    var cv = box.querySelector('canvas'), still = box.querySelector('img'), calm = window.matchMedia('(prefers-reduced-motion: reduce)'), dog = new D3.Dog3D(cv, Math.min(640, Math.round(box.clientWidth * (window.devicePixelRatio || 1))));
+    if (!dog.ok) return;
+    var aim = { x: 0, y: 0 }, on = false, seen = false, raf = 0, last = 0, start = performance.now();
+    var shutAt = start + 1800, actAt = start + 1200, acts = ['wink', 'tilt', 'look', 'nod', 'lean'], i = 0;
+    // The still picture comes back whenever the canvas cannot draw (lost WebGL context) or motion is turned off.
+    function show(live) { cv.hidden = !live; still.hidden = live; }
+    function frame(now) {
+      raf = 0;
+      if (!on) return;
+      raf = requestAnimationFrame(frame);
+      if (now - last < 32) return;
+      last = now;
+      if (now > shutAt + 130) shutAt = now + 2200 + Math.random() * 2600;
+      if (now > actAt) { dog.play(acts[i++ % acts.length], now); actAt = now + 5500 + Math.random() * 3000; }
+      show(dog.draw('idle', now - start, now, now > shutAt, aim, false));
     }
-    // The still picture stays until the first drawn frame, and comes back when motion is turned off.
-    function scene(c, body, calm) {
-      body(0, 0, px); cv.style.visibility = calm ? 'hidden' : ''; still.style.visibility = calm ? '' : 'hidden';
-      box.style.transform = calm ? '' : 'translate(' + x.toFixed(1) + 'px,' + (-up * box.clientWidth).toFixed(1) + 'px)';
+    function run() {
+      on = seen && !document.hidden && !calm.matches;
+      if (calm.matches) show(false);
+      if (on && !raf) raf = requestAnimationFrame(frame);
     }
-    cv.width = cv.height = px; cv.style.visibility = 'hidden'; cv.hidden = false;
-    var dog = B.put(cv, { px: px, max: px, far: true, tick: tick, scene: scene });
+    new IntersectionObserver(function (en) { seen = en[en.length - 1].isIntersecting; run(); }).observe(box);
+    document.addEventListener('visibilitychange', run);
+    if (calm.addEventListener) calm.addEventListener('change', run);
     window.addEventListener('pointermove', function (e) {
       var r = box.getBoundingClientRect(), lim = function (n) { return Math.max(-1, Math.min(1, n)); };
       aim = { x: lim((e.clientX - r.left - r.width / 2) / 420), y: lim((r.top + r.height * 0.4 - e.clientY) / 420) };
     }, { passive: true });
-    box.addEventListener('click', function () { if (walking) { walking = false; dog.set('idle'); } wait = 5000; actIn = Infinity; dog.play(i++ % 2 ? 'spin' : 'hop'); });
+    box.addEventListener('click', function () { var now = performance.now(); dog.play(i++ % 2 ? 'spin' : 'hop', now); actAt = now + 5500; });
   })();
 
   // Scroll reveal.

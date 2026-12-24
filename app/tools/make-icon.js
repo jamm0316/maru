@@ -10,7 +10,6 @@ const path = require('path');
 
 // 마루의 얼굴은 하나다: 폰 화면의 3D 강아지(renderer/mobile/dog3d.js)가 윙크하는 얼굴. 폰 홈 화면 아이콘(mobile R23)과 같은 도안을
 // 같은 셰이더로 크게 그린다. 도안의 사본을 두지 않으려고 dog3d.js 를 읽어 카메라와 꼬리 자리만 바꾼다. 트레이 아이콘은 앉은 강아지 도트다.
-// 온몸은 PC 화면의 두 발 마루다(아래 BODY_SRC).
 const DOG_SRC = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'mobile', 'dog3d.js'), 'utf8');
 const swap = (s, from, to) => { if (!s.includes(from)) throw new Error('dog3d.js 에서 「' + from + '」를 찾지 못했다'); return s.replace(from, to); };
 const BRAND_BG = ['#FFFAEE', '#FFE0A8']; // 폰 아이콘과 같은 크림색 바탕(위 → 아래)
@@ -18,12 +17,10 @@ const BRAND_BG = ['#FFFAEE', '#FFE0A8']; // 폰 아이콘과 같은 크림색 �
 const FACE_SRC = [['zoom=1.08,cy=.3', 'zoom=1.,cy=.3'], ['.02+(5.4-D)*.125', '.22+(5.4-D)*.125'], ['vec2(0.,cy)', 'vec2(-.02,cy)'], ['vec3(.34,-.84,-.22)', 'vec3(-.2,-.9,-.5)']].reduce((s, [a, b]) => swap(s, a, b), DOG_SRC);
 const POSE = { blink: 0, wink: 0, lie: 0, smile: 0, perk: 0, off: 0, hop: 0, br: 0, wag: 0, pawL: 0, pawR: 0, D: 5.4, spin: 0, sq: 1 };
 const FACE = { src: FACE_SRC, v: { ...POSE, wink: 1, smile: 1, perk: 0.15 }, hr: [0, -0.08, -0.14] };
-// 랜딩의 온몸 그림은 PC 화면의 두 발 마루(renderer/maru3d.js)다: [상태, 덮을 값]
-const BODY_SRC = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'maru3d.js'), 'utf8');
-const STAND = ['idle', { smile: 1, perk: 0.3 }];
-const WORK = ['work', {}];
-const NEED = ['need', { smile: 1 }];
-const NAP = ['nap', { blink: 1 }];
+const SIT = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.3 }, hr: [0, 0.1, -0.06] };
+const WORK = { src: DOG_SRC, v: { ...POSE, perk: 0.2, pawL: 0.16, wag: 0.14 }, hr: [0.22, 0.1, 0], look: [0, -1] };
+const NEED = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.85, wag: 0.2 }, hr: [-0.06, 0.12, 0.16] };
+const NAP = { src: DOG_SRC, v: { ...POSE, lie: 1, blink: 1 }, hr: [0.05, 0.15, 0.1] };
 
 // 메뉴 막대 아이콘용 격자 18x18. 앉은 강아지(오른쪽을 본다). 직접 찍은 도트다.
 // 머리 윗선은 둥글고, 귀는 머리 뒤쪽에서 아래로 늘어지며 목과 사이에 투명 1칸이 있다. 눈 구멍은 한 칸.
@@ -150,7 +147,8 @@ function trayPng(rows, k) {
 }
 
 // 3D 강아지 한 장. 두 배로 그려 줄인다(셰이더에는 가장자리 다듬기가 없다). bg 가 있으면 비치지 않게 채운다(여백·둥근 모서리·테두리 없음; macOS 가 자기 마스크를 씌운다).
-async function dogShot(win, pose, size, { bg = null } = {}) {
+// 돌려주는 값은 type 형식의 바이트다. crop 이면 투명한 가장자리를 잘라 낸다.
+async function dogShot(win, pose, size, { bg = null, type = 'image/png', crop = false } = {}) {
   const url = await win.webContents.executeJavaScript(`(() => {
     const module = undefined; const cv = document.createElement('canvas'); const px = ${size * 2};
     (0, eval)(${JSON.stringify(pose.src)});
@@ -163,28 +161,14 @@ async function dogShot(win, pose, size, { bg = null } = {}) {
     if (bg) { const g = c.createLinearGradient(0, 0, 0, ${size}); g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]); c.fillStyle = g; c.fillRect(0, 0, ${size}, ${size}); }
     c.drawImage(cv, 0, 0, ${size}, ${size});
     G.getExtension('WEBGL_lose_context').loseContext();
-    return o.toDataURL('image/png');
+    if (!${crop}) return o.toDataURL(${JSON.stringify(type)}, 0.92);
+    const a = c.getImageData(0, 0, ${size}, ${size}).data; let x0 = ${size}, y0 = ${size}, x1 = 0, y1 = 0;
+    for (let y = 0; y < ${size}; y++) for (let x = 0; x < ${size}; x++) if (a[(y * ${size} + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const p = document.createElement('canvas'); p.width = x1 - x0 + 1; p.height = y1 - y0 + 1; p.getContext('2d').drawImage(o, -x0, -y0);
+    return p.toDataURL(${JSON.stringify(type)}, 0.92);
   })()`);
-  return bytesOf(url);
-}
-function bytesOf(url) {
   if (!url) throw new Error('3D 그림을 그리지 못했다(WebGL 없음). --enable-unsafe-swiftshader 를 붙여 다시 돌린다');
   return Buffer.from(url.split(',')[1], 'base64');
-}
-/* global document */
-// 창 안에서 돈다: 캔버스를 type 형식의 data 주소로. crop 이면 투명한 가장자리를 잘라 낸다
-function cropped(o, type, crop) {
-  if (!crop) return o.toDataURL(type, 0.92);
-  const S = o.width; const a = o.getContext('2d').getImageData(0, 0, S, S).data; let x0 = S, y0 = S, x1 = 0, y1 = 0;
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (a[(y * S + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  const p = document.createElement('canvas'); p.width = x1 - x0 + 1; p.height = y1 - y0 + 1; p.getContext('2d').drawImage(o, -x0, -y0);
-  return p.toDataURL(type, 0.92);
-}
-// 두 발 마루의 온몸 한 장
-async function bodyShot(win, [state, more], size, { type = 'image/png', crop = false } = {}) {
-  await win.webContents.executeJavaScript('if (!window.MaruBody) {' + BODY_SRC + '};0');
-  return bytesOf(await win.webContents.executeJavaScript(`(() => { const o = document.createElement('canvas'); o.width = o.height = ${size};
-    return MaruBody.shoot(o, 'golden', false, ${JSON.stringify(state)}, ${JSON.stringify(more)}) ? (${cropped})(o, ${JSON.stringify(type)}, ${crop}) : ''; })()`));
 }
 
 // icns 는 머리 8바이트(형식, 전체 길이) 뒤에 크기별 PNG 를 이어 붙인 묶음이다. iconutil 없이 만들어 어느 컴퓨터에서나 같다.
@@ -215,9 +199,9 @@ async function brand() {
   fs.writeFileSync(path.join(__dirname, '..', 'renderer', 'brand.png'), shrink(img, 96));
   if (fs.existsSync(site)) {
     for (const [name, px] of [['logo.png', 120], ['favicon.png', 64], ['apple-touch-icon.png', 180]]) fs.writeFileSync(path.join(site, name), shrink(img, px));
-    for (const [name, pose, px] of [['maru-stand', STAND, 720], ['maru-work', WORK, 360], ['maru-need', NEED, 480]]) fs.writeFileSync(path.join(site, name + '.webp'), await bodyShot(win, pose, px, { type: 'image/webp' }));
-    fs.writeFileSync(path.join(site, 'maru-nap.webp'), await bodyShot(win, NAP, 300, { type: 'image/webp', crop: true }));
-    await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await bodyShot(win, STAND, 700, { crop: true }))));
+    for (const [name, pose, px] of [['maru-sit', SIT, 720], ['maru-work', WORK, 360], ['maru-need', NEED, 480]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
+    fs.writeFileSync(path.join(site, 'maru-nap.webp'), await dogShot(win, NAP, 300, { type: 'image/webp', crop: true }));
+    await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await dogShot(win, SIT, 700, { crop: true }))));
     await new Promise((r) => setTimeout(r, 600));
     fs.writeFileSync(path.join(site, 'og.png'), (await win.webContents.capturePage({ x: 0, y: 0, width: 1200, height: 630 })).toPNG());
   }
