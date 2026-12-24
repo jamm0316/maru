@@ -44,10 +44,11 @@ function sdogScene(c, body, still) {
   body(x - 46, SDOG_BASE - 88, 92);
   for (const q of props) if (q.k === 'bowl') sdogProp(c, q); // 그릇은 손에 든 것처럼 앞에
 }
+const activeBreed = () => { const w = wsList.find((x) => x.id === activeId); return w ? Lib.dogBreed(w) : 'golden'; }; // 고른 작업 공간의 친구. 없으면 마루
 function sdogStart() {
   if (sdog.ref) sdog.ref.stop();
   Object.assign(sdog, { plan: [], i: 0, t: 0, x: Lib.SDOG_W / 2, dir: 1, kind: '', typing: false, lastInput: performance.now() });
-  sdog.ref = window.MaruBody.put($('read-start-dog'), { px: 184, far: true, tick: sdogTick, scene: sdogScene });
+  sdog.ref = window.MaruBody.put($('read-start-dog'), { breed: activeBreed(), px: 184, far: true, tick: sdogTick, scene: sdogScene });
 }
 function sdogStop() { if (sdog.ref) { sdog.ref.stop(); sdog.ref = null; } }
 readTa.addEventListener('input', () => { sdog.lastKey = performance.now(); sdog.lastInput = sdog.lastKey; });

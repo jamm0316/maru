@@ -1898,7 +1898,7 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail .ws.kid .dog{width:22px;height:22px;border-radius:7px}
 .rail .ws.kid{margin-left:0}
 .rail .ws.kid::before,.rail .ws.kid:not(.last)::after{display:none}
-.rail .ws .sb{right:2px;top:2px;bottom:auto}
+.rail .ws .sb{right:-3px;bottom:-3px} /* 정면 얼굴의 눈을 가리지 않는 자리 */
 .rail .ws-badge{position:absolute;left:4px;bottom:-2px;margin:0;padding:0 5px;font-size:10px;line-height:14px;border-radius:7px;order:0}
 .rail .ws .na{position:absolute;left:-3px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--rowbg);pointer-events:none}
 .ws-cnote{position:fixed;z-index:60;max-width:320px;padding:6px 10px;border:1px solid var(--line2);border-radius:8px;background:var(--box2);color:var(--soft);font-size:12px;line-height:1.4;box-shadow:var(--shadow-1);pointer-events:none}

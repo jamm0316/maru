@@ -4,9 +4,15 @@
 // 몸짓(MaruRig)은 화면 없이 값만 계산한다. 그리기(engine)는 WebGL 문맥 하나로 하고 자리(put)마다 2D 캔버스에 옮긴다. 보이지 않는 자리와 숨은 창에서는 그리지 않는다
 (function () {
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
-// map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈
+// map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈. BR: 종류(0 골든, 1 푸들, 2 말티즈, 3 코기, 4 비글). 몸·눈·코는 같고 귀·머리·주둥이·무늬·꼬리로 종을 가른다.
+// NY·NZ·NS: 코의 높이·앞뒤·크기, ES: 눈 크기(engine.use 가 프로그램 앞에 붙인다)
 const FS = `precision highp float;
-uniform vec2 R;uniform float blink,smile,perk,hop,br,wag,off,by,roll,bow,fpL,fpR;uniform vec3 hr,HL,HR,FL,FR;const float zoom=1.4,cy=-.07;uniform vec2 look;uniform float D,spin,sq,wink;
+#if BR==0
+#define STEPS 72
+#else
+#define STEPS 96
+#endif
+uniform vec2 R;uniform float blink,smile,perk,hop,br,wag,off,by,roll,bow,fpL,fpR;uniform vec3 hr,HL,HR,FL,FR;uniform float zoom,cy;uniform vec2 look;uniform float D,spin,sq,wink;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 float ell(vec3 p,vec3 r){float k0=length(p/r),k1=length(p/(r*r));return k0*(k0-1.)/k1;}
 float cap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.))-r;}
@@ -18,35 +24,96 @@ float leg(vec3 p,float x,vec3 F,float a){float d=cap(p,vec3(x,-.9+by,0.),F+vec3(
 float arm(vec3 p,float x,vec3 H){return smin(cap(p,vec3(x,-.36,.05),H,.112),length(p-H)-.142,.06);}
 float bk(float x){return x>0.?max(blink,wink):blink;}
 vec2 un(vec2 a,vec2 b){return a.x<b.x?a:b;}
+float curl(vec3 p){return .016*sin(p.x*17.)*sin(p.y*17.+.6)*sin(p.z*17.);}
+float rbox(vec3 p,vec3 b,float r){vec3 d=abs(p)-b+r;return length(max(d,0.))+min(max(d.x,max(d.y,d.z)),0.)-r;}
 vec2 map(vec3 p){
-  p=bd(p);float lg=min(leg(p,-.19,FL,fpL),leg(p,.19,FR,fpR));p=up(p);
-  float b=ell(p-vec3(0.,-.56,0.),vec3(.45,.48,.4)*(1.+vec3(br,0.,br)));
+  p=bd(p);vec3 pl=p;float lg=min(leg(p,-.19,FL,fpL),leg(p,.19,FR,fpR));p=up(p);
+#if BR==2
+  vec3 bs=vec3(.49,.5,.43);
+#elif BR==3
+  vec3 bs=vec3(.5,.5,.42);
+#else
+  vec3 bs=vec3(.45,.48,.4);
+#endif
+  float b=ell(p-vec3(0.,BR==3?-.6:-.56,0.),bs*(1.+vec3(br,0.,br)));
   b=smin(b,lg,.1);
   b=smin(b,min(arm(p,-.36,HL),arm(p,.36,HR)),.05);
   vec3 t=p-vec3(.24,-.82,-.26);t.xy*=rot(-wag);
+#if BR==1
+  b=smin(b,cap(t,vec3(0.),vec3(.3,.26,-.02),.07),.06);b=min(b,length(t-vec3(.36,.38,-.02))-.17+curl(t));
+  {float pm=min(length(p-HL)-.185,length(p-HR)-.185);b=min(b,pm+curl(p));vec3 lp=pl;float f=min(length(lp-FL-vec3(0.,.13,0.)),length(lp-FR-vec3(0.,.13,0.)))-.2;b=min(b,f+curl(lp));}
+#elif BR==2
+  b=smin(b,cap(t,vec3(0.),vec3(.26,.3,.02),.13),.12);b=smin(b,ell(t-vec3(.2,.5,.04),vec3(.2,.17,.17)),.1);
+#elif BR==3
+  b=smin(b,length(t-vec3(.18,.1,-.02))-.14,.08);
+#elif BR==4
+  b=smin(b,cap(t,vec3(0.),vec3(.34,.46,-.02),.085),.1);
+#else
   b=smin(b,cap(t,vec3(0.),vec3(.34,.16,-.02),.11),.12);b=smin(b,ell(t-vec3(.46,.33,-.02),vec3(.15,.2,.14)),.12);
+#endif
   vec3 q=hs(p);vec3 e=vec3(sqrt(q.x*q.x+.006),q.yz);
+#if BR==1
+  float h=ell(q-vec3(0.,.44,0.),vec3(.6,.58,.54));
+#elif BR==3
+  float h=ell(q-vec3(0.,.42,0.),vec3(.7,.54,.54));
+#elif BR==4
+  float h=ell(q-vec3(0.,.44,0.),vec3(.63,.6,.56));
+#else
   float h=ell(q-vec3(0.,.44,0.),vec3(.68,.6,.56));
-  h=smin(h,ell(e-vec3(.27,.24,.26),vec3(.27,.24,.26)),.2);
+#endif
+  h=smin(h,ell(e-vec3(BR==3?.33:BR==1?.23:.27,.24,.26),vec3(.27,.24,.26)),.2);
+#if BR==1
+  h=smin(h,ell(q-vec3(0.,.24,.52),vec3(.18,.145,.24)),.09);
+#elif BR==2
+  h=smin(h,ell(q-vec3(0.,.24,.45),vec3(.21,.155,.17)),.1);
+#elif BR==3
+  h=smin(h,ell(q-vec3(0.,.23,.49),vec3(.24,.17,.27)),.12);
+#elif BR==4
+  h=smin(h,rbox(q-vec3(0.,.23,.49),vec3(.2,.14,.2),.11),.08);
+#else
   h=smin(h,ell(q-vec3(0.,.25,.46),vec3(.25,.18,.2)),.12);
   h=smin(h,ell(q-vec3(.02,.97,.1),vec3(.1,.07,.1)),.1);
+#endif
   vec2 r=vec2(smin(b,h,.06),1.);
+#if BR==1
+  float tk=min(length(q-vec3(0.,1.08,.02))-.27,length(e-vec3(.25,.97,.02))-.23);r=un(r,vec2(smin(r.x,tk+curl(q),.05),1.));
+  vec3 a=e-vec3(.52,.66,0.);a.xy*=rot(mix(0.,-.6,perk));float er=smin(ell(a-vec3(.16,-.24,.02),vec3(.22,.34,.24)),length(a-vec3(.2,-.5,.03))-.235,.06)+curl(q);r=un(r,vec2(er,2.));
+#elif BR==2
+  float tk=smin(ell(q-vec3(0.,1.13,.02),vec3(.17,.15,.16)),ell(q-vec3(0.,1.,.04),vec3(.3,.09,.26)),.1);r=un(r,vec2(smin(r.x,tk,.08),1.));
+  vec3 a=e-vec3(.46,.82,.02);a.xy*=rot(mix(-.1,-.5,perk));float er=smin(ell(a-vec3(.12,-.42,.02),vec3(.19,.58,.3)),ell(a-vec3(.17,-.8,.04),vec3(.2,.3,.26)),.15);er+=.007*sin(a.x*38.+a.z*24.);r=un(r,vec2(er,2.));
+#elif BR==3
+  vec3 a=e-vec3(.4,.76,-.02);a.xy*=rot(mix(.42,.2,perk));float eh=clamp(a.y/.42,0.,1.);float er=(length(vec3(a.x,a.y-.42*eh,a.z*1.9))-mix(.3,.095,eh*(1.45-.45*eh)))*.55;r=un(r,vec2(smin(r.x,er,.05),er<r.x?2.:1.));
+#elif BR==4
+  vec3 a=e-vec3(.52,.62,.02);a.xy*=rot(mix(.1,-.5,perk));float er=ell(a-vec3(.11,-.47,.03),vec3(.17,.58,.25));r=un(r,vec2(er,2.));
+#else
   vec3 a=e-vec3(.44,.8,-.02);a.xy*=rot(mix(-.2,-.72,perk));
   float er=ell(a-vec3(.09,-.32,.03),vec3(.19,.42,.24));r=un(r,vec2(er,2.));
-  float n=ell(q-vec3(0.,.345,.655),vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(q-vec3(0.,.31,.655),vec3(.04,.05,.04)),.03),3.));
-  vec3 ey=e-vec3(.245,.485,.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
-  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)),4.));
-  r.x*=min(1.,sq)*.95;return r;}
+#endif
+  vec3 nq=(q-vec3(0.,NY,NZ))/NS;float n=ell(nq,vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(nq+vec3(0.,.035,0.),vec3(.04,.05,.04)),.03)*NS,3.));
+  vec3 ey=e-vec3(.245,.485,BR==1||BR==3?.45:BR==4?.46:.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
+  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)*ES),4.));
+  r.x*=min(1.,sq)*(BR==1?.8:.95);return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
 float ns(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
   vec2 u=(gl_FragCoord.xy*2.-R)/R.y;vec3 ro=vec3(0.,.02+(5.4-D)*.29,D),rd=normalize(vec3(u*zoom+vec2(0.,cy),-5.4)+vec3(0.,-.12,0.));
   float t=D-1.7,md=9.,mt=t;vec2 h=vec2(1.,0.);bool hit=false;
-  for(int i=0;i<72;i++){h=map(ro+rd*t);if(h.x<md){md=h.x;mt=t;}if(h.x<.0012){hit=true;break;}t+=h.x*.85;if(t>D+1.8)break;}
+  for(int i=0;i<STEPS;i++){h=map(ro+rd*t);if(h.x<md){md=h.x;mt=t;}if(h.x<.0012){hit=true;break;}t+=h.x*.85;if(t>D+1.8)break;}
   float px=2.*zoom/R.y*D/5.4;float al=hit?1.:1.-smoothstep(0.,px*1.6,md);if(al<=.01){gl_FragColor=vec4(0.);return;}
   vec3 p=ro+rd*(hit?t:mt);h=map(p);vec3 n=nor(p);vec3 lq=bd(p);vec3 q=up(lq);vec3 hq=hs(q);
-  float m=h.y;vec3 c;vec3 G=vec3(.96,.70,.38),W=vec3(1.,.93,.81),E=vec3(.74,.46,.21);
+  float m=h.y;vec3 c;vec3 W=vec3(1.,.93,.81);
+#if BR==1
+  vec3 G=vec3(.66,.635,.66),E=vec3(.5,.47,.51);W=vec3(.8,.78,.8);
+#elif BR==2
+  vec3 G=vec3(.985,.965,.93),E=vec3(.9,.85,.79);W=G;
+#elif BR==3
+  vec3 G=vec3(.82,.52,.28),E=G;
+#elif BR==4
+  vec3 G=vec3(.66,.41,.25),E=vec3(.33,.2,.13);
+#else
+  vec3 G=vec3(.96,.70,.38),E=vec3(.74,.46,.21);
+#endif
   float inHead=step(-.12,hq.y)*step(hq.y,1.2);
   if(m<1.5){c=G;
     float w=1.-smoothstep(.25,.33,length((hq-vec3(0.,.21,.5))*vec3(.85,1.2,.8)));
@@ -55,11 +122,29 @@ void main(){
     float pw=1.-smoothstep(.15,.19,min(length(q-HL),length(q-HR)));
     pw=max(pw,1.-smoothstep(.2,.25,min(length((lq-FL-vec3(0.,-.03,.1))*vec3(1.,1.4,.8)),length((lq-FR-vec3(0.,-.03,.1))*vec3(1.,1.4,.8)))));
     float tl=smoothstep(.52,.64,q.x)*step(q.z,-.12)*step(q.y,0.);
+#if BR==4
+    float sd=smoothstep(.2,.08,q.z)*step(q.y,-.1)*smoothstep(-.98,-.86,q.y);c=mix(c,vec3(.2,.15,.13),sd*(1.-inHead*step(.0,hq.y)));tl=smoothstep(.44,.5,q.x)*step(q.z,-.12)*step(q.y,.2);
+#endif
+#if BR==3||BR==4
+    float bw=BR==3?.085:.062;float bz=(1.-smoothstep(bw,bw+.045,abs(hq.x)*(1.4-.5*hq.y)))*smoothstep(.2,.3,hq.z)*step(.2,hq.y)*(1.-smoothstep(.84,.96,hq.y));w=max(w,bz);
+    pw=max(pw,1.-smoothstep(-1.12,-1.04,lq.y));
+#endif
+#if BR==1
+    pw=0.;tl=0.;ch*=.35;
+#endif
     c=mix(c,W,clamp(max(max(w,ch*(1.-inHead*step(.1,hq.y))),max(pw,tl)),0.,1.));
     float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z)*.5);
     if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
-  }else if(m<2.5)c=E;else if(m<3.5)c=vec3(.09,.05,.04);else c=vec3(.05,.03,.03);
-  if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);}
+  }else if(m<2.5){c=E;
+#if BR==3
+    vec3 a=vec3(sqrt(hq.x*hq.x+.006),hq.yz)-vec3(.4,.76,-.02);a.xy*=rot(mix(.42,.2,perk));float eh=clamp(a.y/.42,0.,1.);c=mix(c,vec3(.95,.76,.66),(1.-smoothstep(-.09,-.05,length(vec2(a.x,a.y-.42*eh))-mix(.3,.095,eh*(1.45-.45*eh))))*step(0.,a.z));
+#endif
+  }else if(m<3.5)c=vec3(.09,.05,.04);else c=vec3(.05,.03,.03);
+  if(m<2.5){vec3 g=vec3(ns(q*42.),ns(q*42.+9.),ns(q*42.+21.))-.5;n=normalize(n+g*.1);
+#if BR==2
+    float sr=ns(vec3(q.x*34.,q.y*3.5,q.z*34.))-.5;n=normalize(n+vec3(sr,0.,sr)*.38);
+#endif
+  }
   vec3 l=normalize(vec3(-.55,.85,.75));float d=dot(n,l),w=clamp(d*.6+.4,0.,1.);
   float ao=1.;{float s=1.;for(int i=1;i<4;i++){float k=.07*float(i);ao-=s*(k-map(p+n*k).x)*1.5;s*=.6;}ao=clamp(ao,.35,1.);}
   float f=pow(1.-max(dot(n,-rd),0.),2.4);
@@ -150,37 +235,60 @@ class MaruRig {
   }
 }
 // ---- 그리기 ----
-const PX = 256; const FALLBACK = 'maru-stand.png'; // 가장 큰 자리(환영 120px)의 두 배 남짓. WebGL 을 못 쓰면 서 있는 그림 한 장으로 대신한다
-const UN = ['blink', 'wink', 'smile', 'perk', 'off', 'bow', 'hop', 'br', 'wag', 'by', 'roll', 'D', 'spin', 'sq', 'fpL', 'fpR', 'HL', 'HR', 'FL', 'FR', 'hr', 'look', 'R'];
+const PX = 256; // 가장 큰 자리(환영 120px)의 두 배 남짓
+const UN = ['blink', 'wink', 'smile', 'perk', 'off', 'bow', 'hop', 'br', 'wag', 'by', 'roll', 'D', 'spin', 'sq', 'fpL', 'fpR', 'HL', 'HR', 'FL', 'FR', 'hr', 'look', 'R', 'zoom', 'cy'];
+// 종류별 값(BREEDS 순서): 코 자리 [높이, 앞뒤], 온몸 카메라·얼굴 카메라 [당김, 높이], WebGL 을 못 쓸 때의 그림(tools/make-dogs.js 가 만든다)
+const BREEDS = ['golden', 'poodle', 'maltese', 'corgi', 'beagle'];
+const NOSE = [['.345', '.655'], ['.33', '.745'], ['.34', '.6'], ['.325', '.745'], ['.33', '.69']];
+const BODY = [[1.4, -0.07], [1.52, 0.05], [1.5, 0.03], [1.5, 0.03], [1.4, -0.07]];
+const FACE = [[0.92, 0.56], [1.09, 0.68], [1.02, 0.64], [0.96, 0.62], [0.92, 0.56]];
+const PICS = ['maru-stand.png', 'dogs/stand-poodle.png', 'dogs/stand-maltese.png', 'dogs/stand-corgi.png', 'dogs/stand-beagle.png'];
+const breedNo = (n) => Math.max(0, BREEDS.indexOf(n)); // 모르는 이름은 골든
 const engine = {
-  cv: null, g: null, u: null, ok: false, img: null,
+  cv: null, g: null, ext: null, ok: false, pics: {}, progs: {},
   start() {
     if (this.cv) return; const cv = this.cv = document.createElement('canvas'); cv.width = cv.height = PX;
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; this.fallback(); });
-    cv.addEventListener('webglcontextrestored', () => { this.init(); if (!this.ok) this.fallback(); wakeAll(); });
-    this.init(); if (!this.ok) this.fallback();
-  },
-  fallback() { // 문맥을 못 만들거나 도중에 잃으면 그림 한 장
-    if (this.img) { wakeAll(); return; }
-    const im = new Image(); im.onload = () => { this.img = im; wakeAll(); }; im.src = FALLBACK;
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.ok = false; wakeAll(); });
+    cv.addEventListener('webglcontextrestored', () => { this.init(); wakeAll(); });
+    this.init();
   },
   init() {
-    this.ok = false; const g = this.g = this.cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: true }); if (!g) return;
-    const p = g.createProgram();
-    for (const [t, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, FS]]) { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(p, o); }
-    g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) return;
-    g.useProgram(p); g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
-    const a = g.getAttribLocation(p, 'a'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
-    this.u = {}; for (const n of UN) this.u[n] = g.getUniformLocation(p, n);
-    this.ok = true;
+    this.ok = false; this.progs = {}; const g = this.g = this.cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'low-power', preserveDrawingBuffer: true }); if (!g) return;
+    this.ext = g.getExtension('KHR_parallel_shader_compile');
+    g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
+    g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0); this.ok = true;
+  },
+  // 종류마다 프로그램 하나를 처음 쓸 때 만든다. 만드는 동안 화면이 멈추지 않게 끝났는지 물어본다(wait: 묻지 않고 기다린다).
+  // 돌려주는 값: 'wait' 만드는 중, 'gl' 그릴 수 있다, 'pic' 그림 한 장으로 대신한다
+  use(br, face, wait) {
+    if (!this.ok) return 'pic';
+    const g = this.g; const key = br + (face ? 'f' : ''); let q = this.progs[key];
+    if (!q) {
+      q = this.progs[key] = { p: g.createProgram(), u: null, bad: false };
+      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n#define NS ${face ? '1.3' : '1.'}\n#define ES ${face ? '1.2' : '1.'}\n`; // 작게 쓰는 얼굴은 눈과 코를 조금 키운다
+      for (const [t, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, def + FS]]) { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(q.p, o); }
+      g.bindAttribLocation(q.p, 0, 'a'); g.linkProgram(q.p);
+    }
+    if (q.bad) return 'pic';
+    if (!q.u) {
+      if (this.ext && !wait && !g.getProgramParameter(q.p, this.ext.COMPLETION_STATUS_KHR)) return 'wait';
+      if (!g.getProgramParameter(q.p, g.LINK_STATUS)) { q.bad = true; return 'pic'; }
+      q.u = {}; for (const n of UN) q.u[n] = g.getUniformLocation(q.p, n);
+    }
+    return 'gl';
+  },
+  pic(br) { // 문맥이나 프로그램을 못 만들거나 도중에 잃으면 그림 한 장. 다 읽으면 다시 깨운다
+    if (this.pics[br] === undefined) { this.pics[br] = null; const im = new Image(); im.onload = () => { this.pics[br] = im; wakeAll(); }; im.src = PICS[br]; }
+    return this.pics[br];
   },
   // 2D 문맥 c 의 (x, y) 에 size 크기로 그린다. px 는 셰이더로 그리는 한 변의 화소 수
-  draw(c, pose, px, x, y, size) {
-    if (!this.ok) { if (this.img) c.drawImage(this.img, x, y, size, size); return; }
-    const g = this.g; g.viewport(0, 0, px, px); g.uniform2f(this.u.R, px, px);
-    for (const n in pose) { const q = pose[n]; if (!Array.isArray(q)) g.uniform1f(this.u[n], q); else if (q.length === 3) g.uniform3f(this.u[n], q[0], q[1], q[2]); else g.uniform2f(this.u[n], q[0], q[1]); }
+  draw(c, pose, px, x, y, size, br, face) {
+    if (this.use(br, face, true) !== 'gl') { const im = this.pic(br); if (im) c.drawImage(im, x, y, size, size); return; }
+    const g = this.g; const { p, u } = this.progs[br + (face ? 'f' : '')]; const [zoom, cy] = (face ? FACE : BODY)[br];
+    g.useProgram(p); g.viewport(0, 0, px, px); g.uniform2f(u.R, px, px); g.uniform1f(u.zoom, zoom); g.uniform1f(u.cy, cy);
+    for (const n in pose) { const q = pose[n]; if (!Array.isArray(q)) g.uniform1f(u[n], q); else if (q.length === 3) g.uniform3f(u[n], q[0], q[1], q[2]); else g.uniform2f(u[n], q[0], q[1]); }
     g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 3);
-    c.drawImage(this.cv, 0, PX - px, px, px, x, y, size, size);
+    c.drawImage(this.cv, 0, this.cv.height - px, px, px, x, y, size, size);
   },
 };
 // ---- 자리: 캔버스마다 하나. 타이머 하나가 보이는 자리만 돌린다 ----
@@ -206,6 +314,7 @@ function run() {
   if (next < Infinity) timer = setTimeout(run, Math.max(4, next - performance.now()));
 }
 function paint(o, now) {
+  const how = engine.use(o.breed); if (how === 'wait') { o.due = now + FAST_MS; return; } // 처음 쓰는 종류를 준비하는 동안은 앞 그림을 둔다
   const still = calm(); const dt = Math.min(100, Math.max(0, now - o.last)); o.last = now;
   if (o.tick && !still) o.tick(dt, now); // 무대가 상태·방향·자리를 정한다
   const want = still && o.tick ? 'idle' : o.want; // 동작 줄이기면 무대는 선 한 장
@@ -213,23 +322,32 @@ function paint(o, now) {
   if (now > o.blink + 130) o.blink = now + 2000 + Math.random() * 2000;
   const s = o.state; const pose = o.rig.step(s, now - o.at, now, now >= o.blink, still, o.far); const c = o.cv.getContext('2d');
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, o.cv.width, o.cv.height);
-  const px = Math.min(PX, o.px); if (o.scene) o.scene(c, (x, y, size) => engine.draw(c, pose, px, x, y, size), still); else engine.draw(c, pose, px, 0, 0, o.cv.width);
-  o.due = still || !engine.ok && !o.tick || s === 'off' && o.age > SETTLE_MS ? Infinity : now + (o.rig.act ? FAST_MS : SLOW[s] || FAST_MS);
+  const px = Math.min(PX, o.px); if (o.scene) o.scene(c, (x, y, size) => engine.draw(c, pose, px, x, y, size, o.breed), still); else engine.draw(c, pose, px, 0, 0, o.cv.width, o.breed);
+  o.due = still || how === 'pic' && !o.tick || s === 'off' && o.age > SETTLE_MS ? Infinity : now + (o.rig.act ? FAST_MS : SLOW[s] || FAST_MS);
 }
-// 캔버스 cv 에 마루를 둔다. px: 그리는 화소 수(정사각형), far: 늘 온몸, tick·scene: 무대 전용(칸마다 상태를 정하고 소품과 함께 그린다)
+// 캔버스 cv 에 강아지를 둔다. breed: 종류 이름(없으면 골든, 곧 마루), px: 그리는 화소 수(정사각형), far: 늘 온몸, tick·scene: 무대 전용(칸마다 상태를 정하고 소품과 함께 그린다)
 function put(cv, opt) {
   setup(); const p = opt || {}; const old = spots.get(cv); if (old) drop(old);
   const t0 = performance.now(); for (const q of spots.values()) if (!q.cv.isConnected && t0 - q.born > 1000) drop(q); // 보이기 전에 떼어 낸 자리 정리
-  const o = { cv, rig: new MaruRig(), px: p.px || cv.width, far: !!p.far, tick: p.tick || null, scene: p.scene || null, want: p.state || 'idle', state: '', at: 0, age: 0, born: t0, last: t0, blink: 0, due: 0, vis: false, seen: false };
+  const o = { cv, rig: new MaruRig(), breed: breedNo(p.breed), px: p.px || cv.width, far: !!p.far, tick: p.tick || null, scene: p.scene || null, want: p.state || 'idle', state: '', at: 0, age: 0, born: t0, last: t0, blink: 0, due: 0, vis: false, seen: false };
   spots.set(cv, o); io.observe(cv);
   return {
     set(s, dir) { if (dir) o.rig.dir = dir; if (o.want !== s) { o.want = s; wake(o); } },
     pose(s, dir) { o.want = s; if (dir) o.rig.dir = dir; }, // tick 안에서 부른다(다시 깨우지 않는다)
+    breed(n) { const b = breedNo(n); if (o.breed !== b) { o.breed = b; wake(o); } },
     play(n) { if (!calm()) { o.rig.play(n, performance.now()); } },
     stop() { if (spots.get(cv) === o) drop(o); const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); },
   };
 }
-const api = { ACTS, MaruRig, put };
+// 그림 파일을 만드는 도구(tools/make-dogs.js) 전용: 정면 얼굴이나 선 모습 한 장을 cv 크기의 3배로 그려 줄인다. 앱 화면에서는 부르지 않는다
+function shoot(cv, breed, face) {
+  engine.start(); const px = cv.width * 3; engine.cv.width = engine.cv.height = px; const br = breedNo(breed);
+  if (engine.use(br, face, true) !== 'gl') return false;
+  const rig = new MaruRig(); let p; for (let t = 0; t <= 1500; t += 33) p = rig.step('idle', t, 1000 + t, false, !face, true);
+  if (face) { p.hr = [0, 0, 0]; p.look = [0, 0]; }
+  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.clearRect(0, 0, cv.width, cv.height); engine.draw(c, p, px, 0, 0, cv.width, br, face); return true;
+}
+const api = { ACTS, BREEDS, MaruRig, put, shoot };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else globalThis.MaruBody = api;
 })();

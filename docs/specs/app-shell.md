@@ -95,7 +95,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 
 ### 강아지 얼굴과 STATUS 마루
 - 종류: `app/lib/workspace-data.js` 의 `dogBreed(w)`. 사용자가 고른 종류(`w.breed`, `DOG_SUB` 다섯 중 하나)가 있으면 그것(마루 작업 공간도, D-8). 없으면 `w.sub === true`(마루가 될 수 있는 작업 공간)는 골든, 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_HASH`(푸들·말티즈·코기·비글, 예전 넷 그대로라 이미 있는 작업 공간의 강아지가 바뀌지 않는다) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
-- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개가 있다(몸통 symbol 은 없다). 목록 줄은 `.dog` 에 `data-breed` 를 달아 종류별 바탕(`--dog-bg-*`)을 고르고, svg 에 --dog-ink 윤곽 필터(네 방향 drop-shadow .75px)를 건다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
+- 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개가 있고, 각각 정면 3D 얼굴 그림 `renderer/dogs/face-*.png` 한 장이다(사용자 결정 2026-12-24, 몸통 symbol 은 없다). 그림은 `app/tools/make-dogs.js` 가 `maru3d.js` 로 만든다. 리캡 카드는 크게 쓰므로 평면 그림 `rcdog-*` 를 쓴다. 목록 줄은 `.dog` 에 `data-breed` 를 달아 종류별 바탕(`--dog-bg-*`)을 고르고, svg 에 --dog-ink 윤곽 필터(네 방향 drop-shadow .75px)를 건다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 정면을 보고 상태에 따라 바뀌지 않는다. 귀 모양·털 색·무늬로 종류를 구별한다.
 
 | 상태 | 색 | 모양(10px) | 움직임 |
 |---|---|---|---|
@@ -109,8 +109,8 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | `unknown` | `--mute` | 빈 원 점선 1.5px | 없음 |
 | none | 없음 | 표지 없음 | 없음 |
 
-표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다. 안 읽음 고리는 연결 안 된 상태(`pending`·`unavailable`)가 되면 끈다(`unreadNext`). `exited` 에서는 볼 때까지 남긴다.
-- STATUS 그림: 두 발로 선 3D 마루 한 마리다(사용자 결정 2026-12-24, 폰 화면의 캐릭터와 같은 얼굴이고 PC 만 두 발로 선다). 작업 공간의 종류와 상관없이 늘 같은 마루이고, 작업 공간은 왼쪽 띠의 얼굴로 구별한다. 상태는 `app/lib/workspace-data.js` 의 `dogState(mode, bg)` 가 정하고 `renderBusy` 가 넘긴다.
+표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 자리는 얼굴의 오른쪽 아래다(정면 얼굴의 눈을 가리지 않는다). 얼굴 둘레에는 테두리가 없다. 안 읽음 고리는 연결 안 된 상태(`pending`·`unavailable`)가 되면 끈다(`unreadNext`). `exited` 에서는 볼 때까지 남긴다.
+- STATUS 그림: 두 발로 선 3D 강아지 한 마리다(사용자 결정 2026-12-24, 폰 화면의 캐릭터와 같은 얼굴이고 PC 만 두 발로 선다). 고른 작업 공간의 종류(`dogBreed`)를 따라 그 친구가 나온다. 고른 작업 공간이 없으면 마루(골든)다. 시작 화면도 같은 친구다(`activeBreed`). 상태는 `app/lib/workspace-data.js` 의 `dogState(mode, bg)` 가 정하고 `renderBusy` 가 넘긴다.
 
 | 상태 | `dogState` | 모습 | 동작 줄이기 |
 |---|---|---|---|
@@ -120,7 +120,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | idle, turnEnded + 백그라운드 작업(`bg`>0) | `alert` | 서서 귀를 세운다(내 차례라는 뜻은 그대로다. 걷기는 기다리라는 뜻이라 쓰지 않는다) | 귀를 세운 한 장 |
 | exited·pending·unavailable·none·unknown(훅이 없는 폴더 포함) | `off` | 앉아서 눈을 감고 색이 바랜다. 자세를 잡은 뒤 그리기를 멈춘다 | 앉은 한 장 |
 
-- 그리는 법: `renderer/maru3d.js` 가 PC 화면의 마루를 모두 그린다(STATUS, 시작 화면, 환영 단계, 리캡의 진행 막대·만드는 중·올리기 시트). WebGL 캔버스는 앱에 하나만 두고 자리마다 2D 캔버스로 옮겨 그린다(`MaruBody.put`). 자리가 보이지 않거나 창이 숨으면 멈춘다. 초당 장 수는 서 있을 때 약 15, 움직일 때 30 이다. WebGL 을 못 쓰면 `maru-stand.png` 한 장을 그린다. 자세 계산(`MaruRig`)은 화면 없이 시험한다. STATUS 캔버스는 `#core-dog`(176×176, 보이는 크기 88px, 위젯 안 72px)이고 땅선이 없다. 주황을 쓰지 않는다. 폰 화면(`renderer/mobile/dog3d.js`)은 이 파일을 쓰지 않고 예전 모습 그대로다(사용자 결정 2026-12-24). 메뉴 막대 아이콘(R13)과 목록 상태 표지는 bg 를 보지 않는다.
+- 그리는 법: `renderer/maru3d.js` 가 PC 화면의 마루와 친구들을 모두 그린다(몸·눈·코는 같고 귀·머리·주둥이·무늬·꼬리로 종을 가른다. 환영과 리캡은 늘 마루다. STATUS, 시작 화면, 환영 단계, 리캡의 진행 막대·만드는 중·올리기 시트). WebGL 캔버스는 앱에 하나만 두고 자리마다 2D 캔버스로 옮겨 그린다(`MaruBody.put`). 자리가 보이지 않거나 창이 숨으면 멈춘다. 초당 장 수는 서 있을 때 약 15, 움직일 때 30 이다. 종류마다 셰이더 프로그램을 처음 쓸 때 만들고, 준비되는 동안은 앞 그림을 둔다. WebGL 을 못 쓰면 종류별 그림(`maru-stand.png`, `dogs/stand-*.png`) 한 장을 그린다. 자세 계산(`MaruRig`)은 화면 없이 시험한다. STATUS 캔버스는 `#core-dog`(176×176, 보이는 크기 88px, 위젯 안 72px)이고 땅선이 없다. 주황을 쓰지 않는다. 폰 화면(`renderer/mobile/dog3d.js`)은 이 파일을 쓰지 않고 예전 모습 그대로다(사용자 결정 2026-12-24). 메뉴 막대 아이콘(R13)과 목록 상태 표지는 bg 를 보지 않는다.
 - 동작 줄이기: 마루는 상태마다 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳

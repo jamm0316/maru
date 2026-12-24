@@ -36,7 +36,7 @@
     cover() {
       const env = rcBtn('rc-env', undefined, () => rcStep(1)); env.setAttribute('aria-label', T('rc.open'));
       env.append(rcSvg('svg', { viewBox: '0 0 160 108', 'aria-hidden': 'true' }, rcSvg('rect', { width: 160, height: 108, rx: 8, class: 'rc-fy' }), rcSvg('path', { d: 'M4 6L80 58L156 6', class: 'rc-ln' }), rcUse('rc-paw', { x: 66, y: 40, width: 28, height: 28, class: 'rc-fr' })), rcEl('span', '', T(rcView.kind === 'half' ? 'rc.stamp.half' : 'rc.stamp.year', { y: rcView.year })));
-      return [rcIcon('dog-golden', '0 0 24 24', 'rc-face rc-up', { left: '-40px', bottom: '0', width: '440px', height: '440px' }), rcH(T(rcView.kind === 'half' ? 'rc.cover.half' : 'rc.cover.year'), 'rc-pre', { top: '32px', 'font-size': '46px', 'line-height': '52px' }), env];
+      return [rcIcon('rcdog-golden', '0 0 24 24', 'rc-face rc-up', { left: '-40px', bottom: '0', width: '440px', height: '440px' }), rcH(T(rcView.kind === 'half' ? 'rc.cover.half' : 'rc.cover.year'), 'rc-pre', { top: '32px', 'font-size': '46px', 'line-height': '52px' }), env];
     },
     pile(c) {
       const cap = rcEl('p', 'rc-h rc-s20', c.rate ? T('rc.rate.' + c.rate) : '', { top: '170px' });
@@ -81,7 +81,7 @@
       return out;
     },
     type(c) {
-      const face = rcIcon('dog-' + RC_DOG[c.type], '0 0 24 24', 'rc-face rc-pop' + (c.type === 'mix' ? ' mix' : ''), { left: '-40px', top: '140px', width: '528px', height: '528px' }); face.addEventListener('click', () => { if (!rcDragged) face.classList.toggle('tilt'); });
+      const face = rcIcon('rcdog-' + RC_DOG[c.type], '0 0 24 24', 'rc-face rc-pop' + (c.type === 'mix' ? ' mix' : ''), { left: '-40px', top: '140px', width: '528px', height: '528px' }); face.addEventListener('click', () => { if (!rcDragged) face.classList.toggle('tilt'); });
       const h = rcH('', '', { top: '26px', 'font-size': '20px', 'line-height': '28px' }); h.append(T(rcView.kind === 'half' ? 'rc.type.half' : 'rc.type.year'), rcEl('span', 'rc-big rc-typen', T('rc.type.' + c.type)));
       const w = rcEl('div', 'rc-why2'); w.append(rcEl('b', '', T('rc.type.' + c.type + '.t', c)), rcEl('span', '', T('rc.type.' + c.type + '.d', c)));
       return [face, h, w];
