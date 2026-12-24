@@ -150,12 +150,33 @@ function fileSecretName(name) {
 const FILE_DENY_DIRS = ['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.config/gh', '.config/gcloud', 'Library/Keychains', 'Library/Cookies', 'Library/Mail', 'Library/Messages'];
 function fileDenied(real, home) {
   if (typeof real !== 'string' || typeof home !== 'string' || home.length < 2) return false;
-  const h = home.endsWith('/') ? home : home + '/';
-  return FILE_DENY_DIRS.some((d) => real === h + d || real.startsWith(h + d + '/'));
+  const h = (home.endsWith('/') ? home : home + '/').toLowerCase(); const r = real.toLowerCase(); // 맥의 파일 시스템은 대소문자를 가리지 않는다
+  return FILE_DENY_DIRS.some((d) => r === h + d.toLowerCase() || r.startsWith(h + d.toLowerCase() + '/'));
 }
 function fileOutsideOk(real, home) {
   if (typeof real !== 'string' || typeof home !== 'string' || home.length < 2) return false;
   return pathInside(real, home) && !fileDenied(real, home);
+}
+// 작업 공간 밖이고 훅 기록에 없는 파일(명령·하위 세션이 만든 것)을 답에서 열어도 되는 자리인지: 홈 안, 결과물 확장자(코드·설정은 빼고), 비밀값 이름·설정 폴더가 아님
+const FILE_MADE_CATS = ['doc', 'table', 'image', 'html', 'pdf', 'office'];
+const FILE_MADE_DENY = ['.claude', '.config', '.codex', '.gemini', '.password-store'];
+function fileMadeCand(p, home) {
+  if (!fileOutsideOk(p, home) || !FILE_MADE_CATS.includes(fileCatOf(p)) || fileSecretName(p) || /secret|passw|credential/i.test(p.split('/').pop())) return false;
+  const rel = p.slice(home.replace(/\/$/, '').length + 1).toLowerCase(); const top = rel.split('/')[0];
+  return !FILE_MADE_DENY.includes(top) && (top !== 'library' || /^library\/(mobile documents|cloudstorage)\//.test(rel));
+}
+// 폰으로 내용을 보내도 되는 파일인지(mobile R7·R9·R28). real: realpath, dataDir: 마루 데이터 폴더, blocked: 이 폰에 닫힌 회사 폴더들
+// 마루의 기록·기억·열쇠(data/, 설계 문서 data/projects/ 는 됨)와 .claude 폴더(기억 원문), 비밀값 이름은 작업 공간 안이어도 보내지 않는다
+function filePhoneOk({ real, home, dataDir, blocked } = {}) {
+  if (typeof real !== 'string' || !real.startsWith('/') || fileSecretName(real) || fileDenied(real, home)) return false;
+  const r = real.toLowerCase(); const under = (d) => typeof d === 'string' && d.length > 1 && (r === d.toLowerCase() || r.startsWith(d.replace(/\/$/, '').toLowerCase() + '/'));
+  if (r.split('/').includes('.claude') || (Array.isArray(blocked) ? blocked : []).some(under)) return false;
+  return !under(dataDir) || under(dataDir.replace(/\/$/, '') + '/projects');
+}
+// 그런 파일은 이 대화가 시작한 뒤(since, ms)에 만들어지거나 바뀐 것만 연다. real 은 realpath, st 는 그 stat
+function fileMadeOk({ real, home, st, since } = {}) {
+  if (!Number.isFinite(since) || since <= 0 || !st || !fileMadeCand(real, home)) return false;
+  return st.mtimeMs >= since || st.birthtimeMs >= since;
 }
 // 열어도 되는지 판정(순수): 링크·폴더·남의 소유를 거부하고, 작업 공간 안이거나 fileOutsideOk 이면 통과
 function fileOpenVerdict({ lst, st, real, baseReal, home, uid } = {}) {
@@ -169,6 +190,11 @@ function fileOpenVerdict({ lst, st, real, baseReal, home, uid } = {}) {
     if (!inside && !fileOutsideOk(real, home)) return { ok: false, reason: 'outside' };
     return { ok: true, path: real, out: !inside };
   } catch { return { ok: false, reason: 'no-file' }; }
+}
+// 대화 기록 글의 첫 줄에 적힌 시각(초). 없으면 0. 해석 결과(최근 항목만 남긴다)가 아니라 기록 파일의 맨 앞을 본다
+function talkFirstAt(text) {
+  const t = String(text || ''); const i = t.indexOf('\n'); let o = null; try { o = JSON.parse(i < 0 ? t : t.slice(0, i)); } catch { return 0; }
+  return o && Number.isFinite(o.at) && o.at > 0 ? o.at : 0;
 }
 // 훅 기록(<세션>.files.jsonl) 글 -> [{ p, at, tool }] 새것부터, 같은 경로는 한 줄(가장 새 줄의 값)
 function filesFromLog(text, max) {
@@ -284,12 +310,19 @@ function prevWClamp(w, stageW) {
 // 저장값 읽기: 360~4000 사이의 정수만 받는다. 아니면 null(기본 폭을 쓴다)
 function prevWLoad(raw) { const n = Number(raw); return Number.isInteger(n) && n >= PREV_W_MIN && n <= 4000 ? n : null; }
 // 앱 전체 글자 크기(화면 배율, ui-theme R12): 기본 1.1 이면 대화 본문 14px 이 15.4px 로 보인다
-const UI_ZOOM_STEPS = [0.9, 1, 1.1, 1.25]; const UI_ZOOM_DEF = 1.1;
+const UI_ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.5]; const UI_ZOOM_DEF = 1.1;
 const uiZoomLoad = (raw) => { let v = null; try { v = JSON.parse(raw).zoom; } catch { /* 없거나 깨짐 */ } return UI_ZOOM_STEPS.includes(v) ? v : UI_ZOOM_DEF; };
 // dir: 1 크게, -1 작게, 0 원래 크기
 const uiZoomStep = (z, dir) => { const i = UI_ZOOM_STEPS.indexOf(z); return !dir || i < 0 ? UI_ZOOM_DEF : UI_ZOOM_STEPS[Math.max(0, Math.min(UI_ZOOM_STEPS.length - 1, i + dir))]; };
 // 창의 최소 크기: 배율 1 의 900x560 이 담던 만큼을 지키되 화면보다 크지 않게
 const uiZoomMinSize = (z, area) => [Math.min(Math.round(900 * z), area.width), Math.min(Math.round(560 * z), area.height)];
+// 최소 크기까지 키운 창의 자리: 늘어난 만큼 화면 밖으로 나가지 않게 당긴다. 이미 충분히 크면 null(창을 건드리지 않는다)
+const uiZoomGrow = (b, [mw, mh], area) => {
+  if (b.width >= mw && b.height >= mh) return null;
+  const width = Math.max(b.width, mw); const height = Math.max(b.height, mh);
+  const pull = (p, size, from, room) => Math.max(from, Math.min(p, from + room - size));
+  return { x: width > b.width ? pull(b.x, width, area.x, area.width) : b.x, y: height > b.height ? pull(b.y, height, area.y, area.height) : b.y, width, height };
+};
 // 확대 배율: 50%~300%, 정해진 단계로만 움직인다. dir 은 +1·-1, 0 은 100%
 const PREV_ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 function prevZoomStep(z, dir) {
@@ -1092,8 +1125,8 @@ function mergeBriefing(eventLists, max = BRIEFING_MAX) {
 const api = {
   validModelId, shortModelName, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX,
   readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, surfPathSlots, FILE_CAT_EXTS, FILE_CATS, FILE_TEXT_MAX, FILE_IMG_MAX, FILE_CSV_ROWS,
-  FILE_LIST_MAX, FILE_LOG_MAX, fileCatOf, fileKindOf, fileSecretName, FILE_DENY_DIRS, fileDenied, fileOutsideOk, fileOpenVerdict, filesFromLog, fileShortDir, fileTimeLabel, fileSizeLabel,
-  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, PREV_W_KEY, prevWClamp, prevWLoad, UI_ZOOM_STEPS, UI_ZOOM_DEF, uiZoomLoad, uiZoomStep, uiZoomMinSize, PREV_ZOOM_STEPS, prevZoomStep, prevZoomLabel, PREV_PIN_TEXT_MAX, prevPinText, prevPinQuote, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
+  FILE_LIST_MAX, FILE_LOG_MAX, fileCatOf, fileKindOf, fileSecretName, FILE_DENY_DIRS, fileDenied, fileOutsideOk, fileMadeCand, fileMadeOk, filePhoneOk, talkFirstAt, fileOpenVerdict, filesFromLog, fileShortDir, fileTimeLabel, fileSizeLabel,
+  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, PREV_W_KEY, prevWClamp, prevWLoad, UI_ZOOM_STEPS, UI_ZOOM_DEF, uiZoomLoad, uiZoomStep, uiZoomMinSize, uiZoomGrow, PREV_ZOOM_STEPS, prevZoomStep, prevZoomLabel, PREV_PIN_TEXT_MAX, prevPinText, prevPinQuote, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,

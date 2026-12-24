@@ -20,7 +20,7 @@ const {
 } = isNode ? require('./setup-children') : globalThis.MaruLibParts;
 const {
   promptBoxCheck, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig,
-  termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, slashPickName,
+  termPermKind, termTrust, termPick, termPerm, termPermSig, termPermCanPick, termSurvey, slashPickName,
 } = isNode ? require('./cc-screen') : globalThis.MaruLibParts;
 const {
   readCleanSend, talkUserSys, readCanSend, readForceOk, readScreenOk, readCanSendFirst, readCanSendScreen,
@@ -1947,7 +1947,7 @@ const api = {
   TALK_MAX_DEFAULT, TALK_USER_MAX, TALK_BLOCKS_MAX, TALK_FILE_MAX, TALK_USER_TOTAL_MAX, talkKey, talkSame, talkCleanText, TALK_ASK_QA_MAX, TALK_ASK_Q_MAX,
   TALK_ASK_A_MAX, talkDropMarks, mdDropMarks, TALK_PREVIEW_MAX, talkPreview, feedbackLine, FEEDBACK_FILE_MAX, wsTimeLabel, talkParse, READ_REACT_MAX, readReactValid, readReactOf, readDropTasks, transcriptLiveReact, READ_REACT_PICKS, READ_REACT_KEY, READ_REACT_STORE_MAX, readReactLoad, readReactToggle, ACT_TEXT_MAX, ACT_FILE_MAX, ACT_ITEMS_MAX, ACT_SUM_MAX, ACT_MS_MAX,
   ACT_AT_MAX, ACT_ID_RE, ACT_TOOL_RE, actKind, actMcpName, actParse, actAgents, ACT_AGENTS_MAX, TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, termMenu, termMenuSig, readSendRoute,
-  readSendRouteLock, termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actMergePast, ACT_PAST_FILE_MAX, ACT_PAST_ITEMS_MAX, actSinceQuestion, actLiveBase,
+  readSendRouteLock, termPermKind, termTrust, termPick, termPerm, termPermSig, termPermCanPick, termSurvey, actDur, actWindow, actTurnItems, actMergePast, ACT_PAST_FILE_MAX, ACT_PAST_ITEMS_MAX, actSinceQuestion, actLiveBase,
   ACT_LIVE_GRACE_MS, actLiveShow, actLiveItems, actLiveFrom, buildPhase, buildCellPick, buildItemsInfo, buildSigFold, buildHasSurf, buildStage, actHead, actErrCount, revealSeenStep, revealVerdict, revealWavePhase, revealHandoffScroll, revealGridBox, REVEAL_SEEN_MIN_MS, REVEAL_STALE_MS, BUILD_MARKS_MAX, BUILD_COLS, BUILD_ROWS, actSumKind, actSummary, imgGateVerdict, imgSendPlan, imgModeGate, imgModeBase, imgModeCtx, IMG_MODES, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES,
   SESS_FUTURE_MS, SESS_MTIME_MS, SESS_PRECOMPACT_MAX_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, clearedRec, sessBaseInN, sessCtx, SLASH_BLOCK, SLASH_BASE,
   SLASH_NAME_RE, slashDiskOk, slashPluginName, slashSyncedNames, slashInstalledPlugins, slashAllowed, slashFilter, slashTokenAt, slashTokenFill,

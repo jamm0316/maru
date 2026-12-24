@@ -65,12 +65,21 @@ t('find: 화면 연결(막대·스크립트 순서·문구·Esc 는 멈추기로
 
 t('글자 크기(ui-theme R12): 단계·저장값·최소 창·메뉴', () => {
   assert.strictEqual(L.uiZoomLoad(''), 1.1); assert.strictEqual(L.uiZoomLoad('{"zoom":9}'), 1.1); assert.strictEqual(L.uiZoomLoad('null'), 1.1); assert.strictEqual(L.uiZoomLoad('{"zoom":0.9}'), 0.9);
-  assert.strictEqual(L.uiZoomStep(1.1, 1), 1.25); assert.strictEqual(L.uiZoomStep(1.25, 1), 1.25); assert.strictEqual(L.uiZoomStep(1.1, -1), 1); assert.strictEqual(L.uiZoomStep(0.9, -1), 0.9); assert.strictEqual(L.uiZoomStep(0.9, 0), 1.1);
+  assert.strictEqual(L.uiZoomStep(1.1, 1), 1.25); assert.strictEqual(L.uiZoomStep(1.25, 1), 1.5); assert.strictEqual(L.uiZoomStep(1.5, 1), 1.5); assert.strictEqual(L.uiZoomStep(1.1, -1), 1); assert.strictEqual(L.uiZoomStep(0.9, -1), 0.8); assert.strictEqual(L.uiZoomStep(0.8, -1), 0.8); assert.strictEqual(L.uiZoomStep(0.9, 0), 1.1);
   assert.deepStrictEqual(L.uiZoomMinSize(1.1, { width: 1440, height: 875 }), [990, 616]);
   assert.deepStrictEqual(L.uiZoomMinSize(1.25, { width: 1024, height: 640 }), [1024, 640]);
+  const area = { x: 0, y: 25, width: 1440, height: 875 };
+  assert.strictEqual(L.uiZoomGrow({ x: 900, y: 25, width: 1400, height: 860 }, [1350, 840], area), null); // 이미 크면 자리도 그대로
+  assert.deepStrictEqual(L.uiZoomGrow({ x: 400, y: 200, width: 1000, height: 600 }, [1350, 840], area), { x: 90, y: 60, width: 1350, height: 840 });
+  assert.deepStrictEqual(L.uiZoomGrow({ x: -200, y: 100, width: 1400, height: 600 }, [1350, 700], area), { x: -200, y: 100, width: 1400, height: 700 }); // 늘지 않은 쪽은 옮기지 않는다
   const m = srcText('main/workspaces.js');
   for (const k of ['CmdOrCtrl+Plus', 'CmdOrCtrl+=', 'CmdOrCtrl+-', 'CmdOrCtrl+0']) assert.ok(m.includes("accelerator: '" + k + "'"), k);
   assert.ok(m.includes("on('dom-ready', uiZoomApply)") && m.includes('zoomFactor: uiZoomNow()'));
   assert.ok(/getZoomFactor\(\); r = \{ x: r\.x \* z/.test(srcText('main/recap.js')), '그림 저장 자리에 배율을 곱한다');
-  for (const k of ['menu.view', 'menu.textBigger', 'menu.textSmaller', 'menu.textReset']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k) !== k, lg + ' ' + k);
+  // 설정 창 「일반」의 드롭다운: 단계는 lib 하나에서, main 은 그 단계만 받는다
+  const st = srcText('renderer/renderer-settings.js'); const pre = srcText('preload.js');
+  assert.ok(st.includes('out.push(zoomRow())') && st.includes('Lib.UI_ZOOM_STEPS.map('));
+  assert.ok(m.includes('if (!L.UI_ZOOM_STEPS.includes(z) || z === uiZoomNow()) return;') && m.includes("sendToRenderer('ui:zoom', z)"));
+  for (const c of ['ui-zoom:get', 'ui-zoom:set']) assert.ok(m.includes("ipcMain.handle('" + c + "'") && pre.includes("invoke('" + c + "'"), c);
+  for (const k of ['menu.view', 'menu.textBigger', 'menu.textSmaller', 'menu.textReset', 'set.zoom.name', 'set.zoom.desc', 'set.zoom.def']) for (const lg of ['ko', 'en']) assert.ok(I.t(lg, k) !== k, lg + ' ' + k);
 });

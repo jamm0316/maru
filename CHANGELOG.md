@@ -6,6 +6,19 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.22] - 2026-12-25
+
+### Added
+- On the phone, files mentioned in Maru's answers open with a tap.
+- Choose the text size in Settings > General, from 80% to 150%. The View menu and ⌘+ / ⌘− use the same steps.
+
+### Changed
+- On the phone, the Chats list is tidier: finished chats are grouped, and past chats sit one step further in. You can close a sheet by pulling it down.
+
+### Fixed
+- On the phone, the Chats sheet and "New chat" no longer lock up after you leave the app and come back.
+- On the phone, the keyboard no longer flickers when you send another message while Maru is working.
+
 ## [1.10.21] - 2026-12-24
 
 ### Added

@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel
+  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;
@@ -569,9 +569,10 @@ function startStuckSweep() {
     const record = !!w.term && ST.readAgentState(w) !== null;
     if (record) w.startSeen = true;
     const c = { child: true, done: w.done === true, fx: !!w.fx, hasTerm: !!w.term, handoff: w.startHandoff === true, hooked: ST.sessionHooked(w), record, startedAt: w.startedAt, nowMs: now };
-    const stuck = L.startStuckJudge(c); const wait = L.startWaitJudge(c);
+    if (record || !w.term || w.done === true) w.startAsk = false; else if (L.startProbeDue(c)) startAskProbe(w);
+    const stuck = L.startStuckJudge(c) || w.startAsk === true; const wait = !stuck && L.startWaitJudge(c); // 시작 질문이 화면에 보이면 90초를 기다리지 않는다
     if (stuck === (w.startStuck === true) && wait === (w.startWait === true)) continue;
-    const resumed = w.startStuck === true && !stuck && record; // 멈춘 세션에 첫 턴이 시작됐다
+    const resumed = record && w.startNoted === true && !stuck; // 멈췄다고 알린 세션에 첫 턴이 시작됐다
     w.startStuck = stuck; w.startWait = wait; WS.wsChanged(true);
     const par = wsOf(w.parentId);
     if (resumed && par) setChildNote(par, { kind: 'start-resumed', title: w.title });
@@ -579,8 +580,26 @@ function startStuckSweep() {
     w.startNoted = true; // 같은 pty 에서 한 번만 알린다
     childLog('warn', 'start-stuck', w.id);
     if (par) setChildNote(par, { kind: 'start-stuck', title: w.title });
+    try { if (startWaiting(w)) require('./notices').startStuck(w); } catch { /* 알림이 실패해도 표시는 그대로 */ }
   }
 }
+// 시작 질문 살피기(R34a): 첫 턴이 안 열린 하위 세션의 화면에 폴더 신뢰 질문이나 선택 창이 떠 있는지 본다. 폴더 신뢰 질문이면 앱이 「예」를 고르고(R34b), 다른 질문에는 쓰지 않는다. 화면을 못 읽으면 앞 값을 둔다
+async function startAskProbe(w) {
+  if (w.startProbing) return;
+  const term = w.term; w.startProbing = true;
+  try { const snap = await READ.readSnapOf(w); if (snap && w.term === term && w.startSeen !== true) { w.startBox = L.promptBoxCheck(snap).ok; w.startAsk = !(await trustAuto(w, snap)) && L.termPick(snap).ok; } } catch { /* 다음 점검에서 다시 */ } finally { w.startProbing = false; }
+}
+// 신뢰 질문에 「예」 넣기(R34b): pty 마다 3번까지. 세 번 다 안 되면 false 를 돌려줘 카드와 알림으로 넘긴다
+const TRUST_TRIES = 3; const TRUST_AGAIN_MS = 5000;
+async function trustAuto(w, snap) {
+  if (!L.termTrust(snap).ok || (w.trustTries || 0) >= TRUST_TRIES) return false;
+  if (Date.now() - Math.max(w.startPickAt || 0, w.ptyInAt || 0) < TRUST_AGAIN_MS) return true; // 방금 입력이 갔다(앱·카드·사용자): 화면이 덜 바뀐 동안 Enter 를 또 넣으면 다음 창의 기본값이 눌린다
+  if (await ASK.trustYes(w)) childLog('info', 'trust-yes', w.id);
+  return true; // 넣었거나 다음 점검(2초)에서 다시 해 본다
+}
+// 시작 질문에 사용자의 답을 기다리는 중인가: 멈춤으로 가려졌고 Claude 가 아직 앞에 있다(「아니요」로 끝나 셸만 남은 세션은 뺀다)
+// 빈 입력줄이 보이면(startBox) 질문이 아니라 지시만 안 들어간 것이다: 답 대기로 잠그지 않고 읽기 입력창에서 첫 글을 보낼 수 있게 둔다. 카드에서 답한 직후 10초도 뺀다(첫 훅 기록을 기다리는 중)
+function startWaiting(w) { return w.startStuck === true && w.startBox !== true && !(Date.now() - (w.startPickAt || 0) < 10000) && w.startSeen !== true && w.done !== true && !!w.term && L.isClaudeFront(OPEN.termProc(w), w.claudeProc); }
 async function autoDoneSweep() {
   if (!ROOT || autoDoneBusy || S.quitting || S.approved.autoDone === false) return;
   autoDoneBusy = true;
@@ -716,6 +735,7 @@ async function kidAsks(parentId) {
   for (const w of kids) {
     // 하위 세션이 질문 도구(AskUserQuestion)로 기다리는 중이면 그 질문 카드를 그대로 마루 화면에 올린다(R21a). w.ask 는 ask.js 가 pid 확인까지 마친 살아 있는 요청뿐이다
     if (w.ask && !ASK.askDoneOf(w).includes(w.ask.id) && L.askTimeLeftOk(w.ask.until, now / 1000)) { out.push({ kind: 'form', id: 'form:' + w.ask.id, ws: w.id, title: w.title, ask: L.askView(w.ask), at: Math.round((w.ask.at || 0) * 1000) }); continue; }
+    if (startWaiting(w)) { out.push({ kind: 'start', id: 'start:' + w.id + ':' + w.ptyGen, ws: w.id, title: w.title, at: w.startedAt }); continue; } // 시작 질문에서 멈췄다(R34a): 답은 그 세션의 카드에서 한다
     const r = latest.get(w.id); // 하위 세션마다 최신 보고 하나만 본다. 그 뒤 새 보고·이어 지시·사용자 입력(일하는 중)이 있으면 지난 질문이다
     if (!r || r.answered || !r.surf || asked.includes(r.name) || now - r.at > KID_ASK_TTL_MS || Math.max(w.toldAt || 0, w.readSendAt || 0, w.ptyInAt || 0) > r.at) continue; // 보고 뒤에 그 세션에 무엇이든 입력했으면(직접 답함 포함) 지난 질문
     if (w.term && tellPathOf(w).path === 'wait') continue;
@@ -737,7 +757,7 @@ async function kidAnswer(parentId, id, idx) {
   if (typeof id !== 'string' || !Number.isInteger(idx) || S.quitting) return { ok: false, reason: 'invalid' };
   const it = (await kidAsks(parentId)).find((x) => x.id === id);
   const w = it ? wsOf(it.ws) : null;
-  if (!it || it.kind === 'form' || !w || w.parentId !== parentId) return { ok: false, reason: 'gone' };
+  if (!it || it.kind === 'form' || it.kind === 'start' || !w || w.parentId !== parentId) return { ok: false, reason: 'gone' };
   const opt = it.opts[idx]; if (typeof opt !== 'string') return { ok: false, reason: 'invalid' };
   if (kidAskedList().includes(id)) return { ok: false, reason: 'gone' }; // 기다리는 사이 다른 누름이 먼저 보냈다
   kidAskedAdd(id); // 보내기 전에 적는다: 두 번 눌러도 한 번만 간다

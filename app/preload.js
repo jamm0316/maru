@@ -152,6 +152,9 @@ contextBridge.exposeInMainWorld('maru', {
   notifyRendered: () => ipcRenderer.send('app:rendered'),
   // 화면 모드가 정해지면 창 바탕색을 맞춘다: 'dark'|'light' 한 문자열만 보낸다
   setWinTheme: (mode) => ipcRenderer.send('win:theme', mode === 'light' ? 'light' : 'dark'),
+  uiZoomGet: () => ipcRenderer.invoke('ui-zoom:get'), // 앱 전체 글자 크기(ui-theme R12)
+  uiZoomSet: (z) => ipcRenderer.invoke('ui-zoom:set', Number(z)),
+  onUiZoom: (cb) => { ipcRenderer.on('ui:zoom', (_e, z) => cb(Number(z))); },
   // 프로필·설정·업그레이드: URL·경로는 받지 않는다(키·불리언·짧은 문자열만)
   getProfile: () => ipcRenderer.invoke('profile:get'),
   setProfile: (patch) => {

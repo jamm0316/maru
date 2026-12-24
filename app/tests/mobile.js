@@ -58,6 +58,8 @@ t('모바일: 작업 공간 목록은 경로를 빼고, 회사 칸은 켠 기기
   assert.strictEqual(v.length, 1); assert.strictEqual(v[0].state, 'busy');
   assert.ok(!('path' in v[0]) && !('loc' in v[0]));
   assert.strictEqual(L.mobileWsView(list, { ...dev, company: true }).length, 2);
+  const grp = (o) => L.mobileWsView([{ id: 'k', title: 'K', space: 'me', depth: 0, ...o }], dev)[0].grp; // 완료 묶음 이름(R26): 맥과 같은 규칙, 경로는 폴더 이름만
+  assert.deepStrictEqual([grp({ done: true, project: 'maru/mobile', path: '~/work/x' }), grp({ done: true, path: '~/work/iam' }), grp({ done: true }), grp({ path: '~/work/iam' })], ['maru/mobile', 'iam', '', '']);
 });
 t('모바일: 맥 알림은 허용된 채널만, 회사 칸 작업 공간의 알림은 막는다', () => {
   assert.strictEqual(L.mobileEventOut('pty:data', ['w1', 'x'], dev, me), null);
@@ -119,7 +121,7 @@ t('모바일: 권한 질문은 원문 sig 대신 짧은 표만 폰에 주고, �
   assert.ok(r.ok && r.args[2].length === 64, '폰이 보낸 셋째 값도 짧은 표만 받는다');
   const s = require('fs').readFileSync(require('path').join(__dirname, '..', 'main', 'mobile.js'), 'utf8');
   assert.ok(/permSigs\.set\(w\.id, \{ tok, raw \}\)/.test(s) && /chk\.args\[2\] = k\.raw/.test(s), 'main 이 표를 맥의 원문 sig 로 바꿔 넘긴다');
-  assert.ok(!/unsafe-inline/.test(s), 'CSP 에 unsafe-inline 이 없다');
+  assert.ok(/default-src 'none'/.test(s.match(/\nconst CSP = "([^"]*)"/)[1]) && !/unsafe-/.test(s.match(/\nconst CSP = "([^"]*)"/)[1]), '화면의 CSP 에 unsafe-inline 이 없다');
 });
 
 t('모바일: Tailscale serve 는 남의 「/」를 덮지 않고, 켜기 주소는 login.tailscale.com 만 뽑는다', () => {
@@ -223,7 +225,7 @@ t('모바일 강아지: 상태 우선순위와 동작이 처음 자세로 돌아
   }
 });
 t('모바일 화면: 새 파일이 서버·서비스 워커·화면에 모두 있고 화면은 바깥 글을 HTML 로 넣지 않는다', () => {
-  for (const f of ['/m.js', '/m.css', '/dog3d.js', '/bubbles.js', '/greet.js', '/dogsprites.js']) for (const s of ['main/mobile.js', 'renderer/mobile/sw.js']) assert.ok(srcText(s).includes("'" + f + "'"), s + ' ' + f);
+  for (const f of ['/m.js', '/m.css', '/dog3d.js', '/bubbles.js', '/greet.js', '/file.js', '/dogsprites.js']) for (const s of ['main/mobile.js', 'renderer/mobile/sw.js']) assert.ok(srcText(s).includes("'" + f + "'"), s + ' ' + f);
   const h = srcText('renderer/mobile/index.html'); assert.ok(h.indexOf('/dog3d.js') > 0 && h.indexOf('/bubbles.js') > 0 && h.indexOf('/bubbles.js') < h.indexOf('/m.js') && h.indexOf('/dog3d.js') < h.indexOf('/m.js'));
   assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(srcText('renderer/mobile/m.js')));
 });
@@ -385,4 +387,34 @@ t('icns: 머리의 전체 길이가 파일 크기와 같고 맥이 쓰는 크기
   assert.strictEqual(b.readUInt32BE(4), b.length);
   for (let i = 8; i < b.length; i += b.readUInt32BE(i + 4)) got[b.toString('latin1', i, i + 4)] = b.readUInt32BE(i + 8 + 16);
   assert.deepStrictEqual(got, { ic11: 32, ic12: 64, ic07: 128, ic13: 256, ic08: 256, ic14: 512, ic09: 512, ic10: 1024 });
+});
+t('모바일 파일 보기(R28): 표 모양만 받고 칸을 본다. 경로·짧은 폴더는 보내지 않는다', () => {
+  const tk = 'ab'.repeat(12); const ck = (args, d) => L.mobileCallCheck({ name: 'files:read', args }, d || dev, me);
+  assert.deepStrictEqual(ck(['w1', tk, 'key']).args, ['w1', tk]);
+  for (const x of ['/etc/passwd', '', tk + '0', tk.toUpperCase(), null, 5]) assert.strictEqual(ck(['w1', x]).reason, 'bad-args', String(x));
+  assert.strictEqual(ck(['c1', tk]).reason, 'space'); assert.ok(ck(['c1', tk], { ...dev, company: true }).ok);
+  for (const n of ['files:list', 'files:open', 'files:reveal', 'files:pdf-asset', 'read:open-path']) assert.strictEqual(L.mobileCallCheck({ name: n, args: ['w1', tk] }, dev, me).reason, 'not-allowed', n);
+  const out = (v) => L.mobileCallOut('files:read', { ok: true, name: 'a', dir: '~/secret', key: 'k', path: '/x', size: 3, mtime: 5, ...v });
+  const md = out({ kind: 'md', text: '# 제목\n\n글' }); assert.strictEqual(md.blocks[0].t, 'h'); assert.ok(!('dir' in md) && !('path' in md) && !('key' in md) && !('text' in md));
+  assert.deepStrictEqual(out({ kind: 'csv', text: 'a,b\n1,2\n', sep: ',' }).rows, [['a', 'b'], ['1', '2']]);
+  assert.strictEqual(out({ kind: 'text', text: 'x'.repeat(300000) }).cut, true);
+  assert.strictEqual(Buffer.from(out({ kind: 'pdf', bytes: new Uint8Array([37, 80]) }).pdf, 'base64').toString(), '%P');
+  assert.deepStrictEqual([out({ kind: 'pdf', bytes: new Uint8Array(21 * 1024 * 1024) })].map((x) => [x.kind, x.why, 'pdf' in x]), [['card', 'big', false]]);
+  assert.strictEqual(out({ kind: 'img', data: 'https://x/a.png' }).kind, 'card'); assert.strictEqual(out({ kind: 'card', why: 'secret' }).why, 'secret'); assert.strictEqual(out({ kind: 'nope', text: 's' }).kind, 'card');
+  assert.deepStrictEqual(L.mobileCallOut('files:read', { ok: false, reason: 'invalid' }), { ok: false, reason: 'invalid' }); assert.strictEqual(L.mobileCallOut('files:read', null).ok, false);
+});
+t('모바일 파일 보기(R28): html·PDF 는 격리 틀에만 그리고, 답의 경로 자리(글 조각·sub·kv)가 모두 단추가 된다(소스 점검)', () => {
+  const f = srcText('renderer/mobile/file.js'); const m = srcText('renderer/mobile/m.js'); const s = srcText('main/mobile.js');
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML|srcdoc|allow-same-origin/.test(f)); assert.ok(f.includes("setAttribute('sandbox', 'allow-scripts')") && f.includes('e.source !== f.contentWindow'));
+  assert.ok(m.includes('FV.link(x.v, x.o)') && m.includes("FV.row('', b.sub, b.subO)") && m.includes('FV.row(c.k, c.v, c.o)'));
+  assert.ok(/sandbox allow-scripts; default-src 'none'; script-src \$\{h\}/.test(s) && /connect-src 'none'/.test(s), '틀의 응답 머리도 격리한다');
+  const F = require('../renderer/mobile/file.js'); assert.strictEqual(F.nameOf('/a/b/보고서.md:12'), '보고서.md'); assert.deepStrictEqual(Object.keys(F.STR.ko), Object.keys(F.STR.en));
+});
+t('모바일 파일 보기(R7·R9·R28): 마루 기록·기억·비밀값과 닫힌 회사 폴더의 내용은 폰에 보내지 않는다', () => {
+  const b = { home: '/U/e', dataDir: '/U/e/maru/data', blocked: ['/U/e/maru-company', '/U/e/work/co'] }; const ok = (real) => L.filePhoneOk({ ...b, real });
+  for (const p of ['/U/e/.resume-jd/a/resume.md', '/U/e/maru/README.md', '/U/e/maru/data/projects/x/y/design.md', '/U/e/work/cozy/a.md']) assert.ok(ok(p), p);
+  for (const p of ['/U/e/maru/data/mobile.json', '/U/e/Maru/Data/log.md', '/U/e/.claude/projects/x/memory/a.md', '/U/e/p/.claude/a.md', '/U/e/p/.env', '/U/e/.ssh/a.md', '/U/e/maru-company/acme/plan.md', '/U/e/work/co/plan.md', 'a.md']) assert.ok(!ok(p), p);
+  assert.ok(L.filePhoneOk({ ...b, blocked: [], real: '/U/e/work/co/plan.md' })); assert.ok(!L.filePhoneOk());
+  const s = srcText('main/files.js'); assert.ok(s.indexOf('if (e.mobile && !phoneOk(e, w, v.path))') > 0 && s.indexOf('if (e.mobile && !phoneOk(e, w, v.path))') < s.indexOf('readHead(v.path, L.FILE_IMG_MAX)'), '읽기 전에 본다');
+  assert.ok(srcText('main/mobile.js').includes('company: dev.company === true }'));
 });

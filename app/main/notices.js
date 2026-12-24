@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, memAdded, recapDone, recapReady, startNotices });
+Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, startStuck, memAdded, recapDone, recapReady, startNotices });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 const WS = require('./workspaces');
@@ -85,6 +85,12 @@ function turnEnded(w, ux) {
   let wsLv = L.noticeWsLevel(cls, wsPrefs()[w.id]); // 세션별 설정이 있으면 그 단계를 알림에 찍는다(R16)
   if (wsLv === 'list' && L.noticeLevel({ code: 'notice.turn', cls }, st.prefs) === 'off') wsLv = null; // 세션을 줄여도 전체 설정에서 끈 종류는 그대로 끈다
   push({ ...(wsLv ? { wsLv } : {}), kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: lines ? lines.l1 : '', l2: lines ? lines.l2 : '', wait: ux === 'waiting', cls, target: { t: 'ws', id: w.id } }, true);
+}
+// 하위 세션이 시작 질문에서 멈춰 사용자의 답을 기다린다(child R34a). 답 대기 알림(cls wait)과 같은 길·같은 설정을 쓴다
+function startStuck(w) {
+  if (!live() || !w) return;
+  const wsLv = L.noticeWsLevel('wait', wsPrefs()[w.id]);
+  push({ ...(wsLv ? { wsLv } : {}), kind: 'turn', ws: w.id, space: w.space || 'me', breed: w.breed || null, name: w.title, l1: WS.tr('notice.start.stuck'), l2: '', wait: true, cls: 'wait', target: { t: 'ws', id: w.id } }, true);
 }
 // 답 알림의 종류를 정할 사실(R13): 하위 세션인지, 사람이 앱에서 보낸 글로 시작했는지, 이 턴에서 하위 세션에 넘겼는지, 아직 일하는 하위 세션이 있는지
 const SENT_BEFORE_MS = 30 * 60 * 1000; const SENT_AFTER_MS = 60 * 1000; // 보낸 글이 대기열에서 기다렸다 들어간 때까지 본다

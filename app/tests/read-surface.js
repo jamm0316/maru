@@ -1301,7 +1301,7 @@ t('새 항목: 예전 블록 모양은 그대로, 20개 아이콘, 지시문 크
   const r = sp(SURF_EXAMPLE); assert.deepStrictEqual(r.parts.map((p) => p.t), ['stats', 'bars', 'kv', 'note', 'table', 'choice']);
   assert.ok(![...L.SURF_ICONS].some((n) => n.length > 10) && L.SURF_ICONS.size === 20);
   const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8');
-  assert.ok(Buffer.byteLength(pr) <= 5000 && Buffer.byteLength(pr) <= 6144); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
+  assert.ok(Buffer.byteLength(pr) <= 5300 && Buffer.byteLength(pr) <= 6144); assert.ok(/^Files: .*full absolute path alone/m.test(pr), '만든 파일은 경로만 따로 적어 단추가 되게 한다'); // scripts/talk-log.sh·maru-claude.sh 는 6144바이트 이하일 때만 넣는다
   for (const w of ['line:', 'bars:', 'range:', 'strip:', 'warn']) assert.ok(pr.includes(w), w);
   assert.ok(/trend over time is line/.test(pr) && /bare number/.test(pr) && /strip small text: a short phrase \(about 12\), at most 60/.test(pr));
   assert.ok(pr.includes('Order: title, stat, warn, evidence, then choice or next') && pr.includes('folds all check lines below the evidence')); // §27: 읽는 순서
@@ -1406,7 +1406,7 @@ t('답변 화면 위계: warn 은 바탕 없이 왼쪽 선, stat 증감은 상�
   assert.ok(!/\.read-surf-ic\.st-no,\.read-surf-ic\.st-warn/.test(css));
   assert.ok(/--soft/.test(rule('.read-surf-ic.st-no')) && /surf-warn/.test(rule('.read-surf-ic.st-warn')));
   const src = srcText('renderer/renderer.js'); assert.ok(src.includes("if (wn) { const wi = surfIcon('warn')"));
-  const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 5000);
+  const pr = fs.readFileSync(path.join(APP_DIR, '..', 'prompts', 'read-surface.md'), 'utf8'); assert.ok(pr.includes('At most 4 stat, 9 card, 4 note, 2 warn, 6 section.') && Buffer.byteLength(pr) <= 5300);
 });
 t('surfaceParse 쓰지 않는 뒤 칸의 글: 부품 뒤에 그 줄의 원문 text 부품이 붙는다', () => {
   const tail = (s) => sp(s).parts.slice(1);
@@ -1809,7 +1809,7 @@ t('isClaudeFront: 허용 목록(ssh·python3·vim·tmux·셸·빈 값은 거부,
   assert.strictEqual(L.isClaudeFront('python3', 'python3'), true); // 기억한 이름이면 통과(앱이 Claude 화면을 확인한 때의 이름이다)
   assert.strictEqual(L.isClaudeFront('zsh', 'zsh'), false); // 셸은 기억한 이름이어도 거부
   assert.strictEqual(L.isClaudeFront('claude', 'zsh'), true); // 셸 이름은 기억으로 치지 않는다(허용 목록으로)
-  assert.strictEqual(L.isClaudeFront('ssh', 'zsh'), false);
+  assert.strictEqual(L.isClaudeFront('ssh', 'zsh'), false); assert.strictEqual(L.isClaudeFront('env', 'env'), false); assert.strictEqual(L.isClaudeFront('claude', 'env'), true); assert.strictEqual(L.isClaudeFront('ssh', 'env'), false); // 실행 줄의 env 는 기억으로 치지 않는다
 });
 // ---- 살아 있는 읽기 화면(maru-surf/1): surfOpParse·surfApply·surfBuild·surfFreeze ----
 const SJ = (o) => JSON.stringify(Object.assign({ v: 1, at: 1000 }, o));

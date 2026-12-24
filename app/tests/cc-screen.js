@@ -47,6 +47,23 @@ t('cc-screen: 선택 창은 termMenu 만 읽는다', () => {
   assert.strictEqual(L.termPerm({ lines: MENU }).ok, false);
   assert.strictEqual(L.termSurvey(snapOf(MENU, 0)).ok, false);
 });
+// 폴더 신뢰 질문(Claude Code 2.1.358 실제 화면)
+const trustOf = (what, pathRows, cur) => [RULE, ` Trust this ${what}?`, '', ...pathRows, '', ' Files here can run code without asking. Learn more', '', (cur ? '   ' : ' ❯ ') + 'No, exit', (cur ? ' ❯ ' : '   ') + `Yes, I trust this ${what}`, '', ' enter to confirm · esc to cancel', '', ''];
+t('cc-screen: 폴더 신뢰 질문은 termTrust 만 읽는다(R19a)', () => {
+  const a = L.termTrust({ lines: trustOf('folder', [' /Users/u/side/resume'], 0) });
+  assert.strictEqual(a.ok, true); assert.strictEqual(a.path, '/Users/u/side/resume'); assert.strictEqual(a.cur, 0); assert.strictEqual(a.yes, 1); assert.deepStrictEqual(a.opts, ['No, exit', 'Yes, I trust this folder']);
+  const b = L.termTrust({ lines: trustOf('repository', [' │ /Users/u/', ' │ 한글/폴더'], 1) });
+  assert.strictEqual(b.ok, true); assert.strictEqual(b.what, 'repository'); assert.strictEqual(b.path, '/Users/u/\n한글/폴더'); assert.strictEqual(a.extra, ''); assert.strictEqual(b.cur, 1);
+  assert.strictEqual(L.termMenuSig(a), L.termMenuSig(L.termTrust({ lines: trustOf('folder', [' /Users/u/side/resume'], 1) })), '방향키로 옮겨도 같은 창');
+  assert.notStrictEqual(L.termMenuSig(a), L.termMenuSig(L.termTrust({ lines: trustOf('folder', [' /Users/u/other'], 0) })), '경로가 다르면 다른 창');
+  assert.deepStrictEqual(L.termMenu({ lines: trustOf('folder', [' /a'], 0) }), { ok: false }); assert.strictEqual(L.termPick({ lines: trustOf('folder', [' /a'], 0) }).yes, 1); assert.strictEqual(L.termPick({ lines: MENU }).opts.length, 2);
+  const bad = (f) => { const l = trustOf('folder', [' /a'], 0); f(l); assert.deepStrictEqual(L.termTrust({ lines: l }), { ok: false }); };
+  bad((l) => { l[1] = ' Trust this server?'; }); bad((l) => { l[3] = ' a/b'; }); bad((l) => { l[8] = '   Yes, always'; }); bad((l) => { l[8] = ' ❯ Yes, I trust this folder'; }); bad((l) => { l[7] = '   No, exit'; }); bad((l) => { l[0] = ''; }); bad((l) => { l.push('❯ '); });
+  bad((l) => { l.splice(4, 0, ' Parent is also trusted'); });
+  { const l = trustOf('folder', [' /a'], 0); l.splice(5, 0, ' WARNING: pre-approves Bash(*)'); assert.ok(L.termTrust({ lines: l }).extra.includes('WARNING: pre-approves Bash(*)'), '더 적힌 경고는 숨기지 않는다'); }
+  for (const lines of [MENU, PERM_NEW, PERM_OLD]) assert.deepStrictEqual(L.termTrust({ lines }), { ok: false });
+  assert.deepStrictEqual(L.termTrust(null), { ok: false });
+});
 t('cc-screen: 평점 질문은 termSurvey 만 읽는다', () => {
   const s = L.termSurvey(SURVEY);
   assert.strictEqual(s.ok, true); assert.strictEqual(s.q, 'How is Claude doing this session? (optional)');
