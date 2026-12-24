@@ -116,7 +116,9 @@
     // The still picture comes back whenever the canvas cannot draw (lost WebGL context) or motion is turned off.
     function show(live) { cv.hidden = !live; still.hidden = live; }
     function frame(now) {
-      raf = on ? requestAnimationFrame(frame) : 0;
+      raf = 0;
+      if (!on) return;
+      raf = requestAnimationFrame(frame);
       if (now - last < 32) return;
       last = now;
       if (now > shutAt + 130) shutAt = now + 2200 + Math.random() * 2600;
