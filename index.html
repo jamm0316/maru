@@ -15,7 +15,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=17">
+<link rel="stylesheet" href="styles.css?v=18">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
@@ -88,6 +88,7 @@
     <a class="brand" href="#top" aria-label="Maru"><img src="assets/logo.png" alt="" width="30" height="30"><span>Maru</span></a>
     <nav class="nav-links" data-i18n-attr="aria-label:a11y.menu">
       <a href="#how" data-i18n="nav.how"></a>
+      <a href="#phone" data-i18n="nav.phone"></a>
       <a href="#get" data-i18n="nav.get"></a>
       <a href="#faq" data-i18n="nav.faq"></a>
     </nav>
@@ -241,18 +242,15 @@
       </div>
     </article>
 
-    <article class="feat reveal">
+    <article class="feat reveal" id="phone">
       <div class="feat-text">
         <h3 data-i18n="ph.h2"></h3>
         <p data-i18n="ph.b"></p>
         <p class="small feat-req" data-i18n="ph.req"></p>
       </div>
-      <div class="phone" aria-hidden="true">
-        <p class="ph-top">Maru</p>
-        <p class="ph-m" data-i18n="ph.ask"></p>
-        <div class="m-btns"><span class="m-btn m-btn-or" data-i18n="ph.yes"></span><span class="m-btn" data-i18n="ph.no"></span></div>
-        <p class="ph-me" data-i18n="ph.me"></p>
-        <p class="ph-m" data-i18n="ph.done"></p>
+      <div class="phones">
+        <img class="phone phone-back" src="assets/screens/phone-list-en.webp" alt="" width="640" height="1310" loading="lazy" data-i18n-attr="src:ph.list">
+        <img class="phone" src="assets/screens/phone-chat-en.webp" alt="" width="640" height="1310" loading="lazy" data-i18n-attr="src:ph.chat;alt:ph.alt">
       </div>
     </article>
     <p class="foot mock-note" data-i18n="mock.note"></p>
@@ -332,7 +330,7 @@
   </div>
 </footer>
 
-<script src="copy.js?v=15"></script>
+<script src="copy.js?v=16"></script>
 <script src="assets/dog3d.js?v=14"></script>
 <script src="main.js?v=16"></script>
 </body>
