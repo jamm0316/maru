@@ -6,6 +6,7 @@
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 // map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈. BR: 종류(0 골든, 1 푸들, 2 말티즈, 3 코기, 4 비글). 몸·눈·코는 같고 귀·머리·주둥이·무늬·꼬리로 종을 가른다.
 // NY·NZ: 코의 높이·앞뒤(engine.use 가 프로그램 앞에 붙인다)
+// el(): 눈 자리의 좌표. 눈을 얼굴 면에 맞춰 눕히고(0.31), 바라볼 때도 면을 따라 옮긴다(폰의 mobile/dog3d.js 와 같은 방식)
 const FS = `precision highp float;
 #if BR==0
 #define STEPS 72
@@ -22,6 +23,7 @@ vec3 bd(vec3 p){p.y-=hop;p.y=(p.y+1.38)/sq-1.38;p.xz*=sqrt(sq);p.xz*=rot(spin);r
 vec3 up(vec3 p){p.y-=by;p.y+=.9;p.xy*=rot(roll);p.yz*=rot(bow);p.y-=.9;return p;}
 float leg(vec3 p,float x,vec3 F,float a){float d=cap(p,vec3(x,-.9+by,0.),F+vec3(0.,.09,-.04),.15);vec3 f=p-F;f.yz*=rot(a);return smin(d,ell(f-vec3(0.,.01,.07),vec3(.175,.115,.235)),.08);}
 float arm(vec3 p,float x,vec3 H){return smin(cap(p,vec3(x,-.36,.05),H,.112),length(p-H)-.142,.06);}
+vec3 el(vec3 q){float s=q.x<0.?-1.:1.;vec3 e=vec3(abs(q.x),q.yz)-EY;e.xz=vec2(e.x*.952-e.z*.305,e.x*.305+e.z*.952);e.xy-=look*vec2(s,1.)*.02;e.x*=clamp(cos(.31+s*(hr.y+spin))/.952,.7,1.);return e;}
 float bk(float x){return x>0.?max(blink,wink):blink;}
 vec2 un(vec2 a,vec2 b){return a.x<b.x?a:b;}
 float curl(vec3 p){return .016*sin(p.x*17.)*sin(p.y*17.+.6)*sin(p.z*17.);}
@@ -90,8 +92,7 @@ vec2 map(vec3 p){
   float er=ell(a-vec3(.09,-.32,.03),vec3(.19,.42,.24));r=un(r,vec2(er,2.));
 #endif
   vec3 nq=q-vec3(0.,NY,NZ);float n=ell(nq,vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(nq+vec3(0.,.035,0.),vec3(.04,.05,.04)),.03),3.));
-  vec3 ey=e-vec3(.245,.485,BR==1||BR==3?.45:BR==4?.475:.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
-  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)),4.));
+  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(el(q),vec3(.056,.1*(1.-B)+.01,.05)),4.));
   r.x*=min(1.,sq)*(BR==1?.8:.95);return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
@@ -151,7 +152,7 @@ void main(){
   vec3 o=c*(w*vec3(1.12,1.04,.95)+vec3(.2,.19,.24)*(.6+.4*n.y))*mix(vec3(.75,.5,.38),vec3(1.),ao);
   if(m<2.5)o+=c*f*.45;
   if(m>2.5){vec3 r=reflect(rd,n),g=l;if(m>3.5&&hq.x>0.)g.x=-g.x;o+=pow(max(dot(r,g),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:.5);}
-  if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=vec3(abs(hq.x)-.245,hq.y-.485,0.);vec2 k=vec2(hq.x-(hq.x<0.?-.275:.191)-look.x*.01,e.y-.035-look.y*.012);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
+  if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=el(hq);vec2 k=vec2(hq.x<0.?-e.x:e.x,e.y)+vec2(.03,.045)+look*vec2(.006,.008);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
   o=mix(o,vec3(dot(o,vec3(.3,.55,.15)))*vec3(.82,.82,.88),off*.9);
   o=pow(clamp(o,0.,1.),vec3(.86));
   gl_FragColor=vec4(o*al,al);}`;
@@ -237,9 +238,10 @@ class MaruRig {
 // ---- 그리기 ----
 const PX = 256; // 가장 큰 자리(환영 120px)의 두 배 남짓
 const UN = ['blink', 'wink', 'smile', 'perk', 'off', 'bow', 'hop', 'br', 'wag', 'by', 'roll', 'D', 'spin', 'sq', 'fpL', 'fpR', 'HL', 'HR', 'FL', 'FR', 'hr', 'look', 'R', 'zoom', 'cy'];
-// 종류별 값(BREEDS 순서): 코 자리 [높이, 앞뒤], 온몸 카메라 [당김, 높이], 얼굴 그림 카메라 [당김, 높이], WebGL 을 못 쓸 때의 그림(tools/make-dogs.js 가 만든다)
+// 종류별 값(BREEDS 순서): 코 자리 [높이, 앞뒤], 눈 자리 [옆, 높이, 앞뒤], 온몸 카메라 [당김, 높이], 얼굴 그림 카메라 [당김, 높이], WebGL 을 못 쓸 때의 그림(tools/make-dogs.js 가 만든다)
 const BREEDS = ['golden', 'poodle', 'maltese', 'corgi', 'beagle'];
 const NOSE = [['.345', '.655'], ['.33', '.745'], ['.34', '.6'], ['.325', '.745'], ['.33', '.69']];
+const EYE = [['.231', '.535', '.495'], ['.231', '.54', '.485'], ['.231', '.535', '.495'], ['.231', '.54', '.482'], ['.231', '.54', '.515']];
 const BODY = [[1.4, -0.07], [1.52, 0.05], [1.5, 0.03], [1.5, 0.03], [1.4, -0.07]];
 const FACE = [[0.9, 0.52], [0.93, 0.58], [0.93, 0.56], [0.86, 0.6], [0.9, 0.52]];
 const PICS = ['maru-stand.png', 'dogs/stand-poodle.png', 'dogs/stand-maltese.png', 'dogs/stand-corgi.png', 'dogs/stand-beagle.png'];
@@ -265,7 +267,7 @@ const engine = {
     const g = this.g; let q = this.progs[br];
     if (!q) {
       q = this.progs[br] = { p: g.createProgram(), u: null, bad: false };
-      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n`;
+      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n#define EY vec3(${EYE[br].join(',')})\n`;
       for (const [t, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, def + FS]]) { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(q.p, o); }
       g.bindAttribLocation(q.p, 0, 'a'); g.linkProgram(q.p);
     }
