@@ -5,7 +5,7 @@
 (function () {
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 // map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈. BR: 종류(0 골든, 1 푸들, 2 말티즈, 3 코기, 4 비글). 몸·눈·코는 같고 귀·머리·주둥이·무늬·꼬리로 종을 가른다.
-// NY·NZ·NS: 코의 높이·앞뒤·크기, ES: 눈 크기(engine.use 가 프로그램 앞에 붙인다)
+// NY·NZ·NS: 코의 높이·앞뒤·크기, FACE: 얼굴 그림(눈을 따로 찍는다. EW·EH 눈의 반지름)(engine.use 가 프로그램 앞에 붙인다)
 const FS = `precision highp float;
 #if BR==0
 #define STEPS 72
@@ -90,8 +90,10 @@ vec2 map(vec3 p){
   float er=ell(a-vec3(.09,-.32,.03),vec3(.19,.42,.24));r=un(r,vec2(er,2.));
 #endif
   vec3 nq=(q-vec3(0.,NY,NZ))/NS;float n=ell(nq,vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(nq+vec3(0.,.035,0.),vec3(.04,.05,.04)),.03)*NS,3.));
+#ifndef FACE
   vec3 ey=e-vec3(.245,.485,BR==1||BR==3?.45:BR==4?.46:.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
-  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)*ES),4.));
+  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)),4.));
+#endif
   r.x*=min(1.,sq)*(BR==1?.8:.95);return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
@@ -134,7 +136,11 @@ void main(){
 #endif
     c=mix(c,W,clamp(max(max(w,ch*(1.-inHead*step(.1,hq.y))),max(pw,tl)),0.,1.));
     float bl=1.-smoothstep(.05,.14,length(vec2(abs(hq.x)-.36,hq.y-.3)));c=mix(c,vec3(1.,.5,.36),bl*.4*step(.2,hq.z)*.5);
-    if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
+    if(hq.z>.3){vec2 v=vec2(abs(hq.x),hq.y);float d=1.;if(smile>.3){d=abs(length(v-vec2(0.,.3))-.125);d=max(d,v.y-.255);}
+#ifndef FACE
+    if(bk(hq.x)>=.9){vec2 z=v-vec2(.245,.485);float up=mix(1.,-1.,max(smile,step(.5,wink)));d=min(d,max(abs(length(z-vec2(0.,.06*up))-.088),(z.y-.02*up)*up));}
+#endif
+    c=mix(vec3(.2,.09,.04),c,smoothstep(.01,.022,d));}
   }else if(m<2.5){c=E;
 #if BR==3
     vec3 a=vec3(sqrt(hq.x*hq.x+.006),hq.yz)-vec3(.4,.76,-.02);a.xy*=rot(mix(.42,.2,perk));float eh=clamp(a.y/.42,0.,1.);c=mix(c,vec3(.95,.76,.66),(1.-smoothstep(-.09,-.05,length(vec2(a.x,a.y-.42*eh))-mix(.3,.095,eh*(1.45-.45*eh))))*step(0.,a.z));
@@ -151,7 +157,14 @@ void main(){
   vec3 o=c*(w*vec3(1.12,1.04,.95)+vec3(.2,.19,.24)*(.6+.4*n.y))*mix(vec3(.75,.5,.38),vec3(1.),ao);
   if(m<2.5)o+=c*f*.45;
   if(m>2.5){vec3 r=reflect(rd,n),g=l;if(m>3.5&&hq.x>0.)g.x=-g.x;o+=pow(max(dot(r,g),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:.5);}
+#ifdef FACE
+  // 얼굴 그림의 눈: 머리의 굴곡을 타지 않게 정면에서 본 자리에 똑같은 타원 둘을 찍는다. 반짝임 자리도 두 눈이 같다. 감은 눈은 굵은 선
+  if(m<2.5&&hq.z>.2){vec2 e=vec2(hq.x-sign(hq.x)*.262,hq.y-.505);vec3 ink=vec3(.05,.03,.03);
+    if(bk(hq.x)<.9){vec2 z=vec2(EW,EH);o=mix(o,ink,1.-smoothstep(.95,1.03,length(e/z)));o=mix(o,vec3(1.),1.-smoothstep(.36,.44,length(e-vec2(-.38,.36)*z)/EW));o=mix(o,vec3(.85),1.-smoothstep(.14,.2,length(e-vec2(.32,-.42)*z)/EW));}
+    else{float k=max(abs(length(e+vec2(0.,.06))-.105)-.021,-.02-e.y);o=mix(o,ink,1.-smoothstep(-.004,.008,k));}}
+#else
   if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=vec3(abs(hq.x)-.245,hq.y-.485,0.);vec2 k=vec2(hq.x-(hq.x<0.?-.275:.191)-look.x*.01,e.y-.035-look.y*.012);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
+#endif
   o=mix(o,vec3(dot(o,vec3(.3,.55,.15)))*vec3(.82,.82,.88),off*.9);
   o=pow(clamp(o,0.,1.),vec3(.86));
   gl_FragColor=vec4(o*al,al);}`;
@@ -265,7 +278,7 @@ const engine = {
     const g = this.g; const key = br + (face ? 'f' : ''); let q = this.progs[key];
     if (!q) {
       q = this.progs[key] = { p: g.createProgram(), u: null, bad: false };
-      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n#define NS ${face ? '1.35' : '1.'}\n#define ES ${face ? '1.45' : '1.'}\n`; // 작게 쓰는 얼굴은 눈과 코를 키운다
+      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n#define NS ${face ? '1.35' : '1.'}\n${face ? '#define FACE\n#define EW .108\n#define EH .15\n' : ''}`; // 작게 쓰는 얼굴은 눈과 코를 키운다
       for (const [t, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, def + FS]]) { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(q.p, o); }
       g.bindAttribLocation(q.p, 0, 'a'); g.linkProgram(q.p);
     }
@@ -346,7 +359,7 @@ function shoot(cv, breed, face) {
   engine.start(); const W = cv.width; const px = W * (face ? 5 : 3); engine.cv.width = engine.cv.height = px; const br = breedNo(breed);
   if (engine.use(br, face, true) !== 'gl') return false;
   const rig = new MaruRig(); let p; for (let t = 0; t <= 1500; t += 33) p = rig.step('idle', t, 1000 + t, false, !face, true);
-  if (face) Object.assign(p, { hr: [0, -0.06, -0.1], look: [0, 0], smile: 1, blink: 0, wink: br === 0 ? 1 : 0 });
+  if (face) Object.assign(p, { hr: [0, 0, -0.08], look: [0, 0], smile: 1, blink: 0, wink: br === 0 ? 1 : 0 });
   const [k, x, y] = face ? FACE[br] : [1, 0.5, 0.5];
   const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.clearRect(0, 0, W, W); engine.draw(c, p, px, W / 2 - x * k * W, W / 2 - y * k * W, k * W, br, face); return true;
 }
