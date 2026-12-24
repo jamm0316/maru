@@ -67,7 +67,12 @@
   });
   // 확대: 쪽 틀의 폭을 배율만큼 넓히고, 그려 둔 쪽은 지운 뒤 보이면 새 배율로 다시 그린다. 보던 자리는 비율로 지킨다
   function setZoom(z) {
-    if (z === zoom) return; const se = document.scrollingElement || document.documentElement;
+    if (z !== zoom) redraw(z);
+  }
+  // 앱 전체 글자 크기(ui-theme R12)를 바꾸면 화면 배율이 달라진다. 그려 둔 쪽이 흐려지지 않게 다시 그린다
+  let dpr = window.devicePixelRatio; window.addEventListener('resize', () => { if (window.devicePixelRatio !== dpr) { dpr = window.devicePixelRatio; redraw(zoom); } });
+  function redraw(z) {
+    const se = document.scrollingElement || document.documentElement;
     const ry = se.scrollHeight > 0 ? se.scrollTop / se.scrollHeight : 0; zoom = z; zgen++;
     for (const b of pagesEl.querySelectorAll('.pg')) {
       b.style.width = (zoom * 100) + '%';
