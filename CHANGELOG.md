@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- Maru's own tests no longer show false "reflection is skipped" or "cleanup was rolled back" notifications on your Mac. Notifications about real failures still appear.
+
 ## [1.10.18] - 2026-12-24
 
 ### Changed
