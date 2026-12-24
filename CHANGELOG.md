@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.18] - 2026-12-24
+
 ### Changed
 - New users get more of Maru's working style from the start: the conclusion first, the cause of a bug before a patch, the reason and cost of a proposal, and no changes before you pick an option. Your own preferences still come first.
 - Maru asks for permission less often for its own safe commands, such as reading your schedule or saving a memory.
