@@ -6,6 +6,15 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.23] - 2026-12-25
+
+### Added
+- On the phone, each chat shows its own dog, the same as on the Mac, at the top and in the Chats list.
+
+### Fixed
+- Maru can pass an instruction to a chat that is already open even when some text is left in that chat's input line.
+- A chat that Maru opens in a project folder for the first time no longer stops at the folder trust question.
+
 ## [1.10.22] - 2026-12-25
 
 ### Added
