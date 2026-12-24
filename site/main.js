@@ -109,22 +109,28 @@
   (function () {
     var box = document.querySelector('.maru3d'), D3 = window.MaruDog3D;
     if (!box || !D3 || reduced || !('IntersectionObserver' in window)) return;
-    var cv = box.querySelector('canvas'), dog = new D3.Dog3D(cv, 480);
+    var cv = box.querySelector('canvas'), still = box.querySelector('img'), calm = window.matchMedia('(prefers-reduced-motion: reduce)'), dog = new D3.Dog3D(cv, 480);
     if (!dog.ok) return;
-    var aim = { x: 0, y: 0 }, on = false, raf = 0, last = 0, start = performance.now();
+    var aim = { x: 0, y: 0 }, on = false, seen = false, raf = 0, last = 0, start = performance.now();
     var shutAt = start + 1800, actAt = start + 1200, acts = ['wink', 'tilt', 'look', 'nod', 'lean'], i = 0;
+    // The still picture comes back whenever the canvas cannot draw (lost WebGL context) or motion is turned off.
+    function show(live) { cv.hidden = !live; still.hidden = live; }
     function frame(now) {
       raf = on ? requestAnimationFrame(frame) : 0;
       if (now - last < 32) return;
       last = now;
       if (now > shutAt + 130) shutAt = now + 2200 + Math.random() * 2600;
       if (now > actAt) { dog.play(acts[i++ % acts.length], now); actAt = now + 5500 + Math.random() * 3000; }
-      if (dog.draw('idle', now - start, now, now > shutAt, aim, false) && cv.hidden) { cv.hidden = false; box.querySelector('img').hidden = true; }
+      show(dog.draw('idle', now - start, now, now > shutAt, aim, false));
     }
-    function run(v) { on = v; if (on && !raf) raf = requestAnimationFrame(frame); }
-    var seen = false;
-    new IntersectionObserver(function (en) { seen = en[en.length - 1].isIntersecting; run(seen && !document.hidden); }).observe(box);
-    document.addEventListener('visibilitychange', function () { run(seen && !document.hidden); });
+    function run() {
+      on = seen && !document.hidden && !calm.matches;
+      if (calm.matches) show(false);
+      if (on && !raf) raf = requestAnimationFrame(frame);
+    }
+    new IntersectionObserver(function (en) { seen = en[en.length - 1].isIntersecting; run(); }).observe(box);
+    document.addEventListener('visibilitychange', run);
+    if (calm.addEventListener) calm.addEventListener('change', run);
     window.addEventListener('pointermove', function (e) {
       var r = box.getBoundingClientRect(), lim = function (n) { return Math.max(-1, Math.min(1, n)); };
       aim = { x: lim((e.clientX - r.left - r.width / 2) / 420), y: lim((r.top + r.height * 0.4 - e.clientY) / 420) };
