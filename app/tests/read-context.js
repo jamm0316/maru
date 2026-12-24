@@ -1506,9 +1506,10 @@ t('index.html: 목록 얼굴 symbol 5종이 있고 몸통 symbol 은 없다. STA
   assert.ok(h.indexOf('lib.js') < h.indexOf('dogsprites.js') && h.indexOf('dogsprites.js') < h.indexOf('maru3d.js') && h.indexOf('maru3d.js') < h.indexOf('renderer-core.js'), '스크립트 순서: lib.js, dogsprites.js, maru3d.js, renderer-*.js');
 });
 t('고른 작업 공간의 친구: STATUS 와 시작 화면이 같은 종류를 쓰고, 고른 곳이 없으면 골든이며, maru3d.js 는 종류마다 셰이더와 대신할 그림을 둔다', () => {
-  const pick = (wsList, activeId) => new Function('Lib', 'wsList', 'activeId', srcText('renderer/renderer-startdog.js').match(/const activeBreed = [^\n]*/)[0] + '\nreturn activeBreed();')(L, wsList, activeId);
+  const pick = (all, activeId, shown) => new Function('Lib', 'spAllWs', 'spVisible', 'activeId', srcText('renderer/renderer-startdog.js').match(/const activeBreed = [^\n]*/)[0] + '\nreturn activeBreed();')(L, () => all, (l) => shown || l, activeId);
   const list = [{ id: '0123456789abcdef', breed: 'corgi' }, { id: '0123456789abcde0', sub: true }];
   assert.strictEqual(pick(list, list[0].id), 'corgi'); assert.strictEqual(pick(list, list[1].id), 'golden'); assert.strictEqual(pick(list, null), 'golden'); assert.strictEqual(pick([], 'x'), 'golden');
+  assert.strictEqual(pick(list, list[0].id, []), 'golden', '다른 칸의 작업 공간이면 고른 곳이 없는 것이다');
   assert.ok(/coreDog\.breed\(br\); if \(sdog\.ref\) sdog\.ref\.breed\(br\)/.test(srcText('renderer/renderer-side.js')) && /put\(\$\('read-start-dog'\), \{ breed: activeBreed\(\)/.test(srcText('renderer/renderer-startdog.js')));
   const m = srcText('renderer/maru3d.js'); const pics = m.match(/const PICS = \[([^\]]*)\]/)[1].match(/[\w/-]+\.png/g);
   assert.strictEqual(pics.length, 5); for (const p of pics) assert.ok(fs.existsSync(path.join(APP_DIR, 'renderer', p)), p);

@@ -237,11 +237,11 @@ class MaruRig {
 // ---- 그리기 ----
 const PX = 256; // 가장 큰 자리(환영 120px)의 두 배 남짓
 const UN = ['blink', 'wink', 'smile', 'perk', 'off', 'bow', 'hop', 'br', 'wag', 'by', 'roll', 'D', 'spin', 'sq', 'fpL', 'fpR', 'HL', 'HR', 'FL', 'FR', 'hr', 'look', 'R', 'zoom', 'cy'];
-// 종류별 값(BREEDS 순서): 코 자리 [높이, 앞뒤], 온몸 카메라·얼굴 카메라 [당김, 높이], WebGL 을 못 쓸 때의 그림(tools/make-dogs.js 가 만든다)
+// 종류별 값(BREEDS 순서): 코 자리 [높이, 앞뒤], 온몸 카메라 [당김, 높이], 얼굴 그림에서 오려 낼 자리 [확대, 가운데 x, 가운데 y], WebGL 을 못 쓸 때의 그림(tools/make-dogs.js 가 만든다)
 const BREEDS = ['golden', 'poodle', 'maltese', 'corgi', 'beagle'];
 const NOSE = [['.345', '.655'], ['.33', '.745'], ['.34', '.6'], ['.325', '.745'], ['.33', '.69']];
 const BODY = [[1.4, -0.07], [1.52, 0.05], [1.5, 0.03], [1.5, 0.03], [1.4, -0.07]];
-const FACE = [[0.92, 0.56], [1.09, 0.68], [1.02, 0.64], [0.96, 0.62], [0.92, 0.56]];
+const FACE = [[1.42, 0.5, 0.485], [1.36, 0.5, 0.48], [1.38, 0.5, 0.49], [1.3, 0.5, 0.47], [1.4, 0.5, 0.5]];
 const PICS = ['maru-stand.png', 'dogs/stand-poodle.png', 'dogs/stand-maltese.png', 'dogs/stand-corgi.png', 'dogs/stand-beagle.png'];
 const breedNo = (n) => Math.max(0, BREEDS.indexOf(n)); // 모르는 이름은 골든
 const engine = {
@@ -265,7 +265,7 @@ const engine = {
     const g = this.g; const key = br + (face ? 'f' : ''); let q = this.progs[key];
     if (!q) {
       q = this.progs[key] = { p: g.createProgram(), u: null, bad: false };
-      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n#define NS ${face ? '1.3' : '1.'}\n#define ES ${face ? '1.2' : '1.'}\n`; // 작게 쓰는 얼굴은 눈과 코를 조금 키운다
+      const def = `#define BR ${br}\n#define NY ${NOSE[br][0]}\n#define NZ ${NOSE[br][1]}\n#define NS ${face ? '1.35' : '1.'}\n#define ES ${face ? '1.45' : '1.'}\n`; // 작게 쓰는 얼굴은 눈과 코를 키운다
       for (const [t, src] of [[g.VERTEX_SHADER, VS], [g.FRAGMENT_SHADER, def + FS]]) { const o = g.createShader(t); g.shaderSource(o, src); g.compileShader(o); g.attachShader(q.p, o); }
       g.bindAttribLocation(q.p, 0, 'a'); g.linkProgram(q.p);
     }
@@ -284,7 +284,7 @@ const engine = {
   // 2D 문맥 c 의 (x, y) 에 size 크기로 그린다. px 는 셰이더로 그리는 한 변의 화소 수
   draw(c, pose, px, x, y, size, br, face) {
     if (this.use(br, face, true) !== 'gl') { const im = this.pic(br); if (im) c.drawImage(im, x, y, size, size); return; }
-    const g = this.g; const { p, u } = this.progs[br + (face ? 'f' : '')]; const [zoom, cy] = (face ? FACE : BODY)[br];
+    const g = this.g; const { p, u } = this.progs[br + (face ? 'f' : '')]; const [zoom, cy] = face ? [1.05, 0.56] : BODY[br];
     g.useProgram(p); g.viewport(0, 0, px, px); g.uniform2f(u.R, px, px); g.uniform1f(u.zoom, zoom); g.uniform1f(u.cy, cy);
     for (const n in pose) { const q = pose[n]; if (!Array.isArray(q)) g.uniform1f(u[n], q); else if (q.length === 3) g.uniform3f(u[n], q[0], q[1], q[2]); else g.uniform2f(u[n], q[0], q[1]); }
     g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 3);
@@ -315,6 +315,7 @@ function run() {
 }
 function paint(o, now) {
   const how = engine.use(o.breed); if (how === 'wait') { o.due = now + FAST_MS; return; } // 처음 쓰는 종류를 준비하는 동안은 앞 그림을 둔다
+  if (how === 'pic' && !engine.pic(o.breed)) { o.due = Infinity; return; } // 대신할 그림을 읽는 동안도 같다. 다 읽으면 깨운다
   const still = calm(); const dt = Math.min(100, Math.max(0, now - o.last)); o.last = now;
   if (o.tick && !still) o.tick(dt, now); // 무대가 상태·방향·자리를 정한다
   const want = still && o.tick ? 'idle' : o.want; // 동작 줄이기면 무대는 선 한 장
@@ -339,13 +340,15 @@ function put(cv, opt) {
     stop() { if (spots.get(cv) === o) drop(o); const c = cv.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); },
   };
 }
-// 그림 파일을 만드는 도구(tools/make-dogs.js) 전용: 정면 얼굴이나 선 모습 한 장을 cv 크기의 3배로 그려 줄인다. 앱 화면에서는 부르지 않는다
+// 그림 파일을 만드는 도구(tools/make-dogs.js) 전용: 얼굴이나 선 모습 한 장을 크게 그려 cv 에 줄인다. 앱 화면에서는 부르지 않는다.
+// 얼굴은 앱 아이콘처럼 칸을 채우고 고개를 기울여 웃는다. 마루(골든)는 아이콘과 같이 윙크한다(사용자 요청 2026-12-24)
 function shoot(cv, breed, face) {
-  engine.start(); const px = cv.width * 3; engine.cv.width = engine.cv.height = px; const br = breedNo(breed);
+  engine.start(); const W = cv.width; const px = W * (face ? 5 : 3); engine.cv.width = engine.cv.height = px; const br = breedNo(breed);
   if (engine.use(br, face, true) !== 'gl') return false;
   const rig = new MaruRig(); let p; for (let t = 0; t <= 1500; t += 33) p = rig.step('idle', t, 1000 + t, false, !face, true);
-  if (face) { p.hr = [0, 0, 0]; p.look = [0, 0]; }
-  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.clearRect(0, 0, cv.width, cv.height); engine.draw(c, p, px, 0, 0, cv.width, br, face); return true;
+  if (face) Object.assign(p, { hr: [0, -0.06, -0.1], look: [0, 0], smile: 1, blink: 0, wink: br === 0 ? 1 : 0 });
+  const [k, x, y] = face ? FACE[br] : [1, 0.5, 0.5];
+  const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.clearRect(0, 0, W, W); engine.draw(c, p, px, W / 2 - x * k * W, W / 2 - y * k * W, k * W, br, face); return true;
 }
 const api = { ACTS, BREEDS, MaruRig, put, shoot };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

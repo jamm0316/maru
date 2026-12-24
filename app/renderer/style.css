@@ -15,7 +15,7 @@
 --pos:#5FCB8A;--neg:#F27B7B;--warn:#E8B33C;--data:#4FC3CF;
 --dog-gold:#D9A85E;--dog-tan:#B8794A;--dog-brown:#6B4732;--dog-silver:#B3AFAA;--dog-white:#EAE5DC;
 --dog-run:#B9B9BF;--trick-gold:var(--dog-gold);
---dog-ink:#22180F;--dog-eye:var(--bg);
+--dog-eye:var(--bg);
 --dog-bg-golden:#C3CCE2;--dog-bg-corgi:#BACDD3;--dog-bg-beagle:#B8B1CB;--dog-bg-poodle:#DBD3BE;--dog-bg-maltese:#DBBEC9;
 --shade:#000000;--on-shade:#FFFFFF;
 /* 마루 리캡 카드 색(recap.md). .recap 안에서만 쓰고 두 모드에서 같다 */
@@ -84,7 +84,7 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .ws-main:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px}
 .defs{position:absolute;width:0;height:0;overflow:hidden}
 .ws .dog{position:relative;flex:none;display:block;width:28px;height:28px;border-radius:8px;background:var(--box2);overflow:hidden}
-.ws .dog svg{display:block;width:100%;height:100%;filter:drop-shadow(.75px 0 0 var(--dog-ink)) drop-shadow(-.75px 0 0 var(--dog-ink)) drop-shadow(0 .75px 0 var(--dog-ink)) drop-shadow(0 -.75px 0 var(--dog-ink))}
+.ws .dog svg{display:block;width:100%;height:100%}
 .ws .dog[data-breed=golden]{background:var(--dog-bg-golden)}
 .ws .dog[data-breed=corgi]{background:var(--dog-bg-corgi)}
 .ws .dog[data-breed=beagle]{background:var(--dog-bg-beagle)}
@@ -496,7 +496,7 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .dialog.welcome #name-ok{height:44px;padding:0 44px;font-size:15px}
 .wl-face{flex:none;width:96px;height:96px;border-radius:24px;background:var(--dog-bg-golden);overflow:hidden;animation:wl-pop .5s ease-out 1}
 .wl-face[hidden],.wl-run[hidden]{display:none}
-.wl-face svg{display:block;width:100%;height:100%;filter:drop-shadow(2px 0 0 var(--dog-ink)) drop-shadow(-2px 0 0 var(--dog-ink)) drop-shadow(0 2px 0 var(--dog-ink)) drop-shadow(0 -2px 0 var(--dog-ink))}
+.wl-face svg{display:block;width:100%;height:100%}
 @keyframes wl-pop{0%{transform:translateY(28px) scale(.8);opacity:0}60%{transform:translateY(-8px) scale(1.04);opacity:1}100%{transform:none;opacity:1}}
 .wl-run{position:relative;flex:none;width:min(420px,100%);height:120px}
 .wl-run::after{content:'';position:absolute;left:0;right:0;top:114px;height:2px;border-radius:1px;background:var(--line2)}
@@ -926,7 +926,7 @@ html[lang="en"] #dlg-newws .hint{word-break:normal}
 .nw-dog:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
 .nw-dog.on{border-color:var(--ink);background:var(--sel);color:var(--ink)}
 .nw-dog .dog{display:block;width:40px;height:40px;border-radius:10px;background:var(--box2);overflow:hidden}
-.nw-dog .dog svg{display:block;width:100%;height:100%;filter:drop-shadow(.75px 0 0 var(--dog-ink)) drop-shadow(-.75px 0 0 var(--dog-ink)) drop-shadow(0 .75px 0 var(--dog-ink)) drop-shadow(0 -.75px 0 var(--dog-ink))}
+.nw-dog .dog svg{display:block;width:100%;height:100%}
 .nw-dog .dog[data-breed=corgi]{background:var(--dog-bg-corgi)}
 .nw-dog .dog[data-breed=beagle]{background:var(--dog-bg-beagle)}
 .nw-dog .dog[data-breed=poodle]{background:var(--dog-bg-poodle)}
@@ -1893,9 +1893,9 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail .ws.hassub .ws-main,.rail .ws-main.ws-main{flex:none;width:40px;padding:0} /* 좁은 창·낮은 창의 목록용 여백(.ws.hassub 의 padding-right 등)이 띠 아이콘을 넓히지 않게 */
 .rail .ws:hover:not(.active) .ws-main{background:var(--box)}
 .rail .ws.active .ws-main{background:var(--sel);box-shadow:inset 2px 0 0 var(--ink)}
-.rail .ws .dog{width:28px;height:28px}
+.rail .ws .dog{width:32px;height:32px;border-radius:9px}
 .rail .ws.kid .ws-main{width:32px;height:32px}
-.rail .ws.kid .dog{width:22px;height:22px;border-radius:7px}
+.rail .ws.kid .dog{width:26px;height:26px;border-radius:8px}
 .rail .ws.kid{margin-left:0}
 .rail .ws.kid::before,.rail .ws.kid:not(.last)::after{display:none}
 .rail .ws .sb{right:-3px;bottom:-3px} /* 정면 얼굴의 눈을 가리지 않는 자리 */
@@ -1932,9 +1932,9 @@ textarea.se-in{resize:vertical;line-height:1.5}
 .rail.open #workspaces{padding:0 8px;align-items:stretch}
 .rail.open .ws-grp{width:100%;border-radius:12px;align-items:stretch}
 .rail.open .ws{justify-content:flex-start}
-.rail.open .ws .ws-main.ws-main{width:100%;max-width:100%;height:36px;padding:0 6px;gap:10px;justify-content:flex-start;border-radius:8px}
-.rail.open .ws.kid .ws-main.ws-main{height:32px;padding-left:18px}
-.ws-fold{position:absolute;left:0;top:0;z-index:1;width:20px;height:36px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.rail.open .ws .ws-main.ws-main{width:100%;max-width:100%;height:40px;padding:0 6px;gap:10px;justify-content:flex-start;border-radius:8px}
+.rail.open .ws.kid .ws-main.ws-main{height:34px;padding-left:18px}
+.ws-fold{position:absolute;left:0;top:0;z-index:1;width:20px;height:40px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .ws-fold svg{width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;transition:transform 120ms cubic-bezier(.2,0,0,1)}
 .ws-fold[aria-expanded=true] svg{transform:rotate(90deg)}
 .ws-fold:hover{color:var(--ink);background:var(--box2)}
@@ -2486,7 +2486,7 @@ body>.uw-src{display:none}
 div.nt-main{cursor:default}
 .nt-main:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
 .nt-face{position:relative;flex:none;width:36px;height:36px;border-radius:10px;background:var(--box);overflow:visible}
-.nt-face svg{display:block;width:100%;height:100%;border-radius:10px;filter:drop-shadow(.75px 0 0 var(--dog-ink)) drop-shadow(-.75px 0 0 var(--dog-ink)) drop-shadow(0 .75px 0 var(--dog-ink)) drop-shadow(0 -.75px 0 var(--dog-ink))}
+.nt-face svg{display:block;width:100%;height:100%;border-radius:10px}
 .nt-badge{position:absolute;right:-4px;bottom:-4px;width:16px;height:16px;border-radius:50%;background:var(--or);color:var(--bg);font-size:11px;font-weight:700;line-height:16px;text-align:center;box-shadow:0 0 0 2px var(--box2)}
 .nt-b{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 auto}
 .nt-top{display:flex;align-items:baseline;gap:6px;min-width:0}
