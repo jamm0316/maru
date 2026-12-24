@@ -310,12 +310,19 @@ function prevWClamp(w, stageW) {
 // 저장값 읽기: 360~4000 사이의 정수만 받는다. 아니면 null(기본 폭을 쓴다)
 function prevWLoad(raw) { const n = Number(raw); return Number.isInteger(n) && n >= PREV_W_MIN && n <= 4000 ? n : null; }
 // 앱 전체 글자 크기(화면 배율, ui-theme R12): 기본 1.1 이면 대화 본문 14px 이 15.4px 로 보인다
-const UI_ZOOM_STEPS = [0.9, 1, 1.1, 1.25]; const UI_ZOOM_DEF = 1.1;
+const UI_ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.5]; const UI_ZOOM_DEF = 1.1;
 const uiZoomLoad = (raw) => { let v = null; try { v = JSON.parse(raw).zoom; } catch { /* 없거나 깨짐 */ } return UI_ZOOM_STEPS.includes(v) ? v : UI_ZOOM_DEF; };
 // dir: 1 크게, -1 작게, 0 원래 크기
 const uiZoomStep = (z, dir) => { const i = UI_ZOOM_STEPS.indexOf(z); return !dir || i < 0 ? UI_ZOOM_DEF : UI_ZOOM_STEPS[Math.max(0, Math.min(UI_ZOOM_STEPS.length - 1, i + dir))]; };
 // 창의 최소 크기: 배율 1 의 900x560 이 담던 만큼을 지키되 화면보다 크지 않게
 const uiZoomMinSize = (z, area) => [Math.min(Math.round(900 * z), area.width), Math.min(Math.round(560 * z), area.height)];
+// 최소 크기까지 키운 창의 자리: 늘어난 만큼 화면 밖으로 나가지 않게 당긴다. 이미 충분히 크면 null(창을 건드리지 않는다)
+const uiZoomGrow = (b, [mw, mh], area) => {
+  if (b.width >= mw && b.height >= mh) return null;
+  const width = Math.max(b.width, mw); const height = Math.max(b.height, mh);
+  const pull = (p, size, from, room) => Math.max(from, Math.min(p, from + room - size));
+  return { x: width > b.width ? pull(b.x, width, area.x, area.width) : b.x, y: height > b.height ? pull(b.y, height, area.y, area.height) : b.y, width, height };
+};
 // 확대 배율: 50%~300%, 정해진 단계로만 움직인다. dir 은 +1·-1, 0 은 100%
 const PREV_ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 function prevZoomStep(z, dir) {
@@ -1119,7 +1126,7 @@ const api = {
   validModelId, shortModelName, readStopBtnShow, readWaitBtnShow, readModelLabel, wsRevealFailKey, READ_OPEN_EXTS, READ_OPEN_MAX, READ_OPEN_TOKENS_MAX,
   readOpenExt, readPathCand, readPathPieces, readOpenTokPut, readOpenVerdict, validOpenToken, surfPathSlots, FILE_CAT_EXTS, FILE_CATS, FILE_TEXT_MAX, FILE_IMG_MAX, FILE_CSV_ROWS,
   FILE_LIST_MAX, FILE_LOG_MAX, fileCatOf, fileKindOf, fileSecretName, FILE_DENY_DIRS, fileDenied, fileOutsideOk, fileMadeCand, fileMadeOk, filePhoneOk, talkFirstAt, fileOpenVerdict, filesFromLog, fileShortDir, fileTimeLabel, fileSizeLabel,
-  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, PREV_W_KEY, prevWClamp, prevWLoad, UI_ZOOM_STEPS, UI_ZOOM_DEF, uiZoomLoad, uiZoomStep, uiZoomMinSize, PREV_ZOOM_STEPS, prevZoomStep, prevZoomLabel, PREV_PIN_TEXT_MAX, prevPinText, prevPinQuote, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
+  csvRows, fileLooksBinary, FILE_HTML_CSP, fileHtmlDoc, PREV_W_DEF, PREV_W_MIN, PREV_READ_MIN, prevOver, PREV_W_KEY, prevWClamp, prevWLoad, UI_ZOOM_STEPS, UI_ZOOM_DEF, uiZoomLoad, uiZoomStep, uiZoomMinSize, uiZoomGrow, PREV_ZOOM_STEPS, prevZoomStep, prevZoomLabel, PREV_PIN_TEXT_MAX, prevPinText, prevPinQuote, readOpenFailKey, PAST_FILE_MAX, PAST_LIST_MAX, PAST_TITLE_MAX,
   PAST_MAX_BYTES, PAST_SCAN_MAX, PAST_PEEK_BYTES, pastTitleFromChunk, pastRecOk, pastParse, pastPut, pastJson, readPastFile, savePastFile, pastMerge,
   pastRowView, pastAgo, pastSkipRecent, pastNoticeKey, pathInside, parseTranscriptModel, parseAgentFile, isDevAgentName, PARTY_MAX, buildAgentParty,
   MERMAID_CODE_MAX, MERMAID_PER_ANSWER, MERMAID_TIMEOUT_MS, MERMAID_W_MAX, MERMAID_H_MAX, mermaidDrawVerdict, mermaidReply, mermaidOpenMsg, MERMAID_COLOR_KEYS,
