@@ -19,11 +19,12 @@ case "$1" in
   status) echo "${FAKE_ST:-authorized}" ;;
   rstatus) echo "${FAKE_RST:-authorized}" ;;
   lists) case "${FAKE_CALS:-two}" in none) ;; one) printf 'Calendar\x1e' ;; *) printf 'Home\x1eWork\x1e' ;; esac ;;
-  month) [ -z "${FAKE_NEAR:-}" ] || rec 2030-02-01 10:00 0 "Near" Calendar ;;
+  month) [ -z "${FAKE_NEAR:-}" ] || rec 2030-02-01 10:00 0 "Near" "$FAKE_NEAR" ;;
   reminders) rec 2030-03-01 "" "Too early" Home; rec 2030-03-05 18:00 "Pay rent" Home; rec 2030-03-06 "" "File report" Work; rec 2030-04-20 "" "Too late" Home ;;
   day)
     [ "${FAKE_FAIL:-}" = "$4" ] && exit 1
     case "$4" in
+      25) rec 2030-03-25 "" 1 "Holiday" 2030-03-25 "" "대한민국 공휴일" "" "" ;;
       4|5) rec 2030-03-04 "" 1 "Trip" 2030-03-05 "" Home "" "" ;;
     esac
     case "$4" in
@@ -58,7 +59,13 @@ run FAKE_ST=denied -- 3; check "권한이 없으면 3" [ "$rc" = 3 ]
 check "묻기 전이면 읽지 않는다(권한 창 없음)" [ "$rc:$(grep -c '^day \|^reminders' "$FAKE_LOG")" = 3:0 ]
 run FAKE_CALS=none -- 3 --from 2030-03-20; check "캘린더가 안 보이면 일정 없음이 아니라 실패" [ "$rc" = 3 ]
 run FAKE_CALS=one -- 3 --from 2030-03-20; check "자리 표시 캘린더 하나뿐이고 앞뒤 달도 비었으면 실패" [ "$rc" = 3 ]
-run FAKE_CALS=one FAKE_NEAR=1 -- 3 --from 2030-03-20; check "캘린더가 하나여도 앞뒤 달에 일정이 있으면 일정 없음" sh -c '[ "$1" = 0 ] && case "$2" in *"(일정 없음)"*) ;; *) exit 1;; esac' _ "$rc" "$out"
+run FAKE_CALS=one FAKE_NEAR=Calendar -- 3 --from 2030-03-20; check "캘린더가 하나여도 앞뒤 달에 일정이 있으면 일정 없음" sh -c '[ "$1" = 0 ] && case "$2" in *"(일정 없음)"*) ;; *) exit 1;; esac' _ "$rc" "$out"
+U="맥 캘린더가 비어 있음"
+run -- 3 --from 2030-03-20; check "캘린더는 여럿인데 앞뒤 달까지 비었으면 안 쓰는 것으로 알린다" sh -c '[ "$1" = 0 ] && case "$2" in *"$3"*) ;; *) exit 1;; esac' _ "$rc" "$out" "$U"
+run FAKE_NEAR=Home -- 3 --from 2030-03-20; check "앞뒤 달에 일정이 있으면 알리지 않는다" hasnt "$out" "$U"
+run -- 3 --from 2030-03-04; check "기간에 일정이 있으면 알리지 않는다" hasnt "$out" "$U"
+run FAKE_NEAR="US Holidays" -- 1 --from 2030-03-25; check "공휴일만 있으면 공휴일은 보이고 안 쓰는 것으로 알린다" sh -c 'case "$1" in *Holiday*"$2"*) ;; *) exit 1;; esac' _ "$out" "$U"
+LG=en; run -- 3 --from 2030-03-20; check "영어로도 알린다" has "$out" "the Mac calendar looks unused"; LG=ko
 run FAKE_FAIL=5 -- 3 --from 2030-03-04; check "하루라도 못 읽으면 1" [ "$rc" = 1 ]
 run FAKE_RST=denied -- 3 --from 2030-03-04; check "미리 알림만 막히면 일정은 보이고 알린다" sh -c '[ "$1" = 0 ] && case "$2" in *Trip*"미리 알림은 읽지 못했습니다"*) ;; *) exit 1;; esac' _ "$rc" "$out"
 run MARU_APP_BUNDLE="$T/none" -- 3; check "도우미가 없으면 4" [ "$rc" = 4 ]

@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 DAYS_DEFAULT, DAYS_MAX = 14, 62
 DAY_CAP, REM_CAP, REM_AHEAD = 60, 40, 60  # maru-cal.swift 의 상한(하루 60개, 미리 알림 40개·60일 앞)
 LOC_MAX, NOTE_MAX = 80, 120
+# 사용자가 적지 않아도 채워지는 캘린더(공휴일·생일·Siri 제안·미리 알림). 이것만 있으면 캘린더를 쓰는 것으로 보지 않는다
+AUTO_CAL = re.compile(r"공휴일|휴일|생일|Siri|미리 알림|holiday|birthday|scheduled reminders", re.I)
 WD_KO, WD_EN = "월화수목금토일", ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 EN = False
 
@@ -146,14 +148,20 @@ def main():
     if any(c != 0 for c, _ in got):
         stop(1, T("일정을 읽지 못했습니다.", "Could not read events."))
 
-    # 권한이 모자라면 status 가 authorized 여도 오류 없이 빈 결과가 온다(이름 하나짜리 자리 표시 캘린더만 보인다).
-    # 일정이 0건이고 캘린더가 하나 이하이면 앞뒤 달까지 보고, 거기도 비었으면 「일정 없음」이 아니라 실패로 끝낸다
-    code, out = names.result()
-    if not any(records(o, 9) for _, o in got) and (code != 0 or len([n for n in out.split("\x1e") if n.strip()]) <= 1):
+    # 기간 안에 사용자가 적은 일정이 없으면 앞뒤 달까지 본다. 거기에도 없으면 「일정 없음」이라고 믿을 수 없다:
+    # 캘린더가 하나 이하면 권한이 모자란 것이다(status 가 authorized 여도 이름 하나짜리 자리 표시 캘린더만 오류 없이 보인다) → 실패로 끝낸다.
+    # 캘린더가 여럿이면 맥 캘린더를 쓰지 않는 사람일 수 있다(구글 캘린더를 웹에서만 쓰는 등) → unused 줄로 알린다
+    def own(rows, i):
+        return [f for f in rows if allowed("calendar", f[i]) and not AUTO_CAL.search(f[i])]
+
+    unused = False
+    if not any(own(records(o, 9), 6) for _, o in got):
         m = dt.date.today().replace(day=1)
-        near = [m - dt.timedelta(days=1), m, m + dt.timedelta(days=31)]
-        if not any(records(call(helper, "month", str(d.year), str(d.month))[1], 5) for d in near):
+        near = [records(call(helper, "month", str(d.year), str(d.month))[1], 5) for d in (m - dt.timedelta(days=1), m, m + dt.timedelta(days=31))]
+        code, out = names.result()
+        if not any(near) and not any(records(o, 9) for _, o in got) and (code != 0 or len([n for n in out.split("\x1e") if n.strip()]) <= 1):
             stop(3, T("캘린더가 보이지 않습니다. 일정이 없는 것이 아니라 이 세션에서 읽지 못한 것일 수 있습니다.", "No calendars are visible. This session may not be able to read them; it does not mean there are no events."))
+        unused = not any(own(rows, 4) for rows in near)
 
     notes, seen, by_day = [], set(), {}
     for d, (_, out) in zip(dates, got):
@@ -198,6 +206,9 @@ def main():
         print("\n".join(by_day[day]))
     if not by_day:
         print(T("(일정 없음)", "(no events)"))
+    if unused:
+        print(T("※ 맥 캘린더가 비어 있음: 이 기간과 앞뒤 달에 사용자가 적은 일정이 하나도 없습니다. 다른 캘린더(구글 등)를 쓰는 사람일 수 있으니 「일정 없음」으로 단정하지 않습니다.",
+                "Note: the Mac calendar looks unused: no events of the user's own in this period or the months around today. They may use another calendar (such as Google), so do not conclude that there are no events."))
     if rem[0] == 0:
         print(T("# 끝내지 않은 미리 알림(마감이 있는 것만)", "# Open reminders (with a due date only)"))
         print("\n".join(rems) if rems else T("(없음)", "(none)"))

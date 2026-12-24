@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- If you use a calendar that isn't on your Mac, such as Google Calendar on the web, Maru no longer says you have no events. It checks your connected calendar, or tells you how to add it to your Mac.
+
 ## [1.10.19] - 2026-12-24
 
 ### Changed

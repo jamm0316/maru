@@ -23,6 +23,7 @@
 - R22. 앱이 켜질 때(`spaces.js` `restoreCurSpace` → `syncPersonalAssets`) 숨긴 자식 프로세스로 `claude-assets.sh --personal` 을 돌려, 개인 `CLAUDE.md`(`CLAUDE_CONFIG_DIR` 또는 `~/.claude`)에 이미 있는 마루 블록만 지금 저장소 문구로 다시 쓴다. 경로는 `install.sh` 와 같은 `lib.sh` 로 풀고(앱의 `MARU_HOME`·`MARU_DATA` 기준, 언어는 앱이 `install.sh` 를 돌릴 때와 같은 `curLang`), 블록이 없으면(설치 전·`uninstall.sh` 뒤) 쓰지 않으며, 링크 파일은 건너뛰고, 블록 밖 글과 스킬은 건드리지 않는다. 내용이 같으면 쓰지 않고, 바뀌면 `data/backups` 에 백업한다. 실패해도 앱은 막지 않는다. 까닭(2026-12-22 맥): 1.10.2 로 앱만 바꾼 뒤 회사 칸 블록에는 R21 이 들어갔지만 개인 블록은 12-10 설치 때 그대로라 개인 칸 세션에는 사실 판정 규칙이 없었다.
 - R20. `session-context.sh` 는 `MARU_LANG=en` 이면 늘 `[Maru language: English]` 한 줄을 맨 앞에 낸다. `ko` 이면 세션 폴더가 마루 폴더 밖일 때(하위 세션 등)만 `[마루 언어: 한국어]` 한 줄을 낸다. 마루 폴더 안에서는 한국어 CLAUDE.md 가 로드되므로 내지 않는다. 하위 세션의 맡긴 일 첫 줄(한국어)도 「답과 보고는 한국어로 쓰세요」로 끝난다. 앱이 띄운 세션(`MARU_APP_SESSION`)에 `--settings` 를 붙일 때는 Claude Code 의 답하는 언어 `language` 도 넣는다(`ko`→`korean`, `en`→`english`; `MARU_LANG` → `profile.json` 의 `lang` → `ko`). 이어 연 세션(--resume)도 같은 언어로 답하게 하기 위해서다. 현재 폴더의 `.claude/settings.local.json`·`settings.json`·사용자 설정 중 하나에 `language` 가 있으면 넣지 않는다. 이어 지시(`maru tell`)의 한국어 머리말도 「답과 보고는 한국어로」로 끝난다.
 - R23. `maru cal [일수] [--from YYYY-MM-DD]`(`scripts/cal_cli.py`)는 앱의 도우미 `maru-cal` 로 일정과 마감 있는 미리 알림을 한 번에 읽는다. 저장·캐시하지 않는다. 도우미의 `status` 가 `authorized` 일 때만 읽어 권한 창을 띄우지 않는다. 일정이 0건이고 캘린더가 하나 이하이며 앞뒤 달도 비었으면 「일정 없음」이 아니라 실패(3)로 끝낸다(권한이 모자라면 오류 없이 자리 표시 캘린더 하나만 보인다). 회사 칸은 `data/state/lists.json` 의 목록만 읽고, 개인 칸은 전부 읽되 회사 목록에 회사 이름표를 붙인다. 총괄은 일정 질문에 이 명령을 먼저 쓴다(CLAUDE.md 「맥 통제」).
+- R25. `maru cal` 은 기간과 앞뒤 달에 사용자가 적은 일정이 하나도 없으면(공휴일·생일·Siri 제안·미리 알림 캘린더는 세지 않는다) 「맥 캘린더가 비어 있음」 줄을 덧붙인다. 총괄은 그 줄을 보면 「일정 없음」으로 답하지 않고 캘린더 커넥터로 읽거나 맥에 연결하는 방법을 안내한다. 앞뒤 달에 일정이 있으면 이 줄을 내지 않는다.
 - R24. 앱이 띄우는 세션은 `--with-cli` 링크가 없어도 `maru` 명령을 쓸 수 있다: `maru-claude.sh` 가 `$MARU_HOME/bin` 을 PATH 맨 뒤에 붙인다. 사용자가 이미 둔 `maru` 가 앞선다.
 - R25. 배포본에는 마루 개발용 지침과 이 저장소 전용 에이전트를 싣지 않는다. CLAUDE.md·CLAUDE.en.md 의 `maru:dev:begin`~`maru:dev:end` 구역은 `app/tools/strip-dev.js` 가 서명 전에 빼고(구역이 없거나 짝이 안 맞으면 빌드 실패), 에이전트는 `app/package.json` 의 filter 가 뺀다. 남는 에이전트는 `expert`·`scout`·`worker` 셋이다. `verify-bundle.js` 가 다시 본다.
 - R26. CLAUDE.md 마루 블록에 「답하고 일하는 기본 방식」(결론부터, 원인부터, 이유와 대가, 고르기 전에는 고치지 않기)을 싣는다. 사용자가 정한 선호가 먼저다. 누구에게나 맞는 것만 넣고 호칭·말투·보고서 양식 같은 취향은 기억에 둔다.
@@ -86,7 +87,7 @@
 - `scripts/test-env.sh`: 도구 폴백, 기억 폴더 검증, plist 렌더 실패 시 보존, `agent-state.sh`, plist PATH.
 - `scripts/test-optional.sh`: `--with-cli`, 정리용 `uninstall --with-cmux`, `dock-check`. `scripts/test-install-web.sh`: `site/install.sh`.
 - `scripts/test-lang.sh`: `MARU_LANG` 해석, `install.sh --dry-run` 의 영어 블록. `scripts/test-usage.sh`: `usage-status.sh` 와 `--settings` 배선.
-- `scripts/test-cal.sh`: 가짜 도우미로 `maru cal` 의 날짜순·여러 날 일정·칸 거르기·권한 없음·빈 캘린더.
+- `scripts/test-cal.sh`: 가짜 도우미로 `maru cal` 의 날짜순·여러 날 일정·칸 거르기·권한 없음·빈 캘린더·맥 캘린더를 안 쓰는 경우.
 - 시험이 못 보는 것: 실제 `launchctl`, 실제 캘린더 읽기, `maru status` 의 `claude auth status` 호출.
 
 ## 이력
