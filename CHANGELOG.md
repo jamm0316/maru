@@ -6,6 +6,8 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.20] - 2026-12-24
+
 ### Changed
 - Every workspace dog is now a 3D character: golden, poodle, Maltese, corgi and beagle. Faces drawn just like the app icon appear in the workspace list, the dog picker, the finished list and notifications.
 - The status widget and the start screen show the dog of the workspace you selected, not always Maru.
