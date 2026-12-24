@@ -49,7 +49,7 @@
     <h1 class="display"><span data-i18n="hero.h1a"></span> <span class="line2" data-i18n="hero.h1b"></span></h1>
     <p class="lede" data-i18n="hero.sub"></p>
     <div class="actions">
-      <a class="btn btn-primary" href="#install" data-i18n="nav.install"></a>
+      <a class="btn btn-primary" data-link="download" data-i18n="hero.download"></a>
       <a class="btn btn-ghost" data-link="github" data-i18n="hero.github"></a>
     </div>
     <p class="req mono" data-i18n="s6.req"></p>
@@ -206,17 +206,8 @@
     <p class="req mono" data-i18n="s6.req"></p>
     <div class="install" id="install">
       <p class="install-label mono"><span data-i18n="install.label"></span><span class="install-ver" data-version hidden></span></p>
-      <div class="cmd">
-        <span class="cmd-pr mono" aria-hidden="true">$</span>
-        <code class="cmd-text" tabindex="0">curl -fsSL https://jamm0316.github.io/maru/install.sh | bash</code>
-        <button type="button" class="copy-btn" data-i18n="install.copy"></button>
-        <span class="sr-only" aria-live="polite" role="status"></span>
-      </div>
-      <p class="install-alt">
-        <a data-link="download" data-i18n="install.dmg"></a>
-        <a href="https://github.com/jamm0316/maru/blob/main/site/install.sh" data-i18n="install.what"></a>
-      </p>
-      <p class="small install-note" data-i18n="install.note"></p>
+      <p><a class="btn btn-primary" data-link="download" data-i18n="install.dmg"></a></p>
+      <p class="small install-note" data-i18n="install.dmgnote"></p>
     </div>
     <details class="alt">
       <summary data-i18n="s6.dmg.sum"></summary>
@@ -228,8 +219,19 @@
           <li data-i18n="s6.dmg.3"></li>
           <li data-i18n="s6.dmg.4"></li>
         </ol>
-        <p data-i18n="s6.dmg.alt"></p>
-        <div class="cmd"><span class="cmd-pr mono" aria-hidden="true">$</span><code class="cmd-text" tabindex="0">xattr -dr com.apple.quarantine /Applications/Maru.app</code></div>
+      </div>
+    </details>
+    <details class="alt">
+      <summary data-i18n="s6.cli.sum"></summary>
+      <div class="alt-body">
+        <div class="cmd">
+          <span class="cmd-pr mono" aria-hidden="true">$</span>
+          <code class="cmd-text" tabindex="0">curl -fsSL https://jamm0316.github.io/maru/install.sh | bash</code>
+          <button type="button" class="copy-btn" data-i18n="install.copy"></button>
+          <span class="sr-only" aria-live="polite" role="status"></span>
+        </div>
+        <p class="small install-note" data-i18n="install.note"></p>
+        <p class="install-alt"><a href="https://github.com/jamm0316/maru/blob/main/site/install.sh" data-i18n="install.what"></a></p>
       </div>
     </details>
     <p class="foot"><a href="https://github.com/jamm0316/maru/releases" data-i18n="s6.rel"></a></p>
