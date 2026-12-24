@@ -25,7 +25,7 @@ function eventOk(e) { return !!e && e[MARK] === true && liveEvents.has(e); }
 // fromMain 이 묻는다: 폰 표지가 없으면 null(맥 화면 검사로), 있으면 이 조각이 만든 이벤트인지
 function mobileEventVerdict(e) { return e && typeof e === 'object' && Object.prototype.hasOwnProperty.call(e, MARK) ? eventOk(e) : null; }
 function mobileEvent(dev) {
-  const e = { [MARK]: true, mobile: { id: dev.id }, sender: { send() {}, isDestroyed: () => false, id: -1 }, senderFrame: null };
+  const e = { [MARK]: true, mobile: { id: dev.id, company: dev.company === true }, sender: { send() {}, isDestroyed: () => false, id: -1 }, senderFrame: null };
   liveEvents.add(e);
   return e;
 }
@@ -208,6 +208,7 @@ const STATIC = {
   '/m.css': [path.join(RDIR, 'mobile', 'm.css'), 'text/css; charset=utf-8'],
   '/bubbles.js': [path.join(RDIR, 'mobile', 'bubbles.js'), 'text/javascript; charset=utf-8'],
   '/greet.js': [path.join(RDIR, 'mobile', 'greet.js'), 'text/javascript; charset=utf-8'],
+  '/file.js': [path.join(RDIR, 'mobile', 'file.js'), 'text/javascript; charset=utf-8'],
   '/dog3d.js': [path.join(RDIR, 'mobile', 'dog3d.js'), 'text/javascript; charset=utf-8'],
   '/dogsprites.js': [path.join(RDIR, 'dogsprites.js'), 'text/javascript; charset=utf-8'],
   '/sw.js': [path.join(RDIR, 'mobile', 'sw.js'), 'text/javascript; charset=utf-8'],
@@ -216,7 +217,28 @@ const STATIC = {
   '/icon-512.png': [path.join(RDIR, 'mobile', 'icon-512.png'), 'image/png'],
   '/apple-touch-icon.png': [path.join(RDIR, 'mobile', 'icon-180.png'), 'image/png'],
 };
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// 파일 보기의 격리 틀(R28): PDF(pdf.js)와 html·오피스. 화면은 이 틀을 sandbox="allow-scripts"(불투명 출처)로만 싣고, 내용은 postMessage 로 넘긴다
+const PDFJS = path.join(RDIR, 'vendor', 'pdfjs');
+const FRAMES = {
+  '/file/pdf.html': [path.join(RDIR, 'pdf-frame.html'), 'text/html; charset=utf-8'],
+  '/file/pdf-frame.js': [path.join(RDIR, 'pdf-frame.js'), 'text/javascript; charset=utf-8'],
+  '/file/vendor/pdfjs/pdf.min.js': [path.join(PDFJS, 'pdf.min.js'), 'text/javascript; charset=utf-8'],
+  '/file/vendor/pdfjs/pdf.worker.min.js': [path.join(PDFJS, 'pdf.worker.min.js'), 'text/javascript; charset=utf-8'],
+  '/file/doc.html': [path.join(RDIR, 'mobile', 'doc-frame.html'), 'text/html; charset=utf-8'],
+  '/file/doc-frame.js': [path.join(RDIR, 'mobile', 'doc-frame.js'), 'text/javascript; charset=utf-8'],
+};
+// 불투명 출처에서는 'self' 가 맞지 않아 주소를 직접 적는다. host 는 hostOk 를 지난 값이다
+function frameCsp(host) { const h = `https://${host} http://${host}`; return `sandbox allow-scripts; default-src 'none'; script-src ${h}; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors ${h}`; }
+function sendFrame(req, res, [f, type]) {
+  let body; try { body = fs.readFileSync(f); } catch { return send(res, 404, { ok: false }); }
+  const csp = frameCsp(String(req.headers.host).toLowerCase());
+  if (type.startsWith('text/html')) body = String(body).replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''); // 맥 앱용 주소(maru-mm://)가 적힌 메타 대신 응답 머리의 CSP 를 쓴다
+  res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': csp, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+  res.end(body);
+}
+// PDF 의 CMap·표준 글꼴: 앱에 실린 고정 폴더에서 이름을 확인하고 준다(사용자 파일이 아니다)
+function pdfAsset(u) { const m = /^\/file\/asset\/(cmap|font)\/([A-Za-z0-9._-]{1,80})$/.exec(u); const rel = m ? L.pdfAssetName(m[1], m[2]) : null; return rel ? path.join(PDFJS, ...rel.split('/')) : null; }
+const CSP = "default-src 'none'; frame-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function sendStatic(res, [f, type]) {
   let body; try { body = fs.readFileSync(f); } catch { return send(res, 404, { ok: false }); }
   res.writeHead(200, { 'Content-Type': type, 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
@@ -241,6 +263,8 @@ async function route(req, res) {
     if (req.method === 'GET' && u === '/api/events') return onEvents(req, res, dev);
     return send(res, 404, { ok: false });
   }
+  if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(FRAMES, u)) return sendFrame(req, res, FRAMES[u]);
+  if (req.method === 'GET' && pdfAsset(u)) return sendStatic(res, [pdfAsset(u), 'application/octet-stream']);
   if (req.method === 'GET' && Object.prototype.hasOwnProperty.call(STATIC, u)) return sendStatic(res, STATIC[u]);
   return send(res, 404, { ok: false });
 }
