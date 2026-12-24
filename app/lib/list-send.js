@@ -1140,9 +1140,9 @@ function procBase(name) {
 }
 function isClaudeFront(procName, knownName) {
   const n = procBase(procName);
-  if (!n || isShellProcessName(n)) return false;
+  if (!n || n === 'env' || isShellProcessName(n)) return false; // env: 앱의 실행 줄(`exec env … maru-claude.sh`)이 잠깐 지나가는 이름이다. Claude 가 아니고 기억한 이름으로도 치지 않는다
   const k = procBase(knownName);
-  if (k && !isShellProcessName(k)) return n === k;
+  if (k && k !== 'env' && !isShellProcessName(k)) return n === k;
   return CLAUDE_FRONT_NAMES.has(n) || /^\d+\.\d+\.\d+$/.test(n);
 }
 // 터미널이 스스로 보내는 응답만으로 이뤄진 글인가(순수, 엄격). 전체가 아래 응답의 이어 붙임일 때만 true 이고, 한 글자라도 다르면 false(= 사용자 입력으로 친다).

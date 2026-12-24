@@ -1809,7 +1809,7 @@ t('isClaudeFront: 허용 목록(ssh·python3·vim·tmux·셸·빈 값은 거부,
   assert.strictEqual(L.isClaudeFront('python3', 'python3'), true); // 기억한 이름이면 통과(앱이 Claude 화면을 확인한 때의 이름이다)
   assert.strictEqual(L.isClaudeFront('zsh', 'zsh'), false); // 셸은 기억한 이름이어도 거부
   assert.strictEqual(L.isClaudeFront('claude', 'zsh'), true); // 셸 이름은 기억으로 치지 않는다(허용 목록으로)
-  assert.strictEqual(L.isClaudeFront('ssh', 'zsh'), false);
+  assert.strictEqual(L.isClaudeFront('ssh', 'zsh'), false); assert.strictEqual(L.isClaudeFront('env', 'env'), false); assert.strictEqual(L.isClaudeFront('claude', 'env'), true); assert.strictEqual(L.isClaudeFront('ssh', 'env'), false); // 실행 줄의 env 는 기억으로 치지 않는다
 });
 // ---- 살아 있는 읽기 화면(maru-surf/1): surfOpParse·surfApply·surfBuild·surfFreeze ----
 const SJ = (o) => JSON.stringify(Object.assign({ v: 1, at: 1000 }, o));

@@ -30,7 +30,7 @@ const SMOKE_LINE = 'maru-ok 한글 명조 정렬 테스트 가나다라마바사
 function rememberClaudeProc(w) {
   if (w.claudeProc) return;
   const p = OPEN.termProc(w);
-  if (p && !L.isShellProcessName(p)) w.claudeProc = p;
+  if (p && L.isClaudeFront(p, p)) w.claudeProc = p; // 셸과 실행 줄의 env 는 기억하지 않는다(env 를 기억하면 그 세션은 끝까지 보내기·고르기가 막힌다)
 }
 // 이 작업 공간의 pty 에 쓴 시각을 적는다(읽기 입력창의 "답변 뒤 터미널 입력 없음" 판정). pty 에 쓰는 모든 자리가 쓰기 직전에 부른다. 터미널의 자동 응답은 부르지 않는다(pty:write 처리기가 가린다)
 // src: 이 입력의 출처 이름(user·rc·rate·choice·stop·meet·drop·sub·read·boot). 화면 안내 문구를 고르는 데만 쓰고 보내기 판정에는 쓰지 않는다
