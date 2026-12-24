@@ -722,9 +722,10 @@ t('hookStatus: 모두 연결', () => {
 
 // ---- claude auth status ----
 t('parseAuthStatus: 이메일·조직 필드를 버린다', () => {
-  const raw = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'secret.person@example.com', orgId: 'org-1234-secret', orgName: 'Secret Org', subscriptionType: 'max', loginExpiresAt: '2026-12-15T20:10:40.922Z', planTier: 'max_5x' });
+  const raw = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', email: 'secret.person@example.com', orgId: 'org-1234-secret', orgName: 'Secret Org', subscriptionType: 'max', loginExpiresAt: new Date(2026, 11, 15, 23, 10, 40).toISOString(), planTier: 'max_5x' });
+  const r = L.parseAuthStatus(raw, new Date(2026, 10, 16).getTime());
+  assert.strictEqual(L.parseAuthStatus(JSON.stringify({ loggedIn: true, loginExpiresAt: new Date(2026, 11, 15, 1, 0, 0).toISOString() }), new Date(2026, 10, 16).getTime()).expiresAt, '2026-12-15'); // 만료일은 현지 날짜: 밤 23시·새벽 1시 둘 다 어느 시간대에서나 같은 날
   const now = Date.parse('2026-11-16T00:00:00Z');
-  const r = L.parseAuthStatus(raw, now);
   assert.deepStrictEqual(r, { loggedIn: true, plan: 'max', expiresAt: '2026-12-15', daysLeft: 29, state: 'ok' });
   const dump = JSON.stringify(r);
   for (const leak of ['secret', 'example.com', 'org-1234', 'Secret Org', 'email', 'orgId', 'orgName']) assert.ok(!dump.includes(leak), leak);
