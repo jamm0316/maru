@@ -5,6 +5,7 @@
 (function () {
 const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 // map() 의 둘째 값: 1 털, 2 귀, 3 코, 4 눈
+// el(): 눈 자리의 좌표. 눈을 얼굴 면에 맞춰 눕히고(0.31), 바라볼 때도 면을 따라 옮긴다. 앞뒤로 곧게 두면 고개를 돌릴 때 가까운 눈이 얼굴 속으로 파묻혀 작아진다
 const FS = `precision highp float;
 uniform vec2 R;uniform float blink,lie,smile,perk,hop,br,wag,pawL,pawR,off;uniform vec3 hr;const float zoom=1.08,cy=.3;uniform vec2 look;uniform float D,spin,sq,wink;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
@@ -13,6 +14,7 @@ float cap(vec3 p,vec3 a,vec3 b,float r){vec3 pa=p-a,ba=b-a;return length(pa-ba*c
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 vec3 hs(vec3 p){vec3 q=p-vec3(0.,mix(-.02,-.62,lie)+br*.6,mix(.05,.28,lie));q.xy*=rot(hr.z);q.yz*=rot(hr.x);q.xz*=rot(hr.y);return q;}
 vec3 bd(vec3 p){p.y-=hop;p.y=(p.y+1.1)/sq-1.1;p.xz*=sqrt(sq);p.xz*=rot(spin);return p;}
+vec3 el(vec3 q){float s=q.x<0.?-1.:1.;vec3 e=vec3(abs(q.x)-.231,q.y-.535,q.z-.495);e.xz=vec2(e.x*0.952-e.z*0.305,e.x*0.305+e.z*0.952);e.xy-=look*vec2(s,1.)*.02;e.x*=clamp(cos(.31+s*hr.y)/0.952,.7,1.);return e;}
 float bk(float x){return x>0.?max(blink,wink):blink;}
 vec2 un(vec2 a,vec2 b){return a.x<b.x?a:b;}
 vec2 map(vec3 p){
@@ -34,8 +36,7 @@ vec2 map(vec3 p){
   vec3 a=e-vec3(.44,.8,-.02);a.xy*=rot(mix(-.2,-.72,perk));
   float er=ell(a-vec3(.09,-.32,.03),vec3(.19,.42,.24));r=un(r,vec2(er,2.));
   float n=ell(q-vec3(0.,.345,.655),vec3(.081,.057,.052));r=un(r,vec2(smin(n,ell(q-vec3(0.,.31,.655),vec3(.04,.05,.04)),.03),3.));
-  vec3 ey=e-vec3(.245,.485,.47);ey.x-=look.x*sign(q.x)*.02;ey.y-=look.y*.02;
-  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(ey+vec3(.02,-.01,0.),vec3(.078,.155*(1.-B)+.01,.07)),4.));
+  float B=bk(q.x);if(B<.9)r=un(r,vec2(ell(el(q),vec3(.056,.1*(1.-B)+.01,.05)),4.));
   r.x*=min(1.,sq)*.95;return r;}
 vec3 nor(vec3 p){vec2 e=vec2(.0015,-.0015);return normalize(e.xyy*map(p+e.xyy).x+e.yyx*map(p+e.yyx).x+e.yxy*map(p+e.yxy).x+e.xxx*map(p+e.xxx).x);}
 float h31(vec3 p){p=fract(p*.3183+.1);p*=17.;return fract(abs(p.x*p.y*p.z*(p.x+p.y+p.z)));}
@@ -65,7 +66,7 @@ void main(){
   vec3 o=c*(w*vec3(1.12,1.04,.95)+vec3(.2,.19,.24)*(.6+.4*n.y))*mix(vec3(.75,.5,.38),vec3(1.),ao);
   if(m<2.5)o+=c*f*.45;
   if(m>2.5){vec3 r=reflect(rd,n),g=l;if(m>3.5&&hq.x>0.)g.x=-g.x;o+=pow(max(dot(r,g),0.),m>3.5&&m<4.5?60.:18.)*(m<3.5?.35:.5);}
-  if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=vec3(abs(hq.x)-.245,hq.y-.485,0.);vec2 k=vec2(hq.x-(hq.x<0.?-.275:.191)-look.x*.01,e.y-.035-look.y*.012);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
+  if(m>3.5&&m<4.5&&bk(hq.x)<.6){vec3 e=el(hq);vec2 k=vec2(hq.x<0.?-e.x:e.x,e.y)+vec2(.03,.045)+look*vec2(.006,.008);o=mix(o,vec3(1.),1.-smoothstep(.026,.034,length(k)));o=mix(o,vec3(.8),1.-smoothstep(.009,.015,length(k-vec2(.045,-.065))));}
   o=mix(o,vec3(dot(o,vec3(.3,.55,.15)))*vec3(.82,.82,.88),off*.9);
   o=pow(clamp(o,0.,1.),vec3(.86));
   gl_FragColor=vec4(o*al,al);}`;
