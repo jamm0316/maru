@@ -625,8 +625,13 @@ t('startStuck 저장·표시·안내(R34): workspacesToSave, child.py ws list·t
   assert.ok(side.includes("n.kind === 'start-stuck'") && (i18n.match(/'child\.note\.start-stuck'/g) || []).length === 2 && (i18n.match(/'child\.note\.start-resumed'/g) || []).length === 2 && side.includes("'start-resumed'"));
   const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(kids.includes('startStuckSweep();') && kids.includes("childLog('warn', 'start-stuck', w.id)") && kids.includes("kind: 'start-stuck'") && kids.includes("kind: 'start-resumed'"));
-  assert.ok(kids.includes('L.startStuckJudge(c) || w.startAsk === true') && kids.includes('w.startAsk = L.termPick(snap).ok') && kids.includes("kind: 'start', id: 'start:'"), '시작 질문은 90초 전에 알리고 마루 화면에 올린다(R34a)');
+  assert.ok(kids.includes('L.startStuckJudge(c) || w.startAsk === true') && kids.includes('w.startAsk = !(await trustAuto(w, snap)) && L.termPick(snap).ok') && kids.includes("kind: 'start', id: 'start:'"), '시작 질문은 90초 전에 알리고 마루 화면에 올린다(R34a)');
   assert.ok(srcText('main.js').includes("if (KIDS.startWaiting(w)) v.ux = 'waiting';"));
+  // R34b: 하위 세션의 신뢰 질문에만 「예」를 넣는다. 방향키와 Enter 만, 시험 모드·첫 기록 뒤·하위 세션 아님은 거부, 3번 뒤에는 카드로
+  const ask = fs.readFileSync(path.join(APP_DIR, 'main', 'ask.js'), 'utf8'); const ty = ask.slice(ask.indexOf('function trustYesBlock'), ask.indexOf('// @MX:ANCHOR [read-menu-pick]'));
+  assert.ok(ty.includes("w.origin !== 'child'") && ty.includes('w.startSeen === true') && ty.includes('ST.readAgentState(w) !== null') && ty.includes('if (SMOKE || TEST_UI') && !ty.includes('termPick') && !ty.includes('termMenu('));
+  assert.strictEqual((ty.match(/TUI\.write\(/g) || []).length, 2); assert.ok(ty.lastIndexOf('trustYesBlock(w, term)') < ty.indexOf("TUI.write(w, '\\r'") && ty.includes('m.cur === m.yes'), 'Enter 앞에 다시 확인');
+  assert.ok(kids.includes('!L.termTrust(snap).ok || (w.trustTries || 0) >= TRUST_TRIES') && kids.includes('w.ptyInAt || 0) < TRUST_AGAIN_MS) return true') && srcText('main.js').includes('w.trustTries = 0;'));
   for (const k of ['read.trust.yes', 'read.trust.no', 'read.kidq.start', 'read.kidq.start.open', 'notice.start.stuck']) for (const lang of ['ko', 'en']) assert.notStrictEqual(require('../i18n').t(lang, k), k);
   const rs = fs.readFileSync(path.join(APP_DIR, 'main', 'read-send.js'), 'utf8');
   assert.ok(rs.includes('WS.curLang()'), 'tkey 에 언어');

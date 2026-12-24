@@ -333,9 +333,42 @@ async function menuSettle(w, term, expectN, check) {
     return { mark };
   }
 }
+// 하위 세션의 폴더 신뢰 질문에 「예」를 넣어도 되는 때인가. 지금 보는 작업 공간이 아니어도 된다. 첫 훅 기록이 생기기 전(시작 화면)에만 쓴다
+function trustYesBlock(w, term) {
+  if (!term || w.term !== term || w.origin !== 'child' || w.done === true || w.startSeen === true || S.closing || S.quitAsking || S.restarting) return true;
+  return !L.isClaudeFront(OPEN.termProc(w), w.claudeProc) || ST.readAgentState(w) !== null;
+}
+// @MX:ANCHOR [trust-yes] 하위 세션의 폴더 신뢰 질문에 앱이 「예」를 고른다(child R34b, 사용자 결정 2026-12-25)
+// @MX:SPEC docs/specs/session-adapter.md
+// @MX:WARN termTrust 가 정확히 읽은 화면에만, 방향키와 Enter 만 쓴다. 다른 시작 질문·권한 질문에는 쓰지 않는다
+// @MX:REASON 신뢰는 그 폴더의 설정과 훅이 묻지 않고 실행되게 한다. 다른 창에 쓰면 사용자가 정하지 않은 것을 허락하게 된다
+async function trustYes(w) {
+  const term = w.term;
+  if (SMOKE || TEST_UI || TEST_FX || FAKE_PROJ || FAKE_TALK || w.menuPickBusy || trustYesBlock(w, term)) return false;
+  w.menuPickBusy = true;
+  try {
+    let expectN = w.ptyInN; const m0 = L.termTrust(await READ.readSnapOf(w)); // 입력 횟수를 화면보다 먼저 적어, 읽는 사이 들어온 사용자 입력을 놓치지 않는다
+    if (!m0.ok || trustYesBlock(w, term) || w.ptyInN !== expectN) return false;
+    w.trustTries = (w.trustTries || 0) + 1;
+    const sig = L.termMenuSig(m0); const same = (m) => m.ok && L.termMenuSig(m) === sig;
+    if (m0.cur !== m0.yes) { TUI.write(w, (m0.yes > m0.cur ? '\x1b[B' : '\x1b[A').repeat(Math.abs(m0.yes - m0.cur)), 'choice', term); expectN = w.ptyInN; }
+    const t0 = Date.now(); let mark = -1; // 커서가 「예」에 있고 출력이 300ms 가라앉은 것을 두 번 읽어 확인한 뒤에만 Enter 를 넣는다
+    for (;;) {
+      if (Date.now() - t0 >= 3000) return false;
+      const at = w.lastOutputAt; const m = L.termTrust(await READ.readSnapOf(w));
+      if (trustYesBlock(w, term) || w.ptyInN !== expectN) return false;
+      const on = same(m) && m.cur === m.yes && w.lastOutputAt === at;
+      if (on && mark === at) break;
+      mark = on ? at : -1; await READ.sleepMs(300);
+    }
+    if (trustYesBlock(w, term) || w.ptyInN !== expectN || w.lastOutputAt !== mark) return false;
+    TUI.write(w, '\r', 'choice', term); w.startPickAt = Date.now();
+    return true;
+  } catch { return false; } finally { w.menuPickBusy = false; w.menuPickAt = Date.now(); }
+}
 // @MX:ANCHOR [read-menu-pick] 사용자가 읽기 화면에서 고른 선택지를 터미널의 선택 창에 넣는다
 // @MX:SPEC docs/specs/reading-view.md
-// @MX:WARN 방향키와 Enter 말고는 쓰지 않는다. 권한 확인 창에는 쓰지 않는다. 폴더 신뢰 질문(termTrust)에는 사용자가 카드에서 고른 답만 넣는다
+// @MX:WARN 방향키와 Enter 말고는 쓰지 않는다. 권한 확인 창에는 쓰지 않는다. 폴더 신뢰 질문은 하위 세션이면 앱이 먼저 「예」를 고르고(trustYes), 여기서는 사용자가 카드에서 고른 답만 넣는다
 // @MX:REASON 화면을 잘못 읽으면 다른 선택지가 눌린다. 권한 확인 창에 쓰면 사용자 대신 답하게 된다
 ipcMain.handle('read:menu-pick', async (e, id, index, sig) => {
   const w = SYS.wsFrom(e, typeof id === 'string' ? id : '');
@@ -481,5 +514,5 @@ ipcMain.handle('read:survey-pick', async (e, id, key, sig) => {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  ASK_DONE_MAX, ASK_FAKE, askDoneOf, SASK_DONE_MAX, saskDoneOf, saskReadReq, saskWriteAns, saskCleanFiles, saskonDrop
+  ASK_DONE_MAX, ASK_FAKE, askDoneOf, SASK_DONE_MAX, saskDoneOf, saskReadReq, saskWriteAns, saskCleanFiles, saskonDrop, trustYes
 });

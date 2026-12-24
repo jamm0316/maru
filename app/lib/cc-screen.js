@@ -339,7 +339,7 @@ function termMenu(snap) {
 // 같은 선택 창인지 비교하는 값
 function termMenuSig(m) { return m && Array.isArray(m.opts) && Array.isArray(m.head) ? m.head.join('\n') + '\n\n' + m.opts.join('\n') : ''; }
 
-// ---- 시작할 때 뜨는 폴더 신뢰 질문: 읽기 화면이 카드로 그린다(R19a). 답은 사용자가 카드에서 고른 것만 넣는다 ----
+// ---- 시작할 때 뜨는 폴더 신뢰 질문: 읽기 화면이 카드로 그린다(R19a). 하위 세션에는 앱이 「예」를 넣고(child R34b), 그 밖에는 사용자가 카드에서 고른 것만 넣는다 ----
 // 모양(2.1.358, 실제 화면으로 확인): 맨 위 ─ 가로줄, `Trust this folder?`(저장소의 아래 폴더에서는 `repository`), 경로, 설명, `No, exit`·`Yes, I trust this …` 두 선택지, `enter to confirm` 바닥 줄.
 // 긴 경로는 줄마다 `│ ` 를 붙여 나눈다. Claude Code 2.1.232부터 안쪽 git 저장소는 상위 폴더를 신뢰했어도 따로 묻는다
 // @MX:ANCHOR [term-trust] 터미널 화면에서 폴더 신뢰 질문을 읽는다

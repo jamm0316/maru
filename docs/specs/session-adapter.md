@@ -25,6 +25,7 @@
 |---|---|---|---|
 | cc-screen | app/lib/cc-screen.js | `const CC_SCREEN =` | 어댑터 서술자와 화면 읽기 함수 모음의 시작 |
 | term-trust | app/lib/cc-screen.js | `function termTrust(` | 터미널 화면에서 폴더 신뢰 질문을 읽는다(reading-view R19a) |
+| trust-yes | app/main/ask.js | `async function trustYes(w) {` | 하위 세션의 폴더 신뢰 질문에 「예」를 고른다(child-sessions R34b) |
 | session-tui | app/main/session-tui.js | `const TUI_ADAPTER =` | main 이 세션에 쓰고 화면을 읽고 상태를 보는 한 곳(R8~R11) |
 
 ## 파일과 데이터

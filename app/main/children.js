@@ -576,11 +576,19 @@ function startStuckSweep() {
     try { if (startWaiting(w)) require('./notices').startStuck(w); } catch { /* 알림이 실패해도 표시는 그대로 */ }
   }
 }
-// 시작 질문 살피기(R34a): 첫 턴이 안 열린 하위 세션의 화면에 폴더 신뢰 질문이나 선택 창이 떠 있는지 본다. 읽기만 하고 pty 에는 쓰지 않는다. 화면을 못 읽으면 앞 값을 둔다
+// 시작 질문 살피기(R34a): 첫 턴이 안 열린 하위 세션의 화면에 폴더 신뢰 질문이나 선택 창이 떠 있는지 본다. 폴더 신뢰 질문이면 앱이 「예」를 고르고(R34b), 다른 질문에는 쓰지 않는다. 화면을 못 읽으면 앞 값을 둔다
 async function startAskProbe(w) {
   if (w.startProbing) return;
   const term = w.term; w.startProbing = true;
-  try { const snap = await READ.readSnapOf(w); if (snap && w.term === term && w.startSeen !== true) { w.startAsk = L.termPick(snap).ok; w.startBox = L.promptBoxCheck(snap).ok; } } catch { /* 다음 점검에서 다시 */ } finally { w.startProbing = false; }
+  try { const snap = await READ.readSnapOf(w); if (snap && w.term === term && w.startSeen !== true) { w.startBox = L.promptBoxCheck(snap).ok; w.startAsk = !(await trustAuto(w, snap)) && L.termPick(snap).ok; } } catch { /* 다음 점검에서 다시 */ } finally { w.startProbing = false; }
+}
+// 신뢰 질문에 「예」 넣기(R34b): pty 마다 3번까지. 세 번 다 안 되면 false 를 돌려줘 카드와 알림으로 넘긴다
+const TRUST_TRIES = 3; const TRUST_AGAIN_MS = 5000;
+async function trustAuto(w, snap) {
+  if (!L.termTrust(snap).ok || (w.trustTries || 0) >= TRUST_TRIES) return false;
+  if (Date.now() - Math.max(w.startPickAt || 0, w.ptyInAt || 0) < TRUST_AGAIN_MS) return true; // 방금 입력이 갔다(앱·카드·사용자): 화면이 덜 바뀐 동안 Enter 를 또 넣으면 다음 창의 기본값이 눌린다
+  if (await ASK.trustYes(w)) childLog('info', 'trust-yes', w.id);
+  return true; // 넣었거나 다음 점검(2초)에서 다시 해 본다
 }
 // 시작 질문에 사용자의 답을 기다리는 중인가: 멈춤으로 가려졌고 Claude 가 아직 앞에 있다(「아니요」로 끝나 셸만 남은 세션은 뺀다)
 // 빈 입력줄이 보이면(startBox) 질문이 아니라 지시만 안 들어간 것이다: 답 대기로 잠그지 않고 읽기 입력창에서 첫 글을 보낼 수 있게 둔다. 카드에서 답한 직후 10초도 뺀다(첫 훅 기록을 기다리는 중)
