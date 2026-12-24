@@ -29,6 +29,7 @@
 - R25. 답 위의 하위 세션 라벨은 child-sessions R41 을 따른다. `talk:get` 의 `kids` 는 `mobileKidLabels` 가 시각·id·제목·완료만 남긴다. 폰의 작업 목록에 없는 세션은 그리지 않는다. 돌아오는 길은 머리의 돌아가기 단추다.
 - R26. 「대화」 시트(사용자 선택 2026-12-23, 시안 v8-chats): 오른쪽 위 목록 단추가 연다. 순서는 이어지는 마루 대화(`role` lead, 칸마다 하나) → 다른 대화(conv) → 하위 작업 → 지난 대화(5개, 「더 보기」로 30개까지) → 맨 아래 붙은 「새 대화」다. 새 대화는 마루 대화를 비우지 않고 마루 폴더·그 칸에 작업 공간을 하나 더 연다. 폰은 작업 공간 id 와 세션 id 만 보내고 폴더는 맥이 정한다(`app/main/mobile-chats.js`). 이름은 처음 보낸 말의 첫 줄 20자로 한 번 짓는다(모델을 부르지 않는다). ⋯ 는 다른 대화에 이름 바꾸기·닫기, 이어지는 마루에 「대화 비우기」(`/clear`)만 둔다. 폰에 삭제는 없다. 닫거나 비운 대화는 지난 대화에 남는다. 일하는 중에 닫기, 방금까지 쓴 대화 열기는 맥 확인 창 대신 폰이 묻는다. 막 연 대화는 Claude 가 뜰 때까지 25초 동안 다시 보낸다. 큰 대화를 이어 열 때 Claude 가 띄우는 「요약으로·전체로」 창만 카드로 보인다(`mobileResumeMenu`, 설정을 바꾸는 셋째 선택지는 뺀다). 그 밖의 선택 창은 폰에 열지 않는다.
 - R27. 폰을 열면 마루가 먼저 말을 건다(사용자 결정 2026-12-24, 시안 v9-greeting). 때: 앱을 켜거나 다시 보거나 칸을 바꿨을 때, 대화를 맥에서 읽은 뒤 한 번 판정한다. 그 칸의 이어지는 마루 대화를 폰에서 본 지와 마지막 기록이 모두 1시간(`GAP_MS`, `renderer/mobile/greet.js`)을 넘어야 한다. 말하지 않는 때: 연결 끊김, 일하는 중, 답 대기, 폰에서 묻고 나간 뒤 온 답이 있음, 쓰던 글·사진, 시트 열림, 올려 읽는 중, 알림으로 들어옴, 다른 대화·하위 작업. 내용: 시각 줄, 인사 말풍선, 할 일 하나를 권하는 말풍선, 칩 「해 볼게요」(입력창에 채우기만 한다)·「다음에요」. 권할 일은 `mobile:greet` 가 그 칸의 `todos.txt` 에서만 준다(완료·안 함·마루 몫·맡길 문장 없는 것·경로나 주소가 든 것은 뺀다, 중요한 순). 없거나 2초 안에 못 읽으면 인사만 한다. 한 번 권한 일은 24시간, 「다음에요」는 7일 쉰다(폰에만 적는다). 모델을 부르지 않고 대화 기록·맥에 남기지 않는다. 그래서 권한 일이 떠 있을 때 맞장구만 보내면(`isYes`) 보내지 않고 그 일을 입력창에 채운다. 인사는 보낸 뒤에도 제자리에 남고 칩만 사라진다. 첫 말 전의 새 대화는 인사 한 줄만 보인다. 설정에서 끈다.
+- R28. 답 속 파일을 폰에서 바로 연다(사용자 요청 2026-12-25: 「위치만 알려주지 말고 바로 열 수 있게」). 맥이 답에 표(토큰)를 붙인 경로(app-shell R16·R18)는 화면 블록의 `kv`·`sub` 에서 이름과 「열기」가 있는 한 줄 단추로, 글 속 코드 조각에서는 파일 이름 단추로 그린다. 누르면 화면을 덮는 보기 창(`renderer/mobile/file.js`)이 열린다. 폰은 작업 공간 id 와 표만 내고(`files:read`), 맥이 경로를 찾아 다시 판정한 뒤 `mobileFileOut` 이 고른 것만 보낸다(이름·크기·시각·내용, 경로 없음). md 는 블록, csv 는 300줄 표, 글은 20만 자, 그림, PDF 20MB, 오피스·html 이고 나머지는 못 여는 까닭을 말한다. html·오피스·PDF 는 `/file/*.html` 격리 틀(`sandbox="allow-scripts"`, 응답 머리에도 CSP sandbox, 문서 속 스크립트와 바깥 연결 없음)에만 그린다. 마루 데이터 폴더(`data/`, 설계 문서 `data/projects/` 는 됨)와 `.claude` 폴더, 비밀값 이름, 회사 칸이 꺼진 폰에서 회사 폴더의 파일은 내용을 보내지 않는다(`filePhoneOk`, R7·R9). 표가 낡았으면(맥 앱이 다시 켜짐) 대화를 새로 읽어 한 번만 다시 연다. 파일 목록·바깥 앱으로 열기·고치기는 폰에 없다.
 
 ## 화면 방향(사용자 승인 2026-12-23, 시안 /mnt/project-files/mobile-app/v4-messenger/)
 - 메신저처럼 보인다(뮤즈·피클식): 위 가운데 강아지, 마루 말은 왼쪽 회색 말풍선, 내 말은 오른쪽 금색 말풍선, 마루의 이모지 반응은 내 말풍선 모서리. 아래 탭 막대가 없고 총괄 마루와의 대화 한 줄이 홈이다.
@@ -49,7 +50,7 @@
 4. 대화 목록(R26): 작업 중·답 대기 표시와 들어가서 읽기·보내기, 새 대화·이름 바꾸기·닫기·지난 대화.
 5. 알림 모아 보기: 종 단추와 같은 목록, 누르면 그 자리로.
 
-뺀다: 터미널, 파일 보기·편집, 위젯 만들기, 설정, 기억 편집, 폴더를 골라 새 작업 공간 만들기, 스킬·스쿼드 설치, 업데이트, 초기화. 필요하면 「맥에서 하세요」 카드로 알리기만 한다(명령 안내 문구는 쓰지 않는다).
+뺀다: 터미널, 파일 목록·편집(답 속 파일 보기는 R28), 위젯 만들기, 설정, 기억 편집, 폴더를 골라 새 작업 공간 만들기, 스킬·스쿼드 설치, 업데이트, 초기화. 필요하면 「맥에서 하세요」 카드로 알리기만 한다(명령 안내 문구는 쓰지 않는다).
 
 ## 폰에서 허용할 동작(후보, 1a 에서 확정)
 읽기(맥 → 폰):
@@ -62,7 +63,7 @@
 - `readPermPick` `readMenuPick` `readSurveyPick` `readAskAnswer` `readSaskAnswer` `kidAnswer` `kidFormAnswer` `answerSchedule` `answerChildConsent`(R4 에 따라 폴더 신뢰·원격 동의는 거절)
 - `activateWorkspace` `markTodo` `undoTodoMark` `noticeClear` `inboxMarkSeen`
 - 1b: `readPasteImage` `readPasteBytes`(크기·형식 검사는 맥 main), `readImg`
-열지 않는다: `pty*` `files*` `readOpenPath` `revealWorkspace` `widget*` `setProfile` `editMemory` `getMemories` `mcp*` `spaces*`(계정) `setup*` `reset*` `update*` `hooks*` `inbox*Install*` `closeWorkspace` `deleteSchedule` `newWs*` `subOpen`.
+열지 않는다: `pty*` `files*`(`files:read` 만 연다, R28) `readOpenPath` `revealWorkspace` `widget*` `setProfile` `editMemory` `getMemories` `mcp*` `spaces*`(계정) `setup*` `reset*` `update*` `hooks*` `inbox*Install*` `closeWorkspace` `deleteSchedule` `newWs*` `subOpen`.
 
 ## 짝짓기와 인증
 1. 맥 앱 화면의 「폰 연결」에서 QR 을 띄운다. QR 에는 서버 주소와 한 번 쓰는 코드(5분, 한 번)가 든다. 연결 층에 따라 주소 모양만 다르다.
@@ -99,6 +100,7 @@
 | 서버 | `app/main/mobile.js` | `mobileStart` | 127.0.0.1 서버, `/api/pair`·`/api/call`·`/api/events`(R5) |
 | 처리기 적기 | `app/main/mobile.js` | `ipcMain.handle =` | main.js 가 맨 먼저 읽어 처리기를 적어 둔다 |
 | 먼저 말 걸기 | `app/renderer/mobile/greet.js` | `function due(` | 말 거는 때·권할 일 고르기·맞장구(R27) |
+| 파일 보기 | `app/renderer/mobile/file.js` | `function make(` | 답 속 파일 단추와 보기 창(R28). 격리 틀은 `main/mobile.js` `FRAMES`, `doc-frame.*`·`pdf-frame.*` |
 | 대화 관리 | `app/main/mobile-chats.js` | `CHATS` | 새 대화·이름·닫기·지난 대화(R26) |
 | 폰 표지 | `app/main/system.js` | `function fromMain` | 폰 이벤트는 `MOB.eventOk` 만 통과(R2) |
 | 폰 화면 | `app/renderer/mobile/` | `m.js`·`sw.js` | 폰 웹 화면, 서비스 워커(껍데기·푸시 알림) |

@@ -7,7 +7,7 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1224b'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1225a'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -49,14 +49,14 @@ const hm = (ms) => { const d = new Date(ms); return String(d.getHours()).padStar
 // ---- 서버 ----
 const CHAT_CALL = /^mobile:(chat-|past)/;
 async function call(name, ...args) {
-  const r = await fetch('/api/call', { method: 'POST', signal: name === 'mobile:greet' ? AbortSignal.timeout(2000) : CHAT_CALL.test(name) ? AbortSignal.timeout(20000) : undefined, // 맥이 도중에 잠들어도 「대화」 단추가 잠기지 않게
+  const r = await fetch('/api/call', { method: 'POST', signal: name === 'mobile:greet' ? AbortSignal.timeout(2000) : CHAT_CALL.test(name) ? AbortSignal.timeout(20000) : name === 'files:read' ? AbortSignal.timeout(60000) : undefined, // 맥이 도중에 잠들어도 「대화」 단추가 잠기지 않게
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.key }, body: JSON.stringify({ name, args }) });
   if (r.status === 401) { forget(); throw new Error('key'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.reason || 'error');
   return j.value;
 }
-function forget() { localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); localStorage.removeItem(CO_ON); for (const k of [SEEN, REST, GR_OFF]) localStorage.removeItem(k); st.greets.clear(); st.open = null; st.drafts.clear(); st.coOn = false; st.key = ''; st.sheet = null; render(); }
+function forget() { localStorage.removeItem(KEY); localStorage.removeItem(DRAFT); localStorage.removeItem(CO_ON); for (const k of [SEEN, REST, GR_OFF]) localStorage.removeItem(k); st.greets.clear(); st.open = null; st.drafts.clear(); st.coOn = false; st.key = ''; st.sheet = null; FV.close(); render(); }
 // 맥에서 오는 알림 줄. 45초 동안 아무 줄(15초마다 ping)도 없으면 끊긴 것으로 보고 다시 붙는다.
 // 폰이 앞으로 돌아오면 기다리지 않고 바로 다시 붙는다. 「맥이 쉬는 중」은 다시 붙기를 한 번 더 실패했을 때만 보인다(R11)
 let evAbort = null; let wakeUp = null; let upAt = 0; let lastLineAt = 0;
@@ -139,7 +139,7 @@ function kidLab(at) {
   else row(go(list[0]));
   return box;
 }
-function goTalk(id) { if (st.cur !== id || st.talkFor !== id) { st.cur = id; clearTalk(); } render(); loadTalk().then((ok) => { if (ok) greetJudge(); }); }
+function goTalk(id) { FV.close(); if (st.cur !== id || st.talkFor !== id) { st.cur = id; clearTalk(); } render(); loadTalk().then((ok) => { if (ok) greetJudge(); }); }
 // ---- 먼저 말 걸기(R27): 비웠다가 열면 인사와 할 일 하나. 폰 화면에만 있고 대화 기록·맥에는 남지 않는다 ----
 const G = globalThis.MaruGreet; const SEEN = 'maru.mobile.seen'; const REST = 'maru.mobile.greetrest'; const GR_OFF = 'maru.mobile.greetoff';
 const store = (k) => { try { const o = JSON.parse(localStorage.getItem(k) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
@@ -498,10 +498,16 @@ function render() {
   requestAnimationFrame(() => { grow(ta); if (refocus) { ta.focus({ preventScroll: true }); try { ta.setSelectionRange(refocus[0], refocus[1]); } catch { /* 없음 */ } } });
   if (st.sheet) renderSheet();
 }
+// 답 속 파일 열어 보기(R28). 보고 있는 대화의 작업 공간 id 와 맥이 붙인 표만 낸다
+const FV = globalThis.MaruFile({ el, svg, block, table, call, ws: () => st.cur, lang: LANG, icon: () => sfIcon('file'), again: async (ws, path) => {
+  if (ws !== st.cur) return ''; st.talkKey = ''; await loadTalk(); let t = '';
+  const see = (x) => { if (t || !x || typeof x !== 'object') return; if (x.v === path && FV.tokOk(x.o)) t = x.o; else if (x.sub === path && FV.tokOk(x.subO)) t = x.subO; else Object.values(x).forEach(see); };
+  st.talk.slice().reverse().forEach(see); return t;
+} });
 // ---- 답 그리기: 맥이 읽기 화면용으로 나눈 블록(마크다운·마루 화면 블록)을 폰 크기로. 글은 textContent 로만 ----
 function inl(p, xs) {
   if (!Array.isArray(xs)) { if (typeof xs === 'string') p.appendChild(document.createTextNode(xs)); return; }
-  for (const x of xs) { if (!x || typeof x.v !== 'string') continue; p.appendChild(x.s === 'b' ? el('strong', '', x.v) : x.s === 'c' ? el('code', '', x.v) : document.createTextNode(x.v)); }
+  for (const x of xs) { if (!x || typeof x.v !== 'string') continue; p.appendChild(x.s === 'b' ? el('strong', '', x.v) : x.s === 'c' ? (FV.tokOk(x.o) ? FV.link(x.v, x.o) : el('code', '', x.v)) : document.createTextNode(x.v)); }
 }
 function list(b, depth) {
   const l = el(b.t === 'ol' ? 'ol' : 'ul');
@@ -514,10 +520,10 @@ function list(b, depth) {
   }
   return l;
 }
-function table(b) {
+function table(b, max) {
   const w = el('div', 'tw'); const t = el('table'); const head = Array.isArray(b.head) ? b.head : [];
   const hr = el('tr'); for (const c of head) { const th = el('th'); inl(th, c); hr.appendChild(th); } t.appendChild(hr);
-  for (const r of (Array.isArray(b.rows) ? b.rows : []).slice(0, 60)) { if (!Array.isArray(r)) continue; const tr = el('tr'); for (let k = 0; k < head.length; k++) { const td = el('td'); inl(td, r[k]); tr.appendChild(td); } t.appendChild(tr); }
+  for (const r of (Array.isArray(b.rows) ? b.rows : []).slice(0, max || 60)) { if (!Array.isArray(r)) continue; const tr = el('tr'); for (let k = 0; k < head.length; k++) { const td = el('td'); inl(td, r[k]); tr.appendChild(td); } t.appendChild(tr); }
   w.appendChild(t); return w;
 }
 function block(host, b) {
@@ -566,7 +572,7 @@ function strip(c) {
 function surface(host, b) {
   const root = el('div', 'sf'); let box = root;
   if (b.title) box.appendChild(el('div', 'sf-t', String(b.title)));
-  if (b.sub) box.appendChild(el('div', 'sf-s', String(b.sub)));
+  if (b.sub) box.appendChild(FV.tokOk(b.subO) ? FV.row('', b.sub, b.subO) : el('div', 'sf-s', String(b.sub)));
   let left = 0; // 접힌 묶음 안에 남은 부품 수. 맥이 센 값(p.len)을 쓴다: 확인·위험·선택은 접히지 않는다(R19)
   for (const p of (Array.isArray(b.parts) ? b.parts : []).slice(0, 40)) {
     if (!p || typeof p !== 'object') continue;
@@ -582,7 +588,7 @@ function surface(host, b) {
     else if (p.t === 'cards') for (const c of items) { const d = el('div', 'sf-card'); const top = el('div', 'sf-ct', String(c.title || '')); if (c.tag) top.appendChild(el('span', 'sf-tag', String(c.tag))); d.appendChild(top); if (c.desc) d.appendChild(el('div', 'sf-cd', String(c.desc))); box.appendChild(d); }
     else if (p.t === 'checks') for (const c of items) { const d = el('div', 'sf-row'); d.appendChild(el('span', 'sf-ck ' + (c.state || ''), ST_MARK[c.state] || '·')); const tx = el('div'); tx.appendChild(el('div', '', String(c.item || ''))); if (c.basis) tx.appendChild(el('div', 'sf-s', String(c.basis))); d.appendChild(tx); box.appendChild(d); }
     else if (p.t === 'stats') { const g = el('div', 'sf-stats'); for (const c of items) { const d = el('div', 'sf-stat'); d.appendChild(el('div', 'sf-s', String(c.label || ''))); d.appendChild(el('div', 'sf-v' + (c.trend === 'warn' ? ' warn' : ''), String(c.value || '') + (c.trend === 'up' ? ' ↑' : c.trend === 'down' ? ' ↓' : ''))); if (c.note) d.appendChild(el('div', 'sf-s', String(c.note))); g.appendChild(d); } box.appendChild(g); }
-    else if (p.t === 'kv') for (const c of items) { const d = el('div', 'sf-kv'); d.appendChild(el('span', 'sf-s', String(c.k || ''))); d.appendChild(el('span', '', String(c.v || ''))); box.appendChild(d); }
+    else if (p.t === 'kv') for (const c of items) { if (c && FV.tokOk(c.o)) { box.appendChild(FV.row(c.k, c.v, c.o)); continue; } const d = el('div', 'sf-kv'); d.appendChild(el('span', 'sf-s', String(c.k || ''))); d.appendChild(el('span', '', String(c.v || ''))); box.appendChild(d); }
     else if (p.t === 'bars') for (const c of items) box.appendChild(barRow(c.label, 0, c.max > 0 ? c.value / c.max : 0, c.text));
     else if (p.t === 'ranges' && p.max > p.min) for (const c of items) box.appendChild(barRow(c.name, (c.low - p.min) / (p.max - p.min), (c.high - p.min) / (p.max - p.min), [c.lowText, c.highText].filter(Boolean).join(' – ')));
     else if (p.t === 'strips' || p.t === 'ranges') for (const c of items) box.appendChild(strip(c));
