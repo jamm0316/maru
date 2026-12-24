@@ -1,7 +1,7 @@
 'use strict';
 // @MX:NOTE 모바일 화면(폰) 요청 판정: 허용 목록, 인자 다듬기, 칸 가리기, 짝짓기 코드·열쇠, 잠깐 막기
 // @MX:SPEC docs/specs/mobile.md
-const { assert, L, t, ta, srcText } = require('./helpers');
+const { assert, L, t, ta, srcText, fs, path, APP_DIR } = require('./helpers');
 
 const me = (id) => (id === 'w1' ? 'me' : id === 'c1' ? 'company/acme' : undefined);
 const dev = { id: 'abcdef0123456789', company: false, answer: true };
@@ -356,4 +356,19 @@ t('폰의 「대화」 부름은 칸 허락을 지나고 세션 id 꼴만 받는
   const big = menu('This session is 2h 24m old and 324.1k tokens.', ['1. Resume from summary (recommended)', '2. Resume full session as-is', "3. Don't ask again"]);
   const p = L.mobileResumeMenu(big); assert.strictEqual(p.opts.length, 2, '설정을 바꾸는 셋째는 빼 둔다'); assert.strictEqual(L.mobileCallOut('mobile:perm', { ...p, sig: 'a' }).kind, 'resume');
   assert.strictEqual(L.mobileResumeMenu(menu('Pick a model', ['Opus', 'Sonnet'])), null); assert.strictEqual(L.mobileResumeMenu({ ok: false }), null);
+});
+t('마루의 얼굴은 하나: 맥 앱 아이콘·띠 로고·랜딩 로고가 같은 도구에서 나온 폰 강아지 그림이다', () => {
+  const size = (f) => { const b = fs.readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+  assert.deepStrictEqual(size(path.join(APP_DIR, 'renderer', 'brand.png')), [96, 96]);
+  const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
+  assert.ok(/<img class="rail-logo" src="brand\.png" alt=""/.test(html), '띠 위의 로고는 brand.png');
+  // 도구는 도안의 사본 없이 dog3d.js 를 읽어 바꾼다: 바꿀 자리가 그대로 있어야 다시 그릴 수 있다
+  const tool = fs.readFileSync(path.join(APP_DIR, 'tools', 'make-icon.js'), 'utf8'); const dog = fs.readFileSync(path.join(APP_DIR, 'renderer', 'mobile', 'dog3d.js'), 'utf8');
+  for (const from of ['zoom=1.08,cy=.3', '.02+(5.4-D)*.125', 'vec2(0.,cy)', 'vec3(.34,-.84,-.22)']) assert.ok(tool.includes("'" + from + "'") && dog.split(from).length === 2, from);
+});
+t('icns: 머리의 전체 길이가 파일 크기와 같고 맥이 쓰는 크기의 PNG 가 모두 있다', () => {
+  const b = fs.readFileSync(path.join(APP_DIR, 'build', 'icon.icns')); const got = {};
+  assert.strictEqual(b.readUInt32BE(4), b.length);
+  for (let i = 8; i < b.length; i += b.readUInt32BE(i + 4)) got[b.toString('latin1', i, i + 4)] = b.readUInt32BE(i + 8 + 16);
+  assert.deepStrictEqual(got, { ic11: 32, ic12: 64, ic07: 128, ic13: 256, ic08: 256, ic14: 512, ic09: 512, ic10: 1024 });
 });

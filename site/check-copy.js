@@ -15,5 +15,7 @@ for (const l of ['en', 'ko']) {
 }
 const a = Object.keys(C.en).sort().join(), b = Object.keys(C.ko).sort().join();
 if (a !== b) { console.log('en/ko key sets differ'); bad++; }
+// The hero dog is the phone app's dog: the copy must match its source.
+if (fs.readFileSync(__dirname + '/assets/dog3d.js', 'utf8') !== fs.readFileSync(__dirname + '/../app/renderer/mobile/dog3d.js', 'utf8')) { console.log('assets/dog3d.js differs from app/renderer/mobile/dog3d.js'); bad++; }
 console.log(bad ? 'FAIL' : 'OK', used.size, 'keys');
 process.exit(bad ? 1 : 0);

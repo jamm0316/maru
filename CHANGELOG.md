@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Maru has one face everywhere. The Mac app icon, the logo in the app and the website now show the same winking dog as the phone app.
+
 ### Fixed
 - Maru's own tests no longer show false "reflection is skipped" or "cleanup was rolled back" notifications on your Mac. Notifications about real failures still appear.
 
