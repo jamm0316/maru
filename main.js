@@ -109,7 +109,7 @@
   (function () {
     var box = document.querySelector('.maru3d'), D3 = window.MaruDog3D;
     if (!box || !D3 || reduced || !('IntersectionObserver' in window)) return;
-    var cv = box.querySelector('canvas'), still = box.querySelector('img'), calm = window.matchMedia('(prefers-reduced-motion: reduce)'), dog = new D3.Dog3D(cv, 480);
+    var cv = box.querySelector('canvas'), still = box.querySelector('img'), calm = window.matchMedia('(prefers-reduced-motion: reduce)'), dog = new D3.Dog3D(cv, Math.min(640, Math.round(box.clientWidth * (window.devicePixelRatio || 1))));
     if (!dog.ok) return;
     var aim = { x: 0, y: 0 }, on = false, seen = false, raf = 0, last = 0, start = performance.now();
     var shutAt = start + 1800, actAt = start + 1200, acts = ['wink', 'tilt', 'look', 'nod', 'lean'], i = 0;
