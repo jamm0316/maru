@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- Maru has one face everywhere. The Mac app icon, the logo in the app and the website now show the same winking dog as the phone app.
+
 ## [1.10.18] - 2026-12-24
 
 ### Changed

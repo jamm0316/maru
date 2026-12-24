@@ -1756,7 +1756,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
     '.nt-dot', '.nt-badge', '.nt-act.appr', '.nt-new', '.nt-tag.t-wait', '.nt-tag.t-appr' // 앱 안 알림: 종 단추 안 읽음 점, 승인·답 기다림 얼굴 표지, 「승인함 열기」, 모아 보기 새 줄 점(notices R9), 답 기다림·승인 꼬리표 글자(R13)
   ]);
   const allowAccent = new Set([
-    '.logo', '.rail-logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
+    '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
     '.ws .sb.busy', '.ws .ring::before', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
     '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk'
   ]);
@@ -1781,7 +1781,7 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
   // index.html: 보라·주황 변수를 직접 쓰는 요소가 없다
   assert.ok(!/var\(--or2?\)/.test(paletteRead('index.html')), 'index.html 에 주황 변수 없음');
   const tags = paletteRead('index.html').match(/<[^>]*var\(--accent2?\)[^>]*>/g) || [];
-  const stray = tags; // 새 배치(R19)의 로고는 CSS(.rail-logo)라 index.html 에는 보라 변수를 쓰는 요소가 없다
+  const stray = tags; // 새 배치(R19)의 로고는 그림(brand.png)이라 index.html 에는 보라 변수를 쓰는 요소가 없다
   assert.deepStrictEqual(stray, [], 'index.html 의 허용 밖 주황: ' + stray.join(' / '));
   const dogRule = paletteRules(paletteCss()).find((r) => r.sel === '.ws .dog');
   assert.ok(dogRule && /overflow:hidden/.test(dogRule.body) && !/outline/.test(dogRule.body), '.ws .dog: 털을 자르는 overflow:hidden 이 있고 outline 은 없다');

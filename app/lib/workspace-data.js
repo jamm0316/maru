@@ -332,23 +332,6 @@ function shortenPath(p, home, max = 30) {
   return '…' + [...last].slice(-(max - 1)).join('');
 }
 
-// ---- 로고(앱 아이콘·헤더·트레이가 같은 도안을 쓴다) ----
-// 135 단위 타일 기준. 도안을 바꿀 때는 LOGO 와 logoShapesSvg 만 고친다(renderer/index.html 헤더 SVG 는 app/tests/*.js 가 같은지 검사한다).
-const LOGO = {
-  tile: 135, tileColor: '#17110B', color: '#FF8A2B',
-  ring: { r: 40, w: 6 }, dash: { r: 24, w: 2, on: 4, off: 5 }, dot: { r: 10 },
-  tray: { r: 52, w: 16, dot: 22 }, // 트레이는 18px 에서 읽히도록 바깥 고리 + 점만, 굵게
-};
-function logoShapesSvg(color, variant) {
-  const c = LOGO.tile / 2;
-  if (variant === 'tray') {
-    return `<circle cx="${c}" cy="${c}" r="${LOGO.tray.r}" fill="none" stroke="${color}" stroke-width="${LOGO.tray.w}"/><circle cx="${c}" cy="${c}" r="${LOGO.tray.dot}" fill="${color}"/>`;
-  }
-  return `<circle cx="${c}" cy="${c}" r="${LOGO.ring.r}" fill="none" stroke="${color}" stroke-width="${LOGO.ring.w}"/>` +
-    `<circle cx="${c}" cy="${c}" r="${LOGO.dash.r}" fill="none" stroke="${color}" stroke-width="${LOGO.dash.w}" stroke-dasharray="${LOGO.dash.on} ${LOGO.dash.off}"/>` +
-    `<circle cx="${c}" cy="${c}" r="${LOGO.dot.r}" fill="${color}"/>`;
-}
-
 // ---- 상태 링 움직임(속도 기반) ----
 // 상태: { a1, a2, v, busy, fl, t }. 속도 v 가 목표 vTarget 을 쫓는다: 올릴 때는 빠르게(400ms 에 90%), 내릴 때는 마찰처럼 천천히(시정수 650ms).
 const RING = { vBusy: 540, vWaiting: 120, vDrift: 6, upMs: 400 / Math.LN10, downMs: 650, fadeMs: 650, dtMax: 50 };
@@ -1912,7 +1895,7 @@ const api = {
   readRegular, readStateFile, wsSaveRow, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
   workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
-  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, RING, ringInit, stepRing, ringView, dogBreed, breedCounts, freeBreed,
+  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, RING, ringInit, stepRing, ringView, dogBreed, breedCounts, freeBreed,
   DOG_RUN_N, DOG_SIT_N, DOG_SLEEP_N, DOG_WAG_N, DOG_PANT_MS, DOG_BREATH_MS, DOG_WAG_MS, dogPose, SDOG_W, SDOG_DOG_W, SDOG_TICK_MS, SDOG_SLEEP_AFTER_MS, SDOG_POOP_GAP_MS, SDOG_POOP_KEEP_MS, SDOG_TYPE_HOLD_MS, SDOG_ACTS, startDogPick, startDogRestMs, startDogPlan, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,
