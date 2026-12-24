@@ -194,7 +194,7 @@
       <div class="read-body" id="read-body" role="log" aria-live="off" tabindex="0" data-i18n-aria="read.log.aria" aria-label="질문과 답변">
         <div class="read-col">
           <section class="read-start" id="read-start" data-i18n-aria="start.aria" aria-label="새 시작 화면" hidden>
-            <canvas class="read-start-dog" id="read-start-dog" width="240" height="40" aria-hidden="true"></canvas>
+            <canvas class="read-start-dog" id="read-start-dog" width="700" height="220" aria-hidden="true"></canvas>
             <h3 class="read-start-t" id="read-start-t"></h3>
             <p class="read-start-s" id="read-start-s"></p>
             <div class="read-start-prev" id="read-start-prev" hidden></div>
@@ -390,7 +390,7 @@
     <div class="wg-src" id="wg-src" hidden>
       <section class="card core" id="status-card">
         <div class="core-fig" id="core" role="img" aria-label="마루 코어: 대기">
-          <canvas id="core-dog" width="56" height="40" aria-hidden="true"></canvas>
+          <canvas id="core-dog" width="176" height="176" aria-hidden="true"></canvas>
         </div>
         <div class="col gap6 min0">
           <span class="eyebrow">STATUS</span>
@@ -503,7 +503,7 @@
     <div class="wl-face" id="name-face" data-breed="golden" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#dog-golden"/></svg></div>
     <h2 class="dlg-title serif" id="name-title"></h2>
     <p class="dlg-body" id="name-welcome" hidden></p>
-    <div class="wl-run" id="name-run" aria-hidden="true" hidden><canvas id="welcome-dog" width="56" height="40"></canvas></div>
+    <div class="wl-run" id="name-run" aria-hidden="true" hidden><canvas id="welcome-dog" width="240" height="240"></canvas></div>
     <div id="name-form">
     <label class="field"><span class="lbl" data-i18n="ob.name.label">이름</span>
       <input id="name-input" type="text" autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="name-hint name-err"></label>
@@ -805,6 +805,7 @@
 <script src="../lib.js"></script>
 <script src="../i18n.js"></script>
 <script src="dogsprites.js"></script>
+<script src="maru3d.js"></script>
 <script src="memview.js"></script>
 <script src="renderer-core.js"></script>
 <script src="renderer-startdog.js"></script>

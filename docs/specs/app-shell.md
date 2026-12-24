@@ -38,9 +38,9 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 1. 시작: `resolveRoot` 가 저장소 위치를 찾는다. 순서는 `MARU_HOME`, `~/.config/maru/root` 첫 줄, (개발 실행) 앱 폴더의 부모, `~/maru`, 관리형 홈(`~/.maru`)이다.
 2. 저장소가 없으면 첫 설정 화면이 뜬다. 있으면 `data/profile.json` 을 읽고 메뉴, 작업 공간 복원, 창, 트레이를 만든다. 첫 설정부터 첫 만남까지의 흐름은 R20 이다.
    - 환영 단계(`Lib.welcomeView`: 제목 `{name}님, 반가워요`, 본문 한 단락, 「시작하기」 단추 하나)는 이름 창(`dlg-name`)을 바꿔 연다. 모드 `meet`·`meet-past`(첫 만남 창의 「마루에게 보내기」 직후, R20)와 `onboard`(마루 폴더 없는 개발 저장소의 첫 이름 저장)에만 있고 `rename` 에는 없다. 단추·Enter·Esc 로 닫는다. 저장 값이 없는 화면 상태다. 이름은 `cleanName` 을 거쳐 `textContent` 로만 넣는다.
-   - 환영 단계의 창에는 `.welcome` 이 붙어 너비 560px·가운데 정렬이 된다. 위에서 아래로 골든 얼굴(96px, `dog-golden` symbol, 한 번 튀어 오름), 제목, 본문, 땅선 위를 달려 가운데에서 앉는 도트 강아지(`Lib.welcomeDog`), 큰 단추(초점)다.
-   - 열릴 때 효과 셋이 한 번 난다. 색종이는 화면 전체 위 `pointer-events:none` 캔버스에 창 왼쪽 위·오른쪽 위에서 약 120조각을 2.8초 터뜨린다(`Lib.confettiInit·confettiStep`, 색은 `:root` 변수를 읽는다). 소리는 Web Audio 삼각파 네 음 약 0.9초, gain 0.05, 소리 파일 없음, 만들 수 없거나 막히면 조용히 넘어가고 끝나면 `AudioContext` 를 닫는다(`Lib.fanfareNotes`). 창이 닫히면 색종이·달리기 rAF 와 캔버스를 바로 없앤다.
-   - 동작 줄이기(`prefers-reduced-motion`)에서는 색종이·튀어 오름·달리기 없이 강아지가 `sit0` 한 장으로 멈춰 있다. 소리는 그대로 난다. 캡처용 `MARU_APP_UI=welcome` 은 저장 없이 이 단계를 연다.
+   - 환영 단계의 창에는 `.welcome` 이 붙어 너비 560px·가운데 정렬이 된다. 위에서 아래로 골든 얼굴(96px, `dog-golden` symbol, 한 번 튀어 오름), 제목, 본문, 땅선 위를 두 발로 걸어 들어와 가운데에서 두 손을 드는 마루(120px, `Lib.welcomeDog`, 2.6초), 큰 단추(초점)다.
+   - 열릴 때 효과 셋이 한 번 난다. 색종이는 화면 전체 위 `pointer-events:none` 캔버스에 창 왼쪽 위·오른쪽 위에서 약 120조각을 2.8초 터뜨린다(`Lib.confettiInit·confettiStep`, 색은 `:root` 변수를 읽는다). 소리는 Web Audio 삼각파 네 음 약 0.9초, gain 0.05, 소리 파일 없음, 만들 수 없거나 막히면 조용히 넘어가고 끝나면 `AudioContext` 를 닫는다(`Lib.fanfareNotes`). 창이 닫히면 색종이 rAF·마루 그리기와 캔버스를 바로 없앤다.
+   - 동작 줄이기(`prefers-reduced-motion`)에서는 색종이·튀어 오름·걷기 없이 마루가 가운데에 손을 든 한 장으로 멈춰 있다. 소리는 그대로 난다. 캡처용 `MARU_APP_UI=welcome` 은 저장 없이 이 단계를 연다.
 3. 렌더러가 `pty:start` 를 부른다. main 의 `spawnPty` 가 로그인 셸(`$SHELL -l`)을 pty 로 띄운다. 환경은 `ptyEnv` 가 만든다.
 4. 저장소 실행기가 쓸 수 있으면 `claudeLaunchCommand` 가 한 줄을 만들고 main 이 그 줄을 셸에 쓴다. 이어 열기면 `--resume <uuid>`, 새 세션이면 앱이 정한 `--session-id <uuid>` 가 붙는다.
 5. 실행기(`maru-claude.sh`)는 스쿼드 JSON 과 `--settings`(상태 훅, 기록 훅, 질문 훅, 사용량 상태줄)를 붙여 `claude` 를 exec 한다. 실패해도 스쿼드나 훅 없이 뜬다.
@@ -93,7 +93,7 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 - main 은 `talkLastOf` 와 같은 캐시(파일의 mtime·크기가 같으면 다시 읽지 않음)에서 `talkPreview` 를 한 번 계산한다. 목록은 `sessPeek` 로 표지를 보므로 보내기 판정의 기준값(`sessLive` 가 적는 값)을 바꾸지 않는다. 시험·캡처 모드에서는 `talkLastOf` 가 null 이고 가상 값을 쓴다(`MARU_APP_UI=wslist`).
 - 끄기: 설정의 「작업 공간 목록에 마지막 말 보이기」(기본 켬)가 `data/profile.json` 의 선택 항목 `wsPreview` 에 저장된다. 끄면 main 이 `preview` 를 null 로 보내고 시각은 남는다.
 
-### 강아지 얼굴과 STATUS 원
+### 강아지 얼굴과 STATUS 마루
 - 종류: `app/lib/workspace-data.js` 의 `dogBreed(w)`. 사용자가 고른 종류(`w.breed`, `DOG_SUB` 다섯 중 하나)가 있으면 그것(마루 작업 공간도, D-8). 없으면 `w.sub === true`(마루가 될 수 있는 작업 공간)는 골든, 그 밖은 id(16자리 hex)의 뒤 8자리를 정수로 바꿔 `DOG_HASH`(푸들·말티즈·코기·비글, 예전 넷 그대로라 이미 있는 작업 공간의 강아지가 바뀌지 않는다) 개수 4로 나눈 나머지. id 가 형식에 맞지 않으면 푸들. 같은 id 는 늘 같은 종류이고 저장하는 값은 없다.
 - 얼굴 그림: index.html 맨 위의 숨은 svg(`.defs`)에 `dog-*` symbol 5개가 있다(몸통 symbol 은 없다). 목록 줄은 `.dog` 에 `data-breed` 를 달아 종류별 바탕(`--dog-bg-*`)을 고르고, svg 에 --dog-ink 윤곽 필터(네 방향 drop-shadow .75px)를 건다. 줄은 `<use href="#dog-종류">` 로 그린다. 화면 읽기 프로그램에는 숨긴다(aria-hidden). 얼굴은 오른쪽을 향한다. 귀 모양·털 색·주둥이 길이로 종류를 구별한다. 귀 음영은 --shade 투명도.
 
@@ -110,19 +110,18 @@ Electron 앱의 뼈대다. 작업 공간(wss)마다 pty 하나를 띄우고, 그
 | none | 없음 | 표지 없음 | 없음 |
 
 표지(`.ws .sb`)는 `.dw` 안에서 얼굴 `.dog` 밖에 놓이므로 얼굴의 overflow:hidden 에 잘리지 않는다. 얼굴 둘레에는 테두리가 없다. 안 읽음 고리는 연결 안 된 상태(`pending`·`unavailable`)가 되면 끈다(`unreadNext`). `exited` 에서는 볼 때까지 남긴다.
-- STATUS 그림 자세: `app/lib/workspace-data.js` 의 `dogPose(st, mode)`. 상태마다 자세가 다르다.
+- STATUS 그림: 두 발로 선 3D 마루 한 마리다(사용자 결정 2026-12-24, 폰 화면의 캐릭터와 같은 얼굴이고 PC 만 두 발로 선다). 작업 공간의 종류와 상관없이 늘 같은 마루이고, 작업 공간은 왼쪽 띠의 얼굴로 구별한다. 상태는 `app/lib/workspace-data.js` 의 `dogState(mode, bg)` 가 정하고 `renderBusy` 가 넘긴다.
 
-| 상태 | 자세 | 장 수 | 속도 | 동작 줄이기 |
-|---|---|---|---|---|
-| busy | `run0`~`run7` | 8 | 각도 a1 이 45도 넘어갈 때마다 한 장(`DOG_RUN_N`=8) | `run0` |
-| waiting | `sit0`·`sit1`(앉아서 헥헥) | 2 | 150ms(`DOG_PANT_MS`, `DOG_SIT_N`=2) | `sit0` |
-| idle, turnEnded(입력 대기) | `wag0`·`wag1`(앉아서 꼬리 흔들기. `sit1` 에서 혀·아래턱을 지워 입을 다문 모습이라 혀를 내밀고 헥헥대는 waiting 과 모양·박자가 다르다) | 2 | 350ms(`DOG_WAG_MS`, `DOG_WAG_N`=2) | `wag0` |
-| idle, turnEnded + 백그라운드 작업(`bg`>0) | `perk0`·`perk1`(같은 장에 귀를 쫑긋 세움: 늘어진 귀는 머리 위로 선 귀를 더하고, 코기는 선 귀를 2칸 더 세운다) | 2 | 350ms(같은 박자) | `perk0` |
-| exited·pending·unavailable·none·unknown | `sleep0`(엎드려 자기, 숨 없음), 불투명도 .35(`.core.still`) | 1 | 멈춤 | `sleep0` |
+| 상태 | `dogState` | 모습 | 동작 줄이기 |
+|---|---|---|---|
+| `busy` | `work` | 제자리에서 두 발로 걷는다 | 선 한 장 |
+| `waiting` | `need` | 한 손을 들어 흔든다 | 손을 든 한 장 |
+| idle, turnEnded(입력 대기) | `idle` | 서서 숨 쉬고 꼬리를 흔들고 가끔 눈을 깜빡인다 | 선 한 장 |
+| idle, turnEnded + 백그라운드 작업(`bg`>0) | `alert` | 서서 귀를 세운다(내 차례라는 뜻은 그대로다. 걷기는 기다리라는 뜻이라 쓰지 않는다) | 귀를 세운 한 장 |
+| exited·pending·unavailable·none·unknown(훅이 없는 폴더 포함) | `off` | 앉아서 눈을 감고 색이 바랜다. 자세를 잡은 뒤 그리기를 멈춘다 | 앉은 한 장 |
 
-- 그림: `renderer/dogsprites.js` 의 56×40 도트(한 글자 = 색표 키 하나 `x`, 색표는 `--dog-run` 변수 이름만). 강아지는 종류와 상태에 상관없이 한 색 평면 실루엣이다(`--dog-run`). 상태는 자세로 나타낸다(주황을 쓰지 않는다). 렌더러가 `<canvas id="core-dog" width="56" height="40">` 에 `MaruDogSprites.paint` 로 그리고 CSS 로 112×80px(2배, `image-rendering:pixelated`)로 키운다. STATUS 그림은 원 없이 112×80 이고, 땅선 하나는 `.core-fig::after` 로 그린다. 종류는 `ringBreed`(고른 작업 공간의 종류, 없으면 골든). 훅이 없는 폴더(`ux === 'unknown'`)는 `ringMode` 도 `unknown` 이라 흐리게 자는 모습이 된다. 종류와 자세가 바뀔 때만 다시 그린다. 색은 `getComputedStyle` 로 읽어 캐시한다.
-- 백그라운드 작업 표시: 입력 대기인데 백그라운드 작업이 돌면 내 차례라는 뜻(앉아서 꼬리 흔들기)은 그대로 두고 귀만 쫑긋 세운다. 달리기는 busy(일하는 중, 기다려라) 뜻이라 쓰지 않는다. `sleep1`·`DOG_BREATH_MS` 는 지금 자세 판정에 쓰이지 않는다. `bg` 는 `renderBusy` 가 `ringBg` 로 넘기고, 0 이 되면 다음 그리기에서 바로 자기로 돌아간다. 메뉴 막대 아이콘(R13)과 목록 상태 표지는 bg 를 보지 않는다.
-- 동작 줄이기: `stepRing` 이 t=0, a1=0 을 돌려주므로 busy·waiting·idle 이 `run0`·`sit0`·`wag0`(백그라운드 작업 중이면 `perk0`) 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
+- 그리는 법: `renderer/maru3d.js` 가 PC 화면의 마루를 모두 그린다(STATUS, 시작 화면, 환영 단계, 리캡의 진행 막대·만드는 중·올리기 시트). WebGL 캔버스는 앱에 하나만 두고 자리마다 2D 캔버스로 옮겨 그린다(`MaruBody.put`). 자리가 보이지 않거나 창이 숨으면 멈춘다. 초당 장 수는 서 있을 때 약 15, 움직일 때 30 이다. WebGL 을 못 쓰면 `maru-stand.png` 한 장을 그린다. 자세 계산(`MaruRig`)은 화면 없이 시험한다. STATUS 캔버스는 `#core-dog`(176×176, 보이는 크기 88px, 위젯 안 72px)이고 땅선이 없다. 주황을 쓰지 않는다. 폰 화면(`renderer/mobile/dog3d.js`)은 이 파일을 쓰지 않고 예전 모습 그대로다(사용자 결정 2026-12-24). 메뉴 막대 아이콘(R13)과 목록 상태 표지는 bg 를 보지 않는다.
+- 동작 줄이기: 마루는 상태마다 한 장으로 멈춘다. 표지의 회전·맥박(`sbspin`·`sbpulse`)을 같은 규칙(`prefers-reduced-motion`)이 멈춘다.
 
 ### 조심할 곳
 - `app/main/system.js` 의 `function fromMain(e)` — @MX:WARN 후보. 이유: 이 검사가 느슨해지면 다른 프레임이나 창이 모든 IPC 를 부를 수 있다.

@@ -100,4 +100,9 @@ module.exports = [
     languageOptions: { globals: { module: 'readonly' } },
     rules: { 'max-lines': 'off' },
   },
+  {
+    // The 3D dog is loaded by a script tag and by the tests, so the file checks for `module`.
+    files: ['renderer/maru3d.js'],
+    languageOptions: { globals: { module: 'readonly' } },
+  },
 ];

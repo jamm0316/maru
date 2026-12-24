@@ -504,13 +504,6 @@ function closeRequestAction({ overlayOpen, hasActive }) {
 }
 // IPC 의 작업 공간 id 확인: main 표(Map)에 있는 문자열 id 만 통과(없는·닫힌·이상한 id 는 null)
 function lookupWs(table, id) { return table && typeof id === 'string' && typeof table.get === 'function' ? table.get(id) || null : null; }
-// 링 애니메이션 프레임 간격: 0 = 매 프레임, 33 = 약 30fps(조용할 때), -1 = 멈춤(정지 상태가 다 가라앉음)
-function ringFrameInterval(st, mode) {
-  const still = ['exited', 'pending', 'unavailable'].includes(mode);
-  if (still && st.v < 0.05 && st.busy < 0.001 && st.fl < 0.001) return -1;
-  if (st.v < 30 && st.busy < 0.02 && mode !== 'busy' && mode !== 'waiting') return 33;
-  return 0;
-}
 
 // ---- 트레이(메뉴 막대) ----
 const WS_STATES = ['busy', 'waiting', 'idle', 'none', 'pending', 'exited', 'unavailable', 'unknown', 'turnEnded'];
@@ -1018,7 +1011,7 @@ const api = {
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
   graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, MEM_UPD_WINDOW_MS, memUpdPick, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,
-  closeRequestAction, lookupWs, ringFrameInterval, WS_STATES, traySummary, trayTitle, trayTodoTitles, trayMenuModel, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
+  closeRequestAction, lookupWs, WS_STATES, traySummary, trayTitle, trayTodoTitles, trayMenuModel, TRAY_RUN_N, TRAY_RUN_MS, TRAY_FRAME_NAMES,
   trayFrame, trayAnimates, trayIconPath, HOOK_SCRIPTS, HOOK_EVENTS, hookStatus, parseAuthStatus, cleanBlock, parseInstallSections, cleanVersion,
   sanitizeUpdate, updCtaView, updKeepAvailable, SET_GROUPS, settingsRowBad, settingsShows, settingsGroups, SETTINGS_PANES, settingsPaneUrl, CAL_SCRIPT, calMonthDateSetup, calMonthScript, parseCalendarOutput,
   parseCalendarMonth, calDayDateSetup, calDayScript, CAL_DAY_FRESH_MS, calDayJobStale, calDayVictim, calDayAfterFail, calNotes, parseCalendarDay,

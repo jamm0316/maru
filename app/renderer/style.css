@@ -224,11 +224,9 @@ html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family
 .core .status-main{font-size:20px;font-weight:700;color:var(--ink)}
 .core.idle .status-main{color:var(--mute)}
 .status-sub{font-size:13px;color:var(--soft)}
-/* STATUS 그림: 원 없음. 112x80 그림 아래에 땅선(::after) 하나. 자세는 renderer.js 가 canvas 에 그린다(lib.js dogPose). 여기서는 크기·투명도만. */
-.core-fig{position:relative;width:112px;height:80px;flex:none}
-#core-dog{position:absolute;left:0;top:0;width:112px;height:80px;image-rendering:pixelated}
-.core-fig::after{content:'';position:absolute;left:4px;right:4px;top:76px;height:2px;border-radius:1px;background:var(--line2)}
-.core.still #core-dog,.core.still .core-fig::after{opacity:.35}
+/* STATUS 그림: 두 발로 선 3D 마루. 자세와 색(꺼짐이면 회색)은 maru3d.js 가 캔버스에 그린다. 여기서는 크기만 */
+.core-fig{position:relative;width:88px;height:88px;flex:none}
+#core-dog{display:block;width:100%;height:100%}
 .quest{display:flex;align-items:center;gap:10px;text-align:left;min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid transparent;background:var(--box);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 .quest:hover,.quest:focus-visible{background:var(--box2);outline:none}
 .quest .num{color:var(--soft);font-weight:700}.quest .t{flex:1 1 auto}
@@ -500,9 +498,9 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .wl-face[hidden],.wl-run[hidden]{display:none}
 .wl-face svg{display:block;width:100%;height:100%;filter:drop-shadow(2px 0 0 var(--dog-ink)) drop-shadow(-2px 0 0 var(--dog-ink)) drop-shadow(0 2px 0 var(--dog-ink)) drop-shadow(0 -2px 0 var(--dog-ink))}
 @keyframes wl-pop{0%{transform:translateY(28px) scale(.8);opacity:0}60%{transform:translateY(-8px) scale(1.04);opacity:1}100%{transform:none;opacity:1}}
-.wl-run{position:relative;flex:none;width:min(420px,100%);height:80px}
-.wl-run::after{content:'';position:absolute;left:0;right:0;top:76px;height:2px;border-radius:1px;background:var(--line2)}
-#welcome-dog{position:absolute;left:0;top:0;width:112px;height:80px;image-rendering:pixelated}
+.wl-run{position:relative;flex:none;width:min(420px,100%);height:120px}
+.wl-run::after{content:'';position:absolute;left:0;right:0;top:114px;height:2px;border-radius:1px;background:var(--line2)}
+#welcome-dog{position:absolute;z-index:1;left:0;top:0;width:120px;height:120px}
 #welcome-confetti{position:fixed;inset:0;width:100vw;height:100vh;z-index:300;pointer-events:none}
 
 /* 일정(오늘 할 일 위) */
@@ -2048,8 +2046,7 @@ body.mod .rail:not(.open) .ws-main>.kbd{display:block;position:absolute;top:0;ri
 .wg-body>.card>.head{justify-content:flex-end}
 .wg-body>.card.core .eyebrow{display:none}
 .wg-body>.card.core{flex-direction:row;align-items:center;gap:14px}
-.wg-body .core-fig,.wg-body #core-dog{width:70px;height:50px}
-.wg-body .core-fig::after{top:calc(100% - 3px)}
+.wg-body .core-fig{width:72px;height:72px}
 .wg-body .core .status-main{font-size:17px}
 .wg-body .status-sub{font-size:12px;color:var(--mute)}
 .wg-body>#inbox>.head,.wg-body>#files-card>.head,.wg-body>.card[data-fold="todo"]>.head,.wg-body>.card[data-fold="skills"]>.head{display:none}
@@ -2071,8 +2068,7 @@ body.mod .rail:not(.open) .ws-main>.kbd{display:block;position:absolute;top:0;ri
 .wg[data-cols="1"] .wg-c{display:none}
 .wg[data-cols="1"]>.wg-body>.card.core{flex-direction:column;align-items:center;justify-content:center;gap:0;height:100%;box-sizing:border-box;padding:0}
 .wg[data-cols="1"]>.wg-body>.card.core>.col{display:none}
-.wg[data-cols="1"]>.wg-body .core-fig,.wg[data-cols="1"]>.wg-body #core-dog{width:112px;height:80px}
-.wg[data-cols="1"]>.wg-body .core-fig::after{display:none}
+.wg[data-cols="1"]>.wg-body .core-fig{width:88px;height:88px}
 .wg[data-cols="1"]>.wg-body>.usage{gap:10px}
 .wg[data-cols="1"]>.wg-body>.usage .u-right,.wg[data-cols="1"]>.wg-body>.usage .u-reset{display:none}
 .wg[data-cols="1"]>.wg-body>.usage .u-meter{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name pct" "track track";column-gap:8px;row-gap:4px;align-items:center}
@@ -2174,7 +2170,8 @@ body.prev-dragging iframe{pointer-events:none}
 /* 새 시작 화면(reading-view R51): 대화가 0개일 때 읽기 입력창을 세로 가운데로 모으고 크게 보인다. 입력창은 새로 만들지 않는다 */
 .read-start[hidden],.read-start-ex[hidden]{display:none}
 .read-start{display:flex;flex-direction:column;align-items:center;gap:12px;margin:0 0 8px;text-align:center}
-.read-start-dog{width:283px;max-width:100%;height:47px;image-rendering:pixelated}
+.read-start-dog{width:350px;max-width:100%;height:auto;aspect-ratio:35/11;margin-bottom:-6px}
+@media (max-height:700px){.read-start-dog{width:160px}} /* 낮은 창에서는 예전 높이로 줄여 입력창이 밀리지 않게 한다 */
 .read-start-t{margin:0;font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1.3;color:var(--ink)}
 .read-start-s{margin:0;font-size:14px;color:var(--mute);line-height:1.5}
 .read-start-ex{margin-top:24px;order:3}
@@ -2610,7 +2607,7 @@ div.nt-main{cursor:default}
 .rc-pn{position:absolute;right:0;top:20px;font-size:15px;font-weight:700}
 .rc-pg svg{position:absolute;top:28px;width:16px;height:16px;fill:none;stroke:var(--rc-white);stroke-width:1.6;opacity:.75}
 .rc-pg svg.on{fill:var(--rc-white);opacity:1}
-.rc-pg canvas{position:absolute;top:4px;left:0;transition:transform .36s linear}
+.rc-pg canvas{position:absolute;top:0;left:0;transition:transform .36s linear}
 .rc-dk{position:absolute;left:0;top:56px;width:448px;height:560px;touch-action:pan-y;perspective:1600px}
 .recap .rc-nx{position:absolute;inset:0;width:100%;border-radius:28px;background:var(--g);transform:translateX(72px) rotate(4deg) scale(.92)}
 .rc-card{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .4s}
