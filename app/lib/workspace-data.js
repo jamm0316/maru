@@ -328,23 +328,6 @@ function shortenPath(p, home, max = 30) {
   return '…' + [...last].slice(-(max - 1)).join('');
 }
 
-// ---- 로고(앱 아이콘·헤더·트레이가 같은 도안을 쓴다) ----
-// 135 단위 타일 기준. 도안을 바꿀 때는 LOGO 와 logoShapesSvg 만 고친다(renderer/index.html 헤더 SVG 는 app/tests/*.js 가 같은지 검사한다).
-const LOGO = {
-  tile: 135, tileColor: '#17110B', color: '#FF8A2B',
-  ring: { r: 40, w: 6 }, dash: { r: 24, w: 2, on: 4, off: 5 }, dot: { r: 10 },
-  tray: { r: 52, w: 16, dot: 22 }, // 트레이는 18px 에서 읽히도록 바깥 고리 + 점만, 굵게
-};
-function logoShapesSvg(color, variant) {
-  const c = LOGO.tile / 2;
-  if (variant === 'tray') {
-    return `<circle cx="${c}" cy="${c}" r="${LOGO.tray.r}" fill="none" stroke="${color}" stroke-width="${LOGO.tray.w}"/><circle cx="${c}" cy="${c}" r="${LOGO.tray.dot}" fill="${color}"/>`;
-  }
-  return `<circle cx="${c}" cy="${c}" r="${LOGO.ring.r}" fill="none" stroke="${color}" stroke-width="${LOGO.ring.w}"/>` +
-    `<circle cx="${c}" cy="${c}" r="${LOGO.dash.r}" fill="none" stroke="${color}" stroke-width="${LOGO.dash.w}" stroke-dasharray="${LOGO.dash.on} ${LOGO.dash.off}"/>` +
-    `<circle cx="${c}" cy="${c}" r="${LOGO.dot.r}" fill="${color}"/>`;
-}
-
 // 강아지 얼굴: 사용자가 고른 종류(w.breed)가 있으면 그것, 없으면 작업 공간 id(16자리 hex)에서 계산한다. 같은 id 는 늘 같은 강아지다. 메인(sub===true)은 고른 종류가 없을 때만 골든
 function dogBreed(w) {
   if (w && validBreed(w.breed)) return w.breed; // 마루 작업 공간도 새 작업 공간 창·「강아지 바꾸기」에서 고른 종류를 따른다(D-8)
@@ -1777,7 +1760,7 @@ const api = {
   readRegular, readStateFile, wsSaveRow, NAME_MAX_CHARS, cleanName, welcomeView, CONFETTI_N, CONFETTI_MS, confettiInit, confettiStep, confettiDone, confettiAlpha, fanfareNotes,
   welcomeDog, defaultLang, validateProfile, resumeSessionsOn, wsPreviewOn, parseProfile, loadProfile, writeJsonAtomic, saveProfile, WS_MAX, WS_TITLE_MAX,
   workspaceTitle, managedWsTitle, newWsDefault, cleanWsTitle, uniqueTitle, normalizeWorkspaces, parseWorkspaces, loadWorkspaces, readWorkspacesFile, backupCorruptFile,
-  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, LOGO, logoShapesSvg, dogBreed, breedCounts, freeBreed,
+  workspacesJson, saveWorkspaces, wsRevealVerdict, newSessionId, shortenPath, dogBreed, breedCounts, freeBreed,
   dogState, SDOG_W, SDOG_H, SDOG_MIN, SDOG_MAX, SDOG_SLEEP_AFTER_MS, SDOG_TYPE_HOLD_MS, SDOG_ACTS, startDogPick, startDogPlan, startDogStep, startDogProp, PROJ_TITLE_MAX, PROJ_REG_MAX_BYTES, PROJ_STATE_MAX_BYTES, PROJ_STATE_MAX_ENTRIES,
   PROJ_LOG_MAX, PROJ_MEM_MAX, CHECK_DAYS, projectKey, cpLen, neutralizeBody, looksSecret, cleanProjectTitle, parseProjectRegistry, parseJournalText, validDay,
   readJournalEntries, DIARY_FILE_MAX_BYTES, DIARY_FILES_MAX, DIARY_TITLE_MAX, DIARY_BODY_MAX, parseDiaryText, readDiaries, parseYm, shiftYm, shiftDay,

@@ -1,5 +1,7 @@
 English | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
 
+<img src="site/assets/apple-touch-icon.png" alt="" width="96" height="96">
+
 # Maru
 
 [![CI](https://github.com/jamm0316/maru/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/jamm0316/maru/actions/workflows/ci.yml)

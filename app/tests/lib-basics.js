@@ -1292,19 +1292,6 @@ t('main.js 가 쓰는 작업 공간 IPC 채널이 preload 와 맞는다', () => 
   assert.ok(/'quest:fill', String\(id\)/.test(pre));
 });
 
-// ---- 로고·링 움직임 ----
-t('LOGO 도안: 135 타일, 지정한 반지름·선 굵기, 헤더 SVG 와 일치', () => {
-  assert.strictEqual(L.LOGO.tile, 135);
-  assert.deepStrictEqual([L.LOGO.ring.r, L.LOGO.ring.w, L.LOGO.dash.r, L.LOGO.dash.w, L.LOGO.dash.on, L.LOGO.dash.off, L.LOGO.dot.r], [40, 6, 24, 2, 4, 5, 10]);
-  assert.strictEqual(L.LOGO.color, '#FF8A2B'); assert.strictEqual(L.LOGO.tileColor, '#17110B');
-  const mark = L.logoShapesSvg(L.LOGO.color, 'mark');
-  assert.ok(mark.includes('r="40"') && mark.includes('stroke-width="6"') && mark.includes('stroke-dasharray="4 5"') && mark.includes('r="10"'));
-  const tray = L.logoShapesSvg('#000000', 'tray');
-  assert.ok(!tray.includes('stroke-dasharray') && (tray.match(/<circle/g) || []).length === 2); // 고리 + 점만
-  const html = fs.readFileSync(path.join(APP_DIR, 'renderer', 'index.html'), 'utf8');
-  assert.ok(/<span class="rail-logo"[^>]*>m<\/span>/.test(html) && /\.rail-logo\{[^}]*background:var\(--accent\);color:var\(--on-accent\)/.test(fs.readFileSync(path.join(APP_DIR, 'renderer', 'style.css'), 'utf8')), '화면의 로고는 띠 위의 「m」(--accent 채움, --on-accent 글자). 도안(LOGO)은 앱 아이콘·트레이용');
-  assert.ok(mark.includes(L.LOGO.color));
-});
 t('main.js: 시스템 종료(powerMonitor shutdown)는 확인 창 없이 종료 허용', () => {
   const main = srcText('main.js');
   assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?cleanup\(\); \}\)/.test(main));

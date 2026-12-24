@@ -1,21 +1,26 @@
 'use strict';
 // @MX:NOTE 앱 아이콘과 트레이 아이콘을 만드는 도구
 // @MX:SPEC docs/specs/app-shell.md
-// 앱 아이콘(1024px PNG)과 메뉴 막대 트레이 아이콘 생성: `npx electron tools/make-icon.js` (Electron 오프스크린 캡처, 외부 다운로드 없음)
-//   --tray-only : 트레이 그림만 만든다(앱 아이콘 icon.png 는 건드리지 않음). 앉은 그림 trayTemplate 과 달리는 그림 trayRun0~3Template, 각각 26x18 과 @2x(52x36)
+// 브랜드 그림(앱 아이콘·띠 로고·랜딩 그림)과 메뉴 막대 트레이 아이콘 생성: `npx electron tools/make-icon.js` (Electron 오프스크린 캡처, 외부 다운로드 없음)
+//   --tray-only : 트레이 그림만 만든다(브랜드 그림은 건드리지 않음). 앉은 그림 trayTemplate 과 달리는 그림 trayRun0~3Template, 각각 26x18 과 @2x(52x36)
+//   그래픽 가속이 없는 컴퓨터(가상 머신)에서는 `--enable-unsafe-swiftshader` 를 붙인다
 const { app, BrowserWindow, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
-// 앱 아이콘은 살짝 옆에서 본 골든 강아지 얼굴이다(세션 목록의 얼굴과 다른 그림). 트레이 아이콘은 앉은 강아지 도트다. 헤더·랜딩의 동심원 로고(lib.js 의 LOGO)와 별개다.
-
-// 앱 아이콘의 도안은 이 파일 안에 있다. 색은 앱 화면과 같은 원본을 읽어 쓴다(사본을 두지 않는다).
-//   색: renderer/style.css 의 :root 변수(--dog-gold, --dog-white, --dog-ink, --bg, --shade, --dog-bg-golden)
-const rendererDir = path.join(__dirname, '..', 'renderer');
-const cssVars = {};
-for (const m of fs.readFileSync(path.join(rendererDir, 'style.css'), 'utf8').matchAll(/--([\w-]+):(#[0-9A-Fa-f]{6})\b/g)) if (!(m[1] in cssVars)) cssVars[m[1]] = m[2];
-const cv = (k) => { if (!cssVars[k]) throw new Error('색 변수 --' + k + ' 를 찾지 못했다'); return cssVars[k]; };
-const FACE_BG = cv('dog-bg-golden'), FACE_INK = cv('dog-ink'), FACE_GOLD = cv('dog-gold'), FACE_DARK = cv('bg'), FACE_WHITE = cv('dog-white'), FACE_SHADE = cv('shade');
+// 마루의 얼굴은 하나다: 폰 화면의 3D 강아지(renderer/mobile/dog3d.js)가 윙크하는 얼굴. 폰 홈 화면 아이콘(mobile R23)과 같은 도안을
+// 같은 셰이더로 크게 그린다. 도안의 사본을 두지 않으려고 dog3d.js 를 읽어 카메라와 꼬리 자리만 바꾼다. 트레이 아이콘은 앉은 강아지 도트다.
+const DOG_SRC = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'mobile', 'dog3d.js'), 'utf8');
+const swap = (s, from, to) => { if (!s.includes(from)) throw new Error('dog3d.js 에서 「' + from + '」를 찾지 못했다'); return s.replace(from, to); };
+const BRAND_BG = ['#FFFAEE', '#FFE0A8']; // 폰 아이콘과 같은 크림색 바탕(위 → 아래)
+// 얼굴 도안: 카메라를 당기고(zoom 1.0) 높이 0.2 올린다. 꼬리는 몸 뒤로 보낸다
+const FACE_SRC = [['zoom=1.08,cy=.3', 'zoom=1.,cy=.3'], ['.02+(5.4-D)*.125', '.22+(5.4-D)*.125'], ['vec2(0.,cy)', 'vec2(-.02,cy)'], ['vec3(.34,-.84,-.22)', 'vec3(-.2,-.9,-.5)']].reduce((s, [a, b]) => swap(s, a, b), DOG_SRC);
+const POSE = { blink: 0, wink: 0, lie: 0, smile: 0, perk: 0, off: 0, hop: 0, br: 0, wag: 0, pawL: 0, pawR: 0, D: 5.4, spin: 0, sq: 1 };
+const FACE = { src: FACE_SRC, v: { ...POSE, wink: 1, smile: 1, perk: 0.15 }, hr: [0, -0.08, -0.14] };
+const SIT = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.3 }, hr: [0, 0.1, -0.06] };
+const WORK = { src: DOG_SRC, v: { ...POSE, perk: 0.2, pawL: 0.16, wag: 0.14 }, hr: [0.22, 0.1, 0], look: [0, -1] };
+const NEED = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.85, wag: 0.2 }, hr: [-0.06, 0.12, 0.16] };
+const NAP = { src: DOG_SRC, v: { ...POSE, lie: 1, blink: 1 }, hr: [0.05, 0.15, 0.1] };
 
 // 메뉴 막대 아이콘용 격자 18x18. 앉은 강아지(오른쪽을 본다). 직접 찍은 도트다.
 // 머리 윗선은 둥글고, 귀는 머리 뒤쪽에서 아래로 늘어지며 목과 사이에 투명 1칸이 있다. 눈 구멍은 한 칸.
@@ -141,63 +146,77 @@ function trayPng(rows, k) {
   return png(buf, w, h);
 }
 
-// 앱 아이콘: 1024 정사각형 전체를 얼굴 바탕색(--dog-bg-golden)으로 꽉 채운다(여백·둥근 모서리·테두리 없음; macOS 가 자기 마스크를 씌운다).
-// 앱 아이콘의 도안이다. 100 칸 좌표로 그리고 1024 로 키운다. 살짝 옆에서 본 얼굴이 오른쪽 아래 모서리를 채우고 가장자리에서 잘린다.
-// 작업 공간 목록의 얼굴(index.html 의 dog-golden)과 다른 그림이다. 색만 style.css 의 변수에서 가져온다.
-const ICON_OL = 2.4;
-const ICON_EAR_R = 'M91 37C103 35 114 50 112 70C110 84 100 87 95 79C91 67 89 51 91 37Z';
-const ICON_HEAD = 'M24 108C16 84 22 52 44 36C62 24 88 26 102 44C112 58 112 84 108 108Z';
-const ICON_EAR_L = 'M36 38C22 36 10 50 12 72C14 86 24 90 30 82C36 70 40 52 36 38Z';
-const ICON_SNOUT = 'M34 84C34 70 46 64 58 66C70 68 78 78 76 92C74 102 64 108 52 108C40 108 34 98 34 84Z';
-const ICON_MOUTH = 'M50 82V90M50 90C46 95 40 95 37 91M50 90C54 96 61 96 65 91';
-// 귀는 금색 위에 어두운 색을, 주둥이는 금색 위에 흰색을 겹쳐 만든다
-const iconPart = (d, over, op) => `<path d="${d}" fill="${FACE_GOLD}"/><path d="${d}" fill="${over}" fill-opacity="${op}"/><path d="${d}" fill="none" stroke="${FACE_INK}" stroke-width="${ICON_OL}" stroke-linejoin="round"/>`;
-const appIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
-<rect width="100" height="100" fill="${FACE_BG}"/>
-<path d="${ICON_HEAD}" fill="${FACE_GOLD}" stroke="${FACE_INK}" stroke-width="${ICON_OL}" stroke-linejoin="round"/>
-${iconPart(ICON_EAR_L, FACE_SHADE, 0.22)}
-${iconPart(ICON_EAR_R, FACE_SHADE, 0.22)}
-${iconPart(ICON_SNOUT, FACE_WHITE, 0.4)}
-<ellipse cx="50" cy="76" rx="7.5" ry="5.6" fill="${FACE_DARK}"/>
-<path d="${ICON_MOUTH}" fill="none" stroke="${FACE_DARK}" stroke-width="2.2" stroke-linecap="round"/>
-<ellipse cx="45" cy="54" rx="4.6" ry="6.2" fill="${FACE_DARK}"/><circle cx="46.6" cy="51.4" r="1.5" fill="${FACE_WHITE}"/>
-<ellipse cx="76" cy="52" rx="5.2" ry="6.8" fill="${FACE_DARK}"/><circle cx="77.8" cy="49.2" r="1.7" fill="${FACE_WHITE}"/>
-</svg>`;
-
-// icon.png -> icon.icns: sips 로 1024 그림을 크기별 PNG 로 줄이고 iconutil 로 묶는다(macOS 기본 도구). 도구가 없으면 기존 icns 를 그대로 둔다.
-function makeIcns(png1024, icns) {
-  const { execFileSync } = require('child_process'); const os = require('os');
-  const set = fs.mkdtempSync(path.join(os.tmpdir(), 'maru-icon-')) + '/icon.iconset';
-  try {
-    fs.mkdirSync(set);
-    for (const [n, px] of [['16x16', 16], ['16x16@2x', 32], ['32x32', 32], ['32x32@2x', 64], ['128x128', 128], ['128x128@2x', 256], ['256x256', 256], ['256x256@2x', 512], ['512x512', 512], ['512x512@2x', 1024]]) {
-      const dst = path.join(set, 'icon_' + n + '.png');
-      execFileSync('/usr/bin/sips', ['-z', String(px), String(px), png1024, '--out', dst], { stdio: 'ignore' });
-    }
-    execFileSync('/usr/bin/iconutil', ['-c', 'icns', set, '-o', icns], { stdio: 'ignore' });
-    console.log('icns regenerated');
-  } catch (e) { console.log('icns NOT regenerated (' + e.message.split('\n')[0] + '); kept the old icon.icns'); }
-  finally { fs.rmSync(path.dirname(set), { recursive: true, force: true }); }
+// 3D 강아지 한 장. 두 배로 그려 줄인다(셰이더에는 가장자리 다듬기가 없다). bg 가 있으면 비치지 않게 채운다(여백·둥근 모서리·테두리 없음; macOS 가 자기 마스크를 씌운다).
+// 돌려주는 값은 type 형식의 바이트다. crop 이면 투명한 가장자리를 잘라 낸다.
+async function dogShot(win, pose, size, { bg = null, type = 'image/png', crop = false } = {}) {
+  const url = await win.webContents.executeJavaScript(`(() => {
+    const module = undefined; const cv = document.createElement('canvas'); const px = ${size * 2};
+    (0, eval)(${JSON.stringify(pose.src)});
+    const d = new MaruDog3D.Dog3D(cv, px); if (!d.ok) return '';
+    const G = d.g; const u = d.u; const v = ${JSON.stringify(pose.v)};
+    for (const k in v) G.uniform1f(u[k], v[k]);
+    G.uniform3f(u.hr, ${pose.hr.join(',')}); G.uniform2f(u.look, ${(pose.look || [0, 0]).join(',')}); G.clear(G.COLOR_BUFFER_BIT); G.drawArrays(G.TRIANGLES, 0, 3);
+    const o = document.createElement('canvas'); o.width = o.height = ${size}; const c = o.getContext('2d'); c.imageSmoothingQuality = 'high';
+    const bg = ${JSON.stringify(bg)};
+    if (bg) { const g = c.createLinearGradient(0, 0, 0, ${size}); g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]); c.fillStyle = g; c.fillRect(0, 0, ${size}, ${size}); }
+    c.drawImage(cv, 0, 0, ${size}, ${size});
+    G.getExtension('WEBGL_lose_context').loseContext();
+    if (!${crop}) return o.toDataURL(${JSON.stringify(type)}, 0.92);
+    const a = c.getImageData(0, 0, ${size}, ${size}).data; let x0 = ${size}, y0 = ${size}, x1 = 0, y1 = 0;
+    for (let y = 0; y < ${size}; y++) for (let x = 0; x < ${size}; x++) if (a[(y * ${size} + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const p = document.createElement('canvas'); p.width = x1 - x0 + 1; p.height = y1 - y0 + 1; p.getContext('2d').drawImage(o, -x0, -y0);
+    return p.toDataURL(${JSON.stringify(type)}, 0.92);
+  })()`);
+  if (!url) throw new Error('3D 그림을 그리지 못했다(WebGL 없음). --enable-unsafe-swiftshader 를 붙여 다시 돌린다');
+  return Buffer.from(url.split(',')[1], 'base64');
 }
 
-async function render(svg, size, transparent, bg) {
-  const win = new BrowserWindow({ show: false, width: size, height: size, useContentSize: true, transparent: !!transparent, frame: false, webPreferences: { offscreen: true, sandbox: true } });
-  await win.loadURL('data:text/html,' + encodeURIComponent('<body style="margin:0;background:' + (bg || 'transparent') + ';overflow:hidden">' + svg + '</body>'));
-  await new Promise((r) => setTimeout(r, 400));
-  const img = await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size });
+// icns 는 머리 8바이트(형식, 전체 길이) 뒤에 크기별 PNG 를 이어 붙인 묶음이다. iconutil 없이 만들어 어느 컴퓨터에서나 같다.
+const ICNS = [['ic11', 32], ['ic12', 64], ['ic07', 128], ['ic13', 256], ['ic08', 256], ['ic14', 512], ['ic09', 512], ['ic10', 1024]];
+function icnsOf(img) {
+  const parts = ICNS.map(([type, px]) => {
+    const data = shrink(img, px); const head = Buffer.alloc(8);
+    head.write(type, 0, 'latin1'); head.writeUInt32BE(data.length + 8, 4); return Buffer.concat([head, data]);
+  });
+  const head = Buffer.alloc(8); head.write('icns', 0, 'latin1'); head.writeUInt32BE(8 + parts.reduce((n, p) => n + p.length, 0), 4);
+  return Buffer.concat([head, ...parts]);
+}
+const shrink = (img, px) => (px === 1024 ? img : img.resize({ width: px, height: px, quality: 'best' })).toPNG();
+
+// 링크를 붙였을 때 보이는 그림(1200x630)
+const ogHtml = (dog) => `<body style="margin:0;width:1200px;height:630px;overflow:hidden;background:radial-gradient(circle at 78% 62%,#3a2470 0,#150f26 38%,#0A0A0B 70%);color:#F2F2F3;font-family:Inter,-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif">
+<div style="position:absolute;left:80px;top:170px;font-weight:700;font-size:44px">Maru</div>
+<div style="position:absolute;left:80px;top:244px;font-weight:700;font-size:74px;line-height:1.08;letter-spacing:-3px">Many agents.<br><span style="color:#C4B5FD">One conversation.</span></div>
+<img src="data:image/png;base64,${dog.toString('base64')}" style="position:absolute;right:30px;bottom:0;height:480px"></body>`;
+
+async function brand() {
+  const build = path.join(__dirname, '..', 'build'); const site = path.join(__dirname, '..', '..', 'site', 'assets');
+  const win = new BrowserWindow({ show: false, width: 1200, height: 630, useContentSize: true, frame: false, webPreferences: { offscreen: true, sandbox: true } });
+  await win.loadURL('data:text/html,<body></body>');
+  const big = await dogShot(win, FACE, 1024, { bg: BRAND_BG }); const img = nativeImage.createFromBuffer(big);
+  fs.writeFileSync(path.join(build, 'icon.png'), big);
+  fs.writeFileSync(path.join(build, 'icon.icns'), icnsOf(img));
+  fs.writeFileSync(path.join(__dirname, '..', 'renderer', 'brand.png'), shrink(img, 96));
+  if (fs.existsSync(site)) {
+    for (const [name, px] of [['logo.png', 120], ['favicon.png', 64], ['apple-touch-icon.png', 180]]) fs.writeFileSync(path.join(site, name), shrink(img, px));
+    for (const [name, pose, px] of [['maru-sit', SIT, 720], ['maru-work', WORK, 360], ['maru-need', NEED, 480]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
+    fs.writeFileSync(path.join(site, 'maru-nap.webp'), await dogShot(win, NAP, 300, { type: 'image/webp', crop: true }));
+    await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await dogShot(win, SIT, 700, { crop: true }))));
+    await new Promise((r) => setTimeout(r, 600));
+    fs.writeFileSync(path.join(site, 'og.png'), (await win.webContents.capturePage({ x: 0, y: 0, width: 1200, height: 630 })).toPNG());
+  }
   win.close();
-  return img;
 }
 
+app.on('window-all-closed', () => {}); // 창을 닫아도 트레이 그림까지 만든 뒤에 끝낸다
 app.whenReady().then(async () => {
   const out = path.join(__dirname, '..', 'build');
   if (!process.argv.includes('--tray-only')) {
-    fs.writeFileSync(path.join(out, 'icon.png'), (await render(appIconSvg, 1024, false, FACE_BG)).toPNG());
-    makeIcns(path.join(out, 'icon.png'), path.join(out, 'icon.icns'));
+    await brand();
   }
   for (const [name, rows] of Object.entries(TRAY_FRAMES)) {
     fs.writeFileSync(path.join(out, name + '.png'), trayPng(rows, 1));
     fs.writeFileSync(path.join(out, name + '@2x.png'), trayPng(rows, 2));
   }
   app.exit(0);
-});
+}).catch((e) => { console.error(e.message); app.exit(1); });

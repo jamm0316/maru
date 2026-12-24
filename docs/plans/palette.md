@@ -83,7 +83,6 @@
 
 | 자리 | 규칙 |
 |---|---|
-| 로고(동그라미 표식, MARU 글자) | .logo, index.html 의 svg |
 | 레벨 표시와 성장도 막대 | .lv, .bar-fill |
 | 주 단추 채움(글자 --on-accent) | .btn.primary(모달 확인), .read-send(읽기 입력창 「보내기」), .apv-meta .risk 의 글자 |
 | 새 판 알림 단추(머리줄, 새 판이 있을 때만) | .upd-cta(1px --accent 테두리, --accent2 글자·아이콘. 채움 없음) |

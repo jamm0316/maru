@@ -26,8 +26,12 @@ Copy these from `promo/out` into `site/assets/`:
 
 Until they exist, the page shows a placeholder with the logo. The first paint of the page depends on JavaScript, because all text lives in `copy.js`.
 
+## Maru pictures
+
+The logo, favicon, link preview (`og.png`) and the dog stills (`maru-*.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog in the hero is `assets/dog3d.js`, a copy of `app/renderer/mobile/dog3d.js`. Copy it again when the source changes.
+
 ## Copy check
 
     node check-copy.js
 
-Verifies that every `data-i18n` key exists in both languages and that no key is unused.
+Verifies that every `data-i18n` key exists in both languages and that no key is unused. It also checks that the dog copy matches its source.
