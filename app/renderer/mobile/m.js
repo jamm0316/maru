@@ -7,7 +7,7 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1225c'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1225d'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -719,11 +719,22 @@ const stage = (() => {
   const root = el('div', 'stage'); const av = el('button', 'av'); av.setAttribute('aria-label', T('petDog')); const cv = el('canvas', 'dog3');
   const nm = el('div', 'nm'); const name = el('b'); const say = el('small'); say.setAttribute('role', 'status'); nm.append(name, say); av.appendChild(cv); root.append(av, nm);
   const d3 = new D3.Dog3D(cv, 224); if (!d3.ok) { cv.hidden = true; const c = dog('sit0', 1); c.classList.add('flat'); av.appendChild(c); } // 3D 를 못 그리는 브라우저: 지금까지의 도트 강아지
-  const o = { root, av, cv, nm, name, say, d3, s: 'idle', at: 0, tap: 0, last: '', next: 0, aim: { x: 0, y: 0 } };
+  const cv2 = el('canvas', 'dog3 pal'); cv2.width = cv2.height = 224; cv2.hidden = true; av.appendChild(cv2); // 마루가 아닌 작업의 강아지(맥과 같은 그림)
+  const o = { root, av, cv, cv2, breed: '', pal: null, nm, name, say, d3, s: 'idle', at: 0, tap: 0, last: '', next: 0, aim: { x: 0, y: 0 } };
   av.onclick = () => { const wt = st.off ? [] : waiting(); if (wt.length) openAsk(wt[0]); else stageAct(TAPS[o.tap++ % TAPS.length]); };
   return o;
 })();
-function stageAct(n) { if (calmQ.matches || document.hidden) return; const t = performance.now(); stage.d3.play(n, t); stage.next = t + 7000; stageLoop(); }
+// 보고 있는 대화의 강아지로 바꾼다. 골든(마루)은 폰의 강아지, 나머지는 맥 화면의 강아지(maru3d.js)를 얼굴 카메라로 그린다
+const M3 = globalThis.MaruBody; const breedOf = (b) => (M3.BREEDS.includes(b) ? b : 'golden');
+function stageDog(b0) {
+  const b = breedOf(b0); const S = stage; const own = b === 'golden';
+  if (b !== S.breed) {
+    S.breed = b; if (S.pal) S.pal.stop(); S.pal = null; S.next = 0; S.av.style.transform = S.nm.style.transform = '';
+    S.cv2.hidden = own; S.cv.hidden = !own || !S.d3.ok; const f = S.av.querySelector('.flat'); if (f) f.hidden = !own;
+  }
+  if (!own && !(S.pal && S.pal.live())) S.pal = M3.put(S.cv2, { breed: b, px: 224, face: true, state: S.s });
+}
+function stageAct(n) { if (calmQ.matches || document.hidden) return; const t = performance.now(); if (stage.pal) stage.pal.play(n); else stage.d3.play(n, t); stage.next = t + 7000; stageLoop(); }
 document.addEventListener('pointermove', (e) => { const r = stage.av.getBoundingClientRect(); if (!r.width) return; const c = (v) => Math.max(-1, Math.min(1, v)); stage.aim = { x: c((e.clientX - r.left - r.width / 2) / 200), y: c(-(e.clientY - r.top - r.height / 2) / 260) }; }, { passive: true });
 for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { stage.aim = { x: 0, y: 0 }; });
 // 지금 도는 진행 항목(이번 질문의 체크리스트에서 「하는 중」)의 이름. 없으면 ''
@@ -740,6 +751,7 @@ function stageSync() {
   const s = B.stageOf({ off: st.off, waiting: waiting().length, busy: curBusy(), steps: !!live, done, typing: !!(ae && ae.tagName === 'TEXTAREA' && ae.closest('.cmp')) });
   const say = s === 'off' ? (st.offAt ? T('offAt', { t: hm(st.offAt) }) : T('offNever')) : s === 'need' ? T('sNeed') : s === 'work' ? live : s === 'think' ? T('sThink') : s === 'listen' ? T('sListen') : '';
   const ld = lead(); const name = w && ld && w.id !== ld.id && w.title ? w.title : T('maru'); if (stage.name.textContent !== name) stage.name.textContent = name;
+  stageDog(w ? w.breed : ld ? ld.breed : 'golden');
   if (s !== stage.s) { stage.s = s; stage.at = performance.now(); if (s === 'need') stageAct('lean'); }
   if (stage.say.textContent !== say) stage.say.textContent = say;
   stage.nm.classList.toggle('on', !!say); stage.nm.classList.toggle('need', s === 'need');
@@ -747,9 +759,17 @@ function stageSync() {
   clearTimeout(stageT); if (done) stageT = setTimeout(stageSync, 300);
   stageLoop();
 }
+let palT = 0;
+function palActs() { // 맥 강아지도 5~10초마다 스스로 동작 하나
+  if (palT) return; palT = setTimeout(() => {
+    palT = 0; const S = stage; if (!S.pal || document.hidden) return;
+    const xs = (IDLE_ACTS[S.s] || []).filter((x) => x !== S.last); if (xs.length && !calmQ.matches) { S.last = xs[Math.floor(Math.random() * xs.length)]; S.pal.play(S.last); }
+    palActs();
+  }, 5000 + Math.random() * 5000);
+}
 let loopOn = false; let blinkAt = 0; let blinkN = 0; let frameAt = 0;
 function stageLoop() {
-  const S = stage; if (S.cv.hidden) return; // 도트 강아지는 움직이지 않는다
+  const S = stage; if (S.pal) { S.pal.rest(!!st.sheet); S.pal.set(S.s); palActs(); return; } if (S.cv.hidden) return; // 도트 강아지는 움직이지 않는다
   const draw = (t) => {
     if (t >= blinkAt + 130) { blinkN++; blinkAt = t + (blinkN % 5 === 4 ? 110 : 2000 + Math.random() * 2000); } // 2~4초마다 한 번, 다섯 번에 한 번은 두 번 이어서
     if (!S.next) S.next = t + 4000;
@@ -763,7 +783,7 @@ function stageLoop() {
   if (calmQ.matches) { requestAnimationFrame(() => draw(performance.now())); return; } // 움직임 줄이기: 상태가 바뀔 때 한 장만
   if (loopOn) return; loopOn = true;
   const step = (t) => {
-    if (document.hidden || !S.cv.isConnected || st.sheet || calmQ.matches) { loopOn = false; return; } // 안 보이면 멈춘다(배터리)
+    if (document.hidden || S.pal || !S.cv.isConnected || st.sheet || calmQ.matches) { loopOn = false; return; } // 안 보이면 멈춘다(배터리)
     if (t - frameAt > (S.s === 'idle' && !S.d3.act && t < blinkAt - 40 ? 60 : 31)) { frameAt = t; draw(t); } // 숨만 쉬는 동안은 절반만 그린다
     requestAnimationFrame(step);
   };
@@ -864,8 +884,13 @@ function sheetBox(cls) {
   pullable(sh, () => sc.onclick()); $app.append(sc, sh); return sh;
 }
 // 「대화」 시트(R26): 이어지는 마루, 끝나지 않은 것, 한 단계 들어가는 「완료」·「지난 대화」, 맨 아래 「새 대화」
+// 목록의 얼굴: 맥 띠와 같은 강아지. 일하는 중·답이 필요함은 얼굴 모서리의 점으로 알린다
+function faceOf(w) {
+  const f = el('span', 'fc'); const im = el('img'); im.src = '/dogs/face-' + breedOf(w.breed) + '.png'; im.alt = ''; im.draggable = false; f.appendChild(im);
+  if (w.state === 'waiting' || w.state === 'busy') f.appendChild(el('i', 'st ' + (w.state === 'waiting' ? 'need' : 'run'))); return f;
+}
 function chatRow(w, sub) {
-  const row = el('div', 'row' + (w.id === st.cur ? ' here' : '')); row.appendChild(el('i', 'st ' + (w.state === 'waiting' ? 'need' : w.state === 'busy' ? 'run' : 'done')));
+  const row = el('div', 'row' + (w.id === st.cur ? ' here' : '')); row.appendChild(faceOf(w));
   const t = el('button', 'tx'); t.append(el('b', '', w === lead() ? T('maru') : w.title), el('small', '', sub)); row.appendChild(t);
   t.onclick = () => { if (w.state === 'waiting') openAsk(w); else { st.sheet = null; goTalk(w.id); } };
   if (w.role && !st.off) {
