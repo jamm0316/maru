@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Added
+- Choose the text size in Settings > General, from 80% to 150%. The View menu and ⌘+ / ⌘− use the same steps.
+
 ## [1.10.21] - 2026-12-24
 
 ### Added

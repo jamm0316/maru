@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
-Object.assign(module.exports, { knownPaths, resolveCand, filesLogOf });
+Object.assign(module.exports, { knownPaths, resolveCand, filesLogOf, sinceNote });
 const ST = require('./state');
 const { ROOT, FAKE_TALK, wss } = ST;
 const FILES_LIST_TTL_MS = 10000;
@@ -96,26 +96,32 @@ function logEntries(w) {
 }
 // 이 세션이 만든·고친 파일의 절대 경로 모음(답변 속 경로가 작업 공간 밖이어도 이 모음에 있으면 미리보기를 연다)
 function knownPaths(w) { return logEntries(w).set; }
+// 이 대화가 시작한 때(ms): 읽은 기록(sid)의 첫 줄 시각. 기록의 앞줄이 잘려도 처음 본 값을 지킨다. 세션이 바뀌면 새로 잡는다
+function sinceNote(w, sid, atSec) {
+  const old = w.madeSince && w.madeSince.sid === sid ? w.madeSince.at : Infinity;
+  w.madeSince = { sid, at: atSec > 0 ? Math.min(old, atSec * 1000) : old };
+}
+function sinceOf(w) { const m = w.madeSince; return m && m.sid === ST.talkSid(w) && Number.isFinite(m.at) ? m.at : 0; }
 // 판정: 경로 하나 -> { ok, path(realpath), out, st } | { ok:false, reason }
-// 작업 공간 밖(realpath 기준)이면 이 세션이 만든 파일(기록의 경로 글이나 그 realpath)일 때만 통과한다: 작업 공간 안의 폴더 링크로 밖 파일을 열지 못하게
+// 작업 공간 밖(realpath 기준)이면 이 세션이 만든 파일(기록의 경로 글이나 그 realpath)이거나, 이 대화가 시작한 뒤 바뀐 결과물(L.fileMadeOk: 명령·하위 세션이 만든 파일은 훅 기록에 없다)일 때만 통과한다: 작업 공간 안의 폴더 링크로 밖 파일을 열지 못하게
 async function judge(w, abs) {
   try {
     const fake = FAKE_TALK ? fakeFiles() : '';
     const lst = await fs.promises.lstat(abs); const real = await fs.promises.realpath(abs); const st = await fs.promises.stat(real);
     let baseReal = ''; try { baseReal = fake ? await fs.promises.realpath(fake) : await fs.promises.realpath(w.cwd); } catch { baseReal = ''; }
     const v = L.fileOpenVerdict({ lst, st, real, baseReal, home: fake ? baseReal : home(), uid: process.getuid() });
-    if (v.ok && v.out) { const k = knownPaths(w); if (!k.has(abs) && !k.has(real)) return { ok: false, reason: 'outside' }; }
+    if (v.ok && v.out) { const k = knownPaths(w); if (!k.has(abs) && !k.has(real) && !L.fileMadeOk({ real, home: home(), st, since: sinceOf(w) })) return { ok: false, reason: 'outside' }; }
     return v.ok ? { ...v, st } : v;
   } catch { return { ok: false, reason: 'no-file' }; }
 }
-// 답변 속 경로 글(후보) -> 열 수 있으면 절대 경로. 작업 공간 폴더 안이거나 이 세션이 만든 파일(known)일 때만 파일 시스템을 본다
+// 답변 속 경로 글(후보) -> 열 수 있으면 절대 경로. 작업 공간 폴더 안이거나 이 세션이 만든 파일(known)이거나 결과물이 놓일 만한 자리(L.fileMadeCand)일 때만 파일 시스템을 본다
 async function resolveCand(w, cand, known) {
   if (!w || typeof w.cwd !== 'string' || !w.cwd) return null;
   const c = L.readPathCand(cand, true); if (!c) return null;
   const abs = path.resolve(c.startsWith('/') ? c : c.startsWith('~/') ? path.join(home(), c.slice(2)) : path.join(w.cwd, c));
   let baseReal = ''; try { baseReal = await fs.promises.realpath(w.cwd); } catch { baseReal = ''; }
   const inside = L.pathInside(abs, path.resolve(w.cwd)) || L.pathInside(abs, baseReal);
-  if (!inside && !(known && known.has(abs))) return null; // 작업 공간 밖이고 이 세션이 만들지 않은 파일은 파일 시스템을 보지 않는다
+  if (!inside && !(known && known.has(abs)) && !L.fileMadeCand(abs, home())) return null; // 그 밖의 자리는 파일 시스템을 보지 않는다
   const v = await judge(w, abs);
   return v.ok ? abs : null;
 }
@@ -155,6 +161,13 @@ ipcMain.handle('files:list', async (e, id) => {
   return { ok: true, items };
 });
 
+// 폰에 보내도 되는지(mobile R7·R9). 회사 칸이 꺼진 폰에는 회사 뿌리와 열린 회사 작업 공간 폴더의 파일을 보내지 않는다
+function phoneOk(e, w, real) {
+  const rp = (d) => { try { return fs.realpathSync(d); } catch { return d; } };
+  const blocked = e.mobile.company === true ? [] : [require('./spaces').companyRoot(), ...[...wss.values()].filter((x) => x.space && x.space !== 'me' && x.cwd).map((x) => x.cwd)].map(rp);
+  const root = rp(require('./spaces').companyRoot()); const rel = L.pathInside(real, root) ? path.relative(root, real).split(path.sep) : [];
+  return L.filePhoneOk({ real, home: rp(home()), dataDir: ROOT ? rp(path.join(ROOT, 'data')) : '', blocked }) && !rel.includes('claude') && !(rel.includes('data') && !rel.includes('projects'));
+}
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 async function readHead(p, max) {
   const fh = await fs.promises.open(p, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0));
@@ -176,6 +189,7 @@ ipcMain.handle('files:read', async (e, id, tok, key) => {
   const head = { name, dir: L.fileShortDir(path.dirname(p), hm), cat: L.fileCatOf(p), canOpen: L.READ_OPEN_EXTS.includes(L.readOpenExt(p)) };
   const v = await judge(w, p);
   if (!v.ok) return { ok: true, ...head, kind: 'gone', gone: true, key: 'gone' };
+  if (e.mobile && !phoneOk(e, w, v.path)) return { ok: true, ...head, kind: 'card', why: 'secret' };
   const k = v.st.mtimeMs + ':' + v.st.size;
   if (typeof key === 'string' && key === k) return { ok: true, same: true, key: k };
   const base = { ok: true, ...head, out: v.out, size: v.st.size, mtime: v.st.mtimeMs, key: k };

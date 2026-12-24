@@ -203,6 +203,19 @@
     b.addEventListener('click', () => startReset(true));
     return setRow(T('set.danger.title'), T('set.danger.reset.desc'), [b]);
   }
+  // 글자 크기(ui-theme R12): 값은 main 이 갖는다. 「보기」 메뉴로 바꿔도 여기 값이 따라온다
+  let uiZoomCur = Lib.UI_ZOOM_DEF;
+  function uiZoomShow(z) { if (!Lib.UI_ZOOM_STEPS.includes(z)) return; uiZoomCur = z; const s = $('set-rows').querySelector('[data-k="zoom"]'); if (s) s.value = String(z); }
+  window.maru.onUiZoom(uiZoomShow); window.maru.uiZoomGet().then(uiZoomShow, () => { /* 기본값을 보인다 */ });
+  function zoomRow() {
+    const pct = (z) => Math.round(z * 100); const opts = Lib.UI_ZOOM_STEPS.map((z) => [String(z), z === Lib.UI_ZOOM_DEF ? T('set.zoom.def', { n: pct(z) }) : pct(z) + '%']);
+    const sel = setSelect(T('set.zoom.name'), 'zoom', opts, String(uiZoomCur), async (v) => {
+      let z = null; try { z = await window.maru.uiZoomSet(Number(v)); } catch (e) { /* 아래에서 앞 값으로 */ }
+      uiZoomShow(z === null ? uiZoomCur : z);
+      requestAnimationFrame(() => { const s = $('set-rows').querySelector('[data-k="zoom"]'); if (s) s.scrollIntoView({ block: 'nearest' }); }); // 배율이 바뀌면 줄이 밀려날 수 있다
+    });
+    return setRow(T('set.zoom.name'), T('set.zoom.desc'), [sel]);
+  }
   function generalRows() { // 이 창에서만 정하는 값(main 의 점검 줄이 아니다)
     const out = [];
     if (profile) out.push(setRow(T('set.name.name'), profile.name, [setBtn(T('set.name.btn'), 'name', () => { setClose(); openNameDialog('rename'); })]));
@@ -210,6 +223,7 @@
     const seg = el('div', 'st-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', T('menu.theme')); const tm = themeMode();
     for (const k of ['system', 'dark', 'light']) { const b = el('button', '', T('theme.' + k)); b.type = 'button'; b.dataset.k = 'theme-' + k; b.setAttribute('aria-pressed', String(tm === k)); b.addEventListener('click', () => { applyTheme(k, true); renderSettings(); }); seg.append(b); }
     out.push(setRow(T('menu.theme'), '', [seg]));
+    out.push(zoomRow());
     return out;
   }
   function generalMore() {

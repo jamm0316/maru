@@ -811,15 +811,18 @@ function uiZoomApply() {
   if (!S.win || S.win.isDestroyed()) return;
   S.win.webContents.setZoomFactor(uiZoomNow());
   if (DEV_W) return;
-  const [mw, mh] = L.uiZoomMinSize(uiZoomNow(), screen.getDisplayMatching(S.win.getBounds()).workArea);
-  S.win.setMinimumSize(mw, mh);
-  const [w, h] = S.win.getSize(); if (w < mw || h < mh) S.win.setSize(Math.max(w, mw), Math.max(h, mh)); // 최소 크기를 올려도 열린 창은 저절로 커지지 않는다
+  const b = S.win.getBounds(); const area = screen.getDisplayMatching(b).workArea; const min = L.uiZoomMinSize(uiZoomNow(), area);
+  S.win.setMinimumSize(min[0], min[1]);
+  const to = L.uiZoomGrow(b, min, area); if (to) S.win.setBounds(to); // 최소 크기를 올려도 열린 창은 저절로 커지지 않는다
 }
-function uiZoomBy(dir) {
-  const z = L.uiZoomStep(uiZoomNow(), dir); if (z === uiZoom) return;
-  uiZoom = z; uiZoomApply();
+function uiZoomBy(dir) { uiZoomSet(L.uiZoomStep(uiZoomNow(), dir)); }
+function uiZoomSet(z) { // 메뉴와 설정 창이 함께 쓴다. 단계에 있는 값만 받는다
+  if (!L.UI_ZOOM_STEPS.includes(z) || z === uiZoomNow()) return;
+  uiZoom = z; uiZoomApply(); sendToRenderer('ui:zoom', z); // 설정 창이 열려 있으면 고른 값을 맞춘다
   try { fs.writeFileSync(uiZoomFile(), JSON.stringify({ zoom: z })); } catch { /* 저장하지 못해도 이번 실행에는 적용된다 */ }
 }
+ipcMain.handle('ui-zoom:get', (e) => (SYS.fromMain(e) ? uiZoomNow() : null));
+ipcMain.handle('ui-zoom:set', (e, z) => { if (!SYS.fromMain(e)) return null; uiZoomSet(z); return uiZoomNow(); });
 // @MX:ANCHOR [shell-window] 창과 보안 옵션을 만들고 렌더러를 복구한다(닫기는 숨기기)
 // @MX:SPEC docs/specs/app-shell.md
 function createWindow() {

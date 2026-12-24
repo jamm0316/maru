@@ -1176,6 +1176,7 @@ async function readTalk(w, key) {
         if (!st.isFile() || st.size > L.TALK_FILE_MAX) return null;
         const text = await fh.readFile({ encoding: 'utf8' });
         const res = L.talkParse(text); const k = L.talkKey(sid, st.mtimeMs, st.size);
+        require('./files').sinceNote(w, sid, L.talkFirstAt(text));
         try { await SYS.openAnnotate(w, res.items); } catch { /* 경로 단추 없이 그린다 */ }
         if (wss.get(w.id) === w && ST.talkSid(w) === sid) talkCache.set(w.id, { sid, mtime: st.mtimeMs, size: st.size, key: k, res });
         return { key: k, res };
