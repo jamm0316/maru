@@ -18,6 +18,8 @@ const FACE_SRC = [['zoom=1.08,cy=.3', 'zoom=1.,cy=.3'], ['.02+(5.4-D)*.125', '.2
 const POSE = { blink: 0, wink: 0, lie: 0, smile: 0, perk: 0, off: 0, hop: 0, br: 0, wag: 0, pawL: 0, pawR: 0, D: 5.4, spin: 0, sq: 1 };
 const FACE = { src: FACE_SRC, v: { ...POSE, wink: 1, smile: 1, perk: 0.15 }, hr: [0, -0.08, -0.14] };
 const SIT = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.3 }, hr: [0, 0.1, -0.06] };
+const WORK = { src: DOG_SRC, v: { ...POSE, perk: 0.2, pawL: 0.16, wag: 0.14 }, hr: [0.22, 0.1, 0], look: [0, -1] };
+const NEED = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.85, wag: 0.2 }, hr: [-0.06, 0.12, 0.16] };
 const NAP = { src: DOG_SRC, v: { ...POSE, lie: 1, blink: 1 }, hr: [0.05, 0.15, 0.1] };
 
 // 메뉴 막대 아이콘용 격자 18x18. 앉은 강아지(오른쪽을 본다). 직접 찍은 도트다.
@@ -153,7 +155,7 @@ async function dogShot(win, pose, size, { bg = null, type = 'image/png', crop = 
     const d = new MaruDog3D.Dog3D(cv, px); if (!d.ok) return '';
     const G = d.g; const u = d.u; const v = ${JSON.stringify(pose.v)};
     for (const k in v) G.uniform1f(u[k], v[k]);
-    G.uniform3f(u.hr, ${pose.hr.join(',')}); G.uniform2f(u.look, 0, 0); G.clear(G.COLOR_BUFFER_BIT); G.drawArrays(G.TRIANGLES, 0, 3);
+    G.uniform3f(u.hr, ${pose.hr.join(',')}); G.uniform2f(u.look, ${(pose.look || [0, 0]).join(',')}); G.clear(G.COLOR_BUFFER_BIT); G.drawArrays(G.TRIANGLES, 0, 3);
     const o = document.createElement('canvas'); o.width = o.height = ${size}; const c = o.getContext('2d'); c.imageSmoothingQuality = 'high';
     const bg = ${JSON.stringify(bg)};
     if (bg) { const g = c.createLinearGradient(0, 0, 0, ${size}); g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]); c.fillStyle = g; c.fillRect(0, 0, ${size}, ${size}); }
@@ -197,7 +199,7 @@ async function brand() {
   fs.writeFileSync(path.join(__dirname, '..', 'renderer', 'brand.png'), shrink(img, 96));
   if (fs.existsSync(site)) {
     for (const [name, px] of [['logo.png', 120], ['favicon.png', 64], ['apple-touch-icon.png', 180]]) fs.writeFileSync(path.join(site, name), shrink(img, px));
-    fs.writeFileSync(path.join(site, 'maru-sit.webp'), await dogShot(win, SIT, 480, { type: 'image/webp' }));
+    for (const [name, pose, px] of [['maru-sit', SIT, 720], ['maru-work', WORK, 360], ['maru-need', NEED, 480]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
     fs.writeFileSync(path.join(site, 'maru-nap.webp'), await dogShot(win, NAP, 300, { type: 'image/webp', crop: true }));
     await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await dogShot(win, SIT, 700, { crop: true }))));
     await new Promise((r) => setTimeout(r, 600));
