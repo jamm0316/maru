@@ -52,6 +52,11 @@ function mobileResumeMenu(m) {
   const at = (re) => m.opts.findIndex((o) => re.test(o)); const a = at(/resume from summary/i); const b = at(/resume full session/i);
   return a === 0 && b === 1 ? { kind: 'resume', title: '', desc: [], q: '', body: [], opts: [{ lines: [m.opts[0]], kind: 'sum' }, { lines: [m.opts[1]], kind: 'full' }] } : null;
 }
+// 폰에서 권할 할 일(R27): 맡길 문장이 있는 것만 중요한 순으로. 경로·주소가 든 것은 말로 권하기에 맞지 않아 뺀다
+function mobileGreetList(todos) {
+  return (Array.isArray(todos) ? todos : []).filter((t) => t && t.title && t.prompt && !/:\/\/|~\/|(^|[^\w가-힣])\/[\w.-]|\w(\/[\w.-]+)+\.\w|\b[\w-]+\.(com|net|org|io|kr|app|dev)\b/i.test(t.title + ' ' + t.prompt))
+    .sort((a, b) => b.importance - a.importance).map((t) => ({ title: t.title, prompt: t.prompt }));
+}
 const MOBILE_CALLS = {
   'mobile:ws-list': { ws: -1, args: () => [] },
   'talk:get': { ws: 'id', args: (a) => [{ id: id64(a[0] && a[0].id), key: str(a[0] && a[0].key, 160) }], out: (v) => (v && typeof v === 'object' ? { key: str(v.key, 160), same: v.same === true, items: Array.isArray(v.items) ? v.items.map(mobileUserItem) : [], more: v.more === true, live: typeof v.live === 'string' ? v.live : '', surf: v.surf === undefined ? null : v.surf, kids: mobileKidLabels(v.kids) } : null) },
@@ -67,6 +72,7 @@ const MOBILE_CALLS = {
   'mobile:chat-new': { ws: 0, mac: true, args: (a) => [id64(a[0])], out: chatOut },
   'mobile:chat-name': { ws: 0, args: (a) => (typeof a[1] === 'string' && a[1].trim() ? [id64(a[0]), a[1].slice(0, 200)] : null), out: chatOut },
   'mobile:chat-close': { ws: 0, mac: true, args: (a) => [id64(a[0]), a[1] === true], out: chatOut }, // 둘째 값: 일하는 중이어도 닫겠다고 폰에서 골랐다
+  'mobile:greet': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (Array.isArray(v) ? v.slice(0, 12).map((x) => ({ title: str(x && x.title, 60), prompt: str(x && x.prompt, 120) })) : []) }, // 먼저 말 걸기에 권할 일(R27)
   'mobile:past': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (Array.isArray(v) ? v.slice(0, MOBILE_PAST_MAX).map((x) => ({ sid: str(x && x.sid, 36), title: str(x && x.title, 120), at: x && Number.isFinite(x.at) ? x.at : 0 })) : []) },
   'mobile:past-open': { ws: 0, mac: true, args: (a) => (typeof a[1] === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(a[1]) ? [id64(a[0]), a[1], a[2] === true] : null), out: chatOut }, // 셋째 값: 다른 곳에서 열려 있을 수 있어도 열겠다고 폰에서 골랐다
   'mobile:forget-me': { ws: -1, args: () => [] }, // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
@@ -219,7 +225,7 @@ function mobileDevicesClean(raw) {
 }
 function mobileSafeEq(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; }
 
-const api = { MOBILE_CALLS, MOBILE_PAST_MAX, mobileChatName, mobileChatRole, mobileResumeMenu, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
+const api = { MOBILE_CALLS, mobileGreetList, MOBILE_PAST_MAX, mobileChatName, mobileChatRole, mobileResumeMenu, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

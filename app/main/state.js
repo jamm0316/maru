@@ -762,6 +762,12 @@ function readTodoParts() {
     return { space: src.space, items: L.annotateTodos(L.resolveTodos(todoRes, sug), src) }; // todos.txt 우선, 없거나 유효 항목이 없으면 suggestions.txt
   });
 }
+// 한 칸의 할 일만(폰의 먼저 말 걸기, mobile R27). 맥이 지금 보는 칸과 상관없이 그 칸의 원본을 읽고 완료·안 함을 거른다. suggestions.txt 로 채우지 않는다
+function todosOf(space) {
+  const src = viewSources(space).find((x) => x.space === space); if (!src) return [];
+  const done = L.readTodoDoneFile(path.join(src.data, 'todo-done.txt'));
+  return L.filterTodos(L.resolveTodos(readHead(path.join(src.data, 'todos.txt'), L.SUGGESTIONS_MAX_BYTES), null), done.status === 'error' ? S.todoDone[space] || [] : done.data, nowSec());
+}
 let refreshing = false;
 async function refresh() {
   if (FAKE_PROJ) { fakeRefresh(); return; }
@@ -936,6 +942,7 @@ const DEV_W = DEV_SIZE ? Number(DEV_SIZE[1]) : 0; const DEV_H = DEV_SIZE ? Numbe
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
+  todosOf,
   APP_DIR, S, MANAGED_HOME, PAYLOAD_DIR, found, ROOT, MANAGED, HOME_BLOCK, SMOKE, REFRESH_MS, VERSION, TEST_UI, FAKE_DAY, FAKE_HIER, FAKE_RC, FAKE_PROJ,
   FAKE_TALK, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, dataRootOf, clearCompanyUsage, spaceOfSid, stateDirOfSid, stateFile, sessCache, talkFileOf, askViewOf, saskViewOf, askLeftOf,
   askedViewOf, talkCache, actFileOf, actCache, SUBS_TTL_MS, PASTE_NAME_RE, PASTE_MAX_BYTES, PASTE_PER_WS, pasteTokens, pasteDir, INDEX_URL, proj,
