@@ -144,6 +144,21 @@ function queueKeyShown(lines) {
   try { return Array.isArray(lines) && lines.length <= PB_MAX_LINES && lines.some((l) => typeof l === 'string' && l.length <= PB_MAX_LINE && QUEUE_LINE_RE.test(l)); } catch { return false; }
 }
 
+// 화면의 상자 밖 가까운 줄에 「맡아 둔 초안이 있다」는 Claude Code 표시(`draft stashed`, 옛 판 `Stashed (auto-restores after submit)`)가 있는가.
+// Ctrl+S 는 쓰던 글을 맡아 두고 입력줄을 비우며, 다음 글을 보내면 저절로 되돌린다. 맡아 두는 자리는 하나뿐이라 이 표시가 있는데 또 맡기면 앞 글이 사라진다(2.1.358 실측)
+const STASH_RE = /(?:^|[\s·])draft stashed\s*$|Stashed \(auto-restores/i;
+function stashShown(snap) {
+  try {
+    const { lines, cursorY } = snap; if (!Array.isArray(lines) || lines.length > PB_MAX_LINES || !Number.isInteger(cursorY) || cursorY < 0 || cursorY >= lines.length) return false;
+    let a = -1; let b = -1;
+    for (let i = cursorY - 1; i >= 0; i--) if (isPromptBorder(lines[i])) { a = i; break; }
+    for (let i = cursorY + 1; i < lines.length; i++) if (isPromptBorder(lines[i])) { b = i; break; }
+    if (a < 0 || b < 0) return false;
+    for (let i = Math.max(0, a - 2); i <= Math.min(lines.length - 1, b + 3); i++) if ((i < a || i > b) && typeof lines[i] === 'string' && lines[i].length <= PB_MAX_LINE && STASH_RE.test(lines[i])) return true;
+    return false;
+  } catch { return false; }
+}
+
 // ---- 작업 중 표시(esc to interrupt)와 멈추기용 화면 판독 ----
 const STOP_KEY_RE = /esc to interrupt/i; const STOP_KEY_ABOVE = 10; const STOP_KEY_BELOW = 6; // 입력 상자 위 10줄·아래 6줄 안의 줄만 본다(대화 글의 같은 낱말을 줄이려는 거름)
 // 화면 줄(lines)에서 상자 경계선(a: 위, b: 아래 줄 번호) 밖 가까운 줄에 `esc to interrupt` 가 있는가
@@ -529,7 +544,7 @@ function slashPickName(s) {
 }
 const api = {
   CC_SCREEN, isPromptBorder, promptEdgeRows, promptGhostRaw, slashPickName, PB_MAX_LINES, PB_MAX_LINE, PB_BOX_MAX, PB_TRACE_ABOVE, PB_FOLD_MIN, pbNoWs, pbOutsideTrace, promptBoxCheck, promptBoxImages,
-  QUEUE_LINE_RE, queueKeyShown, STOP_KEY_RE, stopKeyShown, stopKeyAnywhere, stopScreenState,
+  QUEUE_LINE_RE, stashShown, queueKeyShown, STOP_KEY_RE, stopKeyShown, stopKeyAnywhere, stopScreenState,
   TERM_PEEK_DEFAULT, TERM_PEEK_MAX, TERM_PEEK_LINE, termPeek, SCREEN_CARD_DEFAULT, SCREEN_CARD_MAX, screenCard, SCREEN_KEYS, screenKeySeq, screenTypeText, TERM_PERM_RE, TERM_MENU_HEAD_MAX, TERM_MENU_HEAD_LINE, TERM_MENU_OPT_LINE, TERM_MENU_NUM_HEADS, termMenu, termMenuSig,
   termPermKind, termPerm, termPermSig, termPermCanPick, termSurvey,
 };

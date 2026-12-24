@@ -86,6 +86,43 @@ t('tellPath: 되살린 세션은 바로(턴 뒤) 또는 화면 확인 뒤(턴 �
   assert.ok(I.STR.ko['child.note.tell-queued'].includes('{why}') && I.STR.en['child.note.tell-queued'].includes('{why}'));
   assert.strictEqual(L.childReasonCode('tell-unsent'), 'tell-unsent');
 });
+t('tellPathDraft: 쓰던 글이 있어도 화면 확인 길로 넣고, 치는 중·확인 창·끊긴 턴은 기다린다(R28a)', () => {
+  const D = { ...RESTORED_TURN, dirty: true }; const old = { typedAgoMs: L.TELL_TYPING_MS };
+  assert.deepStrictEqual(L.tellPathDraft(RESTORED_TURN, null, null, old), { path: 'direct' }, '쓰던 글이 없으면 전과 같다');
+  assert.deepStrictEqual(L.tellPathDraft(D, null, null, old), { path: 'screen' }, '바로 쓰지 않고 화면을 본다');
+  assert.deepStrictEqual(L.tellPathDraft({ ...RESTORED_TURN, inAt: NOW - 1000 }, null, null, old), { path: 'screen' }, '답변 뒤 터미널 입력');
+  for (const o of [{ typedAgoMs: L.TELL_TYPING_MS - 1 }, {}, undefined, { typedAgoMs: NaN }]) assert.deepStrictEqual(L.tellPathDraft(D, null, null, o), { path: 'wait', why: 'draft' }, '치는 중이거나 모르면 기다린다');
+  assert.deepStrictEqual(L.tellPathDraft(D, null, null, { typedAgoMs: 0, own: true }), { path: 'screen' }, '앱이 넣다 만 지시');
+  assert.deepStrictEqual(L.tellPathDraft({ ...D, ux: 'waiting', rawState: 'waiting' }, 'inject', null, old), { path: 'wait', why: 'waiting' });
+  assert.deepStrictEqual(L.tellPathDraft({ ...D, rawState: 'busy', ux: 'idle' }, 'inject', null, old), { path: 'wait', why: 'failed' });
+  assert.deepStrictEqual(L.tellPathDraft({ ...D, ux: 'busy', rawState: 'busy' }, 'after', null, old), { path: 'wait', why: 'busy' });
+  assert.deepStrictEqual(L.tellPathDraft(null, null, null, old), { path: 'wait', why: 'nosession' });
+});
+t('stashShown: 입력줄 상자 가까이의 「draft stashed」 표시만 본다(R28a)', () => {
+  const R = '─'.repeat(40); const sn = (above, box, far) => ({ lines: [far || '답', '', '', above, R, '❯ ' + box, R, '  auto mode on'], cursorY: 5 });
+  assert.ok(L.stashShown(sn('   ◐ medium · /effort · draft stashed', ''))); assert.ok(L.stashShown(sn('   draft stashed', '글')));
+  assert.ok(!L.stashShown(sn('   ◐ medium · /effort', 'draft stashed')), '상자 안의 글'); assert.ok(!L.stashShown(sn('', '', '화면에 draft stashed')), '먼 대화 글');
+  assert.ok(!L.stashShown(sn('   draft restored', ''))); assert.ok(!L.stashShown(null));
+});
+t('이어 지시: 하위 세션 입력줄의 글을 지키면서 보내고, 넣다 만 지시는 마저 보낸다(R28a, 실제 main 길)', () => {
+  const home = fs.mkdtempSync(path.join(require('os').tmpdir(), 'maru-tell-'));
+  try {
+    fs.mkdirSync(path.join(home, 'scripts')); fs.mkdirSync(path.join(home, 'data')); fs.writeFileSync(path.join(home, 'CLAUDE.md'), 'x'); fs.writeFileSync(path.join(home, 'scripts', 'maru-status.sh'), 'x');
+    const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tell-draft-run.js')], { encoding: 'utf8', timeout: 120000, env: { PATH: process.env.PATH, HOME: home, MARU_HOME: home } });
+    const m = /RESULT (.*)/.exec(r.stdout || ''); assert.ok(m, (r.stdout || '') + (r.stderr || '').slice(0, 600));
+    const got = Object.fromEntries(JSON.parse(m[1]).map((x) => [x[0], x.slice(2)])); const D = '사용자가 쓰던 글';
+    assert.deepStrictEqual(got.clean, ['sent', ['심사해 줘'], '', '', false]);
+    assert.deepStrictEqual(got.idle, ['sent', ['심사해 줘'], D, '', true], '쓰던 글은 보내지지 않고 입력줄에 돌아온다');
+    assert.deepStrictEqual(got.busy, ['injected', ['심사해 줘'], D, '', true]);
+    assert.deepStrictEqual(got.typing.slice(1), [[], D, '', true], '치는 중이면 아무것도 쓰지 않는다');
+    assert.deepStrictEqual(got.stashed.slice(1), [[], D, '먼저 맡긴 글', true], '사용자가 맡겨 둔 글을 덮지 않는다');
+    assert.deepStrictEqual(got.nokey.slice(1), [[], D, '', true], '키가 듣지 않으면 쓰던 글을 그대로 둔다');
+    assert.deepStrictEqual(got.left, ['sent', ['심사해 줘', '둘째 지시'], '', '', false], '넣다 만 지시를 마저 보내고 다음 지시도 간다');
+    assert.deepStrictEqual(got['left-typed'], ['sent', ['둘째 지시'], '심사해 줘!', '', true], '그 뒤 사용자가 친 글은 보내지 않는다');
+    assert.deepStrictEqual(got.garble, ['sent', ['심사해 줘'], '', '', false], '넣다 만 지시가 다르게 그려져도 맡아 두고 또 넣지 않는다');
+    assert.deepStrictEqual(got.race, ['sent', ['급한 말', '심사해 줘'], D, '', true], '맡아 둔 사이 사용자가 보내도 되돌아온 글에 지시가 섞이지 않는다');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
 t('tellPath: 답변 뒤 압축만 있었던 세션(failed)은 화면 확인 길로 넣고, 그 밖의 끊긴 턴은 기다린다', () => {
   // 실제 사례(2026-12-21): 답변 09:55, 자동 압축과 쉬는 중 기록 10:49. readCanSend 는 두 시각이 어긋나 failed 를 낸다
   const ANS = NOW - 3.2e6; const CMP = NOW - 30000;
@@ -124,7 +161,7 @@ t('talkCompactAt: 대화 기록이 압축 표시로 끝날 때만 그 시각(밀
 t('연결: 이어 지시는 claudeUp 을 보지 않고 tellPath 로 고르며, 화면 확인 길은 활성 작업 공간이 아니어도 쓴다', () => {
   const kids = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(!kids.includes('tellCanSend'), '예전 판정(claudeUp 요구)이 남지 않는다');
-  assert.ok(kids.includes("L.tellPathMode(READ.readCtxOf(w, now), mode || null, mode === 'inject' ? READ.readCtxBusy(w, now) : null)"));
+  assert.ok(kids.includes("L.tellPathDraft(READ.readCtxOf(w, now), mode || null, mode === 'inject' ? READ.readCtxBusy(w, now) : null,"));
   assert.ok(kids.includes("READ.readSendBusy(w, head.text, { tell: true })"), '끼워넣기는 읽기 화면의 작업 중 보내기 길(판정·화면 확인·같은 틱 Enter)을 쓴다(R36)');
   assert.ok(kids.includes("if (p.path === 'busy') { tellBusy(w, head); break; }"));
   assert.ok(kids.includes('L.tellWaitMs(x.mode)'), 'after 는 12시간, 그 밖은 30분(R37)');
