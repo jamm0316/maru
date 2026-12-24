@@ -142,7 +142,7 @@ build_skills_view
 DKEYS=$STATE/design-keys.$$
 INBOX_SNAP=$STATE/inbox-snap.$$   # 회고에 넘긴 수신함 줄(성공하면 inbox_consume 이 수신함에서 뺀다)
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(kst_date_plus 0)" DUE30="$(kst_date_plus 30)" DUE90="$(kst_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(local_date_plus 0)" DUE30="$(local_date_plus 30)" DUE90="$(local_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
 
 ---
 다이제스트 파일: $dg"

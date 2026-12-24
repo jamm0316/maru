@@ -23,10 +23,10 @@ function okfCopy(o) {
   const x = o || {};
   return { sources: Array.isArray(x.sources) ? x.sources.slice(0, 5) : [], generated: x.generated || '', verified: x.verified || '', status: x.status || '', staleAfter: x.staleAfter || '' };
 }
-// 한국 시각(Asia/Seoul)의 오늘 날짜 'YYYY-MM-DD'. nowMs 를 주면 그 시각으로(시험용). 한국은 서머타임이 없어 +9시간 고정이다.
-function seoulToday(nowMs) {
-  const t = Number.isFinite(nowMs) ? nowMs : Date.now();
-  return new Date(t + 9 * 3600000).toISOString().slice(0, 10);
+// 이 맥 시간대의 오늘 날짜 'YYYY-MM-DD'. nowMs 를 주면 그 시각으로(시험용). 스크립트(lib.sh local_date_plus·memmeta.py)도 같은 시간대를 쓴다.
+function localToday(nowMs) {
+  const d = new Date(Number.isFinite(nowMs) ? nowMs : Date.now()); const p = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 // 신선도(위에서 먼저 맞는 것): 폐기 > 기한 지남(오늘 >= stale_after, 당일 포함) > 유효. today: 'YYYY-MM-DD'. -> 'deprecated' | 'stale' | 'ok'
 function memFreshness(okf, today) {
@@ -611,7 +611,7 @@ function parseAuthStatus(text, now = Date.now()) {
   let expiresAt = null; let daysLeft = null; let state = 'ok';
   const ms = typeof o.loginExpiresAt === 'string' ? Date.parse(o.loginExpiresAt) : NaN;
   if (Number.isFinite(ms)) {
-    expiresAt = new Date(ms).toISOString().slice(0, 10);
+    expiresAt = localToday(ms); // 만료일도 이 맥 시간대의 날짜로 보인다
     daysLeft = Math.floor((ms - now) / 86400000);
     state = ms <= now ? 'expired' : daysLeft < 3 ? 'soon' : 'ok';
   }
@@ -1014,7 +1014,7 @@ function memEditDiff(before, after, max) {
 
 const api = {
   memEditDiff, MEM_EDIT_DIFF_MAX,
-  memFreshness, memTrust, seoulToday, memSourceUrl, memViewSlug, memScopes, memSlugParse, mergeMemoryScopes, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
+  memFreshness, memTrust, localToday, memSourceUrl, memViewSlug, memScopes, memSlugParse, mergeMemoryScopes, buildMemoryModel, readMemoryFiles, buildMemoryGraph, simulateGraph, fitGraph, layoutGraph, GRAPH_DRIFT_AMP, GRAPH_DT_MAX_MS, graphDrift, graphStep,
   GRAPH_WHEEL_SCROLL, GRAPH_WHEEL_PINCH, GRAPH_WHEEL_MAX_STEP, graphWheelFactor, graphSettle, GRAPH_LABEL_ALL_MAX, graphLabelCount, graphLabelOrder,
   graphLabelOpacity, graphEaseView, memoryDisplay, MEM_TOAST_MAX, MEM_TOAST_TRIES, MEM_TOAST_MS, MEM_TOAST_POLL_MS, memNewNames, memFileNames, memChangedNames, MEM_UPD_WINDOW_MS, memUpdPick, memToastView,
   MEM_UPD_NEAR_MS, MEM_UPD_FRESH_MS, memUpdVerdict, memorySearchText, filterMemories, projectOpenTodos, buildProjectDetail, confirmClose, confirmRestart,

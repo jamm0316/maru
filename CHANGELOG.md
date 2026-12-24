@@ -6,6 +6,14 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- New users get more of Maru's working style from the start: the conclusion first, the cause of a bug before a patch, the reason and cost of a proposal, and no changes before you pick an option. Your own preferences still come first.
+- Maru asks for permission less often for its own safe commands, such as reading your schedule or saving a memory.
+
+### Fixed
+- Maru uses your Mac's time zone for "today". Before, it used Korean time, so due dates and memory dates could be a day off in other time zones.
+- Instructions and agents meant only for developing Maru are no longer included in the app.
+
 ## [1.10.17] - 2026-12-23
 
 ### Added

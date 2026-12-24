@@ -61,7 +61,7 @@ def scope_matches(scope, tag, keys):
 def render(mem, cwd, env_project, data_dir, lang_en=False, today=None):
     """시작 블록의 기억 부분. 낼 것이 없거나 옛 형식이면 빈 글."""
     import datetime
-    today = today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat()
+    today = today or datetime.date.today().isoformat()
     ents = load_entries(mem, today)
     if not ents: return ""
     tag, keys = None, []

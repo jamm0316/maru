@@ -9,6 +9,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { signIdentity, isAdhoc, HELPER_ID } = require('./sign-identity');
+const { stripDev } = require('./strip-dev');
 const STRIP = ['/Library/Developer/CommandLineTools/usr/bin/strip', '/usr/bin/strip'].find((p) => fs.existsSync(p));
 
 function walk(dir, out) {
@@ -27,6 +28,8 @@ exports.default = async function afterPack(ctx) {
   const pdir = path.join(bundle, 'Contents', 'Resources', 'payload');
   fs.mkdirSync(pdir, { recursive: true });
   fs.writeFileSync(path.join(pdir, 'VERSION'), require('../package.json').version + '\n');
+  // 마루 개발용 지침 구역을 배포본의 CLAUDE.md 에서 뺀다(서명 전)
+  for (const n of ['CLAUDE.md', 'CLAUDE.en.md']) { const f = path.join(pdir, n); fs.writeFileSync(f, stripDev(fs.readFileSync(f, 'utf8'))); }
   const unpacked = path.join(bundle, 'Contents', 'Resources', 'app.asar.unpacked');
   if (fs.existsSync(unpacked)) {
     for (const f of walk(unpacked, [])) {

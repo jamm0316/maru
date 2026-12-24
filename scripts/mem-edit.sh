@@ -136,7 +136,7 @@ fi
 # ---- edit ----
 mem_index_prepare "$MEM"   # INDEX.txt 가 없으면 만든다(스냅샷 앞)
 IDX=$(basename "$(mem_index_file "$MEM")")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/mem-edit-prompt.md")" MEMORY_DIR="$MEM" FILE="$f" INDEX="$IDX" TODAY="$(kst_date_plus 0)")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/mem-edit-prompt.md")" MEMORY_DIR="$MEM" FILE="$f" INDEX="$IDX" TODAY="$(local_date_plus 0)")
 $instr"
 txn_begin "$MEM" "$TXN" || { say "$(T "기억 폴더 스냅샷에 실패했습니다." "Could not snapshot the memory folder.")"; exit 69; }
 PENDING=1

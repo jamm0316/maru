@@ -14,6 +14,21 @@ t('앱 연결(소스 구조): fromMain·고정 문장·dev 전용 환경변수·
   for (const x of ['payload/scripts', 'payload/prompts', 'payload/squads', 'payload/squads-en', 'payload/launchd', 'payload/bin', 'payload/install.sh', 'payload/uninstall.sh', 'payload/CLAUDE.md', 'payload/CLAUDE.en.md', 'payload/README.md', 'payload/docs/manual.ko.md', 'payload/docs/manual.md', 'payload/.claude/agents', 'payload/.claude/skills', 'payload/.claude/settings.json']) assert.ok(pk.includes(x), x);
   assert.ok(!pk.some((p) => /data|\.git|settings\.local|cmux|payload\/app/.test(p)));
 });
+t('배포본에는 마루 개발용 지침과 이 저장소 전용 에이전트가 없다', () => {
+  const { stripDev } = require('../tools/strip-dev'); const root = path.join(APP_DIR, '..');
+  for (const [n, keep] of [['CLAUDE.md', '## 학습 루프'], ['CLAUDE.en.md', '## Learning loop']]) {
+    const src = fs.readFileSync(path.join(root, n), 'utf8'); const out = stripDev(src);
+    assert.ok(/dev-impl/.test(src) && !/dev-(impl|review|scout)|design-lead|plan-lead|ci-local|maru:dev/.test(out), n);
+    assert.ok(out.includes(keep) && src.startsWith(out.trimEnd()), n + ' 앞쪽 지침은 그대로');
+    assert.ok(!/(사용자 (요청|결정)|user (request|decision)) 20\d\d-/.test(out), n + ' 개발자 개인의 결정 날짜가 없음');
+  }
+  for (const bad of ['a\n', '<!-- maru:dev:begin -->\na', 'a\n<!-- maru:dev:end -->', '<!-- maru:dev:begin -->\n<!-- maru:dev:begin -->\n<!-- maru:dev:end -->', 'x <!-- maru:dev:end -->']) assert.throws(() => stripDev(bad), bad);
+  // 이 저장소(마루)만 맡는 에이전트는 빼는 목록에 있어야 한다(새로 더할 때 빠뜨리지 않게)
+  const filter = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).build.extraResources.find((e) => e.to === 'payload/.claude/agents').filter;
+  const outRe = filter.filter((f) => /^![a-z-]+\*?\.md$/.test(f)).map((f) => new RegExp('^' + f.slice(1).replace('.', '\\.').replace('*', '.*') + '$'));
+  const shipped = fs.readdirSync(path.join(root, '.claude', 'agents')).filter((n) => !outRe.some((r) => r.test(n)));
+  assert.deepStrictEqual(shipped.sort(), ['expert.md', 'scout.md', 'worker.md']);
+});
 
 // ---- 할 일 -> 원래 세션 열기: 출처 파일 파싱·결정 함수·실행 명령·세션 매핑 ----
 const U1 = 'aaaaaaaa-1111-4222-8333-444444444441'; const U2 = 'bbbbbbbb-1111-4222-8333-444444444442'; const U3 = 'cccccccc-1111-4222-8333-444444444443';

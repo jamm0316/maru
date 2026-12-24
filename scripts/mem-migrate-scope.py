@@ -287,7 +287,7 @@ def main(argv):
             print("출력 폴더가 비어 있지 않습니다", file=sys.stderr); return 2
         shutil.copytree(src, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".git"))
     dst = src if apply_ else out
-    today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 9 * 3600))
+    today = time.strftime("%Y-%m-%d")
     projects = read_projects(data)
     plans, raws = [], {}
     for n in sorted(os.listdir(src)):

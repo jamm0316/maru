@@ -975,11 +975,12 @@ t('memFreshness·memTrust: 표 전부와 날짜 경계', () => {
   assert.strictEqual(L.memTrust({ verified: 'check@2026-12-01' }), 'check');
   assert.strictEqual(L.memTrust({ verified: 'user@2026-12-01' }), 'user');
 });
-t('seoulToday: 한국 시각 날짜(UTC 15시에 하루 넘어감)', () => {
-  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 14, 59, 59)), '2026-12-08');
-  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 8, 15, 0, 0)), '2026-12-09');
-  assert.strictEqual(L.seoulToday(Date.UTC(2026, 11, 31, 15, 0, 0)), '2027-01-01');
-  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(L.seoulToday()));
+t('localToday: 이 맥 시간대의 날짜(시간대마다 넘어가는 때가 다름)', () => {
+  const at = Date.UTC(2026, 11, 31, 15, 0, 0); // 서울 2027-01-01 00:00, 뉴욕 2026-12-31 10:00
+  const run = (tz, ms) => require('child_process').execFileSync(process.execPath, ['-e', 'process.stdout.write(require(process.argv[1]).localToday(Number(process.argv[2])))', path.join(APP_DIR, 'lib.js'), String(ms)], { env: { ...process.env, TZ: tz, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' });
+  assert.strictEqual(run('Asia/Seoul', at - 1000), '2026-12-31'); assert.strictEqual(run('Asia/Seoul', at), '2027-01-01');
+  assert.strictEqual(run('America/New_York', at), '2026-12-31'); assert.strictEqual(run('America/New_York', at + 14 * 3600000), '2027-01-01');
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(L.localToday()));
 });
 t('memEditDiff: 바뀐 줄만 차례대로, 같은 줄은 뺀다, 상한과 나머지 수', () => {
   const r = L.memEditDiff('---\nname: a\n---\n하나\n둘\n셋', '---\nname: a\n---\n하나\n둘!\n셋\n넷');

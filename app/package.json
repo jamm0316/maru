@@ -226,6 +226,10 @@
         "filter": [
           "**/*",
           "!dev-*.md",
+          "!design-*.md",
+          "!plan-*.md",
+          "!marketing-*.md",
+          "!ref-check.md",
           "!**/__pycache__/**",
           "!**/*.pyc",
           "!**/.DS_Store"

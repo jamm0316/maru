@@ -51,7 +51,6 @@ DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", re.ASCII)
 GIT_HASH_RE = re.compile(r"git:[0-9a-f]{7,40}", re.ASCII)
 ARCHIVE_AFTER_DAYS = 14
 ARCHIVE_MAX = 5
-KST = datetime.timezone(datetime.timedelta(hours=9))   # 한국은 서머타임이 없어 고정 +9 로 충분하다
 
 
 def _unquote(v):
@@ -408,7 +407,7 @@ def react_days(path):
         except ValueError: continue
         if d.tzinfo is None: continue
         days.add(d.astimezone(datetime.timezone.utc).date().isoformat())
-        days.add(d.astimezone(datetime.timezone(datetime.timedelta(hours=9))).date().isoformat())
+        days.add(d.astimezone().date().isoformat())
     return days
 
 
@@ -536,7 +535,7 @@ def _need_rank(state, now):
     for d in need_rows(os.path.join(state, NEED_FILE)):
         if not 0 <= now - d["t"] <= PROMOTE_DAYS * 86400 or d["q"] in asks: continue   # 같은 글을 되풀이해도 한 번만 센다
         asks.add(d["q"])
-        day = datetime.datetime.fromtimestamp(d["t"], KST).date().isoformat()
+        day = datetime.datetime.fromtimestamp(d["t"]).date().isoformat()
         for n, g in d["f"].items():
             if g not in (1, 2): continue
             e = rows.setdefault(n, [0, 0, set()])
@@ -618,7 +617,7 @@ def cmd_promote_always(memdir, data, dry_run=False):
         if not (n and isinstance(q, str) and q.strip() and isinstance(t, (int, float)) and 0 <= now - t <= PROMOTE_DAYS * 86400): continue
         e = rows.setdefault(n, {"used": set(), "unused": set(), "days": set()})
         e[d["v"]].add(q)
-        if d["v"] == "used": e["days"].add(datetime.datetime.fromtimestamp(t, KST).date().isoformat())
+        if d["v"] == "used": e["days"].add(datetime.datetime.fromtimestamp(t).date().isoformat())
     ranked = []
     for n, dl in cur.items():
         e = rows.get(n)
@@ -842,8 +841,8 @@ def cmd_scan(memdir, today):
     return 0
 
 
-def _kst_date(ts):
-    return datetime.datetime.fromtimestamp(ts, KST).date()
+def _local_date(ts):
+    return datetime.datetime.fromtimestamp(ts).date()
 
 
 def cmd_archive(memdir, today):
@@ -856,7 +855,7 @@ def cmd_archive(memdir, today):
         except OSError: continue
         if not meta or check(meta) or meta.get("status") != "deprecated": continue
         mt = os.stat(p).st_mtime
-        if (td - _kst_date(mt)).days > ARCHIVE_AFTER_DAYS: cands.append((mt, n))
+        if (td - _local_date(mt)).days > ARCHIVE_AFTER_DAYS: cands.append((mt, n))
     cands.sort()
     ad = os.path.join(memdir, "archive")
     if cands and (os.path.islink(ad) or (os.path.lexists(ad) and not os.path.isdir(ad))):
@@ -1037,7 +1036,7 @@ def cmd_migrate(memdir, apply, today):
         st = os.stat(p)
         if _type_of(text) == "project":
             proj += 1
-            if (td - _kst_date(st.st_mtime)).days >= 30: proj_over += 1
+            if (td - _local_date(st.st_mtime)).days >= 30: proj_over += 1
         new, info = _migrate_one(text)
         if new is None:
             if info.get("skip") in notes: notes[info["skip"]] += 1
@@ -1086,7 +1085,7 @@ def main(argv):
             rest = argv[3:]
             today = None
             if "--today" in rest and rest.index("--today") + 1 < len(rest): today = rest[rest.index("--today") + 1]
-            return cmd_migrate(argv[2], "--apply" in rest, today or datetime.datetime.now(KST).date().isoformat())
+            return cmd_migrate(argv[2], "--apply" in rest, today or datetime.date.today().isoformat())
         if len(argv) in (3, 4) and argv[1] == "check": return cmd_check(argv[2], argv[3] if len(argv) == 4 else None)
         if len(argv) == 3 and argv[1] == "problems": return cmd_problems(argv[2])
         if len(argv) == 3 and argv[1] == "trim-cues": return cmd_trim_cues(argv[2])

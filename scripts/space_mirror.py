@@ -7,7 +7,7 @@
   2. 스킬·에이전트·명령  개인 skills/<이름>/, agents/*.md, commands/*.md -> 회사 같은 자리. 표식이 있는 사본만 덮고 지운다.
        개인 claude.ai 계정에서 동기화된 스킬도 회사 skills/<이름>/ 으로 옮긴다: 계정에 올린 스킬(plugins/synced/<묶음>/<플러그인>/skills/<이름>/,
        manifest 의 marketplaceKind account_uploads 만)과 skills/synced/<묶음>/<이름>/(기본 스킬 빼고). skip 은 스킬 이름과 플러그인 이름 둘 다 본다.
-       회사 세션은 회사 계정의 동기화만 받으므로, 이것이 없으면 voice-profile-evan 같은 개인 계정 스킬을 회사 칸에서 못 쓴다.
+       회사 세션은 회사 계정의 동기화만 받으므로, 이것이 없으면 my-skill 같은 개인 계정 스킬을 회사 칸에서 못 쓴다.
        표식: 스킬 폴더 안 `.maru-mirror`, 에이전트·명령은 <회사claude>/.maru-mirror.json 의 이름 목록. 표식 없는 회사 쪽 기존 항목은 건드리지 않는다.
        제외: 개인 data 의 space-share.json {"skip":[이름…]} 에 든 이름, 그리고 synced·recall·korean-plain-writing.
   3. 기억  개인 기억 중 scope: global + type: feedback + status 가 deprecated 아닌 것 -> 회사 기억 폴더 `me--<이름>.md`(머리말 metadata 에 `mirror: me`).
@@ -168,7 +168,7 @@ def synced_skills(claude, builtin_too):
 def upload_skills(claude):
     """claude.ai 계정에 올린 스킬(계정 플러그인, marketplaceKind account_uploads): {스킬이름: (플러그인이름, 폴더)}.
     plugins/synced/<묶음>/manifest.json 의 plugins[] 가운데 account_uploads 만, 폴더 <묶음>/<플러그인>/skills/<스킬>/SKILL.md 가 있는 것만.
-    Claude Code 는 이 스킬을 `플러그인:스킬` 로 부른다(개인 칸 예: voice-profile-evan:voice-profile-evan)."""
+    Claude Code 는 이 스킬을 `플러그인:스킬` 로 부른다(개인 칸 예: my-skill:my-skill)."""
     out = {}
     root = os.path.join(claude, "plugins", "synced")
     if not os.path.isdir(root) or os.path.islink(root): return out
