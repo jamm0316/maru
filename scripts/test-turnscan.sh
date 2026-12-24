@@ -77,7 +77,11 @@ echo 999 > "$MARU_DATA/state/turnscan/count.$(date +%F)"; printf '%s\n' "$out" >
 TURN_SCAN_FAKE_MODEL=$T/fake.sh REFLECT_ALLOW_FAKE=yes-i-am-testing bash "$REPO/scripts/turn-scan.sh" run "$job" sid12345 "$T/proj" "$tp"
 check "하루 상한이면 모델을 부르지 않음" test ! -s "$MARU_WORK/prompt.seen"
 check "회고 중이면 아무것도 안 함" bash -c 'echo "{}" | AGENT_REFLECTING=1 bash "$1/scripts/turn-scan.sh" hook; [ -z "$(ls "$2" | grep -v count)" ]' _ "$REPO" "$MARU_DATA/state/turnscan"
-check "hook 은 표준출력을 쓰지 않음" bash -c '[ -z "$(printf "{\"hook_event_name\":\"Stop\",\"session_id\":\"sid12345\",\"transcript_path\":\"$2\"}" | bash "$1/scripts/turn-scan.sh" hook)" ]' _ "$REPO" "$tp"
+# 훅 입력은 파일로 준다. 맥의 bash 3.2 는 "$(…)" 안의 {a,b} 글을 중괄호 확장으로 잘못 풀어 시험 명령 자체가 깨질 수 있다
+printf '{"hook_event_name":"Stop","session_id":"sid12345","transcript_path":"%s"}' "$tp" > "$T/hook.json"
+bash "$REPO/scripts/turn-scan.sh" hook < "$T/hook.json" > "$T/hook.out"
+check "hook 은 표준출력을 쓰지 않음" test ! -s "$T/hook.out"
+[ ! -s "$T/hook.out" ] || { echo "    나온 글:"; head -5 "$T/hook.out"; }
 echo
 echo "통과 $((n - fails)) / $n"
 [ $fails -eq 0 ]
