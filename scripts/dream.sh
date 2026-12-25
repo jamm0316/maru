@@ -69,6 +69,11 @@ log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시
 mres=$(python3 -I "$MARU_HOME/scripts/metrics.py" collect --data "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" 2>&1); mrc=$?
 mres=$(printf '%s' "$mres" | tail -1)
 if [ $mrc -eq 0 ]; then log "${mres:0:200}"; else log "metrics 실패 rc=$mrc(정리는 계속): ${mres:0:200}"; fi
+# @MX:ANCHOR [mem-skill-use] 설치한 스킬이 불린 횟수를 skill-use.jsonl 에 하루 한 줄씩 붙인다(R54). 실패해도 정리는 계속한다
+# @MX:SPEC docs/specs/memory-loop.md
+sres=$(python3 -I "$MARU_HOME/scripts/skill-watch.py" use --data "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" --skills "$SKILLS" 2>&1); src=$?
+sres=$(printf '%s' "$sres" | tail -1)
+if [ $src -eq 0 ]; then log "${sres:0:200}"; else log "skill-use 실패 rc=$src(정리는 계속): ${sres:0:200}"; fi
 # 의미 검색 계수 맞추기(설치했을 때만, 300초 안쪽, 실패해도 정리는 계속; docs/specs/memory-search.md S9)
 tres=$(python3 -I "$MARU_HOME/scripts/recall-tune.py" --mem "$MEM" --data "$MARU_DATA" 2>&1 | tail -1)
 [ -n "$tres" ] && log "${tres:0:200}"
@@ -78,6 +83,11 @@ rm -f "$STATE/always-auto.txt.prev"
 if [ -z "${DREAM_FAKE_MODEL:-}" ] && command -v claude >/dev/null 2>&1 && usage_gate >/dev/null; then
   nres=$(perl -e 'alarm shift; exec @ARGV' 600 python3 -I "$MARU_HOME/scripts/mem-needed.py" "$MEM" "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" --lang "$MARU_LANG" --model "${NEEDED_MODEL:-sonnet}" 2>&1 | tail -1)
   [ -n "$nres" ] && log "${nres:0:200}"
+  # @MX:ANCHOR [mem-repeat-asks] 되풀이되는 부탁을 7일에 한 번 세어 repeat-asks.json 에 둔다(R55). 200초 안쪽, 실패해도 정리는 계속
+  # @MX:SPEC docs/specs/memory-loop.md
+  qres=$(perl -e 'alarm shift; exec @ARGV' 200 python3 -I "$MARU_HOME/scripts/skill-watch.py" repeats "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" --skills "$SKILLS" --lang "$MARU_LANG" 2>&1); qrc=$?
+  qres=$(printf '%s' "$qres" | tail -1)
+  if [ $qrc -ne 0 ]; then log "되풀이 부탁 세기 실패 rc=$qrc(정리는 계속): ${qres:0:200}"; elif [ -n "$qres" ]; then log "${qres:0:200}"; fi
 fi
 
 # @MX:ANCHOR [mem-dream-sweep] 놓친 세션을 골라 회고를 부른다
