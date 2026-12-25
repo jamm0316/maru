@@ -18,9 +18,8 @@ const FACE_SRC = [['zoom=1.08,cy=.3', 'zoom=1.,cy=.3'], ['.02+(5.4-D)*.125', '.2
 const POSE = { blink: 0, wink: 0, lie: 0, smile: 0, perk: 0, off: 0, hop: 0, br: 0, wag: 0, pawL: 0, pawR: 0, D: 5.4, spin: 0, sq: 1 };
 const FACE = { src: FACE_SRC, v: { ...POSE, wink: 1, smile: 1, perk: 0.15 }, hr: [0, -0.08, -0.14] };
 const SIT = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.3 }, hr: [0, 0.1, -0.06] };
-const WORK = { src: DOG_SRC, v: { ...POSE, perk: 0.2, pawL: 0.16, wag: 0.14 }, hr: [0.22, 0.1, 0], look: [0, -1] };
-const NEED = { src: DOG_SRC, v: { ...POSE, smile: 1, perk: 0.85, wag: 0.2 }, hr: [-0.06, 0.12, 0.16] };
-const NAP = { src: DOG_SRC, v: { ...POSE, lie: 1, blink: 1 }, hr: [0.05, 0.15, 0.1] };
+// 랜딩의 멈춘 그림은 랜딩의 움직이는 강아지(site/make-dog.js)와 같은 구도로 그린다: WebGL 이 켜질 때 그림이 튀지 않는다
+const LAND = () => ({ src: require('../../site/make-dog.js')(), v: { ...POSE }, hr: [0, 0.035, 0] });
 
 // 메뉴 막대 아이콘용 격자 18x18. 앉은 강아지(오른쪽을 본다). 직접 찍은 도트다.
 // 머리 윗선은 둥글고, 귀는 머리 뒤쪽에서 아래로 늘어지며 목과 사이에 투명 1칸이 있다. 눈 구멍은 한 칸.
@@ -199,8 +198,7 @@ async function brand() {
   fs.writeFileSync(path.join(__dirname, '..', 'renderer', 'brand.png'), shrink(img, 96));
   if (fs.existsSync(site)) {
     for (const [name, px] of [['logo.png', 120], ['favicon.png', 64], ['apple-touch-icon.png', 180]]) fs.writeFileSync(path.join(site, name), shrink(img, px));
-    for (const [name, pose, px] of [['maru-sit', SIT, 720], ['maru-work', WORK, 360], ['maru-need', NEED, 480]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
-    fs.writeFileSync(path.join(site, 'maru-nap.webp'), await dogShot(win, NAP, 300, { type: 'image/webp', crop: true }));
+    for (const [name, pose, px] of [['maru-sit', LAND(), 720]]) fs.writeFileSync(path.join(site, name + '.webp'), await dogShot(win, pose, px, { type: 'image/webp' }));
     await win.loadURL('data:text/html,' + encodeURIComponent(ogHtml(await dogShot(win, SIT, 700, { crop: true }))));
     await new Promise((r) => setTimeout(r, 600));
     fs.writeFileSync(path.join(site, 'og.png'), (await win.webContents.capturePage({ x: 0, y: 0, width: 1200, height: 630 })).toPNG());

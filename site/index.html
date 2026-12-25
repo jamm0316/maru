@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Maru — Many agents. One conversation.</title>
 <meta name="description" content="Maru keeps the context. You don't have to paste the same context every time.">
-<meta name="theme-color" content="#0A0A0B">
+<meta name="theme-color" content="#06060B">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Maru — Many agents. One conversation.">
 <meta property="og:description" content="Maru keeps the context. You don't have to paste the same context every time.">
@@ -15,203 +15,192 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=19">
-<script>document.documentElement.classList.add('js');</script>
+<link rel="preload" href="assets/fonts/pretendard.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=20">
+<script>document.documentElement.classList.add('js');if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('calm');</script>
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="a11y.skip"></a>
 
 <header class="nav">
-  <div class="nav-in">
-    <a class="brand" href="#top" aria-label="Maru"><img src="assets/logo.png" alt="" width="30" height="30"><span>Maru</span></a>
-    <nav class="nav-links" data-i18n-attr="aria-label:a11y.menu">
-      <a href="#how" data-i18n="nav.how"></a>
-      <a href="#phone" data-i18n="nav.phone"></a>
-      <a href="#get" data-i18n="nav.get"></a>
-      <a href="#faq" data-i18n="nav.faq"></a>
-    </nav>
-    <div class="nav-end">
+  <a class="brand" href="#top" aria-label="Maru"><img src="assets/logo.png" alt="" width="30" height="30"><span>Maru</span></a>
+  <nav class="nav-links" data-i18n-attr="aria-label:a11y.menu">
+    <a href="#how" data-i18n="nav.how"></a>
+    <a href="#try" data-i18n="nav.try"></a>
+    <a href="#day" data-i18n="nav.day"></a>
+    <a href="#faq" data-i18n="nav.faq"></a>
+  </nav>
+  <div class="nav-end">
       <div class="lang" role="group" data-i18n-attr="aria-label:a11y.lang">
         <button type="button" data-lang="en" aria-pressed="true">EN</button>
         <button type="button" data-lang="ko" aria-pressed="false" lang="ko">한국어</button>
       </div>
-      <a class="btn btn-primary btn-sm" href="#install" data-i18n="nav.install"></a>
-      <a class="nav-gh" href="https://github.com/jamm0316/maru" data-i18n-attr="aria-label:nav.github;title:nav.github"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
-    </div>
+    <a class="nav-gh" href="https://github.com/jamm0316/maru" data-i18n-attr="aria-label:nav.github;title:nav.github"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+    <a class="btn btn-w btn-sm" href="#get" data-i18n="nav.install"></a>
   </div>
 </header>
 
 <main id="main">
-<section class="hero" id="top">
-  <div class="wrap">
+<!-- One night on a ridge ("maru" is also the Korean word for a ridge). Scrolling plays it: lights gather into conversations, go out one by one, and settle around Maru. -->
+<section class="story" id="top">
+  <div class="stage">
+    <canvas class="cv" id="sky"></canvas>
+    <div class="aura"></div>
+    <canvas class="cv hill" id="hill3"></canvas>
+    <canvas class="cv hill" id="hill2"></canvas>
+    <canvas class="cv hill" id="hill1"></canvas>
+    <canvas class="cv hill" id="hill0"></canvas>
+    <canvas class="cv" id="lights"></canvas>
+    <div class="hero-dog"><div class="dog" id="dog-hero" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div></div>
+    <div class="labels" aria-hidden="true">
+      <span class="lb lb1"><i></i><span data-i18n="hero.l1"></span></span>
+      <span class="lb lb2"><i></i><span data-i18n="hero.l2"></span></span>
+      <span class="lb lb3"><i></i><span data-i18n="hero.l3"></span></span>
+    </div>
     <div class="hero-copy">
-    <p class="eyebrow mono" data-i18n="hero.eyebrow"></p>
-    <h1 class="display"><span data-i18n="hero.h1a"></span> <span class="line2" data-i18n="hero.h1b"></span></h1>
-    <p class="lede" data-i18n="hero.sub"></p>
-    <div class="actions">
-      <a class="btn btn-primary" data-link="download" data-i18n="hero.download"></a>
-      <a class="btn btn-ghost" data-link="github" data-i18n="hero.github"></a>
+      <h1 class="h-hero"><span data-i18n="hero.h1a"></span> <span data-i18n="hero.h1b"></span></h1>
+      <p class="lede"><span data-i18n="hero.sub1"></span> <span data-i18n="hero.sub2"></span></p>
+      <div class="actions">
+        <a class="btn btn-w" data-link="download"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="hero.download"></span></a>
+        <a class="btn btn-g" data-link="github" data-i18n="hero.github"></a>
+      </div>
+      <p class="req" data-i18n="s6.req"></p>
+      <noscript><div class="noscript"><p><strong>Many agents. One conversation.</strong></p><p>Hand your Claude Code work to Maru. What you decide is remembered and carries into the next conversation.</p><p>macOS 15 or later · Apple Silicon · Claude Code installed · a Claude subscription</p><p><a href="https://github.com/jamm0316/maru/releases">Download Maru for Mac</a> · <a href="https://github.com/jamm0316/maru">GitHub</a></p></div></noscript>
     </div>
-    <p class="req mono" data-i18n="s6.req"></p>
-    <noscript><div class="noscript"><p><strong>Many agents. One conversation.</strong></p><p>Maru keeps the context. You don't have to paste the same context every time. When a session ends, Maru saves what you decided.</p><p class="mono">macOS 15 or later · Apple Silicon · Claude Code installed · a Claude subscription</p></div></noscript>
+    <p class="hint" data-i18n="hero.scroll"></p>
+    <div class="caps">
+      <p data-i18n="st.1"></p>
+      <p data-i18n="st.2"></p>
+      <p data-i18n="st.3"></p>
+      <p data-i18n="st.4"></p>
     </div>
-    <figure class="hero-mock">
-      <div class="maru3d" aria-hidden="true"><img src="assets/maru-sit.webp" alt="" width="360" height="360"><canvas hidden></canvas></div>
-      <div class="mock">
-        <div class="mock-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-        <div class="mock-body">
-          <p class="m-q"><span class="m-prompt">&gt;</span> <span class="m-name" data-i18n="try.name"></span> <span data-i18n="try.p2"></span></p>
-          <div class="m-card">
-            <span class="m-chip m-chip-or" data-i18n="s3.b.chip"></span>
-            <p class="m-ans" data-i18n="s3.b.ans"></p>
+  </div>
+</section>
+
+<section class="tour" id="how">
+  <div class="pin">
+    <div class="wash wash0"></div><div class="wash wash1"></div><div class="wash wash2"></div>
+    <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="chaps">
+      <div class="chap" data-c="0">
+        <h2 class="h-tour" data-i18n="t1.h"></h2>
+        <ol class="items">
+          <li><button type="button" data-go="0"><span class="it-n" data-i18n="t1.1n"></span><span class="it-b"><span data-i18n="t1.1b"></span></span></button></li>
+          <li><button type="button" data-go="1"><span class="it-n" data-i18n="t1.2n"></span><span class="it-b"><span data-i18n="t1.2b"></span></span></button></li>
+          <li><button type="button" data-go="2"><span class="it-n" data-i18n="t1.3n"></span><span class="it-b"><span data-i18n="t1.3b"></span></span></button></li>
+        </ol>
+      </div>
+      <div class="chap" data-c="1">
+        <h2 class="h-tour" data-i18n="t2.h"></h2>
+        <ol class="items">
+          <li><button type="button" data-go="3"><span class="it-n" data-i18n="t2.1n"></span><span class="it-b"><span data-i18n="t2.1b"></span></span></button></li>
+          <li><button type="button" data-go="4"><span class="it-n" data-i18n="t2.2n"></span><span class="it-b"><span data-i18n="t2.2b"></span></span></button></li>
+          <li><button type="button" data-go="5"><span class="it-n" data-i18n="t2.3n"></span><span class="it-b"><span data-i18n="t2.3b"></span></span></button></li>
+        </ol>
+      </div>
+      <div class="chap" data-c="2">
+        <h2 class="h-tour" data-i18n="t3.h"></h2>
+        <ol class="items">
+          <li><button type="button" data-go="6"><span class="it-n" data-i18n="t3.1n"></span><span class="it-b"><span data-i18n="t3.1b"></span></span></button></li>
+          <li><button type="button" data-go="7"><span class="it-n" data-i18n="t3.2n"></span><span class="it-b"><span data-i18n="t3.2b"></span></span></button></li>
+          <li><button type="button" data-go="8"><span class="it-n" data-i18n="t3.3n"></span><span class="it-b"><span data-i18n="t3.3b"></span></span></button></li>
+        </ol>
+      </div>
+    </div>
+    <div class="scene" role="img" data-i18n-attr="aria-label:w.alt">
+      <div class="mac" aria-hidden="true">
+        <div class="mac-side"><div class="lamps"><i></i><i></i><i></i></div>
+          <ul><li class="on"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><span data-i18n="w.maru"></span></li><li class="kid k1"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span data-i18n="w.rel"></span><em class="dotc"></em></li><li class="kid k2"><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><span data-i18n="w.onb"></span><em class="dotc"></em></li><li class="kid k3"><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><span data-i18n="w.docs"></span><em class="dotc"></em></li></ul>
+        </div>
+        <div class="mac-main">
+          <div class="mac-top"><span data-i18n="w.maru"></span></div>
+          <div class="scrs">
+            <div class="scr" data-s="0"><p class="b me" data-i18n="w.q1"></p><div class="found"><small data-i18n="w.found"></small><p data-i18n="w.fact"></p><span class="tag" data-i18n="w.src"></span></div><p class="b ma" data-i18n="w.a1"></p></div>
+            <div class="scr" data-s="1"><p class="b me" data-i18n="w.q2"></p><ul class="mems"><li class="on"><i></i><span data-i18n="w.m1"></span></li><li class=""><i></i><span data-i18n="w.m2"></span></li><li class="on"><i></i><span data-i18n="w.m3"></span></li><li class=""><i></i><span data-i18n="w.m4"></span></li><li class=""><i></i><span data-i18n="w.m5"></span></li></ul><p class="b ma" data-i18n="w.pick"></p></div>
+            <div class="scr" data-s="2"><div class="file"><p class="file-n" data-i18n="w.file"></p><p class="fh" data-i18n="w.f1"></p><p data-i18n="w.f2"></p><p class="del" data-i18n="w.f3"></p><p class="add" data-i18n="w.f4"></p></div><p class="b me" data-i18n="w.q3"></p><p class="b ma" data-i18n="w.a3"></p></div>
+            <div class="scr" data-s="3"><p class="b me" data-i18n="w.q4"></p><p class="b ma" data-i18n="w.a4"></p><div class="sess"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.rel"></b><span data-i18n="w.new"></span></span><span class="run"><i></i><span data-i18n="w.run"></span></span></div></div>
+            <div class="scr" data-s="4"><ul class="reps"><li><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.rel"></b><span data-i18n="w.r1"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li><li><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.onb"></b><span data-i18n="w.r2"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li><li><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.docs"></b><span data-i18n="w.r3"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li></ul><p class="b ma" data-i18n="w.a5"></p></div>
+            <div class="scr" data-s="5"><p class="b ma" data-i18n="w.a6"></p><div class="ask"><p data-i18n="w.ask"></p><span class="fake pri" data-i18n="w.yes"></span><span class="fake" data-i18n="w.no"></span></div></div>
+            <div class="scr" data-s="6"><p class="w-h" data-i18n="w.td"></p><ul class="todos"><li><span class="box "></span><span data-i18n="w.td1"></span><small data-i18n="w.rel"></small></li><li><span class="box "></span><span data-i18n="w.td2"></span><small data-i18n="w.rel"></small></li><li><span class="box "></span><span data-i18n="w.td3"></span><small data-i18n="w.onb"></small></li><li><span class="box on"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="w.td4"></span><small data-i18n="w.docs"></small></li></ul></div>
+            <div class="scr" data-s="7"><p class="w-h" data-i18n="w.jr"></p><dl class="jour"><div><dt data-i18n="w.jd"></dt><dd data-i18n="w.jd1"></dd></div><div><dt data-i18n="w.jc"></dt><dd data-i18n="w.jc1"></dd></div><div><dt data-i18n="w.jo"></dt><dd data-i18n="w.jo1"></dd></div></dl></div>
+            <div class="scr" data-s="8"><p class="b ma" data-i18n="w.push"></p></div>
           </div>
+          <div class="inp"><span data-i18n="w.input"></span><i></i></div>
         </div>
       </div>
-      <figcaption class="foot mock-note" data-i18n="mock.note"></figcaption>
-    </figure>
+      <div class="fone" aria-hidden="true"><div class="fone-in">
+        <div class="fone-top"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><span data-i18n="w.maru"></span></div>
+        <div class="fone-chat"><p class="b me" data-i18n="w.q4"></p><p class="b ma" data-i18n="w.a6"></p><div class="ask"><p data-i18n="w.ask"></p><span class="fake pri" data-i18n="w.yes"></span><span class="fake" data-i18n="w.no"></span></div><p class="b me" data-i18n="w.pq"></p><p class="b ma" data-i18n="w.push"></p></div>
+        <div class="inp"><span data-i18n="w.input"></span><i></i></div>
+      </div></div>
+    </div>
   </div>
 </section>
 
-<section class="sec sec-feat" id="how" aria-labelledby="h-how">
-  <div class="wrap wrap-wide">
-    <article class="feat reveal">
-      <div class="feat-text">
-        <h2 class="feat-h" id="h-how" data-i18n="s3.a.t"></h2>
-        <p data-i18n="s3.a.b"></p>
-      </div>
-      <div class="with-dog">
-        <div class="dog-say"><p class="say" data-i18n="say.work"></p><img src="assets/maru-work.webp" alt="" width="150" height="150"></div>
-      <div class="mock" aria-hidden="true">
-        <div class="mock-bar"><i></i><i></i><i></i></div>
-        <div class="mock-body">
-          <p class="m-q"><span class="m-prompt">&gt;</span> <span class="m-name" data-i18n="try.name"></span> <span data-i18n="try.p1"></span></p>
-          <ul class="m-list m-tree">
-            <li class="on"><span class="dgw"><img class="dgf" src="assets/face-golden.webp" alt="" width="26" height="26"><span class="dgs idle"></span></span><span>Maru</span><span class="m-chip m-chip-or" data-i18n="s3.a.pill"></span></li>
-            <li class="m-child"><span class="dgw"><img class="dgf" src="assets/face-poodle.webp" alt="" width="26" height="26"><span class="dgs turnEnded"></span><span class="dgu"></span></span><span data-i18n="s3.a.child"></span><span class="m-st" data-i18n="s3.a.st"></span></li>
-          </ul>
-          <div class="m-card"><p class="m-ans" data-i18n="s3.a.reply"></p></div>
-        </div>
-      </div>
-      </div>
-    </article>
+<section class="sec" id="try">
+  <div class="wrap center">
+    <h2 class="h2" data-i18n="d.h"></h2>
+    <p class="lede" data-i18n="d.b"></p>
+  </div>
+  <div class="demo">
+    <div class="dog" id="dog-demo" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div>
+    <div class="chat" aria-live="polite">
+      <p class="b ma" data-i18n="d.hi"></p>
+      <div class="qa" data-q="1" hidden><p class="b me" data-i18n="w.q1"></p><p class="look" data-i18n="d.look"></p><div class="ans"><p class="b ma" data-i18n="w.a1"></p><span class="tag" data-i18n="w.src"></span></div></div>
+      <div class="qa" data-q="2" hidden><p class="b me" data-i18n="d.2q"></p><p class="look" data-i18n="d.look"></p><div class="ans"><p class="b ma" data-i18n="d.2a"></p><span class="tag" data-i18n="d.2s"></span></div></div>
+      <div class="qa" data-q="3" hidden><p class="b me" data-i18n="d.3q"></p><p class="look" data-i18n="d.look"></p><div class="ans"><p class="b ma" data-i18n="d.3a"></p><span class="tag" data-i18n="d.3s"></span></div></div>
+    </div>
+    <div class="picks">
+      <button type="button" data-ask="1" data-i18n="w.q1"></button>
+      <button type="button" data-ask="2" data-i18n="d.2q"></button>
+      <button type="button" data-ask="3" data-i18n="d.3q"></button>
+    </div>
   </div>
 </section>
 
-<section class="sec" id="memory" aria-labelledby="h-memory">
+<section class="sec" id="day">
+  <div class="wrap center">
+    <h2 class="h2" data-i18n="j.h"></h2>
+    <p class="lede" data-i18n="j.b"></p>
+  </div>
+  <div class="day">
+    <div class="view" aria-hidden="true">
+      <div class="air a-day"></div><div class="air a-dusk"></div><div class="air a-night"></div><div class="air a-dawn"></div>
+      <canvas class="cv" id="day-stars"></canvas>
+      <i class="sun"></i><i class="moon"></i>
+      <canvas class="cv" id="day-hill"></canvas>
+      <canvas class="cv" id="day-lights"></canvas>
+      <span class="clock">09:20</span>
+      <div class="dog" id="dog-day" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div>
+    </div>
+    <div class="day-bar">
+      <input type="range" min="0" max="300" value="0" step="1" data-i18n-attr="aria-label:j.range">
+      <ol class="stops">
+        <li><button type="button" data-stop="0"><b data-i18n="j.1n"></b><span data-i18n="j.1b"></span></button></li>
+        <li><button type="button" data-stop="100"><b data-i18n="j.2n"></b><span data-i18n="j.2b"></span></button></li>
+        <li><button type="button" data-stop="200"><b data-i18n="j.3n"></b><span data-i18n="j.3b"></span></button></li>
+        <li><button type="button" data-stop="300"><b data-i18n="j.4n"></b><span data-i18n="j.4b"></span></button></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="get">
   <div class="wrap">
-    <h2 id="h-memory" class="h2 reveal" data-i18n="s2.h2"></h2>
-    <p class="body reveal" data-i18n="s2.intro"></p>
-  </div>
-  <div class="wrap">
-    <div class="mem reveal" role="img" data-i18n-attr="aria-label:s2.diagram">
-      <div class="mem-rail" aria-hidden="true"></div>
-      <div class="mem-row">
-        <span class="mem-node" aria-hidden="true"></span>
-        <div class="mem-card" aria-hidden="false">
-          <h3 data-i18n="s2.now.name"></h3>
-          <p data-i18n="s2.now.body"></p>
-        </div>
-      </div>
-      <div class="mem-row">
-        <span class="mem-node" aria-hidden="true"></span>
-        <div class="mem-card">
-          <h3 data-i18n="s2.today.name"></h3>
-          <p data-i18n="s2.today.body"></p>
-        </div>
-      </div>
-      <div class="mem-row mem-night">
-        <span class="mem-moon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
-          <span class="mono">03:30</span>
-        </span>
-        <p><strong data-i18n="s2.night.name"></strong> <span data-i18n="s2.night.body"></span></p>
-        <img class="mem-dog" src="assets/maru-nap.webp" alt="" width="123" height="94" loading="lazy">
-      </div>
-      <div class="mem-row">
-        <span class="mem-node mem-node-solid" aria-hidden="true"></span>
-        <div class="mem-card mem-card-good">
-          <h3 data-i18n="s2.good.name"></h3>
-          <p data-i18n="s2.good.body"></p>
-        </div>
-      </div>
-    </div>
-    <div class="refdocs">
-    <div class="refdoc reveal">
-      <h3 data-i18n="s2.doc.t"></h3>
-      <p data-i18n="s2.doc.b"></p>
-    </div>
-    <div class="refdoc reveal">
-      <h3 data-i18n="s2.recall.t"></h3>
-      <p data-i18n="s2.recall.b"></p>
-    </div>
-    </div>
-  </div>
-</section>
-
-<section class="sec sec-feat">
-  <div class="wrap wrap-wide">
-    <article class="feat reveal">
-      <div class="feat-text">
-        <h3 data-i18n="s3.c.t"></h3>
-        <p data-i18n="s3.c.b"></p>
-      </div>
-      <div class="mock" aria-hidden="true">
-        <div class="mock-bar"><i></i><i></i><i></i></div>
-        <div class="mock-body m-cols">
-          <div class="m-col">
-            <p class="m-h" data-i18n="s3.c.todos"></p>
-            <ul class="m-list">
-              <li><span class="m-box"></span><span data-i18n="s3.c.t1"></span></li>
-              <li><span class="m-box"></span><span data-i18n="s3.c.t2"></span></li>
-              <li><span class="m-box"></span><span data-i18n="s3.c.t3"></span></li>
-            </ul>
-            <p class="m-h m-gap" data-i18n="s3.c.yday"></p>
-            <p class="m-dim" data-i18n="s3.c.yd"></p>
-          </div>
-          <div class="m-col">
-            <p class="m-h" data-i18n="s3.c.projects"></p>
-            <ul class="m-list">
-              <li><span data-i18n="s3.c.p1"></span><span class="m-chip" data-i18n="s3.c.p1n"></span></li>
-              <li><span data-i18n="s3.c.p2"></span><span class="m-chip" data-i18n="s3.c.p2n"></span></li>
-              <li><span data-i18n="s3.c.p3"></span><span class="m-chip" data-i18n="s3.c.p3n"></span></li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </article>
-
-    <article class="feat reveal" id="phone">
-      <div class="feat-text">
-        <h3 data-i18n="ph.h2"></h3>
-        <p data-i18n="ph.b"></p>
-        <p class="small feat-req" data-i18n="ph.req"></p>
-      </div>
-      <div class="phones">
-        <img class="phone phone-back" src="assets/screens/phone-list-en.webp" alt="" width="640" height="1310" loading="lazy" data-i18n-attr="src:ph.list">
-        <img class="phone" src="assets/screens/phone-chat-en.webp" alt="" width="640" height="1310" loading="lazy" data-i18n-attr="src:ph.chat;alt:ph.alt">
-      </div>
-    </article>
-    <p class="foot mock-note" data-i18n="mock.note"></p>
-  </div>
-</section>
-
-<section class="sec" id="get" aria-labelledby="h-get">
-  <div class="wrap">
-    <h2 id="h-get" class="h2 reveal" data-i18n="s6.h2"></h2>
+    <h2 class="h2" data-i18n="s6.h2"></h2>
     <ol class="steps">
-      <li class="reveal" data-i18n="s6.1"></li>
-      <li class="reveal" data-i18n="s6.2"></li>
-      <li class="reveal" data-i18n="s6.3"></li>
+      <li data-i18n="s6.1"></li>
+      <li data-i18n="s6.2"></li>
+      <li data-i18n="s6.3"></li>
     </ol>
-    <p class="req mono" data-i18n="s6.req"></p>
     <div class="install" id="install">
-      <p class="install-label mono"><span data-i18n="install.label"></span><span class="install-ver" data-version hidden></span></p>
-      <p><a class="btn btn-primary" data-link="download" data-i18n="install.dmg"></a></p>
-      <p class="small install-note" data-i18n="install.dmgnote"></p>
+      <a class="btn btn-w" data-link="download"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="install.dmg"></span></a>
+      <p class="small"><span data-i18n="install.dmgnote"></span> <span data-version hidden></span> <a href="https://github.com/jamm0316/maru/releases" data-i18n="s6.rel"></a></p>
     </div>
-    <details class="alt">
+    <div class="lines">
+    <details>
       <summary data-i18n="s6.dmg.sum"></summary>
-      <div class="alt-body">
+      <div class="more">
         <p data-i18n="s6.dmg.0"></p>
         <ol>
           <li data-i18n="s6.dmg.1"></li>
@@ -221,31 +210,26 @@
         </ol>
       </div>
     </details>
-    <details class="alt">
+    <details>
       <summary data-i18n="s6.cli.sum"></summary>
-      <div class="alt-body">
+      <div class="more">
         <div class="cmd">
-          <span class="cmd-pr mono" aria-hidden="true">$</span>
           <code class="cmd-text" tabindex="0">curl -fsSL https://jamm0316.github.io/maru/install.sh | bash</code>
           <button type="button" class="copy-btn" data-i18n="install.copy"></button>
           <span class="sr-only" aria-live="polite" role="status"></span>
         </div>
-        <p class="small install-note" data-i18n="install.note"></p>
-        <p class="install-alt"><a href="https://github.com/jamm0316/maru/blob/main/site/install.sh" data-i18n="install.what"></a></p>
+        <p data-i18n="install.note"></p>
+        <p><a href="https://github.com/jamm0316/maru/blob/main/site/install.sh" data-i18n="install.what"></a></p>
       </div>
     </details>
-    <p class="foot"><a href="https://github.com/jamm0316/maru/releases" data-i18n="s6.rel"></a></p>
-    <div class="call reveal">
-      <p class="answer serif" data-i18n="s6.close"></p>
-      <div class="dog-say"><p class="say" data-i18n="say.call"></p><img src="assets/maru-need.webp" alt="" width="200" height="200" loading="lazy"></div>
     </div>
   </div>
 </section>
 
-<section class="sec" id="faq" aria-labelledby="h-faq">
+<section class="sec" id="faq">
   <div class="wrap">
-    <h2 id="h-faq" class="h2 reveal" data-i18n="faq.h2"></h2>
-    <div class="faq">
+    <h2 class="h2" data-i18n="faq.h2"></h2>
+    <div class="lines">
       <details><summary data-i18n="faq.q2"></summary><p data-i18n="faq.a2"></p></details>
       <details><summary data-i18n="faq.q3"></summary><p data-i18n="faq.a3"></p></details>
       <details><summary data-i18n="faq.q4"></summary><p data-i18n="faq.a4"></p></details>
@@ -258,20 +242,28 @@
 </section>
 </main>
 
-<footer class="footer">
-  <div class="wrap wrap-wide foot-in">
-    <a class="brand" href="#top" aria-label="Maru"><img src="assets/logo.png" alt="" width="30" height="30"><span>Maru</span></a>
-    <p class="foot-tag serif" data-i18n="foot.tag"></p>
-    <p class="foot-meta mono"><span data-i18n="foot.os"></span> · <span data-i18n="foot.mac"></span></p>
-    <div class="lang" role="group" data-i18n-attr="aria-label:a11y.lang">
-      <button type="button" data-lang="en" aria-pressed="true">EN</button>
-      <button type="button" data-lang="ko" aria-pressed="false" lang="ko">한국어</button>
+<footer class="end">
+  <div class="aura"></div>
+  <canvas class="cv" id="end-hill"></canvas>
+  <div class="end-copy">
+    <p class="h-hero"><span data-i18n="end.a"></span> <span data-i18n="end.b"></span></p>
+    <div class="actions">
+      <a class="btn btn-w" data-link="download"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="hero.download"></span></a>
     </div>
+  </div>
+  <div class="hero-dog"><div class="dog" id="dog-end" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div></div>
+  <div class="foot">
+    <p><b>Maru</b> <span data-i18n="foot.tag"></span></p>
+    <p><span data-i18n="foot.os"></span> · <span data-i18n="foot.mac"></span> · <a href="https://github.com/jamm0316/maru">GitHub</a></p>
+      <div class="lang" role="group" data-i18n-attr="aria-label:a11y.lang">
+        <button type="button" data-lang="en" aria-pressed="true">EN</button>
+        <button type="button" data-lang="ko" aria-pressed="false" lang="ko">한국어</button>
+      </div>
   </div>
 </footer>
 
-<script src="copy.js?v=16"></script>
-<script src="assets/dog3d.js?v=15"></script>
-<script src="main.js?v=16"></script>
+<script src="copy.js?v=17"></script>
+<script src="assets/dog3d.js?v=16"></script>
+<script src="main.js?v=17"></script>
 </body>
 </html>

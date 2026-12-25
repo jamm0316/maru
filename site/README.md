@@ -13,25 +13,28 @@ Open the address it prints (port 8000 by default).
 
 The links live in `copy.js`, in the `MARU_LINKS` object at the top (`download` and `github`). Both are set to the current release and repository.
 
-While a link is empty, its button shows the quiet "Coming soon" style and has no href.
-
 For a new release build, run `site/set-release.sh <path to dmg> <version>` from the repository root. It pins the version and the dmg's SHA-256 in `install.sh`; update the `download` link in `copy.js` yourself if the file name changed.
 
-## Video and posters
+## How the page is built
 
-Copy these from `promo/out` into `site/assets/`:
+`index.html` holds the structure, `copy.js` every string (Korean and English), `main.js` the scenes.
 
-- `maru-promo.mp4` and `poster.png` (English)
-- `maru-promo-ko.mp4` and `poster-ko.png` (Korean)
+- The first scene is one night on a ridge ("maru" is also Korean for a ridge). Scrolling gathers the lights into conversations, puts them out one by one, and settles them around Maru.
+- The pinned window has nine screens (`.scr`), three for each chapter. They are HTML, not screenshots, so both languages stay sharp.
+- "Ask Maru" is scripted. It takes no typed input, because it could not really answer.
+- With reduced motion on, the first scene becomes one still picture with its four lines below.
+- The violet, navy and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and appears only inside the app pictures.
 
-Until they exist, the page shows a placeholder with the logo. The first paint of the page depends on JavaScript, because all text lives in `copy.js`.
+## Font
+
+`assets/fonts/pretendard.woff2` is Pretendard Variable cut down to the characters in `copy.js` and `index.html`. After changing words, run `./make-font.sh <PretendardVariable.woff2>`. `check-copy.js` fails when a character is missing.
 
 ## Maru pictures
 
-The logo, favicon, link preview (`og.png`) and the dog stills (`maru-*.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog in the hero is `assets/dog3d.js`, a copy of `app/renderer/mobile/dog3d.js`. Copy it again when the source changes.
+The logo, favicon, link preview (`og.png`) and the still dog (`maru-sit.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the four places it appears, because a page may hold few WebGL contexts.
 
 ## Copy check
 
     node check-copy.js
 
-Verifies that every `data-i18n` key exists in both languages and that no key is unused. It also checks that the dog copy matches its source.
+Verifies that every `data-i18n` key exists in both languages and that no key is unused, that the font covers every character, and that the dog matches its source.
