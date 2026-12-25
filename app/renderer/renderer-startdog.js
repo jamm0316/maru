@@ -2,9 +2,9 @@
 // @MX:NOTE 렌더러 시작 화면 보조: 마루 무대와 /clear 뒤 「이전 대화 다시 열기」 줄(renderer-core.js 다음, renderer-read.js 앞에 실린다. 함수는 실행 때 renderer-read.js 의 상태를 읽는다). 마루 그림은 maru3d.js
 // @MX:SPEC docs/specs/reading-view.md
 // ---- 시작 화면 마루 무대(reading-view R51a): lib startDogPick·startDogPlan·startDogStep 이 정한 자리와 상태를 maru3d.js 가 그린다 ----
-// 동작 줄이기면 가운데에 선 한 장(소품 없음). 입력창에 글이 있거나 마지막 입력 뒤 5초 안이면 멈춰 서서 입력창을 내려다본다.
+// 동작 줄이기면 가운데에 선 한 장(소품 없음). 입력창의 글이 바뀐 뒤 3초 안이면 제자리에서 입력창을 내려다보며 꼬리를 친다. 글이 남아 있어도 3초가 지나면 다시 논다.
 // 창이 숨거나 무대가 안 보이면 maru3d.js 가 멈춘다. 60초 동안 입력이 없으면 앉아서 존다
-const sdog = { plan: [], i: 0, t: 0, x: 0, dir: 1, kind: '', prev: null, typing: false, lastInput: 0, lastKey: -Infinity, ref: null };
+const sdog = { plan: [], i: 0, t: 0, x: 0, dir: 1, kind: '', prev: null, typing: false, lastInput: 0, lastKey: -Infinity, text: '', ref: null };
 function sdogNext(now) {
   let kind = 'rest'; // sdog.kind 는 방금 끝난 계획. 쉼 다음에만 행동을 고르고, 행동·멈춤 다음에는 늘 쉼
   if (now - sdog.lastInput >= Lib.SDOG_SLEEP_AFTER_MS) kind = 'sleep';
@@ -12,7 +12,8 @@ function sdogNext(now) {
   const first = sdog.kind === ''; sdog.kind = kind; sdog.plan = Lib.startDogPlan(kind, sdog, Math.random, first); sdog.i = 0; sdog.t = 0;
 }
 function sdogTick(dt) {
-  const now = performance.now(); const typing = readTa.value !== '' || now - sdog.lastKey < Lib.SDOG_TYPE_HOLD_MS;
+  const now = performance.now(); if (readTa.value !== sdog.text) { sdog.text = readTa.value; sdog.lastKey = now; } // 예시 단추·받아쓰기처럼 input 사건 없이 바뀐 글도 센다
+  const typing = now - sdog.lastKey < Lib.SDOG_TYPE_HOLD_MS;
   if (typing) { sdog.lastInput = now; sdog.typing = true; sdog.ref.pose('listen'); return; }
   if (sdog.typing || (sdog.kind === 'sleep' && now - sdog.lastInput < Lib.SDOG_SLEEP_AFTER_MS)) { sdog.typing = false; sdog.kind = 'wake'; sdog.plan = []; sdog.i = 0; } // 하던 일은 잇지 않고 쉼부터
   if (sdog.i >= sdog.plan.length) sdogNext(now);
@@ -47,7 +48,7 @@ function sdogScene(c, body, still) {
 const activeBreed = () => { const w = spVisible(spAllWs()).find((x) => x.id === activeId); return w ? Lib.dogBreed(w) : 'golden'; }; // 지금 칸에서 고른 작업 공간의 친구. 없으면 마루
 function sdogStart() {
   if (sdog.ref) sdog.ref.stop();
-  Object.assign(sdog, { plan: [], i: 0, t: 0, x: Lib.SDOG_W / 2, dir: 1, kind: '', typing: false, lastInput: performance.now() });
+  Object.assign(sdog, { prev: 'food', plan: [], i: 0, t: 0, x: Lib.SDOG_W / 2, dir: 1, kind: '', typing: false, lastInput: performance.now(), lastKey: -Infinity, text: readTa.value }); // 남아 있던 초안은 입력으로 세지 않는다(작업 공간을 바꿀 때는 readDraftSwap 이 text 를 맞춘다). prev: 인사 다음은 걷는 놀이(꽃·공)부터
   sdog.ref = window.MaruBody.put($('read-start-dog'), { breed: activeBreed(), px: 184, far: true, tick: sdogTick, scene: sdogScene });
 }
 function sdogStop() { if (sdog.ref) { sdog.ref.stop(); sdog.ref = null; } }
