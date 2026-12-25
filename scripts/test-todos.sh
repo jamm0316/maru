@@ -820,6 +820,29 @@ settle SETTLE_OUT="$(printf 'C|1|1|일지에 병합 기록\nC|3|1|측정 끝남'
 checkall "근거가 있으면 두 몫에서 모두 빼고 나머지는 둠" [ "$(cat "$TODOS")" = 'qa|7|공개할지 정하기|' ] '&&' [ ! -s "$SH" ]
 checkall "뺀 것을 일지에 남김" grep -q "할 일에서 뺌: 내보내기 고침 병합 확인" "$MEM/journal/$TODAY.md" '&&' grep -q "할 일에서 뺌: 측정하기" "$MEM/journal/$TODAY.md"
 check "잠금을 놓음" [ ! -e "$DATA/state/lock.d" ]
+# 같은 PR 번호가 여러 저장소에 있을 때(R26). 가짜 gh: GH_HAS 에 "저장소:번호" 가 있으면 병합됨, 나머지는 실패
+mkdir -p "$T/ghbin" "$T/prd"
+cat > "$T/ghbin/gh" <<'EOS'
+#!/bin/bash
+[ "$4" = --repo ] || exit 1
+case " $GH_HAS " in *" $5:$3 "*) printf '{"state":"MERGED","title":"%s 의 일","mergedAt":"2026-12-20T00:00:00Z"}\n' "$5"; exit 0;; esac
+exit 1
+EOS
+chmod +x "$T/ghbin/gh"
+for r in alpha beta; do mkdir -p "$T/pr-$r"; ( cd "$T/pr-$r" && git init -q . && git remote add origin "git@github.com:me/$r.git" ); done
+( cd "$T/pr-alpha" && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m "Merge pull request #12 from me/x" )
+printf '%s\n' "$T/pr-alpha" "$T/pr-beta" > "$T/prd/repos.txt"; printf '결정 하나\n' > "$T/prd/dec.txt"; printf '{{ITEMS}}\n=\n{{FACTS}}\n' > "$T/prd/tmpl.md"
+prp() { printf '%s\n' "$1" > "$T/prd/todos.txt"; PATH="$T/ghbin:$PATH" GH_HAS="me/alpha:12 me/beta:12" "$REAL_PY" -I "$REPO/scripts/todo_settle.py" prompt "$T/prd" "$T/prd/nomem" "$T/prd/repos.txt" "$T/prd/dec.txt" "$T/prd/tmpl.md" "$T/prd/job.json"; }
+prc() { printf '%s\n' "$1" > "$T/prd/out.txt"; "$REAL_PY" -I "$REPO/scripts/todo_settle.py" parse "$T/prd/out.txt" "$T/prd/job.json" "$T/prd/stage.txt"; }
+# 근거 번호: 1 결정, 2 alpha 의 커밋(#12), 3부터 PR 상태
+for w in 'PR 12 병합 확인' 'gamma PR 12 병합 확인' 'me/gamma#12 병합 확인' 'https://github.com/me/gamma/pull/12 확인' '~/work/alpha.io 의 PR 12 확인' 'alpha 에 beta PR 12 반영 확인'; do
+  o=$(prp "qa|6|$w|"); checkall "저장소를 정할 수 없으면 PR·같은 번호 커밋을 근거로 쓰지 않음: $w" hasnt "$o" "상태 MERGED" '&&' [ "$(prc 'C|1|2|병합됨')" = 0 ]
+done
+for w in 'qa|6|beta PR 12 병합 확인|' 'beta|6|PR 12 병합 확인|' 'qa/beta|6|PR 12 병합 확인|' 'qa|6|me/beta#12 확인|' 'qa|6|https://github.com/me/beta/pull/12 확인|'; do
+  o=$(prp "$w"); checkall "저장소가 적혀 있으면 그 PR 만 씀: $w" has "$o" "PR me/beta #12 상태 MERGED" '&&' hasnt "$o" "PR me/alpha" '&&' [ "$(prc 'C|1|3|병합됨')" = 1 ] '&&' [ "$(prc 'C|1|2|병합됨')" = 0 ]
+done
+prp "$(printf 'qa|6|alpha PR 12 병합 확인|\nqa|6|beta 배포 확인|')" >/dev/null
+checkall "다른 할 일의 PR 은 근거로 대지 못하고, 자기 PR 과 커밋은 됨" [ "$(prc 'C|2|3|병합됨')" = 0 ] '&&' [ "$(prc 'C|1|2,3|병합됨')" = 1 ]
 rm -f "$TODOS" "$SH" "$DATA/state/todo-settle.at" "$MEM/journal/$TODAY.md"; cp "$T/share.keep" "$TODOS" 2>/dev/null; cp "$T/share.done" "$DATA/todo-done.txt" 2>/dev/null
 
 echo "== 완료/안 함 표시(data/todo-done.txt): apply_todos 가 거름"

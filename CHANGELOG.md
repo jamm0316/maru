@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Fixed
+- A to-do that mentions a pull request number is no longer removed because another repository has a merged pull request with the same number.
+
 ## [1.10.26] - 2026-12-26
 
 ### Fixed
