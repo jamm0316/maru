@@ -2804,4 +2804,8 @@ div.nt-main{cursor:default}
 .pjx-mr .pjx-n,.pjx-mr small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pjx-mr small,.pjx-mr time{font-size:13px;color:var(--mute)}
 .pjx-mem .dlg-foot-row{justify-content:space-between}
+.pjx-share{display:flex;align-items:center;gap:16px;padding:14px 4px 0}
+.pjx-sx{flex:1;min-width:0;display:grid;gap:3px;font-size:14px}
+.pjx-sx small{font-size:13px;color:var(--mute)}
+.pjx-link{padding:0;border:0;background:none;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .pjx-toast{left:50%;transform:translateX(-50%);bottom:24px;z-index:110}

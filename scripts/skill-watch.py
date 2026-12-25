@@ -218,13 +218,13 @@ def description(path):
     return textclean.safe_text(" ".join(val or []).strip().strip("\"'"), DESC_CHARS)
 
 
-def recent_asks(projects, days, extra):
+def recent_asks(projects, days, extra, data=""):
     """[(시각, 앞 160자)] 새것부터 200개까지. 무엇을 빼는지는 mem-needed.py 의 asks() 를 따른다."""
     spec = importlib.util.spec_from_file_location("mem_needed", os.path.join(HERE, "mem-needed.py"))
     needed = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(needed)
     now = time.time()
-    got = needed.asks(projects, now - days * 86400, now, extra)
+    got = needed.asks(projects, now - days * 86400, now, extra, data)
     out = [(t, txt[:ASK_CHARS]) for t, txt, _ in reversed(got) if not txt.startswith(BRIEF_HEADS)]
     return out[:MAX_ASKS]
 
@@ -306,7 +306,7 @@ def cmd_repeats(a):
             pass
     if not os.path.isdir(a.projects):
         print("되풀이 부탁: 대화 기록 폴더가 없음"); return 0
-    asks = recent_asks(a.projects, a.days, excluded(a.exclude))
+    asks = recent_asks(a.projects, a.days, excluded(a.exclude), a.data)
     groups = []
     if len(asks) >= MIN_ASKS:
         skills = installed(a.skills)

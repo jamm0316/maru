@@ -45,7 +45,7 @@ case $mode in set|drop) instr=$(head -c 200000) ;; esac
 LOCK=$STATE/lock.d
 acquire_lock "$LOCK" "${MEMEDIT_LOCK_TRIES:-6}" || { say "$(T "회고나 새벽 정리가 기억을 고치는 중입니다. 잠시 뒤 다시 해 주세요." "Reflection is updating memory right now. Try again shortly.")"; exit 12; }
 txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
-TXN=$STATE/txn.mem-edit
+TXN=${TXN_HOME:-$STATE}/txn.mem-edit
 PENDING=""   # 스냅샷 뒤 아직 끝맺지 않았으면 1: 신호(앱의 시간 초과 TERM 등)로 끝나도 EXIT 가 되돌린다
 trap '[ -n "$PENDING" ] && { txn_after "$MEM" "$TXN"; txn_restore "$MEM" "$TXN"; log "[$f] 중단되어 되돌림"; }; txn_end "$TXN"; rm -rf "$LOCK"' EXIT
 trap 'exit 143' TERM INT HUP

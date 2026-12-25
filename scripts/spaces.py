@@ -73,7 +73,7 @@ def _derived_reads(env):
 def reads(env=None):
     env = os.environ if env is None else env
     sp = env.get("MARU_SPACE", "")
-    if sp not in ("", "me"): return []
+    if sp not in ("", "me") or env.get("MARU_ROOM"): return []   # 「전체 메모리 사용」을 끈 프로젝트의 대화는 회사 기억도 읽지 않는다
     if config_mismatch(env): return []
     raw = env.get("MARU_SPACE_READS", "")
     if not raw:

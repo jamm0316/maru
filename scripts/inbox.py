@@ -75,12 +75,19 @@ def cmd_add(data, scope, text):
     return 0
 
 
+def shown(data, line):
+    """메모리를 따로 두는 프로젝트의 줄은 그 프로젝트의 대화만, 그 밖의 줄은 다른 대화만 본다(project-memory)."""
+    import rooms
+    m = LINE_RE.match(line)
+    return rooms.visible(data, rooms.row_key(m.group(1), m.group(2)))
+
+
 def valid_lines(data, limit=20):
     """회고에 넘길 줄: 형식이 맞는 것만, 글은 무력화해서."""
     out = []
     for l in _read(_paths(data)[0]):
         l = strip_bad(l.strip())
-        if LINE_RE.match(l): out.append(l)
+        if LINE_RE.match(l) and shown(data, l): out.append(l)
         if len(out) >= limit: break
     return out
 
@@ -101,7 +108,7 @@ def cmd_ids(data, limit):
     """회고에 넘긴 줄의 원문 해시(list 와 같은 줄, 같은 순서). done 이 이 해시로 지운다(다듬은 글과 비교하지 않는다)."""
     n = 0
     for l in _read(_paths(data)[0]):
-        if LINE_RE.match(strip_bad(l.strip())):
+        if LINE_RE.match(strip_bad(l.strip())) and shown(data, strip_bad(l.strip())):
             print(_sha(l)); n += 1
         if n >= limit: break
     return 0

@@ -252,12 +252,23 @@
     const shut = () => { if (busy || (view && !view.leave())) return; closeModal(back); };
     const day = (ms) => T('pjx.mem.at', { d: new Date(ms).toLocaleDateString(lang === 'en' ? 'en-US' : 'ko-KR', { month: lang === 'en' ? 'short' : 'long', day: 'numeric' }) });
     const undo = (slug) => async () => { const r = await pjxCall(window.maru.pjMemWrite(key, 'undo', slug, {})); if (!r.ok) { pjxToast(pjxErr(r)); return; } pjxToast(T('pjx.mem.undone')); if (isOpen() && !view) await list(); };
+    // 「전체 메모리 사용」: 끄면 이 프로젝트의 메모리를 여기서만 쓴다(project-memory)
+    const share = (on) => {
+      const l = el('div', 'pjx-share'); const x = el('div', 'pjx-sx'); const n = el('span', 'pjx-n', T('pjx.mem.share')); n.id = 'pjx-sh'; const d = el('small', '', T('pjx.mem.share.d') + ' '); d.id = 'pjx-shd';
+      const all = pjxBtn('pjx-link', T('pjx.mem.all'), () => { if (busy) return; closeModal(back); openMemory('list'); }); d.append(all); x.append(n, d);
+      const sw = pjxBtn('sw', '', async () => {
+        const r = await run(() => window.maru.pjMemShare(key, !on)); if (!r) return;
+        pjxToast(T(on ? 'pjx.mem.share.off' : 'pjx.mem.share.on')); await list(); box.querySelector('.sw').focus();
+      });
+      sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(on)); sw.setAttribute('aria-labelledby', 'pjx-sh'); sw.setAttribute('aria-describedby', 'pjx-shd');
+      l.append(x, sw); return l;
+    };
     async function list(at, got) {
       const r = got || await run(() => window.maru.pjMems(key)); if (!r || !r.ok) { if (!got) return; err.textContent = pjxErr(got); }
       view = null; const rows = el('div', 'pjx-ms'); box.onkeydown = null;
       for (const m of (r && r.items) || []) { const b = pjxBtn('pjx-mr', '', () => edit(m.slug)); b.dataset.k = m.slug; b.append(el('span', 'pjx-n', m.title), el('small', '', m.desc), el('time', '', day(m.at))); rows.append(b); }
       if (r.ok && !r.items.length) rows.append(el('p', 'pjx-em', T('pjx.mem.none')));
-      box.replaceChildren(head(null, T('pjx.mem')), rows, err);
+      box.replaceChildren(head(null, T('pjx.mem')), rows, share(r.share !== false), err);
       if (!back.hidden) { const f = [...rows.querySelectorAll('.pjx-mr')].find((b) => b.dataset.k === at) || rows.querySelector('.pjx-mr') || box.querySelector('.pjx-ib'); f.focus(); }
     }
     async function edit(slug) {

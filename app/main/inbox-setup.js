@@ -8,7 +8,7 @@ const os = require('os');
 const L = require('../lib');
 const I18N = require('../i18n');
 Object.assign(module.exports, {
-  memDirect, memDirOfScope,
+  memDirect, memDirOfScope, memRoom,
   loadInboxSeen, inboxView, refreshInbox, memWatch, commitProjUi, loadSetup, saveSetup, checkSortAnswer, autoSortTick
 });
 const ST = require('./state');
@@ -639,13 +639,13 @@ function memEditFake(mode, slug, text) { // 시험 화면(MARU_APP_UI=memory): �
   return { ok: true, code: 0, msg: I18N.t(S.lang, 'mem.edit.fakeDone'), before, after: m.body };
 }
 // 스크립트 한 번 -> { code, last }. code -1 은 시간 초과, -2 는 띄우지 못함. last 는 마지막 출력 줄(사용자에게 보일 까닭)
-function memScript(space, mode, f, input) {
+function memScript(space, mode, f, input, o = {}) { // o: { script, env }
   return new Promise((resolve) => {
     let out = ''; let done = false; let child = null;
     const fin = (code) => { if (done) return; done = true; clearTimeout(timer); try { if (code === -1 && child && child.pid) process.kill(-child.pid, 'SIGTERM'); } catch { /* 끝남 */ } resolve({ code, last: out.split('\n').map((s) => s.trim()).filter(Boolean).pop() || '' }); }; // 묶음째 TERM: 모델도 멈추고 스크립트의 EXIT 가 되돌린다
     const timer = setTimeout(() => fin(-1), MEMEDIT_TIMEOUT_MS);
     try {
-      child = require('child_process').spawn('/bin/bash', [path.join(ROOT, 'scripts', 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: SYS.childEnv(true, ST.spaceVarsOf(space)), detached: true });
+      child = require('child_process').spawn('/bin/bash', [path.join(ROOT, 'scripts', o.script || 'mem-edit.sh'), mode, f], { cwd: os.homedir(), stdio: ['pipe', 'pipe', 'ignore'], env: { ...SYS.childEnv(true, ST.spaceVarsOf(space)), ...(o.env || {}) }, detached: true });
       child.stdout.on('data', (d) => { if (out.length < 8192) out += d.toString('utf8'); });
       child.on('error', () => fin(-2)); child.on('close', (c) => fin(c));
       child.stdin.on('error', () => { /* 일찍 끝나면 무시 */ });
@@ -654,11 +654,19 @@ function memScript(space, mode, f, input) {
   });
 }
 // 프로젝트의 메모리 창(projects R14)이 쓰는 길: 모델 없이 set·drop·undo. 「말로 고치기」와 한 번에 하나만 돈다
-async function memDirect(space, mode, slug, input) {
+// room: 메모리를 따로 두는 프로젝트면 그 폴더를 가리키는 환경(project-memory)
+async function memDirect(space, mode, slug, input, room) {
   const f = memEditFile(slug); if (!f || !ROOT || !PERSIST || TEST_UI) return { code: 2, last: '' };
   if (memEditBusy) return { code: 12, last: I18N.t(S.lang, 'mem.edit.busy') };
   memEditBusy = true;
-  try { return await memScript(space, mode, f, input); } finally { memEditBusy = false; memListCache.reset(); memMetasCache.reset(); }
+  try { return await memScript(space, mode, f, input, { env: room }); } finally { memEditBusy = false; memListCache.reset(); memMetasCache.reset(); }
+}
+// 「전체 메모리 사용」 스위치(project-memory): 쌓인 기억과 일지를 옮긴다. mode: off(따로 두기) | on(합치기)
+async function memRoom(space, mode, key) {
+  if (!ROOT || !PERSIST || TEST_UI) return { code: 2, last: '' };
+  if (memEditBusy) return { code: 12, last: '' };
+  memEditBusy = true;
+  try { return await memScript(space, mode, key, '', { script: 'mem-room.sh' }); } finally { memEditBusy = false; memListCache.reset(); memMetasCache.reset(); }
 }
 async function memEditRun(mode, slug, text) {
   if (memEditBusy) return { ok: false, code: 12, msg: I18N.t(S.lang, 'mem.edit.busy') };

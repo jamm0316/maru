@@ -97,6 +97,8 @@ trap 'housekeeping; merge_pending_projects; rm -rf "$LOCK"' EXIT   # 어느 길�
 # 잠금을 기다리는 사이 앱이 「처음부터 다시 시작」 했을 수 있다: 잠금을 쥔 뒤 한 번 더 본다
 if reset_blocks "$tp"; then log "[$short] 잠금 대기 중 처음부터 다시 시작됨 — 회고하지 않음"; record_outcome reflect skip reset; exit 10; fi
 
+# 「전체 메모리 사용」을 끈 프로젝트의 대화면 그 프로젝트의 기억 폴더에 적는다. 스위치가 이 잠금 안에서 바뀌므로 잠금을 쥔 뒤에 정한다(project-memory)
+if ! maru_room "$sid"; then env_fail "[$short] 이 대화의 메모리 폴더를 정하지 못함 — 재시도 대상"; exit 11; fi
 txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
 
 # 진행 상태: 이미 다이제스트한 transcript 줄 수
@@ -150,7 +152,7 @@ prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.m
 ${PJ_OWNER:+$PJ_OWNER
 }다이제스트 파일: $dg"
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
-TXN=$STATE/txn.reflect
+TXN=${TXN_HOME:-$STATE}/txn.reflect
 mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 hist_save_before "회고"
 txn_begin "$MEM" "$TXN" || { env_fail "[$short] 기억 폴더 스냅샷 실패 — 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; rm -rf "$STAGE"; exit 11; }

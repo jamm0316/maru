@@ -248,6 +248,8 @@ txn_end "$TXN"
 if [ -z "$reason" ]; then   # 추천·할 일 목록: 기억 트랜잭션과 독립(lib.sh)
   apply_projects "$STAGE/projects.txt"         # 새 프로젝트 등록: 아래 할 일이 새 슬러그를 참조할 수 있게 먼저(lib.sh)
   apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식)
+  # 메모리를 따로 두는 프로젝트의 할 일은 모델이 보지 못했다: 통째 교체에 지워지지 않게 도로 넣는다. 못 넣으면 이번에는 할 일을 바꾸지 않는다
+  python3 -I "$SCRIPTS/rooms.py" keep-todos "$MARU_DATA" "$STAGE/todos.txt" || rm -f "$STAGE/todos.txt"
   apply_todos "$STAGE/todos.txt" replace       # 정리는 전체를 보고 전체 목록을 내므로 통째로 교체(옛 추천보다 우선)
   apply_goals "$STAGE/goals.txt"               # 목표 장부(기억 폴더 밖 data/goals.txt, 아침 요약의 엮기 재료): 같은 모델 호출에서 나온 것을 통째로 교체
 fi

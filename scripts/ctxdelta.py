@@ -128,6 +128,8 @@ def search_decisions(data, env_project):
     import designdoc
     keys = [k for k, _t, op in designdoc.registry(data) if op][:SEARCH_DEC_PROJECTS]
     if env_project and env_project not in keys: keys.append(env_project)
+    import rooms
+    keys = [k for k in keys if rooms.visible(data, k)]
     out = {}
     for k in keys:
         try: out[k] = decisions(data, k)

@@ -62,7 +62,7 @@ for name in ("reflect.sh", "dream.sh", "mem-edit.sh", "turn-scan.sh"):
     a = next(i for i, l in enumerate(src) if l.startswith("tk_json=1"))
     b = next(i for i, l in enumerate(src) if i > a and l.startswith("  tk_out=")) + 2
     # 실제 스크립트의 「모델 호출 ~ 장부 적기」 구간만 떼어 가짜 claude 로 돌린다
-    body = "\n".join(["if false; then :", "else"] + src[a:b])
+    body = "\n".join(["if false; then :", "else"] * (2 if name == "mem-edit.sh" else 1) + src[a:b])   # mem-edit 는 직접 고치기(set·drop)와 갈리는 겹이 하나 더 있다
     body = body.replace("perl -e 'alarm shift; exec @ARGV' \"$CLAUDE_TIMEOUT\"", "env").replace("perl -e 'alarm shift; exec @ARGV' \"$TIMEOUT\"", "env")
     pre = 'SCRIPTS=%s; LOGS=%s; MODEL=haiku; prompt=p; MEM=%s; STAGE=%s; dg=%s; SKILLS_VIEW=%s; MEM_SETTINGS={}; f=x; IDX=y; MARU_HOME=%s; maru_localized() { printf %%s "$1"; }\n' % (
         os.path.join(repo, "scripts"), os.path.join(T, "shlogs-" + name), T, T, T, T, repo)

@@ -212,9 +212,9 @@ txn_end() { rm -rf "$1" "$1.A" "$1.B" "$1.A.tmp" "$1.pid" "$1.del" "$1.ok"; }
 # lock.d 를 쥔 직후에만 부른다. 2시간 넘은 잠금은 주인이 살아 있어도 넘어오므로, 주인(.pid)이 살아 있는 스냅샷은 건드리지 않는다.
 # 되돌리지 못한 스냅샷은 txn.stuck-<이름> 으로 두고 다음에 다시 한다. txn_recover <memdir>. 항상 0.
 txn_recover() {
-  local s n x pid
-  for s in "$STATE"/txn.*; do
-    n=${s##*/txn.}; n=${n%%.*}; s=$STATE/txn.$n
+  local s n x pid th=${TXN_HOME:-$STATE}   # 따로 두는 메모리의 스냅샷은 그 폴더 곁에 있다: 다른 기억 폴더에 되돌리지 않게
+  for s in "$th"/txn.*; do
+    n=${s##*/txn.}; n=${n%%.*}; s=$th/txn.$n
     ls -d "$s" "$s".* >/dev/null 2>&1 || continue   # 앞 바퀴에서 치웠다
     pid=$(cat "$s.pid" 2>/dev/null)
     if [[ "$pid" =~ ^[0-9]+$ ]] && [ "$pid" != $$ ] && kill -0 "$pid" 2>/dev/null; then continue; fi
@@ -222,7 +222,7 @@ txn_recover() {
       declare -F log >/dev/null && log "중단된 실행 정리: txn.$n 의 검사받지 않은 기억을 실행 전으로 돌림"
       txn_after "$1" "$s"
       if ! txn_restore "$1" "$s" "" recover; then
-        case $n in stuck-*) ;; *) txn_end "$STATE/txn.stuck-$n"; for x in "" .A .B .del; do [ -e "$s$x" ] && mv -f "$s$x" "$STATE/txn.stuck-$n$x"; done ;; esac
+        case $n in stuck-*) ;; *) txn_end "$th/txn.stuck-$n"; for x in "" .A .B .del; do [ -e "$s$x" ] && mv -f "$s$x" "$th/txn.stuck-$n$x"; done ;; esac
         continue
       fi
     fi
@@ -313,7 +313,7 @@ mem_sweep_unused() {
   return 0
 }
 # 실행이 성공으로 끝난 뒤: 상시 규칙의 올림·내림을 다음 마루 세션 시작 알림 파일에 적는다. 실패해도 일을 막지 않는다.
-mem_note_always() { [ -f "$_maru_lib/memuse.py" ] && mkdir -p "$MARU_DATA/state" && python3 -I "$_maru_lib/memuse.py" sync "$1" "$MARU_DATA/state" >/dev/null 2>&1; return 0; }
+mem_note_always() { [ -z "${MARU_ROOM:-}" ] || return 0; [ -f "$_maru_lib/memuse.py" ] && mkdir -p "$MARU_DATA/state" && python3 -I "$_maru_lib/memuse.py" sync "$1" "$MARU_DATA/state" >/dev/null 2>&1; return 0; }
 
 # memory 폴더 검증. 문제가 있으면 이유를 한 줄 출력하고 1 반환.
 # mem_validate <memdir> <실행 전 파일 수(MEMORY.md 제외)>
@@ -1088,6 +1088,7 @@ _space_move_held() {
 # 회고가 끝난 자리(되돌림 스냅샷을 지운 뒤, 개인 잠금을 쥔 채): 방금 만든 회사 소속 기억을 바로 회사 칸으로 보낸다.
 # 회사 칸 잠금을 바로 못 잡으면 그만두고 새벽 정리의 sweep 에 맡긴다. 항상 0.
 space_move_mem() {
+  [ -z "${MARU_ROOM:-}" ] || return 0
   case "${MARU_SPACE:-}" in ""|me) ;; *) return 0 ;; esac
   [ -n "$(python3 -I "$_maru_lib/spaces.py" data-dirs 2>/dev/null)" ] || return 0
   MARU_SPACE_MOVE_TRIES=1 _space_move_held sweep-mem >/dev/null
@@ -1529,7 +1530,8 @@ from todo_cli import load_rows, hide_done
 def rows(d):   # 마루 몫(todos-maru.txt)은 다섯째 칸 maru 를 붙여 함께 보인다(R23)
     f = lambda n: hide_done(load_rows(os.path.join(d, n)), os.path.join(d, "todo-done.txt"), int(now))
     return [x + ("",) for x in f("todos.txt")] + [x + ("|maru",) for x in f("todos-maru.txt")]
-items = rows(data)
+import rooms
+items = [x for x in rows(data) if rooms.visible(data, rooms.row_key(x[0], x[4]))]   # 메모리를 따로 두는 프로젝트의 할 일은 그 프로젝트의 회고만 본다
 if own != "own":
     try:
         import spaces
@@ -1555,6 +1557,7 @@ import datetime, os, re, stat, sys
 root, libdir, now = sys.argv[1:4]
 sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_tag, split_project
+import rooms
 today = datetime.date.fromtimestamp(int(now)); rows = []
 def isdir(p):
     try: return stat.S_ISDIR(os.lstat(p).st_mode)
@@ -1564,6 +1567,7 @@ for tag in sorted(os.listdir(root)):
     if not valid_tag(tag) or not isdir(os.path.join(root, tag)): continue
     for slug in sorted(os.listdir(os.path.join(root, tag))):
         key = tag + "/" + slug
+        if not rooms.visible(os.path.dirname(root), key): continue
         if split_project(key) != (tag, slug) or not isdir(os.path.join(root, key)): continue
         p = os.path.join(root, key, "design.md")
         try:
@@ -1594,7 +1598,8 @@ recent_marks_text() {
 import sys
 sys.path.insert(0, sys.argv[2])
 from textclean import read_todo_done
-rows = read_todo_done(sys.argv[1], int(sys.argv[3]))[::-1][:30]
+import os, rooms
+rows = [r for r in read_todo_done(sys.argv[1], int(sys.argv[3]))[::-1] if rooms.visible(os.path.dirname(sys.argv[1]), rooms.row_key(r[2], r[3]))][:30]
 print("\n".join(("완료: " if r[1] == "done" else "안 함: ") + r[4].replace("{", "(").replace("}", ")") for r in rows))
 PY
   )
@@ -1617,6 +1622,7 @@ import hashlib, os, sys
 _, f, tmp, seenpath, libdir, nowstr = sys.argv[1:7]
 sys.path.insert(0, libdir)
 from textclean import read_todo_done
+import rooms
 def h(m): return hashlib.sha256(("%d|%s|%s" % (m[0], m[1], m[5])).encode("utf-8")).hexdigest()[:16]
 seen = set()
 try:
@@ -1626,8 +1632,8 @@ try:
 except OSError: pass
 lines, ids = [], []
 for m in read_todo_done(f, int(nowstr)):
-    if h(m) in seen: continue
     tag = m[2] + ("/" + m[3] if m[3] else "")
+    if h(m) in seen or not rooms.visible(os.path.dirname(f), tag): continue   # 남의 것은 그 프로젝트의 회고가 자기 일지에 적는다
     lines.append("done|5|%s|%s (사용자가 완료 표시)" % (tag, m[4]) if m[1] == "done" else "decision|4|%s|%s — 하지 않기로 함" % (tag, m[4]))
     ids.append("%d %s" % (m[0], h(m)))
     if len(lines) >= 8: break
@@ -2000,12 +2006,13 @@ hist_head7() { hist_git rev-parse --short=7 HEAD 2>/dev/null | head -1 | tr -cd 
 # @MX:ANCHOR [mem-hist-git] 이력 저장소 초기화·허용 목록 재생성·git 실행
 # @MX:SPEC docs/specs/memory-loop.md
 hist_git() {
-  local gd="$MARU_DATA/history.git"
+  local gd="$MARU_DATA/history.git" wt="$CLAUDE_DIR"
+  if [ -n "${MARU_ROOM:-}" ]; then wt=${MEM%/memory}; gd=$wt/history.git; fi   # 따로 두는 메모리는 이력도 따로 둔다
   if [ ! -d "$gd" ]; then
     mkdir -p "$MARU_DATA" && git init -q --bare "$gd" && git --git-dir="$gd" symbolic-ref HEAD refs/heads/main
     git --git-dir="$gd" config user.name maru; git --git-dir="$gd" config user.email maru@localhost
   fi
-  python3 -I - "$CLAUDE_DIR" "$gd/info/exclude" "$MEM" <<'PY'
+  python3 -I - "$wt" "$gd/info/exclude" "$MEM" <<'PY'
 import os, sys
 wt, out = os.path.realpath(sys.argv[1]), sys.argv[2]
 lines, seen = ["# 자동 생성(hist). 허용 목록 방식: 아래 경로만 추적", "/*"], set()
@@ -2026,14 +2033,14 @@ new = "\n".join(lines) + "\n"
 if not os.path.exists(out) or open(out).read() != new:
     open(out, "w").write(new)
 PY
-  git --git-dir="$gd" --work-tree="$CLAUDE_DIR" "$@"
+  git --git-dir="$gd" --work-tree="$wt" "$@"
 }
 # 이력 저장: hist_commit <메시지> <경로…>. 0=커밋함, 2=바뀐 것 없음, 1=실패(로그 한 줄 + 상태가 바뀔 때 한 번 알림. 다음에 성공하면 풀린다).
 # 실패를 「변경 없음」으로 적지 않는다. 강제 종료가 남긴 git 잠금(index.lock 등)은 10분이 지났을 때만 치운다. 기억 파일은 건드리지 않는다.
 hist_commit() {
   local msg=$1 out rc p ign keep=() lk; shift
   for lk in refs/heads/main.lock HEAD.lock index.lock; do   # 마지막이 index.lock: 아래에서 다시 본다
-    lk=$MARU_DATA/history.git/$lk
+    if [ -n "${MARU_ROOM:-}" ]; then lk=${MEM%/memory}/history.git/$lk; else lk=$MARU_DATA/history.git/$lk; fi
     if [ -f "$lk" ] && [ -n "$(find "$lk" -mmin +10 2>/dev/null)" ]; then rm -f "$lk"; declare -F log >/dev/null && log "이력 저장소의 오래된 잠금을 치움: ${lk##*/}"; fi
   done
   out=$(hist_git add -A -- "$@" 2>&1); rc=$?
@@ -2130,6 +2137,8 @@ maru_mem_check() {
   case $p in /*) ;; *) echo "PROJECTS 가 절대 경로가 아님: $p"; return 1;; esac
   case $p in *//*|*/../*|*/..) echo "PROJECTS 경로가 이상함: $p"; return 1;; esac
   [ -n "$m" ] || { echo "기억 폴더 경로가 비어 있음"; return 1; }
+  # 「전체 메모리 사용」을 끈 프로젝트의 기억 폴더(rooms.py). 셸이 정해 자식에게 넘긴다
+  if [ -n "${MARU_ROOM:-}" ] && [[ "$m" = "$MARU_DATA"/rooms/* ]] && [[ "${m#"$MARU_DATA"/rooms/}" =~ ^[0-9a-f]{12}/memory$ ]]; then return 0; fi
   case $m in /*) ;; *) echo "기억 폴더가 절대 경로가 아님: $m"; return 1;; esac
   case $m in *//*) echo "기억 폴더 경로에 // 가 있음: $m"; return 1;; esac
   case $m in */../*|*/..) echo "기억 폴더 경로에 .. 가 있음: $m"; return 1;; esac
@@ -2197,6 +2206,7 @@ maru_localized() {
   if [ "${MARU_LANG:-}" = en ] && [ -f "$e" ] && [ ! -L "$e" ]; then printf '%s' "$e"; else printf '%s' "$f"; fi
 }
 
+. "$_maru_lib/room.sh"   # maru_room: 대화 id 로 기억 폴더를 정한다(project-memory)
 if _maru_resolve_env; then
   maru_resolve_lang
   export MARU_LANG

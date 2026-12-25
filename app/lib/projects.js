@@ -36,6 +36,7 @@ function pjItem(e) {
   if (pjDirOk(e.dir)) out.dir = e.dir;
   if (e.pin === true) out.pin = true;
   if (e.archived === true) out.archived = true;
+  if (e.room === true) out.room = true; // 「전체 메모리 사용」을 끔(scripts/rooms.py 가 같은 칸을 본다)
   if (PJ_AT(e.usedAt)) out.usedAt = e.usedAt;
   return out;
 }
@@ -74,7 +75,7 @@ function pjPatch(data, key, patch) {
     else if (k === 'desc') { const d = pjCleanDesc(x); if (d === null) return { ok: false, reason: 'desc' }; next.desc = d; }
     else if (k === 'rules') { const r = pjCleanRules(x); if (r === null) return { ok: false, reason: 'rules' }; next.rules = r; }
     else if (k === 'dir') { if (x !== null && !pjDirOk(x)) return { ok: false, reason: 'dir' }; next.dir = x; }
-    else if (k === 'pin' || k === 'archived') { if (typeof x !== 'boolean') return { ok: false, reason: 'invalid' }; next[k] = x; }
+    else if (k === 'pin' || k === 'archived' || k === 'room') { if (typeof x !== 'boolean') return { ok: false, reason: 'invalid' }; next[k] = x; }
     else if (k === 'usedAt') { if (!PJ_AT(x)) return { ok: false, reason: 'invalid' }; next.usedAt = x; }
     else return { ok: false, reason: 'invalid' };
   }
@@ -127,16 +128,20 @@ const pjSessSave = (file, data) => writeJsonAtomic(file, data, 'project-sessions
 const PJ_MEM_BODY_MAX = 20000; // scripts/mem_user.py 의 BODY_MAX·DESC_MAX 와 같다
 const PJ_MEM_DESC_MAX = 240;
 // 기억 파일 한 개의 원문 -> { slug, title, desc, body, at, dead } | null. 이 프로젝트의 것이 아니면 null
+// 메모리를 따로 두는 프로젝트(room)의 폴더에는 그 프로젝트의 기억만 있으므로 모두 보인다
 // @MX:ANCHOR [pj-mem-of] 기억이 이 프로젝트의 것인지 정한다
 // @MX:SPEC docs/specs/projects.md
-function pjMemOf(text, slug, at, key, lang) {
+function pjMemOf(text, slug, at, key, lang, room) {
   const m = P.parseMemoryFile(text, slug, at); if (!m || !isProjectKey(key)) return null;
   const raw = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'); const end = raw.findIndex((l, i) => i > 0 && l.trimEnd() === '---');
   const sc = raw.slice(1, end).map((l) => /^ {2}scope:\s*["']?([^"'\s]+)/.exec(l)).find(Boolean); const tag = key.split('/')[0];
-  if (!(sc && (sc[1] === 'project:' + key || sc[1] === 'tag:' + tag)) && !m.tags.some((t) => t.toLowerCase() === tag)) return null;
+  if (!room && !(sc && (sc[1] === 'project:' + key || sc[1] === 'tag:' + tag)) && !m.tags.some((t) => t.toLowerCase() === tag)) return null;
   const d = P.memoryDisplay(m, lang);
   return { slug, title: d.title, desc: d.description, body: raw.slice(end + 1).join('\n').replace(/^\n+|\s+$/g, ''), at, dead: m.okf.status === 'deprecated' };
 }
+
+// 메모리를 따로 두는 폴더의 이름(scripts/rooms.py base_of 와 같다)
+const pjRoomId = (key) => require('crypto').createHash('sha256').update(key, 'utf8').digest('hex').slice(0, 12);
 
 // 화면 목록: 고정한 것 먼저, 그다음 최근에 쓴 순. counts: { <키>: { wait, busy } }
 function pjList(data, counts) {
@@ -164,7 +169,7 @@ function pjWhen(ms, now) {
 }
 
 const api = {
-  PJ_MEM_BODY_MAX, PJ_MEM_DESC_MAX, pjMemOf, PJ_RULES_MAX, PJ_DESC_MAX, PJ_MAX, pjCleanRules, pjCleanDesc, pjDirOk, pjValidate, pjRead, pjSave, pjPatch, pjKeyFor, pjSessRead, pjSessPut, pjSessSave, pjList, pjChatTitle, pjWhen };
+  PJ_MEM_BODY_MAX, PJ_MEM_DESC_MAX, pjMemOf, pjRoomId, PJ_RULES_MAX, PJ_DESC_MAX, PJ_MAX, pjCleanRules, pjCleanDesc, pjDirOk, pjValidate, pjRead, pjSave, pjPatch, pjKeyFor, pjSessRead, pjSessPut, pjSessSave, pjList, pjChatTitle, pjWhen };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

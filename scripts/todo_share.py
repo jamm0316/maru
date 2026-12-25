@@ -201,9 +201,10 @@ def apply(src, data, mode, now, closed_path=""):
 
 def context(datas, now, en=False):
     """마루 세션 시작 때 넣는 마루 몫 목록. datas: [(앞말, data 폴더)]. 없으면 빈 글."""
+    import rooms
     rows = []
     for pre, d in datas:
-        rows += [(pre, x) for x in hide_done(load_rows(os.path.join(d, NAME)), os.path.join(d, "todo-done.txt"), now)]
+        rows += [(pre, x) for x in hide_done(load_rows(os.path.join(d, NAME)), os.path.join(d, "todo-done.txt"), now) if rooms.visible(d, rooms.row_key(x[0], x[4]))]
     rows = sorted(rows, key=lambda r: -r[1][1])[:MAX_ITEMS]
     if not rows:
         return ""

@@ -671,7 +671,8 @@ def cmd_prompt_docs(data, args):
             with open(dgf, "rb") as fh: digest = fh.read(2 << 20).decode("utf-8", "replace")
     except OSError:
         pass
-    rows = [(k, ti) for k, ti, op in registry(data) if op]
+    import rooms
+    rows = [(k, ti) for k, ti, op in registry(data) if op and rooms.visible(data, k)]
     pick = []
     me = os.environ.get("MARU_PROJECT", "")
     for k, ti in rows:
@@ -792,12 +793,13 @@ def context_index(data, journal_dir, libdir, lang):
     """Maru 세션용: 문서가 골격이 아닌 열린 프로젝트 색인(최대 20개·2000자). 없으면 ''."""
     global LANG
     LANG = lang
+    import rooms
     rows = {k: (ti, op) for k, ti, op in registry(data)}
     order = open_project_lines(os.path.join(data, "projects.txt"), os.path.join(data, "project-state.json"), journal_dir, 200)
     lines, changed, unseen = [], [], []
     for ln in order:
         k = ln.split(" — ", 1)[0]
-        if k not in rows or not rows[k][1]: continue
+        if k not in rows or not rows[k][1] or not rooms.visible(data, k): continue
         tag, slug = split_key(k)
         text = read_doc(doc_path(data, tag, slug)) if tag else None
         if text is None or is_skeleton(text): continue

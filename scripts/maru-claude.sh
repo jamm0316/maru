@@ -189,6 +189,18 @@ if sys.argv[2]:
 if sys.argv[7]:   # 폴더 없는 프로젝트(projects R7)
     r = sys.argv[7]
     d["claudeMdExcludes"] = [r + "/" + x for x in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/rules/**")]
+    # 「전체 메모리 사용」을 끈 프로젝트(project-memory R4): 마루 폴더 안이라 전체 기억이 자동으로 실릴 수 있어 끈다. 이 프로젝트의 기억은 훅(session-context.sh)이 낸다. 끈 것인지 알 수 없으면 끈 것으로 본다
+    import os
+    p = sys.argv[8].split("/project-files/", 1)
+    try:
+        with open(os.path.join(p[0], "project-config.json"), "rb") as fh:
+            shared = json.loads(fh.read(4194304))["items"].get("/".join(p[1].split("/")[:2]), {}).get("room") is not True
+    except FileNotFoundError:
+        shared = True
+    except Exception:
+        shared = False
+    if not shared:
+        d["autoMemoryEnabled"] = False
 # language: 붙일 JSON 이 있을 때만(맨 뒤 키라 아래 case 의 앞머리 검사는 그대로). 사용자 설정(현재 폴더의 .claude/settings.local.json, settings.json, 사용자 설정)에 language 가 있으면 그것을 따른다
 if d and sys.argv[5] in ("ko", "en"):
     import os
@@ -206,7 +218,7 @@ if d and sys.argv[5] in ("ko", "en"):
     if not own:
         d["language"] = "korean" if sys.argv[5] == "ko" else "english"
 print(json.dumps(d, separators=(",", ":")))
-' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" "$fg_arg" "$pf_arg" 2>/dev/null) || sj=""
+' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" "$fg_arg" "$pf_arg" "$shere" 2>/dev/null) || sj=""
     case "$sj" in
       '{"hooks":{'*|'{"statusLine":{'*|'{"claudeMdExcludes":'*)
         sset=(--settings "$sj")

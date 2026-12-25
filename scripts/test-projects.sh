@@ -91,6 +91,13 @@ O=$(run "$F/data/project-files/t/s"); has "총괄 CLAUDE.md 를 뺌" "$O" "\"cla
 hasnt "다른 폴더에서는 빼지 않음" "$(run "$F/data/other")" claudeMdExcludes
 O=$(run "$F/data/project-files/t/s" MARU_NO_STATE_HOOKS=1 MARU_NO_USAGE_STATUS=1); has "훅을 안 붙여도 뺌" "$O" claudeMdExcludes
 
+room() { printf '{"v":1,"items":{"t/s":{"name":"글","made":1%s}}}' "$1" > "$F/data/project-config.json"; }
+room ',"room":true'; has "전체 메모리를 끄면 자동 기억을 끔" "$(run "$F/data/project-files/t/s")" '"autoMemoryEnabled":false'
+hasnt "다른 폴더의 대화는 그대로" "$(run "$F/data/other")" autoMemoryEnabled
+room ''; hasnt "전체 메모리를 쓰면 그대로" "$(run "$F/data/project-files/t/s")" autoMemoryEnabled
+printf '{' > "$F/data/project-config.json"; has "설정을 못 읽으면 끔" "$(run "$F/data/project-files/t/s")" '"autoMemoryEnabled":false'
+rm -f "$F/data/project-config.json"; hasnt "설정이 없으면 그대로" "$(run "$F/data/project-files/t/s")" autoMemoryEnabled
+
 # 기억 색인: 폴더 없는 프로젝트의 대화는 마루 폴더 안이지만, git 저장소가 아닌 마루(앱이 관리하는 복사본)에서는 자동 로드가 없어 훅이 낸다
 FM=$F/cp/$(printf '%s' "$F" | sed 's/[^A-Za-z0-9]/-/g')/memory; mkdir -p "$FM"; printf -- '- [IDX_LINE](a.md) — x\n' > "$FM/MEMORY.md"
 pf() { printf '{"hook_event_name":"SessionStart","source":"startup","session_id":"%s","cwd":"%s"}' "$S2" "$1" | env -i PATH="$PATH" HOME="$H" MARU_DATA="$F/data" PROJECTS="$F/cp" TMPDIR="$T" bash "$F/scripts/session-context.sh" 2>/dev/null; }

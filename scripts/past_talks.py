@@ -11,6 +11,7 @@ import json, os, re, sys, time
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rooms
 from textclean import redact_secrets, safe_text, strip_bad
 
 DAYS, MAX = 30, 50
@@ -75,6 +76,7 @@ def candidates(projects, days, mx):
     """최근 days 일 안에 고친 대화 기록을 새것부터 mx 개까지. 파일을 열지 않는다."""
     since = time.time() - days * 86400
     found = []
+    shown = rooms.sid_shown(os.environ.get("MARU_DATA") or os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "data"))
     try:
         dirs = sorted(os.listdir(projects))
     except OSError:
@@ -88,7 +90,7 @@ def candidates(projects, days, mx):
         except OSError:
             continue
         for n in names:
-            if not UUID.match(n):
+            if not UUID.match(n) or not shown(n[:-6]):
                 continue
             f = os.path.join(p, n)
             try:
