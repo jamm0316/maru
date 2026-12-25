@@ -92,8 +92,8 @@ def pr_nums(text):
 
 
 # @MX:ANCHOR [todo-settle-pr] 할 일에 저장소와 PR 번호가 함께 적혀 있을 때만 그 PR 의 상태를 근거로 쓴다
-# @MX:REASON 번호는 저장소마다 겹친다. 번호만 보고 넣으면 다른 저장소의 병합 기록으로 안 끝난 일을 지운다
 # @MX:SPEC docs/specs/todos.md
+# @MX:REASON 번호는 저장소마다 겹친다. 번호만 보고 넣으면 다른 저장소의 병합 기록으로 안 끝난 일을 지운다
 def pr_facts(gh, ghrepos, refs):
     """ghrepos: [(owner/name, cwd)], refs: pr_refs 의 값. -> [(근거 글, {할 일 번호})]"""
     out, known = [], {r[0].lower(): r for r in ghrepos}
