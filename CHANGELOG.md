@@ -6,6 +6,13 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.24] - 2026-12-25
+
+### Fixed
+- From your personal space, Maru can now open a chat in a company project folder.
+- When a chat can't be opened, Maru tells you why instead of saying the app didn't answer.
+- Moving a calendar event to a new time works more reliably.
+
 ## [1.10.23] - 2026-12-25
 
 ### Added
