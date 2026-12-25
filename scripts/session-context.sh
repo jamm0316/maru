@@ -27,6 +27,23 @@ sys.path.insert(0, libdir)
 from textclean import strip_bad, neutralize_body, defang_angle, TAG_CHARS, SLUG_CHARS
 TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144
 MAX_ITEM, MAX_MEM_LINE = 200, 300
+# Claude Code 는 훅 하나의 표준출력이 10,000자(UTF-16 단위)를 넘으면 전부 파일로 빼고 앞 2,000자만 모델에 준다. 그러면 설계 문서와 기억이 조용히 빠지므로 여기서 먼저 맞춘다.
+HOOK_CAP, PAST_FLOOR, DOC_FLOOR = 9800, 1500, 2000
+
+def size(s):
+    """훅 출력 상한이 세는 길이(UTF-16 단위). 이모지는 2로 센다."""
+    return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+def fit_block(text, budget):
+    """블록 안 줄만 뒤에서부터 빼 budget 에 맞춘다. 첫 줄(머리말)과 `<` 로 시작하는 줄(여닫는 표지)은 남긴다. 그래도 넘으면 빈 글."""
+    lines = text.split("\n")
+    total = size(text)
+    for i in range(len(lines) - 1, 0, -1):
+        if total <= budget: break
+        if lines[i] and not lines[i].startswith("<"):
+            total -= size(lines[i]) + 1
+            lines[i] = None
+    return "\n".join(l for l in lines if l is not None) if total <= budget else ""
 # 셸(apply_journal)이 쓰는 형식과 정확히 같은 줄만 내보낸다. 그 밖의 줄은 파일에 무엇이 있든 조용히 버린다.
 HDR = re.compile(r"^## ([0-9]{2}:[0-9]{2})(?: ([0-9A-Za-z가-힣._-]{1,24}))? \(([0-9A-Za-z-]{8})\)$")
 # 항목: `- [종류] (중요도) 문장` 또는 태그가 있으면 `- [종류] (중요도) @태그 문장`, 프로젝트면 `@태그/슬러그 문장`(옛 날짜 파일은 앞의 형식). 날짜 파일은 최상위 것만 읽는다(journal/archive/ 는 읽지 않음).
@@ -194,16 +211,22 @@ def pack(secs, budget, first_any=True):
         if stop: break
     return parts, used
 
-out = ""
-if sections or co_sections:
-    budget = TOTAL_CAP - len(HEAD) - len(JO) - len(JC) - (len(mem_text) + 1 if mem_text else 0)
-    own_budget = budget - budget // 3 if co_sections else budget
-    parts, used = pack(sections, own_budget)
-    if co_sections:
-        cparts, _cu = pack(co_sections, budget - used, not parts)
-        parts += cparts
-    if parts: out = HEAD + JO + "".join(parts) + JC
-if mem_text: out = (out + "\n" if out else "") + mem_text
+def past_text(cap):
+    """지난 기록 부분(일지 + 기억 색인). cap 이 작으면 일지부터 줄고, 그래도 넘으면 색인 줄을 뒤에서부터 뺀다."""
+    m = mem_text if size(mem_text) <= cap else fit_block(mem_text, cap)
+    res = ""
+    if sections or co_sections:
+        budget = min(TOTAL_CAP, cap) - len(HEAD) - len(JO) - len(JC) - (size(m) + 1 if m else 0)
+        own_budget = budget - budget // 3 if co_sections else budget
+        parts, used = pack(sections, own_budget)
+        if co_sections:
+            cparts, _cu = pack(co_sections, budget - used, not parts)
+            parts += cparts
+        if parts: res = HEAD + JO + "".join(parts) + JC
+    if m: res = (res + "\n" if res else "") + m
+    return res
+
+out = ""   # 지난 기록 뒤에 붙는 것(설계 문서, 마루 몫, 알림 한 줄). 지난 기록은 남는 자리를 보고 맨 나중에 앞에 붙인다.
 # ---- 프로젝트 설계 문서(단일 원천): 자식 세션(MARU_PROJECT)이면 그 문서, 마루 세션이면 문서가 채워진 열린 프로젝트 색인. 문서가 없으면 아무것도 더하지 않는다(출력 그대로).
 design_text = ""
 try:
@@ -215,7 +238,6 @@ try:
             design_text = designdoc.context_index(data_dir, jd, libdir, "en" if LANG_EN else "ko")
 except Exception:
     design_text = ""
-if design_text: out = (out + "\n" if out else "") + design_text
 # 마루 세션: 마루가 맡은 일(todos-maru.txt, todos.md R24). 사용자의 할 일 목록에는 보이지 않으므로 여기서 마루가 안다.
 try:
     if data_dir.startswith("/") and not env_project and cwd and os.path.realpath(cwd) == os.path.realpath(home):
@@ -245,10 +267,11 @@ try:
 except Exception:
     pass
 # 상시 규칙 본문(spaces R9): 칸·세션 종류(마루 세션·하위 세션·다른 폴더)와 상관없이 같은 정의로 맨 앞(언어·칸 안내 다음)에 싣는다. 요지 한 줄만으로는 세부 형식이 전해지지 않는다.
+lead = rules_text = ""
 try:
     import startmem
     rules_text = startmem.rules(mem, LANG_EN)
-    if rules_text: out = rules_text + ("\n" + out if out else "")
+    if rules_text: lead = rules_text
 except Exception:
     pass
 # 회사 칸 안내: 개인 내용이 있다·없다를 짐작해 말하지 않게 고정 문장으로 답하게 한다. 이 칸에서 읽어도 되는 캘린더·미리 알림 목록은 회사 data/state/lists.json 에서(그 회사 몫만 있다)
@@ -280,11 +303,22 @@ try:
         else:
             sline += ("[Maru lists] No Calendar/Reminders list is assigned to this space. Do not read them; say \"Company events are read once you pick lists in Settings.\"\n" if LANG_EN
                       else "[Maru 목록] 이 칸에 정한 캘린더·미리 알림 목록이 없습니다. 읽지 말고 『회사 일정은 설정에서 목록을 정하면 읽어요.』라고 답합니다.\n")
-        out = sline + out
+        lead = sline + lead
 except Exception:
     pass
-if LANG_EN: out = LANG_LINE + out   # en 은 내용이 없어도 언어 한 줄은 항상 낸다
-elif not inside: out = LANG_LINE_KO + out   # ko 는 마루 저장소 밖 세션에만(안에서는 CLAUDE.md 가 한국어라 그대로)
+if LANG_EN: lead = LANG_LINE + lead   # en 은 내용이 없어도 언어 한 줄은 항상 낸다
+elif not inside: lead = LANG_LINE_KO + lead   # ko 는 마루 저장소 밖 세션에만(안에서는 CLAUDE.md 가 한국어라 그대로)
+# 합치기: 규칙·칸 안내 → 지난 기록 → 설계 문서·맡은 일. 넘칠 때 줄이는 순서는 일지 → 기억 색인 → 설계 문서 본문이다.
+body = "\n".join(x for x in (design_text, out) if x)
+over = size(lead) + size(body) + 3 + min(PAST_FLOOR, size(past_text(TOTAL_CAP))) - HOOK_CAP
+if over > 0 and design_text:
+    try: design_text = designdoc.shrink(design_text, max(DOC_FLOOR, size(design_text) - over), "en" if LANG_EN else "ko")
+    except Exception: pass
+    body = "\n".join(x for x in (design_text, out) if x)
+room = HOOK_CAP - size(lead) - size(body) - 3
+past = past_text(room) if room > 0 else ""
+out = "\n".join(x for x in (past, body) if x)
+if lead: out = lead + ("\n" if rules_text and out else "") + out
 if out: sys.stdout.write(out)
 PY
 exit 0

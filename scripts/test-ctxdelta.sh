@@ -351,6 +351,47 @@ check "훅 정의 원본(maru-hooks.json)에 같은 훅 두 개가 있고 instal
 check "uninstall.sh 가 context-delta 훅을 제거하는 줄을 가짐" sh -c 'grep -q "hook-list --file" "$1" && grep -q "context-delta.sh" "$2"' _ "$REPO/uninstall.sh" "$REPO/scripts/maru-hooks.json"
 check "doctor 가 변경분 훅 점검 줄을 가짐" sh -c 'grep -q "변경분 훅(context-delta.sh)" "$1"' _ "$REPO/bin/maru"
 
+echo "== 시작 출력 상한(훅 하나 10,000자, R15)"
+# 상한을 넘으면 Claude Code 가 출력을 파일로 빼고 앞 2,000자만 준다. 규칙·일지·색인·설계 문서를 모두 가득 채워 본다. 파일은 따로 둔 폴더에 만들어 앞 시험과 섞이지 않게 한다.
+CF=$T/cap; CMEM=$CF/projects/$SLUG/memory; CDATA=$CF/data
+mkdir -p "$CMEM/journal" "$CDATA/state" "$CDATA/projects/t/alpha"
+printf 't|alpha|알파\n' > "$CDATA/projects.txt"
+"$REAL_PY" -I - "$CMEM" "$CDATA" <<'PY'
+import datetime, os, sys
+mem, data = sys.argv[1:3]
+w = lambda p, t: open(p, "w", encoding="utf-8").write(t)
+idx = []
+for i in range(4):
+    w(os.path.join(mem, "feedback-rule-%d.md" % i), "---\nname: rule-%d\ndescription: 규칙 %d\nmetadata:\n  load: always\n  scope: global\n  type: feedback\n---\n" % (i, i) + "\n".join("규칙%d-%02d 😀 " % (i, j) + "가" * 60 for j in range(18)) + "\n")
+for i in range(60):
+    w(os.path.join(mem, "t-%d.md" % i), "---\nname: t-%d\ndescription: 기억 %d %s\nmetadata:\n  load: cue\n  scope: project:t/alpha\n  type: project\n---\n본문\n" % (i, i, "나" * 80))
+    idx.append("- [기억 %d](t-%d.md) — %s" % (i, i, "나" * 80))
+w(os.path.join(mem, "INDEX.txt"), "\n".join(idx) + "\n")
+day = datetime.date.today().isoformat()
+w(os.path.join(mem, "journal", day + ".md"), "".join("## %02d:00 proj (abcd%04d)\n" % (h, h) + "".join("- [한 일] (5) @t/alpha 일지 %d-%d %s\n" % (h, k, "다" * 100) for k in range(6)) for h in range(20)))
+doc = "# 알파\n\n## 목표\n- 표식목표\n\n## 범위와 비범위\n- 시험\n\n## 결정\n" + "".join("- D-%d (2026-12-01): 결정 %s\n" % (i, "라" * 120) for i in range(1, 60)) + "\n## 미결\n- 없음\n\n## 현재 상태\n- 시험\n\n## 다음 할 일\n- 시험\n\n## 참고\n- 없음\n"
+w(os.path.join(data, "projects/t/alpha/design.md"), doc)
+w(os.path.join(data, "todos-maru.txt"), "".join("%d|t/alpha|맡은 일 %s\n" % (i, "마" * 100) for i in range(40)))
+PY
+u16() { printf '%s' "$1" | "$REAL_PY" -I -c 'import sys;print(len(sys.stdin.buffer.read().decode("utf-8").encode("utf-16-le"))//2)'; }
+capstart() { # <cwd> [환경...]
+  local c=$1; shift
+  "$REAL_PY" -I -c 'import json,sys;print(json.dumps({"session_id":"sid-cap","hook_event_name":"SessionStart","source":"startup","cwd":sys.argv[1]}))' "$c" \
+    | run_env MARU_DATA="$CDATA" PROJECTS="$CF/projects" "$@" -- bash "$REPO/scripts/session-context.sh"
+}
+for lang in ko en; do
+  out=$(capstart "$CWD" MARU_PROJECT=t/alpha MARU_LANG=$lang MARU_SPACE=company/acme MARU_SPACE_NAME=Acme); n=$(u16 "$out")
+  check "$lang 하위 세션: 모두 가득 차도 10,000자 안쪽($n)" [ "$n" -le 10000 ]
+  check "$lang 하위 세션: 자리를 헛되이 비우지 않음($n)" [ "$n" -ge 8500 ]
+  check "$lang 하위 세션: 상시 규칙이 남음" has "$out" "<maru-rules>"
+  check "$lang 하위 세션: 설계 문서 앞부분과 닫는 표지가 남음" sh -c 'case "$1" in *표식목표*"</maru-design-doc>"*) exit 0;; esac; exit 1' _ "$out"
+  check "$lang 하위 세션: 설계 문서가 잘렸다고 알림" sh -c 'case "$1" in *"이하 생략"*|*truncated*) exit 0;; esac; exit 1' _ "$out"
+  check "$lang 하위 세션: 여는 표지와 닫는 표지 수가 같음" sh -c '[ "$(printf %s "$1" | grep -c "^<maru-")" = "$(printf %s "$1" | grep -c "^</maru-")" ]' _ "$out"
+done
+out=$(capstart "$REPO"); n=$(u16 "$out")
+check "마루 세션: 모두 가득 차도 10,000자 안쪽($n)" [ "$n" -le 10000 ]
+check "마루 세션: 설계 문서 색인이 남음" has "$out" "</maru-projects>"
+
 echo
 echo "통과 $((N-FAIL)) / $N"
 [ "$FAIL" -eq 0 ]

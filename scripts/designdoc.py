@@ -742,6 +742,25 @@ def context_for_project(data, key, lang):
     return head + note + "<maru-design-doc>\n" + body + "\n</maru-design-doc>\n"
 
 
+def shrink(ctx, budget, lang):
+    """context_for_project·context_index 결과를 budget 글자(UTF-16 단위)로 줄인다. 표지 안 본문의 뒤쪽 줄만 빼고 안내 글은 그대로 둔다."""
+    global LANG
+    LANG = lang
+    def size(x): return len(x.encode("utf-16-le", "surrogatepass")) // 2
+    m = re.search(r"<(maru-design-doc|maru-projects)>\n", ctx)
+    if not m or size(ctx) <= budget: return ctx
+    close = ctx.rindex("</%s>" % m.group(1))
+    more = T("…(이하 생략. 나머지는 위 경로의 파일에서 읽는다)", "...(truncated; read the rest from the file above)") if m.group(1) == "maru-design-doc" else T("…(이하 생략)", "...(truncated)")
+    old = (T("…(이하 생략)", "...(truncated)"),)
+    lines = [l for l in ctx[m.end():close].rstrip("\n").split("\n") if l not in old]
+    room = budget - size(ctx[:m.end()]) - size(ctx[close:]) - size(more) - 1
+    keep, n = [], 0
+    for l in lines:
+        if n + size(l) + 1 > room: break
+        keep.append(l); n += size(l) + 1
+    return ctx[:m.end()] + "\n".join(keep + [more]) + "\n" + ctx[close:]
+
+
 DEC_LINE_RE = re.compile(r"^- (D-\d{1,4}) \((\d{4}-\d{2}-\d{2})\): (.+)$")
 
 
