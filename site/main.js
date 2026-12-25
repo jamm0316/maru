@@ -38,7 +38,7 @@
     $$('.lang button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-lang') === lang ? 'true' : 'false'); });
   }
   $$('.lang button').forEach(function (b) {
-    b.addEventListener('click', function () { lang = b.getAttribute('data-lang'); store(lang); apply(); });
+    b.addEventListener('click', function () { lang = b.getAttribute('data-lang'); store(lang); apply(); build(); });
   });
   $$('[data-link]').forEach(function (a) { var u = LINKS[a.getAttribute('data-link')]; if (u) a.setAttribute('href', u); });
   // 버전 표시: copy.js 의 다운로드 파일 이름(Maru-<버전>-arm64.dmg)에서 읽는다. 릴리스 때 그 이름만 바꾸면 따라 바뀐다
@@ -83,6 +83,9 @@
   function rng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
   function hash(n) { var v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); }
   function noise(x) { var i = Math.floor(x), f = x - i; f = f * f * (3 - 2 * f); return mix(hash(i), hash(i + 1), f); }
+
+  // The phone layout. A phone held sideways is wide and low, so it gets the desk layout.
+  function phone() { return window.innerWidth <= 860 && window.innerHeight > 500; }
 
   /* ---------- the ridge ---------- */
   function fit(cv, w, h, cap) {
@@ -230,14 +233,15 @@
   var Story = (function () {
     var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights');
     var copy = $('.hero-copy'), hint = $('.hint'), labels = $('.labels'), caps = $$('.caps p'), aura = $('.stage .aura'), pet = $('.stage .hero-dog');
-    var W = 0, H = 0, peak = 0, G = null, L = [], groups = 0, pos = 0, SIZE = 280;
+    var W = 0, H = 0, peak = 0, G = null, L = [], groups = 0, pos = 0, SIZE = 280, low = false;
     var WHEN = [[0.04, 0.27], [0.30, 0.49], [0.52, 0.63], [0.67, 2]];
     function build() {
-      var small = window.innerWidth < 860, r = rng(7), k, i;
+      var small = phone(), r = rng(7), k, i;
       W = root.clientWidth; H = $('.stage').clientHeight; if (calm) H = window.innerHeight;
-      peak = H * (small ? 0.865 : 0.845); SIZE = clamp(H * (small ? 0.30 : 0.31), 170, 330);
-      if (small) SIZE = Math.min(SIZE, H - copy.offsetHeight - copy.offsetTop - H * 0.135 + 24);
-      SIZE = Math.max(150, SIZE); pet.style.setProperty('--dog', SIZE + 'px');
+      peak = H * (small ? 0.865 : 0.845);
+      // Maru fits between the words and the ridge. With no room (a low window), Maru comes in once the words have gone.
+      var room = (peak - copy.offsetTop - copy.offsetHeight - 16) / 0.8; SIZE = clamp(H * (small ? 0.30 : 0.31), 120, 330);
+      low = room < 140 && !calm; if (!low) SIZE = clamp(room, 110, SIZE); pet.style.setProperty('--dog', SIZE + 'px');
       stars(fit(sky, W, H, 2), W, H, small ? 90 : 220, 0.78);
       for (i = 0; i < 4; i++) {
         hills[i].style.height = H * 1.35 + 'px'; var g = fit(hills[i], W, H * 1.35, 1.5);
@@ -259,7 +263,7 @@
     function draw(now, still) {
       var max = H * 3.6, y = still ? max : clamp(window.scrollY - sec.offsetTop, 0, max);
       pos = still ? y : Math.abs(y - pos) < 0.4 ? y : pos + (y - pos) * 0.16;
-      var v = pos / H, q = clamp((v - 0.3) / 3.1, 0, 1), i, k, small = window.innerWidth < 860;
+      var v = pos / H, q = clamp((v - 0.3) / 3.1, 0, 1), i, small = phone();
       var out = seg(v, 0.08, 0.5), lift = still ? 0 : seg(q, 0.50, 0.92) * H * (small ? 0.17 : 0.20), near = still ? 1 : 1 + seg(q, 0.5, 0.92) * 0.22;
       if (!still) {
         copy.style.opacity = labels.style.opacity = 1 - out; copy.style.transform = 'translateY(' + -pos * 0.55 + 'px)'; copy.style.visibility = out > 0.98 ? 'hidden' : '';
@@ -273,6 +277,7 @@
         aura.style.opacity = 1 - seg(q, 0.30, 0.52) * 0.72 + seg(q, 0.62, 0.9) * 0.72;
         aura.style.transform = 'translateY(' + -lift * 0.8 + 'px)';
       }
+      pet.style.opacity = low ? seg(v, 0.35, 0.6) : 1;
       pet.style.transform = 'translate3d(' + W / 2 + 'px,' + (peak - lift + 3) + 'px,0) scale(' + near + ')';
       Dog.mood('hero', q > 0.27 && q < 0.6 ? 'think' : q > 0.8 ? 'done' : 'idle');
       G.clearRect(0, 0, W, H); G.globalCompositeOperation = 'lighter';
@@ -302,19 +307,37 @@
     function show(n) {
       at = n; var c = Math.floor(n / 3);
       scr.forEach(function (e, i) { e.classList.toggle('on', i === n); });
-      items.forEach(function (e, i) { e.classList.toggle('on', i === n); $('button', e).setAttribute('aria-expanded', i === n ? 'true' : 'false'); });
+      items.forEach(function (e, i) { e.classList.toggle('on', i === n); $('button', e).setAttribute('aria-current', i === n ? 'true' : 'false'); });
       ticks.forEach(function (e, i) { e.classList.toggle('on', i === n); });
       chaps.forEach(function (e, i) { e.classList.toggle('on', i === c); }); wash.forEach(function (e, i) { e.classList.toggle('on', i === c); });
       kids.forEach(function (e, i) { e.className = e.className.replace(/ (busy|fin|wait|off)/g, '') + (SIDE[n][i] ? ' ' + SIDE[n][i] : ''); });
     }
-    items.forEach(function (li, i) { $('button', li).addEventListener('click', function () { window.scrollTo({ top: sec.offsetTop + span() * (i + 0.5) / 9, behavior: calm ? 'auto' : 'smooth' }); }); });
+    function go(i, how) { window.scrollTo({ top: sec.offsetTop + span() * (i + 0.5) / 9, behavior: how }); }
+    items.forEach(function (li, i) {
+      var b = $('button', li);
+      b.addEventListener('click', function () { go(i, calm ? 'instant' : 'smooth'); });
+      // Reached with the Tab key: bring its screen into view.
+      b.addEventListener('focus', function () { if (b.matches(':focus-visible')) go(i, 'instant'); });
+    });
+    show(0);
     return {
       sec: sec,
+      // A screen that does not fit its window is set in smaller type.
+      build: function () {
+        scr.forEach(function (e) {
+          if (!e.firstElementChild) return;
+          for (var f = 1; f > 0.7; f -= 0.04) {
+            e.style.fontSize = f + 'em'; var c = getComputedStyle(e), need = parseFloat(c.paddingTop) * 2 - parseFloat(c.rowGap);
+            Array.prototype.forEach.call(e.children, function (x) { need += x.offsetHeight + parseFloat(c.rowGap); });
+            if (need <= e.clientHeight) break;
+          }
+        });
+      },
       draw: function () {
         var p = clamp((window.scrollY - sec.offsetTop) / span(), 0, 0.9999), n = Math.floor(p * 9);
         if (n !== at) show(n);
         pos = calm ? p : pos + (p - pos) * 0.12; ph = calm ? (n === 8 ? 1 : 0) : ph + ((n === 8 ? 1 : 0) - ph) * 0.11;
-        var small = window.innerWidth < 860, u = (pos * 3) % 1, c = calm ? 0.5 : u, k = small ? 0.42 : 1, enter = calm ? 0 : clamp((sec.offsetTop - window.scrollY) / window.innerHeight, 0, 1);
+        var small = phone(), u = (pos * 3) % 1, c = calm ? 0.5 : u, k = small ? 0.42 : 1, enter = calm ? 0 : clamp((sec.offsetTop - window.scrollY) / window.innerHeight, 0, 1);
         var e = ease(ph);
         mac.style.opacity = 1 - e; mac.style.visibility = ph > 0.985 ? 'hidden' : '';
         mac.style.transform = 'translate3d(0,' + enter * 160 + 'px,' + -e * 260 + 'px) rotateY(' + mix(-19, -11, c) * k + 'deg) rotateX(' + mix(7, 4, c) * k + 'deg)';
