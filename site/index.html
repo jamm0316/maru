@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Maru — Many agents. One conversation.</title>
-<meta name="description" content="Maru keeps the context. You don't have to paste the same context every time.">
+<title>Maru — Pick up where you left off.</title>
+<meta name="description" content="Maru notes what you decide in Claude Code, then finds it in your next conversation.">
 <meta name="theme-color" content="#06060B">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Maru — Many agents. One conversation.">
-<meta property="og:description" content="Maru keeps the context. You don't have to paste the same context every time.">
+<meta property="og:title" content="Maru — Pick up where you left off.">
+<meta property="og:description" content="Maru notes what you decide in Claude Code, then finds it in your next conversation.">
 <meta property="og:image" content="https://jamm0316.github.io/maru/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -16,7 +16,7 @@
 <link rel="icon" href="assets/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/pretendard.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 <script>document.documentElement.classList.add('js');if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('calm');</script>
 </head>
 <body>
@@ -25,9 +25,9 @@
 <header class="nav">
   <a class="brand" href="#top" aria-label="Maru"><img src="assets/logo.png" alt="" width="30" height="30"><span>Maru</span></a>
   <nav class="nav-links" data-i18n-attr="aria-label:a11y.menu">
-    <a href="#how" data-i18n="nav.how"></a>
     <a href="#try" data-i18n="nav.try"></a>
-    <a href="#day" data-i18n="nav.day"></a>
+    <a href="#how" data-i18n="nav.how"></a>
+    <a href="#get" data-i18n="nav.get"></a>
     <a href="#faq" data-i18n="nav.faq"></a>
   </nav>
   <div class="nav-end">
@@ -51,12 +51,7 @@
     <canvas class="cv hill" id="hill1"></canvas>
     <canvas class="cv hill" id="hill0"></canvas>
     <canvas class="cv" id="lights"></canvas>
-    <div class="hero-dog"><div class="dog" id="dog-hero" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div></div>
-    <div class="labels" aria-hidden="true">
-      <span class="lb lb1"><i></i><span data-i18n="hero.l1"></span></span>
-      <span class="lb lb2"><i></i><span data-i18n="hero.l2"></span></span>
-      <span class="lb lb3"><i></i><span data-i18n="hero.l3"></span></span>
-    </div>
+    <div class="hero-dog"><div class="dog" id="dog-hero" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div><p class="b say" data-i18n="hero.say"></p></div>
     <div class="hero-copy">
       <h1 class="h-hero"><span data-i18n="hero.h1a"></span> <span data-i18n="hero.h1b"></span></h1>
       <p class="lede"><span data-i18n="hero.sub1"></span> <span data-i18n="hero.sub2"></span></p>
@@ -65,123 +60,105 @@
         <a class="btn btn-g" data-link="github" data-i18n="hero.github"></a>
       </div>
       <p class="req" data-i18n="s6.req"></p>
-      <noscript><div class="noscript"><p><strong>Many agents. One conversation.</strong></p><p>Hand your Claude Code work to Maru. What you decide is remembered and carries into the next conversation.</p><p>macOS 15 or later · Apple Silicon · Claude Code installed · a Claude subscription</p><p><a href="https://github.com/jamm0316/maru/releases">Download Maru for Mac</a> · <a href="https://github.com/jamm0316/maru">GitHub</a></p></div></noscript>
+      <noscript><div class="noscript"><p><strong>New conversation. Pick up where you left off.</strong></p><p>Maru notes what you decide in Claude Code, then finds it in your next conversation.</p><p>macOS 15 or later · Apple Silicon · Claude Code · a Claude subscription</p><p><a href="https://github.com/jamm0316/maru/releases">Download Maru for Mac</a> · <a href="https://github.com/jamm0316/maru">GitHub</a></p></div></noscript>
     </div>
     <p class="hint" data-i18n="hero.scroll"></p>
     <div class="caps">
       <p data-i18n="st.1"></p>
       <p data-i18n="st.2"></p>
-      <p data-i18n="st.3"></p>
       <p data-i18n="st.4"></p>
     </div>
   </div>
 </section>
 
-<section class="tour" id="how">
-  <div class="pin">
-    <div class="wash wash0"></div><div class="wash wash1"></div><div class="wash wash2"></div>
-    <div class="ticks" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <div class="chaps">
-      <div class="chap" data-c="0">
-        <h2 class="h-tour" data-i18n="t1.h"></h2>
-        <ol class="items">
-          <li><button type="button" data-go="0"><span class="it-n" data-i18n="t1.1n"></span><span class="it-b"><span data-i18n="t1.1b"></span></span></button></li>
-          <li><button type="button" data-go="1"><span class="it-n" data-i18n="t1.2n"></span><span class="it-b"><span data-i18n="t1.2b"></span></span></button></li>
-          <li><button type="button" data-go="2"><span class="it-n" data-i18n="t1.3n"></span><span class="it-b"><span data-i18n="t1.3b"></span></span></button></li>
-        </ol>
-      </div>
-      <div class="chap" data-c="1">
-        <h2 class="h-tour" data-i18n="t2.h"></h2>
-        <ol class="items">
-          <li><button type="button" data-go="3"><span class="it-n" data-i18n="t2.1n"></span><span class="it-b"><span data-i18n="t2.1b"></span></span></button></li>
-          <li><button type="button" data-go="4"><span class="it-n" data-i18n="t2.2n"></span><span class="it-b"><span data-i18n="t2.2b"></span></span></button></li>
-          <li><button type="button" data-go="5"><span class="it-n" data-i18n="t2.3n"></span><span class="it-b"><span data-i18n="t2.3b"></span></span></button></li>
-        </ol>
-      </div>
-      <div class="chap" data-c="2">
-        <h2 class="h-tour" data-i18n="t3.h"></h2>
-        <ol class="items">
-          <li><button type="button" data-go="6"><span class="it-n" data-i18n="t3.1n"></span><span class="it-b"><span data-i18n="t3.1b"></span></span></button></li>
-          <li><button type="button" data-go="7"><span class="it-n" data-i18n="t3.2n"></span><span class="it-b"><span data-i18n="t3.2b"></span></span></button></li>
-          <li><button type="button" data-go="8"><span class="it-n" data-i18n="t3.3n"></span><span class="it-b"><span data-i18n="t3.3b"></span></span></button></li>
-        </ol>
-      </div>
-    </div>
-    <div class="scene" role="img" data-i18n-attr="aria-label:w.alt">
-      <div class="mac" aria-hidden="true">
-        <div class="mac-side"><div class="lamps"><i></i><i></i><i></i></div>
-          <ul><li class="on"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><span data-i18n="w.maru"></span></li><li class="kid k1"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span data-i18n="w.rel"></span><em class="dotc"></em></li><li class="kid k2"><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><span data-i18n="w.onb"></span><em class="dotc"></em></li><li class="kid k3"><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><span data-i18n="w.docs"></span><em class="dotc"></em></li></ul>
-        </div>
-        <div class="mac-main">
-          <div class="mac-top"><span data-i18n="w.maru"></span></div>
-          <div class="scrs">
-            <div class="scr" data-s="0"><p class="b me" data-i18n="w.q1"></p><div class="found"><small data-i18n="w.found"></small><p data-i18n="w.fact"></p><span class="tag" data-i18n="w.src"></span></div><p class="b ma" data-i18n="w.a1"></p></div>
-            <div class="scr" data-s="1"><p class="b me" data-i18n="w.q2"></p><ul class="mems"><li class="on"><i></i><span data-i18n="w.m1"></span></li><li class=""><i></i><span data-i18n="w.m2"></span></li><li class="on"><i></i><span data-i18n="w.m3"></span></li><li class=""><i></i><span data-i18n="w.m4"></span></li><li class=""><i></i><span data-i18n="w.m5"></span></li></ul><p class="b ma" data-i18n="w.pick"></p></div>
-            <div class="scr" data-s="2"><p class="b me" data-i18n="w.q3"></p><p class="b ma" data-i18n="w.a3"></p><p class="after" data-i18n="w.f0"></p><div class="file"><p class="file-n" data-i18n="w.file"></p><p class="fh" data-i18n="w.f1"></p><p data-i18n="w.f2"></p><p data-i18n="w.f3"></p><p class="add" data-i18n="w.f4"></p></div></div>
-            <div class="scr" data-s="3"><p class="b me" data-i18n="w.q4"></p><p class="b ma" data-i18n="w.a4"></p><div class="sess"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.rel"></b><span data-i18n="w.new"></span></span><span class="run"><i></i><span data-i18n="w.run"></span></span></div></div>
-            <div class="scr" data-s="4"><ul class="reps"><li><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.rel"></b><span data-i18n="w.r1"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li><li><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.onb"></b><span data-i18n="w.r2"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li><li><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.docs"></b><span data-i18n="w.r3"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li></ul><p class="b ma" data-i18n="w.a5"></p></div>
-            <div class="scr" data-s="5"><p class="b ma" data-i18n="w.a6"></p><div class="ask"><p data-i18n="w.ask"></p><span class="fake pri" data-i18n="w.yes"></span><span class="fake" data-i18n="w.no"></span></div></div>
-            <div class="scr" data-s="6"><p class="w-h" data-i18n="w.td"></p><ul class="todos"><li><span class="box "></span><span data-i18n="w.td1"></span><small data-i18n="w.rel"></small></li><li><span class="box "></span><span data-i18n="w.td2"></span><small data-i18n="w.rel"></small></li><li><span class="box "></span><span data-i18n="w.td3"></span><small data-i18n="w.onb"></small></li><li><span class="box on"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="w.td4"></span><small data-i18n="w.docs"></small></li></ul></div>
-            <div class="scr" data-s="7"><p class="w-h" data-i18n="w.jr"></p><dl class="jour"><div><dt data-i18n="w.jd"></dt><dd data-i18n="w.jd1"></dd></div><div><dt data-i18n="w.jc"></dt><dd data-i18n="w.jc1"></dd></div><div><dt data-i18n="w.jo"></dt><dd data-i18n="w.jo1"></dd></div></dl></div>
-            <div class="scr" data-s="8"><p class="b ma" data-i18n="w.push"></p></div>
-          </div>
-          <div class="inp"><span data-i18n="w.input"></span><i></i></div>
-        </div>
-      </div>
-      <div class="fone" aria-hidden="true"><div class="fone-in">
-        <div class="fone-top"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><span data-i18n="w.maru"></span></div>
-        <div class="fone-chat"><p class="b me" data-i18n="w.q4"></p><p class="b ma" data-i18n="w.a6"></p><div class="ask"><p data-i18n="w.ask"></p><span class="fake pri" data-i18n="w.yes"></span><span class="fake" data-i18n="w.no"></span></div><p class="b me" data-i18n="w.pq"></p><p class="b ma" data-i18n="w.push"></p></div>
-        <div class="inp"><span data-i18n="w.input"></span><i></i></div>
-      </div></div>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="try">
+<!-- One day with Maru, played by the visitor. Every line is written in advance: data-s names the moments a line is on screen, data-if the choice it belongs to. main.js moves from moment to moment. -->
+<section class="sec try" id="try">
   <div class="wrap center">
-    <h2 class="h2" data-i18n="d.h"></h2>
-    <p class="lede" data-i18n="d.b"></p>
+    <h2 class="h2" data-i18n="p.h"></h2>
+    <p class="lede" data-i18n="p.b"></p>
   </div>
-  <div class="demo">
-    <div class="dog" id="dog-demo" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div>
-    <div class="chat" aria-live="polite">
-      <p class="b ma" data-i18n="d.hi"></p>
-      <div class="qa" data-q="1" hidden><p class="b me" data-i18n="w.q1"></p><p class="look" data-i18n="d.look"></p><div class="ans"><p class="b ma" data-i18n="w.a1"></p><span class="tag" data-i18n="w.src"></span></div></div>
-      <div class="qa" data-q="2" hidden><p class="b me" data-i18n="d.2q"></p><p class="look" data-i18n="d.look"></p><div class="ans"><p class="b ma" data-i18n="d.2a"></p><span class="tag" data-i18n="d.2s"></span></div></div>
-      <div class="qa" data-q="3" hidden><p class="b me" data-i18n="d.3q"></p><p class="look" data-i18n="d.look"></p><div class="ans"><p class="b ma" data-i18n="d.3a"></p><span class="tag" data-i18n="d.3s"></span></div></div>
-    </div>
-    <div class="picks">
-      <button type="button" data-ask="1" data-i18n="w.q1"></button>
-      <button type="button" data-ask="2" data-i18n="d.2q"></button>
-      <button type="button" data-ask="3" data-i18n="d.3q"></button>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="day">
-  <div class="wrap center">
-    <h2 class="h2" data-i18n="j.h"></h2>
-    <p class="lede" data-i18n="j.b"></p>
-  </div>
-  <div class="day">
+  <div class="play">
     <div class="view" aria-hidden="true">
       <div class="air a-day"></div><div class="air a-dusk"></div><div class="air a-night"></div><div class="air a-dawn"></div>
       <canvas class="cv" id="day-stars"></canvas>
       <i class="sun"></i><i class="moon"></i>
       <canvas class="cv" id="day-hill"></canvas>
       <canvas class="cv" id="day-lights"></canvas>
-      <span class="clock">09:20</span>
-      <div class="dog" id="dog-day" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div>
+      <p class="when"><span class="d1" data-i18n="p.mon"></span><span class="d2" data-i18n="p.tue"></span><b class="clock">09:20</b></p>
+      <div class="dog" id="dog-day"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div>
     </div>
-    <div class="day-bar">
-      <input type="range" min="0" max="300" value="0" step="1" data-i18n-attr="aria-label:j.range">
-      <ol class="stops">
-        <li><button type="button" data-stop="0"><b data-i18n="j.1n"></b><span data-i18n="j.1b"></span></button></li>
-        <li><button type="button" data-stop="100"><b data-i18n="j.2n"></b><span data-i18n="j.2b"></span></button></li>
-        <li><button type="button" data-stop="200"><b data-i18n="j.3n"></b><span data-i18n="j.3b"></span></button></li>
-        <li><button type="button" data-stop="300"><b data-i18n="j.4n"></b><span data-i18n="j.4b"></span></button></li>
-      </ol>
+    <div class="talk">
+      <div class="talk-top"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><b data-i18n="w.maru"></b><span class="prog"><span class="prog-n">1/5</span><i></i><i></i><i></i><i></i><i></i></span></div>
+      <div class="log" aria-live="polite">
+        <p class="b ma" data-s="ask set night kept dawn" data-i18n="p.q"></p>
+        <p class="b me pick" data-s="set night kept dawn"><span data-if="feat" data-i18n="p.feat"></span><span data-if="prio" data-i18n="p.prio"></span></p>
+        <p class="b ma" data-s="set night kept dawn" data-i18n="p.ok"></p>
+        <p class="after" data-s="kept dawn" data-i18n="p.after"></p>
+        <div class="file" data-s="kept dawn"><p class="file-n" data-i18n="w.file"></p><p class="fh" data-i18n="w.f1"></p><p class="add"><span data-if="feat" data-i18n="p.f.feat"></span><span data-if="prio" data-i18n="p.f.prio"></span></p></div>
+        <p class="empty" data-s="new" data-i18n="p.empty"></p>
+        <p class="b me" data-s="look found call done" data-i18n="p.do"></p>
+        <p class="look" data-s="look" data-i18n="p.look"></p>
+        <div class="found" data-s="found call done"><small data-i18n="w.found"></small><p><span data-if="feat" data-i18n="p.m.feat"></span><span data-if="prio" data-i18n="p.m.prio"></span></p><span class="tag" data-i18n="p.src"></span></div>
+        <p class="b ma" data-s="found call done"><span data-if="feat" data-i18n="p.a.feat"></span><span data-if="prio" data-i18n="p.a.prio"></span></p>
+        <div class="sess" data-s="found call done"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.rel"></b><span data-i18n="w.new"></span></span><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></div>
+        <div class="ask" data-s="call done"><small data-i18n="p.wait"></small><p data-i18n="w.ask"></p></div>
+        <p class="b me" data-s="done"><span data-if="in" data-i18n="p.in"></span><span data-if="out" data-i18n="p.out"></span></p>
+        <p class="b ma" data-s="end" data-i18n="p.fin"></p>
+        <div class="paper" data-s="end">
+          <p class="pp-h" data-i18n="p.d.h"></p>
+          <p class="pp-c"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-if="feat" data-i18n="p.c.feat"></span><span data-if="prio" data-i18n="p.c.prio"></span></p>
+          <p class="pp-c"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-if="in" data-i18n="p.c.in"></span><span data-if="out" data-i18n="p.c.out"></span></p>
+          <ul data-if="feat"><li><b data-i18n="p.d.1f"></b> <span data-i18n="p.d.1"></span></li><li><b data-i18n="p.d.2f"></b> <span data-i18n="p.d.2"></span></li><li data-if="in"><b data-i18n="p.d.3f"></b> <span data-i18n="p.d.3"></span></li></ul>
+          <ul data-if="prio"><li><b>1.</b> <span data-i18n="p.d.1"></span></li><li data-if="in"><b>2.</b> <span data-i18n="p.d.3"></span></li><li><b><span data-if="in">3.</span><span data-if="out">2.</span></b> <span data-i18n="p.d.2"></span></li></ul>
+        </div>
+        <div class="versus" data-s="end">
+          <div class="vs0"><small data-i18n="p.v0"></small><p><span data-if="feat" data-i18n="p.v0.feat"></span><span data-if="prio" data-i18n="p.v0.prio"></span></p></div>
+          <div class="vs1"><small data-i18n="p.v1"></small><p data-i18n="p.do"></p></div>
+        </div>
+        <p class="note" data-s="end" data-i18n="p.v.note"></p>
+      </div>
+      <div class="hand">
+        <div data-s="ask"><button type="button" class="btn btn-w" data-how="feat" data-i18n="p.feat"></button><button type="button" class="btn btn-w" data-how="prio" data-i18n="p.prio"></button></div>
+        <div data-s="set"><button type="button" class="btn btn-w" data-go="night" data-i18n="p.pass"></button></div>
+        <p data-s="night kept" data-i18n="p.sleep"></p>
+        <div data-s="dawn"><button type="button" class="btn btn-w" data-go="new" data-i18n="p.open"></button></div>
+        <div data-s="new"><button type="button" class="btn btn-w" data-go="look" data-i18n="p.do"></button></div>
+        <p data-s="look found" data-i18n="p.busy"></p>
+        <div data-s="call"><button type="button" class="btn btn-w" data-beta="in" data-i18n="w.yes"></button><button type="button" class="btn btn-w" data-beta="out" data-i18n="w.no"></button></div>
+        <p data-s="done" data-i18n="p.busy"></p>
+        <div data-s="end"><a class="btn btn-w" data-link="download"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="hero.download"></span></a><button type="button" class="again" data-go="ask" data-i18n="p.again"></button></div>
+      </div>
     </div>
+    <i class="spark" aria-hidden="true"></i>
+  </div>
+</section>
+
+<section class="sec how" id="how">
+  <div class="wide center">
+    <h2 class="h2" data-i18n="t2.h"></h2>
+    <p class="lede" data-i18n="t2.b"></p>
+    <div class="mac" role="img" data-i18n-attr="aria-label:w.alt"><div class="mac-in" aria-hidden="true">
+      <div class="mac-side"><div class="lamps"><i></i><i></i><i></i></div>
+        <ul><li class="on"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><span data-i18n="w.maru"></span></li><li class="kid"><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span data-i18n="w.rel"></span><em class="dotc"></em></li><li class="kid"><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><span data-i18n="w.onb"></span><em class="dotc"></em></li><li class="kid"><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><span data-i18n="w.docs"></span><em class="dotc"></em></li></ul>
+      </div>
+      <div class="mac-main">
+        <p class="b me" data-i18n="w.q4"></p>
+        <ul class="reps"><li><img class="face" src="assets/face-poodle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.rel"></b><span data-i18n="w.r1"></span></span><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li><li><img class="face" src="assets/face-corgi.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.onb"></b><span data-i18n="w.r2"></span></span><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li><li><img class="face" src="assets/face-beagle.webp" alt="" width="96" height="96"><span class="r-t"><b data-i18n="w.docs"></b><span data-i18n="w.r3"></span></span><span class="run"><i></i><span data-i18n="w.run"></span></span><span class="ok"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="w.done"></span></span></li></ul>
+        <p class="b ma sum" data-i18n="w.a5"></p>
+      </div>
+    </div></div>
+  </div>
+  <div class="wide morning">
+    <div class="m-h"><h2 class="h-tour" data-i18n="t3.h"></h2><p class="lede" data-i18n="t3.b"></p></div>
+    <div class="m-l"><h3 data-i18n="w.td"></h3><ul class="todos"><li><span class="box"></span><span data-i18n="w.td1"></span><small data-i18n="w.rel"></small></li><li><span class="box"></span><span data-i18n="w.td2"></span><small data-i18n="w.rel"></small></li><li><span class="box"></span><span data-i18n="w.td3"></span><small data-i18n="w.onb"></small></li><li class="off"><span class="box on"><svg class="ck" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-i18n="w.td4"></span><small data-i18n="w.docs"></small></li></ul></div>
+    <div class="m-r"><h3 data-i18n="w.jr"></h3><dl class="jour"><div><dt data-i18n="w.jd"></dt><dd data-i18n="w.jd1"></dd></div><div><dt data-i18n="w.jc"></dt><dd data-i18n="w.jc1"></dd></div><div><dt data-i18n="w.jo"></dt><dd data-i18n="w.jo1"></dd></div></dl></div>
+  </div>
+  <div class="wide away">
+    <div class="fone" role="img" data-i18n-attr="aria-label:w.alt"><div class="fone-in" aria-hidden="true">
+      <div class="fone-top"><img class="face" src="assets/face-golden.webp" alt="" width="96" height="96"><span data-i18n="w.maru"></span></div>
+      <div class="fone-chat"><p class="b ma" data-i18n="w.a6"></p><div class="ask"><small data-i18n="p.wait"></small><p data-i18n="w.ask"></p><span class="fake pri" data-i18n="w.yes"></span><span class="fake" data-i18n="w.no"></span></div><p class="b me" data-i18n="p.in"></p><p class="b ma" data-i18n="w.push"></p></div>
+    </div></div>
+    <div class="away-t"><h2 class="h-tour" data-i18n="t4.h"></h2><p class="lede" data-i18n="t4.b"></p><p class="small" data-i18n="t4.s"></p></div>
   </div>
 </section>
 
@@ -196,9 +173,10 @@
     <div class="install" id="install">
       <a class="btn btn-w" data-link="download"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="install.dmg"></span></a>
       <p class="small"><span data-i18n="install.dmgnote"></span> <span data-version hidden></span> <a href="https://github.com/jamm0316/maru/releases" data-i18n="s6.rel"></a></p>
+      <p class="small" data-i18n="s6.cost"></p>
     </div>
     <div class="lines">
-    <details>
+    <details id="blocked">
       <summary data-i18n="s6.dmg.sum"></summary>
       <div class="more">
         <p data-i18n="s6.dmg.0"></p>
@@ -234,8 +212,8 @@
       <details><summary data-i18n="faq.q3"></summary><p data-i18n="faq.a3"></p></details>
       <details><summary data-i18n="faq.q4"></summary><p data-i18n="faq.a4"></p></details>
       <details><summary data-i18n="faq.q5"></summary><p data-i18n="faq.a5"></p></details>
-      <details><summary data-i18n="faq.q9"></summary><p data-i18n="faq.a9"></p></details>
       <details><summary data-i18n="faq.q7"></summary><p data-i18n="faq.a7"></p></details>
+      <details><summary data-i18n="faq.q9"></summary><p data-i18n="faq.a9"></p></details>
       <details><summary data-i18n="faq.q8"></summary><p data-i18n="faq.a8"></p></details>
     </div>
   </div>
@@ -243,15 +221,16 @@
 </main>
 
 <footer class="end">
-  <div class="aura"></div>
   <canvas class="cv" id="end-hill"></canvas>
   <div class="end-copy">
     <p class="h-hero"><span data-i18n="end.a"></span> <span data-i18n="end.b"></span></p>
+    <p class="lede" data-i18n="end.s"></p>
     <div class="actions">
       <a class="btn btn-w" data-link="download"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-i18n="hero.download"></span></a>
     </div>
+    <p class="req" data-i18n="end.free"></p>
   </div>
-  <div class="hero-dog"><div class="dog" id="dog-end" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div></div>
+  <div class="hero-dog"><div class="dog" id="dog-end" aria-hidden="true"><i class="dog-sh"></i><img src="assets/maru-sit.webp" alt="" width="720" height="720"></div><p class="b say"><span data-if="none" data-i18n="end.say"></span><span data-if="feat" data-i18n="end.say.feat"></span><span data-if="prio" data-i18n="end.say.prio"></span></p></div>
   <div class="foot">
     <p><b>Maru</b> <span data-i18n="foot.tag"></span></p>
     <p><span data-i18n="foot.os"></span> · <span data-i18n="foot.mac"></span> · <a href="https://github.com/jamm0316/maru">GitHub</a></p>
@@ -262,8 +241,14 @@
   </div>
 </footer>
 
-<script src="copy.js?v=17"></script>
+<aside class="guide" hidden role="status">
+  <button type="button" class="guide-x" data-i18n-attr="aria-label:guide.close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <p><b data-i18n="guide.h"></b></p>
+  <ol><li data-i18n="s6.dmg.1"></li><li data-i18n="s6.dmg.2"></li><li data-i18n="s6.dmg.3"></li><li data-i18n="s6.dmg.4"></li></ol>
+</aside>
+
+<script src="copy.js?v=18"></script>
 <script src="assets/dog3d.js?v=16"></script>
-<script src="main.js?v=17"></script>
+<script src="main.js?v=18"></script>
 </body>
 </html>

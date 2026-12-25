@@ -20,10 +20,12 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 `index.html` holds the structure, `copy.js` every string (Korean and English), `main.js` the scenes.
 
 - The first scene is one night on a ridge ("maru" is also Korean for a ridge). Scrolling gathers the lights into conversations, puts them out one by one, and settles them around Maru.
-- The pinned window has nine screens (`.scr`), three for each chapter. They are HTML, not screenshots, so both languages stay sharp.
-- "Ask Maru" is scripted. It takes no typed input, because it could not really answer.
-- With reduced motion on, the first scene becomes one still picture with its four lines below.
-- The violet, navy and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and appears only inside the app pictures.
+- "Spend a day with Maru" (`#try`) is played by the visitor: a choice on Monday, the night, a new conversation on Tuesday, a question, the draft. Every line is written in advance and takes no typed input. In `index.html`, `data-s` names the moments a line is on screen and `data-if` the choice it belongs to; `main.js` only moves between moments. Nothing is stored or sent.
+- Do not show Maru being corrected or told the same thing twice. The point of the page is that you don't have to.
+- On a phone the download buttons send the page's address to the visitor's Mac, because a phone cannot open the dmg.
+- App pictures are HTML, not screenshots, so both languages stay sharp.
+- With reduced motion on, the first scene becomes one still picture with its lines below.
+- The violet, navy and rose light belongs to the sky only. Orange (`--attn`) means "waiting for you" and nothing else.
 
 ## Font
 
@@ -31,7 +33,7 @@ For a new release build, run `site/set-release.sh <path to dmg> <version>` from 
 
 ## Maru pictures
 
-The logo, favicon, link preview (`og.png`) and the still dog (`maru-sit.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the four places it appears, because a page may hold few WebGL contexts.
+The logo, favicon, link preview (`og.png`) and the still dog (`maru-sit.webp`) come from `cd app && npx electron tools/make-icon.js`, the same tool that makes the Mac app icon. The moving dog is `assets/dog3d.js`, built from `app/renderer/mobile/dog3d.js` by `node make-dog.js`. Run it again when the source changes. One canvas moves between the three places it appears, because a page may hold few WebGL contexts.
 
 ## Copy check
 

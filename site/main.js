@@ -41,6 +41,9 @@
     b.addEventListener('click', function () { lang = b.getAttribute('data-lang'); store(lang); apply(); build(); });
   });
   $$('[data-link]').forEach(function (a) { var u = LINKS[a.getAttribute('data-link')]; if (u) a.setAttribute('href', u); });
+  // A phone cannot open the dmg. There the download buttons send this page's address to the visitor's Mac instead.
+  var hand = /iPhone|iPad|Android/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+  if (hand) $$('[data-link="download"] span').forEach(function (e) { e.setAttribute('data-i18n', 'send.link'); });
   // 버전 표시: copy.js 의 다운로드 파일 이름(Maru-<버전>-arm64.dmg)에서 읽는다. 릴리스 때 그 이름만 바꾸면 따라 바뀐다
   $$('[data-version]').forEach(function (el) {
     var m = /Maru-(\d+\.\d+\.\d+)-/.exec(LINKS.download || '');
@@ -73,6 +76,24 @@
       });
     });
   });
+
+  /* ---------- the download buttons ---------- */
+  $$('[data-link="download"]').forEach(function (a) {
+    var word = $('span', a);
+    a.addEventListener('click', function (e) {
+      if (!hand) { $('.guide').hidden = false; return; }
+      e.preventDefault();
+      var url = location.origin + location.pathname;
+      function copy() {
+        copyText(url).then(function () {
+          word.textContent = t('send.done'); setTimeout(function () { word.textContent = t('send.link'); }, 2400);
+        }, function () { word.textContent = url; });
+      }
+      if (navigator.share) navigator.share({ title: 'Maru', url: url }).catch(function (err) { if (err.name !== 'AbortError') copy(); });
+      else copy();
+    });
+  });
+  $('.guide-x').addEventListener('click', function () { $('.guide').hidden = true; });
 
   /* ---------- small maths ---------- */
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
@@ -189,7 +210,7 @@
   var Dog = (function () {
     var D3 = window.MaruDog3D, slots = {}, here = null, dog = null, cv = null, aim = { x: 0, y: 0 }, last = 0, shut = 0, act = 0, n = 0, slow = 0, t0 = 0, was = '';
     var acts = ['wink', 'tilt', 'look', 'nod', 'lean'];
-    ['hero', 'demo', 'day', 'end'].forEach(function (k) { var el = $('#dog-' + k); slots[k] = { el: el, img: $('img', el), seen: 0, mood: 'idle' }; });
+    ['hero', 'day', 'end'].forEach(function (k) { var el = $('#dog-' + k); slots[k] = { el: el, img: $('img', el), seen: 0, mood: 'idle' }; });
     if (!calm && D3 && window.IntersectionObserver) {
       cv = document.createElement('canvas'); dog = new D3.Dog3D(cv, window.innerWidth < 860 ? 400 : 520);
       if (!dog.ok) dog = null;
@@ -200,7 +221,7 @@
         var best = null; for (var k in slots) if (slots[k].seen > (best ? slots[best].seen : 0)) best = k;
         if (best && best !== here) {
           if (here) slots[here].img.style.visibility = '';
-          here = best; slots[here].el.appendChild(cv); last = 0;
+          here = best; cv.style.visibility = 'hidden'; slots[here].el.appendChild(cv); last = 0; // hidden until drawn in its new place
         } else if (!best) { if (here) slots[here].img.style.visibility = ''; here = null; }
       }, { threshold: [0, 0.05, 0.3, 0.6, 1] });
       for (var k in slots) io.observe(slots[k].el);
@@ -232,9 +253,9 @@
   /* ---------- scene 1: one night on the ridge ---------- */
   var Story = (function () {
     var sec = $('.story'), hills = [0, 1, 2, 3].map(function (i) { return $('#hill' + i); }), sky = $('#sky'), lay = $('#lights');
-    var copy = $('.hero-copy'), hint = $('.hint'), labels = $('.labels'), caps = $$('.caps p'), aura = $('.stage .aura'), pet = $('.stage .hero-dog');
+    var copy = $('.hero-copy'), hint = $('.hint'), say = $('.stage .say'), caps = $$('.caps p'), aura = $('.stage .aura'), pet = $('.stage .hero-dog');
     var W = 0, H = 0, peak = 0, G = null, L = [], groups = 0, pos = 0, SIZE = 280, low = false;
-    var WHEN = [[0.04, 0.27], [0.30, 0.49], [0.52, 0.63], [0.67, 2]];
+    var WHEN = [[0.02, 0.27], [0.30, 0.61], [0.66, 2]];
     function build() {
       var small = phone(), r = rng(7), k, i;
       W = root.clientWidth; H = $('.stage').clientHeight; if (calm) H = window.innerHeight;
@@ -261,20 +282,20 @@
       }
     }
     function draw(now, still) {
-      var max = H * 3.6, y = still ? max : clamp(window.scrollY - sec.offsetTop, 0, max);
+      var max = H * 2, y = still ? max : clamp(window.scrollY - sec.offsetTop, 0, max);
       pos = still ? y : Math.abs(y - pos) < 0.4 ? y : pos + (y - pos) * 0.16;
-      var v = pos / H, q = clamp((v - 0.3) / 3.1, 0, 1), i, small = phone();
+      var v = pos / H, q = clamp((v - 0.3) / 1.6, 0, 1), i, small = phone();
       var out = seg(v, 0.08, 0.5), lift = still ? 0 : seg(q, 0.50, 0.92) * H * (small ? 0.17 : 0.20), near = still ? 1 : 1 + seg(q, 0.5, 0.92) * 0.22;
       if (!still) {
-        copy.style.opacity = labels.style.opacity = 1 - out; copy.style.transform = 'translateY(' + -pos * 0.55 + 'px)'; copy.style.visibility = out > 0.98 ? 'hidden' : '';
+        copy.style.opacity = say.style.opacity = 1 - out; copy.style.transform = 'translateY(' + -pos * 0.55 + 'px)'; copy.style.visibility = out > 0.98 ? 'hidden' : '';
         hint.style.opacity = 1 - seg(v, 0.02, 0.2);
         caps.forEach(function (c, n) {
           var a = seg(q, WHEN[n][0], WHEN[n][0] + 0.05), b = seg(q, WHEN[n][1] - 0.04, WHEN[n][1]);
           c.style.opacity = a * (1 - b); c.style.transform = 'translateY(' + ((1 - a) * 22 - b * 14) + 'px)';
         });
-        [1, 0.62, 0.4, 0.24].forEach(function (f, n) { hills[n].style.transform = 'translate3d(0,' + (-lift * f + (n ? (1 - v / 3.6) * n * 5 : 0)) + 'px,0)'; });
+        [1, 0.62, 0.4, 0.24].forEach(function (f, n) { hills[n].style.transform = 'translate3d(0,' + (-lift * f + (n ? (1 - v / 2) * n * 5 : 0)) + 'px,0)'; });
         // The night darkens as the conversations go out, and warms again around Maru.
-        aura.style.opacity = 1 - seg(q, 0.30, 0.52) * 0.72 + seg(q, 0.62, 0.9) * 0.72;
+        aura.style.opacity = 1 - seg(q, 0.30, 0.52) * 0.9 + seg(q, 0.62, 0.9) * 0.9;
         aura.style.transform = 'translateY(' + -lift * 0.8 + 'px)';
       }
       pet.style.opacity = low ? seg(v, 0.35, 0.6) : 1;
@@ -298,149 +319,124 @@
     return { sec: sec, build: build, draw: draw };
   })();
 
-  /* ---------- scene 2: the pinned window ---------- */
-  var Tour = (function () {
-    var sec = $('.tour'), mac = $('.mac'), fone = $('.fone'), scr = $$('.scr'), chaps = $$('.chap'), items = $$('.items li'), wash = $$('.wash'), ticks = $$('.ticks i'), kids = $$('.kid');
-    var SIDE = [['', '', ''], ['', '', ''], ['', '', ''], ['busy', 'off', 'off'], ['fin', 'fin', 'fin'], ['wait', 'fin', 'fin'], ['', '', ''], ['', '', ''], ['', '', '']];
-    var at = -1, pos = 0, ph = 0;
-    function span() { return sec.offsetHeight - window.innerHeight; }
-    function show(n) {
-      at = n; var c = Math.floor(n / 3);
-      scr.forEach(function (e, i) { e.classList.toggle('on', i === n); });
-      items.forEach(function (e, i) { e.classList.toggle('on', i === n); $('button', e).setAttribute('aria-current', i === n ? 'true' : 'false'); });
-      ticks.forEach(function (e, i) { e.classList.toggle('on', i === n); });
-      chaps.forEach(function (e, i) { e.classList.toggle('on', i === c); }); wash.forEach(function (e, i) { e.classList.toggle('on', i === c); });
-      kids.forEach(function (e, i) { e.className = e.className.replace(/ (busy|fin|wait|off)/g, '') + (SIDE[n][i] ? ' ' + SIDE[n][i] : ''); });
-    }
-    function go(i, how) { window.scrollTo({ top: sec.offsetTop + span() * (i + 0.5) / 9, behavior: how }); }
-    items.forEach(function (li, i) {
-      var b = $('button', li);
-      b.addEventListener('click', function () { go(i, calm ? 'instant' : 'smooth'); });
-      // Reached with the Tab key: bring its screen into view.
-      b.addEventListener('focus', function () { if (b.matches(':focus-visible')) go(i, 'instant'); });
-    });
-    show(0);
-    return {
-      sec: sec,
-      // A screen that does not fit its window is set in smaller type.
-      build: function () {
-        scr.forEach(function (e) {
-          if (!e.firstElementChild) return;
-          for (var f = 1; f > 0.7; f -= 0.04) {
-            e.style.fontSize = f + 'em'; var c = getComputedStyle(e), need = parseFloat(c.paddingTop) * 2 - parseFloat(c.rowGap);
-            Array.prototype.forEach.call(e.children, function (x) { need += x.offsetHeight + parseFloat(c.rowGap); });
-            if (need <= e.clientHeight) break;
-          }
-        });
-      },
-      draw: function () {
-        var p = clamp((window.scrollY - sec.offsetTop) / span(), 0, 0.9999), n = Math.floor(p * 9);
-        if (n !== at) show(n);
-        pos = calm ? p : pos + (p - pos) * 0.12; ph = calm ? (n === 8 ? 1 : 0) : ph + ((n === 8 ? 1 : 0) - ph) * 0.11;
-        var small = phone(), u = (pos * 3) % 1, c = calm ? 0.5 : u, k = small ? 0.42 : 1, enter = calm ? 0 : clamp((sec.offsetTop - window.scrollY) / window.innerHeight, 0, 1);
-        var e = ease(ph);
-        mac.style.opacity = 1 - e; mac.style.visibility = ph > 0.985 ? 'hidden' : '';
-        mac.style.transform = 'translate3d(0,' + enter * 160 + 'px,' + -e * 260 + 'px) rotateY(' + mix(-19, -11, c) * k + 'deg) rotateX(' + mix(7, 4, c) * k + 'deg)';
-        fone.style.opacity = e; fone.style.visibility = ph < 0.015 ? 'hidden' : '';
-        fone.style.transform = 'translate3d(0,' + (1 - e) * 130 + 'px,0) rotateY(' + mix(-30, -15, e) * k + 'deg) rotateX(4deg) rotateZ(' + 2 * k + 'deg)';
-      }
-    };
-  })();
-
-  /* ---------- ask Maru: a scripted chat ---------- */
-  (function () {
-    var chat = $('.chat'), picks = $$('.picks button'), timers = [];
-    function wait(f, ms) { timers.push(setTimeout(f, calm ? 0 : ms)); }
-    picks.forEach(function (b) {
-      b.addEventListener('click', function () {
-        timers.forEach(clearTimeout); timers = [];
-        var qa = $('.qa[data-q="' + b.getAttribute('data-ask') + '"]');
-        $$('.qa', chat).forEach(function (e) { if (!e.hidden) e.classList.add('said'); });
-        qa.hidden = true; qa.classList.remove('said'); chat.appendChild(qa); void qa.offsetWidth; qa.hidden = false;
-        picks.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-        Dog.mood('demo', 'think');
-        wait(function () { qa.classList.add('said'); Dog.mood('demo', 'done'); }, 1300);
-        wait(function () { Dog.mood('demo', 'idle'); }, 4200);
-      });
-    });
-    // The first question asks itself once, so the box is never an empty room.
-    if (window.IntersectionObserver) var io = new IntersectionObserver(function (e) { if (!e[0].isIntersecting) return; io.disconnect(); if ($('.qa:not([hidden])', chat)) return; wait(function () { picks[0].click(); }, 900); }, { threshold: 0.6 });
-    if (io) io.observe(chat);
-  })();
-
-  /* ---------- one day, dragged by hand ---------- */
-  var Day = (function () {
-    var box = $('.day'), view = $('.view'), inp = $('.day input'), clock = $('.clock'), stops = $$('.stops li'), sun = $('.sun'), moon = $('.moon');
+  /* ---------- scene 2: a day with Maru, played by the visitor ---------- */
+  var Play = (function () {
+    var box = $('.play'), view = $('.view'), log = $('.log'), clock = $('.clock'), sun = $('.sun'), moon = $('.moon'), spark = $('.spark'), pick = $('.pick');
     var dusk = $('.a-dusk'), night = $('.a-night'), dawn = $('.a-dawn'), st = $('#day-stars'), hill = $('#day-hill'), lay = $('#day-lights'), pet = $('#dog-day');
-    var HOURS = [9 + 20 / 60, 18, 27.5, 32], W = 0, H = 0, peak = 0, G = null, L = [], v = 0, goal = 0, touched = false, begun = 0, seen = false;
+    var HOURS = [9 + 20 / 60, 18, 27.5, 32], PART = { ask: 1, set: 1, night: 2, kept: 2, dawn: 2, new: 3, look: 3, found: 3, call: 4, done: 4, end: 5 };
+    var W = 0, H = 0, peak = 0, mid = 0, dogW = 300, G = null, L = [], v = 0, from = 0, state = '', how = '', beta = '', timers = [], byKey = false;
     $('.a-day').style.opacity = 1;
+
+    function wait(f, ms) { timers.push(setTimeout(f, calm ? 0 : ms)); }
+    function has(e, a, x) { return e.getAttribute(a).split(' ').indexOf(x) >= 0; }
+    function show(n) {
+      state = n; box.className = 'play at-' + n + (v >= 200 || PART[n] > 2 ? ' tue' : '') + (n === 'dawn' || (n === 'kept' && calm) ? ' kept' : '');
+      $$('[data-s]', box).forEach(function (e) { e.classList.toggle('now', has(e, 'data-s', n)); });
+      choose();
+      $('.prog-n').textContent = PART[n] + '/5'; $$('.prog i').forEach(function (e, i) { e.classList.toggle('on', i < PART[n]); });
+      log.scrollTop = n === 'end' ? 0 : log.scrollHeight;
+      Dog.mood('day', { ask: 'listen', look: 'think', found: 'done', call: 'listen', end: 'done' }[n] || 'idle');
+      var next = $('.hand .now button, .hand .now a'); if (byKey && next) next.focus({ preventScroll: true });
+    }
+    function choose() {
+      $$('.play [data-if], .end [data-if]').forEach(function (e) { var k = e.getAttribute('data-if'); e.classList.toggle('yes', k === how || k === beta || (k === 'none' && state !== 'end')); });
+      if (state !== 'end') $$('.end [data-if]').forEach(function (e) { e.classList.toggle('yes', e.getAttribute('data-if') === 'none'); });
+    }
+    // The decision leaves its bubble as a light, passes over sleeping Maru and lands as a line in the memory file.
+    function fly() {
+      var line = $('.file .add'), b = box.getBoundingClientRect(), p = pick.getBoundingClientRect(), q = line.getBoundingClientRect(), d = pet.getBoundingClientRect();
+      function at(x, y, s, o) { return { transform: 'translate(' + (x - b.left) + 'px,' + (y - b.top) + 'px) scale(' + s + ')', opacity: o }; }
+      if (!spark.animate) return box.classList.add('kept');
+      spark.animate([at(p.left + 12, Math.max(p.top, log.getBoundingClientRect().top) + 14, 0.5, 0), at(p.left, p.top + 6, 1, 1), at(d.left + d.width * 0.62, d.top + d.height * 0.12, 1.5, 1), at(q.left + 14, q.top + q.height / 2, 0.8, 1), at(q.left + 14, q.top + q.height / 2, 0.3, 0)], { duration: 1700, easing: 'ease-in-out' });
+      wait(function () { box.classList.add('kept'); }, 1350);
+    }
+    var go = {
+      ask: function () { how = beta = ''; v = 0; show('ask'); },
+      night: function () {
+        show('night'); from = performance.now();
+        wait(function () { show('kept'); if (!calm) fly(); }, 2100);
+        wait(function () { v = 300; from = 0; show('dawn'); }, 5400);
+      },
+      new: function () { show('new'); },
+      look: function () { show('look'); wait(function () { show('found'); }, 1100); wait(function () { show('call'); }, 3300); }
+    };
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      byKey = e.detail === 0; timers.forEach(clearTimeout); timers = [];
+      if (b.hasAttribute('data-how')) { how = b.getAttribute('data-how'); show('set'); }
+      else if (b.hasAttribute('data-beta')) { beta = b.getAttribute('data-beta'); show('done'); wait(function () { show('end'); }, 1300); }
+      else if (go[b.getAttribute('data-go')]) go[b.getAttribute('data-go')]();
+    });
+    show('ask');
+
     function build() {
-      W = view.clientWidth; H = view.clientHeight; peak = H * 0.70;
+      W = view.clientWidth; H = view.clientHeight; var small = phone();
+      dogW = small ? 140 : Math.min(300, W * 0.28); mid = small ? W * 0.68 : (W - $('.talk').offsetWidth - 24) / 2; peak = H * (small ? 0.88 : 0.80);
       stars(fit(st, W, H, 2), W, H, 90, 0.7);
-      var g = fit(hill, W, H, 2); farHill(g, W, H, { base: 0.80, amp: 0.24, seed: 23.6, rough: 2.3, top: '#2A2058', low: '#3D2D78' }); farHill(g, W, H, { base: 0.88, amp: 0.18, seed: 5.2, rough: 3.1, top: '#1B1438', low: '#281D50' }); frontHill(g, W, H, peak);
+      // The summit sits under Maru, so the hills are drawn around that point.
+      var g = fit(hill, W, H, 2), w = 2 * Math.max(mid, W - mid), y = small ? peak * 1.06 : H; g.translate(mid - w / 2, 0);
+      farHill(g, w, y, { base: 0.80, amp: 0.24, seed: 23.6, rough: 2.3, top: '#2A2058', low: '#3D2D78' }); farHill(g, w, y, { base: 0.88, amp: 0.18, seed: 5.2, rough: 3.1, top: '#1B1438', low: '#281D50' }); frontHill(g, w, H, peak);
       G = fit(lay, W, H, 2);
-      pet.style.top = peak + 3 - pet.offsetHeight * 0.893 + 'px';
-      var home = slope(70, W, H * 0.27, 5), r = rng(3);
+      pet.style.setProperty('--dog', dogW + 'px'); pet.style.left = mid - dogW / 2 + 'px'; pet.style.top = peak + 3 - dogW * 0.893 + 'px';
+      var r = rng(3), home = slope(70, mid * 2, H - peak, 5);
       L = home.map(function (h, i) { return { h: h, a: r() * 6.3, rad: 0.6 + r() * 0.6, warm: i % 3 ? 0 : 1, to: home[i % 26], keep: i < 26, dl: r(), ph: r() * 7 }; });
     }
-    function set(n) { goal = n; }
-    function stop() { touched = true; }
-    inp.addEventListener('input', function () { stop(); set(+inp.value); });
-    inp.addEventListener('pointerdown', stop);
-    stops.forEach(function (li) { $('button', li).addEventListener('click', function () { stop(); set(+$('button', li).getAttribute('data-stop')); }); });
-    if (window.IntersectionObserver) new IntersectionObserver(function (e) { seen = e[0].isIntersecting; }, { threshold: 0.35 }).observe(view);
     function draw(now) {
-      // Plays once by itself until someone takes the handle.
-      if (seen && !touched && !calm) { begun = begun || now; var x = clamp((now - begun - 900) / 13000, 0, 1) * 3, i = Math.min(2, Math.floor(x)); goal = (i + seg(x - i, 0.35, 1)) * 100; if (x >= 3) touched = true; }
-      v = calm ? goal : v + (goal - v) * 0.13; if (Math.abs(goal - v) < 0.2) v = goal;
-      if (document.activeElement !== inp || !touched) inp.value = Math.round(v);
-      inp.style.setProperty('--v', v / 3 + '%');
-      var k = Math.min(2, Math.floor(v / 100)), h = mix(HOURS[k], HOURS[k + 1], v / 100 - k) % 24, m = Math.round(h * 12) * 5 % 1440, tx = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
-      if (clock.textContent !== tx) { clock.textContent = tx; inp.setAttribute('aria-valuetext', tx); }
-      var near = Math.round(v / 100); stops.forEach(function (li, j) { li.classList.toggle('on', j === near); });
-      dusk.style.opacity = seg(v, 35, 100); night.style.opacity = st.style.opacity = seg(v, 100, 165) * (st ? 1 : 0); dawn.style.opacity = seg(v, 222, 292); st.style.opacity = seg(v, 105, 170) * (1 - seg(v, 225, 285));
-      var a = v < 170 ? clamp(v / 118, 0, 1.3) : -clamp((300 - v) / 70, 0, 1.3);
-      sun.style.transform = 'translate(' + W * (a < 0 ? 0.24 : (W < 600 ? 0.82 : 0.68) + a * 0.12) + 'px,' + H * (a < 0 ? 0.40 - a * 0.42 : (W < 600 ? 0.17 : 0.22) + a * 0.52) + 'px)';
+      if (from) { var x = now - from; v = x < 2000 ? 170 * ease(x / 2000) : x < 4000 ? mix(170, 215, (x - 2000) / 2000) : mix(215, 300, ease((x - 4000) / 1400)); }
+      else if (calm && PART[state] > 1) v = 300;
+      var k = Math.min(2, Math.floor(v / 100)), hr = mix(HOURS[k], HOURS[k + 1], v / 100 - k), m = Math.round(hr % 24 * 12) * 5 % 1440, tx = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
+      if (clock.textContent !== tx) clock.textContent = tx;
+      box.classList.toggle('tue', hr >= 24);
+      dusk.style.opacity = seg(v, 35, 100); night.style.opacity = seg(v, 100, 165); dawn.style.opacity = seg(v, 222, 292); st.style.opacity = seg(v, 105, 170) * (1 - seg(v, 225, 285));
+      var small = phone(), a = v < 170 ? clamp(v / 118, 0, 1.3) : -clamp((300 - v) / 70, 0, 1.3), wide = small ? W : mid * 2;
+      sun.style.transform = 'translate(' + wide * (a < 0 ? 0.13 : 0.86 + a * 0.05) + 'px,' + H * (a < 0 ? 0.52 - a * 0.42 : (small ? 0.24 : 0.20) + a * 0.62) + 'px)' + (small ? ' scale(.6)' : '');
       var b = clamp((v - 120) / 140, 0, 1); moon.style.opacity = seg(v, 118, 150) * (1 - seg(v, 235, 262));
-      moon.style.transform = 'translate(' + W * (0.60 + b * 0.22) + 'px,' + H * (0.36 - Math.sin(b * Math.PI) * 0.18) + 'px) rotate(-20deg)';
-      Dog.mood('day', v > 138 && v < 262 ? 'nap' : v < 60 ? 'listen' : 'idle');
+      moon.style.transform = 'translate(' + wide * (0.70 + b * 0.20) + 'px,' + H * (0.30 - Math.sin(b * Math.PI) * 0.12) + 'px) rotate(-20deg)';
+      if (from) Dog.mood('day', v > 138 && v < 262 ? 'nap' : 'idle');
       G.clearRect(0, 0, W, H); G.globalCompositeOperation = 'lighter';
-      var tidy = seg(v, 140, 215), cx = W / 2, cy = peak - pet.offsetHeight * 0.45, R = pet.offsetHeight * 0.72;
+      var tidy = seg(v, 140, 215), cy = peak - dogW * 0.45, R = dogW * 0.72;
       L.forEach(function (l, i) {
         // Talk: lights circle Maru. Session end: they settle on the slope. Overnight: doubles join the ones that stay.
-        var f = ease(clamp(v / 100 * 1.6 - 0.25 - l.dl * 0.35, 0, 1)), an = l.a + now / 9000;
-        var x = mix(cx + Math.cos(an) * R * l.rad * 1.5, l.h.x, f), y = mix(cy + Math.sin(an) * R * l.rad * 0.62, peak + l.h.y, f), lit = 0.95, size = mix(17, 8 + l.h.d * 17, f);
+        var f = ease(clamp(v / 100 * 1.6 - 0.25 - l.dl * 0.35, 0, 1)), an = l.a + (calm ? 0 : now / 9000);
+        var x = mix(mid + Math.cos(an) * R * l.rad * 1.3, l.h.x, f), y = mix(cy + Math.sin(an) * R * l.rad * 0.62, peak + l.h.y, f), lit = 0.95, size = mix(17, 8 + l.h.d * 17, f);
         if (l.keep) size *= 1 + tidy * 0.45; else { x = mix(x, l.to.x, tidy); y = mix(y, peak + l.to.y, tidy); lit *= 1 - seg(v, 185, 222); }
-        // Next day: the one decision asked for comes back up to Maru.
-        if (i === 4) { var up = seg(v, 262, 298); x = mix(x, cx + pet.offsetHeight * 0.40, up); y = mix(y, cy - R * 0.42, up); size = mix(size, 46, up); }
-        dot(G, l, x, y, size, lit * (0.8 + 0.2 * Math.sin(now / 800 + l.ph)));
+        dot(G, l, x, y, size * (small ? 0.7 : 1), lit * (0.8 + 0.2 * Math.sin(now / 800 + l.ph)));
       });
       G.globalAlpha = 1; G.globalCompositeOperation = 'source-over';
     }
     return { sec: box, build: build, draw: draw };
   })();
 
-  /* ---------- the end: the same ridge, lights on ---------- */
+  /* ---------- three sessions finish one after another, once ---------- */
+  (function () {
+    var rows = $$('.reps li'), kids = $$('.kid'), all = rows.concat($('.sum'));
+    function fin(i) { all[i].classList.add('fin'); if (kids[i]) kids[i].classList.add('fin'); }
+    if (calm || !window.IntersectionObserver) return all.forEach(function (e, i) { fin(i); });
+    var io = new IntersectionObserver(function (e) { if (!e[0].isIntersecting) return; io.disconnect(); [900, 1900, 2700, 3300].forEach(function (ms, i) { setTimeout(function () { fin(i); }, ms); }); }, { threshold: 0.5 });
+    io.observe($('.mac'));
+  })();
+
+  /* ---------- the end: morning over the same ridge ---------- */
   var End = (function () {
     var sec = $('.end'), cv = $('#end-hill'), pet = $('.end .hero-dog');
+    Dog.mood('end', 'done');
     return {
       sec: sec,
       build: function () {
-        var W = root.clientWidth, H = sec.clientHeight, peak = H * 0.735, g = fit(cv, W, H, 1.75), r = rng(2);
-        stars(g, W, H, W < 860 ? 80 : 200, 0.66);
-        [3, 2, 1].forEach(function (i) { var o = FAR[i]; farHill(g, W, H, { base: o.base - 0.09, amp: o.amp, seed: o.seed, rough: o.rough, top: o.top, low: o.low }); });
+        var small = phone(), W = root.clientWidth, H = sec.clientHeight, peak = H * (small ? 0.84 : 0.80), g = fit(cv, W, H, 1.75), f = g.createLinearGradient(0, 0, 0, H), R = small ? 42 : 62, x = W * (small ? 0.80 : 0.74), y = H * 0.665;
+        f.addColorStop(0, '#1B1B45'); f.addColorStop(0.36, '#5B4A86'); f.addColorStop(0.58, '#C97F92'); f.addColorStop(0.74, '#F6C49A'); g.fillStyle = f; g.fillRect(0, 0, W, H);
+        f = g.createRadialGradient(x, y, 0, x, y, R * 6); f.addColorStop(0, 'rgba(255,236,200,.75)'); f.addColorStop(1, 'rgba(255,220,180,0)'); g.fillStyle = f; g.fillRect(0, 0, W, H);
+        g.fillStyle = '#FFF1D6'; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill();
+        [[3, '#7D5688', '#A8718F'], [2, '#533B70', '#7A5383'], [1, '#33244F', '#4C3565']].forEach(function (c) { var o = FAR[c[0]]; farHill(g, W, H, { base: o.base - (small ? 0 : 0.03), amp: o.amp * 0.8, seed: o.seed, rough: o.rough, top: c[1], low: c[2] }); });
         frontHill(g, W, H, peak);
-        g.globalCompositeOperation = 'lighter';
-        slope(W < 860 ? 230 : 460, W, H * 0.33, 29).forEach(function (h) { if (peak + h.y < H - (W < 860 ? 92 : 64)) dot(g, { warm: r() < 0.3 ? 1 : 0 }, h.x, peak + h.y, (9 + h.d * 24) * (W < 860 ? 0.85 : 1), 0.45 + r() * 0.5); });
-        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-        pet.style.setProperty('--dog', clamp(H * 0.30, 170, 320) + 'px'); pet.style.transform = 'translate(' + W / 2 + 'px,' + (peak + 3) + 'px)';
+        pet.style.setProperty('--dog', (small ? clamp(H * 0.25, 140, 200) : clamp(H * 0.31, 170, 290)) + 'px'); pet.style.transform = 'translate(' + W / 2 + 'px,' + (peak + 3) + 'px)';
       },
       draw: function () {}
     };
   })();
 
   /* ---------- one clock ---------- */
-  var scenes = [Story, Tour, Day, End], wide = 0, tall = 0;
+  var scenes = [Story, Play, End], wide = 0, tall = 0;
   function build() { wide = root.clientWidth; tall = window.innerHeight; scenes.forEach(function (x) { if (x.build) x.build(); }); if (calm) Story.draw(0, true); }
   // A phone's address bar changes the height while scrolling: rebuild only when the width changes, or on a real resize.
   var later = 0;
