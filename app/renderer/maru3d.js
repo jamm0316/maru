@@ -174,7 +174,7 @@ const ACTS = {
 const HANDS = { HL: [-0.55, -0.7, 0.12], HR: [0.55, -0.7, 0.12] };
 class MaruRig {
   constructor() {
-    this.v = { blink: 0, wink: 0, smile: 0, perk: 0, off: 0, rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, near: 0, sit: 0, yaw: 0, bow: 0, gait: 0 };
+    this.v = { blink: 0, wink: 0, smile: 0, perk: 0, off: 0, rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, near: 0, sit: 0, yaw: 0, bow: 0, gait: 0, sway: 0 };
     this.p = { HL: [...HANDS.HL], HR: [...HANDS.HR] }; this.dir = 1; this.ph = 0; this.at = 0; this.act = ''; this.actAt = 0;
   }
   play(n, now) { if (ACTS[n]) { this.act = n; this.actAt = now; } }
@@ -182,13 +182,15 @@ class MaruRig {
   // t: 상태가 시작된 뒤 ms, shut: 눈을 감는 순간, calm: 움직임 줄이기(바로 목표 자세로), far: 다가오지 않고 늘 온몸을 보인다
   step(s, t, now, shut, calm, far) {
     const v = this.v; const dt = Math.min(0.1, Math.max(0, now - this.at) / 1000); this.at = now; const k = calm ? 1 : 1 - Math.exp(-dt * 9); const kb = calm ? 1 : Math.min(1, dt * 26);
-    const g = { smile: 0, perk: 0, off: 0, rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, near: 0, sit: 0, yaw: 0, bow: 0, gait: 0 };
+    const g = { smile: 0, perk: 0, off: 0, rx: 0, ry: 0, rz: 0, lx: 0, ly: 0, near: 0, sit: 0, yaw: 0, bow: 0, gait: 0, sway: 0 };
     let hop = 0; let wag = S(now / 900) * 0.06; let br = S(now / 620) * 0.012; let bk = shut && !calm;
     // 손은 어깨에서 내린 자리가 기본이고 상태가 자리를 바꾼다. 빠르게 흔드는 동작(걷기·손 흔들기)은 따라가기 없이 바로 얹는다
     const H = { HL: [-0.55, -0.7 + br, 0.12], HR: [0.55, -0.7 + br, 0.12] }; let period = 640; let dL = [0, 0, 0]; let dR = [0, 0, 0];
     if (s === 'off') { Object.assign(g, { sit: 1, near: -0.14, off: 1, ry: 0.12, rx: 0.24, rz: 0.18, lx: 0, ly: 0 }); H.HL = [-0.36, -0.86, 0.36]; H.HR = [0.36, -0.86, 0.36]; bk = true; br *= 1.6; }
     else if (s === 'nap') { Object.assign(g, { sit: 1, near: -0.14, ry: 0.12, rx: 0.24, rz: 0.18, lx: 0, ly: 0 }); H.HL = [-0.36, -0.86, 0.36]; H.HR = [0.36, -0.86, 0.36]; bk = true; br *= 1.6; }
-    else if (s === 'listen') { Object.assign(g, { rx: 0.2, ry: 0, ly: -1, perk: 0.35, near: 0.62 }); H.HL = [-0.15, -0.58, 0.48]; H.HR = [0.15, -0.58, 0.48]; }
+    else if (s === 'sway') { g.sway = 1; wag = S(now / 130) * 0.26; }
+    else if (s === 'hello') { Object.assign(g, { smile: 1, perk: 0.6, rz: 0.1, sway: 0.6 }); H.HR = [0.86, -0.06, 0.24]; if (!calm) dR = [0.12 * S(t / 75), 0.04 * S(t / 38), 0]; wag = S(now / 80) * 0.3; }
+    else if (s === 'listen') { Object.assign(g, { rx: 0.2, ry: 0, ly: -1, perk: 0.35, near: 0.62, sway: 0.5 }); if (!calm) g.rx += 0.09 * bump(t % 1800, 900, 1300); H.HL = [-0.15, -0.58, 0.48]; H.HR = [0.15, -0.58, 0.48]; wag = S(now / 110) * 0.26; }
     else if (s === 'think') { Object.assign(g, { rz: 0.2, rx: -0.1, ry: 0.12, ly: 1.2, lx: 1, near: 0.62 }); H.HR = [0.2, -0.17, 0.56]; H.HL = [-0.1, -0.6, 0.46]; }
     else if (s === 'work') Object.assign(g, { yaw: 0.44, ry: -0.14, rx: 0.04, perk: 0.2, gait: 1 });
     else if (s === 'walk') { Object.assign(g, { yaw: 0.87 * this.dir, ry: -0.35 * this.dir, perk: 0.2, gait: 1 }); period = 760; }
@@ -204,7 +206,7 @@ class MaruRig {
     }
     else if (s === 'kick') { Object.assign(g, { yaw: 0.87 * this.dir, ry: -0.35 * this.dir, ly: -1 }); }
     if (far) g.near = Math.min(0, g.near);
-    if (calm) { wag = br = 0; g.gait = 0; if (s === 'work' || s === 'walk') { dL = [0, 0, 0.12]; dR = [0, 0, -0.12]; } }
+    if (calm) { wag = br = 0; g.gait = g.sway = 0; if (s === 'work' || s === 'walk') { dL = [0, 0, 0.12]; dR = [0, 0, -0.12]; } }
     let lean = 0; let spin = 0; let sq = 1; let wink = 0;
     if (calm || s === 'off') this.act = '';
     if (this.act) {
@@ -225,7 +227,8 @@ class MaruRig {
     const A = 0.23; const st = v.sit; const fL = [-0.2 - 0.07 * st, -1.27 + 0.03 * st + w * 0.15 * Math.max(0, -Z), 0.02 + 0.52 * st + w * A * C]; const fR = [0.2 + 0.07 * st, -1.27 + 0.03 * st + w * 0.15 * Math.max(0, Z), 0.02 + 0.52 * st - w * A * C];
     if (calm && (s === 'work' || s === 'walk')) { fL[2] += 0.14; fR[2] -= 0.14; }
     if (s === 'kick') { const q = bump(t, 120, 520) - 0.5 * bump(t, 0, 160); fR[1] += 0.2 * Math.abs(q); fR[2] += 0.42 * q; }
-    const by = -0.33 * st - w * 0.035 * Math.cos(2 * ph - 1.2); const roll = w * 0.09 * S(ph + 0.3); sq *= 1 - w * 0.025 * Math.max(0, Math.cos(2 * ph - 1.2));
+    const by = -0.33 * st - w * 0.035 * Math.cos(2 * ph - 1.2); const sw = v.sway * S(now / 420); // 제자리 흔들림: 몸은 좌우로 기울고 머리는 덜 따라간다. 한 번 기울 때마다 살짝 눌린다
+    const roll = w * 0.09 * S(ph + 0.3) + 0.14 * sw; sq *= 1 - 0.022 * v.sway * (0.5 + 0.5 * Math.cos(now / 210)); sq *= 1 - w * 0.025 * Math.max(0, Math.cos(2 * ph - 1.2));
     const hl = [this.p.HL[0] + dL[0], this.p.HL[1] + dL[1] + w * 0.05 * Math.abs(C), this.p.HL[2] + dL[2] - w * 0.27 * C]; const hr = [this.p.HR[0] + dR[0], this.p.HR[1] + dR[1] + w * 0.05 * Math.abs(C), this.p.HR[2] + dR[2] + w * 0.27 * C];
     if (w > 0.05) wag += w * 0.17 * S(ph);
     const fp = -0.95 * st; const tilt = 0.4 * w; const cam = v.near + lean * (1 - v.near);
@@ -294,7 +297,7 @@ const engine = {
   },
 };
 // ---- 자리: 캔버스마다 하나. 타이머 하나가 보이는 자리만 돌린다 ----
-const SLOW = { idle: 66, alert: 66, listen: 66, nap: 66 }; const FAST_MS = 33; const SETTLE_MS = 1500; // 가만히 있는 상태는 약 15장/초, 꺼짐은 자세가 가라앉으면 멈춘다
+const SLOW = { idle: 66, alert: 66, nap: 66 }; const FAST_MS = 33; const SETTLE_MS = 1500; // 가만히 있는 상태는 약 15장/초, 꺼짐은 자세가 가라앉으면 멈춘다
 const spots = new Map(); let timer = 0; let calmQ = null; let io = null;
 const calm = () => !!(calmQ && calmQ.matches);
 function setup() {

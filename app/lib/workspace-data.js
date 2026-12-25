@@ -358,33 +358,34 @@ function dogState(mode, bg) {
 }
 
 // ---- 시작 화면 마루(읽기 화면 「무엇을 맡길까요?」 위의 무대) ----
-// 무대는 350x110 px, x 는 마루의 가운데. 쉼(4~9초)과 행동(꽃·밥·공, 직전 행동은 뺀다)을 번갈아 한다.
+// 무대는 350x110 px, x 는 마루의 가운데. 쉼(3~6초)과 행동(꽃·밥·공, 직전 행동은 뺀다)을 번갈아 한다.
 // 계획(startDogPlan)은 걸음 { s: 상태, dir, props, act? } 의 배열이다. 걷기는 to(닿을 x), 나머지는 ms 로 끝난다. 재생(startDogStep)이 시간만큼 옮긴다
-const SDOG_W = 350, SDOG_H = 110, SDOG_MIN = 46, SDOG_MAX = 304, SDOG_SPEED = 31, SDOG_REST_MIN_MS = 4000, SDOG_REST_MAX_MS = 9000, SDOG_FIRST_MS = 1800;
-const SDOG_SLEEP_AFTER_MS = 60000, SDOG_TYPE_HOLD_MS = 5000, SDOG_ROLL_MS = 900;
+const SDOG_W = 350, SDOG_H = 110, SDOG_MIN = 46, SDOG_MAX = 304, SDOG_SPEED = 31, SDOG_REST_MIN_MS = 3000, SDOG_REST_MAX_MS = 6000, SDOG_FIRST_MS = 1700;
+const SDOG_SLEEP_AFTER_MS = 60000, SDOG_TYPE_HOLD_MS = 3000, SDOG_ROLL_MS = 900;
 const SDOG_ACTS = ['flower', 'food', 'ball'];
 const SDOG_REST_ACTS = ['look', 'tilt', 'wink', 'shake'];
 const sdogR = (rand) => { const r = typeof rand === 'function' ? Number(rand()) : 0; return Number.isFinite(r) && r >= 0 && r < 1 ? r : 0; };
 const sdogClamp = (x) => Math.max(SDOG_MIN, Math.min(SDOG_MAX, Math.round(x)));
 function startDogPick(prev, rand) { const c = SDOG_ACTS.filter((k) => k !== prev); return c[Math.floor(sdogR(rand) * c.length)]; }
-// st: {x, dir}. kind: rest|sleep|flower|food|ball. 모르는 kind 는 rest. first: 시작 화면을 연 뒤 첫 쉼(짧게 쉬고 바로 움직인다)
+// st: {x, dir}. kind: rest|sleep|flower|food|ball. 모르는 kind 는 rest. first: 시작 화면을 연 뒤 첫 장면(손을 흔들어 인사하고 바로 움직인다).
+// 서 있는 걸음은 'idle' 이 아니라 'sway'(몸을 좌우로 흔들고 꼬리를 친다)다: 멈춰 선 것처럼 보이지 않게 한다(사용자 요청 2026-12-26)
 function startDogPlan(kind, st, rand, first) {
   const x = sdogClamp(st && Number.isFinite(st.x) ? st.x : SDOG_W / 2); const dir = st && st.dir === -1 ? -1 : 1;
   const d = x < SDOG_W / 2 ? 1 : -1; const room = (d > 0 ? SDOG_MAX : SDOG_MIN) - x; // 넓은 쪽으로 간다(room 은 부호가 있다)
   if (kind === 'sleep') return [{ s: 'nap', ms: SDOG_SLEEP_AFTER_MS, dir, props: [] }];
-  if (kind === 'food') return [{ s: 'idle', ms: 500, dir, props: [] }, { s: 'eat', ms: 3400, dir, props: [{ k: 'bowl', x }] }, { s: 'idle', ms: 1500, dir, props: [], act: 'wink' }];
+  if (kind === 'food') return [{ s: 'sway', ms: 500, dir, props: [] }, { s: 'eat', ms: 3400, dir, props: [{ k: 'bowl', x }] }, { s: 'sway', ms: 1500, dir, props: [], act: 'wink' }];
   if (kind === 'flower') {
     const at = x + d * (70 + sdogR(rand) * (Math.abs(room) - 70)); const props = [{ k: 'flower', x: Math.round(at) + d * 27 }]; const near = sdogClamp(at);
-    return [{ s: 'idle', ms: 500, dir: d, props }, { s: 'walk', to: near, dir: d, props }, { s: 'sniff', ms: 2400, dir: d, props }, { s: 'idle', ms: 1000, dir: d, props, act: 'nod' }, { s: 'walk', to: sdogClamp(near - d * 60), dir: -d, props }, { s: 'idle', ms: 300, dir: -d, props: [] }];
+    return [{ s: 'sway', ms: 500, dir: d, props }, { s: 'walk', to: near, dir: d, props }, { s: 'sniff', ms: 2400, dir: d, props }, { s: 'sway', ms: 1000, dir: d, props, act: 'nod' }, { s: 'walk', to: sdogClamp(near - d * 60), dir: -d, props }, { s: 'sway', ms: 300, dir: -d, props: [] }];
   }
   if (kind === 'ball') {
     const near = x + d * 24; const from = near + d * 24; const to = from + d * 80; const ball = (at) => [{ k: 'ball', x: from, to, at }]; // at: 이 걸음이 시작된 뒤 공이 구르기 시작하는 ms
-    return [{ s: 'idle', ms: 500, dir: d, props: ball(Infinity) }, { s: 'walk', to: near, dir: d, props: ball(Infinity) }, { s: 'kick', ms: 700, dir: d, props: ball(300) }, { s: 'walk', to: sdogClamp(to - d * 24), dir: d, props: ball(-400) }, { s: 'idle', ms: 1700, dir: d, props: ball(-SDOG_ROLL_MS), act: 'hop' }];
+    return [{ s: 'sway', ms: 500, dir: d, props: ball(Infinity) }, { s: 'walk', to: near, dir: d, props: ball(Infinity) }, { s: 'kick', ms: 700, dir: d, props: ball(300) }, { s: 'walk', to: sdogClamp(to - d * 24), dir: d, props: ball(-400) }, { s: 'sway', ms: 1700, dir: d, props: ball(-SDOG_ROLL_MS), act: 'hop' }];
   }
-  const ms = first === true ? SDOG_FIRST_MS : SDOG_REST_MIN_MS + Math.floor(sdogR(rand) * (SDOG_REST_MAX_MS - SDOG_REST_MIN_MS + 1));
-  if (first === true) return [{ s: 'idle', ms, dir, props: [] }];
+  if (first === true) return [{ s: 'hello', ms: SDOG_FIRST_MS, dir, props: [] }];
+  const ms = SDOG_REST_MIN_MS + Math.floor(sdogR(rand) * (SDOG_REST_MAX_MS - SDOG_REST_MIN_MS + 1));
   const act = SDOG_REST_ACTS[Math.floor(sdogR(rand) * SDOG_REST_ACTS.length)];
-  return [{ s: 'idle', ms: Math.floor(ms / 3), dir, props: [] }, { s: 'idle', ms: ms - Math.floor(ms / 3), dir, props: [], act }];
+  return [{ s: 'sway', ms: Math.floor(ms / 4), dir, props: [] }, { s: 'sway', ms: ms - Math.floor(ms / 4), dir, props: [], act }];
 }
 // 한 걸음을 dt ms 만큼 진행한다. t 는 이 걸음이 시작된 뒤 ms. 끝났으면 done
 function startDogStep(p, x, t, dt) {

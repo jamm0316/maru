@@ -1630,7 +1630,7 @@
     readLbFix = ''; readEnter.at = NaN;
     if (from) { if (readTa.value !== '') readDrafts.set(from, readTa.value); else readDrafts.delete(from); }
     const ids = new Set(wsList.map((x) => x.id)); for (const k of [...readDrafts.keys()]) if (!ids.has(k)) readDrafts.delete(k); // 닫힌 작업 공간의 글은 버린다
-    readTa.value = to && readDrafts.has(to) ? readDrafts.get(to) : ''; readNoteKey = ''; readLastFill = ''; readCmdEsc = false; readCmdSel = 0; readGhost = ''; // 추천 글은 작업 공간을 바꾸면 바로 지운다
+    readTa.value = to && readDrafts.has(to) ? readDrafts.get(to) : ''; sdog.text = readTa.value; readNoteKey = ''; readLastFill = ''; readCmdEsc = false; readCmdSel = 0; readGhost = ''; // 추천 글은 작업 공간을 바꾸면 바로 지운다
     readPasteOpenId = null; for (const k of [...readPastes.keys()]) if (!ids.has(k)) readPastes.delete(k); // 미리보기는 작업 공간을 바꾸면 닫는다. 닫힌 작업 공간의 카드는 버린다(카드는 작업 공간별로 남는다)
     if (readDevPaste && to && !(readPastes.get(to) || []).length) { // 시험 전용(readpaste·readpasteopen): 카드 2개(여러 줄 코드·한 줄짜리 긴 글)와 입력창의 글
       const en = lang === 'en'; const code = Array.from({ length: 24 }, (_, i) => (i === 0 ? 'function total(items) {' : i === 23 ? '}' : '  sum += items[' + i + '].price * items[' + i + '].qty;')).join('\n');
