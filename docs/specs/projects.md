@@ -15,6 +15,8 @@
 - R11. 입력칸은 Enter 로 보내고 Shift+Enter 로 줄을 바꾼다. 한글을 조합하는 중의 Enter 는 보내지 않는다. 실패하면 글을 지우지 않고 까닭을 알린다.
 - R12. 지침 창은 고친 내용이 있으면 닫기 전에 한 번 더 묻는다(「고친 내용 버리기」). 물은 뒤에 더 고치면 다시 묻는다. 보관은 6초 동안 되돌릴 수 있다.
 - R13. 머리줄은 지금 대화가 프로젝트의 대화면 그 이름을 앞에 보이고, 누르면 그 프로젝트로 간다.
+- R14. 메모리 창: 오른쪽 단의 「메모리」가 이 프로젝트의 기억을 이름, 한 줄, 고친 날로 보인다(최근 것 먼저). 이 프로젝트의 기억은 `scope` 가 `project:<키>`·`tag:<태그>` 이거나 그 태그를 가진 것이다. 줄을 누르면 한 줄 요약과 본문을 고치거나 지운다. 새로 더하는 칸은 없고 대화에서 「기억해」로 더한다(사용자 결정 2026-12-26). 저장은 모델 없이 `mem-edit.sh set|drop` 이 회고와 같은 잠금·스냅샷·검사로 한다. 연 뒤에 파일이 바뀌었으면 덮지 않고(코드 4), 키처럼 보이는 글은 거절한다(코드 6). 고치면 `verified: user@<날짜>` 를 적고 `stale_after` 를 뺀다. 지우기는 `status: deprecated` 이고 파일은 남는다. 둘 다 직전 한 번을 6초 안에 글자 그대로 되돌릴 수 있다. 고친 내용이 있으면 나가기 전에 한 번 더 묻는다.
+- R15. 회고는 프로젝트의 대화를 읽을 때 그 키를 함께 받아, 이 프로젝트의 일에 관한 기억·일지·할 일을 그 키로 적는다.
 
 ## 흐름
 1. `pj:pick` 으로 폴더를 고르고 `pj:create` 로 만든다. 화면은 `pj:changed` 를 받아 다시 읽는다.
@@ -31,6 +33,10 @@
 | pj-create | app/main/projects.js | `async function create(` | 만들기 |
 | pj-start | app/main/projects.js | `function start(` | 새 대화 |
 | pj-rules | scripts/project_rules.py | `def output(` | 지침 내기 |
+| pj-owner | scripts/project_rules.py | `def owner(` | 회고에 프로젝트 알리기 |
+| pj-mem-of | app/lib/projects.js | `function pjMemOf(` | 이 프로젝트의 기억인지 |
+| pj-mem-write | app/main/projects.js | `async function memWrite(` | 메모리 고치기·지우기 |
+| pjx-mem | app/renderer/renderer-projects.js | `async function pjxMem(` | 메모리 창 |
 | pjx-rail | app/renderer/renderer-projects.js | `function pjxRail(` | 띠 목록 |
 | pjx-open | app/renderer/renderer-projects.js | `function openPjx(` | 화면 열기 |
 | pjx-draw | app/renderer/renderer-projects.js | `function pjxDraw(` | 화면 그리기 |
@@ -45,7 +51,7 @@
 - `project-sessions.json`: `{ v: 1, rows: [{ sid, key, cwd, title, at }] }`.
 - `<data>/state/project-rules/<대화 id>`: 마지막으로 낸 지침의 표지(90일).
 - 두 기록은 백업에 들어간다([backup.md](backup.md) R5). `project-files/` 는 들어가지 않는다.
-- IPC: `pj:list`, `detail`, `pick`, `create`, `patch`, `start`, `open`, `chat`, 이벤트 `pj:changed`.
+- IPC: `pj:list`, `detail`, `pick`, `create`, `patch`, `start`, `open`, `chat`, `mems`, `mem`, `mem-write`, 이벤트 `pj:changed`.
 
 ## 시험
-- `app/tests/projects.js`, `scripts/test-projects.sh`.
+- `app/tests/projects.js`, `scripts/test-projects.sh`, `scripts/test-memedit.sh`(R14).

@@ -4,6 +4,7 @@
 """프로젝트 지침 주입. context-delta.sh(사용자 글마다)와 session-context.sh(압축 뒤)가 부른다. 모델 호출 없음.
 
   사용: project_rules.py <data> <ko|en> <MARU_PROJECT>   (stdin = 훅 입력 JSON)
+        project_rules.py --owner <data> <ko|en> <대화 id>   (회고가 부른다: 이 대화가 속한 프로젝트를 알리는 문장, 없으면 빈 글)
   설정: <data>/project-config.json (앱이 쓴다) 의 items[<태그/슬러그>].rules
   소속: <data>/project-sessions.json 에 이 대화의 줄이 있으면 그 key(빈 값은 사용자가 프로젝트에서 뺀 대화), 없으면 MARU_PROJECT
   상태: <data>/state/project-rules/<대화 id> 에 마지막으로 낸 지침의 표지. 같으면 아무것도 내지 않는다. 압축(source=compact) 뒤에는 늘 다시 낸다.
@@ -104,8 +105,25 @@ def output(data, lang, env_project, inp):
     return head + "<maru-project-rules>\n" + text + "\n</maru-project-rules>\n"
 
 
+# @MX:ANCHOR [pj-owner] 회고에 이 대화의 프로젝트를 알려 기억이 그 프로젝트의 것으로 남게 한다
+# @MX:SPEC docs/specs/projects.md
+def owner(data, lang, sid):
+    key = key_of(data, sid, "") if SID_RE.match(sid) else ""
+    o = read_json(os.path.join(data, "project-config.json")) if key else None
+    if not o or not isinstance(o.get("items"), dict) or not isinstance(o["items"].get(key), dict): return ""
+    tag = key.split("/")[0]
+    if lang == "en":
+        return ("This conversation belongs to the project `%s` that the user made. For a fact, decision or rule about this project's work, make `%s` the first tag of the memory and set `scope: project:%s`. "
+                "Use the same key for this project's journal and to-do lines. Use a wider scope only for what the user said applies everywhere.\n") % (key, tag, key)
+    return ("이 대화는 사용자가 만든 프로젝트 `%s` 에 속한다. 이 프로젝트의 일에 관한 사실·결정·규칙은 기억의 첫 태그를 `%s`, `scope: project:%s` 로 적는다. "
+            "이 프로젝트의 일지와 할 일 줄에도 같은 키를 쓴다. 사용자가 어디서나 그렇게 하라고 한 것만 넓은 범위로 적는다.\n") % (key, tag, key)
+
+
 def main(argv):
     try:
+        if len(argv) == 5 and argv[1] == "--owner":
+            if argv[2].startswith("/"): sys.stdout.write(owner(argv[2], argv[3], argv[4]))
+            return
         if len(argv) < 4 or not argv[1].startswith("/"): return
         inp = json.loads(sys.stdin.buffer.read(1 << 20).decode("utf-8", "replace"))
         if isinstance(inp, dict): sys.stdout.write(output(argv[1], argv[2], argv[3], inp))

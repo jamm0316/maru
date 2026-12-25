@@ -218,6 +218,35 @@ check "TERM 으로 끝나도 기억 폴더가 원래대로" [ "$(snap)" = "$befo
 check "TERM 뒤 잠금이 풀림" [ ! -d "$DATA/state/lock.d" ]
 check "TERM 뒤 되돌리기 자료 없음" [ ! -e "$DATA/state/mem-edit/last" ]
 
+echo "== 사용자가 직접 고치기·지우기(모델 없음, projects R14)"
+h() { "$REAL_PY" -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$MEM/$1"; }
+ix() { [ -f "$MEM/INDEX.txt" ] && echo "$MEM/INDEX.txt" || echo "$MEM/MEMORY.md"; }
+js() { "$REAL_PY" -I -c 'import json,sys;print(json.dumps(dict(zip(sys.argv[1::2],sys.argv[2::2]))))' "$@"; }
+reset_mem; before=$(cat "$MEM/note.md"); rm -f "$T/prompt.txt"
+out=$(run set note.md "$(js hash "$(h note.md)" desc '새 한 줄: 값' body $'첫 줄 https://example.com/a/very/long/path/that/is/not/a/secret/0123456789\n둘째 줄')"); rc=$?
+check "set rc=0" [ $rc = 0 ]
+check "모델을 부르지 않는다" [ ! -e "$T/prompt.txt" ]
+check "본문이 바뀐다" [ "$(tail -n 1 "$MEM/note.md")" = "둘째 줄" ]
+check "설명은 따옴표로 감싼다" grep -qx 'description: "새 한 줄: 값"' "$MEM/note.md"
+check "사용자가 확인한 날을 남긴다" grep -Eqx '  verified: user@[0-9-]{10}' "$MEM/note.md"
+check "색인의 그 줄만 바뀐다" sh -c 'grep -qF "(note.md) — 새 한 줄: 값" "$1" && grep -qF "(other.md) — 다른 기억" "$1"' _ "$(ix)"
+out=$(run undo note.md ""); rc=$?
+check "set 되돌리기는 글자 그대로" [ $rc = 0 -a "$(cat "$MEM/note.md")" = "$before" ]
+check "색인도 되돌아온다" grep -qF "(note.md) — 시험용 기억" "$(ix)"
+out=$(run set note.md "$(js hash 0000 body 'x')"); rc=$?
+check "연 뒤에 바뀐 기억은 덮지 않는다(rc=4)" [ $rc = 4 -a "$(cat "$MEM/note.md")" = "$before" ]
+out=$(run set note.md "$(js hash "$(h note.md)" body '  ')"); rc=$?
+check "빈 본문은 거부" [ $rc = 11 -a "$(cat "$MEM/note.md")" = "$before" ]
+out=$(run set note.md "$(js hash "$(h note.md)" body "key sk-ant-api03-$(printf 'a1B2%.0s' $(seq 1 12))")"); rc=$?
+check "비밀값처럼 보이는 글은 거부(rc=6)" [ $rc = 6 -a "$(cat "$MEM/note.md")" = "$before" ]
+out=$(run drop note.md "$(js hash "$(h note.md)")"); rc=$?
+check "지우기는 폐기 표시이고 파일은 남는다" sh -c '[ "$1" = 0 ] && grep -qx "  status: deprecated" "$2"' _ $rc "$MEM/note.md"
+out=$(run undo note.md ""); rc=$?
+check "지우기 되돌리기" [ $rc = 0 -a "$(cat "$MEM/note.md")" = "$before" ]
+printf '%s\n' '---' 'name: note' '---' '본문' > "$MEM/note.md"
+out=$(run drop note.md "$(js hash "$(h note.md)")"); rc=$?
+check "metadata 가 없던 기억도 지운다" sh -c '[ "$1" = 0 ] && grep -qx "metadata:" "$2" && grep -qx "  status: deprecated" "$2"' _ $rc "$MEM/note.md"
+
 echo "== 잠금"
 reset_mem; mkdir -p "$DATA/state/lock.d"; sh -c 'sleep 60' & lp=$!; echo $lp > "$DATA/state/lock.d/pid"
 out=$(run edit note.md "고쳐" FAKE_ACT=body MEMEDIT_LOCK_TRIES=1); rc=$?

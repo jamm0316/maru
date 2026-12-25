@@ -2795,4 +2795,13 @@ div.nt-main{cursor:default}
 .pjx-ck{display:flex;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
 .pjx-ck input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--ink)}
 .pjx-dlg .hint.over{color:var(--neg)}
+.dialog.pjx-mem{width:min(720px,100%)}
+.pjx-mh{display:flex;align-items:center;gap:8px}
+.pjx-mh .dlg-title{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjx-ms{min-height:0;overflow-y:auto;max-height:min(440px,56vh)}
+.pjx-mr{width:100%;min-height:45px;padding:0 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;text-align:left;display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) auto;align-items:center;gap:18px;cursor:pointer}
+.pjx-mr:hover{background:var(--box)}
+.pjx-mr .pjx-n,.pjx-mr small{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjx-mr small,.pjx-mr time{font-size:13px;color:var(--mute)}
+.pjx-mem .dlg-foot-row{justify-content:space-between}
 .pjx-toast{left:50%;transform:translateX(-50%);bottom:24px;z-index:110}

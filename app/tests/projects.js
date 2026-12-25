@@ -75,6 +75,9 @@ t('프로젝트: 만들기·대화 열기·넣고 빼기(R1~R8, 실제 main 길)
     assert.deepStrictEqual(o.noted, [o.key, '첫 글을 쓰자']); assert.deepStrictEqual(o.out, [true, null, '', '']); assert.deepStrictEqual(o.back, [true, o.key, o.key]);
     assert.deepStrictEqual(o.lead, ['kind', 'kind'], '마루 총괄과 하위 세션은 넣지 않는다'); assert.deepStrictEqual(o.kid, [false, false], '하위 세션은 프로젝트의 대화로 적지도 보이지도 않는다');
     assert.deepStrictEqual(o.cleared, ['', null], '뺀 대화에서 /clear 해도 밖에 남는다'); assert.deepStrictEqual(o.trust, [true, true, false], '신뢰 질문에 답하는 것은 프로젝트의 폴더에서 연 대화뿐이다');
+    assert.deepStrictEqual(o.mems, [['tag-one', '태그', '태그 한 줄'], ['scope-one', '범위', '범위 한 줄']], '이 프로젝트의 기억만, 지운 것 빼고, 최근 것 먼저'); assert.deepStrictEqual(o.mem, ['태그 본문', 64, 'memgone', 'memgone', 'memgone']);
+    assert.deepStrictEqual(o.memw, [true, true, true]); assert.deepStrictEqual(o.memc, [['me', 'set', 'tag-one', '{"hash":"h","body":"새 글"}'], ['me', 'set', 'tag-one', '{"hash":"h","body":"새 글","desc":"새 줄"}'], ['me', 'undo', 'dead', '']], '바뀐 설명만 보내고, 지운 기억도 되돌린다');
+    assert.deepStrictEqual(o.memno, ['membody', 'memdesc', 'memgone', 'invalid', 'memchanged', 'memsecret', 'membusy', 'mem']); assert.strictEqual(o.memn, 7, '틀린 요청은 스크립트를 부르지 않는다');
     assert.deepStrictEqual(o.detail, [true, '기술 블로그', '짧게', '~/work/blog', true, 1]); assert.deepStrictEqual(o.closed, [1, false]); assert.deepStrictEqual(o.reopen, [true, true, o.key, true]);
     assert.deepStrictEqual(o.broken, ['read', '{broken'], '깨진 설정 파일은 덮어쓰지 않는다');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }

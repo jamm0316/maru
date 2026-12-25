@@ -71,6 +71,18 @@ has "지침이 온전함" "$O" RULE_E; has "설계 문서도 남음" "$O" "<maru
 hasnt "직접 연 대화에는 마루가 보고를 받아 간다고 하지 않음" "$O" "받아 간다"
 has "하위 세션에는 그대로" "$(hook session-context.sh SessionStart startup $S2 MARU_PARENT_WS=aaaabbbb MARU_WS=ccccdddd)" "받아 간다"
 
+echo "== 회고에 프로젝트 알리기(R15)"
+python3 -I - "$D" "$S1" "$S2" <<'P'
+import json, sys
+d, a, b = sys.argv[1:]
+row = lambda s, k: {"sid": s, "key": k, "cwd": "/w", "title": "", "at": 1766000000000}
+json.dump({"v": 1, "rows": [row(a, "blog/blog"), row(b, "")]}, open(d + "/project-sessions.json", "w"))
+P
+own() { python3 -I "$REPO/scripts/project_rules.py" --owner "$D" ko "$1"; }
+has "프로젝트의 대화면 범위를 알림" "$(own $S1)" "scope: project:blog/blog"
+empty "뺀 대화면 알리지 않음" "$(own $S2)"; empty "모르는 대화면 알리지 않음" "$(own 33333333-3333-4333-8333-333333333333)"
+[ "$(grep -c 'PJ_OWNER' "$REPO/scripts/reflect.sh")" -ge 2 ] && ok "회고가 부름" || bad "회고가 부름"
+
 echo "== 폴더 없는 프로젝트의 실행"
 F=$T/root; mkdir -p "$F/data/project-files/t/s" "$F/data/other" "$T/bin"; cp -r "$REPO/scripts" "$F/scripts"; F=$(cd "$F" && pwd -P)
 printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' > "$T/bin/claude"; chmod +x "$T/bin/claude"

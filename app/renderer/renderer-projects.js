@@ -141,7 +141,7 @@
   }
   function pjxSideRows(d) {
     const fold = d.folder ? (d.folder.ok ? d.folder.shown : T('pjx.folder.gone')) : '';
-    return [['rule', 'pjx.rules', d.rules ? 'pjx.edit' : 'pjx.add', '', pjxRules], ['folder', 'pjx.folder', d.folder ? 'pjx.change' : 'pjx.pick', fold, pjxFolder]];
+    return [['rule', 'pjx.rules', d.rules ? 'pjx.edit' : 'pjx.add', '', pjxRules], ['mem', 'pjx.mem', 'pjx.view', '', pjxMem], ['folder', 'pjx.folder', d.folder ? 'pjx.change' : 'pjx.pick', fold, pjxFolder]];
   }
   // @MX:ANCHOR [pjx-draw] 프로젝트 화면을 그린다
   // @MX:SPEC docs/specs/projects.md
@@ -238,6 +238,42 @@
     const diff = () => cks.filter(([i, c]) => i.checked !== c.on);
     const d = pjxDialog({ title: T('pjx.m.chats'), sub: T('pjx.put.sub'), body: [box], wide: true, ok: T('common.save'), focus: cks.length ? cks[0][0] : null, save: async () => { for (const [i, c] of diff()) { const r = await pjxCall(window.maru.pjChat(c.sid, i.checked ? key : '')); if (!r.ok) return pjxErr(r); c.on = i.checked; } return ''; }, after: () => { pjxSync(); syncWs(); } });
     if (!d) return; const ok = () => { d.yes.disabled = !diff().length; }; box.addEventListener('change', ok); ok();
+  }
+  // ---- 메모리 창: 이름·한 줄·날짜 목록, 줄을 누르면 고치기·지우기 ----
+  // @MX:ANCHOR [pjx-mem] 프로젝트의 메모리 창을 연다
+  // @MX:SPEC docs/specs/projects.md
+  async function pjxMem() {
+    if (pjxBusy || modalOpen()) return; const key = pjxKey; pjxBusy = true; const first = await pjxCall(window.maru.pjMems(key)); pjxBusy = false;
+    if (key !== pjxKey || modalOpen()) return;
+    const back = $('dlg-pjx'); const box = $('pjx-dlg'); box.className = 'dialog pjx-dlg pjx-mem'; box.oninput = null; let busy = false; let view = null;
+    const err = el('div', 'err'); err.setAttribute('role', 'alert'); const isOpen = () => !back.hidden && box.contains(err);
+    const run = async (p) => { if (busy) return null; busy = true; box.setAttribute('aria-busy', 'true'); err.textContent = ''; const r = await pjxCall(p()); busy = false; box.removeAttribute('aria-busy'); if (!r.ok) err.textContent = pjxErr(r); return r.ok ? r : null; };
+    const head = (left, title) => { const h = el('div', 'pjx-mh'); const t = el('h2', 'dlg-title serif', title); t.id = 'pjx-dt'; if (left) h.append(left); h.append(t, pjxIconBtn('x', T('common.close'), shut)); return h; };
+    const shut = () => { if (busy || (view && !view.leave())) return; closeModal(back); };
+    const day = (ms) => T('pjx.mem.at', { d: new Date(ms).toLocaleDateString(lang === 'en' ? 'en-US' : 'ko-KR', { month: lang === 'en' ? 'short' : 'long', day: 'numeric' }) });
+    const undo = (slug) => async () => { const r = await pjxCall(window.maru.pjMemWrite(key, 'undo', slug, {})); if (!r.ok) { pjxToast(pjxErr(r)); return; } pjxToast(T('pjx.mem.undone')); if (isOpen() && !view) await list(); };
+    async function list(at, got) {
+      const r = got || await run(() => window.maru.pjMems(key)); if (!r || !r.ok) { if (!got) return; err.textContent = pjxErr(got); }
+      view = null; const rows = el('div', 'pjx-ms'); box.onkeydown = null;
+      for (const m of (r && r.items) || []) { const b = pjxBtn('pjx-mr', '', () => edit(m.slug)); b.dataset.k = m.slug; b.append(el('span', 'pjx-n', m.title), el('small', '', m.desc), el('time', '', day(m.at))); rows.append(b); }
+      if (r.ok && !r.items.length) rows.append(el('p', 'pjx-em', T('pjx.mem.none')));
+      box.replaceChildren(head(null, T('pjx.mem')), rows, err);
+      if (!back.hidden) { const f = [...rows.querySelectorAll('.pjx-mr')].find((b) => b.dataset.k === at) || rows.querySelector('.pjx-mr') || box.querySelector('.pjx-ib'); f.focus(); }
+    }
+    async function edit(slug) {
+      const m = await run(() => window.maru.pjMem(key, slug)); if (!m) return;
+      const s = pjxField(T('pjx.mem.line'), m.desc, Lib.PJ_MEM_DESC_MAX); const t = el('textarea', 'pjx-ta2'); t.value = m.body; t.maxLength = Lib.PJ_MEM_BODY_MAX; t.setAttribute('aria-label', T('pjx.mem.body'));
+      const same = () => t.value === m.body && s.i.value === m.desc; let sure = false;
+      const leave = () => { if (same() || sure) return true; sure = true; err.textContent = T('pjx.mem.leave'); return false; };
+      const bk = pjxIconBtn('back', T('pjx.back'), () => { if (!busy && leave()) { err.textContent = ''; list(slug); } });
+      const act = async (mode, done) => { const r = await run(() => window.maru.pjMemWrite(key, mode, slug, { hash: m.hash, desc: s.i.value, body: t.value })); if (!r) { ok(); return; } pjxToast(T(done), undo(slug)); await list(slug); };
+      const save = pjxBtn('btn primary', T('common.save'), () => act('set', 'pjx.mem.saved')); const del = pjxBtn('btn ghost', T('pjx.mem.del'), () => act('drop', 'pjx.mem.deleted'));
+      const ok = () => { save.disabled = same() || !t.value.trim() || !s.i.value.trim(); }; const typed = () => { sure = false; err.textContent = ''; ok(); };
+      t.addEventListener('input', typed); s.i.addEventListener('input', typed);
+      box.onkeydown = (e) => { if (e.key === 'Enter' && e.metaKey && !e.isComposing && e.keyCode !== 229 && !save.disabled) { e.preventDefault(); save.click(); } };
+      view = { leave }; const ft = el('div', 'dlg-foot-row'); ft.append(del, save); err.textContent = ''; box.replaceChildren(head(bk, m.title), s.l, t, err, ft); ok(); t.focus(); t.setSelectionRange(0, 0); t.scrollTop = 0;
+    }
+    await list(null, first); openModal(back, box.querySelector('.pjx-mr') || box.querySelector('.pjx-ib'), { closable: () => !busy, close: shut });
   }
 
   $('pjx-new').addEventListener('click', pjxCreate);

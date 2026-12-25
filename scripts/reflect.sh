@@ -141,11 +141,14 @@ build_skills_view
 # 값 안의 {{키}} 가 다시 치환되지 않게 맨 뒤에 둔다.
 DKEYS=$STATE/design-keys.$$
 INBOX_SNAP=$STATE/inbox-snap.$$   # 회고에 넘긴 수신함 줄(성공하면 inbox_consume 이 수신함에서 뺀다)
+# 사용자가 만든 프로젝트의 대화면 그 프로젝트를 알려 준다(projects R15). 만든 적이 없으면 파이썬을 띄우지 않는다
+PJ_OWNER=""; [ -f "$MARU_DATA/project-config.json" ] && PJ_OWNER=$(python3 -I "$SCRIPTS/project_rules.py" --owner "$MARU_DATA" "${MARU_LANG:-ko}" "$sid" 2>/dev/null)
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
 prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(local_date_plus 0)" DUE30="$(local_date_plus 30)" DUE90="$(local_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
 
 ---
-다이제스트 파일: $dg"
+${PJ_OWNER:+$PJ_OWNER
+}다이제스트 파일: $dg"
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
 TXN=$STATE/txn.reflect
 mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)

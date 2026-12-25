@@ -3,7 +3,7 @@
 // @MX:SPEC docs/specs/projects.md
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
-const P = isNode ? { ...require('./base'), ...require('./todos-input'), ...require('./workspace-data') } : globalThis.MaruLibParts;
+const P = isNode ? { ...require('./base'), ...require('./todos-input'), ...require('./workspace-data'), ...require('./memory-settings') } : globalThis.MaruLibParts;
 const { isProjectKey, isPlainObject, validSessionUuid, cleanProjectTitle, readRegular, writeJsonAtomic, hasBadChars } = P;
 
 const PJ_RULES_MAX = 4000; // 지침 글자 수(UTF-16). 훅 출력 상한 10,000자 안에 다른 자료와 함께 들어가는 크기
@@ -123,6 +123,21 @@ function pjSessPut(data, row, onlyNew) {
 }
 const pjSessSave = (file, data) => writeJsonAtomic(file, data, 'project-sessions');
 
+// ---- 메모리: 이 프로젝트의 기억(범위가 project:<키> 이거나 이 프로젝트의 태그를 가진 것) ----
+const PJ_MEM_BODY_MAX = 20000; // scripts/mem_user.py 의 BODY_MAX·DESC_MAX 와 같다
+const PJ_MEM_DESC_MAX = 240;
+// 기억 파일 한 개의 원문 -> { slug, title, desc, body, at, dead } | null. 이 프로젝트의 것이 아니면 null
+// @MX:ANCHOR [pj-mem-of] 기억이 이 프로젝트의 것인지 정한다
+// @MX:SPEC docs/specs/projects.md
+function pjMemOf(text, slug, at, key, lang) {
+  const m = P.parseMemoryFile(text, slug, at); if (!m || !isProjectKey(key)) return null;
+  const raw = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n'); const end = raw.findIndex((l, i) => i > 0 && l.trimEnd() === '---');
+  const sc = raw.slice(1, end).map((l) => /^ {2}scope:\s*["']?([^"'\s]+)/.exec(l)).find(Boolean); const tag = key.split('/')[0];
+  if (!(sc && (sc[1] === 'project:' + key || sc[1] === 'tag:' + tag)) && !m.tags.some((t) => t.toLowerCase() === tag)) return null;
+  const d = P.memoryDisplay(m, lang);
+  return { slug, title: d.title, desc: d.description, body: raw.slice(end + 1).join('\n').replace(/^\n+|\s+$/g, ''), at, dead: m.okf.status === 'deprecated' };
+}
+
 // 화면 목록: 고정한 것 먼저, 그다음 최근에 쓴 순. counts: { <키>: { wait, busy } }
 function pjList(data, counts) {
   return Object.keys(data.items).map((key) => {
@@ -148,7 +163,8 @@ function pjWhen(ms, now) {
   return d.getFullYear() === new Date(now).getFullYear() ? o : { ...o, unit: 'year', y: d.getFullYear() };
 }
 
-const api = { PJ_RULES_MAX, PJ_DESC_MAX, PJ_MAX, pjCleanRules, pjCleanDesc, pjDirOk, pjValidate, pjRead, pjSave, pjPatch, pjKeyFor, pjSessRead, pjSessPut, pjSessSave, pjList, pjChatTitle, pjWhen };
+const api = {
+  PJ_MEM_BODY_MAX, PJ_MEM_DESC_MAX, pjMemOf, PJ_RULES_MAX, PJ_DESC_MAX, PJ_MAX, pjCleanRules, pjCleanDesc, pjDirOk, pjValidate, pjRead, pjSave, pjPatch, pjKeyFor, pjSessRead, pjSessPut, pjSessSave, pjList, pjChatTitle, pjWhen };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();
