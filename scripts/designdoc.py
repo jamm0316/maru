@@ -742,6 +742,33 @@ def context_for_project(data, key, lang):
     return head + note + "<maru-design-doc>\n" + body + "\n</maru-design-doc>\n"
 
 
+SHRINK_FLOOR = 1000   # 줄여도 문서 본문은 이만큼 남긴다
+IDX_ROW_RE = re.compile(r"^[^\s/]+/\S+ — ")
+
+def shrink(ctx, budget, lang):
+    """context_for_project·context_index 결과를 budget 글자(UTF-16 단위)로 줄인다. 표지 안 본문의 뒤쪽 줄만 빼고(본문 SHRINK_FLOOR 자는 남긴다)
+    안내 글과 색인 끝의 「최근 변경」·「확인하지 않은 변경」 줄은 그대로 둔다."""
+    global LANG
+    LANG = lang
+    def size(x): return len(x.encode("utf-16-le", "surrogatepass")) // 2
+    m = re.search(r"<(maru-design-doc|maru-projects)>\n", ctx)
+    if not m or size(ctx) <= budget: return ctx
+    close = ctx.rindex("</%s>" % m.group(1))
+    cut = T("…(이하 생략)", "...(truncated)")
+    lines = [l for l in ctx[m.end():close].rstrip("\n").split("\n") if l != cut]
+    tail = []
+    if m.group(1) == "maru-projects": lines, tail = [l for l in lines if IDX_ROW_RE.match(l)], [l for l in lines if not IDX_ROW_RE.match(l)]
+    else: cut = T("…(이하 생략. 나머지는 위 경로의 파일에서 읽는다)", "...(truncated; read the rest from the file above)")
+    fixed = ctx[:m.end()] + "\n".join([cut] + tail) + "\n" + ctx[close:]
+    room = max(SHRINK_FLOOR, budget - size(fixed))
+    keep, n = [], 0
+    for l in lines:
+        if n + size(l) + 1 > room: break
+        keep.append(l); n += size(l) + 1
+    if len(keep) == len(lines): return ctx
+    return ctx[:m.end()] + "\n".join(keep + [cut] + tail) + "\n" + ctx[close:]
+
+
 DEC_LINE_RE = re.compile(r"^- (D-\d{1,4}) \((\d{4}-\d{2}-\d{2})\): (.+)$")
 
 
