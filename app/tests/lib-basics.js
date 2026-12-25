@@ -1294,7 +1294,7 @@ t('main.js 가 쓰는 작업 공간 IPC 채널이 preload 와 맞는다', () => 
 
 t('main.js: 시스템 종료(powerMonitor shutdown)는 확인 창 없이 종료 허용', () => {
   const main = srcText('main.js');
-  assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; (?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?cleanup\(\); \}\)/.test(main));
+  assert.ok(/powerMonitor\.on\('shutdown', \(\) => \{ S\.quitting = true; (?:DIAG\.end\(\); )?(?:(?:ST|ASK|WS|SYS|OPEN|READ|KIDS|INBOX|S)\.)?cleanup\(\); \}\)/.test(main));
   assert.ok(/before-quit[\s\S]{0,80}if \(S\.quitting\) return;/.test(main));
 });
 

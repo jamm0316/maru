@@ -16,6 +16,10 @@
     if (text !== undefined) e.textContent = text;
     return e;
   };
+  // 화면에서 난 오류를 앱 기록에 남긴다(diag R2). 거르고 되풀이를 막는 일은 main 이 한다
+  const diagSend = (kind, e, msg, at) => { try { const o = e && typeof e === 'object' ? e : { message: msg || String(e) }; window.maru.diagErr({ kind, name: o.name, message: o.message, code: o.code, stack: o.stack || at || '' }); } catch (x) { /* 기록 실패는 무시 */ } };
+  window.addEventListener('error', (ev) => { if (ev.message) diagSend('page', ev.error, ev.message, '    at ' + ev.filename + ':' + ev.lineno + ':' + ev.colno); });
+  window.addEventListener('unhandledrejection', (ev) => diagSend('page-promise', ev.reason));
   const Lib = window.MaruLib;
   const I18N = window.MaruI18n;
 

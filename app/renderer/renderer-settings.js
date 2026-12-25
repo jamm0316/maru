@@ -23,7 +23,7 @@
     if (typeof tab === 'string') setTab = tab;
     if (!Lib.SET_GROUPS.includes(setTab)) setTab = Lib.SET_GROUPS[0];
     for (const k of Object.keys(rowNotes)) delete rowNotes[k]; // 지난번에 보인 메모는 남기지 않는다
-    setRows = setBlank(); setHold = false; setPend = false;
+    setRows = setBlank(); setHold = false; setPend = false; diag = null;
     renderSettings();
     openModal($('dlg-settings'), $('set-nav').querySelector('[aria-current="true"]'), { close: () => { closeModal($('dlg-settings')); setRows = null; } });
     loadSettings(false);
@@ -203,6 +203,33 @@
     b.addEventListener('click', () => startReset(true));
     return setRow(T('set.danger.title'), T('set.danger.reset.desc'), [b]);
   }
+  // 「진단 파일」: 누르면 들어갈 글을 그대로 보이고, 저장할 곳은 그다음에 고른다(diag R5). 보내지는 않는다
+  let diag = null; // null | { busy } | { id, text }
+  async function diagOpen() {
+    if (diag) { diag = null; renderSettings(); return; }
+    const me = { busy: true }; diag = me; delete rowNotes.diag; renderSettings();
+    let r = null; try { r = await window.maru.diagPreview(); } catch (e) { r = null; }
+    if (diag !== me || !setRows) return; // 그사이 접었거나 설정 창을 닫았다
+    diag = r && r.ok ? { id: r.id, text: r.text } : null; if (!diag) rowNotes.diag = T('set.diag.fail');
+    renderSettings();
+  }
+  async function diagSaveNow() {
+    let r = null; try { r = await window.maru.diagSave(diag.id); } catch (e) { r = null; }
+    if ((r && r.reason === 'cancel') || !setRows) return;
+    const gone = r && r.reason === 'gone'; rowNotes.diag = T(r && r.ok ? 'set.diag.saved' : gone ? 'set.diag.fail' : 'set.diag.saveFail'); if (r && (r.ok || gone)) diag = null;
+    renderSettings();
+  }
+  function diagRows() {
+    const open = !!(diag && diag.text); const b = setBtn(T(diag && diag.busy ? 'set.checking' : open ? 'set.diag.close' : 'set.diag.btn'), 'diag', diagOpen); b.setAttribute('aria-expanded', String(open));
+    const row = setRow(T('set.diag.name'), rowNotes.diag || T('set.diag.desc'), [b]); if (rowNotes.diag) row.querySelector('.st-d').setAttribute('role', 'status');
+    if (!open) return [row];
+    const w = el('div', 'st-sub'); const pre = el('pre', 'st-pre', diag.text); pre.tabIndex = 0; pre.dataset.k = 'diag-text';
+    const cur = diag; pre.addEventListener('scroll', () => { cur.top = pre.scrollTop; }); if (cur.top) requestAnimationFrame(() => { pre.scrollTop = cur.top; }); // 다시 그려도 읽던 자리를 지킨다
+    pre.setAttribute('aria-label', T('set.diag.name'));
+    const foot = el('div', 'btn-row'); foot.append(setBtn(T('set.diag.save'), 'diag-save', diagSaveNow));
+    w.append(el('p', 'st-d', T('set.diag.what')), pre, foot);
+    return [row, w];
+  }
   // 글자 크기(ui-theme R12): 값은 main 이 갖는다. 「보기」 메뉴로 바꿔도 여기 값이 따라온다
   let uiZoomCur = Lib.UI_ZOOM_DEF;
   function uiZoomShow(z) { if (!Lib.UI_ZOOM_STEPS.includes(z)) return; uiZoomCur = z; const s = $('set-rows').querySelector('[data-k="zoom"]'); if (s) s.value = String(z); }
@@ -250,7 +277,7 @@
     if (g.id === 'perm') out.push(el('p', 'st-foot', T('set.footer')));
     for (const p of g.parts.slice(1)) { out.push(el('h3', '', T('set.sec.co', { name: p.name }))); for (const r of p.rows) out.push(stateRow(r)); }
     if (setRows.cur !== 'me' && (g.id === 'account' || g.id === 'memory')) out.push(setRow(T('set.sec.me'), T('set.sec.me.locked'), [setBtn(T('set.sec.me.go'), 'sec-me-go', async () => { setClose(); await spGo('me'); })])); // 회사 칸: 개인 값은 오지 않는다
-    if (g.id === 'adv') { out.push(setRow(T('set.recheck.name'), T('set.recheck.desc'), [setBtn(T(setChecking ? 'set.checking' : 'set.recheck'), 'recheck', () => { if (!setChecking) loadSettings(true); })])); if (profile) out.push(dangerRow()); }
+    if (g.id === 'adv') { out.push(setRow(T('set.recheck.name'), T('set.recheck.desc'), [setBtn(T(setChecking ? 'set.checking' : 'set.recheck'), 'recheck', () => { if (!setChecking) loadSettings(true); })]), ...diagRows()); if (profile) out.push(dangerRow()); }
     return out;
   }
   function setTabGo(id) { setTab = id; try { localStorage.setItem(SET_TAB_KEY, id); } catch (e) { /* 이번에만 */ } renderSettings(); $('set-rows').scrollTop = 0; }

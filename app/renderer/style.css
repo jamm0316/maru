@@ -406,6 +406,7 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .st-more[aria-expanded="true"]::after{transform:rotate(90deg)}
 .st-more:hover{background:var(--box);color:var(--ink)}
 .st-sub{padding:4px 0 12px}
+.st-pre{margin:8px 0;padding:10px 12px;max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;font:11px/1.6 "SF Mono",Menlo,monospace;color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
 .st-foot{margin:16px 0 0;font-size:12px;color:var(--mute);line-height:1.5}
 .st-seg{display:flex;padding:2px;background:var(--box);border-radius:8px}
 .st-seg button{font:inherit;font-size:12px;min-height:24px;padding:0 12px;color:var(--mute);background:transparent;border:0;border-radius:6px;cursor:pointer}
