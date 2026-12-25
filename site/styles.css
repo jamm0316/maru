@@ -140,10 +140,11 @@ button{font:inherit;color:inherit}
 .mems li{display:flex;align-items:center;gap:.7em;padding:.5em .9em;border-radius:.7em;color:#6D6A78}
 .mems i{width:.42em;height:.42em;border-radius:50%;background:#4A4658}
 .mems .on{color:var(--ink);background:#1B1730}.mems .on i{background:#FFF3DC;box-shadow:0 0 .8em .25em rgba(196,181,253,.7)}
-.file{font-family:"SF Mono",Menlo,"Pretendard Site",monospace;font-size:.92em;line-height:1.75;background:#0A0910;border:1px solid var(--line);border-radius:.9em;padding:.8em 1.15em 1em;margin-bottom:auto}
+.after{display:flex;align-items:center;gap:.9em;color:var(--muted);font-size:.84em}.after::before,.after::after{content:"";flex:1;height:1px;background:var(--line)}
+.file{font-family:"SF Mono",Menlo,"Pretendard Site",monospace;font-size:.92em;line-height:1.75;background:#0A0910;border:1px solid var(--line);border-radius:.9em;padding:.8em 1.15em 1em}
 .file p{padding:0 .5em;margin:0 -.5em;border-radius:.3em}
 .file .file-n{color:var(--muted);font-size:.88em;border-bottom:1px solid var(--line);border-radius:0;margin-bottom:.6em;padding-bottom:.4em}
-.fh{font-weight:700}.del{color:#8D8997;text-decoration:line-through}.add{background:rgba(95,203,138,.13);color:#BDF0D1}
+.fh{font-weight:700}.add{background:rgba(95,203,138,.13);color:#BDF0D1}
 .sess,.reps li{display:flex;align-items:center;gap:.9em;padding:.8em 1em;border:1px solid var(--line);border-radius:.9em;background:#15131D}
 .r-t{display:grid;line-height:1.4;min-width:0}.r-t span{color:var(--muted);font-size:.9em}
 .run,.ok{margin-left:auto;display:flex;align-items:center;gap:.45em;font-size:.86em;color:var(--lilac);white-space:nowrap}
