@@ -347,9 +347,21 @@ t('main 연결: 할 일은 개인 칸, 대화 기록 폴더는 작업 공간의 
   assert.ok(/projDirOf\(w\)/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'\)\)\) \|\| !real/.test(srcText('main/state.js')) && !/SYS\.claudeDir\(\), 'projects'/.test(srcText('main/read-send.js')));
   assert.ok(/companyDataDirs\(\)/.test(srcText('main/children.js')) && /L\.companyRequestOk\(item\.space/.test(srcText('main/children.js')));
   // 회사 칸 총괄의 maru open --project 는 회사 projects.txt 로 확인한다(개인 목록만 보면 project-unknown 으로 거절됐다, 2026-12-21)
-  assert.ok(/registryKeys\(item\.space\)/.test(srcText('main/children.js')) && /ST\.dataRootOf\(space\), 'projects\.txt'/.test(srcText('main/children.js')));
+  assert.ok(/registryKeys\(item\.space \|\| \(at0 \? at0\.space : null\)\)/.test(srcText('main/children.js')) && /registry: read\(ST\.dataRootOf\(space\)\)/.test(srcText('main/children.js')));
+  assert.ok(/companyDataDirs\(\)\) parts\.push/.test(srcText('main/children.js')) && /L\.openProjectKeys\(parts, own\)/.test(srcText('main/children.js')));
   const sc = srcText('main/schedules.js');
   assert.ok(/companyDataDirs\(\)/.test(sc) && /company-jobs/.test(sc) && /space: item\.space/.test(sc));
+});
+t('개인 칸 총괄의 maru open --project: 회사 소속 프로젝트도 받는다(셸 owner 와 같은 규칙, 2026-12-25)', () => {
+  const reg = (...keys) => keys.map((key) => ({ key }));
+  const parts = [{ space: 'me', registry: reg('blog/post', 'dev/mine') }, { space: 'company/acme', registry: reg('api/fix', 'dev/theirs', 'both/a') }, { space: 'company/beta', registry: reg('both/b') }];
+  const me = L.openProjectKeys(parts, 'me');
+  assert.ok(me.has('blog/post') && me.has('dev/mine') && me.has('api/fix'));
+  assert.ok(!me.has('dev/theirs'), '개인에도 있는 태그는 개인 것');
+  assert.ok(!me.has('both/a') && !me.has('both/b'), '두 회사에 있는 태그는 소속을 모른다');
+  assert.ok(!me.has('api/none'));
+  assert.deepStrictEqual([...L.openProjectKeys(parts, 'company/acme')], ['api/fix', 'dev/theirs', 'both/a'], '회사 칸은 그 회사 목록만');
+  assert.strictEqual(L.openProjectKeys(null, 'me').size, 0);
 });
 t('회사 data 의 요청: 칸이 다른 보낸 작업 공간·대상은 버린다', () => {
   assert.ok(L.companyRequestOk('company/acme', 'company/acme', null));
