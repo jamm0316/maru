@@ -6,7 +6,7 @@ const C = ctx.window.MARU_COPY, html = fs.readFileSync(__dirname + '/index.html'
 const used = new Set();
 for (const m of html.matchAll(/data-i18n="([^"]+)"/g)) used.add(m[1]);
 for (const m of html.matchAll(/data-i18n-attr="([^"]+)"/g)) m[1].split(';').forEach(p => used.add(p.slice(p.indexOf(':') + 1).trim()));
-['meta.title', 'meta.description', 'install.copied'].forEach(k => used.add(k));
+['meta.title', 'meta.description', 'install.copied', 'send.link', 'send.done'].forEach(k => used.add(k));
 let bad = 0;
 for (const l of ['en', 'ko']) {
   for (const k of used) if (!C[l][k]) { console.log('missing', l, k); bad++; }
