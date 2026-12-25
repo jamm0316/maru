@@ -458,6 +458,10 @@ def skill_frontmatter(text):
     return None, "frontmatter 가 닫히지 않음"
 
 
+# Claude Code 는 스킬을 불러올 때 본문의 !`명령` 과 ```! 블록을 셸로 실행한다. 읽기만 해도 돌아가므로 설치하지 않는다
+BANG_RE = re.compile(r"(?<!`)!`|(?:`{3,}|~{3,})[ \t]*!")
+
+
 def content_blockers(p, name, data):
     """설치 불가 사유 목록(내용 기준). data 는 스냅샷 바이트. 표시는 그대로 가능하다."""
     why = []
@@ -469,6 +473,8 @@ def content_blockers(p, name, data):
                   if c in HIDDEN_CHARS or (c not in "\n\t" and unicodedata.category(c) in ("Cc", "Cf"))})
     if bad:
         why.append("숨김·제어 문자 포함: " + " ".join(bad))
+    if BANG_RE.search(text):
+        why.append("불러올 때 바로 실행되는 표기(느낌표와 백틱) 포함")
     keys, err = skill_frontmatter(text)
     if err:
         why.append(err)
@@ -1374,6 +1380,11 @@ def selftest():
         ah_md = "---\nname: %s\ndescription: d\nargument-hint: %s\n---\nb\n"
         mk2("ah-ok", ah_md % ("ah-ok", "[주제] [기간]"))
         check(not snapshot_proposal(p, "ah-ok")["blockers"], "argument-hint allowed")
+        for n, b in (("bang-inline", "- 지금 !`date` 를 본다"), ("bang-start", "!`ls`"), ("bang-fence", "```!\nls\n```"), ("bang-tilde", "~~~ !\nls\n~~~")):
+            mk2(n, "---\nname: %s\ndescription: d\n---\n%s\n" % (n, b))
+            refused(n, n, "느낌표")
+        mk2("bang-no", "---\nname: bang-no\ndescription: d\n---\n좋아! `ls` 와 `!` 는 된다\n")
+        check(not snapshot_proposal(p, "bang-no")["blockers"], "exclamation apart from backtick allowed")
         mk2("ah-quoted", ah_md % ("ah-quoted", '"[a|b]"'))
         check(not snapshot_proposal(p, "ah-quoted")["blockers"], "quoted argument-hint allowed")
         mk2("ah-100", ah_md % ("ah-100", "a" * 100))

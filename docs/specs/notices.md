@@ -21,6 +21,8 @@
 - R18. 시험이 일부러 만든 실패는 맥 알림으로 새지 않는다. 자료 폴더나 상태 폴더가 임시 폴더(`/tmp`, `/var/folders`, `TMPDIR`)이면 스크립트는 진짜 `/usr/bin/osascript` 를 부르지 않는다(`notify_allowed`). 시험이 둔 가짜 osascript 는 부르고, 실제 자료 폴더의 알림은 그대로 띄운다. 시험마다 따로 끄지 않는다.
 - R11. 알림 글은 모두 `textContent` 로 그린다. 파일·IPC 에서 온 알림은 `validNotice` 를 지나야 쓴다. 대상은 `noticeTarget` 으로 다시 검사한다.
 
+- R19. 익힌 절차(skill-learn R62·R63): 앱은 칸마다 `state/maru-skills.json` 을 30초에 한 번 읽어, 7일 안에 설치한 절차와 바로 설치를 끈 일을 한 번씩 알린다(종류 `mine`, id 는 칸·이름·만든 시각의 해시). 「보기」는 그 칸의 설치된 SKILL.md 를 창으로 보이고 거기서도 되돌릴 수 있다. 「되돌리기」는 확인 창 뒤 main 이 `skill-learn.py revert` 를 뒤에서 부른다. 되돌린 알림에는 단추가 없다. 렌더러는 칸과 이름만 주고 main 이 상태 파일과 대조한다.
+
 ## 흐름
 1. 사건: `workspaces.js trackUnread` → `notices.turnEnded`, `inbox-setup.js memWatch` → `notices.memAdded`, `notices.schedTick`(10초)이 예약의 마지막 실행 시각을 비교한다.
 2. `push` 가 `notices.json` 에 적고, 토스트로 띄울 것은 `deliver` 로 보낸다.
@@ -41,9 +43,9 @@
 | notice-test-mute | scripts/lib.sh | `notify_allowed() {` | 시험의 가짜 실패가 맥 알림으로 새지 않게 하기(R18) |
 
 ## 파일과 데이터
-- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched'|'recap', space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok?, ask? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
+- `<저장소>/data/notices.json`: `{ version:1, cleared, items:[{ id, at, kind:'turn'|'mem'|'sched'|'recap'|'skill', off?, undone?, space, name, l1, l2, target, ws?, wait?, cls?, breed?, n?, ok?, ask? }], prefs:{ wait, appr, fail, mine, prog, mem, bg }, wsPrefs:{ <세션 id>: { m:'need'|'all'|'list'|'mute', until? } } }`.
 - `<저장소>/data/state/app.pid`: 앱 pid(1분마다 다시 쓴다, 끝날 때 지운다).
-- IPC: `notice:toast`(main→렌더러), `notice:go`(main→렌더러), `notice:clear`(렌더러→main), `notice:prefs`(렌더러→main, 종류·단계 또는 'reset'), `notice:ws-prefs`(렌더러→main, 세션 id·default|need|all|list|mute). 본 것 표시는 `inbox:mark-seen` 을 같이 쓴다.
+- IPC: `notice:toast`(main→렌더러), `notice:go`(main→렌더러), `notice:clear`(렌더러→main), `notice:prefs`(렌더러→main, 종류·단계 또는 'reset'), `notice:ws-prefs`(렌더러→main, 세션 id·default|need|all|list|mute), `notice:skill`(렌더러→main, view|revert·칸·이름, R19). 본 것 표시는 `inbox:mark-seen` 을 같이 쓴다.
 - 로그 코드: `연속 실패 N회(<누구> <종류>)` 줄 → `reflect.fail`·`failAuth`·`failEnv`, `dream.*` 같은 셋.
 
 ## 시험

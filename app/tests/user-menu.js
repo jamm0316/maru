@@ -133,6 +133,11 @@ t('skillRecheck: 문제·주의·위험을 가르고 위험이면 설치를 권�
   const r = L.skillRecheck(risk.base, 'demo-skill', UID);
   assert.deepStrictEqual(r.risks.map((x) => x.code).sort(), ['inject', 'pipe-shell', 'rm-rf', 'sudo']);
   assert.strictEqual(r.recommend, false);
+  for (const [i, body] of ['지금 !`date` 를 본다\n', '!`ls`\n', '```!\nls\n```\n', '~~~ !\nls\n~~~\n'].entries()) {
+    const bang = L.skillRecheck(setup('rc-bang' + i, SKILL(body)).base, 'demo-skill', UID);
+    assert.deepStrictEqual(bang.risks.map((x) => x.code), ['bang'], body);
+  }
+  assert.deepStrictEqual(L.skillRecheck(setup('rc-nobang', SKILL('좋아! `ls` 와 `!` 는 된다\n')).base, 'demo-skill', UID).risks, []);
   const bad = setup('rc4', 'name 없는 글');
   fs.symlinkSync('/etc/hosts', path.join(bad.base, 'demo-skill', 'l.md'));
   fs.writeFileSync(path.join(bad.base, 'demo-skill', 'run.sh'), '#!/bin/sh\n');

@@ -19,7 +19,7 @@
 - R15. 「이전 판으로 되돌리기」: 확인 창 뒤, 이전판 n 을 임시 폴더에 복사하고 지금 판을 이전판으로 보관한 다음 지금 폴더를 휴지 폴더로 옮기고 임시 폴더를 제자리에 둔다. 되돌리기도 되돌릴 수 있다. 시작할 때 앞 시도가 남긴 `.revert-<slug>` 가 있으면 휴지 폴더로 치우고 진행한다. 중간에 실패하면 만든 임시 폴더와 반쯤 찬 이전판 폴더를 휴지 폴더로 옮긴다(영구 삭제 없음).
 - R16. 스킬을 거절하면 제안 폴더와 같이 `data/skill-proposals-history/<slug>/` 도 휴지 폴더로 옮긴다. 영구 삭제는 하지 않는다.
 - R17. 스킬 「설치」: 승인함 스킬 줄과 상세의 「설치」는 프롬프트를 거치지 않는다. main `inbox:install-skill` 이 다시 검사 → 네이티브 확인 창(설치 자리 `~/.claude/skills/<slug>`, 같은 이름이 설치돼 있으면 바꾼다는 말, 주의 목록) → `L.skillInstall` 순서로 설치하고 결과 한 줄만 승인함에 알린다.
-- R18. 다시 검사에서 문제(`problems`)가 있으면 `sk-problem`, 위험(`risks`)이 있으면 `sk-risky` 로 확인 창 전에 거부한다. 확인 창을 보는 동안 제안 `sig` 가 바뀌면 `changed` 로 설치하지 않는다.
+- R18. 다시 검사에서 문제(`problems`)가 있으면 `sk-problem`, 위험(`risks`)이 있으면 `sk-risky` 로 확인 창 전에 거부한다. 위험에는 `bang`(Claude Code 가 스킬을 불러올 때 셸로 실행하는 느낌표+백틱 표기와 느낌표 코드 울타리)이 들며, `maru_ui.content_blockers` 도 같은 표기를 설치 불가로 본다. 확인 창을 보는 동안 제안 `sig` 가 바뀌면 `changed` 로 설치하지 않는다.
 - R19. `skillInstall` 은 제안 폴더의 일반 파일만 `~/.claude/skills/.maru-install-<slug>` 에 복사한 뒤 rename 한다. 하위 폴더·링크·이름 규칙 밖 파일·크기 초과가 있거나 SKILL.md 가 없으면 `layout` 으로 설치하지 않는다. 같은 이름의 설치본은 `data/skill-proposals-trash/` 로 옮긴다(영구 삭제 없음). 설치 뒤 제안 폴더와 이전판 폴더도 휴지 폴더로 옮긴다.
 - R20. 설치·거절을 마친 제안은 main 이 승인함 목록에서 바로 뺀다(`dropApproval`, 같은 sig 동안 다시 올리지 않음. 설치 확인 뒤 교체가 실패하면 앞 설치본을 제자리로 되돌린다). `inboxAction` 은 목록을 새로 만든 뒤 결과를 돌려준다. 그래서 렌더러가 결과 뒤에 받는 목록에 처리한 카드가 없다.
 - R22. 칸별 목록: `readMcpList` 는 창을 연 칸의 환경(`mcpEnvFor` = `envForSpace`, 회사면 그 회사 `CLAUDE_CONFIG_DIR`, 개인 자격 증명 변수 제외)으로 돈다. 회사 환경을 못 만들면 개인으로 돌아가지 않고 `reason: 'space'`. 창 머리에 「지금 칸: …」(`set.cur.*`)를 보인다.
