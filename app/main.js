@@ -30,6 +30,7 @@ const NOTICES = require('./main/notices');
 require('./main/space-ask');
 require('./main/recap');
 require('./main/mobile-chats'); // 폰의 「대화」 목록(mobile.js 가 쓴다)
+const BACKUP = require('./main/backup');
 
 ipcMain.on('app:rendered', (e) => {
   if (!SYS.fromMain(e)) return;
@@ -66,6 +67,7 @@ async function handleMermaidFrame(request) {
 
 app.whenReady().then(() => {
   if (TEST_FX && !(found && found.source === 'env')) { console.error('MARU_APP_FX 에는 시험용 저장소(MARU_HOME)가 필요합니다'); app.exit(1); return; }
+  BACKUP.startBackup(); // 자료를 읽기 전에: 끊긴 되살리기를 되돌리고(backup R10), 하루 한 번 백업을 건다(R3)
   S.profile = ROOT ? L.loadProfile(WS.profilePath()) : null;
   DIAG.startDiag(); // 앱 오류 기록: 시작 표지와 진단 IPC(diag R1)
   INBOX.loadSetup();

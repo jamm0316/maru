@@ -293,6 +293,13 @@ contextBridge.exposeInMainWorld('maru', {
   tipsTrickUsed: (id) => ipcRenderer.invoke('tips:trick-used', id),
   tipsTrickLater: (id) => ipcRenderer.invoke('tips:trick-later', id),
   tipsSetOff:(off) => ipcRenderer.invoke('tips:set-off', off),
+  // 백업과 되살리기(docs/specs/backup.md): 칸만 보낸다. 폴더와 파일은 main 의 고르기 창에서만 정한다
+  backupGet: () => ipcRenderer.invoke('backup:get'),
+  backupNow: (space) => ipcRenderer.invoke('backup:now', String(space)),
+  backupOff: (space) => ipcRenderer.invoke('backup:off', String(space)),
+  backupPick: (space) => ipcRenderer.invoke('backup:pick', String(space)),
+  backupShow: (space) => ipcRenderer.invoke('backup:show', String(space)),
+  backupRestore: (space) => ipcRenderer.invoke('backup:restore', String(space)),
   // 앱 오류 기록과 진단 파일(docs/specs/diag.md): 글을 거르는 일은 main 이 한다. 저장은 미리 본 글의 번호로만 부른다
   diagErr: (o) => ipcRenderer.send('diag:err', { kind: String(o.kind), name: String(o.name || '').slice(0, 60), message: String(o.message || '').slice(0, 4000), stack: String(o.stack || '').slice(0, 20000), code: String(o.code || '').slice(0, 60) }),
   diagPreview: () => ipcRenderer.invoke('diag:preview'),

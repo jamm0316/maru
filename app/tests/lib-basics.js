@@ -1010,7 +1010,7 @@ t('화면이 쓰는 키가 표에 모두 있다', () => {
   for (const m of src.matchAll(/\btr\('([a-z][\w.-]*)'/g)) used.add(m[1]);
   for (const m of src.matchAll(/data-i18n(?:-aria|-title)?="([^"]+)"/g)) used.add(m[1]);
   for (const m of src.matchAll(/\brow\('\w+',\s*'\w+',\s*'([\w.-]+)'/g)) used.add(m[1]);
-  for (const m of src.matchAll(/'(login|install|open(?!Directory)[A-Z]\w+)'/g)) used.add('act.' + m[1]); // 행 동작 버튼 문구
+  for (const m of src.matchAll(/'(login|install|open(?!Directory|File')[A-Z]\w+)'/g)) used.add('act.' + m[1]); // 행 동작 버튼 문구
   assert.ok(used.size > 40);
   for (const k of used) if (!k.endsWith('.')) assert.ok(Object.prototype.hasOwnProperty.call(I.STR.ko, k), '표에 없음: ' + k);
 });

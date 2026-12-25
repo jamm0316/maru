@@ -40,6 +40,7 @@
 | 기능 소개(시점별 사용법 안내) | [tips.md](tips.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 | 오늘의 재주(날짜로 넘어가는 능력 소개) | [tricks.md](tricks.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 | 마루 리캡(상반기·한 해 돌아보기) | [recap.md](recap.md) | `app/lib/recap.js`, `app/main/recap.js`, `app/renderer/renderer-recap.js`, `prompts/recap-*.md` | `app/tests/recap.js` |
+| 백업과 되살리기 | [backup.md](backup.md) | `app/lib/backup.js`, `app/main/backup.js`, `app/renderer/renderer-settings.js` | `app/tests/backup.js` |
 | 앱 오류 기록과 진단 파일 | [diag.md](diag.md) | `app/lib/diag.js`, `app/main/diag.js`, `app/renderer/renderer-settings.js` | `app/tests/diag.js` |
 | 앱 안 알림(토스트, 종 단추 모아 보기, 누르면 그 자리로) | [notices.md](notices.md) | `app/lib/notices.js`, `app/main/notices.js`, `app/renderer/renderer-notices.js`, `scripts/lib.sh` | `app/tests/notices.js`, `scripts/test-notices.sh` |
 | 화면 글 찾기(⌘F, 읽기 화면 대화) | [find.md](find.md) | `app/lib/find-text.js`, `app/renderer/renderer-find.js`, `app/main/workspaces.js` | `app/tests/find.js` |
