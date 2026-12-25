@@ -79,9 +79,10 @@ function usedTags() {
 }
 // 고를 수 없는 폴더: 마루 폴더와 그 안(총괄 규칙이 실린다), 그 윗길과 홈·디스크 뿌리(믿는 폴더가 너무 넓어진다)
 function folderReason(real) {
-  if (!real || !WS.dirOk(real)) return 'dir';
+  if (!real) return 'dir';
   let home = os.homedir(); try { home = fs.realpathSync(home); } catch { /* 그대로 */ }
-  if (real === home || real === '/' || L.pathInside(home, real)) return 'wide';
+  if (real === home || real === '/' || L.pathInside(home, real)) return 'wide'; // 쓸 수 없는 뿌리 폴더도 「너무 넓다」로 알린다
+  if (!WS.dirOk(real)) return 'dir';
   let root = null; try { root = fs.realpathSync(ROOT); } catch { root = null; }
   if (root && (real === root || L.pathInside(real, root) || L.pathInside(root, real))) return 'maru';
   return null;
