@@ -6,6 +6,11 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.26] - 2026-12-26
+
+### Fixed
+- On the phone, the message box no longer floats when the keyboard opens, and the dog and buttons at the top stay in place. The gap between the keyboard and the message box is smaller.
+
 ## [1.10.25] - 2026-12-26
 
 ### Added
