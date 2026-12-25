@@ -388,6 +388,20 @@ for lang in ko en; do
   check "$lang 하위 세션: 설계 문서가 잘렸다고 알림" sh -c 'case "$1" in *"이하 생략"*|*truncated*) exit 0;; esac; exit 1' _ "$out"
   check "$lang 하위 세션: 여는 표지와 닫는 표지 수가 같음" sh -c '[ "$(printf %s "$1" | grep -c "^<maru-")" = "$(printf %s "$1" | grep -c "^</maru-")" ]' _ "$out"
 done
+# 이모지는 UTF-16 으로 2자다: 글자 수로만 세면 넘친다
+"$REAL_PY" -I - "$CMEM" <<'PY'
+import datetime, os, sys
+mem = sys.argv[1]; day = datetime.date.today().isoformat()
+open(os.path.join(mem, "journal", day + ".md"), "w", encoding="utf-8").write("".join("## %02d:00 proj (abcd%04d)\n" % (h, h) + "".join("- [한 일] (5) @t/alpha %s\n" % ("😀" * 150) for k in range(6)) for h in range(20)))
+for i in range(4):
+    p = os.path.join(mem, "feedback-rule-%d.md" % i); t = open(p, encoding="utf-8").read()
+    open(p, "w", encoding="utf-8").write(t.replace("가" * 60, "😀" * 60))
+PY
+out=$(capstart "$CWD" MARU_PROJECT=t/alpha); n=$(u16 "$out")
+check "이모지로 가득 차도 10,000자 안쪽($n)" [ "$n" -le 10000 ]
+check "이모지로 가득 차도 설계 문서 본문이 남음" has "$out" "표식목표"
+out=$(capstart "$CWD"); n=$(u16 "$out")
+check "이모지 일지와 규칙만 있어도 10,000자 안쪽($n)" [ "$n" -le 10000 ]
 out=$(capstart "$REPO"); n=$(u16 "$out")
 check "마루 세션: 모두 가득 차도 10,000자 안쪽($n)" [ "$n" -le 10000 ]
 check "마루 세션: 설계 문서 색인이 남음" has "$out" "</maru-projects>"
