@@ -87,9 +87,14 @@ function refuseChild(reason, name, authedWsId) {
 }
 const wsFacts = () => wsOrder().map((w) => ({ id: w.id, sessionId: w.sessionId, hasTerm: !!w.term, proc: OPEN.termProc(w), isRoot: w.isRoot === true, parentId: w.parentId, origin: w.origin, key: w.reqKey || null }));
 // 요청한 총괄의 칸(space)의 프로젝트 목록. 회사 칸 총괄은 회사 data/projects.txt 에 등록하므로 개인 목록만 보면 --project 가 늘 project-unknown 으로 거절된다(2026-12-21)
+// 개인 칸 총괄은 회사 소속 프로젝트도 쓸 수 있다: 셸이 회사 목록까지 보고 요청을 보낸다(2026-12-25)
 function registryKeys(space) {
-  const reg = ROOT ? readHead(path.join(ST.dataRootOf(space), 'projects.txt'), L.PROJ_REG_MAX_BYTES) : null;
-  return new Set(reg ? L.parseProjectRegistry(reg.text, reg.truncated).map((x) => x.key) : []);
+  if (!ROOT) return new Set();
+  const read = (dir) => { const reg = readHead(path.join(dir, 'projects.txt'), L.PROJ_REG_MAX_BYTES); return reg ? L.parseProjectRegistry(reg.text, reg.truncated) : []; };
+  const own = space || 'me';
+  const parts = [{ space: own, registry: read(ST.dataRootOf(space)) }];
+  if (own === 'me') for (const cd of require('./spaces').companyDataDirs()) parts.push({ space: cd.space, registry: read(cd.data) });
+  return L.openProjectKeys(parts, own);
 }
 function realDir(cwd) {
   try { const real = fs.realpathSync(cwd); return L.workspaceDirOk(fs.statSync(real), process.getuid()) ? real : null; } catch { return null; }
@@ -155,7 +160,8 @@ async function handleChildRequest(item) {
   }
   if (L.isTellRequest(item.text)) { handleTellRequest(item); return; } // maru tell(v=3): 새 세션을 열지 않고 하위 세션 하나에 이어 지시한다
   if (L.isDoneRequest(item.text)) { handleDoneRequest(item); return; } // maru ws done / maru done(v=4): 하위 세션을 완료로 옮긴다(R32)
-  const keys = registryKeys(item.space); // 회사 칸 요청이면 위에서 보낸 작업 공간이 그 칸임을 확인했다
+  const at0 = [...wss.values()].find((x) => x.sessionId === fromOf(item.text)); // 개인 폴더로 온 요청이라도 보낸 작업 공간이 회사 칸이면 그 회사 목록만 본다(개인 칸만 다른 칸의 프로젝트를 쓸 수 있다)
+  const keys = registryKeys(item.space || (at0 ? at0.space : null)); // 회사 칸 요청이면 위에서 보낸 작업 공간이 그 칸임을 확인했다
   const d = L.decideChildRequest({
     name: item.name, size: item.size, mtimeMs: item.mtimeMs, text: item.text, nowMs: Date.now(), monoMs: monoMs(), requester: (f) => L.requesterOf(wsFacts(), f, WS.claudeFound()), wsCount: wss.size, childCount: totalChildren,
     accepted: childAccepted, launches: budget.list, seen: seenMacs, realDir, projectKnown: (k) => keys.has(k),
@@ -382,6 +388,7 @@ function tellPathOf(w, mode) {
 }
 // 열기 결과 기록(maru open): 요청한 총괄 작업 공간에 요청 시각(at)마다 하나, 최근 5개. workspaces.json 에 저장되어 child.py open 이 읽고 「열었다/확인 창/거절(까닭)」을 총괄에게 바로 알린다.
 // 거절이 화면 알림에만 가면 총괄이 「열었다」고 잘못 말한다(2026-12-21). r: 'opened' | 'asking' | 'refused'. why: 거절 까닭 코드(decideChildRequest·childLaunchCheck 의 이유, 'cancel', 'start')
+function fromOf(text) { try { const j = JSON.parse(text); return j && typeof j.from === 'string' ? j.from : null; } catch { return null; } }
 function reqAtOf(text) { try { const j = JSON.parse(text); return j && Number.isSafeInteger(j.at) ? j.at : null; } catch { return null; } }
 function openLogSet(id, reqAt, r, why, kid) { // kid: 연 하위 세션 id(child.py open 이 답 위 라벨 기록에 쓴다, R41)
   const w = id ? wsOf(id) : null;

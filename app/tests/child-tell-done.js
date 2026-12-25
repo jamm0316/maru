@@ -693,6 +693,12 @@ t('열기 결과 기록(R35): 총괄 작업 공간에만 저장, 모양 검사, 
   const out = L.workspacesToSave([par, kid], par.id).list;
   assert.deepStrictEqual(out[0].openLog, [{ at: NOW, r: 'opened' }]);
   assert.ok(!('openLog' in out[1]), '하위 세션에는 저장하지 않는다');
+  // 파일 본문까지 남아야 child.py open 이 읽는다: workspacesJson 이 다시 정리하면서 버리면 거절 까닭이 총괄에게 가지 않는다(2026-12-25)
+  const log = [{ at: NOW, r: 'refused', why: 'project-unknown' }];
+  const kept = L.workspacesToSave([L.wsSaveRow({ ...par, openLog: log }), L.wsSaveRow(kid)], par.id);
+  const body = L.workspacesJson(kept.list, kept.active);
+  assert.deepStrictEqual(JSON.parse(body).workspaces.map((w) => w.openLog), [log, undefined]);
+  assert.ok(!('openLog' in L.normalizeWorkspaces(JSON.parse(body), { exists: () => true }).list[0]), '앱을 다시 켜면 비운다');
   const src = fs.readFileSync(path.join(APP_DIR, 'main', 'children.js'), 'utf8');
   assert.ok(src.includes("olog(d.parentId, 'refused', d.reason)") && src.includes("olog(parentId, 'asking', null)") && src.includes("olog(parentId, 'refused', 'cancel')") && (src.match(/olog\(parentId, w[02] \? 'opened' : 'refused'/g) || []).length === 2);
   assert.ok('openLog' in L.wsSaveRow({}));
