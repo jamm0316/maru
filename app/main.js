@@ -5,6 +5,7 @@
 const { app, ipcMain, powerMonitor, session, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const DIAG = require('./main/diag'); // 맨 먼저: 아래 조각을 읽어 들이다 나는 오류도 기록한다
 const L = require('./lib');
 const MOB = require('./main/mobile'); // 다른 조각보다 먼저: ipcMain.handle 을 감싸 처리기를 적어 둔다(모바일 화면)
 require('./main/mobile-push'); // 폰 웹 푸시(mobile.js 가 쓴다, MAIN_PARTS 순서를 맞춘다)
@@ -66,6 +67,7 @@ async function handleMermaidFrame(request) {
 app.whenReady().then(() => {
   if (TEST_FX && !(found && found.source === 'env')) { console.error('MARU_APP_FX 에는 시험용 저장소(MARU_HOME)가 필요합니다'); app.exit(1); return; }
   S.profile = ROOT ? L.loadProfile(WS.profilePath()) : null;
+  DIAG.startDiag(); // 앱 오류 기록: 시작 표지와 진단 IPC(diag R1)
   INBOX.loadSetup();
   WS.buildMenu();
   session.defaultSession.protocol.handle('maru-mm', handleMermaidFrame); // 창은 기본 세션을 쓴다
@@ -103,7 +105,7 @@ app.whenReady().then(() => {
 });
 // 시스템 종료·재시작·로그아웃: 확인 창으로 막지 않는다. 이 신호 뒤에 오는 before-quit 은 확인된 것으로 취급한다.
 app.whenReady().then(() => {
-  powerMonitor.on('shutdown', () => { S.quitting = true; WS.cleanup(); });
+  powerMonitor.on('shutdown', () => { S.quitting = true; DIAG.end(); WS.cleanup(); });
   powerMonitor.on('lock-screen', () => { S.screenLocked = true; try { ASK.askPoll(); } catch { /* 무시 */ } }); // 화면이 잠기면 사용자가 카드를 볼 수 없다: askon 을 지운다
   powerMonitor.on('unlock-screen', () => { S.screenLocked = false; try { ASK.askPoll(); } catch { /* 무시 */ } });
 });
@@ -113,5 +115,5 @@ app.on('before-quit', (e) => {
   if (!(!app.isPackaged && (SMOKE || TEST_FX)) && WS.attention().length) { e.preventDefault(); WS.confirmQuit(); return; }
   S.quitting = true; MOB.mobileStop(); WS.cleanup();
 });
-app.on('will-quit', WS.cleanup);
+app.on('will-quit', () => { DIAG.end(); WS.cleanup(); });
 app.on('window-all-closed', () => { if (S.quitting) { WS.cleanup(); app.quit(); } }); // 창만 닫힌 것은 종료가 아니다

@@ -293,6 +293,10 @@ contextBridge.exposeInMainWorld('maru', {
   tipsTrickUsed: (id) => ipcRenderer.invoke('tips:trick-used', id),
   tipsTrickLater: (id) => ipcRenderer.invoke('tips:trick-later', id),
   tipsSetOff:(off) => ipcRenderer.invoke('tips:set-off', off),
+  // 앱 오류 기록과 진단 파일(docs/specs/diag.md): 글을 거르는 일은 main 이 한다. 저장은 미리 본 글의 번호로만 부른다
+  diagErr: (o) => ipcRenderer.send('diag:err', { kind: String(o.kind), name: String(o.name || '').slice(0, 60), message: String(o.message || '').slice(0, 4000), stack: String(o.stack || '').slice(0, 20000), code: String(o.code || '').slice(0, 60) }),
+  diagPreview: () => ipcRenderer.invoke('diag:preview'),
+  diagSave: (id) => ipcRenderer.invoke('diag:save', Number(id)),
   // 마루 리캡(docs/specs/recap.md): 기간 id, 항목 id, 켠 프로젝트 키와 창을 연 칸(main 이 지금 칸과 비교만 한다)을 보낸다
   recapList: () => ipcRenderer.invoke('recap:list'),
   recapGroups: (id, at) => ipcRenderer.invoke('recap:groups', String(id), String(at)),

@@ -1615,6 +1615,7 @@
     else if (route === 'name') openNameDialog('onboard');
     else if (init && init.uiOpen === 'menu') openMenu();
     else if (init && init.uiOpen === 'settings') openSettings();
+    else if (init && init.uiOpen === 'setdiag') { openSettings('adv'); diagOpen(); } // 시험 전용(MARU_APP_UI=setdiag): 진단 파일 미리 보기를 편 채로 둔다
     else if (init && init.uiOpen === 'update') openUpdate('menu');
     else if (init && init.uiOpen === 'squadnew') openSquadNew(); // 시험 전용(MARU_APP_UI=squadnew): 화면 확인용
     window.maru.updateNotice().then((n) => { if (n) { updNotice = n; $('upd-dot').hidden = false; } }).catch(() => {});

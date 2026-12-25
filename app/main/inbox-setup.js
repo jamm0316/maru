@@ -946,7 +946,7 @@ ipcMain.handle('setup:create-home', async (e, input) => {
     const prev = L.loadSetupState(sfile) || L.deriveSetupState({ marker: null, profile: null }) || L.defaultSetupState();
     if (!L.saveSetupState(sfile, { ...prev, homeAt: prev.homeAt || at })) return { ok: false, reason: 'save' };
     keepBusy = true; // 앱이 다시 시작될 때까지 다른 요청을 받지 않는다
-    setTimeout(() => { S.quitting = true; WS.cleanup(); app.relaunch(); app.exit(0); }, 400);
+    setTimeout(() => { S.quitting = true; WS.cleanup(); require('./diag').end(); app.relaunch(); app.exit(0); }, 400);
     return { ok: true, relaunch: true };
   } finally { if (!keepBusy) homeBusy = false; }
 });
@@ -1166,7 +1166,7 @@ ipcMain.handle('reset:start', async (e, reqScopes) => {
       return { ok: false, reason: 'fail', failed: r.failed, code: r.code };
     }
     keepBusy = true; // 앱이 다시 시작될 때까지 다른 요청을 받지 않는다
-    setTimeout(() => { S.quitting = true; WS.cleanup(); app.relaunch(); app.exit(0); }, 600);
+    setTimeout(() => { S.quitting = true; WS.cleanup(); require('./diag').end(); app.relaunch(); app.exit(0); }, 600);
     return { ok: true, relaunch: true, me: hasMe };
   } finally { while (lockDirs.length) L.resetLockRelease({ lockDir: lockDirs.pop(), pid: process.pid, io: resetLockIo }); if (!keepBusy) resetBusy = false; }
 });

@@ -17,6 +17,7 @@ Object.assign(module.exports, {
 const ST = require('./state');
 const { APP_DIR, S, found, ROOT, MANAGED, SMOKE, TEST_UI, FAKE_HIER, FAKE_RC, TEST_FX, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, stateFile, sessCache, saskViewOf, askViewOf, askLeftOf, askedViewOf, SUBS_TTL_MS, fakeSquads, FAKE_SQ_UI, DEV_W, DEV_H } = ST;
 const ASK = require('./ask');
+const DIAG = require('./diag');
 const SPACES = require('./spaces');
 const SYS = require('./system');
 const OPEN = require('./open-past');
@@ -493,6 +494,7 @@ function showWindow() {
   if (S.win.isMinimized()) S.win.restore();
   S.win.show(); S.win.focus();
   try { app.focus({ steal: true }); } catch { /* 무시 */ }
+  if (S.screenDead) DIAG.screenDead();
 }
 const box = (opts) => (S.win && !S.win.isDestroyed() ? dialog.showMessageBox(S.win, opts) : dialog.showMessageBox(opts));
 // 종료·닫기·다시 시작을 묻는 창: 떠 있는 동안 보내기를 모두 막으므로(S.quitAsking 등) 폰에서 말을 보내면 취소로 거둘 수 있게 한다(mobile R24). 기본값·취소가 모두 「취소」인 창에만 쓴다
@@ -849,13 +851,14 @@ function createWindow() {
   S.win.webContents.on('render-process-gone', (_e, d) => {
     if (!d || d.reason === 'clean-exit' || S.quitting) return;
     const now = Date.now(); S.reloads = S.reloads.filter((t) => now - t < 60000);
-    if (S.reloads.length >= 3) return;
+    DIAG.note('page-gone', null, d);
+    if (S.reloads.length >= 3) { DIAG.note('page-dead'); DIAG.screenDead(); return; } // 더 불러오지 않고 안내 창을 띄운다(diag R7)
     S.reloads.push(now);
     try { if (S.win && !S.win.isDestroyed()) S.win.webContents.reload(); } catch { /* 무시 */ }
   });
   S.win.webContents.on('unresponsive', async () => {
     if (S.hangAsking || S.quitting) return;
-    S.hangAsking = true;
+    S.hangAsking = true; DIAG.note('page-hang');
     try {
       const ans = await box({ type: 'warning', buttons: [tr('dlg.hang.reload'), tr('dlg.hang.wait')], defaultId: 0, cancelId: 1, noLink: true, message: tr('dlg.hang.title'), detail: tr('dlg.hang.detail') });
       if (ans.response === 0 && S.win && !S.win.isDestroyed()) S.win.webContents.forcefullyCrashRenderer();
