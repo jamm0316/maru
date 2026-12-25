@@ -1326,5 +1326,5 @@ ipcMain.handle('update:pull', async (e) => {
 
 // 다른 파일이 쓰는 상수
 Object.assign(module.exports, {
-  confirmBox, isMaruWs
+  confirmBox, isMaruWs, memDirOfSpace, resetLockIo
 });

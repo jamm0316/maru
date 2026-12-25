@@ -832,7 +832,7 @@ t('Finder에서 보기: 링크 폴더·없는 폴더·남의 폴더를 거부하
   assert.ok(/shell\.showItemInFolder\(v\.path\)/.test(h) && !/openPath|openExternal|term\.write|TUI\.write|markIn/.test(h), '판정한 실제 경로만 보이고, 열지 않고, pty 에 쓰지 않는다');
   assert.ok(h.indexOf('L.wsRevealVerdict(') < h.indexOf('shell.showItemInFolder('));
   assert.ok(/revealWorkspace: \(id\) => ipcRenderer\.invoke\('ws:reveal', String\(id\)\),/.test(pre));
-  assert.strictEqual((main.match(/showItemInFolder\(/g) || []).length, 4, 'showItemInFolder 는 이 자리, 미리보기의 Finder 보기(files:reveal), 사용자가 고른 곳에 저장한 진단 파일(main/diag.js), 처음부터 다시 시작 실패 창(reset:start)에서만 부른다');
+  assert.strictEqual((main.match(/showItemInFolder\(/g) || []).length, 5, 'showItemInFolder 는 이 자리, 미리보기의 Finder 보기(files:reveal), 사용자가 고른 곳에 저장한 진단 파일(main/diag.js)과 백업(main/backup.js), 처음부터 다시 시작 실패 창(reset:start)에서만 부른다');
 });
 t('사용자 말풍선: 짝이 맞는 붙여넣기 표지만 가르고 나머지는 글자 그대로 둔다(readUserParts)', () => {
   const sent = L.readPasteSend(['메모 첫 줄\n둘째 줄', 'x'], '이걸 정리해 줘');

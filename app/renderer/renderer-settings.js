@@ -53,6 +53,7 @@
     setRows.waiting = false;
     const cur = setRows.cur || 'me';
     await loadChildDirs(['me', ...(setRows.sections || []).filter((s) => s.id !== 'mac' && s.id !== 'me').map((s) => s.id)].filter((s) => cur === 'me' || s === cur));
+    await loadBackups();
     await loadSpaceLists(); // 「목록마다 쓸 칸」은 어느 칸에서든 보인다
     if (my !== setSeq || !setRows) return;
     renderSettings(true);
@@ -203,6 +204,39 @@
     b.addEventListener('click', () => startReset(true));
     return setRow(T('set.danger.title'), T('set.danger.reset.desc'), [b]);
   }
+  // 「백업」과 「되살리기」(backup R6): 「기억」 묶음에서 칸마다 두 줄. 폴더와 파일은 main 의 고르기 창에서만 정한다
+  let backups = []; let bkBusy = '';
+  async function loadBackups() { let r = null; try { r = await window.maru.backupGet(); } catch (e) { r = null; } backups = r && r.ok ? r.list : []; }
+  function bkWhen(ms) { const d = new Date(ms); const day = d.toDateString() === new Date().toDateString() ? T('backup.today') : d.toLocaleDateString(lang === 'en' ? 'en-US' : 'ko-KR', { month: 'long', day: 'numeric' }); return day + ' ' + d.toLocaleTimeString(lang === 'en' ? 'en-US' : 'ko-KR', { hour: 'numeric', minute: '2-digit' }); }
+  async function bkRun(sp, call, done) { // 단추 하나: 부르고, 실패면 까닭을 그 칸의 줄에 적는다
+    if (bkBusy) return;
+    const k = 'backup@' + sp; bkBusy = sp; delete rowNotes[k]; renderSettings();
+    let r = null; try { r = await window.maru[call](sp); } catch (e) { r = null; }
+    bkBusy = ''; if (!setRows) return;
+    const why = r && r.reason; const known = ['locked', 'busy', 'folder', 'big', 'empty', 'inside', 'link', 'write', 'read', 'bad', 'space', 'newer', 'save', 'swap', 'stuck', 'dev'];
+    if (r && r.ok) { if (done) rowNotes[k] = T(done) + (r.skipped ? ' ' + T('backup.skipped', { n: r.skipped }) : ''); } else if (why !== 'cancel') rowNotes[k] = T('backup.e.' + (known.includes(why) ? why : 'write'));
+    await loadBackups(); if (setRows) renderSettings();
+  }
+  function backupRows(space) {
+    const b = backups.find((x) => x.space === space); if (!b) return [];
+    const k = 'backup-' + space; const busyNow = bkBusy === space; const note = rowNotes['backup@' + space]; const open = b.on && setMore[k] === true;
+    const btn = b.on ? setBtn(T(open ? 'set.diag.close' : 'backup.manage'), k, () => { setMore[k] = !open; renderSettings(); }) : setBtn(T(busyNow ? 'backup.busy' : 'backup.on'), k, () => bkRun(space, 'backupPick', 'backup.saved'));
+    if (b.on) btn.setAttribute('aria-expanded', String(open));
+    const lock = (x) => { x.disabled = !!bkBusy; return x; }; if (!b.on) lock(btn);
+    const bad = b.on && b.late; const state = !b.on ? T(space === 'me' ? 'backup.desc' : 'backup.desc.co') : bad ? T('backup.e.' + b.fail) : b.okAt ? T('backup.last', { when: bkWhen(b.okAt), dir: b.dir }) : T('backup.none', { dir: b.dir });
+    const row = setRow(T('backup.name'), note || state, [btn], bad && !note); if (note) row.querySelector('.st-d').setAttribute('role', 'status');
+    const out = [row];
+    if (open) {
+      const w = el('div', 'st-sub'); const foot = el('div', 'btn-row');
+      if (note) w.append(el('p', 'st-d', state));
+      if (b.place === 'same') w.append(el('p', 'st-d bad', '! ' + T(space === 'me' ? 'backup.same' : 'backup.same.co')));
+      w.append(el('p', 'st-d', T('backup.what')));
+      foot.append(lock(setBtn(T('backup.off'), k + '-off', () => bkRun(space, 'backupOff', 'backup.offed'))), lock(setBtn(T('backup.dir'), k + '-dir', () => bkRun(space, 'backupPick', 'backup.saved'))), setBtn(T('backup.show'), k + '-show', () => { window.maru.backupShow(space); }), lock(setBtn(T(busyNow ? 'backup.busy' : 'backup.now'), k + '-now', () => bkRun(space, 'backupNow', 'backup.saved'))));
+      w.append(foot); out.push(w);
+    }
+    out.push(setRow(T('backup.restore.name'), T('backup.restore.desc'), [lock(setBtn(T('backup.restore.btn'), k + '-restore', () => bkRun(space, 'backupRestore', 'backup.restored')))]));
+    return out;
+  }
   // 「진단 파일」: 누르면 들어갈 글을 그대로 보이고, 저장할 곳은 그다음에 고른다(diag R5). 보내지는 않는다
   let diag = null; // null | { busy } | { id, text }
   async function diagOpen() {
@@ -273,9 +307,10 @@
     }
     if (g.id === 'general') out.push(...generalMore());
     if (g.id === 'account') out.push(goRow('mcp', openMcp), goRow('mobile', openMobile));
+    if (g.id === 'memory') out.push(...backupRows('me'));
     if (g.id === 'cal') out.push(...spaceListsRows());
     if (g.id === 'perm') out.push(el('p', 'st-foot', T('set.footer')));
-    for (const p of g.parts.slice(1)) { out.push(el('h3', '', T('set.sec.co', { name: p.name }))); for (const r of p.rows) out.push(stateRow(r)); }
+    for (const p of g.parts.slice(1)) { out.push(el('h3', '', T('set.sec.co', { name: p.name }))); for (const r of p.rows) out.push(stateRow(r)); if (g.id === 'memory') out.push(...backupRows(p.space)); }
     if (setRows.cur !== 'me' && (g.id === 'account' || g.id === 'memory')) out.push(setRow(T('set.sec.me'), T('set.sec.me.locked'), [setBtn(T('set.sec.me.go'), 'sec-me-go', async () => { setClose(); await spGo('me'); })])); // 회사 칸: 개인 값은 오지 않는다
     if (g.id === 'adv') { out.push(setRow(T('set.recheck.name'), T('set.recheck.desc'), [setBtn(T(setChecking ? 'set.checking' : 'set.recheck'), 'recheck', () => { if (!setChecking) loadSettings(true); })]), ...diagRows()); if (profile) out.push(dangerRow()); }
     return out;
