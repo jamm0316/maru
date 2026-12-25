@@ -8,6 +8,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 - Settings > Advanced > Diagnostics file lets you read the app's error log and save it as a file. If the window keeps closing on its own, Maru shows a window to open it again.
+- Turn on backup in Settings > Memory and Maru saves a copy once a day. You can restore any of the last 7 days.
 
 ## [1.10.24] - 2026-12-25
 
