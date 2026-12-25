@@ -7,7 +7,7 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1225d'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1226a'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -698,15 +698,31 @@ function applyTheme() {
   }
 }
 // 키보드: iOS 는 키보드가 떠도 화면 높이가 그대로라 입력창이 떠 보인다. 보이는 영역(visualViewport)에 화면을 맞춘다
+// 키보드가 떴는지는 이 폭에서 본 가장 큰 화면 높이와 견준다. iOS 는 키보드가 뜨면 innerHeight 도 함께 줄 때가 있어, 그것과 견주면 키보드를 놓치고
+// 바닥 여백(34px)이 그대로 남아 입력창이 떠 보이고 머리가 화면 밖으로 밀렸다(실기 2026-12-26)
+// 켜는 것은 글을 쓰는 동안만이다(화면을 돌리거나 나눠 써서 낮아진 것을 키보드로 보지 않는다). 가로로 처음 돌렸을 때는 화면 치수로 어림한다
+const tallest = new Map(); let fitSig = ''; const writing = () => !!document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
 function fitViewport() {
   const v = window.visualViewport; if (!v || v.scale > 1.01) return; // 손가락으로 확대한 동안은 키보드로 보지 않는다
-  const kb = innerHeight - v.height > 120;
+  const full = Math.max(tallest.get(innerWidth) || 0, innerHeight, document.documentElement.clientHeight, v.height, writing() && innerWidth > innerHeight ? Math.min(screen.width, screen.height, innerWidth) : 0); tallest.set(innerWidth, full);
+  const was = $app.classList.contains('kb'); const kb = full - v.height > 120 && (writing() || was); const sig = [kb, Math.round(v.height), Math.round(v.offsetTop)].join(); if (sig === fitSig && was === kb) return; fitSig = sig;
   // 키보드가 없을 땐 화면 전체(position:fixed; inset:0)를 쓴다. iOS 홈 화면 앱은 visualViewport 높이가 아래 안전 영역만큼 짧게 나와 바닥에 띠가 남았다(12-22 실기)
   document.documentElement.style.setProperty('--vvh', Math.round(v.height) + 'px');
   $app.style.transform = kb && v.offsetTop ? 'translateY(' + Math.round(v.offsetTop) + 'px)' : '';
   $app.classList.toggle('kb', kb); stageSync();
 }
 if (window.visualViewport) { visualViewport.addEventListener('resize', fitViewport); visualViewport.addEventListener('scroll', fitViewport); }
+// 크기 신호가 빠지거나 키보드가 다 뜨기 전에 와도 맞도록, 글 쓰는 동안은 스스로 다시 잰다(바뀐 것이 없으면 아무것도 하지 않는다)
+let fitT = 0;
+function fitWatch() {
+  clearTimeout(fitT); let n = 0;
+  const tick = () => {
+    fitViewport(); if (!document.hidden && (writing() || ++n < 6)) { fitT = setTimeout(tick, 250); return; }
+    if (!writing()) { tallest.delete(innerWidth); $app.classList.remove('kb'); fitSig = ''; fitViewport(); } // 다 내려간 뒤에는 처음부터 다시 잰다(잘못 기억한 높이가 남지 않게)
+  };
+  tick();
+}
+for (const n of ['focusin', 'focusout']) document.addEventListener(n, fitWatch); document.addEventListener('visibilitychange', () => { if (!document.hidden) fitWatch(); });
 // 지금 대화가 일하는 중인가: 목록의 상태, 또는 방금 보낸 뒤 맥이 아직 상태를 바꾸지 않은 짧은 틈
 function curBusy() { const w = st.list.find((x) => x.id === st.cur); return !st.off && !!w && (w.state === 'busy' || (st.sentTo === st.cur && Date.now() - st.sentAt < 8000 && w.state !== 'waiting')); }
 // 마루의 이모지 반응: 사용자 말풍선 아래 모서리에(reading-view R42 와 같은 값)
