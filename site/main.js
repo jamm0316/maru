@@ -81,7 +81,7 @@
   $$('[data-link="download"]').forEach(function (a) {
     var word = $('span', a);
     a.addEventListener('click', function (e) {
-      if (!hand) { $('.guide').hidden = false; return; }
+      if (!hand) { opener = a; $('.guide').hidden = false; return; }
       e.preventDefault();
       var url = location.origin + location.pathname;
       function copy() {
@@ -93,7 +93,10 @@
       else copy();
     });
   });
-  $('.guide-x').addEventListener('click', function () { $('.guide').hidden = true; });
+  var opener = null;
+  function shut() { if ($('.guide').hidden) return; var inside = $('.guide').contains(document.activeElement); $('.guide').hidden = true; if (inside && opener) opener.focus({ preventScroll: true }); }
+  $('.guide-x').addEventListener('click', shut);
+  window.addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
 
   /* ---------- small maths ---------- */
   function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
@@ -324,7 +327,7 @@
     var box = $('.play'), view = $('.view'), log = $('.log'), clock = $('.clock'), sun = $('.sun'), moon = $('.moon'), spark = $('.spark'), pick = $('.pick');
     var dusk = $('.a-dusk'), night = $('.a-night'), dawn = $('.a-dawn'), st = $('#day-stars'), hill = $('#day-hill'), lay = $('#day-lights'), pet = $('#dog-day');
     var HOURS = [9 + 20 / 60, 18, 27.5, 32], PART = { ask: 1, set: 1, night: 2, kept: 2, dawn: 2, new: 3, look: 3, found: 3, call: 4, done: 4, end: 5 };
-    var W = 0, H = 0, peak = 0, mid = 0, dogW = 300, G = null, L = [], v = 0, from = 0, state = '', how = '', beta = '', timers = [], byKey = false;
+    var W = 0, H = 0, peak = 0, mid = 0, dogW = 300, G = null, L = [], v = 0, from = 0, state = '', how = '', beta = '', timers = [], byKey = false, since = 0;
     $('.a-day').style.opacity = 1;
 
     function wait(f, ms) { timers.push(setTimeout(f, calm ? 0 : ms)); }
@@ -336,7 +339,10 @@
       $('.prog-n').textContent = PART[n] + '/5'; $$('.prog i').forEach(function (e, i) { e.classList.toggle('on', i < PART[n]); });
       log.scrollTop = n === 'end' ? 0 : log.scrollHeight;
       Dog.mood('day', { ask: 'listen', look: 'think', found: 'done', call: 'listen', end: 'done' }[n] || 'idle');
-      var next = $('.hand .now button, .hand .now a'); if (byKey && next) next.focus({ preventScroll: true });
+      since = performance.now();
+      // The pressed button is gone: keep the keyboard here, unless the visitor has moved on. The download is never focused for them.
+      var at = document.activeElement, next = (n !== 'end' && $('.hand .now button')) || $('.hand');
+      if (byKey && (at === document.body || box.contains(at))) next.focus({ preventScroll: true });
     }
     function choose() {
       $$('.play [data-if], .end [data-if]').forEach(function (e) { var k = e.getAttribute('data-if'); e.classList.toggle('yes', k === how || k === beta || (k === 'none' && state !== 'end')); });
@@ -360,6 +366,8 @@
       new: function () { show('new'); },
       look: function () { show('look'); wait(function () { show('found'); }, 1100); wait(function () { show('call'); }, 3300); }
     };
+    // Buttons share one place, so someone pressing fast must not press the download by accident.
+    box.addEventListener('click', function (e) { if (state === 'end' && performance.now() - since < 1200) { e.preventDefault(); e.stopPropagation(); } }, true);
     box.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       byKey = e.detail === 0; timers.forEach(clearTimeout); timers = [];
@@ -382,6 +390,7 @@
       L = home.map(function (h, i) { return { h: h, a: r() * 6.3, rad: 0.6 + r() * 0.6, warm: i % 3 ? 0 : 1, to: home[i % 26], keep: i < 26, dl: r(), ph: r() * 7 }; });
     }
     function draw(now) {
+      if (view.clientHeight !== H) build();
       if (from) { var x = now - from; v = x < 2000 ? 170 * ease(x / 2000) : x < 4000 ? mix(170, 215, (x - 2000) / 2000) : mix(215, 300, ease((x - 4000) / 1400)); }
       else if (calm && PART[state] > 1) v = 300;
       var k = Math.min(2, Math.floor(v / 100)), hr = mix(HOURS[k], HOURS[k + 1], v / 100 - k), m = Math.round(hr % 24 * 12) * 5 % 1440, tx = ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2);
@@ -430,8 +439,7 @@
         [[3, '#7D5688', '#A8718F'], [2, '#533B70', '#7A5383'], [1, '#33244F', '#4C3565']].forEach(function (c) { var o = FAR[c[0]]; farHill(g, W, H, { base: o.base - (small ? 0 : 0.03), amp: o.amp * 0.8, seed: o.seed, rough: o.rough, top: c[1], low: c[2] }); });
         frontHill(g, W, H, peak);
         pet.style.setProperty('--dog', (small ? clamp(H * 0.25, 140, 200) : clamp(H * 0.31, 170, 290)) + 'px'); pet.style.transform = 'translate(' + W / 2 + 'px,' + (peak + 3) + 'px)';
-      },
-      draw: function () {}
+      }
     };
   })();
 
@@ -444,7 +452,7 @@
   function inView(el) { var r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; }
   function frame(now) {
     requestAnimationFrame(frame);
-    scenes.forEach(function (x) { if (inView(x.sec) && !(calm && x === Story)) x.draw(now); });
+    scenes.forEach(function (x) { if (x.draw && inView(x.sec) && !(calm && x === Story)) x.draw(now); });
     Dog.draw(now);
   }
   build();
