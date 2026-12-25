@@ -8,7 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
 Object.assign(module.exports, {
-  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting
+  loadChildStores, setApproved, dirsOf, setDirs, approvalReal, dirIdOf, dirRealOfId, setChildNote, finishConsent, prefillChild, subParent, refreshReports, startChildChannel, startWaiting, trustAuto
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST, wss, wsOf, reportSum, wsOrder, STATE_DIR, PROMPT_DIR, REQUEST_DIR, readHead, fakeSquads } = ST;

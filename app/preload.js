@@ -89,6 +89,16 @@ contextBridge.exposeInMainWorld('maru', {
   retryTodoFill: (token) => ipcRenderer.invoke('todos:retry-fill', String(token).slice(0, 32)),
   markTodo: (index, shown, kind) => ipcRenderer.invoke('todos:mark', index | 0, String(shown).slice(0, 400), String(kind).slice(0, 8)),
   undoTodoMark: (id) => ipcRenderer.invoke('todos:undo', String(id).slice(0, 32)),
+  // 사용자가 만든 프로젝트(docs/specs/projects.md): 키·글·폴더 표만 싣는다. 경로는 main 이 고른다
+  pjList: () => ipcRenderer.invoke('pj:list'),
+  pjDetail: (key) => ipcRenderer.invoke('pj:detail', String(key).slice(0, 40)),
+  pjPick: () => ipcRenderer.invoke('pj:pick'),
+  pjCreate: (o) => ipcRenderer.invoke('pj:create', { name: String((o && o.name) || '').slice(0, 400), desc: String((o && o.desc) || '').slice(0, 400), rules: String((o && o.rules) || '').slice(0, 20000), token: o && o.token ? String(o.token).slice(0, 32) : null }),
+  pjPatch: (key, p) => ipcRenderer.invoke('pj:patch', String(key).slice(0, 40), p && typeof p === 'object' ? { ...p } : {}),
+  pjStart: (key, text) => ipcRenderer.invoke('pj:start', String(key).slice(0, 40), String(text || '').slice(0, 60000)),
+  pjOpen: (key, sid) => ipcRenderer.invoke('pj:open', String(key).slice(0, 40), String(sid).slice(0, 36)),
+  pjChat: (sid, key) => ipcRenderer.invoke('pj:chat', String(sid).slice(0, 36), String(key || '').slice(0, 40)),
+  onPjChanged: (cb) => ipcRenderer.on('pj:changed', () => cb()),
   // 프로젝트 추적: 키·상태·짧은 이름 문자열만 싣는다(경로·문장은 받지 않는다). main 이 자기 목록과 대조한다.
   getProjectDetail: (key) => ipcRenderer.invoke('projects:detail', String(key).slice(0, 40)),
   setProjectStatus: (key, status) => ipcRenderer.invoke('projects:set-status', String(key).slice(0, 40), String(status).slice(0, 8)),

@@ -5,7 +5,7 @@
   function relabel() {
     applyStatic(); onboardRelabel();
     if (lastPanels) renderStatic(lastPanels);
-    wsKey = null; renderWs();
+    wsKey = null; renderWs(); pjxLang();
     if (readCurOn) { readRender(); renderReadStatus(); } // 읽기 화면의 안내 문구도 새 언어로
     if (detailOpen && detailMode === 'project' && detail) renderDetail(false);
     if (detailOpen && detailMode === 'inbox' && inboxDet) renderInboxDetail(false);
@@ -893,6 +893,7 @@
       if (top.closable()) top.close();
     } else if (menuOpen) { e.preventDefault(); closeMenu(true); }
     else if (updOpen) { e.preventDefault(); closeUpdate(true); }
+    else if (pjxMenu) { e.preventDefault(); pjxMenuClose(true); }
     else if (detailOpen) {
       e.preventDefault();
       // 기억 보기에서 검색창에 글자가 있으면 Esc 는 검색만 지우고, 아니면 화면을 닫는다
@@ -1007,7 +1008,7 @@
     closeMenu(false); closeUpdate(false);
     detailMode = 'day'; inboxDet = null; inboxDetSeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; detailOpen = true;
     dayKey = day; dayData = null; daySig = ''; daySeq++; clearTimeout(dayPendTimer);
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; if (memView) memView.hide();
+    renderRc(); pjxHide(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; if (memView) memView.hide();
     $('day-view').hidden = false;
     $('day-view').setAttribute('aria-label', T('day.aria'));
     $('dv-title').textContent = fmtIntl(ymdDate(day), { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
@@ -1125,7 +1126,7 @@
     if (detailOpen && detailMode === 'memory') return;
     tipsUsed('mem'); // 기억 보기를 열었다(기능 소개: 이미 쓴 기능은 소개하지 않는다)
     detailMode = 'memory'; inboxDet = null; inboxDetSeq++; dayKey = null; daySeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; detailOpen = true;
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
+    renderRc(); pjxHide(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true;
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
     return memView.show(initialMode).then(() => { $('mv-title').focus(); tipsEval(); });
@@ -1322,7 +1323,7 @@
     closeMenu(false); closeUpdate(false);
     detailMode = 'schedule'; detailOpen = true; schedOpenId = id; schedData = null; schedSig = '';
     inboxDet = null; inboxDetSeq++; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true; if (memView) memView.hide();
+    renderRc(); pjxHide(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true; if (memView) memView.hide();
     $('sched-detail').hidden = false; $('sd-note').textContent = '';
     for (const n of ['sd-state', 'sd-title', 'sd-meta']) $(n).textContent = '';
     $('sd-links').replaceChildren(); $('sd-items').replaceChildren(); $('sd-runs').replaceChildren();

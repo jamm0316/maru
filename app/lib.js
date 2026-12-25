@@ -29,7 +29,8 @@ const P = isNode
     require('./lib/mobile'),
     require('./lib/recap'),
     require('./lib/diag'),
-    require('./lib/backup'))
+    require('./lib/backup'),
+    require('./lib/projects'))
   : globalThis.MaruLibParts;
 const {
   modelJsonSplit, tokenLedgerLine, busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
@@ -147,6 +148,7 @@ const {
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
   TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState, TRICK_IDS, TRICK_SHOWN_MAX, tipsGateOpen, pickTrick, trickShownState, trickLaterState, trickUsedState,
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice, NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass, NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts, noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute, noticeText, noticeDay, noticeToastMerge,
+  PJ_RULES_MAX, PJ_DESC_MAX, PJ_MAX, pjCleanRules, pjCleanDesc, pjDirOk, pjValidate, pjRead, pjSave, pjPatch, pjKeyFor, pjSessRead, pjSessPut, pjSessSave, pjList, pjChatTitle, pjWhen,
   ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag, ASK_FORGET, noteAskKept,
   FIND_Q_MAX, FIND_MAX, FIND_DEBOUNCE_MS, findFold, findInSegments, findStep, findCountLabel,
   BACKUP_ITEMS, BACKUP_MAX, BACKUP_KEEP, backupEntry, tarPack, tarUnpack, backupCollect, backupPack, backupOpen, backupStamp, backupName, backupPrune, backupFewer, backupConf, backupDue, backupLate, backupSwap, backupRecover,
@@ -218,6 +220,7 @@ const api = {
   widgetFrameKey, widgetFrameUrl, widgetWrapHtml, widgetMsgIn, readWidgetSources, layoutAddUser, layoutKeepUser, LAYOUT_USER_SIZES,
   TIP_IDS, TIP_MEM_AT, TIP_REPLY_AT, TIP_SHOWN_MAX, TIP_GRACE_MS, defaultTipsState, validateTipsState, parseTipsState, loadTipsState, saveTipsState, pickTip, tipShownState, tipSeenState, tipUsedState, TRICK_IDS, TRICK_SHOWN_MAX, tipsGateOpen, pickTrick, trickShownState, trickLaterState, trickUsedState,
   NOTICE_MAX, NOTICE_KEEP_DAYS, NOTICE_KINDS, NOTICE_TOAST_MS, NOTICE_TOAST_LONG_MS, NOTICE_TOAST_SHOW, NOTICE_TOAST_CODES, NOTICE_QUIET_CODES, noticeQuiet, noticeTarget, validNotice, NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass, NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts, noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute, noticeText, noticeDay, noticeToastMerge,
+  PJ_RULES_MAX, PJ_DESC_MAX, PJ_MAX, pjCleanRules, pjCleanDesc, pjDirOk, pjValidate, pjRead, pjSave, pjPatch, pjKeyFor, pjSessRead, pjSessPut, pjSessSave, pjList, pjChatTitle, pjWhen,
   ASK_LINE_RE, parseAskLines, dropAskTag, askApprovals, checkAskAnswer, adoptVerdict, readAskRows, removeAskTag, ASK_FORGET, noteAskKept,
   FIND_Q_MAX, FIND_MAX, FIND_DEBOUNCE_MS, findFold, findInSegments, findStep, findCountLabel,
   BACKUP_ITEMS, BACKUP_MAX, BACKUP_KEEP, backupEntry, tarPack, tarUnpack, backupCollect, backupPack, backupOpen, backupStamp, backupName, backupPrune, backupFewer, backupConf, backupDue, backupLate, backupSwap, backupRecover,

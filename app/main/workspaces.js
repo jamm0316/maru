@@ -282,6 +282,7 @@ function saveWsNow(opts) {
   const order = wsOrder();
   const on = resumeActive();
   if (on) syncHookSids();
+  try { require('./projects').noteSessions(); } catch { /* 프로젝트 기록이 작업 공간 저장을 막지 않는다 */ }
   const keep = L.workspacesToSave(order.map(L.wsSaveRow), S.activeId, on);
   if (!keep) return;
   const clean = !!(opts && opts.clean);

@@ -144,6 +144,7 @@ def for_text(data, home, lang, sid, cwd, text, event=""):
     """훅 입력 한 번에 대한 주입 글(없으면 ''). 마루 폴더 밖 세션이거나 오류면 ''."""
     try:
         if not data.startswith("/") or not SID_RE.match(sid or "") or not inside_home(cwd, home): return ""
+        if inside_home(cwd, data): return ""   # 폴더 없이 만든 프로젝트의 대화(projects R7)는 <data>/project-files 에서 돈다: 총괄의 규칙을 싣지 않는다
         if event == "SessionStart":
             reset(data, sid); return ""
         secs = load(home, lang)

@@ -7,7 +7,7 @@ const isNode = typeof module !== 'undefined' && module.exports;
 
 // [열쇠, data 아래 이름, 폴더인가]. memory 만 data 밖(계정 폴더의 기억 폴더)이다. 폰 연결 정보(mobile.json)와 이 맥의 자리(workspaces·spaces·state)는 넣지 않는다
 const BACKUP_ITEMS = [['memory', null, true], ['profile', 'profile.json', false], ['todos', 'todos.txt', false], ['todosMaru', 'todos-maru.txt', false], ['todoDone', 'todo-done.txt', false],
-  ['suggestions', 'suggestions.txt', false], ['projectList', 'projects.txt', false], ['projectState', 'project-state.json', false], ['projects', 'projects', true], ['recap', 'recap', true], ['tips', 'tips.json', false],
+  ['suggestions', 'suggestions.txt', false], ['projectList', 'projects.txt', false], ['projectState', 'project-state.json', false], ['projectConfig', 'project-config.json', false], ['projectSessions', 'project-sessions.json', false], ['projects', 'projects', true], ['recap', 'recap', true], ['tips', 'tips.json', false],
   ['skillProposals', 'skill-proposals', true], ['squadProposals', 'squad-proposals', true], ['squads', 'squads', true], ['widgets', 'widgets', true]];
 const BACKUP_MAX = 512 * 1024 * 1024; // 풀었을 때 모두 합친 크기
 const BACKUP_FILES_MAX = 50000;

@@ -1,0 +1,36 @@
+'use strict';
+// @MX:NOTE 프로젝트 시험이 따로 띄우는 자식 프로세스: electron·node-pty 를 대역으로 바꾸고 실제 main/projects.js 를 임시 홈에서 돌린다
+// @MX:SPEC docs/specs/projects.md
+const Module = require('module'); const fs = require('fs'); const path = require('path'); const orig = Module._load; let picked = [];
+const deep = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === 'then' ? undefined : k === 'isPackaged' ? false : k === 'showOpenDialog' ? async () => ({ canceled: false, filePaths: picked }) : deep()), set: () => true, apply: () => deep(), construct: () => deep() });
+Module._load = function (req) { if (req === 'electron' || req === 'node-pty') return deep(); return orig.apply(this, arguments); };
+const home = process.env.HOME; if (!home || !path.basename(home).startsWith('maru-pj-')) { console.error('임시 홈에서만 돌린다(tests/projects.js 가 띄운다)'); process.exit(2); }
+const L = require('../lib'); require('../main/mobile');
+const ST = require('../main/state'); const WS = require('../main/workspaces'); const SP = require('../main/spaces'); const PJ = require('../main/projects'); const { S, wsOf } = ST;
+const root = process.env.MARU_HOME; const D = path.join(root, 'data'); const read = (f) => fs.readFileSync(f, 'utf8').trim(); const rel = (p) => path.relative(home, p); const sess = () => JSON.parse(read(path.join(D, 'project-sessions.json'))).rows;
+const pick = async (p) => { picked = [p]; return PJ.pickFolder(); };
+(async () => {
+  WS.claudeFound(); const out = {}; const lead = WS.addWorkspace(root, '마루', null, false, { space: 'me' }); const kid = WS.addWorkspace(path.join(home, 'work'), '하위', null, false, { parentId: lead.id }); S.activeId = lead.id;
+  out.folder = []; for (const p of [root, D, home, '/', path.join(home, 'work/blog')]) out.folder.push((await pick(p)).reason || null);
+  const tok = (await pick(path.join(home, 'work/blog'))).token; const a = await PJ.create({ name: '기술 블로그', rules: '짧게', token: tok }); out.key = a.key; out.made = [a.ok, a.key]; out.log = read(process.env.MARU_LOG); out.answered = read(path.join(D, 'state/space-answered.txt'));
+  out.bad = []; for (const o of [{ name: ' ' }, { name: 'x', rules: '가'.repeat(4001) }, { name: '기술 블로그' }, { name: 'y', token: tok }]) out.bad.push((await PJ.create(o)).reason);
+  fs.writeFileSync(process.env.MARU_LOG + '.rc', '5'); const q = await PJ.create({ name: 'Plan' }); out.queued = [q.ok, q.key];
+  fs.writeFileSync(process.env.MARU_LOG + '.rc', '1'); out.fail = [(await PJ.create({ name: '안 됨' })).reason, PJ.list().list.some((x) => x.name === '안 됨')];
+  const c = PJ.start(a.key, '첫 글을 쓰자\n둘째 줄'); const w = wsOf(c.id); out.chat = [c.ok, w.title, rel(w.cwd), w.project, w.origin, fs.readFileSync(w.childPromptFile, 'utf8'), S.activeId === w.id && w.pjTrust === true];
+  const n = PJ.start(q.key, ''); out.none = [n.ok, rel(wsOf(n.id).cwd)]; out.long = PJ.start(a.key, '가'.repeat(9000)).reason;
+  const sid = '00000000-0000-4000-8000-000000000001'; w.claudeSid = sid; w.claudeSidAt = Date.now(); WS.wsChanged(true); const r0 = sess().find((x) => x.sid === sid); out.noted = [r0.key, r0.title];
+  const o1 = PJ.setChat(sid, ''); WS.wsChanged(true); out.out = [o1.ok, w.project, sess().find((x) => x.sid === sid).key, sess().find((x) => x.sid === sid).key]; const o2 = PJ.setChat(sid, a.key); out.back = [o2.ok, w.project, sess().find((x) => x.sid === sid).key];
+  lead.claudeSid = '00000000-0000-4000-8000-000000000002'; kid.claudeSid = '00000000-0000-4000-8000-000000000003'; out.lead = [PJ.setChat(lead.claudeSid, a.key).reason, PJ.setChat(kid.claudeSid, a.key).reason];
+  kid.project = a.key; WS.wsChanged(true); out.kid = [sess().some((x) => x.sid === kid.claudeSid), PJ.detail(a.key).chats.some((x) => x.id === kid.id)]; kid.project = null;
+  { const z = wsOf(n.id); const s1 = '00000000-0000-4000-8000-000000000011'; const s2 = '00000000-0000-4000-8000-000000000012'; z.claudeSid = s1; z.claudeSidAt = Date.now(); WS.wsChanged(true); PJ.setChat(s1, ''); z.claudeSid = s2; WS.wsChanged(true); out.cleared = [(sess().find((x) => x.sid === s2) || {}).key, z.project]; }
+  const d = PJ.detail(a.key); out.detail = [d.ok, d.name, d.rules, d.folder.shown, d.folder.ok, d.chats.length];
+  const jd = path.join(SP.claudeDirFor('me'), 'projects', L.projectSlug(w.cwd)); fs.mkdirSync(jd, { recursive: true }); fs.writeFileSync(path.join(jd, sid + '.jsonl'), JSON.stringify({ type: 'user', sessionId: sid, message: { role: 'user', content: '첫 글을 쓰자' } }) + '\n');
+  const old = Date.now() / 1000 - 5 * 86400; fs.utimesSync(path.join(jd, sid + '.jsonl'), old, old);
+  await WS.closeWorkspace(w.id, true); const d2 = PJ.detail(a.key); out.closed = [d2.chats.length, d2.chats[0] && d2.chats[0].open];
+  const re = await PJ.openChat(a.key, sid); const w2 = wsOf(re.id) || {}; out.reopen = [re.ok, w2.pendingResume === sid, w2.project, (await PJ.openChat(a.key, sid)).id === re.id];
+  { const other = path.join(home, 'work'); const s3 = '00000000-0000-4000-8000-000000000021'; const od = path.join(SP.claudeDirFor('me'), 'projects', L.projectSlug(other)); fs.mkdirSync(od, { recursive: true }); fs.writeFileSync(path.join(od, s3 + '.jsonl'), JSON.stringify({ type: 'user', sessionId: s3, cwd: other, message: { role: 'user', content: 'x' } }) + '\n'); fs.utimesSync(path.join(od, s3 + '.jsonl'), old, old);
+    const x = WS.addWorkspace(other, '밖', null, false, { space: 'me' }); x.claudeSid = s3; x.claudeSidAt = Date.now(); PJ.setChat(s3, a.key); await WS.closeWorkspace(x.id, true); const rx = await PJ.openChat(a.key, s3); out.trust = [w2.pjTrust === true, rx.ok, (wsOf(rx.id) || {}).pjTrust === true]; }
+  fs.rmSync(path.join(home, 'work/blog'), { recursive: true }); out.gone = PJ.start(a.key, '').reason;
+  fs.writeFileSync(path.join(D, 'project-config.json'), '{broken'); PJ.forget(); out.broken = [PJ.patch(a.key, { pin: true }).reason, read(path.join(D, 'project-config.json'))];
+  process.stdout.write('RESULT ' + JSON.stringify(out) + '\n'); process.exit(0);
+})().catch((e) => { process.stdout.write('ERR ' + (e && e.stack) + '\n'); process.exit(1); });

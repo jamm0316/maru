@@ -2703,3 +2703,96 @@ div.nt-main{cursor:default}
 .rc-cta:hover{filter:brightness(1.05)}.rc-cta.hop{animation:rc-hop .4s 3}@keyframes rc-hop{50%{transform:translateY(-3px)}}
 @media (max-width:1100px){.rc-cta-l{display:none}.rc-cta-s{display:inline}}
 @media (prefers-reduced-motion:reduce){.rc-cta.hop{animation:none}.recap,.recap *{animation:none!important;transition:none!important}}
+
+/* 프로젝트(docs/specs/projects.md): 띠 목록, 전용 화면, 창. 색은 :root 변수만 */
+.pjx-i{width:16px;height:16px;flex:none;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pjx-ib{flex:none;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--mute);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.pjx-ib:hover{background:var(--box2);color:var(--ink)}
+.pjx-ib:focus-visible,.pjx-row:focus-visible,.pjx-more:focus-visible,.pjx-chat:focus-visible,.pjx-sr:focus-visible,.pjx-fold:focus-visible,.pjx-back:focus-visible,.pjx-crumb:focus-visible{outline:2px solid var(--accent2);outline-offset:-1px}
+.pjx-n{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.pjx-rail{flex:0 1 auto;min-height:36px;width:100%;display:flex;flex-direction:column;align-items:center}
+.rail:not(.open) .pjx-ph,.rail:not(.open) .pjx-list,.rail.open #pjx-min{display:none}
+.rail:not(.open) .pjx-rail{flex:none}
+#pjx-min{position:relative}
+#pjx-min.unread::after{content:'';position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--or)}
+.rail.open .pjx-rail{box-sizing:border-box;padding:0 8px;align-items:stretch;min-height:92px}
+.pjx-ph{flex:none;height:28px;display:flex;align-items:center;padding:0 2px 0 8px;font-size:11px;color:var(--mute)}
+.pjx-ph span{flex:1}
+.pjx-ph .pjx-ib{width:24px;height:24px;border-radius:6px}
+.pjx-list{min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column}
+.pjx-row,.pjx-more{flex:none;width:100%;border:0;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:13px;height:34px;padding:0 8px;display:flex;align-items:center;gap:10px;cursor:pointer;text-align:left}
+.pjx-row .pjx-i{color:var(--mute)}
+.pjx-more{height:30px;padding-left:34px;font-size:12px;color:var(--mute)}
+.pjx-row:hover,.pjx-more:hover{background:var(--box);color:var(--ink)}
+.pjx-row[aria-current],.pjx-more[aria-current]{background:var(--sel);color:var(--ink);box-shadow:inset 2px 0 0 var(--ink)}
+.pjx-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--or)}
+.pjx-menu{z-index:60}
+.pjx-menu .mi{display:flex;align-items:center;gap:10px}
+.pjx-menu .mi span{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjx-back,.pjx-crumb{flex:none;height:32px;padding:0 10px 0 6px;border:0;border-radius:8px;background:transparent;color:var(--soft);font:inherit;font-size:13px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.pjx-crumb{flex:0 1 auto;min-width:32px;max-width:28%;gap:6px;color:var(--mute)}
+.pjx-crumb span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjx-crumb-s{color:var(--mute)}
+.pjx-back:hover,.pjx-crumb:hover{background:var(--box);color:var(--ink)}
+.pjx-back[hidden],.pjx-crumb[hidden],.pjx-crumb-s[hidden]{display:none}
+.head56.pjx-head{padding-left:16px}
+.head56.pjx-head>.head-name,.head56.pjx-head>.head-state,.head56.pjx-head>.wg-shelf,.head56.pjx-head>.lay-btn,.head56.pjx-head>.rc-cta{display:none}
+/* 프로젝트 화면이 열린 동안 띠에서 고른 것은 프로젝트 하나로 보인다 */
+.rail.pjx-nav .ws.active .ws-main{background:transparent;box-shadow:none}
+/* 화면은 무대(대화 칼럼과 위젯) 전체를 덮는다. 아래 것은 크기를 지키려고 안 보이게만 한다 */
+.pjx{position:absolute;inset:0;z-index:5;overflow-y:auto;background:var(--bg);color:var(--ink);container-type:inline-size;word-break:keep-all;overflow-wrap:anywhere}
+.pjx[hidden]{display:none}
+.cols.pjx-on>*:not(.pjx){visibility:hidden}
+.pjx-pg{max-width:1080px;margin:0 auto;padding:32px;display:grid;grid-template-columns:minmax(0,720px) 320px;column-gap:40px;justify-content:center;align-items:start}
+.pjx-top{grid-column:1}
+.pjx-main{grid-column:1;min-width:0}
+.pjx-side{grid-column:2;grid-row:2;margin-top:25px;display:flex;flex-direction:column}
+.pjx-hd{display:flex;align-items:flex-start;gap:8px}
+.pjx-hd h1{flex:1 1 auto;min-width:0;margin:0;font-family:var(--serif);font-size:22px;line-height:1.45;font-weight:700}
+.pjx-hd h1:focus{outline:none}
+.pjx-ds{margin:4px 0 0;font-size:13px;color:var(--soft)}
+.pjx-inp{margin-top:20px;min-height:96px;box-sizing:border-box;padding:14px 12px 12px 18px;border:1px solid var(--line2);border-radius:16px;background:var(--box);display:flex;flex-direction:column;cursor:text}
+.pjx-inp:focus-within{border-color:var(--mute)}
+.pjx-inp textarea{flex:1 0 auto;width:100%;min-height:28px;padding:0;border:0;outline:0;background:none;resize:none;color:var(--ink);font:inherit;font-size:16px;line-height:1.5}
+.pjx-inp textarea::placeholder,.pjx-ta2::placeholder,.pjx-f::placeholder{color:var(--mute)}
+.pjx-inp-f{flex:none;display:flex;justify-content:flex-end;margin-top:8px}
+.pjx-old{flex-direction:row;align-items:center;gap:12px;font-size:14px;cursor:default}
+.pjx-old span{flex:1}
+.pjx-h2{margin:32px 0 4px;font-size:12px;font-weight:600;color:var(--mute)}
+.pjx-chat{width:100%;min-height:53px;padding:0;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;cursor:pointer;text-align:left}
+.pjx-chat:hover{background:var(--box)}
+.pjx-chat time,.pjx-ck time{flex:none;font-size:12px;color:var(--mute)}
+.pjx-chat>.pjx-i,.pjx-sr>.pjx-i,.pjx-trust>.pjx-i,.pjx-fr>.pjx-i{color:var(--mute)}
+.pjx-chat small{display:block;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.pjx-tag{flex:none;padding:2px 8px;border-radius:999px;background:var(--box2);color:var(--soft);font-size:11px}
+.pjx-tag.wait{background:none;box-shadow:inset 0 0 0 1px var(--or);color:var(--ink)}
+.pjx-em{margin:0;padding:10px 0;font-size:13px;color:var(--mute)}
+.pjx-sr{width:100%;height:53px;padding:0 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;display:flex;align-items:center;gap:12px;cursor:pointer}
+.pjx-sr:last-child{border-bottom:0}
+.pjx-sr .pjx-n{flex:1 0 auto}
+.pjx-sr small{min-width:0;font-size:12px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pjx-sr em{flex:none;font-style:normal;color:var(--soft)}
+.pjx-sr:hover em{color:var(--ink);text-decoration:underline}
+.pjx-nar{display:none;gap:8px;margin-top:12px}
+.pjx-nar .btn{flex:1;height:44px}
+@container (max-width:959px){.pjx-pg{grid-template-columns:minmax(0,720px)}.pjx-side{display:none}.pjx-nar{display:flex}}
+@container (max-width:560px){.pjx-pg,.pjx-all{padding:20px 16px}}
+.pjx-all{max-width:784px;box-sizing:border-box;margin:0 auto;padding:32px}
+.pjx-all .pjx-hd{align-items:center;margin-bottom:16px}
+.pjx-f,.pjx-ta2{width:100%;box-sizing:border-box;padding:8px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--box);color:var(--ink);font:inherit;font-size:14px}
+.pjx-f:focus-visible,.pjx-ta2:focus-visible{outline:none;border-color:var(--mute)}
+.pjx-rows{margin-top:12px}
+.pjx-fold{margin-top:16px;padding:8px 0;border:0;background:transparent;color:var(--mute);font:inherit;font-size:12px;cursor:pointer}
+.pjx-fold::before{content:'▸';display:inline-block;margin-right:6px}
+.pjx-fold[aria-expanded=true]::before{transform:rotate(90deg)}
+.dialog.pjx-dlg.wide{width:min(640px,100%)}
+.pjx-dlg [hidden]{display:none}
+.pjx-ta2{height:min(300px,45vh);line-height:1.6;resize:none}
+.pjx-fr{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:var(--soft)}
+.pjx-fr>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pjx-trust{display:flex;gap:10px;padding:10px 12px;border-radius:8px;background:var(--box);font-size:12px;line-height:1.5;color:var(--soft)}
+.pjx-put{min-height:0;overflow-y:auto;max-height:min(360px,50vh)}
+.pjx-ck{display:flex;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.pjx-ck input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--ink)}
+.pjx-dlg .hint.over{color:var(--neg)}
+.pjx-toast{left:50%;transform:translateX(-50%);bottom:24px;z-index:110}

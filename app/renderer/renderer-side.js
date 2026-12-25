@@ -44,7 +44,7 @@
     if (activeId !== readCurId) applyReadLayout(); // renderWs 가 일찍 끝나는 경로(조합 중·끄는 중)에서도 입력창의 글을 맡기고 새 작업 공간의 글로 바꾼다
     wsCollapsedIds = Array.isArray(r.collapsed) ? r.collapsed.filter((x) => typeof x === 'string') : [];
     syncConsent(r.consent);
-    renderWs(); spSync(); renderDone(); readDoneSync(); sbParentGone();
+    renderWs(); spSync(); pjxTick(); renderDone(); readDoneSync(); sbParentGone();
     if (activeId !== prev || fresh.some((e) => e.id === activeId)) { closeDetail(false); showActive(true); } // 상세가 터미널을 가린 채로는 xterm 을 열지 않는다(숨은 컨테이너에서 open 금지)
     ensureStarted(terms.get(activeId));
     readHoldTick(); readCmdTick();
@@ -344,7 +344,7 @@
       c.append(l1, l2);
       const extra = []; // 띠에는 줄 정보가 없으므로 title·aria-label 에 넣는다(외부에서 온 글은 속성 값으로만)
       if (w.noask === true) extra.push(T('ws.noask') + ' — ' + T('ws.noask.tip')); // 확인 없이 열린 작업 공간: 사용자가 한 번 선택할 때까지 남는다
-      if (w.project) extra.push(String(w.project));
+      if (w.project) extra.push(pjxNameOf(w.project) || String(w.project));
       if (w.team && typeof w.team.name === 'string' && w.team.name) extra.push(T('ws.team.aria', { name: w.team.name })); // 이 하위 세션은 그 팀의 총괄로 돌아간다
       if (w.loc) extra.push(T('ws.loc', { name: w.loc })); // 훅이 알려 준 현재 위치(다를 때만)
       if (Array.isArray(w.subs) && w.subs.length) extra.push(T('ws.sub', { names: w.subs.join(', ') }));
@@ -1222,7 +1222,7 @@
   async function openInboxDetail(kind, slug, withRevise) {
     reviseOpen = withRevise === true; reviseDraft = ''; histSel = 0; histKey = ''; histDiff = null; detailMode = 'inbox'; detailOpen = true; detailKey = null; detail = null; detailSig = ''; detailSeq++; dayKey = null; daySeq++;
     inboxDet = { kind, slug, loading: true }; const my = ++inboxDetSeq;
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = false; $('day-view').hidden = true; if (memView) memView.hide();
+    renderRc(); pjxHide(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = true; $('sched-detail').hidden = true; $('inbox-detail').hidden = false; $('day-view').hidden = true; if (memView) memView.hide();
     $('id-note').textContent = '';
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal(); // 고른 날 강조·aria-pressed 를 바로 지운다
@@ -1537,7 +1537,7 @@
   function openDetail(key) {
     detailMode = 'project'; inboxDet = null; inboxDetSeq++; $('sched-detail').hidden = true; $('inbox-detail').hidden = true; $('day-view').hidden = true; dayKey = null; daySeq++; if (memView) memView.hide();
     detailKey = key; detailOpen = true; detail = null; detailSig = '';
-    renderRc(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = false;
+    renderRc(); pjxHide(); $('terminal').hidden = true; $('term-empty').hidden = true; $('proj-detail').hidden = false;
     $('pd-note').textContent = '';
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
@@ -1552,7 +1552,7 @@
   function closeDetail(refocus) {
     if (!detailOpen) return;
     detailOpen = false; detailKey = null; detail = null; detailSig = ''; detailSeq++; inboxDet = null; inboxDetSeq++; dayKey = null; daySeq++;
-    $('proj-detail').hidden = true; $('sched-detail').hidden = true; schedOpenId = null; $('inbox-detail').hidden = true; $('day-view').hidden = true; if (memView) memView.hide(); $('terminal').hidden = false; $('term-empty').hidden = wsList.length > 0; renderRc();
+    $('proj-detail').hidden = true; $('sched-detail').hidden = true; schedOpenId = null; $('inbox-detail').hidden = true; $('day-view').hidden = true; pjxHide(); if (memView) memView.hide(); $('terminal').hidden = false; $('term-empty').hidden = wsList.length > 0; renderRc();
     if (lastPanels) renderProjects(lastPanels.projects);
     renderCal();
     showActive(false); // 숨겨 둔 동안 바뀐 크기를 다시 맞추고 그린다(pty 는 그대로 살아 있다)
