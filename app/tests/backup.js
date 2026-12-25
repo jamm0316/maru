@@ -65,7 +65,7 @@ t('backup: 바꾸는 도중 어디에서 꺼져도 다음에 앞 상태로 돌�
   }
 });
 t('backup: 켜기·저장·잠금·취소·상한 파일·되살리기를 실제 파일로 돌린다(R1·R5~R10)', () => {
-  const d = fs.mkdtempSync(path.join(tmp, 'bkrun-')); for (const n of ['home', 'maru', 'disk', 'ud', 'trash', 'maru/scripts', 'maru/data', 'maru/bin']) fs.mkdirSync(path.join(d, n), { recursive: true, mode: 0o700 });
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(tmp, 'bkrun-'))); /* 맥 /var → /private/var: 자식의 HOME 을 realpath 로 맞춘다 */ for (const n of ['home', 'maru', 'disk', 'ud', 'trash', 'maru/scripts', 'maru/data', 'maru/bin']) fs.mkdirSync(path.join(d, n), { recursive: true, mode: 0o700 });
   for (const f of ['scripts/maru-status.sh', 'CLAUDE.md']) fs.writeFileSync(path.join(d, 'maru', f), '', { mode: 0o600 }); // 마루 폴더로 보이는 최소 파일
   const env = { ...process.env }; for (const k of Object.keys(env)) if (k.startsWith('MARU') || k.startsWith('CLAUDE')) delete env[k];
   Object.assign(env, { HOME: path.join(d, 'home'), MARU_HOME: path.join(d, 'maru'), MARU_APP_USERDATA: path.join(d, 'ud'), MARU_APP_TRASH: path.join(d, 'trash'), MARU_APP_MANAGED_HOME: path.join(d, 'maru'), MARU_COMPANY_ROOT: path.join(d, 'co') });
