@@ -7,7 +7,7 @@ const {
   writeTextAtomic, SQUAD_SLUG_RE, isProjectKey, DOG_SUB, DOG_HASH, validBreed,
 } = isNode ? require('./base') : globalThis.MaruLibParts;
 const {
-  cleanQuestText, hasBadChars, validSessionUuid, validWsId, TODO_TAG_RE, PROJ_SLUG_RE, BAD_CHARS_G, tellLogClean,
+  cleanQuestText, hasBadChars, validSessionUuid, validWsId, TODO_TAG_RE, PROJ_SLUG_RE, BAD_CHARS_G, tellLogClean, openLogClean,
 } = isNode ? require('./todos-input') : globalThis.MaruLibParts;
 const {
   isSessionId,
@@ -257,6 +257,7 @@ function normalizeWorkspaces(raw, { exists, max = WS_MAX, fallbackTitle, keepLiv
       if (e.done !== true && e.startStuck === true) entry.startStuck = true;
       else if (e.done !== true && e.startWait === true) entry.startWait = true;
     }
+    if (keepLive && e.origin !== 'child') { const ol = openLogClean(e.openLog); if (ol.length) entry.openLog = ol; } // 열기 결과(R35): 총괄 작업 공간에만, 저장 때만. 빠뜨리면 child.py open 이 거절 까닭을 못 읽는다(2026-12-25)
     if (e.origin === 'child' && e.fork === true && validWsId(e.trunkId)) { entry.fork = true; entry.trunkId = e.trunkId; } // 갈래(child R38): 다시 켜도 쓰기 막는 훅을 다시 붙인다
     if (e.origin === 'child' && e.noAsk === true) entry.noAsk = true; // 「확인 없이 열림」 표시(사용자가 그 작업 공간을 활성화할 때까지). 불리언 true 만 받는다
     rawIds.push(validWsId(e.id) ? e.id : null); rawParents.push(validWsId(e.parentId) ? e.parentId : null);
@@ -1474,6 +1475,19 @@ function projectOwnerMap(parts) {
   for (const p of list) if (p.state && typeof p.state === 'object') for (const k of Object.keys(p.state)) put(k, p.space);
   return out;
 }
+// maru open --project 로 쓸 수 있는 프로젝트 키(순수). parts = [{ space, registry }], space = 요청한 총괄의 칸.
+// 그 칸에 등록된 키 + 개인 칸이면 회사 소속 프로젝트(셸 spaces.py owner 와 같은 규칙: 태그가 개인에는 없고 한 회사에만 있다).
+// 셸(child.py open)은 회사 목록까지 보고 요청을 보내므로 개인 목록만 보면 project-unknown 으로 거절된다(2026-12-25)
+function openProjectKeys(parts, space) {
+  const list = (Array.isArray(parts) ? parts : []).map((p) => ({ space: p.space, keys: (Array.isArray(p.registry) ? p.registry : []).map((r) => r.key) }));
+  const out = new Set(list.filter((p) => p.space === space).flatMap((p) => p.keys));
+  if (space !== 'me') return out;
+  const tagOf = (k) => k.split('/')[0];
+  const mine = new Set([...out].map(tagOf));
+  const cos = list.filter((p) => p.space !== 'me').map((p) => ({ keys: p.keys, tags: new Set(p.keys.map(tagOf)) }));
+  for (const c of cos) for (const k of c.keys) { const t = tagOf(k); if (!mine.has(t) && cos.filter((x) => x.tags.has(t)).length === 1) out.add(k); }
+  return out;
+}
 // 출처별 프로젝트 상태를 하나로(키마다 주인 칸 파일의 값만 쓴다. 주인이 아닌 파일의 같은 키는 버린다)
 function mergeProjectStates(parts, owners) {
   const out = {};
@@ -1771,7 +1785,7 @@ const api = {
   relatedMemories, readMemoryMetas, MEMV_FILES_MAX, MEMV_FILE_MAX_BYTES, MEMV_TOTAL_MAX_BYTES, MEMV_TITLE_MAX, MEMV_TYPES, MEMV_SLUG_RE, MEMV_DIR_SCAN_MAX,
   MEMV_CACHE_TTL_MS, MEMV_TAG_EDGE_MEMBERS_MAX, MEMV_EDGES_MAX, MEMV_TAG_EDGES_MAX, MEMV_QUERY_MAX, memvCut, memvLine, parseMemoryFile,
   COMPANY_SLUG_RE, COMPANY_MAX, COMPANY_STATES, validCompanySlug, suggestCompanySlug, validSpace, maruSlug, spacePaths, companyRequestOk, parseSpaces, spacesJson, spaceEnv,
-  viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
+  viewSourceScopes, annotateTodos, filterTodosBySource, projectOwnerMap, openProjectKeys, mergeProjectStates, projectStateSlice, sameProjectSpace, mergeSourceEntries, mergeDiaries,
   companySettingsMerge, COMPANY_SANDBOX_WRITE, COMPANY_SANDBOX_EXCLUDE, maruHooks, mergeMaruHooks, spaceLookup, spaceOfWs, spaceOfSid, spaceRailList, spaceBadges, spaceCompanyShown, spaceMeetShow, spaceExpired, spaceRegisterCheck, spaceRenameCheck, spaceStep, authAccount, authSameAccount, planLabel, acctShort, companyFirstRunMerge, authLoginParse, authLoginUrlOk, authCodeOk,
   LIST_KINDS, LIST_NAME_MAX, cleanListName, normalizeSpaceLists, spaceListOwner, spaceListsOf, spaceListsEmpty, companyListsJson, spaceListFilter, spaceDayFilter,
 };
