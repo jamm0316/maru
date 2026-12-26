@@ -116,7 +116,8 @@ function validNotice(n) {
 function skillLearnedState(text) {
   let o = null; try { o = JSON.parse(text); } catch { o = null; }
   if (!o || o.v !== 1 || !Array.isArray(o.skills)) return { off: null, skills: [] };
-  const skills = o.skills.filter((e) => e && NOTICE_SKILL_RE.test(String(e.name || '')) && Number.isInteger(e.created) && ['trial', 'verified', 'resting'].includes(e.status))
+  // approved 는 사용자가 승인함에서 설치한 것이라 「익혔어요」를 알리지 않는다
+  const skills = o.skills.filter((e) => e && e.approved !== true && NOTICE_SKILL_RE.test(String(e.name || '')) && Number.isInteger(e.created) && ['trial', 'verified', 'resting'].includes(e.status))
     .map((e) => ({ name: e.name, label: clip(e.label, NOTICE_NAME_MAX) || e.name, created: e.created }));
   return { off: Number.isInteger(o.off) ? o.off : null, skills };
 }

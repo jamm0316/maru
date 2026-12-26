@@ -254,11 +254,11 @@ t('settingsRows: 구획 모양 {sections, cur}, 회사 칸에서는 개인 점�
   assert.ok(h.includes('checkHooksFor(c.space)') && h.includes("checkMemoryFor(c.space)") && h.includes('checkCompanyAuth(c.slug)'), '회사 구획은 그 회사 기준');
   for (const lang of ['ko', 'en']) for (const k of ['set.sec.me', 'set.sec.co', 'set.sec.me.locked', 'set.sec.me.go', 'set.cur.me', 'set.cur.co', 'auth.co.ok', 'act.hooksSync', 'reset.pick.title', 'reset.pick.ok', 'reset.pick.me', 'reset.pick.co', 'reset.co.title', 'reset.co.detail', 'reset.detail.also']) assert.ok(I.t(lang, k) && I.t(lang, k) !== k, lang + ' ' + k);
 });
-t('settingsGroups: 묶음 7개로 나누고, 고칠 것만 「!」, 새벽 정리는 자동 기억 한 줄로, 회사 줄은 같은 묶음의 뒤쪽', () => {
+t('settingsGroups: 묶음 8개로 나누고(「익힌 일」은 「기억」 다음), 고칠 것만 「!」, 새벽 정리는 자동 기억 한 줄로, 회사 줄은 같은 묶음의 뒤쪽', () => {
   const R = (id, status, x) => ({ id, status, ...x }); const allMac = ['home', 'dream', 'acc', 'screen', 'auto', 'cal', 'resume', 'wspv', 'autochild', 'anychild', 'autowake', 'autodone'].map((id) => R(id, 'ok'));
   const me = [R('auth', 'ok'), R('hooks', 'ok'), R('mem', 'ok')];
   const g = L.settingsGroups({ cur: 'me', sections: [{ id: 'mac', rows: allMac }, { id: 'me', rows: me }] });
-  assert.deepStrictEqual(g.map((x) => x.id), L.SET_GROUPS); assert.strictEqual(g.length, 7); assert.ok(g.every((x) => !x.bad));
+  assert.deepStrictEqual(g.map((x) => x.id), L.SET_GROUPS); assert.strictEqual(g.length, 8); assert.ok(g.every((x) => !x.bad)); assert.strictEqual(L.SET_GROUPS.indexOf('learned'), L.SET_GROUPS.indexOf('memory') + 1);
   const shown = g.flatMap((x) => x.parts[0].rows.map((r) => r.id)); assert.deepStrictEqual([...shown, 'dream'].sort(), [...allMac, ...me].map((r) => r.id).sort(), '빠지거나 겹치는 줄이 없다');
   const m2 = allMac.map((r) => (r.id === 'dream' ? R('dream', 'need', { detail: { key: 'dream.no' }, action: 'install' }) : ['acc', 'screen'].includes(r.id) ? R(r.id, 'need') : r));
   const g2 = L.settingsGroups({ cur: 'me', sections: [{ id: 'mac', rows: m2 }, { id: 'me', rows: me }, { id: 'company/acme', name: 'Acme', rows: [R('auth', 'need'), R('hooks', 'ok'), R('mem', 'need')] }] });

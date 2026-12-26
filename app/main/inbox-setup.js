@@ -280,8 +280,10 @@ ipcMain.handle('inbox:install-skill', (e, slug) => inboxAction(e, async () => {
   if (!now) return { ok: false, reason: 'invalid' };
   if (!files || now.sig !== files.sig) return { ok: false, reason: 'changed' }; // 확인 창을 보는 동안 제안 파일이 바뀌었다
   if (curSp() !== spaceAtAsk) return { ok: false, reason: 'changed' }; // 확인 창을 보는 동안 칸이 바뀌었다(다른 칸의 스킬 폴더에 쓰지 않는다)
+  const LN = require('./learned'); const before = LN.learnedBefore(spaceAtAsk, slug); // 마루가 익힌 절차의 수정안이면 설치 뒤에도 마루 것으로 잇는다(skill-learn R66)
   const r = L.skillInstall(proposalBase('skill'), ST.userSkillsDir(spaceAtAsk), skillHistDir(), skillTrashDir(), slug, process.getuid());
   if (!r.ok) return { ok: false, reason: r.reason === 'layout' ? 'sk-layout' : r.reason === 'invalid' ? 'invalid' : 'install-failed' };
+  await LN.learnedAdopt(spaceAtAsk, slug, before);
   dropApproval('skill', slug, now.sig);
   ST.refresh().catch(() => { /* 스킬 목록은 다음 갱신에서 */ });
   return { ok: true, name: it.name, replaced: r.replaced, removed: !r.kept };

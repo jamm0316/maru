@@ -109,6 +109,8 @@ t('notices: 익힌 절차 — 상태 파일 읽기·알림 글·단추·되돌�
   const state = JSON.stringify({ v: 1, off: 5, skills: [{ name: 'meeting-notes', label: '회의록 정리', status: 'trial', created: 100 }, { name: 'gone', label: 'x', status: 'reverted', created: 1 }, { name: '../x', label: 'x', status: 'trial', created: 1 }, { name: 'p', label: 'x', status: 'proposed', created: 1 }] });
   assert.deepStrictEqual(L.skillLearnedState(state), { off: 5, skills: [{ name: 'meeting-notes', label: '회의록 정리', created: 100 }] });
   assert.deepStrictEqual(L.skillLearnedState('{깨짐'), { off: null, skills: [] });
+  // 승인함에서 설치해 들인 것(approved)은 알리지 않는다
+  assert.deepStrictEqual(L.skillLearnedState(JSON.stringify({ v: 1, skills: [{ name: 'ok-one', label: 'x', status: 'trial', created: 1, approved: true }] })).skills, []);
   const n = { id: 'abcdef012345', at: at(1), kind: 'skill', space: 'me', name: '회의록 정리', target: { t: 'skill', id: 'meeting-notes', space: 'me' } };
   const v = L.validNotice(n); assert.ok(v && !v.off && !v.undone);
   assert.strictEqual(L.validNotice({ ...n, target: { t: 'skill', id: '../x', space: 'me' } }), null);
@@ -119,7 +121,53 @@ t('notices: 익힌 절차 — 상태 파일 읽기·알림 글·단추·되돌�
   for (const k of ['notice.skill.head', 'notice.skill.done', 'notice.skill.undone', 'notice.skill.off', 'skill.learned.close', 'skill.learned.undoAsk', 'skill.learned.undoDetail', 'skill.learned.edited', 'skill.learned.fail', 'skill.learned.gone']) for (const lg of ['ko', 'en']) { assert.notStrictEqual(I.t(lg, k), k); assert.ok(!/터미널|terminal/i.test(I.t(lg, k))); }
   const main = srcText('main.js'); const pre = srcText('preload.js'); const rn = srcText('renderer/renderer-notices.js');
   assert.ok(/ipcMain\.handle\('notice:skill', async \(e, act, space, name\) => \{\n  if \(!SYS\.fromMain\(e\)/.test(main) && /ipcRenderer\.invoke\('notice:skill'/.test(pre));
-  assert.ok(/window\.maru\.noticeSkill\('view'/.test(rn) && /window\.maru\.noticeSkill\('revert'/.test(rn));
+  assert.ok(/if \(t\.t === 'skill'\) \{[^\n]*await spGo\(t\.space\)[^\n]*openLearned\(t\.id\)/.test(rn) && /window\.maru\.noticeSkill\(t\.space, t\.id\)/.test(rn), '「보기」는 설정 「익힌 일」, 「되돌리기」는 main');
+  assert.ok(/function openLearned\(name\) \{\n    openSettings\('learned'\);/.test(srcText('renderer/renderer-learned.js')));
+  assert.ok(/act !== 'revert' \|\| typeof space/.test(main), 'notice:skill 은 되돌리기만');
+});
+
+t('learned: skill-learn list 답 읽기 — 꼴 밖은 버리고 깨진 답은 null', () => {
+  const s = (name, status, x) => ({ name, label: '이름', description: 'd', body: 'b', status, uses: 2, last_used: '2026-12-23', made: 100, n: 3, pinned: false, edited: false, ...x });
+  const got = L.learnedParse(JSON.stringify({ ok: true, skills: [s('a-one', 'trial'), s('../x', 'trial'), s('p', 'proposed'), s('b', 'reverted'), s('c', 'archived', { last_used: 'x', n: 'y' })], others: [{ name: 'mine', description: 'm' }, { description: 'no-name' }] }));
+  assert.deepStrictEqual(got.skills.map((x) => x.name), ['a-one', 'b', 'c']);
+  assert.deepStrictEqual([got.skills[2].last_used, got.skills[2].n], [null, null]);
+  assert.deepStrictEqual(got.others, [{ name: 'mine', description: 'm' }]);
+  for (const bad of ['', '{', '{"ok":false}', '{"ok":true,"skills":1,"others":[]}']) assert.strictEqual(L.learnedParse(bad), null);
+});
+
+t('learned: 조작 인자 검증 — 정한 조작·지금 칸·이름 꼴만', () => {
+  for (const act of ['rest', 'wake', 'pin', 'unpin', 'restore', 'revert']) assert.ok(L.learnedActCheck(act, 'me', 'meeting-notes', 'me'));
+  assert.ok(L.learnedActCheck('rest', 'company/acme', 'a', 'company/acme'));
+  for (const a of [['make', 'me', 'a', 'me'], ['list', 'me', 'a', 'me'], ['rest', 'company/acme', 'a', 'me'], ['rest', 'me', '../a', 'me'], ['rest', 'me', 'A', 'me'], ['rest', 'me', 'a b', 'me'], ['rest', 'me', ['a'], 'me'], ['rest', undefined, 'a', undefined]]) assert.ok(!L.learnedActCheck(...a), JSON.stringify(a));
+  assert.deepStrictEqual([2, 3, 4, 1, null].map(L.learnedReason), ['gone', 'edited', 'name', 'fail', 'fail']);
+  const main = srcText('main.js');
+  assert.ok(/ipcMain\.handle\('learned:act'[^\n]*\n  if \(!SYS\.fromMain\(e\) \|\| TEST_UI \|\| !L\.learnedActCheck\(/.test(main) && /data\.skills\.some\(\(x\) => x\.name === name\)\) return/.test(main), '상태 파일에 있는 이름만');
+});
+
+t('learned: 목록 모양 — 상태 알약 3종·새로 익힘·되돌린 줄·접힌 구역·빈 상태', () => {
+  const at0 = Math.floor(new Date(2026, 11, 24, 12).getTime() / 1000);
+  const s = (name, status, x) => ({ name, label: name, description: 'd', body: 'b', status, uses: 0, last_used: null, made: at0, n: 3, pinned: false, edited: false, ...x });
+  const T = (k, p) => I.t('ko', k, p);
+  const v = L.learnedView({ skills: [s('a', 'trial'), s('b', 'verified', { uses: 7, last_used: '2026-12-23', made: at0 - 100 }), s('c', 'resting', { made: at0 - 200 }), s('d', 'reverted'), s('e', 'trial', { edited: true, made: at0 - 300 })], others: [{ name: 'mine', description: 'm' }] }, { T, lang: 'ko', seen: at0 - 100, now: (at0 + 3600) * 1000 });
+  assert.deepStrictEqual(v.rows.map((r) => [r.kind, r.pill, r.on, r.sw]), [['row', 'try', true, true], ['row', 'ok', true, true], ['row', 'rest', false, true], ['done', undefined, undefined, undefined], ['row', 'try', true, false]]);
+  assert.strictEqual(v.count, 4); assert.strictEqual(v.newCount, 1); assert.ok(!v.empty);
+  assert.strictEqual(L.learnedView({ skills: [s('a', 'trial')] , others: [] }, { T, lang: 'ko', seen: 0, now: (at0 + 8 * 86400) * 1000 }).newCount, 0, '익힌 지 7일이 지나면 새것으로 세지 않는다');
+  assert.strictEqual(L.learnedView({ skills: [s('c', 'resting')], others: [] }, { T, lang: 'ko', seen: 0, now: (at0 + 3600) * 1000 }).newCount, 0, '쉬는 것은 새것으로 세지 않는다');
+  assert.strictEqual(v.rows[1].meta, '7번 씀 · 마지막 12월 23일 · 같은 부탁 3번에서 익힘');
+  assert.ok(v.rows[0].meta.startsWith('아직 안 씀 · 12월 24일에 익힘'));
+  assert.strictEqual(v.others.length, 1);
+  assert.ok(L.learnedView({ skills: [], others: [] }, { T, lang: 'ko' }).empty && !L.learnedView(null, { T, lang: 'ko' }).empty && !L.learnedView({ skills: [], others: [{ name: 'x' }] }, { T, lang: 'ko' }).empty);
+});
+
+t('learned: 문구(ko·en, 터미널 안내 없음)와 화면 연결', () => {
+  const src = srcText('renderer/renderer-learned.js'); const i18n = require('fs').readFileSync(path.join(__dirname, '..', 'i18n.js'), 'utf8');
+  const keys = [...new Set([...i18n.matchAll(/'((?:learned\.[a-z.-]+)|set\.g\.learned)':/g)].map((m) => m[1]))];
+  assert.ok(keys.length > 40);
+  for (const k of keys) for (const lg of ['ko', 'en']) { assert.notStrictEqual(I.t(lg, k), k, lg + ' ' + k); assert.ok(!/터미널|terminal/i.test(I.t(lg, k))); }
+  assert.ok(!/innerHTML/.test(src), '절차 글은 textContent 로만');
+  const pre = srcText('preload.js'); const set = srcText('renderer/renderer-settings.js');
+  for (const c of ['learned:list', 'learned:act', 'learned:revise']) assert.ok(pre.includes("'" + c + "'") && srcText('main.js').includes("ipcMain.handle('" + c + "'"), c);
+  assert.ok(/if \(g\.id === 'learned'\) out\.push\(\.\.\.learnedRows\(\)\);/.test(set));
 });
 
 t('notices: 연결 — IPC·script 태그·승인함 배지·답 알림 자리·맥 알림 경로', () => {
