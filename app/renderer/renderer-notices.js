@@ -51,7 +51,7 @@
     const x = el('button', 'nt-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', T('notice.toast.close')); x.addEventListener('click', () => ntDrop(key));
     card.append(main, x);
     if (tx.act) { const a = el('button', 'btn ' + (tx.appr ? 'primary nt-act appr' : 'ghost nt-act'), tx.act); a.type = 'button'; a.addEventListener('click', () => { ntDrop(key); ntGo(tx.target); }); card.append(a); }
-    if (tx.act2) { const u = el('button', 'btn ghost nt-act', tx.act2); u.type = 'button'; u.addEventListener('click', () => { ntDrop(key); ntUndoSkill(tx.target); }); card.append(u); }
+    if (tx.act2) { const u = el('button', 'btn ghost nt-act', tx.act2); u.type = 'button'; u.addEventListener('click', () => { ntDrop(key); ntUndoSkill(tx.target); }); const prev = card.lastElementChild; if (tx.act && prev && prev.classList.contains('nt-act')) { const g = el('div', 'nt-acts'); prev.replaceWith(g); g.append(prev, u); } else card.append(u); }
     const old = ntStack.find((s) => s.key === key); if (old) { clearTimeout(old.timer); old.card.remove(); }
     const merged = Lib.noticeToastMerge(ntStack.map((s) => ({ key: s.key, s })), { key, s: null }).map((m) => m.s);
     const item = { key, e, card, timer: 0, left: tx.appr || e.wait ? Lib.NOTICE_TOAST_LONG_MS : Lib.NOTICE_TOAST_MS, t0: 0 };

@@ -148,9 +148,11 @@ t('learned: 목록 모양 — 상태 알약 3종·새로 익힘·되돌린 줄·
   const at0 = Math.floor(new Date(2026, 11, 24, 12).getTime() / 1000);
   const s = (name, status, x) => ({ name, label: name, description: 'd', body: 'b', status, uses: 0, last_used: null, made: at0, n: 3, pinned: false, edited: false, ...x });
   const T = (k, p) => I.t('ko', k, p);
-  const v = L.learnedView({ skills: [s('a', 'trial'), s('b', 'verified', { uses: 7, last_used: '2026-12-23', made: at0 - 100 }), s('c', 'resting', { made: at0 - 200 }), s('d', 'reverted'), s('e', 'trial', { edited: true, made: at0 - 300 })], others: [{ name: 'mine', description: 'm' }] }, { T, lang: 'ko', seen: at0 - 100 });
+  const v = L.learnedView({ skills: [s('a', 'trial'), s('b', 'verified', { uses: 7, last_used: '2026-12-23', made: at0 - 100 }), s('c', 'resting', { made: at0 - 200 }), s('d', 'reverted'), s('e', 'trial', { edited: true, made: at0 - 300 })], others: [{ name: 'mine', description: 'm' }] }, { T, lang: 'ko', seen: at0 - 100, now: (at0 + 3600) * 1000 });
   assert.deepStrictEqual(v.rows.map((r) => [r.kind, r.pill, r.on, r.sw]), [['row', 'try', true, true], ['row', 'ok', true, true], ['row', 'rest', false, true], ['done', undefined, undefined, undefined], ['row', 'try', true, false]]);
   assert.strictEqual(v.count, 4); assert.strictEqual(v.newCount, 1); assert.ok(!v.empty);
+  assert.strictEqual(L.learnedView({ skills: [s('a', 'trial')] , others: [] }, { T, lang: 'ko', seen: 0, now: (at0 + 8 * 86400) * 1000 }).newCount, 0, '익힌 지 7일이 지나면 새것으로 세지 않는다');
+  assert.strictEqual(L.learnedView({ skills: [s('c', 'resting')], others: [] }, { T, lang: 'ko', seen: 0, now: (at0 + 3600) * 1000 }).newCount, 0, '쉬는 것은 새것으로 세지 않는다');
   assert.strictEqual(v.rows[1].meta, '7번 씀 · 마지막 12월 23일 · 같은 부탁 3번에서 익힘');
   assert.ok(v.rows[0].meta.startsWith('아직 안 씀 · 12월 24일에 익힘'));
   assert.strictEqual(v.others.length, 1);

@@ -33,7 +33,10 @@ function learnedDay(sec, lang) { return new Date(sec * 1000).toLocaleDateString(
 function learnedIsoDay(iso, lang) { const [y, m, d] = iso.split('-').map(Number); return learnedDay(new Date(y, m - 1, d, 12).getTime() / 1000, lang); }
 
 // 화면 모양. seen: 이 칸에서 마지막으로 본 것 가운데 가장 새 made(초). T(key, params) 는 렌더러의 번역 함수
-function learnedView(data, { T, lang, seen }) {
+// 「새로 익힘」은 수습 중이고 익힌 지 7일 안인 것만(처음 열었을 때 오래된 것·쉬는 것까지 새것으로 보이지 않게)
+const LEARNED_NEW_DAYS = 7;
+function learnedView(data, { T, lang, seen, now }) {
+  const nowSec = Math.floor((now || Date.now()) / 1000);
   const rows = (data ? data.skills : []).map((s) => {
     if (s.status === 'reverted') return { kind: 'done', name: s.name, title: s.label };
     const meta = [];
@@ -42,7 +45,7 @@ function learnedView(data, { T, lang, seen }) {
     if (s.n) meta.push(T('learned.meta.from', { n: s.n }));
     const live = s.status !== 'archived';
     return { kind: 'row', name: s.name, title: s.label, desc: s.description, body: s.body, meta: meta.join(' · '), status: s.status, pill: LEARNED_PILL[s.status],
-      on: s.status === 'trial' || s.status === 'verified', sw: live && !s.edited, pinned: s.pinned, edited: s.edited, isNew: live && s.made > (seen || 0) };
+      on: s.status === 'trial' || s.status === 'verified', sw: live && !s.edited, pinned: s.pinned, edited: s.edited, isNew: s.status === 'trial' && s.made > (seen || 0) && s.made > nowSec - LEARNED_NEW_DAYS * 86400 };
   });
   return { rows, count: rows.filter((r) => r.kind === 'row').length, newCount: rows.filter((r) => r.isNew).length,
     newest: (data ? data.skills : []).reduce((m, s) => Math.max(m, s.made), 0), others: data ? data.others : [], empty: !!data && !rows.length && !data.others.length };

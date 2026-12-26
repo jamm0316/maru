@@ -6,6 +6,8 @@
   const lrOpen = new Set(); const lrDraft = {}; const lrNotes = {};
   const lrSpace = () => (typeof spCur === 'string' ? spCur : 'me');
   const lrSeenOf = (sp) => { try { return Number(localStorage.getItem(LR_SEEN + sp)) || 0; } catch (e) { return 0; } };
+  // 절차 글의 마크다운 표지(#, -)는 화면에서 걷어 낸다. 글은 textContent 로만 넣는다
+  const lrPlain = (t) => String(t || '').replace(/^#{1,6}\s+/gm, '').replace(/^[-*]\s+/gm, '· ');
   const lrView = () => Lib.learnedView(lrData && !lrData.failed ? lrData : null, { T, lang, seen: lrSeen });
   // 새로 익힌 수(왼쪽 묶음 이름 옆)
   const lrNewCount = () => (lrData && !lrData.failed && lrData.space === lrSpace() ? lrView().newCount : 0);
@@ -84,7 +86,7 @@
     line.append(b, r); it.append(line);
     if (lrNotes[n]) it.append(el('div', 'lr-mt lr-note', lrNotes[n]));
     if (!open) return it;
-    const body = el('div', 'lr-body'); body.append(el('div', 'st-pre lr-pre', row.body));
+    const body = el('div', 'lr-body'); body.append(el('div', 'lr-h', T('learned.body.title')), el('div', 'st-pre lr-pre', lrPlain(row.body)));
     if (row.edited) body.append(el('div', 'lr-mt', T('learned.edited')));
     else if (row.status !== 'archived') {
       const acts = el('div', 'lr-acts');
