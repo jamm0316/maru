@@ -349,6 +349,16 @@ t('폰의 「대화」 목록: 새 대화·이름·닫기·지난 대화가 마�
     assert.deepStrictEqual(o.live, ['live', true]); assert.strictEqual(o.cross, 'stale', '다른 칸의 대화는 열지 않는다'); assert.deepStrictEqual(o.greet, [[{ title: '발표 자료 정리', prompt: '발표 자료를 정리해 줘' }, { title: '책상 정리', prompt: '책상 정리를 도와줘' }], ['회사 보고']], '권할 일은 그 칸 것만, 중요한 순'); assert.strictEqual(o.busy, 'busy');
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+t('폰의 프로젝트(R29): 인자를 가리고 칸을 보고, 보일 것만 보낸다', () => {
+  const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; const chk = (name, args, dev) => L.mobileCallCheck({ name: 'mobile:pj-' + name, args }, dev || {}, sp); const sid = '00000000-0000-4000-8000-000000000001';
+  for (const [n, a] of [['list', []], ['one', ['a/b']], ['make', ['이름', '']], ['chat', ['a/b']], ['past', ['a/b', sid]]]) { assert.ok(chk(n, ['w1', ...a]).ok, n); assert.strictEqual(chk(n, ['c1', ...a]).reason, 'space', n); assert.ok(chk(n, ['c1', ...a], { company: true }).ok, n); assert.strictEqual(chk(n, ['none', ...a]).reason, 'no-ws', n); }
+  for (const [n, a] of [['one', ['../x']], ['one', [null]], ['chat', ['a']], ['chat', ['a/b/c']], ['past', ['a/b', 'x']], ['past', ['a/b', null]], ['make', ['  ']], ['make', [{}]]]) assert.strictEqual(chk(n, ['w1', ...a]).reason, 'bad-args', n + JSON.stringify(a));
+  for (const n of ['make', 'chat', 'past']) assert.ok(L.mobileNeedsMac('mobile:pj-' + n), n); assert.ok(!L.mobileNeedsMac('mobile:pj-list'));
+  assert.ok(!Object.keys(L.MOBILE_CALLS).some((k) => k.startsWith('pj:')), '맥 화면의 프로젝트 길(폴더 고르기·지침·메모리)은 폰에 열지 않는다');
+  assert.deepStrictEqual(L.mobileCallOut('mobile:pj-list', { ok: true, list: [{ key: 'a/b', name: 'n', desc: 'd', at: 1, wait: 1, busy: 0, dir: '/Users/x' }, { key: 'c/d', name: 'z', archived: true }] }), { ok: true, list: [{ key: 'a/b', name: 'n', desc: 'd', at: 1, wait: 1, busy: 0 }] });
+  const w = { id: 'x', title: 't', project: 'a/b' }; const nm = (s, k) => (s === 'me' && k === 'a/b' ? '여행' : ''); const one = (o) => { const v = L.mobileWsView([{ ...w, ...o }], {}, nm)[0]; return [v.pj, v.pjk]; };
+  assert.deepStrictEqual([one({}), one({ project: 'old/tag' }), one({ parentId: 'p' })], [['여행', 'a/b'], [undefined, undefined], [undefined, undefined]], '사용자가 만든 프로젝트의 대화에만 이름이 붙는다(일감·하위 작업은 아님)');
+});
 t('폰을 열면 먼저 말을 거는 때와 권할 일(R27)', () => {
   const G = require('../renderer/mobile/greet.js'); const H = 3600000; const now = new Date(2026, 11, 24, 15, 20).getTime(); const due = (last, lastAt, askAt) => G.due({ now, last: last && now - last * H, lastAt: lastAt && now - lastAt * H, askAt: askAt && now - askAt * H });
   assert.strictEqual(G.GAP_MS, H, '1시간(사용자 결정 2026-12-24)');

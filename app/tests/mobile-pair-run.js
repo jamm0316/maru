@@ -18,6 +18,7 @@ Module._load = function (req, parent) {
     if (req === './state') return { ROOT: root, PERSIST: true, wsOf: () => null, S: { activeId: null, win: { isDestroyed: () => false, webContents: { send: (ch, v) => told.push([ch, v]) } } } };
     if (req === './workspaces') return { tr: (k) => k, wsView: () => [], box: () => new Promise((r) => boxes.push((yes) => r({ response: yes ? 0 : 1 }))) };
     if (req === './system') return { fromMain: () => true };
+    if (req === './projects') return { nameOf: () => '' };
     if (req === 'child_process') return { execFile: (b, a, o, cb) => cb(new Error('none'), '') }; // Tailscale 을 부르지 않는다
   }
   return orig.apply(this, arguments);

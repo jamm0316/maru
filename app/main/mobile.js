@@ -160,7 +160,7 @@ async function onCall(req, res, dev) {
   if (chk.name === 'mobile:push-key') { if (!PUSH.vapidOk(cfg.vapid)) { cfg.vapid = PUSH.vapidNew(); save(); } return send(res, 200, { ok: true, value: PUSH.vapidPublic(cfg.vapid) }); }
   if (chk.name === 'mobile:push-sub') { const d = cfg.devices.find((x) => x.id === dev.id); if (d) { if (chk.args[0]) d.push = chk.args[0]; else delete d.push; save(); } return send(res, 200, { ok: true, value: !!d }); }
   if (chk.name === 'mobile:forget-me') { cfg.devices = cfg.devices.filter((d) => d.id !== dev.id); save(); send(res, 200, { ok: true, value: true }); dropDevice(dev.id); tellMac(''); return; }
-  if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null, company: dev.company === true } }); } // company: 이 기기에 회사 칸을 켰는지(폰이 회사 탭 안내에 쓴다)
+  if (chk.name === 'mobile:ws-list') { const act = ST.S.activeId; return send(res, 200, { ok: true, value: { list: L.mobileWsView(WS.wsView(), dev, require('./projects').nameOf), active: L.mobileSpaceOk(wsSpace(act), dev) ? act : null, company: dev.company === true } }); } // company: 이 기기에 회사 칸을 켰는지(폰이 회사 탭 안내에 쓴다)
   const chat = require('./mobile-chats');
   const act = chat.chatDo(chk.name); if (act) { let v = null; try { v = await act(...chk.args); } catch { v = { ok: false, reason: 'error' }; } return send(res, 200, { ok: true, value: L.mobileCallOut(chk.name, v) }); }
   const fn = handlerOf(chk.name);

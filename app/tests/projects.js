@@ -73,6 +73,11 @@ t('프로젝트: 만들기·대화 열기·넣고 빼기(R1~R8, 실제 main 길)
     assert.deepStrictEqual(o.made, [true, '기술-블로그/기술-블로그']); assert.deepStrictEqual(o.log, 'project|add|기술-블로그|기술-블로그|기술 블로그'); assert.ok(/\|기술-블로그\|me$/.test(o.answered), '소속을 묻지 않게 답을 남긴다');
     assert.deepStrictEqual(o.bad, ['name', 'rules', 'same', 'expired']); assert.deepStrictEqual(o.queued, [true, 'plan/plan'], '등록 대기도 성공'); assert.deepStrictEqual(o.fail, ['register', false]);
     assert.deepStrictEqual(o.chat, [true, '첫 글을 쓰자', 'work/blog', '기술-블로그/기술-블로그', null, '첫 글을 쓰자\n둘째 줄', true]);
+    assert.deepStrictEqual(o.phMake, [true, '폰에서 만든 것', '한 줄 설명', 'at,busy,desc,key,name,wait', 'same', 'desc'], '폰에서 만들기(mobile R29)'); assert.strictEqual(o.phDraft, true, '폰에서 만들어도 맥에서 고르던 폴더는 남는다');
+    assert.deepStrictEqual(o.phChat, [true, true, true, '짐 목록 정리해 줘', true, '폰에서 만든 것', true]); assert.deepStrictEqual(o.phOne, [true, ['짐 목록 정리해 줘'], 'chats,desc,name,ok', false], '지침과 폴더 경로는 폰에 보내지 않는다');
+    assert.deepStrictEqual(o.phPast, ['live', true, true, true], '방금 쓴 대화는 폰이 묻고 나서 잇는다'); assert.deepStrictEqual(o.phSpace, [0, 'gone', 'gone', 'gone'], '다른 칸의 프로젝트는 보이지도 열리지도 않는다');
+    assert.deepStrictEqual(o.phRole, ['conv', 'lead', true, true, false], '프로젝트의 대화도 폰에서 이름을 바꾸고 닫는다');
+    assert.deepStrictEqual(o.phArch, [false, 'gone']); assert.deepStrictEqual(o.phBusy, ['busy', 'busy']);
     assert.deepStrictEqual(o.none, [true, 'maru/data/project-files/plan/plan']); assert.strictEqual(o.long, 'long'); assert.strictEqual(o.gone, 'dir', '폴더가 없어지면 열지 않는다');
     assert.deepStrictEqual(o.noted, [o.key, '첫 글을 쓰자']); assert.deepStrictEqual(o.out, [true, null, '', '']); assert.deepStrictEqual(o.back, [true, o.key, o.key]);
     assert.deepStrictEqual(o.lead, ['kind', 'kind'], '마루 총괄과 하위 세션은 넣지 않는다'); assert.deepStrictEqual(o.kid, [false, false], '하위 세션은 프로젝트의 대화로 적지도 보이지도 않는다');

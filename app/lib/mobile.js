@@ -5,6 +5,7 @@
 (function () {
 const isNode = typeof module !== 'undefined' && module.exports;
 const PARTS = isNode ? require('./list-send') : globalThis.MaruLibParts; // 사용자 글 가르기(맥 화면과 같은 규칙)
+const { isProjectKey } = isNode ? require('./base') : globalThis.MaruLibParts;
 const { dogBreed } = isNode ? require('./workspace-data') : globalThis.MaruLibParts; // 작업 공간의 강아지 종류
 const { doneGroups } = isNode ? require('./setup-children') : globalThis.MaruLibParts; // 완료 묶음(맥 띠 아래와 같은 규칙)
 const MOBILE_ID_MAX = 64;
@@ -34,6 +35,7 @@ function mobileKidLabels(v) {
 // 터미널 입출력(pty*), 파일 목록·바깥 앱으로 열기, 설정, 위젯, 계정, 지우기는 여기에 없다(R1·R10). 메뉴 고르기(read:menu-pick)는 폴더 신뢰 질문에 닿을 수 있어 넣지 않는다(R4).
 // out: 처리기의 답에서 폰에 보낼 것만 남긴다(R7). 없으면 성공 여부와 까닭만 보낸다(mobileCallOut).
 // 1a 는 대화 읽기·보내기·멈추기·질문 답하기만 연다. 예약·프로필·하위 세션 질문은 응답 모양을 다듬은 뒤(1b·1c) 더한다.
+const SID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/; const pjKeyOk = (k) => typeof k === 'string' && k.length <= 120 && isProjectKey(k);
 const MOBILE_PAST_MAX = 30; const MOBILE_NAME_MAX = 20;
 const chatOut = (v) => (v && typeof v === 'object' ? { ok: v.ok === true, reason: str(v.reason, 40), id: v.id ? id64(v.id) : '' } : null);
 // 새 대화의 이름: 처음 보낸 말의 첫 줄 앞 20자(모델을 부르지 않는다). 명령이나 표지로 시작하면 짓지 않는다('')
@@ -43,8 +45,10 @@ function mobileChatName(text) {
   const c = [...l.replace(/\s+/g, ' ')]; return c.length > MOBILE_NAME_MAX ? c.slice(0, MOBILE_NAME_MAX).join('').trim() + '…' : c.join('');
 }
 // 칸마다 이어지는 마루 대화 하나(lead)와, 폰에서 이름을 바꾸고 닫을 수 있는 나머지 마루 대화(conv). list: wsView 순서. sub 는 맥이 매긴 「마루 세션」 자격이다
-function mobileChatRole(list, id) {
-  const w = list.find((x) => x && x.id === id); if (!w || w.sub !== true || w.done === true) return '';
+const pjOf = (w, pjName) => { const n = w.project && !w.parentId && w.sub !== true && pjName ? str(pjName(w.space || 'me', w.project), 120) : ''; return n ? { pj: n, pjk: str(w.project, 120) } : {}; };
+function mobileChatRole(list, id, pjName) { // 프로젝트의 대화(R29)도 conv 다. 이어지는 마루(lead)는 되지 않는다
+  const w = list.find((x) => x && x.id === id); if (w && w.done !== true && pjOf(w, pjName).pjk) return 'conv';
+  if (!w || w.sub !== true || w.done === true) return '';
   const first = list.find((x) => x && x.sub === true && x.done !== true && (x.space || 'me') === (w.space || 'me'));
   return first === w ? 'lead' : 'conv';
 }
@@ -95,7 +99,13 @@ const MOBILE_CALLS = {
   'mobile:chat-close': { ws: 0, mac: true, args: (a) => [id64(a[0]), a[1] === true], out: chatOut }, // 둘째 값: 일하는 중이어도 닫겠다고 폰에서 골랐다
   'mobile:greet': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (Array.isArray(v) ? v.slice(0, 12).map((x) => ({ title: str(x && x.title, 60), prompt: str(x && x.prompt, 120) })) : []) }, // 먼저 말 걸기에 권할 일(R27)
   'mobile:past': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (Array.isArray(v) ? v.slice(0, MOBILE_PAST_MAX).map((x) => ({ sid: str(x && x.sid, 36), title: str(x && x.title, 120), at: x && Number.isFinite(x.at) ? x.at : 0 })) : []) },
-  'mobile:past-open': { ws: 0, mac: true, args: (a) => (typeof a[1] === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(a[1]) ? [id64(a[0]), a[1], a[2] === true] : null), out: chatOut }, // 셋째 값: 다른 곳에서 열려 있을 수 있어도 열겠다고 폰에서 골랐다
+  'mobile:past-open': { ws: 0, mac: true, args: (a) => (typeof a[1] === 'string' && SID_RE.test(a[1]) ? [id64(a[0]), a[1], a[2] === true] : null), out: chatOut }, // 셋째 값: 다른 곳에서 열려 있을 수 있어도 열겠다고 폰에서 골랐다
+  // 프로젝트(R29): 폴더 경로·지침·메모리는 보내지 않는다. 폰이 보내는 것은 이름·설명·프로젝트 열쇠·세션 id 뿐이다
+  'mobile:pj-list': { ws: 0, args: (a) => [id64(a[0])], out: (v) => (v && v.ok === true && Array.isArray(v.list) ? { ok: true, list: v.list.filter((x) => x && x.archived !== true).map((x) => ({ key: str(x.key, 120), name: str(x.name, 120), desc: str(x.desc, 120), at: Number.isFinite(x.at) ? x.at : 0, wait: x.wait | 0, busy: x.busy | 0 })) } : { ok: false, list: [] }) },
+  'mobile:pj-one': { ws: 0, args: (a) => (pjKeyOk(a[1]) ? [id64(a[0]), a[1]] : null), out: (v) => (v && v.ok === true ? { ok: true, name: str(v.name, 120), desc: str(v.desc, 120), chats: (Array.isArray(v.chats) ? v.chats : []).slice(0, MOBILE_PAST_MAX).map((x) => ({ id: x.id ? id64(x.id) : '', sid: str(x.sid, 36), title: str(x.title, 120), at: Number.isFinite(x.at) ? x.at : 0 })) } : { ok: false, reason: str(v && v.reason, 40) }) },
+  'mobile:pj-make': { ws: 0, mac: true, args: (a) => (typeof a[1] === 'string' && a[1].trim() ? [id64(a[0]), a[1].slice(0, 200), typeof a[2] === 'string' ? a[2].slice(0, 400) : ''] : null), out: (v) => ({ ok: !!v && v.ok === true, reason: str(v && v.reason, 40), key: str(v && v.key, 120) }) },
+  'mobile:pj-chat': { ws: 0, mac: true, args: (a) => (pjKeyOk(a[1]) ? [id64(a[0]), a[1]] : null), out: chatOut },
+  'mobile:pj-past': { ws: 0, mac: true, args: (a) => (pjKeyOk(a[1]) && SID_RE.test(String(a[2])) ? [id64(a[0]), a[1], String(a[2]), a[3] === true] : null), out: chatOut },
   'mobile:forget-me': { ws: -1, args: () => [] }, // 폰이 스스로 연결을 끊는다(맥 기기 목록에서도 지움)
   'mobile:push-key': { ws: -1, args: () => [] }, // 푸시 구독에 쓸 맥의 VAPID 공개 열쇠
   'mobile:push-sub': { ws: -1, args: (a) => (a[0] === null ? [null] : mobilePushSubOk(a[0]) ? [mobilePushSubOk(a[0])] : null) }, // 이 폰의 푸시 구독을 적거나(null 이면) 지운다
@@ -188,12 +198,13 @@ function mobileEventOut(ch, args, dev, wsSpace) {
   return { ch, args: out };
 }
 // 작업 공간 목록: 폰에 보일 칸만, 경로·폴더는 빼고(R7) 보일 것만 남긴다
-function mobileWsView(list, dev) {
+function mobileWsView(list, dev, pjName) { // pjName(칸, 열쇠): 사용자가 만든 프로젝트의 이름(R29). 일감(옛 분류)이면 ''
   return (Array.isArray(list) ? list : []).filter((w) => w && mobileSpaceOk(w.space || 'me', dev)).map((w) => ({
     id: id64(w.id), title: str(w.title, 200), space: w.space || 'me', breed: dogBreed(w), // 맥 띠와 같은 규칙으로 정한 강아지(폰은 계산하지 않는다)
    
     state: str(w.ux || w.state, 24), bg: Number.isInteger(w.bg) ? w.bg : 0, parentId: w.parentId ? id64(w.parentId) : null, depth: Number.isInteger(w.depth) ? w.depth : 0,
-    role: mobileChatRole(list, w.id), done: w.done === true, doneAt: Number.isFinite(w.doneAt) ? w.doneAt : null, grp: w.done === true ? str((doneGroups([w])[0] || {}).label, 80) : '', reports: Number.isInteger(w.reports) ? w.reports : 0,
+    role: mobileChatRole(list, w.id, pjName), done: w.done === true, doneAt: Number.isFinite(w.doneAt) ? w.doneAt : null, grp: w.done === true ? str((doneGroups([w])[0] || {}).label, 80) : '', reports: Number.isInteger(w.reports) ? w.reports : 0,
+    ...pjOf(w, pjName),
   }));
 }
 
