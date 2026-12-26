@@ -655,12 +655,6 @@ function schedReportText(def, run, lang, missed) {
   if (!run || !SCHED_STATUSES.includes(run.status)) return '';
   const when = schedWhen(run.due || run.started);
   lines.push((en ? '[Schedule result] "' + title + '"' : '[예약 결과] 「' + title + '」') + (when ? ' · ' + when : '') + ' · ' + W[run.status]);
-  if (def && def.kind === 'routine' && run.status === 'ok') { // 알림만 한다(R76). 절차는 실행하지 않았다고 분명히 적는다
-    lines.push(en ? 'It is time for "' + title + '".' : '「' + title + '」 할 시간이에요.');
-    lines.push(en ? 'Nothing was run. To run it, press "Start" on the schedule screen and send the message yourself. (Only pass this notice on; do not run the procedure.)'
-      : '아직 아무것도 실행하지 않았어요. 하려면 예약 화면의 「시작」을 누르고 직접 보내 주세요. (이 알림만 전하고 절차를 대신 실행하지 않아요.)');
-    return lines.join('\n');
-  }
   const items = Array.isArray(run.items) ? run.items : [];
   const more = (n) => (n > 0 ? [en ? '… and ' + n + ' more (see the schedule screen)' : '… 외 ' + n + '건(예약 화면에 있어요)'] : []);
   if (run.status !== 'ok') {

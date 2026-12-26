@@ -128,18 +128,36 @@ function take(space, name) {
   const id = 'routine-' + crypto.createHash('sha256').update(space + '|' + name).digest('hex').slice(0, 12);
   const def = L.schedRoutineDef({ id, title: k.label, dow, time: L.ROUTINE_TIME, skill: name, space });
   if (!def) return { ok: false, reason: 'fail' };
-  const r = SCH.offerRoutine(def, (saved) => answer(space, name, saved ? 'yes' : 'cancel', saved ? id : null));
+  // 「등록」을 누른 때에도 스위치·절차 상태·물음이 그대로여야 한다(R74)
+  const still = () => { const cur = routineRead(space); return !!cur && !routineHold(space, name) && L.routineOpen(cur.items[name], Date.now()); };
+  const done = (res) => {
+    if (res === 'fail') askAgain(space, name); else answer(space, name, res === 'saved' ? 'yes' : 'cancel', res === 'saved' ? id : null);
+  };
+  const r = SCH.offerRoutine(def, done, still);
   return r === 'ok' ? { ok: true } : { ok: false, reason: r };
+}
+// 저장 실패는 답으로 적지 않는다: 줄의 물음은 남고, 알림은 다음 날 다시 물을 수 있다(R78)
+function askAgain(space, name) {
+  const st = routineRead(space);
+  if (st) routineWrite(space, L.routineSet(st, name, null, Date.now(), null, true));
+}
+// 깨진 상태 파일에서 켜기: 백업을 남기고 모든 절차를 「30일 묻지 않음」으로 새로 쓴다(R80). 백업을 못 만들면 덮어쓰지 않는다
+function recoverOn(space) {
+  const file = routineFile(space);
+  let there = true; try { fs.lstatSync(file); } catch { there = false; }
+  if (!there) return routineWrite(space, L.routineNew());
+  if (!L.backupCorruptFile(file)) return false;
+  return routineWrite(space, L.routineRecovered(routineSkillsOf(space).map((k) => k.name), Date.now()));
 }
 function routineAct(act, space, name) {
   const NT = require('./notices'); const SCH = require('./schedules');
   if (act === 'on' || act === 'off') {
     const st = routineRead(space);
     if (act === 'off' && !st) return { ok: true }; // 상태 파일이 없거나 깨졌으면 이미 꺼진 것이라 만들지 않는다
-    if (!st) { try { if (fs.lstatSync(routineFile(space))) L.backupCorruptFile(routineFile(space)); } catch { /* 처음 켠다 */ } }
-    if (!routineWrite(space, st ? { ...st, on: act === 'on' } : L.routineNew())) return { ok: false, reason: 'fail' };
-    if (act === 'off') NT.dropAsk(space);
-    SCH.touchRoutines();
+    if (!(st ? routineWrite(space, { ...st, on: act === 'on' }) : recoverOn(space))) return { ok: false, reason: 'fail' };
+    if (act === 'off') { NT.dropAsk(space); SCH.closeRoutineConsent(space); }
+    // 꺼져 있다가 켤 때만, 이 칸의 routine 만 꺼진 동안의 시각을 건너뛴다
+    SCH.touchRoutines(act === 'on' && !(st && st.on) ? space : null);
     return { ok: true };
   }
   if (typeof name !== 'string' || !L.LEARNED_NAME_RE.test(name)) return { ok: false, reason: 'invalid' };
@@ -148,6 +166,7 @@ function routineAct(act, space, name) {
     const st = routineRead(space);
     if (!st || !st.on || !L.routineOpen(st.items[name], Date.now())) return { ok: false, reason: 'gone' };
     answer(space, name, 'no');
+    SCH.closeRoutineConsent(space, name);
     return { ok: true };
   }
   if (act === 'stop') {

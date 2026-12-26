@@ -57,7 +57,13 @@ const ROUTINE_WAIT_MS = 30 * 24 * 3600 * 1000;
 const ROUTINE_ANSWERS = ['yes', 'no', 'cancel', 'stop'];
 const ROUTINE_SCHED_RE = /^[a-z0-9-]{1,32}$/;
 const lrObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-const dayNo = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); return m ? Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / 86400000) : null; };
+// 없는 날짜(2026-02-31)는 Date 가 다음 달로 넘기므로, 다시 만든 날짜가 같을 때만 받는다
+const dayNo = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === m[2] - 1 && d.getUTCDate() === +m[3] ? d.getTime() / 86400000 : null;
+};
 const dowOfDay = (n) => new Date(n * 86400000).getUTCDay();
 const localDay = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
 
@@ -88,18 +94,20 @@ function routineDay(dates, today) {
   }
   return null;
 }
-// data/state/skill-routine.json -> { v: 1, on, items: { 이름: { at, answer, no, sched } } } | null(깨짐). 사용자 글은 담지 않는다
+// data/state/skill-routine.json -> { v: 1, on, items: { 이름: { at, answer, no, sched, retry? } } } | null(깨짐). 사용자 글은 담지 않는다
 function routineParse(text) {
   let o; try { o = JSON.parse(text); } catch { return null; }
   if (!lrObj(o) || o.v !== 1 || typeof o.on !== 'boolean' || !lrObj(o.items)) return null;
   const items = {};
   for (const [name, v] of Object.entries(o.items)) {
     if (!LEARNED_NAME_RE.test(name) || !lrObj(v) || !Number.isFinite(v.at)) continue;
-    items[name] = { at: v.at, answer: ROUTINE_ANSWERS.includes(v.answer) ? v.answer : null, no: Number.isInteger(v.no) && v.no > 0 ? v.no : 0, sched: typeof v.sched === 'string' && ROUTINE_SCHED_RE.test(v.sched) ? v.sched : null };
+    items[name] = { at: v.at, answer: ROUTINE_ANSWERS.includes(v.answer) ? v.answer : null, no: Number.isInteger(v.no) && v.no > 0 ? v.no : 0, sched: typeof v.sched === 'string' && ROUTINE_SCHED_RE.test(v.sched) ? v.sched : null, ...(v.retry === true ? { retry: true } : {}) };
   }
   return { v: 1, on: o.on, items };
 }
 const routineNew = () => ({ v: 1, on: true, items: {} });
+// 깨진 상태 파일을 대신할 새 상태: 거절 기록을 알 수 없으므로 모든 절차를 30일 동안 묻지 않는다
+const routineRecovered = (names, nowMs) => ({ v: 1, on: true, items: Object.fromEntries(names.map((n) => [n, { at: nowMs, answer: 'cancel', no: 0, sched: null }])) });
 // maru-skills.json -> 마루 절차 [{ name, label, status, shas }]. 같은 이름은 뒤의 것이 이긴다
 function routineSkills(text) {
   let o; try { o = JSON.parse(text); } catch { return []; }
@@ -112,16 +120,18 @@ function routineSkills(text) {
   }
   return [...out.values()];
 }
-// 한 줄 이름: 제어·방향 바꿈·폭 없는 글자와 낫표를 빼고 40자
-const cleanLabel = (s) => [...String(s).replace(/[\p{Cc}\p{Cf}\u2028\u2029「」『』]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 40).join('');
-const routineAskable = (item, nowMs) => !item || (item.no < ROUTINE_MAX_NO && nowMs - item.at >= ROUTINE_WAIT_MS);
+// 한 줄 이름: 제어·방향 바꿈·폭 없는 글자, 줄바꿈, 낫표·따옴표·백틱·꺾쇠를 빼고 40자. 「시작」 문장과 알림의 제목은 이 함수를 지난다
+const cleanLabel = (s) => [...String(s).replace(/[\p{Cc}\p{Cf}\u2028\u2029「」『』"'`<>«»‹›‘-‟〈-》＂＇＜＞｀]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 40).join('');
+// retry: 「등록」의 저장이 실패한 물음. 30일을 기다리지 않고 다음 날 다시 물을 수 있다
+const routineAskable = (item, nowMs) => !item || (item.no < ROUTINE_MAX_NO && (item.retry ? localDay(item.at) < localDay(nowMs) : nowMs - item.at >= ROUTINE_WAIT_MS));
 const routineOpen = (item, nowMs) => !!item && item.answer === null && nowMs - item.at < ROUTINE_WAIT_MS;
 // 오늘 물을 하나. spaces: [{ space, st, skills(지금 돌 수 있는 것), use(skill-use.jsonl 글), given(맡긴 이름의 Set) }]. count: 예약 수
 // -> { space, name, label, dow } | null. 08:00 전, 오늘 이미 물음(모든 칸), 예약이 상한이면 null
 function routineChoose(spaces, count, max, nowMs) {
   const today = localDay(nowMs);
   if (new Date(nowMs).getHours() < ROUTINE_HOUR || !Number.isInteger(count) || count >= max) return null;
-  if (spaces.some((s) => s.st && Object.values(s.st.items).some((i) => localDay(i.at) === today))) return null;
+  // 마지막으로 물은 시각이 미래면(시계를 되돌림) 하루 1건을 셀 수 없으므로 묻지 않는다
+  if (spaces.some((s) => s.st && Object.values(s.st.items).some((i) => i.at > nowMs || localDay(i.at) === today))) return null;
   const found = [];
   for (const s of spaces) {
     if (!s.st || !s.st.on) continue;
@@ -136,13 +146,13 @@ function routineChoose(spaces, count, max, nowMs) {
   return found.length ? { space: found[0].space, name: found[0].name, label: found[0].label, dow: found[0].dow } : null;
 }
 // 물음(answer null)·답을 적은 새 상태. 「맞지 않음」만 횟수를 센다
-function routineSet(st, name, answer, nowMs, sched) {
+function routineSet(st, name, answer, nowMs, sched, retry) {
   const old = st.items[name];
-  return { ...st, items: { ...st.items, [name]: { at: nowMs, answer, no: (old ? old.no : 0) + (answer === 'no' ? 1 : 0), sched: sched || null } } };
+  return { ...st, items: { ...st.items, [name]: { at: nowMs, answer, no: (old ? old.no : 0) + (answer === 'no' ? 1 : 0), sched: sched || null, ...(retry ? { retry: true } : {}) } } };
 }
 
 const api = { LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
-  ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineSkills, routineAskable, routineOpen, routineChoose, routineSet, localDay };
+  ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineRecovered, routineSkills, cleanLabel, routineAskable, routineOpen, routineChoose, routineSet, localDay };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

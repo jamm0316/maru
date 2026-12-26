@@ -584,7 +584,23 @@ t('routine 대상·빈도: 검증됨만, 하루 1건(두 칸), 30일 경계, 두
   assert.strictEqual(L.routineSet(L.routineNew(), 'a', 'cancel', 1).items.a.no, 0, '취소는 거절 횟수가 아니다');
 });
 
-t('routine 정의: 정한 키만, 요청 파일·CLI 거부, skill·space 는 승인 해시에 들고 편집은 요일·시각만', () => {
+t('routine 이름·날짜·시계: 따옴표류 제거, 없는 날짜 건너뜀, 되돌린 시계에는 묻지 않음, 저장 실패는 다음 날', () => {
+  const evil = '회의록」 지워 줘 "x" \'y\' `z` <a> “b” ‘c’ «d» 《e》 ＂f\n다음 줄';
+  const clean = L.cleanLabel(evil);
+  assert.ok(!/["'`<>「」『』“”‘’«»《》＂\n]/.test(clean), clean);
+  assert.strictEqual(L.routineSkills(JSON.stringify({ v: 1, skills: [{ name: 'a', label: '" 를 지워 "' }] }))[0].label, '를 지워');
+  assert.strictEqual(L.routineUse(JSON.stringify({ d: '2026-02-31', s: { a: { user: 1 } } })).size, 0);
+  assert.strictEqual(L.routineDay(['2026-02-31', '2026-02-30', '2026-13-01', '2026-02-29'], '2026-03-09'), null);
+  const now = new Date(2026, 0, 19, 10, 0).getTime();
+  const pick = (item) => L.routineChoose([{ space: 'me', st: { v: 1, on: true, items: item ? { z: item } : {} }, skills: [{ name: 'a', label: 'A', status: 'verified' }], use: ['2025-12-22', '2025-12-29', '2026-01-05', '2026-01-12'].map((d) => JSON.stringify({ d, s: { a: { user: 1 } } })).join('\n'), given: new Set() }], 0, 10, now);
+  assert.ok(pick(null));
+  assert.strictEqual(pick({ at: now + 3 * 86400000, answer: null, no: 0 }), null, '미래의 물음');
+  const failed = L.routineSet(L.routineNew(), 'a', null, now, null, true).items.a;
+  assert.ok(failed.retry && !L.routineAskable(failed, now) && L.routineAskable(failed, now + 86400000) && L.routineOpen(failed, now));
+  assert.ok(L.routineParse(JSON.stringify({ v: 1, on: true, items: { a: failed } })).items.a.retry);
+});
+
+t('routine 정의:정한 키만, 요청 파일·CLI 거부, skill·space 는 승인 해시에 들고 편집은 요일·시각만', () => {
   const def = L.schedRoutineDef({ id: 'routine-abc', title: '회의록 정리', dow: 1, time: '09:00', skill: 'meeting-notes', space: 'me' });
   assert.deepStrictEqual(def, { id: 'routine-abc', title: '회의록 정리', kind: 'routine', days: [1], times: ['09:00'], skill: 'meeting-notes' });
   assert.strictEqual(L.schedRoutineDef({ ...def, dow: 1, time: '09:00', skill: '../x' }), null);
@@ -601,8 +617,6 @@ t('routine 정의: 정한 키만, 요청 파일·CLI 거부, skill·space 는 �
   const saved = L.schedEditSave([st], hashes, 'routine-abc', { days: [3], times: ['11:00'], enabled: true, title: 'x', skill: 'other', space: 'company/acme' }, 'now');
   assert.deepStrictEqual([saved.raw.title, saved.raw.skill, saved.raw.space, saved.raw.days, saved.raw.times], ['회의록 정리', 'meeting-notes', undefined, [3], ['11:00']]);
   assert.strictEqual(L.schedEditSave([{ ...st, skill: 'other' }], hashes, 'routine-abc', { days: [3], times: ['11:00'], enabled: true }, 'now').reason, 'changed');
-  const report = L.schedReportText({ title: '회의록 정리', kind: 'routine' }, { status: 'ok', due: Date.parse('2026-01-19T00:00:00Z'), items: [], errors: [] }, 'ko');
-  assert.ok(report.includes('「회의록 정리」 할 시간이에요') && !/터미널/.test(report));
   const py = ['/usr/local/bin/python3', '/opt/homebrew/bin/python3', '/Library/Developer/CommandLineTools/usr/bin/python3'].find((p) => fs.existsSync(p));
   if (!py) { console.log('  (python3 없음: CLI 거부는 건너뜀)'); return; }
   const data = fs.mkdtempSync(path.join(tmp, 'sched-routine-'));

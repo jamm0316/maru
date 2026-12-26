@@ -47,6 +47,7 @@ require(path.join(appDir, 'main.js'));
 const ST = require(path.join(appDir, 'main', 'state.js'));
 const SCH = require(path.join(appDir, 'main', 'schedules.js'));
 const NT = require(path.join(appDir, 'main', 'notices.js'));
+const skillsFile = path.join(data, 'state', 'maru-skills.json');
 const LN = require(path.join(appDir, 'main', 'learned.js'));
 const mainFrame = { url: require('url').pathToFileURL(path.join(appDir, 'renderer', 'index.html')).href };
 const win = { isDestroyed: () => false, isVisible: () => true, isMinimized: () => false, isFocused: () => false, webContents: { send: () => {}, mainFrame } };
@@ -73,7 +74,7 @@ const flush = () => new Promise((r) => realTimeout(r, 20));
 (async () => {
   global.setInterval = (f) => { timers.push(f); return { unref() {} }; };
   global.setTimeout = () => ({ unref() {} });
-  NT.startNotices(); const skillTick = timers[timers.length - 1];
+  NT.startNotices(); const skillTick = timers[timers.length - 1]; const schedTick = timers[timers.length - 2];
   const before = timers.length; SCH.startScheduler(); const [scan, tick] = timers.slice(before);
   global.setInterval = realInterval; global.setTimeout = realTimeout;
   const mark = spawned.length;
@@ -129,11 +130,19 @@ const flush = () => new Promise((r) => realTimeout(r, 20));
   const reports = () => { try { return fs.readdirSync(path.join(ST.STATE_DIR('me'), 'reports', w.id)).filter((n) => n.endsWith('.json')); } catch { return []; } };
   const runs = () => { try { return fs.readdirSync(path.join(data, 'schedule-runs', def.id)).filter((n) => n.endsWith('.json')); } catch { return []; } };
 
-  // 때가 됨
+  // 때가 됨: 앱 알림만. 자동 깨움(maybeWake)이 읽는 보고 폴더에는 아무것도 생기지 않는다
+  const dues = () => ((readJson(path.join(data, 'notices.json')) || { items: [] }).items || []).filter((n) => n.due);
+  const results = () => ((readJson(path.join(data, 'notices.json')) || { items: [] }).items || []).filter((n) => n.kind === 'sched' && !n.due);
+  schedTick();
   setClock(26, 8, 59, 30); tick(); setClock(26, 9, 0, 30); tick(); await flush();
   ok(runs().length === 1 && readJson(path.join(data, 'schedule-runs', def.id, runs()[0])).status === 'ok', '기록 1건');
-  const rep = reports();
-  ok(rep.length === 1 && readJson(path.join(ST.STATE_DIR('me'), 'reports', w.id, rep[0])).text.includes('「회의록 정리」 할 시간이에요'), '채팅 보고 1건');
+  ok(!fs.existsSync(path.join(ST.STATE_DIR('me'), 'reports')) && !reports().length && !typed.length && !w.readFills.length, '깨움 채널(보고 파일)이 생기지 않는다');
+  schedTick();
+  ok(dues().length === 1 && dues()[0].name === '회의록 정리' && dues()[0].target.id === def.id && !dues()[0].late && !results().length, '앱 알림 1건, 「예약이 끝났어요」 없음');
+
+  // 이미 켜진 칸을 다시 켜도 막 때가 된 알림은 사라지지 않는다
+  setClock(33, 8, 59, 30); tick(); setClock(33, 9, 0, 30); call('learned:routine', 'on', 'me'); tick(); await flush();
+  ok(runs().length === 2 && dues().length === 2, '켜진 것을 다시 켜기: 때가 된 알림 유지');
   ok(!spawned.slice(mark).some((s) => /claude|schedule_run|brief_run|skill-learn/.test(s)) && !fs.existsSync(calls), '실행기·claude 호출 0');
 
   // 「시작」: 채우기만
@@ -142,17 +151,17 @@ const flush = () => new Promise((r) => realTimeout(r, 20));
 
   // 끄면 돌지 않고 놓침도 없다
   ok(call('learned:routine', 'off', 'me').ok, '끄기');
-  setClock(31, 12, 0); tick(); await flush();
-  setClock(33, 8, 59, 30); tick(); setClock(33, 9, 0, 30); tick(); await flush();
-  ok(runs().length === 1 && reports().length === 1 && sched().length === 1, '끈 뒤: 기록·보고·놓침 없음, 정의는 남는다');
+  setClock(38, 12, 0); tick(); await flush();
+  setClock(40, 8, 59, 30); tick(); setClock(40, 9, 0, 30); tick(); await flush();
+  ok(runs().length === 2 && !reports().length && dues().length === 2 && sched().length === 1, '끈 뒤: 기록·알림·놓침 없음, 정의는 남는다');
   ok(call('schedules:routine-start', def.id).reason === 'off', '끈 뒤 「시작」 거절');
   ok(call('learned:routine', 'on', 'me').ok, '다시 켜기');
 
   // 사용자가 고치면 돌지 않는다
   put(skillFile, skillBody + '2. b\n');
   ok(call('schedules:routine-start', def.id).reason === 'edited' && w.readFills.length === 1, '고친 절차는 「시작」 거절');
-  setClock(40, 8, 59, 30); tick(); setClock(40, 9, 0, 30); tick(); await flush();
-  ok(runs().length === 1, '고친 절차는 돌지 않는다');
+  setClock(47, 8, 59, 30); tick(); setClock(47, 9, 0, 30); tick(); await flush();
+  ok(runs().length === 2 && dues().length === 2, '고친 절차는 돌지 않는다');
   ok(call('schedules:get').items[0].state === 'hold', '화면에 쉬는 까닭');
   put(skillFile, skillBody);
 
@@ -172,6 +181,71 @@ const flush = () => new Promise((r) => realTimeout(r, 20));
   put(stateFile, JSON.stringify({ v: 1, on: true, items: { 'meeting-notes': { at: Date.now(), answer: null, no: 0, sched: null } } }));
   ok(call('learned:routine', 'no', 'me', 'meeting-notes').ok && state().items['meeting-notes'].no === 1, '맞지 않음');
   ok(!call('learned:routine', 'no', 'me', 'meeting-notes').ok, '답한 물음에는 다시 답하지 않는다');
+
+  // 「등록」을 누른 때의 재확인, 끄기·「맞지 않음」은 확인 창을 닫는다
+  setClock(19, 10, 0);
+  const openAsk = () => put(stateFile, JSON.stringify({ v: 1, on: true, items: { 'meeting-notes': { at: Date.now(), answer: null, no: 0, sched: null } } }));
+  const takeC = () => { openAsk(); call('learned:routine', 'take', 'me', 'meeting-notes'); return call('schedules:get').consent; };
+  const item = () => state().items['meeting-notes'];
+  const register = (tok) => call('schedules:answer', tok, 'open');
+  const closed = () => !call('schedules:get').consent && !sched().length;
+  c = takeC(); call('learned:routine', 'off', 'me');
+  ok(!!c && closed() && !register(c.token).ok && !sched().length && item().answer === null, '끄기는 확인 창을 닫는다');
+  c = takeC(); call('learned:routine', 'no', 'me', 'meeting-notes');
+  ok(!!c && closed() && item().answer === 'no' && item().no === 1, '「맞지 않음」은 확인 창을 닫는다');
+  const skills = fs.readFileSync(skillsFile, 'utf8');
+  c = takeC(); put(skillFile, skillBody + '2. b\n');
+  ok(!register(c.token).ok && closed() && item().answer === null, '그사이 고친 절차는 등록하지 않는다');
+  put(skillFile, skillBody);
+  c = takeC(); put(skillsFile, skills.replace('"verified"', '"resting"'));
+  ok(!register(c.token).ok && closed(), '그사이 쉼이 된 절차는 등록하지 않는다');
+  put(skillsFile, skills);
+  c = takeC(); put(stateFile, JSON.stringify({ v: 1, on: true, items: { 'meeting-notes': { at: Date.now(), answer: 'cancel', no: 0, sched: null } } }));
+  ok(!register(c.token).ok && closed() && item().answer === 'cancel', '답이 끝난 물음은 등록하지 않는다');
+
+  // 저장 실패: 거절·취소로 적지 않고 다음 날 다시 물을 수 있다
+  const store = path.join(data, 'schedules.json'); const kept = fs.readFileSync(store, 'utf8');
+  c = takeC(); fs.unlinkSync(store); fs.mkdirSync(store);
+  ok(!register(c.token).ok && !call('schedules:get').consent && item().answer === null && item().retry === true, '저장 실패: 확인 창을 닫고 답을 비워 둔다');
+  fs.rmdirSync(store); put(store, kept);
+  skillTick();
+  ok(!asks().length, '실패한 날에는 다시 알리지 않는다');
+  setClock(20, 10, 0); skillTick();
+  ok(asks().length === 1 && item().answer === null && !item().retry, '다음 날 다시 묻는다');
+
+  // 요청 파일로 routine 을 바꿔치기할 수 없다
+  c = takeC(); register(c.token);
+  const made = fs.readFileSync(store, 'utf8');
+  put(path.join(data, 'state', 'app', 'schedule-requests', Date.now() + '-0022aabb.json'), JSON.stringify({ id: sched()[0].id, title: 't', kind: 'brief' }));
+  scan();
+  ok(sched().length === 1 && !call('schedules:get').consent && fs.readFileSync(store, 'utf8') === made, '같은 id 의 요청은 거부');
+
+  // 되돌림·쉼·보관 뒤에는 돌지 않고 「시작」도 거절
+  const fills = w.readFills.length; const ran = runs().length; const alerted = dues().length;
+  const listed = JSON.parse(skills).skills[0];
+  let week = 26;
+  for (const [label, list] of [['되돌림', []], ['쉼', [{ ...listed, status: 'resting' }]], ['보관', [{ ...listed, status: 'archived' }]]]) {
+    put(skillsFile, JSON.stringify({ v: 1, off: null, skills: list }));
+    ok(call('schedules:routine-start', def.id).reason === 'gone', label + ' 뒤 「시작」 거절');
+    setClock(week, 8, 59, 30); tick(); setClock(week, 9, 0, 30); tick(); await flush(); week += 7;
+    ok(runs().length === ran && dues().length === alerted && w.readFills.length === fills && !reports().length, label + ' 뒤 실행 없음');
+  }
+  put(skillsFile, skills);
+
+  // 메인 창이 아닌 보낸 쪽은 거절
+  const other = { sender: { id: 99 }, senderFrame: { url: 'https://example.com/' } };
+  const onBefore = fs.readFileSync(stateFile, 'utf8');
+  ok(handlers['learned:routine'](other, 'off', 'me').ok === false && fs.readFileSync(stateFile, 'utf8') === onBefore, '다른 보낸 쪽: 스위치');
+  ok(handlers['schedules:routine-start'](other, def.id).ok === false && w.readFills.length === fills, '다른 보낸 쪽: 「시작」');
+  call('learned:routine', 'stop', 'me', 'meeting-notes');
+  setClock(20, 10, 0);
+  c = takeC();
+  ok(handlers['schedules:answer'](other, c.token, 'open').ok === false && !sched().length, '다른 보낸 쪽: 「등록」');
+  call('schedules:answer', c.token, 'cancel');
+
+  // 깨진 상태 파일에서 켜기: 백업을 남기고 모든 절차를 30일 동안 묻지 않는다
+  put(stateFile, '{깨짐');
+  ok(call('learned:routine', 'on', 'me').ok && fs.readFileSync(stateFile + '.bak', 'utf8') === '{깨짐' && state().on === true && item().answer === 'cancel', '깨진 파일: 백업 뒤 보수적으로 새로 쓴다');
 
   process.stdout.write(out.join('\n') + '\nDONE\n');
   process.exit(out.some((l) => l.startsWith('FAIL')) ? 1 : 0);
