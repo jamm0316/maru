@@ -6,10 +6,17 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.10.27] - 2026-12-26
+
+### Added
+- Projects: keep a project's chats, instructions and folder in one place. Each project has its own memory that you can view, edit and delete, and a "Use all memory" switch.
+- Maru learns procedures from work you repeat on this Mac and uses them without asking. It asks first only when a procedure involves the web, connectors, pasted text, or sending, deleting or paying. See and undo them in Settings > Learned.
+
 ### Changed
 - On the phone, the Chats list shows each delegated chat under the chat that started it.
 
 ### Fixed
+- Project design notes are no longer left out when a session starts with a lot of context.
 - A to-do that mentions a pull request number is no longer removed because another repository has a merged pull request with the same number.
 
 ## [1.10.26] - 2026-12-26
