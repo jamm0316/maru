@@ -51,7 +51,98 @@ function learnedView(data, { T, lang, seen, now }) {
     newest: (data ? data.skills : []).reduce((m, s) => Math.max(m, s.made), 0), others: data ? data.others : [], empty: !!data && !rows.length && !data.others.length };
 }
 
-const api = { LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView };
+// ---- 맡긴다 1차(R71~R80): 요일 판정과 스위치·질문 상태. 판정은 여기 한 곳에만 있다 ----
+const ROUTINE_WINDOW = 42; const ROUTINE_MIN_WEEKS = 4; const ROUTINE_HOUR = 8; const ROUTINE_TIME = '09:00'; const ROUTINE_MAX_NO = 2;
+const ROUTINE_WAIT_MS = 30 * 24 * 3600 * 1000;
+const ROUTINE_ANSWERS = ['yes', 'no', 'cancel', 'stop'];
+const ROUTINE_SCHED_RE = /^[a-z0-9-]{1,32}$/;
+const lrObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+const dayNo = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); return m ? Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / 86400000) : null; };
+const dowOfDay = (n) => new Date(n * 86400000).getUTCDay();
+const localDay = (ms) => { const d = new Date(ms); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+
+// skill-use.jsonl -> Map(이름 -> 쓰인 날짜의 Set). 깨진 줄은 건너뛴다
+function routineUse(text) {
+  const out = new Map();
+  for (const line of String(text || '').split('\n')) {
+    let o; try { o = JSON.parse(line); } catch { continue; }
+    if (!lrObj(o) || dayNo(o.d) === null || !lrObj(o.s)) continue;
+    for (const [name, v] of Object.entries(o.s)) {
+      if (!LEARNED_NAME_RE.test(name) || !lrObj(v) || !((Number(v.user) || 0) + (Number(v.model) || 0) > 0)) continue;
+      if (!out.has(name)) out.set(name, new Set());
+      out.get(name).add(o.d);
+    }
+  }
+  return out;
+}
+// 어제까지 42일에서 요일 하나가 세 조건을 모두 지나면 { dow, weeks, last }, 아니면 null. today: 이 맥의 날짜 YYYY-MM-DD
+function routineDay(dates, today) {
+  const now = dayNo(today);
+  if (now === null) return null;
+  const used = new Set();
+  for (const d of dates || []) { const n = dayNo(d); if (n !== null && n >= now - ROUTINE_WINDOW && n <= now - 1) used.add(n); }
+  for (let dow = 0; dow < 7; dow++) {
+    const mine = [...used].filter((n) => dowOfDay(n) === dow);
+    const newest = now - 1 - ((dowOfDay(now - 1) - dow + 7) % 7);
+    if (mine.length >= ROUTINE_MIN_WEEKS && (used.has(newest) || used.has(newest - 7)) && mine.length * 5 >= used.size * 3) return { dow, weeks: mine.length, last: Math.max(...mine) };
+  }
+  return null;
+}
+// data/state/skill-routine.json -> { v: 1, on, items: { 이름: { at, answer, no, sched } } } | null(깨짐). 사용자 글은 담지 않는다
+function routineParse(text) {
+  let o; try { o = JSON.parse(text); } catch { return null; }
+  if (!lrObj(o) || o.v !== 1 || typeof o.on !== 'boolean' || !lrObj(o.items)) return null;
+  const items = {};
+  for (const [name, v] of Object.entries(o.items)) {
+    if (!LEARNED_NAME_RE.test(name) || !lrObj(v) || !Number.isFinite(v.at)) continue;
+    items[name] = { at: v.at, answer: ROUTINE_ANSWERS.includes(v.answer) ? v.answer : null, no: Number.isInteger(v.no) && v.no > 0 ? v.no : 0, sched: typeof v.sched === 'string' && ROUTINE_SCHED_RE.test(v.sched) ? v.sched : null };
+  }
+  return { v: 1, on: o.on, items };
+}
+const routineNew = () => ({ v: 1, on: true, items: {} });
+// maru-skills.json -> 마루 절차 [{ name, label, status, shas }]. 같은 이름은 뒤의 것이 이긴다
+function routineSkills(text) {
+  let o; try { o = JSON.parse(text); } catch { return []; }
+  if (!lrObj(o) || o.v !== 1 || !Array.isArray(o.skills)) return [];
+  const out = new Map();
+  for (const e of o.skills) {
+    if (!lrObj(e) || !LEARNED_NAME_RE.test(String(e.name || ''))) continue;
+    const label = typeof e.label === 'string' ? cleanLabel(e.label) : '';
+    out.set(e.name, { name: e.name, label: label || e.name, status: e.status, shas: [e.sha256, e.next_sha].filter((x) => typeof x === 'string') });
+  }
+  return [...out.values()];
+}
+// 한 줄 이름: 제어·방향 바꿈·폭 없는 글자와 낫표를 빼고 40자
+const cleanLabel = (s) => [...String(s).replace(/[\p{Cc}\p{Cf}\u2028\u2029「」『』]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, 40).join('');
+const routineAskable = (item, nowMs) => !item || (item.no < ROUTINE_MAX_NO && nowMs - item.at >= ROUTINE_WAIT_MS);
+const routineOpen = (item, nowMs) => !!item && item.answer === null && nowMs - item.at < ROUTINE_WAIT_MS;
+// 오늘 물을 하나. spaces: [{ space, st, skills(지금 돌 수 있는 것), use(skill-use.jsonl 글), given(맡긴 이름의 Set) }]. count: 예약 수
+// -> { space, name, label, dow } | null. 08:00 전, 오늘 이미 물음(모든 칸), 예약이 상한이면 null
+function routineChoose(spaces, count, max, nowMs) {
+  const today = localDay(nowMs);
+  if (new Date(nowMs).getHours() < ROUTINE_HOUR || !Number.isInteger(count) || count >= max) return null;
+  if (spaces.some((s) => s.st && Object.values(s.st.items).some((i) => localDay(i.at) === today))) return null;
+  const found = [];
+  for (const s of spaces) {
+    if (!s.st || !s.st.on) continue;
+    const use = routineUse(s.use);
+    for (const k of s.skills) {
+      if (k.status !== 'verified' || s.given.has(k.name) || !routineAskable(s.st.items[k.name], nowMs)) continue;
+      const d = routineDay(use.get(k.name), today);
+      if (d) found.push({ space: s.space, name: k.name, label: k.label, dow: d.dow, weeks: d.weeks, last: d.last });
+    }
+  }
+  found.sort((a, b) => b.weeks - a.weeks || b.last - a.last || (a.name < b.name ? -1 : 1));
+  return found.length ? { space: found[0].space, name: found[0].name, label: found[0].label, dow: found[0].dow } : null;
+}
+// 물음(answer null)·답을 적은 새 상태. 「맞지 않음」만 횟수를 센다
+function routineSet(st, name, answer, nowMs, sched) {
+  const old = st.items[name];
+  return { ...st, items: { ...st.items, [name]: { at: nowMs, answer, no: (old ? old.no : 0) + (answer === 'no' ? 1 : 0), sched: sched || null } } };
+}
+
+const api = { LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
+  ROUTINE_WINDOW, ROUTINE_TIME, ROUTINE_HOUR, ROUTINE_WAIT_MS, routineUse, routineDay, routineParse, routineNew, routineSkills, routineAskable, routineOpen, routineChoose, routineSet, localDay };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);
 })();

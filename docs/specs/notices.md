@@ -22,6 +22,7 @@
 - R11. 알림 글은 모두 `textContent` 로 그린다. 파일·IPC 에서 온 알림은 `validNotice` 를 지나야 쓴다. 대상은 `noticeTarget` 으로 다시 검사한다.
 
 - R19. 익힌 절차(skill-learn R62·R63): 앱은 칸마다 `state/maru-skills.json` 을 30초에 한 번 읽어, 7일 안에 설치한 절차와 바로 설치를 끈 일을 한 번씩 알린다(사용자가 승인함에서 설치한 `approved` 항목은 알리지 않는다)(종류 `mine`, id 는 칸·이름·만든 시각의 해시). 「보기」(알림을 누른 것 포함)는 그 칸으로 옮겨 설정 「익힌 일」을 그 절차를 편 채로 연다(skill-learn R69). 「되돌리기」는 확인 창 뒤 main 이 `skill-learn.py revert` 를 뒤에서 부른다. 되돌린 알림에는 단추가 없다. 렌더러는 칸과 이름만 주고 main 이 상태 파일과 대조한다.
+- R20. 「때 맞춰 꺼내 주기」를 켠 칸만, 하루 1건 「…일은 월요일마다 하시던데, 월요일 아침에 꺼내 둘까요?」를 올린다(skill-learn R73, `kind:'skill'`, `ask`·`dow`). 단추는 「보기」뿐이고 답하거나 끄면 목록에서 뺀다.
 
 ## 흐름
 1. 사건: `workspaces.js trackUnread` → `notices.turnEnded`, `inbox-setup.js memWatch` → `notices.memAdded`, `notices.schedTick`(10초)이 예약의 마지막 실행 시각을 비교한다.

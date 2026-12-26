@@ -544,7 +544,9 @@
   let schedTok = null; let schedAnswering = null;
   function schedWhen(days, times) { const d = Array.isArray(days) && days.length ? [1, 2, 3, 4, 5, 6, 0].filter((x) => days.includes(x)).map((x) => T('sched.dow.' + x)).join(T('sched.days.sep')) : T('sched.days.' + (days === 'weekdays' ? 'weekdays' : 'daily')); return T('sched.meta', { days: d, times: (Array.isArray(times) ? times : []).join(', ') }); } // 요일 배열은 월요일부터 「월·수·금」
   function schedDate(ms) { return ms ? fmtIntl(new Date(ms), { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : ''; }
+  const routineDays = (days) => (Array.isArray(days) ? days.map((x) => T('routine.dow.' + x)).join(T('sched.days.sep')) : T('sched.days.' + days));
   function schedBrief(v) {
+    if (v.kind === 'routine') return T('sched.dlg.routine.note', { d: routineDays(v.days), time: (v.times || []).join(', '), t: v.title }); // 익힌 절차 알림(skill-learn R74)
     if (v.kind === 'brief') { // 아침 요약: 읽을 로컬 파일과 하는 일만 보인다
       const lines = ['[' + T('sched.dlg.inputs') + ']'];
       for (const k of Array.isArray(v.inputs) ? v.inputs : []) lines.push('· ' + T('sched.in.' + k));
@@ -561,12 +563,12 @@
     const dlg = $('dlg-consent');
     schedTok = v.token;
     $('cs-title').textContent = T(v.replace ? 'sched.dlg.replace' : 'sched.dlg.new');
-    $('cs-folder-k').textContent = T('sched.dlg.title'); $('cs-folder').textContent = v.title + ' (' + v.id + ')';
+    $('cs-folder-k').textContent = T('sched.dlg.title'); $('cs-folder').textContent = v.kind === 'routine' ? v.title : v.title + ' (' + v.id + ')';
     $('cs-what-k').textContent = T('sched.dlg.when'); $('cs-what').textContent = schedWhen(v.days, v.times) + ' · ' + T('sched.meta.next', { when: schedDate(v.next) });
-    const isBrief = v.kind === 'brief';
-    $('cs-brief-k').textContent = T(isBrief ? 'sched.dlg.what.brief' : 'sched.dlg.what'); $('cs-brief').textContent = schedBrief(v);
-    $('cs-count').textContent = isBrief ? T('sched.dlg.count.brief', { n: (v.inputs || []).length }) : T('sched.dlg.count', { n: v.sources.length, m: v.links.length });
-    $('cs-go').textContent = T(isBrief ? 'sched.dlg.go.brief' : 'sched.dlg.go');
+    const isBrief = v.kind === 'brief'; const isRoutine = v.kind === 'routine';
+    $('cs-brief-k').textContent = T(isBrief ? 'sched.dlg.what.brief' : isRoutine ? 'sched.dlg.what.routine' : 'sched.dlg.what'); $('cs-brief').textContent = schedBrief(v);
+    $('cs-count').textContent = isRoutine ? T('sched.dlg.count.routine') : isBrief ? T('sched.dlg.count.brief', { n: (v.inputs || []).length }) : T('sched.dlg.count', { n: v.sources.length, m: v.links.length });
+    $('cs-go').textContent = T(isRoutine ? 'sched.dlg.go.routine' : isBrief ? 'sched.dlg.go.brief' : 'sched.dlg.go');
     $('cs-team').hidden = true; $('cs-team-note').textContent = '';
     $('cs-cancel').textContent = T('sched.dlg.cancel'); $('cs-ok').textContent = T(v.replace ? 'sched.dlg.ok.replace' : 'sched.dlg.ok');
     const box = $('cs-brief'); box.scrollTop = 0;

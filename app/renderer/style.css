@@ -445,6 +445,10 @@ html[lang="en"] .card,html[lang="en"] .quest,html[lang="en"] .todo,html[lang="en
 .lr-pin{font-size:11px;font-weight:500;color:var(--soft);background:var(--box2);border-radius:6px;padding:0 6px}
 .lr-it.off .lr-nm,.lr-it.off .lr-ds{color:var(--mute)}
 .lr-note{padding:0 0 8px 20px}
+.lr-auto{padding:0 0 10px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.lr-ask{margin:0 0 10px 20px;font-size:12px;border:1px solid var(--line2);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;gap:8px;word-break:keep-all}
+.lr-ask .btn{font-size:12px;padding:4px 12px;line-height:18px}
+.lr-given{font-weight:600}
 .lr-body{padding:0 0 14px 18px;display:flex;flex-direction:column;gap:10px}
 .lr-body .lr-pre{margin:0;font-family:var(--sans);font-size:12px;line-height:1.7}
 .lr-acts .btn,.lr-done .btn,.lr-mine .btn{font-size:12px;padding:4px 12px;line-height:18px}

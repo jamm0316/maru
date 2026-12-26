@@ -110,6 +110,7 @@ function validNotice(n) {
   if (n.kind === 'sched' || n.kind === 'recap') out.ok = n.ok === true;
   if (n.kind === 'recap' && n.ask === true) out.ask = true;
   if (n.kind === 'skill') { out.off = n.off === true; out.undone = n.undone === true; if (!out.off && target.t !== 'skill') return null; }
+  if (n.kind === 'skill' && n.ask === true) { if (!Number.isInteger(n.dow) || n.dow < 0 || n.dow > 6) return null; out.ask = true; out.dow = n.dow; }
   return out;
 }
 // 익힌 절차의 상태 파일(<data>/state/maru-skills.json, skill-learn R61)에서 알림에 쓸 것만 뽑는다. 깨졌으면 빈 값
@@ -253,6 +254,7 @@ function noticeText(e, T) {
   if (code === 'notice.mem') return { head: T('notice.mem.head'), l1: e.n > 1 ? T('mem.toast.many', { t: e.name, n: e.n - 1 }) : T('mem.toast.one', { t: e.name }), l2: '', act: T('notice.act.mem'), target: e.target };
   if (code === 'notice.sched') return { head: e.name || T('notice.sched.head'), l1: T(e.ok ? 'notice.sched.ok' : 'notice.sched.fail'), l2: '', act: T('notice.act.view'), target: e.target };
   if (code === 'notice.recap') { const id = String((e.target && e.target.id) || ''); return { head: T('rc.brand'), l1: T(e.ask ? 'notice.recap.ask' : e.ok ? 'notice.recap.ok' : 'notice.recap.fail', { name: T(id.endsWith('H1') ? 'rc.name.half' : 'rc.name.year', { y: id.slice(0, 4) }) }), l2: '', act: T('notice.act.view'), target: e.target }; }
+  if (code === 'notice.skill' && e.ask) return { head: T('notice.skill.head'), l1: T('notice.routine.ask', { t: e.name, d: T('routine.dow.' + e.dow) }), l2: '', act: T('notice.act.view'), act2: '', target: e.target };
   if (code === 'notice.skill') {
     const can = !e.off && !e.undone;
     return { head: T('notice.skill.head'), l1: e.off ? T('notice.skill.off') : T(e.undone ? 'notice.skill.undone' : 'notice.skill.done', { t: e.name }), l2: '', act: can ? T('notice.act.view') : '', act2: can ? T('inbox.act.undo') : '', target: can ? e.target : { t: 'bell' } };

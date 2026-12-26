@@ -105,6 +105,9 @@ def check_brief(d):
 def check(d):
     if isinstance(d, dict) and d.get("kind") == "brief":
         return check_brief(d)
+    # 익힌 절차 알림(routine)은 앱의 「맡기기」만 만든다(schedules R1)
+    if isinstance(d, dict) and d.get("kind") == "routine":
+        raise Bad("kind")
     if not isinstance(d, dict) or set(d) - set(KEYS):
         raise Bad("shape")
     if not isinstance(d.get("id"), str) or not ID_RE.fullmatch(d["id"]):
@@ -243,6 +246,8 @@ def cmd_list(data):
         sources = r.get("sources") if isinstance(r.get("sources"), list) else []
         inputs = r.get("inputs") if isinstance(r.get("inputs"), list) else []
         what = T("아침 요약(읽을 것 %d가지)", "morning brief (%d inputs)") % len(inputs) if r.get("kind") == "brief" else T("받는 주소 %d곳", "%d sources") % len(sources)
+        if r.get("kind") == "routine":
+            what = T("익힌 절차 알림", "learned procedure reminder")
         print("%s  %s  %s %s  %s  %s" % (
             clean(r.get("id", "?")), clean(r.get("title", "")), clean(r.get("days", "")), ",".join(clean(t) for t in times),
             what, T("켜짐", "on") if r.get("enabled") is True else T("꺼짐", "off")))

@@ -131,6 +131,8 @@ contextBridge.exposeInMainWorld('maru', {
   noticeSkill: (space, name) => ipcRenderer.invoke('notice:skill', 'revert', String(space).slice(0, 60), String(name).slice(0, 41)), // 익힌 절차 알림의 「되돌리기」(확인 창과 판단은 main)
   // 설정 「익힌 일」(skill-learn R68~R70). main 이 지금 칸·상태 파일의 이름인지 다시 본다
   learnedList: () => ipcRenderer.invoke('learned:list'),
+  learnedRoutine: (act, space, name) => ipcRenderer.invoke('learned:routine', String(act).slice(0, 8), String(space).slice(0, 60), String(name || '').slice(0, 41)),
+  routineStart: (id) => ipcRenderer.invoke('schedules:routine-start', String(id).slice(0, 32)),
   learnedAct: (act, space, name) => ipcRenderer.invoke('learned:act', String(act).slice(0, 8), String(space).slice(0, 60), String(name).slice(0, 41)),
   learnedRevise: (id, name, ask) => ipcRenderer.invoke('learned:revise', String(id), String(name).slice(0, 41), String(ask).slice(0, 1200)),
   noticePrefs: (cls, level) => ipcRenderer.invoke('notice:prefs', cls, level), // 알림 종류마다 알리는 정도(notices R13)

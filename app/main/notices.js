@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, startStuck, memAdded, recapDone, recapReady, startNotices });
+Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, startStuck, memAdded, recapDone, recapReady, startNotices, dropAsk });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 const WS = require('./workspaces');
@@ -147,6 +147,14 @@ function skillTick() {
     const off = s.off === null ? '' : skillNoteId(space, 'off', s.off);
     if (off && !have.has(off) && now - s.off < SKILL_FRESH_SEC) push({ id: off, kind: 'skill', space, off: true, target: { t: 'bell' } }, true);
   }
+  // 「꺼내 둘까요?」 한 줄(skill-learn R73). 스위치가 꺼져 있으면 routineAsk 가 아무것도 하지 않는다
+  let q; try { q = require('./learned').routineAsk(); } catch { q = null; }
+  if (q) push({ id: skillNoteId(q.space, q.name, 'ask', q.at), kind: 'skill', space: q.space, ask: true, dow: q.dow, name: q.label, target: { t: 'skill', id: q.name, space: q.space } }, true);
+}
+// 답했거나 스위치를 끈 물음은 목록에서 뺀다. name 이 없으면 그 칸 전부
+function dropAsk(space, name) {
+  const items = st.items.filter((n) => !(n.kind === 'skill' && n.ask && n.space === space && (!name || n.target.id === name)));
+  if (items.length !== st.items.length) { st = { ...st, items }; save(); }
 }
 let skillBusy = false;
 const skillSay = (key, detail) => WS.box({ type: 'info', buttons: [tr('skill.learned.close')], noLink: true, message: tr(key), detail: detail || '' });
