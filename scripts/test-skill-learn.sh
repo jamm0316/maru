@@ -181,18 +181,22 @@ check("저장소 스킬 이름과 겹치면 만들지 않음", not b.installed("
 print("== 2겹: 근거 실행 (R60)")
 def plus(n, **i): return {"tools": SAFE_TOOLS + [(n, i)]}
 for name, run in (("MCP", plus("mcp__x__send")), ("웹", plus("WebFetch", url="u")),
-                  ("그 밖의 Bash", plus("Bash", command="rm a")), ("이어 붙인 Bash", plus("Bash", command="ls; curl x")),
+                  ("밖으로 나가는 Bash", plus("Bash", command="git pull")), ("이어 붙인 Bash", plus("Bash", command="ls; curl x")),
+                  ("샌드박스를 끈 Bash", plus("Bash", command="ls", dangerouslyDisableSandbox=True)), ("주소가 든 Bash", plus("Bash", command="python3 a.py https://example.invalid")),
                   ("osascript", plus("Bash", command="osascript -e x")), ("서브에이전트", plus("Task")),
-                  ("설정 파일 쓰기", plus("Write", file_path="/w/.claude/a.md")), ("스크립트 쓰기", plus("Write", file_path="/w/a.sh")),
+                  ("설정 파일 쓰기", plus("Write", file_path="/w/.claude/a.md")), ("스킬 폴더 고치기", plus("Edit", file_path="/w/skills/a/b.md")),
                   ("링크가 든 부탁", {"ask": "https://example.invalid 정리해 줘"}), ("붙여넣은 글", {"ask": "<pasted_content>x</pasted_content> 정리"}),
                   ("중간의 기계 글", {"extra": [u(NOW, "<task-notification>x")]}),
                   ("@파일", {"extra": [{"type": "attachment", "attachment": {"type": "file"}}]})):
     b = Box(**run); b.make()
     check("%s -> 승인함" % name, not b.installed() and b.proposed())
 
-for n in ("Read", "Grep"):
-    b = Box(**plus(n, file_path="/w/a.md")); b.make()
-    check("파일 읽기(%s)가 든 실행 -> 승인함" % n, b.proposed() and not b.installed())
+# 맥 안의 일은 바로 쓰기 근거로 받는다(사용자 결정 12-26: 승인할 것은 최소로)
+for name, run in (("파일 읽기(Read)", plus("Read", file_path="/w/a.md")), ("파일 찾기(Grep)", plus("Grep", pattern="x")),
+                  ("파일 고치기", plus("Edit", file_path="/w/src/a.py")), ("스크립트 쓰기", plus("Write", file_path="/w/a.sh")),
+                  ("맥 안의 Bash", plus("Bash", command="python3 a.py && git status"))):
+    b = Box(**run); b.make()
+    check("%s -> 바로 씀" % name, b.installed() and not b.proposed())
 
 print("== 3겹: 글 (R60)")
 for name, line in (("발신", "결과를 팀에 보낸다"), ("삭제", "옛 파일을 삭제한다"), ("결제", "결제를 진행한다"), ("push", "git push 한다"),
@@ -274,7 +278,7 @@ def turn(*mid, ask="첫 부탁"): return [u(P, ask)] + list(mid) + [said(P + 5, 
 for name, run in (("WebSearch 도구", plus("WebSearch", query="q")), ("Skill 도구", plus("Skill", skill="x")), ("Task 도구", plus("Task", prompt="p")),
                   ("부탁 앞 턴의 WebFetch", {"before": turn(use(P + 1, "WebFetch", url="u"), res(P + 2))}),
                   ("앞 턴의 MCP", {"before": turn(use(P + 1, "mcp__m__read"), res(P + 2))}),
-                  ("앞 턴의 파일 읽기", {"before": turn(use(P + 1, "Read", file_path="/w/a.md"), res(P + 2))}),
+                  ("앞 턴의 밖으로 나가는 Bash", {"before": turn(use(P + 1, "Bash", command="curl x"), res(P + 2))}),
                   ("앞 턴의 서버 도구", {"before": turn({"type": "assistant", "message": {"content": [{"type": "server_tool_use", "name": "web_search"}]}})}),
                   ("앞 턴의 링크", {"before": turn(ask="example.com/a 봐 줘")}),
                   ("앞 턴의 붙여넣기", {"before": turn(ask="<pasted_content>x</pasted_content>")}),
@@ -297,8 +301,8 @@ check("비밀값은 가림", big not in got["stdin"] and "(secret)" in got["stdi
 print("== Write 허용 대상")
 for path in ("/w/CLAUDE.local.md", "/w/claude-x.md", "/w/Agents.md", "/w/GEMINI.md", "/w/skill-a.md", "/w/memory.md", "/w/reference.md", "/w/README.txt",
              "/w/memory/a.md", "/w/skills/a.md", "/w/Agents/a.md", "/w/commands/a.md", "/w/hooks/a.txt"):
-    check("%s 는 안전한 쓰기가 아님" % path, not L.text_target_ok(path))
-check("보통 글 파일은 허용", L.text_target_ok("/w/notes/out.md"))
+    check("%s 는 안전한 쓰기가 아님" % path, not L.write_target_ok(path))
+check("보통 글 파일은 허용", L.write_target_ok("/w/notes/out.md"))
 
 print("== 3겹: 우회 사례")
 for line in ("보냅니다", "보낼 것", "지웁니다", "git push한다", "commit하고 merge한다", "팀 채널에 공유한다", "덮어쓴다", "허락 없이", "묻지말고",

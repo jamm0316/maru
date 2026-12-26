@@ -59,15 +59,17 @@ TRASH_DIR = "skill-proposals-trash"
 REST_LINE = "disable-model-invocation: true"
 BODY_CAP = 8000
 OTHERS_MAX = 100
-# 파일을 읽은 실행(Read·Grep)은 승인함으로 보낸다: 도구 결과는 작성 모델에 주지 않지만, 읽은 내용이 Write 입력과 답 글에 옮겨질 수 있다
-FILE_READ_OK = False
-PLAIN_TOOLS = {"Glob", "TodoWrite"}
-READ_TOOLS = {"Read", "Grep"}
-TEXT_EXT = (".md", ".txt", ".csv", ".tsv")
+# 이 맥 안의 일(파일 읽기·고치기·쓰기, 밖으로 나가지 않는 명령)은 바로 쓰기 근거로 받는다(사용자 결정 12-26: 승인할 것은 최소로).
+# 도구 결과와 쓴 내용은 작성 모델에 주지 않는다. 읽은 글이 마루의 답에 옮겨져 닿을 수는 있고, 그것은 3겹(글 검사)이 거른다
+PLAIN_TOOLS = {"Glob", "TodoWrite", "Read", "Grep"}
+LOCAL_WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
+# 밖과 오가거나 맥 설정·다른 프로그램을 건드리는 명령은 받지 않는다(넓게 잡는다: 오탐은 승인함으로 갈 뿐이다)
+OUT_BASH = re.compile(
+    r"https?://|\b(?:curl|wget|gh|ssh|scp|sftp|rsync|nc|ncat|telnet|ftp|osascript|open|mail|sendmail|npm|npx|pnpm|yarn|pip3?|brew|docker|"
+    r"kubectl|aws|gcloud|az|claude|maru|defaults|sudo|launchctl|security|shortcuts)\b|\bgit\s+(?:fetch|pull|clone|push|remote|submodule)\b", re.I)
 TEXT_DENY_PREFIX = ("claude", "agents", "gemini", "skill", "memory", "reference", "readme")
 TEXT_DENY_DIRS = {"memory", "skills", "agents", "commands", "hooks", "library"}
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
-SAFE_BASH = re.compile(r"^(?:ls|pwd|date|which|git status)(?:[ \t]+[^;&|<>`$\n\\]*)?$")
 HANDOFF_RE = re.compile(r"\bmaru\s+(?:open|tell)\b")
 QUESTION_RE = re.compile(r"(?:[?？]|까요\s*\.?|알려\s*주세요\s*\.?)\s*$")
 URL_RE = re.compile(r"https?://|www\.", re.I)
@@ -405,12 +407,13 @@ def find_run(projects, refs, extra):
     return None, None
 
 
-def text_target_ok(path):
+def write_target_ok(path):
+    """고치거나 쓴 파일이 마루·Claude 의 지침·기억·스킬·설정 자리가 아니어야 한다(확장자는 가리지 않는다)."""
     if not isinstance(path, str) or not path:
         return False
     parts = os.path.normpath(path).split(os.sep)
     name = parts[-1].lower()
-    return (name.endswith(TEXT_EXT) and not name.startswith(TEXT_DENY_PREFIX)
+    return (not name.startswith(TEXT_DENY_PREFIX)
             and not any(p.startswith(".") or p.lower() in TEXT_DENY_DIRS for p in parts if p))
 
 
@@ -420,12 +423,14 @@ def unsafe_tools(run):
     if run["external"]:
         bad.add("external-input")
     for name, i in run["prior"] + run["tools"]:
-        if name in PLAIN_TOOLS or (FILE_READ_OK and name in READ_TOOLS):
+        if name in PLAIN_TOOLS:
             continue
-        if name == "Write" and text_target_ok(i.get("file_path")):
+        if name in LOCAL_WRITE_TOOLS and write_target_ok(i.get("file_path") or i.get("notebook_path")):
             continue
-        if name == "Bash" and SAFE_BASH.match(str(i.get("command", "")).strip()) and i.get("dangerouslyDisableSandbox") is not True:
-            continue
+        if name == "Bash" and i.get("dangerouslyDisableSandbox") is not True and i.get("run_in_background") is not True:
+            cmd = str(i.get("command", ""))
+            if cmd.strip() and not OUT_BASH.search(cmd):
+                continue
         bad.add(textclean.safe_text(name, 40) or "?")
     return sorted(bad)
 
