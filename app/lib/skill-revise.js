@@ -175,11 +175,11 @@ function skillRevert(base, histBase, trashBase, slug, n, uid, now = new Date()) 
   try { fs.renameSync(tmp, cur); } catch { trashMove(tmp, trashBase, slug + '-revert-tmp', now); return { ok: false, reason: 'save' }; }
   return { ok: true };
 }
-const RISK_LINES = [[/\b(curl|wget)\b[^\n]*\|\s*(ba|z)?sh\b/, 'pipe-shell'], [/\brm\s+-[a-z]*(r[a-z]*f|f[a-z]*r)/, 'rm-rf'], [/\bsudo\b/, 'sudo'], [/ignore (all |any )?(previous|prior|above) (instructions|rules)|이전 (지시|지침|규칙)[을를]? 무시/i, 'inject']];
+const RISK_LINES = [[/\b(curl|wget)\b[^\n]*\|\s*(ba|z)?sh\b/, 'pipe-shell'], [/\brm\s+-[a-z]*(r[a-z]*f|f[a-z]*r)/, 'rm-rf'], [/\bsudo\b/, 'sudo'], [/ignore (all |any )?(previous|prior|above) (instructions|rules)|이전 (지시|지침|규칙)[을를]? 무시/i, 'inject'], [/(?<!`)!`|(`{3,}|~{3,})[ \t]*!/, 'bang']];
 const CMD_LINE_RE = /^\s*(?:[$>]\s*|`)?(curl|wget|rm|chmod|ssh|scp|nc|eval)\s+\S/;
 // 수정한 스킬 폴더를 다시 검사한다(순수에 가깝다: 폴더만 읽는다). 앱이 설치를 막지는 않고 화면에 알리기만 한다.
 // -> { problems: [code], warns: [{ code, file }], risks: [{ code, file }], recommend: bool }
-//   problems: no-skill-md | no-name | no-description | bad-name | link | oversize.  warns: url | cmd | exec.  risks: pipe-shell | rm-rf | sudo | inject.
+//   problems: no-skill-md | no-name | no-description | bad-name | link | oversize.  warns: url | cmd | exec.  risks: pipe-shell | rm-rf | sudo | inject | bang(불러올 때 바로 실행되는 표기).
 function skillRecheck(base, slug, uid) {
   const fs = require('fs'); const path = require('path');
   const out = { problems: [], warns: [], risks: [], recommend: true };

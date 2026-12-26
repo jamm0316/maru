@@ -57,7 +57,7 @@ function deliver(e) {
 const TURN_AGAIN_MS = 90 * 1000; // 같은 작업 공간의 답 알림이 이 안에 다시 오면 앞의 것을 바꾸고 맥 알림은 다시 울리지 않는다(조용한 구간을 대기로 잘못 본 경우)
 // toast: true(앞이면 토스트, 뒤면 맥 알림) | 'os'(뒤에 있을 때만 맥 알림; 앞에서는 다른 토스트가 이미 띄운다) | false(목록에만)
 function push(n, toast) {
-  const v = L.validNotice({ ...n, id: newId(), at: nowAt() });
+  const v = L.validNotice({ ...n, id: n.id || newId(), at: nowAt() });
   if (!v) return;
   let again = false;
   if (v.kind === 'turn') {
@@ -126,6 +126,63 @@ function tick() {
     for (const e of ev.fresh.slice(0, 3)) deliver({ ...e, key: 'log:' + e.code + ':' + e.at });
   } catch { /* 다음 점검에서 다시 */ }
 }
+// ---- 익힌 절차(docs/specs/skill-learn.md R62·R63): 새벽 정리가 적은 상태 파일을 칸마다 읽어 알리고, 「보기」·「되돌리기」를 받는다
+const skillSpaces = () => ['me', ...require('./spaces').companyDataDirs().map((c) => c.space)];
+function skillState(space) {
+  const r = L.readRegular(path.join(ST.dataRootOf(space), 'state', 'maru-skills.json'), 256 * 1024, false);
+  return L.skillLearnedState(r && !r.truncated ? r.text : '');
+}
+const skillNoteId = (...k) => crypto.createHash('sha256').update(k.join('|')).digest('hex').slice(0, 16);
+const SKILL_FRESH_SEC = 7 * 24 * 60 * 60; // 목록에서 밀려난 옛 것을 다시 알리지 않는다
+function skillTick() {
+  if (!live()) return;
+  const now = Date.now() / 1000;
+  const have = new Set(st.items.map((n) => n.id));
+  for (const space of skillSpaces()) {
+    const s = skillState(space);
+    for (const e of s.skills) {
+      const id = skillNoteId(space, e.name, e.created);
+      if (!have.has(id) && now - e.created < SKILL_FRESH_SEC) push({ id, kind: 'skill', space, name: e.label, target: { t: 'skill', id: e.name, space } }, true);
+    }
+    const off = s.off === null ? '' : skillNoteId(space, 'off', s.off);
+    if (off && !have.has(off) && now - s.off < SKILL_FRESH_SEC) push({ id: off, kind: 'skill', space, off: true, target: { t: 'bell' } }, true);
+  }
+}
+let skillBusy = false;
+async function skillRevertRun(space, name) {
+  const script = ROOT ? path.join(ROOT, 'scripts', 'skill-learn.py') : null;
+  const py = script && SYS.isFileSafe(script) ? ST.pythonBin() : null;
+  if (!py) return 1;
+  const env = { ...SYS.childEnv(false, ST.spaceVarsOf(space)), MARU_HOME: ROOT };
+  const r = await SYS.exec(py, ['-I', script, 'revert', name, ST.dataRootOf(space), '--skills', ST.userSkillsDir(space)], { timeout: 15000, maxBuffer: 64 * 1024, env });
+  return r ? r.code : 1;
+}
+const skillSay = (key, detail) => WS.box({ type: 'info', buttons: [tr('skill.learned.close')], noLink: true, message: tr(key), detail: detail || '' });
+// act: 'view' 는 설치된 SKILL.md 를 창으로 보이고 거기서 되돌릴 수 있다. 'revert' 는 확인 창 뒤에 되돌린다
+ipcMain.handle('notice:skill', async (e, act, space, name) => {
+  if (!SYS.fromMain(e) || (act !== 'view' && act !== 'revert') || typeof space !== 'string' || typeof name !== 'string') return { ok: false, reason: 'invalid' };
+  if (skillBusy) return { ok: false, reason: 'busy' };
+  skillBusy = true;
+  try {
+    const it = skillSpaces().includes(space) ? skillState(space).skills.find((x) => x.name === name) : null;
+    if (!it) { await skillSay('skill.learned.gone'); return { ok: false, reason: 'gone' }; }
+    if (act === 'view') {
+      const dir = path.join(ST.userSkillsDir(space), name);
+      let real = false; try { real = fs.lstatSync(dir).isDirectory(); } catch { real = false; }
+      const r = real ? L.readRegular(path.join(dir, 'SKILL.md'), 16 * 1024, false) : null;
+      if (!r) { await skillSay('skill.learned.gone'); return { ok: false, reason: 'gone' }; }
+      const body = r.text.split('\n').slice(0, 80).map((x) => L.cleanDisplay(x, 200)).join('\n');
+      const v = await WS.box({ type: 'info', buttons: [tr('skill.learned.close'), tr('inbox.act.undo')], defaultId: 0, cancelId: 0, noLink: true, message: tr('notice.skill.done', { t: it.label }), detail: body });
+      if (v.response !== 1) return { ok: true };
+    } else if (!(await require('./inbox-setup').confirmBox(tr('skill.learned.undoAsk'), tr('skill.learned.undoDetail', { t: it.label }), tr('inbox.act.undo')))) return { ok: false, reason: 'cancel' };
+    const code = await skillRevertRun(space, name);
+    if (code !== 0) { await skillSay(code === 3 ? 'skill.learned.edited' : code === 2 ? 'skill.learned.gone' : 'skill.learned.fail'); return { ok: false, reason: 'revert' }; }
+    const id = skillNoteId(space, name, it.created);
+    st = { ...st, items: st.items.map((n) => (n.id === id ? { ...n, undone: true } : n)) }; save();
+    ST.refresh().catch(() => { /* 스킬 목록은 다음 갱신에서 */ });
+    return { ok: true };
+  } finally { skillBusy = false; }
+});
 function schedTick() {
   if (!live()) return;
   let items = []; try { items = require('./schedules').viewItems(); } catch { return; }
@@ -145,6 +202,7 @@ function startNotices() {
   writePid(); setInterval(writePid, 60 * 1000).unref(); // 스크립트는 3분 넘게 안 고친 표지를 꺼진 것으로 본다
   tick(); setInterval(tick, 2000).unref();
   schedTick(); setInterval(schedTick, 10 * 1000).unref();
+  skillTick(); setInterval(skillTick, 30 * 1000).unref();
 }
 // 앱이 끝날 때 표지를 지운다(스크립트가 다시 맥 알림을 직접 띄운다)
 require('electron').app.on('will-quit', () => { try { if (ROOT && PERSIST && fs.readFileSync(pidFile(), 'utf8').trim() === String(process.pid)) fs.unlinkSync(pidFile()); } catch { /* 무시 */ } });

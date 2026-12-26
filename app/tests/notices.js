@@ -105,6 +105,23 @@ t('notices: noticeDay·noticeToastMerge·조용한 알림', () => {
   for (const k of ['ev.reflect.failAuth', 'ev.dream.failEnv']) for (const lg of ['ko', 'en']) { assert.notStrictEqual(I.t(lg, k), k); assert.ok(!/터미널|terminal|claude auth|maru doctor/i.test(I.t(lg, k)), '터미널 안내 없이'); }
 });
 
+t('notices: 익힌 절차 — 상태 파일 읽기·알림 글·단추·되돌린 뒤·연결(skill-learn R62)', () => {
+  const state = JSON.stringify({ v: 1, off: 5, skills: [{ name: 'meeting-notes', label: '회의록 정리', status: 'trial', created: 100 }, { name: 'gone', label: 'x', status: 'reverted', created: 1 }, { name: '../x', label: 'x', status: 'trial', created: 1 }, { name: 'p', label: 'x', status: 'proposed', created: 1 }] });
+  assert.deepStrictEqual(L.skillLearnedState(state), { off: 5, skills: [{ name: 'meeting-notes', label: '회의록 정리', created: 100 }] });
+  assert.deepStrictEqual(L.skillLearnedState('{깨짐'), { off: null, skills: [] });
+  const n = { id: 'abcdef012345', at: at(1), kind: 'skill', space: 'me', name: '회의록 정리', target: { t: 'skill', id: 'meeting-notes', space: 'me' } };
+  const v = L.validNotice(n); assert.ok(v && !v.off && !v.undone);
+  assert.strictEqual(L.validNotice({ ...n, target: { t: 'skill', id: '../x', space: 'me' } }), null);
+  assert.strictEqual(L.noticeClass({ ...v, code: 'notice.skill' }), 'mine');
+  const tx = L.noticeText({ ...v, code: 'notice.skill' }, ko);
+  assert.ok(tx.l1.includes('회의록 정리') && tx.l1.includes('익혔어요') && tx.act === ko('notice.act.view') && tx.act2 === ko('inbox.act.undo') && tx.target.t === 'skill');
+  for (const o of [{ undone: true }, { off: true }]) { const x = L.noticeText({ ...v, ...o, code: 'notice.skill' }, ko); assert.ok(!x.act && !x.act2 && x.target.t === 'bell'); }
+  for (const k of ['notice.skill.head', 'notice.skill.done', 'notice.skill.undone', 'notice.skill.off', 'skill.learned.close', 'skill.learned.undoAsk', 'skill.learned.undoDetail', 'skill.learned.edited', 'skill.learned.fail', 'skill.learned.gone']) for (const lg of ['ko', 'en']) { assert.notStrictEqual(I.t(lg, k), k); assert.ok(!/터미널|terminal/i.test(I.t(lg, k))); }
+  const main = srcText('main.js'); const pre = srcText('preload.js'); const rn = srcText('renderer/renderer-notices.js');
+  assert.ok(/ipcMain\.handle\('notice:skill', async \(e, act, space, name\) => \{\n  if \(!SYS\.fromMain\(e\)/.test(main) && /ipcRenderer\.invoke\('notice:skill'/.test(pre));
+  assert.ok(/window\.maru\.noticeSkill\('view'/.test(rn) && /window\.maru\.noticeSkill\('revert'/.test(rn));
+});
+
 t('notices: 연결 — IPC·script 태그·승인함 배지·답 알림 자리·맥 알림 경로', () => {
   const pre = srcText('preload.js'); const html = srcText('renderer/index.html'); const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   assert.ok(/ipcRenderer\.invoke\('notice:clear'\)/.test(pre) && /ipcRenderer\.on\('notice:toast'/.test(pre) && /ipcRenderer\.on\('notice:go'/.test(pre));

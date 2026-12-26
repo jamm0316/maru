@@ -13,8 +13,9 @@ const NOTICE_MAX = 200; // 앱이 만든 알림을 이만큼만 남긴다(오래
 const NOTICE_KEEP_DAYS = 30; // 이보다 오래된 알림은 버린다
 const NOTICE_FILE_MAX = 256 * 1024;
 const NOTICE_NAME_MAX = 80; const NOTICE_LINE_MAX = 160;
-const NOTICE_KINDS = ['turn', 'mem', 'sched', 'recap'];
-const NOTICE_TARGETS = ['ws', 'appr', 'mem', 'sched', 'recap', 'bell'];
+const NOTICE_KINDS = ['turn', 'mem', 'sched', 'recap', 'skill'];
+const NOTICE_TARGETS = ['ws', 'appr', 'mem', 'sched', 'recap', 'skill', 'bell'];
+const NOTICE_SKILL_RE = /^[a-z0-9][a-z0-9-]{0,40}$/; // 익힌 절차 이름(scripts/skill-learn.py NAME_RE 와 같다)
 const NOTICE_RECAP_RE = /^\d{4}-(?:H1|Y)$/;
 const NOTICE_TOAST_MS = 6000; const NOTICE_TOAST_LONG_MS = 12000; // 보통 알림 / 승인·답 기다림(사용자가 할 일이 있다)
 const NOTICE_TOAST_SHOW = 3; // 한 번에 보이는 토스트 수. 넘치면 뒤로 겹친 장과 「N개 더」
@@ -53,6 +54,7 @@ function noticeClass(e) {
   if (code === 'notice.mem' || code === 'decision.auto') return 'mem';
   if (code === 'notice.sched') return e.ok === true ? 'bg' : 'fail';
   if (code === 'notice.recap') return e.ok === true ? 'mine' : 'fail'; // 사용자가 「만들기」를 누른 일
+  if (code === 'notice.skill') return 'mine'; // 묻지 않고 설치한 것이라 놓치지 않게 알린다
   if (NOTICE_FAIL_CODES.includes(code)) return 'fail';
   return 'bg';
 }
@@ -94,6 +96,7 @@ function noticeTarget(t) {
   if (t.t === 'mem') return { t: 'mem', slug: typeof t.slug === 'string' && /^(?:company\/[a-z0-9][a-z0-9-]{0,39}\/)?[a-z0-9][a-z0-9_-]{0,79}$/.test(t.slug) ? t.slug : '' };
   if (t.t === 'sched') return /^[a-z0-9][a-z0-9-]{0,63}$/.test(String(t.id || '')) ? { t: 'sched', id: t.id } : null;
   if (t.t === 'recap') return NOTICE_RECAP_RE.test(String(t.id || '')) && NOTICE_SPACE_RE.test(String(t.space || '')) ? { t: 'recap', id: t.id, space: t.space } : null;
+  if (t.t === 'skill') return NOTICE_SKILL_RE.test(String(t.id || '')) && NOTICE_SPACE_RE.test(String(t.space || '')) ? { t: 'skill', id: t.id, space: t.space } : null;
   return { t: 'bell' };
 }
 // @MX:ANCHOR [notice-valid] 앱이 만든 알림 한 건의 모양. 파일·IPC 에서 온 값은 이 함수를 지나야 쓴다
@@ -106,7 +109,16 @@ function validNotice(n) {
   if (n.kind === 'mem') out.n = Number.isInteger(n.n) && n.n > 0 && n.n < 1000 ? n.n : 1;
   if (n.kind === 'sched' || n.kind === 'recap') out.ok = n.ok === true;
   if (n.kind === 'recap' && n.ask === true) out.ask = true;
+  if (n.kind === 'skill') { out.off = n.off === true; out.undone = n.undone === true; if (!out.off && target.t !== 'skill') return null; }
   return out;
+}
+// 익힌 절차의 상태 파일(<data>/state/maru-skills.json, skill-learn R61)에서 알림에 쓸 것만 뽑는다. 깨졌으면 빈 값
+function skillLearnedState(text) {
+  let o = null; try { o = JSON.parse(text); } catch { o = null; }
+  if (!o || o.v !== 1 || !Array.isArray(o.skills)) return { off: null, skills: [] };
+  const skills = o.skills.filter((e) => e && NOTICE_SKILL_RE.test(String(e.name || '')) && Number.isInteger(e.created) && ['trial', 'verified', 'resting'].includes(e.status))
+    .map((e) => ({ name: e.name, label: clip(e.label, NOTICE_NAME_MAX) || e.name, created: e.created }));
+  return { off: Number.isInteger(o.off) ? o.off : null, skills };
 }
 // 오래된 것·형식 밖을 버리고 최신순으로 상한까지
 function noticePrune(items, nowMs = Date.now()) {
@@ -240,6 +252,10 @@ function noticeText(e, T) {
   if (code === 'notice.mem') return { head: T('notice.mem.head'), l1: e.n > 1 ? T('mem.toast.many', { t: e.name, n: e.n - 1 }) : T('mem.toast.one', { t: e.name }), l2: '', act: T('notice.act.mem'), target: e.target };
   if (code === 'notice.sched') return { head: e.name || T('notice.sched.head'), l1: T(e.ok ? 'notice.sched.ok' : 'notice.sched.fail'), l2: '', act: T('notice.act.view'), target: e.target };
   if (code === 'notice.recap') { const id = String((e.target && e.target.id) || ''); return { head: T('rc.brand'), l1: T(e.ask ? 'notice.recap.ask' : e.ok ? 'notice.recap.ok' : 'notice.recap.fail', { name: T(id.endsWith('H1') ? 'rc.name.half' : 'rc.name.year', { y: id.slice(0, 4) }) }), l2: '', act: T('notice.act.view'), target: e.target }; }
+  if (code === 'notice.skill') {
+    const can = !e.off && !e.undone;
+    return { head: T('notice.skill.head'), l1: e.off ? T('notice.skill.off') : T(e.undone ? 'notice.skill.undone' : 'notice.skill.done', { t: e.name }), l2: '', act: can ? T('notice.act.view') : '', act2: can ? T('inbox.act.undo') : '', target: can ? e.target : { t: 'bell' } };
+  }
   if (code === 'appr') return { head: T('notice.appr.head'), l1: T('inbox.kind.' + (['squad', 'widget', 'decision'].includes(e.kind) ? e.kind : 'skill')) + ' · ' + clip(e.name, NOTICE_LINE_MAX), l2: '', act: T('notice.act.appr'), target: { t: 'appr', kind: e.kind, slug: e.slug }, appr: true };
   const head = code.startsWith('dream.') ? T('notice.head.dream') : code === 'decision.auto' ? T('notice.head.decision') : T('notice.head.reflect');
   const l1 = code === 'decision.auto' ? clip(e.text, NOTICE_LINE_MAX) : T('ev.' + code, { n: e.n });
@@ -263,7 +279,7 @@ const api = {
   NOTICE_CLASSES, NOTICE_LEVELS, NOTICE_PREFS_DEFAULT, NOTICE_NO_OFF, noticePrefs, noticeClass, noticeLevel, noticeTurnOpener, noticeTurnClass,
   NOTICE_WS_MODES, NOTICE_MUTE_MS, noticeWsPrefs, noticeWsLevel, noticeFilter, noticeFilterOpts,
   noticePrune, noticeState, noticeAdd, readNoticeFile, saveNoticeFile, noticeEvents, noticeAfter, noticeTurnLines, noticeNewApprovals, noticeNewEvents, noticeRoute,
-  noticeText, noticeDay, noticeToastMerge,
+  noticeText, noticeDay, noticeToastMerge, skillLearnedState,
 };
 if (isNode) module.exports = api;
 else Object.assign(globalThis.MaruLibParts || (globalThis.MaruLibParts = {}), api);

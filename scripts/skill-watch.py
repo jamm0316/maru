@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # @MX:NOTE 0단 세기: 설치한 스킬이 날마다 몇 번 불렸는지(use), 어떤 부탁이 되풀이되는지(repeats)를 센다. 사용자 글은 남기지 않는다
-# @MX:SPEC docs/specs/memory-loop.md
+# @MX:SPEC docs/specs/skill-learn.md
 """스킬 쓰임과 되풀이되는 부탁을 센다(R54·R55).
 사용:
   skill-watch.py use --data DIR --projects DIR [--exclude NAME ...] [--skills DIR ...]
   skill-watch.py repeats <data> --projects DIR [--exclude NAME ...] [--skills DIR ...] [--lang ko|en] [--model M]
                          [--days 30] [--every 7] [--force] [--from-json FILE] [--dry-run]
 출력 파일: <data>/state/skill-use.jsonl    {"d": 날짜, "v": 1, "s": {스킬: {"user": n, "model": n, "sessions": n}}}
-          <data>/state/repeat-asks.json   {"v":1, "at": 초, "days": n, "asks": n, "groups": [...]}
+          <data>/state/repeat-asks.json   {"v":2, "at": 초, "days": n, "asks": n, "groups": [{…, "refs": [{"s": 세션 id, "t": 초}]}]}
 --from-json 은 모델 대신 그 파일의 글을 답으로 쓴다(시험용).
 repeats 는 모델을 못 부르거나 답을 못 읽으면 옛 파일을 두고 0 으로 끝난다.
 """
@@ -17,8 +17,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import metrics, textclean
 
-VERSION = 1
-KEEP_ROWS = 180       # skill-use.jsonl 에 남기는 날 수
+VERSION = 1           # skill-use.jsonl 의 판
+ASKS_VERSION = 2      # repeat-asks.json 의 판(2: 묶음에 refs)
+REF_KEEP = 5          # 묶음마다 남기는 근거 대화 수
+KEEP_ROWS = 180      # skill-use.jsonl 에 남기는 날 수
 BACK_DAYS = 30        # use 가 거슬러 세는 날 수
 ASK_CHARS = 160
 MAX_ASKS = 200
@@ -218,20 +220,61 @@ def description(path):
     return textclean.safe_text(" ".join(val or []).strip().strip("\"'"), DESC_CHARS)
 
 
-def recent_asks(projects, days, extra):
-    """[(시각, 앞 160자)] 새것부터 200개까지. 무엇을 빼는지는 mem-needed.py 의 asks() 를 따른다."""
+def load_needed():
     spec = importlib.util.spec_from_file_location("mem_needed", os.path.join(HERE, "mem-needed.py"))
     needed = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(needed)
+    return needed
+
+
+def sessions_of(needed, projects, since, extra, want):
+    """{(초, 글): 세션 id}. asks() 는 대화 이름을 돌려주지 않아, 같은 글 다듬기로 다시 찾는다. 이어 연 대화에 겹치면 먼저 쓴 파일."""
+    files = []
+    for f in glob.glob(os.path.join(projects, "*", "*.jsonl")):
+        if metrics.skip_dir(os.path.basename(os.path.dirname(f)), extra):
+            continue
+        try:
+            st = os.lstat(f)
+        except OSError:
+            continue
+        if stat.S_ISREG(st.st_mode) and st.st_mtime >= since:
+            files.append((st.st_mtime, f))
+    out = {}
+    for _, f in sorted(files):
+        try:
+            fh = open(f, "rb")
+        except OSError:
+            continue
+        with fh:
+            for raw in fh:
+                if b'"user"' not in raw or len(raw) > needed.MAX_LINE:
+                    continue
+                try:
+                    o = json.loads(raw)
+                    txt = metrics.user_text(o)
+                except (ValueError, AttributeError, TypeError, RecursionError):
+                    continue
+                txt = needed.LINK_RE.sub("", txt).strip().encode("utf-8", "replace").decode("utf-8")
+                t = needed._epoch(o.get("timestamp")) if txt else None
+                if t is not None and (int(t), txt) in want:
+                    out.setdefault((int(t), txt), os.path.basename(f)[:-len(".jsonl")])
+    return out
+
+
+def recent_asks(projects, days, extra):
+    """[(시각, 앞 160자, 세션 id|None)] 새것부터 200개까지. 무엇을 빼는지는 mem-needed.py 의 asks() 를 따른다."""
+    needed = load_needed()
     now = time.time()
-    got = needed.asks(projects, now - days * 86400, now, extra)
-    out = [(t, txt[:ASK_CHARS]) for t, txt, _ in reversed(got) if not txt.startswith(BRIEF_HEADS)]
-    return out[:MAX_ASKS]
+    since = now - days * 86400
+    got = needed.asks(projects, since, now, extra)
+    got = [(t, txt) for t, txt, _ in reversed(got) if not txt.startswith(BRIEF_HEADS)][:MAX_ASKS]
+    sids = sessions_of(needed, projects, since, extra, {(int(t), txt) for t, txt in got})
+    return [(t, txt[:ASK_CHARS], sids.get((int(t), txt))) for t, txt in got]
 
 
 def build_prompt(asks, skills, lang):
     listing = "\n".join(json.dumps({"name": n, "description": description(p)}, ensure_ascii=False) for n, p in sorted(skills.items()))
-    body = "\n".join(json.dumps({"no": i, "date": metrics.local_day(t), "text": x}, ensure_ascii=False) for i, (t, x) in enumerate(asks, 1))
+    body = "\n".join(json.dumps({"no": i, "date": metrics.local_day(a[0]), "text": a[1]}, ensure_ascii=False) for i, a in enumerate(asks, 1))
     return "%s\n\n=== skills ===\n%s\n\n=== messages ===\n%s\n" % (PROMPTS["en" if lang == "en" else "ko"], listing, body)
 
 
@@ -284,8 +327,10 @@ def parse(text, asks, skills):
         if len(ids) < MIN_GROUP or not label:
             continue
         skill = g.get("skill")
+        refs = sorted(({"s": asks[i - 1][2], "t": int(asks[i - 1][0])} for i in ids if asks[i - 1][2]), key=lambda r: -r["t"])
         out.append({"label": label, "n": len(ids), "days": sorted({metrics.local_day(asks[i - 1][0]) for i in ids}),
-                    "steps": g.get("steps") is True, "skill": skill if isinstance(skill, str) and skill in skills else None})
+                    "steps": g.get("steps") is True, "skill": skill if isinstance(skill, str) and skill in skills else None,
+                    "refs": refs[:REF_KEEP]})
     if got and not shaped:
         return None   # 꼴이 맞는 묶음이 하나도 없으면 깨진 답이다(옛 결과를 빈 묶음으로 덮지 않는다)
     out.sort(key=lambda g: -g["n"])
@@ -320,7 +365,7 @@ def cmd_repeats(a):
         groups = parse(text, asks, skills)
         if groups is None:
             print("되풀이 부탁: 답을 읽지 못해 옛 결과를 둠"); return 0
-    res = {"v": VERSION, "at": int(now), "days": a.days, "asks": len(asks), "groups": groups}
+    res = {"v": ASKS_VERSION, "at": int(now), "days": a.days, "asks": len(asks), "groups": groups}
     if a.dry_run:
         print(json.dumps(res, ensure_ascii=False)); return 0
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".repeat.")
