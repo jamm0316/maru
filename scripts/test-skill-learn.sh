@@ -215,20 +215,26 @@ check("PROPOSAL.md 와 proposed 상태", os.path.isfile(p) and "바로 설치하
 check("승인함의 것은 설치 검사를 통과하는 꼴", not maru_ui.content_blockers(maru_ui.Paths(T + "/home", b.data, b.d, b.skills), "meeting-notes", open(b.data + "/skill-proposals/meeting-notes/SKILL.md", "rb").read()))
 
 print("== 상한 (R64)")
-def fake(b, n, desc=10, status="trial", created=NOW - 86400 * 40, touch=True):
+def fake(b, n, desc=10, status="trial", created=NOW - 86400 * 40, touch=True, good=False, **more):
     ents = []
     for i in range(n):
         name = "old-%d" % i
-        body = "x%d" % i
+        body = "---\nname: %s\ndescription: d\n---\nx\n" % name if good else "x%d" % i
         if touch:
             os.makedirs(b.skills + "/" + name); open(b.skills + "/%s/SKILL.md" % name, "w").write(body)
-        ents.append({"name": name, "label": "l", "status": status, "sha256": hashlib.sha256(body.encode()).hexdigest(), "created": created,
-                     "desc_len": desc, "refs": [{"s": "z%d" % i, "t": 1}], "reverted_at": NOW - 86400 * 40})
+        ents.append(dict({"name": name, "label": "l", "status": status, "sha256": hashlib.sha256(body.encode()).hexdigest(), "created": created,
+                     "desc_len": desc, "refs": [{"s": "z%d" % i, "t": 1}], "reverted_at": NOW - 86400 * 40}, **more))
     json.dump({"v": 1, "off": None, "tried": {"at": 0, "s": []}, "skills": ents}, open(b.data + "/state/maru-skills.json", "w"))
-b = Box(); fake(b, 10); b.make()
-check("켜진 절차 10개면 새로 만들지 않음", b.nothing() and b.out == "")
-b = Box(); fake(b, 2, desc=750); b.make()
-check("설명 합 1,500자면 만들지 않음", b.nothing())
+b = Box(); fake(b, 10, good=True, pinned=True); b.make()
+check("켜진 절차 10개가 모두 고정이면 새로 만들지 않음", b.nothing() and b.out == "")
+b = Box(); fake(b, 2, desc=750, good=True, pinned=True); b.make()
+check("설명 합 1,500자(고정)면 만들지 않음", b.nothing())
+b = Box(); fake(b, 10, good=True); s = b.state()
+s["skills"][3]["created"] = NOW - 86400 * 80; s["skills"][5]["created"] = NOW - 86400 * 90; s["skills"][5]["pinned"] = True
+json.dump(s, open(b.data + "/state/maru-skills.json", "w")); b.make()
+sts = {e["name"]: e["status"] for e in b.state()["skills"]}
+check("상한이면 고정 아닌 가장 오래 안 쓴 것을 쉬게 하고 만듦", b.installed() and sts["old-3"] == "resting" and sts["old-5"] == "trial" and list(sts.values()).count("resting") == 1
+      and "disable-model-invocation: true" in open(b.skills + "/old-3/SKILL.md").read())
 b = Box(); fake(b, 10); open(b.skills + "/old-0/SKILL.md", "w").write("고침"); b.make()
 check("사용자가 고친 것은 세지 않음", b.installed())
 
@@ -410,6 +416,197 @@ for i in range(7):
 asks = W.recent_asks(T + "/rf", 30, ())
 g = W.parse('[{"label": "정리", "ids": [1,2,3,4,5,6,7], "steps": true, "skill": null}]', asks, {})
 check("refs 는 새것부터 5개, 세션 id 와 시각만", [r["s"] for r in g[0]["refs"]] == ["sess%d" % i for i in range(5)] and set(g[0]["refs"][0]) == {"s", "t"})
+
+TODAY = datetime.date.today()
+def ago(n): return (TODAY - datetime.timedelta(days=n)).isoformat()
+def ts(n): return int(time.mktime((TODAY - datetime.timedelta(days=n)).timetuple())) + 43200
+class Pro(Box):
+    """설치된 마루 절차 하나. born 은 만든 날(며칠 전)."""
+    def __init__(self, born=10, name="meeting-notes", **e):
+        Box.n += 1
+        self.d = "%s/b%d" % (T, Box.n)
+        self.data, self.projects, self.skills = self.d + "/data", self.d + "/projects", self.d + "/skills"
+        for x in (self.data + "/state", self.projects, self.skills + "/" + name): os.makedirs(x)
+        self.name, self.file = name, "%s/%s/SKILL.md" % (self.skills, name)
+        self.text = SKILL.replace("meeting-notes", name)
+        open(self.file, "w").write(self.text)
+        ent = dict({"name": name, "label": "회의록 정리", "status": "trial", "sha256": hashlib.sha256(self.text.encode()).hexdigest(), "created": ts(born),
+                    "desc_len": 20, "refs": [{"s": "q", "t": 1}], "n": 4}, **e)
+        self.put([ent])
+    def put(self, ents): json.dump({"v": 1, "off": None, "tried": {"at": 0, "s": []}, "skills": ents}, open(self.data + "/state/maru-skills.json", "w"))
+    def uses(self, *days, user=0):
+        with open(self.data + "/state/skill-use.jsonl", "a") as f:
+            for n, ids in days:
+                f.write(json.dumps({"d": ago(n), "v": 1, "s": {self.name: {"user": user, "model": 1, "sessions": len(ids)}}, "ids": {self.name: list(ids)}}) + "\n")
+    def cmd(self, *args, name=None):
+        a = list(args)
+        named = a[0] in ("rest", "wake", "pin", "unpin", "restore", "revert", "adopt")
+        full = [sys.executable, "-I", REPO + "/scripts/skill-learn.py", a[0]] + ([name or self.name] if named else []) + [self.data, "--skills", self.skills] + a[1:]
+        r = subprocess.run(full, capture_output=True, text=True)
+        self.out = r.stdout
+        return r.returncode
+    def e(self): return self.state()["skills"][-1]
+    def off(self): return "disable-model-invocation: true" in open(self.file).read()
+    def row(self):
+        self.cmd("list"); return json.loads(self.out)["skills"][0]
+
+print("== 다듬기: 쓴 횟수·검증됨 (R66·R67)")
+b = Pro(); b.uses((3, ["a"]), (2, ["a", "b"])); rc = b.cmd("tend")
+check("서로 다른 세션 2번: 수습 그대로, uses·last_used", rc == 0 and b.e()["status"] == "trial" and b.e()["uses"] == 2 and b.e()["last_used"] == ago(2))
+b.uses((1, ["c"])); b.cmd("tend")
+check("3번째 세션이면 검증됨", b.e()["status"] == "verified" and b.e()["uses"] == 3 and "verified" in b.out)
+b = Pro(since=ts(3)); b.uses((5, ["a", "b", "c"]), (3, ["d"]), (2, ["e", "f"])); b.cmd("tend")
+check("고친 뒤에는 그 다음 날부터 다시 셈(uses 는 모두)", b.e()["status"] == "trial" and b.e()["uses"] == 6)
+b = Pro(since=ts(3)); b.uses((2, ["a", "b", "c"])); b.cmd("tend")
+check("고친 뒤 3번이면 다시 검증됨", b.e()["status"] == "verified")
+
+print("== 다듬기: 쉼·보관·고정 (R67)")
+for days, rested in ((29, False), (30, True), (31, True)):
+    b = Pro(born=days); b.cmd("tend")
+    check("%d일 안 불림: %s" % (days, "쉼" if rested else "그대로"), (b.e()["status"] == "resting") == rested and b.off() == rested)
+b = Pro(born=60); b.uses((29, ["a"])); b.cmd("tend")
+check("29일 전에 쓴 것은 쉬지 않음", b.e()["status"] == "trial")
+b = Pro(born=31, status="verified"); b.cmd("tend")
+check("검증됨도 쉬고, 쉼 줄은 머리말 안, sha 갱신", b.e()["was"] == "verified" and b.off() and b.e()["sha256"] == hashlib.sha256(open(b.file, "rb").read()).hexdigest()
+      and maru_ui.skill_frontmatter(open(b.file).read())[0]["disable-model-invocation"] == "true" and "next_sha" not in b.e() and b.row()["edited"] is False)
+b.uses((0, ["z"]), user=1); b.cmd("tend")
+check("쉬는 중 /이름 으로 불리면 이전 상태로", b.e()["status"] == "verified" and not b.off() and open(b.file).read() == b.text)
+b = Pro(born=31); b.cmd("tend"); b.uses((5, ["z"]), user=1); b.cmd("tend")
+check("쉬기 전의 쓰임으로는 깨우지 않음", b.e()["status"] == "resting")
+for days, gone in ((89, False), (90, True), (91, True)):
+    b = Pro(born=200); b.cmd("tend"); s = b.e(); s["rested_at"] = ts(days); b.put([s]); b.cmd("tend")
+    arch = b.data + "/skill-archive"
+    check("쉰 지 %d일: %s" % (days, "보관" if gone else "그대로"), (b.e()["status"] == "archived") == gone and os.path.exists(b.file) != gone
+          and (not gone or os.path.isfile("%s/%s/meeting-notes/SKILL.md" % (arch, b.e()["stash"]))))
+check("보관한 것은 목록에 남고 본문이 있음", b.row()["status"] == "archived" and "노트를 찾는다" in b.row()["body"])
+check("restore: 보관에서 다시 살림(쉼 줄 없음)", b.cmd("restore") == 0 and b.e()["status"] == "trial" and open(b.file).read() == b.text)
+b = Pro(born=200, pinned=True); b.cmd("tend")
+check("고정은 쉬지 않음", b.e()["status"] == "trial" and not b.off())
+b = Pro(born=200, status="resting", was="trial", rested_at=ts(120), pinned=True); b.cmd("tend")
+check("고정은 보관하지 않음", b.e()["status"] == "resting" and os.path.exists(b.file))
+b = Pro(born=200); open(b.file, "a").write("내 손\n"); b.uses((3, ["a", "b", "c"])); mine = open(b.file).read(); b.cmd("tend")
+check("사용자가 고친 것은 상태·파일을 안 바꿈(횟수는 셈)", b.e()["status"] == "trial" and open(b.file).read() == mine and b.e()["uses"] == 3 and b.row()["edited"] is True)
+check("고친 것은 rest·revert 거부(3)", b.cmd("rest") == 3 and b.cmd("revert") == 3 and open(b.file).read() == mine)
+
+print("== 화면용 명령")
+b = Pro()
+got = b.row()
+check("list: 필드", all(k in got for k in ("name", "description", "status", "uses", "last_used", "pinned", "made", "n", "edited")) and got["n"] == 4 and got["label"] == "회의록 정리")
+os.makedirs(b.skills + "/mine"); open(b.skills + "/mine/SKILL.md", "w").write("---\nname: mine\ndescription: 내 것\n---\n")
+b.cmd("list"); o = json.loads(b.out)
+check("list: 한 줄 JSON, 내 스킬은 이름·설명만", b.out.count("\n") == 1 and o["others"] == [{"name": "mine", "description": "내 것"}])
+check("rest·wake", b.cmd("rest") == 0 and b.off() and b.e()["rest_by"] == "user" and b.cmd("wake") == 0 and not b.off() and b.e()["status"] == "trial")
+b.cmd("rest"); b.uses((0, ["y"]), user=1); b.cmd("tend")
+check("사용자가 쉬게 한 날의 쓰임으로는 깨우지 않음", b.e()["status"] == "resting")
+check("pin·unpin", b.cmd("pin") == 0 and b.e()["pinned"] is True and b.cmd("unpin") == 0 and b.e()["pinned"] is False)
+for c in ("rest", "wake", "pin", "unpin", "restore", "revert", "adopt"):
+    check("상태에 없는 이름은 %s 거부(2)" % c, b.cmd(c, name="mine") == 2 and open(b.skills + "/mine/SKILL.md").read().endswith("---\n"))
+check("이름 꼴이 틀리면 2", b.cmd("rest", name="../x") == 2)
+b = Pro(status="verified"); b.cmd("revert")
+check("되돌린 것은 목록에 남음", b.row()["status"] == "reverted")
+check("restore: 되돌린 것을 이전 상태로", b.cmd("restore") == 0 and b.e()["status"] == "verified" and open(b.file).read() == b.text and "reverted_at" not in b.e())
+b.cmd("revert"); os.makedirs(b.skills + "/meeting-notes"); open(b.file, "w").write("남의 것")
+check("restore: 같은 이름이 있으면 거부(4)", b.cmd("restore") == 4 and open(b.file).read() == "남의 것" and b.e()["status"] == "reverted")
+a, c = Pro(), Pro(name="other-one")
+check("다른 칸의 이름은 거부", c.cmd("rest", name="meeting-notes") == 2 and not a.off())
+b = Pro(); os.rename(b.skills, b.d + "/real"); os.symlink(b.d + "/real", b.skills)
+check("스킬 폴더가 링크면 거부", b.cmd("rest") == 1 and b.cmd("list") == 1 and b.cmd("revert") == 1 and "disable" not in open(b.d + "/real/meeting-notes/SKILL.md").read())
+b = Pro(); shutil.move(b.file, b.d + "/outside"); os.symlink(b.d + "/outside", b.file)
+check("SKILL.md 가 링크면 손대지 않음", b.cmd("rest") == 3 and open(b.d + "/outside").read() == b.text)
+b = Pro(); b.cmd("names")
+check("names: 마루 절차 이름", b.out.strip() == "meeting-notes")
+
+print("== 승인함에서 설치한 수정안 (adopt)")
+def sha(t): return hashlib.sha256(t.encode()).hexdigest()
+b = Pro(status="verified"); new = b.text.replace("노트를 찾는다", "노트를 읽는다"); open(b.file, "w").write(new)
+check("설치 앞 판이 마루 것이면 잇고 수습부터", b.cmd("adopt", "--before", sha(b.text)) == 0 and b.e()["status"] == "trial" and b.e()["sha256"] == sha(new) and b.e()["since"] >= NOW)
+b = Pro(); open(b.file, "w").write(new)
+check("설치 앞 판이 사용자가 고친 것이면 잇지 않음", b.cmd("adopt", "--before", sha("다른")) == 3 and b.e()["sha256"] == sha(b.text))
+b = Pro(status="proposed"); b.cmd("adopt")
+check("승인함에 뒀던 제안을 설치하면 마루 절차가 됨", b.e()["status"] == "trial" and b.e()["approved"] is True)
+
+print("== adopt 조건 (R66)")
+def readstate(b): return open(b.data + "/state/maru-skills.json").read()
+# 마루가 제안 -> 사용자가 거절하고 같은 이름을 직접 만듦 -> 그 스킬의 수정안을 설치
+b = Pro(name="x", status="proposed"); mine = b.text.replace("노트를 찾는다", "내 방식"); fixed = mine.replace("내 방식", "내 방식 2")
+open(b.file, "w").write(fixed); was = readstate(b)
+check("거절한 이름을 직접 만든 스킬의 수정안은 잇지 않음", b.cmd("adopt", "--before", sha(mine)) == 3 and readstate(b) == was)
+s = b.e(); s["created"] = ts(31); b.put([s]); b.cmd("tend")
+check("31일 뒤 tend 도 그 파일을 건드리지 않음", open(b.file).read() == fixed and b.e()["status"] == "proposed")
+b = Pro(status="proposed"); was = readstate(b)
+check("앞 판이 있었으면 글이 같아도 잇지 않음", b.cmd("adopt", "--before", sha(b.text)) == 3 and readstate(b) == was)
+b = Pro(status="proposed"); open(b.file, "w").write(b.text + "고쳐서 설치\n"); was = readstate(b)
+check("승인함에서 고쳐 설치했으면 잇지 않음", b.cmd("adopt") == 3 and readstate(b) == was)
+for days, ok in ((29, True), (31, False)):
+    b = Pro(born=days, status="proposed"); rc = b.cmd("adopt")
+    check("제안 %d일 뒤 설치: %s" % (days, "들임" if ok else "안 들임"), (rc == 0) == ok and (b.e()["status"] == "trial") == ok)
+b = Box(); b.make(SKILL.replace("노트를 찾는다", "결과를 팀에 보낸다"))
+check("제안을 둘 때 그 글의 sha 를 적음", b.state()["skills"][0]["sha256"] == sha(open(b.data + "/skill-proposals/meeting-notes/SKILL.md").read()))
+
+print("== 상태 줄이기 (R61)")
+def ent(name, status, created, **k): return dict({"name": name, "status": status, "created": created, "refs": []}, **k)
+b = Pro(born=300, pinned=True, status="verified"); b.cmd("tend")
+keep = [b.e(), ent("arch", "archived", ts(400)), ent("rev", "reverted", ts(400), reverted_at=ts(29)), ent("oldrev", "reverted", ts(400), reverted_at=ts(31))]
+st = L.empty_state(); st["skills"] = keep + [ent("p-%d" % i, "proposed", ts(100) + i) for i in range(60)]
+L.write_state(b.data + "/state/maru-skills.json", st); names = [e["name"] for e in b.state()["skills"]]
+check("60개로 줄여도 고정·보관·최근 되돌림은 남고 오래된 것부터 뺌", len(names) == 60 and names[:3] == ["meeting-notes", "arch", "rev"]
+      and "oldrev" not in names and "p-2" not in names and "p-3" in names)
+b = Pro(born=200); b.cmd("tend"); s = b.e(); s["rested_at"] = ts(90); b.put([s]); b.cmd("tend")
+st = L.read_state(b.data + "/state/maru-skills.json"); st["skills"] += [ent("p-%d" % i, "proposed", ts(1)) for i in range(60)]
+L.write_state(b.data + "/state/maru-skills.json", st)
+check("보관한 것은 남아 restore 됨", b.cmd("restore") == 0 and os.path.isfile(b.file))
+
+print("== 쓴 횟수는 줄지 않음 (R66)")
+b = Pro(); b.uses((3, ["a", "b"])); b.cmd("tend"); os.unlink(b.data + "/state/skill-use.jsonl"); b.cmd("tend")
+check("기록이 없어져도 uses·last_used 유지", b.e()["uses"] == 2 and b.e()["last_used"] == ago(3))
+b.uses((1, ["c"])); b.cmd("tend")
+check("잘린 뒤에도 줄지 않고, 검증 횟수는 기록으로 따로 셈", b.e()["uses"] == 2 and b.e()["last_used"] == ago(1) and b.e()["status"] == "trial")
+
+print("== CRLF·바뀐 파일 (R67)")
+def raw(f): return open(f, "rb").read()
+def crlf(**k):
+    b = Pro(**k); data = b.text.replace("\n", "\r\n").encode(); open(b.file, "wb").write(data)
+    s = b.e(); s["sha256"] = hashlib.sha256(data).hexdigest(); b.put([s]); return b, data
+b, data = crlf()
+rc = b.cmd("rest")
+check("CRLF: 쉼 줄을 CRLF 로 넣음", rc == 0 and b"\r\ndisable-model-invocation: true\r\n---\r\n" in raw(b.file) and raw(b.file).count(b"\n") == raw(b.file).count(b"\r\n"))
+check("CRLF: 빼면 원래 글 그대로", b.cmd("wake") == 0 and raw(b.file) == data)
+b = Pro(); sp = b.data + "/state/maru-skills.json"; st = L.read_state(sp); real = L.write_state
+def meddle(path, s):
+    real(path, s)
+    if s["skills"][0].get("next_sha"): open(b.file, "a").write("그 사이에 고침\n")
+L.write_state = meddle
+got = L.set_rest_line(sp, st, b.skills, st["skills"][0], True)
+L.write_state = real
+check("쓰기 직전에 바뀌었으면 건드리지 않음", got is False and open(b.file).read() == b.text + "그 사이에 고침\n" and "next_sha" not in b.e() and b.e()["sha256"] == sha(b.text))
+
+print("== restore·상한 되돌림 (R64·R68)")
+b = Pro(); b.cmd("revert"); kept = "%s/skill-proposals-trash/%s/meeting-notes/SKILL.md" % (b.data, b.e()["stash"]); open(kept, "a").write("내 손\n")
+check("restore: 사용자가 손댄 것은 거부(3)", b.cmd("restore") == 3 and not os.path.exists(b.file) and b.e()["status"] == "reverted")
+import argparse
+def make_here(b):
+    with open(b.d + "/answer", "w") as f: f.write(SKILL)
+    return L.cmd_make(argparse.Namespace(data=b.data, projects=b.projects, skills=b.skills, exclude=[], lang="ko", model="m", from_json=b.d + "/answer"))
+real_install, real_cap = L.install, L.CAP_SKILLS
+for why, fail_install, cap in (("설치 실패", True, 2), ("상한을 못 비움", False, 1)):
+    b = Box(); fake(b, 2, good=True, created=NOW - 86400 * 5)
+    if not fail_install:
+        s = b.state(); s["skills"][1]["pinned"] = True; json.dump(s, open(b.data + "/state/maru-skills.json", "w"))
+    seen = []
+    def no(p, sdir, name, data):
+        seen.append([e["status"] for e in L.read_state(sdir + "/maru-skills.json")["skills"]])
+        return False, "x"
+    L.CAP_SKILLS = cap
+    if fail_install: L.install = no
+    make_here(b)
+    L.install, L.CAP_SKILLS = real_install, real_cap
+    check("%s: 쉬게 한 것을 다시 켬" % why, [e["status"] for e in b.state()["skills"]] == ["trial", "trial"] and not b.installed()
+          and "disable-model" not in open(b.skills + "/old-0/SKILL.md").read() and (not fail_install or "resting" in seen[0]))
+b = Box(); fake(b, 2, good=True, created=NOW - 86400 * 5)
+s = b.state(); s["skills"][0]["created"] -= 86400; bad = "머리말 없음"
+open(b.skills + "/old-0/SKILL.md", "w").write(bad); s["skills"][0]["sha256"] = sha(bad); json.dump(s, open(b.data + "/state/maru-skills.json", "w"))
+L.CAP_SKILLS = 2; make_here(b); L.CAP_SKILLS = real_cap
+check("쉼 줄을 못 넣는 절차는 건너뛰고 다음 후보를 쉬게 함", b.installed() and [e["status"] for e in b.state()["skills"]][:2] == ["trial", "resting"])
 
 print("== 앱 검사와 같은 표기")
 for s, want in (("!`date`", True), ("```!", True), ("a !`x`", True), ("좋아! `ls`", False), ("`!`", False)):

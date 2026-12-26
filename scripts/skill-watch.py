@@ -144,9 +144,11 @@ def scan_use(projects, want, skills, extra):
                 for how, s in hits:
                     out[d].setdefault(s, {"user": 0, "model": 0, "sessions": 0})[how] += 1
                     files.setdefault((d, s), set()).add(f)
+    ids = {d: {} for d in want}   # 날짜 -> {스킬: 대화 id 앞 8자}. 「서로 다른 세션 몇 번」(R66·R67)을 날짜를 걸쳐 세려고 남긴다
     for (d, s), fs in files.items():
         out[d][s]["sessions"] = len(fs)
-    return out
+        ids[d][s] = sorted(os.path.basename(f)[:-6][:8] for f in fs)
+    return out, ids
 
 
 def state_file(data, name):
@@ -185,11 +187,11 @@ def cmd_use(a):
     signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError()))
     signal.alarm(metrics.TIME_LIMIT)
     try:
-        got = scan_use(a.projects, want, skills, excluded(a.exclude))
+        got, ids = scan_use(a.projects, want, skills, excluded(a.exclude))
     except TimeoutError:
         sys.stderr.write("skill-use: %d초 초과, 기록하지 않음\n" % metrics.TIME_LIMIT); return 1
     signal.alarm(0)
-    rows += [{"d": d, "v": VERSION, "s": got[d]} for d in want]
+    rows += [dict({"d": d, "v": VERSION, "s": got[d]}, **({"ids": ids[d]} if ids[d] else {})) for d in want]
     metrics.write_rows(path, sorted(rows, key=lambda r: r["d"])[-KEEP_ROWS:])
     calls = sum(v["user"] + v["model"] for d in got.values() for v in d.values())
     print("skill-use: %d일 기록, 부름 %d번" % (len(want), calls))

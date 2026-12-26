@@ -674,9 +674,9 @@ const SETTINGS_PANES = {
   reminders: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders',
 };
 // ---- 설정 창 묶음 ----
-// main 의 settingsRows 가 준 구획(이 맥·개인·회사)을 화면 묶음 7개로 다시 나눈다. 순서가 화면 순서다
-const SET_GROUPS = ['general', 'account', 'cal', 'kids', 'memory', 'perm', 'adv'];
-const SET_ROWS = { general: ['resume', 'wspv'], account: ['auth'], cal: ['cal'], kids: ['autochild', 'anychild', 'autowake', 'autodone'], memory: ['hooks', 'mem'], perm: ['acc', 'screen', 'auto'], adv: ['home'] };
+// main 의 settingsRows 가 준 구획(이 맥·개인·회사)을 화면 묶음 8개로 다시 나눈다. 순서가 화면 순서다. 「익힌 일」은 점검 줄이 없고 renderer-learned.js 가 따로 그린다
+const SET_GROUPS = ['general', 'account', 'cal', 'kids', 'memory', 'learned', 'perm', 'adv'];
+const SET_ROWS = { general: ['resume', 'wspv'], account: ['auth'], cal: ['cal'], kids: ['autochild', 'anychild', 'autowake', 'autodone'], memory: ['hooks', 'mem'], learned: [], perm:['acc', 'screen', 'auto'], adv: ['home'] };
 // 고칠 것이 있는 줄인가. 권한을 안 준 것(acc·screen)은 고를 일이지 고장이 아니라 「!」를 붙이지 않는다. 기억이 아직 없는 것도 고장이 아니다
 function settingsRowBad(r) { return !!r && r.status === 'need' && !['acc', 'screen', 'mem'].includes(r.id); }
 function settingsShows(d, space) { return space === 'me' ? d.cur === 'me' : d.cur === 'me' || d.cur === space; }

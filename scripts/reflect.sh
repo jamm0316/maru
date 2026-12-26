@@ -146,7 +146,10 @@ INBOX_SNAP=$STATE/inbox-snap.$$   # 회고에 넘긴 수신함 줄(성공하면 
 # 사용자가 만든 프로젝트의 대화면 그 프로젝트를 알려 준다(projects R15). 만든 적이 없으면 파이썬을 띄우지 않는다
 PJ_OWNER=""; [ -f "$MARU_DATA/project-config.json" ] && PJ_OWNER=$(python3 -I "$SCRIPTS/project_rules.py" --owner "$MARU_DATA" "${MARU_LANG:-ko}" "$sid" 2>/dev/null)
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
-prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(local_date_plus 0)" DUE30="$(local_date_plus 30)" DUE90="$(local_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
+# 마루가 익힌 절차의 이름(R66): 그것을 쓴 세션이면 고친 일이 있었는지 꼭 보게 한다
+LEARNED=$(python3 -I "$MARU_HOME/scripts/skill-learn.py" names "$MARU_DATA" --skills "$SKILLS" 2>/dev/null | head -1)
+[ -n "$LEARNED" ] || LEARNED=$(T "없음" "none")
+prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" LEARNED="$LEARNED" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(local_date_plus 0)" DUE30="$(local_date_plus 30)" DUE90="$(local_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
 
 ---
 ${PJ_OWNER:+$PJ_OWNER
@@ -164,7 +167,7 @@ mkdir -p "$MARU_WORK" && cd "$MARU_WORK" || { txn_end "$TXN"; rm -rf "$STAGE"; r
 # 테스트 훅: REFLECT_FAKE_MODEL + REFLECT_ALLOW_FAKE=yes-i-am-testing 가 둘 다 있을 때만 claude 대신 실행(훅/launchd 환경엔 없음)
 if [ -n "$REFLECT_FAKE_MODEL" ] && [ "$REFLECT_ALLOW_FAKE" = "yes-i-am-testing" ]; then
   log "[$short] !! 테스트 훅 사용"
-  out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" "$REFLECT_FAKE_MODEL" </dev/null 2>&1)
+  out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" "$REFLECT_FAKE_MODEL" <<<"$prompt" 2>&1)
 else
 # @MX:WARN 아래 claude -p 의 --allowedTools 목록을 넓히지 않는다. --setting-sources "" 를 빼지 않는다(사용자 전역 훅이 -p 를 3분 붙잡는다, tests/headless-claude.js)
 # @MX:REASON 넓히면 헤드리스 모델이 기억 폴더 밖을 읽거나 쓴다

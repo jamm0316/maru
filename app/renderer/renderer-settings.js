@@ -23,7 +23,7 @@
     if (typeof tab === 'string') setTab = tab;
     if (!Lib.SET_GROUPS.includes(setTab)) setTab = Lib.SET_GROUPS[0];
     for (const k of Object.keys(rowNotes)) delete rowNotes[k]; // 지난번에 보인 메모는 남기지 않는다
-    setRows = setBlank(); setHold = false; setPend = false; diag = null;
+    setRows = setBlank(); setHold = false; setPend = false; diag = null; lrReset();
     renderSettings();
     openModal($('dlg-settings'), $('set-nav').querySelector('[aria-current="true"]'), { close: () => { closeModal($('dlg-settings')); setRows = null; } });
     loadSettings(false);
@@ -43,6 +43,7 @@
   async function loadSettings(recheck) {
     if (setRows && setRows.cur !== setCurNow()) { setRows = setBlank(); childDirs = {}; } // 칸이 바뀌었으면 앞 칸의 값을 먼저 지운다(답이 올 때까지 남아 보이지 않게)
     const my = ++setSeq; setChecking = recheck === true; renderSettings(true);
+    lrLoad(); // 「익힌 일」은 로그인 확인을 기다리지 않고 따로 읽는다
     let res = null;
     try { res = await window.maru.getSettings(recheck === true); } catch (e) { res = null; }
     if (my !== setSeq) return;
@@ -308,6 +309,7 @@
     if (g.id === 'general') out.push(...generalMore());
     if (g.id === 'account') out.push(goRow('mcp', openMcp), goRow('mobile', openMobile));
     if (g.id === 'memory') out.push(...backupRows('me'));
+    if (g.id === 'learned') out.push(...learnedRows());
     if (g.id === 'cal') out.push(...spaceListsRows());
     if (g.id === 'perm') out.push(el('p', 'st-foot', T('set.footer')));
     for (const p of g.parts.slice(1)) { out.push(el('h3', '', T('set.sec.co', { name: p.name }))); for (const r of p.rows) out.push(stateRow(r)); if (g.id === 'memory') out.push(...backupRows(p.space)); }
@@ -329,10 +331,12 @@
     nav.replaceChildren();
     for (const g of groups) {
       const b = el('button', 'st-nav', T('set.g.' + g.id)); b.type = 'button'; b.dataset.k = 'g-' + g.id; b.setAttribute('aria-current', String(g.id === setTab));
+      const fresh = g.id === 'learned' ? lrNewCount() : 0;
+      if (fresh) { const c = el('span', 'lr-count', String(fresh)); c.setAttribute('aria-label', T('learned.new.aria', { n: fresh })); b.append(c); }
       if (g.bad) { const w = el('span', 'st-bang', '!'); w.setAttribute('role', 'img'); w.setAttribute('aria-label', T('set.bad.aria')); b.append(w); }
       b.addEventListener('click', () => setTabGo(g.id)); nav.append(b);
     }
-    $('set-group').textContent = T('set.g.' + setTab);
+    $('set-group').textContent = T(setTab === 'learned' ? 'learned.title' : 'set.g.' + setTab);
     box.replaceChildren(...setGroupBody(groups.find((g) => g.id === setTab)));
     box.scrollTop = top;
     if (had) { const n = [...dlg.querySelectorAll('[data-k]')].find((x) => x.dataset.k === had); (n && !n.disabled ? n : nav.querySelector('[aria-current="true"]')).focus(); } // 지운 줄이면 왼쪽 묶음으로
