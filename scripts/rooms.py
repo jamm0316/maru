@@ -13,6 +13,7 @@
 환경: 셸(room.sh)이 끈 프로젝트의 대화에 MARU_ROOM=<키> 를 둔다. 파이썬 쪽은 visible() 하나로 거른다.
 """
 import hashlib, os, re, sys, time
+sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import project_rules as PR  # noqa: E402
