@@ -82,7 +82,7 @@
 1. sweep: 최근 36시간 안에 수정되고 60분 넘게 쉰 transcript 중 아직 처리하지 않은 것을 오래된 순으로 최대 8개 `reflect.sh --run` 으로 회고한다. 종료 코드 0 또는 10 일 때만 `state/<sid>.swept` 에 적는다.
 2. 기억 본문 해시와 마커(`state/dream.marker`)가 같고, 하루 회고할 날짜가 없고, 마커 이후 중요도 8 이상 일지가 없으면 모델을 부르지 않는다. 이때도 완료 표시 반영과 일지 보관은 한다.
 3. 사용량 게이트를 본다. 직전 시도가 사용량으로 건너뛴 것이면 이번에는 게이트를 무시한다.
-4. `prompts/consolidate-prompt.md` 로 `claude -p` 를 부른다(모델 기본 sonnet, 제한 600초).
+4. `prompts/consolidate-prompt.md` 로 `claude -p` 를 부른다(모델 기본 sonnet, 제한 600초). 최근 7일의 결정이 분명히 뒤집은 기억은 한 번에 3개까지 결정에 맞춰 고치고 근거(D-n)를 남긴다.
 5. 검증이 통과하면 완료 표시, 일지 보관, 하루 회고(`apply_diary`), 마커 기록, 프로젝트·할 일(replace) 적용 순으로 한다.
 6. `dream: <날짜>` 로 hist 커밋한다.
 
