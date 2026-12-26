@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
-Object.assign(module.exports, { memList, memOne, memWrite, memShare, roomSync, noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
+Object.assign(module.exports, { nameOf, memList, memOne, memWrite, memShare, roomSync, noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
 const ST = require('./state');
 const { S, ROOT, PERSIST, SMOKE, TEST_UI, wss, wsOf, wsOrder, PROMPT_DIR, proj } = ST;
 const SYS = require('./system');
@@ -41,6 +41,7 @@ function saveSess(space, data) {
   const c = load(space); if (!c.sess.ok || !L.pjSessSave(sessFile(space), data)) return false;
   c.sess = { ok: true, data }; return true;
 }
+function nameOf(space, key) { const it = itemOf(space, key); return it ? it.name : ''; }
 const itemOf = (space, key) => (L.isProjectKey(key) ? load(space).cfg.data.items[key] || null : null);
 const wsSid = (w) => { let s = null; try { s = w.term ? require('./open-past').wsSessionUuid(w) : null; } catch { s = null; } return s || (L.validSessionUuid(w.pendingResume) ? w.pendingResume : null) || (L.validSessionUuid(w.claudeSid) ? w.claudeSid : null); };
 
@@ -110,14 +111,14 @@ function draftDir(token) {
 // 만들기: 새 태그로 등록(`maru project add`)하고 설정을 적는다. 등록 대기(5)도 성공으로 본다: 회고가 끝나면 합쳐진다
 // @MX:ANCHOR [pj-create] 프로젝트를 만든다
 // @MX:SPEC docs/specs/projects.md
-async function create(o) {
+async function create(o, sp) { // sp: 칸을 정해 부른다(폰). 없으면 지금 맥에서 보는 칸
   if (!usable() || !isObj(o)) return { ok: false, reason: 'invalid' };
   if (creating) return { ok: false, reason: 'busy' };
   const name = L.cleanProjectTitle(o.name); if (!name) return { ok: false, reason: 'name' };
   const rules = L.pjCleanRules(typeof o.rules === 'string' ? o.rules : ''); if (rules === null) return { ok: false, reason: 'rules' };
   const desc = L.pjCleanDesc(typeof o.desc === 'string' ? o.desc : ''); if (desc === null) return { ok: false, reason: 'desc' };
   const f = draftDir(o.token); if (!f.ok) return f;
-  const space = spaceNow(); const c = load(space);
+  const space = sp || spaceNow(); const c = load(space);
   if (!c.cfg.ok) return { ok: false, reason: 'read' };
   if (Object.keys(c.cfg.data.items).length >= L.PJ_MAX) return { ok: false, reason: 'max' };
   if (Object.values(c.cfg.data.items).some((x) => x.name === name && !x.archived)) return { ok: false, reason: 'same' };
@@ -133,7 +134,7 @@ async function create(o) {
     const pins = Object.values(cur.items).filter((x) => x.pin && !x.archived).length; // 새 프로젝트는 띠에 자리가 있으면(5개까지) 고정한다
     const it = { name, made: now, usedAt: now, ...(pins < 5 ? { pin: true } : {}), ...(desc ? { desc } : {}), ...(rules ? { rules } : {}), ...(f.dir ? { dir: f.dir } : {}) };
     if (!saveCfg(space, { v: 1, items: { ...cur.items, [key]: it } })) return { ok: false, reason: 'save' };
-    draft = null; changed(); ST.refresh();
+    if (f.dir) draft = null; changed(); ST.refresh();
     return { ok: true, key };
   } finally { creating = false; }
 }
@@ -166,8 +167,8 @@ function show(w, trust) { S.activeId = w.id; WS.wsChanged(true); if (trust) watc
 // 새 대화: 프로젝트 폴더에 작업 공간을 열고 첫 글을 바로 보낸다(하위 세션과 같은 전달 파일 길, 머리말 없음). 빈 글이면 빈 대화를 연다
 // @MX:ANCHOR [pj-start] 프로젝트에서 새 대화를 연다
 // @MX:SPEC docs/specs/projects.md
-function start(key, text) {
-  const space = spaceNow(); const it = itemOf(space, key); if (!it) return { ok: false, reason: 'gone' };
+function start(key, text, sp) {
+  const space = sp || spaceNow(); const it = itemOf(space, key); if (!it) return { ok: false, reason: 'gone' };
   const no = ready(); if (no) return { ok: false, reason: no };
   const f = folderOf(space, key, it); if (!f.ok) return f;
   const t = L.cleanPromptText(typeof text === 'string' ? text : ''); let file = null;
@@ -189,8 +190,8 @@ function watchTrust(w) {
   setTimeout(tick, 1500);
 }
 // 지난 대화 열기: 열려 있으면 그 작업 공간으로, 아니면 원래 대화를 이어 연다
-async function openChat(key, sid) {
-  const space = spaceNow(); const it = itemOf(space, key); const PAST = require('./open-past');
+async function openChat(key, sid, sp, sure) { // sp 가 있으면(폰) 맥 확인 창 대신 'live' 로 답해 폰이 묻는다
+  const space = sp || spaceNow(); const it = itemOf(space, key); const PAST = require('./open-past');
   const row = L.validSessionUuid(sid) ? load(space).sess.data.rows.find((r) => r.sid === sid && r.key === key) : null;
   if (!it || !row) return { ok: false, reason: 'gone' };
   const hit = wsOrder().find((w) => !w.fx && wsSid(w) === sid); if (hit) { WS.activate(hit.id); return { ok: true, id: hit.id }; }
@@ -198,7 +199,8 @@ async function openChat(key, sid) {
   const dec = L.decideTodoOpen({ sid, cwd: row.cwd }, PAST.pastCtx(true, space));
   if (dec.action === 'switch' && wsOf(dec.wsId)) { WS.activate(dec.wsId); return { ok: true, id: dec.wsId }; }
   if (dec.action !== 'resume') return { ok: false, reason: dec.reason === 'no-folder' ? 'dir' : 'no-transcript' };
-  if (dec.recent && dec.lastMs - row.at > 60000 && !(await require('./inbox-setup').confirmBox(WS.tr('dlg.resumeLive.title'), WS.tr('dlg.resumeLive.detail'), WS.tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' }; // 앱이 모르는 사이 방금 쓰였다: 다른 곳에서 열려 있을 수 있다
+  if (sp && dec.recent && dec.lastMs - row.at > 60000 && sure !== true) return { ok: false, reason: 'live' };
+  if (!sp && dec.recent && dec.lastMs - row.at > 60000 && !(await require('./inbox-setup').confirmBox(WS.tr('dlg.resumeLive.title'), WS.tr('dlg.resumeLive.detail'), WS.tr('dlg.resumeLive.ok')))) return { ok: false, reason: 'cancel' }; // 앱이 모르는 사이 방금 쓰였다: 다른 곳에서 열려 있을 수 있다
   const again = wsOrder().find((w) => !w.fx && wsSid(w) === sid); if (again) { WS.activate(again.id); return { ok: true, id: again.id }; }
   const w = WS.addWorkspace(dec.cwd || row.cwd, row.title || it.name, null, false, { space, project: key });
   w.pendingResume = sid; w.claudeSid = sid; w.claudeSidAt = Date.now(); w.startNote = 'resumed'; w.autoStart = true;
@@ -220,8 +222,8 @@ function setChat(sid, key) {
 }
 
 const uxOf = (w) => ((w.ask || w.sask) && w.id !== S.activeId ? 'waiting' : WS.derivedState(w, ST.wsState(w)));
-function list() {
-  const space = spaceNow(); const c = load(space); const counts = {};
+function list(sp) {
+  const space = sp || spaceNow(); const c = load(space); const counts = {};
   for (const w of wsOrder()) {
     if (!w.project || w.fx || kidOf(w) || (w.space || 'me') !== space || w.done === true) continue;
     const n = counts[w.project] || (counts[w.project] = { wait: 0, busy: 0 }); const u = uxOf(w);
@@ -236,8 +238,8 @@ function othersOf(space, key) {
   for (const r of load(space).sess.data.rows) if (r.key === '' && !out.has(r.sid) && !wsOrder().some((w) => !w.fx && wsSid(w) === r.sid)) out.set(r.sid, { sid: r.sid, title: r.title || r.cwd.split('/').pop(), at: r.at });
   return [...out.values()].sort((a, b) => b.at - a.at).slice(0, CHATS_MAX);
 }
-function detail(key) {
-  const space = spaceNow(); const it = itemOf(space, key); if (!it) return { ok: false, reason: 'gone' };
+function detail(key, sp) {
+  const space = sp || spaceNow(); const it = itemOf(space, key); if (!it) return { ok: false, reason: 'gone' };
   const open = new Map(); for (const w of wsOrder()) { if (w.fx || kidOf(w) || (w.space || 'me') !== space || w.project !== key) continue; const sid = wsSid(w); open.set(sid || 'ws:' + w.id, w); }
   const chats = []; const ctx = require('./open-past').pastCtx(true, space);
   for (const [sid, w] of open) { const u = uxOf(w); chats.push({ id: w.id, sid: sid.startsWith('ws:') ? null : sid, title: w.title, at: Math.max(w.lastOutputAt || 0, w.claudeSidAt || 0, 0), open: true, state: u === 'waiting' ? 'wait' : u === 'busy' ? 'busy' : '' }); }
@@ -315,13 +317,13 @@ async function memShare(key, on) {
 }
 
 const guard = (fn) => async (e, ...a) => { if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' }; try { return await fn(...a); } catch { return { ok: false, reason: 'invalid' }; } };
-ipcMain.handle('pj:list', guard(list));
-ipcMain.handle('pj:detail', guard(detail));
+ipcMain.handle('pj:list', guard(() => list()));
+ipcMain.handle('pj:detail', guard((key) => detail(key)));
 ipcMain.handle('pj:pick', guard(() => (usable() ? pickFolder() : { ok: false, reason: 'invalid' })));
-ipcMain.handle('pj:create', guard(create));
+ipcMain.handle('pj:create', guard((o) => create(o)));
 ipcMain.handle('pj:patch', guard(patch));
-ipcMain.handle('pj:start', guard(start));
-ipcMain.handle('pj:open', guard(openChat));
+ipcMain.handle('pj:start', guard((key, text) => start(key, text)));
+ipcMain.handle('pj:open', guard((key, sid) => openChat(key, sid)));
 ipcMain.handle('pj:chat', guard(setChat));
 ipcMain.handle('pj:mems', guard(memList));
 ipcMain.handle('pj:mem', guard(memOne));

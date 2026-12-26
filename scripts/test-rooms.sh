@@ -69,7 +69,8 @@ mem() { # <폴더> <이름> <종류> <범위> <load> <글>
   printf -- '---\nname: %s\ndescription: %s\nmetadata:\n  type: %s\n  tags: [%s]\n  scope: %s\n  load: %s\n---\n%s\n' "$2" "$6 설명" "$3" "$(printf '%s' "$4" | sed 's/^[a-z]*://; s,/.*,,; s/global/me/')" "$4" "$5" "$6 배포 순서와 원고 마감 본문" > "$1/$2.md"
 }
 cfg() { printf '{"v":1,"items":{"blog/blog":{"name":"블로그","made":1766000000000%s},"shop/shop":{"name":"가게","made":1766000000000}}}' "$1" > "$DATA/project-config.json"; }
-talk() { mkdir -p "$PROJ/-tmp-talk"; printf '{"type":"user","timestamp":"%sT01:00:00Z","cwd":"/tmp/talk","sessionId":"%s","message":{"content":"%s 배포 순서 이야기를 했다"}}\n{"type":"user","timestamp":"%sT01:01:00Z","sessionId":"%s","message":{"content":"둘째 글 %s 원고 마감"}}\n' "$TODAY" "$1" "$2" "$TODAY" "$1" "$2" > "$PROJ/-tmp-talk/$1.jsonl"; }
+# 대화 시각은 지금: 굳은 시각이면 한 시간 뒤부터 「옛 세션」(todos.md R20)으로 읽혀 하루 중 때에 따라 실패한다
+talk() { local now; now=$(date -u +%Y-%m-%dT%H:%M:%SZ); mkdir -p "$PROJ/-tmp-talk"; printf '{"type":"user","timestamp":"%s","cwd":"/tmp/talk","sessionId":"%s","message":{"content":"%s 배포 순서 이야기를 했다"}}\n{"type":"user","timestamp":"%s","sessionId":"%s","message":{"content":"둘째 글 %s 원고 마감"}}\n' "$now" "$1" "$2" "$now" "$1" "$2" > "$PROJ/-tmp-talk/$1.jsonl"; }
 setup() {
   rm -rf "$PROJ" "$DATA"; mkdir -p "$MEM_D/journal" "$DATA/state" "$DATA/logs" "$DATA/projects/blog/blog" "$DATA/projects/shop/shop"
   mem "$MEM_D" rule-one feedback global always MAINRULE; mem "$MEM_D" shop-note project project:shop/shop scope MAINMEM
