@@ -175,6 +175,12 @@ def cmd_open(data, args):
     if has_bad(cwd) or "|" in cwd or len(cwd.encode("utf-8", "replace")) > 1024:
         say_err(T("거부: 폴더 경로가 올바르지 않습니다(제어 문자·| 또는 너무 긺).", "Rejected: invalid folder path (control characters, |, or too long).")); return 2
     ptitle = None
+    if project is None:   # 메모리를 따로 두는 프로젝트의 대화가 연 하위 세션은 그 프로젝트를 따른다(project-memory R6)
+        import rooms
+        try: got = rooms.env_line(data, os.environ.get("CLAUDE_CODE_SESSION_ID", ""), os.environ.get("MARU_PROJECT", ""))
+        except rooms.RoomError:
+            say_err(T("거부: 이 대화의 프로젝트를 확인하지 못했습니다.", "Rejected: could not tell which project this conversation belongs to.")); return 2
+        if "\t" in got: project = got.split("\t")[0]
     if project is not None:
         tag, _, slug = project.partition("/")
         pdata = data

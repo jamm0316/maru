@@ -13,7 +13,7 @@ import argparse, datetime, glob, hashlib, json, os, re, stat, subprocess, sys, t
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import memmeta, metrics, recall
+import memmeta, metrics, recall, rooms
 
 BATCH = 30
 MAX_ASKS = 120        # 한 밤에 판정하는 글 수. 넘으면 가장 새 것부터
@@ -43,11 +43,12 @@ def _epoch(ts):
     except ValueError: return None
 
 
-def asks(projects, since, now, extra=()):
+def asks(projects, since, now, extra=(), data=""):
     """since 뒤에 사용자가 직접 쓴 글 [(시각, 글, 같은 대화의 직전 글)] 시간순. 기계 글·맞장구·아주 짧은 글은 뺀다."""
     out, seen = [], set()
+    shown = rooms.sid_shown(data) if data else lambda s: True   # 메모리를 따로 두는 프로젝트의 글은 보지 않는다
     for f in glob.glob(os.path.join(projects, "*", "*.jsonl")):
-        if metrics.skip_dir(os.path.basename(os.path.dirname(f)), extra): continue
+        if metrics.skip_dir(os.path.basename(os.path.dirname(f)), extra) or not shown(os.path.basename(f)[:-6]): continue
         try:
             st = os.lstat(f)
             if not stat.S_ISREG(st.st_mode) or st.st_mtime < since: continue
@@ -131,7 +132,7 @@ def main():
     if not now - keep <= since <= now: since = now - keep   # nan·미래 값도 여기서 걸린다
     rs = rules(a.mem)
     if not rs: return 0
-    todo = asks(a.projects, since, now, tuple(metrics.proj_name(e) for e in a.exclude if e))[-max(a.max, 1):]
+    todo = asks(a.projects, since, now, tuple(metrics.proj_name(e) for e in a.exclude if e), a.data)[-max(a.max, 1):]
     if not todo: return 0
     if a.dry_run:
         print("필요했던 기억 판정: 대상 글 %d개, 규칙 %d개" % (len(todo), len(rs))); return 0

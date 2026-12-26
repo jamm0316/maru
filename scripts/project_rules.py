@@ -4,8 +4,10 @@
 """프로젝트 지침 주입. context-delta.sh(사용자 글마다)와 session-context.sh(압축 뒤)가 부른다. 모델 호출 없음.
 
   사용: project_rules.py <data> <ko|en> <MARU_PROJECT>   (stdin = 훅 입력 JSON)
+        project_rules.py --owner <data> <ko|en> <대화 id>   (회고가 부른다: 이 대화가 속한 프로젝트를 알리는 문장, 없으면 빈 글)
   설정: <data>/project-config.json (앱이 쓴다) 의 items[<태그/슬러그>].rules
-  소속: <data>/project-sessions.json 에 이 대화의 줄이 있으면 그 key(빈 값은 사용자가 프로젝트에서 뺀 대화), 없으면 MARU_PROJECT
+  소속: <data>/project-sessions.json 에 이 대화의 줄이 있으면 그 key(빈 값은 사용자가 프로젝트에서 뺀 대화), 없으면 MARU_PROJECT,
+        그것도 없으면 <data>/state/project-kids/<대화 id>(하위 세션은 앱이 대화 줄을 적지 않으므로 훅이 남긴다. 회고와 대화 검색이 읽는다)
   상태: <data>/state/project-rules/<대화 id> 에 마지막으로 낸 지침의 표지. 같으면 아무것도 내지 않는다. 압축(source=compact) 뒤에는 늘 다시 낸다.
 표준 라이브러리만 쓴다. 어떤 오류에도 세션을 막지 않는다.
 """
@@ -40,7 +42,30 @@ def key_of(data, sid, env_project):
     rows = o.get("rows") if o else None
     for r in reversed(rows if isinstance(rows, list) else []):
         if isinstance(r, dict) and r.get("sid") == sid and isinstance(r.get("key"), str): return r["key"] if KEY_RE.match(r["key"]) else ""
-    return env_project if KEY_RE.match(env_project) else ""
+    return env_project if KEY_RE.match(env_project) else kid_key(data, sid)
+
+
+def kid_key(data, sid):
+    if not SID_RE.match(sid): return ""
+    try:
+        fd = os.open(os.path.join(data, "state", "project-kids", sid), os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(fd, encoding="utf-8") as f: k = f.read(200).strip()
+    except (OSError, ValueError):
+        return ""
+    return k if KEY_RE.match(k) else ""
+
+
+def note_kid(data, sid, env_project):
+    """앱이 대화 줄을 적지 않은 대화(하위 세션)의 소속을 한 번 남긴다. 사용자가 만든 프로젝트일 때만."""
+    if not SID_RE.match(sid) or not KEY_RE.match(env_project) or kid_key(data, sid) == env_project: return
+    o = read_json(os.path.join(data, "project-config.json"))
+    if not o or not isinstance(o.get("items"), dict) or env_project not in o["items"]: return
+    d = os.path.join(data, "state", "project-kids")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    if os.path.islink(d): return
+    tmp = os.path.join(d, ".%s.%d" % (sid, os.getpid()))
+    with open(tmp, "w", encoding="utf-8") as f: f.write(env_project + "\n")
+    os.replace(tmp, os.path.join(d, sid))
 
 
 def rules_of(data, key):
@@ -104,11 +129,31 @@ def output(data, lang, env_project, inp):
     return head + "<maru-project-rules>\n" + text + "\n</maru-project-rules>\n"
 
 
+# @MX:ANCHOR [pj-owner] 회고에 이 대화의 프로젝트를 알려 기억이 그 프로젝트의 것으로 남게 한다
+# @MX:SPEC docs/specs/projects.md
+def owner(data, lang, sid):
+    key = key_of(data, sid, "") if SID_RE.match(sid) else ""
+    o = read_json(os.path.join(data, "project-config.json")) if key else None
+    if not o or not isinstance(o.get("items"), dict) or not isinstance(o["items"].get(key), dict): return ""
+    tag = key.split("/")[0]
+    if lang == "en":
+        return ("This conversation belongs to the project `%s` that the user made. For a fact, decision or rule about this project's work, make `%s` the first tag of the memory and set `scope: project:%s`. "
+                "Use the same key for this project's journal and to-do lines. Use a wider scope only for what the user said applies everywhere.\n") % (key, tag, key)
+    return ("이 대화는 사용자가 만든 프로젝트 `%s` 에 속한다. 이 프로젝트의 일에 관한 사실·결정·규칙은 기억의 첫 태그를 `%s`, `scope: project:%s` 로 적는다. "
+            "이 프로젝트의 일지와 할 일 줄에도 같은 키를 쓴다. 사용자가 어디서나 그렇게 하라고 한 것만 넓은 범위로 적는다.\n") % (key, tag, key)
+
+
 def main(argv):
     try:
+        if len(argv) == 5 and argv[1] == "--owner":
+            if argv[2].startswith("/"): sys.stdout.write(owner(argv[2], argv[3], argv[4]))
+            return
         if len(argv) < 4 or not argv[1].startswith("/"): return
         inp = json.loads(sys.stdin.buffer.read(1 << 20).decode("utf-8", "replace"))
-        if isinstance(inp, dict): sys.stdout.write(output(argv[1], argv[2], argv[3], inp))
+        if not isinstance(inp, dict): return
+        try: note_kid(argv[1], str(inp.get("session_id") or ""), argv[3])
+        except (OSError, ValueError): pass
+        sys.stdout.write(output(argv[1], argv[2], argv[3], inp))
     except Exception:
         return
 

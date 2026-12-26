@@ -1001,7 +1001,7 @@ t('memories:edit/undo: 보낸 창 확인, slug 는 목록과 대조, 스크립�
   assert.ok(/ipcMain\.handle\('memories:undo', \(e, slug\) => \(SYS\.fromMain\(e\)/.test(h));
   assert.ok(h.includes("cur.items.some((m) => m.slug === slug)"), 'slug 는 main 의 기억 목록에 있어야 한다');
   assert.ok(h.includes("/^[a-z0-9][a-z0-9_-]{0,79}$/"), 'slug 이름 규칙');
-  assert.ok(h.includes("spawn('/bin/bash', [path.join(ROOT, 'scripts', 'mem-edit.sh'), mode, f]"), '셸 문자열 없이 고정 argv');
+  assert.ok(h.includes("spawn('/bin/bash', [path.join(ROOT, 'scripts', o.script || 'mem-edit.sh'), mode, f]"), '셸 문자열 없이 고정 argv');
   assert.ok(h.includes('if (memEditBusy) return'), '한 번에 하나');
   assert.ok(h.includes('t.length > 2000'), '지시 길이 상한');
   const pre = srcText('preload.js');
@@ -1738,7 +1738,7 @@ t('mergeMemoryScopes: 회사의 me-- 사본은 목록에서 빠지고 id·링크
 t('기억 보기 main: 하나의 목록·편집 환경(주인 칸)·알림·레벨 소스 점검', () => {
   const src = srcText('main/inbox-setup.js');
   assert.ok(/L\.memScopes\(sp\.curSpace\(\)/.test(src) && /L\.memSlugParse\(slug, memScopesNow\(\)\)/.test(src));
-  assert.ok(/ST\.spaceVarsOf\(ps\.space\)/.test(src)); // 기억의 주인 칸 환경으로(개인 기억은 개인 계정)
+  assert.ok(/memScript\(ps\.space, mode, f/.test(src)); // 기억의 주인 칸 환경으로(개인 기억은 개인 계정)
   assert.ok(/for \(const s of memScopesNow\(\)\) memWatchScope\(s\.space, out, upd\)/.test(src)); // 알림도 전체
   assert.ok(/curSpace\(\) !== 'me'\) return \{ show: false/.test(src)); // 회사 칸에서 개인 기억 폴더를 읽지 않는다
   assert.ok(/L\.memScopes\(sp\.curSpace\(\)/.test(srcText('main/state.js')));

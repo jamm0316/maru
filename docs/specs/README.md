@@ -41,6 +41,7 @@
 | 기능 소개(시점별 사용법 안내) | [tips.md](tips.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 | 오늘의 재주(날짜로 넘어가는 능력 소개) | [tricks.md](tricks.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 | 프로젝트(대화·지침·폴더) | [projects.md](projects.md) | `app/lib/projects.js`, `app/main/projects.js`, `app/renderer/renderer-projects.js`, `scripts/project_rules.py` | `app/tests/projects.js`, `scripts/test-projects.sh` |
+| 프로젝트만의 메모리(전체 메모리 사용) | [project-memory.md](project-memory.md) | `scripts/rooms.py`, `scripts/room.sh`, `scripts/mem-room.sh`, `app/main/projects.js` | `scripts/test-rooms.sh`, `app/tests/projects.js` |
 | 마루 리캡(상반기·한 해 돌아보기) | [recap.md](recap.md) | `app/lib/recap.js`, `app/main/recap.js`, `app/renderer/renderer-recap.js`, `prompts/recap-*.md` | `app/tests/recap.js` |
 | 백업과 되살리기 | [backup.md](backup.md) | `app/lib/backup.js`, `app/main/backup.js`, `app/renderer/renderer-settings.js` | `app/tests/backup.js` |
 | 앱 오류 기록과 진단 파일 | [diag.md](diag.md) | `app/lib/diag.js`, `app/main/diag.js`, `app/renderer/renderer-settings.js` | `app/tests/diag.js` |

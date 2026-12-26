@@ -97,6 +97,8 @@ trap 'housekeeping; merge_pending_projects; rm -rf "$LOCK"' EXIT   # 어느 길�
 # 잠금을 기다리는 사이 앱이 「처음부터 다시 시작」 했을 수 있다: 잠금을 쥔 뒤 한 번 더 본다
 if reset_blocks "$tp"; then log "[$short] 잠금 대기 중 처음부터 다시 시작됨 — 회고하지 않음"; record_outcome reflect skip reset; exit 10; fi
 
+# 「전체 메모리 사용」을 끈 프로젝트의 대화면 그 프로젝트의 기억 폴더에 적는다. 스위치가 이 잠금 안에서 바뀌므로 잠금을 쥔 뒤에 정한다(project-memory)
+if ! maru_room "$sid"; then env_fail "[$short] 이 대화의 메모리 폴더를 정하지 못함 — 재시도 대상"; exit 11; fi
 txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
 
 # 진행 상태: 이미 다이제스트한 transcript 줄 수
@@ -141,6 +143,8 @@ build_skills_view
 # 값 안의 {{키}} 가 다시 치환되지 않게 맨 뒤에 둔다.
 DKEYS=$STATE/design-keys.$$
 INBOX_SNAP=$STATE/inbox-snap.$$   # 회고에 넘긴 수신함 줄(성공하면 inbox_consume 이 수신함에서 뺀다)
+# 사용자가 만든 프로젝트의 대화면 그 프로젝트를 알려 준다(projects R15). 만든 적이 없으면 파이썬을 띄우지 않는다
+PJ_OWNER=""; [ -f "$MARU_DATA/project-config.json" ] && PJ_OWNER=$(python3 -I "$SCRIPTS/project_rules.py" --owner "$MARU_DATA" "${MARU_LANG:-ko}" "$sid" 2>/dev/null)
 PDOCS=$(design_prompt_docs "$dg" "$DKEYS")
 # 마루가 익힌 절차의 이름(R66): 그것을 쓴 세션이면 고친 일이 있었는지 꼭 보게 한다
 LEARNED=$(python3 -I "$MARU_HOME/scripts/skill-learn.py" names "$MARU_DATA" --skills "$SKILLS" 2>/dev/null | head -1)
@@ -148,9 +152,10 @@ LEARNED=$(python3 -I "$MARU_HOME/scripts/skill-learn.py" names "$MARU_DATA" --sk
 prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/reflect-prompt.md")" LEARNED="$LEARNED" MEMORY_DIR="$MEM" STAGE_DIR="$STAGE" SKILLS_DIR="$SKILLS_VIEW" SID8="$short" TODAY="$(local_date_plus 0)" DUE30="$(local_date_plus 30)" DUE90="$(local_date_plus 90)" CURRENT_TODOS="$(current_todos_text)" RECENT_MARKS="$(recent_marks_text)" OPEN_PROJECTS="$(open_projects_text)" PROJECT_DOCS="$PDOCS" INDEX_BYTES="$(mem_index_bytes "$MEM")" INDEX_MAX="$MEM_INDEX_MAX" INBOX="$(inbox_snapshot "$INBOX_SNAP")")
 
 ---
-다이제스트 파일: $dg"
+${PJ_OWNER:+$PJ_OWNER
+}다이제스트 파일: $dg"
 # 되돌림 창을 최소화하려고 스냅샷은 모델 호출 직전에 뜬다(lib.sh txn_begin 설명 참고)
-TXN=$STATE/txn.reflect
+TXN=${TXN_HOME:-$STATE}/txn.reflect
 mem_index_prepare "$MEM"   # 전체 목록 INDEX.txt 가 없으면 MEMORY.md 로 만든다(스냅샷 앞)
 hist_save_before "회고"
 txn_begin "$MEM" "$TXN" || { env_fail "[$short] 기억 폴더 스냅샷 실패 — 건너뜀(MEM 경로·권한 확인)"; txn_end "$TXN"; rm -rf "$STAGE"; exit 11; }
@@ -284,6 +289,7 @@ jlabel=$(basename "${jcwd:-/}" 2>/dev/null); [ "$jlabel" = / ] && jlabel=""
 journaled=""
 # 이 세션의 마지막 대화 시각(epoch). 일지는 이 날짜에 적고, 할 일은 더 새 세션이 적은 태그를 덮지 않는다(R6, todos.md R20). 못 구하면 비워 지금 시각을 쓴다.
 MARU_SESSION_AT=$(python3 -I "$SCRIPTS/session_at.py" "$tp" "$total" 2>/dev/null); export MARU_SESSION_AT
+python3 -I "$SCRIPTS/rooms.py" pin "$STAGE" || rm -f "$STAGE/todos.txt" "$STAGE/decisions.txt" "$STAGE/projects.txt" "$STAGE/suggestions.txt"   # 메모리를 따로 두는 프로젝트면 그 프로젝트의 것으로 고정(project-memory R5)
 apply_projects "$STAGE/projects.txt"          # 새 프로젝트 등록: 아래 일지·할 일이 같은 실행의 새 슬러그를 참조할 수 있게 먼저 적용(lib.sh)
 apply_design_docs "$STAGE/design" "$DKEYS" "$short"   # 프로젝트 설계 문서: 검증을 통과한 것만 설치, 거부되면 기존 문서 유지(lib.sh). 새벽 정리(dream)는 문서를 고치지 않는다
 apply_decision_candidates "$STAGE/decisions.txt"   # 놓친 결정 후보: 검증 뒤 data/state/decision-candidates.txt 에 쌓기만 한다(설계 문서의 결정은 고치지 않는다; lib.sh)
@@ -314,5 +320,5 @@ case $hrc in
 esac   # 1(실패)은 hist_commit 이 로그와 알림을 남겼다
 space_move_mem   # 회사 소속 기억은 회사 칸이 원본이다(spaces.md). 이 회고의 커밋 뒤, 잠금을 쥔 채
 # 새벽 정리가 부른 밀린 회고(MARU_SWEEP)에서는 하지 않는다: 정리가 곧 전체를 대조하고, 잠금을 오래 쥔다
-[ -z "${MARU_SWEEP:-}" ] && nohup bash "$SCRIPTS/todo-settle.sh" "$jcwd" </dev/null >/dev/null 2>&1 &   # 남은 할 일이 이미 끝났는지 스스로 확인(todos.md R25). 떼어 내 돌고, 이 회고의 잠금이 풀린 뒤에 쓴다
+[ -z "${MARU_SWEEP:-}" ] && [ -z "${MARU_ROOM:-}" ] && nohup bash "$SCRIPTS/todo-settle.sh" "$jcwd" </dev/null >/dev/null 2>&1 &   # 남은 할 일이 이미 끝났는지 스스로 확인(todos.md R25). 떼어 내 돌고, 이 회고의 잠금이 풀린 뒤에 쓴다
 exit 0

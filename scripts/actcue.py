@@ -69,6 +69,13 @@ def main(argv):
     if inp.get("tool_name") != "Bash" or inp.get("hook_event_name", "PreToolUse") != "PreToolUse": return
     sid = str(inp.get("session_id") or "")
     if not SESSION_RE.fullmatch(sid): return
+    try:   # 「전체 메모리 사용」을 끈 프로젝트의 대화면 그 기억 폴더. 정하지 못하면 기억을 넣지 않는다(project-memory)
+        import rooms
+        got = rooms.env_line(data, sid, proj) if os.path.lexists(os.path.join(data, "project-config.json")) else ""
+        if got == "-": proj = ""
+        elif got: proj, mem = got.split("\t")
+    except Exception:
+        mem = ""
     cmd = (inp.get("tool_input") or {}).get("command")
     cmd = cmd if isinstance(cmd, str) else ""
     cwd = inp.get("cwd") if isinstance(inp.get("cwd"), str) else ""

@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
-Object.assign(module.exports, { noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
+Object.assign(module.exports, { memList, memOne, memWrite, memShare, roomSync, noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
 const ST = require('./state');
 const { S, ROOT, PERSIST, SMOKE, TEST_UI, wss, wsOf, wsOrder, PROMPT_DIR, proj } = ST;
 const SYS = require('./system');
@@ -252,6 +252,68 @@ function detail(key) {
   return { ok: true, key, name: it.name, desc: it.desc || '', rules: it.rules || '', pin: it.pin === true, archived: it.archived === true, made: it.made, folder: f, chats, others: othersOf(space, key) };
 }
 
+// ---- 메모리: 이 프로젝트의 기억을 보이고, 사용자가 고치거나 지운 것을 scripts/mem-edit.sh 로 쓴다 ----
+// 「전체 메모리 사용」을 끈 프로젝트의 기억은 <data>/rooms/<열쇠 해시>/memory 에 따로 있다(project-memory)
+const roomOf = (space, key) => { const it = itemOf(space, key); return it && it.room === true ? path.join(ST.dataRootOf(space), 'rooms', L.pjRoomId(key), 'memory') : null; };
+const memDir = (space, key) => roomOf(space, key) || require('./inbox-setup').memDirOfScope(space);
+function roomEnv(space, key) { const r = roomOf(space, key); return r ? { MEM: r, MARU_ROOM: key, MARU_PROJECT: key, MARU_BASE_MEM: require('./inbox-setup').memDirOfScope(space) || r, TXN_HOME: path.dirname(r) } : {}; }
+function memRead(space, key, slug) {
+  const md = memDir(space, key); if (!md || typeof slug !== 'string' || !L.MEM_FILE_RE.test(slug + '.md')) return null;
+  try {
+    const p = path.join(md, slug + '.md'); const st = fs.lstatSync(p); if (!st.isFile() || st.nlink !== 1) return null;
+    const r = L.readRegular(p, L.MEMV_FILE_MAX_BYTES, false); if (!r || r.truncated) return null;
+    const m = L.pjMemOf(r.text, slug, st.mtimeMs, key, S.lang, roomOf(space, key) !== null); return m ? { ...m, hash: crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex') } : null;
+  } catch { return null; }
+}
+function memList(key) {
+  const space = spaceNow(); if (!itemOf(space, key)) return { ok: false, reason: 'gone' };
+  const md = memDir(space, key); const share = roomOf(space, key) === null; if (!md) return { ok: false, reason: 'mem' };
+  let names = []; try { names = fs.readdirSync(md); } catch (e) { return e && e.code === 'ENOENT' ? { ok: true, share, items: [] } : { ok: false, reason: 'mem' }; }
+  const items = L.memFileNames(names).slice(0, L.MEMV_FILES_MAX).map((n) => memRead(space, key, n.slice(0, -3))).filter((m) => m && !m.dead);
+  return { ok: true, share, items: items.sort((a, b) => b.at - a.at).map((m) => ({ slug: m.slug, title: m.title, desc: m.desc, at: m.at })) };
+}
+function memOne(key, slug) {
+  const space = spaceNow(); const m = itemOf(space, key) ? memRead(space, key, slug) : null;
+  return m && !m.dead ? { ok: true, slug, title: m.title, desc: m.desc, body: m.body, hash: m.hash } : { ok: false, reason: 'memgone' };
+}
+// mode: set(글 저장) · drop(지우기) · undo(직전 것 되돌리기). 모델을 부르지 않는다
+// @MX:ANCHOR [pj-mem-write] 메모리 창에서 고친 것을 기억 파일에 쓴다
+// @MX:SPEC docs/specs/projects.md
+async function memWrite(key, mode, slug, o) {
+  const space = spaceNow(); if (!usable() || !['set', 'drop', 'undo'].includes(mode) || !isObj(o)) return { ok: false, reason: 'invalid' };
+  const m = itemOf(space, key) ? memRead(space, key, slug) : null; if (!m) return { ok: false, reason: 'memgone' };
+  const q = { hash: String(o.hash || '') };
+  if (mode === 'set') {
+    if (typeof o.body !== 'string' || !o.body.trim() || o.body.length > L.PJ_MEM_BODY_MAX) return { ok: false, reason: 'membody' };
+    q.body = o.body; const d = typeof o.desc === 'string' ? o.desc.trim() : ''; if (!d || [...d].length > L.PJ_MEM_DESC_MAX) return { ok: false, reason: 'memdesc' };
+    if (d !== m.desc) q.desc = d; // 바뀌지 않은 설명은 보내지 않는다(언어별 설명과 색인 줄을 그대로 둔다)
+  }
+  const r = await require('./inbox-setup').memDirect(space, mode, slug, mode === 'undo' ? '' : JSON.stringify(q), roomEnv(space, key));
+  if (r.code === 0) return { ok: true };
+  return { ok: false, reason: r.code === 4 ? 'memchanged' : r.code === 6 ? 'memsecret' : r.code === 12 ? 'membusy' : 'mem' };
+}
+
+// 「전체 메모리 사용」. 설정을 먼저 바꾸고(그때부터 새 글과 회고가 새 자리를 쓴다) 쌓인 것을 옮긴다. 못 옮기면 설정을 되돌린다
+// @MX:ANCHOR [pj-mem-share] 프로젝트의 메모리를 다른 대화와 함께 쓸지 바꾼다
+// @MX:SPEC docs/specs/project-memory.md
+let sharing = false;
+// 옮기다 꺼졌거나 옛 백업을 되살려 설정과 자리가 어긋났으면 설정에 맞춘다. 앱이 켜질 때 칸마다 한 번, 시간 초과 뒤에 한 번
+function roomSync(space) { return require('./inbox-setup').memRoom(space, 'sync').catch(() => null); }
+async function memShare(key, on) {
+  const space = spaceNow(); if (!usable() || typeof on !== 'boolean') return { ok: false, reason: 'invalid' };
+  const it = itemOf(space, key); if (!it) return { ok: false, reason: 'gone' };
+  if ((it.room !== true) === on) return { ok: true, share: on };
+  if (sharing) return { ok: false, reason: 'membusy' };
+  sharing = true;
+  const put = (room) => { const r = L.pjPatch(load(space).cfg.data, key, { room }); return r.ok && saveCfg(space, r.data); };
+  try {
+    if (!put(!on)) return { ok: false, reason: 'save' };
+    const r = await require('./inbox-setup').memRoom(space, on ? 'on' : 'off', key);
+    if (r.code !== 0) { put(on); if (r.code < 0) roomSync(space); return { ok: false, reason: r.code === 12 ? 'membusy' : r.code === 5 ? (on ? 'memfull' : 'memmany') : 'mem' }; }
+    changed(); return { ok: true, share: on };
+  } finally { sharing = false; }
+}
+
 const guard = (fn) => async (e, ...a) => { if (!SYS.fromMain(e)) return { ok: false, reason: 'invalid' }; try { return await fn(...a); } catch { return { ok: false, reason: 'invalid' }; } };
 ipcMain.handle('pj:list', guard(list));
 ipcMain.handle('pj:detail', guard(detail));
@@ -261,3 +323,7 @@ ipcMain.handle('pj:patch', guard(patch));
 ipcMain.handle('pj:start', guard(start));
 ipcMain.handle('pj:open', guard(openChat));
 ipcMain.handle('pj:chat', guard(setChat));
+ipcMain.handle('pj:mems', guard(memList));
+ipcMain.handle('pj:mem', guard(memOne));
+ipcMain.handle('pj:mem-write', guard(memWrite));
+ipcMain.handle('pj:mem-share', guard(memShare));

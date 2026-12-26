@@ -71,6 +71,18 @@ has "지침이 온전함" "$O" RULE_E; has "설계 문서도 남음" "$O" "<maru
 hasnt "직접 연 대화에는 마루가 보고를 받아 간다고 하지 않음" "$O" "받아 간다"
 has "하위 세션에는 그대로" "$(hook session-context.sh SessionStart startup $S2 MARU_PARENT_WS=aaaabbbb MARU_WS=ccccdddd)" "받아 간다"
 
+echo "== 회고에 프로젝트 알리기(R15)"
+python3 -I - "$D" "$S1" "$S2" <<'P'
+import json, sys
+d, a, b = sys.argv[1:]
+row = lambda s, k: {"sid": s, "key": k, "cwd": "/w", "title": "", "at": 1766000000000}
+json.dump({"v": 1, "rows": [row(a, "blog/blog"), row(b, "")]}, open(d + "/project-sessions.json", "w"))
+P
+own() { python3 -I "$REPO/scripts/project_rules.py" --owner "$D" ko "$1"; }
+has "프로젝트의 대화면 범위를 알림" "$(own $S1)" "scope: project:blog/blog"
+empty "뺀 대화면 알리지 않음" "$(own $S2)"; empty "모르는 대화면 알리지 않음" "$(own 33333333-3333-4333-8333-333333333333)"
+[ "$(grep -c 'PJ_OWNER' "$REPO/scripts/reflect.sh")" -ge 2 ] && ok "회고가 부름" || bad "회고가 부름"
+
 echo "== 폴더 없는 프로젝트의 실행"
 F=$T/root; mkdir -p "$F/data/project-files/t/s" "$F/data/other" "$T/bin"; cp -r "$REPO/scripts" "$F/scripts"; F=$(cd "$F" && pwd -P)
 printf '#!/bin/sh\nprintf "%%s\\n" "$@"\n' > "$T/bin/claude"; chmod +x "$T/bin/claude"
@@ -78,6 +90,13 @@ run() { local d=$1; shift; (cd "$d" && env -i PATH="$T/bin:$PATH" HOME="$H" MARU
 O=$(run "$F/data/project-files/t/s"); has "총괄 CLAUDE.md 를 뺌" "$O" "\"claudeMdExcludes\":[\"$F/CLAUDE.md\""
 hasnt "다른 폴더에서는 빼지 않음" "$(run "$F/data/other")" claudeMdExcludes
 O=$(run "$F/data/project-files/t/s" MARU_NO_STATE_HOOKS=1 MARU_NO_USAGE_STATUS=1); has "훅을 안 붙여도 뺌" "$O" claudeMdExcludes
+
+room() { printf '{"v":1,"items":{"t/s":{"name":"글","made":1%s}}}' "$1" > "$F/data/project-config.json"; }
+room ',"room":true'; has "전체 메모리를 끄면 자동 기억을 끔" "$(run "$F/data/project-files/t/s")" '"autoMemoryEnabled":false'
+hasnt "다른 폴더의 대화는 그대로" "$(run "$F/data/other")" autoMemoryEnabled
+room ''; hasnt "전체 메모리를 쓰면 그대로" "$(run "$F/data/project-files/t/s")" autoMemoryEnabled
+printf '{' > "$F/data/project-config.json"; has "설정을 못 읽으면 끔" "$(run "$F/data/project-files/t/s")" '"autoMemoryEnabled":false'
+rm -f "$F/data/project-config.json"; hasnt "설정이 없으면 그대로" "$(run "$F/data/project-files/t/s")" autoMemoryEnabled
 
 # 기억 색인: 폴더 없는 프로젝트의 대화는 마루 폴더 안이지만, git 저장소가 아닌 마루(앱이 관리하는 복사본)에서는 자동 로드가 없어 훅이 낸다
 FM=$F/cp/$(printf '%s' "$F" | sed 's/[^A-Za-z0-9]/-/g')/memory; mkdir -p "$FM"; printf -- '- [IDX_LINE](a.md) — x\n' > "$FM/MEMORY.md"

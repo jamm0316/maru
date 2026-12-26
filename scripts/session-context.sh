@@ -14,6 +14,7 @@ cwd=$(printf '%s' "$input" | jq -r '.cwd // empty | tostring' 2>/dev/null)
 sid=$(printf '%s' "$input" | jq -r '.session_id // empty | tostring' 2>/dev/null)
 # 압축·clear 뒤에는 CLAUDE.md 절(prompts/sections)이 컨텍스트에서 사라지므로 그 세션의 「실림」 기록을 지워 다시 싣게 한다(R37)
 case $sid in ''|*[!0-9A-Za-z_-]*) ;; *) [ -n "${MARU_DATA:-}" ] && rm -f "$MARU_DATA/state/sections/$sid" ;; esac
+. "$SCRIPTS/room.sh" && maru_room "$sid" || exit 0   # 「전체 메모리 사용」을 끈 프로젝트의 대화면 그 기억 폴더로(project-memory)
 # 압축 뒤에는 앞서 준 프로젝트 지침(projects R5)이 컨텍스트에서 사라진다: 맨 앞에 다시 싣고, 그 길이만큼 아래 출력의 상한을 줄인다. 시작·비우기 뒤에는 첫 글에서 context-delta.sh 가 싣는다
 MARU_PJ_RULES=""
 [ -f "${MARU_DATA:-}/project-config.json" ] && MARU_PJ_RULES=$(printf '%s' "$input" | python3 -I "$SCRIPTS/project_rules.py" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}")
@@ -99,6 +100,7 @@ except ValueError:
 # 폴더 없는 프로젝트의 대화(projects R7)는 <data>/project-files 에서 돈다: 총괄의 CLAUDE.md 는 래퍼가 뺐고, 기억의 자동 로드는 마루 폴더가 git 저장소일 때만 된다
 in_pf = inside and os.path.realpath(cwd).startswith(os.path.join(os.path.realpath(data_dir), "project-files") + os.sep)
 if in_pf: inside = os.path.lexists(os.path.join(home, ".git"))
+if os.environ.get("MARU_ROOM"): inside = False   # 끈 프로젝트의 기억은 자동 로드되지 않으므로 늘 여기서 낸다
 new_mem = ""
 if not inside:
     # 저장 구조가 있는 기억 폴더(머리말에 load 가 있다)면 핵심 묶음 + 범위 색인(startmem.py). 옛 형식이면 빈 글이라 아래 MEMORY.md 색인으로 간다.
@@ -293,7 +295,7 @@ except Exception:
 lead = rules_text = ""
 try:
     import startmem
-    rules_text = startmem.rules(mem, LANG_EN)
+    rules_text = startmem.rules(os.environ.get("MARU_BASE_MEM") or mem, LANG_EN)   # 답하는 방식 규칙은 메모리를 따로 두는 프로젝트에도 그대로
     rules_text = rules_text or ""
 except Exception:
     pass

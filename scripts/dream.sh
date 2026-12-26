@@ -60,6 +60,7 @@ fi
 
 # 잠금: 동시에 둘째 dream은 즉시 종료
 DLOCK=$STATE/dream.lock.d
+bash "$SCRIPTS/mem-room.sh" sync >/dev/null 2>&1   # 설정과 자리가 어긋난 프로젝트 메모리를 먼저 맞춘다(project-memory R2). 써 본 적이 없으면 바로 끝난다
 acquire_lock "$DLOCK" 1 || { log "이미 실행 중 — 종료"; exit 0; }
 trap 'rm -rf "$DLOCK"; rotate_log "$LOG"' EXIT
 log "시작 (model=$MODEL, sweep 최대 $MAX_SWEEP, 시간 창 ${SWEEP_HOURS}시간)"
@@ -260,7 +261,10 @@ txn_end "$TXN"
 if [ -z "$reason" ]; then   # 추천·할 일 목록: 기억 트랜잭션과 독립(lib.sh)
   apply_projects "$STAGE/projects.txt"         # 새 프로젝트 등록: 아래 할 일이 새 슬러그를 참조할 수 있게 먼저(lib.sh)
   apply_suggestions "$STAGE/suggestions.txt"   # (옛 방식)
+  # 메모리를 따로 두는 프로젝트의 할 일은 모델이 보지 못했다: 적어 두었다가 통째로 바꾼 뒤 도로 더한다. 적지 못하면 이번에는 할 일을 바꾸지 않는다
+  rm -f "$STAGE/room-todos.txt"; python3 -I "$SCRIPTS/rooms.py" keep-todos "$MARU_DATA" "$STAGE/room-todos.txt" || rm -f "$STAGE/todos.txt"
   apply_todos "$STAGE/todos.txt" replace       # 정리는 전체를 보고 전체 목록을 내므로 통째로 교체(옛 추천보다 우선)
+  [ -f "$STAGE/todos.txt" ] && [ -f "$STAGE/room-todos.txt" ] && apply_todos "$STAGE/room-todos.txt" merge
   apply_goals "$STAGE/goals.txt"               # 목표 장부(기억 폴더 밖 data/goals.txt, 아침 요약의 엮기 재료): 같은 모델 호출에서 나온 것을 통째로 교체
 fi
 rm -rf "$STAGE"

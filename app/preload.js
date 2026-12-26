@@ -98,6 +98,10 @@ contextBridge.exposeInMainWorld('maru', {
   pjStart: (key, text) => ipcRenderer.invoke('pj:start', String(key).slice(0, 40), String(text || '').slice(0, 60000)),
   pjOpen: (key, sid) => ipcRenderer.invoke('pj:open', String(key).slice(0, 40), String(sid).slice(0, 36)),
   pjChat: (sid, key) => ipcRenderer.invoke('pj:chat', String(sid).slice(0, 36), String(key || '').slice(0, 40)),
+  pjMems: (key) => ipcRenderer.invoke('pj:mems', String(key).slice(0, 40)),
+  pjMem: (key, slug) => ipcRenderer.invoke('pj:mem', String(key).slice(0, 40), String(slug).slice(0, 80)),
+  pjMemShare: (key, on) => ipcRenderer.invoke('pj:mem-share', String(key).slice(0, 40), on === true),
+  pjMemWrite: (key, mode, slug, o) => ipcRenderer.invoke('pj:mem-write', String(key).slice(0, 40), String(mode).slice(0, 8), String(slug).slice(0, 80), { hash: String((o && o.hash) || '').slice(0, 64), desc: String((o && o.desc) || '').slice(0, 1000), body: String((o && o.body) || '').slice(0, 60000) }),
   onPjChanged: (cb) => ipcRenderer.on('pj:changed', () => cb()),
   // 프로젝트 추적: 키·상태·짧은 이름 문자열만 싣는다(경로·문장은 받지 않는다). main 이 자기 목록과 대조한다.
   getProjectDetail: (key) => ipcRenderer.invoke('projects:detail', String(key).slice(0, 40)),

@@ -153,6 +153,16 @@ for name, run in (("도구 2번", {"tools": SAFE_TOOLS[:2]}), ("마지막 도구
 b = Box(tools=SAFE_TOOLS[:2]); b.session("good", NOW - 7200); b.groups(refs=[b.refs[-1]] + b.refs[:2]); b.make()
 check("성공한 실행이 하나라도 있으면 씀", b.installed())
 
+print("== 메모리를 따로 두는 프로젝트 (project-memory R5)")
+def room(b, on=True, broken=False):
+    json.dump({"v": 1, "rows": [{"sid": r["s"], "key": "blog/blog", "cwd": "/x", "title": "", "at": 1} for r in b.refs]}, open(b.data + "/project-sessions.json", "w"))
+    with open(b.data + "/project-config.json", "w") as f:
+        f.write("{" if broken else json.dumps({"v": 1, "items": {"blog/blog": {"name": "b", "made": 1, "room": on}}}))
+W = load("skill-watch")
+for name, kw, want in (("끈 프로젝트의 대화면 만들지도 세지도 않음", {}, False), ("켠 프로젝트의 대화면 만들고 셈", {"on": False}, True), ("설정이 깨졌으면 만들지도 세지도 않음", {"broken": True}, False)):
+    b = Box(); room(b, **kw); b.make()
+    check(name, b.installed() == want and (b.nothing() or want) and bool(W.recent_asks(b.projects, 30, (), b.data)) == want)
+
 print("== 모델 답 (R58·R59)")
 b = Box(); b.make("NONE")
 check("NONE 이면 아무것도 만들지 않음", b.nothing() and b.state()["skills"] == [])

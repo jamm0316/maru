@@ -263,12 +263,12 @@ def sessions_of(needed, projects, since, extra, want):
     return out
 
 
-def recent_asks(projects, days, extra):
+def recent_asks(projects, days, extra, data=""):
     """[(시각, 앞 160자, 세션 id|None)] 새것부터 200개까지. 무엇을 빼는지는 mem-needed.py 의 asks() 를 따른다."""
     needed = load_needed()
     now = time.time()
     since = now - days * 86400
-    got = needed.asks(projects, since, now, extra)
+    got = needed.asks(projects, since, now, extra, data)
     got = [(t, txt) for t, txt, _ in reversed(got) if not txt.startswith(BRIEF_HEADS)][:MAX_ASKS]
     sids = sessions_of(needed, projects, since, extra, {(int(t), txt) for t, txt in got})
     return [(t, txt[:ASK_CHARS], sids.get((int(t), txt))) for t, txt in got]
@@ -353,7 +353,7 @@ def cmd_repeats(a):
             pass
     if not os.path.isdir(a.projects):
         print("되풀이 부탁: 대화 기록 폴더가 없음"); return 0
-    asks = recent_asks(a.projects, a.days, excluded(a.exclude))
+    asks = recent_asks(a.projects, a.days, excluded(a.exclude), a.data)
     groups = []
     if len(asks) >= MIN_ASKS:
         skills = installed(a.skills)

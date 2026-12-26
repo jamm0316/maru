@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 from textclean import strip_bad, neutralize_body, looks_secret, valid_src_cwd   # noqa: E402
 from todo_cli import load_rows, hide_done   # noqa: E402
+import rooms   # noqa: E402
 
 REPOS_MAX, COMMITS_MAX, JOURNAL_MAX, PR_MAX, CLOSE_MAX, DAYS = 5, 25, 80, 6, 8, 3
 ITEM = re.compile(r"^- \[(한 일|결정)\] \(\d{1,2}\) (.+)$")
@@ -149,7 +150,7 @@ def repo_facts(repos, texts):
 def cmd_prompt(data, mem, repos, decisions, tmpl, job):
     items = []
     for n in ("todos.txt", "todos-maru.txt"):
-        items += hide_done(load_rows(os.path.join(data, n)), os.path.join(data, "todo-done.txt"), time.time())
+        items += [x for x in hide_done(load_rows(os.path.join(data, n)), os.path.join(data, "todo-done.txt"), time.time()) if rooms.visible(data, rooms.row_key(x[0], x[4]))]
     if not items:
         return 3
     facts = [l for l in lines_of(decisions) if l and l != "(없음)"]

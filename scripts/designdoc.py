@@ -199,6 +199,10 @@ def cmd_doc(data, args):
     if len(keys) != 1 or len(args) - len(keys) > 1:
         sys.stderr.write(T("사용법: maru project doc <태그/슬러그> [--show]\n", "Usage: maru project doc <tag/slug> [--show]\n")); return 2
     key = keys[0]
+    if os.environ.get("MARU_TALK"):
+        import rooms
+        if not rooms.visible(data, key):
+            sys.stderr.write(T("이 대화에서는 볼 수 없는 문서입니다(「전체 메모리 사용」을 끈 프로젝트).\n", "This conversation cannot see that doc (\"Use all memory\" is off for a project).\n")); return 1
     rows = {k: (ti, op) for k, ti, op in registry(data)}
     if key not in rows:
         sys.stderr.write(T("등록된 프로젝트가 아닙니다(maru project list 로 확인): ", "Not a registered project (see maru project list): ") + strip_bad(key)[:60] + "\n"); return 2
@@ -671,7 +675,8 @@ def cmd_prompt_docs(data, args):
             with open(dgf, "rb") as fh: digest = fh.read(2 << 20).decode("utf-8", "replace")
     except OSError:
         pass
-    rows = [(k, ti) for k, ti, op in registry(data) if op]
+    import rooms
+    rows = [(k, ti) for k, ti, op in registry(data) if op and rooms.visible(data, k)]
     pick = []
     me = os.environ.get("MARU_PROJECT", "")
     for k, ti in rows:
@@ -792,12 +797,13 @@ def context_index(data, journal_dir, libdir, lang):
     """Maru 세션용: 문서가 골격이 아닌 열린 프로젝트 색인(최대 20개·2000자). 없으면 ''."""
     global LANG
     LANG = lang
+    import rooms
     rows = {k: (ti, op) for k, ti, op in registry(data)}
     order = open_project_lines(os.path.join(data, "projects.txt"), os.path.join(data, "project-state.json"), journal_dir, 200)
     lines, changed, unseen = [], [], []
     for ln in order:
         k = ln.split(" — ", 1)[0]
-        if k not in rows or not rows[k][1]: continue
+        if k not in rows or not rows[k][1] or not rooms.visible(data, k): continue
         tag, slug = split_key(k)
         text = read_doc(doc_path(data, tag, slug)) if tag else None
         if text is None or is_skeleton(text): continue

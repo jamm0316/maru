@@ -19,7 +19,7 @@ import argparse, datetime, fcntl, glob, hashlib, importlib.util, json, os, re, s
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import maru_ui, metrics, recall, textclean
+import maru_ui, metrics, recall, rooms, textclean
 
 STATE_NAME = "maru-skills.json"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
@@ -1010,7 +1010,8 @@ def cmd_make(a):
         if (count >= CAP_SKILLS or desc_sum >= CAP_DESC) and not evictable(st, a.skills):
             return 0
         extra = tuple(metrics.proj_name(e) for e in a.exclude if e)
-        run, ref = find_run(a.projects, group["refs"], extra)
+        shown = rooms.sid_shown(a.data)   # 부탁을 센 뒤에 메모리를 따로 두기로 한 프로젝트의 대화는 근거로 쓰지 않는다(project-memory R5)
+        run, ref = find_run(a.projects, [r for r in group["refs"] if shown(r["s"])], extra)
         if not run:
             mark_tried(path, st, batch, group)  # 다음 밤에는 다음 묶음을 본다
             return 0

@@ -375,7 +375,10 @@ def _find(proc, req, state):
     kw = parse_need(_answer(proc, need_prompt(req.get("q"), req.get("prev"), req.get("ctx")), state, box))
     if kw is None: return "bad", []
     if not kw: return "none", []
-    recall.recall(j["mem"], j["data"], " , ".join(kw), "", j.get("tag"), j.get("keys") or [], {}, j.get("cwd") or "", use_vec=False)
+    # 이 풀은 모든 대화가 함께 쓴다: 글마다 그 대화의 프로젝트를 정했다가 푼다(project-memory R1·R7)
+    os.environ["MARU_ROOM"] = str(j.get("mroom") or "")
+    try: recall.recall(j["mem"], j["data"], " , ".join(kw), "", j.get("tag"), j.get("keys") or [], {}, j.get("cwd") or "", use_vec=False)
+    finally: os.environ.pop("MARU_ROOM", None)
     seen, shown = set(j.get("seen") or []), set(j.get("shown") or [])
     cands = [r for r in recall.pick_cands() if r["doc"]["id"] not in shown and ctxdelta.ckey(r["doc"].get("scope"), r["doc"].get("desc", "")) not in seen]
     if not cands: return "ok", []

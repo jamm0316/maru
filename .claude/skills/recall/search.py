@@ -31,6 +31,35 @@ def roots():
     return out
 
 
+def room_filter():
+    """「전체 메모리 사용」을 끈 마루 프로젝트의 대화는 그 프로젝트의 대화에서만 찾는다. (대화 id) -> 보여도 되는가.
+    이 파일은 계정 폴더에 복사되어 돌므로 마루 폴더를 찾아 scripts/rooms.py 를 쓴다. 끈 프로젝트가 있는데 읽지 못하면 아무것도 내지 않는다."""
+    env = os.environ
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+    try:
+        with open(os.path.expanduser("~/.config/maru/root"), encoding="utf-8") as f:   # 앱이 고른 마루 폴더
+            picked = f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        picked = ""
+    homes = [h for h in (env.get("MARU_HOME"), here, picked, os.path.expanduser("~/.maru"), os.path.expanduser("~/maru")) if h and os.path.isfile(os.path.join(h, "scripts", "rooms.py"))]
+    datas = [env["MARU_DATA"]] if env.get("MARU_DATA") else [os.path.join(h, "data") for h in homes]
+    datas = [d for d in dict.fromkeys(datas) if os.path.lexists(os.path.join(d, "project-config.json"))]
+    if not datas:
+        return lambda s: True
+    try:
+        if not homes:
+            raise ImportError("rooms")
+        sys.path.insert(0, os.path.join(homes[0], "scripts"))
+        sys.dont_write_bytecode = True   # 마루 폴더에 __pycache__ 를 남기지 않는다
+        import rooms
+        for d in datas:
+            rooms.enter(d, env.get("CLAUDE_CODE_SESSION_ID", ""), env.get("MARU_PROJECT", ""))
+        fs = [rooms.sid_shown(d) for d in datas]
+        return (lambda s: any(f(s) for f in fs)) if env.get("MARU_ROOM") else (lambda s: all(f(s) for f in fs))
+    except Exception:
+        return lambda s: False
+
+
 def texts(d):
     """(role, text) for user string content / text blocks only."""
     t = d.get("type")
@@ -109,12 +138,13 @@ def do_search(a):
     terms = [t.lower() for t in a.terms]
     cutoff = time.time() - a.days * 86400
     res = []
+    shown = room_filter()
     for root, src in roots():
         for p in glob.glob(os.path.join(root, "*", "*.jsonl")):
             slug = os.path.basename(os.path.dirname(p))
             if a.project and a.project.lower() not in slug.lower():
                 continue
-            if os.path.getmtime(p) < cutoff:
+            if not shown(os.path.basename(p)[:-6]) or os.path.getmtime(p) < cutoff:
                 continue
             r = scan_file(p, terms, a.context)
             if r:
@@ -140,7 +170,8 @@ def do_search(a):
 
 
 def do_session(a):
-    paths = [p for root, _s in roots() for p in glob.glob(os.path.join(root, "*", a.session + "*.jsonl"))]
+    shown = room_filter()
+    paths = [p for root, _s in roots() for p in glob.glob(os.path.join(root, "*", a.session + "*.jsonl")) if shown(os.path.basename(p)[:-6])]
     if not paths:
         print("세션을 찾을 수 없음"); return
     msgs = []

@@ -3,9 +3,11 @@
 # @MX:SPEC docs/specs/memory-loop.md
 # 쓰는 법(앱이 부른다):
 #   mem-edit.sh edit <파일.md>   표준입력: 사용자 지시(1~2000자). 그 파일과 색인의 그 줄만 고칠 수 있다.
-#   mem-edit.sh undo <파일.md>   직전 edit 1건을 되돌린다. 그 뒤 파일·색인 줄이 다시 바뀌었으면 거부한다.
+#   mem-edit.sh set <파일.md>    표준입력: {"hash","desc","body"} JSON. 사용자가 쓴 글로 바꾼다(모델 없음, projects R14). hash 는 연 때의 파일 sha256
+#   mem-edit.sh drop <파일.md>   표준입력: {"hash"} JSON. `status: deprecated` 로 바꿔 더 쓰지 않는다(파일은 남는다)
+#   mem-edit.sh undo <파일.md>   직전 edit·set·drop 1건을 되돌린다. 그 뒤 파일·색인 줄이 다시 바뀌었으면 거부한다.
 # 표준출력 마지막 줄: 모델의 한 줄 요약(edit 성공·변경 없음) 또는 거부 까닭.
-# 종료 코드: 0 고침 / 10 변경 없음 / 11 되돌림(검사 실패·모델 실패) / 12 잠금 못 얻음 / 13 기억 폴더가 이미 어긋남 / 2 입력 거부 / 69 환경 오류
+# 종료 코드: 0 고침 / 4 연 뒤에 기억이 바뀜 / 6 비밀값처럼 보임(set) / 10 변경 없음 / 11 되돌림(검사 실패·모델 실패) / 12 잠금 못 얻음 / 13 기억 폴더가 이미 어긋남 / 2 입력 거부 / 69 환경 오류
 # 안전: 회고와 같은 잠금(lock.d)·스냅샷(txn)·검사(mem_validate)를 쓴다. 바뀐 경로가 그 파일과 색인 밖이면 되돌린다(R44).
 MODEL="${MEMEDIT_MODEL:-sonnet}"
 CLAUDE_TIMEOUT="${MEMEDIT_TIMEOUT:-180}"
@@ -18,7 +20,7 @@ log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 say() { printf '%s\n' "$1"; }
 
 mode=${1:-}; f=${2:-}
-case $mode in edit|undo) ;; *) say "usage: mem-edit.sh edit|undo <file.md>"; exit 2;; esac
+case $mode in edit|set|drop|undo) ;; *) say "usage: mem-edit.sh edit|set|drop|undo <file.md>"; exit 2;; esac
 # 파일 이름: 앱의 기억 목록 규칙(MEM_FILE_RE)과 같다. 색인·폴더 밖 경로는 받지 않는다.
 if ! [[ "$f" =~ ^[a-z0-9][a-z0-9_-]{0,79}\.md$ ]] || [ "$f" = MEMORY.md ]; then say "$(T "기억 파일 이름이 올바르지 않습니다." "Invalid memory file name.")"; exit 2; fi
 [ -d "$MEM" ] || { say "$(T "기억 폴더가 없습니다." "The memory folder does not exist.")"; exit 69; }
@@ -38,15 +40,17 @@ if not t or len(t) > int(sys.argv[1]): sys.exit(3)
 sys.stdout.write(t)' "$INSTR_MAX") || { say "$(T "지시가 비었거나 너무 깁니다(2000자 안쪽)." "The request is empty or too long (2000 characters max).")"; exit 2; }
 fi
 
+case $mode in set|drop) instr=$(head -c 200000) ;; esac
+
 LOCK=$STATE/lock.d
 acquire_lock "$LOCK" "${MEMEDIT_LOCK_TRIES:-6}" || { say "$(T "회고나 새벽 정리가 기억을 고치는 중입니다. 잠시 뒤 다시 해 주세요." "Reflection is updating memory right now. Try again shortly.")"; exit 12; }
 txn_recover "$MEM"   # 앞선 실행이 도중에 끊겨 남은 검사받지 않은 기억을 되돌린다(R3a)
-TXN=$STATE/txn.mem-edit
+TXN=${TXN_HOME:-$STATE}/txn.mem-edit
 PENDING=""   # 스냅샷 뒤 아직 끝맺지 않았으면 1: 신호(앱의 시간 초과 TERM 등)로 끝나도 EXIT 가 되돌린다
 trap '[ -n "$PENDING" ] && { txn_after "$MEM" "$TXN"; txn_restore "$MEM" "$TXN"; log "[$f] 중단되어 되돌림"; }; txn_end "$TXN"; rm -rf "$LOCK"' EXIT
 trap 'exit 143' TERM INT HUP
 
-[ "$mode" = edit ] && mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45). undo 는 그 기억의 줄만 되돌리므로 하지 않는다
+[ "$mode" != undo ] && mem_reconcile "$MEM"   # 세션이 직접 만든 기억 파일로 INDEX.txt 가 어긋났으면 맞춘다(R45). undo 는 그 기억의 줄만 되돌리므로 하지 않는다
 mem_settle_bad "$MEM" mem-edit   # 다른 파일의 머리말 문제로 고치기가 막히지 않게(R51)
 before_n=$(find "$MEM" -maxdepth 1 -type f -name '*.md' ! -name MEMORY.md | wc -l | tr -d ' ')
 if ! pre=$(mem_validate "$MEM" "$before_n"); then
@@ -96,7 +100,8 @@ PY
 post_checks() {
   local r
   if ! mem_fold_sources "$MEM"; then echo "sources 접기 실패"; return 1; fi
-  if ! mem_strip_verified "$MEM" "$TXN"; then echo "verified 정리 실패"; return 1; fi
+  # 사용자가 직접 쓴 것(set·drop)과 되돌리기는 모델이 쓴 글이 아니므로 verified 를 지우지 않는다
+  if [ "$mode" = edit ] && ! mem_strip_verified "$MEM" "$TXN"; then echo "verified 정리 실패"; return 1; fi
   if ! mem_enforce_always "$MEM" "$TXN"; then echo "상시 규칙 정리 실패"; return 1; fi
   if ! mem_regen_short "$MEM" "$TXN"; then echo "MEMORY.md 줄이기 실패"; return 1; fi
   r=$(mem_validate "$MEM" "$before_n") || { echo "$r"; return 1; }
@@ -133,14 +138,32 @@ if [ "$mode" = undo ]; then
   say "$(T "직전 고침을 되돌렸습니다." "Undid the last edit.")"; exit 0
 fi
 
-# ---- edit ----
+# ---- edit · set · drop ----
 mem_index_prepare "$MEM"   # INDEX.txt 가 없으면 만든다(스냅샷 앞)
 IDX=$(basename "$(mem_index_file "$MEM")")
+if [ "$mode" = edit ]; then
 prompt="$(render_template "$(maru_localized "$MARU_HOME/prompts/mem-edit-prompt.md")" MEMORY_DIR="$MEM" FILE="$f" INDEX="$IDX" TODAY="$(local_date_plus 0)")
 $instr"
+fi
 txn_begin "$MEM" "$TXN" || { say "$(T "기억 폴더 스냅샷에 실패했습니다." "Could not snapshot the memory folder.")"; exit 69; }
 PENDING=1
 mkdir -p "$MARU_WORK" && cd "$MARU_WORK" || { say "$(T "작업 폴더를 만들지 못했습니다." "Could not create the work folder.")"; exit 69; }
+if [ "$mode" != edit ]; then
+log "[$f] 사용자가 직접 고침($mode)"
+out=$(printf '%s' "$instr" | python3 -I "$SCRIPTS/mem_user.py" "$mode" "$MEM" "$f" "$IDX" "$(local_date_plus 0)" 2>>"$LOG"); rc=$?
+ureason=""
+case $rc in
+  0) ;;
+  4) ureason=$(T "그 사이에 기억이 바뀌었습니다. 다시 열어 확인해 주세요." "This memory changed in the meantime. Open it again.") ;;
+  6) ureason=$(T "비밀번호나 키처럼 보이는 글은 메모리에 적을 수 없습니다." "Text that looks like a password or key can't be saved to memory.") ;;
+  *) ureason=$(T "이 글은 저장할 수 없습니다." "This text can't be saved.") ;;
+esac
+if [ -n "$ureason" ]; then
+  txn_after "$MEM" "$TXN"; txn_restore "$MEM" "$TXN"; PENDING=""; log "[$f] 직접 고침 거부 rc=$rc"; say "$ureason"
+  case $rc in 4|6) exit $rc;; *) exit 11;; esac
+fi
+[ "$mode" = drop ] && out=$(T "사용자가 지움" "removed by the user") || out=$(T "사용자가 직접 고침" "edited by the user")
+else
 log "[$f] 고치기 시작(model=$MODEL, 지시 ${#instr}자)"
 # 시험 훅: MEMEDIT_FAKE_MODEL + MEMEDIT_ALLOW_FAKE 가 둘 다 있을 때만 claude 대신 실행
 if [ -n "${MEMEDIT_FAKE_MODEL:-}" ] && [ "${MEMEDIT_ALLOW_FAKE:-}" = "yes-i-am-testing" ]; then
@@ -158,6 +181,7 @@ out=$(AGENT_REFLECTING=1 perl -e 'alarm shift; exec @ARGV' "$CLAUDE_TIMEOUT" \
   <<< "$prompt" 2>&1)
 fi
 rc=$?
+fi
 # 토큰 장부(tokenlog.py): 사용량을 logs/tokens.jsonl 에 적고 out 을 결과 글로 되돌린다. 실패해도 고치기를 막지 않는다
 if [ -n "${tk_json:-}" ]; then
   tk_out=$(printf '%s' "$out" | python3 -I "$SCRIPTS/tokenlog.py" record mem-edit "$LOGS" --rc "$rc" --model "$MODEL" 2>/dev/null) && out=$tk_out

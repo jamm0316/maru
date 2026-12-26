@@ -22,6 +22,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import inbox  # noqa: E402
+import rooms  # noqa: E402
 import schedule_run as sr  # noqa: E402  잠금·하루 실행 수·결과 쓰기·모델 호출을 같이 쓴다
 
 T = sr.T
@@ -207,6 +209,7 @@ def read_reports(data, today, sid):
             continue
         if not isinstance(o, dict) or o.get("v") != 1 or not isinstance(o.get("text"), str) or not o["text"].strip():
             continue
+        if not rooms.visible(data, o["project"] if isinstance(o.get("project"), str) else ""): continue   # 메모리를 따로 두는 프로젝트의 보고(project-memory R5)
         where = o.get("cwd_name") if isinstance(o.get("cwd_name"), str) else ""
         out.append(item("reports", ("[%s] " % sr.clean(where, 40) if where.strip() else "") + o["text"], str(o.get("from", "")) + "\n" + o["text"]))
     return out
@@ -214,6 +217,7 @@ def read_reports(data, today, sid):
 
 def read_inbox(data, today, sid):
     lines = [x.strip() for x in read_text(os.path.join(data, "state", "inbox.txt")).split("\n") if x.strip()]
+    lines = [x for x in lines if not inbox.LINE_RE.match(x) or inbox.shown(data, x)]
     return [item("inbox", x, x) for x in lines[-PER_SOURCE["inbox"]:]]
 
 
@@ -262,6 +266,8 @@ def read_decisions(data, today, sid):
         if len(parts) < 2 or not TAG_RE.match(parts[0]) or not SLUG_RE.match(parts[1]):
             continue
         key = parts[0] + "/" + parts[1]
+        if not rooms.visible(data, key):   # 메모리를 따로 두는 프로젝트의 결정은 아침 요약에도 싣지 않는다(project-memory)
+            continue
         path = no_link_dirs(data, "projects", parts[0], parts[1], "design.md")
         for d in (read_text(path) if path else "").split("\n"):
             m = DECISION_RE.match(d.strip())

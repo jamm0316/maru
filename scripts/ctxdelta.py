@@ -128,6 +128,8 @@ def search_decisions(data, env_project):
     import designdoc
     keys = [k for k, _t, op in designdoc.registry(data) if op][:SEARCH_DEC_PROJECTS]
     if env_project and env_project not in keys: keys.append(env_project)
+    import rooms
+    keys = [k for k in keys if rooms.visible(data, k)]
     out = {}
     for k in keys:
         try: out[k] = decisions(data, k)
@@ -383,7 +385,7 @@ def search_block(prompt, prev, decs, tag, keys, cwd, lang, data, mem, shown, use
             left = [x for x in mempick.take(st, sid) if x["i"] not in shown and x["k"] not in seen][:2]   # 앞 글에서 찾았지만 답이 먼저 끝나 넣지 못한 것
             mempick.drop(st, sid)
             if left: mempick.note(st, "next", len(left))
-            if late_ok() and mempick.start(st, sid, prompt, prev, ctx, {"mem": mem, "data": data, "lang": lang, "tag": tag, "keys": list(keys), "cwd": cwd, "seen": list(seen | {x["k"] for x in left}), "shown": list(shown) + [x["i"] for x in left], "room": room - 120}):
+            if late_ok() and mempick.start(st, sid, prompt, prev, ctx, {"mem": mem, "data": data, "mroom": os.environ.get("MARU_ROOM", ""), "lang": lang, "tag": tag, "keys": list(keys), "cwd": cwd, "seen": list(seen | {x["k"] for x in left}), "shown": list(shown) + [x["i"] for x in left], "room": room - 120}):
                 res = [r for r in res if r["doc"].get("kind") != "memory" or r.get("ident")]   # 티켓 번호·파일 이름으로 찾은 기억은 정확하므로 바로 넣는다
     except Exception:
         pass

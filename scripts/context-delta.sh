@@ -21,7 +21,13 @@ else
   MARU_LIB_SOFT=1 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
   unset MARU_LIB_SOFT
 fi
-printf '%s' "$input" | "$PY" -I "$SCRIPTS/ctxdelta.py" delta "$MEM" "$MARU_HOME" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" || true
+# 「전체 메모리 사용」을 끈 프로젝트의 대화면 그 프로젝트의 기억 폴더로 바꾼다. 어느 쪽인지 알 수 없으면 기억을 넣지 않는다
+mem_ok=1
+if [ -f "${MARU_DATA:-}/project-config.json" ]; then
+  _sid=${input#*\"session_id\"}; _sid=${_sid#*\"}; _sid=${_sid%%\"*}
+  . "$SCRIPTS/room.sh" && maru_room "$_sid" "$PY" || mem_ok=""
+fi
+[ -n "$mem_ok" ] && printf '%s' "$input" | "$PY" -I "$SCRIPTS/ctxdelta.py" delta "$MEM" "$MARU_HOME" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" || true
 # 사용자가 만든 프로젝트의 지침(projects R5): 이 대화에 처음 한 번, 고친 뒤 한 번. 프로젝트를 만든 적이 없으면(설정 파일이 없으면) 파이썬을 띄우지 않는다
 [ -f "${MARU_DATA:-}/project-config.json" ] && printf '%s' "$input" | "$PY" -I "$SCRIPTS/project_rules.py" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}"
 # 하위 세션(마루가 연 세션: MARU_PARENT_WS·MARU_WS 가 형식에 맞고 서로 다르다)에는 매 턴 일 목록 표지 규칙(child R30)과 보고 틀 규칙(child R31)을 붙인다.

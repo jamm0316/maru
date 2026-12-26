@@ -320,11 +320,13 @@ def file_docs(mem, cache_path, today):
 
 
 def inbox_docs(data):
+    import rooms
     raw = read_raw(os.path.join(data, "state", "inbox.txt"), 65536)
     out = []
     for i, l in enumerate((raw or "").split("\n")[-200:]):
         m = INBOX_RE.match(l.strip())
         if not m or not l.strip(): continue
+        if not rooms.visible(data, rooms.row_key(m.group(1), m.group(2))): continue
         text = m.group(3)
         tf, n = count_terms(text)
         scope = ("project:%s/%s" % (m.group(1), m.group(2))) if m.group(2) else ("tag:" + m.group(1) if m.group(1) else "global")
@@ -661,7 +663,9 @@ def company_docs(today):
 
 
 def candidates(mem, data, tag, decs, cwd, today):
-    cache = os.path.join(data, "state", "recall-cache.json") if data else ""
+    import rooms
+    room = rooms.current()   # 메모리를 따로 두는 프로젝트의 대화: 색인 캐시도 그 폴더 곁에 둔다
+    cache = os.path.join(rooms.base_of(data, room) if room else os.path.join(data, "state"), "recall-cache.json") if data else ""
     docs = file_docs(mem, cache, today)
     if data:
         try:
@@ -675,6 +679,7 @@ def candidates(mem, data, tag, decs, cwd, today):
     docs += inbox_docs(data) if data else []
     marks = unhelpful(data) if data else {}
     for k, ls in (decs or {}).items():
+        if data and not rooms.visible(data, k): continue
         docs += line_docs("decision", "결정", ls, "project:" + k, "설계 문서 " + k, "decision")
     if cwd:
         for nm in ("CLAUDE.md", "AGENTS.md"):
@@ -690,7 +695,7 @@ def candidates(mem, data, tag, decs, cwd, today):
 def recall(mem, data, prompt, prev_prompt="", tag=None, keys=(), decs=None, cwd="", today=None, use_vec=True, ctx=""):
     today = today or datetime.date.today()
     docs = candidates(mem, data, tag, decs, cwd, today)
-    sims, hp = vec_sims(data, prompt, prev_prompt, docs, ctx) if use_vec else (None, None)
+    sims, hp = vec_sims(data, prompt, prev_prompt, docs, ctx) if use_vec and not os.environ.get("MARU_ROOM") else (None, None)   # 의미 검색 색인은 전체 메모리의 것이다
     return search(docs, prompt, prev_prompt, tag, list(keys), today, sims, hp, ctx)
 
 
