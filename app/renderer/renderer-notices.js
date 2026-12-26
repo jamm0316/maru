@@ -100,11 +100,11 @@
     if (t.t === 'appr') { if (t.kind === 'decision') wgShowInbox(); else openInboxDetail(t.kind, t.slug); return; }
     if (t.t === 'mem') { const p = detailOpen && detailMode === 'memory' ? memView.show('list') : openMemory('list'); if (t.slug) Promise.resolve(p).then(() => memView.selectSlug(t.slug)); return; }
     if (t.t === 'sched') { openSchedDetail(t.id); return; }
-    if (t.t === 'skill') { try { await window.maru.noticeSkill('view', t.space, t.id); } catch (x) { /* 무시 */ } return; }
+    if (t.t === 'skill') { if (detailOpen) closeDetail(false); if (t.space !== spCur) await spGo(t.space); if (t.space === spCur) openLearned(t.id); return; }
     if (t.t === 'recap') { if (rcSeeing(t)) return; if (rcOpen()) rcClose(); if (modalOpen()) return; if (detailOpen) closeDetail(false); if (t.space !== spCur) await spGo(t.space); if (t.space === spCur) openRecap(t.id); return; }
     ntPanel(true);
   }
-  async function ntUndoSkill(tg) { const t = Lib.noticeTarget(tg); if (!t || t.t !== 'skill') return; ntPanel(false); try { await window.maru.noticeSkill('revert', t.space, t.id); } catch (x) { /* 무시 */ } }
+  async function ntUndoSkill(tg) { const t = Lib.noticeTarget(tg); if (!t || t.t !== 'skill') return; ntPanel(false); try { await window.maru.noticeSkill(t.space, t.id); } catch (x) { /* 무시 */ } }
   window.maru.onNoticeToast((e) => ntToast(e));
   window.maru.onNoticeGo((t) => ntGo(t));
 

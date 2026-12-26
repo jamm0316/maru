@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 # @MX:NOTE 1단 「굳힌다」: 되풀이된 부탁의 성공한 실행에서 절차(SKILL.md)를 만들고, 네 겹 검사 뒤 설치하거나 승인함에 둔다. 되돌리기 포함. 사용자 글은 남기지 않는다
 # @MX:SPEC docs/specs/skill-learn.md
-"""익힌 절차(R56~R65).
+"""익힌 절차(R56~R67).
 사용:
   skill-learn.py make <data> --projects DIR --skills DIR [--exclude NAME ...] [--lang ko|en] [--model M] [--from-json FILE]
-  skill-learn.py revert <이름> <data> --skills DIR
+  skill-learn.py tend <data> --skills DIR                       새벽 다듬기: 쓴 횟수·검증됨·쉼·보관
+  skill-learn.py list <data> --skills DIR                       화면이 읽는 목록
+  skill-learn.py names <data> --skills DIR                      회고에 주는 마루 절차 이름
+  skill-learn.py rest|wake|pin|unpin|restore|revert <이름> <data> --skills DIR
+  skill-learn.py adopt <이름> <data> --skills DIR [--before SHA]  승인함에서 설치한 수정안을 마루 절차로 잇는다
 --from-json 은 모델 대신 그 파일의 글을 답으로 쓴다(시험용).
-make 는 만들 것이 없거나 모델을 못 부르면 조용히 0. revert 종료 코드: 0 되돌림, 2 대상 없음, 3 사용자가 고친 스킬이라 그대로 둠, 1 실패.
+make·tend 는 할 것이 없으면 조용히 0. 이름을 받는 명령·list 는 JSON 한 줄을 낸다. 종료 코드: 0 됨, 2 대상 없음, 3 사용자가 고친 스킬이라 그대로 둠, 4 같은 이름이 있음, 1 실패.
 상태 파일: <data>/state/maru-skills.json
-  {"v":1, "off": 초|null, "tried": {"at": 초, "s": [세션 id]}, "skills": [{"name","label","status","sha256","created","desc_len","refs","uses","reverted_at"}]}
+  {"v":1, "off": 초|null, "tried": {"at": 초, "s": [세션 id]}, "skills": [{"name","label","status","sha256","created","desc_len","refs","uses","n","last_used",
+   "since","pinned","approved","was","rested_at","rest_by","woke_at","stash","reverted_at","next_sha"}]}
 """
-import argparse, fcntl, glob, hashlib, importlib.util, json, os, re, shutil, stat, subprocess, sys, tempfile, time, unicodedata
+import argparse, datetime, fcntl, glob, hashlib, importlib.util, json, os, re, shutil, stat, subprocess, sys, tempfile, time, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -29,6 +34,7 @@ MIN_DAYS = 2
 RUNS_TRIED = 3
 MIN_TOOLS = 3
 CAP_SKILLS = 10
+STATE_MAX = 60
 CAP_DESC = 1500
 DESC_MAX = 150
 MAX_BODY_LINES = 60
@@ -44,6 +50,15 @@ TEXT_CHARS = 600
 INPUT_CHARS = 200
 EVENTS_MAX = 80
 LIVE = ("trial", "verified", "resting")
+ON = ("trial", "verified")     # 설명이 대화에 실리는 상태(상한 R64 는 이것만 센다)
+VERIFY_SESSIONS = 3
+REST_DAYS = 30
+ARCHIVE_DAYS = 90
+ARCHIVE_DIR = "skill-archive"
+TRASH_DIR = "skill-proposals-trash"
+REST_LINE = "disable-model-invocation: true"
+BODY_CAP = 8000
+OTHERS_MAX = 100
 # 파일을 읽은 실행(Read·Grep)은 승인함으로 보낸다: 도구 결과는 작성 모델에 주지 않지만, 읽은 내용이 Write 입력과 답 글에 옮겨질 수 있다
 FILE_READ_OK = False
 PLAIN_TOOLS = {"Glob", "TodoWrite"}
@@ -148,8 +163,24 @@ def write_text(path, text):
             os.unlink(tmp)
 
 
+def droppable(e, now):
+    """상태를 줄일 때 빼도 되는 항목(R61). 살아 있는 것·고정·보관·되돌린 지 30일 안의 것은 남긴다."""
+    status = e.get("status")
+    if e.get("pinned") or status in LIVE + ("archived", "installing"):
+        return False
+    if status == "reverted":
+        since = e.get("reverted_at")
+        return not (isinstance(since, int) and since >= now - BLOCK_DAYS * 86400)
+    return True
+
+
 def write_state(path, st):
-    st["skills"] = st["skills"][-60:]
+    extra = len(st["skills"]) - STATE_MAX
+    if extra > 0:
+        now = now_s()
+        old = sorted((e for e in st["skills"] if droppable(e, now)), key=lambda e: e["created"])[:extra]
+        gone = {id(e) for e in old}
+        st["skills"] = [e for e in st["skills"] if id(e) not in gone]
     write_text(path, json.dumps(st, ensure_ascii=False) + "\n")
 
 
@@ -181,12 +212,13 @@ def untouched(skills_dir, e):
     except OSError:
         return False
     data, err = maru_ui.read_regular(os.path.join(d, "SKILL.md"), maru_ui.MAX_SKILL)
-    return not err and hashlib.sha256(data).hexdigest() == e.get("sha256")
+    # next_sha: 쉼 줄을 넣고 빼는 도중에 멈춘 경우. 마루가 쓰려던 글이므로 사용자 것으로 보지 않는다
+    return not err and hashlib.sha256(data).hexdigest() in (e.get("sha256"), e.get("next_sha"))
 
 
 def too_many_reverts(st, now):
     """최근 90일에 바로 설치한 것이 4개 이상이고 절반 넘게 되돌렸으면 True(R63)."""
-    made = [e for e in st["skills"] if e.get("status") in LIVE + ("archived", "reverted") and e["created"] >= now - OFF_DAYS * 86400]
+    made = [e for e in st["skills"] if e.get("status") in LIVE + ("archived", "reverted") and not e.get("approved") and e["created"] >= now - OFF_DAYS * 86400]
     return len(made) >= OFF_MIN and sum(e["status"] == "reverted" for e in made) * 2 > len(made)
 
 
@@ -200,7 +232,7 @@ def blocked_sids(st, batch, now):
     out = set()
     for e in st["skills"]:
         since = e.get("reverted_at") if e.get("status") == "reverted" else e["created"]
-        if e.get("status") in LIVE or (isinstance(since, int) and since >= now - BLOCK_DAYS * 86400):
+        if e.get("status") in LIVE + ("archived",) or (isinstance(since, int) and since >= now - BLOCK_DAYS * 86400):
             out.update(r.get("s") for r in e["refs"] if isinstance(r, dict))
     if st["tried"].get("at") == batch:
         out.update(st["tried"].get("s", []))
@@ -559,8 +591,394 @@ def reconcile(st, skills_dir):
 
 
 def live_sizes(st, skills_dir):
-    live = [e for e in st["skills"] if e.get("status") in LIVE and untouched(skills_dir, e)]
+    live = [e for e in st["skills"] if e.get("status") in ON and untouched(skills_dir, e)]
     return len(live), sum(e.get("desc_len", 0) for e in live)
+
+
+def day_of(t):
+    return datetime.date.fromtimestamp(t)
+
+
+def last_activity(e):
+    """쉼·상한에서 쓰는 마지막 움직임의 날: 만든 날·고친 날·다시 켠 날·마지막 쓴 날 중 가장 늦은 것."""
+    days = [day_of(e[k]) for k in ("created", "since", "woke_at") if isinstance(e.get(k), int)]
+    try:
+        days.append(datetime.date.fromisoformat(str(e.get("last_used"))))
+    except ValueError:
+        pass
+    return max(days)
+
+
+def set_rest_line(path, st, skills_dir, e, on):
+    """SKILL.md 머리말에 쉼 줄을 넣거나 뺀다. 손대지 않은 절차에만 부른다. 상태의 sha 를 함께 갱신해 사용자가 고친 것으로 보지 않게 한다(R67)."""
+    f = os.path.join(skills_dir, e["name"], "SKILL.md")
+    data, err = maru_ui.read_regular(f, maru_ui.MAX_SKILL)
+    if err:
+        return False
+    lines = data.decode("utf-8", "surrogateescape").split("\n")
+    bare = [x.rstrip("\r") for x in lines]
+    if bare[:1] != ["---"] or "---" not in bare[1:]:
+        return False
+    end = bare.index("---", 1)
+    cr = lines[0][3:]  # CRLF 파일이면 넣는 줄도 CRLF
+    head = [x for x in lines[1:end] if x.strip() != REST_LINE]
+    text = "\n".join([lines[0]] + head + ([REST_LINE + cr] if on else []) + lines[end:])
+    new = text.encode("utf-8", "surrogateescape")
+    sha = hashlib.sha256(new).hexdigest()
+    if new != data:
+        e["next_sha"] = sha
+        write_state(path, st)
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(f), prefix=".learn.")
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(new)
+            os.chmod(tmp, 0o644)
+            # 쓰기 직전에 다시 읽는다: 그 사이에 바뀌었으면 사용자 것이므로 건드리지 않는다
+            again, err = maru_ui.read_regular(f, maru_ui.MAX_SKILL)
+            if err or again != data:
+                e.pop("next_sha", None)
+                write_state(path, st)
+                return False
+            os.replace(tmp, f)
+        finally:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
+    e["sha256"] = sha
+    e.pop("next_sha", None)
+    return True
+
+
+def rest(path, st, skills_dir, e, by):
+    if not set_rest_line(path, st, skills_dir, e, True):
+        return False
+    e["was"], e["status"], e["rested_at"], e["rest_by"] = e["status"], "resting", now_s(), by
+    write_state(path, st)
+    return True
+
+
+def back_status(e):
+    return e.get("was") if e.get("was") in ON else "trial"
+
+
+def wake(path, st, skills_dir, e):
+    if not set_rest_line(path, st, skills_dir, e, False):
+        return False
+    e["status"], e["woke_at"] = back_status(e), now_s()
+    e.pop("rested_at", None)
+    e.pop("rest_by", None)
+    write_state(path, st)
+    return True
+
+
+def stash_to(data_dir, kind, e, skills_dir, tag):
+    """설치 폴더를 <data>/<kind>/<이름>-<tag>-…/<이름> 으로 옮긴다(영구 삭제 없음). 옮긴 자리 이름을 e["stash"] 에 적는다."""
+    top = os.path.join(data_dir, kind)
+    if os.path.islink(top):
+        return False
+    os.makedirs(top, exist_ok=True)
+    dest = tempfile.mkdtemp(dir=top, prefix="%s-%s-%s-" % (e["name"], tag, time.strftime("%Y%m%d-%H%M%S")))
+    shutil.move(os.path.join(skills_dir, e["name"]), os.path.join(dest, e["name"]))
+    e["stash"] = os.path.basename(dest)
+    return True
+
+
+def stash_dir(data_dir, e):
+    """보관·되돌린 절차를 담은 폴더(그 안에 <이름>/SKILL.md). 없으면 None."""
+    kind, tag = (ARCHIVE_DIR, "archived") if e.get("status") == "archived" else (TRASH_DIR, "learned")
+    top = os.path.join(data_dir, kind)
+    if os.path.islink(top):
+        return None
+    name = e.get("stash")
+    if not isinstance(name, str) or os.path.basename(name) != name or not name.startswith(e["name"] + "-"):
+        # 옛 항목(1단)은 자리를 적지 않았다: 이름 규칙으로 가장 새것
+        got = sorted(glob.glob(os.path.join(glob.escape(top), "%s-%s-[0-9]*" % (e["name"], tag))))
+        if not got:
+            return None
+        name = os.path.basename(got[-1])
+    d = os.path.join(top, name)
+    return d if os.path.isdir(d) and not os.path.islink(d) else None
+
+
+def use_of(rows, name):
+    """[(날짜, user, [대화 id])] — id 가 없는 옛 줄은 sessions 수만큼 그 날짜의 가짜 id."""
+    out = []
+    for r in rows:
+        v = r.get("s", {}).get(name) if isinstance(r.get("s"), dict) else None
+        if not isinstance(v, dict):
+            continue
+        ids = r.get("ids", {}).get(name) if isinstance(r.get("ids"), dict) else None
+        if not isinstance(ids, list):
+            n = v.get("sessions")
+            ids = ["%s#%d" % (r["d"], i) for i in range(n if isinstance(n, int) and 0 < n < 1000 else 0)]
+        out.append((datetime.date.fromisoformat(r["d"]), v.get("user") or 0, [str(x) for x in ids]))
+    return out
+
+
+def tend_one(path, st, a, e, rows, today):
+    """한 절차를 다듬는다(R66·R67). 바뀐 일 이름 | None."""
+    hits = use_of(rows, e["name"])
+    born = day_of(e["created"])
+    mine = [h for h in hits if h[0] >= born]
+    # 화면의 「N번 씀」은 줄지 않는다(기록이 잘려도). 「검증됨」을 정하는 횟수는 아래에서 기록으로 따로 센다
+    kept = e["uses"] if isinstance(e.get("uses"), int) else 0
+    e["uses"] = max(kept, len({i for h in mine for i in h[2]}))
+    if mine:
+        e["last_used"] = max(max(h[0] for h in mine).isoformat(), str(e.get("last_used") or ""))
+    status = e.get("status")
+    did = None
+    if status == "archived" or not untouched(a.skills, e):
+        return None
+    if status == "resting":
+        since = day_of(e["rested_at"]) if isinstance(e.get("rested_at"), int) else today
+        auto = e.get("rest_by") == "auto"
+        if any(h[1] > 0 and (h[0] > since or (auto and h[0] == since)) for h in hits):
+            return "wake" if wake(path, st, a.skills, e) else None
+    if status == "trial":
+        since = day_of(e["since"]) if isinstance(e.get("since"), int) else None
+        # 고친 뒤에는 그 다음 날부터 다시 센다(같은 날의 쓰임은 앞 판일 수 있다)
+        seen = {i for h in mine if since is None or h[0] > since for i in h[2]}
+        if len(seen) >= VERIFY_SESSIONS:
+            e["status"] = status = "verified"
+            did = "verified"
+    if e.get("pinned"):
+        return did
+    if status == "resting":
+        if isinstance(e.get("rested_at"), int) and (today - day_of(e["rested_at"])).days >= ARCHIVE_DAYS:
+            if stash_to(a.data, ARCHIVE_DIR, e, a.skills, "archived"):
+                e["status"], e["archived_at"] = "archived", now_s()
+                return "archived"
+    elif (today - last_activity(e)).days >= REST_DAYS:
+        return "rest" if rest(path, st, a.skills, e, "auto") else did
+    return did
+
+
+def linked(skills_dir):
+    return os.path.islink(os.path.normpath(skills_dir))
+
+
+def cmd_tend(a):
+    sdir = state_dir(a.data)
+    if not sdir or not a.skills or linked(a.skills) or not os.path.isdir(a.skills):
+        return 0
+    path = os.path.join(sdir, STATE_NAME)
+    if not os.path.lexists(path):
+        return 0
+    today = datetime.date.today()
+    use = os.path.join(sdir, "skill-use.jsonl")
+    rows = [] if os.path.islink(use) else metrics.read_rows(use)
+    with Lock(sdir):
+        st = read_state(path)
+        if st is None:
+            print("다듬기: 상태 파일을 읽을 수 없어 건너뜀"); return 0
+        reconcile(st, a.skills)
+        done = []
+        for e in st["skills"]:
+            if e.get("status") in LIVE + ("archived",):
+                did = tend_one(path, st, a, e, rows, today)
+                if did:
+                    done.append("%s %s" % (did, e["name"]))
+        write_state(path, st)
+    if done:
+        print("다듬기: %s" % ", ".join(done))
+    return 0
+
+
+def latest(st, name, statuses):
+    for e in reversed(st["skills"]):
+        if e["name"] == name and e.get("status") in statuses:
+            return e
+    return None
+
+
+def skill_text(folder):
+    """(설명, 머리말을 뺀 본문). 링크·큰 파일이면 빈 값."""
+    f = os.path.join(folder, "SKILL.md")
+    if os.path.islink(folder):
+        return "", ""
+    data, err = maru_ui.read_regular(f, maru_ui.MAX_SKILL)
+    if err:
+        return "", ""
+    text = data.decode("utf-8", "replace")
+    lines = text.split("\n")
+    if lines[:1] == ["---"] and "---" in lines[1:]:
+        text = "\n".join(lines[lines.index("---", 1) + 1:])
+    return watch().description(f), text.strip()[:BODY_CAP]
+
+
+def listing(st, a):
+    now = now_s()
+    out, seen = [], set()
+    for e in reversed(st["skills"]):
+        name, status = e["name"], e.get("status")
+        if name in seen or status not in LIVE + ("archived", "reverted"):
+            continue
+        seen.add(name)
+        if status == "reverted" and not (isinstance(e.get("reverted_at"), int) and e["reverted_at"] >= now - BLOCK_DAYS * 86400):
+            continue
+        if status in LIVE:
+            folder = os.path.join(a.skills, name)
+            if not os.path.lexists(folder):
+                continue
+            edited = not untouched(a.skills, e)
+        else:
+            top = stash_dir(a.data, e)
+            if not top:
+                continue
+            folder, edited = os.path.join(top, name), False
+        desc, body = skill_text(folder)
+        out.append({"name": name, "label": str(e.get("label") or name)[:40], "description": desc, "body": body, "status": status,
+                    "uses": e.get("uses") if isinstance(e.get("uses"), int) else 0, "last_used": e.get("last_used"),
+                    "pinned": e.get("pinned") is True, "made": e["created"], "n": e.get("n") if isinstance(e.get("n"), int) else None,
+                    "edited": edited})
+    out.sort(key=lambda x: -x["made"])
+    mine = {x["name"] for x in out if x["status"] in LIVE}
+    others = [{"name": n, "description": watch().description(p)} for n, p in sorted(watch().installed([a.skills]).items()) if n not in mine]
+    return out, others[:OTHERS_MAX]
+
+
+def say(ok, code, **extra):
+    print(json.dumps(dict({"ok": ok}, **extra), ensure_ascii=False))
+    return code
+
+
+def fail(code):
+    return say(False, code, reason={1: "fail", 2: "gone", 3: "edited", 4: "name"}[code])
+
+
+def cmd_list(a):
+    sdir = state_dir(a.data)
+    if not a.skills or linked(a.skills):
+        return fail(1)
+    st = read_state(os.path.join(sdir, STATE_NAME)) if sdir else empty_state()
+    if st is None:
+        return fail(1)
+    skills, others = listing(st, a)
+    return say(True, 0, skills=skills, others=others)
+
+
+def cmd_names(a):
+    sdir = state_dir(a.data)
+    if not sdir or not a.skills or linked(a.skills):
+        return 0
+    st = read_state(os.path.join(sdir, STATE_NAME))
+    names = sorted({e["name"] for e in (st or {}).get("skills", []) if e.get("status") in LIVE and untouched(a.skills, e)})
+    if names:
+        print(", ".join(names))
+    return 0
+
+
+def restore(path, st, a, e):
+    name = e["name"]
+    repo = os.path.join(os.environ.get("MARU_HOME") or os.path.dirname(HERE), ".claude", "skills", name)
+    if os.path.lexists(os.path.join(a.skills, name)) or name in BUILTIN or os.path.lexists(repo):
+        return 4
+    top = stash_dir(a.data, e)
+    if not top or not os.path.lexists(os.path.join(top, name)):
+        return 2
+    if not untouched(top, e):
+        return 3
+    os.makedirs(a.skills, exist_ok=True)
+    shutil.move(os.path.join(top, name), os.path.join(a.skills, name))
+    e["status"], e["woke_at"] = back_status(e), now_s()
+    for k in ("stash", "reverted_at", "archived_at", "rested_at", "rest_by"):
+        e.pop(k, None)
+    set_rest_line(path, st, a.skills, e, False)
+    mark_off(st, now_s())
+    write_state(path, st)
+    return 0
+
+
+def cmd_act(a):
+    """rest·wake·pin·unpin·restore. 상태 파일에 있는 마루 절차 이름만 받는다(R67)."""
+    sdir = state_dir(a.data)
+    if not sdir or not NAME_RE.match(a.name) or not a.skills:
+        return fail(2)
+    if linked(a.skills):
+        return fail(1)
+    path = os.path.join(sdir, STATE_NAME)
+    want = {"rest": ON, "wake": ("resting",), "pin": LIVE + ("archived",), "unpin": LIVE + ("archived",), "restore": ("archived", "reverted")}[a.cmd]
+    with Lock(sdir):
+        st = read_state(path)
+        e = latest(st, a.name, want) if st else None
+        if not e:
+            return fail(2)
+        if a.cmd in ("pin", "unpin"):
+            e["pinned"] = a.cmd == "pin"
+            write_state(path, st)
+        elif a.cmd == "restore":
+            code = restore(path, st, a, e)
+            if code:
+                return fail(code)
+        else:
+            if not untouched(a.skills, e):
+                return fail(3)
+            if not (rest(path, st, a.skills, e, "user") if a.cmd == "rest" else wake(path, st, a.skills, e)):
+                return fail(1)
+    return say(True, 0)
+
+
+def cmd_adopt(a):
+    """승인함에서 설치한 판을 마루 절차로 잇는다(R66). 두 경우만 잇고 그 밖에는 아무것도 바꾸지 않는다(사용자 것).
+    마루의 제안(30일 안): 설치 앞에 그 이름의 폴더가 없었고(--before 없음) 설치한 글이 마루가 둔 글 그대로다.
+    마루 절차의 수정안: 설치 앞의 판(--before)이 마루가 적은 sha 다."""
+    sdir = state_dir(a.data)
+    if not sdir or not NAME_RE.match(a.name) or not a.skills or linked(a.skills):
+        return fail(2)
+    path = os.path.join(sdir, STATE_NAME)
+    with Lock(sdir):
+        st = read_state(path)
+        e = latest(st, a.name, LIVE + ("proposed",)) if st else None
+        if not e:
+            return fail(2)
+        proposed = e["status"] == "proposed"
+        if proposed:
+            if e["created"] < now_s() - BLOCK_DAYS * 86400:
+                return fail(2)
+            if a.before:
+                return fail(3)
+        elif a.before != e.get("sha256"):
+            return fail(3)
+        f = os.path.join(a.skills, a.name, "SKILL.md")
+        data, err = maru_ui.read_regular(f, maru_ui.MAX_SKILL)
+        sha = None if err else hashlib.sha256(data).hexdigest()
+        if not sha or not untouched(a.skills, dict(e, sha256=sha)) or (proposed and sha != e.get("sha256")):
+            return fail(3)
+        desc, _ = skill_text(os.path.dirname(f))
+        now = now_s()
+        resting = REST_LINE in data.decode("utf-8", "replace").splitlines()
+        if proposed:
+            e["approved"] = True
+        elif sha == e["sha256"]:
+            return say(True, 0)
+        e.update(sha256=sha, since=now, desc_len=len(desc) or e.get("desc_len", 0), status="resting" if resting else "trial")
+        e.pop("was", None)
+        if resting:
+            e.update(rested_at=now, rest_by="user")
+        write_state(path, st)
+    return say(True, 0)
+
+
+def evict(path, st, skills_dir, desc_len):
+    """상한(R64)이면 가장 오래 안 쓴 고정 아닌 절차부터 쉬게 한다. 자리가 나면 쉬게 한 목록, 안 나면 None(되돌려 둔다)."""
+    rested, stuck = [], set()
+    while True:
+        count, desc_sum = live_sizes(st, skills_dir)
+        if count < CAP_SKILLS and desc_sum + desc_len <= CAP_DESC:
+            return rested
+        cands = [e for e in evictable(st, skills_dir) if id(e) not in stuck]
+        if not cands:
+            for e in rested:
+                wake(path, st, skills_dir, e)
+            return None
+        oldest = min(cands, key=lambda e: (last_activity(e), e["created"]))
+        if rest(path, st, skills_dir, oldest, "auto"):
+            rested.append(oldest)
+        else:
+            stuck.add(id(oldest))  # 쉼 줄을 넣지 못한 것은 건너뛰고 다음 후보
+
+
+def evictable(st, skills_dir):
+    return [e for e in st["skills"] if e.get("status") in ON and not e.get("pinned") and untouched(skills_dir, e)]
 
 
 def mark_tried(path, st, batch, group):
@@ -589,7 +1007,7 @@ def cmd_make(a):
         if not group:
             return 0
         count, desc_sum = live_sizes(st, a.skills)
-        if count >= CAP_SKILLS or desc_sum >= CAP_DESC:
+        if (count >= CAP_SKILLS or desc_sum >= CAP_DESC) and not evictable(st, a.skills):
             return 0
         extra = tuple(metrics.proj_name(e) for e in a.exclude if e)
         run, ref = find_run(a.projects, group["refs"], extra)
@@ -613,7 +1031,7 @@ def cmd_make(a):
         if st is None or {r["s"] for r in group["refs"]} & blocked_sids(st, batch, now):
             return 0
         count, desc_sum = live_sizes(st, a.skills)
-        if count >= CAP_SKILLS:
+        if count >= CAP_SKILLS and not evictable(st, a.skills):
             return 0
 
         def tried():
@@ -639,14 +1057,15 @@ def cmd_make(a):
         if mark_off(st, now):
             why.append("최근 되돌림이 많아 바로 설치를 끔")
         entry = {"name": name, "label": group["label"][:40], "sha256": hashlib.sha256(data.encode("utf-8")).hexdigest(),
-                 "created": now, "desc_len": len(desc), "refs": group["refs"], "uses": 0}
+                 "created": now, "desc_len": len(desc), "refs": group["refs"], "uses": 0, "n": group["n"]}
         if why:
             if not propose(p, name, data, why, ref["s"]):
                 tried(); return 0
             st["skills"].append(dict(entry, status="proposed"))
             write_state(path, st)
             print("익히기: 승인함에 둠 %s" % name); return 0
-        if desc_sum + len(desc) > CAP_DESC:
+        rested = evict(path, st, a.skills, len(desc))  # 상한이면 가장 오래 안 쓴 것을 쉬게 한다(R64)
+        if rested is None:
             tried(); return 0
         # trial(앱이 알리는 상태)은 설치가 끝난 뒤에만 적는다. installing 은 도중에 죽었을 때 reconcile 이 정리한다
         st["skills"].append(dict(entry, status="installing"))
@@ -654,6 +1073,8 @@ def cmd_make(a):
         ok, msg = install(p, sdir, name, data)
         if not ok:
             st["skills"].pop()
+            for e in rested:
+                wake(path, st, a.skills, e)
             tried(); print("익히기: 설치하지 못함: %s" % textclean.safe_text(msg, 120)); return 0
         st["skills"][-1]["status"] = "trial"
         write_state(path, st)
@@ -662,9 +1083,16 @@ def cmd_make(a):
 
 
 def cmd_revert(a):
+    code = revert(a)
+    return say(True, 0) if code == 0 else fail(code)
+
+
+def revert(a):
     sdir = state_dir(a.data)
     if not sdir or not NAME_RE.match(a.name):
         return 2
+    if linked(a.skills):
+        return 1
     path = os.path.join(sdir, STATE_NAME)
     with Lock(sdir):
         st = read_state(path)
@@ -678,12 +1106,10 @@ def cmd_revert(a):
         if os.path.lexists(src):
             if not untouched(a.skills, entry):
                 return 3
-            trash = os.path.join(a.data, "skill-proposals-trash")
-            if os.path.islink(trash):
+            if not stash_to(a.data, TRASH_DIR, entry, a.skills, "learned"):
                 return 1
-            os.makedirs(trash, exist_ok=True)
-            dest = tempfile.mkdtemp(dir=trash, prefix="%s-learned-%s-" % (a.name, time.strftime("%Y%m%d-%H%M%S")))
-            shutil.move(src, os.path.join(dest, a.name))
+        if entry["status"] in ON:
+            entry["was"] = entry["status"]
         entry["status"] = "reverted"
         entry["reverted_at"] = now_s()
         mark_off(st, entry["reverted_at"])
@@ -698,11 +1124,18 @@ def main():
     m.add_argument("data"); m.add_argument("--projects", required=True); m.add_argument("--skills", required=True)
     m.add_argument("--exclude", nargs="+", action="extend", default=[])
     m.add_argument("--lang", default="ko"); m.add_argument("--model", default="sonnet"); m.add_argument("--from-json")
-    r = sub.add_parser("revert")
-    r.add_argument("name"); r.add_argument("data"); r.add_argument("--skills", required=True)
+    for c in ("tend", "list", "names"):
+        q = sub.add_parser(c)
+        q.add_argument("data"); q.add_argument("--skills", required=True)
+    for c in ("rest", "wake", "pin", "unpin", "restore", "revert", "adopt"):
+        r = sub.add_parser(c)
+        r.add_argument("name"); r.add_argument("data"); r.add_argument("--skills", required=True)
+        if c == "adopt":
+            r.add_argument("--before", default="")
     a = ap.parse_args()
+    run = {"make": cmd_make, "tend": cmd_tend, "list": cmd_list, "names": cmd_names, "revert": cmd_revert, "adopt": cmd_adopt}.get(a.cmd, cmd_act)
     try:
-        return cmd_make(a) if a.cmd == "make" else cmd_revert(a)
+        return run(a)
     except OSError as e:
         sys.stderr.write("skill-learn: %s\n" % type(e).__name__); return 1
 

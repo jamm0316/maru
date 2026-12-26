@@ -74,6 +74,13 @@ if [ $mrc -eq 0 ]; then log "${mres:0:200}"; else log "metrics 실패 rc=$mrc(�
 sres=$(python3 -I "$MARU_HOME/scripts/skill-watch.py" use --data "$MARU_DATA" --projects "$PROJECTS" --exclude "$MARU_WORK" --skills "$SKILLS" 2>&1); src=$?
 sres=$(printf '%s' "$sres" | tail -1)
 if [ $src -eq 0 ]; then log "${sres:0:200}"; else log "skill-use 실패 rc=$src(정리는 계속): ${sres:0:200}"; fi
+# @MX:ANCHOR [mem-skill-tend] 익힌 절차를 다듬는다: 쓴 횟수·검증됨·쉼·보관(R66·R67, 모델 없음). 쓰임 기록이 됐을 때만, 실패해도 정리는 계속
+# @MX:SPEC docs/specs/skill-learn.md
+if [ $src -eq 0 ]; then
+  dres=$(python3 -I "$MARU_HOME/scripts/skill-learn.py" tend "$MARU_DATA" --skills "$SKILLS" 2>&1); drc=$?
+  dres=$(printf '%s' "$dres" | tail -1)
+  if [ $drc -ne 0 ]; then log "익힌 절차 다듬기 실패 rc=$drc(정리는 계속): ${dres:0:200}"; elif [ -n "$dres" ]; then log "${dres:0:200}"; fi
+fi
 # 의미 검색 계수 맞추기(설치했을 때만, 300초 안쪽, 실패해도 정리는 계속; docs/specs/memory-search.md S9)
 tres=$(python3 -I "$MARU_HOME/scripts/recall-tune.py" --mem "$MEM" --data "$MARU_DATA" 2>&1 | tail -1)
 [ -n "$tres" ] && log "${tres:0:200}"

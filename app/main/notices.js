@@ -149,33 +149,17 @@ function skillTick() {
   }
 }
 let skillBusy = false;
-async function skillRevertRun(space, name) {
-  const script = ROOT ? path.join(ROOT, 'scripts', 'skill-learn.py') : null;
-  const py = script && SYS.isFileSafe(script) ? ST.pythonBin() : null;
-  if (!py) return 1;
-  const env = { ...SYS.childEnv(false, ST.spaceVarsOf(space)), MARU_HOME: ROOT };
-  const r = await SYS.exec(py, ['-I', script, 'revert', name, ST.dataRootOf(space), '--skills', ST.userSkillsDir(space)], { timeout: 15000, maxBuffer: 64 * 1024, env });
-  return r ? r.code : 1;
-}
 const skillSay = (key, detail) => WS.box({ type: 'info', buttons: [tr('skill.learned.close')], noLink: true, message: tr(key), detail: detail || '' });
-// act: 'view' 는 설치된 SKILL.md 를 창으로 보이고 거기서 되돌릴 수 있다. 'revert' 는 확인 창 뒤에 되돌린다
+// 알림의 「되돌리기」: 확인 창 뒤에 되돌린다. 「보기」는 렌더러가 설정 「익힌 일」을 연다(main/learned.js)
 ipcMain.handle('notice:skill', async (e, act, space, name) => {
-  if (!SYS.fromMain(e) || (act !== 'view' && act !== 'revert') || typeof space !== 'string' || typeof name !== 'string') return { ok: false, reason: 'invalid' };
+  if (!SYS.fromMain(e) || act !== 'revert' || typeof space !== 'string' || typeof name !== 'string') return { ok: false, reason: 'invalid' };
   if (skillBusy) return { ok: false, reason: 'busy' };
   skillBusy = true;
   try {
     const it = skillSpaces().includes(space) ? skillState(space).skills.find((x) => x.name === name) : null;
     if (!it) { await skillSay('skill.learned.gone'); return { ok: false, reason: 'gone' }; }
-    if (act === 'view') {
-      const dir = path.join(ST.userSkillsDir(space), name);
-      let real = false; try { real = fs.lstatSync(dir).isDirectory(); } catch { real = false; }
-      const r = real ? L.readRegular(path.join(dir, 'SKILL.md'), 16 * 1024, false) : null;
-      if (!r) { await skillSay('skill.learned.gone'); return { ok: false, reason: 'gone' }; }
-      const body = r.text.split('\n').slice(0, 80).map((x) => L.cleanDisplay(x, 200)).join('\n');
-      const v = await WS.box({ type: 'info', buttons: [tr('skill.learned.close'), tr('inbox.act.undo')], defaultId: 0, cancelId: 0, noLink: true, message: tr('notice.skill.done', { t: it.label }), detail: body });
-      if (v.response !== 1) return { ok: true };
-    } else if (!(await require('./inbox-setup').confirmBox(tr('skill.learned.undoAsk'), tr('skill.learned.undoDetail', { t: it.label }), tr('inbox.act.undo')))) return { ok: false, reason: 'cancel' };
-    const code = await skillRevertRun(space, name);
+    if (!(await require('./inbox-setup').confirmBox(tr('skill.learned.undoAsk'), tr('skill.learned.undoDetail', { t: it.label }), tr('inbox.act.undo')))) return { ok: false, reason: 'cancel' };
+    const code = (await require('./learned').learnedRun(space, 'revert', name)).code;
     if (code !== 0) { await skillSay(code === 3 ? 'skill.learned.edited' : code === 2 ? 'skill.learned.gone' : 'skill.learned.fail'); return { ok: false, reason: 'revert' }; }
     const id = skillNoteId(space, name, it.created);
     st = { ...st, items: st.items.map((n) => (n.id === id ? { ...n, undone: true } : n)) }; save();
