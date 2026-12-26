@@ -288,6 +288,25 @@ check "링크 대상에 쓰지 않음" [ -z "$(ls -A "$T/elsewhere")" ]
 check "로그에 거부 사유" sh -c 'grep -q "일지: 거부" "$1"' _ "$DATA/logs/reflect.log"
 rm -f "$MEM/journal"; mv "$T/journal.keep" "$MEM/journal"
 
+echo "== reflect.sh: 프롬프트 자리표시자 치환"
+# 인자가 붙으면(…" SID8= 의 공백이 빠지면) 뒤의 키가 치환되지 않는다
+RLINE=$(grep -F 'prompt="$(render_template ' "$REPO/scripts/reflect.sh")
+for k in $(cat "$REPO/prompts/reflect-prompt.md" "$REPO/prompts/reflect-prompt.en.md" | grep -o '{{[A-Z0-9_]*}}' | tr -d '{}' | sort -u); do
+  check "render_template 인자 $k 가 공백으로 나뉘어 있음" has "$RLINE" " $k="
+done
+KEEP_SID=$SID
+for lang in ko en; do
+  SID=$(mk_session "$([ "$lang" = ko ] && echo 71 || echo 72)")
+  printf '%s\n' '#!/bin/sh' 'cat > "$FAKE_PROMPT"' 'echo "변경 없음"' > "$T/promptmodel.sh"; chmod +x "$T/promptmodel.sh"
+  out=$(reflect_run REFLECT_FAKE_MODEL="$T/promptmodel.sh" FAKE_PROMPT="$T/prompt.$lang" MARU_LANG="$lang"); rc=$?
+  check "[$lang] 회고 성공" [ "$rc" -eq 0 ]
+  check "[$lang] 프롬프트를 받음" [ -s "$T/prompt.$lang" ]
+  check "[$lang] 치환 안 된 {{ 표지가 없음" sh -c '! grep -q "{{" "$1"' _ "$T/prompt.$lang"
+  if [ "$lang" = ko ]; then check "[ko] LEARNED 치환(없음)" grep -q "마루가 익힌 절차: 없음\." "$T/prompt.ko"
+  else check "[en] LEARNED 치환(none)" grep -q "Procedures Maru has learned: none\." "$T/prompt.en"; fi
+done
+SID=$KEEP_SID
+
 echo "== reflect.sh 훅 모드 재귀 방지"
 SID=$(mk_session 4)
 out=$(printf '{"session_id":"%s","transcript_path":"%s"}' "$SID" "$PROJ/-fake/$SID.jsonl" | run_env "${FAKEENV[@]}" AGENT_REFLECTING=1 FAKE_JOURNAL="$T/j2.txt" -- bash "$REPO/scripts/reflect.sh"); rc=$?

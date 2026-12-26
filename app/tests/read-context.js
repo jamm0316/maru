@@ -1754,7 +1754,8 @@ t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」
   const allowAccent = new Set([
     '.logo', '.lv', '.bar-fill', '.btn.primary', '.read-send', '.read-path', '.read-ta', ':root', '.read-drop', '.wg-ph', '.colpos-ph.hit',
     '.ws .sb.busy', '.ws .ring::before', '.party-row.working .pd', '.sq-dot', '.term-bar .accent', '.upd-cta',
-    '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk'
+    '.cal-d.today', '.cal-d.sel.today', '.cal-d.sel.today:hover', '.cal-d .dots i.rec', '.cal-d .dots i.ev', '.apv-meta .risk',
+    '.lr-count', '.lr-pill.try', '.lr-pill.new' // 설정 「익힌 일」: 새 항목 수·「수습」·「새로 익힘」(승인한 시안)
   ]);
   const noFocus = ['.read-sb', '.read-surf-fold-h']; // 에이전트가 만든 화면의 포커스 고리는 --soft
   const bad = [];

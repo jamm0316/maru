@@ -30,9 +30,11 @@ const P = isNode
     require('./lib/recap'),
     require('./lib/diag'),
     require('./lib/backup'),
-    require('./lib/projects'))
+    require('./lib/projects'),
+    require('./lib/learned'))
   : globalThis.MaruLibParts;
 const {
+  LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
   modelJsonSplit, tokenLedgerLine, busyTextRisky, enterLineBreakVerdict, pasteIsImage, imgHeaderPixels, ctxParse, ctxView, ctxSizeLabel, ctxTokLabel, SESS_SOURCES, SESS_PRECOMPACT_MAX_MS, SESS_FUTURE_MS,
   SESS_MTIME_MS, SESS_INPUT_SLACK_MS, sessParse, sessAlive, clearedRec, sessBaseInN, sessCtx, ASK_WHYS, askOffReason, askTimedOut, askHistPush, askWhyAt, slashPluginName,
   slashSyncedNames, slashInstalledPlugins, SLASH_BLOCK, SLASH_BASE, slashDiskOk, slashAllowed, slashFilter, slashEnterAction, slashPathLike, slashSyncedAlias, SLASH_SYNCED_PLUGIN, SLASH_NAME_RE,
@@ -227,6 +229,7 @@ const api = {
   DIAG_KINDS, DIAG_FILE_MAX, DIAG_SAME_MAX, DIAG_HOUR_MAX, DIAG_TEXT_LINES, diagScrub, diagFrames, diagEntry, diagGate, diagParse, diagUnclean, diagStamp, diagName, diagText,
   RECAP_KINDS, RECAP_TYPES, RECAP_BATCH, RECAP_LINES_MAX, RECAP_FILE_MAX, RECAP_ID_RE, RECAP_PILE_MAX, recapPeriod, recapOpenPeriod, recapPrefs, recapMark, recapCta, recapMonthItems, recapMonthTodo, recapStale, recapMonthPrompt, recapMonthParse, RECAP_MONTH_ASK, recapLines, recapSensitive, recapGroups, recapPrompt, recapParse, recapMergeAsk, recapMergePrompt, recapMergeApply, recapNew, validateRecap, recapResume, recapSync, recapEdit, recapType, recapPile, recapView,
   MOBILE_CALLS, mobileGreetList, MOBILE_PAST_MAX, mobileChatName, mobileChatRole, mobileResumeMenu, mobileCallOut, MOBILE_ATT_MAX, mobileImgBytes, MOBILE_PAIR_SHORT_ABC, MOBILE_PAIR_SHORT_RE, mobilePairShortNorm, mobilePushSubOk, mobilePushPick, mobileServeBusy, mobileTsEnableLink, MOBILE_EVENTS, MOBILE_TEXT_MAX, MOBILE_PAIR_CODE_MS, MOBILE_TICKET_MS, MOBILE_PAIR_CODE_RE, MOBILE_KEY_RE, MOBILE_DEVICES_MAX, MOBILE_KEY_IDLE_MS, MOBILE_FAIL_MAX, MOBILE_LOCK_MS, mobileCallCheck, mobileNeedsMac, mobileSpaceOk, mobileEventOut, mobileWsView, mobilePairUse, mobileDevName, mobileKeyFind, mobileFailStep, mobileLocked, mobileDevicesClean, mobileSafeEq,
+  LEARNED_NAME_RE, LEARNED_ACTS, LEARNED_REASONS, learnedParse, learnedActCheck, learnedReason, learnedView,
 };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { globalThis.MaruLib = api; delete globalThis.MaruLibParts; } // 렌더러(번들러 없음)에서는 전역으로 노출
