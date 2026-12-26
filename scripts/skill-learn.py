@@ -65,8 +65,16 @@ PLAIN_TOOLS = {"Glob", "TodoWrite", "Read", "Grep"}
 LOCAL_WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
 # 밖과 오가거나 맥 설정·다른 프로그램을 건드리는 명령은 받지 않는다(넓게 잡는다: 오탐은 승인함으로 갈 뿐이다)
 OUT_BASH = re.compile(
-    r"https?://|\b(?:curl|wget|gh|ssh|scp|sftp|rsync|nc|ncat|telnet|ftp|osascript|open|mail|sendmail|npm|npx|pnpm|yarn|pip3?|brew|docker|"
-    r"kubectl|aws|gcloud|az|claude|maru|defaults|sudo|launchctl|security|shortcuts)\b|\bgit\s+(?:fetch|pull|clone|push|remote|submodule)\b", re.I)
+    r"https?://|\b(?:curl|wget|gh|glab|ssh|scp|sftp|rsync|nc|ncat|telnet|ftp|osascript|open|mail|sendmail|npm|npx|pnpm|yarn|pip3?|pipx|uv|gem|"
+    r"cargo|brew|docker|kubectl|aws|gcloud|az|claude|maru|defaults|sudo|launchctl|security|shortcuts|crontab|networksetup|tccutil|"
+    r"pbpaste|pbcopy|install|deploy|publish|fetch|urllib|requests|socket)\b|\bgit\b[^\n;&|]*\b(?:pull|clone|push|remote|submodule|ls-remote)\b|"
+    r"\bgo\s+(?:get|install)\b", re.I)
+# Bash 로 마루·Claude 의 지침·기억·스킬·설정 자리를 건드리는 명령(쓰기 도구의 write_target_ok 와 같은 뜻, 낱말로 넓게 잡는다)
+GUARD_BASH = re.compile(
+    r"(?:^|[\s/'\"=(])\.[A-Za-z]|~|\$HOME|\b(?:memory|skills|agents|commands|hooks|library|prompts|launchd)\b|gemini|readme|reference|"
+    r"settings[\w.-]*\.json|\.plist|design\.md|todos\.txt|suggestions\.txt|projects\.txt|schedules\.json|data/(?:projects|state|skill-proposals)", re.I)
+GUARD_NAMES = re.compile(r"^settings[\w.-]*\.json$|\.plist$|^design\.md$|^(?:todos|suggestions|projects)\.txt$|^schedules\.json$", re.I)
+GUARD_DIRS = {"prompts", "launchd"}
 TEXT_DENY_PREFIX = ("claude", "agents", "gemini", "skill", "memory", "reference", "readme")
 TEXT_DENY_DIRS = {"memory", "skills", "agents", "commands", "hooks", "library"}
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
@@ -413,8 +421,10 @@ def write_target_ok(path):
         return False
     parts = os.path.normpath(path).split(os.sep)
     name = parts[-1].lower()
-    return (not name.startswith(TEXT_DENY_PREFIX)
-            and not any(p.startswith(".") or p.lower() in TEXT_DENY_DIRS for p in parts if p))
+    low = [p.lower() for p in parts if p]
+    return (not name.startswith(TEXT_DENY_PREFIX) and not GUARD_NAMES.search(name)
+            and not any(p.startswith(".") or p in TEXT_DENY_DIRS or p in GUARD_DIRS for p in low)
+            and not any(a == "data" and b in ("projects", "state", "skill-proposals") for a, b in zip(low, low[1:])))
 
 
 def unsafe_tools(run):
@@ -429,7 +439,7 @@ def unsafe_tools(run):
             continue
         if name == "Bash" and i.get("dangerouslyDisableSandbox") is not True and i.get("run_in_background") is not True:
             cmd = str(i.get("command", ""))
-            if cmd.strip() and not OUT_BASH.search(cmd):
+            if cmd.strip() and not OUT_BASH.search(cmd) and not GUARD_BASH.search(cmd):
                 continue
         bad.add(textclean.safe_text(name, 40) or "?")
     return sorted(bad)
@@ -448,6 +458,8 @@ def build_prompt(run, label, skills_dirs, proposals, lang):
             _, i = next(tools)
             if v in WRITE_TOOLS:  # 쓴 내용은 주지 않는다(읽은 것·밖의 글이 옮겨졌을 수 있다)
                 i = {"file": os.path.basename(str(i.get("file_path") or i.get("notebook_path") or ""))}
+            elif v == "Bash":  # 명령은 첫 줄의 쓰기 표시 앞까지만 준다(heredoc·echo 로 쓴 글을 주지 않는다)
+                i = {"command": re.split(r"<<|>|\btee\b|\becho\b|\bprintf\b", str(i.get("command", "")).split("\n", 1)[0], maxsplit=1)[0].strip()}
             events.append({"tool": clean(v, 60), "input": clean(json.dumps(i, ensure_ascii=False), INPUT_CHARS)})
     listing = []
     for n, p in sorted(watch().installed(skills_dirs).items()):

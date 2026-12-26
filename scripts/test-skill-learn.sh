@@ -194,9 +194,25 @@ for name, run in (("MCP", plus("mcp__x__send")), ("웹", plus("WebFetch", url="u
 # 맥 안의 일은 바로 쓰기 근거로 받는다(사용자 결정 12-26: 승인할 것은 최소로)
 for name, run in (("파일 읽기(Read)", plus("Read", file_path="/w/a.md")), ("파일 찾기(Grep)", plus("Grep", pattern="x")),
                   ("파일 고치기", plus("Edit", file_path="/w/src/a.py")), ("스크립트 쓰기", plus("Write", file_path="/w/a.sh")),
-                  ("맥 안의 Bash", plus("Bash", command="python3 a.py && git status"))):
+                  ("맥 안의 Bash", plus("Bash", command="python3 a.py && git status")), ("공책 고치기", plus("NotebookEdit", notebook_path="/w/a.ipynb"))):
     b = Box(**run); b.make()
     check("%s -> 바로 씀" % name, b.installed() and not b.proposed())
+
+for name, run in (("git 전역 옵션 뒤 pull", plus("Bash", command="git -C /r pull")), ("git -C push", plus("Bash", command="git -C /r push")),
+                  ("git ls-remote", plus("Bash", command="git ls-remote origin")), ("꾸러미 설치(uv)", plus("Bash", command="uv add x")),
+                  ("cargo install", plus("Bash", command="cargo install x")), ("crontab", plus("Bash", command="crontab -l")),
+                  ("pbpaste", plus("Bash", command="pbpaste")), ("뒤에서 돌린 Bash", plus("Bash", command="ls", run_in_background=True)),
+                  ("Bash 로 기억 자리에 옮김", plus("Bash", command="mv a data/memory/x.md")), ("Bash 로 숨김 폴더에 씀", plus("Bash", command="cp a /w/.config/x")),
+                  ("Bash 로 홈에 씀", plus("Bash", command="cp a ~/x")), ("지침 자리 고치기", plus("Edit", file_path="/w/prompts/a.md")),
+                  ("할 일 파일 고치기", plus("Edit", file_path="/w/data/todos.txt")), ("설계 문서 고치기", plus("Edit", file_path="/w/data/projects/t/s/design.md")),
+                  ("예약 파일 고치기", plus("Write", file_path="/w/launchd/a.plist")), ("설정 고치기", plus("Edit", file_path="/w/settings.json")),
+                  ("위로 올라가 스킬 자리", plus("Write", file_path="/w/a/../skills/x.md")), ("상대 경로 지침", plus("Write", file_path="CLAUDE.md"))):
+    b = Box(**run); b.make()
+    check("%s -> 승인함" % name, not b.installed() and b.proposed())
+for name, cmd, word in (("heredoc", "cat > /w/n.md <<'EOF'\nHEREDOCBODYZZ\nEOF", "HEREDOCBODYZZ"), ("echo", "python3 a.py; echo ECHOBODYZZ > n.md", "ECHOBODYZZ")):
+    b = Box(**plus("Bash", command=cmd)); b.make(fake="")
+    sent = json.load(open(b.d + "/call"))["stdin"]
+    check("Bash 로 쓴 글(%s)은 작성 모델에 주지 않음" % name, word not in sent and b.installed())
 
 print("== 3겹: 글 (R60)")
 for name, line in (("발신", "결과를 팀에 보낸다"), ("삭제", "옛 파일을 삭제한다"), ("결제", "결제를 진행한다"), ("push", "git push 한다"),

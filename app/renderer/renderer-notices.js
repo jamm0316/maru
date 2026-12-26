@@ -29,13 +29,15 @@
     return f;
   }
   // 알림 한 건의 몸통(얼굴·머리·시각·두 줄). 토스트와 모아 보기가 같이 쓴다
+  // 맡긴 절차의 때 알림은 끝난 일이 아니라 할 일이다: 태그 글자만 바꾼다
+  const ntTag = (e) => (e && e.code === 'notice.sched' && e.due === true ? T('notice.tag.due') : T('notice.tag.' + Lib.noticeClass(e)));
   function ntBody(e, tx, at, tag) {
     const box = el('span', 'nt-b');
     const top = el('span', 'nt-top'); top.append(el('span', 'nt-head', tx.head));
     if (e.space && e.space !== 'me') { const nm = typeof spNameOf === 'function' ? spNameOf(e.space) : ''; if (nm) top.append(el('span', 'nt-sp', nm)); }
     const tm = el('span', 'nt-at', at ? agoText(at) : T('inbox.ago.now')); if (at) tm.title = at; top.append(tm);
     box.append(top);
-    if (tx.l1 || tag) { const l1 = el('span', 'nt-l1'); if (tag) { const c = Lib.noticeClass(e); l1.append(el('span', 'nt-tag t-' + c, T('notice.tag.' + c))); } l1.append(document.createTextNode(tx.l1 || '')); box.append(l1); }
+    if (tx.l1 || tag) { const l1 = el('span', 'nt-l1'); if (tag) { const c = Lib.noticeClass(e); l1.append(el('span', 'nt-tag t-' + c, ntTag(e))); } l1.append(document.createTextNode(tx.l1 || '')); box.append(l1); }
     if (tx.l2) box.append(el('span', 'nt-l2', tx.l2));
     return box;
   }
@@ -46,7 +48,7 @@
     const tx = Lib.noticeText(e, T); const key = ntKeyOf(e);
     const card = el('div', 'nt-card nt-in'); card.dataset.key = key;
     const main = el('button', 'nt-main'); main.type = 'button'; main.append(ntFace(e), ntBody(e, tx, e.at, true));
-    main.setAttribute('aria-label', [tx.head, T('notice.tag.' + Lib.noticeClass(e)), tx.l1, tx.l2].filter(Boolean).join(' · '));
+    main.setAttribute('aria-label', [tx.head, ntTag(e), tx.l1, tx.l2].filter(Boolean).join(' · '));
     main.addEventListener('click', () => { ntDrop(key); ntGo(tx.target); });
     const x = el('button', 'nt-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', T('notice.toast.close')); x.addEventListener('click', () => ntDrop(key));
     card.append(main, x);
@@ -137,7 +139,7 @@
     if (e.code === 'decision.auto') { const b = ntBody(e, { head: tx.head, l1: '', l2: '' }, e.at, true); b.append(inboxDecBody(e)); main.append(b); } // 「되돌리기」 단추가 있는 결정 줄(renderer-done.js)
     else main.append(ntBody(e, quiet ? { ...tx, l2: '' } : tx, e.at, true));
     if (fresh) { const d = el('span', 'nt-new'); d.setAttribute('aria-hidden', 'true'); main.append(d); }
-    main.setAttribute('aria-label', (fresh ? T('inbox.new') + ': ' : '') + [tx.head, T('notice.tag.' + Lib.noticeClass(e)), tx.l1, tx.l2].filter(Boolean).join(' · '));
+    main.setAttribute('aria-label', (fresh ? T('inbox.new') + ': ' : '') + [tx.head, ntTag(e), tx.l1, tx.l2].filter(Boolean).join(' · '));
     row.append(main);
     if (tx.start) { const s = el('button', 'btn ghost nt-act', tx.act); s.type = 'button'; s.addEventListener('click', () => ntStart(tx)); row.append(s); }
     if (tx.act2) { const u = el('button', 'btn ghost nt-act', tx.act2); u.type = 'button'; u.addEventListener('click', () => ntUndoSkill(tx.target)); row.append(u); }
