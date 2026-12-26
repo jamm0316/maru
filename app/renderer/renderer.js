@@ -1290,7 +1290,7 @@
     if (detailOpen && detailMode === 'schedule' && schedOpenId) fetchSched(false);
   }
   function schedSub(it) {
-    const state = it.state === 'check' ? T('sched.state.check') : it.state === 'off' ? T('sched.state.off') : it.running ? T('sched.state.' + it.running) : it.next ? T('sched.state.next', { when: schedDate(it.next) }) : T('sched.state.paused');
+    const state = it.state === 'check' ? T('sched.state.check') : it.state === 'off' ? T('sched.state.off') : it.state === 'hold' ? T('sched.state.hold') : it.running ? T('sched.state.' + it.running) : it.next ? T('sched.state.next', { when: schedDate(it.next) }) : T('sched.state.paused');
     return it.last ? state + ' · ' + T('sched.run.' + it.last.status) : state;
   }
   function renderSchedCard() {
@@ -1352,8 +1352,8 @@
     $('sched-detail').setAttribute('aria-label', T('sched.detail.aria'));
     $('sd-title').textContent = d.title;
     const st = $('sd-state');
-    st.className = 'pill ' + (d.state === 'check' ? 'need' : d.state === 'off' || d.paused ? 'unknown' : 'ok');
-    st.textContent = d.state === 'check' ? T('sched.state.check') : d.state === 'off' ? T('sched.state.off') : d.paused ? T('sched.state.paused') : d.running ? T('sched.state.' + d.running) : T('sched.state.on');
+    st.className = 'pill ' + (d.state === 'check' ? 'need' : d.state === 'off' || d.state === 'hold' || d.paused ? 'unknown' : 'ok');
+    st.textContent = d.state === 'check' ? T('sched.state.check') : d.state === 'off' ? T('sched.state.off') : d.state === 'hold' ? T('sched.state.hold') : d.paused ? T('sched.state.paused') : d.running ? T('sched.state.' + d.running) : T('sched.state.on');
     const meta = [];
     if (d.days) meta.push(schedWhen(d.days, d.times));
     if (d.paused) meta.push(T('sched.meta.paused')); else if (d.next) meta.push(T('sched.meta.next', { when: schedDate(d.next) }));
@@ -1363,15 +1363,27 @@
     $('sd-meta').textContent = meta.join(' · ');
     const cb = $('sd-enabled'); cb.checked = d.enabled; cb.disabled = d.state === 'check';
     if (d.state === 'check') $('sd-note').textContent = T('sched.check.note');
-    const brief = d.kind === 'brief';
-    $('sd-links-h').hidden = brief; $('sd-links').hidden = brief; // 아침 요약은 링크가 없다
-    $('sd-items-h').textContent = T(brief ? 'sched.brief.sec' : 'sched.sec.items');
+    const brief = d.kind === 'brief'; const routine = d.kind === 'routine';
+    $('sd-links-h').hidden = brief || routine; $('sd-links').hidden = brief || routine; // 아침 요약·익힌 절차 알림은 링크가 없다
+    $('sd-items-h').textContent = T(brief ? 'sched.brief.sec' : routine ? 'sched.routine.sec' : 'sched.sec.items');
+    if (d.hold) $('sd-note').textContent = T('sched.hold.' + d.hold);
     const links = $('sd-links'); links.replaceChildren();
     if (!d.links.length) links.append(el('span', 'empty', T('sched.links.none')));
     for (const l of d.links) links.append(schedLinkButton(d.id, l.url, l.company + ' ↗', 'chip sd-chip'));
     const box = $('sd-items'); box.replaceChildren();
-    if (!d.items.length) box.append(el('div', 'empty', T(brief ? 'sched.brief.none' : 'sched.items.none')));
-    if (brief) {
+    if (!d.items.length && !routine) box.append(el('div', 'empty', T(brief ? 'sched.brief.none' : 'sched.items.none')));
+    if (routine) {
+      // 익힌 절차 알림: 설명과 「시작」(입력줄에 채우기만, R77)
+      const row = el('div', 'sd-item'); row.append(el('p', 'sd-reason', T('sched.routine.desc')));
+      const foot = el('div', 'sd-foot'); const go = el('button', 'btn ghost sd-nf', T('sched.routine.start')); go.type = 'button'; go.dataset.k = 'rs'; go.disabled = d.state === 'check' || !!d.hold;
+      go.addEventListener('click', async () => {
+        go.disabled = true;
+        let r = null; try { r = await window.maru.routineStart(d.id); } catch (x) { r = null; }
+        if (!r || !r.ok) { $('sd-note').textContent = T(r && ['off', 'gone', 'edited'].includes(r.reason) ? 'sched.hold.' + r.reason : r && ['no-maru', 'not-ready', 'agent-busy', 'busy', 'no-term'].includes(r.reason) ? 'sched.brief.err.' + (r.reason === 'no-term' ? 'not-ready' : r.reason) : 'sched.fail'); go.disabled = false; return; }
+        closeDetail(true); await syncWs(); if (r.held === true) readTa.focus(); else focusTerm();
+      });
+      foot.append(go); row.append(foot); box.append(row);
+    } else if (brief) {
       // 아침 요약: 알림·보류 표, 출처, 항목 글, 근거 한 줄. 글은 로컬 파일과 모델에서 왔으니 textContent 로만 그린다. 링크는 없고, 알림 항목에만 「시작」·「맞지 않음」
       d.items.forEach((it, i) => {
         const row = el('div', 'sd-item' + (it.verdict === '알림' ? '' : ' hold'));
@@ -1490,6 +1502,7 @@
   let seKind = 'jobs';
   function seCollect() {
     const val = (row, f) => row.querySelector('[data-f="' + f + '"] .se-in').value;
+    if (seKind === 'routine') return { days: seDaysValue(), enabled: $('se-enabled').checked, times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()) };
     if (seKind === 'brief') return {
       title: $('se-t').value, days: seDaysValue(), enabled: $('se-enabled').checked,
       times: [...$('se-times').children].map((c) => c.querySelector('.se-in').value.trim()),
@@ -1536,8 +1549,9 @@
     let f = null; try { f = await window.maru.scheduleEditGet(id); } catch (x) { f = null; }
     if (!f || id !== schedOpenId) { $('sd-note').textContent = T('sched.fail'); return; }
     seId = id; seBusy = false; $('se-save').disabled = false; $('se-del').disabled = false;
-    seKind = f.kind === 'brief' ? 'brief' : 'jobs';
-    for (const n of ['se-f-crit', 'se-f-src', 'se-f-lnk']) $(n).hidden = seKind === 'brief'; // 아침 요약은 판정 기준·주소가 없고 읽을 것만 고른다
+    seKind = f.kind === 'brief' || f.kind === 'routine' ? f.kind : 'jobs';
+    for (const n of ['se-f-crit', 'se-f-src', 'se-f-lnk']) $(n).hidden = seKind !== 'jobs'; // 아침 요약은 판정 기준·주소가 없고 읽을 것만 고른다
+    $('se-t').readOnly = seKind === 'routine'; // 익힌 절차 알림은 요일·시각만 바꾼다
     $('se-f-inputs').hidden = seKind !== 'brief';
     $('se-t').value = f.title; $('se-c').value = f.criteria || ''; $('se-enabled').checked = f.enabled; seCount(); seSetDays(f.days);
     for (const n of ['se-sources', 'se-links', 'se-times', 'se-inputs']) $(n).replaceChildren();
@@ -1557,7 +1571,7 @@
     seBusy = false; $('se-save').disabled = false;
     if (r && r.ok) { closeModal($('dlg-schededit')); flashNote(T('sched.edit.saved')); schedSig = ''; await syncSched(); fetchSched(true); return; }
     if (r && r.reason === 'invalid' && Array.isArray(r.errors)) { seShowErrors(r.errors); return; }
-    $('se-err').textContent = T(r && r.reason === 'missing' ? 'sched.edit.err.missing' : r && r.reason === 'store' ? 'sched.edit.err.store' : 'sched.edit.err.fail');
+    $('se-err').textContent = T(r && r.reason === 'changed' ? 'sched.edit.err.changed' : r && r.reason === 'missing' ? 'sched.edit.err.missing' : r && r.reason === 'store' ? 'sched.edit.err.store' : 'sched.edit.err.fail');
   }
   function seDelete() {
     if (seBusy || !seId) return;

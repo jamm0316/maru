@@ -27,7 +27,7 @@ Maru is a personal assistant you hand work to. Tell it what you need in plain wo
 - **Ask once. It's there.** "What did we decide about the release notes?" Maru answers with the decision, the day and the project. No digging through old sessions.
 - **Start every morning already caught up.** Todos, projects and yesterday's journal are filled in before you type a word, from every folder you worked in.
 - **It gets better at your work.** When you do the same thing a third time, Maru offers to turn it into a skill. You approve, and next time it takes one line.
-- **It learns repeated work by itself.** Maru writes down clearly safe procedures on its own and tells you. View, rest or undo them under "Learned" in Settings.
+- **It learns repeated work by itself.** Maru writes down clearly safe procedures on its own and tells you. View, rest or undo them under "Learned" in Settings. There you can also turn on "Bring it out on time" (off by default): Maru asks once whether to remind you of a procedure you use on the same weekday. It never runs it on its own.
 
 ## What's new in 1.7
 

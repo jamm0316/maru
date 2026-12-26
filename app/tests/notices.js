@@ -170,6 +170,28 @@ t('learned: 문구(ko·en, 터미널 안내 없음)와 화면 연결', () => {
   assert.ok(/if \(g\.id === 'learned'\) out\.push\(\.\.\.learnedRows\(\)\);/.test(set));
 });
 
+t('notices: 「꺼내 둘까요」 질문 한 줄 — 모양 검사·글(ko·en)·단추, 요일이 틀리면 버린다(skill-learn R73)', () => {
+  const n = { id: 'abcdef012346', at: at(1), kind: 'skill', space: 'me', ask: true, dow: 1, name: '회의록 정리', target: { t: 'skill', id: 'meeting-notes', space: 'me' } };
+  const v = L.validNotice(n); assert.ok(v && v.ask && v.dow === 1);
+  assert.strictEqual(L.noticeClass({ ...v, code: 'notice.skill' }), 'mine');
+  const tx = L.noticeText({ ...v, code: 'notice.skill' }, (k, p) => I.t('ko', k, p));
+  assert.strictEqual(tx.l1, '「회의록 정리」 일은 월요일마다 하시던데, 월요일 아침에 꺼내 둘까요?');
+  assert.ok(tx.act && !tx.act2 && tx.target.t === 'skill', '되돌리기 단추는 없다');
+  assert.ok(L.noticeText({ ...v, code: 'notice.skill' }, (k, p) => I.t('en', k, p)).l1.includes('Monday'));
+  for (const dow of [-1, 7, '1', undefined]) assert.strictEqual(L.validNotice({ ...n, dow }), null);
+});
+
+t('learned: 맡긴다 — 스위치·질문·맡김 문구(ko·en, 터미널·경로 없음)와 화면 연결', () => {
+  const i18n = require('fs').readFileSync(path.join(__dirname, '..', 'i18n.js'), 'utf8');
+  const keys = [...new Set([...i18n.matchAll(/'((?:learned\.auto|sched\.hold|sched\.routine|sched\.dlg\.routine|routine)\.[a-z0-9.-]+|notice\.routine\.ask|sched\.dlg\.(?:what|count|go)\.routine|sched\.state\.hold|sched\.edit\.err\.changed)':/g)].map((m) => m[1]))];
+  assert.ok(keys.length > 30, String(keys.length));
+  for (const k of keys) for (const lg of ['ko', 'en']) { const s = I.t(lg, k); assert.notStrictEqual(s, k, lg + ' ' + k); assert.ok(!/터미널|terminal|\/Users|\/home|~\//i.test(s), k); }
+  const pre = srcText('preload.js'); const main = srcText('main.js');
+  for (const c of ['learned:routine', 'schedules:routine-start']) assert.ok(pre.includes("'" + c + "'") && main.includes("ipcMain.handle('" + c + "'"), c);
+  assert.ok(/ipcMain\.handle\('learned:routine'[^\n]*\n  if \(!SYS\.fromMain\(e\)/.test(main));
+  assert.ok(/lrSwitch\(\)/.test(srcText('renderer/renderer-learned.js')));
+});
+
 t('notices: 연결 — IPC·script 태그·승인함 배지·답 알림 자리·맥 알림 경로', () => {
   const pre = srcText('preload.js'); const html = srcText('renderer/index.html'); const main = srcText('main.js'); const ren = srcText('renderer/renderer.js');
   assert.ok(/ipcRenderer\.invoke\('notice:clear'\)/.test(pre) && /ipcRenderer\.on\('notice:toast'/.test(pre) && /ipcRenderer\.on\('notice:go'/.test(pre));

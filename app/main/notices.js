@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const fs = require('fs');
 const L = require('../lib');
-Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, startStuck, memAdded, recapDone, recapReady, startNotices });
+Object.assign(module.exports, { events, cleared, prefs, wsPrefs, turnEnded, startStuck, memAdded, recapDone, recapReady, startNotices, dropAsk, routineDue });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
 const WS = require('./workspaces');
@@ -113,6 +113,11 @@ function memAdded(items) {
 function recapDone(id, space, ok) { if (live()) push({ kind: 'recap', space, ok, target: { t: 'recap', id, space } }, true); }
 // 리캡을 만들 때가 됐다(기간마다 한 번)
 function recapReady(id, space) { if (live()) push({ kind: 'recap', space, ok: true, ask: true, target: { t: 'recap', id, space } }, true); }
+// 맡긴 절차의 때가 됨·놓침(skill-learn R76): 앱 알림으로만 알린다. 마루의 턴을 여는 보고 폴더는 쓰지 않는다
+function routineDue(id, def, late) {
+  if (!live()) return;
+  push({ kind: 'sched', due: true, late, ok: true, name: L.cleanLabel(def.title) || def.skill, space: L.schedSpaceOf(def), target: { t: 'sched', id } }, true);
+}
 // 새 승인 대기·실패 로그·예약 결과를 2초마다 본다(처음 한 번은 기준만 잡는다)
 function tick() {
   if (!live()) return;
@@ -147,6 +152,15 @@ function skillTick() {
     const off = s.off === null ? '' : skillNoteId(space, 'off', s.off);
     if (off && !have.has(off) && now - s.off < SKILL_FRESH_SEC) push({ id: off, kind: 'skill', space, off: true, target: { t: 'bell' } }, true);
   }
+  // 「꺼내 둘까요?」 한 줄(skill-learn R73). 스위치가 꺼져 있으면 routineAsk 가 아무것도 하지 않는다
+  let q; try { q = require('./learned').routineAsk(); } catch { q = null; }
+  if (q) dropAsk(q.space, q.name); // 저장에 실패해 다시 묻는 것이면 앞의 줄을 바꾼다
+  if (q) push({ id: skillNoteId(q.space, q.name, 'ask', q.at), kind: 'skill', space: q.space, ask: true, dow: q.dow, name: q.label, target: { t: 'skill', id: q.name, space: q.space } }, true);
+}
+// 답했거나 스위치를 끈 물음은 목록에서 뺀다. name 이 없으면 그 칸 전부
+function dropAsk(space, name) {
+  const items = st.items.filter((n) => !(n.kind === 'skill' && n.ask && n.space === space && (!name || n.target.id === name)));
+  if (items.length !== st.items.length) { st = { ...st, items }; save(); }
 }
 let skillBusy = false;
 const skillSay = (key, detail) => WS.box({ type: 'info', buttons: [tr('skill.learned.close')], noLink: true, message: tr(key), detail: detail || '' });
@@ -176,6 +190,7 @@ function schedTick() {
     const had = schedAt.has(it.id); const prev = schedAt.get(it.id) || 0; schedAt.set(it.id, at);
     if (first || !had || !at || at <= prev) continue; // 처음 점검·새로 생긴 예약은 기준만 잡는다
     if (['skipped', 'missed'].includes(it.last.status)) continue; // 돌지 않은 예약은 알리지 않는다
+    if (it.routine) continue; // 실행이 없어 결과도 없다(routineDue 가 따로 알린다)
     push({ kind: 'sched', name: it.title, ok: it.last.status === 'ok', target: { t: 'sched', id: it.id } }, true);
   }
 }

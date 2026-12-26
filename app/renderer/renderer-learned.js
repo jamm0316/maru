@@ -17,7 +17,8 @@
     if (!lrData) lrSeen = lrSeenOf(sp);
     const r = await window.maru.learnedList().catch(() => null);
     if (my !== lrSeq || sp !== lrSpace()) return;
-    lrData = r && r.ok && r.space === sp ? { space: sp, skills: r.skills, others: r.others } : { space: sp, failed: true };
+    const routine = r && r.space === sp && r.routine ? r.routine : null;
+    lrData = r && r.ok && r.space === sp ? { space: sp, skills: r.skills, others: r.others, routine } : { space: sp, failed: true, routine };
     if (setRows && !$('dlg-settings').hidden) renderSettings(true);
   }
   function lrReset() { lrData = null; lrPanel = null; lrMineOpen = false; lrOpen.clear(); for (const o of [lrDraft, lrNotes]) for (const k of Object.keys(o)) delete o[k]; }
@@ -33,6 +34,48 @@
     if (!r || !r.ok) lrNotes[name] = T('learned.err.' + (r && Lib.LEARNED_REASONS.includes(r.reason) ? r.reason : 'fail'));
     lrBusy = false;
     await lrLoad();
+  }
+  // 맡긴다 1차(skill-learn R71·R74): 스위치·맡기기·맞지 않음·그만 맡기기. 판단과 확인은 main 이 한다
+  async function lrRoutine(act, name) {
+    if (lrBusy || !lrData) return;
+    lrBusy = true; lrPanel = null; const k = name || ''; delete lrNotes[k];
+    const r = await window.maru.learnedRoutine(act, lrData.space, k).catch(() => null);
+    lrBusy = false;
+    if (!r || !r.ok) lrNotes[k] = r && (r.reason === 'busy' || r.reason === 'full') ? T('learned.auto.err.' + r.reason) : T('learned.err.' + (r && r.reason === 'gone' ? 'gone' : 'fail'));
+    else if (act === 'take') { setClose(); syncSched(); return; } // 확인 창이 설정 창 뒤에 가리지 않게 닫는다
+    await lrLoad();
+    if (setRows) renderSettings();
+  }
+  function lrSwitch() {
+    const box = el('div', 'lr-auto'); const line = el('div', 'lr-line'); const tx = el('span', 'lr-txt');
+    tx.append(el('span', 'lr-nm', T('learned.auto.title')), el('span', 'lr-mt', T('learned.auto.desc')));
+    const on = !!(lrData.routine && lrData.routine.on);
+    line.append(tx, swEl(on, T('learned.auto.title'), 'lr-auto-sw', (v) => lrRoutine(v ? 'on' : 'off'), !lrData.routine));
+    box.append(line);
+    if (lrNotes['']) box.append(el('div', 'lr-mt', lrNotes['']));
+    return box;
+  }
+  // 절차 줄 아래의 질문 또는 맡긴 표시. 스위치가 꺼져 있으면 아무것도 붙이지 않는다
+  function lrAuto(it, row) {
+    const rt = lrData.routine; const n = row.name;
+    if (!rt || !rt.on) return;
+    const given = rt.given[n]; const dow = rt.ask[n];
+    if (given) {
+      const box = el('div', 'lr-ask'); const acts = el('div', 'lr-acts');
+      const days = Array.isArray(given.days) ? given.days.map((x) => T('routine.dow.' + x)).join(T('sched.days.sep')) : T('sched.days.' + given.days);
+      box.append(el('div', 'lr-given', T('learned.auto.given', { d: days, t: given.times.join(', ') })));
+      if (given.hold) box.append(el('div', 'lr-mt', T(given.hold === 'disabled' || given.hold === 'check' ? 'learned.auto.hold.' + given.hold : 'sched.hold.' + given.hold)));
+      if (lrPanel && lrPanel.name === n && lrPanel.kind === 'stop') {
+        box.append(el('div', '', T('learned.auto.stop.ask')));
+        acts.append(el('span', 'lr-gap'), lrBtn('common.cancel', 'lr-x-' + n, () => { lrPanel = null; renderSettings(); }), lrBtn('learned.auto.stop', 'lr-go-' + n, () => lrRoutine('stop', n), 'danger'));
+      } else acts.append(lrBtn('learned.auto.stop', 'lr-st-' + n, () => { lrPanel = { name: n, kind: 'stop' }; renderSettings(); }));
+      box.append(acts); it.append(box);
+    } else if (dow !== undefined && row.kind !== 'done') {
+      const box = el('div', 'lr-ask'); const acts = el('div', 'lr-acts');
+      box.append(el('div', '', T('notice.routine.ask', { t: row.title, d: T('routine.dow.' + dow) })));
+      acts.append(lrBtn('learned.auto.take', 'lr-take-' + n, () => lrRoutine('take', n), 'primary'), lrBtn('learned.auto.no', 'lr-no-' + n, () => lrRoutine('no', n)));
+      box.append(acts); it.append(box);
+    }
   }
   async function lrRevise(name) {
     const text = (lrDraft[name] || '').trim();
@@ -68,6 +111,7 @@
       const d = el('div', 'lr-done'); d.append(el('span', '', T('learned.done', { t: row.title })), lrBtn('learned.restore', 'lr-restore-' + row.name, () => lrAct('restore', row.name)));
       it.append(d);
       if (lrNotes[row.name]) it.append(el('div', 'lr-mt lr-note', lrNotes[row.name]));
+      lrAuto(it, row);
       return it;
     }
     const n = row.name; const open = lrOpen.has(n);
@@ -85,6 +129,7 @@
     if (row.status === 'archived') r.append(lrBtn('learned.restore', 'lr-restore-' + n, () => lrAct('restore', n)));
     line.append(b, r); it.append(line);
     if (lrNotes[n]) it.append(el('div', 'lr-mt lr-note', lrNotes[n]));
+    lrAuto(it, row);
     if (!open) return it;
     const body = el('div', 'lr-body'); body.append(el('div', 'lr-h', T('learned.body.title')), el('div', 'st-pre lr-pre', lrPlain(row.body)));
     if (row.edited) body.append(el('div', 'lr-mt', T('learned.edited')));
@@ -102,11 +147,11 @@
   // 설정 창의 「익힌 일」 줄들
   function learnedRows() {
     if (!lrData || lrData.space !== lrSpace()) return [el('p', 'st-foot', T('learned.loading'))];
-    if (lrData.failed) return [el('p', 'st-foot', T('learned.fail'))];
+    if (lrData.failed) return [lrSwitch(), el('p', 'st-foot', T('learned.fail'))];
     const v = lrView();
-    if (v.empty) { const e = el('div', 'lr-empty'); e.append(el('b', '', T('learned.empty')), el('p', '', T('learned.empty.how')), el('p', '', T('learned.empty.see'))); return [e]; }
+    if (v.empty) { const e = el('div', 'lr-empty'); e.append(el('b', '', T('learned.empty')), el('p', '', T('learned.empty.how')), el('p', '', T('learned.empty.see'))); return [lrSwitch(), e]; }
     try { if (v.newest > lrSeenOf(lrData.space)) localStorage.setItem(LR_SEEN + lrData.space, String(v.newest)); } catch (e) { /* 다음에 다시 「새로 익힘」 */ }
-    const out = [el('p', 'lr-lead', T('learned.lead'))];
+    const out = [lrSwitch(), el('p', 'lr-lead', T('learned.lead'))];
     const sec = el('div', 'lr-sec'); sec.append(el('span', '', T('learned.count', { n: v.count })), el('span', '', T('learned.order'))); out.push(sec);
     for (const row of v.rows) out.push(lrRow(row));
     if (v.others.length) {

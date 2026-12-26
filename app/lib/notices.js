@@ -52,7 +52,7 @@ function noticeClass(e) {
   if (code === 'appr') return 'appr';
   if (code === 'notice.turn') return NOTICE_TURN_CLS.includes(e.cls) ? e.cls : e.wait === true ? 'wait' : 'prog'; // 종류가 없는 옛 알림: 답 기다림만 필요한 것으로
   if (code === 'notice.mem' || code === 'decision.auto') return 'mem';
-  if (code === 'notice.sched') return e.ok === true ? 'bg' : 'fail';
+  if (code === 'notice.sched') return e.due === true ? 'mine' : e.ok === true ? 'bg' : 'fail'; // due: 맡긴 절차의 때(사용자가 「시작」할 일)
   if (code === 'notice.recap') return e.ok === true ? 'mine' : 'fail'; // 사용자가 「만들기」를 누른 일
   if (code === 'notice.skill') return 'mine'; // 묻지 않고 설치한 것이라 놓치지 않게 알린다
   if (NOTICE_FAIL_CODES.includes(code)) return 'fail';
@@ -109,7 +109,9 @@ function validNotice(n) {
   if (n.kind === 'mem') out.n = Number.isInteger(n.n) && n.n > 0 && n.n < 1000 ? n.n : 1;
   if (n.kind === 'sched' || n.kind === 'recap') out.ok = n.ok === true;
   if (n.kind === 'recap' && n.ask === true) out.ask = true;
+  if (n.kind === 'sched' && n.due === true) { out.due = true; out.late = n.late === true; }
   if (n.kind === 'skill') { out.off = n.off === true; out.undone = n.undone === true; if (!out.off && target.t !== 'skill') return null; }
+  if (n.kind === 'skill' && n.ask === true) { if (!Number.isInteger(n.dow) || n.dow < 0 || n.dow > 6) return null; out.ask = true; out.dow = n.dow; }
   return out;
 }
 // 익힌 절차의 상태 파일(<data>/state/maru-skills.json, skill-learn R61)에서 알림에 쓸 것만 뽑는다. 깨졌으면 빈 값
@@ -251,8 +253,10 @@ function noticeText(e, T) {
     return { head: e.name || T('notice.turn.head'), l1, l2: e.l1 ? e.l2 || '' : '', act: T('notice.act.view'), target: e.target };
   }
   if (code === 'notice.mem') return { head: T('notice.mem.head'), l1: e.n > 1 ? T('mem.toast.many', { t: e.name, n: e.n - 1 }) : T('mem.toast.one', { t: e.name }), l2: '', act: T('notice.act.mem'), target: e.target };
+  if (code === 'notice.sched' && e.due) return { head: T('notice.skill.head'), l1: T(e.late ? 'notice.routine.late' : 'notice.routine.due', { t: e.name }), l2: '', act: T('sched.routine.start'), start: String((e.target && e.target.id) || ''), target: e.target };
   if (code === 'notice.sched') return { head: e.name || T('notice.sched.head'), l1: T(e.ok ? 'notice.sched.ok' : 'notice.sched.fail'), l2: '', act: T('notice.act.view'), target: e.target };
   if (code === 'notice.recap') { const id = String((e.target && e.target.id) || ''); return { head: T('rc.brand'), l1: T(e.ask ? 'notice.recap.ask' : e.ok ? 'notice.recap.ok' : 'notice.recap.fail', { name: T(id.endsWith('H1') ? 'rc.name.half' : 'rc.name.year', { y: id.slice(0, 4) }) }), l2: '', act: T('notice.act.view'), target: e.target }; }
+  if (code === 'notice.skill' && e.ask) return { head: T('notice.skill.head'), l1: T('notice.routine.ask', { t: e.name, d: T('routine.dow.' + e.dow) }), l2: '', act: T('notice.act.view'), act2: '', target: e.target };
   if (code === 'notice.skill') {
     const can = !e.off && !e.undone;
     return { head: T('notice.skill.head'), l1: e.off ? T('notice.skill.off') : T(e.undone ? 'notice.skill.undone' : 'notice.skill.done', { t: e.name }), l2: '', act: can ? T('notice.act.view') : '', act2: can ? T('inbox.act.undo') : '', target: can ? e.target : { t: 'bell' } };

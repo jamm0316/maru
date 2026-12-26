@@ -10,7 +10,7 @@ const { spawn } = require('child_process');
 const L = require('../lib');
 // 다른 파일이 쓰는 이름. 다른 조각을 읽기 전에 내보낸다(순환)
 Object.assign(module.exports, {
-  startScheduler, current, resignReports, viewItems
+  startScheduler, current, resignReports, viewItems, offerRoutine, scheduleCount, routineList, removeRoutine, touchRoutines, closeRoutineConsent
 });
 const ST = require('./state');
 const { S, ROOT, TEST_UI, PERSIST } = ST;
@@ -94,6 +94,7 @@ function changed() { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('
 function note(kind, params) { if (S.win && !S.win.isDestroyed()) S.win.webContents.send('schedules:note', { kind, ...(params || {}) }); }
 
 // ---- 채팅 보고(R20): 실행이 끝나면 결과를 마루의 보고 폴더에 서명해 남긴다. 자동 깨움(child R26)이 마루의 턴을 열어 채팅으로 전한다 ----
+// routine 은 예외다: 실행이 없으므로 모델 턴을 여는 길을 타지 않고 앱 알림(notices.routineDue)으로만 알린다
 let pendReports = []; // 보낼 마루(키가 있는 pty)가 없을 때 들고 있는 보고 [{ id, title, text }]. 앱을 끄면 사라진다(결과는 예약 화면에 남는다)
 const keyOk = (w) => !!w && !w.fx && L.maruEligible(w) && typeof w.reqKey === 'string' && /^[0-9a-f]{64}$/.test(w.reqKey);
 function writeReport(w, r) {
@@ -134,7 +135,7 @@ function flushReports() {
   pendReports = left;
 }
 function chatReport(id, def, text) {
-  if (!text || !channelOn()) return;
+  if (!text || !channelOn() || (def && def.kind === 'routine')) return;
   pendReports = L.schedReportQueue(pendReports, { id, title: (def && def.title) || id, text, space: L.schedSpaceOf(def) });
   flushReports();
 }
@@ -181,6 +182,16 @@ async function startJob(next) {
     } finally { advance(); }
   };
   try {
+    // 익힌 절차 알림(R76): 실행기도 claude 도 띄우지 않는다. 기록을 남기고 앱 알림으로 알리기만 한다
+    const rs = loadStore();
+    const r0 = entries(rs).find((x) => x.id === id);
+    if (r0 && r0.def && r0.def.kind === 'routine') {
+      def = { title: r0.def.title, kind: 'routine', space: L.schedSpaceOf(r0.def), skill: r0.def.skill };
+      const ok = !S.quitting && !rs.paused && r0.ready && r0.raw.enabled && !holdOf(r0.def);
+      fail(ok ? 'ok' : null);
+      if (ok) require('./notices').routineDue(id, r0.def, false);
+      return;
+    }
     const claude = await SYS.resolveClaude();
     // 기다리는 동안 파일이 바뀌었을 수 있다: 시작 직전에 승인·멈춤·꺼짐을 다시 본다
     const store = loadStore();
@@ -241,7 +252,8 @@ function tick() {
   if (!channelOn() || S.quitting) return;
   const store = loadStore();
   if (!store.ok) return;
-  const list = entries(store).map((e) => ({ id: e.id, def: e.def, active: !store.paused && e.ready && e.raw.enabled === true }));
+  // routine 은 스위치가 꺼졌거나 절차가 바뀌었으면 쉬는 것으로 본다: 놓침도 쌓지 않는다(R79)
+  const list = entries(store).map((e) => ({ id: e.id, def: e.def, active: !store.paused && e.ready && e.raw.enabled === true && !holdOf(e.def) }));
   const plan = L.schedPlanTick(list, state().cursors, Date.now());
   state().cursors = plan.cursors;
   saveState();
@@ -249,7 +261,11 @@ function tick() {
   queue = L.schedDropWait(queue, (id) => live.has(id));
   const missedN = new Map();
   for (const m of plan.missed) { writeRecord(m.id, L.schedRecord('missed', m.due, Date.now())); missedN.set(m.id, (missedN.get(m.id) || 0) + 1); }
-  for (const [mid, n] of missedN) { const e = list.find((x) => x.id === mid); chatReport(mid, e && e.def, L.schedReportText(e && e.def, null, require('./workspaces').curLang(), n)); } // R20: 놓침은 예약마다 한 번에 묶어 알린다
+  for (const [mid, n] of missedN) { // R20: 놓침은 예약마다 한 번에 묶어 알린다
+    const e = list.find((x) => x.id === mid);
+    if (e && e.def && e.def.kind === 'routine') require('./notices').routineDue(mid, e.def, true);
+    else chatReport(mid, e && e.def, L.schedReportText(e && e.def, null, require('./workspaces').curLang(), n));
+  }
   for (const r of plan.runs) request(r.id, r.due);
   flushReports();
 }
@@ -259,15 +275,16 @@ let consent = null; // { view, pending, def, timer }
 const handled = new Set();
 const windowReady = () => !!S.win && !S.win.isDestroyed() && S.win.isVisible() && !S.win.isMinimized();
 function consentView(def, replace) {
-  const brief = def.kind === 'brief';
+  const kind = def.kind === 'brief' || def.kind === 'routine' ? def.kind : 'jobs';
+  const jobs = kind === 'jobs';
   return {
-    replace, id: def.id, title: def.title, kind: brief ? 'brief' : 'jobs', days: def.days, times: def.times, next: L.schedNextDue(def, Date.now()),
-    sources: brief ? [] : def.sources, links: brief ? [] : def.links, criteria: brief ? '' : def.criteria, inputs: brief ? def.inputs : [],
+    replace, id: def.id, title: def.title, kind, days: def.days, times: def.times, next: L.schedNextDue(def, Date.now()),
+    sources: jobs ? def.sources : [], links: jobs ? def.links : [], criteria: jobs ? def.criteria : '', inputs: kind === 'brief' ? def.inputs : [],
   };
 }
-function offer(def, replace) {
+function offer(def, replace, done, check) {
   const token = crypto.randomBytes(16).toString('hex');
-  const c = { def, pending: { token, expiresAt: Date.now() + CONSENT_MS, used: false }, view: { token, ...consentView(def, replace) }, timer: null };
+  const c = { def, done: done || null, check: check || null, pending: { token, expiresAt: Date.now() + CONSENT_MS, used: false }, view: { token, ...consentView(def, replace) }, timer: null };
   c.timer = setTimeout(() => endConsent(c), CONSENT_MS);
   c.timer.unref();
   consent = c;
@@ -275,8 +292,45 @@ function offer(def, replace) {
 }
 function endConsent(c) {
   if (consent !== c) return;
-  clearTimeout(c.timer); c.pending.used = true; consent = null; changed();
+  clearTimeout(c.timer); c.pending.used = true; consent = null;
+  if (c.done) c.done(c.result || 'cancel'); // 'saved' | 'fail' | 'cancel'(취소·10분 만료)
+  changed();
 }
+// 떠 있는 routine 확인 창을 답으로 적지 않고 닫는다(스위치 끄기·「맞지 않음」·「등록」 때의 재확인 실패)
+function dropConsent(c) { c.done = null; endConsent(c); }
+function closeRoutineConsent(space, skill) {
+  const d = consent && consent.def;
+  if (d && d.kind === 'routine' && L.schedSpaceOf(d) === space && (!skill || d.skill === skill)) dropConsent(consent);
+}
+// 「맡기기」(skill-learn R74): 앱이 만든 routine 정의를 같은 확인 창에 올린다. 요청 파일을 거치지 않는다
+// -> 'ok' | 'busy'(다른 확인 창이 떠 있음) | 'full' | 'fail'
+function offerRoutine(def, done, check) {
+  if (!channelOn() || !def || def.kind !== 'routine') return 'fail';
+  if (consent) return 'busy';
+  const store = loadStore();
+  if (!store.ok || store.schedules.some((r) => r && r.id === def.id)) return 'fail';
+  if (store.schedules.length >= L.SCHED_MAX) return 'full';
+  offer(def, false, done, check);
+  return 'ok';
+}
+// 예약 수. 저장소가 깨졌으면 null
+function scheduleCount() { const s = loadStore(); return s.ok ? s.schedules.length : null; }
+function routineList() {
+  return entries(loadStore()).filter((e) => e.def && e.def.kind === 'routine')
+    .map((e) => ({ id: e.id, space: L.schedSpaceOf(e.def), skill: e.def.skill, days: e.def.days, times: e.def.times, ready: e.ready, enabled: e.raw.enabled === true }));
+}
+function removeRoutine(id) { const e = entryOf(id); return !!e && !!e.raw && e.raw.kind === 'routine' && remove(id).ok; }
+// 스위치를 바꾼 뒤. space 는 방금 켠 칸: 그 칸 routine 의 타이머 커서만 지금으로 옮긴다(꺼 둔 동안의 시각은 돌리지도 놓침으로 적지도 않는다)
+function touchRoutines(space) {
+  if (!channelOn()) return;
+  if (space) {
+    for (const r of routineList().filter((x) => x.space === space)) state().cursors[r.id] = Date.now();
+    saveState();
+  }
+  changed();
+}
+// routine 이 지금 돌 수 없는 까닭: 'off' | 'gone' | 'edited' | null. 다른 종류는 늘 null
+function holdOf(def) { return def && def.kind === 'routine' ? require('./learned').routineHold(L.schedSpaceOf(def), def.skill) : null; }
 function handleRequest(item) {
   const nowMs = Date.now();
   if (item.text === null) { note('invalid', { reason: item.reason || 'file' }); return; }
@@ -290,7 +344,9 @@ function handleRequest(item) {
   }
   const store = loadStore();
   if (!store.ok) { note('store'); return; }
-  const replace = store.schedules.some((r) => r && r.id === n.def.id);
+  const old = store.schedules.find((r) => r && r.id === n.def.id);
+  if (old && old.kind === 'routine') { note('invalid', { reason: 'routine' }); return; } // 맡긴 절차 알림은 요청 파일로 바꾸지 못한다
+  const replace = !!old;
   if (!replace && store.schedules.length >= L.SCHED_MAX) { note('full'); return; }
   offer(n.def, replace);
 }
@@ -365,11 +421,12 @@ function viewItem(e, store) {
   const runs = FAKE ? fakeRuns(e.id) : runsOf(e.id);
   const last = runs[0] || null;
   const enabled = FAKE ? fakeEnabledOf(e.id) : e.raw.enabled === true;
+  const hold = FAKE ? null : holdOf(e.def);
   const running = job && job.id === e.id ? 'running' : queue.wait.some((j) => j.id === e.id) ? 'queued' : null;
   const readAt = FAKE ? (e.id === 'robot-jobs' ? 0 : Infinity) : Number(state().read[e.id]) || 0;
   return {
-    id: e.id, title: e.def ? e.def.title : L.cleanDisplay(e.raw && e.raw.title, 60) || e.id, enabled, state: e.ready ? (enabled ? 'ok' : 'off') : 'check',
-    running, next: e.ready && enabled && !store.paused ? L.schedNextDue(e.def, Date.now()) : null,
+    id: e.id, title: e.def ? e.def.title : L.cleanDisplay(e.raw && e.raw.title, 60) || e.id, enabled, state: e.ready ? (!enabled ? 'off' : hold ? 'hold' : 'ok') : 'check', hold,
+    routine: !!e.def && e.def.kind === 'routine', running, next: e.ready && enabled && !hold && !store.paused ? L.schedNextDue(e.def, Date.now()) : null,
     last: last ? { status: last.status, at: last.at } : null, unread: !!last && last.at > readAt,
   };
 }
@@ -427,9 +484,10 @@ function detail(id) {
   const runs = FAKE ? fakeRuns(e.id) : runsOf(e.id);
   const v = viewItem(e, c);
   const brief = !!e.def && e.def.kind === 'brief';
+  const routine = !!e.def && e.def.kind === 'routine';
   return {
-    ...v, kind: brief ? 'brief' : 'jobs', inputs: brief ? e.def.inputs : [],
-    paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def && !brief ? e.def.links : [],
+    ...v, kind: brief ? 'brief' : routine ? 'routine' : 'jobs', inputs: brief ? e.def.inputs : [],
+    paused: c.paused, days: e.def ? e.def.days : null, times: e.def ? e.def.times : [], links: e.def && !brief && !routine ? e.def.links : [],
     items: brief ? L.briefLatestItems(runs, dismissedKeysOf(e.id)) : L.schedMergeRuns(runs, feedbackOf(e.id)),
     pending: runs.find((r) => r.status === 'ok') ? runs.find((r) => r.status === 'ok').pending : 0,
     runs: runs.map((r) => ({ status: r.status, at: r.at, errors: r.errors })),
@@ -520,6 +578,7 @@ function remove(id) {
   if (!channelOn()) return { ok: false, reason: 'store' };
   const store = loadStore();
   if (!store.ok) return { ok: false, reason: 'store' };
+  const gone = store.schedules.find((r) => r && r.id === id && r.kind === 'routine');
   const p = L.schedDeletePlan(store.schedules, loadHashes(), id, Date.now());
   if (!p.ok) return { ok: false, reason: 'missing' };
   if (!trash(id, p.trashBody, p.trashName)) return { ok: false, reason: 'store' };
@@ -527,6 +586,7 @@ function remove(id) {
   if (!saveHashes(p.hashes) || !saveStore({ paused: store.paused, schedules: p.schedules })) return { ok: false, reason: 'store' };
   delete state().cursors[id]; delete state().read[id]; saveState();
   queue = L.schedDropWait(queue, (x) => x !== id);
+  if (gone) require('./learned').routineStopped(L.schedSpaceOf(gone), gone.skill); // 「그만 맡기기」와 예약 화면의 삭제가 같은 길이다(R78)
   changed();
   return { ok: true };
 }
@@ -576,19 +636,31 @@ function briefAct(id, act, index, shown) {
     return { ok: true };
   }
   if (FAKE) return { ok: true, fake: true }; // 시험 모드는 작업 공간에 아무것도 쓰지 않는다
+  const WSM = require('./workspaces');
+  return fillMaru(idSpace.get(id) || 'me', L.briefStartFor(item, WSM.curLang()));
+}
+// 그 칸의 마루 입력줄에 글을 채운다(Enter 는 보내지 않는다). 「시작」 단추들이 같이 쓴다
+function fillMaru(space, text) {
   if (S.openingTodo || S.picking || S.closing || S.quitAsking || S.restarting) return { ok: false, reason: 'busy' };
   const WSM = require('./workspaces'); const OPEN = require('./open-past');
-  const space = idSpace.get(id) || 'me';
   const w = L.schedReportTarget(S.activeId ? ST.wsOf(S.activeId) : null, ST.wsOrder(), (x) => ST.wsOf(x), (x) => !!x && !x.fx && L.maruEligible(x), space);
   if (!w) return { ok: false, reason: 'no-maru' };
   if (!w.term) return { ok: false, reason: 'no-term' };
   const held = w.readOn === true;
   if (!held && !w.bracketed) return { ok: false, reason: 'not-ready' };
   if (!held && OPEN.agentBusy(w)) return { ok: false, reason: 'agent-busy' };
-  const r = OPEN.deliverPrompt(w, L.briefStartFor(item, WSM.curLang()));
+  const r = OPEN.deliverPrompt(w, text);
   if (!r.ok) return { ok: false, reason: r.reason === 'no-term' ? 'no-term' : 'not-ready' };
   WSM.activate(w.id);
   return { ok: true, id: w.id, ...(r.held ? { held: true } : {}) };
+}
+// routine 의 「시작」(R77): 승인 해시와 절차 상태를 다시 보고 고정 문장을 채운다. Enter 는 사용자가 누른다
+function routineStart(id) {
+  const e = entryOf(id);
+  if (!channelOn() || !e || !e.ready || !e.def || e.def.kind !== 'routine' || !L.LEARNED_NAME_RE.test(e.def.skill)) return { ok: false, reason: 'invalid' };
+  const hold = holdOf(e.def);
+  if (hold) return { ok: false, reason: hold };
+  return fillMaru(L.schedSpaceOf(e.def), require('./workspaces').tr('routine.start.send', { label: L.cleanLabel(e.def.title) || e.def.skill, name: e.def.skill }));
 }
 
 // ---- IPC: 렌더러의 값(id, url, 토큰)은 여기서 다시 확인한다 ----
@@ -610,6 +682,10 @@ ipcMain.handle('schedules:brief-act', (e, id, act, index, shown) => {
   if (!SYS.fromMain(e) || !okId(id) || typeof act !== 'string' || !Number.isInteger(index) || typeof shown !== 'string' || shown.length > 1000) return { ok: false, reason: 'invalid' };
   try { return briefAct(id, act, index, shown); } catch { return { ok: false, reason: 'invalid' }; }
 });
+ipcMain.handle('schedules:routine-start', (e, id) => {
+  if (!SYS.fromMain(e) || !okId(id)) return { ok: false, reason: 'invalid' };
+  try { return routineStart(id); } catch { return { ok: false, reason: 'invalid' }; }
+});
 ipcMain.handle('schedules:open', (e, id, url) => {
   if (!SYS.fromMain(e) || !okId(id) || typeof url !== 'string') return false;
   const safe = openable(id, url);
@@ -623,9 +699,11 @@ ipcMain.handle('schedules:answer', (e, token, answer) => {
   const c = consent;
   const r = L.consentAnswer(c && c.pending, token, answer, Date.now());
   if (r.result === 'invalid') return { ok: false };
-  endConsent(c);
-  if (r.result === 'cancel') return { ok: true };
-  const ok = register(c.def);
+  if (r.result === 'cancel') { endConsent(c); return { ok: true }; }
+  let still; try { still = !c.check || c.check(); } catch { still = false; }
+  if (!still) { dropConsent(c); return { ok: false }; }
+  let ok = false;
+  try { ok = register(c.def); } finally { c.result = ok ? 'saved' : 'fail'; endConsent(c); }
   note(ok ? 'saved' : 'store');
   changed();
   return { ok };

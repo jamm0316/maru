@@ -1,5 +1,5 @@
 # 스스로 익히기
-새벽 정리가 설치한 스킬의 쓰임과 되풀이되는 부탁을 세고, 되풀이된 일의 절차(SKILL.md)를 만들어 설치하거나 승인함에 둔다. 조항 번호는 기억과 학습 루프(memory-loop.md)와 이어진다. R54~R70 은 이 문서의 것이다.
+새벽 정리가 설치한 스킬의 쓰임과 되풀이되는 부탁을 세고, 되풀이된 일의 절차(SKILL.md)를 만들어 설치하거나 승인함에 둔다. 조항 번호는 기억과 학습 루프(memory-loop.md)와 이어진다. R54~R80 은 이 문서의 것이다.
 
 ## 약속
 - R54. 새벽 정리(`dream.sh`)는 지표 수집 바로 뒤에 `skill-watch.py use` 로 설치한 스킬이 날짜별로 불린 횟수를 `data/state/skill-use.jsonl` 에 하루 한 줄 `{"d","v":1,"s":{이름:{"user","model","sessions"}}}` 로 붙인다. `user` 는 사용자 글의 `<command-name>`(`digest.py` 와 같은 판정), `model` 은 마루 글의 `Skill` 도구 호출이고, `plugin:이름` 은 마지막 `:` 뒤 이름으로도 본다. 설치 스킬 폴더(`$SKILLS`) 바로 아래에 `SKILL.md` 가 있는 이름만 센다(내장 명령은 세지 않는다). 설치 스킬이 없으면 아무것도 쓰지 않는다. 쓰임이 없는 날도 `"s":{}` 로 남기고, 이미 있는 날은 다시 세지 않는다. 어제까지만, 처음에는 30일을 소급하고, 180줄을 넘으면 오래된 줄부터 버린다. 제외 폴더·날짜·파일 규칙은 memory-loop R46 과 같고, 실패해도 정리는 계속한다.
@@ -10,7 +10,7 @@
 - R59 (이름). memory-loop R7 규칙. 설치된 스킬, 내장 명령 이름, 저장소 스킬, 제안함과 겹치면 만들지 않는다. 덮어쓰지 않는다.
 - R60 (검사). 모델의 「안전하다」는 판정은 쓰지 않는다. 승인 없는 설치는 확실히 안전한 것만 통과하고, 애매하면 승인함이다(오탐은 받아들인다). 네 겹이다.
   1. 꼴(R58·R59, 비밀값, 설치 검사 `content_blockers` 의 숨김 문자·느낌표 실행): 걸리면 버린다. 답은 NFC 로 모으고 U+2028·U+2029·U+0085 같은 줄바꿈 문자를 지운다. 머리말은 `name`·`description` 값만 뽑아(제어 문자 제거) 코드가 새로 쓰고 설명은 따옴표로 감싼다.
-  2. 근거: 대화 처음부터 근거 실행 끝까지의 도구가 `Glob`·`TodoWrite`, 새 글 쓰기(`.md`·`.txt`·`.csv`·`.tsv`), 한 명령짜리 `ls`·`pwd`·`date`·`which`·`git status` 뿐이어야 한다. 파일 읽기(`Read`·`Grep`)는 읽은 내용이 `Write` 입력과 답 글에 옮겨질 수 있어 걸린다. 쓰기 대상이 숨김 폴더나 `Library`·`memory`·`skills`·`agents`·`commands`·`hooks` 폴더 안이거나, 이름이 `claude`·`agents`·`gemini`·`skill`·`memory`·`reference`·`readme` 로 시작하면 걸린다. 그 구간과 모델에 주는 다음 사용자 글(첨부 포함)에 링크·붙여넣기·첨부·기계 글·서버 도구·압축 요약·읽지 못한 줄이 하나라도 있으면 걸린다. 그 밖의 모든 도구(웹·MCP·커넥터·`Skill`·`Task`)도 걸린다.
+  2. 근거(사용자 결정 12-26 「승인할 것은 최소로」: 이 맥 안의 일은 받는다): 대화 처음부터 근거 실행 끝까지의 도구가 `Glob`·`TodoWrite`·`Read`·`Grep`, 파일 쓰기·고치기(`Write`·`Edit`·`NotebookEdit`), 밖으로 나가지 않는 `Bash` 뿐이어야 한다. `Bash` 는 주소·`curl`·`gh`·`ssh`·`git pull/push/clone/fetch`·꾸러미 설치·`osascript`·`open`·`sudo`·`maru`·`claude` 같은 낱말이 있거나 샌드박스를 껐거나 뒤에서 돌린 것이면 걸린다(넓게 잡는다). 숨김 경로·홈·지침·기억·스킬·설정 자리의 낱말이 든 명령도 걸린다. 작성 모델에는 명령 첫 줄의 쓰기 표시(`>`·`<<`·`echo`·`tee`) 앞까지만 준다. 쓰기 대상이 숨김 폴더나 `Library`·`memory`·`skills`·`agents`·`commands`·`hooks` 폴더 안이거나, 이름이 `claude`·`agents`·`gemini`·`skill`·`memory`·`reference`·`readme` 로 시작하면 걸린다. `prompts`·`launchd` 폴더, `data/projects`·`data/state`, 설정·예약·할 일·설계 문서 파일도 걸린다. 도구 결과와 쓴 내용은 작성 모델에 주지 않는다. 읽은 글이 마루의 답에 옮겨져 닿을 수 있는 것은 3겹이 거른다(남는 위험: 위험 낱말 없이 쓰인 지시). 그 구간과 모델에 주는 다음 사용자 글(첨부 포함)에 링크·붙여넣기·첨부·기계 글·서버 도구·압축 요약·읽지 못한 줄이 하나라도 있으면 걸린다. 그 밖의 모든 도구(웹·MCP·커넥터·`Skill`·`Task`)도 걸린다.
   3. 글(NFKC 로 모아 이름·설명·본문을 본다): 발신·게시·공유·삭제·덮어쓰기·결제·설치·배포·권한·승인·건너뛰기·push·commit·merge·비밀번호·토큰·예약·초대를 뜻하는 낱말(한글은 어간, 영문은 낱말 경계 없이 대소문자 무시), 백틱·`@`·`$`·`~`·역슬래시·`<`·`>`·`|`, 슬래시 경로, 도메인 꼴, URL, 코드 블록(들여쓴 것 포함), 메일 주소·홈 경로·전화번호. 2·3 에 걸리면 승인함에 둔다.
   4. 모두 통과하면 본문 끝에 코드가 「이 절차는 권한을 주지 않는다 …」 한 줄을 붙여 설치한다.
 - R61 (상태). `data/state/maru-skills.json` `{"v":1,"off","tried","skills":[{"name","label","status","sha256","created","desc_len","refs","uses","n","last_used","since","pinned","approved","was","rested_at","rest_by","woke_at","stash","reverted_at"}]}`. 상태는 `trial`·`verified`·`resting`·`archived`·`proposed`(승인함에 둠)·`reverted`·`installing`(설치 중)·`gone`(폴더가 없어짐). `trial` 은 설치가 끝난 뒤에만 적는다. make 는 시작할 때 남은 `installing` 을 폴더가 있으면 `trial`, 없으면 지우고, 폴더 없는 `trial` 은 `gone` 으로 바꾼다. 사용자 글·도구 결과는 적지 않는다. 설치한 폴더가 달라졌으면(해시가 다르거나 파일이 늘었으면, `.DS_Store`·`._*` 는 무시) 사용자 것으로 보고 마루는 손대지 않는다. 깨졌거나 링크면 만들지도 덮어쓰지도 않는다. make 와 revert 는 `maru-skills.lock` 으로 겹치지 않는다. make 는 고를 때와 쓸 때만 잠그고 모델을 부르는 동안에는 풀며, 다시 잠근 뒤 상태를 새로 읽어 막힌 refs·이름·상한을 다시 본다. 상태는 60개로 줄이되 `trial`·`verified`·`resting`·`installing`, 고정, `archived`, 되돌린 지 30일 안의 것은 빼지 않는다. 나머지(`proposed`·`gone`·오래된 `reverted`)를 만든 지 오래된 것부터 뺀다.
@@ -23,6 +23,16 @@
 - R68 (하위 명령). `list`·`rest`·`wake`·`pin`·`unpin`·`restore`·`revert` 는 그 칸의 data 와 스킬 폴더만 받고 JSON 한 줄을 낸다. 이름은 상태 파일에 있는 마루 절차만 받는다. 종료 코드 0 됨, 2 대상 없음, 3 사용자가 고침, 4 같은 이름이 있음, 1 실패(스킬 폴더가 링크 등). `list` 는 `name`·`label`·`description`·`body`·`status`·`uses`·`last_used`·`pinned`·`made`·`n`(근거 횟수)·`edited` 와, 마루 것이 아닌 설치 스킬 `others`(이름·설명)를 낸다. 되돌린 것은 30일 동안 목록에 남는다. `restore` 는 `reverted`·`archived` 를 다시 살리고 같은 이름의 스킬이 있으면 거부한다. 잠금·링크 거부·원자적 쓰기는 R61 과 같다.
 - R69 (화면). 설정 창 「익힌 일」(「기억」 다음)은 지금 칸의 것만 보인다. 마루 절차가 주 목록(최근에 익힌 순)이고 직접 만들거나 설치한 스킬은 아래 접힌 구역(이름·설명만, 조작 없음)이다. 줄은 이름, 설명, 「N번 씀 · 마지막 날짜 · 같은 부탁 N번에서 익힘」, 상태 알약(수습/검증됨/쉼/보관), 스위치(보관한 것은 「다시 살리기」)다. 펼치면 절차 글, 「말로 고치기」, 「고정」, 「익히기 전으로 되돌리기」(줄 안에서 확인). 되돌린 줄에는 「다시 살리기」. 사용자가 고친 절차에는 조작이 없다. 새로 익힌 것은 묶음 이름 옆에 수, 줄에 「새로 익힘」을 보이고 한 번 보면 다음에 열 때 지운다(칸마다 `localStorage`). 터미널 안내를 쓰지 않고 글은 `textContent` 로만 그린다.
 - R70 (IPC). `learned:list`·`learned:act`·`learned:revise` 는 main 창에서만 받는다. `act` 는 정한 조작·지금 칸·이름 꼴·상태 파일에 있는 이름을 모두 지나야 뒤에서 명령을 부른다. 「말로 고치기」(1~500자, user-menu R9 와 같은 검사)는 마루 작업 공간의 입력줄에 고정 문장(`learned.revise.send`)을 채울 뿐이다. Enter 는 사용자가 누르고 고친 판은 제안함을 거쳐 user-menu R17 「설치」로 들어온다. 앱은 스킬 파일도 제안 파일도 쓰지 않는다.
+- R71 (스위치). 「맡긴다」 1차는 때가 되면 꺼내 놓는 것이고 절차를 혼자 실행하지 않는다. 칸마다 「때 맞춰 꺼내 주기」는 기본 꺼짐이고, 절차가 검증돼도 코드가 켜지 않는다. 꺼짐·상태 파일 없음·깨짐이면 판정·질문·알림·보고를 하지 않고 상태 파일도 만들지 않는다. 다시 끄면 맡긴 예약도 돌지 않고(놓침 알림 없음) 정의는 남는다. 켤 때는 그 칸 routine 만 꺼져 있던 동안의 시각을 건너뛴다. 끄면 떠 있는 그 칸의 routine 확인 창을 닫는다.
+- R72 (판정). `skill-use.jsonl` 의 날짜만 쓴다(하루 한 번으로 셈, 깨진 줄과 없는 날짜는 건너뜀). 어제까지 42일에서 요일 W 가 세 가지를 모두 지나야 한다: W 에 쓰인 날 4일 이상, 가장 최근 두 W 가운데 한 번 이상 씀, 쓰인 날 중 W 의 비율 60% 이상. 대상은 설치한 그대로인 `verified` 마루 절차뿐이다. 여럿이면 W 주 수가 많은 것, 같으면 최근에 쓴 것.
+- R73 (묻기). 켠 칸의 것을 08:00 뒤에 하루 1건(모든 칸 합쳐), 같은 절차는 30일에 한 번 묻는다. 이미 맡긴 것과 예약이 10개일 때, 마지막으로 물은 시각이 지금보다 미래일 때(시계 되돌림)는 묻지 않는다. 자리는 알림 목록 한 줄(종류 `mine`, 「보기」만)과 「익힌 일」의 그 절차 줄(「맡기기」「맞지 않음」)이다. 답하거나 끄면 알림 줄을 뺀다.
+- R74 (등록). 「맡기기」는 main 이 절차를 다시 검사해 09:00 정의를 확인 창에 올리기만 한다. 예약은 「등록」으로만 생긴다(schedules R1·R2). 다른 확인 창이 떠 있으면 올리지 않는다. 창은 설정 창에 가리지 않게 설정 창을 닫고 연다. 「등록」을 누른 때에도 스위치·절차 상태(`trial`·`verified`, 설치한 그대로)·물음이 그대로인지 다시 보고, 아니면 등록하지 않고 창을 닫는다. 「맞지 않음」도 떠 있는 그 창을 닫는다.
+- R75 (정의). `kind:"routine"` 은 `id·title·kind·days·times·skill`(+회사 칸의 `space`, `enabled·created`)만 가진다. 앱만 만들고 `maru schedule add` 와 요청 파일은 거부한다. 있는 routine 과 같은 id 의 요청(바꾸기)도 거부한다. 승인 해시는 `skill` 을 포함한다. 편집 창은 요일·시각(과 켜기)만 바꾸고, 승인 뒤 바뀐 항목은 저장으로 다시 승인하지 않는다.
+- R76 (실행). routine 은 실행기·모델·`claude` 를 띄우지 않고 절차를 실행하지 않는다. 실행 기록을 쓰고 앱 알림(토스트·알림 목록, 종류 `mine`)으로만 「『이름』 할 시간이에요」와 「시작」 단추를 보인다. 놓침은 「할 시간이 지났어요」다. 보고 폴더에 쓰지 않아 모델 턴을 열지 않고, 「예약이 끝났어요」 알림도 내지 않는다(schedules R20 의 예외).
+- R77 (시작). 예약 상세와 알림의 「시작」은 main 이 승인 해시·스위치·절차 상태를 다시 확인하고 「익힌 절차 「이름」(name) 를 해 줘」를 `deliverPrompt` 로 채운다. Enter 는 보내지 않는다. 문장과 알림의 제목은 `cleanLabel`(제어 글자·줄바꿈·낫표·따옴표·백틱·꺾쇠 제거)을 지난다.
+- R78 (거절). 「맞지 않음」은 30일, 같은 절차에서 두 번이면 다시 묻지 않는다. 취소·10분 만료·답 없음·「그만 맡기기」·예약 삭제는 30일. 「그만 맡기기」는 줄 안에서 확인하고 schedules R18 로 지운다. 「등록」의 저장 실패는 답으로 적지 않는다. 줄의 물음은 남고 다음 날 다시 물을 수 있다(`retry`).
+- R79 (멈춤). 스위치 꺼짐, 절차가 `trial`·`verified` 아님, 설치한 그대로가 아님(sha 불일치·파일 추가)이면 돌리지 않고 기록·알림도 없다. 예약 화면과 「익힌 일」에 까닭을 보인다.
+- R80 (기록). `data/state/skill-routine.json`(칸마다) `{"v":1,"on",items:{이름:{at,answer,no,sched,retry?}}}`. 켬 여부, 절차 이름, 물은(답한) 시각, 답, 거절 횟수, 예약 id, 다시 묻기 표지만 둔다. 사용자 글은 남기지 않는다. 깨진 파일에서 켜면 `.bak` 으로 남기고 모든 절차를 30일 묻지 않음으로 새로 쓴다(백업 실패면 켜지 않는다).
 
 ## 흐름
 1. `dream.sh` 가 `use` → `repeats`(7일에 한 번) → `make` 를 부른다.
@@ -45,7 +55,7 @@
 - `data/skill-proposals/`, `data/skill-proposals-trash/<이름>-learned-*/`, `data/skill-archive/<이름>-archived-*/`, `data/logs/tokens.jsonl`(kind `skill-watch`·`skill-learn`).
 - `skill-use.jsonl` 의 줄에는 그날 불린 스킬의 대화 id 앞 8자 `ids` 가 함께 있다(R66).
 - IPC `notice:skill`(되돌리기, 칸과 이름), `learned:list`·`learned:act`·`learned:revise`.
-- 코드: `app/lib/learned.js`, `app/main/learned.js`, `app/renderer/renderer-learned.js`.
+- 코드: `app/lib/learned.js`, `app/main/learned.js`, `app/renderer/renderer-learned.js`. 맡긴다(R71~R80): `data/state/skill-routine.json`, IPC `learned:routine`·`schedules:routine-start`, 시험 `app/tests/schedules.js`·`routine-run.js`·`notices.js`.
 
 ## 시험
 - `scripts/test-skill-watch.sh`: R54·R55(부른 길별 수, 답 걸러내기, 깨진 답, 주기, 사용자 글이 남지 않음, 링크 거부).

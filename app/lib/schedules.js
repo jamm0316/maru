@@ -33,7 +33,10 @@ const SCHED_RUN_NAME_RE = /^(\d{8}T\d{6}Z)(?:-(\d{1,3}))?\.json$/;
 const SCHED_REQUEST_KEYS = ['id', 'title', 'kind', 'days', 'times', 'criteria', 'sources', 'links'];
 const SCHED_STORED_KEYS = [...SCHED_REQUEST_KEYS, 'enabled', 'created'];
 // 아침 요약(kind: "brief"): 공고 대신 로컬 파일만 읽는다. 순서는 고정(저장할 때 이 순서로 맞춘다)
-const SCHED_KINDS = ['jobs', 'brief'];
+const SCHED_KINDS = ['jobs', 'brief', 'routine'];
+// 익힌 절차 알림(kind "routine", skill-learn R75): 앱만 만든다. 실행기가 없고 skill 은 마루 절차 이름이다
+const ROUTINE_STORED_KEYS = ['id', 'title', 'kind', 'days', 'times', 'skill', 'space', 'enabled', 'created'];
+const ROUTINE_SKILL_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const BRIEF_INPUTS = ['todos', 'journal', 'reports', 'inbox', 'schedules', 'decisions', 'calendar'];
 const BRIEF_CAL_MAX = 20;
 const BRIEF_CAL_TITLE = 60;
@@ -97,6 +100,8 @@ function schedLine(s, max) {
 function schedNormalize(o, stored) {
   const bad = (reason) => ({ ok: false, reason });
   if (isObj(o) && o.kind === 'brief') return briefNormalize(o, stored);
+  // 등록 요청 파일로는 받지 않는다(R75): routine 은 앱이 확인 창에 직접 올린다
+  if (isObj(o) && o.kind === 'routine') return stored ? routineNormalize(o) : bad('kind');
   if (!isObj(o) || !onlyKeys(o, stored ? SCHED_STORED_KEYS : SCHED_REQUEST_KEYS)) return bad('shape');
   if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
   const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
@@ -183,6 +188,28 @@ function briefNormalize(o, stored) {
   return { ok: true, def };
 }
 // 키를 정렬한 JSON(같은 내용이면 같은 글)
+// 저장된 routine 항목의 검사. 키는 id·title·kind·days·times·skill(+회사 칸의 space)과 enabled·created 뿐이다
+function routineNormalize(o) {
+  const bad = (reason) => ({ ok: false, reason });
+  if (!onlyKeys(o, ROUTINE_STORED_KEYS)) return bad('shape');
+  if (typeof o.id !== 'string' || !SCHED_ID_RE.test(o.id)) return bad('id');
+  const title = schedLine(o.title, SCHED_TITLE_MAX); if (!title) return bad('title');
+  const days = schedDays(o.days); if (!days) return bad('days');
+  if (!Array.isArray(o.times) || o.times.length < 1 || o.times.length > SCHED_TIMES_MAX || !o.times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) || new Set(o.times).size !== o.times.length) return bad('times');
+  if (typeof o.skill !== 'string' || !ROUTINE_SKILL_RE.test(o.skill)) return bad('skill');
+  if (o.space !== undefined && !(typeof o.space === 'string' && SCHED_SPACE_RE.test(o.space) && o.space !== 'me')) return bad('space');
+  if (typeof o.enabled !== 'boolean') return bad('enabled');
+  if (typeof o.created !== 'string' || !Number.isFinite(Date.parse(o.created))) return bad('created');
+  const def = { id: o.id, title, kind: 'routine', days, times: [...o.times].sort(), skill: o.skill, ...(o.space ? { space: o.space } : {}), enabled: o.enabled, created: o.created };
+  return { ok: true, def };
+}
+// 「맡기기」가 확인 창에 올릴 정의(enabled·created 없음). 못 쓰는 값이면 null
+function schedRoutineDef({ id, title, dow, time, skill, space }) {
+  const n = routineNormalize({ id, title, kind: 'routine', days: [dow], times: [time], skill, ...(space && space !== 'me' ? { space } : {}), enabled: true, created: new Date(0).toISOString() });
+  if (!n.ok) return null;
+  const { enabled, created, ...def } = n.def; // eslint-disable-line no-unused-vars
+  return def;
+}
 function schedCanon(v) {
   if (Array.isArray(v)) return '[' + v.map(schedCanon).join(',') + ']';
   if (isObj(v)) return '{' + Object.keys(v).sort().filter((k) => v[k] !== undefined).map((k) => JSON.stringify(k) + ':' + schedCanon(v[k])).join(',') + '}';
@@ -482,6 +509,7 @@ function schedEditCheck(id, input, created, kind) {
   if (typeof id !== 'string' || !SCHED_ID_RE.test(id)) return { ok: false, errors: [{ path: 'form', reason: 'id' }] };
   if (!isObj(input)) return { ok: false, errors: [{ path: 'form', reason: 'shape' }] };
   if (kind === 'brief') return briefEditCheck(id, input, created);
+  if (kind === 'routine') return routineEditCheck(id, input, created);
   const e1 = schedLineErr(input.title, SCHED_TITLE_MAX); if (e1) add('title', e1);
   if (!schedDays(input.days)) add('days', Array.isArray(input.days) && !input.days.length ? 'empty' : 'bad');
   if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
@@ -534,6 +562,21 @@ function briefEditCheck(id, input, created) {
   const n = schedNormalize(cand, true);
   return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
 }
+// routine 의 편집 값 검사. 고칠 수 있는 것은 요일·시각(과 켜기)뿐이고 title·skill·space 는 파일의 것이다
+function routineEditCheck(id, input, created) {
+  const errors = []; const add = (path, reason) => errors.push({ path, reason });
+  if (!schedDays(input.days)) add('days', Array.isArray(input.days) && !input.days.length ? 'empty' : 'bad');
+  if (!Array.isArray(input.times) || input.times.length < 1 || input.times.length > SCHED_TIMES_MAX) add('times', input.times && input.times.length > SCHED_TIMES_MAX ? 'count' : 'empty');
+  else input.times.forEach((t, i) => {
+    if (typeof t !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) add('times.' + i, 'bad');
+    else if (input.times.indexOf(t) !== i) add('times.' + i, 'dup');
+  });
+  if (typeof input.enabled !== 'boolean') add('form', 'enabled');
+  if (errors.length) return { ok: false, errors };
+  const cand = { id, title: input.title, kind: 'routine', days: input.days, times: input.times, skill: input.skill, ...(input.space !== undefined ? { space: input.space } : {}), enabled: input.enabled, created: typeof created === 'string' ? created : new Date().toISOString() };
+  const n = schedNormalize(cand, true);
+  return n.ok ? { ok: true, def: n.def } : { ok: false, errors: [{ path: 'form', reason: n.reason }] };
+}
 // 편집 창에 채울 값. 형식이 틀어진 항목(「확인 필요」)도 있는 만큼 채운다. 글은 상한까지만 자른다.
 function schedEditForm(raw) {
   const o = isObj(raw) ? raw : {};
@@ -544,6 +587,7 @@ function schedEditForm(raw) {
     .map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), type: SCHED_TYPES.includes(x.type) ? x.type : 'html', url: s(shown(x.url), SCHED_URL_MAX), match: s(x.match, SCHED_MATCH_MAX) }));
   const lnk = (Array.isArray(o.links) ? o.links : []).filter(isObj).slice(0, SCHED_LINKS_MAX).map((x) => ({ company: s(x.company, SCHED_COMPANY_MAX), url: s(shown(x.url), SCHED_URL_MAX) }));
   const times = (Array.isArray(o.times) ? o.times : []).filter((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)).slice(0, SCHED_TIMES_MAX);
+  if (o.kind === 'routine') return { kind: 'routine', title: s(o.title, SCHED_TITLE_MAX), days: schedDays(o.days) || 'weekdays', times: times.length ? times : ['09:00'], enabled: o.enabled === true };
   if (o.kind === 'brief') {
     const inputs = Array.isArray(o.inputs) ? BRIEF_INPUTS.filter((x) => o.inputs.includes(x)) : [];
     return { kind: 'brief', title: s(o.title, SCHED_TITLE_MAX), days: schedDays(o.days) || 'weekdays', times: times.length ? times : [...BRIEF_DEFAULT_TIMES], inputs, enabled: o.enabled === true };
@@ -558,8 +602,13 @@ function schedEditSave(schedules, hashes, id, input, nowIso) {
   const i = list.findIndex((r) => isObj(r) && r.id === id);
   if (i < 0) return { ok: false, reason: 'missing' };
   const created = typeof list[i].created === 'string' && Number.isFinite(Date.parse(list[i].created)) ? list[i].created : nowIso;
-  const keepSpace = list[i].kind === 'brief' && isObj(input) && typeof list[i].space === 'string' ? { ...input, space: list[i].space } : input; // 칸은 편집으로 바뀌지 않는다
-  const c = schedEditCheck(id, keepSpace, created, list[i].kind === 'brief' ? 'brief' : 'jobs'); // kind 는 파일의 것을 쓴다(편집으로 바뀌지 않는다)
+  const kind = list[i].kind === 'brief' || list[i].kind === 'routine' ? list[i].kind : 'jobs'; // kind 는 파일의 것을 쓴다(편집으로 바뀌지 않는다)
+  // routine 은 편집 창이 skill 을 보이지 않으므로, 승인 뒤 바뀐 항목을 저장으로 다시 승인하지 않는다
+  if (kind === 'routine' && !(isObj(hashes) && hashes[id] === schedHash(list[i]))) return { ok: false, reason: 'changed' };
+  let keep = input;
+  if (kind === 'brief' && isObj(input) && typeof list[i].space === 'string') keep = { ...input, space: list[i].space }; // 칸은 편집으로 바뀌지 않는다
+  if (kind === 'routine' && isObj(input)) keep = { days: input.days, times: input.times, enabled: input.enabled, title: list[i].title, skill: list[i].skill, ...(list[i].space !== undefined ? { space: list[i].space } : {}) };
+  const c = schedEditCheck(id, keep, created, kind);
   if (!c.ok) return { ok: false, reason: 'invalid', errors: c.errors };
   const dropped = list.filter((r, k) => k !== i && isObj(r) && r.id === id); // 겹친 뒤쪽 항목은 .trash 로 남긴다
   const next = list.map((r, k) => (k === i ? c.def : r)).filter((r, k) => k === i || !(isObj(r) && r.id === id));
@@ -684,7 +733,7 @@ function schedReportChat(found, held, lastRunAt) {
 function schedReportQueue(q, item) { return [...(Array.isArray(q) ? q : []), item].slice(-SCHED_REPORT_PEND_MAX); }
 
 const api = {
-  SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue, schedReportChat,
+  schedRoutineDef, SCHED_REPORT_ITEMS_MAX, SCHED_REPORT_PEND_MAX, schedReportFrom, schedReportText, schedReportMac, schedReportBody, schedReportTarget, SCHED_SPACE_RE, schedSpaceOf, schedReportQueue, schedReportChat,
   schedEditCheck, schedEditForm, schedEditSave, schedDeletePlan, schedTrashName,
   SCHED_KINDS, BRIEF_INPUTS, BRIEF_VERDICTS, BRIEF_DEFAULT_DAYS, BRIEF_DEFAULT_TIMES, BRIEF_SOURCE_MAX, briefInputs, briefCalendarEnv, briefLatestItems, briefKeyOf, briefDismissedKeys, briefDismissAdd, briefActCheck, briefStartText, briefStartFor, briefFollowupLine, BRIEF_SRC_WORDS,
   SCHED_ID_RE,SCHED_MAX, SCHED_GRADES, SCHED_STATUSES, SCHED_GRACE_MS, SCHED_RUN_TIMEOUT_MS, SCHED_MISS_MAX, SCHED_RUNS_KEEP, SCHED_REQ_MAX_BYTES, SCHED_REQ_STALE_MS,
