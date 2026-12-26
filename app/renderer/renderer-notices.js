@@ -51,6 +51,7 @@
     const x = el('button', 'nt-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', T('notice.toast.close')); x.addEventListener('click', () => ntDrop(key));
     card.append(main, x);
     if (tx.act) { const a = el('button', 'btn ' + (tx.appr ? 'primary nt-act appr' : 'ghost nt-act'), tx.act); a.type = 'button'; a.addEventListener('click', () => { ntDrop(key); ntGo(tx.target); }); card.append(a); }
+    if (tx.act2) { const u = el('button', 'btn ghost nt-act', tx.act2); u.type = 'button'; u.addEventListener('click', () => { ntDrop(key); ntUndoSkill(tx.target); }); card.append(u); }
     const old = ntStack.find((s) => s.key === key); if (old) { clearTimeout(old.timer); old.card.remove(); }
     const merged = Lib.noticeToastMerge(ntStack.map((s) => ({ key: s.key, s })), { key, s: null }).map((m) => m.s);
     const item = { key, e, card, timer: 0, left: tx.appr || e.wait ? Lib.NOTICE_TOAST_LONG_MS : Lib.NOTICE_TOAST_MS, t0: 0 };
@@ -99,9 +100,11 @@
     if (t.t === 'appr') { if (t.kind === 'decision') wgShowInbox(); else openInboxDetail(t.kind, t.slug); return; }
     if (t.t === 'mem') { const p = detailOpen && detailMode === 'memory' ? memView.show('list') : openMemory('list'); if (t.slug) Promise.resolve(p).then(() => memView.selectSlug(t.slug)); return; }
     if (t.t === 'sched') { openSchedDetail(t.id); return; }
+    if (t.t === 'skill') { try { await window.maru.noticeSkill('view', t.space, t.id); } catch (x) { /* 무시 */ } return; }
     if (t.t === 'recap') { if (rcSeeing(t)) return; if (rcOpen()) rcClose(); if (modalOpen()) return; if (detailOpen) closeDetail(false); if (t.space !== spCur) await spGo(t.space); if (t.space === spCur) openRecap(t.id); return; }
     ntPanel(true);
   }
+  async function ntUndoSkill(tg) { const t = Lib.noticeTarget(tg); if (!t || t.t !== 'skill') return; ntPanel(false); try { await window.maru.noticeSkill('revert', t.space, t.id); } catch (x) { /* 무시 */ } }
   window.maru.onNoticeToast((e) => ntToast(e));
   window.maru.onNoticeGo((t) => ntGo(t));
 
@@ -134,6 +137,7 @@
     if (fresh) { const d = el('span', 'nt-new'); d.setAttribute('aria-hidden', 'true'); main.append(d); }
     main.setAttribute('aria-label', (fresh ? T('inbox.new') + ': ' : '') + [tx.head, T('notice.tag.' + Lib.noticeClass(e)), tx.l1, tx.l2].filter(Boolean).join(' · '));
     row.append(main);
+    if (tx.act2) { const u = el('button', 'btn ghost nt-act', tx.act2); u.type = 'button'; u.addEventListener('click', () => ntUndoSkill(tx.target)); row.append(u); }
     return row;
   }
   function ntRenderList() {

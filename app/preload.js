@@ -142,6 +142,7 @@ contextBridge.exposeInMainWorld('maru', {
   mcpConnectCancel: (name) => ipcRenderer.invoke('mcp:connect-cancel', String(name).slice(0, 80)),
   inboxMarkSeen: () => ipcRenderer.invoke('inbox:mark-seen'),
   noticeClear: () => ipcRenderer.invoke('notice:clear'), // 앱 안 알림 「모두 지우기」
+  noticeSkill: (act, space, name) => ipcRenderer.invoke('notice:skill', act === 'revert' ? 'revert' : 'view', String(space).slice(0, 60), String(name).slice(0, 41)), // 익힌 절차 보기·되돌리기(확인 창과 판단은 main)
   noticePrefs: (cls, level) => ipcRenderer.invoke('notice:prefs', cls, level), // 알림 종류마다 알리는 정도(notices R13)
   noticeWsPrefs: (id, mode) => ipcRenderer.invoke('notice:ws-prefs', id, mode), // 세션별 알림 설정(notices R16)
   onNoticeToast: (cb) => { ipcRenderer.on('notice:toast', (_e, n) => cb(n && typeof n === 'object' ? n : null)); }, // 앱이 앞에 있을 때 띄울 토스트 하나

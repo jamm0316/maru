@@ -1,6 +1,6 @@
 #!/bin/bash
 # @MX:NOTE 스킬 쓰임·되풀이 부탁 세기(skill-watch.py)의 회귀 시험
-# @MX:SPEC docs/specs/memory-loop.md
+# @MX:SPEC docs/specs/skill-learn.md
 # 실제 홈·data/·~/.claude 는 건드리지 않는다: 모든 경로를 mktemp 폴더로 준다. 진짜 claude 는 부르지 않는다(--from-json, 가짜 claude).
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd -P)
