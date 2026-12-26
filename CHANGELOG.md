@@ -6,6 +6,9 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+### Changed
+- On the phone, the Chats list shows each delegated chat under the chat that started it.
+
 ### Fixed
 - A to-do that mentions a pull request number is no longer removed because another repository has a merged pull request with the same number.
 

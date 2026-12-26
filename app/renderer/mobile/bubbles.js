@@ -1,5 +1,5 @@
 'use strict';
-// @MX:NOTE 답 하나를 메신저 말풍선 여러 개로 나누는 규칙(mobile R17)과 가운데 강아지의 상태 판정(R16). 순수 함수라 시험에서 본다
+// @MX:NOTE 답 하나를 메신저 말풍선 여러 개로 나누는 규칙(mobile R17)·가운데 강아지의 상태 판정(R16)·「대화」 시트의 차례(R26). 순수 함수라 시험에서 본다
 // @MX:SPEC docs/specs/mobile.md
 /* global module */
 (function () {
@@ -33,7 +33,17 @@ function stageOf(o) {
   if (o.done) return 'done';
   return o.typing ? 'listen' : 'idle';
 }
-const api = { bubblesOf, stageOf, MAX };
+// 「대화」 시트의 차례(mobile R26): [{ w, kids }]. 이어지는 대화(lead)가 맨 앞, 끝나지 않은 하위 대화는 맡긴 대화 아래. 답 대기·일하는 중이 먼저이고 묶음은 하위까지 보고 정한다
+// 맡긴 대화가 목록에 없거나 이미 끝났으면 하위 대화가 홀로 맨 바깥에 선다(사라지지 않는다)
+function chatTree(list, lead) {
+  const rank = (w) => (w.state === 'waiting' ? 0 : w.state === 'busy' ? 1 : 2);
+  const xs = (Array.isArray(list) ? list : []).filter((w) => w === lead || !w.done);
+  const isKid = (w) => w !== lead && w.depth > 0 && xs.some((p) => p.id === w.parentId && p !== w && (p === lead || !(p.depth > 0)));
+  const gs = xs.filter((w) => !isKid(w)).map((w) => ({ w, kids: xs.filter((k) => isKid(k) && k.parentId === w.id).sort((a, b) => rank(a) - rank(b)) }));
+  const top = (g) => (g.w === lead ? -1 : Math.min(rank(g.w), ...g.kids.map(rank)));
+  return gs.sort((a, b) => top(a) - top(b));
+}
+const api = { bubblesOf, stageOf, chatTree, MAX };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else globalThis.MaruBubbles = api;
 })();

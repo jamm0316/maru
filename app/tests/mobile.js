@@ -363,6 +363,15 @@ t('폰을 열면 먼저 말을 거는 때와 권할 일(R27)', () => {
   const m = (title, prompt, importance) => ({ title, prompt, importance }); assert.deepStrictEqual(L.mobileGreetList([m('a', '정리해 줘', 1), m('b', '', 9), m('c', '/Users/x/a.md 봐 줘', 9), m('d', 'https://x.y 봐 줘', 9), m('e', 'PC/폰 비교해 줘', 5), m('f', 'app/main/state.js 고쳐 줘', 9), m('g', 'example.com/x 봐 줘', 9), m('h', '/tmp 봐 줘', 9), m('i', '경로:/Users/x 봐 줘', 9)]).map((x) => x.title), ['e', 'a']);
   const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; assert.strictEqual(L.mobileCallCheck({ name: 'mobile:greet', args: ['c1'] }, { company: false }, sp).reason, 'space'); assert.deepStrictEqual(L.mobileCallOut('mobile:greet', [{ title: 't', prompt: 'p', src: 'x' }]), [{ title: 't', prompt: 'p' }]);
 });
+t('「대화」 시트의 차례: 하위 대화는 맡긴 대화 아래, 답 대기가 있는 묶음이 먼저, 맡긴 대화가 없으면 홀로(R26)', () => {
+  const { chatTree } = require('../renderer/mobile/bubbles.js'); const w = (id, parentId, state, o) => ({ id, parentId: parentId || null, depth: parentId ? 1 : 0, state: state || 'idle', done: false, ...o });
+  const of = (xs, l) => chatTree(xs, l).map((g) => [g.w.id, ...g.kids.map((k) => k.id)].join('>'));
+  const l = w('lead'); const b = w('b');
+  assert.deepStrictEqual(of([b, l, w('k1', 'lead'), w('k2', 'lead', 'busy'), w('k3', 'lead', 'waiting'), w('kb', 'b')], l), ['lead>k3>k2>k1', 'b>kb']);
+  assert.deepStrictEqual(of([l, b, w('c'), w('kc', 'c', 'waiting'), w('d', null, 'busy')], l), ['lead', 'c>kc', 'd', 'b'], '하위가 답을 기다리면 그 묶음이 올라온다');
+  assert.deepStrictEqual(of([l, w('x', 'lead', 'idle', { done: true }), w('p', null, 'idle', { done: true }), w('kp', 'p'), w('kn', 'none')], l), ['lead', 'kp', 'kn'], '끝난 것은 빼고, 맡긴 대화가 끝났거나 없는 하위는 홀로 남는다');
+  assert.deepStrictEqual(of([w('a', null, 'idle', { done: true })], null), []); assert.deepStrictEqual(chatTree(null, null), []);
+});
 t('폰의 「대화」 부름은 칸 허락을 지나고 세션 id 꼴만 받는다, 이어 열기 창만 폰에 준다(R26)', () => {
   const sid = '00000000-0000-4000-8000-000000000001'; const sp = (id) => ({ w1: 'me', c1: 'company/acme' })[id]; const chk = (name, args, d) => L.mobileCallCheck({ name, args }, d || { company: false }, sp);
   assert.strictEqual(chk('mobile:chat-new', ['w1']).ok, true); assert.strictEqual(chk('mobile:chat-new', ['c1']).reason, 'space'); assert.strictEqual(chk('mobile:past', ['c1']).reason, 'space'); assert.strictEqual(chk('mobile:chat-new', []).reason, 'no-ws');
