@@ -1,6 +1,6 @@
 // All page strings. Keys are referenced from index.html via data-i18n.
 // Set the two links below when the download and the repository are public.
-window.MARU_LINKS = { download: "https://github.com/jamm0316/maru/releases/latest/download/Maru-1.10.20-arm64.dmg", github: "https://github.com/jamm0316/maru" };
+window.MARU_LINKS = { download: "https://github.com/jamm0316/maru/releases/latest/download/Maru-1.11.0-arm64.dmg", github: "https://github.com/jamm0316/maru" };
 
 // *word* marks the coloured word in a heading, and \n breaks the line. Pretendard is subset to these strings: run make-font.sh after a change.
 window.MARU_COPY = {
