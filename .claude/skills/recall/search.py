@@ -50,6 +50,7 @@ def room_filter():
         if not homes:
             raise ImportError("rooms")
         sys.path.insert(0, os.path.join(homes[0], "scripts"))
+        sys.dont_write_bytecode = True   # 마루 폴더에 __pycache__ 를 남기지 않는다
         import rooms
         for d in datas:
             rooms.enter(d, env.get("CLAUDE_CODE_SESSION_ID", ""), env.get("MARU_PROJECT", ""))
