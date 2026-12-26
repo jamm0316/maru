@@ -6,6 +6,10 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-26
+
+First public release since 1.10.20. Same app as 1.10.27; see [docs/releases/v1.11.0.md](docs/releases/v1.11.0.md) for 1.10.21 to 1.10.27 together.
+
 ## [1.10.27] - 2026-12-26
 
 ### Added
