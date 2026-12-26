@@ -125,10 +125,13 @@ if [ -n "${MARU_APP_SESSION:-}" ] && [ -n "$SCRIPTS" ]; then
       else [ -n "$tk_arg" ] && ask_arg="$SCRIPTS/ask-hook.sh"; fi
     fi
   fi
+  # 폴더 없이 만든 프로젝트의 대화(projects R7): 마루 폴더 안의 <data>/project-files 에서 돌므로, 총괄의 CLAUDE.md 가 실리지 않게 뺀다. 못 빼면 아래에서 실행을 멈춘다
+  pf_arg=""; pdata=$(cd "${MARU_DATA:-$sroot/data}" 2>/dev/null && pwd -P) || pdata=""
+  [ -n "$pdata" ] && case "$shere/" in "$pdata/project-files/"?*) pf_arg=$sroot ;; esac
   fg_arg=""   # 갈래(child R38): MARU_FORK_ROOT 가 있으면 쓰기 막는 훅
   if [ -n "${MARU_FORK_ROOT:-}" ] && [ -f "$SCRIPTS/fork-guard.sh" ] && [ ! -L "$SCRIPTS/fork-guard.sh" ] && [ -x "$SCRIPTS/fork-guard.sh" ]; then fg_arg="$SCRIPTS/fork-guard.sh"; fi
   if [ -f "$SCRIPTS/usage-status.sh" ] && [ ! -L "$SCRIPTS/usage-status.sh" ] && [ -x "$SCRIPTS/usage-status.sh" ] && [ -z "${MARU_NO_USAGE_STATUS:-}" ]; then su_arg="$SCRIPTS/usage-status.sh"; fi
-  if [ -n "$sh_arg$su_arg$fg_arg" ]; then
+  if [ -n "$sh_arg$su_arg$fg_arg$pf_arg" ]; then
     spy=$(find_py)
     [ -n "$spy" ] && ! "$spy" -I -c pass >/dev/null 2>&1 </dev/null && spy=""   # 실제로 돌아가는 python3 만 쓴다(안 돌면 붙이지 않는다: 사용자의 statusLine 을 가리지 않게)
     sj=""
@@ -183,6 +186,9 @@ if sys.argv[2]:
             if isinstance(pd, int) and not isinstance(pd, bool) and 0 <= pd <= 20:
                 d["statusLine"]["padding"] = pd
             break
+if sys.argv[7]:   # 폴더 없는 프로젝트(projects R7)
+    r = sys.argv[7]
+    d["claudeMdExcludes"] = [r + "/" + x for x in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/rules/**")]
 # language: 붙일 JSON 이 있을 때만(맨 뒤 키라 아래 case 의 앞머리 검사는 그대로). 사용자 설정(현재 폴더의 .claude/settings.local.json, settings.json, 사용자 설정)에 language 가 있으면 그것을 따른다
 if d and sys.argv[5] in ("ko", "en"):
     import os
@@ -200,9 +206,9 @@ if d and sys.argv[5] in ("ko", "en"):
     if not own:
         d["language"] = "korean" if sys.argv[5] == "ko" else "english"
 print(json.dumps(d, separators=(",", ":")))
-' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" "$fg_arg" 2>/dev/null) || sj=""
+' "$sh_arg" "$su_arg" "$tk_arg" "$ask_arg" "$slang" "$fg_arg" "$pf_arg" 2>/dev/null) || sj=""
     case "$sj" in
-      '{"hooks":{'*|'{"statusLine":{'*)
+      '{"hooks":{'*|'{"statusLine":{'*|'{"claudeMdExcludes":'*)
         sset=(--settings "$sj")
         # talk-log 훅이 실제로 이 JSON 에 들어갔을 때만 화면 블록 지시문을 붙인다
         case "$sj" in '{"hooks":{'*) [ -n "$tk_arg" ] && surf_want=1; [ -n "$ask_arg" ] && export MARU_ASK=1 ;; esac
@@ -215,6 +221,13 @@ print(json.dumps(d, separators=(",", ":")))
         ;;
     esac
   fi
+fi
+# 폴더 없는 프로젝트(projects R7): 총괄의 CLAUDE.md 를 빼지 못했으면 뜨지 않는다
+if [ -n "${pf_arg:-}" ]; then
+  case "${sj:-}" in *claudeMdExcludes*) ;; *)
+    echo "마루: 이 대화에서 마루 총괄 규칙을 빼지 못해 열지 않습니다. / Maru: could not exclude the lead rules from this conversation; not starting." >&2
+    exit 3 ;;
+  esac
 fi
 # 갈래(child R38): 쓰기 막는 훅을 붙이지 못했으면 뜨지 않는다(줄기 폴더를 지키는 쪽으로 실패)
 if [ -n "${MARU_FORK_ROOT:-}" ]; then

@@ -1743,6 +1743,7 @@ t('main: 권한 질문 카드 쓰기 길은 훅의 waiting 이 있을 때만 방
 });
 t('배색: 주황(--or·--or2)은 「답 기다림·안 읽음·승인 대기」 선택자에만, 보라(--accent·--accent2)는 허용 목록에만 쓰고, 사용량 막대와 답변 화면 단추·접는 머리줄의 포커스 고리는 쓰지 않는다', () => {
   const allowOr = new Set([
+    '#pjx-min.unread::after', '.pjx-dot', '.pjx-tag.wait', // 프로젝트: 답을 기다리는 대화가 있다
     '.ws .sb.waiting', '.ws .sb.waiting::after', '.space-btn .sb.waiting', '.space-btn .sb.unread', '.space-btn .sb.waiting::after', '.read-more.wait::after', '.read-term-btn.wait .read-term-dot', '.read-term-btn.wait',
     '.read-status.wait', '.read-input-note.wait', '.read-menu.perm', '.sched-row.unread .sched-mark',
     '.read-ask-opt.on', '.read-ask-oth.on', '.read-ask-opt.on .read-ask-ic', '.read-ask-oth.on .read-ask-ic', '.read-ask-opt.on .read-ask-ic::after', '.read-ask-oth.on .read-ask-ic::after', // 질문 카드에서 고른 선택지(사용자가 정했다)

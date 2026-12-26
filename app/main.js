@@ -31,6 +31,7 @@ require('./main/space-ask');
 require('./main/recap');
 require('./main/mobile-chats'); // 폰의 「대화」 목록(mobile.js 가 쓴다)
 const BACKUP = require('./main/backup');
+require('./main/projects');
 require('./main/learned'); // 설정 「익힌 일」
 
 ipcMain.on('app:rendered', (e) => {

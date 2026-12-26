@@ -94,6 +94,7 @@ Do not do the following, or always confirm with the user first.
 
 ## Learning loop
 - When a session ends, `scripts/reflect.sh` reflects on the conversation and updates memory, and every early morning `scripts/dream.sh` consolidates it. Skills proposed by reflection only pile up in `data/skill-proposals/`; install one to `~/.claude/skills/` only after the user explicitly approves. Do not edit `data/todos.txt`, `data/suggestions.txt` or `data/projects.txt` by hand.
+- Names on screen: what commands and files call a "project" (`maru project`, the grouping of journal entries and to-dos) is shown in the app as a "Topic". Say "topic" to the user. A "Project" in the app is something the user made themselves, with a folder and instructions.
 - Register new projects immediately: when the user starts work that does not belong to any open project (check with `maru project list`) and is likely to span several days, do not ask — register it right away with `maru project add <tag> <slug> <title>` and say so in one line. One-off chores are not projects. When the work goes to a child session, run `maru open` before registering. If registration ends as "queued" (rc 5) or fails, do not retry; open without `--project`.
 - The detailed rules (how to write a memory file, project registration details, known limits) are attached automatically when words such as `reflection`, `memory file`, `journal` or `maru project add` appear. If nothing was attached, read `prompts/sections/learning-loop.en.md`.
 

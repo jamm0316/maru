@@ -198,7 +198,7 @@ ipcMain.handle('backup:restore', async (e, space) => {
       return sw;
     });
     if (!r.ok) return { ok: false, reason: r.stuck.length ? 'stuck' : 'swap' };
-    keep = true;
+    keep = true; require('./projects').forget(true);
     setTimeout(() => { S.quitting = true; WS.cleanup(); DIAG.end(); app.relaunch(); app.exit(0); }, 600);
     return { ok: true, relaunch: true };
   } catch (err) { if (!err || err.code !== 'locked') DIAG.note('main', err); return { ok: false, reason: err && ['locked', 'link'].includes(err.code) ? err.code : phase }; } finally {

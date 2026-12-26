@@ -14,6 +14,11 @@ cwd=$(printf '%s' "$input" | jq -r '.cwd // empty | tostring' 2>/dev/null)
 sid=$(printf '%s' "$input" | jq -r '.session_id // empty | tostring' 2>/dev/null)
 # 압축·clear 뒤에는 CLAUDE.md 절(prompts/sections)이 컨텍스트에서 사라지므로 그 세션의 「실림」 기록을 지워 다시 싣게 한다(R37)
 case $sid in ''|*[!0-9A-Za-z_-]*) ;; *) [ -n "${MARU_DATA:-}" ] && rm -f "$MARU_DATA/state/sections/$sid" ;; esac
+# 압축 뒤에는 앞서 준 프로젝트 지침(projects R5)이 컨텍스트에서 사라진다: 맨 앞에 다시 싣고, 그 길이만큼 아래 출력의 상한을 줄인다. 시작·비우기 뒤에는 첫 글에서 context-delta.sh 가 싣는다
+MARU_PJ_RULES=""
+[ -f "${MARU_DATA:-}/project-config.json" ] && MARU_PJ_RULES=$(printf '%s' "$input" | python3 -I "$SCRIPTS/project_rules.py" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}")
+[ -n "$MARU_PJ_RULES" ] && printf '%s\n' "$MARU_PJ_RULES"
+export MARU_PJ_RULES
 # 아래 heredoc 은 파이썬 본문이다. 앵커 자리 `TOTAL_CAP, MEM_CAP, MAX_FILE = 6000, 3000, 262144` 가 그 안에 있어 heredoc 바로 위에 둔다.
 # @MX:ANCHOR [mem-session-context] 세션 시작 컨텍스트의 크기 상한과 출력 구성(heredoc 안 TOTAL_CAP)
 # @MX:SPEC docs/specs/memory-loop.md
@@ -33,6 +38,8 @@ HOOK_CAP, PAST_FLOOR = 9800, 1500
 def size(s):
     """훅 출력 상한이 세는 길이(UTF-16 단위). 이모지는 2로 센다."""
     return len(s.encode("utf-16-le", "surrogatepass")) // 2
+
+HOOK_CAP -= size(os.environ.get("MARU_PJ_RULES", "")) + 1   # 앞에서 셸이 이미 낸 프로젝트 지침의 몫
 
 CO_LINE = re.compile(r"^\[[^\]]+\] - ")   # 회사 색인 줄: `[회사:이름] - …`
 
@@ -89,6 +96,9 @@ try:
     inside = bool(cwd) and os.path.commonpath([os.path.realpath(cwd), os.path.realpath(home)]) == os.path.realpath(home)
 except ValueError:
     inside = False
+# 폴더 없는 프로젝트의 대화(projects R7)는 <data>/project-files 에서 돈다: 총괄의 CLAUDE.md 는 래퍼가 뺐고, 기억의 자동 로드는 마루 폴더가 git 저장소일 때만 된다
+in_pf = inside and os.path.realpath(cwd).startswith(os.path.join(os.path.realpath(data_dir), "project-files") + os.sep)
+if in_pf: inside = os.path.lexists(os.path.join(home, ".git"))
 new_mem = ""
 if not inside:
     # 저장 구조가 있는 기억 폴더(머리말에 load 가 있다)면 핵심 묶음 + 범위 색인(startmem.py). 옛 형식이면 빈 글이라 아래 MEMORY.md 색인으로 간다.
@@ -322,7 +332,7 @@ try:
 except Exception:
     pass
 if LANG_EN: lead = LANG_LINE + lead   # en 은 내용이 없어도 언어 한 줄은 항상 낸다
-elif not inside: lead = LANG_LINE_KO + lead   # ko 는 마루 저장소 밖 세션에만(안에서는 CLAUDE.md 가 한국어라 그대로)
+elif in_pf or not inside: lead = LANG_LINE_KO + lead   # ko 는 마루 저장소 밖 세션에만(안에서는 CLAUDE.md 가 한국어라 그대로)
 # 합치기: 안내·규칙 → 지난 기록 → 설계 문서·맡은 일. 넘칠 때 줄이는 순서는 일지 → 기억 색인 → 설계 문서 본문 → (그래도 넘으면) 규칙 본문이다.
 lang = "en" if LANG_EN else "ko"
 def with_doc(d): return "\n".join(x for x in (d, out) if x)

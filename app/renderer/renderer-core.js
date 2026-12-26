@@ -61,7 +61,7 @@
   }
   function focusTerm() {
     if (modalOpen() || wsEdit) return; // 이름을 고치는 동안에는 터미널이 포커스를 가져가지 않는다(가져가면 입력칸이 포커스를 잃어 확정돼 버린다)
-    if (detailOpen) { (detailMode === 'inbox' ? $('id-title') : detailMode === 'memory' ? $('mv-title') : detailMode === 'day' ? $('dv-title') : detailMode === 'schedule' ? $('sd-title') : $('pd-title')).focus(); return; } // 상세가 터미널 자리를 차지하는 동안은 상세에 포커스를 둔다
+    if (detailOpen) { (detailMode === 'inbox' ? $('id-title') : detailMode === 'memory' ? $('mv-title') : detailMode === 'day' ? $('dv-title') : detailMode === 'schedule' ? $('sd-title') : detailMode === 'pj' ? $('pjx-h') || $('pjx') : $('pd-title')).focus(); return; } // 상세가 터미널 자리를 차지하는 동안은 상세에 포커스를 둔다
     if (readTermFolded) { if (readEndedFlag()) { if (!readEndedNew.disabled) readEndedNew.focus(); return; } readTa.focus(); return; } // 끝난 상태에서는 입력창이 숨어 있다: "새 세션 시작" 단추에 포커스를 준다 // 읽기 화면에서 터미널이 띠로 접혀 있으면 xterm 입력칸이 보이지 않는다: 입력창이 키 입력을 받는다
     const e = terms.get(activeId); if (e && e.opened) e.term.focus();
   }
@@ -79,7 +79,7 @@
   // ---- 터미널: 작업 공간마다 xterm 하나를 살려 두고 활성만 보인다 ----
   // WebGL 은 활성 터미널에만 붙이고, 숨길 때 dispose 한다(컨텍스트 수 제한 회피). 비활성 터미널은 DOM 렌더러 없이도 버퍼만 유지한다.
   let memView = null; // 기억 보기(memview.js). 가운데 영역을 차지하는 세 번째 상세
-  let detailMode = 'project'; // 'project' | 'inbox' | 'memory' | 'day': 가운데 상세가 무엇인지(모두 detailOpen 으로 터미널을 가린다)
+  let detailMode = 'project'; // 'project' | 'inbox' | 'memory' | 'day' | 'schedule' | 'pj'(프로젝트 화면): 가운데 상세가 무엇인지(모두 detailOpen 으로 터미널을 가린다)
   let detailOpen = false; let detailKey = null; let detail = null; let detailSig = ''; let detailSeq = 0; // 프로젝트 상세(아래 '프로젝트' 절). 열려 있으면 터미널은 숨기기만 한다
   const terms = new Map(); // id -> { id, term, fit, host, gl, opened, started, starting }
   let activeId = null; let stepReady = true; let foldBusy = false;

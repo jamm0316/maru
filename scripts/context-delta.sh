@@ -22,6 +22,8 @@ else
   unset MARU_LIB_SOFT
 fi
 printf '%s' "$input" | "$PY" -I "$SCRIPTS/ctxdelta.py" delta "$MEM" "$MARU_HOME" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}" || true
+# 사용자가 만든 프로젝트의 지침(projects R5): 이 대화에 처음 한 번, 고친 뒤 한 번. 프로젝트를 만든 적이 없으면(설정 파일이 없으면) 파이썬을 띄우지 않는다
+[ -f "${MARU_DATA:-}/project-config.json" ] && printf '%s' "$input" | "$PY" -I "$SCRIPTS/project_rules.py" "$MARU_DATA" "${MARU_LANG:-ko}" "${MARU_PROJECT:-}"
 # 하위 세션(마루가 연 세션: MARU_PARENT_WS·MARU_WS 가 형식에 맞고 서로 다르다)에는 매 턴 일 목록 표지 규칙(child R30)과 보고 틀 규칙(child R31)을 붙인다.
 # 앱은 목록의 모든 일이 done 일 때만 이 세션을 자동 완료한다. 사용자가 완료로 넘기라고 하면 maru done 을 쓰게 한다(child R32). 이어 연 세션·이어 지시에도 같이 붙도록 시스템 프롬프트가 아닌 이 훅에서 낸다
 case "${MARU_PARENT_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *) case "${MARU_WS:-}" in ''|*[!A-Za-z0-9_-]*) ;; *)

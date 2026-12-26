@@ -33,13 +33,14 @@
 | 토큰 장부와 토큰 집계(뒤에서 도는 호출의 사용량 기록) | [token-ledger.md](token-ledger.md) | `scripts/tokenlog.py`, `scripts/token-report.py`, `app/lib/base.js`, `app/main/system.js` | `scripts/test-tokenlog.sh`, `app/tests/spaces.js` |
 | 매 턴 가볍게 훑기(할 일·결정 바로 적기) | [turn-scan.md](turn-scan.md) | `scripts/turn-scan.sh`, `scripts/turnscan.py`, `prompts/turn-scan-prompt.md` | `scripts/test-turnscan.sh` |
 | 스쿼드 | [squads.md](squads.md) | `scripts/squads.py`, `squads/` | `scripts/test-squads.sh`, `scripts/test-lang.sh` |
-| 할 일과 프로젝트 | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |
+| 할 일과 일감(코드 이름은 프로젝트) | [todos.md](todos.md) | `scripts/todo_cli.py`, `app/` | `scripts/test-todos.sh` |
 | 설치, 명령줄, 상태 표시, 원격 | [cli-install.md](cli-install.md) | `bin/maru`, `install.sh`, `scripts/launchd.sh` | `scripts/test-env.sh`, `scripts/test-install-web.sh`, `scripts/test-optional.sh`, `scripts/test-usage.sh`, `scripts/test-lang.sh` |
 | 예약 실행(공고 수집) | [schedules.md](schedules.md) | `scripts/schedule_run.py`, `scripts/schedule_cli.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-schedule.sh`, `app/tests/*.js` |
 | 아침 요약(예약 종류 brief) | [brief.md](brief.md) | `scripts/brief_run.py`, `app/lib/schedules.js`, `app/main/schedules.js` | `scripts/test-brief.sh`, `app/tests/schedules.js` |
 | 사용자 위젯(말로 만드는 위젯) | [widgets.md](widgets.md) | `scripts/widgets.py`, `app/lib/widgets.js`, `app/main/widgets.js`, `app/renderer/renderer-widgets.js`, `widgets/` | `scripts/test-widgets.sh`, `app/tests/widgets.js` |
 | 기능 소개(시점별 사용법 안내) | [tips.md](tips.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
 | 오늘의 재주(날짜로 넘어가는 능력 소개) | [tricks.md](tricks.md) | `app/lib/tips.js`, `app/main/tips.js`, `app/renderer/renderer-tips.js` | `app/tests/tips.js` |
+| 프로젝트(대화·지침·폴더) | [projects.md](projects.md) | `app/lib/projects.js`, `app/main/projects.js`, `app/renderer/renderer-projects.js`, `scripts/project_rules.py` | `app/tests/projects.js`, `scripts/test-projects.sh` |
 | 마루 리캡(상반기·한 해 돌아보기) | [recap.md](recap.md) | `app/lib/recap.js`, `app/main/recap.js`, `app/renderer/renderer-recap.js`, `prompts/recap-*.md` | `app/tests/recap.js` |
 | 백업과 되살리기 | [backup.md](backup.md) | `app/lib/backup.js`, `app/main/backup.js`, `app/renderer/renderer-settings.js` | `app/tests/backup.js` |
 | 앱 오류 기록과 진단 파일 | [diag.md](diag.md) | `app/lib/diag.js`, `app/main/diag.js`, `app/renderer/renderer-settings.js` | `app/tests/diag.js` |

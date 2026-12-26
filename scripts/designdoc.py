@@ -722,8 +722,11 @@ def context_for_project(data, key, lang):
     tag, slug = split_key(key)
     p = doc_path(data, tag, slug)
     text = read_doc(p) if p else None
-    head = T("[마루가 이 세션을 프로젝트 %s(%s) 일로 열었다. 마루는 매 턴 마지막 답변의 앞부분을 그대로 받아 간다. 그러니 결론을 답변 맨 앞에 쓰고, 턴 끝에 보고를 따로 덧붙이지 않는다.]\n" % (key, strip_bad(rows[key][0])),
-             "[Maru opened this session for project %s (%s). Maru picks up the start of your last answer in each turn. Put the conclusion first. Do not add a separate report at the end of the turn.]\n" % (key, strip_bad(rows[key][0])))
+    if os.environ.get("MARU_PARENT_WS"):
+        head = T("[마루가 이 세션을 프로젝트 %s(%s) 일로 열었다. 마루는 매 턴 마지막 답변의 앞부분을 그대로 받아 간다. 그러니 결론을 답변 맨 앞에 쓰고, 턴 끝에 보고를 따로 덧붙이지 않는다.]\n" % (key, strip_bad(rows[key][0])),
+                 "[Maru opened this session for project %s (%s). Maru picks up the start of your last answer in each turn. Put the conclusion first. Do not add a separate report at the end of the turn.]\n" % (key, strip_bad(rows[key][0])))
+    else:   # 사용자가 프로젝트 화면에서 직접 연 대화(projects R6): 마루에게 보고하지 않는다
+        head = T("[사용자가 프로젝트 %s(%s)의 대화로 연 세션이다. 사용자와 직접 대화한다.]\n", "[The user opened this session as a conversation in project %s (%s). You are talking with the user directly.]\n") % (key, strip_bad(rows[key][0]))
     if text is None: return head
     changed, prot = record_if_changed(data, key)
     lines = [defang_angle(strip_bad(l.rstrip("\r"))) for l in text.split("\n")]

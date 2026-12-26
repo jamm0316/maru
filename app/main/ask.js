@@ -333,9 +333,9 @@ async function menuSettle(w, term, expectN, check) {
     return { mark };
   }
 }
-// 하위 세션의 폴더 신뢰 질문에 「예」를 넣어도 되는 때인가. 지금 보는 작업 공간이 아니어도 된다. 첫 훅 기록이 생기기 전(시작 화면)에만 쓴다
+// 하위 세션(또는 사용자가 만든 프로젝트에서 연 대화, projects R7)의 폴더 신뢰 질문에 「예」를 넣어도 되는 때인가. 지금 보는 작업 공간이 아니어도 된다. 첫 훅 기록이 생기기 전(시작 화면)에만 쓴다
 function trustYesBlock(w, term) {
-  if (!term || w.term !== term || w.origin !== 'child' || w.done === true || w.startSeen === true || S.closing || S.quitAsking || S.restarting) return true;
+  if (!term || w.term !== term || (w.origin !== 'child' && w.pjTrust !== true) || w.done === true || w.startSeen === true || S.closing || S.quitAsking || S.restarting) return true;
   return !L.isClaudeFront(OPEN.termProc(w), w.claudeProc) || ST.readAgentState(w) !== null;
 }
 // @MX:ANCHOR [trust-yes] 하위 세션의 폴더 신뢰 질문에 앱이 「예」를 고른다(child R34b, 사용자 결정 2026-12-25)
