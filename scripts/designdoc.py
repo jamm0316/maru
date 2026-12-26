@@ -199,6 +199,10 @@ def cmd_doc(data, args):
     if len(keys) != 1 or len(args) - len(keys) > 1:
         sys.stderr.write(T("사용법: maru project doc <태그/슬러그> [--show]\n", "Usage: maru project doc <tag/slug> [--show]\n")); return 2
     key = keys[0]
+    if os.environ.get("MARU_TALK"):
+        import rooms
+        if not rooms.visible(data, key):
+            sys.stderr.write(T("이 대화에서는 볼 수 없는 문서입니다(「전체 메모리 사용」을 끈 프로젝트).\n", "This conversation cannot see that doc (\"Use all memory\" is off for a project).\n")); return 1
     rows = {k: (ti, op) for k, ti, op in registry(data)}
     if key not in rows:
         sys.stderr.write(T("등록된 프로젝트가 아닙니다(maru project list 로 확인): ", "Not a registered project (see maru project list): ") + strip_bad(key)[:60] + "\n"); return 2

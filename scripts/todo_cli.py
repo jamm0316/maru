@@ -66,7 +66,11 @@ def hide_done(items, donepath, now):
 def main(argv, runner=None, out=None):
     out = out or sys.stdout
     data = os.environ.get("MARU_DATA") or os.path.join(os.environ.get("MARU_HOME") or os.path.dirname(HERE), "data")
-    items = hide_done(load_todos(os.path.join(data, "todos.txt")), os.path.join(data, "todo-done.txt"), time.time())
+    items = hide_done(load_rows(os.path.join(data, "todos.txt")), os.path.join(data, "todo-done.txt"), time.time())
+    if os.environ.get("MARU_TALK"):   # 대화 안에서 부르면 그 대화가 볼 수 있는 것만(project-memory R5)
+        import rooms
+        items = [x for x in items if rooms.visible(data, rooms.row_key(x[0], x[4]))]
+    items = [x[:4] for x in items]
     try:   # 개인 칸: 회사 소속 할 일(원본은 그 회사 data)도 그 회사의 완료 표시로 걸러 합친다. 회사 칸은 reads() 가 비어 자기 것만
         import spaces
         for r in spaces.reads():

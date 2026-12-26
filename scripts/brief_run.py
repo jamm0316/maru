@@ -209,6 +209,7 @@ def read_reports(data, today, sid):
             continue
         if not isinstance(o, dict) or o.get("v") != 1 or not isinstance(o.get("text"), str) or not o["text"].strip():
             continue
+        if not rooms.visible(data, o["project"] if isinstance(o.get("project"), str) else ""): continue   # 메모리를 따로 두는 프로젝트의 보고(project-memory R5)
         where = o.get("cwd_name") if isinstance(o.get("cwd_name"), str) else ""
         out.append(item("reports", ("[%s] " % sr.clean(where, 40) if where.strip() else "") + o["text"], str(o.get("from", "")) + "\n" + o["text"]))
     return out

@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const L = require('../lib');
-Object.assign(module.exports, { memList, memOne, memWrite, memShare, noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
+Object.assign(module.exports, { memList, memOne, memWrite, memShare, roomSync, noteSessions, create, start, openChat, setChat, detail, list, patch, forget, pickFolder });
 const ST = require('./state');
 const { S, ROOT, PERSIST, SMOKE, TEST_UI, wss, wsOf, wsOrder, PROMPT_DIR, proj } = ST;
 const SYS = require('./system');
@@ -297,6 +297,8 @@ async function memWrite(key, mode, slug, o) {
 // @MX:ANCHOR [pj-mem-share] 프로젝트의 메모리를 다른 대화와 함께 쓸지 바꾼다
 // @MX:SPEC docs/specs/project-memory.md
 let sharing = false;
+// 옮기다 꺼졌거나 옛 백업을 되살려 설정과 자리가 어긋났으면 설정에 맞춘다. 앱이 켜질 때 칸마다 한 번, 시간 초과 뒤에 한 번
+function roomSync(space) { return require('./inbox-setup').memRoom(space, 'sync').catch(() => null); }
 async function memShare(key, on) {
   const space = spaceNow(); if (!usable() || typeof on !== 'boolean') return { ok: false, reason: 'invalid' };
   const it = itemOf(space, key); if (!it) return { ok: false, reason: 'gone' };
@@ -307,7 +309,7 @@ async function memShare(key, on) {
   try {
     if (!put(!on)) return { ok: false, reason: 'save' };
     const r = await require('./inbox-setup').memRoom(space, on ? 'on' : 'off', key);
-    if (r.code !== 0) { put(on); return { ok: false, reason: r.code === 12 ? 'membusy' : r.code === 5 ? 'memfull' : 'mem' }; }
+    if (r.code !== 0) { put(on); if (r.code < 0) roomSync(space); return { ok: false, reason: r.code === 12 ? 'membusy' : r.code === 5 ? (on ? 'memfull' : 'memmany') : 'mem' }; }
     changed(); return { ok: true, share: on };
   } finally { sharing = false; }
 }

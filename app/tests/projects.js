@@ -80,9 +80,11 @@ t('프로젝트: 만들기·대화 열기·넣고 빼기(R1~R8, 실제 main 길)
     assert.deepStrictEqual(o.mems, [['tag-one', '태그', '태그 한 줄'], ['scope-one', '범위', '범위 한 줄']], '이 프로젝트의 기억만, 지운 것 빼고, 최근 것 먼저'); assert.deepStrictEqual(o.mem, ['태그 본문', 64, 'memgone', 'memgone', 'memgone']);
     assert.deepStrictEqual(o.memw, [true, true, true]); assert.deepStrictEqual(o.memc, [['me', 'set', 'tag-one', '{"hash":"h","body":"새 글"}'], ['me', 'set', 'tag-one', '{"hash":"h","body":"새 글","desc":"새 줄"}'], ['me', 'undo', 'dead', '']], '바뀐 설명만 보내고, 지운 기억도 되돌린다');
     // 「전체 메모리 사용」: 실패하면 설정을 되돌리고, 끄면 그 프로젝트의 것만 옮겨 거기서 읽고 고치고, 켜면 합친다(project-memory R1·R2)
-    assert.deepStrictEqual(o.shareBad, [true, 'membusy', false, true, 'memfull', false, true, 'mem', false, true, 'mem', false]);
+    // 시간 초과(-1)는 스크립트가 끝났는지 알 수 없으므로 설정을 되돌린 뒤 sync 를 한 번 더 부른다(마지막 줄의 둘째 false)
+    assert.deepStrictEqual(o.shareBad, [true, 'membusy', false, true, 'memmany', false, true, 'mem', false, true, false, 'mem', false]);
     assert.deepStrictEqual(o.share, [true, true, false, ['tag-one', 'scope-one'], [false, true], [true, false], true]);
     assert.deepStrictEqual(o.shareW, [true, null, '방의 새 글', true]); assert.deepStrictEqual(o.shareOn, [true, true, '방의 새 글', [true, true], false, false]);
+    assert.deepStrictEqual(o.sync, [[false, true], [true, false]], '옛 백업 되살리기나 중단으로 어긋나면 설정에 맞춘다');
     assert.deepStrictEqual(o.shareNo, ['invalid', 'gone', true, false], '다른 고치기 길로는 바꾸지 못한다');
     assert.deepStrictEqual(o.memno, ['membody', 'memdesc', 'memgone', 'invalid', 'memchanged', 'memsecret', 'membusy', 'mem']); assert.strictEqual(o.memn, 7, '틀린 요청은 스크립트를 부르지 않는다');
     assert.deepStrictEqual(o.detail, [true, '기술 블로그', '짧게', '~/work/blog', true, 1]); assert.deepStrictEqual(o.closed, [1, false]); assert.deepStrictEqual(o.reopen, [true, true, o.key, true]);

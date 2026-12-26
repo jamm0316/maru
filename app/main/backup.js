@@ -96,6 +96,7 @@ function tick() { // 하루 한 번. 회사 칸이 열려 있지 않아도 켜 �
 function startBackup() {
   if (!ROOT || !PERSIST || SMOKE || TEST_UI || TEST_FX || FAKE_TALK) return;
   for (const s of everySpace()) { try { recoverRestore(s); } catch (e) { DIAG.note('main', e); } }
+  setTimeout(async () => { for (const s of everySpace()) await require('./projects').roomSync(s); }, 3000).unref(); // 되살리기를 마저 되돌린 뒤에: 프로젝트가 따로 둔 메모리의 자리를 설정에 맞춘다(project-memory R2)
   setTimeout(tick, 90 * 1000).unref(); setInterval(tick, TICK_MS).unref();
 }
 

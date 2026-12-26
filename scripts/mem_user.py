@@ -12,7 +12,7 @@ import memmeta
 BODY_MAX, DESC_MAX, HOOK_MAX = 20000, 240, 30
 BAD = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 # 흔한 키 모양만 본다: textclean.looks_secret 은 긴 주소와 경로도 잡아서 사용자가 쓴 글에는 맞지 않는다
-SECRET = re.compile(r"sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abeprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY")
+SECRET = re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|xox[abeprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY")
 PLAIN = re.compile(r"[^\s\-?:,\[\]{}#&*!|>'\"%@`]")   # 따옴표 없이 시작해도 되는 첫 글자
 
 

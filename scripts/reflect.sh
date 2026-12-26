@@ -286,6 +286,7 @@ jlabel=$(basename "${jcwd:-/}" 2>/dev/null); [ "$jlabel" = / ] && jlabel=""
 journaled=""
 # 이 세션의 마지막 대화 시각(epoch). 일지는 이 날짜에 적고, 할 일은 더 새 세션이 적은 태그를 덮지 않는다(R6, todos.md R20). 못 구하면 비워 지금 시각을 쓴다.
 MARU_SESSION_AT=$(python3 -I "$SCRIPTS/session_at.py" "$tp" "$total" 2>/dev/null); export MARU_SESSION_AT
+python3 -I "$SCRIPTS/rooms.py" pin "$STAGE" || rm -f "$STAGE/todos.txt" "$STAGE/decisions.txt" "$STAGE/projects.txt" "$STAGE/suggestions.txt"   # 메모리를 따로 두는 프로젝트면 그 프로젝트의 것으로 고정(project-memory R5)
 apply_projects "$STAGE/projects.txt"          # 새 프로젝트 등록: 아래 일지·할 일이 같은 실행의 새 슬러그를 참조할 수 있게 먼저 적용(lib.sh)
 apply_design_docs "$STAGE/design" "$DKEYS" "$short"   # 프로젝트 설계 문서: 검증을 통과한 것만 설치, 거부되면 기존 문서 유지(lib.sh). 새벽 정리(dream)는 문서를 고치지 않는다
 apply_decision_candidates "$STAGE/decisions.txt"   # 놓친 결정 후보: 검증 뒤 data/state/decision-candidates.txt 에 쌓기만 한다(설계 문서의 결정은 고치지 않는다; lib.sh)
@@ -316,5 +317,5 @@ case $hrc in
 esac   # 1(실패)은 hist_commit 이 로그와 알림을 남겼다
 space_move_mem   # 회사 소속 기억은 회사 칸이 원본이다(spaces.md). 이 회고의 커밋 뒤, 잠금을 쥔 채
 # 새벽 정리가 부른 밀린 회고(MARU_SWEEP)에서는 하지 않는다: 정리가 곧 전체를 대조하고, 잠금을 오래 쥔다
-[ -z "${MARU_SWEEP:-}" ] && nohup bash "$SCRIPTS/todo-settle.sh" "$jcwd" </dev/null >/dev/null 2>&1 &   # 남은 할 일이 이미 끝났는지 스스로 확인(todos.md R25). 떼어 내 돌고, 이 회고의 잠금이 풀린 뒤에 쓴다
+[ -z "${MARU_SWEEP:-}" ] && [ -z "${MARU_ROOM:-}" ] && nohup bash "$SCRIPTS/todo-settle.sh" "$jcwd" </dev/null >/dev/null 2>&1 &   # 남은 할 일이 이미 끝났는지 스스로 확인(todos.md R25). 떼어 내 돌고, 이 회고의 잠금이 풀린 뒤에 쓴다
 exit 0

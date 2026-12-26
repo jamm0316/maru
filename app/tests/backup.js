@@ -17,7 +17,8 @@ t('backup: 묶고 풀면 그대로이고 보통 tar 로도 열린다(R5)', () =>
   assert.strictEqual(fs.readFileSync(path.join(d, long), 'utf8').length, 1500);
 });
 t('backup: 밖으로 나가는 이름, 모르는 항목, 링크, 잘린 파일, 다른 칸, 새 판은 거절한다(R8)', () => {
-  for (const n of ['../x', 'memory/../../x', '/etc/x', 'memory', 'memory//x', 'memory/./x', 'mobile.json', 'state/x', 'profile/x', 'memory/a\\b', 'memory/a\0b', '']) assert.strictEqual(L.backupEntry(n), null, n);
+  for (const n of ['../x', 'memory/../../x', '/etc/x', 'memory', 'memory//x', 'memory/./x', 'mobile.json', 'state/x', 'profile/x', 'memory/a\\b', 'memory/a\0b', 'rooms/0123456789ab/history.git/config', 'rooms/zz/memory/a.md', 'rooms/0123456789ab/memory', 'rooms/0123456789ab/key/x', '']) assert.strictEqual(L.backupEntry(n), null, n);
+  assert.deepStrictEqual([L.backupEntry('rooms/0123456789ab/key').rel, L.backupEntry('rooms/0123456789ab/memory/journal/a.md').rel], ['0123456789ab/key', '0123456789ab/memory/journal/a.md']);
   assert.deepStrictEqual(L.backupEntry('projects/a/b/design.md'), { key: 'projects', rel: 'a/b/design.md' });
   const why = (b, s) => L.backupOpen(b, s || 'me').reason;
   assert.strictEqual(why(pack([F('memory/../x', 'a')])), 'bad'); assert.strictEqual(why(pack([F('memory/A.md', 'a'), F('memory/a.md', 'b')])), 'bad', '맥에서 같은 이름');

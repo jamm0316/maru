@@ -155,28 +155,55 @@ no "다른 대화의 찾기에 나오지 않음" "$(run $S_MAIN "" bash "$REPO/b
 cat > "$T/fakemodel.sh" <<'EOS'
 #!/bin/bash
 printf 'done|8|blog/blog|NEWDAY 원고를 냈다\n' > "$FAKE_DATA/stage/journal.txt"
+[ -z "$FAKE_PIN" ] || { printf 'shop|9|PINTODO 원고 내기|PINTODO 원고를 내 줘\nshop/shop|5|PINMARU 배포 확인|PINMARU 확인해 줘|maru\n' > "$FAKE_DATA/stage/todos.txt"; printf 'shop/shop|PINDEC 원고는 월요일에 낸다\n' > "$FAKE_DATA/stage/decisions.txt"; printf 'shop|pinproj|PINPROJ 일감\n' > "$FAKE_DATA/stage/projects.txt"; }
 printf -- '---\nname: new-mem\ndescription: NEWMEM\nmetadata:\n  type: project\n  tags: [blog]\n  scope: global\n  load: scope\n---\nNEWMEM\n' > "$FAKE_MEM/new-mem.md"
 i=INDEX.txt; [ -f "$FAKE_MEM/$i" ] || i=MEMORY.md; echo '- [새 것](new-mem.md) — NEWMEM' >> "$FAKE_MEM/$i"
 echo "기억 하나를 더했다"
 EOS
 chmod +x "$T/fakemodel.sh"
-reflect() { XENV="REFLECT_FAKE_MODEL=$T/fakemodel.sh"; run "$1" "" env FAKE_DATA="$DATA" FAKE_MEM="$2" MARU_TODO_SETTLE=0 bash "$REPO/scripts/reflect.sh" --run "$PROJ/-tmp-talk/$1.jsonl" "$1"; local rc=$?; XENV=; return $rc; }
+reflect() { XENV="REFLECT_FAKE_MODEL=$T/fakemodel.sh"; run "$1" "" env FAKE_PIN="${3:-}" FAKE_DATA="$DATA" FAKE_MEM="$2" MARU_TODO_SETTLE=0 bash "$REPO/scripts/reflect.sh" --run "$PROJ/-tmp-talk/$1.jsonl" "$1"; local rc=$?; XENV=; return $rc; }
 cp -Rp "$MEM_D" "$T/m1"
+touch -t 202601010000 "$DATA/todos.txt"   # 회고의 대화보다 옛 목록
 for s in $S_ROOM $S_KID; do
-  rm -f "$ROOM/new-mem.md"; reflect $s "$ROOM"; rc=$?; [ $rc -eq 0 ] && ok "회고 0 [${s:0:4}]" || { bad "회고 rc=$rc"; tail -4 "$DATA/logs/reflect.log"; }
+  rm -f "$ROOM/new-mem.md"; reflect $s "$ROOM" 1; rc=$?; [ $rc -eq 0 ] && ok "회고 0 [${s:0:4}]" || { bad "회고 rc=$rc"; tail -4 "$DATA/logs/reflect.log"; }
   check "기억은 따로 둔 폴더로 [${s:0:4}]" [ -f "$ROOM/new-mem.md" ]; check "일지도 [${s:0:4}]" grep -q NEWDAY "$ROOM/journal/$TODAY.md"
 done
 check "전체 기억 폴더는 한 글자도 바뀌지 않음" diff -r "$MEM_D" "$T/m1"; rm -rf "$T/m1"
 check "사용자가 끝낸 할 일도 자기 일지에" grep -q ROOMMARK "$ROOM/journal/$TODAY.md"; check "남의 것은 적지 않음" [ -z "$(grep MAINMARK "$ROOM/journal/$TODAY.md")" ]
+O=$(texts $S_MAIN "" ; hook session-context.sh SessionStart startup $S_MAIN "" ""; CWD=$REPO hook session-context.sh SessionStart startup $S_MAIN "" "")
+no "끈 프로젝트의 회고가 남의 태그로 낸 할 일도 다른 대화에 나오지 않음" "$O" PINTODO PINMARU PINDEC PINPROJ; yes_ "그 프로젝트의 할 일로 고정" "$(cat "$DATA/todos.txt" "$DATA/todos-maru.txt")" "blog/blog|9|PINTODO" "blog/blog|5|PINMARU"
+no "결정 후보도 남의 프로젝트에 쌓이지 않음" "$(grep PINDEC "$DATA/state/decision-candidates.txt" 2>/dev/null)" shop/shop; no "일감 등록은 버림" "$(cat "$DATA/projects.txt")" PINPROJ
 check "이력도 따로" [ -d "$DATA/rooms/$RID/history.git" ]
 reflect $S_MAIN "$MEM_D"; check "다른 대화의 회고 0" [ $? -eq 0 ]
 check "다른 대화의 기억은 전체로" [ -f "$MEM_D/new-mem.md" ]; no "전체 일지에 끈 프로젝트의 할 일이 없음" "$(cat "$MEM_D"/journal/*.md)" ROOMMARK ROOMTODO
-printf 'shop/shop|7|MAINTODO 배포 확인|x\n' > "$T/st.txt"; run "" "" python3 -I "$REPO/scripts/rooms.py" keep-todos "$DATA" "$T/st.txt"
-yes_ "새벽 정리의 통째 교체에도 끈 프로젝트의 할 일이 남음" "$(cat "$T/st.txt")" "blog/blog|8|ROOMTODO" "blog|6|ROOMTAGTODO" "ROOMOWN" "|maru" MAINTODO
+cp "$DATA/todos.txt" "$T/td"; cp "$DATA/todos-maru.txt" "$T/tm"; for i in 1 2 3 4 5 6 7; do echo "shop/shop|10|DREAM$i 배포|해 줘"; done > "$T/st.txt"; rm -f "$T/st2.txt"
+run "" "" bash -c '. "$1/scripts/lib.sh"; python3 -I "$1/scripts/rooms.py" keep-todos "$MARU_DATA" "$3"; apply_todos "$2" replace; apply_todos "$3" merge' _ "$REPO" "$T/st.txt" "$T/st2.txt"
+yes_ "새벽 정리의 통째 교체에도 끈 프로젝트의 할 일이 남음" "$(cat "$DATA/todos.txt" "$DATA/todos-maru.txt")" "blog/blog|8|ROOMTODO" "blog|6|ROOMTAGTODO" ROOMOWN DREAM1 DREAM7
+cp "$T/td" "$DATA/todos.txt"; cp "$T/tm" "$DATA/todos-maru.txt"
+grep -q 'room-todos.txt" merge' "$REPO/scripts/dream.sh" && ok "새벽 정리가 도로 더함" || bad "새벽 정리가 도로 더함"
 # 중단된 회고의 스냅샷은 제 폴더에만 되돌린다
 H1=$(cat "$MEM_D"/*.md | cksum); mkdir -p "$DATA/rooms/$RID/txn.reflect"; cp -Rp "$ROOM/." "$DATA/rooms/$RID/txn.reflect/"; ( cd "$ROOM" && find . -type f | sort | sed 's/^/00000000000000000000000000000000 /' ) > "$DATA/rooms/$RID/txn.reflect.A"
 run "" "" bash -c '. "$1/scripts/lib.sh"; txn_recover "$MEM"' _ "$REPO"; check "전체 쪽은 따로 둔 스냅샷을 건드리지 않음" [ -e "$DATA/rooms/$RID/txn.reflect.A" ]
 run $S_ROOM "" bash -c '. "$1/scripts/lib.sh"; maru_room "$2"; txn_recover "$MEM"' _ "$REPO" $S_ROOM; check "제 폴더에서 정리함" [ ! -e "$DATA/rooms/$RID/txn.reflect.A" ]; check "전체 기억은 그대로" [ "$(cat "$MEM_D"/*.md | cksum)" = "$H1" ]
+
+echo "== 명령, 하위 세션, 함께 쓰는 풀, 보고"
+cmds() { run "$1" "" bash "$REPO/bin/maru" todo; run "$1" "" bash "$REPO/bin/maru" project doc blog/blog --show; run "$1" "" bash "$REPO/bin/maru" project doc shop/shop --show; }
+O=$(cmds $S_MAIN); no "다른 대화의 maru todo·project doc" "$O" ROOMTODO ROOMTAGTODO ROOMDEC; yes_ "나머지는 나옴" "$O" MAINTODO MAINDEC
+O=$(cmds $S_ROOM); no "끈 프로젝트의 maru todo·project doc" "$O" MAINTODO MAINDEC; yes_ "자기 것은 나옴" "$O" ROOMTODO ROOMDEC
+yes_ "대화 밖에서는 모두" "$(cmds "")" ROOMTODO MAINTODO ROOMDEC MAINDEC
+pool() { run "" "" python3 -I - "$REPO/scripts" "$MEM_D" "$DATA" "$1" <<'PY'
+import os, sys
+sys.path.insert(0, sys.argv[1]); import mempick, recall
+seen = []; recall.recall = lambda *a, **k: seen.append(os.environ.get("MARU_ROOM", "-"))
+recall.pick_cands = lambda: []; mempick._answer = lambda *a: "x"; mempick.parse_need = lambda t: ["x"]
+mempick._find(None, {"job": {"mem": sys.argv[2], "data": sys.argv[3], "mroom": sys.argv[4]}, "q": "x"}, ""); print(seen, os.environ.get("MARU_ROOM"))
+PY
+}
+[ "$(pool blog/blog)" = "['blog/blog'] None" ] && ok "풀은 글마다 그 대화의 프로젝트로 찾고 푼다" || bad "풀: $(pool blog/blog)"
+mkdir -p "$DATA/state/app/reports/ws01"; printf '{"v":1,"from":"a","at":1,"project":"blog/blog","text":"ROOMREPORT"}' > "$DATA/state/app/reports/ws01/1766000000001-00000001.json"; printf '{"v":1,"from":"a","at":1,"project":"shop/shop","text":"MAINREPORT"}' > "$DATA/state/app/reports/ws01/1766000000002-00000002.json"
+O=$(run "" "" python3 -I -c 'import sys,datetime; sys.path.insert(0,sys.argv[1]); import brief_run as B; print(B.read_reports(sys.argv[2], datetime.date.today(), ""))' "$REPO/scripts" "$DATA"); no "아침 요약에 끈 프로젝트의 보고가 없음" "$O" ROOMREPORT; yes_ "다른 보고는 있음" "$O" MAINREPORT
+mkdir -p "$T/acct" "$FAKE_HOME/.config/maru"; cp "$REPO/.claude/skills/recall/search.py" "$T/acct/"; printf '%s\n' "$REPO" > "$FAKE_HOME/.config/maru/root"
+no "계정 폴더에 복사된 검색도 거름(환경 변수 없이)" "$(run $S_MAIN "" env -u MARU_HOME python3 "$T/acct/search.py" 배포)" ROOMTALK ROOMKID
 
 echo "== 어느 쪽인지 알 수 없으면 멈춘다"
 printf '{"v":1,"items":{"blog/blog":{"room":true' > "$DATA/project-config.json"
@@ -196,6 +223,47 @@ check "일지는 시각 순서" [ "$(grep '^## ' "$MEM_D/journal/$TODAY.md")" = 
 no "따로 둔 폴더는 비움" "$(cat "$ROOM"/*.md "$ROOM"/journal/*.md 2>/dev/null)" ROOMMEM ROOMDAY NEWMEM
 V=$(run "" "" bash -c '. "$1/scripts/lib.sh"; mem_validate "$MEM" "$(ls "$MEM"/*.md | grep -vc MEMORY)"' _ "$REPO"); [ -z "$V" ] && ok "전체 기억이 검사를 통과" || bad "검사: $V"
 yes_ "다시 다른 대화에서 보임" "$(recall_ $S_MAIN "")" ROOMMEM ROOMDAY
+
+echo "== 설정과 자리가 어긋나면 맞춘다(sync)"
+sync_() { run "" "" bash "$REPO/scripts/mem-room.sh" sync; }
+where() { local d; for d in "$MEM_D" "$ROOM"; do cat "$d"/*.md "$d"/journal/*.md 2>/dev/null | grep -c "$1" | sed 's/^[1-9][0-9]*$/1/'; done | tr -d '\n'; }
+setup; cfg ',"room":true'; sync_; check "끈 설정: 옛 자리에 남은 것을 옮김" [ "$(where ROOMMEM)$(where ROOMDAY)$(where MAINMEM)" = 010110 ]
+cfg ''; sync_; check "켠 설정(옛 백업을 되살림): 다시 합침" [ "$(where ROOMMEM)$(where ROOMDAY)$(where MAINMEM)" = 101010 ]
+H1=$(ls "$DATA/backups" | wc -l); sync_; check "맞으면 아무것도 하지 않음" [ "$(ls "$DATA/backups" | wc -l)" = "$H1" ]
+cfg ',"room":true'; sync_; rm -f "$DATA/project-config.json"; sync_; check "설정 파일이 없으면 합치지 않음" [ "$(where ROOMMEM)" = 01 ]
+printf '{' > "$DATA/project-config.json"; sync_; check "설정이 깨졌으면 그대로" [ "$(where ROOMMEM)" = 01 ]
+# 옮기는 중 어느 걸음에서 강제로 꺼져도 잃는 줄이 없고, 다음 sync 가 마저 옮긴다
+cat > "$T/kill.py" <<'PY'
+import os, sys
+sys.path.insert(0, sys.argv[1]); import rooms, space_move as SM
+n, cnt = int(sys.argv[2]), [0]
+def tick(f):
+    def g(*a, **k):
+        cnt[0] += 1
+        if cnt[0] == n: os.kill(int(open(os.path.join(sys.argv[2], "state", "lock.d", "pid")).read()), 9); os.kill(os.getpid(), 9)   # 스크립트까지 함께
+        return f(*a, **k)
+    return g
+SM._write = tick(SM._write); SM._put_mem = tick(SM._put_mem); SM._fix_index = tick(SM._fix_index); rooms.os.unlink = tick(os.unlink)
+sys.argv = ["rooms.py"] + sys.argv[3:]
+r = rooms.main(sys.argv); sys.exit(r)
+PY
+mkdir -p "$T/kr"; cp -Rp "$REPO/scripts" "$T/kr/scripts"; mv "$T/kr/scripts/rooms.py" "$T/kr/scripts/rooms_real.py"
+printf '%s\n' 'import os, sys' 'sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))' 'if len(sys.argv) > 1 and sys.argv[1] in ("off", "on") and os.environ.get("KILLAT"): os.execv(sys.executable, [sys.executable, "-I", os.environ["KILLPY"], os.environ["REALS"], os.environ["KILLAT"]] + sys.argv[1:])' 'from rooms_real import *' 'import rooms_real' 'if __name__ == "__main__": sys.exit(rooms_real.main(sys.argv))' > "$T/kr/scripts/rooms.py"
+lost=; again=; killed=0
+for n in 1 2 3 4 5 6 7 8; do for m in off on; do
+  setup; if [ $m = on ]; then cfg ',"room":true'; sync_; cfg ''; else cfg ',"room":true'; fi
+  run "" "" env KILLAT=$n KILLPY="$T/kill.py" REALS="$REPO/scripts" bash "$T/kr/scripts/mem-room.sh" $m "$KEY" >/dev/null 2>&1; [ $? -ne 137 ] || killed=$((killed+1))
+  rm -rf "$DATA/state/lock.d"; for w in ROOMMEM ROOMDAY ROOMLOOSE ROOMTAGDAY WIDETAG MAINMEM MAINDAY; do [ "$(where $w)" != 00 ] || lost="$lost $m$n:$w"; done
+  sync_; want=01; [ $m = on ] && want=10; for w in ROOMMEM ROOMDAY ROOMLOOSE WIDETAG; do [ "$(where $w)" = $want ] || again="$again $m$n:$w"; done
+done; done
+[ $killed -ge 12 ] && ok "실제로 강제 종료됨($killed)" || bad "강제 종료가 $killed 번뿐"
+[ -z "$lost" ] && ok "강제로 꺼져도 잃는 줄이 없음" || bad "잃음:$lost"; [ -z "$again" ] && ok "다음에 마저 옮김" || bad "안 맞음:$again"
+setup; rm -rf "$MEM_D"; run "" "" bash "$REPO/scripts/mem-room.sh" off "$KEY"; check "전체 기억 폴더가 없어도 끌 수 있음" [ $? -eq 0 ]
+setup; for i in $(seq 1 90); do mem "$MEM_D" "many-$i" project project:blog/blog scope "MANY$i"; echo "- [m$i](many-$i.md) — 짧은 설명" >> "$MEM_D/MEMORY.md"; done
+run "" "" bash "$REPO/scripts/mem-room.sh" off "$KEY"; check "기억이 90개여도 끌 수 있음" [ $? -eq 0 ]
+setup; for i in $(seq 1 210); do mem "$MEM_D" "many-$i" project project:blog/blog scope "MANY$i"; done
+run "" "" bash "$REPO/scripts/mem-room.sh" off "$KEY"; rc=$?; check "너무 많으면 5" [ $rc -eq 5 ]; check "실패하면 방에 사본을 남기지 않음" [ "$(ls "$ROOM" | grep -c many)" = 0 ]
+setup
 mkdir "$DATA/state/lock.d"; echo $$ > "$DATA/state/lock.d/pid"; XENV=MEMEDIT_LOCK_TRIES=1; run "" "" bash "$REPO/scripts/mem-room.sh" off "$KEY"; check "회고 중이면 12" [ $? -eq 12 ]; XENV=; rm -rf "$DATA/state/lock.d"
 
 echo "결과: $((N-FAIL))/$N 통과"; [ $FAIL -eq 0 ]

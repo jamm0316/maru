@@ -661,8 +661,8 @@ async function memDirect(space, mode, slug, input, room) {
   memEditBusy = true;
   try { return await memScript(space, mode, f, input, { env: room }); } finally { memEditBusy = false; memListCache.reset(); memMetasCache.reset(); }
 }
-// 「전체 메모리 사용」 스위치(project-memory): 쌓인 기억과 일지를 옮긴다. mode: off(따로 두기) | on(합치기)
-async function memRoom(space, mode, key) {
+// 「전체 메모리 사용」 스위치(project-memory): 쌓인 기억과 일지를 옮긴다. mode: off(따로 두기) | on(합치기) | sync(설정에 맞춰 마저 옮기기)
+async function memRoom(space, mode, key = '') {
   if (!ROOT || !PERSIST || TEST_UI) return { code: 2, last: '' };
   if (memEditBusy) return { code: 12, last: '' };
   memEditBusy = true;

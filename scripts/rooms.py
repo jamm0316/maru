@@ -4,7 +4,10 @@
 """끈 프로젝트의 기억·일지는 <data>/rooms/<열쇠 해시 12자>/memory 에만 있다. 그 대화는 그 폴더만, 다른 대화는 전체 기억만 읽고 쓴다.
 
   rooms.py env <data> <대화 id> <MARU_PROJECT>        이 대화가 쓸 `<키>\\t<기억 폴더>` 한 줄. 프로젝트에서 뺀 대화면 `-`. 바꿀 것이 없으면 빈 글
-  rooms.py keep-todos <data> <stage/todos.txt>        새벽 정리의 통째 교체 앞: 끈 프로젝트의 할 일을 stage 에 도로 넣는다(모델은 보지 못했다)
+  rooms.py keep-todos <data> <파일>                   새벽 정리의 통째 교체 앞: 끈 프로젝트의 할 일을 파일에 적어 둔다(모델은 보지 못했다)
+  rooms.py pin <stage 폴더>                           회고가 낸 할 일·결정 후보를 MARU_ROOM 의 것으로 고정한다
+  rooms.py drift <data> <전체 기억 폴더>              설정과 실제 자리가 어긋난 프로젝트를 `off|on <키>` 로 한 줄씩 낸다
+  rooms.py ensure <data> <키>                         빈 방을 만든다
   rooms.py off|on <data> <전체 기억 폴더> <키>   이미 쌓인 기억·일지 줄을 옮긴다(잠금은 mem-room.sh 가 쥔다). 두 번 해도 결과가 같다
 설정: <data>/project-config.json 의 items[<키>].room == true. 파일이 있는데 읽지 못하면 RoomError(섞느니 멈춘다).
 환경: 셸(room.sh)이 끈 프로젝트의 대화에 MARU_ROOM=<키> 를 둔다. 파이썬 쪽은 visible() 하나로 거른다.
@@ -13,7 +16,6 @@ import hashlib, os, re, sys, time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import project_rules as PR  # noqa: E402
-
 
 
 class RoomError(Exception):
@@ -110,8 +112,8 @@ def enter(data, sid, env_project):
     if "\t" in got: os.environ["MARU_ROOM"] = got.split("\t")[0]
 
 
-def keep_todos(data, stage):
-    if not os.path.isfile(stage) or os.path.islink(stage): return 0
+def keep_todos(data, out):
+    """끈 프로젝트의 할 일 줄(지금 목록에서)을 out 에 적는다. 새벽 정리가 통째로 바꾼 뒤 셸이 더하기로 도로 넣는다. -> 줄 수"""
     ks = keys(data)
     if not ks: return 0
     from todo_cli import load_rows
@@ -119,10 +121,24 @@ def keep_todos(data, stage):
     for name, tail in (("todos.txt", ""), ("todos-maru.txt", "|maru")):
         for tag, imp, title, prompt, slug in load_rows(os.path.join(data, name)):
             if any(_same(row_key(tag, slug), k) for k in ks): rows.append("%s|%d|%s|%s%s" % (row_key(tag, slug), imp, title, prompt, tail))
-    if not rows: return 0
-    with open(stage, encoding="utf-8", errors="replace") as f: old = f.read()
-    with open(stage, "w", encoding="utf-8") as f: f.write("\n".join(rows) + "\n" + old)
+    if rows:
+        with open(out, "w", encoding="utf-8") as f: f.write("\n".join(rows) + "\n")
     return len(rows)
+
+
+def pin(stage):
+    """끈 프로젝트의 회고·턴 훑기가 낸 할 일과 결정 후보를 그 프로젝트의 것으로 고정한다. 모델이 쓴 태그를 믿으면 다른 대화의 지시문으로 나간다.
+    새 일감 등록과 (옛 방식) 추천은 모두가 보는 목록이라 버린다."""
+    me = current()
+    if not me: return
+    for n in ("todos.txt", "decisions.txt"):
+        p = os.path.join(stage, n)
+        if os.path.islink(p) or not os.path.isfile(p): continue
+        with open(p, encoding="utf-8", errors="replace") as f: ls = f.read().split("\n")
+        with open(p, "w", encoding="utf-8") as f: f.write("\n".join(me + "|" + l.split("|", 1)[1] if "|" in l else l for l in ls))
+    for n in ("projects.txt", "suggestions.txt"):
+        p = os.path.join(stage, n)
+        if os.path.lexists(p): os.unlink(p)
 
 
 # ---- 옮기기 ----
@@ -137,9 +153,76 @@ def ensure(mem):
         if os.path.islink(d): raise OSError("link: " + d)
     os.makedirs(mem, mode=0o700, exist_ok=True)
     p = os.path.join(mem, "MEMORY.md")
-    if not os.path.lexists(p):
+    if not os.path.lexists(p) and not os.path.lexists(os.path.join(mem, "INDEX.txt")):
         with open(p, "w", encoding="utf-8") as f: f.write(HEAD)
         os.chmod(p, 0o600)
+
+
+def ensure_room(data, key):
+    """빈 방과, 해시만으로는 알 수 없는 열쇠를 적은 `key` 파일."""
+    ensure(mem_of(data, key)); p = os.path.join(base_of(data, key), "key")
+    if not os.path.lexists(p):
+        with open(p, "w", encoding="utf-8") as f: f.write(key + "\n")
+        os.chmod(p, 0o600)
+
+
+def drift(data, mem):
+    """설정은 바뀌었는데 자료가 아직 옛 자리에 있는 프로젝트: 옮기다 꺼졌거나, 옛 백업을 되살렸거나, 뒤늦게 다른 대화가 적었다. -> [("off"|"on", 키)]"""
+    if not os.path.lexists(os.path.join(data, "project-config.json")): return []
+    ks = keys(data); out = [("off", k) for k in sorted(ks) if _has(mem, *_mine(data, k))]
+    root = os.path.join(data, "rooms")
+    for n in sorted(os.listdir(root)) if os.path.isdir(root) and not os.path.islink(root) else []:
+        try:
+            with open(os.path.join(root, n, "key"), encoding="utf-8") as f: k = f.read(100).strip()
+        except (OSError, UnicodeDecodeError): continue
+        if PR.KEY_RE.match(k) and os.path.basename(base_of(data, k)) == n and k not in ks and (_has(mem_of(data, k), lambda me: True, lambda h, l: True) or _stale(mem_of(data, k))): out.append(("on", k))
+    return out
+
+
+def _has(mem, want_mem, want_line):
+    import space_move as SM
+    if os.path.islink(mem) or not os.path.isdir(mem): return False
+    for n in os.listdir(mem):
+        if MEM_NAME.match(n) and n != "MEMORY.md":
+            raw = SM._mem_raw(os.path.join(mem, n))
+            if raw is not None and want_mem(SM._mem_parse(raw)[0]): return True
+    for rel in _jfiles(mem):
+        head = ""
+        for l in (SM._read(os.path.join(mem, "journal", rel)) or "").split("\n"):
+            if l.startswith("## "): head = l
+            elif l.startswith("- ") and want_line(head, l): return True
+    return False
+
+
+def _stale(mem):
+    """색인에 없어진 기억의 줄이 남아 있는가."""
+    import space_move as SM
+    return any(not os.path.lexists(os.path.join(mem, n)) for f in ("MEMORY.md", "INDEX.txt") for n in re.findall(r"(?m)^- \[[^\]]*\]\(([^()/]+\.md)\)", SM._read(os.path.join(mem, f)) or ""))
+
+
+def _mine(data, key):
+    """이 프로젝트의 기억과 일지 줄을 고르는 함수 둘."""
+    sids = {s[:8] for s in own_sids(data, key)}
+    def line(head, l):
+        m = JLINE.match(l)
+        return _same(m.group(1), key) if m else head[-9:-1] in sids   # 태그가 없는 줄은 이 프로젝트의 대화가 적은 것만
+    return (lambda me: _owned(me, key)), line
+
+
+def _fits(src, dst, names):
+    """dst 색인에 names 의 줄이 들어가는가. src 색인의 실제 줄 길이로 세고, 줄이 없으면 400바이트로 본다."""
+    import memindex
+    import recall
+    def lines(mem):
+        try:
+            with open(recall.index_path(mem), "rb") as f: return f.read().split(b"\n")
+        except OSError: return []
+    size = {}
+    for l in lines(src):
+        m = re.search(rb"\]\(([^()/]+\.md)\)", l)
+        if m: size.setdefault(m.group(1).decode("utf-8", "replace"), len(l) + 1)
+    d = lines(dst)
+    return len(d) + len(names) <= memindex.INDEX_MAX_LINES - 5 and sum(map(len, d)) + len(d) + sum(size.get(n, 400) for n in names) <= memindex.INDEX_MAX_BYTES
 
 
 def _owned(meta, key):
@@ -156,8 +239,9 @@ def _move_mem(src, dst, want):
         if not MEM_NAME.match(n) or n == "MEMORY.md": continue
         raw = SM._mem_raw(os.path.join(src, n))
         if raw is not None and want(SM._mem_parse(raw)[0]): todo.append((n, raw))
-    if not todo: return 0
-    if SM._index_room(dst) < len(todo): raise OSError("full")   # 받는 색인이 꽉 차면 그 회고가 멈춘다
+    if not todo:   # 앞선 실행이 기억을 옮기고 색인을 고치기 전에 멈췄을 수 있다
+        SM._fix_index(src); _room_head(src); return 0
+    if not _fits(src, dst, [n for n, _ in todo]): raise OSError("full")   # 받는 색인이 꽉 차면 그 회고가 멈춘다
     for n, raw in todo:
         to = n; i = 2
         while True:
@@ -241,16 +325,12 @@ def move(data, mem, key, to_room):
     """-> (기억 수, 일지 줄 수). 바뀌는 두 폴더를 먼저 data/backups 에 남긴다."""
     room = mem_of(data, key)
     if not to_room and not os.path.isdir(room): return (0, 0)
-    ensure(room)
+    ensure_room(data, key)
     if os.path.islink(mem) or not os.path.isdir(mem): raise OSError("memory")
     _backup(data, [("memory", mem), ("room", room)])
     if to_room:
-        sids = {s[:8] for s in own_sids(data, key)}
-        def mine(head, line):
-            m = JLINE.match(line)
-            if m: return _same(m.group(1), key)
-            return head[-9:-1] in sids   # 태그가 없는 줄은 이 프로젝트의 대화가 적은 것만
-        return (_move_mem(mem, room, lambda me: _owned(me, key)), _move_journal(mem, room, mine))
+        want, line = _mine(data, key)
+        return (_move_mem(mem, room, want), _move_journal(mem, room, line))
     return (_move_mem(room, mem, lambda me: True), _move_journal(room, mem, lambda h, l: True))
 
 
@@ -269,11 +349,18 @@ def main(a):
     try:
         if len(a) == 5 and a[1] == "env" and a[2].startswith("/"):
             s = env_line(a[2], a[3], a[4])
-            if "\t" in s: ensure(s.split("\t")[1])   # 초기화로 폴더가 없어졌어도 회고가 멈추지 않게
+            if "\t" in s: ensure_room(a[2], s.split("\t")[0])   # 초기화로 폴더가 없어졌어도 회고가 멈추지 않게
             if s: print(s)
             return 0
         if len(a) == 4 and a[1] == "keep-todos":
             keep_todos(a[2], a[3]); return 0
+        if len(a) == 3 and a[1] == "pin":
+            pin(a[2]); return 0
+        if len(a) == 4 and a[1] == "drift":
+            for m, k in drift(a[2], a[3]): print("%s %s" % (m, k))
+            return 0
+        if len(a) == 4 and a[1] == "ensure" and PR.KEY_RE.match(a[3]):
+            ensure_room(a[2], a[3]); print(mem_of(a[2], a[3])); return 0
         if len(a) == 5 and a[1] in ("off", "on") and PR.KEY_RE.match(a[4]):
             print("%d %d" % move(a[2], a[3], a[4], a[1] == "off")); return 0
     except RoomError as e:

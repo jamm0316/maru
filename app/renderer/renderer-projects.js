@@ -26,6 +26,7 @@
   let pjxToastT = 0; let pjxUndo = null;
   function pjxToast(text, undo) {
     pjxUndo = undo || null; $('pjx-toast-t').textContent = text; $('pjx-toast-u').hidden = !undo; $('pjx-toast').hidden = false;
+    ($('dlg-pjx').hidden ? document.body : $('dlg-pjx')).append($('pjx-toast')); // 창이 열려 있으면 창 안에 둬야 Tab 으로 「되돌리기」에 닿는다
     clearTimeout(pjxToastT); pjxToastT = setTimeout(() => { $('pjx-toast').hidden = true; pjxUndo = null; }, 6000);
   }
   $('pjx-toast-u').addEventListener('click', () => { const u = pjxUndo; pjxUndo = null; $('pjx-toast').hidden = true; if (u) u(); });
@@ -249,7 +250,7 @@
     const err = el('div', 'err'); err.setAttribute('role', 'alert'); const isOpen = () => !back.hidden && box.contains(err);
     const run = async (p) => { if (busy) return null; busy = true; box.setAttribute('aria-busy', 'true'); err.textContent = ''; const r = await pjxCall(p()); busy = false; box.removeAttribute('aria-busy'); if (!r.ok) err.textContent = pjxErr(r); return r.ok ? r : null; };
     const head = (left, title) => { const h = el('div', 'pjx-mh'); const t = el('h2', 'dlg-title serif', title); t.id = 'pjx-dt'; if (left) h.append(left); h.append(t, pjxIconBtn('x', T('common.close'), shut)); return h; };
-    const shut = () => { if (busy || (view && !view.leave())) return; closeModal(back); };
+    const shut = () => { if (busy || (view && !view.leave())) return; closeModal(back); document.body.append($('pjx-toast')); };
     const day = (ms) => T('pjx.mem.at', { d: new Date(ms).toLocaleDateString(lang === 'en' ? 'en-US' : 'ko-KR', { month: lang === 'en' ? 'short' : 'long', day: 'numeric' }) });
     const undo = (slug) => async () => { const r = await pjxCall(window.maru.pjMemWrite(key, 'undo', slug, {})); if (!r.ok) { pjxToast(pjxErr(r)); return; } pjxToast(T('pjx.mem.undone')); if (isOpen() && !view) await list(); };
     // 「전체 메모리 사용」: 끄면 이 프로젝트의 메모리를 여기서만 쓴다(project-memory)
@@ -268,7 +269,7 @@
       view = null; const rows = el('div', 'pjx-ms'); box.onkeydown = null;
       for (const m of (r && r.items) || []) { const b = pjxBtn('pjx-mr', '', () => edit(m.slug)); b.dataset.k = m.slug; b.append(el('span', 'pjx-n', m.title), el('small', '', m.desc), el('time', '', day(m.at))); rows.append(b); }
       if (r.ok && !r.items.length) rows.append(el('p', 'pjx-em', T('pjx.mem.none')));
-      box.replaceChildren(head(null, T('pjx.mem')), rows, share(r.share !== false), err);
+      box.replaceChildren(head(null, T('pjx.mem')), rows, ...(r.ok ? [share(r.share !== false)] : []), err);
       if (!back.hidden) { const f = [...rows.querySelectorAll('.pjx-mr')].find((b) => b.dataset.k === at) || rows.querySelector('.pjx-mr') || box.querySelector('.pjx-ib'); f.focus(); }
     }
     async function edit(slug) {

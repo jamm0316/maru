@@ -29,6 +29,9 @@ need_room() {
   maru_room "${CLAUDE_CODE_SESSION_ID:-}" || { echo "$(T "이 대화의 메모리 폴더를 정하지 못해 멈췄습니다." "Could not tell which memory this conversation uses; stopped.")" >&2; exit 1; }
 }
 
+# 대화 안에서 부른 todo·project doc 은 그 대화가 볼 수 있는 것만 보인다(터미널에서 부르면 모두)
+talk_room() { [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || { need_room; MARU_TALK=1; export MARU_TALK MARU_DATA; }; }
+
 usage() {
   cat <<'USAGE'
 maru — 개인 에이전트 마루 런처
@@ -213,7 +216,7 @@ case "$cmd" in
     case "$sub" in
       list) [ $# -eq 0 ] || { echo "project list" >&2; exit 2; }; project_list; exit $? ;;
       add) project_add "$@"; exit $? ;;
-      doc) project_doc "$@"; exit $? ;;
+      doc) talk_room; project_doc "$@"; exit $? ;;
       docs) [ $# -eq 0 ] || { echo "project docs" >&2; exit 2; }; project_docs; exit $? ;;
       *) echo "project: list | add <태그> <슬러그> <제목> | doc <태그/슬러그> [--show] | docs" >&2; exit 2 ;;
     esac ;;
@@ -324,7 +327,7 @@ case "$cmd" in
       *) echo "space: sweep | adopt <회사> <태그>... | forget <태그>" >&2; exit 2 ;;
     esac ;;
   todo)
-    need_env
+    need_env; talk_room
     exec python3 "$MARU_HOME/scripts/todo_cli.py" "$@" ;;
   status) exec "$MARU_HOME/scripts/maru-status.sh" "$@" ;;
   log)

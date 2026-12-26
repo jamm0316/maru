@@ -36,7 +36,12 @@ def room_filter():
     이 파일은 계정 폴더에 복사되어 돌므로 마루 폴더를 찾아 scripts/rooms.py 를 쓴다. 끈 프로젝트가 있는데 읽지 못하면 아무것도 내지 않는다."""
     env = os.environ
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
-    homes = [h for h in (env.get("MARU_HOME"), here, os.path.expanduser("~/.maru"), os.path.expanduser("~/maru")) if h and os.path.isfile(os.path.join(h, "scripts", "rooms.py"))]
+    try:
+        with open(os.path.expanduser("~/.config/maru/root"), encoding="utf-8") as f:   # 앱이 고른 마루 폴더
+            picked = f.readline().strip()
+    except (OSError, UnicodeDecodeError):
+        picked = ""
+    homes = [h for h in (env.get("MARU_HOME"), here, picked, os.path.expanduser("~/.maru"), os.path.expanduser("~/maru")) if h and os.path.isfile(os.path.join(h, "scripts", "rooms.py"))]
     datas = [env["MARU_DATA"]] if env.get("MARU_DATA") else [os.path.join(h, "data") for h in homes]
     datas = [d for d in dict.fromkeys(datas) if os.path.lexists(os.path.join(d, "project-config.json"))]
     if not datas:

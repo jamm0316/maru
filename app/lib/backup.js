@@ -22,6 +22,7 @@ function backupEntry(name) {
   if (typeof name !== 'string' || !name || name.length > 1024 || /[\0\\]/.test(name)) return null;
   const parts = name.split('/'); const it = itemOf(parts[0]);
   if (!it || parts.some((p) => !p || p === '.' || p === '..')) return null;
+  if (it[0] === 'rooms' && !(/^[0-9a-f]{12}$/.test(parts[1] || '') && (parts[2] === 'memory' ? parts.length > 3 : parts[2] === 'key' && parts.length === 3))) return null; // 따로 둔 메모리는 기억과 열쇠만(이력·되돌리기 자료는 넣지도 되살리지도 않는다)
   return it[2] === (parts.length > 1) ? { key: it[0], rel: parts.slice(1).join('/') } : null;
 }
 
@@ -78,7 +79,7 @@ function backupCollect(fs, where) {
   };
   const walk = (name, dir) => {
     for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (d.name === '.DS_Store' || (/^rooms\/[^/]+$/.test(name) && d.name !== 'memory')) continue; // 따로 둔 메모리는 기억만(이력과 되돌리기 자료는 뺀다)
+      if (d.name === '.DS_Store' || (/^rooms\/[^/]+$/.test(name) && d.name !== 'memory' && d.name !== 'key')) continue;
       const p = path.join(dir, d.name); const n = name + '/' + d.name;
       if (d.isDirectory()) walk(n, p); else if (d.isFile() && backupEntry(n)) add(n, p); else skipped++;
     }

@@ -35,6 +35,7 @@ job=$2; sid=$3; jcwd=$4; tp=$5
 . "$SCRIPTS/lib.sh" >/dev/null || exit 0
 log() { echo "$(date '+%F %T') [turn] ${sid:0:8} $*" >> "$LOGS/reflect.log"; }
 mkdir -p "$LOGS" 2>/dev/null
+maru_room "$sid" || { rm -f "$job"; exit 0; }
 cleanup() { rm -f "$job"; [ -n "${stg:-}" ] && rm -rf "$stg"; }
 trap cleanup EXIT
 # 하루 상한
@@ -70,6 +71,7 @@ grep -q '^[TD]|' "$stg/out.txt" || { log "새 것 없음"; exit 0; }
 lock=$STATE/lock.d
 acquire_lock "$lock" 24 || { log "잠금을 못 얻음 — 버림"; exit 0; }
 res=$(python3 -I "$SCRIPTS/turnscan.py" parse "$stg/out.txt" "$stg" "$MARU_DATA/todos.txt" "$MARU_DATA/projects.txt" "$job") || { rm -rf "$lock"; log "출력 해석 실패"; exit 0; }
+python3 -I "$SCRIPTS/rooms.py" pin "$stg" || { rm -rf "$lock"; exit 0; }   # 메모리를 따로 두는 프로젝트면 그 프로젝트의 것으로 고정(project-memory R5)
 [ -s "$stg/decisions.txt" ] && apply_decision_candidates "$stg/decisions.txt"
 [ -s "$stg/todos.txt" ] && apply_todos "$stg/todos.txt" merge "$sid" "$jcwd" "$tp"
 rm -rf "$lock"
