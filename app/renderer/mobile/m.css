@@ -96,7 +96,8 @@ canvas.dogc{image-rendering:pixelated;display:block}
 .m li{margin:0}.m li+li{margin-top:4px}
 .m li>ul,.m li>ol{margin:4px 0 0}
 .m code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--fill2);padding:1px 5px;border-radius:6px}
-.m pre{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--fill);overflow-x:auto;font-size:13px;line-height:1.45}
+.m pre{margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--fill);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.45}
+.m pre.art{white-space:pre;overflow-wrap:normal;overflow-x:auto}
 .m pre code{background:none;padding:0}
 .m blockquote{margin:0 0 10px;padding-left:12px;border-left:3px solid var(--hair);color:var(--soft)}
 .m hr{border:0;border-top:1px solid var(--hair);margin:14px 0}

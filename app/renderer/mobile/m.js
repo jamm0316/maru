@@ -7,7 +7,7 @@ const DRAFT = 'maru.mobile.draft'; // 쓰던 글: 대화마다 따로, 앱을 �
 const CO_ON = 'maru.mobile.coOn'; // 이 폰에 회사 칸이 켜져 있었는지: 맥이 쉬는 중에 열어도 입력창을 보이려고 기억한다
 const TICKET = 'maru.mobile.ticket'; const PAIR_WAIT_MS = 10 * 60 * 1000; // 맥의 「연결」을 기다리는 짝짓기 하나
 let pairRun = null; // 지금 묻고 있는 짝짓기(그만두면 null)
-const BUILD = '1227a'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
+const BUILD = '1228a'; // 폰에 새 화면이 닿았는지 「설정」 맨 아래에서 본다(화면 파일을 고칠 때 올린다)
 const $app = document.getElementById('app');
 // 화면 글(한국어·영어). 폰 언어가 한국어면 한국어, 아니면 영어
 const STR = {
@@ -608,6 +608,8 @@ function table(b, max) {
   for (const r of (Array.isArray(b.rows) ? b.rows : []).slice(0, max || 60)) { if (!Array.isArray(r)) continue; const tr = el('tr'); for (let k = 0; k < head.length; k++) { const td = el('td'); inl(td, r[k]); tr.appendChild(td); } t.appendChild(tr); }
   w.appendChild(t); return w;
 }
+// 선으로 그린 그림(표·폴더 나무)은 줄을 바꾸면 모양이 깨진다. 이런 줄이 둘 이상이면 그대로 둔다(R30)
+const isArt = (s) => s.split('\n').filter((x) => /[│┃║┌┐└┘├┤┬┴┼╔╗╚╝╠╣╭╮╰╯]/.test(x)).length > 1;
 function block(host, b) {
   if (!b || typeof b !== 'object') return;
   const t = b.t;
@@ -617,7 +619,7 @@ function block(host, b) {
   else if (t === 'quote') { const q = el('blockquote'); for (const ln of Array.isArray(b.lines) ? b.lines : [b.inl]) { const d = el('div'); inl(d, ln); q.appendChild(d); } host.appendChild(q); }
   else if (t === 'hr') host.appendChild(el('hr'));
   else if (t === 'table') host.appendChild(table(b));
-  else if (t === 'code') { const pre = el('pre'); pre.appendChild(el('code', '', typeof b.text === 'string' ? b.text : '')); host.appendChild(pre); }
+  else if (t === 'code') { const s = typeof b.text === 'string' ? b.text : ''; const pre = el('pre', isArt(s) ? 'art' : ''); pre.appendChild(el('code', '', s)); host.appendChild(pre); }
   else if (Array.isArray(b.inl)) { const p = el('p'); inl(p, b.inl); host.appendChild(p); }
 }
 const ST_MARK = { ok: '✓', no: '✕', skip: '–' };
