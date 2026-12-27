@@ -9,6 +9,7 @@ The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/
 ### Changed
 - A sub-session's question now sits in the chat where it was asked and moves up as the chat goes on, instead of staying pinned at the bottom.
 - When you give a sub-session a different instruction, its waiting question closes and the instruction goes in.
+- Question cards are simpler: no outer box, and the choices sit in one list. After you answer, a one-line record stays in the chat. If a waiting question has scrolled out of view, a button above the input takes you back to it.
 
 ## [1.11.1] - 2026-12-27
 
