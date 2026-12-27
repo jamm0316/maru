@@ -1854,10 +1854,12 @@
     renderFiles();
     if (prevDevN !== -1 && filesItems.length) { const n = prevDevN; prevDevN = -1; await prevOpen(id, filesItems[Math.max(0, n)].t); if (n === -2 && prev) { prev.list = true; prevDraw(false); renderFiles(true); } }
   }
-  // 칸 배치(R18 (7)): 무대의 오른쪽 여백 쪽을 덮어 띄운다. 기본 480px(창이 1280px 이하면 400px). 열려 있는 동안 오른쪽 여백의 위젯은 숨고(wgPass), 닫으면 되돌아온다
+  // 칸 배치(R18 (7)): 무대의 오른쪽에 놓고 대화 칼럼은 칸 옆까지 줄인다(wgPass 의 layoutPrevCol). 기본 480px(창이 1280px 이하면 400px). 열려 있는 동안 오른쪽 여백의 위젯은 숨고(wgPass), 닫으면 되돌아온다
+  let prevEaseT = 0;
+  function prevEase() { colsEl.classList.add('prev-ease'); clearTimeout(prevEaseT); prevEaseT = setTimeout(() => colsEl.classList.remove('prev-ease'), 260); } // 열고 닫을 때만 대화 칼럼이 부드럽게 줄고 늘어난다(끌기·창 크기 바꾸기는 바로 따라간다)
   function layoutPrev() {
     if (prevEl.hidden) colsEl.classList.remove('prev-on');
-    else { if (!prevWRead) { prevWRead = true; if (colsStore) { try { prevWUser = Lib.prevWLoad(localStorage.getItem(Lib.PREV_W_KEY)); } catch (x) { prevWUser = null; } } } colsEl.classList.add('prev-on'); const d = window.innerWidth <= 1280 ? 400 : Lib.PREV_W_DEF; const u = prevWUser !== null ? Lib.prevWClamp(prevWUser, colsEl.clientWidth) : null; colsEl.style.setProperty('--prev-w', (u || d) + 'px'); }
+    else { if (!prevWRead) { prevWRead = true; if (colsStore) { try { prevWUser = Lib.prevWLoad(localStorage.getItem(Lib.PREV_W_KEY)); } catch (x) { prevWUser = null; } } } colsEl.classList.add('prev-on'); const d = window.innerWidth <= 1280 ? 400 : Lib.PREV_W_DEF; prevWNow = Lib.prevWClamp(prevWUser !== null ? prevWUser : d, colsEl.getBoundingClientRect().width); colsEl.style.setProperty('--prev-w', prevWNow + 'px'); }
     wgRefresh(); wgPass();
   }
   new ResizeObserver(() => { if (!prevEl.hidden) layoutPrev(); }).observe(colsEl);
@@ -1952,7 +1954,7 @@
     if (!id || !Lib.validOpenToken(tok)) return;
     if (prev && prev.ws === id && prev.tok === tok && !prev.list) { try { prevBody.focus(); } catch (x) { /* 무시 */ } return; }
     prev = { ws: id, tok, key: '', r: null, src: false, list: false, at: 0 }; prevPinsReset(); prevZoom = 1; prevKind = ''; prevToolsSync();
-    prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren();
+    if (prevEl.hidden) prevEase(); prevEl.hidden = false; prevHead(null); prevBody.classList.remove('list'); prevBody.replaceChildren();
     layoutPrev(); renderFiles(true);
     // 「읽는 중」은 0.3초 뒤에만 보인다(보통 바로 끝나 깜박임을 막는다). 문서 변환이 3초를 넘으면 한 줄을 더한다
     const p0 = prev; const wait = (ms, f) => setTimeout(() => { if (prev === p0 && !p0.r) f(); }, ms);
@@ -1961,7 +1963,7 @@
     await prevLoad(true);
     try { prevBody.focus({ preventScroll: true }); } catch (x) { /* 무시 */ }
   }
-  function prevClose() { prev = null; prevPdf = null; prevKind = ''; prevPinsReset(); prevPinMode(false); prevBigSet(false, true); prevEl.hidden = true; prevBody.replaceChildren(); layoutPrev(); renderFiles(true); }
+  function prevClose() { prev = null; prevPdf = null; prevKind = ''; prevPinsReset(); prevPinMode(false); prevBigSet(false, true); prevEase(); prevEl.hidden = true; prevBody.replaceChildren(); layoutPrev(); renderFiles(true); }
   async function prevOpenExt() { if (!prev) return; let r = null; try { r = await window.maru.filesOpen(prev.ws, prev.tok); } catch (x) { r = null; } if (!r || !r.ok) readDropNote(T('prev.fail')); }
   $('prev-open').addEventListener('click', prevOpenExt);
   $('prev-reveal').addEventListener('click', async () => { if (!prev) return; let r = null; try { r = await window.maru.filesReveal(prev.ws, prev.tok); } catch (x) { r = null; } if (!r || !r.ok) readDropNote(T('prev.fail')); });
